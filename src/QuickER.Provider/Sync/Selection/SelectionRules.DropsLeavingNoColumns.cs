@@ -42,10 +42,6 @@ internal static partial class SelectionRules
             .Where(i => i.Kind == SchemaDiffKind.DropTable)
             .Select(i => SchemaNames.ToStoredForm(i.TableName))
             .ToHashSet(SchemaNames.Comparer);
-        var tablesWithAddedColumns = selected
-            .Where(i => i.Kind == SchemaDiffKind.AddColumn)
-            .Select(i => SchemaNames.ToStoredForm(i.TableName))
-            .ToHashSet(SchemaNames.Comparer);
         var emptied = new HashSet<string>(SchemaNames.Comparer);
 
         foreach (
@@ -54,7 +50,7 @@ internal static partial class SelectionRules
                 .GroupBy(i => SchemaNames.ToStoredForm(i.TableName), SchemaNames.Comparer)
         )
         {
-            if (droppedTables.Contains(drops.Key) || tablesWithAddedColumns.Contains(drops.Key))
+            if (droppedTables.Contains(drops.Key))
             {
                 continue;
             }
@@ -64,11 +60,15 @@ internal static partial class SelectionRules
                 continue;
             }
 
-            var remains = live.Columns.Any(c =>
-                !drops.Any(d => SchemaNames.AreSame(d.ColumnName!, c.Name))
+            // 同期後の列（DB の列 − 選んだ列の削除 ＋ 選んだ列の追加）
+            var remaining = PlanFacts.PostSyncColumnNames(
+                live,
+                selected.Where(i =>
+                    SchemaNames.AreSame(SchemaNames.ToStoredForm(i.TableName), drops.Key)
+                )
             );
 
-            if (!remains)
+            if (remaining.Count == 0)
             {
                 emptied.Add(drops.Key);
             }

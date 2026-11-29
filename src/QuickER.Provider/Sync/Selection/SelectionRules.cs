@@ -21,10 +21,14 @@ internal static partial class SelectionRules
     /// 除外の周の前に 1 回だけ流す規則の表
     /// </summary>
     /// <remarks>
-    /// 並びは仕様（後ろの規則は前の規則が外した後の並びを受ける）。項目そのものだけで決まり、ほかの選んだ項目を材料にしない
-    /// 規則だけを置く。
+    /// 並びは仕様（後ろの規則は前の規則が外した後の並びを受ける）。項目そのもの（と DB の今の図）だけで決まり、ほかの選んだ項目を
+    /// 材料にしない規則だけを置く。
     /// </remarks>
-    internal static readonly SelectionRule[] BeforeRounds = [ExcludeTablesWithoutColumns];
+    internal static readonly SelectionRule[] BeforeRounds =
+    [
+        ExcludeTablesWithoutColumns,
+        ExcludePrimaryKeyChangesOntoComputedColumns,
+    ];
 
     /// <summary>
     /// 除外の周で、何も外れなくなるまで周ごとに流す規則の表
@@ -36,8 +40,8 @@ internal static partial class SelectionRules
     internal static readonly SelectionRule[] EachRound =
     [
         ExcludeTablesWithCollidingConstraintNames,
-        ExcludeChangesBreakingLiveDependents,
         ExcludeItemsRequiringUnselected,
+        ExcludeChangesBreakingLiveDependents,
         ExcludeDropsLeavingNoColumns,
         ExcludeRebuildsLosingImportDiscardedContent,
         ExcludeRebuildsBlockedByExternalDefinition,

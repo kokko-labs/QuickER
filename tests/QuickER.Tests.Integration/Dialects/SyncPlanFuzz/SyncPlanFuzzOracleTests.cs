@@ -568,6 +568,8 @@ public sealed class SyncPlanFuzzOracleTests
 
     private const string ComputedSource = "AlterComputedSource|t9|x";
 
+    private const string ComputedSourceDrop = "DropComputedSource|t9|x";
+
     /// <summary>SQLite の再構築の後の外部キー違反の文言（実行の UI カルチャの resx）を表の一覧から組む行の印</summary>
     private const string SqliteViolationPrefix = "sqlite-fk-violation:";
 
@@ -734,6 +736,42 @@ public sealed class SyncPlanFuzzOracleTests
                 [ComputedSource],
                 true
             ),
+            // 計算列の式が読む列の削除（文ごとに流す方言は DROP COLUMN の文と名前）
+            new DataFailureCase(
+                "mysql-computed-source-drop-statement-matches",
+                "ALTER TABLE `t9` DROP COLUMN `x`;",
+                "Column 'x' has a generated column dependency.",
+                [ComputedSourceDrop],
+                true
+            ),
+            new DataFailureCase(
+                "oracle-computed-source-drop-statement-matches",
+                "ALTER TABLE \"t9\" DROP COLUMN \"x\";",
+                "ORA-54031: column to be dropped or modified is used in a virtual column expression",
+                [ComputedSourceDrop],
+                true
+            ),
+            new DataFailureCase(
+                "computed-source-drop-of-other-column-does-not-match",
+                "ALTER TABLE `t9` DROP COLUMN `y`;",
+                "Column 'y' has a generated column dependency.",
+                [ComputedSourceDrop],
+                false
+            ),
+            new DataFailureCase(
+                "computed-source-change-statement-does-not-match-declared-drop",
+                "ALTER TABLE \"t9\" MODIFY (\"x\" NUMBER(19))",
+                "ORA-54031: column to be dropped or modified is used in a virtual column expression",
+                [ComputedSourceDrop],
+                false
+            ),
+            new DataFailureCase(
+                "constraint-drop-naming-the-column-does-not-match-declared-drop",
+                "ALTER TABLE \"t9\" DROP CONSTRAINT \"x\";",
+                "ORA-02443: Cannot drop constraint - nonexistent constraint",
+                [ComputedSourceDrop],
+                false
+            ),
             // 行の水準（エラー文で見る方言）：理由の語と名前・SQLite の再構築の表の列
             new DataFailureCase(
                 "postgresql-unique-duplicate-error-matches",
@@ -870,6 +908,34 @@ public sealed class SyncPlanFuzzOracleTests
                 "The column 'calc' is dependent on column 'x'.",
                 [ComputedSource],
                 true
+            ),
+            new DataFailureCase(
+                "sqlserver-computed-source-drop-error-matches",
+                "",
+                "The column 'calc' is dependent on column 'x'. ALTER TABLE DROP COLUMN x failed because one or more objects access this column.",
+                [ComputedSourceDrop],
+                true
+            ),
+            new DataFailureCase(
+                "sqlserver-computed-source-alter-error-does-not-match-declared-drop",
+                "",
+                "The column 'calc' is dependent on column 'x'. ALTER TABLE ALTER COLUMN x failed because one or more objects access this column.",
+                [ComputedSourceDrop],
+                false
+            ),
+            new DataFailureCase(
+                "postgresql-computed-source-drop-error-matches",
+                "",
+                "2BP01: cannot drop column x of table t9 because other objects depend on it",
+                [ComputedSourceDrop],
+                true
+            ),
+            new DataFailureCase(
+                "postgresql-drop-of-other-column-does-not-match-declared-drop",
+                "",
+                "2BP01: cannot drop column y of table t9 because other objects depend on it",
+                [ComputedSourceDrop],
+                false
             ),
             // 名前だけが偶然一致する別の理由の失敗は一致させない（理由の語で分ける）
             new DataFailureCase(
@@ -1318,7 +1384,65 @@ public sealed class SyncPlanFuzzOracleTests
                 "TIMESTAMP(6)",
                 false
             ),
-            // 製品の宣言が真の組は断らない・SQL Server と MySQL は宣言の否定のまま
+            // MySQL（2026-11-30 の mysql:8.4 での外部キーの追加）：小数どうしは精度・スケールを問わず、char と varchar はどの組も受け入れ、
+            // ほかの組は 3780
+            new ForeignKeyTypeFactCase(
+                "mysql-decimal-precision-difference-is-accepted",
+                DialectNames.MySql,
+                "decimal(12,2)",
+                "decimal(10,2)",
+                false
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-decimal-scale-difference-is-accepted",
+                DialectNames.MySql,
+                "decimal(10,3)",
+                "decimal(10,2)",
+                false
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-fixed-child-variable-parent-is-accepted",
+                DialectNames.MySql,
+                "char(20)",
+                "varchar(20)",
+                false
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-variable-child-fixed-parent-is-accepted",
+                DialectNames.MySql,
+                "varchar(20)",
+                "char(20)",
+                false
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-decimal-child-integer-parent-is-refused",
+                DialectNames.MySql,
+                "decimal(10,0)",
+                "int",
+                true
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-string-child-integer-parent-is-refused",
+                DialectNames.MySql,
+                "varchar(10)",
+                "int",
+                true
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-float-child-decimal-parent-is-refused",
+                DialectNames.MySql,
+                "double",
+                "decimal(12,2)",
+                true
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-unsigned-child-signed-parent-is-refused",
+                DialectNames.MySql,
+                "int unsigned",
+                "int",
+                true
+            ),
+            // 製品の宣言が真の組は断らない・SQL Server は宣言の否定のまま
             new ForeignKeyTypeFactCase(
                 "pg-integer-width-difference-is-accepted-by-declaration",
                 DialectNames.PostgreSql,
@@ -1371,6 +1495,466 @@ public sealed class SyncPlanFuzzOracleTests
             )
             .Should()
             .Be(c.Refused, c.Name);
+
+    /// <summary>
+    /// 製品の宣言（<see cref="SyncDialectCapabilities.RefusesForeignKeyTypes"/>）が、測った事実の行と同じ答えを返す。照らすのは測った組（名前に
+    /// unmeasured を持たない行）だけ（測っていない組は、製品は断るとみなし＝前寄せする側、判定役は予言しない）。MySQL の列ごとの文字集合の行は
+    /// 判定役だけの前処理（文字集合の指定を比べない）を照らす行なので外す。MySQL の精度・スケールの違う小数どうしの行は、製品が保守側に
+    /// 断るとみなすことを照らす（<see cref="ProductConservativelyRefusedFacts"/>）。外部キーの型を検査しない SQLite は、どの行の型の組も断らない
+    /// </summary>
+    [Theory(
+        DisplayName = "[Integration] 製品の宣言 RefusesIncompatibleForeignKeyTypes が、外部キーの両端の型の測った事実と同じ答えを返す（SQLite はどの組も断らない）"
+    )]
+    [MemberData(nameof(ForeignKeyTypeFactCases))]
+    public void ProductRefusesForeignKeyTypes_MatchesMeasuredFacts(ForeignKeyTypeFactCase c)
+    {
+        SyncPlanExpectationCapabilities
+            .Get(DialectNames.Sqlite)
+            .RefusesForeignKeyTypes(c.Child, c.Parent)
+            .Should()
+            .BeFalse($"{c.Name}（SQLite）");
+
+        if (
+            c.Name.Contains("-unmeasured-", StringComparison.Ordinal)
+            || c.Name.Contains("-character-set-clause-", StringComparison.Ordinal)
+        )
+        {
+            return;
+        }
+
+        // MySQL の精度・スケールの違う小数どうしは、定義は作れるが親と同じ値の子の行を断るので、判定役は予言せず（必ず断る組でない）、
+        // 製品の宣言は保守側に断るとみなす
+        var productRefuses = ProductConservativelyRefusedFacts.Contains(c.Name) || c.Refused;
+
+        SyncPlanExpectationCapabilities
+            .Get(c.Dialect)
+            .RefusesForeignKeyTypes(c.Child, c.Parent)
+            .Should()
+            .Be(productRefuses, c.Name);
+    }
+
+    /// <summary>
+    /// 判定役の事実（<see cref="ForeignKeyTypeFactCases"/>）では断らない組のうち、製品の宣言が保守側に断るとみなす行の名前
+    /// （MySQL の精度・スケールの違う小数どうし＝値で断るかが決まる）
+    /// </summary>
+    private static readonly HashSet<string> ProductConservativelyRefusedFacts = new(
+        StringComparer.Ordinal
+    )
+    {
+        "mysql-decimal-precision-difference-is-accepted",
+        "mysql-decimal-scale-difference-is-accepted",
+    };
+
+    /// <summary>
+    /// 製品の宣言（<see cref="SyncDialectCapabilities.RefusesIncompatibleForeignKeyTypes"/>）だけを照らす行。2026-11-30 のコンテナでの実測
+    /// （MySQL・Oracle）と、宣言が測っていない系統を断るとみなすこと（配列・BINARY_DOUBLE・日時・unsigned）。判定役の事実の写しとは独立
+    /// （判定役は製品の宣言を読まずに、同じ測った事実を <see cref="ForeignKeyTypeFactCases"/> の行で照らす）
+    /// </summary>
+    public static TheoryData<ForeignKeyTypeFactCase> ProductDeclarationCases() =>
+        new(
+            // 精度・スケールの違う小数どうしは定義は作れるが、親と同じ値の子の行を断る（作る文も作った後の挿入も）ので、保守側に断る
+            new ForeignKeyTypeFactCase(
+                "mysql-decimal-precision-more-is-refused-for-matching-child-rows",
+                DialectNames.MySql,
+                "decimal(12,2)",
+                "decimal(10,2)",
+                true
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-decimal-scale-more-is-refused-for-matching-child-rows",
+                DialectNames.MySql,
+                "decimal(10,3)",
+                "decimal(10,2)",
+                true
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-numeric-child-decimal-parent-other-precision-is-refused",
+                DialectNames.MySql,
+                "numeric(12,2)",
+                "decimal(10,2)",
+                true
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-char-child-varchar-parent-is-accepted",
+                DialectNames.MySql,
+                "char(10)",
+                "varchar(10)",
+                false
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-varchar-child-char-parent-is-accepted",
+                DialectNames.MySql,
+                "varchar(10)",
+                "char(10)",
+                false
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-int-child-decimal-parent-is-refused",
+                DialectNames.MySql,
+                "int",
+                "decimal(10,2)",
+                true
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-decimal-child-int-parent-is-refused",
+                DialectNames.MySql,
+                "decimal(10,0)",
+                "int",
+                true
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-varchar-child-int-parent-is-refused",
+                DialectNames.MySql,
+                "varchar(10)",
+                "int",
+                true
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-double-child-decimal-parent-is-refused",
+                DialectNames.MySql,
+                "double",
+                "decimal(10,2)",
+                true
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-unsigned-int-child-int-parent-is-refused",
+                DialectNames.MySql,
+                "int unsigned",
+                "int",
+                true
+            ),
+            new ForeignKeyTypeFactCase(
+                "mysql-unmeasured-unsigned-decimal-is-refused",
+                DialectNames.MySql,
+                "decimal(10,2) unsigned",
+                "decimal(10,2)",
+                true
+            ),
+            new ForeignKeyTypeFactCase(
+                "oracle-float-child-number-parent-is-accepted",
+                DialectNames.Oracle,
+                "FLOAT",
+                "NUMBER(10)",
+                false
+            ),
+            new ForeignKeyTypeFactCase(
+                "oracle-number-child-float-parent-is-accepted",
+                DialectNames.Oracle,
+                "NUMBER(10)",
+                "FLOAT",
+                false
+            ),
+            new ForeignKeyTypeFactCase(
+                "oracle-real-child-number-parent-is-accepted",
+                DialectNames.Oracle,
+                "REAL",
+                "NUMBER(10)",
+                false
+            ),
+            new ForeignKeyTypeFactCase(
+                "oracle-double-precision-child-number-parent-is-accepted",
+                DialectNames.Oracle,
+                "DOUBLE PRECISION",
+                "NUMBER(10,2)",
+                false
+            ),
+            new ForeignKeyTypeFactCase(
+                "oracle-binary-double-child-number-parent-is-refused",
+                DialectNames.Oracle,
+                "BINARY_DOUBLE",
+                "NUMBER(10)",
+                true
+            ),
+            new ForeignKeyTypeFactCase(
+                "oracle-varchar-child-varchar2-parent-is-accepted",
+                DialectNames.Oracle,
+                "VARCHAR(10)",
+                "VARCHAR2(10)",
+                false
+            ),
+            new ForeignKeyTypeFactCase(
+                "oracle-nvarchar2-child-varchar2-parent-is-not-claimed",
+                DialectNames.Oracle,
+                "NVARCHAR2(10)",
+                "VARCHAR2(10)",
+                false
+            ),
+            new ForeignKeyTypeFactCase(
+                "oracle-unmeasured-timestamp-is-refused",
+                DialectNames.Oracle,
+                "TIMESTAMP(3)",
+                "TIMESTAMP(6)",
+                true
+            ),
+            new ForeignKeyTypeFactCase(
+                "postgresql-array-child-scalar-parent-is-refused",
+                DialectNames.PostgreSql,
+                "varchar(10)[]",
+                "varchar(10)",
+                true
+            ),
+            new ForeignKeyTypeFactCase(
+                "postgresql-array-child-array-parent-is-refused",
+                DialectNames.PostgreSql,
+                "varchar(10)[]",
+                "varchar(10)[]",
+                true
+            )
+        );
+
+    [Theory(
+        DisplayName = "[Integration] 製品の宣言 RefusesIncompatibleForeignKeyTypes が、2026-11-30 の実測と測っていない系統の扱いを守る"
+    )]
+    [MemberData(nameof(ProductDeclarationCases))]
+    public void ProductDeclaration_FollowsMeasurementsAndRefusesUnmeasured(ForeignKeyTypeFactCase c)
+    {
+        var capabilities = SyncPlanExpectationCapabilities.Get(c.Dialect);
+
+        capabilities
+            .RefusesIncompatibleForeignKeyTypes(
+                capabilities.NormalizeTypeNotation(c.Child),
+                capabilities.NormalizeTypeNotation(c.Parent)
+            )
+            .Should()
+            .Be(c.Refused, c.Name);
+    }
+
+    /// <summary>D9 の並びの自己検査の 1 行（方言・付け直しの段の並び・違反の有無）</summary>
+    public sealed record ReAddOrderCase(string Name, string Dialect, string[] Tiers, bool Violates)
+    {
+        /// <inheritdoc />
+        public override string ToString() => Name;
+    }
+
+    /// <summary>
+    /// D9 の並び（3 段）の自己検査の行。段の記号は、t0＝そのまま付け直す（fk_t0）・t1＝ON DELETE だけを変える（fk_t1）・t1u＝ON UPDATE だけを
+    /// 変える（fk_t1u）・t2p＝親の表を変える（fk_t2p）・t2c＝列の組を変える（fk_t2c）。外す文を全部先に並べ、付ける文を記号の順に並べる
+    /// </summary>
+    public static TheoryData<ReAddOrderCase> ReAddOrderCases() =>
+        new(
+            new ReAddOrderCase("tiers-in-order", DialectNames.MySql, ["t0", "t1", "t2p"], false),
+            new ReAddOrderCase(
+                "unchanged-after-action-only",
+                DialectNames.MySql,
+                ["t1", "t0", "t2p"],
+                true
+            ),
+            new ReAddOrderCase(
+                "action-only-after-parent-change",
+                DialectNames.MySql,
+                ["t0", "t2p", "t1"],
+                true
+            ),
+            new ReAddOrderCase(
+                "unchanged-after-parent-change",
+                DialectNames.MySql,
+                ["t2p", "t0"],
+                true
+            ),
+            new ReAddOrderCase(
+                "unchanged-after-column-pairs-change",
+                DialectNames.MySql,
+                ["t2c", "t0"],
+                true
+            ),
+            new ReAddOrderCase(
+                "on-update-only-after-parent-change",
+                DialectNames.MySql,
+                ["t2p", "t1u"],
+                true
+            ),
+            new ReAddOrderCase(
+                "parent-change-after-action-only",
+                DialectNames.MySql,
+                ["t1", "t1u", "t2p", "t2c"],
+                false
+            ),
+            // Oracle は ON UPDATE を持たないので、ON UPDATE だけの違いは実効値で畳んで段 0（そのまま）に数える
+            new ReAddOrderCase(
+                "oracle-on-update-only-folds-to-unchanged",
+                DialectNames.Oracle,
+                ["t1u", "t0", "t2p"],
+                false
+            ),
+            new ReAddOrderCase(
+                "oracle-unchanged-after-action-only",
+                DialectNames.Oracle,
+                ["t1", "t0"],
+                true
+            ),
+            // トランザクションの方言は並びを見ない
+            new ReAddOrderCase(
+                "transactional-dialect-is-not-judged",
+                DialectNames.PostgreSql,
+                ["t2p", "t1", "t0"],
+                false
+            )
+        );
+
+    [Theory(
+        DisplayName = "[Integration] 同期計画の静的な規則 D9 の並び: 付け直しの段（そのまま・参照アクションだけ・親か列の組）の小さいものが後ろにあれば違反"
+    )]
+    [MemberData(nameof(ReAddOrderCases))]
+    public void ReAddOrderTiers_FollowThreeTiers(ReAddOrderCase c)
+    {
+        var capabilities = SyncPlanExpectationCapabilities.Get(c.Dialect);
+        var live = new ExpectationSchema();
+        live.Table("op", ExpectationSchema.Pk("id", "int"));
+        live.Table("op2", ExpectationSchema.Pk("id", "int"));
+        live.Table(
+            "oc",
+            ExpectationSchema.Pk("id", "int"),
+            ExpectationSchema.Nullable("a", "int"),
+            ExpectationSchema.Nullable("b", "int"),
+            ExpectationSchema.Nullable("c", "int"),
+            ExpectationSchema.Nullable("d", "int"),
+            ExpectationSchema.Nullable("e", "int"),
+            ExpectationSchema.Nullable("e2", "int")
+        );
+
+        var columns = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["t0"] = "a",
+            ["t1"] = "b",
+            ["t1u"] = "c",
+            ["t2p"] = "d",
+            ["t2c"] = "e",
+        };
+        var steps = new List<SyncStep>();
+
+        foreach (var tier in c.Tiers)
+        {
+            live.Fk("op", "oc", $"fk_{tier}", ("id", columns[tier]));
+            steps.Add(
+                new DropForeignKeyStep(
+                    Origin(),
+                    "oc",
+                    "op",
+                    $"fk_{tier}",
+                    [new ForeignKeyColumnNamePair("id", columns[tier])],
+                    ForeignKeyReferentialAction.NoAction,
+                    ForeignKeyReferentialAction.NoAction
+                )
+            );
+        }
+
+        foreach (var tier in c.Tiers)
+        {
+            steps.Add(
+                new AddForeignKeyStep(
+                    Origin(),
+                    "oc",
+                    tier == "t2p" ? "op2" : "op",
+                    $"fk_{tier}",
+                    [new ForeignKeyColumnNamePair("id", tier == "t2c" ? "e2" : columns[tier])],
+                    tier == "t1"
+                        ? ForeignKeyReferentialAction.Cascade
+                        : ForeignKeyReferentialAction.NoAction,
+                    tier == "t1u"
+                        ? ForeignKeyReferentialAction.Cascade
+                        : ForeignKeyReferentialAction.NoAction
+                )
+            );
+        }
+
+        var verdict = SyncPlanStaticRules.Evaluate(
+            c.Dialect,
+            live.Entities,
+            live.Relationships,
+            [],
+            new SyncPlan { Steps = steps },
+            capabilities
+        );
+        var orderViolations = verdict
+            .Violations.Where(v =>
+                v.StartsWith(SyncPlanStaticRules.D9OrderPrefix, StringComparison.Ordinal)
+            )
+            .ToList();
+
+        (orderViolations.Count > 0)
+            .Should()
+            .Be(c.Violates, $"{c.Name}: {string.Join(" / ", orderViolations)}");
+
+        static StepOrigin Origin() =>
+            new ImplicitOrigin(ImplicitStepReason.ForeignKeyRebuild, "D9 order self-check");
+    }
+
+    [Theory(
+        DisplayName = "[Integration] 同期計画の静的な規則 R9: Oracle で一意制約の追加を予言するのは、残る一意制約か主キーと同じ列の並びのときだけ（測った事実）"
+    )]
+    // 2026-11-29 の実測（Oracle 23）：UNIQUE (a, b) と UNIQUE (b, a) は両方持て、同じ並びの 2 つ目は ORA-02261
+    [InlineData("oracle-unique-same-order-is-predicted", "oracle", "unique", "a,b", true)]
+    [InlineData("oracle-unique-reordered-is-not-predicted", "oracle", "unique", "b,a", false)]
+    [InlineData("oracle-unique-other-columns-is-not-predicted", "oracle", "unique", "a", false)]
+    // 2026-11-30 の実測（Oracle 23）：主キー (a, b) と一意制約 (b, a) は両方持て（どちらの順で作っても受ける）、同じ並びの一意制約は ORA-02261
+    [InlineData("oracle-primary-key-same-order-is-predicted", "oracle", "pk", "a,b", true)]
+    [InlineData("oracle-primary-key-reordered-is-not-predicted", "oracle", "pk", "b,a", false)]
+    // 同じ列の並びの一意制約を 2 つ持てる方言は予言しない
+    [InlineData(
+        "postgresql-unique-same-order-is-not-predicted",
+        "postgresql",
+        "unique",
+        "a,b",
+        false
+    )]
+    public void SameColumnKey_PredictsOnlySameOrderKey(
+        string name,
+        string dialect,
+        string existing,
+        string addedColumns,
+        bool predicted
+    )
+    {
+        var capabilities = SyncPlanExpectationCapabilities.Get(dialect);
+        var live = new ExpectationSchema();
+
+        if (existing == "pk")
+        {
+            live.Table(
+                "tw",
+                ExpectationSchema.Pk("a", "int"),
+                ExpectationSchema.Pk("b", "int"),
+                ExpectationSchema.Nullable("c", "int")
+            );
+        }
+        else
+        {
+            live.Table(
+                "tw",
+                ExpectationSchema.Pk("id", "int"),
+                ExpectationSchema.Nullable("a", "int"),
+                ExpectationSchema.Nullable("b", "int")
+            );
+            live.Unique("tw", "uq_tw_ab", "a", "b");
+        }
+
+        var verdict = SyncPlanStaticRules.Evaluate(
+            dialect,
+            live.Entities,
+            live.Relationships,
+            [],
+            new SyncPlan
+            {
+                Steps =
+                [
+                    new AddUniqueConstraintStep(
+                        new ImplicitOrigin(
+                            ImplicitStepReason.UniqueConstraintRebuild,
+                            "R9 self-check"
+                        ),
+                        "tw",
+                        "uq_tw_new",
+                        addedColumns.Split(',')
+                    ),
+                ],
+            },
+            capabilities
+        );
+
+        (verdict.PredictedFailure?.Contains("R9:", StringComparison.Ordinal) ?? false)
+            .Should()
+            .Be(predicted, $"{name}: {verdict.PredictedFailure}");
+    }
 
     [Theory(
         DisplayName = "[Integration] 同期計画の静的な規則 R2: 外し直しの方言の DB が外部キーを張ったまま受ける列の型の変更だけを予言から外す（測った事実）"
@@ -1523,6 +2107,178 @@ public sealed class SyncPlanFuzzOracleTests
             .Should()
             .Be(refused, dialect);
 
+    [Theory(
+        DisplayName = "[Integration] 同期計画の静的な規則 R10・R14: 計算列の式が読む列の削除・計算列の ALTER COLUMN・計算列を含む主キーの付与を断る方言（測った事実）"
+    )]
+    [InlineData("sqlserver", true, true, true, false)]
+    [InlineData("postgresql", true, false, false, false)]
+    [InlineData("mysql", true, false, false, true)]
+    [InlineData("oracle", true, false, false, false)]
+    [InlineData("sqlite", false, false, false, false)]
+    public void ComputedColumnRefusals_FollowMeasuredFacts(
+        string dialect,
+        bool dropSource,
+        bool alterComputed,
+        bool nullableComputedKey,
+        bool computedKey
+    )
+    {
+        SyncPlanFuzzDialect
+            .RefusesDropOfComputedSource(dialect)
+            .Should()
+            .Be(dropSource, $"{dialect} drop source");
+        SyncPlanFuzzDialect
+            .RefusesAlterOfComputedColumn(dialect)
+            .Should()
+            .Be(alterComputed, $"{dialect} alter computed");
+        SyncPlanFuzzDialect
+            .RefusesPrimaryKeyOnNullableComputedColumn(dialect)
+            .Should()
+            .Be(nullableComputedKey, $"{dialect} nullable computed key");
+        SyncPlanFuzzDialect
+            .RefusesPrimaryKeyOnComputedColumn(dialect)
+            .Should()
+            .Be(computedKey, $"{dialect} computed key");
+    }
+
+    [Theory(
+        DisplayName = "[Integration] 同期計画の静的な規則 R4・W3: 名前の範囲はスキーマの中だけ（修飾の無い名前は SQL Server が dbo・PostgreSQL が public、Oracle・MySQL はどのスキーマとも同じ）"
+    )]
+    [InlineData(
+        "sqlserver-other-schemas-differ",
+        "sqlserver",
+        false,
+        "sa.t",
+        false,
+        "sb.u",
+        false,
+        false
+    )]
+    [InlineData(
+        "sqlserver-unqualified-is-dbo",
+        "sqlserver",
+        false,
+        "dbo.t",
+        false,
+        "u",
+        false,
+        true
+    )]
+    [InlineData(
+        "sqlserver-unqualified-is-not-other-schema",
+        "sqlserver",
+        false,
+        "fz.t",
+        false,
+        "u",
+        false,
+        false
+    )]
+    [InlineData(
+        "postgresql-unqualified-is-public",
+        "postgresql",
+        false,
+        "public.t",
+        false,
+        "u",
+        false,
+        true
+    )]
+    [InlineData(
+        "postgresql-keys-in-other-schema-differ",
+        "postgresql",
+        false,
+        "sa.t",
+        false,
+        "sb.u",
+        false,
+        false
+    )]
+    [InlineData(
+        "postgresql-foreign-keys-only-in-table",
+        "postgresql",
+        true,
+        "t",
+        true,
+        "u",
+        false,
+        false
+    )]
+    [InlineData(
+        "oracle-unqualified-is-any-schema",
+        "oracle",
+        false,
+        "sb.t",
+        false,
+        "u",
+        false,
+        true
+    )]
+    [InlineData("oracle-other-schemas-differ", "oracle", true, "sa.t", true, "sb.u", false, false)]
+    [InlineData("mysql-foreign-keys-in-schema", "mysql", true, "t", true, "u", false, true)]
+    [InlineData(
+        "mysql-foreign-keys-in-other-schema-differ",
+        "mysql",
+        true,
+        "sa.t",
+        true,
+        "sb.u",
+        false,
+        false
+    )]
+    [InlineData(
+        "mysql-unique-and-foreign-key-in-table-not-counted",
+        "mysql",
+        false,
+        "t",
+        true,
+        "t",
+        false,
+        false
+    )]
+    [InlineData(
+        "mysql-unique-and-foreign-key-in-table-index-counted",
+        "mysql",
+        false,
+        "t",
+        true,
+        "t",
+        true,
+        true
+    )]
+    [InlineData(
+        "mysql-uniques-in-other-tables-differ",
+        "mysql",
+        false,
+        "t",
+        false,
+        "u",
+        true,
+        false
+    )]
+    [InlineData("sqlite-never", "sqlite", false, "t", false, "t", true, false)]
+    public void NameScopeCollides_StaysInsideSchema(
+        string name,
+        string dialect,
+        bool addedIsForeignKey,
+        string addedTable,
+        bool liveIsForeignKey,
+        string liveTable,
+        bool foreignKeyIndexCollides,
+        bool collides
+    ) =>
+        SyncPlanStaticRules
+            .NameScopeCollides(
+                dialect,
+                addedIsForeignKey,
+                addedTable,
+                liveIsForeignKey,
+                liveTable,
+                foreignKeyIndexCollides
+            )
+            .Should()
+            .Be(collides, name);
+
     [Fact(
         DisplayName = "[Integration] 同期計画の能力の組の網の空振りの検査: 計画器が足す文の理由の方言ごとの宣言の和は、理由の列挙の全値と一致する"
     )]
@@ -1535,42 +2291,95 @@ public sealed class SyncPlanFuzzOracleTests
             .Equal(Enum.GetValues<ImplicitStepReason>().Order());
 
     [Theory(
-        DisplayName = "[Integration] 同期計画の総当たりの表明 1c: 失敗を予告する警告が型の食い違いだけなら、選んだ列の変更の列の型は同期の前のまま"
+        DisplayName = "[Integration] 同期計画の総当たりの表明 1c: 前寄せした列の変更の列の型は同期の前のまま（警告とデータの失敗に依らない）、失敗を予告する警告が型の食い違いだけなら選んだ列の変更の列の型も同期の前のまま"
     )]
     [InlineData(
         "only-type-mismatch-and-column-changed-is-a-violation",
         "ForeignKeyColumnTypeMismatch",
         "varchar(30)",
+        false,
+        false,
         1
     )]
     [InlineData(
         "only-type-mismatch-and-column-kept-is-fine",
         "ForeignKeyColumnTypeMismatch",
         "varchar(20)",
+        false,
+        false,
         0
     )]
     [InlineData(
         "other-predicting-warning-is-not-judged",
         "ForeignKeyColumnTypeMismatch,ConstraintRebuildAroundRowDependentChange",
         "varchar(30)",
+        false,
+        false,
         0
     )]
     [InlineData(
         "only-non-predicting-warnings-is-not-judged",
         "SelectedItemRequiresUnselectedItem",
         "varchar(30)",
+        false,
+        false,
         0
     )]
     [InlineData(
         "type-mismatch-with-non-predicting-warning-is-judged",
         "ForeignKeyColumnTypeMismatch,SelectedItemRequiresUnselectedItem",
         "varchar(30)",
+        false,
+        false,
         1
+    )]
+    [InlineData(
+        "type-mismatch-only-under-declared-data-failure-is-not-judged",
+        "ForeignKeyColumnTypeMismatch",
+        "varchar(30)",
+        false,
+        true,
+        0
+    )]
+    // 4PE2：空の列の警告と一緒に出る Oracle の前寄せ（予告の警告が型の食い違いだけではない）でも、前寄せした列が変われば違反
+    [InlineData(
+        "moved-first-changed-with-empty-column-warning-is-a-violation",
+        "ForeignKeyColumnTypeMismatch,ConstraintRebuildAroundEmptyColumnChange",
+        "varchar(30)",
+        true,
+        false,
+        1
+    )]
+    [InlineData(
+        "moved-first-changed-without-predicting-warning-is-a-violation",
+        "SelectedItemRequiresUnselectedItem",
+        "varchar(30)",
+        true,
+        false,
+        1
+    )]
+    [InlineData(
+        "moved-first-changed-under-declared-data-failure-is-a-violation",
+        "ForeignKeyColumnTypeMismatch",
+        "varchar(30)",
+        true,
+        true,
+        1
+    )]
+    [InlineData(
+        "moved-first-kept-is-fine",
+        "ForeignKeyColumnTypeMismatch,ConstraintRebuildAroundEmptyColumnChange",
+        "varchar(20)",
+        true,
+        false,
+        0
     )]
     public void TypeMismatchPromiseBroken_JudgesOnlyTypeMismatchPromises(
         string name,
         string warningKinds,
         string afterType,
+        bool movedFirst,
+        bool declaredDataFailure,
         int violations
     )
     {
@@ -1587,6 +2396,15 @@ public sealed class SyncPlanFuzzOracleTests
                 ],
             };
 
+        var selected = new List<SchemaDiffItem>
+        {
+            new()
+            {
+                Kind = SchemaDiffKind.AlterColumn,
+                TableName = "c",
+                ColumnName = "p_ref",
+            },
+        };
         var plan = new SyncPlan
         {
             Warnings =
@@ -1599,16 +2417,22 @@ public sealed class SyncPlanFuzzOracleTests
                         "fk_c"
                     )),
             ],
+            Steps = movedFirst
+                ?
+                [
+                    new AlterColumnStep(
+                        new SelectedOrigin(selected[0]),
+                        "c",
+                        new Column { Name = "p_ref", DataType = "varchar(30)" },
+                        null
+                    ),
+                ]
+                : [],
+            MovedFirstCount = movedFirst ? 1 : 0,
         };
-        var selected = new List<SchemaDiffItem>
-        {
-            new()
-            {
-                Kind = SchemaDiffKind.AlterColumn,
-                TableName = "c",
-                ColumnName = "p_ref",
-            },
-        };
+        var prefix = movedFirst
+            ? SyncPlanFuzzRunner.MovedFirstColumnChangedPrefix
+            : SyncPlanFuzzRunner.TypeMismatchPromisePrefix;
 
         SyncPlanFuzzRunner
             .TypeMismatchPromiseBroken(
@@ -1616,13 +2440,12 @@ public sealed class SyncPlanFuzzOracleTests
                 State(afterType),
                 selected,
                 plan,
-                SyncPlanExpectationCapabilities.Get(DialectNames.MySql)
+                SyncPlanExpectationCapabilities.Get(DialectNames.MySql),
+                declaredDataFailure
             )
             .Should()
             .HaveCount(violations, name)
-            .And.OnlyContain(v =>
-                v.StartsWith(SyncPlanFuzzRunner.TypeMismatchPromisePrefix, StringComparison.Ordinal)
-            );
+            .And.OnlyContain(v => v.StartsWith(prefix, StringComparison.Ordinal));
     }
 
     /// <summary>

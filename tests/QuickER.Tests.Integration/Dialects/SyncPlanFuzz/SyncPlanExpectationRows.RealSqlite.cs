@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 internal static partial class SyncPlanExpectationRows
 {
     /// <summary>SQLite の実 DB の段の行の数の下限（行を足したら・消したら合わせる）</summary>
-    private const int RealSqliteRowCount = 104;
+    private const int RealSqliteRowCount = 114;
 
     /// <summary>実 DB の段：SQLite の同期（テーブル再構築・外部キー・主キー・一意制約・ビュー）</summary>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> RealSqliteRows() =>
@@ -27,26 +27,212 @@ internal static partial class SyncPlanExpectationRows
             .. RealSqliteImportDiscardedRows(),
             .. RealSqliteRowidAliasNullRows(),
             .. RealSqliteSelectionOrderRows(),
+            .. RealSqliteProtectedTableDependentRows(),
         ];
+
+    /// <summary>
+    /// 作り直さない表（取込が捨てた物のある表・DB の外の物で作り直せない表）の列の追加と、DB のトリガーの判定：守る表を作り直す項目は後の規則が
+    /// 外すので、判定器はその表を作り直しの形で試さず、列の追加は名指しせずに流す
+    /// </summary>
+    /// <remarks>
+    /// 表 kc は照合順序 NOCASE の一意な列 code を持ち、トリガー kc_t が UPSERT の的に <c>COLLATE NOCASE</c> を書く（作り直しは列の COLLATE を
+    /// 落とすので、作り直しの形で試すとトリガーが壊れると答える）。同期は kc に列 x を足し、ほかの列 extra の型を変える（作り直す項目）。
+    /// 守る表の作り直しの項目は、DB のビュー・トリガー・索引を壊す変更の規則より後ろの規則が外す（<c>src/QuickER.Provider/CLAUDE.md</c>「除外の周」）
+    /// ので、その規則が作り直す表に数えると、列 x の追加を偽の警告つきで外す。後ろの 2 行は、作り直す理由が選んでいない変更を前提にする
+    /// 項目（前提の欠けの規則が外す）だけの表で、同じ規則が作り直す表に数えると、最終の計画が作り直さないのに列 x の追加を外したまま残す
+    /// （前提の欠けの規則を規則の表でビューの規則より前に置いて直した）。
+    /// </remarks>
+    private static IEnumerable<
+        ScenarioRow<SyncPlanExpectationInput>
+    > RealSqliteProtectedTableDependentRows()
+    {
+        const string collatedUpsertTable =
+            "CREATE TABLE \"kc\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"code\" TEXT COLLATE NOCASE NULL UNIQUE, \"memo\" TEXT NULL, \"extra\" TEXT NULL{0});"
+            + "INSERT INTO \"kc\" (\"id\", \"code\", \"memo\", \"extra\") VALUES (1, 'a', 'm', 'e');"
+            + "CREATE TABLE \"kc_src\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"k\" TEXT NULL);"
+            + "CREATE TRIGGER \"kc_t\" AFTER INSERT ON \"kc_src\" BEGIN INSERT INTO \"kc\" (\"code\", \"memo\") VALUES (NEW.\"k\", 'm') "
+            + "ON CONFLICT (\"code\" COLLATE NOCASE) DO NOTHING; END;";
+
+        static void Target(ExpectationSchema s)
+        {
+            s["kc"].Columns.Add(ExpectationSchema.Nullable("x", "TEXT"));
+            s.Col("kc", "extra").DataType = "VARCHAR(50)";
+        }
+
+        yield return Row(
+                "realdb-protected-import-discarded-table-add-column-is-not-judged-as-rebuilt",
+                "[Integration] SQLite 同期: 取込が捨てた物のある表の列の追加は、作り直す項目を外すので、照合順序に頼る UPSERT のトリガーを作り直しの形で試さず名指しせずに流す",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(Target)
+            .Select(RealScenarios.SelectAll)
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        string.Format(
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            collatedUpsertTable,
+                            ", \"zid\" INTEGER NULL, CONSTRAINT \"FK_kc_zz\" FOREIGN KEY (\"zid\") REFERENCES \"zz\" (\"id\")"
+                        )
+                    )
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.Warnings.Single("TableRebuildLosesImportDiscardedContent(kc): *");
+                        e.Warnings.Absent("TableChangeBreaksDependent*");
+                        e.Excluded.Exact("AlterColumn kc.extra");
+                        e.After.Contains("col kc.x *");
+                        e.After.Contains("col kc.extra TEXT *");
+                    })
+            )
+            .Tagged(ProtectedTableDependentTag());
+
+        yield return Row(
+                "realdb-protected-externally-blocked-table-add-column-is-not-judged-as-rebuilt",
+                "[Integration] SQLite 同期: DB の外の照合順序の索引で作り直せない表の列の追加は、作り直す項目を外すので、照合順序に頼る UPSERT のトリガーを作り直しの形で試さず名指しせずに流す",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(Target)
+            .Select(RealScenarios.SelectAll)
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        string.Format(
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            collatedUpsertTable,
+                            ""
+                        )
+                            + "CREATE TABLE \"xb\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"memo\" TEXT NULL);"
+                    )
+                    .RawSetup(
+                        "CREATE INDEX \"xi_xb_memo\" ON \"xb\" (\"memo\" COLLATE "
+                            + SqliteSyncPlanFuzzDialect.TestCollation
+                            + ");"
+                    )
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.Warnings.Single("TableRebuildBlockedByExternalDefinition(kc): *");
+                        e.Warnings.Absent("TableChangeBreaksDependent*");
+                        e.Excluded.Exact("AlterColumn kc.extra");
+                        e.After.Contains("col kc.x *");
+                        e.After.Contains("col kc.extra TEXT *");
+                    })
+            )
+            .Tagged(ProtectedTableDependentTag());
+
+        // 作り直す理由が、選んでいない変更を前提にする項目（前提の欠けの規則が外す）だけの表：最終の計画はその表を作り直さないので、
+        // 判定器は列の追加の文で試し、列 x の追加を名指しせずに流す
+        yield return Row(
+                "realdb-unselected-prerequisite-fk-add-column-is-not-judged-as-rebuilt",
+                "[Integration] SQLite 同期: 選んでいない新しい表への外部キーの追加（前提の欠けで外す）と一緒に列を足す同期は、照合順序に頼る UPSERT のトリガーを作り直しの形で試さず、列を足す",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s =>
+            {
+                s["kc"].Columns.Add(ExpectationSchema.Nullable("x", "TEXT"));
+                s.Table("zz", ExpectationSchema.Pk("id", "TEXT"));
+                s.Fk("zz", "kc", "FK_kc_zz", ("id", "memo"));
+            })
+            .Select(items =>
+            {
+                foreach (var item in items)
+                {
+                    item.IsSelected = item.Kind != SchemaDiffKind.AddTable;
+                }
+            })
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        string.Format(
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            collatedUpsertTable,
+                            ""
+                        )
+                    )
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.Warnings.Exact("SelectedItemRequiresUnselectedItem(kc): FK_kc_zz (zz)");
+                        e.Excluded.Exact("AddForeignKey kc* fk=FK_kc_zz");
+                        e.After.Contains("col kc.x *");
+                    })
+            )
+            .Tagged(ProtectedTableDependentTag());
+
+        // 作り直す理由が、選んでいない列の追加を前提にする主キーの変更（前提の欠けの規則が外す）だけの表
+        yield return Row(
+                "realdb-unselected-prerequisite-pk-change-add-column-is-not-judged-as-rebuilt",
+                "[Integration] SQLite 同期: 選んでいない列の追加を前提にする主キーの変更（前提の欠けで外す）と一緒に列を足す同期は、照合順序に頼る UPSERT のトリガーを作り直しの形で試さず、列を足す",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s =>
+            {
+                s["kc"].Columns.Add(ExpectationSchema.Nullable("x", "TEXT"));
+                s["kc"].Columns.Add(ExpectationSchema.NotNull("y", "TEXT"));
+                SyncPlanFuzzGenerator.SetPrimaryKey(s["kc"], [s.Col("kc", "id"), s.Col("kc", "y")]);
+            })
+            .Select(items =>
+            {
+                foreach (var item in items)
+                {
+                    item.IsSelected = !(
+                        item.Kind == SchemaDiffKind.AddColumn && item.ColumnName == "y"
+                    );
+                }
+            })
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        string.Format(
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            collatedUpsertTable,
+                            ""
+                        )
+                    )
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.Warnings.Exact(
+                            "SelectedItemRequiresUnselectedItem(kc): PRIMARY KEY (kc.y)"
+                        );
+                        e.Excluded.Exact("AlterPrimaryKey kc*");
+                        e.After.Contains("col kc.x *");
+                    })
+            )
+            .Tagged(ProtectedTableDependentTag());
+    }
+
+    /// <summary>作り直さない表のトリガーの判定の行の札（SQLite だけ）</summary>
+    private static RowTag ProtectedTableDependentTag()
+    {
+        const string why =
+            "テーブル再構築と計画の段のビュー・トリガー・索引の判定器（ILiveDependentCheck）を持つのは SQLite だけ（src/QuickER.Provider.Sqlite/CLAUDE.md「計画の段のビュー・トリガー・索引の判定」）";
+
+        return RowTag
+            .Ledger("m4-pc1")
+            .Except(DialectNames.SqlServer, why)
+            .Except(DialectNames.PostgreSql, why)
+            .Except(DialectNames.MySql, why)
+            .Except(DialectNames.Oracle, why);
+    }
 
     /// <summary>
     /// 選んだ項目を外す規則の並び（SQLite で掛かる規則）：1 つの項目が 2 つの規則に当たる形と、1 つの取り下げが警告を 2 つ持つ形
     /// </summary>
     /// <remarks>
-    /// SQLite で掛かる規則は、規則の表の順に、DB のビュー・トリガー・索引を壊す変更 → 選んでいない変更を前提にする項目 → 列が残らない表の
+    /// SQLite で掛かる規則は、規則の表の順に、選んでいない変更を前提にする項目 → DB のビュー・トリガー・索引を壊す変更 → 列が残らない表の
     /// 列の削除 → 取込が捨てた物のある表の作り直し → DB の外の物で作り直せない表の作り直し。前の規則が名指しし、後ろの規則はその項目を
-    /// 外した後の並びを受ける（<c>src/QuickER.Provider/CLAUDE.md</c>「除外の周」）。前提の欠け → 列が残らない表は、網で流れる行
-    /// <c>plan-selection-order-pk-column-drop-is-named-as-missing-pk-change-and-other-drop-stays</c> が受け持つ。取込警告・作り直しを止める物・
-    /// ビューとトリガーの判定器は実 DB の取込からしか作れないので、実 DB の段に置く。どの行も、選んだ項目が全部外れて DB は変わらない。
+    /// 外した後の並びを受ける（<c>src/QuickER.Provider/CLAUDE.md</c>「除外の周」）。DB のビュー・トリガー・索引を壊す変更 → 列が残らない表は
+    /// 起きない（ビューの規則は列が残らない表を数えない）ので、ビューの規則 → 取込が捨てた物のある表を行で流す。前提の欠け → 列が残らない
+    /// 表は、網で流れる行 <c>plan-selection-order-pk-column-drop-is-named-as-missing-pk-change-and-other-drop-stays</c> が受け持つ。取込警告・
+    /// 作り直しを止める物・ビューとトリガーの判定器は実 DB の取込からしか作れないので、実 DB の段に置く。どの行も、選んだ項目が全部外れて
+    /// DB は変わらない。
     /// </remarks>
     private static IEnumerable<
         ScenarioRow<SyncPlanExpectationInput>
     > RealSqliteSelectionOrderRows() =>
         [
-            // ビューを壊す変更 → 前提の欠け：ビューが読む主キーの列の削除を、主キーの変更を選ばずに選ぶ
+            // 前提の欠け → ビューを壊す変更：ビューが読む主キーの列の削除を、主キーの変更を選ばずに選ぶ
             Row(
-                    "realdb-selection-order-view-broken-by-key-column-drop-is-named-as-view",
-                    "[Integration] SQLite 同期: ビューが読む主キーの列の削除を主キーの変更なしに選ぶと、ビューを名指しして外す（前提の欠けでは名指ししない）",
+                    "realdb-selection-order-key-column-drop-read-by-view-is-named-as-missing-pk-change",
+                    "[Integration] SQLite 同期: ビューが読む主キーの列の削除を主キーの変更なしに選ぶと、前提の欠けで名指しして外す（ビューでは名指ししない）",
                     DialectNames.Sqlite
                 )
                 .TargetFromLive(s => s["so_item"].Columns.RemoveAll(c => c.Name == "id"))
@@ -60,11 +246,46 @@ internal static partial class SyncPlanExpectationRows
                         .Expect(e =>
                         {
                             e.Outcome.Exact("committed");
-                            e.Warnings.Exact("TableChangeBreaksDependentView(so_item): so_ids");
+                            e.Warnings.Exact(
+                                "SelectedItemRequiresUnselectedItem(so_item): id (PRIMARY KEY)"
+                            );
                             e.Excluded.Exact("DropColumn so_item.id");
                             e.Unchanged();
                         })
-                ),
+                )
+                .Tagged(ProtectedTableDependentTag()),
+            // ビューを壊す変更 → 取込が捨てた物のある表：ビューが読む表で、取込が捨てた物のある表の外部キーの親の表の削除を選ぶ
+            Row(
+                    "realdb-selection-order-drop-of-parent-read-by-view-of-import-discarded-table-is-named-as-view",
+                    "[Integration] SQLite 同期: ビューが読む表で、取込が捨てた物のある表の外部キーの親の表の削除を選ぶと、ビューで名指しして外す（取込が捨てた物では名指ししない）",
+                    DialectNames.Sqlite
+                )
+                .TargetFromLive(s =>
+                {
+                    s.Relationships.Clear();
+                    s.Entities.RemoveAll(e => e.TableName == "so_dv_p");
+                })
+                .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.DropTable))
+                .OnRealDatabase(r =>
+                    r.LiveSql(
+                            "CREATE TABLE \"so_dv_p\" (\"id\" INTEGER NOT NULL, CONSTRAINT \"PK_so_dv_p\" PRIMARY KEY (\"id\"));"
+                                + "CREATE TABLE \"so_dv_c\" (\"id\" INTEGER NOT NULL, \"pid\" INTEGER NULL, \"zid\" INTEGER NULL, "
+                                + "CONSTRAINT \"PK_so_dv_c\" PRIMARY KEY (\"id\"), "
+                                + "CONSTRAINT \"FK_so_dv_c_p\" FOREIGN KEY (\"pid\") REFERENCES \"so_dv_p\" (\"id\"), "
+                                + "CONSTRAINT \"FK_so_dv_c_zz\" FOREIGN KEY (\"zid\") REFERENCES \"zz\" (\"id\"));"
+                                + "INSERT INTO \"so_dv_p\" (\"id\") VALUES (1);"
+                                + "INSERT INTO \"so_dv_c\" (\"id\", \"pid\", \"zid\") VALUES (1, 1, NULL);"
+                                + "CREATE VIEW \"so_dv_ids\" AS SELECT \"id\" FROM \"so_dv_p\";"
+                        )
+                        .Expect(e =>
+                        {
+                            e.Outcome.Exact("committed");
+                            e.Warnings.Exact("TableChangeBreaksDependentView(so_dv_p): so_dv_ids");
+                            e.Excluded.Exact("DropTable so_dv_p");
+                            e.Unchanged();
+                        })
+                )
+                .Tagged(ProtectedTableDependentTag()),
             // 前提の欠け → 取込が捨てた物のある表：取込が捨てた物のある表の主キーの列の削除を、主キーの変更を選ばずに選ぶ
             Row(
                     "realdb-selection-order-key-column-drop-on-import-discarded-table-is-named-as-missing-pk-change",
@@ -275,7 +496,125 @@ internal static partial class SyncPlanExpectationRows
                             e.Probe("values").Exact("10 k=5", "12 k=7");
                         })
                 ),
+            .. RowidAliasDeclarationFormRows(),
         ];
+
+    /// <summary>
+    /// live の主キーの宣言の形（列の制約の DESC・ASC・表の制約の DESC・NOT NULL の DESC）× NULL の行の有無で、別の列の型の変更が表を作り直す
+    /// 行（4 回目の効果測定の 4PC5）
+    /// </summary>
+    /// <remarks>
+    /// SQLite は列の制約の <c>INTEGER PRIMARY KEY DESC</c> を rowid の別名にせず（<c>PRAGMA index_list</c> に <c>origin='pk'</c> の索引を作る）、
+    /// その列は NULL を持てる。表の制約の <c>PRIMARY KEY (k DESC)</c> と <c>ASC</c> は別名のまま（NULL を入れると採番の値になる）。図は DESC を
+    /// 持たないので、作り直した表の <c>INTEGER</c> の主キーは別名になる。live で別名でなく NULL を持てた列は移送の前のガードが NULL を断り、
+    /// 別名だった列と NOT NULL の列にはガードを出さない（実測：区切り「同期の計画の直し残し（4 回目の効果測定）」の探り Q3）。
+    /// </remarks>
+    private static IEnumerable<
+        ScenarioRow<SyncPlanExpectationInput>
+    > RowidAliasDeclarationFormRows()
+    {
+        // 列の DESC × NULL あり：別名でなく NULL を持つ列が作り直しで別名になる。ガードが NULL を断って巻き戻す
+        yield return Row(
+                "realdb-sqlite-rowid-alias-desc-column-key-with-null-rebuild-fails",
+                "[Integration] SQLite 同期: 列の制約の INTEGER PRIMARY KEY DESC（別名でない）に NULL の行がある表を作り直すと、ガードが NULL を断って巻き戻す",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s => s.Col("t", "v").DataType = "VARCHAR(20)")
+            .Select(RealScenarios.SelectAll)
+            .OnRealDatabase(r =>
+                RowidAliasNullFailure(
+                    r.LiveSql(
+                            "CREATE TABLE \"t\" (\"k\" INTEGER PRIMARY KEY DESC, \"v\" INTEGER NULL);"
+                                + "INSERT INTO \"t\" (\"k\", \"v\") VALUES (NULL, 1);"
+                                + "INSERT INTO \"t\" (\"k\", \"v\") VALUES (NULL, 2);"
+                                + "INSERT INTO \"t\" (\"k\", \"v\") VALUES (7, 3);"
+                        )
+                        .Query("values", "SELECT \"v\", \"k\" FROM \"t\" ORDER BY \"v\";"),
+                    "t.k",
+                    ["1 k=-", "2 k=-", "3 k=7"]
+                )
+            )
+            .Tagged(RowidAliasDeclarationFormTag());
+
+        // 列の DESC × NULL なし：ガードを出して通り、値を保ったままコミットする
+        yield return Row(
+                "realdb-sqlite-rowid-alias-desc-column-key-without-null-rebuild-commits",
+                "[Integration] SQLite 同期: 列の制約の INTEGER PRIMARY KEY DESC に NULL の行が無い表を作り直すと、ガードを通って値を保ったままコミットする",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s => s.Col("t", "v").DataType = "VARCHAR(20)")
+            .Select(RealScenarios.SelectAll)
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        "CREATE TABLE \"t\" (\"k\" INTEGER PRIMARY KEY DESC, \"v\" INTEGER NULL);"
+                            + "INSERT INTO \"t\" (\"k\", \"v\") VALUES (5, 1);"
+                            + "INSERT INTO \"t\" (\"k\", \"v\") VALUES (7, 2);"
+                    )
+                    .Query("values", "SELECT \"v\", \"k\" FROM \"t\" ORDER BY \"v\";")
+                    .Expect(e =>
+                    {
+                        e.Script.Contains(
+                            "CREATE TEMP TABLE \"quicker_rowid_null_guard\" (\"t.k\" NOT NULL);"
+                        );
+                        e.Outcome.Exact("committed");
+                        e.After.Contains("pk t (k)");
+                        e.Probe("values").Exact("1 k=5", "2 k=7");
+                    })
+            )
+            .Tagged(RowidAliasDeclarationFormTag());
+
+        // 別名の宣言（ASC・表の制約の DESC）と NOT NULL の DESC：NULL を持てないので、ガードを出さずにコミットする
+        foreach (
+            var (form, keyDefinition) in new[]
+            {
+                ("asc", "\"k\" INTEGER PRIMARY KEY ASC, \"v\" INTEGER NULL"),
+                (
+                    "desc-table-constraint",
+                    "\"k\" INTEGER NULL, \"v\" INTEGER NULL, PRIMARY KEY (\"k\" DESC)"
+                ),
+                ("desc-not-null", "\"k\" INTEGER NOT NULL PRIMARY KEY DESC, \"v\" INTEGER NULL"),
+            }
+        )
+        {
+            yield return Row(
+                    $"realdb-sqlite-rowid-alias-{form}-key-rebuild-has-no-guard",
+                    $"[Integration] SQLite 同期: live の主キーの宣言の形 {form}（NULL を持てない）の表を作り直すと、ガードを出さずに値を保ったままコミットする",
+                    DialectNames.Sqlite
+                )
+                .TargetFromLive(s => s.Col("t", "v").DataType = "VARCHAR(20)")
+                .Select(RealScenarios.SelectAll)
+                .OnRealDatabase(r =>
+                    r.LiveSql(
+                            $"CREATE TABLE \"t\" ({keyDefinition});"
+                                + "INSERT INTO \"t\" (\"k\", \"v\") VALUES (5, 1);"
+                                + "INSERT INTO \"t\" (\"k\", \"v\") VALUES (7, 2);"
+                        )
+                        .Query("values", "SELECT \"v\", \"k\" FROM \"t\" ORDER BY \"v\";")
+                        .Expect(e =>
+                        {
+                            e.Script.Absent("*quicker_rowid_null_guard*");
+                            e.Outcome.Exact("committed");
+                            e.After.Contains("pk t (k)");
+                            e.Probe("values").Exact("1 k=5", "2 k=7");
+                        })
+                )
+                .Tagged(RowidAliasDeclarationFormTag());
+        }
+    }
+
+    /// <summary>live の主キーの宣言の形の行の札（SQLite だけ）</summary>
+    private static RowTag RowidAliasDeclarationFormTag()
+    {
+        const string why =
+            "主キーの宣言の形（DESC・rowid の別名）は SQLite だけのもので、ほかの方言の主キーの列は NOT NULL で NULL を採番の値へ置き換えない（宣言 SyncDialectCapabilities.SingleColumnPrimaryKeyReplacesNull が偽）";
+
+        return RowTag
+            .Ledger("m4-pc5")
+            .Except(DialectNames.SqlServer, why)
+            .Except(DialectNames.PostgreSql, why)
+            .Except(DialectNames.MySql, why)
+            .Except(DialectNames.Oracle, why);
+    }
 
     /// <summary>
     /// 別名へ写す列の NULL をガードが断る行の実 DB の期待：ガードの列（<paramref name="guardColumn"/>＝{表}.{列}）の NOT NULL で失敗し、

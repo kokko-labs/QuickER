@@ -1008,6 +1008,7 @@ internal sealed class SyncPlanScenarioCase(
         if (history is null)
         {
             mutate(new ScenarioTarget(entities, relationships, dialect, Mutations));
+            ObserveComputedSourceDrop(entities, live);
             return;
         }
 
@@ -1015,6 +1016,31 @@ internal sealed class SyncPlanScenarioCase(
         var before = relationships.ToList();
         mutate(new ScenarioTarget(entities, relationships, dialect, Mutations));
         live.Shapes.Add(SyncPlanHistoryRows.SecondShape(before, relationships));
+    }
+
+    /// <summary>
+    /// 目標の図が、DB 側の計算列の式が読む列（<see cref="FuzzColumnInfo.Pinned"/>）を消したら形 <see cref="FuzzShape.ComputedSourceDrop"/> を付ける
+    /// （生成器の行の水準と同じ形の名前。決まった形の行が作った形を見る）
+    /// </summary>
+    private static void ObserveComputedSourceDrop(List<Entity> entities, FuzzLiveSchema live)
+    {
+        foreach (var key in live.Columns.Where(p => p.Value.Pinned).Select(p => p.Key))
+        {
+            var parts = key.Split('\u0001');
+            var entity = entities.SingleOrDefault(e =>
+                e.TableName.Equals(parts[0], StringComparison.OrdinalIgnoreCase)
+            );
+
+            if (
+                entity is not null
+                && !entity.Columns.Any(c =>
+                    c.Name.Equals(parts[1], StringComparison.OrdinalIgnoreCase)
+                )
+            )
+            {
+                live.Shapes.Add(FuzzShape.ComputedSourceDrop);
+            }
+        }
     }
 
     /// <inheritdoc/>
@@ -1220,6 +1246,25 @@ internal sealed class ScenarioLive(FuzzLiveSchema live, SyncPlanFuzzDialect dial
             new UniqueConstraint { Name = name, ColumnIds = [.. columns.Select(c => c.Id)] }
         );
 
+    /// <summary>
+    /// 整数の計算列 <paramref name="name"/>（<paramref name="source"/> を読む式）を足す。生成器の計算列と同じく、DDL の後に方言の文
+    /// （<see cref="SyncPlanFuzzDialect.AddComputedColumnSql"/>）で足し、式が読む列に印（<see cref="FuzzColumnInfo.Pinned"/>）を付ける
+    /// （網は取込の結果の形で DB 側の図に足す＝<see cref="SyncPlanCapabilityNetRunner.AddComputedColumns"/>）
+    /// </summary>
+    public void Computed(Entity table, string name, Column source)
+    {
+        live.Shapes.Add(FuzzShape.Computed);
+        live.Find(table.TableName, source.Name)!.Pinned = true;
+        live.Columns[FuzzLiveSchema.Key(table.TableName, name)] = new FuzzColumnInfo
+        {
+            Kind = FuzzTypeKind.Int,
+            Computed = true,
+        };
+        live.ComputedColumnStatements.Add(
+            dialect.AddComputedColumnSql(table.TableName, name, source.Name)
+        );
+    }
+
     /// <summary>既存の行で DB が断ると分かっている文を宣言する（<see cref="FuzzLiveSchema.DataFailures"/>）</summary>
     public void ExpectDataFailure(
         FuzzDataFailureKind kind,
@@ -1397,6 +1442,27 @@ internal sealed class ScenarioTarget(
         relationship.ColumnPairs =
         [
             new RelationshipColumnPair(key.Id, relationship.ColumnPairs[0].TargetColumnId),
+        ];
+        mutations.Add($"retarget fk {Describe(relationship)}");
+    }
+
+    /// <summary>
+    /// 外部キーの親を、同じ名前の列を持つ別の表へ付け替える（列の組は親の列の名前で写す・子の列と制約名はそのまま。複合の外部キーも写す）
+    /// </summary>
+    public void SetParentByColumnNames(Relationship relationship, string parentTable)
+    {
+        var oldParent = entities.Single(e => e.Id == relationship.SourceEntityId);
+        var parent = Table(parentTable);
+        relationship.SourceEntityId = parent.Id;
+        relationship.ColumnPairs =
+        [
+            .. relationship.ColumnPairs.Select(pair => new RelationshipColumnPair(
+                Column(
+                    parentTable,
+                    oldParent.Columns.Single(c => c.Id == pair.SourceColumnId).Name
+                ).Id,
+                pair.TargetColumnId
+            )),
         ];
         mutations.Add($"retarget fk {Describe(relationship)}");
     }

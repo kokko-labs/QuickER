@@ -12,8 +12,9 @@ internal static partial class AssessmentRules
     /// </summary>
     /// <param name="facts">計画の事実（<see cref="AssessmentFacts.PostSync"/>・<see cref="AssessmentFacts.Live"/>・<see cref="AssessmentFacts.Capabilities"/>）</param>
     /// <returns>
-    /// 名指しの警告（外部キーを支えうる一意制約の削除 1 つにつき 1 件。同じ外部キーを支えうる削除が 2 つ以上なら同じ値を
-    /// 続けて返し、<see cref="Add"/> が 1 件にする）
+    /// 名指しの警告（外部キーを支えうる一意制約の削除がある DB の外部キー 1 本につき 1 件。同じ外部キーを支えうる削除が 2 つ以上でも
+    /// 1 件。重ね方は外部キーの身元で決め、Detail の値では決めない＝子の表と外部キーの名前の境目をずらして同じ Detail になる別の外部キーも
+    /// 1 件ずつ名指しする）
     /// </returns>
     /// <remarks>
     /// 削除する一意制約がその外部キーを支えうるか（<see cref="PlanFacts.CanSupportForeignKey"/>＝前寄せと同じ判定。MySQL は参照する列を先頭に
@@ -114,6 +115,9 @@ internal static partial class AssessmentRules
                             )
                     )
                 );
+
+                // 外部キー 1 本につき 1 件（支えうる削除が 2 つ以上あっても重ねない。Detail の値では重ねない）
+                break;
             }
         }
 

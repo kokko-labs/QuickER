@@ -222,7 +222,15 @@ public sealed record DeclarationCheck(
     string Levels,
     bool JudgeReads,
     RowRef? Witness = null
-);
+)
+{
+    /// <summary>
+    /// 宣言の値が見ていない性質で、後の区切りで確かめる Pending（<see cref="LevelReason.Pending"/> だけ・区切りの名前と理由が必須）。
+    /// 範囲の軸の水準（方言・実装先）を範囲から外さずに、宣言の点検の側に残す。台帳の Pending の一覧に、水準の欄を
+    /// <see cref="Member"/> にして並ぶ
+    /// </summary>
+    public IReadOnlyList<LevelReason> Pendings { get; init; } = [];
+}
 
 /// <summary>標準の軸への答え</summary>
 /// <param name="Axis">軸の Id</param>
@@ -383,11 +391,11 @@ public sealed record BranchAxisItem(
         };
 }
 
-/// <summary>軸の水準の Pending（項目の答えの入れない水準か、軸の水準の照らす先が無い理由）</summary>
+/// <summary>軸の水準の Pending（項目の答えの入れない水準・宣言の点検の Pending か、軸の水準の照らす先が無い理由）</summary>
 /// <param name="Item">項目の Id（軸の定義の Pending は null）</param>
 /// <param name="Area">領域の Id</param>
 /// <param name="Axis">軸の Id</param>
-/// <param name="Level">水準の Id</param>
+/// <param name="Level">水準の Id（宣言の点検の Pending は宣言の <c>型.メンバー</c>）</param>
 /// <param name="Slice">後の区切り</param>
 /// <param name="Reason">理由</param>
 public sealed record AxisLevelPending(
@@ -565,7 +573,7 @@ public static class BranchAxisLedgerChecks
     }
 
     /// <summary>
-    /// 軸の水準の Pending（軸の定義の照らす先が無い Pending と、項目の答えの入れない Pending）を並べる（台帳のテストが毎回出力に書く）
+    /// 軸の水準の Pending（軸の定義の照らす先が無い Pending と、項目の答えの入れない Pending・宣言の点検の Pending）を並べる（台帳のテストが毎回出力に書く）
     /// </summary>
     /// <param name="items">台帳の項目</param>
     /// <param name="areas">領域の標準の軸の一覧</param>
@@ -605,6 +613,20 @@ public static class BranchAxisLedgerChecks
                                 excluded.Reason.Slice ?? "",
                                 excluded.Reason.Reason
                             ))
+                            .Concat(
+                                (answer.Declarations ?? []).SelectMany(declaration =>
+                                    (declaration?.Pendings ?? [])
+                                        .Where(pending => pending?.Kind == LevelReasonKind.Pending)
+                                        .Select(pending => new AxisLevelPending(
+                                            item.Id,
+                                            item.Area,
+                                            answer.Axis,
+                                            declaration!.Member,
+                                            pending.Slice ?? "",
+                                            pending.Reason
+                                        ))
+                                )
+                            )
                     )
             );
         var areaById = areas
@@ -1377,6 +1399,25 @@ public static class BranchAxisLedgerChecks
             if (!declaration.JudgeReads && declaration.Witness is not null)
             {
                 yield return $"{declaration.Member} を判定役が読まないのに行を名指ししている（読むなら JudgeReads を真にする）";
+            }
+
+            foreach (var pending in declaration.Pendings ?? [])
+            {
+                if (pending is null)
+                {
+                    yield return $"{declaration.Member} の点検の Pending が null";
+                    continue;
+                }
+
+                if (pending.Kind != LevelReasonKind.Pending)
+                {
+                    yield return $"{declaration.Member} の点検の Pending が Pending でない（宣言が関係しない事実は点検の水準の文に書く）";
+                }
+
+                foreach (var problem in pending.Problems())
+                {
+                    yield return $"{declaration.Member} の点検の Pending: {problem}";
+                }
             }
         }
     }

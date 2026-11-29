@@ -1354,7 +1354,6 @@
       "realdb-selection-order-all-column-drops-on-import-discarded-table-are-named-as-left-without-columns",
       "realdb-selection-order-key-column-drop-on-import-discarded-table-is-named-as-missing-pk-change",
       "realdb-selection-order-rebuild-of-table-discarded-and-blocked-is-named-as-import-discarded",
-      "realdb-selection-order-view-broken-by-key-column-drop-is-named-as-view",
       "realdb-selection-warnings-view-then-trigger-for-one-item",
       "realdb-set-null-not-null-child-ddl-applies-delete-fails",
       "realdb-sqlite-rowid-alias-composite-key-shrink-onto-null-fails",

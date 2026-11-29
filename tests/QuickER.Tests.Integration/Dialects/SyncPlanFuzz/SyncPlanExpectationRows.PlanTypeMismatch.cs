@@ -741,6 +741,10 @@ internal static partial class SyncPlanExpectationRows
                         )
                         .Warnings.Single("ForeignKeyColumnTypeMismatch(c): FK_c_p")
                 ),
+            // 4PE2：前寄せの型の判定は、宣言（RefusesIncompatibleForeignKeyTypes）を子の型・親の型の向きで読む。合成の能力は子が decimal で親が
+            // bigint の組だけを断るので、子の列の変更（decimal へ）は先頭へ移し、親の列の変更（decimal へ）は移さず、両端の変更の組は組の新しい
+            // 型どうしで断られるときだけ移す。一意制約の削除（種類の順で列の変更より前）が前寄せの有無を見せる
+            .. DirectedForeignKeyTypeRows(),
             // SET NULL でない残す外部キーの子の列の NOT NULL 化は前寄せしない：外部キー（NO ACTION）は親の列の型の変更で同期後に
             // 食い違うので外し直さずに残る。計画の順で先の子の列の NOT NULL 化は SET NULL の外部キーに阻まれないので移さず、親の列の型の
             // 変更（外部キーに阻まれて必ず断られる）を先頭へ移す
@@ -853,6 +857,96 @@ internal static partial class SyncPlanExpectationRows
         }
     }
 
+    /// <summary>
+    /// 前寄せの型の判定が、DB が必ず断る型の組の宣言を子の型・親の型の向きで読む行（合成の能力 <see cref="C.NeutralNonTransactionalDirectedForeignKeyTypes"/>）。
+    /// 外部キー FK_c_p（c.p_id → p.id）は同期後に両端が食い違うので外し直さずに残り、x の一意制約の削除（種類の順で列の変更より前）の前へ
+    /// 移るかで前寄せを見る
+    /// </summary>
+    private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> DirectedForeignKeyTypeRows()
+    {
+        // (行の Id の後ろ, DB の親の型, DB の子の型, 目標の親の型, 目標の子の型, 前寄せの後のセクション)
+        (
+            string Suffix,
+            string Parent,
+            string Child,
+            string NewParent,
+            string NewChild,
+            string[] Sections
+        )[] shapes =
+        [
+            // 子を decimal にする：相手の端（親）の DB の型 bigint との組 (decimal, bigint) を断るので先頭へ
+            (
+                "child-change-to-refused-pair-moves-first",
+                "bigint",
+                "bigint",
+                "bigint",
+                "decimal(12,2)",
+                ["AlterColumn: AlterColumn c.p_id", "DropUniqueConstraint: *"]
+            ),
+            // 親を decimal にする：組は (子 bigint, 親 decimal) で断らないので移さない（向きを取り違えると (decimal, bigint) で移す）
+            (
+                "parent-change-to-accepted-pair-stays",
+                "bigint",
+                "bigint",
+                "decimal(12,2)",
+                "bigint",
+                ["DropUniqueConstraint: *", "AlterColumn: AlterColumn p.id"]
+            ),
+            // 両端を変える：新しい型どうしの組は (子 bigint, 親 decimal) で、並べられない（宣言 AreForeignKeyCompatibleTypes が偽）が DB は断らない
+            // ので移さない（並べられないだけで数えるか、向きを取り違えると移す）
+            (
+                "pair-change-to-accepted-pair-stays",
+                "int",
+                "int",
+                "decimal(12,2)",
+                "bigint",
+                ["DropUniqueConstraint: *", "AlterColumn: AlterColumn p.id; AlterColumn c.p_id"]
+            ),
+            // 両端を変える：どちらも DB の相手の端の int とは断られず、新しい型どうしの組 (decimal, bigint) を断るので両方を計画の順に先頭へ
+            (
+                "pair-change-to-refused-pair-moves-both",
+                "int",
+                "int",
+                "bigint",
+                "decimal(12,2)",
+                ["AlterColumn: AlterColumn p.id; AlterColumn c.p_id", "DropUniqueConstraint: *"]
+            ),
+        ];
+
+        foreach (var shape in shapes)
+        {
+            yield return Row(
+                    $"plan-move-first-directed-fk-types-{shape.Suffix}",
+                    "前寄せ: 外部キーの両端の型の組を DB が必ず断るかを、子の型・親の型の向きで判定する（列の変更で外部キーを外し直さない暗黙コミットの能力）",
+                    C.NeutralNonTransactionalDirectedForeignKeyTypes
+                )
+                .Live(s =>
+                {
+                    s.Tbl("p", ("id", shape.Parent, true));
+                    s.Tbl("c", ("id", "int", true), ("p_id", shape.Child, false));
+                    s.Tbl("x", ("id", "int", true), ("v", "int", false));
+                    s.Unique("x", "uq_x", "v");
+                    s.Fk("p", "c", "FK_c_p", ("id", "p_id"));
+                })
+                .TargetWith(w =>
+                {
+                    w.Target.Entities.AddRange(
+                        w.Live.Entities.Select(e => e.Clone(preserveId: true))
+                    );
+                    w.Target.Col("p", "id").DataType = shape.NewParent;
+                    w.Target.Col("c", "p_id").DataType = shape.NewChild;
+                    w.Target["x"].UniqueConstraints.Clear();
+                    w.Target.Relationships.Add(w.Live.Relationships[0]);
+                })
+                .Select(SelectAll)
+                .Expect(e =>
+                    e.Sections.Exact(shape.Sections)
+                        .Warnings.Single("ForeignKeyColumnTypeMismatch(c): FK_c_p")
+                )
+                .Tagged(RowTag.Ledger("m4-pe2"));
+        }
+    }
+
     /// <summary>選んだ外部キーの作り直しが同期後に両端の型の食い違いになるときの期待（方言の能力の宣言で分ける）</summary>
     private static void SelectedForeignKeyAlterMismatchExpectation(
         ExpectationBuilder e,
@@ -897,9 +991,22 @@ internal static partial class SyncPlanExpectationRows
                         "AddForeignKey: AddForeignKey invoice.customer_id fk=FK_invoice_customer"
                     );
 
-                    // DDL が暗黙コミットされる方言（MySQL・Oracle）では、食い違う外部キーに阻まれて必ず断られる列の変更を
-                    // 計画の先頭へ移し、何も変えずに失敗させる（外部キーを外す文より前）。トランザクションの方言は並びを変えない
-                    if (!capabilities.TransactionalDdl)
+                    // DDL が暗黙コミットされる方言のうち列の変更で外部キーを外し直す MySQL では、食い違う外部キーに阻まれて必ず
+                    // 断られる列の変更を計画の先頭へ移し、何も変えずに失敗させる（外部キーを外す文より前）。外し直さない Oracle は
+                    // 外部キーを張ったまま NUMBER どうしの変更を受ける（整数の子と小数の親＝2026-11-29 の実測）ので前寄せしない
+                    // （4PE2）。トランザクションの方言は並びを変えない
+                    if (
+                        !capabilities.TransactionalDdl
+                        && !capabilities.AlterColumnRequiresForeignKeyRebuild
+                    )
+                    {
+                        x.Sections.Exact(
+                            "DropForeignKey: DropForeignKey invoice fk=FK_invoice_customer",
+                            "AlterColumn: AlterColumn customer.id; AlterColumn invoice.customer_id",
+                            "AddForeignKey: AddForeignKey invoice.customer_id fk=FK_invoice_customer"
+                        );
+                    }
+                    else if (!capabilities.TransactionalDdl)
                     {
                         x.Sections.Exact(
                             "AlterColumn: AlterColumn customer.id",

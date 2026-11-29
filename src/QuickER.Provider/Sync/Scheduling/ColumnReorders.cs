@@ -95,28 +95,8 @@ internal static class ColumnReorders
         var tableSelected = selected
             .Where(i => SchemaNames.AreSame(SchemaNames.ToStoredForm(i.TableName), table))
             .ToList();
-        var droppedNames = tableSelected
-            .Where(i => i.Kind == SchemaDiffKind.DropColumn && i.ColumnName is not null)
-            .Select(i => i.ColumnName!)
-            .ToHashSet(SchemaNames.Comparer);
-        var addedColumns = tableSelected
-            .Where(i => i.Kind == SchemaDiffKind.AddColumn && i.Column is not null)
-            .Select(i => i.Column!)
-            .ToList();
-
         // 実効列順 = live − 選択 Drop ＋ 選択 Add（末尾）
-        var effective = new List<string>();
-
-        foreach (var column in live.Columns)
-        {
-            if (!droppedNames.Contains(column.Name))
-            {
-                effective.Add(column.Name);
-            }
-        }
-
-        effective.AddRange(addedColumns.Select(c => c.Name));
-
+        var effective = PlanFacts.PostSyncColumnNames(live, tableSelected);
         var effectiveSet = effective.ToHashSet(SchemaNames.Comparer);
 
         // 目標順 = target の列順のうち実効列集合に含まれるもの（＝並べ替え対象になり得る列）

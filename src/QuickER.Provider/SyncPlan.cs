@@ -295,6 +295,17 @@ public enum SyncPlanWarningKind
     /// 表の削除は流す。表ごとに 1 件。
     /// </remarks>
     TableRebuildBlockedByExternalDefinition,
+
+    /// <summary>
+    /// 選んだ主キーの変更が、DB が主キーへ入れられない計算列（生成列）を新しい主キーへ入れるので、その主キーの変更を計画から外した
+    /// （<see cref="SyncDialectCapabilities.ComputedColumnInPrimaryKey"/> が受けない方言＝SQL Server の NULL 許容の計算列・MySQL の計算列）。
+    /// </summary>
+    /// <remarks>
+    /// SQL Server は NULL 許容の計算列を主キーにできず（8111）、計算列を ALTER COLUMN で NOT NULL にもできない（4928）。MySQL は仮想の生成列を
+    /// 主キーにできない（3106）。図は計算列の式も永続か仮想かも持たないので、MySQL では永続の生成列（DB は受ける）を含む変更も外す。
+    /// 主キーの変更を外すので、その新しい主キーを前提にする項目も外れる。主キーの変更ごとに 1 件。
+    /// </remarks>
+    PrimaryKeyOnComputedColumn,
 }
 
 /// <summary>
@@ -325,7 +336,9 @@ public enum SyncPlanWarningKind
 /// <see cref="SyncPlanWarningKind.TableChangeBreaksDependentTrigger"/> では変更を外した表（Detail は発火できなくなるトリガーの名前をカンマ区切りで並べたもの）、
 /// <see cref="SyncPlanWarningKind.TableChangeBreaksDependentIndex"/> では列の削除を外した表（Detail は作り直せなくなる索引の名前をカンマ区切りで並べたもの）、
 /// <see cref="SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition"/> では作り直しを外した表（Detail は作り直しを止める物の名指し
-/// ＝<see cref="TableRebuildBlocker.Detail"/> をカンマ区切りで並べたもの）。
+/// ＝<see cref="TableRebuildBlocker.Detail"/> をカンマ区切りで並べたもの）、
+/// <see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/> では主キーの変更を外した表（Detail は DB が主キーへ入れられない計算列の名前を
+/// カンマ区切りで並べたもの）。
 /// </param>
 /// <param name="Detail">
 /// 補足（外部キー制約名など。無ければ空文字）。
@@ -417,6 +430,8 @@ public sealed class SyncPlan
     /// <see cref="SyncPlanWarningKind.TableChangeBreaksDependentIndex"/>）。</item>
     /// <item>外部キーを支え続けるために残した一意制約の作り直し
     /// （<see cref="SyncPlanWarningKind.UniqueConstraintRebuildKeptForForeignKey"/>）。</item>
+    /// <item>DB が主キーへ入れられない計算列を新しい主キーへ入れる主キーの変更
+    /// （<see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/>）。</item>
     /// </list>
     /// 型の変更も含む列の変更で NULL 許容化だけを外した項目もここに入る（型の変更は計画に残る）。警告と一覧は同じ箇所で必ず一緒に積む。
     /// </remarks>

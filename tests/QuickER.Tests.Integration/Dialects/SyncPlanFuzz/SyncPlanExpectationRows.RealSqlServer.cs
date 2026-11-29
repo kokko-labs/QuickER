@@ -11,7 +11,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 internal static partial class SyncPlanExpectationRows
 {
     /// <summary>SQL Server の実 DB の段の行の数の下限（行を足したら・消したら合わせる）</summary>
-    private const int RealSqlServerRowCount = 58;
+    private const int RealSqlServerRowCount = 64;
 
     /// <summary>実 DB の段：SQL Server の同期（外部キー・主キー・列の属性・実行時の制約名の逆引き）</summary>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> RealSqlServerRows() =>
@@ -22,6 +22,7 @@ internal static partial class SyncPlanExpectationRows
             .. RealSqlServerConstraintNameRows(),
             .. RealSqlServerCompositeForeignKeyRows(),
             .. RealSqlServerScriptRows(),
+            .. RealSqlServerOtherSchemaNameRows(),
         ];
 
     /// <summary>外部キーの照合・作り直し・型の食い違い・SET DEFAULT / SET NULL</summary>
@@ -919,6 +920,232 @@ internal static partial class SyncPlanExpectationRows
                         })
                 ),
         ];
+
+    /// <summary>
+    /// 別のスキーマの残る制約と同じ名前の一意制約・外部キーの追加と作り直しと、その名前の制約を持つ表の追加（4 回目の効果測定の 4PB2）。SQL Server の
+    /// 制約名はスキーマの中で一意なので、どれも外さずに流してコミットする。網の行は <c>plan-name-collision-*-other-schema-*</c>
+    /// </summary>
+    private static IEnumerable<
+        ScenarioRow<SyncPlanExpectationInput>
+    > RealSqlServerOtherSchemaNameRows() =>
+        [
+            Row(
+                    "realdb-name-collision-uq-add-named-like-unique-in-other-schema-sqlserver",
+                    "[Integration] SQL Server 同期: dbo.Orders の UQ_Code と同じ名前の一意制約を sales.Lines へ足す図を既定の選び方で流すと、外さずにコミットする",
+                    DialectNames.SqlServer
+                )
+                .TargetFromLive(s => s.Unique("sales.Lines", "UQ_Code", "Code"))
+                .OnRealDatabase(r =>
+                    r.Prepare(SalesSchemaSql)
+                        .LiveSql(
+                            "CREATE TABLE [Orders] ([Id] int NOT NULL, [Code] int NOT NULL, CONSTRAINT [PK_Orders] PRIMARY KEY ([Id]), "
+                                + "CONSTRAINT [UQ_Code] UNIQUE ([Code]));"
+                                + "CREATE TABLE [sales].[Lines] ([Id] int NOT NULL, [Code] int NOT NULL, CONSTRAINT [PK_sales_Lines] PRIMARY KEY ([Id]));"
+                        )
+                        .Expect(e =>
+                        {
+                            e.Diff.Single("AddUniqueConstraint *");
+                            e.Excluded.Empty();
+                            e.Warnings.Absent("SelectedItemRequiresUnselectedItem*");
+                            e.Outcome.Exact("committed");
+                            e.After.Contains(
+                                "uq Orders UQ_Code (Code)",
+                                "uq sales.Lines UQ_Code (Code)"
+                            );
+                        })
+                )
+                .Tagged(OtherSchemaRealTag()),
+            Row(
+                    "realdb-name-collision-fk-add-named-like-fk-in-other-schema-sqlserver",
+                    "[Integration] SQL Server 同期: dbo.C1 の FK_Same と同じ名前の外部キーを sales.C2 へ足す図を既定の選び方で流すと、外さずにコミットする",
+                    DialectNames.SqlServer
+                )
+                .TargetFromLive(s => s.Fk("sales.P2", "sales.C2", "FK_Same", ("Id", "PId")))
+                .OnRealDatabase(r =>
+                    r.Prepare(SalesSchemaSql)
+                        .LiveSql(
+                            "CREATE TABLE [P] ([Id] int NOT NULL, CONSTRAINT [PK_P] PRIMARY KEY ([Id]));"
+                                + "CREATE TABLE [C1] ([Id] int NOT NULL, [PId] int NOT NULL, CONSTRAINT [PK_C1] PRIMARY KEY ([Id]), "
+                                + "CONSTRAINT [FK_Same] FOREIGN KEY ([PId]) REFERENCES [P] ([Id]));"
+                                + "CREATE TABLE [sales].[P2] ([Id] int NOT NULL, CONSTRAINT [PK_sales_P2] PRIMARY KEY ([Id]));"
+                                + "CREATE TABLE [sales].[C2] ([Id] int NOT NULL, [PId] int NOT NULL, CONSTRAINT [PK_sales_C2] PRIMARY KEY ([Id]));"
+                        )
+                        .Expect(e =>
+                        {
+                            e.Diff.Single("AddForeignKey *");
+                            e.Excluded.Empty();
+                            e.Warnings.Absent("SelectedItemRequiresUnselectedItem*");
+                            e.Outcome.Exact("committed");
+                            e.After.Contains("fk C1 FK_Same *", "fk sales.C2 FK_Same *");
+                        })
+                )
+                .Tagged(OtherSchemaRealTag()),
+            Row(
+                    "realdb-name-collision-new-table-with-unique-named-like-unique-in-other-schema-sqlserver",
+                    "[Integration] SQL Server 同期: dbo.Orders の UQ_Code と同じ名前の一意制約を持つ表 sales.NewT を足す図を既定の選び方で流すと、外さずにコミットする",
+                    DialectNames.SqlServer
+                )
+                .TargetFromLive(s =>
+                {
+                    s.Table(
+                        "sales.NewT",
+                        ExpectationSchema.Pk("Id", "int"),
+                        ExpectationSchema.NotNull("Code", "int")
+                    );
+                    s.Unique("sales.NewT", "UQ_Code", "Code");
+                })
+                .OnRealDatabase(r =>
+                    r.Prepare(SalesSchemaSql)
+                        .LiveSql(
+                            "CREATE TABLE [Orders] ([Id] int NOT NULL, [Code] int NOT NULL, CONSTRAINT [PK_Orders] PRIMARY KEY ([Id]), "
+                                + "CONSTRAINT [UQ_Code] UNIQUE ([Code]));"
+                        )
+                        .Expect(e =>
+                        {
+                            e.Diff.Single("AddTable *");
+                            e.Excluded.Empty();
+                            e.Warnings.Absent("SelectedItemRequiresUnselectedItem*");
+                            e.Outcome.Exact("committed");
+                            e.After.Contains("table sales.NewT", "uq sales.NewT UQ_Code (Code)");
+                        })
+                )
+                .Tagged(OtherSchemaRealTag()),
+            Row(
+                    "realdb-name-collision-uq-rebuild-named-like-unique-in-other-schema-sqlserver",
+                    "[Integration] SQL Server 同期: dbo と sales に同じ名前 UQ_Code の一意制約を持つ DB で、sales.Lines の UQ_Code の列を変える作り直しを選ぶと、外さずにコミットする",
+                    DialectNames.SqlServer
+                )
+                .TargetFromLive(s =>
+                {
+                    s["sales.Lines"].UniqueConstraints.Clear();
+                    s.Unique("sales.Lines", "UQ_Code", "Other");
+                })
+                .Select(RealScenarios.SelectAll)
+                .OnRealDatabase(r =>
+                    r.Prepare(SalesSchemaSql)
+                        .LiveSql(
+                            "CREATE TABLE [Orders] ([Id] int NOT NULL, [Code] int NOT NULL, CONSTRAINT [PK_Orders] PRIMARY KEY ([Id]), "
+                                + "CONSTRAINT [UQ_Code] UNIQUE ([Code]));"
+                                + "CREATE TABLE [sales].[Lines] ([Id] int NOT NULL, [Code] int NOT NULL, [Other] int NOT NULL, "
+                                + "CONSTRAINT [PK_sales_Lines] PRIMARY KEY ([Id]), CONSTRAINT [UQ_Code] UNIQUE ([Code]));"
+                        )
+                        .Expect(e =>
+                        {
+                            e.Diff.Single("AlterUniqueConstraint *");
+                            e.Excluded.Empty();
+                            e.Warnings.Absent("SelectedItemRequiresUnselectedItem*");
+                            e.Outcome.Exact("committed");
+                            e.After.Contains(
+                                "uq Orders UQ_Code (Code)",
+                                "uq sales.Lines UQ_Code (Other)"
+                            );
+                        })
+                )
+                .Tagged(OtherSchemaRealTag()),
+            Row(
+                    "realdb-name-collision-fk-rebuild-named-like-fk-in-other-schema-sqlserver",
+                    "[Integration] SQL Server 同期: dbo と sales に同じ名前 FK_Same の外部キーを持つ DB で、sales.C2 の FK_Same の削除時の動作を変える作り直しを選ぶと、外さずにコミットする",
+                    DialectNames.SqlServer
+                )
+                .TargetFromLive(s =>
+                    s.Relationships.Single(r => r.TargetEntityId == s["sales.C2"].Id).OnDelete =
+                        ForeignKeyReferentialAction.Cascade
+                )
+                .Select(RealScenarios.SelectAll)
+                .OnRealDatabase(r =>
+                    r.Prepare(SalesSchemaSql)
+                        .LiveSql(
+                            "CREATE TABLE [P] ([Id] int NOT NULL, CONSTRAINT [PK_P] PRIMARY KEY ([Id]));"
+                                + "CREATE TABLE [C1] ([Id] int NOT NULL, [PId] int NOT NULL, CONSTRAINT [PK_C1] PRIMARY KEY ([Id]), "
+                                + "CONSTRAINT [FK_Same] FOREIGN KEY ([PId]) REFERENCES [P] ([Id]));"
+                                + "CREATE TABLE [sales].[P2] ([Id] int NOT NULL, CONSTRAINT [PK_sales_P2] PRIMARY KEY ([Id]));"
+                                + "CREATE TABLE [sales].[C2] ([Id] int NOT NULL, [PId] int NOT NULL, CONSTRAINT [PK_sales_C2] PRIMARY KEY ([Id]), "
+                                + "CONSTRAINT [FK_Same] FOREIGN KEY ([PId]) REFERENCES [sales].[P2] ([Id]));"
+                        )
+                        .Expect(e =>
+                        {
+                            e.Diff.Single("AlterForeignKey *");
+                            e.Excluded.Empty();
+                            e.Warnings.Absent("SelectedItemRequiresUnselectedItem*");
+                            e.Outcome.Exact("committed");
+                            e.After.Contains(
+                                "fk C1 FK_Same * del=NoAction *",
+                                "fk sales.C2 FK_Same * del=Cascade *"
+                            );
+                        })
+                )
+                .Tagged(OtherSchemaRealTag()),
+            Row(
+                    "realdb-name-collision-same-unique-name-in-two-schemas-is-accepted-sqlserver",
+                    "[Integration] SQL Server 同期: dbo と sales に同じ名前 UQ_Code の一意制約と同じ名前 FK_Same の外部キーを持つ DB を取り込み、無関係な説明の変更を流すとコミットする（DB は両方を持てる）",
+                    DialectNames.SqlServer
+                )
+                .TargetFromLive(s => s["sales.Lines"].Description = "x")
+                .Select(RealScenarios.SelectAll)
+                .OnRealDatabase(r =>
+                    r.Prepare(SalesSchemaSql)
+                        .LiveSql(
+                            "CREATE TABLE [Orders] ([Id] int NOT NULL, [Code] int NOT NULL, CONSTRAINT [PK_Orders] PRIMARY KEY ([Id]), "
+                                + "CONSTRAINT [UQ_Code] UNIQUE ([Code]));"
+                                + "CREATE TABLE [sales].[Lines] ([Id] int NOT NULL, [Code] int NOT NULL, CONSTRAINT [PK_sales_Lines] PRIMARY KEY ([Id]), "
+                                + "CONSTRAINT [UQ_Code] UNIQUE ([Code]));"
+                                + "CREATE TABLE [C1] ([Id] int NOT NULL, [OrderId] int NULL, CONSTRAINT [PK_C1] PRIMARY KEY ([Id]), "
+                                + "CONSTRAINT [FK_Same] FOREIGN KEY ([OrderId]) REFERENCES [Orders] ([Id]));"
+                                + "CREATE TABLE [sales].[C2] ([Id] int NOT NULL, [LineId] int NULL, CONSTRAINT [PK_sales_C2] PRIMARY KEY ([Id]), "
+                                + "CONSTRAINT [FK_Same] FOREIGN KEY ([LineId]) REFERENCES [sales].[Lines] ([Id]));"
+                        )
+                        .Expect(e =>
+                        {
+                            e.Before.Contains(
+                                "uq Orders UQ_Code (Code)",
+                                "uq sales.Lines UQ_Code (Code)",
+                                "fk C1 FK_Same *",
+                                "fk sales.C2 FK_Same *"
+                            );
+                            e.Outcome.Exact("committed");
+                            e.After.Contains(
+                                "uq Orders UQ_Code (Code)",
+                                "uq sales.Lines UQ_Code (Code)",
+                                "fk C1 FK_Same *",
+                                "fk sales.C2 FK_Same *"
+                            );
+                        })
+                )
+                .Tagged(
+                    OtherSchemaRealExcepts(
+                        RowTag.Control(
+                            "realdb-name-collision-uq-add-named-like-unique-in-other-schema-sqlserver",
+                            "SQL Server が別のスキーマに同じ名前の一意制約を持てる事実を照らす（外さない直しの前提）"
+                        )
+                    )
+                ),
+        ];
+
+    /// <summary>スキーマ sales を作る文</summary>
+    private const string SalesSchemaSql =
+        "IF SCHEMA_ID(N'sales') IS NULL EXEC(N'CREATE SCHEMA [sales]');";
+
+    /// <summary>別のスキーマの名前の重なりの実 DB の行の札（実 DB は SQL Server だけ）</summary>
+    private static RowTag OtherSchemaRealTag() => OtherSchemaRealExcepts(RowTag.Ledger("m4-pb2"));
+
+    /// <summary>別のスキーマの名前の重なりの実 DB の行の札に、実 DB の段を持たない方言の理由を足す</summary>
+    private static RowTag OtherSchemaRealExcepts(RowTag tag) =>
+        tag.Except(
+                DialectNames.PostgreSql,
+                "実 DB の取込は public のスキーマだけを読むので、別のスキーマの表を DB から取り込めない（網の行 plan-name-collision-*-other-schema-* が受ける）"
+            )
+            .Except(
+                DialectNames.Oracle,
+                "実 DB の取込は接続したユーザーのスキーマだけを読むので、別のスキーマの表を DB から取り込めない（網の行 plan-name-collision-*-other-schema-* が受ける）"
+            )
+            .Except(
+                DialectNames.MySql,
+                "実 DB の取込は接続したデータベースだけを読むので、別のデータベースの表を DB から取り込めない（網の行 plan-name-collision-*-other-schema-* が受ける）"
+            )
+            .Except(
+                DialectNames.Sqlite,
+                "制約名を保存しないので名前の重なりが無い（宣言 SyncDialectCapabilities.ConstraintNameScope が None）"
+            );
 
     /// <summary>
     /// 同期スクリプトの文の形（表・列・外部キー・一意制約・主キー・説明の文）を実 DB で流し、結果と流れた文の形を見る

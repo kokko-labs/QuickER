@@ -10,7 +10,7 @@ namespace QuickER.Provider.Sync.Selection;
 /// 中身は作った後に変わらない。
 /// </para>
 /// <para>
-/// 選んだ項目から決まる事実（同期後の主キー・残る制約など）は持たない。規則がそれぞれ受け取った項目の並びから求める。
+/// 選んだ項目から決まる事実（同期後の主キー・残る制約など）は持たない。規則は周の状態（<see cref="SelectionState"/>）から読み、自分で求め直さない。
 /// </para>
 /// </remarks>
 internal sealed record SelectionContext

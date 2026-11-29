@@ -52,7 +52,9 @@ public class SchemaDiffService
     )
     {
         // 図の側の同じ名前の表・列は名前で DB の表と組めず、同じ表の追加を 2 つ出す（名指しして差分ごと止める）。
-        // DB の側の同じ名前（引用識別子で共存する Dup と dup）は NameLookup が綴りまで一致する 1 件を選ぶ
+        // DB の側の同じ名前（引用識別子で共存する Dup と dup）は、表を組む NameLookup が綴りまで一致する 1 件を選ぶ。外部キーの署名は
+        // 表を SchemaNames.Key で書くので、双子の表の外部キーは見分けない（製品の取込は大文字小文字だけ違う表の後着を捨てる
+        // ＝TableNameCollision ので、取込から作った DB の図に双子は届かない）
         SqlNameDuplicates.Validate(targetEntities);
 
         var diff = new SchemaDiff();

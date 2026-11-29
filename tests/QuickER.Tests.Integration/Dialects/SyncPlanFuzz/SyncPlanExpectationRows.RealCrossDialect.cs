@@ -18,11 +18,11 @@ internal static partial class SyncPlanExpectationRows
     private static int RealCrossDialectRowCount(string dialect) =>
         dialect switch
         {
-            DialectNames.SqlServer => 38,
-            DialectNames.PostgreSql => 41,
-            DialectNames.MySql => 38,
-            DialectNames.Oracle => 38,
-            DialectNames.Sqlite => 37,
+            DialectNames.SqlServer => 47,
+            DialectNames.PostgreSql => 49,
+            DialectNames.MySql => 48,
+            DialectNames.Oracle => 46,
+            DialectNames.Sqlite => 46,
             _ => 0,
         };
 
@@ -40,6 +40,7 @@ internal static partial class SyncPlanExpectationRows
             .. RealCrossDialectRowDependentChangeRows(),
             .. RealCrossDialectNameCollisionRows(),
             .. RealCreateTableUniqueRows(),
+            .. RealComputedColumnRows(),
         ];
 
     /// <summary>
@@ -672,7 +673,168 @@ internal static partial class SyncPlanExpectationRows
                             }
                         });
                 }),
+            ForeignKeyAddTiersRow(),
         ];
+
+    /// <summary>
+    /// 4PD1：外部キーの付け直しの 3 段（そのまま・参照アクションだけを変える・親の表を変える）を 1 つの同期に持たせる行。暗黙コミットの方言は
+    /// 付ける文を段の順に並べ、親の表を変える作り直しを既存の行で断られうる文として名指しする
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 主キーの並べ替え（fd_q）で外部キー fk_fd_r をそのまま付け直し（段 0）、fk_fd_ca の ON DELETE を NOT NULL の子の列への SET NULL へ
+    /// （段 1。定義で断られる形がある＝作れない方言は外して名指しし、作れる方言は警告する）、fk_fd_cu の ON UPDATE を CASCADE へ（段 1。ON UPDATE を
+    /// 持たない Oracle は畳むので差分が無い）、fk_fd_cb の親を行 0 の fd_p2 へ移す（段 2。fd_c.b の値が fd_p2 に無いので DB が断る）。
+    /// </para>
+    /// <para>
+    /// 暗黙コミットの方言（MySQL・Oracle）は、段 2 の付ける文が断られて fk_fd_cb だけが外れたまま残り、前に並べた段 0・段 1 の付け直しは済む
+    /// （実 DB の表明 1b は名指しした fk_fd_cb の消失だけを受ける）。トランザクションの方言は巻き戻る。並びは静的な規則の D9 の並び（3 段）も網で照らす。
+    /// </para>
+    /// </remarks>
+    private static ScenarioRow<SyncPlanExpectationInput> ForeignKeyAddTiersRow() =>
+        Row(
+                "plan-arrange-fk-action-only-rebuild-before-parent-retarget-names-retarget",
+                "[Integration] そのままの付け直し・参照アクションだけの作り直し・親を移す作り直しを同じ同期に持たせる：暗黙コミットの方言は付ける文をこの順に並べ、親を移す作り直しを名指しする",
+                AllDialects
+            )
+            .LiveWith(w => ForeignKeyAddTiersSchema(w.Live, w.Capability, target: false))
+            .TargetWith(w => ForeignKeyAddTiersSchema(w.Target, w.Capability, target: true))
+            .Select(RealScenarios.SelectAll)
+            .Expect(e =>
+                e.For(
+                        DialectNames.MySql,
+                        x =>
+                            x.Sections.Contains(
+                                    "AddForeignKey: AddForeignKey fd_r.* fk=fk_fd_r; AddForeignKey fd_c.u fk=fk_fd_cu; AddForeignKey fd_c.b fk=fk_fd_cb"
+                                )
+                                .Warnings.Contains(
+                                    "ConstraintRebuildAroundRowDependentChange(fd_c): fk_fd_cb (FOREIGN KEY fd_c (b) REFERENCES fd_p2 (id))"
+                                )
+                                .Warnings.Count("ConstraintRebuild*", 1)
+                                .Excluded.Exact("AlterForeignKey fd_c*fk_fd_ca*")
+                    )
+                    .For(
+                        DialectNames.Oracle,
+                        x =>
+                            x.Sections.Contains(
+                                    "AddForeignKey: AddForeignKey fd_r.* fk=fk_fd_r; AddForeignKey fd_c.a fk=fk_fd_ca; AddForeignKey fd_c.b fk=fk_fd_cb"
+                                )
+                                .Warnings.Contains(
+                                    "SetNullOnNotNullColumn(fd_c): *fk_fd_ca*",
+                                    "ConstraintRebuildAroundRowDependentChange(fd_c): fk_fd_cb (FOREIGN KEY fd_c (b) REFERENCES fd_p2 (id))"
+                                )
+                                .Warnings.Count("ConstraintRebuild*", 1)
+                                .Excluded.Empty()
+                    )
+            )
+            .OnRealDatabase(r =>
+            {
+                RowDependentFailure(
+                    RealCrossDialectScenarios.SetupPerDialect(
+                        r,
+                        d =>
+                            RealCrossDialectScenarios.Insert(d, "fd_p", ["id"], "1")
+                            + "\n"
+                            + RealCrossDialectScenarios.Insert(
+                                d,
+                                "fd_c",
+                                ["id", "a", "b", "u"],
+                                "1, 1, 1, 1"
+                            )
+                            + "\n"
+                            + RealCrossDialectScenarios.Insert(d, "fd_q", ["k1", "k2"], "1, 1")
+                            + "\n"
+                            + RealCrossDialectScenarios.Insert(
+                                d,
+                                "fd_r",
+                                ["id", "r1", "r2"],
+                                "1, 1, 1"
+                            )
+                    ),
+                    "データの都合：fd_c.b の値（1）が新しい親 fd_p2 に無いので、親を移す外部キーの付け直しを DB が断る（計画は列の値を見ない）",
+                    ErrorFragments(
+                        sqlServer: "FOREIGN KEY constraint",
+                        postgreSql: "violates foreign key constraint",
+                        mySql: "foreign key constraint fails",
+                        oracle: "ORA-02298",
+                        sqlite: ""
+                    )
+                );
+
+                // 暗黙コミットの方言は、段 2 の fk_fd_cb だけが外れたまま残り、前に並べた付け直しは済んでいる
+                r.Expect(e =>
+                    e.For(
+                            DialectNames.MySql,
+                            x =>
+                                x.After.Absent("fk fd_c * -> fd_p2*", "fk fd_c fk_fd_cb *")
+                                    .After.Contains(
+                                        "fk fd_r fk_fd_r *",
+                                        "fk fd_c fk_fd_cu * upd=Cascade*",
+                                        "fk fd_c fk_fd_ca *"
+                                    )
+                        )
+                        .For(
+                            DialectNames.Oracle,
+                            x =>
+                                x.After.Absent("fk fd_c * -> fd_p2*", "fk fd_c fk_fd_cb *")
+                                    .After.Contains(
+                                        "fk fd_r fk_fd_r *",
+                                        "fk fd_c fk_fd_ca * del=SetNull*",
+                                        "fk fd_c fk_fd_cu *"
+                                    )
+                        )
+                );
+            })
+            .Tagged(RowTag.Ledger("m4-pd1"));
+
+    /// <summary>
+    /// 親 fd_p(id)・行 0 の親 fd_p2(id)・子 fd_c(id, a NOT NULL, b, u) と外部キー fk_fd_ca（a）・fk_fd_cb（b）・fk_fd_cu（u）、複合の主キーの
+    /// fd_q(k1, k2) と子 fd_r(id, r1, r2) の外部キー fk_fd_r。目標の図は fd_q の主キーを (k2, k1) へ並べ替え、fk_fd_ca の ON DELETE を SET NULL、
+    /// fk_fd_cu の ON UPDATE を CASCADE、fk_fd_cb の親を fd_p2 にする
+    /// </summary>
+    private static void ForeignKeyAddTiersSchema(ExpectationSchema s, string dialect, bool target)
+    {
+        var type = RealCrossDialectScenarios.IntType(dialect);
+        s.Table("fd_p", ExpectationSchema.Pk("id", type));
+        s.Table("fd_p2", ExpectationSchema.Pk("id", type));
+        s.Table(
+            "fd_c",
+            ExpectationSchema.Pk("id", type),
+            ExpectationSchema.NotNull("a", type),
+            ExpectationSchema.Nullable("b", type),
+            ExpectationSchema.Nullable("u", type)
+        );
+        s.Fk(
+            "fd_p",
+            "fd_c",
+            "fk_fd_ca",
+            target ? ForeignKeyReferentialAction.SetNull : ForeignKeyReferentialAction.NoAction,
+            ("id", "a")
+        );
+        s.Fk(target ? "fd_p2" : "fd_p", "fd_c", "fk_fd_cb", ("id", "b"));
+        s.Fk(
+            "fd_p",
+            "fd_c",
+            "fk_fd_cu",
+            ForeignKeyReferentialAction.NoAction,
+            target ? ForeignKeyReferentialAction.Cascade : ForeignKeyReferentialAction.NoAction,
+            ("id", "u")
+        );
+        s.Table("fd_q", ExpectationSchema.Pk("k1", type), ExpectationSchema.Pk("k2", type));
+
+        if (target)
+        {
+            s.PrimaryKeyOrder("fd_q", "k2", "k1");
+        }
+
+        s.Table(
+            "fd_r",
+            ExpectationSchema.Pk("id", type),
+            ExpectationSchema.Nullable("r1", type),
+            ExpectationSchema.Nullable("r2", type)
+        );
+        s.Fk("fd_q", "fd_r", "fk_fd_r", ("k1", "r1"), ("k2", "r2"));
+    }
 
     /// <summary>
     /// 暗黙コミットの方言だけ断られうる文の警告を <paramref name="expected"/> のとおりに出し、トランザクションの方言は名指ししない
@@ -1215,6 +1377,7 @@ internal static partial class SyncPlanExpectationRows
                             );
                         })
                 ),
+            AcceptedTypeDifferenceAddRow(),
             Row(
                     "realdb-pk-change-with-type-difference-accepted-by-database-is-named-and-stops",
                     "[Integration] 参照される複合主キーを並べ替えながら、その列を整数から小数へ変えると、外部キーを食い違いとして名指しして外し直さないので、主キーの解除で止まる",
@@ -1262,6 +1425,210 @@ internal static partial class SyncPlanExpectationRows
             ExpectationSchema.NotNull("parent_code", variable)
         );
         s.Fk("sk_parent", "sk_child", "sk_fk", ("code", "parent_code"));
+    }
+
+    /// <summary>
+    /// 精度の違う小数どうし（子 decimal(12,2)・親 decimal(10,2)）と、固定長の子・可変長の親の文字列（char(20)・varchar(20)）の外部キーを、
+    /// DB にある列どうしへ足す行（判定役の MySQL の外部キーの型の事実の照らし）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 製品の宣言（<see cref="SyncDialectCapabilities.AreForeignKeyCompatibleTypes"/>）はどちらの組も並べられないとみなすので、逐次 DDL の 4 方言では
+    /// 計画が 2 つの追加を外して <c>ForeignKeyColumnTypeMismatch</c> で名指しし、同期は何も変えずにコミットする（docs の割り切り。DB に無い組は
+    /// 型の決まらない列どうしでも数える）。外した追加は静的な規則に届かないので、R8 は何も予言しない。SQLite は外部キーの型を検査せず、
+    /// 作り直しが 2 つの外部キーを付ける。
+    /// </para>
+    /// <para>
+    /// DB がこの組を受けることは、同期の後に同じ外部キーを直接足す問い合わせ（witness-*）で照らす。MySQL は小数どうしも char と varchar も受ける
+    /// （判定役の事実 <see cref="SyncPlanFuzzDialect.RefusesForeignKeyTypes"/> が予言しない組）。ただし MySQL の精度の違う小数の外部キーは、
+    /// 親と同じ値の子の行を断る（witness-decimal-matching-row。子の値が NULL の行だけを持てるので、値のある子の行を持つ表への追加はデータで断られる）。
+    /// ほかの方言の答えも同じ問い合わせで書き下す。
+    /// </para>
+    /// </remarks>
+    private static ScenarioRow<SyncPlanExpectationInput> AcceptedTypeDifferenceAddRow()
+    {
+        var sequential = new[]
+        {
+            DialectNames.SqlServer,
+            DialectNames.PostgreSql,
+            DialectNames.MySql,
+            DialectNames.Oracle,
+        };
+
+        return Row(
+                "realdb-fk-add-with-type-difference-accepted-by-mysql-is-named-and-commits",
+                "[Integration] 精度の違う小数どうし・固定長と可変長の文字列の外部キーを足す同期：計画は食い違いとして外して名指しし、何も変えずにコミットする（MySQL の DB はどちらの組の外部キーも受ける）",
+                AllDialects
+            )
+            .LiveWith(w =>
+                AcceptedTypeDifferenceSchema(w.Live, w.Capability, withForeignKeys: false)
+            )
+            .TargetWith(w =>
+                AcceptedTypeDifferenceSchema(w.Target, w.Capability, withForeignKeys: true)
+            )
+            .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AddForeignKey))
+            .Expect(e =>
+            {
+                foreach (var dialect in sequential)
+                {
+                    e.For(
+                        dialect,
+                        x =>
+                            x.Excluded.Exact(
+                                    "AddForeignKey at_c*fk_at_d*",
+                                    "AddForeignKey at_c*fk_at_s*"
+                                )
+                                .Warnings.Exact(
+                                    "ForeignKeyColumnTypeMismatch(at_c): fk_at_d",
+                                    "ForeignKeyColumnTypeMismatch(at_c): fk_at_s"
+                                )
+                    );
+                }
+
+                e.For(DialectNames.Sqlite, x => x.Excluded.Empty());
+            })
+            .OnRealDatabase(r =>
+            {
+                foreach (var dialect in sequential)
+                {
+                    var q = (string identifier) =>
+                        RealCrossDialectScenarios.Quote(dialect, identifier);
+                    r.Query(
+                        "witness-decimal",
+                        $"ALTER TABLE {q("at_c")} ADD CONSTRAINT {q("fk_at_wd")} FOREIGN KEY ({q("d")}) REFERENCES {q("at_p")} ({q("d")})",
+                        dialect
+                    );
+                    r.Query(
+                        "witness-string",
+                        $"ALTER TABLE {q("at_c")} ADD CONSTRAINT {q("fk_at_ws")} FOREIGN KEY ({q("s")}) REFERENCES {q("at_p")} ({q("s")})",
+                        dialect
+                    );
+                    r.Query(
+                        "witness-decimal-matching-row",
+                        $"INSERT INTO {q("at_c")} ({q("id")}, {q("d")}, {q("s")}) VALUES (2, 1, NULL)",
+                        dialect
+                    );
+                }
+
+                RealCrossDialectScenarios
+                    .SetupPerDialect(
+                        r,
+                        d =>
+                            RealCrossDialectScenarios.Insert(
+                                d,
+                                "at_p",
+                                ["id", "d", "s"],
+                                "1, 1, 'a'"
+                            )
+                            + "\n"
+                            + RealCrossDialectScenarios.Insert(
+                                d,
+                                "at_c",
+                                ["id", "d", "s"],
+                                "1, NULL, 'a'"
+                            )
+                    )
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+
+                        foreach (var dialect in sequential)
+                        {
+                            e.For(dialect, x => x.Unchanged());
+                        }
+
+                        e.For(
+                            DialectNames.Sqlite,
+                            x =>
+                                x.After.Contains(
+                                    "fk at_c * (d) -> at_p(d)*",
+                                    "fk at_c * (s) -> at_p(s)*"
+                                )
+                        );
+                        // MySQL は外部キーの定義としてどちらの組も受ける（3780 にならない）。ただし精度の違う小数の外部キーは、親と同じ値の子の行も
+                        // 断る（子の値が NULL の行だけを持てる）。char と varchar の外部キーは値のある子の行（'a'）を持ったまま作れる
+                        e.For(
+                            DialectNames.MySql,
+                            x =>
+                                x.Probe("witness-decimal")
+                                    .Empty()
+                                    .Probe("witness-string")
+                                    .Empty()
+                                    .Probe("witness-decimal-matching-row")
+                                    .Exact(
+                                        "error MySqlException: Cannot add or update a child row: a foreign key constraint fails *"
+                                    )
+                        );
+                        // SQL Server は精度・スケールの違いも固定長と可変長も断る（Msg 1753・1778）
+                        e.For(
+                            DialectNames.SqlServer,
+                            x =>
+                                x.Probe("witness-decimal")
+                                    .Exact("error SqlException: *not the same length or scale*")
+                                    .Probe("witness-string")
+                                    .Exact("error SqlException: *not the same data type*")
+                                    .Probe("witness-decimal-matching-row")
+                                    .Empty()
+                        );
+                        // PostgreSQL は精度の違う小数も char と varchar も受け、小数の外部キーは親と同じ値の子の行を持てる
+                        e.For(
+                            DialectNames.PostgreSql,
+                            x =>
+                                x.Probe("witness-decimal")
+                                    .Empty()
+                                    .Probe("witness-string")
+                                    .Empty()
+                                    .Probe("witness-decimal-matching-row")
+                                    .Empty()
+                        );
+                        // Oracle は NUMBER どうしを受けて親と同じ値の子の行を持て、固定長と可変長を断る（ORA-02267）
+                        e.For(
+                            DialectNames.Oracle,
+                            x =>
+                                x.Probe("witness-decimal")
+                                    .Empty()
+                                    .Probe("witness-string")
+                                    .Exact("error OracleException: ORA-02267*")
+                                    .Probe("witness-decimal-matching-row")
+                                    .Empty()
+                        );
+                    });
+            })
+            .Tagged(RowTag.Ledger("m4-pe2"));
+    }
+
+    /// <summary>
+    /// 親 at_p(id, d＝小数の精度 10・s＝可変長の文字列) と子 at_c(id, d＝小数の精度 12・s＝固定長の文字列)。親の d・s に一意制約を張り、
+    /// <paramref name="withForeignKeys"/> なら子の d・s から親の d・s への外部キー fk_at_d・fk_at_s を張る
+    /// </summary>
+    private static void AcceptedTypeDifferenceSchema(
+        ExpectationSchema s,
+        string dialect,
+        bool withForeignKeys
+    )
+    {
+        var variable = dialect == DialectNames.Oracle ? "VARCHAR2(20 CHAR)" : "varchar(20)";
+        var fixedType = dialect == DialectNames.Oracle ? "CHAR(20 CHAR)" : "char(20)";
+        s.Table(
+            "at_p",
+            ExpectationSchema.Pk("id", RealCrossDialectScenarios.IntType(dialect)),
+            ExpectationSchema.NotNull("d", RealCrossDialectScenarios.DecimalType(dialect, 10)),
+            ExpectationSchema.NotNull("s", variable)
+        );
+        s.Unique("at_p", "uq_at_p_d", "d");
+        s.Unique("at_p", "uq_at_p_s", "s");
+        s.Table(
+            "at_c",
+            ExpectationSchema.Pk("id", RealCrossDialectScenarios.IntType(dialect)),
+            ExpectationSchema.Nullable("d", RealCrossDialectScenarios.DecimalType(dialect, 12)),
+            ExpectationSchema.Nullable("s", fixedType)
+        );
+
+        if (withForeignKeys)
+        {
+            s.Fk("at_p", "at_c", "fk_at_d", ("d", "d"));
+            s.Fk("at_p", "at_c", "fk_at_s", ("s", "s"));
+        }
     }
 
     /// <summary>

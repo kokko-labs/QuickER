@@ -13,8 +13,11 @@ namespace QuickER.Provider.Sqlite;
 /// 普通の主キーのまま。別名の列は NULL を持てず、入れた NULL は断られずに採番の値へ置き換わる。
 /// </para>
 /// <para>
-/// <c>INTEGER PRIMARY KEY DESC</c> は別名にならないが、宣言の型だけでは区別できないので別名の側へ倒す（取込の
-/// <c>PRAGMA table_xinfo</c> は <c>DESC</c> を返さず、QuickER の DDL は表の制約の形 <c>PRIMARY KEY (x)</c> で書くので別名になる）。
+/// この規則は宣言の型だけを見る。列の制約に <c>DESC</c> を書いた <c>INTEGER PRIMARY KEY DESC</c> は別名にならないが、宣言の型だけでは
+/// 区別できない（<c>PRAGMA table_xinfo</c> は <c>DESC</c> を返さない）。取込は主キーの索引（<c>PRAGMA index_list</c> の
+/// <c>origin='pk'</c>）の有無を併せて見て、別名でない列の補正を告げる。再構築の合成はその告知で live の別名を見分ける
+/// （<c>TableRebuildRowidAlias.NullGuardColumn</c>）。QuickER の DDL は表の制約の形 <c>PRIMARY KEY (x)</c> で書くので、合成後の主キーは
+/// この規則のとおり別名になる。
 /// </para>
 /// </remarks>
 internal static class SqliteRowidAlias

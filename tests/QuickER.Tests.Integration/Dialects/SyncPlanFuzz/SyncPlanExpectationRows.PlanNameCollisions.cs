@@ -91,7 +91,272 @@ internal static partial class SyncPlanExpectationRows
                 "AddTable *",
                 "SelectedItemRequiresUnselectedItem(nt): fk_same (c6.fk_same)"
             ),
+            .. OtherSchemaNameCollisionRows(),
+            .. ExcludedLastColumnOtherSchemaRows(),
         ];
+
+    /// <summary>
+    /// 除外の周の中で外れる項目（列が残らない表の列の削除）と、別のスキーマの同じ名前の制約の重なりを組む網の行（区切り EL の除外の周 ×
+    /// 4PB2 のスキーマの門）。列の削除を外すとその列の一意制約が残るが、同じ名前の一意制約を足す表が別のスキーマならどの方言も重ならない。
+    /// 対照は同じスキーマの中の 2 つの表で、一意制約の名前がスキーマの中で一意な方言は追加も外して名指しする
+    /// </summary>
+    private static IEnumerable<
+        ScenarioRow<SyncPlanExpectationInput>
+    > ExcludedLastColumnOtherSchemaRows()
+    {
+        ScenarioRow<SyncPlanExpectationInput> Build(
+            string id,
+            string description,
+            string droppedTable,
+            string addTable,
+            string[] colliding
+        ) =>
+            Row(id, description, AllDialects)
+                .LiveWith(w =>
+                {
+                    var type = X.IntType(w.Capability);
+                    w.Live.Table(droppedTable, S.NotNull("u", type));
+                    w.Live.Table(addTable, S.Pk("id", type), S.NotNull("w", type));
+                    w.Live.Unique(droppedTable, "uq_left", "u");
+                })
+                .TargetWith(w =>
+                {
+                    var type = X.IntType(w.Capability);
+                    w.Target.Table(droppedTable);
+                    w.Target.Table(addTable, S.Pk("id", type), S.NotNull("w", type));
+                    w.Target.Unique(addTable, "uq_left", "w");
+                })
+                .Select(items =>
+                    RealScenarios.SelectKinds(
+                        items,
+                        SchemaDiffKind.AddUniqueConstraint,
+                        SchemaDiffKind.DropColumn
+                    )
+                )
+                .Expect(e =>
+                {
+                    foreach (var dialect in AllDialects)
+                    {
+                        e.For(
+                            dialect,
+                            x =>
+                            {
+                                x.Warnings.Single($"TableLeftWithoutColumns({droppedTable}): u");
+
+                                if (colliding.Contains(dialect))
+                                {
+                                    x.Excluded.Count("*", 2)
+                                        .Warnings.Single(
+                                            $"SelectedItemRequiresUnselectedItem({addTable}): uq_left ({droppedTable}.uq_left)"
+                                        );
+                                    return;
+                                }
+
+                                x.Excluded.Count("*", 1)
+                                    .Warnings.Absent("SelectedItemRequiresUnselectedItem*");
+                            }
+                        );
+                    }
+                })
+                .Tagged(RowTag.Ledger("fix-el"));
+
+        yield return Build(
+            "plan-name-collision-unique-with-excluded-last-column-drop-in-other-schema-same-table-name",
+            "名前の重なり: スキーマ sa の表の最後の列の削除（列が残らないので外す）と、その列の一意制約と同じ名前の一意制約を別のスキーマ sb の同じ名前の表へ足す。外した列の削除の一意制約は残るが、スキーマが違うのでどの方言も追加を外さない",
+            "sa.t9",
+            "sb.t9",
+            []
+        );
+
+        yield return Build(
+            "plan-name-collision-unique-with-excluded-last-column-drop-within-other-schema",
+            "名前の重なり: スキーマ sb の表の最後の列の削除（列が残らないので外す）と、その列の一意制約と同じ名前の一意制約を同じスキーマの別の表へ足す。一意制約の名前がスキーマの中で一意な方言は追加も外して名指しする",
+            "sb.t9a",
+            "sb.t9b",
+            [DialectNames.SqlServer, DialectNames.PostgreSql, DialectNames.Oracle]
+        );
+    }
+
+    /// <summary>
+    /// 名前の重なりを制約名が一意な範囲（スキーマ）の中だけで判定する網の行（4 回目の効果測定の 4PB2）
+    /// </summary>
+    /// <remarks>
+    /// 修飾の無い表名は、SQL Server では dbo、PostgreSQL では public のスキーマの表とみなす。Oracle・MySQL は既定のスキーマの名前が図から
+    /// 分からないので、修飾の無い名前と修飾した名前は同じスキーマとみなして外す（保守側）。修飾の違う 2 つ（sa と sb）はどの方言も外さない。
+    /// 方言ごとの名前の範囲は <see cref="SyncDialectCapabilities.ConstraintNameScope"/>（MySQL の一意制約と PostgreSQL の外部キーは表の中の範囲、
+    /// SQLite は範囲なし）。実 DB の段は SQL Server だけ（ほかの方言の取込は既定のスキーマだけを読む）＝実 DB の行
+    /// <c>realdb-name-collision-*-in-other-schema-sqlserver</c>。
+    /// </remarks>
+    private static IEnumerable<
+        ScenarioRow<SyncPlanExpectationInput>
+    > OtherSchemaNameCollisionRows() =>
+        [
+            .. NameCollisionRows(
+                "uq-moved-to-other-schema",
+                "一意制約を同じ名前のまま別のスキーマの表へ移す（修飾の違う 2 つ）",
+                (s, d) => NameCollisionScenarios.OtherSchemaUniqueLive(s, d, "sa.t3a"),
+                (s, d) => NameCollisionScenarios.OtherSchemaUniqueTarget(s, d, "sa.t3a"),
+                [],
+                "AddUniqueConstraint *",
+                "SelectedItemRequiresUnselectedItem(sb.t3b): uq_os (sa.t3a.uq_os)",
+                OtherSchemaTag
+            ),
+            .. NameCollisionRows(
+                "uq-moved-from-unqualified-to-other-schema",
+                "修飾の無い表の一意制約を同じ名前のまま別のスキーマの表へ移す（Oracle は既定のスキーマが分からないので外す）",
+                (s, d) => NameCollisionScenarios.OtherSchemaUniqueLive(s, d, "t3a"),
+                (s, d) => NameCollisionScenarios.OtherSchemaUniqueTarget(s, d, "t3a"),
+                [DialectNames.Oracle],
+                "AddUniqueConstraint *",
+                "SelectedItemRequiresUnselectedItem(sb.t3b): uq_os (t3a.uq_os)",
+                OtherSchemaTag
+            ),
+            .. NameCollisionRows(
+                "uq-moved-from-default-schema-qualified-to-unqualified",
+                "既定のスキーマで修飾した表（SQL Server の dbo・PostgreSQL の public）の一意制約を同じ名前のまま修飾の無い表へ移す（同じスキーマなので外す）",
+                NameCollisionScenarios.DefaultSchemaUniqueLive,
+                NameCollisionScenarios.DefaultSchemaUniqueTarget,
+                [DialectNames.SqlServer, DialectNames.PostgreSql, DialectNames.Oracle],
+                "AddUniqueConstraint *",
+                "SelectedItemRequiresUnselectedItem(t3b): uq_os (*.t3a.uq_os)",
+                OtherSchemaControlTag("uq-moved-to-other-schema")
+            ),
+            .. NameCollisionRows(
+                "uq-moved-within-other-schema",
+                "既定でないスキーマの中で一意制約を同じ名前のまま別の表へ移す（同じスキーマなので外す）",
+                (s, d) => NameCollisionScenarios.OtherSchemaUniqueLive(s, d, "sb.t3a"),
+                (s, d) => NameCollisionScenarios.OtherSchemaUniqueTarget(s, d, "sb.t3a"),
+                [DialectNames.SqlServer, DialectNames.PostgreSql, DialectNames.Oracle],
+                "AddUniqueConstraint *",
+                "SelectedItemRequiresUnselectedItem(sb.t3b): uq_os (sb.t3a.uq_os)",
+                OtherSchemaControlTag("uq-moved-to-other-schema")
+            ),
+            .. NameCollisionRows(
+                "uq-moved-within-schema-spelled-in-other-case",
+                "スキーマの名前の綴りが大文字小文字だけ違う表（SB.t3a と sb.t3b）の間で一意制約を同じ名前のまま移す（名前の同一性は SchemaNames の規則なので同じスキーマとみなして外す）",
+                (s, d) => NameCollisionScenarios.OtherSchemaUniqueLive(s, d, "SB.t3a"),
+                (s, d) => NameCollisionScenarios.OtherSchemaUniqueTarget(s, d, "SB.t3a"),
+                [DialectNames.SqlServer, DialectNames.PostgreSql, DialectNames.Oracle],
+                "AddUniqueConstraint *",
+                "SelectedItemRequiresUnselectedItem(sb.t3b): uq_os (SB.t3a.uq_os)",
+                OtherSchemaControlTag("uq-moved-to-other-schema")
+            ),
+            .. NameCollisionRows(
+                "uq-dotted-name-moved-to-other-schema",
+                "ドットを含む名前の一意制約（uq.os）を、ドットを 2 つ含む表 sa.t3.a から同じ名前のまま別のスキーマの表 sb.t3.b へ移す（スキーマは表名を最初の . で分けた成分で比べるので、修飾の違う 2 つはどの方言も外さない）",
+                (s, d) => NameCollisionScenarios.DottedUniqueLive(s, d, "sa.t3.a"),
+                (s, d) => NameCollisionScenarios.DottedUniqueTarget(s, d, "sa.t3.a"),
+                [],
+                "AddUniqueConstraint *",
+                "SelectedItemRequiresUnselectedItem(sb.t3.b): uq.os (sa.t3.a.uq.os)",
+                OtherSchemaTag
+            ),
+            .. NameCollisionRows(
+                "uq-dotted-name-moved-within-other-schema",
+                "ドットを含む名前の一意制約（uq.os）を、ドットを 2 つ含む表 sb.u3.a から同じ名前のまま同じスキーマの表 sb.t3.b へ移す（最初の . で分けたスキーマ sb が同じなので外す。最後の . で分けると sb.u3 と sb.t3 で違うスキーマに見える）",
+                (s, d) => NameCollisionScenarios.DottedUniqueLive(s, d, "sb.u3.a"),
+                (s, d) => NameCollisionScenarios.DottedUniqueTarget(s, d, "sb.u3.a"),
+                [DialectNames.SqlServer, DialectNames.PostgreSql, DialectNames.Oracle],
+                "AddUniqueConstraint *",
+                "SelectedItemRequiresUnselectedItem(sb.t3.b): uq.os (sb.u3.a.uq.os)",
+                OtherSchemaControlTag("uq-dotted-name-moved-to-other-schema")
+            ),
+            .. NameCollisionRows(
+                "fk-moved-to-other-schema",
+                "外部キーを同じ名前のまま別のスキーマの子の表へ移す（修飾の違う 2 つ）",
+                (s, d) => NameCollisionScenarios.OtherSchemaForeignKeyLive(s, d, "sa"),
+                (s, d) => NameCollisionScenarios.OtherSchemaForeignKeyTarget(s, d, "sa"),
+                [],
+                "AddForeignKey *",
+                "SelectedItemRequiresUnselectedItem(sb.c2b): fk_os (sa.c2a.fk_os)",
+                OtherSchemaTag
+            ),
+            .. NameCollisionRows(
+                "fk-moved-from-unqualified-to-other-schema",
+                "修飾の無い子の表の外部キーを同じ名前のまま別のスキーマの子の表へ移す（外部キーの名前がスキーマの範囲の MySQL・Oracle は既定のスキーマが分からないので外す）",
+                (s, d) => NameCollisionScenarios.OtherSchemaForeignKeyLive(s, d, null),
+                (s, d) => NameCollisionScenarios.OtherSchemaForeignKeyTarget(s, d, null),
+                [DialectNames.MySql, DialectNames.Oracle],
+                "AddForeignKey *",
+                "SelectedItemRequiresUnselectedItem(sb.c2b): fk_os (c2a.fk_os)",
+                OtherSchemaTag
+            ),
+            .. NameCollisionRows(
+                "new-table-in-other-schema-keeps-unique-name-of-old-table",
+                "別のスキーマの表の名前を変えて別のスキーマへ移し、新しい表が古い表の一意制約の名前を引き継ぐ（修飾の違う 2 つ）",
+                NameCollisionScenarios.OtherSchemaRenamedTableLive,
+                NameCollisionScenarios.OtherSchemaRenamedTableTarget,
+                [],
+                "AddTable *",
+                "SelectedItemRequiresUnselectedItem(sb.new_t): uq_keep (sa.old_t.uq_keep)",
+                OtherSchemaTag
+            ),
+            OtherSchemaRebuildRow(
+                "uq-rebuilt-in-other-schema",
+                "別のスキーマに同じ名前の一意制約が残る DB で、片方の一意制約の列を変える（作り直し）",
+                NameCollisionScenarios.OtherSchemaUniqueRebuildLive,
+                NameCollisionScenarios.OtherSchemaUniqueRebuildTarget,
+                "AlterUniqueConstraint *",
+                "AddUniqueConstraint: *"
+            ),
+            OtherSchemaRebuildRow(
+                "fk-rebuilt-in-other-schema",
+                "別のスキーマに同じ名前の外部キーが残る DB で、片方の外部キーの定義（削除時の動作）を変える（作り直し）",
+                NameCollisionScenarios.OtherSchemaForeignKeyRebuildLive,
+                NameCollisionScenarios.OtherSchemaForeignKeyRebuildTarget,
+                "AlterForeignKey *",
+                "AddForeignKey: *"
+            ),
+        ];
+
+    /// <summary>
+    /// 別のスキーマに同じ名前の制約が残る DB で、片方の制約を作り直す網の行（4PB2 の作り直しの腕）。作り直しは既定で選ばないので、
+    /// 選べる項目を全部選ぶ
+    /// </summary>
+    /// <remarks>
+    /// 製品の名前の重なりの除外は、外部キー・一意制約の追加と同じく作り直し（<see cref="SchemaDiffKind.AlterForeignKey"/>・
+    /// <see cref="SchemaDiffKind.AlterUniqueConstraint"/>）も残る制約の名前と比べる。修飾の違う 2 つ（sa と sb）はどの方言も外さず、作り直しは
+    /// 計画に残る（逐次 DDL の方言は付け直しの文が出る。SQLite は再構築へ畳む）。実 DB の段は SQL Server の行
+    /// <c>realdb-name-collision-*-rebuild-*-in-other-schema-sqlserver</c>。
+    /// </remarks>
+    private static ScenarioRow<SyncPlanExpectationInput> OtherSchemaRebuildRow(
+        string shape,
+        string description,
+        Action<ExpectationSchema, string> live,
+        Action<ExpectationSchema, string> target,
+        string alterItem,
+        string addSection
+    ) =>
+        Row(
+                $"plan-name-collision-{shape}-selected-rebuild-is-kept",
+                $"名前の重なり: {description}。作り直しを選べば、どの方言でも作り直しを外さない",
+                AllDialects
+            )
+            .LiveWith(w => live(w.Live, w.Capability))
+            .TargetWith(w => target(w.Target, w.Capability))
+            .Select(X.SelectSelectable)
+            .Expect(e =>
+            {
+                e.Diff.Single(alterItem)
+                    .Excluded.Empty()
+                    .Warnings.Absent("SelectedItemRequiresUnselectedItem*");
+
+                foreach (var dialect in AllDialects.Where(d => d != DialectNames.Sqlite))
+                {
+                    e.For(dialect, x => x.Sections.Contains(addSection));
+                }
+            })
+            .Tagged(OtherSchemaTag);
+
+    /// <summary>別のスキーマの名前の重なりの行の札（4PB2・全方言で流す）</summary>
+    private static RowTag OtherSchemaTag => RowTag.Ledger("m4-pb2");
+
+    /// <summary>別のスキーマの名前の重なりの対照の札（同じスキーマの中の重なりは今も外す）</summary>
+    private static RowTag OtherSchemaControlTag(string shape) =>
+        RowTag.Control(
+            $"plan-name-collision-{shape}-default-selection-excludes-where-it-collides",
+            "同じスキーマ（既定のスキーマを修飾した名前を含む）の中の名前の重なりは外し続ける（スキーマで範囲を絞る直しが外しすぎないことを照らす）"
+        );
 
     /// <summary>形 1 つの網の 2 行（既定の選び方・全部を選ぶ）</summary>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> NameCollisionRows(
@@ -101,10 +366,11 @@ internal static partial class SyncPlanExpectationRows
         Action<ExpectationSchema, string> target,
         string[] colliding,
         string excludedItem,
-        string warning
+        string warning,
+        RowTag? tag = null
     )
     {
-        yield return Row(
+        var defaultRow = Row(
                 $"plan-name-collision-{shape}-default-selection-excludes-where-it-collides",
                 $"名前の重なり: {description}。既定の選び方では、重なる方言で追加を外して名指しする",
                 AllDialects
@@ -132,7 +398,7 @@ internal static partial class SyncPlanExpectationRows
                 }
             });
 
-        yield return Row(
+        var allSelectedRow = Row(
                 $"plan-name-collision-{shape}-all-selected-applies-both",
                 $"名前の重なり: {description}。削除も選べば、どの方言でも追加を外さない",
                 AllDialects
@@ -141,6 +407,170 @@ internal static partial class SyncPlanExpectationRows
             .TargetWith(w => target(w.Target, w.Capability))
             .Select(X.SelectSelectable)
             .Expect(e => e.Excluded.Empty().Warnings.Absent("SelectedItemRequiresUnselectedItem*"));
+
+        yield return tag is null ? defaultRow : defaultRow.Tagged(tag);
+        yield return tag is null ? allSelectedRow : allSelectedRow.Tagged(tag);
+    }
+
+    /// <summary>別のスキーマ（PostgreSQL の sales・MySQL のデータベース・Oracle のユーザー）の名前</summary>
+    private const string OtherSchemaWitnessMySqlDatabase = "quicker_other_scope";
+
+    /// <summary>
+    /// 静的な規則 R4・W3 の名前の範囲を「スキーマの中だけ」に緩めた根拠の証人（PostgreSQL・MySQL・Oracle）。DB の別のスキーマに一意制約
+    /// uq_os と外部キー fk_os を置き、同期が接続先のスキーマへ同じ名前の一意制約と外部キーを足して、DB が受けてコミットする
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    ///   <item>PostgreSQL：一意制約の索引の名前はスキーマの中で一意（42P07）なので、uq_os が証人（外部キーの名前は表の中で一意）。</item>
+    ///   <item>MySQL：外部キーの名前はデータベースの中で一意（1826）なので、fk_os が証人（一意制約の名前は表の中で一意）。</item>
+    ///   <item>Oracle：制約の名前はユーザー（スキーマ）の中で一意（ORA-02264）なので、uq_os と fk_os の両方が証人。</item>
+    /// </list>
+    /// 実 DB の取込は接続先のスキーマだけを読むので、製品の計画は別のスキーマの制約を見ずに追加を流す（製品の名前の範囲の判定を通らない＝
+    /// DB の事実だけを照らす）。SQL Server の証人は <c>realdb-name-collision-same-unique-name-in-two-schemas-is-accepted-sqlserver</c>
+    /// （取込が全スキーマを読むので、追加は製品の判定を通る＝この形にならない）。
+    /// </remarks>
+    private static ScenarioRow<SyncPlanExpectationInput> OtherSchemaSameNamesWitnessRow()
+    {
+        string[] dialects = [DialectNames.PostgreSql, DialectNames.MySql, DialectNames.Oracle];
+
+        return Row(
+                "realdb-name-collision-same-names-in-other-schema-are-accepted",
+                "[Integration] 同期: 別のスキーマに一意制約 uq_os と外部キー fk_os がある DB へ、同じ名前の一意制約と外部キーを足す同期を流すと、DB が受けてコミットする（R4・W3 の名前の範囲はスキーマの中だけ）",
+                dialects
+            )
+            .LiveWith(w =>
+            {
+                var type = X.IntType(w.Capability);
+                w.Live.Table("os_p", S.Pk("id", type));
+                w.Live.Table("os_t", S.Pk("id", type), S.NotNull("code", type));
+                w.Live.Table("os_c", S.Pk("id", type), S.Nullable("pid", type));
+            })
+            .TargetFromLive(s =>
+            {
+                s.Unique("os_t", "uq_os", "code");
+                s.Fk("os_p", "os_c", "fk_os", ("id", "pid"));
+            })
+            .Expect(e =>
+                e.Diff.Contains("AddUniqueConstraint *", "AddForeignKey *")
+                    .Excluded.Empty()
+                    .Warnings.Absent("SelectedItemRequiresUnselectedItem*")
+            )
+            .OnRealDatabase(r =>
+                r.Prepare(
+                        RealPostgreSqlScenarios.RecreateSalesSchemaSql
+                            + "CREATE TABLE \"sales\".\"os_p\" (\"id\" integer NOT NULL, CONSTRAINT \"pk_sales_os_p\" PRIMARY KEY (\"id\"));"
+                            + "CREATE TABLE \"sales\".\"os_t\" (\"id\" integer NOT NULL, \"code\" integer NOT NULL, "
+                            + "CONSTRAINT \"pk_sales_os_t\" PRIMARY KEY (\"id\"), CONSTRAINT \"uq_os\" UNIQUE (\"code\"));"
+                            + "CREATE TABLE \"sales\".\"os_c\" (\"id\" integer NOT NULL, \"pid\" integer NULL, "
+                            + "CONSTRAINT \"pk_sales_os_c\" PRIMARY KEY (\"id\"), "
+                            + "CONSTRAINT \"fk_os\" FOREIGN KEY (\"pid\") REFERENCES \"sales\".\"os_p\" (\"id\"));",
+                        DialectNames.PostgreSql
+                    )
+                    .Teardown(RealPostgreSqlScenarios.DropSalesSchemaSql, DialectNames.PostgreSql)
+                    .Query(
+                        "other-schema-names",
+                        "SELECT n.nspname || '.' || t.relname || ' ' || c.contype::text || ' ' || c.conname "
+                            + "FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid "
+                            + "JOIN pg_namespace n ON n.oid = t.relnamespace "
+                            + "WHERE c.conname IN ('uq_os', 'fk_os') ORDER BY 1",
+                        DialectNames.PostgreSql
+                    )
+                    .AdminSetup(
+                        $"DROP DATABASE IF EXISTS `{OtherSchemaWitnessMySqlDatabase}`;"
+                            + $"CREATE DATABASE `{OtherSchemaWitnessMySqlDatabase}`;"
+                            + $"CREATE TABLE `{OtherSchemaWitnessMySqlDatabase}`.`os_p` (`id` int NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;"
+                            + $"CREATE TABLE `{OtherSchemaWitnessMySqlDatabase}`.`os_t` (`id` int NOT NULL, `code` int NOT NULL, "
+                            + "PRIMARY KEY (`id`), CONSTRAINT `uq_os` UNIQUE (`code`)) ENGINE=InnoDB;"
+                            + $"CREATE TABLE `{OtherSchemaWitnessMySqlDatabase}`.`os_c` (`id` int NOT NULL, `pid` int NULL, "
+                            + "PRIMARY KEY (`id`), CONSTRAINT `fk_os` FOREIGN KEY (`pid`) "
+                            + $"REFERENCES `{OtherSchemaWitnessMySqlDatabase}`.`os_p` (`id`)) ENGINE=InnoDB;",
+                        DialectNames.MySql
+                    )
+                    .AdminTeardown(
+                        $"DROP DATABASE IF EXISTS `{OtherSchemaWitnessMySqlDatabase}`;",
+                        DialectNames.MySql
+                    )
+                    .AdminQuery(
+                        "other-schema-names",
+                        "SELECT CONCAT(CASE WHEN TABLE_SCHEMA = DATABASE() THEN 'app' ELSE TABLE_SCHEMA END, '.', TABLE_NAME, ' ', "
+                            + "CONSTRAINT_TYPE, ' ', CONSTRAINT_NAME) FROM information_schema.TABLE_CONSTRAINTS "
+                            + "WHERE CONSTRAINT_NAME IN ('uq_os', 'fk_os') "
+                            + $"AND TABLE_SCHEMA IN (DATABASE(), '{OtherSchemaWitnessMySqlDatabase}') ORDER BY 1",
+                        DialectNames.MySql
+                    )
+                    .AdminSetup(RealOracleScenarios.DropOtherSchemaSql, DialectNames.Oracle)
+                    .AdminSetup(RealOracleScenarios.CreateOtherSchemaSql, DialectNames.Oracle)
+                    .AdminSetup(
+                        "CREATE TABLE OTHER.\"os_p\" (\"id\" NUMBER(10) NOT NULL, CONSTRAINT \"pk_other_os_p\" PRIMARY KEY (\"id\"));\n"
+                            + "CREATE TABLE OTHER.\"os_t\" (\"id\" NUMBER(10) NOT NULL, \"code\" NUMBER(10) NOT NULL, "
+                            + "CONSTRAINT \"pk_other_os_t\" PRIMARY KEY (\"id\"), CONSTRAINT \"uq_os\" UNIQUE (\"code\"));\n"
+                            + "CREATE TABLE OTHER.\"os_c\" (\"id\" NUMBER(10) NOT NULL, \"pid\" NUMBER(10), "
+                            + "CONSTRAINT \"pk_other_os_c\" PRIMARY KEY (\"id\"), "
+                            + "CONSTRAINT \"fk_os\" FOREIGN KEY (\"pid\") REFERENCES OTHER.\"os_p\" (\"id\"));",
+                        DialectNames.Oracle
+                    )
+                    .AdminTeardown(RealOracleScenarios.DropOtherSchemaSql, DialectNames.Oracle)
+                    .AdminQuery(
+                        "other-schema-names",
+                        "SELECT owner || '.' || table_name || ' ' || constraint_type || ' ' || constraint_name "
+                            + "FROM all_constraints WHERE constraint_name IN ('uq_os', 'fk_os') "
+                            + "AND owner IN ('ORACLE', 'OTHER') ORDER BY 1",
+                        DialectNames.Oracle
+                    )
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.After.Contains("uq os_t uq_os (code)", "fk os_c fk_os *");
+                        e.For(
+                            DialectNames.PostgreSql,
+                            x =>
+                                x.Probe("other-schema-names")
+                                    .Exact(
+                                        "public.os_c f fk_os",
+                                        "public.os_t u uq_os",
+                                        "sales.os_c f fk_os",
+                                        "sales.os_t u uq_os"
+                                    )
+                        );
+                        e.For(
+                            DialectNames.MySql,
+                            x =>
+                                x.Probe("other-schema-names")
+                                    .Exact(
+                                        "app.os_c FOREIGN KEY fk_os",
+                                        "app.os_t UNIQUE uq_os",
+                                        $"{OtherSchemaWitnessMySqlDatabase}.os_c FOREIGN KEY fk_os",
+                                        $"{OtherSchemaWitnessMySqlDatabase}.os_t UNIQUE uq_os"
+                                    )
+                        );
+                        e.For(
+                            DialectNames.Oracle,
+                            x =>
+                                x.Probe("other-schema-names")
+                                    .Exact(
+                                        "ORACLE.os_c R fk_os",
+                                        "ORACLE.os_t U uq_os",
+                                        "OTHER.os_c R fk_os",
+                                        "OTHER.os_t U uq_os"
+                                    )
+                        );
+                    })
+            )
+            .Tagged(
+                RowTag
+                    .Control(
+                        "plan-name-collision-uq-moved-to-other-schema-default-selection-excludes-where-it-collides",
+                        "DB が別のスキーマに同じ名前の一意制約・外部キーを持てる事実を照らす（静的な規則 R4・W3 の名前の範囲をスキーマの中だけにした根拠）"
+                    )
+                    .Except(
+                        DialectNames.SqlServer,
+                        "SQL Server の取込は全スキーマを読み、別のスキーマの制約が製品の名前の重なりの判定を通るので、DB の事実だけを照らすこの形にならない（証人は realdb-name-collision-same-unique-name-in-two-schemas-is-accepted-sqlserver）"
+                    )
+                    .Except(
+                        DialectNames.Sqlite,
+                        "制約名を保存しないので名前の重なりが無い（宣言 SyncDialectCapabilities.ConstraintNameScope が None）"
+                    )
+            );
     }
 
     /// <summary>名前の重なりの実 DB の段（既定の選び方・5 方言）</summary>
@@ -149,6 +579,7 @@ internal static partial class SyncPlanExpectationRows
     > RealCrossDialectNameCollisionRows() =>
         [
             .. DroppedKeyColumnNameCollisionRows(),
+            OtherSchemaSameNamesWitnessRow(),
             Row(
                     "realdb-name-collision-new-table-keeps-unique-name-of-old-table-default-selection",
                     "[Integration] 同期: 表の名前を変え、新しい表が古い表の一意制約の名前を引き継ぐ図を既定の選び方で流すと、名前がスキーマで一意な方言では表の追加を外して名指しし、成功する",
@@ -814,5 +1245,191 @@ internal static class NameCollisionScenarios
         s.Table("c5", S.Pk("id", type), S.NotNull("pid", type));
         s.Table("t5", S.Pk("id", type), S.NotNull("v", type));
         s.Fk("p5", "c5", "uq_y", ("id", "pid"));
+    }
+
+    /// <summary>表 <paramref name="source"/>(id, u) の一意制約 uq_os(u) と、スキーマ sb の表 sb.t3b(id, w)</summary>
+    public static void OtherSchemaUniqueLive(ExpectationSchema s, string dialect, string source)
+    {
+        var type = X.IntType(dialect);
+        s.Table(source, S.Pk("id", type), S.NotNull("u", type));
+        s.Table("sb.t3b", S.Pk("id", type), S.NotNull("w", type));
+        s.Unique(source, "uq_os", "u");
+    }
+
+    /// <summary>一意制約 uq_os を sb.t3b(w) へ移す</summary>
+    public static void OtherSchemaUniqueTarget(ExpectationSchema s, string dialect, string source)
+    {
+        var type = X.IntType(dialect);
+        s.Table(source, S.Pk("id", type), S.NotNull("u", type));
+        s.Table("sb.t3b", S.Pk("id", type), S.NotNull("w", type));
+        s.Unique("sb.t3b", "uq_os", "w");
+    }
+
+    /// <summary>
+    /// ドットを 2 つ含む表 <paramref name="source"/>(id, u) のドットを含む名前の一意制約 uq.os(u) と、スキーマ sb の表 sb.t3.b(id, w)
+    /// （表名は最初の . でスキーマと表に分ける＝sa.t3.a はスキーマ sa の表 t3.a）
+    /// </summary>
+    public static void DottedUniqueLive(ExpectationSchema s, string dialect, string source) =>
+        OtherSchemaUniqueLiveTo(s, dialect, source, "sb.t3.b", target: false, name: "uq.os");
+
+    /// <summary>一意制約 uq.os を sb.t3.b(w) へ移す</summary>
+    public static void DottedUniqueTarget(ExpectationSchema s, string dialect, string source) =>
+        OtherSchemaUniqueLiveTo(s, dialect, source, "sb.t3.b", target: true, name: "uq.os");
+
+    /// <summary>
+    /// 既定のスキーマで修飾した表（SQL Server は dbo.t3a・PostgreSQL は public.t3a・ほかの方言は既定のスキーマの名前が分からないので sa.t3a）の
+    /// 一意制約 uq_os(u) と、修飾の無い表 t3b(id, w)
+    /// </summary>
+    public static void DefaultSchemaUniqueLive(ExpectationSchema s, string dialect) =>
+        OtherSchemaUniqueLiveTo(
+            s,
+            dialect,
+            DefaultSchemaQualified(dialect, "t3a"),
+            "t3b",
+            target: false
+        );
+
+    /// <summary>一意制約 uq_os を修飾の無い t3b(w) へ移す</summary>
+    public static void DefaultSchemaUniqueTarget(ExpectationSchema s, string dialect) =>
+        OtherSchemaUniqueLiveTo(
+            s,
+            dialect,
+            DefaultSchemaQualified(dialect, "t3a"),
+            "t3b",
+            target: true
+        );
+
+    /// <summary>
+    /// 親 <paramref name="schema"/>.p2a(id)・子 <paramref name="schema"/>.c2a(id, pid) の外部キー fk_os と、スキーマ sb の親 sb.p2b(id)・子 sb.c2b(id, pid)
+    /// （<paramref name="schema"/> が null なら修飾の無い p2a・c2a）
+    /// </summary>
+    public static void OtherSchemaForeignKeyLive(
+        ExpectationSchema s,
+        string dialect,
+        string? schema
+    ) => OtherSchemaForeignKey(s, dialect, schema, moved: false);
+
+    /// <summary>外部キー fk_os を sb.c2b → sb.p2b へ移す</summary>
+    public static void OtherSchemaForeignKeyTarget(
+        ExpectationSchema s,
+        string dialect,
+        string? schema
+    ) => OtherSchemaForeignKey(s, dialect, schema, moved: true);
+
+    /// <summary>表 sa.old_t(id, u) と一意制約 uq_keep(u)</summary>
+    public static void OtherSchemaRenamedTableLive(ExpectationSchema s, string dialect)
+    {
+        var type = X.IntType(dialect);
+        s.Table("sa.old_t", S.Pk("id", type), S.NotNull("u", type));
+        s.Unique("sa.old_t", "uq_keep", "u");
+    }
+
+    /// <summary>表を別のスキーマの sb.new_t へ変え、一意制約の名前 uq_keep を引き継ぐ</summary>
+    public static void OtherSchemaRenamedTableTarget(ExpectationSchema s, string dialect)
+    {
+        var type = X.IntType(dialect);
+        s.Table("sb.new_t", S.Pk("id", type), S.NotNull("u", type));
+        s.Unique("sb.new_t", "uq_keep", "u");
+    }
+
+    /// <summary>sa.t3a(id, u, w) と sb.t3b(id, u, w)、どちらにも同じ名前の一意制約 uq_os(u)</summary>
+    public static void OtherSchemaUniqueRebuildLive(ExpectationSchema s, string dialect) =>
+        OtherSchemaUniqueRebuild(s, dialect, rebuilt: false);
+
+    /// <summary>sb.t3b の一意制約 uq_os の列を (w) へ変える（sa.t3a の uq_os は残す）</summary>
+    public static void OtherSchemaUniqueRebuildTarget(ExpectationSchema s, string dialect) =>
+        OtherSchemaUniqueRebuild(s, dialect, rebuilt: true);
+
+    /// <summary>
+    /// 親 sa.p2a(id)・子 sa.c2a(id, pid) と親 sb.p2b(id)・子 sb.c2b(id, pid)、どちらの子にも同じ名前の外部キー fk_os
+    /// </summary>
+    public static void OtherSchemaForeignKeyRebuildLive(ExpectationSchema s, string dialect) =>
+        OtherSchemaForeignKeyRebuild(s, dialect, rebuilt: false);
+
+    /// <summary>sb.c2b の外部キー fk_os の削除時の動作を CASCADE へ変える（sa.c2a の fk_os は残す）</summary>
+    public static void OtherSchemaForeignKeyRebuildTarget(ExpectationSchema s, string dialect) =>
+        OtherSchemaForeignKeyRebuild(s, dialect, rebuilt: true);
+
+    private static void OtherSchemaUniqueRebuild(ExpectationSchema s, string dialect, bool rebuilt)
+    {
+        var type = X.IntType(dialect);
+        s.Table("sa.t3a", S.Pk("id", type), S.NotNull("u", type), S.NotNull("w", type));
+        s.Table("sb.t3b", S.Pk("id", type), S.NotNull("u", type), S.NotNull("w", type));
+        s.Unique("sa.t3a", "uq_os", "u");
+        s.Unique("sb.t3b", "uq_os", rebuilt ? "w" : "u");
+    }
+
+    private static void OtherSchemaForeignKeyRebuild(
+        ExpectationSchema s,
+        string dialect,
+        bool rebuilt
+    )
+    {
+        var type = X.IntType(dialect);
+        s.Table("sa.p2a", S.Pk("id", type));
+        s.Table("sa.c2a", S.Pk("id", type), S.NotNull("pid", type));
+        s.Table("sb.p2b", S.Pk("id", type));
+        s.Table("sb.c2b", S.Pk("id", type), S.NotNull("pid", type));
+        s.Fk("sa.p2a", "sa.c2a", "fk_os", ("id", "pid"));
+        var fk = s.Fk("sb.p2b", "sb.c2b", "fk_os", ("id", "pid"));
+
+        if (rebuilt)
+        {
+            fk.OnDelete = ForeignKeyReferentialAction.Cascade;
+        }
+    }
+
+    /// <summary>方言の既定のスキーマで修飾した表名（既定のスキーマの名前が分からない方言は sa）</summary>
+    private static string DefaultSchemaQualified(string dialect, string table) =>
+        dialect switch
+        {
+            DialectNames.SqlServer => "dbo." + table,
+            DialectNames.PostgreSql => "public." + table,
+            _ => "sa." + table,
+        };
+
+    private static void OtherSchemaUniqueLiveTo(
+        ExpectationSchema s,
+        string dialect,
+        string source,
+        string destination,
+        bool target,
+        string name = "uq_os"
+    )
+    {
+        var type = X.IntType(dialect);
+        s.Table(source, S.Pk("id", type), S.NotNull("u", type));
+        s.Table(destination, S.Pk("id", type), S.NotNull("w", type));
+
+        if (target)
+        {
+            s.Unique(destination, name, "w");
+            return;
+        }
+
+        s.Unique(source, name, "u");
+    }
+
+    private static void OtherSchemaForeignKey(
+        ExpectationSchema s,
+        string dialect,
+        string? schema,
+        bool moved
+    )
+    {
+        var type = X.IntType(dialect);
+        var prefix = schema is null ? "" : schema + ".";
+        s.Table(prefix + "p2a", S.Pk("id", type));
+        s.Table(prefix + "c2a", S.Pk("id", type), S.NotNull("pid", type));
+        s.Table("sb.p2b", S.Pk("id", type));
+        s.Table("sb.c2b", S.Pk("id", type), S.NotNull("pid", type));
+
+        if (moved)
+        {
+            s.Fk("sb.p2b", "sb.c2b", "fk_os", ("id", "pid"));
+            return;
+        }
+
+        s.Fk(prefix + "p2a", prefix + "c2a", "fk_os", ("id", "pid"));
     }
 }

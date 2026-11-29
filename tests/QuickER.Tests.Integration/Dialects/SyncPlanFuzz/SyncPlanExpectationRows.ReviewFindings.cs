@@ -105,6 +105,125 @@ internal static partial class SyncPlanExpectationRows
             .Select(RealScenarios.SelectAll)
             .Expect(e => e.Excluded.Empty().Warnings.Absent("SelectedItemRequiresUnselectedItem*"))
             .Tagged(tag);
+
+        // 複合のキー：複合の主キーが置き換える複合の一意制約（同じ列の並び）と同じ名前の一意制約を別の表へ足す
+        yield return PrimaryKeyReplacedUniqueNameRow(
+            "plan-name-collision-composite-unique-named-like-unique-replaced-by-composite-pk-pk-change-and-add",
+            "同期: 主キーを複合の一意制約の列 (code, code2) へ移し、同じ名前の一意制約を別の表へ足す（主キーの変更と追加だけを選ぶ）。複合の主キーが置き換える複合の一意制約も残る制約に数えない",
+            "pb1c_t",
+            "pb1c_s",
+            "uq_pb1c",
+            composite: true,
+            [DialectNames.SqlServer, DialectNames.PostgreSql]
+        );
+
+        // 別のスキーマ：主キーが置き換える一意制約と同じ名前の一意制約を、別のスキーマの同じ名前の表へ足す。スキーマが違うので、
+        // 一意制約が残る方言（SQL Server・PostgreSQL）でも重ならず、どの方言も追加を外さない
+        yield return PrimaryKeyReplacedUniqueNameRow(
+            "plan-name-collision-unique-named-like-unique-replaced-by-pk-in-other-schema-same-table-name",
+            "同期: スキーマ sa の表の主キーを一意制約の列へ移し、同じ名前の一意制約を別のスキーマ sb の同じ名前の表へ足す（主キーの変更と追加だけを選ぶ）。スキーマが違うので、どの方言も追加を外さない",
+            "sa.pb1o_t",
+            "sb.pb1o_t",
+            "uq_pb1o",
+            composite: false,
+            []
+        );
+
+        // 対照：同じスキーマ sb の中の 2 つの表なら、一意制約が残る方言は今も追加を外す
+        yield return PrimaryKeyReplacedUniqueNameRow(
+            "plan-name-collision-unique-named-like-unique-replaced-by-pk-within-other-schema",
+            "同期: スキーマ sb の表の主キーを一意制約の列へ移し、同じ名前の一意制約を同じスキーマの別の表へ足す（主キーの変更と追加だけを選ぶ）。一意制約が残る方言は追加を外して名指しする",
+            "sb.pb1w_t",
+            "sb.pb1w_s",
+            "uq_pb1w",
+            composite: false,
+            [DialectNames.SqlServer, DialectNames.PostgreSql]
+        );
+    }
+
+    /// <summary>
+    /// PB1 の形 1 つ：<paramref name="keyTable"/> の主キーを一意制約 <paramref name="name"/> の列へ移し、同じ名前の一意制約を
+    /// <paramref name="addTable"/> へ足す（主キーの変更と追加だけを選ぶ）。主キーと同じ列集合の一意制約を持てない方言（Oracle）は、主キーが
+    /// 置き換える一意制約を残る制約に数えず、<paramref name="colliding"/> の方言は残る一意制約と名前が重なるので追加を外して名指しする
+    /// </summary>
+    private static ScenarioRow<SyncPlanExpectationInput> PrimaryKeyReplacedUniqueNameRow(
+        string id,
+        string description,
+        string keyTable,
+        string addTable,
+        string name,
+        bool composite,
+        string[] colliding
+    )
+    {
+        string[] keyColumns = composite ? ["code", "code2"] : ["code"];
+        string[] addColumns = composite ? ["v", "v2"] : ["v"];
+
+        void Build(ExpectationSchema s, string dialect, bool target)
+        {
+            var type = X.IntType(dialect);
+            s.Table(
+                keyTable,
+                [
+                    target ? S.NotNull("id", type) : S.Pk("id", type),
+                    .. keyColumns.Select(c => target ? S.Pk(c, type) : S.NotNull(c, type)),
+                ]
+            );
+            s.Table(addTable, [S.Pk("id", type), .. addColumns.Select(c => S.NotNull(c, type))]);
+
+            if (target)
+            {
+                s.Unique(addTable, name, addColumns);
+                return;
+            }
+
+            s.Unique(keyTable, name, keyColumns);
+        }
+
+        return Row(id, description, AllDialects)
+            .LiveWith(w => Build(w.Live, w.Capability, target: false))
+            .TargetWith(w => Build(w.Target, w.Capability, target: true))
+            .Select(items =>
+                RealScenarios.SelectKinds(
+                    items,
+                    SchemaDiffKind.AlterPrimaryKey,
+                    SchemaDiffKind.AddUniqueConstraint
+                )
+            )
+            .Expect(e =>
+            {
+                foreach (var dialect in AllDialects)
+                {
+                    e.For(
+                        dialect,
+                        d =>
+                        {
+                            if (dialect == DialectNames.Oracle)
+                            {
+                                d.Excluded.Empty()
+                                    .Warnings.Absent("SelectedItemRequiresUnselectedItem*")
+                                    .Warnings.Single(
+                                        $"UniqueConstraintReplacedByPrimaryKey({keyTable}): *"
+                                    );
+                                return;
+                            }
+
+                            if (colliding.Contains(dialect))
+                            {
+                                d.Excluded.Exact("AddUniqueConstraint *")
+                                    .Warnings.Single(
+                                        $"SelectedItemRequiresUnselectedItem({addTable}): {name} ({keyTable}.{name})"
+                                    );
+                                return;
+                            }
+
+                            d.Excluded.Empty()
+                                .Warnings.Absent("SelectedItemRequiresUnselectedItem*");
+                        }
+                    );
+                }
+            })
+            .Tagged(RowTag.Ledger("pb1"));
     }
 
     /// <summary>
