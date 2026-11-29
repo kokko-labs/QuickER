@@ -109,7 +109,12 @@ public static class QueryToolLocalizedFormatter
         foreach (var group in listing.Groups)
         {
             sb.Append('\n');
-            sb.Append($"[{group.TableName ?? Strings.QueryTool_UnknownEntity}]").Append('\n');
+            sb.Append(
+                    ToolResponseText.ToSingleLine(
+                        $"[{group.TableName ?? Strings.QueryTool_UnknownEntity}]"
+                    )
+                )
+                .Append('\n');
 
             foreach (var query in group.Queries)
             {
@@ -236,15 +241,20 @@ public static class QueryToolLocalizedFormatter
     }
 
     /// <summary>クエリ 1 件の要約（戻り形・実装方式・条件／SQL・パラメータ等）をテキスト化する</summary>
+    /// <remarks>名前・説明・条件は利用者の文なので、改行を空白へ畳んで 1 行に収める（続きが行頭に出て偽の項目に読めないように。英語の整形と同じ）</remarks>
     private static void AppendQuerySummary(StringBuilder sb, QueryListingItem query)
     {
-        sb.Append($"  - {query.Name}: {Lower(query.Returns)}, {Lower(query.Implementation)}")
+        sb.Append(
+                ToolResponseText.ToSingleLine(
+                    $"  - {query.Name}: {Lower(query.Returns)}, {Lower(query.Implementation)}"
+                )
+            )
             .Append('\n');
 
         if (query.Description is not null)
         {
             sb.Append(
-                    $"      {string.Format(Strings.QueryTool_ListDescription, query.Description)}"
+                    $"      {string.Format(Strings.QueryTool_ListDescription, ToolResponseText.ToSingleLine(query.Description))}"
                 )
                 .Append('\n');
         }
@@ -257,7 +267,9 @@ public static class QueryToolLocalizedFormatter
 
         if (query.Implementation == QueryImplementationKind.Dsl && query.Condition is not null)
         {
-            sb.Append($"      {string.Format(Strings.QueryTool_ListCondition, query.Condition)}")
+            sb.Append(
+                    $"      {string.Format(Strings.QueryTool_ListCondition, ToolResponseText.ToSingleLine(query.Condition))}"
+                )
                 .Append('\n');
         }
         else if (query.Implementation == QueryImplementationKind.Sql && query.SqlDialects.Count > 0)

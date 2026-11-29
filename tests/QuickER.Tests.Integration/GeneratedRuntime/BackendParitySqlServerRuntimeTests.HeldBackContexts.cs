@@ -36,6 +36,12 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         /// </summary>
         RuntimeConnectionStringReused,
 
+        /// <summary>
+        /// 開けない接続文字列（無い DB）で構成した文脈に、実行時に正しい接続文字列を付け直し（<c>SetConnectionString</c>）、破棄の後に同じ
+        /// インスタンスのまま貸し出し直す（プールの形。2 つめの文脈の後にオプションの値へ戻すと、次の貸し出しで開けない＝4 回目の効果測定の 4HB6）
+        /// </summary>
+        ConnectionStringChangedReused,
+
         /// <summary>接続なしで構成した文脈に、利用者が持つ 2 本の接続を実行時に交互に付ける（<c>SetDbConnection</c>）</summary>
         RuntimeAttachedConnections,
 
@@ -54,6 +60,8 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                 "alternate-key-taken-from-deleted-twice-connection-string-reused",
             HeldBackFactory.RuntimeConnectionStringReused =>
                 "alternate-key-taken-from-deleted-twice-runtime-connection-string-reused",
+            HeldBackFactory.ConnectionStringChangedReused =>
+                "alternate-key-taken-from-deleted-twice-connection-string-changed-reused",
             HeldBackFactory.RuntimeAttachedConnections =>
                 "alternate-key-taken-from-deleted-twice-runtime-attached-connections",
             HeldBackFactory.PassedConnections =>
@@ -188,6 +196,27 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                     runtime.Database.SetConnectionString(connectionString);
                     _created.Add(runtime);
                     return runtime;
+
+                case HeldBackFactory.ConnectionStringChangedReused:
+                    if (_returned.TryDequeue(out var reusedChanged))
+                    {
+                        return reusedChanged;
+                    }
+
+                    var unopenable = new SqlConnectionStringBuilder(connectionString)
+                    {
+                        InitialCatalog = "quicker_held_back_missing_database",
+                    }.ConnectionString;
+                    var changed = new ReusedDbContext(
+                        new DbContextOptionsBuilder<QuickErDbContext>()
+                            .UseSqlServer(unopenable)
+                            .IgnoreServiceProviderCacheLimit()
+                            .Options,
+                        _returned
+                    );
+                    changed.Database.SetConnectionString(connectionString);
+                    _created.Add(changed);
+                    return changed;
 
                 case HeldBackFactory.RuntimeAttachedConnections:
                     var attached = new QuickErDbContext(

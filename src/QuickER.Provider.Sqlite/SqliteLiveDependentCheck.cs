@@ -101,7 +101,7 @@ internal sealed class SqliteLiveDependentCheck : ILiveDependentCheck
         // 同期の前に写しで作れた索引（DB の外の照合順序・アプリの関数を使う索引は作れず、後で作れなくても数えない）。原文で置けた表の索引は、
         // 同期の前のビュー・トリガーを測る前に作る（DB と同じ形で測る。索引を作る前に測ると、表の後に作る一意索引を UPSERT の的にする
         // トリガーを「前から壊れている」と数え、そのトリガーを壊す変更を名指しも除外もしない＝4 回目の効果測定の 4XS2）
-        var indexesBefore = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var indexesBefore = new HashSet<string>(SqliteIdentifier.NameComparer);
         CreateIndexesBefore(conn, indexesBefore);
 
         // 同期の前のビュー・トリガーは、名前だけの表を置く前に測る（原文で置けない表の上のビュー・トリガーは同期の前から読めず
@@ -178,7 +178,7 @@ internal sealed class SqliteLiveDependentCheck : ILiveDependentCheck
         return new LiveDependentBreaks(
             views,
             triggers,
-            [.. indexes.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal)]
+            [.. indexes.Distinct(SqliteIdentifier.NameComparer).Order(StringComparer.Ordinal)]
         );
     }
 

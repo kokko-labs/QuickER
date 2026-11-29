@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using QuickER.Model;
 
 namespace QuickER.CodeGen.CSharp;
 
@@ -15,8 +16,8 @@ namespace QuickER.CodeGen.CSharp;
 /// 制御文字は値は保たれるが、目に見えず、ほかのツールが扱いを変えることがあるので、これも書かない。
 /// </para>
 /// <para>
-/// 条件式の文字列・生 SQL・図の名前と説明のリテラル、名前の検証（制御文字の判定）は、すべてここを通す
-/// （同じ集合を写さない）。
+/// 条件式の文字列・生 SQL・図の名前と説明のリテラルは、すべてここを通す（同じ集合を写さない）。
+/// 生のまま書けない文字のうち制御文字と改行は、名前の検証と同じ Model の <c>NameControlCharacters</c> で判定する。
 /// </para>
 /// </remarks>
 internal static class GeneratedLiteralText
@@ -49,7 +50,7 @@ internal static class GeneratedLiteralText
         }
 
         length = 1;
-        return ch < ' ' || ch == '\u007F' || IsLineBreak(ch) || char.IsSurrogate(ch);
+        return NameControlCharacters.IsControlCharacter(ch) || char.IsSurrogate(ch);
     }
 
     /// <summary>
@@ -82,7 +83,7 @@ internal static class GeneratedLiteralText
                 builder.Append("\\0");
                 break;
             default:
-                if (ch < ' ' || ch == '\u007F' || IsLineBreak(ch) || char.IsSurrogate(ch))
+                if (NameControlCharacters.IsControlCharacter(ch) || char.IsSurrogate(ch))
                 {
                     builder
                         .Append("\\u")

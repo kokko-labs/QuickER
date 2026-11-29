@@ -971,8 +971,11 @@ For a key, removing a row and adding a new row with the same key in one save rep
 Where no row with that key exists, the deletion does nothing and the new row stays; an EF Core graph save reports that deletion as a conflict instead, the no-row delete asymmetry described in [Removing rows](#removing-rows-remove-versus-markremoved).
 An EF Core graph save counts the replacement as one row, where the other backends count the deletion and the insert.
 Within a stage, rows keep graph order, so a row that refers to a new row is written after it.
-Every backend uses this order, and the save hooks fire in it.
+Every backend fires the save hooks in this order, and the QuickER and in-memory repositories also write the rows in it.
 EF Core orders the statements of its single `SaveChanges` itself; how it follows the same rules is described in [EF Core mode](#ef-core-mode-generateefcorerepositories).
+One shape differs.
+When an updated row takes a unique value (other than an alternate key) that an updated row passed before it gives up, EF Core may order the two updates by key and the database refuses the save.
+Split such a save into two, giving the value up in the first.
 Swapping unique values between two rows in one save is refused by the database at the first update; the in-memory repository accepts it.
 A row the save inserts (a new row, or a row `insertWhenUpdateMissing` inserts in place of one another writer deleted) can take the alternate key (a unique column a foreign key references) that an updated row of the same save gives up, and here the backends differ when the inserted row comes first.
 The QuickER repositories write in graph order, so the insert reaches the database while the updated row still holds the value, and the database refuses it.
@@ -1451,8 +1454,9 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   A row that takes the alternate key of a row the same save deletes is written after the deletion, as in the QuickER repositories: the held-back rows (and the rows below them) are saved by a second `SaveChanges` on a second context that shares the connection and the transaction, after their keys are written.
   Because the changed alternate keys are written first, a row the save inserts can take the alternate key that an updated row passed after it gives up, which the QuickER repositories refuse (see [Graph save](#graph-save-save-parent-and-children-in-one-call)).
   For the same reason, a save that the database refuses on every backend reports that refusal even when a row passed earlier was deleted by another writer, where the QuickER repositories report a `SaveConflictException` for that row.
+  The other unique values are ordered by `SaveChanges`, which may refuse an updated row that takes a unique value an updated row passed before it gives up (see [Graph save](#graph-save-save-parent-and-children-in-one-call)).
   The second context gives its own connection back afterwards, so a pooled context leases the next save as it was.
-  A context built from a connection string gets the connection string back (EF Core disposes the connection it created as soon as another connection is set, and creates a new one when the context is next used).
+  A context built from a connection string gets back the connection string it held, including one the factory set with `SetConnectionString` (EF Core disposes the connection it created as soon as another connection is set, and creates a new one when the context is next used).
   A connection passed in the options (`UseSqlServer(connection)`) is given back owned as the options say, and a connection the factory attached at run time with `SetDbConnection` is given back as not owned, so the context never disposes it.
   A connection passed with `contextOwnsConnection: true` is disposed by EF Core when the second context switches connections, so do not pool or reuse such a context.
 
@@ -1692,6 +1696,9 @@ Reload-and-reapply is the honest answer when the two edits can be merged.
   QuickER's DDL generation never emits triggers, so this only affects tables whose triggers were added outside QuickER.
 - Deleting a row that is already gone is asymmetric between the backends.
   The QuickER Repository tolerates it silently, while a graph save on EF Core reports it as `SaveConflictException`.
+- A graph save on EF Core that deletes a row with `ConcurrencyMode.ForceOverwrite` throws `InvalidOperationException` when another writer changed the row's alternate key (a unique column a foreign key references) after it was read.
+  The QuickER Repository deletes the row.
+  Re-read the row before deleting it, or delete it by key with `DeleteAsync`.
 - A rowversion column carries no `[DbColumnMeta]` token, so C# reverse engineering does not restore it; declare it in the diagram.
 - **Deleting by key is not guarded.**
   `DeleteAsync(id)` takes a key rather than an entity, so there is no version to compare it against and the row goes whatever its current version is.
@@ -3197,6 +3204,7 @@ The download carries a row only when its version has moved since this device las
 Each discarded row therefore takes the server's row: from the rows fetched when the download brings it, or read from the server by key when it does not.
 This also brings back a row that was deleted locally.
 A key the server no longer holds has nothing to put back: the change is discarded and the row is left to the delete propagation, so with `PropagateDeletes` turned off such a row stays where it is.
+`UploadAsync` on its own runs no delete propagation either, so such a row stays until a run that downloads.
 The rows are put back in the same apply as the download, and the version column of each row put back takes the server's version.
 A change written while the run is in flight is not one the run was told to discard, so that row keeps its local content and its change stays unsent.
 When `UploadAsync` is called on its own, with no download to follow, the rows are put back there instead, each read from the server by key.
@@ -3271,6 +3279,7 @@ var result = await engine.SyncAsync(cancellationToken: ct);
 **The next run that covers the table carries the discard out.**
 `SyncAsync`, `UploadAsync` or `DownloadAsync` does not send the row, whatever its conflict policy, and puts the server's row back over it, reading it from the server by key when the download does not bring it.
 A row the server does not hold loses its change, and the delete propagation removes the row.
+After `UploadAsync` on its own, which runs no delete propagation, the row stays until a run that downloads.
 `SyncAsync` lists the row in `LocalRowChanges` with `DiscardedByServerWins`.
 A run that leaves the table out of its scope leaves the row as it is, still to be discarded.
 

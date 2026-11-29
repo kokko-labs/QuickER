@@ -52,8 +52,9 @@ internal static partial class SyncEngineFixedRows
     private static ScenarioRow<SyncEngineFixedCase> Row(
         string id,
         string description,
-        Func<SyncEngineFixedHarness, CancellationToken, Task> run
-    ) => new(id, null, description, new SyncEngineFixedCase(run));
+        Func<SyncEngineFixedHarness, CancellationToken, Task> run,
+        RowTag? tag = null
+    ) => new(id, null, description, new SyncEngineFixedCase(run)) { Tag = tag };
 
     private static ScenarioTable<SyncEngineFixedCase> Build()
     {
@@ -159,6 +160,7 @@ internal static partial class SyncEngineFixedRows
             .. StaleEntityRows(),
             .. UniqueReferenceRows(),
             .. FailurePathRows(),
+            .. SendCancellationRows(),
             Row(
                 "apply-held-parent-present-locally-does-not-hold-its-children",
                 "1 回で全部の道で、端末に在るフォルダーが新しい親（端末の未送信の行が名前を持つので保留される）へ移されて保留になっても、"

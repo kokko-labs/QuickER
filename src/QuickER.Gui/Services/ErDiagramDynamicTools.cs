@@ -27,6 +27,18 @@ public static class ErDiagramDynamicTools
     {
         try
         {
+            // 名前に置けない文字は、どの変更よりも前に断る（MCP のホストと同じ判定と英語の文）
+            if (
+                NameControlCharacters.DescribeArguments(
+                    ToolNameArguments.For(toolName),
+                    name => GetString(arguments, name)
+                ) is
+                { } refusal
+            )
+            {
+                return (refusal, false);
+            }
+
             var namesRefusedBefore = NameLimitNotes.Find(
                 viewModel.ToDiagramModel(),
                 viewModel.CurrentIdentifierLimit()
@@ -93,7 +105,8 @@ public static class ErDiagramDynamicTools
 
         foreach (var entity in vm.Entities)
         {
-            sb.Append($"[{entity.TableName}]").Append('\n');
+            // 名前・型も利用者の文（手書きのファイル・取込）なので、記録の行ごと改行を空白へ畳む（MCP のツールと同じ）
+            sb.Append(ToolResponseText.ToSingleLine($"[{entity.TableName}]")).Append('\n');
 
             if (!string.IsNullOrWhiteSpace(entity.Description))
             {
@@ -127,7 +140,12 @@ public static class ErDiagramDynamicTools
                 var colDesc = !string.IsNullOrWhiteSpace(col.Description)
                     ? $" // {ToolResponseText.ToSingleLine(col.Description)}"
                     : string.Empty;
-                sb.Append($"  - {col.Name}: {col.DataType}{flagsText}{colDesc}").Append('\n');
+                sb.Append(
+                        ToolResponseText.ToSingleLine(
+                            $"  - {col.Name}: {col.DataType}{flagsText}{colDesc}"
+                        )
+                    )
+                    .Append('\n');
             }
 
             AppendPrimaryKeyOrder(sb, entity);
@@ -143,7 +161,9 @@ public static class ErDiagramDynamicTools
             foreach (var rel in vm.Relationships)
             {
                 sb.Append(
-                        $"  {rel.Source.TableName} → {rel.Target.TableName} ({rel.Type}{DescribeColumnPairs(rel)}){DescribeConstraintName(rel, ddlNames)}"
+                        ToolResponseText.ToSingleLine(
+                            $"  {rel.Source.TableName} → {rel.Target.TableName} ({rel.Type}{DescribeColumnPairs(rel)}){DescribeConstraintName(rel, ddlNames)}"
+                        )
                     )
                     .Append('\n');
             }
@@ -302,8 +322,18 @@ public static class ErDiagramDynamicTools
             column.Name
         );
 
-        // 削除カラムを参照する FK リレーションを収集し、Undo 時に参照を復元できるようコマンドへ渡す
+        // 削除カラムを参照する FK リレーションを収集し、Undo 時に参照を復元できるようコマンドへ渡す。列ペアをクリアするリレーションは
+        // 応答で名指しする（名前は削除の前の図で DDL が付ける名前。MCP のホストと同じ判定と英語の文）
         var affected = vm.FindRelationshipsUsingColumn(column);
+        var ddlNames = affected.Count == 0 ? new Dictionary<Guid, string>() : DdlNames(vm);
+        var clearedNames = affected
+            .Select(relationship =>
+                ToolResponseText.DescribeRelationshipName(
+                    relationship.ConstraintName,
+                    ddlNames.GetValueOrDefault(relationship.Id)
+                )
+            )
+            .ToList();
         vm.UndoRedo.Execute(
             new UndoRedo.RemoveColumnCommand(
                 entity,
@@ -314,18 +344,21 @@ public static class ErDiagramDynamicTools
         );
 
         var removed = string.Format(Strings.Tool_ColumnRemoved, tableName, columnName);
-
-        return (
+        string?[] notes =
+        [
+            ToolResponseText.DescribeClearedColumnPairs(
+                entity.TableName,
+                column.Name,
+                clearedNames
+            ),
             QueryColumnReferences.DescribeRemovedColumn(
                 entity.TableName,
                 column.Name,
                 queryReferences
-            )
-                is { } queryNote
-                ? $"{removed} {queryNote}"
-                : removed,
-            true
-        );
+            ),
+        ];
+
+        return (string.Join(" ", notes.OfType<string>().Prepend(removed)), true);
     }
 
     /// <summary>エンティティのテーブル名・メモ・説明のうち、指定されたものを更新する</summary>
@@ -1250,7 +1283,9 @@ public static class ErDiagramDynamicTools
         }
 
         sb.Append(
-                $"  {string.Format(Strings.Tool_Summary_PrimaryKeyOrder, string.Join(", ", orderedNames))}"
+                ToolResponseText.ToSingleLine(
+                    $"  {string.Format(Strings.Tool_Summary_PrimaryKeyOrder, string.Join(", ", orderedNames))}"
+                )
             )
             .Append('\n');
     }
@@ -1279,7 +1314,11 @@ public static class ErDiagramDynamicTools
                 continue;
             }
 
-            lines.Add($"    - {constraint.ResolvedName} ({string.Join(", ", columnNames)})");
+            lines.Add(
+                ToolResponseText.ToSingleLine(
+                    $"    - {constraint.ResolvedName} ({string.Join(", ", columnNames)})"
+                )
+            );
         }
 
         if (lines.Count == 0)

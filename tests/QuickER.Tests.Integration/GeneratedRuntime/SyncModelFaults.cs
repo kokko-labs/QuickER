@@ -515,6 +515,11 @@ internal sealed class SyncModelFaults
     /// </summary>
     public void ThrowOnServerWrite(Type entityType, object key)
     {
+        if (ServerWriteFailure?.Invoke(entityType, key) is { } failure)
+        {
+            throw failure;
+        }
+
         var device = Syncing;
 
         if (TryFire(ModelFaultKind.ServerWrite, device))
@@ -529,6 +534,12 @@ internal sealed class SyncModelFaults
             throw new InjectedFaultException(ModelFaultKind.ServerWrite);
         }
     }
+
+    /// <summary>
+    /// サーバーへの行の書き込みの入口で、エンティティの型とキーを受けて投げる例外を返す関数（null を返せば投げない・null なら何もしない。
+    /// 決まった形の行だけが使う。仕掛けた ServerWrite の失敗より先に見る）
+    /// </summary>
+    public Func<Type, object, Exception?>? ServerWriteFailure { get; set; }
 
     // 次のサーバー役の行の読み取りで 1 回だけ投げる例外を作る関数（null なら投げない）
     private Func<Exception>? _readFailure;

@@ -24,12 +24,13 @@ docs 不在の外部エージェントが config を自己発見的に書ける�
 - 意味論は GUI 側 `ErDiagramDynamicTools` のミラー。パリティテストが結果 ErDiagram の一致を検証する。
 - 方言の名前の正本は `DialectNames`（QuickER.Dialects）、ツール名の正本は `ErDiagramToolNames`。ツールの説明の enum・説明文と検証・振り分けが同じ定数を読む。ガード：`McpToolStructureGuardTests`。
 - 入力検証と応答の注意文は両ホスト共通。
-  - 入力検証：空・大小無視で重複するテーブル名／同じテーブル内の列名・空の型・未知の `relationship_type`・同じ親子で同じ列ペア集合の FK の重複。
+  - 入力検証：空・大小無視で重複するテーブル名／同じテーブル内の列名・空の型・未知の `relationship_type`・同じ親子で同じ列ペア集合の FK の重複・図へ書く名前と型の表記の改行と制御文字（引数の一覧は `ToolNameArguments`、判定と文は Model の `NameControlCharacters.DescribeArguments`＝`src/QuickER.Model/CLAUDE.md`「名前に置けない文字（NameControlCharacters）」。ガード：`ToolScenarioTests` の行 `validation-name-control-character-*`）。
   - 応答の注意文：要約先頭の対象 DBMS・主キー列への `is_nullable=true` の無視・列ペア推論の不足。
   - **検証はどの変更よりも前に置く**。GUI 側は変更をその場で VM へ反映するので、途中で弾くと一部だけ反映されて MCP と食い違う。
   - ガード：`ToolScenarioTests`（`ToolScenarioRows` の行＝入力の検証 `validation-*`・注意文 `note-*` ほか。1 行を両ホストのセッションで流し、拒否した呼び出しが図を変えないことも見る）。
 - `remove_entity` はそのテーブルの名前付きクエリも消す。GUI は `RemoveEntityCommand` / `GroupRemoveEntitiesCommand` が共有の `EntityQueryRemoval` で退避し Undo で戻す（MCP は戻らない）。
 - `remove_column` は名前付きクエリを書き換えず、削除した列を参照するクエリを応答の英語の注意文で名指しする。両ホストが削除の前に `QueryColumnReferences.Find` で求め、文は `QueryColumnReferences.DescribeRemovedColumn`（`src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「列の削除とクエリの参照」）。ガード：`ToolScenarioTests`（行 `column-remove-referenced-by-queries-names-each-query`・`column-remove-condition-reference-is-case-insensitive`・`column-remove-not-referenced-keeps-previous-message`）。
+- `remove_column` は削除した列を子・親のどちらかの端に含むリレーションの列ペアをすべて外し（残りのペアだけの意味の違う外部キーへ縮めない）、そのリレーションを応答の英語の注意文で名指しする。名前は削除の前の図で求める（保存された名前・無ければ DDL が付ける名前に `(default name)`＝`remove_relationship` の候補と同じ表記）。表記と文は `ToolResponseText.DescribeRelationshipName`・`DescribeClearedColumnPairs` の 1 か所で、両ホストが呼ぶ。注意文はクリア → クエリの順。名指ししないと、列ペアの無いリレーションは外部キーを作らないので、DDL・同期から外部キーが黙って消える。ガード：`ToolScenarioTests`（行 `column-remove-foreign-key-column-clears-relationship-pair-sqlite`・`column-remove-referenced-parent-column-names-cleared-relationship`・`column-remove-one-column-of-composite-pair-names-relationship-once`・`column-remove-column-in-no-relationship-names-nothing`・`column-remove-cleared-pairs-and-query-references-are-both-named`）。
 
 ## 個別ツールの規則
 
@@ -123,5 +124,6 @@ docs 不在の外部エージェントが config を自己発見的に書ける�
 ## ツールの応答の改行
 
 - ツールの複数行の応答は、改行を LF だけで組む。`AppendLine`（Windows で CRLF）を使わず `.Append('\n')` で組み、1 つの応答で改行を混ぜず、同じツールの応答の改行がホスト間で食い違わないようにする。
-- 要約（`get_diagram_summary`）は「1 行が 1 件の記録」の形で、表の説明は見出しの下の 1 行、列の説明は列の行の末尾に置く。説明の改行（CR LF の組は 1 つ・CR・LF・U+0085・U+2028・U+2029）は空白 1 つへ畳む。畳まないと説明の続きが行頭に出て、偽の `[表]` 見出しや偽の列の行に読める。畳む関数は `ToolResponseText.ToSingleLine`（QuickER.Mcp）の 1 つで、両ホストの表・列の説明の 4 か所が通す。
-- ガード：`ToolScenarioTests`（行 `line-ending-summary-uses-lf-only`＝両ホストの `get_diagram_summary`・`line-ending-summary-folds-description-line-breaks`＝説明の改行を畳み、偽の見出し・列の行と `\r` を含まない）・`QueryToolFormatterTests`（全行に共通の「`\r` を含まない」と行 `formatter-line-ending-*`＝英語の整形とチャットの整形〔en・ja〕）。
+- 要約（`get_diagram_summary`）は「1 行が 1 件の記録」の形で、表の説明は見出しの下の 1 行、列の説明は列の行の末尾に置く。説明の改行（CR LF の組は 1 つ・CR・LF・U+0085・U+2028・U+2029）は空白 1 つへ畳む。畳まないと説明の続きが行頭に出て、偽の `[表]` 見出しや偽の列の行に読める。畳む関数は `ToolResponseText.ToSingleLine`（QuickER.Mcp）の 1 つで、両ホストの表・列の説明が通す。
+- 名前・型も利用者の文（手書きの図のファイル・取込はツールの入口の検査を通らない）なので、要約の記録の行（表の見出し・列の行・リレーションの行・一意制約の行・主キーの順序の行）は行ごと `ToSingleLine` に通す。`list_queries` の表の見出し・クエリの行・説明・条件も、英語の整形（`QueryToolEnglishFormatter`＝MCP）とチャットの整形（`QueryToolLocalizedFormatter`＝内蔵チャット）の両方が通す。
+- ガード：`ToolScenarioTests`（行 `line-ending-summary-uses-lf-only`＝両ホストの `get_diagram_summary`・`line-ending-summary-folds-description-line-breaks`＝説明の改行を畳み、偽の見出し・列の行と `\r` を含まない・`line-ending-summary-folds-name-and-type-line-breaks`＝手で編集した図の名前・型・制約名の改行・`line-ending-list-queries-folds-line-breaks`＝`list_queries` の表名・クエリ名・説明・条件の改行）・`QueryToolFormatterTests`（全行に共通の「`\r` を含まない」と行 `formatter-line-ending-*`＝英語の整形とチャットの整形〔en・ja〕）。

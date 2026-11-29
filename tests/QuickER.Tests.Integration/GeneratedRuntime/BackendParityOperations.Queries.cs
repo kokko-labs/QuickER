@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
@@ -82,10 +83,33 @@ public sealed record BulkInsertOp(
 }
 
 /// <summary>
+/// <see cref="BulkInsertWithNavigationOp"/> が親の紹介先のコレクションに置くコレクションの形（EF Core 版は保存の間ナビゲーションの参照を外し、
+/// 中身に触れずに保存の後に戻す。配列・読み取り専用のコレクションは中身を空にも足しもできない＝4 回目の効果測定の 4HB1）
+/// </summary>
+public enum ParentCollectionShape
+{
+    /// <summary><c>List</c>（IList・その場で編集できる）</summary>
+    List,
+
+    /// <summary><c>HashSet</c>（IList でない ICollection・その場で編集できる）</summary>
+    HashSet,
+
+    /// <summary>配列（IList・固定長）</summary>
+    Array,
+
+    /// <summary><c>ReadOnlyCollection</c>（IList・読み取り専用）</summary>
+    ReadOnlyList,
+
+    /// <summary><c>ImmutableHashSet</c>（IList でない ICollection・読み取り専用）</summary>
+    ImmutableSet,
+}
+
+/// <summary>
 /// 親の顧客の紹介先のコレクションに子の顧客を置き（子の外部キーは <paramref name="Child"/> のまま・親への参照は置かない）、親・子・
 /// <paramref name="Extra"/> の順に 1 回の全機能面の BulkInsert で入れる（リモートには無い）。スロット <c>b0</c>＝親・<c>b1</c>＝子。
-/// <paramref name="ParentCollectionAsHashSet"/> なら、親の紹介先のコレクションを <c>HashSet</c> に差し替えて置く
-/// （ナビゲーションの型は <c>ICollection&lt;T&gt;</c> なので、<c>IList</c> でないコレクションも代入できる）
+/// <paramref name="ParentCollection"/> は、親の紹介先のコレクションの形（ナビゲーションの型は <c>ICollection&lt;T&gt;</c> なので、<c>IList</c> で
+/// ないコレクションも、その場で編集できないコレクションも代入できる）。<paramref name="ChildInParentCollection"/> が false なら、子を置かずに
+/// 空のコレクションを置く（子は外部キーだけで親を指す形。EF Core の fix-up は親のコレクションへ子を足そうとする）
 /// </summary>
 /// <remarks>
 /// 外部キーとナビゲーションが食い違う行を一括挿入へ渡したとき、どの実装先も外部キーのとおりに書き、呼び出し側のナビゲーションと
@@ -95,7 +119,8 @@ public sealed record BulkInsertWithNavigationOp(
     CustomerRow Parent,
     CustomerRow Child,
     IReadOnlyList<CustomerRow>? Extra = null,
-    bool ParentCollectionAsHashSet = false
+    ParentCollectionShape ParentCollection = ParentCollectionShape.List,
+    bool ChildInParentCollection = true
 ) : ParityOp
 {
     public override string Name => "BulkInsertWithNavigation";
@@ -107,12 +132,17 @@ public sealed record BulkInsertWithNavigationOp(
         var parent = (CustomerEntity)Parent.Build();
         var child = (CustomerEntity)Child.Build();
 
-        if (ParentCollectionAsHashSet)
+        CustomerEntity[] items = ChildInParentCollection ? [child] : [];
+        parent.Customers = ParentCollection switch
         {
-            parent.Customers = new HashSet<CustomerEntity>();
-        }
+            ParentCollectionShape.List => new List<CustomerEntity>(items),
+            ParentCollectionShape.HashSet => new HashSet<CustomerEntity>(items),
+            ParentCollectionShape.Array => items,
+            ParentCollectionShape.ReadOnlyList => new List<CustomerEntity>(items).AsReadOnly(),
+            ParentCollectionShape.ImmutableSet => ImmutableHashSet.Create(items),
+            _ => throw new ArgumentOutOfRangeException(nameof(ParentCollection)),
+        };
 
-        parent.Customers.Add(child);
         List<CustomerEntity> rows =
         [
             parent,

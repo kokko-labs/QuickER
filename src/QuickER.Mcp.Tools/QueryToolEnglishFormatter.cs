@@ -1,6 +1,7 @@
 using System.Text;
 using QuickER.CodeGen.CSharp;
 using QuickER.Dialects;
+using QuickER.Mcp;
 using QuickER.Model;
 
 namespace QuickER.Mcp.Tools;
@@ -82,7 +83,8 @@ public static class QueryToolEnglishFormatter
         foreach (var group in listing.Groups)
         {
             sb.Append('\n');
-            sb.Append($"[{group.TableName ?? "(unknown entity)"}]").Append('\n');
+            sb.Append(ToolResponseText.ToSingleLine($"[{group.TableName ?? "(unknown entity)"}]"))
+                .Append('\n');
 
             foreach (var query in group.Queries)
             {
@@ -167,14 +169,20 @@ public static class QueryToolEnglishFormatter
     }
 
     /// <summary>クエリ 1 件の要約（戻り形・実装方式・条件／SQL・パラメータ等）をテキスト化する</summary>
+    /// <remarks>名前・説明・条件は利用者の文なので、改行を空白へ畳んで 1 行に収める（続きが行頭に出て偽の項目に読めないように）</remarks>
     private static void AppendQuerySummary(StringBuilder sb, QueryListingItem query)
     {
-        sb.Append($"  - {query.Name}: {Lower(query.Returns)}, {Lower(query.Implementation)}")
+        sb.Append(
+                ToolResponseText.ToSingleLine(
+                    $"  - {query.Name}: {Lower(query.Returns)}, {Lower(query.Implementation)}"
+                )
+            )
             .Append('\n');
 
         if (query.Description is not null)
         {
-            sb.Append($"      description: {query.Description}").Append('\n');
+            sb.Append($"      description: {ToolResponseText.ToSingleLine(query.Description)}")
+                .Append('\n');
         }
 
         if (query.Returns == QueryReturnShape.Scalar && query.ScalarType is not null)
@@ -184,7 +192,8 @@ public static class QueryToolEnglishFormatter
 
         if (query.Implementation == QueryImplementationKind.Dsl && query.Condition is not null)
         {
-            sb.Append($"      condition: {query.Condition}").Append('\n');
+            sb.Append($"      condition: {ToolResponseText.ToSingleLine(query.Condition)}")
+                .Append('\n');
         }
         else if (query.Implementation == QueryImplementationKind.Sql && query.SqlDialects.Count > 0)
         {

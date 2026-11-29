@@ -220,8 +220,118 @@ internal static partial class ToolScenarioRows
                 new { table_name = "Order", column_name = "CustomerId" },
                 e =>
                     e.Ok()
+                        .Result.Contains(
+                            "Cleared all column pairs of the relationships that used the removed column 'CustomerId' of table 'Order': FK_Order_Customer.",
+                            "remove_relationship and add_relationship"
+                        )
                         .Schema.Absent("col Order.CustomerId *")
                         .Schema.Kind("rel", "rel Customer->Order OneToMany * pairs=()")
+            );
+
+        // 列ペアのクリアの名指し：削除した列を親の端に含む・複合の列ペアの 1 列・どの列ペアにも無い列・クエリの注意と並ぶ形
+        // （名前は削除の前の図で DDL が付ける名前＝remove_relationship の候補と同じ表記。両ホストで同じ英語の文）
+
+        yield return SqliteParentChild(
+                Row(
+                    "column-remove-referenced-parent-column-names-cleared-relationship",
+                    "remove_column は削除した列を親の端に含むリレーションの列ペアをクリアし、保存された制約名で名指しする"
+                )
+            )
+            .Arrange(
+                "add_relationship",
+                RelationshipArgs("Customer", "Order", constraintName: "FK_OrderOwner")
+            )
+            .Call(
+                "remove_column",
+                new { table_name = "Customer", column_name = "CustomerId" },
+                e =>
+                    e.Ok()
+                        .Result.Contains(
+                            "used the removed column 'CustomerId' of table 'Customer': FK_OrderOwner."
+                        )
+                        .Result.Absent("(default name)")
+                        .Schema.Kind("rel", "rel Customer->Order OneToMany * pairs=()")
+            );
+
+        yield return Row(
+                "column-remove-one-column-of-composite-pair-names-relationship-once",
+                "remove_column は複合の列ペアの 1 列の削除で列ペアをすべてクリアし、そのリレーションを 1 回だけ名指しする"
+            )
+            .Base(TenantTables("TenantRef", "RegionRef"))
+            .Arrange(
+                "add_relationship",
+                RelationshipArgs(
+                    "TenantRegion",
+                    "TenantUser",
+                    ["TenantId", "RegionCode"],
+                    ["TenantRef", "RegionRef"]
+                )
+            )
+            .Seed(
+                "リレーションの制約名を消す（名前の無いリレーションは DDL が付ける名前で名指しする）",
+                session => session.ClearConstraintNames()
+            )
+            .Call(
+                "remove_column",
+                new { table_name = "TenantUser", column_name = "RegionRef" },
+                e =>
+                    e.Ok()
+                        .Result.Contains(
+                            "used the removed column 'RegionRef' of table 'TenantUser': FK_TenantUser_TenantRegion (default name). They"
+                        )
+                        .Schema.Kind("rel", "rel TenantRegion->TenantUser OneToMany * pairs=()")
+            );
+
+        yield return SqliteParentChild(
+                Row(
+                    "column-remove-column-in-no-relationship-names-nothing",
+                    "remove_column はどのリレーションの列ペアにも無い列の削除では列ペアを保ち、何も名指ししない"
+                )
+            )
+            .Arrange("add_relationship", RelationshipArgs("Customer", "Order"))
+            .Arrange(
+                "add_column",
+                new
+                {
+                    table_name = "Order",
+                    column_name = "Note",
+                    data_type = "nvarchar(50)",
+                }
+            )
+            .Call(
+                "remove_column",
+                new { table_name = "Order", column_name = "Note" },
+                e =>
+                    e.Ok()
+                        .Result.Absent("Cleared", "FK_Order_Customer", "add_relationship")
+                        .Schema.Absent("rel Customer->Order OneToMany * pairs=()")
+            );
+
+        yield return SqliteParentChild(
+                Row(
+                    "column-remove-cleared-pairs-and-query-references-are-both-named",
+                    "remove_column は列ペアのクリアと削除した列を参照するクエリを、クリア・クエリの順に両方名指しする"
+                )
+            )
+            .Arrange("add_relationship", RelationshipArgs("Customer", "Order"))
+            .Seed(
+                "Order のクエリが条件で CustomerId を参照する",
+                session =>
+                    SeedQueryOn(
+                        session,
+                        "Order",
+                        "ByCustomerCondition",
+                        (query, _) => query.Condition = "CustomerId = 1"
+                    )
+            )
+            .Call(
+                "remove_column",
+                new { table_name = "Order", column_name = "CustomerId" },
+                e =>
+                    e.Ok()
+                        .Result.Contains(
+                            "FK_Order_Customer. They create no foreign key; recreate them with remove_relationship and add_relationship. Named queries on table 'Order' still refer to the removed column 'CustomerId': ByCustomerCondition (condition)."
+                        )
             );
 
         yield return Row(

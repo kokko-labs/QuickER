@@ -76,6 +76,14 @@ internal static class BackendParitySqlServerSaveNotGenerated
                     Cases
                         + " の行 `alternate-key-taken-from-deleted-twice-runtime-connection-string-reused`"
                 ),
+                NotGenerated.Pending(
+                    "force-overwrite-delete-of-row-whose-alternate-key-changed",
+                    "ForceOverwrite の削除 × 読んだ後に他者が代替キーを変えた行（他者の変更の水準に code を変える Stale が無い）",
+                    "きっかけ待ち（EF Core だけの空き）",
+                    "4 回目の効果測定の 4HB2。MarkAlternateKeysUnchanged は Modified の行だけに掛かり、削除の行で保存先の値を元の値に採ると EF Core が KeyReadOnly の InvalidOperationException を投げる（docs の rowversion の既知の制限に書いた）。QuickER 版は行を削除する。他者の変更に code を変える水準を足すとこの形が EF Core だけ赤になるので、直す区切りで既知の失敗の一覧と一緒に足す",
+                    Cases
+                        + " の行 `alternate-key-stale-force-overwrite-*`（他者が name だけを変える形）"
+                ),
                 NotGenerated.Accepted(
                     "part-to-taker-of-its-code",
                     "消す kit か code を手放す kit の部品を、その code を取る kit へ外部キーの値のまま付け替える形",

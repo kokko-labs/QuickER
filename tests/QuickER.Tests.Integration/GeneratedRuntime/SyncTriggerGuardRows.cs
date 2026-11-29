@@ -197,8 +197,117 @@ internal static class SyncTriggerGuardRows
     private static ScenarioRow<SyncTriggerGuardCase> Row(
         string id,
         string description,
-        SyncTriggerGuardCase input
-    ) => new(id, null, description, input);
+        SyncTriggerGuardCase input,
+        RowTag? tag = null
+    ) => new(id, null, description, input) { Tag = tag };
+
+    /// <summary>
+    /// 行のガードの開く処理（<c>OnStateChange</c>）を、端末の DB と同じ DataSource を名乗り、どの文も取り消しで断る接続へ当てる手
+    /// （覚えた組があるので速い道の読み取りで取り消しが出る）。取り消しは包まずにそのまま出て、接続は閉じることを表明する
+    /// </summary>
+    private static async Task CheckOnCancellingConnectionAsync(
+        SyncTriggerGuardContext ctx,
+        CancellationToken ct
+    )
+    {
+        string dataSource;
+
+        await using (var real = new SqliteConnection(ctx.Harness.ConnectionString))
+        {
+            await real.OpenAsync(ct);
+            dataSource = real.DataSource;
+        }
+
+        var cancelling = new CancellingConnection(dataSource);
+        var thrown = Record.Exception(() =>
+            ctx.Guard.Handler(
+                cancelling,
+                new StateChangeEventArgs(ConnectionState.Closed, ConnectionState.Open)
+            )
+        );
+
+        thrown
+            .Should()
+            .BeOfType<OperationCanceledException>(
+                $"取り消しは包まずにそのまま出る（実際：{thrown}）"
+            );
+        cancelling.CloseCount.Should().Be(1, "確認に失敗した接続は閉じてから例外が出る");
+    }
+
+    /// <summary>開いていると答え、どの文も取り消し（<see cref="OperationCanceledException"/>）で断る接続</summary>
+    private sealed class CancellingConnection(string dataSource) : System.Data.Common.DbConnection
+    {
+        private ConnectionState _state = ConnectionState.Open;
+
+        public int CloseCount { get; private set; }
+
+        [System.Diagnostics.CodeAnalysis.AllowNull]
+        public override string ConnectionString { get; set; } = "";
+
+        public override string Database => "main";
+
+        public override string DataSource => dataSource;
+
+        public override string ServerVersion => "0";
+
+        public override ConnectionState State => _state;
+
+        public override void ChangeDatabase(string databaseName) =>
+            throw new NotSupportedException();
+
+        public override void Close()
+        {
+            CloseCount++;
+            _state = ConnectionState.Closed;
+        }
+
+        public override void Open() => _state = ConnectionState.Open;
+
+        protected override System.Data.Common.DbTransaction BeginDbTransaction(
+            IsolationLevel isolationLevel
+        ) => throw new OperationCanceledException();
+
+        protected override System.Data.Common.DbCommand CreateDbCommand() =>
+            new CancellingCommand(this);
+    }
+
+    /// <summary>実行するとどれも取り消しで断るコマンド</summary>
+    private sealed class CancellingCommand(System.Data.Common.DbConnection connection)
+        : System.Data.Common.DbCommand
+    {
+        [System.Diagnostics.CodeAnalysis.AllowNull]
+        public override string CommandText { get; set; } = "";
+
+        public override int CommandTimeout { get; set; }
+
+        public override CommandType CommandType { get; set; }
+
+        public override bool DesignTimeVisible { get; set; }
+
+        public override UpdateRowSource UpdatedRowSource { get; set; }
+
+        protected override System.Data.Common.DbConnection? DbConnection { get; set; } = connection;
+
+        protected override System.Data.Common.DbParameterCollection DbParameterCollection =>
+            throw new NotSupportedException();
+
+        protected override System.Data.Common.DbTransaction? DbTransaction { get; set; }
+
+        public override void Cancel() { }
+
+        public override int ExecuteNonQuery() => throw new OperationCanceledException();
+
+        public override object ExecuteScalar() => throw new OperationCanceledException();
+
+        public override void Prepare() { }
+
+        protected override System.Data.Common.DbParameter CreateDbParameter() =>
+            throw new NotSupportedException();
+
+        protected override System.Data.Common.DbDataReader ExecuteDbDataReader(
+            CommandBehavior behavior
+        ) => throw new OperationCanceledException();
+    }
 
     private static SyncTriggerGuardCounts Counts(int full, int repair) => new(full, repair);
 
@@ -819,14 +928,34 @@ internal static class SyncTriggerGuardRows
             Row(
                 "state-flag-of-wrong-type-on-fast-path-closes-connection",
                 "覚えた DB の状態の表の applying が数でない文字列に書き換えられていると、速い道の読み取りが DbException でない例外（FormatException）で"
-                    + "失敗し、開く処理は接続を閉じてからその例外を投げる（もう一度開いても同じ）",
+                    + "失敗し、開く処理は接続を閉じてから、その例外を内側に持つ InvalidOperationException を投げる（もう一度開いても同じ。"
+                    + "4 回目の効果測定の 4A8＝XmlDoc の約束どおり包む）",
                 new(
                     SyncTriggerFixture.SyncModel,
                     Prepared: true,
                     Outside("UPDATE quicker_sync_state SET applying = 'x'"),
                     Counts(0, 0),
-                    new SyncTriggerGuardFailure(typeof(FormatException), null, [], FailsAgain: true)
-                )
+                    new SyncTriggerGuardFailure(
+                        typeof(InvalidOperationException),
+                        typeof(FormatException),
+                        ["could not be checked", "The connection has been closed."],
+                        FailsAgain: true
+                    )
+                ),
+                RowTag.Ledger("4a8")
+            ),
+            Row(
+                "cancellation-during-check-is-not-wrapped-and-closes-connection",
+                "開くたびの確認の読み取りが取り消し（OperationCanceledException）で失敗すると、包まずにそのまま投げ、接続は閉じる"
+                    + "（4 回目の効果測定の 4A8 の取り消しの腕。確認は取り消しのトークンを持たないので、読み取りで取り消しを投げる接続で確かめる）",
+                new(
+                    SyncTriggerFixture.SyncModel,
+                    Prepared: true,
+                    null,
+                    Counts(0, 0),
+                    Open: CheckOnCancellingConnectionAsync
+                ),
+                RowTag.Ledger("4a8")
             ),
             Row(
                 "applying-flag-left-set-is-cleared-after-full-check",

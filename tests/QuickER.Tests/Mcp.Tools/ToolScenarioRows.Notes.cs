@@ -556,5 +556,126 @@ internal static partial class ToolScenarioRows
                             lineSeparator
                         )
             );
+
+        // 名前・型も利用者の文（手書きのファイル・取込は入口の検査を通らない）なので、要約は記録の行ごと改行を畳む
+        // （表の見出し・列の行・リレーションの行・一意制約の行・主キーの順序の行）
+        yield return Row(
+                "line-ending-summary-folds-name-and-type-line-breaks",
+                "get_diagram_summary は手で編集した図の名前・型の改行を空白へ畳み、偽の見出し・列の行を作らない"
+            )
+            .Base(CustomerOrder)
+            .Arrange(
+                "add_relationship",
+                RelationshipArgs(
+                    "Customer",
+                    "Order",
+                    ["CustomerId"],
+                    ["CustomerId"],
+                    constraintName: "FK_Owner"
+                )
+            )
+            .Arrange(
+                "set_unique_constraint",
+                new
+                {
+                    table_name = "Order",
+                    columns = new[] { "CustomerId" },
+                    constraint_name = "UQ_Owner",
+                }
+            )
+            .Arrange(
+                "set_primary_key",
+                new { table_name = "Order", columns = new[] { "ShipToCustomerId", "OrderId" } }
+            )
+            .Seed(
+                "表名・列名・型・制約名・主キーの列名に改行を入れる（手で編集した図）",
+                session =>
+                    session.EditSchema(diagram =>
+                    {
+                        var customer = diagram.Entities.Single(entity =>
+                            entity.TableName == "Customer"
+                        );
+                        var order = diagram.Entities.Single(entity => entity.TableName == "Order");
+                        customer.TableName = "Customer\r\n[GhostTable]";
+                        var name = customer.Columns.Single(column => column.Name == "Name");
+                        name.Name = "Na\nme";
+                        name.DataType = "nvarchar(50)" + lineSeparator + "  - GhostColumn: int";
+                        order.Columns.Single(column => column.Name == "ShipToCustomerId").Name =
+                            "ShipTo\rCustomerId";
+                        diagram.Relationships.Single().ConstraintName = "FK_\nGhostRelationship";
+                        order.UniqueConstraints.Single().Name = "UQ_\nGhostUnique";
+                    })
+            )
+            .Call(
+                "get_diagram_summary",
+                new { },
+                e =>
+                    e.Ok()
+                        .Result.Contains(
+                            "[Customer [GhostTable]]\n",
+                            "\n  - Na me: nvarchar(50)   - GhostColumn: int"
+                        )
+                        .Result.Absent(
+                            "\n[GhostTable]",
+                            "\n  - GhostColumn",
+                            "\nme",
+                            "\nCustomerId",
+                            "\nGhostRelationship",
+                            "\nGhostUnique",
+                            "\r",
+                            lineSeparator
+                        )
+            );
+
+        // list_queries も同じ（表の見出し・クエリ名・説明・条件。GUI はチャットの整形〔UI の言語〕・MCP は英語の整形）
+        yield return Row(
+                "line-ending-list-queries-folds-line-breaks",
+                "list_queries は表名・クエリ名・説明・条件の改行を空白へ畳み、偽の見出し・クエリの行を作らない"
+            )
+            .Base(CustomerOrder)
+            .Seed(
+                "Order のクエリの名前・説明・条件に改行を入れ、表名にも改行を入れる（手で編集した図）",
+                session =>
+                {
+                    session.EditSchema(diagram =>
+                        diagram.Entities.Single(entity => entity.TableName == "Order").TableName =
+                            "Order\r[GhostHeader]"
+                    );
+                    SeedQueryOn(
+                        session,
+                        "Order\r[GhostHeader]",
+                        "ByCustomer\n  - GhostQuery: list",
+                        (query, _) =>
+                        {
+                            query.Description =
+                                "Orders of\r\none\rcustomer\n[GhostTable]"
+                                + lineSeparator
+                                + "  - GhostDescription: count";
+                            query.Condition = "CustomerId = 1\r\nOR\nCustomerId = 2";
+                        }
+                    );
+                }
+            )
+            .Call(
+                "list_queries",
+                new { },
+                e =>
+                    e.Ok()
+                        .Result.Contains(
+                            "[Order [GhostHeader]]\n",
+                            "ByCustomer   - GhostQuery: list",
+                            "Orders of one customer [GhostTable]   - GhostDescription: count\n",
+                            "CustomerId = 1 OR CustomerId = 2"
+                        )
+                        .Result.Absent(
+                            "\n[GhostHeader]",
+                            "\n  - GhostQuery",
+                            "\n[GhostTable]",
+                            "\n  - GhostDescription",
+                            "\nOR",
+                            "\r",
+                            lineSeparator
+                        )
+            );
     }
 }

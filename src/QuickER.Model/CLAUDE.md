@@ -57,6 +57,16 @@
 - DDL の往復は、どの性質も持たない網羅の名前 `NameFuzzDiagrams.CoverageNames`（`Orders`）を `NamesForRun` が代表の名前の前に足す（単独の種では足さない）。性質が Plain でない、またはどれかの置き場所で図に入らずに飛ばされたら、名前と置き場所を名指しして赤。
 - 網羅しない組の一覧は、名前の総当たりでは空、DDL の往復ではドットを含むテーブル名の受け入れだけ。
 
+## 名前に置けない文字（NameControlCharacters）
+
+- 図の名前（テーブル名・列名・制約名・クエリ名）と型の表記に置けない文字の判定は `NameControlCharacters` だけが持つ。集合は C0 制御文字（U+0000〜U+001F）・DEL（U+007F）・Unicode の行区切り（U+0085・U+2028・U+2029）。
+- 通す所：DDL・同期スクリプトの入口の名前の検証と `--` コメントのサニタイズ（Provider の `SqlNameText`・`SqlComment`）、C# 生成の生成前診断（`ValidateNameControlCharacters`）とリテラルのエスケープ（`GeneratedLiteralText.MustEscape`）、ツールの入口（MCP のホストの `Dispatch`・内蔵チャットの `ErDiagramDynamicTools.Execute`・内蔵チャットの `set_query`）。
+  - 以前は Provider と CodeGen.CSharp に「依存方向のための意図的な二重」の写しがあった。どちらも Model を参照するので、正本を Model に 1 つ置いて委ねる。
+- ツールの入口は、図へ書く名前・型の表記を運ぶ引数（一覧は QuickER.Mcp の `ToolNameArguments`＝`table_name`〔add_entity〕・`new_table_name`・`column_name`・`data_type`・一意制約の `name`・`constraint_name`・`query_name`）を、どの変更よりも前に `DescribeArguments` で見て、英語の 1 文（引数の名前と文字のコードポイント。値そのものは書かない）で断る。両ホストで同じ判定と同じ文。既存の表・列を引く引数と、説明・メモ・条件・SQL（改行が正当）は見ない。
+  - 断らないと、ツールが改行入りの名前を図へ入れ、DDL・C# 生成の入口で初めて断られる（図のファイルには残る）。
+- 手で編集した図のファイルと取込は入口を通らないので、要約は名前・型の改行を畳む（`src/QuickER.Mcp/CLAUDE.md`「ツールの応答の改行」）。
+- ガード：`SourceRuleTests` の規則 `name-control-character-copies`（src の `||` の式で C0 の上限と DEL のリテラルを並べた形を数え、正本の式 1 件だけを既知に持つ。自己検査の行 `name-control-character-copies-forms`）・`ToolScenarioTests`（行 `validation-name-control-character-*`＝名前を運ぶ引数 8 つ × 文字 7 つを両ホストで断り図を変えない・説明と条件の改行の対照）・`DialectDdlTableTests`（行 `ddl-*-name-with-newline-is-rejected`）・`CodegenCaseTests` の行 `diag-name-control-character-*`。
+
 ## 制約名の組み立て（ConstraintNames）
 
 制約名の安全化と、名前を持たない制約の既定名の組み立ては `ConstraintNames` だけで行う。

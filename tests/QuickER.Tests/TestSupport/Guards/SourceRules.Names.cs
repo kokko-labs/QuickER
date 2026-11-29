@@ -727,6 +727,22 @@ internal static partial class SourceRules
                     "簡易 DSL の数値のリテラルに小数点があるか（long の列のサフィックスを付けるか。テーブル名ではない）"
                 )
             ),
+            // 名前に置けない文字（C0 制御文字・DEL・Unicode の行区切り）の判定は Model の NameControlCharacters だけが持つ。
+            // Provider の SqlComment・C# 生成の生成前診断とリテラルのエスケープ・ツールの入口がそれを通す。写しを置くと 1 か所だけ
+            // 集合が変わり、DDL が断る名前を生成器やツールが通す（以前は Provider と CodeGen に「意図的な二重」の写しがあった）。
+            // C0 の上限（' '・0x20・0x1F の比較）と DEL（0x7F）を同じ || の式に並べた形を、いちばん外側の || で 1 件と数える
+            SourceRule.Forbid(
+                "name-control-character-copies",
+                "名前に置けない文字の判定は NameControlCharacters を通し、C0 と DEL の集合を写さない",
+                ExceptGenerated(Src),
+                GuardFinder.Nodes(DescribeControlCharacterSetCopy),
+                new GuardKnown(
+                    "src/QuickER.Model/NameControlCharacters.cs",
+                    "C0 と DEL の判定",
+                    1,
+                    "判定の正本（NameControlCharacters.IsControlCharacter）そのもの（無くなると走査が空振りしている）"
+                )
+            ),
             // 方言の能力の宣言（SyncDialectCapabilities）のプロパティは初期化子（既定値）を持たない。required と初期化子は両立し、
             // 既定値が残ってもビルドは通るため、構文木で確かめる（required であることは SyncDialectCapabilitiesNoDefaultsTests が反射で見る）
             SourceRule.Forbid(
@@ -798,6 +814,50 @@ internal static partial class SourceRules
                 ),
             },
         ];
+
+    /// <summary>
+    /// C0 制御文字の上限と DEL を同じ <c>||</c> の式に並べた形（名前に置けない文字の集合の写し）か。いちばん外側の <c>||</c> だけを数える
+    /// </summary>
+    /// <remarks>
+    /// C0 の上限は空白（<c>' '</c>・<c>0x20</c>・<c>32</c>）か <c>0x1F</c>（<c>31</c>）のリテラル、DEL は <c>0x7F</c>（<c>127</c>）のリテラル
+    /// （文字でも整数でも、<c>(char)</c> の変換の中でもよい）。値を定数のフィールドへ取ってから比べる形は拾わない（読みの限界）。
+    /// </remarks>
+    private static string? DescribeControlCharacterSetCopy(SyntaxNode node)
+    {
+        if (!node.IsKind(SyntaxKind.LogicalOrExpression))
+        {
+            return null;
+        }
+
+        // いちばん外側の || だけ（括弧を挟んでも外側に || があれば、そちらで数える）
+        var parent = node.Parent;
+
+        while (parent is ParenthesizedExpressionSyntax)
+        {
+            parent = parent.Parent;
+        }
+
+        if (parent is not null && parent.IsKind(SyntaxKind.LogicalOrExpression))
+        {
+            return null;
+        }
+
+        var values = node.DescendantNodes()
+            .OfType<LiteralExpressionSyntax>()
+            .Select(literal =>
+                literal.Token.Value switch
+                {
+                    char ch => (int)ch,
+                    int number => number,
+                    _ => -1,
+                }
+            )
+            .ToHashSet();
+
+        return values.Contains(0x7F) && (values.Contains(0x20) || values.Contains(0x1F))
+            ? "C0 と DEL の判定"
+            : null;
+    }
 
     /// <summary>範囲から、根の下の生成物（<c>*.g.cs</c>・<c>*.Designer.cs</c>）を 1 つずつ除く（いまあるファイルを列挙して除外にする）</summary>
     private static SourceScope ExceptGenerated(SourceScope scope, bool resourceAccessors = true) =>

@@ -1120,7 +1120,8 @@ public sealed partial class CSharpCodeGenerationService
 
         void AddIfUnsafe(string? name, string location)
         {
-            if (ContainsControlCharacter(name))
+            // 判定の正本は Model の NameControlCharacters（DDL・同期の入口とツールの入口と同じ集合）
+            if (NameControlCharacters.Contains(name))
             {
                 offenders.Add(location);
             }
@@ -1129,27 +1130,11 @@ public sealed partial class CSharpCodeGenerationService
         static string Sanitize(string? name) =>
             name is null
                 ? string.Empty
-                : new string(name.Select(ch => IsControlCharacter(ch) ? ' ' : ch).ToArray());
+                : new string(
+                    name.Select(ch => NameControlCharacters.IsControlCharacter(ch) ? ' ' : ch)
+                        .ToArray()
+                );
     }
-
-    /// <summary>文字列が改行・制御文字（U+0000〜U+001F・U+007F・U+0085・U+2028・U+2029）を含むか</summary>
-    /// <remarks>
-    /// DDL / 同期スクリプト側の同規則は <c>QuickER.Provider.SqlComment</c> が持つ。CodeGen.CSharp は DB 非依存で
-    /// Provider を参照できない（依存方向は Provider → CodeGen.CSharp）ため、この 2 メソッドだけは意図的に
-    /// 二重に置く。片方だけ変えないこと。
-    /// </remarks>
-    private static bool ContainsControlCharacter(string? text) =>
-        text is not null && text.Any(IsControlCharacter);
-
-    /// <summary>
-    /// C0 制御文字（U+0000〜U+001F）・DEL（U+007F）・Unicode の行区切り（U+0085 / U+2028 / U+2029）か。
-    /// </summary>
-    /// <remarks>
-    /// 行区切り 3 種を含めるのは、これらが C# 言語仕様上の new-line だから（集合の正本は <see cref="GeneratedLiteralText.IsLineBreak"/>）。
-    /// <c>///</c> コメントや 1 行リテラルの行またぎを許すと、名前 1 つで生成コードへ任意の C# を注入できる。
-    /// </remarks>
-    private static bool IsControlCharacter(char ch) =>
-        ch < ' ' || ch == (char)0x7F || GeneratedLiteralText.IsLineBreak(ch);
 
     /// <summary>
     /// rowversion 列の置き方を検証する（1 エンティティに 2 本以上ないこと・主キー列が rowversion でないこと）
