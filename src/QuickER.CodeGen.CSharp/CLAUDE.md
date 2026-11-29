@@ -289,7 +289,7 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
 | パッケージ | 中身 | 依存 |
 | --- | --- | --- |
 | `QuickER.Runtime` | 共通基盤＋方言中立契約 | なし |
-| `QuickER.Runtime.SqlServer` | SQL Server のエンジン | ADO。脆弱性対策の System.Security.Cryptography.Pkcs をピン |
+| `QuickER.Runtime.SqlServer` | SQL Server のエンジン | ADO（Microsoft.Data.SqlClient） |
 | `QuickER.Runtime.Sqlite` | SQLite のエンジン | ADO。SQLite の版をそろえる SQLitePCLRaw 3.0 系をピン |
 | `QuickER.Runtime.EntityFrameworkCore` | EF Core 共通部品 | EF Core Relational。ADO なし。DI 登録拡張なし |
 | `QuickER.Runtime.InMemory` | インメモリ基盤 | BCL のみ（Core への ProjectReference だけ） |

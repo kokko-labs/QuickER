@@ -336,7 +336,7 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
 
 - ランタイムパッケージ 7 csproj の依存集合は完全一致で固定する。
   - Core：PackageReference ゼロ。
-  - SqlServer：Microsoft.Data.SqlClient＋System.Security.Cryptography.Pkcs ピンのみ。
+  - SqlServer：Microsoft.Data.SqlClient のみ。
   - Sqlite：Microsoft.Data.Sqlite＋SQLitePCLRaw ピンのみ。
   - EntityFrameworkCore：Microsoft.EntityFrameworkCore.Relational のみ。
   - InMemory：PackageReference ゼロ（Core への ProjectReference のみ）。

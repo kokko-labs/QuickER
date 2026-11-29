@@ -196,7 +196,7 @@ These definitions are:
 - A query name that does not make a method name
 - A query name whose method name (the name in PascalCase with `Async`) is a standard repository member such as `GetByIdAsync` or matches another query on the same table
 - A parameter, field or result type name that is not a C# identifier
-- A result type name that C# does not accept as a type name (`extension`, `file`, `record`, `required` or `scoped`)
+- A result type name that C# does not accept as a type name (`closed`, `extension`, `file`, `record`, `required` or `scoped`)
 - A parameter named `await`
 - A parameter whose name with the first letter capitalized is a member name the remote request record cannot have (`ToString`, `Equals`, `GetHashCode`, `GetType`, `MemberwiseClone`, `ReferenceEquals`, `EqualityContract`, `PrintMembers` or `Deconstruct`; this applies even without remote services)
 - A parameter named like the field that holds a `dsl` projection's selector (`_` plus the method name starting in lower case plus `Selector`, such as `_findRowsAsyncSelector`)

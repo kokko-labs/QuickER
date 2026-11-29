@@ -32,8 +32,7 @@ public class McpServerE2ETests
 
     /// <summary>テストのクライアントの設定（server/discover の probe の上限を延ばす）</summary>
     /// <remarks>
-    /// 既定の 5 秒では、負荷の下でサーバーの起動が間に合わず initialize へ切り替わり、遅れて届いた discover で
-    /// 新しいプロトコルに決めたサーバーがその initialize を断る（MCP SDK 2.3.0）。
+    /// 既定の 5 秒では、負荷の下でサーバーの起動が間に合わず initialize へ切り替わり、テストが新しいプロトコルの経路を通らない。
     /// </remarks>
     private static McpClientOptions ClientOptions =>
         new() { DiscoverProbeTimeout = TimeSpan.FromSeconds(60) };

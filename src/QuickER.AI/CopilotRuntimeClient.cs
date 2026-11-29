@@ -434,7 +434,7 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
     /// <summary>SDK の呼び出しの失敗が、copilot ランタイムとの接続が切れたことを表すか</summary>
     /// <remarks>
     /// SDK は JSON-RPC の接続が切れた失敗を、型がちょうど <see cref="IOException"/> の例外に包み、SDK 内部の
-    /// <c>ConnectionLostException</c> を InnerException に入れる（Microsoft.Copilot.SDK 2.0.1）。止まった接続への呼び出しなどは
+    /// <c>ConnectionLostException</c> を InnerException に入れる（Microsoft.Copilot.SDK 2.0.4）。止まった接続への呼び出しなどは
     /// 内側を持たない <see cref="IOException"/> になる。この 2 つだけを接続断とする。
     /// ランタイムが返した通常のエラー応答（SDK 2.x は包まずに <see cref="RemoteRpcException"/> を投げる）や
     /// <see cref="IOException"/> の派生型（ファイルの不在など）では接続を捨てない（会話の文脈を失うため）

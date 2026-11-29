@@ -4,7 +4,7 @@ namespace QuickER.AI.Mock;
 /// <remarks>
 /// 技術構成は「Blazor Web App（.NET の統合テンプレート）・グローバル InteractiveServer レンダーモード・単一プロジェクト・
 /// net10.0・追加パッケージ不要」（DI・ASP.NET Core ランタイムは共有フレームワークに同梱されるため、方言 ADO と
-/// そのピン（SQLite の版をそろえる SQLitePCLRaw・脆弱性対策の Pkcs）以外の PackageReference は要らない）。WPF 版（<see cref="WpfMockProjectTargetProfile"/>）と対称構造で、各フラグメントは
+/// そのピン（SQLite の版をそろえる SQLitePCLRaw）以外の PackageReference は要らない）。WPF 版（<see cref="WpfMockProjectTargetProfile"/>）と対称構造で、各フラグメントは
 /// WPF 版の対応する一文と 1:1 に対応する。README とプロンプトの本文はすべて英語固定
 /// （ヘッドレス実行の機械向け指示・生成物に同梱する規約ドキュメントは UI 言語に追従させない方針）。
 /// </remarks>
@@ -47,10 +47,6 @@ internal sealed class BlazorMockProjectTargetProfile : MockProjectTargetProfile
     /// <inheritdoc />
     /// <remarks>画面は必ず <c>@page</c> のルートを持つので、数が足りなければ画面が作られていない。</remarks>
     internal override bool ScreenShortfallFailsRun => true;
-
-    /// <inheritdoc />
-    /// <remarks>Microsoft.AspNetCore.App は Pkcs の DLL を持つが刈り込まない（SqlClient の推移的な版が解決される）。</remarks>
-    internal override bool SharedFrameworkPrunesCryptographyPkcs => false;
 
     /// <inheritdoc />
     /// <remarks>Blazor の UI 層は Razor コンポーネント・共有スタイルシート（wwwroot/style.css）・C# ソースで成り立つ。</remarks>

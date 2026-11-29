@@ -4,16 +4,16 @@
     "net10.0": {
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "Direct",
-        "requested": "[10.0.13, )",
-        "resolved": "10.0.13",
-        "contentHash": "G2GrGWNAPZBsii2F6AU8n+JT2tC1/I0Ml/e9ZyNCgPjf3hZqronP7o0X91aAynCmVeae8KkSIUNXXeXCNRmdVQ=="
+        "requested": "[10.0.15, )",
+        "resolved": "10.0.15",
+        "contentHash": "KczR2nV7ooeimtZxAawPht/FJUHnX+uoWy7y4pba+iaRQBwUM2NwtiqZg+/FpZDHUf2RkkzveGkhMTWDNzmDUA=="
       },
       "quicker.codegen.csharp": {
         "type": "Project",
         "dependencies": {
-          "QuickER.Model": "[0.3.0, )",
-          "QuickER.Platform": "[0.3.0, )",
-          "Scriban": "[7.5.3, )"
+          "QuickER.Model": "[0.4.0, )",
+          "QuickER.Platform": "[0.4.0, )",
+          "Scriban": "[7.6.1, )"
         }
       },
       "quicker.dialects": {
@@ -22,7 +22,7 @@
       "quicker.model": {
         "type": "Project",
         "dependencies": {
-          "QuickER.Dialects": "[0.3.0, )"
+          "QuickER.Dialects": "[0.4.0, )"
         }
       },
       "quicker.platform": {
@@ -31,15 +31,15 @@
       "quicker.provider": {
         "type": "Project",
         "dependencies": {
-          "QuickER.CodeGen.CSharp": "[0.3.0, )",
-          "QuickER.Model": "[0.3.0, )"
+          "QuickER.CodeGen.CSharp": "[0.4.0, )",
+          "QuickER.Model": "[0.4.0, )"
         }
       },
       "Scriban": {
         "type": "CentralTransitive",
-        "requested": "[7.5.3, )",
-        "resolved": "7.5.3",
-        "contentHash": "yeusmR5XJYfGJ2Wj8I92TagqV3n6dggeurnq+cfYPZ4YMFmZMuAG8YSLqExrB9Z9Gx99YGR4ABzVkAHcLlTOmw=="
+        "requested": "[7.6.1, )",
+        "resolved": "7.6.1",
+        "contentHash": "EHEiHXenLu4qbPE+pplWzPKX937juMGW5BPVCHF8pyllWvQP0H57BAtWxiyMTk4G+aKH8iHLKgcoYSHemP6DJg=="
       }
     },
     "net10.0/win-x64": {}

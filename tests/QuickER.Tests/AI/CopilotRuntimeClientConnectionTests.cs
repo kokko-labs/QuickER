@@ -115,7 +115,7 @@ public class CopilotRuntimeClientConnectionTests
     /// 呼び出しが接続断で失敗したら、例外を投げ直したうえで接続を捨てる（未接続へ戻り、一時作業フォルダも消える）ことを
     /// 検証する。捨てないと IsStarted が true のまま残り、以後の呼び出しがすべて失敗し続ける。
     /// </summary>
-    /// <param name="isSdkShape">true なら SDK の接続断の例外を包んだ失敗（2.0.1 の形）、false なら素の IOException</param>
+    /// <param name="isSdkShape">true なら SDK の接続断の例外を包んだ失敗（2.0.4 の形）、false なら素の IOException</param>
     [Theory(
         DisplayName = "接続断で失敗した呼び出しは接続を捨てて未接続へ戻す（素の IOException・SDK の接続断の例外を包んだ失敗）"
     )]
