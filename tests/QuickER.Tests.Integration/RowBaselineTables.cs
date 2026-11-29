@@ -18,6 +18,7 @@ namespace QuickER.Tests.Integration;
 /// <list type="bullet">
 /// <item>網羅の行の種の行（<see cref="SyncPlanCoverageRows"/> の Id に種の番号を含む行）：Id が種の番号を含み、生成器を変えるたびに選び直すので Id が安定しない。</item>
 /// <item>来歴の行（<see cref="SyncPlanHistoryRows"/>・<see cref="SyncPlanScenarios"/> の <c>history-</c> の行）：全積の生成の行で、水準を足すと行が増える形。札は付けない（BX の対象外）。</item>
+/// <item>同期のモデルの割り込みの全積から生成するシナリオ（<see cref="SyncModelScenarios.GeneratedInterruptNames"/>）：来歴の行と同じく全積の生成の行。</item>
 /// <item>形の行の方言ごとの行（<c>d4-</c>）：生成の表なので行 Id でなく水準と必ず含む行に札を付ける。</item>
 /// <item>方言の型の実 DB の表：5 方言で共有する行を基底の 1 つの Fact が回し、札を付ける行の単位が無い。</item>
 /// </list>
@@ -60,7 +61,37 @@ internal static class RowBaselineTables
                 "TranslatorParityBindingRows.RequiredRows",
                 TranslatorParityBindingRows.RequiredRows
             ),
+            // 同期のエンジンの決まった形の行（sync-engine の領域の照らす先）
+            BaselineTable.Of(SyncEngineFixed, SyncEngineFixedRows.Table),
+            BaselineTable.Of(SyncTriggerRecording, SyncTriggerRecordingRows.Table),
+            BaselineTable.Of(SyncTriggerGuard, SyncTriggerGuardRows.Table),
+            BaselineTable.Of(SyncModelCoverage, SyncModelCoverageRows.Table),
+            // 同期のモデルの決定的なシナリオは手で書いたものだけ（割り込みの全積の生成は外す）
+            new(
+                SyncModelScenarioTable,
+                [
+                    .. SyncModelScenarios.HandWritten.Select(scenario => new BaselineEntry(
+                        scenario.Name,
+                        scenario.Tag
+                    )),
+                ]
+            ),
         ];
+
+    /// <summary>同期のエンジンの決まった形の行の表の名前</summary>
+    public const string SyncEngineFixed = "SyncEngineFixedRows";
+
+    /// <summary>トリガーの記録の表の名前</summary>
+    public const string SyncTriggerRecording = "SyncTriggerRecordingRows";
+
+    /// <summary>トリガーの守りの表の名前</summary>
+    public const string SyncTriggerGuard = "SyncTriggerGuardRows";
+
+    /// <summary>同期のモデルの網羅の行の表の名前</summary>
+    public const string SyncModelCoverage = "SyncModelCoverageRows";
+
+    /// <summary>同期のモデルの手で書いた決定的なシナリオの表の名前</summary>
+    public const string SyncModelScenarioTable = "SyncModelScenarios";
 
     /// <summary>
     /// 同期の期待の行で写しに無い行の方言の問題：実方言を 1 つでも持つ行は、能力の鍵の実方言（実 DB の段を持てば実 DB の段の方言も）と

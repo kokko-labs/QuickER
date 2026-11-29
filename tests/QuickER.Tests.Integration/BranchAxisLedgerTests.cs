@@ -53,6 +53,381 @@ public sealed class BranchAxisLedgerTests
         NotGeneratedGuard.Verify("分岐の軸の台帳が整っていない", problems);
     }
 
+    [Fact(DisplayName = "[台帳] 領域の範囲の名前は製品の名前（方言・実装先）と一致する")]
+    public void AreaTargets_MatchProductNames()
+    {
+        var expected = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        {
+            [BranchAxisLedgerEntries.SyncPlan] = DialectNames.All,
+            [BranchAxisLedgerEntries.ValueBinding] = Enum.GetNames<RuntimeTarget>(),
+            [BranchAxisLedgerEntries.SyncEngine] = Enum.GetNames<SyncModelTransport>(),
+            [BranchAxisLedgerEntries.SqliteJudgment] = [DialectNames.Sqlite],
+        };
+        var problems = BranchAxisLedgerEntries
+            .Areas.Where(area =>
+                !expected.TryGetValue(area.Id, out var names)
+                || !names
+                    .Order(StringComparer.Ordinal)
+                    .SequenceEqual(
+                        area.Targets.Order(StringComparer.Ordinal),
+                        StringComparer.Ordinal
+                    )
+            )
+            .Select(area =>
+                $"領域 {area.Id} の範囲の名前 {string.Join(", ", area.Targets)} が製品の名前と一致しない"
+            )
+            .ToList();
+
+        NotGeneratedGuard.Verify("領域の範囲の名前が製品と合わない", problems);
+    }
+
+    [Fact(
+        DisplayName = "[台帳] 軸の水準の照らす先は実在し、入れる水準は範囲で作られ・流れ、判定役が読む宣言は実 DB の行か独立の写しの行で照らす（Pending の一覧を書く）"
+    )]
+    public void IncludedLevels_AreCreatedOnRange()
+    {
+        var output = TestContext.Current.TestOutputHelper;
+        var pendings = BranchAxisLedgerChecks.Pendings(
+            BranchAxisLedgerEntries.Items,
+            BranchAxisLedgerEntries.Areas
+        );
+        output?.WriteLine($"軸の水準の Pending {pendings.Count} 件");
+
+        foreach (var pending in pendings)
+        {
+            output?.WriteLine($"  {pending}");
+        }
+
+        var problems = LevelTargetProblems(
+                BranchAxisLedgerEntries.Items,
+                BranchAxisLedgerEntries.Areas
+            )
+            .ToList();
+
+        NotGeneratedGuard.Verify("分岐の軸の台帳の水準が照らす先と合わない", problems);
+    }
+
+    /// <summary>照らす先の照合の自己検査の行（ラベル → 項目の作り方と、問題に含まれるべき断片。断片が null なら問題 0）</summary>
+    private static Dictionary<
+        string,
+        (
+            Func<IReadOnlyList<LevelTarget>, BranchAxisItem> Item,
+            LevelTarget[] Targets,
+            string? Expected
+        )
+    > TargetRows =>
+        new(StringComparer.Ordinal)
+        {
+            ["generated-created-on-cell"] = (
+                targets => SelfCheckItem(),
+                [
+                    LevelTarget.Generated(
+                        SyncPlanBranchEvidence.TablePart,
+                        "TypeChange",
+                        "DivergentEnds"
+                    ),
+                ],
+                null
+            ),
+            // 受け入れ 2 (a)：4PE2 の形（MySQL では作るが Oracle の指摘のセルでは作らない水準を入れる）
+            ["generated-not-created-on-cell"] = (
+                targets => SelfCheckItem(),
+                [
+                    LevelTarget.Generated(
+                        SyncPlanBranchEvidence.TablePart,
+                        "TypeChange",
+                        "DivergentEndsStringLengthLatin1"
+                    ),
+                ],
+                "を範囲の oracle で作る・流す照らす先が無い"
+            ),
+            ["generated-level-not-in-table"] = (
+                targets => SelfCheckItem(),
+                [
+                    LevelTarget.Generated(
+                        SyncPlanBranchEvidence.TablePart,
+                        "TypeChange",
+                        "NoSuchLevel"
+                    ),
+                ],
+                "の水準が次元表に無い"
+            ),
+            ["generated-table-not-bound"] = (
+                targets => SelfCheckItem(),
+                [LevelTarget.Generated("SyncPlan/NoSuchTable", "TypeChange", "DivergentEnds")],
+                "は台帳に結べる表でない"
+            ),
+            // 受け入れ 2 (b)：総当たりの形が実在しない・セルの方言で作らない
+            ["fuzz-shape-missing"] = (
+                targets => SelfCheckItem(),
+                [LevelTarget.Fuzz(BranchAxisLedgerEntries.FuzzPart, "no-such-shape")],
+                $"の形が {nameof(FuzzShape)} に無い"
+            ),
+            ["fuzz-shape-not-on-cell"] = (
+                targets => SelfCheckItem(),
+                [LevelTarget.Fuzz(BranchAxisLedgerEntries.FuzzPart, FuzzShape.OtherSchemaSameName)],
+                "を範囲の oracle で作る・流す照らす先が無い"
+            ),
+            ["fuzz-shape-on-cell"] = (
+                targets => SelfCheckItem(),
+                [LevelTarget.Fuzz(BranchAxisLedgerEntries.FuzzPart, FuzzShape.SelfReference)],
+                null
+            ),
+            // 受け入れ 2 (c)・3：行が実在しない・セルの方言で流れない
+            ["row-missing"] = (
+                targets => SelfCheckItem(),
+                [LevelTarget.Row(BranchAxisLedgerEntries.ExpectationRows, "no-such-row")],
+                "の行が表に無い"
+            ),
+            ["row-not-on-cell"] = (
+                targets => SelfCheckItem(),
+                [
+                    LevelTarget.Row(
+                        BranchAxisLedgerEntries.ExpectationRows,
+                        SqliteOnlyExpectationRow
+                    ),
+                ],
+                "を範囲の oracle で作る・流す照らす先が無い"
+            ),
+            ["row-table-not-registered"] = (
+                targets => SelfCheckItem(),
+                [LevelTarget.Row("NoSuchRows", "x")],
+                "は照らす先に使える決まった形の行の表でない"
+            ),
+            ["included-level-without-target"] = (
+                targets => SelfCheckItem(),
+                [],
+                "を入れると答えたのに照らす先が無い"
+            ),
+            // 項目の側で足した照らす先（決めること 5b）で通る
+            ["extra-target-on-item"] = (
+                targets =>
+                    SelfCheckItem(
+                        extra:
+                        [
+                            LevelTarget.Generated(
+                                SyncPlanBranchEvidence.TablePart,
+                                "TypeChange",
+                                "DivergentEnds"
+                            ),
+                        ]
+                    ),
+                [
+                    LevelTarget.Generated(
+                        SyncPlanBranchEvidence.TablePart,
+                        "TypeChange",
+                        "DivergentEndsStringLengthLatin1"
+                    ),
+                ],
+                null
+            ),
+            // 答えだけの項目は照らす範囲で照らす（受け入れ 4 の後半）
+            ["answer-only-range-not-created"] = (
+                targets => SelfCheckItem(answerOnly: true),
+                [
+                    LevelTarget.Generated(
+                        SyncPlanBranchEvidence.TablePart,
+                        "TypeChange",
+                        "DivergentEndsStringLengthLatin1"
+                    ),
+                ],
+                "を範囲の oracle で作る・流す照らす先が無い"
+            ),
+            ["with-not-in-any-table"] = (
+                targets => SelfCheckItem(with: [new("NoSuchFactor", "x")]),
+                [
+                    LevelTarget.Generated(
+                        SyncPlanBranchEvidence.TablePart,
+                        "TypeChange",
+                        "DivergentEnds"
+                    ),
+                ],
+                "交差の相手 NoSuchFactor=x がどの生成の表の次元表にも無い"
+            ),
+            // 交差の相手を足すと、その組を作らない方言で赤（緩い定義でも相手は組に入る）
+            ["with-partner-not-created-on-cell"] = (
+                targets => SelfCheckItem(with: [new("UniqueMultiplicity", "2")]),
+                [
+                    LevelTarget.Generated(
+                        SyncPlanBranchEvidence.TablePart,
+                        "ExplicitOp",
+                        "DropUnique"
+                    ),
+                ],
+                "を範囲の oracle で作る・流す照らす先が無い"
+            ),
+            // 交差の相手を名指しした答えは、総当たりの形・決まった形の行だけでは通らない（4PE2 の形を実データで赤にする規則）
+            ["with-partner-fuzz-only"] = (
+                targets => SelfCheckItem(with: [new("ReferencingFks", "1")]),
+                [LevelTarget.Fuzz(BranchAxisLedgerEntries.FuzzPart, FuzzShape.SelfReference)],
+                "を範囲の oracle で作る・流す照らす先が無い"
+            ),
+            ["with-partner-not-in-target-table"] = (
+                targets => SelfCheckItem(with: [new("ColumnType", "date")]),
+                [
+                    LevelTarget.Generated(
+                        SyncPlanBranchEvidence.TablePart,
+                        "TypeChange",
+                        "DivergentEnds"
+                    ),
+                ],
+                "を範囲の oracle で作る・流す照らす先が無い"
+            ),
+            ["with-partner-row-only"] = (
+                targets => SelfCheckItem(with: [new("ReferencingFks", "1")]),
+                [LevelTarget.Row(BranchAxisLedgerEntries.ExpectationRows, OracleExpectationRow)],
+                "を範囲の oracle で作る・流す照らす先が無い"
+            ),
+            ["with-partner-created-on-cell"] = (
+                targets => SelfCheckItem(with: [new("UniqueMultiplicity", "1")]),
+                [
+                    LevelTarget.Generated(
+                        SyncPlanBranchEvidence.TablePart,
+                        "ExplicitOp",
+                        "DropUnique"
+                    ),
+                ],
+                null
+            ),
+            // 受け入れ 7 の後半：判定役が読む宣言の行は実 DB の行か独立の写しの行
+            ["witness-real-row"] = (
+                targets =>
+                    SelfCheckItem(
+                        witness: new(
+                            BranchAxisLedgerEntries.ShapeRequiredRows,
+                            "ah-move-first-divergent-ends"
+                        )
+                    ),
+                [
+                    LevelTarget.Generated(
+                        SyncPlanBranchEvidence.TablePart,
+                        "TypeChange",
+                        "DivergentEnds"
+                    ),
+                ],
+                null
+            ),
+            ["witness-not-real"] = (
+                targets =>
+                    SelfCheckItem(
+                        witness: new(BranchAxisLedgerEntries.ExpectationRows, NetOnlyExpectationRow)
+                    ),
+                [
+                    LevelTarget.Generated(
+                        SyncPlanBranchEvidence.TablePart,
+                        "TypeChange",
+                        "DivergentEnds"
+                    ),
+                ],
+                "が無いか、実 DB の行でない"
+            ),
+            ["witness-table-not-allowed"] = (
+                targets =>
+                    SelfCheckItem(
+                        witness: new(BranchAxisLedgerEntries.PredicateRows, "binary-equals-value")
+                    ),
+                [
+                    LevelTarget.Generated(
+                        SyncPlanBranchEvidence.TablePart,
+                        "TypeChange",
+                        "DivergentEnds"
+                    ),
+                ],
+                "実 DB の行か独立の写しの行として認める表でない"
+            ),
+        };
+
+    /// <summary>実方言 SQLite だけで流れる期待の行（照らす先 (c) の範囲の自己検査）</summary>
+    private static string SqliteOnlyExpectationRow =>
+        RowTables[BranchAxisLedgerEntries.ExpectationRows]
+            .First(pair => pair.Value.SetEquals([DialectNames.Sqlite]))
+            .Key;
+
+    /// <summary>実方言 Oracle で流れる期待の行（交差の相手の自己検査）</summary>
+    private static string OracleExpectationRow =>
+        RowTables[BranchAxisLedgerEntries.ExpectationRows]
+            .First(pair => pair.Value.Contains(DialectNames.Oracle))
+            .Key;
+
+    /// <summary>実 DB の段を持たない期待の行（判定役の独立の行の自己検査）</summary>
+    private static string NetOnlyExpectationRow =>
+        SyncPlanExpectationRows.Table.First(row => row.Input.Real is null).Id;
+
+    /// <summary>自己検査の項目：形の行の ah-move-first のセル（Oracle）に結び、自己検査の領域の軸 x の水準 l を入れる</summary>
+    private static BranchAxisItem SelfCheckItem(
+        IReadOnlyList<LevelTarget>? extra = null,
+        IReadOnlyList<LevelRef>? with = null,
+        bool answerOnly = false,
+        RowRef? witness = null
+    )
+    {
+        var item = new BranchAxisItem(
+            "self-check",
+            "自己検査の項目",
+            "self",
+            answerOnly ? BranchAxisStatus.AnswerOnly : BranchAxisStatus.BoundFixed,
+            null,
+            answerOnly
+                ? null
+                : new BranchBinding(
+                    SyncPlanBranchEvidence.TablePart,
+                    [new("TypeChange", "DivergentEnds")],
+                    "ah-move-first-divergent-ends",
+                    [DialectNames.Oracle],
+                    "moved-first-plan",
+                    []
+                ),
+            answerOnly ? "" : "`SyncPlan/ShapeRows`",
+            [
+                AxisAnswer.Cross("x", [new("l", extra ?? [])], [], with),
+                witness is null
+                    ? AxisAnswer.Range("d")
+                    : AxisAnswer.Range(
+                        "d",
+                        new DeclarationCheck("Caps.Flag", "真と偽で変わる", true, witness)
+                    ),
+            ],
+            null
+        )
+        {
+            Range = answerOnly ? [DialectNames.Oracle] : [],
+        };
+
+        return item;
+    }
+
+    public static TheoryData<string> TargetLabels => [.. TargetRows.Keys];
+
+    [Theory(
+        DisplayName = "[台帳] 照らす先の照合は、実在しない照らす先と、範囲で作らない・流さない水準と、実 DB の行でない判定役の行を名指しする（自己検査）"
+    )]
+    [MemberData(nameof(TargetLabels))]
+    public void LevelTargetProblems_NameEveryShape(string label)
+    {
+        var (build, targets, expected) = TargetRows[label];
+        var area = new StandardAxisArea(
+            "self",
+            "自己検査の領域",
+            [
+                new("x", "軸 x", "自己検査の問い", [new("l", "水準 l", targets)]),
+                new("d", "方言", "自己検査の問い", [], LevelsFromTargets: true),
+            ],
+            DialectNames.All
+        );
+        var problems = LevelTargetProblems([build(targets)], [area]).ToList();
+
+        if (expected is null)
+        {
+            problems.Should().BeEmpty(label);
+        }
+        else
+        {
+            problems
+                .Should()
+                .Contain(problem => problem.Contains(expected, StringComparison.Ordinal), label);
+        }
+    }
+
     [Fact(
         DisplayName = "[台帳] 結び済みの項目は、登録簿の生成の表の水準・必ず含む行・証拠の名前に結び、水準が出ない方言を理由と根拠つきで書く"
     )]
@@ -424,6 +799,335 @@ public sealed class BranchAxisLedgerTests
             }
         }
     }
+
+    /// <summary>照らす先 (c) に使える決まった形の行の表（表の名前 → 行 Id → その行が流れる範囲の名前）</summary>
+    /// <remarks>
+    /// 範囲を行ごとに持たない表は、表の行が実際に流れる範囲を返す（述語の表は値の束縛の生成の表と同じ 8 つの実装先の派生が流す）。
+    /// </remarks>
+    internal static IReadOnlyDictionary<
+        string,
+        IReadOnlyDictionary<string, IReadOnlySet<string>>
+    > RowTables { get; } =
+        new Dictionary<string, IReadOnlyDictionary<string, IReadOnlySet<string>>>(
+            StringComparer.Ordinal
+        )
+        {
+            [BranchAxisLedgerEntries.ExpectationRows] = SyncPlanExpectationRows.Table.ToDictionary(
+                row => row.Id,
+                row =>
+                    (IReadOnlySet<string>)
+                        row
+                            .Input.Capabilities.Where(SyncPlanExpectationCapabilities.IsDialect)
+                            .Concat(row.Input.Real is null ? [] : row.Input.RealDialects)
+                            .ToHashSet(StringComparer.Ordinal),
+                StringComparer.Ordinal
+            ),
+            // 網でも流す手で書いた網羅の行（種の行は Id が安定しないので照らす先にしない）
+            [BranchAxisLedgerEntries.CoverageRows] = SyncPlanCoverageRows
+                .Table.Where(row => row.Input.Net)
+                .ToDictionary(
+                    row => row.Id,
+                    row =>
+                        (IReadOnlySet<string>)
+                            new HashSet<string>([row.Input.Dialect], StringComparer.Ordinal),
+                    StringComparer.Ordinal
+                ),
+            // 同期のエンジンの決まった形の行・トリガーの 2 表・同期のモデルの網羅の行は直結の SQLite の端末で流れる（SQL Server の派生の Fact は数えない）
+            [BranchAxisLedgerEntries.EngineFixedRows] = DirectOnly(
+                SyncEngineFixedRows.Table.Select(row => row.Id)
+            ),
+            [BranchAxisLedgerEntries.RecordingRows] = DirectOnly(
+                SyncTriggerRecordingRows.Table.Select(row => row.Id)
+            ),
+            [BranchAxisLedgerEntries.GuardRows] = DirectOnly(
+                SyncTriggerGuardRows.Table.Select(row => row.Id)
+            ),
+            [BranchAxisLedgerEntries.ModelCoverageRows] = DirectOnly(
+                SyncModelCoverageRows.Table.Select(row => row.Id)
+            ),
+            // 同期のモデルの手で書いたシナリオは、宣言した転送で流れる
+            [BranchAxisLedgerEntries.ModelScenarios] = SyncModelScenarios.HandWritten.ToDictionary(
+                scenario => scenario.Name,
+                scenario =>
+                    (IReadOnlySet<string>)
+                        Enum.GetValues<SyncModelTransport>()
+                            .Where(scenario.RunsOn)
+                            .Select(transport => transport.ToString())
+                            .ToHashSet(StringComparer.Ordinal),
+                StringComparer.Ordinal
+            ),
+            [BranchAxisLedgerEntries.PredicateRows] =
+                TranslatorParityPredicateRows.Table.ToDictionary(
+                    row => row.Id,
+                    _ =>
+                        (IReadOnlySet<string>)
+                            TranslatorParityBindingRows.Targets.ToHashSet(StringComparer.Ordinal),
+                    StringComparer.Ordinal
+                ),
+        };
+
+    /// <summary>直結の SQLite の端末だけで流れる行の表</summary>
+    private static IReadOnlyDictionary<string, IReadOnlySet<string>> DirectOnly(
+        IEnumerable<string> ids
+    ) =>
+        ids.ToDictionary(
+            id => id,
+            _ =>
+                (IReadOnlySet<string>)
+                    new HashSet<string>(
+                        [nameof(SyncModelTransport.Direct)],
+                        StringComparer.Ordinal
+                    ),
+            StringComparer.Ordinal
+        );
+
+    /// <summary>
+    /// 判定役が読む宣言の点検で名指せる行の表（表の名前 → その表の行が実 DB の行か独立の写しの行か）と、認める理由
+    /// </summary>
+    internal static IReadOnlyDictionary<
+        string,
+        (Func<string, bool> IsWitness, string Reason)
+    > WitnessTables { get; } =
+        new Dictionary<string, (Func<string, bool>, string)>(StringComparer.Ordinal)
+        {
+            // 実 DB の段を持つ期待の行だけ（網だけの行は判定役と同じ宣言で予言する）
+            [BranchAxisLedgerEntries.ExpectationRows] = (
+                id =>
+                    SyncPlanExpectationRows.Table.Any(row =>
+                        row.Id == id && row.Input.Real is not null
+                    ),
+                "実 DB の段を持つ期待の行（汎用の表明 1〜5 が実 DB の答えで照らす）"
+            ),
+            // 形の行の必ず含む行は普段の実 DB でも流れる（SyncPlanFuzz/CLAUDE.md「形の行」）
+            [BranchAxisLedgerEntries.ShapeRequiredRows] = (
+                id => SyncPlanShapeRows.RequiredRows.Any(row => row.Id == id),
+                "必ず含む行は普段の実 DB の総当たりでも流れ、表明 1・1b・1c が実 DB の答えで照らす"
+            ),
+            // 測った事実の規則表（製品の宣言を読まない独立の写し）
+            [
+                $"{nameof(SyncPlanFuzzOracleTests)}.{nameof(SyncPlanFuzzOracleTests.RefusesForeignKeyTypes_FollowsMeasuredFacts)}"
+            ] = (
+                id =>
+                    SyncPlanFuzzOracleTests
+                        .ForeignKeyTypeFactCases()
+                        .Any(row => row.Data.Name == id),
+                "実測した DB の答えを写した規則表で、製品の AreForeignKeyCompatibleTypes を読まない"
+            ),
+        };
+
+    /// <summary>軸の水準の照らす先の実在と、入れる水準の照合と、判定役が読む宣言の行の照合</summary>
+    internal static IEnumerable<string> LevelTargetProblems(
+        IReadOnlyList<BranchAxisItem> items,
+        IReadOnlyList<StandardAxisArea> areas
+    )
+    {
+        var fuzzShapes = typeof(FuzzShape)
+            .GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(field => field.IsLiteral && field.FieldType == typeof(string))
+            .Select(field => (string)field.GetRawConstantValue()!)
+            .ToHashSet(StringComparer.Ordinal);
+
+        foreach (var area in areas)
+        {
+            foreach (var axis in area.Axes)
+            {
+                foreach (var level in BranchAxisLedgerChecks.LevelsOf(axis, area))
+                {
+                    foreach (var target in level.Targets)
+                    {
+                        if (TargetExistenceProblem(target, fuzzShapes) is { } problem)
+                        {
+                            yield return $"領域 {area.Id} の軸 {axis.Id} の水準 {level.Id}: {problem}";
+                        }
+                    }
+                }
+            }
+        }
+
+        var areaById = areas.ToDictionary(area => area.Id, StringComparer.Ordinal);
+
+        foreach (var item in items.Where(item => areaById.ContainsKey(item.Area)))
+        {
+            var area = areaById[item.Area];
+            var range = item.CheckedTargets;
+
+            foreach (var answer in item.Answers.Where(answer => answer.Crosses))
+            {
+                foreach (var with in answer.With)
+                {
+                    if (
+                        !BoundTables.Values.Any(table =>
+                            HasLevel(table.Dimensions, with.Factor, with.Level)
+                        )
+                    )
+                    {
+                        yield return $"項目 {item.Id}: 軸 {answer.Axis} の交差の相手 {with.Factor}={with.Level} がどの生成の表の次元表にも無い";
+                    }
+                }
+
+                foreach (var declaration in answer.Declarations.Where(d => d.Witness is not null))
+                {
+                    var witness = declaration.Witness!;
+
+                    if (!WitnessTables.TryGetValue(witness.Table, out var table))
+                    {
+                        yield return $"項目 {item.Id}: {declaration.Member} の点検の行 {witness} の表は、実 DB の行か独立の写しの行として認める表でない（{nameof(WitnessTables)}）";
+                    }
+                    else if (!table.IsWitness(witness.RowId))
+                    {
+                        yield return $"項目 {item.Id}: {declaration.Member} の点検の行 {witness} が無いか、実 DB の行でない";
+                    }
+                }
+            }
+
+            foreach (
+                var (answer, level, targets) in BranchAxisLedgerChecks.IncludedLevels(item, area)
+            )
+            {
+                var axis = area.Axes.Single(axis => axis.Id == answer.Axis);
+                var name = $"項目 {item.Id}: 軸 {axis.Id} の水準 {level.Id}";
+
+                if (targets.Count == 0)
+                {
+                    yield return $"{name} を入れると答えたのに照らす先が無い（後で入れるなら Pending、関係しないなら Accepted で入れない理由を書く）";
+                    continue;
+                }
+
+                foreach (
+                    var problem in targets
+                        .Select(target => TargetExistenceProblem(target, fuzzShapes))
+                        .OfType<string>()
+                )
+                {
+                    yield return $"{name}: {problem}";
+                }
+
+                foreach (
+                    var rangeTarget in range.Where(rangeTarget =>
+                        !targets.Any(target => Creates(target, rangeTarget, answer.With))
+                    )
+                )
+                {
+                    yield return $"{name} を範囲の {rangeTarget} で作る・流す照らす先が無い（照らす先 {string.Join("・", targets)}。入れないなら理由を書く）";
+                }
+            }
+        }
+    }
+
+    /// <summary>照らす先が出どころに実在しない問題（無ければ null）</summary>
+    private static string? TargetExistenceProblem(
+        LevelTarget target,
+        IReadOnlySet<string> fuzzShapes
+    ) =>
+        target.Kind switch
+        {
+            LevelTargetKind.Generated when !BoundTables.TryGetValue(target.Source, out var table) =>
+                $"照らす先 {target} の生成の表は台帳に結べる表でない（{nameof(BoundTables)}）",
+            LevelTargetKind.Generated
+                when !HasLevel(BoundTables[target.Source].Dimensions, target.Name, target.Level!) =>
+                $"照らす先 {target} の水準が次元表に無い",
+            LevelTargetKind.Fuzz when target.Source != BranchAxisLedgerEntries.FuzzPart =>
+                $"照らす先 {target} の生成器は形を照らせる生成器でない",
+            LevelTargetKind.Fuzz when !fuzzShapes.Contains(target.Name) =>
+                $"照らす先 {target} の形が {nameof(FuzzShape)} に無い",
+            LevelTargetKind.Row when !RowTables.TryGetValue(target.Source, out var rows) =>
+                $"照らす先 {target} の表は照らす先に使える決まった形の行の表でない（{nameof(RowTables)}）",
+            LevelTargetKind.Row when !RowTables[target.Source].ContainsKey(target.Name) =>
+                $"照らす先 {target} の行が表に無い",
+            _ => null,
+        };
+
+    /// <summary>照らす先が範囲の名前でその水準を作る・流すか</summary>
+    private static bool Creates(
+        LevelTarget target,
+        string rangeTarget,
+        IReadOnlyList<LevelRef> with
+    )
+    {
+        switch (target.Kind)
+        {
+            case LevelTargetKind.Generated:
+            {
+                if (
+                    !BoundTables.TryGetValue(target.Source, out var table)
+                    || !table.Targets.Contains(rangeTarget)
+                )
+                {
+                    return false;
+                }
+
+                var levels = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [target.Name] = target.Level!,
+                };
+
+                // 交差の相手は全部をこの表で掛けられるときだけ照らす（掛けられない表では、相手を名指しした組を照らしたことにならない）
+                foreach (var pair in with)
+                {
+                    if (!HasLevel(table.Dimensions, pair.Factor, pair.Level))
+                    {
+                        return false;
+                    }
+
+                    if (pair.Factor != target.Name)
+                    {
+                        levels[pair.Factor] = pair.Level;
+                    }
+                }
+
+                return table.CreatesLevels(rangeTarget, levels);
+            }
+
+            case LevelTargetKind.Fuzz:
+            {
+                // 総当たりの形は交差の相手を掛けて照らせないので、相手を名指しした答えでは通さない
+                if (with.Count > 0)
+                {
+                    return false;
+                }
+
+                using var dialect = FuzzDialect(rangeTarget);
+
+                return dialect is { } owned
+                    && FuzzShape
+                        .RequiredFor(owned.Value, realDatabase: false)
+                        .Contains(target.Name);
+            }
+
+            case LevelTargetKind.Row:
+                // 決まった形の行も交差の相手を掛けて照らせないので、相手を名指しした答えでは通さない
+                return with.Count == 0
+                    && RowTables.TryGetValue(target.Source, out var rows)
+                    && rows.TryGetValue(target.Name, out var targets)
+                    && targets.Contains(rangeTarget);
+
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>網の方言の部品（コンテナを使わない。SQLite は破棄する）</summary>
+    private static DisposableDialect? FuzzDialect(string dialect) =>
+        dialect switch
+        {
+            DialectNames.SqlServer => new(new SqlServerSyncPlanFuzzDialect(null!)),
+            DialectNames.PostgreSql => new(new PostgreSqlSyncPlanFuzzDialect(null!)),
+            DialectNames.MySql => new(new MySqlSyncPlanFuzzDialect(null!)),
+            DialectNames.Oracle => new(new OracleSyncPlanFuzzDialect(null!)),
+            DialectNames.Sqlite => new(new SqliteSyncPlanFuzzDialect()),
+            _ => null,
+        };
+
+    /// <summary>網の方言の部品を破棄できる形で持つ</summary>
+    private readonly record struct DisposableDialect(SyncPlanFuzzDialect Value) : IDisposable
+    {
+        public void Dispose() => (Value as IDisposable)?.Dispose();
+    }
+
+    /// <summary>次元表に因子と水準があるか</summary>
+    private static bool HasLevel(DimensionTable table, string factor, string level) =>
+        table.IndexOf(factor) >= 0
+        && table.Factor(factor).Levels.Any(candidate => candidate.Name == level);
 
     /// <summary>根拠の実在（相対パスと「見出し」はファイルの見出しの行、型.メンバーは製品と Integration の型のメンバー）</summary>
     internal static bool BasisExists(string basis)

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using QuickER.Tests.GeneratedSyncModelFixture;
+using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
@@ -62,6 +63,12 @@ internal sealed record SyncModelScenario(
     /// 印のある行で持ち越しが起きたことを照らす（起きなければ形が塊をまたいでいない）
     /// </summary>
     public bool CarriesAcrossChunks { get; init; }
+
+    /// <summary>
+    /// 新しい行の札（札の対象の表 <c>SyncModelScenarios</c>＝手で書いたシナリオ。減るだけの写しに無い行は台帳の項目の Id か種別つきの
+    /// 理由を持つ。tests/QuickER.Tests/TestSupport/CLAUDE.md「分岐の軸の台帳と新しい行の札」）
+    /// </summary>
+    public RowTag? Tag { get; init; }
 
     /// <summary>この転送のテストで流すか</summary>
     public bool RunsOn(SyncModelTransport transport) =>
@@ -155,6 +162,25 @@ internal static partial class SyncModelScenarios
 
     /// <summary>すべてのシナリオ</summary>
     public static IReadOnlyList<SyncModelScenario> All { get; } = Build();
+
+    /// <summary>
+    /// 割り込みの全積から生成するシナリオの名前（端末の書き手・前段ありと前段なしの洗い替え・サーバーの書き手）。札の対象の表から外す
+    /// （来歴の行と同じく、水準を足すと行が増える全積の生成の行）
+    /// </summary>
+    public static IReadOnlySet<string> GeneratedInterruptNames { get; } =
+        new HashSet<string>(
+            [
+                .. InterruptCells.Select(cell => cell.Name),
+                .. RefreshForceInterruptCells.Select(cell => cell.Name),
+                .. RefreshCleanInterruptCells.Select(cell => cell.Name),
+                .. ServerInterruptCells.Select(cell => cell.Name),
+            ],
+            StringComparer.Ordinal
+        );
+
+    /// <summary>手で書いたシナリオ（割り込みの全積の生成を除く。札の対象の表）</summary>
+    public static IReadOnlyList<SyncModelScenario> HandWritten =>
+        [.. All.Where(scenario => !GeneratedInterruptNames.Contains(scenario.Name))];
 
     /// <summary>名前で引く</summary>
     public static SyncModelScenario Get(string name) => All.Single(s => s.Name == name);

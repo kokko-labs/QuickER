@@ -6,54 +6,282 @@ using System.Text.RegularExpressions;
 
 namespace QuickER.Tests.TestSupport.Engines;
 
+/// <summary>軸の水準の照らす先の種類</summary>
+public enum LevelTargetKind
+{
+    /// <summary>生成の表の水準（台帳の部分の名前・因子・水準）</summary>
+    Generated,
+
+    /// <summary>総当たりの生成器の形（生成器の台帳の部分の名前・形の Id）</summary>
+    Fuzz,
+
+    /// <summary>決まった形の行（札の対象の表の名前・行 Id）</summary>
+    Row,
+}
+
+/// <summary>
+/// 軸の水準の照らす先（その水準を範囲の方言・実装先で作る・流すことを、出どころで照らす）
+/// </summary>
+/// <param name="Kind">種類</param>
+/// <param name="Source">
+/// 出どころ（<see cref="LevelTargetKind.Generated"/> と <see cref="LevelTargetKind.Fuzz"/> は台帳の部分の名前、
+/// <see cref="LevelTargetKind.Row"/> は札の対象の表の名前）
+/// </param>
+/// <param name="Name">因子の名前・形の Id・行 Id</param>
+/// <param name="Level">生成の表の水準の名前（<see cref="LevelTargetKind.Generated"/> だけ）</param>
+public sealed record LevelTarget(LevelTargetKind Kind, string Source, string Name, string? Level)
+{
+    /// <summary>生成の表の水準</summary>
+    /// <param name="tablePart">台帳の部分の名前（例 <c>SyncPlan/ShapeRows</c>）</param>
+    /// <param name="factor">因子</param>
+    /// <param name="level">水準</param>
+    public static LevelTarget Generated(string tablePart, string factor, string level) =>
+        new(LevelTargetKind.Generated, tablePart, factor, level);
+
+    /// <summary>総当たりの生成器の形</summary>
+    /// <param name="generatorPart">生成器の台帳の部分の名前（例 <c>SyncPlan/Fuzz</c>）</param>
+    /// <param name="shape">形の Id</param>
+    public static LevelTarget Fuzz(string generatorPart, string shape) =>
+        new(LevelTargetKind.Fuzz, generatorPart, shape, null);
+
+    /// <summary>決まった形の行</summary>
+    /// <param name="table">札の対象の表の名前</param>
+    /// <param name="rowId">行 Id</param>
+    public static LevelTarget Row(string table, string rowId) =>
+        new(LevelTargetKind.Row, table, rowId, null);
+
+    /// <inheritdoc/>
+    public override string ToString() =>
+        Kind switch
+        {
+            LevelTargetKind.Generated => $"{Source} {Name}={Level}",
+            LevelTargetKind.Fuzz => $"{Source} の形 {Name}",
+            _ => $"{Source} の行 {Name}",
+        };
+}
+
+/// <summary>入れない・作らない理由の種類</summary>
+public enum LevelReasonKind
+{
+    /// <summary>製品・DB・docs の事実で関係しない（作らない形の宣言があればその Id で名指しする）</summary>
+    Accepted,
+
+    /// <summary>後の区切りで入れる（区切りの名前が必須）</summary>
+    Pending,
+}
+
+/// <summary>水準を入れない理由（項目の答え）か、軸の水準に照らす先が無い理由（軸の定義）</summary>
+/// <param name="Kind">種類</param>
+/// <param name="Reason">理由（具体的に）</param>
+/// <param name="Slice">後の区切り（<see cref="LevelReasonKind.Pending"/> だけ・必須）</param>
+/// <param name="NotGeneratedId">作らない形の宣言の名前（<c>生成器/Id</c>。<see cref="LevelReasonKind.Accepted"/> だけ・任意）</param>
+public sealed record LevelReason(
+    LevelReasonKind Kind,
+    string Reason,
+    string? Slice = null,
+    string? NotGeneratedId = null
+)
+{
+    /// <summary>事実で関係しない</summary>
+    /// <param name="reason">理由</param>
+    /// <param name="notGeneratedId">作らない形の宣言の名前（<c>生成器/Id</c>）</param>
+    public static LevelReason Accepted(string reason, string? notGeneratedId = null) =>
+        new(LevelReasonKind.Accepted, reason, null, notGeneratedId);
+
+    /// <summary>後の区切りで入れる</summary>
+    /// <param name="slice">区切りの名前</param>
+    /// <param name="reason">理由</param>
+    public static LevelReason Pending(string slice, string reason) =>
+        new(LevelReasonKind.Pending, reason, slice);
+
+    /// <summary>理由の形の問題（理由の空と曖昧・Pending の区切りの空・Accepted の区切り・Pending の作らない形の宣言）</summary>
+    public IEnumerable<string> Problems()
+    {
+        if (!Enum.IsDefined(Kind))
+        {
+            yield return $"知らない理由の種類 {Kind}";
+        }
+
+        if (string.IsNullOrWhiteSpace(Reason) || FactorInventoryGuard.IsVagueReason(Reason.Trim()))
+        {
+            yield return $"理由が具体的でない（{Reason}）";
+        }
+
+        if (Kind == LevelReasonKind.Pending && string.IsNullOrWhiteSpace(Slice))
+        {
+            yield return "Pending に後の区切りの名前が無い";
+        }
+
+        if (Kind == LevelReasonKind.Accepted && Slice is not null)
+        {
+            yield return "Accepted が区切りを持つ（後の区切りで入れるなら Pending にする）";
+        }
+
+        if (Kind == LevelReasonKind.Pending && NotGeneratedId is not null)
+        {
+            yield return "Pending が作らない形の宣言を名指ししている（宣言は Accepted の根拠）";
+        }
+
+        if (NotGeneratedId is not null && !NotGeneratedIdPattern.IsMatch(NotGeneratedId))
+        {
+            yield return $"作らない形の宣言の名前 {NotGeneratedId} が「生成器/Id」の形でない";
+        }
+    }
+
+    /// <summary>作らない形の宣言の名前の形（生成器の名前・スラッシュ・Id）</summary>
+    private static readonly Regex NotGeneratedIdPattern = new(
+        "^[A-Za-z][A-Za-z0-9./]*/[a-z0-9]+(?:-[a-z0-9]+)*$",
+        RegexOptions.CultureInvariant
+    );
+
+    /// <inheritdoc/>
+    public override string ToString() =>
+        Kind == LevelReasonKind.Pending ? $"Pending（{Slice}）：{Reason}"
+        : NotGeneratedId is null ? $"Accepted：{Reason}"
+        : $"Accepted（{NotGeneratedId}）：{Reason}";
+}
+
+/// <summary>軸の水準（照らす先を 1 つ以上持つか、照らす先が無い理由を持つ）</summary>
+/// <param name="Id">水準の Id（軸の中で一意・小文字とハイフン。項目の答えが指す）</param>
+/// <param name="Name">水準の名前</param>
+/// <param name="Targets">照らす先</param>
+/// <param name="NotCreated">照らす先が無い理由（照らす先が無いときだけ・必須）</param>
+public sealed record AxisLevel(
+    string Id,
+    string Name,
+    IReadOnlyList<LevelTarget> Targets,
+    LevelReason? NotCreated = null
+);
+
 /// <summary>領域の標準の軸の 1 つ</summary>
 /// <param name="Id">軸の Id（領域の中で一意・小文字とハイフン）</param>
 /// <param name="Name">軸の名前</param>
 /// <param name="Question">修正のたびに答える問い（どんな隣の場合があるか）</param>
+/// <param name="Levels">水準（交差させる答えは、どの水準も入れるか入れないかのちょうど一方にする）</param>
 /// <param name="RequiresDeclarationCheck">
 /// 交差させると答えるとき、水準の選び方の点検（直した分岐が読む方言の宣言ごとに、真の方言と偽の方言で答えが変わる水準があるか）を
 /// <see cref="AxisAnswer.Declarations"/> に書かせる軸か
+/// </param>
+/// <param name="LevelsFromTargets">
+/// 範囲の軸か（水準を書かず、領域の範囲の名前〔<see cref="StandardAxisArea.Targets"/>〕をそのまま水準にする。入れる水準は、結び済みなら結びの
+/// 水準が出る方言・実装先に、答えだけなら照らす範囲にあることを照らす）
 /// </param>
 public sealed record StandardAxis(
     string Id,
     string Name,
     string Question,
-    bool RequiresDeclarationCheck = false
+    IReadOnlyList<AxisLevel> Levels,
+    bool RequiresDeclarationCheck = false,
+    bool LevelsFromTargets = false
 );
 
 /// <summary>領域の標準の軸の一覧</summary>
 /// <param name="Id">領域の Id（台帳の項目の <see cref="BranchAxisItem.Area"/> が指す）</param>
 /// <param name="Name">領域の名前</param>
 /// <param name="Axes">軸（台帳の項目は全部に答える）</param>
-public sealed record StandardAxisArea(string Id, string Name, IReadOnlyList<StandardAxis> Axes);
+/// <param name="Targets">
+/// 領域の範囲の名前の全体（方言・実装先・転送。指摘のセルの範囲と答えだけの項目の照らす範囲はこの中から書く。製品の名前との一致は
+/// 呼び出し側が照らす）
+/// </param>
+public sealed record StandardAxisArea(
+    string Id,
+    string Name,
+    IReadOnlyList<StandardAxis> Axes,
+    IReadOnlyList<string> Targets
+);
+
+/// <summary>交差させる答えで入れる水準</summary>
+/// <param name="Level">軸の水準の Id</param>
+/// <param name="ExtraTargets">項目の側で足す照らす先（軸の水準の照らす先に足して照らす）</param>
+public sealed record LevelInclusion(string Level, IReadOnlyList<LevelTarget> ExtraTargets);
+
+/// <summary>交差させる答えで入れない水準と理由</summary>
+/// <param name="Level">軸の水準の Id</param>
+/// <param name="Reason">入れない理由</param>
+public sealed record LevelExclusion(string Level, LevelReason Reason);
+
+/// <summary>台帳の札の対象の表の行（判定役の独立の行・照らす先の名指しに使う）</summary>
+/// <param name="Table">表の名前</param>
+/// <param name="RowId">行 Id</param>
+public sealed record RowRef(string Table, string RowId)
+{
+    /// <inheritdoc/>
+    public override string ToString() => $"{Table} {RowId}";
+}
+
+/// <summary>方言の宣言の軸の、水準の選び方の点検の 1 つ</summary>
+/// <param name="Member">直した分岐が読む方言の宣言（<c>型.メンバー</c>）</param>
+/// <param name="Levels">真の方言と偽の方言で答えが変わる水準</param>
+/// <param name="JudgeReads">
+/// 判定役（静的な規則・網の関係）がこの宣言を読むか（読むなら、判定役が製品と同じ答えを予言して DB なしの網が緑のまま残るので、
+/// 実 DB の行か宣言を読まない独立の写しの行を <see cref="Witness"/> に名指しする）
+/// </param>
+/// <param name="Witness">判定役が宣言を読むときの、実 DB の行か独立の写しの行</param>
+public sealed record DeclarationCheck(
+    string Member,
+    string Levels,
+    bool JudgeReads,
+    RowRef? Witness = null
+);
 
 /// <summary>標準の軸への答え</summary>
 /// <param name="Axis">軸の Id</param>
 /// <param name="Crosses">交差させるか（偽なら関係ない）</param>
-/// <param name="Reason">交差させる水準か、関係ない理由</param>
+/// <param name="Reason">関係ない理由（交差させる答えでは null）</param>
+/// <param name="Included">入れる水準（交差させる答えだけ）</param>
+/// <param name="Excluded">入れない水準と理由（交差させる答えだけ）</param>
+/// <param name="With">
+/// 交差の相手として名指しする生成の表の因子と水準（生成の表の照らす先を照らすとき、入れる水準の因子に足して組にする。相手を名指しした答えの入れる水準は、相手を全部掛けられる生成の表の照らす先でだけ通り、総当たりの形と決まった形の行では通らない）
+/// </param>
 /// <param name="Declarations">
-/// 水準の選び方の点検（<see cref="StandardAxis.RequiresDeclarationCheck"/> の軸で交差させるとき 1 つ以上。
-/// 「宣言のメンバー名：真の方言と偽の方言で答えが変わる水準」の形の文）
+/// 水準の選び方の点検（<see cref="StandardAxis.RequiresDeclarationCheck"/> の軸で交差させるとき 1 つ以上）
 /// </param>
 public sealed record AxisAnswer(
     string Axis,
     bool Crosses,
-    string Reason,
-    IReadOnlyList<string>? Declarations = null
+    string? Reason,
+    IReadOnlyList<LevelInclusion> Included,
+    IReadOnlyList<LevelExclusion> Excluded,
+    IReadOnlyList<LevelRef> With,
+    IReadOnlyList<DeclarationCheck> Declarations
 )
 {
-    /// <summary>交差させる</summary>
+    /// <summary>交差させる（軸のどの水準も入れるか入れないかのちょうど一方）</summary>
     /// <param name="axis">軸の Id</param>
-    /// <param name="levels">交差させる水準</param>
+    /// <param name="included">入れる水準</param>
+    /// <param name="excluded">入れない水準と理由</param>
+    /// <param name="with">交差の相手の因子と水準</param>
     /// <param name="declarations">水準の選び方の点検（方言の宣言の軸だけ）</param>
-    public static AxisAnswer Cross(string axis, string levels, params string[] declarations) =>
-        new(axis, true, levels, declarations);
+    public static AxisAnswer Cross(
+        string axis,
+        IReadOnlyList<LevelInclusion> included,
+        IReadOnlyList<LevelExclusion> excluded,
+        IReadOnlyList<LevelRef>? with = null,
+        IReadOnlyList<DeclarationCheck>? declarations = null
+    ) => new(axis, true, null, included, excluded, with ?? [], declarations ?? []);
 
     /// <summary>関係ない</summary>
     /// <param name="axis">軸の Id</param>
     /// <param name="reason">関係ない理由</param>
-    public static AxisAnswer Irrelevant(string axis, string reason) => new(axis, false, reason);
+    public static AxisAnswer Irrelevant(string axis, string reason) =>
+        new(axis, false, reason, [], [], [], []);
+
+    /// <summary>
+    /// 範囲の軸に交差させる（入れる・入れない水準は書かない。結び済みは結びの水準が出る方言・実装先と
+    /// <see cref="BranchBinding.AbsentTargets"/>、答えだけは <see cref="BranchAxisItem.Range"/> と
+    /// <see cref="BranchAxisItem.RangeExclusions"/> から導く）
+    /// </summary>
+    /// <param name="axis">軸の Id</param>
+    /// <param name="declarations">水準の選び方の点検（方言の宣言の軸だけ）</param>
+    public static AxisAnswer Range(string axis, params DeclarationCheck[] declarations) =>
+        new(axis, true, null, [], [], [], declarations);
 }
+
+/// <summary>答えだけの項目の照らす範囲に入れない方言・実装先（領域の範囲の名前 − 照らす範囲の名前ごと）</summary>
+/// <param name="Target">方言・実装先の名前</param>
+/// <param name="Reason">入れない理由（Accepted / Pending。Pending は区切り必須）</param>
+/// <param name="Basis">根拠（空でよい。書くならリポジトリの根からの相対パスと「見出し」か、宣言のメンバー名 <c>型.メンバー</c>）</param>
+public sealed record RangeExclusion(string Target, LevelReason Reason, string? Basis = null);
 
 /// <summary>台帳の項目の状態</summary>
 public enum BranchAxisStatus
@@ -66,6 +294,12 @@ public enum BranchAxisStatus
 
     /// <summary>結び済み・修正済み（指摘のセルが必ず含む行にあり、観測され、分岐に入った証拠が出る）</summary>
     BoundFixed,
+
+    /// <summary>
+    /// 答えだけ（低の指摘・過去の修正。判定役・結び・証拠を持たず、交差させる軸を水準で答え、照らす範囲〔<see cref="BranchAxisItem.Range"/>〕で
+    /// 入れる水準を照らす）
+    /// </summary>
+    AnswerOnly,
 }
 
 /// <summary>予定の項目の結び（文で持つ）</summary>
@@ -110,7 +344,8 @@ public sealed record BranchBinding(
 /// <param name="Plan">予定の結び（予定の項目だけ）</param>
 /// <param name="Binding">結び済みの結び（結び済みの項目だけ）</param>
 /// <param name="Judge">
-/// 判定役（結び済みの項目は CLAUDE.md の「ガード：」と同じ書き方＝地図の名前・テストの名前。予定の項目は文。修正済みは必須）
+/// 判定役（結び済みの項目は CLAUDE.md の「ガード：」と同じ書き方＝地図の名前・テストの名前。予定の項目は文。修正済みは必須。
+/// 答えだけの項目は求めない）
 /// </param>
 /// <param name="Answers">標準の軸への答え（領域の全部の軸にちょうど 1 つ）</param>
 /// <param name="FixedIn">直す区切り（予定と結び済み・未修正）</param>
@@ -124,7 +359,50 @@ public sealed record BranchAxisItem(
     string Judge,
     IReadOnlyList<AxisAnswer> Answers,
     string? FixedIn
-);
+)
+{
+    /// <summary>
+    /// 答えだけの項目の照らす範囲（方言・実装先。領域の範囲の名前から書き、指摘のセルの範囲の代わりに入れる水準を照らす）
+    /// </summary>
+    public IReadOnlyList<string> Range { get; init; } = [];
+
+    /// <summary>
+    /// 答えだけの項目の照らす範囲に入れない方言・実装先と理由（領域の範囲の名前 − <see cref="Range"/> の名前ごとにちょうど 1 つ。
+    /// 範囲の軸の入れない水準になる）
+    /// </summary>
+    public IReadOnlyList<RangeExclusion> RangeExclusions { get; init; } = [];
+
+    /// <summary>入れる水準を照らす範囲（結び済みは指摘のセルの範囲・答えだけは照らす範囲・予定は無い）</summary>
+    public IReadOnlyList<string> CheckedTargets =>
+        Status switch
+        {
+            BranchAxisStatus.BoundFixed or BranchAxisStatus.BoundUnfixed => Binding?.CellTargets
+                ?? [],
+            BranchAxisStatus.AnswerOnly => Range ?? [],
+            _ => [],
+        };
+}
+
+/// <summary>軸の水準の Pending（項目の答えの入れない水準か、軸の水準の照らす先が無い理由）</summary>
+/// <param name="Item">項目の Id（軸の定義の Pending は null）</param>
+/// <param name="Area">領域の Id</param>
+/// <param name="Axis">軸の Id</param>
+/// <param name="Level">水準の Id</param>
+/// <param name="Slice">後の区切り</param>
+/// <param name="Reason">理由</param>
+public sealed record AxisLevelPending(
+    string? Item,
+    string Area,
+    string Axis,
+    string Level,
+    string Slice,
+    string Reason
+)
+{
+    /// <inheritdoc/>
+    public override string ToString() =>
+        $"{Item ?? "(軸の定義)"} {Area}/{Axis}/{Level} → {Slice}：{Reason}";
+}
 
 /// <summary>
 /// 分岐の軸の台帳の照合（構造・状態・標準の軸への答え・根拠の形）。宣言は純粋なデータで、生成の表に依る照合（証拠・セルの観測・
@@ -214,6 +492,31 @@ public static class BranchAxisLedgerChecks
                         $"領域 {area.Id} の軸 {axis.Id} の Id・名前・問いが整っていない"
                     )
             );
+
+            foreach (var axis in area.Axes.Where(axis => axis is not null))
+            {
+                problems.AddRange(
+                    LevelDefinitionProblems(axis)
+                        .Select(problem => $"領域 {area.Id} の軸 {axis.Id}: {problem}")
+                );
+            }
+
+            if (
+                area.Targets is null
+                || area.Targets.Count == 0
+                || area.Targets.Any(string.IsNullOrWhiteSpace)
+            )
+            {
+                problems.Add($"領域 {area.Id} に範囲の名前（方言・実装先・転送）が無い");
+            }
+            else
+            {
+                problems.AddRange(
+                    area.Targets.GroupBy(target => target, StringComparer.Ordinal)
+                        .Where(group => group.Count() > 1)
+                        .Select(group => $"領域 {area.Id} の範囲の名前 {group.Key} が重複している")
+                );
+            }
         }
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -253,9 +556,347 @@ public static class BranchAxisLedgerChecks
             problems.AddRange(
                 AnswerProblems(item, itemArea).Select(problem => $"{name}: {problem}")
             );
+            problems.AddRange(
+                RangeProblems(item, itemArea).Select(problem => $"{name}: {problem}")
+            );
         }
 
         return problems;
+    }
+
+    /// <summary>
+    /// 軸の水準の Pending（軸の定義の照らす先が無い Pending と、項目の答えの入れない Pending）を並べる（台帳のテストが毎回出力に書く）
+    /// </summary>
+    /// <param name="items">台帳の項目</param>
+    /// <param name="areas">領域の標準の軸の一覧</param>
+    public static IReadOnlyList<AxisLevelPending> Pendings(
+        IReadOnlyList<BranchAxisItem> items,
+        IReadOnlyList<StandardAxisArea> areas
+    )
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(areas);
+
+        var definitions = areas.SelectMany(area =>
+            area.Axes.SelectMany(axis =>
+                axis.Levels.Where(level => level.NotCreated?.Kind == LevelReasonKind.Pending)
+                    .Select(level => new AxisLevelPending(
+                        null,
+                        area.Id,
+                        axis.Id,
+                        level.Id,
+                        level.NotCreated!.Slice ?? "",
+                        level.NotCreated.Reason
+                    ))
+            )
+        );
+        var answers = items
+            .Where(item => item?.Answers is not null)
+            .SelectMany(item =>
+                item.Answers.Where(answer => answer is not null && answer.Crosses)
+                    .SelectMany(answer =>
+                        (answer.Excluded ?? [])
+                            .Where(excluded => excluded?.Reason?.Kind == LevelReasonKind.Pending)
+                            .Select(excluded => new AxisLevelPending(
+                                item.Id,
+                                item.Area,
+                                answer.Axis,
+                                excluded.Level,
+                                excluded.Reason.Slice ?? "",
+                                excluded.Reason.Reason
+                            ))
+                    )
+            );
+        var areaById = areas
+            .Where(area => area?.Id is not null)
+            .GroupBy(area => area.Id, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        var ranges = items
+            .Where(item =>
+                item?.Status == BranchAxisStatus.AnswerOnly && areaById.ContainsKey(item.Area ?? "")
+            )
+            .SelectMany(item =>
+                (item.RangeExclusions ?? [])
+                    .Where(excluded => excluded?.Reason?.Kind == LevelReasonKind.Pending)
+                    .Select(excluded => new AxisLevelPending(
+                        item.Id,
+                        item.Area,
+                        RangeAxesName(areaById[item.Area]),
+                        excluded.Target,
+                        excluded.Reason.Slice ?? "",
+                        excluded.Reason.Reason
+                    ))
+            );
+
+        return [.. definitions, .. answers, .. ranges];
+    }
+
+    /// <summary>領域の範囲の軸の Id を並べた名前（答えだけの項目の照らす範囲の Pending の軸の欄）</summary>
+    private static string RangeAxesName(StandardAxisArea area) =>
+        string.Join(
+            "・",
+            (area.Axes ?? []).Where(axis => axis?.LevelsFromTargets == true).Select(axis => axis.Id)
+        )
+            is { Length: > 0 } name
+            ? name
+            : "(範囲)";
+
+    /// <summary>
+    /// 項目の入れる水準と、その照らす先（軸の水準の照らす先と項目の側で足した照らす先）を並べる。照らす先の照合（範囲で作る・流すか）は
+    /// 生成の表・行を知る呼び出し側が行う
+    /// </summary>
+    /// <param name="item">台帳の項目</param>
+    /// <param name="area">項目の領域</param>
+    public static IEnumerable<(
+        AxisAnswer Answer,
+        AxisLevel Level,
+        IReadOnlyList<LevelTarget> Targets
+    )> IncludedLevels(BranchAxisItem item, StandardAxisArea area)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(area);
+
+        foreach (var answer in (item.Answers ?? []).Where(answer => answer?.Crosses == true))
+        {
+            var axis = area.Axes.FirstOrDefault(axis =>
+                string.Equals(axis.Id, answer.Axis, StringComparison.Ordinal)
+            );
+
+            if (axis is null)
+            {
+                continue;
+            }
+
+            foreach (var included in answer.Included ?? [])
+            {
+                var level = LevelsOf(axis, area)
+                    .FirstOrDefault(level =>
+                        string.Equals(level.Id, included?.Level, StringComparison.Ordinal)
+                    );
+
+                if (level is null)
+                {
+                    continue;
+                }
+
+                yield return (
+                    answer,
+                    level,
+                    [.. level.Targets ?? [], .. included!.ExtraTargets ?? []]
+                );
+            }
+        }
+    }
+
+    /// <summary>軸の水準（範囲の軸は領域の範囲の名前を、照らす先を持たない水準として作る）</summary>
+    /// <param name="axis">軸</param>
+    /// <param name="area">軸の領域</param>
+    public static IReadOnlyList<AxisLevel> LevelsOf(StandardAxis axis, StandardAxisArea area)
+    {
+        ArgumentNullException.ThrowIfNull(axis);
+        ArgumentNullException.ThrowIfNull(area);
+
+        return axis.LevelsFromTargets
+            ? [.. (area.Targets ?? []).Select(target => new AxisLevel(target, target, []))]
+            : axis.Levels ?? [];
+    }
+
+    private static IEnumerable<string> LevelDefinitionProblems(StandardAxis axis)
+    {
+        if (axis.LevelsFromTargets)
+        {
+            if (axis.Levels is { Count: > 0 })
+            {
+                yield return "範囲の軸が水準を書いている（水準は領域の範囲の名前から作る）";
+            }
+
+            yield break;
+        }
+
+        if (axis.Levels is null || axis.Levels.Count == 0)
+        {
+            yield return "水準が無い（交差させる答えは水準で書く）";
+            yield break;
+        }
+
+        foreach (
+            var duplicate in axis
+                .Levels.Where(level => level is not null)
+                .GroupBy(level => level.Id, StringComparer.Ordinal)
+                .Where(group => group.Count() > 1)
+        )
+        {
+            yield return $"水準 {duplicate.Key} が重複している";
+        }
+
+        foreach (var level in axis.Levels)
+        {
+            if (level is null || !IdPattern.IsMatch(level.Id ?? ""))
+            {
+                yield return $"水準の Id の形でない {level?.Id}";
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(level.Name))
+            {
+                yield return $"水準 {level.Id} の名前が空";
+            }
+
+            var targets = level.Targets ?? [];
+
+            if (targets.Count == 0 && level.NotCreated is null)
+            {
+                yield return $"水準 {level.Id} に照らす先も作らない理由も無い";
+            }
+
+            if (targets.Count > 0 && level.NotCreated is not null)
+            {
+                yield return $"水準 {level.Id} が照らす先と作らない理由の両方を持つ（ちょうど一方にする）";
+            }
+
+            foreach (var problem in targets.SelectMany(TargetProblems))
+            {
+                yield return $"水準 {level.Id}: {problem}";
+            }
+
+            foreach (var problem in level.NotCreated?.Problems() ?? [])
+            {
+                yield return $"水準 {level.Id} の作らない理由: {problem}";
+            }
+        }
+    }
+
+    private static IEnumerable<string> TargetProblems(LevelTarget? target)
+    {
+        if (target is null || !Enum.IsDefined(target.Kind))
+        {
+            yield return "照らす先の種類が無い";
+            yield break;
+        }
+
+        if (string.IsNullOrWhiteSpace(target.Source) || string.IsNullOrWhiteSpace(target.Name))
+        {
+            yield return $"照らす先 {target} の出どころか名前が空";
+        }
+
+        if (
+            target.Kind is LevelTargetKind.Generated or LevelTargetKind.Fuzz
+            && !EnginePartPattern.IsMatch(target.Source ?? "")
+        )
+        {
+            yield return $"照らす先 {target} の出どころが台帳の部分の名前の形でない";
+        }
+
+        if ((target.Kind == LevelTargetKind.Generated) == string.IsNullOrWhiteSpace(target.Level))
+        {
+            yield return $"照らす先 {target} の水準は生成の表の照らす先だけが持つ";
+        }
+    }
+
+    private static IEnumerable<string> RangeProblems(BranchAxisItem item, StandardAxisArea area)
+    {
+        if (area.Targets is null)
+        {
+            yield break;
+        }
+
+        var known = area.Targets.ToHashSet(StringComparer.Ordinal);
+
+        if (item.Status == BranchAxisStatus.AnswerOnly)
+        {
+            if (
+                item.Range is null
+                || item.Range.Count == 0
+                || item.Range.Any(string.IsNullOrWhiteSpace)
+            )
+            {
+                yield return "答えだけの項目に照らす範囲（方言・実装先）が無い";
+                yield break;
+            }
+
+            foreach (var target in item.Range.Where(target => !known.Contains(target)))
+            {
+                yield return $"照らす範囲の {target} は領域 {area.Id} の範囲の名前でない";
+            }
+
+            // 範囲の軸の入れない水準＝領域の範囲の名前 − 照らす範囲（名前ごとにちょうど 1 つの理由）
+            var exclusions = item.RangeExclusions ?? [];
+            var excludedNames = exclusions
+                .Where(excluded => excluded is not null)
+                .Select(excluded => excluded.Target ?? "")
+                .ToList();
+
+            foreach (
+                var missing in area.Targets.Where(target =>
+                    !item.Range.Contains(target, StringComparer.Ordinal)
+                    && !excludedNames.Contains(target, StringComparer.Ordinal)
+                )
+            )
+            {
+                yield return $"照らす範囲に入れない {missing} の理由が無い（RangeExclusions に Accepted か Pending の理由を書く）";
+            }
+
+            foreach (
+                var duplicate in excludedNames
+                    .GroupBy(name => name, StringComparer.Ordinal)
+                    .Where(group => group.Count() > 1)
+            )
+            {
+                yield return $"照らす範囲に入れない {duplicate.Key} に 2 回答えている";
+            }
+
+            foreach (var excluded in exclusions)
+            {
+                if (excluded is null || !known.Contains(excluded.Target ?? ""))
+                {
+                    yield return $"照らす範囲に入れない {excluded?.Target} は領域 {area.Id} の範囲の名前でない";
+                    continue;
+                }
+
+                if (item.Range.Contains(excluded.Target, StringComparer.Ordinal))
+                {
+                    yield return $"照らす範囲の {excluded.Target} を入れないとも答えている";
+                }
+
+                if (excluded.Reason is null)
+                {
+                    yield return $"照らす範囲に入れない {excluded.Target} の理由が無い";
+                }
+                else
+                {
+                    foreach (var problem in excluded.Reason.Problems())
+                    {
+                        yield return $"照らす範囲に入れない {excluded.Target} の理由: {problem}";
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(excluded.Basis) && !IsBasisForm(excluded.Basis))
+                {
+                    yield return $"照らす範囲に入れない {excluded.Target} の根拠 {excluded.Basis} が「相対パス「見出し」」か「型.メンバー」の形でない";
+                }
+            }
+        }
+        else
+        {
+            if (item.Range is { Count: > 0 })
+            {
+                yield return "照らす範囲を持てるのは答えだけの項目だけ（結び済みは指摘のセルの範囲で照らす）";
+            }
+
+            if (item.RangeExclusions is { Count: > 0 })
+            {
+                yield return "照らす範囲に入れない理由を持てるのは答えだけの項目だけ（結び済みは AbsentTargets に書く）";
+            }
+        }
+
+        foreach (
+            var target in (item.Binding?.CellTargets ?? []).Where(target =>
+                !string.IsNullOrWhiteSpace(target) && !known.Contains(target)
+            )
+        )
+        {
+            yield return $"指摘のセルの範囲の {target} は領域 {area.Id} の範囲の名前でない";
+        }
     }
 
     /// <summary>結び済みの項目の、水準が出ない方言・実装先の根拠が実在しない問題を並べる</summary>
@@ -269,19 +910,25 @@ public static class BranchAxisLedgerChecks
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(basisExists);
 
+        var bases = items
+            .Where(item => item is not null)
+            .SelectMany(item =>
+                (item.Binding?.AbsentTargets ?? [])
+                    .Where(absent => absent is not null)
+                    .Select(absent => (item.Id, absent.Target, Basis: (string?)absent.Basis))
+                    .Concat(
+                        (item.RangeExclusions ?? [])
+                            .Where(excluded => excluded is not null)
+                            .Select(excluded => (item.Id, excluded.Target, excluded.Basis))
+                    )
+            );
+
         return
         [
-            .. items
-                .Where(item => item?.Binding?.AbsentTargets is not null)
-                .SelectMany(item =>
-                    item.Binding!.AbsentTargets.Where(absent =>
-                            absent is not null
-                            && IsBasisForm(absent.Basis)
-                            && !basisExists(absent.Basis)
-                        )
-                        .Select(absent =>
-                            $"項目 {item.Id}: {absent.Target} の根拠 {absent.Basis} が実在しない"
-                        )
+            .. bases
+                .Where(entry => IsBasisForm(entry.Basis) && !basisExists(entry.Basis!))
+                .Select(entry =>
+                    $"項目 {entry.Id}: {entry.Target} の根拠 {entry.Basis} が実在しない"
                 ),
         ];
     }
@@ -335,6 +982,26 @@ public static class BranchAxisLedgerChecks
         if (!Enum.IsDefined(item.Status))
         {
             yield return $"知らない状態 {item.Status}";
+            yield break;
+        }
+
+        if (item.Status == BranchAxisStatus.AnswerOnly)
+        {
+            if (item.Plan is not null || item.Binding is not null)
+            {
+                yield return "答えだけの項目が結び（予定の結びか結び済みの結び）を持つ（結ぶなら状態を予定か結び済みにする）";
+            }
+
+            if (!string.IsNullOrWhiteSpace(item.Judge))
+            {
+                yield return "答えだけの項目が判定役を持つ（判定役を持つなら結び済みにする）";
+            }
+
+            if (item.FixedIn is not null)
+            {
+                yield return "答えだけの項目が直す区切りを持つ（後で入れる水準は答えの Pending に区切りを書く）";
+            }
+
             yield break;
         }
 
@@ -517,28 +1184,199 @@ public static class BranchAxisLedgerChecks
                 continue;
             }
 
-            if (string.IsNullOrWhiteSpace(answer.Reason))
+            if (!answer.Crosses)
             {
-                yield return answer.Crosses
-                    ? $"軸 {axis.Id} の交差させる水準が空"
-                    : $"軸 {axis.Id} の関係ない理由が空";
+                if (string.IsNullOrWhiteSpace(answer.Reason))
+                {
+                    yield return $"軸 {axis.Id} の関係ない理由が空";
+                }
+                else if (FactorInventoryGuard.IsVagueReason(answer.Reason.Trim()))
+                {
+                    yield return $"軸 {axis.Id} の関係ない理由が具体的でない（{answer.Reason}）";
+                }
+
+                if (
+                    answer.Included is { Count: > 0 }
+                    || answer.Excluded is { Count: > 0 }
+                    || answer.With is { Count: > 0 }
+                    || answer.Declarations is { Count: > 0 }
+                )
+                {
+                    yield return $"軸 {axis.Id} に関係ないと答えたのに水準・交差の相手・点検を持つ";
+                }
+
+                continue;
             }
-            else if (!answer.Crosses && FactorInventoryGuard.IsVagueReason(answer.Reason.Trim()))
+
+            foreach (var problem in CrossingProblems(axis, LevelsOf(axis, area), answer))
             {
-                yield return $"軸 {axis.Id} の関係ない理由が具体的でない（{answer.Reason}）";
+                yield return $"軸 {axis.Id}: {problem}";
+            }
+        }
+    }
+
+    /// <summary>水準で答える軸の、入れる・入れない水準の問題（ちょうど一方・入れない理由の形・交差の相手の形）</summary>
+    private static IEnumerable<string> LevelAnswerProblems(
+        IReadOnlyList<AxisLevel> axisLevels,
+        IReadOnlySet<string> levels,
+        IReadOnlyList<string> included,
+        IReadOnlyList<string> excluded,
+        AxisAnswer answer
+    )
+    {
+        // 入れる水準が 0 の交差は、入れない水準のどれかが Pending のとき（後の区切りで水準を作る）だけ許す
+        if (
+            included.Count == 0
+            && !(answer.Excluded ?? []).Any(exclusion =>
+                exclusion?.Reason?.Kind == LevelReasonKind.Pending
+            )
+        )
+        {
+            yield return "交差させると答えたのに入れる水準が無い（どれも入れないなら関係ない理由を書く。後の区切りで水準を作るなら、入れない水準を Pending にする）";
+        }
+
+        foreach (var unknown in included.Concat(excluded).Where(level => !levels.Contains(level)))
+        {
+            yield return $"軸に無い水準 {unknown} に答えている";
+        }
+
+        foreach (
+            var duplicate in included
+                .Concat(excluded)
+                .GroupBy(level => level, StringComparer.Ordinal)
+                .Where(group => group.Count() > 1)
+        )
+        {
+            yield return included.Contains(duplicate.Key) && excluded.Contains(duplicate.Key)
+                ? $"水準 {duplicate.Key} を入れるとも入れないとも答えている"
+                : $"水準 {duplicate.Key} に 2 回答えている";
+        }
+
+        foreach (
+            var missing in axisLevels.Where(level =>
+                level?.Id is not null
+                && !included.Contains(level.Id)
+                && !excluded.Contains(level.Id)
+            )
+        )
+        {
+            yield return $"水準 {missing.Id}（{missing.Name}）を入れるとも入れないとも答えていない（入れるか、入れない理由を書く）";
+        }
+
+        foreach (var inclusion in answer.Included ?? [])
+        {
+            foreach (var problem in (inclusion?.ExtraTargets ?? []).SelectMany(TargetProblems))
+            {
+                yield return $"水準 {inclusion!.Level} の項目の側の照らす先: {problem}";
+            }
+        }
+
+        foreach (var exclusion in answer.Excluded ?? [])
+        {
+            if (exclusion?.Reason is null)
+            {
+                yield return $"水準 {exclusion?.Level} の入れない理由が無い";
+                continue;
+            }
+
+            foreach (var problem in exclusion.Reason.Problems())
+            {
+                yield return $"水準 {exclusion.Level} の入れない理由: {problem}";
+            }
+        }
+
+        foreach (
+            var pair in (answer.With ?? []).Where(pair =>
+                string.IsNullOrWhiteSpace(pair?.Factor) || string.IsNullOrWhiteSpace(pair.Level)
+            )
+        )
+        {
+            yield return "交差の相手に空の因子か水準がある";
+        }
+    }
+
+    /// <summary>
+    /// 交差させる答えの問題：軸のどの水準も入れるか入れないかのちょうど一方・入れない理由の形・交差の相手の形・水準の選び方の点検
+    /// </summary>
+    private static IEnumerable<string> CrossingProblems(
+        StandardAxis axis,
+        IReadOnlyList<AxisLevel> axisLevels,
+        AxisAnswer answer
+    )
+    {
+        var levels = axisLevels
+            .Where(level => level?.Id is not null)
+            .Select(level => level.Id)
+            .ToHashSet(StringComparer.Ordinal);
+        var included = (answer.Included ?? []).Select(inclusion => inclusion?.Level ?? "").ToList();
+        var excluded = (answer.Excluded ?? []).Select(exclusion => exclusion?.Level ?? "").ToList();
+
+        if (!string.IsNullOrWhiteSpace(answer.Reason))
+        {
+            yield return "交差させる答えが自由文の理由を持つ（水準を入れるか入れないかで答える）";
+        }
+
+        if (axis.LevelsFromTargets)
+        {
+            if (included.Count > 0 || excluded.Count > 0 || answer.With is { Count: > 0 })
+            {
+                yield return "範囲の軸の水準を項目に書いている（結び済みは結びの水準が出る方言・実装先と AbsentTargets から、答えだけは Range と RangeExclusions から導く）";
+            }
+        }
+        else
+        {
+            foreach (
+                var problem in LevelAnswerProblems(axisLevels, levels, included, excluded, answer)
+            )
+            {
+                yield return problem;
+            }
+        }
+
+        var declarations = answer.Declarations ?? [];
+
+        if (axis.RequiresDeclarationCheck && declarations.Count == 0)
+        {
+            yield return "交差させると答えたのに、水準の選び方の点検（読む方言の宣言ごとに真と偽の方言で答えが変わる水準）が無い";
+        }
+
+        if (!axis.RequiresDeclarationCheck && declarations.Count > 0)
+        {
+            yield return "水準の選び方の点検は方言の宣言の軸だけが持つ";
+        }
+
+        foreach (var declaration in declarations)
+        {
+            if (declaration is null || !MemberBasisPattern.IsMatch(declaration.Member ?? ""))
+            {
+                yield return $"水準の選び方の点検の宣言 {declaration?.Member} が「型.メンバー」の形でない";
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(declaration.Levels))
+            {
+                yield return $"{declaration.Member} の点検に、真と偽の方言で答えが変わる水準が無い";
+            }
+
+            if (declaration.JudgeReads && declaration.Witness is null)
+            {
+                yield return $"{declaration.Member} を判定役が読むのに、実 DB の行か独立の写しの行を名指ししていない";
             }
 
             if (
-                axis.RequiresDeclarationCheck
-                && answer.Crosses
+                declaration.Witness is { } witness
                 && (
-                    answer.Declarations is null
-                    || answer.Declarations.Count == 0
-                    || answer.Declarations.Any(string.IsNullOrWhiteSpace)
+                    string.IsNullOrWhiteSpace(witness.Table)
+                    || string.IsNullOrWhiteSpace(witness.RowId)
                 )
             )
             {
-                yield return $"軸 {axis.Id} に交差させると答えたのに、水準の選び方の点検（読む方言の宣言ごとに真と偽の方言で答えが変わる水準）が無い";
+                yield return $"{declaration.Member} の点検の行の表か行 Id が空";
+            }
+
+            if (!declaration.JudgeReads && declaration.Witness is not null)
+            {
+                yield return $"{declaration.Member} を判定役が読まないのに行を名指ししている（読むなら JudgeReads を真にする）";
             }
         }
     }

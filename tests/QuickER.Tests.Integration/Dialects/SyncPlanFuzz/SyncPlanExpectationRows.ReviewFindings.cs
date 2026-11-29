@@ -9,11 +9,11 @@ using X = QuickER.Tests.Integration.Dialects.SyncPlanFuzz.RealCrossDialectScenar
 namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
-/// 低の指摘の受け入れの行（3 回目の効果測定の PB1・PC1・PC6・PD1・PE4。分岐の軸の台帳に載せない低の指摘を、指摘の形で固定する）
+/// 3 回目の効果測定の低の指摘（PB1・PC1・PC6・PD1・PE4）を直した行。札は分岐の軸の台帳の答えだけの項目（pb1・pc1・pc6・pd1・pe4）を名指しする
 /// </summary>
 internal static partial class SyncPlanExpectationRows
 {
-    /// <summary>低の指摘の札の記録の名前</summary>
+    /// <summary>3 回目の効果測定の記録の名前（文書の特性の固定の札の理由に書く）</summary>
     private const string Measure3Record = "review-measure3";
 
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> ReviewFindingRows() =>
@@ -50,10 +50,7 @@ internal static partial class SyncPlanExpectationRows
             s.Unique("pb1_s", "uq_pb1", "v");
         }
 
-        var tag = RowTag.Reason(
-            RowTagKind.ReviewFinding,
-            $"PB1（{Measure3Record} v4）：主キーが暗黙に外す一意制約を残る制約に数えない。軸（方言の宣言 SupportsUniqueConstraintOnPrimaryKey・名前の範囲）は行が全 5 方言の能力で受け、水準の表は名前の重なりの規則を持たない"
-        );
+        var tag = RowTag.Ledger("pb1");
 
         yield return Row(
                 "plan-name-collision-unique-named-like-unique-replaced-by-pk-pk-change-and-add",
@@ -187,12 +184,7 @@ internal static partial class SyncPlanExpectationRows
                         d => d.Sections.Exact(PairSetDelimiterNonTransactionalSections)
                     )
             )
-            .Tagged(
-                RowTag.Reason(
-                    RowTagKind.ReviewFinding,
-                    $"PD1（{Measure3Record} v5）：外部キーの列の組の集合のキーのつなぎ方。軸（方言の宣言 TransactionalDdl）は行が全 5 方言の能力で受け、区切り文字を含む名前は名前の総当たりの領域で水準の表に無い"
-                )
-            );
+            .Tagged(RowTag.Ledger("pd1"));
 
     /// <summary>PD1 の行の暗黙コミットの方言のセクション（外部キーの付け直しが先・列の組を変えた作り直しが後ろ）</summary>
     private static string[] PairSetDelimiterNonTransactionalSections =>
@@ -241,10 +233,7 @@ internal static partial class SyncPlanExpectationRows
             )
             .Tagged(
                 RowTag
-                    .Reason(
-                        RowTagKind.ReviewFinding,
-                        $"PE4（{Measure3Record} v5）：警告の Detail の形。軸（名前の範囲＝方言の宣言 ConstraintNameScope）は行の方言の組で受け、水準の表は同じ名前の外部キーを作らない"
-                    )
+                    .Ledger("pe4")
                     .Except(
                         DialectNames.SqlServer,
                         "外部キーの名前がスキーマで一意で、別の表に同じ名前の外部キーを持てない（ConstraintNameScope）"
@@ -298,7 +287,7 @@ internal static partial class SyncPlanExpectationRows
                         e.Probe("view").Exact("0");
                     })
             )
-            .Tagged(SqliteOnlyReviewFinding("PC1", "表ごとの判定を計画全体の結果と突き合わせる"));
+            .Tagged(SqliteOnlyLedger("pc1"));
 
     /// <summary>
     /// PC6：取込が捨てた物のある表 2 つが参照する親の表の削除は、守る表を両方とも名指しして外す（守る表ごとに 1 件）
@@ -337,12 +326,7 @@ internal static partial class SyncPlanExpectationRows
                         e.Unchanged();
                     })
             )
-            .Tagged(
-                SqliteOnlyReviewFinding(
-                    "PC6",
-                    "端を消す守る表を全部名指しする（守る表ごとに 1 件）"
-                )
-            );
+            .Tagged(SqliteOnlyLedger("pc6"));
 
     /// <summary>
     /// PC6：取込が捨てた物のある表 2 つが参照する親の列の削除も、守る表を両方とも名指しして外す（列の削除の腕）
@@ -382,17 +366,12 @@ internal static partial class SyncPlanExpectationRows
                         e.Unchanged();
                     })
             )
-            .Tagged(
-                SqliteOnlyReviewFinding("PC6", "端の列を消す守る表を全部名指しする（列の削除の腕）")
-            );
+            .Tagged(SqliteOnlyLedger("pc6"));
 
-    /// <summary>SQLite だけの判定を直した低の指摘の札（ほかの 4 方言は判定を持たないので外す）</summary>
-    private static RowTag SqliteOnlyReviewFinding(string finding, string what) =>
+    /// <summary>SQLite だけの判定を直した指摘の台帳の札（ほかの 4 方言は判定を持たないので外す）</summary>
+    private static RowTag SqliteOnlyLedger(string itemId) =>
         RowTag
-            .Reason(
-                RowTagKind.ReviewFinding,
-                $"{finding}（{Measure3Record} v5）：{what}。軸（方言）は SQLite だけが持つ判定で、ほかの方言の行は作れない"
-            )
+            .Ledger(itemId)
             .Except(
                 DialectNames.SqlServer,
                 "判定（ビュー・トリガー・索引の判定器と作り直さない表）はテーブル再構築の方言（SQLite）だけが持つ"

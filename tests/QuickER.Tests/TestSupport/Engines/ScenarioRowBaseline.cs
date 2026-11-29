@@ -53,6 +53,17 @@ public sealed record RowTag(RowTagKind Kind, string Text)
     /// <summary>行を流さない方言・実装先と理由（同期の期待の行の「新しい行は全実方言」の規則が読む）</summary>
     public IReadOnlyList<TargetExclusion> Excluded { get; init; } = [];
 
+    /// <summary>
+    /// 対照の札（<see cref="RowTagKind.ExistingLevelControl"/>）が照らす既存の行 Id か水準（<c>因子=水準</c>）。同じ表に実在する Id を書く
+    /// </summary>
+    public string? ControlOf { get; init; }
+
+    /// <summary>既存の水準の対照の札</summary>
+    /// <param name="controlOf">照らす既存の行 Id か水準（<c>因子=水準</c>・同じ表の Id）</param>
+    /// <param name="reason">理由</param>
+    public static RowTag Control(string controlOf, string reason) =>
+        new(RowTagKind.ExistingLevelControl, reason) { ControlOf = controlOf };
+
     /// <summary>台帳の項目の札</summary>
     /// <param name="itemId">台帳の項目の Id</param>
     public static RowTag Ledger(string itemId) => new(RowTagKind.Ledger, itemId);
@@ -93,6 +104,15 @@ public sealed record RowTag(RowTagKind Kind, string Text)
         else if (Kind == RowTagKind.ReviewFinding && !ReviewFindingReason.IsMatch(Text.Trim()))
         {
             yield return $"レビューの指摘の札の理由が「指摘の番号（記録）：軸を水準で交差させない理由」の形でない（{Text}）";
+        }
+
+        if (Kind == RowTagKind.ExistingLevelControl && string.IsNullOrWhiteSpace(ControlOf))
+        {
+            yield return "対照の札に照らす既存の行 Id か水準（ControlOf）が無い（RowTag.Control で書く）";
+        }
+        else if (Kind != RowTagKind.ExistingLevelControl && ControlOf is not null)
+        {
+            yield return "照らす行（ControlOf）を持てるのは対照の札だけ";
         }
 
         foreach (var exclusion in Excluded)
@@ -353,6 +373,23 @@ public static class ScenarioRowBaseline
 
             var recordedSet = recorded.ToHashSet(StringComparer.Ordinal);
             var current = table.Entries.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
+
+            // 対照の札が名指す行・水準は同じ表に実在する（写しの有無を問わない。自分自身は照らせない）
+            foreach (
+                var entry in table.Entries.Where(entry =>
+                    entry.Tag?.Kind == RowTagKind.ExistingLevelControl
+                    && !string.IsNullOrWhiteSpace(entry.Tag.ControlOf)
+                    && (
+                        !current.Contains(entry.Tag.ControlOf)
+                        || string.Equals(entry.Tag.ControlOf, entry.Id, StringComparison.Ordinal)
+                    )
+                )
+            )
+            {
+                problems.Add(
+                    $"{table.Name}: {entry.Id}: 対照の札が照らす {entry.Tag!.ControlOf} は同じ表のほかの Id でない"
+                );
+            }
             kept[table.Name] = [.. recorded.Where(current.Contains).Order(StringComparer.Ordinal)];
 
             foreach (var entry in table.Entries.Where(entry => !recordedSet.Contains(entry.Id)))
@@ -370,6 +407,14 @@ public static class ScenarioRowBaseline
                 problems.AddRange(
                     entry.Tag.Problems().Select(problem => $"{table.Name}: {entry.Id}: {problem}")
                 );
+
+                // 新しい行のレビューの指摘は、分岐の軸の台帳の項目（答えだけでよい）で受ける（写しにある古い行は対象の外）
+                if (entry.Tag.Kind == RowTagKind.ReviewFinding)
+                {
+                    problems.Add(
+                        $"{table.Name}: {entry.Id}: 写しに無い行の札にレビューの指摘（ReviewFinding）は使えない（分岐の軸の台帳の項目を名指しする。低の指摘は答えだけの項目でよい）"
+                    );
+                }
 
                 if (
                     entry.Tag.Kind == RowTagKind.Ledger

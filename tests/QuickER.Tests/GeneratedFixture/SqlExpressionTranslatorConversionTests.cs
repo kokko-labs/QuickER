@@ -160,17 +160,11 @@ public sealed class SqlExpressionTranslatorConversionTests
             Tag = RowTag.Ledger("xt4"),
         };
 
-    /// <summary>3 回目の効果測定の XT2（Equals(object) の型の違う値を常に偽へ畳む）で足した行の札</summary>
-    private static ScenarioRow<ConversionCase> Xt2(
-        ScenarioRow<ConversionCase> row,
-        string reason
-    ) =>
+    /// <summary>3 回目の効果測定の XT2（Equals(object) の型の違う値を常に偽へ畳む）で足した行の札（台帳の答えだけの項目 xt2）</summary>
+    private static ScenarioRow<ConversionCase> Xt2(ScenarioRow<ConversionCase> row) =>
         row with
         {
-            Tag = RowTag.Reason(
-                RowTagKind.ReviewFinding,
-                $"XT2（review-measure3-2026-11-26 v10）：{reason}"
-            ),
+            Tag = RowTag.Ledger("xt2"),
         };
 
     /// <summary>符号だけの変換の折り返しの SQL（SQL Server と SQLite で同じ形）</summary>
@@ -579,6 +573,7 @@ public sealed class SqlExpressionTranslatorConversionTests
                 )
             ),
             // ---- Equals(object)：型の違う値は C# でどの行とも等しくないので常に偽へ畳む ----
+            // 値型の受け手の腕。両方言の翻訳器の形を固定する
             Xt2(
                 Translated(
                     "equals-object-other-type-folds",
@@ -587,9 +582,9 @@ public sealed class SqlExpressionTranslatorConversionTests
                     "1 = 0",
                     "1 = 0",
                     []
-                ),
-                "値型の受け手の腕。両方言の翻訳器の形を固定する"
+                )
             ),
+            // 受け手の箱詰めを外す腕。外さないと受け手が object のまま畳めず等値へ翻訳する
             Xt2(
                 Translated(
                     "equals-object-boxed-receiver-folds",
@@ -598,9 +593,9 @@ public sealed class SqlExpressionTranslatorConversionTests
                     "1 = 0",
                     "1 = 0",
                     []
-                ),
-                "受け手の箱詰めを外す腕。外さないと受け手が object のまま畳めず等値へ翻訳する"
+                )
             ),
+            // 受け手のインターフェイスへの変換を外す腕（object と別の条件の項）
             Xt2(
                 Translated(
                     "equals-object-interface-receiver-folds",
@@ -609,9 +604,9 @@ public sealed class SqlExpressionTranslatorConversionTests
                     "1 = 0",
                     "1 = 0",
                     []
-                ),
-                "受け手のインターフェイスへの変換を外す腕（object と別の条件の項）"
+                )
             ),
+            // 封印の条件の腕。生成の列は値型か封印された型だけなので、手書きの [Column] のプロパティの形をこの表で持つ
             Xt2(
                 Translated(
                     "equals-object-unsealed-receiver-compares",
@@ -620,8 +615,7 @@ public sealed class SqlExpressionTranslatorConversionTests
                     "[Loose] = @p0",
                     "\"Loose\" = @p0",
                     [10L]
-                ),
-                "封印の条件の腕。生成の列は値型か封印された型だけなので、手書きの [Column] のプロパティの形をこの表で持つ"
+                )
             ),
         ];
     }

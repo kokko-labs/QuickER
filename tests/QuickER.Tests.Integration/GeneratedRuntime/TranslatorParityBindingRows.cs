@@ -281,18 +281,8 @@ public static class TranslatorParityBindingRows
         "not-in",
     ];
 
-    /// <summary>台帳の項目の札（区切り a のフェーズ 2 で足した水準と必ず含む行）</summary>
+    /// <summary>台帳の項目の札（区切り a のフェーズ 2・4 で足した水準と必ず含む行。低の指摘は答えだけの項目）</summary>
     private static RowTag Ledger(string itemId) => RowTag.Ledger(itemId);
-
-    /// <summary>低の指摘の札（3 回目の効果測定の記録の指摘。区切り a のフェーズ 4 で足した水準）</summary>
-    private static RowTag Finding(string reason) => RowTag.Reason(RowTagKind.ReviewFinding, reason);
-
-    /// <summary>3 回目の効果測定の記録</summary>
-    private const string Measure3Record = "review-measure3-2026-11-26";
-
-    /// <summary>XT5 の水準（NULL 許容の bool の列と bool の値のプール）の札の理由</summary>
-    private const string Xt5Reason =
-        $"XT5（{Measure3Record} v10）：NULL 許容の bool の列。等値・IN の比べ方 × 値の形の軸で交差させ、順序の比べ方は C# で書けない。.Value の素の述語と並び替えは手書きの述語の表の行が受け持つ";
 
     /// <summary>数値の値のプールのうち、値を変える明示の変換の元の値（縮める変換の形とだけ組む）</summary>
     private static bool IsNarrowingPool(string pool) => NarrowingPool.Names.Contains(pool);
@@ -320,15 +310,46 @@ public static class TranslatorParityBindingRows
         DecimalPool.BeyondColumnRange,
     ];
 
+    /// <summary>値のプールの正本で足した値のプールの水準が対照にする既存の水準（同じ製品の腕を通す前からある水準）</summary>
+    private static string CanonControlOf(string pool) =>
+        $"{ValuePool}="
+        + pool switch
+        {
+            DateTimePool.SmallRangeFirst or DateTimePool.SmallBeforeFirst =>
+                DateTimePool.BeforeSqlDateTimeMin,
+            DateTimePool.SmallRangeLast or DateTimePool.SmallPastLast =>
+                DateTimePool.PastSqlDateTimeMax,
+            DateTimePool.LegacyReadBackFirst
+            or DateTimePool.LegacyWindowAfterReadBack
+            or DateTimePool.LegacyWindowBeforeReadBack
+            or DateTimePool.LegacyOffGridLowBand
+            or DateTimePool.LegacyOffGridHighBand
+            or DateTimePool.SmallRoundsDown
+            or DateTimePool.SmallRoundsUp => DateTimePool.BetweenLegacyReadBacks,
+            DecimalPool.Zero
+            or DecimalPool.Negative
+            or DecimalPool.SmallestUnit
+            or DecimalPool.BeyondPrecision
+            or DecimalPool.FractionBelowOne
+            or DecimalPool.BeyondDoubleFraction
+            or DecimalPool.NearLongMaxFraction => DecimalPool.Fraction,
+            IntegerPool.TypeMin
+            or IntegerPool.BelowTypeMin
+            or IntegerPool.SignBoundary
+            or IntegerPool.UnsignedMax => IntegerPool.BeyondColumnRange,
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(pool),
+                pool,
+                "値のプールの正本の水準でない"
+            ),
+        };
+
     /// <summary>値のプールの正本の決定の名前（札の理由に書く）</summary>
     private const string CanonDecision = "value-pool-canon-phase3-decisions";
 
     /// <summary>値のプールの正本で足した水準の札（既存の水準の対照。理由はどの製品の腕を通すか）</summary>
-    private static RowTag Canon(string reason) =>
-        RowTag.Reason(
-            RowTagKind.ExistingLevelControl,
-            $"値のプールの正本（決定 {CanonDecision}）：{reason}"
-        );
+    private static RowTag Canon(string controlOf, string reason) =>
+        RowTag.Control(controlOf, $"値のプールの正本（決定 {CanonDecision}）：{reason}");
 
     /// <summary>述語の表から移した必ず含む行の札（改名。Id は述語の表の行の Id のまま）</summary>
     private static RowTag MovedFromPredicates(string reason) =>
@@ -433,7 +454,7 @@ public static class TranslatorParityBindingRows
                     ColumnType,
                     [
                         .. DateTimeColumns.Concat(NumericColumns).Select(name => new Level(name)),
-                        new Level(Bit) { Tag = Finding(Xt5Reason) },
+                        new Level(Bit) { Tag = Ledger("xt5") },
                     ],
                     "比べる列の型（述語の表の図の列）"
                 ),
@@ -447,12 +468,14 @@ public static class TranslatorParityBindingRows
                         new Level(UIntCast)
                         {
                             Tag = Canon(
+                                $"{ColumnShape}={NarrowingCast}",
                                 "列の側の符号だけの変換 (uint)。ColumnConversionsSql が SignWrapModulus の 2^32 で CASE の折り返しを書く腕（区切り a の XT4 の直し）"
                             ),
                         },
                         new Level(ULongCast)
                         {
                             Tag = Canon(
+                                $"{ColumnShape}={NarrowingCast}",
                                 "列の側の符号だけの変換 (ulong)。ChangesColumnValue が符号つきから ulong への変換を断る腕（折り返した値が bigint に入らない）"
                             ),
                         },
@@ -480,12 +503,12 @@ public static class TranslatorParityBindingRows
                             .Names.Concat(NumericPools)
                             .Select(name =>
                                 CanonPoolReasons.TryGetValue(name, out var reason)
-                                    ? new Level(name) { Tag = Canon(reason) }
+                                    ? new Level(name) { Tag = Canon(CanonControlOf(name), reason) }
                                     : new Level(name)
                             ),
                         .. CanonNumericPools.Select(name => new Level(name)
                         {
-                            Tag = Canon(CanonPoolReasons[name]),
+                            Tag = Canon(CanonControlOf(name), CanonPoolReasons[name]),
                         }),
                         new Level(DecimalPool.IntegralDecimal) { Tag = Ledger("ha4") },
                         .. NarrowingPool.Names.Select(name => new Level(name)
@@ -494,7 +517,7 @@ public static class TranslatorParityBindingRows
                         }),
                         .. BooleanPool.Names.Select(name => new Level(name)
                         {
-                            Tag = Finding(Xt5Reason),
+                            Tag = Ledger("xt5"),
                         }),
                     ],
                     "値のプールの値（tests/QuickER.Tests/TestSupport/ValuePools の名前）"
@@ -517,18 +540,8 @@ public static class TranslatorParityBindingRows
                         new Level(MethodCall),
                         new Level(Lambda) { Tag = Ledger("ha4") },
                         new Level(NarrowingCast) { Tag = Ledger("xt4") },
-                        new Level(ImplicitChar)
-                        {
-                            Tag = Finding(
-                                $"XB3（{Measure3Record} v10）：整数の列と char の値。値の側の評価が char を int へ広げて束縛する（区切り a の XT4 の直しと同じ腕）。列の型（int・bigint）× 比べ方の軸で交差させ、char のリスト・配列は C# で書けない"
-                            ),
-                        },
-                        new Level(ImmutableArrayShape)
-                        {
-                            Tag = Finding(
-                                $"HA3（{Measure3Record} v7）：値型のコレクション（ImmutableArray）の Contains。SQLite の EF Core 版の整数と decimal の書き換えが値型を IEnumerable へ通さず例外になった。列の型 × 値のプールの軸で交差させ、配列の静的な Contains は既存の配列の水準が受け持つ"
-                            ),
-                        },
+                        new Level(ImplicitChar) { Tag = Ledger("xb3") },
+                        new Level(ImmutableArrayShape) { Tag = Ledger("ha3") },
                     ],
                     "値の側の式の形（捕捉した変数・定数・メソッド呼び出し・ラムダを含む式・値を変える明示の変換・char の暗黙の変換・ImmutableArray の Contains）"
                 ),
@@ -1289,7 +1302,7 @@ public static class TranslatorParityBindingRows
         ),
     ];
 
-    /// <summary>P1 の受け入れの必ず含む行（数の値・日時でない値。札は P1 の指摘）</summary>
+    /// <summary>P1 の受け入れの必ず含む行（数の値・日時でない値。札は台帳の答えだけの項目 p1）</summary>
     private static RequiredRow P1(
         string id,
         string columnType,
@@ -1302,10 +1315,7 @@ public static class TranslatorParityBindingRows
     ) =>
         Tagged(
             id,
-            RowTag.Reason(
-                RowTagKind.ReviewFinding,
-                "P1（value-pool-canon-phase3a-stop）：QuickER 版の SQLite で整数の列と比べる decimal の値が REAL へ丸まって行に重なる。値のプールの水準（below-type-min・beyond-double-fraction・near-long-max-fraction）は網羅の配列でも交差するが、比べ方・値の数・経路の隣の形をこの行でそろえる"
-            ),
+            Ledger("p1"),
             columnType,
             columnShape,
             comparison,
