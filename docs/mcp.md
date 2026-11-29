@@ -72,7 +72,7 @@ The values of an enumeration such as `relationship_type` are not checked at this
 | `add_entity` | `table_name` ✅, `description` | Add a new table (no columns are created). An empty table name, or one that matches an existing table's name ignoring case, is an error |
 | `remove_entity` | `table_name` ✅ | Remove a table, along with its relationships and the named queries defined on it. The result names the removed queries. No tool brings them back, and adding a table with the same name again does not restore them (in the GUI, Undo restores the table and its queries together) |
 | `add_column` | `table_name` ✅, `column_name` ✅, `data_type` ✅, `is_primary_key`, `is_nullable`, `description` | Add a column to a table. [Details](#add_column) |
-| `remove_column` | `table_name` ✅, `column_name` ✅ | Remove a column from a table. A UNIQUE constraint that includes the column is removed together with it (a constraint is never silently narrowed to its remaining columns). Named queries that refer to the column are not changed: the response names each one with what refers to the column, so fix it with `set_query` or remove it with `remove_query` |
+| `remove_column` | `table_name` ✅, `column_name` ✅ | Remove a column from a table. A UNIQUE constraint that includes the column is removed together with it (a constraint is never silently narrowed to its remaining columns). A relationship that uses the column on either end loses all its column pairs, so it creates no foreign key until you recreate it: the response names each such relationship. Named queries that refer to the column are not changed: the response names each one with what refers to the column, so fix it with `set_query` or remove it with `remove_query` |
 | `set_entity_property` | `table_name` ✅, `new_table_name`, `memo`, `description` | Change a table's name, memo, or description (specify at least one). An empty `new_table_name`, or one that matches another table's name ignoring case, is an error; changing only the letter case of the table's own name is allowed. A call that fails changes none of the given properties |
 | `set_column_property` | `table_name` ✅, `column_name` ✅, `description`, `data_type`, `is_nullable` | Change a column's description, data type, or nullability (specify at least one). [Details](#set_column_property) |
 | `add_relationship` | `source_table` ✅, `target_table` ✅, `relationship_type` ✅ (`OneToOne` / `OneToMany` / `ManyToMany`), `source_columns`, `target_columns`, `constraint_name` | Add a foreign key between two tables. [Details](#add_relationship) |
@@ -300,6 +300,10 @@ Have one writing process at a time on a given diagram.
   Both are refused by name and location; neither is repaired, because guessing a value would change what the diagram means.
   A `null` in an optional string such as a description or a memo is read as empty text.
   `get_diagram_summary` still reads a newer-format document, with a warning.
+- **Names cannot contain line breaks or control characters.**
+  A table name, column name, unique constraint name, relationship constraint name, query name or data type that contains a line break or a control character (U+0000 to U+001F, U+007F, U+0085, U+2028, U+2029) is refused before anything changes, and the error names the argument and the characters.
+  The DDL and sync script generators and the C# code generator refuse the same characters, so the tools no longer accept a name that generation refuses later.
+  Descriptions, memos, query conditions and SQL may contain line breaks.
 - **The working folder's settings are not read.**
   `quicker mcp` does not load `appsettings.json` from the folder it is started in (the agent's project, usually) and does not watch it, so a broken or unrelated settings file there does not stop the server.
 - **Design defaults via server instructions.**

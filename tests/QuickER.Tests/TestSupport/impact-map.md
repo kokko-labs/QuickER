@@ -958,6 +958,7 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `rule:schema-name-comparisons` | src/**/*.cs（除外 21 件） |
 | `rule:dialect-name-literals` | src/**/*.cs（除外 1 件） |
 | `rule:schema-qualified-name-dot-splits` | src/**/*.cs（除外 31 件） |
+| `rule:name-control-character-copies` | src/**/*.cs（除外 20 件） |
 | `rule:column-nullability-copies` | src/**/*.cs（除外 21 件） |
 | `rule:numeric-interpolation-culture` | src/**/*.cs（除外 26 件） |
 | `rule:sql-comment-unsanitized-holes` | src/**/*.cs（除外 27 件） |

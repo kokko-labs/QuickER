@@ -427,6 +427,43 @@ internal static partial class SourceRuleProbes
                     ),
                 ]
             ),
+            // C0 の上限と DEL を同じ || に並べた形を、文字・整数・(char) の変換・0x1F の上限・入れ子の括弧でも外側で 1 件だけ拾い、
+            // DEL の無い ||・C0 の上限の無い ||・|| でない比較・正本の呼び出しは拾わない
+            new SourceRuleProbe(
+                "name-control-character-copies-forms",
+                "name-control-character-copies",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        """
+                        using QuickER.Model;
+
+                        internal static class Probe
+                        {
+                            public static bool A(char ch) => ch < ' ' || ch == (char)0x7F;
+
+                            public static bool B(char c) => c < (char)0x20 || c == '\u007F' || c == (char)0x85;
+
+                            public static bool C(int c) => c <= 0x1F || c == 127;
+
+                            public static bool D(char c, bool other) => other || (c < ' ' || c == (char)0x7F);
+
+                            public static bool E(char c) => c < ' ' || c == '\n';
+
+                            public static bool F(int c) => c > 127 || c == 0;
+
+                            public static bool G(char c) => c == (char)0x7F;
+
+                            public static bool H(char c) => NameControlCharacters.IsControlCharacter(c) || char.IsSurrogate(c);
+                        }
+                        """,
+                        "C0 と DEL の判定",
+                        "C0 と DEL の判定",
+                        "C0 と DEL の判定",
+                        "C0 と DEL の判定"
+                    ),
+                ]
+            ),
             // シンボルの規則は、条件コンパイルの外れる分岐の中も変種のコンパイルで読む
             new SourceRuleProbe(
                 "column-nullability-copies-inactive-branch",

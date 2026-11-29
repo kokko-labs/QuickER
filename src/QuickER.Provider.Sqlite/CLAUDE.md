@@ -22,6 +22,7 @@
 ### 外部キーと名前の照合
 
 - 参照先が無い外部キーは `ForeignKeyOutsideScope` で告げる（複合 FK は `id` 単位で 1 件）。
+- 計画の段の判定と作り直しを止める物の判定が名前で引く集合・辞書（表ごとのトリガーの基準・同期の前に作れた索引の名前・壊れる索引の名前の重なりの除き・使える照合順序の名前）は、SQLite の照合の比較器 `SqliteIdentifier.NameComparer`（`NameEquals` と同じ規則）を渡す。`StringComparer.OrdinalIgnoreCase` は ASCII の外の大文字小文字も畳む（`Ä` と `ä`）ので、壊れる 2 つの索引 `ix_Ä`・`ix_ä` を 1 つにまとめる（4 回目の効果測定の 4XS3）。ほかの 3 つは製品の流れでは答えが変わらない（トリガーの基準は同期の前後で同じに共有され、作れなかった索引の表は作り直しを止める物の除外が先に外し、使える照合順序の名前はどれも ASCII）が、同じ規則にそろえる。ガード：期待の行 `realdb-index-names-differing-only-in-non-ascii-case-are-both-named`。
 - SQLite は ASCII の英字しか畳まないので `Äpfel` と `äpfel` が共存する。表の列挙は `ORDER BY name`（BINARY）。
 - `foreign_key_list` の参照先は `REFERENCES` に書いた綴りのまま返る（`REFERENCES ORDERS` は表 `orders`）。外部キーの親と索引の表は、序数一致でなく SQLite と同じ照合（ASCII だけ畳む）で引く（`SqliteSchemaImporter.TryGetTable`）。
   - 序数一致にすると正当な外部キーを落とし、辞書の照合のままだと捨てた表への参照が残った表へ結ばれる。
@@ -129,6 +130,7 @@
   - 大域：sql のある索引のキーの列の照合順序（`pragma_index_xinfo`。列から継いだものも）が、実行器と同じ素の接続の `pragma_collation_list`（組み込みと Microsoft.Data.Sqlite の登録）に無い。その索引の表以外の表を止める（その表自身は古い表を消してから RENAME するので止めない。索引の文に照合順序を書いていれば局所で止まる）。
   - 局所の索引：表と索引の原文を素のメモリの DB に写し、表を置けたのに作れない索引（索引は自分の表しか読まないので、原因は照合順序か関数。照合順序が使えるなら関数）。原文で置けない表（列の COLLATE・CHECK・STORED の生成列が DB の外の照合順序・関数を使う）は名前だけの表で置く（`SqliteReplay`）。置けなかった表の索引を判定から落としていたため、そうした表の照合順序・関数・関数の部分索引の作り直しが名指しなしに巻き戻っていた（XS1）。
   - 局所の生成列：`pragma_table_xinfo` の hidden 2 の列で、`SELECT 列 … LIMIT 0` を準備できないもの。その表の作り直しを全部外す（写しがその列を読むかを確かめないので、その列を消す変更まで外れる。ユーザーが受け入れた保守的な割り切り・docs に明記）。
+- 止める物は取り込んだ表（DB の綴りのまま）と綴りで突き合わせる。取り込まなかった表（ASCII の外の大文字小文字だけ違う双子の捨てた方・仮想表・ドットを含む表・補助の表）の局所の物は返さず（作り直されない）、大域の物は取り込んだ表ごとの局所の物へ広げる（大域の物のまま渡すと、計画は SchemaNames の規則でその表と同じ名前とみなす取り込んだ双子を止めない。局所の物を渡すと止めなくてよい双子を止める＝4 回目の効果測定の 4XS4）。ガード：期待の行 `realdb-external-function-index-on-discarded-case-twin-does-not-block-imported-twin`・`realdb-external-collation-index-on-discarded-case-twin-blocks-imported-twin`。
 - 計画は取込が捨てた物の除外と同じ関数（`SelectionRules.ExcludeRebuildsOfProtectedTables`）で作り直しの項目を外し、`SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition` で表ごとに名指しする（`PlanSelection.CollectRebuildBlockedTables`。Detail は `INDEX 名前 COLLATE 照合順序`・`INDEX 名前 ON 表 COLLATE 照合順序`〔大域〕・`INDEX 名前 FUNCTION`・`GENERATED 列 FUNCTION`）。列の追加・表の削除・新しい表は流す。同じ同期で大域の索引の表を消しても外す（同期スクリプトは表の削除を作り直しより後に置く）。
 - 実行器は変えない（作り直しの失敗は同期を巻き戻すだけで、黙って壊れない）。
 - 壊すと：照合順序の索引が 1 つある DB で、どの表の作り直しを選んだ同期も無関係な変更ごと巻き戻る。判定を索引の文に書いた照合順序に限ると列の COLLATE を継ぐ索引を見落とし、自動の索引を数えると止まらない作り直しを外し、使える照合順序に組み込みを数えないと NOCASE の索引で偽の名指しを出す。

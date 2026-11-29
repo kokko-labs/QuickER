@@ -1,3 +1,5 @@
+using QuickER.Model;
+
 namespace QuickER.Provider;
 
 /// <summary>SQL の <c>--</c> 行コメントへユーザーデータを載せるときのサニタイズを担う</summary>
@@ -14,21 +16,6 @@ namespace QuickER.Provider;
 /// </remarks>
 public static class SqlComment
 {
-    /// <summary>C0 制御文字の上限（この値未満を制御文字とみなす。空白 U+0020 は含まない）</summary>
-    private const char ControlCharacterLimit = ' ';
-
-    /// <summary>DEL（U+007F）。C0 制御文字の範囲外だが表示が壊れるため同じく畳む</summary>
-    private const char Delete = (char)0x7F;
-
-    /// <summary>NEXT LINE（U+0085）。C0 の外側だが C# ・多くの表示系が改行として扱う</summary>
-    private const char NextLine = (char)0x85;
-
-    /// <summary>LINE SEPARATOR（U+2028）</summary>
-    private const char LineSeparator = (char)0x2028;
-
-    /// <summary>PARAGRAPH SEPARATOR（U+2029）</summary>
-    private const char ParagraphSeparator = (char)0x2029;
-
     /// <summary>行コメントへ載せる文字列から改行・制御文字を取り除く（それぞれ空白 1 つへ畳む）</summary>
     /// <remarks>
     /// 改行（CR / LF）に加えて、端末やエディタで表示が壊れる制御文字（U+0000〜U+001F・U+007F）も空白へ畳む。
@@ -55,7 +42,9 @@ public static class SqlComment
             {
                 for (var i = 0; i < source.Length; i++)
                 {
-                    destination[i] = IsControlCharacter(source[i]) ? ' ' : source[i];
+                    destination[i] = NameControlCharacters.IsControlCharacter(source[i])
+                        ? ' '
+                        : source[i];
                 }
             }
         );
@@ -63,33 +52,9 @@ public static class SqlComment
 
     /// <summary>文字列が改行・制御文字（U+0000〜U+001F・U+007F・U+0085・U+2028・U+2029）を含むか</summary>
     /// <remarks>
-    /// 生成前診断（名前の改行・制御文字を Error にする判定）・入口の名前検証（<see cref="SqlNameText"/>）・
-    /// サニタイズが同じ規則を共有する。C0 と DEL に加えて Unicode の行区切り 3 種を含むのは、これらが
-    /// C# の new-line であり（<c>///</c> コメントや 1 行リテラルを行またぎで壊す）、表示系でも改行になるため。
+    /// 入口の名前検証（<see cref="SqlNameText"/>）とサニタイズが使う。集合の正本は Model の
+    /// <see cref="NameControlCharacters"/>（C# 生成の生成前診断・ツールの入口の検査と同じ判定）。
     /// </remarks>
-    public static bool ContainsControlCharacter(string? text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return false;
-        }
-
-        foreach (var ch in text)
-        {
-            if (IsControlCharacter(ch))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>C0 制御文字（U+0000〜U+001F）・DEL（U+007F）・Unicode の行区切り（U+0085 / U+2028 / U+2029）か</summary>
-    private static bool IsControlCharacter(char ch) =>
-        ch < ControlCharacterLimit
-        || ch == Delete
-        || ch == NextLine
-        || ch == LineSeparator
-        || ch == ParagraphSeparator;
+    public static bool ContainsControlCharacter(string? text) =>
+        NameControlCharacters.Contains(text);
 }

@@ -50,4 +50,34 @@ public static class ToolResponseText
 
         return sb.ToString();
     }
+
+    /// <summary>
+    /// リレーションの名前の英語の表記（保存された名前はそのまま・名前が無ければ DDL が付ける名前に <c>(default name)</c> を添える・
+    /// 外部キーを作らない名前の無い関係は <c>(unnamed)</c>）
+    /// </summary>
+    /// <param name="constraintName">図に保存された制約名（無ければ null か空白）</param>
+    /// <param name="defaultName">DDL が付ける名前（外部キーを作らなければ null）</param>
+    public static string DescribeRelationshipName(string? constraintName, string? defaultName) =>
+        !string.IsNullOrWhiteSpace(constraintName) ? constraintName
+        : defaultName is not null ? $"{defaultName} (default name)"
+        : "(unnamed)";
+
+    /// <summary>
+    /// 列の削除で列ペアをすべてクリアしたリレーションを名指しする英語の 1 文（クリアしたものが無ければ null）
+    /// </summary>
+    /// <param name="tableName">削除した列のテーブル名</param>
+    /// <param name="columnName">削除した列の名前</param>
+    /// <param name="relationshipNames">列ペアをクリアしたリレーションの名前（<see cref="DescribeRelationshipName"/> の表記）</param>
+    /// <remarks>
+    /// 削除した列を子・親のどちらかの端に含むリレーションは、残りのペアだけの意味の違う外部キーへ縮めずに列ペアを全部外す。
+    /// 列ペアの無いリレーションは外部キーを作らないので、名指ししないと DDL・同期から外部キーが黙って消える。
+    /// </remarks>
+    public static string? DescribeClearedColumnPairs(
+        string tableName,
+        string columnName,
+        IReadOnlyList<string> relationshipNames
+    ) =>
+        relationshipNames.Count == 0
+            ? null
+            : $"Cleared all column pairs of the relationships that used the removed column '{columnName}' of table '{tableName}': {string.Join(", ", relationshipNames)}. They create no foreign key; recreate them with remove_relationship and add_relationship.";
 }

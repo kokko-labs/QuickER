@@ -96,8 +96,8 @@
   - 鍵に `db_id` の組を使う理由：`schema_version` だけだと、同じパスの DB のファイルが別の物に差し替わっても同じ値になりうる。
   - 鍵に定義のハッシュを含める理由：同じ DB に、同期する表の集合が違う 2 つのガードが向きうる。
   - インスタンスでなく静的に覚える理由：包む接続ファクトリが scoped・transient で登録されると、インスタンスごとに確かめ直すことになる。
-- 失敗したら、**接続を閉じてから**例外を投げ、覚えた値は進めない（`StateChange` のハンドラが投げるだけだと、例外が出たのに接続が開いたまま残る）。`DbException` は `InvalidOperationException` で包む。
-  - 速い道の読み取りも同じ try の中に置く（DbException 以外の例外＝状態の表の値の型違いなどでも、接続を閉じてから投げる）。ガード：`table:SyncTriggerGuard`（行 `state-flag-of-wrong-type-on-fast-path-closes-connection`）。
+- 失敗したら、**接続を閉じてから**例外を投げ、覚えた値は進めない（`StateChange` のハンドラが投げるだけだと、例外が出たのに接続が開いたまま残る）。`InvalidOperationException` でない例外は `InvalidOperationException` で包み（元の例外は InnerException）、取り消し（`OperationCanceledException`）は包まずに投げる（XmlDoc の約束＝呼び出し側が受ける型を 1 つにする。4 回目の効果測定の 4A8）。
+  - 速い道の読み取りも同じ try の中に置く（DbException 以外の例外＝状態の表の値の型違いなどでも、接続を閉じてから包んで投げる）。ガード：`table:SyncTriggerGuard`（行 `state-flag-of-wrong-type-on-fast-path-closes-connection`・`cancellation-during-check-is-not-wrapped-and-closes-connection`）。
 - 2 段目に入る前に、残ったトランザクションを静かに巻き戻す（`RollBackLeftoverTransaction`。トランザクションが無ければ失敗して何も変えない）：プールの接続がトランザクションの途中で閉じられて戻っていると、覚えていない確認（表の集合の違うガード・DB を差し替えた後）の 2 段目は自分の `BEGIN` を断られ、開けない。ガード：`table:SyncEngineFixed`（行 `untracked-write-closed-pooled-connection-is-rolled-back-by-full-check-of-other-guard`）。
 - 残った適用中の印を戻す：確認がそろったと答えた後（3 段のどれでも）、状態の表の印が 0 でなければ `UPDATE … SET applying = 0 WHERE applying <> 0` で戻す。
   - エンジンと `WriteUntrackedAsync` は印を 1 つのトランザクションの中で立てて戻し、開いているトランザクションの印はほかの接続からは見えない（戻さないし、書き込みのロックも待たない）。開いたばかりの接続から印が 1 に見えるのは 2 つの場合だけ。
@@ -162,6 +162,7 @@
 - 巡に分けて送り、外部キーか一意制約で断られた書き込みは、その巡でどれか 1 件でも送れていれば次の巡へ回す。進展が無くなった残りを報告・決着させる（`UploadCoreAsync`）。
   - 理由：表の中だけで回すと、同じ表の後の行の更新が空ける一意な値・後回しの段の付け替えを待つ削除・一時的な失敗を次のランまで持ち越し、後勝ち＋ServerWins は利用者の変更を捨てる。
 - サーバーが断った理由は、書き込みが例外になったときだけサーバーの状態で確かめる（`ExplainRefusalAsync`。成功経路の呼び出しは増えない）。
+  - 書き込みの取り消しも同じ：呼び出し側の取り消しだけをその場で素通しし、HttpClient の時間切れのような頼んでいない取り消しは書き込みの失敗として理由を確かめる（素通しすると、説明のつく断りが競合として報告されずに実行ごと取り消しに化ける＝4 回目の効果測定の 4B8）。ガード：`table:SyncEngineFixed`（行 `send-unrequested-cancellation-explained-by-server-is-reported-as-conflict`・`send-unrequested-cancellation-unexplained-ends-with-it`・`send-requested-cancellation-leaves-at-once`）。
   - 確かめる処理の取り消しで素通しするのは呼び出し側の取り消し（渡された `CancellationToken` が取り消されている）だけ。HttpClient の時間切れのような頼んでいない取り消しは、確かめる処理の失敗として元の例外と一緒に `AggregateException` にする（素通しすると、書き込みの失敗が取り消しに化けて消える）。ガード：`table:SyncEngineFixed`（行 `refused-write-explanation-lookup-timeout-is-aggregated-with-write-failure`）。
   - 挿入・更新で親がサーバーに無ければ `SyncConflictReason.ParentMissingOnServer`。ローカルの行でサーバーの一意性を確かめ、別の行が値を持っていれば `UniqueValueTakenOnServer`。
   - 削除で行がサーバーに残り、エンジンのどれかの表のサーバーの行がその行を参照していれば `DeleteRefusedOnServer`。

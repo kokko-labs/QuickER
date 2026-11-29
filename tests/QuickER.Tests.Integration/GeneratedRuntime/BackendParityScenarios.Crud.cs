@@ -188,7 +188,7 @@ public static partial class BackendParityScenarios
                 new BulkInsertWithNavigationOp(
                     new CustomerRow(30, "P"),
                     new CustomerRow(31, "C", Referrer: 1),
-                    ParentCollectionAsHashSet: true
+                    ParentCollection: ParentCollectionShape.HashSet
                 ),
                 ParityExpect.Outcome("bulk-navigation-hash-set-counts-rows", "inserted=2"),
                 ParityExpect.StateRow(
@@ -214,6 +214,76 @@ public static partial class BackendParityScenarios
                 ParityExpect.StateRows("bulk-navigation-rejected-writes-nothing", 8),
             ]
         );
+
+        // 同じ 2 つの形（外部キーのとおりに書く・断られる）を、その場で編集できないコレクション（配列・読み取り専用の IList・読み取り専用の
+        // IList でない ICollection）で流す。EF Core 版は保存の間ナビゲーションの参照を外し、成功・失敗とも同じコレクションを中身ごと戻す
+        // （呼び出し側の配列の要素が null にならない・Clear が投げない＝4 回目の効果測定の 4HB1）
+        foreach (
+            var (shape, name) in new[]
+            {
+                (ParentCollectionShape.Array, "array"),
+                (ParentCollectionShape.ReadOnlyList, "read-only-list"),
+                (ParentCollectionShape.ImmutableSet, "immutable-set"),
+            }
+        )
+        {
+            yield return new(
+                $"bulk-insert-navigation-other-foreign-key-{name}",
+                Basic,
+                [
+                    new BulkInsertWithNavigationOp(
+                        new CustomerRow(30, "P"),
+                        new CustomerRow(31, "C", Referrer: 1),
+                        ParentCollection: shape
+                    ),
+                    ParityExpect.Outcome($"bulk-navigation-{name}-counts-rows", "inserted=2"),
+                    ParityExpect.StateRow(
+                        $"bulk-navigation-{name}-keeps-key",
+                        "customers/31",
+                        "referrer=1"
+                    ),
+                ]
+            );
+
+            yield return new(
+                $"bulk-insert-navigation-rejected-keeps-navigations-{name}",
+                Basic,
+                [
+                    new BulkInsertWithNavigationOp(
+                        new CustomerRow(30, "P"),
+                        new CustomerRow(31, "C"),
+                        [new CustomerRow(1, "Dup")],
+                        ParentCollection: shape
+                    ),
+                    ParityExpect.Throws($"bulk-navigation-rejected-{name}", "store-rejected"),
+                    ParityExpect.StateRows($"bulk-navigation-rejected-{name}-writes-nothing", 8),
+                ]
+            );
+
+            // 親のコレクションが空で、子が外部キーだけで親を指す形。EF Core の fix-up は親のコレクションへ子を足そうとするので、
+            // 空のコレクションの参照も外す（配列・読み取り専用のコレクションへは足せない）。どの実装先も呼び出し側のコレクションを空のまま残す
+            yield return new(
+                $"bulk-insert-navigation-foreign-key-only-empty-{name}",
+                Basic,
+                [
+                    new BulkInsertWithNavigationOp(
+                        new CustomerRow(30, "P"),
+                        new CustomerRow(31, "C", Referrer: 30),
+                        ParentCollection: shape,
+                        ChildInParentCollection: false
+                    ),
+                    ParityExpect.Outcome(
+                        $"bulk-navigation-key-only-{name}-counts-rows",
+                        "inserted=2"
+                    ),
+                    ParityExpect.StateRow(
+                        $"bulk-navigation-key-only-{name}-refers-parent",
+                        "customers/31",
+                        "referrer=30"
+                    ),
+                ]
+            );
+        }
 
         // 保存は列だけを写すので、保存の後で呼び出し側のエンティティ（列・子のコレクション）を書き換えても保存先は変わらない
         yield return new(

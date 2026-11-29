@@ -25,8 +25,8 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// ない（4B1 (a)。状態が残ると 2 回目が SyncLocalTableEmptiedException）。
 /// </para>
 /// <para>
-/// 作らない組：ServerWins の受信なしの実行 × 捨てた更新 × サーバーが消した行（受信なしの実行は削除を伝搬しないので端末の行が
-/// 残り、サーバーに無い行を端末が持ち続ける＝4 回目の効果測定の 4C9・別の指摘）。決着の前に書く・空にする時点は、Versioned の
+/// 全積から外す組：ServerWins の受信なしの実行 × 捨てた更新 × サーバーが消した行（受信なしの実行は削除を伝搬しないので端末の行が
+/// 残り、その後の手が違う。専用の行 <c>discard-update-by-serverwins-upload-only-gone-on-server-keeps-row-until-next-download</c> が持つ＝4 回目の効果測定の 4C9）。決着の前に書く・空にする時点は、Versioned の
 /// ServerWins の同期の 2 行（<c>discard-gone-*-before-settle-*</c>）が持つ。
 /// </para>
 /// </remarks>
@@ -98,6 +98,13 @@ internal static partial class SyncEngineFixedRows
             "削除伝搬を切った ServerWins の同期で、サーバーが消した品目 2 の端末の更新を捨てると、端末の行は残り状態も残る"
                 + "（サーバーが知っていた行）。端末がその行をまた編集すると、次の Collect の同期は MissingOnServer を報告する",
             DiscardUpdateWithoutPropagationAsync
+        );
+        yield return Row(
+            "discard-update-by-serverwins-upload-only-gone-on-server-keeps-row-until-next-download",
+            "ServerWins の受信なしの実行（UploadAsync）で、サーバーが消した品目 2 の端末の更新を捨てると、削除伝搬を流さないので端末の行は"
+                + "残り（未送信は外れ、状態はサーバーが知っていた行のまま）、次の同期の削除伝搬が消してそろう（4 回目の効果測定の 4C9）",
+            DiscardUpdateByUploadOnlyGoneOnServerAsync,
+            RowTag.Ledger("4c9")
         );
         yield return Row(
             "discard-gone-reinsert-before-settle-is-discarded-then-insert-uploads",
@@ -294,6 +301,61 @@ internal static partial class SyncEngineFixedRows
                 && conflict.KeyText == "2"
                 && conflict.Reason == SyncConflictReason.MissingOnServer
             );
+    }
+
+    /// <summary>
+    /// 受信なしの実行の捨てた更新：サーバーに行が無いので戻すものが無く、削除伝搬も流さないので端末の行が残る（未送信は外れ、状態は
+    /// サーバーが知っていた行のまま）。次の同期の削除伝搬が端末の行を消し、どちらにも無い行の状態も残らない
+    /// </summary>
+    private static async Task DiscardUpdateByUploadOnlyGoneOnServerAsync(
+        SyncEngineFixedHarness h,
+        CancellationToken ct
+    )
+    {
+        await SeedPendingAsync(h, ct);
+        await SetLocalTitleAsync(h, 2, "local-edit", ct);
+        (await h.Server.Items.DeleteAsync(2, ct)).Should().BeTrue();
+
+        var conflicts = new List<SyncConflict>();
+        await h.Engine.UploadAsync(
+            new SyncOptions
+            {
+                IncludeUnboundedBinary = true,
+                ConflictPolicy = SyncConflictPolicy.ServerWins,
+            },
+            conflicts,
+            ct
+        );
+        conflicts.Should().BeEmpty();
+
+        (await h.ReadLocalAsync(ct))
+            .Items.Should()
+            .ContainKey(2, "受信なしの実行は削除伝搬を流さないので、端末の行は残る");
+        (await h.Engine.GetPendingChangesAsync(ct))
+            .Should()
+            .BeEmpty("捨てた更新は未送信に残らない");
+        (
+            await h.ScalarAsync(
+                "SELECT dirty || '|' || known FROM quicker_sync_row WHERE table_name = 'model_items' AND \"key\" = 2",
+                ct
+            )
+        )
+            .Should()
+            .Be("0|1", "端末の行が残る捨てた行は、未送信を外すだけで状態を残す");
+
+        (await h.SyncAsync(WithBlobs, ct)).Conflicts.Should().BeEmpty();
+        (await h.ReadLocalAsync(ct))
+            .Items.Should()
+            .NotContainKey(2, "次の同期の削除伝搬が端末の行を消す");
+        (
+            await h.ScalarAsync(
+                "SELECT count(*) FROM quicker_sync_row WHERE table_name = 'model_items' AND \"key\" = 2",
+                ct
+            )
+        )
+            .Should()
+            .Be("0", "どちらにも無い行の状態は残らない");
+        await ShouldMatchServerWithNothingPendingAsync(h, "端末とサーバーがそろう", ct);
     }
 
     /// <summary>決着の前に同じキーで作り直す：ServerWins は作り直しも捨て、状態は残らない</summary>

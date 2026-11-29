@@ -99,6 +99,35 @@ public static class SqliteIdentifier
     /// <summary>ASCII の大文字だけを小文字にする</summary>
     private static char AsciiLower(char c) => c is >= 'A' and <= 'Z' ? (char)(c + 32) : c;
 
+    /// <summary>
+    /// SQLite の識別子の照合（<see cref="NameEquals"/>）の比較器。表・索引・照合順序の名前で引く集合と辞書に渡す
+    /// </summary>
+    /// <remarks>
+    /// <see cref="System.StringComparer.OrdinalIgnoreCase"/> は ASCII の外の大文字小文字も畳む（<c>Äpfel</c> と <c>äpfel</c>）ので、
+    /// SQLite が別の名前とみなす 2 つを同じに数える。
+    /// </remarks>
+    public static System.Collections.Generic.IEqualityComparer<string> NameComparer { get; } =
+        new SqliteNameComparer();
+
+    /// <summary><see cref="NameComparer"/> の実装（等しい名前は ASCII だけ小文字にした文字列が同じなので、ハッシュもその文字列から作る）</summary>
+    private sealed class SqliteNameComparer : System.Collections.Generic.IEqualityComparer<string>
+    {
+        public bool Equals(string? x, string? y) =>
+            x is null || y is null ? ReferenceEquals(x, y) : NameEquals(x, y);
+
+        public int GetHashCode(string name)
+        {
+            var hash = new System.HashCode();
+
+            foreach (var c in name)
+            {
+                hash.Add(AsciiLower(c));
+            }
+
+            return hash.ToHashCode();
+        }
+    }
+
     /// <summary>識別子内の <c>"</c> を SQLite の規則（二重化）に従ってエスケープする</summary>
     public static string Escape(string name) => (name ?? string.Empty).Replace("\"", "\"\"");
 }

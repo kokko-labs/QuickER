@@ -54,7 +54,22 @@ public static partial class DocumentErDiagramToolHost
     }
 
     /// <summary>ツール名で振り分けて実行する（呼び出し側が <see cref="DiagramFileGate"/> のロックを取っている）</summary>
+    /// <remarks>名前に置けない文字は、図を読む前に断る（内蔵チャットのツールと同じ判定と文）</remarks>
     private static (string Result, bool Success) Dispatch(
+        string toolName,
+        string file,
+        JsonElement arguments
+    ) =>
+        NameControlCharacters.DescribeArguments(
+            ToolNameArguments.For(toolName),
+            name => GetString(arguments, name)
+        )
+            is { } refusal
+            ? (refusal, false)
+            : DispatchTool(toolName, file, arguments);
+
+    /// <summary>入口の検査を通った呼び出しをツール名で振り分ける</summary>
+    private static (string Result, bool Success) DispatchTool(
         string toolName,
         string file,
         JsonElement arguments
@@ -324,7 +339,8 @@ public static partial class DocumentErDiagramToolHost
 
         foreach (var entity in schema.Entities)
         {
-            sb.Append($"[{entity.TableName}]").Append('\n');
+            // 名前・型も利用者の文（手書きのファイル・取込）なので、記録の行ごと改行を空白へ畳む
+            sb.Append(ToolResponseText.ToSingleLine($"[{entity.TableName}]")).Append('\n');
 
             if (!string.IsNullOrWhiteSpace(entity.Description))
             {
@@ -357,7 +373,12 @@ public static partial class DocumentErDiagramToolHost
                 var colDesc = !string.IsNullOrWhiteSpace(col.Description)
                     ? $" // {ToolResponseText.ToSingleLine(col.Description)}"
                     : string.Empty;
-                sb.Append($"  - {col.Name}: {col.DataType}{flagsText}{colDesc}").Append('\n');
+                sb.Append(
+                        ToolResponseText.ToSingleLine(
+                            $"  - {col.Name}: {col.DataType}{flagsText}{colDesc}"
+                        )
+                    )
+                    .Append('\n');
             }
 
             AppendPrimaryKeyOrder(sb, entity.GetReorderedPrimaryKeyColumnNames());
@@ -380,7 +401,9 @@ public static partial class DocumentErDiagramToolHost
                 var sourceName = source?.TableName ?? "(unknown)";
                 var targetName = target?.TableName ?? "(unknown)";
                 sb.Append(
-                        $"  {sourceName} → {targetName} ({rel.Type}{DescribeColumnPairs(rel, source, target)}){DescribeConstraintName(rel, ddlNames)}"
+                        ToolResponseText.ToSingleLine(
+                            $"  {sourceName} → {targetName} ({rel.Type}{DescribeColumnPairs(rel, source, target)}){DescribeConstraintName(rel, ddlNames)}"
+                        )
                     )
                     .Append('\n');
             }
@@ -558,38 +581,53 @@ public static partial class DocumentErDiagramToolHost
             column.Name
         );
 
+        // 削除カラムを構成列に含むリレーションは、列ペアをすべてクリアする（GUI の削除後挙動をミラー）
+        // ＝残りのペアだけを保った「意味の違う外部キー」へ縮めない。クリアしたリレーションは応答で名指しする
+        // （名前は削除の前の図で DDL が付ける名前＝remove_relationship の候補と同じ表記。GUI のツールと同じ判定と文）
+        var cleared = document
+            .Schema.Relationships.Where(relationship =>
+                relationship.ColumnPairs.Any(pair =>
+                    pair.SourceColumnId == column.Id || pair.TargetColumnId == column.Id
+                )
+            )
+            .ToList();
+        var ddlNames =
+            cleared.Count == 0
+                ? new Dictionary<Guid, string>()
+                : ConstraintNames.ResolveForeignKeyNamesById(
+                    document.Schema,
+                    IdentifierLengthLimits.ForDiagramTarget(document.Schema.TargetDbms)
+                );
+        var clearedNames = cleared
+            .Select(relationship => DescribeName(relationship, ddlNames))
+            .ToList();
+
         entity.Columns.Remove(column);
 
         // 削除カラムを構成列に含む一意制約は制約ごと取り除く（GUI の削除後挙動をミラー）
         entity.UniqueConstraints.RemoveAll(constraint => constraint.ColumnIds.Contains(column.Id));
 
-        // 削除カラムを構成列に含むリレーションは、列ペアをすべてクリアする（GUI の削除後挙動をミラー）
-        // ＝残りのペアだけを保った「意味の違う外部キー」へ縮めない
-        foreach (var relationship in document.Schema.Relationships)
+        foreach (var relationship in cleared)
         {
-            if (
-                relationship.ColumnPairs.Any(pair =>
-                    pair.SourceColumnId == column.Id || pair.TargetColumnId == column.Id
-                )
-            )
-            {
-                relationship.ColumnPairs.Clear();
-            }
+            relationship.ColumnPairs.Clear();
         }
 
         var removed = $"Removed column '{columnName}' from table '{tableName}'.";
-
-        return (
+        string?[] notes =
+        [
+            ToolResponseText.DescribeClearedColumnPairs(
+                entity.TableName,
+                column.Name,
+                clearedNames
+            ),
             QueryColumnReferences.DescribeRemovedColumn(
                 entity.TableName,
                 column.Name,
                 queryReferences
-            )
-                is { } queryNote
-                ? $"{removed} {queryNote}"
-                : removed,
-            true
-        );
+            ),
+        ];
+
+        return (string.Join(" ", notes.OfType<string>().Prepend(removed)), true);
     }
 
     /// <summary>エンティティのテーブル名・メモ・説明のうち、指定されたものを更新する</summary>
@@ -1247,9 +1285,10 @@ public static partial class DocumentErDiagramToolHost
         Relationship relationship,
         IReadOnlyDictionary<Guid, string> ddlNames
     ) =>
-        !string.IsNullOrWhiteSpace(relationship.ConstraintName) ? relationship.ConstraintName!
-        : ddlNames.TryGetValue(relationship.Id, out var ddlName) ? $"{ddlName} (default name)"
-        : "(unnamed)";
+        ToolResponseText.DescribeRelationshipName(
+            relationship.ConstraintName,
+            ddlNames.GetValueOrDefault(relationship.Id)
+        );
 
     // ---------------- primary key operations ----------------
 
@@ -1510,7 +1549,12 @@ public static partial class DocumentErDiagramToolHost
             return;
         }
 
-        sb.Append($"  Primary key order: {string.Join(", ", orderedNames)}").Append('\n');
+        sb.Append(
+                ToolResponseText.ToSingleLine(
+                    $"  Primary key order: {string.Join(", ", orderedNames)}"
+                )
+            )
+            .Append('\n');
     }
 
     /// <summary>要約テキストへエンティティの一意制約（解決済み名＋構成列）を追記する</summary>
@@ -1531,7 +1575,11 @@ public static partial class DocumentErDiagramToolHost
                 continue;
             }
 
-            lines.Add($"    - {names[constraint]} ({string.Join(", ", columnNames)})");
+            lines.Add(
+                ToolResponseText.ToSingleLine(
+                    $"    - {names[constraint]} ({string.Join(", ", columnNames)})"
+                )
+            );
         }
 
         if (lines.Count == 0)

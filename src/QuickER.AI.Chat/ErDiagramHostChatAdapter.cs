@@ -4,6 +4,7 @@ using QuickER.AI.Chat.Resources;
 using QuickER.Extensibility;
 using QuickER.Mcp;
 using QuickER.Mcp.Tools;
+using QuickER.Model;
 
 namespace QuickER.AI.Chat;
 
@@ -134,6 +135,18 @@ public sealed class ErDiagramHostChatAdapter : IErDiagramChatHost
             )
             {
                 return error;
+            }
+
+            // 名前に置けない文字は、どの変更よりも前に断る（MCP のホスト・ER 図のツールと同じ判定と文）
+            if (
+                NameControlCharacters.DescribeArguments(
+                    ToolNameArguments.For(QueryToolCore.SetQueryToolName),
+                    name => ToolArguments.GetString(args, name)
+                ) is
+                { } refusal
+            )
+            {
+                return (refusal, false);
             }
 
             var diagram = _host.GetDiagram();

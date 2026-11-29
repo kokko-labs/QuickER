@@ -109,6 +109,13 @@ internal static class SyncModelNotGenerated
                         + " の行 `rekey-onto-locally-deleted-key-owed-rewritten-row-serverwins-without-blobs-then-sync-copies-own-blobs`"
                 ),
                 NotGenerated.Pending(
+                    "multiple-unbounded-binary-columns-per-table",
+                    "除外した無制限バイナリ列を 2 本以上持つ表の同期（上書きの送信が blob の列の一部だけを送り、残りの列を写し待ちにする形・2 列目の送信の失敗）",
+                    "きっかけ待ち（除外した無制限バイナリ列を 2 本以上持つ表の同期）",
+                    "4 回目の効果測定の 4C8（blob を送る前の仮の記録の 2 段目＝上書きが残す写し待ちの列の記録）と、同じ根の低（m3 B7・4B3・4C1＝2 列目の失敗の仮の版）。同期のフィクスチャ（SyncModelFixture・SyncFixture・SyncVoFixture）の除外 blob の列はどれも 1 本なので、生成器も決まった形の行も届かない。CodegenCaseTests の exec 行は生成した端末の口（SqliteLocalRowStore）だけを動かし、送信まで流すには実行時に組んだ生成コードの上にサーバー役の差分ソースを作る必要があって、受け入れの手間に見合わない。4C8 は仮の記録を 1 つのトランザクションにする直しだけを入れた",
+                    NotGenerated.Unguarded
+                ),
+                NotGenerated.Pending(
                     "rekey-onto-key-during-pre-upload-copy",
                     "送信の前の写し（付け替えた行の写し待ちを元のキーから写す）の最中に、端末が同じキーへ写し待ちを持つ別の行を付け替える形",
                     "（未起動）",

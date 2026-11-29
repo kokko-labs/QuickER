@@ -246,6 +246,7 @@
   - 札の外の表（簡易 DSL の総当たりの単位・`QueryConditionCSharpEmitterTests`・`CodegenCaseTests`）と単発の Fact での受け入れ。指示書の台帳の Id の欄とレビューの点検で受ける。
   - 判定役が読む宣言（`JudgeReads`）の正しさ。レビューが判定役のコードを読んで確かめる。
   - 照らす先の単位の引き換え（「入れる水準の照らし方」）。
+  - 台帳に領域の無い候補（EF Core のグラフ保存・MCP のツールの入口）。答えだけの項目は領域の全部の軸に答える形なので、領域なしには作れない。受け入れは札の外の行（実装先どうしの一致の決まった形・SQL Server の系統のケース・`DiagramEdit/Tools`）で受け、指示書とレビューで考えた隣の場合（軸の組）を残す。領域と標準の軸を足すのは、その領域の直し残しが続いたときの区切り。
 - 次の効果測定の目標：台帳に載せた項目の隣の枝の中以上が 1 件以下、2 領域（値の束縛・同期の計画）の直し残しの中以上が 4 回目の 7 件から減ること。
 - ガード：両アセンブリの `RowBaselineDriftTests`・QuickER.Tests の `BranchAxisLedgerGuardTests`・Integration の `BranchAxisLedgerTests`・能力の組の網の決定的な行の照合（`SyncPlanBranchEvidence.NetProblems`）。自己検査は `ScenarioRowBaselineTests`（札の無い新しい行・壊れた札・新しい行のレビューの指摘・対照の札の照らす行・写しに無い表を名指しし、書き直しが Id も表も足さないことを確かめる）と `BranchAxisLedgerChecksTests`（壊した項目・壊した軸の水準・架空の判定役・地図に無い生成の表を名指しし、整った台帳を通す）と `BranchAxisLedgerTests.LevelTargetProblems_NameEveryShape`。mutation 実証済み（札なしの行・種別なし・行の削除と書き直し・表の項目の削除と書き直し・必ず含む行の削除・製品の前寄せの除去・状態と判定役の 4 通り・水準が出ない方言・根拠・軸の答え・水準の答え漏れと二重・入れない理由の空と区切りなし・照らす先の作らない形と無い形・軸への水準の追加・判定役の読む宣言の名指しなしと実 DB でない行・答えだけの照らす範囲の欠け・新しい行のレビューの指摘・対照の札の照らす行の欠けと架空の行）。
 
@@ -324,8 +325,10 @@
     - unit-nightly：段 40.0・38.6・22.7 分（ジョブ 44.1・42.8・25.5 分）。DslConditionFuzzTests が 36.7・35.3・20.7 分。
     - integration-nightly-dsl：段 23.5・15.3・21.8 分（ジョブ 26.3・18.1・24.3 分）。4 方言のクラスが別々のコンテナのコレクションで 4 枠に同時に入り（0〜1 分で始まる）、PostgreSQL（23.4・15.3・21.5 分）と、0.3〜1.0 分遅れて始まる Oracle（22.5・15.1・20.8 分）が終わりを決める。
     - integration-nightly-rest：段 21.1・13.1・20.8 分（ジョブ 24.1・16.0・23.7 分）・テストの時間の和 76.4・48.9・75.2 分。遅い夜のコレクションの直列は SQL Server 18.1 分（うち SyncSupportRemoteAdoSqlServerRuntimeTests 12.6 分）・SQL Server の 2 つ目 15.2 分・MySQL 8.9 分・Oracle 6.4 分。段の終わりは後ろへ回ったコンテナでない BackendParityRuntimeTests（7.2 分）が決め、和 ÷ 4 との差は約 2 分。
-    - 3 夜の後に rest の夜間の種を増やした（同期のモデルの転送 100＋広い世界 20 → 200＋40・直結のエンジンの端末 400＋80 → 1200＋240・小さい塊の組 60 → 240・Oracle の同期計画の総当たり 120 → 300）。遅い夜の見込み：和 約 98 分、SQL Server の直列 約 23.3 分（SyncSupportRemoteAdoSqlServerRuntimeTests 約 17.8 分）・SQL Server の 2 つ目 約 20.5 分・Oracle 約 12.7 分（全部が種の時間とみた上限）。段＝max(いちばん長い直列 23.3, 和 ÷ 4＝24.5) ＋詰めの損 約 2 分 ＋直結のエンジンの端末が全部のコアを使う間（約 5 分）のほかのテストの遅れ 約 3 分で、約 29〜30 分・ジョブ約 33 分。速いランナーの換算は約 20 分。
-    - 増やした後の夜間の実測で、この見込みを書き直す。
+    - 3 夜の後に rest の夜間の種を増やした（同期のモデルの転送 100＋広い世界 20 → 200＋40・直結のエンジンの端末 400＋80 → 1200＋240・小さい塊の組 60 → 240・Oracle の同期計画の総当たり 120 → 300）。増やした後の 4 夜の実測（2026-11-26・27・28・28 の 2 回目。run 45737451130・45923358909〔種 555 で赤＝区切り e で直した〕・46092133274・46201734044。3・4 回目は 1・2 回目より約 1.2 倍遅いランナー）：
+      - integration-nightly-rest：段 24.1・24.4・29.9・28.5 分（ジョブ 27.3・27.5・33.1・31.8 分）・テストの時間の和 89.9・89.6・109.3・106.4 分。コレクションの直列は SQL Server 24.0・23.3・27.0・28.5 分（うち SyncSupportRemoteAdoSqlServerRuntimeTests 18.9・18.0・21.1・22.2 分）・SQL Server の 2 つ目 18.0・17.6・21.6・21.4 分・Oracle の同期計画の総当たり 5.6・5.5・8.1・6.0 分。段の終わりは SQL Server のコレクション（SyncSupportRemoteAdoSqlServerRuntimeTests）が決め、和 ÷ 4 との差は 1〜3 分。
+      - 増やす前の見込み（遅い夜で段 約 29〜30 分・ジョブ約 33 分・和 約 98 分・SQL Server の直列 約 23.3 分・Oracle 約 12.7 分）に比べ、遅い夜の段とジョブは見込みどおり、和は約 10 分・SQL Server の直列は約 4〜5 分長く、Oracle は見込みの約半分だった。速いランナーの夜の段（24 分）は見込みの換算（約 20 分）より長い。
+      - 同じ 4 夜の unit-nightly のジョブ 34.3・43.1・35.2・34.9 分・integration-nightly-dsl のジョブ 25.0・19.8・23.6・17.7 分（どれも目安の 50 分の内）。
   - しきい値：integration-nightly-rest のテストの段（TRX の最初の開始から最後の終了まで）が速いランナーの換算（遅いランナーの値は 1.5 で割る）で 40 分を超えたら、SyncSupportRemoteAdoSqlServerRuntimeTests を 2 つのクラスに分ける。Integration の夜間の 1 つのジョブが 50 分に近づいたら、もう 1 つ分けるか、夜間に流す集合の線引きを検討する。
   - Integration の夜間の各ジョブは xunit が同時に流すコレクションの数（`maxParallelThreads`＝CPU の数・CI は 4）で詰め方が決まる。xunit v3 の既定（Collections・Conservative）は、コレクションが枠を取ってから最後のテストが終わるまで枠を持ち、枠を待つコレクションをコレクションの順の宣言の順に並べる。
   - `ContainerCollectionOrderer`（Integration の直下・`[assembly: TestCollectionOrderer]`）が、コンテナのコレクションを夜間の実測の長い順（1 つのジョブだった頃の値で SQL Server・Oracle・MySQL・SQL Server の 2 つ目・SQL Server の簡易 DSL・PostgreSQL・PostGIS）に先頭へ置き、残りは xunit の既定の順のまま。2 つのジョブに分けた後は、どちらのジョブも先頭の 4 つのコレクションが同時に始まり、順で終わりが変わらないので、順はそのままにしている（3 夜の実測で、どちらのジョブも先頭の 4 つが 0〜1 分で始まった。種を増やした後も、rest で長い 2 つの SQL Server のコレクションは先頭の 4 つに入る）。既定の順だけだと、コンテナ 1 つで直列に流れる SQL Server のコレクションが後ろに並んだとき、それがジョブの終わりを決める。普段の CI と手元の Integration も同じ順で流れる。

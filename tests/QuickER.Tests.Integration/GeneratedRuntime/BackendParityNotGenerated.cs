@@ -72,6 +72,14 @@ internal static class BackendParityNotGenerated
                     "乱数の列は SQLite の BackendParityFixture だけで流す。QuickER 版と EF Core の SQL は方言で分岐する（SQL Server の系統は乱数の保存だけを持つ）",
                     "`GeneratedRuntime/ParitySqlServerSaves`"
                 ),
+                NotGenerated.Pending(
+                    "update-takes-unique-value-released-by-earlier-update",
+                    "同じ保存の更新する行が、先に渡した更新する行の手放す一意な値（代替キーでない）を取る形（乱数の列の SaveMany は orders だけで、customers の一意な name を受け渡す手が無い）",
+                    "きっかけ待ち（EF Core だけの空き）",
+                    "4 回目の効果測定の 4HB4。EF Core は同じ段の更新をキーの順に並べうるので、手放す行のキーが大きいと一意制約に断られる（docs のグラフ保存の書く順に既知の制限として書いた）。QuickER 版・インメモリは通る。手 TakeReleasedName を足すと EF Core と RemoteEfCoreOnly だけ赤になるので、直す区切りで既知の失敗の一覧と一緒に足す",
+                    Parity
+                        + "（シナリオ `graph-updated-row-takes-unique-value-of-deleted-row-with-children-*`＝削除する行から取る形だけを受け持つ）"
+                ),
             ]
         );
 }

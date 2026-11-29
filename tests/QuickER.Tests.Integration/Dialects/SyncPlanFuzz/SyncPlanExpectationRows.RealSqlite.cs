@@ -22,6 +22,7 @@ internal static partial class SyncPlanExpectationRows
             .. RealSqliteSyncAuxiliaryRows(),
             .. RealSqliteIndexRows(),
             .. RealSqliteExternalDefinitionRows(),
+            .. RealSqliteNameRuleRows(),
             .. RealSqliteScriptRows(),
             .. RealSqliteImportDiscardedRows(),
             .. RealSqliteRowidAliasNullRows(),

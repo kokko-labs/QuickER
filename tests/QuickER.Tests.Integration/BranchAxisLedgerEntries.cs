@@ -2629,6 +2629,509 @@ internal static class BranchAxisLedgerEntries
             .. PastFixSyncPlanItems,
             .. PastFixBindingItems,
             .. PastFixSyncEngineItems,
+            .. M4SyncEngineLowItems,
+            .. M4SqliteLowItems,
+        ];
+
+    /// <summary>4 回目の効果測定の SQLite の判定の低の項目（区切り「小さな直し」）</summary>
+    private static IEnumerable<BranchAxisItem> M4SqliteLowItems =>
+        [
+            SqliteAnswerOnly(
+                "4xs3",
+                "4 回目の効果測定の 4XS3：計画の段の判定が、表ごとのトリガーの基準・同期の前に作れた索引の名前・壊れる索引の名前の重なりの除き・使える照合順序の名前を Unicode の OrdinalIgnoreCase で照らしていた（SQLite は ASCII だけ畳む）。SQLite の照合の比較器（SqliteIdentifier.NameComparer）に寄せた。観測できるのは壊れる索引の名前の重なりだけで、ほかの 3 つは製品の流れでは答えが変わらない（トリガーの基準は同期の前後で同じに共有され、作れなかった索引の表は作り直しを止める物の除外が先に外し、使える照合順序の名前はどれも ASCII で、OrdinalIgnoreCase は ASCII の外の文字を ASCII の文字へ畳まない）",
+                AxisAnswer.Cross(
+                    "object-kind",
+                    In("index"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "名前の照合は索引の名前と照合順序の名前の集合で、ほかの物の判定は名前の集合を引かない（トリガーの基準は表名で引くが、同期の前後で同じに共有される）"
+                            ),
+                            "table",
+                            "view",
+                            "trigger",
+                            "expression-index",
+                            "partial-index",
+                            "generated-column",
+                            "upsert-target"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "copyability",
+                    In("copyable"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "写せない表の索引の名前も同じ集合で引き、比較器は 1 つ（名前だけの表の索引は作れた索引の集合に同じ比較器で入る）"
+                            ),
+                            "column-collation",
+                            "check-function",
+                            "stored-generated-function"
+                        ),
+                        Out(
+                            "index-collation",
+                            Accept(
+                                "使える照合順序の名前（組み込みと Microsoft.Data.Sqlite の登録）はどれも ASCII で、OrdinalIgnoreCase は ASCII の外の文字を ASCII の文字へ畳まないので、比較器の違いで答えが変わらない"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "name-form",
+                    In("non-ascii-case-twin-object-name"),
+                    [
+                        Out("plain", Accept("そのままの名前は比較器に依らず同じ答え")),
+                        Out(
+                            "padded",
+                            Accept(
+                                "前後の空白は SQLite でも OrdinalIgnoreCase でも別の名前で、比較器の違いが出ない"
+                            )
+                        ),
+                        Out(
+                            "case-twin",
+                            Accept(
+                                "ASCII の大文字小文字だけの双子は SQLite と OrdinalIgnoreCase のどちらも同じ名前とみなし、比較器の違いが出ない"
+                            )
+                        ),
+                        Out(
+                            "non-ascii",
+                            Accept(
+                                "双子でない ASCII の外の名前は、どの比較器でもその名前自身にだけ当たる"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "change",
+                    In("drop-read-column"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "壊れる索引の名前の重なりは、索引を壊す変更＝読む列の削除でだけ並ぶ（列の追加・型の変更・表の削除は索引を壊さない）"
+                            ),
+                            "add-column",
+                            "drop-other-column",
+                            "type-change-other-column",
+                            "drop-table",
+                            "compensating-across-tables"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "timing",
+                    In("existing-before-sync"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "名前の集合は DB の今の物から作り、同じ同期で作る・消す物は名前の集合に入らない"
+                            ),
+                            "made-by-same-sync",
+                            "dropped-in-same-sync"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "trailing-statement",
+                    "後ろに続く文は原文の判定（項目 4xs1）の軸で、名前の照合に関係しない"
+                ),
+                AxisAnswer.Irrelevant(
+                    "key-collation",
+                    "UPSERT の的のキーの判定は名前の集合を引かない"
+                )
+            ),
+            SqliteAnswerOnly(
+                "4xs4",
+                "4 回目の効果測定の 4XS4：作り直しを止める物を集める所（SqliteRebuildBlockers）が、取り込まなかった大文字小文字だけ違う双子の表の索引の物を綴りのまま返し、計画が SchemaNames の規則で取り込んだ双子の物とみなしていた（局所の物は止めなくてよい作り直しを止め、大域の物は止めるべき作り直しを止めなかった）。取り込んだ表と綴りのまま突き合わせ、取り込まなかった表の局所の物は捨て、大域の物は取り込んだ表ごとの局所の物へ広げる",
+                AxisAnswer.Cross(
+                    "object-kind",
+                    In("index"),
+                    [
+                        Out(
+                            "generated-column",
+                            Accept(
+                                "仮想の生成列の物は取り込んだ表だけを読む（表の一覧から集める）ので、取り込まなかった表の物を作らない"
+                            )
+                        ),
+                        .. OutEach(
+                            Accept("作り直しを止める物は索引と生成列だけ"),
+                            "table",
+                            "view",
+                            "trigger",
+                            "upsert-target"
+                        ),
+                        .. OutEach(
+                            Accept(
+                                "式の索引・部分索引も索引の 1 つとして同じ突き合わせを通る（局所の物の作り方は索引の種類に依らない）"
+                            ),
+                            "expression-index",
+                            "partial-index"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "copyability",
+                    In("copyable", "index-collation"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "取り込んだかどうかの突き合わせは表の名前だけで、表の原文が写せるかに依らない"
+                            ),
+                            "column-collation",
+                            "check-function",
+                            "stored-generated-function"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "name-form",
+                    In("non-ascii-case-twin-object-name"),
+                    [
+                        Out(
+                            "plain",
+                            Accept(
+                                "双子の無い表は取り込んだ表と綴りが同じで、突き合わせが変わらない"
+                            )
+                        ),
+                        Out(
+                            "padded",
+                            Accept(
+                                "前後に空白のある表名は同期に届かない（src/QuickER.Provider.Sqlite/CLAUDE.md「計画の段のビュー・トリガー・索引の判定」）"
+                            )
+                        ),
+                        Out(
+                            "case-twin",
+                            Accept(
+                                "SQLite は ASCII の大文字小文字だけ違う表を同じ名前とみなして作れないので、表名の ASCII の双子は無い（列名の双子は表の物の突き合わせに関係しない）"
+                            )
+                        ),
+                        Out(
+                            "non-ascii",
+                            Accept("双子でない名前は取り込んだ表の綴りとそのまま一致する")
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "change",
+                    In("type-change-other-column"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "作り直しを止める物はどの作り直しも同じに止め、作り直さない変更は止めない（列の追加・表の削除は realdb-external-* の既存の行）"
+                            ),
+                            "add-column",
+                            "drop-read-column",
+                            "drop-other-column",
+                            "drop-table",
+                            "compensating-across-tables"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "timing",
+                    In("existing-before-sync"),
+                    [
+                        .. OutEach(
+                            Accept("作り直しを止める物は取込の時点の DB の物から作る"),
+                            "made-by-same-sync",
+                            "dropped-in-same-sync"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "trailing-statement",
+                    "後ろに続く文は原文の判定（項目 4xs1）の軸で、作り直しを止める物の突き合わせに関係しない"
+                ),
+                AxisAnswer.Irrelevant(
+                    "key-collation",
+                    "UPSERT の的のキーの判定は作り直しを止める物を読まない"
+                )
+            ),
+        ];
+
+    /// <summary>後の修正の区切り：除外した無制限バイナリ列を 2 本以上持つ表の同期（どの同期のフィクスチャも 1 本だけ）</summary>
+    public const string MultiBlobColumnsSlice =
+        "きっかけ待ち（除外した無制限バイナリ列を 2 本以上持つ表の同期）";
+
+    /// <summary>端末の SQLite の判定で転送に依らない項目の、直結のほかの転送を入れない理由</summary>
+    private static IEnumerable<RangeExclusion> NonDirectTransportsExcluded(string why) =>
+        new[] { "Http", "SqlServer", "SqlServerHttp" }.Select(target => new RangeExclusion(
+            target,
+            Accept(why)
+        ));
+
+    // ---- 答えだけの項目：4 回目の効果測定の同期のエンジンの低（区切り「小さな直し」）。文書だけの直し（4A6・4D7）は分岐を
+    // 持たないので項目を作らない ----
+
+    /// <summary>4 回目の効果測定の同期のエンジンの低の項目</summary>
+    private static IEnumerable<BranchAxisItem> M4SyncEngineLowItems =>
+        [
+            AnswerOnly(
+                "4a8",
+                "4 回目の効果測定の 4A8：開くたびの確認（SyncLocalTrackingGuard.Check）が DbException だけを InvalidOperationException に包み、XmlDoc の約束と食い違っていた。DbException でない例外（読んだ値の型の違い）も包み、取り消しは包まない（3 つの腕：DbException・そのほか・取り消し）",
+                SyncEngine,
+                ["Direct"],
+                [
+                    .. NonDirectTransportsExcluded(
+                        "開くたびの確認は端末の SQLite の接続を開く処理で、転送に依らない（直結が代表）"
+                    ),
+                ],
+                AxisAnswer.Irrelevant(
+                    "statement",
+                    "確認は接続を開く処理で、端末の書き込みの組み立て方を読まない"
+                ),
+                AxisAnswer.Irrelevant("timing", "確認は接続を開くたびに走り、実行の時点を読まない"),
+                AxisAnswer.Cross(
+                    "intermediate-state",
+                    In("applying-flag-left"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "確認が読むのは状態の表の印と DB の定義だけで、行ごとの状態（未送信・写し待ち・捨てた・保留・失敗の後）を読まない"
+                            ),
+                            "unsent",
+                            "owed-blob",
+                            "discarded",
+                            "held",
+                            "after-failed-run"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("transport"),
+                AxisAnswer.Irrelevant("policy-mode", "確認はポリシーとモードを読まない"),
+                AxisAnswer.Irrelevant(
+                    "table-shape",
+                    "例外の包み方は確認の出口の 1 か所で、表の形を読まない"
+                )
+            ),
+            AnswerOnly(
+                "4b8",
+                "4 回目の効果測定の 4B8：送信（SendAsync）が OperationCanceledException を全部素通しし、HttpClient の時間切れ（頼んでいない取り消し）が巡のやり直しと断られた理由の照会を飛ばしていた。呼び出し側の取り消しだけを素通しし、ほかは書き込みの失敗にする（断られた理由をサーバーの状態で確かめ、説明がつけば競合として報告し、つかなければ元の例外で終える。腕：頼んでいない取り消し × 説明あり・なし、頼んだ取り消し）",
+                SyncEngine,
+                ["Direct"],
+                [
+                    .. NonDirectTransportsExcluded(
+                        "分類は例外の型と呼び出し側のトークンだけを読み、転送に依らない。HTTP の時間切れは HttpClient が呼び出し側のトークンでない取り消しとして返す形で、直結の失敗の口で同じ例外を作る"
+                    ),
+                ],
+                AxisAnswer.Irrelevant(
+                    "statement",
+                    "送信の失敗の分類は、端末の書き込みの組み立て方を読まない"
+                ),
+                AxisAnswer.Irrelevant(
+                    "timing",
+                    "失敗はサーバーへの書き込みの中で起き、分類は例外とトークンだけを読む"
+                ),
+                AxisAnswer.Cross(
+                    "intermediate-state",
+                    In("unsent", "after-failed-run"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "送信の失敗の分類は行の途中の状態を読まない（どの行も同じ catch）"
+                            ),
+                            "owed-blob",
+                            "discarded",
+                            "held",
+                            "applying-flag-left"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("transport"),
+                AxisAnswer.Cross(
+                    "policy-mode",
+                    In("collect"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "強制の書き込み（ServerWins の決着・LocalWins・後勝ち）も送信の同じ try の中で、同じ catch を通る"
+                            ),
+                            "server-wins",
+                            "local-wins",
+                            "last-write-wins"
+                        ),
+                        Out("refresh", Accept("洗い替えは送信しない")),
+                        Out("one-way", Accept("送信だけの実行も同じ送信の関数を通る")),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "table-shape",
+                    In("int-key"),
+                    [
+                        .. OutEach(
+                            Accept("分類はキーの型と表の形を読まない（どの表も同じ catch）"),
+                            "text-key",
+                            "datetime-key",
+                            "value-object-key",
+                            "blob-columns",
+                            "versionless",
+                            "self-reference",
+                            "cross-table-cycle"
+                        ),
+                    ]
+                )
+            ),
+            AnswerOnly(
+                "4c8",
+                "4 回目の効果測定の 4C8：blob を送る前の仮の記録（RecordInterimAsync）が BEGIN IMMEDIATE の外の自動コミット 2 段で、2 段目（上書きが残す写し待ちの列）の前の失敗で版だけが記録されていた。1 つのトランザクションにした。2 段目は除外した無制限バイナリ列を 2 本以上持つ表の上書きでしか走らず、どの同期のフィクスチャも 1 本なので、どの行も届かない（作らない形の宣言 multiple-unbounded-binary-columns-per-table）",
+                SyncEngine,
+                ["Direct"],
+                [
+                    .. NonDirectTransportsExcluded(
+                        "仮の記録は端末の行の状態の表の書き込みで、転送に依らない（直結が代表）"
+                    ),
+                ],
+                AxisAnswer.Irrelevant(
+                    "statement",
+                    "仮の記録は送信の側の書き込みで、端末の書き込みの組み立て方を読まない"
+                ),
+                AxisAnswer.Cross(
+                    "timing",
+                    In(),
+                    [
+                        Out(
+                            "after-server-write-before-settle",
+                            LevelReason.Pending(
+                                MultiBlobColumnsSlice,
+                                "仮の記録の 2 段の間の失敗は、列の一部だけを送る上書き（除外 blob の列が 2 本以上の表）でしか起きない"
+                            )
+                        ),
+                        .. OutEach(
+                            Accept("仮の記録は送信の中だけで書かれ、ほかの時点を読まない"),
+                            "before-first-sync",
+                            "between-fetch-and-apply",
+                            "between-chunks",
+                            "during-refresh-fetch",
+                            "after-download"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "intermediate-state",
+                    "仮の記録は送った行の版と写し待ちの列を書き、行の途中の状態で分岐しない"
+                ),
+                AxisAnswer.Range("transport"),
+                AxisAnswer.Cross(
+                    "policy-mode",
+                    In(),
+                    [
+                        .. OutEach(
+                            LevelReason.Pending(
+                                MultiBlobColumnsSlice,
+                                "2 段目は上書きの送信（強制の書き込み）が blob の列の一部だけを送るときに走り、届く表の形が無い"
+                            ),
+                            "server-wins",
+                            "local-wins",
+                            "last-write-wins"
+                        ),
+                        Out("collect", Accept("Collect は上書きせず、2 段目の写し待ちを作らない")),
+                        Out("refresh", Accept("洗い替えは送信しない")),
+                        Out(
+                            "one-way",
+                            Accept("送信だけの実行は同じ送信の関数を通り、ポリシーの水準が受ける")
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "table-shape",
+                    In(),
+                    [
+                        Out(
+                            "blob-columns",
+                            LevelReason.Pending(
+                                MultiBlobColumnsSlice,
+                                "除外した無制限バイナリ列を 2 本以上持つ表のフィクスチャが無い（同期のフィクスチャはどれも 1 本）"
+                            )
+                        ),
+                        .. OutEach(
+                            Accept("仮の記録は blob の列を持つ表でしか走らない"),
+                            "int-key",
+                            "text-key",
+                            "datetime-key",
+                            "value-object-key",
+                            "versionless",
+                            "self-reference",
+                            "cross-table-cycle"
+                        ),
+                    ]
+                )
+            ),
+            AnswerOnly(
+                "4c9",
+                "4 回目の効果測定の 4C9：受信なしの実行（UploadAsync）で、ServerWins が捨てた行のうちサーバーに無い行は端末に残る（削除伝搬を流さない）のに、XmlDoc と docs は消えると書いていた。文書を振る舞いに合わせ、行で固定した",
+                SyncEngine,
+                ["Direct"],
+                [
+                    .. NonDirectTransportsExcluded(
+                        "サーバーに無い行の決着（SettleDiscardsWithoutServerRowAsync）は端末の状態の表の書き込みで、転送に依らない（直結が代表）"
+                    ),
+                ],
+                AxisAnswer.Irrelevant(
+                    "statement",
+                    "決着は行の状態の表を読み、端末の書き込みの組み立て方を読まない"
+                ),
+                AxisAnswer.Irrelevant(
+                    "timing",
+                    "決着は送信の後の 1 か所で、実行の途中の時点を読まない（決着の前の書き込みは discard-gone-*-before-settle-* が持つ）"
+                ),
+                AxisAnswer.Cross(
+                    "intermediate-state",
+                    In("discarded"),
+                    [
+                        .. OutEach(
+                            Accept("決着は捨てる行だけを相手にし、ほかの途中の状態を読まない"),
+                            "unsent",
+                            "owed-blob",
+                            "held",
+                            "after-failed-run",
+                            "applying-flag-left"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("transport"),
+                AxisAnswer.Cross(
+                    "policy-mode",
+                    In("server-wins", "one-way"),
+                    [
+                        Out(
+                            "collect",
+                            Accept(
+                                "捨てる口の印を Collect の受信なしの実行が持ち越すときも、同じ決着の関数を通る（src/QuickER.Runtime.Sync/CLAUDE.md「送信」）"
+                            )
+                        ),
+                        Out("local-wins", Accept("LocalWins は変更を捨てない")),
+                        Out(
+                            "last-write-wins",
+                            Accept(
+                                "後勝ち＋ServerWins の決着も同じ関数を通り、ポリシーの違いは捨てる行の選び方だけ"
+                            )
+                        ),
+                        Out(
+                            "refresh",
+                            Accept(
+                                "洗い替えはサーバーに無い行を端末から消す（docs の洗い替えの節）。受信なしの実行と別の道"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "table-shape",
+                    In("int-key", "blob-columns"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "決着は行の状態の表のキーの生の値で行を選び、キーの型と表の関係を読まない"
+                            ),
+                            "text-key",
+                            "datetime-key",
+                            "value-object-key",
+                            "versionless",
+                            "self-reference",
+                            "cross-table-cycle"
+                        ),
+                    ]
+                )
+            ),
         ];
 
     // ---- 答えだけの項目：過去の修正と古い修正の隣の枝（区切り「軸と水準の点検」のフェーズ 2・決めること 10・11）。どの項目も 4 回目の

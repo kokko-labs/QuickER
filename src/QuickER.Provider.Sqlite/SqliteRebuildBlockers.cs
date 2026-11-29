@@ -54,6 +54,11 @@ internal static class SqliteRebuildBlockers
         var blockers = new List<TableRebuildBlocker>();
         var unavailable = new Dictionary<string, string?>(StringComparer.Ordinal);
 
+        // 取り込んだ表（DB の綴りのまま）。索引の表はカタログの綴りで、取り込まなかった表（大文字小文字だけ違う双子の捨てた方・
+        // 仮想表・ドットを含む表・補助の表）の索引もある。計画は表を SchemaNames の規則で照らすので、捨てた双子の物を綴りのまま
+        // 渡すと、取り込んだ双子の物と取り違える
+        var imported = new HashSet<string>(tables, StringComparer.Ordinal);
+
         if (indexes.Count > 0)
         {
             var available = AvailableCollations();
@@ -64,20 +69,37 @@ internal static class SqliteRebuildBlockers
                     .FirstOrDefault(c => !available.Contains(c));
                 unavailable[index.Name] = collation;
 
-                if (collation is not null)
+                if (collation is null)
+                {
+                    continue;
+                }
+
+                var detail = $"INDEX {index.Name} ON {index.Table} COLLATE {collation}";
+
+                if (imported.Contains(index.Table))
                 {
                     blockers.Add(
-                        new TableRebuildBlocker(
-                            index.Table,
-                            $"INDEX {index.Name} ON {index.Table} COLLATE {collation}",
-                            BlocksOtherTables: true
-                        )
+                        new TableRebuildBlocker(index.Table, detail, BlocksOtherTables: true)
+                    );
+                }
+                else
+                {
+                    // 図に無い表の索引は、取り込んだどの表の作り直しも止める（その索引の表は作り直されない）。大域の物のまま渡すと、
+                    // 計画がその表と同じ名前とみなす取り込んだ双子を止めない
+                    blockers.AddRange(
+                        tables.Select(table => new TableRebuildBlocker(
+                            table,
+                            detail,
+                            BlocksOtherTables: false
+                        ))
                     );
                 }
             }
 
+            // 局所の物は取り込んだ表だけ（図に無い表は作り直されないので止める物が要らない）
             blockers.AddRange(
                 UnreplayableIndexes(tableSql, indexes)
+                    .Where(index => imported.Contains(index.Table))
                     .Select(index => new TableRebuildBlocker(
                         index.Table,
                         unavailable[index.Name] is { } collation
@@ -113,7 +135,7 @@ internal static class SqliteRebuildBlockers
     /// <summary>実行器と同じ素の接続で使える照合順序（組み込み＋Microsoft.Data.Sqlite が登録するもの）</summary>
     private static HashSet<string> AvailableCollations()
     {
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var names = new HashSet<string>(SqliteIdentifier.NameComparer);
         using var conn = SqliteFileConnections.Create(SqliteLiveDependentCheck.InMemory);
         conn.Open();
         using var cmd = DbCommands.Create(

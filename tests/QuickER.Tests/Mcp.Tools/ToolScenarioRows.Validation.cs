@@ -372,5 +372,172 @@ internal static partial class ToolScenarioRows
             .Base(CustomerOrder)
             .Arrange("add_relationship", manyToMany)
             .Call("add_relationship", manyToMany, e => e.Ok().Schema.Kind("rel", "rel *", "rel *"));
+
+        foreach (var row in NameControlCharacterRows())
+        {
+            yield return row;
+        }
+    }
+
+    /// <summary>
+    /// 図へ書く名前・型の表記の改行・制御文字は、どの変更よりも前に断る（判定と文は Model の NameControlCharacters・
+    /// 引数の一覧は QuickER.Mcp の ToolNameArguments。両ホストで同じ英語の文）。名前を運ぶ引数 8 つ × 文字 7 つと、
+    /// 改行が正当な説明・条件の対照
+    /// </summary>
+    private static IEnumerable<ToolRow> NameControlCharacterRows()
+    {
+        // 文字は数値から作る（ソースに実文字を置かない＝規則 source-invisible-characters-tests）
+        (string Id, char Value, string CodePoint)[] characters =
+        [
+            ("lf", (char)0x0A, "U+000A"),
+            ("cr", (char)0x0D, "U+000D"),
+            ("tab", (char)0x09, "U+0009"),
+            ("del", (char)0x7F, "U+007F"),
+            ("nel", (char)0x85, "U+0085"),
+            ("line-separator", (char)0x2028, "U+2028"),
+            ("paragraph-separator", (char)0x2029, "U+2029"),
+        ];
+
+        foreach (var (id, value, codePoint) in characters)
+        {
+            var c = value.ToString();
+            (string Shape, string Tool, string Argument, Dictionary<string, object> Args)[] calls =
+            [
+                (
+                    "add-entity-table-name",
+                    "add_entity",
+                    "table_name",
+                    new() { ["table_name"] = $"Bad{c}Table" }
+                ),
+                (
+                    "rename-entity-new-table-name",
+                    "set_entity_property",
+                    "new_table_name",
+                    new()
+                    {
+                        ["table_name"] = "Customer",
+                        ["new_table_name"] = $"Buyer{c}Table",
+                        ["memo"] = "must not be applied",
+                    }
+                ),
+                (
+                    "add-column-column-name",
+                    "add_column",
+                    "column_name",
+                    new()
+                    {
+                        ["table_name"] = "Customer",
+                        ["column_name"] = $"Na{c}me2",
+                        ["data_type"] = "int",
+                    }
+                ),
+                (
+                    "add-column-data-type",
+                    "add_column",
+                    "data_type",
+                    new()
+                    {
+                        ["table_name"] = "Customer",
+                        ["column_name"] = "Code",
+                        ["data_type"] = $"int{c}",
+                    }
+                ),
+                (
+                    "set-column-data-type",
+                    "set_column_property",
+                    "data_type",
+                    new()
+                    {
+                        ["table_name"] = "Customer",
+                        ["column_name"] = "Name",
+                        ["data_type"] = $"nvarchar(50){c}",
+                        ["description"] = "must not be applied",
+                    }
+                ),
+                (
+                    "unique-constraint-name",
+                    "set_unique_constraint",
+                    "name",
+                    new()
+                    {
+                        ["table_name"] = "Customer",
+                        ["columns"] = new[] { "Name" },
+                        ["name"] = $"UQ_{c}Name",
+                    }
+                ),
+                (
+                    "relationship-constraint-name",
+                    "add_relationship",
+                    "constraint_name",
+                    RelationshipArgs(
+                        "Customer",
+                        "Order",
+                        ["CustomerId"],
+                        ["CustomerId"],
+                        constraintName: $"FK_{c}Owner"
+                    )
+                ),
+                (
+                    "query-name",
+                    "set_query",
+                    "query_name",
+                    new()
+                    {
+                        ["table_name"] = "Order",
+                        ["query_name"] = $"By{c}Customer",
+                        ["returns"] = "list",
+                    }
+                ),
+            ];
+
+            foreach (var (shape, tool, argument, args) in calls)
+            {
+                yield return Row(
+                        $"validation-name-control-character-{shape}-{id}-is-rejected",
+                        $"{tool} は {argument} の改行・制御文字（{codePoint}）を、どの変更よりも前に断る"
+                    )
+                    .Base(CustomerOrder)
+                    .Call(
+                        tool,
+                        args,
+                        e =>
+                            e.Fails()
+                                .Unchanged()
+                                .Result.Contains(
+                                    $"The {argument} argument contains a line break or control character ({codePoint})."
+                                )
+                    );
+            }
+        }
+
+        // 対照：説明・メモ・クエリの条件の改行は正当なので断らない（入口の検査は名前と型の表記だけ）
+        var lineBreak = ((char)0x0A).ToString();
+
+        yield return Row(
+                "validation-name-control-character-description-and-condition-line-breaks-are-accepted",
+                "説明・メモ・クエリの条件の改行は入口で断らない"
+            )
+            .Base(CustomerOrder)
+            .Call(
+                "set_entity_property",
+                new
+                {
+                    table_name = "Customer",
+                    description = $"first{lineBreak}second",
+                    memo = $"a{lineBreak}b",
+                },
+                e => e.Ok()
+            )
+            .Call(
+                "set_query",
+                new
+                {
+                    table_name = "Order",
+                    query_name = "ByCustomer",
+                    returns = "list",
+                    condition = $"CustomerId = 1{lineBreak}OR CustomerId = 2",
+                },
+                e => e.Ok()
+            );
     }
 }

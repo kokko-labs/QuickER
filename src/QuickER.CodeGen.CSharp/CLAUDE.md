@@ -568,7 +568,8 @@ SQL 側（動的 SQL・`--` コメント・型文字列・名前の入口検証�
 
 - 生成コードの文字列リテラルへ文字を書く規則の正本は `GeneratedLiteralText`
   - 改行になる文字の集合（`IsLineBreak`）と、リテラルに生のまま書けない文字（C0 制御文字・DEL・改行になる文字・対になっていないサロゲート＝`MustEscape`）を 1 か所で持つ
-  - 条件式の文字列（`RenderStringLiteral`）・生 SQL（`RenderSqlLiteral`＝逐語リテラルに書けない文字は通常のリテラルの断片へ回す）・図の名前と説明（`EscapeCSharpStringCore`。改行は空白へ畳む）・名前の検証（`IsControlCharacter`）がすべてここを通す。写すと 1 か所だけ取り残される
+  - 条件式の文字列（`RenderStringLiteral`）・生 SQL（`RenderSqlLiteral`＝逐語リテラルに書けない文字は通常のリテラルの断片へ回す）・図の名前と説明（`EscapeCSharpStringCore`。改行は空白へ畳む）がすべてここを通す。写すと 1 か所だけ取り残される
+  - 生のまま書けない文字のうち制御文字と改行は、名前の検証と同じ Model の `NameControlCharacters` で判定する（`MustEscape` はそれに対になっていないサロゲートを足す）
 - 対になっていないサロゲートは、生成ファイル（UTF-8）で U+FFFD に置き換わり、比較の相手・SQL・列名が図と黙って食い違う。`\uXXXX` で書く
   - 名前の検証はサロゲートを断らない（エスケープで正しく出せるため）
 - ガード：`QueryLiteralEscapeScanTests`（UTF-16 の全コード単位を 1 本の文字列にして、生成物を UTF-8 で書いて読み直したものとして構文解析し、リテラルのトークンの値が元の値と一致することと、生のままの制御文字・対になっていないサロゲートが無いことを見る。DSL・生 SQL・列名の 3 経路）・`QueryCodegenDiagnosticsTests` の「描画後に改行へ変わる文字の集合は、生成器の中で 1 か所にだけ書く」（ソースの走査）。mutation 実証済み
@@ -584,6 +585,6 @@ SQL 側（動的 SQL・`--` コメント・型文字列・名前の入口検証�
 ### 名前の制御文字の生成前診断
 
 - C# 生成側は `ValidateNameControlCharacters`（生成前診断 Error）で、テーブル名・列名・制約名の改行・制御文字を断る
-- `IsControlCharacter` は Provider 側の判定（`SqlComment.ContainsControlCharacter`）と意図的に二重定義している。依存方向が Provider → CodeGen.CSharp のため。片方だけ変えない
+- 判定は Model の `NameControlCharacters`（正本・`src/QuickER.Model/CLAUDE.md`「名前に置けない文字（NameControlCharacters）」）。Provider の `SqlComment.ContainsControlCharacter` とツールの入口も同じ判定を通し、写しは置かない（ソースの規則 `name-control-character-copies`）
 - 説明は対象外（改行が正当）
 - ガード：`CodegenCaseTests` の行 `diag-name-control-character-*`（表・列・一意制約・外部キー・クエリの改行 5 か所と、列名の NEL / LINE SEPARATOR / PARAGRAPH SEPARATOR の 3 つ）・`compile-name-quoted-backslash`（クォートを含むだけの名前は制御文字の診断にしない）

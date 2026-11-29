@@ -72,6 +72,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **GitHub Copilot can connect through GitHub Copilot CLI 1.0.113 and later** — With these CLI versions, the Copilot connection (chat and mock generation) failed at startup with a protocol version mismatch. GitHub Copilot CLI 1.0.113 or later is now required, and with a CLI that QuickER cannot talk to, the message says whether to update the CLI or QuickER.
 
+#### AI chat & MCP
+
+- **The ER diagram tools refuse names and data types that contain line breaks or control characters, and name the relationships whose column pairs `remove_column` clears** — They used to put such a name into the diagram, which DDL and code generation refused only later. `list_queries` and `get_diagram_summary` fold line breaks in the names, types, descriptions and conditions of a hand-edited diagram into spaces.
+
 #### Diagram files
 
 - **An external change to the open diagram file is no longer missed while another program holds the file open without sharing** — since 0.4.0, a backup or antivirus tool that opened the file right after an external save could make QuickER drop the notice of that change
@@ -91,6 +95,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **On SQLite, dropping a parent table is no longer left out when a trigger writes to its child table** — The plan's check kept foreign keys enforced, so the child's foreign key that the rebuild removes made the trigger look broken.
 - **The sync confirmation no longer merges warnings for different child tables** — Dropping a parent of two SQLite tables whose imported content was discarded names both tables, and a dropped unique constraint lists the foreign keys at risk as `child table.name`.
 - **On MySQL and Oracle, a recreated foreign key whose column names contain `>` or `,` is no longer ordered as if it were re-added unchanged** — Its column pairs are compared by their names in full, so it runs after the foreign keys re-added as they were.
+- **SQLite sync no longer confuses indexes or tables whose names differ only in non-ASCII letter case** — It merged the indexes `ix_Ä` and `ix_ä` broken by a column drop and named only one, and an index of the discarded twin table blocked rebuilding the imported one.
 
 #### Generated code
 
@@ -116,12 +121,14 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **A graph save that reaches one unchanged instance through two paths that both delete it or write changed rows below it is now refused on every backend** — The QuickER Repository failed on the primary key, while the EF Core Repository wrote the row once and fired its After hook once per path.
 - **Remote services now carry a `DateTime` value as the same time whatever the time zones of the client and the server** — A `DateTimeKind.Local` value was read in the server's time zone, so a server in another time zone stored a shifted time, and a value at either end of the calendar was refused with 400. The value is now written without an offset and read back with the same ticks as `DateTimeKind.Unspecified`.
 - **On SQLite, the QuickER Repository now compares an integer column with a `decimal` value as C# does** — Fractions and values outside the `long` range were compared after rounding to REAL, so `(decimal)x.Id != -9223372036854775809m` dropped the row holding `long.MinValue`, and values near integers above 2^53 matched the neighboring row. Integers that fit the column type are now sent as integers, and other values are folded to the C# answer.
+- **The EF Core repositories no longer fail to bulk insert rows whose navigations are arrays or read-only collections, or to save through a context whose connection string was set at run time** — Bulk insert emptied the navigation collections in place, and a save that takes a deleted row's alternate key restored the configured connection string over the one set with `SetConnectionString`.
 
 #### Bidirectional sync
 
 - **A table without a version column whose primary key is `datetime2` or `date` no longer skips rows on the server** — The key was sent as SQL Server's legacy `datetime`, which rounds to 1/300 second and cannot hold a date before 1753, so a page boundary could skip a row or the sync could fail.
 - **A sync no longer stops when the server changes a unique value that a local row refers to through a foreign key the engine does not know** — The download holds that parent row back and reports it in `Truncations`, and the parent comes down once the local row stops referring to the old value. Until then the parent keeps its old content.
 - **A write failure is no longer lost when looking up why the server refused it times out** — The run used to end as if it had been cancelled. It now throws an `AggregateException` holding the write failure and the timeout.
+- **Even when a cancellation it did not ask for fails a write, the upload now checks why the server refused it and, when that explains it, reports a conflict and goes on** — A timeout of the HttpClient used to end the whole run as cancelled. When the per-open check cannot understand a value it reads, it now closes the connection and reports an `InvalidOperationException`.
 
 ### Security
 

@@ -116,9 +116,7 @@ public static class SqliteTriggers
     )
     {
         var broken = new HashSet<string>(System.StringComparer.Ordinal);
-        var baseline = new Dictionary<string, HashSet<string>>(
-            System.StringComparer.OrdinalIgnoreCase
-        );
+        var baseline = new Dictionary<string, HashSet<string>>(SqliteIdentifier.NameComparer);
 
         foreach (var trigger in triggers)
         {
