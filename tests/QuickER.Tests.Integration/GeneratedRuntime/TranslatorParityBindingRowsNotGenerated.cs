@@ -54,6 +54,33 @@ internal static class TranslatorParityBindingRowsNotGenerated
                     "`table:TranslatorParityPredicates`（行 `datetime2-scaled-equals-finer`・`datetime2-scaled-less-finer`）"
                 ),
                 NotGenerated.Pending(
+                    "value-object-value-on-left",
+                    "値オブジェクトの列の比べ方で値を左に書く形（RatioValue.Create(v) > x.Ratio など。生成の表はどの列の側の形も列を左に書く）",
+                    "区切り「値の束縛と翻訳器の直し残し（4 回目の効果測定）」",
+                    "値を左に書くと翻訳器は演算子を入れ替えて読むが、値オブジェクトの順序の演算子の null の扱い（null を最小とみなす）は向きで答えが変わる。生成の表に値の向きの因子が無く、足すと全部の列の側の形の行が倍になるので、直す区切りで値オブジェクトの列の行だけに足すかを決める",
+                    NotGenerated.Unguarded
+                ),
+                NotGenerated.Pending(
+                    "efcore-value-object-columns",
+                    "EF Core 版の 5 方言の値オブジェクトの列（列の側の形 value-object の行を EF Core 版の派生で流す形）",
+                    "きっかけ待ち（EF Core だけの空き）",
+                    "値オブジェクトのフィクスチャは QuickER 版とインメモリだけで生成する（EF Core はマルチターゲットと生成時エラーで排他）。EF Core 版の値オブジェクトの列は QuickER 版を先にする方針で後に回し、生成の表は value-object の行を EF Core 版の派生で流さない（RunsOn）",
+                    NotGenerated.Unguarded
+                ),
+                NotGenerated.Pending(
+                    "integer-column-compared-with-double",
+                    "整数の列と double の値（C# が列を double へ広げて比べる形＝SQLite の AsFloatingColumn の腕。型つきの Equals では ((double)x.Col).Equals(v)）",
+                    "区切り「値の束縛と翻訳器の直し残し（4 回目の効果測定）」",
+                    "整数の列の値のプールは列の型の整数と decimal の値だけで、double の値を持たない（double の値は値の側の縮める変換の元の値だけ）。浮動小数点の列の水準は列の側を double にする形で、整数の列を広げる形は簡易 DSL の総当たりの整数 × 浮動小数点の原子が受け持つ",
+                    "`Dsl/SqliteMySql`"
+                ),
+                NotGenerated.Accepted(
+                    "boxed-datetime-other-type",
+                    "日時の列の値の形 boxed で、2 つ目の要素を実行時の型の違う値にする形（日時の列は同じ型の DateTime を 2 つ並べる）",
+                    "同じ瞬間を表す実行時の型の違う値（DateTimeOffset など）を、どの実装先も値として同じに比べる型が無い（SQLite は DateTimeOffset を時差つきの TEXT で束縛し、SQL Server は datetimeoffset へ変換して比べる）。要素の実行時の型を見ない翻訳器の分岐は数の列と bool の列の違う型の要素で通る",
+                    NotGenerated.Unguarded
+                ),
+                NotGenerated.Pending(
                     "sign-only-cast-over-narrow-integer-column",
                     "16 ビット以下の符号つきの整数の列 × 符号だけの変換（short → ushort・sbyte → byte）",
                     "値の束縛の列の型の拡張（未起動）",

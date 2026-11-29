@@ -42,7 +42,12 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
         ["offset-negated-equals"] = NonUtcOffset,
         ["offset-in-mixed-offsets"] = NonUtcOffset,
         ["int-key-sign-cast-equals-decimal-sign-boundary"] = SignOnlyCastDecimalValue,
+        ["ordering-ratio-with-nulls-include"] = NullsSortLast,
+        ["ordering-ratio-with-nulls-include-descending"] = NullsSortLast,
     };
+
+    private const string NullsSortLast =
+        "PostgreSQL は null を最大の値とみなし、昇順で末尾・降順で先頭に並べる。EF Core はつないだ DB の並べ方に従い、C# の OrderBy は null を最小に置く（docs/code-generation.md のインメモリの節「Known divergences from a real database」：Ordering treats null as the smallest value）";
 
     private const string NonUtcOffset =
         "PostgreSQL の timestamptz は時差 0（UTC）の値だけを扱い、Npgsql が時差 0 でない DateTimeOffset のパラメータを ArgumentException で断る（docs の DateTimeOffset の既知の割り切り）";

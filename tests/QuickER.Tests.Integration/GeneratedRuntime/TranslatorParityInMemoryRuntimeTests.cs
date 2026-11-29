@@ -23,4 +23,16 @@ public sealed class TranslatorParityInMemoryRuntimeTests : TranslatorParityRunti
                 .AddGeneratedInMemoryRepositories(seedSampleData: false)
                 .BuildServiceProvider()
         );
+
+    /// <inheritdoc />
+    protected override ServiceProvider CreateValueObjectProvider() =>
+        QuickER
+            .Tests.GeneratedTranslatorParityVoFixture.GeneratedInMemoryRepositoryServiceCollectionExtensions.AddGeneratedInMemoryRepositories(
+                new ServiceCollection(),
+                seedSampleData: false
+            )
+            .BuildServiceProvider();
+
+    /// <inheritdoc />
+    protected override bool ValueObjectStoreIsSeparate => true;
 }

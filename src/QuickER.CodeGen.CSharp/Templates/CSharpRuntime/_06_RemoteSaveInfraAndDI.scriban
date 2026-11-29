@@ -2984,6 +2984,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
             }
             : attribute.DbType;
         var parameter = new {{ sql_parameter_type }}(name, dbType);
+
         // String/binary Size safety guard: when the declared length is positive and the value length is within it,
         // use the declared length; when the value exceeds the declared length, use the value length as Size
         // (ADO.NET truncates input values client-side by Size, so a fixed Size would cause silent data corruption
@@ -3282,7 +3283,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     }
 {{~ else ~}}
 
-    /// <summary>Binding used when the [SqlColumnType] attribute is not generated. Adds via AddWithValue.</summary>
+    /// <summary>Binding used where the column's type is not applied (a dialect other than SQL Server, whose binding does not read [SqlColumnType] even where the attribute is generated, or SQL Server without the attribute). Adds via AddWithValue.</summary>
     /// <param name="command">The command to add the parameter to</param>
     /// <param name="name">The parameter name (with the @ prefix)</param>
     /// <param name="property">The property corresponding to the target column (unused in this branch)</param>
@@ -3296,7 +3297,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         bool variableLength = false
     ) => command.Parameters.AddWithValue(name, rawValue ?? DBNull.Value);
 
-    /// <summary>Binds a query WHERE-clause value against a column (without [SqlColumnType] every value goes through AddWithValue).</summary>
+    /// <summary>Binds a query WHERE-clause value against a column (where the column's type is not applied, every value goes through AddWithValue).</summary>
     private static void AddQueryColumnParameter(
         {{ sql_command_type }} command,
         string name,
@@ -3307,8 +3308,9 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
 {{~ end ~}}
 
     /// <summary>
-    /// Binds a query WHERE-clause parameter. When the column name is known and its column property is found, the
-    /// parameter is explicitly constructed with the column type; otherwise falls back to AddWithValue{{ if repository_dialect == "sqlserver" }} (a DateTime as datetime2, an unsigned value as bigint){{ end }}.
+    /// Binds a query WHERE-clause parameter. When the column name is known and its column property is found, the value is bound
+    /// against that column{{ if (emit_sql_column_type_attr || runtime_package_export) && repository_dialect == "sqlserver" }}: with the column's [SqlColumnType] when the value keeps its meaning in that type, otherwise with the
+    /// value's own type (see AddQueryColumnParameter){{ else }} through AddWithValue{{ end }}; otherwise falls back to AddWithValue{{ if repository_dialect == "sqlserver" }} (a DateTime as datetime2, an unsigned value as bigint){{ end }}.
     /// </summary>
     /// <param name="command">The command to add the parameter to</param>
     /// <param name="name">The parameter name (with the @ prefix)</param>
@@ -3323,7 +3325,9 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
 
     /// <summary>
     /// Binds a query WHERE-clause parameter, optionally applying the column's type in its variable-length form. A LIKE
-    /// pattern needs that: bound with a fixed-length type (nchar(10)), the pattern itself is padded with blanks and stops matching.
+    /// pattern needs that: bound with a fixed-length type (nchar(10)), the pattern itself is padded with blanks and stops matching.{{ if (emit_sql_column_type_attr || runtime_package_export) && repository_dialect == "sqlserver" }}
+    /// In that form a binary value compared with a binary column of a declared length (binary(n), varbinary(n)) is first made what
+    /// the column stores (see AsStoredInBinaryColumn); the column's type or the value's own type is then chosen as in the overload without it.{{ end }}
     /// </summary>
     /// <param name="command">The command to add the parameter to</param>
     /// <param name="name">The parameter name (with the @ prefix)</param>

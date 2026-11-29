@@ -33,6 +33,7 @@ SQL Server 方言エンジン（QuickER 版 Repository の ADO 実装）の固�
 - `KeepNulls` も常時付ける。外すと、DEFAULT のある列へ null を一括追加したときだけ既定値が入る（行単位 INSERT は NULL）。
 - `BulkCopyTimeout` は接続の `CommandTimeout`（接続文字列の `Command Timeout`・既定 30）を渡す。外すと接続文字列の値が届かず、常に 30 秒で打ち切られる。
 - ガード：`CrudParityAdoSqlServerRuntimeTests` の `BulkInsert_NullIntoColumnWithDefault_StoresNull` / `BulkInsert_FollowsConnectionStringCommandTimeout`（Docker）。mutation 実証済み。
+- 列の対応付け（`ColumnMappings.Add`）は、名前が `[` で始まる列だけを `[` と `]` でもう一度包んで元と宛先の両方に渡す。SqlBulkCopy は `[` で始まる名前を引用とみなして最初と最後の 1 文字を外し、`]]` は畳まないので、包まないと `[memo` が `memo` になって対応付けが外れ、一括挿入が失敗する（4XB3）。ほかの名前（`x]y`・`group`）はそのまま渡す。ガード：`table:TranslatorParityPredicates`（行 `ordering-probe-id-include-bulk-inserted-memo`・`wide-probes-bulk-inserted`）。
 
 ### SqlBulkCopy へ渡す値をサーバーの形へ合わせる
 
@@ -76,6 +77,7 @@ SQL Server 方言エンジン（QuickER 版 Repository の ADO 実装）の固�
   - 列の判定は `[SqlColumnType]` が Float / Real か、属性が無ければ CLR の型（Nullable と値オブジェクトの内側を剥がして double / float）。属性を先に見るのは、double のプロパティが decimal の列に付いた図で varchar への変換が桁あふれしないため（style 3 は decimal・int・money では無視されエラーにもならない＝実測）。
   - NULL は resolver modifier `ReadMissingColumnsAsNull` が `JsonTypeInfo.OnDeserializing` で SELECT 列（`SelectProperties`）だけを既定値へ戻してからキーを読ませる。除外したバイナリ列（未取得状態）・ナビゲーション・`RowState` には触れない。
   - SQL 側の `INCLUDE_NULL_VALUES` を採らないのは、子が 0 件の Include が null のナビゲーションになり、NOT NULL 宣言の値型の列の NULL が System.Text.Json の例外になるため。
+- Include のある取得の ORDER BY の列は根の表の別名（`JsonQueryPlanner.RootAlias`＝"a0"・internal）で修飾する（internal の `SqlExpressionTranslator.ToColumn(keySelector, tableAlias)`。公開の `ToColumn(keySelector)` は署名を変えない）。選択リストが全部の列をプロパティ名へ別名付けし（`[ratio] AS [Ratio]`・float は `CONVERT(…) AS [Ratio]`）、ORDER BY は素の名前を列より先に選択リストの別名へ結び付けるので、修飾しないと float の列を書いた文字列の順（10 が 9 より前）か、プロパティ名が同じ別の列で並ぶ（4XT1）。修飾するのは素の列名だけで、変換で包んだ列（`.Value` 越しの符号だけの変換）は式の中なので表の列に結び付き、修飾しない（包んだ式の前に別名を付けると構文エラー）。Include の無い取得の SELECT は別名を持たないので修飾しない。ガード：`table:TranslatorParityPredicates`（行 `ordering-ratio-*`・`ordering-active-then-ratio-include`・`ordering-sign-cast-value-include`・対照 `ordering-ratio-plain-take`・`ordering-price-include`）。
 - 格納値を値オブジェクトが拒んだときの列名指しは、FOR JSON でも実行器の resolver modifier `NameRejectedStoredValues` が値オブジェクトのプロパティだけに `ColumnNamingValueObjectConverter<TVo>` を被せて行う（共有の `ValueObjectJsonConverterFactory` は触らないので、リモートの例外分類は変わらない）。経路の一覧は `src/QuickER.Runtime/CLAUDE.md`「ドライバが返した値の型変換」。
 - ガード：`CrudParityAdoSqlServerPlainQueryRuntimeTests`（発行 SQL を SqlClient の DiagnosticListener で捕まえ、Include の無い取得に `FOR JSON` が無いこと。並び替えなしの Take / Skip の `ORDER BY (SELECT NULL)` の補完。型の境界値〔double の最大値・最小の正規化数・負のゼロ・`0.1 + 0.2`・9 桁が要る real・double を包む値オブジェクト〕と NULL で、Include の無い `Query()`＝`GetAllAsync`＝Include のある取得のルートと子の値・`RowState`・Include していないナビゲーションと子が 0 件の Include の初期状態が一致すること）。mutation 実証済み。
 

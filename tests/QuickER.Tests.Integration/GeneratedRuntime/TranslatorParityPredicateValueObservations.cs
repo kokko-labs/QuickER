@@ -91,13 +91,26 @@ internal static class TranslatorParityPredicateValueObservations
                             .Concat(TranslatorParityRuntimeTestsBase.WideProbes())
                     )
                 ),
+                ValueObjectProbePredicate valueObject => (
+                    valueObject.Predicate,
+                    ("probes", TranslatorParityRuntimeTestsBase.SeedProbes())
+                ),
                 _ => throw new InvalidOperationException(
                     $"述語の表の行 {row.Id} の入力の型 {row.Input.GetType().Name} を観測できない"
                 ),
             };
 
             observations.AddRange(
-                ValueExpressionObserver.Observe(predicate, ColumnOf, $"行 {row.Id}")
+                ValueExpressionObserver
+                    .Observe(predicate, ColumnOf, $"行 {row.Id}")
+                    .Select(observation =>
+                        observation with
+                        {
+                            Value = TranslatorParityBindingValueObservations.UnwrapValueObjects(
+                                observation.Value
+                            ),
+                        }
+                    )
             );
 
             if (seeded.Add(seeds.Item1))

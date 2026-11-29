@@ -40,6 +40,7 @@ public sealed class TranslatorParityAdoSqliteRuntimeTests
             ["offset-value-on-left"] = OffsetText,
             ["offset-negated-equals"] = OffsetText,
             ["offset-in-mixed-offsets"] = OffsetText,
+            [TranslatorParityPredicateRows.EqualsMethodNullableNull] = EqualsNullValue,
         };
 
     /// <summary>時差の違う DateTimeOffset との比較の割り切りの理由</summary>
@@ -50,6 +51,10 @@ public sealed class TranslatorParityAdoSqliteRuntimeTests
     private const string OutOfDayOrdering =
         "SQLite は TimeSpan を文字列で持ち、0〜24 時間未満の値どうしの順序比較だけが数の順と一致する。1 日の値（'1.00:00:00'）とは文字列の順で比べて割れる（docs の TimeSpan の既知の割り切り）";
 
+    /// <inheritdoc />
+    protected override IReadOnlyDictionary<string, KnownRefusal> KnownRefusals =>
+        QuickErTranslatorRefusals;
+
     protected override async Task<ServiceProvider> CreateProviderAsync()
     {
         await _db.ResetSchemaAsync(Ct);
@@ -59,6 +64,15 @@ public sealed class TranslatorParityAdoSqliteRuntimeTests
             .AddGeneratedSqliteRepositories(_db.ReadWriteCreateConnectionString)
             .BuildServiceProvider();
     }
+
+    /// <inheritdoc />
+    protected override ServiceProvider CreateValueObjectProvider() =>
+        QuickER
+            .Tests.GeneratedTranslatorParityVoFixture.Repositories.Sqlite.GeneratedSqliteRepositoryServiceCollectionExtensions.AddGeneratedSqliteRepositories(
+                new ServiceCollection(),
+                _db.ReadWriteCreateConnectionString
+            )
+            .BuildServiceProvider();
 
     /// <summary>
     /// 値オブジェクトなしの SQLite で、格納値の文字列が型の形式に合わないとき（Guid の列に Guid でない文字列）、

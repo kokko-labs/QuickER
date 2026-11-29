@@ -545,6 +545,10 @@ Whether a column allows `NULL` cannot be decided reliably from the expression tr
 **Some combinations are deliberately left alone.**
 A column compared against a value needs nothing on the `==` side, where SQL and C# already agree that a `NULL` column does not match a non-null value.
 The relational operators (`<` `<=` `>` `>=`) still bind the null as a parameter, because they have no null-aware SQL counterpart.
+On the QuickER Repository, the ordering operators of a value object are the exception, because they treat `null` as the smallest value.
+`col < null` matches no row, `col <= null` the rows whose column is `NULL`, `col > null` the other rows, and `col >= null` every row.
+Against a non-null value, `col < v` and `col <= v` also match the rows whose column is `NULL`, and two value-object columns are compared in the same order.
+This applies to the operators the generated value objects declare; an ordering operator a hand-written value object or partial class declares is refused like a user-defined `operator !` (below).
 
 An IN search has a few cases the table does not cover.
 
@@ -556,14 +560,31 @@ An IN search has a few cases the table does not cover.
 - An empty list matches no row for `IN` and every row for `NOT IN` (`IN ()` is invalid SQL, so it becomes a constant condition).
   Both agree with C#'s `Contains`.
 
+A `Contains` whose collection compares with a comparer other than the default one is refused with a `NotSupportedException` that names the comparer.
+That covers a `HashSet` built with a comparer, the keys of a dictionary built with one, and `Contains` given a comparer.
+Every comparer other than the default instance is refused, including one that compares as the default does (`StringComparer.Ordinal`), because the database compares by its collation and nothing guarantees that it agrees with the comparer.
+In C# the comparer decides which values are equal, while `IN` compares the values themselves by the database's rules.
+A `null` comparer, `EqualityComparer<T>.Default`, and `Comparer<T>.Default` of a type other than `string` are translated as a plain `IN`.
+`Comparer<string>.Default` (the comparer of a `SortedSet<string>` built without one) compares by the current culture, so it is refused too.
+A `Contains` whose receiver answers by key but does not enumerate those keys (an `ILookup`, a `KeyedCollection`, or a non-generic dictionary such as `Hashtable`) cannot be read as a list of values and is refused.
+
+> **Known limitation**: a collection that hands its `Contains` to a wrapped collection's comparer escapes the refusal and is translated as a plain `IN`.
+> That covers the keys of `dict.AsReadOnly()` (`ReadOnlyDictionary<TKey, TValue>.Keys`), `SortedList<TKey, TValue>.Keys`, and `ReadOnlySet<T>` over a set built with a comparer, so the condition can match other rows than C# without an error.
+> Pass a collection with the default equality instead.
+
 Negation flips the operator instead of wrapping the comparison in `NOT (...)`.
 `!(a == b)` and `!(a != b)` therefore get exactly the compensation the opposite operator gets on its own.
 A negated `Contains` is folded into the IN clause the same way, emitting the `NOT IN` forms above.
+A negated ordering of value objects is flipped to its complement in their order (`!(col > v)` becomes `col <= v`).
 A negated negation cancels out, so `!(!(a != b))` is translated as `a != b` with its compensation intact, and any deeper stack of negations collapses the same way.
-Negating anything other than an equality or an IN search produces `NOT (...)`.
+Negating anything other than an equality, an ordering of value objects, or an IN search produces `NOT (...)`.
+A user-defined `operator !` (one a hand-written value object declares) is refused with a `NotSupportedException` that names the type, because SQL cannot run it; write the negation on the value instead (`!x.IsActive.Value`).
 A substring match between two columns (`!x.Name.Contains(x.Other)`) is one of them: it becomes `NOT (... LIKE ...)`, and a row where either column is `NULL` matches neither the match nor its negation (C# throws on such a row, so guard it with `!= null`).
 
 `col.Equals(value)` with the `object` overload is false in C# when the value's runtime type differs from the column's (`x.Id.Equals(10L)` on an `int` column), so it is translated as a condition that matches no row, and its negation as one that matches every row.
+`col.Equals(value)` with a non-null value of the column's own type is translated as `col == value`, so it takes every compensation `==` takes, its negation included.
+A date part can be the receiver (`x.At.Value.Date.Equals(day)`).
+A `Contains` over a list of `object` skips the elements whose runtime type is not the column's type, since C# matches none of them.
 
 > **Known limitation**: the null compensation applies to the operators only.
 > `x.Amount.Equals(null)` (or `Equals` with a variable holding `null`) is bound as an ordinary parameter and matches no row, where C# matches the rows whose column is `NULL`.
@@ -578,7 +599,7 @@ The rule fits in one sentence: `NOT` and `<>` mean the same as C#'s negation, so
 An ordered comparison (`<` `<=` `>` `>=`) on a nullable column is negated with an explicit "the column is `NULL`" disjunct, so `NOT qty < 10` is generated as `(e.Qty == null || !(e.Qty < 10))`, because SQL's `NOT (qty < @p)` alone would drop a `NULL` row as UNKNOWN.
 
 > **Known limitation**: a parameter typed by a value-object column can be passed `null`.
-> A negated ordered comparison against that `null` still splits: C# reads the comparison as false and its negation as true, while SQL reads `col < NULL` as UNKNOWN and drops the row.
+> The QuickER Repository compares it in the value object's order (see the combinations left alone above), but the EF Core Repository leaves the comparison to EF Core, where a negated ordered comparison against that `null` is not checked against that order.
 
 String matching in the mini DSL (`LIKE` / `CONTAINS` / `STARTSWITH` / `ENDSWITH`) is emitted against a nullable column with an explicit "the column is not `NULL`" conjunct.
 `NOT LIKE` sits inside the same premise, so a `NULL` row matches in neither direction.

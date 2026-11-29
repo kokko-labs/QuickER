@@ -64,9 +64,80 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     protected abstract IReadOnlyDictionary<string, string> Known { get; }
 
     /// <summary>
+    /// 5 方言とも EF Core の答えが C# と割れる行（区切り fix-binding-m4 のフェーズ 2 で QuickER 版の直しの隣に足した行。どれも EF Core 版だけの空きで、
+    /// QuickER 版を先にする方針のきっかけ待ち）。派生の <see cref="Known"/> と重ねない
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> CommonKnown = new Dictionary<
+        string,
+        string
+    >(StringComparer.Ordinal)
+    {
+        ["comparer-static-enumerable-contains"] = ComparerSet,
+        ["comparer-sorted-set-contains"] = ComparerSet,
+        ["comparer-immutable-set-contains"] = ComparerSet,
+        ["comparer-dictionary-keys-contains"] = ComparerSet,
+        ["comparer-set-not-contains"] = ComparerSet,
+        ["comparer-array-extension-contains"] = SpanContainsWithComparer,
+        ["comparer-default-static-contains"] = SpanContainsWithComparer,
+        ["boxed-list-contains-other-type"] = BoxedElements,
+        ["boxed-array-with-null-contains"] = BoxedElements,
+        ["contains-receiver-lookup"] = UntranslatableContains,
+        ["contains-receiver-keyed-collection"] = UntranslatableContains,
+        ["contains-receiver-hashtable"] = UntranslatableContains,
+        ["contains-receiver-ordered-dictionary"] = UntranslatableContains,
+        ["static-contains-non-comparer-third-argument"] = UntranslatableContains,
+        ["contains-receiver-array-list"] = UntranslatableArrayList,
+    };
+
+    private const string UntranslatableContains =
+        "EF Core はこの Contains（ILookup・Hashtable・OrderedDictionary の Contains・利用者の拡張メソッドは \"could not be translated\" の InvalidOperationException、KeyedCollection は AsQueryable の ArgumentException）を翻訳できずに断る。QuickER 版も同じ形を翻訳できない式として断るので、黙って違う行を返す形ではない（区切り fix-binding-m4 のフェーズ 3 の受け手の形の水準で見た）";
+
+    private const string UntranslatableArrayList =
+        "EF Core は非ジェネリックの ArrayList のパラメータに型の対応を付けられず（\"does not have a type mapping assigned\" の InvalidOperationException）断る。QuickER 版は IN にする（EF Core 版だけの空き・黙って違う行を返す形ではない・QuickER 版を先にする方針のきっかけ待ち。区切り fix-binding-m4 のフェーズ 3 で見つけた）";
+
+    private const string ComparerSet =
+        "EF Core は既定でない比較器でつながる Contains を、比較器を見ずに値の IN にする（比較器を持つ集合）か翻訳できずに断る（比較器を渡した静的な Enumerable.Contains。指摘 "
+        + TranslatorParityBindingKnownFailures.EfCoreComparerSetFinding
+        + "・Pending・きっかけ待ち）";
+
+    private const string SpanContainsWithComparer =
+        "C# 14 が比較器を渡した配列の Contains を MemoryExtensions.Contains(ReadOnlySpan, 値, 比較器) に解決し、EF Core はその span をパラメータとして評価できずに InvalidOperationException（中の例外は ReadOnlySpan の TypeLoadException）で断る。既定の比較器を明示しても同じ（指摘 "
+        + EfCoreSpanContainsWithComparerFinding
+        + "・Pending・きっかけ待ち。区切り fix-binding-m4 のフェーズ 2 で見つけた）";
+
+    private const string BoxedElements =
+        "EF Core は要素の静的な型が object の並びの Contains を、要素の実行時の型を見ずに値で比べる（指摘 "
+        + TranslatorParityBindingKnownFailures.EfCoreBoxedElementsFinding
+        + "・Pending・きっかけ待ち）";
+
+    /// <summary>EF Core が比較器を渡した span の Contains を評価できない指摘の名前（きっかけ待ち）</summary>
+    public const string EfCoreSpanContainsWithComparerFinding =
+        "efcore-span-contains-with-comparer";
+
+    /// <summary>割れると宣言した行の全部（5 方言に共通の行と派生の <see cref="Known"/>）</summary>
+    private IReadOnlyDictionary<string, string> AllKnown =>
+        CommonKnown.Concat(Known).ToDictionary(StringComparer.Ordinal);
+
+    /// <summary>
     /// 生成物にその行の列が無いか型が違うので流せない行と、その理由（製品の事実）。付け替えられない行の集合と同じでなければ赤。
     /// </summary>
     protected virtual IReadOnlyDictionary<string, string> NotApplicable => None;
+
+    /// <summary>
+    /// 流せない行の全部：派生の <see cref="NotApplicable"/> と、値オブジェクトの列の行（<see cref="ValueObjectProbePredicate"/>。EF Core 版の生成物は
+    /// 値オブジェクトを持たず、列の型が違うので付け替えられない）
+    /// </summary>
+    private IReadOnlyDictionary<string, string> NotRunnable =>
+        NotApplicable
+            .Concat(
+                TranslatorParityPredicateRows
+                    .Table.Where(row => row.Input is ValueObjectProbePredicate)
+                    .Select(row => KeyValuePair.Create(row.Id, ValueObjectRowReason))
+            )
+            .ToDictionary(StringComparer.Ordinal);
+
+    private const string ValueObjectRowReason =
+        "EF Core 版の生成物（TranslatorParityEfCoreFixture・方言切替の実行時の生成）は値オブジェクトを持たず、値オブジェクトの列の型が違う";
 
     /// <summary>流す生成物（既定はチェックイン済みのフィクスチャ）</summary>
     protected virtual TranslatorParityEfCoreBinding Binding =>
@@ -93,9 +164,11 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     public void Known_NamesExistingRows()
     {
         var ids = TranslatorParityPredicateRows.Table.Select(row => row.Id).ToHashSet();
-        Known.Keys.Concat(NotApplicable.Keys).Where(id => !ids.Contains(id)).Should().BeEmpty();
-        Known.Keys.Intersect(NotApplicable.Keys).Should().BeEmpty();
-        KnownParameterRefusals.Keys.Where(id => !Known.ContainsKey(id)).Should().BeEmpty();
+        Known.Keys.Intersect(CommonKnown.Keys).Should().BeEmpty();
+        AllKnown.Keys.Concat(NotApplicable.Keys).Where(id => !ids.Contains(id)).Should().BeEmpty();
+        AllKnown.Keys.Intersect(NotRunnable.Keys).Should().BeEmpty();
+        KnownParameterRefusals.Keys.Where(id => !AllKnown.ContainsKey(id)).Should().BeEmpty();
+        CommonParameterRefusals.Keys.Where(id => !CommonKnown.ContainsKey(id)).Should().BeEmpty();
     }
 
     /// <summary>
@@ -105,6 +178,16 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     /// </summary>
     protected virtual IReadOnlyDictionary<string, Type> KnownParameterRefusals { get; } =
         new Dictionary<string, Type>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 5 方言に共通の、翻訳の失敗でなく引数の誤りの例外で割れる <see cref="CommonKnown"/> の行と例外の型：KeyedCollection の受け手は、EF Core が
+    /// 値の並びを AsQueryable に渡そうとして <see cref="ArgumentException"/> で断る
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, Type> CommonParameterRefusals =
+        new Dictionary<string, Type>(StringComparer.Ordinal)
+        {
+            ["contains-receiver-keyed-collection"] = typeof(ArgumentException),
+        };
 
     /// <summary>流せないと宣言した行が、生成物へ付け替えられない行とちょうど同じことを表明する</summary>
     [Fact(
@@ -119,7 +202,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
             )
             .Select(row => row.Id);
 
-        unretargetable.Should().BeEquivalentTo(NotApplicable.Keys);
+        unretargetable.Should().BeEquivalentTo(NotRunnable.Keys);
     }
 
     /// <summary>
@@ -132,7 +215,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     )]
     public async Task Predicate_MatchesCSharp(string id)
     {
-        if (NotApplicable.TryGetValue(id, out var notApplicable))
+        if (NotRunnable.TryGetValue(id, out var notApplicable))
         {
             // 流せないことは NotApplicable_IsExactlyTheRowsThatCannotBeRetargeted が表明する
             TestContext.Current.TestOutputHelper?.WriteLine($"行 {id} は流せない: {notApplicable}");
@@ -151,12 +234,14 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
             (expected, actual, predicate) = await RunRowAsync(provider, id);
         }
         catch (Exception exception)
-            when (Known.ContainsKey(id)
+            when (AllKnown.ContainsKey(id)
                 && (
                     exception is DbException or InvalidOperationException
                     || (
-                        KnownParameterRefusals.TryGetValue(id, out var refusal)
-                        && refusal.IsInstanceOfType(exception)
+                        (
+                            KnownParameterRefusals.TryGetValue(id, out var refusal)
+                            || CommonParameterRefusals.TryGetValue(id, out refusal)
+                        ) && refusal.IsInstanceOfType(exception)
                     )
                 )
             )
@@ -170,7 +255,25 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
             return;
         }
 
-        if (Known.TryGetValue(id, out var reason))
+        // 並び替えの行は並びで割れる（同じ行の集まりで並びだけが違う）ので、並びまで比べて違うことを表明する
+        if (
+            AllKnown.TryGetValue(id, out var orderReason)
+            && TranslatorParityPredicateRows.Table[id].Input is OrderedProbePredicate
+        )
+        {
+            actual
+                .Should()
+                .NotEqual(
+                    expected,
+                    "行 {0} は EF Core で並びが割れると宣言している（{1}）。一致するようになったら宣言を消す",
+                    id,
+                    orderReason
+                );
+
+            return;
+        }
+
+        if (AllKnown.TryGetValue(id, out var reason))
         {
             actual
                 .Should()
@@ -413,6 +516,12 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
                     .ToList(),
                 wide.Predicate
             ),
+            ValueObjectProbePredicate valueObject => (
+                "ProbeEntity",
+                "IProbeRepository",
+                TranslatorParityRuntimeTestsBase.SeedProbes(),
+                valueObject.Predicate
+            ),
             _ => throw new InvalidOperationException($"行 {id} の入力の型を扱えない"),
         };
 
@@ -478,25 +587,86 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
                 );
             }
 
+            // Include の行は子の probe_notes を入れてから読む（QuickER 版の基底と同じシード）
+            if (ordered.Include)
+            {
+                var notes = provider.GetRequiredService(Binding.Type("IProbeNoteRepository"));
+
+                foreach (var note in TranslatorParityRuntimeTestsBase.SeedProbeNotes())
+                {
+                    await TranslatorParityEfCoreBinding.InsertAsync(
+                        notes,
+                        Copy(note, Binding.Type("ProbeNoteEntity")),
+                        Ct
+                    );
+                }
+            }
+
+            LambdaExpression? thenKey = null;
+
+            if (ordered.ThenKey is { } secondKey)
+            {
+                (thenKey, keyProblem) = Retarget(secondKey, entityType);
+
+                if (thenKey is null)
+                {
+                    throw new InvalidOperationException(
+                        $"行 {id} の 2 本目のキーを付け替えられない: {keyProblem}"
+                    );
+                }
+            }
+
             var keyOf = key.Compile();
             var sortKey = (Func<object, object?>)(e => keyOf.DynamicInvoke(e));
-            var orderedExpected = (
-                ordered.Descending ? matched.OrderByDescending(sortKey) : matched.OrderBy(sortKey)
-            )
-                .ThenBy(KeyOf)
-                .Select(KeyOf)
-                .ToList();
-            var orderedActual = (
-                await TranslatorParityEfCoreBinding.QueryOrderedAsync(
-                    repository,
-                    predicate,
-                    key,
-                    ordered.Descending,
-                    Ct
-                )
-            )
-                .Select(KeyOf)
-                .ToList();
+            var sorted = ordered.Descending
+                ? matched.OrderByDescending(sortKey)
+                : matched.OrderBy(sortKey);
+
+            if (thenKey is not null)
+            {
+                var thenKeyOf = thenKey.Compile();
+                sorted = sorted.ThenBy(e => thenKeyOf.DynamicInvoke(e));
+            }
+
+            IEnumerable<object> orderedAll = sorted.ThenBy(KeyOf);
+            orderedAll = ordered.Skip is { } skipped ? orderedAll.Skip(skipped) : orderedAll;
+            orderedAll = ordered.Take is { } taken ? orderedAll.Take(taken) : orderedAll;
+            orderedAll = ordered.First ? orderedAll.Take(1) : orderedAll;
+            var orderedExpected = orderedAll.Select(KeyOf).ToList();
+            var orderedRows = await TranslatorParityEfCoreBinding.QueryOrderedAsync(
+                repository,
+                predicate,
+                key,
+                ordered.Descending,
+                Ct,
+                ordered.Include,
+                ordered.Take,
+                ordered.Skip,
+                thenKey,
+                ordered.First
+            );
+            var orderedActual = orderedRows.Select(KeyOf).ToList();
+
+            // Include の行は、読み戻した子の数がシードと同じ
+            if (ordered.Include)
+            {
+                foreach (var row in orderedRows)
+                {
+                    var children = (System.Collections.IEnumerable)
+                        row.GetType().GetProperty("ProbeNotes")!.GetValue(row)!;
+                    children
+                        .Cast<object>()
+                        .Should()
+                        .HaveCount(
+                            TranslatorParityRuntimeTestsBase
+                                .SeedProbeNotes()
+                                .Count(note => note.ProbeId == KeyOf(row)),
+                            "行 {0} の probe {1} の Include した子の数",
+                            id,
+                            KeyOf(row)
+                        );
+                }
+            }
 
             return (orderedExpected, orderedActual, predicate);
         }
