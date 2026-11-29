@@ -29,7 +29,15 @@ namespace QuickER.Tests.GeneratedTranslatorParityFixture;
 ///     <c>clock</c>＝<c>time(2)</c>・<c>ansi</c>＝Unicode でない <c>varchar(20)</c>）と、バイナリの列（<c>bin</c>＝<c>varbinary(4)</c>・
 ///     <c>bin_fixed</c>＝<c>binary(4)</c>。SQL Server は末尾の 0x00 だけが違う値を等しいとみなし、固定長の列は値を 0x00 で詰める）と、
 ///     値を 1/300 秒へ丸めて持つ日時の列（<c>legacy_at</c>＝<c>datetime</c>）と、分ちょうどの値を持つ日時の列
-///     （<c>small_at</c>＝<c>smalldatetime</c>。SQLite の型マッパーは別名表で datetime と同じ DateTime へ写す）と、NULL 許容の bool の列（<c>flag</c>＝<c>bit</c>。<c>.Value</c> 越しの素の述語と並び替え）を持つ
+///     （<c>small_at</c>＝<c>smalldatetime</c>。SQLite の型マッパーは別名表で datetime と同じ DateTime へ写す）と、NULL 許容の bool の列（<c>flag</c>＝<c>bit</c>。<c>.Value</c> 越しの素の述語と並び替え）と、浮動小数点の列（<c>ratio</c>＝<c>float</c>。
+///     SQL Server の Include のある取得は FOR JSON の選択リストで <c>CONVERT(varchar(30), …, 3) AS [Ratio]</c> と書き、並び替えが別名に結び付かないこと）と、
+///     money の列（<c>price</c>＝<c>money</c>。SQLite の型マッパーは別名表で decimal へ写す）を持つ。単精度の <c>real</c> は持たない
+///     （SQL Server は float、SQLite は double へ写り、マルチターゲットの生成が型の食い違いで止まる＝src/QuickER.CodeGen.CSharp/CLAUDE.md「マルチターゲットの 2 方言の型の一致」）
+///   </item>
+///   <item>
+///     <c>probe_notes</c>: probes の子（外部キー <c>probe_id</c>）で、Include のある取得（SQL Server の FOR JSON の経路）の並び替えと、
+///     <c>[</c> で始まる列名 <c>[memo</c> の BulkInsert（SqlBulkCopy は宛先の列名の角括弧を外す）を確かめる。シードは並び替えの行だけが入れる
+///     （ほかの行の ExecuteDelete が probes の行を消せるように）
 ///   </item>
 ///   <item>
 ///     <c>order</c> / <c>order_line</c>: 予約語の表名とナビゲーション名（<c>Order</c>）で、
@@ -92,6 +100,14 @@ public static class TranslatorParityFixtureDefinition
     private static readonly Guid ProbeLegacyAtColId = new("7a000000-0000-0000-0000-000000000014");
     private static readonly Guid ProbeSmallAtColId = new("7a000000-0000-0000-0000-000000000015");
     private static readonly Guid ProbeFlagColId = new("7a000000-0000-0000-0000-000000000016");
+    private static readonly Guid ProbeRatioColId = new("7a000000-0000-0000-0000-000000000017");
+    private static readonly Guid ProbePriceColId = new("7a000000-0000-0000-0000-000000000018");
+
+    private static readonly Guid ProbeNoteId = new("7a000000-0000-0000-0000-000000000071");
+    private static readonly Guid ProbeNotePkColId = new("7a000000-0000-0000-0000-000000000072");
+    private static readonly Guid ProbeNoteFkColId = new("7a000000-0000-0000-0000-000000000073");
+    private static readonly Guid ProbeNoteMemoColId = new("7a000000-0000-0000-0000-000000000074");
+    private static readonly Guid RelProbeNotes = new("7a000000-0000-0000-0000-000000000075");
 
     private static readonly Guid OrderId = new("7a000000-0000-0000-0000-000000000011");
     private static readonly Guid OrderPkColId = new("7a000000-0000-0000-0000-000000000012");
@@ -150,6 +166,26 @@ public static class TranslatorParityFixtureDefinition
                 Nullable(ProbeLegacyAtColId, "legacy_at", "datetime"),
                 Nullable(ProbeSmallAtColId, "small_at", "smalldatetime"),
                 Nullable(ProbeFlagColId, "flag", "bit"),
+                Nullable(ProbeRatioColId, "ratio", "float"),
+                Nullable(ProbePriceColId, "price", "money"),
+            },
+        };
+
+        var probeNote = new Entity
+        {
+            Id = ProbeNoteId,
+            TableName = "probe_notes",
+            Columns =
+            {
+                Key(ProbeNotePkColId, "probe_note_id", "int"),
+                new Column
+                {
+                    Id = ProbeNoteFkColId,
+                    Name = "probe_id",
+                    DataType = "int",
+                    IsNullable = false,
+                },
+                Nullable(ProbeNoteMemoColId, "[memo", "nvarchar(20)"),
             },
         };
 
@@ -230,8 +266,22 @@ public static class TranslatorParityFixtureDefinition
         var diagram = new ErDiagram
         {
             TargetDbms = "sqlserver",
-            Entities = { probe, order, line, bigParent, smallChild, tag, versionedTag },
+            Entities = { probe, order, line, bigParent, smallChild, tag, versionedTag, probeNote },
         };
+
+        diagram.Relationships.Add(
+            new Relationship
+            {
+                Id = RelProbeNotes,
+                Type = RelationshipType.OneToMany,
+                SourceEntityId = ProbeId,
+                TargetEntityId = ProbeNoteId,
+                ColumnPairs = [new(ProbePkColId, ProbeNoteFkColId)],
+                ConstraintName = "FK_probe_notes_probes",
+                OnDelete = ForeignKeyReferentialAction.NoAction,
+                OnUpdate = ForeignKeyReferentialAction.NoAction,
+            }
+        );
 
         diagram.Relationships.Add(
             new Relationship

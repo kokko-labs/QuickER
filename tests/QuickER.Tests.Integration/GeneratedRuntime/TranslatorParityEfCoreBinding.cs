@@ -105,7 +105,12 @@ public sealed class TranslatorParityEfCoreBinding(Assembly assembly, string ns)
         LambdaExpression predicate,
         LambdaExpression key,
         bool descending,
-        CancellationToken ct
+        CancellationToken ct,
+        bool include = false,
+        int? take = null,
+        int? skip = null,
+        LambdaExpression? thenKey = null,
+        bool first = false
     )
     {
         var query = RepositoryMethods(repository)
@@ -120,12 +125,76 @@ public sealed class TranslatorParityEfCoreBinding(Assembly assembly, string ns)
             .GetMethod(descending ? "OrderByDescending" : "OrderBy", [key.GetType()])!
             .Invoke(query, [key])!;
 
+        if (thenKey is not null)
+        {
+            query = query
+                .GetType()
+                .GetMethod("OrderBy", [thenKey.GetType()])!
+                .Invoke(query, [thenKey])!;
+        }
+
         var parameter = Expression.Parameter(key.Parameters[0].Type, "p");
+
+        // 子の probe_notes を Include する（コレクションの Include<TElement>(Expression<Func<TEntity, ICollection<TElement>>>)。続く OrderBy が
+        // 元の問い合わせへ戻す）
+        if (include)
+        {
+            var navigation = Expression.Property(parameter, "ProbeNotes");
+            var element = navigation.Type.GetGenericArguments()[0];
+            var selector = Expression.Lambda(
+                typeof(Func<,>).MakeGenericType(
+                    parameter.Type,
+                    typeof(ICollection<>).MakeGenericType(element)
+                ),
+                navigation,
+                parameter
+            );
+            query = query
+                .GetType()
+                .GetMethods()
+                .Single(m =>
+                    m.Name == "Include"
+                    && m.IsGenericMethodDefinition
+                    && m.GetParameters()[0]
+                        .ParameterType.GetGenericArguments()[0]
+                        .GetGenericArguments()[1]
+                        is { IsGenericType: true } navigationType
+                    && navigationType.GetGenericTypeDefinition() == typeof(ICollection<>)
+                )
+                .MakeGenericMethod(element)
+                .Invoke(query, [selector])!;
+        }
+
         var byKey = Expression.Lambda(
             Expression.Convert(Expression.Property(parameter, "ProbeId"), typeof(object)),
             parameter
         );
         query = query.GetType().GetMethod("OrderBy", [byKey.GetType()])!.Invoke(query, [byKey])!;
+
+        if (take is { } count)
+        {
+            query = query.GetType().GetMethod("Take", [typeof(int)])!.Invoke(query, [count])!;
+        }
+
+        if (skip is { } skipped)
+        {
+            query = query.GetType().GetMethod("Skip", [typeof(int)])!.Invoke(query, [skipped])!;
+        }
+
+        // FirstOrDefaultAsync は先頭の 1 行（無ければ空）
+        if (first)
+        {
+            var firstTask = (Task)
+                query
+                    .GetType()
+                    .GetMethod("FirstOrDefaultAsync", [typeof(CancellationToken)])!
+                    .Invoke(query, [ct])!;
+            await firstTask;
+
+            return firstTask.GetType().GetProperty("Result")!.GetValue(firstTask) is { } row
+                ? [row]
+                : [];
+        }
 
         var task = (Task)
             query

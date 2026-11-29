@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using QuickER.Tests.GeneratedTranslatorParityFixture;
 using QuickER.Tests.TestSupport;
 using Xunit;
+using Vo = QuickER.Tests.GeneratedTranslatorParityVoFixture;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
@@ -97,6 +98,9 @@ public abstract class TranslatorParityRuntimeTestsBase
     /// （id 1・2・3 が 1/300 秒の 0・1・2 単位〔読み戻すと .000・.003・.007〕・id 5 が翌日の 0 時）。範囲の最後の値
     /// 9999-12-31 23:59:59.997 は持たない（方言切替で写す MySQL の datetime は秒の端数を持たず、丸めると範囲を出て書けない）。
     /// NULL 許容の bool の flag は true（id 1・4）・false（id 2・8）・NULL（ほか）を持つ。
+    /// 浮動小数点の ratio は 10.5（id 1）・9.25（id 2）・-1.5（id 3）・100（id 5）・0.125（id 7）・NULL（ほか）を持つ（どれも double でちょうど表せる値。
+    /// 数の順と、SQL Server の FOR JSON が書く <c>CONVERT(varchar(30), …, 3)</c> の文字列〔<c>1.0500000000000000e+001</c> の形〕の順が違う）。
+    /// money の price は 12.34（id 1）・-0.01（id 2）・1000.5（id 4）・NULL（ほか）を持つ（PostgreSQL の money は小数 2 桁なので 2 桁までの値）。
     /// </remarks>
     internal static IReadOnlyList<ProbeEntity> SeedProbes() =>
         [
@@ -118,7 +122,9 @@ public abstract class TranslatorParityRuntimeTestsBase
                 binFixed: [0x01],
                 legacyAt: LegacyAtBase,
                 smallAt: SmallAtBase,
-                flag: true
+                flag: true,
+                ratio: 10.5,
+                price: 12.34m
             ),
             Probe(
                 2,
@@ -136,7 +142,9 @@ public abstract class TranslatorParityRuntimeTestsBase
                 binFixed: [0x01, 0x00],
                 legacyAt: LegacyAtBase.AddMilliseconds(3),
                 smallAt: SmallAtBase.AddMinutes(1),
-                flag: false
+                flag: false,
+                ratio: 9.25,
+                price: -0.01m
             ),
             Probe(
                 3,
@@ -149,9 +157,21 @@ public abstract class TranslatorParityRuntimeTestsBase
                 bin: [0x01, 0x00, 0x00, 0x00],
                 binFixed: [0x01],
                 legacyAt: LegacyAtBase.AddMilliseconds(7),
-                smallAt: SmallAtLast
+                smallAt: SmallAtLast,
+                ratio: -1.5
             ),
-            Probe(4, "\t", null, null, null, false, ansi: "?", bin: [0xFF], flag: true),
+            Probe(
+                4,
+                "\t",
+                null,
+                null,
+                null,
+                false,
+                ansi: "?",
+                bin: [0xFF],
+                flag: true,
+                price: 1000.5m
+            ),
             Probe(
                 5,
                 "　",
@@ -162,10 +182,20 @@ public abstract class TranslatorParityRuntimeTestsBase
                 amount: 100m,
                 binFixed: [0x01, 0x00, 0x00, 0x00],
                 legacyAt: new DateTime(2024, 1, 2),
-                smallAt: SmallAtFirst
+                smallAt: SmallAtFirst,
+                ratio: 100.0
             ),
             Probe(6, "", "Zc", new DateTime(2024, 1, 15, 0, 0, 0), null, false),
-            Probe(7, "Bob\n", null, new DateTime(2025, 1, 15, 8, 0, 0), null, true, amount: 250m),
+            Probe(
+                7,
+                "Bob\n",
+                null,
+                new DateTime(2025, 1, 15, 8, 0, 0),
+                null,
+                true,
+                amount: 250m,
+                ratio: 0.125
+            ),
             Probe(8, "label", "ab", null, null, false, flag: false),
             Probe(9, "x", "", null, null, false),
             Probe(10, null, null, null, null, true, group: "g10"),
@@ -190,10 +220,14 @@ public abstract class TranslatorParityRuntimeTestsBase
         byte[]? binFixed = null,
         DateTime? legacyAt = null,
         DateTime? smallAt = null,
-        bool? flag = null
+        bool? flag = null,
+        double? ratio = null,
+        decimal? price = null
     ) =>
         new()
         {
+            Ratio = ratio,
+            Price = price,
             ProbeId = id,
             Name = name,
             Code = code,
@@ -486,8 +520,68 @@ public abstract class TranslatorParityRuntimeTestsBase
     /// 実装先の翻訳器が NotSupportedException で断ると分かっている行と、その理由（docs の既知の割り切りを出典にする。
     /// 断らずに流れたら赤）。既定は無し
     /// </summary>
-    protected virtual IReadOnlyDictionary<string, string> KnownRefusals { get; } =
-        new Dictionary<string, string>(StringComparer.Ordinal);
+    protected virtual IReadOnlyDictionary<string, KnownRefusal> KnownRefusals { get; } =
+        new Dictionary<string, KnownRefusal>(StringComparer.Ordinal);
+
+    /// <summary>NULL 許容の列の Equals(null) の割り切りの理由（QuickER 版の SQL Server・SQLite）</summary>
+    protected const string EqualsNullValue =
+        "QuickER 版の翻訳器は Equals(null) の null を普通のパラメータで束縛し、NULL の行に当たらない。C# の Nullable の Equals(null) は NULL の行で真（docs/code-generation.md の Known limitation：x.Amount.Equals(null) is bound as an ordinary parameter and matches no row）";
+
+    /// <summary>翻訳器が断ると分かっている行の宣言（理由と、例外の文に含まれるべき断片）</summary>
+    /// <param name="Reason">断る理由（出典つき）</param>
+    /// <param name="MessageFragment">NotSupportedException の文に含まれるべき断片</param>
+    protected sealed record KnownRefusal(string Reason, string MessageFragment);
+
+    /// <summary>
+    /// QuickER 版の翻訳器（SQL Server・SQLite）が断る述語の表の行：既定でない比較器でつながる Contains（比較器を渡した静的な Contains・
+    /// 比較器を持つ集合〔HashSet・SortedSet・ImmutableHashSet・Dictionary の Keys〕とその否定・既定と同じ比べ方の比較器）と、値オブジェクトの列に
+    /// 手書きした operator !。インメモリは C# のまま評価するので断らない
+    /// </summary>
+    protected static IReadOnlyDictionary<string, KnownRefusal> QuickErTranslatorRefusals =>
+        TranslatorParityPredicateRows
+            .ComparerRefusedRowIds.Select(id =>
+                KeyValuePair.Create(
+                    id,
+                    new KnownRefusal(
+                        "QuickER 版の翻訳器は既定でない比較器を SQL で走らせられず、値の IN は比較器が等しいとみなす行を落とすので、比較器の型を名指しして断る（4XT3・区切り fix-binding-m4）",
+                        "cannot be translated to SQL: the comparer decides"
+                    )
+                )
+            )
+            .Append(
+                KeyValuePair.Create(
+                    TranslatorParityPredicateRows.ValueObjectUserNotOperator,
+                    new KnownRefusal(
+                        "利用者が手書きした operator ! は SQL で走らせられず、列の否定（[col] = 0）と読むと operator の意味と割れるので、QuickER 版の翻訳器が operator を宣言した型を名指しして断る（4XT7・区切り fix-binding-m4）",
+                        "A user-defined operator ! of IsActiveValue cannot be translated to SQL"
+                    )
+                )
+            )
+            .Append(
+                KeyValuePair.Create(
+                    TranslatorParityPredicateRows.ValueObjectUserLessOperator,
+                    new KnownRefusal(
+                        "値オブジェクトの部分クラスに利用者が手書きした順序の演算子は、生成の順（null が最小）でも SQL の演算子でもない利用者のコードなので、QuickER 版の翻訳器が名指しして断る（区切り fix-binding-m4 のフェーズ 3）",
+                        "A user-defined operator op_LessThan of NameValue cannot be translated to SQL"
+                    )
+                )
+            )
+            .Concat(
+                TranslatorParityPredicateRows
+                    .ContainsReceiverRefusedRowIds.Append(
+                        TranslatorParityPredicateRows.StaticContainsNonComparerThirdArgument
+                    )
+                    .Select(id =>
+                        KeyValuePair.Create(
+                            id,
+                            new KnownRefusal(
+                                "受け手を列挙しても比べる値が出ない Contains（ILookup・KeyedCollection・非ジェネリックの辞書）と、3 つめの引数が比較器でない静的な Contains は、IN にできないので QuickER 版の翻訳器が翻訳できない式として断る（区切り fix-binding-m4 のフェーズ 3）",
+                                "This expression cannot be translated to SQL"
+                            )
+                        )
+                    )
+            )
+            .ToDictionary(StringComparer.Ordinal);
 
     /// <summary>
     /// 述語の表（<see cref="TranslatorParityPredicateRows"/>）の 1 行が、C# と同じ行を返すことを検証する。
@@ -513,9 +607,9 @@ public abstract class TranslatorParityRuntimeTestsBase
                 .ThrowAsync<NotSupportedException>(
                     "行 {0} は翻訳器が断ると宣言している（{1}）。断らなくなったら宣言を消す",
                     id,
-                    refusal
+                    refusal.Reason
                 );
-            thrown.WithMessage("*UInt64*");
+            thrown.WithMessage($"*{refusal.MessageFragment}*");
 
             return;
         }
@@ -529,26 +623,124 @@ public abstract class TranslatorParityRuntimeTestsBase
     private async Task ShouldOrderLikeCSharpAsync(OrderedProbePredicate ordered)
     {
         var repository = Repository<IProbeRepository>();
+
+        if (ordered.BulkInsertNotes)
+        {
+            // [ で始まる列名 [memo を持つ子を SqlBulkCopy（SQL Server）・INSERT の束（SQLite）・ストア（インメモリ）で入れる
+            var inserted = await Repository<IProbeNoteRepository>()
+                .BulkInsertAsync(SeedProbeNotes(), Ct);
+            inserted.Should().Be(SeedProbeNotes().Count);
+        }
+        else if (ordered.Include)
+        {
+            var notes = Repository<IProbeNoteRepository>();
+
+            foreach (var note in SeedProbeNotes())
+            {
+                await notes.InsertAsync(note, Ct);
+            }
+        }
+
         var stored = await repository.Query().ToListAsync(Ct);
         var filtered = stored.Where(ordered.Predicate.Compile());
         var key = ordered.Key.Compile();
-        var expected = (
-            ordered.Descending ? filtered.OrderByDescending(key) : filtered.OrderBy(key)
-        )
-            .ThenBy(p => p.ProbeId)
-            .Select(p => p.ProbeId)
-            .ToList();
+        var expectedOrder = ordered.Descending
+            ? filtered.OrderByDescending(key)
+            : filtered.OrderBy(key);
+
+        if (ordered.ThenKey is { } thenKey)
+        {
+            expectedOrder = expectedOrder.ThenBy(thenKey.Compile());
+        }
+
+        IEnumerable<ProbeEntity> expectedPage = expectedOrder.ThenBy(p => p.ProbeId);
+        expectedPage = ordered.Skip is { } skipped ? expectedPage.Skip(skipped) : expectedPage;
+        expectedPage = ordered.Take is { } count ? expectedPage.Take(count) : expectedPage;
+        expectedPage = ordered.First ? expectedPage.Take(1) : expectedPage;
+        var expected = expectedPage.Select(p => p.ProbeId).ToList();
 
         var query = repository.Query().Where(ordered.Predicate);
         query = ordered.Descending
             ? query.OrderByDescending(ordered.Key)
             : query.OrderBy(ordered.Key);
-        var actual = (await query.OrderBy(p => p.ProbeId).ToListAsync(Ct))
-            .Select(p => p.ProbeId)
-            .ToList();
+
+        // 2 本目のキー（SqlQuery の OrderBy は前のキーの後ろへ足す＝ThenBy）
+        if (ordered.ThenKey is { } secondKey)
+        {
+            query = query.OrderBy(secondKey);
+        }
+
+        // 同じキーの行は probe_id の昇順（Include の形は Include した問い合わせの続きで並べる）
+        query = ordered.Include
+            ? query.Include(p => p.ProbeNotes).OrderBy(p => p.ProbeId)
+            : query.OrderBy(p => p.ProbeId);
+
+        if (ordered.Skip is { } skip)
+        {
+            query = query.Skip(skip);
+        }
+
+        if (ordered.Take is { } take)
+        {
+            query = query.Take(take);
+        }
+
+        IReadOnlyList<ProbeEntity> rows = ordered.First
+            ? (await query.FirstOrDefaultAsync(Ct)) is { } first
+                ? [first]
+                : []
+            : await query.ToListAsync(Ct);
+        var actual = rows.Select(p => p.ProbeId).ToList();
 
         actual.Should().Equal(expected, "キー {0} の並びは C# の並びと同じであるべき", ordered.Key);
+
+        if (ordered.Include)
+        {
+            foreach (var row in rows)
+            {
+                row.ProbeNotes.Select(note => (note.ProbeNoteId, note.Memo))
+                    .Should()
+                    .BeEquivalentTo(
+                        SeedProbeNotes()
+                            .Where(note => note.ProbeId == row.ProbeId)
+                            .Select(note => (note.ProbeNoteId, note.Memo)),
+                        "probe {0} の Include した子は BulkInsert したとおりに読み戻すべき",
+                        row.ProbeId
+                    );
+            }
+        }
     }
+
+    /// <summary>
+    /// probe_notes のシード（並び替えの Include の行だけが入れる。<c>[</c> で始まる列名 <c>[memo</c> へ、<c>[</c> で始まる値と NULL も書く）
+    /// </summary>
+    internal static IReadOnlyList<ProbeNoteEntity> SeedProbeNotes() =>
+        [
+            new()
+            {
+                ProbeNoteId = 1,
+                ProbeId = 1,
+                Memo = "[first",
+            },
+            new()
+            {
+                ProbeNoteId = 2,
+                ProbeId = 1,
+                Memo = "second",
+            },
+            new()
+            {
+                ProbeNoteId = 3,
+                ProbeId = 3,
+                Memo = "x]y",
+            },
+            new()
+            {
+                ProbeNoteId = 4,
+                ProbeId = 5,
+                Memo = null,
+            },
+        ];
 
     /// <summary>述語の表の 1 行を、行の入力の表へシードを入れてから C# と突き合わせる</summary>
     private async Task RunPredicateRowAsync(string id)
@@ -590,9 +782,19 @@ public abstract class TranslatorParityRuntimeTestsBase
 
             case WideProbePredicate wide:
                 var probes = Repository<IProbeRepository>();
-                foreach (var seed in WideProbes())
+
+                if (wide.BulkInsert)
                 {
-                    await probes.InsertAsync(seed, Ct);
+                    (await probes.BulkInsertAsync(WideProbes(), Ct))
+                        .Should()
+                        .Be(WideProbes().Count);
+                }
+                else
+                {
+                    foreach (var seed in WideProbes())
+                    {
+                        await probes.InsertAsync(seed, Ct);
+                    }
                 }
 
                 await ShouldMatchCSharpAsync(
@@ -601,6 +803,43 @@ public abstract class TranslatorParityRuntimeTestsBase
                     p => p.ProbeId,
                     SeedProbes().Count + WideProbes().Count
                 );
+                break;
+
+            case ValueObjectProbePredicate valueObject:
+                // 同じ DB の probes を値オブジェクトのフィクスチャのリポジトリで読む（インメモリはストアが別なので同じシードを写して入れる）
+                using (var provider = CreateValueObjectProvider())
+                {
+                    var valueObjectProbes = provider.GetRequiredService<Vo.IProbeRepository>();
+
+                    if (ValueObjectStoreIsSeparate)
+                    {
+                        foreach (var seed in SeedValueObjectProbes())
+                        {
+                            await valueObjectProbes.InsertAsync(seed, Ct);
+                        }
+                    }
+
+                    var stored = await valueObjectProbes.Query().ToListAsync(Ct);
+                    stored.Should().HaveCount(SeedProbes().Count);
+                    var expected = stored
+                        .Where(valueObject.Predicate.Compile())
+                        .Select(p => p.ProbeId.Value)
+                        .ToList();
+                    var actual = (
+                        await valueObjectProbes.Query().Where(valueObject.Predicate).ToListAsync(Ct)
+                    )
+                        .Select(p => p.ProbeId.Value)
+                        .ToList();
+
+                    actual
+                        .Should()
+                        .BeEquivalentTo(
+                            expected,
+                            "条件 {0} は C# の意味論と同じ行を返すべき",
+                            valueObject.Predicate
+                        );
+                }
+
                 break;
 
             default:
@@ -685,6 +924,37 @@ public abstract class TranslatorParityRuntimeTestsBase
                 );
                 break;
 
+            case BindingEntity.ValueObjectProbe:
+                // 同じ DB の probes を値オブジェクトのフィクスチャのリポジトリで読む（インメモリはストアが別なので同じシードを写して入れる）
+                using (var provider = CreateValueObjectProvider())
+                {
+                    var probes = provider.GetRequiredService<Vo.IProbeRepository>();
+
+                    if (ValueObjectStoreIsSeparate)
+                    {
+                        foreach (var seed in SeedValueObjectProbes())
+                        {
+                            await probes.InsertAsync(seed, Ct);
+                        }
+                    }
+
+                    var predicate = (Expression<Func<Vo.ProbeEntity, bool>>)row.Predicate;
+                    outcome = await RunBindingAsync(
+                        () => probes.Query().ToListAsync(Ct),
+                        () => probes.Query().Where(predicate).ToListAsync(Ct),
+                        () =>
+                            probes
+                                .Query()
+                                .Where(predicate)
+                                .ExecuteDeleteAsync(cascadeDelete: false, Ct),
+                        predicate,
+                        p => p.ProbeId.Value,
+                        row.QueryPath
+                    );
+                }
+
+                break;
+
             default:
                 var parents = Repository<IBigParentRepository>();
 
@@ -704,6 +974,56 @@ public abstract class TranslatorParityRuntimeTestsBase
 
         return outcome;
     }
+
+    /// <summary>
+    /// 値オブジェクトのフィクスチャ（<c>TranslatorParityVoFixture</c>）のリポジトリを登録した DI コンテナを返す（DB を持つ実装先は
+    /// <see cref="CreateProviderAsync"/> が作ったスキーマと同じ接続。値の束縛の生成の表の列の側の形 value-object の行が使う）
+    /// </summary>
+    protected abstract ServiceProvider CreateValueObjectProvider();
+
+    /// <summary>値オブジェクトのリポジトリのストアがシードの入ったストアと別か（インメモリ。別なら同じシードを写して入れる）</summary>
+    protected virtual bool ValueObjectStoreIsSeparate => false;
+
+    /// <summary>
+    /// probes のシード（<see cref="SeedProbes"/>）を値オブジェクトのフィクスチャのエンティティへ写したもの（値は各値オブジェクトの Create を通す。
+    /// 呼ぶたびに新しいインスタンスを返す）
+    /// </summary>
+    internal static IReadOnlyList<Vo.ProbeEntity> SeedValueObjectProbes() =>
+        [
+            .. SeedProbes()
+                .Select(seed =>
+                {
+                    var copy = new Vo.ProbeEntity();
+
+                    foreach (
+                        var target in typeof(Vo.ProbeEntity)
+                            .GetProperties()
+                            .Where(property =>
+                                property.GetCustomAttribute<System.ComponentModel.DataAnnotations.Schema.ColumnAttribute>()
+                                    is not null
+                            )
+                    )
+                    {
+                        var value = typeof(ProbeEntity).GetProperty(target.Name)!.GetValue(seed);
+                        target.SetValue(
+                            copy,
+                            value is null
+                                ? null
+                                : target
+                                    .PropertyType.GetMethod(
+                                        "Create",
+                                        BindingFlags.Public
+                                            | BindingFlags.Static
+                                            | BindingFlags.FlattenHierarchy,
+                                        [value.GetType()]
+                                    )!
+                                    .Invoke(null, [value])
+                        );
+                    }
+
+                    return copy;
+                }),
+        ];
 
     /// <summary>値の束縛の生成の表の既知の失敗の項目は、この実装先が流す行を名指す</summary>
     [Fact(
@@ -788,15 +1108,36 @@ public abstract class TranslatorParityRuntimeTestsBase
     }
 
     /// <summary>行の経路を流し、C# の評価（同じ実装先から読み戻した全行へ述語を当てた結果）と比べた結果を返す</summary>
-    private static async Task<BindingRunOutcome> RunBindingAsync<TEntity, TKey>(
+    private static Task<BindingRunOutcome> RunBindingAsync<TEntity, TKey>(
         IRepository<TEntity, TKey> repository,
         Expression<Func<TEntity, bool>> predicate,
         Func<TEntity, long> key,
         string path
     )
-        where TEntity : EntityBaseCore, new()
+        where TEntity : EntityBaseCore, new() =>
+        RunBindingAsync(
+            () => repository.Query().ToListAsync(Ct),
+            () => repository.Query().Where(predicate).ToListAsync(Ct),
+            () => repository.Query().Where(predicate).ExecuteDeleteAsync(cascadeDelete: false, Ct),
+            predicate,
+            key,
+            path
+        );
+
+    /// <summary>
+    /// 行の経路を流し、C# の評価と比べた結果を返す本体（リポジトリの型はフィクスチャの名前空間ごとに別なので、全行の取得・条件の取得・
+    /// 条件の削除を関数で受ける）
+    /// </summary>
+    private static async Task<BindingRunOutcome> RunBindingAsync<TEntity>(
+        Func<Task<IReadOnlyList<TEntity>>> all,
+        Func<Task<IReadOnlyList<TEntity>>> where,
+        Func<Task<int>> delete,
+        Expression<Func<TEntity, bool>> predicate,
+        Func<TEntity, long> key,
+        string path
+    )
     {
-        var stored = await repository.Query().ToListAsync(Ct);
+        var stored = await all();
         var compiled = predicate.Compile();
         var hits = stored.Where(compiled).Select(key).ToList();
         var expected =
@@ -813,17 +1154,11 @@ public abstract class TranslatorParityRuntimeTestsBase
             {
                 if (path == TranslatorParityBindingRows.ExecuteDelete)
                 {
-                    var deleted = await repository
-                        .Query()
-                        .Where(predicate)
-                        .ExecuteDeleteAsync(cascadeDelete: false, Ct);
-                    actual = $"deleted={deleted}";
+                    actual = $"deleted={await delete()}";
                 }
                 else
                 {
-                    actual = BindingRunOutcome.Keys(
-                        (await repository.Query().Where(predicate).ToListAsync(Ct)).Select(key)
-                    );
+                    actual = BindingRunOutcome.Keys((await where()).Select(key));
                 }
             }
             catch (Exception exception)
@@ -840,7 +1175,7 @@ public abstract class TranslatorParityRuntimeTestsBase
 
         if (path == TranslatorParityBindingRows.ExecuteDelete)
         {
-            var remaining = (await repository.Query().ToListAsync(Ct)).Select(key);
+            var remaining = (await all()).Select(key);
             actual += $" remaining={BindingRunOutcome.Keys(remaining)}";
         }
 

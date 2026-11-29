@@ -2655,7 +2655,11 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
         for (var i = 0; i < reader.FieldCount; i++)
         {
             var columnName = reader.GetName(i);
-            bulkCopy.ColumnMappings.Add(columnName, columnName);
+            // SqlBulkCopy reads a mapped name (the source's as well as the destination's) that starts with '[' as quoted and drops
+            // its first and last character, without folding doubled brackets, so such a name ([memo) is wrapped once more
+            // ([[memo]); any other name (x]y) goes as it is
+            var mappedName = columnName.StartsWith('[') ? $"[{columnName}]" : columnName;
+            bulkCopy.ColumnMappings.Add(mappedName, mappedName);
         }
 
         await bulkCopy.WriteToServerAsync(reader, cancellationToken).ConfigureAwait(false);

@@ -72,6 +72,34 @@ internal static class TranslatorParityBindingEvidence
                     parameter.Value.StartsWith('[') && parameter.ProviderType != DateArrayType
                 ),
 
+            // 値オブジェクトの列の順序の演算子が null を最小とみなして訳される（項目 4xt2）：C# と同じ答えで、コマンドの文を捕まえる実装先
+            // （SQL Server）では文に NULL の行を当てる IS NULL がある
+            ["vo-ordering-null-as-smallest"] = (_, outcome) =>
+                outcome.Matched
+                && (
+                    outcome.CommandTexts.Count == 0
+                    || outcome.CommandTexts.Any(text =>
+                        text.Contains("IS NULL", StringComparison.OrdinalIgnoreCase)
+                    )
+                ),
+
+            // 既定でない比較器を渡した HashSet の Contains を、比較器の型を名指しした NotSupportedException で断る（項目 4xt3）
+            ["comparer-set-refused"] = (_, outcome) =>
+                outcome.ExceptionType == typeof(NotSupportedException).FullName
+                && outcome.ExceptionMessage is { } message
+                && message.Contains(
+                    nameof(TranslatorParityBindingComparer<int>),
+                    StringComparison.Ordinal
+                ),
+
+            // Equals のメソッドの形が == と同じ比べ方の腕を通る（項目 4xt4）：日付部品を受け手にした Equals を翻訳器が断らず（例外でない）、
+            // C# と同じ答えになる
+            ["equals-routed-as-comparison"] = (_, outcome) =>
+                outcome.Matched && outcome.ExceptionType is null,
+
+            // 要素の型が object の並びの Contains が要素の実行時の型を見る（項目 4xt5）：C# と同じ答え（実行時の型の違う要素を等しいとみなさない）
+            ["boxed-element-type-respected"] = (_, outcome) => outcome.Matched,
+
             // SQLite の EF Core 版で、ラムダを含む値の式との整数と decimal の比べ方が書き換えられ、文字列の比較にならない（項目 ha4）
             ["row-free-lambda-rewritten"] = (_, outcome) =>
                 outcome.Matched

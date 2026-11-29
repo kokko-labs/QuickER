@@ -85,6 +85,38 @@ internal static class BranchAxisLedgerEntries
     /// <summary>後の修正の区切り：EF Core 版だけの空き（QuickER 版を先にする方針で、きっかけを待つ）</summary>
     public const string EfCoreTriggerSlice = "きっかけ待ち（EF Core だけの空き）";
 
+    /// <summary>
+    /// 後の修正の区切り：簡易 DSL の総当たりの単位（札の対象の表でない）を照らす先にする（発行器の条件・単精度で正確でない double は
+    /// 簡易 DSL の総当たりの単位だけが持つ）
+    /// </summary>
+    public const string DslUnitSlice = "区切り「簡易 DSL の総当たりの単位を照らす先にする」";
+
+    /// <summary>
+    /// 後の修正の区切り：[SqlColumnType] の無い手書きの [Column] の列（4XB2。属性の無い列の比べる値は AddWithValue へ落ちる。生成した列には
+    /// 必ず属性があり、手書きの列だけの形なので、きっかけを待つ）
+    /// </summary>
+    public const string NoSqlColumnTypeTriggerSlice =
+        "きっかけ待ち（4XB2・属性の無い手書きの [Column] が AddWithValue へ落ちる）";
+
+    /// <summary>
+    /// 後の修正の区切り：値オブジェクトの列を述語の表へ入れる（値の束縛の生成の表の列の型に無い文字列の列の値オブジェクトの形）
+    /// </summary>
+    public const string ValueObjectPredicateSlice =
+        "区切り「値オブジェクトの列を述語の表へ入れる」";
+
+    /// <summary>
+    /// 後の修正の区切り：バイナリの列の Equals のメソッドの形（C# の byte[] の Equals は参照の比較で、docs のバイトの列の比べ方と食い違う。
+    /// どちらへそろえるかの仕様の判断が要るので、きっかけを待つ）
+    /// </summary>
+    public const string BinaryEqualsTriggerSlice =
+        "きっかけ待ち（バイナリの列の Equals のメソッドの形＝C# は参照の比較で、docs のバイトの列の比べ方と食い違う）";
+
+    /// <summary>
+    /// 後の修正の区切り：money の列を値の束縛の項目の交差の相手と組む（money の水準はこの区切りで作れるようにしたが、項目の交差の相手
+    /// 〔ImmutableArray の値・char の暗黙の変換・値を変える型変換〕と組む行は網羅の配列に無く、必ず含む行を足して実 DB で確かめる）
+    /// </summary>
+    public const string MoneyColumnSlice = "区切り「money の列を値の束縛の項目の交差の相手と組む」";
+
     /// <summary>同期のエンジンの領域の範囲の名前（同期のモデルの転送 SyncModelTransport の名前。Integration のテストが列挙と照らす）</summary>
     private static readonly string[] SyncTransports =
     [
@@ -154,13 +186,10 @@ internal static class BranchAxisLedgerEntries
                             "decimal（精度とスケール）",
                             Bind("ColumnType", "decimal")
                         ),
-                        NotCreatedLevel(
+                        Level(
                             "money",
-                            "money・smallmoney",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "money・smallmoney の列は値の束縛の生成の表と述語の表の図に無い（簡易 DSL の総当たりの網羅の単位 coverage-sqlserver-money だけが持つ＝札の外）"
-                            )
+                            "money（小数 4 桁。smallmoney は簡易 DSL の総当たりの網羅の単位が持つ）",
+                            Bind("ColumnType", "money")
                         ),
                         Level("bit", "bit（NULL 許容の bool）", Bind("ColumnType", "bit")),
                         Level(
@@ -169,13 +198,10 @@ internal static class BranchAxisLedgerEntries
                             Predicate("varchar-equals-ascii")
                         ),
                         Level("binary", "バイナリ", Predicate("binary-equals-value")),
-                        NotCreatedLevel(
+                        Level(
                             "floating",
-                            "浮動小数点の列（float・real・double）",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "浮動小数点の列は値の束縛の生成の表と述語の表の図に無い（簡易 DSL の総当たりの浮動小数点の単位だけが持つ＝札の外。4XT1・4XT2 の再現の形）"
-                            )
+                            "浮動小数点の列（float＝double。real は簡易 DSL の総当たりの浮動小数点の単位が持つ）",
+                            Bind("ColumnType", "float")
                         ),
                     ]
                 ),
@@ -242,8 +268,8 @@ internal static class BranchAxisLedgerEntries
                             "beyond-single-precision",
                             "単精度で正確でない double",
                             LevelReason.Pending(
-                                BindingSlice,
-                                "単精度の列（real・float）と比べる単精度で正確でない double は値の束縛の生成の表と述語の表の図に無い（簡易 DSL の総当たりの因子 ValueFit の beyond-precision だけが持つ）"
+                                DslUnitSlice,
+                                "単精度の列（real）と比べる単精度で正確でない double は、値の束縛の生成の表と述語の表の図に無い（マルチターゲットの図は real を持てない＝CodeGen_Error_TypeMismatch。簡易 DSL の総当たりの因子 ValueFit の beyond-precision だけが持つ）"
                             )
                         ),
                     ]
@@ -261,7 +287,7 @@ internal static class BranchAxisLedgerEntries
                 new(
                     "value-shape",
                     "値の形",
-                    "比べる値の式の形（定数・捕捉した変数・メソッド呼び出し・ラムダを含む式・型変換）で同じ分岐を通るか",
+                    "比べる値の式の形（定数・捕捉した変数・メソッド呼び出し・ラムダを含む式・型変換・値型のコレクション・比較器を持つ集合・要素の型が object の並び）で同じ分岐を通るか",
                     [
                         Level("captured", "捕捉した変数", Bind("ValueShape", "captured")),
                         Level("constant", "定数", Bind("ValueShape", "constant")),
@@ -281,6 +307,16 @@ internal static class BranchAxisLedgerEntries
                             "immutable-array",
                             "値型のコレクションの Contains",
                             Bind("ValueShape", "immutable-array")
+                        ),
+                        Level(
+                            "comparer-set",
+                            "既定でない比較器を持つ集合（HashSet）のインスタンスの Contains",
+                            Bind("ValueShape", "comparer-set")
+                        ),
+                        Level(
+                            "boxed",
+                            "要素の静的な型が object の並び（配列・List<object>）の Contains",
+                            Bind("ValueShape", "boxed")
                         ),
                     ]
                 ),
@@ -307,13 +343,10 @@ internal static class BranchAxisLedgerEntries
                             Bind("ColumnShape", "uint-cast"),
                             Bind("ColumnShape", "ulong-cast")
                         ),
-                        NotCreatedLevel(
+                        Level(
                             "value-object",
-                            "値オブジェクトの列",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "値の束縛の生成の表の図は値オブジェクトを持たない（4 回目の効果測定の 4XT2＝値オブジェクトの列の比べ方で漏れた道）"
-                            )
+                            "値オブジェクトの列（QuickER 版とインメモリだけが流す）",
+                            Bind("ColumnShape", "value-object")
                         ),
                         NotCreatedLevel(
                             "navigation",
@@ -332,8 +365,8 @@ internal static class BranchAxisLedgerEntries
                             "no-sql-column-type",
                             "[SqlColumnType] の無い列（手書きの [Column] のプロパティ）",
                             LevelReason.Pending(
-                                BindingSlice,
-                                "[SqlColumnType] の無い手書きの [Column] の列は述語の表と値の束縛の生成の表の図に無い（4XB2。翻訳器の変換の表の行 equals-object-unsealed-receiver-compares だけが持ち、照らす先に使える表の外）"
+                                NoSqlColumnTypeTriggerSlice,
+                                "[SqlColumnType] の無い手書きの [Column] の列は述語の表と値の束縛の生成の表の図に無い（4XB2。生成した列には必ず属性があり、手書きの列だけの形。翻訳器の変換の表の行 equals-object-unsealed-receiver-compares だけが持ち、照らす先に使える表の外）"
                             )
                         ),
                     ]
@@ -341,7 +374,7 @@ internal static class BranchAxisLedgerEntries
                 new(
                     "comparison",
                     "比べ方",
-                    "等値・順序・IN・否定・文字列一致のどれで答えが変わるか",
+                    "等値・順序・IN・否定・文字列一致・型つきの Equals のメソッドの形（x.Col.Equals(v)）・Equals(object)（x.Col.Equals((object)v)）のどれで答えが変わるか",
                     [
                         Level("equal", "等値", Bind("Comparison", "equal")),
                         Level("not-equal", "否定の等値", Bind("Comparison", "not-equal")),
@@ -362,7 +395,13 @@ internal static class BranchAxisLedgerEntries
                         ),
                         Level(
                             "equals-method",
-                            "Equals のメソッドの形（x.Col.Equals(v)・Equals(object)）",
+                            "型つきの Equals のメソッドの形（x.Col.Equals(v)。値は比べる型へそろえる）",
+                            Bind("Comparison", "equals-method")
+                        ),
+                        Level(
+                            "equals-object",
+                            "Equals(object)（x.Col.Equals((object)v)。値は実行時の型のまま箱に入れる）",
+                            Bind("Comparison", "equals-object"),
                             Predicate("int-key-equals-object-long"),
                             Predicate("nullable-int-equals-object-int")
                         ),
@@ -371,9 +410,14 @@ internal static class BranchAxisLedgerEntries
                 new(
                     "query-path",
                     "クエリの経路",
-                    "LinqQuery・ExecuteDelete・ExecuteUpdate・SaveChanges のどの経路で同じ値が束縛されるか",
+                    "LinqQuery・Include のある取得（SQL Server の QuickER 版は FOR JSON の経路）・ExecuteDelete・ExecuteUpdate・SaveChanges のどの経路で同じ値が束縛され、同じ並び・選択リストになるか",
                     [
                         Level("query", "LinqQuery", Bind("QueryPath", "query")),
+                        Level(
+                            "query-include",
+                            "Include のある取得（SQL Server の QuickER 版は FOR JSON の経路で選択リストを組む）",
+                            Predicate("ordering-ratio-include")
+                        ),
                         Level(
                             "execute-delete",
                             "ExecuteDelete",
@@ -402,7 +446,7 @@ internal static class BranchAxisLedgerEntries
                             "dsl-emitter",
                             "簡易 DSL の発行器が書く条件",
                             LevelReason.Pending(
-                                BindingSlice,
+                                DslUnitSlice,
                                 "簡易 DSL の総当たり（DslConditionFuzzTests と Integration の NamedQueryDslConditionFuzz*）が発行器の条件を流すが、その単位は札の対象の表でないので照らす先にできない（決めること 13 の札の外の道）"
                             )
                         ),
@@ -2014,6 +2058,8 @@ internal static class BranchAxisLedgerEntries
                             "ImmutableArray の Contains は数の列の値の形として足した水準で、日時の値と組まない（isValid）"
                         )
                     ),
+                    EfCoreComparerSetPending("date のパラメータの送り直し"),
+                    EfCoreBoxedPending("date のパラメータの送り直し"),
                 ]
             ),
             AxisAnswer.Irrelevant(
@@ -2032,6 +2078,13 @@ internal static class BranchAxisLedgerEntries
                         )
                     ),
                     Out(
+                        "equals-object",
+                        LevelReason.Pending(
+                            EfCoreTriggerSlice,
+                            "Equals(object) の date の値（型が同じなら比べる）をインターセプターが送り直すかは確かめていない"
+                        )
+                    ),
+                    Out(
                         "string-match",
                         Accept("文字列一致は文字列の列の比べ方で、日時の値に当たらない")
                     ),
@@ -2045,6 +2098,7 @@ internal static class BranchAxisLedgerEntries
                         "save-changes",
                         Accept("SaveChanges は比べる値を束縛しない（インターセプターも変えない）")
                     ),
+                    IncludeKeepsWhere,
                 ]
             ),
             BothConditionSources(
@@ -2130,6 +2184,8 @@ internal static class BranchAxisLedgerEntries
                             "ImmutableArray の Contains は数の列の値の形として足した水準で、日時の値と組まない（isValid）"
                         )
                     ),
+                    EfCoreComparerSetPending("date のパラメータの送り直し"),
+                    EfCoreBoxedPending("date のパラメータの送り直し"),
                 ]
             ),
             AxisAnswer.Irrelevant(
@@ -2145,6 +2201,13 @@ internal static class BranchAxisLedgerEntries
                         LevelReason.Pending(
                             EfCoreTriggerSlice,
                             "Equals のメソッドの形の date の値をインターセプターが送り直すかは確かめていない"
+                        )
+                    ),
+                    Out(
+                        "equals-object",
+                        LevelReason.Pending(
+                            EfCoreTriggerSlice,
+                            "Equals(object) の date の値（型が同じなら比べる）をインターセプターが送り直すかは確かめていない"
                         )
                     ),
                     Out(
@@ -2168,6 +2231,7 @@ internal static class BranchAxisLedgerEntries
                         "save-changes",
                         Accept("SaveChanges は比べる値を束縛しない（インターセプターも変えない）")
                     ),
+                    IncludeKeepsWhere,
                 ]
             ),
             BothConditionSources(
@@ -2198,6 +2262,7 @@ internal static class BranchAxisLedgerEntries
                             "C# は浮動小数点の列と decimal の値を暗黙に比べられず、整数と decimal の書き換えに当たらない"
                         )
                     ),
+                    MoneyLater("ラムダを含む値の式の IN"),
                     .. NonNumericColumns("書き換えは整数の列と decimal の値の等値で"),
                 ]
             ),
@@ -2269,6 +2334,8 @@ internal static class BranchAxisLedgerEntries
                         "implicit-char",
                         Accept("char の値は整数へ広がり、decimal の値の書き換えに当たらない")
                     ),
+                    EfCoreComparerSetPending("整数と decimal の等値の書き換え"),
+                    EfCoreBoxedPending("整数と decimal の等値の書き換え"),
                 ]
             ),
             AxisAnswer.Irrelevant(
@@ -2283,7 +2350,14 @@ internal static class BranchAxisLedgerEntries
                         "equals-method",
                         LevelReason.Pending(
                             EfCoreTriggerSlice,
-                            "Equals のメソッドの形の整数と decimal の等値を書き換えるかは確かめていない"
+                            "Equals のメソッドの形の整数と decimal の等値を書き換えるかは確かめていない（SQLite の EF Core 版は TEXT で比べる＝指摘 efcore-sqlite-equals-decimal-text）"
+                        )
+                    ),
+                    Out(
+                        "equals-object",
+                        LevelReason.Pending(
+                            EfCoreTriggerSlice,
+                            "整数の列の Equals(object) と decimal の値（C# は実行時の型が違うので常に偽）を EF Core 版の SQLite が畳むかは確かめていない"
                         )
                     ),
                     Out(
@@ -2307,6 +2381,7 @@ internal static class BranchAxisLedgerEntries
                             "SaveChanges は比べる値を束縛しない（書き換えは Query の条件の 1 か所）"
                         )
                     ),
+                    IncludeKeepsWhere,
                 ]
             ),
             HandWrittenOnly(
@@ -2380,6 +2455,12 @@ internal static class BranchAxisLedgerEntries
                             "ImmutableArray の Contains は数の列の値の形として足した水準で、日時の値と組まない（isValid）"
                         )
                     ),
+                    ComparerSetSameInArm(
+                        "日付部品と比べる要素の束縛の型（BuildInClause の要素ごとの AddParameter）"
+                    ),
+                    BoxedSameInArm(
+                        "日付部品と比べる要素の束縛の型（BuildInClause の要素ごとの AddParameter）"
+                    ),
                 ]
             ),
             AxisAnswer.Cross(
@@ -2389,7 +2470,7 @@ internal static class BranchAxisLedgerEntries
                     Out(
                         "no-sql-column-type",
                         LevelReason.Pending(
-                            BindingSlice,
+                            NoSqlColumnTypeTriggerSlice,
                             "[SqlColumnType] の無い列の日付部品と比べる値が AddWithValue に落ちる形（4XB2・review-measure4）は行に無い"
                         )
                     ),
@@ -2409,9 +2490,8 @@ internal static class BranchAxisLedgerEntries
                     ),
                     Out(
                         "value-object",
-                        LevelReason.Pending(
-                            BindingSlice,
-                            "値オブジェクトの日時の列の日付部品は生成の表の図に無い（4XT2 と同じ漏れた道）"
+                        Accept(
+                            "値オブジェクトの日時の列の日付部品は、TryColumnNameCore の値オブジェクトの枝が .Value を外して列名を返し、TryGetDatePart はその列名から CAST を組む（_05_QueryPipeline.scriban の TryColumnNameCore・TryGetDatePart）ので、比べる値の束縛の型は素の列の日付部品と同じ腕で決まる"
                         )
                     ),
                     Out(
@@ -2422,20 +2502,22 @@ internal static class BranchAxisLedgerEntries
             ),
             AxisAnswer.Cross(
                 "comparison",
-                In("equal", "not-equal", "ordering", "in", "not-in"),
+                In(
+                    "equal",
+                    "not-equal",
+                    "ordering",
+                    "in",
+                    "not-in",
+                    "equals-method",
+                    "equals-object"
+                ),
                 [
-                    Out(
-                        "equals-method",
-                        LevelReason.Pending(
-                            BindingSlice,
-                            "日付部品の Equals のメソッドの形が datetime2 の束縛を通るかは行に無い"
-                        )
-                    ),
                     Out(
                         "string-match",
                         Accept("文字列一致は文字列の列の比べ方で、日時の値に当たらない")
                     ),
-                ]
+                ],
+                with: [new("ColumnShape", "date-part")]
             ),
             AxisAnswer.Cross(
                 "query-path",
@@ -2448,6 +2530,7 @@ internal static class BranchAxisLedgerEntries
                         )
                     ),
                     Out("save-changes", Accept("SaveChanges は比べる値を束縛しない")),
+                    IncludeKeepsWhere,
                 ]
             ),
             HandWrittenOnly(
@@ -2470,15 +2553,9 @@ internal static class BranchAxisLedgerEntries
             QuickErBindingJudge,
             AxisAnswer.Cross(
                 "column-type",
-                In("int", "bigint", "decimal"),
+                In("int", "bigint", "decimal", "floating"),
                 [
-                    Out(
-                        "floating",
-                        LevelReason.Pending(
-                            BindingSlice,
-                            "浮動小数点の列の値を変える変換（(int)x.Ratio）は図に無い"
-                        )
-                    ),
+                    MoneyLater("値を変える型変換"),
                     .. NonNumericColumns("値を変える型変換は数の値と数の列の組で"),
                 ]
             ),
@@ -2489,8 +2566,8 @@ internal static class BranchAxisLedgerEntries
                     Out(
                         "beyond-single-precision",
                         LevelReason.Pending(
-                            BindingSlice,
-                            "単精度で正確でない double を値の側の変換で float へ縮める形は図に無い"
+                            DslUnitSlice,
+                            "単精度で正確でない double を値の側の変換で float へ縮める形は、値の束縛の生成の表の図に無い（real の列は簡易 DSL の総当たりの単位だけが持つ）"
                         )
                     ),
                     Out(
@@ -2545,6 +2622,13 @@ internal static class BranchAxisLedgerEntries
                         "immutable-array",
                         Accept("ImmutableArray の Contains はリストの要素の変換を持たない")
                     ),
+                    .. OutEach(
+                        Accept(
+                            "比較器を持つ集合・要素の型が object の並びの要素は C# が集合を作るときに変換済みで、TryGetIn は集合を評価して要素を束縛するだけ（_05_QueryPipeline.scriban の TryGetIn）なので、値の側の変換の腕（EvaluateValue）に入らない"
+                        ),
+                        "comparer-set",
+                        "boxed"
+                    ),
                 ]
             ),
             AxisAnswer.Cross(
@@ -2554,7 +2638,7 @@ internal static class BranchAxisLedgerEntries
                     Out(
                         "no-sql-column-type",
                         LevelReason.Pending(
-                            BindingSlice,
+                            NoSqlColumnTypeTriggerSlice,
                             "QuickER 版の束縛は [SqlColumnType] から列の型を読み、手書きの [Column] の列で型変換する形は行に無い"
                         )
                     ),
@@ -2567,9 +2651,8 @@ internal static class BranchAxisLedgerEntries
                     Out("date-part", Accept("日付部品は日時の列の形で、数の型変換に当たらない")),
                     Out(
                         "value-object",
-                        LevelReason.Pending(
-                            BindingSlice,
-                            "値オブジェクトの数の列の型変換は生成の表の図に無い（4XT2 と同じ漏れた道）"
+                        Accept(
+                            "値オブジェクトの数の列は TryColumnNameCore の値オブジェクトの枝が .Value を外して列名を返し、列の側の変換（ColumnConversionsSql）は素の列と同じ腕を通る（_05_QueryPipeline.scriban の TryColumnNameCore）。値の側の変換は値オブジェクトへ暗黙に変換できず書けない（isValid）"
                         )
                     ),
                     Out(
@@ -2580,20 +2663,22 @@ internal static class BranchAxisLedgerEntries
             ),
             AxisAnswer.Cross(
                 "comparison",
-                In("equal", "ordering", "in", "not-equal", "not-in"),
+                In(
+                    "equal",
+                    "ordering",
+                    "in",
+                    "not-equal",
+                    "not-in",
+                    "equals-method",
+                    "equals-object"
+                ),
                 [
-                    Out(
-                        "equals-method",
-                        LevelReason.Pending(
-                            BindingSlice,
-                            "型変換した値の Equals のメソッドの形は行に無い"
-                        )
-                    ),
                     Out(
                         "string-match",
                         Accept("文字列一致は文字列の列の比べ方で、数の型変換に当たらない")
                     ),
-                ]
+                ],
+                with: [new("ValueShape", "narrowing-cast")]
             ),
             AxisAnswer.Cross(
                 "query-path",
@@ -2606,6 +2691,7 @@ internal static class BranchAxisLedgerEntries
                         )
                     ),
                     Out("save-changes", Accept("SaveChanges は比べる値を束縛しない")),
+                    IncludeKeepsWhere,
                 ]
             ),
             HandWrittenOnly(
@@ -2613,6 +2699,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AxisAnswer.Range("backend")
         ),
+        .. BindingM4Items,
         .. AnswerOnlyItems,
     ];
 
@@ -3163,6 +3250,668 @@ internal static class BranchAxisLedgerEntries
             ),
             "tests/QuickER.Tests.Integration/GeneratedRuntime/runtime-matrix.md「`TranslatorParity`」"
         );
+
+    // ---- 結び済みの項目：4 回目の効果測定の値の束縛と翻訳器の直し残し（reviews/review-measure4-2026-11-28.md の節
+    // 「v4-xbind-xtranslator の仕分け」）。区切り fix-binding-m4 のフェーズ 1 で生成の表に水準と指摘のセルを足して結び、フェーズ 2 で直した ----
+
+    /// <summary>値の束縛の 4 回目の効果測定の結び済みの項目（式の本体で返す＝静的な初期化の順に依らない）</summary>
+    private static IEnumerable<BranchAxisItem> BindingM4Items =>
+        [
+            BoundFixed(
+                "4xt2",
+                "NULL 許容の値オブジェクトの列の順序比較（手書きの LINQ）を翻訳器が col < @p にし、C# の値オブジェクトの順序の演算子（null を最小とみなす）が当てる NULL の行を SQL の 3 値で外す（4XT2・修正 6595de86 が簡易 DSL の発行器の側だけ直した直し残し）",
+                ValueBinding,
+                new BranchBinding(
+                    BindingTable,
+                    [new("ColumnShape", "value-object"), new("Comparison", "less")],
+                    "4xt2-vo-ratio-less-value",
+                    ["AdoSqlServer", "AdoSqlite"],
+                    "vo-ordering-null-as-smallest",
+                    [
+                        .. new[]
+                        {
+                            "EfCoreSqlServer",
+                            "EfCoreSqlite",
+                            "EfCorePostgreSql",
+                            "EfCoreMySql",
+                            "EfCoreOracle",
+                        }.Select(target => new AbsentTarget(
+                            target,
+                            "EF Core 版の値オブジェクトの列は生成の表が流さない（QuickER 版を先にする方針のきっかけ待ち＝作らない形 efcore-value-object-columns）",
+                            "TranslatorParityBindingRows.RunsOn"
+                        )),
+                    ]
+                ),
+                QuickErBindingJudge,
+                AxisAnswer.Cross(
+                    "column-type",
+                    In(
+                        "floating",
+                        "decimal",
+                        "money",
+                        "date",
+                        "datetime2",
+                        "datetime",
+                        "smalldatetime"
+                    ),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "順序の演算子の null の扱いは内包型に依らない ValueObjectComparisons.CompareOrdered の 1 か所（_01_ValueObjects.scriban）で、値オブジェクトのフィクスチャ（TranslatorParityVoFixtureDefinition）は probes の列だけを値オブジェクトにし、int・bigint・time の列を持たない。同じ腕を decimal・浮動小数点・日時の列が照らす"
+                            ),
+                            "int",
+                            "bigint",
+                            "time"
+                        ),
+                        .. OutEach(
+                            Accept(
+                                "順序の演算子を持つのは数と日時の値オブジェクト（ValueObjectOrderedBase）だけで、bool・文字列・バイナリの値オブジェクトに < は無い"
+                            ),
+                            "bit",
+                            "string",
+                            "binary"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "value-pool",
+                    [InWith("null-value", Bind("ValuePool", "null-value-object"))],
+                    [
+                        .. OutEach(
+                            Accept(
+                                "null を最小とみなすかは比べる値が null かだけで決まり（CompareOrdered）、null でない値の端を読まない"
+                            ),
+                            "datetime-kind",
+                            "time-of-day",
+                            "off-step",
+                            "range-edge",
+                            "fraction",
+                            "integral-decimal",
+                            "changed-by-cast",
+                            "non-ascii",
+                            "bool"
+                        ),
+                        Out(
+                            "beyond-single-precision",
+                            Accept(
+                                "単精度の値は null の扱いに当たらない（値が null かだけで決まる）"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "value-count",
+                    In("single"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "順序の演算子は単一の値とだけ組む（リストを < で比べられない＝isValid）"
+                            ),
+                            "list",
+                            "array"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "value-shape",
+                    In("captured"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "値の側は Evaluate が評価してから比べ（_05_QueryPipeline.scriban の EvaluateValue）、null の扱いは評価した値が null かだけで決まるので、値の式の形を読まない"
+                            ),
+                            "constant",
+                            "method-call",
+                            "lambda"
+                        ),
+                        .. OutEach(
+                            Accept(
+                                "数・char の値から値オブジェクトへの暗黙の変換は無い（isValid）"
+                            ),
+                            "narrowing-cast",
+                            "implicit-char"
+                        ),
+                        .. OutEach(
+                            Accept("コレクションの Contains は順序の演算子でない"),
+                            "immutable-array",
+                            "comparer-set",
+                            "boxed"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "column-shape",
+                    In("value-object"),
+                    [
+                        Out(
+                            "plain",
+                            Accept(
+                                "値オブジェクトでない列の順序比較は、C# も null と比べず（Nullable の < は null で偽）SQL の 3 値と同じ答えで、null を最小とみなすのは値オブジェクトの演算子だけ（CompareOrdered）"
+                            )
+                        ),
+                        .. OutEach(
+                            Accept("値オブジェクトの列は列の側の変換を持たない（isValid）"),
+                            "preserving-conversion",
+                            "narrowing-cast",
+                            "sign-cast"
+                        ),
+                        Out(
+                            "date-part",
+                            Accept(
+                                "日付部品は値オブジェクトの .Value を外した DateTime の比べで、値オブジェクトの順序の演算子を通らない"
+                            )
+                        ),
+                        Out(
+                            "column-to-column",
+                            LevelReason.Pending(
+                                ValueObjectPredicateSlice,
+                                "値オブジェクトの別々の列どうしの順序比較（片方だけが NULL の行の null の扱い）は、値オブジェクトのフィクスチャに同じ値オブジェクトの型の列が 2 本無いので作れない（同じ列どうしは述語の表の行 vo-ratio-column-* が照らす）"
+                            )
+                        ),
+                        Out(
+                            "navigation",
+                            Accept(
+                                "ナビゲーションは翻訳器が翻訳不能として断り、順序の比較に入らない"
+                            )
+                        ),
+                        Out(
+                            "no-sql-column-type",
+                            LevelReason.Pending(
+                                NoSqlColumnTypeTriggerSlice,
+                                "手書きの [Column] の値オブジェクトの列の順序比較は、述語の表と生成の表の図に無い"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "comparison",
+                    In("ordering"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "等値は翻訳器が値の側の null を IS NULL へ補償し、C# の値オブジェクトの == と同じ答え（src/QuickER.Runtime/CLAUDE.md「式の翻訳と NULL 補償」）"
+                            ),
+                            "equal",
+                            "not-equal"
+                        ),
+                        .. OutEach(
+                            Accept("Equals は等値で、null を最小とみなす順序の演算子を通らない"),
+                            "equals-method",
+                            "equals-object"
+                        ),
+                        .. OutEach(Accept("IN・NOT IN は順序の比較でない"), "in", "not-in"),
+                        Out("string-match", Accept("文字列一致は順序の比較でない")),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "query-path",
+                    In("query", "execute-delete"),
+                    [
+                        Out("execute-update", ExecuteUpdateOutOfRange),
+                        Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
+                    ]
+                ),
+                HandWrittenOnly(
+                    "発行器は NULL 許容の値オブジェクトの列の順序比較に「列が NULL でない」を足す（修正 6595de86・項目 fix-0924）ので、null を最小とみなして NULL の行に当てる形を書かない"
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            BoundFixed(
+                "4xt3",
+                "既定でない比較器を渡した集合（HashSet）のインスタンスの Contains を、翻訳器が比較器を見ずに値の IN にし、C# が比較器で等しいとみなす行を落とす（4XT3。静的な Contains の 3 引数の形は比較器があれば断る）。中身の比較器へ委ねる包み（dict.AsReadOnly().Keys・SortedList<,>.Keys・ReadOnlySet<T>）は比較器を読めずに素の IN にする（黙って違う行を返す。docs の既知の割り切り）。この区切りでは直さない＝後の区切りの候補「比較器を委ねる包み」",
+                ValueBinding,
+                new BranchBinding(
+                    BindingTable,
+                    [new("ValueShape", "comparer-set")],
+                    "4xt3-int-in-comparer-set",
+                    ["AdoSqlite", "AdoSqlServer"],
+                    "comparer-set-refused",
+                    []
+                ),
+                QuickErBindingJudge,
+                AxisAnswer.Cross(
+                    "column-type",
+                    In(
+                        "date",
+                        "datetime2",
+                        "datetime",
+                        "smalldatetime",
+                        "time",
+                        "int",
+                        "bigint",
+                        "decimal",
+                        "money",
+                        "bit",
+                        "string",
+                        "binary",
+                        "floating"
+                    ),
+                    []
+                ),
+                AxisAnswer.Irrelevant(
+                    "value-pool",
+                    "比較器を見ないかは集合のインスタンスの Contains の形だけで決まり（TryGetIn）、要素の値の端を読まない"
+                ),
+                AxisAnswer.Cross(
+                    "value-count",
+                    In("list"),
+                    [
+                        Out("single", Accept("単一の値は Contains を持たない")),
+                        Out(
+                            "array",
+                            Accept(
+                                "配列は比較器を持たない（静的な Contains の 3 引数の形は、比較器が null でなければ TryGetIn が断る＝_05_QueryPipeline.scriban の TryGetIn）"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "value-shape",
+                    In("comparer-set"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "比較器を持たない値と並びは既定の等値で比べ、IN と C# の答えが同じ（比較器を見ないのは集合のインスタンスの Contains の TryGetIn の腕だけ）"
+                            ),
+                            "captured",
+                            "constant",
+                            "method-call",
+                            "lambda",
+                            "narrowing-cast",
+                            "implicit-char",
+                            "immutable-array"
+                        ),
+                        Out(
+                            "boxed",
+                            Accept(
+                                "要素の型が object の並びは比較器を持たない（要素の実行時の型を見ない形は項目 4xt5）"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "column-shape",
+                    In("plain", "preserving-conversion", "date-part", "sign-cast", "value-object"),
+                    [
+                        Out(
+                            "narrowing-cast",
+                            Accept(
+                                "列の側の値を変える変換は翻訳器が名指しで断り（_05_QueryPipeline.scriban の ColumnConversionsSql）、比較器の腕に入らない"
+                            )
+                        ),
+                        Out(
+                            "column-to-column",
+                            Accept("列どうしの比べは集合の Contains にならない")
+                        ),
+                        Out(
+                            "navigation",
+                            Accept(
+                                "ナビゲーションは翻訳器が翻訳不能として断り、IN の分岐に入らない"
+                            )
+                        ),
+                        Out(
+                            "no-sql-column-type",
+                            LevelReason.Pending(
+                                NoSqlColumnTypeTriggerSlice,
+                                "手書きの [Column] の列と比較器を持つ集合は、述語の表と生成の表の図に無い"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "comparison",
+                    In("in", "not-in"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "比較器を持つ集合の Contains は IN・NOT IN とだけ組む（isValid）"
+                            ),
+                            "equal",
+                            "not-equal",
+                            "ordering",
+                            "string-match",
+                            "equals-method",
+                            "equals-object"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "query-path",
+                    In("query", "execute-delete"),
+                    [
+                        Out("execute-update", ExecuteUpdateOutOfRange),
+                        Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
+                    ]
+                ),
+                HandWrittenOnly(
+                    "発行器は IN のリストを ToList() で List へ持ち上げ（src/QuickER.CodeGen.CSharp/Queries/QueryConditionCSharpEmitter.cs の LiftList）、比較器を持つ集合を書かない"
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            BoundFixed(
+                "4xt4",
+                "Equals のメソッドの形（x.Col.Equals(v)）が == の方言の補い（SQL Server の範囲の外の TimeSpan の畳み・SQLite の AsFloatingColumn と IntegralDecimalComparison）を通らず、日付部品を受け手にした Equals は翻訳器が断る（4XT4・区切り TS・DF・値のプールの P1 の直し残し）。引数の側の日付部品（x.At.Year.Equals(x.Other.Year)）は引数を列だけで読むので今も断る（== の形は訳せる。退行でない取り残し）。この区切りでは直さない＝後の区切りの候補「Equals の日付部品」",
+                ValueBinding,
+                new BranchBinding(
+                    BindingTable,
+                    [new("ColumnShape", "date-part"), new("Comparison", "equals-method")],
+                    "4xt4-date-equals-method-date-part",
+                    ["AdoSqlite", "AdoSqlServer"],
+                    "equals-routed-as-comparison",
+                    []
+                ),
+                QuickErBindingJudge,
+                AxisAnswer.Cross(
+                    "column-type",
+                    [
+                        .. In(
+                            "date",
+                            "datetime2",
+                            "datetime",
+                            "smalldatetime",
+                            "int",
+                            "bigint",
+                            "decimal",
+                            "money",
+                            "floating",
+                            "bit",
+                            "string"
+                        ),
+                        InWith("time", Predicate("time-out-of-day-equals-method")),
+                    ],
+                    [
+                        Out(
+                            "binary",
+                            LevelReason.Pending(
+                                BinaryEqualsTriggerSlice,
+                                "バイナリの列の Equals は C# の byte[] の参照の比較で、docs のバイトの列の比べ方とどちらへそろえるかの仕様の判断が要る"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "value-pool",
+                    In("range-edge", "integral-decimal", "off-step", "time-of-day", "fraction"),
+                    [
+                        Out(
+                            "datetime-kind",
+                            Accept(
+                                "QuickER 版の SQL Server・SQLite の束縛は Kind を読まず、Equals も == も同じ AddParameter で束縛する"
+                            )
+                        ),
+                        Out(
+                            "changed-by-cast",
+                            Accept(
+                                "値の側の変換は Equals の引数も Evaluate が変換ごと評価する（_05_QueryPipeline.scriban の TryGetEquals の Evaluate(eqArg)・項目 xt4）"
+                            )
+                        ),
+                        .. OutEach(
+                            Accept(
+                                "文字列・bool の値の束縛は AddParameter の 1 か所で、Equals も == も同じ口を通り、方言の補い（範囲の外の TimeSpan・浮動小数点・整数と decimal）を持たない"
+                            ),
+                            "non-ascii",
+                            "bool"
+                        ),
+                        Out(
+                            "null-value",
+                            Accept(
+                                "型つきの Equals は値型の引数に null を渡せず、Equals(object) の null は通常の束縛の道に残す（_05_QueryPipeline.scriban の IsOtherTypeForEqualsObject の value is null）"
+                            )
+                        ),
+                        Out(
+                            "beyond-single-precision",
+                            LevelReason.Pending(
+                                DslUnitSlice,
+                                "real の列の Equals と単精度で正確でない double は、値の束縛の生成の表の図に無い（簡易 DSL の総当たりの単位だけが持つ）"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "value-count",
+                    In("single"),
+                    [
+                        .. OutEach(
+                            Accept("Equals は単一の値だけを受ける（isValid）"),
+                            "list",
+                            "array"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "value-shape",
+                    In("captured", "constant", "method-call"),
+                    [
+                        Out(
+                            "lambda",
+                            Accept(
+                                "ラムダを含む値は Evaluate が評価してから Equals の引数になり、captured と同じ腕（_05_QueryPipeline.scriban の TryGetEquals）"
+                            )
+                        ),
+                        Out(
+                            "narrowing-cast",
+                            Accept(
+                                "値の側の変換は Evaluate が変換ごと評価する（_05_QueryPipeline.scriban の TryGetEquals の Evaluate(eqArg)・項目 xt4）"
+                            )
+                        ),
+                        Out(
+                            "implicit-char",
+                            Accept(
+                                "char の値は型つきの Equals(int) でコンパイラが int へ変換した引数になり、Evaluate が変換ごと評価する（項目 xb3）"
+                            )
+                        ),
+                        .. OutEach(
+                            Accept("コレクションの Contains は Equals のメソッドの形でない"),
+                            "immutable-array",
+                            "comparer-set",
+                            "boxed"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "column-shape",
+                    In("plain", "preserving-conversion", "date-part", "sign-cast", "value-object"),
+                    [
+                        Out(
+                            "narrowing-cast",
+                            Accept(
+                                "列の側の値を変える変換は翻訳器が名指しで断る（_05_QueryPipeline.scriban の ColumnConversionsSql・項目 xt4）"
+                            )
+                        ),
+                        Out(
+                            "column-to-column",
+                            Accept(
+                                "列どうしの Equals は a = b で、NULL の扱いは docs の既知の割り切り（_05_QueryPipeline.scriban の VisitComparison の remarks。x.A != x.B と書けば補いを通る）"
+                            )
+                        ),
+                        Out(
+                            "navigation",
+                            Accept(
+                                "ナビゲーションは翻訳器が翻訳不能として断り、Equals の分岐に入らない"
+                            )
+                        ),
+                        Out(
+                            "no-sql-column-type",
+                            LevelReason.Pending(
+                                NoSqlColumnTypeTriggerSlice,
+                                "手書きの [Column] の列の Equals のメソッドの形は、述語の表と生成の表の図に無い"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "comparison",
+                    In("equals-method", "equals-object", "equal", "not-equal"),
+                    [
+                        .. OutEach(
+                            Accept("Equals は等値だけで、順序・IN・文字列一致の形を持たない"),
+                            "ordering",
+                            "in",
+                            "not-in",
+                            "string-match"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "query-path",
+                    In("query", "execute-delete"),
+                    [
+                        Out("execute-update", ExecuteUpdateOutOfRange),
+                        Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
+                    ]
+                ),
+                HandWrittenOnly(
+                    "発行器は等値を演算子で書き、Equals の呼び出しを書かない（src/QuickER.CodeGen.CSharp/Queries/QueryConditionCSharpEmitter.cs に Equals( の出力が無い）"
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            BoundFixed(
+                "4xt5",
+                "要素の静的な型が object の並びの Contains と、自分の列を広げた Equals(object) を、実行時の型を見ずに値の比較へ翻訳する（4XT5・xt2 の直し残し）。区切り fix-binding-m4 のフェーズ 2 の直し（型の違う要素を飛ばす）で、受け手を列挙しても比べる値が出ない Contains（ILookup・KeyedCollection・非ジェネリックの辞書の Contains(key)）の要素が全部飛び、前は例外で止まっていた形が黙って 1 = 0 になる退行が生じた。フェーズ 3 で、受け手が IEnumerable<引数の型>（か非ジェネリックの IList）を実装するときだけ IN にし、ほかは翻訳できない式として断るようにして直した（受け手の形の水準 contains-receiver-*）",
+                ValueBinding,
+                new BranchBinding(
+                    BindingTable,
+                    [new("ValueShape", "boxed")],
+                    "xt2-object-array-other-type",
+                    ["AdoSqlite", "AdoSqlServer"],
+                    "boxed-element-type-respected",
+                    []
+                ),
+                QuickErBindingJudge,
+                AxisAnswer.Cross(
+                    "column-type",
+                    In("int", "bigint", "decimal", "money", "floating", "bit"),
+                    [
+                        .. OutEach(
+                            LevelReason.Accepted(
+                                "日時の列の object の並びは同じ型の DateTime を並べる。同じ瞬間を表す実行時の型の違う値をどの実装先も同じに比べる型が無く、要素の実行時の型を見ない分岐は TryGetIn の 1 か所で列の型の腕を持たないので、数と bool の列の違う型の要素で照らす",
+                                "TranslatorParityBindingRows/boxed-datetime-other-type"
+                            ),
+                            "date",
+                            "datetime2",
+                            "datetime",
+                            "smalldatetime"
+                        ),
+                        .. OutEach(
+                            Accept(
+                                "要素の実行時の型を見ない分岐は TryGetIn・BuildInClause の 1 か所で列の型の腕を持たず（_05_QueryPipeline.scriban の TryGetIn）、生成の表の図に無い time・文字列・バイナリの列でも同じ腕を通る"
+                            ),
+                            "time",
+                            "string",
+                            "binary"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "value-pool",
+                    "等しいとみなすかは要素の実行時の型と列の CLR 型の違いだけで決まり、値の端を読まない"
+                ),
+                AxisAnswer.Cross(
+                    "value-count",
+                    In("list", "array"),
+                    [
+                        Out(
+                            "single",
+                            Accept("要素の型が object の並びは Contains の形だけ（isValid）")
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "value-shape",
+                    In("boxed"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "要素の静的な型が列の型の並び・値は、コンパイラが要素を列の型へそろえるので実行時の型が違わない"
+                            ),
+                            "captured",
+                            "constant",
+                            "method-call",
+                            "lambda",
+                            "narrowing-cast",
+                            "implicit-char",
+                            "immutable-array"
+                        ),
+                        Out(
+                            "comparer-set",
+                            Accept("比較器を持つ集合の形は項目 4xt3（要素の型は列の型）")
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "column-shape",
+                    [
+                        .. In("plain", "preserving-conversion", "sign-cast", "value-object"),
+                        InWith(
+                            "column-to-column",
+                            Predicate("int-key-equals-object-own-column-widened")
+                        ),
+                    ],
+                    [
+                        Out(
+                            "date-part",
+                            Accept(
+                                "日付部品は日時の値で、object の並びの日時は同じ型の DateTime を並べる（作らない形 boxed-datetime-other-type）"
+                            )
+                        ),
+                        Out(
+                            "narrowing-cast",
+                            Accept(
+                                "列の側の値を変える変換は翻訳器が名指しで断る（_05_QueryPipeline.scriban の ColumnConversionsSql）"
+                            )
+                        ),
+                        Out(
+                            "navigation",
+                            Accept(
+                                "ナビゲーションは翻訳器が翻訳不能として断り、IN の分岐に入らない"
+                            )
+                        ),
+                        Out(
+                            "no-sql-column-type",
+                            LevelReason.Pending(
+                                NoSqlColumnTypeTriggerSlice,
+                                "封印されていない型の手書きの [Column] の列（IsOtherTypeForEqualsObject が畳まない）と object の並びは、述語の表と生成の表の図に無い"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "comparison",
+                    In("in", "not-in", "equals-object"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "== と型つきの Equals はコンパイラが値を列の型へそろえ、実行時の型が違わない（実行時の型を見ないのは object の並びの Contains と列どうしの Equals(object) の腕だけ）"
+                            ),
+                            "equal",
+                            "not-equal",
+                            "equals-method"
+                        ),
+                        .. OutEach(
+                            Accept("順序と文字列一致は object の並びも Equals(object) も持たない"),
+                            "ordering",
+                            "string-match"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "query-path",
+                    In("query", "execute-delete"),
+                    [
+                        Out("execute-update", ExecuteUpdateOutOfRange),
+                        Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
+                    ]
+                ),
+                HandWrittenOnly(
+                    "発行器は IN のリストを要素の型つきの List へ持ち上げ（src/QuickER.CodeGen.CSharp/Queries/QueryConditionCSharpEmitter.cs の LiftList）、object の並びと Equals を書かない"
+                ),
+                AxisAnswer.Range("backend")
+            ),
+        ];
 
     /// <summary>過去の修正の同期の計画の領域の項目</summary>
     private static IEnumerable<BranchAxisItem> PastFixSyncPlanItems =>
@@ -3999,6 +4748,8 @@ internal static class BranchAxisLedgerEntries
                             "narrowing-cast",
                             "implicit-char"
                         ),
+                        EfCoreComparerSetPending("値オブジェクトの IN の null の書き換え"),
+                        EfCoreBoxedPending("値オブジェクトの IN の null の書き換え"),
                     ]
                 ),
                 AxisAnswer.Cross(
@@ -4013,12 +4764,8 @@ internal static class BranchAxisLedgerEntries
                             "column-to-column",
                             Accept("書き換えは値のコレクションの Contains だけに掛かる")
                         ),
-                        Out(
-                            "value-object",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "書き換えが掛かる値オブジェクトの列は値の束縛の生成の表の図に無い（4XT2 と同じ漏れた道）"
-                            )
+                        EfCoreValueObjectPending(
+                            "書き換えが掛かるのは PostgreSQL の EF Core 版の値オブジェクトの列だけ"
                         ),
                         .. OutEach(
                             Accept("書き換えは値オブジェクトの列だけに掛かる"),
@@ -4041,7 +4788,8 @@ internal static class BranchAxisLedgerEntries
                             "equal",
                             "not-equal",
                             "ordering",
-                            "string-match"
+                            "string-match",
+                            "equals-object"
                         ),
                     ]
                 ),
@@ -4057,6 +4805,7 @@ internal static class BranchAxisLedgerEntries
                             )
                         ),
                         Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
                     ]
                 ),
                 BothConditionSources(
@@ -4088,19 +4837,12 @@ internal static class BranchAxisLedgerEntries
                 ],
                 AxisAnswer.Cross(
                     "column-type",
-                    In("bigint", "int", "decimal"),
+                    In("bigint", "int", "decimal", "money"),
                     [
                         Out(
                             "floating",
                             Accept(
                                 "C# は浮動小数点の列と decimal の値を暗黙に比べられず、規約の CAST に当たらない"
-                            )
-                        ),
-                        Out(
-                            "money",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "money・smallmoney の列は生成の表と述語の表の図に無い（軸の水準の Pending を引き継ぐ）"
                             )
                         ),
                         .. OutEach(
@@ -4165,6 +4907,8 @@ internal static class BranchAxisLedgerEntries
                             "implicit-char",
                             "immutable-array"
                         ),
+                        EfCoreComparerSetPending("decimal へ広げる比較の CAST の型"),
+                        EfCoreBoxedPending("decimal へ広げる比較の CAST の型"),
                     ]
                 ),
                 AxisAnswer.Cross(
@@ -4190,12 +4934,8 @@ internal static class BranchAxisLedgerEntries
                             "sign-cast"
                         ),
                         Out("date-part", Accept("日付部品は日時の列の形で、decimal へ広げない")),
-                        Out(
-                            "value-object",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "値オブジェクトの列の Fluent の桁指定は規約と別の腕で、値の束縛の生成の表の図に無い"
-                            )
+                        EfCoreValueObjectPending(
+                            "値オブジェクトの列の Fluent の桁指定は規約と別の腕で、EF Core 版の値オブジェクトの列で照らす"
                         ),
                         Out("navigation", Accept("ナビゲーションは翻訳不能として断る")),
                     ]
@@ -4209,6 +4949,13 @@ internal static class BranchAxisLedgerEntries
                             LevelReason.Pending(
                                 EfCoreTriggerSlice,
                                 "bigint の列の Equals(decimal) の CAST の型は確かめていない"
+                            )
+                        ),
+                        Out(
+                            "equals-object",
+                            LevelReason.Pending(
+                                EfCoreTriggerSlice,
+                                "bigint の列の Equals(object) と decimal の値（C# は実行時の型が違うので常に偽）を EF Core 版がどう訳すかは確かめていない"
                             )
                         ),
                         Out(
@@ -4227,6 +4974,7 @@ internal static class BranchAxisLedgerEntries
                                 "規約はプロパティの列の型を変えず、SaveChanges は比べる値を束縛しない"
                             )
                         ),
+                        IncludeKeepsWhere,
                     ]
                 ),
                 BothConditionSources("bigint の列と decimal の型トークンのパラメータの比べ"),
@@ -4279,7 +5027,9 @@ internal static class BranchAxisLedgerEntries
                             "lambda",
                             "narrowing-cast",
                             "implicit-char",
-                            "immutable-array"
+                            "immutable-array",
+                            "comparer-set",
+                            "boxed"
                         ),
                     ]
                 ),
@@ -4299,12 +5049,8 @@ internal static class BranchAxisLedgerEntries
                                 "発行器の前提は値と比べる順序比較に足し、列どうしの比べを書かない"
                             )
                         ),
-                        Out(
-                            "value-object",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "値の束縛の生成の表の図は値オブジェクトを持たない（4XT2）"
-                            )
+                        EfCoreValueObjectPending(
+                            "NULL 許容の値オブジェクトの列の順序比較は QuickER 版・インメモリでは生成の表の水準 value-object と項目 4xt2 の指摘のセルが照らす"
                         ),
                         .. OutEach(
                             Accept(
@@ -4322,11 +5068,12 @@ internal static class BranchAxisLedgerEntries
                     "comparison",
                     In("ordering"),
                     [
-                        Out(
-                            "equals-method",
+                        .. OutEach(
                             Accept(
                                 "発行器は簡易 DSL の順序比較にだけ前提を足し、Equals のメソッドの形を書かない"
-                            )
+                            ),
+                            "equals-method",
+                            "equals-object"
                         ),
                         .. OutEach(
                             Accept(
@@ -4345,24 +5092,24 @@ internal static class BranchAxisLedgerEntries
                     [
                         Out("execute-update", ExecuteUpdateOutOfRange),
                         Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
                     ]
                 ),
                 AxisAnswer.Cross(
                     "condition-source",
-                    [],
+                    [
+                        InWith(
+                            "hand-written-linq",
+                            Bind("ColumnShape", "value-object"),
+                            Bind("ValuePool", "null-value-object")
+                        ),
+                    ],
                     [
                         Out(
                             "dsl-emitter",
                             LevelReason.Pending(
-                                BindingSlice,
+                                DslUnitSlice,
                                 "直した枝は発行器の条件の前提だが、簡易 DSL の総当たりの単位は札の対象の表でないので照らす先にできない（決めること 13 の札の外の道）"
-                            )
-                        ),
-                        Out(
-                            "hand-written-linq",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "手で書いた LINQ の同じ形（NULL 許容の値オブジェクトの列の順序比較）を翻訳器が col < @p にして NULL の行を落とす形（4XT2・review-measure4）は、値オブジェクトを持たない述語の表・値の束縛の生成の表に無い"
                             )
                         ),
                     ]
@@ -4462,6 +5209,8 @@ internal static class BranchAxisLedgerEntries
                             "narrowing-cast",
                             "implicit-char"
                         ),
+                        EfCoreComparerSetPending("datetime・smalldatetime の列と比べる要素の束縛"),
+                        EfCoreBoxedPending("datetime・smalldatetime の列と比べる要素の束縛"),
                     ]
                 ),
                 AxisAnswer.Cross(
@@ -4471,7 +5220,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "no-sql-column-type",
                             LevelReason.Pending(
-                                BindingSlice,
+                                NoSqlColumnTypeTriggerSlice,
                                 "QueryValueFits は [SqlColumnType] から列の型を読み、手書きの [Column] の datetime の列の形は行に無い（4XB2 の隣）"
                             )
                         ),
@@ -4488,27 +5237,24 @@ internal static class BranchAxisLedgerEntries
                             "narrowing-cast",
                             "sign-cast"
                         ),
-                        Out(
-                            "value-object",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "値オブジェクトの datetime の列は値の束縛の生成の表の図に無い（4XT2 と同じ漏れた道）"
-                            )
+                        EfCoreValueObjectPending(
+                            "値オブジェクトの datetime・smalldatetime の列の束縛は、QuickER 版では生成の表の水準 value-object の列の型 datetime・smalldatetime が照らす"
                         ),
                         Out("navigation", Accept("ナビゲーションは翻訳不能として断る")),
                     ]
                 ),
                 AxisAnswer.Cross(
                     "comparison",
-                    In("equal", "not-equal", "ordering", "in", "not-in"),
+                    In(
+                        "equal",
+                        "not-equal",
+                        "ordering",
+                        "in",
+                        "not-in",
+                        "equals-method",
+                        "equals-object"
+                    ),
                     [
-                        Out(
-                            "equals-method",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "Equals のメソッドの形が datetime・smalldatetime の束縛の枝を通るかは行に無い（4XT4 の隣）"
-                            )
-                        ),
                         Out(
                             "string-match",
                             Accept("文字列一致は文字列の列の比べ方で、日時の値に当たらない")
@@ -4521,6 +5267,7 @@ internal static class BranchAxisLedgerEntries
                     [
                         Out("execute-update", ExecuteUpdateOutOfRange),
                         Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
                     ]
                 ),
                 BothConditionSources(
@@ -4551,15 +5298,8 @@ internal static class BranchAxisLedgerEntries
                 ],
                 AxisAnswer.Cross(
                     "column-type",
-                    In("int", "bigint"),
+                    In("int", "bigint", "floating"),
                     [
-                        Out(
-                            "floating",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "real・float・double の列と比べる値の束縛（SQL Server の real の列・SQLite の浮動小数点の列と long）は値の束縛の生成の表と述語の表の図に無い（簡易 DSL の総当たりだけが持つ）"
-                            )
-                        ),
                         Out(
                             "decimal",
                             Accept(
@@ -4573,10 +5313,15 @@ internal static class BranchAxisLedgerEntries
                             "datetime",
                             "smalldatetime",
                             "time",
-                            "money",
                             "bit",
                             "string",
                             "binary"
+                        ),
+                        Out(
+                            "money",
+                            Accept(
+                                "money の列は C# の decimal の列で、decimal と浮動小数点の値は C# で暗黙に比べられない（コンパイルできない）"
+                            )
                         ),
                     ]
                 ),
@@ -4587,8 +5332,8 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "beyond-single-precision",
                             LevelReason.Pending(
-                                BindingSlice,
-                                "real の列と比べる単精度で正確でない double（QueryValueFits の real の枝）は値の束縛の生成の表と述語の表の図に無い"
+                                DslUnitSlice,
+                                "real の列と比べる単精度で正確でない double（QueryValueFits の real の枝）は、値の束縛の生成の表と述語の表の図に無い（マルチターゲットの図は real を持てない。簡易 DSL の総当たりの因子 ValueFit の beyond-precision が持つ）"
                             )
                         ),
                         Out(
@@ -4625,24 +5370,22 @@ internal static class BranchAxisLedgerEntries
                             Accept("char は整数の値で、浮動小数点の束縛の腕に当たらない")
                         ),
                         Out("immutable-array", Accept("ImmutableArray は配列と同じ IN の組み立て")),
+                        EfCoreComparerSetPending("浮動小数点の値の束縛"),
+                        EfCoreBoxedPending("浮動小数点の値の束縛"),
                     ]
                 ),
                 AxisAnswer.Cross(
                     "column-shape",
-                    In("plain", "preserving-conversion"),
+                    [
+                        .. In("plain", "preserving-conversion"),
+                        InWith("column-to-column", Predicate("int-key-less-ratio-column")),
+                    ],
                     [
                         Out(
                             "no-sql-column-type",
                             LevelReason.Pending(
-                                BindingSlice,
+                                NoSqlColumnTypeTriggerSlice,
                                 "QuickER 版の浮動小数点の束縛は [SqlColumnType] から列の型を読み、手書きの [Column] の列の形は行に無い"
-                            )
-                        ),
-                        Out(
-                            "column-to-column",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "整数の列と浮動小数点の列の比べ（SQLite の AsFloatingColumn の列どうしの腕）は行に無い"
                             )
                         ),
                         Out("date-part", Accept("日付部品は日時の列の形")),
@@ -4651,25 +5394,20 @@ internal static class BranchAxisLedgerEntries
                             "narrowing-cast",
                             "sign-cast"
                         ),
-                        Out(
-                            "value-object",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "値オブジェクトの数の列と浮動小数点の値は値の束縛の生成の表の図に無い（4XT2 と同じ漏れた道）"
-                            )
+                        EfCoreValueObjectPending(
+                            "値オブジェクトの浮動小数点の列の束縛は、QuickER 版では生成の表の水準 value-object の列の型 float が照らす"
                         ),
                         Out("navigation", Accept("ナビゲーションは翻訳不能として断る")),
                     ]
                 ),
                 AxisAnswer.Cross(
                     "comparison",
-                    In("equal", "not-equal", "ordering", "in", "not-in"),
+                    In("equal", "not-equal", "ordering", "in", "not-in", "equals-method"),
                     [
                         Out(
-                            "equals-method",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "Equals のメソッドの形が浮動小数点の補い（AsFloatingColumn ほか）を通らない形（4XT4・review-measure4）は行に無い"
+                            "equals-object",
+                            Accept(
+                                "整数の列の Equals(object) と浮動小数点の値は実行時の型が違うので IsOtherTypeForEqualsObject が常に偽へ畳み（_05_QueryPipeline.scriban の IsOtherTypeForEqualsObject）、浮動小数点の補いに入らない。型の同じ値は型つきの Equals と同じ AddParameter の腕（equals-method が受ける）"
                             )
                         ),
                         Out("string-match", Accept("文字列一致は文字列の列の比べ方")),
@@ -4681,6 +5419,7 @@ internal static class BranchAxisLedgerEntries
                     [
                         Out("execute-update", ExecuteUpdateOutOfRange),
                         Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
                     ]
                 ),
                 BothConditionSources("浮動小数点の比べ（総当たりの浮動小数点の単位）"),
@@ -4786,6 +5525,12 @@ internal static class BranchAxisLedgerEntries
                             "implicit-char",
                             "immutable-array"
                         ),
+                        ComparerSetSameInArm(
+                            "範囲の外の TimeSpan の要素を飛ばす畳み（BuildInClause の OutOfDayTimeSpan）"
+                        ),
+                        BoxedSameInArm(
+                            "範囲の外の TimeSpan の要素を飛ばす畳み（BuildInClause の OutOfDayTimeSpan）"
+                        ),
                     ]
                 ),
                 AxisAnswer.Cross(
@@ -4795,7 +5540,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "no-sql-column-type",
                             LevelReason.Pending(
-                                BindingSlice,
+                                NoSqlColumnTypeTriggerSlice,
                                 "範囲の外の TimeSpan の畳みは [SqlColumnType] の time を読み、手書きの [Column] の列の形は行に無い"
                             )
                         ),
@@ -4811,9 +5556,8 @@ internal static class BranchAxisLedgerEntries
                         ),
                         Out(
                             "date-part",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "日付部品 TimeOfDay と範囲の外の TimeSpan の比較は行に無い"
+                            Accept(
+                                "日付部品に TimeOfDay は無く（_05_QueryPipeline.scriban の TryGetDatePart の switch は Year〜Date だけ）、x.Col.TimeOfDay は範囲の外の TimeSpan の畳みに入る前に翻訳不能として断る"
                             )
                         ),
                         .. OutEach(
@@ -4823,9 +5567,8 @@ internal static class BranchAxisLedgerEntries
                         ),
                         Out(
                             "value-object",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "値オブジェクトの time の列は値の束縛の生成の表の図に無い（4XT2 と同じ漏れた道）"
+                            Accept(
+                                "値オブジェクトの time の値は OutOfDayTimeSpan が SqlParameterValue.Unwrap で外してから範囲を見る（_05_QueryPipeline.scriban の OutOfDayTimeSpan）ので、素の TimeSpan と同じ畳みの腕を通る"
                             )
                         ),
                         Out("navigation", Accept("ナビゲーションは翻訳不能として断る")),
@@ -4833,17 +5576,11 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "comparison",
-                    In("equal", "not-equal", "ordering", "in", "not-in"),
                     [
-                        Out(
-                            "equals-method",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "Equals のメソッドの形が範囲の外の TimeSpan の畳みを通らない形（4XT4・review-measure4）は行に無い"
-                            )
-                        ),
-                        Out("string-match", Accept("文字列一致は文字列の列の比べ方")),
-                    ]
+                        .. In("equal", "not-equal", "ordering", "in", "not-in", "equals-object"),
+                        InWith("equals-method", Predicate("time-out-of-day-equals-method")),
+                    ],
+                    [Out("string-match", Accept("文字列一致は文字列の列の比べ方"))]
                 ),
                 AxisAnswer.Cross(
                     "query-path",
@@ -4851,6 +5588,7 @@ internal static class BranchAxisLedgerEntries
                     [
                         Out("execute-update", Accept("QuickER 版に ExecuteUpdate の経路は無い")),
                         Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
                     ]
                 ),
                 BothConditionSources(
@@ -6371,9 +7109,8 @@ internal static class BranchAxisLedgerEntries
                         ),
                         Out(
                             "preserving-conversion",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "列どうしの文字列一致の片方を値を保つ変換で包む形は述語の表に無い"
+                            Accept(
+                                "文字列の列に値を保つ明示の変換（int → long・bigint → decimal の形）は無く、列どうしの文字列一致の片方を包めない"
                             )
                         ),
                         Out(
@@ -6391,8 +7128,8 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "value-object",
                             LevelReason.Pending(
-                                BindingSlice,
-                                "値オブジェクトの文字列の列どうしの文字列一致の否定は述語の表の図に無い（4XT2 と同じ漏れた道）"
+                                ValueObjectPredicateSlice,
+                                "値オブジェクトの文字列の列どうしの文字列一致の否定は、値オブジェクトの文字列のメソッドの腕（_05_QueryPipeline.scriban の IsValueObjectStringMethod）で別の腕になり、値の束縛の生成の表の列の型に文字列の列が無いので、述語の表に値オブジェクトの列を入れて照らす"
                             )
                         ),
                         Out(
@@ -6407,11 +7144,12 @@ internal static class BranchAxisLedgerEntries
                     "comparison",
                     In("string-match"),
                     [
-                        Out(
-                            "equals-method",
+                        .. OutEach(
                             Accept(
-                                "否定の IN の判定は Contains の名前だけで、Equals のメソッドの形を取らない"
-                            )
+                                "否定の IN の判定は Contains の名前だけで（_05_QueryPipeline.scriban の TryGetIn の call.Method.Name）、Equals のメソッドの形・Equals(object) を取らない"
+                            ),
+                            "equals-method",
+                            "equals-object"
                         ),
                         .. OutEach(
                             Accept(
@@ -6436,13 +7174,13 @@ internal static class BranchAxisLedgerEntries
                     [
                         Out(
                             "execute-delete",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "列どうしの文字列一致の否定を ExecuteDelete の条件で流す行は述語の表に無い"
+                            Accept(
+                                "QuickER 版の ExecuteDeleteAsync は ToListAsync と同じ BuildWhereClause で WHERE を組み（_05_QueryPipeline.scriban の BuildWhereClause）、取り違えた IN の判定は経路に依らない（EF Core 版・インメモリは翻訳器を通らない）"
                             )
                         ),
                         Out("execute-update", ExecuteUpdateOutOfRange),
                         Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
                     ]
                 ),
                 HandWrittenOnly(
@@ -6455,21 +7193,26 @@ internal static class BranchAxisLedgerEntries
                 "Equals(object) の形が、引数の実行時の型が列の型と違っても col = @p に翻訳し、C# が常に偽になる形で行を返した（review-measure3 v10）",
                 AxisAnswer.Cross(
                     "column-type",
-                    In("int"),
+                    In(
+                        "int",
+                        "floating",
+                        "date",
+                        "datetime2",
+                        "datetime",
+                        "smalldatetime",
+                        "bigint",
+                        "decimal",
+                        "bit",
+                        "money"
+                    ),
                     [
-                        Out(
-                            "floating",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "浮動小数点の列の Equals(object) と型の違う値は述語の表に無い"
-                            )
-                        ),
                         .. OutEach(
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "int のほかの列の型の Equals(object) と型の違う値（畳みは列の型と引数の実行時の型の比べで、どの列の型にもある）は述語の表に無い"
+                            Accept(
+                                "畳みは IsOtherTypeForEqualsObject が引数の実行時の型と列の CLR 型を比べるだけで、列の型ごとの腕を持たない（_05_QueryPipeline.scriban の IsOtherTypeForEqualsObject）ので、生成の表の図に無い time・文字列・バイナリの列も、生成の表の列の型と同じ腕を通る"
                             ),
-                            [.. ColumnTypeLevels.Except(["int"])]
+                            "time",
+                            "string",
+                            "binary"
                         ),
                     ]
                 ),
@@ -6477,32 +7220,16 @@ internal static class BranchAxisLedgerEntries
                     "value-pool",
                     "常に偽へ畳むかは引数の実行時の型だけで決まり、値の端を読まない"
                 ),
-                AxisAnswer.Cross(
-                    "value-count",
-                    In("single"),
-                    [
-                        .. OutEach(
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "object の要素のリスト・配列の Contains が実行時の型を見ない形（4XT5・review-measure4）は述語の表に無い"
-                            ),
-                            "list",
-                            "array"
-                        ),
-                    ]
-                ),
+                AxisAnswer.Cross("value-count", In("single", "list", "array"), []),
                 AxisAnswer.Cross(
                     "value-shape",
-                    In("constant"),
+                    In("constant", "captured", "method-call", "implicit-char", "boxed"),
                     [
-                        .. OutEach(
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "捕捉した変数・メソッド呼び出し・char の値を Equals(object) へ渡す行は述語の表に無い"
-                            ),
-                            "captured",
-                            "method-call",
-                            "implicit-char"
+                        Out(
+                            "comparer-set",
+                            Accept(
+                                "比較器を持つ集合の Contains は TryGetIn の IN の腕で、Equals(object) の畳み（TryGetEquals の後の IsOtherTypeForEqualsObject）を通らない（比較器を見ない形は項目 4xt3）"
+                            )
                         ),
                         Out(
                             "lambda",
@@ -6526,37 +7253,29 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "column-shape",
-                    In("plain", "preserving-conversion"),
                     [
-                        Out(
-                            "no-sql-column-type",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "[SqlColumnType] の無い封印されていない型の列は翻訳器の変換の表の行 equals-object-unsealed-receiver-compares だけが持ち、照らす先に使える表の外"
-                            )
-                        ),
-                        Out(
-                            "column-to-column",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "列どうしの Equals(object) が実行時の型を見ない形（4XT5・review-measure4）は行に無い"
-                            )
-                        ),
-                        .. OutEach(
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "日付部品・値を変える変換・符号だけの変換の受け手の Equals(object) は述語の表に無い"
-                            ),
+                        .. In(
+                            "plain",
+                            "preserving-conversion",
                             "date-part",
                             "narrowing-cast",
                             "sign-cast"
                         ),
+                        InWith(
+                            "column-to-column",
+                            Predicate("int-key-equals-object-own-column-widened")
+                        ),
+                    ],
+                    [
                         Out(
-                            "value-object",
+                            "no-sql-column-type",
                             LevelReason.Pending(
-                                BindingSlice,
-                                "値オブジェクトの列の Equals(object) は述語の表の図に無い（4XT2 と同じ漏れた道）"
+                                NoSqlColumnTypeTriggerSlice,
+                                "[SqlColumnType] の無い封印されていない型の列は翻訳器の変換の表の行 equals-object-unsealed-receiver-compares だけが持ち、照らす先に使える表の外"
                             )
+                        ),
+                        EfCoreValueObjectPending(
+                            "値オブジェクトの列の Equals(object) の畳みは、QuickER 版・インメモリでは生成の表の水準 value-object と比べ方 equals-object が照らす"
                         ),
                         Out(
                             "navigation",
@@ -6568,7 +7287,7 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "comparison",
-                    In("equals-method", "equal", "not-equal"),
+                    In("equals-object", "equals-method", "equal", "not-equal"),
                     [
                         Out(
                             "ordering",
@@ -6587,17 +7306,11 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "query-path",
-                    In("query"),
+                    In("query", "execute-delete"),
                     [
-                        Out(
-                            "execute-delete",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "Equals(object) の畳みを ExecuteDelete の条件で流す行は述語の表に無い"
-                            )
-                        ),
                         Out("execute-update", ExecuteUpdateOutOfRange),
                         Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
                     ]
                 ),
                 HandWrittenOnly(
@@ -6659,7 +7372,7 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "value-shape",
-                    In("captured", "constant", "method-call"),
+                    In("captured", "constant", "method-call", "immutable-array"),
                     [
                         Out(
                             "lambda",
@@ -6672,12 +7385,12 @@ internal static class BranchAxisLedgerEntries
                             "implicit-char",
                             Accept("char の暗黙の変換は整数の列の値の形（isValid）")
                         ),
-                        Out(
-                            "immutable-array",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "bool の値の ImmutableArray の Contains を bit の列で流す行は、値の束縛の生成の表の網羅の配列が QuickER 版・インメモリで流す行に無い（EF Core 版だけが持つ）"
-                            )
+                        .. OutEach(
+                            Accept(
+                                "比較器を持つ集合・要素の型が object の並びの Contains は TryGetIn の IN の腕で（_05_QueryPipeline.scriban の TryGetIn）、NULL 許容の bool の列の .Value の素の述語の腕（BoolColumn）に入らない（比較器を見ない形は項目 4xt3・実行時の型を見ない形は項目 4xt5）"
+                            ),
+                            "comparer-set",
+                            "boxed"
                         ),
                     ],
                     with: [BitColumn]
@@ -6704,12 +7417,8 @@ internal static class BranchAxisLedgerEntries
                             Accept("値を変える明示の変換は数の列の形（isValid）")
                         ),
                         Out("sign-cast", Accept("符号だけの変換は整数の列の形（isValid）")),
-                        Out(
-                            "value-object",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "値オブジェクトの bool の列は生成の表の図に無い（4XT2 と同じ漏れた道）"
-                            )
+                        EfCoreValueObjectPending(
+                            "値オブジェクトの bool の列の .Value の述語は、QuickER 版・インメモリでは生成の表の水準 value-object と列の型 bit が照らす"
                         ),
                         Out(
                             "navigation",
@@ -6722,15 +7431,8 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "comparison",
-                    In("equal", "not-equal", "in", "not-in"),
+                    In("equal", "not-equal", "in", "not-in", "equals-method", "equals-object"),
                     [
-                        Out(
-                            "equals-method",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "NULL 許容の bool の列の .Value の Equals のメソッドの形は行に無い"
-                            )
-                        ),
                         Out(
                             "ordering",
                             Accept(
@@ -6750,6 +7452,7 @@ internal static class BranchAxisLedgerEntries
                     [
                         Out("execute-update", ExecuteUpdateOutOfRange),
                         Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
                     ],
                     with: [BitColumn]
                 ),
@@ -6763,28 +7466,22 @@ internal static class BranchAxisLedgerEntries
                 "整数の列と char の値の比較が AddWithValue(char) へ落ち、SQL Server は nvarchar の変換の失敗、SQLite は TEXT として 0 行になった（review-measure3 v10）",
                 AxisAnswer.Cross(
                     "column-type",
-                    In("int", "bigint"),
+                    In("int", "bigint", "decimal"),
                     [
                         Out(
                             "floating",
                             LevelReason.Pending(
-                                BindingSlice,
-                                "浮動小数点の列と char の値（C# は char を浮動小数点へ広げる）は図に無い"
-                            )
-                        ),
-                        Out(
-                            "decimal",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "decimal の列と char の値（C# は char を decimal へ暗黙に広げる）は値の束縛の生成の表の isValid が組まない"
+                                EfCoreTriggerSlice,
+                                "浮動小数点の列と char の値は網羅の配列が QuickER 版の流す行に持たず、必ず含む行で足すと、範囲の EF Core 版の SQL Server（nvarchar を int へ変換できない）・PostgreSQL（22P02）・MySQL（0 行）・Oracle（ORA-01722）が char を整数へ広げずに文字列で送って割れる（指摘 efcore-char-value-sent-as-text の規則 CharValueSentAsText は int の列だけを受ける。2026-11-29 の実測）。既知の失敗の規則を浮動小数点の列へ広げてから行を足す"
                             )
                         ),
                         .. OutEach(
                             Accept(
-                                "char の暗黙の変換は整数・decimal の列の上にしか無く、ほかの列の型に当たらない"
+                                "char の暗黙の変換は数の列（整数・decimal・money・浮動小数点）の上にしか無く、ほかの列の型に当たらない"
                             ),
-                            [.. ColumnTypeLevels.Except(["int", "bigint", "decimal"])]
+                            [.. ColumnTypeLevels.Except(["int", "bigint", "decimal", "money"])]
                         ),
+                        MoneyLater("char の暗黙の変換"),
                     ],
                     with: [ImplicitCharValue]
                 ),
@@ -6812,10 +7509,16 @@ internal static class BranchAxisLedgerEntries
                     [
                         Out(
                             "method-call",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "char を返すメソッド呼び出しの値を整数の列と比べる形は生成の表に無い"
+                            Accept(
+                                "値の側の暗黙の変換は EvaluateValue が値を保たない変換を残したまま中身ごと評価してから束縛し（_05_QueryPipeline.scriban の EvaluateValue）、中身が捕捉した変数かメソッド呼び出しかで腕が変わらない（captured が受ける）"
                             )
+                        ),
+                        .. OutEach(
+                            Accept(
+                                "char の暗黙の変換は単一の値の比べ方だけにあり（コンパイラが比べる式に変換を足す）、集合・object の並びの Contains の要素には変換が付かない（isValid の implicit-char は単一の値だけ）"
+                            ),
+                            "comparer-set",
+                            "boxed"
                         ),
                         Out(
                             "lambda",
@@ -6844,7 +7547,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "no-sql-column-type",
                             LevelReason.Pending(
-                                BindingSlice,
+                                NoSqlColumnTypeTriggerSlice,
                                 "QuickER 版の束縛は [SqlColumnType] から列の型を読み、手書きの [Column] の整数の列と char の値の形は行に無い"
                             )
                         ),
@@ -6861,9 +7564,8 @@ internal static class BranchAxisLedgerEntries
                         Out("date-part", Accept("日付部品は日時の列の形で、整数の列に当たらない")),
                         Out(
                             "value-object",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "値オブジェクトの整数の列と char の値は生成の表の図に無い（4XT2 と同じ漏れた道）"
+                            Accept(
+                                "値オブジェクトの列は同じ値オブジェクトの値とだけ比べられ、char の値と比べる式を C# で書けない（char から値オブジェクトへの暗黙の変換は無い）"
                             )
                         ),
                         Out(
@@ -6877,17 +7579,18 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "comparison",
-                    In("equal", "ordering"),
+                    In("equal", "ordering", "not-equal"),
                     [
                         Out(
                             "equals-method",
-                            Accept("char の値の Equals(object) は実行時の型が違う畳み（項目 xt2）")
+                            Accept(
+                                "型つきの Equals(int) へ渡す char はコンパイラが int へ変換した引数で、TryGetEquals の Evaluate(eqArg) が変換ごと評価して int で束縛する（_05_QueryPipeline.scriban の TryGetEquals）ので、AddWithValue(char) へ落ちない"
+                            )
                         ),
                         Out(
-                            "not-equal",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "整数の列と char の値の != は、値の束縛の生成の表の網羅の配列が QuickER 版・インメモリで流す行に無い（EF Core 版だけが持つ）"
+                            "equals-object",
+                            Accept(
+                                "char の値の Equals(object) は実行時の型（char）が列の型と違うので IsOtherTypeForEqualsObject が常に偽へ畳み（_05_QueryPipeline.scriban の IsOtherTypeForEqualsObject・項目 xt2）、値を束縛しない"
                             )
                         ),
                         .. OutEach(
@@ -6910,6 +7613,7 @@ internal static class BranchAxisLedgerEntries
                     [
                         Out("execute-update", ExecuteUpdateOutOfRange),
                         Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
                     ],
                     with: [ImplicitCharValue]
                 ),
@@ -6938,16 +7642,11 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "value-count",
-                    In("single", "list"),
                     [
-                        Out(
-                            "array",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "超えた分が 0x00 だけの値の配列の IN は述語の表に無い"
-                            )
-                        ),
-                    ]
+                        .. In("single", "list"),
+                        InWith("array", Predicate("binary-in-array-zero-excess-values")),
+                    ],
+                    []
                 ),
                 AxisAnswer.Cross(
                     "value-shape",
@@ -6958,13 +7657,14 @@ internal static class BranchAxisLedgerEntries
                             Accept("バイナリの値は C# の定数にならない（配列は定数にできない）")
                         ),
                         .. OutEach(
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "メソッド呼び出し・ImmutableArray で渡す超えた分が 0x00 だけの値は述語の表に無い"
+                            Accept(
+                                "保存の形へ切る規則は束縛するパラメータごとに AddQueryParameter が AsStoredInBinaryColumn を当て（_06_RemoteSaveInfraAndDI.scriban の AddQueryParameter）、_05 の AddParameters は値を Unwrap してから渡す（IN の要素も 1 つずつ同じ口）ので、メソッド呼び出し・ImmutableArray の値も captured と同じ口を通る"
                             ),
                             "method-call",
                             "immutable-array"
                         ),
+                        EfCoreComparerSetPending("保存の形へ切る規則"),
+                        EfCoreBoxedPending("保存の形へ切る規則"),
                         Out(
                             "lambda",
                             Accept(
@@ -6990,7 +7690,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "no-sql-column-type",
                             LevelReason.Pending(
-                                BindingSlice,
+                                NoSqlColumnTypeTriggerSlice,
                                 "保存の形へ切る規則は [SqlColumnType] の長さを読み、手書きの [Column] のバイナリの列の形は行に無い"
                             )
                         ),
@@ -7009,9 +7709,8 @@ internal static class BranchAxisLedgerEntries
                         ),
                         Out(
                             "value-object",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "値オブジェクトのバイナリの列は述語の表の図に無い（4XT2 と同じ漏れた道）"
+                            Accept(
+                                "値オブジェクトのバイナリの値は _05 の AddParameters が SqlParameterValue.Unwrap で外してから AddQueryParameter へ渡し、AddQueryParameter が AsStoredInBinaryColumn を当てる（_06_RemoteSaveInfraAndDI.scriban の AddQueryParameter）ので、素のバイナリの値と同じ口を通る"
                             )
                         ),
                         Out(
@@ -7026,12 +7725,13 @@ internal static class BranchAxisLedgerEntries
                     "comparison",
                     In("equal", "not-equal", "in"),
                     [
-                        Out(
-                            "equals-method",
+                        .. OutEach(
                             LevelReason.Pending(
-                                BindingSlice,
-                                "バイナリの列の Equals のメソッドの形が保存の形へ切る規則を通るかは行に無い"
-                            )
+                                BinaryEqualsTriggerSlice,
+                                "byte[] の Equals は object.Equals(object)＝参照の比較で、QuickER 版・EF Core 版の SQL Server は中身で比べて行を返し、インメモリ・C# は 0 行（実測）。docs のバイトの列の比べ方とどちらへそろえるかの仕様の判断が要る"
+                            ),
+                            "equals-method",
+                            "equals-object"
                         ),
                         Out(
                             "not-in",
@@ -7055,13 +7755,13 @@ internal static class BranchAxisLedgerEntries
                     [
                         Out(
                             "execute-delete",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "超えた分が 0x00 だけの値を ExecuteDelete の条件で流す行は述語の表に無い"
+                            Accept(
+                                "QuickER 版の ExecuteDeleteAsync は ToListAsync と同じ BuildWhereClause で WHERE を組み（_05_QueryPipeline.scriban）、比べる値は同じ AddParameters → AddQueryParameter の口で保存の形へ切る（_06_RemoteSaveInfraAndDI.scriban の AddQueryParameter）"
                             )
                         ),
                         Out("execute-update", ExecuteUpdateOutOfRange),
                         Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
                     ]
                 ),
                 BothConditionSources("バイナリの列とパラメータの比べ（総当たりの族の単位）"),
@@ -7080,6 +7780,7 @@ internal static class BranchAxisLedgerEntries
                                 "C# は浮動小数点の列と decimal の値を暗黙に比べられず、整数と decimal の書き換えに当たらない"
                             )
                         ),
+                        MoneyLater("ImmutableArray の値の Contains"),
                         .. NonNumericColumns("書き換えは整数の列と decimal の値の等値で"),
                     ],
                     with: [ImmutableArrayValue]
@@ -7155,6 +7856,8 @@ internal static class BranchAxisLedgerEntries
                             "narrowing-cast",
                             "implicit-char"
                         ),
+                        EfCoreComparerSetPending("整数と decimal の等値の書き換え"),
+                        EfCoreBoxedPending("整数と decimal の等値の書き換え"),
                     ]
                 ),
                 AxisAnswer.Cross(
@@ -7181,12 +7884,8 @@ internal static class BranchAxisLedgerEntries
                                 "列の側の縮める変換は縮める変換の値のプールと組み、書き換えの値と別（isValid）"
                             )
                         ),
-                        Out(
-                            "value-object",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "値オブジェクトの数の列の ImmutableArray の Contains は生成の表の図に無い（4XT2 と同じ漏れた道）"
-                            )
+                        EfCoreValueObjectPending(
+                            "書き換えは SQLite の EF Core 版の腕で、値オブジェクトの数の列の ImmutableArray の Contains は EF Core 版の値オブジェクトの列で照らす"
                         ),
                         Out(
                             "navigation",
@@ -7202,6 +7901,7 @@ internal static class BranchAxisLedgerEntries
                     In("in", "not-in"),
                     [
                         Out("equals-method", Accept("書き換えは Contains だけに掛かる")),
+                        Out("equals-object", Accept("書き換えは Contains だけに掛かる")),
                         .. OutEach(
                             Accept(
                                 "ImmutableArray の Contains は IN・NOT IN とだけ組む（isValid）"
@@ -7223,6 +7923,7 @@ internal static class BranchAxisLedgerEntries
                     [
                         Out("execute-update", ExecuteUpdateOutOfRange),
                         Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
                     ],
                     with: [ImmutableArrayValue]
                 ),
@@ -7250,6 +7951,7 @@ internal static class BranchAxisLedgerEntries
                                 "decimal の列と decimal の値は REAL へ丸めない（整数の列だけを decimal へ広げて比べる腕）"
                             )
                         ),
+                        MoneyNotIntegral,
                         .. NonNumericColumns("decimal の値の束縛は数の列の比べで"),
                     ]
                 ),
@@ -7289,7 +7991,7 @@ internal static class BranchAxisLedgerEntries
                 AxisAnswer.Cross("value-count", In("single", "list", "array"), []),
                 AxisAnswer.Cross(
                     "value-shape",
-                    In("captured", "constant", "method-call"),
+                    In("captured", "constant", "method-call", "immutable-array"),
                     [
                         Out(
                             "lambda",
@@ -7304,13 +8006,8 @@ internal static class BranchAxisLedgerEntries
                             )
                         ),
                         Out("implicit-char", Accept("char の値は整数へ広がり、decimal の値でない")),
-                        Out(
-                            "immutable-array",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "P1 の必ず含む行と述語の表の行に、整数の列と REAL へ丸めると行に重なる decimal の値の ImmutableArray の Contains は無い"
-                            )
-                        ),
+                        EfCoreComparerSetPending("整数の列と比べる decimal の要素の束縛"),
+                        EfCoreBoxedPending("整数の列と比べる decimal の要素の束縛"),
                     ]
                 ),
                 AxisAnswer.Cross(
@@ -7320,7 +8017,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "no-sql-column-type",
                             LevelReason.Pending(
-                                BindingSlice,
+                                NoSqlColumnTypeTriggerSlice,
                                 "QuickER 版の SQLite の束縛は列の型の宣言を読み、手書きの [Column] の整数の列と decimal の値の形は行に無い"
                             )
                         ),
@@ -7342,9 +8039,8 @@ internal static class BranchAxisLedgerEntries
                         ),
                         Out(
                             "value-object",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "値オブジェクトの整数の列と decimal の値は生成の表の図に無い（4XT2 と同じ漏れた道）"
+                            Accept(
+                                "値オブジェクトの列は同じ値オブジェクトの値とだけ比べられ、整数の値オブジェクトの列と decimal の値を比べる式を C# で書けない（decimal から値オブジェクトへの暗黙の変換は無い）"
                             )
                         ),
                         Out(
@@ -7357,13 +8053,12 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "comparison",
-                    In("equal", "not-equal", "ordering", "in", "not-in"),
+                    In("equal", "not-equal", "ordering", "in", "not-in", "equals-method"),
                     [
                         Out(
-                            "equals-method",
-                            LevelReason.Pending(
-                                BindingSlice,
-                                "Equals のメソッドの形が == の補い（IntegralDecimalComparison）を通らない形（4XT4・review-measure4）は行に無い"
+                            "equals-object",
+                            Accept(
+                                "整数の列の Equals(object) と decimal の値は実行時の型が違うので IsOtherTypeForEqualsObject が常に偽へ畳み（_05_QueryPipeline.scriban の IsOtherTypeForEqualsObject）、decimal の値を束縛しない"
                             )
                         ),
                         Out(
@@ -7378,11 +8073,255 @@ internal static class BranchAxisLedgerEntries
                     [
                         Out("execute-update", ExecuteUpdateOutOfRange),
                         Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
                     ]
                 ),
                 BothConditionSources(
                     "整数の列と decimal の値の束縛（総当たりの bigint と decimal のパラメータの単位）"
                 ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "4xt1",
+                "SQL Server の QuickER 版で、Include のある取得（FOR JSON）を浮動小数点の列で並べると、ORDER BY の素の列名が選択リストの別名 CONVERT(varchar(30), …, 3) AS [Ratio] に結び付き、文字列の順で返る（Take・Skip と組むと違う行。4XT1・区切り 15 から。区切り fix-binding-m4 のフェーズ 2 で、ORDER BY の素の列名を根の表の別名で修飾して直した）。同じキーを 2 回並べる問い合わせ（OrderBy(x => x.ProbeId).OrderBy(x => x.ProbeId)）を SQL Server が Msg 169 で断るのは既存の振る舞いで、この区切りでは直さない（後の区切りの候補「QuickER 版の並びの重複キー」。QuickER 版の OrderBy は並びを足し、LINQ・EF Core の OrderBy は前の並びを置き換える＝実装先どうしの意味の違いでもある。受け入れの行 ordering-probe-id-include-bulk-inserted-memo は bool の列で並べて避けた）",
+                ValueBinding,
+                ["AdoSqlServer"],
+                [
+                    new(
+                        "AdoSqlite",
+                        Accept(
+                            "SQLite の Include は FOR JSON を使わず IncludeLoader で子を読み、選択リストに CONVERT の別名を作らない"
+                        ),
+                        "src/QuickER.Runtime.Sqlite/CLAUDE.md「Include のローダ（IncludeLoader）」"
+                    ),
+                    .. ExcludeTargets(
+                        Accept(
+                            "EF Core 版の Include は EF Core が選択リストと並び替えを組み、QuickER 版の BuildProjection の CONVERT の別名を書かない"
+                        ),
+                        null,
+                        "EfCoreSqlServer",
+                        "EfCoreSqlite",
+                        "EfCorePostgreSql",
+                        "EfCoreMySql",
+                        "EfCoreOracle"
+                    ),
+                    new(
+                        "InMemory",
+                        Accept("インメモリは C# の OrderBy で並べ、選択リストを持たない")
+                    ),
+                    RemoteExcluded,
+                ],
+                AxisAnswer.Cross(
+                    "column-type",
+                    [.. In("floating"), InWith("money", Predicate("ordering-price-include"))],
+                    [
+                        .. OutEach(
+                            Accept(
+                                "選択リストで CONVERT するのは浮動小数点の列だけ（_05_QueryPipeline.scriban の BuildProjection の IsBinaryFloatingPoint）で、ほかの列の型は列名のまま別名を付け、並びが文字列の順にならない（money の列は対照の行 ordering-price-include が照らす）"
+                            ),
+                            [.. ColumnTypeLevels.Except(["money"])]
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "value-pool",
+                    "並び替えは比べる値を束縛せず、値のプールの値を持たない（並びは行の値と選択リストの別名で決まる）"
+                ),
+                AxisAnswer.Irrelevant("value-count", "並び替えは比べる値を持たない"),
+                AxisAnswer.Irrelevant("value-shape", "並び替えは比べる値を持たない"),
+                AxisAnswer.Cross(
+                    "column-shape",
+                    [
+                        .. In("plain", "value-object"),
+                        InWith("sign-cast", Predicate("ordering-sign-cast-value-include")),
+                    ],
+                    [
+                        Out(
+                            "preserving-conversion",
+                            Accept(
+                                "値を保つ変換は ToColumn の TryColumnNameCore が外して素の列名にし、素の列（plain）と同じく根の表の別名で修飾する（_05_QueryPipeline.scriban の別名つきの ToColumn）"
+                            )
+                        ),
+                        .. OutEach(
+                            Accept(
+                                "並び替えのキーは ToColumn が比べる側と同じく読み、日付部品・値を変えうる変換・列どうしの式は名指しで断る（_05_QueryPipeline.scriban の ToColumn）"
+                            ),
+                            "date-part",
+                            "narrowing-cast",
+                            "column-to-column"
+                        ),
+                        Out(
+                            "navigation",
+                            Accept(
+                                "ナビゲーションは列でないので ToColumn が並び替えのキーとして断る"
+                            )
+                        ),
+                        Out(
+                            "no-sql-column-type",
+                            LevelReason.Pending(
+                                NoSqlColumnTypeTriggerSlice,
+                                "[SqlColumnType] の無い手書きの double のプロパティも IsBinaryFloatingPoint が型で CONVERT するが、述語の表と生成の表の図に無い"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "comparison",
+                    "並び替えのキーと選択リストの別名の結び付きで、比べ方を持たない"
+                ),
+                AxisAnswer.Cross(
+                    "query-path",
+                    [
+                        InWith("query-include"),
+                        InWith("query", Predicate("ordering-ratio-plain-take")),
+                    ],
+                    [
+                        Out(
+                            "execute-delete",
+                            Accept("ExecuteDelete は選択リストと並び替えを持たない")
+                        ),
+                        Out("execute-update", ExecuteUpdateOutOfRange),
+                        Out("save-changes", SaveChangesBindsNoComparison),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "condition-source",
+                    "並び替えのキーと選択リストの別名の結び付きで、条件の書き手に依らない"
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "4xt7",
+                "式の翻訳器が否定の列（!x.Col）を列の型を見ずに [col] = 0 にする（利用者が operator ! を手書きした値オブジェクトの列で C# と割れる。4XT7・前から。区切り fix-binding-m4 のフェーズ 3 で、利用者の operator !〔UnaryExpression.Method がある否定〕を operator を宣言した型を名指しした NotSupportedException で断るようにして直した）",
+                ValueBinding,
+                ["AdoSqlServer", "AdoSqlite"],
+                [
+                    .. ExcludeTargets(
+                        Accept("EF Core 版は否定を EF Core が翻訳し、QuickER 版の翻訳器を通らない"),
+                        null,
+                        "EfCoreSqlServer",
+                        "EfCoreSqlite",
+                        "EfCorePostgreSql",
+                        "EfCoreMySql",
+                        "EfCoreOracle"
+                    ),
+                    new(
+                        "InMemory",
+                        Accept("インメモリは C# の operator ! をそのまま実行し、翻訳器を通らない")
+                    ),
+                    RemoteExcluded,
+                ],
+                AxisAnswer.Cross(
+                    "column-type",
+                    In("bit"),
+                    [
+                        Out("floating", Accept("C# は bool でない素の列に ! を書けない")),
+                        .. OutEach(
+                            Accept(
+                                "C# は bool でない素の列に ! を書けない（operator ! を手書きした値オブジェクトの列は列の側の形 value-object の答え）"
+                            ),
+                            [.. ColumnTypeLevels.Except(["bit"])]
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant("value-pool", "! の列は比べる値を束縛しない（[col] = 0）"),
+                AxisAnswer.Irrelevant("value-count", "! の列は比べる値を持たない単項の述語"),
+                AxisAnswer.Irrelevant("value-shape", "! の列は比べる値を持たない単項の述語"),
+                AxisAnswer.Cross(
+                    "column-shape",
+                    [
+                        InWith("plain", Predicate("nullable-bool-cast-not")),
+                        InWith("value-object", Predicate("vo-is-active-user-not-operator")),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept("bool の列は数の変換・日付部品を持たない"),
+                            "preserving-conversion",
+                            "date-part",
+                            "narrowing-cast",
+                            "sign-cast"
+                        ),
+                        Out("column-to-column", Accept("! は単項で、列どうしの比べを持たない")),
+                        Out(
+                            "navigation",
+                            Accept(
+                                "ナビゲーションは列でないので IsColumn が偽で、[col] = 0 の腕に入らない"
+                            )
+                        ),
+                        Out(
+                            "no-sql-column-type",
+                            LevelReason.Pending(
+                                NoSqlColumnTypeTriggerSlice,
+                                "手書きの [Column] の bool でない型の列に operator ! を書く形は、述語の表と生成の表の図に無い"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "comparison",
+                    "! の列は比べ方を持たない単項の述語（_05_QueryPipeline.scriban の Visit の Not の腕）"
+                ),
+                AxisAnswer.Cross(
+                    "query-path",
+                    In("query", "execute-delete"),
+                    [
+                        Out("execute-update", ExecuteUpdateOutOfRange),
+                        Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
+                    ]
+                ),
+                HandWrittenOnly("発行器は bool の列をパラメータとの等値で書き、! を書かない"),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "4xb3",
+                "SQL Server の QuickER 版で、[ で始まる列名（[memo）の表を BulkInsertAsync で入れると、SqlBulkCopy が宛先の列名の角括弧を外して列を見つけられずに失敗する（4XB3・前から。区切り fix-binding-m4 のフェーズ 2 で、[ で始まる列名だけをもう一度角括弧で包んで直した）",
+                ValueBinding,
+                ["AdoSqlServer"],
+                [
+                    new(
+                        "AdoSqlite",
+                        Accept(
+                            "SQLite の BulkInsert は INSERT の文を流し（src/QuickER.Runtime.Sqlite/CLAUDE.md「INSERT コマンドの使い回し」）、SqlBulkCopy の宛先の列名の扱いに当たらない"
+                        )
+                    ),
+                    .. ExcludeTargets(
+                        Accept(
+                            "EF Core 版の BulkInsert は EF Core の保存で、SqlBulkCopy を使わない"
+                        ),
+                        null,
+                        "EfCoreSqlServer",
+                        "EfCoreSqlite",
+                        "EfCorePostgreSql",
+                        "EfCoreMySql",
+                        "EfCoreOracle"
+                    ),
+                    new(
+                        "InMemory",
+                        Accept("インメモリの BulkInsert はストアへ写すだけで、列名を読まない")
+                    ),
+                    RemoteExcluded,
+                ],
+                AxisAnswer.Irrelevant(
+                    "column-type",
+                    "SqlBulkCopy の宛先の列名の綴りだけで決まり、列の型を読まない"
+                ),
+                AxisAnswer.Irrelevant(
+                    "value-pool",
+                    "BulkInsert は比べる値を束縛しない（書く値の経路）"
+                ),
+                AxisAnswer.Irrelevant("value-count", "BulkInsert は比べる値を持たない"),
+                AxisAnswer.Irrelevant("value-shape", "BulkInsert は比べる値を持たない"),
+                AxisAnswer.Irrelevant(
+                    "column-shape",
+                    "BulkInsert は列の側の式を持たず、宛先の列名の綴りだけで決まる"
+                ),
+                AxisAnswer.Irrelevant("comparison", "BulkInsert は比べ方を持たない"),
+                AxisAnswer.Irrelevant(
+                    "query-path",
+                    "BulkInsert は書く経路で、クエリの経路の束縛に当たらない（受け入れの述語の表の行 ordering-probe-id-include-bulk-inserted-memo は Include で読み戻すだけ）"
+                ),
+                AxisAnswer.Irrelevant("condition-source", "BulkInsert は条件を持たない"),
                 AxisAnswer.Range("backend")
             ),
         ];
@@ -7473,7 +8412,7 @@ internal static class BranchAxisLedgerEntries
                 Out(
                     "dsl-emitter",
                     LevelReason.Pending(
-                        BindingSlice,
+                        DslUnitSlice,
                         $"簡易 DSL の発行器の条件も{branch}を通るが、簡易 DSL の総当たりの単位は札の対象の表でないので照らす先にできない（決めること 13 の札の外の道）"
                     )
                 ),
@@ -7502,6 +8441,75 @@ internal static class BranchAxisLedgerEntries
     /// <summary>EF Core 版の指摘のセルの判定役（値の束縛の生成の表と、指摘のセルの照合）</summary>
     private const string EfCoreBindingJudge =
         "`GeneratedRuntime/TranslatorParityBindings`（`TranslatorParityEfCoreRuntimeTestsBase.LedgerCells_FollowStatus`・`TranslatorParityEfCoreRuntimeTestsBase.Binding_MatchesCSharp`）";
+
+    /// <summary>
+    /// Include のある取得を入れない理由（WHERE は同じ条件で組み、違うのは選択リストと並び替えだけ。並び替えと選択リストの別名の結び付きは
+    /// 項目 4xt1）
+    /// </summary>
+    private static LevelExclusion IncludeKeepsWhere =>
+        Out(
+            "query-include",
+            Accept(
+                "Include のある取得も WHERE は同じ条件で組む（QuickER 版は同じ BuildWhereClause〔_05_QueryPipeline.scriban〕、EF Core 版は Include が結合と選択リストを足すだけで条件と束縛するパラメータを変えず、インメモリは同じ述語を当てる）。違うのは選択リスト（BuildProjection）と並び替え（項目 4xt1）で、比べる値の束縛に当たらない"
+            )
+        );
+
+    /// <summary>既定でない比較器を持つ集合の Contains を入れない理由（QuickER 版は List の IN と同じ腕・比較器を見ない形は項目 4xt3）</summary>
+    /// <param name="branch">項目の分岐（List の IN の腕で何を決めるか）</param>
+    private static LevelExclusion ComparerSetSameInArm(string branch) =>
+        Out(
+            "comparer-set",
+            Accept(
+                $"比較器を持つ集合のインスタンスの Contains は TryGetIn が List の IN と同じ BuildInClause へ渡し（_05_QueryPipeline.scriban の TryGetIn）、{branch}は list の水準と同じ腕で決まる（比較器を見ない形は項目 4xt3）"
+            )
+        );
+
+    /// <summary>要素の型が object の並びの Contains を入れない理由（QuickER 版は List の IN と同じ腕・実行時の型を見ない形は項目 4xt5）</summary>
+    /// <param name="branch">項目の分岐（List の IN の腕で何を決めるか）</param>
+    private static LevelExclusion BoxedSameInArm(string branch) =>
+        Out(
+            "boxed",
+            Accept(
+                $"要素の型が object の並びの Contains も TryGetIn が BuildInClause へ渡し（_05_QueryPipeline.scriban の TryGetIn）、{branch}は要素ごとに list の水準と同じ腕で決まる（要素の実行時の型を見ない形は項目 4xt5）"
+            )
+        );
+
+    /// <summary>EF Core 版の比較器を持つ集合の割れ（efcore-comparer-set）で入れない比較器の集合</summary>
+    /// <param name="branch">項目の分岐</param>
+    private static LevelExclusion EfCoreComparerSetPending(string branch) =>
+        Out(
+            "comparer-set",
+            LevelReason.Pending(
+                EfCoreTriggerSlice,
+                $"範囲の EF Core 版は既定でない比較器を持つ集合の Contains を比較器を見ずに値の IN にする（指摘 efcore-comparer-set）ので、{branch}を比較器の集合で照らす行の答えが割れる（QuickER 版は TryGetIn が List の IN と同じ BuildInClause へ渡す。比較器を見ない形は項目 4xt3）"
+            )
+        );
+
+    /// <summary>EF Core 版の要素の型が object の並びの割れ（efcore-boxed-elements）で入れない object の並び</summary>
+    /// <param name="branch">項目の分岐</param>
+    private static LevelExclusion EfCoreBoxedPending(string branch) =>
+        Out(
+            "boxed",
+            LevelReason.Pending(
+                EfCoreTriggerSlice,
+                $"範囲の EF Core 版は要素の型が object の並びの Contains を要素の実行時の型を見ずに比べる（指摘 efcore-boxed-elements）ので、{branch}を object の並びで照らす行の答えが割れる（QuickER 版は TryGetIn が BuildInClause へ渡す。実行時の型を見ない形は項目 4xt5）"
+            )
+        );
+
+    /// <summary>照らす範囲の EF Core 版が値オブジェクトの列を流さないので入れない値オブジェクトの列</summary>
+    /// <param name="branch">値オブジェクトの列で照らしたい分岐</param>
+    private static LevelExclusion EfCoreValueObjectPending(string branch) =>
+        Out(
+            "value-object",
+            LevelReason.Pending(
+                EfCoreTriggerSlice,
+                $"{branch}。生成の表の水準 value-object は QuickER 版とインメモリだけが流し、照らす範囲の EF Core 版では作らない（作らない形 efcore-value-object-columns・TranslatorParityBindingRows.RunsOn。QuickER 版を先にする方針）"
+            )
+        );
+
+    /// <summary>入れる水準（項目の側で照らす先を足す）</summary>
+    private static LevelInclusion InWith(string level, params LevelTarget[] extra) =>
+        new(level, extra);
 
     /// <summary>照らす先が無い水準</summary>
     private static AxisLevel NotCreatedLevel(string id, string name, LevelReason reason) =>
@@ -7575,7 +8583,29 @@ internal static class BranchAxisLedgerEntries
                 Out(level, Accept($"{why}、日時でない列（{level}）と比べる値は日時の値にならない"))
             );
 
-    /// <summary>数の値の分岐で、日時・bool・文字列・バイナリの列を入れない</summary>
+    /// <summary>money の列（C# の decimal）と項目の交差の相手の組を後の区切りへ回す（<paramref name="partner"/> は交差の相手の説明）</summary>
+    private static LevelExclusion MoneyLater(string partner) =>
+        Out(
+            "money",
+            LevelReason.Pending(
+                MoneyColumnSlice,
+                $"money の列（C# の decimal）と{partner}の組は網羅の配列に無く、必ず含む行を足して実 DB で確かめるのは後の区切り"
+            )
+        );
+
+    /// <summary>
+    /// 整数の列を decimal へ広げる腕の項目で money の列を入れない（money の列は C# の decimal の列で、SQLite の整数と decimal の比べ方
+    /// 〔_05 の IntegralDecimalComparison〕と EF Core 版の書き換えは列の型が整数のときだけ当たる）
+    /// </summary>
+    private static LevelExclusion MoneyNotIntegral =>
+        Out(
+            "money",
+            Accept(
+                "money の列は C# の decimal の列で、整数の列を decimal へ広げる腕（_05 の IntegralDecimalComparison・EF Core 版の書き換え）は列の型が整数のときだけ当たる"
+            )
+        );
+
+    /// <summary>数の値の分岐で、日時・bool・文字列・バイナリの列を入れない（money は数の列なので、呼ぶ側が項目ごとに答える）</summary>
     private static IEnumerable<LevelExclusion> NonNumericColumns(string why) =>
         new[]
         {
@@ -7584,7 +8614,6 @@ internal static class BranchAxisLedgerEntries
             "datetime",
             "smalldatetime",
             "time",
-            "money",
             "bit",
             "string",
             "binary",

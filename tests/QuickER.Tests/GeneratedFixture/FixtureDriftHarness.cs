@@ -205,6 +205,22 @@ internal static partial class FixtureDriftHarness
         File.WriteAllText(path, content);
     }
 
+    /// <summary>フィクスチャ図の生成にエラーの診断が無いことを表明する（失敗の文にエラーの診断の文を並べる）</summary>
+    private static void ShouldHaveNoErrors(CodeGenerationResult result) =>
+        result
+            .HasErrors.Should()
+            .BeFalse(
+                "フィクスチャ図の生成でエラーが出てはならない（{0}）",
+                string.Join(
+                    " / ",
+                    result
+                        .Diagnostics.Where(diagnostic =>
+                            diagnostic.Severity == GenerationDiagnosticSeverity.Error
+                        )
+                        .Select(diagnostic => diagnostic.Message)
+                )
+            );
+
     /// <summary>生成結果をコミット済みフィクスチャと照合、または再生成する共通処理。</summary>
     private static void VerifyOrRegenerate(
         CodeGenerationResult result,
@@ -212,7 +228,7 @@ internal static partial class FixtureDriftHarness
         string driftReason
     )
     {
-        result.HasErrors.Should().BeFalse("フィクスチャ図の生成でエラーが出てはならない");
+        ShouldHaveNoErrors(result);
         result.Files.Should().ContainSingle("Split 無効のため 1 ファイルで生成される");
 
         VerifyOrRegenerateFile(result.Files[0].Content, outputFileName, driftReason);
@@ -252,7 +268,7 @@ internal static partial class FixtureDriftHarness
             queryParameterTypes
         );
 
-        result.HasErrors.Should().BeFalse("フィクスチャ図の生成でエラーが出てはならない");
+        ShouldHaveNoErrors(result);
         result
             .Files.Select(file => file.FileName)
             .Should()
@@ -306,7 +322,7 @@ internal static partial class FixtureDriftHarness
             queryParameterTypes
         );
 
-        result.HasErrors.Should().BeFalse("フィクスチャ図の生成でエラーが出てはならない");
+        ShouldHaveNoErrors(result);
         result
             .Files.Select(file => file.FileName)
             .Should()

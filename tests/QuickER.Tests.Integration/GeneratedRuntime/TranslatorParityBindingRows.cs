@@ -10,13 +10,14 @@ using QuickER.Tests.TestSupport;
 using QuickER.Tests.TestSupport.Engines;
 using QuickER.Tests.TestSupport.ValuePools;
 using Xunit;
+using Vo = QuickER.Tests.GeneratedTranslatorParityVoFixture;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>値の束縛の生成の表の行が比べる表（QuickER 版のフィクスチャのエンティティ）</summary>
 public enum BindingEntity
 {
-    /// <summary>probes（日時の 4 つの列と decimal の列 amount）</summary>
+    /// <summary>probes（日時の 4 つの列と decimal の列 amount・浮動小数点の列 ratio・money の列 price・bit の列 flag）</summary>
     Probe,
 
     /// <summary>small_child（NULL 許容の int の列 big_parent_id）</summary>
@@ -24,6 +25,44 @@ public enum BindingEntity
 
     /// <summary>big_parent（bigint の主キー id）</summary>
     BigParent,
+
+    /// <summary>
+    /// probes を値オブジェクトのフィクスチャ（<c>TranslatorParityVoFixture</c>）のエンティティで読む（列の側の形 value-object。DB の表は
+    /// <see cref="Probe"/> と同じで、同じシードの行を値オブジェクトの列として読む）
+    /// </summary>
+    ValueObjectProbe,
+}
+
+/// <summary>既知の失敗の写しが、直す前の製品の振る舞いを C# で評価するために組み替える述語の形</summary>
+public enum BindingVariant
+{
+    /// <summary>組み替えない</summary>
+    None,
+
+    /// <summary>既定でない比較器を渡した HashSet（値の形 comparer-set）を、比較器を渡さない HashSet にする（比較器を見ずに IN にした形）</summary>
+    WithoutComparer,
+
+    /// <summary>
+    /// 要素の静的な型が object の並び（値の形 boxed）を、要素を比べる型へそろえた型つきの並びにする（実行時の型を見ずに値で比べた形）
+    /// </summary>
+    Unboxed,
+
+    /// <summary>
+    /// 要素の静的な型が object の並び（値の形 boxed）を、要素を比べる列の側の式（外した変換を除いた形）の型へ変換した（<c>Convert.ChangeType</c>＝
+    /// 整数へは四捨五入〔偶数へ〕・入らなければ <see cref="OverflowException"/>）型つきの並びにする（EF Core が並びのパラメータを列の型で書く形の写し）
+    /// </summary>
+    UnboxedToColumn,
+
+    /// <summary>
+    /// <see cref="UnboxedToColumn"/> と同じだが、要素は外す前の列の側の変換の型へ変換する（MySQL の EF Core 版が変換の型のパラメータに書く形の写し）
+    /// </summary>
+    UnboxedToCastType,
+
+    /// <summary>
+    /// 要素の静的な型が object の並び（値の形 boxed）を、要素ごとに列と要素を double で比べた等値の OR にする（SQLite の数の比べ方の写し。ulong の
+    /// 要素は EF Core の SQLite プロバイダが long へ写して送るので、long として読む）
+    /// </summary>
+    UnboxedAsDouble,
 }
 
 /// <summary>値の束縛の生成の表の 1 行の入力（因子の水準の割り当てと、そこから組む述語）</summary>
@@ -37,14 +76,19 @@ public sealed record TranslatorParityBinding(IReadOnlyDictionary<string, string>
     public string QueryPath => Levels[TranslatorParityBindingRows.QueryPath];
 
     /// <summary>比べる表</summary>
-    public BindingEntity Entity => TranslatorParityBindingRows.EntityOf(ColumnType);
+    public BindingEntity Entity =>
+        TranslatorParityBindingRows.EntityOf(
+            ColumnType,
+            Levels[TranslatorParityBindingRows.ColumnShape]
+        );
 
-    /// <summary>QuickER 版のフィクスチャのエンティティの型</summary>
+    /// <summary>QuickER 版のフィクスチャのエンティティの型（列の側の形 value-object は値オブジェクトのフィクスチャのエンティティ）</summary>
     public Type EntityType =>
         Entity switch
         {
             BindingEntity.Probe => typeof(ProbeEntity),
             BindingEntity.SmallChild => typeof(SmallChildEntity),
+            BindingEntity.ValueObjectProbe => typeof(Vo.ProbeEntity),
             _ => typeof(BigParentEntity),
         };
 
@@ -68,6 +112,11 @@ public sealed record TranslatorParityBinding(IReadOnlyDictionary<string, string>
     /// <param name="drop">外す側</param>
     public LambdaExpression PredicateWithout(NarrowingDrop drop) =>
         TranslatorParityBindingRows.BuildPredicate(this, null, null, drop);
+
+    /// <summary>直す前の製品の振る舞いを写すために組み替えた述語（<see cref="BindingVariant"/>）</summary>
+    /// <param name="variant">組み替え方</param>
+    public LambdaExpression PredicateAs(BindingVariant variant) =>
+        TranslatorParityBindingRows.BuildPredicate(this, null, null, NarrowingDrop.None, variant);
 
     /// <summary>比べる型（列と値を C# の 2 項の昇格でそろえた型。Nullable を外した型）</summary>
     public Type ComparedType => TranslatorParityBindingRows.ComparedTypeOf(this);
@@ -106,6 +155,41 @@ public static class TranslatorParityBindingValues
     /// <typeparam name="T">値の型</typeparam>
     /// <param name="value">値</param>
     public static T Same<T>(T value) => value;
+}
+
+/// <summary>
+/// 値の形 comparer-set の HashSet に渡す既定でない比較器：値を鍵へ写して比べる（整数は 1 の位の絶対値・decimal と浮動小数点は整数部の 1 の位の
+/// 絶対値・日時は日付・bool はどれも等しい・値オブジェクトは中の値の鍵。null は null とだけ等しい）
+/// </summary>
+/// <remarks>
+/// C# の <c>HashSet&lt;T&gt;.Contains</c> はこの比較器で比べるので、シードの -1 の行は 1 の値と、200・300 の行は 100 の値と等しくなる。比較器を見ずに
+/// IN にすると、値と同じ行だけに当たって答えが割れる。
+/// </remarks>
+/// <typeparam name="T">要素の型</typeparam>
+public sealed class TranslatorParityBindingComparer<T> : IEqualityComparer<T>
+{
+    /// <inheritdoc/>
+    public bool Equals(T? x, T? y) => object.Equals(KeyOf(x), KeyOf(y));
+
+    /// <inheritdoc/>
+    public int GetHashCode(T obj) => KeyOf(obj)?.GetHashCode() ?? 0;
+
+    /// <summary>値の鍵</summary>
+    private static object? KeyOf(object? value) =>
+        value switch
+        {
+            null => null,
+            Vo.IValueObjectCore valueObject => KeyOf(valueObject.UnderlyingValue),
+            long number => Math.Abs(number % 10),
+            int number => (long)Math.Abs(number % 10),
+            uint number => (long)(number % 10),
+            ulong number => (long)(number % 10),
+            decimal number => (long)Math.Abs(decimal.Truncate(number) % 10m),
+            double number => (long)Math.Abs(Math.Truncate(number) % 10d),
+            DateTime day => day.Date,
+            bool => true,
+            _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),
+        };
 }
 
 /// <summary>
@@ -186,6 +270,32 @@ public static class TranslatorParityBindingRows
 
     /// <summary>列の型：NULL 許容の bit（probes.flag・bool?）</summary>
     public const string Bit = "bit";
+
+    /// <summary>列の型：NULL 許容の float（probes.ratio・double?）</summary>
+    public const string Float = "float";
+
+    /// <summary>列の型：NULL 許容の money（probes.price・decimal?。SQL Server の money は小数 4 桁）</summary>
+    public const string Money = "money";
+
+    /// <summary>
+    /// 列の側の形：値オブジェクトの列（値オブジェクトのフィクスチャのエンティティの同じ列。<c>x.Ratio &lt; RatioValue.Create(v)</c> など）
+    /// </summary>
+    public const string ValueObjectShape = "value-object";
+
+    /// <summary>比べ方：型つきの Equals（<c>x.Col.Equals(v)</c>。値は比べる型へそろえる。NULL 許容の列は <c>.Value</c> 越しで NULL の行を外す）</summary>
+    public const string EqualsMethod = "equals-method";
+
+    /// <summary>比べ方：Equals(object)（<c>x.Col.Equals((object)v)</c>。値は値のプールの実行時の型のまま箱に入れる）</summary>
+    public const string EqualsObject = "equals-object";
+
+    /// <summary>値の形：捕捉した HashSet に既定でない比較器（<see cref="TranslatorParityBindingComparer{T}"/>）を渡したものの Contains（List の IN とだけ組む）</summary>
+    public const string ComparerSet = "comparer-set";
+
+    /// <summary>
+    /// 値の形：要素の静的な型が object の並び（配列・<c>List&lt;object&gt;</c>）の Contains。要素は値のプールの値と、2 つ目の値を違う実行時の型にした値
+    /// （int の列に long など）
+    /// </summary>
+    public const string Boxed = "boxed";
 
     /// <summary>
     /// 列の側の形：符号だけの変換で uint へ（32 ビットの int の列の <c>(uint)x</c>。C# は負の値を 2^32 足して折り返す＝翻訳器は CASE で書く腕）
@@ -455,6 +565,8 @@ public static class TranslatorParityBindingRows
                     [
                         .. DateTimeColumns.Concat(NumericColumns).Select(name => new Level(name)),
                         new Level(Bit) { Tag = Ledger("xt5") },
+                        new Level(Float) { Tag = Ledger("old-758cbbf") },
+                        new Level(Money) { Tag = Ledger("fix-ct") },
                     ],
                     "比べる列の型（述語の表の図の列）"
                 ),
@@ -479,8 +591,9 @@ public static class TranslatorParityBindingRows
                                 "列の側の符号だけの変換 (ulong)。ChangesColumnValue が符号つきから ulong への変換を断る腕（折り返した値が bigint に入らない）"
                             ),
                         },
+                        new Level(ValueObjectShape) { Tag = Ledger("4xt2") },
                     ],
-                    "列の側の式の形（素の列・値を保つ明示の変換・日付部品・値を変える明示の変換・符号だけの変換）"
+                    "列の側の式の形（素の列・値を保つ明示の変換・日付部品・値を変える明示の変換・符号だけの変換・値オブジェクトの列）"
                 ),
                 new Factor(
                     Comparison,
@@ -488,8 +601,10 @@ public static class TranslatorParityBindingRows
                         .. Comparisons.Select(name => new Level(name)),
                         new Level(LessOrEqual) { Tag = Ledger("xb1") },
                         new Level(Greater) { Tag = Ledger("xb1") },
+                        new Level(EqualsMethod) { Tag = Ledger("4xt4") },
+                        new Level(EqualsObject) { Tag = Ledger("4xt5") },
                     ],
-                    "比べ方（等値・否定・順序の 4 つ・IN・NOT IN）"
+                    "比べ方（等値・否定・順序の 4 つ・IN・NOT IN・型つきの Equals・Equals(object)）"
                 ),
                 new Factor(
                     ValueCount,
@@ -519,6 +634,7 @@ public static class TranslatorParityBindingRows
                         {
                             Tag = Ledger("xt5"),
                         }),
+                        new Level(NullPool.NullValueObject) { Tag = Ledger("4xt2") },
                     ],
                     "値のプールの値（tests/QuickER.Tests/TestSupport/ValuePools の名前）"
                 ),
@@ -542,8 +658,10 @@ public static class TranslatorParityBindingRows
                         new Level(NarrowingCast) { Tag = Ledger("xt4") },
                         new Level(ImplicitChar) { Tag = Ledger("xb3") },
                         new Level(ImmutableArrayShape) { Tag = Ledger("ha3") },
+                        new Level(ComparerSet) { Tag = Ledger("4xt3") },
+                        new Level(Boxed) { Tag = Ledger("4xt5") },
                     ],
-                    "値の側の式の形（捕捉した変数・定数・メソッド呼び出し・ラムダを含む式・値を変える明示の変換・char の暗黙の変換・ImmutableArray の Contains）"
+                    "値の側の式の形（捕捉した変数・定数・メソッド呼び出し・ラムダを含む式・値を変える明示の変換・char の暗黙の変換・ImmutableArray の Contains・既定でない比較器の HashSet・要素の型が object の並び）"
                 ),
                 new Factor(
                     QueryPath,
@@ -1300,6 +1418,346 @@ public static class TranslatorParityBindingRows
             Captured,
             Query
         ),
+        // ---- 区切り fix-binding-m4（4 回目の効果測定の値の束縛の直し残し）：台帳の Pending を入れるのに要る行 ----
+        // XT5：bit の列と ImmutableArray の IN（QuickER 版の経路。網羅の配列に無い組）
+        Required(
+            "xt5-bit-in-immutable-array",
+            "xt5",
+            Bit,
+            Plain,
+            "in",
+            List,
+            BooleanPool.True,
+            NoKind,
+            ImmutableArrayShape,
+            Query
+        ),
+        // XT5 の隣：bit の列とメソッド呼び出しの値（台帳の xt5 の入れる水準 method-call を EF Core 版でも作る。網羅の配列は bit の列 × メソッド
+        // 呼び出しを値オブジェクトの列〔EF Core 版で流さない〕でしか持たない）
+        Required(
+            "xt5-bit-equal-method-call",
+            "xt5",
+            Bit,
+            Plain,
+            "equal",
+            Single,
+            BooleanPool.True,
+            NoKind,
+            MethodCall,
+            Query
+        ),
+        // XT5 の隣：bit の列の型つきの Equals（台帳の xt5 の入れる水準 equals-method を bit の列と組んで EF Core 版でも作る。網羅の配列は
+        // bit の列 × 型つきの Equals を EF Core 版の流す行に持たない）
+        Required(
+            "xt5-bit-equals-method",
+            "xt5",
+            Bit,
+            Plain,
+            EqualsMethod,
+            Single,
+            BooleanPool.True,
+            NoKind,
+            Captured,
+            Query
+        ),
+        // XB3：int の列と char の暗黙の変換の !=
+        Required(
+            "xb3-int-not-equal-implicit-char",
+            "xb3",
+            Int,
+            Plain,
+            "not-equal",
+            Single,
+            IntegerPool.Integral,
+            NoKind,
+            ImplicitChar,
+            Query
+        ),
+        // P1：int の列と、整数の値の decimal の ImmutableArray の IN
+        P1(
+            "p1-int-in-immutable-array-integral-decimal",
+            Int,
+            Plain,
+            "in",
+            List,
+            DecimalPool.IntegralDecimal,
+            ImmutableArrayShape,
+            Query
+        ),
+        // 4XT4：decimal へ広げた bigint の列と整数の値の decimal の型つきの Equals（SQLite の IntegralDecimalComparison の腕を通るべき形）
+        Required(
+            "4xt4-bigint-preserving-equals-method-integral-decimal",
+            "4xt4",
+            BigInt,
+            PreservingConversion,
+            EqualsMethod,
+            Single,
+            DecimalPool.IntegralDecimal,
+            NoKind,
+            Captured,
+            Query
+        ),
+        // ---- 4XT2：値オブジェクトの列の順序の演算子（null を最小とみなす）。どれも NULL の行を持つ列 ----
+        Required(
+            "4xt2-vo-ratio-less-value",
+            "4xt2",
+            Float,
+            ValueObjectShape,
+            "less",
+            Single,
+            IntegerPool.Integral,
+            NoKind,
+            Captured,
+            Query
+        ),
+        Required(
+            "4xt2-vo-ratio-greater-null",
+            "4xt2",
+            Float,
+            ValueObjectShape,
+            Greater,
+            Single,
+            NullPool.NullValueObject,
+            NoKind,
+            Captured,
+            Query
+        ),
+        // 4XT2 の隣：decimal の列の <= と、日時の列の null との >=
+        Required(
+            "4xt2-vo-amount-less-or-equal-value",
+            "4xt2",
+            Decimal,
+            ValueObjectShape,
+            LessOrEqual,
+            Single,
+            IntegerPool.Integral,
+            NoKind,
+            Captured,
+            Query
+        ),
+        Required(
+            "4xt2-vo-day-greater-or-equal-null",
+            "4xt2",
+            Date,
+            ValueObjectShape,
+            "greater-or-equal",
+            Single,
+            NullPool.NullValueObject,
+            NoKind,
+            Captured,
+            Query
+        ),
+        // 4XT2 の隣の腕（直した区切りのフェーズ 2）：null との < はどの行にも当たらず、<= は NULL の行だけに当たる（ExecuteDelete の経路も）
+        Required(
+            "4xt2-vo-ratio-less-null",
+            "4xt2",
+            Float,
+            ValueObjectShape,
+            "less",
+            Single,
+            NullPool.NullValueObject,
+            NoKind,
+            Captured,
+            Query
+        ),
+        Required(
+            "4xt2-vo-amount-less-or-equal-null-execute-delete",
+            "4xt2",
+            Decimal,
+            ValueObjectShape,
+            LessOrEqual,
+            Single,
+            NullPool.NullValueObject,
+            NoKind,
+            Captured,
+            ExecuteDelete
+        ),
+        // ---- 区切り fix-binding-m4 のフェーズ 2 の隣の腕：4XT4 の Equals（decimal へ広げた bigint の列と小数・日付部品を受け手にした
+        //      Equals(object)）と、4XT5 の要素の型が object の並び（List・NOT IN・数の列の型）----
+        Required(
+            "4xt4-bigint-preserving-equals-method-fraction",
+            "4xt4",
+            BigInt,
+            PreservingConversion,
+            EqualsMethod,
+            Single,
+            DecimalPool.Fraction,
+            NoKind,
+            Captured,
+            Query
+        ),
+        Required(
+            "4xt4-date-equals-object-date-part",
+            "4xt4",
+            Date,
+            DatePart,
+            EqualsObject,
+            Single,
+            DateTimePool.TimeOfDay,
+            Unspecified,
+            Captured,
+            Query
+        ),
+        Required(
+            "4xt5-int-in-boxed-list",
+            "4xt5",
+            Int,
+            Plain,
+            "in",
+            List,
+            IntegerPool.Integral,
+            NoKind,
+            Boxed,
+            Query
+        ),
+        Required(
+            "4xt5-bigint-not-in-boxed-array",
+            "4xt5",
+            BigInt,
+            Plain,
+            "not-in",
+            Array,
+            IntegerPool.Integral,
+            NoKind,
+            Boxed,
+            Query
+        ),
+        Required(
+            "4xt5-decimal-in-boxed-list",
+            "4xt5",
+            Decimal,
+            Plain,
+            "in",
+            List,
+            IntegerPool.Integral,
+            NoKind,
+            Boxed,
+            Query
+        ),
+        Required(
+            "4xt5-float-in-boxed-list",
+            "4xt5",
+            Float,
+            Plain,
+            "in",
+            List,
+            IntegerPool.Integral,
+            NoKind,
+            Boxed,
+            Query
+        ),
+        Required(
+            "4xt5-money-not-in-boxed-list",
+            "4xt5",
+            Money,
+            Plain,
+            "not-in",
+            List,
+            IntegerPool.Integral,
+            NoKind,
+            Boxed,
+            Query
+        ),
+        // ---- 4XT3：既定でない比較器を渡した HashSet の Contains ----
+        Required(
+            "4xt3-int-in-comparer-set",
+            "4xt3",
+            Int,
+            Plain,
+            "in",
+            List,
+            IntegerPool.Integral,
+            NoKind,
+            ComparerSet,
+            Query
+        ),
+        Required(
+            "4xt3-bigint-not-in-comparer-set",
+            "4xt3",
+            BigInt,
+            Plain,
+            "not-in",
+            List,
+            IntegerPool.Integral,
+            NoKind,
+            ComparerSet,
+            Query
+        ),
+        // ---- 4XT4：型つきの Equals（int の列と整数の値の decimal＝SQLite の整数と decimal の比べ方・float の列・datetime の列＝SQL Server の束縛）----
+        Required(
+            "4xt4-int-equals-method-integral-decimal",
+            "4xt4",
+            Int,
+            Plain,
+            EqualsMethod,
+            Single,
+            DecimalPool.IntegralDecimal,
+            NoKind,
+            Captured,
+            Query
+        ),
+        Required(
+            "4xt4-float-equals-method-integral",
+            "4xt4",
+            Float,
+            Plain,
+            EqualsMethod,
+            Single,
+            IntegerPool.Integral,
+            NoKind,
+            Captured,
+            Query
+        ),
+        // 4XT4 の指摘のセル：日付部品を受け手にした型つきの Equals（QuickER 版の SQLite・SQL Server は翻訳器が断る＝== は日付部品を翻訳する）
+        Required(
+            "4xt4-date-equals-method-date-part",
+            "4xt4",
+            Date,
+            DatePart,
+            EqualsMethod,
+            Single,
+            DateTimePool.TimeOfDay,
+            Unspecified,
+            Captured,
+            Query
+        ),
+        Required(
+            "4xt4-datetime-equals-method-between-read-backs",
+            "4xt4",
+            LegacyDateTime,
+            Plain,
+            EqualsMethod,
+            Single,
+            DateTimePool.BetweenLegacyReadBacks,
+            Unspecified,
+            Captured,
+            Query
+        ),
+        // ---- XT2・4XT5：要素の型が object の並びと Equals(object) の違う型の値 ----
+        Required(
+            "xt2-object-array-other-type",
+            "4xt5",
+            Int,
+            Plain,
+            "in",
+            Array,
+            IntegerPool.Integral,
+            NoKind,
+            Boxed,
+            Query
+        ),
+        Required(
+            "xt2-int-equals-object-long",
+            "4xt5",
+            Int,
+            Plain,
+            EqualsObject,
+            Single,
+            IntegerPool.BeyondColumnRange,
+            NoKind,
+            Captured,
+            Query
+        ),
     ];
 
     /// <summary>P1 の受け入れの必ず含む行（数の値・日時でない値。札は台帳の答えだけの項目 p1）</summary>
@@ -1499,11 +1957,16 @@ public static class TranslatorParityBindingRows
     /// <summary>EF Core 版の派生が流す行（全行）</summary>
     public static TheoryData<string> EfCoreIds() => IdsFor(RuntimeTarget.EfCoreSqlite);
 
-    /// <summary>実装先がその行を流すか（ExecuteUpdate の経路は EF Core 版の QuickErDbContext だけが持つ）</summary>
+    /// <summary>
+    /// 実装先がその行を流すか（ExecuteUpdate の経路は EF Core 版の QuickErDbContext だけが持ち、値オブジェクトの列は QuickER 版とインメモリ
+    /// だけが流す＝EF Core 版の値オブジェクトは QuickER 版を先にする方針で後に回す。作らない形の宣言 efcore-value-object-columns）
+    /// </summary>
     /// <param name="target">実装先</param>
     /// <param name="levels">行の水準</param>
     public static bool RunsOn(RuntimeTarget target, IReadOnlyDictionary<string, string> levels) =>
-        levels[QueryPath] != ExecuteUpdate || IsEfCore(target);
+        IsEfCore(target)
+            ? levels[ColumnShape] != ValueObjectShape
+            : levels[QueryPath] != ExecuteUpdate;
 
     /// <summary>
     /// 実装先が流す行のうち、水準の組（因子 → 水準）をすべて持つ行があるか（分岐の軸の台帳の「項目の水準が出る実装先」）
@@ -1525,13 +1988,15 @@ public static class TranslatorParityBindingRows
     public static string IdOf(IReadOnlyDictionary<string, string> levels) =>
         IdPrefix + string.Join("-", Table.Factors.Select(factor => levels[factor.Name]));
 
-    /// <summary>列の型が比べる表</summary>
+    /// <summary>列の型と列の側の形が比べる表</summary>
     /// <param name="columnType">列の型の水準</param>
-    public static BindingEntity EntityOf(string columnType) =>
+    /// <param name="columnShape">列の側の形の水準</param>
+    public static BindingEntity EntityOf(string columnType, string columnShape) =>
         columnType switch
         {
             Int => BindingEntity.SmallChild,
             BigInt => BindingEntity.BigParent,
+            _ when columnShape == ValueObjectShape => BindingEntity.ValueObjectProbe,
             _ => BindingEntity.Probe,
         };
 
@@ -1573,31 +2038,106 @@ public static class TranslatorParityBindingRows
         }
 
         string? pool = assignment.TryGetValue(ValuePool, out var poolLevel) ? poolLevel : null;
+        string? shape = assignment.TryGetValue(ColumnShape, out var shapeLevel) ? shapeLevel : null;
+        string? valueShape = assignment.TryGetValue(ValueShape, out var valueShapeLevel)
+            ? valueShapeLevel
+            : null;
 
-        if (pool is not null)
+        // 値オブジェクトの型の null は、値オブジェクトの型の null という定義なので列の側の形 value-object とだけ組み、どの系統の列の値オブジェクト
+        // にもある（系統を決めない）。null は DateTimeKind を持たない
+        var nullValue = pool == NullPool.NullValueObject;
+
+        if (nullValue && shape is not null && shape != ValueObjectShape)
+        {
+            return false;
+        }
+
+        // 値オブジェクトの列は int・bigint の列を持たない（下の値オブジェクトの規則）ので、値オブジェクトの型の null も、int・bigint の列の値で
+        // 決まる値のプール（型の最小とその 1 つ下・2^53 を超える整数の間の小数・long の上限の近くの小数）も、値オブジェクトの列と組まない
+        if (
+            (nullValue && column is Int or BigInt)
+            || (
+                shape == ValueObjectShape
+                && pool
+                    is IntegerPool.TypeMin
+                        or IntegerPool.BelowTypeMin
+                        or DecimalPool.BeyondDoubleFraction
+                        or DecimalPool.NearLongMaxFraction
+            )
+        )
+        {
+            return false;
+        }
+
+        if (pool is not null && !nullValue)
         {
             families.Add(Only(FamilyOfPool(pool)));
         }
 
         if (assignment.TryGetValue(DateTimeKind, out var kind))
         {
-            families.Add(kind != NoKind ? Only(DateTimeFamily) : NotDateTime);
-        }
+            if (kind != NoKind)
+            {
+                if (nullValue)
+                {
+                    return false;
+                }
 
-        string? shape = assignment.TryGetValue(ColumnShape, out var shapeLevel) ? shapeLevel : null;
-        string? valueShape = assignment.TryGetValue(ValueShape, out var valueShapeLevel)
-            ? valueShapeLevel
-            : null;
+                families.Add(Only(DateTimeFamily));
+            }
+            else if (pool is not null ? !nullValue : shape is not null && shape != ValueObjectShape)
+            {
+                // Kind の無い日時の値は、null の値オブジェクトのほかに無い
+                families.Add(NotDateTime);
+            }
+        }
 
         if (shape == PreservingConversion)
         {
             families.Add(Only(NumberFamily));
 
-            // 値を保って広げる変換が無い列の型（decimal の列はより広い数の型を持たず、日時の列は上の系統で外れる）
-            if (column == Decimal)
+            // 値を保って広げる変換が無い列の型（decimal・money の列はより広い数の型を持たず、float の列は double より広い型が無い。日時の列は
+            // 上の系統で外れる）
+            if (column is Decimal or Money or Float)
             {
                 return false;
             }
+        }
+
+        if (shape == ValueObjectShape)
+        {
+            // 値オブジェクトのフィクスチャは probes の列だけを持つ（同じ綴りの id 列が bigint と int で値オブジェクトを共有できず、ほかの表を
+            // 外した＝TranslatorParityVoFixtureDefinition）
+            if (column is Int or BigInt)
+            {
+                return false;
+            }
+
+            // 数・char の値から値オブジェクトへの暗黙の変換は無い（値オブジェクトの列は値オブジェクトとだけ比べられる）
+            if (valueShape is NarrowingCast or ImplicitChar)
+            {
+                return false;
+            }
+
+            // decimal(10,2) の値オブジェクト（AmountValue）の Create はスケールと精度の外の値（1 未満の小数 0.999 の小数 3 桁を含む）を検証で
+            // 断る（作れない値オブジェクト）
+            if (
+                column == Decimal
+                && pool
+                    is DecimalPool.BeyondColumnRange
+                        or DecimalPool.BeyondPrecision
+                        or DecimalPool.FractionBelowOne
+            )
+            {
+                return false;
+            }
+        }
+
+        // float の列（double）は decimal の値と C# で比べられない（double と decimal の間に暗黙の変換が無い）：整数の値の decimal と、
+        // 列の型の外の値（double の範囲の外の数は decimal の値でしか書けない）は浮動小数点の列と組まない
+        if (column == Float && pool is DecimalPool.IntegralDecimal or DecimalPool.BeyondColumnRange)
+        {
+            return false;
         }
 
         if (shape == DatePart)
@@ -1650,6 +2190,12 @@ public static class TranslatorParityBindingRows
                 && shape != NarrowingCast
                 && valueShape != NarrowingCast
             )
+            {
+                return false;
+            }
+
+            // 値オブジェクトの列は列の側にも値の側にも縮める変換を持たない（値の側の変換は値オブジェクトへ暗黙に変換できない）
+            if (narrowingPool && shape == ValueObjectShape)
             {
                 return false;
             }
@@ -1740,9 +2286,10 @@ public static class TranslatorParityBindingRows
                     return false;
                 }
 
+                // スケールちょうどの最小の単位と精度の外は、精度とスケールを宣言する decimal(10,2) の列と money（19,4）の列の値
                 if (
                     pool is DecimalPool.SmallestUnit or DecimalPool.BeyondPrecision
-                    && column != Decimal
+                    && column is not (Decimal or Money)
                 )
                 {
                     return false;
@@ -1776,17 +2323,26 @@ public static class TranslatorParityBindingRows
         // bool は順序で比べられない（C# の bool に < は無い）
         if (
             (column == Bit || (pool is not null && BooleanPool.Names.Contains(pool)))
-            && comparison is not (null or "equal" or "not-equal" or "in" or "not-in")
+            && comparison
+                is not (
+                    null
+                    or "equal"
+                    or "not-equal"
+                    or "in"
+                    or "not-in"
+                    or EqualsMethod
+                    or EqualsObject
+                )
         )
         {
             return false;
         }
 
-        // char の暗黙の変換は、char を広げられる整数の列（int・bigint）と char に入る整数の値（行に当たる整数）の単一の値の上にしか無い
-        // （char のリストを整数の並びとして Contains に渡すことは C# で書けない）
+        // char の暗黙の変換は、char を広げられる数の列（int・bigint・decimal・money・float＝C# は char を整数・decimal・double へ広げる）と
+        // char に入る整数の値（行に当たる整数）の単一の値の上にしか無い（char のリストを数の並びとして Contains に渡すことは C# で書けない）
         if (valueShape == ImplicitChar)
         {
-            if (column is not (null or Int or BigInt))
+            if (column is not (null or Int or BigInt or Decimal or Money or Float))
             {
                 return false;
             }
@@ -1817,6 +2373,24 @@ public static class TranslatorParityBindingRows
         if (
             valueShape == ImmutableArrayShape
             && (count is not (null or List) || comparison is not (null or "in" or "not-in"))
+        )
+        {
+            return false;
+        }
+
+        // 既定でない比較器の HashSet はインスタンスの Contains（List の IN と同じ呼び出しの形）とだけ組む
+        if (
+            valueShape == ComparerSet
+            && (count is not (null or List) || comparison is not (null or "in" or "not-in"))
+        )
+        {
+            return false;
+        }
+
+        // 要素の型が object の並びはコレクション（List・配列）の Contains とだけ組む
+        if (
+            valueShape == Boxed
+            && (count == Single || comparison is not (null or "in" or "not-in"))
         )
         {
             return false;
@@ -1897,6 +2471,8 @@ public static class TranslatorParityBindingRows
             SmallDateTime => nameof(ProbeEntity.SmallAt),
             Decimal => nameof(ProbeEntity.Amount),
             Bit => nameof(ProbeEntity.Flag),
+            Float => nameof(ProbeEntity.Ratio),
+            Money => nameof(ProbeEntity.Price),
             Int => nameof(SmallChildEntity.BigParentId),
             BigInt => nameof(BigParentEntity.Id),
             _ => throw new ArgumentOutOfRangeException(nameof(columnType), columnType, null),
@@ -1905,8 +2481,13 @@ public static class TranslatorParityBindingRows
     /// <summary>
     /// 列の型と値のプールの水準から、比べる値（日時は列のシードの日を基準の日にする：day・legacy_at・small_at は 2024-01-01、at は 2024-01-15）
     /// </summary>
-    private static object PoolValueOf(string columnType, string pool, string kind)
+    private static object? PoolValueOf(string columnType, string pool, string kind)
     {
+        if (pool == NullPool.NullValueObject)
+        {
+            return NullPool.NullValueObjectValue.Value;
+        }
+
         if (pool == DecimalPool.IntegralDecimal)
         {
             return DecimalPool.IntegralDecimalOf(HitOf(columnType)).Value;
@@ -1951,15 +2532,37 @@ public static class TranslatorParityBindingRows
             },
             Decimal => pool == DecimalPool.BeyondPrecision
                 ? DecimalPool.BeyondPrecisionOf(AmountPrecision, AmountScale).Value
-                : DecimalPool.Named(100m, AmountScale, pool).Value,
+                : DecimalPool.Named(HitOf(Decimal), AmountScale, pool).Value,
+            Money => pool == DecimalPool.BeyondPrecision
+                ? DecimalPool.BeyondPrecisionOf(MoneyPrecision, MoneyScale).Value
+                : DecimalPool.Named(HitOf(Money), MoneyScale, pool).Value,
+            // float の列（double）：行に当たる整数は int のまま（C# が double へ広げて比べる）、ほかの値は double（decimal の値は double と
+            // 比べられない）
+            Float => pool == IntegerPool.Integral
+                ? (object)(int)HitOf(Float)
+                : (object)(double)DecimalPool.Named(HitOf(Float), 0, pool).Value,
             _ => throw new ArgumentOutOfRangeException(nameof(columnType), columnType, null),
         };
 
         return value;
     }
 
-    /// <summary>数の列の行に当たる整数の値（int の列 big_parent_id と bigint の列 id は 1・decimal の列 amount は 100）</summary>
-    private static decimal HitOf(string columnType) => columnType == Decimal ? 100m : 1m;
+    /// <summary>
+    /// 数の列の行に当たる整数の値（int の列 big_parent_id と bigint の列 id は 1・decimal の列 amount と float の列 ratio は 100・money の列 price は
+    /// 1000＝行の値は 1000.5 で、小数の値が当たる）
+    /// </summary>
+    private static decimal HitOf(string columnType) =>
+        columnType switch
+        {
+            Decimal or Float => 100m,
+            Money => 1000m,
+            _ => 1m,
+        };
+
+    /// <summary>money の列（probes.price）の精度とスケール（SQL Server の money）</summary>
+    private const int MoneyPrecision = 19;
+
+    private const int MoneyScale = 4;
 
     private static System.DateTimeKind KindOf(string kind) =>
         kind switch
@@ -1976,13 +2579,13 @@ public static class TranslatorParityBindingRows
 
     // ===== 値を変える明示の変換 =====
 
-    /// <summary>列の側の縮める変換の型（int の列は byte・bigint の列は short・decimal の列は int）</summary>
+    /// <summary>列の側の縮める変換の型（int の列は byte・bigint の列は short・decimal・money・float の列は int）</summary>
     private static Type ColumnCastOf(string columnType) =>
         columnType switch
         {
             Int => typeof(byte),
             BigInt => typeof(short),
-            Decimal => typeof(int),
+            Decimal or Money or Float => typeof(int),
             _ => throw new ArgumentOutOfRangeException(nameof(columnType), columnType, null),
         };
 
@@ -2002,6 +2605,8 @@ public static class TranslatorParityBindingRows
             (true, _) => HitOf(columnType) + 4294967296m,
             (false, Int) => int.MaxValue,
             (false, BigInt) => long.MaxValue,
+            // float の列の (int) は double から int への変換で、int の範囲の外の行は範囲の端に止まる
+            (false, Float) => HitOf(columnType) + 4294967296m,
             _ => 99999999.99m,
         };
 
@@ -2014,6 +2619,7 @@ public static class TranslatorParityBindingRows
         {
             Int => unchecked((byte)(long)decimal.Truncate(source)),
             BigInt => unchecked((short)(long)decimal.Truncate(source)),
+            Float => (int)CastValue((double)source, typeof(int)),
             _ => (int)decimal.Truncate(source),
         };
 
@@ -2059,7 +2665,7 @@ public static class TranslatorParityBindingRows
     }
 
     /// <summary>行の値の側の組み立て（比べる値と型。値の側の縮める変換は元の値の double を持つ）</summary>
-    private sealed record ValueSide(object Value, Type Type, bool CastsValue);
+    private sealed record ValueSide(object? Value, Type Type, bool CastsValue);
 
     /// <summary>列の側の縮める変換の型（列の側に縮める変換が無い行は null）</summary>
     /// <param name="row">行</param>
@@ -2101,8 +2707,8 @@ public static class TranslatorParityBindingRows
         }
 
         return row.Levels[ValueCount] == Single
-            ? [CastValue(side.Value, side.Type)]
-            : [CastValue(side.Value, side.Type), CastValue(NextOf(side.Value), side.Type)];
+            ? [CastValue(side.Value!, side.Type)]
+            : [CastValue(side.Value!, side.Type), CastValue(NextOf(side.Value)!, side.Type)];
     }
 
     /// <summary>行の値の側（<paramref name="drop"/> が値の側を含むなら値の側の変換を外し、元の値の double をそのまま比べる）</summary>
@@ -2125,7 +2731,9 @@ public static class TranslatorParityBindingRows
         if (!IsNarrowingPool(pool))
         {
             var value = PoolValueOf(levels[ColumnType], pool, levels[DateTimeKind]);
-            return new ValueSide(value, value.GetType(), false);
+
+            // null の値は列の型で比べる（値オブジェクトの列を値オブジェクトでない同じ列へ組み替えた形だけが持つ）
+            return new ValueSide(value, value?.GetType() ?? ColumnValueTypeOf(row, drop), false);
         }
 
         if (levels[ValueShape] == NarrowingCast)
@@ -2159,7 +2767,8 @@ public static class TranslatorParityBindingRows
         {
             IntegerPool.SignBoundary => IntegerPool.SignBoundaryOf(target).Value,
             IntegerPool.UnsignedMax => IntegerPool.UnsignedMaxOf(target).Value,
-            _ => PoolValueOf(columnType, pool, kind),
+            // 符号だけの変換は整数の列の上にしか無く、null の値（値オブジェクトの列だけ）と組まない
+            _ => PoolValueOf(columnType, pool, kind)!,
         };
 
         // 腕を object へそろえる（そろえないと条件式の型が ulong になり、uint の値が ulong へ広がる）
@@ -2233,12 +2842,21 @@ public static class TranslatorParityBindingRows
 
     private static Type ComparedTypeOf(TranslatorParityBinding row, NarrowingDrop drop)
     {
+        // 値オブジェクトの列は値オブジェクトの型で比べる
+        if (row.Levels[ColumnShape] == ValueObjectShape)
+        {
+            return ColumnValueTypeOf(row, drop);
+        }
+
+        return Promote(ColumnValueTypeOf(row, drop), ValueSideOf(row, drop).Type);
+    }
+
+    /// <summary>列の側の式の型（Nullable を外した型。値オブジェクトの列は値オブジェクトの型）</summary>
+    private static Type ColumnValueTypeOf(TranslatorParityBinding row, NarrowingDrop drop)
+    {
         var column = ColumnExpression(row, Expression.Parameter(row.EntityType, "x"), drop, out _);
 
-        return Promote(
-            Nullable.GetUnderlyingType(column.Type) ?? column.Type,
-            ValueSideOf(row, drop).Type
-        );
+        return Nullable.GetUnderlyingType(column.Type) ?? column.Type;
     }
 
     /// <summary>double の値を C# の明示の変換で <paramref name="castType"/> へ変える（浮動小数点から整数への変換は範囲の端に止まる）</summary>
@@ -2249,7 +2867,8 @@ public static class TranslatorParityBindingRows
             .DynamicInvoke()!;
 
     /// <summary>
-    /// 行の述語を組む（値を変える関数を渡すと、変えた値で組む。<paramref name="drop"/> の側の値を変える明示の変換を外して組む）
+    /// 行の述語を組む（値を変える関数を渡すと、変えた値で組む。<paramref name="drop"/> の側の値を変える明示の変換を外して組む。
+    /// <paramref name="variant"/> は直す前の製品の振る舞いを写すための組み替え）
     /// </summary>
     /// <remarks>
     /// 値の側の縮める変換の行に値を変える関数を渡すと、変換した値に関数を当て、捕捉した値として比べる（DB が受け取った値の写し）。
@@ -2258,50 +2877,41 @@ public static class TranslatorParityBindingRows
         TranslatorParityBinding row,
         Func<object, object>? single,
         Func<object, object>? element,
-        NarrowingDrop drop = NarrowingDrop.None
+        NarrowingDrop drop = NarrowingDrop.None,
+        BindingVariant variant = BindingVariant.None
     )
     {
         var levels = row.Levels;
-        var parameter = Expression.Parameter(row.EntityType, "x");
-        var column = ColumnExpression(row, parameter, drop, out var guard);
-        var nullable = Nullable.GetUnderlyingType(column.Type) is not null;
-        var valueSide = ValueSideOf(row, drop);
-        var target = ComparedTypeOf(row, drop);
-        var operandType = nullable ? typeof(Nullable<>).MakeGenericType(target) : target;
 
-        if (column.Type != operandType)
+        if (levels[ColumnShape] == ValueObjectShape)
         {
-            column = Expression.Convert(column, operandType);
+            return BuildValueObjectPredicate(row, single, element, variant);
         }
 
+        var parameter = Expression.Parameter(row.EntityType, "x");
+        var shaped = ColumnExpression(row, parameter, drop, out var guard);
+        var valueSide = ValueSideOf(row, drop);
+        var target = ComparedTypeOf(row, drop);
+        var nullable =
+            Nullable.GetUnderlyingType(shaped.Type) is not null || valueSide.Value is null;
+        var operandType = nullable ? typeof(Nullable<>).MakeGenericType(target) : target;
+
+        if (levels[Comparison] is EqualsMethod or EqualsObject)
+        {
+            var equals = EqualsBody(row, shaped, ref guard, valueSide, target, single);
+
+            return Expression.Lambda(
+                guard is null ? equals : Expression.AndAlso(guard, equals),
+                parameter
+            );
+        }
+
+        var column = shaped.Type == operandType ? shaped : Expression.Convert(shaped, operandType);
         Expression body;
 
         if (levels[ValueCount] == Single)
         {
-            Expression valueExpression;
-
-            if (valueSide.CastsValue && single is not null)
-            {
-                // DB が受け取った値を写す：変換した値（C# の変換と同じ）を変えて、捕捉した値として比べる
-                var changed = single(CastValue(valueSide.Value, valueSide.Type));
-                valueExpression = CapturedField(changed, changed.GetType());
-            }
-            else if (valueSide.CastsValue)
-            {
-                valueExpression = Expression.Convert(
-                    CapturedField(valueSide.Value, typeof(double)),
-                    valueSide.Type
-                );
-            }
-            else
-            {
-                var bound = single is null ? valueSide.Value : single(valueSide.Value);
-                valueExpression = ValueExpression(
-                    bound,
-                    bound.GetType(),
-                    CapturedIfCast(levels[ValueShape])
-                );
-            }
+            var valueExpression = SingleValueExpression(valueSide, single, levels[ValueShape]);
 
             if (valueExpression.Type != operandType)
             {
@@ -2324,29 +2934,69 @@ public static class TranslatorParityBindingRows
         else
         {
             var sources = new[] { valueSide.Value, NextOf(valueSide.Value) };
-            var contains =
-                valueSide.CastsValue && element is null
-                    ? CastElementsContains(
-                        sources,
-                        valueSide.Type,
-                        operandType,
-                        levels[ValueCount],
-                        column
-                    )
-                    : CapturedContains(
-                        [
-                            .. sources
-                                .Select(item =>
-                                    valueSide.CastsValue ? CastValue(item, valueSide.Type) : item
-                                )
-                                .Select(item => element is null ? item : element(item))
-                                .Select(item => ConvertTo(item, target)),
-                        ],
-                        operandType,
-                        levels[ValueCount],
-                        CapturedIfCast(levels[ValueShape]),
-                        column
-                    );
+            var items = sources
+                .Select(item =>
+                    valueSide.CastsValue && item is not null
+                        ? CastValue(item, valueSide.Type)
+                        : item
+                )
+                .Select(item => element is null || item is null ? item : element(item))
+                .ToList();
+            var contains = levels[ValueShape] switch
+            {
+                ComparerSet => ComparerSetContains(
+                    [.. items.Select(item => ConvertTo(item, target))],
+                    operandType,
+                    column,
+                    withComparer: variant != BindingVariant.WithoutComparer
+                ),
+                // 要素の型が object の並び：2 つ目の要素を違う実行時の型にする（列は昇格させずに列の側の式の型のまま箱に入れる。組み替えると、
+                // 要素を比べる型へそろえた型つきの並び）
+                // 要素は列の側の式（外す前の変換を含む）の型へ変換し、比べるのは列の側の式（drop が外した形）
+                Boxed when variant == BindingVariant.UnboxedToColumn => ToColumnContains(
+                    [items[0], OtherTypeOf(items[1])],
+                    levels[ValueCount],
+                    shaped,
+                    shaped.Type
+                ),
+                Boxed when variant == BindingVariant.UnboxedToCastType => ToColumnContains(
+                    [items[0], OtherTypeOf(items[1])],
+                    levels[ValueCount],
+                    shaped,
+                    ColumnExpression(row, parameter, NarrowingDrop.None, out _).Type
+                ),
+                Boxed when variant == BindingVariant.UnboxedAsDouble => PerElementEquals(
+                    [items[0], OtherTypeOf(items[1])],
+                    shaped,
+                    asDouble: true
+                ),
+                Boxed when variant != BindingVariant.Unboxed => BoxedContains(
+                    [items[0], OtherTypeOf(items[1])],
+                    levels[ValueCount],
+                    shaped
+                ),
+                Boxed => CapturedContains(
+                    [ConvertTo(items[0], target), ConvertTo(OtherTypeOf(items[1]), target)],
+                    operandType,
+                    levels[ValueCount],
+                    Captured,
+                    column
+                ),
+                _ when valueSide.CastsValue && element is null => CastElementsContains(
+                    [.. sources.Select(item => item!)],
+                    valueSide.Type,
+                    operandType,
+                    levels[ValueCount],
+                    column
+                ),
+                _ => CapturedContains(
+                    [.. items.Select(item => ConvertTo(item, target))],
+                    operandType,
+                    levels[ValueCount],
+                    CapturedIfCast(levels[ValueShape]),
+                    column
+                ),
+            };
 
             body = levels[Comparison] switch
             {
@@ -2361,6 +3011,468 @@ public static class TranslatorParityBindingRows
         return Expression.Lambda(guard is null ? body : Expression.AndAlso(guard, body), parameter);
     }
 
+    /// <summary>単一の値の式（値の側の縮める変換・値を変える関数・値の形を当てる。型は値の型のまま）</summary>
+    private static Expression SingleValueExpression(
+        ValueSide valueSide,
+        Func<object, object>? single,
+        string valueShape
+    )
+    {
+        if (valueSide.CastsValue && single is not null)
+        {
+            // DB が受け取った値を写す：変換した値（C# の変換と同じ）を変えて、捕捉した値として比べる
+            var changed = single(CastValue(valueSide.Value!, valueSide.Type));
+            return CapturedField(changed, changed.GetType());
+        }
+
+        if (valueSide.CastsValue)
+        {
+            return Expression.Convert(
+                CapturedField(valueSide.Value!, typeof(double)),
+                valueSide.Type
+            );
+        }
+
+        if (valueSide.Value is null)
+        {
+            // null の値（値オブジェクトの列を組み替えた形だけ）は列の型の Nullable の変数
+            return ValueExpression(
+                null,
+                typeof(Nullable<>).MakeGenericType(valueSide.Type),
+                CapturedIfCast(valueShape)
+            );
+        }
+
+        var bound = single is null ? valueSide.Value : single(valueSide.Value);
+
+        return ValueExpression(bound, bound.GetType(), CapturedIfCast(valueShape));
+    }
+
+    /// <summary>
+    /// 型つきの Equals（<c>x.Col.Equals(v)</c>）と Equals(object)（<c>x.Col.Equals((object)v)</c>）の本体。型つきの Equals は受け手と値を比べる型へ
+    /// そろえ、NULL 許容の列は <c>.Value</c> 越しにして NULL の行を <paramref name="guard"/> で外す。Equals(object) は値を値のプールの実行時の型の
+    /// まま箱に入れ（char の暗黙の変換の形は char のまま）、NULL 許容の列も Nullable の Equals(object) をそのまま呼ぶ（C# が書く形）
+    /// </summary>
+    private static Expression EqualsBody(
+        TranslatorParityBinding row,
+        Expression shaped,
+        ref Expression? guard,
+        ValueSide valueSide,
+        Type target,
+        Func<object, object>? single
+    )
+    {
+        var valueShape = row.Levels[ValueShape];
+
+        if (row.Levels[Comparison] == EqualsObject)
+        {
+            Expression argument;
+
+            if (valueSide.CastsValue && single is null)
+            {
+                argument = Expression.Convert(
+                    CapturedField(valueSide.Value!, typeof(double)),
+                    valueSide.Type
+                );
+            }
+            else
+            {
+                var bound = valueSide.CastsValue
+                    ? CastValue(valueSide.Value!, valueSide.Type)
+                    : valueSide.Value!;
+                bound = single is null ? bound : single(bound);
+                argument =
+                    valueShape == ImplicitChar
+                    && Convert.ToInt64(bound, CultureInfo.InvariantCulture)
+                        is >= char.MinValue
+                            and <= char.MaxValue
+                        ? CapturedField(
+                            (char)Convert.ToInt32(bound, CultureInfo.InvariantCulture),
+                            typeof(char)
+                        )
+                        : ValueExpression(
+                            bound,
+                            bound.GetType(),
+                            valueShape == ImplicitChar ? Captured : CapturedIfCast(valueShape)
+                        );
+            }
+
+            return Expression.Call(
+                shaped,
+                ObjectEquals,
+                Expression.Convert(argument, typeof(object))
+            );
+        }
+
+        var receiver = NonNullable(shaped, ref guard);
+
+        if (receiver.Type != target)
+        {
+            receiver = Expression.Convert(receiver, target);
+        }
+
+        var value = SingleValueExpression(valueSide, single, valueShape);
+
+        if (value.Type != target)
+        {
+            value = Expression.Convert(value, target);
+        }
+
+        return Expression.Call(receiver, target.GetMethod(nameof(Equals), [target])!, value);
+    }
+
+    /// <summary>NULL 許容の列の式を <c>.Value</c> 越しの式にし、NULL の行を外す条件を <paramref name="guard"/> へ足す（NULL 許容でなければそのまま）</summary>
+    private static Expression NonNullable(Expression expression, ref Expression? guard)
+    {
+        if (Nullable.GetUnderlyingType(expression.Type) is not { } underlying)
+        {
+            return expression;
+        }
+
+        // 持ち上げた変換（(long?)x.Col）は、変換の前の列を .Value 越しに変換する（((long)x.Col.Value)）
+        var source =
+            expression is UnaryExpression { NodeType: ExpressionType.Convert } lifted
+            && Nullable.GetUnderlyingType(lifted.Operand.Type) is not null
+                ? lifted.Operand
+                : expression;
+        var notNull = Expression.NotEqual(source, Expression.Constant(null, source.Type));
+        guard = guard is null ? notNull : Expression.AndAlso(guard, notNull);
+        Expression value = Expression.Property(source, nameof(Nullable<int>.Value));
+
+        return value.Type == underlying ? value : Expression.Convert(value, underlying);
+    }
+
+    /// <summary>object.Equals(object)（C# が Nullable と参照型の受け手の Equals((object)v) に書くメソッド）</summary>
+    private static readonly MethodInfo ObjectEquals = typeof(object).GetMethod(
+        nameof(Equals),
+        [typeof(object)]
+    )!;
+
+    /// <summary>既定でない比較器（か比較器なし）の HashSet の Contains（捕捉した変数）</summary>
+    private static Expression ComparerSetContains(
+        IReadOnlyList<object?> items,
+        Type operandType,
+        Expression column,
+        bool withComparer
+    )
+    {
+        var setType = typeof(HashSet<>).MakeGenericType(operandType);
+        var comparerType = typeof(IEqualityComparer<>).MakeGenericType(operandType);
+        var set = setType
+            .GetConstructor([comparerType])!
+            .Invoke([
+                Activator.CreateInstance(
+                    typeof(TranslatorParityBindingComparer<>).MakeGenericType(operandType)
+                ),
+            ]);
+        var add = setType.GetMethod(nameof(HashSet<int>.Add))!;
+
+        foreach (var item in items)
+        {
+            add.Invoke(set, [item]);
+        }
+
+        // 比較器を渡さない形は、比較器の HashSet が持つ要素（比較器で重なる要素は 1 つ）をそのまま持つ HashSet（比較器を見ずに要素の IN に
+        // した形の写し）
+        if (!withComparer)
+        {
+            set = setType
+                .GetConstructor([typeof(IEnumerable<>).MakeGenericType(operandType)])!
+                .Invoke([set]);
+        }
+
+        return Expression.Call(
+            CapturedField(set, setType),
+            setType.GetMethod(nameof(HashSet<int>.Contains), [operandType])!,
+            column
+        );
+    }
+
+    /// <summary>
+    /// 要素ごとに、列と要素を C# の 2 項の昇格でそろえた型で比べた等値の OR（要素の静的な型が object の並びを、要素ごとの型のまま値で比べた形の
+    /// 写し。SQL Server は bigint の列と float の値を float で比べる）
+    /// </summary>
+    private static Expression PerElementEquals(
+        IReadOnlyList<object?> items,
+        Expression column,
+        bool asDouble = false
+    )
+    {
+        var columnType = Nullable.GetUnderlyingType(column.Type) ?? column.Type;
+        Expression body = Expression.Constant(false);
+
+        foreach (var item in items)
+        {
+            Expression equal;
+
+            if (item is null)
+            {
+                equal = Nullable.GetUnderlyingType(column.Type) is not null
+                    ? Expression.Equal(column, Expression.Constant(null, column.Type))
+                    : Expression.Constant(false);
+            }
+            else
+            {
+                // asDouble：数の列と数の要素を、要素を double（REAL）へ丸めた値で丸めずに比べる（SQLite が INTEGER と REAL・数の TEXT を比べる形の写し。
+                // ulong の要素は EF Core の SQLite プロバイダが long へ写して送るので long として読む）
+                var numeric =
+                    asDouble && item is not (bool or DateTime) && columnType != typeof(bool);
+                var promoted = typeof(Nullable<>).MakeGenericType(
+                    numeric ? typeof(decimal) : Promote(columnType, item.GetType())
+                );
+                var operand = numeric
+                    ? item is ulong unsigned
+                        ? (decimal)unchecked((long)unsigned)
+                        : ExactDecimal((double)ConvertTo(item, typeof(double))!)
+                    : ConvertTo(item, Nullable.GetUnderlyingType(promoted)!);
+                equal = Expression.Equal(
+                    Expression.Convert(column, promoted),
+                    Expression.Constant(operand, promoted)
+                );
+            }
+
+            body = Expression.OrElse(body, equal);
+        }
+
+        return body;
+    }
+
+    /// <summary>要素を列の側の式の型へ変換した型つきの並びの Contains（変換できない要素は <see cref="OverflowException"/> を投げる）</summary>
+    private static Expression ToColumnContains(
+        IReadOnlyList<object?> items,
+        string count,
+        Expression column,
+        Type elementType
+    )
+    {
+        var element = Nullable.GetUnderlyingType(elementType) ?? elementType;
+        var columnType = Nullable.GetUnderlyingType(column.Type) ?? column.Type;
+        var target = Promote(columnType, element);
+        var operandType = typeof(Nullable<>).MakeGenericType(target);
+
+        return CapturedContains(
+            [.. items.Select(item => ConvertTo(ConvertTo(item, element), target))],
+            operandType,
+            count,
+            Captured,
+            column.Type == operandType ? column : Expression.Convert(column, operandType)
+        );
+    }
+
+    /// <summary>double の値をちょうど同じ decimal にする（整数の double は桁を落とさずに写す。decimal への明示の変換は 15 桁へ丸める）</summary>
+    private static decimal ExactDecimal(double value) =>
+        Math.Floor(value) == value && Math.Abs(value) < 7.9e28
+            ? (decimal)new System.Numerics.BigInteger(value)
+            : (decimal)value;
+
+    /// <summary>要素の静的な型が object の並び（List&lt;object&gt; か object[]）の Contains（列は object へ箱に入れる）</summary>
+    private static Expression BoxedContains(
+        IReadOnlyList<object?> items,
+        string count,
+        Expression column
+    )
+    {
+        var boxed = Expression.Convert(column, typeof(object));
+
+        if (count == List)
+        {
+            var list = new List<object?>(items);
+
+            return Expression.Call(
+                CapturedField(list, typeof(List<object?>)),
+                typeof(List<object?>).GetMethod(nameof(List<object>.Contains), [typeof(object)])!,
+                boxed
+            );
+        }
+
+        return Expression.Call(
+            EnumerableContains.MakeGenericMethod(typeof(object)),
+            CapturedField(items.ToArray(), typeof(object[])),
+            boxed
+        );
+    }
+
+    /// <summary>
+    /// 値を、比べると数として同じでも実行時の型の違う値にする（int は long・long は int〔入らなければ decimal〕・uint は long・ulong は decimal・
+    /// decimal は long〔整数で入れば〕か double・double は decimal・bool は 0 / 1 の int・値オブジェクトは中の値）。日時は違う型にしない
+    /// （作らない形の宣言 boxed-datetime-other-type）
+    /// </summary>
+    private static object? OtherTypeOf(object? value) =>
+        value switch
+        {
+            null => null,
+            Vo.IValueObjectCore valueObject => valueObject.UnderlyingValue,
+            int number => (long)number,
+            long number => number is >= int.MinValue and <= int.MaxValue
+                ? (object)(int)number
+                : (object)(decimal)number,
+            uint number => (long)number,
+            ulong number => (decimal)number,
+            decimal number => number == decimal.Truncate(number)
+            && number is >= long.MinValue and <= long.MaxValue
+                ? (object)(long)number
+                : (object)(double)number,
+            double number => (decimal)number,
+            bool flag => flag ? 1 : 0,
+            DateTime day => day,
+            _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),
+        };
+
+    // ===== 値オブジェクトの列 =====
+
+    /// <summary>
+    /// 値オブジェクトの列の述語（値オブジェクトのフィクスチャのエンティティの列と、値のプールの値から作った値オブジェクトを、値オブジェクトの
+    /// 演算子・Equals・コレクションの Contains で比べる。C# が書く形のまま：演算子は基底の型のメソッドで変換を挟まない）
+    /// </summary>
+    private static LambdaExpression BuildValueObjectPredicate(
+        TranslatorParityBinding row,
+        Func<object, object>? single,
+        Func<object, object>? element,
+        BindingVariant variant
+    )
+    {
+        var levels = row.Levels;
+        var parameter = Expression.Parameter(typeof(Vo.ProbeEntity), "x");
+        var column = Expression.Property(parameter, PropertyOf(row.ColumnType));
+        var valueObjectType = column.Type;
+        var underlying = valueObjectType.GetProperty(nameof(Vo.RatioValue.Value))!.PropertyType;
+        var raw = PoolValueOf(row.ColumnType, levels[ValuePool], levels[DateTimeKind]);
+        raw = raw is null ? null : ConvertTo(raw, underlying);
+        Expression? guard = null;
+        Expression body;
+
+        if (levels[ValueCount] == Single)
+        {
+            raw = raw is null || single is null ? raw : single(raw);
+            var value = ValueExpression(
+                ValueObjectOf(valueObjectType, raw),
+                valueObjectType,
+                levels[ValueShape]
+            );
+
+            switch (levels[Comparison])
+            {
+                case EqualsMethod:
+                    guard = ValueObjectNotNull(column);
+                    body = Expression.Call(
+                        column,
+                        valueObjectType.GetMethod(nameof(Equals), [valueObjectType])!,
+                        value
+                    );
+                    break;
+
+                case EqualsObject:
+                    guard = ValueObjectNotNull(column);
+                    body = Expression.Call(
+                        column,
+                        ObjectEquals,
+                        Expression.Convert(value, typeof(object))
+                    );
+                    break;
+
+                default:
+                    var (nodeType, operatorName) = levels[Comparison] switch
+                    {
+                        "equal" => (ExpressionType.Equal, "op_Equality"),
+                        "not-equal" => (ExpressionType.NotEqual, "op_Inequality"),
+                        "less" => (ExpressionType.LessThan, "op_LessThan"),
+                        LessOrEqual => (ExpressionType.LessThanOrEqual, "op_LessThanOrEqual"),
+                        Greater => (ExpressionType.GreaterThan, "op_GreaterThan"),
+                        "greater-or-equal" => (
+                            ExpressionType.GreaterThanOrEqual,
+                            "op_GreaterThanOrEqual"
+                        ),
+                        var other => throw new InvalidOperationException(
+                            $"単一の値と比べ方 {other} は組まない"
+                        ),
+                    };
+                    body = Expression.MakeBinary(
+                        nodeType,
+                        column,
+                        value,
+                        false,
+                        ValueObjectOperator(valueObjectType, operatorName)
+                    );
+                    break;
+            }
+        }
+        else
+        {
+            var raws = new[] { raw, NextOf(raw) }
+                .Select(item => element is null || item is null ? item : element(item))
+                .ToList();
+            var items = raws.Select(item => ValueObjectOf(valueObjectType, item)).ToList();
+            var contains = levels[ValueShape] switch
+            {
+                ComparerSet => ComparerSetContains(
+                    items,
+                    valueObjectType,
+                    column,
+                    withComparer: variant != BindingVariant.WithoutComparer
+                ),
+                // 要素の型が object の並び：2 つ目の要素は値オブジェクトでない中の値（組み替えると、中の値から作った値オブジェクト）
+                Boxed when variant is not BindingVariant.Unboxed => BoxedContains(
+                    [items[0], raws[1]],
+                    levels[ValueCount],
+                    column
+                ),
+                Boxed => CapturedContains(
+                    items,
+                    valueObjectType,
+                    levels[ValueCount],
+                    Captured,
+                    column
+                ),
+                var shape => CapturedContains(
+                    items,
+                    valueObjectType,
+                    levels[ValueCount],
+                    shape,
+                    column
+                ),
+            };
+
+            body = levels[Comparison] switch
+            {
+                "in" => contains,
+                "not-in" => Expression.Not(contains),
+                var other => throw new InvalidOperationException(
+                    $"リストと比べ方 {other} は組まない"
+                ),
+            };
+        }
+
+        return Expression.Lambda(guard is null ? body : Expression.AndAlso(guard, body), parameter);
+    }
+
+    /// <summary>値から値オブジェクトを作る（null は null。値オブジェクトの Create を通す）</summary>
+    private static object? ValueObjectOf(Type valueObjectType, object? raw) =>
+        raw is null
+            ? null
+            : valueObjectType
+                .GetMethod(
+                    nameof(Vo.RatioValue.Create),
+                    BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy,
+                    [raw.GetType()]
+                )!
+                .Invoke(null, [raw]);
+
+    /// <summary>値オブジェクトの基底の型が宣言する演算子のメソッド</summary>
+    private static MethodInfo ValueObjectOperator(Type valueObjectType, string name) =>
+        valueObjectType
+            .GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
+            .Single(method => method.Name == name);
+
+    /// <summary>値オブジェクトの列が null でない条件（<c>x.Col != null</c>。C# が書く値オブジェクトの演算子のまま）</summary>
+    private static Expression ValueObjectNotNull(MemberExpression column) =>
+        Expression.MakeBinary(
+            ExpressionType.NotEqual,
+            column,
+            Expression.Constant(null, column.Type),
+            false,
+            ValueObjectOperator(column.Type, "op_Inequality")
+        );
+
     /// <summary>
     /// 値の式を組む形（値の側の縮める変換を式に書かない組み立て＝変換を外した形と、変換した値を変えて比べる形は、捕捉した変数として組む）
     /// </summary>
@@ -2368,7 +3480,7 @@ public static class TranslatorParityBindingRows
 
     /// <summary>値の並び（List か配列）を値の形で組み、列を含むかを問う式</summary>
     private static Expression CapturedContains(
-        IReadOnlyList<object> items,
+        IReadOnlyList<object?> items,
         Type operandType,
         string count,
         string shape,
@@ -2480,9 +3592,11 @@ public static class TranslatorParityBindingRows
     }
 
     /// <summary>リスト・配列の 2 つ目の要素（同じ形の値を 1 単位ずらす：日時は 1 日〔最後の日なら前の日〕・数は 1）</summary>
-    private static object NextOf(object value) =>
+    private static object? NextOf(object? value) =>
         value switch
         {
+            // null の値（値オブジェクトの型の null）の並びは null の 2 つ
+            null => null,
             DateTime day when day.Date < DateTime.MaxValue.Date => day.AddDays(1),
             DateTime day => day.AddDays(-1),
             int number => number + 1,
@@ -2512,7 +3626,7 @@ public static class TranslatorParityBindingRows
         );
 
     /// <summary>捕捉した変数（C# のコンパイラがクロージャのフィールドとして書く形）</summary>
-    private static MemberExpression CapturedField(object value, Type type) =>
+    private static MemberExpression CapturedField(object? value, Type type) =>
         Expression.Field(
             Expression.Constant(
                 Activator.CreateInstance(
@@ -2524,7 +3638,7 @@ public static class TranslatorParityBindingRows
         );
 
     /// <summary>値の側の式（捕捉した変数・定数・メソッド呼び出し・ラムダを含む式）</summary>
-    private static Expression ValueExpression(object value, Type type, string shape) =>
+    private static Expression ValueExpression(object? value, Type type, string shape) =>
         shape switch
         {
             Captured => CapturedField(value, type),
@@ -2556,7 +3670,7 @@ public static class TranslatorParityBindingRows
     /// 値 1 つの捕捉したリストの <c>captured.Select(p =&gt; p).First()</c>（集計 <c>Max(p =&gt; p)</c> は作らない＝作らない形の宣言
     /// <c>lambda-aggregate-over-captured-collection</c>）
     /// </summary>
-    private static Expression LambdaExpressionOf(object value, Type type)
+    private static Expression LambdaExpressionOf(object? value, Type type)
     {
         if (type.IsArray)
         {
@@ -2608,8 +3722,8 @@ public static class TranslatorParityBindingRows
     }
 
     /// <summary>リストの要素を昇格した型の値にする（C# の暗黙の数値の変換と同じ値）</summary>
-    private static object ConvertTo(object value, Type target) =>
-        value.GetType() == target
+    private static object? ConvertTo(object? value, Type target) =>
+        value is null || value.GetType() == target
             ? value
             : Convert.ChangeType(value, target, CultureInfo.InvariantCulture);
 }

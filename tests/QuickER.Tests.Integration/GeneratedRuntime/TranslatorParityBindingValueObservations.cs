@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using QuickER.Tests.TestSupport.ValuePools;
+using Vo = QuickER.Tests.GeneratedTranslatorParityVoFixture;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
@@ -26,12 +27,21 @@ internal static class TranslatorParityBindingValueObservations
 
         foreach (var row in TranslatorParityBindingRows.Rows)
         {
+            // 値オブジェクトの列の行の値は値オブジェクトなので、中の値を観測する（列の相は値オブジェクトのエンティティの [Table]・[Column] から
+            // 同じ図の列を引く）
             observations.AddRange(
-                ValueExpressionObserver.Observe(
-                    row.Input.Predicate,
-                    TranslatorParityPredicateValueObservations.ColumnOf,
-                    $"行 {row.Id}"
-                )
+                ValueExpressionObserver
+                    .Observe(
+                        row.Input.Predicate,
+                        TranslatorParityPredicateValueObservations.ColumnOf,
+                        $"行 {row.Id}"
+                    )
+                    .Select(observation =>
+                        observation with
+                        {
+                            Value = UnwrapValueObjects(observation.Value),
+                        }
+                    )
             );
 
             if (
@@ -58,4 +68,13 @@ internal static class TranslatorParityBindingValueObservations
 
         return observations;
     }
+
+    /// <summary>値オブジェクトを中の値にする（並びは要素ごと。値オブジェクトでない値はそのまま）</summary>
+    internal static object? UnwrapValueObjects(object? value) =>
+        value switch
+        {
+            Vo.IValueObjectCore valueObject => valueObject.UnderlyingValue,
+            List<object?> items => items.Select(UnwrapValueObjects).ToList(),
+            _ => value,
+        };
 }

@@ -630,13 +630,24 @@ public class CSharpCodeGenerationServiceTests
 
         result.HasErrors.Should().BeFalse();
         var content = result.Files[0].Content;
-        // 静的 Enumerable.Contains（配列・2 引数）／C# 14 の Span 版 MemoryExtensions.Contains（3 引数・比較子 null）と、
-        // インスタンス Contains（List/HashSet）の双方を判定
+        // 静的 Enumerable.Contains（配列・2 引数）／C# 14 の Span 版 MemoryExtensions.Contains（3 引数・比較器）と、
+        // インスタンス Contains（List/HashSet）の双方を判定。3 つめが比較器の型なら既定のインスタンス以外を名指しで断り、
+        // インスタンスの腕は受け手が比べる値を列挙するときだけ IN にする
         content.Should().Contain("if (call.Object is null && call.Arguments.Count is 2 or 3)");
         content
             .Should()
-            .Contain("is not ConstantExpression { Value: null }", "非 null 比較子は翻訳対象外");
+            .Contain(
+                "if (!IsComparerParameter(call.Method.GetParameters()[2].ParameterType))",
+                "比較器でない 3 つめの引数は翻訳できない式として断る"
+            );
+        content
+            .Should()
+            .Contain(
+                "RefuseComparer(Evaluate(call.Arguments[2]), call);",
+                "既定でない比較器は名指しで断る"
+            );
         content.Should().Contain("if (call.Object is not null && call.Arguments.Count == 1)");
+        content.Should().Contain("&& EnumeratesValuesOf(", "受け手が比べる値を列挙するときだけ IN");
         // 非 null 要素をパラメータ化して IN (...) を生成、空コレクションは恒偽（否定は恒真）条件
         content.Should().Contain("(false, false) => $\"{column} IN ({values})\"");
         content.Should().Contain("(false, false) => AlwaysFalse,");

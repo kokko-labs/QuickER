@@ -33,7 +33,12 @@ public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixt
         ["int-column-greater-decimal-column"] = ColumnCast,
         ["int-column-equals-decimal-column"] = ColumnCast,
         ["int-key-sign-cast-equals-decimal-sign-boundary"] = SignOnlyCastDecimalValue,
+        ["ordering-ratio-with-nulls-include"] = NullsSortLast,
+        ["ordering-ratio-with-nulls-include-descending"] = NullsSortLast,
     };
+
+    private const string NullsSortLast =
+        "Oracle は null を最大の値とみなし、昇順で末尾・降順で先頭に並べる。EF Core はつないだ DB の並べ方に従い、C# の OrderBy は null を最小に置く（docs/code-generation.md のインメモリの節「Known divergences from a real database」：Ordering treats null as the smallest value）";
 
     private const string ColumnCast =
         "整数の列と decimal の列の比較は、EF Core が整数の列を相手の列の型（DECIMAL(10,2)）へ CAST し、整数部の桁が入らない行で ORA-01438 になる（docs の EF Core の節の既知の割り切り）";
@@ -47,6 +52,8 @@ public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixt
         ["time-scaled-equals-finer"] = NoTimeSpanType,
         ["time-scaled-less-finer"] = NoTimeSpanType,
         ["time-out-of-day-equals"] = NoTimeSpanType,
+        ["time-out-of-day-equals-method"] = NoTimeSpanType,
+        ["time-out-of-day-boxed-receiver-equals-method"] = NoTimeSpanType,
         ["time-out-of-day-not-equals-negative"] = NoTimeSpanType,
         ["time-out-of-day-less"] = NoTimeSpanType,
         ["time-out-of-day-greater"] = NoTimeSpanType,

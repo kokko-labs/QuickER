@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using MySqlConnector;
@@ -131,6 +133,80 @@ public sealed class MySqlContainerFixture : IAsyncLifetime
             conn
         );
         await drop.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 対象データベースを「<paramref name="ddl"/> を流した直後と同じ表で、行が 1 つも無い」状態にする。前のテストが同じ DDL で作った表が残っていれば
+    /// 行を消すだけで済ませ、そうでなければ <see cref="ResetSchemaAsync"/> の後に DDL を流す
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 同じ図の DDL を行ごとに流し直すテスト（翻訳パリティの EF Core 版の行）は、表の DROP と CREATE が 1 行ごとの時間の多くを占める。
+    /// DDL を流した後に目印の表 <c>quicker_test_ddl_marker</c> へ DDL のハッシュを書き、次の呼び出しで目印の表があってハッシュが同じなら、
+    /// 表はその DDL のまま残っているとみなして行だけを消す（外部キーの検査を切って全部の表を DELETE）。
+    /// </para>
+    /// <para>
+    /// ほかのテストの <see cref="ResetSchemaAsync"/> は目印の表ごと全部の表を消すので、その後の呼び出しは作り直しに戻る。
+    /// 使い回す表に DDL の外の変更（列・制約の追加）を加えるテストからは呼ばない（目印はその変更を見ない）。
+    /// 図の表は採番列を持たない前提で、DELETE は採番の値を戻さない。
+    /// </para>
+    /// </remarks>
+    /// <param name="ddl">流す DDL（同じ文字列なら同じ表とみなす）</param>
+    /// <param name="ct">取り消しのトークン</param>
+    public async Task ResetToDdlAsync(string ddl, CancellationToken ct = default)
+    {
+        const string marker = "quicker_test_ddl_marker";
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ddl)));
+
+        await using var conn = new MySqlConnection(ConnectionString);
+        await conn.OpenAsync(ct).ConfigureAwait(false);
+
+        var tables = new List<string>();
+        await using (
+            var cmd = new MySqlCommand(
+                "SELECT TABLE_NAME FROM information_schema.TABLES "
+                    + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE';",
+                conn
+            )
+        )
+        await using (var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                tables.Add(reader.GetString(0));
+            }
+        }
+
+        if (tables.Contains(marker, StringComparer.Ordinal))
+        {
+            await using var read = new MySqlCommand($"SELECT hash FROM `{marker}`;", conn);
+
+            if (
+                await read.ExecuteScalarAsync(ct).ConfigureAwait(false) is string stored
+                && stored == hash
+            )
+            {
+                var deletes = string.Concat(
+                    tables
+                        .Where(t => t != marker)
+                        .Select(t => $"DELETE FROM `{t.Replace("`", "``")}`; ")
+                );
+                await using var clear = new MySqlCommand(
+                    $"SET FOREIGN_KEY_CHECKS = 0; {deletes}SET FOREIGN_KEY_CHECKS = 1;",
+                    conn
+                );
+                await clear.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                return;
+            }
+        }
+
+        await ResetSchemaAsync(ct).ConfigureAwait(false);
+        await ExecuteAsync(ddl, ct).ConfigureAwait(false);
+        await ExecuteAsync(
+                $"CREATE TABLE `{marker}` (hash CHAR(64) NOT NULL); INSERT INTO `{marker}` VALUES ('{hash}');",
+                ct
+            )
+            .ConfigureAwait(false);
     }
 
     /// <summary>コンテナに対して開いた新しい接続を返す（呼び出し側で破棄する）</summary>

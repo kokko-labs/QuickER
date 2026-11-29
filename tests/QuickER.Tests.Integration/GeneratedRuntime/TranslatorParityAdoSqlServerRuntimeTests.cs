@@ -29,6 +29,17 @@ public sealed class TranslatorParityAdoSqlServerRuntimeTests(SqlServerContainerF
     protected override IReadOnlyDictionary<string, BinaryColumnLength>? BinaryColumnLengths =>
         SqlServerBinaryColumnLengths;
 
+    /// <inheritdoc />
+    protected override IReadOnlyDictionary<string, string> Known { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [TranslatorParityPredicateRows.EqualsMethodNullableNull] = EqualsNullValue,
+        };
+
+    /// <inheritdoc />
+    protected override IReadOnlyDictionary<string, KnownRefusal> KnownRefusals =>
+        QuickErTranslatorRefusals;
+
     protected override async Task<ServiceProvider> CreateProviderAsync()
     {
         Assert.SkipUnless(fixture.IsAvailable, fixture.UnavailableReason);
@@ -42,6 +53,15 @@ public sealed class TranslatorParityAdoSqlServerRuntimeTests(SqlServerContainerF
             .AddGeneratedSqlServerRepositories(fixture.ConnectionString)
             .BuildServiceProvider();
     }
+
+    /// <inheritdoc />
+    protected override ServiceProvider CreateValueObjectProvider() =>
+        QuickER
+            .Tests.GeneratedTranslatorParityVoFixture.Repositories.SqlServer.GeneratedSqlServerRepositoryServiceCollectionExtensions.AddGeneratedSqlServerRepositories(
+                new ServiceCollection(),
+                fixture.ConnectionString
+            )
+            .BuildServiceProvider();
 
     /// <summary>
     /// キー列と rowversion だけの表で、版を照合する UPDATE が新しい版を返し、古い版での更新を競合として拒むことを検証する。

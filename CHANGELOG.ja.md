@@ -12,6 +12,8 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 - **リモートの保存・挿入・更新の応答が、版を列の値だけで運ぶようになりました** — 版だけを運ぶ欄（`RemoteSaveResult.RowVersions` など）を消し、値の無い応答と値の数が合わない応答は `InvalidOperationException` で断ります。リモートのサーバーとクライアントは、同じ版の QuickER で生成し直してください
 - **QuickER 版は、`Query()` の条件の列の側に書いた、列の値を変えうる変換を断り、符号だけの変換は C# と同じに折り返すようになりました** — `(short)x.Id == -1`・decimal の列の `(int)x.Amount`・`(ulong)x.Id`・`uint` の `(int)x.Count` は変換を名指しした `NotSupportedException` を投げ、`(uint)x.Id` は負の値を折り返して比べます（前はどれも変換を無視していました）。列は変換せずに比べ、値の側を変換してください
+- **QuickER 版は、既定でない比較器で比べるコレクションの `Contains` を断るようになりました** — 比較器つきの `HashSet`・`Dictionary` のキーと比較器を渡した `Contains` を素の `IN` にしていましたが、今は比較器を名指しした `NotSupportedException` を投げます。`StringComparer.Ordinal` と `SortedSet<string>` の `Comparer<string>.Default` を含め、既定のインスタンス以外は全部断ります
+- **QuickER 版は、値オブジェクトに手書きした `!` と `<`・`<=`・`>`・`>=` を断るようになりました** — 手書きの `operator !` を列の否定（`col = 0`）、手書きの順序の演算子を生成の順として、意味に依らず読んでいましたが、今は型を名指しした `NotSupportedException` を投げます。`!x.IsActive.Value` のように値で条件を書いてください
 
 #### 双方向同期
 
@@ -115,6 +117,11 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **QuickER 版で、列どうしの部分一致の否定を翻訳できるようになりました** — `!x.Name.Contains(x.Other)` は、`!` の無い形は翻訳できるのに `NotSupportedException` になっていました。
 - **QuickER 版で、型の違う値との `Equals(object)` が C# と同じ答えになりました** — `int` の列の `x.Id.Equals(10L)` は数として比べ、10 を持つ行に当たっていました。今はどの行にも当たらず、その否定は全行に当たります。
 - **QuickER 版で、NULL 許容の `bool` の列の `.Value` を素の条件と並び替えのキーに書けるようになりました** — `x.IsShipped != null && x.IsShipped.Value` と `OrderBy(x => x.IsShipped!.Value)` は `NotSupportedException` になっていました。
+- **SQL Server の QuickER 版で、`Include` のある取得を `float`・`real` の列で数の順に並べるようになりました** — 並び替えが、取得が読む JSON の列の文字列に結び付いていたので、`OrderBy(x => x.Ratio)` は 10 を 9 より前に並べていました。
+- **QuickER 版で、値オブジェクトの列の `<`・`<=`・`>`・`>=` を値オブジェクトの決める順で比べるようになりました** — 演算子は `null` を最小の値とみなすのに、条件は列が `NULL` の行を落とし、`null` との比較と `!` の下の比較は違う行に当たっていました。
+- **QuickER 版で、列と同じ型の値との `col.Equals(value)` を `==` と同じに翻訳するようになりました** — SQL Server の 1 日の外の `time` の値で例外にならず、SQLite の整数の列と `decimal` の値は数として比べ、否定は `NULL` の行を保ち、`x.At.Value.Date.Equals(day)` のような日付の部分で `NotSupportedException` になりません。
+- **QuickER 版で、`object` のリストの `Contains` が型の違う要素を飛ばすようになりました** — `int` の列の `new object[] { 10L }.Contains((object)x.Id)` は 10 を持つ行に当たっていましたが、C# はどの行にも当たりません。列とそれ自身の `x.Id.Equals((long)x.Id)` もどの行にも当たらなくなりました。
+- **SQL Server の QuickER 版で、名前が `[` で始まる列を `BulkInsertAsync` で書けるようになりました** — SqlBulkCopy がその名前を引用とみなして最初と最後の文字を外すので、一括挿入が失敗していました。
 - **SQLite の EF Core 版で、整数の列と比べる値型のコレクションの `Contains` が例外にならなくなりました** — `ImmutableArray<decimal?>` では、整数と `decimal` の等値の書き換えが `ArgumentException` になっていました。
 - **EF Core 版で、削除する行の代替キーを取る保存の後に、使い回す文脈へ破棄した接続を戻さなくなりました** — `UseSqlServer()` で構成し実行時に接続文字列を付けた文脈は、次に使うと失敗していました。
 - **EF Core 版で、`DateTimeOffset` の値のオフセットだけを変えた代替キーを書くようになりました** — 2 つの値は同じ瞬間なので変更なしとみなし、書かずに成功を返していました。

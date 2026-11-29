@@ -82,8 +82,8 @@ public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixtur
     protected override async Task<ServiceProvider> CreateProviderAsync()
     {
         Assert.SkipUnless(fixture.IsAvailable, fixture.UnavailableReason);
-        await fixture.ResetSchemaAsync(Ct);
-        await fixture.ExecuteAsync(Generated.Ddl, Ct);
+        // 行ごとに同じ DDL なので、前の行の表が残っていれば行を消すだけで済ませる（MySQL の表の作り直しは 1 行の時間の多くを占める）
+        await fixture.ResetToDdlAsync(Generated.Ddl, Ct);
 
         return Binding.CreateProvider(options =>
             options
