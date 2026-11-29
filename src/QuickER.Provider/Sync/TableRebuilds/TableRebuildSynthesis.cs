@@ -373,7 +373,8 @@ internal static class TableRebuildSynthesis
                         live,
                         newDef,
                         copyColumns,
-                        capabilities
+                        capabilities,
+                        context.ImportWarnings
                     ),
                     AuxiliaryObjects = auxiliaryObjects,
                     SourceItems = tableItems,

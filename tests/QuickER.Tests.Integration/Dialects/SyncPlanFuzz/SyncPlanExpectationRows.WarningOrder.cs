@@ -65,8 +65,8 @@ internal static partial class SyncPlanExpectationRows
                         )
                         .Excluded.Empty()
                 ),
-            // 一意制約の削除が外部キーを壊しうる警告は、同じ値（親の表・外部キーの名前）を重ねない。同じ外部キーを支えうる一意制約を
-            // 2 つ外しても、その外部キーの警告は 1 件（規則は削除ごとに返し、種別で重ね方を分ける AssessmentRules.Add が 1 件にする）
+            // 一意制約の削除が外部キーを壊しうる警告は、同じ外部キーについて重ねない。同じ外部キーを支えうる一意制約を
+            // 2 つ外しても、その外部キーの警告は 1 件（規則が外部キーの身元ごとに 1 件だけ返す。値では重ねない）
             Row(
                     "plan-warning-unique-drop-may-break-fk-named-once-for-two-dropped-uniques",
                     "同じ外部キーを支えうる一意制約を 2 つ外しても、外部キーを壊しうる警告はその外部キーにつき 1 件",

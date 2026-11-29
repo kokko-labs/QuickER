@@ -56,6 +56,16 @@ internal static class SyncPlanFuzzNotGenerated
                         + " の行 `plan-implicit-unique-drop-warns-for-fk-on-its-leading-columns-mysql-like` / `plan-implicit-fk-pk-change-onto-referenced-prefix-of-dropped-unique-rebuilds-fk-mysql-like`"
                 ),
                 NotGenerated.Accepted(
+                    "mysql-accepted-foreign-key-type-differences",
+                    "MySQL の、製品の宣言では並べられないが DB が受ける型の組（精度・スケールの違う小数どうし・char と varchar）の外部キー",
+                    "製品は宣言（AreForeignKeyCompatibleTypes）で並べられない組の外部キーの追加・作り直しを外して名指しし（docs/database.md の割り切り）、"
+                        + "MySQL は外部キーを張ったまま列の型を変える文を断る（1832）ので、計画にこの組の外部キーを付ける文が現れず、生成器の水準を足しても"
+                        + "静的な規則 R7・R8 に届かない。判定役の事実（この組を予言しない）は事実の表と、DB の答えを直接の問い合わせで照らす期待の行が受け持つ",
+                    "`SyncPlanFuzzOracleTests.RefusesForeignKeyTypes_FollowsMeasuredFacts`・"
+                        + Expectations
+                        + " の行 `realdb-fk-add-with-type-difference-accepted-by-mysql-is-named-and-commits`"
+                ),
+                NotGenerated.Accepted(
                     "oracle-kind-change-with-rows",
                     "Oracle の行のある列の型の種類の変更",
                     "Oracle は行のある列の型の種類を変えられない（ORA-01439）。生成器は変える列と揃える相手の値が全部 NULL か行 0 のときだけ種類を変える",
@@ -111,9 +121,12 @@ internal static class SyncPlanFuzzNotGenerated
                 ),
                 NotGenerated.Accepted(
                     "duplicate-unique-column-sets",
-                    "Oracle の同じ列集合の一意制約 2 つ・SQLite の同じ列集合の制約",
-                    "目標の図を DB が持てない形にしない（Oracle は ORA-02261 で断る）。製品に除外の分岐が無いことは製品の課題で、生成器の水準では埋まらない",
-                    NotGenerated.Unguarded
+                    "Oracle の同じ列の並びの一意制約 2 つ（ORA-02261）・SQLite の同じ列の並びの一意制約 2 つ（DB が 1 つの索引にまとめる）",
+                    "目標の図を DB が持てない形にしない（Oracle は ORA-02261 で断り、SQLite は 1 つの索引にまとめるので取り込むと 1 つになる）。"
+                        + "列の並びだけが違う双子は Oracle も持てる（実測：Oracle 23 は UNIQUE (a, b) と UNIQUE (b, a) を同じ表に作れた）ので宣言の外で、"
+                        + "SQLite の名前の無い並び違いの双子は期待の行 plan-uq-unnamed-twin-* が受ける",
+                    Expectations
+                        + " の行 `realdb-uq-unnamed-twin-same-order-is-imported-as-one-sqlite`"
                 ),
                 NotGenerated.Accepted(
                     "duplicate-unnamed-unique-constraints",

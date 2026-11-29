@@ -83,13 +83,13 @@ internal static class SyncPlanFuzzDimensions
                     Mutation,
                     MutationKinds
                         .Select(kind =>
-                            kind == "move pk"
+                            kind switch
+                            {
                                 // 主キーの移動は、SQLite の rowid の別名（入れた NULL を採番の値へ置き換える主キー）へ写す列を作る
                                 // （行の水準 null-data の主キーの移動は NULL を含む列へ移す＝移送の前のガードを通る）
-                                ? new Level(
+                                "move pk" => new Level(
                                     kind,
-                                    AxisMember.Property(
-                                        typeof(QuickER.Provider.SyncDialectCapabilities),
+                                    CapabilitySource(
                                         nameof(
                                             QuickER
                                                 .Provider
@@ -97,14 +97,45 @@ internal static class SyncPlanFuzzDimensions
                                                 .SingleColumnPrimaryKeyReplacesNull
                                         )
                                     )
-                                )
-                                : new Level(kind)
+                                ),
+                                // 型の変更は、外部キーを外し直さない方言の前寄せで、残す外部キーの相手の端との型の組を DB が必ず
+                                // 断るか（関数の宣言＝方言の固定の水準にできない）を読む
+                                "alter type" => new Level(
+                                    kind,
+                                    CapabilitySource(
+                                        nameof(
+                                            QuickER
+                                                .Provider
+                                                .SyncDialectCapabilities
+                                                .RefusesIncompatibleForeignKeyTypes
+                                        )
+                                    )
+                                ),
+                                // 一意制約の追加は、名前の重なりの判定で修飾の無い表のスキーマ（null の方言があり、方言の固定の
+                                // 水準にできない）を読む。別のスキーマの名前つきの制約の水準が、同じ名前の追加を作る
+                                "add unique" => new Level(
+                                    kind,
+                                    CapabilitySource(
+                                        nameof(
+                                            QuickER
+                                                .Provider
+                                                .SyncDialectCapabilities
+                                                .UnqualifiedTableSchema
+                                        )
+                                    )
+                                ),
+                                _ => new Level(kind),
+                            }
                         )
                         .ToList(),
                     "目標の図へ加えた変更の種類（種ごとに 1〜5 個）"
                 ),
             ]
         );
+
+    /// <summary>変更の種類の水準が読む方言の宣言（製品の型のプロパティ）</summary>
+    private static AxisMember CapabilitySource(string member) =>
+        AxisMember.Property(typeof(QuickER.Provider.SyncDialectCapabilities), member);
 
     /// <summary>網羅しない組の一覧（範囲は方言の名前）</summary>
     /// <remarks>

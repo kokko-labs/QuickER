@@ -80,6 +80,35 @@ public enum ForeignKeyColumnWidening
 }
 
 /// <summary>
+/// 計算列（生成列）を新しく主キーへ入れる変更を DB が受けるかの区分（2026-11-29 のコンテナ・実ファイルでの実測）。
+/// </summary>
+/// <remarks>
+/// 図は計算列の式と、永続か仮想かを持たない（取込は計算列の印 <see cref="Column.IsComputed"/> と NULL 許容だけを持ち帰る）。
+/// 断る方言では、計画がその主キーの変更を外して <see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/> で名指しする
+/// （<see cref="Sync.Selection.SelectionRules"/> の主キーの変更の規則）。
+/// </remarks>
+public enum ComputedColumnInPrimaryKey
+{
+    /// <summary>
+    /// どの計算列も主キーへ入れられる（PostgreSQL の STORED・Oracle の仮想列は NULL 許容でも、主キーの付与が列を NOT NULL にする）。
+    /// SQLite はテーブル再構築が生成列を普通の列として作り直す（式を落とすことを告げる）ので、この区分に置く。
+    /// </summary>
+    Accepted,
+
+    /// <summary>
+    /// NULL 許容の計算列を主キーへ入れられない（SQL Server の 8111。計算列は ALTER COLUMN で NOT NULL にできない＝4928）。
+    /// NOT NULL の計算列（永続化した NOT NULL・いちばん外側が ISNULL の非永続）は入れられる。
+    /// </summary>
+    RefusedWhenNullable,
+
+    /// <summary>
+    /// 計算列を主キーへ入れる変更をどれも断るとみなす（MySQL は仮想の生成列を主キーにできない＝3106。STORED は受けるが、図が見分けない
+    /// ので保守側に外す）。
+    /// </summary>
+    Refused,
+}
+
+/// <summary>
 /// DB 方言がスキーマ同期でどこまで表現できるかを宣言するケーパビリティ。
 /// </summary>
 /// <remarks>
@@ -289,6 +318,17 @@ public sealed partial record SyncDialectCapabilities
     /// </remarks>
     public required bool SupportsComputedColumnTypeChange { get; init; }
 
+    /// <summary>計算列（生成列）を新しく主キーへ入れる変更を DB が受けるか（区分は <see cref="Provider.ComputedColumnInPrimaryKey"/>）。</summary>
+    /// <remarks>
+    /// <see cref="Provider.ComputedColumnInPrimaryKey.Accepted"/> 以外の方言では、選んだ主キーの変更のうち、DB の今の主キーに無い計算列を
+    /// 新しい主キーへ入れ、その列を DB が断る（<see cref="Provider.ComputedColumnInPrimaryKey.Refused"/> はどの計算列も・
+    /// <see cref="Provider.ComputedColumnInPrimaryKey.RefusedWhenNullable"/> は NULL 許容の計算列）ものを、計画が外して
+    /// <see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/> で名指しする。外さないと、主キーの解除の後に付与が断られ、
+    /// 暗黙コミットの方言（MySQL）では主キーが消えたまま残る。主キーに入る計算列へは、どの方言でも NOT NULL 化の列の変更を足さない
+    /// （計算列は ALTER COLUMN で変えられない方言がある。受ける方言の主キーの付与は列を NOT NULL にする）。
+    /// </remarks>
+    public required ComputedColumnInPrimaryKey ComputedColumnInPrimaryKey { get; init; }
+
     /// <summary>主キーと同じ列集合の一意制約を作れるか（SQLite と Oracle は作れない）。</summary>
     /// <remarks>
     /// SQLite は主キーと同じ列集合の <c>UNIQUE</c> を冗長として索引を作らず、取り込んでも現れない（差分が永久に消えない）。
@@ -358,6 +398,42 @@ public sealed partial record SyncDialectCapabilities
     public required ForeignKeyColumnWidening ForeignKeyColumnWidening { get; init; }
 
     /// <summary>
+    /// 外部キーの両端の型の組（子の型・親の型。どちらも <see cref="NormalizeTypeNotation"/> を通した表記）のうち、
+    /// <see cref="AreForeignKeyCompatibleTypes"/> が並べられないとする組を、DB が必ず断るか（外部キーを張ったまま片方の端の列を変える文。
+    /// 外部キーの追加の判定には読まない）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="AreForeignKeyCompatibleTypes"/> は「真なら DB が必ず受け入れる」保守側なので、偽の組の一部を DB は受け入れる。この宣言は反対側の
+    /// 事実で、「真なら DB が必ず断る」。必ず断られる文の判定（<see cref="Sync.Assessment.Refusals.FindCertain"/>）の、列の変更で外部キーを外し直さない
+    /// 方言の型の判定が読む（判定は <see cref="RefusesForeignKeyTypes"/>）。偽の組を前寄せすると、DB が受ける列の変更が先頭で通り、断られる文が後ろに
+    /// 残る。
+    /// </para>
+    /// <para>出典はコンテナでの実測（外部キーの追加と、外部キーを張ったまま片方の端の型を変える文）。</para>
+    /// <list type="bullet">
+    /// <item>SQL Server（1778・1753）：並べられない組をどれも断る（列の変更で外部キーを外し直す方言なので、製品の計画ではこの宣言は読まれない）。</item>
+    /// <item>
+    /// MySQL（3780）：両端が char・varchar どうし（固定長と可変長の入れ替えを含む）の組は受ける。整数と小数・小数と整数・文字列と整数・
+    /// 浮動小数点数と小数・符号だけが違う整数は断る。精度・スケールの違う小数どうしは定義は作れるが、親と同じ値の子の行を断る（作る文も、
+    /// 作った後の挿入も）ので、断るとみなす（保守側）。測っていない系統は断るとみなす。
+    /// 列の変更で外部キーを外し直す方言なので、製品の計画ではこの宣言は読まれない。
+    /// </item>
+    /// <item>
+    /// PostgreSQL（42804）：数値と文字列の組・子が小数で親が整数・子が浮動小数点数で親が整数か小数を断る。文字列どうし（char・varchar・text）と、
+    /// 子が整数か小数で親が小数か浮動小数点数の組は受ける。配列の型は測っていないので断るとみなす。
+    /// </item>
+    /// <item>
+    /// Oracle（ORA-02267）：NUMBER の系統（FLOAT・REAL・DOUBLE PRECISION を含む）と文字列の組・固定長（CHAR / NCHAR）と可変長（VARCHAR / VARCHAR2 /
+    /// NVARCHAR2）の組を断る。NUMBER の系統どうしは精度・スケールを問わず受け、同じ系統の文字列（単位語の違い・CHAR と NCHAR・VARCHAR と VARCHAR2）も受ける。
+    /// N 付きと N の無い型の組は外部キーの追加では断るが、張ったまま列を変える文は受ける（この宣言は後者の事実なので断るとみなさない）。
+    /// </item>
+    /// <item>SQLite：外部キーの型を検査しないので、どの組も断らない。</item>
+    /// </list>
+    /// <para>測っていない型の系統の組（日時・バイト列など）は、断るとみなす（前寄せする側＝外した制約を残さない側）。</para>
+    /// </remarks>
+    public required Func<string, string, bool> RefusesIncompatibleForeignKeyTypes { get; init; }
+
+    /// <summary>
     /// 一意制約が、構成列の全部が NULL の行だけを検査の外に置き、一部が NULL の行は残りの列で比べるか（Oracle）。
     /// </summary>
     /// <remarks>
@@ -385,6 +461,19 @@ public sealed partial record SyncDialectCapabilities
     /// （差分の既定の選び方は追加を選び、削除を選ばない。名前を保って制約を別の表へ移した図をそのまま流すと、追加が名前の重なりで断られる）。
     /// </remarks>
     public required ConstraintNameScope ConstraintNameScope { get; init; }
+
+    /// <summary>
+    /// スキーマで修飾していない表名（<see cref="SchemaQualifiedName"/>）が属するスキーマの名前（SQL Server は <c>dbo</c>・PostgreSQL は
+    /// <c>public</c>）。<c>null</c> は、既定のスキーマの名前を図が持たない方言（Oracle＝接続のユーザー・MySQL＝接続のデータベース・SQLite）。
+    /// </summary>
+    /// <remarks>
+    /// 制約名の範囲（<see cref="ConstraintNameScope"/>）はどれもスキーマの中だけなので、<see cref="ConstraintNamesCollide"/> は 2 つの表の
+    /// スキーマが同じときだけ名前の重なりを数える（別のスキーマに同じ名前の一意制約・外部キーを持てることは 4 方言のコンテナで確認）。
+    /// 修飾の無い名前は、この名前のスキーマとみなす。<c>null</c> の方言では、修飾の無い名前をどのスキーマとも同じとみなし（接続先の
+    /// スキーマの名前を図が持たないので、重なりうる側に倒す）、修飾した名前どうしだけをスキーマの名前で比べる。
+    /// SQL Server の取込は <c>dbo</c> の表を修飾せずに、PostgreSQL の取込は <c>public</c> の表を修飾せずに図へ入れる。
+    /// </remarks>
+    public required string? UnqualifiedTableSchema { get; init; }
 
     /// <summary>
     /// 同じ定義（子の表・親の表・列の組の集合）の外部キーを、名前を変えて 2 本持てるか（Oracle は持てない＝ORA-02275）。
@@ -472,6 +561,18 @@ public sealed partial record SyncDialectCapabilities
             || ForeignKeyAllowsIntegerWidthDifference
                 && DiffersOnlyInIntegerWidth(normalizedLeft, normalizedRight);
     }
+
+    /// <summary>外部キーの両端の型の組（子の型・親の型）を、DB が必ず断るか</summary>
+    /// <remarks>
+    /// <see cref="AreForeignKeyCompatibleTypes"/> が並べられるとする組は断らない。並べられないとする組は、両側を <see cref="NormalizeTypeNotation"/>
+    /// に通して <see cref="RefusesIncompatibleForeignKeyTypes"/> で決める。
+    /// </remarks>
+    public bool RefusesForeignKeyTypes(string? childType, string? parentType) =>
+        !AreForeignKeyCompatibleTypes(childType, parentType)
+        && RefusesIncompatibleForeignKeyTypes(
+            NormalizeTypeNotation(childType ?? string.Empty),
+            NormalizeTypeNotation(parentType ?? string.Empty)
+        );
 
     /// <summary>2 つの型表記が、どちらも整数型か（幅が同じでも真）</summary>
     /// <remarks>
@@ -856,6 +957,9 @@ public sealed partial record SyncDialectCapabilities
     /// <param name="addedTable">足す制約の表（外部キーは子の表）</param>
     /// <param name="liveIsForeignKey">DB の制約が外部キーか（偽なら一意制約）</param>
     /// <param name="liveTable">DB の制約の表（外部キーは子の表）</param>
+    /// <remarks>
+    /// 範囲はどれもスキーマの中だけなので、2 つの表のスキーマが違えば重ならない（<see cref="InSameSchema"/>）。
+    /// </remarks>
     public bool ConstraintNamesCollide(
         bool addedIsForeignKey,
         string addedTable,
@@ -863,6 +967,11 @@ public sealed partial record SyncDialectCapabilities
         string liveTable
     )
     {
+        if (!InSameSchema(addedTable, liveTable))
+        {
+            return false;
+        }
+
         var sameTable = SchemaNames.AreSame(addedTable, liveTable);
 
         return ConstraintNameScope switch
@@ -874,6 +983,24 @@ public sealed partial record SyncDialectCapabilities
                 || addedIsForeignKey && liveIsForeignKey,
             _ => false,
         };
+    }
+
+    /// <summary>
+    /// 2 つの表が同じスキーマにあるか（スキーマの部分は <see cref="SchemaQualifiedName.Split"/>・比べ方は <see cref="SchemaNames"/> の規則）。
+    /// 修飾の無い名前は <see cref="UnqualifiedTableSchema"/> のスキーマで、それが <c>null</c> の方言ではどのスキーマとも同じ
+    /// </summary>
+    private bool InSameSchema(string first, string second)
+    {
+        var firstSchema =
+            SchemaQualifiedName.Split(SchemaNames.ToStoredForm(first)).Schema
+            ?? UnqualifiedTableSchema;
+        var secondSchema =
+            SchemaQualifiedName.Split(SchemaNames.ToStoredForm(second)).Schema
+            ?? UnqualifiedTableSchema;
+
+        return firstSchema is null
+            || secondSchema is null
+            || SchemaNames.AreSame(firstSchema, secondSchema);
     }
 
     /// <summary>この方言の DB で実際に効く <c>ON DELETE</c> の参照アクション</summary>

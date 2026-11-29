@@ -676,6 +676,12 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
                 Strings.SchemaSync_ExecuteConfirmTableRebuildBlockedByExternalDefinition,
                 BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
+            // DB が主キーへ入れられない計算列を新しい主キーへ入れる主キーの変更は、付与が断られるので計画から外した（SQL Server の NULL 許容の
+            // 計算列・MySQL の計算列。Detail は計算列の名前）
+            SyncPlanWarningKind.PrimaryKeyOnComputedColumn => string.Format(
+                Strings.SchemaSync_ExecuteConfirmPrimaryKeyOnComputedColumn,
+                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
+            ),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };
 

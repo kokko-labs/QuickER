@@ -17,6 +17,46 @@ internal static class PlanFacts
         kind is SchemaDiffKind.DropColumn or SchemaDiffKind.AddColumn or SchemaDiffKind.DropTable;
 
     /// <summary>
+    /// 表 1 つの同期後の列の名前の並び（live の列の並びから選んだ列の削除を除き、選んだ列の追加を末尾へ足す。live に残る列と同じ名前の
+    /// 追加は足さない。名前は <see cref="SchemaNames"/> の規則で比べる）
+    /// </summary>
+    /// <param name="live">DB の今の表</param>
+    /// <param name="tableItems">その表の選んだ項目（ほかの種類の項目は読まない）</param>
+    /// <remarks>
+    /// 列順の同期の実効の並び（<c>ColumnReorders</c>）・列の名前の集合が変わる表の同期後の列名（<see cref="PostSyncSchema.ChangedTableColumnNames"/>）・
+    /// 列が残らない表の判定（<c>SelectionRules.ExcludeDropsLeavingNoColumns</c>）が共有する。
+    /// </remarks>
+    internal static List<string> PostSyncColumnNames(
+        Entity live,
+        IEnumerable<SchemaDiffItem> tableItems
+    )
+    {
+        var items = tableItems.ToList();
+        var dropped = items
+            .Where(i => i.Kind == SchemaDiffKind.DropColumn && i.ColumnName is not null)
+            .Select(i => i.ColumnName!)
+            .ToHashSet(SchemaNames.Comparer);
+        var columns = live
+            .Columns.Select(c => c.Name)
+            .Where(name => !dropped.Contains(name))
+            .ToList();
+
+        foreach (
+            var added in items
+                .Where(i => i.Kind == SchemaDiffKind.AddColumn)
+                .Select(i => i.Column?.Name ?? i.ColumnName)
+        )
+        {
+            if (added is not null && !columns.Any(c => SchemaNames.AreSame(c, added)))
+            {
+                columns.Add(added);
+            }
+        }
+
+        return columns;
+    }
+
+    /// <summary>
     /// 列集合が live のキー（主キー・一意制約）の列集合を含み、その列がどれも live にあって型を変えないか（含む列集合の値の組は、
     /// 含まれる側が一意なので一意）
     /// </summary>
@@ -26,8 +66,9 @@ internal static class PlanFacts
     /// <param name="typeDecidingColumns">この同期で型が決まる列（<see cref="PostSyncSchema.TypeDecidingColumns"/>）</param>
     /// <param name="excludeAllNullableUniques">
     /// 構成列が全部 NULL 許容の live の一意制約を証拠に使わないか（一意制約の追加で、方言が一部が NULL の行を比べる＝
-    /// <see cref="SyncDialectCapabilities.UniqueConstraintComparesPartiallyNullKeys"/> のとき。主キーの付与は新しい主キーの列を先に NOT NULL に
-    /// するので偽）
+    /// <see cref="SyncDialectCapabilities.UniqueConstraintComparesPartiallyNullKeys"/> のとき。主キーの付与は
+    /// <see cref="PrimaryKeyHoldsInLiveRows"/> から偽で呼ぶ＝新しい主キーの列のうち計算列でない列は付与の手前で NOT NULL にし、NULL 許容の
+    /// 計算列はその関数が別に数える）
     /// </param>
     /// <remarks>
     /// 一部が NULL の行を比べる方言（Oracle）は、全部が NULL の行だけを検査の外に置く。構成列が全部 NULL 許容の一意制約の下には、
@@ -72,6 +113,47 @@ internal static class PlanFacts
 
         return keys.Any(key => key.Count > 0 && key.All(set.Contains));
     }
+
+    /// <summary>
+    /// 主キーを付ける文が既存の行で断られないと証明できるか（新しい主キーの列に DB で NULL 許容の計算列が無く、列集合が DB の今のキーの
+    /// 列集合を含む＝<see cref="HoldsInLiveRows"/>）
+    /// </summary>
+    /// <param name="liveTable">live の表（無ければ証明できない）</param>
+    /// <param name="table">保存する形の表名</param>
+    /// <param name="columns">新しい主キーの構成列</param>
+    /// <param name="typeDecidingColumns">この同期で型が決まる列（<see cref="PostSyncSchema.TypeDecidingColumns"/>）</param>
+    /// <remarks>
+    /// <para>
+    /// 新しい主キーの列のうち DB で NULL 許容の普通の列は、計画が付与の手前で NOT NULL にする
+    /// （<see cref="Selection.PostSyncDifferenceItems.InjectPrimaryKeyNotNullChanges"/>）。NULL の行があればその文が先に断られて名指しされるので、
+    /// 一意の証明は全部が NULL 許容の一意制約も証拠に使う（<c>excludeAllNullableUniques</c> は偽）。
+    /// </para>
+    /// <para>
+    /// DB の計算列の NULL 許容を変える文は計画に無い（差分の計算列の項目は NULL 許容を運ばず、主キーの NOT NULL 化も計算列には足さない）。
+    /// DB で NULL 許容の計算列を入れる付与は、その列が NULL の行で付与そのものが断られうる（計算列を主キーへ入れられる Oracle の仮想列・
+    /// PostgreSQL の STORED の生成列）ので、DB の今のキーで一意と言えても証明しない。NOT NULL の計算列と、DB の今の主キーに入っている計算列
+    /// （<see cref="ColumnNullability.AllowsNull"/> が偽）は数えない。
+    /// </para>
+    /// </remarks>
+    internal static bool PrimaryKeyHoldsInLiveRows(
+        Entity? liveTable,
+        string table,
+        IReadOnlyList<string> columns,
+        IReadOnlyDictionary<ColumnId, string> typeDecidingColumns
+    ) =>
+        liveTable is not null
+        && !liveTable.Columns.Any(l =>
+            l.IsComputed
+            && ColumnNullability.AllowsNull(l)
+            && columns.Any(c => SchemaNames.AreSame(l.Name, c))
+        )
+        && HoldsInLiveRows(
+            liveTable,
+            table,
+            columns,
+            typeDecidingColumns,
+            excludeAllNullableUniques: false
+        );
 
     /// <summary>この主キー変更項目が新しい主キー列を持つか（＝付与フェーズを要するか）</summary>
     internal static bool HasNewPrimaryKeyColumns(SchemaDiffItem item) =>

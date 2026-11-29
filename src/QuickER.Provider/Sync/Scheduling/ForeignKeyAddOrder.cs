@@ -17,11 +17,19 @@ namespace QuickER.Provider.Sync.Scheduling;
 /// 後ろに制約の文が無いので、断られうる文ほど後ろへ回す。
 /// </para>
 /// <list type="number">
-/// <item>そのまま付け直す文（同じ計画が外す外部キーと、子の表・名前・列の組の集合・参照アクションが同じ）。</item>
-/// <item>定義を変えて付け直す文（同じ計画が外す外部キーと、子の表・名前が同じで、列の組の集合か参照アクションが違う）。</item>
+/// <item>そのまま付け直す文（同じ計画が外す外部キーと、子の表・名前・親の表・列の組の集合・参照アクションが同じ）。</item>
+/// <item>参照アクションだけを変えて付け直す文（同じ計画が外す外部キーと、子の表・名前・親の表・列の組の集合が同じで、参照アクションが違う）。</item>
+/// <item>
+/// 親の表か列の組を変えて付け直す文（同じ計画が外す外部キーと、子の表・名前が同じで、親の表か列の組の集合が違う）。新しい親・新しい列の組に
+/// 無い値の行で断られうる。
+/// </item>
 /// <item>新しい外部キーを付ける文。</item>
 /// <item>参照先の列が同期後の主キーとも一意制約とも列の集合で一致しない文（候補キーを証明できない）。</item>
 /// </list>
+/// <para>
+/// 参照アクションだけの作り直しをそのまま付け直す文と同じ順位にしないのは、定義で断られる形があるため（SQL Server の NOT NULL の子の列への
+/// SET NULL・既定値の無い NOT NULL の子の列への SET DEFAULT）。親の表か列の組を変える作り直しより前に置くのは、行のデータでは断られないため。
+/// </para>
 /// <para>
 /// 外す文と組む名前は、文の値から求めた実効名（<see cref="ForeignKeyStepNames"/>。外す文のリレーションは組み立ての途中の文が持つ
 /// DB の外部キーのリレーション）。列の組は並びを見ずに対応の集合で比べる。DB の今の図が無ければ並べない。
@@ -66,14 +74,15 @@ internal static class ForeignKeyAddOrder
 
         return [.. steps.Select(s => s.Step is AddForeignKeyStep ? ordered.Dequeue() : s)];
 
-        // 断られうる順（0＝そのまま付け直す・1＝定義を変えて付け直す・2＝新しい外部キー・3＝証明できない）
+        // 断られうる順（0＝そのまま付け直す・1＝参照アクションだけを変えて付け直す・2＝親の表か列の組を変えて付け直す・
+        // 3＝新しい外部キー・4＝証明できない）
         int Risk(ScheduledStep scheduled)
         {
             var add = (AddForeignKeyStep)scheduled.Step;
 
             if (!IsProven(add))
             {
-                return 3;
+                return 4;
             }
 
             var child = SchemaNames.ToStoredForm(add.ChildTable);
@@ -85,16 +94,15 @@ internal static class ForeignKeyAddOrder
 
             if (drop.Step is null)
             {
+                return 3;
+            }
+
+            if (!ForeignKeyStepDefinitions.HaveSameParentAndPairs(drop.Step, add))
+            {
                 return 2;
             }
 
-            return
-                PlanIdentity.ForeignKeyPairSet(drop.Step.ColumnPairs)
-                    == PlanIdentity.ForeignKeyPairSet(add.ColumnPairs)
-                && drop.Step.OnDelete == add.OnDelete
-                && drop.Step.OnUpdate == add.OnUpdate
-                ? 0
-                : 1;
+            return drop.Step.OnDelete == add.OnDelete && drop.Step.OnUpdate == add.OnUpdate ? 0 : 1;
         }
 
         // 参照先の列が同期後の主キーか一意制約と列の集合で一致するか（参照先の表の主キーが分からない・列の組が無い文は証明済み）

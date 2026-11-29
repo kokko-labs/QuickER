@@ -258,9 +258,9 @@ internal static class PlanSelection
     /// </para>
     /// <para>
     /// 残りの除外は、この順で何も外れなくなるまで繰り返す：名前の重なる表の追加
-    /// （<see cref="SelectionRules.ExcludeTablesWithCollidingConstraintNames"/>）・DB のビュー・トリガー・索引を壊す変更
-    /// （<see cref="SelectionRules.ExcludeChangesBreakingLiveDependents"/>）・選んでいない変更を前提にする項目
-    /// （<see cref="SelectionRules.ExcludeItemsRequiringUnselected"/>）・同期後に列が 1 本も残らない表の列の削除
+    /// （<see cref="SelectionRules.ExcludeTablesWithCollidingConstraintNames"/>）・選んでいない変更を前提にする項目
+    /// （<see cref="SelectionRules.ExcludeItemsRequiringUnselected"/>）・DB のビュー・トリガー・索引を壊す変更
+    /// （<see cref="SelectionRules.ExcludeChangesBreakingLiveDependents"/>）・同期後に列が 1 本も残らない表の列の削除
     /// （<see cref="SelectionRules.ExcludeDropsLeavingNoColumns"/>。依存の除外の後の項目で数えるので、外れた項目は列の追加にも削除にも数えない）・
     /// 作り直さない表を作り直す項目（取込が捨てた物のある表＝<see cref="SelectionRules.ExcludeRebuildsLosingImportDiscardedContent"/>、
     /// DB の外の物で作り直せない表＝<see cref="SelectionRules.ExcludeRebuildsBlockedByExternalDefinition"/>。再構築の方言だけ）・同期後に両端の型が
@@ -274,8 +274,9 @@ internal static class PlanSelection
     /// 数える。その項目自身が別の除外で外されると、判定が古くなる（主キーの変更を選ばない主キーの列の削除・列が残らない表の
     /// 列の削除・作り直さない表の主キーの変更・型の食い違う外部キーの作り直し）。1 回で止めると、外された削除の制約が残るのに
     /// その名前と重なる追加が、外された主キーの変更を前提にする外部キーの追加が、外されずに DB で断られる。ビューの判定は、
-    /// 外した列の追加を前提にする項目を同じ周の依存の除外が外せるよう、その前に置く（依存の除外が列の追加だけを外すと残った
-    /// 列の削除がビューを読めなくしうるので、次の周でもう一度試す）。
+    /// 依存の除外の後に置く（作り直す表を、同じ周の依存の除外が外す項目＝選んでいない表への外部キー・選んでいない列への主キーの
+    /// 変更を除いた並びで決める。前に置くと、最終の計画が作り直さない表を作り直しの形で試し、列の追加を偽の警告つきで外したまま残す）。
+    /// ビューの判定が外した列の追加を前提にする項目は、次の周の依存の除外が外す。
     /// </para>
     /// <para>
     /// 繰り返しは必ず止まる：周ごとに少なくとも 1 つの選んだ項目を外したときだけ次の周へ進み、外すほど残る制約と足りない前提は

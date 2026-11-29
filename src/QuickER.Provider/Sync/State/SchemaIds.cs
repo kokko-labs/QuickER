@@ -45,36 +45,48 @@ internal sealed record ForeignKeyPairId(ColumnId Child, ColumnId Parent)
     ) => new(ColumnId.Of(childTable, childColumn), ColumnId.Of(parentTable, parentColumn));
 }
 
-/// <summary>同期計画が DB の一意制約を照合する識別（表・DB の名前・列集合）</summary>
+/// <summary>同期計画が DB の一意制約を照合する識別（表・DB の名前・構成列）</summary>
 /// <remarks>
 /// <para>等値は次の 3 つの成分の序数一致で決まる。</para>
 /// <list type="bullet">
 /// <item>表：<see cref="SchemaNames.Key"/> で畳んだ表の名前</item>
 /// <item>名前：<see cref="SchemaNames.Key"/> で畳んだ制約の名前。名前の無い制約（<c>null</c>）は空文字列として持つので、
 /// <c>null</c>・空文字列・空白だけの名前は互いに等しい</item>
-/// <item>列集合：<see cref="UniqueConstraintNaming.ColumnSetSignature"/> の署名（列の名前を畳んで並べ替えたもの＝列の並びを
-/// 見ず、同じ名前の列の重なりは数える）</item>
+/// <item>構成列：名前のある制約は <see cref="UniqueConstraintNaming.ColumnSetSignature"/> の署名（列の名前を畳んで並べ替えたもの＝
+/// 列の並びを見ず、同じ名前の列の重なりは数える）。名前の無い制約は、列の名前を畳んで宣言の並びのまま
+/// <see cref="SignatureText.Part"/> でつないだ署名（列の並びを見る）</item>
 /// </list>
+/// <para>
+/// 名前の無い制約は名前で見分けられないので、列の並びで見分ける。列の並びだけが違う名前の無い一意制約（SQLite の
+/// <c>UNIQUE (a, b)</c> と <c>UNIQUE (b, a)</c>）は DB では別々の索引で、片方を外す項目がもう片方まで外したことにならない。
+/// 同じ並びの名前の無い一意制約は SQLite が 1 つの索引にまとめるので、取込の結果には 2 つ現れない。
+/// </para>
 /// </remarks>
 /// <param name="Table">畳んだ表の名前</param>
 /// <param name="Name">畳んだ制約の名前（名前の無い制約は空文字列）</param>
-/// <param name="ColumnSet">列集合の署名</param>
-internal sealed record UniqueConstraintId(string Table, string Name, string ColumnSet)
+/// <param name="Columns">構成列の署名（名前のある制約は列集合、名前の無い制約は列の並び）</param>
+internal sealed record UniqueConstraintId(string Table, string Name, string Columns)
 {
     /// <summary>表・制約の名前・構成列から識別を作る</summary>
     /// <param name="table">表の名前</param>
     /// <param name="name">DB の名前（名前の無い制約は <c>null</c>）</param>
-    /// <param name="columnNames">構成列（並びは見ない）</param>
-    public static UniqueConstraintId Of(
-        string table,
-        string? name,
-        IEnumerable<string> columnNames
-    ) =>
-        new(
+    /// <param name="columnNames">構成列（宣言の並び。名前のある制約では並びを見ない）</param>
+    public static UniqueConstraintId Of(string table, string? name, IEnumerable<string> columnNames)
+    {
+        var key = name is null ? string.Empty : SchemaNames.Key(name);
+
+        return new(
             SchemaNames.Key(table),
-            name is null ? string.Empty : SchemaNames.Key(name),
-            UniqueConstraintNaming.ColumnSetSignature(columnNames)
+            key,
+            key.Length == 0
+                ? ColumnListSignature(columnNames)
+                : UniqueConstraintNaming.ColumnSetSignature(columnNames)
         );
+    }
+
+    /// <summary>列の名前を畳み、宣言の並びのまま <see cref="SignatureText.Part"/> でつないだ署名</summary>
+    private static string ColumnListSignature(IEnumerable<string> columnNames) =>
+        string.Concat(columnNames.Select(SchemaNames.Key).Select(SignatureText.Part));
 }
 
 /// <summary>同期計画が外部キーを照合する識別（子の表・親の表・列ペアの並び・実効名・参照アクション）</summary>

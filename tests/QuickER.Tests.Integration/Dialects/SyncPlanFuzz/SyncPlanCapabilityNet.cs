@@ -22,7 +22,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// ケースは、網の種 1 つ（同期計画の総当たりと同じ生成器・同じ番号の種）と、その種が目標の図へ加えた変更 1 つの組。
 /// <b>網の種 N と実 DB の総当たりの種 N は別のケース</b>：実 DB は取り込んだ図（表・制約の並びが DB の返す順）の並びで変更の乱数を
 /// 引くので、生成器が作った図の並びで引く網とは変更が変わる（種の番号を書くときは「網の種」「実 DB の種」を添える）。因子は総当たりと同じ
-/// 差分の選び方・変更の種類に、方言の能力（<see cref="SyncDialectCapabilities"/> のうち同期計画の形を変える 28 項目）を足したもの。
+/// 差分の選び方・変更の種類に、方言の能力（<see cref="SyncDialectCapabilities"/> のうち同期計画の形を変える 29 項目）を足したもの。
 /// </para>
 /// <para>
 /// 能力は方言ごとに固定の値なので、派生ごとの固定の水準（<c>fixedLevels</c>）として数える。固定の水準はここに書き下ろした表
@@ -66,6 +66,7 @@ internal static class SyncPlanCapabilityNetDimensions
         nameof(SyncDialectCapabilities.AllowsDuplicateForeignKeyDefinitions),
         nameof(SyncDialectCapabilities.SupportsOnUpdateAction),
         nameof(SyncDialectCapabilities.SupportsSetDefaultAction),
+        nameof(SyncDialectCapabilities.ComputedColumnInPrimaryKey),
     ];
 
     /// <summary>
@@ -114,6 +115,10 @@ internal static class SyncPlanCapabilityNetDimensions
         ("AllowsDuplicateForeignKeyDefinitions", ["True", "True", "True", "False", "True"]),
         ("SupportsOnUpdateAction", ["True", "True", "True", "False", "True"]),
         ("SupportsSetDefaultAction", ["True", "True", "False", "False", "True"]),
+        (
+            "ComputedColumnInPrimaryKey",
+            ["RefusedWhenNullable", "Accepted", "Refused", "Accepted", "Accepted"]
+        ),
     ];
 
     private static readonly string[] DeclaredDialects =
@@ -227,6 +232,10 @@ internal static class SyncPlanCapabilityNetDimensions
                                 .ToList(),
                         nameof(SyncDialectCapabilities.ForeignKeyColumnWidening) =>
                             Enum.GetValues<ForeignKeyColumnWidening>()
+                                .Select(value => new Level(value.ToString()))
+                                .ToList(),
+                        nameof(SyncDialectCapabilities.ComputedColumnInPrimaryKey) =>
+                            Enum.GetValues<ComputedColumnInPrimaryKey>()
                                 .Select(value => new Level(value.ToString()))
                                 .ToList(),
                         _ => [new Level("True"), new Level("False")],
@@ -467,6 +476,10 @@ internal static class SyncPlanCapabilityNetKnownFailures
         //
         // 3 回目の効果測定の直し残し（分岐の軸の台帳の項目 pa1・pe1・pe3）は、区切り c で形の行の水準に結んでから製品を直して
         // 一覧から消した（台帳は結び済み・修正済み）。指摘のセルの行は回帰の網として残る
+        //
+        // 4 回目の効果測定の直し残し（台帳の項目 m4-pd1・m4-pe2）も、形の行の水準に結んでから製品を直して一覧から消した（台帳は結び済み・
+        // 修正済み）。指摘のセルの行（形の行の必ず含む行 m4-pd1-reorder-retarget-parent・m4-pe2-divergent-ends-decimal-precision）は
+        // 回帰の網として残る
     ];
 
     /// <summary>一覧</summary>
@@ -1656,7 +1669,9 @@ internal static class SyncPlanCapabilityNetRunner
             .Order(StringComparer.Ordinal)
             .ToList();
         var actualUniques = end
-            .UniqueConstraints.Select(u => $"{SchemaNames.Key(u.Table)} {u.Id.ColumnSet}")
+            .UniqueConstraints.Select(u =>
+                $"{SchemaNames.Key(u.Table)} {UniqueConstraintNaming.ColumnSetSignature(u.Columns)}"
+            )
             .Order(StringComparer.Ordinal)
             .ToList();
 
@@ -2162,9 +2177,10 @@ internal static class SyncPlanCapabilityNetRunner
     /// <summary>
     /// 実 DB では DDL の後に SQL で足す計算列（<see cref="FuzzLiveSchema.ComputedColumnStatements"/>）を、取込の結果と同じく
     /// DB 側の図の列にする（NULL を許す計算列。式は図に載らない）。同じ文で足す普通の列（<see cref="FuzzLiveSchema.StatementColumns"/>＝
-    /// 取込が外部キーを捨てる列）も、取込の結果と同じく NULL を許す普通の列にする（文の順＝列の情報を足した順）
+    /// 取込が外部キーを捨てる列）も、取込の結果と同じく NULL を許す普通の列にする（文の順＝列の情報を足した順）。種の指紋の要約
+    /// （<c>EngineFingerprintDriftTests.SyncPlanSummary</c>）も同じ図で目標の図の変更を引く
     /// </summary>
-    private static void AddComputedColumns(FuzzLiveSchema live, SyncPlanFuzzDialect dialect)
+    internal static void AddComputedColumns(FuzzLiveSchema live, SyncPlanFuzzDialect dialect)
     {
         var statementColumns = live
             .StatementColumns.Select(c => FuzzLiveSchema.Key(c.Table, c.Column))
@@ -2337,7 +2353,7 @@ public abstract class SyncPlanCapabilityNetTestsBase
                 caseFoldSeeds += caseFold ? 1 : 0;
                 var outcome = RunGuarded(
                     dialect,
-                    SyncPlanFuzzGenerator.ForSeed(seed, dialect),
+                    SyncPlanFuzzGenerator.ForSeed(seed, dialect, realDatabase: false),
                     new FuzzSeedOutcome { Seed = seed, Dialect = dialect.Name },
                     caseFold
                 );

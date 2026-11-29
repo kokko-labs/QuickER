@@ -54,6 +54,12 @@ public sealed class BranchAxisLedgerChecksTests
     private static DeclarationCheck Check(bool reads = false, RowRef? witness = null) =>
         new("Caps.Flag", "真の方言と偽の方言で計画が変わる", reads, witness);
 
+    private static LevelReason DeclarationPending() =>
+        LevelReason.Pending(
+            Slice,
+            "宣言の値が見ていない式の性質を後の区切りで確かめる（自己検査）"
+        );
+
     private static AxisAnswer Decl(params DeclarationCheck[] checks) =>
         AxisAnswer.Range("decl", checks.Length > 0 ? checks : [Check()]);
 
@@ -383,6 +389,76 @@ public sealed class BranchAxisLedgerChecksTests
             ],
             "「型.メンバー」の形でない"
         ),
+        // ---- 宣言の点検の Pending（宣言の値が見ていない性質を後の区切りで確かめる） ----
+        ["declaration-pending-valid"] = (
+            [
+                Fixed(
+                    answers:
+                    [
+                        Decl(Check() with { Pendings = [DeclarationPending()] }),
+                        AxisAnswer.Irrelevant("data", Reason),
+                    ]
+                ),
+            ],
+            null
+        ),
+        ["declaration-pending-without-slice"] = (
+            [
+                Fixed(
+                    answers:
+                    [
+                        Decl(
+                            Check() with
+                            {
+                                Pendings =
+                                [
+                                    new(
+                                        LevelReasonKind.Pending,
+                                        "宣言の値が見ていない式の性質（自己検査）"
+                                    ),
+                                ],
+                            }
+                        ),
+                        AxisAnswer.Irrelevant("data", Reason),
+                    ]
+                ),
+            ],
+            "Caps.Flag の点検の Pending: Pending に後の区切りの名前が無い"
+        ),
+        ["declaration-pending-reason-empty"] = (
+            [
+                Fixed(
+                    answers:
+                    [
+                        Decl(Check() with { Pendings = [LevelReason.Pending(Slice, " ")] }),
+                        AxisAnswer.Irrelevant("data", Reason),
+                    ]
+                ),
+            ],
+            "Caps.Flag の点検の Pending: 理由が具体的でない"
+        ),
+        ["declaration-pending-accepted"] = (
+            [
+                Fixed(
+                    answers:
+                    [
+                        Decl(
+                            Check() with
+                            {
+                                Pendings =
+                                [
+                                    LevelReason.Accepted(
+                                        "宣言の値が見ていない式の性質は関係しない（自己検査）"
+                                    ),
+                                ],
+                            }
+                        ),
+                        AxisAnswer.Irrelevant("data", Reason),
+                    ]
+                ),
+            ],
+            "Caps.Flag の点検の Pending が Pending でない"
+        ),
         // ---- 答えだけの項目（受け入れ 4） ----
         ["answer-only-valid"] = ([AnswerOnly()], null),
         ["answer-only-without-range"] = (
@@ -584,6 +660,35 @@ public sealed class BranchAxisLedgerChecksTests
             .Select(pending => (pending.Item, pending.Axis, pending.Level, pending.Slice))
             .Should()
             .Equal((null, "data", "c", Slice), ("item", "data", "c", Slice));
+    }
+
+    [Fact(
+        DisplayName = "[台帳] Pending の一覧は宣言の点検の Pending も、水準の欄を宣言のメンバーにして区切りの名前つきで並べる"
+    )]
+    public void Pendings_ListDeclarationCheckPendings()
+    {
+        var pendings = BranchAxisLedgerChecks.Pendings(
+            [
+                Fixed(
+                    answers:
+                    [
+                        Decl(Check() with { Pendings = [DeclarationPending()] }),
+                        AxisAnswer.Irrelevant("data", Reason),
+                    ]
+                ),
+            ],
+            Areas
+        );
+
+        pendings
+            .Where(pending => pending.Item is not null)
+            .Select(pending => (pending.Item, pending.Axis, pending.Level, pending.Slice))
+            .Should()
+            .Equal(("item", "decl", "Caps.Flag", Slice));
+        pendings
+            .Single(pending => pending.Item is not null)
+            .Reason.Should()
+            .Be(DeclarationPending().Reason);
     }
 
     [Fact(

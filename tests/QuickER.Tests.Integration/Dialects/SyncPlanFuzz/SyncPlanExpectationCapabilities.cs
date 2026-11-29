@@ -113,6 +113,14 @@ internal static class SyncPlanExpectationCapabilities
     public const string NeutralNonTransactional = "Neutral-NonTransactional";
 
     /// <summary>
+    /// <see cref="NeutralNonTransactional"/> で、外部キーの両端の型の組を向きつきで断るもの（子が decimal で親が bigint の組だけを DB が必ず断る＝
+    /// <see cref="SyncDialectCapabilities.RefusesIncompatibleForeignKeyTypes"/>）。近い実方言は Oracle（実方言の宣言は向きを持たない＝PostgreSQL は向きを
+    /// 持つがトランザクションの方言なので前寄せしない）。前寄せの型の判定が子の型と親の型の向きで宣言を読むことを見る行が使う
+    /// </summary>
+    public const string NeutralNonTransactionalDirectedForeignKeyTypes =
+        "Neutral-NonTransactional-DirectedFkTypes";
+
+    /// <summary>
     /// ON UPDATE と ON DELETE SET DEFAULT を持たない <see cref="Neutral"/>（Oracle の参照アクションの宣言を模したもの）。
     /// 近い実方言は Oracle で、違う宣言は ChecksDefaultOnColumnTypeChange（偽）・SupportsUniqueConstraintOnPrimaryKey（真）・
     /// ReferencedKeyRequiresSameColumnOrder（真）・ForeignKeyAllowsStringLengthDifference（偽）・TransactionalDdl（真）・
@@ -199,6 +207,13 @@ internal static class SyncPlanExpectationCapabilities
         {
             TransactionalDdl = false,
         },
+        [NeutralNonTransactionalDirectedForeignKeyTypes] = TestDialectCapabilities.Neutral with
+        {
+            TransactionalDdl = false,
+            RefusesIncompatibleForeignKeyTypes = static (child, parent) =>
+                child.StartsWith("decimal", StringComparison.OrdinalIgnoreCase)
+                && parent.StartsWith("bigint", StringComparison.OrdinalIgnoreCase),
+        },
         [NeutralWithoutOnUpdateAndSetDefault] = TestDialectCapabilities.Neutral with
         {
             SupportsOnUpdateAction = false,
@@ -239,6 +254,7 @@ internal static class SyncPlanExpectationCapabilities
             [NonTransactionalOrdered] = DialectNames.MySql,
             [NonTransactionalUnordered] = DialectNames.MySql,
             [NeutralNonTransactional] = DialectNames.Oracle,
+            [NeutralNonTransactionalDirectedForeignKeyTypes] = DialectNames.Oracle,
             [NeutralWithoutOnUpdateAndSetDefault] = DialectNames.Oracle,
         };
 

@@ -18,7 +18,7 @@ namespace QuickER.Provider.Sync.Assessment;
 /// <para>
 /// 制約 1 つと事実で決まる述語は、選択と評価の規則と共有する（<see cref="PlanFacts.CanSupportForeignKey"/>・
 /// <see cref="PlanFacts.HasPostSyncTypeMismatch"/>・<see cref="PlanFacts.UsesSetNull"/>・<see cref="PlanFacts.ColumnTypeOf"/>・
-/// <see cref="PlanFacts.HoldsInLiveRows"/>）。
+/// <see cref="PlanFacts.HoldsInLiveRows"/>・<see cref="PlanFacts.PrimaryKeyHoldsInLiveRows"/>）。
 /// </para>
 /// </remarks>
 internal static class Refusals
@@ -44,7 +44,9 @@ internal static class Refusals
     /// <item>
     /// 列の型の変更（この同期で型が決まる列の、列を変える文）：列の変更で外部キーを外し直す方言
     /// （<see cref="SyncDialectCapabilities.AlterColumnRequiresForeignKeyRebuild"/>）は、その列を端に持つ残す外部キーの両端が同期後に
-    /// 食い違う。ほかの方言は、その列を含む組の相手の端の DB の今の型と、その列の新しい型が並べられない。
+    /// 食い違う。ほかの方言は、その列を含む組の相手の端の DB の今の型と、その列の新しい型の組を DB が必ず断る
+    /// （<see cref="SyncDialectCapabilities.RefusesForeignKeyTypes"/>。並べられないと宣言する組でも DB が受けるもの＝Oracle・PostgreSQL の小数の精度の
+    /// 違いなどは数えない）。
     /// </item>
     /// <item>
     /// 2 が当たらない列を変える文で、SET NULL の子の列を NOT NULL にできない方言
@@ -53,7 +55,7 @@ internal static class Refusals
     /// </item>
     /// <item>
     /// 上のどれも無く、列の変更で外部キーを外し直さない方言のときだけ：両端の変更の組（どちらも型が決まる列を変える 2 つの文で、新しい型
-    /// どうしが並べられず、残す外部キーの組の両端がその 2 列。並びの順で最初の組）。移すのはその 2 文を並びの順。
+    /// どうしの組を DB が必ず断り、残す外部キーの組の両端がその 2 列。並びの順で最初の組）。移すのはその 2 文を並びの順。
     /// </item>
     /// </list>
     /// <para>付け直すか：同じ表・同じ名前の一意制約を付ける文（主キーは同じ表の主キーを付ける文）が並びのどこかに在るか。名前の無い削除は付け直さない。</para>
@@ -244,10 +246,15 @@ internal static class Refusals
                         : retained.Any(fk =>
                             OtherEnds(fk, column)
                                 .Any(other =>
-                                    !capabilities.AreForeignKeyCompatibleTypes(
-                                        newType,
-                                        other.LiveType
-                                    )
+                                    other.IsParent
+                                        ? capabilities.RefusesForeignKeyTypes(
+                                            newType,
+                                            other.LiveType
+                                        )
+                                        : capabilities.RefusesForeignKeyTypes(
+                                            other.LiveType,
+                                            newType
+                                        )
                                 )
                         )
                 )
@@ -307,10 +314,22 @@ internal static class Refusals
                 {
                     if (
                         typeDecidingColumns.TryGetValue(alters[second].Column, out var secondType)
-                        && !capabilities.AreForeignKeyCompatibleTypes(firstType, secondType)
                         && retained.Any(fk =>
                             OtherEnds(fk, alters[first].Column)
-                                .Any(other => other.Column == alters[second].Column)
+                                .Any(other =>
+                                    other.Column == alters[second].Column
+                                    && (
+                                        other.IsParent
+                                            ? capabilities.RefusesForeignKeyTypes(
+                                                firstType,
+                                                secondType
+                                            )
+                                            : capabilities.RefusesForeignKeyTypes(
+                                                secondType,
+                                                firstType
+                                            )
+                                    )
+                                )
                         )
                     )
                     {
@@ -364,11 +383,22 @@ internal static class Refusals
     /// </para>
     /// <para>ほかの断られうる文：</para>
     /// <list type="bullet">
-    /// <item>主キーを付ける文・一意制約を付ける文で、DB の今のキーで一意と証明できない（<see cref="PlanFacts.HoldsInLiveRows"/>）もの。</item>
+    /// <item>
+    /// 主キーを付ける文で、新しい主キーの列に DB で NULL 許容の計算列があるか、DB の今のキーで一意と証明できない
+    /// （<see cref="PlanFacts.PrimaryKeyHoldsInLiveRows"/>）もの。一意制約を付ける文で、一意と証明できない（<see cref="PlanFacts.HoldsInLiveRows"/>）もの。
+    /// </item>
     /// <item><see cref="SyncDialectCapabilities.AddNotNullColumnRequiresEmptyTable"/> の方言の NOT NULL の列の追加。</item>
     /// <item>
     /// DB の今の列を変える文のうち、NULL を許す列の NOT NULL 化・型を狭める変更（<see cref="SyncDialectCapabilities.NarrowsType"/>）・
     /// <see cref="SyncDialectCapabilities.AlterColumnBlockedByComputedColumn"/> の方言で DB に計算列のある表の普通の列の変更（この順に 1 つ）。
+    /// </item>
+    /// <item>
+    /// DB に計算列のある表の、計算列でない DB の今の列を消す文（方言に依らない。計算列が読む列の削除は 5 方言とも DB が断り、図は式を持たない
+    /// ので表の単位で数える）。
+    /// </item>
+    /// <item>
+    /// 前の位置で外した外部キー（同じ身元）を、親の表か列の組の集合を変えて付け直す文（<see cref="ForeignKeyStepDefinitions"/>。新しい親・新しい
+    /// 列の組に無い値の行で断られうる）。参照アクションだけの作り直しと、新しい外部キーは数えない。
     /// </item>
     /// </list>
     /// </remarks>
@@ -380,8 +410,16 @@ internal static class Refusals
         var emptyColumnChanges = new List<RefusableChange>();
         var rowDependentChanges = new List<RefusableChange>();
 
+        // 前の位置で外した外部キー（身元 → 外す文。付ける文が定義を変える作り直しかを、外す文と比べて決める）
+        var droppedForeignKeys = new Dictionary<string, DropForeignKeyStep>(StringComparer.Ordinal);
+
         foreach (var position in walk.Positions)
         {
+            if (position.Step is DropForeignKeyStep foreignKeyDrop && position.Drops is { } dropped)
+            {
+                droppedForeignKeys[dropped.Key] = foreignKeyDrop;
+            }
+
             var table = SchemaNames.ToStoredForm(TableOf(position.Step));
             var liveTable = live.Tables.TryGet(table, out var found) ? found : null;
             var empty = EmptyColumnChange(position.Step, table, liveTable);
@@ -392,7 +430,9 @@ internal static class Refusals
                 continue;
             }
 
-            var rowDependent = RowDependentChange(position.Step, table, liveTable);
+            var rowDependent = position.Step is AddForeignKeyStep add
+                ? ChangedDefinitionReadd(add, position.Adds)
+                : RowDependentChange(position.Step, table, liveTable);
 
             if (rowDependent is not null)
             {
@@ -401,6 +441,16 @@ internal static class Refusals
         }
 
         return new RefusableChanges(emptyColumnChanges, rowDependentChanges);
+
+        // 前の位置で外した外部キーを、親の表か列の組の集合を変えて付け直す文なら、その文面（参照アクションだけの作り直しと、新しい外部キーは
+        // 数えない：参照アクションは行のデータで断られず、新しい外部キーは断られても失うものが無い）
+        string? ChangedDefinitionReadd(AddForeignKeyStep add, ConstraintIdentity? identity) =>
+            identity is not null
+            && droppedForeignKeys.TryGetValue(identity.Key, out var drop)
+            && !ForeignKeyStepDefinitions.HaveSameParentAndPairs(drop, add)
+                ? $"FOREIGN KEY {SchemaNames.ToStoredForm(add.ChildTable)} ({string.Join(", ", add.ColumnPairs.Select(p => p.ChildColumn))})"
+                    + $" REFERENCES {SchemaNames.ToStoredForm(add.ParentTable)} ({string.Join(", ", add.ColumnPairs.Select(p => p.ParentColumn))})"
+                : null;
 
         // 列が空でないと通らない列の変更なら、その文面
         string? EmptyColumnChange(SyncStep step, string table, Entity? liveTable)
@@ -431,12 +481,11 @@ internal static class Refusals
                 case AddPrimaryKeyStep add:
                     return
                         add.Columns.Count > 0
-                        && !PlanFacts.HoldsInLiveRows(
+                        && !PlanFacts.PrimaryKeyHoldsInLiveRows(
                             liveTable,
                             table,
                             add.Columns,
-                            typeDecidingColumns,
-                            excludeAllNullableUniques: false
+                            typeDecidingColumns
                         )
                         ? $"PRIMARY KEY {table} ({string.Join(", ", add.Columns)})"
                         : null;
@@ -460,6 +509,8 @@ internal static class Refusals
                         : null;
                 case AlterColumnStep alter:
                     return AlterColumnChange(alter, table, liveTable);
+                case DropColumnStep drop:
+                    return DropColumnChange(drop, table, liveTable);
                 default:
                     return null;
             }
@@ -507,6 +558,22 @@ internal static class Refusals
                     ?? $"{table}.{columnName}: {(ColumnNullability.AllowsNull(alter.Column) ? "NULL" : "NOT NULL")}"
                 : null;
         }
+
+        // DB に計算列のある表の、計算列でない DB の今の列を消す文なら、その文面（計算列が読む列の削除は 5 方言とも DB が断る。図は式を
+        // 持たないので、どの列を読むかは分からず、表の単位で数える）
+        string? DropColumnChange(DropColumnStep drop, string table, Entity? liveTable)
+        {
+            var liveColumn = liveTable?.Columns.FirstOrDefault(c =>
+                SchemaNames.AreSame(c.Name, drop.ColumnName)
+            );
+
+            return
+                liveColumn is not null
+                && !liveColumn.IsComputed
+                && liveTable!.Columns.Any(c => c.IsComputed)
+                ? $"{table}.{drop.ColumnName}: DROP"
+                : null;
+        }
     }
 
     /// <summary>一意制約を外す文の識別（表・DB の名前・列集合）</summary>
@@ -521,6 +588,7 @@ internal static class Refusals
             AddUniqueConstraintStep s => s.TableName,
             AddColumnStep s => s.TableName,
             AlterColumnStep s => s.TableName,
+            DropColumnStep s => s.TableName,
             _ => string.Empty,
         };
 
@@ -559,8 +627,8 @@ internal static class Refusals
             || ColumnId.Of(fk.Parent, p.ParentColumn) == column
         );
 
-    /// <summary>この列を含む組の、相手の端の列と DB の今の型</summary>
-    private static IEnumerable<(ColumnId Column, string LiveType)> OtherEnds(
+    /// <summary>この列を含む組の、相手の端の列と DB の今の型と、相手の端が親か</summary>
+    private static IEnumerable<(ColumnId Column, string LiveType, bool IsParent)> OtherEnds(
         RetainedForeignKey fk,
         ColumnId column
     )
@@ -571,7 +639,8 @@ internal static class Refusals
             {
                 yield return (
                     ColumnId.Of(fk.Parent, pair.ParentColumn),
-                    PlanFacts.ColumnTypeOf(fk.Relationship.Parent, pair.ParentColumn)
+                    PlanFacts.ColumnTypeOf(fk.Relationship.Parent, pair.ParentColumn),
+                    true
                 );
             }
 
@@ -579,7 +648,8 @@ internal static class Refusals
             {
                 yield return (
                     ColumnId.Of(fk.Child, pair.ChildColumn),
-                    PlanFacts.ColumnTypeOf(fk.Relationship.Child, pair.ChildColumn)
+                    PlanFacts.ColumnTypeOf(fk.Relationship.Child, pair.ChildColumn),
+                    false
                 );
             }
         }

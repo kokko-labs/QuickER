@@ -345,12 +345,13 @@ internal static class SyncPlanFuzzRunner
             before.ColumnByteLengths
         );
 
-        // 静的な規則のうち DB に依らない規則（警告の正しさ W1・W2・前寄せ M1・新しい外部キーの追加と付け直しの並び）の違反は、実 DB の
+        // 静的な規則のうち DB に依らない規則（警告の正しさ W1・W2・名前の重なりの外しすぎ W3・前寄せ M1・新しい外部キーの追加と付け直しの並び）の違反は、実 DB の
         // 結果にも加える（DB の断る文の並びの違反は実 DB の表明 1・1b が見るので加えない）
         outcome.Violations.AddRange(
             staticVerdict.Violations.Where(v =>
                 v.StartsWith(SyncPlanStaticRules.W1Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.W2Prefix, StringComparison.Ordinal)
+                || v.StartsWith(SyncPlanStaticRules.W3Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.M1Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.D9OrderPrefix, StringComparison.Ordinal)
             )
@@ -415,16 +416,21 @@ internal static class SyncPlanFuzzRunner
             outcome.Violations.AddRange(losses);
             outcome.Notes.AddRange(notes);
 
-            // 表明 1c: 暗黙コミットの方言で、失敗を予告する警告が型の食い違い（ForeignKeyColumnTypeMismatch）だけなら、選んだ列の
-            // 変更の列の型は同期の前のまま（警告の文言は「DB は変わりません」と約束する。計画は断られる文を先頭へ移して何も変えずに
-            // 失敗させる）。規則は TypeMismatchPromiseBroken
-            if (
-                !capabilities.TransactionalDdl
-                && !IsDeclaredDataFailure(result, liveSchema.DataFailures, statementwise: true)
-            )
+            // 表明 1c: 暗黙コミットの方言で、前寄せした列の変更の列の型は同期の前のまま（前寄せは必ず断られる文を先頭へ移して何も
+            // 変えずに失敗させる。前寄せした文が通って後ろの文が断られたら、前寄せした列だけが変わる）。失敗を予告する警告が型の
+            // 食い違い（ForeignKeyColumnTypeMismatch）だけなら、選んだ列の変更の列の型もすべて同期の前のまま（警告の文言は「DB は
+            // 変わりません」と約束する）。後者は、ケースが宣言したデータの失敗では掛けない。規則は TypeMismatchPromiseBroken
+            if (!capabilities.TransactionalDdl)
             {
                 outcome.Violations.AddRange(
-                    TypeMismatchPromiseBroken(before, failedState, selected, plan, capabilities)
+                    TypeMismatchPromiseBroken(
+                        before,
+                        failedState,
+                        selected,
+                        plan,
+                        capabilities,
+                        IsDeclaredDataFailure(result, liveSchema.DataFailures, statementwise: true)
+                    )
                 );
             }
 
@@ -798,6 +804,10 @@ internal static class SyncPlanFuzzRunner
                     && !Has(statement, "MODIFY")
                     && Mentions(statement, d.Table)
                     && Mentions(statement, d.Name),
+                FuzzDataFailureKind.DropComputedSource => Has(statement, "DROP COLUMN")
+                    && !Has(statement, "CONSTRAINT")
+                    && Mentions(statement, d.Table)
+                    && Mentions(statement, d.Name),
                 _ => false,
             };
 
@@ -831,6 +841,13 @@ internal static class SyncPlanFuzzRunner
                         && Has(error, "Cannot add a NOT NULL column"),
                 FuzzDataFailureKind.AlterComputedSource => Has(error, "used by a generated column")
                     || Has(error, "is dependent on column") && Mentions(error, d.Name),
+                // SQL Server（5074）は「ALTER TABLE DROP COLUMN 列 failed」、PostgreSQL（2BP01）は「cannot drop column 列 of table 表」
+                FuzzDataFailureKind.DropComputedSource => Has(error, "DROP COLUMN")
+                    && Has(error, "is dependent on column")
+                    && Mentions(error, d.Name)
+                    || Has(error, "cannot drop column")
+                        && Mentions(error, d.Name)
+                        && Mentions(error, d.Table),
                 _ => false,
             };
 
@@ -1090,41 +1107,75 @@ internal static class SyncPlanFuzzRunner
     /// <summary>既存の行で断られうる文の警告が名指しした制約の消失を受け入れた注</summary>
     public const string WarnedRowDependentChangeNote = "warned-row-dependent-change-exempt";
 
-    /// <summary>表明 1c の違反の頭</summary>
+    /// <summary>表明 1c の違反の頭（予告の警告が型の食い違いだけの失敗で、選んだ列の変更の列の型が変わった）</summary>
     public const string TypeMismatchPromisePrefix =
         "altered column changed although only a type mismatch warning predicted the failure:";
 
+    /// <summary>表明 1c の違反の頭（失敗した実行で、前寄せした列の変更の列の型が変わった）</summary>
+    public const string MovedFirstColumnChangedPrefix =
+        "moved-first column changed although the sync failed:";
+
     /// <summary>
-    /// 表明 1c：暗黙コミットの方言の失敗した実行で、失敗を予告する警告（<see cref="SyncPlanStaticRules.NonPredictingWarnings"/> 以外）が
-    /// どれも <see cref="SyncPlanWarningKind.ForeignKeyColumnTypeMismatch"/> なら、選んだ列の変更の列の型が同期の前のままか（変わった列を
-    /// 違反の文にする）
+    /// 表明 1c：暗黙コミットの方言の失敗した実行で、前寄せした列の変更（<see cref="SyncPlan.MovedFirstCount"/> 個の先頭の文のうちの
+    /// <see cref="QuickER.Provider.Sync.Steps.AlterColumnStep"/>）の列の型が同期の前のままか。失敗を予告する警告
+    /// （<see cref="SyncPlanStaticRules.NonPredictingWarnings"/> 以外）がどれも <see cref="SyncPlanWarningKind.ForeignKeyColumnTypeMismatch"/> で、
+    /// 失敗がケースの宣言したデータの失敗でなければ、選んだ列の変更の列の型もすべて同期の前のままか（変わった列を違反の文にする）
     /// </summary>
     /// <param name="before">同期の前に取り込んだ DB</param>
     /// <param name="failedState">失敗の後に取り込み直した DB</param>
     /// <param name="selected">選んだ項目（計画が外した項目は除いたもの）</param>
     /// <param name="plan">計画</param>
     /// <param name="capabilities">方言の能力（型は <see cref="SyncDialectCapabilities.AreSameType"/> で比べる）</param>
+    /// <param name="declaredDataFailure">失敗がケースの宣言したデータの失敗か（真なら、予告の警告の約束の側は掛けない）</param>
     /// <remarks>
-    /// 型の食い違いの警告は「外部キーが張られたままでは DB が型を変えられない列の変更は失敗します（DB は変わりません）」と約束する。
-    /// 計画は残す外部キーに阻まれて必ず断られる文を先頭へ移して何も変えずに失敗させる（src/QuickER.Provider/CLAUDE.md「外部キーの暗黙の
-    /// 外し直し」）。前寄せが通る文を移すと、断られる文の前に別の列の変更が確定する（3 回目の効果測定の PE1：MySQL の子の端の
-    /// 可変長の文字列を伸ばす変更）。外した制約は名指しの警告があると表明 1b が受け入れるので、列の型で見る。呼び出し側は
-    /// ケースが宣言したデータの失敗を除く（その失敗は型の食い違いと関係なく断られる）。
+    /// <para>
+    /// 前寄せは、残す外部キーに阻まれて必ず断られる文を先頭へ移し、何も変えずに失敗させる（src/QuickER.Provider/CLAUDE.md「外部キーの暗黙の
+    /// 外し直し」）。前寄せした文が通って後ろの文が断られたら、前寄せは通る文を移したので、前寄せした列だけが変わったまま残る。この側は
+    /// 警告の種類にもデータの失敗にも依らずに掛ける。予告の警告が型の食い違いだけの失敗に絞っていたため、空の列の警告と一緒に出る
+    /// Oracle の前寄せ（4 回目の効果測定の 4PE2：Oracle が受ける子の小数の精度の変更を移した）を見ていなかった。
+    /// </para>
+    /// <para>
+    /// 型の食い違いの警告は「外部キーが張られたままでは DB が型を変えられない列の変更は失敗します（DB は変わりません）」と約束する。前寄せが
+    /// 通る文を移すと、断られる文の前に別の列の変更が確定する（3 回目の効果測定の PE1：MySQL の子の端の可変長の文字列を伸ばす変更）。
+    /// 外した制約は名指しの警告があると表明 1b が受け入れるので、列の型で見る。ケースが宣言したデータの失敗は型の食い違いと関係なく
+    /// 断られるので、この側は掛けない。
+    /// </para>
     /// </remarks>
     internal static IEnumerable<string> TypeMismatchPromiseBroken(
         SchemaImportResult before,
         SchemaImportResult failedState,
         IReadOnlyCollection<SchemaDiffItem> selected,
         SyncPlan plan,
-        SyncDialectCapabilities capabilities
+        SyncDialectCapabilities capabilities,
+        bool declaredDataFailure = false
     )
     {
+        var judged = new HashSet<string>(StringComparer.Ordinal);
+
+        // 前寄せした列の変更（警告の種類とデータの失敗に依らない）
+        foreach (
+            var moved in plan
+                .Steps.Take(plan.MovedFirstCount)
+                .OfType<QuickER.Provider.Sync.Steps.AlterColumnStep>()
+        )
+        {
+            if (
+                judged.Add(
+                    SchemaNames.Key(moved.TableName) + "|" + SchemaNames.Key(moved.Column.Name)
+                ) && Changed(moved.TableName, moved.Column.Name) is { } change
+            )
+            {
+                yield return $"{MovedFirstColumnChangedPrefix} {moved.TableName}.{moved.Column.Name} {change}";
+            }
+        }
+
         var predicting = plan
             .Warnings.Where(w => !SyncPlanStaticRules.NonPredictingWarnings.Contains(w.Kind))
             .ToList();
 
         if (
-            predicting.Count == 0
+            declaredDataFailure
+            || predicting.Count == 0
             || predicting.Any(w => w.Kind != SyncPlanWarningKind.ForeignKeyColumnTypeMismatch)
         )
         {
@@ -1137,17 +1188,28 @@ internal static class SyncPlanFuzzRunner
             )
         )
         {
-            var beforeType = TypeOf(before, item.TableName, item.ColumnName!);
-            var afterType = TypeOf(failedState, item.TableName, item.ColumnName!);
-
             if (
+                judged.Add(
+                    SchemaNames.Key(item.TableName) + "|" + SchemaNames.Key(item.ColumnName!)
+                ) && Changed(item.TableName, item.ColumnName!) is { } change
+            )
+            {
+                yield return $"{TypeMismatchPromisePrefix} {item.TableName}.{item.ColumnName} {change}";
+            }
+        }
+
+        // 同期の前と後で型が変わっていれば「前 -> 後」（どちらかに列が無ければ null）
+        string? Changed(string table, string column)
+        {
+            var beforeType = TypeOf(before, table, column);
+            var afterType = TypeOf(failedState, table, column);
+
+            return
                 beforeType is not null
                 && afterType is not null
                 && !capabilities.AreSameType(beforeType, afterType)
-            )
-            {
-                yield return $"{TypeMismatchPromisePrefix} {item.TableName}.{item.ColumnName} {beforeType} -> {afterType}";
-            }
+                ? $"{beforeType} -> {afterType}"
+                : null;
         }
 
         static string? TypeOf(SchemaImportResult state, string table, string column) =>

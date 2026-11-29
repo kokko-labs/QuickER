@@ -503,6 +503,49 @@ CREATE TABLE widgets (
     }
 
     /// <summary>
+    /// 単一列の <c>INTEGER</c> の主キーの宣言の形ごとに、rowid の別名でなく NULL を持てる列だけが警告される（4 回目の効果測定の 4PC5）。
+    /// </summary>
+    /// <remarks>
+    /// SQLite は列の制約の <c>INTEGER PRIMARY KEY DESC</c> を rowid の別名にしない（<c>PRAGMA index_list</c> に <c>origin='pk'</c> の索引を作り、
+    /// 列は NULL を持てる）。表の制約の <c>PRIMARY KEY (k DESC)</c> と <c>ASC</c> は別名のまま。NOT NULL を宣言した列は補正していないので
+    /// 告げない（実測：区切り「同期の計画の直し残し（4 回目の効果測定）」の探り Q3）。
+    /// </remarks>
+    [Theory(
+        DisplayName = "[Integration] SQLite: 単一列 INTEGER 主キーは宣言の形ごとに、rowid の別名でなく NULL を持てる列だけを警告する"
+    )]
+    [InlineData("desc-column", "k INTEGER PRIMARY KEY DESC, v INTEGER", true)]
+    [InlineData("asc-column", "k INTEGER PRIMARY KEY ASC, v INTEGER", false)]
+    [InlineData("desc-table-constraint", "k INTEGER, v INTEGER, PRIMARY KEY (k DESC)", false)]
+    [InlineData("desc-column-not-null", "k INTEGER NOT NULL PRIMARY KEY DESC, v INTEGER", false)]
+    public async Task Import_IntegerPrimaryKeyDeclarationForms_WarnOnlyWhenNotRowidAlias(
+        string form,
+        string columns,
+        bool warns
+    )
+    {
+        using var db = SqliteTempDatabase.Create();
+
+        await db.ApplyDdlAsync($"CREATE TABLE forms ({columns});", Ct);
+
+        await using var conn = await db.OpenReadOnlyConnectionAsync(Ct);
+        var result = await new SqliteSchemaImporter().ImportAsync(conn, Ct);
+
+        var warnings = result
+            .Warnings.Where(w => w.Kind == SchemaImportWarningKind.PrimaryKeyNullabilityAdjusted)
+            .Select(w => $"{w.TableName}.{w.Subject}")
+            .ToList();
+
+        if (warns)
+        {
+            warnings.Should().Equal(["forms.k"], because: form);
+        }
+        else
+        {
+            warnings.Should().BeEmpty(because: form);
+        }
+    }
+
+    /// <summary>
     /// 複合主キーは rowid 別名になり得ないため、構成列が NULL 許容のままなら列ごとに警告される（SL3）。
     /// </summary>
     [Fact(

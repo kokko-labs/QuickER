@@ -74,10 +74,18 @@ internal abstract partial class SyncPlanFuzzDialect
     ///   <item>Oracle（ORA-02267）：NUMBER と文字列の組・固定長（CHAR / NCHAR）と可変長（VARCHAR2 / NVARCHAR2）の組。NUMBER どうしは精度・
     ///   スケールを問わず受け入れ、CHAR の単位語の違いも受け入れる。CHAR と NCHAR・VARCHAR2 と NVARCHAR2 は、外部キーの追加は断るが張った
     ///   ままの親の列の変更は通すので、断るとは言わない。</item>
-    ///   <item>SQL Server・MySQL・SQLite：製品の宣言の否定のまま（SQL Server 1778 / 1753・MySQL 3780 は宣言と同じ範囲で断る。SQLite は
-    ///   静的な規則が判定しない）。</item>
+    ///   <item>MySQL（3780）：小数（decimal / numeric）どうしは精度・スケールを問わず受け入れ（decimal(12,2) と decimal(10,2)・decimal(10,3) と
+    ///   decimal(10,2)）、char と varchar のどの組も受け入れる。ほかの組は断る（測った断る組は int と decimal・decimal(10,0) と int・varchar と int・
+    ///   double と decimal・int unsigned と int。測っていない組も、宣言の否定と同じく断る側に置く＝予言を受ける組だけ減らす）。精度の違う小数の
+    ///   外部キーは、作れても親と同じ値の子の行を断る（子の値が NULL の行だけを持てる。期待の行
+    ///   realdb-fk-add-with-type-difference-accepted-by-mysql-is-named-and-commits の witness-decimal-matching-row）ので、値のある子の行への追加は
+    ///   データで断られる。「必ず断る」組ではないので予言しない（データの失敗はケースの宣言＝R10 の受け持ち）。</item>
+    ///   <item>SQL Server・SQLite：製品の宣言の否定のまま（SQL Server 1778 / 1753 は宣言と同じ範囲で断る。SQLite は静的な規則が判定しない）。</item>
     /// </list>
-    /// <para>出典はコンテナでの実測（外部キーの追加と、外部キーを張ったまま片方の端の型を変える文。行を 1 つずつ入れた）。</para>
+    /// <para>
+    /// 出典はコンテナでの実測（外部キーの追加と、外部キーを張ったまま片方の端の型を変える文。行を 1 つずつ入れた。MySQL は 2026-11-30 の
+    /// mysql:8.4 での外部キーの追加）。製品の宣言（<see cref="SyncDialectCapabilities.RefusesIncompatibleForeignKeyTypes"/>）は読まない。
+    /// </para>
     /// </remarks>
     public static bool RefusesForeignKeyTypes(
         string dialect,
@@ -123,6 +131,12 @@ internal abstract partial class SyncPlanFuzzDialect
                 (ForeignKeyTypeFamily.FixedString, ForeignKeyTypeFamily.VariableString)
                 or (ForeignKeyTypeFamily.VariableString, ForeignKeyTypeFamily.FixedString) => true,
                 _ => false,
+            },
+            DialectNames.MySql => (child, parent) switch
+            {
+                (ForeignKeyTypeFamily.Decimal, ForeignKeyTypeFamily.Decimal) => false,
+                (ForeignKeyTypeFamily.String, ForeignKeyTypeFamily.String) => false,
+                _ => true,
             },
             _ => true,
         };
@@ -296,6 +310,72 @@ internal abstract partial class SyncPlanFuzzDialect
         dialect == DialectNames.SqlServer;
 
     /// <summary>
+    /// 計算列（生成列）の式が読む列の削除を DB が断るか（生成器の行の水準 computed-source-drop の宣言と静的な規則 R10）
+    /// </summary>
+    /// <param name="dialect">方言名（<see cref="DialectNames"/> の値）</param>
+    /// <remarks>
+    /// 出典は 2026-11-29 のコンテナでの実測（式 <c>a + 1</c> の計算列のある表の <c>ALTER TABLE … DROP COLUMN a</c>）。SQL Server は Msg 5074
+    /// （非永続・永続のどちらも）、PostgreSQL は 2BP01（STORED）、MySQL は 3108（VIRTUAL・STORED のどちらも）、Oracle は ORA-54031 で断る。
+    /// SQLite の DB も断るが、製品の同期は表を作り直し、生成列を普通の列にして（式を落とすと警告して）コミットする
+    /// （docs/database.md「Modeling fidelity」）ので断るとは言わない。
+    /// </remarks>
+    public static bool RefusesDropOfComputedSource(string dialect) =>
+        dialect is not DialectNames.Sqlite;
+
+    /// <summary>計算列への ALTER COLUMN を DB が断るか（静的な規則 R14）</summary>
+    /// <param name="dialect">方言名（<see cref="DialectNames"/> の値）</param>
+    /// <remarks>
+    /// 出典は 2026-11-29 のコンテナでの実測。SQL Server は計算列の ALTER COLUMN を Msg 4928 で断る（非永続・永続のどちらも。NOT NULL 化も）。
+    /// PostgreSQL（<c>SET NOT NULL</c>）・MySQL（式を書き直す <c>MODIFY</c>）・Oracle（<c>MODIFY (c NOT NULL)</c>）は NOT NULL 化を受ける。
+    /// </remarks>
+    public static bool RefusesAlterOfComputedColumn(string dialect) =>
+        dialect == DialectNames.SqlServer;
+
+    /// <summary>
+    /// 主キーへ入れる計算列が、その時点で NULL 許容なら主キーの付与を DB が断るか（静的な規則 R14）
+    /// </summary>
+    /// <param name="dialect">方言名（<see cref="DialectNames"/> の値）</param>
+    /// <remarks>
+    /// 出典は 2026-11-29 のコンテナでの実測。SQL Server は NULL 許容の計算列（非永続・永続のどちらも）を含む主キーの付与を Msg 8111 で断り、
+    /// NOT NULL の永続化計算列なら受ける。PostgreSQL・MySQL・Oracle は主キーの付与が列を NOT NULL にする（MySQL は仮想の生成列を別の理由で
+    /// 断る＝<see cref="RefusesPrimaryKeyOnComputedColumn"/>）。
+    /// </remarks>
+    public static bool RefusesPrimaryKeyOnNullableComputedColumn(string dialect) =>
+        dialect == DialectNames.SqlServer;
+
+    /// <summary>
+    /// 計算列を含む主キーの付与を、計算列の NULL 許容に依らず DB が断るか（静的な規則 R14）
+    /// </summary>
+    /// <param name="dialect">方言名（<see cref="DialectNames"/> の値）</param>
+    /// <remarks>
+    /// <para>
+    /// 出典は 2026-11-29 のコンテナでの実測。MySQL は仮想の生成列（VIRTUAL）を含む主キーを 3106 で断り、STORED の生成列なら受ける。
+    /// PostgreSQL（STORED だけ・VIRTUAL は構文エラー）と Oracle（VIRTUAL）は受ける。
+    /// </para>
+    /// <para>
+    /// 図は VIRTUAL と STORED を見分けない（<c>Column.IsComputed</c> だけ）。総当たりと網の計算列は VIRTUAL
+    /// （<see cref="MySqlSyncPlanFuzzDialect.AddComputedColumnSql"/>）なので、MySQL の計算列はどれも VIRTUAL とみなす。STORED の計算列を
+    /// 作る期待の行（<c>plan-pk-change-onto-computed-column-nullable-stored</c>・<c>…-not-null-stored</c>）の MySQL では、この事実は外れる
+    /// （DB は受ける）。
+    /// </para>
+    /// </remarks>
+    public static bool RefusesPrimaryKeyOnComputedColumn(string dialect) =>
+        dialect == DialectNames.MySql;
+
+    /// <summary>
+    /// 網でだけ使う別のスキーマ（生成器の制約の名前の形 other-schema-named-constraint。実 DB の取込は既定のスキーマだけを読むので、実 DB の
+    /// 種では作らない方言の値。<see cref="OtherSchema"/> を持つ方言は実 DB でもそれを使う）
+    /// </summary>
+    public virtual string? NetOtherSchema => null;
+
+    /// <summary>
+    /// 網の別のスキーマの名前つきの制約の形で、既定の側の表を修飾するスキーマ（<see cref="NetOtherSchema"/> と違う名前）。既定のスキーマの
+    /// 名前を図が持たない方言（Oracle＝接続のユーザー・MySQL＝接続のデータベース）では、修飾の無い名前と修飾した名前が同じスキーマかが
+    /// 決まらないので、両方を修飾する。既定のスキーマの名前が決まる方言（SQL Server の dbo・PostgreSQL の public）は null（修飾しない）
+    /// </summary>
+    public virtual string? NetDefaultSideSchema => null;
+
+    /// <summary>
     /// 網の普段の種と決定的な行・網羅の行で、製品の計画器がこの方言の計画へ足す文の理由（<see cref="ImplicitStepReason"/>）。
     /// 能力の組の網の空振りの検査が、宣言した理由を持つ計画が 1 つ以上あり、宣言に無い理由を持つ計画が無いことを表明し、5 方言の宣言の
     /// 和が列挙の全値と一致することを DB なしの行が表明する
@@ -343,13 +423,13 @@ internal abstract partial class SyncPlanFuzzDialect
         /// <summary>整数</summary>
         Integer,
 
-        /// <summary>小数（PostgreSQL の numeric / decimal・Oracle の NUMBER）</summary>
+        /// <summary>小数（PostgreSQL・MySQL の numeric / decimal・Oracle の NUMBER）</summary>
         Decimal,
 
-        /// <summary>浮動小数点数（PostgreSQL）</summary>
+        /// <summary>浮動小数点数（PostgreSQL・MySQL）</summary>
         Float,
 
-        /// <summary>文字列（PostgreSQL の char・varchar・text。どの組も受け入れる）</summary>
+        /// <summary>文字列（PostgreSQL の char・varchar・text と MySQL の char・varchar。どの組も受け入れる）</summary>
         String,
 
         /// <summary>固定長の文字列（Oracle）</summary>
@@ -383,6 +463,15 @@ internal abstract partial class SyncPlanFuzzDialect
                 "number" => ForeignKeyTypeFamily.Decimal,
                 "char" or "nchar" => ForeignKeyTypeFamily.FixedString,
                 "varchar2" or "nvarchar2" => ForeignKeyTypeFamily.VariableString,
+                _ => ForeignKeyTypeFamily.Unknown,
+            },
+            DialectNames.MySql => name switch
+            {
+                "tinyint" or "smallint" or "mediumint" or "int" or "integer" or "bigint" =>
+                    ForeignKeyTypeFamily.Integer,
+                "decimal" or "numeric" or "dec" => ForeignKeyTypeFamily.Decimal,
+                "float" or "double" or "real" => ForeignKeyTypeFamily.Float,
+                "char" or "varchar" => ForeignKeyTypeFamily.String,
                 _ => ForeignKeyTypeFamily.Unknown,
             },
             _ => ForeignKeyTypeFamily.Unknown,
@@ -811,6 +900,13 @@ internal sealed class MySqlSyncPlanFuzzDialect(MySqlContainerFixture fixture) : 
 
     public override string? AddColumnDefaultSql(string table, string column, string literal) =>
         $"ALTER TABLE {Quote(table)} ALTER COLUMN {Quote(column)} SET DEFAULT {literal};";
+
+    /// <inheritdoc/>
+    /// <remarks>MySQL の「スキーマ」はデータベース（外部キーの名前の範囲）</remarks>
+    public override string? NetOtherSchema => "fz";
+
+    /// <inheritdoc/>
+    public override string? NetDefaultSideSchema => "fy";
 }
 
 /// <summary>SQL Server 2022（Testcontainers）</summary>
@@ -944,6 +1040,9 @@ internal sealed class PostgreSqlSyncPlanFuzzDialect(PostgreSqlContainerFixture f
 
     public override string? AddColumnDefaultSql(string table, string column, string literal) =>
         $"ALTER TABLE {Quote(table)} ALTER COLUMN {Quote(column)} SET DEFAULT {literal};";
+
+    /// <inheritdoc/>
+    public override string? NetOtherSchema => "fz";
 }
 
 /// <summary>Oracle（Testcontainers・既定では流さない＝<see cref="OracleSyncPlanFuzzTests"/> を参照）</summary>
@@ -1020,4 +1119,11 @@ internal sealed class OracleSyncPlanFuzzDialect(OracleContainerFixture fixture)
 
     public override string? AddColumnDefaultSql(string table, string column, string literal) =>
         $"ALTER TABLE {Quote(table)} MODIFY ({Quote(column)} DEFAULT {literal});";
+
+    /// <inheritdoc/>
+    /// <remarks>Oracle の「スキーマ」は別のユーザー（制約の名前は所有者ごと）</remarks>
+    public override string? NetOtherSchema => "fz";
+
+    /// <inheritdoc/>
+    public override string? NetDefaultSideSchema => "fy";
 }

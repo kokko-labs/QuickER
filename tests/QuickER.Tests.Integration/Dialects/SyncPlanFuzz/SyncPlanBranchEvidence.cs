@@ -1,3 +1,4 @@
+using QuickER.Model;
 using QuickER.Provider;
 using QuickER.Provider.Sync.Steps;
 using QuickER.Tests.TestSupport.Engines;
@@ -43,6 +44,14 @@ internal static class SyncPlanBranchEvidence
                     && w.Detail.Contains("UNIQUE p (u, x)", StringComparison.Ordinal)
                 ),
 
+            // 計画の文の並びで、c1 の外部キーをそのまま付け直す文が、親を p2 へ移した d の外部キーを付ける文より前（定義を変えた作り直しを
+            // そのままの付け直しの後ろへ回した＝項目 m4-pd1）
+            ["readd-before-changed-definition"] = outcome =>
+                outcome.Plan is { } plan
+                && IndexOfForeignKeyAdd(plan, "c1", "p") is var readd and >= 0
+                && IndexOfForeignKeyAdd(plan, "d", "p2") is var retarget and >= 0
+                && readd < retarget,
+
             // SET DEFAULT の外部キーの付け直しを、子の列が同期後に NOT NULL だと名指しする（暗黙の付け直しの腕＝項目 pe3）
             ["set-default-readd-warned"] = outcome =>
                 outcome.Plan is { } plan
@@ -51,6 +60,24 @@ internal static class SyncPlanBranchEvidence
                     && w.Detail.StartsWith("fk_c1_p ", StringComparison.Ordinal)
                 ),
         };
+
+    /// <summary>計画の文の並びで、子の表から親の表へ外部キーを付ける最初の文の位置（無ければ -1）</summary>
+    private static int IndexOfForeignKeyAdd(SyncPlan plan, string childTable, string parentTable)
+    {
+        for (var i = 0; i < plan.Steps.Count; i++)
+        {
+            if (
+                plan.Steps[i] is AddForeignKeyStep add
+                && SchemaNames.AreSame(add.ChildTable, childTable)
+                && SchemaNames.AreSame(add.ParentTable, parentTable)
+            )
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
 
     /// <summary>
     /// 方言の網の決定的な行の結果へ、形の行に結んだ台帳の項目を照合する。指摘のセルの行は範囲の方言で流れなければならず、

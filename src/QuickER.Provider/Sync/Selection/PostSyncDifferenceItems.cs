@@ -32,6 +32,11 @@ internal static class PostSyncDifferenceItems
     /// 足した項目は以降の段から選んだ列の変更と同じに見える（逐次 DDL では列の変更のセクション・
     /// SQLite では再構築の合成）。
     /// </para>
+    /// <para>
+    /// DB の計算列（生成列）には足さない。SQL Server は計算列を ALTER COLUMN で変えられず（4928）、主キーへ入れる NULL 許容の計算列は
+    /// その主キーの変更ごと計画から外す（<see cref="SyncDialectCapabilities.ComputedColumnInPrimaryKey"/>）。計算列を主キーへ入れられる方言
+    /// （PostgreSQL・Oracle）は、主キーの付与が NULL 許容の計算列を NOT NULL にする（コンテナで確認）。
+    /// </para>
     /// </remarks>
     internal static List<SchemaDiffItem> InjectPrimaryKeyNotNullChanges(
         List<SchemaDiffItem> selected,
@@ -67,6 +72,7 @@ internal static class PostSyncDifferenceItems
 
                 if (
                     liveColumn is null
+                    || liveColumn.IsComputed
                     || !ColumnNullability.AllowsNull(liveColumn)
                     || selected.Any(i =>
                         i.Kind == SchemaDiffKind.AlterColumn

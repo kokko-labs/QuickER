@@ -261,6 +261,17 @@ internal static class FuzzShape
     /// </summary>
     public const string NullDataWidenedUnique = "null-data-widened-unique";
 
+    /// <summary>計算列の式が読む列の削除（後から足した行の水準）</summary>
+    public const string ComputedSourceDrop = "computed-source-drop";
+
+    /// <summary>DB 側の計算列を含む列の組への主キーの変更（計算列を主キーへ入れる水準）</summary>
+    public const string PrimaryKeyOntoComputed = "pk-onto-computed";
+
+    /// <summary>
+    /// 既定のスキーマの制約と同じ名前の一意制約・外部キーを、別のスキーマの表に置く（DB 側か目標の図。別のスキーマの名前つきの制約の水準）
+    /// </summary>
+    public const string OtherSchemaNamedConstraint = "other-schema-named-constraint";
+
     /// <summary>種の集合全体で必ず出ていなければならない形（方言が作れない形は除く＝<see cref="RequiredFor"/>）</summary>
     public static readonly IReadOnlyList<string> Required =
     [
@@ -336,6 +347,9 @@ internal static class FuzzShape
         ExclusionChainUnrebuiltPrimaryKey,
         ExclusionChainTypeMismatch,
         NullDataWidenedUnique,
+        ComputedSourceDrop,
+        PrimaryKeyOntoComputed,
+        OtherSchemaNamedConstraint,
     ];
 
     /// <summary>
@@ -445,6 +459,13 @@ internal static class FuzzShape
                         && !dialect.AllowDuplicateForeignKeys,
                     // 一部が NULL の重複は網でだけ求める（実 DB は形の行の UniqueColumnData の NullRepeats が受け持つ）
                     NullDataWidenedUnique => !realDatabase && dialect.UniqueAllowsRepeatedNull,
+                    // 計算列の式が読む列の削除・計算列を主キーへ入れる変更は網でだけ求める（実 DB は期待の行
+                    // plan-row-dependent-change-drop-computed-source-names-collateral-fk・plan-pk-change-onto-computed-column-* が受け持つ）
+                    ComputedSourceDrop or PrimaryKeyOntoComputed => !realDatabase,
+                    // 別のスキーマの名前つきの制約は網でだけ求める（SQL Server は実 DB の種でも作るが、普段の 100 種で出ない種の集合が
+                    // ありうる。実 DB は期待の行 realdb-name-collision-*-in-other-schema-sqlserver が受け持つ）。別のスキーマを持つ方言だけ
+                    OtherSchemaNamedConstraint => !realDatabase
+                        && (dialect.OtherSchema ?? dialect.NetOtherSchema) is not null,
                     _ => true,
                 }
             )
@@ -523,6 +544,12 @@ internal enum FuzzDataFailureKind
     /// 計算列の式が参照する列の型の変更（名前は列の名前。データでなくモデルの外の依存で断られる。断らない方言もある）
     /// </summary>
     AlterComputedSource,
+
+    /// <summary>
+    /// 計算列の式が読む列の削除（名前は列の名前。データでなくモデルの外の依存で断られる。生成器は DB が断る方言＝
+    /// <see cref="SyncPlanFuzzDialect.RefusesDropOfComputedSource"/> でだけ宣言する）
+    /// </summary>
+    DropComputedSource,
 }
 
 /// <summary>既存の行で DB が断ると分かっている文（<see cref="FuzzLiveSchema.DataFailures"/>）</summary>
@@ -667,7 +694,7 @@ internal interface ISyncPlanFuzzCase
 /// </para>
 /// <para>
 /// 既存の行で断られる文は、さらに別の乱数の列で引く水準だけが作る（親の無い値・精度の縮小は <see cref="DataLevelSeed"/> の列、
-/// 重複・NULL・データより短い長さ・行のある表への NOT NULL の列・計算列の参照する列の変更は <see cref="RowLevelSeed"/> の列）。
+/// 重複・NULL・データより短い長さ・行のある表への NOT NULL の列・計算列の参照する列の変更と削除は <see cref="RowLevelSeed"/> の列）。
 /// どれも <see cref="FuzzLiveSchema.DataFailures"/> に宣言する。
 /// </para>
 /// </remarks>
@@ -682,7 +709,10 @@ internal sealed partial class SyncPlanFuzzGenerator(
     Random? attributeShapeRng,
     Random? exclusionChainRng,
     Random? nullWidenedUniqueRng,
-    SyncPlanFuzzDialect dialect
+    Random? computedKeyRng,
+    Random? otherSchemaConstraintRng,
+    SyncPlanFuzzDialect dialect,
+    bool realDatabase
 ) : ISyncPlanFuzzCase
 {
     /// <summary>
@@ -693,6 +723,11 @@ internal sealed partial class SyncPlanFuzzGenerator(
     /// <param name="seed">種</param>
     /// <param name="dialect">方言</param>
     /// <param name="levels">後から足した水準を引くか（偽なら水準を足す前と同じケース）</param>
+    /// <param name="realDatabase">
+    /// 実 DB の種か（偽なら能力の組の網）。網でだけ作る形（実 DB の取込が読まない別のスキーマの名前つきの制約＝
+    /// <see cref="SyncPlanFuzzDialect.NetOtherSchema"/>）を、偽のときだけ作る。乱数の引き方は変えない（その形の列で引くだけで、作らない
+    /// ときも引く回数は同じ）ので、網の種と実 DB の種は、その形が出た種だけが違うケースになる。種の指紋は実 DB の種（真）で取る
+    /// </param>
     /// <remarks>
     /// 別の列にしたのは、本流の乱数の引き方・回数を変えないため。水準が出なかった種は足す前と同じケースのまま残り、種の指紋は
     /// 水準が出た種だけ変わる。別の列の種は <see cref="HashCode.Combine{T1, T2}(T1, T2)"/> で作らない（プロセスごとに値が変わり、
@@ -701,7 +736,8 @@ internal sealed partial class SyncPlanFuzzGenerator(
     public static SyncPlanFuzzGenerator ForSeed(
         int seed,
         SyncPlanFuzzDialect dialect,
-        bool levels = true
+        bool levels = true,
+        bool realDatabase = true
     ) =>
         new(
             new Random(seed),
@@ -714,7 +750,10 @@ internal sealed partial class SyncPlanFuzzGenerator(
             levels ? new Random(AttributeShapeSeed(seed)) : null,
             levels ? new Random(ExclusionChainSeed(seed)) : null,
             levels ? new Random(NullWidenedUniqueSeed(seed)) : null,
-            dialect
+            levels ? new Random(ComputedKeySeed(seed)) : null,
+            levels ? new Random(OtherSchemaConstraintSeed(seed)) : null,
+            dialect,
+            realDatabase
         );
 
     /// <summary>後から足した水準の乱数の列の種（種から決定的に作る）</summary>
@@ -791,6 +830,22 @@ internal sealed partial class SyncPlanFuzzGenerator(
     private static int NullWidenedUniqueSeed(int seed) =>
         (int)(unchecked((uint)ExclusionChainSeed(seed) * 2246822519u) ^ 0x4E7DE5u) & int.MaxValue;
 
+    /// <summary>
+    /// 計算列を主キーへ入れる水準（DB 側の計算列を含む列の組への主キーの変更）の乱数の列の種（<see cref="NullWidenedUniqueSeed"/> から決定的に作る）
+    /// </summary>
+    /// <remarks>既存の 10 本の列と分けて、それらの引き方を変えない（種の指紋は、この列の水準が図を変えた種だけ変わる）。</remarks>
+    private static int ComputedKeySeed(int seed) =>
+        (int)(unchecked((uint)NullWidenedUniqueSeed(seed) * 3266489917u) ^ 0xC0AB1Eu)
+        & int.MaxValue;
+
+    /// <summary>
+    /// 別のスキーマの名前つきの制約の水準（既定のスキーマの制約と同じ名前の一意制約・外部キーを別のスキーマに置く）の乱数の列の種
+    /// （<see cref="ComputedKeySeed"/> から決定的に作る）
+    /// </summary>
+    /// <remarks>既存の 11 本の列と分けて、それらの引き方を変えない（種の指紋は、この列の水準が図を変えた種だけ変わる）。</remarks>
+    private static int OtherSchemaConstraintSeed(int seed) =>
+        (int)(unchecked((uint)ComputedKeySeed(seed) * 2654435761u) ^ 0x05C4E3Au) & int.MaxValue;
+
     /// <summary>行の水準（<see cref="RowLevelSeed"/> の列で 1 回だけ引く）</summary>
     private enum RowLevel
     {
@@ -802,6 +857,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
         ComputedSourceChange,
         SetNullChildNotNull,
         SetDefaultNotNullChild,
+        ComputedSourceDrop,
     }
 
     /// <summary>この種で引いた行の水準</summary>
@@ -879,6 +935,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
         AddColumnDefaults(live);
         AddExclusionChainLive(live);
         AddNullWidenedUniqueLive(live);
+        AddOtherSchemaConstraintLive(live);
         BuildInserts(live, dialect);
         AddComputedColumn(live);
 
@@ -1585,6 +1642,8 @@ internal sealed partial class SyncPlanFuzzGenerator(
         ApplyAttributeShapeLevel(entities, relationships, live);
         ApplyExclusionChainLevel(entities, relationships, live);
         ApplyNullWidenedUniqueLevel(entities, relationships, live);
+        ApplyComputedKeyLevel(entities, relationships, live);
+        ApplyOtherSchemaConstraintLevel(entities, relationships, live);
         DeclareEmptyColumnChanges(entities, live);
         CheckDeclaredTargetShapes(entities, live);
     }
@@ -1652,7 +1711,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
     ///   <item>データより短い長さ：外部キー・一意制約・主キーに入らない長さ 20 以上の文字列の列の 1 行目を 12 文字にする（目標の図で
     ///   長さ 5 へ縮める）。</item>
     /// </list>
-    /// 行のある表への NOT NULL の列の追加と、計算列の参照する列の変更は値を変えない（<see cref="ApplyRowLevel"/> で目標の図だけを変える）。
+    /// 行のある表への NOT NULL の列の追加と、計算列の参照する列の変更・削除は値を変えない（<see cref="ApplyRowLevel"/> で目標の図だけを変える）。
     /// </remarks>
     private void PickRowLevel(FuzzLiveSchema live)
     {
@@ -1670,6 +1729,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
             4 => RowLevel.ComputedSourceChange,
             5 => RowLevel.SetNullChildNotNull,
             6 => RowLevel.SetDefaultNotNullChild,
+            7 => RowLevel.ComputedSourceDrop,
             _ => RowLevel.None,
         };
 
@@ -1756,6 +1816,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
     ///   <item>データより短い長さ：長さ 5 へ縮める。</item>
     ///   <item>行のある表への NOT NULL の列の追加：整数の NOT NULL の列を足す（暗黙の既定値で埋める方言では断られない）。</item>
     ///   <item>計算列の参照する列の変更：整数を 64 ビット整数へ広げる（データに依らず、式の依存で断る方言がある）。</item>
+    ///   <item>計算列の式が読む列の削除：その列を消す（データに依らず、式の依存で SQLite を除く 4 方言の DB が断る）。</item>
     /// </list>
     /// 変更の文は本流と同じ頭で書く（網羅の計数の変更の種類を増やさない）。
     /// </remarks>
@@ -1783,6 +1844,9 @@ internal sealed partial class SyncPlanFuzzGenerator(
                 return;
             case RowLevel.SetDefaultNotNullChild:
                 SetDefaultOnNotNullChild(entities, relationships, live);
+                return;
+            case RowLevel.ComputedSourceDrop:
+                DropComputedSource(entities, relationships, live);
                 return;
         }
 
@@ -2021,9 +2085,63 @@ internal sealed partial class SyncPlanFuzzGenerator(
     }
 
     /// <summary>
+    /// 計算列の式が読む列を消す（<see cref="ApplyRowLevel"/>）。DB 側の計算列が目標の図にも計算列のまま残る表の、主キー・一意制約・外部キーに
+    /// 入らない列だけ（列の削除が外す制約を持ち込まない）。DB が断る方言（測った事実 <see cref="SyncPlanFuzzDialect.RefusesDropOfComputedSource"/>）
+    /// でだけ、既存の行（とモデルの外の依存）で断られる文として宣言する（SQLite の同期は表を作り直し、生成列を普通の列にしてコミットする）
+    /// </summary>
+    private void DropComputedSource(
+        List<Entity> entities,
+        List<Relationship> relationships,
+        FuzzLiveSchema live
+    )
+    {
+        var pairColumns = relationships
+            .SelectMany(r =>
+                r.ColumnPairs.SelectMany(p => new[] { p.SourceColumnId, p.TargetColumnId })
+            )
+            .ToHashSet();
+        var candidates = entities
+            .Where(e => e.Columns.Any(c => c.IsComputed && Info(live, e, c) is { Computed: true }))
+            .SelectMany(e =>
+                e.Columns.Where(c =>
+                        !c.IsComputed
+                        && !c.IsPrimaryKey
+                        && Info(live, e, c) is { Pinned: true }
+                        && !pairColumns.Contains(c.Id)
+                        && !e.UniqueConstraints.Any(u => u.ColumnIds.Contains(c.Id))
+                    )
+                    .Select(c => (Entity: e, Column: c))
+            )
+            .ToList();
+
+        if (candidates.Count == 0)
+        {
+            return;
+        }
+
+        var (entity, column) = candidates[rowLevelRng!.Next(candidates.Count)];
+        entity.Columns.Remove(column);
+
+        if (SyncPlanFuzzDialect.RefusesDropOfComputedSource(dialect.Name))
+        {
+            live.DataFailures.Add(
+                new FuzzDataFailure(
+                    FuzzDataFailureKind.DropComputedSource,
+                    entity.TableName,
+                    column.Name
+                )
+            );
+        }
+
+        live.Shapes.Add(FuzzShape.ComputedSourceDrop);
+        Mutations.Add($"drop column {entity.TableName}.{column.Name}");
+    }
+
+    /// <summary>
     /// 目標の図が方言の宣言を守っているか（宣言の誤りは例外＝その種の失敗）。同じ列の並びに一意制約を 2 つ張れない方言
-    /// （<see cref="SyncPlanFuzzDialect.AllowDuplicateUniqueConstraints"/> が偽＝Oracle の ORA-02261）では、同じ列集合の一意制約を
-    /// 2 つ以上持つ表を作らない（その図は DDL も同期も DB が断る。計画の誤りでなく生成器の誤りとして名指しする）。
+    /// （<see cref="SyncPlanFuzzDialect.AllowDuplicateUniqueConstraints"/> が偽＝Oracle の ORA-02261）では、同じ列の並びの一意制約を
+    /// 2 つ以上持つ表を作らない（その図は DDL も同期も DB が断る。計画の誤りでなく生成器の誤りとして名指しする。列の並びだけが違う
+    /// 一意制約は Oracle も持てるので数えない＝2026-11-29 の実測）。
     /// 既存の行で断られる列の変更の宣言（<see cref="FuzzDataFailureKind.AlterColumn"/>）は、DB 側の列 → 最終の目標の図の列の変更が
     /// 宣言の理由のどれかに当たる（<see cref="DeclaredAlterColumnReason"/>）
     /// </summary>
@@ -2050,7 +2168,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
         {
             var duplicated = entity
                 .UniqueConstraints.GroupBy(u =>
-                    string.Join(",", u.ColumnIds.Order().Select(id => id.ToString()))
+                    string.Join(",", u.ColumnIds.Select(id => id.ToString()))
                 )
                 .FirstOrDefault(g => g.Count() > 1);
 

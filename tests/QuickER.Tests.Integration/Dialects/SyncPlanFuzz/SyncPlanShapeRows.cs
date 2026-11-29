@@ -124,8 +124,12 @@ internal static class SyncPlanShapeRows
                         new Level("DivergentEndsStringLengthInBand") { Tag = RowTag.Ledger("pe1") },
                         new Level("DivergentEndsStringLengthLatin1") { Tag = RowTag.Ledger("pe1") },
                         new Level("ChildNotNull") { Tag = RowTag.Ledger("pe3") },
+                        new Level("DivergentEndsDecimalPrecision")
+                        {
+                            Tag = RowTag.Ledger("m4-pe2"),
+                        },
                     ],
-                    "型の変更（子の列だけ・親の列だけ・親と最初の子だけ・親と全部の子・一意制約の列）と最初の子の NULL 許容だけの変更・最初の子の型の種類の変更・参照される親の列と全部の子の型の種類の変更・両端を別々の型へ（最初の子は互換の範囲で広げ、参照される親の列は互換でない型へ。子の広げ方は整数の幅・可変長の文字列の長さ〔MySQL が外部キーを張ったまま受ける範囲〕・可変長の文字列の長さ〔長さの頭のバイト数が変わる＝MySQL が断る〕）・最初の子の NOT NULL 化（DB 側では NULL 許容）"
+                    "型の変更（子の列だけ・親の列だけ・親と最初の子だけ・親と全部の子・一意制約の列）と最初の子の NULL 許容だけの変更・最初の子の型の種類の変更・参照される親の列と全部の子の型の種類の変更・両端を別々の型へ（最初の子は互換の範囲で広げ、参照される親の列は互換でない型へ。子の広げ方は整数の幅・可変長の文字列の長さ〔MySQL が外部キーを張ったまま受ける範囲〕・可変長の文字列の長さ〔長さの頭のバイト数が変わる＝MySQL が断る〕）・最初の子の NOT NULL 化（DB 側では NULL 許容）・両端を別々の型へ（最初の子は小数の精度を伸ばし、参照される親の列は文字列へ）"
                 ),
                 new Factor(
                     ExplicitOp,
@@ -154,11 +158,14 @@ internal static class SyncPlanShapeRows
                     "Wider",
                     "DecimalOtherKeyColumn"
                 ),
-                Levels(
+                new Factor(
                     CollateralFk,
-                    "巻き添えの外部キーの変更（親の主キーを参照する表 d の外部キーの作り直し）",
-                    "None",
-                    "AlterOtherForeignKey"
+                    [
+                        new Level("None"),
+                        new Level("AlterOtherForeignKey"),
+                        new Level("RetargetParent") { Tag = RowTag.Ledger("m4-pd1") },
+                    ],
+                    "巻き添えの外部キーの変更（親の主キーを参照する表 d の外部キーの作り直し：ON DELETE を変える・同じ名前と列名のまま、行 0 の新しい親の表 p2 へ移す〔d の行の値は p2 に無い〕）"
                 ),
                 Levels(PrimaryKeyTwin, "主キーと同じ列の一意制約", "0", "1"),
                 Levels(
@@ -614,6 +621,57 @@ internal static class SyncPlanShapeRows
         {
             Tag = RowTag.Ledger("pe3"),
         },
+        // 親の表だけを変える作り直しの並び（4 回目の効果測定の 4PD1・MySQL・Oracle）：親の主キーを並べ替え（子の外部キーを外して
+        // そのまま付け直す）、表 d の外部キーを同じ名前・同じ列名のまま行 0 の新しい親 p2 へ移す（d の行の値は p2 に無いので付ける文は
+        // 既存の行で断られる）。外す文と付ける文を子の表と名前で組み、親の表を比べずに「そのまま付け直す」に数えて、断られる d の付ける
+        // 文を c1 の付け直しより前に並べ、c1 の外部キーが消えたまま残った
+        new RequiredRow(
+            "m4-pd1-reorder-retarget-parent",
+            new Dictionary<string, string>
+            {
+                [PkChange] = "Reorder",
+                [ReferencingFks] = "1",
+                [TypeChange] = "None",
+                [ExplicitOp] = "None",
+                [UniqueMultiplicity] = "0",
+                [ReferencedKey] = "PrimaryKey",
+                [ForeignKeyTypes] = "Same",
+                [CollateralFk] = "RetargetParent",
+                [PrimaryKeyTwin] = "0",
+                [AddedForeignKey] = "None",
+                [UniqueColumnData] = "Distinct",
+                [ChildOnDelete] = "NoAction",
+            }
+        )
+        {
+            Tag = RowTag.Ledger("m4-pd1"),
+        },
+        // 外し直さない方言の前寄せの小数の精度（4 回目の効果測定の 4PE2・Oracle）：外部キーの両端を別々の型へ変え（子は小数の精度を
+        // decimal(10,2) から (12,2) へ伸ばし、親は文字列へ）、表 d の外部キーを作り直す。製品の宣言（AreForeignKeyCompatibleTypes）が
+        // 保守側に数える精度の違いを「必ず断られる」と判定して、Oracle が外部キーを張ったまま受ける子の変更を前寄せし、断られる親の変更が
+        // 後ろに残って、子の列の型だけが変わったまま残る（再現では先に外した別の外部キーが消えたまま残った。この行の d の作り直しは、d の
+        // 列と親の新しい型が食い違うので計画が外して名指しする＝静的な規則 M1 と実 DB の表明 1c が見る）
+        new RequiredRow(
+            "m4-pe2-divergent-ends-decimal-precision",
+            new Dictionary<string, string>
+            {
+                [PkChange] = "None",
+                [ReferencingFks] = "1",
+                [TypeChange] = "DivergentEndsDecimalPrecision",
+                [ExplicitOp] = "None",
+                [UniqueMultiplicity] = "0",
+                [ReferencedKey] = "PrimaryKey",
+                [ForeignKeyTypes] = "Same",
+                [CollateralFk] = "AlterOtherForeignKey",
+                [PrimaryKeyTwin] = "0",
+                [AddedForeignKey] = "None",
+                [UniqueColumnData] = "Distinct",
+                [ChildOnDelete] = "NoAction",
+            }
+        )
+        {
+            Tag = RowTag.Ledger("m4-pe2"),
+        },
     ];
 
     /// <summary>網羅の配列（全行）。配列に含まれない必ず含む行は後ろへ足す</summary>
@@ -848,18 +906,24 @@ internal static class SyncPlanShapeRows
     {
         // 参照される親の列と全部の子の型の種類を変える行は、親・子・d を行 0 で作る（Oracle は行のある列の型の種類を変えられない＝
         // ORA-01439）
-        var kindChangesBothEnds =
-            row[TypeChange] is "BothEndsKindChange" or "DivergentEnds"
-            || StringEndsOf(row) is not null;
+        var kindChangesBothEnds = KindChangesBothEnds(row);
         var p = kindChangesBothEnds ? live.Table("p", 0) : live.Table("p");
         var referencesUnique = row[ReferencedKey] == "Unique";
 
         // 可変長の文字列の長さを変える水準は、参照される親の列を水準の長さと文字集合の varchar で作る（子の列は親の列の型を写す）
         var stringEnds = StringEndsOf(row);
+
+        // 小数の精度を変える水準は、参照される親の列を decimal(10,2) で作る（子の列は親の列の型を写す）
+        var decimalEnds = row[TypeChange] == "DivergentEndsDecimalPrecision";
         var id =
             stringEnds is { } idEnds && !referencesUnique
                 ? live.VarChar(p, "id", idEnds.Length, pk: true, characterSet: idEnds.CharacterSet)
                 : live.Int(p, "id", pk: true);
+
+        if (decimalEnds && !referencesUnique)
+        {
+            live.SetKind(p, id, FuzzTypeKind.Decimal, DecimalEndsPrecision);
+        }
         var k = live.Int(p, "k", pk: true);
 
         // NULL の重複の水準は、u を NULL 許容で作って最初の 2 行を NULL にする（x と組むと一部が NULL の重複）。複合のキーの水準は
@@ -879,6 +943,12 @@ internal static class SyncPlanShapeRows
                     characterSet: uEnds.CharacterSet
                 )
                 : live.Int(p, "u", nullable: nullRepeats, value: uValue);
+
+        if (decimalEnds && referencesUnique)
+        {
+            live.SetKind(p, u, FuzzTypeKind.Decimal, DecimalEndsPrecision);
+        }
+
         live.Int(p, "w", value: r => (r * 100).ToString(CultureInfo.InvariantCulture));
 
         // 一意制約を広げる操作の相手の定数の列（u の値がどれも違えば (u, x) も一意）
@@ -970,11 +1040,22 @@ internal static class SyncPlanShapeRows
         }
 
         // 巻き添えで作り直す外部キー（親の主キーを参照する表 d）
-        if (row[CollateralFk] == "AlterOtherForeignKey")
+        if (row[CollateralFk] is "AlterOtherForeignKey" or "RetargetParent")
         {
             var d = kindChangesBothEnds ? live.Table("d", 0) : live.Table("d");
             live.Int(d, "id", pk: true);
             live.Ref(d, p, "p_ref", "fk_d_p");
+        }
+
+        // 親を移す先の表 p2（行 0・主キーは p と同じ列名で、d の参照する列と同じ型）。d の行の値は p2 に無いので、d の外部キーを p2 へ
+        // 付ける文は既存の行で断られる（計画は列の値を見ないので警告しない。宣言して実 DB の表明 1 だけを外し、外した付け直しが消えない
+        // こと＝表明 1b と静的な規則 D9 は掛ける）
+        if (row[CollateralFk] == "RetargetParent")
+        {
+            var p2 = live.Table("p2", 0);
+            live.Int(p2, "id", pk: true);
+            live.Int(p2, "k", pk: true);
+            live.ExpectDataFailure(FuzzDataFailureKind.AddForeignKey, "d", "fk_d_p");
         }
 
         // 外部キーを張った後に参照される親の列だけを bigint にする（子の列は int のまま＝DB が受け入れる型の違う外部キー）
@@ -1122,6 +1203,19 @@ internal static class SyncPlanShapeRows
             case "ChildNotNull":
                 target.SetNullable("c1", childColumn, false);
                 break;
+            case "DivergentEndsDecimalPrecision":
+                // 外部キーの両端を別々の型へ：最初の子は小数の精度を伸ばし（decimal(10,2) → (12,2)。Oracle・PostgreSQL は外部キーを
+                // 張ったまま受け、MySQL は断る＝2026-11-29 の実測）、参照される親の列は文字列へ（どの方言も断る）。子の表を先頭へ移す
+                // （DivergentEnds と同じ）
+                target.MoveTableFirst("c1");
+                target.SetType("c1", childColumn, FuzzTypeKind.Decimal, DecimalEndsNewPrecision);
+                target.SetType(
+                    "p",
+                    row[ReferencedKey] == "Unique" ? "u" : "id",
+                    FuzzTypeKind.VarChar,
+                    10
+                );
+                break;
         }
 
         switch (row[PkChange])
@@ -1215,6 +1309,15 @@ internal static class SyncPlanShapeRows
             );
         }
 
+        // d の外部キーを同じ名前・同じ列名のまま新しい親 p2 へ移す。d の表を先頭へ移し、作り直しの付ける文を元の並びで前に置く（今の
+        // 計画器は選んだ項目の文を暗黙の付け直しより前に並べるので、移さなくても c1 の付け直しより前に来る。並べ方が表の順へ変わっても
+        // 安定な並べ替えで誤りが隠れないようにする）
+        if (row[CollateralFk] == "RetargetParent")
+        {
+            target.MoveTableFirst("d");
+            target.SetParentByColumnNames(target.ForeignKey("d", "p_ref_0"), "p2");
+        }
+
         // live の表 e の列から親の (id, k) へ外部キーを足す（主キーの変更の水準で (id, k) がキーでなくなる組も残す）
         if (row[AddedForeignKey] != "None")
         {
@@ -1245,7 +1348,8 @@ internal static class SyncPlanShapeRows
                     "DivergentEndsStringLengthAcrossPrefix",
                     "DivergentEndsStringLengthInBand",
                     "DivergentEndsStringLengthLatin1",
-                    "ChildNotNull"
+                    "ChildNotNull",
+                    "DivergentEndsDecimalPrecision"
                 )
                 || Has(ExplicitOp, "DropForeignKey")
                 || Has(ForeignKeyTypes, "Wider", "DecimalOtherKeyColumn")
@@ -1293,19 +1397,39 @@ internal static class SyncPlanShapeRows
             return false;
         }
 
-        // 可変長の文字列の長さを変える水準は参照される親の列を varchar で作るので、親の列だけを bigint にする両端の型と、p.id を
-        // 整数とみなす足す外部キーの子の型の水準（int・bigint・文字列）が成り立たない
+        // 可変長の文字列の長さ・小数の精度を変える水準は参照される親の列を varchar・decimal で作るので、親の列だけを bigint にする
+        // 両端の型と、p.id を整数とみなす足す外部キーの子の型の水準（int・bigint・文字列）が成り立たない
         if (
             Has(
                 TypeChange,
                 "DivergentEndsStringLength",
                 "DivergentEndsStringLengthAcrossPrefix",
                 "DivergentEndsStringLengthInBand",
-                "DivergentEndsStringLengthLatin1"
+                "DivergentEndsStringLengthLatin1",
+                "DivergentEndsDecimalPrecision"
             )
             && (
                 Has(ForeignKeyTypes, "Wider")
                 || Has(AddedForeignKey, "IntChild", "BigIntChild", "VarCharChild", "OrphanChild")
+            )
+        )
+        {
+            return false;
+        }
+
+        // 親を p2 へ移す水準は、d の行が親 p の値を持つ（p2 に無い値で付ける文が断られる）形。参照される親と子を行 0 で作る水準
+        // （両端の型の種類・別々の型への変更）では p が行 0 なので、d は外部キーを満たす値の行を持てない
+        if (
+            Has(CollateralFk, "RetargetParent")
+            && Has(
+                TypeChange,
+                "BothEndsKindChange",
+                "DivergentEnds",
+                "DivergentEndsStringLength",
+                "DivergentEndsStringLengthAcrossPrefix",
+                "DivergentEndsStringLengthInBand",
+                "DivergentEndsStringLengthLatin1",
+                "DivergentEndsDecimalPrecision"
             )
         )
         {
@@ -1495,6 +1619,22 @@ internal static class SyncPlanShapeRows
             "DivergentEndsStringLengthLatin1" => (40, 70, "latin1"),
             _ => null,
         };
+
+    /// <summary>小数の精度を変える水準の、参照される親の列と子の列の精度（decimal(10,2)）</summary>
+    private const int DecimalEndsPrecision = 10;
+
+    /// <summary>小数の精度を変える水準の、最初の子の変えた後の精度（decimal(12,2)）</summary>
+    private const int DecimalEndsNewPrecision = 12;
+
+    /// <summary>
+    /// 参照される親の列と子の列の型を変える水準か（親・子・d を行 0 で作る。Oracle は行のある列の型の種類を変えられない＝ORA-01439）
+    /// </summary>
+    private static bool KindChangesBothEnds(IReadOnlyDictionary<string, string> row) =>
+        row[TypeChange]
+            is "BothEndsKindChange"
+                or "DivergentEnds"
+                or "DivergentEndsDecimalPrecision"
+        || StringEndsOf(row) is not null;
 
     /// <summary>親の列 u のデータが複合のキー（u と y の一意制約）の水準か</summary>
     private static bool IsComposite(IReadOnlyDictionary<string, string> row) =>

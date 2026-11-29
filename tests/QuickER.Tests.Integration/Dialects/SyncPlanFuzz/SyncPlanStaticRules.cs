@@ -42,7 +42,8 @@ internal sealed record SyncPlanStaticVerdict(
 ///   <item>R3：MySQL の索引の削除（一意制約の削除・主キーの解除）の前に、子の列がその索引の先頭に並ぶ外部キーが外れているか、
 ///   同じ先頭の列を持つ別の索引（主キー・一意制約・外部キーが作った索引）が残っている（MySQL 1553）。</item>
 ///   <item>R4：方言の名前の範囲で、足す制約の名前が残っている制約と重ならない（SQL Server・Oracle＝スキーマの全制約、
-///   PostgreSQL＝主キー・一意制約はスキーマ・外部キーは表、MySQL＝外部キーはスキーマ・一意制約は表）。</item>
+///   PostgreSQL＝主キー・一意制約はスキーマ・外部キーは表、MySQL＝外部キーはスキーマ・一意制約は表。範囲はどれもスキーマの中だけ＝
+///   <see cref="NameScopeCollides"/>・<see cref="SameSchema"/>）。</item>
 ///   <item>R5：外部キーを足すとき、参照する列の集合が親の主キーか一意制約と一致する（候補キーの無い付け直しは DB が断る）。</item>
 ///   <item>R6：表の最後の列を消さない（SQL Server 4923・MySQL 1090・Oracle ORA-12983。PostgreSQL は列の無い表を許すので判定しない。
 ///   製品は同期後に列の残らない表の列の削除を計画から外す＝<see cref="SyncPlanWarningKind.TableLeftWithoutColumns"/>）。</item>
@@ -54,7 +55,8 @@ internal sealed record SyncPlanStaticVerdict(
 ///   Oracle ORA-02267）。DB 側の図の外部キーが同じ型のまま持っていた組（外して付け直す文）は、DB が受け入れたので数えない。断る組の判定は R7 と同じ。
 ///   この規則が無いと、live の列どうしの型の違う外部キーの追加が警告なしに断られるのを予言できない。</item>
 ///   <item>R9：同じ列の並びに一意制約を 2 つ張れない方言（Oracle＝<see cref="SyncDialectCapabilities.SupportsUniqueConstraintOnPrimaryKey"/>
-///   が偽の逐次 DDL の方言）で、一意制約を足すとき、その時点で残る主キー・一意制約と列集合が同じでない（ORA-02261）。</item>
+///   が偽の逐次 DDL の方言）で、一意制約を足すとき、その時点で残る一意制約とも主キーとも列の並びが同じでない（ORA-02261。
+///   列の並びだけが違う一意制約・主キーと一意制約は Oracle も別々に持てる）。</item>
 ///   <item>R10：ケースが宣言した既存の行（とモデルの外の依存）で断られる文（<see cref="FuzzLiveSchema.DataFailures"/>）でない
 ///   （<see cref="DeclaredDataFailure"/>）。計画は値を見ないので予告の警告は求めず、D9 だけを掛ける（断られうる文の名指しの警告が名指しした
 ///   制約は D9 の外）。</item>
@@ -68,6 +70,10 @@ internal sealed record SyncPlanStaticVerdict(
 ///   <item>R13：SQL Server（測った事実 <see cref="SyncPlanFuzzDialect.RefusesSetDefaultOnNotNullColumnWithoutDefault"/>）で、参照アクション
 ///   SET DEFAULT の外部キーを足すとき、子の列がその時点で NOT NULL で既定値（DB 側の図の取込の既定値）を持たないことはない（Msg 1760）。
 ///   選んだ追加と、計画が外して付け直す外部キーの両方に掛かる。</item>
+///   <item>R14：DB 側の計算列について、SQL Server は ALTER COLUMN を断り（Msg 4928）、NULL 許容の計算列を含む主キーの付与を断り（Msg 8111）、
+///   MySQL は計算列（総当たりの計算列は仮想の生成列）を含む主キーの付与を断る（3106）。測った事実は
+///   <see cref="SyncPlanFuzzDialect.RefusesAlterOfComputedColumn"/>・<see cref="SyncPlanFuzzDialect.RefusesPrimaryKeyOnNullableComputedColumn"/>・
+///   <see cref="SyncPlanFuzzDialect.RefusesPrimaryKeyOnComputedColumn"/>。</item>
 /// </list>
 /// <para>
 /// 違反になるのは、断られる文があるのに次のどちらでもないとき：(a) 失敗を予告する警告がある（<see cref="NonPredictingWarnings"/> 以外）
@@ -89,6 +95,10 @@ internal sealed record SyncPlanStaticVerdict(
 /// 警告の正しさの規則 W2（<see cref="ReplacedUniquesNotDropped"/>）も、予言の有無に依らず掛ける：
 /// <see cref="SyncPlanWarningKind.UniqueConstraintReplacedByPrimaryKey"/> が名指しした一意制約は、計画の文の列で、その表の主キーの付与より
 /// 前に外されている。
+/// </para>
+/// <para>
+/// 警告の正しさの規則 W3（<see cref="NameScopeOverExclusions"/>）も、予言の有無に依らず掛ける：計画が名前の重なりで外して名指しした項目は、
+/// 方言の名前の範囲（スキーマの中だけ）で本当に DB の制約と重なる。重ならないなら、DB が受ける追加を外しすぎている。
 /// </para>
 /// <para>
 /// 状態の初期値は渡された DB 側の図（実 DB なら取込の結果、能力の網なら生成器が作った図）。名前の無い制約は DDL と同じ実効名
@@ -118,6 +128,7 @@ internal static class SyncPlanStaticRules
             SyncPlanWarningKind.TableChangeBreaksDependentTrigger,
             SyncPlanWarningKind.TableChangeBreaksDependentIndex,
             SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition,
+            SyncPlanWarningKind.PrimaryKeyOnComputedColumn,
         };
 
     /// <summary>計画を規則で判定する</summary>
@@ -176,7 +187,8 @@ internal static class SyncPlanStaticRules
             // R10：ケースが宣言した既存の行で断られる文（計画は値を見ないので、予告の警告を求めない＝表明 1 と同じ）
             if (
                 reason is null
-                && DeclaredDataFailure(steps[k], dataFailures, capabilities) is { } declared
+                && DeclaredDataFailure(steps[k], dataFailures, capabilities, dialect)
+                    is { } declared
             )
             {
                 reason = declared;
@@ -194,14 +206,7 @@ internal static class SyncPlanStaticRules
 
         // M1・D9 の並び（失敗の予言の有無に依らない、暗黙コミットの方言の並びの規則）
         warningViolations.AddRange(
-            MovedFirstNotFailing(
-                dialect,
-                steps,
-                doomedAt,
-                liveEntities,
-                liveRelationships,
-                capabilities
-            )
+            MovedFirstNotFailing(steps, doomedAt, liveEntities, capabilities)
         );
 
         if (!capabilities.TransactionalDdl)
@@ -211,6 +216,11 @@ internal static class SyncPlanStaticRules
 
         // W2（主キーが置き換えると名指しした一意制約の削除）も、失敗の予言の有無に依らず掛ける
         warningViolations.AddRange(ReplacedUniquesNotDropped(steps, plan));
+
+        // W3（名前の重なりで外した項目が、方言の名前の範囲で本当に重なる）も、失敗の予言の有無に依らず掛ける
+        warningViolations.AddRange(
+            NameScopeOverExclusions(dialect, liveEntities, liveRelationships, plan, capabilities)
+        );
 
         if (reason is null)
         {
@@ -315,13 +325,15 @@ internal static class SyncPlanStaticRules
     /// 暗黙コミットで消えたまま残る。規則が判定できる文（キーの削除＝R1・R3、型を変える列の変更＝R2・R7、
     /// <see cref="SyncDialectCapabilities.SetNullRequiresNullableChildColumn"/> の方言の NOT NULL 化＝R11。前寄せは暗黙コミットの方言だけなので
     /// この宣言の方言では MySQL だけ）を最後に持つ前寄せだけを見る。
+    /// 断られるかは測った事実（R7 の <see cref="SyncPlanFuzzDialect.RefusesForeignKeyTypes"/> など）で予言し、製品の宣言
+    /// （<see cref="SyncDialectCapabilities.AreForeignKeyCompatibleTypes"/>）が偽でも DB が受ける型の変更の前寄せは免除しない。宣言は
+    /// 「真なら DB が必ず受け入れる」保守側で、宣言が偽の組を「必ず断られる」とみなして前寄せすると、DB が受ける変更が先頭で通り、断られる
+    /// 文が後ろに残る（4 回目の効果測定の 4PE2：Oracle が受ける子の小数の精度の変更を前寄せし、断られる親の変更が後ろに残った）。
     /// </remarks>
     private static IEnumerable<string> MovedFirstNotFailing(
-        string dialect,
         List<Step> steps,
         int doomedAt,
         IReadOnlyList<Entity> liveEntities,
-        IReadOnlyList<Relationship> liveRelationships,
         SyncDialectCapabilities capabilities
     )
     {
@@ -333,12 +345,6 @@ internal static class SyncPlanStaticRules
         }
 
         var last = steps[movedCount - 1];
-
-        // 製品の宣言が偽で DB が受け入れる組（AcceptedTypeMismatchMove）のための前寄せは、宣言どおりの振る舞い（docs の割り切り）なので数えない
-        if (AcceptedTypeMismatchMove(dialect, last, liveEntities, liveRelationships, capabilities))
-        {
-            yield break;
-        }
         var judged =
             last.Kind == SchemaDiffKind.DropUniqueConstraint
             || last.Kind == SchemaDiffKind.AlterPrimaryKey
@@ -365,77 +371,25 @@ internal static class SyncPlanStaticRules
     }
 
     /// <summary>
-    /// 前寄せした列の型の変更が、製品の宣言（<see cref="SyncDialectCapabilities.AreForeignKeyCompatibleTypes"/>）では残す外部キーの相手の端の
-    /// live の型と並べられないが、DB はどの組も受け入れる（<see cref="SyncPlanFuzzDialect.RefusesForeignKeyTypes"/> が偽）変更か
-    /// </summary>
-    /// <remarks>
-    /// 製品は宣言が偽の組を必ず断られるとみなして先頭へ移す（宣言は保守側）。DB が受け入れるのでその文は通り、M1 の「前寄せの文が断られると
-    /// 予言される」は成り立たないが、前寄せは宣言どおりの振る舞い。宣言が真の組だけを持つ前寄せ（両端を別々の型へ変える組の、互換の範囲で
-    /// 広げる側の変更など）は今までどおり M1 が見る。
-    /// </remarks>
-    private static bool AcceptedTypeMismatchMove(
-        string dialect,
-        Step step,
-        IReadOnlyList<Entity> liveEntities,
-        IReadOnlyList<Relationship> liveRelationships,
-        SyncDialectCapabilities capabilities
-    )
-    {
-        if (
-            step.Kind != SchemaDiffKind.AlterColumn
-            || step.Item.Column is not { } column
-            || liveEntities.FirstOrDefault(e => Lower(e.TableName) == step.Table) is not { } table
-            || table.Columns.FirstOrDefault(c => Lower(c.Name) == Lower(column.Name))
-                is not { } liveColumn
-        )
-        {
-            return false;
-        }
-
-        // 変える列を端に持つ live の外部キーの組の（子の型, 親の型）。変える端は新しい型
-        var pairs = new List<(string Child, string Parent)>();
-
-        foreach (var relationship in liveRelationships)
-        {
-            var parent = liveEntities.FirstOrDefault(e => e.Id == relationship.SourceEntityId);
-            var child = liveEntities.FirstOrDefault(e => e.Id == relationship.TargetEntityId);
-
-            foreach (var pair in relationship.ColumnPairs)
-            {
-                var parentColumn = parent?.Columns.FirstOrDefault(c => c.Id == pair.SourceColumnId);
-                var childColumn = child?.Columns.FirstOrDefault(c => c.Id == pair.TargetColumnId);
-
-                if (parentColumn is null || childColumn is null)
-                {
-                    continue;
-                }
-
-                if (childColumn == liveColumn || parentColumn == liveColumn)
-                {
-                    pairs.Add(
-                        (
-                            childColumn == liveColumn ? column.DataType : childColumn.DataType,
-                            parentColumn == liveColumn ? column.DataType : parentColumn.DataType
-                        )
-                    );
-                }
-            }
-        }
-
-        return pairs.Any(p => !capabilities.AreForeignKeyCompatibleTypes(p.Child, p.Parent))
-            && !pairs.Any(p =>
-                SyncPlanFuzzDialect.RefusesForeignKeyTypes(dialect, capabilities, p.Child, p.Parent)
-            );
-    }
-
-    /// <summary>
     /// D9 の並び：DDL を暗黙コミットする方言で、同じ計画の前の方で外した外部キーの付け直しが、新しい外部キー（DB に無い外部キー）の
-    /// 追加より後ろにある。
+    /// 追加より後ろにあるか、付け直しの段（0＝そのまま・1＝参照アクションだけを変える・2＝親の表か列の組を変える）が小さい付け直しが、
+    /// 段の大きい付け直しより後ろにある。
     /// </summary>
     /// <remarks>
+    /// <para>
     /// 計画は列の値を見ないので、新しい外部キーの追加は既存の行（親の無い値）で断られうる。その後ろに置いた付け直しは走らず、外した
     /// 外部キーが消えたまま残る。付け直しはもともと DB にあった制約なので、データでは断られない。候補キーの警告を出した外部キー
     /// （付け直しが断られうるので最後へ回す）は除く。
+    /// </para>
+    /// <para>
+    /// 作り直し（外した外部キーと子の表・名前が同じ付ける文）のうち、外す文の項目（DB の外部キー）と親の表か列の組の集合が違うもの
+    /// （定義を変えた作り直し＝段 2）も、新しい親・新しい列の組に無い値の行で断られうる。親の表と列の組の集合が同じで参照アクションだけが
+    /// 違う作り直し（段 1）は行のデータでは断られないが、定義で断られる形がある（SQL Server の NOT NULL の子の列への SET NULL など）ので、
+    /// そのままの付け直し（段 0）とも分ける。参照アクションは方言が書く実効値で比べる。段の小さい付け直しが段の大きい付け直しの後ろにあれば
+    /// 違反にする。身元が子の表と名前だけだったため、同じ名前・同じ列名のまま親の表だけを変える作り直しを「付け直し」に数え、主キーの変更の
+    /// 付け直しより前に並べる計画を通していた（4 回目の効果測定の 4PD1）。作り直しが新しい外部キーより後ろにある形は、前と同じく違反にする。
+    /// 製品の並べ方（<c>ForeignKeyAddOrder</c>）は読まず、外す文と付ける文の項目から独立に段を求める。
+    /// </para>
     /// </remarks>
     private static IEnumerable<string> ReAddsAfterNewAdds(
         List<Step> steps,
@@ -452,8 +406,15 @@ internal static class SyncPlanStaticRules
             )
             .Select(w => $"{Lower(w.TableName)}|{Lower(w.Detail)}")
             .ToHashSet(StringComparer.Ordinal);
-        var dropped = new HashSet<string>(StringComparer.Ordinal);
+
+        // 外した外部キーの身元 → 外す文の項目の定義（DB の外部キーの親の表と列の組の集合）と参照アクション
+        var dropped = new Dictionary<string, (string Definition, string Actions)>(
+            StringComparer.Ordinal
+        );
         string? newAdd = null;
+
+        // 付け直しの段（0＝そのまま・1＝参照アクションだけを変える・2＝親の表か列の組を変える）ごとの、最初に現れた付け直しの身元
+        var firstOfTier = new string?[3];
 
         foreach (var step in steps)
         {
@@ -462,7 +423,7 @@ internal static class SyncPlanStaticRules
                 && step.DropIdentity(capabilities) is { } d
             )
             {
-                dropped.Add(d);
+                dropped[d] = (step.ForeignKeyDefinition(), step.ForeignKeyActions(capabilities));
                 continue;
             }
 
@@ -474,22 +435,37 @@ internal static class SyncPlanStaticRules
                 continue;
             }
 
-            if (!dropped.Contains(identity))
+            if (!dropped.TryGetValue(identity, out var droppedForeignKey))
             {
                 newAdd ??= identity;
                 continue;
             }
 
-            if (
-                newAdd is not null
-                && !warnedForeignKeys.Contains(
-                    $"{Lower(step.Item.ChildEntity!.TableName)}|{Lower(step.ForeignKeyName(limit))}"
-                )
-            )
+            var warned = warnedForeignKeys.Contains(
+                $"{Lower(step.Item.ChildEntity!.TableName)}|{Lower(step.ForeignKeyName(limit))}"
+            );
+            var tier =
+                step.ForeignKeyDefinition() != droppedForeignKey.Definition ? 2
+                : step.ForeignKeyActions(capabilities) != droppedForeignKey.Actions ? 1
+                : 0;
+            var laterTier = Array.FindLastIndex(firstOfTier, t => t is not null);
+
+            if (newAdd is not null && !warned)
             {
                 yield return $"{D9OrderPrefix} {identity} is re-added after the new foreign key {newAdd}, whose add can fail on existing rows";
             }
+            else if (tier < laterTier && !warned)
+            {
+                yield return laterTier == 2
+                    ? $"{D9OrderPrefix} {identity} is re-added {TierText(tier)} after {firstOfTier[2]}, which is re-added with another parent table or column pairs and can fail on existing rows"
+                    : $"{D9OrderPrefix} {identity} is re-added unchanged after {firstOfTier[1]}, which is re-added with other referential actions and can be refused by its definition";
+            }
+
+            firstOfTier[tier] ??= identity;
         }
+
+        static string TierText(int tier) =>
+            tier == 0 ? "unchanged" : "with other referential actions only";
     }
 
     /// <summary>
@@ -815,13 +791,15 @@ internal static class SyncPlanStaticRules
     /// <remarks>
     /// 照合は宣言の種類ごとに、外部キーの追加は子の表と実効名、列の変更は表と列（計算列の参照する列の変更は
     /// <see cref="SyncDialectCapabilities.AlterColumnBlockedByComputedColumn"/> の方言だけ）、一意制約の追加は表と実効名、主キーの付与は表、
-    /// 列の追加は表と列（<see cref="SyncDialectCapabilities.AddNotNullColumnRequiresEmptyTable"/> の方言だけ）で取る（大文字小文字を無視）。
+    /// 列の追加は表と列（<see cref="SyncDialectCapabilities.AddNotNullColumnRequiresEmptyTable"/> の方言だけ）、計算列の式が読む列の削除は
+    /// 表と列（測った事実 <see cref="SyncPlanFuzzDialect.RefusesDropOfComputedSource"/> の方言だけ）で取る（大文字小文字を無視）。
     /// 宣言した方言の事実で断られない文（暗黙の既定値で埋める MySQL の NOT NULL の列の追加など）は予言しない。
     /// </remarks>
     private static string? DeclaredDataFailure(
         Step step,
         IReadOnlyCollection<FuzzDataFailure>? declared,
-        SyncDialectCapabilities capabilities
+        SyncDialectCapabilities capabilities,
+        string dialect
     )
     {
         if (declared is null || declared.Count == 0)
@@ -861,6 +839,10 @@ internal static class SyncPlanStaticRules
                 FuzzDataFailureKind.AddColumn => capabilities.AddNotNullColumnRequiresEmptyTable
                     && step.Kind == SchemaDiffKind.AddColumn
                     && Lower(step.Item.ColumnName ?? "") == Lower(d.Name),
+                FuzzDataFailureKind.DropComputedSource =>
+                    SyncPlanFuzzDialect.RefusesDropOfComputedSource(dialect)
+                        && step.Kind == SchemaDiffKind.DropColumn
+                        && Lower(step.Item.ColumnName ?? "") == Lower(d.Name),
                 _ => false,
             }
         );
@@ -939,6 +921,30 @@ internal static class SyncPlanStaticRules
                 : columns.Contains($"{removal.Table}|{Lower(removal.Item.ColumnName!)}");
         }
 
+        /// <summary>
+        /// 外す・足す外部キーの定義（親の表と、列の組〔子の列と親の列〕の並びを見ない集合。参照アクションは含めない＝データで断られる
+        /// かを変えない）。外す文の項目は DB の外部キーの定義を持つ
+        /// </summary>
+        public string ForeignKeyDefinition() =>
+            $"{Lower(Item.ParentEntity!.TableName)}("
+            + string.Join(
+                ",",
+                Item.ForeignKeyColumnPairs.Select(p =>
+                        $"{Lower(p.ChildColumn)}>{Lower(p.ParentColumn)}"
+                    )
+                    .Order(StringComparer.Ordinal)
+            )
+            + ")";
+
+        /// <summary>
+        /// 外す・足す外部キーの参照アクション（方言が書く実効値＝<see cref="SyncDialectCapabilities.EffectiveOnDelete"/>・
+        /// <see cref="SyncDialectCapabilities.EffectiveOnUpdate"/>。リレーションを持たない項目は空文字列）
+        /// </summary>
+        public string ForeignKeyActions(SyncDialectCapabilities capabilities) =>
+            Item.Relationship is { } relationship
+                ? $"{capabilities.EffectiveOnDelete(relationship.OnDelete)}/{capabilities.EffectiveOnUpdate(relationship.OnUpdate)}"
+                : string.Empty;
+
         /// <summary>外す・足す外部キーの実効名（DDL・同期スクリプトが使う名前）</summary>
         public string ForeignKeyName(IdentifierLengthLimit limit) =>
             SyncScriptBuilderHelper.ForeignKeyNameToAdd(Item, limit);
@@ -992,6 +998,16 @@ internal static class SyncPlanStaticRules
         /// <summary>DB 側の図で既定値を持つ列（取込の既定値・R13）</summary>
         private readonly HashSet<string> _defaults = new(StringComparer.Ordinal);
 
+        /// <summary>
+        /// DB 側の図の計算列（R14。計画が作る表の計算列の印は数えない＝QuickER の DDL は式を持たず、普通の列として作る）
+        /// </summary>
+        private readonly HashSet<string> _computed = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// DB 側の図で主キーに入っている計算列（R14。DB が主キーに持てている計算列なので、MySQL では永続の生成列＝主キーの付与を断らない）
+        /// </summary>
+        private readonly HashSet<string> _keyedComputed = new(StringComparer.Ordinal);
+
         /// <summary>DB 側の図の MySQL の文字列の列の最大バイト数と文字集合（取込の事実の代わり・R2）</summary>
         private readonly Dictionary<string, SchemaColumnByteLength> _byteLengths = new(
             StringComparer.Ordinal
@@ -1038,6 +1054,18 @@ internal static class SyncPlanStaticRules
             foreach (var entity in entities)
             {
                 AddTable(entity, uniqueNames);
+
+                foreach (var column in entity.Columns.Where(c => c.IsComputed))
+                {
+                    _computed.Add(ColumnKey(Lower(entity.TableName), column.Name));
+                }
+
+                foreach (
+                    var column in entity.GetPrimaryKeyColumnsInOrder().Where(c => c.IsComputed)
+                )
+                {
+                    _keyedComputed.Add(ColumnKey(Lower(entity.TableName), column.Name));
+                }
             }
 
             var names = ConstraintNames.ResolveForeignKeyNames(entities, relationships, Limit);
@@ -1124,9 +1152,13 @@ internal static class SyncPlanStaticRules
                     isForeignKey: false
                 ) ?? CheckSameColumnSetKey(step),
                 SchemaDiffKind.AlterPrimaryKey
-                    when step.Section.PrimaryKeyPhase == PrimaryKeyPhase.Add => IsMySql
-                    ? null
-                    : CheckName(step.Table, PrimaryKeyName(step.Item.TableName), false),
+                    when step.Section.PrimaryKeyPhase == PrimaryKeyPhase.Add =>
+                    CheckComputedPrimaryKey(step)
+                        ?? (
+                            IsMySql
+                                ? null
+                                : CheckName(step.Table, PrimaryKeyName(step.Item.TableName), false)
+                        ),
                 SchemaDiffKind.AddForeignKey => CheckForeignKeyAdd(step),
                 SchemaDiffKind.AddTable => CheckTableAdd(step),
                 SchemaDiffKind.DropColumn => CheckColumnDrop(step),
@@ -1160,6 +1192,9 @@ internal static class SyncPlanStaticRules
                     _keys.RemoveAll(k => k.Table == step.Table);
                     _foreignKeys.RemoveAll(f => f.Child == step.Table);
                     _foreignKeyIndexes.RemoveAll(i => i.Table == step.Table);
+                    _computed.RemoveWhere(c =>
+                        c.StartsWith(step.Table + "|", StringComparison.Ordinal)
+                    );
                     break;
                 case SchemaDiffKind.AddTable when item.Entity is { } entity:
                     AddTable(entity, item.UniqueConstraintNames);
@@ -1202,6 +1237,7 @@ internal static class SyncPlanStaticRules
                         || (f.Parent == step.Table && f.ParentColumns.Contains(dropped))
                     );
                     _types.Remove(ColumnKey(step.Table, dropped));
+                    _computed.Remove(ColumnKey(step.Table, dropped));
                     break;
                 case SchemaDiffKind.AddUniqueConstraint:
                     _keys.Add(
@@ -1232,8 +1268,13 @@ internal static class SyncPlanStaticRules
 
         /// <summary>
         /// R9：Oracle（同じ列の並びに一意制約を 2 つ張れない＝<see cref="SyncDialectCapabilities.SupportsUniqueConstraintOnPrimaryKey"/> が偽の
-        /// 逐次 DDL の方言）で、足す一意制約の列集合が、その時点で残る主キー・一意制約の列集合と同じ（ORA-02261）
+        /// 逐次 DDL の方言）で、足す一意制約の列の並びが、その時点で残る一意制約か主キーの列の並び（主キーは主キーの中の順）と同じ（ORA-02261）
         /// </summary>
+        /// <remarks>
+        /// 一意制約どうしも主キーとも列の並びで比べる（2026-11-29・30 の実測で、Oracle は <c>UNIQUE (a, b)</c> と <c>UNIQUE (b, a)</c> を両方持ち、
+        /// 主キー (a, b) と一意制約 (b, a) も両方持て〔どちらの順で作っても受ける〕、同じ並びの 2 つ目を ORA-02261 で断る）。製品は主キーと同じ列集合の
+        /// 一意制約を DDL・差分で省くので、並び違いの一意制約は計画に現れない（台帳の Pending「Oracle の一意制約の並び」）。
+        /// </remarks>
         private string? CheckSameColumnSetKey(Step step)
         {
             if (capabilities.SupportsUniqueConstraintOnPrimaryKey)
@@ -1241,18 +1282,56 @@ internal static class SyncPlanStaticRules
                 return null;
             }
 
-            var columns = step
-                .Item.UniqueConstraintColumns.Select(Lower)
-                .Order(StringComparer.Ordinal)
-                .ToList();
+            var columns = step.Item.UniqueConstraintColumns.Select(Lower).ToList();
             var same = _keys.FirstOrDefault(k =>
-                k.Table == step.Table
-                && k.Columns.Order(StringComparer.Ordinal).SequenceEqual(columns)
+                k.Table == step.Table && k.Columns.SequenceEqual(columns)
             );
 
             return same is null
                 ? null
                 : $"R9: unique constraint on ({string.Join(", ", columns)}) duplicates {(same.Primary ? "the primary key" : same.Name)}";
+        }
+
+        /// <summary>
+        /// R14：主キーの付与が DB 側の計算列を含むとき、SQL Server はその列がその時点で NULL 許容なら断り（Msg 8111）、MySQL は計算列なら
+        /// 断る（3106＝仮想の生成列。測った事実＝<see cref="SyncPlanFuzzDialect.RefusesPrimaryKeyOnNullableComputedColumn"/>・
+        /// <see cref="SyncPlanFuzzDialect.RefusesPrimaryKeyOnComputedColumn"/>）
+        /// </summary>
+        private string? CheckComputedPrimaryKey(Step step)
+        {
+            if (step.Item.Entity is not { } entity)
+            {
+                return null;
+            }
+
+            foreach (var column in entity.GetPrimaryKeyColumnsInOrder())
+            {
+                var key = ColumnKey(step.Table, column.Name);
+
+                if (!_computed.Contains(key))
+                {
+                    continue;
+                }
+
+                // DB 側の図の主キーに入っている計算列は、DB が主キーに持てている（MySQL が主キーに持てるのは永続の生成列だけ）
+                if (
+                    SyncPlanFuzzDialect.RefusesPrimaryKeyOnComputedColumn(dialect)
+                    && !_keyedComputed.Contains(key)
+                )
+                {
+                    return $"R14: the primary key of {step.Table} contains the computed column {Lower(column.Name)}";
+                }
+
+                if (
+                    SyncPlanFuzzDialect.RefusesPrimaryKeyOnNullableComputedColumn(dialect)
+                    && _nullable.Contains(key)
+                )
+                {
+                    return $"R14: the primary key of {step.Table} contains the nullable computed column {Lower(column.Name)}";
+                }
+            }
+
+            return null;
         }
 
         /// <summary>R1・R3：主キー・一意制約を消す前に、それに支えられた外部キーが外れている</summary>
@@ -1334,6 +1413,16 @@ internal static class SyncPlanStaticRules
         {
             var column = Lower(step.Item.ColumnName!);
             var newType = step.Item.Column?.DataType;
+
+            // R14：SQL Server は DB 側の計算列の ALTER COLUMN を断る（Msg 4928。測った事実＝
+            // SyncPlanFuzzDialect.RefusesAlterOfComputedColumn。主キーへ入れる計算列の NOT NULL 化が当たる）
+            if (
+                SyncPlanFuzzDialect.RefusesAlterOfComputedColumn(dialect)
+                && _computed.Contains(ColumnKey(step.Table, column))
+            )
+            {
+                return $"R14: {step.Table}.{column} is a computed column, which ALTER COLUMN cannot change";
+            }
 
             // R11：MySQL で、残す SET NULL の外部キーの子の列を NOT NULL にする（1830。SQL Server は外部キーを作るときだけ検査する）
             if (
@@ -1554,44 +1643,46 @@ internal static class SyncPlanStaticRules
                 .FirstOrDefault(r => r is not null);
         }
 
-        /// <summary>R4：名前の範囲で重ならないか</summary>
+        /// <summary>R4：名前の範囲で重ならないか（範囲の判定は <see cref="NameScopeCollides"/>）</summary>
         /// <remarks>
         /// MySQL の一意制約は、同じ表の外部キーが自分の名前で作った索引ともぶつかる（Duplicate key name）が、R4 はこの組を数えない。
         /// 数えるには、別の索引ができたときに MySQL が黙って外す外部キーの索引と、同期スクリプトが外部キーの削除の後に外す索引の両方を
         /// 写す必要があり、写し違えると DB が通す計画の失敗を予言してしまう（この組は実 DB の行 mysql-synthesized-unique-name-foreign-key が捕まえる）。
+        /// MySQL の主キーの索引の名前はいつも PRIMARY なので、主キーの名前は数えない。
         /// </remarks>
         private string? CheckName(string table, string name, bool isForeignKey)
         {
             var comparison = dialect is DialectNames.SqlServer or DialectNames.MySql
                 ? StringComparison.OrdinalIgnoreCase
                 : StringComparison.Ordinal;
-            IEnumerable<(string Table, string Name)> taken = dialect switch
-            {
-                DialectNames.SqlServer or DialectNames.Oracle => AllNames(),
-                DialectNames.PostgreSql => isForeignKey
-                    ? AllNames().Where(n => n.Table == table)
-                    : _keys
-                        .Select(k => (k.Table, k.Name))
-                        .Concat(
-                            _foreignKeys.Where(f => f.Child == table).Select(f => (f.Child, f.Name))
-                        ),
-                DialectNames.MySql => isForeignKey
-                    ? _foreignKeys.Select(f => (f.Child, f.Name))
-                    : _keys
-                        .Where(k => !k.Primary && k.Table == table)
-                        .Select(k => (k.Table, k.Name)),
-                _ => [],
-            };
 
-            return taken.Any(n => string.Equals(n.Name, name, comparison))
+            return NamedConstraints()
+                .Any(n =>
+                    !(IsMySql && n.Primary)
+                    && string.Equals(n.Name, name, comparison)
+                    && NameScopeCollides(
+                        dialect,
+                        isForeignKey,
+                        table,
+                        n.IsForeignKey,
+                        n.Table,
+                        foreignKeyIndexCollides: false
+                    )
+                )
                 ? $"R4: the name {name} is already used"
                 : null;
         }
 
-        private IEnumerable<(string Table, string Name)> AllNames() =>
+        /// <summary>今ある主キー・一意制約・外部キーの名前（外部キーは子の表）</summary>
+        private IEnumerable<(
+            string Table,
+            string Name,
+            bool IsForeignKey,
+            bool Primary
+        )> NamedConstraints() =>
             _keys
-                .Select(k => (k.Table, k.Name))
-                .Concat(_foreignKeys.Select(f => (f.Child, f.Name)));
+                .Select(k => (k.Table, k.Name, false, k.Primary))
+                .Concat(_foreignKeys.Select(f => (f.Child, f.Name, true, false)));
 
         // ---- 状態の更新 ----
 
@@ -1674,9 +1765,14 @@ internal static class SyncPlanStaticRules
             }
         }
 
+        /// <summary>外す一意制約を引く（名前で、無ければ同じ列の並び、それも無ければ同じ列集合）</summary>
+        /// <remarks>
+        /// 名前の無い削除は列の並びを先に見る。列の並びだけが違う一意制約は DB では別の索引で、片方の削除はもう片方を外さない。
+        /// </remarks>
         private Key? FindUnique(string table, string? name, IReadOnlyList<string> columns)
         {
             var candidates = _keys.Where(k => !k.Primary && k.Table == table).ToList();
+            var lowered = columns.Select(Lower).ToList();
 
             return (
                     name is null
@@ -1685,9 +1781,8 @@ internal static class SyncPlanStaticRules
                             string.Equals(k.Name, name, StringComparison.OrdinalIgnoreCase)
                         )
                 )
-                ?? candidates.FirstOrDefault(k =>
-                    SameSet(k.Columns, columns.Select(Lower).ToList())
-                );
+                ?? candidates.FirstOrDefault(k => k.Columns.SequenceEqual(lowered))
+                ?? candidates.FirstOrDefault(k => SameSet(k.Columns, lowered));
         }
 
         private string UniqueName(Step step) =>
@@ -1702,6 +1797,259 @@ internal static class SyncPlanStaticRules
 
         private static string Describe(Key key) =>
             $"{(key.Primary ? "primary key" : "unique constraint")} {key.Name} of {key.Table}({string.Join(",", key.Columns)})";
+    }
+
+    /// <summary>
+    /// 足す制約と DB の制約の名前が同じとき、方言の名前の範囲で重なるか（R4・W3。方言名で分けた DB の事実で決め、製品の宣言
+    /// <see cref="SyncDialectCapabilities.ConstraintNameScope"/> は読まない）
+    /// </summary>
+    /// <param name="dialect">方言名</param>
+    /// <param name="addedIsForeignKey">足す制約が外部キーか（偽なら主キーか一意制約）</param>
+    /// <param name="addedTable">足す制約の表（外部キーは子の表）</param>
+    /// <param name="liveIsForeignKey">DB の制約が外部キーか</param>
+    /// <param name="liveTable">DB の制約の表（外部キーは子の表）</param>
+    /// <param name="foreignKeyIndexCollides">
+    /// MySQL の同じ表の外部キーと一意制約を重なるとみなすか（外部キーの列に索引が無いと、DB が外部キーと同じ名前の索引を作る。R4 は数えず、
+    /// W3 は製品の保守側の判定として数える）
+    /// </param>
+    /// <remarks>
+    /// <list type="bullet">
+    ///   <item>名前の範囲はどれもスキーマの中だけ（<see cref="SameSchema"/>）。証人は実 DB の段の期待の行で、SQL Server は
+    ///   realdb-name-collision-same-unique-name-in-two-schemas-is-accepted-sqlserver（一意制約と外部キー）、PostgreSQL・MySQL・Oracle は
+    ///   realdb-name-collision-same-names-in-other-schema-are-accepted（PostgreSQL は一意制約・MySQL は外部キー・Oracle は両方）。</item>
+    ///   <item>SQL Server・Oracle：スキーマの全制約。</item>
+    ///   <item>PostgreSQL：主キー・一意制約はスキーマ（索引の名前）、外部キーは表。</item>
+    ///   <item>MySQL：外部キーはスキーマ（データベース）、主キー・一意制約は表。</item>
+    ///   <item>SQLite：制約の名前を保存しないので重ならない。</item>
+    /// </list>
+    /// </remarks>
+    internal static bool NameScopeCollides(
+        string dialect,
+        bool addedIsForeignKey,
+        string addedTable,
+        bool liveIsForeignKey,
+        string liveTable,
+        bool foreignKeyIndexCollides
+    )
+    {
+        if (!SameSchema(dialect, addedTable, liveTable))
+        {
+            return false;
+        }
+
+        var sameTable = Lower(addedTable) == Lower(liveTable);
+
+        return dialect switch
+        {
+            DialectNames.SqlServer or DialectNames.Oracle => true,
+            DialectNames.PostgreSql => sameTable || !addedIsForeignKey && !liveIsForeignKey,
+            DialectNames.MySql => addedIsForeignKey && liveIsForeignKey
+                || sameTable && (addedIsForeignKey == liveIsForeignKey || foreignKeyIndexCollides),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// 2 つの表が同じスキーマにあるか（最初の <c>.</c> で分ける＝<see cref="SchemaQualifiedName"/>）。修飾の無い名前は、SQL Server は
+    /// <c>dbo</c>・PostgreSQL は <c>public</c> とみなす。Oracle・MySQL は既定のスキーマ（接続のユーザー・データベース）の名前を図が持たないので、
+    /// 修飾の無い名前と修飾した名前を同じスキーマとみなす（修飾した名前どうしはスキーマの名前で比べる）
+    /// </summary>
+    internal static bool SameSchema(string dialect, string a, string b)
+    {
+        var schemaA = SchemaQualifiedName.Split(Lower(a)).Schema;
+        var schemaB = SchemaQualifiedName.Split(Lower(b)).Schema;
+        var defaultSchema = dialect switch
+        {
+            DialectNames.SqlServer => "dbo",
+            DialectNames.PostgreSql => "public",
+            _ => null,
+        };
+
+        if (defaultSchema is not null)
+        {
+            return (schemaA ?? defaultSchema) == (schemaB ?? defaultSchema);
+        }
+
+        return schemaA is null || schemaB is null || schemaA == schemaB;
+    }
+
+    /// <summary>W3 の違反の文の頭</summary>
+    public const string W3Prefix = "static W3:";
+
+    /// <summary>
+    /// W3：計画が名前の重なり（同期後も残る DB の制約と同じ名前）で外して名指しした項目は、方言の名前の範囲（<see cref="NameScopeCollides"/>・
+    /// MySQL の同じ表の外部キーと一意制約も重なるとみなす）で本当に重なる。重ならないなら、DB が受ける追加を外しすぎている
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 名前の重なりの除外の警告は <see cref="SyncPlanWarningKind.SelectedItemRequiresUnselectedItem"/>（予告しない種類）で、Detail は
+    /// 「名前 (表.名前, …)」（表の追加は一意制約ごとの「名前 (表.名前, …)」をカンマで並べる）。名前の重なりの欄は「.名前」で終わり、前の
+    /// 部分が DB 側の図にあるその名前の外部キーか一意制約の表であるもの。外す理由がほかにもある（欄に列・表・主キーの欄がある）項目は
+    /// 判定しない。名前を Detail から読むので、名前に「 (」「, 」「)」を含む制約は判定しない（生成器と期待の行は作らない）。
+    /// </para>
+    /// <para>
+    /// 静的な規則は外した項目を見ないので、外しすぎは予言にも D9 にも現れない（4 回目の効果測定の 4PB2：製品の名前の範囲がスキーマを見ず、
+    /// 別のスキーマの同じ名前の一意制約・外部キーとの重なりで追加を外していた）。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<string> NameScopeOverExclusions(
+        string dialect,
+        IReadOnlyList<Entity> liveEntities,
+        IReadOnlyList<Relationship> liveRelationships,
+        SyncPlan plan,
+        SyncDialectCapabilities capabilities
+    )
+    {
+        var limit = capabilities.IdentifierLengthLimit;
+        var warnings = plan
+            .Warnings.Where(w => w.Kind == SyncPlanWarningKind.SelectedItemRequiresUnselectedItem)
+            .ToList();
+
+        if (warnings.Count == 0 || plan.ExcludedItems.Count == 0)
+        {
+            yield break;
+        }
+
+        // DB 側の図の外部キー・一意制約の実効名（表は小文字）
+        var live = new List<(string Table, string Name, bool IsForeignKey)>();
+        var uniqueNames = ConstraintNames.ResolveUniqueConstraintNames(
+            liveEntities,
+            liveRelationships,
+            limit
+        );
+
+        foreach (var entity in liveEntities)
+        {
+            live.AddRange(
+                UniqueConstraintNaming
+                    .ResolveAll(entity, uniqueNames, limit)
+                    .Select(u => (Lower(entity.TableName), u.Name, false))
+            );
+        }
+
+        foreach (
+            var (relationship, name) in ConstraintNames.ResolveForeignKeyNames(
+                liveEntities,
+                liveRelationships,
+                limit
+            )
+        )
+        {
+            if (liveEntities.FirstOrDefault(e => e.Id == relationship.TargetEntityId) is { } child)
+            {
+                live.Add((Lower(child.TableName), name, true));
+            }
+        }
+
+        foreach (var warning in warnings)
+        {
+            var table = Lower(warning.TableName);
+            var groups = System
+                .Text.RegularExpressions.Regex.Matches(
+                    warning.Detail,
+                    @"(?:^|, )(?<name>[^\s(),]+) \((?<list>[^()]*)\)",
+                    System.Text.RegularExpressions.RegexOptions.CultureInvariant
+                )
+                .Select(m => (Name: m.Groups["name"].Value, List: m.Groups["list"].Value))
+                .ToList();
+
+            if (groups.Count == 0)
+            {
+                continue;
+            }
+
+            // 外した項目（表の追加は一意制約ごとの欄・外部キーと一意制約は名前が欄の名前）
+            var tableAdd = plan.ExcludedItems.Any(i =>
+                i.Kind == SchemaDiffKind.AddTable && Lower(i.TableName) == table
+            );
+            bool? addedIsForeignKey = null;
+            var excludedKind = SchemaDiffKind.AddTable;
+
+            if (!tableAdd)
+            {
+                var item = plan.ExcludedItems.FirstOrDefault(i =>
+                    Lower(i.TableName) == table && ExcludedName(i) == Lower(groups[0].Name)
+                );
+
+                if (item is null || groups.Count != 1)
+                {
+                    continue;
+                }
+
+                addedIsForeignKey =
+                    item.Kind is SchemaDiffKind.AddForeignKey or SchemaDiffKind.AlterForeignKey;
+                excludedKind = item.Kind;
+            }
+
+            var judged = new List<bool>();
+
+            foreach (var (name, list) in groups)
+            {
+                var entries = list.Split(", ");
+                var named = entries
+                    .Select(e =>
+                        e.EndsWith("." + name, StringComparison.OrdinalIgnoreCase)
+                            ? Lower(e[..^(name.Length + 1)])
+                            : null
+                    )
+                    .ToList();
+
+                // 外す理由がほかにもある（列・表・主キーの欄）か、欄が DB 側の図の制約を指さない欄は判定しない
+                if (
+                    named.Any(t =>
+                        t is null
+                        || !live.Any(l =>
+                            l.Table == t
+                            && string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)
+                        )
+                    )
+                )
+                {
+                    judged.Clear();
+                    break;
+                }
+
+                judged.Add(
+                    named.Any(t =>
+                        live.Any(l =>
+                            l.Table == t
+                            && string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)
+                            && NameScopeCollides(
+                                dialect,
+                                addedIsForeignKey ?? false,
+                                table,
+                                l.IsForeignKey,
+                                l.Table,
+                                foreignKeyIndexCollides: true
+                            )
+                        )
+                    )
+                );
+            }
+
+            if (judged.Count > 0 && !judged.Any(collides => collides))
+            {
+                yield return $"{W3Prefix} {excludedKind} {table} is excluded for the name collision ({warning.Detail}), which the dialect's name scope does not have";
+            }
+        }
+
+        // 外した外部キー・一意制約の実効名（小文字）
+        string? ExcludedName(SchemaDiffItem item) =>
+            item.Kind switch
+            {
+                SchemaDiffKind.AddForeignKey or SchemaDiffKind.AlterForeignKey => Lower(
+                    SyncScriptBuilderHelper.ForeignKeyNameToAdd(item, limit)
+                ),
+                SchemaDiffKind.AddUniqueConstraint or SchemaDiffKind.AlterUniqueConstraint => Lower(
+                    UniqueConstraintNaming.Resolve(
+                        item.UniqueConstraintName,
+                        item.TableName,
+                        item.UniqueConstraintColumns,
+                        limit
+                    )
+                ),
+                _ => null,
+            };
     }
 
     private static bool SameSet(IReadOnlyCollection<string> a, IReadOnlyCollection<string> b) =>

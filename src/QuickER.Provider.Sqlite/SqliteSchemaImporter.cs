@@ -656,12 +656,19 @@ ORDER BY rowid;";
             entry.Entity.PrimaryKeyColumnIds.Add(column.Id);
         }
 
-        // WITHOUT ROWID 表、または単一列 INTEGER（rowid 別名）の主キーは SQLite 自身が NULL を拒否するため、
+        // WITHOUT ROWID 表、または rowid の別名の主キーは SQLite 自身が NULL を拒否するため、
         // 上の NOT NULL 補正は実質的に無補正（告げる必要がない）
         if (
             !isWithoutRowid
             && orderedPrimaryKeyColumns.Count > 0
-            && !IsIntegerRowidAlias(orderedPrimaryKeyColumns)
+            && !await IsIntegerRowidAliasAsync(
+                    conn,
+                    entry,
+                    orderedPrimaryKeyColumns,
+                    commandTimeoutSeconds,
+                    ct
+                )
+                .ConfigureAwait(false)
         )
         {
             // 元から NOT NULL を宣言していた列は何も変えていないため告げない（列単位で判定する）
@@ -681,18 +688,54 @@ ORDER BY rowid;";
     }
 
     /// <summary>
-    /// 主キーが SQLite の rowid 別名（暗黙の自動採番）になっているかを判定する（規則は <see cref="SqliteRowidAlias"/> を同期の宣言と共有する）。
+    /// rowid 表の主キーが SQLite の rowid 別名（暗黙の自動採番）になっているかを判定する。
     /// </summary>
     /// <remarks>
-    /// <c>INTEGER PRIMARY KEY DESC</c> を別名の側へ倒す割り切りの、取込の側の帰結：<c>DESC</c> の列は実際には NULL を許すのに告げない。
-    /// 稀なケースで、逆側（普通の <c>INTEGER PRIMARY KEY</c> にまで告げる）は SQLite が NULL を持てない最も普通の表で毎回鳴り、
-    /// 警告そのものを形骸化させる。
+    /// <para>
+    /// 宣言の型の規則（単一列で、宣言の型がちょうど <c>INTEGER</c>）は <see cref="SqliteRowidAlias"/> を同期の宣言と共有する。
+    /// 型の規則に当たる主キーでも、列の制約に <c>DESC</c> を書いた <c>INTEGER PRIMARY KEY DESC</c> は別名にならず、NULL を許す
+    /// 普通の主キーになる。<c>PRAGMA table_xinfo</c> は <c>DESC</c> を返さないので、主キーの索引（<c>PRAGMA index_list</c> の
+    /// <c>origin='pk'</c>）の有無で見分ける：別名の主キーは索引を作らず、別名でない主キーは必ず作る。
+    /// 表の制約の <c>PRIMARY KEY (k DESC)</c> は別名になり、索引を作らない。
+    /// </para>
     /// </remarks>
-    private static bool IsIntegerRowidAlias(
-        IReadOnlyList<(long Ordinal, Column Column, bool DeclaredNotNull)> primaryKeyColumns
-    ) =>
-        primaryKeyColumns.Count == 1
-        && SqliteRowidAlias.IsAliasType(primaryKeyColumns[0].Column.DataType);
+    private static async Task<bool> IsIntegerRowidAliasAsync(
+        SqliteConnection conn,
+        SchemaTableEntry entry,
+        IReadOnlyList<(long Ordinal, Column Column, bool DeclaredNotNull)> primaryKeyColumns,
+        int commandTimeoutSeconds,
+        CancellationToken ct
+    )
+    {
+        if (
+            primaryKeyColumns.Count != 1
+            || !SqliteRowidAlias.IsAliasType(primaryKeyColumns[0].Column.DataType)
+        )
+        {
+            return false;
+        }
+
+        await using var cmd = DbCommands.Create(
+            conn,
+            $"PRAGMA index_list({SqliteIdentifier.QuoteSimple(entry.Key)});",
+            commandTimeoutSeconds
+        );
+        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+
+        // index_list の列は seq / name / unique(0/1) / origin('c'=CREATE UNIQUE, 'u'=UNIQUE 制約, 'pk'=主キー) / partial
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            if (
+                !reader.IsDBNull(3)
+                && string.Equals(reader.GetString(3), "pk", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>テーブルレベルの UNIQUE 制約を PRAGMA index_list / index_info から読み込み、モデルへ載せる</summary>
     /// <remarks>

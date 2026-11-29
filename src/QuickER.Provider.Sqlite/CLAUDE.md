@@ -11,6 +11,7 @@
 - PRAGMA の括弧内は `SqliteIdentifier.QuoteSimple`（単一名のクォート）を使う。`Quote` はドットをスキーマ修飾として分割するので、ドットを含む表名で PRAGMA が構文エラーになり取込全体が失敗する。
   - ドットを含む表は PRAGMA を読む前に外す（外した表の一覧へ入れて `ForeignKeyToExcludedTable` の経路に乗る）ので、`QuoteSimple` は二重の守り。DDL・同期スクリプト側の `Quote` は分割が正しいので据え置く。
 - 生成列は `PRAGMA table_xinfo` の hidden 2・3 で計算列とする（`table_info` は生成列を 1 行も返さない）。式は取れないので Detail は空。
+- 主キーが rowid の別名かは、`table_xinfo` が `DESC` を返さないので、`PRAGMA index_list` の `origin='pk'` の索引の有無を併せて見る（「NULL を許す主キーの補正」）。
 - 再構築で失う属性を告げるため、`sqlite_master` の `type='table'` の `sql` を `SchemaImportResult.TableCreateSql` として持ち帰る（1 つの `CREATE` 文の原文だけ＝「DB の定義の原文を流す前の判定」。使い方は `src/QuickER.Provider/CLAUDE.md`「テーブル再構築の合成」）。
 - 名前が `quicker_sync_` で始まる**表**（生成コードの双方向同期が端末の DB に作る補助の表。判定は `SyncAuxiliaryNames.IsAuxiliary`＝ASCII の大文字小文字を無視する前方一致・`src/QuickER.Dialects/CLAUDE.md`「双方向同期の補助の物の名前（SyncAuxiliaryNames）」）は、告知せずに外す（図で表せない定義の種類 C7c `SystemTable`＝システム表・ツールの表と同じ位置づけ）。
   - 外した表の CREATE 文は計画の段の判定の写し（`replayTableSql`）に入れる（補助の表へ書くトリガーが、写しの DB で表を引けるように）。名前は外した表の一覧（`excludedNames`）に入れる（その表を参照する外部キーを `ForeignKeyToExcludedTable` で告げる）。
@@ -38,12 +39,12 @@
 ### NULL を許す主キーの補正
 
 - rowid 表は INTEGER でない主キー列に NULL を許す。取込は NOT NULL へ補正したうえで `PrimaryKeyNullabilityAdjusted` で列ごとに告げる（補正を外すとモデル・GUI が表せない図になる。既存行に NULL の主キーがあると、再構築のデータ移送は NOT NULL か、rowid の別名になる列の NULL のガード〔「rowid の別名へ写す列の NULL」〕で断られて巻き戻る）。
-- rowid の別名かの判定（単一列・宣言の型が大文字小文字を問わずちょうど `INTEGER`）は `SqliteRowidAlias.IsAliasType` の 1 か所で、同期の宣言 `SyncDialectCapabilities.SingleColumnPrimaryKeyReplacesNull` と共有する。
+- rowid の別名かの宣言の型の規則（単一列・宣言の型が大文字小文字を問わずちょうど `INTEGER`）は `SqliteRowidAlias.IsAliasType` の 1 か所で、同期の宣言 `SyncDialectCapabilities.SingleColumnPrimaryKeyReplacesNull` と共有する。
 - 告げない条件は 3 つ。
   - `WITHOUT ROWID` 表（判定は `PRAGMA table_list` の `wr` 列。`CREATE TABLE` の文字列走査を新設しない）。
-  - 単一列の `INTEGER`（rowid 別名。完全一致で、`INT`／`BIGINT`／`INTEGER(10)` は別名にならないので告げる側）。`INTEGER PRIMARY KEY DESC` は SQL 文を見ないと区別できないので別名側へ倒す。
+  - rowid 別名の主キー：宣言の型の規則に当たり（完全一致で、`INT`／`BIGINT`／`INTEGER(10)` は別名にならないので告げる側）、`PRAGMA index_list` に `origin='pk'` の索引が無い（`SqliteSchemaImporter.IsIntegerRowidAliasAsync`）。列の制約の `INTEGER PRIMARY KEY DESC` は別名にならず NULL を持て、主キーの索引を作るので告げる側。表の制約の `PRIMARY KEY (k DESC)` は別名で索引を作らない（`PRAGMA table_xinfo` は `DESC` を返さないので、宣言の型だけでは見分けられない）。再構築の合成はこの告知で live の別名を見分ける（「rowid の別名へ写す列の NULL」）。
   - その列が元々 `NOT NULL` と宣言されていた（`table_xinfo` の `notnull` を主キー列ごとに持ち回る。補正後の `Column.IsNullable` からは元の宣言を復元できない）。形だけで判定すると、他の DB から移した `PRIMARY KEY (a, b)`＋各列 `NOT NULL` のごく普通の表で毎回鳴って警告の意味が失われる。
-- 固定は `SqliteImportFidelityIntegrationTests`。mutation 実証済み。
+- 固定は `SqliteImportFidelityIntegrationTests`（宣言の形ごとの `SqliteImportFidelityIntegrationTests.Import_IntegerPrimaryKeyDeclarationForms_WarnOnlyWhenNotRowidAlias`＝列の制約の DESC・ASC・表の制約の DESC・NOT NULL の DESC）。mutation 実証済み。
 
 ## 型表記
 
@@ -77,6 +78,7 @@
 
 - rowid の別名（宣言の型 `INTEGER` の単一列の主キー）の列は NULL を持てず、NOT NULL を宣言しても、入れた NULL を断らずに採番の値へ置き換える。再構築で別名でなかった列の値をこの列へ写すと、NULL が黙って採番の値に変わってコミットする（主キーの移動・宣言の型の `INTEGER` への変更・複合の主キーの縮小・主キーの付与）。
   - 計画は列の値を見ないので、再構築の合成が `TableRebuildPlan.RowidAliasNullGuardColumn` で「合成後に別名になり、live では別名でなかった写す列」を印す（判定は宣言 `SyncDialectCapabilities.SingleColumnPrimaryKeyReplacesNull`。live で別名の列は NULL を持てないので印さない＝SQLite から取り込んだ INTEGER の主キーの表のスクリプトは変わらない）。
+  - live の別名は、宣言の型に加えて、その列に取込の `PrimaryKeyNullabilityAdjusted` が無いことで決める（`TableRebuildRowidAlias.NullGuardColumn`）。列の制約の `INTEGER PRIMARY KEY DESC` は宣言の型では別名に見えるが NULL を持てるので、取込が告げ（「NULL を許す主キーの補正」）、合成はガードを出す。宣言の型だけで決めると、その表の作り直しで NULL のキーが採番の値に変わってコミットする（ほかの列の型の変更だけでも作り直すので起きる）。ガード：期待の行 `realdb-sqlite-rowid-alias-desc-column-key-with-null-rebuild-fails`・`realdb-sqlite-rowid-alias-desc-column-key-without-null-rebuild-commits`・対照の `realdb-sqlite-rowid-alias-*-key-rebuild-has-no-guard`（ASC・表の制約の DESC・NOT NULL の DESC）。
   - `SqliteSyncScriptBuilder` は移送の直前に、英語の注釈の行と、一時表 `quicker_rowid_null_guard` の NOT NULL の列（名前は `{表}.{列}` の 1 つの識別子）へ NULL の行を 1 件入れて断らせる文を出す（CREATE TEMP TABLE → `INSERT INTO temp.… SELECT … WHERE 列 IS NULL LIMIT 1` → DROP）。エラー文は「NOT NULL constraint failed: quicker_rowid_null_guard.{表}.{列}」。失敗の経路は実行器のトランザクションの巻き戻しが一時表も消す。
   - 新しい表の CHECK や BEFORE INSERT のトリガーでは止められない（別名の列は制約の検査の前に採番の値へ置き換わり、トリガーの `NEW` は -1 で SQLite の文書は未定義とする）。
 - 壊すと：NULL が採番の値に変わってコミットし、その列の外部キーが無関係な親を指す（実行器の外部キーの前後の比べ方は、採番の値が既存の親に当たると気づかない）。ほかの方言は NOT NULL で断る。
@@ -101,7 +103,7 @@
   - 読めるかの文（`SELECT * … LIMIT 0`）とビューの列挙は `SqliteViews` の 1 か所で、実行器と共有する（判定の文を写さない＝計画が外すビューと実行器が巻き戻すビューが割れない）。
   - 発火できるかの判定は `SqliteTriggers` の 1 か所で、実行器と同期計画の総当たりの汎用の表明 5d と共有する。トリガーを全部外し、1 つずつ作って、その表（INSTEAD OF はビュー）への `INSERT`・`UPDATE`（書ける全列）・`DELETE` を `WHERE 0` で準備だけし（実行しない）、トリガーを置かないときに無かった誤り（種類と文）が出るか、トリガーを作れなければ発火できないとする。1 つずつ置くのは、本文が別の表へ書くとその表のトリガーも準備に巻き込まれ、巻き添えを名指ししないため。トリガーを置かないときと比べるのは、INSTEAD OF の無いビューへの書き込みのように、もとから断られる文を数えないため。実 DB（実行器・表明 5d）ではセーブポイントの中でトリガーを外して戻す。
   - `UPDATE OF 列` のトリガーは、その列が無くなると二度と発火しないだけなので数えない（SQLite もそう扱う）。消した表のトリガーは表と一緒に消えるので数えない。
-  - 変わる表は同期スクリプトと同じ形にする。作り直す表（判定は製品の再構築の合成と同じ `TableRebuildSynthesis.RebuiltTables`＝選んだ項目を外す規則が判定器へ渡す。写しを作らない）だけを作り直しの形で置き換え、作り直さない表は `ALTER TABLE … ADD COLUMN`、消す表は `DROP TABLE` を流す。列の追加だけの表を作り直しの形で試していたため、照合順序つきのキーを的にする `ON CONFLICT (code COLLATE NOCASE)` のトリガーを、列の追加だけで壊れたと数えて列の追加を外していた（3 回目の効果測定の XS4）。
+  - 変わる表は同期スクリプトと同じ形にする。作り直す表（判定は製品の再構築の合成と同じ `TableRebuildSynthesis.RebuiltTables`＝選んだ項目を外す規則が判定器へ渡す。写しを作らない）だけを作り直しの形で置き換え、作り直さない表は `ALTER TABLE … ADD COLUMN`、消す表は `DROP TABLE` を流す。列の追加だけの表を作り直しの形で試していたため、照合順序つきのキーを的にする `ON CONFLICT (code COLLATE NOCASE)` のトリガーを、列の追加だけで壊れたと数えて列の追加を外していた（3 回目の効果測定の XS4）。守る表（取込が捨てた物のある表・DB の外の物で作り直せない表）は作り直す項目を後ろの規則が外すので、作り直す表に数えない。選んでいない変更を前提にする項目（選んでいない新しい表への外部キー・選んでいない列への主キーの変更）は前の規則が外した後の並びを受けるので、それだけで作り直す表も数えない（`src/QuickER.Provider/CLAUDE.md`「テーブル再構築の合成」「除外の周」）。
   - 計画が渡す列名は図の名前（前後の空白を除いた名前・取込が捨てた大文字小文字だけ違う双子の列が無い）なので、写しの DB の列へ `SchemaNames` の規則で照らして DB の綴りで残す（双子の列も残る）。図の名前で置き換えていたため、DB の綴りで書いたビュー・トリガーを列の追加で壊れたと数えていた（XS2）。表名は図の名前のまま引く（同期スクリプトも図の名前で表を引くので、前後に空白のある表名の表はそもそも同期に届かない）。消した表のトリガーを外す絞り込みは SQLite の規則（`SqliteIdentifier.NameEquals`）で比べる（`SchemaNames` で比べると、大文字小文字だけ違う別の表のトリガーまで外す＝XS5）。
   - 置き換えの表には、同期後の列名に加えて、今の表の主キー・一意制約のうち列がすべて残るものを写し（SQL を解析せず `PRAGMA table_info`・`index_list`・`index_info` から読む）、その表の索引を原文で作り直す（作り直せない索引は飛ばす）。名前だけの表にすると、`ON CONFLICT` の的を失ったトリガーを列の削除で壊れたと数える（偽の警告）。置き換えは列の照合順序を写さない（作り直しも落とすので、的に COLLATE を書いたトリガーは作り直しで本当に壊れる）。同じ同期が主キー・一意制約を変える形は写さないので、その変更で `ON CONFLICT` の的が消えるトリガーは計画の段で名指しせず、実行器の前後の比較が巻き戻して名指しする（ユーザーが受け入れた割り切り・docs に明記）。
   - 同期の前のビュー・トリガーは、原文で置けた表の索引を作った後に測る（DB と同じ形）。索引を作る前に測っていたため、表の後に作る一意索引・部分索引・式の索引を UPSERT の的にするトリガーを「前から壊れている」と数え、そのトリガーが読む列の削除を名指しも除外もせず、実行器が同期全体を巻き戻していた（4 回目の効果測定の 4XS2＝区切り d の退行）。名前だけの表の索引は、名前だけの表を置いた後に作る（写せない表の上のビュー・トリガーを数えない割り切りは保つ）。ガード：期待の行 `realdb-grid-upsert-target-*`（表 H＝UPSERT の的のキーを作る時点 × 変更）・`realdb-grid-upsert-key-*`（表 D のキーの種類 `unique-index`・`partial-unique-index`）。

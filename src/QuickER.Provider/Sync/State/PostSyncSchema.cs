@@ -286,26 +286,7 @@ internal sealed class PostSyncSchema
                 continue;
             }
 
-            var dropped = items
-                .Where(i => i.Kind == SchemaDiffKind.DropColumn && i.ColumnName is not null)
-                .Select(i => i.ColumnName!)
-                .ToList();
-            var columns = live
-                .Columns.Select(c => c.Name)
-                .Where(name => !dropped.Any(d => SchemaNames.AreSame(d, name)))
-                .ToList();
-
-            foreach (
-                var added in items
-                    .Where(i => i.Kind == SchemaDiffKind.AddColumn)
-                    .Select(i => i.Column?.Name ?? i.ColumnName)
-            )
-            {
-                if (added is not null && !columns.Any(c => SchemaNames.AreSame(c, added)))
-                {
-                    columns.Add(added);
-                }
-            }
+            var columns = PlanFacts.PostSyncColumnNames(live, items);
 
             if (columns.Count > 0)
             {

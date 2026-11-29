@@ -18,6 +18,10 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// <param name="RealDatabase">実 DB の総当たりで流すか</param>
 /// <param name="Net">能力の組の網で流すか</param>
 /// <param name="SelectionSeed">強制する選び方が引く乱数の種（1 項目・種類の集まり・項目ごとの半々。種の行は種の番号）</param>
+/// <param name="ExpectedShapes">
+/// 行が必ず出す図の形（<see cref="FuzzShape"/>）。出さなくなったら <see cref="SyncPlanCoverageRows.MissingKindProblems"/> が行の問題として名指しする
+/// （手で書いた行の必須の形）
+/// </param>
 internal sealed record SyncPlanCoverageInput(
     string Dialect,
     Func<SyncPlanFuzzDialect, ISyncPlanFuzzCase> Create,
@@ -25,7 +29,8 @@ internal sealed record SyncPlanCoverageInput(
     IReadOnlyList<string> ExpectedKinds,
     bool RealDatabase,
     bool Net,
-    int SelectionSeed = 0
+    int SelectionSeed = 0,
+    IReadOnlyList<string>? ExpectedShapes = null
 );
 
 /// <summary>
@@ -64,6 +69,7 @@ internal static class SyncPlanCoverageRows
             EngineIds.SyncPlan,
             [
                 .. SqlServerReferentialActionRows(),
+                .. ComputedSourceDropCollateralRows(),
                 // ---- SQL Server の変更の種類と選び方の組（SyncPlanFuzzDimensions の SamplingGaps に書いていた 52 組）。種は実 DB の
                 // 総当たりを夜間の 1000 種で流した記録から貪欲に選んだ（2026-11-02・行の並びは埋める組の多い順）。行の変更の種類が
                 // 埋める組で、選び方との組になる ----
@@ -114,9 +120,11 @@ internal static class SyncPlanCoverageRows
                     FuzzSelection.Single,
                     ["add unique", "retarget fk"]
                 ),
+                // 別のスキーマの名前つきの制約の水準（12 本目の乱数の列）で種 639 の形が変わり（computed type を出さなくなった）、水準を
+                // 足した後の 300 種の記録から、2 つの変更の種類を両方持つ種 6 に選び直した（2026-11-29）
                 SeedRow(
                     DialectNames.SqlServer,
-                    639,
+                    6,
                     FuzzSelection.All,
                     ["computed type", "retarget fk"]
                 ),
@@ -214,7 +222,13 @@ internal static class SyncPlanCoverageRows
                     FuzzSelection.ByKinds,
                     ["add table", "alter type duplicated unique", "drop one of duplicated uniques"]
                 ),
-                SeedRow(DialectNames.SqlServer, 109, FuzzSelection.Default, ["computed nullable"]),
+                // 別のスキーマの名前つきの制約の水準（12 本目の乱数の列）で種 109 の形が変わり（computed nullable を出さなくなった）、
+                // 水準を足した後の 300 種の記録から種 138 に選び直した（2026-11-29）
+                SeedRow(DialectNames.SqlServer, 138, FuzzSelection.Default, ["computed nullable"]),
+                // 同じ水準で普段の種のケースが変わり、普段の 100 種から欠けた 2 組（Default × add table・Random × rename column case）を、
+                // 300 種の記録から 2 つの変更の種類を両方持つ種 160 で埋める（2026-11-29）
+                SeedRow(DialectNames.SqlServer, 160, FuzzSelection.Default, ["add table"]),
+                SeedRow(DialectNames.SqlServer, 160, FuzzSelection.Random, ["rename column case"]),
                 // ---- MySQL の変更の種類と選び方の組（SamplingGaps に書いていた 31 組）。種は実 DB の総当たりを夜間の 1500 種で流した
                 // 記録から貪欲に選んだ（2026-11-02・並びは埋める組の多い順） ----
                 SeedRow(
@@ -563,6 +577,16 @@ internal static class SyncPlanCoverageRows
             {
                 yield return $"coverage row {row.Id}: expected selection {row.Input.Selection}, got {outcome.Selection}";
             }
+
+            var missingShapes = (row.Input.ExpectedShapes ?? [])
+                .Where(shape => !outcome.Shapes.Contains(shape))
+                .ToList();
+
+            if (missingShapes.Count > 0)
+            {
+                yield return $"coverage row {row.Id}: expected shapes [{string.Join(", ", missingShapes)}], "
+                    + $"got [{string.Join(", ", outcome.Shapes.Order(StringComparer.Ordinal))}]";
+            }
         }
     }
 
@@ -725,6 +749,89 @@ internal static class SyncPlanCoverageRows
                     Net: true
                 )
             );
+        }
+    }
+
+    /// <summary>
+    /// 計算列の式が読む列の削除（既存の行とモデルの外の依存で断られうる文 <see cref="FuzzDataFailureKind.DropComputedSource"/>）と、その文の前で外して
+    /// 後ろで付け直す巻き添えの外部キーの作り直しを同じ同期に持つ行（4 回目の効果測定の 4PE3・台帳の項目 m4-pe3）。DB が計算列が読む列の削除を断る
+    /// 逐次 DDL の 4 方言（測った事実 <see cref="SyncPlanFuzzDialect.RefusesDropOfComputedSource"/>）で、全部を選んで流す
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 親 gp(id) と子 gt(id, a, x, calc)。calc は a を読む計算列（DDL の後に方言の文で足す）、外部キー fk_gt（gt.x → gp.id）。目標の図は a を消し、
+    /// fk_gt の ON DELETE を CASCADE へ変える（作り直しの外す文は列の削除より前、付ける文は後ろ）。生成器の行の水準 <c>computed-source-drop</c> は
+    /// 巻き添えの制約を持つ種が少なく（2026-11-29 の普段の網で MySQL 2 種・Oracle 0 種）網の赤が弱いので、決まった形で必ず流す（必須の形
+    /// <see cref="FuzzShape.ComputedSourceDrop"/>）。
+    /// </para>
+    /// <para>
+    /// 暗黙コミットの方言（MySQL・Oracle）では、静的な規則 R10 が列の削除を予言し、名指しの無い fk_gt を D9 が数える（製品が
+    /// <c>ConstraintRebuildAroundRowDependentChange</c> で名指しするまで赤）。トランザクションの方言（SQL Server・PostgreSQL）は巻き戻るので D9 を掛けず、
+    /// R10 の予言は予告の警告を求めない（行は形と網羅の組を流すだけで赤にならない）。SQLite は製品の再構築が生成列を普通の列にしてコミットする
+    /// （<c>docs/database.md</c>「Modeling fidelity」）ので、断られる文が無く作らない。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<
+        ScenarioRow<SyncPlanCoverageInput>
+    > ComputedSourceDropCollateralRows()
+    {
+        string[] dialects =
+        [
+            DialectNames.SqlServer,
+            DialectNames.PostgreSql,
+            DialectNames.MySql,
+            DialectNames.Oracle,
+        ];
+
+        foreach (var dialectName in dialects)
+        {
+            yield return new(
+                $"{IdPrefix}{dialectName}-computed-source-drop-collateral-fk-All",
+                null,
+                "計算列が読む列の削除と、その前で外して後ろで付け直す巻き添えの外部キーの作り直しを、選び方 All で流す",
+                new SyncPlanCoverageInput(
+                    dialectName,
+                    dialect => new SyncPlanScenarioCase(
+                        dialect,
+                        live =>
+                        {
+                            var parent = live.Table("gp");
+                            live.Int(parent, "id", pk: true);
+                            var child = live.Table("gt");
+                            live.Int(child, "id", pk: true);
+                            var source = live.Int(child, "a", nullable: true);
+                            live.Ref(child, parent, "x", "fk_gt", nullable: true);
+                            live.Computed(child, "calc", source);
+
+                            if (SyncPlanFuzzDialect.RefusesDropOfComputedSource(dialect.Name))
+                            {
+                                live.ExpectDataFailure(
+                                    FuzzDataFailureKind.DropComputedSource,
+                                    "gt",
+                                    "a"
+                                );
+                            }
+                        },
+                        target =>
+                        {
+                            target.DropColumn("gt", "a");
+                            target.SetOnDelete(
+                                target.ForeignKey("gt", "x"),
+                                ForeignKeyReferentialAction.Cascade
+                            );
+                        },
+                        select: null
+                    ),
+                    FuzzSelection.All,
+                    ["drop column", "fk action"],
+                    RealDatabase: true,
+                    Net: true,
+                    ExpectedShapes: [FuzzShape.Computed, FuzzShape.ComputedSourceDrop]
+                )
+            )
+            {
+                Tag = RowTag.Ledger("m4-pe3"),
+            };
         }
     }
 }
