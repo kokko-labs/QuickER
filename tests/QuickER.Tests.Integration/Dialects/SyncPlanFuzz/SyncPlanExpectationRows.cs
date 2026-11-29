@@ -393,6 +393,7 @@ internal static partial class SyncPlanExpectationRows
             .. RealSqlServerRows(),
             .. RealSqliteRows(),
             .. RealSqliteDependentsGridRows(),
+            .. RealSqliteSchemaTextRows(),
             .. RealMySqlRows(),
             .. RealPostgreSqlRows(),
             .. RealOracleRows(),

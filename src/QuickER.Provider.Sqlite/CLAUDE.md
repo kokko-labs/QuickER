@@ -11,7 +11,7 @@
 - PRAGMA の括弧内は `SqliteIdentifier.QuoteSimple`（単一名のクォート）を使う。`Quote` はドットをスキーマ修飾として分割するので、ドットを含む表名で PRAGMA が構文エラーになり取込全体が失敗する。
   - ドットを含む表は PRAGMA を読む前に外す（外した表の一覧へ入れて `ForeignKeyToExcludedTable` の経路に乗る）ので、`QuoteSimple` は二重の守り。DDL・同期スクリプト側の `Quote` は分割が正しいので据え置く。
 - 生成列は `PRAGMA table_xinfo` の hidden 2・3 で計算列とする（`table_info` は生成列を 1 行も返さない）。式は取れないので Detail は空。
-- 再構築で失う属性を告げるため、`sqlite_master` の `type='table'` の `sql` を `SchemaImportResult.TableCreateSql` として持ち帰る（使い方は `src/QuickER.Provider/CLAUDE.md`「テーブル再構築の合成」）。
+- 再構築で失う属性を告げるため、`sqlite_master` の `type='table'` の `sql` を `SchemaImportResult.TableCreateSql` として持ち帰る（1 つの `CREATE` 文の原文だけ＝「DB の定義の原文を流す前の判定」。使い方は `src/QuickER.Provider/CLAUDE.md`「テーブル再構築の合成」）。
 - 名前が `quicker_sync_` で始まる**表**（生成コードの双方向同期が端末の DB に作る補助の表。判定は `SyncAuxiliaryNames.IsAuxiliary`＝ASCII の大文字小文字を無視する前方一致・`src/QuickER.Dialects/CLAUDE.md`「双方向同期の補助の物の名前（SyncAuxiliaryNames）」）は、告知せずに外す（図で表せない定義の種類 C7c `SystemTable`＝システム表・ツールの表と同じ位置づけ）。
   - 外した表の CREATE 文は計画の段の判定の写し（`replayTableSql`）に入れる（補助の表へ書くトリガーが、写しの DB で表を引けるように）。名前は外した表の一覧（`excludedNames`）に入れる（その表を参照する外部キーを `ForeignKeyToExcludedTable` で告げる）。
   - 利用者の表に張ったトリガーは、名前が `quicker_sync_` で始まっても外さない（補助オブジェクトとして取り込み、再構築で作り直し、計画の段と実行器のトリガーの判定に入れる）。外すと、表を作り直したときにそのトリガーが作り直されずに消え、トリガーの判定からも黙って外れる。
@@ -103,6 +103,7 @@
   - 変わる表は同期スクリプトと同じ形にする。作り直す表（判定は製品の再構築の合成と同じ `TableRebuildSynthesis.RebuiltTables`＝選んだ項目を外す規則が判定器へ渡す。写しを作らない）だけを作り直しの形で置き換え、作り直さない表は `ALTER TABLE … ADD COLUMN`、消す表は `DROP TABLE` を流す。列の追加だけの表を作り直しの形で試していたため、照合順序つきのキーを的にする `ON CONFLICT (code COLLATE NOCASE)` のトリガーを、列の追加だけで壊れたと数えて列の追加を外していた（3 回目の効果測定の XS4）。
   - 計画が渡す列名は図の名前（前後の空白を除いた名前・取込が捨てた大文字小文字だけ違う双子の列が無い）なので、写しの DB の列へ `SchemaNames` の規則で照らして DB の綴りで残す（双子の列も残る）。図の名前で置き換えていたため、DB の綴りで書いたビュー・トリガーを列の追加で壊れたと数えていた（XS2）。表名は図の名前のまま引く（同期スクリプトも図の名前で表を引くので、前後に空白のある表名の表はそもそも同期に届かない）。消した表のトリガーを外す絞り込みは SQLite の規則（`SqliteIdentifier.NameEquals`）で比べる（`SchemaNames` で比べると、大文字小文字だけ違う別の表のトリガーまで外す＝XS5）。
   - 置き換えの表には、同期後の列名に加えて、今の表の主キー・一意制約のうち列がすべて残るものを写し（SQL を解析せず `PRAGMA table_info`・`index_list`・`index_info` から読む）、その表の索引を原文で作り直す（作り直せない索引は飛ばす）。名前だけの表にすると、`ON CONFLICT` の的を失ったトリガーを列の削除で壊れたと数える（偽の警告）。置き換えは列の照合順序を写さない（作り直しも落とすので、的に COLLATE を書いたトリガーは作り直しで本当に壊れる）。同じ同期が主キー・一意制約を変える形は写さないので、その変更で `ON CONFLICT` の的が消えるトリガーは計画の段で名指しせず、実行器の前後の比較が巻き戻して名指しする（ユーザーが受け入れた割り切り・docs に明記）。
+  - 同期の前のビュー・トリガーは、原文で置けた表の索引を作った後に測る（DB と同じ形）。索引を作る前に測っていたため、表の後に作る一意索引・部分索引・式の索引を UPSERT の的にするトリガーを「前から壊れている」と数え、そのトリガーが読む列の削除を名指しも除外もせず、実行器が同期全体を巻き戻していた（4 回目の効果測定の 4XS2＝区切り d の退行）。名前だけの表の索引は、名前だけの表を置いた後に作る（写せない表の上のビュー・トリガーを数えない割り切りは保つ）。ガード：期待の行 `realdb-grid-upsert-target-*`（表 H＝UPSERT の的のキーを作る時点 × 変更）・`realdb-grid-upsert-key-*`（表 D のキーの種類 `unique-index`・`partial-unique-index`）。
   - 列の名前の集合を変えない作り直し（型の変更）は判定器を通らない。作り直しが落とす照合順序に頼る UPSERT のトリガーは、実行器の前後の比較が巻き戻して名指しする（列の追加と型の変更を同じ表で選ぶと、列の追加は作り直しの形で試して外し、型の変更は流れて巻き戻る。作らない形の宣言の Pending `sqlite-rebuild-dropping-collation-relied-on-by-trigger`）。
   - メモリの接続も `SqliteFileConnections.Create`（`Data Source=:memory:`）で作り、文は `SqliteScripts.RunToEnd` で流す。実行器と同じく `PRAGMA foreign_keys=OFF` で試す（同梱の SQLite は外部キーの検査を既定で有効にする）。写しの子の表は、作り直しが暗黙に外す外部キー（消える親の表・列を参照するもの）を持ったまま残るので、検査すると子へ書くトリガーを壊れたと数え、親の表の削除を外していた（区切り d で見つけた形・XS10）。ガード：期待の行 `realdb-grid-vanishing-fk-*`。
   - 周の後に足す暗黙の外部キーの削除だけで作り直す子の表は、判定器へ渡す作り直す表に数えない（`TableRebuildSynthesis.RebuiltTables` は除外の周の並びから求める）。その表への列の追加は列の追加の文で試し、作り直しが落とす照合順序に頼る UPSERT のトリガーは実行器の前後の比較が巻き戻して名指しする（数えても列の追加を外すだけで作り直しは流れるので、巻き戻りは変わらない）。今の振る舞いを期待の行 `realdb-grid-vanishing-fk-rebuild-add-column-target-with-collate-rolls-back` が固定し、作らない形の宣言の Pending `sqlite-rebuild-dropping-collation-relied-on-by-trigger` に載せた。
@@ -133,12 +134,30 @@
 - 壊すと：照合順序の索引が 1 つある DB で、どの表の作り直しを選んだ同期も無関係な変更ごと巻き戻る。判定を索引の文に書いた照合順序に限ると列の COLLATE を継ぐ索引を見落とし、自動の索引を数えると止まらない作り直しを外し、使える照合順序に組み込みを数えないと NOCASE の索引で偽の名指しを出す。
 - ガード：期待の行 `realdb-external-*`（13 行・実 SQLite）・`realdb-index-with-collation-registered-outside-is-named-as-external`・軸の積の期待の行 `realdb-grid-uncopyable-*`（写せない原因 3 × 同じ表の索引 4 の作り直し）・`SchemaSyncWarningTextTests`。照合順序 `SqliteSyncPlanFuzzDialect.TestCollation` と関数 `SqliteSyncPlanFuzzDialect.TestFunction` を登録するのはテストの側の接続（生の準備と読み取り）だけ。mutation 実証済み（大域を外す・大域を索引の文に書いた照合順序に限る・自動の索引を数える・局所の索引を外す・生成列を外す・大域で索引の表自身も止める・使える照合順序を空にする。どれも該当の行が赤）。
 
+## DB の定義の原文を流す前の判定
+
+- QuickER が利用者の DB から読んだ物の定義の原文（`sqlite_master` の `sql` 列）を QuickER の接続で流す経路は 6 つ：取込の写し（`SqliteReplay.Prepare`）・計画の段の写しの表・ビュー・索引（`SqliteReplay.CreateOriginals`・`SqliteLiveDependentCheck`）・作り直しを止める物の判定（`SqliteRebuildBlockers`）・計画の段のトリガーの判定（`SqliteTriggers.BrokenAmong`）・再構築の同期スクリプトの補助オブジェクト（`SqliteSyncScriptBuilder`→実行器）・実行器のトリガーの判定（`SqliteTriggers.CollectBroken`＝実行器が `sqlite_master` を読み直し、利用者の DB の接続のトランザクションの中で流す）。
+- 原文は、流す前に 1 か所の判定 `SqliteSchemaText.IsSingleCreateStatement` を通す。判定は原文を読む所で掛ける：取込の 3 つの問い合わせ（`SqliteSchemaImporter` の `TablesSql`・`DependentObjectsSql`・`AuxiliaryObjectsSql`）と、実行器のトリガーの一覧（`SqliteTriggers.ListSql`）。
+  - 判定は SQL を解析せず、SQLite 自身の `sqlite3_complete`（SQLitePCLRaw の `SQLitePCL.raw.sqlite3_complete`。同梱の SQLitePCLRaw.core 3.0.5・SQLite 3.53.4）に決めさせる：(1) 先頭の空白を除いて `CREATE` で始まる (2) 本文のどのセミコロンで切っても完結した文にならない (3) 本文の後ろに改行とセミコロンを足すと完結する（閉じていない引用・ブロックコメントで終わる原文を断る）。
+  - トリガーの本文の終わりは「セミコロンの直後の `END` とその後のセミコロン」で決まる。文の途中の識別子 `end`（`SELECT 1 AS end;`）や `CASE … END` では終わらないので、正規の原文を断らない（行 `realdb-schema-text-legitimate-trigger-with-unquoted-end-identifier-is-run` が固定する）。断る正規の形は見つかっていない。
+  - 再構築の同期スクリプトは原文を `SqliteSchemaText.Terminate` で閉じる（`sql + ";"` が完結しない＝行コメントで終わる原文だけ改行を挟む）。
+- 判定に落ちた原文は流さない（図全体は断らない）。
+  - 取込は取込警告 `SchemaImportWarningKind.SchemaStatementNotSingle`（Subject＝物の名前・Detail＝種類・TableName＝`tbl_name`）で名指しする（`AcceptStatement`）。表は PRAGMA から図へ取り込み、写しには名前だけの表で置き、`TableCreateSql` に入れない。索引・トリガーは補助オブジェクトにも写しにも入れない。ビューは計画の段の判定に入れない。
+  - `SchemaImportWarningKinds.RebuildLosesTableContent` が真なので、計画はその表の作り直しを外して `TableRebuildLosesImportDiscardedContent` で名指しする（索引・トリガーは作り直しで消え、表の原文は作り直しの材料に使えない）。列の追加は流す。
+  - 実行器のトリガーの判定は、判定に落ちたトリガーを試さない（`SqliteTriggers.List` が入れない）。
+  - 同期スクリプトの入口は、判定に落ちた補助オブジェクトを `INDEX 'x' ON TABLE 't'` と名指しして `InvalidOperationException` で断る（取込を経ずに組んだ計画への二重の守り）。
+- 多重の守り：`SqliteFileConnections.Create` の接続は、開くたびに添付できる DB の数の上限（`SQLITE_LIMIT_ATTACHED`）を 0 にする（「ファイルを掴まない接続」）。
+- 壊すと：`PRAGMA writable_schema` で原文の後ろに文を足した DB（SQLite は開くとき先頭の 1 文だけを読むので普通に開ける）の取込・同期で、足した `ATTACH`・`COMMIT`・`VACUUM INTO` が QuickER の接続で実行され、利用者の DB の外のファイルを作り、既存のほかの SQLite の DB を書き換える（実行器のトリガーの判定では、原文の `COMMIT` がセーブポイントの外で確定させる）。v0.1.0 からの再構築の同期スクリプトと、v0.4.0 の取込・計画の写し・実行器のトリガーの判定にあった（4 回目の効果測定の 4XS1）。
+- ガード：期待の行（実 SQLite の軸の積の表 `SyncPlanExpectationRows.RealSqliteSchemaText.cs`）`realdb-schema-text-*-is-not-run`（物 4 × 後ろの文 8。外のファイルは汎用の表明 7＝`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「期待の行と実 DB の段」）・`realdb-schema-text-legitimate-*-is-run`（正規の原文の対照）・`Dialect/DdlText`（行 `sync-rebuild-aux-object-with-trailing-statement-is-rejected`・`sync-rebuild-aux-object-not-create-statement-is-rejected`・`sync-rebuild-aux-object-ending-in-open-block-comment-is-rejected`・`sync-rebuild-aux-object-with-semicolons-in-literal-and-comments-is-kept`）・`rule:sqlite-master-sql-reads`（原文を読む所は既知の 4 か所）・`SchemaImportWarningKindMapTests`・`DialectDocsTableTests.ImportWarningTable_MatchesDeclarations`。mutation 実証済み（判定の 3 条件・取込の 3 つの読み取り・トリガーの一覧・同期スクリプトの入口・作り直しの除外・終端の改行。取込の写しの 2 つの読み取りは単独では 2 段目の添付の制限に覆われ、制限と組み合わせると赤）。
+
 ## ファイルを掴まない接続
 
 - QuickER 自身が SQLite のファイルを開く接続（新規作成 `SqliteDatabaseFile.CreateEmpty`・取込 `SqliteSchemaImporter.ImportAsync(string, …)`・同期 `SqliteSchemaSyncExecutor`）は、`SqliteFileConnections.Create` だけが作り、接続文字列に `Pooling=False` を立てる（呼び出し側の `Pooling` の指定も上書きする）。
   - Microsoft.Data.Sqlite は既定で接続をプールし、閉じた接続もファイルを開いたままにする。SQLite は Windows でファイルを削除の共有なしで開くので、操作の直後に利用者がファイルを移動・名前の変更・削除すると共有違反（0x80070020）で断られる。接続ダイアログの接続テストも取込の経路を通る。
   - どの入口も操作 1 回で接続を 1 本しか開かないので、プールを切っても性能は変わらない。`ClearPool` で後から放す形は選ばない（例外の経路で呼び忘れ、同じ接続文字列のほかの接続まで放す）。
   - `ImportAsync(SqliteConnection, …)` は呼び出し側が開いた接続を使う（テスト・接続の再利用向け）ので対象の外。生成コードのランタイム（QuickER.Runtime.Sqlite）は利用者のアプリの接続なので対象の外。
+- 作った接続は、開くたびに（`StateChange` で開いた状態へ移った直後に）添付できる DB の数の上限（`SQLITE_LIMIT_ATTACHED`）を 0 にする。QuickER は `ATTACH` を使わない。DB の定義の原文の判定（「DB の定義の原文を流す前の判定」）をすり抜けた文があっても、利用者の DB の外のファイルを作り・書き換える文（`ATTACH` と、内部で添付する `VACUUM INTO`）を断つ多重の守り。素の `VACUUM` も断られる（使わない）。上限はハンドルに掛かり閉じると消えるので、開き直した接続にも掛け直す。メモリの DB の写しの接続にも掛かる。
+  - ガード：`SqliteFileConnectionsAttachLimitTests`（ファイルの接続・開き直した接続・メモリの DB の接続・公開の同期の実行器。作り手を通さない接続では添付できる対照つき。判定が先に断るので期待の行からは観測できず、単発にした）・`rule:sqlite-file-connection-attach-limit`。
 - ガード：
   - `SourceRuleTests` の規則 `sqlite-file-connection-creations`（src の `SqliteConnection` の生成は `SqliteFileConnections.cs` の 1 件だけ。QuickER.Runtime.Sqlite は範囲の外で、Witness がそこの実在の生成を拾う）と `sqlite-file-connection-pooling-off`（その作り手が `Pooling = false` を立てる）。自己検査の行は `sqlite-file-connection-creations-forms`・`sqlite-file-connection-creations-inactive-branch`・`sqlite-file-connection-pooling-off-forms`。
   - 新規作成：`ConnectionDialogTests`（組 `ConnectionDialogHarness` の不変条件 12＝新規作成で作ったファイルを手の後と行の終わりに排他で開ける）。

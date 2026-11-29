@@ -87,7 +87,40 @@ public sealed class ScenarioRowBaselineTests
                 ),
             ],
             Recorded,
-            "低の指摘の札の理由が「指摘の番号（記録）：軸を水準で交差させない理由」の形でない"
+            "レビューの指摘の札の理由が「指摘の番号（記録）：軸を水準で交差させない理由」の形でない"
+        ),
+        // 番号が回の数字で始まる指摘（4 回目の効果測定の 4XS1）も通す。数字だけの番号は断る
+        ["new-row-review-finding-with-round-prefixed-number"] = (
+            [
+                Table(
+                    Entry("a"),
+                    Entry(
+                        "c",
+                        RowTag.Reason(
+                            RowTagKind.ReviewFinding,
+                            "4XS1（review-measure4 v7）：高・台帳の対象外の領域。軸は表の因子で交差（自己検査）"
+                        )
+                    )
+                ),
+            ],
+            Recorded,
+            null
+        ),
+        ["new-row-review-finding-with-digits-only-number"] = (
+            [
+                Table(
+                    Entry("a"),
+                    Entry(
+                        "c",
+                        RowTag.Reason(
+                            RowTagKind.ReviewFinding,
+                            "41（review-measure4 v7）：番号に英字が無い（自己検査）"
+                        )
+                    )
+                ),
+            ],
+            Recorded,
+            "レビューの指摘の札の理由が「指摘の番号（記録）：軸を水準で交差させない理由」の形でない"
         ),
         ["new-row-review-finding-without-axis-reason"] = (
             [
@@ -100,7 +133,7 @@ public sealed class ScenarioRowBaselineTests
                 ),
             ],
             Recorded,
-            "低の指摘の札の理由が「指摘の番号（記録）：軸を水準で交差させない理由」の形でない"
+            "レビューの指摘の札の理由が「指摘の番号（記録）：軸を水準で交差させない理由」の形でない"
         ),
         ["new-row-unknown-ledger-id"] = (
             [Table(Entry("a"), Entry("c", RowTag.Ledger("missing")))],

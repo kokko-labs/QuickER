@@ -139,6 +139,7 @@ public class SqliteSchemaImporter : ISchemaImporter
         var (liveDependentCheck, indexSql) = await LoadLiveDependentCheckAsync(
                 conn,
                 replayTables,
+                tableWarnings,
                 commandTimeoutSeconds,
                 ct
             )
@@ -218,7 +219,7 @@ ORDER BY name;";
         Dictionary<string, bool> WithoutRowidByTable,
         List<SchemaImportWarning> Warnings,
         List<string> ExcludedNames,
-        List<(string Name, string Sql)> ReplayTableSql
+        List<(string Name, string? Sql)> ReplayTableSql
     )> LoadTablesAsync(SqliteConnection conn, int commandTimeoutSeconds, CancellationToken ct)
     {
         var tableTypes = await LoadTableTypesAsync(conn, commandTimeoutSeconds, ct)
@@ -234,7 +235,8 @@ ORDER BY name;";
 
         // ビュー・トリガーの判定（SqliteLiveDependentCheck）がメモリの DB へ写す表の原文。取り込まない表（仮想表・ドットを含む表・名前の衝突で
         // 捨てた表・双方向同期の補助の表）もビュー・トリガーが参照しうるので入れ、仮想表の付属表だけは入れない（仮想表の作成で自動でできる）
-        var replayTableSql = new List<(string Name, string Sql)>();
+        // 1 つの CREATE 文でない原文（SqliteSchemaText）は流さないので null（名前だけの表で置く）
+        var replayTableSql = new List<(string Name, string? Sql)>();
         await using var cmd = DbCommands.Create(conn, TablesSql, commandTimeoutSeconds);
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
 
@@ -242,6 +244,9 @@ ORDER BY name;";
         {
             var name = reader.GetString(0);
             var hasTableListEntry = tableTypes.TryGetValue(name, out var tableListEntry);
+            var sql = reader.IsDBNull(1)
+                ? null
+                : AcceptStatement("table", name, name, reader.GetString(1), warnings);
 
             if (
                 !reader.IsDBNull(1)
@@ -255,7 +260,7 @@ ORDER BY name;";
                 )
             )
             {
-                replayTableSql.Add((name, reader.GetString(1)));
+                replayTableSql.Add((name, sql));
             }
 
             if (hasTableListEntry)
@@ -323,9 +328,9 @@ ORDER BY name;";
             dict[entry.Key] = entry;
             withoutRowidByTable[entry.Key] = hasTableListEntry && tableListEntry.WithoutRowid;
 
-            if (!reader.IsDBNull(1))
+            if (sql is not null)
             {
-                createSql[name] = reader.GetString(1);
+                createSql[name] = sql;
             }
         }
 
@@ -344,6 +349,39 @@ ORDER BY name;";
         }
 
         return (dict, createSql, withoutRowidByTable, warnings, excludedNames, replayTableSql);
+    }
+
+    /// <summary>
+    /// <c>sqlite_master</c> から読んだ原文が 1 つの <c>CREATE</c> 文ならそのまま返し、そうでなければ流さずに
+    /// <see cref="SchemaImportWarningKind.SchemaStatementNotSingle"/> を積んで <c>null</c> を返す（判定は <see cref="SqliteSchemaText"/>）
+    /// </summary>
+    /// <param name="type">物の種類（<c>sqlite_master</c> の <c>type</c>＝table・index・trigger・view）</param>
+    /// <param name="name">物の名前</param>
+    /// <param name="table">物の表（<c>tbl_name</c>。表とビューは自分の名前）</param>
+    /// <param name="sql">原文</param>
+    /// <param name="warnings">取込警告を積む先</param>
+    private static string? AcceptStatement(
+        string type,
+        string name,
+        string table,
+        string sql,
+        List<SchemaImportWarning> warnings
+    )
+    {
+        if (SqliteSchemaText.IsSingleCreateStatement(sql))
+        {
+            return sql;
+        }
+
+        warnings.Add(
+            new SchemaImportWarning(
+                SchemaImportWarningKind.SchemaStatementNotSingle,
+                table,
+                name,
+                type
+            )
+        );
+        return null;
     }
 
     /// <summary>ビュー・トリガー・索引の原文を読むクエリ（作られた順。自動の索引は sql が無いので入らない）</summary>
@@ -369,6 +407,7 @@ ORDER BY rowid;";
     )> LoadLiveDependentCheckAsync(
         SqliteConnection conn,
         List<SqliteReplayTable> replayTables,
+        List<SchemaImportWarning> warnings,
         int commandTimeoutSeconds,
         CancellationToken ct
     )
@@ -383,9 +422,22 @@ ORDER BY rowid;";
 
             while (await reader.ReadAsync(ct).ConfigureAwait(false))
             {
-                var sql = reader.GetString(3);
+                var type = reader.GetString(0);
+                var sql = AcceptStatement(
+                    type,
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.GetString(3),
+                    warnings
+                );
 
-                switch (reader.GetString(0))
+                // 1 つの CREATE 文でない原文は、写しの DB に置かない（警告は上で積んだ）
+                if (sql is null)
+                {
+                    continue;
+                }
+
+                switch (type)
                 {
                     case "view":
                         viewSql.Add(sql);
@@ -887,6 +939,13 @@ ORDER BY name;";
 
                 // 取込対象テーブルに紐づくものだけを収集する（ビュー等に対する定義・捨てた表の定義は対象外）
                 if (!TryGetTable(tables, tableName, out var tableEntry))
+                {
+                    continue;
+                }
+
+                // 1 つの CREATE 文でない原文は、再構築の同期スクリプトへ書く補助オブジェクトに入れない（判定は SqliteSchemaText の
+                // 1 か所。警告は依存の物の読み取りが同じ行で積み、その表の作り直しは計画が外して名指しする）
+                if (!SqliteSchemaText.IsSingleCreateStatement(sql))
                 {
                     continue;
                 }

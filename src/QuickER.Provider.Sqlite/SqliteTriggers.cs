@@ -90,9 +90,16 @@ public static class SqliteTriggers
 
         while (reader.Read())
         {
-            triggers.Add(
-                new SqliteTrigger(reader.GetString(0), reader.GetString(1), reader.GetString(2))
-            );
+            var sql = reader.GetString(2);
+
+            // 1 つの CREATE 文でない原文（書き換えた DB）は試さない＝流さない（判定は SqliteSchemaText の 1 か所）。
+            // 実行器はこの一覧の原文を利用者の DB の接続で流すので、後ろに足した文（ATTACH・COMMIT・VACUUM INTO）が実行される
+            if (!SqliteSchemaText.IsSingleCreateStatement(sql))
+            {
+                continue;
+            }
+
+            triggers.Add(new SqliteTrigger(reader.GetString(0), reader.GetString(1), sql));
         }
 
         return triggers;

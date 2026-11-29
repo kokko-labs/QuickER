@@ -62,6 +62,10 @@ public sealed class SqliteSyncScriptBuilder : SyncScriptBuilderBase
         // 列の無い表を作る文も止める（計画は列の無い表の追加を外すので、計画を経ずに組んだ計画への二重の守り）
         SqlTableShape.Validate(plan);
 
+        // 再構築が作り直す補助オブジェクトの原文が 1 つの CREATE 文でなければ止める（取込が外し、計画がその表の作り直しを外すので、
+        // 取込を経ずに組んだ計画への二重の守り）
+        ValidateAuxiliaryObjects(plan);
+
         var sections = StepSections.Of(plan);
 
         // 空の計画は空文字列（実行側は空スクリプトを no-op として COMMIT する）
@@ -207,11 +211,48 @@ public sealed class SqliteSyncScriptBuilder : SyncScriptBuilderBase
                 continue;
             }
 
-            // 文末のセミコロンを保証する（sqlite_master の sql はセミコロンを含まないため）
-            sb.AppendLine(createSql.EndsWith(';') ? createSql : createSql + ";");
+            // 文末を閉じる（sqlite_master の sql はセミコロンを含まない。行コメントで終わる原文は改行を挟む＝SqliteSchemaText）
+            sb.AppendLine(SqliteSchemaText.Terminate(createSql));
         }
 
         sb.AppendLine();
+    }
+
+    /// <summary>
+    /// 再構築が作り直す補助オブジェクト（索引・トリガー）の原文が 1 つの <c>CREATE</c> 文でなければ、物を名指しして例外を投げる（例外文は英語が正本）
+    /// </summary>
+    /// <remarks>
+    /// 原文は利用者の DB の <c>sqlite_master</c> から来る。後ろに文（<c>ATTACH</c>・<c>COMMIT</c> など）を足した原文をスクリプトへ書くと、
+    /// 実行器が利用者の DB の接続で流す。取込はそうした原文を補助オブジェクトに入れず、計画はその表の作り直しを外すので、
+    /// ここに届くのは取込を経ずに組んだ計画だけ（判定は <see cref="SqliteSchemaText"/>）。
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">1 つの <c>CREATE</c> 文でない原文がある場合</exception>
+    private static void ValidateAuxiliaryObjects(SyncPlan plan)
+    {
+        var objects = new List<string>();
+
+        foreach (var aux in plan.Rebuilds.SelectMany(rebuild => rebuild.AuxiliaryObjects))
+        {
+            // 書き出す形（前後の空白を除いた原文）で判定する。空の原文は書き出さない
+            var createSql = aux.CreateSql.Trim();
+
+            if (createSql.Length == 0 || SqliteSchemaText.IsSingleCreateStatement(createSql))
+            {
+                continue;
+            }
+
+            var kind = aux.Kind == SchemaAuxiliaryObjectKind.Trigger ? "TRIGGER" : "INDEX";
+            objects.Add($"{kind} '{aux.Name}' ON TABLE '{aux.TableName}'");
+        }
+
+        if (objects.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "The stored definitions of the following objects are not a single CREATE statement and cannot be recreated by a table rebuild: "
+                    + string.Join(", ", objects)
+                    + ". Recreate them in the database and import the schema again."
+            );
+        }
     }
 
     /// <summary>移送の前に NULL を断るガードの一時表の名前（固定）</summary>

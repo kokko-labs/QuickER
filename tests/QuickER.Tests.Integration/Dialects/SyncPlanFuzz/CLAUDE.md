@@ -280,6 +280,7 @@
 - 実 DB の段だけの汎用の表明 6：行の後に、製品の取込・実行器が DB のファイルを掴んでいない（`SyncPlanFuzzDialect.HeldFileProblem`。ファイルの DB の SQLite だけが実装し、DB のファイルを排他で開けるかで見る）。
   - SQLite の方言の自分の接続（行数・探針・問い合わせ・空のファイルの作成）はプールしない。製品と同じ組み方の接続文字列でプールすると、製品の掴みとテストの接続を区別できない。取込の接続文字列は画面と同じ `SqliteConnectionStringFactory.Build`。
   - Linux の排他は SQLite のロックと関係しないので、Windows のジョブでだけ効く（→ `src/QuickER.Provider.Sqlite/CLAUDE.md`「ファイルを掴まない接続」）。総当たりの種には掛けない。
+- 実 DB の段だけの汎用の表明 7：行が `RealStage.OutsideFile`（`OutsideFileMode`）で行の DB の外にファイルを置いたとき、行の後にそのファイルが製品の取込・計画・実行器で作られていない（`Absent`）・表が `keep` だけのまま（`ExistingDatabase`）（`OutsideFiles.Problem`・違反の頭 `generic assertion 7:`）。生の準備（`RawSetup`）の `{outside}` が方言の `SyncPlanFuzzDialect.OutsideFilePath`（SQLite だけ。行ごとの DB と同じフォルダ）になる。DB の定義の原文の後ろに足した `ATTACH`・`VACUUM INTO` が製品の接続で流れないことを確かめる行（`realdb-schema-text-*`＝`src/QuickER.Provider.Sqlite/CLAUDE.md`「DB の定義の原文を流す前の判定」）だけが宣言する。
 - 行の実 DB の期待の面は `outcome` / `error` / `script` / `before` / `after` / `afterdiff` / `probe:名前` / `probe-before:名前`。前後が同じことは `Unchanged()` / `ProbeUnchanged()`。
 - 既知の失敗の一覧は通さない。違反はすべて赤にする。
 - ランナーの計画の文脈には取込の `ColumnDefaults` も渡す（画面と同じ。既定値のある列の型の種類の変更を J2 の警告で名指しする。総当たりの種も同じ文脈で計画する）。

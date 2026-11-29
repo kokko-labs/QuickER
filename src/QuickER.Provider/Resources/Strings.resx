@@ -350,4 +350,10 @@
   <data name="ImportWarningHeading_DottedTableNameExcluded" xml:space="preserve">
     <value>Tables not imported because their name contains a dot ({0}):</value>
   </data>
+  <data name="ImportWarning_SchemaStatementNotSingle" xml:space="preserve">
+    <value>{0} "{1}" (table "{2}"): the stored definition is not a single CREATE statement, so QuickER did not run it. A database whose definitions were edited this way can carry extra statements that write to other files. QuickER does not rebuild table "{2}" during schema sync. Recreate the object in the database, then import again.</value>
+  </data>
+  <data name="ImportWarningHeading_SchemaStatementNotSingle" xml:space="preserve">
+    <value>Objects whose stored definition is not a single CREATE statement ({0}):</value>
+  </data>
 </root>

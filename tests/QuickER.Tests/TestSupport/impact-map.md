@@ -50,7 +50,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.Provider.Oracle` | 全体 | `Dialect/DdlText`・`Dialect/Identifiers`・`Dialect/Types`・`Dialect/TypesRealDb`・`Name/DdlRoundTrip`・`SyncPlan/Fuzz`・`rule:mutation-safe-mode-jump-guards`・`rule:provider-column-nullability-raw-reads`・`rule:schema-command-bypasses`・`rule:schema-command-helper-uses`・`rule:schema-sync-raw-rollbacks`・`rule:sync-auxiliary-name-prefix-copies` |
 | `src/QuickER.Provider.PostgreSql` | 全体 | `Dialect/DdlText`・`Dialect/Identifiers`・`Dialect/Types`・`Dialect/TypesRealDb`・`Name/DdlRoundTrip`・`SyncPlan/Fuzz`・`rule:mutation-safe-mode-jump-guards`・`rule:provider-column-nullability-raw-reads`・`rule:schema-command-bypasses`・`rule:schema-command-helper-uses`・`rule:schema-sync-raw-rollbacks`・`rule:schema-sync-rollback-helper-uses`・`rule:sync-auxiliary-name-prefix-copies` |
 | `src/QuickER.Provider.SqlServer` | 全体 | `Dialect/DdlText`・`Dialect/Identifiers`・`Dialect/Types`・`Dialect/TypesRealDb`・`GeneratedRuntime/ParityValuesSqlServer`・`Name/DdlRoundTrip`・`SyncPlan/Fuzz`・`rule:mutation-safe-mode-jump-guards`・`rule:provider-column-nullability-raw-reads`・`rule:schema-command-bypasses`・`rule:schema-command-helper-uses`・`rule:schema-sync-raw-rollbacks`・`rule:schema-sync-rollback-helper-uses`・`rule:sync-auxiliary-name-prefix-copies` |
-| `src/QuickER.Provider.Sqlite` | 全体 | `Dialect/DdlText`・`Dialect/Identifiers`・`Dialect/Types`・`Dialect/TypesRealDb`・`Name/DdlRoundTrip`・`Name/Entrances`・`SyncPlan/Fuzz`・`rule:mutation-safe-mode-jump-guards`・`rule:provider-column-nullability-raw-reads`・`rule:schema-command-bypasses`・`rule:schema-command-helper-uses`・`rule:schema-sync-raw-rollbacks`・`rule:schema-sync-rollback-helper-uses`・`rule:sqlite-file-connection-pooling-off`・`rule:sync-auxiliary-name-prefix-copies` |
+| `src/QuickER.Provider.Sqlite` | 全体 | `Dialect/DdlText`・`Dialect/Identifiers`・`Dialect/Types`・`Dialect/TypesRealDb`・`Name/DdlRoundTrip`・`Name/Entrances`・`SyncPlan/Fuzz`・`rule:mutation-safe-mode-jump-guards`・`rule:provider-column-nullability-raw-reads`・`rule:schema-command-bypasses`・`rule:schema-command-helper-uses`・`rule:schema-sync-raw-rollbacks`・`rule:schema-sync-rollback-helper-uses`・`rule:sqlite-file-connection-attach-limit`・`rule:sqlite-file-connection-pooling-off`・`rule:sync-auxiliary-name-prefix-copies` |
 | `src/QuickER.Provider/Sync` | 全体 | `Dialect/DdlText`・`Dialect/ImportWarnings`・`Dialect/Types`・`SyncPlan/CapabilityNet`・`SyncPlan/Fuzz`・`SyncPlan/ShapeRows`・`rule:mutation-safe-mode-jump-guards`・`rule:provider-column-nullability-raw-reads`・`rule:sync-assessment-builds-warnings-only`・`rule:sync-assessment-rule-callers`・`rule:sync-auxiliary-name-prefix-copies`・`rule:sync-exclusions-inside-stable-loop`・`rule:sync-live-schema-single-source`・`rule:sync-name-comparison-tokens`・`rule:sync-plan-mark-owners`・`rule:sync-post-sync-schema-single-source`・`rule:sync-scheduling-builds-steps-only`・`rule:sync-selected-foreign-key-names`・`rule:sync-type-deciding-column-copies`・`table:SyncPlanExpectations` |
 | `src/QuickER.Runtime` | 全体 | `Dsl/MySql`・`Dsl/Oracle`・`Dsl/PostgreSql`・`Dsl/SqlServer`・`Dsl/SqliteMySql`・`GeneratedRuntime/Parity`・`GeneratedRuntime/ParityOutcomes`・`GeneratedRuntime/ParitySqlServerSaves`・`GeneratedRuntime/ParityValues`・`GeneratedRuntime/ParityValuesSqlServer`・`GeneratedRuntime/TranslatorParityBindings`・`table:EditModelScenarios`・`table:NamedQueryRawSql`・`table:SyncKeyPaging`・`table:TranslatorParityPredicates`・`table:ValueObjectScenarios` |
 | `src/QuickER.Runtime.AspNetCore` | 全体 | `GeneratedRuntime/Parity`・`GeneratedRuntime/ParitySqlServerSaves`・`GeneratedRuntime/ParityValues` |
@@ -222,7 +222,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.Provider.SqlServer/SqlServerSchemaImporter.cs` | `rule:schema-command-bypasses`・`rule:schema-command-helper-uses` |
 | `src/QuickER.Provider.SqlServer/SqlServerSchemaSyncExecutor.cs` | `rule:schema-command-bypasses`・`rule:schema-command-helper-uses`・`rule:schema-sync-raw-rollbacks`・`rule:schema-sync-rollback-helper-uses` |
 | `src/QuickER.Provider.Sqlite` | `Dialect/DdlText`・`Dialect/Identifiers`・`Dialect/Types`・`Dialect/TypesRealDb`・`Name/DdlRoundTrip`・`Name/Entrances`・`SyncPlan/Fuzz`・`rule:mutation-safe-mode-jump-guards`・`rule:provider-column-nullability-raw-reads`・`rule:sync-auxiliary-name-prefix-copies` |
-| `src/QuickER.Provider.Sqlite/SqliteFileConnections.cs` | `rule:sqlite-file-connection-pooling-off` |
+| `src/QuickER.Provider.Sqlite/SqliteFileConnections.cs` | `rule:sqlite-file-connection-attach-limit`・`rule:sqlite-file-connection-pooling-off` |
 | `src/QuickER.Provider.Sqlite/SqliteSchemaImporter.cs` | `rule:schema-command-bypasses`・`rule:schema-command-helper-uses` |
 | `src/QuickER.Provider.Sqlite/SqliteSchemaSyncExecutor.cs` | `rule:schema-command-bypasses`・`rule:schema-command-helper-uses`・`rule:schema-sync-raw-rollbacks`・`rule:schema-sync-rollback-helper-uses` |
 | `src/QuickER.Provider/DdlGeneratorBase.cs` | `Name/DdlRoundTrip` |
@@ -832,6 +832,10 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 
 - 範囲：`src/QuickER.Provider.Sqlite/SqliteFileConnections.cs`
 
+### `rule:sqlite-file-connection-attach-limit`
+
+- 範囲：`src/QuickER.Provider.Sqlite/SqliteFileConnections.cs`
+
 ### `rule:sql-name-text-name-sources`
 
 - 範囲：`src/QuickER.Provider/SqlNameText.cs`
@@ -960,6 +964,7 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `rule:schema-import-warning-kind-branches` | src/**/*.cs（除外 1 件） |
 | `rule:sqlite-file-connection-creations` | src/**/*.cs（除外 1 件） |
 | `rule:sqlite-script-executions` | src/**/*.cs（除外 29 件） |
+| `rule:sqlite-master-sql-reads` | src/**/*.cs（除外 29 件） |
 | `rule:sync-step-planner-callers` | src/**/*.cs |
 | `rule:source-invisible-characters-src` | src/**/*.cs |
 | `rule:source-invisible-characters-tests` | tests/**/*.cs |

@@ -1021,6 +1021,74 @@ internal static partial class SourceRuleProbes
             {
                 InactiveBranch = true,
             },
+            // sqlite_master／sqlite_schema から sql 列を選ぶ文字列リテラルを拾う（大文字小文字・逐語・main. の修飾・ほかの列と並べた形）。
+            // 拾わないのは、sql 列を選ばない問い合わせ・ほかの表の sql 列・sql を含むほかの語
+            new SourceRuleProbe(
+                "sqlite-master-sql-reads-forms",
+                "sqlite-master-sql-reads",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        """
+                        internal static class Probe
+                        {
+                            private const string A = "SELECT name, sql FROM sqlite_master WHERE type = 'table';";
+                            private const string B = @"
+                        select type, name, tbl_name, SQL
+                        from sqlite_schema
+                        order by rowid;";
+                            private const string N1 = "SELECT name FROM sqlite_master WHERE type = 'view';";
+                            private const string N2 = "SELECT count(*) FROM sqlite_master WHERE name = $n;";
+                            private const string N3 = "SELECT t.sql FROM other_table t;";
+                            private const string N4 = "SELECT mysql_name, sqlx FROM sqlite_master;";
+
+                            public static string Run()
+                            {
+                                var c = "SELECT sql FROM main.sqlite_master WHERE name = $n;";
+                                return A + B + c + N1 + N2 + N3 + N4;
+                            }
+                        }
+                        """,
+                        "A: sqlite_master sql",
+                        "B: sqlite_master sql",
+                        "c: sqlite_master sql"
+                    ),
+                ]
+            ),
+            // SQLitePCL.raw.sqlite3_limit の、上限の種類が SQLITE_LIMIT_ATTACHED（定数 7）で値が定数 0 の呼び出しを拾う。拾わないのは、
+            // 0 でない値・定数でない値・ほかの上限の種類・同じ名前のほかの型のメソッド
+            new SourceRuleProbe(
+                "sqlite-file-connection-attach-limit-forms",
+                "sqlite-file-connection-attach-limit",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        """
+                        using SQLitePCL;
+
+                        internal static class Other
+                        {
+                            public static int sqlite3_limit(sqlite3 db, int id, int value) => value;
+                        }
+
+                        internal static class Probe
+                        {
+                            public static void Run(sqlite3 db, int value)
+                            {
+                                raw.sqlite3_limit(db, raw.SQLITE_LIMIT_ATTACHED, 0);
+                                raw.sqlite3_limit(db, 7, 0);
+                                raw.sqlite3_limit(db, raw.SQLITE_LIMIT_ATTACHED, 1);
+                                raw.sqlite3_limit(db, raw.SQLITE_LIMIT_LENGTH, 0);
+                                raw.sqlite3_limit(db, raw.SQLITE_LIMIT_ATTACHED, value);
+                                Other.sqlite3_limit(db, raw.SQLITE_LIMIT_ATTACHED, 0);
+                            }
+                        }
+                        """,
+                        "sqlite3_limit(SQLITE_LIMIT_ATTACHED, 0)",
+                        "sqlite3_limit(SQLITE_LIMIT_ATTACHED, 0)"
+                    ),
+                ]
+            ),
             // Pooling への定数 false の代入だけを拾う（初期化子・後からの代入）。拾わないのは、true・定数でない値・
             // 接続文字列のビルダーでない型の同じ名前のプロパティ
             new SourceRuleProbe(

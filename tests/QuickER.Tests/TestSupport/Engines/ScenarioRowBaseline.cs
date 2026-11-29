@@ -31,8 +31,9 @@ public enum RowTagKind
     DocumentedCharacteristic,
 
     /// <summary>
-    /// 低の指摘の受け入れ（分岐の軸の台帳に載せない低の指摘を直した行。理由は「指摘の番号（記録）：軸を水準で交差させない理由」の形で書く。
-    /// 例「PB1（review-measure3 v4）：Oracle だけの暗黙の削除の数え方。軸は既存の名前の重なりの行が受ける」）
+    /// レビューの指摘の受け入れ（分岐の軸の台帳に載せない指摘を直した行。重大度を問わず、台帳の対象外の領域の高・中を含む。理由は
+    /// 「指摘の番号（記録）：軸を水準で交差させない理由」の形で書く。番号は回の数字で始まってよい。
+    /// 例「PB1（review-measure3 v4）：Oracle だけの暗黙の削除の数え方。軸は既存の名前の重なりの行が受ける」「4XS1（review-measure4 v7）：…」）
     /// </summary>
     ReviewFinding,
 }
@@ -91,7 +92,7 @@ public sealed record RowTag(RowTagKind Kind, string Text)
         }
         else if (Kind == RowTagKind.ReviewFinding && !ReviewFindingReason.IsMatch(Text.Trim()))
         {
-            yield return $"低の指摘の札の理由が「指摘の番号（記録）：軸を水準で交差させない理由」の形でない（{Text}）";
+            yield return $"レビューの指摘の札の理由が「指摘の番号（記録）：軸を水準で交差させない理由」の形でない（{Text}）";
         }
 
         foreach (var exclusion in Excluded)
@@ -107,9 +108,11 @@ public sealed record RowTag(RowTagKind Kind, string Text)
         }
     }
 
-    /// <summary>低の指摘の札の理由の形（指摘の番号・全角の括弧の記録・全角のコロンの後ろに空でない理由）</summary>
+    /// <summary>
+    /// レビューの指摘の札の理由の形（指摘の番号＝回の数字で始まってよい英字と数字・全角の括弧の記録・全角のコロンの後ろに空でない理由）
+    /// </summary>
     private static readonly Regex ReviewFindingReason = new(
-        @"^[A-Z]+[0-9]+（[^（）]+）：\S.*$",
+        @"^[0-9]*[A-Z]+[0-9]+（[^（）]+）：\S.*$",
         RegexOptions.CultureInvariant
     );
 

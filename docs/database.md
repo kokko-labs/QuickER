@@ -226,6 +226,7 @@ The list has one heading per kind with the count, followed by one line per place
 | Partitioned table | ✅ | ✅ | ✅ | ✅ | — | Imported unpartitioned |
 | Data type that cannot be written into SQL safely | ✅ | ✅ | ✅ | ✅ | ✅ | Kept; DDL and sync refuse the whole diagram |
 | Primary key that allows NULL | — | — | — | — | ✅ | Made NOT NULL |
+| Stored definition that is not a single `CREATE` statement | — | — | — | — | ✅ | Not run; its table is not rebuilt |
 
 The table lists every kind; the notes below add what a cell cannot say.
 The notes follow the groups of the table's "In the diagram" column.
@@ -280,6 +281,9 @@ The notes follow the groups of the table's "In the diagram" column.
 
 - A SQLite **virtual table** (FTS5, R*Tree and the like) is not imported.
   It cannot be represented as an ordinary table; its shadow tables are excluded along with it, and each virtual table is reported once
+- A SQLite object (a table, index, trigger or view) whose **stored definition is not a single `CREATE` statement** is named, and QuickER does not run that definition.
+  SQLite reads only the first statement of a stored definition, so a database file whose definitions were edited with `PRAGMA writable_schema` can carry more statements after it, such as an `ATTACH` that writes to another file.
+  The table itself is imported from its columns, but the diff sync does not rebuild it (see [SQLite diff sync](#sqlite-diff-sync-table-rebuilds)); recreate the object in the database, then import again
 - **Objects the diagram does not hold** are left out and listed by name.
   External tables are PostgreSQL foreign tables, Oracle `ORGANIZATION EXTERNAL` tables and SQL Server external tables, and a PostgreSQL child partition is listed with the parent table it belongs to (the parent itself is imported as described below).
   Objects the database or an extension owns (system tables, the container and log tables behind materialized views, tables an extension installs) are left out without a mention
@@ -789,6 +793,8 @@ SQLite does not check a trigger's body during the rebuild, so a change that remo
 A change that would do that is left out of the script beforehand as well (see below).
 If the sync still leaves a trigger that can no longer fire, it rolls back and names the trigger.
 An index that reads a dropped column cannot be recreated, so dropping such a column is left out of the script beforehand as well (see below).
+QuickER runs the definitions it read from the database only when each one is a single `CREATE` statement, and its SQLite connections refuse `ATTACH`, so a database file whose definitions were edited cannot make the import or the sync write to another file.
+A table with such a definition is not rebuilt, and the execution confirmation names it.
 
 ```mermaid
 flowchart TD

@@ -98,6 +98,12 @@ internal sealed class SqliteLiveDependentCheck : ILiveDependentCheck
         // 参照する子へ書くトリガーを壊れたと数える）
         Run(conn, "PRAGMA foreign_keys=OFF; PRAGMA legacy_alter_table=ON;");
 
+        // 同期の前に写しで作れた索引（DB の外の照合順序・アプリの関数を使う索引は作れず、後で作れなくても数えない）。原文で置けた表の索引は、
+        // 同期の前のビュー・トリガーを測る前に作る（DB と同じ形で測る。索引を作る前に測ると、表の後に作る一意索引を UPSERT の的にする
+        // トリガーを「前から壊れている」と数え、そのトリガーを壊す変更を名指しも除外もしない＝4 回目の効果測定の 4XS2）
+        var indexesBefore = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        CreateIndexesBefore(conn, indexesBefore);
+
         // 同期の前のビュー・トリガーは、名前だけの表を置く前に測る（原文で置けない表の上のビュー・トリガーは同期の前から読めず
         // 発火できないので数えない＝クラスの remarks の割り切り）
         var viewsBefore = UnreadableViews(conn);
@@ -105,17 +111,7 @@ internal sealed class SqliteLiveDependentCheck : ILiveDependentCheck
 
         // 原文で置けない表は名前だけの表で置き、その表の索引も判定する（作り直しも列の属性を落とすので同じ答え）
         SqliteReplay.CreateStandIns(conn, unplaced);
-
-        // 同期の前に写しで作れた索引（DB の外の照合順序・アプリの関数を使う索引は作れず、後で作れなくても数えない）
-        var indexesBefore = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var index in _indexSql)
-        {
-            if (TryRun(conn, index.Sql))
-            {
-                indexesBefore.Add(index.Name);
-            }
-        }
+        CreateIndexesBefore(conn, indexesBefore);
 
         // 置き換えた表の索引を、作り直しと同じく原文で作り直す（消した表の索引は表と一緒に消えるので作り直さない）。同期の前に作れたのに
         // 作れない索引が、作り直しで断られる索引
@@ -184,6 +180,21 @@ internal sealed class SqliteLiveDependentCheck : ILiveDependentCheck
             triggers,
             [.. indexes.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal)]
         );
+    }
+
+    /// <summary>まだ作っていない索引を原文で作り、作れた索引の名前を <paramref name="created"/> へ足す（作れない索引は飛ばす）</summary>
+    /// <remarks>
+    /// 作った索引を試さないのは手間を省くためで、答えは変わらない（2 回目で同じ索引をもう一度作ろうとしても「既にある」で断られ、数を誤らない）。
+    /// </remarks>
+    private void CreateIndexesBefore(SqliteConnection conn, HashSet<string> created)
+    {
+        foreach (var index in _indexSql.Where(i => !created.Contains(i.Name)))
+        {
+            if (TryRun(conn, index.Sql))
+            {
+                created.Add(index.Name);
+            }
+        }
     }
 
     /// <summary>写しの DB の表の列名（仮想表の隠れた列を除く・cid の順）</summary>

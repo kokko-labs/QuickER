@@ -287,6 +287,25 @@ public enum SchemaImportWarningKind
     /// <c>Subject</c> = 列名 / <c>Detail</c> = 取り込んだ型（<c>BLOB</c>）。
     /// </remarks>
     UndeclaredColumnType,
+
+    /// <summary>
+    /// DB に保存された物の定義（SQLite の <c>sqlite_master</c> の <c>sql</c> 列）が 1 つの <c>CREATE</c> 文でないので、QuickER の接続で流さなかった。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// SQLite は DB を開くとき定義の先頭の 1 文だけを読むので、<c>PRAGMA writable_schema</c> で後ろに文（<c>ATTACH</c> など）を足した DB も開ける。
+    /// その定義を写しの DB・再構築の同期スクリプト・実行器のトリガーの判定で流すと、足した文が実行されて利用者の DB の外のファイルを作り・書き換える。
+    /// 判定は <c>SqliteSchemaText</c>（QuickER.Provider.Sqlite）の 1 か所。
+    /// </para>
+    /// <para>
+    /// 表は図へ取り込む（列・制約は PRAGMA から読む）が、定義を写しに使わない。索引・トリガーは補助オブジェクトに入れず、ビューは計画の段の判定に入れない。
+    /// 作り直しでその物が消える（定義を信用できない）ので、その表の作り直しは計画が外して名指しする
+    /// （<see cref="SchemaImportWarningKinds.RebuildLosesTableContent"/> が真）。
+    /// <c>TableName</c> = 物の表（<c>tbl_name</c>。ビューは自分の名前）/ <c>Subject</c> = 物の名前 / <c>Detail</c> = 物の種類（<c>table</c>・<c>index</c>・
+    /// <c>trigger</c>・<c>view</c>）。
+    /// </para>
+    /// </remarks>
+    SchemaStatementNotSingle,
 }
 
 /// <summary>

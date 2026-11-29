@@ -63,6 +63,31 @@ internal static partial class DialectDdlRows
             IsSelected = true,
         };
 
+    /// <summary>
+    /// 表 t（id・x）の列 x の型を変える再構築（SQLite）の同期の入力。計画の文脈の補助オブジェクトに、原文 <paramref name="auxSql"/> の索引 t_i を持つ
+    /// （取込を経ずに組んだ文脈＝同期スクリプトの入口の判定だけが守る）
+    /// </summary>
+    private static DdlSyncItems CvRebuildWithAuxiliary(string auxSql) =>
+        new(
+            [CvAlterColumn("t", Col("x", "INTEGER", nullable: true))],
+            null,
+            new SyncPlanContext
+            {
+                LiveEntities = [Table("t", Pk("id", "INTEGER"), Col("x", "TEXT", nullable: true))],
+                LiveRelationships = [],
+                AuxiliaryObjects =
+                [
+                    new SchemaAuxiliaryObject
+                    {
+                        TableName = "t",
+                        Name = "t_i",
+                        Kind = SchemaAuxiliaryObjectKind.Index,
+                        CreateSql = auxSql,
+                    },
+                ],
+            }
+        );
+
     /// <summary>列の変更の項目</summary>
     private static SchemaDiffItem CvAlterColumn(string table, Column column) =>
         new()
