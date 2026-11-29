@@ -30,8 +30,16 @@
     ログは日付ごとのファイルに追記されるので、行があるかでなく、呼び出しの前後の行の数を比べる。
     呼び直した回数は、警告の行と run-environment.json の zeroTestRetries に残す（要約が読む）。-TestsOnly では呼び直さない。
 
-    -TestsOnly を付けると、Stryker を呼ぶ代わりに、同じ手順で表の変数を立てて（外して）、表の TestProject を TestFilter の絞り込みで
-    dotnet test --no-build で流す（ソリューションの写しは作らない）。Stryker の最初のテストの実行と同じ環境でだけ落ちるテスト
+    表の TestNamespaces は、流すテストを名前空間で絞る。Stryker 5 の MTP の実行器は Stryker の test-case-filter を読まないので、
+    テストのプラットフォーム（Microsoft.Testing.Platform 2.3 以降）の設定の環境変数で、テストのプロジェクトの exe に xunit の絞り込みを渡す：
+    名前空間ごとに commandLineOptions__filter-namespace__<添字>（添字は 0 から）を立てる。MTP は環境変数の __ を : と読み、
+    設定の commandLineOptions:filter-namespace をコマンドラインの --filter-namespace と同じに扱う。
+    絞り込みは発見の段で効くので、外したテストは初回のテストの実行にもテスト 1 件ずつのカバレッジの取得にも入らない
+    （実行時のスキップでは、スキップになるテストも 1 件ずつの取得に入るので、取得の時間が縮まない）。
+    xunit は名前空間の絞り込み（simple filter）と VSTest の --filter を混ぜると断るので、この変数を立てた範囲で --filter を足さない。
+
+    -TestsOnly を付けると、Stryker を呼ぶ代わりに、同じ手順で表の変数を立てて（外して）、表の TestProject を
+    dotnet test --no-build で流す（ソリューションの写しは作らない。流すテストは表の TestNamespaces の絞り込みで決まる）。Stryker の最初のテストの実行と同じ環境でだけ落ちるテスト
     （種を減らすと外れるはずの表明が外れていない、など）を、週 1 回の変異テストより前に普段の CI（ci.yml）で捕まえるため。
     表に TestProject の無い範囲は、何もせずに断る（CI の範囲の取り違えを「何もしないで緑」にしない）。
 
@@ -88,16 +96,21 @@ function Get-ZeroTestLogLineCount {
 
 # 範囲ごとのソリューションと環境変数（表に無い範囲は、テストだけのソリューション・環境はそのまま）。
 # 変数の名前は Integration のテストの定数と同じ（ParityTests の行 mutation-script-variables-match-test-constants が照合する）。
+# TestNamespaces の名前空間は、どれも tests/ のテストのソースが宣言する名前空間に当たる（ParityTests の行 mutation-script-test-namespaces-exist が照合する）。
 # - 同期の計画の 2 つの範囲（provider-sync-selection・provider-sync-steps。1 つの範囲では週 1 回のジョブの上限 330 分に収まらないので、
 #   ファイル単位で変異体のテストの時間が半々になるように分けた）：同期の計画の変異を殺すテストの多くは Integration の Docker の要らないテスト
 #   （同期計画の総当たり・期待の行）にあるので、Integration を足したソリューションで流す。コンテナのフィクスチャは起動しない（QUICKER_SKIP_DOCKER。
 #   厳格モードの宣言 QUICKER_REQUIRE_DOCKER は両立しないので外す）。同期計画の総当たりの種を減らす（既定の数のままだと、総当たりがほぼ全部の変異を通り、
-#   変異 1 回の検査が約 100 秒かかる）。-TestsOnly では、表の変数が効く Integration の同期計画のテスト（総当たり・能力の組の網・期待の行）を流す。
+#   変異 1 回の検査が約 100 秒かかる）。
+#   流すテストは、QuickER.Provider を SUT とする QuickER.Tests の単体テスト（Provider のミラーのフォルダ）と Integration の同期計画の総当たりに絞る
+#   （2026-11-28 の provider-sync-steps の結果で、Killed 741 件をこの 2 つのどちらかが殺していた。絞る前は 2 つのソリューションの 24,771 件を
+#   1 件ずつカバレッジを取り、その段だけで約 3 時間かかって provider-sync-selection が上限で取り消された）。
+#   -TestsOnly では、同じ絞り込みで Integration の同期計画のテスト（総当たり・能力の組の網・期待の行）を流す。
 #   2 つの範囲は同じ設定を指す（写しを作らない）
 $syncPlannerSettings = @{
     Solution = 'stryker/QuickER.TestsWithIntegration.slnx'
     TestProject = 'tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj'
-    TestFilter = 'FullyQualifiedName~QuickER.Tests.Integration.Dialects.SyncPlanFuzz'
+    TestNamespaces = @('QuickER.Tests.Provider*', 'QuickER.Tests.Integration.Dialects.SyncPlanFuzz')
     Set = [ordered]@{
         QUICKER_SKIP_DOCKER = '1'
         QUICKER_SYNC_FUZZ_SEEDS = '100'
@@ -115,12 +128,36 @@ $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $configRelative = "stryker/$Target.json"
 $settings = $targetSettings[$Target]
 $solutionRelative = if ($settings) { $settings.Solution } else { 'stryker/QuickER.TestsOnly.slnx' }
-$variablesToSet = if ($settings) { $settings.Set } else { [ordered]@{} }
+# 立てる変数は、表の Set に TestNamespaces の絞り込みの変数を足したもの（表は 2 つの範囲が共有するので、写しに足す）
+$variablesToSet = [ordered]@{}
+
+if ($settings) {
+    foreach ($name in $settings.Set.Keys) {
+        $variablesToSet[$name] = $settings.Set[$name]
+    }
+
+    $namespaceIndex = 0
+
+    foreach ($namespace in $settings.TestNamespaces) {
+        $variablesToSet["commandLineOptions__filter-namespace__$namespaceIndex"] = $namespace
+        $namespaceIndex++
+    }
+}
 # if の値は配列を展開する（1 つなら値・空なら $null）ので、型で配列に保つ（run-environment.json の removed を常に配列で書く）
 [string[]]$variablesToRemove = @()
 
 if ($settings) {
     $variablesToRemove = [string[]]$settings.Remove
+
+    # 名前空間で絞る範囲では、呼び出し元に残った絞り込みの変数のうち表が上書きしないもの（表より大きい添字）も外す
+    # （残すと、表の名前空間に余分な名前空間が足されたまま Stryker に届く）。外した変数は下で元へ戻す
+    if ($settings.TestNamespaces) {
+        $variablesToRemove += @(
+            [System.Environment]::GetEnvironmentVariables().Keys |
+                Where-Object { $_ -like 'commandLineOptions__filter-namespace__*' -and -not $variablesToSet.Contains($_) } |
+                Sort-Object
+        )
+    }
 }
 $solutionSource = Join-Path $repositoryRoot $solutionRelative
 $solutionCopyName = 'QuickER.TestsOnly.stryker.slnx'
@@ -169,7 +206,7 @@ try {
     }
 
     if ($TestsOnly) {
-        dotnet test $settings.TestProject --no-build --filter $settings.TestFilter --output detailed
+        dotnet test $settings.TestProject --no-build --output detailed
 
         if ($LASTEXITCODE -ne 0) {
             throw "範囲 $Target の環境のテストが失敗した（終了コード $LASTEXITCODE）"

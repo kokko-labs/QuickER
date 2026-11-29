@@ -415,7 +415,7 @@ public sealed class MutationSummaryTests
                 new(
                     "mutation-summary-run-environment",
                     null,
-                    "起動スクリプトが書いた実行の環境（ソリューション・立てた変数・外した変数）を書き、Docker を飛ばす変数と種の数の変数には意味を添える",
+                    "起動スクリプトが書いた実行の環境（ソリューション・立てた変数・外した変数）を書き、Docker を飛ばす変数と種の数の変数と流すテストを名前空間で絞る変数には意味を添える",
                     new(
                         Report(($"{Root}/{Model}/Column.cs", [M("Killed")])),
                         "",
@@ -428,7 +428,12 @@ public sealed class MutationSummaryTests
                                 .BeEquivalentTo(
                                     new MutationRunEnvironment(
                                         "stryker/QuickER.TestsWithIntegration.slnx",
-                                        ["QUICKER_SKIP_DOCKER=1", "QUICKER_SYNC_FUZZ_SEEDS=100"],
+                                        [
+                                            "QUICKER_SKIP_DOCKER=1",
+                                            "QUICKER_SYNC_FUZZ_SEEDS=100",
+                                            "commandLineOptions__filter-namespace__0=QuickER.Tests.Provider*",
+                                            "commandLineOptions__filter-namespace__1=QuickER.Tests.Integration.Dialects.SyncPlanFuzz",
+                                        ],
                                         ["QUICKER_REQUIRE_DOCKER"]
                                     ),
                                     options => options.WithStrictOrdering()
@@ -436,12 +441,17 @@ public sealed class MutationSummaryTests
                             markdown
                                 .Should()
                                 .Contain(
-                                    "- 実行の環境：ソリューション `stryker/QuickER.TestsWithIntegration.slnx`・立てた変数 `QUICKER_SKIP_DOCKER=1`・`QUICKER_SYNC_FUZZ_SEEDS=100`・外した変数 `QUICKER_REQUIRE_DOCKER`"
+                                    "- 実行の環境：ソリューション `stryker/QuickER.TestsWithIntegration.slnx`・立てた変数 `QUICKER_SKIP_DOCKER=1`・`QUICKER_SYNC_FUZZ_SEEDS=100`・"
+                                        + "`commandLineOptions__filter-namespace__0=QuickER.Tests.Provider*`・"
+                                        + "`commandLineOptions__filter-namespace__1=QuickER.Tests.Integration.Dialects.SyncPlanFuzz`・外した変数 `QUICKER_REQUIRE_DOCKER`"
                                 )
                                 .And.Contain(
                                     "Docker の要るテスト（目印 RequiresDocker=true）は流さない"
                                 )
                                 .And.Contain("種の数を明示した")
+                                .And.Contain(
+                                    "  - 流すテストを名前空間 `QuickER.Tests.Provider*`・`QuickER.Tests.Integration.Dialects.SyncPlanFuzz` に絞った"
+                                )
                                 .And.NotContain("呼び直した");
                         }
                     )
@@ -450,7 +460,12 @@ public sealed class MutationSummaryTests
                         {
                           "target": "provider-sync-selection",
                           "solution": "stryker/QuickER.TestsWithIntegration.slnx",
-                          "set": { "QUICKER_SKIP_DOCKER": "1", "QUICKER_SYNC_FUZZ_SEEDS": "100" },
+                          "set": {
+                            "QUICKER_SKIP_DOCKER": "1",
+                            "QUICKER_SYNC_FUZZ_SEEDS": "100",
+                            "commandLineOptions__filter-namespace__0": "QuickER.Tests.Provider*",
+                            "commandLineOptions__filter-namespace__1": "QuickER.Tests.Integration.Dialects.SyncPlanFuzz"
+                          },
                           "removed": [ "QUICKER_REQUIRE_DOCKER" ]
                         }
                         """,
