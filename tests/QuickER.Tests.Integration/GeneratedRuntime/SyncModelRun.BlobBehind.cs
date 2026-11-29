@@ -77,8 +77,13 @@ internal sealed partial class SyncModelRun
             return moves;
         }
 
+        // 同じ手が付け替えの前（同じ文を含む）に blob を書いた行は、端末の内容になって動く（遅れている blob を運ばない）
+        var written = rekey.BlobWrite == RekeyBlobWrite.None ? null : ModelDbState.Key(rekey.From);
         var origins = RekeyMoves(rekey)
-            .Where(move => _blobBehind.ContainsKey((actor, move.From)))
+            .Where(move =>
+                _blobBehind.ContainsKey((actor, move.From))
+                && !string.Equals(move.From, written, StringComparison.Ordinal)
+            )
             .Select(move => (move.To, Origin: _blobBehind[(actor, move.From)]))
             .ToList();
 

@@ -28,6 +28,8 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <item>付け替えの後の失敗（Collect）：付け替えの後の最初の同期で、元のキーからの写し（写し待ちの行だけ。端末が持っている行には
 /// 写すものが無い）か blob の送信が失敗して例外で終わり、次の同期で付け替え先の blob が本当の blob になる。入れ替えは、写しの
 /// 失敗を一意な値で断られる同期の前に、送信の失敗を値を空けた後の同期に置く（送るのはその同期）。</item>
+/// <item>同じ文でキーと blob を変える（Collect・LocalWins。行の名前は <c>*-with-blob-in-one-statement-uploads-device-blob-*</c>）：
+/// 動かした行の blob は端末が書いた blob になって届き、写し待ちの行でも元のキーから写さない（4 回目の効果測定の 4A1）。</item>
 /// </list>
 /// <para>
 /// blob を運ばない同期の組は置かない：運ばない実行は blob の列を持たずに記録を決着させる（docs の「無制限バイナリ列」の割り切り。
@@ -236,6 +238,28 @@ internal static partial class SyncModelScenarios
         {
             yield return RekeyDelivers(names[0], shape, blob, SyncConflictPolicy.Collect, null);
             yield return RekeyDelivers(names[1], shape, blob, SyncConflictPolicy.LocalWins, null);
+
+            // 同じ文でキーと blob を変える（4 回目の効果測定の 4A1）：動かした行の blob は端末が書いた blob になって届く
+            // （写し待ちの行でも、元のキーから写さない）
+            foreach (
+                var policy in new[] { SyncConflictPolicy.Collect, SyncConflictPolicy.LocalWins }
+            )
+            {
+                yield return RekeyDelivers(
+                    names[0]
+                        .Replace(
+                            "-uploads-rows-and-blobs-collect",
+                            "-with-blob-in-one-statement-uploads-device-blob-"
+                                + (policy == SyncConflictPolicy.Collect ? "collect" : "localwins"),
+                            System.StringComparison.Ordinal
+                        ),
+                    shape,
+                    blob,
+                    policy,
+                    null,
+                    writtenBlob: "0707"
+                );
+            }
             yield return RekeyRestores(names[2], shape, blob);
 
             if (blob.Owed)
@@ -518,13 +542,23 @@ internal static partial class SyncModelScenarios
         RekeyShapeCase shape,
         RekeyBlobCase blob,
         SyncConflictPolicy policy,
-        ModelFaultKind? fault
+        ModelFaultKind? fault,
+        string? writtenBlob = null
     )
     {
         var from = blob.From;
         ModelOp[] Failing(ModelFaultKind kind) =>
             [new ArmFaultOp(D1, kind), new ExpectThrowOp(D1), Plain(D1, policy: policy)];
-        var ops = new List<ModelOp>(blob.Prefix) { shape.Op(from) };
+        // 動かした行の本当の blob（同じ文で端末が書いたなら、その blob）
+        var movedBlob = writtenBlob ?? blob.ServerBlob;
+        var rekey = writtenBlob is null
+            ? shape.Op(from)
+            : shape.Op(from) with
+            {
+                BlobWrite = RekeyBlobWrite.WithMove,
+                PayloadHex = writtenBlob,
+            };
+        var ops = new List<ModelOp>(blob.Prefix) { rekey };
 
         if (shape.Shape == RekeyShape.Swap)
         {
@@ -554,7 +588,7 @@ internal static partial class SyncModelScenarios
                 new ExpectPayloadOp(SV, from, blob.ServerBlob),
                 new ExpectPayloadOp(SV, 2, other.Blob),
                 new ExpectPayloadOp(D1, from, other.Blob),
-                new ExpectPayloadOp(D1, 2, blob.ServerBlob),
+                new ExpectPayloadOp(D1, 2, movedBlob),
                 new UpdateItemOp(D1, Direct, from, 1, null, "c-2x", "t2"),
             ]);
 
@@ -575,9 +609,9 @@ internal static partial class SyncModelScenarios
                     )
                     .Absent($"{RekeyFreshKey} *"),
                 new ExpectPayloadOp(SV, from, other.Blob),
-                new ExpectPayloadOp(SV, 2, blob.ServerBlob),
+                new ExpectPayloadOp(SV, 2, movedBlob),
                 new ExpectPayloadOp(D1, from, other.Blob),
-                new ExpectPayloadOp(D1, 2, blob.ServerBlob),
+                new ExpectPayloadOp(D1, 2, movedBlob),
             ]);
         }
         else
@@ -595,8 +629,8 @@ internal static partial class SyncModelScenarios
                     .Rows(SV, I)
                     .Contains($"{shape.Target} folder=1 label=null code=c-{from} title=t{from}")
                     .Absent($"{from} *"),
-                new ExpectPayloadOp(SV, shape.Target, blob.ServerBlob),
-                new ExpectPayloadOp(D1, shape.Target, blob.ServerBlob),
+                new ExpectPayloadOp(SV, shape.Target, movedBlob),
+                new ExpectPayloadOp(D1, shape.Target, movedBlob),
             ]);
         }
 

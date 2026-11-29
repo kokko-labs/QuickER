@@ -401,7 +401,135 @@ internal static partial class SyncModelScenarios
                     Expect.Rows(D1, I).Contains("11 folder=1 label=null code=c-11 title=recreated"),
                 ]
             ),
+            // 端末とサーバーが同じ品目を消し、Versioned × ServerWins の同期が端末の削除を捨てる（どちらにも行が無い）。行の
+            // 状態は残らないので、端末が同じキーで作り直した品目は挿入として上がる（4 回目の効果測定の 4B1。状態が残ると版で守る
+            // 更新として送られ MissingOnServer）
+            Moved(
+                "sw-discarded-delete-gone-on-server-then-reinsert-same-key-uploads",
+                [.. Seed(1, "alice", 11, "widget")],
+                [
+                    new DeleteItemOp(SV, Direct, 11),
+                    new DeleteItemOp(D1, Direct, 11),
+                    Plain(D1, policy: SyncConflictPolicy.ServerWins),
+                    Expect.Rows(D1, I).Absent("11 *"),
+                    Expect.Pending(D1).Empty(),
+                    Line(D1, 11, 1, "again"),
+                    Plain(D1),
+                    Expect.Result(D1).Contains("uploaded=1").Absent("conflict *", "exception *"),
+                    Expect.Rows(SV, I).Contains("11 folder=1 label=null code=c-11 title=again"),
+                ]
+            ),
+            // 同じ形で、その品目が表の最後の行だった：次の同期は、表を外で空にしたとみなして断らない（状態が残ると
+            // SyncLocalTableEmptiedException）
+            Moved(
+                "sw-discarded-delete-gone-on-server-last-row-next-sync-runs",
+                [.. Seed(1, "alice", 11, "widget")],
+                [
+                    new DeleteItemOp(SV, Direct, 11),
+                    new DeleteItemOp(D1, Direct, 11),
+                    Plain(D1, policy: SyncConflictPolicy.ServerWins),
+                    Expect.Rows(D1, I).Empty(),
+                    Plain(D1),
+                    Expect.Result(D1).Absent("exception *"),
+                ]
+            ) with
+            {
+                OmitsTail = true,
+            },
+            // 端末の未送信の削除が送られていない実行は、端末とサーバーをそろえない（判定役の根拠の窓を始めない）：端末とサーバーが
+            // 同じ品目を消した後、受信だけの実行・品目を除外した同期・送信が失敗した同期のどれかを流しても、端末の未送信の削除は
+            // 残る。端末が同じキーで作り直した品目は、サーバーが知っていた行への更新として送られ MissingOnServer になり、その根拠は
+            // サーバーの削除（判定役がこの実行で窓を始めると、根拠のない競合と取り違える）
+            WindowNotSettled(
+                "window-download-only-run-keeps-pending-delete-then-reinsert-reports-missing",
+                [PlainOnly(D1, ModelSyncKind.Download)]
+            ),
+            WindowNotSettled(
+                "window-sync-excluding-table-keeps-pending-delete-then-reinsert-reports-missing",
+                [Sync(D1, excluded: [I])]
+            ),
+            WindowNotSettled(
+                "window-failed-sync-keeps-pending-delete-then-reinsert-reports-missing",
+                [new ArmFaultOp(D1, ModelFaultKind.ServerWrite), new ExpectThrowOp(D1), Plain(D1)]
+            ),
+            // 消えたキーの使い回しの形（6 本目の乱数の夜間の種で見つけた判定役の取りこぼし。どれも製品の振る舞いは docs どおりで、
+            // 判定役が違反なしと答えることを表明する）
+            // (1) 端末とサーバーが消したフォルダーを、端末が同じキーで作ってまた消す：その後の同期でも、端末はサーバーがそのキーを
+            //     知らないと答える（判定役の観測は、両方に行の無いキーの削除の持ち分を「知らない」へ倒すことと食い違わない。夜間の
+            //     種 133）
+            Moved(
+                "reuse-deleted-folder-key-added-and-deleted-again-server-does-not-know-it",
+                [Folder(SV, 50, name: "f50")],
+                [
+                    new DeleteFolderOp(D1, Direct, 50),
+                    new DeleteFolderOp(SV, Direct, 50),
+                    Plain(D1, mode: SyncMode.LastWriteWins),
+                    Folder(D1, 50, name: "f50-again"),
+                    new DeleteFolderOp(D1, Direct, 50),
+                    Plain(D1, mode: SyncMode.LastWriteWins),
+                    Expect.Rows(D1, F).Absent("50 *"),
+                    Expect.Rows(SV, F).Absent("50 *"),
+                    Expect.Pending(D1).Empty(),
+                ]
+            ),
+            // (2) サーバーに一度も届かなかった端末の行を端末が消した後、サーバーの他者が同じキーで別の行を作る：端末の削除は
+            //     サーバーが知らない行の削除として送られずに捨てられ、端末はサーバーの行を受け取る（端末の削除の消失ではない。
+            //     夜間の種 343）
+            Moved(
+                "reuse-key-server-creates-row-after-device-deletes-unknown-row-takes-server-row",
+                [Folder(SV, 51, name: "f51")],
+                [
+                    Folder(D1, 1061, name: "f1061-local"),
+                    Plain(D1, policy: SyncConflictPolicy.ServerWins, propagateDeletes: false),
+                    Expect.Rows(D1, F).Contains("1061 parent=null name=f1061-local"),
+                    new DeleteFolderOp(D1, Direct, 1061),
+                    Folder(SV, 1061, name: "f1061-server"),
+                    Plain(D1),
+                    Expect.Result(D1).Absent("conflict *"),
+                    Expect.Rows(D1, F).Contains("1061 parent=null name=f1061-server"),
+                    Expect.Pending(D1).Empty(),
+                ]
+            ),
+            // (3) Versioned × ServerWins に品目の編集を捨てられた後、端末がその品目の blob だけを書き直す：blob の書き込みは捨てられた
+            //     行の内容を戻さず、次の同期はサーバーの行の内容と端末の blob を上げる（夜間の種 654）
+            Moved(
+                "sw-discarded-row-edit-then-blob-only-write-uploads-blob-with-server-row",
+                [.. Seed(1, "alice", 11, "widget")],
+                [
+                    new UpdateItemOp(D1, Direct, 11, 1, null, "c-11", "edited"),
+                    Plain(D1, policy: SyncConflictPolicy.ServerWins),
+                    Expect.Rows(D1, I).Contains("11 folder=1 label=null code=c-11 title=widget"),
+                    new WritePayloadOp(D1, 11, "0D0D"),
+                    Plain(D1),
+                    Expect.Result(D1).Absent("conflict *"),
+                    Expect.Rows(SV, I).Contains("11 folder=1 label=null code=c-11 title=widget"),
+                    new ExpectPayloadOp(SV, 11, "0D0D"),
+                ]
+            ),
         ];
+
+    /// <summary>
+    /// 端末とサーバーが品目 11 を消し、<paramref name="unsettledRun"/>（端末の未送信の削除を送らない実行）の後に端末が同じキーで
+    /// 作り直すと、次の Collect の同期は MissingOnServer を報告し、その後の ServerWins の同期で端末の作り直しは捨てられる
+    /// </summary>
+    private static SyncModelScenario WindowNotSettled(string name, ModelOp[] unsettledRun) =>
+        Moved(
+            name,
+            [.. Seed(1, "alice", 11, "widget")],
+            [
+                new DeleteItemOp(SV, Direct, 11),
+                new DeleteItemOp(D1, Direct, 11),
+                .. unsettledRun,
+                Expect.Pending(D1).Exact($"{I} key=11 row=gone"),
+                Line(D1, 11, 1, "again"),
+                Plain(D1),
+                Expect
+                    .Result(D1)
+                    .Contains($"conflict {I} key=11 op=Upsert reason=MissingOnServer*"),
+                Plain(D1, policy: SyncConflictPolicy.ServerWins),
+                Expect.Pending(D1).Empty(),
+            ]
+        );
 
     /// <summary>
     /// ArrangeOrderConflictWithNewerServerRowsAsync の写し：フォルダー 1 に競合を作り、そのサーバー版より後ろに新しい親と

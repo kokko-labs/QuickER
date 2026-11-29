@@ -353,6 +353,280 @@ internal static class SyncTriggerRecordingRows
         command.ExecuteNonQuery();
     }
 
+    /// <summary>除外 blob のある品目 10 の主キーの付け替えの形</summary>
+    internal enum RekeyForm
+    {
+        /// <summary>記録に無い新しいキー 12 へ</summary>
+        ToNewKey,
+
+        /// <summary>端末が消した品目 11 のキーへ（記録に削除の行がある）</summary>
+        OntoLocallyDeletedKey,
+
+        /// <summary>品目 11（blob あり）と仮のキー 100 を経て入れ替える（品目 10 は 11 へ移る）</summary>
+        SwapThroughTemporaryKey,
+
+        /// <summary>品目 10 と 11 を 1 つの文で 110・111 へ（複数行を 1 つの文で変える）</summary>
+        TwoRowsInOneStatement,
+    }
+
+    /// <summary>主キーの付け替えと blob の書き込みの文の組み立て方</summary>
+    internal enum RekeyStatement
+    {
+        /// <summary>キーだけを変える（blob を書かない）</summary>
+        KeyOnly,
+
+        /// <summary>blob を書いてから、別の文でキーを変える</summary>
+        BlobThenKey,
+
+        /// <summary>キーと blob を 1 つの文で変える（4 回目の効果測定の 4A1 の形）</summary>
+        KeyAndBlobInOneStatement,
+
+        /// <summary>キーを変えてから、移った先の行の blob を別の文で書く</summary>
+        KeyThenBlob,
+    }
+
+    /// <summary>
+    /// 除外 blob のある品目の主キーの付け替えの行：付け替えの形 × 写し待ち（なし・あり＝行の状態を直接入れる）× 文の組み立て方。
+    /// 2 行を 1 つの文で変える形はキーだけ・キーと blob を 1 つの文の 2 つ（ほかの 2 つは 1 行の形と同じ文の並びになる）。
+    /// </summary>
+    /// <remarks>
+    /// 期待の規則：品目 10 が写し待ちを持ち、付け替えの前（同じ文を含む）に端末が blob を書いていなければ、移った先は写し待ちと
+    /// 写す元のキー 10 を受け取り、書いた列を名前に持たない（キーの後に書いた blob は名前に持ち、写し待ちも残る＝エンジンは書いた
+    /// 列を写さず送る）。書いていれば移った先は全部の列を名前に持ち写し待ちを持たない。1 つの文でキーと blob を変えた形は、blob を
+    /// 書いてからキーを変えた 2 つの文と同じ状態になる（古いキーも書いた列を名前に持つ）。今の行（区切り e までの 9 行）の Id は
+    /// そのセルに残す。
+    /// </remarks>
+    internal static IEnumerable<ScenarioRow<SyncTriggerRecordingCase>> PrimaryKeyChangeRows()
+    {
+        foreach (var form in Enum.GetValues<RekeyForm>())
+        {
+            foreach (var owed in new[] { false, true })
+            {
+                foreach (var statement in Enum.GetValues<RekeyStatement>())
+                {
+                    if (
+                        form == RekeyForm.TwoRowsInOneStatement
+                        && statement is RekeyStatement.BlobThenKey or RekeyStatement.KeyThenBlob
+                    )
+                    {
+                        continue;
+                    }
+
+                    yield return PrimaryKeyChangeRow(form, owed, statement);
+                }
+            }
+        }
+    }
+
+    private static ScenarioRow<SyncTriggerRecordingCase> PrimaryKeyChangeRow(
+        RekeyForm form,
+        bool owed,
+        RekeyStatement statement
+    )
+    {
+        // 品目 10 が移る先
+        var target = form switch
+        {
+            RekeyForm.ToNewKey => 12,
+            RekeyForm.TwoRowsInOneStatement => 110,
+            _ => 11,
+        };
+        var wroteBeforeMove =
+            statement is RekeyStatement.BlobThenKey or RekeyStatement.KeyAndBlobInOneStatement;
+        var carried = owed && !wroteBeforeMove;
+        var wroteAnything = statement != RekeyStatement.KeyOnly;
+        // 古いキー 10 が名前に持つ列：付け替えの前（同じ文を含む）に書いたときだけ。写し待ちの無い 1 つの文は、古いキーの行の状態が
+        // まだ無い（トリガーを張る前の行）ので、何も足されない
+        var oldKeyColumns =
+            statement == RekeyStatement.BlobThenKey
+            || statement == RekeyStatement.KeyAndBlobInOneStatement && owed
+                ? "Payload"
+                : "";
+        var targetColumns = carried && statement != RekeyStatement.KeyThenBlob ? "" : "Payload";
+
+        IReadOnlyList<SyncTriggerExpectedRow> expected = form switch
+        {
+            RekeyForm.ToNewKey or RekeyForm.OntoLocallyDeletedKey => statement
+            == RekeyStatement.KeyThenBlob
+                ? [Gone(Items, 10, oldKeyColumns), Live(Items, target, targetColumns)]
+                : [Live(Items, target, targetColumns), Gone(Items, 10, oldKeyColumns)],
+            RekeyForm.SwapThroughTemporaryKey => statement == RekeyStatement.KeyThenBlob
+                ?
+                [
+                    Live(Items, 10, "Payload"),
+                    Gone(Items, 100, carried ? "" : "Payload"),
+                    Live(Items, 11, targetColumns),
+                ]
+                :
+                [
+                    Live(Items, 10, "Payload"),
+                    Live(Items, 11, targetColumns),
+                    Gone(Items, 100, carried ? "" : "Payload"),
+                ],
+            _ =>
+            [
+                Live(Items, 110, targetColumns),
+                Gone(Items, 10, oldKeyColumns),
+                Live(Items, 111, "Payload"),
+                Gone(Items, 11),
+            ],
+        };
+
+        var formSlug = form switch
+        {
+            RekeyForm.ToNewKey => "to-new-key",
+            RekeyForm.OntoLocallyDeletedKey => "onto-locally-deleted-key",
+            RekeyForm.SwapThroughTemporaryKey => "swap-through-temporary-key",
+            _ => "two-rows-in-one-statement",
+        };
+        var statementSlug = statement switch
+        {
+            RekeyStatement.KeyOnly => "key-only",
+            RekeyStatement.BlobThenKey => "blob-then-key",
+            RekeyStatement.KeyAndBlobInOneStatement => "key-and-blob-in-one-statement",
+            _ => "key-then-blob",
+        };
+        var id = (form, owed, statement) switch
+        {
+            (RekeyForm.ToNewKey, false, RekeyStatement.KeyOnly) =>
+                "primary-key-change-blob-to-new-key-names-all-blob-columns",
+            (RekeyForm.OntoLocallyDeletedKey, false, RekeyStatement.KeyOnly) =>
+                "primary-key-change-blob-onto-locally-deleted-key-names-all-blob-columns",
+            (RekeyForm.SwapThroughTemporaryKey, false, RekeyStatement.KeyOnly) =>
+                "primary-key-change-blob-swap-through-temporary-key-names-all-blob-columns",
+            (RekeyForm.ToNewKey, true, RekeyStatement.KeyOnly) =>
+                "primary-key-change-owed-blob-to-new-key-carries-owed-from-old-key",
+            (RekeyForm.ToNewKey, true, RekeyStatement.BlobThenKey) =>
+                "primary-key-change-owed-blob-written-before-move-to-new-key-names-blob",
+            (RekeyForm.OntoLocallyDeletedKey, true, RekeyStatement.KeyOnly) =>
+                "primary-key-change-owed-blob-onto-locally-deleted-key-carries-owed-from-old-key",
+            (RekeyForm.OntoLocallyDeletedKey, true, RekeyStatement.BlobThenKey) =>
+                "primary-key-change-owed-blob-written-before-move-onto-locally-deleted-key-names-blob",
+            (RekeyForm.SwapThroughTemporaryKey, true, RekeyStatement.KeyOnly) =>
+                "primary-key-change-owed-blob-swap-through-temporary-key-carries-original-key",
+            (RekeyForm.SwapThroughTemporaryKey, true, RekeyStatement.BlobThenKey) =>
+                "primary-key-change-owed-blob-written-before-swap-names-blob",
+            _ => $"primary-key-change-{(owed ? "owed-blob" : "blob")}-{formSlug}-{statementSlug}",
+        };
+        var description =
+            $"除外 blob のある品目 10 の主キーを {formSlug} の形で、{statementSlug} の文の組み立て方で変える"
+            + $"（写し待ち{(owed ? "あり" : "なし")}）と、移った先は"
+            + (
+                carried
+                    ? $"写し待ちと写す元のキー 10 を受け取り、{(wroteAnything ? "キーの後に書いた列を名前に持つ" : "書いた列を名前に持たない")}"
+                    : "全部の除外 blob の列を名前に持ち、写し待ちを持たない"
+            );
+
+        return Row(
+            id,
+            description,
+            new(
+                SyncTriggerFixture.SyncModel,
+                async (h, ct) =>
+                {
+                    await PrepareItemAsync(h, ct);
+
+                    if (form != RekeyForm.ToNewKey)
+                    {
+                        await h.Model.Items.InsertAsync(
+                            Item(
+                                11,
+                                1,
+                                "c11",
+                                "eleven",
+                                form == RekeyForm.SwapThroughTemporaryKey ? [4, 5, 6] : null
+                            ),
+                            ct
+                        );
+                    }
+                },
+                async (h, ct) =>
+                {
+                    if (owed)
+                    {
+                        await OweAsync(h, 10, ct);
+                    }
+
+                    if (statement == RekeyStatement.BlobThenKey)
+                    {
+                        await WriteItemPayloadAsync(h, 10, ct);
+                    }
+
+                    if (form == RekeyForm.OntoLocallyDeletedKey)
+                    {
+                        (await h.Model.Items.DeleteAsync(11, ct)).Should().BeTrue();
+                    }
+
+                    // 品目 10 を動かす最初の文（1 つの文の組み立て方なら blob も一緒に書く）
+                    var withBlob =
+                        statement == RekeyStatement.KeyAndBlobInOneStatement
+                            ? ", payload = X'0707'"
+                            : "";
+
+                    switch (form)
+                    {
+                        case RekeyForm.TwoRowsInOneStatement:
+                            (
+                                await h.Model.Sql.ExecuteSqlAsync(
+                                    $"UPDATE model_items SET item_id = item_id + 100{withBlob} WHERE item_id IN (10, 11)",
+                                    cancellationToken: ct
+                                )
+                            )
+                                .Should()
+                                .Be(2);
+                            break;
+                        case RekeyForm.SwapThroughTemporaryKey:
+                            await RekeyAsync(
+                                h,
+                                ct,
+                                $"UPDATE model_items SET item_id = 100{withBlob} WHERE item_id = 10",
+                                "UPDATE model_items SET item_id = 10 WHERE item_id = 11",
+                                "UPDATE model_items SET item_id = 11 WHERE item_id = 100"
+                            );
+                            break;
+                        default:
+                            await RekeyAsync(
+                                h,
+                                ct,
+                                $"UPDATE model_items SET item_id = {target.ToString(CultureInfo.InvariantCulture)}{withBlob} WHERE item_id = 10"
+                            );
+                            break;
+                    }
+
+                    if (statement == RekeyStatement.KeyThenBlob)
+                    {
+                        await WriteItemPayloadAsync(h, target, ct);
+                    }
+
+                    if (carried)
+                    {
+                        await ExpectOwedAsync(h, target, "Payload", 10, ct);
+                    }
+                    else
+                    {
+                        await ExpectOwedAsync(h, target, "", null, ct);
+                    }
+
+                    if (form == RekeyForm.SwapThroughTemporaryKey)
+                    {
+                        await ExpectOwedAsync(h, 10, "", null, ct);
+                    }
+                },
+                expected
+            )
+        );
+    }
+
+    /// <summary>品目の blob を Repository の Stream で書く（記録つき）</summary>
+    private static async Task WriteItemPayloadAsync(
+        SyncTriggerHarness h,
+        int key,
+        CancellationToken ct
+    ) =>
+        (await h.Model.Items.WritePayloadAsync(key, Bytes(7, 7), cancellationToken: ct))
+            .Should()
+            .BeTrue();
+
     private static ScenarioTable<SyncTriggerRecordingCase> Build()
     {
         List<ScenarioRow<SyncTriggerRecordingCase>> rows =
@@ -1296,201 +1570,8 @@ internal static class SyncTriggerRecordingRows
                     [Live(Events, LaterEventAtText), Gone(Events, EventAtText)]
                 )
             ),
-            // 除外 blob のある表の主キーの変更：新しいキーは、挿入と同じく全部の除外 blob の列を書いた行として記録する
-            // （古いキーの行を消して新しいキーで入れ直したのと同じで、新しいキーの行のどの列もサーバーの同じキーの行にまだ無い）。
-            // 付け替え先の行が記録に無い・端末が消したキー（記録に削除の行がある）・仮のキー経由の入れ替えの 3 通り
-            Row(
-                "primary-key-change-blob-to-new-key-names-all-blob-columns",
-                "除外 blob のある品目の主キーを記録に無い新しいキーへ変えると、新しいキーを全部の除外 blob の列つきの送る行、"
-                    + "古いキーを削除の行として記録する",
-                new(
-                    SyncTriggerFixture.SyncModel,
-                    PrepareItemAsync,
-                    async (h, ct) =>
-                        (
-                            await h.Model.Sql.ExecuteSqlAsync(
-                                "UPDATE model_items SET item_id = 12 WHERE item_id = 10",
-                                cancellationToken: ct
-                            )
-                        )
-                            .Should()
-                            .Be(1),
-                    [Live(Items, 12, "Payload"), Gone(Items, 10)]
-                )
-            ),
-            Row(
-                "primary-key-change-blob-onto-locally-deleted-key-names-all-blob-columns",
-                "除外 blob のある品目を消し、別の品目の主キーをその消したキーへ変えると、消したキーの行（記録に削除の行がある）を"
-                    + "全部の除外 blob の列つきの送る行へ書き換え、古いキーを削除の行として記録する",
-                new(
-                    SyncTriggerFixture.SyncModel,
-                    async (h, ct) =>
-                    {
-                        await PrepareItemAsync(h, ct);
-                        await h.Model.Items.InsertAsync(Item(11, 1, "c11", "eleven"), ct);
-                    },
-                    async (h, ct) =>
-                    {
-                        (await h.Model.Items.DeleteAsync(11, ct)).Should().BeTrue();
-                        (
-                            await h.Model.Sql.ExecuteSqlAsync(
-                                "UPDATE model_items SET item_id = 11 WHERE item_id = 10",
-                                cancellationToken: ct
-                            )
-                        )
-                            .Should()
-                            .Be(1);
-                    },
-                    [Live(Items, 11, "Payload"), Gone(Items, 10)]
-                )
-            ),
-            Row(
-                "primary-key-change-blob-swap-through-temporary-key-names-all-blob-columns",
-                "除外 blob のある 2 つの品目の主キーを仮のキー経由で入れ替えると、入れ替えた 2 つのキーを全部の除外 blob の列つきの"
-                    + "送る行として記録し、仮のキーは削除の行で残る（仮のキーは挿入してから消した行と同じく、書いた列の名前を持つ）",
-                new(
-                    SyncTriggerFixture.SyncModel,
-                    async (h, ct) =>
-                    {
-                        await PrepareItemAsync(h, ct);
-                        await h.Model.Items.InsertAsync(
-                            Item(11, 1, "c11", "eleven", [4, 5, 6]),
-                            ct
-                        );
-                    },
-                    async (h, ct) =>
-                    {
-                        foreach (
-                            var sql in new[]
-                            {
-                                "UPDATE model_items SET item_id = 100 WHERE item_id = 10",
-                                "UPDATE model_items SET item_id = 10 WHERE item_id = 11",
-                                "UPDATE model_items SET item_id = 11 WHERE item_id = 100",
-                            }
-                        )
-                        {
-                            (await h.Model.Sql.ExecuteSqlAsync(sql, cancellationToken: ct))
-                                .Should()
-                                .Be(1);
-                        }
-                    },
-                    [
-                        Live(Items, 10, "Payload"),
-                        Live(Items, 11, "Payload"),
-                        Gone(Items, 100, "Payload"),
-                    ]
-                )
-            ),
-            // 写し待ちの blob を持つ品目の主キーの変更：付け替えの形 3 つ × 付け替えの前の端末の書き込みの有無。写し待ち（降ろした
-            // 行の blob の写しがまだ）は、記録つきでなく行の状態を直接入れて作る（エンジンが降ろした行の形）
-            Row(
-                "primary-key-change-owed-blob-to-new-key-carries-owed-from-old-key",
-                "写し待ちの blob を持つ品目の主キーを新しいキーへ変えると、新しいキーは写し待ちの列を名前に持たず（送らない）、"
-                    + "写し待ちと写す元のキー（古いキー）を受け取る",
-                new(
-                    SyncTriggerFixture.SyncModel,
-                    PrepareItemAsync,
-                    async (h, ct) =>
-                    {
-                        await OweAsync(h, 10, ct);
-                        await RekeyAsync(
-                            h,
-                            ct,
-                            "UPDATE model_items SET item_id = 12 WHERE item_id = 10"
-                        );
-                        await ExpectOwedAsync(h, 12, "Payload", 10, ct);
-                    },
-                    [Live(Items, 12), Gone(Items, 10)]
-                )
-            ),
-            Row(
-                "primary-key-change-owed-blob-written-before-move-to-new-key-names-blob",
-                "写し待ちの blob を端末が書いてから品目の主キーを新しいキーへ変えると、新しいキーは書いた列を名前に持ち、写し待ちを"
-                    + "受け取らない（端末の書いた blob を送る）",
-                new(
-                    SyncTriggerFixture.SyncModel,
-                    PrepareItemAsync,
-                    async (h, ct) =>
-                    {
-                        await OweAsync(h, 10, ct);
-                        (
-                            await h.Model.Items.WritePayloadAsync(
-                                10,
-                                Bytes(7, 7),
-                                cancellationToken: ct
-                            )
-                        )
-                            .Should()
-                            .BeTrue();
-                        await RekeyAsync(
-                            h,
-                            ct,
-                            "UPDATE model_items SET item_id = 12 WHERE item_id = 10"
-                        );
-                        await ExpectOwedAsync(h, 12, "", null, ct);
-                    },
-                    [Live(Items, 12, "Payload"), Gone(Items, 10, "Payload")]
-                )
-            ),
-            Row(
-                "primary-key-change-owed-blob-onto-locally-deleted-key-carries-owed-from-old-key",
-                "写し待ちの blob を持つ品目の主キーを、端末が消したキーへ変えると、そのキーは写し待ちの列を名前に持たず、写し待ちと"
-                    + "写す元のキー（古いキー）を受け取る",
-                new(
-                    SyncTriggerFixture.SyncModel,
-                    async (h, ct) =>
-                    {
-                        await PrepareItemAsync(h, ct);
-                        await h.Model.Items.InsertAsync(Item(11, 1, "c11", "eleven"), ct);
-                    },
-                    async (h, ct) =>
-                    {
-                        await OweAsync(h, 10, ct);
-                        (await h.Model.Items.DeleteAsync(11, ct)).Should().BeTrue();
-                        await RekeyAsync(
-                            h,
-                            ct,
-                            "UPDATE model_items SET item_id = 11 WHERE item_id = 10"
-                        );
-                        await ExpectOwedAsync(h, 11, "Payload", 10, ct);
-                    },
-                    [Live(Items, 11), Gone(Items, 10)]
-                )
-            ),
-            Row(
-                "primary-key-change-owed-blob-written-before-move-onto-locally-deleted-key-names-blob",
-                "写し待ちの blob を端末が書いてから、品目の主キーを端末が消したキーへ変えると、そのキーは書いた列を名前に持ち、"
-                    + "写し待ちを受け取らない",
-                new(
-                    SyncTriggerFixture.SyncModel,
-                    async (h, ct) =>
-                    {
-                        await PrepareItemAsync(h, ct);
-                        await h.Model.Items.InsertAsync(Item(11, 1, "c11", "eleven"), ct);
-                    },
-                    async (h, ct) =>
-                    {
-                        await OweAsync(h, 10, ct);
-                        (
-                            await h.Model.Items.WritePayloadAsync(
-                                10,
-                                Bytes(7, 7),
-                                cancellationToken: ct
-                            )
-                        )
-                            .Should()
-                            .BeTrue();
-                        (await h.Model.Items.DeleteAsync(11, ct)).Should().BeTrue();
-                        await RekeyAsync(
-                            h,
-                            ct,
-                            "UPDATE model_items SET item_id = 11 WHERE item_id = 10"
-                        );
-                        await ExpectOwedAsync(h, 11, "", null, ct);
-                    },
-                    [Live(Items, 11, "Payload"), Gone(Items, 10, "Payload")]
-                )
-            ),
+            // 除外 blob のある品目の主キーの変更：付け替えの形 3 つ × 写し待ち（なし・あり）× 文の組み立て方（下の PrimaryKeyChangeRows）
+            .. PrimaryKeyChangeRows(),
             Row(
                 "primary-key-change-blob-onto-key-owing-its-own-blob-drops-that-owed-copy",
                 "写し待ちの無い品目の主キーを、写し待ちを持つキー（端末が消した品目）へ変えると、そのキーの写し待ちは消え、全部の"
@@ -1514,79 +1595,6 @@ internal static class SyncTriggerRecordingRows
                         await ExpectOwedAsync(h, 11, "", null, ct);
                     },
                     [Live(Items, 11, "Payload"), Gone(Items, 10)]
-                )
-            ),
-            Row(
-                "primary-key-change-owed-blob-swap-through-temporary-key-carries-original-key",
-                "写し待ちの blob を持つ品目と持たない品目の主キーを仮のキー経由で入れ替えると、写し待ちの品目が移ったキーは写し待ちと"
-                    + "元のキー（仮のキーでなく）を受け取り、持たない品目が移ったキーは全部の列を名前に持って写し待ちを持たない",
-                new(
-                    SyncTriggerFixture.SyncModel,
-                    async (h, ct) =>
-                    {
-                        await PrepareItemAsync(h, ct);
-                        await h.Model.Items.InsertAsync(
-                            Item(11, 1, "c11", "eleven", [4, 5, 6]),
-                            ct
-                        );
-                    },
-                    async (h, ct) =>
-                    {
-                        await OweAsync(h, 10, ct);
-                        await RekeyAsync(
-                            h,
-                            ct,
-                            "UPDATE model_items SET item_id = 100 WHERE item_id = 10",
-                            "UPDATE model_items SET item_id = 10 WHERE item_id = 11",
-                            "UPDATE model_items SET item_id = 11 WHERE item_id = 100"
-                        );
-                        await ExpectOwedAsync(h, 11, "Payload", 10, ct);
-                        await ExpectOwedAsync(h, 10, "", null, ct);
-                    },
-                    [Live(Items, 10, "Payload"), Live(Items, 11), Gone(Items, 100)]
-                )
-            ),
-            Row(
-                "primary-key-change-owed-blob-written-before-swap-names-blob",
-                "写し待ちの blob を端末が書いてから、2 つの品目の主キーを仮のキー経由で入れ替えると、どちらのキーも全部の列を名前に"
-                    + "持ち、写し待ちを受け取らない",
-                new(
-                    SyncTriggerFixture.SyncModel,
-                    async (h, ct) =>
-                    {
-                        await PrepareItemAsync(h, ct);
-                        await h.Model.Items.InsertAsync(
-                            Item(11, 1, "c11", "eleven", [4, 5, 6]),
-                            ct
-                        );
-                    },
-                    async (h, ct) =>
-                    {
-                        await OweAsync(h, 10, ct);
-                        (
-                            await h.Model.Items.WritePayloadAsync(
-                                10,
-                                Bytes(7, 7),
-                                cancellationToken: ct
-                            )
-                        )
-                            .Should()
-                            .BeTrue();
-                        await RekeyAsync(
-                            h,
-                            ct,
-                            "UPDATE model_items SET item_id = 100 WHERE item_id = 10",
-                            "UPDATE model_items SET item_id = 10 WHERE item_id = 11",
-                            "UPDATE model_items SET item_id = 11 WHERE item_id = 100"
-                        );
-                        await ExpectOwedAsync(h, 11, "", null, ct);
-                        await ExpectOwedAsync(h, 10, "", null, ct);
-                    },
-                    [
-                        Live(Items, 10, "Payload"),
-                        Live(Items, 11, "Payload"),
-                        Gone(Items, 100, "Payload"),
-                    ]
                 )
             ),
             // エンジンだけが書く列（トリガーの ON CONFLICT が名指ししない列）

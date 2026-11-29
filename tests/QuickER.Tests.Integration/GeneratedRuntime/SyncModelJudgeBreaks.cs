@@ -70,6 +70,10 @@ internal sealed record JudgeBreak(JudgeBreakKind Kind, ModelActor Device, int Fo
     /// </summary>
     public bool ReportsConflict { get; init; }
 
+    /// <summary><see cref="ReportsConflict"/> が足す競合の理由（既定は <see cref="SyncConflictReason.UniqueValueTakenOnServer"/>）</summary>
+    public SyncConflictReason ConflictReason { get; init; } =
+        SyncConflictReason.UniqueValueTakenOnServer;
+
     /// <summary>
     /// 実行の結果の競合に、このフォルダーの削除の競合（<see cref="SyncConflictReason.DeleteRefusedOnServer"/>）を足すか
     /// </summary>
@@ -86,7 +90,7 @@ internal sealed record JudgeBreak(JudgeBreakKind Kind, ModelActor Device, int Fo
         + (Statements.Count > 0 ? $" sql=[{string.Join("; ", Statements)}]" : "")
         + (ClearsRecords ? " clear-records" : "")
         + (ReportsDiscarded ? " report-discarded" : "")
-        + (ReportsConflict ? " report-conflict" : "")
+        + (ReportsConflict ? $" report-conflict={ConflictReason}" : "")
         + (ReportsDeleteRefused ? " report-delete-refused" : "")
         + (Throws ? " throw" : "");
 }
@@ -252,7 +256,7 @@ internal sealed class SyncModelJudgeBreakSync(
                 ModelTables.Folders,
                 ModelDbState.Key(b.FolderId),
                 SyncOperation.Upsert,
-                SyncConflictReason.UniqueValueTakenOnServer,
+                b.ConflictReason,
                 null,
                 null
             ))

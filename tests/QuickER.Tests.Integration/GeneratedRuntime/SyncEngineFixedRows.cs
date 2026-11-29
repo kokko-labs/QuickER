@@ -441,6 +441,8 @@ internal static partial class SyncEngineFixedRows
             .. NonAdvancingSourceRows(),
             .. PendingRows(),
             .. RunConnectionRows(),
+            .. RekeyStatementRows(),
+            .. DiscardGoneRows(),
         ];
 
         return new ScenarioTable<SyncEngineFixedCase>(EngineIds.GeneratedRuntime, rows);

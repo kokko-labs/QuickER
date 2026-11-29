@@ -170,11 +170,18 @@ internal abstract record ModelWriteOp(ModelActor Actor, ModelWriteVia Via) : Mod
     /// </summary>
     internal UniqueSpelling? Spelling { get; init; }
 
+    /// <summary>
+    /// 挿入の手のキーを、生成器が 6 本目の乱数で、どの書き手の DB にももう無い消えたキーから選んだか
+    /// （<see cref="SyncModelGenerator.ReusedKeyRate"/>）。次元表の観測が読む印で、種の指紋の要約（公開のプロパティ）には載せない
+    /// </summary>
+    internal bool ReusedKey { get; init; }
+
     /// <summary>経路と失敗と生成器の印の表記（サーバーの他者は経路を持たない）</summary>
     protected string ViaText =>
         (Actor == ModelActor.Server ? "" : $" via={Via}")
         + (ExpectFailure ? " expect-fail" : "")
         + (StolenKey ? " stolen-key" : "")
+        + (ReusedKey ? " reused-key" : "")
         + (Spelling is { } spelling and not UniqueSpelling.Fresh ? $" spelling={spelling}" : "");
 
     /// <summary>blob の表記（長い値は先頭と長さだけ）</summary>
@@ -348,6 +355,19 @@ internal sealed record DeleteItemOp(ModelActor Actor, ModelWriteVia Via, int Id)
     public override string Describe() => $"{Who(Actor)} DeleteItem id={Id}{ViaText}";
 }
 
+/// <summary>主キーの付け替えの手（<see cref="RekeyItemOp"/>）が、動かす行の blob を書く文の組み立て方</summary>
+internal enum RekeyBlobWrite
+{
+    /// <summary>blob を書かない（キーだけを変える）</summary>
+    None,
+
+    /// <summary>blob を書いてから、別の文でキーを変える</summary>
+    BeforeMove,
+
+    /// <summary>キーと blob を 1 つの文で変える</summary>
+    WithMove,
+}
+
 /// <summary>主キーの付け替えの形（<see cref="RekeyItemOp"/>）</summary>
 internal enum RekeyShape
 {
@@ -384,24 +404,55 @@ internal sealed record RekeyItemOp(
 
     public override string KeyText => To.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// 動かす行の blob を同じ手の中で書く文の組み立て方（既定は書かない）。生成器の乱数と決まった形の行の水準が選ぶ印で、種の指紋の
+    /// 要約（公開のプロパティ）には載せない
+    /// </summary>
+    internal RekeyBlobWrite BlobWrite { get; init; }
+
+    /// <summary>書く blob（<see cref="BlobWrite"/> が書くときだけ使う）</summary>
+    internal string PayloadHex { get; init; } = "0707";
+
     /// <summary>端末で流す文（どれもちょうど 1 行を変える）</summary>
     public IReadOnlyList<string> Statements() =>
+        BlobWrite == RekeyBlobWrite.BeforeMove
+            ? [WritePayload(From), .. MoveStatements()]
+            : MoveStatements();
+
+    /// <summary>キーを動かす文（同じ文で blob を書く組み立て方なら、動かす行の最初の文が blob も書く）</summary>
+    private IReadOnlyList<string> MoveStatements() =>
         Shape switch
         {
-            RekeyShape.Fresh => [Move(From, To)],
+            RekeyShape.Fresh => [MoveFirst(From, To)],
             RekeyShape.OntoDeleted =>
             [
                 $"DELETE FROM model_items WHERE item_id = {To.ToString(CultureInfo.InvariantCulture)}",
-                Move(From, To),
+                MoveFirst(From, To),
             ],
             RekeyShape.Swap when Temp is { } temp =>
             [
-                Move(From, temp),
+                MoveFirst(From, temp),
                 Move(To, From),
                 Move(temp, To),
             ],
             _ => throw new InvalidOperationException($"{Describe()}: a swap needs a temporary key"),
         };
+
+    /// <summary>動かす行の最初の文（同じ文で blob を書く組み立て方なら blob も書く）</summary>
+    private string MoveFirst(int from, int to) =>
+        BlobWrite == RekeyBlobWrite.WithMove
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"UPDATE model_items SET item_id = {to}, payload = X'{PayloadHex}' WHERE item_id = {from}"
+            )
+            : Move(from, to);
+
+    /// <summary>動かす前の行の blob を書く文</summary>
+    private string WritePayload(int key) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"UPDATE model_items SET payload = X'{PayloadHex}' WHERE item_id = {key}"
+        );
 
     private static string Move(int from, int to) =>
         string.Create(
@@ -412,6 +463,7 @@ internal sealed record RekeyItemOp(
     public override string Describe() =>
         $"{Who(Actor)} RekeyItem {Shape} from={From} to={To}"
         + (Temp is { } temp ? $" temp={temp.ToString(CultureInfo.InvariantCulture)}" : "")
+        + (BlobWrite == RekeyBlobWrite.None ? "" : $" blob={BlobWrite}:{PayloadHex}")
         + ViaText;
 }
 
@@ -468,6 +520,25 @@ internal sealed record DeleteEventOp(ModelActor Actor, ModelWriteVia Via, DateTi
 
     public override string Describe() =>
         $"{Who(Actor)} DeleteEvent at={DescribeDateTime(At)}{ViaText}";
+}
+
+/// <summary>
+/// 端末のイベントの表の全行を、生の SQL の 1 つの文（<c>DELETE FROM model_events</c>）で消す（Repository を通らない。端末の
+/// トリガーは行ごとに削除を記録する）。乱数の生成器は 6 本目の乱数で、本流が選んだ端末のイベントの削除をこの手へ置き換える
+/// （<see cref="SyncModelGenerator.DeleteAllEventsRate"/>）。イベントは子を持たないので、どの書き手の DB でも成功する
+/// </summary>
+/// <param name="Actor">端末</param>
+internal sealed record DeleteAllEventsOp(ModelActor Actor) : ModelWriteOp(Actor, ModelWriteVia.Sql)
+{
+    public override string Table => ModelTables.Events;
+
+    /// <summary>名指す行が無い（表の全行を消す）。台帳は名指しの持ち分を立てず、内容の差分の持ち分だけを立てる</summary>
+    public override string KeyText => "*";
+
+    /// <summary>端末で流す文</summary>
+    public const string Statement = "DELETE FROM model_events";
+
+    public override string Describe() => $"{Who(Actor)} DeleteAllEvents{ViaText}";
 }
 
 /// <summary>端末の同期 1 回</summary>

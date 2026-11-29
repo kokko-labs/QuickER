@@ -341,6 +341,124 @@ internal static partial class SyncModelScenarios
             },
         };
 
+        // 根拠の窓（版の競合）：端末とサーバーが同じフォルダーを消し、端末の同期がそろえた（どちらにも行が無い）後に、端末が同じ
+        // キーで作り直す。次の実行に、包みが偽の MissingOnServer を足す。そろえる前のサーバーの削除は根拠にならない（窓は端末が
+        // そろえた後から）ので 3/spurious（4 回目の効果測定の 4B1 (b) の形。窓が無いと、昔のサーバーの削除を根拠に数えて見逃す）
+        yield return new(
+            "judge-version-conflict-after-settled-delete-is-spurious",
+            [Folder(SV, 985)],
+            [
+                new DeleteFolderOp(SV, Direct, 985),
+                new DeleteFolderOp(D1, Direct, 985),
+                Sync(D1),
+                Folder(D1, 985, name: "f985-again"),
+                Sync(D1),
+            ]
+        )
+        {
+            Transports = DirectOnly,
+            JudgeDevice = new(
+                true,
+                [
+                    new JudgeBreak(JudgeBreakKind.SkipRun, D1, 985, OnRun: 3)
+                    {
+                        ReportsConflict = true,
+                        ConflictReason = SyncConflictReason.MissingOnServer,
+                    },
+                ]
+            ),
+            ExpectedJudgeSignatures = new HashSet<string>
+            {
+                "3/spurious:model_folders:MissingOnServer",
+            },
+        };
+
+        // 根拠の窓の始まり（一度もそろえていないキー）：端末が新しく作ったフォルダー（サーバーにも端末の同期の終わりにも行が
+        // そろって無い時点が無い）は、窓が履歴の先頭から。ほかの書き手のいないキーへの偽の MissingOnServer は 3/spurious
+        // （窓を狭めても、そろえていないキーの根拠のない競合を見落とさない）
+        yield return new(
+            "judge-version-conflict-on-never-settled-key-is-spurious",
+            [Folder(SV, 986)],
+            [Folder(D1, 987, name: "f987-new"), Sync(D1)]
+        )
+        {
+            Transports = DirectOnly,
+            JudgeDevice = new(
+                true,
+                [
+                    new JudgeBreak(JudgeBreakKind.SkipRun, D1, 987, OnRun: 2)
+                    {
+                        ReportsConflict = true,
+                        ConflictReason = SyncConflictReason.MissingOnServer,
+                    },
+                ]
+            ),
+            ExpectedJudgeSignatures = new HashSet<string>
+            {
+                "3/spurious:model_folders:MissingOnServer",
+            },
+        };
+
+        // 根拠の窓の始まり（一度もそろえていないキー・ほかの書き手あり）：端末が新しく作ったフォルダーと同じキーを、サーバーの
+        // 他者が作ってから消す。端末はそろえていないので窓は履歴の先頭からで、サーバーの他者の書き込みが根拠になる（偽の
+        // MissingOnServer でも違反にしない）
+        yield return new(
+            "judge-version-conflict-on-never-settled-key-with-other-writer-has-basis",
+            [Folder(SV, 986)],
+            [
+                Folder(D1, 988, name: "f988-device"),
+                Folder(SV, 988, name: "f988-server"),
+                new DeleteFolderOp(SV, Direct, 988),
+                Sync(D1),
+            ]
+        )
+        {
+            Transports = DirectOnly,
+            JudgeDevice = new(
+                true,
+                [
+                    new JudgeBreak(JudgeBreakKind.SkipRun, D1, 988, OnRun: 2)
+                    {
+                        ReportsConflict = true,
+                        ConflictReason = SyncConflictReason.MissingOnServer,
+                    },
+                ]
+            ),
+            ExpectedJudgeSignatures = new HashSet<string>(),
+        };
+
+        // 消失なし（ServerWins の破棄の後の書き込み）：端末の編集を Versioned の ServerWins の同期が捨てた後、端末が同じフォルダーを
+        // もう一度編集する。次の実行で包みがその記録を報告なしに捨て、端末の行をサーバーの内容へ戻す。破棄の後の編集は届くはずの
+        // 値なので 3/lost（破棄のあった端末の書き込みを、その後の分まで期待値から外すと見逃す）
+        yield return new(
+            "judge-write-after-serverwins-discard-lost-is-a-violation",
+            [Folder(SV, 989)],
+            [
+                new UpdateFolderOp(D1, Direct, 989, null, "f989-first"),
+                Sync(D1, policy: SyncConflictPolicy.ServerWins),
+                new UpdateFolderOp(D1, Direct, 989, null, "f989-second"),
+                Sync(D1),
+            ]
+        )
+        {
+            Transports = DirectOnly,
+            JudgeDevice = new(
+                true,
+                [
+                    new JudgeBreak(JudgeBreakKind.RestoreFromServer, D1, 989, OnRun: 3)
+                    {
+                        ClearsRecords = true,
+                    },
+                ]
+            ),
+            // 台帳の照合（5/local-discard）も同じ形を名指しする。3/lost は破棄の後の書き込みを期待値に戻した規則が出す
+            ExpectedJudgeSignatures = new HashSet<string>
+            {
+                "3/lost:model_folders:value",
+                "5/local-discard:model_folders",
+            },
+        };
+
         // 照合 2（決定の後の編集）：持ち越しを宣言しないエンジンで、決定の後に端末が編集した行を、後の Collect の実行が報告なしに
         // サーバーの内容へ戻し、記録も消す
         yield return new(

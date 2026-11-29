@@ -50,6 +50,12 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// （割合を 0 にすると、ほかの乱数の列と種の指紋は付け替えを足す前と同じ）。付け替えの新しいキーと仮のキーは、本流の採番を
 /// 進めない別の帯（<see cref="RekeyKeyOffset"/>）から出す。
 /// </para>
+/// <para>
+/// 6 本目の乱数（<see cref="StatementSeed"/>）は、本流と 5 本目が引き終えた 1 つだけの手が、端末の主キーの付け替え・品目と
+/// フォルダーの挿入（自分のキー）・端末のイベントの削除のときだけ引き、文の組み立て方とキーの出どころを置き換える（付け替えに動かす
+/// 行の blob の書き込みを足す＝<see cref="RekeyBlobWriteRate"/>・消えたキーを使い回す＝<see cref="ReusedKeyRate"/>・イベントの表の
+/// 全行を 1 つの文で消す＝<see cref="DeleteAllEventsRate"/>）。本流・2〜5 本目の乱数の引き方は変えない。
+/// </para>
 /// </remarks>
 internal sealed class SyncModelGenerator
 {
@@ -137,11 +143,35 @@ internal sealed class SyncModelGenerator
     /// </summary>
     public const int RekeyKeyOffset = 600;
 
+    /// <summary>
+    /// 6 本目の乱数の種（本流の種から決定的に作る。ほかの乱数の列と混ぜない）。本流と 5 本目が引き終えた手のうち、主キーの付け替え・
+    /// 品目とフォルダーの挿入・端末のイベントの削除の 1 つだけの手のときに引き、文の組み立て方とキーの出どころを置き換える
+    /// </summary>
+    /// <param name="seed">本流の種</param>
+    public static int StatementSeed(int seed) => unchecked(seed * 67867979 + 32452867);
+
+    /// <summary>主キーの付け替えで、動かす行の blob も同じ手で書く割合（半分ずつ別の文の後・同じ文。6 本目の乱数）</summary>
+    public const double RekeyBlobWriteRate = 0.5;
+
+    /// <summary>
+    /// 品目・フォルダーの挿入のキーを、どの書き手の DB にももう無い消えたキーにする割合（6 本目の乱数。ほかの書き手のキーを
+    /// 選ぶ盗んだキーの手は置き換えない）
+    /// </summary>
+    public const double ReusedKeyRate = 0.3;
+
+    /// <summary>端末のイベントの削除を、イベントの表の全行の削除（1 つの文）にする割合（6 本目の乱数）</summary>
+    public const double DeleteAllEventsRate = 0.25;
+
     private readonly Random _random;
     private readonly Random _side;
     private readonly Random _preload;
     private readonly Random _shapes;
     private readonly Random _rekeys;
+    private readonly Random _statements;
+
+    // この生成器がどれかの書き手の DB で見たことのある品目・フォルダーのキー（消えたキーの使い回しの候補の元）
+    private readonly HashSet<int> _seenItemKeys = [];
+    private readonly HashSet<int> _seenFolderKeys = [];
 
     // 端末ごとに、主キーの付け替えの帯で最後に出したキー（本流の採番 _nextId を進めない）
     private readonly Dictionary<ModelActor, int> _nextRekeyId = new()
@@ -188,6 +218,7 @@ internal sealed class SyncModelGenerator
         _preload = new Random(PreloadSeed(seed));
         _shapes = new Random(ShapeSeed(seed));
         _rekeys = new Random(RekeySeed(seed));
+        _statements = new Random(StatementSeed(seed));
         var modes = Enum.GetValues<SyncMode>();
         var policies = Enum.GetValues<SyncConflictPolicy>();
         var settings = seed / 4 % (modes.Length * policies.Length);
@@ -544,6 +575,12 @@ internal sealed class SyncModelGenerator
     {
         _states = states;
 
+        foreach (var seen in states.Values)
+        {
+            _seenItemKeys.UnionWith(seen.Items.Keys);
+            _seenFolderKeys.UnionWith(seen.Folders.Keys);
+        }
+
         if (Faults && _random.NextDouble() < 0.12)
         {
             var device = PickDevice();
@@ -570,6 +607,7 @@ internal sealed class SyncModelGenerator
             if (ops is not null)
             {
                 ops = RekeyOr(actor, state, ops);
+                ops = StatementOr(actor, state, ops);
                 CheckWriterContract(actor, state, ops);
 
                 return ops;
@@ -1201,6 +1239,104 @@ internal sealed class SyncModelGenerator
             : [new RekeyItemOp(actor, from, other, RekeyShape.Swap, ++_nextRekeyId[actor])];
     }
 
+    /// <summary>
+    /// 本流と 5 本目が引き終えた 1 つだけの手を、6 本目の乱数で置き換える（4 回目の効果測定の 4A1・4B1 の入力の形）。引くのは次の手の
+    /// ときだけで、どの手で引くかは本流と 5 本目の手だけで決まる。
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item>端末の主キーの付け替え：<see cref="RekeyBlobWriteRate"/> の割合で、動かす行の blob も書く（半分は blob を書いてから別の文で
+    /// キーを変え、半分はキーと blob を 1 つの文で変える）。</item>
+    /// <item>品目・フォルダーの挿入（自分のキーのもの）：<see cref="ReusedKeyRate"/> の割合で、どの書き手の DB にももう無い消えたキー
+    /// （この生成器がどれかの書き手の DB で見たことのあるキー）にする。追跡しない行の帯のキーは選ばない。</item>
+    /// <item>端末のイベントの削除：<see cref="DeleteAllEventsRate"/> の割合で、イベントの表の全行の削除（1 つの文）にする（イベントの行が
+    /// 2 つ以上あるとき）。</item>
+    /// </list>
+    /// </remarks>
+    private IReadOnlyList<ModelOp> StatementOr(
+        ModelActor actor,
+        ModelDbState state,
+        IReadOnlyList<ModelOp> ops
+    )
+    {
+        switch (ops)
+        {
+            case [RekeyItemOp rekey] when actor != ModelActor.Server:
+            {
+                if (_statements.NextDouble() >= RekeyBlobWriteRate)
+                {
+                    return ops;
+                }
+
+                var bytes = new byte[4];
+                _statements.NextBytes(bytes);
+                bytes[0] = 0x7E;
+
+                return
+                [
+                    rekey with
+                    {
+                        BlobWrite =
+                            _statements.Next(2) == 0
+                                ? RekeyBlobWrite.BeforeMove
+                                : RekeyBlobWrite.WithMove,
+                        PayloadHex = Convert.ToHexString(bytes),
+                    },
+                ];
+            }
+
+            case [AddFolderOp { StolenKey: false, ExpectFailure: false } add]:
+                return
+                    _statements.NextDouble() < ReusedKeyRate
+                    && ReusedKey(_seenFolderKeys, s => s.Folders.Keys) is { } folderKey
+                    ? [Held(add, add with { Id = folderKey, ReusedKey = true })]
+                    : ops;
+
+            case [AddItemOp { StolenKey: false, ExpectFailure: false } add]:
+                return
+                    _statements.NextDouble() < ReusedKeyRate
+                    && ReusedKey(_seenItemKeys, s => s.Items.Keys) is { } itemKey
+                    ? [Held(add, add with { Id = itemKey, ReusedKey = true })]
+                    : ops;
+
+            case [DeleteEventOp { ExpectFailure: false }]
+                when actor != ModelActor.Server && state.Events.Count >= 2:
+                return _statements.NextDouble() < DeleteAllEventsRate
+                    ? [new DeleteAllEventsOp(actor)]
+                    : ops;
+
+            default:
+                return ops;
+        }
+
+        // 端末の挿入の控え（持っていた実体で消す手の候補）を、置き換えたキーへ移す
+        ModelWriteOp Held(ModelWriteOp original, ModelWriteOp replaced)
+        {
+            if (
+                actor != ModelActor.Server
+                && _held[actor].Remove((original.Table, original.KeyText))
+            )
+            {
+                _held[actor].Add((replaced.Table, replaced.KeyText));
+            }
+
+            return replaced;
+        }
+
+        // 消えたキー：見たことがあり、どの書き手の DB にも無いキー（小さい順の候補から 6 本目の乱数で選ぶ）
+        int? ReusedKey(HashSet<int> seen, Func<ModelDbState, IEnumerable<int>> keysOf)
+        {
+            var present = _states.Values.SelectMany(keysOf).ToHashSet();
+            var candidates = seen.Where(key =>
+                    !present.Contains(key) && !SyncModelWorldShape.IsUntrackedKey(key)
+                )
+                .Order()
+                .ToList();
+
+            return candidates.Count == 0 ? null : candidates[_statements.Next(candidates.Count)];
+        }
+    }
+
     /// <summary>形：更新で一意な値を空け、別の行がその値を更新で取る（4m-D3）</summary>
     public const string ReleaseTakeShape = "release-take";
 
@@ -1713,6 +1849,9 @@ internal sealed class SyncModelGenerator
                     break;
                 case DeleteEventOp delete:
                     events.Remove(delete.KeyText);
+                    break;
+                case DeleteAllEventsOp:
+                    events.Clear();
                     break;
             }
         }
