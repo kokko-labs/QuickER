@@ -1,12 +1,13 @@
 # QuickER Mutation: 変異テスト（Stryker.NET）を夜間に流し、結果を報告する（点数では赤にしない）
 #
 # - 毎晩: QuickER.Model を割った 3 本（制約名・表と列・残り）
-# - 週 1 回（土曜）: QuickER.Provider を割った 9 本（同期の計画の 2 本・差分の 3 本・残りの 2 本・型のトークン・型の表記）。
-#   範囲は 1 ジョブが 3 時間未満になる大きさに割る（static の変異を持つ 1 ファイルの 3 本は例外で 4.5 時間未満。1 ファイルだけで割れない
-#   model-constraint-names は 3 時間をわずかに超えうる。理由と止める基準は tests/QuickER.Tests/TestSupport/CLAUDE.md の
-#   「変異テスト（Stryker.NET）」）
-#   QuickER.CodeGen.CSharp の 3 部分（診断・クエリ・エスケープ）は休止中（設定は stryker/ に残す。理由と再開の合図は
-#   tests/QuickER.Tests/TestSupport/CLAUDE.md の「変異テスト（Stryker.NET）」）
+# - 週 1 回（土曜）: QuickER.Provider を割った 8 本（同期の計画の 2 本・差分の 3 本・残りの 2 本・型の表記）。
+#   ジョブの上限は 330 分で、1 ジョブ 4.5 時間未満を目安にし、2 回続けて 5 時間を超えた範囲は理由つきの休止を相談する
+#   （2026-11-28 の実績は 1:47〜4:55。範囲を割っても起動とカバレッジの取得の固定の段は減らないので、長い範囲は先に流すテストを絞る。
+#   実績と止める基準は tests/QuickER.Tests/TestSupport/CLAUDE.md の「変異テスト（Stryker.NET）」）
+#   休止中（設定は stryker/ に残す。理由と再開の合図は同じ CLAUDE.md）：QuickER.CodeGen.CSharp の 3 部分（診断・クエリ・エスケープ）と、
+#   型のトークン（provider-type-token。static の変異で 2 回続けて 5 時間を超え、点数が何週も同じ）
+# - workflow_dispatch の target で 1 つの範囲だけを手で流せる（休止中の範囲も。休止中の範囲の再開の合図の手段）
 # - 範囲・除外・点数で赤にしない設定（thresholds.break 0）・初回のテストの失敗で止める設定は stryker/*.json が持つ。
 #   Stryker は設定の solution を読まず、ソリューションの中の ../ のパスではテストを見つけないので、起動は scripts/run-mutation.ps1 に任せる
 #   （範囲のソリューションの ../ を外した写しをルートに作り、-s で渡し、終わったら消す）。範囲ごとのソリューションと環境変数は
@@ -25,22 +26,27 @@ on:
   schedule:
     # 毎日 05:17 UTC（日本時間 14:17）：Model の 3 本
     - cron: "17 5 * * *"
-    # 土曜 05:47 UTC（日本時間 14:47）：Provider の 9 本
+    # 土曜 05:47 UTC（日本時間 14:47）：Provider の 8 本
     - cron: "47 5 * * 6"
   workflow_dispatch:
     inputs:
       scope:
-        description: "流す範囲（nightly＝Model の 3 本・weekly＝Provider の 9 本・all＝両方）"
+        description: "流す範囲（nightly＝Model の 3 本・weekly＝Provider の 8 本・all＝両方）"
         type: choice
         options: [nightly, weekly, all]
         default: nightly
+      target:
+        description: "1 つの範囲だけを流す（stryker/ の設定のファイル名から .json を除いた名前。休止中の範囲も流せる。指定すると scope は使わない）"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
-# 毎晩と週 1 回は別の組にする（週 1 回の長い実行が毎晩の実行を待たせない）。前の実行は取り消さずに待つ
+# 毎晩と週 1 回と名指しの範囲は別の組にする（週 1 回の長い実行が毎晩の実行を待たせない）。前の実行は取り消さずに待つ
 concurrency:
-  group: mutation-${{ github.event.schedule || inputs.scope }}
+  group: mutation-${{ github.event.schedule || inputs.target || inputs.scope }}
   cancel-in-progress: false
 
 # Stryker が流すテストは Microsoft.Testing.Platform で動く。その利用状況の送信を止める
@@ -57,26 +63,34 @@ jobs:
     steps:
       - name: 範囲を決める
         id: pick
+        # 入力は環境変数で受け、run の中に式で埋めない（名指しの範囲の値がシェルの文として解釈されない）
         env:
           SCHEDULE: ${{ github.event.schedule }}
           SCOPE: ${{ inputs.scope }}
+          TARGET: ${{ inputs.target }}
         run: |
           nightly='"model-constraint-names","model-entity","model-rest"'
-          weekly='"provider-sync-selection","provider-sync-steps","provider-diff-service","provider-diff-rest","provider-rebuild-detector","provider-rest-sql","provider-rest-main","provider-type-token","provider-sql-type-text"'
-          case "$SCHEDULE|$SCOPE" in
-            "17 5 * * *|"|"|nightly") targets="[$nightly]" ;;
-            "47 5 * * 6|"|"|weekly") targets="[$weekly]" ;;
-            "|all") targets="[$nightly,$weekly]" ;;
-            *) echo "知らないスケジュールか範囲: schedule='$SCHEDULE' scope='$SCOPE'" >&2; exit 1 ;;
-          esac
+          weekly='"provider-sync-selection","provider-sync-steps","provider-diff-service","provider-diff-rest","provider-rebuild-detector","provider-rest-sql","provider-rest-main","provider-sql-type-text"'
+          if [ -n "$TARGET" ]; then
+            # 名指しの範囲は形だけを確かめる（設定のファイルが無ければ起動スクリプトが断る）
+            if [[ ! "$TARGET" =~ ^[a-z0-9-]+$ ]]; then echo "範囲の名前の形が違う: target='$TARGET'" >&2; exit 1; fi
+            targets="[\"$TARGET\"]"
+          else
+            case "$SCHEDULE|$SCOPE" in
+              "17 5 * * *|"|"|nightly") targets="[$nightly]" ;;
+              "47 5 * * 6|"|"|weekly") targets="[$weekly]" ;;
+              "|all") targets="[$nightly,$weekly]" ;;
+              *) echo "知らないスケジュールか範囲: schedule='$SCHEDULE' scope='$SCOPE'" >&2; exit 1 ;;
+            esac
+          fi
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
 
   mutation:
     needs: plan
     runs-on: windows-latest
-    # ホストのランナー（4 vCPU・並列度 4）で 1 本 2〜3 時間（static の変異の 3 本は 3.5〜4.5 時間）の見込み。6 時間の上限の手前で止める
+    # ホストのランナー（4 vCPU・並列度 4）で 1 本 1.5〜5 時間（2026-11-28 の実績。目安は 4.5 時間未満）。6 時間の上限の手前で止める
     timeout-minutes: 330
-    # max-parallel は付けない：土曜は Model 3 本と Provider 9 本に普段の CI・夜間が重なって 16 本前後になるが、公開リポジトリの同時に
+    # max-parallel は付けない：土曜は Model 3 本と Provider 8 本に普段の CI・夜間が重なって 15 本前後になるが、公開リポジトリの同時に
     # 走るジョブの上限（20）に届かない。絞ると全体が延びて翌日の 04:16 UTC に近づく
     strategy:
       fail-fast: false

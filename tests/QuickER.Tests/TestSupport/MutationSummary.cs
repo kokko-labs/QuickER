@@ -659,6 +659,23 @@ internal static class MutationSummaries
             );
         }
 
+        var testNamespaces = environment
+            .Set.Where(variable =>
+                variable.StartsWith(TestNamespaceVariablePrefix, StringComparison.Ordinal)
+            )
+            .Select(variable => variable.Split('=', 2)[1])
+            .ToList();
+
+        if (testNamespaces.Count > 0)
+        {
+            builder
+                .Append("  - 流すテストを名前空間 ")
+                .Append(Codes(testNamespaces))
+                .Append(
+                    " に絞った（ほかのテストは発見されず、初回のテスト・カバレッジの取得・変異の検査のどれにも入らない）\n"
+                );
+        }
+
         return builder.ToString();
     }
 
@@ -684,6 +701,9 @@ internal static class MutationSummaries
 
     /// <summary>要約の JSON の書き方（前回の読み戻しと同じ）</summary>
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
+    /// <summary>起動スクリプトが流すテストを名前空間で絞るときに立てる MTP の設定の変数の前置き（後ろに添字が続く）</summary>
+    private const string TestNamespaceVariablePrefix = "commandLineOptions__filter-namespace__";
 }
 
 /// <summary>

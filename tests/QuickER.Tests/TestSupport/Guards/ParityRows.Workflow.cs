@@ -378,20 +378,19 @@ internal static partial class ParityRows
             ),
             new(
                 "stryker-mutate-scopes-cover-each-file-once",
-                "毎晩・週 1 回に流す stryker の設定（休止中を除く）の mutate の範囲は、どれかの設定が変異させる project の src のフォルダの"
-                    + "手で書いたソースを、ちょうど 1 回ずつ覆う（範囲を割ったときに漏れたファイルは夜間に一度も変異させず、2 つの範囲に入れた"
-                    + "ファイルは同じ変異を 2 回数えて要約の数が水増しになる）",
+                "毎晩・週 1 回に流す stryker の設定（休止中を除く）が変異させる project の src のフォルダの手で書いたソースを、"
+                    + "その project の設定（休止中の範囲も含む）の mutate の範囲がちょうど 1 回ずつ覆う（範囲を割ったときに漏れたファイルは夜間に"
+                    + "一度も変異させず、2 つの範囲に入れたファイルは同じ変異を 2 回数えて要約の数が水増しになる。休止していない範囲が残る project の"
+                    + "休止中の範囲は、休止しただけのファイルを漏れにしないために数える。project ごと休止した範囲は正本に入らないので数えない）",
                 ParityCompare.Multiset,
+                () => [.. ActiveStrykerProjectFolders().SelectMany(ProjectSourceFiles)],
                 () =>
                     [
-                        .. ActiveStrykerConfigFiles()
-                            .Select(StrykerProjectFolder)
-                            .Distinct(StringComparer.Ordinal)
-                            .SelectMany(ProjectSourceFiles),
-                    ],
-                () =>
-                    [
-                        .. ActiveStrykerConfigFiles()
+                        .. StrykerConfigFiles()
+                            .Where(file =>
+                                ActiveStrykerProjectFolders()
+                                    .Contains(StrykerProjectFolder(file), StringComparer.Ordinal)
+                            )
                             .SelectMany(file =>
                             {
                                 var inScope = StrykerMutateScope.FromConfigFile(
@@ -508,6 +507,76 @@ internal static partial class ParityRows
                         "run-mutation.ps1 から QUICKER_ の環境変数を読み取れなかった"
                     )
             ),
+            new(
+                "mutation-script-test-namespaces-exist",
+                "変異テストの起動スクリプト（scripts/run-mutation.ps1）の表が流すテストを絞る名前空間（TestNamespaces・末尾の * は前方一致）は、"
+                    + "どれも tests/ のテストのソース（[Fact] か [Theory] を持つファイル）が宣言する名前空間に当たる（名前空間を改名・移動すると、"
+                    + "Stryker はそのテストを発見しなくなり、ほかの名前空間のテストだけで流れて変異を殺すテストが黙って減る）",
+                ParityCompare.Set,
+                () =>
+                    NonEmpty(
+                        MutationScriptTestNamespaces(),
+                        "run-mutation.ps1 の表から TestNamespaces を読み取れなかった"
+                    ),
+                () =>
+                {
+                    var declared = TestSourceNamespaces();
+
+                    return
+                    [
+                        .. MutationScriptTestNamespaces()
+                            .Where(pattern =>
+                                declared.Any(name =>
+                                    pattern.EndsWith('*')
+                                        ? name.StartsWith(pattern[..^1], StringComparison.Ordinal)
+                                        : name == pattern
+                                )
+                            ),
+                    ];
+                }
+            )
+            {
+                // いまの名前空間は 2 つ（QuickER.Tests の Provider のミラーと Integration の同期計画の総当たり）。読み取りが外れて正本が減ったら赤にする
+                MinimumCanon = 2,
+            },
+        ];
+
+    /// <summary>
+    /// 変異テストの起動スクリプトの表の TestNamespaces（流すテストを絞る名前空間）の値（表の行の順。範囲ごとの設定が複数あれば全部）
+    /// </summary>
+    private static IReadOnlyList<string> MutationScriptTestNamespaces() =>
+        [
+            .. Regex
+                .Matches(
+                    File.ReadAllText(
+                        Path.Combine(WorkflowGuardTests.Root, "scripts", "run-mutation.ps1")
+                    ),
+                    @"(?m)^\s*TestNamespaces = @\((?<list>[^)\r\n]*)\)"
+                )
+                .SelectMany(match =>
+                    Regex
+                        .Matches(match.Groups["list"].Value, @"'(?<name>[^']+)'")
+                        .Select(name => name.Groups["name"].Value)
+                ),
+        ];
+
+    /// <summary>tests/ のテストのソース（[Fact] か [Theory] を持つ C# のファイル・ビルドの出力を除く）が宣言する名前空間</summary>
+    private static HashSet<string> TestSourceNamespaces() =>
+        [
+            .. Directory
+                .EnumerateFiles(
+                    Path.Combine(WorkflowGuardTests.Root, "tests"),
+                    "*.cs",
+                    SearchOption.AllDirectories
+                )
+                .Where(path => !SourceFiles.IsBuildOutput(path))
+                .Select(path => File.ReadAllText(path))
+                .Where(source => Regex.IsMatch(source, @"\[(?:Fact|Theory)\b"))
+                .SelectMany(source =>
+                    Regex
+                        .Matches(source, @"(?m)^\s*namespace\s+(?<name>[\w.]+)")
+                        .Select(match => match.Groups["name"].Value)
+                ),
         ];
 
     /// <summary>
@@ -521,7 +590,15 @@ internal static partial class ParityRows
             ["codegen-diagnostics"] = CodeGenPauseReason,
             ["codegen-queries"] = CodeGenPauseReason,
             ["codegen-escapes"] = CodeGenPauseReason,
+            ["provider-type-token"] = TypeTokenPauseReason,
         };
+
+    /// <summary>
+    /// 型のトークン（CanonicalTypeToken.cs）の範囲を休止する理由（再開の合図は CanonicalTypeToken.cs の変更で、workflow_dispatch の target で手で 1 回流す）
+    /// </summary>
+    private const string TypeTokenPauseReason =
+        "CanonicalTypeToken.cs の static の変異 26 件を Stryker.NET 5.0.0 の #3915 の下で全テストで検査するので、2 回続けて 5 時間を超えた"
+        + "（2026-11-21 は 5:09・2026-11-28 は 5:28。変異 109 件に 3 時間 40 分）うえ、点数が 99.09% で何週も同じで、流しても新しく分かることが無い";
 
     /// <summary>CodeGen の 3 範囲を休止する理由</summary>
     private const string CodeGenPauseReason =
@@ -615,6 +692,14 @@ internal static partial class ParityRows
                 .Where(file =>
                     !PausedStrykerTargets.ContainsKey(Path.GetFileNameWithoutExtension(file))
                 ),
+        ];
+
+    /// <summary>休止中でない stryker の設定が変異させる project の src のフォルダ（重複なし・設定のファイル名の順）</summary>
+    private static IReadOnlyList<string> ActiveStrykerProjectFolders() =>
+        [
+            .. ActiveStrykerConfigFiles()
+                .Select(StrykerProjectFolder)
+                .Distinct(StringComparer.Ordinal),
         ];
 
     /// <summary>stryker の設定の project の src のフォルダ（リポジトリの根からの相対・区切りは /。StrykerMutateScope.FromConfigFile と同じ決め方）</summary>

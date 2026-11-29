@@ -564,9 +564,16 @@ public sealed class WorkflowGuardTests
             .OnlyHaveUniqueItems("ci.yml の成果物の名前はジョブどうしで重ならない");
     }
 
-    /// <summary>変異テストのワークフローは定時と手動でだけ動き、毎晩と週 1 回の 2 つの定時を持つ</summary>
+    /// <summary>
+    /// 変異テストのワークフローは定時と手動でだけ動き、毎晩と週 1 回の 2 つの定時を持つ。手動では 1 つの範囲を名指しでき（休止中の範囲も）、
+    /// 範囲を決めるジョブは名指しの値を環境変数で受けて形を確かめる
+    /// </summary>
+    /// <remarks>
+    /// 名指しの値を run の中に式で埋めると、値がシェルの文として解釈される。形を確かめないと、行列の値として任意の文字列が起動スクリプトの
+    /// 引数に届く。名指しの入力が無いと、休止中の範囲の再開の合図（範囲のファイルを変えたら手で 1 回流す）の手段が無い
+    /// </remarks>
     [Fact(
-        DisplayName = "mutation.yml のトリガーは schedule の 2 つ（毎晩・週 1 回）と workflow_dispatch だけ"
+        DisplayName = "mutation.yml のトリガーは schedule の 2 つ（毎晩・週 1 回）と workflow_dispatch だけで、手動では範囲を 1 つ名指しでき、その値は環境変数で受けて形を確かめる"
     )]
     public void Mutation_RunsOnlyOnScheduleAndDispatch()
     {
@@ -583,6 +590,26 @@ public sealed class WorkflowGuardTests
             .Select(match => match.Groups["cron"].Value)
             .Should()
             .Equal([MutationNightlyCron, MutationWeeklyCron], "毎晩の Model と週 1 回の Provider");
+        Regex
+            .IsMatch(
+                workflow,
+                @"(?m)^      target:\r?\n(?:        [^\r\n]*\r?\n)*?        type: string\r?\n"
+            )
+            .Should()
+            .BeTrue("workflow_dispatch に 1 つの範囲を名指しする文字列の入力 target がある");
+
+        var plan = JobSteps(Jobs(workflow)["plan"])
+            .Single(step => step.Contains("id: pick", StringComparison.Ordinal));
+
+        plan.Should()
+            .Contain("TARGET: ${{ inputs.target }}", "名指しの値は環境変数で受ける")
+            .And.Contain(
+                "[[ ! \"$TARGET\" =~ ^[a-z0-9-]+$ ]]",
+                "名指しの値の形を確かめてから行列にする"
+            );
+        plan[plan.IndexOf("run: |", StringComparison.Ordinal)..]
+            .Should()
+            .NotContain("${{ inputs.target }}", "名指しの値を run の中に式で埋めない");
     }
 
     /// <summary>変異テストのワークフローの GITHUB_TOKEN は読み取り専用で、同時実行の組は夜間のワークフローと別・取り消さない</summary>
@@ -608,10 +635,10 @@ public sealed class WorkflowGuardTests
             .Should()
             .Equal(
                 [
-                    "group: mutation-${{ github.event.schedule || inputs.scope }}",
+                    "group: mutation-${{ github.event.schedule || inputs.target || inputs.scope }}",
                     "cancel-in-progress: false",
                 ],
-                "毎晩と週 1 回を別の組にし（長い週 1 回が毎晩を待たせない）、走っている夜の結果を取り消さない"
+                "毎晩と週 1 回と名指しの範囲を別の組にし（長い週 1 回が毎晩を待たせない）、走っている夜の結果を取り消さない"
             );
     }
 
@@ -674,6 +701,10 @@ public sealed class WorkflowGuardTests
                 .NotContainAny(
                     MutationScriptVariables.Where(name => name != "QUICKER_REQUIRE_DOCKER"),
                     $"{Path.GetFileName(file)} は変異テストの起動スクリプトだけが立てる変数を書かない"
+                )
+                .And.NotContain(
+                    MtpCommandLineOptionVariablePrefix,
+                    $"{Path.GetFileName(file)} は MTP の設定の変数でテストを絞らない（普段の CI・夜間で流すテストが黙って減る）"
                 );
         }
         workflow
@@ -755,10 +786,13 @@ public sealed class WorkflowGuardTests
     /// Stryker 5 は ../ で始まるパスのソリューションではテストを 0 件と数えて止まる。写しが残るとルートで引数なしの
     /// dotnet build / dotnet test がソリューションが 2 つで止まる。GitHub Actions の pwsh はネイティブコマンドの非 0 で止まらない。
     /// 偽の dotnet は呼ばれるたびに作業フォルダ・引数・写しの中身・環境変数を記録し、その呼び出しの終了コードで終わる。
-    /// 呼び出し元は厳格モード（QUICKER_REQUIRE_DOCKER=1）と同期計画の種の数（7）を立てておき、同期の計画の 2 つの範囲（provider-sync-selection・provider-sync-steps）の行では
-    /// Stryker から厳格モードが見えず（QUICKER_SKIP_DOCKER と両立しない）、種の数が表の値で上書きされ、終わった後は元の値に戻ることを見る。
+    /// 呼び出し元は厳格モード（QUICKER_REQUIRE_DOCKER=1）と同期計画の種の数（7）と古い絞り込み（MTP の設定の変数の添字 0 と 2）を立てておき、
+    /// 同期の計画の 2 つの範囲（provider-sync-selection・provider-sync-steps）の行では、Stryker から厳格モードが見えず（QUICKER_SKIP_DOCKER と両立しない）、
+    /// 種の数と絞り込みが表の値で上書きされ（絞り込みは表の名前空間の順に添字 0 から）、表より大きい添字の古い絞り込みは外れ
+    /// （残ると余分な名前空間が足されたまま Stryker に届く）、終わった後は元の値に戻ることを見る。
     /// 期待の値はスクリプトの表から読まずにここへ書く（表の値を写すと、表を壊しても緑のまま）。
-    /// <c>-TestsOnly</c> の行は、Stryker の代わりに表のテストのプロジェクトを表の絞り込みで <c>dotnet test --no-build</c> で呼び、
+    /// <c>-TestsOnly</c> の行は、Stryker の代わりに表のテストのプロジェクトを <c>dotnet test --no-build</c> で呼び（<c>--filter</c> を足さない。
+    /// 流すテストは表の変数の絞り込みで決まり、xunit は名前空間の絞り込みと VSTest の絞り込みを混ぜると断る）、
     /// 写しを作らず、変数の立て外し・戻し・実行の環境の記録は Stryker の行と同じであることを見る（ci.yml が PR でこの経路を呼ぶ）。
     /// <para>
     /// <paramref name="calls"/> は偽の dotnet の呼び出しごとの結果を空白で並べる（「終了コード」か「ログの行の種類:終了コード」）。
@@ -802,12 +836,11 @@ public sealed class WorkflowGuardTests
         {
             "provider-sync-selection" or "provider-sync-steps" => (
                 "QuickER.TestsWithIntegration.slnx",
-                "QUICKER_REQUIRE_DOCKER= QUICKER_SKIP_DOCKER=1 QUICKER_SYNC_FUZZ_SEEDS=100 QUICKER_SYNC_CAPNET_SEEDS=500"
+                "QUICKER_REQUIRE_DOCKER= QUICKER_SKIP_DOCKER=1 QUICKER_SYNC_FUZZ_SEEDS=100 QUICKER_SYNC_CAPNET_SEEDS=500 "
+                    + SyncPlannerTestNamespaceVariables
+                    + " commandLineOptions__filter-namespace__2="
             ),
-            _ => (
-                "QuickER.TestsOnly.slnx",
-                "QUICKER_REQUIRE_DOCKER=1 QUICKER_SKIP_DOCKER= QUICKER_SYNC_FUZZ_SEEDS=7 QUICKER_SYNC_CAPNET_SEEDS="
-            ),
+            _ => ("QuickER.TestsOnly.slnx", MutationScriptParentEnvironment),
         };
         var run = RunMutationScript(target, calls, testsOnly);
 
@@ -840,8 +873,9 @@ public sealed class WorkflowGuardTests
             {
                 call.Arguments.Should()
                     .Be(
-                        "test tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj --no-build --filter FullyQualifiedName~QuickER.Tests.Integration.Dialects.SyncPlanFuzz --output detailed",
-                        "範囲の表のテストのプロジェクトを、表の絞り込みでビルドを使い回して流す"
+                        "test tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj --no-build --output detailed",
+                        "範囲の表のテストのプロジェクトを、ビルドを使い回して流す（流すテストは表の変数の絞り込みで決まる。"
+                            + "xunit は名前空間の絞り込みと VSTest の --filter を混ぜると断る）"
                     );
                 call.CopiedProjects.Should()
                     .BeEmpty("-TestsOnly ではソリューションの写しを作らない");
@@ -934,7 +968,8 @@ public sealed class WorkflowGuardTests
             .Should()
             .Be(
                 SyncPlannerTargets.Contains(target)
-                    ? "QUICKER_SKIP_DOCKER=1 QUICKER_SYNC_FUZZ_SEEDS=100 QUICKER_SYNC_CAPNET_SEEDS=500"
+                    ? "QUICKER_SKIP_DOCKER=1 QUICKER_SYNC_FUZZ_SEEDS=100 QUICKER_SYNC_CAPNET_SEEDS=500 "
+                        + SyncPlannerTestNamespaceVariables
                     : "",
                 "実行の環境に立てた変数を書く"
             );
@@ -943,7 +978,9 @@ public sealed class WorkflowGuardTests
             .Select(variable => variable.GetString())
             .Should()
             .Equal(
-                SyncPlannerTargets.Contains(target) ? ["QUICKER_REQUIRE_DOCKER"] : [],
+                SyncPlannerTargets.Contains(target)
+                    ? ["QUICKER_REQUIRE_DOCKER", "commandLineOptions__filter-namespace__2"]
+                    : [],
                 "実行の環境に外した変数を書く"
             );
         root.GetProperty("zeroTestRetries")
@@ -1289,18 +1326,30 @@ public sealed class WorkflowGuardTests
     private static IReadOnlyList<string> StrykerSolutionProjects(string solution) =>
         ProjectPathsOf(Path.Combine(Root, "stryker", solution));
 
-    /// <summary>起動スクリプトの範囲ごとの表が立てる・外す環境変数（偽の dotnet と呼び出し元が記録する順）</summary>
+    /// <summary>
+    /// 起動スクリプトの範囲ごとの表が立てる・外す環境変数（偽の dotnet と呼び出し元が記録する順）。
+    /// 後ろの 2 つは、表の TestNamespaces からスクリプトが組み立てる MTP の設定の変数（流すテストを名前空間で絞る）
+    /// </summary>
     private static readonly string[] MutationScriptVariables =
     [
         "QUICKER_REQUIRE_DOCKER",
         "QUICKER_SKIP_DOCKER",
         "QUICKER_SYNC_FUZZ_SEEDS",
         "QUICKER_SYNC_CAPNET_SEEDS",
+        "commandLineOptions__filter-namespace__0",
+        "commandLineOptions__filter-namespace__1",
+        "commandLineOptions__filter-namespace__2",
     ];
 
-    /// <summary>起動スクリプトを呼ぶ前に呼び出し元が立てておく環境（厳格モードと種の数。ほかは立てない）</summary>
+    /// <summary>MTP がコマンドラインの引数として読む設定の環境変数の前置き（どのワークフローにも書かない）</summary>
+    private const string MtpCommandLineOptionVariablePrefix = "commandLineOptions__";
+
+    /// <summary>
+    /// 起動スクリプトを呼ぶ前に呼び出し元が立てておく環境（厳格モードと種の数と、古い絞り込みの 1 つ目と 3 つ目。ほかは立てない）。
+    /// 同期の計画の範囲では、1 つ目は表の値で上書きされ、表より大きい添字の 3 つ目は外され、終わった後にどちらも元へ戻ることを見る
+    /// </summary>
     private const string MutationScriptParentEnvironment =
-        "QUICKER_REQUIRE_DOCKER=1 QUICKER_SKIP_DOCKER= QUICKER_SYNC_FUZZ_SEEDS=7 QUICKER_SYNC_CAPNET_SEEDS=";
+        "QUICKER_REQUIRE_DOCKER=1 QUICKER_SKIP_DOCKER= QUICKER_SYNC_FUZZ_SEEDS=7 QUICKER_SYNC_CAPNET_SEEDS= commandLineOptions__filter-namespace__0=Stale.Namespace commandLineOptions__filter-namespace__1= commandLineOptions__filter-namespace__2=Stale.Extra";
 
     /// <summary>.slnx のプロジェクトのパスの並び（書かれた順）</summary>
     private static IReadOnlyList<string> ProjectPathsOf(string solutionPath) =>
@@ -1676,6 +1725,13 @@ public sealed class WorkflowGuardTests
     ];
 
     /// <summary>
+    /// 同期の計画の範囲で起動スクリプトが立てる、流すテストを名前空間で絞る MTP の設定の変数（表の TestNamespaces の順に添字 0 から。
+    /// 期待の値はここに書き、表から読まない）
+    /// </summary>
+    private const string SyncPlannerTestNamespaceVariables =
+        "commandLineOptions__filter-namespace__0=QuickER.Tests.Provider* commandLineOptions__filter-namespace__1=QuickER.Tests.Integration.Dialects.SyncPlanFuzz";
+
+    /// <summary>
     /// 一時フォルダに偽のリポジトリ（起動スクリプト・テストだけのソリューションの正本 2 本・範囲 model と同期の計画の 2 つの範囲の設定）を作り、
     /// その外の作業フォルダから相対パスの結果のフォルダと並列度 3 で起動スクリプトを動かす。
     /// 呼び出し元は <see cref="MutationScriptParentEnvironment"/> の環境を立てて呼び、スクリプトの後の環境を記録する（失敗しても）。
@@ -1810,13 +1866,14 @@ public sealed class WorkflowGuardTests
                 .Select(pair =>
                     pair[1].Length == 0
                         ? $"Remove-Item -LiteralPath env:{pair[0]} -ErrorAction SilentlyContinue; "
-                        : $"$env:{pair[0]} = '{pair[1]}'; "
+                        : $"${{env:{pair[0]}}} = '{pair[1]}'; "
                 )
         );
+        // 変数の名前にハイフンがあるので ${env:名前} で書く（$env:名前 はハイフンの前で切れる）
         var record = string.Join(
             "; ",
             MutationScriptVariables.Select(name =>
-                $"Add-Content -LiteralPath '{environmentAfterLog}' -Value \"{name}=$env:{name}\""
+                $"Add-Content -LiteralPath '{environmentAfterLog}' -Value \"{name}=${{env:{name}}}\""
             )
         );
         var step = RunStep(
