@@ -231,7 +231,10 @@ public class SqlServerQueryParameterInterceptorTests
                     v => x => x.Legacy == v.Value
                 ),
                 [$"{Stamp(LegacyBase.AddMilliseconds(3))}(Utc) DateTime 0 0 0"],
-                CanonTag("FitsDateTime は Kind を読まない：読み戻す値は Utc でも列の型のまま")
+                CanonTag(
+                    "datetime-read-back-keeps-column-type",
+                    "FitsDateTime は Kind を読まない：読み戻す値は Utc でも列の型のまま"
+                )
             ),
             ["datetime-local-between-read-back-and-step-is-moved-keeping-kind"] = new(
                 Where<DateTime?>(
@@ -242,7 +245,10 @@ public class SqlServerQueryParameterInterceptorTests
                     v => x => x.Legacy < v.Value
                 ),
                 [$"{Stamp(LegacyBase.AddMilliseconds(4))}(Local) DateTime2 0 7 0"],
-                CanonTag("BetweenDateTimeReadBacks は置き直した値に元の Kind を付ける")
+                CanonTag(
+                    "datetime-between-read-back-and-step-is-moved",
+                    "BetweenDateTimeReadBacks は置き直した値に元の Kind を付ける"
+                )
             ),
             ["smalldatetime-utc-whole-minute-keeps-column-type-and-kind"] = new(
                 Where<DateTime?>(
@@ -250,7 +256,10 @@ public class SqlServerQueryParameterInterceptorTests
                     v => x => x.Small == v.Value
                 ),
                 [$"{Stamp(SmallBase)}(Utc) DateTime 0 0 0"],
-                CanonTag("FitsSmallDateTime は Kind を読まない：分ちょうどは Utc でも列の型のまま")
+                CanonTag(
+                    "smalldatetime-whole-minute-keeps-column-type",
+                    "FitsSmallDateTime は Kind を読まない：分ちょうどは Utc でも列の型のまま"
+                )
             ),
             ["smalldatetime-local-seconds-is-bound-by-value-keeping-kind"] = new(
                 Where<DateTime?>(
@@ -258,7 +267,10 @@ public class SqlServerQueryParameterInterceptorTests
                     v => x => x.Small == v.Value
                 ),
                 [$"{Stamp(SmallBase.AddSeconds(10))}(Local) DateTime2 0 7 0"],
-                CanonTag("smalldatetime の置き直しは値のまま（元の Kind を保つ）")
+                CanonTag(
+                    "smalldatetime-seconds-is-bound-by-value",
+                    "smalldatetime の置き直しは値のまま（元の Kind を保つ）"
+                )
             ),
             // ---- 値のプールの正本：翌日の 1 tick 前 ----
             ["datetime-tick-before-next-day-is-moved-below-read-back"] = new(
@@ -268,6 +280,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [$"{Stamp(new DateTime(2024, 1, 1, 23, 59, 59, 998))} DateTime2 0 7 0"],
                 CanonTag(
+                    "datetime-between-step-and-read-back-is-moved",
                     "BetweenDateTimeReadBacks の帯 7〜9（.9999999 は読み戻す .997 の 1 ms 後へ置き直す）"
                 )
             ),
@@ -280,6 +293,7 @@ public class SqlServerQueryParameterInterceptorTests
                     $"{Stamp(DateTimeEdges.OneTickBefore(SmallBase.Date.AddDays(1)))} DateTime2 0 7 0",
                 ],
                 CanonTag(
+                    "smalldatetime-seconds-is-bound-by-value",
                     "FitsSmallDateTime の分ちょうどの腕（その日の最後の tick は分ちょうどでない）"
                 )
             ),
@@ -292,38 +306,57 @@ public class SqlServerQueryParameterInterceptorTests
                 [
                     $"{Stamp(SmallBase.AddTicks(29_998 * TimeSpan.TicksPerMillisecond))} DateTime2 0 7 0",
                 ],
-                CanonTag("FitsSmallDateTime の分ちょうどの腕（29.998 秒は列が切り下げる側）")
+                CanonTag(
+                    "smalldatetime-seconds-is-bound-by-value",
+                    "FitsSmallDateTime の分ちょうどの腕（29.998 秒は列が切り下げる側）"
+                )
             ),
             ["smalldatetime-30-seconds-is-bound-by-value"] = new(
                 Where<DateTime?>(SmallBase.AddSeconds(30), v => x => x.Small == v.Value),
                 [$"{Stamp(SmallBase.AddSeconds(30))} DateTime2 0 7 0"],
-                CanonTag("FitsSmallDateTime の分ちょうどの腕（30 秒は列が切り上げる側）")
+                CanonTag(
+                    "smalldatetime-seconds-is-bound-by-value",
+                    "FitsSmallDateTime の分ちょうどの腕（30 秒は列が切り上げる側）"
+                )
             ),
             // ---- 値のプールの正本：範囲の端ちょうどは列の型のまま（範囲の比較の境目の腕） ----
             ["datetime-range-min-keeps-column-type"] = new(
                 Where<DateTime?>(ValueEdges.SqlDateTimeMin, v => x => x.Legacy == v.Value),
                 [$"{Stamp(ValueEdges.SqlDateTimeMin)} DateTime 0 0 0"],
-                CanonTag("FitsDateTime の value >= DateTimeMin（範囲の最初ちょうど）")
+                CanonTag(
+                    "datetime-before-min-is-bound-by-value",
+                    "FitsDateTime の value >= DateTimeMin（範囲の最初ちょうど）"
+                )
             ),
             ["datetime-range-max-keeps-column-type"] = new(
                 Where<DateTime?>(ValueEdges.SqlDateTimeMax, v => x => x.Legacy == v.Value),
                 [$"{Stamp(ValueEdges.SqlDateTimeMax)} DateTime 0 0 0"],
-                CanonTag("FitsDateTime の value <= DateTimeMax（範囲の最後ちょうど）")
+                CanonTag(
+                    "datetime-past-max-is-moved",
+                    "FitsDateTime の value <= DateTimeMax（範囲の最後ちょうど）"
+                )
             ),
             ["smalldatetime-range-min-keeps-column-type"] = new(
                 Where<DateTime?>(ValueEdges.SmallDateTimeMin, v => x => x.Small == v.Value),
                 [$"{Stamp(ValueEdges.SmallDateTimeMin)} DateTime 0 0 0"],
-                CanonTag("FitsSmallDateTime の value >= SmallDateTimeMin（範囲の最初ちょうど）")
+                CanonTag(
+                    "smalldatetime-whole-minute-keeps-column-type",
+                    "FitsSmallDateTime の value >= SmallDateTimeMin（範囲の最初ちょうど）"
+                )
             ),
             ["smalldatetime-range-max-keeps-column-type"] = new(
                 Where<DateTime?>(ValueEdges.SmallDateTimeMax, v => x => x.Small == v.Value),
                 [$"{Stamp(ValueEdges.SmallDateTimeMax)} DateTime 0 0 0"],
-                CanonTag("FitsSmallDateTime の value <= SmallDateTimeMax（範囲の最後ちょうど）")
+                CanonTag(
+                    "smalldatetime-past-max-is-bound-by-value",
+                    "FitsSmallDateTime の value <= SmallDateTimeMax（範囲の最後ちょうど）"
+                )
             ),
             ["decimal-column-range-max-keeps-column-type"] = new(
                 Where(99999999.99m, v => x => x.Amount == v.Value),
                 ["99999999.99 Decimal 10 2 0"],
                 CanonTag(
+                    "decimal-beyond-precision-is-bound-by-value",
                     "特性の固定：FitsDecimal の整数部の桁の境目（decimal(10,2) の最大）。束縛し直しても SqlParameter が値から精度とスケールを決め直すので、束縛し直したかは出力に出ない"
                 )
             ),
@@ -331,6 +364,7 @@ public class SqlServerQueryParameterInterceptorTests
                 Where(-99999999.99m, v => x => x.Amount == v.Value),
                 ["-99999999.99 Decimal 10 2 0"],
                 CanonTag(
+                    "decimal-beyond-precision-is-bound-by-value",
                     "特性の固定：FitsDecimal の Math.Abs の腕（decimal(10,2) の最小）。束縛し直しても SqlParameter が値から精度とスケールを決め直すので、束縛し直したかは出力に出ない（Math.Abs を外す mutation は赤にならない）"
                 )
             ),
@@ -361,9 +395,9 @@ public class SqlServerQueryParameterInterceptorTests
         };
 
     /// <summary>値のプールの正本で足した行の札（種別は既存の水準の対照。どの判定の腕かを理由に書く）</summary>
-    private static RowTag CanonTag(string arm) =>
-        RowTag.Reason(
-            RowTagKind.ExistingLevelControl,
+    private static RowTag CanonTag(string controlOf, string arm) =>
+        RowTag.Control(
+            controlOf,
             $"値のプールの正本（決定 value-pool-canon-phase3-decisions）：{arm}"
         );
 

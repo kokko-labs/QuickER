@@ -104,8 +104,8 @@ public class PostgreSqlQueryParameterInterceptorTests
             ["date-tick-before-next-day-is-bound-as-timestamp"] = new(
                 Where(DateTimeEdges.OneTickBefore(Midnight.AddDays(1)), v => x => x.Day < v.Value),
                 ["2026-01-02T23:59:59.9999999 DateTime2 timestamp without time zone"],
-                RowTag.Reason(
-                    RowTagKind.ExistingLevelControl,
+                RowTag.Control(
+                    "date-time-of-day-is-bound-as-timestamp",
                     "値のプールの正本（決定 value-pool-canon-phase3-decisions）：date の枝の時刻の有無の判定（その日の最後の tick は時刻あり）"
                 )
             ),

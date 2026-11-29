@@ -130,12 +130,7 @@ internal static partial class SyncPlanExpectationRows
                                 }
                             })
                     )
-                    .Tagged(
-                        SqliteJudgementFinding(
-                            "XS1",
-                            "中・台帳の対象外の領域（SQLite の計画の段の判定）・軸の組（置けない原因 × 同じ表の索引）は表の因子で交差"
-                        )
-                    );
+                    .Tagged(SqliteJudgementLedger("xs1"));
             }
         }
     }
@@ -312,11 +307,7 @@ internal static partial class SyncPlanExpectationRows
             .Except(DialectNames.MySql, SqliteJudgementOnly)
             .Except(DialectNames.Oracle, SqliteJudgementOnly);
 
-    private static RowTag UncopyableDependentTag() =>
-        SqliteJudgementFinding(
-            "XS3",
-            "写せない表の索引の判定（XS1 と同じ直し）・軸の組（置けない原因 × 依存の物 × 変更）は表の因子で交差"
-        );
+    private static RowTag UncopyableDependentTag() => SqliteJudgementLedger("xs3");
 
     /// <summary>
     /// 表 C（XS2）：取込が名前を変えて持ち帰る列（前後に空白のある列・大文字小文字だけ違う双子の列）を DB の綴りで読むビュー・トリガー・索引は、
@@ -405,11 +396,7 @@ internal static partial class SyncPlanExpectationRows
         + "INSERT INTO \"nv\" (\"id\", \"o\") VALUES (1, 'o');"
         + "CREATE TABLE \"nv_src\" (\"id\" INTEGER NOT NULL PRIMARY KEY);";
 
-    private static RowTag NameFormTag() =>
-        SqliteJudgementFinding(
-            "XS2",
-            "中・台帳の対象外の領域（SQLite の計画の段の判定）・軸の組（名前の形 × 依存の物 × 変更）は表の因子で交差"
-        );
+    private static RowTag NameFormTag() => SqliteJudgementLedger("xs2");
 
     /// <summary>
     /// 表 D（XS4）：照合順序つきのキーを的にする UPSERT のトリガーは、列の追加（作り直さない）では壊れない。作り直し（ほかの列の削除）は
@@ -667,11 +654,7 @@ internal static partial class SyncPlanExpectationRows
         }
     }
 
-    private static RowTag UpsertKeyTag() =>
-        SqliteJudgementFinding(
-            "XS4",
-            "中・台帳の対象外の領域（SQLite の計画の段の判定）・軸の組（キーの照合順序 × キーの種類 × 的の COLLATE × 変更）は表の因子で交差"
-        );
+    private static RowTag UpsertKeyTag() => SqliteJudgementLedger("xs4");
 
     /// <summary>表 D の行の札（一意索引の 2 形は 4 回目の効果測定の 4XS2 で足したキーの種類）</summary>
     private static RowTag UpsertKeyTag(string keyId) =>
@@ -806,12 +789,7 @@ internal static partial class SyncPlanExpectationRows
                         e.Probe("fire").Empty();
                     })
             )
-            .Tagged(
-                SqliteJudgementFinding(
-                    "XS10",
-                    "写しの接続が外部キーを検査し、実行器（foreign_keys=OFF）と食い違う（区切り d で見つけた形）。軸（暗黙の外部キーの削除で作り直す子 × 列の追加の有無 × 的の COLLATE）は表の因子で交差"
-                )
-            );
+            .Tagged(SqliteJudgementLedger("xs10"));
 
     private static RowTag UncountedRebuildTag() =>
         RowTag
@@ -848,15 +826,9 @@ internal static partial class SyncPlanExpectationRows
                         e.Unchanged();
                     })
             )
-            .Tagged(
-                SqliteJudgementFinding(
-                    "XS5",
-                    "消した表のトリガーを外す絞り込みの名前の比べ方。軸（表名の形）は SQLite だけが持つ判定で、水準の表は名前の形を持たない"
-                )
-            );
+            .Tagged(SqliteJudgementLedger("xs5"));
     }
 
-    /// <summary>SQLite の計画の段の判定の指摘の札（ほかの 4 方言は判定を持たないので外す）</summary>
     /// <summary>
     /// 表 H（4XS2）：UPSERT のトリガーの的のキーを作る時点（表を作る文の中の一意制約／表の後に作る一意索引・部分索引・式の索引）× 変更。
     /// 計画の段の写しは、同期の前のトリガーを索引を作った後に測る。前に測っていたため、表の後に作る索引を的にするトリガーを「前から壊れている」と
@@ -983,20 +955,12 @@ internal static partial class SyncPlanExpectationRows
         }
     }
 
-    private static RowTag UpsertTargetTimingTag() =>
-        RowTag
-            .Reason(
-                RowTagKind.ReviewFinding,
-                "4XS2（review-measure4 v7）：中・区切り d の退行・台帳の対象外の領域（SQLite の計画の段の判定）・軸の組（UPSERT の的のキーを作る時点 × 変更・表 D の照合順序 × キーの種類）は表の因子で交差"
-            )
-            .Except(DialectNames.SqlServer, SqliteJudgementOnly)
-            .Except(DialectNames.PostgreSql, SqliteJudgementOnly)
-            .Except(DialectNames.MySql, SqliteJudgementOnly)
-            .Except(DialectNames.Oracle, SqliteJudgementOnly);
+    private static RowTag UpsertTargetTimingTag() => SqliteJudgementLedger("4xs2");
 
-    private static RowTag SqliteJudgementFinding(string finding, string what) =>
+    /// <summary>SQLite の計画の段の判定の指摘を直した行の台帳の札（ほかの 4 方言は判定を持たないので外す）</summary>
+    private static RowTag SqliteJudgementLedger(string itemId) =>
         RowTag
-            .Reason(RowTagKind.ReviewFinding, $"{finding}（{Measure3Record} v6）：{what}")
+            .Ledger(itemId)
             .Except(DialectNames.SqlServer, SqliteJudgementOnly)
             .Except(DialectNames.PostgreSql, SqliteJudgementOnly)
             .Except(DialectNames.MySql, SqliteJudgementOnly)

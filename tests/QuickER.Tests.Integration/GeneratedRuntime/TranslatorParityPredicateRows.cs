@@ -136,20 +136,16 @@ public static class TranslatorParityPredicateRows
         bool descending
     ) => new(id, null, description, new OrderedProbePredicate(predicate, key, descending));
 
-    /// <summary>低の指摘を直した行の札を付ける（3 回目の効果測定の記録 review-measure3-2026-11-26 の指摘）</summary>
-    private static ScenarioRow<TranslatorParityPredicate> Finding(
+    /// <summary>指摘を直した行に分岐の軸の台帳の項目の札を付ける（3 回目の効果測定の記録 review-measure3-2026-11-26 の低の指摘は答えだけの項目）</summary>
+    private static ScenarioRow<TranslatorParityPredicate> Ledgered(
         ScenarioRow<TranslatorParityPredicate> row,
-        string reason
-    ) => row with { Tag = RowTag.Reason(RowTagKind.ReviewFinding, reason) };
+        string itemId
+    ) => row with { Tag = RowTag.Ledger(itemId) };
 
-    /// <summary>P1（整数の列と REAL へ丸めると行に重なる decimal の値）の受け入れで足した行の札</summary>
-    private static ScenarioRow<TranslatorParityPredicate> P1Finding(
+    /// <summary>P1（整数の列と REAL へ丸めると行に重なる decimal の値）の受け入れで足した行の札（台帳の答えだけの項目 p1）</summary>
+    private static ScenarioRow<TranslatorParityPredicate> P1Ledgered(
         ScenarioRow<TranslatorParityPredicate> row
-    ) =>
-        Finding(
-            row,
-            "P1（value-pool-canon-phase3a-stop）：QuickER 版の SQLite で整数の列と比べる decimal の値が REAL へ丸まって行に重なる。値が左の比較は値の束縛の生成の表の述語の形に無い（列を左に置く形だけ）ので、比べ方の隣の形をこの表の行で持つ"
-        );
+    ) => Ledgered(row, "p1");
 
     private static ScenarioTable<TranslatorParityPredicate> Build()
     {
@@ -245,7 +241,6 @@ public static class TranslatorParityPredicateRows
             new byte[] { 0x01, 0x00, 0x00, 0x00, 0x00 },
             new byte[] { 0xFF, 0x00, 0x00, 0x00, 0x00 },
         ];
-        const string Measure3 = "review-measure3-2026-11-26";
 
         List<ScenarioRow<TranslatorParityPredicate>> rows =
         [
@@ -691,28 +686,28 @@ public static class TranslatorParityPredicateRows
                 p => decimalsForBigint.Contains(p.Id)
             ),
             // P1：値が左の比較（値の束縛の生成の表の述語は列を左に置く形だけ）
-            P1Finding(
+            P1Ledgered(
                 BigParent(
                     "bigint-column-value-left-not-equal-below-long",
                     "long の下限の 1 つ下の decimal と bigint の列の !=（値が左）は、long の下限の行を含む全行に一致する",
                     p => belowLong != p.Id
                 )
             ),
-            P1Finding(
+            P1Ledgered(
                 BigParent(
                     "bigint-column-value-left-greater-near-long-max-fraction",
                     "long の上限の近くの小数と bigint の列の >（値が左）は、long の上限の行を含まない",
                     p => nearLongMaxFraction > p.Id
                 )
             ),
-            P1Finding(
+            P1Ledgered(
                 BigParent(
                     "bigint-column-value-left-less-or-equal-beyond-double-fraction",
                     "2^53 を超える整数の間の小数と bigint の列の <=（値が左）は、10^16 の行から上に一致する",
                     p => beyondDoubleFraction <= p.Id
                 )
             ),
-            P1Finding(
+            P1Ledgered(
                 BigParent(
                     "bigint-column-value-left-equals-beyond-double-integral",
                     "2^53 を超える整数でスケールを持つ decimal と bigint の列の ==（値が左）は、その整数の行だけに一致する（小数部つきの綴りのまま比べると隣の 10^16 の行に当たる）",
@@ -721,7 +716,7 @@ public static class TranslatorParityPredicateRows
             ),
             // P1：uint への符号だけの変換の値の範囲（int の範囲の外の decimal の値が、折り返した int.MinValue の行に当たる）。生成の表の
             // 値のプールは、符号だけの変換と組む値を変換先の型の値（uint）で作るので、int の範囲の外の decimal の値を作れない
-            P1Finding(
+            P1Ledgered(
                 WideProbe(
                     "int-key-sign-cast-equals-decimal-sign-boundary",
                     "int の列の (uint) と uint の符号の境目の decimal の == は、折り返した int.MinValue の行に一致する",
@@ -884,120 +879,120 @@ public static class TranslatorParityPredicateRows
                 "値引数の EndsWith(string) が LIKE へ翻訳される",
                 x => x.Name != null && x.Name.EndsWith("ce")
             ),
-            // ---- 3 回目の効果測定の低の指摘（記録 review-measure3-2026-11-26 の v10・XB4／XT1／XT2／XT5） ----
-            Finding(
+            // ---- 3 回目の効果測定の低の指摘（記録 review-measure3-2026-11-26 の v10・XB4／XT1／XT2／XT5。台帳の答えだけの項目 xb4・xt1・xt2・xt5） ----
+            Ledgered(
                 Probe(
                     "binary-equals-zero-excess-value",
                     "長さを宣言した可変長の列（varbinary(4)）と、列の長さを超えた分が 0x00 だけの値の == は、超えた分を切った値（保存したときの値）が同じ行に一致する（長さを宣言しない実装先では長さまで同じ行）",
                     x => x.Bin == bin0100000000
                 ),
-                $"XB4（{Measure3} v10）：varbinary(n) の超過が 0x00 だけの値を保存の形へ切る。軸（演算子・IN・超過の中身）は binary-fixed の行と同じ並びで足し、列の型の軸は固定長と可変長の 2 つで尽きる"
+                "xb4"
             ),
-            Finding(
+            Ledgered(
                 Probe(
                     "binary-not-equals-zero-excess-value",
                     "長さを宣言した可変長の列と、超えた分が 0x00 だけの値の != は、保存したときの値と違う行と NULL の行に一致する",
                     x => x.Bin != bin0100000000
                 ),
-                $"XB4（{Measure3} v10）：!= の腕。保存の形へ切る規則は == と同じ関数で、否定の補償は既存の binary の行が持つ"
+                "xb4"
             ),
-            Finding(
+            Ledgered(
                 Probe(
                     "binary-in-zero-excess-values",
                     "長さを宣言した可変長の列と、超えた分が 0x00 だけの値のリストの IN は、要素ごとに保存したときの値に直して比べる",
                     x => zeroExcessBinaries.Contains(x.Bin)
                 ),
-                $"XB4（{Measure3} v10）：IN の腕。要素ごとの束縛は == と同じ関数を通り、NOT IN の否定は既存の binary-not-in-list が持つ"
+                "xb4"
             ),
-            Finding(
+            Ledgered(
                 Probe(
                     "binary-equals-overlong-value",
                     "長さを宣言した可変長の列と、超えた分が 0x00 でない値の == は、どの行にも一致しない（切らずに比べる）",
                     x => x.Bin == bin0100000001
                 ),
-                $"XB4（{Measure3} v10）：切らない腕の対照。超過が 0x00 でない値は保存できないので、そのまま比べて長さで外れる"
+                "xb4"
             ),
-            Finding(
+            Ledgered(
                 Probe(
                     "string-column-not-contains-column",
                     "列どうしの Contains の否定は、肯定の LIKE を NOT で包む（どちらかが NULL の行は C# で例外になるので述語のガードで外す）",
                     x => x.Name != null && x.Group != null && !x.Name.Contains(x.Group)
                 ),
-                $"XT1（{Measure3} v10）：列どうしの Contains の否定が IN の判定に取られていた。軸（Contains・StartsWith・EndsWith）は同じ判定を通るので 3 行で尽きる"
+                "xt1"
             ),
-            Finding(
+            Ledgered(
                 Probe(
                     "string-column-not-starts-with-column",
                     "列どうしの StartsWith の否定",
                     x => x.Name != null && x.Group != null && !x.Name.StartsWith(x.Group)
                 ),
-                $"XT1（{Measure3} v10）：StartsWith の腕。IN の判定は Contains の名前でしか当たらないので、StartsWith は前から通る対照"
+                "xt1"
             ),
-            Finding(
+            Ledgered(
                 Probe(
                     "string-column-not-ends-with-column",
                     "列どうしの EndsWith の否定",
                     x => x.Name != null && x.Group != null && !x.Name.EndsWith(x.Group)
                 ),
-                $"XT1（{Measure3} v10）：EndsWith の腕。StartsWith と同じく前から通る対照"
+                "xt1"
             ),
-            Finding(
+            Ledgered(
                 SmallChild(
                     "int-key-equals-object-long",
                     "int の列の Equals(object) と long の値は、C# ではどの行にも一致しない（実行時の型が違う）",
                     c => c.Id.Equals(10L)
                 ),
-                $"XT2（{Measure3} v10）：Equals(object) の引数の型が列の型と違えば常に偽へ畳む。軸（否定・NULL 許容の列・同じ型の対照）は 4 行で尽きる"
+                "xt2"
             ),
-            Finding(
+            Ledgered(
                 SmallChild(
                     "int-key-not-equals-object-long",
                     "int の列の Equals(object) と long の値の否定は全行に一致する",
                     c => !c.Id.Equals(10L)
                 ),
-                $"XT2（{Measure3} v10）：否定の腕。畳んだ常に偽を NOT で包む"
+                "xt2"
             ),
-            Finding(
+            Ledgered(
                 SmallChild(
                     "nullable-int-equals-object-long",
                     "NULL 許容の int の列の Equals(object) と long の値は、C# ではどの行にも一致しない（NULL の行も）",
                     c => c.BigParentId.Equals(1L)
                 ),
-                $"XT2（{Measure3} v10）：NULL 許容の列の腕。Nullable を外した型と引数の型を比べる"
+                "xt2"
             ),
-            Finding(
+            Ledgered(
                 SmallChild(
                     "nullable-int-equals-object-int",
                     "NULL 許容の int の列の Equals(object) と同じ型の値は、等しい行に一致する（畳まない対照）",
                     c => c.BigParentId.Equals(1)
                 ),
-                $"XT2（{Measure3} v10）：同じ型の値は畳まずに等値へ翻訳する対照"
+                "xt2"
             ),
-            Finding(
+            Ledgered(
                 SmallChild(
                     "int-key-object-receiver-equals-long",
                     "object へ箱詰めした int の列の Equals(object) と long の値は、C# ではどの行にも一致しない（箱詰めは実行時の型を保つ）",
                     c => ((object)c.Id).Equals(10L)
                 ),
-                $"XT2（{Measure3} v10）：受け手の箱詰めの変換を外して列の型を読む腕。外さないと受け手が object で畳めず等値へ翻訳する。インターフェイスへの変換の項は EF Core が翻訳を断る形なので、翻訳器の変換の表（table:TranslatorConversions の行 equals-object-interface-receiver-folds）が持つ"
+                "xt2"
             ),
-            Finding(
+            Ledgered(
                 Probe(
                     "nullable-bool-value",
                     "NULL 許容の bool の列の .Value を素の述語に書くと col = 1 へ翻訳する（NULL の行はガードで外す）",
                     x => x.Flag != null && x.Flag.Value
                 ),
-                $"XT5（{Measure3} v10）：.Value 越しの bool の列を素の述語に使えなかった。軸（肯定・否定・等値の対照・並び替えの昇順と降順）を 5 行で並べる"
+                "xt5"
             ),
-            Finding(
+            Ledgered(
                 Probe(
                     "nullable-bool-value-not",
                     "NULL 許容の bool の列の .Value の否定は col = 0 へ翻訳する",
                     x => x.Flag != null && !x.Flag.Value
                 ),
-                $"XT5（{Measure3} v10）：否定の腕"
+                "xt5"
             ),
-            Finding(
+            Ledgered(
                 OrderedProbe(
                     "nullable-bool-value-ordering",
                     "NULL 許容の bool の列の .Value で昇順に並べる（false が先）",
@@ -1005,9 +1000,9 @@ public static class TranslatorParityPredicateRows
                     x => x.Flag!.Value,
                     descending: false
                 ),
-                $"XT5（{Measure3} v10）：並び替えのキーの .Value の腕"
+                "xt5"
             ),
-            Finding(
+            Ledgered(
                 OrderedProbe(
                     "nullable-bool-value-ordering-descending",
                     "NULL 許容の bool の列の .Value で降順に並べる（true が先）",
@@ -1015,7 +1010,7 @@ public static class TranslatorParityPredicateRows
                     x => x.Flag!.Value,
                     descending: true
                 ),
-                $"XT5（{Measure3} v10）：降順の腕"
+                "xt5"
             ),
         ];
 

@@ -38,9 +38,52 @@ public sealed class ScenarioRowBaselineTests
             null
         ),
         ["new-row-with-kinded-reason"] = (
-            [Table(Entry("a"), Entry("c", RowTag.Reason(RowTagKind.ExistingLevelControl, Reason)))],
+            [Table(Entry("a"), Entry("c", RowTag.Control("a", Reason)))],
             Recorded,
             null
+        ),
+        ["new-row-control-without-control-of"] = (
+            [Table(Entry("a"), Entry("c", RowTag.Reason(RowTagKind.ExistingLevelControl, Reason)))],
+            Recorded,
+            "対照の札に照らす既存の行 Id か水準（ControlOf）が無い"
+        ),
+        ["new-row-control-of-missing-id"] = (
+            [Table(Entry("a"), Entry("c", RowTag.Control("zz", Reason)))],
+            Recorded,
+            "対照の札が照らす zz は同じ表のほかの Id でない"
+        ),
+        ["new-row-control-of-itself"] = (
+            [Table(Entry("a"), Entry("c", RowTag.Control("c", Reason)))],
+            Recorded,
+            "対照の札が照らす c は同じ表のほかの Id でない"
+        ),
+        ["new-row-control-of-other-table-id"] = (
+            [
+                Table(Entry("a"), Entry("c", RowTag.Control("x", Reason))),
+                new BaselineTable("u", [Entry("x")]),
+            ],
+            new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+            {
+                ["t"] = ["a"],
+                ["u"] = ["x"],
+            },
+            "対照の札が照らす x は同じ表のほかの Id でない"
+        ),
+        ["new-row-control-of-on-other-kind"] = (
+            [
+                Table(
+                    Entry("a"),
+                    Entry(
+                        "c",
+                        RowTag.Reason(RowTagKind.NewFeature, Reason) with
+                        {
+                            ControlOf = "a",
+                        }
+                    )
+                ),
+            ],
+            Recorded,
+            "照らす行（ControlOf）を持てるのは対照の札だけ"
         ),
         ["new-row-without-tag"] = (
             [Table(Entry("a"), Entry("b"), Entry("c"))],
@@ -71,7 +114,7 @@ public sealed class ScenarioRowBaselineTests
                 ),
             ],
             Recorded,
-            null
+            "写しに無い行の札にレビューの指摘（ReviewFinding）は使えない"
         ),
         ["new-row-review-finding-without-record-number"] = (
             [
@@ -104,7 +147,7 @@ public sealed class ScenarioRowBaselineTests
                 ),
             ],
             Recorded,
-            null
+            "写しに無い行の札にレビューの指摘（ReviewFinding）は使えない"
         ),
         ["new-row-review-finding-with-digits-only-number"] = (
             [
@@ -134,6 +177,23 @@ public sealed class ScenarioRowBaselineTests
             ],
             Recorded,
             "レビューの指摘の札の理由が「指摘の番号（記録）：軸を水準で交差させない理由」の形でない"
+        ),
+        // 写しにある古い行のレビューの指摘の札は対象の外（緑のまま）
+        ["old-row-with-review-finding-stays"] = (
+            [
+                Table(
+                    Entry(
+                        "a",
+                        RowTag.Reason(
+                            RowTagKind.ReviewFinding,
+                            "PB1（review-measure3 v4）：写しにある古い行の札（自己検査）"
+                        )
+                    ),
+                    Entry("b")
+                ),
+            ],
+            Recorded,
+            null
         ),
         ["new-row-unknown-ledger-id"] = (
             [Table(Entry("a"), Entry("c", RowTag.Ledger("missing")))],

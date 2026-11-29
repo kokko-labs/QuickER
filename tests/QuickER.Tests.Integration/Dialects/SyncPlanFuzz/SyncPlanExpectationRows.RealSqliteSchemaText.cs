@@ -25,9 +25,6 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// </remarks>
 internal static partial class SyncPlanExpectationRows
 {
-    /// <summary>4 回目の効果測定の記録の名前（札の理由に書く）</summary>
-    private const string Measure4Record = "review-measure4";
-
     /// <summary>表 F・G の DB：変える表 t（id・b・note と 1 行）と、同じ DB の別の表 keep_rows（1 行）</summary>
     private const string SchemaTextBaseSql =
         "CREATE TABLE \"t\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"b\" TEXT NULL, \"note\" TEXT NULL);"
@@ -168,12 +165,7 @@ internal static partial class SyncPlanExpectationRows
                             }
                         });
                     })
-                    .Tagged(
-                        SchemaTextFinding(
-                            "4XS1",
-                            "高・台帳の対象外の領域（SQLite の取込と同期の原文）・軸の組（物の種類 × 後ろの文）は表の因子で交差"
-                        )
-                    );
+                    .Tagged(SchemaTextLedger());
             }
         }
     }
@@ -269,19 +261,14 @@ internal static partial class SyncPlanExpectationRows
                             }
                         })
                 )
-                .Tagged(
-                    SchemaTextFinding(
-                        "4XS1",
-                        "対照・正規の原文を断らない側（セミコロン・コメント・END の語・行コメントで終わる原文）は表の因子で交差"
-                    )
-                );
+                .Tagged(SchemaTextLedger());
         }
     }
 
-    /// <summary>4 回目の効果測定の SQLite の取込と同期の原文の指摘の札（SQLite だけ）</summary>
-    private static RowTag SchemaTextFinding(string finding, string what) =>
+    /// <summary>4 回目の効果測定の SQLite の取込と同期の原文の指摘（4XS1）を直した行の台帳の札（SQLite だけ）</summary>
+    private static RowTag SchemaTextLedger() =>
         RowTag
-            .Reason(RowTagKind.ReviewFinding, $"{finding}（{Measure4Record} v7）：{what}")
+            .Ledger("4xs1")
             .Except(DialectNames.SqlServer, SchemaTextOnly)
             .Except(DialectNames.PostgreSql, SchemaTextOnly)
             .Except(DialectNames.MySql, SchemaTextOnly)
