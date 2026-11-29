@@ -8,18 +8,58 @@ QuickER が生成する C# コードの構成と、その使い方をまとめ�
 
 ## 目次
 
-節は 6 つの群に分かれます。
-最初の群（基本）は通読を想定しています。
-生成したコードを使うために知っておくことが、この範囲に収まります。
-残りの群は必要な節だけを読んでください。
+最初の「基本」は通読を想定しています。
+生成したコードを使うために知っておくことは、この範囲に収まります。
+残りの節は必要なものだけを読んでください。
 値オブジェクトと、機能を足すオプション・出力の形を変えるオプションは、どれも既定では出力しないため、使わないオプションの節は読み飛ばせます。
 
-- **基本（通読）**：[生成されるもの](#生成されるもの) / [EditModel の保存ワークフロー](#editmodel-の保存ワークフロー) / [QuickER 版 Repository](#quicker-版-repository) / [クエリ](#クエリ式木--sql-変換) / [グラフ取得](#グラフ取得includegraph) / [グラフ保存](#グラフ保存親子まとめて-1-回で保存) / [Save フック](#save-フックisavehook) / [生 SQL の逃げ道](#生-sql-の逃げ道) / [重複の事前チェック](#重複の事前チェックcheckuniquenessasync) / [EF Core モード](#ef-core-モードgenerateefcorerepositories) / [テスト用インメモリ Repository](#テスト用インメモリ-repositorygenerateinmemoryrepositories)
-- **列の種類ごとの扱い**：[DB が値を作る列の比較](#db-が値を作る列の比較) / [rowversion 列と楽観排他](#rowversion-列と楽観排他) / [計算列・生成列](#計算列生成列) / [DB が採番する列](#db-が採番する列)
-- **型と拡張**：[値オブジェクト](#値オブジェクトgeneratevalueobjects) / [partial 拡張点](#partial-拡張点) / [生成される基底クラスの拡張](#生成される基底クラスの拡張)
-- **機能を足すオプション**：[無制限バイナリ列の除外](#無制限バイナリ列の除外excludeunboundedbinarycolumns) / [マルチターゲット Repository](#マルチターゲット-repositorysqlserver--sqlite) / [双方向同期の支援](#双方向同期の支援--generate-sync-support) / [リモート対応インターフェイス](#リモート対応インターフェイス--generate-remote-contracts) / [リモートサービス](#リモートサービス--generate-remote-services)
-- **出力の形を変えるオプション**：[ランタイムパッケージ参照モード](#ランタイムパッケージ参照モード--use-runtime-packages) / [層別フォルダ出力](#層別フォルダ出力--layered-output) / [生成コードのサブフォルダ](#生成コードのサブフォルダ--code-subdir) / [API リファレンス](#api-リファレンスgmd)
-- **再生成と共存**：[生成ファイルのヘッダー](#生成ファイルのヘッダー) / [既存コードベースとの共存](#既存コードベースとの共存) / [ライセンス注記](#ライセンス注記)
+**基本（通読）**
+
+1. [生成されるもの](#生成されるもの)
+2. [EditModel の保存ワークフロー](#editmodel-の保存ワークフロー)
+3. [QuickER 版 Repository](#quicker-版-repository)
+4. [クエリ（式木 → SQL 変換）](#クエリ式木--sql-変換)
+5. [グラフ取得（`IncludeGraph`）](#グラフ取得includegraph)
+6. [グラフ保存（親子まとめて 1 回で保存）](#グラフ保存親子まとめて-1-回で保存)
+7. [Save フック（`ISaveHook`）](#save-フックisavehook)
+8. [生 SQL の逃げ道](#生-sql-の逃げ道)
+9. [重複の事前チェック（`CheckUniquenessAsync`）](#重複の事前チェックcheckuniquenessasync)
+10. [EF Core モード（`GenerateEfCoreRepositories`）](#ef-core-モードgenerateefcorerepositories)
+11. [テスト用インメモリ Repository（`GenerateInMemoryRepositories`）](#テスト用インメモリ-repositorygenerateinmemoryrepositories)
+
+**列の種類ごとの扱い**
+
+- [DB が値を作る列の比較](#db-が値を作る列の比較)
+- [rowversion 列と楽観排他](#rowversion-列と楽観排他)
+- [計算列・生成列](#計算列生成列)
+- [DB が採番する列](#db-が採番する列)
+
+**型と拡張**
+
+- [値オブジェクト（`GenerateValueObjects`）](#値オブジェクトgeneratevalueobjects)
+- [partial 拡張点](#partial-拡張点)
+- [生成される基底クラスの拡張](#生成される基底クラスの拡張)
+
+**機能を足すオプション**
+
+- [無制限バイナリ列の除外（`ExcludeUnboundedBinaryColumns`）](#無制限バイナリ列の除外excludeunboundedbinarycolumns)
+- [マルチターゲット Repository（sqlserver + sqlite）](#マルチターゲット-repositorysqlserver--sqlite)
+- [双方向同期の支援（`--generate-sync-support`）](#双方向同期の支援--generate-sync-support)
+- [リモート対応インターフェイス（`--generate-remote-contracts`）](#リモート対応インターフェイス--generate-remote-contracts)
+- [リモートサービス（`--generate-remote-services`）](#リモートサービス--generate-remote-services)
+
+**出力の形を変えるオプション**
+
+- [ランタイムパッケージ参照モード（`--use-runtime-packages`）](#ランタイムパッケージ参照モード--use-runtime-packages)
+- [層別フォルダ出力（`--layered-output`）](#層別フォルダ出力--layered-output)
+- [生成コードのサブフォルダ（`--code-subdir`）](#生成コードのサブフォルダ--code-subdir)
+- [API リファレンス（`.g.md`）](#api-リファレンスgmd)
+
+**再生成と共存**
+
+- [生成ファイルのヘッダー](#生成ファイルのヘッダー)
+- [既存コードベースとの共存](#既存コードベースとの共存)
+- [ライセンス注記](#ライセンス注記)
 
 ## 生成されるもの
 
@@ -46,9 +86,9 @@ flowchart LR
   rt -.->|固定コード| ef
 ```
 
-> **前提**: Repository の生成は単一主キー・アプリ側採番が対象です（複合キー・DB 自動採番のテーブルは Entity / EditModel のみ利用できます）。
+> **前提**：Repository の生成は単一主キー・アプリ側採番が対象です（複合キー・DB 自動採番のテーブルは Entity / EditModel のみ利用できます）。
 
-> **対象フレームワーク**: 生成コードは .NET 10 で開発・検証しています。
+> **対象フレームワーク**：生成コードは .NET 10 で開発・検証しています。
 > 現状は .NET 8 でもビルドできますが、保証はしません。
 > ランタイム NuGet パッケージは `net10.0` 単独のため、パッケージ参照モードは .NET 10 が必要です。
 
@@ -77,7 +117,7 @@ Mapper は確定値を Entity から直接コピーし、`BindingXxx` はその�
 | リモートのエンドポイントの名前（エンティティのクラス名から `Entity` を外したもの）が大文字小文字だけ違う | `order_item` と `orderitem`（`OrderItem` と `Orderitem`） | リモートサービスを生成するかどうかに依らず止まる |
 | それ以外の生成型名が大文字小文字だけ違う | 2 つのテーブルの列 `user_id` と `userid`（`UserIdValue` と `UseridValue`） | 警告で知らせる。生成物はこのままで動き、綴りをそろえると警告は出なくなる |
 
-判定は、オプションと出力の形に依らず、生成し得るすべての名前で行うので、オプションを有効にしても、それまで生成できていた図は壊れません。
+判定はオプションと出力の形に依らず、生成し得るすべての名前で行うので、オプションを有効にしても、それまで生成できていた図は壊れません。
 その代わり、使っている構成ではぶつからない組でも断ります。
 
 型名は C# と同じく大文字小文字を区別して比べます。
@@ -90,7 +130,7 @@ Mapper は確定値を Entity から直接コピーし、`BindingXxx` はその�
 1 つのテーブルの 2 つの列が同じプロパティ名を作るとき（`user-id`・`user_id`・`USER_ID` はどれも `UserId`）は、生成がテーブルと列を名指しするエラーで止まります。
 
 1 つのエンティティの 2 つのメンバー名が大文字小文字だけ違うときも止まります。
-比べるメンバーは、列のプロパティ・ナビゲーションプロパティと、どのエンティティも受け継ぐ `RowState`・`IsAdded`・`IsUpdated`・`IsRemoved`・`HasChanges`・`DisplayName` です。
+比べるメンバーは列のプロパティ・ナビゲーションプロパティと、どのエンティティも受け継ぐ `RowState`・`IsAdded`・`IsUpdated`・`IsRemoved`・`HasChanges`・`DisplayName` です。
 たとえば、1 つのテーブルの列 `user_id` と `userid` は `UserId` と `Userid` を作り、列 `isadded` は `IsAdded` と並ぶ `Isadded` を、列 `orderlines` は子テーブル `order_lines` へのナビゲーション `OrderLines` と並ぶ `Orderlines` を作ります。
 このコードはコンパイルできますが、エンティティを読み書きする JSON（リモートサービスと SQL Server の `Include` の読み込み）がプロパティ名の大文字小文字を区別しないので、実行時に失敗します。
 判定はオプションに依らないので、リモートサービスを有効にしても、それまで生成できていた図は壊れません。
@@ -159,14 +199,14 @@ MySQL は値に時差を持たず、値はセッションの時間帯の時刻�
 `char(36)` は `Guid` へ写します（QuickER が MySQL へ `Guid` の列を書き出す表記で、ドライバはどちらも既定でこの列を `Guid` として返すため）。
 **UUID でない値を持つ `char(36)` の列は読めません**。
 MySqlConnector はその値を断り、MySql.Data は文字列で返すので、`Guid` のプロパティでは受けられません。
-そうした列は、図の型を `varchar(36)` などへ変えてください。
-`Guid` は小文字の 36 文字で書くので、列の大文字の UUID は、行を保存すると小文字になります。
+そうした列は図の型を `varchar(36)` などへ変えてください。
+`Guid` は小文字の 36 文字で書くので、列の大文字の UUID は行を保存すると小文字になります。
 
 PostgreSQL の配列列は **EditModel と値オブジェクトには載りません**。
 EditModel は 1 列＝1 テキスト入力の投影で配列を表す記法が無く、値オブジェクトにすると等値が参照比較になって同じ内容の配列が等しくならないためです。
 **配列の要素の長さも生成コードには載りません**（`varchar(20)[]` の 20 は要素の長さですが、`[MaxLength]` は配列では要素数の意味になるため、誤った検証を宣言しません）。
 該当する列は生成時の Info 診断で名指しします。
-**配列列を含む UNIQUE 制約は、EditModel の重複検証の対象から外れます**（検証は構成列を EditModel のプロパティとして読むため、載っていない列は読めません）。
+**配列列を含む UNIQUE 制約は EditModel の重複検証の対象から外れます**（検証は構成列を EditModel のプロパティとして読むため、載っていない列は読めません）。
 Repository の保存前チェックはこの制約にも効き、制約そのものもデータベースに存在します。
 外した制約も生成時の Info 診断で名指しします。
 エンティティのプロパティ・EF Core・インメモリ Repository・リモート転送では通常どおり扱えます。
@@ -176,7 +216,7 @@ SQLite の REAL アフィニティ（`REAL`・`FLOAT`・`DOUBLE` など、SQLite
 SQLite の `decimal` の列は精度とスケールを保つ `decimal` へ写りますが、SQLite は値を NUMERIC アフィニティで持ちます。
 有効桁がおよそ 15 桁を超える値は丸めて保存され、`decimal` の範囲の端に近い値は保存すると読み戻せません（[SQLite の decimal の列](database.ja.md#sqlite-の-decimal-の列)を参照）。
 
-PostgreSQL の `interval`・`cidr`・`inet` の C# 型は、ドライバ（Npgsql）が返す型です。
+PostgreSQL の `interval`・`cidr`・`inet` の C# 型はドライバ（Npgsql）が返す型です。
 いずれも文字列としては読めません。
 **`inet` の値を `IPAddress` で読むと、ネットマスク（`192.168.0.1/24` の `/24`）は落ちます**（Npgsql の既定の扱い）。
 **`inet` の列は EditModel と値オブジェクトには載りません**（EditModel は 1 列＝1 テキスト入力の投影で、`IPAddress` を入力から組み立てる経路を持たないため）。
@@ -184,7 +224,7 @@ PostgreSQL の `interval`・`cidr`・`inet` の C# 型は、ドライバ（Npgsq
 
 PostgreSQL の `date`・`timestamp`・`time with time zone`・`json`・`jsonb`・`xml` の列とその配列の列は、EF Core モードで列の型を宣言するので、EF Core で書けます（[EF Core モード](#ef-core-モードgenerateefcorerepositories)を参照）。
 
-**主キーの列は、図の NULL 許容の印に依らず NOT NULL として生成します**（生成する DDL も NOT NULL で作ります）。
+**主キーの列は図の NULL 許容の印に依らず NOT NULL として生成します**（生成する DDL も NOT NULL で作ります）。
 プロパティはほかの主キーと同じく NULL を許さない型になり、そう読んだ列は生成時の Info 診断で名指しします。
 図と生成コードを合わせるには、図の NULL 許容の印を外してください。
 
@@ -258,7 +298,7 @@ mapper.AcceptSaved(editModel, entity!);
 
 新規行は既存 Entity へ適用するのではなく組み立てます。
 `mapper.CreateEntity(editModel, includeRemoved: true)` を使い、コレクションごとなら `CreateEntities(collection, includeRemoved: true)` を使います。
-保存の後は、同じ EditModel と Entity（またはコレクションと Entity の並び）を `AcceptSaved` へ渡します。
+保存の後は同じ EditModel と Entity（またはコレクションと Entity の並び）を `AcceptSaved` へ渡します。
 
 ```csharp
 var newEntity = mapper.CreateEntity(newModel, includeRemoved: true);
@@ -273,7 +313,7 @@ mapper.AcceptSaved(editModels, entities);
 **`AcceptSaved` は、保存の結果を EditModel へ戻します。**
 Mapper が組み立てた Entity ごとに、保存の後の状態を見ます。
 
-- 保存で書いた行は、Entity の列の値を読み戻してから Unchanged にします。
+- 保存で書いた行は Entity の列の値を読み戻してから Unchanged にします。
   新しい版、DB が作った値のうち実装先が Entity へ書き戻したもの、Before フックが入れた値（キーなど）が戻ります。
   そのため次の保存は正しい行を正しい版で更新します。
   子コレクションは作り直さないので、画面の選択は残ります。
@@ -287,11 +327,11 @@ Mapper が組み立てた Entity ごとに、保存の後の状態を見ます�
   次の保存で、もう一度試します。
 - フックが飛ばした子の削除は、削除待ちのまま残ります。
   `Remove()` した行は削除の追跡に、`MarkRemoved()` した行はコレクションに残ります。
-- 削除した行の後始末は、[行の削除](#行の削除-remove-と-markremoved)のとおりです。
+- 削除した行の後始末は[行の削除](#行の削除-remove-と-markremoved)のとおりです。
   削除したルートは `Removed` のまま残ります。
   削除した単一のカスケード子も同じです。
 
-EditModel 自身の `AcceptChanges()` は、保存を見ずに EditModel を受け入れます。
+EditModel 自身の `AcceptChanges()` は保存を見ずに EditModel を受け入れます。
 フックが飛ばした行も含めてすべての行を Unchanged にし、何も読み戻しません。
 保存の後は `AcceptSaved` を使ってください。
 
@@ -306,7 +346,7 @@ EditModel 自身の `AcceptChanges()` は、保存を見ずに EditModel を受�
 `includeRemoved` に既定値はなく、必須引数です。
 保存用のグラフを作るのか（`true`）表示用なのか（`false`）を、呼び出しごとに明示します。
 `false` は表示用途（帳票・プレビュー）のものです。
-削除追跡中の行が結果に入らないため、そのまま保存すると削除が乗らず、ユーザーが消したはずの行が黙って残ります。
+削除追跡中の行が結果に入らないため、そのまま保存すると削除が乗らず、ユーザーが消したはずの行が気づかないうちに残ります。
 
 ### 行の削除: `Remove()` と `MarkRemoved()`
 
@@ -323,7 +363,7 @@ EditModel 自身の `AcceptChanges()` は、保存を見ずに EditModel を受�
 
 `Clear()` だけは例外で、これは「削除」ではなく「表示の全消し」です。
 **保留中の削除も一緒に消えます**（先の `Remove()` で退避された行は保存へ届かなくなります）。
-追跡リストだけを捨てる実装のほうが危険で、退避された行が `Removed` のまま取り消す手段を失い、そのインスタンスを後から戻すと黙って削除対象がコレクションへ入ります。
+追跡リストだけを捨てる実装のほうが危険で、退避された行が `Removed` のまま取り消す手段を失い、そのインスタンスを後から戻すと気づかないうちに削除対象がコレクションへ入ります。
 全行を削除したいときは、`Clear()` ではなく 1 行ずつ削除・マークしてください。
 
 削除される行が持ち込むのはキーだけです。
@@ -334,14 +374,14 @@ Mapper の変換も同じ規則で、削除行の未入力の非キー列は必�
 
 保存が確定して `mapper.AcceptSaved` か `AcceptChanges()` を呼んだあとの後始末は自動です。
 
-- `Remove()` で退避されていた行は、追跡リストから解放されて部分木ごと Added に戻ります。
+- `Remove()` で退避されていた行は追跡リストから解放されて部分木ごと Added に戻ります。
   行の実体はカスケード子孫ごと消えたので、同じインスタンスを戻せばグラフ全体が新しい行の挿入になります。
-- `MarkRemoved()` でコレクションに残していた行は、コレクションから外れます。
+- `MarkRemoved()` でコレクションに残していた行はコレクションから外れます。
   削除済みの行を通常行として画面に復活させないためです。
   外れた行は `Removed` のままで、次の保存の削除対象にもなりません。
 
 単一のカスケード子だけは外す先がありません。
-`MarkRemoved()` した単一子は、受理後も `Removed` のままナビゲーションプロパティに残ります。
+`MarkRemoved()` した単一子は受理後も `Removed` のままナビゲーションプロパティに残ります。
 保存が確定したら、アプリ側で null を代入してください。
 放置すると、次の保存が同じ行の削除を再び試みます。
 
@@ -349,7 +389,7 @@ Mapper の変換も同じ規則で、削除行の未入力の非キー列は必�
 保存先に削除する行が無いので、Mapper はその行を Entity のグラフに入れません。
 キーが未入力でもかまいません。
 保存を受け入れると、その行はコレクションから外れます。
-この形の単一のカスケード子は、上と同じく `Removed` のままナビゲーションに残ります。
+この形の単一のカスケード子は上と同じく `Removed` のままナビゲーションに残ります。
 行なし削除は QuickER 版 Repository では黙認、EF Core のグラフ保存では例外という既知の非対称があるため、null にしておくのが安全です。
 
 ## QuickER 版 Repository
@@ -373,7 +413,7 @@ var customers = provider.GetRequiredService<ICustomerRepository>();
 ### 接続とスキーマの立ち上げ
 
 接続を開くのは生成された `SqlConnectionFactory` で、**SQLite では外部キー強制を既定で有効**にします。
-SQLite が外部キーを検査するのは接続側が要求したときだけなので、これがないと生成 DDL の外部キーが黙って無効になります（親のない子行が入り、親を消しても子が残る）。
+SQLite が外部キーを検査するのは接続側が要求したときだけなので、これがないと生成 DDL の外部キーが気づかないうちに無効になります（親のない子行が入り、親を消しても子が残る）。
 スキーマが制約を宣言している以上、強制されるのが既定として正しいという判断です。
 接続文字列の `Foreign Keys` 指定はそのまま尊重するので、`Foreign Keys=False` を明示すればプロバイダ本来の挙動に戻せます。
 
@@ -391,7 +431,7 @@ await SqliteSchemaBootstrap.ApplyDdlAsync(connectionString, ddl, TimeSpan.FromMi
 これは開発・テスト・サンプル向けのブートストラップであり、スキーマ管理ではありません。
 バージョンも既存の状態もロールバックも知らないため、使い捨てでない DB にはマイグレーションツールを使ってください（EF Core モードが既存スキーマへの接続専用で、Migrations を範囲外としているのと同じ線引きです）。
 
-SQLite のファクトリは、接続を開くたびに（プールから戻った接続も含めて）SQLite の busy timeout を接続文字列の `Default Timeout`（指定しなければ 30 秒）に合わせます。
+SQLite のファクトリは接続を開くたびに（プールから戻った接続も含めて）SQLite の busy timeout を接続文字列の `Default Timeout`（指定しなければ 30 秒）に合わせます。
 別の接続がデータベースをロックしているとき、文はすぐに失敗せず、ロックが解けるのを待ちます。
 プロバイダ自身がロックで待ってやり直すのは各文の最初の step だけです。
 2 回目以降の step で確定する書き込み（トランザクションの外で `QueryBySqlAsync` / `QueryProjectionBySqlAsync` / `ExecuteScalarSqlAsync` / `ExecuteSqlAsync` へ渡した `RETURNING` つきの `INSERT`・`UPDATE`・`DELETE` など）は、これが無いと、別の接続が読んでいるだけで「database is locked」で失敗します。
@@ -403,7 +443,7 @@ SQLite のファクトリは、接続を開くたびに（プールから戻っ�
   取り消した呼び出しが戻るのは、ロックが解けたときか上限に達したときです。
 - 待つのは、生成された `SqlConnectionFactory` が開いた接続だけです。
   自前の `ISqlConnectionFactory` を渡したリポジトリでは、そのファクトリが busy timeout を当てない限り待ちません。
-  EF Core 版 Repository は、インターセプターで同じように待ちます（[EF Core モード](#ef-core-モードgenerateefcorerepositories)を参照）。
+  EF Core 版 Repository はインターセプターで同じように待ちます（[EF Core モード](#ef-core-モードgenerateefcorerepositories)を参照）。
 - 接続文字列には busy timeout のキーワードがありません。
   別の値にしたいときは、開いた接続で `PRAGMA busy_timeout` を実行してください。
   後から設定した値がその接続を次に開くまでファクトリの値に代わります。
@@ -425,7 +465,7 @@ await customers.BulkInsertAsync(manyCustomers);   // 一括挿入
 空コレクションは接続を開かずに 0 を返し、呼び出し時点でキャンセル済みのトークンは何も書き込む前に例外になります。
 各行は、その行が持つ外部キーのとおりに書き込まれ、エンティティのナビゲーションは読みも書き換えもしません。
 同じバッチの別の行をナビゲーションで指す行も自分の外部キーのまま保存され、呼び出し側のエンティティのナビゲーションと外部キーは呼び出す前のまま残ります。
-QuickER 版 Repository は渡した順に挿入するため、自己参照の親は、それを参照する行より先に渡してください。
+QuickER 版 Repository は渡した順に挿入するため、自己参照の親はそれを参照する行より先に渡してください。
 EF Core は依存の順に文を並べ替え、インメモリ Repository は外部キーを検査しないため、親を先に渡す順がすべての実装先で通る順です。
 
 SQL Server では `SqlBulkCopy` 経由になりますが、`CheckConstraints` を常時付けています。
@@ -464,11 +504,11 @@ SQL Server では `x.Code.Length` が末尾の空白を数えない `LEN` にな
 QuickER 版とインメモリ版は、セレクタが参照する列を取得してから、セレクタを C# で評価します。
 どの実装先でも同じ結果が要るときは、こうした計算をセレクタに書かず、取得した値の側で行ってください。
 
-同じナビゲーションを重ねて指定した `Include` / `ThenInclude` は、1 本のノードへマージされます。
+同じナビゲーションを重ねて指定した `Include` / `ThenInclude` は 1 本のノードへマージされます。
 そのため EF Core と同じ分岐イディオムで、`Orders` の下に複数の枝を書けます（`Include(c => c.Orders).ThenInclude(o => o.OrderLines)` に続けて `Include(c => c.Orders).ThenInclude(o => o.Customer)` と書く形）。
 QuickER 版 Repository とインメモリ版は、読み込んだ行どうしを自動ではつなぎません。
-そのため、各注文の `Customer` のような親への参照は、`Include` したときだけ埋まります。
-上の 2 本目の枝が、その参照を埋めます。
+そのため、各注文の `Customer` のような親への参照は `Include` したときだけ埋まります。
+上の 2 本目の枝がその参照を埋めます。
 EF Core 版は追跡しないクエリで問い合わせ、読み込んだ行を EF Core 自身がつなぎます。
 そのため各注文の `Customer` は最初から埋まっていて、この枝は要りません。
 EF Core 版でこの枝を書くと、クエリの実行時に EF Core が循環として `InvalidOperationException`（"results in a cycle"）で断ります。
@@ -484,13 +524,13 @@ NULL 許容の `bool` の列を素の条件に書く形（`x.IsShipped != null &
 `&&` と `||` は C# と同じく左辺で結果が決まればそこで止まるため、`filter == null || x.Name == filter` は `filter` が null のとき何も絞りません。
 射影（Select）・GroupBy・Join・算術式は未対応で、実行時例外になります（生 SQL か EF Core で回避してください）。
 
-**ナビゲーションプロパティは、述語にも並び替えキーにも書けません。**
+**ナビゲーションプロパティは述語にも並び替えキーにも書けません。**
 `Where(o => o.Customer == null)` は `NotSupportedException` になります。
 ナビゲーションは自分の列を持たないため、外部キー列で絞ってください（`Where(o => o.CustomerId == null)`）。
 インメモリも同じく断ります（保存している行はナビゲーションを持たず、評価できないため）。
 EF Core はこの述語を独自の結合へ翻訳するので、この制限はありません。
 
-**`Skip` と `Take` は、`CountAsync` と `AnyAsync` にも取得と同じ意味で効きます。**
+**`Skip` と `Take` は `CountAsync` と `AnyAsync` にも取得と同じ意味で効きます。**
 `CountAsync` は同じクエリで `ToListAsync` が読む行の数を、`AnyAsync` は 1 行でも読むかを返します。
 `Skip` か `Take` のあるクエリでは `ExecuteDeleteAsync` を使えません。
 一括削除は条件に合う行をすべて消すので、文を 1 つも流す前に `NotSupportedException` で断ります。
@@ -500,7 +540,7 @@ EF Core はこの述語を独自の結合へ翻訳するので、この制限は
 **`ExecuteDeleteAsync` は、条件に合う行を消します。**
 `cascadeDelete: true` では、カスケードに沿って子孫を先に消し、戻り値は消した行の数（条件に合う行と、その子孫を合わせた数）です。
 循環するカスケードは文を 1 つも流す前に `NotSupportedException` で断ります。
-カスケードで辿る表は、どれも 1 列の主キーを持つ必要があります。
+カスケードで辿る表はどれも 1 列の主キーを持つ必要があります。
 複合主キーの子の表や主キーの無い子の表があると、カスケードの削除はどの実装先でも `InvalidOperationException` で失敗します（`cascadeDelete` のグラフ保存は、こうした子も扱えます）。
 条件にナビゲーションを書ける EF Core では、条件に合う行のキーを先に読み、そのキーで消すので、`o => o.OrderLines.Any()` のような条件でも、条件に合う行が子孫と一緒に消えます（子孫が消えた後で条件を評価し直しません）。
 
@@ -519,7 +559,7 @@ EF Core はこの述語を独自の結合へ翻訳するので、この制限は
 | `!list.Contains(col)`（null 要素あり） | `(col NOT IN (@p0) AND col IS NOT NULL)` |
 | `!list.Contains(col)`（null 要素なし） | `(col NOT IN (@p0, @p1) OR col IS NULL)` |
 
-補償する理由は、素の比較（`col <> @p` や `a = b`）が NULL の行を UNKNOWN で落とすのに対し、C# も EF Core も「NULL は非 null 値と等しくない」「両側 NULL は等しい」と読むためです。
+補償する理由は素の比較（`col <> @p` や `a = b`）が NULL の行を UNKNOWN で落とすのに対し、C# も EF Core も「NULL は非 null 値と等しくない」「両側 NULL は等しい」と読むためです。
 null をそのままパラメータとして束縛すると `col = @p` になり、SQL の 3 値論理では全行が偽になります。
 列の NULL 許容性は式木から確実には判定できないため、列の側は無条件に補償します（非 NULL 列では、追加した選言が成立しないだけで意味は変わりません）。
 
@@ -529,7 +569,7 @@ null をそのままパラメータとして束縛すると `col = @p` になり
 
 IN 検索には、表に収まらない場合がいくつかあります。
 
-- コレクションに混ざった null は、要素としてパラメータ化せず、列への `IS NULL` テストへ畳みます。
+- コレクションに混ざった null は要素としてパラメータ化せず、列への `IS NULL` テストへ畳みます。
   SQL の `IN` はどの値も `NULL` とは一致しないため、そのまま束縛しても列が `NULL` の行には決して当たらないのに対し、C# も EF Core も「リストに null が入っていれば列が null の行は一致」と読むためです。
 - null 要素を含まないリストの `IN` は、素の `col IN (...)` のままです。
   その否定だけを補償するのは、`!=` の列側とまったく同じ理由によります。
@@ -542,18 +582,18 @@ IN 検索には、表に収まらない場合がいくつかあります。
 `!(a == b)` / `!(a != b)` には、反対の演算子を直接書いたときとまったく同じ補償が掛かります。
 リストの `Contains` の否定も同様に、IN 句の組み立て側へ畳み込んで上記の `NOT IN` 形を出します。
 否定の否定は打ち消し合い、`!(!(a != b))` は補償を保ったまま `a != b` として翻訳されます（三重以上も同じように畳み込まれます）。
-等値と IN 以外の否定は、`NOT (...)` になります。
+等値と IN 以外の否定は `NOT (...)` になります。
 列どうしの部分一致の否定（`!x.Name.Contains(x.Other)`）もその 1 つで、`NOT (... LIKE ...)` になり、どちらかの列が `NULL` の行は一致にも否定にも当たりません（C# はその行で例外になるので、`!= null` で外します）。
 
 `object` を受ける `col.Equals(value)` は、値の実行時の型が列の型と違うと C# では偽です（`int` の列の `x.Id.Equals(10L)`）。
 そのため、どの行にも一致しない条件へ翻訳し、その否定は全行に一致する条件へ翻訳します。
 
-> **既知の割り切り**: NULL の補償は演算子にだけ掛かります。
+> **既知の割り切り**：NULL の補償は演算子にだけ掛かります。
 > `x.Amount.Equals(null)`（`null` を持つ変数の `Equals` も）は普通のパラメータとして束縛され、どの行にも一致しません。
 > C# は列が `NULL` の行に一致します。
 > `x.Amount == null` と書きます。
 
-> **既知の割り切り**: 反転が効くのは `!` が比較に直接乗っている場合だけです。
+> **既知の割り切り**：反転が効くのは `!` が比較に直接乗っている場合だけです。
 > `!(a == b && c)` は De Morgan 展開されず、個別に補償された各項を `NOT (...)` で包んだ形になります。
 > `NOT (UNKNOWN)` は UNKNOWN のままなので、括弧の内側で `NULL` により UNKNOWN になった行は結果から落ち、C#（インメモリ）や EF Core とは割れます。
 > `NULL` があり得る場合は否定を比較側へ書いてください（`a != b || !c`）。
@@ -567,7 +607,7 @@ IN 検索には、表に収まらない場合がいくつかあります。
 NULL 許容列への順序比較（`<` `<=` `>` `>=`）の否定には「列が `NULL`」を OR し、`NOT qty < 10` は `(e.Qty == null || !(e.Qty < 10))` と生成されます。
 SQL の `NOT (qty < @p)` だけでは、`NULL` の行が UNKNOWN で落ちるためです。
 
-> **既知の割り切り**: 値オブジェクトの列で型付けしたパラメータには `null` を渡せます。
+> **既知の割り切り**：値オブジェクトの列で型付けしたパラメータには `null` を渡せます。
 > その `null` との順序比較を否定した場合は、まだ結果が割れます。
 > C# は比較を false、その否定を true と評価しますが、SQL は `col < NULL` を UNKNOWN として行を落とします。
 
@@ -609,10 +649,10 @@ QuickER は警告して、そのクエリを生成せずに飛ばします。
 `qty < 1.5` は 1 以下の行に一致し、`qty = 1.5` はどの行にも一致しません。
 整数を包む値オブジェクトの列は、値オブジェクトの `Create` が整数しか受け取らないため、このリテラルを受け付けません（QuickER は警告して、そのクエリを飛ばします）。
 
-> **既知の割り切り**: 手書きの LINQ は検査しません。
+> **既知の割り切り**：手書きの LINQ は検査しません。
 > `Query().Where(x => x.Tiny == 256)` は CS0652 の警告つきでコンパイルでき、C# と同じくどの行にも一致しません。
 
-> **既知の割り切り**: 値オブジェクトの列と比べるリテラルは、その値オブジェクトの `Create` に渡され、値オブジェクト自身の規則（最大長・桁数とスケール）が掛かります。
+> **既知の割り切り**：値オブジェクトの列と比べるリテラルは、その値オブジェクトの `Create` に渡され、値オブジェクト自身の規則（最大長・桁数とスケール）が掛かります。
 > 生成時に調べるのは整数リテラルの範囲だけで、これらの規則は調べないため、規則に反するリテラルは、生成されたメソッドを呼ぶたびに `ValueObjectValidationException` になります。
 > リテラルは列の定義に収めてください。
 
@@ -638,9 +678,9 @@ C# は `DateTime` を、実行する機械の時間帯で `DateTimeOffset` に�
 射影の結果型名は生成 namespace のクラスになるため、そこにある別の型と衝突してはいけません。
 QuickER は、生成されるクラス・インターフェイス（`OrderEntity`、`IOrderRepository`、`AmountValue` のような値オブジェクト）、ランタイムの型、生成コードが単純名で使うライブラリの型（`Task`・`Expression` など）と同じ名前を断ります。
 エラーはクエリと型の名前を示します。
-GUI のクエリ定義ダイアログと `set_query` も、保存前に同じ検査をします。
+GUI のクエリ定義ダイアログと `set_query` も保存前に同じ検査をします。
 
-> **既知の割り切り**: 値オブジェクトのクラス名（`CustomerIdValue` など）と同じ名前のパラメータは、生成される条件式の中でそのクラスを隠し、生成コードがコンパイルできなくなります。
+> **既知の割り切り**：値オブジェクトのクラス名（`CustomerIdValue` など）と同じ名前のパラメータは、生成される条件式の中でそのクラスを隠し、生成コードがコンパイルできなくなります。
 > クラス名は図と生成オプションから決まるため、パラメータ名の検査は対象にしていません。
 > パラメータ名は camelCase にしてください。
 
@@ -670,7 +710,7 @@ MySQL では、等値の比較も照合順序が決めます。
 MySQL の既定の照合順序は末尾の空白も比べるので、`a` と `a ` は別の値で、`a ` と末尾が全角の空白の `a　` は同じ値です。
 SQL Server も等値を列の照合順序で比べ、既定の照合順序では大文字小文字と、全角と半角を区別せず、末尾の空白を無視します。
 全角の空白は半角の空白と同じに扱われるので、末尾の全角の空白も無視され、`a`・`a `・`a　` は同じ値です。
-PostgreSQL と Oracle は、既定では等値を序数で比べます。
+PostgreSQL と Oracle は既定では等値を序数で比べます。
 
 `Query()` の述語の `string.IsNullOrEmpty` と `string.IsNullOrWhiteSpace` は `NULL` でも真になり、両 SQL エンジンで C# と同じ結果を返します。
 SQL Server の空の判定は `DATALENGTH` で行います（`= ''` は末尾の空白を無視するため、空白だけの値も空とみなしてしまいます）。
@@ -683,7 +723,7 @@ Unicode でない列（`char(n)`・`varchar(n)`）の文字列一致は、列の
 インメモリ実装は値を詰めずに持ち、そのまま比べるため、結果が食い違うことがあります。
 
 PostgreSQL の `char(n)` の列も値を詰めて返し、`=`・`IN`・ワイルドカードの無い `LIKE` は末尾の空白を無視します。
-そのため `x.Code == "a"` は、C# で読み戻すと `a` の後ろに空白が続く行に一致します。
+そのため `x.Code == "a"` は C# で読み戻すと `a` の後ろに空白が続く行に一致します。
 MySQL の `char(n)` の列は末尾の空白を落として返すので、`a ` と書いた値は `a` で戻ります。
 
 Oracle は空文字列を `NULL` として持ちます。
@@ -693,10 +733,10 @@ Oracle は空文字列を `NULL` として持ちます。
 `string.IsNullOrEmpty` は、読み戻した値へ C# で当てた答えと同じです。
 簡易 DSL の条件の文字列のリテラルは変数として生成するので、名前付きクエリは変数と同じに比べます。
 
-バイナリ（`byte[]`）の列の等値と `IN` は、バイトの列で比べます。
+バイナリ（`byte[]`）の列の等値と `IN` はバイトの列で比べます。
 インメモリ実装も同じで、配列の参照ではなく中身で比べます。
-SQL Server は、末尾の `0x00` だけが違う値を等しいとみなします（短い側を `0x00` で詰めてから比べるため）。
-固定長の列（`binary(n)`）は、値を `0x00` で `n` バイトに詰めて保存し、詰めたまま返します。
+SQL Server は末尾の `0x00` だけが違う値を等しいとみなします（短い側を `0x00` で詰めてから比べるため）。
+固定長の列（`binary(n)`）は値を `0x00` で `n` バイトに詰めて保存し、詰めたまま返します。
 SQL Server の QuickER 版 Repository は長さも比べるので、可変長の列では `0x01` と `0x0100` は別の値になり、読み戻した値へ C# で当てた答えと同じです。
 固定長の列とは、比べる値をその列へ保存したときの値に直してから、長さまで比べます。
 短い値は `0x00` で `n` バイトに詰め、超えた分が `0x00` だけの長い値は `n` バイトに切ります（`binary(4)` の列と比べる `0x01` と `0x0100000000` は、どちらも `0x01000000` を持つ行に一致します）。
@@ -704,81 +744,81 @@ SQL Server の QuickER 版 Repository は長さも比べるので、可変長の
 長さを宣言した可変長の列（`varbinary(n)`）も、超えた分が `0x00` だけの長い値は `n` バイトに切って保存するので、比べる値も同じく切ります（`varbinary(4)` の列と比べる `0x0100000000` は `0x01000000` を持つ行に一致します）。
 短い値はそのまま比べます。
 
-> **既知の割り切り**: SQL Server の EF Core 版 Repository は SQL Server の比べ方のままで、可変長の列では末尾の `0x00` だけが違う値を等しいとみなします（`value` が `0x01` のとき、`x.Data == value` は `0x0100` を持つ行にも一致します）。
+> **既知の割り切り**：SQL Server の EF Core 版 Repository は SQL Server の比べ方のままで、可変長の列では末尾の `0x00` だけが違う値を等しいとみなします（`value` が `0x01` のとき、`x.Data == value` は `0x0100` を持つ行にも一致します）。
 > 比較の SQL は EF Core が書き、QuickER はその形を変えられないためです。
 > 固定長の列との比較は、QuickER 版 Repository と同じ答えになります。
 
-> **既知の割り切り**: MySQL の EF Core 版 Repository は、`binary(n)` の列の値を `0x00` で詰めて保存しますが、比べる値は詰めずにバイトの列のまま比べます。
+> **既知の割り切り**：MySQL の EF Core 版 Repository は、`binary(n)` の列の値を `0x00` で詰めて保存しますが、比べる値は詰めずにバイトの列のまま比べます。
 > そのため、`binary(n)` の列へ書いた短い値は、書いた値では見つからず、詰めた値で見つかります（`binary(4)` の列へ書いた `0x01` は、`0x01000000` との比較でだけ一致します）。
 
-Oracle は、空文字列と同じく空のバイナリを `NULL` として持ちます。
+Oracle は空文字列と同じく空のバイナリを `NULL` として持ちます。
 空の `byte[]` との比較は `NULL` との比較になります：`x.Data != empty` はどの行にも一致せず、空の配列を含む `IN`・`NOT IN` のリストは `NULL` を含むリストと同じに振る舞います。
 
-`TimeSpan` の列の比較は、C# と同じく値の長さで比べます。
+`TimeSpan` の列の比較は C# と同じく値の長さで比べます。
 列の型が持てる値には範囲があります：SQL Server の `time` は 0〜24 時間未満、PostgreSQL の `time` は 0〜24 時間、MySQL の `time` は ±838:59:59 です（PostgreSQL の `interval` は負の値も 1 日以上の値も持ちます）。
 SQL Server の QuickER 版 Repository は、`time` の列と範囲の外の値（負の値と 1 日以上の値）の比較を、C# と同じ答えの条件に置き換えます。
 等値はどの行にも一致せず、`<>` は `NULL` の行を含む全行に一致し、`x.Clock < oneDay` は `NULL` でない全行に一致します。
-`IN` のリストの範囲の外の要素は、どの行にも一致しません。
+`IN` のリストの範囲の外の要素はどの行にも一致しません。
 PostgreSQL の EF Core 版 Repository は、クエリ（名前付きクエリ・`Query()` に書いた手書きの LINQ・`IN` のリストの要素）では、`time` の列を範囲の外の値とも C# と同じ答えで比べます。
 範囲の外の値は書き込みません：`InsertAsync`・`UpdateAsync`・`BulkInsertAsync`・グラフ保存は、日の部分を落として保存せずに、PostgreSQL の `22008: time out of range` で失敗します。
 
-> **既知の割り切り**: PostgreSQL の EF Core 版 Repository は、`cascadeDelete` なしの `ExecuteDeleteAsync` の条件と、`QuickErDbContext` へ書いた `ExecuteUpdate` の条件では、`time` の列の範囲の外の値を断ります（`22008: time out of range`）。
+> **既知の割り切り**：PostgreSQL の EF Core 版 Repository は、`cascadeDelete` なしの `ExecuteDeleteAsync` の条件と、`QuickErDbContext` へ書いた `ExecuteUpdate` の条件では、`time` の列の範囲の外の値を断ります（`22008: time out of range`）。
 > EF Core が 2 つのコマンドを同じに報告するので、そこでは値が列の型のまま送られるためです。
 > `cascadeDelete: true` の `ExecuteDeleteAsync` は、一致する行のキーを先にクエリで読むので、C# と同じ答えになります。
 
-> **既知の割り切り**: SQL Server の EF Core 版 Repository は、`time` の列と比べる範囲の外の `TimeSpan` を送れず、SqlClient が `OverflowException` で断ります。
+> **既知の割り切り**：SQL Server の EF Core 版 Repository は、`time` の列と比べる範囲の外の `TimeSpan` を送れず、SqlClient が `OverflowException` で断ります。
 > EF Core は値を列の型（`time`）で送り、SQL Server には `time` の列とそのまま比べられるほかの型が無いためです。
 
-> **既知の割り切り**: MySQL の EF Core 版 Repository は、`time` の列と比べる ±838:59:59 の外の値を、端の値（838:59:59）に丸めて比べます。
+> **既知の割り切り**：MySQL の EF Core 版 Repository は、`time` の列と比べる ±838:59:59 の外の値を、端の値（838:59:59）に丸めて比べます。
 > 例外にならずに C# と違う答えになるので、比べる値はその範囲に収めてください。
 
-> **既知の割り切り**: SQLite は `TimeSpan` を文字列（`hh:mm:ss.fffffff`、1 日以上は `d.hh:mm:ss`）で持ちます。
+> **既知の割り切り**：SQLite は `TimeSpan` を文字列（`hh:mm:ss.fffffff`、1 日以上は `d.hh:mm:ss`）で持ちます。
 > 等値と `IN` はどの値でも C# と同じ答えですが、順序比較（`<` など）と並び替えは文字列の順になり、0〜24 時間未満の値どうしでだけ C# と同じ答えになります。
 > EF Core 版 Repository は、`TimeSpan` の列の順序比較と並び替えを断ります（EF Core の SQLite プロバイダの制限）。
 
-`DateTimeOffset` の列の比較は、C# と同じく瞬間で比べます。
+`DateTimeOffset` の列の比較は C# と同じく瞬間で比べます。
 時差が違っても同じ瞬間を表す 2 つの値は等しく（`2024-01-01 12:00 +09:00` と `2024-01-01 03:00 +00:00` は等しい）、`<` は局所の時刻でなく瞬間の順で比べます。
 
-> **既知の割り切り**: SQLite は `DateTimeOffset` を文字列（`yyyy-MM-dd HH:mm:ss.FFFFFFF+hh:mm`）で持ち、文字列として比べます。
+> **既知の割り切り**：SQLite は `DateTimeOffset` を文字列（`yyyy-MM-dd HH:mm:ss.FFFFFFF+hh:mm`）で持ち、文字列として比べます。
 > 等値・`IN`・順序比較・並び替えは、時差の同じ値どうしでだけ C# と同じ答えになります。
 > 時差の違う値は文字列で比べるので、時差の違う同じ瞬間は等しくなりません。
 > EF Core 版 Repository は、`DateTimeOffset` の列の順序比較と並び替えを断ります（EF Core の SQLite プロバイダの制限）。
 
-> **既知の割り切り**: EF Core 版 Repository では、PostgreSQL の `timestamp with time zone`（`timestamptz`）の列は UTC（時差 0）の値だけを扱えます。
+> **既知の割り切り**：EF Core 版 Repository では、PostgreSQL の `timestamp with time zone`（`timestamptz`）の列は UTC（時差 0）の値だけを扱えます。
 > Npgsql は時差 0 でない `DateTimeOffset` の書き込みと、比べる値としての送信を `ArgumentException` で断るので、値は先に `ToUniversalTime()` で変換してください。
 > 読み戻した値の時差は 0 です。
 
-> **既知の割り切り**: PostgreSQL の `time with time zone`（`timetz`）の列は、日付を持たずに時刻と時差を持ちます。
+> **既知の割り切り**：PostgreSQL の `time with time zone`（`timetz`）の列は、日付を持たずに時刻と時差を持ちます。
 > PostgreSQL は 2 つの値を UTC の時刻で比べてから時差で比べるので、C# と違い、時差の違う同じ瞬間の 2 つの値は等しくなりません。
 > Npgsql は日付を書かず、読み戻した値の日付は 0001-01-02 になります。
 
-> **既知の割り切り**: 手書きの LINQ で `DateTimeOffset` の列を `DateTime` と比べる式（`Query().Where(x => x.At == dateTime)`）は、C# が `DateTime` を実行する機械の時間帯で変換するのでコンパイルできます。
+> **既知の割り切り**：手書きの LINQ で `DateTimeOffset` の列を `DateTime` と比べる式（`Query().Where(x => x.At == dateTime)`）は、C# が `DateTime` を実行する機械の時間帯で変換するのでコンパイルできます。
 > 簡易 DSL はこの比較を断りますが、QuickER は手書きの LINQ を検査しないので、`DateTimeOffset` を渡してください。
 
-浮動小数点の列の比較は、C# と同じく 2 進の浮動小数点の値で比べます。
+浮動小数点の列の比較は C# と同じく 2 進の浮動小数点の値で比べます。
 `float` の列を `double` の値と比べると、C# と同じく列の値を `double` へ広げて比べるので、`0.1f` を持つ行は `0.1` と等しくありません。
 整数の列を浮動小数点の値と比べると、C# と同じく列の値をその型へ変換して比べます：`float` は 2^24 を超える整数を丸め、`double` は 2^53 を超える整数を丸めます（16777217 を持つ行に `x.Qty == 16777216f` が一致します）。
 SQLite の QuickER 版 Repository は、この比較を EF Core 版 Repository と同じく `REAL` で行います（`CAST(col AS REAL)`）。
 `-0.0` と `0.0` は等しく、SQLite・MySQL・Oracle は `-0.0` を `0.0` で読み戻します。
 
-> **既知の割り切り**: QuickER は NaN と無限大を扱いません。
+> **既知の割り切り**：QuickER は NaN と無限大を扱いません。
 > SQL Server・MySQL と SQLite の EF Core 版 Repository は書き込みも比較もできず、PostgreSQL と Oracle は NaN を自分自身と等しく、どの値より大きいとみなします。
 
-> **既知の割り切り**: MySQL の `float` の列は、値を有効数字 6 桁に丸めて読み戻し（`16777216` は `16777200` で戻ります）、`float` の最大と最小の値を書けません。
+> **既知の割り切り**：MySQL の `float` の列は、値を有効数字 6 桁に丸めて読み戻し（`16777216` は `16777200` で戻ります）、`float` の最大と最小の値を書けません。
 > 等値と `IN` は、`0.1` のように単精度で丸まる値と一致しません（リテラルでもパラメータでも同じです）。
 > こうした列は範囲（`<`・`>`）で比べるか、`double` の列を使ってください。
 
-> **既知の割り切り**: MySQL の EF Core 版 Repository は、整数の列と浮動小数点の値を、列を丸めずに比べます（C# は `float` なら 2^24、`double` なら 2^53 を超える整数を丸めます）。
+> **既知の割り切り**：MySQL の EF Core 版 Repository は、整数の列と浮動小数点の値を、列を丸めずに比べます（C# は `float` なら 2^24、`double` なら 2^53 を超える整数を丸めます）。
 
-> **既知の割り切り**: Oracle の `FLOAT`（`NUMBER` 系）の列の値は、EF Core 版 Repository が `decimal` を通して書くので、有効数字 15 桁に丸まり、非正規化数は 0 になり、`decimal` の範囲の外の値は書けません。
+> **既知の割り切り**：Oracle の `FLOAT`（`NUMBER` 系）の列の値は、EF Core 版 Repository が `decimal` を通して書くので、有効数字 15 桁に丸まり、非正規化数は 0 になり、`decimal` の範囲の外の値は書けません。
 > 2 進の値のまま持つには `BINARY_DOUBLE` を使ってください。
 
-> **既知の割り切り**: SQLite には単精度の型が無いので、手書きの LINQ で整数の列を `float` と比べる式は、C# と違って列を丸めません。
+> **既知の割り切り**：SQLite には単精度の型が無いので、手書きの LINQ で整数の列を `float` と比べる式は、C# と違って列を丸めません。
 > SQLite では型トークン `float32` も `double` なので、名前付きクエリはこの比較を作りません。
 
 日付部品（`Year`・`Month` など）へ変換されるのは、読み出し元が `DateTime` / `DateOnly` / `DateTimeOffset`（いずれも nullable を含む）の列である場合だけです。
 同名のプロパティを別の型に持たせても、日付部品とは見なしません（値オブジェクトへ partial で足した場合など）。
-黙って `YEAR([col])` になる代わりに、`NotSupportedException` で失敗します。
+気づかないうちに `YEAR([col])` になる代わりに、`NotSupportedException` で失敗します。
 `DateTimeOffset` の列の日付部品は、C# と同じく値が持つ時差のまま取り出します（`2024-01-01 05:00 +09:00` は 2024 年・5 時）。
 
 SQL Server の QuickER 版 Repository と EF Core 版 Repository は、比べる値が列の型にそのまま入るときだけ、値を列の型で束縛します。
@@ -788,12 +828,12 @@ SQL Server の QuickER 版 Repository と EF Core 版 Repository は、比べる
 `datetime` の列は 1/300 秒の刻みで値を持ち、1 の位が 0・3・7 の整数のミリ秒（`.000`・`.003`・`.007`）で読み戻し、C# は読み戻した値で比べます。
 `datetime` の列が読み戻せない値（`.004`・1 ミリ秒より細かい値・1753-01-01 から 9999-12-31 23:59:59.997 の外の値）は、その値以下で最後の読み戻す値の 1 ミリ秒後へ置き直して `datetime2` で送ります。
 互換レベル 130 以上の SQL Server は、`datetime` の列と `datetime2` の値を正確な刻み（`.0033333`）で比べるので、置き直さないと、読み戻す値と刻みの間の値（`.0031` など）が C# と違う答えになります。
-置き直した値は、どの互換レベルでも C# と同じ答えになります。
+置き直した値はどの互換レベルでも C# と同じ答えになります。
 EF Core 版 Repository では、クエリのすべてのパラメータ（名前付きクエリ・手書きの LINQ の `Query()`・IN のリストの要素・`Contains` のパターン）と、`ExecuteDeleteAsync` の条件が対象です（[EF Core モード](#ef-core-モードgenerateefcorerepositories)を参照）。
 PostgreSQL の EF Core 版 Repository も、`date` の列と比べる時刻つきの `DateTime` を同じように扱って `timestamp` で送り、クエリでは `time` の列と比べる範囲の外の `TimeSpan` を `interval` で送ります。
 日付部品（`x.At.Value.Date == day`）には使える列の型が無いので、SQL Server の QuickER 版 Repository は、日付部品と比べる `DateTime` を IN のリストの要素も含めて `datetime2` で送ります。
 
-> **既知の割り切り**: EF Core 版 Repository では、手書きの LINQ に書いた定数はパラメータになりません。
+> **既知の割り切り**：EF Core 版 Repository では、手書きの LINQ に書いた定数はパラメータになりません。
 > EF Core は定数を SQL へ書き込み、Unicode でない列と比べる文字列の定数は Unicode でない文字列で書くので、ASCII の外の文字は `?` に変わり、`?` を持つ行に一致します（`Query().Where(x => x.Code == "日本")`）。
 > こうした値は変数で渡してください（EF Core はパラメータで送ります）。
 > 簡易 DSL の条件の文字列のリテラルは変数として生成するので、名前付きクエリは C# と同じ答えになります。
@@ -805,7 +845,7 @@ PostgreSQL の EF Core 版 Repository も、`date` の列と比べる時刻つ�
 > リストを変数に入れて渡してください（EF Core はパラメータで送ります）。
 > 簡易 DSL は日付のリテラルを持たず、IN のリストをパラメータで渡すので、名前付きクエリには当たりません。
 
-> **既知の割り切り**: SQL Server・PostgreSQL・Oracle の EF Core 版 Repository では、整数の列と decimal の列の比較（`Query().Where(x => x.Qty > x.Price)`）が、桁あふれで失敗することがあります。
+> **既知の割り切り**：SQL Server・PostgreSQL・Oracle の EF Core 版 Repository では、整数の列と decimal の列の比較（`Query().Where(x => x.Qty > x.Price)`）が、桁あふれで失敗することがあります。
 > EF Core は整数の列を decimal の列の型（`decimal(10,2)` など）へ CAST するので、その型に入らない桁の整数を持つ行が 1 行でもあると、クエリ全体が失敗します。
 > QuickER 版 Repository と MySQL の EF Core 版 Repository は、失敗せずに 2 つの列を比べます。
 > EF Core 版 Repository では、列の側に書いた縮める変換（`Query().Where(x => (short)x.Id == -1)`）が C# のように折り返さないので（SQL Server・PostgreSQL・Oracle は変換先の型に入らない値の行で失敗することがあり、SQLite と MySQL は変換が無いものとして列を比べます）、列は変換せずに比べ、値の側を広げてください。
@@ -813,13 +853,13 @@ PostgreSQL の EF Core 版 Repository も、`date` の列と比べる時刻つ�
 > 列は変換せずに比べ、値の側を変換してください。
 > 簡易 DSL の条件は列と値だけを比べるので、名前付きクエリはこの形になりません。
 
-> **既知の割り切り**: EF Core 版 Repository は、`int` の列と比べる `char` の値（`letter` が `char` のときの `Query().Where(x => x.Id > letter)`）を、C# が比べる数でなく文字列として送ります。
+> **既知の割り切り**：EF Core 版 Repository は、`int` の列と比べる `char` の値（`letter` が `char` のときの `Query().Where(x => x.Id > letter)`）を、C# が比べる数でなく文字列として送ります。
 > `bigint` の列と比べる値は数として送ります。
 > プロバイダーと条件の形によって、クエリが失敗するか（PostgreSQL・SQL Server・Oracle と、MySQL の `ExecuteDeleteAsync`）、エラーなしに答えが変わります（`ExecuteDeleteAsync` と `QuickErDbContext` へ書いた `ExecuteUpdate` の SQLite、クエリの MySQL）。
 > 値は数にして渡してください（`(int)letter` か `int` の変数）。
 > QuickER 版 Repository は数を束縛します。
 
-> **既知の割り切り**: QuickER 版 Repository は、列の側に書いた、SQL で同じにできない形で列の値を変えうる変換を、変換を名指しした `NotSupportedException` で断ります。
+> **既知の割り切り**：QuickER 版 Repository は、列の側に書いた、SQL で同じにできない形で列の値を変えうる変換を、変換を名指しした `NotSupportedException` で断ります。
 > 断るのは、縮める変換（`Query().Where(x => (short)x.Id == -1)`）・decimal の列の `(int)x.Amount`・`ulong` への変換（`(ulong)x.Id`）・符号なしの型から同じ大きさの符号付きの型への変換（`uint` のプロパティの `(int)x.Count`）です。
 > C# は比べる前に行ごとの値を折り返すか小数部を落とし、SQL の `CAST` はどれも同じにならないので、列は変換せずに比べ、値の側を変換してください。
 > `ulong` への変換を断るのは、折り返した値が `bigint` に入らないためです。
@@ -827,13 +867,13 @@ PostgreSQL の EF Core 版 Repository も、`date` の列と比べる時刻つ�
 
 32 ビット以下の符号付きの整数の列を、その値が入る符号なしの型へ符号だけを変える変換（`(uint)x.Id`・`(ushort)x.Small`・`(byte)x.Tiny`）は翻訳し、C# と同じ答えになります。
 負の値には変換先の型の 2^n を足して折り返し（`CASE WHEN [Id] < 0 THEN CAST([Id] AS bigint) + 4294967296 ELSE [Id] END`）、NULL の列は NULL のままです。
-SQL Server では、この列と比べる符号なしの値を `bigint` で送ります。
+SQL Server ではこの列と比べる符号なしの値を `bigint` で送ります。
 
-> **既知の割り切り**: PostgreSQL と MySQL は日時をマイクロ秒までしか持たず、ドライバは比べる値のそれより細かい部分を落として送ります。
+> **既知の割り切り**：PostgreSQL と MySQL は日時をマイクロ秒までしか持たず、ドライバは比べる値のそれより細かい部分を落として送ります。
 > そのため 1 マイクロ秒より細かい端数を持つ `DateTime`・`DateTimeOffset`・`TimeSpan`（1 tick は 100 ナノ秒）は、マイクロ秒へ切り詰めた値として比べられ、C# では一致しない `x.At == value` が一致することがあります。
 > SQL Server と Oracle は、それぞれの上限まで値の端数をそのまま持ち、C# と同じ答えになります。
 
-> **既知の割り切り**: PostgreSQL の EF Core 版 Repository は、`money` の列と比べる値を `money` で送り、`money` は小数を 2 桁だけ持ちます。
+> **既知の割り切り**：PostgreSQL の EF Core 版 Repository は、`money` の列と比べる値を `money` で送り、`money` は小数を 2 桁だけ持ちます。
 > 小数が 3 桁以上の値は先に丸められるので、C# では一致しない `x.Price == 1.234m` が `1.23` を持つ行に一致します。
 > PostgreSQL には `money` と `numeric` の比較が無いので、値の型では送れません。
 > 小数が 2 桁以下の値は C# と同じ答えになります。
@@ -861,10 +901,10 @@ var one = await orders.Query().IncludeGraph().GetByIdAsync(1000);   // キー指
 エンティティごとの拡張メソッドとして常に生成され、`Where` / `OrderBy` / ページング / `FirstOrDefaultAsync` と自由に組み合わせられます。
 
 図に子テーブルを足して再生成すれば、`IncludeGraph()` は自動で追従します。
-手書きの `Include` 鎖は追従せず、取得した「集約」が静かに不完全になります。
+手書きの `Include` 鎖は追従せず、取得した「集約」が気づかないうちに不完全になります。
 これを防ぐのがこのメソッドの主目的です。
 
-クエリ側の `GetByIdAsync` は、主キー述語を焼き込んだ終端糖衣です（`Where(x => x.OrderId == id).FirstOrDefaultAsync()` と等価で、該当なしは null）。
+クエリ側の `GetByIdAsync` は主キー述語を焼き込んだ終端糖衣です（`Where(x => x.OrderId == id).FirstOrDefaultAsync()` と等価で、該当なしは null）。
 キーの型は契約の同名メソッドと同一で、`Include` / `IncludeGraph` を付けなければ `repo.GetByIdAsync(id)` と同じ結果を返します。
 手動の `Include(...)` 連鎖の途中からもそのまま呼べます。
 
@@ -876,7 +916,7 @@ var one = await orders.Query().IncludeGraph().GetByIdAsync(1000);   // キー指
   `IncludeGraph()` の後に追加の `Include` を重ねることもできます（`Query().IncludeGraph().Include(x => x.Customer).GetByIdAsync(id)`）。
   親参照やスキップされたナビを足すのが典型で、閉包が既に含む子方向ナビゲーションを重ねて指定しても同じノードへマージされるため安全です（`ThenInclude` でその下へ枝を足す用途にも使えます）。
   直前のナビゲーションの逆向きを辿る `ThenInclude` の枝（子コレクションの下の親参照など）は、QuickER 版 Repository とインメモリ版でだけ使えます。
-  EF Core 版 Repository は、同じ `InvalidOperationException`（"results in a cycle"）で断ります。
+  EF Core 版 Repository は同じ `InvalidOperationException`（"results in a cycle"）で断ります。
   保存側はインスタンスグラフ（有限）をたどるため任意の深さを保存できます。
   この取得と保存の非対称は仕様です。
 - カスケード子を 1 つも持たないエンティティにも生成され、その場合はクエリをそのまま返す no-op です。
@@ -885,7 +925,7 @@ var one = await orders.Query().IncludeGraph().GetByIdAsync(1000);   // キー指
 - `WithUnboundedBinary()` とは併用できません（`Include` と同じ排他）。
   リモート面（`I{Entity}RemoteRepository`）には `Query()` が無いため、`IncludeGraph` もリモートでは使えません。
 
-> **注意**: カスケード閉包は、DB の参照アクション（ON DELETE）とは独立したアプリ側の概念です。
+> **注意**：カスケード閉包は、DB の参照アクション（ON DELETE）とは独立したアプリ側の概念です。
 > 子方向のナビゲーションは、外部キーが `ON DELETE CASCADE` でも `NO ACTION` でも（何も指定していなくても）すべて閉包に入ります。
 > ここで取得する集約と `SaveAsync` がカスケードする集約は同じもので、どちらも DB の参照アクションを参照しません。
 >
@@ -911,19 +951,19 @@ var affected = await orders.SaveAsync(order);   // RowState に従い INSERT / U
 グラフ全体を更新対象にすると、誰も触っていない行まで書き戻すことになります。
 グラフ全体を削除対象にするのは、グラフ保存の `cascadeDelete` がルートだけで行っていることです。
 
-**保存で削除した子は、親のコレクションから外れます。**
+**保存で削除した子は親のコレクションから外れます。**
 保存が成功すると、`Removed` の子は、保存で残った親のコレクションから外れ、子自身は `Removed` のままです。
 持っていた参照からは、削除されたことが分かります。
 コレクションに残したままだと、同じグラフを次に保存したときに、もう一度削除されます。
 Save フックが飛ばした子は削除されていないので、コレクションに残ります。
 単一のカスケードの子は外れるコレクションが無いので、`Removed` のままナビゲーションに残ります。
 保存が確定したら null を代入してください。
-削除したルートの子孫は、サブツリーごと消えたので、そのままにします。
+削除したルートの子孫はサブツリーごと消えたので、そのままにします。
 どの実装先も同じで、Mapper の `AcceptSaved` が保存を受け入れたときの EditModel も同じ規則です（[行の削除](#行の削除-remove-と-markremoved)を参照）。
 
 **ナビゲーションと外部キーは一致していなければなりません。**
-グラフ保存は、何かを書く前、Save フックを走らせる前に、保存する行を確かめます。
-保存する行は、ルートとそのカスケードの子と、`cascadeDelete` のときは削除する行の下のすべての行です。
+グラフ保存は何かを書く前、Save フックを走らせる前に、保存する行を確かめます。
+保存する行はルートとそのカスケードの子と、`cascadeDelete` のときは削除する行の下のすべての行です。
 親のコレクションや単一のカスケードの子に持った子と、親への参照が保存の行を指す子は、外部キーにその親のキーを持っていなければなりません。
 食い違えば、行の状態に依らず（変更の無い行も）、行・ナビゲーション・両方の値を名指しした `InvalidOperationException` で断り、何も書きません。
 削除する子は確かめません。
@@ -948,8 +988,8 @@ EF Core モードでは、同じ行を持つ 2 つのナビゲーションをど
 
 どの実装先もこれらを確かめ、リモートのクライアントはグラフを送る前に確かめます。
 
-**行を削除する保存は、3 段に分けて書きます。**
-行を削除しないグラフ保存は、それぞれのルートをグラフの順にたどり、新しい行と更新する行を子より先に書きます。
+**行を削除する保存は 3 段に分けて書きます。**
+行を削除しないグラフ保存はそれぞれのルートをグラフの順にたどり、新しい行と更新する行を子より先に書きます。
 行を削除する保存は次の 3 段で書きます。
 
 1. 新しい行と更新する行を、それぞれのルートをグラフの順にたどって書く
@@ -973,7 +1013,7 @@ flowchart TD
 キーでは、1 回の保存で行を削除し、同じキーの新しい行を足すと、どちらが先に並んでいても行が置き換わります。
 そのキーの行が無いときは、削除は何もせず、新しい行が残ります。
 EF Core のグラフ保存はこの削除を競合として報告します（[行の削除](#行の削除-remove-と-markremoved)に書いた、行なし削除の非対称）。
-EF Core のグラフ保存は、この置き換えを 1 行と数えます。
+EF Core のグラフ保存はこの置き換えを 1 行と数えます。
 ほかの実装先は削除と挿入の 2 行と数えます。
 段の中では行はグラフの順のままなので、新しい行を参照する行はその後に書きます。
 どの実装先もこの順で保存し、Save フックもこの順に走ります。
@@ -1081,7 +1121,7 @@ Before / After が投げた例外はそのまま伝播し、Save 全体がロー
 `false` は、そのエンティティの操作 1 件のみをスキップします（他の行は続行）。
 スキップされた行は After が呼ばれず、`RowState` も据え置かれます。
 Before がエンティティへ書いた値は、行をスキップしても削除しても残ります（どの実装先でも、リモートでも同じです）。
-そのため Mapper の `AcceptSaved` は、スキップされた挿入・更新の EditModel をそのまま残し、次の保存でもう一度試します（[EditModel の保存ワークフロー](#editmodel-の保存ワークフロー)を参照）。
+そのため Mapper の `AcceptSaved` はスキップされた挿入・更新の EditModel をそのまま残し、次の保存でもう一度試します（[EditModel の保存ワークフロー](#editmodel-の保存ワークフロー)を参照）。
 コレクションの子の削除をスキップした場合も、子は親のコレクションに残るので、削除待ちのまま残ります。
 ルートと単一のカスケード子の削除をスキップした場合は、実際に削除した場合と見分けられません。
 どちらも Entity が `Removed` のまま残ります。
@@ -1089,7 +1129,7 @@ Before がエンティティへ書いた値は、行をスキップしても削�
 
 スキップは単独であるため、整合性はフック実装者の責任です。
 とくに削除は子から順に実行されるため、**サブツリー削除で「root（親）だけ `false`」にすると、子は削除され root だけが残ります**。
-どの実装先も、削除するエンティティの子孫の削除フックを子から順に走らせます。
+どの実装先も削除するエンティティの子孫の削除フックを子から順に走らせます。
 削除する行の無い `Added` の子孫にも走らせます。
 行を削除する保存では、フックは 3 段の順に走ります。
 新しい行と更新する行のフック、削除のフック、後回しにした行とその下の行のフックの順です（[グラフ保存](#グラフ保存親子まとめて-1-回で保存)を参照）。
@@ -1174,7 +1214,7 @@ var rows = await customers.QueryBySqlAsync(
   それらの中にパラメータ名そのものを書かないでください。
   先頭が同じだけの名前（`@idsSuffix` / `@ids0`）や、末尾が同じだけのシステム変数（`@@ids`）は置換されません。
 
-**SQLite の実行器は、複数の文を 1 つのトランザクションで流せます。**
+**SQLite の実行器は複数の文を 1 つのトランザクションで流せます。**
 `ISqlBatchExecutor` も実装していて、`ExecuteSqlBatchAsync(statements)` が固定の文を、1 つの接続の 1 つのトランザクションで順に流します。
 全部の文が効くか、どれも効かないかのどちらかで、トランザクションを開いたまま接続がプールへ戻ることはありません。
 `BEGIN` と `COMMIT` を `ExecuteSqlAsync` に渡す形の代わりに使ってください。
@@ -1190,7 +1230,7 @@ var rows = await customers.QueryBySqlAsync(
 属性型が出力されるのは、刻む制約が 1 つでもあるときと、インメモリ Repository を生成するときです。
 C# リバースはこの属性を読み戻すため、UNIQUE 制約は往復します（[インポートとエクスポート](import-export.ja.md)を参照）。
 
-Repository 契約には、図の UNIQUE 制約に基づく一括チェックが常に含まれます。
+Repository 契約には図の UNIQUE 制約に基づく一括チェックが常に含まれます。
 宣言は共通面 `IRemoteRepository<TEntity, TKey>` に 1 つだけあり、`I{Entity}Repository`（および `I{Entity}RemoteRepository`）は継承で受け取ります（テーブルに制約が 1 件も無くても同じです）。
 
 ```csharp
@@ -1211,7 +1251,7 @@ Task<IReadOnlyList<UniquenessViolation>> CheckUniquenessAsync(
 図には一意制約を書き、DB 側ではそれを絞り込み付きの一意の索引（`WHERE col IS NOT NULL`）で作っている構成では、DB は NULL を何行でも受け付けるのに、SQL Server の QuickER 版 Repository は 2 行目の NULL を重複と報告します。
 DB 取込は真の UNIQUE 制約だけを読むので、取込がこの図を作ることはありません。
 
-> **注意**: 結果は助言です。
+> **注意**：結果は助言です。
 > 最終的な保証は DB 自身の UNIQUE 制約で、チェックと保存の間に他プロセスが挿入すれば保存はやはり失敗します（TOCTOU）。
 > チェックは親切なメッセージを出すために使い、保存時の例外処理は残してください。
 
@@ -1275,7 +1315,7 @@ Mapper のロードで丸ごと差し替わった子コレクションも対象�
 
 エラーは登録したチェックの持ち物で、各チェックは自分が付けたものだけを付け外しします。
 
-- **バインディングのセッター**が、変換エラー・値オブジェクトエラーを持ちます（`SetError`）。
+- **バインディングのセッター**が変換エラー・値オブジェクトエラーを持ちます（`SetError`）。
   再生成できるのはセッターだけなので、他のチェックは消しません。
   空欄は変換エラーにしません。
   確定値を null にして自分のエラーを取り下げ、null を許すかは必須チェックが決めます。
@@ -1296,7 +1336,7 @@ Mapper のロードで丸ごと差し替わった子コレクションも対象�
   照合したのは編集前の値だからです。
   複合制約は構成列すべての組で判定しているため、1 列でも変われば同じモデルの DB 由来の所見はすべて対象です。
   `Siblings` 側は次の検証が判断するので、そのまま残ります。
-- **`OnValidate`** が登録したエラーは、フックの持ち物です。
+- **`OnValidate`** が登録したエラーはフックの持ち物です。
   条件が解消したらフック側で消してください（`SetError` に null を渡す）。
 
 `RevertInput()` は、入力文字列を作り直して入力エラーだけを消します。
@@ -1375,7 +1415,7 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   一括挿入もナビゲーションに触れず、各行が持つ外部キーのとおりに書きます（[QuickER 版 Repository](#quicker-版-repository) の `BulkInsertAsync` の契約）。
   同じ行を持つ 2 つのナビゲーションを Include すると、両方のコレクションに同じインスタンスが入ります。
   その行を変更して保存すると断られるので、先に片方のコレクションから外してください（[グラフ保存](#グラフ保存親子まとめて-1-回で保存)）
-- 生成する `DbContext` は、`ON DELETE CASCADE` 以外のリレーションの削除の振る舞いを `ClientNoAction` にします。
+- 生成する `DbContext` は `ON DELETE CASCADE` 以外のリレーションの削除の振る舞いを `ClientNoAction` にします。
   EF Core は消す親の追跡中の子に触れず、親の `DELETE` だけを送るので、結果は QuickER 版 Repository と同じく DB の参照アクションが決めます。
   `NO ACTION` は削除を断り、`SET NULL` と `SET DEFAULT` は DB の中で子を変えます
 - 楽観排他もパリティです。
@@ -1392,18 +1432,18 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   保存先の値を取り込んで（`ForceOverwrite`）もまだ当たらない行は、最大 10 回まで試み、それでも当たらなければ `SaveConflictException` で失敗します。
   上限は行ごとで、行がまだあると分かった後にだけ数えます。
   解決の要る行が多い保存も最後まで進み、行が消えていれば何回目でも行が無いものとして報告します
-- 図の一意制約は、生成する `DbContext` で一意インデックス（`HasIndex(...).IsUnique()`）として宣言します。
+- 図の一意制約は生成する `DbContext` で一意インデックス（`HasIndex(...).IsUnique()`）として宣言します。
   EF Core は 1 回の `SaveChanges` の中で文の順を自分で決め、このインデックスを見て、一意な値を手放す削除を、その値を取る更新・挿入より先に流します。
   DB には何も作りません。
   スキーマは DDL 生成が作り、Migrations と `EnsureCreated` は使いません
-- 行を削除するグラフ保存は、`SaveChanges` の前ごとに、同じトランザクションの中で、更新する行の保存先の外部キーを読みます。
-  これで EF Core は、保存で削除する親から移した行を知り、その行を削除より先に更新します。
+- 行を削除するグラフ保存は `SaveChanges` の前ごとに、同じトランザクションの中で、更新する行の保存先の外部キーを読みます。
+  これで EF Core は保存で削除する親から移した行を知り、その行を削除より先に更新します。
   読まないと、コンテキストの外で組み立てたエンティティは、はじめから新しい親を指していたように見えます
 
 **列と型の構成**
 
-- 値オブジェクトの列にも、ほかの列と同じく長さと桁（`HasMaxLength` / `HasPrecision`）を構成します。
-  そのため列に入る値は、EF Core の既定（`nvarchar(max)`・`decimal(18,2)`）でなく列自身の型で送られ、`.Value` の条件も列自身の型へ CAST します
+- 値オブジェクトの列にもほかの列と同じく長さと桁（`HasMaxLength` / `HasPrecision`）を構成します。
+  そのため列に入る値は EF Core の既定（`nvarchar(max)`・`decimal(18,2)`）でなく列自身の型で送られ、`.Value` の条件も列自身の型へ CAST します
 - Unicode でない文字列の列（SQL Server の `varchar`・`char`・`text`、Oracle の `VARCHAR2`・`CHAR`・`CLOB`）は、`IsUnicode(false)` で構成します。
   パラメータは Unicode でない文字列で送られ、DB は列を変換せずに比べられます。
   この構成は図の方言の型で決まるので、複数の DB で使う図は、文字列の列を Unicode（`nvarchar` など）にそろえてください
@@ -1412,7 +1452,7 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   EF Core の既定の `decimal(18,2)` では、整数部が 16 桁を超える `bigint` の値が CAST で桁あふれし、比べる値に依らずクエリ全体が桁あふれのエラー（SQL Server では算術オーバーフロー、Oracle では ORA-01438）で失敗します。
   `decimal(38,19)` は整数部の 19 桁にすべての `long` が入り、小数を 19 桁持てます。
   SQL Server では、それより桁の多い比べる値は値の型で送ります（後の `SqlServerQueryParameterInterceptor` の項目を参照）。
-  プロパティの型は、精度の指定の有無に依らず変わりません。
+  プロパティの型は精度の指定の有無に依らず変わりません。
   列と比べるパラメータも、今までどおり列の型を取ります。
   射影や計算の中の同じ変換（`Select(x => x.Qty / 3m)`）も `decimal(38,19)` になるので、結果の小数の桁は EF Core の既定より多くなります。
   ほかのプロバイダは EF Core の既定のままです。
@@ -1463,7 +1503,7 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
 - SQL Server の `money`・`smallmoney` の列と PostgreSQL の `money` の列は、`HasColumnType` で構成します。
   構成しないと、EF Core は `decimal` のプロパティに既定の型を付け、SQL Server は `money` の列へ `1.2345` を `1.23`（`decimal(18,2)`）で保存し、PostgreSQL はその列の条件を断ります（`operator does not exist: money = numeric`）。
   構成すると、SQL Server は列が持つ小数の 4 桁を保存し、PostgreSQL は列を `money` の値と比べます（[大文字小文字・空白・日付部品](#大文字小文字空白日付部品)の `money` の既知の割り切りを参照）
-- SQL Server の `datetime`・`smalldatetime` の列は、`HasColumnType` で構成します。
+- SQL Server の `datetime`・`smalldatetime` の列は `HasColumnType` で構成します。
   構成しないと、EF Core は `DateTime` を `datetime2` で送り、サーバーが自分の規則で変換します。
   `smalldatetime` の列は 29.999 秒を切り下げて保存し、`datetime` の列は 9999-12-31 23:59:59.997 を超えて丸まる値をその最後の値で保存します。
   構成すると、SqlClient が QuickER 版 Repository のときと同じく値を変換します。
@@ -1473,7 +1513,7 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   `TimeSpan` は `interval` として送り、PostgreSQL は `time` の列の範囲の外の値を、日の部分を落としてエラーなしに保存します（`1.01:00:00` は `01:00:00`、`-01:00:00` は `23:00:00`）。
   構成すると、PostgreSQL はこうした値を断ります。
   `DateTimeKind.Utc` の `DateTime` は `timestamp` の列へ書けず（`SaveChanges` と `ExecuteUpdate` の `SET`）、`timestamptz` の列は UTC のオフセットだけを受け付けます（どちらも Npgsql の規則）。
-  比べる値は、変数で渡せば Kind に依らず C# と同じ答えになります（上の `DateTimeKind.Utc` の項目を参照）。
+  比べる値は変数で渡せば Kind に依らず C# と同じ答えになります（上の `DateTimeKind.Utc` の項目を参照）。
   ただし、定数で書いた Utc の `DateTime` を `timestamp` の列と比べると断られます：EF Core は定数と、行に依らないメソッド呼び出しの値を SQL のリテラルとして書き、Npgsql は Utc の値からそのリテラルを作れないので、値は変数で渡してください。
   `money` と SQL Server の `datetime`・`smalldatetime`（前の項目）を除き、ほかの列には列の型を構成しないので、どの方言でも同じ C# 型へ写る型だけの図は、方言に依らず同じコードを生成します。
 - MySQL の写し方（`timestamp` を `DateTime`、`char(36)` を `Guid`。[DB 型と C# 型の対応](#db-型と-c-型の対応)を参照）は、ドライバが MySql.Data の MySql.EntityFrameworkCore で確かめました。
@@ -1484,7 +1524,7 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   採番の列（IDENTITY）である主キーは EF Core の規約のままにし、DB が値を決めます。
   `Guid` の主キーも EF Core の規約のままです。
   EF Core はキーが `Guid.Empty` のとき値を作り、QuickER 版 Repository は `Guid.Empty` をそのまま書きます
-- 参照先（親側）列が主キーでないリレーション（UNIQUE 列参照・複合主キーの一部参照）は `HasPrincipalKey` を明示して構成され、外部キーは QuickER 版 Repository と同じくその親列へ結合します（EF Core の既定のままだと主キーへ黙って結合されます）。
+- 参照先（親側）列が主キーでないリレーション（UNIQUE 列参照・複合主キーの一部参照）は `HasPrincipalKey` を明示して構成され、外部キーは QuickER 版 Repository と同じくその親列へ結合します（EF Core の既定のままだと主キーへ気づかないうちに結合されます）。
   EF Core は一意でない列を参照する外部キーを表せません（それ自体の一意制約を持たない複合主キーの 1 列など。MySQL だけが受け付けます）。
   `HasPrincipalKey` によって EF Core はその列を一意とみなし、同じ値の行を 2 つ追跡すると失敗します。
   生成はこうした外部キーを Warning で名指しします。
@@ -1496,17 +1536,17 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   ほかの行がまだ参照している値は DB が断り（`NO ACTION`）、保存は何も書きません。
   参照する行を同じ保存で別の行へ向け直す値も含みます（変わった値をその行より先に書くので、QuickER 版 Repository が通す保存を EF Core 版 Repository は断ります。[グラフ保存](#グラフ保存親子まとめて-1-回で保存)を参照）。
   Save フックの Before が入れた値も同じように書きます。
-  こうした表の `UpdateAsync` は、グラフ保存と同じく実行戦略の中のトランザクションで走ります。
+  こうした表の `UpdateAsync` はグラフ保存と同じく実行戦略の中のトランザクションで走ります。
   同じ保存で削除する行の代替キーの値を取る行は、QuickER 版 Repository と同じく削除の後に書きます。
   後回しの行（とその下の行）は、接続とトランザクションを共有する 2 つめの文脈が、キーを書いた後の 2 回目の `SaveChanges` で保存します。
   変わった代替キーを先に書くので、保存が挿入する行は、後ろに渡した更新する行が手放す代替キーを取れます（QuickER 版 Repository は断ります。[グラフ保存](#グラフ保存親子まとめて-1-回で保存)を参照）。
   同じ理由で、どの実装先でも DB に断られる保存は、前に渡した行を他者が削除していても DB の断りを報告します（QuickER 版 Repository はその行の `SaveConflictException` を報告します）。
-  2 つめの文脈は、保存の後に自分の接続を戻すので、プールの文脈は元のまま次の保存へ貸し出されます。
-  接続文字列で構成した文脈には、接続文字列を戻します（EF Core は別の接続を付けた時点で自分が作った接続を破棄し、次に使うときに作り直します）。
+  2 つめの文脈は保存の後に自分の接続を戻すので、プールの文脈は元のまま次の保存へ貸し出されます。
+  接続文字列で構成した文脈には接続文字列を戻します（EF Core は別の接続を付けた時点で自分が作った接続を破棄し、次に使うときに作り直します）。
   オプションで渡した接続（`UseSqlServer(connection)`）はオプションのとおりの持ち主で戻し、ファクトリが実行時に `SetDbConnection` で付けた接続は持ち主でないものとして戻すので、文脈がその接続を破棄することはありません。
   `contextOwnsConnection: true` で渡した接続は、2 つめの文脈が接続を切り替えた時点で EF Core が破棄するので、そうした文脈はプールや使い回しをしないでください。
 
-> **既知の割り切り**: SQL Server で、`QuickErDbContext` へ自分で書く `ExecuteUpdate` の `WHERE` は、列が持てない `datetime`・`smalldatetime` の値を列の型で送るので、比べる前に丸められます。
+> **既知の割り切り**：SQL Server で、`QuickErDbContext` へ自分で書く `ExecuteUpdate` の `WHERE` は、列が持てない `datetime`・`smalldatetime` の値を列の型で送るので、比べる前に丸められます。
 > そうした列の日付部品と比べる値（`x.At.Value.Date == value`）も同じです（EF Core は値を列と同じ型にするので、列が持てない値は丸められるか断られます）。
 > `SqlServerQueryParameterInterceptor` は `UPDATE` のコマンドのパラメータを変えません。
 > `SET` の値と `WHERE` の値を見分けられず、`SET` の値の型を変えると保存される値が変わるためです。
@@ -1565,7 +1605,7 @@ DB なしでユニットテストするためのインメモリ実装を追加�
   `null` は昇順で先頭、降順で末尾に並びます。
   SQLite・SQL Server・MySQL も同じ位置に並べます。
   PostgreSQL と Oracle は `null` を最も大きい値として扱い、昇順で末尾、降順で先頭に並べます（EF Core は接続先の DB に従います）。
-  `null` の位置に依存するテストは、PostgreSQL・Oracle の裏付けにはなりません。
+  `null` の位置に依存するテストは PostgreSQL・Oracle の裏付けにはなりません。
 - **UNIQUE 制約は強制されますが、例外の型は実 DB のものではありません。**
   直接の Insert / Update / BulkInsert とグラフ保存は、図が宣言した制約について「同じ値の組を持つ行が 2 つ残る」書き込みを拒否します。
   照合規則は `CheckUniquenessAsync` と同じで、値に `null` を含む組は判定対象外、書き込む行自身は主キーで除外します。
@@ -1596,9 +1636,9 @@ DB なしでユニットテストするためのインメモリ実装を追加�
   公開時の再検証は並行性トークンを持つ型だけが対象のため、版のない同一行を 2 つの保存が奪い合うと、後から公開した側の値が残ります。
   ただし後勝ちは「行の復活」までは含みません。
   他者が先にその行を削除していた場合、更新しようとしていた保存は古いスナップショットを書き戻さず、`SaveConflictException`（`SaveConflictReason.NotFound`）で失敗します。
-  実 DB の UPDATE は対象行が無ければ 0 行更新であり、黙って捨てると「保存できた」と報告しながら行が無い状態になるためです。
+  実 DB の UPDATE は対象行が無ければ 0 行更新であり、知らせずに捨てると「保存できた」と報告しながら行が無い状態になるためです。
   staged 側が削除の場合は競合になりません（既に無い行の削除は実 DB でも no-op のため）。
-  この 2 つの規則は、版を持つ型にも同じように適用されます（存否は版の比較より先に決まります）。
+  この 2 つの規則は版を持つ型にも同じように適用されます（存否は版の比較より先に決まります）。
 - **`insertWhenUpdateMissing` は公開時の窓までは面倒を見ません。**
   UPDATE と INSERT へのフォールバックの選択は、ストアのロックを保持している保存フェーズで決まります。
   その後に他者がその行を削除すると、保存は staged な更新を抱えたままになり、公開時の検証は INSERT へ切り替えるのではなく `SaveConflictException`（`SaveConflictReason.NotFound`）を報告します。
@@ -1606,17 +1646,17 @@ DB なしでユニットテストするためのインメモリ実装を追加�
 - **`DateTime` の Kind と `decimal` のスケールを、書いたとおりに返します（DB は DB の形で返します）。**
   インメモリストアは書いた値をそのまま返し、`DateTime` は `DateTimeKind` を、`decimal` はスケール（小数点以下の桁で、末尾の 0 も含む）を保ちます。
   DB の実装先（QuickER 版 Repository・EF Core・その前に立つリモートサービス）は、SQL Server でも SQLite でも、`DateTime` を `DateTimeKind.Unspecified` で読み戻します。
-  tick は、`datetime2` の列と、小数 7 桁を保つ SQLite では書いたとおりに残ります。
+  tick は `datetime2` の列と、小数 7 桁を保つ SQLite では書いたとおりに残ります。
   `decimal` は、SQL Server では列の宣言のスケールで（`decimal(10,2)` の列の `1.1` は `1.10` で読み戻ります）、SQLite では末尾の 0 を落として（`1.10` は `1.1` で読み戻ります）返ります。
   `DateTime` の等値は Kind を、`decimal` の等値はスケールを見ないので、値は実装先をまたいで等しく、`==` で比べるテストはどの実装先でも成り立ちます。
   `Kind` を読む・値を書式化する・文字列で比べるテストは、このバックエンド固有の挙動を見ていることになります。
 - **SQL Server は一部の値を変えて保存します（インメモリストアは書いたとおりに保ちます）。**
   列より小数の桁が多い `decimal` は、列のスケールへ四捨五入されます（ちょうど半分は 0 から遠い側。`decimal(10,2)` の列の `1.245` は `1.25` で保存されます）。
   `datetime2(n)`・`time(n)`・`datetimeoffset(n)` の列の桁を超える小数秒も四捨五入され（ちょうど半分は上げます）、`date` の列は `DateTime` の日付だけを保ちます。
-  `nchar(n)` の値は、空白で `n` 文字に詰めて読み戻ります。
-  `binary(n)` の列へ書いた短い値は、`0x00` で `n` バイトに詰めて読み戻ります（`binary(4)` のキーの `0x09` は `0x09000000` として読み戻ります）。
+  `nchar(n)` の値は空白で `n` 文字に詰めて読み戻ります。
+  `binary(n)` の列へ書いた短い値は `0x00` で `n` バイトに詰めて読み戻ります（`binary(4)` のキーの `0x09` は `0x09000000` として読み戻ります）。
   キーと条件の値はその列へ保存したときの値に直して比べるので、短い値でも詰めた値でも同じ行が見つかります（「大文字小文字・空白・日付部品」の節のバイナリの段落）。
-  `varchar`・`char` の列は、コードページ（既定の照合順序では 1252）が表せる文字を保ち、ほかの文字を `?` か近い文字に置き換えます（`Ā` は `A` になります）。
+  `varchar`・`char` の列はコードページ（既定の照合順序では 1252）が表せる文字を保ち、ほかの文字を `?` か近い文字に置き換えます（`Ā` は `A` になります）。
   QuickER 版 Repository と EF Core は、どの経路（`BulkInsertAsync` を含む）でも同じ値を保存します。
   これらの値が書いたとおりに残ることに頼るテストは、SQL Server についての証拠になりません。
 
@@ -1751,8 +1791,8 @@ catch (SaveConflictException ex) when (ex.Reason == SaveConflictReason.Modified)
   後続の更新で版が要る場合は、再取得してください。
 - 版の読み戻しには `OUTPUT` 句を使いますが、SQL Server はトリガーのあるテーブルでこれを拒否します。
   QuickER の DDL 生成はトリガーを出力しないため、QuickER 外でトリガーを足したテーブルにのみ関係します。
-- 既に消えている行の削除は、バックエンド間で非対称です。
-  QuickER 版 Repository は黙って許容し、EF Core のグラフ保存は `SaveConflictException` として報告します。
+- 既に消えている行の削除はバックエンド間で非対称です。
+  QuickER 版 Repository は何も知らせずに許容し、EF Core のグラフ保存は `SaveConflictException` として報告します。
 - rowversion 列には `[DbColumnMeta]` のトークンが付かないため、C# リバースでは復元されません（図の側で宣言してください）。
 - **キー指定の削除は版で守られません。**
   `DeleteAsync(id)` はエンティティではなくキーを受け取るため比較すべき版がなく、現在の版が何であれ行は削除されます。
@@ -1785,7 +1825,7 @@ DB 取込は、計算列（SQL Server）・生成列（MySQL / PostgreSQL / SQLi
   ミラー側の列は（QuickER の DDL が作る）普通の列ですが、書き込み除外はどの方言でも効くため、双方向同期のダウンロードでも値は写りません。
   必要なら生 SQL で書き込んでください
 
-生成時には、除外した列を名指しする Info 診断が 1 件出ます。
+生成時には除外した列を名指しする Info 診断が 1 件出ます。
 どの列が書き込み対象から外れているかは、図の上では普通の列と見分けが付かないためです。
 
 ### NOT NULL の計算列とミラー側のデータベース
@@ -1839,10 +1879,10 @@ DB 取込は、値を指定させない自動採番の列を、採番の定義�
 **主キーの列は書き込みから外しません。**
 生成される Repository はキーをアプリ側で決めて書き込む前提のためです。
 そうした列は普通の列として書き込み、Repository（QuickER 版・EF Core・インメモリのどれか）を生成するときは Warning で名指しします。
-GUI のコード取込は、生成コードに残らないこの印を現在の図から引き継ぎます（取り込み直しても置換の確認は出ません）。
+GUI のコード取込は生成コードに残らないこの印を現在の図から引き継ぎます（取り込み直しても置換の確認は出ません）。
 DB が明示の値を受け付けない限り（SQL Server の `IDENTITY_INSERT` など）、行の追加は失敗します。
 
-生成時には、除外した列を名指しする Info 診断が 1 件出ます。
+生成時には除外した列を名指しする Info 診断が 1 件出ます。
 
 図は採番の定義を持たないため、生成 DDL とスキーマ同期（テーブル・列の追加）はこの列を普通の列として作ります。
 表で注記のある方言では、採番の指定を手で足すよう促すコメントが列の直前に付きます。
@@ -1930,7 +1970,7 @@ NameValue.Validate(input, errorList);      // VO を作らずに検証だけ
 | EditModel | 確定値プロパティは `NameValue?` などの値オブジェクト。画面バインド用の `BindingXxx`（文字列）は `TryCreate` で検証し、エラーを `INotifyDataErrorInfo` へ載せる |
 | JSON（`ToJson` / `Clone` / リモート転送） | **内包値として**直列化する（`{"customerId": 1}`。値オブジェクトのラッパー構造は JSON に現れない） |
 
-> **注意**: DB や JSON からの読み出しも `Create` 経由で検証されます。
+> **注意**：DB や JSON からの読み出しも `Create` 経由で検証されます。
 > 検証を通らない値が既存データに残っていると、DB からの読み出しは列を名指しした `InvalidOperationException`（内側の例外が `ValueObjectValidationException`）に、JSON からの読み出しは `ValueObjectValidationException` になるため、`OnValidate` で足す追加検証は既存データと整合させてください。
 
 ### string 主キーの GUID 化（UseGuidKeyForStringPrimaryKey）
@@ -2073,9 +2113,9 @@ public sealed partial class StatusValue
 }
 ```
 
-属性を付けたフィールドが、その型の値の全集合になります。
+属性を付けたフィールドがその型の値の全集合になります。
 
-- **すべての生成経路が、定義済みインスタンスそのものを返します。**
+- **すべての生成経路が定義済みインスタンスそのものを返します。**
   `Create` / `TryCreate` も、DB 読み出しも、JSON 復元も同じです
 - **集合外の値は検証エラーとして拒否されます。**
   文言は `ValueObjectValidationMessages.ValueNotDeclared` で差し替えられます（他のメッセージと同じく、表示名と拒否された値が引数で届きます）
@@ -2126,7 +2166,7 @@ public sealed partial class MarkValue
 
 #### フックによる拡張
 
-以下のフックは、属性では表せない形のために残っており、属性と併用できます（独自ロジックの引き当て（正規化・別名）や、型ごとのエラー文言）。
+以下のフックは属性では表せない形のために残っており、属性と併用できます（独自ロジックの引き当て（正規化・別名）や、型ごとのエラー文言）。
 引き当ては `GetDefinedInstance` が定義済み集合より先に照会され、`OnValidate` はメンバーシップ検査に加えて走ります。
 生成側の `New` は差し替えられず `TryGetDefined` もブリッジとして出力済みなので、拡張はブリッジが照会する partial メソッドに書きます（利用者の partial だけで完結し、生成器のオプションは要りません）。
 
@@ -2159,8 +2199,8 @@ public sealed partial class ModeValue
 }
 ```
 
-> **注意**: フックで組む場合、未定義値の拒否は自動では付きません。
-> `GetDefinedInstance` が決めるのは「検証を通った値に対して何を返すか」だけなので、拒む検証（上の `OnValidate`）を書き忘れると、集合の外の値が黙って `New` に落ち、「定義済み以外は受け付けない」という前提が破れます。
+> **注意**：フックで組む場合、未定義値の拒否は自動では付きません。
+> `GetDefinedInstance` が決めるのは「検証を通った値に対して何を返すか」だけなので、拒む検証（上の `OnValidate`）を書き忘れると、集合の外の値が気づかないうちに `New` に落ち、「定義済み以外は受け付けない」という前提が破れます。
 > また、フックの中から `Create` / `TryCreate` / `TryCreateFrom` を呼んではいけません。
 > 生成の全経路がフックを通るため呼び出しが再帰し、結果のスタックオーバーフローは catch できません。
 
@@ -2186,14 +2226,14 @@ static partial void ConvertCustomInput(object raw, IFormatProvider? provider, re
 ```
 
 これで、[生の値からの生成](#生の値からの生成csv--excel-の取り込み)のジェネリックな取り込みコード（`ReadCell<ModeValue>`）が `"Edit"` も `2` も受け付けます。
-手書きの値オブジェクトは、前述の対応どおり interface のフック `TryConvertCustomInput` を直接実装します。
+手書きの値オブジェクトは前述の対応どおり interface のフック `TryConvertCustomInput` を直接実装します。
 どちらの形でも、フックの中から `TryCreateFrom` / `CreateFrom` を呼んではいけません（両者はこのフックを照会するため再帰します）。
 また、フックから例外を投げないでください。
 `TryCreateFrom` は失敗を戻り値で報告する契約で、例外はそのまま突き抜けます。
 
 実装するのはフックだけにしてください。
 `TryCreateFrom` 自体は、生成 VO でも手書き型でも実装してはいけません。
-再実装はコンパイルできますが、具象型名を書いた呼び出しは基底の共有実装へ静的束縛されるため、その呼び形でだけ再実装が黙って飛ばされます。
+再実装はコンパイルできますが、具象型名を書いた呼び出しは基底の共有実装へ静的束縛されるため、その呼び形でだけ再実装が気づかないうちに飛ばされます。
 差し替え点をフックにしているのは、まさにこのためです。
 
 空欄入力（`null` / `DBNull` / 空文字）は `ConvertCustomInput` に届きません。
@@ -2440,7 +2480,7 @@ EditModel の拡張面はこのジェネリック層だけです。
 
 `EntityBase` の partial へ足した読み書き可能なインスタンスプロパティは、QuickER 版 Repository・インメモリストア・値比較にとって**列ではありません**。
 列として扱われるのは `[Column]` を持つプロパティだけで、この属性は生成列には必ず付きます。
-そのため足したプロパティは、SQL 文・`HasSameValues`・インメモリストアの列コピーのいずれからも外れます（`Query()` の述語で参照すると、SQL 方言バックエンドでは実在しない列を出す代わりに `NotSupportedException` で明示的に失敗します。インメモリバックエンドは述語を通常の C# として評価します）。
+そのため足したプロパティは SQL 文・`HasSameValues`・インメモリストアの列コピーのいずれからも外れます（`Query()` の述語で参照すると、SQL 方言バックエンドでは実在しない列を出す代わりに `NotSupportedException` で明示的に失敗します。インメモリバックエンドは述語を通常の C# として評価します）。
 
 公開プロパティ自体を見る経路は 2 つあり、それぞれにオプトアウトが要ります。
 JSON 経路（`ToJson` / `Clone`・リモート転送）は `[JsonIgnore]` で外せます。
@@ -2576,14 +2616,14 @@ ON にすると、サイズ上限のないバイナリ列の Entity プロパテ
   後述の `WithUnboundedBinary()` でオプトインした場合を除きます
 - **UPDATE から除外します。**
   更新 SQL の SET 句に除外列は含まれません。
-  除外列に値を設定したまま `UpdateAsync` / `SaveAsync` を実行すると実行時例外になります（黙ってデータを取りこぼさないためです）
+  除外列に値を設定したまま `UpdateAsync` / `SaveAsync` を実行すると実行時例外になります（気づかないうちにデータを取りこぼさないためです）
 - **INSERT / BulkInsert は全列のままです。**
   初回書き込みは通常どおり値を渡せます
 - **EditModel / Mapper は「未入力なら現行値維持」です。**
   除外列は必須入力チェックの対象外で、Mapper は EditModel が値を持つときだけ Entity へ書きます。
   通常フェッチでは除外列は未取得のままなので、「取得 → 他の列を編集 → `ApplyToEntity` → 保存」という定番の往復が検証を通り、UPDATE にも乗らず、DB の blob はそのまま残ります。
   `WithUnboundedBinary()` で取得した Entity を Mapper 経由で保存する場合は、例外になります（Entity が実値を持っている、つまり UPDATE ガードが捕まえるべき状態そのもののためです）
-- **NOT NULL の除外列は、新規行のあいだだけ必須入力です。**
+- **NOT NULL の除外列は新規行のあいだだけ必須入力です。**
   まだ存在しない行には「維持すべき現行値」が無く、INSERT は全列を書くため、未入力のままだと `NULL` が NOT NULL 列へ送られて DB に拒否されます。
   そこで EditModel が `RowState.Added` のあいだは、その列も通常の必須項目と同じく未入力チェックの対象にし、エラーは列名つきで出ます。
   行が DB にできれば（UPDATE の対象外へ戻るため）このチェックは自ら取り下がります。
@@ -2604,7 +2644,7 @@ ON にすると、サイズ上限のないバイナリ列の Entity プロパテ
   除外列を参照する名前付きクエリの射影は、エンティティではないので値を運びます
 - インメモリ Repository（`GenerateInMemoryRepositories`）は、実 DB とパリティです（同じ除外挙動）
 - **双方向同期でも、行の転送からは外れます。**
-  列単位でコピーさせる方法は、同期支援の[無制限バイナリ列](#無制限バイナリ列)を参照してください
+  列単位でコピーさせる方法は同期支援の[無制限バイナリ列](#無制限バイナリ列)を参照してください
 
 除外列の読み書きは生 SQL でも行えます（他の手段は後述）。
 
@@ -2619,9 +2659,9 @@ await documents.ExecuteSqlAsync(
     new { payload = bytes, id = 1 });
 ```
 
-> **注意**: DB 間のデータ移送では注意が必要です。
+> **注意**：DB 間のデータ移送では注意が必要です。
 > `GetAllAsync` して `BulkInsertAsync` する形では、除外列は取得時のまま（`null`、非 nullable 列なら空配列）書き込まれます。
-> INSERT は全列を対象にするため例外にもならず、移送先で BLOB だけが黙って失われます（UPDATE のガードは効きません。あれは「除外列に値が残っている」ときに発動するもので、移送が運ぶのはその逆の状態です）。
+> INSERT は全列を対象にするため例外にもならず、移送先で BLOB だけが気づかないうちに失われます（UPDATE のガードは効きません。あれは「除外列に値が残っている」ときに発動するもので、移送が運ぶのはその逆の状態です）。
 > 移送では `Query().WithUnboundedBinary()` で読むか、行をコピーしてから `Read/Write{Column}Async` の Stream アクセサで BLOB を個別に移送してください（後者は BLOB 全体をメモリに載せない唯一の手段でもあります）。
 
 ### 読み取りオプトイン `WithUnboundedBinary()`
@@ -2667,13 +2707,13 @@ Task<bool> WritePayloadFromFileAsync(int id, string path, CancellationToken ct =
 
 意味論です。
 
-- **戻り値**: `Read` は宛先へ書いたら `true`（空 blob も `true`）、行なし・列 NULL は `false`（宛先へ何も書きません）。
+- **戻り値**：`Read` は宛先へ書いたら `true`（空 blob も `true`）、行なし・列 NULL は `false`（宛先へ何も書きません）。
   `Read...ToFileAsync` は同じフォルダの一時ファイルへ読み、`Read` が `true` を返したときだけ宛先と置き換えます。
   `false`・例外・キャンセルのときは既存のファイルに触れません。
   `Write` は更新できたら `true`、行なしは `false` です。
   既存の `UpdateAsync` の bool 規約に揃えています。
 - **`Write(id, null)`** は、列を `NULL` に設定します（除外列を「未設定」へ戻す手段）。
-- **長さ**: `source` が `CanSeek` なら自動（`Length - Position`）、そうでなければ `length` 引数が必須です（欠落は `ArgumentException`）。
+- **長さ**：`source` が `CanSeek` なら自動（`Length - Position`）、そうでなければ `length` 引数が必須です（欠落は `ArgumentException`）。
   SQLite の `zeroblob` が書き込み前に長さを要求するためで、契約は方言中立に統一しています。
   Stream はちょうどその長さのバイトを返す必要があります。
   シークできる Stream の残りと違う `length`、`length` より先に終わる Stream、`length` を超えて続く Stream は `ArgumentException` になり、保存済みの値は変わりません。
@@ -2691,7 +2731,7 @@ Task<bool> WritePayloadFromFileAsync(int id, string path, CancellationToken ct =
 - **EF Core モードでは使用できません**（`NotSupportedException`）。
   EF Core は方言非依存設計のため、方言固有のストリーミングを持てません。
   QuickER 版 Repository を使うか、`partial` クラスで実装してください（`GenerateEfCoreRepositories` と QuickER 版 Repository を併用する構成では、EF Core 版実装のみ例外になります）。
-- **配置先**: リモート契約（`--generate-remote-contracts` / `--generate-remote-services`）が無効なら、全機能面 `I{Entity}Repository` に直接載ります。
+- **配置先**：リモート契約（`--generate-remote-contracts` / `--generate-remote-services`）が無効なら、全機能面 `I{Entity}Repository` に直接載ります。
   有効な場合はリモート面 `I{Entity}RemoteRepository` へ移設されます（全機能面はリモート面を継承するので、どちらの構成でも利用コードは同じで、純粋に追加的です）。
   ファイル糖衣もその対象インターフェイスに合わせます。
   リモートサービス（`--generate-remote-services`）を有効にすると HTTP で転送できます（後述の「バイナリ転送エンドポイント」）。
@@ -2780,7 +2820,7 @@ sequenceDiagram
 - QuickER 版 Repository の実装を生成すること
 - 同期可能なテーブル（Repository 契約が生成される、つまり単一の主キー列を持つテーブル）が 1 つ以上あること
 
-**同期対象はその全テーブルで、`rowversion` 列の有無は、対象かどうかではなくモードを決めます。**
+**同期対象はその全テーブルで、`rowversion` 列の有無は対象かどうかではなくモードを決めます。**
 列を持つテーブルは増分ダウンロードと版ガード付きの送信（この節の既定の話）です。
 持たないテーブルは[後勝ちモード](#版なしテーブルと後勝ちモードsyncmodelastwritewins)専用です。
 拾われたテーブルは生成時の Info 診断に外部キーの順で一覧され、版なしのものはそこで名指しされます。
@@ -2848,7 +2888,7 @@ QuickER のスキーマ取込と差分同期（SQLite）は、名前が `quicker
 `quicker_sync_` は予約の前置きなので、自分のテーブルの名前に使わないでください。
 
 **再開点はテーブルごとに保存し、ローカルの行からは導きません。**
-同期も洗い替えも、適用する行と同じトランザクションで書きます。
+同期も洗い替えも適用する行と同じトランザクションで書きます。
 適用が保留にした行を越えては進めないので、その行は次の取得でもう一度降りてきます。
 
 取得の上限は `MIN_ACTIVE_ROWVERSION()` で、1 回の取得ごとに 1 回だけ取り、その実行の全部のテーブルで共有します。
@@ -2896,7 +2936,7 @@ DI 登録は 2 つの半分に分かれており、サーバー側の半分を�
 
 キー引数はいずれも `null` を受け取れます。
 これは「値が null のキー」ではなく、非 keyed の通常登録を指します（keyed 登録は null キーを取れないため、両者が衝突することはありません）。
-サーバー側の半分を呼び忘れても黙って壊れることはなく、エンジンの解決がソース不在で失敗します。
+サーバー側の半分を呼び忘れても気づかないうちに壊れることはなく、エンジンの解決がソース不在で失敗します。
 
 1 回の実行は送信が先、取得が後です。
 テーブルは外部キー順（書き込みは親から・削除は子から）で巡ります。
@@ -2946,16 +2986,16 @@ DI 登録は 2 つの半分に分かれており、サーバー側の半分を�
 途中で落ちた送信でも、決着させた行は決着したままです。
 サーバーが受け取ったのにまだ決着させていない行は未送信のまま残り、次のランが前の基準の版でもう一度送ります（[既知の割り切り](#既知の割り切り)）。
 
-**削除伝搬は、未送信の変更を持つ行に手を出しません。**
+**削除伝搬は未送信の変更を持つ行に手を出しません。**
 未送信の変更を持つ行は残します。
 同じ実行が競合として報告したばかりの行も含みます。
-これが、`Collect` が「サーバーにその行が無い」種類の競合を、行を消すことでサーバー側の勝ちとして黙って決着させてしまわない理由です。
+これが、`Collect` が「サーバーにその行が無い」種類の競合を、行を消すことでサーバー側の勝ちとして知らせずに決着させてしまわない理由です。
 変更が決着すれば（送信成功・破棄のどちらでも）、削除伝搬はその行をほかの行と同じに扱います。
 同期するテーブルへの書き込みは、どの入口からでもトリガーが記録するので、生 SQL で書いた行も同じに守られます。
 
-**削除伝搬は、ローカルのどの行からも参照されていない行だけを消します。**
+**削除伝搬はローカルのどの行からも参照されていない行だけを消します。**
 サーバーに無い行でも、ローカルの行が参照している間は残します。
-参照する行は、同じテーブルの行でも別のテーブルの行でもよく、別のテーブルが同期対象かどうかも問いません。
+参照する行は同じテーブルの行でも別のテーブルの行でもよく、別のテーブルが同期対象かどうかも問いません。
 こうして残した行はその親も順に残し、参照が無くなった後の実行で消えます。
 サーバーで一緒に消えた同じテーブルの親子は、1 回の実行で消えます。
 削除伝搬は適用のトランザクションの中で、全部のテーブルについて、サーバーの行を書く前に走ります。
@@ -3013,16 +3053,16 @@ app.MapGeneratedRemoteEndpoints(RemoteAccess.RequireAuthorization);
 
 **同期するテーブルに張るトリガーが、ローカルの書き込みをすべて記録します。**
 変更の記録（`AddGeneratedSyncEngine` が同期するテーブルに張るトリガー。[どこに何を作るか](#どこに何を作るか)を参照）は、どの入口の書き込みも記録します：Repository の直接の書き込み、グラフ保存、`BulkInsertAsync`、ストリーミングアクセサ、生 SQL（`ExecuteSqlAsync` と `Query().ExecuteDeleteAsync` も含みます）。
-どの経路で変えた行も、次の実行でサーバーへ届きます。
+どの経路で変えた行も次の実行でサーバーへ届きます。
 
-**記録は、書き込みと一緒にコミットされ、一緒に戻ります。**
+**記録は書き込みと一緒にコミットされ、一緒に戻ります。**
 トリガーは書き込みの文の中で動くので、記録は同じトランザクションに入ります。
 失敗した書き込みは記録を残しません。
 
 グラフ保存が削除として記録するのは、DB から実際に消した行だけです。
 保存が書かなかった新しい子の DELETE はどの行にも当たらないので、トリガーが動きません。
 
-主キーを変える更新は、2 つのキーを記録します：新しいキーの行と、古いキーの削除です。
+主キーを変える更新は 2 つのキーを記録します：新しいキーの行と、古いキーの削除です。
 新しいキーは除外した無制限バイナリ列をすべて名指すので、行の blob も一緒に送られます。
 例外は、古いキーがまだサーバーから写していなかった列のうち、その後この端末が書いていない列です。
 その列は写し待ちのまま新しいキーへ移り、写す元のキーも一緒に移ります（[無制限バイナリ列](#無制限バイナリ列)）。
@@ -3030,10 +3070,10 @@ app.MapGeneratedRemoteEndpoints(RemoteAccess.RequireAuthorization);
 記録しない書き込みが 1 つあります：`REPLACE`（`INSERT OR REPLACE`・`UPDATE OR REPLACE`）が一意制約のために消す、別の行の削除です。
 `recursive_triggers` が切（既定）の間、SQLite はその行の削除のトリガーを動かしません。
 
-**トリガーは、包んだ接続ファクトリの接続が開いたときに張られます。**
-`AddGeneratedSyncEngine` はローカルの接続ファクトリを包み、そこから渡す接続は、開くたびにトリガーを確かめて、足りなければ張ります（張ってあれば、確かめは短い読み取り 1 回です）。
+**トリガーは包んだ接続ファクトリの接続が開いたときに張られます。**
+`AddGeneratedSyncEngine` はローカルの接続ファクトリを包み、そこから渡す接続は開くたびにトリガーを確かめて、足りなければ張ります（張ってあれば、確かめは短い読み取り 1 回です）。
 ほかの道で開いた接続（自前の `ISqlExecutor`・生成コードの外の接続）は確かめませんが、トリガーが張ってあれば、その書き込みも記録されます。
-手で組んだエンジンは、最初の実行の前に `SyncLocalTracking.Ensure` を呼びます。
+手で組んだエンジンは最初の実行の前に `SyncLocalTracking.Ensure` を呼びます。
 
 包んだ接続でテーブルを作り、同じ接続のまま書いた行は記録されません。
 そのテーブルのトリガーは次に開く接続で張られ、その接続から書き込みが記録されます。
@@ -3041,9 +3081,9 @@ app.MapGeneratedRemoteEndpoints(RemoteAccess.RequireAuthorization);
 
 **適用はローカルの Save フックを通りません。**
 エンジンはサーバーの行を Repository を通さずに書くので、同期が降ろした行にはローカルの Save フックが走りません。
-その行に要る処理は、同期の後に行ってください。
+その行に要る処理は同期の後に行ってください。
 
-**構築時に除外したテーブルには、トリガーを張りません。**
+**構築時に除外したテーブルにはトリガーを張りません。**
 `AddGeneratedSyncEngine` の `excludeFromSync` 引数で名指ししたテーブルは記録しません。
 前の登録が張ったトリガーは残って記録を続けますが、その記録はどの実行も読まず、[未送信の一覧](#未送信の一覧と破棄)にも捨てる口にも出ません。
 止めるときは `DROP TRIGGER` で落としてください（名前は `quicker_sync_trg_` で始まります）。
@@ -3080,7 +3120,7 @@ await SyncLocalTracking.WriteUntrackedAsync(
 `write` が例外を投げたとき・取り消されたとき・コミットが失敗したときは、例外を外へ出す前にトランザクションを巻き戻すので、書いたものは何も残りません。
 プールする接続を渡してもかまいませんが、`ILocalRowStore.CreateDedicatedConnection` の接続（プールしない）のほうが安全です：巻き戻し自体が失敗しても、その接続を閉じれば書き込みのロックが外れます。
 
-`write` の中では、次を守ってください。
+`write` の中では次を守ってください。
 
 - 渡された接続だけで、SQL か `ILocalRowStore` で書きます。
   生成の Repository と `ISqlExecutor` は自分の接続を開くので、その書き込みはこのトランザクションのロックを busy timeout まで待ってから失敗します。
@@ -3088,19 +3128,19 @@ await SyncLocalTracking.WriteUntrackedAsync(
 - 接続を閉じない。
 - `WriteUntrackedAsync` をもう一度呼ばない・同期を流さない。
 
-外部キーは、渡した接続の設定どおりに検査されます。
+外部キーは渡した接続の設定どおりに検査されます。
 
 `WriteUntrackedAsync` は、接続が開いていないかすでにトランザクションの中にあるとき（何も変えません）・DB に変更の記録の仕組みが無いとき・`write` が接続を閉じたとき（何もコミットしません）に `InvalidOperationException` を投げます。
 
-こうして書いた行のうち、サーバーに無いキーの行は、削除伝搬を流す次の実行で消えます。
+こうして書いた行のうち、サーバーに無いキーの行は削除伝搬を流す次の実行で消えます。
 サーバーにもある行は、最初の同期か洗い替えが状態を付けるまで、行の状態を持ちません（[既知の割り切り](#既知の割り切り)を参照）。
 
 ### 同期の実行中の書き込み
 
 同期の実行中も、アプリはローカル DB へ書き込み続けられます。
 たとえば、裏で同期を流しながら画面の編集を受け付ける構成です。
-エンジンは、プロセスの中で独自の書き込みのロックを持ちません。
-書き込みは、SQLite のファイルのロックと、各接続の busy timeout（生成の接続ファクトリが接続を開くたびに設定します）で待ちます。
+エンジンはプロセスの中で独自の書き込みのロックを持ちません。
+書き込みは SQLite のファイルのロックと、各接続の busy timeout（生成の接続ファクトリが接続を開くたびに設定します）で待ちます。
 
 **エンジンが書き込みのロックを持つのは、トランザクションの間だけです。**
 ロックを取るのは、適用（降りた行を 1 回で全部適用するときは 1 つのトランザクション）・送った行ごとの決着・行ごとの blob の写し・捨てる印を立てるときです。
@@ -3111,17 +3151,17 @@ await SyncLocalTracking.WriteUntrackedAsync(
 未送信の変更が無い、より大きな取得は塊ごとに適用し、書き込みが待つのは塊 1 つ分のトランザクションほどです（[大きな取得](#大きな取得)を参照）。
 
 **実行の最中にアプリが書いた行は、未送信のまま残ります。**
-エンジンは、そうした書き込みを行の変更の連番で見分けます。
+エンジンはそうした書き込みを行の変更の連番で見分けます。
 行を送っている間の編集は失われず、取得から適用までの間に作った・編集した行は、ローカルの内容を残し、削除伝搬でも消えません。
 
-**同じ DB への実行は、プロセスの中で 1 本ずつ流れます。**
+**同じ DB への実行はプロセスの中で 1 本ずつ流れます。**
 `SyncAsync`・`RefreshAsync`・`UploadAsync`・`DownloadAsync` と捨てる口は、DB のファイルごとのロックを取り、後から来たほうが待ちます。
 未送信の一覧は実行を待ちません（[未送信の一覧と破棄](#未送信の一覧と破棄)を参照）。
 ほかのプロセスの実行とは、1 本ずつにそろえません（[既知の割り切り](#既知の割り切り)を参照）。
 
 **Save フックの中から同期を始めないでください。**
 保存はフックが動いている間も書き込みのロックを持っているので、同期の最初の書き込みはそのロックを接続の busy timeout まで待ってから失敗し、何も残しません。
-生成の接続ファクトリは、busy timeout を接続文字列の `Default Timeout`（指定しなければ 30 秒）から取ります。
+生成の接続ファクトリは busy timeout を接続文字列の `Default Timeout`（指定しなければ 30 秒）から取ります。
 同期は保存が戻ってから始めてください。
 
 包んだ接続ファクトリの読み取り専用の接続は、変更の記録がそろっていれば開けます。
@@ -3132,7 +3172,7 @@ await SyncLocalTracking.WriteUntrackedAsync(
 ### 無制限バイナリ列
 
 `--generate-sync-support` と [`--exclude-unbounded-binary-columns`](#無制限バイナリ列の除外excludeunboundedbinarycolumns) は併用できます。
-同期対象テーブルにある除外列は、生成時に Info 診断で名指しされます。
+同期対象テーブルにある除外列は生成時に Info 診断で名指しされます。
 名指しする理由は、同期が読み書きする「行」にそれらの列が入っていないためです（差分取得の SELECT は残りの列を明示列挙し、UPDATE は除外列に触れません）。
 
 既定（`IncludeUnboundedBinary = false`）ではその帰結が 3 つあり、意外なのは 3 つ目です。
@@ -3184,24 +3224,24 @@ HTTP 経路では[ストリーミングアクセサ](#無制限バイナリ列�
 行が入った後で blob の送信が失敗しても、blob は送るべきものとして残ります。
 先に行がすべての列を名指すようにしておくので、サーバーに行を見つけて更新する次の実行も、すべての列を送ります。
 
-**別のキーへ移した行は、新しいキーで blob を送ります。**
-主キーを変える更新は、新しいキーにすべての列を名指させます。
+**別のキーへ移した行は新しいキーで blob を送ります。**
+主キーを変える更新は新しいキーにすべての列を名指させます。
 サーバーにそのキーの行があれば、そこにあるのは別の行の blob だからです。
 移した行がまだサーバーから写していなかった列（写しがまだ降りていない列）は、この端末に行の内容を持っていません。
 そこでその列は写し待ちのまま新しいキーへ移り、写す元のサーバーのキーも一緒に移ります。
-列を運ぶ実行は、何かを送る前に、まだ残っている古いキーのサーバーの行からその列を写し、新しいキーで送ります。
+列を運ぶ実行は何かを送る前に、まだ残っている古いキーのサーバーの行からその列を写し、新しいキーで送ります。
 写しが失敗すると、何も送らずにその実行は終わり、後の実行がもう一度写します。
 古いキーのサーバーの行がもう無ければ、ローカルの値を送ります。
 列を運ばない実行は写しません（[既知の割り切り](#既知の割り切り)）。
 
-**版のガードを外した上書きは、送らなかった blob のコピーを負います。**
-`LocalWins` と後勝ちのランは、版のガードなしでサーバーの行を上書きします。
+**版のガードを外した上書きは送らなかった blob のコピーを負います。**
+`LocalWins` と後勝ちのランは版のガードなしでサーバーの行を上書きします。
 更新はサーバーの blob に触れないので、そこにはほかの書き手が書いた、この端末より新しい blob が残っていることがあります。
 そのあと降りてくる行はこの端末自身のエコーで、ダウンロードはそこから版しか取りません。
 そこで上書きが送らなかった列を、負っているコピーとして記録します（下記）。
 列を運ぶ次のランが、その列へ後から書いたローカルの値が無い限り、サーバーの blob を降ろします。
 
-**失敗したコピーは、失われずに後で行われます。**
+**失敗したコピーは失われずに後で行われます。**
 列を運ぶ実行では、適用が書いた行ごとに、サーバーから blob を写す必要があることを行の状態の表へ記録し、適用の後に行ごとの短いトランザクションで写して、写し終えたら記録を消します。
 適用はその時点で再開点をそれらの行より先へ進めているので、失敗したコピーを失わないのはこの記録のおかげです：記録は残り、列を運ぶ次の実行が取得の前に写します。
 このコピーは行と列ごとに決めます。
@@ -3210,7 +3250,7 @@ HTTP 経路では[ストリーミングアクセサ](#無制限バイナリ列�
 それ以外は、未送信の変更が通常列だけを書いた行も含めて、サーバーの blob を降ろします。
 ローカルの blob を捨てる洗い替え（`DiscardLocalUnboundedBinaries`）は、範囲のテーブルの写し待ちを消します。
 
-列を運ぶランが、残ったコピーをどう決めるかは次のとおりです。
+列を運ぶランが残ったコピーをどう決めるかは次のとおりです。
 
 ```mermaid
 flowchart TD
@@ -3223,7 +3263,7 @@ flowchart TD
   pend -- "書いていない（通常列だけの変更も含む）" --> cp["サーバーの blob を降ろし、記録を消す"]
 ```
 
-アップロードでは、blob を送る前に、行の書き込みが返した版を記録します。
+アップロードでは blob を送る前に、行の書き込みが返した版を記録します。
 そのため blob の送信が失敗しても、行は未送信のまま、その版で守られます。
 次の実行はサーバーが受け取った版に対して送り、この端末自身の書き込みとの競合にはなりません。
 
@@ -3240,12 +3280,12 @@ flowchart TD
 **列を運ぶかどうかは端末ごとに決め、変えないでください。**
 列を運ばないランは、上書きが負うコピー（上記）を除いて、動かした行について何も負いません。
 blob なしで降りてきた行も、blob なしで送った行も、負っているコピーとして記録されません。
-あとで列を運ぶランは、それ以降に変わった行だけをコピーするので、その間に動いた行の blob は両側で食い違ったままになります。
+あとで列を運ぶランはそれ以降に変わった行だけをコピーするので、その間に動いた行の blob は両側で食い違ったままになります。
 列を運び始める端末や、しばらく運ばずに動かしていた端末は、`IncludeUnboundedBinary` を立てて `RefreshAsync` を実行し、完全な写しから始めてください。
 
 ### 競合
 
-黙って解決することはありません。
+知らせずに解決することはありません。
 既定のポリシー（`Collect`）では、サーバーと衝突したローカルの変更は未送信のまま残り、テーブル・キー・操作・理由・両者の行を添えて `SyncResult.Conflicts` に返ります。
 理由が `MissingOnServer` の場合も含め、ローカルの行はその場に残ります。
 ダウンロードは未送信の変更のある行を上書きせず、削除伝搬もその行を消さないためです。
@@ -3312,7 +3352,7 @@ foreach (var stop in result.Truncations)
 **`ServerWins` は行をダウンロード任せにせず、自分で戻します。**
 ダウンロードが降ろすのは、この端末が最後に見てから版が進んだ行だけなので、ほかの誰も触っていない行へのローカル編集は、それを捨てるよう頼まれたランを生き延びてしまいます。
 そこで、捨てる各行をサーバーの行で戻します（ダウンロードが取得した行にあればそれを使い、無ければサーバーからキーで読みます）。
-ローカルで削除した行も、これで戻ります。
+ローカルで削除した行もこれで戻ります。
 サーバーがもう持っていないキーは戻すものが無いので、変更を捨てて行は削除伝搬に委ねます（`PropagateDeletes` を切っていると、その行はそのまま残ります）。
 行はダウンロードと同じ適用の中で戻し、戻した各行の版の列はサーバーの版になります。
 ランの実行中に書かれた変更は、捨てるよう頼まれたものではないので、その行はローカルの内容のまま残り、変更も未送信のまま残ります。
@@ -3333,7 +3373,7 @@ foreach (var stop in result.Truncations)
 **同期がほかの書き手の内容を降ろす前に読んだ実体を、その同期の後に保存すると、エンジンはそれを見分けます。**
 SQLite の Repository は版を照合しないので、その実体を保存すると、ローカルの行の版の列に古い版が書き戻されます。
 版で守る送信は、その版がエンジンが最後にその行へ入れた内容の版より古いと見て、それを元の版として送るので、サーバーが `ModifiedOnServer` を報告します。
-ほかの書き手の内容が、競合なしに上書きされることはありません。
+ほかの書き手の内容が競合なしに上書きされることはありません。
 
 ランの決着はポリシーに従います。
 
@@ -3350,8 +3390,8 @@ SQLite の Repository は版を照合しないので、その実体を保存す�
 こうした保存は競合なしに上がり、ほかの書き手の内容を上書きします。
 サーバーへの書き込みの後・決着の前に失敗したラン（[競合](#競合)を参照）の後では、`ServerWins` が行を戻す前に読んだ実体を保存すると、サーバーの内容がこの端末自身のものでも `ModifiedOnServer` として報告されます。
 
-**同期の後は、持っている実体を読み直してから編集してください。**
-新しく作った実体も、最初の同期の後に読み直してください（サーバーが付けた版を持たせるためです）。
+**同期の後は持っている実体を読み直してから編集してください。**
+新しく作った実体も最初の同期の後に読み直してください（サーバーが付けた版を持たせるためです）。
 
 ### 未送信の一覧と破棄
 
@@ -3368,7 +3408,7 @@ SQLite の Repository は版を照合しないので、その実体を保存す�
 | `ChangeNumber` | 一覧を読んだときの、行の最後の変更の番号 |
 
 一覧は同じローカル DB の実行の終わりを待ちません。
-実行の最中に読んだ一覧は、その時点までにコミットされた状態を映します。
+実行の最中に読んだ一覧はその時点までにコミットされた状態を映します。
 返すのはエンジンを組んだときのテーブルの行だけなので、構築時に除外したテーブルは出てきません。
 
 **未送信の変更を捨てるメソッドは 3 つあります。**
@@ -3376,7 +3416,7 @@ SQLite の Repository は版を照合しないので、その実体を保存す�
 `DiscardPendingChangesAsync(entityType)` は 1 つのテーブルの未送信の変更を全部、`DiscardAllPendingChangesAsync()` はエンジンのテーブルの未送信の変更を全部、呼んだ時点の変更の番号で捨てます。
 どれも、呼び出しの後に捨てる印が付いている行の数を返します（すでに印の付いていた行も数えます）。
 捨てるといっても行に印を付けるだけで、行の内容はそのまま、行は未送信のままです。
-呼び出しは、このプロセスの同じローカル DB の実行の終わりを待ちます（実行どうしが待ち合うのと同じです）。
+呼び出しはこのプロセスの同じローカル DB の実行の終わりを待ちます（実行どうしが待ち合うのと同じです）。
 エンジンが同期しないテーブルの行や型を渡すと、何も変えずに `ArgumentException` で断ります。
 
 ```csharp
@@ -3386,30 +3426,30 @@ var marked = await engine.DiscardPendingChangesAsync(drafts, ct);
 var result = await engine.SyncAsync(cancellationToken: ct);
 ```
 
-**捨てる印は、そのテーブルを範囲に含む次の実行が行います。**
+**捨てる印はそのテーブルを範囲に含む次の実行が行います。**
 `SyncAsync`・`UploadAsync`・`DownloadAsync` は、ポリシーに依らずその行を送らず、サーバーの行で戻します（ダウンロードが持ってこなければ、サーバーからキーで読みます）。
 サーバーが持っていない行は変更を失い、行は削除伝搬が消します。
 `SyncAsync` は、その行を `LocalRowChanges` に `DiscardedByServerWins` で載せます。
 そのテーブルを範囲から外した実行は、行を捨てる印のついたまま残します。
 
-**洗い替えは、`Force` なしでも捨てる行を置き換えます。**
+**洗い替えは `Force` なしでも捨てる行を置き換えます。**
 洗い替えは捨てる印のある行を未送信に数えず、`Force` の有無に依らずサーバーの行に置き換えます（サーバーが持っていない行は端末から消えます。[ローカル DB の作り直し（RefreshAsync）](#ローカル-db-の作り直しrefreshasync)を参照）。
 
-**もう一度書いた行は、変更を残します。**
+**もう一度書いた行は変更を残します。**
 一覧の後に書かれた行は捨てません。
 捨てた後に行をもう一度書くと変更の番号が進むので、印は効かなくなり、書いた内容が送られます。
-そうした行は、洗い替えでも未送信に数えます。
+そうした行は洗い替えでも未送信に数えます。
 
 ### 版なしテーブルと後勝ちモード（SyncMode.LastWriteWins）
 
-`rowversion` 列を持たないテーブルには、差分の手掛かりも版ガードの原本もありません。
+`rowversion` 列を持たないテーブルには差分の手掛かりも版ガードの原本もありません。
 それでも同期したいとき（ほとんど変わらないマスタ系のテーブルを、サーバー列 1 本足さずに配りたいとき）の答えが後勝ちモードです。
 
 ```csharp
 var result = await engine.SyncAsync(new SyncOptions { Mode = SyncMode.LastWriteWins }, ct);
 ```
 
-**既定（`Versioned`）のランは、版なしテーブルに一切触れません。**
+**既定（`Versioned`）のランは版なしテーブルに一切触れません。**
 ダウンロードもアップロードも削除伝搬もしません（トリガーは変更を記録し続け、溜まった分は後勝ちのランが送ります）。
 つまり版なしテーブルを図に足しても、既定のランが同期するのは版ありテーブルだけです。
 
@@ -3420,23 +3460,23 @@ var result = await engine.SyncAsync(new SyncOptions { Mode = SyncMode.LastWriteW
   `ConflictPolicy` は無視されますが、例外が 1 つあり、`ServerWins` はその 3 つの理由を報告せずに決着させます。
   Versioned の `ServerWins` と同じく、変更を捨ててサーバーの内容で行を戻し、`Discarded` に数えます。
   版なしテーブルのそうした行には Versioned のランが届かないので、後勝ちのランが決着させます（`ServerWins` で回すか、変更を捨ててから回します。[未送信の一覧と破棄](#未送信の一覧と破棄)を参照）。
-  版ありテーブルも、このランでは版ガードなしで上書きします。
+  版ありテーブルもこのランでは版ガードなしで上書きします。
   サーバーが付けた版は送信の決着でローカルの行に入るので、同じランのダウンロードはその行を自分のエコーと認識して飛ばします。
 - **勝つのは「後から編集した側」ではなく「後からアップロードした側」です。**
-  すれ違いで失われた更新は、検出も報告もされません。
+  すれ違いで失われた更新は検出も報告もされません。
   それがこのモードの名づけた取引です。
-- **削除とのすれ違いは、行を復活させます。**
+- **削除とのすれ違いは行を復活させます。**
   サーバー側で消えた行をオフラインで編集していた場合、アップロード（更新、行なし、挿入）がその行を蘇らせます。
-  逆にローカルの削除は、サーバーの更新を消します。
+  逆にローカルの削除はサーバーの更新を消します。
   後勝ちとして一貫した挙動です。
 - **勝ち負けは行の単位で決まります。**
   アップロードは行全体を送るので、blob だけを変えた端末も手元の通常列を送り、その後にほかの端末がそれらの列へ加えた変更は古い値へ戻ります。
   版ありのランの `LocalWins` も同じです。
   1 つの行の列どうしをマージすることはありません。
-- **版なしテーブルのダウンロードは、毎回キー昇順の全量スキャンです**（`SELECT TOP … WHERE キー > @afterKey ORDER BY キー` のページングと、既存の削除伝搬）。
+- **版なしテーブルのダウンロードは毎回キー昇順の全量スキャンです**（`SELECT TOP … WHERE キー > @afterKey ORDER BY キー` のページングと、既存の削除伝搬）。
   コストは実行ごとに O(テーブル) で、このモードが小さくて変化の少ないテーブル向けである理由です。
-  大きい・忙しいテーブルは、サーバーへ rowversion 列を 1 本足して増分側に乗せるのが正しい住み分けです。
-  版ありテーブルは、後勝ちランでも増分で降ります（結果は同じで、転送が小さいだけです）。
+  大きい・忙しいテーブルはサーバーへ rowversion 列を 1 本足して増分側に乗せるのが正しい住み分けです。
+  版ありテーブルは後勝ちランでも増分で降ります（結果は同じで、転送が小さいだけです）。
   未送信の変更のある行はローカルの内容を残し、そろえられない親や一意な値のためにスキャンが置けない行は `Truncations` で報告しますが、どちらもスキャンを止めません。
 
 恒久的に同期から外すテーブル（ローカル専用）は、実行時ではなく構築時に宣言します。
@@ -3455,7 +3495,7 @@ services.AddGeneratedSyncSupport("server", "local", excludeFromSync: [typeof(Loc
 トリガーはそのテーブルへの書き込みを記録し続けますが、その変更は送られません。
 ほかのどこにも数えられません。
 降ろす行の上限と洗い替えは範囲のテーブルの未送信だけを数え、未送信の一覧と捨てるメソッドはエンジンのテーブルだけを扱います。
-記録を止めるには、そのトリガーを消します（[ローカル編集の捕まえ方](#ローカル編集の捕まえ方)を参照）。
+記録を止めるにはそのトリガーを消します（[ローカル編集の捕まえ方](#ローカル編集の捕まえ方)を参照）。
 
 最後に位相の注意を 1 つ。
 版なしテーブルが版ありテーブルを FK で参照する構成は、1 回の後勝ちランの中では FK 順で自然に整合します。
@@ -3486,12 +3526,12 @@ var refreshed = await engine.RefreshAsync(new SyncRefreshOptions { BatchSize = 2
 `Force` で抜けられない拒否を、抜けられる拒否より先に出します。
 同期の外で空にされたテーブルは断りません（洗い替えがそれを作り直すためです）。
 
-ローカルの blob は、失わずに拒否します。
+ローカルの blob は失わずに拒否します。
 洗い替えのテーブルが[無制限バイナリ列](#無制限バイナリ列)を持つ場合（行の転送に載らないため、作り直しでは戻ってきません）、`SyncUnboundedBinaryLossException` を送出し、テーブルごとに列を名指しします。
 この判定はテーブルの定義だけを見て、DB を読みません。
 答えは下の表の 2 つのフラグのどちらかで、いずれかの指定が要ります。
 
-洗い替えが作り直すテーブルを参照する、範囲外の行も、失わずに拒否します。
+洗い替えが作り直すテーブルを参照する、範囲外の行も失わずに拒否します。
 洗い替えが外すテーブルのローカルの行が、作り直すテーブルの行を参照していれば、`SyncRefreshScopeException` を送出し、参照する表と参照される表の組（`References`）を名指しします。
 対象は、`Mode` や `ExcludedEntityTypes` で外した表、`excludeFromSync` で除外した表、エンジンが同期しない表です。
 断らないと、サーバーに無い行を消すときに、`ON DELETE CASCADE` でその行を未送信の編集ごと消すか、ローカルの外部キーで失敗します。
@@ -3499,7 +3539,7 @@ var refreshed = await engine.RefreshAsync(new SyncRefreshOptions { BatchSize = 2
 一意制約を参照する外部キーと複数列の外部キーは、参照している行を照会できないので、そうした表がローカル DB に在れば断ります。
 `Force` でもこの拒否は抜けません（参照する表を洗い替えの範囲へ入れるか、参照する行を先に取り除いてください）。
 
-未送信のローカル変更は、失わずに拒否します。
+未送信のローカル変更は失わずに拒否します。
 洗い替えのテーブルに未送信の変更があれば、`SyncPendingChangesException` を送出し、テーブル別の内訳（`PendingChanges`・`PendingCount`）を添えるので、呼び出し側は先に `SyncAsync` で送ってから洗い替えられます。
 `SyncRefreshOptions.Force` は「捨ててよい」という明示の指定です。
 `DiscardPendingChangesAsync` で印を付けた行は未送信に数えず、`Force` なしでもサーバーの行に置き換えます（[未送信の一覧と破棄](#未送信の一覧と破棄)）。
@@ -3514,7 +3554,7 @@ var refreshed = await engine.RefreshAsync(new SyncRefreshOptions { BatchSize = 2
 | `IncludeUnboundedBinary` | `false` | 行を書いたあとに除外列も降ろし直す（作り直したローカルが完全な複製になる。代償は行 1 件・列 1 本につき 1 往復） |
 | `DiscardLocalUnboundedBinaries` | `false` | 損失を受け入れる（blob が作り直せるローカルキャッシュのときの答え）。損失を許可するだけで、何かを降ろし直すわけではない |
 
-版なしテーブルの流し込みは、版の昇順ではなくキーの昇順で進みます（差分ダウンロードと同じページングです）。
+版なしテーブルの流し込みは版の昇順ではなくキーの昇順で進みます（差分ダウンロードと同じページングです）。
 
 **`SyncRefreshResult.DiscardedChanges` は、洗い替えが実際に未送信の変更を捨てた行の数です。**
 サーバーの行で置き換えた行と、サーバーに無くて変更だけを失った行を数えます。
@@ -3531,7 +3571,7 @@ blob を捨てる洗い替え（`IncludeUnboundedBinary` を付けずに `Discar
 
 **塊の閾値以下なら、洗い替えは 1 つのトランザクションです。**
 取得が約 2 万行以下に収まれば、洗い替えは全部の行を 1 つのローカルのトランザクションで適用し、取得に失敗した洗い替えは端末を前のまま残します。
-保留した行は、再開点からもう 1 回だけ取り直し、それでも保留が残れば `InvalidOperationException` を送出します。
+保留した行は再開点からもう 1 回だけ取り直し、それでも保留が残れば `InvalidOperationException` を送出します。
 それより大きい洗い替えは塊ごとに確定し、全部か無しかではありません（失敗した洗い替えは確定した分を残し、流し直せば作り直しが最後までそろいます。[大きな取得](#大きな取得)）。
 
 **通常同期の安い代替ではありません。**
@@ -3554,8 +3594,8 @@ blob を捨てる洗い替え（`IncludeUnboundedBinary` を付けずに `Discar
 抜け方は 3 つです：先に `UploadAsync` で送る（報告された競合も解く）、`DownloadRowLimit` を上げる、ローカルの変更を捨ててよければ `SyncRefreshOptions.Force` で洗い替える。
 
 `SyncAsync` は取得の前に送信するので、数えるのは取得が上限を超えた時点でまだ未送信の変更です（送信が競合として報告した変更など）。
-同期は、その `ServerWins` のポリシーが捨てる変更も未送信に数えます。
-洗い替えは、`Force` で捨てる行と `DiscardPendingChangesAsync` で印を付けた行を数えません（捨てると決めた後に端末でもう一度書かれた行は数えます）。
+同期はその `ServerWins` のポリシーが捨てる変更も未送信に数えます。
+洗い替えは `Force` で捨てる行と `DiscardPendingChangesAsync` で印を付けた行を数えません（捨てると決めた後に端末でもう一度書かれた行は数えます）。
 
 **未送信の変更が無い大きな取得は、塊ごとに確定します。**
 取得が約 2 万行を超え、実行のテーブルに未送信の変更が無いとき（洗い替えは捨てる行のほかに無いとき）、`SyncAsync`・`DownloadAsync`・`RefreshAsync` は取得を 1 つのトランザクションで適用しません。
@@ -3570,7 +3610,7 @@ blob を捨てる洗い替え（`IncludeUnboundedBinary` を付けずに `Discar
 途中で失敗した実行は確定した塊を残し、次の実行が再開点から続けます（洗い替えは流し直せば作り直しが最後までそろいます）。
 いくつかの行が次の実行まで端末に残ることがあります（[既知の割り切り](#既知の割り切り)）。
 
-**未送信の変更のある同期は、塊の経路を通りません。**
+**未送信の変更のある同期は塊の経路を通りません。**
 上限までの取得の全部を 1 つのトランザクションで適用し、降ろす行の数に比例する時間だけローカルの書き込みのロックを持ち、既定の上限の近くでは数秒に及ぶことがあります。
 その間、ほかの接続の書き込みは待ちます。
 先に変更を送れば、大きな取得は塊の経路を通れます。
@@ -3579,7 +3619,7 @@ blob を捨てる洗い替え（`IncludeUnboundedBinary` を付けずに `Discar
 
 ### 前の版からの更新
 
-エンジンは、QuickER 0.4.0 以前で端末の DB にできた補助の表（`quicker_sync_journal`・`quicker_sync_ack`・`quicker_sync_blob_pending`・`quicker_sync_row_pending`）を読みません。
+エンジンは QuickER 0.4.0 以前で端末の DB にできた補助の表（`quicker_sync_journal`・`quicker_sync_ack`・`quicker_sync_blob_pending`・`quicker_sync_row_pending`）を読みません。
 そこに記録された未送信の変更は引き継がれません。
 端末ごとに、次の 2 段で更新してください。
 
@@ -3601,17 +3641,17 @@ blob を捨てる洗い替え（`IncludeUnboundedBinary` を付けずに `Discar
   その最初の実行の前に書くと、送信が正しく決まりません。
   更新はサーバーが知らない行の変更として記録されるので `Collect` の同期が毎回 `DuplicateOnServer` を報告し、削除は送られずに次の同期でサーバーの行が端末へ戻ります（競合の報告はありません）。
   そうした行へ書く前に、同期か洗い替えを 1 回流してください（その後の編集は競合なしに上がります）。
-- **後勝ちモードは、失われた更新を検出しません。**
-  すれ違いは後からアップロードした側が黙って勝ち、削除とのすれ違いは行が復活します。
+- **後勝ちモードは失われた更新を検出しません。**
+  すれ違いは後からアップロードした側が知らせずに勝ち、削除とのすれ違いは行が復活します。
   競合を検出したいテーブルには rowversion 列を持たせて、増分側に乗せてください（[版なしテーブルと後勝ちモード](#版なしテーブルと後勝ちモードsyncmodelastwritewins)）。
-- **無制限バイナリ列は、指定しない限り運ばれません**（`SyncOptions.IncludeUnboundedBinary`）。
+- **無制限バイナリ列は指定しない限り運ばれません**（`SyncOptions.IncludeUnboundedBinary`）。
   運ぶ場合の代償は「変更行 1 件・列 1 本につき 1 往復」です（[無制限バイナリ列](#無制限バイナリ列)）。
 - **無制限バイナリ列を運ばない実行が主キーの変更を送ると、移した blob は失われます。**
   その実行は移した行を blob 無しで送り、あわせて古いキーの削除を送るので、サーバーの blob も一緒に消えます。
   新しいキーに残るのは、ローカルの値か、サーバーがそのキーに前から持っていた blob です。
   そうした列を持つ行の主キーを変える端末では、どの実行でも列を運んでください。
 - **実行が移した行の blob を写している間に主キーを変えると、そのキーに違う blob が入ることがあります。**
-  写しは、サーバーから blob を読んでからローカルの行へ書きます。
+  写しはサーバーから blob を読んでからローカルの行へ書きます。
   その間に端末が、まだ blob を写していない別の行を同じキーへ移すと、最初の行のために読んだ blob が後の行へ書かれ、後の行は自分の blob の写し待ちを失います。
   同期の実行中に主キーを変えないでください。
 - **行の状態の表にこの版の列が足りない端末の DB は、その場では更新されません。**
@@ -3635,23 +3675,23 @@ blob を捨てる洗い替え（`IncludeUnboundedBinary` を付けずに `Discar
   2 つのプロセスが同じローカル DB ファイルを同時に同期する構成は分けられないので、同期は 1 つのプロセスから流してください（[同期の実行中の書き込み](#同期の実行中の書き込み)）。
 - **キーはテキストとして、序数で突き合わせます。**
   エンジンはサーバーの行とローカルの行・その行の状態を、キーのテキストの形で突き合わせ（`byte[]` キーは大文字の 16 進、`Guid` は `ToString()`、`DateTime` キーは Kind を落とした往復書式（どちらの DB も Kind を保持しないためです）、`decimal` キーは末尾のゼロと指数表記の無い固定小数点の形（SQL Server は列の宣言のスケールで値を返すためです））、エンジンが行う比較（削除伝搬のサーバーのキーの集合も含みます）はすべて序数で、大文字小文字を区別します。
-  一方サーバー側は、キー列に対する通常の SQL 等値比較、つまりその列の照合順序で行を引きます。
+  一方サーバー側はキー列に対する通常の SQL 等値比較、つまりその列の照合順序で行を引きます。
   したがって大文字小文字を区別しない列では、`ABC` と `abc` はサーバーから見れば 1 行、エンジンから見れば別々の 2 つのキーになります。
-  テキストのキーは、大文字小文字を揺らさないでください（[GUID 化した主キー](#string-主キーの-guid-化useguidkeyforstringprimarykey)と同じ注意です）。
+  テキストのキーは大文字小文字を揺らさないでください（[GUID 化した主キー](#string-主キーの-guid-化useguidkeyforstringprimarykey)と同じ注意です）。
 - **一意な値が同じかどうかは、サーバーの照合順序で決まります。**
   ローカルの SQLite は文字列の一意な値をそのまま比べますが、SQL Server の既定の照合順序は大文字小文字と、全角と半角と、末尾の空白（全角の空白を含む）を区別しません。
-  そのため端末は、別の行の `abc` と並べて `ABC` や末尾に空白のある `abc ` を持てますが、サーバーはその行を同じ値のときと同じく `UniqueValueTakenOnServer` で断ります。
+  そのため端末は別の行の `abc` と並べて `ABC` や末尾に空白のある `abc ` を持てますが、サーバーはその行を同じ値のときと同じく `UniqueValueTakenOnServer` で断ります。
   決着も同じで、`Collect` と `LocalWins` はランのたびに報告し、`ServerWins` のランが変更を捨てます。
 - **固定長の文字列の主キー（`nchar(n)` / `char(n)`）は、ローカルの綴りを保ちません。**
   SQL Server はこの値を宣言の長さまで空白で詰めるので、ローカルで `cd` として作った行は、同期の後に `cd` に 8 個の空白が続くキーで戻り、ローカルの行は空白詰めの行へ置き換わります。
   詰めていないキーを参照するローカルの子の行があると古い行が残るので、端末は 2 つの行を持ったまま収束しません。
   コード生成はそうした主キーを警告で名指しします。
-  同期の対象の表の主キーには、可変長の型（`nvarchar` / `varchar`）を使ってください。
-- **塊ごとに確定する取得は、いくつかの行を次の実行まで端末に残すことがあります**（[大きな取得](#大きな取得)）。
+  同期の対象の表の主キーには可変長の型（`nvarchar` / `varchar`）を使ってください。
+- **塊ごとに確定する取得はいくつかの行を次の実行まで端末に残すことがあります**（[大きな取得](#大きな取得)）。
   実行がそのテーブルのキーを取得した後、行を取得する前にサーバーで消えた行は、次の実行の削除伝搬が消すまで端末に残ります。
   削除の段が、ローカルの子がまだ参照しているので残した親（子の新しい親は後の塊で届きます）は、次の実行が消すまで残ります。
-  塊の中でまだ置けない行は、最後のトランザクションまでメモリに持ち、その数に上限はありません。
-- **未送信の変更のある同期は、取得の全部の間ローカルの書き込みのロックを持ちます**（降ろす行の数に比例する時間です。[大きな取得](#大きな取得)）。
+  塊の中でまだ置けない行は最後のトランザクションまでメモリに持ち、その数に上限はありません。
+- **未送信の変更のある同期は取得の全部の間ローカルの書き込みのロックを持ちます**（降ろす行の数に比例する時間です。[大きな取得](#大きな取得)）。
 - **サーバーがアップロードを受け入れてから端末が決着させるまでの間の失敗は、`LocalWins` まで報告されます。**
   変更は未送信のまま残り、次の `Collect` の実行は、この端末自身が書いた行を相手に `ModifiedOnServer` を報告します。
   `LocalWins` で解決すれば、同じローカル内容がもう一度送られ、端末は収束します。
@@ -3662,7 +3702,7 @@ blob を捨てる洗い替え（`IncludeUnboundedBinary` を付けずに `Discar
   狭い隙間です。
 - **取得の前に読んだ実体の保存のうち、見分けないものがあります。**
   削除と、版を持たない実体（端末で作って持ち続けた実体・キーだけで組んだ実体）からの保存は、競合なしに上がり、他者の内容を上書きします。
-  同期の後は、持っている実体を読み直してから編集してください（[取得の前に読んだ実体の保存](#取得の前に読んだ実体の保存)）。
+  同期の後は持っている実体を読み直してから編集してください（[取得の前に読んだ実体の保存](#取得の前に読んだ実体の保存)）。
 - **`excludeFromSync` で除外したテーブルには、前の登録が張ったトリガーが残ります。**
   トリガーは書き込みを記録し続けますが、その記録は送られず、ほかに影響しません（洗い替え・降ろす行の上限・未送信の一覧はそれを数えません）。
   記録を止めるには、`DROP TRIGGER` でトリガーを落としてください（名前は `quicker_sync_trg_` にテーブル名が続く形です）。
@@ -3704,14 +3744,14 @@ ON にしても `I{Entity}Repository`・実装クラス・DI の実装登録は�
 ## リモートサービス（--generate-remote-services）
 
 `--generate-remote-services` を指定すると、リモート面を HTTP + JSON でネットワーク越しに提供するクライアントとサーバー実装を生成します（quicker.json の `GenerateRemoteServices`、GUI「リモート対応」行の「HTTP クライアント / サーバー実装を生成する」チェックボックス）。
-リモート面 `--generate-remote-contracts` は、自動的に有効になります。
+リモート面 `--generate-remote-contracts` は自動的に有効になります。
 
 | 生成物 | 置き場所 | 内容 |
 |---|---|---|
 | HTTP クライアント実装 | 本体生成物へ同梱（依存は BCL の `HttpClient` のみ） | `Http{Entity}RemoteRepository`（`I{Entity}RemoteRepository` 実装）＋ `AddGeneratedHttpRemoteRepositories` |
 | サーバー実装 | `{ベース名}.RemoteServer.g.cs`（別ファイル） | `MapGeneratedRemoteEndpoints`（Minimal API。`POST {prefix}/{エンティティ}/{操作}`・prefix 既定 `/quicker`） |
 
-推奨のプロジェクト構成は、共有クラスライブラリ（本体生成物、つまりエンティティ・契約・クライアント実装）を、サーバー（ASP.NET Core）とクライアントアプリ（WPF 等）の両方が参照する形です。
+推奨のプロジェクト構成は共有クラスライブラリ（本体生成物、つまりエンティティ・契約・クライアント実装）を、サーバー（ASP.NET Core）とクライアントアプリ（WPF 等）の両方が参照する形です。
 サーバーファイルだけを、サーバープロジェクトへ置きます。
 
 ```csharp
@@ -3738,7 +3778,7 @@ app.Run();
 
 ### 認可とネットワーク境界
 
-**生成されるエンドポイントは、信頼できるネットワークの内側で使うことを前提にしています。**
+**生成されるエンドポイントは信頼できるネットワークの内側で使うことを前提にしています。**
 認可が掛かる粒度はグループ全体だけで、行単位・テナント単位の絞り込みは生成コードのどこにもありません。
 `RemoteAccess` を通過した呼び出し側は、Repository が生成された全テーブル（図の単一主キーの全テーブル）の全行を読み書き削除できます。
 「このテナントの行だけ」「このユーザーが所有する行だけ」へ狭めるのは利用者側の責務で、戻り値の `RouteGroupBuilder` へ重ねるポリシーとして、あるいは生成エンドポイントの手前に置く自前のエンドポイントとして書いてください。
@@ -3747,40 +3787,40 @@ app.Run();
 `RowState.Removed` を持つルートのグラフは、`cascadeDelete`（既定で有効）のとき、一緒に読み込まれた子孫をその子孫自身の状態に依らず削除します。
 1 リクエストが運べるノード数に、生成コードは上限を設けていません。
 つまり 1 回のリクエストで、マスタ配下を丸ごと空にできます。
-公開 API ではなく、認証の内側に置く社内向けサービスとして扱ってください。
+公開 API ではなく認証の内側に置く社内向けサービスとして扱ってください。
 
 認証・TLS はスコープ外です。
 認可を要求するかどうかは、既定値を持たない必須引数 `RemoteAccess` として呼び出し側が明示します。
-ワイヤ形式は主キーを含む全列を受け付け、呼び出し側が名指しできる任意の行を読み書き削除できるため、この面を認可で守るかどうかを、誰も書いていない既定値が（開放側にも安全側にも）黙って決めることはしません。
+ワイヤ形式は主キーを含む全列を受け付け、呼び出し側が名指しできる任意の行を読み書き削除できるため、この面を認可で守るかどうかを、誰も書いていない既定値が（開放側にも安全側にも）気づかないうちに決めることはしません。
 
 - `RemoteAccess.RequireAuthorization` は、ASP.NET Core の既定認可ポリシーをグループ全体（health を含む）へ適用します。
   生成コードにできるのは認可の**要求**までで**用意**はできないため、ホスト側で認証・認可を構成していなければ全リクエストが失敗します。
 - `RemoteAccess.AllowAnonymous` は「このマップ自体は何も要求しない」という宣言で、メタデータを一切付けません（`[AllowAnonymous]` を付けて、ホストの FallbackPolicy＝全エンドポイント既定認証必須の網から、生成面だけを抜くことはしません）。
   ローカル開発や、認可を別レイヤで掛ける構成で使ってください。
-- 未定義値は、マップ時に `ArgumentOutOfRangeException` で fail-fast します。
+- 未定義値はマップ時に `ArgumentOutOfRangeException` で fail-fast します。
 
-クライアント側は、`AddGeneratedHttpRemoteRepositories(Func<IServiceProvider, HttpClient>)` で認証ハンドラ付きの HttpClient を構成してください。
+クライアント側は `AddGeneratedHttpRemoteRepositories(Func<IServiceProvider, HttpClient>)` で認証ハンドラ付きの HttpClient を構成してください。
 
 **認可がエンドポイントを選ばずグループ全体へ掛かるのは意図的です。**
 `Save` は `Delete` と同じ強さを持つからです。
 `RowState.Removed` を含むグラフを送れば該当行は削除されるため、`Delete` だけを守って `Save` を開けておく方針は何も守っていません。
-追加のポリシーは、戻り値の `RouteGroupBuilder` へ重ねられます。
+追加のポリシーは戻り値の `RouteGroupBuilder` へ重ねられます。
 
 ### 転送されるもの
 
-直列化は、エンティティの JSON 往復（`ToJson` / `Clone`）と同じ意味論です（VO は内包値・RowState 込み・親参照ナビは循環しない）。
-クライアントとサーバーが、共有の `RemoteJson.Options` を使います。
+直列化はエンティティの JSON 往復（`ToJson` / `Clone`）と同じ意味論です（VO は内包値・RowState 込み・親参照ナビは循環しない）。
+クライアントとサーバーが共有の `RemoteJson.Options` を使います。
 生成されるモデルでは親参照ナビが `[JsonIgnore]` を持つため循環は起こりませんが、それでも循環が生じたとき（`IncludeJsonIgnoreOnParentNavigation` を無効にした場合や、ループを閉じるナビゲーションを自分で足した場合）は、`RemoteJson.Options` の `ReferenceHandler.IgnoreCycles` が、例外を投げる代わりに循環が閉じる位置へ `null` を書きます。
-転送は成功し、受け取った側ではそのナビゲーションが黙って欠けた状態になります。
+転送は成功し、受け取った側ではそのナビゲーションが気づかないうちに欠けた状態になります。
 
 **`DateTime` は Kind を落として運びます。**
 `RemoteJson.Options` は `DateTime` を時差も `Z` も付けない往復書式で書き、tick を保って `DateTimeKind.Unspecified` で読みます（`DateTime?` と値オブジェクトの中の `DateTime` も同じです）。
 DB の実装先が `DateTime` を読み戻すときと同じ形なので、クライアントとサーバーの時差が違っても同じ時刻を送って保存し、暦の両端の `Local` の値も運べます。
 `DateTimeOffset` は時差ごと運びます。
 
-名前付きクエリは、実装方式（簡易 DSL／生 SQL／手動実装）に依らず全部リモート面経由で呼び出せます（実装の実体はサーバー側のリポジトリです）。
+名前付きクエリは実装方式（簡易 DSL／生 SQL／手動実装）に依らず全部リモート面経由で呼び出せます（実装の実体はサーバー側のリポジトリです）。
 
-グラフ保存（Save）成功後は、ローカルの `RowState` も確定します（直結時と同じ挙動です）。
+グラフ保存（Save）成功後はローカルの `RowState` も確定します（直結時と同じ挙動です）。
 
 楽観排他も転送されます。
 `ConcurrencyMode` 引数は Update / Save のリクエストに含まれ、Insert / Update / Save の応答は、保存で採番された版を次の列の値の中に含めて運び、クライアントが手元のグラフへ書き戻します。
@@ -3789,12 +3829,12 @@ DB の実装先が `DateTime` を読み戻すときと同じ形なので、ク�
 **サーバーが入れた値も戻ります。**
 Insert / Update / Save の応答は、保存の後にサーバーのエンティティが持つ列の値も運び、クライアントが手元のエンティティへ書き戻します。
 サーバー側の Save フックが入れた値（監査列・フックが決めたキーなど）と、サーバーのリポジトリが保存の後に書き戻した値（EF Core のリポジトリが読み戻す、DB が作った値など）が戻ります。
-Save の応答は、値をキーでなく送ったグラフの中の位置（削除されていない行をカスケードの順にたどった順）で行と突き合わせるので、フックが決めたキーも正しい行へ戻ります。
+Save の応答は値をキーでなく送ったグラフの中の位置（削除されていない行をカスケードの順にたどった順）で行と突き合わせるので、フックが決めたキーも正しい行へ戻ります。
 サーバーは保存の前に行を数えておくので、保存がコレクションを変えても（削除した子を外す・EF Core が子を親のコレクションへ入れる）位置はずれません。
 フックが飛ばした行と削除した行にも、`RowState` を変えずに値を戻すので、サーバー側の Before がその行に書いた値も、直結と同じくクライアントへ届きます。
 サーバーが断った保存は応答でなくエラーを返すので、断られる前にサーバー側のフックが書いた値はクライアントへ届きません（直結ではエンティティに残ります）。
 除外した無制限バイナリ列は運ばないので、クライアントの更新のガードはそのまま効きます。
-クライアントは、値を持たない応答と、値の数が送った行の数と合わない応答を `InvalidOperationException` で断ります（別の版の QuickER で生成したサーバーの応答）。
+クライアントは値を持たない応答と、値の数が送った行の数と合わない応答を `InvalidOperationException` で断ります（別の版の QuickER で生成したサーバーの応答）。
 そのときサーバーでは保存がコミット済みなので、サーバーとクライアントは同じ版の QuickER で生成します。
 Save の応答は保存した全行の全列を運ぶので、行の多い SaveMany では応答がおおむね要求と同じ大きさになります。
 
@@ -3819,7 +3859,7 @@ Save の応答は保存した全行の全列を運ぶので、行の多い SaveM
 サーバーの `SaveConflictException` は HTTP 409 を介して、クライアントでも `SaveConflictException` として送出されます（直結時と同じ catch が機能します）。
 その他のサーバー例外は `RemoteRepositoryException` になります（ステータスコードは保持。メッセージの扱いは後述）。
 
-同じ分類になるものが、ほかに 2 つあります。
+同じ分類になるものがほかに 2 つあります。
 
 - **成功ステータスなのに本文が期待した JSON でない応答。**
   応答しているのは生成エンドポイントではない別物（プロキシやポータルの 200 ページ）であることがほとんどで、実体は転送の失敗だからです。
@@ -3836,10 +3876,10 @@ Save の応答は保存した全行の全列を運ぶので、行の多い SaveM
 - 値オブジェクトの検証違反
 - 必須フィールドの欠落（`Insert` / `Update` / `Save` / `SaveMany` への `{}`、参照型キーを省いた `GetById` / `Delete`）
 - 未定義の `ConcurrencyMode` 値
-- 名前付きクエリのページング引数が、クエリパイプラインの受け付けない値（`take` が 0 以下・`skip` が負）
+- 名前付きクエリのページング引数がクエリパイプラインの受け付けない値（`take` が 0 以下・`skip` が負）
 - バイナリエンドポイントの `?id=` 欠落や復元不能
 
-400 では、サーバー側のログ出力も `OnServerError` フックも実行されません（どちらも 500 専用です）。
+400 ではサーバー側のログ出力も `OnServerError` フックも実行されません（どちらも 500 専用です）。
 **メッセージは 500 のように伏せられません。
 `exposeErrorDetails` が効くのは 500 だけです。**
 載るのはリクエスト読み取りが失敗した内容そのもので、本文が不正なら直列化器の文言（読み取りを諦めた JSON パス・バイト位置。型不一致の失敗では、さらに変換先の .NET 型の名前）、値オブジェクトの検証違反ならその検証メッセージがそのまま入ります。
@@ -3850,7 +3890,7 @@ Save の応答は保存した全行の全列を運ぶので、行の多い SaveM
 ただし、**ページングの 400 を生成クライアントが出すことはありません**。
 同じ値を送信前に弾き、直結実装と同じ `ArgumentOutOfRangeException`（`SqlQuery.Skip` / `Take`・パラメータ名は `count`）を投げるためです。
 実装を直結とリモートで差し替えても、呼び出し側が catch する例外型は変わりません。
-サーバー側の 400 は、手書きクライアント向けの防御として残っています。
+サーバー側の 400 は手書きクライアント向けの防御として残っています。
 なおこの拒否は実装方式に依らず、ページング付きの名前付きクエリすべてに効きます。
 生 SQL や手動実装なら `take: 0` を「0 件」として正当に扱う設計もあり得ますが、リモート面は一律 400（直結は一律 `ArgumentOutOfRangeException`）です。
 
@@ -3858,10 +3898,10 @@ Save の応答は保存した全行の全列を運ぶので、行の多い SaveM
 正常にデシリアライズできたエンティティ本文の内容は、入口で検証しません。
 `{"Entity":{}}` のようなペイロードはエンベロープ検証（`Entity` フィールドの存在）を通過し、非 NULL プロパティが未設定のままリポジトリへ届いて、DB の制約違反、つまり 500 になります。
 これは「サーバーが DB に聞くまで分からない内容不備」（存在しない親を参照する外部キー・UNIQUE 制約の衝突・桁あふれ）と同じクラスで、この線引きは意図的です。
-必須プロパティの欠落だけを 400 に分類するとこのクラスの分類が割れ、入口で内容検証を行うと、DB の規則をサーバー側へ複製することになります（未設定が正当な列、つまり除外バイナリ列や rowversion の免除も含めて）。
+必須プロパティの欠落だけを 400 に分類するとこのクラスの分類が割れ、入口で内容を検証すると、DB の規則をサーバー側へ複製することになります（未設定が正当な列、つまり除外バイナリ列や rowversion の免除も含めて）。
 生成クライアントは常に全プロパティを直列化するため、このようなペイロードを作れるのは、そもそも手書きの呼び出し側だけです。
 
-**500 応答は、サーバー側の詳細を既定で公開しません。**
+**500 応答はサーバー側の詳細を既定で公開しません。**
 本文には固定文言（`An unexpected error occurred on the server.`）と `CorrelationId` が載り、クライアントでは `RemoteRepositoryException.CorrelationId` として取り出せます。
 スタックトレースを含む例外全体は、常にサーバー側へ記録されます（`ILoggerFactory` 経由・カテゴリ `QuickER.RemoteServer`。ロギング未構成のホストでは何もしません）。
 そのログ行にも同じ相関 ID が載るので、利用者から報告された ID を突き合わせれば、内部メッセージ（テーブル名・列名・接続文字列・ファイルパス）を信頼境界の外へ出さないまま、完全な記録に辿り着けます。
@@ -3870,9 +3910,9 @@ Save の応答は保存した全行の全列を運ぶので、行の多い SaveM
 定型は `exposeErrorDetails: app.Environment.IsDevelopment()` です。
 これを生成時オプションでなく実行時引数にしているのは、同じ生成物のまま開発と本番を使い分けられるようにするためです。
 スイッチが変えるのは、クライアントから見える 500 の内容だけです。
-サーバー側のログ出力と `OnServerError` フックは、どちらのモードでも例外そのものを受け取ります。
+サーバー側のログ出力と `OnServerError` フックはどちらのモードでも例外そのものを受け取ります。
 また 400（上記のとおりリクエスト読み取りの失敗内容がそのまま載ります）と 409 の競合内訳（`Reason` / `EntityType` / `Key`。再取得リトライを組むための材料です）は自前の文言なので、スイッチの影響を受けません。
-バイナリ転送エンドポイントの 500 も、同じスイッチに従います。
+バイナリ転送エンドポイントの 500 も同じスイッチに従います。
 
 ### クライアントの登録と HttpClient
 
@@ -3930,7 +3970,7 @@ services.AddGeneratedHttpRemoteRepositories(_ => sharedHttp2Client);
 ```
 
 平文の HTTP では版を交渉しないので、HTTP/2 にするには最初から両側をそう設定します：Kestrel のエンドポイントを `HttpProtocols.Http2` だけにし、クライアントは `HttpVersionPolicy.RequestVersionExact` にします。
-HTTP/1.1 のままのクライアントは、そのサーバーに届きません。
+HTTP/1.1 のままのクライアントはそのサーバーに届きません。
 
 **HTTP/2 が効くのは、1 つのクライアントが多くの要求を同時に出すときや、認証のトークンのように大きなヘッダーの小さな要求を多く送るときです。**
 1 つの接続に要求を多重化し、ヘッダーを圧縮します。
@@ -3967,7 +4007,7 @@ DB には意図的に触らないので、「プロセスが上がっていて�
 
 ### サーバー側の構成と拡張
 
-サーバーファイルは、ASP.NET Core の FrameworkReference（`Microsoft.AspNetCore.App`）が必要です（SDK が `Microsoft.NET.Sdk.Web` のプロジェクトなら追加設定は不要です）。
+サーバーファイルは ASP.NET Core の FrameworkReference（`Microsoft.AspNetCore.App`）が必要です（SDK が `Microsoft.NET.Sdk.Web` のプロジェクトなら追加設定は不要です）。
 その固定エンジンは共有コードのため、`--use-runtime-packages` では `QuickER.Runtime.AspNetCore` が提供し、参照するのはサーバーファイルを載せるプロジェクトだけです（[ランタイムパッケージ参照モード](#ランタイムパッケージ参照モード--use-runtime-packages)を参照）。
 
 **生成サーバークラスは拡張できます。**
@@ -3990,8 +4030,8 @@ DB には意図的に触らないので、「プロセスが上がっていて�
 
 **クライアントがいなくなった要求には応答を返さず、サーバーの障害としても記録しません。**
 クライアントがリセットした接続と、中断された接続は、例外の型で見分けます。
-要求の `RequestAborted` が立った後は、取り消し・I/O の失敗・DB の例外も、これに数えます（ドライバはコマンドの取り消しを自分の型で報告します。SqlClient の `SqlException` がその例です）。
-このような要求は、`QuickER.RemoteServer` のカテゴリに Debug で 1 行だけ記録し、Error のログにも `OnServerError` のフックにも出しません。
+要求の `RequestAborted` が立った後は、取り消し・I/O の失敗・DB の例外もこれに数えます（ドライバはコマンドの取り消しを自分の型で報告します。SqlClient の `SqlException` がその例です）。
+このような要求は `QuickER.RemoteServer` のカテゴリに Debug で 1 行だけ記録し、Error のログにも `OnServerError` のフックにも出しません。
 それ以外の失敗は、クライアントがいなくなっていても、サーバーの障害（500・ログ・フック）のままです。
 クライアントが遅い要求をあきらめるのはふつうに起きることで、その遅い経路で起きた不具合は見えなければならないためです。
 
@@ -4024,16 +4064,16 @@ JSON エンベロープ（`POST` + Base64）では巨大 blob のメモリ膨張
 - **これらのエンドポイント自身が返す 404 には、`Type` が `"NotFound"` の `RemoteError` 本文が載ります。**
   クライアントで `false` になるのは、この marker 付きの 404 だけです。
   本文なしの素の 404（ベースアドレスやプレフィックスの誤り、消えたルート、プロキシ自身の応答）は「データなし」と区別できないため、クライアントは `RemoteRepositoryException` として送出します。
-  設定ミスが、空の結果に化けません。
+  設定ミスが空の結果に化けません。
   411 にも同様に `RemoteError` 本文が載ります（`Type` は他の分類済み拒否と同じ `"BadRequest"`）。
 - **キーは URL クエリ `?id=`** で運びます（本文は blob 本体に使うため）。
-  VO キーは、JSON エンベロープと同一規則（内包値）で直列化されます。
+  VO キーは JSON エンベロープと同一規則（内包値）で直列化されます。
 - **0 バイトの PUT（空ボディ）と `NULL` 化（DELETE）は、構造的に区別されます**（前者は `Read` が `true` と空、後者は `false`）。
-- **宣言長は、本文を読む前に検査されます。**
+- **宣言長は本文を読む前に検査されます。**
   書き込みは本文を読む前に、宣言された `Content-Length` ぶんの領域を確保します（SQLite は先に `zeroblob(宣言長)` を割り当てます）。
   一方、ホストのサイズ上限は「本文を実際に読んだとき」にしか発火しません。
   そこで宣言長をエンドポイントの実効上限と先に突き合わせ、超過していれば書き込みを 1 度も呼ばずに 413 で拒否します。
-  実効上限は、次の順で決まります。
+  実効上限は次の順で決まります。
   エンドポイント自身のサイズ上限メタデータがあれば、その値です（後述のオプトインは、これで解除します）。
   無ければ、ホストが公開している上限です。
   ホストが上限を公開しない配置（IIS アウトオブプロセス等）では、Kestrel 既定の 30,000,000 バイトです。
@@ -4046,11 +4086,11 @@ JSON エンベロープ（`POST` + Base64）では巨大 blob のメモリ膨張
   **任意サイズの本文を受けるエンドポイントは DoS 面になるため、`RemoteAccess.RequireAuthorization` との併用を強く推奨します。**
   解除すると宣言長の検査も外れるため、本文を 1 バイトも送らずに、宣言長ぶんの blob 先行確保を毎回させられるようになります（確保はリクエスト失敗時にロールバックされますが、その I/O は消費されます）。
   影響を受けるのはバイナリ PUT のみです（JSON エンドポイントは常にホストの上限のままです）。
-  オプトインは、戻り値の `RouteGroupBuilder` から上限を付け直せません。
+  オプトインは戻り値の `RouteGroupBuilder` から上限を付け直せません。
   アップロードのエンドポイント自身に付くので、グループより優先されるためです。
   別の値にする場合は、オプトインせずに、戻り値のグループへサイズ上限のメタデータ（`RequestSizeLimitAttribute` など）を付けてください。
 - **要求の本文をバッファリングするホスト（`EnableBuffering`）でも受け付けます。**
-  アップロードは、バッファリングしたストリームが報告する長さに依らず、本文を今の位置から、宣言された `Content-Length` ちょうどだけ読みます。
+  アップロードはバッファリングしたストリームが報告する長さに依らず、本文を今の位置から、宣言された `Content-Length` ちょうどだけ読みます。
   エンドポイントより前で本文の一部を読むミドルウェアは、`Request.Body.Position` を 0 に戻してください。
   戻さないと、アップロードが受け取るバイト数が宣言より少なくなり、失敗します。
 - クライアント（`Http{Entity}RemoteRepository`）は、`GET` を `ResponseHeadersRead` で受けて宛先へ O(チャンク) でコピーし、`PUT` は `Content-Length` 付きで送ります。
@@ -4063,9 +4103,9 @@ JSON エンベロープ（`POST` + Base64）では巨大 blob のメモリ膨張
 - **クライアントは、エンドポイントが返す形の成功応答だけを成功にします。**
   `GET` は 200 かつ `application/octet-stream`、`PUT` と `DELETE` は 204 のときだけ成功です。
   それ以外の成功応答はステータスコードつきの `RemoteRepositoryException` になり、そのとき `GET` は宛先へ何も書きません。
-  そうした応答は、セッション切れをサインインページへ転送する認証プロキシのように、エンドポイントの手前にある別物が返したものです。
+  そうした応答はセッション切れをサインインページへ転送する認証プロキシのように、エンドポイントの手前にある別物が返したものです。
   成功と読むと、そのページを blob として保存したり、サーバーに届いていない書き込みを保存済みと報告したりします。
-  JSON の操作も、同じ理由で期待した JSON でない成功応答を失敗にしています。
+  JSON の操作も同じ理由で期待した JSON でない成功応答を失敗にしています。
   HTTP 越しの双方向同期の blob のコピーも同じクライアントを通るので、同じ規則に従います。
 - **`PUT` には `Expect: 100-continue` を付けます。**
   クライアントはサーバーがヘッダーを見るまで本文を送らないので、宣言長が上限を超えるアップロードは、本文を送る前に 413 の `RemoteRepositoryException` になります。
@@ -4091,17 +4131,17 @@ JSON エンベロープ（`POST` + Base64）では巨大 blob のメモリ膨張
 | `QuickER.Runtime.AspNetCore` | 生成されるリモートエンドポイントのサーバー側固定エンジン | ASP.NET Core（NuGet 依存ではなく `FrameworkReference`） |
 | `QuickER.Runtime.Sync` | 双方向同期エンジン（変更の記録・テーブル記述子・競合の型） | なし |
 
-`QuickER.Runtime` 以外の 6 本は、上表に加えて `QuickER.Runtime` への依存を宣言します（nuget.org の Dependencies 欄には、それも並びます）。
+`QuickER.Runtime` 以外の 6 本は上表に加えて `QuickER.Runtime` への依存を宣言します（nuget.org の Dependencies 欄には、それも並びます）。
 
 パッケージ版とツール版はロックステップ（同一バージョン）で公開されるため、両者には同じバージョンを使ってください。
-0.x の間は、minor 間の互換性を約束していません（[CONTRIBUTING](../CONTRIBUTING.ja.md) のバージョニング方針を参照）。
+0.x の間は minor 間の互換性を約束していません（[CONTRIBUTING](../CONTRIBUTING.ja.md) のバージョニング方針を参照）。
 DI 登録拡張・`QuickErDbContext`・エンティティ別実装などのスキーマ依存物は、本モードでも常に生成側に出力されます。
 
 ### 生成ファイルとパッケージの対応（分割生成時）
 
-ファイル分割生成では、固定ランタイムとスキーマ依存コードが別ファイルに分かれ、固定ランタイム側のファイルはパッケージと 1:1 対応します。
+ファイル分割生成では固定ランタイムとスキーマ依存コードが別ファイルに分かれ、固定ランタイム側のファイルはパッケージと 1:1 対応します。
 命名は「ファイル名・名前空間サフィックス＝パッケージ名のサフィックス」という単一規則です（`Runtime.SqlServer.g.cs` → 名前空間 `{Runtime}.SqlServer` → パッケージ `QuickER.Runtime.SqlServer`）。
-以下の `{Runtime}` は、ランタイム名前空間（既定 `{RootNamespace}.Runtime`）を指します。
+以下の `{Runtime}` はランタイム名前空間（既定 `{RootNamespace}.Runtime`）を指します。
 
 | 生成ファイル（名前空間） | 対応パッケージ | 内容 |
 |---|---|---|
@@ -4119,7 +4159,7 @@ DI 登録拡張・`QuickErDbContext`・エンティティ別実装などのス�
 
 この構成のため、`--use-runtime-packages` の意味は 1 つに収まります。
 **`Runtime*.g.cs` を 1 本も出力せず、生成コードの `using` が `{Runtime}…` ではなく固定のパッケージ名前空間（`QuickER.Runtime`・`QuickER.Runtime.SqlServer` …）を指すようになる**、それだけです。
-`Repositories*` 側は、モードの ON / OFF で内容が変わりません。
+`Repositories*` 側はモードの ON / OFF で内容が変わりません。
 
 なお、ファイル名・名前空間の `EntityFrameworkCore` はパッケージ名へ揃えるためのもので、C# の型名はこれに揃えません（`EfCore{Entity}Repository`・`QuickErDbContext`・`AddGeneratedEfCoreRepositories`）。
 
@@ -4144,14 +4184,14 @@ DDD 風のドメイン／プレゼンテーション／インフラストラク�
 | サーバー（`Server/`） | `RemoteServer.g.cs`・`Runtime.AspNetCore.g.cs`（ASP.NET Core の `FrameworkReference` を要するため、通常のクラスライブラリには置けません） |
 | 出力ディレクトリ直下 | API リファレンス（`*.g.md`）。どの csproj にも属さないためです。`--api-docs-subdir` で `docs` などのサブフォルダへ移せます（層とは独立） |
 
-各層のフォルダは、`--domain-layer-dir` / `--presentation-layer-dir` / `--infrastructure-layer-dir` / `--server-layer-dir`（設定キー `DomainLayerDirectory`・`PresentationLayerDirectory`・`InfrastructureLayerDirectory`・`ServerLayerDirectory`）で上書きできます。
+各層のフォルダは `--domain-layer-dir` / `--presentation-layer-dir` / `--infrastructure-layer-dir` / `--server-layer-dir`（設定キー `DomainLayerDirectory`・`PresentationLayerDirectory`・`InfrastructureLayerDirectory`・`ServerLayerDirectory`）で上書きできます。
 値は出力ディレクトリからの相対パスで、複数階層（`MyApp.Domain/Generated`）も指定できます。
 そのため、出力ディレクトリをソリューションのソースフォルダへ向ければ、各プロジェクトの中へ直接生成できます。
 絶対パス・ドライブ指定・`.` と `..`・空の区間・ファイル名に使えない文字・区間の先頭の空白・区間の末尾の `.` と空白・`~`・予約されたデバイス名（`CON` など）・255 文字を超える区間は生成時エラーとして拒否され（エラーに当たった規則が出ます）、空の値は既定フォルダ名へフォールバックします。
 
 **名前空間の既定は層フォルダに追従し**、フォルダと名前空間が揃います。
 各層の名前空間ルートはフォルダパスの区切りを `.` に変換したもので（フォルダ `MyApp.Domain/Generated` ならルートは `MyApp.Domain.Generated`）、「プロジェクトフォルダ名＝RootNamespace」という csproj の慣行と一致します。
-各種別は、そのルートの下へ `{ルート}.{接尾辞}` でぶら下がります。
+各種別はそのルートの下へ `{ルート}.{接尾辞}` でぶら下がります。
 
 | 層（フォルダ `MyApp.Domain` 等） | 名前空間 |
 |---|---|
@@ -4163,8 +4203,8 @@ DDD 風のドメイン／プレゼンテーション／インフラストラク�
 明示の名前空間オプション（`EntityNamespace`・`RepositoryNamespace` 等）は、導出より優先されます。
 名前空間として成立しないフォルダ名（ハイフン等）は生成時エラーになります（その層の名前空間をすべて明示指定している場合を除きます）。
 通常の分割出力では、方言実装は別プロジェクトに置いても契約名前空間の下（`{契約}.SqlServer`）にぶら下がり、ドメインの名前空間になります。
-層別出力では、インフラ層ルートの下になります。
-層別出力では、既定の名前空間に `RootNamespace` が入りません（層フォルダが代わりを務めます）。
+層別出力ではインフラ層ルートの下になります。
+層別出力では既定の名前空間に `RootNamespace` が入りません（層フォルダが代わりを務めます）。
 
 層別出力について、押さえておくべき点です。
 
@@ -4173,7 +4213,7 @@ DDD 風のドメイン／プレゼンテーション／インフラストラク�
   固定ランタイム（`Runtime*.g.cs`）は public で出力されます。
   各層は別アセンブリであり、同じ理由で同じ型を public として配布している NuGet パッケージと同一の規則です。
   そのため生成プロジェクトは素のプロジェクト参照だけでビルドでき、`InternalsVisibleTo` の手書きは不要です。
-- リポジトリ契約は、DDD のポートとしてドメイン層に置かれます。
+- リポジトリ契約は DDD のポートとしてドメイン層に置かれます。
   プレゼンテーションプロジェクト（EditModel の DB 照合は `I{Entity}Repository` 経由）はドメインプロジェクトへの参照だけで成立し、インフラストラクチャは「ドメインの契約を実装する側」になります。
   プロジェクト参照は `プレゼンテーション → ドメイン ← インフラストラクチャ ← サーバー` です（サーバープロジェクトは DI 組み立てのため、インフラストラクチャも参照します）。
 - インラインランタイム（`Runtime.g.cs`）はドメイン層に入ります。
@@ -4182,7 +4222,7 @@ DDD 風のドメイン／プレゼンテーション／インフラストラク�
 - モードの切替（や層フォルダ名・サブフォルダ名の変更）をしても、以前の場所に書かれたファイルは削除されません。
   手動で削除してください。
 
-各層のプロジェクト参照の向きは、次のとおりです。
+各層のプロジェクト参照の向きは次のとおりです。
 
 ```mermaid
 flowchart LR
@@ -4221,7 +4261,7 @@ SDK 形式のプロジェクトは `**/*.cs` を暗黙に取り込むため、�
 
 値は複数階層（`Generated/QuickER`）も指定できます。
 層フォルダと同じ形（絶対パス・ドライブ指定・`.` と `..`・空の区間・ファイル名に使えない文字・区間の先頭の空白・区間の末尾の `.` と空白・`~`・予約されたデバイス名（`CON` など）・255 文字を超える区間）は生成時エラーですが、**名前空間に現れないため C# 識別子である必要はありません**（`generated-code` のような名前も使えます）。
-API リファレンス（`.g.md`）は、このサブフォルダに追随しません。
+API リファレンス（`.g.md`）はこのサブフォルダに追随しません。
 ドキュメントの置き場を決めるのは `--api-docs-subdir` だけです。
 
 GUI では生成ダイアログの「出力先」欄で、出力先パスのすぐ下に「サブフォルダ」として並びます（出力モード・層別出力のチェックとは独立に、常に指定できます）。
@@ -4244,7 +4284,7 @@ DB アクセスの選択（なし / QuickER 版 Repository / EF Core 版 Reposit
   同じく Repository 契約を生成する構成でのみ含まれます（DB アクセス「なし」では、これらの節は省略されます）
 - 生成ファイル構成表
 
-出力する言語は、GUI の「言語」（英語 / 日本語 / 両方）、または CLI の `--api-docs-lang` フラグで選びます（設定キー `ApiDocsLanguage`、値は `English` / `Japanese` / `Both`、既定 `English`、`--generate-api-docs` が前提）。
+出力する言語は GUI の「言語」（英語 / 日本語 / 両方）、または CLI の `--api-docs-lang` フラグで選びます（設定キー `ApiDocsLanguage`、値は `English` / `Japanese` / `Both`、既定 `English`、`--generate-api-docs` が前提）。
 
 | `ApiDocsLanguage` | 出力されるファイル |
 |---|---|
@@ -4256,7 +4296,7 @@ DB アクセスの選択（なし / QuickER 版 Repository / EF Core 版 Reposit
 英語版と日本語版は構成・内容が同じで、見出しと説明文だけが違います。
 設定ファイルでは値を名前で書き、大文字小文字は区別しません（`"ApiDocsLanguage": "Japanese"`）。
 
-Markdown は、既定で出力ディレクトリ直下に出ます。
+Markdown は既定で出力ディレクトリ直下に出ます。
 `--api-docs-subdir`（設定キー `ApiDocsSubdirectory`）で、出力ディレクトリからの相対パスのサブフォルダへ移せます（例: `docs`・複数階層可・絶対パスと `..` は拒否）。
 全出力モードで有効で、層別出力ではドキュメントを層プロジェクトの外へ寄せる用途に使えます。
 
@@ -4271,7 +4311,7 @@ GUI では「出力先サブフォルダ」の下の「出力ファイル名」�
 
 ## 生成ファイルのヘッダー
 
-生成される `.g.cs` ファイルは、どれも次の 3 行で始まります。
+生成される `.g.cs` ファイルはどれも次の 3 行で始まります。
 
 ```csharp
 // <auto-generated />
@@ -4279,13 +4319,13 @@ GUI では「出力先サブフォルダ」の下の「出力ファイル名」�
 // Content hash: sha256:3f7a…
 ```
 
-1 行目は、コンパイラ・アナライザー・整形ツール（CSharpier など）にこのファイルを対象外とするよう伝えます。
-2 行目は、ファイルを生成した QuickER の版です（API リファレンスにも同じ行を HTML コメントとして載せます）。
-3 行目は、生成後に手で編集されたかを QuickER が判定するための内容ハッシュです。
+1 行目はコンパイラ・アナライザー・整形ツール（CSharpier など）にこのファイルを対象外とするよう伝えます。
+2 行目はファイルを生成した QuickER の版です（API リファレンスにも同じ行を HTML コメントとして載せます）。
+3 行目は生成後に手で編集されたかを QuickER が判定するための内容ハッシュです。
 
 ### 編集されたファイルの上へ再生成するとき
 
-QuickER は、書き込む前に置き換え対象の `.g.cs` をすべて照合します。
+QuickER は書き込む前に置き換え対象の `.g.cs` をすべて照合します。
 手で編集されたファイルが 1 つでもあれば、判断を仰ぐまで何も書きません。
 
 | 入口 | 編集されたファイルがあるとき | 上書きするには |
@@ -4298,7 +4338,7 @@ QuickER は、書き込む前に置き換え対象の `.g.cs` をすべて照合
 
 ### 何を編集とみなすか
 
-ハッシュは、本文から次の 3 つを除いて計算します。
+ハッシュは本文から次の 3 つを除いて計算します。
 
 1. 版の行とハッシュの行
 2. 空白・改行コード・BOM
@@ -4313,7 +4353,7 @@ API リファレンス（`.g.md`）も照合しません。
 
 ## 既存コードベースとの共存
 
-稼働中のシステムには、手書きやスキャフォールドで作ったエンティティ・データアクセス資産がすでにあるはずです。
+稼働中のシステムには手書きやスキャフォールドで作ったエンティティ・データアクセス資産がすでにあるはずです。
 DB 取込で図を手に入れたあと、それらと生成コードをどう付き合わせるかには段階があり、**どの段階で止めても成立します**。
 
 - **生成を使わない共存**：図をレビュー・定義書出力・差分同期のためだけに使い、コードには一切触れない使い方です。
@@ -4324,13 +4364,13 @@ DB 取込で図を手に入れたあと、それらと生成コードをどう�
 - **新規機能からの段階導入**：新しく作る機能だけ QuickER 版 Repository（または EF Core 版 Repository）を使い、既存コードは触るときに移行する段階です。
   生成コードは同じスキーマへの素の ADO / EF Core アクセスなので、既存のデータ層と同じデータベースを共有できます（両者にまたがるトランザクション境界と接続管理の設計は、利用側の責任です）。
   既存システムが EF Core code-first の場合も、既存 DbContext と同居できます。
-  生成される `QuickErDbContext` は、既存スキーマへの接続専用（マイグレーション非関与）だからです（1 つの DB に複数コンテキストを持つ、一般的なパターンです）
+  生成される `QuickErDbContext` は既存スキーマへの接続専用（マイグレーション非関与）だからです（1 つの DB に複数コンテキストを持つ、一般的なパターンです）
 
 共存時の実務的な注意は 2 点です。
 
 - **名前空間で分離する**：`RootNamespace`（と必要なら出力先プロジェクト）を既存コードと分けておけば、同名クラスがあっても共存できます（両方を使う箇所では、名前空間修飾か using エイリアスで区別します）
 - **既存資産を図へ起こす入口は DB 取込**：GUI の「コード取込」（C# リバース）が対象にするのは、QuickER が `IncludeDataAnnotations` ON で生成した `.g.cs` のみで、手書き POCO は対象外です。
-  既存資産の構造は、コードではなく稼働 DB から取り込んでください（[データベース連携](database.ja.md)を参照）
+  既存資産の構造はコードではなく稼働 DB から取り込んでください（[データベース連携](database.ja.md)を参照）
 
 ## ライセンス注記
 
