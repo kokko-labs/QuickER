@@ -8,18 +8,58 @@ For how to run generation, see the [CLI reference](cli.md); for a working exampl
 
 ## Contents
 
-The sections fall into six groups.
 The first group (basics) is meant to be read in order.
 It covers what you need to use the generated code.
 Read only the sections you need from the other groups.
 Value objects and the options that add capabilities or change the shape of the output are all off by default, so you can skip the sections for the options you do not turn on.
 
-- **Basics (read in order)**: [what gets generated](#what-gets-generated) / [edit model save workflow](#edit-model-save-workflow) / [QuickER Repository](#quicker-repository) / [queries](#queries-expression-tree--sql) / [graph fetch](#graph-fetch-includegraph) / [graph save](#graph-save-save-parent-and-children-in-one-call) / [save hooks](#save-hooks-isavehook) / [raw SQL escape hatch](#raw-sql-escape-hatch) / [uniqueness pre-check](#uniqueness-pre-check-checkuniquenessasync) / [EF Core mode](#ef-core-mode-generateefcorerepositories) / [in-memory repositories for tests](#in-memory-repositories-for-tests-generateinmemoryrepositories)
-- **Handling each kind of column**: [comparing columns whose values the database produces](#comparing-columns-whose-values-the-database-produces) / [rowversion columns and optimistic concurrency](#rowversion-columns-and-optimistic-concurrency) / [computed / generated columns](#computed--generated-columns) / [columns the database numbers](#columns-the-database-numbers)
-- **Types and extension**: [value objects](#value-objects-generatevalueobjects) / [partial extension points](#partial-extension-points) / [extending the generated base classes](#extending-the-generated-base-classes)
-- **Options that add capabilities**: [excluding unbounded binary columns](#excluding-unbounded-binary-columns-excludeunboundedbinarycolumns) / [multi-target repositories](#multi-target-repositories-sqlserver--sqlite) / [bidirectional sync support](#bidirectional-sync-support---generate-sync-support) / [remote-capable interfaces](#remote-capable-interfaces---generate-remote-contracts) / [remote services](#remote-services---generate-remote-services)
-- **Options that change the shape of the output**: [runtime package reference mode](#runtime-package-reference-mode---use-runtime-packages) / [layered folder output](#layered-folder-output---layered-output) / [the generated-code subfolder](#the-generated-code-subfolder---code-subdir) / [API reference](#api-reference-gmd)
-- **Regeneration and coexistence**: [the generated file header](#the-generated-file-header) / [coexisting with an existing codebase](#coexisting-with-an-existing-codebase) / [license note](#license-note)
+**Basics (read in order)**
+
+1. [What gets generated](#what-gets-generated)
+2. [Edit model save workflow](#edit-model-save-workflow)
+3. [QuickER Repository](#quicker-repository)
+4. [Queries (expression tree → SQL)](#queries-expression-tree--sql)
+5. [Graph fetch (`IncludeGraph`)](#graph-fetch-includegraph)
+6. [Graph save (save parent and children in one call)](#graph-save-save-parent-and-children-in-one-call)
+7. [Save hooks (`ISaveHook`)](#save-hooks-isavehook)
+8. [Raw SQL escape hatch](#raw-sql-escape-hatch)
+9. [Uniqueness pre-check (`CheckUniquenessAsync`)](#uniqueness-pre-check-checkuniquenessasync)
+10. [EF Core mode (`GenerateEfCoreRepositories`)](#ef-core-mode-generateefcorerepositories)
+11. [In-memory repositories for tests (`GenerateInMemoryRepositories`)](#in-memory-repositories-for-tests-generateinmemoryrepositories)
+
+**Handling each kind of column**
+
+- [Comparing columns whose values the database produces](#comparing-columns-whose-values-the-database-produces)
+- [rowversion columns and optimistic concurrency](#rowversion-columns-and-optimistic-concurrency)
+- [Computed / generated columns](#computed--generated-columns)
+- [Columns the database numbers](#columns-the-database-numbers)
+
+**Types and extension**
+
+- [Value objects (`GenerateValueObjects`)](#value-objects-generatevalueobjects)
+- [partial extension points](#partial-extension-points)
+- [Extending the generated base classes](#extending-the-generated-base-classes)
+
+**Options that add capabilities**
+
+- [Excluding unbounded binary columns (`ExcludeUnboundedBinaryColumns`)](#excluding-unbounded-binary-columns-excludeunboundedbinarycolumns)
+- [Multi-target repositories (sqlserver + sqlite)](#multi-target-repositories-sqlserver--sqlite)
+- [Bidirectional sync support (`--generate-sync-support`)](#bidirectional-sync-support---generate-sync-support)
+- [Remote-capable interfaces (`--generate-remote-contracts`)](#remote-capable-interfaces---generate-remote-contracts)
+- [Remote services (`--generate-remote-services`)](#remote-services---generate-remote-services)
+
+**Options that change the shape of the output**
+
+- [Runtime package reference mode (`--use-runtime-packages`)](#runtime-package-reference-mode---use-runtime-packages)
+- [Layered folder output (`--layered-output`)](#layered-folder-output---layered-output)
+- [The generated-code subfolder (`--code-subdir`)](#the-generated-code-subfolder---code-subdir)
+- [API reference (`.g.md`)](#api-reference-gmd)
+
+**Regeneration and coexistence**
+
+- [The generated file header](#the-generated-file-header)
+- [Coexisting with an existing codebase](#coexisting-with-an-existing-codebase)
+- [License note](#license-note)
 
 ## What gets generated
 
