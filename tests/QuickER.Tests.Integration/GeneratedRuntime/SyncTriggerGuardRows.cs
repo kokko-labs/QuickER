@@ -382,6 +382,29 @@ internal static class SyncTriggerGuardRows
                     Counts(1, 1)
                 )
             ),
+            // 前の版のトリガーを持つ既存の端末の DB：除外 blob のトリガー（b1）が、主キーを変える同じ文の書き込みを古いキーに
+            // 記録しない前の版の本文（4 回目の効果測定の 4A1 を直す前）なら、次に開いたときに期待の本文へ張り直す
+            Row(
+                "blob-trigger-of-previous-definition-is-repaired",
+                "除外 blob のトリガーを前の版の本文（主キーを変える同じ文の書き込みを古いキーに記録しない）で作り直すと、次に開いた"
+                    + "ときに期待の本文へ張り直す",
+                new(
+                    SyncTriggerFixture.SyncModel,
+                    Prepared: true,
+                    Outside(
+                        "DROP TRIGGER \"quicker_sync_trg_model_items_b1\"; "
+                            + "CREATE TRIGGER \"quicker_sync_trg_model_items_b1\" AFTER UPDATE OF \"payload\" ON \"model_items\" "
+                            + "WHEN (SELECT applying FROM quicker_sync_state) = 0 BEGIN "
+                            + "INSERT INTO quicker_sync_row (table_name, \"key\", dirty, deleted, blob_columns, change_seq) "
+                            + "VALUES ('model_items', NEW.\"item_id\", 1, 0, 'Payload', (SELECT next_seq FROM quicker_sync_state)) "
+                            + "ON CONFLICT (table_name, \"key\") DO UPDATE SET dirty = 1, change_seq = excluded.change_seq, "
+                            + "blob_columns = CASE WHEN instr(',' || blob_columns || ',', ',Payload,') > 0 THEN blob_columns "
+                            + "WHEN blob_columns = '' THEN 'Payload' ELSE blob_columns || ',' || 'Payload' END; "
+                            + "UPDATE quicker_sync_state SET next_seq = next_seq + 1; END"
+                    ),
+                    Counts(1, 1)
+                )
+            ),
             Row(
                 "extra-prefixed-trigger-is-removed",
                 "外で前置きで始まる余計なトリガーを同期する表に足すと、次に開いたときに張り直して余計なトリガーは無くなる",

@@ -983,6 +983,14 @@ internal sealed class SyncModelWorld : IAsyncDisposable
                 break;
             }
 
+            case DeleteAllEventsOp:
+                // 生の SQL の 1 つの文で表の全行を消す（端末のトリガーが行ごとに削除を記録する。消す行の数は問わない）
+                await ((ISqlBatchExecutor)device.Sql).ExecuteSqlBatchAsync(
+                    [DeleteAllEventsOp.Statement],
+                    ct
+                );
+                break;
+
             case WritePayloadOp write:
             {
                 var bytes = Convert.FromHexString(write.PayloadHex);

@@ -77,8 +77,14 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
         StringComparer.Ordinal
     );
 
-    // (表, キー) → 競合を報告された端末
-    private readonly Dictionary<(string Table, string Key), HashSet<ModelActor>> _conflictsTo = [];
+    /// <summary>
+    /// (表, キー) → 競合を報告されたか ServerWins に変更を捨てられた端末と、その時点の書き込みの履歴の位置（行・blob の
+    /// 履歴の長さ）。消失なしの規則は、その位置より前の書き込みだけをその端末の負けとして期待値から外す（<see cref="LostByPolicy"/>）
+    /// </summary>
+    private readonly Dictionary<
+        (string Table, string Key),
+        Dictionary<ModelActor, (int Rows, int Blobs)>
+    > _conflictsTo = [];
 
     /// <summary>端末ごとの、直前の同期が自分から変えたと報告したローカルの行（ExpectLocalRowChangeOp が見る）</summary>
     private readonly Dictionary<
@@ -106,14 +112,85 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
         StringComparer.Ordinal
     );
 
-    // 報告された競合（根拠の確認用）。InitialUnseen＝競合の時点で、その端末がまだ受け取っていない初期データのキーだったか
+    // 報告された競合（根拠の確認用）。InitialUnseen＝競合の時点で、その端末がまだ受け取っていない初期データのキーだったか。
+    // Since＝根拠の窓の始まり（その端末がそのキーをサーバーとそろえた最後の時点の書き込みの履歴の位置。<see cref="_settledAt"/>）
     private readonly List<(
         ModelActor Device,
         string Table,
         string Key,
         SyncConflictReason Reason,
-        bool InitialUnseen
+        bool InitialUnseen,
+        (int Rows, int Blobs) Since
     )> _conflicts = [];
+
+    /// <summary>
+    /// (端末, 表, キー) → その端末がそのキーをサーバーとそろえた最後の時点（サーバーへ書く実行が例外なく終わり、その表が範囲に入り、
+    /// 端末にもサーバーにもそのキーの行が無い＝<see cref="NoteSettledAbsent"/>）の、そのキーの書き込みの履歴の位置（行・blob の履歴の
+    /// 長さ）。版の競合の根拠は、この位置より後のほかの書き手だけで数える。一度もそろえていないキー（端末が新しく作ったキー・そろえる
+    /// 前に消したキー・行のあるキー）は無い＝窓は履歴の先頭から
+    /// </summary>
+    private readonly Dictionary<
+        (ModelActor Device, string Table, string Key),
+        (int Rows, int Blobs)
+    > _settledAt = [];
+
+    /// <summary>そのキーの書き込みの履歴の位置（行の履歴と、品目なら blob の履歴の長さ）</summary>
+    private (int Rows, int Blobs) HistoryPosition(string table, string key) =>
+        (
+            _rows.GetValueOrDefault((table, key))?.Count ?? 0,
+            table == ModelTables.Items ? _blobs.GetValueOrDefault(key)?.Count ?? 0 : 0
+        );
+
+    /// <summary>
+    /// 端末のそのキーの書き込みを、今の位置までポリシーの負け（競合の報告・ServerWins の破棄・決定を果たした決着）として控える
+    /// </summary>
+    private void MarkLostByPolicy(string table, string key, ModelActor device)
+    {
+        if (!_conflictsTo.TryGetValue((table, key), out var marks))
+        {
+            _conflictsTo[(table, key)] = marks = [];
+        }
+
+        marks[device] = HistoryPosition(table, key);
+    }
+
+    /// <summary>
+    /// 書き手のそのキーの書き込みが、どれも控えた位置より前（＝ポリシーの負け）か。控えの後に書いた書き込みは、届くはずの値として
+    /// 期待値に入れる
+    /// </summary>
+    private static bool LostByPolicy(
+        IReadOnlyDictionary<ModelActor, (int Rows, int Blobs)>? marks,
+        ModelActor actor,
+        IReadOnlyList<(ModelActor Actor, string? Row)> rows,
+        IReadOnlyList<(ModelActor Actor, string Hex)> blobs
+    )
+    {
+        if (marks is null || !marks.TryGetValue(actor, out var mark))
+        {
+            return false;
+        }
+
+        var lastRow = -1;
+        var lastBlob = -1;
+
+        for (var index = 0; index < rows.Count; index++)
+        {
+            if (rows[index].Actor == actor)
+            {
+                lastRow = index;
+            }
+        }
+
+        for (var index = 0; index < blobs.Count; index++)
+        {
+            if (blobs[index].Actor == actor)
+            {
+                lastBlob = index;
+            }
+        }
+
+        return lastRow < mark.Rows && lastBlob < mark.Blobs;
+    }
 
     private ModelDbState _initial = new();
 
@@ -957,12 +1034,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
                     + $"op={conflict.Operation} reason={conflict.Reason}"
             );
 
-            if (!_conflictsTo.TryGetValue((conflict.TableName, key), out var set))
-            {
-                _conflictsTo[(conflict.TableName, key)] = set = [];
-            }
-
-            set.Add(op.Device);
+            MarkLostByPolicy(conflict.TableName, key, op.Device);
 
             if (
                 conflict.Reason == SyncConflictReason.DuplicateOnServer
@@ -988,7 +1060,8 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
                     key,
                     conflict.Reason,
                     _initialUnseen.TryGetValue(op.Device, out var unseen)
-                        && unseen.Contains((conflict.TableName, key))
+                        && unseen.Contains((conflict.TableName, key)),
+                    _settledAt.GetValueOrDefault((op.Device, conflict.TableName, key))
                 )
             );
         }
@@ -1163,14 +1236,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
                 continue;
             }
 
-            var key = (entry.Table, CanonicalKey(entry.Table, entry.KeyText));
-
-            if (!_conflictsTo.TryGetValue(key, out var set))
-            {
-                _conflictsTo[key] = set = [];
-            }
-
-            set.Add(op.Device);
+            MarkLostByPolicy(entry.Table, CanonicalKey(entry.Table, entry.KeyText), op.Device);
         }
     }
 
@@ -1278,12 +1344,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
 
             _log.Add($"  -> settled {ModelTables.Short(row.Table)} key={row.Key}");
 
-            if (!_conflictsTo.TryGetValue((row.Table, row.Key), out var set))
-            {
-                _conflictsTo[(row.Table, row.Key)] = set = [];
-            }
-
-            set.Add(op.Device);
+            MarkLostByPolicy(row.Table, row.Key, op.Device);
 
             // 持ち越した決定を果たした決着は、サーバーが断った理由を持たない
             if (
@@ -2320,7 +2381,14 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
                     finalRow,
                     history ?? [],
                     blobWriters,
-                    _conflictsTo.GetValueOrDefault((table, key)),
+                    // 行の期待は行の書き込みの位置だけで決める（控えの後の blob だけの書き込みは、捨てられた行の内容を戻さない）
+                    actor =>
+                        LostByPolicy(
+                            _conflictsTo.GetValueOrDefault((table, key)),
+                            actor,
+                            history ?? [],
+                            []
+                        ),
                     found
                 );
             }
@@ -2339,7 +2407,9 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
             initialPayloads.TryGetValue(key, out var initialHex);
             _blobs.TryGetValue(key, out var history);
             history ??= [];
-            var conflicted = _conflictsTo.GetValueOrDefault((ModelTables.Items, key));
+            var marks = _conflictsTo.GetValueOrDefault((ModelTables.Items, key));
+            // blob の期待は blob の書き込みの位置だけで決める（控えの後の行だけの書き込みは、捨てられた blob を運ばない）
+            bool Lost(ModelActor actor) => LostByPolicy(marks, actor, [], history);
 
             if (hex is "" or "NULL")
             {
@@ -2364,10 +2434,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
                     continue;
                 }
 
-                var lostByPolicy =
-                    nonEmptyWriters.Count > 0
-                    && conflicted is not null
-                    && nonEmptyWriters.All(conflicted.Contains);
+                var lostByPolicy = nonEmptyWriters.Count > 0 && nonEmptyWriters.All(Lost);
 
                 if (!lostByPolicy)
                 {
@@ -2401,11 +2468,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
             var expected = writers.Count switch
             {
                 0 => initialHex,
-                1
-                    when history.Count > 0
-                        && (conflicted is null || !conflicted.Contains(writers[0])) => history[
-                    ^1
-                ].Hex,
+                1 when history.Count > 0 && !Lost(writers[0]) => history[^1].Hex,
                 _ => null,
             };
 
@@ -2421,7 +2484,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
             }
         }
 
-        foreach (var (device, table, key, reason, initialUnseen) in _conflicts)
+        foreach (var (device, table, key, reason, initialUnseen, since) in _conflicts)
         {
             if (
                 reason
@@ -2435,11 +2498,16 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
                 continue;
             }
 
+            // 根拠の窓：その端末がそのキーをサーバーとそろえた最後の時点より後の書き込みだけ（一度もそろえていないキーは履歴の先頭から）。
+            // そろえた後に残った昔のほかの書き手（例：端末がもう受け取ったサーバーの削除）は根拠にならない
             var others = (_rows.GetValueOrDefault((table, key)) ?? [])
+                .Skip(since.Rows)
                 .Select(h => h.Actor)
                 .Concat(
                     table == ModelTables.Items
-                        ? (_blobs.GetValueOrDefault(key) ?? []).Select(h => h.Actor)
+                        ? (_blobs.GetValueOrDefault(key) ?? [])
+                            .Skip(since.Blobs)
+                            .Select(h => h.Actor)
                         : []
                 )
                 .Where(a => a != device);
@@ -2466,7 +2534,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
         string? finalRow,
         List<(ModelActor Actor, string? Row)> history,
         IEnumerable<ModelActor> blobWriters,
-        HashSet<ModelActor>? conflicted,
+        Func<ModelActor, bool> lost,
         List<ModelFailure> found
     )
     {
@@ -2488,20 +2556,16 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
         {
             expected = initialRow;
         }
-        else if (
-            writers.Count == 1
-            && (conflicted is null || !conflicted.Contains(writers[0]))
-            && history.Count > 0
-        )
+        else if (writers.Count == 1 && !lost(writers[0]) && history.Count > 0)
         {
             expected = history[^1].Row;
         }
         else if (writers.Count == 1 && history.Count == 0)
         {
             // blob だけを書いたキー: 行の値は初期値のまま
-            expected = conflicted is null || !conflicted.Contains(writers[0]) ? initialRow : null;
+            expected = !lost(writers[0]) ? initialRow : null;
 
-            if (conflicted is not null && conflicted.Contains(writers[0]))
+            if (lost(writers[0]))
             {
                 return;
             }

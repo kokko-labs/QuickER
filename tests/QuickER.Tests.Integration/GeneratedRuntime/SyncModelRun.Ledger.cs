@@ -637,8 +637,9 @@ internal sealed partial class SyncModelRun
             }
         }
 
-        // 成功した記録つきの手は、内容が変わらなくても名指しの行の持ち分を立てる
-        if (tracked && succeeded is not null)
+        // 成功した記録つきの手は、内容が変わらなくても名指しの行の持ち分を立てる（表の全行の削除は名指す行を持たず、消えた行の
+        // 差分の持ち分だけ）
+        if (tracked && succeeded is not null and not DeleteAllEventsOp)
         {
             held.Add((succeeded.Table, succeeded.KeyText));
 
@@ -1005,6 +1006,7 @@ internal sealed partial class SyncModelRun
             .Select(hit => (ModelTables.Items, hit.Key))
             .ToHashSet();
         NoteServerWritesAndSeen(frame, serverAfter, localAfter);
+        NoteSettledAbsent(frame, serverAfter, localAfter, threw);
 
         var (editLost, fulfilled) = CheckCarried(
             frame,
@@ -1823,6 +1825,52 @@ internal sealed partial class SyncModelRun
         NoteSeen(frame.Device, serverAfter, localAfter, sequence);
     }
 
+    /// <summary>
+    /// 版の競合の根拠の窓の始まり（<see cref="_settledAt"/>）を進める：サーバーへ書く実行（同期・単独のアップロード）が例外なく
+    /// 終わり、その表が範囲に入り、端末にもサーバーにもそのキーの行が無いキーは、端末とサーバーがそのキーについてそろった（端末の
+    /// 未送信はその実行で送るか捨てた）。窓は、その時点より後のほかの書き手だけで根拠を数える
+    /// </summary>
+    /// <remarks>
+    /// 行の内容が同じだけでは窓を始めない（blob だけの書き込みは版だけを進め、端末がその版を受け取ったとは限らない）。受信だけの
+    /// 実行・その表を除外した実行・例外で終わった実行も始めない（端末の未送信の削除が送られていない）。品目の blob の履歴の位置は、
+    /// 品目の行の位置と一緒に控える
+    /// </remarks>
+    private void NoteSettledAbsent(
+        RunFrame frame,
+        IReadOnlyDictionary<(string Table, string Key), string> serverAfter,
+        IReadOnlyDictionary<(string Table, string Key), string> localAfter,
+        bool threw
+    )
+    {
+        if (threw || !frame.WritesServer)
+        {
+            return;
+        }
+
+        // ほかの端末がまだ送っていない書き込み（台帳の持ち分）は、履歴には書いた時点で積まれるがサーバーへはこれから届くので、
+        // そのキーでは窓を始めない
+        var undelivered = _holdings
+            .Keys.Where(holding => holding.Device != frame.Device)
+            .Select(holding => RowKey((holding.Table, holding.Key)))
+            .ToHashSet();
+
+        foreach (var key in _rows.Keys.ToList())
+        {
+            if (
+                frame.InScope(key.Table)
+                && !serverAfter.ContainsKey(key)
+                && !localAfter.ContainsKey(key)
+                && !undelivered.Contains(key)
+            )
+            {
+                _settledAt[(frame.Device, key.Table, key.Key)] = HistoryPosition(
+                    key.Table,
+                    key.Key
+                );
+            }
+        }
+    }
+
     /// <summary>端末とサーバーで内容が同じ（どちらも無いを含む）キーを、その通し番号で端末が見たとする</summary>
     private void NoteSeen(
         ModelActor device,
@@ -1968,7 +2016,9 @@ internal sealed partial class SyncModelRun
                 }
 
                 editLost.Add(key);
-                var exempt = Discardable(frame, key, conflicted, reported);
+                var exempt =
+                    Discardable(frame, key, conflicted, reported)
+                    || DeletesRowServerNeverKnew(frame.Device, key, localBefore);
                 Tally(CarryEditLostCheck, violation: !exempt);
 
                 if (!exempt)
@@ -2025,12 +2075,7 @@ internal sealed partial class SyncModelRun
                     var row = RowKey(key);
                     _carryFulfilled.Add((frame.Device, row.Table, row.Key));
 
-                    if (!_conflictsTo.TryGetValue(row, out var set))
-                    {
-                        _conflictsTo[row] = set = [];
-                    }
-
-                    set.Add(frame.Device);
+                    MarkLostByPolicy(row.Table, row.Key, frame.Device);
                 }
 
                 continue;
@@ -2050,6 +2095,22 @@ internal sealed partial class SyncModelRun
     /// 照合 3：実行の始めの持ち分の内容が、実行の後に端末にもサーバーにも無い（<c>5/local-discard:{表}</c>）。判定した持ち分は
     /// 下ろす（同じ消失を次の実行で重ねて名指ししない）
     /// </summary>
+    /// <summary>
+    /// 端末の削除の書き込みで、実行の始めの観測ではサーバーがその行を知らなかったもの（版ありの表。観測が決められない行は数えない）
+    /// か。エンジンはサーバーが一度も知らなかった行の削除を送らずに捨てる（docs の「送信」）ので、サーバーに後から同じキーの別の行が
+    /// できても（消えたキーの使い回し）、端末の削除の消失ではない。照合 2（決定の後の編集）と照合 3（持ち分の消失）が使い、観測は
+    /// どちらの照合よりも後で更新する
+    /// </summary>
+    private bool DeletesRowServerNeverKnew(
+        ModelActor device,
+        (string Table, string Key) key,
+        string? edit
+    ) =>
+        edit is null
+        && key.Table is not (PayloadTable or ModelTables.Labels)
+        && _serverKnows.GetValueOrDefault((device, key.Table, key.Key))
+            is { Known: false, Undetermined: false };
+
     private void CheckLocalDiscard(
         RunFrame frame,
         IReadOnlyDictionary<(string Table, string Key), string> serverAfter,
@@ -2116,6 +2177,15 @@ internal sealed partial class SyncModelRun
             }
 
             if (allowed || (carries && fulfilled.Contains(key)))
+            {
+                Tally(LocalDiscardCheck, violation: false);
+                continue;
+            }
+
+            // 端末の削除の持ち分のうち、実行の始めの観測でサーバーがその行を知らなかったもの（版ありの表）：エンジンは、サーバーが
+            // 一度も知らなかった行の削除を送らずに捨てる（docs の「送信」）。サーバーに今ある同じキーの行は、ほかの書き手が後から
+            // 作った別の行（消えたキーの使い回し）で、端末がそれを受け取っても端末の削除の消失ではない。観測はこの照合の後で更新する
+            if (DeletesRowServerNeverKnew(frame.Device, key, held))
             {
                 Tally(LocalDiscardCheck, violation: false);
                 continue;
@@ -2325,7 +2395,13 @@ internal sealed partial class SyncModelRun
                     forgetsTable
                     && s is null
                     && l is null
-                    && !_holdings.ContainsKey((device, table, key))
+                    // 削除の持ち分（内容が無い）は、両方に行が無いことと食い違わない：未送信を片付けうる実行が例外なく終わった後なら、
+                    // その削除は送られたか、サーバーが知らない行の削除として捨てられた（持ち分はこの後で下りる）。数えないと、消えた
+                    // キーを同じ端末が使い回したとき、観測が前の「知っている」のまま残る
+                    && (
+                        !_holdings.TryGetValue((device, table, key), out var holding)
+                        || holding.Content is null
+                    )
                 )
                 {
                     _serverKnows[(device, table, key)] = (false, undetermined);

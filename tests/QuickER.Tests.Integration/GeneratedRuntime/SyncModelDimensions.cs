@@ -71,6 +71,9 @@ internal static class SyncModelDimensions
     /// <summary>blob を書く手の blob の大きさ</summary>
     public const string PayloadSize = "PayloadSize";
 
+    /// <summary>主キーの付け替えの手が動かす行の blob を書く文の組み立て方（付け替えでない操作は none）</summary>
+    public const string RekeyStatement = "RekeyStatement";
+
     /// <summary>因子：世界の端末の数（種の番号から決まる世界の形＝SyncModelWorldShape）</summary>
     public const string Devices = "Devices";
 
@@ -81,6 +84,10 @@ internal static class SyncModelDimensions
     private const string NotInsert = "not-insert";
     private const string OwnKey = "own";
     private const string StolenKey = "stolen";
+    private const string ReusedKey = "reused";
+
+    // 主キーの付け替えでない操作の、文の組み立て方の水準
+    private const string NotRekey = "none";
 
     // 一意な値を新しく書かない操作の、値の形の水準
     private const string NoSpelling = "none";
@@ -127,6 +134,7 @@ internal static class SyncModelDimensions
     internal const string Pin = "pin";
     internal const string MirrorImport = "mirror-import";
     internal const string Rekey = "rekey";
+    internal const string DeleteAll = "delete-all";
 
     /// <summary>一意な値の付け替えの形（<see cref="SyncModelGenerator"/> の TryUniqueShape）</summary>
     private static readonly string[] UniqueShapeFamilies =
@@ -253,8 +261,9 @@ internal static class SyncModelDimensions
                         new Level(Pin),
                         new Level(MirrorImport),
                         new Level(Rekey),
+                        new Level(DeleteAll),
                     ],
-                    "操作の種類（rekey＝端末の品目の主キーを生の SQL で付け替える〔新しいキー・端末が消したキー・仮のキー経由の入れ替え。5 本目の乱数で品目の更新を置き換える〕／exact-swap＝2 行の一意な値を仮の値を挟んで厳密に入れ替える／rotation＝3 行の一意な値を仮の値を挟んで回す（どちらも release-take の形を 4 本目の乱数で閉じる）／pin＝フォルダーのピン留め（表どうしの循環の列）を品目か null へ書く／mirror-import＝端末の行を、記録させずにサーバーの今の行の内容と版の列で書き換える／write＝行の追加・更新・削除 1 つ／unique-reuse＝一意な値を手放す削除と、同じ値の別のキーの挿入の組／reinsert＝同じキーで消して作り直す組／payload＝blob の書き込み／failing-write＝業務の書き込みが失敗する形／delete-stub・delete-held＝キーだけのスタブ・持っていた実体のグラフ保存での削除／sync・upload・download＝同期の呼び方／fault＝失敗の仕掛け／release-take＝更新で一意な値を空け、別の行がその値を更新で取る（4m-D3）／release-take-chain＝その 3 行の連鎖／delete-take＝行を消して値を空け、別の行がその値を更新で取る（4m-B3 の材料）／delete-take-reparent＝消す行の値を別の行が取って別の親へ付け替え、元の親を消す（4m-D4））"
+                    "操作の種類（delete-all＝端末のイベントの表の全行を生の SQL の 1 つの文で消す〔6 本目の乱数で端末のイベントの削除を置き換える〕／rekey＝端末の品目の主キーを生の SQL で付け替える〔新しいキー・端末が消したキー・仮のキー経由の入れ替え。5 本目の乱数で品目の更新を置き換える〕／exact-swap＝2 行の一意な値を仮の値を挟んで厳密に入れ替える／rotation＝3 行の一意な値を仮の値を挟んで回す（どちらも release-take の形を 4 本目の乱数で閉じる）／pin＝フォルダーのピン留め（表どうしの循環の列）を品目か null へ書く／mirror-import＝端末の行を、記録させずにサーバーの今の行の内容と版の列で書き換える／write＝行の追加・更新・削除 1 つ／unique-reuse＝一意な値を手放す削除と、同じ値の別のキーの挿入の組／reinsert＝同じキーで消して作り直す組／payload＝blob の書き込み／failing-write＝業務の書き込みが失敗する形／delete-stub・delete-held＝キーだけのスタブ・持っていた実体のグラフ保存での削除／sync・upload・download＝同期の呼び方／fault＝失敗の仕掛け／release-take＝更新で一意な値を空け、別の行がその値を更新で取る（4m-D3）／release-take-chain＝その 3 行の連鎖／delete-take＝行を消して値を空け、別の行がその値を更新で取る（4m-B3 の材料）／delete-take-reparent＝消す行の値を別の行が取って別の親へ付け替え、元の親を消す（4m-D4））"
                 ),
                 new Factor(
                     Via,
@@ -264,7 +273,7 @@ internal static class SyncModelDimensions
                         new Level(nameof(ModelWriteVia.Sql)),
                         new Level(NoVia),
                     ],
-                    "端末の書き込みの経路（直接の CRUD かグラフ保存か、主キーの付け替えだけが通る生の SQL か。経路を持たない操作とサーバーの他者の書き込みは None）"
+                    "端末の書き込みの経路（直接の CRUD かグラフ保存か、主キーの付け替えと表の全行の削除だけが通る生の SQL か。経路を持たない操作とサーバーの他者の書き込みは None）"
                 ),
                 new Factor(
                     UniqueTable,
@@ -327,8 +336,13 @@ internal static class SyncModelDimensions
                 ),
                 new Factor(
                     KeyOrigin,
-                    [new Level(OwnKey), new Level(StolenKey), new Level(NotInsert)],
-                    "挿入の手のキーの出どころ（own＝自分の新しいキーか、その手の形が決めるキー／stolen＝2 本目の乱数で、ほかの書き手の DB にあって自分の DB に無いキーを選んだ＝サーバーで同じキーの挿入がぶつかる／挿入でない操作は not-insert）"
+                    [
+                        new Level(OwnKey),
+                        new Level(StolenKey),
+                        new Level(ReusedKey),
+                        new Level(NotInsert),
+                    ],
+                    "挿入の手のキーの出どころ（own＝自分の新しいキーか、その手の形が決めるキー／stolen＝2 本目の乱数で、ほかの書き手の DB にあって自分の DB に無いキーを選んだ＝サーバーで同じキーの挿入がぶつかる／reused＝6 本目の乱数で、どの書き手の DB にももう無い消えたキーを選んだ（品目・フォルダーの単独の挿入）／挿入でない操作は not-insert）"
                 ),
                 new Factor(
                     Spelling,
@@ -343,6 +357,15 @@ internal static class SyncModelDimensions
                     PayloadSize,
                     [new Level(SmallPayload), new Level(LargePayload), new Level(NoPayload)],
                     "blob を書く手（品目の挿入・blob の書き込み）の blob の大きさ（small＝6 バイト／large＝2 本目の乱数で SyncModelGenerator.LargePayloadBytes へ伸ばした値／blob を書かない操作は none）"
+                ),
+                new Factor(
+                    RekeyStatement,
+                    [
+                        .. Enum.GetValues<RekeyBlobWrite>()
+                            .Select(value => new Level(value.ToString())),
+                        new Level(NotRekey),
+                    ],
+                    "主キーの付け替えの手が動かす行の blob を書く文の組み立て方（None＝キーだけ／BeforeMove＝blob を書いてから別の文でキーを変える／WithMove＝キーと blob を 1 つの文で変える。6 本目の乱数で選ぶ。付け替えでない操作は none）"
                 ),
             ],
             [
@@ -556,12 +579,16 @@ internal static class SyncModelDimensions
                 [KeyOrigin] = ops[i] switch
                 {
                     ModelWriteOp { StolenKey: true } => StolenKey,
+                    ModelWriteOp { ReusedKey: true } => ReusedKey,
                     ModelWriteOp write when IsAdd(write) => OwnKey,
                     _ => NotInsert,
                 },
                 [Spelling] = ops[i] is ModelWriteOp { Spelling: { } spelling }
                     ? spelling.ToString()
                     : NoSpelling,
+                [RekeyStatement] = ops[i] is RekeyItemOp rekeyed
+                    ? rekeyed.BlobWrite.ToString()
+                    : NotRekey,
                 [PayloadSize] = ops[i] switch
                 {
                     AddItemOp { PayloadHex: var hex } => SizeOf(hex),
@@ -628,6 +655,7 @@ internal static class SyncModelDimensions
             ArmFaultOp => Fault,
             MirrorServerRowOp => MirrorImport,
             RekeyItemOp { ExpectFailure: false } => Rekey,
+            DeleteAllEventsOp { ExpectFailure: false } => DeleteAll,
             PinFolderOp { ExpectFailure: false } => Pin,
             DeleteStubOp => DeleteStub,
             DeleteHeldOp => DeleteHeld,
@@ -770,15 +798,52 @@ internal static class SyncModelDimensions
         if (
             family is not null
             && via is not null
-            && (via == nameof(ModelWriteVia.Sql)) != (family == Rekey)
+            && (via == nameof(ModelWriteVia.Sql)) != (family is Rekey or DeleteAll)
         )
         {
             return false;
         }
 
-        if (family == Rekey && actor == nameof(ModelActor.Server))
+        if (family is Rekey or DeleteAll && actor == nameof(ModelActor.Server))
         {
             return false;
+        }
+
+        // 文の組み立て方は主キーの付け替えだけが持つ（付け替えでない操作は none と定義した水準）。付け替えは端末の生の SQL の手
+        if (assignment.TryGetValue(RekeyStatement, out var statement))
+        {
+            var rekeyed = statement != NotRekey;
+
+            if (
+                family is not null && (family == Rekey) != rekeyed
+                || rekeyed && actor == nameof(ModelActor.Server)
+                || rekeyed && via is not null && via != nameof(ModelWriteVia.Sql)
+            )
+            {
+                return false;
+            }
+
+            // 付け替えは書き込みの手で、同期の設定・失敗の種類・挿入のキー・一意な値の形・blob の大きさ・付け替える表を持たない
+            if (
+                rekeyed
+                && (
+                    new[] { PropagateDeletes, Excluded, Batch, Blobs }.Any(setting =>
+                        assignment.TryGetValue(setting, out var value) && value != NotSync
+                    )
+                    || assignment.TryGetValue(FaultKind, out var rekeyFault)
+                        && rekeyFault != NotFault
+                    || assignment.TryGetValue(KeyOrigin, out var rekeyKey) && rekeyKey != NotInsert
+                    || assignment.TryGetValue(Spelling, out var rekeySpell)
+                        && rekeySpell != NoSpelling
+                    || assignment.TryGetValue(PayloadSize, out var rekeyBlob)
+                        && rekeyBlob != NoPayload
+                    || assignment.TryGetValue(UniqueTable, out var rekeyUnique)
+                        && rekeyUnique != NoUniqueTable
+                )
+            )
+            {
+                return false;
+            }
         }
 
         // 生の SQL の経路（主キーの付け替え）は、一意な値の形・挿入のキー・一意な値の新しい書き込み・blob の書き込みの手を持たない
@@ -909,11 +974,21 @@ internal static class SyncModelDimensions
             }
 
             if (
-                origin == StolenKey
+                origin is StolenKey or ReusedKey
                 && (
                     (family is not null && family != Write)
                     || (table2 is not null && table2 != NoUniqueTable)
                 )
+            )
+            {
+                return false;
+            }
+
+            // 使い回したキーは品目・フォルダーの挿入だけが持ち、その挿入は一意な値（code・name）を必ず新しく書く
+            if (
+                origin == ReusedKey
+                && assignment.TryGetValue(Spelling, out var reusedSpelling)
+                && reusedSpelling == NoSpelling
             )
             {
                 return false;

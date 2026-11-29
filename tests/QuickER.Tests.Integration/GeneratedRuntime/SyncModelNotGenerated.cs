@@ -145,8 +145,24 @@ internal static class SyncModelNotGenerated
                     "未送信の一覧と捨てる口（GetPendingChangesAsync・DiscardPendingChangesAsync・DiscardAllPendingChangesAsync）を呼ぶ手",
                     "乱数の操作の列は捨てる口を呼ばない（呼んだ行は次の実行でサーバーの行に戻るので、捨てた変更の期待を判定役に足す必要がある）。決まった形の行は直結 × SQLite のサーバー役の世界だけで流すが、口は転送に依らない：一覧と捨てる印（持ち越した ServerWins の決定と同じ sw_seq）は端末の状態の表だけを読み書きし、サーバーの差分ソースに触れない。捨てた行が次の実行でサーバーの行に戻る道は、持ち越した ServerWins の決定を果たす道と同じで、その道は全転送で流す決定的なシナリオが持つ（"
                         + Random
-                        + " の行 `cycle-serverwins-restores-folder-pinned-to-new-item` / `fk-lww-serverwins-label-delete-refused-while-item-reparent-is-held` / `blob-thrown-serverwins-then-collect-overwrites-newer-server-blob`）",
+                        + " の行 `cycle-serverwins-restores-folder-pinned-to-new-item` / `fk-lww-serverwins-label-delete-refused-while-item-reparent-is-held` / `blob-thrown-serverwins-then-collect-overwrites-newer-server-blob`）。捨てた行の決着（サーバーに無い行は、端末の行も無ければ状態を消す）は ServerWins の決着と同じ関数で、乱数の列は Versioned × ServerWins の同期と 6 本目の乱数（消えたキーの使い回し・イベントの表の全行の削除）でその道を通す",
                     "`table:SyncEngineFixed` の行 `pending-discard-settles-collect-conflict-with-server-row` / `pending-discard-with-stale-row-is-not-discarded` / `pending-discard-is-replaced-by-refresh-without-force`"
+                        + "・"
+                        + Random
+                        + " の行 `sw-discarded-delete-gone-on-server-then-reinsert-same-key-uploads` / `sw-discarded-delete-gone-on-server-last-row-next-sync-runs`"
+                ),
+                NotGenerated.Accepted(
+                    "delete-all-rows-of-items-folders-labels",
+                    "品目・フォルダー・ラベルの表の全行を 1 つの文で消す手",
+                    "同期のモデルの図の外部キーはすべて NO ACTION（SyncModelFixture の図）で、品目はイベントとピン留めに、フォルダーは品目・子のフォルダー・ラベルに、ラベルは品目に参照されるので、全行の削除は子の残る書き手の DB で断られる（書き手の DB で成功する手だけを選ぶ約束に反する）。表を空にする形の決着（端末の行も無い捨てた行の状態を消す）は表に依らない同じ関数で、子を持たないイベントの表の全行の削除（6 本目の乱数）と、品目の表を空にする決まった形の行が通す",
+                    Random
+                        + " の行 `sw-discarded-delete-gone-on-server-last-row-next-sync-runs`・`table:SyncEngineFixed` の行 `discard-gone-empty-table-before-settle-then-empty-again-syncs`"
+                ),
+                NotGenerated.Accepted(
+                    "reused-event-keys",
+                    "イベントの挿入のキーを、どの書き手の DB にももう無い消えたキーにする手",
+                    "消えたキーの使い回し（6 本目の乱数）は品目・フォルダーの挿入だけ。行の状態の決着と記録のトリガーは表に依らず同じで（日時のキーの格納の形はトリガーの記録の表のキーの型の行が持つ）、イベントのキーは本流が実行ごとに進む日時で作り、盗んだキーの手（2 本目の乱数）がほかの書き手の DB のキーを選ぶ",
+                    Random
                 ),
             ]
         );

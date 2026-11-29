@@ -532,6 +532,145 @@ internal static class SyncModelCoverageRows
                 ),
             ]
         );
+
+        foreach (var row in StatementRows())
+        {
+            yield return row;
+        }
+    }
+
+    /// <summary>
+    /// 6 本目の乱数の水準（付け替えの文の組み立て方・表の全行の削除・使い回したキー）のうち、既定の種でたまたま欠ける組を埋める行
+    /// （4 回目の効果測定の 4A1・4B1 の入力の形）
+    /// </summary>
+    private static IEnumerable<ScenarioRow<SyncModelCoverageInput>> StatementRows()
+    {
+        // ---- 付け替えの文の組み立て方 × ServerWins・Extras と失敗の仕掛けの組（Policy=ServerWins × WithMove・
+        // Group=extras-faults × BeforeMove）。付け替えの手は 5 本目、文の組み立て方は 6 本目の乱数で、既定の種では欠ける ----
+        yield return Row(
+            "rekey-statement-serverwins-extras-faults",
+            "端末 1 が、品目の主キーとその blob を 1 つの文で変える付け替えと、blob を書いてから別の文でキーを変える付け替えを流し、"
+                + "Versioned × ServerWins で同期する",
+            SyncMode.Versioned,
+            SyncConflictPolicy.ServerWins,
+            extras: true,
+            faults: true,
+            [Folder(SV, 7100), Item(SV, 7101, 7100, "c7101"), Item(SV, 7102, 7100, "c7102")],
+            [
+                [
+                    new RekeyItemOp(D1, 7101, 1601, RekeyShape.Fresh)
+                    {
+                        BlobWrite = RekeyBlobWrite.WithMove,
+                        PayloadHex = "7E010203",
+                    },
+                ],
+                [
+                    new RekeyItemOp(D1, 7102, 1602, RekeyShape.Fresh)
+                    {
+                        BlobWrite = RekeyBlobWrite.BeforeMove,
+                        PayloadHex = "7E040506",
+                    },
+                ],
+                [Sync(D1, SyncMode.Versioned, SyncConflictPolicy.ServerWins)],
+            ],
+            [
+                Tuple(
+                    (SyncModelDimensions.Policy, nameof(SyncConflictPolicy.ServerWins)),
+                    (SyncModelDimensions.RekeyStatement, nameof(RekeyBlobWrite.WithMove))
+                ),
+                Tuple(
+                    (SyncModelDimensions.Group, "extras-faults"),
+                    (SyncModelDimensions.RekeyStatement, nameof(RekeyBlobWrite.BeforeMove))
+                ),
+            ]
+        );
+
+        // ---- 表の全行の削除・キーだけの付け替え × 追跡しない行を入れた端末（Preload=Untracked × delete-all・
+        // Preload=Untracked × RekeyStatement=None）と、後勝ち × Collect × delete-all ----
+        yield return Row(
+            "untracked-device-delete-all-events-and-rekey",
+            "Repository を通らずに行を入れた端末 1 が、最初の同期の後に、イベントの表を 1 つの文で空にし、品目の主キーをキーだけで付け替え、"
+                + "後勝ち × Collect で同期する",
+            SyncMode.LastWriteWins,
+            SyncConflictPolicy.Collect,
+            extras: false,
+            faults: false,
+            [Folder(SV, 7200), Item(SV, 7201, 7200, "c7201")],
+            [
+                [Sync(D1, SyncMode.LastWriteWins, SyncConflictPolicy.Collect)],
+                [new DeleteAllEventsOp(D1)],
+                [new RekeyItemOp(D1, 7201, 1603, RekeyShape.Fresh)],
+                [Sync(D1, SyncMode.LastWriteWins, SyncConflictPolicy.Collect)],
+            ],
+            [
+                Tuple(
+                    (SyncModelDimensions.Preload, nameof(ModelPreload.Untracked)),
+                    (SyncModelDimensions.OpFamily, SyncModelDimensions.DeleteAll)
+                ),
+                Tuple(
+                    (SyncModelDimensions.Preload, nameof(ModelPreload.Untracked)),
+                    (SyncModelDimensions.RekeyStatement, nameof(RekeyBlobWrite.None))
+                ),
+                Tuple(
+                    (SyncModelDimensions.Mode, nameof(SyncMode.LastWriteWins)),
+                    (SyncModelDimensions.Policy, nameof(SyncConflictPolicy.Collect)),
+                    (SyncModelDimensions.OpFamily, SyncModelDimensions.DeleteAll)
+                ),
+            ],
+            SyncModelWorldShape.ThreeDevices,
+            [
+                new SyncModelPreload(
+                    D1,
+                    ModelPreload.Untracked,
+                    [new AddFolderOp(D1, Direct, 1802, null, "uf1802")]
+                ),
+            ]
+        );
+
+        // ---- 使い回したキー × 一意な値の別表記（KeyOrigin=reused × Spelling=Exact・TrailingSpace）。サーバーの他者が消した
+        // フォルダーのキーで、端末 1 が端末 2 の未送信の名前そのもの・末尾に空白を足した名前のフォルダーを作る ----
+        yield return Row(
+            "reused-key-folder-spellings",
+            "サーバーの他者が消した 2 つのフォルダーのキーで、端末 1 が端末 2 の未送信の名前そのものと、末尾に空白を足した名前の"
+                + "フォルダーを作って同期する",
+            SyncMode.Versioned,
+            SyncConflictPolicy.Collect,
+            extras: false,
+            faults: false,
+            [Folder(SV, 7301), Folder(SV, 7302)],
+            [
+                [new DeleteFolderOp(SV, Direct, 7301)],
+                [new DeleteFolderOp(SV, Direct, 7302)],
+                [Sync(D1, SyncMode.Versioned, SyncConflictPolicy.Collect)],
+                [new AddFolderOp(D2, Direct, 2301, null, "fd2301")],
+                [
+                    new AddFolderOp(D1, Direct, 7301, null, "fd2301")
+                    {
+                        ReusedKey = true,
+                        Spelling = UniqueSpelling.Exact,
+                    },
+                ],
+                [
+                    new AddFolderOp(D1, Direct, 7302, null, "fd2301 ")
+                    {
+                        ReusedKey = true,
+                        Spelling = UniqueSpelling.TrailingSpace,
+                    },
+                ],
+                [Sync(D1, SyncMode.Versioned, SyncConflictPolicy.Collect)],
+                [Sync(D2, SyncMode.Versioned, SyncConflictPolicy.Collect)],
+            ],
+            [
+                Tuple(
+                    (SyncModelDimensions.KeyOrigin, "reused"),
+                    (SyncModelDimensions.Spelling, nameof(UniqueSpelling.Exact))
+                ),
+                Tuple(
+                    (SyncModelDimensions.KeyOrigin, "reused"),
+                    (SyncModelDimensions.Spelling, nameof(UniqueSpelling.TrailingSpace))
+                ),
+            ]
+        );
     }
 
     private static ScenarioRow<SyncModelCoverageInput> Row(
