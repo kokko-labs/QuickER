@@ -108,6 +108,8 @@ public static class SchemaImportWarningText
                     Strings.ImportWarningHeading_DottedTableNameExcluded,
                 SchemaImportWarningKind.UndeclaredColumnType =>
                     Strings.ImportWarningHeading_UndeclaredColumnType,
+                SchemaImportWarningKind.SchemaStatementNotSingle =>
+                    Strings.ImportWarningHeading_SchemaStatementNotSingle,
                 _ => throw new ArgumentOutOfRangeException(
                     nameof(kind),
                     kind,
@@ -239,6 +241,13 @@ public static class SchemaImportWarningText
                 table,
                 subject,
                 detail
+            ),
+            // {0} = 物の種類・{1} = 物の名前・{2} = 物の表
+            SchemaImportWarningKind.SchemaStatementNotSingle => string.Format(
+                Strings.ImportWarning_SchemaStatementNotSingle,
+                detail,
+                subject,
+                table
             ),
             SchemaImportWarningKind.NameTrimmed => string.Format(
                 Strings.ImportWarning_NameTrimmed,

@@ -7,14 +7,16 @@ namespace QuickER.Provider.Sqlite;
 
 /// <summary>写しの DB に置く表 1 つ（DB の名前・<c>CREATE</c> 文の原文・原文で置けないときの名前だけの表の列）</summary>
 /// <param name="Name">表の DB の名前（綴りのまま）</param>
-/// <param name="Sql">表・仮想表の <c>CREATE</c> 文の原文</param>
+/// <param name="Sql">
+/// 表・仮想表の <c>CREATE</c> 文の原文。1 つの <c>CREATE</c> 文でない原文（<see cref="SqliteSchemaText"/>）は流さないので <c>null</c>（名前だけの表で置く）
+/// </param>
 /// <param name="StandInColumns">
 /// 素のメモリの DB に原文で置けない表の列名（<c>PRAGMA table_xinfo</c> の hidden が 1 でない列・cid の順）。原文で置ける表と、
 /// 列を読めない表は空
 /// </param>
 internal sealed record SqliteReplayTable(
     string Name,
-    string Sql,
+    string? Sql,
     IReadOnlyList<string> StandInColumns
 );
 
@@ -39,11 +41,13 @@ internal static class SqliteReplay
     /// 取込の接続で、素のメモリの DB に原文で置けない表の列名を読み、写しの表の並びを作る
     /// </summary>
     /// <param name="conn">取込の接続（利用者の DB。読むだけ）</param>
-    /// <param name="tables">表の DB の名前と <c>CREATE</c> 文の原文（取込の表の列挙の順）</param>
+    /// <param name="tables">
+    /// 表の DB の名前と <c>CREATE</c> 文の原文（取込の表の列挙の順。1 つの <c>CREATE</c> 文でない原文は <c>null</c>＝流さずに名前だけの表で置く）
+    /// </param>
     /// <param name="commandTimeoutSeconds">カタログ照会 1 本ごとの実行タイムアウト（秒）</param>
     public static List<SqliteReplayTable> Prepare(
         SqliteConnection conn,
-        IReadOnlyList<(string Name, string Sql)> tables,
+        IReadOnlyList<(string Name, string? Sql)> tables,
         int commandTimeoutSeconds
     )
     {
@@ -53,20 +57,26 @@ internal static class SqliteReplay
 
         foreach (var (name, sql) in tables)
         {
-            var columns = SqliteLiveDependentCheck.TryRun(memory, sql)
-                ? []
-                : ReadColumns(conn, name, commandTimeoutSeconds);
+            var columns =
+                sql is not null && SqliteLiveDependentCheck.TryRun(memory, sql)
+                    ? []
+                    : ReadColumns(conn, name, commandTimeoutSeconds);
             result.Add(new SqliteReplayTable(name, sql, columns));
         }
 
         return result;
     }
 
-    /// <summary>表を原文で置き、置けなかった表を返す</summary>
+    /// <summary>表を原文で置き、置けなかった表を返す（原文を流さない表＝<c>null</c> も置けなかった表）</summary>
     public static List<SqliteReplayTable> CreateOriginals(
         SqliteConnection conn,
         IReadOnlyList<SqliteReplayTable> tables
-    ) => [.. tables.Where(table => !SqliteLiveDependentCheck.TryRun(conn, table.Sql))];
+    ) =>
+        [
+            .. tables.Where(table =>
+                table.Sql is null || !SqliteLiveDependentCheck.TryRun(conn, table.Sql)
+            ),
+        ];
 
     /// <summary>原文で置けなかった表を名前だけの表で置く（列名を読めなかった表は置かない）</summary>
     public static void CreateStandIns(

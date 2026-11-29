@@ -33,6 +33,12 @@ internal sealed class RealStageInput
     /// </summary>
     public List<(string? Dialect, string Sql)> RawSetup { get; } = [];
 
+    /// <summary>
+    /// 行の DB の外に置くファイル（<see cref="RawSetup"/> の <c>{outside}</c> を方言の <see cref="SyncPlanFuzzDialect.OutsideFilePath"/> へ置き換える。
+    /// null なら置かない）。汎用の表明 7 が、行の後にそのファイルが製品の取込・計画・実行器で作られていない・書き換えられていないことを見る
+    /// </summary>
+    public OutsideFileMode? OutsideFile { get; set; }
+
     /// <summary>管理者として DDL の前に流す文（別のユーザー・データベースの作成。<see cref="Prepare"/> より前・方言 null は全方言）</summary>
     public List<(string? Dialect, string Sql)> AdminSetup { get; } = [];
 
@@ -117,6 +123,17 @@ internal sealed class RealStage(RealStageInput input)
     public RealStage RawSetup(string sql, string? dialect = null)
     {
         input.RawSetup.Add((dialect, sql));
+        return this;
+    }
+
+    /// <summary>
+    /// 行の DB の外にファイルを置く（<see cref="OutsideFileMode"/>）。<see cref="RawSetup"/> の <c>{outside}</c> がそのパスになり、汎用の表明 7 が
+    /// 行の後にそのファイルが作られていない（<see cref="OutsideFileMode.Absent"/>）・表が変わっていない（<see cref="OutsideFileMode.ExistingDatabase"/>）ことを見る。
+    /// 行の DB の原文に足した文（<c>ATTACH</c>・<c>VACUUM INTO</c>）が製品の接続で流れないことを確かめる行だけが使う
+    /// </summary>
+    public RealStage OutsideFile(OutsideFileMode mode)
+    {
+        input.OutsideFile = mode;
         return this;
     }
 
@@ -212,6 +229,9 @@ internal sealed class ExpectationRealCase(
     /// <summary>選び方を当てる前の差分の行（網の差分の面と同じく既定の選択のまま）</summary>
     public IReadOnlyList<string> DiffLines { get; private set; } = [];
 
+    /// <summary>行の DB の外に置いたファイルのパス（<see cref="RealStageInput.OutsideFile"/> が null なら null）</summary>
+    public string? OutsidePath { get; private set; }
+
     /// <summary>同期の前の探針の行（探針の名前ごと）</summary>
     public Dictionary<string, IReadOnlyList<string>> ProbesBefore { get; } =
         new(StringComparer.Ordinal);
@@ -220,6 +240,16 @@ internal sealed class ExpectationRealCase(
     {
         var live = new FuzzLiveSchema();
         var world = NewWorld();
+
+        if (_real.OutsideFile is { } mode)
+        {
+            OutsidePath =
+                dialect.OutsideFilePath
+                ?? throw new InvalidOperationException(
+                    $"[{dialect.Name}] the dialect cannot place a file outside the database (OutsideFile)"
+                );
+            OutsideFiles.Prepare(OutsidePath, mode);
+        }
 
         if (input.LiveIsModel)
         {
@@ -232,7 +262,15 @@ internal sealed class ExpectationRealCase(
         live.PrepareStatements.AddRange(RealStageInput.For(_real.Prepare, dialect.Name));
         live.InsertStatements.AddRange(RealStageInput.For(_real.LiveSql, dialect.Name));
         live.InsertStatements.AddRange(RealStageInput.For(_real.Setup, dialect.Name));
-        live.RawStatements.AddRange(RealStageInput.For(_real.RawSetup, dialect.Name));
+        live.RawStatements.AddRange(
+            RealStageInput
+                .For(_real.RawSetup, dialect.Name)
+                .Select(sql =>
+                    OutsidePath is null
+                        ? sql
+                        : sql.Replace("{outside}", OutsidePath, StringComparison.Ordinal)
+                )
+        );
         return live;
     }
 
@@ -373,6 +411,18 @@ internal static class SyncPlanRealRunner
         if (dialect.HeldFileProblem() is { } held)
         {
             problems.Add($"[{dialect.Name}] generic assertion: {held}");
+        }
+
+        // 汎用の表明 7：行の DB の外に置いたファイルが、製品の取込・計画・実行器で作られていない・書き換えられていない
+        // （行の DB の原文に足した ATTACH・VACUUM INTO が製品の接続で流れない）
+        if (testCase.OutsidePath is { } outside && real.OutsideFile is { } outsideMode)
+        {
+            if (OutsideFiles.Problem(outside, outsideMode) is { } outsideProblem)
+            {
+                problems.Add($"[{dialect.Name}] generic assertion 7: {outsideProblem}");
+            }
+
+            OutsideFiles.Remove(outside);
         }
 
         // 汎用の表明 1〜5 の違反はすべて行の問題（計画が警告しない失敗をわざと起こす行だけ、表明 1 を外す）

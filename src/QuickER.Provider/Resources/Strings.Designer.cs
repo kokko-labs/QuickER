@@ -639,5 +639,17 @@ namespace QuickER.Provider.Resources {
                 return ResourceManager.GetString("ImportWarningHeading_DottedTableNameExcluded", resourceCulture);
             }
         }
+
+        public static string ImportWarning_SchemaStatementNotSingle {
+            get {
+                return ResourceManager.GetString("ImportWarning_SchemaStatementNotSingle", resourceCulture);
+            }
+        }
+
+        public static string ImportWarningHeading_SchemaStatementNotSingle {
+            get {
+                return ResourceManager.GetString("ImportWarningHeading_SchemaStatementNotSingle", resourceCulture);
+            }
+        }
     }
 }

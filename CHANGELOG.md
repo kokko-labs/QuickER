@@ -119,6 +119,12 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **A sync no longer stops when the server changes a unique value that a local row refers to through a foreign key the engine does not know** — The download holds that parent row back and reports it in `Truncations`, and the parent comes down once the local row stops referring to the old value. Until then the parent keeps its old content.
 - **A write failure is no longer lost when looking up why the server refused it times out** — The run used to end as if it had been cancelled. It now throws an `AggregateException` holding the write failure and the timeout.
 
+### Security
+
+#### DB import & connections
+
+- **Opening a crafted SQLite file no longer runs statements hidden after its stored definitions** — A statement appended to an index, trigger or view definition (such as an `ATTACH` writing another file) ran on QuickER's connection during sync in 0.1.0 to 0.4.0, and during import and the trigger check in 0.4.0. Such definitions are now skipped and named in the import warnings, their tables are not rebuilt, and QuickER's SQLite connections refuse `ATTACH`.
+
 ## [0.4.0] - 2026-11-16
 
 Highlights of this release:

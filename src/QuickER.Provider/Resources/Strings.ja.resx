@@ -350,4 +350,10 @@
   <data name="ImportWarningHeading_DottedTableNameExcluded" xml:space="preserve">
     <value>名前に「.」を含むため取り込まなかったテーブル（{0} 件）:</value>
   </data>
+  <data name="ImportWarning_SchemaStatementNotSingle" xml:space="preserve">
+    <value>{0} "{1}"（テーブル "{2}"）: DB に保存された定義が 1 つの CREATE 文でないので、QuickER は流しませんでした。定義をこのように書き換えた DB は、ほかのファイルへ書き込む文を持ち込めます。スキーマ同期はテーブル "{2}" を作り直しません。DB でその物を作り直してから、取り込み直してください。</value>
+  </data>
+  <data name="ImportWarningHeading_SchemaStatementNotSingle" xml:space="preserve">
+    <value>DB に保存された定義が 1 つの CREATE 文でない物（{0} 件）:</value>
+  </data>
 </root>

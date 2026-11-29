@@ -20,6 +20,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// <item>表 C（XS2）：名前の形（前後の空白・大文字小文字だけ違う双子の列）× 依存の物 → 列の追加と作り直しの外れ方</item>
 /// <item>表 D（XS4）：キーの照合順序 × キーの種類 × UPSERT の的に COLLATE を書くか × 変更（列の追加・作り直し）</item>
 /// <item>表 E（XS5）：大文字小文字だけ違う表名のトリガー × 表の削除</item>
+/// <item>表 H（4XS2）：UPSERT のトリガーの的のキーを作る時点（一意制約・一意索引・部分索引・式の索引）× 変更（読む列の削除・ほかの列の削除・キーの表の作り直し・列の追加）。表 D のキーの種類にも一意索引・部分索引を足した</item>
 /// </list>
 /// 照合順序 <see cref="SqliteSyncPlanFuzzDialect.TestCollation"/> と関数 <see cref="SqliteSyncPlanFuzzDialect.TestFunction"/> を使う物は、
 /// テストの側の接続だけが登録するので、生の準備（RawSetup）で作る（製品の取込・実行器・写しの DB は持たない）。
@@ -44,6 +45,7 @@ internal static partial class SyncPlanExpectationRows
             .. UncopyableTableDependentRows(),
             .. NameFormDependentRows(),
             .. UpsertKeyCollationRows(),
+            .. UpsertTargetTimingRows(),
             .. CaseTwinTableTriggerRows(),
             .. VanishingForeignKeyRebuildRows(),
             VanishingForeignKeyParentDropOnlyRow(),
@@ -416,21 +418,37 @@ internal static partial class SyncPlanExpectationRows
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> UpsertKeyCollationRows()
     {
         string[] collations = ["NOCASE", "RTRIM"];
-        (string Id, string Table)[] keys =
+        // キーの種類（Id・表と索引の文・UPSERT の的に添える WHERE）。一意索引の 2 形（4XS2）は、表の後に作る索引を的にする（索引は列の
+        // COLLATE を継ぐので、一意制約と同じ期待になる）。式の索引は照合順序の軸と交差させず、表 H が受け持つ
+        (string Id, string Table, string Where)[] keys =
         [
             (
                 "unique",
-                "CREATE TABLE \"kc\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"code\" TEXT COLLATE {0} NULL UNIQUE, \"memo\" TEXT NULL, \"extra\" TEXT NULL);"
+                "CREATE TABLE \"kc\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"code\" TEXT COLLATE {0} NULL UNIQUE, \"memo\" TEXT NULL, \"extra\" TEXT NULL);",
+                ""
             ),
             (
                 "primary-key",
-                "CREATE TABLE \"kc\" (\"code\" TEXT COLLATE {0} NOT NULL PRIMARY KEY, \"memo\" TEXT NULL, \"extra\" TEXT NULL);"
+                "CREATE TABLE \"kc\" (\"code\" TEXT COLLATE {0} NOT NULL PRIMARY KEY, \"memo\" TEXT NULL, \"extra\" TEXT NULL);",
+                ""
+            ),
+            (
+                "unique-index",
+                "CREATE TABLE \"kc\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"code\" TEXT COLLATE {0} NULL, \"memo\" TEXT NULL, \"extra\" TEXT NULL);"
+                    + "CREATE UNIQUE INDEX \"kc_ux\" ON \"kc\" (\"code\");",
+                ""
+            ),
+            (
+                "partial-unique-index",
+                "CREATE TABLE \"kc\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"code\" TEXT COLLATE {0} NULL, \"memo\" TEXT NULL, \"extra\" TEXT NULL);"
+                    + "CREATE UNIQUE INDEX \"kc_ux\" ON \"kc\" (\"code\") WHERE \"code\" IS NOT NULL;",
+                " WHERE \"code\" IS NOT NULL"
             ),
         ];
 
         foreach (var collation in collations)
         {
-            foreach (var (keyId, table) in keys)
+            foreach (var (keyId, table, where) in keys)
             {
                 foreach (var targetCollates in new[] { true, false })
                 {
@@ -443,7 +461,7 @@ internal static partial class SyncPlanExpectationRows
                         )
                         + "CREATE TABLE \"kc_src\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"k\" TEXT NULL);"
                         + "CREATE TRIGGER \"kc_t\" AFTER INSERT ON \"kc_src\" BEGIN INSERT INTO \"kc\" (\"code\", \"memo\") VALUES (NEW.\"k\", 'm') "
-                        + $"ON CONFLICT ({target}) DO NOTHING; END;";
+                        + $"ON CONFLICT ({target}){where} DO NOTHING; END;";
                     var shape =
                         $"{collation.ToLowerInvariant()}-{keyId}-target-"
                         + (targetCollates ? "with-collate" : "without-collate");
@@ -470,7 +488,7 @@ internal static partial class SyncPlanExpectationRows
                                     e.Probe("fire").Empty();
                                 })
                         )
-                        .Tagged(UpsertKeyTag());
+                        .Tagged(UpsertKeyTag(keyId));
 
                     yield return Row(
                             $"realdb-grid-upsert-key-{shape}-drop-other-column-"
@@ -507,7 +525,7 @@ internal static partial class SyncPlanExpectationRows
                                     }
                                 })
                         )
-                        .Tagged(UpsertKeyTag());
+                        .Tagged(UpsertKeyTag(keyId));
 
                     // 列の名前の集合を変えない作り直し（ほかの列の型の変更）は判定器を通らない。的に COLLATE を書いたトリガーは作り直しで
                     // 壊れ、実行器の前後の比較が巻き戻して名指しする（作らない形の宣言の Pending
@@ -548,7 +566,7 @@ internal static partial class SyncPlanExpectationRows
                                         e.After.Contains("col kc.extra VARCHAR(50) *");
                                     })
                             )
-                    ).Tagged(UpsertKeyTag());
+                    ).Tagged(UpsertKeyTag(keyId));
 
                     // 作り直す理由になる項目が解決できない表は作り直さない（製品の再構築の合成の判定）。列 x の追加と、選ばなかった新しい列 y
                     // への一意制約の追加を同じ表で選ぶと、一意制約の追加は合成で解決できず（依存の除外が後で外す）、表は作り直さないので、
@@ -589,7 +607,7 @@ internal static partial class SyncPlanExpectationRows
                                         e.After.Contains("col kc.x *");
                                     })
                             )
-                            .Tagged(UpsertKeyTag());
+                            .Tagged(UpsertKeyTag(keyId));
                     }
 
                     // 列の追加と型の変更を同じ表で選ぶと作り直す（製品の再構築の合成の判定）。判定器は作り直しの形で試し、的に COLLATE を
@@ -643,7 +661,7 @@ internal static partial class SyncPlanExpectationRows
                                         );
                                     })
                             )
-                    ).Tagged(UpsertKeyTag());
+                    ).Tagged(UpsertKeyTag(keyId));
                 }
             }
         }
@@ -654,6 +672,12 @@ internal static partial class SyncPlanExpectationRows
             "XS4",
             "中・台帳の対象外の領域（SQLite の計画の段の判定）・軸の組（キーの照合順序 × キーの種類 × 的の COLLATE × 変更）は表の因子で交差"
         );
+
+    /// <summary>表 D の行の札（一意索引の 2 形は 4 回目の効果測定の 4XS2 で足したキーの種類）</summary>
+    private static RowTag UpsertKeyTag(string keyId) =>
+        keyId.EndsWith("-index", System.StringComparison.Ordinal)
+            ? UpsertTargetTimingTag()
+            : UpsertKeyTag();
 
     /// <summary>
     /// 表 E（XS5）：大文字小文字だけ違う表名（SQLite は ASCII の外を畳まないので別の表）。図が採った表を消すと、捨てた表のトリガーが
@@ -833,6 +857,143 @@ internal static partial class SyncPlanExpectationRows
     }
 
     /// <summary>SQLite の計画の段の判定の指摘の札（ほかの 4 方言は判定を持たないので外す）</summary>
+    /// <summary>
+    /// 表 H（4XS2）：UPSERT のトリガーの的のキーを作る時点（表を作る文の中の一意制約／表の後に作る一意索引・部分索引・式の索引）× 変更。
+    /// 計画の段の写しは、同期の前のトリガーを索引を作った後に測る。前に測っていたため、表の後に作る索引を的にするトリガーを「前から壊れている」と
+    /// 数え、トリガーが読む列の削除を名指しも除外もせず、実行器が同期全体を巻き戻していた（区切り d の退行）
+    /// </summary>
+    private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> UpsertTargetTimingRows()
+    {
+        const string counterColumns =
+            "CREATE TABLE \"uc\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"k\" TEXT NULL, \"n\" INTEGER NULL, \"extra\" TEXT NULL";
+        (string Id, string CounterSql, string Target)[] keys =
+        [
+            (
+                "unique-constraint",
+                counterColumns + ", CONSTRAINT \"UQ_uc_k\" UNIQUE (\"k\"));",
+                "(\"k\")"
+            ),
+            (
+                "unique-index",
+                counterColumns + ");CREATE UNIQUE INDEX \"uc_ux\" ON \"uc\" (\"k\");",
+                "(\"k\")"
+            ),
+            (
+                "partial-unique-index",
+                counterColumns
+                    + ");CREATE UNIQUE INDEX \"uc_ux\" ON \"uc\" (\"k\") WHERE \"k\" IS NOT NULL;",
+                "(\"k\") WHERE \"k\" IS NOT NULL"
+            ),
+            (
+                "expression-unique-index",
+                counterColumns + ");CREATE UNIQUE INDEX \"uc_ux\" ON \"uc\" (lower(\"k\"));",
+                "(lower(\"k\"))"
+            ),
+        ];
+
+        foreach (var (keyId, counterSql, target) in keys)
+        {
+            var setup =
+                counterSql
+                + "CREATE TABLE \"us\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"note\" TEXT NULL, \"other\" TEXT NULL);"
+                + "CREATE TRIGGER \"us_t\" AFTER INSERT ON \"us\" BEGIN INSERT INTO \"uc\" (\"k\", \"n\") VALUES (NEW.\"note\", 1) "
+                + $"ON CONFLICT {target} DO UPDATE SET \"n\" = \"n\" + 1; END;";
+            const string fire =
+                "INSERT INTO \"us\" (\"id\", \"note\") VALUES (10, 'a'); INSERT INTO \"us\" (\"id\", \"note\") VALUES (11, 'a');";
+
+            // トリガーが読む列の削除：トリガーが発火できなくなるので外して名指しする（4XS2 の形）
+            yield return Row(
+                    $"realdb-grid-upsert-target-{keyId}-drop-read-column-is-named",
+                    $"[Integration] SQLite 同期: {keyId} を的にする UPSERT のトリガーが読む列の削除は、外して名指しする",
+                    DialectNames.Sqlite
+                )
+                .TargetFromLive(s => s["us"].Columns.RemoveAll(c => c.Name == "note"))
+                .Select(RealScenarios.SelectAll)
+                .OnRealDatabase(r =>
+                    r.LiveSql(setup)
+                        .Expect(e =>
+                        {
+                            e.Outcome.Exact("committed");
+                            e.Warnings.Single("TableChangeBreaksDependentTrigger(us): us_t");
+                            e.Excluded.Exact("DropColumn us.note");
+                            e.Unchanged();
+                        })
+                )
+                .Tagged(UpsertTargetTimingTag());
+
+            // 名指ししない側：トリガーの表のほかの列の削除（作り直す）・キーの表の作り直し（索引を原文で作り直す）・列の追加
+            (
+                string Id,
+                string Description,
+                Action<ExpectationSchema> Target,
+                string After
+            )[] changes =
+            [
+                (
+                    "drop-other-source-column",
+                    "トリガーの表のほかの列の削除（作り直す）",
+                    s => s["us"].Columns.RemoveAll(c => c.Name == "other"),
+                    "col us.other *"
+                ),
+                (
+                    "drop-key-table-column",
+                    "キーの表のほかの列の削除（索引を原文で作り直す）",
+                    s => s["uc"].Columns.RemoveAll(c => c.Name == "extra"),
+                    "col uc.extra *"
+                ),
+                (
+                    "add-source-column",
+                    "トリガーの表への列の追加（作り直さない）",
+                    s => s["us"].Columns.Add(S.Nullable("x", "TEXT")),
+                    ""
+                ),
+            ];
+
+            foreach (var (changeId, description, edit, droppedLine) in changes)
+            {
+                yield return Row(
+                        $"realdb-grid-upsert-target-{keyId}-{changeId}-is-not-named",
+                        $"[Integration] SQLite 同期: {keyId} を的にする UPSERT のトリガーは、{description}で壊れないので名指しせずにコミットし、同期の後も発火する",
+                        DialectNames.Sqlite
+                    )
+                    .TargetFromLive(edit)
+                    .Select(RealScenarios.SelectAll)
+                    .OnRealDatabase(r =>
+                        r.LiveSql(setup)
+                            .Query("fire", fire)
+                            .Expect(e =>
+                            {
+                                e.Outcome.Exact("committed");
+                                e.Warnings.Absent("TableChangeBreaksDependentTrigger*");
+                                e.Excluded.Empty();
+                                e.Probe("fire").Empty();
+
+                                if (droppedLine.Length > 0)
+                                {
+                                    e.After.Absent(droppedLine);
+                                }
+                                else
+                                {
+                                    e.After.Contains("col us.x *");
+                                }
+                            })
+                    )
+                    .Tagged(UpsertTargetTimingTag());
+            }
+        }
+    }
+
+    private static RowTag UpsertTargetTimingTag() =>
+        RowTag
+            .Reason(
+                RowTagKind.ReviewFinding,
+                "4XS2（review-measure4 v7）：中・区切り d の退行・台帳の対象外の領域（SQLite の計画の段の判定）・軸の組（UPSERT の的のキーを作る時点 × 変更・表 D の照合順序 × キーの種類）は表の因子で交差"
+            )
+            .Except(DialectNames.SqlServer, SqliteJudgementOnly)
+            .Except(DialectNames.PostgreSql, SqliteJudgementOnly)
+            .Except(DialectNames.MySql, SqliteJudgementOnly)
+            .Except(DialectNames.Oracle, SqliteJudgementOnly);
+
     private static RowTag SqliteJudgementFinding(string finding, string what) =>
         RowTag
             .Reason(RowTagKind.ReviewFinding, $"{finding}（{Measure3Record} v6）：{what}")

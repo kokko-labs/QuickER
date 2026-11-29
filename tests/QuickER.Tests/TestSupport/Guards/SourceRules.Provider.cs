@@ -657,6 +657,58 @@ internal static partial class SourceRules
                     ]
                 ),
             },
+            // 利用者の DB の定義（sqlite_master の sql 列）を読む問い合わせは、取込の 3 つと実行器のトリガーの一覧だけ。どれも読んだ原文を
+            // 1 つの CREATE 文かの判定（SqliteSchemaText）に通してから流す（書き換えた DB の原文の後ろの ATTACH・COMMIT・VACUUM INTO が
+            // QuickER の接続で実行されないため＝4 回目の効果測定の 4XS1）。原文を読む所を足すと赤になり、判定を通すかをレビューで見る。
+            // 拾う形は、sqlite_master／sqlite_schema から sql 列を選ぶ文字列リテラル（構文の節）
+            SourceRule.Forbid(
+                "sqlite-master-sql-reads",
+                "sqlite_master の原文（sql 列）を読む所は、判定（SqliteSchemaText）を通す既知の 4 か所だけ",
+                SrcProjectsNamed(
+                    "QuickER 自身の SQLite の接続は QuickER.Provider.Sqlite が作り（規則 sqlite-file-connection-creations）、Db.UI・Cli・Gui が使う。生成コードのランタイムは利用者のアプリの接続で範囲の外",
+                    ["QuickER.Provider.Sqlite", "QuickER.Db.UI", "QuickER.Cli", "QuickER.Gui"]
+                ),
+                GuardFinder.Nodes(DescribeSqliteMasterSqlRead),
+                new GuardKnown(
+                    SqliteSchemaImporterFile,
+                    "TablesSql: sqlite_master sql",
+                    1,
+                    "表の原文（写しと再構築の属性の検出）。AcceptStatement が判定を通し、落ちた原文は流さずに取込警告で名指しする"
+                ),
+                new GuardKnown(
+                    SqliteSchemaImporterFile,
+                    "DependentObjectsSql: sqlite_master sql",
+                    1,
+                    "ビュー・トリガー・索引の原文（計画の段の写しと作り直しを止める物の判定）。AcceptStatement が判定を通す"
+                ),
+                new GuardKnown(
+                    SqliteSchemaImporterFile,
+                    "AuxiliaryObjectsSql: sqlite_master sql",
+                    1,
+                    "索引・トリガーの原文（再構築の同期スクリプトが作り直す補助オブジェクト）。判定に落ちた原文は補助オブジェクトに入れない"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Provider.Sqlite/SqliteTriggers.cs",
+                    "ListSql: sqlite_master sql",
+                    1,
+                    "実行器・計画の段のトリガーの判定（利用者の DB の接続で原文を流す）。判定に落ちた原文は一覧に入れない"
+                )
+            ),
+            // QuickER が開く SQLite の接続の作り手は、開くたびに添付できる DB の数の上限を 0 にする（ATTACH と、内部で添付する VACUUM INTO を
+            // 断つ。原文の判定をすり抜けた文への多重の守り）。拾う形は SQLitePCL.raw.sqlite3_limit の呼び出しのうち、上限の種類が
+            // SQLITE_LIMIT_ATTACHED で値が 0 の定数のもの
+            SourceRule.Require(
+                "sqlite-file-connection-attach-limit",
+                "SqliteFileConnections は開いた接続の添付できる DB の数の上限（SQLITE_LIMIT_ATTACHED）を 0 にする",
+                SourceScope.Files("src", SqliteFileConnectionsFile),
+                GuardFinder.Symbols(DescribeSqliteAttachLimitOff),
+                new GuardKnown(
+                    SqliteFileConnectionsFile,
+                    "sqlite3_limit(SQLITE_LIMIT_ATTACHED, 0)",
+                    1,
+                    "開くたびに ATTACH・VACUUM INTO を断る（QuickER は添付を使わない）"
+                )
+            ),
             // DDL・同期の名前の入口（SqlNameText）が名前を集める names.Add の 1 本ずつは、方言の DDL の表の名前の出どころの宣言
             // （DialectDdlRows.NameSources）と 1 対 1 に対応する。宣言が正本で、あるべき出現はそこから作る（写しを持たない）。
             // 足したのに宣言へ載せ忘れる（その出どころの行が無い）・消したのに宣言に残る（行が空振りする）の両方向を赤にする
@@ -1083,6 +1135,65 @@ internal static partial class SourceRules
             : label.ToString();
 
     /// <summary>SQLite のファイルを開く接続の唯一の作り手</summary>
+    private const string SqliteSchemaImporterFile =
+        "src/QuickER.Provider.Sqlite/SqliteSchemaImporter.cs";
+
+    /// <summary>sqlite_master／sqlite_schema から sql 列を選ぶ問い合わせ（大文字小文字を問わない）</summary>
+    private static readonly Regex SqliteMasterSqlSelect = new(
+        @"\bSELECT\b(?<cols>.*?)\bFROM\s+(?:main\.)?(?:sqlite_master|sqlite_schema)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant
+    );
+
+    /// <summary>選ぶ列に sql 列（ほかの語の一部でない <c>sql</c>）がある</summary>
+    private static readonly Regex SqlColumn = new(
+        @"(?<![.\w])sql(?!\w)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    );
+
+    /// <summary>
+    /// 節が sqlite_master／sqlite_schema から sql 列を選ぶ文字列リテラルなら「含む宣言の名前: sqlite_master sql」
+    /// </summary>
+    private static string? DescribeSqliteMasterSqlRead(SyntaxNode node)
+    {
+        if (
+            node is not LiteralExpressionSyntax literal
+            || !literal.IsKind(SyntaxKind.StringLiteralExpression)
+        )
+        {
+            return null;
+        }
+
+        var match = SqliteMasterSqlSelect.Match(literal.Token.ValueText);
+
+        if (!match.Success || !SqlColumn.IsMatch(match.Groups["cols"].Value))
+        {
+            return null;
+        }
+
+        var owner =
+            node.Ancestors().OfType<VariableDeclaratorSyntax>().FirstOrDefault()?.Identifier.Text
+            ?? node.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault()?.Identifier.Text
+            ?? "?";
+        return $"{owner}: sqlite_master sql";
+    }
+
+    /// <summary>
+    /// 節が <c>SQLitePCL.raw.sqlite3_limit</c> の呼び出しで、上限の種類が <c>SQLITE_LIMIT_ATTACHED</c>・値が 0 の定数なら
+    /// <c>sqlite3_limit(SQLITE_LIMIT_ATTACHED, 0)</c>
+    /// </summary>
+    private static string? DescribeSqliteAttachLimitOff(SemanticModel model, SyntaxNode node) =>
+        node
+            is InvocationExpressionSyntax
+            {
+                ArgumentList.Arguments: { Count: 3 } arguments
+            } invocation
+        && model.GetSymbolInfo(invocation).Symbol is IMethodSymbol { Name: "sqlite3_limit" } method
+        && method.ContainingType.ToDisplayString() == "SQLitePCL.raw"
+        && model.GetConstantValue(arguments[1].Expression) is { HasValue: true, Value: 7 }
+        && model.GetConstantValue(arguments[2].Expression) is { HasValue: true, Value: 0 }
+            ? "sqlite3_limit(SQLITE_LIMIT_ATTACHED, 0)"
+            : null;
+
     private const string SqliteFileConnectionsFile =
         "src/QuickER.Provider.Sqlite/SqliteFileConnections.cs";
 

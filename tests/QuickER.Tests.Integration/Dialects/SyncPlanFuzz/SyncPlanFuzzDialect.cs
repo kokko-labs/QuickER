@@ -539,6 +539,12 @@ internal abstract partial class SyncPlanFuzzDialect
     public virtual string? HeldFileProblem() => null;
 
     /// <summary>
+    /// 行の DB の外に置くファイルのパス（期待の行の <see cref="RealStage.OutsideFile"/>。行ごとの DB と同じフォルダに置き、DB と一緒に消える）。
+    /// ファイルの DB を持たない方言は null
+    /// </summary>
+    public virtual string? OutsideFilePath => null;
+
+    /// <summary>
     /// DB のトリガーのうち、今は発火できないものの名前（汎用の表明 5d が同期の前後で比べる）。トリガーの判定を持たない方言は
     /// <see langword="null"/>（比べない）
     /// </summary>
@@ -614,6 +620,9 @@ internal sealed class SqliteSyncPlanFuzzDialect : SyncPlanFuzzDialect, IDisposab
     public override string ImportConnectionString => SqliteConnectionStringFactory.Build(Settings);
 
     public override DbConnectionSettings Settings => new() { FilePath = _db.FilePath };
+
+    /// <inheritdoc />
+    public override string? OutsideFilePath => _db.FilePath + ".outside.db";
 
     /// <summary>
     /// 行の数・探針の読み取りの接続（照合順序 <see cref="TestCollation"/> と関数 <see cref="TestFunction"/> を登録する＝DB の外の関数を使う

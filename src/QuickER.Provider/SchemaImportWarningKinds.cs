@@ -65,6 +65,8 @@ public static class SchemaImportWarningKinds
             SchemaImportWarningKind.DottedTableNameExcluded => null,
             SchemaImportWarningKind.UndeclaredColumnType =>
                 UnsupportedDefinitionKind.UndeclaredColumnType,
+            // 図で表せない定義ではなく、DB の定義そのものが信用できない（書き換えた DB）
+            SchemaImportWarningKind.SchemaStatementNotSingle => null,
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };
 
@@ -120,6 +122,8 @@ public static class SchemaImportWarningKinds
             SchemaImportWarningKind.IdentityColumnMarked => false,
             SchemaImportWarningKind.DottedTableNameExcluded => false,
             SchemaImportWarningKind.UndeclaredColumnType => false,
+            // 流さなかった索引・トリガーは作り直しで作り直されずに消え、表の定義は作り直しの材料（属性の検出）に使えない
+            SchemaImportWarningKind.SchemaStatementNotSingle => true,
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };
 

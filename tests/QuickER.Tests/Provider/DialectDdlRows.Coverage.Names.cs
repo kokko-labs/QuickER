@@ -222,6 +222,79 @@ internal static partial class DialectDdlRows
                             .NoText("*\"a.b*")
                             .Contains(O.Warnings, "SchemaQualifiedTableName*")
                 ),
+            // 4XS1：再構築が作り直す補助オブジェクト（索引・トリガー）の原文が 1 つの CREATE 文でなければ、同期スクリプトの入口が名指しして断る
+            // （取込が外し計画が作り直しを外すので、取込を経ずに組んだ計画への二重の守り）。対照は、文字列とコメントの中のセミコロンと
+            // 行コメントで終わる正規の原文（断らず、行コメントで終わる原文は改行を挟んでセミコロンを書く）
+            DialectDdlRow
+                .SyncItems(
+                    "sync-rebuild-aux-object-with-trailing-statement-is-rejected",
+                    "SQLite の再構築は、作り直す補助オブジェクトの原文が 1 つの CREATE 文でなければ（後ろに ATTACH などの文を足した原文）、物を名指しして同期スクリプトを断る（src/QuickER.Provider.Sqlite/CLAUDE.md「DB の定義の原文を流す前の判定」）",
+                    P.SyncRebuild,
+                    E.Table,
+                    F.Reject,
+                    _ =>
+                        CvRebuildWithAuxiliary(
+                            "CREATE INDEX \"t_i\" ON \"t\" (\"x\"); ATTACH 'outside.db' AS z; CREATE TABLE z.p (c TEXT)"
+                        )
+                )
+                .Expect(
+                    Sl,
+                    e =>
+                        e.Throws(
+                            "InvalidOperationException: *not a single CREATE statement*INDEX 't_i' ON TABLE 't'*"
+                        )
+                ),
+            // CREATE で始まらない 1 つの文（DB は開けない形だが、取込を経ない文脈では届く）と、閉じていないブロックコメントで終わる原文
+            // （後ろの QuickER の文を飲み込む）も断る
+            DialectDdlRow
+                .SyncItems(
+                    "sync-rebuild-aux-object-not-create-statement-is-rejected",
+                    "SQLite の再構築は、作り直す補助オブジェクトの原文が CREATE で始まらない文なら、1 文でも断る（src/QuickER.Provider.Sqlite/CLAUDE.md「DB の定義の原文を流す前の判定」）",
+                    P.SyncRebuild,
+                    E.Table,
+                    F.Reject,
+                    _ => CvRebuildWithAuxiliary("ATTACH 'outside.db' AS z")
+                )
+                .Expect(
+                    Sl,
+                    e => e.Throws("InvalidOperationException: *not a single CREATE statement*")
+                ),
+            DialectDdlRow
+                .SyncItems(
+                    "sync-rebuild-aux-object-ending-in-open-block-comment-is-rejected",
+                    "SQLite の再構築は、作り直す補助オブジェクトの原文が閉じていないブロックコメントで終わるなら断る（後ろの文を飲み込む。src/QuickER.Provider.Sqlite/CLAUDE.md「DB の定義の原文を流す前の判定」）",
+                    P.SyncRebuild,
+                    E.Table,
+                    F.Reject,
+                    _ => CvRebuildWithAuxiliary("CREATE INDEX \"t_i\" ON \"t\" (\"x\") /* open")
+                )
+                .Expect(
+                    Sl,
+                    e => e.Throws("InvalidOperationException: *not a single CREATE statement*")
+                ),
+            DialectDdlRow
+                .SyncItems(
+                    "sync-rebuild-aux-object-with-semicolons-in-literal-and-comments-is-kept",
+                    "SQLite の再構築は、文字列リテラル・コメントの中のセミコロンと行コメントで終わる正規の原文の補助オブジェクトを断らずに作り直し、行コメントで終わる原文は改行を挟んでセミコロンを書く（src/QuickER.Provider.Sqlite/CLAUDE.md「DB の定義の原文を流す前の判定」）",
+                    P.SyncRebuild,
+                    E.Table,
+                    F.StatementShape,
+                    _ =>
+                        CvRebuildWithAuxiliary(
+                            "CREATE INDEX \"t_i\" ON \"t\" (\"x\") WHERE \"x\" <> ';' /* a;b */ -- tail;"
+                        )
+                )
+                .Expect(
+                    Sl,
+                    e =>
+                        e.NoException()
+                            .Order(
+                                O.Text,
+                                "ALTER TABLE \"t_quicker_rebuild\" RENAME TO \"t\";",
+                                "CREATE INDEX \"t_i\" ON \"t\" (\"x\") WHERE \"x\" <> ';' /* a;b */ -- tail;",
+                                ";"
+                            )
+                ),
             // 行 43
             DialectDdlRow
                 .Ddl(
