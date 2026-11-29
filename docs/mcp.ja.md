@@ -211,7 +211,7 @@ DDL の生成と同期は、そうした名前を変更するまで断ります�
 - メソッド名にならないクエリ名
 - メソッド名（クエリ名をパスカルケースにして `Async` を付けたもの）が `GetByIdAsync` のような標準の Repository メンバーや同じテーブルの別のクエリと重なるクエリ名
 - C# の識別子にならないパラメータ名・フィールド名・結果型名
-- C# が型名として受け付けない結果型名（`extension`・`file`・`record`・`required`・`scoped`）
+- C# が型名として受け付けない結果型名（`closed`・`extension`・`file`・`record`・`required`・`scoped`）
 - `await` という名前のパラメータ
 - 先頭を大文字にするとリモートのリクエストの record が持てないメンバー名（`ToString`・`Equals`・`GetHashCode`・`GetType`・`MemberwiseClone`・`ReferenceEquals`・`EqualityContract`・`PrintMembers`・`Deconstruct`）になるパラメータ名（リモートサービスを生成しない構成でも）
 - `dsl` の射影の選択式を置くフィールドと同じ名前のパラメータ（`_`＋小文字始まりのメソッド名＋`Selector`。例 `_findRowsAsyncSelector`）

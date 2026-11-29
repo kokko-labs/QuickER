@@ -67,13 +67,14 @@ public static class QueryDefinitionRules
     /// 識別子としては合法だが、C# が型の名前として受け付けない文脈キーワード（射影の結果型名に使えない）
     /// </summary>
     /// <remarks>
-    /// <c>extension</c> / <c>file</c> / <c>record</c> / <c>required</c> / <c>scoped</c> は、型の宣言に使うと
+    /// <c>closed</c> / <c>extension</c> / <c>file</c> / <c>record</c> / <c>required</c> / <c>scoped</c> は、型の宣言に使うと
     /// 構文エラーかコンパイルエラーになる。パラメータ名・フィールド名には使えるので <see cref="IsValidIdentifier"/> には
     /// 含めない。表が Roslyn の判定と合っていることは、文脈キーワードの全数を型の名前にしてコンパイルするテストが固定する
     /// </remarks>
     private static readonly IReadOnlySet<string> ContextualKeywordsInvalidAsTypeNames =
         new HashSet<string>(StringComparer.Ordinal)
         {
+            "closed",
             "extension",
             "file",
             "record",
