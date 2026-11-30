@@ -56,6 +56,8 @@ QuickER needs GitHub Copilot CLI 1.0.113 or later.
 With an older CLI, connecting fails with a message asking you to update the CLI (`copilot update` updates it).
 If the CLI is newer than this version of QuickER supports, the message asks you to update QuickER instead.
 The model candidates are enumerated at runtime after connecting, and which models you can pick depends on your Copilot plan.
+The `fusion:standard`, `fusion:high`, and `fusion:max` candidates are the Standard, High, and Max tiers of Copilot Fusion, which picks and combines models for each task.
+Standard works on every plan, and your Copilot plan decides whether you can use High and Max.
 Leaving the model empty uses the CLI's default.
 
 The connection tab you used last is remembered and selected automatically the next time you start.

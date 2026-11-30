@@ -23,19 +23,59 @@ public class CopilotChatEngineTests
         IErDiagramToolHost? toolHost = null
     ) => new(client, toolHost, new SyncUiDispatcher(), ErDesignProfile.ErDesign);
 
+    /// <summary>
+    /// ランタイムが返すモデルの一覧と、エンジンが候補として載せる一覧の対応の表。
+    /// 合成の auto があれば、その位置を Fusion の強度の候補（fusion:standard・fusion:high・fusion:max）に置き換える。
+    /// </summary>
+    public static TheoryData<string, string[], string[]> ModelListRows =>
+        new()
+        {
+            {
+                "without-auto-unchanged",
+                ["gpt-5", "claude-sonnet-4.5"],
+                ["gpt-5", "claude-sonnet-4.5"]
+            },
+            {
+                "auto-first-is-replaced-by-tiers",
+                ["auto", "gpt-6.2-sol"],
+                ["fusion:standard", "fusion:high", "fusion:max", "gpt-6.2-sol"]
+            },
+            {
+                "auto-later-is-replaced-in-place",
+                ["gpt-6.2-sol", "auto", "claude-sonnet-5.5"],
+                ["gpt-6.2-sol", "fusion:standard", "fusion:high", "fusion:max", "claude-sonnet-5.5"]
+            },
+            {
+                "auto-last-is-replaced-in-place",
+                ["gpt-6.2-sol", "auto"],
+                ["gpt-6.2-sol", "fusion:standard", "fusion:high", "fusion:max"]
+            },
+            {
+                "tier-already-listed-in-other-case-is-not-added-twice",
+                ["auto", "FUSION:MAX"],
+                ["fusion:standard", "fusion:high", "FUSION:MAX"]
+            },
+            { "auto-differing-in-case-is-not-the-synthetic-model", ["Auto"], ["Auto"] },
+        };
+
     /// <summary>接続後にログイン済み・モデル一覧取得済みとなり送信可能になることを検証する</summary>
-    [Fact(DisplayName = "接続でログイン済み・モデル列挙・Ready になる")]
-    public async Task Initialize_LoggedIn_BecomesReadyWithModels()
+    [Theory(DisplayName = "接続でログイン済み・モデル列挙・Ready になる")]
+    [MemberData(nameof(ModelListRows))]
+    public async Task Initialize_LoggedIn_BecomesReadyWithModels(
+        string id,
+        string[] runtimeModels,
+        string[] expectedModels
+    )
     {
-        var client = new FakeCopilotRuntimeClient();
+        var client = new FakeCopilotRuntimeClient { Models = runtimeModels };
         var engine = CreateEngine(client);
 
         await engine.InitializeAsync(TestContext.Current.CancellationToken);
 
-        engine.IsReady.Should().BeTrue();
-        engine.StatusLevel.Should().Be(ConnectionHealth.Ready);
-        engine.StatusSummary.Should().Contain("octocat");
-        engine.AvailableModels.Should().Equal("gpt-5", "claude-sonnet-4.5");
+        engine.IsReady.Should().BeTrue(id);
+        engine.StatusLevel.Should().Be(ConnectionHealth.Ready, id);
+        engine.StatusSummary.Should().Contain("octocat", id);
+        engine.AvailableModels.Should().Equal(expectedModels, id);
 
         await engine.DisposeAsync();
     }

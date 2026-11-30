@@ -56,6 +56,8 @@ QuickER には GitHub Copilot CLI 1.0.113 以降が必要です。
 それより古い CLI では、接続するときに CLI の更新を求めるメッセージが出ます（`copilot update` で更新できます）。
 CLI がこの版の QuickER の対応より新しいときは、QuickER の更新を求めるメッセージが出ます。
 モデルの候補は接続後に実行時列挙され（選べるモデルは Copilot のプランに依存します）、空のままにすると CLI の既定モデルを使います。
+候補の `fusion:standard`・`fusion:high`・`fusion:max` は、タスクごとにモデルを選んで組み合わせる Copilot Fusion の強度（Standard・High・Max）です。
+Standard はどのプランでも使え、High と Max を使えるかは Copilot のプランで決まります。
 
 最後に使った接続タブは記憶され、次回起動時に自動選択されます。
 応答の実行中は接続タブが無効になります。
