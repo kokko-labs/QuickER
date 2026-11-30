@@ -48,7 +48,7 @@ Velopack・2 チャンネル。release.yml（手動トリガ）が win-full（se
   - その場でプロセスを終わらせる `ApplyUpdatesAndRestart` は Closing を飛ばすので使わない。
 - 言語切替の再起動も同じ登録先を使う。両方あれば再起動は更新プログラムに任せる（適用の前にインストール先で動く QuickER を止めるため）。適用の段が失敗したときだけ自分で再起動する。
 - `App.OnExit` は `PostExitActions.CompleteExit` を通す。DI の破棄も `ShutdownSteps.Run` の 1 段で、破棄が投げても適用・再起動へ届く。
-- ガード：`LifecycleTests`（OS との境界のエンジンのアプリの一生の表。行 `update-feed-*`＝`#if DEBUG` / `#else` の両アーム・行 `update-startup-check-*`・行 `post-exit-*`）・`PostExitExhaustiveTests`（下の「再起動と単一インスタンス」）。
+- ガード：`LifecycleTests`（OS との境界のエンジンのアプリの一生の表。行 `update-feed-*`＝`#if DEBUG` / `#else` の両アーム・行 `update-startup-check-*`・行 `post-exit-*`）・`PostExitExhaustiveTests`（下の「再起動と単一インスタンス」）・`OsBoundary/Lifecycle`（行 `update-*`・`post-exit-*`）・`OsBoundary/PostExitExhaustive`。
 
 ## 再起動と単一インスタンス
 - 再起動の要求と起動処理は分けて持つ。
@@ -58,7 +58,7 @@ Velopack・2 チャンネル。release.yml（手動トリガ）が win-full（se
   - ガード：`LifecycleTests` の行 `post-exit-apply-failure-with-update-restart-falls-back-to-relaunch-apply-fails`、`PostExitExhaustiveTests`（更新の有無と種類・再起動の要求・起動処理・座の手放しの全 60 組を流し、文書から導いたオラクル〔両方あれば更新プログラムに任せる・適用が失敗したときだけ自分で起動・起動の直前にだけ手放す・失敗した段だけを記録・2 回目は何もしない〕と照合する）、`SourceRuleTests` の規則 `program-single-instance-uses`・`program-single-instance-bypasses`（Program の配線のソース検査）。
 - 自分で再起動するときは、その直前に単一インスタンスの座を手放す（`PostExitActions.ReleaseSingleInstanceBeforeRelaunch`＝`Program.Main` が `singleInstance.Dispose` を登録）。
   - 再起動は終了処理の途中で起動するので、座を持ったままだと新しいインスタンスが「既に起動中」と判断して黙って終わる。
-  - ガード：`SingleInstanceGuardTests` の「再起動の直前に座を手放すので、新しいインスタンスが座を取れる」、`PostExitExhaustiveTests`・`LifecycleTests` の行 `post-exit-relaunch-releases-single-instance-first-none`。
+  - ガード：`SingleInstanceGuardTests` の「再起動の直前に座を手放すので、新しいインスタンスが座を取れる」、`PostExitExhaustiveTests`・`LifecycleTests` の行 `post-exit-relaunch-releases-single-instance-first-none`・`rule:program-single-instance-uses`・`rule:program-single-instance-bypasses`。
 - 単一インスタンス制御は、権限の違うインスタンス（管理者として実行）の名前付きオブジェクトを開けないとき案内を出して終わる（制御なしでは起動しない。同じ自動保存・設定を書き合うため）。
 - 2 つ目の起動はアクティブ化を頼む前に前面化の権利を渡す（`AllowSetForegroundWindow(ASFW_ANY)`。渡さないと既存のウィンドウは点滅するだけ）。
 
@@ -87,4 +87,4 @@ Velopack・2 チャンネル。release.yml（手動トリガ）が win-full（se
 - `Environment.Exit` で終わるクラッシュ経路は `Closing` を通らないので、`App` は `FeatureModuleShutdownOnce`（1 回だけ実行のガード）を `Closing` とクラッシュ経路で共有する。
 - `CrashHandlingService.HandleCrash` の段は「緊急保存 → ログ → 機能モジュールの後始末 → 報告ダイアログ」。後始末をダイアログより前に置くのは、ダイアログを読んでいる間に落とされても孤児を残さないため。
 - 終了は `HandleUiCrash` が処理を担ったときだけ行う。報告ダイアログの入れ子のメッセージループで起きた 2 回目の UI 例外は終了させない（読んでいる報告を消さない）。
-- ガード：`LifecycleTests` の行 `crash-handle-failing-and-hanging-modules-reach-dialog-within-bound-hanging-cleanup`（投げる・ハングする後始末が混ざっても上限で戻りダイアログまで届く）・行 `crash-handle-ui-crash-reentry-during-dialog-exits-once-after-dialog-reentry`（ダイアログ表示中の再入は終了させない）・行 `modules-shutdown-once-second-call-does-nothing-reentry`（1 回だけ実行のガード）、`SourceRuleTests` の規則 `app-ui-crash-handler-uses`・`app-ui-crash-handler-bypasses`（App の UI 例外の受け皿は HandleUiCrash と後始末の共有インスタンスを使う）。
+- ガード：`LifecycleTests` の行 `crash-handle-failing-and-hanging-modules-reach-dialog-within-bound-hanging-cleanup`（投げる・ハングする後始末が混ざっても上限で戻りダイアログまで届く）・行 `crash-handle-ui-crash-reentry-during-dialog-exits-once-after-dialog-reentry`（ダイアログ表示中の再入は終了させない）・行 `modules-shutdown-once-second-call-does-nothing-reentry`（1 回だけ実行のガード）、`SourceRuleTests` の規則 `app-ui-crash-handler-uses`・`app-ui-crash-handler-bypasses`（App の UI 例外の受け皿は HandleUiCrash と後始末の共有インスタンスを使う）・`OsBoundary/ShutdownChainExhaustive`・`rule:app-shutdown-mode-declaration`・`rule:app-shutdown-mode-overrides`・`rule:app-main-window-assignment`・`rule:app-feature-module-shutdown-uses`・`rule:app-ui-crash-handler-uses`・`rule:app-ui-crash-handler-bypasses`。

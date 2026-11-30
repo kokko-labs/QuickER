@@ -101,7 +101,7 @@ docs の方言ごとの違いの表は宣言と一致する。表の直前の HT
   - C# のソースはコメント（`//`・`///`・`/* */`。条件コンパイルのどの分岐も読む）だけを読む。ワークフロー・スクリプト・テンプレートは本文の全部を読む（テストの絞り込みの文字列もテストの名前を書くので）。
   - 行 Id は「行」の直後に書いたものだけを拾う（`行 xxx-yyy`・`行 <c>xxx-yyy</c>`・``行 `xxx-yyy` ``）。
   - 既知の一覧は空（例外を持たない）。
-- ガード：`SourceRuleTests`（規則 `comment-test-names-src`・`comment-test-names-templates`・`comment-test-names-workflows`・`comment-test-names-scripts`／自己検査の行 `comment-test-names-src-forms`・`comment-test-names-src-inactive-branch`・`comment-test-names-workflows-forms`）。mutation 実証済み（src の XmlDoc に消えたクラスの名前を戻す・ワークフローに架空の名前を足す、のどちらも赤）。
+- ガード：`SourceRuleTests`（規則 `comment-test-names-src`・`comment-test-names-templates`・`comment-test-names-workflows`・`comment-test-names-scripts`／自己検査の行 `comment-test-names-src-forms`・`comment-test-names-src-inactive-branch`・`comment-test-names-workflows-forms`）・`rule:comment-test-names-src`・`rule:comment-test-names-templates`・`rule:comment-test-names-workflows`・`rule:comment-test-names-scripts`・`ClaudeMdReferenceTests.Checker_ReportsFictitiousNamesIdsAndLinks`。mutation 実証済み（src の XmlDoc に消えたクラスの名前を戻す・ワークフローに架空の名前を足す、のどちらも赤）。
 
 ## CHANGELOG の項目の長さ
 
@@ -120,4 +120,21 @@ CHANGELOG（英日）の Unreleased の項目は、CONTRIBUTING の「書き方�
   - 証人の行 `changelog-0-4-0-entries-within-limits`：確定した 0.4.0 の節を同じ読み取りで読み（英日 130 項目ずつ＝正本の最低数 260）、上限を満たす。本物のファイルの書式（`- **` と `** — ` の区切り）が読み取りと合っていることを、合成の入力では示せないため常設する。上限を 0.4.0 より厳しくするときは、証人の節を新しい版へ移す。
   - 自己検査の行（合成の入力・比べ方 Sequence）：日本語と英語で、本文 3 文・Breaking 以外の上限 +1 字・Breaking の上限 +1 字・太字で始まらない行・折り返した続きの行・2 つの違反を持つ項目を名指しし、2 文の項目・Breaking の上限ちょうど・括弧とインラインのコードの中の句点（英語はピリオド）・本文の無い項目・Unreleased の後ろの版の項目（英語は小文字が続く略語と小数も）を通す。空の Unreleased（種類の見出しだけ）の行は、すぐ下の版の節の違反を数えない。合成の入力の行の長さは上限の定数から作らず数値で書く（定数から作ると、上限を緩めたときに入力も一緒に伸びて赤にならない）。
 - 上限・数え方を変えるときは、`ChangelogEntries` の定数と、合成の入力の数値と期待の並び、ルートの `CLAUDE.md` の索引の 1 行（上限の数値を書いている）を一緒に直す。CONTRIBUTING には上限の数値を書かない（照合の行の Id だけを書く）。
-- ガード：`ParityTests`（行 `changelog-unreleased-entries-within-limits`・`changelog-0-4-0-entries-within-limits`・`changelog-entry-limits-probe-ja`・`changelog-entry-limits-probe-en`・`changelog-entry-limits-probe-empty-unreleased`）。mutation 実証済み（文の数の上限を 3 にする・日本語の上限を緩める・英語の Breaking の上限を緩める・書式の違反の判定を外す・括弧の除外を外す、のどれも自己検査の行が赤。節の終わりを読まないと 5 行とも赤）。
+- ガード：`ParityTests`（行 `changelog-unreleased-entries-within-limits`・`changelog-0-4-0-entries-within-limits`・`changelog-entry-limits-probe-ja`・`changelog-entry-limits-probe-en`・`changelog-entry-limits-probe-empty-unreleased`）・`parity:changelog-unreleased-entries-within-limits`・`parity:changelog-0-4-0-entries-within-limits`・`parity:changelog-entry-limits-probe-ja`・`parity:changelog-entry-limits-probe-en`・`parity:changelog-entry-limits-probe-empty-unreleased`。mutation 実証済み（文の数の上限を 3 にする・日本語の上限を緩める・英語の Breaking の上限を緩める・書式の違反の判定を外す・括弧の除外を外す、のどれも自己検査の行が赤。節の終わりを読まないと 5 行とも赤）。
+
+## ルートの索引の行の長さ
+
+ルートの `CLAUDE.md` は要求のたびに読まれるので、「設計判断と不変条件の索引」の行は短く保つ。
+索引の行は「- **何を守るか**：壊すと何が起きるか。→ 詳細の場所」の 1 行で、上限の字数に収まり、ガード（「ガード：」）を書かない。
+ガードの一覧と細目は、「→」の先の詳細の CLAUDE.md に書く。
+文章だけの規則では、不変条件を足すたびに 1 行が伸び続ける（ガードの一覧を索引に書いていたころ、ルートは約 18 万字・最長の行は 2 千字を超えていた）ので、CHANGELOG の項目の長さと同じ形の照合の表で機械で守る。
+
+- 置き場所は照合の表の部分ファイル `tests/QuickER.Tests/TestSupport/Guards/ParityRows.ClaudeMdIndex.cs`（読み取りは `ClaudeMdIndexLines`・合成の入力は `ClaudeMdIndexProbes`）。
+  - 本物の行は、正本＝索引のすべての行と書式の違反の行・写し＝上限を満たす行・比べ方 Multiset。違反は「正本だけにある」として、行・先頭の 40 字・字数・違反の種類で名指しされる。
+- 読み方：
+  - 範囲は `## 設計判断と不変条件の索引` の次の行から、次の `## ` で始まる行の前まで。最初の領域の見出し（`### `）の前の前置きの段落は読まない。
+  - 領域の見出しの下で、空行・見出し以外の行は `- **` で始まらなければ書式の違反（2 行目へ折り返した続きの行や下の箇条で 1 行の上限を素通りしないため）。
+  - 「ガード：」を含む行は違反。行の字数は行全体の `string.Length`。索引の見出しが無ければ読み取りの失敗として例外。
+- 上限：600 字。ガードを外して太字の細目を詳細の側へ任せた後の分布（90% 点 372 字・95% 点 455 字・最大 600 字）から決めた。90% 点の約 1.6 倍で、外れ値だった 8 行（631〜931 字）は影響の文の細目を詳細の側へ寄せて収めた。
+- 上限・数え方を変えるときは、`ClaudeMdIndexLines.LineLimit` と、合成の入力の数値と期待の並び、ルートの `CLAUDE.md` のワークフローの決まり（上限の数値を書いている）を一緒に直す。
+- ガード：`ParityTests`（行 `claude-md-index-lines-within-limits`・`claude-md-index-limits-probe`）。

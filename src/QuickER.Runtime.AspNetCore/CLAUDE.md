@@ -20,6 +20,7 @@ Save フック・楽観排他・無制限バイナリの共通規則は `src/Qui
 - `PingAsync` は `HttpRemoteRepositoryCore` 基底に置く。直結実装と共有する契約に liveness の意味がないため、リモート面インターフェイスには出さない（呼ぶには具象 `Http{Entity}RemoteRepository` へキャストする）。
 - ルートは定数 `RemotePaths`（`DefaultPrefix` = `"/quicker"`・`HealthRoute`）へ一本化し、サーバー既定値・クライアント・サンプルが同じ値を読む。
 - BulkInsert・`Query()`・生 SQL はリモート面に無いため転送対象外（設計どおり）。
+- ガード：`CrudParityRemoteAdoSqliteRuntimeTests`・`CrudParityRemoteEfCoreSqliteRuntimeTests`。
 
 ## 認可
 

@@ -20,6 +20,7 @@
 - 引用識別子で `"Dup"` と `dup` が共存するので、生き残る側を決める並びは `ORDER BY relname COLLATE "C"` にする。
 - 範囲外を参照する外部キーは除外して `ForeignKeyOutsideScope` で告げる。ドットを含む表への参照は、辞書に無い参照先として `ForeignKeyToExcludedTable` の経路に乗る。
 - 固定は `PostgreSqlImportFidelityIntegrationTests`・`PostGisImportIntegrationTests`。
+- ガード：`OracleImportFidelityIntegrationTests`・`SqliteImportFidelityIntegrationTests`・`MySqlImportFidelityIntegrationTests`・`SqlServerImportFidelityIntegrationTests`。
 
 ## 型表記
 
@@ -40,7 +41,7 @@
 - `TryFormat` の上限：numeric の精度 1〜1000・スケール -1000〜1000・小数秒の精度 6（7 以上は断らずに 6 へ丸める＝変換の結果が元の精度と違う）・varchar／char 10,485,760（bytea は上限なし）。
 - `numeric` は精度なしでスケールだけを宣言できないので、精度なし・スケールありの Decimal は書き出さない（素の `numeric` へ写すと丸めの宣言が黙って落ちる）。
 - パラメータの型解決では上限の判定だけを外す（`TryFormatParameterType`）。
-- 固定は `DialectTypeTableTests`（上限の対・`format-param-postgresql-*`・負のスケールの往復の行）・`PostgreSqlDialectTypeRealDbTests`（上限の対の DDL・小数秒の 6 への丸め）。
+- 固定は `Dialect/Types`・`DialectTypeTableTests`（上限の対・`format-param-postgresql-*`・負のスケールの往復の行）・`PostgreSqlDialectTypeRealDbTests`（上限の対の DDL・小数秒の 6 への丸め）。
 
 ### 型マッパー
 

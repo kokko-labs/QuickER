@@ -53,7 +53,7 @@ C# リテラルのエスケープの規則（`GeneratedLiteralText`）は `src/Q
 - 規則：NOT と `<>` は C# の否定と同じ（NULL の行も一致）。文字列一致だけは NULL の行がどちら向きでも一致しない
 - `!(...)` で包むと SQL の `NOT (UNKNOWN)` が行を落とし、C# の否定（インメモリ）と割れる
 - 手書き LINQ の翻訳器はド・モルガン展開しないまま（docs の既知の割り切り）
-- ガード：`DslConditionFuzzTests`（SQLite の ADO・EF Core・インメモリ × VO の有無で、docs の意味のオラクルと照合。NOT の段数と NOT が包む合成の種類は次元表の因子 NotNesting で数え、網羅の単位 `DslFuzzUnits.Coverage`〔VO あり〕・`DslFuzzUnits.PlainCoverage`〔VO なし〕の決まった形が NOT NOT・NOT NOT NOT・NOT (AND 群)・NOT (AND (比較, IS NULL)) を毎回流す）・`QueryConditionCSharpEmitterTests`（エミッタの出力の綴りの表）。mutation 実証済み
+- ガード：`DslConditionFuzzTests`（SQLite の ADO・EF Core・インメモリ × VO の有無で、docs の意味のオラクルと照合。NOT の段数と NOT が包む合成の種類は次元表の因子 NotNesting で数え、網羅の単位 `DslFuzzUnits.Coverage`〔VO あり〕・`DslFuzzUnits.PlainCoverage`〔VO なし〕の決まった形が NOT NOT・NOT NOT NOT・NOT (AND 群)・NOT (AND (比較, IS NULL)) を毎回流す）・`QueryConditionCSharpEmitterTests`（エミッタの出力の綴りの表）・`Dsl/SqliteMySql`。mutation 実証済み
 
 ## 文字列のリテラルの持ち上げ
 
@@ -86,7 +86,7 @@ C# リテラルのエスケープの規則（`GeneratedLiteralText`）は `src/Q
   - 理由：C# の暗黙変換が DateTime（Kind が Unspecified・Local）を実行する機械の時間帯の時差で DateTimeOffset にするので、同じクエリの答えが機械で変わる。docs は「簡易 DSL と名前付きクエリの制約」に、手書きの LINQ は検査しないことを既知の割り切りに書く
   - 重さは既存の型の違反と同じ Warning でそのクエリだけ飛ばす（そのクエリの中で完結する問題。Error にすると、こういうクエリを 1 本持つだけで生成全体が止まる）
   - 値オブジェクトで型付けしたパラメータは値オブジェクトの一致で判定するので対象にしない（違う値オブジェクトは既存の `OperandTypeMismatch`）
-- ガード：`CodegenCaseTests` の行 `diag-query-type-check-rejects-*`（断る組み合わせ 1 行 1 入力：警告の種類とクエリ名・そのクエリのメソッドだけが無い・ほかのクエリは生成してコンパイルできる）・`CodegenCaseTests` の行 `compile-query-type-check-accepts-widening-forms`（int・long の列×小数リテラルを含む）・`DslConditionFuzzTests`（受理する形は警告 0 のコンパイルと実行、断るリテラルは警告で飛ばされること。整数の列×小数リテラルは次元表の形 `compare-*-literal-fractional`。DateTime と DateTimeOffset の混在のパラメータは DateTimeOffset の単位の断られる原子＝形 `compare-*-param-rejected`・`in-rejected`）・`Dsl/SqlServer`・`Dsl/PostgreSql`・`Dsl/Oracle`（同じ形を実 DB で）。混在の 6 行（`diag-query-type-check-rejects-bad-offset-*`・`-bad-datetime-*`・`-bad-vo-offset-*`）は文面のキーまで照合する（判定を外すと既存の `OperandTypeMismatch` の文面で断られて赤）。mutation 実証済み
+- ガード：`CodegenCaseTests` の行 `diag-query-type-check-rejects-*`（断る組み合わせ 1 行 1 入力：警告の種類とクエリ名・そのクエリのメソッドだけが無い・ほかのクエリは生成してコンパイルできる）・`CodegenCaseTests` の行 `compile-query-type-check-accepts-widening-forms`（int・long の列×小数リテラルを含む）・`DslConditionFuzzTests`（受理する形は警告 0 のコンパイルと実行、断るリテラルは警告で飛ばされること。整数の列×小数リテラルは次元表の形 `compare-*-literal-fractional`。DateTime と DateTimeOffset の混在のパラメータは DateTimeOffset の単位の断られる原子＝形 `compare-*-param-rejected`・`in-rejected`）・`Dsl/SqlServer`・`Dsl/PostgreSql`・`Dsl/Oracle`（同じ形を実 DB で）・`CodegenConfig/Cases`・`CodegenConfig/Cases`・`CodegenConfig/Cases` の行 `diag-query-type-check-rejects-bad-offset-datetime-param`・`diag-query-type-check-rejects-bad-datetime-offset-param`・`diag-query-type-check-rejects-bad-offset-column-typed-param`・`diag-query-type-check-rejects-bad-datetime-in-offset-list`・`diag-query-type-check-rejects-bad-vo-offset-datetime-param`・`diag-query-type-check-rejects-bad-vo-offset-in-datetime-list`。混在の 6 行（`diag-query-type-check-rejects-bad-offset-*`・`-bad-datetime-*`・`-bad-vo-offset-*`）は文面のキーまで照合する（判定を外すと既存の `OperandTypeMismatch` の文面で断られて赤）。mutation 実証済み
 
 ## 射影 DTO の型名
 
@@ -106,7 +106,7 @@ C# リテラルのエスケープの規則（`GeneratedLiteralText`）は `src/Q
   - **未宣言パラメータ＝警告＋該当クエリのみ生成スキップ**（実行時に必ず失敗するため。Guid 参照検証と同方針）
     - スキップするのは、この生成で実装を出す方言（`GenerateRepositories` のときの実効方言。偽なら無し）の SQL の未宣言だけ。ほかの方言の SQL は警告のみ
   - **未使用パラメータ／複文（`;` の後にコード）＝警告のみで生成継続**。GUI / CLI 双方に効く。ダイアログは SQL 入力欄近くにインライン表示し、未宣言は OK をブロックする
-  - ガード：`CodegenCaseTests` の行 `code-query-raw-sql-undeclared-parameter-in-unselected-dialect-keeps-query` / `code-query-raw-sql-undeclared-parameter-without-repositories-keeps-contract` / `code-query-raw-sql-undeclared-parameter-in-unused-dialect-keeps-query`・`CodegenCaseTests` の行 `diag-query-raw-sql-undeclared-parameter-warns-and-skips`
+  - ガード：`CodegenCaseTests` の行 `code-query-raw-sql-undeclared-parameter-in-unselected-dialect-keeps-query` / `code-query-raw-sql-undeclared-parameter-without-repositories-keeps-contract` / `code-query-raw-sql-undeclared-parameter-in-unused-dialect-keeps-query`・`CodegenCaseTests` の行 `diag-query-raw-sql-undeclared-parameter-warns-and-skips`・`QueryCodegenDiagnosticsTests`・`CodegenConfig/Cases` の行 `code-query-raw-sql-undeclared-parameter-*`
 - 生 SQL のバインダ（コレクション値の IN 展開・置換の境界）の規則は `src/QuickER.Runtime/CLAUDE.md` を見る
 
 ## パラメータ名の予約と this 修飾
@@ -131,7 +131,7 @@ C# リテラルのエスケープの規則（`GeneratedLiteralText`）は `src/Q
   - `FindInCondition`：条件の中の列名の読み方（`QueryConditionParser.Parse` の列参照を `SchemaNames.AreSame` で照合。パラメータ・文字列リテラルの同じ綴りは数えない。パース不能は null）。**名前の変更の追従 `QueryConditionRenamer` も同じ関数を呼ぶ**（写しを作ると、追従が書き換える参照と削除で名指しする参照が食い違う）
   - `DescribeRemovedColumn`：ツールの応答に足す英語の注意文。MCP の `DocumentErDiagramToolHost` と内蔵チャットの `ErDiagramDynamicTools` が同じ文を返す
 - GUI の画面は `MainViewModel.OnEntityColumnsChangedForQueryReferences`（列のコレクションの購読）がステータスバーで名指しする（→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「列の削除とクエリの参照の通知」）
-- ガード：`ToolScenarioTests`（行 `column-remove-referenced-by-queries-names-each-query`・`column-remove-condition-reference-is-case-insensitive`・`column-remove-not-referenced-keeps-previous-message`。両ホスト）・`UndoOperationTests`（行 `column-remove-referenced-by-query-warns-and-undo-revives-references`・`column-add-undo-referenced-by-query-warns`・`column-remove-not-referenced-does-not-warn`・`column-query-references-table-removal-does-not-warn`）・`QueryDefinitionDialogViewModelTests.Condition_ValidatesImmediately`（条件のエラーの文のクエリ名）・`QueryConditionRenamerTests`（追従の大小無視。共有の照合を大小を区別する形へ壊すと追従のテストも赤）。mutation 実証済み（条件の照合・大小無視・簡易 DSL の分岐・MCP 側の注意文だけ・GUI の購読・参照が無くても知らせる・ダイアログのクエリ名、の各回で赤）
+- ガード：`ToolScenarioTests`（行 `column-remove-referenced-by-queries-names-each-query`・`column-remove-condition-reference-is-case-insensitive`・`column-remove-not-referenced-keeps-previous-message`。両ホスト）・`UndoOperationTests`（行 `column-remove-referenced-by-query-warns-and-undo-revives-references`・`column-add-undo-referenced-by-query-warns`・`column-remove-not-referenced-does-not-warn`・`column-query-references-table-removal-does-not-warn`）・`QueryDefinitionDialogViewModelTests.Condition_ValidatesImmediately`（条件のエラーの文のクエリ名）・`QueryConditionRenamerTests`（追従の大小無視。共有の照合を大小を区別する形へ壊すと追従のテストも赤）・`DiagramEdit/Tools`・`DiagramEdit/UndoOps`。mutation 実証済み（条件の照合・大小無視・簡易 DSL の分岐・MCP 側の注意文だけ・GUI の購読・参照が無くても知らせる・ダイアログのクエリ名、の各回で赤）
 
 ## 条件の検証の失敗はそのクエリだけ飛ばす
 

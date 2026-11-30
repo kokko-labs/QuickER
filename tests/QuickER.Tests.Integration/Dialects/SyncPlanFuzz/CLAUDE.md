@@ -67,6 +67,7 @@
 - 同じ方言で、外部キーの追加の並びも D9 の違反にする（違反の頭 `static D9 (order):`・`SyncPlanStaticRules.ReAddsAfterNewAdds`）：前で外した外部キーの付け直しが、新しい外部キーの追加より後ろにあるか、付け直しの段の小さいものが段の大きいものより後ろにある（候補キーの警告の外部キーは除く）。新しい外部キーと親か列の組を変える作り直しは既存の行で断られうるので、後ろの付け直しが走らずに消えたまま残る（`src/QuickER.Provider/CLAUDE.md`「外部キーの追加の並び」）。実 DB の結果にも加える。
   - 段は 3 つ：0＝そのまま（親の表・列の組の集合・参照アクションが外す文の項目〔DB の外部キー〕と同じ）・1＝参照アクションだけが違う・2＝親の表か列の組の集合（並びを見ない）が違う。参照アクションは方言が書く実効値（`EffectiveOnDelete`・`EffectiveOnUpdate`）で比べる。段 1 は行のデータでは断られないが、定義で断られる形（SQL Server の NOT NULL の子の列への SET NULL など）があるので段 0 と分ける。製品の並べ方（`ForeignKeyAddOrder`）は読まず、外す文と付ける文の項目から独立に段を求める。
   - 身元が子の表と名前だけだったため、同じ名前・同じ列名のまま親の表だけを変える作り直しを付け直しに数え、主キーの変更の付け直しより前に並べる計画を通していた（4 回目の効果測定の 4PD1・形の行の必ず含む行 `m4-pd1-reorder-retarget-parent`）。2026-11-29 の普段の網で、MySQL の網の種 3604（参照アクションだけの作り直しが親の表を変える作り直しの後ろ）と Oracle の網の種 4269 も赤になり、製品の順位を 3 段にして消えた。3 段を 1 つの同期に持たせる形は期待の行 `plan-arrange-fk-action-only-rebuild-before-parent-retarget-names-retarget`（網と 5 方言の実 DB）が流す。自己検査は `SyncPlanFuzzOracleTests.ReAddOrderTiers_FollowThreeTiers`（段の組ごとの違反の有無）。
+- ガード：`SyncPlan/CapabilityNet`。
 
 ## 能力の組の網
 
@@ -117,6 +118,7 @@
     - `ReferentialAction`：参照アクションの変更の行き先。
 - 因子の棚卸しの同期計画の能力の除外 17 件と、名前の DDL の往復の識別子の上限・`TruncatesLongIdentifiers` の除外は、この次元表の Source になっている。
 - 方言の固定の水準にできない宣言（関数・null を持つ値）は、それを読む変更の種類の水準の Source にする（`SyncPlanFuzzDimensions` の変更の種類）：`move pk` は `SingleColumnPrimaryKeyReplacesNull`、`alter type` は `RefusesIncompatibleForeignKeyTypes`（外部キーを外し直さない方言の前寄せの型の判定）、`add unique` は `UnqualifiedTableSchema`（名前の重なりの判定の修飾の無い表のスキーマ）。宣言を足して次元表にも除外にも載せないと、因子の棚卸し `FactorInventoryGuardTests.EveryMember_IsSourcedOrExcluded` が赤にする。
+- ガード：`SyncPlan/CapabilityNet`（関係 N3・必須の形 `exclusion-chain-*`）。
 
 ## 実 DB の突き合わせ
 
@@ -390,6 +392,7 @@
 - 夜間に見つけた失敗は `SyncPlanFuzzKnownFailures` に載せる。項目の名前・乱数の項目の数え方・決定的な行は、その一覧のコメントに書く。
 - 直した形の項目（`4m-p6-doomed-rebuild`・`candidate-key-re-add-collateral`・`nightly-oracle-100-111`）は一覧から消してあり、行は回帰の網として残る。
 - 受け入れの項目 `nightly-sqlite-pk-nonunique`（値が一意でない列への主キーの付け替えを DB がデータで断る）は、行 `sqlite-pk-nonunique` の既存の行で断られる文の宣言（`AddPrimaryKey`）へ移して一覧から消した。一覧は今は空。DB の事実で断られる文は、一覧の受け入れより宣言を先に使う（宣言は表明 1 だけを外し、表明 1b は掛ける）。
+- ガード：`SyncPlan/Fuzz`。
 
 ### 1 種の例外
 

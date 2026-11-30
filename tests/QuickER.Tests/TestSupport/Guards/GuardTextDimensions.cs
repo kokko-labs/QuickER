@@ -75,7 +75,7 @@ internal static class GuardTextDimensions
         new(
             EngineIds.Guard,
             "Parity",
-            "照合の表（正本の一覧と写しの一覧の比べ方 × 結果。docs・CHANGELOG・ワークフロー・resx・設定のキー・パッケージの版）",
+            "照合の表（正本の一覧と写しの一覧の比べ方 × 結果。docs・CHANGELOG・ルートの CLAUDE.md の索引・ワークフロー・resx・設定のキー・パッケージの版）",
             ParityTable,
             ParityRows.All.Count + ParityTests.ComparerProbes.Length,
             [
@@ -83,6 +83,7 @@ internal static class GuardTextDimensions
                 "tests/QuickER.Tests/TestSupport/Guards/ParityRow.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/ParityRows.AiMock.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/ParityRows.Changelog.cs",
+                "tests/QuickER.Tests/TestSupport/Guards/ParityRows.ClaudeMdIndex.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/ParityRows.CodeGen.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/ParityRows.Docs.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/ParityRows.Provider.cs",
