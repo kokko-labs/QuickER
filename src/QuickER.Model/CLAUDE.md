@@ -56,6 +56,7 @@
   - C# 生成の射影のフィールドは名前をそのまま DTO のプロパティ名にする（変換しない）ので、識別子は名前そのもの。
 - DDL の往復は、どの性質も持たない網羅の名前 `NameFuzzDiagrams.CoverageNames`（`Orders`）を `NamesForRun` が代表の名前の前に足す（単独の種では足さない）。性質が Plain でない、またはどれかの置き場所で図に入らずに飛ばされたら、名前と置き場所を名指しして赤。
 - 網羅しない組の一覧は、名前の総当たりでは空、DDL の往復ではドットを含むテーブル名の受け入れだけ。
+- ガード：`rule:schema-name-comparisons`・`rule:sync-name-comparison-tokens`。
 
 ## 名前に置けない文字（NameControlCharacters）
 
@@ -65,7 +66,7 @@
 - ツールの入口は、図へ書く名前・型の表記を運ぶ引数（一覧は QuickER.Mcp の `ToolNameArguments`＝`table_name`〔add_entity〕・`new_table_name`・`column_name`・`data_type`・一意制約の `name`・`constraint_name`・`query_name`）を、どの変更よりも前に `DescribeArguments` で見て、英語の 1 文（引数の名前と文字のコードポイント。値そのものは書かない）で断る。両ホストで同じ判定と同じ文。既存の表・列を引く引数と、説明・メモ・条件・SQL（改行が正当）は見ない。
   - 断らないと、ツールが改行入りの名前を図へ入れ、DDL・C# 生成の入口で初めて断られる（図のファイルには残る）。
 - 手で編集した図のファイルと取込は入口を通らないので、要約は名前・型の改行を畳む（`src/QuickER.Mcp/CLAUDE.md`「ツールの応答の改行」）。
-- ガード：`SourceRuleTests` の規則 `name-control-character-copies`（src の `||` の式で C0 の上限と DEL のリテラルを並べた形を数え、正本の式 1 件だけを既知に持つ。自己検査の行 `name-control-character-copies-forms`）・`ToolScenarioTests`（行 `validation-name-control-character-*`＝名前を運ぶ引数 8 つ × 文字 7 つを両ホストで断り図を変えない・説明と条件の改行の対照）・`DialectDdlTableTests`（行 `ddl-*-name-with-newline-is-rejected`）・`CodegenCaseTests` の行 `diag-name-control-character-*`。
+- ガード：`SourceRuleTests` の規則 `name-control-character-copies`（src の `||` の式で C0 の上限と DEL のリテラルを並べた形を数え、正本の式 1 件だけを既知に持つ。自己検査の行 `name-control-character-copies-forms`）・`ToolScenarioTests`（行 `validation-name-control-character-*`＝名前を運ぶ引数 8 つ × 文字 7 つを両ホストで断り図を変えない・説明と条件の改行の対照）・`DialectDdlTableTests`（行 `ddl-*-name-with-newline-is-rejected`）・`CodegenCaseTests` の行 `diag-name-control-character-*`・`rule:name-control-character-copies`・`DiagramEdit/Tools`・`CodegenConfig/Cases`。
 
 ## 制約名の組み立て（ConstraintNames）
 
@@ -89,6 +90,7 @@
 - `DialectDdlTableTests` の行 `ddl-constraint-names-schema-qualified-trimmed-table`（スキーマ付きで前後に空白のある表名の FK 名・PK 名）・`ddl-unique-unnamed-synthesized-name-is-safe`（一意制約の合成名の安全化）・`ddl-fk-unnamed-non-fk-relationship-first-*`（外部キーを作らない関係が先に並ぶ 3 種）・`ddl-fk-named-many-to-many-reserves-name`・`ddl-fk-unnamed-avoids-unique-constraint-name`・`ddl-fk-unnamed-same-pair-twice-with-named-third`・`ddl-fk-unnamed-same-columns-twice-after-default-gets-number`（子の列も同じ 2 本目・3 本目で、3 本目は一意にした 2 本目の名前を取らず番号を足す＝一意にした名前も使用済みに数える）：5 方言の DDL が付ける外部キー名・主キー名・合成名
 - 期待の行・実 DB の行の Id（DDL・差分の外部キー名。詳細は `src/QuickER.Provider/CLAUDE.md`「制約名の正本と識別子の分割クォート」）：`diff-fk-unnamed-matches-default-named-live`・`realdb-fk-unnamed-relationship-no-diff-after-ddl`（名前の無いリレーションと DDL が既定名で作った live の外部キーに差分が出ない）・`diff-unnamed-fk-many-to-many-first-matches-live-with-default-name`・`realdb-fk-unnamed-many-to-many-first-ddl-uses-default-name`・`realdb-fk-unnamed-many-to-many-first-no-diff-with-default-named-db`（多対多が先に並んでも外部キーは既定名）・`diff-unnamed-fk-same-pair-twice-matches-live-named-by-ddl`・`diff-unnamed-fk-second-referential-action-change-replaces-under-same-name`・`realdb-fk-unnamed-same-pair-ddl-applies-no-diff`（名前の無い同じ組の外部キー 2 本）・`UnnamedForeignKeyNamingTests.Ddl_ManyToManyFirst_DoesNotShiftForeignKeyNames`（多対多が先に並んでも外部キーは既定名のまま）。
 - mutation 実証済み。
+- ガード：`rule:constraint-name-safe-rule-copies`・`rule:constraint-name-default-compositions`・`Dialect/DdlText`。
 
 ## 識別子の長さの上限
 
@@ -113,6 +115,7 @@ QuickER が付ける既定の制約名は識別子の長さの上限に収め、
 - `CodegenCaseTests` の行 `code-unique-constraint-name-*`・`UniqueConstraintResolvedNameLimitTests`（方言の切替で表示し直す。`ResolvedName_FollowsCollisionsAcrossTables`）・`IdentifierLengthLimitTests`（`Fit`）。
 - 多バイトの長い名前の既定名：名前の DDL の往復（`Name/DdlRoundTrip`）が、方言ごとに決まった長い名前（`NameFuzzDiagrams.DerivedNameCases`＝乱数なし）で、名前の無い主キー・一意制約・外部キーの既定名、同じ親子の 2 本目の外部キーの既定名、合成名がぶつかって縮めた後に番号が付く名前を上限で縮めさせ、5 方言の実 DB に適用して取り込み直した差分が空であることを確かめる。名前の長さは上限の単位ごとに、縮めた名前の切れ目に端数が出る長さ（PostgreSQL・Oracle は 3 バイトの文字・SQL Server はサロゲートペア）と、番号の形だけはちょうど上限まで埋まる長さ（後ろに番号を足す誤りが上限を超える）を選ぶ。縮めるはずの名前が上限の内なら空振りとして赤。mutation 実証済み（切り詰めの単位を無視する・縮めた後ろに番号を足す）。
 - mutation 実証済み。
+- ガード：`rule:model-dialect-lookups`・`SyncPlanExpectationRows` の行 `diff-long-default-*`。
 
 ## 名前の上限の通知（NameLimitNotes）
 
@@ -138,7 +141,7 @@ QuickER が付ける既定の制約名は識別子の長さの上限に収め、
   - 名前の段の照合には使わない（図で名前を付けた制約だけを組む）。外部キー名の解決と `CollectExisting` もこの名前を避ける・数える。
   - ぶつかると、制約名・索引名がスキーマ単位の SQL Server・PostgreSQL・Oracle と、外部キーの索引名を持つ MySQL で、DDL・同期が名前の重複で失敗する。
   - 同期計画の総当たりの行：`{方言}-386-synthesized-unique-name`・`{方言}-synthesized-unique-name-cross-table`・`{方言}-synthesized-unique-name-foreign-key`。
-  - ガード：`ConstraintNamesTests.ResolveUniqueConstraintNames_NumbersOnlyCollidingSynthesizedNames`・`SourceRuleTests` の規則 `unique-constraint-synthesize-name-calls`（構文木で数える。自己検査の行 `unique-constraint-synthesize-name-calls-forms`）・`ConstraintNameCreationPathTests` / `CodegenCaseTests` の行 `code-unique-constraint-name-*` のぶつかる行・`UniqueConstraintResolvedNameLimitTests.ResolvedName_FollowsCollisionsAcrossTables`。mutation 実証済み。
+  - ガード：`ConstraintNamesTests.ResolveUniqueConstraintNames_NumbersOnlyCollidingSynthesizedNames`・`SourceRuleTests` の規則 `unique-constraint-synthesize-name-calls`（構文木で数える。自己検査の行 `unique-constraint-synthesize-name-calls-forms`）・`ConstraintNameCreationPathTests` / `CodegenCaseTests` の行 `code-unique-constraint-name-*` のぶつかる行・`UniqueConstraintResolvedNameLimitTests.ResolvedName_FollowsCollisionsAcrossTables`・`rule:unique-constraint-synthesize-name-calls`。mutation 実証済み。
 - 1 対 1 判定はモデルの `UniqueConstraints` を参照する（取込時判定・以降の自動再計算なし）。
 - `SchemaSignature` へ含める。UNIQUE だけの差でも置換確認が出る。
 - 文書 JSON は v1 のまま後方互換（旧ファイルは空リスト。`src/QuickER.Document/CLAUDE.md`「図ファイル形式の前方互換」）。
@@ -159,7 +162,7 @@ PK の順序の正本は `Entity.PrimaryKeyColumnIds`（列 Guid・宣言順）�
 - 編集経路は 2 つ。MCP／内蔵チャットの `set_primary_key`（テーブル名のみで照合する全体置換。挙げた列は NOT NULL 正規化・外れた列の NULL 許容は据え置き・列は最低 1 つ必要）と、GUI の「主キーの順序」カード（複合 PK のときだけ表示）。詳細は GUI・MCP の領域の CLAUDE.md に従う。一度でも順序を明示すると、その図では順序が固定される。
 - 往復統合テストの不動点表明だけでは取込の順序喪失を検出できない（取込が順序を落とすと 1 回目の射影・再生成 DDL・2 回目の射影がそろって列順になり一致する）。5 方言の `*DdlRoundTripIntegrationTests` は起点 DDL の宣言順と突き合わせる `SchemaReapplyAssertions.ShouldHavePrimaryKeyOrder` を併用する。射影側の `PrimaryKey` は join 文字列なので、`BeEquivalentTo` がコレクション順序を既定で無視する List では検出できない。
 - ガード：`EntityPrimaryKeyOrderTests`（merge 規則・Clone 張り替え）・`SchemaSignatureTests` の順序系・`EntityViewModelTests`（パススルー・並び替え行の実効順と行インスタンス使い回し）・`FormatRoundTripTests`（マージの行 `merge-reconcile-primary-key-order-follows-column-ids`・`merge-excel-*-primary-key-*`・`merge-excel-*-order-*`）・`DocumentFormatTests`（行 `*-primary-key-*`＝往復・欠落・明示 null の読み）・同期計画の期待の行の主キーの順序の行（`diff-pk-order-*`・`plan-rebuild-selected-alter-pk-remaps-pk-order` など）・`DialectDdlTableTests` の行 `ddl-pk-composite-follows-primary-key-column-ids`（DDL の主キーの句の並び）。
-- 編集経路のガード：`UndoOperationTests`（行 `primary-key-*`＝Undo 1 回で戻る・NULL 許容の復活・端の行・ピン留めの履歴化）・`PrimaryKeyOrderCardTests`（カードの配線）・`ToolScenarioTests`（行 `primary-key-*`＝両ホストのツール）・`ErDiagramDynamicToolsPrimaryKeyTests`（GUI のツールの Undo）・`ErDiagramToolHostParityTests`（`EntitySnap.PrimaryKeyOrder`＝実効順と `StoredPrimaryKeyColumnIds`＝保存リストの列名写像〔解決不能 Guid は `?`〕の両方を射影し、順序の食い違いを検知する。最後に成功する `set_primary_key` は列宣言順と食い違う並び）。mutation 実証済み。
+- 編集経路のガード：`UndoOperationTests`（行 `primary-key-*`＝Undo 1 回で戻る・NULL 許容の復活・端の行・ピン留めの履歴化）・`PrimaryKeyOrderCardTests`（カードの配線）・`ToolScenarioTests`（行 `primary-key-*`＝両ホストのツール）・`ErDiagramDynamicToolsPrimaryKeyTests`（GUI のツールの Undo）・`ErDiagramToolHostParityTests`（`EntitySnap.PrimaryKeyOrder`＝実効順と `StoredPrimaryKeyColumnIds`＝保存リストの列名写像〔解決不能 Guid は `?`〕の両方を射影し、順序の食い違いを検知する。最後に成功する `set_primary_key` は列宣言順と食い違う並び）・`DocumentFile/Format`・`DiagramEdit/UndoOps`。mutation 実証済み。
 
 ## 主キーの順序の出力判定
 
@@ -174,7 +177,7 @@ PK の順序の正本は `Entity.PrimaryKeyColumnIds`（列 Guid・宣言順）�
 - GUI のマージ取込は、コードが引数を書いていない（古い生成コード）テーブルに限り、主キー列の集合が列名で一致すれば現在図の順序を引き継ぐ（`ReverseMergePostProcessor.ApplyPrimaryKeyOrder`。規則の本体は Excel 定義書のマージ取込と共有する `Entity.InheritPrimaryKeyOrderFrom`。引数があれば、不整合で採らなかった場合もコードが勝つ＝`CodeReverseResult.TablesWithPrimaryKeyOrder`）。
 - DBML は食い違うテーブルだけ主キーを列の `pk` でなく `Indexes` 先頭の `(列, …) [pk]` で書き、取込は `[pk]` 索引を構成列と順序として読む（一意制約は作らない・索引の名前は捨てる。列の `pk` と集合が違う／`[pk]` 索引が 2 つ／索引内の同じ列の重複は行を名指しして断る）。
 - Mermaid は順序の構文が無いので `ExportOmissionKind.PrimaryKeyOrder` で告知する。Excel は順序を運ばない（docs に明記）。
-- ガード：`CSharpReversePrimaryKeyOrderTests`（無明示と宣言順どおりの明示で生成物がバイト一致）・`FormatRoundTripTests`（C# の往復＝形の行 `csharp-reordered-primary-key`、不整合 6 種＝規則の行 `csharp-rule-primary-key-order-mismatch-*`、古い生成コードのマージで順序が保たれる＝マージの行 `merge-csharp-old-generated-code-keeps-current-key-order`、DBML の往復・列順どおりは出力不変＝形の行 `dbml-reordered-primary-key`・`dbml-primary-key-in-column-order-*`、他ツール形式・断る 4 条件＝規則の行 `dbml-rule-primary-key-*`・`dbml-rule-two-primary-key-indexes-are-rejected`・`dbml-rule-duplicate-column-in-primary-key-index-is-rejected`、Mermaid の告知＝形の行 `mermaid-primary-key-order-*`）。mutation 実証済み。
+- ガード：`CSharpReversePrimaryKeyOrderTests`（無明示と宣言順どおりの明示で生成物がバイト一致）・`FormatRoundTripTests`（C# の往復＝形の行 `csharp-reordered-primary-key`、不整合 6 種＝規則の行 `csharp-rule-primary-key-order-mismatch-*`、古い生成コードのマージで順序が保たれる＝マージの行 `merge-csharp-old-generated-code-keeps-current-key-order`、DBML の往復・列順どおりは出力不変＝形の行 `dbml-reordered-primary-key`・`dbml-primary-key-in-column-order-*`、他ツール形式・断る 4 条件＝規則の行 `dbml-rule-primary-key-*`・`dbml-rule-two-primary-key-indexes-are-rejected`・`dbml-rule-duplicate-column-in-primary-key-index-is-rejected`、Mermaid の告知＝形の行 `mermaid-primary-key-order-*`）・`FormatRoundTripTests`（形の行 `dbml-reordered-primary-key`・`dbml-primary-key-in-column-order-*`・`mermaid-primary-key-order-*`・`csharp-reordered-primary-key`・`csharp-description-and-primary-key-order`／規則の行 `dbml-rule-primary-key-*`・`csharp-rule-primary-key-order-*`）。mutation 実証済み。
 
 ## 列の NULL 許容（ColumnNullability）
 
@@ -187,7 +190,7 @@ PK の順序の正本は `Entity.PrimaryKeyColumnIds`（列 Guid・宣言順）�
   - `MermaidExporter`：Mermaid の取込は主キーの標識の列を NOT NULL に戻すので、落ちるのは主キーでない列の NOT NULL だけ
   - `DiagramTypeConverter`：方言切替で行バージョンを失う NOT NULL の列を NULL 許容へ倒すとき、主キーの列は倒さない
 - ガード：`SourceRuleTests` の規則 `column-nullability-copies`（src をシンボルで読み、`QuickER.Model.Column` の 2 つのプロパティを同じ受け手で組む最小の節〔`&&` / `||`・条件式・プロパティパターン・`and` / `or` のパターン・switch 式・switch 文〕を数える。例外は上の 3 か所を理由つきの既知の一覧で持つ。読みの限界は文をまたぐ組み合わせと、片方を変数に取ってから組む形。自己検査の行 `column-nullability-copies-forms`・`column-nullability-copies-inactive-branch`）。振る舞いは `DialectDdlTableTests`・同期計画の期待の行・`SchemaDiffServiceTests`、C# 生成は `CodegenCaseTests` の行 `compile-nullable-primary-key-sync` / `probe-inmemory-seed-nullable-primary-key` / `relation-nullable-primary-key-all-surfaces` ほか（詳細は `src/QuickER.CodeGen.CSharp/CLAUDE.md`「主キーの列の NULL 許容」）。QuickER.Provider* は印の読み取りそのものも禁じる（規則 `provider-column-nullability-raw-reads`・→ `src/QuickER.Provider/CLAUDE.md`「主キーの列の NULL 許容」）。MCP のツールホスト（QuickER.Mcp.Tools）も同じ（規則 `mcp-tools-column-nullability-raw-reads`・→ `src/QuickER.Mcp.Tools/CLAUDE.md`「列の NULL 許容の印を直接読まない」）。mutation 実証済み
-- 取込：Excel 定義書の取込と C# リバースも、列を組んだ直後にこの判定で NULL 許容の印を決め直す（`src/QuickER.Gui/Services/CLAUDE.md`「取込は主キーの列を NOT NULL で読む（Excel 定義書・C# リバース）」）。ガード：`FormatRoundTripTests` の規則の行 `excel-rule-primary-key-row-with-empty-required-cell-is-not-null`・`csharp-rule-nullable-key-property-is-not-null`
+- 取込：Excel 定義書の取込と C# リバースも、列を組んだ直後にこの判定で NULL 許容の印を決め直す（`src/QuickER.Gui/Services/CLAUDE.md`「取込は主キーの列を NOT NULL で読む（Excel 定義書・C# リバース）」）。ガード：`FormatRoundTripTests` の規則の行 `excel-rule-primary-key-row-with-empty-required-cell-is-not-null`・`csharp-rule-nullable-key-property-is-not-null`・`rule:column-nullability-copies`・`rule:mcp-tools-column-nullability-raw-reads`・`DiagramEdit/Tools`（行 `summary-primary-key-column-flagged-nullable-shows-not-null`）
 
 ## リレーションの列ペア
 

@@ -48,7 +48,7 @@
 - キーボードで移ったボタンが Space を持ったまま（ボタンがキャプチャを持つ）マウスを押すと、その後のリピートがパン待機の判定になっても、Space の解放はボタンを押す（WPF の `ButtonBase` が Space の押下でキャプチャを取り、解放で Click する仕様）。エンジンはこの押下をパンの間の「押されない」の例外として扱う。
 - 中ボタンのパンの実行中に Space を押しても、カーソルはパンの実行中（`Cursors.ScrollAll`）のままにする（パン待機の手へ替えない）。中ボタンを離した時点で Space を押していれば、パン待機の手へ戻る。
 - 新しい状態 3 つも `[ThreadStatic]`。
-- ガード：`DiagramEdit/CanvasInput`（行 `keyboard-button-space-clicks-once`・`keyboard-button-space-repeat-clicks-once`・`keyboard-toggle-space-repeat-toggles-once`・`keyboard-pk-checkbox-space-toggles`・`mouse-after-keyboard-button-pans`・`restored-keyboard-button-pans`・`textbox-space-is-text`・`keyboard-button-mouse-press-then-repeat-clicks-on-release`・`keyboard-button-press-cancelled-by-tab-after-pan-repeat`・`g1-repeat-*`・`g1-middle-pan-*`・`middle-pan-tab-to-textbox-space-is-text`・`g24-*`）、Space の持ち主の判定の網羅の行（`CanvasInputRows.DecisionCoverage`）、`CanvasViewportBehaviorSpaceKeyTests`（キーボードでフォーカスしたキャンバスはパン／無効化したウィンドウのマウス押下・フォーカス移動の購読は外れる）。mutation 実証済み。
+- ガード：`DiagramEdit/CanvasInput`（行 `keyboard-button-space-clicks-once`・`keyboard-button-space-repeat-clicks-once`・`keyboard-toggle-space-repeat-toggles-once`・`keyboard-pk-checkbox-space-toggles`・`mouse-after-keyboard-button-pans`・`restored-keyboard-button-pans`・`textbox-space-is-text`・`keyboard-button-mouse-press-then-repeat-clicks-on-release`・`keyboard-button-press-cancelled-by-tab-after-pan-repeat`・`g1-repeat-*`・`g1-middle-pan-*`・`middle-pan-tab-to-textbox-space-is-text`・`g24-*`）、Space の持ち主の判定の網羅の行（`CanvasInputRows.DecisionCoverage`）、`CanvasViewportBehaviorSpaceKeyTests`（キーボードでフォーカスしたキャンバスはパン／無効化したウィンドウのマウス押下・フォーカス移動の購読は外れる）・`DiagramEdit/CanvasInput`（行 `keyboard-*`・`mouse-after-keyboard-button-pans`・`restored-keyboard-button-pans`・`g1-repeat-*`・`g1-middle-pan-*`・`middle-pan-tab-to-textbox-space-is-text`）。mutation 実証済み。
 - `CanvasViewportBehaviorSpaceKeyTests` は判断が `Deactivated` に左右されるので、ほかのテストのウィンドウにアクティブを奪われないよう `WindowActivationTestCollection`（`DisableParallelization`）に入れてある。
 
 ## 押下の間の手（パン待機・押下の外での解放・列一覧の行ヘッダー）
@@ -56,7 +56,7 @@
 - `RubberBandBehavior` は余白の押下でラバーバンドを保留にしたら、キャプチャを取る前（閾値まで）の間だけウィンドウの `PreviewMouseUp` / `PreviewMouseDown`（処理済みのイベントも）を監視し、キャンバスの外での解放とほかの押下で保留を捨てて監視を外す。捨てないと、外で離した保留が残り、次にキャンバスの外で押して持ち込んだドラッグからラバーバンドが始まる。監視は押下・解放・キャプチャの喪失・取り消しのどれでも外す。監視先の窓も `[ThreadStatic]`。
 - 余白のクリックの選択解除は `CanvasClickCommand` の `MouseBinding`（押下で発火する）が行う。解放で `Handled` を立てても解除は止まらない。
 - `DataGridRowReorderBehavior` はドラッグ元を行ヘッダーの押下だけで記録し、左ボタンの解放（処理済みのイベントも）で必ず消す。行ヘッダーは `ButtonBase` で解放を処理済みにするので、処理済みを受けないとクリックの後にドラッグ元が残り、列一覧の外で押して行へ持ち込んだドラッグが並べ替えを始める。
-- ガード：`DiagramEdit/CanvasInput`（行 `g12-space-after-card-press-moves-nothing`・`g12-space-after-blank-press-starts-no-rubber-band`・`g23-release-outside-leaves-no-pending`・`g23-drag-in-from-outside-starts-no-rubber-band`・`g2-row-header-click-leaves-no-drag-source`・`reorder-drop-onto-other-row-pushes-one-command`、網羅の行の押下の場所 × パン待機 × 押下の間の手）。mutation 実証済み。
+- ガード：`DiagramEdit/CanvasInput`（行 `g12-space-after-card-press-moves-nothing`・`g12-space-after-blank-press-starts-no-rubber-band`・`g23-release-outside-leaves-no-pending`・`g23-drag-in-from-outside-starts-no-rubber-band`・`g2-row-header-click-leaves-no-drag-source`・`reorder-drop-onto-other-row-pushes-one-command`、網羅の行の押下の場所 × パン待機 × 押下の間の手）・`DiagramEdit/CanvasInput`（行 `g12-*`・`g23-*`・`g2-row-header-click-leaves-no-drag-source` と押下の網羅の行）。mutation 実証済み。
 
 ## カードのドラッグの履歴とホバーのカーソル
 - カードのドラッグの解放は、閾値以内なら位置を戻して履歴に積まず、超えて動いたら `MoveEntityCommand`（グループは `GroupMoveEntitiesCommand`）を 1 つ積む。リサイズは履歴に積まず、幅が変わったときだけ変更の世代を進める（`MarkWidthChanged`）。

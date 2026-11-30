@@ -50,6 +50,7 @@
   - 表示側は飾りだけを付ける。GUI の `DbImportCommandService` は `ShowInformationDetails` に見出しと「  • 」の項目（警告ゼロなら `ShowInformation` の単文）、CLI の `quicker scaffold` は stderr へ見出しを `Cli_ImportWarningLine`（「Warning: 」）で包み、項目を「  - 」で字下げする。
   - 未知の種別は `ArgumentOutOfRangeException`。
 - Provider の外に種別での分岐が無いことと、全種別 × 英日の文言は `SchemaImportWarningTextTests`（種別での分岐の走査ほか）と `DialectImportWarningTableTests`（全種別の文と見出し）が固定する。
+- ガード：`Dialect/ImportWarnings`。
 
 ### 範囲外を参照する外部キー
 
@@ -90,6 +91,7 @@
 - その表を参照する外部キーは `ForeignKeyToExcludedTable` で名指しする。
 - 図で `スキーマ.表` と書いた表は同期の制約名の逆引きへ届くので、逆引きは表の所有者で絞る（「SQL の信頼境界」）。
 - 固定は 5 方言の `*ImportFidelityIntegrationTests.Import_DottedTableName_IsExcludedAndReferencingForeignKeysAreReported`（共有の `DottedTableNameImportAssertions`）・`SqlServerImportFidelityIntegrationTests.Import_DottedNamesAcrossSchemas_ExcludeOnlyNamesThatReadAsAnotherTable`・`SqliteImportFidelityIntegrationTests.Import_TableNameContainingDot_DoesNotThrow`・`SchemaImportTableNamesTests`。mutation 実証済み。
+- ガード：5 方言の `*ImportFidelityIntegrationTests.Import_DottedTableName_*`。
 
 ### 出せない型表記の告知
 
@@ -105,6 +107,7 @@
 - 5 方言の `*DdlRoundTripIntegrationTests.ImportedSchema_RegeneratedDdl_CanBeReapplied` が「生 DDL を適用 → 取込 → DDL 再生成 → 再適用 → 再取込が 1 回目と一致（不動点）」を固定する（比較は共有の `SchemaReapplyAssertions`）。
   - 各方言の起点 DDL に型の癖（PG の負スケール・ビット長・配列・区間、Oracle の `NUMBER(10,-2)` と `VARCHAR2(50 CHAR)`、MySQL の値リスト型、SQL Server の max 長、SQLite の非数値引数型）を含める。
 - 不動点の表明だけでは、取込が情報を落としても 1 回目と 2 回目がそろって落ちて一致してしまう。起点 DDL の宣言と突き合わせる表明（`SchemaReapplyAssertions.ShouldHaveColumnTypes`・主キーの順序の `ShouldHavePrimaryKeyOrder`）を併用する。
+- ガード：`SqlServerDdlRoundTripIntegrationTests`。
 
 ### コマンドのタイムアウト
 
@@ -112,6 +115,7 @@
   - 生成箇所ごとに `CommandTimeout` を書く運用では、クエリを 1 本足したときに設定が静かに漏れる。
 - タイムアウトの正本は `DbConnectionSettings.CommandTimeoutSeconds`（既定 60・`0` は無制限・負値は `ArgumentOutOfRangeException`）。GUI の接続プロファイルと CLI `scaffold --command-timeout` から流れる。
 - 素の `connection.CreateCommand()`／`new XxxCommand(...)` が 1 つでも現れたら `SourceRuleTests` の規則 `schema-command-bypasses` が落ちる（10 ファイルが `DbCommands.Create` を使っていることは規則 `schema-command-helper-uses`）。
+- ガード：`rule:schema-command-bypasses`・`rule:schema-command-helper-uses`。
 
 ### 接続文字列の TLS 要求水準
 
@@ -121,6 +125,7 @@
 - 未定義の列挙値は既定へ落とさず `ArgumentOutOfRangeException`（黙って null へ倒すと、検証を要求したつもりの設定が無検証へ降格する）。
 - プロファイル JSON への永続化は名前（`JsonStringEnumConverter<DbSslMode>`）。整数で保存すると、列挙の途中へメンバーを足した瞬間に保存済みの値が別の水準へ読み替わる。旧整数 JSON は読める。
 - 固定は `DbSslModeConnectionStringTests`（`Default_IsUnspecified_AndEmitsNothing`・SQL Server／Oracle／SQLite のバイト不変）と `ProfileStoreTests` の行 `tls-ssl-mode-is-persisted-by-name`（名前保存）・`tls-ssl-mode-integer-spelling-is-readable`（整数互換）。mutation 実証済み。
+- ガード：`OsBoundary/ProfileStore`（行 `tls-*`）。
 
 ## 型表記
 
@@ -134,6 +139,7 @@
   - 差分・同期計画から `DbTypeText.AreEquivalent` を直接呼ばない。素の比較だと消えない ALTER COLUMN が戻り、外部キーでは綴りだけ違う同じ型を「食い違う」と判定して外し直しを止める。
 - 方言ごとの規則は各方言の CLAUDE.md「型表記」。
 - 固定は 4 方言の `*TypeNotationIntegrationTests`（共有の `TypeNotationClosure`＝選択肢・`TryFormat` の代表出力・指摘で食い違った綴りで同期→再取込→「正規化した図の表記＝取込の表記」→AlterColumn 0）と各 `*TypeNotationTests`、同期計画の期待の行 `diff-type-normalized-per-dialect-*`・`diff-type-different-after-normalization-is-alter-column-*`・`plan-type-mismatch-equivalent-notation-uses-dialect-normalization`。mutation 実証済み。
+- ガード：`{SqlServer,PostgreSql,MySql,Oracle}TypeNotationIntegrationTests`・`Dialect/Types`（正規化と同じ型の判定の行）。
 
 ### SqlTypeText の安全パターン
 
@@ -173,6 +179,7 @@
 - 列の上限は `ITypeCatalog.TryFormatParameterType`（既定は `TryFormat`）で外す。MySQL・PostgreSQL だけが上限の判定を外し、長さ無し・負のスケール・精度なしの規則は残す。SQL Server・Oracle は上限の判定が固定長の max を書かない規則と一体なので分けない。
   - 外すと、いま解決できている `string(20000)`（MySQL）・`decimal(1001,0)`（PostgreSQL）のトークンが生成時エラーへ落ちる。
 - 固定は `LengthlessTypeTokenQueryGenerationTests`・`DialectTypeTableTests`（パラメータの書き出しの行 `format-param-*` と型解決の行 `param-*`）。mutation 実証済み。
+- ガード：`FormatRoundTripTests`（規則の行 `csharp-rule-lengthless-token-*`・`csharp-rule-token-with-length-*`）。
 
 ### スケールの符号
 
@@ -183,6 +190,7 @@
   - 型マッパーへ符号を足すなら、Oracle の `MapNumber` も同時に直す（`src/QuickER.Provider.Oracle/CLAUDE.md`「型表記」）。
   - 検出は型名を見ず、括弧の第 2 引数が負であることだけで判定する。
 - 固定は `DialectTypeTableTests`（PostgreSQL・Oracle の負のスケールの解析と往復の行・型トークンの `decimal(10,-2)` の行）・`CodegenCaseTests` の行 `code-negative-scale-column-is-decimal-property`。mutation 実証済み。
+- ガード：`CodegenConfig/Cases`。
 
 ### 方言切替の精度の読み替え
 
@@ -202,6 +210,7 @@
 - 確かめた EF Core のプロバイダは、Integration が持つ `UseOracle`（Oracle.EntityFrameworkCore）・`UseMySQL`（MySql.EntityFrameworkCore＝ドライバは MySql.Data）・`UseNpgsql`・`UseSqlServer`・`UseSqlite`。MySQL の Pomelo（ドライバは MySqlConnector）は確かめていない。
 - MySQL の `timestamp` は `DateTime`、`char(36)` は `Guid` へ写す（両ドライバの型。`DateTimeOffset` で読むと MySql.Data が小数秒を落とし、`char(36)` を `string` で読むと UUID の値の行が読めない）。どちらも正規型（DateTimeOffset・fixedstring(36)）と違う C# 型なので、型の表の宣言のセルの例外として宣言する（`DialectTypeRows.MatrixShared.cs` の `MapTypeExceptions`。docs の csharp-types の表と同じ行）。
 - 方言ごとの写し方は各方言の CLAUDE.md「型表記」。固定は `DialectTypeTableTests` のマッパーの行（`map-*`・宣言のセルの全表記を流す `matrix-map-*`＝5 方言のマッパーが同じ「種類 → C# の型」の表に従う）と、同じ行を実 DB で流す `*DialectTypeRealDbTests`（手順は `DialectTypeRealDbRows`。ドライバの手順＝`GetFieldType` とマッパーの一致、EF Core の手順＝生成 DbContext と同じ構成のモデルでマッパーの型として読み、書いて読み戻す。列の型を教える列は同じ値を `HasColumnType` で当てる。読み書きできない組を残すときは `GapReason` と今の症状を書き、症状が出なくなると赤になる。今は残っていない）。DB に触れない宣言の照合は `DialectTypeRealDbTableTests`。
+- ガード：`DialectDocsTableTests.CSharpTypesTable_MatchesTypeMappers`。
 
 ## 差分と同期
 
@@ -234,7 +243,7 @@
   - `UniqueConstraintId`：表・DB の名前・構成列。名前のある制約は列集合（列の並びは見ない）、名前の無い制約（null・空文字列として持つ）は列の並びで見分ける（「一意制約の照合キーと付け直し」）。
   - `ForeignKeyId`：子の表・親の表・列ペアの並び（宣言順）・実効名・参照アクション（「外部キーの暗黙の外し直し」）。
   - `PlanIdentity`（`Sync/State/PlanIdentity.cs`）の `ColumnKey`・`ForeignKeyPairKey`・`UniqueConstraintKey`・`ForeignKeyKey` は、項目・モデルからこれらの型を作る入口。
-- ガード：`SourceRuleTests` の規則 `sync-live-schema-single-source`（`SyncPlanner.cs`・`SyncPlanContext.cs` と `Sync/` のフォルダ〔識別の型・同期後の状態・選んだ項目を外す規則・計画の文〕の、`LiveEntities`・`LiveRelationships` のメンバーの読みと `ForeignKeyColumnPairResolver.ResolveAll` の呼び出し。例外は無い。`LiveSchema.cs` は範囲から除く（文脈から読む 1 か所）。自己検査の行 `sync-live-schema-single-source-forms`・`sync-live-schema-single-source-inactive-branch`）。識別の等値と live の状態の中身は、同期計画の期待の行・能力の組の網・総当たりが計画の結果として見る。読みの限界：live の表の一覧を別の名前の引数で受け取って索引を作り直す形は規則が拾わない。
+- ガード：`SourceRuleTests` の規則 `sync-live-schema-single-source`（`SyncPlanner.cs`・`SyncPlanContext.cs` と `Sync/` のフォルダ〔識別の型・同期後の状態・選んだ項目を外す規則・計画の文〕の、`LiveEntities`・`LiveRelationships` のメンバーの読みと `ForeignKeyColumnPairResolver.ResolveAll` の呼び出し。例外は無い。`LiveSchema.cs` は範囲から除く（文脈から読む 1 か所）。自己検査の行 `sync-live-schema-single-source-forms`・`sync-live-schema-single-source-inactive-branch`）・`rule:sync-live-schema-single-source`。識別の等値と live の状態の中身は、同期計画の期待の行・能力の組の網・総当たりが計画の結果として見る。読みの限界：live の表の一覧を別の名前の引数で受け取って索引を作り直す形は規則が拾わない。
 
 ### 同期後の状態と時点
 
@@ -252,12 +261,13 @@
   - 時点を 1 つへそろえない。そろえると、上の 3 つの材料を読む段の答えが変わる。
 - `PostSyncSchema` へ寄せていない求め方が、依存の除外（`ExcludeItemsRequiringUnselected`）のローカルに 4 つある：主キーの変更の辞書（構成列が同期後に在る変更だけ・同じ表は先の項目）・足す表の集合（`Entity` の有無を問わない）・`RequireColumns`（選んだ削除を引かない）・`RemainingLiveUniquesOn`（消える表・列を引かない）。「前提が同期後に在るか」を問う別の求め方で、正本へ寄せると計画が変わりうる。再構築の方言の表の合成（「テーブル再構築の合成」）も、`PostSyncSchema` からは項目の並び（`Items`）と消える表（`Dropped.Tables`）だけを読み、同期後の主キー・一意制約などの材料は通さずに、作り直す表ごとに live の表へ項目を当てる。
 - 計画の文は、共有する状態が持つ項目の並び（`PostSyncSchema.Items`）から組む（逐次 DDL の組み立て `SequentialScheduler`・再構築の合成）。状態を作る位置を前へ動かすと、その後に足した項目が計画から消える。主キーが置き換える一意制約の削除（Oracle）がこの形で消えると、警告だけが残り主キーの付与が断られる。
-- ガード：`SourceRuleTests` の規則 `sync-post-sync-schema-single-source`（Provider のプロジェクトの全体の `PostSyncSchema.From` の呼び出しを「含むメソッドかプロパティ: 時点」、ほかの静的なメソッドの直接の呼び出しを「含むメソッド: メソッド名」で集め、理由つきの一覧と照合する。一覧に無い時点から求め直すと赤。除外の周の 2 つの時点は `SelectionState` の 2 つのプロパティだけを一覧に載せるので、規則のファイルで求め直しても赤。時点を `PlanStage.X` の形で書かない呼び出しは必ず名指しする。自己検査の行 `sync-post-sync-schema-single-source-forms`・`sync-post-sync-schema-single-source-inactive-branch`）。材料の中身は、同期計画の期待の行・能力の組の網・総当たりが計画の結果として見る。共有する状態を作る位置は、同期計画の総当たりの静的な規則 W2（`SyncPlan/CapabilityNet`。主キーが置き換えると名指しした一意制約が主キーの付与より前に外されている＝`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「静的な規則」）が DB なしで見る。読みの限界：`using static`・別名の `using` で受け手の名前を変えた呼び出しは規則が拾わない。
+- ガード：`SourceRuleTests` の規則 `sync-post-sync-schema-single-source`（Provider のプロジェクトの全体の `PostSyncSchema.From` の呼び出しを「含むメソッドかプロパティ: 時点」、ほかの静的なメソッドの直接の呼び出しを「含むメソッド: メソッド名」で集め、理由つきの一覧と照合する。一覧に無い時点から求め直すと赤。除外の周の 2 つの時点は `SelectionState` の 2 つのプロパティだけを一覧に載せるので、規則のファイルで求め直しても赤。時点を `PlanStage.X` の形で書かない呼び出しは必ず名指しする。自己検査の行 `sync-post-sync-schema-single-source-forms`・`sync-post-sync-schema-single-source-inactive-branch`）・`rule:sync-post-sync-schema-single-source`。材料の中身は、同期計画の期待の行・能力の組の網・総当たりが計画の結果として見る。共有する状態を作る位置は、同期計画の総当たりの静的な規則 W2（`SyncPlan/CapabilityNet`。主キーが置き換えると名指しした一意制約が主キーの付与より前に外されている＝`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「静的な規則」）が DB なしで見る。読みの限界：`using static`・別名の `using` で受け手の名前を変えた呼び出しは規則が拾わない。
 
 ### 生成 SQL の固定文
 
 - DDL 出力の先頭コメントは `-- DDL auto-generated by QuickER`（`DdlGeneratorBase`／`SqliteDdlGenerator` で同一文言）。
 - 生成 SQL に乗る固定文（DDL ヘッダ・生成日時行・多対多コメント・注意コメント・同期スクリプトのセクション見出し・スキップコメント）は英語が正本。`DialectDdlTableTests` の全行に掛かる自動の英語の照合（入力に CJK が無ければ出力に CJK が無い）が混入を検知する。
+- ガード：`Dialect/DdlText`（全行に掛かる自動の英語の照合・行 `ddl-table-fixed-text-english`・`sync-*-fixed-text-english`）。
 
 ### 制約名の正本と識別子の分割クォート
 
@@ -267,6 +277,7 @@
   - どれか 1 つでもリレーションの名前から求め直すと、2 本目だけが DDL と違う名前になり、差分が偽の追加・削除を出し続ける。
   - 固定は `UnnamedForeignKeyNamingTests`（5 方言の DDL・同期スクリプト・作り直し）・期待の行 `diff-fk-unnamed-matches-default-named-live`・`diff-unnamed-fk-same-pair-twice-matches-live-named-by-ddl`・`diff-unnamed-fk-second-referential-action-change-replaces-under-same-name`・`diff-unnamed-fk-many-to-many-first-matches-live-with-default-name`・実 SQL Server の行 `realdb-fk-unnamed-relationship-no-diff-after-ddl`・`realdb-fk-unnamed-same-pair-ddl-applies-no-diff`・`realdb-fk-unnamed-many-to-many-first-ddl-uses-default-name`・`realdb-fk-unnamed-many-to-many-first-no-diff-with-default-named-db`。
 - 各方言の Identifier はドット付きテーブル名を 5 方言対称に `"a"."b"` へ分割クォートする。SQLite での帰結は `src/QuickER.Provider.Sqlite/CLAUDE.md`「既知の割り切り」。
+- ガード：`Dialect/Identifiers`（行 `quote-dot-*`）・`SqlServerDefaultSchemaDescriptionIntegrationTests`。
 
 ### SQL の信頼境界
 
@@ -284,6 +295,7 @@
   - 判定の正本は Model の `NameControlCharacters`（`SqlComment.ContainsControlCharacter` と `Sanitize` はそれへ委ねる）。C# 生成の生成前診断（`ValidateNameControlCharacters`）とツールの入口も同じ判定を通す（`src/QuickER.Model/CLAUDE.md`「名前に置けない文字（NameControlCharacters）」・ソースの規則 `name-control-character-copies`）。
 - 合成する制約名のクォート：`PK_{SafeName(テーブル名)}` は `SafeName` が終端クォート文字を二重化しないので、埋め込み側で必ず方言の `Escape` を通す（SQLite の DDL と逐次 4 方言の同期の `CREATE TABLE`／`ADD CONSTRAINT`）。
 - 固定は `SqlTypeTextTests`・`SqlNameTextTests`（`IsSafe` の判定）・`DialectDdlTableTests` の行 `ddl-*-name-with-newline-is-rejected`（表・列・一意制約・外部キーの名前）・`sync-*-name-with-newline-is-rejected`（入口検証を 5 方言の DDL・同期へ同一ケースで。SQLite の再構築・列の変更の項目 1 つも）・`ddl-quote-apostrophe-table-and-double-quote-column-accepted`（引用符だけを含む名前は通す）・`SqlCommentTests`・`SqlCommentInjectionTests`・`SourceRuleTests` の規則 `sql-comment-unsanitized-holes`・`DialectDdlTableTests` の行 `ddl-primary-key-name-escaped`・`sync-*-primary-key-name-escaped`（合成 PK 名を 5 方言まとめて）・`DialectIdentifierTableTests`（5 方言へ同じ危険な文字の行）・`{SqlServer,PostgreSql}RuntimeConstraintNameIntegrationTests`（`]` `'` `"` を含む正当な名前・別スキーマの同名表・表が無いときの no-op）・4 方言の `*SyncScriptBuilderTests` の動的 SQL のケース・`ImportSyncTests`（行 `sync-dialog-preview-generation-failure-reports-status`。プレビュー生成の失敗はステータス行へ出し、未処理例外にしない）。mutation 実証済み。
+- ガード：`rule:sql-comment-unsanitized-holes`・`rule:sql-name-text-name-sources`。
 
 ### 利用者が付けた名前の上限
 
@@ -294,7 +306,7 @@
   - 選んだ変更が書かない名前（選択から外した列の追加の列名・取り込んだ表のほかの列や一意制約の名前）では断らない。選んだ変更が書く名前は断る。
   - テーブル再構築の方言（SQLite）は、作り直す表の合成後定義の全部の列と一意制約を書くので、その名前は書く名前になる（作り直しを伴う変更では、表に残るどの名前も検証される。消す列の名前は書かないので検証されない）。
   - 壊すと：書かない名前で断ると、上限を超える名前の列の追加を選択から外しても同じ表のほかの変更を同期できず、制御文字の名前の列を持つ取り込んだ表を同期で消せない。
-  - ガード：`DialectDdlTableTests` の行 `sync-add-column-unwritten-overlong-column-in-definition-is-accepted`・`sync-other-alter-column-unwritten-newline-names-in-definition-are-accepted`（SQLite は作り直しが書くので断る）・`sync-other-drop-table-unwritten-newline-column-in-definition-is-accepted` と、対照の `sync-add-column-overlong-column-written-is-rejected`・`sync-other-drop-column-newline-name-written-is-rejected`（項目を手で組み、`SyncPlanner.BuildPlan` から方言ビルダーまで通す）。
+  - ガード：`DialectDdlTableTests` の行 `sync-add-column-unwritten-overlong-column-in-definition-is-accepted`・`sync-other-alter-column-unwritten-newline-names-in-definition-are-accepted`（SQLite は作り直しが書くので断る）・`sync-other-drop-table-unwritten-newline-column-in-definition-is-accepted` と、対照の `sync-add-column-overlong-column-written-is-rejected`・`sync-other-drop-column-newline-name-written-is-rejected`（項目を手で組み、`SyncPlanner.BuildPlan` から方言ビルダーまで通す）・`Name/DdlRoundTrip`・`MySqlIdentifierLengthLimitIntegrationTests`・`parity:sync-step-name-members-declared`。
 - 表せない文字の正本も QuickER.Dialects の宣言（`IdentifierLengthLimit.RepresentsSupplementaryCharacters`）。MySQL の帰結は `src/QuickER.Provider.MySql/CLAUDE.md`「識別子と説明の文字」。
 - 名前を拾う場所は `SqlNameText` の `DiagramNames`／`PlanNames` の 2 つだけ。`PlanNames` は、文の型ごとの腕で文の名前を運ぶメンバーを拾い、再構築と列順は `plan.Rebuilds`・`plan.Reorders` のループで拾う。1 つ拾い忘れると、その種類の名前だけが黙って DB に届く。
   - 拾う 1 か所（`names.Add` の 1 本）ごとに、方言の DDL の表の名前の出どころの宣言（`DialectDdlRows.NameSources`）が行を作る。その出どころだけへ改行入りの名前を入れた計画・図を 5 方言が名指しで断ること（行 `sync-plan-name-source-*-newline`・`ddl-name-source-*-newline`）と、表の位置の印（MySQL で文字数は上限内・ファイル名では上限を超える名前を、表の位置は断り列・制約の位置は断らない。行 `sync-plan-name-source-*-table-file-name`・`ddl-name-source-*-table-file-name`）を見る。
@@ -328,6 +340,7 @@
 - 並べ替えた列の組は、外部キーを付ける文の値（`AddForeignKeyStep.ColumnPairs`＝句に書く順）として持つ。差分の項目は書き換えない。
 - 複合 FK はフル対応で、FK の差分・暗黙の付け直し・候補キーの証明は列ペアのリスト（参照先の列は集合照合）で動く。
 - 固定は期待の行 `diff-fk-composite-pair-order-is-not-a-difference`・`plan-arrange-*`・`plan-composite-fk-reordered-parent-pk-rebuilds-all-pairs`・`ForeignKeyColumnOrderTests`・`SyncPlannerTests.AddForeignKey_PrimaryKeyAndUniqueOnSameColumns_FollowsPrimaryKey`・実 DB の行（`realdb-fk-composite-other-order-ddl-applies-no-diff`／`realdb-mysql-fk-composite-other-order-ddl-applies-no-diff`・`realdb-fk-reorder-referenced-composite-pk-rebuilds-in-new-order`／`realdb-mysql-fk-reorder-referenced-composite-pk-rebuilds-in-new-order`・`realdb-fk-alter-in-other-order-rebuilt-in-key-order`／`realdb-mysql-fk-alter-in-other-order-rebuilt-in-key-order`・`realdb-oracle-fk-composite-declared-other-order-no-diff`）・同期計画の総当たり。mutation 実証済み。
+- ガード：`Dialect/DdlText`（行 `ddl-fk-composite-reordered-to-referenced-key`・`sync-other-add-composite-fk-reordered-to-referenced-key`）。
 
 ### 外部キーの作り直しの畳み込み
 
@@ -371,7 +384,7 @@
   - 名前の無い一意制約（SQLite の取込だけが作る）を列集合で組むと、列の並びだけが違う双子（`UNIQUE (a, b)` と `UNIQUE (b, a)`。SQLite は別々の索引で持つ）の片方の削除で両方が消える。同じ並びの名前の無い 2 つは SQLite が 1 つの索引にまとめるので、取込に 2 つ現れない。ガード：期待の行 `plan-uq-unnamed-twin-drop-of-a-b-keeps-b-a`・`plan-uq-unnamed-twin-drop-of-b-a-keeps-a-b`（網の rebuilds の面と実 SQLite）・対照の `realdb-uq-unnamed-twin-same-order-is-imported-as-one-sqlite`。
   - 計画の照合キーは識別の型（`ColumnId`・`ForeignKeyPairId`・`UniqueConstraintId`・`ForeignKeyId`。「live の状態と識別の型」）で、名前の成分を型のメンバーとして分けて持つ。1 つの文字列へつなぐ所（外部キーの列ペアの並び・差分の署名・一意制約の列集合のシグネチャ）は、部分を `SignatureText.Part`（「長さ:値」）で書いてつなぐ。区切り文字だけでつなぐと、区切り文字を含む名前 1 つと名前 2 つ、表名と列名の境目が同じキーになる。
 - `AlterColumnRequiresKeyConstraintRebuild` の方言（SQL Server）は、列の変更が触る一意制約・主キーの構成列を暗黙に外して付け直す（`src/QuickER.Provider.SqlServer/CLAUDE.md`「同期スクリプト」）。明示の削除とは `UniqueConstraintKey` で重複を除く。
-- 明示の一意制約の削除が被参照 FK を支えうれば `UniqueConstraintDropMayBreakForeignKey` で警告する（Detail は「子の表.外部キーの名前」＝外部キーの名前が表ごとの方言で、別の子の表の同じ名前の外部キーを同じ値の警告として 1 件に畳まない。ガード：期待の行 `plan-warning-unique-drop-may-break-fk-same-name-on-two-child-tables-named-per-child`。警告は外部キー 1 本につき 1 件で、Detail の値では重ねない（子の表と外部キーの名前の境目をずらして Detail が同じ文字列になる別の外部キー〔子 a.b ＋ 外部キー c と、子 a ＋ 外部キー b.c〕を 1 件に畳まない。ガード：期待の行 `plan-warning-unique-drop-may-break-fk-delimited-names-with-same-detail-named-per-fk`）。方言中立。支えの判定は「外部キーを支えうるキー」）。
+- 明示の一意制約の削除が被参照 FK を支えうれば `UniqueConstraintDropMayBreakForeignKey` で警告する（Detail は「子の表.外部キーの名前」＝外部キーの名前が表ごとの方言で、別の子の表の同じ名前の外部キーを同じ値の警告として 1 件に畳まない。ガード：期待の行 `plan-warning-unique-drop-may-break-fk-same-name-on-two-child-tables-named-per-child`。警告は外部キー 1 本につき 1 件で、Detail の値では重ねない（子の表と外部キーの名前の境目をずらして Detail が同じ文字列になる別の外部キー〔子 a.b ＋ 外部キー c と、子 a ＋ 外部キー b.c〕を 1 件に畳まない。ガード：期待の行 `plan-warning-unique-drop-may-break-fk-delimited-names-with-same-detail-named-per-fk`）。方言中立。支えの判定は「外部キーを支えうるキー」）。・`plan-uq-unnamed-twin-drop-of-*`・`Dialect/DdlText`（行 `*-unique-on-same-columns-as-earlier-unique-added-after-create-table`）
 - SQLite は再構築へ畳む。`SchemaAuxiliaryObject` に一意制約の種類は無く（インデックス・トリガーのみ）、再構築の CREATE TABLE は合成後定義から名前付き UNIQUE 句を出す。
 - 固定は期待の行 `plan-uq-explicit-drop-is-neither-duplicated-nor-readded-*`・`plan-uq-rebuild-drops-only-same-named-twin`・`plan-candidate-key-add-fk-to-twin-unique-*`・同期計画の総当たり。mutation 実証済み。
 
@@ -473,7 +486,7 @@
 - 外部キーの照合キー（`ForeignKeyKey`）は列ペアに加えて実効名と参照アクションを含める（同じ列ペアの 2 本の片方を外したとき、もう 1 本まで「外した」扱いにしない）。再構築の合成（`TableRebuildForeignKeys.Synthesize`）も削除 1 件につき 1 本だけ外す。
 - 構成列・表が同じ計画で消える一意制約の暗黙の付け直しも、外すだけで付け直さない。
 - 警告や付け直しに出す外部キーの名前は `LiveSchema.ForeignKeyNames(limit)`（図全体から求めた実効名）を通す。SQLite の再構築の合成が作り直す外部キー（`TableRebuildForeignKeys.Synthesize`）の名前も同じ（名前の無い同じ組の 2 本目が 1 本目と同じ名前にならない）。
-  - 外す文を付け直す文と組むときの名前（前後の名指しの歩きの身元＝`PlanWalk`・`ForeignKeyAddOrder` の順位）も、外す文が DB の名前を持たなければこの実効名で求める（`ForeignKeyStepNames.Dropped`）。付ける文の名前の求め方（`ForeignKeyStepNames.Added`）で求めると、名前の無い同じ組の 2 本目が 1 本目の名前になり、組めずに 1 本目を名指しし、付け直しを新しい外部キーの順位へ回す。取込は 4 方言で外部キーに必ず名前を付けるので利用者の経路には届かず、網の入力でだけ届く。ガード：期待の行 `plan-unnamed-live-fk-second-rebuild-around-row-dependent-change-names-its-own-name`・能力の組の網の関係 N2。
+  - 外す文を付け直す文と組むときの名前（前後の名指しの歩きの身元＝`PlanWalk`・`ForeignKeyAddOrder` の順位）も、外す文が DB の名前を持たなければこの実効名で求める（`ForeignKeyStepNames.Dropped`）。付ける文の名前の求め方（`ForeignKeyStepNames.Added`）で求めると、名前の無い同じ組の 2 本目が 1 本目の名前になり、組めずに 1 本目を名指しし、付け直しを新しい外部キーの順位へ回す。取込は 4 方言で外部キーに必ず名前を付けるので利用者の経路には届かず、網の入力でだけ届く。ガード：期待の行 `plan-unnamed-live-fk-second-rebuild-around-row-dependent-change-names-its-own-name`・能力の組の網の関係 N2・`plan-empty-column-change-string-swap-*`・`Dialect/DdlText`（行 `ddl-fk-*-note`）・`MySqlSyncScriptBuilderTests`・`rule:sync-type-deciding-column-copies`・期待の行 `plan-warning-names-added-fk-*`・`rule:sync-selected-foreign-key-names`。
 - 固定は期待の行 `plan-type-mismatch-*`・`plan-implicit-fk-*`・`plan-implicit-unique-rebuild-with-dropped-column-drops-only`・`plan-vanishing-endpoint-*`・`plan-fk-alter-one-of-duplicated-rebuild-dialect-keeps-the-other`・`SyncPlannerTests`「外部キーの両端の型: 長さの違いを許すのは同じ文字列型どうしだけ」・`DialectDdlTableTests`（行 `ddl-fk-string-length-mismatch-note`・`ddl-fk-type-mismatch-*`）・実 DB の行（`realdb-fk-type-mismatch-one-end-warns-and-fails`・`realdb-fk-drop-one-of-same-pair-keeps-the-other`・`realdb-drop-parent-and-child-tables-without-fk-drop`・`realdb-pk-change-with-child-drop-table`・`realdb-rebuild-alter-one-of-duplicated-fks-keeps-other`・`realdb-drop-referenced-end-without-fk-drop-table`／`realdb-drop-referenced-end-without-fk-drop-column`・`realdb-drop-parent-only-rebuilds-child-without-fk-with-rows`／`realdb-drop-parent-only-rebuilds-child-without-fk-without-rows`・MySQL の `realdb-mysql-fk-type-mismatch-one-end-warns-and-keeps-fk`・`realdb-mysql-fk-alter-to-other-column`・`realdb-mysql-fk-same-column-one-mismatched-changes-nothing`・`realdb-mysql-drop-referenced-end-without-fk-drop-table`／`realdb-mysql-drop-referenced-end-without-fk-drop-column`）・同期計画の総当たり。mutation 実証済み。
 
 ### 既存の行で断られうる文の名指し
@@ -509,10 +522,10 @@
   - 名前の範囲はどの方言もスキーマの中だけなので、足す制約の表と残る制約の表のスキーマ（最初の `.` で分けた部分＝`SchemaQualifiedName`・比べ方は `SchemaNames`）が違えば重ならない（`ConstraintNamesCollide` の入口の 1 か所で、範囲の 4 つの腕と同じ表の判定より前）。修飾の無い名前は既定値なしの宣言 `UnqualifiedTableSchema` のスキーマ（SQL Server は `dbo`・PostgreSQL は `public`）とみなし、宣言が null の方言（Oracle・MySQL＝接続先のスキーマの名前を図が持たない・SQLite）は修飾の無い名前をどのスキーマとも同じとみなす（修飾した名前どうしだけをスキーマの名前で比べる）。
     - 壊すと：別のスキーマの表にある同じ名前の一意制約・外部キーとの重なりを理由に、DB が受ける外部キー・一意制約の追加と作り直し、表の追加を外して名指しする（4 回目の効果測定の 4PB2）。
     - ガード：期待の行 `plan-name-collision-*-other-schema-*`（網・5 方言の能力）・`plan-name-collision-uq-moved-within-schema-spelled-in-other-case-*`（スキーマの名前は `SchemaNames` の規則で比べる）・`realdb-name-collision-*-in-other-schema-*`（実 SQL Server）・証人の `realdb-name-collision-same-names-in-other-schema-are-accepted`（PostgreSQL・MySQL・Oracle の実 DB）・静的な規則 W3 と生成器の水準 `other-schema-named-constraint`・`SyncDialectCapabilitiesNoDefaultsTests`。
-  - 選んだ主キーの変更が置き換える一意制約（主キーと同じ列集合の一意制約を持てない逐次 DDL の方言＝Oracle）は、同期が暗黙に外すので残る制約に数えない。判定は暗黙の削除（`PostSyncDifferenceItems.InjectUniqueConstraintsReplacedByPrimaryKey`）と同じ述語（`PostSyncDifferenceItems.ReplacesUniqueConstraintsWithPrimaryKey`・`IsReplacedByPrimaryKey`）。数えていたため、主キーを一意制約の列へ移し、同じ名前の一意制約を別の表へ足す同期が、暗黙に外すと告げる一意制約の削除を前提にする追加として外された。ガード：期待の行 `plan-name-collision-unique-named-like-unique-replaced-by-pk-pk-change-and-add`・`plan-name-collision-unique-named-like-unique-replaced-by-pk-all-selected`（網・5 方言の能力）。
+  - 選んだ主キーの変更が置き換える一意制約（主キーと同じ列集合の一意制約を持てない逐次 DDL の方言＝Oracle）は、同期が暗黙に外すので残る制約に数えない。判定は暗黙の削除（`PostSyncDifferenceItems.InjectUniqueConstraintsReplacedByPrimaryKey`）と同じ述語（`PostSyncDifferenceItems.ReplacesUniqueConstraintsWithPrimaryKey`・`PostSyncDifferenceItems.IsReplacedByPrimaryKey`）。数えていたため、主キーを一意制約の列へ移し、同じ名前の一意制約を別の表へ足す同期が、暗黙に外すと告げる一意制約の削除を前提にする追加として外された。ガード：期待の行 `plan-name-collision-unique-named-like-unique-replaced-by-pk-pk-change-and-add`・`plan-name-collision-unique-named-like-unique-replaced-by-pk-all-selected`（網・5 方言の能力）。
   - MySQL（`ConstraintNameScope.ForeignKeysInSchemaAnyInTable`）は、同じ表の外部キーと一意制約の名前を重なるとみなす。外部キーの列に索引が無ければ DB が外部キーと同じ名前の索引を作り、一意制約の索引の名前とぶつかる（1061）。限界：外部キーの列を先頭に持つ索引が既にあれば DB は索引を作らず名前を共有できるが、取込が一意でない索引を持たないので判定できず、実際には通る同期（外部キーの列に一意制約がある表への同じ名前の外部キーの追加など）も外して名指しする。ガード：期待の行 `realdb-name-collision-fk-named-like-unique-on-other-column-of-same-table-default-selection`・`realdb-name-collision-unique-with-excluded-key-column-drop`（MySQL の実 DB）。
   - 名前の重なる表の追加と依存の除外は、ほかの除外と一緒に、何も外れなくなるまで繰り返す（`PlanSelection.ExcludeUntilStable`。次の節「除外の周」）。名前の重なりの判定は選んだ表・列の削除で消える制約を数えないが、その削除自身が依存の除外で外されうる（主キーの変更を選ばない主キーの列の削除）。1 回で止めると、外された削除の制約が残るのに、その名前と重なる追加が外されずに断られる。周の数が選んだ項目の数を超えたら例外。ガード：期待の行 `realdb-name-collision-new-table-with-excluded-key-column-drop`・`realdb-name-collision-unique-with-excluded-key-column-drop`（網と 5 方言の実 DB）。
-  - ガード：期待の行 `plan-name-collision-*`（網・5 方言の能力）・`realdb-name-collision-*`（5 方言の実 DB）・静的な規則 R4・R12（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「静的な規則」）・生成器の水準（必須の形 `fk-moved-to-other-child`・`fk-rename`・`unique-moved-to-other-table`・`new-table-takes-released-name`）・`DialectDocsTableTests.SyncCapabilitiesTable_MatchesDeclarations`。
+  - ガード：期待の行 `plan-name-collision-*`（網・5 方言の能力）・`realdb-name-collision-*`（5 方言の実 DB）・静的な規則 R4・R12（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「静的な規則」）・生成器の水準（必須の形 `fk-moved-to-other-child`・`fk-rename`・`unique-moved-to-other-table`・`new-table-takes-released-name`）・`DialectDocsTableTests.SyncCapabilitiesTable_MatchesDeclarations`・期待の行 `plan-name-collision-*`（`plan-name-collision-unique-named-like-unique-replaced-by-pk-*`・`plan-name-collision-*-other-schema-*` を含む）。
 - 固定は期待の行 `plan-dependency-*`・`plan-rebuild-fk-to-unselected-new-table-is-excluded-with-warning`・実 DB の行（`realdb-fk-add-on-unselected-new-column-skipped-with-warning`・SQLite の `realdb-pk-on-new-column-without-add-column-is-excluded`／`realdb-pk-on-new-column-with-add-column-applies`・`realdb-fk-to-unselected-new-table-skipped-with-warning`）・`SchemaSyncWarningTextTests`（警告の全種別に実行確認の文言がある）。mutation 実証済み。
 
 ### 除外の周
@@ -543,7 +556,7 @@
   - 外す関数は `Exclude`、警告だけの関数は `Warn` で始める（ソースの規則がこの名前で見分ける）。
 - 周の約束そのもの（外した項目を最初から選ばずに計画を作り直しても、新しく外れる項目が無い）は、能力の組の網の関係 N3 が、同期計画の生成器の除外の連鎖の水準（9 本目の乱数の列）の種と期待の行で見る（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「能力の組の網」「生成器と方言の宣言」）。
   - 前寄せの中の取り下げ（`UniqueRebuildWithdrawal`）は周の外で起きるが、計画器は取り下げた項目を除いて選択（除外の周）からやり直すので、取り下げの前に決めた判定（警告・外部キーの追加の並び）は残らない（「位置の状態と歩き」）。除外の不動点（関係 N3）は取り下げのあるケースを含む製品の計画に掛かり、網の既知の失敗の一覧は空。
-- ガード：能力の組の網の関係 N3（`SyncPlanCapabilityNetRunner.ExclusionFixedPointProblems`）・`SourceRuleTests` の規則 `sync-exclusions-inside-stable-loop`（範囲は Provider のプロジェクトの全体。`SelectionRules` の `Exclude*` への参照＝呼び出しとメソッドグループのうち、規則の表 2 つの初期化子の中でも `Exclude*` の中でもないものと、周の外の規則の表の読み。周そのもの（`ExcludeUntilStable`）は数えない。自己検査の行 `sync-exclusions-inside-stable-loop-forms`・`sync-exclusions-inside-stable-loop-inactive-branch`）・`ParityTests` の行 `sync-selection-rules-table-complete`（`SelectionRules` の規則の形の `Exclude*` の宣言と、規則の表 2 つの和の要素が、ファイルをまたいで多重集合で一致する。表に無い規則・2 回ある規則・規則の形でない要素を名指しする。読み取りの自己検査の行 `sync-selection-rules-declarations-probe`・`sync-selection-rules-entries-probe`）・規則 `sync-post-sync-schema-single-source`（規則のファイルで `PostSyncSchema.From` を呼ぶと、一覧に無い出現として赤。状態の 2 か所だけを一覧に載せる）・規則の並びと取り下げの当て方の期待の行（網で流れる）`plan-selection-order-pk-column-drop-is-named-as-missing-pk-change-and-other-drop-stays`・`plan-selection-order-fk-add-missing-column-and-type-mismatch-is-named-as-missing-column`・`plan-selection-order-fk-add-missing-prerequisite-and-set-null-on-not-null-is-named-as-missing-prerequisite`・`plan-selection-order-colliding-table-is-named-before-missing-prerequisite`・`plan-selection-order-fk-add-type-mismatch-and-set-null-on-not-null-is-named-as-type-mismatch`・`plan-selection-withdrawals-keep-item-order`（1 つの規則の取り下げは取り下げの順に当てる）・`plan-selection-replacement-keeps-its-position`（代わりの項目は元の位置に入る）・状態の作り直しの期待の行（網で流れる）`plan-selection-facts-follow-withdrawal-pk-change-excluded-keeps-set-null-fk-add`（外れた主キーの変更を、同じ周の SET NULL の規則も周の後の SET NULL の警告も NOT NULL 化に数えない）・`plan-selection-facts-follow-replacement-kept-not-null-excludes-set-null-fk-add`（代わりの項目に差し替えた後の並びの事実で判定する）・SQLite の規則の並びの期待の行（実 SQLite）`realdb-selection-order-key-column-drop-read-by-view-is-named-as-missing-pk-change`・`realdb-selection-order-drop-of-parent-read-by-view-of-import-discarded-table-is-named-as-view`・`realdb-selection-order-key-column-drop-on-import-discarded-table-is-named-as-missing-pk-change`・`realdb-selection-order-all-column-drops-on-import-discarded-table-are-named-as-left-without-columns`・`realdb-selection-order-rebuild-of-table-discarded-and-blocked-is-named-as-import-discarded`・`realdb-selection-warnings-view-then-trigger-for-one-item`・期待の行 `realdb-name-collision-unique-with-excluded-last-column-drop`（網と 5 方言の実 DB）・`realdb-rebuild-skipped-when-import-discarded-excludes-fk-requiring-its-pk-change`（実 SQLite）・`plan-type-mismatch-excluded-alter-keeps-live-fk-with-same-definition-as-added-fk`・`plan-type-mismatch-excluded-add-with-same-definition-is-not-warned-for-set-null`（網と実 Oracle）。mutation 実証済み（規則の表の並びの入れ替え・状態を作り直さない・周ごとにしか作り直さない・展開の取り違え・規則のファイルで同期後の事実を求め直す）。
+- ガード：能力の組の網の関係 N3（`SyncPlanCapabilityNetRunner.ExclusionFixedPointProblems`）・`SourceRuleTests` の規則 `sync-exclusions-inside-stable-loop`（範囲は Provider のプロジェクトの全体。`SelectionRules` の `Exclude*` への参照＝呼び出しとメソッドグループのうち、規則の表 2 つの初期化子の中でも `Exclude*` の中でもないものと、周の外の規則の表の読み。周そのもの（`ExcludeUntilStable`）は数えない。自己検査の行 `sync-exclusions-inside-stable-loop-forms`・`sync-exclusions-inside-stable-loop-inactive-branch`）・`ParityTests` の行 `sync-selection-rules-table-complete`（`SelectionRules` の規則の形の `Exclude*` の宣言と、規則の表 2 つの和の要素が、ファイルをまたいで多重集合で一致する。表に無い規則・2 回ある規則・規則の形でない要素を名指しする。読み取りの自己検査の行 `sync-selection-rules-declarations-probe`・`sync-selection-rules-entries-probe`）・規則 `sync-post-sync-schema-single-source`（規則のファイルで `PostSyncSchema.From` を呼ぶと、一覧に無い出現として赤。状態の 2 か所だけを一覧に載せる）・規則の並びと取り下げの当て方の期待の行（網で流れる）`plan-selection-order-pk-column-drop-is-named-as-missing-pk-change-and-other-drop-stays`・`plan-selection-order-fk-add-missing-column-and-type-mismatch-is-named-as-missing-column`・`plan-selection-order-fk-add-missing-prerequisite-and-set-null-on-not-null-is-named-as-missing-prerequisite`・`plan-selection-order-colliding-table-is-named-before-missing-prerequisite`・`plan-selection-order-fk-add-type-mismatch-and-set-null-on-not-null-is-named-as-type-mismatch`・`plan-selection-withdrawals-keep-item-order`（1 つの規則の取り下げは取り下げの順に当てる）・`plan-selection-replacement-keeps-its-position`（代わりの項目は元の位置に入る）・状態の作り直しの期待の行（網で流れる）`plan-selection-facts-follow-withdrawal-pk-change-excluded-keeps-set-null-fk-add`（外れた主キーの変更を、同じ周の SET NULL の規則も周の後の SET NULL の警告も NOT NULL 化に数えない）・`plan-selection-facts-follow-replacement-kept-not-null-excludes-set-null-fk-add`（代わりの項目に差し替えた後の並びの事実で判定する）・SQLite の規則の並びの期待の行（実 SQLite）`realdb-selection-order-key-column-drop-read-by-view-is-named-as-missing-pk-change`・`realdb-selection-order-drop-of-parent-read-by-view-of-import-discarded-table-is-named-as-view`・`realdb-selection-order-key-column-drop-on-import-discarded-table-is-named-as-missing-pk-change`・`realdb-selection-order-all-column-drops-on-import-discarded-table-are-named-as-left-without-columns`・`realdb-selection-order-rebuild-of-table-discarded-and-blocked-is-named-as-import-discarded`・`realdb-selection-warnings-view-then-trigger-for-one-item`・期待の行 `realdb-name-collision-unique-with-excluded-last-column-drop`（網と 5 方言の実 DB）・`realdb-rebuild-skipped-when-import-discarded-excludes-fk-requiring-its-pk-change`（実 SQLite）・`plan-type-mismatch-excluded-alter-keeps-live-fk-with-same-definition-as-added-fk`・`plan-type-mismatch-excluded-add-with-same-definition-is-not-warned-for-set-null`（網と実 Oracle）・`rule:sync-exclusions-inside-stable-loop`・`parity:sync-selection-rules-table-complete`・期待の行 `plan-selection-order-*`・`plan-selection-facts-follow-*`・`realdb-selection-order-*`。mutation 実証済み（規則の表の並びの入れ替え・状態を作り直さない・周ごとにしか作り直さない・展開の取り違え・規則のファイルで同期後の事実を求め直す）。
 
 ### 計画の文と由来と対
 
@@ -557,7 +570,7 @@
   - 付けるのは、作り直しの展開と同期後の状態の差の項目を足す関数が項目を作る所だけ（`new SchemaDiffItem { … PlanMark = … }` の 8 か所＝`Sync/Selection/PlanSelection.cs` の `ExpandAlters` の 4 と、`Sync/Selection/PostSyncDifferenceItems.cs` の `InjectPrimaryKeyNotNullChanges`・`InjectVanishingUniqueConstraintDrops`・`InjectUniqueConstraintsReplacedByPrimaryKey`・`BuildImplicitForeignKeyDrop` の 1 つずつ）。印を持つ項目の複製は印をそのまま持つ。
   - 計画・同期スクリプト・警告・画面は印を読まない。読むのは、組み立てが項目を文へ写す `SelectedSteps` の 2 か所（文の由来と、展開した項目の対）だけ。
 - 理由：由来と対は作った側しか知らないので、作る所で記録する（後から識別の型の集合・参照の等価・名前・後ろの項目の走査で推定すると、段ごとに推定が割れる）。方言ビルダーが文のほかの形を読むと、計画器の作った文と違う物から SQL を組む経路ができる。印を付け忘れると計画器が足した項目が利用者の選んだ項目に見え、計画・画面が印に頼ると印を持たない項目と振る舞いが割れる。
-- ガード：能力の組の網の関係 N4（`SyncPlanCapabilityNetRunner.StepPlanProblems`＝由来と対の形・前寄せの印・テスト側の写しの形の自己検査ほか。`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「能力の組の網」）・期待の行 `plan-implicit-unique-rebuild-on-dropped-table-drops-only`（外すだけの暗黙の一意制約の外し直しは対を持たない）・`SourceRuleTests` の規則 `sync-plan-mark-owners`（`src/QuickER.Provider` の `PlanMark` の参照を「含むメソッド: init / read」で集め、付ける所と読む所の一覧と件数まで照合する。付ける所の下限 8・読みは `SelectedSteps` の 2 か所だけ。自己検査の行 `sync-plan-mark-owners-forms`・`sync-plan-mark-owners-inactive-branch`）。
+- ガード：能力の組の網の関係 N4（`SyncPlanCapabilityNetRunner.StepPlanProblems`＝由来と対の形・前寄せの印・テスト側の写しの形の自己検査ほか。`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「能力の組の網」）・期待の行 `plan-implicit-unique-rebuild-on-dropped-table-drops-only`（外すだけの暗黙の一意制約の外し直しは対を持たない）・`SourceRuleTests` の規則 `sync-plan-mark-owners`（`src/QuickER.Provider` の `PlanMark` の参照を「含むメソッド: init / read」で集め、付ける所と読む所の一覧と件数まで照合する。付ける所の下限 8・読みは `SelectedSteps` の 2 か所だけ。自己検査の行 `sync-plan-mark-owners-forms`・`sync-plan-mark-owners-inactive-branch`）・`rule:sync-plan-mark-owners`。
 
 ### 文を読む方言ビルダー
 
@@ -567,7 +580,7 @@
 - 基底は、セクションの文を文の型で `Append*`（引数は文の型）へ振り分ける（`AppendStep`）。Oracle は基底を継がず、自前の `AppendStep` を持つ。SQLite は `Build` を上書きし、種類でセクションを選んで再構築と織り交ぜる。
 - 文の型で振り分ける所は 4 つ（`StepSections.SectionOf`・基底の `AppendStep`・Oracle の `AppendStep`・`SqlNameText.PlanNames`）。どれも、セクションに入る文の型の全部を腕に持ち、知らない型は型の名前を名指しした `InvalidOperationException` にする（黙って飛ばさない）。
   - 壊すと：文の型を足したのに振り分けへ足し忘れると、その文が SQL に出ないか、その名前が検証されない。
-  - ガード：`ParityTests` の行 `sync-step-switches-cover-every-step-type`（`Sync/Steps/SyncStep.cs` の派生の宣言から、セクションに入らない 2 つ〔表の作り直し・列を動かす。理由つきで宣言〕を除いた型と、4 つの振り分けの腕の型が、多重集合で一致する。足りない型・余る型・2 回ある型を名指しする。読み取りの自己検査の行 `sync-step-switches-declarations-probe`・`sync-step-switches-entries-probe`）。セクションのまとめ方は、期待の行 `plan-sections-are-in-fixed-order`（主キーのフェーズ）と能力の組の網の関係 N4 の前寄せの印が見る。mutation 実証済み（基底・Oracle の腕を 1 つ落とす・鍵から主キーのフェーズを外す・鍵から前寄せを外す）。読みの限界：腕に条件（`when`）を足して実質当たらなくした形は、照合の行は拾わない（方言の DDL の表の行が拾う）。
+  - ガード：`ParityTests` の行 `sync-step-switches-cover-every-step-type`（`Sync/Steps/SyncStep.cs` の派生の宣言から、セクションに入らない 2 つ〔表の作り直し・列を動かす。理由つきで宣言〕を除いた型と、4 つの振り分けの腕の型が、多重集合で一致する。足りない型・余る型・2 回ある型を名指しする。読み取りの自己検査の行 `sync-step-switches-declarations-probe`・`sync-step-switches-entries-probe`）・`parity:sync-step-switches-cover-every-step-type`。セクションのまとめ方は、期待の行 `plan-sections-are-in-fixed-order`（主キーのフェーズ）と能力の組の網の関係 N4 の前寄せの印が見る。mutation 実証済み（基底・Oracle の腕を 1 つ落とす・鍵から主キーのフェーズを外す・鍵から前寄せを外す）。読みの限界：腕に条件（`when`）を足して実質当たらなくした形は、照合の行は拾わない（方言の DDL の表の行が拾う）。
 - 付ける外部キーの名前は、文の名前（差分が求めた名前か、リレーションの名前）か、子と親の表名からの既定名（`SyncScriptBuilderHelper.ForeignKeyNameToAdd`＝`ForeignKeyStepNames.Added`。計画器の歩きと同じ求め方）。項目から求める名前（`PlanIdentity.SelectedForeignKeyName`＝選択と評価の警告）と同じ名前になる。
 - 計画を手で組むテストは、共有の補助（`tests/QuickER.Tests/Provider/HandBuiltSyncPlans.cs`）で文から組む（項目から組むときは、製品の `SelectedSteps.From` で文へ写す）。
 
@@ -604,7 +617,7 @@
 - 計画器の入口は `Sync/StepPlanner.cs` の `StepPlanner.Plan(items, capabilities, context)` で、呼ぶのは製品の入口 `SyncPlanner.BuildPlan` の 1 か所だけ。最終の計画を組む：選択（`PlanSelection.PrepareSelection`＝除外の周・作り直しの展開・同期後の状態の差の項目・同期後の事実）→ 組み立て（`SequentialScheduler`）→ 評価（「計画の評価の規則」）→ 暗黙コミットの方言で DB の今の図があるときだけ、前寄せと取り下げの輪 → 前後の名指し（次の節「位置の状態と歩き」）。結果（`StepPlannerResult`）は、文の並びの計画（`SyncPlan`）か文で表せない理由と、最後の周の計画の事実（`Facts`）と、取り下げた項目の並び（`Withdrawn`）。
   - テーブル再構築の方言（`TableRebuildDialects.Requires`）は private の `PlanTableRebuilds` が組む：選択（同じ `PrepareSelection`）→ 組み立て（`TableRebuildScheduler`。「テーブル再構築の合成」）→ 評価。前寄せ・取り下げ・前後の名指しは無く、周は 1 回だけ。計画の入力か DB の今の図が無ければ `InvalidOperationException`。
 - 壊すと：組み立てを変えると、同期スクリプトの文の並び・前寄せ・外し直し・警告が黙って変わる。表から抜けた宣言は一度も流れず、外れていなければならない制約を外さない計画が DB で断られる。入口をほかの所から呼ぶと、製品の計画と別の経路で計画を作る所が増える。
-- ガード：期待の行（`plan-implicit-fk-*`・`plan-arrange-*`・`plan-type-mismatch-one-intermediate-state-incompatible-rebuilds-fk`〔途中の状態の宣言の「どちらか」を「両方」にすると赤〕ほか）・同期計画の総当たりの静的な規則（D9・M1 ほか）と実 DB の総当たり・能力の組の網の関係 N3・N4（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「能力の組の網」）・`SourceRuleTests` の規則 `sync-step-planner-callers`（`src` の全体で、`StepPlanner.Plan` を呼ぶのは `BuildPlan` の 1 か所。自己検査の行 `sync-step-planner-callers-forms`・`sync-step-planner-callers-inactive-branch`）・規則 `sync-scheduling-builds-steps-only`（`Sync/Scheduling/` と `Sync/TableRebuilds/` に、差分の項目・警告の生成と項目の複製が無い。自己検査の行 `sync-scheduling-builds-steps-only-forms`・`sync-scheduling-builds-steps-only-inactive-branch`）・`ParityTests` の行 `sync-rebuild-declarations-table-complete`（`RebuildDeclarations` の宣言の形の `Require*` の宣言と、宣言の表の要素が、ファイルをまたいで多重集合で一致する。読み取りの自己検査の行 `sync-rebuild-declarations-declarations-probe`・`sync-rebuild-declarations-entries-probe`）・規則 `sync-plan-mark-owners`（印の読みは `SelectedSteps` の 2 か所だけ）。mutation 実証済み（宣言を 1 つずつ表から外す・付け直せない制約の判定を止める・明示に外す制約も外し直す・対を付けない・外す文と付け直す文の置き場を入れ替える・種類の順と外部キーの追加の順位を変える）。読みの限界：規則 2 つは型を書かない `new()` を拾わない。
+- ガード：期待の行（`plan-implicit-fk-*`・`plan-arrange-*`・`plan-type-mismatch-one-intermediate-state-incompatible-rebuilds-fk`〔途中の状態の宣言の「どちらか」を「両方」にすると赤〕ほか）・同期計画の総当たりの静的な規則（D9・M1 ほか）と実 DB の総当たり・能力の組の網の関係 N3・N4（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「能力の組の網」）・`SourceRuleTests` の規則 `sync-step-planner-callers`（`src` の全体で、`StepPlanner.Plan` を呼ぶのは `BuildPlan` の 1 か所。自己検査の行 `sync-step-planner-callers-forms`・`sync-step-planner-callers-inactive-branch`）・規則 `sync-scheduling-builds-steps-only`（`Sync/Scheduling/` と `Sync/TableRebuilds/` に、差分の項目・警告の生成と項目の複製が無い。自己検査の行 `sync-scheduling-builds-steps-only-forms`・`sync-scheduling-builds-steps-only-inactive-branch`）・`ParityTests` の行 `sync-rebuild-declarations-table-complete`（`RebuildDeclarations` の宣言の形の `Require*` の宣言と、宣言の表の要素が、ファイルをまたいで多重集合で一致する。読み取りの自己検査の行 `sync-rebuild-declarations-declarations-probe`・`sync-rebuild-declarations-entries-probe`）・規則 `sync-plan-mark-owners`（印の読みは `SelectedSteps` の 2 か所だけ）・`rule:sync-step-planner-callers`・`rule:sync-scheduling-builds-steps-only`・`parity:sync-rebuild-declarations-table-complete`。mutation 実証済み（宣言を 1 つずつ表から外す・付け直せない制約の判定を止める・明示に外す制約も外し直す・対を付けない・外す文と付け直す文の置き場を入れ替える・種類の順と外部キーの追加の順位を変える）。読みの限界：規則 2 つは型を書かない `new()` を拾わない。
 
 ### 位置の状態と歩き
 
@@ -637,7 +650,7 @@
 - 計画の警告の並びは、選択の名指し（選んだ項目を外す規則の取り下げ）→ 評価の規則（表の順）→ 取り下げの名指し → 断られうる文の前後の名指し。前後の名指しは規則の表に入れない別の関数（`RefusableChangeNaming.Constraints`）で、前寄せを当てた後の並びの歩きを受ける（1 回の表の通しに乗らない。「位置の状態と歩き」）。
 - 積むのは `AssessmentRules.Add` の 1 か所。同じ値の警告を重ねるかは警告の種別で決まる：`SetNullOnNotNullColumn`・`ForeignKeyColumnTypeMismatch`・断られうる文の前後の名指しの 2 種別・`UniqueConstraintRebuildKeptForForeignKey` は、どの規則（選んだ項目を外す規則を含む）が積んだものでも同じ値が既に在れば積まない（実行の確認の箇条書きに同じ行を 2 回出さない）。ほかの種別は、規則が返したとおりにそのまま積む。`UniqueConstraintDropMayBreakForeignKey` は規則が外部キーの身元ごとに 1 件だけ返し（同じ外部キーを支えうる一意制約を 2 つ外しても 1 件）、値では重ねない（値で重ねると、Detail が同じ文字列になる別の外部キーの警告が 1 件に畳まれる）。
 - 壊すと：表から抜けた規則は一度も流れず、その警告が黙って消える。規則を呼ぶ所が増えると同じ警告を 2 回積み、積む順が割れる。重ね方を変えると、同じ値の警告が増えるか減る。
-- ガード：`ParityTests` の行 `sync-assessment-rules-table-complete`（規則の形の `Warn*` の宣言〔引数は `PlanAssessment` か基底の `AssessmentFacts`〕と、規則の表の要素が、ファイルをまたいで多重集合で一致する。自己検査の行 `sync-assessment-rules-declarations-probe`・`sync-assessment-rules-entries-probe`）・`SourceRuleTests` の規則 `sync-assessment-rule-callers`（`AssessmentRules.Warn*` への参照は規則の表の初期化子だけ。例外の一覧は空。自己検査の行 `sync-assessment-rule-callers-forms`・`sync-assessment-rule-callers-inactive-branch`）・規則 `sync-assessment-builds-warnings-only`（`Sync/Assessment/` と `Sync/StepPlanner.cs` に、差分の項目の生成と複製が無い。自己検査の行 `sync-assessment-builds-warnings-only-forms`・`sync-assessment-builds-warnings-only-inactive-branch`）・規則 `sync-post-sync-schema-single-source`（評価のフォルダで同期後の事実を求め直すと赤）・期待の行 `plan-warning-order-set-null-add-before-unique-dropped-with-column`（周の直後の SET NULL の警告が、列と一緒に消える一意制約の警告より前）・`plan-warning-unique-drop-may-break-fk-named-once-for-two-dropped-uniques`（同じ外部キーの 2 件目を返さない）・`plan-warning-unique-drop-may-break-fk-delimited-names-with-same-detail-named-per-fk`（Detail が同じ文字列の別の外部キーは 1 件ずつ）・`plan-warning-order-rebuild-dropped-attributes-before-candidate-key-loss`（再構築の 2 つの規則の表の順）・`plan-rebuild-attribute-warns-dropped-column-attributes`・`plan-rebuild-attribute-no-warning-for-create-only`（落ちる属性の規則。種の網は `CREATE TABLE` の原文を持たないので、この 2 つの行だけが守る）。
+- ガード：`ParityTests` の行 `sync-assessment-rules-table-complete`（規則の形の `Warn*` の宣言〔引数は `PlanAssessment` か基底の `AssessmentFacts`〕と、規則の表の要素が、ファイルをまたいで多重集合で一致する。自己検査の行 `sync-assessment-rules-declarations-probe`・`sync-assessment-rules-entries-probe`）・`SourceRuleTests` の規則 `sync-assessment-rule-callers`（`AssessmentRules.Warn*` への参照は規則の表の初期化子だけ。例外の一覧は空。自己検査の行 `sync-assessment-rule-callers-forms`・`sync-assessment-rule-callers-inactive-branch`）・規則 `sync-assessment-builds-warnings-only`（`Sync/Assessment/` と `Sync/StepPlanner.cs` に、差分の項目の生成と複製が無い。自己検査の行 `sync-assessment-builds-warnings-only-forms`・`sync-assessment-builds-warnings-only-inactive-branch`）・規則 `sync-post-sync-schema-single-source`（評価のフォルダで同期後の事実を求め直すと赤）・期待の行 `plan-warning-order-set-null-add-before-unique-dropped-with-column`（周の直後の SET NULL の警告が、列と一緒に消える一意制約の警告より前）・`plan-warning-unique-drop-may-break-fk-named-once-for-two-dropped-uniques`（同じ外部キーの 2 件目を返さない）・`plan-warning-unique-drop-may-break-fk-delimited-names-with-same-detail-named-per-fk`（Detail が同じ文字列の別の外部キーは 1 件ずつ）・`plan-warning-order-rebuild-dropped-attributes-before-candidate-key-loss`（再構築の 2 つの規則の表の順）・`plan-rebuild-attribute-warns-dropped-column-attributes`・`plan-rebuild-attribute-no-warning-for-create-only`（落ちる属性の規則。種の網は `CREATE TABLE` の原文を持たないので、この 2 つの行だけが守る）・`parity:sync-assessment-rules-table-complete`・`rule:sync-assessment-rule-callers`・`rule:sync-assessment-builds-warnings-only`。
 
 ### 構成列の削除と列が残らない表
 
@@ -665,6 +678,7 @@
   - 同期スクリプト：3 つの入口（基底 `SyncScriptBuilderBase`・`OracleSyncScriptBuilder`・`SqliteSyncScriptBuilder`）が `SqlTableShape.Validate(plan)` で、表を作る文（`CreateTableStep`）と再構築の合成後の定義（`plan.Rebuilds`＝SQLite の作るだけの再構築）を見て断る（計画を経ずに組んだ計画への二重の守り）。
 - 図には列の無い表が入り得る（MCP の `add_entity` の直後・GUI で全列を消した表・列を復元できなかった C# リバース・列の行の無い Excel 定義書のシート）。図の側の入口では知らせず、DDL と同期の入口で名指しする。
 - 固定は `DialectDdlTableTests` の行 `ddl-table-without-columns-is-rejected`・`sync-add-table-without-columns-is-excluded-with-warning`（スクリプトの文の面）・`sync-add-table-without-columns-plan-is-rejected`（手で組んだ計画）・期待の行 `plan-add-table-without-columns-is-excluded-with-warning`（計画の面・中立と 5 方言）・実 DB の行 `realdb-add-table-without-columns-is-excluded-and-other-tables-are-created`（5 方言）・`SchemaSyncWarningTextTests`。mutation 実証済み（DDL の判定・計画の除外・スクリプトの入口・除外の位置）。
+- ガード：`Dialect/DdlText`（行 `ddl-table-without-columns-is-rejected`・`sync-add-table-without-columns-*`）。
 
 ### 同じ名前の表と列
 
@@ -695,7 +709,7 @@
   - live の列は取込が主キーの列の印を false にそろえる（5 方言の SchemaImporter）ので、`AllowsNull` と印が同じ値になる。図の列と見分けずに「読まない」と書けるのはこのため。
   - 書き込み（複製の列へ値を写す）の右辺も `AllowsNull` で読む。SQLite の再構築で列の追加の列を主キーから外すときは、外す前に実効の NULL 許容を写す（印のまま外すと、図の主キーの列が再構築の表だけ NULL 許容になる。逐次 DDL の方言の列の追加は NOT NULL で作る）。
   - 例外は理由つきの既知の一覧の 3 か所（図の構造の指紋が印そのものを記録する `SchemaSignature`・主キーでない列の判定の 2 か所）。取込のファイルには読み取りが無い（印を書くだけ）ので除外していない。
-- ガード：`SourceRuleTests` の規則 `column-nullability-copies`（写しの式）と `provider-column-nullability-raw-reads`（印の読み取り。範囲は `src` の `QuickER.Provider` で始まる 6 プロジェクト・自己検査の行 `provider-column-nullability-raw-reads-forms`）。振る舞いは能力の組の網の関係 N1（目標の図の主キーの列に印を立てても、差分・計画の文・警告・外した項目が変わらない。`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「能力の組の網」）と、網の入力が届かない読みの行（期待の行 `plan-set-null-pk-change-and-alter-making-child-not-null-moves-alter-first-key-flagged-nullable`・`plan-set-null-post-sync-nullability-alter-to-key-column-flagged-nullable`〔同期後の NULL 許容。網では Oracle の網の種 2269 だけが捕まえ、種を 500 に減らす変異テストの環境では捕まえない〕・`plan-rebuild-column-changes-of-key-columns-flagged-nullable-stay-not-null`〔SQLite の再構築の列の変更と列の追加の写し。列の追加は網の種 6 つ〔632〜4665〕だけが捕まえる〕・`plan-set-default-on-primary-key-child-flagged-nullable-warns-like-not-null`、`DialectDdlTableTests` の行 `ddl-fk-set-default-on-primary-key-child-flagged-nullable-note`・`ddl-fk-set-null-on-delete-primary-key-child-flagged-nullable-note`）・`DialectDdlTableTests`・同期計画の期待の行・`SchemaDiffServiceTests`。図の列の読みを 1 か所ずつ戻すと、N1 かこれらの行のどれかが赤になる（live の列の読みは値が変わらないので規則だけが捕まえる）。mutation 実証済み。
+- ガード：`SourceRuleTests` の規則 `column-nullability-copies`（写しの式）と `provider-column-nullability-raw-reads`（印の読み取り。範囲は `src` の `QuickER.Provider` で始まる 6 プロジェクト・自己検査の行 `provider-column-nullability-raw-reads-forms`）・`rule:provider-column-nullability-raw-reads`・`Dialect/DdlText`（行 `ddl-fk-*-primary-key-child-flagged-nullable-note`）。振る舞いは能力の組の網の関係 N1（目標の図の主キーの列に印を立てても、差分・計画の文・警告・外した項目が変わらない。`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「能力の組の網」）と、網の入力が届かない読みの行（期待の行 `plan-set-null-pk-change-and-alter-making-child-not-null-moves-alter-first-key-flagged-nullable`・`plan-set-null-post-sync-nullability-alter-to-key-column-flagged-nullable`〔同期後の NULL 許容。網では Oracle の網の種 2269 だけが捕まえ、種を 500 に減らす変異テストの環境では捕まえない〕・`plan-rebuild-column-changes-of-key-columns-flagged-nullable-stay-not-null`〔SQLite の再構築の列の変更と列の追加の写し。列の追加は網の種 6 つ〔632〜4665〕だけが捕まえる〕・`plan-set-default-on-primary-key-child-flagged-nullable-warns-like-not-null`、`DialectDdlTableTests` の行 `ddl-fk-set-default-on-primary-key-child-flagged-nullable-note`・`ddl-fk-set-null-on-delete-primary-key-child-flagged-nullable-note`）・`DialectDdlTableTests`・同期計画の期待の行・`SchemaDiffServiceTests`。図の列の読みを 1 か所ずつ戻すと、N1 かこれらの行のどれかが赤になる（live の列の読みは値が変わらないので規則だけが捕まえる）。mutation 実証済み。
 
 ### 説明の空欄と表せない文字
 
@@ -708,13 +722,14 @@
   - DDL（`DdlGeneratorBase`）は `DescriptionCharacterNote` が生成器の方言の上限（`IdentifierLimit`）で判定して、表の文の前・列の定義行の直前に注記する。
   - 扱いの表でなくケーパビリティに置くのは、DB が保存できない文字の事実で、識別子の入口と同じ宣言を共有するため。
 - 固定は `DialectDdlTableTests`（行 `ddl-description-blank-is-written-as-none`・`sync-other-description-*`・`sync-add-column-mysql-does-not-write-comment`・`ddl-description-supplementary-character-notes*`）・期待の行 `diff-blank-description-*`・`diff-description-stored-form-*`・`plan-description-characters-replaced-*`・`BlankDescriptionTests`（Provider 系に判定の写し〔説明への `string.IsNullOrEmpty`／`IsNullOrWhiteSpace` と `?? string.Empty`〕が無いことの走査）・`DescriptionStoredTextTests`（保存する形の規則）・実 DB の行（5 方言）`realdb-blank-description-ddl-round-trip-no-diff-blank-target`／`realdb-blank-description-ddl-round-trip-no-diff-empty-target`・`realdb-blank-description-sync-removes-descriptions`・`realdb-description-supplementary-ddl-round-trip-no-diff-emoji`／`realdb-description-supplementary-ddl-round-trip-no-diff-bmp`・`realdb-description-supplementary-sync-adding-warns-no-diff-emoji`／`realdb-description-supplementary-sync-adding-warns-no-diff-bmp`。mutation 実証済み。
+- ガード：`Dialect/DdlText`（行 `ddl-description-*`・`sync-other-description-*`）。
 
 ### 参照アクションの畳み込み
 
 - 方言が表せない参照アクションは、比べる前に方言の実効値へ畳む。DDL・同期は注意コメントを出して句を省くので、素で比べると取り込み直すたびに作り直しの差分が出て、既定の追加だけで同じ名前の衝突になる。
 - 宣言は `SyncDialectCapabilities.SupportsOnUpdateAction`／`SupportsSetDefaultAction`（ON DELETE・ON UPDATE の両方に効く）。畳み込みは `EffectiveOnDelete`／`EffectiveOnUpdate` で、外部キーのシグネチャと AlterForeignKey の変更文言の両方が通る。
 - SQL Server は SET DEFAULT を作るのに列の DEFAULT 制約が要るので、`SetDefaultRequiresColumnDefault` で NOT NULL の子の列への SET DEFAULT を `SyncPlanWarningKind.SetDefaultOnNotNullColumn` で名指しする（実行は止めない）。DDL は `ForeignKeyStatementNotes` が注記する。判定は評価の規則 `AssessmentRules.WarnSetDefaultOnNotNullColumns` の 1 か所で、2 つの腕に掛ける：差分の AlterForeignKey を展開した後の選んだ追加と、組み立てが足した外部キーの付け直し（`ImplicitOrigin` の `AddForeignKeyStep`＝列の変更・主キーの変更の外し直し）。どちらの腕も、DB の既定値（取込の `SyncPlanContext.ColumnDefaults`）のある子の列は数えない（DB が受ける）。付け直しの腕が無かったため、DB の SET DEFAULT の外部キーの NULL 許容の子の列を NOT NULL にする同期の付け直しが Msg 1760 で警告なしに断られ、既定値を読まなかったため DEFAULT 制約のある列へも警告していた（3 回目の効果測定の PE3）。ガード：期待の行 `plan-set-default-not-null-child-*`（2 つの腕 × 既定値の有無・実 SQL Server）・`realdb-fk-set-default-on-not-null-with-default-commits-without-warning`・`SyncPlan/ShapeRows`（`TypeChange`=ChildNotNull × `ChildOnDelete`=SetDefault＝台帳の項目 pe3。網の静的な規則 R13）。ガード：期待の行 `plan-set-default-on-not-null-child-warns-only-where-declared`・`plan-alter-foreign-key-to-set-default-on-not-null-child-warns-only-where-declared`・網羅の行（SQL Server の手で書いた行のうち接尾辞 `fk-actions-not-null-child-set-default` の 5 行。実 SQL Server で DB が断るので、警告を外すと表明 1 が赤）・生成器の行の水準 `set-default-not-null-child`（参照アクションを変える方言）。
-  - 子の列の NULL 許容は同期後の値で読む（`PostSyncSchema.AllowsNull`＝選んだ主キーの変更で主キーに入る列は NOT NULL、選んだ列の変更があればその値、DB に在る列は DB の値、DB に無い列は図の値。SET NULL の側と同じ読み方）。図の値で読むと、DB では NOT NULL・図では NULL 許容の列へ、NULL 許容化を選ばずに外部キーだけを足す同期が警告なしに断られ、逆向き（DB では NULL 許容・図では NOT NULL）では当てはまらない警告が出る。DDL の注記（`ForeignKeyStatementNotes`）は図が目標なので、図の値のまま読む。ガード：期待の行 `plan-set-default-on-child-kept-not-null-by-unselected-alter-warns`・`plan-set-default-on-child-kept-nullable-by-unselected-alter-does-not-warn`（網と実 SQL Server）・`plan-set-default-on-primary-key-child-flagged-nullable-warns-like-not-null`（DB に無い表の、図の主キーの列の印）。
+  - 子の列の NULL 許容は同期後の値で読む（`PostSyncSchema.AllowsNull`＝選んだ主キーの変更で主キーに入る列は NOT NULL、選んだ列の変更があればその値、DB に在る列は DB の値、DB に無い列は図の値。SET NULL の側と同じ読み方）。図の値で読むと、DB では NOT NULL・図では NULL 許容の列へ、NULL 許容化を選ばずに外部キーだけを足す同期が警告なしに断られ、逆向き（DB では NULL 許容・図では NOT NULL）では当てはまらない警告が出る。DDL の注記（`ForeignKeyStatementNotes`）は図が目標なので、図の値のまま読む。ガード：期待の行 `plan-set-default-on-child-kept-not-null-by-unselected-alter-warns`・`plan-set-default-on-child-kept-nullable-by-unselected-alter-does-not-warn`（網と実 SQL Server）・`plan-set-default-on-primary-key-child-flagged-nullable-warns-like-not-null`（DB に無い表の、図の主キーの列の印）・`OracleTypeNotationIntegrationTests.UnsupportedReferentialActions_LeaveNoForeignKeyDiff`・期待の行 `realdb-mysql-set-default-is-omitted-and-leaves-no-fk-diff`・`Dialect/DdlText`（行 `ddl-fk-on-delete-set-default-omitted-with-note-oracle`・`ddl-fk-set-default-omitted-with-note-mysql`）。
 - 方言ごとの事実は MySQL・Oracle・SQL Server の CLAUDE.md。固定は期待の行 `diff-fk-unsupported-referential-action-is-folded-*`・`diff-fk-alter-describes-effective-actions-only`・`diff-fk-mysql-folds-only-set-default-*`・`DialectDdlTableTests`（行 `ddl-fk-set-default-*`）・期待の行 `plan-set-default-*`。mutation 実証済み。
 
 ### 計算列と主キーと同じ列集合の一意制約
@@ -740,6 +755,7 @@
   - 既定値は取込の `SchemaImportResult.ColumnDefaults` を同期の画面が `SyncPlanContext.ColumnDefaults` へ渡す（画面と同じ文脈を同期計画の総当たりも使う）。
   - 値が NULL の既定値は告げず `ColumnDefaults` にも入れない（入れると警告が根拠なく出る）。NULL の判定は共有の `SchemaImportWarnings.IsNullDefault`。
 - 固定は期待の行 `plan-default-type-kind-change-warns-only-where-declared`／`plan-default-no-warning-*`・`ImportSyncTests`（行 `sync-dialog-type-kind-change-with-default-warns-from-imported-defaults`）・各方言の `*SyncScriptBuilderTests`・方言ごとの実 DB の行（`realdb-column-type-kind-change-with-default-warns`〔SQL Server〕・`realdb-pg-column-type-kind-change-with-default-warns`・`realdb-oracle-column-type-kind-change-with-default-warns`・`realdb-mysql-column-type-kind-change-incompatible-default-warns-and-fails`）・同期計画の総当たりの汎用の表明 5c（コミットした同期の前後で、選んだ表・列の追加と削除の外の列の既定値の式が変わらない。生成器の水準 `column-default`・`column-default-type-change`＝`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「期待の行と実 DB の段」）。mutation 実証済み。
+- ガード：`MySqlColumnAttributeSyncIntegrationTests`・`PostgreSqlColumnAttributeSyncIntegrationTests`・`Ai/DbImportSync`・`OracleImportFidelityIntegrationTests.Import_EmptyStringAndParenthesizedNullDefaults_AreNotDefaults`。
 
 ### テーブル再構築の合成
 
@@ -780,7 +796,7 @@ SQLite の同期は `SyncPlan.Rebuilds`／`TableRebuildPlan` で表を作り直�
   - `ExcludeUntilStable` の周の中、依存の除外の後に置く（作り直す表を、依存の除外が外す項目を除いた並びで決める。外した列の追加を前提にする項目は次の周の依存の除外が外し、次の周でもう一度全体を試す）。
   - 作り直す表の索引（図に無い）が読む列の削除も外して名指しする（`TableChangeBreaksDependentIndex`・Detail は作り直せなくなる索引の名前）。索引を壊すのは列の削除だけなので、索引だけが原因の表は列の削除の全部（索引が読まない列の削除も含む＝表の単位）を外し、列の追加・型の変更・表の削除は流す（名前の変更は消す側だけが外れる）。外さないと、作り直しの途中で索引を作れずに同期全体が巻き戻る。
   - 方言の判定と守りの無い枝は `src/QuickER.Provider.Sqlite/CLAUDE.md`「計画の段のビュー・トリガー・索引の判定」。
-- 取込の結果から計画の入力を作るのは `SyncPlanContext.FromImport` の 1 か所（同期の画面と同期計画の総当たりが通す）。項目を足したら、ここに足す（呼び出し側ごとに写すと、写し忘れた側だけが黙ってその入力の無い計画を作り、画面とテストで警告・除外が割れる）。ガード：期待の行 `realdb-view-*`・`realdb-trigger-*`・`realdb-index-*`（判定器を写さないと赤）・`realdb-external-*`（作り直しを止める物を写さないと赤）。
+- 取込の結果から計画の入力を作るのは `SyncPlanContext.FromImport` の 1 か所（同期の画面と同期計画の総当たりが通す）。項目を足したら、ここに足す（呼び出し側ごとに写すと、写し忘れた側だけが黙ってその入力の無い計画を作り、画面とテストで警告・除外が割れる）。ガード：期待の行 `realdb-view-*`・`realdb-trigger-*`・`realdb-index-*`（判定器を写さないと赤）・`realdb-external-*`（作り直しを止める物を写さないと赤）・`SqliteSyncScriptBuilderTests`。
 - 再構築の合成で解決できない項目（同じ計画で消える列の一意制約など）は処理済みにせずセクションへ残してスキップのコメントを出す（`TableRebuildSynthesis` の `IsResolvableInRebuild`＝処理済みにすると何も変えずに成功扱いになる）。作り直す理由になる項目（`TableRebuildDialects.IsTriggerKind` の種類）が 1 つも解決できない表は作り直さず、その表の項目は全部セクションに残る（作り直すと、何も変えない再構築が走る）。
 - 固定は `TableRebuildAttributeDetectorTests`・期待の行 `plan-rebuild-*`（`plan-rebuild-alter-column-keeps-live-column-identity`・`plan-rebuild-column-changes-without-alter-pk-keep-live-pk`・`plan-rebuild-dropped-table-is-not-rebuilt`・`plan-rebuild-unresolvable-item-stays-in-section`・`plan-rebuild-no-resolvable-trigger-does-not-rebuild`）・実 SQLite の行 `realdb-rebuild-*`。mutation 実証済み。
 

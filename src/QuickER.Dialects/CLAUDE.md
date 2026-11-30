@@ -7,7 +7,7 @@
 
 - `SyncDialectCapabilities` の全プロパティは `required` で初期化子を持たない。5 方言のプロバイダが全プロパティを明示する。`SchemaDiffService.Compute` の capabilities も必須で、null の経路を持たない。テストは `TestDialectCapabilities.Neutral` が旧既定値を明示で再現する。
 - 既定値を足すと、能力を足したときに書き忘れた方言が旧来の値で黙って動く。
-- ガード：`SyncDialectCapabilitiesNoDefaultsTests`（RequiredMemberAttribute）・`SourceRuleTests` の規則 `sync-capabilities-initializers`（構文木の初期化子）。
+- ガード：`SyncDialectCapabilitiesNoDefaultsTests`（RequiredMemberAttribute）・`SourceRuleTests` の規則 `sync-capabilities-initializers`（構文木の初期化子）・`rule:sync-capabilities-initializers`・`rule:dialect-name-literals`。
 
 ## 方言名の引き当て
 
@@ -54,7 +54,7 @@
 - EF Core の Fluent 構成は、生成モデルの側で分けて `ToTable("表", "スキーマ")` を出す。EF Core の `ToTable(name)` は名前を分けないので、分けずに渡すと EF Core だけが既定のスキーマの `[sales.Orders]` を指す。テンプレートは分けた値を受け取るだけで、分け方の写しを持たない。スキーマの無い表の出力は不変。
 - 生成ランタイムの `EntitySaveMetadata.QuoteTableName` は Dialects を参照できないので写しを持つ。一致は `DialectIdentifierTableTests` の行 `runtime-quote-*` が固定する。分けるだけの `EntitySaveMetadata.SplitTableName`（SQLite の Stream アクセサが `SqliteBlob` へ DB と表を分けて渡す）も同じ写しを通し、2 つ目の写しを作らない。
 - SQLite の外部キーの句（`REFERENCES`）は表名にスキーマを書けないので、親の表名は `SqliteIdentifier.QuoteReferencedTable`（子と親の DB 名をこの分け方で取る）が決める（`src/QuickER.Provider.Sqlite/CLAUDE.md`「スキーマをまたぐ外部キー」）。
-- ガード：`SourceRuleTests` の規則 `schema-qualified-name-dot-splits`（Dialects・Model・Provider*・CodeGen.CSharp の .cs〔.g.cs を除く〕で、第 1 引数が `.` の `Split` / `IndexOf` / `LastIndexOf` / `Contains` を構文木で数え、理由つきの既知の一覧と厳密に一致させる）・`DialectIdentifierTableTests` の行 `split-*`（規則の表）と `runtime-quote-*`（SQL Server・SQLite の生成ランタイムの引用が方言の識別子クラスと同じ値になること。多ドット・空の部分・終端の引用符を含む名前）・`EfCoreSchemaQualifiedTableTests`（生成テキスト・両引数のエスケープ・SQL Server プロバイダの `ToQueryString`）・実 SQL Server の `CrudParitySchemaQualifiedTableRuntimeTests`（EF Core 版と QuickER 版 Repository が同じ `[sales].[orders]` を読み書きする）・`DialectDdlTableTests` の行 `sync-rebuild-schema-qualified-table-stays-in-its-schema`（SQLite の再構築の一時表の CREATE・移送・DROP・RENAME が同じ表を指す）。mutation 実証済み。
+- ガード：`SourceRuleTests` の規則 `schema-qualified-name-dot-splits`（Dialects・Model・Provider*・CodeGen.CSharp の .cs〔.g.cs を除く〕で、第 1 引数が `.` の `Split` / `IndexOf` / `LastIndexOf` / `Contains` を構文木で数え、理由つきの既知の一覧と厳密に一致させる）・`DialectIdentifierTableTests` の行 `split-*`（規則の表）と `runtime-quote-*`（SQL Server・SQLite の生成ランタイムの引用が方言の識別子クラスと同じ値になること。多ドット・空の部分・終端の引用符を含む名前）・`EfCoreSchemaQualifiedTableTests`（生成テキスト・両引数のエスケープ・SQL Server プロバイダの `ToQueryString`）・実 SQL Server の `CrudParitySchemaQualifiedTableRuntimeTests`（EF Core 版と QuickER 版 Repository が同じ `[sales].[orders]` を読み書きする）・`DialectDdlTableTests` の行 `sync-rebuild-schema-qualified-table-stays-in-its-schema`（SQLite の再構築の一時表の CREATE・移送・DROP・RENAME が同じ表を指す）・`rule:schema-qualified-name-dot-splits`・`Dialect/Identifiers`・`Dialect/DdlText`。mutation 実証済み。
 
 ## 双方向同期の補助の物の名前（SyncAuxiliaryNames）
 

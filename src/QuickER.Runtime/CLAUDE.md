@@ -49,7 +49,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
   - 並べ替えない。QuickER 版は渡した順に挿入するので、自己参照の子が先だと外部キーに断られる（EF Core は依存の順に並べ、インメモリは外部キーを検査しない。docs の BulkInsert の契約が「親を先に渡す」と書く）。
 - 正本は `IRepositoryCore.BulkInsertAsync` の XmlDoc。
 - バッチ全体の主キー事前検証は InMemory だけの上乗せ。
-- ガード：`GeneratedRuntimeParityTestsBase`（SqlServer / EF Core）、実装先の一致のシナリオ `bulk-insert-contract`・`bulk-insert-duplicate-rejects-whole-batch`・`bulk-insert-self-reference-parent-first`・`bulk-insert-navigation-without-foreign-key`・`bulk-insert-navigation-other-foreign-key`・`bulk-insert-navigation-rejected-keeps-navigations`（QuickER 版〔SQLite〕・EF Core・インメモリ）。
+- ガード：`GeneratedRuntimeParityTestsBase`（SqlServer / EF Core）、実装先の一致のシナリオ `bulk-insert-contract`・`bulk-insert-duplicate-rejects-whole-batch`・`bulk-insert-self-reference-parent-first`・`bulk-insert-navigation-without-foreign-key`・`bulk-insert-navigation-other-foreign-key`・`bulk-insert-navigation-rejected-keeps-navigations`（QuickER 版〔SQLite〕・EF Core・インメモリ）・`bulk-insert-navigation-*`。
 - SQL Server の `SqlBulkCopyOptions` は `src/QuickER.Runtime.SqlServer/CLAUDE.md`「BulkInsert のオプション」、SQLite のコマンドの使い回しは `src/QuickER.Runtime.Sqlite/CLAUDE.md`「INSERT コマンドの使い回し」。
 
 ## EditModel のロード意味論と検証経路
@@ -265,7 +265,7 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
 - 文字列一致（Contains / StartsWith / EndsWith）の null 引数は、全バックエンドで `ArgumentNullException` にする（`SqlQuery.Where` の共有ガードで fail-fast 統一）。
 - 手書き LINQ の翻訳器はド・モルガン展開しないまま（docs の既知の割り切り）。
 - 方言固有の部分（空・空白の判定、日付部品、固定長の `EndsWith`）は `src/QuickER.Runtime.SqlServer/CLAUDE.md`「式の翻訳（SQL Server）」・`src/QuickER.Runtime.Sqlite/CLAUDE.md`「式の翻訳（SQLite）」。
-- ガード：`TranslatorParity{AdoSqlServer,AdoSqlite,InMemory}RuntimeTests`（期待値は同じ実装先から読み戻した全行へ C# のラムダを当てた結果。「ナビゲーションを使う条件・並び替えは NotSupportedException で断る」を含む）とその述語の表 `TranslatorParityPredicateRows`（値の側が null の `==` / `!=`・列側の `!=`・列どうし・否定の反転と深さ 1〜4・IN / NOT IN の null の要素と空・bool 列の短縮形・NULL 許容の decimal の行）、値オブジェクトの列の IN / null 変数は `BackendParityRuntimeTests`（シナリオ `query-null-comparison-and-ordering`）と `BackendParitySqlServerRuntimeTests`（ケース `value-object-in-null-semantics`・`value-object-in-all-null-elements`）、SQL の断片でしか言えない表明（パラメータの `ColumnName`・IN の null の要素をパラメータにしない数・等値以外の否定を `NOT (...)` で包む形）は `SqlExpressionTranslatorInClauseTests`・`SqlExpressionTranslatorNullComparisonTests`、`SqlExpressionTranslatorFoldingTests`。変換と日付部品の IN は値の束縛の生成の表 `GeneratedRuntime/TranslatorParityBindings`（列の側と値の側の値を変える明示の変換・日付部品 × リスト・配列の水準と、台帳の項目 xt4 の証拠）と、単体の表の台帳の翻訳器の変換の表 `table:TranslatorConversions`（`SqlExpressionTranslatorConversionTests`。変換の種類ごとの SQL・束縛した値・断る例外・式木のコンパイルの回数と、日付部品の IN の形と列名の無い値の束縛の型。行の説明は守る腕。SQL Server の翻訳器をコンテナなしで見る）。mutation 実証済み。
+- ガード：`TranslatorParity{AdoSqlServer,AdoSqlite,InMemory}RuntimeTests`（期待値は同じ実装先から読み戻した全行へ C# のラムダを当てた結果。「ナビゲーションを使う条件・並び替えは NotSupportedException で断る」を含む）とその述語の表 `TranslatorParityPredicateRows`（値の側が null の `==` / `!=`・列側の `!=`・列どうし・否定の反転と深さ 1〜4・IN / NOT IN の null の要素と空・bool 列の短縮形・NULL 許容の decimal の行）、値オブジェクトの列の IN / null 変数は `BackendParityRuntimeTests`（シナリオ `query-null-comparison-and-ordering`）と `BackendParitySqlServerRuntimeTests`（ケース `value-object-in-null-semantics`・`value-object-in-all-null-elements`）、SQL の断片でしか言えない表明（パラメータの `ColumnName`・IN の null の要素をパラメータにしない数・等値以外の否定を `NOT (...)` で包む形）は `SqlExpressionTranslatorInClauseTests`・`SqlExpressionTranslatorNullComparisonTests`、`SqlExpressionTranslatorFoldingTests`・`table:TranslatorParityPredicates`（行 `comparer-*`・`contains-receiver-*`・`vo-*`・`equals-method-*`・`time-out-of-day-equals-method`）。変換と日付部品の IN は値の束縛の生成の表 `GeneratedRuntime/TranslatorParityBindings`（列の側と値の側の値を変える明示の変換・日付部品 × リスト・配列の水準と、台帳の項目 xt4 の証拠）と、単体の表の台帳の翻訳器の変換の表 `table:TranslatorConversions`（`SqlExpressionTranslatorConversionTests`。変換の種類ごとの SQL・束縛した値・断る例外・式木のコンパイルの回数と、日付部品の IN の形と列名の無い値の束縛の型。行の説明は守る腕。SQL Server の翻訳器をコンテナなしで見る）。mutation 実証済み。
 
 ## 識別子の引用（生成ランタイム）
 
@@ -406,7 +406,7 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
   - ガード：`BackendParityRuntimeTests` のシナリオ `n3-same-instance-two-collections-new`・`-update`・`-delete`・`n3-same-instance-twice-in-roots`（5 実装先とも書く前に断り、フックは鳴らない）。mutation 実証済み。
 - 外すと、実装先ごとに保存の結果が割れる（QuickER 版とインメモリはナビゲーションを無視して外部キーで書き、EF Core は fix-up でナビゲーションを採り、同じ行の 2 回の書き込みは後勝ちか追跡の衝突になる）。
 - 乱数の列では食い違うグラフを作らない（どの実装先も断るので、後の列が何も比べなくなる）。
-- ガード：`BackendParityRuntimeTests` のシナリオ `n2-navigation-overrides-foreign-key`・`n2-unchanged-child-foreign-key-differs`・`n2-parent-reference-differs`・`n2-new-children-take-parent-keys`・`n2-hook-assigned-keys-reach-new-children`・`n3-same-row-one-instance-changed`・`n3-same-row-both-instances-changed`、`RemoteSaveResponseClientTests.Save_InconsistentGraph_IsRejectedBeforeSending`。mutation 実証済み。
+- ガード：`BackendParityRuntimeTests` のシナリオ `n2-navigation-overrides-foreign-key`・`n2-unchanged-child-foreign-key-differs`・`n2-parent-reference-differs`・`n2-new-children-take-parent-keys`・`n2-hook-assigned-keys-reach-new-children`・`n3-same-row-one-instance-changed`・`n3-same-row-both-instances-changed`、`RemoteSaveResponseClientTests.Save_InconsistentGraph_IsRejectedBeforeSending`・実装先の一致の `n2-*` / `n3-*`（`n3-unchanged-instance-*` を含む）。mutation 実証済み。
 
 ### AcceptSaved
 
@@ -537,4 +537,4 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
 
 - GuidKey 値オブジェクトの長さ検証は、素通しした MaxLength が駆動する。GuidKey のとき MaxLength を無条件 null 化すると、「長さ検証は VO が担うから Entity へ `[MaxLength]` を出さない」という内部契約が破れ、検証がスタック全体から消える（宣言幅超過が INSERT の切り詰めエラーで初めて露見する）。`_01_ValueObjects.scriban` の既存 emission（`vo.max_length` 駆動）がそのまま効く。
 - 列幅が正の値かつ 36 未満は生成時 Warning（`CodeGen_Warning_GuidKeyColumnShorterThanGuid`）で名指しする（引数なし `Create()` の採番 36 文字が必ず検証例外になるため。生成は続行）。Error にしない：`UseGuidKeyForStringPrimaryKey` は図の全 string PK に効くグローバル指定で、GUID を意図しない短い string PK（コード表等）が混在する図で機能ごと使えなくなる。手動キー供給の運用は正当。
-- ガード：`CodegenCaseTests` の行 `probe-guidkey-create-generates-unique-guid` と生成テスト 3 本。mutation 実証済み。
+- ガード：`CodegenCaseTests` の行 `probe-guidkey-create-generates-unique-guid` と生成テスト 3 本・`table:ValueObjectScenarios`。mutation 実証済み。

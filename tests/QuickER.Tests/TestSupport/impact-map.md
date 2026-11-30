@@ -1003,6 +1003,8 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `parity:changelog-entry-limits-probe-ja` | 正本と写しの照合 |
 | `parity:changelog-entry-limits-probe-en` | 正本と写しの照合 |
 | `parity:changelog-entry-limits-probe-empty-unreleased` | 正本と写しの照合 |
+| `parity:claude-md-index-lines-within-limits` | 正本と写しの照合 |
+| `parity:claude-md-index-limits-probe` | 正本と写しの照合 |
 | `parity:nightly-actions-pinned-like-other-workflows` | 正本と写しの照合 |
 | `parity:nightly-jobs` | 正本と写しの照合 |
 | `parity:nightly-job-test-commands` | 正本と写しの照合 |

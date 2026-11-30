@@ -34,7 +34,7 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
 - 打ち切りより前に捨てるものが 2 つある。捨てるだけのイベントで利用者のドラッグを壊さないため。再読込・確認へ分岐する前に打ち切る順序は変わらない。
   - 内容ハッシュが最終既知ハッシュと一致する変更（既に反映済み）。
   - 処理中の再入（確認ダイアログの入れ子のメッセージループの最中に届いた変更）。保留を立てて戻り、処理の後に `CheckExternalChangeAgainstDisk` で最新のディスクと 1 回だけ照らし合わせる。畳まないと確認ダイアログが 2 枚重なる。
-- ガード：`DocumentFileTests`（行 `drag-*`・再入の行 `ext-reentry-deferred-after-continue` / `ext-reentry-absorbed-by-reload`・反映済みの行 `ext-already-reflected-ignored`）・`DragBehaviorCancelTests`。mutation 実証済み。
+- ガード：`DocumentFileTests`（行 `drag-*`・再入の行 `ext-reentry-deferred-after-continue` / `ext-reentry-absorbed-by-reload`・反映済みの行 `ext-already-reflected-ignored`）・`DragBehaviorCancelTests`・`DocumentFileTests`（行 `ext-*`・`drag-*` と乱数の手の列・不変条件 (3)）・`DocumentFileTests`（不変条件 (6)・行 `layout-open-full-layout-keeps-saved-positions`・`layout-open-partial-layout-appends-missing-tables`・`layout-auto-reload-partial-layout`・`layout-dirty-confirm-reload-full-layout`）。mutation 実証済み。
 
 ## 最終既知ハッシュ
 `SaveToPath`・`Open`・`ReloadFromDisk` の直後の最終既知ハッシュは「書き出した内容／読み込んだ内容そのもの」から採る。ディスクの読み直しで採ってはいけない。
@@ -110,7 +110,7 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
   - 列だけが外れる経路（列の追加の Undo）は `OnEntityColumnsChangedForSelection`。Reset は選択中の列が図のどのテーブルにも無くなったときだけ外す。並べ替え（Move）では外さない。
   - 外さないと、プロパティパネルが追跡の外れた要素を編集し（履歴にも未保存にもならない）、Redo で同じインスタンスが記録のない編集ごと戻る。古い検索結果から選んで削除すると、`EntityQueryRemoval` が Id で取り除くため同じ Id の生きている表の名前付きクエリまで消える。
 - 検索結果の取り除きはフォーカス位置を詰め（`PruneSearchResults`）、Enter は現在の図で結果を取り直してから進む（`RefreshSearchResults`）。`RemoveSelectedEntity` は図に居ない選択に何もせず履歴も積まない（防御の二重化）。
-- ガード：`SelectionInvariantTests`（不変条件を全コマンドの Undo / Redo・検索・置換の後に表明）・実ウィンドウの `PendingEditOnDetachTests`（入力途中の追加の Undo で、外れたテーブルへ確定待ちの入力が書き込まれない）。mutation 実証済み。
+- ガード：`SelectionInvariantTests`（不変条件を全コマンドの Undo / Redo・検索・置換の後に表明）・実ウィンドウの `PendingEditOnDetachTests`（入力途中の追加の Undo で、外れたテーブルへ確定待ちの入力が書き込まれない）・`DiagramEdit/Selection`。mutation 実証済み。
 
 ## Undo の追跡宣言
 ### 全プロパティの宣言
@@ -196,7 +196,7 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
   - Undo / Redo の適用は `ApplyName` で検査を通さない（`ApplyTableName` と同じ理由＝履歴の往復を壊さない）。`DiagramChangeTracker.NameEdited` の振る舞いは変わらない（拒否した書き換えは履歴に積まれない）。
 - 表の複製（`DuplicateEntityCommand`）と貼り付けは共通の入口 `MainViewModel.CreateEntityCopy` を通る。写した一意制約の名前が図の既存の制約名（`ConstraintNames.CollectExisting`）とぶつかるときだけ名前を外す（null）。外した名前は DDL・生成・要約が新しい表名から合成する（ぶつかれば番号つき・上限に収める）。ぶつからない名前（元の表を消した後の貼り付けなど）は保つ。番号つきの明示名のような新しい名前の規則は作らない。Redo は初回のインスタンスを使い回す。
   - 写したまま残すと DDL に同じ制約名が 2 回出て、制約名がスキーマ単位の方言（SQL Server・PostgreSQL・Oracle）で断られる。
-- ガード：`NameIdentityViewModelFuzzTests`（入口 `gui-vm:UniqueConstraintViewModel.Name`・`gui-vm:CreateEntityCopy`＝貼り付けた後の DDL の制約名がすべて違うことも違反として見る）・`UndoOperationTests`（行 `entity-duplicate-twice-drops-colliding-unique-constraint-name`・`entity-paste-twice-drops-colliding-unique-constraint-name`・`entity-duplicate-synthesized-name-taken-gets-number`・`entity-duplicate-long-table-synthesized-name-fits-limit`。どの行でも、操作の前の図の DDL の制約名がすべて違えば、操作・Undo・Redo の後の図もすべて違うことを共通の表明が見る＝補助は `tests/QuickER.Tests/TestSupport/DdlConstraintNames.cs`）。mutation 実証済み。
+- ガード：`NameIdentityViewModelFuzzTests`（入口 `gui-vm:UniqueConstraintViewModel.Name`・`gui-vm:CreateEntityCopy`＝貼り付けた後の DDL の制約名がすべて違うことも違反として見る）・`UndoOperationTests`（行 `entity-duplicate-twice-drops-colliding-unique-constraint-name`・`entity-paste-twice-drops-colliding-unique-constraint-name`・`entity-duplicate-synthesized-name-taken-gets-number`・`entity-duplicate-long-table-synthesized-name-fits-limit`。どの行でも、操作の前の図の DDL の制約名がすべて違えば、操作・Undo・Redo の後の図もすべて違うことを共通の表明が見る＝補助は `tests/QuickER.Tests/TestSupport/DdlConstraintNames.cs`）・`DiagramEdit/UndoOps`。mutation 実証済み。
 
 ## 主キーの順序の GUI
 モデルの規則（実効順・膜の正本）は `src/QuickER.Model/CLAUDE.md`「主キーの実効順」。ここでは GUI の部分だけを置く。

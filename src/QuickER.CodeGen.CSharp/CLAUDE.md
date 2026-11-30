@@ -21,7 +21,7 @@ C# コード生成の生成器の側（オプション・モデルビルダー�
   - 図の型表記をそのまま出さない（生成コードへ利用者の文字列を流さない）
 - テンプレートは Fluent の鎖の `HasColumnName` の直後に出す（`_08_EfCore.scriban`）。DbContext の XmlDoc も「既定の対応で書けない列にだけ宣言する」と書く
 - 実 DB の EF Core の手順（`DialectTypeRealDbRows`）は、マッパーの同じ値を `HasColumnType` で当てたモデルで読み書きする。テンプレートが同じ値を出すことは生成の行が見る（手順と生成物の間を繋ぐ）
-- ガード：`CodegenCaseTests` の行 `model-efcore-column-type-postgresql` / `model-efcore-column-type-postgresql-vo`（PostgreSQL の図の列ごとの構成した列の型と、教えない列は構成なし）/ `model-efcore-column-type-mysql-none`・`DialectTypeTableTests`（マッパーの行の `efcol`）・`PostgreSqlDialectTypeRealDbTests`・`SqlServerDialectTypeRealDbTests`（EF Core の手順）・`CodegenCaseTests` の行 `code-portable-fixture-identical-across-postgresql-mysql-oracle`（可搬図は方言に依らず同じ）。mutation 実証済み（マッパーの値を外すと型の表・生成の行・実 DB が赤、テンプレートの出力を消すと生成の行が赤）
+- ガード：`CodegenCaseTests` の行 `model-efcore-column-type-postgresql` / `model-efcore-column-type-postgresql-vo`（PostgreSQL の図の列ごとの構成した列の型と、教えない列は構成なし）/ `model-efcore-column-type-mysql-none`・`DialectTypeTableTests`（マッパーの行の `efcol`）・`PostgreSqlDialectTypeRealDbTests`・`SqlServerDialectTypeRealDbTests`（EF Core の手順）・`CodegenCaseTests` の行 `code-portable-fixture-identical-across-postgresql-mysql-oracle`（可搬図は方言に依らず同じ）・`CodegenConfig/Cases`・`Dialect/Types`・`GeneratedRuntime/ParityValuesSqlServer`（datetime・smalldatetime の丸めと範囲の外を EF Core 版の 5 つの書く経路で docs の写しと比べる）・`Dsl/PostgreSql`（money の列）・`CodegenConfig/Cases`。mutation 実証済み（マッパーの値を外すと型の表・生成の行・実 DB が赤、テンプレートの出力を消すと生成の行が赤）
 
 ## 生成の単発オプションのケース
 
@@ -75,7 +75,7 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
 - 主キーが計算列の図は生成時エラー。生成時 Info 診断が除外列を名指しする
 - C# リバースは `[ComputedColumn]` で往復する。DBML / Mermaid / Excel は運ばない（DBML / Mermaid は出力時に欠落告知、Excel のマージ取込は一致した列の指定を現在図から引き継ぐ）
 - GUI は `ColumnViewModel` のパススルーのみ（編集 UI なし）。図ファイルは v1 のまま。マルチターゲットの SQLite ミラーへは同期でも値が運ばれない（docs の既知の割り切り）
-- ガード：`CodegenCaseTests` の行 `code-computed-column-*`・`CodegenCaseTests` の行 `model-computed-column-*`・`CodegenCaseTests` の行 `exec-computed-column-*`・`DialectDdlTableTests`（行 `ddl-computed-column-*`・`sync-*-computed-column-*`）・`ComputedColumn{AdoSqlite,AdoSqlServer}RuntimeTests`・5 方言の `*ImportFidelityIntegrationTests`・`DocumentFormatTests`（行 `*-is-computed-*`・`roundtrip-computed-column-flag-preserved`）。mutation 実証済み
+- ガード：`CodegenCaseTests` の行 `code-computed-column-*`・`CodegenCaseTests` の行 `model-computed-column-*`・`CodegenCaseTests` の行 `exec-computed-column-*`・`DialectDdlTableTests`（行 `ddl-computed-column-*`・`sync-*-computed-column-*`）・`ComputedColumn{AdoSqlite,AdoSqlServer}RuntimeTests`・5 方言の `*ImportFidelityIntegrationTests`・`DocumentFormatTests`（行 `*-is-computed-*`・`roundtrip-computed-column-flag-preserved`）・`Dialect/DdlText`。mutation 実証済み
 
 ### DB が値を拒む採番列
 
@@ -143,7 +143,7 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
     - SQL Server の単精度（`real`・`float(1)`〜`float(24)`）と SQLite の図の `REAL`：SQL Server は float、SQLite は REAL アフィニティの倍精度の double。SQLite のマッパーは SQL Server の real と SQLite の REAL を見分けられず、float へ寄せると SQLite だけの図の倍精度の列を壊す。
     - SQLite の綴りで SQL Server の型でないもの（`BLOB`・`BOOLEAN`・`INTEGER`・`DOUBLE`・`DOUBLE PRECISION`・`FLOAT8`）：SQL Server のマッパーは代替の string へ倒し、SQL Server の DDL にも出せない。SQL Server のマッパーに足さない。
 - 壊すと：型を足したときに片方のマッパーだけが知っている名前が増え、その型の列を持つ図のマルチターゲットの生成が `CodeGen_Error_TypeMismatch` で断られる（SQL Server の図で `smalldatetime`・`smallmoney`・`image` の列があると断られていた）。
-- ガード：`DialectTypeTableTests.MultiTargetDialects_MapEveryTypeNameToSameCSharpType`（部品は `tests/QuickER.Tests/Provider/DialectTypeMultiTarget.cs`）。
+- ガード：`DialectTypeTableTests.MultiTargetDialects_MapEveryTypeNameToSameCSharpType`（部品は `tests/QuickER.Tests/Provider/DialectTypeMultiTarget.cs`）・`Dialect/Types`（行 `map-sqlite-smalldatetime-datetime`・`map-sqlite-smallmoney-decimal`・`map-sqlite-image-unbounded-byte-array`）。
   - 名前の集合は手で書かず、`CodeGenerationOptions.SupportedRepositoryDialects` の各方言の型カタログの選択肢（`DataTypes`）と、方言の型の表のその方言の型マッパーの行・解析が通る行の入力から作る。
   - 判定は製品の入口 `DiagramCodeGenerator.Generate` を図の方言ごとに 1 回流し（名前ごとに 1 表）、診断の種類と名指す表・列を resx の書式で取り出す（`DiagnosticMatcher`。診断はコードを持たない）。型の食い違い以外の生成のエラーも赤にする。
   - 診断の文は UI カルチャの言語で出て、書式の引数の並びは言語で違う（英語の型の食い違いは列が先）。表・列は番号 `{n}` の順の `Arguments` で引き（文の中の順の `Items` を位置で読まない）、守りは ja-JP と en-US の両方で流す（結果を覚えない）。日本語の開発機だけで流すと英語の CI でだけ赤になった（2026-11-25）。mutation 実証済み（`Items` を位置で読む・`{n}` の番号を無視して文の中の順にする、のどちらも en-US の行だけが赤）。
@@ -269,7 +269,7 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
     - 名前空間へ出ないので識別子の検証は課さない（`generated-code` も可。「名前空間導出に実際に使われる値だけ検証する」の帰結）
   - `.g.md` は追随しない。置き場の正本は `ApiDocsSubdirectory` だけで、暗黙のフォールバックを作らない
   - 検証は `LayerDirectoryValidator` を共有し、出力モードに依らず効く
-  - 不変条件：サブフォルダの有無で生成テキストはバイト不変（配置だけが変わる）。ガード：`CodegenCaseTests` の行 `relation-code-subdirectory-layered`。mutation 実証済み
+  - 不変条件：サブフォルダの有無で生成テキストはバイト不変（配置だけが変わる）。ガード：`CodegenCaseTests` の行 `relation-code-subdirectory-layered`・`CodegenConfig/Cases` の行 `compile-layered-*`・`CSharpCodeGenerationServiceTests`・`CodeSubdirectoryTests`。mutation 実証済み
 
 ### HTTP クライアントのバケット分離
 
@@ -424,7 +424,7 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
 - 外すと、何も入力していない新しい行が NOT NULL の列の必須チェックを素通りして空の値で保存され、空欄の新しい行どうしが兄弟の重複と報告される（兄弟の検査は null を含む組を飛ばすので、null に読めば自然に消える）
 - `ValidateUniqueAsync` は、NULL を許さない文字列・バイナリの列で入力の無いものも照合から外す（`BuildEditModelValidateUniqueMethod` の未入力の列＝値型に加えて Entity 側の型が `string` / `byte[]`）
   - Entity を初期化子から組むので、外すと初期値の空文字列を保存済みの行と照合する。値オブジェクトの初期化子は null なので要らない
-- ガード：`EditModelBlankInputTests`（InMemoryFixture の `blank_codes`＝文字列の主キー・一意な NOT NULL の文字列・NULL 許容の文字列と、`blank_probes` の NOT NULL の `binary(8)`）・EditModel の表 `EditModelScenarioTests` の em-blank-required の行 `blank-required-new-row-empty-binary`・`BinaryColumnAdoSqliteRuntimeTests.NewEditModel_KeepsEmptyExcludedBlob_AndTwoStepWriteWorks`。mutation 実証済み
+- ガード：`EditModelBlankInputTests`（InMemoryFixture の `blank_codes`＝文字列の主キー・一意な NOT NULL の文字列・NULL 許容の文字列と、`blank_probes` の NOT NULL の `binary(8)`）・EditModel の表 `EditModelScenarioTests` の em-blank-required の行 `blank-required-new-row-empty-binary`・`BinaryColumnAdoSqliteRuntimeTests.NewEditModel_KeepsEmptyExcludedBlob_AndTwoStepWriteWorks`・`table:EditModelScenarios`。mutation 実証済み
 
 ### Mapper の 4 分岐の Value
 

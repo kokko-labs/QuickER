@@ -48,6 +48,7 @@ internal static partial class ParityRows
         [
             .. Docs(),
             .. Changelog(),
+            .. ClaudeMdIndex(),
             .. Workflow(),
             .. Resources(),
             .. CodeGen(),

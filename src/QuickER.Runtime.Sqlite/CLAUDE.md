@@ -29,7 +29,7 @@ SQLite 方言エンジン（QuickER 版 Repository の ADO 実装）の固定コ
   - 同期の開くたびの確認（`SyncLocalTrackingGuard`）は `new ObservedSqlConnectionFactory(inner, new SyncLocalTrackingGuard(tables).OnStateChange)` の形で使う。生成の `AddGeneratedSyncEngine` が、ローカルの接続ファクトリの登録をこの形の包みに置き換える（→ `src/QuickER.Runtime.Sync/CLAUDE.md`「開くたびの確認（SyncLocalTrackingGuard）」「生成と DI」）。
 - 置き場の理由：ドライバの型（`SqliteConnection`）を名指しするコードは SQLite のエンジンの側に置く。同期の固定のエンジンは ADO のドライバに依存せず、パッケージ参照の形の生成コードは ADO のドライバを直接参照しないため。
 - 出す条件は `sync_support || runtime_package_export`（同期を生成する構成か、パッケージ用ソース）。同期を使わない構成の生成物には出ない。
-- ガード：`SyncSupportAdoSqliteTriggerRuntimeTests` が流す `table:SyncTriggerGuard`（行 `busy-timeout-is-set-before-the-check`・`custom-connection-factory-is-wrapped`）、パッケージ参照の形の生成の行 `compile-package-sync-support-*`。
+- ガード：`SyncSupportAdoSqliteTriggerRuntimeTests` が流す `table:SyncTriggerGuard`（行 `busy-timeout-is-set-before-the-check`・`custom-connection-factory-is-wrapped`）、パッケージ参照の形の生成の行 `compile-package-sync-support-*`・`CodegenCaseTests` の行 `relation-runtime-type-set-split-multi-dialect`。
 
 ## ローカルの行を読み書きする口（SqliteLocalRowStore）
 

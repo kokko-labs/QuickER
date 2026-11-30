@@ -44,7 +44,7 @@
 - テーブル名の書き換え：引用の中にも書けない `"` `%` `\` を畳んだとき。素で書けない名前は引用して書く。
 - 主キー列・外部キー列の単一列 UNIQUE（`UniqueConstraintOnKeyColumn`）：キー標識は 1 つで PK > FK > UK。主キー列でも図の制約（名前・DDL の UNIQUE）は戻らない。判定は出力と `KeyMarker` を共有する。ガード：`FormatRoundTripTests`（形の行 `mermaid-unique-on-*`・`dbml-omissions-memo-and-named-query`）。
 - 主キー列の外部キーの印（`ForeignKeyMarkerOnPrimaryKeyColumn`）：キー標識は PK が優先で書けず、取込の列ペアの推論がその列を子に選んだときだけ戻る。ガード：`FormatRoundTripTests`（形の行 `dbml-primary-key-child-column-is-carried`・戻る図は `mermaid-identifying-relationship`）。
-- リレーションの制約名：素で書けない名前は関係行のラベルを引用して書き、取込は引用ラベルを採らない。ガード：`FormatRoundTripTests`（形の行 `mermaid-quoted-constraint-label-*`・`mermaid-plain-constraint-label-*`・`mermaid-plain-constraint-name-not-read-back-*`・`mermaid-unnamed-relationships-not-reported`）。
+- リレーションの制約名：素で書けない名前は関係行のラベルを引用して書き、取込は引用ラベルを採らない。ガード：`FormatRoundTripTests`（形の行 `mermaid-quoted-constraint-label-*`・`mermaid-plain-constraint-label-*`・`mermaid-plain-constraint-name-not-read-back-*`・`mermaid-unnamed-relationships-not-reported`）・`FormatRoundTripTests`（形の行の告知の期待＝`mermaid-quoted-constraint-label-*`・`mermaid-plain-constraint-name-not-read-back-*`・`mermaid-primary-key-order-*`・`mermaid-omissions-*`・`dbml-omissions-*`・`mermaid-unique-on-*`・`dbml-primary-key-child-column-is-carried`・`excel-pairless-relationships` ほか）。
 - 取込の規則で決まる 3 つ（制約名・推論される列ペア・主キー列の外部キーの印）は、出力を `MermaidImporter.Parse` で実際に取り込み直し、書いた順に表・列・リレーションを突き合わせて判定する（取込の規則を出力側へ写さない）。取り込み直しは `DetectOmissions` の 1 回の呼び出しにつき多くとも 1 回（`Lazy` で 3 判定が共有し、要る判定が無ければ取り込まない）。取込が失敗する図は、名前と印は戻らない側・推論されるペアは無い側へ倒す。
 
 ### DBML の欠落（6 種）
@@ -79,7 +79,7 @@
 - Mermaid：列構文が無いので出力は現状維持。取込推論は PK 全列ペア化へ統一。必須のラベルは制約名を運ぶ。
   - 名前の無いリレーションの出力値は `relates`（`MermaidExporter.UnnamedRelationshipLabel`）。
   - 引用つきや複数語・図の中で重複するもの・主キー/一意制約名と重なるものは採らない。採らなかった関係は、既定名が空いていれば名前なし、ふさがっていれば `UniqueForeignKey`。ガード：`FormatRoundTripTests`（形の行 `mermaid-unnamed-relationships-relates`／規則の行 `mermaid-rule-repeated-label-is-not-adopted` ほか `mermaid-rule-*` のラベルの行）。
-- 「名前の無い関係の既定名がふさがっていれば一意化」は `ConstraintNames.NameUnnamedForeignKeys` が正本。Mermaid・DBML・Excel 定義書の 3 取込と C# リバースが共有する。明示された名前は重複していても変えない（PostgreSQL では外部キー名がテーブル単位で一意なため）。ガード：`FormatRoundTripTests`（形の行 `dbml-unnamed-relationships`／規則の行 `dbml-rule-same-pair-twice-without-names-second-gets-unique-name`・`dbml-rule-single-unnamed-ref-stays-unnamed`・`dbml-rule-named-ref*`・`excel-rule-hand-written-empty-names-second-gets-unique-name`／形の行 `excel-unnamed-same-pair`・`excel-single-unnamed`・`excel-named-row-takes-default`）。
+- 「名前の無い関係の既定名がふさがっていれば一意化」は `ConstraintNames.NameUnnamedForeignKeys` が正本。Mermaid・DBML・Excel 定義書の 3 取込と C# リバースが共有する。明示された名前は重複していても変えない（PostgreSQL では外部キー名がテーブル単位で一意なため）。ガード：`FormatRoundTripTests`（形の行 `dbml-unnamed-relationships`／規則の行 `dbml-rule-same-pair-twice-without-names-second-gets-unique-name`・`dbml-rule-single-unnamed-ref-stays-unnamed`・`dbml-rule-named-ref*`・`excel-rule-hand-written-empty-names-second-gets-unique-name`／形の行 `excel-unnamed-same-pair`・`excel-single-unnamed`・`excel-named-row-takes-default`）・`FormatRoundTripTests`（形の行 `dbml-reordered-primary-key`・`dbml-unnamed-relationships`・`mermaid-unnamed-relationships-relates`／規則の行 `dbml-rule-primary-key-*`・`dbml-rule-same-pair-twice-without-names-second-gets-unique-name`・`mermaid-rule-*` のラベルの行）。
 
 ## DBML の取込：テーブルブロック内の行をキーワードだけでブロックと判定しない
 - `records int` / `checks int` / `note varchar` という**列**が実在する。`^(checks|records)\b` や `^note\b` で判定すると、前者はブロックとみなされて**列が無言で消え**、後者は複数行 Note とみなされて**取込全体が失敗**する。
@@ -113,7 +113,7 @@
 - ガード：`FormatRoundTripTests`（形の行 `mermaid-empty-data-type` の DBML・Excel・`mermaid-plain-constraint-name-not-read-back-duplicate` / `mermaid-unnamed-relationships-not-reported` の Excel／規則の行 `excel-rule-identical-relationship-rows-are-both-read`・型のトークン無しを断る `dbml-rule-parse-error-line-number`）。mutation 実証済み。
 
 ## 出力のエスケープ
-- Mermaid / DBML の識別子・ラベルは `ExportTextSanitizer.Sanitize` を通す（`SqlComment.Sanitize` と同じ実装への 1 行委譲）。ガード：`FormatRoundTripTests`（形の行 `injection-names-with-new-line`・`injection-data-type-with-new-line`・`injection-description-with-new-line`・`injection-dbml-description-escape-*`・`dbml-backslash-constraint-names`）。
+- Mermaid / DBML の識別子・ラベルは `ExportTextSanitizer.Sanitize` を通す（`SqlComment.Sanitize` と同じ実装への 1 行委譲）。ガード：`FormatRoundTripTests`（形の行 `injection-names-with-new-line`・`injection-data-type-with-new-line`・`injection-description-with-new-line`・`injection-dbml-description-escape-*`・`dbml-backslash-constraint-names`）・`FormatRoundTripTests`（形の行 `injection-*`・`dbml-backslash-constraint-names`）。
 - DBML のリテラルは `DbmlLiteral.Escape` / `Unescape` の対で扱う。
   - `\` 二重化 → `'` エスケープ。復元は左から 1 パスで行う（逐次 `Replace` にすると、解いた結果がもう一方のエスケープに見えて二重に解ける）。
   - 改行は空白へ畳む。複数行 Note の `'''` ブロックは `DbmlImporter` が行単位解析で非対応のため。
@@ -126,7 +126,7 @@
   - 置いた表は配置前の座標から動く（追記は新しい表）。追記は固定の表を動かさない。
   - 追記は新しい表を固定の群の下か右（占有面積の小さい側）へまとめて置き、固定の群に食い込ませない。
 - 壊すと：同じ図を開くたびに配置が変わる、表が重なって読めない、追記で既存の配置が崩れる。どれもビルドは通る。
-- ガード：`AutoLayoutScenarioTests`。
+- ガード：`AutoLayoutScenarioTests`・`DiagramEdit/Layout`。
   - `Combo_KeepsCommonProperties`：図の形 12（`LayoutShapes`）× 整列の種類 4 の全組に共通の性質を当てる。追記の組は、形ごとに宣言した置き場所（`LayoutShapes.AppendPlacementOf`）と実際の置き場所を照合する（下を選ぶ形と右を選ぶ形の両方を持つ）。
   - `Row_MeetsMetrics`：元のテストの図と閾値の行（交差数・占有面積・軸整列・中心の距離・Margin）。
 - 座標そのものが仕様のもの（格子の並び・旧実装との一致・階層の深さと中央寄せ・追記の近傍・説明込みの高さ・最適化のダイジェスト）は、個別のテスト（`AutoLayoutServiceTests`・`AutoLayoutAppendTests`・`AutoLayoutOptimizationTests`）が持つ。
