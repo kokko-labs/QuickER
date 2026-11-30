@@ -222,6 +222,11 @@ internal static class SyncPlanStaticRules
             NameScopeOverExclusions(dialect, liveEntities, liveRelationships, plan, capabilities)
         );
 
+        // U1（列の変更の文は、選んだ項目が述べた型・NULL 許容と主キーの NOT NULL 化のほかに列を変えない）も、失敗の予言の有無に依らず掛ける
+        warningViolations.AddRange(
+            UnselectedColumnChanges(liveEntities, selected, plan, capabilities)
+        );
+
         if (reason is null)
         {
             return warningViolations.Count == 0
@@ -1871,6 +1876,110 @@ internal static class SyncPlanStaticRules
         }
 
         return schemaA is null || schemaB is null || schemaA == schemaB;
+    }
+
+    /// <summary>U1 の違反の文の頭</summary>
+    public const string U1Prefix = "static U1:";
+
+    /// <summary>
+    /// U1：計画の列の変更の文は、DB の列の型・実効の NULL 許容（<see cref="ColumnNullability.AllowsNull"/>）を、選んだ項目が述べた変更と
+    /// 主キーの変更の NOT NULL 化のほかに変えない
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 実 DB の総当たりの表明 4（取り込み直した DB の列の属性の差＝「type / nullability changed without selection」）を、計画の文と DB 側の図だけで
+    /// DB なしに写したもの。NULL 許容の変更は、次のどちらかのときだけ述べたとみなす：(a) 選んだ列の変更（計画が外した項目を除く）が、DB の列が
+    /// 計算列でなく（DB の計算列の NULL 許容は差分に出さない）、DB の列と項目の列の実効の NULL 許容が違い、文がその値を書く。(b) 選んだ主キーの
+    /// 変更（計画が外した項目を除く）の新しい主キーにその列が入り、文が NOT NULL にする。型の変更は、選んだ列の変更（一部だけ外した項目も含む＝
+    /// NULL 許容化だけを外して型の変更を残す代わりの項目は外した項目の一覧に元の項目を載せる）が DB の列と違う型を述べ、文がその型を書くとき。
+    /// </para>
+    /// <para>
+    /// 判定は製品の項目の列の複製（計算列の型の変更の項目の列）を読まず、選んだ項目が DB の列について述べる差（<see cref="SchemaDiffItem.OldColumn"/>
+    /// が計算列か・図の列の実効の値）と DB 側の図から独立に決める。この規則が無い間は、選んでいない列の属性を変える文は実 DB の表明 4 だけが
+    /// 見ていた：計算列の型の変更の項目の列が図の主キーの印を持ち、MySQL・PostgreSQL の同期スクリプトが選んでいない NOT NULL を書く形
+    /// （夜間 46325350292 の MySQL の実 DB の種 1338）を、網は DB なしに捕まえられなかった。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<string> UnselectedColumnChanges(
+        IReadOnlyList<Entity> liveEntities,
+        IReadOnlyCollection<SchemaDiffItem> selected,
+        SyncPlan plan,
+        SyncDialectCapabilities capabilities
+    )
+    {
+        var excluded = plan.ExcludedItems.ToHashSet(ReferenceEqualityComparer.Instance);
+
+        foreach (
+            var item in plan
+                .Sections.Where(s => s.Kind == SchemaDiffKind.AlterColumn)
+                .SelectMany(s => s.Items)
+                .Where(i => i.ColumnName is not null && i.Column is not null)
+        )
+        {
+            var table = Lower(item.TableName);
+            var live = liveEntities
+                .FirstOrDefault(e => Lower(e.TableName) == table)
+                ?.Columns.FirstOrDefault(c => Lower(c.Name) == Lower(item.ColumnName!));
+
+            if (live is null)
+            {
+                continue;
+            }
+
+            var where = $"{item.TableName}.{item.ColumnName}";
+            var stated = selected
+                .Where(s =>
+                    s.Kind == SchemaDiffKind.AlterColumn
+                    && s.Column is not null
+                    && s.OldColumn is not null
+                    && Lower(s.TableName) == table
+                    && s.ColumnName is not null
+                    && Lower(s.ColumnName) == Lower(item.ColumnName!)
+                )
+                .ToList();
+
+            if (!capabilities.AreSameType(live.DataType, item.Column!.DataType))
+            {
+                var declared = stated.Any(s =>
+                    !capabilities.AreSameType(s.OldColumn!.DataType, s.Column!.DataType)
+                    && capabilities.AreSameType(s.Column.DataType, item.Column.DataType)
+                );
+
+                if (!declared)
+                {
+                    yield return $"{U1Prefix} AlterColumn {where} changes the type without a selected item that states it: {live.DataType} -> {item.Column.DataType}";
+                }
+            }
+
+            var liveNull = ColumnNullability.AllowsNull(live);
+            var stepNull = ColumnNullability.AllowsNull(item.Column);
+
+            if (liveNull == stepNull)
+            {
+                continue;
+            }
+
+            var declaredByAlter = stated.Any(s =>
+                !excluded.Contains(s)
+                && !s.OldColumn!.IsComputed
+                && ColumnNullability.AllowsNull(s.Column!) == stepNull
+            );
+            var declaredByKey =
+                !stepNull
+                && selected.Any(s =>
+                    s.Kind == SchemaDiffKind.AlterPrimaryKey
+                    && !excluded.Contains(s)
+                    && Lower(s.TableName) == table
+                    && s.Entity is not null
+                    && s.Entity.GetPrimaryKeyColumnsInOrder()
+                        .Any(c => Lower(c.Name) == Lower(item.ColumnName!))
+                );
+
+            if (!declaredByAlter && !declaredByKey)
+            {
+                yield return $"{U1Prefix} AlterColumn {where} changes the nullability without a selected item that states it: {(liveNull ? "NULL" : "NOT NULL")} -> {(stepNull ? "NULL" : "NOT NULL")}";
+            }
+        }
     }
 
     /// <summary>W3 の違反の文の頭</summary>

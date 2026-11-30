@@ -1936,7 +1936,10 @@ internal static class SyncPlanFuzzRunner
                         alter is not null
                         // DB の列が計算列なら NULL 許容は運ばない（図だけが計算列なら普通の列の変更＝製品の差分と同じく DB の列で決める）
                         && !alter.OldColumn!.IsComputed
-                        && alter.OldColumn.IsNullable != alter.Column!.IsNullable;
+                        // 実効の値で比べる（図は主キーの列に NULL 許容の印を持てる＝印のまま比べると、主キーへ足した列の NOT NULL 化を
+                        // 述べていないとみなす。静的な規則 U1 と同じ読み方）
+                        && ColumnNullability.AllowsNull(alter.OldColumn)
+                            != ColumnNullability.AllowsNull(alter.Column!);
                     var declaredByKey =
                         pkChange?.Entity!.Columns.Any(c =>
                             c.IsPrimaryKey
