@@ -6,32 +6,41 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
+Highlights of this release:
+
+- The bidirectional sync engine is rebuilt, with a list and discard of unsent changes and a cap on the rows a download brings. DB sync on MySQL, Oracle and SQLite leaves even fewer constraints dropped
+- GitHub Copilot connects through CLI 1.0.113 and later, and you can choose the Copilot Fusion tier
+- Conditions in the QuickER and EF Core repositories now give the C# answer for casts, dates and times, `decimal` and `Equals`, or refuse by name what they cannot translate
+- Opening a crafted SQLite file no longer runs statements hidden in its stored definitions
+- Check "Breaking changes" before upgrading. For bidirectional sync, send every unsent change before you upgrade and run a refresh afterwards
+
 ### Breaking changes
 
 #### Generated code
 
-- **Remote save, insert and update responses now carry row versions only in the column values** — The fields that carried versions alone (such as `RemoteSaveResult.RowVersions`) are gone, and a response without the values, or with a number of values that does not match the rows sent, is refused with an `InvalidOperationException`. Regenerate the remote server and client with the same version of QuickER
-- **The QuickER Repository refuses a cast on the column side of a `Query()` condition that can change the column's value, and wraps a sign-only cast as C# does** — `(short)x.Id == -1`, `(int)x.Amount` on a decimal column, `(ulong)x.Id`, and `(int)x.Count` on a `uint` property compared the column as if there were no cast and now throw a `NotSupportedException` that names the cast, while `(uint)x.Id` now wraps a negative value around. Compare the column without the cast and convert the value side instead
-- **The QuickER Repository refuses `Contains` over a collection that compares with a comparer other than the default one** — A `HashSet` or the keys of a `Dictionary` built with a comparer, and `Contains` given one, were translated as a plain `IN` and now throw a `NotSupportedException` naming the comparer. Every comparer but the default instance is refused, `StringComparer.Ordinal` and the `Comparer<string>.Default` of a `SortedSet<string>` included, so use a collection with the default equality
-- **The QuickER Repository refuses `!` and `<`, `<=`, `>`, `>=` that a value object declares by hand** — A hand-written `operator !` was read as the column's negation (`col = 0`) and a hand-written ordering operator as the generated order whatever they meant, and they now throw a `NotSupportedException` that names the type. Write the condition on the value, such as `!x.IsActive.Value`
+- **Remote save, insert and update responses now carry row versions only in the column values** — A response without the values, or with a count that does not match the rows, is refused with an `InvalidOperationException`. Regenerate the remote server and client with the same version of QuickER
+- **The QuickER Repository refuses a cast on the column side of a `Query()` condition that can change the column's value** — `(short)x.Id == -1` and similar casts throw a `NotSupportedException` naming the cast, and a sign-only cast (`(uint)x.Id`) wraps as in C#. Compare the column without the cast and convert the value side instead
+- **The QuickER Repository refuses `Contains` with a comparer other than the default, and `!`, `<`, `<=`, `>`, `>=` that a value object declares by hand** — They were translated as a plain `IN` or comparison whatever they meant. Use a collection with the default equality, or write the condition on the value, such as `!x.IsActive.Value`
 
 #### Bidirectional sync
 
-- **The bidirectional sync engine is rebuilt, and local changes and sync state are kept differently** — Triggers on the synced tables record the changes, and the state lives in `quicker_sync_state`, `quicker_sync_row` and `quicker_sync_table`. The auxiliary tables of 0.4.0 (`quicker_sync_journal` and the others) are not read, so send every unsent change before you upgrade and rebuild the device with a refresh afterwards
-- **The public sync types are trimmed** — `SyncJournal`, `JournalingRepository`, `SyncSession`, `ISyncTable`, `SyncTableBase`, `SaveHookContextWrites` and others are gone, along with the descriptor members for local SQL (`LocalKeysSql` and others), and `SyncJournalOperation` is now `SyncOperation`. The registration calls such as `AddGeneratedSyncEngine` are unchanged
-- **A download no longer runs the local save hooks** — The server's rows are written to the device without going through the repository, so no hook runs for a row the sync brings down. Do what those rows need after the sync
-- **A table with a schema-qualified name is left out of the sync** — A table whose name contains `.` is a table of another database in SQLite, and the triggers that record changes cannot be put on it. Generation names it in a warning, and fails when no table is left to sync
-- **Registering the local connection factory again after `AddGeneratedSyncEngine` now throws when the engine is built** — The registration replaces the local `ISqlConnectionFactory` with a wrapper that checks the triggers each time a connection opens. Register the connection factory before `AddGeneratedSyncEngine`
-- **A save from an entity that carries no version is no longer reported as a conflict** — An entity created on the device and kept, or built from its key alone, that is saved after a sync brought down another writer's content uploads without a conflict and overwrites that content (0.4.0 reported `DuplicateOnServer`). Read your entities again after a sync before you edit them
-- **A sync is refused with `SyncLocalTableEmptiedException` when a table was emptied outside the sync** — The resume point is no longer derived from the device's rows; it is recorded per table. Rebuild an emptied table with a refresh
+- **The bidirectional sync engine is rebuilt, and local changes and sync state live in new tables** — The auxiliary tables of 0.4.0 (`quicker_sync_journal` and the others) are not read. Send every unsent change before you upgrade, and rebuild the device with a refresh afterwards
+- **The public sync types are trimmed** — `SyncJournal`, `JournalingRepository`, `SyncSession`, `ISyncTable`, `SyncTableBase` and others are gone, and `SyncJournalOperation` is now `SyncOperation`. Rewrite code that uses the removed types (registration such as `AddGeneratedSyncEngine` is unchanged)
+- **A download no longer runs the local save hooks** — Do what the downloaded rows need after the sync
+- **A table with a schema-qualified name is left out of the sync** — Generation names it in a warning, and fails when no table is left to sync. Keep `.` out of the names of tables you sync
+- **Registering the local connection factory again after `AddGeneratedSyncEngine` now throws when the engine is built** — Register the connection factory before `AddGeneratedSyncEngine`
+- **Conflicts for saves from stale entities are reported differently** — A save from an entity read before another writer's content came down is reported as `ModifiedOnServer`, while a save from an entity without a version (created on the device and kept, or built from its key alone) overwrites that content without a conflict. Read your entities again after a sync before you edit them
+- **A sync is refused with `SyncLocalTableEmptiedException` when a table was emptied outside the sync** — Rebuild an emptied table with a refresh
 
 #### DB sync & DDL
 
-- **On PostgreSQL, a foreign key created with the full default name is no longer treated as the same foreign key as the one in the diagram** — In a database created with the DDL of 0.2.0 or earlier, the differences show the foreign key with the name cut at 63 bytes dropped and the one with the shortened name added. Select both and sync once
+- **On PostgreSQL, a foreign key created with the full default name is no longer treated as the same foreign key as the one in the diagram** — In a database created with the DDL of 0.2.0 or earlier, the differences show the foreign key with the cut name dropped and the one with the shortened name added. Select both and sync once
 
 #### DB import & connections
 
-- **A `connections.json` holding a connection profile without the DBMS type is now treated as a corrupt file** — It used to be read as SQL Server. The file is backed up to `connections.json.corrupt` and the list starts empty, so create the connections again
+- **A `connections.json` holding a connection profile without the DBMS type is now treated as a corrupt file** — The file is backed up to `connections.json.corrupt` and the list starts empty. Create the connections again
 
 #### Diagram files
 
@@ -41,23 +50,20 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 #### Bidirectional sync
 
-- **Unsent changes can be listed and discarded row by row** — `SyncEngine.GetPendingChangesAsync` returns the unsent rows, and a row discarded with `DiscardPendingChangesAsync` or `DiscardAllPendingChangesAsync` is put back from the server's row by the next sync or refresh
-- **`DownloadRowLimit` caps the rows one run brings down** — The default is 300,000 rows; a run that goes over it while unsent changes exist applies nothing and is refused with `SyncDownloadTooLargeException`. A large download with no unsent change is committed a chunk at a time
-- **`SyncLocalTracking.WriteUntrackedAsync` runs writes that are not sent by the sync** — Rows written inside its single transaction on the connection you pass are not recorded as unsent
+- **Unsent changes can be listed and discarded row by row** — `SyncEngine.GetPendingChangesAsync` returns the list, and a row discarded with `DiscardPendingChangesAsync` or `DiscardAllPendingChangesAsync` is put back from the server's row by the next sync or refresh
+- **`DownloadRowLimit` caps the rows one run brings down** — The default is 300,000 rows. A run that goes over it while unsent changes exist applies nothing and is refused with `SyncDownloadTooLargeException`
+- **`SyncLocalTracking.WriteUntrackedAsync` runs writes that the sync does not send** — Rows written inside its single transaction on the connection you pass are not recorded as unsent
 
 #### AI chat & mock generation
 
-- **GitHub Copilot models now offer each Copilot Fusion tier** — `fusion:standard`, `fusion:high`, and `fusion:max` replace the `auto` candidate (Fusion Standard). Your Copilot plan decides whether High and Max are available
+- **GitHub Copilot models now offer each Copilot Fusion tier** — `fusion:standard`, `fusion:high`, and `fusion:max` replace the `auto` candidate. Your Copilot plan decides whether High and Max are available
 
 ### Changed
 
 #### Bidirectional sync
 
-- **A download no longer stops a table at an unsent row** — An unsent row keeps the device's content while the rows after it come down, and `SyncResult.Truncations` now lists only the rows that could not be placed because of a foreign key, a unique value, or a row this device created under a key the server does not know yet
-- **Rows whose unique values were swapped or rotated now come down in one sync** — They used to need a refresh, or a sync with a temporary value in between
-- **A refresh now replaces the rows of a table instead of emptying it first** — It removes only the rows the server no longer holds, and a refresh whose fetch fails leaves the device as it was (a large refresh is committed a chunk at a time). `SyncRefreshResult.DiscardedChanges` is the number of rows whose change was actually discarded
-- **During a large refresh or sync, other connections' local writes now wait only briefly** — A 0.4.0 refresh held the local write lock until it finished. A refresh or sync committed a chunk at a time now leaves a gap between chunks, so another connection's write waits for about one chunk (around half a second), at the cost of roughly one to two seconds more for 100,000 rows
-- **A row saved from an entity read before another writer's content came down is reported as `ModifiedOnServer` even after a change from a newer entity was sent** — 0.4.0 uploaded such a row without a conflict
+- **A download no longer stops at unsent rows or at swapped unique values** — An unsent row keeps the device's content while the rows after it come down, and swapped or rotated unique values come down in one sync. `SyncResult.Truncations` lists only the rows that could not be placed
+- **A refresh now replaces the rows of a table instead of emptying it first** — A refresh whose fetch fails leaves the device as it was. A large refresh or sync is committed a chunk at a time, and meanwhile another connection's write waits for about one chunk (around half a second)
 
 #### Generated code
 
@@ -65,99 +71,81 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 #### DB sync & DDL
 
-- **A sync script keeps the other foreign-key rebuilds when one foreign key cannot be re-added** — A sync that fails on a foreign key with mismatched column types now lists the drop and re-add of the other foreign keys after the failing statement, and the confirmation shows the warnings about those re-adds too. The database ends up the same as before
-- **A sync script is refused only for the names it writes** — A table that holds a column or constraint name too long for the dialect, or one containing a line break or control character, no longer stops a sync whose selected changes do not write that name. DDL generation still checks every name in the diagram
+- **A sync script keeps the other foreign-key rebuilds when one foreign key cannot be re-added** — The confirmation shows the warnings about those re-adds too. The database ends up the same as before
+- **A sync script is refused only for the names it writes** — A table with a column or constraint name over the dialect's limit or containing a line break no longer stops a sync whose selected changes do not write that name. DDL generation still checks every name in the diagram
 
 #### AI chat & mock generation
 
-- **The top two OpenAI model candidates are now GPT-6.2** — `gpt-6.2-astra` and `gpt-6.2-sol` replace `gpt-6-astra` and `gpt-6.1-sol`, and the default for the API key connection and Codex is now `gpt-6.2-sol`
+- **The top two OpenAI model candidates are now GPT-6.2** — `gpt-6.2-astra` and `gpt-6.2-sol` take their places, and the default for the API key connection and Codex is now `gpt-6.2-sol`
 
 #### Dependencies
 
-- **The dependencies of the runtime packages and mock projects changed** — they require `Microsoft.Data.SqlClient` 7.1.2, `Microsoft.Data.Sqlite` 10.0.15 and `Microsoft.EntityFrameworkCore.Relational` 10.0.15, and no longer reference `System.Security.Cryptography.Pkcs`. A project that pins an older version needs to raise it
+- **The dependencies of the runtime packages and mock projects changed** — They require `Microsoft.Data.SqlClient` 7.1.2, `Microsoft.Data.Sqlite` 10.0.15 and `Microsoft.EntityFrameworkCore.Relational` 10.0.15, and no longer reference `System.Security.Cryptography.Pkcs`. Raise the versions in a project that pins older ones
 
 ### Fixed
 
 #### AI chat & mock generation
 
-- **GitHub Copilot can connect through GitHub Copilot CLI 1.0.113 and later** — With these CLI versions, the Copilot connection (chat and mock generation) failed at startup with a protocol version mismatch. GitHub Copilot CLI 1.0.113 or later is now required, and with a CLI that QuickER cannot talk to, the message says whether to update the CLI or QuickER.
+- **GitHub Copilot can connect through GitHub Copilot CLI 1.0.113 and later** — With these CLI versions, the connection for chat and mock generation failed at startup. GitHub Copilot CLI 1.0.113 or later is required, so update an older CLI with `copilot update`
 
-#### AI chat & MCP
+#### CLI & MCP
 
-- **The ER diagram tools refuse names and data types that contain line breaks or control characters, and name the relationships whose column pairs `remove_column` clears** — They used to put such a name into the diagram, which DDL and code generation refused only later. `list_queries` and `get_diagram_summary` fold line breaks in the names, types, descriptions and conditions of a hand-edited diagram into spaces.
+- **The ER diagram tools refuse names and data types that contain line breaks or control characters** — They used to put such a name into the diagram, which DDL and code generation refused only later. `remove_column` names the relationships whose column pairs it clears, and `list_queries` and `get_diagram_summary` fold line breaks in names, descriptions and the like into spaces
 
 #### Diagram files
 
-- **An external change to the open diagram file is no longer missed while another program holds the file open without sharing** — since 0.4.0, a backup or antivirus tool that opened the file right after an external save could make QuickER drop the notice of that change
+- **An external change to the open diagram file now arrives while another program holds the file open without sharing** — In 0.4.0, a backup or antivirus tool that opened the file right after an external save could make QuickER drop the notice
 
 #### DB sync & DDL
 
-- **SQLite schema import and diff sync leave out the tables of bidirectional sync** — Selecting everything in a sync could drop the tables whose names start with `quicker_sync_`, losing the unsent changes recorded on the device. `quicker_sync_` is now a reserved prefix: your own tables whose names start with it are no longer imported either
-- **The sync confirmation for dropping a unique constraint that a foreign key relies on now matches its list** — The note said "the unique constraint(s) below" but listed foreign keys; it now introduces the list as foreign keys. A foreign key relying on two dropped unique constraints is listed once, not twice.
-- **On MySQL, a sync that rebuilds two or more unique constraints on columns a foreign key references now warns and re-adds foreign keys to match the plan after one rebuild is called off** — The sync confirmation kept warnings decided before the rebuild was called off, and foreign keys to re-add were placed after new foreign keys.
-- **Repeated syncs to Oracle in one process no longer hit the open cursor limit (ORA-01000) partway through a script** — Oracle import, connection tests, and sync no longer use the ODP.NET statement cache. The cache could hold cursors up to just under the limit, and a script stopped partway through its DDL stayed partly applied.
-- **On Oracle, the sync confirmation now names the constraints dropped around a new unique constraint that existing rows with NULL can refuse** — A unique constraint that includes one whose columns all allow NULL can fail with ORA-02299. The foreign keys dropped around it were left dropped without being named.
-- **On MySQL and Oracle, a sync no longer moves a column change that the database accepts with the foreign key in place to the front of the script** — MySQL accepts lengthening a column while its length prefix stays the same size, and Oracle accepts raising a decimal's precision, among others. The change the database refuses now runs first, so the database stays unchanged.
-- **On SQL Server, making the referencing column of a `SET DEFAULT` foreign key `NOT NULL` now warns that re-adding the foreign key can fail** — Without a DEFAULT constraint on the column the re-add is refused with error 1760. A referencing column that has a DEFAULT constraint is no longer named, because the database accepts the foreign key.
-- **On Oracle, adding a unique constraint named like one that a new primary key replaces is no longer left out of the sync** — The replaced unique constraint was counted as staying, so the addition was named as needing a drop you had not selected.
-- **A sync no longer leaves out an added unique constraint, foreign key or table because a constraint of the same name exists in another schema** — Name collisions are now checked only within the table's schema. On PostgreSQL, schemas whose quoted names differ only in letter case count as the same schema.
-- **A primary key change that adds a computed column is now left out and named where the database refuses it: on SQL Server for a computed column that allows NULL, and on MySQL for any** — The statement making the column `NOT NULL` failed without a warning, and on MySQL the primary key was left dropped. On Oracle, a row with NULL in the computed column can refuse the new key, so the constraints dropped around it are named.
-- **On MySQL and PostgreSQL, changing the type of a computed column no longer makes it `NOT NULL` when the diagram adds it to the primary key and the primary key change is not selected** — The script wrote `NOT NULL` for the column although the selected change did not state it. The column now keeps the database's NULL setting.
-- **On MySQL and Oracle, a recreated foreign key that changes its referenced table or column pairs now runs after the other foreign-key re-adds and is named in the sync confirmation** — When existing rows lack a value in the new parent, its re-add is refused, and the re-adds placed after it never ran, leaving those foreign keys dropped. A recreation that changes only referential actions runs before it.
-- **On MySQL and Oracle, the sync confirmation now names the foreign keys dropped around dropping a column of a table with computed columns** — The database refuses to drop a column a computed column reads, which left the foreign keys dropped before it removed without being named.
-- **On SQLite, a change that breaks a view only in combination with another table's change is no longer left out because of an unrelated broken view** — Each table's changes are now checked against what the whole plan breaks.
-- **On SQLite, columns can now be added to tables with an upsert on a collated key or with views and triggers reading columns renamed on import** — Add-only syncs were tested as table rebuilds, so views and triggers they would not break caused the new column to be left out. Indexes of tables whose columns use collations or functions registered outside the database are now checked too, and rebuilds or column drops they would break are named and left out.
-- **On SQLite, dropping a parent table is no longer left out when a trigger writes to its child table** — The plan's check kept foreign keys enforced, so the child's foreign key that the rebuild removes made the trigger look broken.
-- **On SQLite, a column added to a table the sync does not rebuild is no longer left out because of a trigger** — The plan's check tested the table as rebuilt when its imported content was discarded or when the only change that would rebuild it was itself left out, such as a foreign key to an unselected table.
-- **The sync confirmation no longer merges warnings for different child tables** — Dropping a parent of two SQLite tables whose imported content was discarded names both tables. A dropped unique constraint lists the foreign keys at risk one by one as `child table.name`, even two whose names contain dots and read the same.
-- **On MySQL and Oracle, a recreated foreign key whose column names contain `>` or `,` is no longer ordered as if it were re-added unchanged** — Its column pairs are compared by their names in full, so it runs after the foreign keys re-added as they were.
-- **SQLite sync no longer confuses indexes or tables whose names differ only in non-ASCII letter case** — It merged the indexes `ix_Ä` and `ix_ä` broken by a column drop and named only one, and an index of the discarded twin table blocked rebuilding the imported one.
-- **On SQLite, dropping one of two unnamed unique constraints that differ only in column order no longer drops the other too** — The two were treated as the same constraint.
-- **On SQLite, a column declared `INTEGER PRIMARY KEY DESC` is no longer taken for a rowid alias** — A sync that rebuilt the table turned its NULL keys into generated numbers and committed. Such a sync now stops before copying the rows and rolls back.
+- **SQLite import and diff sync leave out the tables of bidirectional sync** — Selecting everything in a sync could drop the tables whose names start with `quicker_sync_`, losing the unsent changes. `quicker_sync_` is now a reserved prefix, and your own tables whose names start with it are not imported either
+- **The warning lists in the sync confirmation are fixed** — The note for dropping a unique constraint a foreign key relies on now matches its list, and warnings for different child tables or foreign keys are no longer merged into one line
+- **On MySQL, a sync that rebuilds two or more unique constraints on columns a foreign key references now warns and re-adds foreign keys to match the plan after one rebuild is called off** — Warnings decided before the rebuild was called off stayed, and foreign keys to re-add were placed after new foreign keys
+- **Repeated syncs to Oracle in one process no longer hit the open cursor limit (ORA-01000)** — A script could stop partway through its DDL and stay partly applied
+- **On MySQL and Oracle, the sync confirmation now names the constraints dropped around statements that existing rows can refuse** — Adding a unique constraint over rows with NULL (Oracle), a primary key change over a computed column with NULL rows (Oracle), and dropping a column of a table with computed columns left constraints dropped without being named
+- **On MySQL and Oracle, a sync no longer moves a column change that the database accepts with the foreign key in place to the front of the script** — The change the database refuses runs first, so a failure leaves the database unchanged
+- **On SQL Server, making the referencing column of a `SET DEFAULT` foreign key `NOT NULL` now warns that the re-add can fail** — Without a DEFAULT constraint on the column, the re-add is refused with error 1760
+- **A sync no longer leaves out additions because of name collisions with constraints that do not stay or that live in another schema** — This hit a unique constraint that a new primary key replaces (Oracle) and a constraint of the same name in another schema
+- **A primary key change that adds a computed column is now left out and named on dialects whose database refuses it** — This covers a computed column that allows NULL on SQL Server and any computed column on MySQL. The change was refused without a warning, and on MySQL the primary key was left dropped
+- **On MySQL and PostgreSQL, a sync that only changes the type of a computed column the diagram adds to the primary key no longer makes it `NOT NULL`** — The script wrote `NOT NULL` even when the primary key change was not selected
+- **On MySQL and Oracle, a recreated foreign key that changes its referenced table or column pairs now runs after the other foreign-key re-adds and is named in the sync confirmation** — When existing rows refused it, the re-adds after it never ran and those foreign keys stayed dropped. A recreation whose column names contain `>` or `,` is ordered the same way
+- **On SQLite, a sync no longer leaves out changes because of views and triggers they would not break** — Changes that break a view only with another table's change, column additions, and dropping a parent whose child a trigger writes were left out. Rebuilds that would break an index using a collation or function registered outside the database are named and left out
+- **SQLite sync no longer confuses indexes or tables whose names differ only in non-ASCII letter case, or unnamed unique constraints that differ only in column order** — Dropping one of the unique constraints dropped both, and only one of the broken indexes was named
+- **On SQLite, a column declared `INTEGER PRIMARY KEY DESC` is no longer taken for a rowid alias** — A sync that rebuilt the table turned its NULL keys into generated numbers and committed
 
 #### Generated code
 
-- **The blob uploads of the generated HTTP client now follow the HttpClient's `DefaultRequestVersion` and `DefaultVersionPolicy`** — until now, `Write{Column}Async` and the two-way sync's blob uploads went out as HTTP/1.1 even when the HttpClient was set to HTTP/2. Nothing changes unless HTTP/2 is configured.
-- **The EF Core Repository now stores the same values as the QuickER Repository in SQL Server `datetime` and `smalldatetime` columns** — The generated DbContext configures their column types, so `smalldatetime` rounds up from 29.999 seconds, and a `datetime` value that rounds outside the type's range is refused instead of being stored as 23:59:59.997.
-- **Diagrams with SQL Server `smalldatetime`, `smallmoney`, or `image` columns can now be generated as a multi-target build with SQLite** — SQLite treats them the same as `datetime`, `money`, and `blob`. In a SQLite diagram, these columns now become `DateTime`, `decimal`, and `byte[]` properties instead of `string`.
-- **Conditions on SQL Server `datetime` and `smalldatetime` columns now answer as C# does in both repositories** — A value the column cannot hold is compared without being rounded to the column's precision. On the EF Core Repository, a date constant written directly in hand-written LINQ is now rounded to the column's precision instead of failing.
-- **Generating bidirectional sync now names a table whose descriptor collides with a fixed member of `GeneratedSyncTables`** — A table named `all` or `alls` made the generated code fail to compile, and a table named after a member of `object` (such as `to_string`) made it warn, while generation reported nothing. Rename the table.
-- **On SQL Server, the QuickER Repository now compares a date part such as `x.At.Value.Date` with a `DateTime` as C# does** — The value was sent as the legacy `datetime`, which rounds to 1/300 second and cannot hold a date before 1753, so the condition could match the wrong rows or fail. It is now sent as `datetime2`.
-- **The QuickER Repository now applies a cast written on the value side of a `Query()` condition** — In `x.Qty == (int)ratio` the cast was dropped and the fraction was compared, so the condition could match the wrong rows, and a `char` value compared with an integer column is now compared as the number C# reads it as.
-- **The QuickER Repository now translates `Contains` on a list whose item is a date part** — `days.Contains(x.At.Value.Date)` and its negation threw a `NotSupportedException`.
-- **On PostgreSQL, the EF Core Repository now compares a `DateTimeKind.Utc` value passed in a variable with a `date` or `timestamp` column as C# does** — The comparison threw `ArgumentException`, because Npgsql does not send a Utc value as a `timestamp`. The value is now sent with the same ticks and no kind, while a Utc value written to a `timestamp` column is still refused.
-- **On PostgreSQL, the EF Core Repository no longer drops the time of day from an `IN` list compared with a `date` column** — `dates.Contains(x.Day)` sent the list as `date[]`, so a value with a time of day matched the row of its day. Such a list is now sent as an array of timestamps, as a single value is.
-- **On SQLite, the EF Core Repository now rewrites an equality or `IN` between an integer column and `decimal` values built with a lambda** — With values such as `prices.Select(p => p).ToList()`, the condition compared text and matched no row. The PostgreSQL rewrite of an `IN` over value objects whose list holds `null` now applies to such values too.
-- **The EF Core Repository can now save two or more new rows of one type whose keys a Before save hook assigns** — The rows were tracked before the hook ran, so their unset keys collided and the graph save threw `InvalidOperationException`. A new row is now tracked after its Before hook.
-- **On SQL Server, the QuickER Repository now finds a row of a `varbinary(n)` column by a longer value whose excess is only `0x00` bytes** — The column stores such a value cut to `n` bytes, but the condition compared it uncut, so it matched no row.
-- **The QuickER Repository now translates a negated substring match between two columns** — `!x.Name.Contains(x.Other)` threw a `NotSupportedException`, while the match without `!` was translated.
-- **The QuickER Repository now treats `Equals(object)` with a value of another type as C# does** — `x.Id.Equals(10L)` on an `int` column compared the numbers and matched the row holding 10. It now matches no row, and its negation matches every row.
-- **The QuickER Repository now translates `.Value` of a nullable `bool` column as a bare condition and as an ordering key** — `x.IsShipped != null && x.IsShipped.Value` and `OrderBy(x => x.IsShipped!.Value)` threw a `NotSupportedException`.
-- **On SQL Server, the QuickER Repository now sorts a query with `Include` by a `float` or `real` column as numbers** — The ordering bound to the column's text in the JSON the query reads, so `OrderBy(x => x.Ratio)` put 10 before 9.
-- **The QuickER Repository now compares value-object columns with `<`, `<=`, `>`, and `>=` in the order the value object defines** — The operators treat `null` as the smallest value, but the condition dropped the rows whose column is `NULL`, and a comparison with `null` or under `!` matched the wrong rows.
-- **The QuickER Repository now translates `col.Equals(value)` with a value of the column's own type as `==`** — On SQL Server a `time` value outside a day no longer throws, on SQLite an integer column and a `decimal` value are compared as numbers, a negation keeps the `NULL` rows, and a date part such as `x.At.Value.Date.Equals(day)` no longer throws a `NotSupportedException`.
-- **The QuickER Repository now skips elements of another type in `Contains` over a list of `object`** — On an `int` column, `new object[] { 10L }.Contains((object)x.Id)` matched the row holding 10, where C# matches no row. `x.Id.Equals((long)x.Id)` between a column and itself now matches no row as well.
-- **On SQL Server, the QuickER Repository's `BulkInsertAsync` now writes a column whose name starts with `[`** — SqlBulkCopy read such a name as quoted and dropped its first and last characters, so the bulk insert failed.
-- **On SQLite, the EF Core Repository no longer throws on `Contains` over a value-type collection compared with an integer column** — With an `ImmutableArray<decimal?>`, the rewrite of integer and `decimal` equality threw `ArgumentException`.
-- **The EF Core Repository no longer gives a reused context a disposed connection after a save that takes the alternate key of a deleted row** — With a context configured by `UseSqlServer()` and a connection string set at run time, the next use of that context failed.
-- **The EF Core Repository now writes an alternate key whose `DateTimeOffset` value changes only its offset** — The two values are the same instant, so the change counted as none and the save reported success without writing it.
-- **A graph save that reaches one unchanged instance through two paths that both delete it or write changed rows below it is now refused on every backend** — The QuickER Repository failed on the primary key, while the EF Core Repository wrote the row once and fired its After hook once per path.
-- **Remote services now carry a `DateTime` value as the same time whatever the time zones of the client and the server** — A `DateTimeKind.Local` value was read in the server's time zone, so a server in another time zone stored a shifted time, and a value at either end of the calendar was refused with 400. The value is now written without an offset and read back with the same ticks as `DateTimeKind.Unspecified`.
-- **On SQLite, the QuickER Repository now compares an integer column with a `decimal` value as C# does** — Fractions and values outside the `long` range were compared after rounding to REAL, so `(decimal)x.Id != -9223372036854775809m` dropped the row holding `long.MinValue`, and values near integers above 2^53 matched the neighboring row. Integers that fit the column type are now sent as integers, and other values are folded to the C# answer.
-- **The EF Core repositories no longer fail to bulk insert rows whose navigations are arrays or read-only collections, or to save through a context whose connection string was set at run time** — Bulk insert emptied the navigation collections in place, and a save that takes a deleted row's alternate key restored the configured connection string over the one set with `SetConnectionString`.
+- **The blob uploads of the generated HTTP client now follow the HttpClient's HTTP version settings** — Even with the HttpClient set to HTTP/2, `Write{Column}Async` and the bidirectional sync's blob uploads went out as HTTP/1.1
+- **Saving to and conditions on SQL Server `datetime` and `smalldatetime` columns now match C# in both the QuickER and EF Core repositories** — The EF Core Repository stores the same values as the QuickER Repository and refuses a `datetime` value that rounds outside the range. Conditions compare a value the column cannot hold without rounding it to the column's precision
+- **Diagrams with SQL Server `smalldatetime`, `smallmoney`, or `image` columns can now be generated as a multi-target build with SQLite** — In a SQLite diagram, these columns now become `DateTime`, `decimal`, and `byte[]` properties instead of `string`
+- **Generating bidirectional sync now names a table that collides with a fixed member of `GeneratedSyncTables`** — The generated code for a table named `all` or `alls` failed to compile. Rename the table
+- **Conditions on a date part such as `x.At.Value.Date` are fixed in the QuickER Repository** — On SQL Server the value was rounded to 1/300 second, so the condition matched the wrong rows or failed. `Contains` on a list of date parts is now translated too
+- **The QuickER Repository now applies a cast written on the value side of a `Query()` condition** — `x.Qty == (int)ratio` compared the fraction and could match the wrong rows
+- **On PostgreSQL, the EF Core Repository now handles dates and times compared with `date` and `timestamp` columns correctly** — Comparing a `DateTimeKind.Utc` value passed in a variable threw `ArgumentException`, and an `IN` list compared with a `date` column dropped the time of day
+- **On SQLite, the EF Core Repository now compares an integer column with `decimal` values correctly in equality and `IN`, also for values built with a lambda and for value-type collections** — The condition matched no row or threw `ArgumentException`. The same holds for an `IN` over value objects whose list holds `null` on PostgreSQL
+- **The EF Core Repository can now save two or more new rows of one type whose keys a Before save hook assigns** — Their unset keys collided, and the graph save threw `InvalidOperationException`
+- **On SQL Server, the QuickER Repository now finds a row of a `varbinary(n)` column by a longer value whose excess is only `0x00` bytes** — The condition matched no row
+- **The QuickER Repository now translates a negated substring match between columns, `.Value` of a nullable `bool`, and `col.Equals(value)` with a value of the column's type** — Each threw a `NotSupportedException` or gave an answer different from `==`
+- **The QuickER Repository now answers `Equals(object)` with a value of another type and `Contains` over a list of `object` as C# does** — `x.Id.Equals(10L)` on an `int` column matched the row holding 10
+- **On SQL Server, the QuickER Repository now sorts a query with `Include` by a `float` or `real` column as numbers** — `OrderBy(x => x.Ratio)` put 10 before 9
+- **The QuickER Repository now compares value-object columns with `<`, `<=`, `>`, and `>=` in the order the value object defines** — The condition dropped the rows whose column is `NULL`, and a comparison with `null` or under `!` matched the wrong rows
+- **On SQL Server, the QuickER Repository's `BulkInsertAsync` now writes a column whose name starts with `[`** — The bulk insert failed
+- **The EF Core Repository no longer fails saves that write alternate keys, or bulk inserts** — Reusing a context whose connection string was set at run time, an alternate key whose `DateTimeOffset` changes only its offset, and bulk inserting rows with array or read-only navigations failed or reported success without writing
+- **A graph save that reaches one unchanged instance through two paths that both delete it or have changes below it is now refused on every backend** — The QuickER Repository failed on the primary key, while the EF Core Repository fired the After hook once per path
+- **Remote services now carry a `DateTime` value as the same time whatever the time zones of the client and the server** — A server in another time zone stored a shifted time, and a value at either end of the calendar was refused with 400
+- **On SQLite, the QuickER Repository now compares an integer column with a `decimal` value as C# does** — Fractions and values outside the `long` range were rounded to REAL before the comparison and matched the wrong rows
 
 #### Bidirectional sync
 
-- **A table without a version column whose primary key is `datetime2` or `date` no longer skips rows on the server** — The key was sent as SQL Server's legacy `datetime`, which rounds to 1/300 second and cannot hold a date before 1753, so a page boundary could skip a row or the sync could fail.
-- **A sync no longer stops when the server changes a unique value that a local row refers to through a foreign key the engine does not know** — The download holds that parent row back and reports it in `Truncations`, and the parent comes down once the local row stops referring to the old value. Until then the parent keeps its old content.
-- **A write failure is no longer lost when looking up why the server refused it times out** — The run used to end as if it had been cancelled. It now throws an `AggregateException` holding the write failure and the timeout.
-- **Even when a cancellation it did not ask for fails a write, the upload now checks why the server refused it and, when that explains it, reports a conflict and goes on** — A timeout of the HttpClient used to end the whole run as cancelled. When the per-open check cannot understand a value it reads, it now closes the connection and reports an `InvalidOperationException`.
+- **A table without a version column whose primary key is `datetime2` or `date` no longer skips rows on the server** — A page boundary could skip a row, or a key before 1753 could make the sync fail
+- **A sync no longer stops when the server changes a unique value that a local row refers to through a foreign key the engine does not know** — The download holds that parent row back and names it in `Truncations`, and brings it down once the local row stops referring to the old value
+- **An upload no longer loses a write failure to a cancellation from a timeout** — When the write, or the lookup of why the server refused it, failed with a cancellation such as an HttpClient timeout, the whole run ended as cancelled. It now reports a conflict when the lookup explains the refusal, and throws an `AggregateException` when the lookup fails
 
 ### Security
 
 #### DB import & connections
 
-- **Opening a crafted SQLite file no longer runs statements hidden after its stored definitions** — A statement appended to an index, trigger or view definition (such as an `ATTACH` writing another file) ran on QuickER's connection during sync in 0.1.0 to 0.4.0, and during import and the trigger check in 0.4.0. Such definitions are now skipped and named in the import warnings, their tables are not rebuilt, and QuickER's SQLite connections refuse `ATTACH`.
+- **Opening a crafted SQLite file no longer runs statements hidden after its stored definitions** — A statement appended to a definition (such as an `ATTACH`) ran on QuickER's connection during sync in 0.1.0 to 0.4.0, and during import too in 0.4.0. Such definitions are now skipped and named in the import warnings, and QuickER's SQLite connections refuse `ATTACH`
 
 ## [0.4.0] - 2026-11-16
 
@@ -965,7 +953,8 @@ Distributed as a GUI (Setup.exe and Portable zip, in a full self-contained chann
 
 The repository is mixed-license: the core is MIT, while the AI features, the code generation, the CLI, and the MCP tool-execution host (8 projects) are PolyForm Noncommercial 1.0.0 plus additional grants — currently free for everyone including commercial use, with commercial use of the basic code generation granted permanently. The terms are in [LICENSE-NC.md](LICENSE-NC.md); [LICENSING.md](LICENSING.md) explains them in plain language.
 
-[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.5.0
 [0.4.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.4.0
 [0.3.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.3.0
 [0.2.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.2.0
