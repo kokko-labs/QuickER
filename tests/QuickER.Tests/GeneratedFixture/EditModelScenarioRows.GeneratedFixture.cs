@@ -43,6 +43,10 @@ internal static class EditModelScenarioRows
     internal static ScenarioTable<EditModelRemovedSkipCase> Siblings =>
         new(EngineIds.GeneratedRuntime, SiblingRows());
 
+    /// <summary>em-sibling-comparer：値オブジェクトの列の比較子の差し替え（EditModel の上書き）</summary>
+    internal static ScenarioTable<EditModelProfileComparerCase> SiblingComparers =>
+        new(EngineIds.GeneratedRuntime, SiblingComparerRows());
+
     /// <summary>em-format で回すカルチャ（既定書式の癖が割れるもの・空文字＝インバリアント）と Id に付ける名前</summary>
     private static readonly (string Name, string IdSuffix)[] Cultures =
     [
@@ -459,6 +463,53 @@ internal static class EditModelScenarioRows
                 null,
                 "削除行は重複検証でも変換エラーでも同じく除外される（非対称の解消・変換エラー）",
                 new([(1, 7, "bio-a"), (2, 8, "bio-b")], "not-a-number")
+            ),
+        ];
+
+    // ===== em-sibling-comparer =====
+
+    /// <summary>大文字小文字を無視して文字列を比べる比較子（既製の ForStrings。値オブジェクトは中身の文字列で比べる）</summary>
+    private static readonly IEqualityComparer<object?> IgnoreCase =
+        EditModelUniquenessValueComparer.ForStrings(StringComparer.OrdinalIgnoreCase);
+
+    // customer_profiles の制約は UQ_customer_profiles_customer_id（CustomerIdValue）と
+    // UQ_customer_profiles_customer_id_bio（CustomerIdValue＋BioValue）。Bio の欄に重複が付くのは複合制約だけなので、
+    // Bio のエラーの件数で複合制約の判定を見る（同じ customer_id は単一列の制約で毎回重複になる）
+    private static IEnumerable<ScenarioRow<EditModelProfileComparerCase>> SiblingComparerRows() =>
+        [
+            new(
+                "sibling-comparer-value-object-default-case-only-difference",
+                null,
+                "比較子を差し替えなければ、文字列の値オブジェクトの大文字小文字だけが違う値は複合制約の重複にならない",
+                new([(1, 7, "Bio"), (2, 7, "bio")], null, [0, 0])
+            ),
+            // ForStrings は値オブジェクトを中身の文字列へ開いて比べ、文字列でない値オブジェクト（CustomerIdValue）は
+            // 構造の等価のまま比べる
+            new(
+                "sibling-comparer-value-object-for-strings-unwraps",
+                null,
+                "ForStrings（大文字小文字を無視）は文字列の値オブジェクトを中身で比べ、複合制約の重複が両行の Bio に付く",
+                new([(1, 7, "Bio"), (2, 7, "bio")], static (_, _) => IgnoreCase, [1, 1])
+            ),
+            new(
+                "sibling-comparer-value-object-per-member",
+                null,
+                "上書きが複合制約の Bio の列にだけ返した比較子で、大文字小文字だけが違う Bio が重複になる",
+                new(
+                    [(1, 7, "Bio"), (2, 7, "bio")],
+                    static (constraint, memberIndex) =>
+                        constraint.ConstraintName == "UQ_customer_profiles_customer_id_bio"
+                        && memberIndex == 1
+                            ? IgnoreCase
+                            : null,
+                    [1, 1]
+                )
+            ),
+            new(
+                "sibling-comparer-value-object-composite-other-member-differs",
+                null,
+                "比較子の下で Bio が一致しても、customer_id が違えば複合制約の重複にならない",
+                new([(1, 7, "Bio"), (2, 8, "bio")], static (_, _) => IgnoreCase, [0, 0])
             ),
         ];
 }

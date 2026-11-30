@@ -97,6 +97,15 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
   - `OnValidate` が登録したカスタムエラーはフック側の持ち物で、生成コードは触らない。
   - ガード：`EditModelLifecycleTests`・`EditModelUniquenessTests` 系（Lifecycle / Uniqueness / RemovedValidation / RoundTrip / BinaryVo 往復）。
 
+### コレクション内の重複の比較子
+
+- コレクション内の重複（`EditModelUniquenessValidator.ValidateCleared`）の比べ方は、全体の既定 `EditModelUniquenessValidator.ValueComparer`（null＝序数の構造の等価）と、EditModel の `protected virtual GetUniquenessValueComparer(constraint, memberIndex)`（既定は全体の既定を返す・生成は上書きしない＝利用者の partial で上書きする）で決める。比較子は削除対象でない先頭の要素から読む（制約と同じ）。
+  - 組の比較子（`UniquenessKeyComparer`）は、列ごとに同じ比較子で `Equals` と `GetHashCode` を求める。片方だけを比較子にすると、比較子の下で等しい値（`ABC` と `abc`）が別のハッシュの組に入って重複を見逃すか、構造の等価で等しい値を比較子が断る。
+  - どの列も比較子を持たない制約は、状態を持たない共有の構造の比較子を使う（既定の挙動とハッシュは変わらない）。
+  - 既製の `EditModelUniquenessValueComparer.ForStrings` は、文字列と値オブジェクトの中身の文字列を渡した比較子で比べ（`Equals` と `GetHashCode` とも）、それ以外の値は構造の等価のまま比べる。
+  - 比較子はこのチェックだけに効く。インメモリの `CheckUniquenessAsync` と保存の一意制約は序数のまま（docs に明記）。照合順序と完全には一致しない（SQL Server の末尾の空白など）ことも docs に書く。
+  - ガード：`table:EditModelScenarios`（QueryFixture の em-sibling の行 `sibling-comparer-default-case-only-difference-not-duplicate`・`sibling-comparer-global-ignore-case-registers-on-both`・`sibling-comparer-global-null-member-not-duplicate`・`sibling-comparer-global-removed-element-excluded`・`sibling-comparer-global-composite-all-members-match`・`sibling-comparer-global-composite-one-member-differs`・`sibling-comparer-global-restored-returns-default`・`sibling-comparer-per-model-member-ignore-case`・`sibling-comparer-per-model-overrides-global`。全体の既定を変える行があるので、そのテストのクラスは並列に走らない `ProcessWideSettingTestCollection` に入れる。GeneratedFixture の em-sibling-comparer の行 `sibling-comparer-value-object-default-case-only-difference`・`sibling-comparer-value-object-for-strings-unwraps`・`sibling-comparer-value-object-per-member`・`sibling-comparer-value-object-composite-other-member-differs`＝上書きはインスタンスごとなので並列のまま）。
+
 ### 生成 ValidateUniqueAsync
 
 - 生成 `ValidateUniqueAsync` は EditModel の全列を Entity へ写し、値を運べない列を `uncheckedPropertyNames` で渡す（共有ボディの 4 引数の多重定義が、その列を名指しする違反を捨てる）。
@@ -213,6 +222,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
   - シムの `IRepository<,>` は Core だけでなく、シムの `IRemoteRepository<,>` も継承する。リモート面へ足した既定実装が全機能面の参照からも見える（この 2 本目の継承辺が層の要）。
 - 実装側は独立 5 枝（`SqlServerRepository` / `SqliteRepository` / `EfCoreRepository` / `InMemoryRepository` / `HttpRemoteRepository`。共通の親を持たない）。用途は per-entity partial の手書き実装が使う `protected` 共有ヘルパの置き場。コンストラクタ引数を正確に転送し、省略可能引数の既定値も写して手動 new の書き味を不変に保つ（VO シムと同じ「空ボディ原則の例外」）。
 - インターフェイスを持つ拡張面は Repository 契約と VO マーカーだけ。前者は利用側のアクセス経路がそもそもインターフェイスだから、後者は開ジェネリックの共通ルート `ValueObjectBase<TSelf, TValue>` を非ジェネリック 1 型で束ねる必要があるから。Entity / EditModel / Mapper は具象クラスで持つ単一実装で、対応するインターフェイスは設けない。
+- 型ごとの具象クラス（Entity・EditModel・値オブジェクト・Mapper・Repository の実装・HTTP のクライアント）は sealed にする（拡張は継承でなく partial と拡張面で行う。生成の Entity・EditModel が宣言する protected は override だけなので、sealed でも CS0628 にならない）。`QuickErDbContext` だけは sealed にしない（DbContext は継承して構成を足す・テストのダブルを作るのが EF Core の普通の使い方。テスト 2 本が継承している）。ガード：`CodegenCaseTests` の行 `code-extension-shim-inline-surfaces-and-per-type-clauses`・`code-extension-shim-split-surfaces-with-per-type-files`・`code-extension-shim-package-mode-surfaces-without-fixed-infra`・`code-extension-shim-layered-surfaces-in-layer-files`（Entity・EditModel・値オブジェクトの修飾子）・`code-extension-shim-inline-repository-and-mapper-surfaces`・`code-extension-shim-package-mode-repository-and-mapper-surfaces`（`QuickErDbContext` は `public partial`）。
 - ガード：`CodegenCaseTests` の行 `code-extension-shim-*`（emit 先と per-型宣言句を、インライン / 分割 / パッケージ / 層別 / マルチ方言で、宣言のシンボルとコンパイルで固定）、`ExtensionShimAcceptanceTests`・`ExtensionShimBinaryAcceptanceTests`・`ExtensionShimRepositoryAcceptanceTests`（実フィクスチャ上で partial 拡張が全 Entity・全 VO・全系統・全リポジトリ・全 Mapper へ届く。Repository は InMemory フィクスチャ＝DB 不要で、既定実装がデコレータ越しに転送されることも実測）。
 - `Column` 判定のガード：`ExtensionShimAcceptanceTests` の 2 本（シム追加プロパティは列でない／`[Column]` 付き手書きプロパティは列になる）。
 
@@ -496,15 +506,16 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
 
 - 値オブジェクトの `Create` / `TryCreate` / `Validate` の本体は `ValueObjectBaseCore<TSelf, TValue>` に 1 回だけ置く。各型は `New`＋`ValidateCore` の明示的実装と partial フック宣言（`OnValidate`・`GetDefinedInstance` / `ConvertCustomInput`・`ConvertAbsentInput` のブリッジ込み）だけを持つ。基底クラスから継承した静的メソッドが `static abstract` インターフェイスメンバを満たすことに依存する。
 - この構造のため、`Create` をリフレクションで名前解決する箇所（`SqlValueObjectActivator.ResolveFactory`・materializer の `ResolveValueObjectReader`＝SqlServer / Sqlite の 2 エンジンに展開）は `BindingFlags.FlattenHierarchy` 必須。外してもビルドは通るが、基底宣言の静的メンバが見えなくなり、`Wrap` は生値を素通しし、高速経路は静かに `SetColumnValue` フォールバックへ落ちる。
+- `IValueObject<TSelf, TValue>.New` は検証済みの値だけを受け、直接呼ばない（XmlDoc と docs に明記）。直接呼ぶと検証も `[DeclaredInstance]` の引き当ても通らない（`table:ValueObjectScenarios` の行 `new-direct-declared-outside-set-is-built`・`new-direct-declared-value-is-another-instance` が今の挙動を固定する）。`[EditorBrowsable(EditorBrowsableState.Never)]` はメタデータ参照越しの補完にだけ効くので、パッケージ参照モードでだけ隠れる。
 - ガード：`HandwrittenValueObjectTests`（A-1 の 4 ケース）。mutation 実証済み。
 
 ### 検証規則
 
-- 検証規則の本体は Runtime の共有ルールクラス 4 つに 1 回だけ置く：`ValueObjectRules`（必須チェック。bool 返しで後続規則を打ち切る）、`ValueObjectStringRules`（MaxLength・半角英数＋許可記号・メール実用検証）、`ValueObjectNumberRules`（整数桁数・範囲）、`ValueObjectDecimalRules`（precision / scale・Pow10 テーブル比較）。
+- 検証規則の本体は Runtime の共有ルールクラス 4 つに 1 回だけ置く：`ValueObjectRules`（必須チェック。bool 返しで後続規則を打ち切る）、`ValueObjectStringRules`（MaxLength・半角英数＋許可記号〔記号なしの多重定義も〕・ASCII の印字可能な文字・正規表現の全体の一致・メール実用検証）、`ValueObjectNumberRules`（整数桁数・範囲）、`ValueObjectDecimalRules`（precision / scale・Pow10 テーブル比較）。
   - per-VO の `ValidateCore` は、共有ヘルパ呼び出し（定数は引数渡し＝総称ディクショナリ参照を増やさない）＋ `OnValidate` の定型のみ。
   - 文言フック 5 種（`Customize{MaxLength,Scale,Precision,ValueRequired}ErrorMessage`＋`CustomizeDisplayName`）は代替の拡張点を新設せず廃止した。文言の正本は `ValueObjectValidationMessages`（全エントリの第 1 引数が displayName。既定文面には埋め込まない。差し替え側が分岐・埋め込みに使う材料として渡す）。
   - 型ごとの文言・表示名は `displayName == XxxValue.DisplayName` 比較 / `GeneratedDisplayNames.Resolve` の `nameof(Entity.Prop)` 比較で行う（型・プロパティが消えるとビルドエラーになるのでコンパイル安全）。
-- 拡張点の一般基準は「他の手段で実現不能な生成パイプラインへの挿入のみ。ただし上位基準は利用者の使いやすさ」。意味系フック（`OnValidate` / `GetDefinedInstance` / `ConvertCustomInput`）は存続する。汎用検証ヘルパ 4 種（桁数・範囲・半角英数・メール〔'@' 1 つ・前後非空・空白なしの実用最小で、RFC 完全検証は意図的にしない〕）は、利用者の `OnValidate` から呼ぶ public API。
+- 拡張点の一般基準は「他の手段で実現不能な生成パイプラインへの挿入のみ。ただし上位基準は利用者の使いやすさ」。意味系フック（`OnValidate` / `GetDefinedInstance` / `ConvertCustomInput`）は存続する。汎用検証ヘルパ（桁数・範囲・半角英数・ASCII の印字可能な文字・正規表現の全体の一致〔最初の一致が値の先頭から末尾まで届くこと。アンカーの無いパターンの選択は最初の一致で断る＝XmlDoc と docs に明記〕・メール〔'@' 1 つ・前後非空・空白なしの実用最小で、RFC 完全検証は意図的にしない〕）は、利用者の `OnValidate` から呼ぶ public API。
 - 成功経路の割り当てゼロ（`ref List<string>?` 素通し）は共有後も維持する（割り当て実測テストが固定）。
 
 ### 生値変換の型独自入力

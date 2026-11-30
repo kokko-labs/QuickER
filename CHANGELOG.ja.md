@@ -6,6 +6,19 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 ## [Unreleased]
 
+### Breaking changes
+
+#### 生成コード
+
+- **生成する Entity と EditModel のクラスを `sealed` にしました** — 継承していたコードはコンパイルできません。足したメンバーは生成された型の `partial` クラス（すべての型に足すなら `EntityBase` / `EditModelBase<TSelf>`）へ移し、そこで宣言した `protected` のメンバーは `private` にしてください
+
+### Added
+
+#### 生成コード
+
+- **値オブジェクトの文字列の規則を 3 つ足しました** — `ValidateAsciiVisible`（ASCII の印字可能な文字だけ）・`ValidatePattern`（`Regex` が値の全体に一致する）・記号を許さない `ValidateAsciiAlphanumeric` です。`IValueObject` の `New` は直接呼ばないと明記し、パッケージ参照では IntelliSense に出しません
+- **EditModel のコレクション内の重複チェックの比べ方を変えられるようにしました** — `EditModelUniquenessValidator.ValueComparer` を設定するか、`GetUniquenessValueComparer` を上書きして制約と列ごとに選べます。`EditModelUniquenessValueComparer.ForStrings` は値オブジェクトを含む文字列を渡した比較子で比べます（既定は序数のまま）
+
 ## [0.5.0] - 2026-11-30
 
 このリリースの要点:

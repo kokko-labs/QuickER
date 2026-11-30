@@ -191,11 +191,11 @@ internal static partial class CodegenCases
                 [
                     Using(AllFiles, "System.ComponentModel.DataAnnotations"),
                     Using(AllFiles, "System.ComponentModel.DataAnnotations.Schema"),
-                    Type("CustomerEntity", kind: "class", modifiers: "public partial"),
+                    Type("CustomerEntity", kind: "class", modifiers: "public sealed partial"),
                     Type(
                         "CustomerEditModel",
                         kind: "class",
-                        modifiers: "public partial",
+                        modifiers: "public sealed partial",
                         baseType: "EditModelBase<CustomerEditModel>"
                     ),
                     Type("EditModelBaseCore", kind: "class", modifiers: "public abstract"),
@@ -238,12 +238,12 @@ internal static partial class CodegenCases
                     Type(
                         "AirconditionerCategoryEntity",
                         kind: "class",
-                        modifiers: "public partial"
+                        modifiers: "public sealed partial"
                     ),
                     Type(
                         "AirconditionerCategoryEditModel",
                         kind: "class",
-                        modifiers: "public partial"
+                        modifiers: "public sealed partial"
                     ),
                     Type(
                         "AirconditionerCategoryMapper",
@@ -313,7 +313,7 @@ internal static partial class CodegenCases
                 },
                 code:
                 [
-                    Type("ItemEntity", kind: "class", modifiers: "public partial"),
+                    Type("ItemEntity", kind: "class", modifiers: "public sealed partial"),
                     NoType("ItemEditModel"),
                     NoType("ItemMapper"),
                 ]
@@ -330,8 +330,8 @@ internal static partial class CodegenCases
                 },
                 code:
                 [
-                    Type("Items1Entity", kind: "class", modifiers: "public partial"),
-                    Type("Items1100Entity", kind: "class", modifiers: "public partial"),
+                    Type("Items1Entity", kind: "class", modifiers: "public sealed partial"),
+                    Type("Items1100Entity", kind: "class", modifiers: "public sealed partial"),
                 ]
             ),
             TextRow(
@@ -745,7 +745,7 @@ internal static partial class CodegenCases
                         "CustomerEntity",
                         file: "Entities.g.cs",
                         kind: "class",
-                        modifiers: "public partial"
+                        modifiers: "public sealed partial"
                     ),
                     Type("EntityBaseCore", file: "Entities.g.cs", count: 0),
                     Using("Entities.g.cs", "Sample.Domain.Runtime"),
@@ -2188,7 +2188,7 @@ internal static partial class CodegenCases
                     Type(
                         "CustomerEntity",
                         kind: "class",
-                        modifiers: "public partial",
+                        modifiers: "public sealed partial",
                         baseType: "EntityBase"
                     ),
                     Type("EntityBaseCore", kind: "class", modifiers: "public abstract"),
@@ -2606,7 +2606,7 @@ internal static partial class CodegenCases
                     Type(
                         "AirconditionerCategoryEntity",
                         kind: "class",
-                        modifiers: "public partial"
+                        modifiers: "public sealed partial"
                     ),
                     Member(
                         "AirconditionerCategoryEntity",
@@ -4414,7 +4414,7 @@ internal static partial class CodegenCases
                 repositories,
                 code:
                 [
-                    Type("Table200Entity", kind: "class", modifiers: "public partial"),
+                    Type("Table200Entity", kind: "class", modifiers: "public sealed partial"),
                     Type("Table200Repository", kind: "class", modifiers: "public sealed partial"),
                     Text_RepositoryConstructor("Table200Repository"),
                 ]

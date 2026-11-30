@@ -46,6 +46,14 @@ internal static partial class ValueObjectScenarioRows
                 },
                 "returns false errors(1)=[*]"
             ),
+            // New を型引数経由で直接呼ぶと検証を通らない＝集合の外の値でも作られる（Create は上の行で断る）。
+            // New の XmlDoc が「直接呼ばない」と書く理由の固定
+            Exact(
+                "new-direct-declared-outside-set-is-built",
+                "[宣言済み] New を型引数経由で直接呼ぶと検証を通らず、集合の外の値 5 のインスタンスが作られる",
+                () => NewViaTypeParameter<MeasureStatus, int>(5),
+                "MeasureStatus(5)"
+            ),
             // 属性なしの便宜定数（Legacy=99）は集合に入らない＝99 も拒否される
             Like(
                 "trycreate-declared-unmarked-constant-rejected",
@@ -191,6 +199,14 @@ internal static partial class ValueObjectScenarioRows
                 "[宣言済み] 属性付きフィールドが全生成経路で定義済みインスタンスとして返る（Wrap）",
                 () => SqlValueObjectActivator.Wrap(9, typeof(MeasureStatus)),
                 () => MeasureStatus.Completed
+            ),
+            // New を型引数経由で直接呼ぶと宣言インスタンスの引き当てを通らない＝同じ値でも別の参照になる。
+            // 対照は上の declared-create-returns-declared-instance（Create は同じ参照を返す）
+            NotSameAs(
+                "new-direct-declared-value-is-another-instance",
+                "[宣言済み] New を型引数経由で直接呼ぶと、宣言済みの値 1 でも宣言インスタンスと別の参照になる",
+                () => NewViaTypeParameter<MeasureStatus, int>(1),
+                () => MeasureStatus.Preparing
             ),
             // ===== フックと属性の併用（引き当てはフック優先） =====
             SameAs(

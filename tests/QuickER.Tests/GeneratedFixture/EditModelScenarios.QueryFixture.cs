@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using AwesomeAssertions;
 using Xunit;
 
@@ -9,10 +11,18 @@ namespace QuickER.Tests.GeneratedQueryFixture;
 /// 決まった形のシナリオの表で確かめる（実 DB を使わない・CI 常時実行）。
 /// </summary>
 /// <remarks>
-/// 表は 2 つ＝em-sibling（コレクション内の重複の検出と、行と列ごとのエラーの件数）・
+/// <para>
+/// 表は 2 つ＝em-sibling（コレクション内の重複の検出と、行と列ごとのエラーの件数。比較子を差し替えた行を含む）・
 /// em-db-error（確定値の編集で DB 照合の重複エラーが取り下げられる）。
 /// 手順のシナリオは <see cref="EditModelUniquenessTests"/> に残している。
+/// </para>
+/// <para>
+/// em-sibling の行には、プロセス全体の比較子（<c>EditModelUniquenessValidator.ValueComparer</c>）を変えて戻す行がある。
+/// 変えている間に同じフィクスチャの EditModel を検証するほかのテストが走ると結果が変わるので、このクラスは
+/// 並列に走らないコレクションに入れる。
+/// </para>
 /// </remarks>
+[Collection(TestSupport.ProcessWideSettingTestCollection.Name)]
 public sealed class EditModelScenarioTests
 {
     /// <summary>em-sibling の行の Id</summary>
@@ -47,7 +57,35 @@ public sealed class EditModelScenarioTests
             collection[removedIndex].MarkRemoved();
         }
 
-        collection.Validate().Should().Be(input.ExpectedValid);
+        if (input.Comparer?.PerModel is { } select)
+        {
+            // 比較子は削除対象でない先頭の要素から読まれる（制約と同じ）ので、全要素に同じ選び方を持たせる
+            foreach (var order in collection)
+            {
+                order.UniquenessComparerSelector = select;
+            }
+        }
+
+        var original = EditModelUniquenessValidator.ValueComparer;
+
+        try
+        {
+            if (input.Comparer?.Global is { } global)
+            {
+                EditModelUniquenessValidator.ValueComparer = global;
+
+                if (input.Comparer.RestoreBeforeValidate)
+                {
+                    EditModelUniquenessValidator.ValueComparer = original;
+                }
+            }
+
+            collection.Validate().Should().Be(input.ExpectedValid);
+        }
+        finally
+        {
+            EditModelUniquenessValidator.ValueComparer = original;
+        }
 
         foreach (var expected in input.ExpectedErrors)
         {
@@ -107,12 +145,73 @@ internal sealed record EditModelErrorCount(int Index, string Property, int Count
 /// <param name="RemovedIndex">Validate の前に削除マークする行。null はしない</param>
 /// <param name="ExpectedValid">コレクションの Validate の戻り値</param>
 /// <param name="ExpectedErrors">行と列ごとのエラーの件数</param>
+/// <param name="Comparer">比較子の差し替え。null は差し替えない（既定の構造の等価）</param>
 internal sealed record EditModelSiblingCase(
     EditModelOrderSpec[] Orders,
     int? RemovedIndex,
     bool ExpectedValid,
-    EditModelErrorCount[] ExpectedErrors
+    EditModelErrorCount[] ExpectedErrors,
+    EditModelSiblingComparer? Comparer = null
 );
+
+/// <summary>em-sibling の行の比較子の差し替え</summary>
+/// <param name="Global">プロセス全体の比較子（<c>EditModelUniquenessValidator.ValueComparer</c>）。null は変えない</param>
+/// <param name="PerModel">EditModel の上書き（<c>GetUniquenessValueComparer</c>）が返す比較子の選び方。null は上書きしない</param>
+/// <param name="RestoreBeforeValidate">全体の比較子を設定した後、検証の前に元へ戻すか（戻すと元の挙動になることを見る）</param>
+internal sealed record EditModelSiblingComparer(
+    IEqualityComparer<object?>? Global = null,
+    Func<EditModelUniquenessConstraint, int, IEqualityComparer<object?>?>? PerModel = null,
+    bool RestoreBeforeValidate = false
+);
+
+/// <summary>
+/// decimal（decimal の値オブジェクトは中身）を整数部で比べ、それ以外の値を構造の等価で比べる比較子（複数列の制約で、全列が比較子の下で一致したときだけ
+/// 重複になることを見るためのテスト用）。
+/// </summary>
+internal sealed class IntegralPartDecimalComparer : IEqualityComparer<object?>
+{
+    /// <summary>共有のインスタンス</summary>
+    public static readonly IntegralPartDecimalComparer Instance = new();
+
+    /// <inheritdoc />
+    public new bool Equals(object? x, object? y) =>
+        Underlying(x) is decimal left && Underlying(y) is decimal right
+            ? decimal.Truncate(left) == decimal.Truncate(right)
+            : StructuralComparisons.StructuralEqualityComparer.Equals(x, y);
+
+    /// <inheritdoc />
+    public int GetHashCode(object? obj) =>
+        Underlying(obj) is decimal value
+            ? decimal.Truncate(value).GetHashCode()
+            : StructuralComparisons.StructuralEqualityComparer.GetHashCode(obj!);
+
+    /// <summary>値オブジェクトなら中身、それ以外はそのままの値</summary>
+    private static object? Underlying(object? value) =>
+        value is IValueObjectCore valueObject ? valueObject.UnderlyingValue : value;
+}
+
+/// <summary>
+/// <see cref="OrderEditModel"/> の比較子の上書き（テスト用）。選び方を持たない既定では基底（全体の比較子）へ任せるので、
+/// ほかのテストの振る舞いは変わらない。
+/// </summary>
+public sealed partial class OrderEditModel
+{
+    /// <summary>上書きが返す比較子の選び方（null は基底へ任せる）</summary>
+    internal Func<
+        EditModelUniquenessConstraint,
+        int,
+        IEqualityComparer<object?>?
+    >? UniquenessComparerSelector { get; set; }
+
+    /// <inheritdoc />
+    protected override IEqualityComparer<object?>? GetUniquenessValueComparer(
+        EditModelUniquenessConstraint constraint,
+        int memberIndex
+    ) =>
+        UniquenessComparerSelector is { } select
+            ? select(constraint, memberIndex)
+            : base.GetUniquenessValueComparer(constraint, memberIndex);
+}
 
 /// <summary>em-db-error の行の入力</summary>
 /// <param name="ErrorProperty">DB 照合の重複エラーを載せるプロパティ名</param>

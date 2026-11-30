@@ -1267,6 +1267,32 @@ For a root-level list that is not an `EditModelCollection<T>`, call the same hel
 var valid = EditModelUniquenessValidator.Validate(models);
 ```
 
+By default the values are compared ordinally (structural equality on the CLR values), so `ABC` and `abc` are not duplicates here even when the database's collation ignores case and refuses the second row on save.
+Set `EditModelUniquenessValidator.ValueComparer` once at startup to compare every constraint differently, and override `GetUniquenessValueComparer` in an edit model's partial class to choose a comparer per constraint and per member.
+`EditModelUniquenessValueComparer.ForStrings` builds a comparer that compares text, the underlying string of a value object included, with the string comparer you pass, and every other value as before.
+
+```csharp
+// Every edit model: compare text without regard to case
+EditModelUniquenessValidator.ValueComparer =
+    EditModelUniquenessValueComparer.ForStrings(StringComparer.OrdinalIgnoreCase);
+
+// One edit model: the code column tells case apart, the name column does not
+public sealed partial class ProductEditModel
+{
+    protected override IEqualityComparer<object?>? GetUniquenessValueComparer(
+        EditModelUniquenessConstraint constraint,
+        int memberIndex
+    ) =>
+        constraint.PropertyNames[memberIndex] == nameof(Name)
+            ? EditModelUniquenessValueComparer.ForStrings(StringComparer.OrdinalIgnoreCase)
+            : null;   // null: the default structural equality
+}
+```
+
+A comparer receives each member's confirmed value as it is (the value object itself for a value object column, never a `null`), and its `GetHashCode` has to agree with its `Equals`.
+No comparer reproduces a collation exactly: SQL Server ignores trailing spaces when it compares, for one, and a culture-aware comparer differs from it in other details, so the database check and the UNIQUE constraint still have the last word.
+The comparer applies to this check only: the in-memory repository's `CheckUniquenessAsync` and its unique constraints on save keep comparing ordinally.
+
 Validating the parent covers the collection.
 `parent.Validate(includeChildren: true)` delegates each registered child collection to `EditModelCollection<T>.Validate()`, so the duplicate check among the siblings runs from the root call as well, and `parent.CollectErrors()` returns the duplicate-value errors along with the rest, each under its `Orders[i]` path.
 A child collection that a mapper load replaces wholesale is picked up too, because the cascade registry resolves the collection through an accessor at every use rather than capturing the instance it was registered with.
@@ -1954,6 +1980,10 @@ public sealed class ContactMailValue
   `ValueObjectRules.ValidateRequired(value, DisplayName, ref errors)`, the very call the generated ones make, does it for you and returns false when the rules that follow must be skipped.
 - `New` and `ValidateCore` are explicit implementations, so they stay off the type's public surface.
   Calling `TVo.New` through a generic type parameter would skip validation, so never call `New` yourself: validation belongs to `Create` / `TryCreate`.
+  `New` receives only values that have passed validation, and every creation path reaches it after the declared instances have been looked up.
+  A direct call therefore skips that lookup too: for a type with `[DeclaredInstance]` fields it returns a new instance instead of the declared one, carrying only what `New` passes to the constructor, and it builds a value outside the declared set.
+  So a hand-written `New` can be reached, and its comments should not say otherwise.
+  `New` is hidden from IntelliSense when the runtime comes from the package (`[EditorBrowsable(EditorBrowsableState.Never)]`); with the inline runtime in the same project, it still shows.
 - Pick the base by value type: `ValueObjectStringBase` (string), `ValueObjectOrderedBase<TSelf, TValue>` (numbers and date/time), `ValueObjectBooleanBase`, `ValueObjectBinaryBase`, `ValueObjectGuidKeyBase` (GUID-as-string keys), or `ValueObjectBase<TSelf, TValue>` directly for anything else.
 
 ### Creating from a raw value (CSV and spreadsheet imports)
@@ -2220,10 +2250,20 @@ public sealed partial class QuantityValue
 | `ValueObjectRules.ValidateRequired(value, displayName, ref errors)` | `null`. Returns false so the caller can stop, because every rule after it dereferences the value |
 | `ValueObjectStringRules.ValidateMaxLength(value, maxLength, displayName, ref errors)` | Longer than the limit in UTF-16 code units (`string.Length`). A database may count differently, as Oracle's BYTE semantics do |
 | `ValueObjectStringRules.ValidateAsciiAlphanumeric(value, allowedSymbols, displayName, ref errors)` | Anything but ASCII letters and digits, plus the characters in `allowedSymbols` (pass `""` for none). A full-width letter or digit is rejected |
+| `ValueObjectStringRules.ValidateAsciiAlphanumeric(value, displayName, ref errors)` | Anything but ASCII letters and digits; no symbols at all |
+| `ValueObjectStringRules.ValidateAsciiVisible(value, displayName, ref errors)` | Anything outside the printable ASCII range U+0021 to U+007E: a space, a control character, a full-width character, half-width katakana, an emoji |
+| `ValueObjectStringRules.ValidatePattern(value, pattern, displayName, ref errors)` | A value the `Regex` does not match as a whole: the first match has to start at the beginning and reach the end. Write the pattern anchored (`^...$` or `\A...\z`); see below |
 | `ValueObjectStringRules.ValidateEmailAddress(value, displayName, ref errors)` | Text that is not shaped like an address: exactly one `@`, a non-empty part on each side, no whitespace. Deliberately not RFC 5322. `MailAddress` is not used either, because it also parses the `Name <a@b>` form |
 | `ValueObjectNumberRules.ValidateMaxDigits(value, maxDigits, displayName, ref errors)` | An integer written with more digits than the limit (the sign does not count; zero is one digit) |
 | `ValueObjectNumberRules.ValidateRange(value, minimum, maximum, displayName, ref errors)` | A value outside the closed interval; any `IComparable<T>`, so dates work too |
 | `ValueObjectDecimalRules.Validate(value, precision, scale, displayName, ref errors)` | More decimal places than `scale`, or more integer digits than `precision - scale`. Never rounds; trailing zeros count toward the scale |
+
+`ValidatePattern` judges by the first match the pattern finds, so write the pattern for the whole value.
+Without anchors, an alternation such as `a|ab` rejects `ab`, because its first match is `a`; `^(?:a|ab)$` accepts it.
+A match that stops before the end is rejected too, including the one `$` finds just before a trailing line break.
+Build the `Regex` once with `[GeneratedRegex]`; there is no overload that takes the pattern as a string.
+A timeout declared on the pattern is not caught: the `RegexMatchTimeoutException` comes out of `Create` rather than becoming a validation error.
+The default message does not show the pattern; `ValueObjectValidationMessages.PatternMismatch` receives it, so a replacement can describe each pattern in its own words.
 
 ## partial extension points
 
@@ -2347,6 +2387,10 @@ MapperBaseCore<TEntity, TEditModel>   runtime
 Because the extension surface is always source, the same `partial` compiles whether the runtime is inlined or referenced as a package.
 **Turning `--use-runtime-packages` on or off never makes you rewrite an extension.**
 Writing a `partial` against a `*Core` type is the one thing that does not carry over, since those are compiled assembly types in package-reference mode.
+
+The per-type classes at the bottom of each chain (entities, edit models, value objects, mappers, repository implementations) are `sealed`.
+Extend one type through its own `partial` class, and every type through the plainly named base; deriving from a generated class is not supported.
+`QuickErDbContext` is the exception: it is not sealed, so you can derive from it to add configuration or build a test double.
 
 What each extension surface reaches and what you can add to it:
 

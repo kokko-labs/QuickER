@@ -60,6 +60,7 @@ public abstract class QuickER.Runtime.EditModelBaseCore : System.ComponentModel.
     protected static bool TryParseInput<TValue>(string normalized, out TValue parsed)
     protected static string CombineErrorPath(string path, string segment)
     protected string NormalizeInput(string propertyName, string value)
+    protected virtual System.Collections.Generic.IEqualityComparer<object> GetUniquenessValueComparer(QuickER.Runtime.EditModelUniquenessConstraint constraint, int memberIndex)
     protected virtual bool SetProperty<T>(ref T field, T value, string propertyName)
     protected virtual bool ShouldMarkUpdated(string propertyName)
     protected virtual void BeginEditCore()
@@ -198,7 +199,11 @@ public sealed class QuickER.Runtime.EditModelUniquenessConstraint
     public string ConstraintName { get; }
 
 public static class QuickER.Runtime.EditModelUniquenessValidator
+    public static System.Collections.Generic.IEqualityComparer<object> ValueComparer { get; set; }
     public static bool Validate<T>(System.Collections.Generic.IEnumerable<T> models)
+
+public static class QuickER.Runtime.EditModelUniquenessValueComparer
+    public static System.Collections.Generic.IEqualityComparer<object> ForStrings(System.Collections.Generic.IEqualityComparer<string> comparer)
 
 public abstract class QuickER.Runtime.EntityBaseCore
     protected .ctor()
@@ -739,8 +744,11 @@ public static class QuickER.Runtime.ValueObjectRules
 
 public static class QuickER.Runtime.ValueObjectStringRules
     public static void ValidateAsciiAlphanumeric(string value, string allowedSymbols, string displayName, ref System.Collections.Generic.List<string> errors)
+    public static void ValidateAsciiAlphanumeric(string value, string displayName, ref System.Collections.Generic.List<string> errors)
+    public static void ValidateAsciiVisible(string value, string displayName, ref System.Collections.Generic.List<string> errors)
     public static void ValidateEmailAddress(string value, string displayName, ref System.Collections.Generic.List<string> errors)
     public static void ValidateMaxLength(string value, int maxLength, string displayName, ref System.Collections.Generic.List<string> errors)
+    public static void ValidatePattern(string value, System.Text.RegularExpressions.Regex pattern, string displayName, ref System.Collections.Generic.List<string> errors)
 
 public sealed class QuickER.Runtime.ValueObjectValidationException : System.Exception, System.Runtime.Serialization.ISerializable
     public .ctor(System.Type valueObjectType, System.Collections.Generic.IReadOnlyList<string> errors)
@@ -748,6 +756,7 @@ public sealed class QuickER.Runtime.ValueObjectValidationException : System.Exce
     public System.Type ValueObjectType { get; }
 
 public static class QuickER.Runtime.ValueObjectValidationMessages
+    public static System.Func<string, System.Text.RegularExpressions.Regex, string> PatternMismatch { get; set; }
     public static System.Func<string, int, int, string> MaxLengthExceeded { get; set; }
     public static System.Func<string, int, string> DigitsExceeded { get; set; }
     public static System.Func<string, int, string> PrecisionExceeded { get; set; }
@@ -756,6 +765,7 @@ public static class QuickER.Runtime.ValueObjectValidationMessages
     public static System.Func<string, object, string> InputNotConvertible { get; set; }
     public static System.Func<string, object, string> ValueNotDeclared { get; set; }
     public static System.Func<string, string, string> InvalidCharacters { get; set; }
+    public static System.Func<string, string> InvalidAsciiVisibleCharacters { get; set; }
     public static System.Func<string, string> InvalidEmailAddress { get; set; }
     public static System.Func<string, string> ValueRequired { get; set; }
 

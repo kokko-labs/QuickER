@@ -6,6 +6,19 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Breaking changes
+
+#### Generated code
+
+- **Generated entity and edit model classes are now `sealed`** — Code that derived from them no longer compiles. Move the added members into a `partial` class of the generated type (or into `EntityBase` / `EditModelBase<TSelf>` for every type), and make a `protected` member declared there `private`
+
+### Added
+
+#### Generated code
+
+- **Three string rules for value objects** — `ValueObjectStringRules.ValidateAsciiVisible` allows printable ASCII only, `ValidatePattern` requires a `Regex` to match the whole value, and `ValidateAsciiAlphanumeric` gains an overload that allows no symbols. The `New` of `IValueObject` is now documented as never to be called directly, and is hidden from IntelliSense in package mode
+- **The duplicate check inside an edit model collection can compare values your way** — Set `EditModelUniquenessValidator.ValueComparer`, or override `GetUniquenessValueComparer` per constraint and column; `EditModelUniquenessValueComparer.ForStrings` compares text, value objects included, with a string comparer. The default stays ordinal
+
 ## [0.5.0] - 2026-11-30
 
 Highlights of this release:

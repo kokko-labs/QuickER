@@ -1634,23 +1634,44 @@ internal static partial class CodegenCases
         );
     }
 
-    /// <summary>per-型の基底句が現行名のままである（拡張面を経由して固定ランタイムへ着地する）値オブジェクトと EditModel・Entity</summary>
-    private static IEnumerable<CodeRule> FeatureText_ShimPerTypeSurfaceRules() =>
+    /// <summary>
+    /// per-型の基底句が現行名のままである（拡張面を経由して固定ランタイムへ着地する）値オブジェクトと EditModel・Entity。
+    /// Entity・EditModel・値オブジェクトは sealed（拡張は継承でなく partial で行う）
+    /// </summary>
+    private static IEnumerable<CodeRule> FeatureText_ShimPerTypeSurfaceRules(
+        string? entities = null,
+        string? editModels = null,
+        string? valueObjects = null
+    ) =>
         [
             Type(
                 "CustomerEntity",
+                file: entities,
                 kind: "class",
-                modifiers: "public partial",
+                modifiers: "public sealed partial",
                 baseType: "EntityBase"
             ),
             Type(
                 "CustomerEditModel",
+                file: editModels,
                 kind: "class",
-                modifiers: "public partial",
+                modifiers: "public sealed partial",
                 baseType: "EditModelBase<CustomerEditModel>"
             ),
-            Type("NameValue", baseType: "ValueObjectStringBase<NameValue>"),
-            Type("IsActiveValue", baseType: "ValueObjectBooleanBase<IsActiveValue>"),
+            Type(
+                "NameValue",
+                file: valueObjects,
+                kind: "class",
+                modifiers: "public sealed partial",
+                baseType: "ValueObjectStringBase<NameValue>"
+            ),
+            Type(
+                "IsActiveValue",
+                file: valueObjects,
+                kind: "class",
+                modifiers: "public sealed partial",
+                baseType: "ValueObjectBooleanBase<IsActiveValue>"
+            ),
         ];
 
     /// <summary>固定ランタイムの <c>*Core</c>（実装の置き場）の宣言</summary>
@@ -1777,6 +1798,13 @@ internal static partial class CodegenCases
                 "EfCoreCustomerRepository",
                 baseType: "EfCoreRepository<CustomerEntity, int, QuickErDbContext>"
             ),
+            // DbContext は継承して構成を足す・テストのダブルを作るのが EF Core の普通の使い方なので sealed にしない
+            Type(
+                "QuickErDbContext",
+                kind: "class",
+                modifiers: "public partial",
+                baseType: "DbContext"
+            ),
             Type("InMemoryCustomerRepository", baseType: "InMemoryRepository<CustomerEntity, int>"),
             Type(
                 "HttpCustomerRemoteRepository",
@@ -1801,6 +1829,11 @@ internal static partial class CodegenCases
         var surfaces = Columns_ExtensionShimOptions();
         var backends = Columns_ExtensionShimBackendOptions();
         var splitSurfaces = FeatureText_ShimSurfaceRules(
+            "Entities.g.cs",
+            "EditModels.g.cs",
+            "ValueObjects.g.cs"
+        );
+        var splitPerType = FeatureText_ShimPerTypeSurfaceRules(
             "Entities.g.cs",
             "EditModels.g.cs",
             "ValueObjects.g.cs"
@@ -1844,7 +1877,12 @@ internal static partial class CodegenCases
                 {
                     SplitFilesByCategory = true,
                 },
-                code: [.. splitSurfaces, .. FeatureText_ShimCoreRules("Runtime.g.cs")],
+                code:
+                [
+                    .. splitSurfaces,
+                    .. splitPerType,
+                    .. FeatureText_ShimCoreRules("Runtime.g.cs"),
+                ],
                 compile: true
             ),
             FeatureTextRow(
@@ -1857,7 +1895,7 @@ internal static partial class CodegenCases
                     SplitFilesByCategory = true,
                     UseRuntimePackages = true,
                 },
-                code: [.. splitSurfaces, .. FeatureText_ShimNoFixedInfraRules()],
+                code: [.. splitSurfaces, .. splitPerType, .. FeatureText_ShimNoFixedInfraRules()],
                 compile: true
             ),
             FeatureTextRow(
@@ -1877,6 +1915,11 @@ internal static partial class CodegenCases
                         "EditModelBase<TSelf>",
                         file: "EditModels.g.cs",
                         baseType: "EditModelBaseCore<TSelf>"
+                    ),
+                    .. FeatureText_ShimPerTypeSurfaceRules(
+                        "Entities.g.cs",
+                        "EditModels.g.cs",
+                        "ValueObjects.g.cs"
                     ),
                 ],
                 // 実装の主コンストラクタが *Core へ渡す引数は型が全部違うので、並びの入れ替えはコンパイルで止まる

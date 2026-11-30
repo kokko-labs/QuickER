@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using AwesomeAssertions;
 using Xunit;
@@ -164,6 +165,46 @@ public class MessageCustomizationHookTests
         finally
         {
             ValueObjectValidationMessages.MaxLengthExceeded = original;
+        }
+    }
+
+    /// <summary>ASCII の印字可能な文字とパターンの規則の文言の差し替えが届き、パターンの文言はリゾルバがパターンで分けられる</summary>
+    [Fact(
+        DisplayName = "InvalidAsciiVisibleCharacters と PatternMismatch の差し替えが届き、PatternMismatch はパターンを受ける"
+    )]
+    public void AsciiVisibleAndPatternMessages_Replacement_IsReflected()
+    {
+        var originalAscii = ValueObjectValidationMessages.InvalidAsciiVisibleCharacters;
+        var originalPattern = ValueObjectValidationMessages.PatternMismatch;
+        var codePattern = new System.Text.RegularExpressions.Regex("^[A-Z]{2}$");
+        var otherPattern = new System.Text.RegularExpressions.Regex("^[0-9]{2}$");
+        ValueObjectValidationMessages.InvalidAsciiVisibleCharacters = static displayName =>
+            $"{displayName}: 半角の英数字と記号で入力してください";
+        ValueObjectValidationMessages.PatternMismatch = (displayName, pattern) =>
+            ReferenceEquals(pattern, codePattern)
+                ? $"{displayName}: 英大文字 2 文字で入力してください"
+                : $"{displayName}: 形式が違います";
+
+        try
+        {
+            List<string>? errors = null;
+
+            ValueObjectStringRules.ValidateAsciiVisible("a b", "Code", ref errors);
+            ValueObjectStringRules.ValidatePattern("ab", codePattern, "Code", ref errors);
+            ValueObjectStringRules.ValidatePattern("ab", otherPattern, "Code", ref errors);
+
+            errors
+                .Should()
+                .Equal(
+                    "Code: 半角の英数字と記号で入力してください",
+                    "Code: 英大文字 2 文字で入力してください",
+                    "Code: 形式が違います"
+                );
+        }
+        finally
+        {
+            ValueObjectValidationMessages.InvalidAsciiVisibleCharacters = originalAscii;
+            ValueObjectValidationMessages.PatternMismatch = originalPattern;
         }
     }
 

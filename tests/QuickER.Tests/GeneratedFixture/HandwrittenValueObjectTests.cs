@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Xunit;
 
@@ -30,6 +31,37 @@ public sealed class ContactMailValue
         {
             (errors ??= new List<string>()).Add("Mail address must contain '@'.");
         }
+    }
+}
+
+/// <summary>
+/// 共有の文字列規則（ASCII の印字可能な文字・正規表現の全体の一致）を ValidateCore から呼ぶ手書き VO。
+/// 規則が積んだ違反が Create / TryCreate の結果へ既定の文言のまま届くことを、VO の表（vo-call）が見る。
+/// </summary>
+public sealed partial class ProductCodeValue
+    : ValueObjectStringBase<ProductCodeValue>,
+        IValueObject<ProductCodeValue, string>
+{
+    private ProductCodeValue(string value)
+        : base(value) { }
+
+    [GeneratedRegex("^[A-Z]{2}-[0-9]{3}$")]
+    private static partial Regex CodePattern();
+
+    static ProductCodeValue IValueObject<ProductCodeValue, string>.New(string value) => new(value);
+
+    static void IValueObject<ProductCodeValue, string>.ValidateCore(
+        string value,
+        ref List<string>? errors
+    )
+    {
+        ValueObjectStringRules.ValidateAsciiVisible(value, nameof(ProductCodeValue), ref errors);
+        ValueObjectStringRules.ValidatePattern(
+            value,
+            CodePattern(),
+            nameof(ProductCodeValue),
+            ref errors
+        );
     }
 }
 

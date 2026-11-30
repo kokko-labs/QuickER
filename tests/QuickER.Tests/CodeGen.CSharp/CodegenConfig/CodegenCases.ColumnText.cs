@@ -3035,10 +3035,15 @@ internal static partial class CodegenCases
             Type(
                 "CustomerEntity",
                 kind: "class",
-                modifiers: "public partial",
+                modifiers: "public sealed partial",
                 baseType: "EntityBase"
             ),
-            Type("OrderEntity", kind: "class", modifiers: "public partial", baseType: "EntityBase"),
+            Type(
+                "OrderEntity",
+                kind: "class",
+                modifiers: "public sealed partial",
+                baseType: "EntityBase"
+            ),
             Type(
                 "QuickErDbContext",
                 kind: "class",
