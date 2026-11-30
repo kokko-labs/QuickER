@@ -99,6 +99,18 @@ internal sealed partial class SyncPlanFuzzGenerator
         Mutations.Add(
             $"extend pk {entity.TableName} + {column.Name}{ReferencingTag(entity, relationships)}"
         );
+
+        // 半分の種で、同じ計算列の型も変える（形 FuzzShape.ComputedTypeChangeOntoKey）。計算列の型の変更の項目の列が図の主キーの印を持つと、
+        // 選んでいない NOT NULL 化を流す（夜間 46325350292 の MySQL の実 DB の種 1338・静的な規則 U1）。本流の変更（ChangeComputed）と重なる
+        // 確率では網の普段の 5000 種に MySQL の 1 種しか出なかったので、この列が作る。本流の変更が型を変えていれば変えない
+        var bigint = dialect.TypeName(FuzzTypeKind.BigInt, 0);
+
+        if (computedKeyRng.Next(2) == 0 && column.DataType != bigint)
+        {
+            column.DataType = bigint;
+            live.Shapes.Add(FuzzShape.ComputedTypeChangeOntoKey);
+            Mutations.Add($"computed type {entity.TableName}.{column.Name} -> {column.DataType}");
+        }
     }
 
     /// <summary>

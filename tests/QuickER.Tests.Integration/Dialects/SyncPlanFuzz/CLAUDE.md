@@ -53,6 +53,11 @@
   - 静的な規則は外した項目を見ないので、外しすぎは予言にも D9 にも現れない。製品の名前の範囲がスキーマを見ず、別のスキーマの同じ名前の制約との重なりで追加・作り直しを外していた形（4 回目の効果測定の 4PB2）を、網が DB なしに捕まえる（生成器の水準 `other-schema-named-constraint`・期待の行 `plan-name-collision-*-other-schema-*`）。
   - 名前の重なりの欄は Detail の「名前 (表.名前, …)」の、「.名前」で終わり前の部分が DB 側の図にあるその名前の外部キーか一意制約の表である欄。外す理由がほかにもある項目（列・表・主キーの欄）と、名前に「 (」「, 」「)」を含む制約は判定しない（生成器と期待の行は作らない）。
   - 実 DB の結果にも加える（W1 と同じ）。
+- 選んでいない列の変更の規則 U1（`SyncPlanStaticRules.UnselectedColumnChanges`・違反の頭 `static U1:`）も、予言の有無に依らず掛ける：計画の列の変更の文（テスト側の写しのセクション `AlterColumn` の項目）は、DB の列の型と実効の NULL 許容（`ColumnNullability.AllowsNull`）を、選んだ項目が述べた変更と主キーの変更の NOT NULL 化のほかに変えない。
+  - NULL 許容の変更を述べたとみなすのは、選んだ列の変更（計画が外した項目を除く）が、DB の列が計算列でなく（DB の計算列の NULL 許容は差分に出さない）実効の NULL 許容の違いを述べ、文がその値を書くときと、選んだ主キーの変更（外した項目を除く）の新しい主キーにその列が入り、文が NOT NULL にするとき。型は、選んだ列の変更（NULL 許容化だけを外して型の変更を残す代わりの項目の元の項目を含む）が DB と違う型を述べ、文がその型を書くとき。
+  - 判定は製品の項目の列の複製を読まず、選んだ項目の宣言（変更前の列が計算列か・図の列の実効の値）と DB 側の図から独立に決める。実 DB の表明 4（取り込み直した DB の列の属性の差）を、計画の文と DB 側の図だけで DB なしに写したもの。
+  - この規則が無い間は、選んでいない列の属性を変える文は実 DB の表明 4 だけが見ていた。計算列の型の変更の項目の列が図の主キーの印を持ち、MySQL・PostgreSQL の同期スクリプトが選んでいない NOT NULL を書く形（夜間 46325350292 の MySQL の実 DB の種 1338・台帳の項目 `nt1-computed-type-pk-nullability`）を、網は DB なしに捕まえられず、普段の実 DB の種数にも出なかった。生成器の水準 `computed-type-change-onto-key`（下の「生成器と方言の宣言」）と組んで見る。
+  - 期待の行のうち差分から項目を作る行にだけ掛ける（関係 N3 と同じ。手で組んだ項目は変更前の列を持たないか、DB 側の図と違う列を持ちうる）。実 DB の結果には加えない（表明 4 が同じ形を DB で見るので、二重に数えない）。自己検査は `SyncPlanFuzzOracleTests.UnselectedColumnChanges_FollowSelectedItems`。
 - DDL を暗黙コミットする方言では、次を D9 の違反にする。
   - 断られる文より前に外して後ろで付け直す制約。
   - 断られる文そのものが、同じ計画の前の方で外した制約の付け直し（外部キー・作り直す一意制約・主キーの変更の付与）であるとき、その制約（付け直しが断られて消えたまま残る）。前の 2 つの形だけでは、参照先の唯一の一意制約を同じ計画で外しながら列の変更で外部キーを付け直す同期（最後の付け直しが断られる）を、予告の警告があるので合格にしていた（修正 AC2 の形の行 `TypeChange`=BothEndsKindChange × `ReferencedKey`=Unique × 一意制約の削除の MySQL・Oracle の行。実 DB の表明 1b の規則 5 だけが捕まえていた）。
@@ -228,6 +233,7 @@
   - 目標の図：DB 側の計算列が目標の図でも計算列のまま残る表の主キーへ、その計算列を足す（既存の頭 `extend pk`）。表は主キーを持ち、ほかの表にも自分にも参照されない（主キーを参照する外部キーの候補キーの喪失を持ち込まない）。行のある表は、計算列が読む列が NULL を含まないときだけ（計算列の NULL で主キーの付与をデータで断らせない）。
   - 本流の主キーの変更は計算列を候補から外す（作らない形の宣言は無かった）ので、この列だけが作る。製品が主キーの NOT NULL 化を計算列にも足し、SQL Server が 4928 で・MySQL が 3106 で警告なしに断る形（4 回目の効果測定の 4PB1）を、静的な規則 R14 と組んで網が DB なしに捕まえる。
   - 普段の 5,000 種の網で形が出た種は SQLite 80・PostgreSQL 75・SQL Server 97・MySQL 75・Oracle 78。
+  - 水準が出た種の半分で、同じ計算列の型も 64 ビット整数へ変える（同じ列の最後の引き・必須の形 `computed-type-change-onto-key`・網でだけ・本流の変更 `computed type` と同じ文）。計算列の型の変更の項目の列が図の主キーの印を持ち、選んでいない NOT NULL を書く形（台帳の項目 `nt1-computed-type-pk-nullability`）を、静的な規則 U1 と組んで網が DB なしに捕まえる。本流の計算列の型の変更とこの水準が重なる確率では、網の普段の 5,000 種に MySQL の 1 種しか出なかった（足した後は直す前の製品で MySQL 8 種・PostgreSQL 6 種が U1 に届いた）。
 - 別のスキーマの名前つきの制約の水準は、12 本目の乱数の列（`OtherSchemaConstraintSeed`＝`ComputedKeySeed` から決定的に作る）だけで引く（同じファイル・種の 8 分の 1・必須の形 `other-schema-named-constraint`・網でだけ）。
   - DB 側の図：既定の側の表 `osc_d` と別のスキーマの表 `{スキーマ}.osc_o`（どちらも行 0・整数の主キー id と NULL 許容の整数の列 u・p）を置き、形に応じて片方に名前つきの一意制約（u）と自己参照の名前つきの外部キー（p → id）を持たせる。
   - 目標の図：形は 3 つ（同じ確率）。DB の既定の側の表の制約と同じ名前の一意制約・外部キーを別のスキーマの表へ足す・DB の別のスキーマの表の制約と同じ名前を既定の側の表へ足す・同じ名前の制約を持つ新しい表を別のスキーマへ足す（既存の頭 `add unique`・`add fk`・`add table`）。本流の変更が部品の表・列・制約を変えていたら加えない。
@@ -307,7 +313,7 @@
   - 表明 1b：失敗で消えてよい制約だけが消える。
   - 表明 1c：暗黙コミットの方言で同期が失敗したら、前寄せした列の変更（計画の先頭の `MovedFirstCount` 個の文のうちの列の変更）の列の型が同期の前のまま（違反の頭 `moved-first column changed although the sync failed:`）。前寄せは必ず断られる文を先頭へ移して何も変えずに失敗させるので、前寄せした文が通って後ろの文が断られたら前寄せの誤り。警告の種類にもデータの失敗にも依らずに掛ける（予告の警告が型の食い違いだけの失敗に絞っていたため、空の列の警告と一緒に出る Oracle の前寄せ＝4 回目の効果測定の 4PE2 を見ていなかった）。加えて、失敗を予告する警告（`SyncPlanStaticRules.NonPredictingWarnings` 以外）がどれも型の食い違い（`ForeignKeyColumnTypeMismatch`）で、ケースが宣言したデータの失敗でもないとき、選んだ列の変更の列の型がすべて同期の前のまま（`SyncPlanFuzzRunner.TypeMismatchPromiseBroken`・違反の頭 `altered column changed although only a type mismatch warning predicted the failure:`）。警告の文言は「DB は変わりません」と約束し、計画は断られる文を先頭へ移して何も変えずに失敗させる。外した制約は名指しの警告があると表明 1b が受け入れるので、列の型で見る（3 回目の効果測定の PE1 の再現の形 1 は 1b を名指しの警告で通り抜けていた）。判定の行は `SyncPlanFuzzOracleTests.TypeMismatchPromiseBroken_JudgesOnlyTypeMismatchPromises`。
   - 表明 2 / 2b / 3：選んだ項目が消え、新しい差分が出ず、選ばなかった項目が残る。
-  - 表明 4：選んだ変更の外の列属性が変わらない。
+  - 表明 4：選んだ変更の外の列属性が変わらない。選んだ列の変更が NULL 許容の変更を述べたかは、変更前と図の列の実効の値（`ColumnNullability.AllowsNull`）で比べる（静的な規則 U1 と同じ読み方。NULL 許容の印のまま比べていたため、図で主キーへ足して印を残した列の NOT NULL 化を「選んでいない」と誤っていた＝期待の行 `plan-computed-type-change-diagram-only-computed-added-to-key-states-not-null`。生成器の主キーの列は印を外す〔`SetPrimaryKey`〕ので、乱数の種の答えは変わらない）。
   - 表明 5：行数と取込の警告。新しく出た取込警告に加え、同期の前の取込警告が同期の後に消えたら、選んだ項目で説明できない限り違反にする（`SyncPlanFuzzRunner.LostImportWarnings`・違反の頭 `import warning lost:`）。取込が表の中の物を捨てた種別（`SchemaImportWarningKinds.RebuildLosesTableContent`）は、その表の削除か名指しした列の削除を選んだときだけ説明でき、ほかの種別はその表に触れる選んだ項目か、計画の `TableRebuildDropsColumnAttribute` の警告で説明できる。外部キーの警告は Subject が列でないので、その外部キーの子の列の削除では説明できない（今は生成器・期待の行がその形を作らない。限界は関数の remarks）。
   - 表明 5b：コミットした同期の前後で、両方にある表の両方にある列（計算列を除く）の NULL の行の数が同じ（`SyncPlanFuzzRunner.NullCountChanges`・違反の頭 `null count changed:`）。型を変えた列も比べる。比べないのは選んだ表の追加・削除の表と、選んだ列の追加・削除の列。数え方は `SUM(CASE WHEN 列 IS NULL THEN 1 ELSE 0 END)`（SQL Server の `COUNT(列)` は text・ntext・image を受けない）。同期は値を書き換えないので、NULL の数が変わるのは値が黙って書き換わったとき（SQLite の rowid の別名へ写した NULL が採番の値に変わる形）だけ。番号は、期待の行の実 DB の段だけの汎用の表明 6 と重ねない。
   - 表明 5c：コミットした同期の前後で、両方にある表の両方にある列の、取込の既定値の式（`ColumnDefaults`）が同じ（消えた・現れたも含む。`SyncPlanFuzzRunner.ColumnDefaultChanges`・違反の頭 `column default changed:`）。型を変えた列も比べる。比べないのは、選んだ表の追加・削除の表と、選んだ列の追加・削除の列と、計画が `TableRebuildDropsColumnAttribute` で名指しした表（SQLite の再構築は既定値を落とすと告げて進める）。列の変更が既定値を読み直して保つ約束（`src/QuickER.Provider/CLAUDE.md`「列の変更が保つ属性」）の総当たりの守り。

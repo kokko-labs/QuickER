@@ -115,8 +115,7 @@ internal static partial class SelectionRules
                 && !capabilities.AreSameType(item.OldColumn.DataType, item.Column.DataType)
             )
             {
-                var column = item.Column.Clone(preserveId: true);
-                column.IsNullable = ColumnNullability.AllowsNull(item.OldColumn);
+                var column = SchemaDiffService.TypeOnlyChangeColumn(item.Column, item.OldColumn);
                 replacement = new SchemaDiffItem
                 {
                     Kind = item.Kind,

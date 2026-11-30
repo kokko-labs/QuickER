@@ -609,10 +609,34 @@ public class SchemaDiffService
         string.Format(Strings.Diff_ColumnChangePrefix, tableName, columnName)
         + string.Format(Strings.Diff_TypeChange, oldType, newType);
 
+    /// <summary>
+    /// 型だけを運ぶ列の変更の項目の列を作る：図の列の複製で、NULL 許容に関わる 2 つの印（<see cref="Column.IsNullable"/>・
+    /// <see cref="Column.IsPrimaryKey"/>）を DB の列の値にそろえる
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 計算列の型の変更の項目と、同期の計画が NULL 許容化を外して型の変更だけを残した複製が通す。どちらも項目は NULL 許容を変えないので、
+    /// 項目の列の実効の NULL 許容（<see cref="ColumnNullability.AllowsNull"/>）は DB の列と同じでなければならない。計画（同期後の NULL 許容・
+    /// 既存の行で断られうる文）と同期スクリプト（MySQL の MODIFY・PostgreSQL の SET / DROP NOT NULL）は、この値を読む。
+    /// </para>
+    /// <para>
+    /// NULL 許容の印だけを戻して主キーの印を図のまま残すと、図で主キーへ足した列は主キーの印のせいで NOT NULL とみなされ、主キーの変更を
+    /// 選ばない同期が NOT NULL を書く。主キーの変更は <see cref="SchemaDiffKind.AlterPrimaryKey"/> の項目だけが運び、列の変更の項目の主キーの印は
+    /// NULL 許容のほかに読まれない。
+    /// </para>
+    /// </remarks>
+    internal static Column TypeOnlyChangeColumn(Column targetColumn, Column liveColumn)
+    {
+        var column = targetColumn.Clone(preserveId: true);
+        column.IsNullable = ColumnNullability.AllowsNull(liveColumn);
+        column.IsPrimaryKey = liveColumn.IsPrimaryKey;
+        return column;
+    }
+
     /// <summary>計算列の型の差分の項目を作る（NULL 許容は運ばない・方言が式を保って変えられなければ選択できない案内項目）</summary>
     /// <remarks>
-    /// 項目の <see cref="SchemaDiffItem.Column"/> は図の列の複製で、NULL 許容だけを DB の値に戻す＝選んでも計画は
-    /// NULL 許容を変えない（以前は図の NULL 許容まで適用し、説明に出ないまま NOT NULL が外れた）。
+    /// 項目の <see cref="SchemaDiffItem.Column"/> は型だけを運ぶ列（<see cref="TypeOnlyChangeColumn"/>＝NULL 許容と主キーの印を DB の値に
+    /// そろえた図の列の複製）＝選んでも計画は NULL 許容を変えない。
     /// <see cref="SyncDialectCapabilities.SupportsComputedColumnTypeChange"/> が <c>false</c> の方言では、
     /// 式を書けないので実行すると失敗するか式が消える＝選択できない案内項目にする。
     /// </remarks>
@@ -624,8 +648,7 @@ public class SchemaDiffService
         SyncDialectCapabilities dialect
     )
     {
-        var column = targetColumn.Clone(preserveId: true);
-        column.IsNullable = ColumnNullability.AllowsNull(liveColumn);
+        var column = TypeOnlyChangeColumn(targetColumn, liveColumn);
         var selectable = dialect.SupportsComputedColumnTypeChange;
 
         return new SchemaDiffItem

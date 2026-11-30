@@ -1957,6 +1957,160 @@ public sealed class SyncPlanFuzzOracleTests
     }
 
     [Theory(
+        DisplayName = "[Integration] 同期計画の静的な規則 U1: 列の変更の文は、選んだ項目が述べた型・NULL 許容と主キーの NOT NULL 化のほかに列を変えない"
+    )]
+    // 夜間 46325350292 の MySQL の実 DB の種 1338 の形：計算列の型の変更の項目の列が図の主キーの印を持ち、文が NOT NULL を書く
+    [InlineData("computed-type-change-column-keeping-key-mark-is-a-violation", true)]
+    [InlineData("computed-type-change-column-with-live-marks-is-not", false)]
+    // 計算列でない列の NULL 許容化は、選んだ列の変更が述べる
+    [InlineData("stated-not-null-change-is-not", false)]
+    [InlineData("stated-not-null-change-excluded-by-plan-is-a-violation", true)]
+    // 主キーの変更の NOT NULL 化は、選んだ主キーの変更が述べる
+    [InlineData("primary-key-not-null-of-selected-key-change-is-not", false)]
+    [InlineData("primary-key-not-null-of-excluded-key-change-is-a-violation", true)]
+    // 型の変更は、選んだ列の変更が述べる型だけ
+    [InlineData("stated-type-change-is-not", false)]
+    [InlineData("unstated-type-change-is-a-violation", true)]
+    public void UnselectedColumnChanges_FollowSelectedItems(string shape, bool violation)
+    {
+        var capabilities = SyncPlanExpectationCapabilities.Get(DialectNames.MySql);
+        var live = new ExpectationSchema();
+        live.Table(
+            "tc",
+            ExpectationSchema.Pk("id", "int"),
+            ExpectationSchema.Nullable("v", "int"),
+            ExpectationSchema.Nullable("calc", "int")
+        );
+        var liveCalc = live.Col("tc", "calc");
+        liveCalc.IsComputed = true;
+        var liveV = live.Col("tc", "v");
+        var target = new ExpectationSchema();
+        target.Table(
+            "tc",
+            ExpectationSchema.Pk("id", "int"),
+            ExpectationSchema.Nullable("v", "int"),
+            ExpectationSchema.Nullable("calc", "int")
+        );
+        var targetEntity = target.Entities.Single();
+        List<SchemaDiffItem> selected = [];
+        List<SchemaDiffItem> excluded = [];
+        List<SyncStep> steps = [];
+
+        SchemaDiffItem AlterItem(Column column, Column old) =>
+            new()
+            {
+                Kind = SchemaDiffKind.AlterColumn,
+                TableName = "tc",
+                ColumnName = column.Name,
+                Entity = targetEntity,
+                Column = column,
+                OldColumn = old,
+                Description = shape,
+            };
+
+        SchemaDiffItem KeyItem()
+        {
+            target.Col("tc", "v").IsPrimaryKey = true;
+            target.PrimaryKeyOrder("tc", "id", "v");
+            return new SchemaDiffItem
+            {
+                Kind = SchemaDiffKind.AlterPrimaryKey,
+                TableName = "tc",
+                Entity = targetEntity,
+                Description = shape,
+            };
+        }
+
+        switch (shape)
+        {
+            case "computed-type-change-column-keeping-key-mark-is-a-violation":
+            case "computed-type-change-column-with-live-marks-is-not":
+            {
+                var column = target.Col("tc", "calc").Clone(preserveId: true);
+                column.DataType = "bigint";
+                column.IsComputed = true;
+                column.IsPrimaryKey = shape.Contains("keeping", StringComparison.Ordinal);
+                var item = AlterItem(column, liveCalc);
+                selected.Add(item);
+                steps.Add(new AlterColumnStep(new SelectedOrigin(item), "tc", column, liveCalc));
+                break;
+            }
+            case "stated-not-null-change-is-not":
+            case "stated-not-null-change-excluded-by-plan-is-a-violation":
+            {
+                var column = target.Col("tc", "v");
+                column.IsNullable = false;
+                var item = AlterItem(column, liveV);
+                selected.Add(item);
+
+                if (shape.Contains("excluded", StringComparison.Ordinal))
+                {
+                    excluded.Add(item);
+                }
+
+                steps.Add(new AlterColumnStep(new SelectedOrigin(item), "tc", column, liveV));
+                break;
+            }
+            case "primary-key-not-null-of-selected-key-change-is-not":
+            case "primary-key-not-null-of-excluded-key-change-is-a-violation":
+            {
+                var key = KeyItem();
+                selected.Add(key);
+
+                if (shape.Contains("excluded", StringComparison.Ordinal))
+                {
+                    excluded.Add(key);
+                }
+
+                var column = liveV.Clone(preserveId: true);
+                column.IsNullable = false;
+                steps.Add(
+                    new AlterColumnStep(
+                        new ImplicitOrigin(ImplicitStepReason.PrimaryKeyColumnNotNull, shape),
+                        "tc",
+                        column,
+                        liveV
+                    )
+                );
+                break;
+            }
+            case "stated-type-change-is-not":
+            case "unstated-type-change-is-a-violation":
+            {
+                var column = target.Col("tc", "v");
+                column.DataType = "bigint";
+                var item = AlterItem(column, liveV);
+
+                if (shape.StartsWith("stated", StringComparison.Ordinal))
+                {
+                    selected.Add(item);
+                }
+
+                steps.Add(new AlterColumnStep(new SelectedOrigin(item), "tc", column, liveV));
+                break;
+            }
+            default:
+                throw new ArgumentOutOfRangeException(nameof(shape), shape, null);
+        }
+
+        var verdict = SyncPlanStaticRules.Evaluate(
+            DialectNames.MySql,
+            live.Entities,
+            live.Relationships,
+            selected,
+            new SyncPlan { Steps = steps, ExcludedItems = excluded },
+            capabilities
+        );
+
+        verdict
+            .Violations.Any(v =>
+                v.StartsWith(SyncPlanStaticRules.U1Prefix, StringComparison.Ordinal)
+            )
+            .Should()
+            .Be(violation, $"{shape}: {string.Join(" / ", verdict.Violations)}");
+    }
+
+    [Theory(
         DisplayName = "[Integration] 同期計画の静的な規則 R2: 外し直しの方言の DB が外部キーを張ったまま受ける列の型の変更だけを予言から外す（測った事実）"
     )]
     // MySQL：可変長の型を伸ばし、長さの頭のバイト数が変わらない変更だけを受ける（utf8mb4 は 1 文字 4 バイト）

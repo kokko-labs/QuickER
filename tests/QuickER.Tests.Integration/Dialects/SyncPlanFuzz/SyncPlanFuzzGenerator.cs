@@ -267,6 +267,9 @@ internal static class FuzzShape
     /// <summary>DB 側の計算列を含む列の組への主キーの変更（計算列を主キーへ入れる水準）</summary>
     public const string PrimaryKeyOntoComputed = "pk-onto-computed";
 
+    /// <summary>主キーへ入れる計算列の型も目標の図で変える（計算列を主キーへ入れる水準の半分の種）</summary>
+    public const string ComputedTypeChangeOntoKey = "computed-type-change-onto-key";
+
     /// <summary>
     /// 既定のスキーマの制約と同じ名前の一意制約・外部キーを、別のスキーマの表に置く（DB 側か目標の図。別のスキーマの名前つきの制約の水準）
     /// </summary>
@@ -349,6 +352,7 @@ internal static class FuzzShape
         NullDataWidenedUnique,
         ComputedSourceDrop,
         PrimaryKeyOntoComputed,
+        ComputedTypeChangeOntoKey,
         OtherSchemaNamedConstraint,
     ];
 
@@ -461,7 +465,8 @@ internal static class FuzzShape
                     NullDataWidenedUnique => !realDatabase && dialect.UniqueAllowsRepeatedNull,
                     // 計算列の式が読む列の削除・計算列を主キーへ入れる変更は網でだけ求める（実 DB は期待の行
                     // plan-row-dependent-change-drop-computed-source-names-collateral-fk・plan-pk-change-onto-computed-column-* が受け持つ）
-                    ComputedSourceDrop or PrimaryKeyOntoComputed => !realDatabase,
+                    ComputedSourceDrop or PrimaryKeyOntoComputed or ComputedTypeChangeOntoKey =>
+                        !realDatabase,
                     // 別のスキーマの名前つきの制約は網でだけ求める（SQL Server は実 DB の種でも作るが、普段の 100 種で出ない種の集合が
                     // ありうる。実 DB は期待の行 realdb-name-collision-*-in-other-schema-sqlserver が受け持つ）。別のスキーマを持つ方言だけ
                     OtherSchemaNamedConstraint => !realDatabase

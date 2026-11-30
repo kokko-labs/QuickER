@@ -7427,7 +7427,173 @@ internal static class BranchAxisLedgerEntries
                 )
             ),
             .. SyncPlanMeasure4AnswerOnlyItems,
+            ComputedTypeChangeNullabilityItem,
         ];
+
+    /// <summary>
+    /// 夜間で見つけた 1 件目：計算列の型の変更の項目の列が図の主キーの印を持ち、選んでいない NOT NULL 化を流す（夜間 46325350292 の MySQL の
+    /// 実 DB の種 1338）
+    /// </summary>
+    /// <remarks>
+    /// 答えだけの項目にするのは、形の行（<see cref="ShapeTable"/>）が計算列を持たず、結びに要る因子（DB の計算列の NULL 許容 × 図の主キー × 主キーの
+    /// 変更を選ぶか）を足すと 12 因子の網羅の配列を作り直して 5 方言の行と夜間の行の全部が入れ替わるため（費用に見合わない）。総当たりが同じ形を
+    /// 作り続けることは、生成器の計算列の主キーの水準に重ねた型の変更（必須の形 <c>computed-type-change-onto-key</c>・網の 5000 種で MySQL 8 種・
+    /// PostgreSQL 6 種が U1 に届いた）が受け持つ。
+    /// </remarks>
+    private static BranchAxisItem ComputedTypeChangeNullabilityItem =>
+        AnswerOnly(
+            "nt1-computed-type-pk-nullability",
+            "計算列の型の変更の項目（SchemaDiffService.BuildComputedColumnTypeChange）が図の列を写して NULL 許容だけを DB の値に戻し、主キーの印を図のまま残すので、図で主キーへ足した計算列の型だけを選ぶと MySQL・PostgreSQL の同期スクリプトが選んでいない NOT NULL を書く（計画の PostSyncSchema.AllowsNull・Refusals も同じ列を読む。夜間 46325350292 の MySQL の実 DB の種 1338）",
+            SyncPlan,
+            ["mysql", "postgresql"],
+            [
+                .. new[] { "sqlserver", "oracle", "sqlite" }.Select(target => new RangeExclusion(
+                    target,
+                    Accept(
+                        "計算列の型を式を保って変えられない方言で、型の変更の項目は選べない案内の項目になり、計画に列の変更の文が無い（期待の行 plan-computed-type-change-* の方言の腕が able=0 と文の無いことを照らす）"
+                    ),
+                    "SyncDialectCapabilities.SupportsComputedColumnTypeChange"
+                )),
+            ],
+            AxisAnswer.Range(
+                "dialect-declaration",
+                Reads(
+                    "SyncDialectCapabilities.SupportsComputedColumnTypeChange",
+                    "真（PostgreSQL・MySQL）は型の変更の項目を選べ、項目の列が DB の NULL 許容と主キーの印を持つ。偽（SQL Server・Oracle・SQLite）は選べない案内の項目。判定役（静的な規則 U1・実 DB の表明 4）は宣言を読まず、計画の文と DB の列の属性の差を見る",
+                    ExpectRow("plan-computed-type-change-nullable-added-to-key-type-only")
+                ),
+                Reads(
+                    "SyncDialectCapabilities.ComputedColumnInPrimaryKey",
+                    "主キーの変更も選ぶ行で、Refused（MySQL）は主キーの変更が外れて型の変更だけが NULL 許容を保ってコミットし、Accepted（PostgreSQL）は主キーの付与が計算列を NOT NULL にする（判定役 U1・表明 4 は選んだ主キーの変更の NOT NULL 化を述べたとみなす）",
+                    ExpectRow("plan-computed-type-change-nullable-added-to-key-with-key-change")
+                ),
+                Decl(
+                    "SyncDialectCapabilities.TransactionalDdl",
+                    "NULL 許容を変える文はコミットする文で、断られる文ではないので、巻き戻るかどうかで結果が変わらない"
+                )
+            ),
+            AxisAnswer.Cross(
+                "step-origin",
+                [
+                    InWith(
+                        "selected",
+                        Expect("plan-computed-type-change-nullable-added-to-key-type-only")
+                    ),
+                    InWith(
+                        "implicit-pk",
+                        Expect("plan-computed-type-change-nullable-added-to-key-with-key-change")
+                    ),
+                ],
+                [
+                    .. OutEach(
+                        Accept(
+                            "直した写し方は選んだ型の変更の項目の列だけで、外し直しの外部キー・一意制約の文は列を書かない"
+                        ),
+                        "implicit-fk",
+                        "implicit-unique",
+                        "collateral-fk",
+                        "fk-alter-columns",
+                        "fk-alter-action",
+                        "fk-alter-parent"
+                    ),
+                    Out(
+                        "table-rebuild",
+                        Accept(
+                            "再構築の方言（SQLite）は計算列の型の変更を選べない（SupportsComputedColumnTypeChange が偽）"
+                        )
+                    ),
+                ]
+            ),
+            AxisAnswer.Irrelevant(
+                "data",
+                "NULL 許容の句を書くかは行の値を読まない。主キーの変更も選び計算列が NULL の行を持つ表は付与そのものが断られ、既存の行で断られうる文の名指しが受け持つ（期待の行 realdb-pk-change-onto-computed-column-with-null-row-*）"
+            ),
+            AxisAnswer.Irrelevant(
+                "referential-action",
+                "計算列の型の変更の項目の列の写し方は参照アクションを読まない"
+            ),
+            AxisAnswer.Cross(
+                "key-kind",
+                [
+                    InWith(
+                        "computed-key",
+                        Fuzz("computed-type-change-onto-key"),
+                        Expect("plan-computed-type-change-nullable-added-to-key-type-only")
+                    ),
+                    InWith("primary-key", Expect("plan-computed-type-change-already-in-key")),
+                    InWith(
+                        "composite",
+                        Expect("plan-computed-type-change-not-null-added-to-key-type-only")
+                    ),
+                ],
+                [
+                    Out(
+                        "no-key",
+                        Accept(
+                            "直した写し方は DB の列の印（NULL 許容・主キー）だけを写し、DB の表に主キーがあるかを読まない。主キーの無い表へ計算列を含む主キーを付ける形は、型の変更の項目の列が図の主キーの印を持つ点で added-to-key と同じ腕を通る"
+                        )
+                    ),
+                    Out(
+                        "unique",
+                        Accept(
+                            "一意制約は列の NULL 許容を変えず、項目の列の写し方は一意制約を読まない"
+                        )
+                    ),
+                    Out(
+                        "unnamed-unique-twin",
+                        Accept("一意制約の双子は計算列の型の変更の項目の列を通らない")
+                    ),
+                    .. OutEach(
+                        Accept(
+                            "SQLite の主キーの宣言の形で、SQLite は範囲の外（計算列の型の変更を選べない）"
+                        ),
+                        "rowid-alias",
+                        "desc-key",
+                        "without-rowid"
+                    ),
+                ]
+            ),
+            AxisAnswer.Cross(
+                "column-change",
+                [
+                    InWith(
+                        "integer-width",
+                        Expect("plan-computed-type-change-nullable-not-in-key")
+                    ),
+                    InWith(
+                        "nullability",
+                        Expect(
+                            "plan-computed-type-change-diagram-only-computed-added-to-key-states-not-null"
+                        )
+                    ),
+                    InWith(
+                        "not-null",
+                        Expect("plan-computed-type-change-nullable-added-to-key-with-key-change")
+                    ),
+                ],
+                [
+                    .. OutEach(
+                        Accept(
+                            "項目の列の写し方は型を図の値のまま運び、型の種類・長さ・精度・綴りで分岐しない（integer-width の水準と同じ腕）"
+                        ),
+                        "type-kind",
+                        "string-length",
+                        "fixed-variable-swap",
+                        "precision-scale",
+                        "type-spelling-only"
+                    ),
+                    .. OutEach(
+                        Accept("列の削除は列の変更の文を作らない"),
+                        "drop-column",
+                        "drop-column-read-by-generated"
+                    ),
+                ]
+            ),
+            AxisAnswer.Irrelevant(
+                "name-scope",
+                "計算列の型の変更の項目の列の写し方は名前を読まない"
+            )
+        );
 
     /// <summary>
     /// 同期の計画の領域の答えだけの項目：4 回目の効果測定の直し残しと新規のうち、期待の行で受ける 5 件（区切り「同期の計画の直し残し（4 回目の効果測定）」

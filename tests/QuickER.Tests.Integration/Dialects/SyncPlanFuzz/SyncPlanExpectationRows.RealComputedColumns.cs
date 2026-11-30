@@ -5,6 +5,7 @@ using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
 using QuickER.Tests.TestSupport.Engines;
+using ProviderStrings = QuickER.Provider.Resources.Strings;
 using S = QuickER.Tests.Integration.Dialects.SyncPlanFuzz.ExpectationSchema;
 using X = QuickER.Tests.Integration.Dialects.SyncPlanFuzz.RealCrossDialectScenarios;
 
@@ -21,7 +22,364 @@ internal static partial class SyncPlanExpectationRows
 {
     /// <summary>実 DB の段：計算列のある表の同期（方言をまたぐ行の数に足す）</summary>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> RealComputedColumnRows() =>
-        [.. ComputedPrimaryKeyRows(), .. ComputedSourceDropRows()];
+        [.. ComputedPrimaryKeyRows(), .. ComputedSourceDropRows(), .. ComputedTypeChangeRows()];
+
+    /// <summary>計算列の型の変更の行の、DB の計算列の形（NULL 許容 × 方言）</summary>
+    private static IReadOnlyDictionary<
+        (bool Nullable, string Dialect),
+        string
+    > ComputedTypeChangeShapes =>
+        new Dictionary<(bool, string), string>
+        {
+            [(true, DialectNames.SqlServer)] = "nullable-virtual",
+            [(true, DialectNames.PostgreSql)] = "nullable-stored",
+            [(true, DialectNames.MySql)] = "nullable-virtual",
+            [(true, DialectNames.Oracle)] = "nullable-virtual",
+            [(true, DialectNames.Sqlite)] = "nullable-virtual",
+            [(false, DialectNames.SqlServer)] = "not-null-stored",
+            [(false, DialectNames.PostgreSql)] = "not-null-stored",
+            [(false, DialectNames.MySql)] = "not-null-virtual",
+            [(false, DialectNames.Oracle)] = "not-null-virtual",
+            [(false, DialectNames.Sqlite)] = "not-null-virtual",
+        };
+
+    /// <summary>DB の主キーに入れておく計算列の形（方言ごと。MySQL は仮想の生成列を主キーに持てないので永続。SQLite は生成列を主キーに持てない）</summary>
+    private static IReadOnlyDictionary<string, string> ComputedKeyColumnShapes =>
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [DialectNames.SqlServer] = "not-null-stored",
+            [DialectNames.PostgreSql] = "not-null-stored",
+            [DialectNames.MySql] = "not-null-stored",
+            [DialectNames.Oracle] = "not-null-virtual",
+        };
+
+    /// <summary>
+    /// 計算列 calc の型の変更（整数 → 64 ビット整数）の行（夜間 46325350292 の MySQL の実 DB の種 1338）。水準は DB の計算列の NULL 許容
+    /// （NULL 許容・NOT NULL）× 図の主キー（主キーへ足す・足さない・DB の主キーに入っている）× 主キーの変更も選ぶか
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 計算列の型の変更の項目は NULL 許容を運ばない（DB の計算列の NULL 許容は差分に出さない）。項目の列は DB の NULL 許容を保ち、図で主キーへ
+    /// 足した計算列でも、主キーの変更を選ばなければ NOT NULL にしない。計算列の型を式を保って変えられる方言（宣言
+    /// <see cref="SyncDialectCapabilities.SupportsComputedColumnTypeChange"/>＝PostgreSQL・MySQL）だけが項目を選べ、ほかの方言は選べない案内の項目で
+    /// 計画に列の変更の文が無い。主キーの変更も選ぶ行の主キーの扱いは、計算列を主キーへ入れる行（<see cref="ComputedPrimaryKeyRows"/>）と同じ
+    /// （MySQL は計画が主キーの変更を外し、PostgreSQL は主キーの付与が計算列を NOT NULL にする）。
+    /// </para>
+    /// <para>
+    /// 判定役は、網の静的な規則 U1（選んでいない列の変更）と実 DB の表明 4（取り込み直した DB の列の属性の差）。行は項目の列の詳細
+    /// （<c>col=…</c>）も書き、主キーの印を DB の値にそろえたことを網で見る。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> ComputedTypeChangeRows()
+    {
+        foreach (var nullable in new[] { true, false })
+        {
+            var nullability = nullable ? "nullable" : "not-null";
+
+            foreach (
+                var (placement, keyChange) in new[]
+                {
+                    ("added-to-key-type-only", false),
+                    ("added-to-key-with-key-change", true),
+                    ("not-in-key", false),
+                }
+            )
+            {
+                var addedToKey = placement != "not-in-key";
+
+                yield return Row(
+                        $"plan-computed-type-change-{nullability}-{placement}",
+                        $"[Integration] 計算列（{nullability}）の型を変え、図の主キーへ{(addedToKey ? "足し" : "足さず")}、{(keyChange ? "主キーの変更も" : "型の変更だけを")}選ぶ：型の変更は DB の計算列の NULL 許容を変えない",
+                        AllDialects
+                    )
+                    .LiveWith(w =>
+                    {
+                        var type = X.IntType(w.Capability);
+                        w.Live.Table(
+                            "pk_calc",
+                            S.Pk("id", type),
+                            S.Nullable("base", type),
+                            ComputedColumn("calc", type, nullable)
+                        );
+                    })
+                    .TargetWith(w =>
+                    {
+                        CopyLiveToTarget(w);
+                        var calc = w.Target.Col("pk_calc", "calc");
+                        calc.DataType = X.BigIntType(w.Capability);
+
+                        if (addedToKey)
+                        {
+                            calc.IsPrimaryKey = true;
+                            w.Target.PrimaryKeyOrder("pk_calc", "id", "calc");
+                        }
+                    })
+                    .Select(items =>
+                        SelectSelectableKinds(
+                            items,
+                            keyChange
+                                ? [SchemaDiffKind.AlterColumn, SchemaDiffKind.AlterPrimaryKey]
+                                : [SchemaDiffKind.AlterColumn]
+                        )
+                    )
+                    .Expect(e =>
+                    {
+                        foreach (var dialect in AllDialects)
+                        {
+                            e.For(
+                                dialect,
+                                x =>
+                                {
+                                    ExpectComputedTypeChangeItem(
+                                        x,
+                                        dialect,
+                                        nullable,
+                                        keyColumn: false
+                                    );
+
+                                    if (!keyChange)
+                                    {
+                                        x.Excluded.Empty();
+                                        return;
+                                    }
+
+                                    if (
+                                        ComputedPrimaryKeyRefusing[
+                                            ComputedTypeChangeShapes[(nullable, dialect)]
+                                        ]
+                                            .Contains(dialect)
+                                    )
+                                    {
+                                        x.Excluded.Exact("AlterPrimaryKey pk_calc")
+                                            .Warnings.Exact(
+                                                "PrimaryKeyOnComputedColumn(pk_calc): calc"
+                                            );
+                                        return;
+                                    }
+
+                                    x.Excluded.Empty();
+                                    ExpectNullableComputedKeyNaming(x, dialect, nullable);
+                                }
+                            );
+                        }
+                    })
+                    .OnRealDatabase(r =>
+                    {
+                        foreach (var dialect in AllDialects)
+                        {
+                            r.Setup(
+                                RecreateComputedPrimaryKeyTableSql(
+                                    dialect,
+                                    ComputedTypeChangeShapes[(nullable, dialect)]
+                                ),
+                                dialect
+                            );
+                        }
+
+                        r.Expect(e =>
+                        {
+                            e.Outcome.Exact("committed");
+
+                            foreach (var dialect in ComputedTypeChangeDialects)
+                            {
+                                // 型は変わり、NULL 許容は DB のまま（主キーの付与が NOT NULL にする PostgreSQL の主キーの変更を除く）
+                                var keyAdded =
+                                    keyChange
+                                    && !ComputedPrimaryKeyRefusing[
+                                        ComputedTypeChangeShapes[(nullable, dialect)]
+                                    ]
+                                        .Contains(dialect);
+                                e.For(
+                                    dialect,
+                                    x =>
+                                        x.After.Contains(
+                                            $"col pk_calc.calc {X.BigIntType(dialect)} {(nullable && !keyAdded ? "null" : "notnull")} *"
+                                        )
+                                );
+                            }
+                        });
+                    })
+                    .Tagged(RowTag.Ledger(ComputedTypeChangeLedgerId));
+            }
+        }
+
+        // DB の主キーに入っている計算列の型を変える（主キーの変更は無い）。DB の列は主キーの列で NOT NULL のまま
+        string[] keyDialects = [.. ComputedKeyColumnShapes.Keys];
+
+        yield return Row(
+                "plan-computed-type-change-already-in-key",
+                "[Integration] DB の主キーに入っている計算列の型を変える：型の変更は主キーの列を NOT NULL のまま保つ",
+                keyDialects
+            )
+            .LiveWith(w =>
+            {
+                var type = X.IntType(w.Capability);
+                var calc = ComputedColumn("calc", type, nullable: false);
+                calc.IsPrimaryKey = true;
+                w.Live.Table("pk_calc", S.Pk("id", type), S.Nullable("base", type), calc);
+                w.Live.PrimaryKeyOrder("pk_calc", "id", "calc");
+            })
+            .TargetWith(w =>
+            {
+                CopyLiveToTarget(w);
+                w.Target.Col("pk_calc", "calc").DataType = X.BigIntType(w.Capability);
+            })
+            .Select(items => SelectSelectableKinds(items, [SchemaDiffKind.AlterColumn]))
+            .Expect(e =>
+            {
+                foreach (var dialect in keyDialects)
+                {
+                    e.For(
+                        dialect,
+                        x =>
+                        {
+                            ExpectComputedTypeChangeItem(
+                                x,
+                                dialect,
+                                nullable: false,
+                                keyColumn: true
+                            );
+                            x.Excluded.Empty();
+                        }
+                    );
+                }
+            })
+            .OnRealDatabase(r =>
+            {
+                foreach (var dialect in keyDialects)
+                {
+                    r.Setup(
+                        RecreateComputedPrimaryKeyTableSql(
+                            dialect,
+                            ComputedKeyColumnShapes[dialect],
+                            primaryKey: ["id", "calc"]
+                        ),
+                        dialect
+                    );
+                }
+
+                r.Expect(e =>
+                {
+                    e.Outcome.Exact("committed");
+
+                    foreach (var dialect in ComputedTypeChangeDialects)
+                    {
+                        e.For(
+                            dialect,
+                            x =>
+                                x.After.Contains(
+                                    $"col pk_calc.calc {X.BigIntType(dialect)} notnull *",
+                                    "pk pk_calc (id,calc)"
+                                )
+                        );
+                    }
+                });
+            })
+            .Tagged(
+                RowTag
+                    .Ledger(ComputedTypeChangeLedgerId)
+                    .Except(DialectNames.Sqlite, "SQLite は生成列を主キーに持てない（DB の事実）")
+            );
+
+        // 対照：図でだけ計算列の列（DB は普通の列）を主キーへ足して型を変える。DB の列で決めるので、普通の列の変更として
+        // NULL → NOT NULL を述べ（図の列は NULL 許容の印のまま主キーの列なので、実効の値は NOT NULL）、選べばどの方言もコミットする
+        yield return Row(
+                "plan-computed-type-change-diagram-only-computed-added-to-key-states-not-null",
+                "[Integration] 図でだけ計算列の列を主キーへ足して型を変え、列の変更だけを選ぶ：DB の普通の列なので NULL → NOT NULL を述べて変える",
+                AllDialects
+            )
+            .LiveWith(w =>
+            {
+                var type = X.IntType(w.Capability);
+                w.Live.Table("pk_calc", S.Pk("id", type), S.Nullable("v", type));
+            })
+            .TargetWith(w =>
+            {
+                CopyLiveToTarget(w);
+                var v = w.Target.Col("pk_calc", "v");
+                v.DataType = X.BigIntType(w.Capability);
+                v.IsComputed = true;
+                v.IsPrimaryKey = true;
+                w.Target.PrimaryKeyOrder("pk_calc", "id", "v");
+            })
+            .Select(items => SelectSelectableKinds(items, [SchemaDiffKind.AlterColumn]))
+            .Expect(e =>
+                e.Diff.Contains(
+                        "AlterColumn pk_calc.v * able=1 *",
+                        "*"
+                            + string.Format(
+                                ProviderStrings.Diff_NullableChange,
+                                ProviderStrings.Diff_Nullable_Allow,
+                                ProviderStrings.Diff_Nullable_Deny
+                            )
+                            + "*"
+                    )
+                    .Excluded.Empty()
+            )
+            .OnRealDatabase(r =>
+            {
+                foreach (var dialect in AllDialects)
+                {
+                    r.Setup(X.Insert(dialect, "pk_calc", ["id", "v"], "1, 1"), dialect);
+                }
+
+                r.Expect(e =>
+                {
+                    e.Outcome.Exact("committed");
+
+                    // SQLite は INTEGER と BIGINT を同じ型とみなす（型の差は出ず、NULL 許容だけを変える）ので、型の綴りは書かない
+                    e.After.Contains("col pk_calc.v * notnull*");
+                });
+            })
+            .Tagged(RowTag.Ledger(ComputedTypeChangeLedgerId));
+    }
+
+    /// <summary>目標の図を DB 側の図の複製で始める（<see cref="ExpectationRow.TargetFromLive"/> と同じ写し方。方言の型を使う行が通す）</summary>
+    private static void CopyLiveToTarget(ExpectationWorld w) =>
+        w.Target.CopyFrom(w.Live, preserveIds: w.TargetPreservesIds);
+
+    /// <summary>計算列の型の変更の行の台帳の項目</summary>
+    private const string ComputedTypeChangeLedgerId = "nt1-computed-type-pk-nullability";
+
+    /// <summary>計算列の型を式を保って変えられる方言（宣言 <see cref="SyncDialectCapabilities.SupportsComputedColumnTypeChange"/> が真）</summary>
+    private static string[] ComputedTypeChangeDialects =>
+        [DialectNames.PostgreSql, DialectNames.MySql];
+
+    /// <summary>
+    /// 計算列の型の変更の項目の期待：型を変えられる方言は選べる項目で、計画の列の変更の文は DB の NULL 許容（とキーの列か）を持つ。ほかの方言は
+    /// 選べない案内の項目で、計画に列の変更の文が無い
+    /// </summary>
+    private static void ExpectComputedTypeChangeItem(
+        ExpectationBuilder x,
+        string dialect,
+        bool nullable,
+        bool keyColumn
+    )
+    {
+        if (!ComputedTypeChangeDialects.Contains(dialect))
+        {
+            x.Diff.Contains("AlterColumn pk_calc.calc * able=0 *")
+                .Sections.Absent("AlterColumn: *");
+            return;
+        }
+
+        x.Diff.Contains("AlterColumn pk_calc.calc * able=1 *")
+            .Items.Contains(
+                $"AlterColumn > AlterColumn pk_calc.calc * col={X.BigIntType(dialect)} {(nullable ? "null" : "notnull")}{(keyColumn ? " pk" : "")} computed *"
+            );
+    }
+
+    /// <summary>選べる項目のうち、種類が <paramref name="kinds"/> のものだけを選ぶ</summary>
+    private static void SelectSelectableKinds(
+        IReadOnlyList<SchemaDiffItem> items,
+        SchemaDiffKind[] kinds
+    )
+    {
+        foreach (var item in items)
+        {
+            item.IsSelected = item.IsSelectable && kinds.Contains(item.Kind);
+        }
+    }
 
     /// <summary>
     /// 計算列を新しい主キーへ入れる主キーの変更を DB が断る方言（形ごと）。MySQL は図が仮想と永続を見分けないので、どの形も保守側に外す
@@ -745,20 +1103,23 @@ internal static partial class SyncPlanExpectationRows
         };
 
     /// <summary>
-    /// DDL が普通の列で作った表 pk_calc を、計算列 calc を持つ表へ作り直して 1 行（id, base は <paramref name="values"/>）入れる文
+    /// DDL が普通の列で作った表 pk_calc を、計算列 calc を持つ表へ作り直して 1 行（id, base は <paramref name="values"/>）入れる文。
+    /// 主キーは <paramref name="primaryKey"/> の列（既定は id だけ）
     /// </summary>
     private static string RecreateComputedPrimaryKeyTableSql(
         string dialect,
         string shape,
-        string values = "1, 1"
+        string values = "1, 1",
+        string[]? primaryKey = null
     )
     {
         var type = X.IntType(dialect);
         var q = (string identifier) => X.Quote(dialect, identifier);
+        var key = string.Join(", ", (primaryKey ?? ["id"]).Select(q));
 
         return $"DROP TABLE {q("pk_calc")};\n"
             + $"CREATE TABLE {q("pk_calc")} ({q("id")} {type} NOT NULL, {q("base")} {type} NULL, "
-            + $"{ComputedColumnDefinition(dialect, shape)}, CONSTRAINT {q("PK_pk_calc")} PRIMARY KEY ({q("id")}));\n"
+            + $"{ComputedColumnDefinition(dialect, shape)}, CONSTRAINT {q("PK_pk_calc")} PRIMARY KEY ({key}));\n"
             + X.Insert(dialect, "pk_calc", ["id", "base"], values);
     }
 
