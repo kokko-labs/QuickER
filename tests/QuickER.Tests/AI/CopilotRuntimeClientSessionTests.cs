@@ -90,6 +90,50 @@ public class CopilotRuntimeClientSessionTests
             .BeFalse("宣言していないツールは作業フォルダの判定どおり拒否する");
     }
 
+    /// <summary>
+    /// モデル欄の文字列とセッションの設定（モデル・Copilot Fusion の強度）の対応の表。
+    /// 列は Id・モデル欄の文字列・セッションのモデル（null＝CLI 既定）・強度（null＝CAPI の設定に触れない）。
+    /// </summary>
+    public static TheoryData<string, string, string?, string?> ModelRows =>
+        new()
+        {
+            { "empty-is-cli-default", "  ", null, null },
+            { "plain-model-is-trimmed", " gpt-6.2-sol ", "gpt-6.2-sol", null },
+            { "auto-typed-by-hand-stays-without-tier", "auto", "auto", null },
+            { "fusion-without-tier", "fusion", "fusion", null },
+            { "fusion-standard", "fusion:standard", "fusion", "standard" },
+            { "fusion-high", "fusion:high", "fusion", "high" },
+            { "fusion-max-case-and-spaces", " Fusion: MAX ", "fusion", "max" },
+            { "fusion-empty-tier-stays-model", "fusion: ", "fusion:", null },
+            { "tier-only-after-fusion", "auto:high", "auto:high", null },
+        };
+
+    /// <summary>モデル欄の文字列を、セッションのモデルと Copilot Fusion の強度として設定へ書くことを検証する</summary>
+    [Theory(DisplayName = "モデル欄の文字列をセッションのモデルと Fusion の強度へ分ける")]
+    [MemberData(nameof(ModelRows))]
+    public void ApplyModel_SplitsModelAndFusionTier(
+        string id,
+        string model,
+        string? expectedModel,
+        string? expectedTier
+    )
+    {
+        var config = new CreateSessionOptions();
+
+        CopilotRuntimeClient.ApplyModel(config, model);
+
+        config.Model.Should().Be(expectedModel, id);
+#pragma warning disable MCPSDK001 // FusionTier は SDK の試験的 API（製品側の ApplyModel と同じ）
+        string? tier = config.GitHub.Capi?.FusionTier?.Value;
+#pragma warning restore MCPSDK001
+        tier.Should().Be(expectedTier, id);
+
+        if (expectedTier is null)
+        {
+            config.GitHub.Capi.Should().BeNull(id);
+        }
+    }
+
     /// <summary>カスタムツールの許可要求を組み立てる</summary>
     private static PermissionRequestCustomTool CustomTool(string toolName) =>
         new() { ToolName = toolName, ToolDescription = "test" };

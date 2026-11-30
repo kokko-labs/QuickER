@@ -45,6 +45,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **`DownloadRowLimit` caps the rows one run brings down** — The default is 300,000 rows; a run that goes over it while unsent changes exist applies nothing and is refused with `SyncDownloadTooLargeException`. A large download with no unsent change is committed a chunk at a time
 - **`SyncLocalTracking.WriteUntrackedAsync` runs writes that are not sent by the sync** — Rows written inside its single transaction on the connection you pass are not recorded as unsent
 
+#### AI chat & mock generation
+
+- **GitHub Copilot models now offer each Copilot Fusion tier** — `fusion:standard`, `fusion:high`, and `fusion:max` replace the `auto` candidate (Fusion Standard). Your Copilot plan decides whether High and Max are available
+
 ### Changed
 
 #### Bidirectional sync
@@ -63,6 +67,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **A sync script keeps the other foreign-key rebuilds when one foreign key cannot be re-added** — A sync that fails on a foreign key with mismatched column types now lists the drop and re-add of the other foreign keys after the failing statement, and the confirmation shows the warnings about those re-adds too. The database ends up the same as before
 - **A sync script is refused only for the names it writes** — A table that holds a column or constraint name too long for the dialect, or one containing a line break or control character, no longer stops a sync whose selected changes do not write that name. DDL generation still checks every name in the diagram
+
+#### AI chat & mock generation
+
+- **The top two OpenAI model candidates are now GPT-6.2** — `gpt-6.2-astra` and `gpt-6.2-sol` replace `gpt-6-astra` and `gpt-6.1-sol`, and the default for the API key connection and Codex is now `gpt-6.2-sol`
 
 #### Dependencies
 

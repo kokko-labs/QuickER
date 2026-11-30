@@ -10,8 +10,9 @@ public class CopilotSettings
     public const string HistoryProviderKey = "copilot";
 
     /// <summary>
-    /// 使用するモデル ID（例 <c>gpt-6.1-sol</c>, <c>claude-sonnet-5.5</c>）。
+    /// 使用するモデル ID（例 <c>gpt-6.2-sol</c>, <c>claude-sonnet-5.5</c>）。
     /// 空なら Copilot CLI の既定モデルに任せる（Claude Code 接続と同じ思想）。
+    /// Copilot Fusion の強度は <c>fusion:high</c> の形でモデルの文字列に含める（<see cref="CopilotModelSelection"/>）。
     /// </summary>
     public string Model { get; set; } = string.Empty;
 }

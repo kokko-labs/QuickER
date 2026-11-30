@@ -36,6 +36,14 @@ AI チャットエンジンの共通基盤（WPF 非依存）。内蔵チャッ�
   - mutation 実証済み：訳を外す・境目の反転・文言の固定文の 1 文字・接続断の旧い型の名前・パスを渡さない、のどれも赤。
 - 残余：`Mode` を `Empty` に変える変異は、偽物が connect までしか話さないのでオフラインでは赤にならない。根拠は SDK のソース（モードを読むのは Empty かどうかだけ）と、実機のモック生成。
 
+## Copilot Fusion の強度
+
+- Copilot Fusion は 1 つのモデルではなく、モデル `fusion`（ランタイムの中では合成のモデル `auto`）に強度（Standard / High / Max）を添えて選ぶ。強度を添えない `auto` と、`fusion` に強度 Standard を添えたものは、同じ既定の段（`balance`）で動く（2026-11-30・CLI 1.0.114・SDK 2.0.4 で実測）。
+- 接続後のモデルの一覧（`ListModelsAsync`）は `fusion` も強度の名前も返さず、`auto` だけを返す。`CopilotChatEngine` は一覧を `CopilotModelSelection.WithFusionTiers` に通し、`auto` があるときだけ、その位置を `fusion:standard`・`fusion:high`・`fusion:max` に置き換える（3 つの強度を同じ書き方で並べるため。`auto` を手で入力すれば今までどおり渡る）。チャットとモック生成は同じエンジンの一覧を使う。
+- 強度はモデルの文字列に含める（`fusion:high`）。設定・モデルの履歴・モック生成の要求は文字列 1 つのまま流れ、`CopilotRuntimeClient.ApplyModel` が `CopilotModelSelection.Split` でモデル `fusion` と強度に分けて、強度を `CapiSessionOptions.FusionTier`（CLI の `--fusion-tier` と同じ）へ書く。強度の無いモデルでは CAPI の設定に触れない。
+- `FusionTier` は SDK が試験的 API（MCPSDK001）の印を付けているので、`ApplyModel` の中だけで局所的に抑える（許可の判定の `PermissionDecision` と同じ作法）。
+- ガード：`CopilotRuntimeClientSessionTests.ApplyModel_SplitsModelAndFusionTier`（切り分けの表）・`CopilotChatEngineTests.Initialize_LoggedIn_BecomesReadyWithModels`（一覧の表）。mutation 実証済み（接頭辞の判定・大文字小文字・空の強度・小文字化・強度の空白・モデルの置き換え・CAPI の設定の有無・`auto` の有無と大文字小文字・置き換える位置・`auto` を残す・重複の大文字小文字・エンジンからの呼び出し、のどれも赤）。
+
 ## CLI バックエンドの作業フォルダ
 
 - 内蔵チャットの CLI バックエンドは作業フォルダを `%TEMP%\QuickER\{backend}\<guid>` へ隔離する。Codex だけアプリの実行フォルダのまま `ApprovalPolicy = never` で走っていると、承認なしにその配下を読めてしまうため。

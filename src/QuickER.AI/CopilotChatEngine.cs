@@ -14,6 +14,7 @@ namespace QuickER.AI;
 /// <para>
 /// モデルは静的カタログを持たず、接続確立後に <see cref="ICopilotRuntimeClient.ListModelsAsync"/> で
 /// 実行時列挙して <see cref="AvailableModels"/> へ載せる。既定は空文字＝CLI 既定モデルに任せる。
+/// 一覧に合成の <c>auto</c> があれば、Copilot Fusion の強度の候補に置き換える（<see cref="CopilotModelSelection.WithFusionTiers"/>）。
 /// </para>
 /// </remarks>
 public sealed class CopilotChatEngine : IErChatEngine
@@ -556,7 +557,8 @@ public sealed class CopilotChatEngine : IErChatEngine
         try
         {
             var models = await _client.ListModelsAsync(cancellationToken).ConfigureAwait(false);
-            SetAvailableModels(models);
+            // 一覧が返す合成の auto（Fusion Standard）を、Fusion の強度の候補（fusion:standard・high・max）に置き換える
+            SetAvailableModels(CopilotModelSelection.WithFusionTiers(models));
         }
         catch (Exception ex)
         {

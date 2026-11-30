@@ -302,10 +302,9 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
         var config = new CreateSessionOptions
         {
             ClientName = ClientName,
-            // 空文字は「CLI 既定モデルに任せる」の意味なので、指定なし（null）として渡す
-            Model = NormalizeOptionalText(options.Model),
             WorkingDirectory = sessionDirectory,
         };
+        ApplyModel(config, options.Model);
         // 差分イベント（AssistantMessageDeltaEvent）で逐次表示する
         config.Events.Streaming = true;
         // 組込みツール許可時は作業フォルダ配下だけを承認し、それ以外の要求（ER 図編集に不要な
@@ -463,6 +462,32 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
         bool allowWorkspaceTools,
         List<string> toolNames
     ) => !allowWorkspaceTools && toolNames.Count > 0 ? toolNames : null;
+
+    /// <summary>モデル欄の文字列を、セッションのモデルと Copilot Fusion の強度として設定へ書く</summary>
+    /// <remarks>
+    /// 空文字は「CLI 既定モデルに任せる」の意味なので、指定なし（null）として渡す。
+    /// <c>fusion:high</c> の形は <see cref="CopilotModelSelection.Split"/> がモデル <c>fusion</c> と強度に分け、
+    /// 強度は CAPI のセッションの設定へ書く（CLI の <c>--fusion-tier</c> と同じ）。強度の無いモデルでは CAPI の設定に触れない。
+    /// </remarks>
+    /// <param name="config">書き込む先のセッションの設定</param>
+    /// <param name="model">モデル欄の文字列</param>
+    // MCPSDK001: SDK が FusionTier を試験的 API として印付けしているが、Copilot Fusion の強度は
+    // この型でしか渡せない。使用箇所をこのメソッドへ閉じ込めたうえで局所的に抑止する。
+#pragma warning disable MCPSDK001
+    internal static void ApplyModel(CreateSessionOptions config, string model)
+    {
+        var (sessionModel, fusionTier) = CopilotModelSelection.Split(model);
+        config.Model = NormalizeOptionalText(sessionModel);
+
+        if (fusionTier is not null)
+        {
+            config.GitHub.Capi = new Microsoft.Copilot.CapiSessionOptions
+            {
+                FusionTier = new FusionTier(fusionTier),
+            };
+        }
+    }
+#pragma warning restore MCPSDK001
 
     /// <summary>チャット添付を Copilot の blob 添付へ変換する（base64 をそのまま渡す＝一時ファイルを作らない）</summary>
     private static Attachment CreateAttachment(ChatAttachment attachment) =>
