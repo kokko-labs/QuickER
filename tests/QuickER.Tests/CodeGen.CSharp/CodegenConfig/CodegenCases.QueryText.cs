@@ -1495,7 +1495,7 @@ internal static partial class CodegenCases
                 QueryText_UniquenessOptions(),
                 code:
                 [
-                    Type("OrderEntity", kind: "class", modifiers: "public partial"),
+                    Type("OrderEntity", kind: "class", modifiers: "public sealed partial"),
                     Attribute(
                         "OrderEntity",
                         null,

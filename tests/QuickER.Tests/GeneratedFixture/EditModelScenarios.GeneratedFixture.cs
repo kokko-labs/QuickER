@@ -1,6 +1,8 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using AwesomeAssertions;
 using Xunit;
 
@@ -218,6 +220,43 @@ public sealed class EditModelScenarioTests
 
         collection.Validate().Should().BeTrue();
     }
+
+    /// <summary>em-sibling-comparer の行の Id</summary>
+    public static TheoryData<string> SiblingComparerIds =>
+        EditModelScenarioRows.SiblingComparers.Ids();
+
+    [Theory(
+        DisplayName = "[EM] EditModel の上書きが返す比較子で値オブジェクトの列の重複を判定する"
+    )]
+    [MemberData(nameof(SiblingComparerIds))]
+    public void SiblingComparer(string id)
+    {
+        var input = EditModelScenarioRows.SiblingComparers[id].Input;
+
+        // 全体の比較子は変えない（上書きはインスタンスごとなので、並列のほかのテストを汚さない）
+        var models = input
+            .Profiles.Select(profile =>
+            {
+                var model = EditModelRemovedValidationTests.NewProfile(
+                    profile.ProfileId,
+                    profile.CustomerId,
+                    profile.Bio
+                );
+                model.UniquenessComparerSelector = input.PerModel;
+                return model;
+            })
+            .ToList();
+
+        EditModelUniquenessValidator.Validate(models);
+
+        for (var i = 0; i < models.Count; i++)
+        {
+            ((IEnumerable)models[i].GetErrors(nameof(CustomerProfileEditModel.BindingBio)))
+                .Cast<string>()
+                .Should()
+                .HaveCount(input.ExpectedBioErrors[i], $"{i} 行目の BindingBio の重複エラーの件数");
+        }
+    }
 }
 
 /// <summary>em-format の行の入力</summary>
@@ -284,6 +323,39 @@ internal sealed record EditModelMapperNullCase(
 internal sealed record EditModelMapperRemovedCase(
     Func<Func<bool, IReadOnlyList<RowState>>> Prepare
 );
+
+/// <summary>em-sibling-comparer の行の入力</summary>
+/// <param name="Profiles">比べる顧客プロフィール</param>
+/// <param name="PerModel">EditModel の上書きが返す比較子の選び方。null は上書きしない（全体の既定へ任せる）</param>
+/// <param name="ExpectedBioErrors">行ごとの Bio の欄の重複エラーの件数（複合制約の判定）</param>
+internal sealed record EditModelProfileComparerCase(
+    (int ProfileId, int CustomerId, string Bio)[] Profiles,
+    Func<EditModelUniquenessConstraint, int, IEqualityComparer<object?>?>? PerModel,
+    int[] ExpectedBioErrors
+);
+
+/// <summary>
+/// <see cref="CustomerProfileEditModel"/> の比較子の上書き（テスト用）。選び方を持たない既定では基底（全体の比較子）へ任せるので、
+/// ほかのテストの振る舞いは変わらない。
+/// </summary>
+public sealed partial class CustomerProfileEditModel
+{
+    /// <summary>上書きが返す比較子の選び方（null は基底へ任せる）</summary>
+    internal Func<
+        EditModelUniquenessConstraint,
+        int,
+        IEqualityComparer<object?>?
+    >? UniquenessComparerSelector { get; set; }
+
+    /// <inheritdoc />
+    protected override IEqualityComparer<object?>? GetUniquenessValueComparer(
+        EditModelUniquenessConstraint constraint,
+        int memberIndex
+    ) =>
+        UniquenessComparerSelector is { } select
+            ? select(constraint, memberIndex)
+            : base.GetUniquenessValueComparer(constraint, memberIndex);
+}
 
 /// <summary>em-sibling の行の入力</summary>
 /// <param name="Profiles">コレクションへ入れる顧客プロフィール（Unchanged）</param>

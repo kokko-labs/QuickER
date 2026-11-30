@@ -102,7 +102,7 @@ public sealed class NameIdentityGenerationFuzzTests
     );
 
     private static readonly Regex EntityClassPattern = new(
-        @"public partial class (\w+Entity)\b",
+        @"public (?:sealed )?partial class (\w+Entity)\b",
         RegexOptions.CultureInvariant
     );
 

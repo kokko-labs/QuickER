@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Xunit;
 
@@ -21,7 +22,7 @@ namespace QuickER.Tests.GeneratedFixture;
 /// 各テストは「通ったときは <c>null</c> のまま」も併せて表明する（成功パスの割り当てゼロの構造的な裏取り）。
 /// </para>
 /// </remarks>
-public sealed class ValueObjectRuleHelperTests
+public sealed partial class ValueObjectRuleHelperTests
 {
     /// <summary>テスト用の表示名（既定メッセージは表示名を文面へ入れないため、素通し確認にだけ使う）</summary>
     private const string Label = "TestValue";
@@ -184,6 +185,173 @@ public sealed class ValueObjectRuleHelperTests
         {
             errors.Should().ContainSingle();
         }
+
+        // 記号の引数の無い多重定義は、許可記号が空の行と同じ答えになる（記号を一切許さない）。
+        // 許可記号のある行では、多重定義は記号を断るので答えが変わり得る＝空の行だけで照合する
+        if (allowedSymbols.Length != 0)
+        {
+            return;
+        }
+
+        List<string>? withoutSymbols = null;
+
+        ValueObjectStringRules.ValidateAsciiAlphanumeric(value, Label, ref withoutSymbols);
+
+        withoutSymbols.Should().BeEquivalentTo(errors, options => options.WithStrictOrdering());
+    }
+
+    [Theory(DisplayName = "[ASCII 英数字] 記号の引数の無い多重定義は記号を一切許さない")]
+    [InlineData("abcXYZ012", true)]
+    [InlineData("abc-123", false)]
+    [InlineData("abc_123", false)]
+    [InlineData("!", false)]
+    public void ASCII英数字の多重定義は記号を許さない(string value, bool expected)
+    {
+        List<string>? errors = null;
+
+        ValueObjectStringRules.ValidateAsciiAlphanumeric(value, Label, ref errors);
+
+        if (expected)
+        {
+            errors.Should().BeNull();
+        }
+        else
+        {
+            errors
+                .Should()
+                .ContainSingle()
+                .Which.Should()
+                .Be("Enter ASCII letters and digits only.");
+        }
+    }
+
+    // ===== ValueObjectStringRules.ValidateAsciiVisible =====
+
+    [Theory(
+        DisplayName = "[ASCII 印字可能] U+0021〜U+007E だけを通し、空白・制御文字・ASCII の外は弾く"
+    )]
+    [InlineData("", true)]
+    [InlineData("abcXYZ012", true)]
+    [InlineData("A-1_b.c@d", true)]
+    // 範囲の両端（! と ~）と、端の外側（空白 U+0020 と DEL U+007F）
+    [InlineData("\u0021", true)]
+    [InlineData("\u007E", true)]
+    [InlineData("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", true)]
+    [InlineData("a\u0020b", false)]
+    [InlineData("ab\u007F", false)]
+    [InlineData("a\tb", false)]
+    [InlineData("a\nb", false)]
+    // 全角の英字・全角の空白・半角カナ・BMP の外（サロゲートの対）は ASCII の外
+    [InlineData("\uFF21bc", false)]
+    [InlineData("a\u3000b", false)]
+    [InlineData("\uFF71", false)]
+    [InlineData("a\uD83D\uDE00", false)]
+    public void ASCII印字可能の判定(string value, bool expected)
+    {
+        List<string>? errors = null;
+
+        ValueObjectStringRules.ValidateAsciiVisible(value, Label, ref errors);
+
+        if (expected)
+        {
+            errors.Should().BeNull();
+        }
+        else
+        {
+            errors
+                .Should()
+                .ContainSingle()
+                .Which.Should()
+                .Be("Enter ASCII letters, digits, and symbols only, without spaces.");
+        }
+    }
+
+    [Fact(DisplayName = "[ASCII 印字可能] 違反文字が複数あってもエラーは 1 件")]
+    public void ASCII印字可能の違反は1件に畳む()
+    {
+        List<string>? errors = null;
+
+        ValueObjectStringRules.ValidateAsciiVisible("a b\tc\uFF21", Label, ref errors);
+
+        errors.Should().ContainSingle();
+    }
+
+    // ===== ValueObjectStringRules.ValidatePattern =====
+
+    [GeneratedRegex("^[A-Z]{2}[0-9]{3}$")]
+    private static partial Regex AnchoredCode();
+
+    [GeneratedRegex("[0-9]+")]
+    private static partial Regex UnanchoredDigits();
+
+    [GeneratedRegex("a|ab")]
+    private static partial Regex UnanchoredAlternation();
+
+    [GeneratedRegex("^(?:a|ab)$")]
+    private static partial Regex AnchoredAlternation();
+
+    [GeneratedRegex("^[0-9]*$")]
+    private static partial Regex OptionalDigits();
+
+    /// <summary>行が名指すパターン（名前で引く＝InlineData に Regex を置けないため）</summary>
+    private static Regex PatternOf(string name) =>
+        name switch
+        {
+            nameof(AnchoredCode) => AnchoredCode(),
+            nameof(UnanchoredDigits) => UnanchoredDigits(),
+            nameof(UnanchoredAlternation) => UnanchoredAlternation(),
+            nameof(AnchoredAlternation) => AnchoredAlternation(),
+            nameof(OptionalDigits) => OptionalDigits(),
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, null),
+        };
+
+    [Theory(DisplayName = "[パターン] 値の全体が最初の一致になるときだけ通す")]
+    [InlineData(nameof(AnchoredCode), "AB123", true)]
+    [InlineData(nameof(AnchoredCode), "AB12", false)]
+    [InlineData(nameof(AnchoredCode), "ab123", false)]
+    // $ は末尾の改行の直前にも当たる＝一致が値の終わりまで届かないので断る
+    [InlineData(nameof(AnchoredCode), "AB123\n", false)]
+    // アンカーの無いパターンの部分一致：先頭がずれる・末尾が残る
+    [InlineData(nameof(UnanchoredDigits), "123", true)]
+    [InlineData(nameof(UnanchoredDigits), "x123", false)]
+    [InlineData(nameof(UnanchoredDigits), "123x", false)]
+    [InlineData(nameof(UnanchoredDigits), "", false)]
+    // アンカーの無い選択は最初の一致（a）で判定するので ab を断り、アンカーで全体を書けば通る
+    [InlineData(nameof(UnanchoredAlternation), "ab", false)]
+    [InlineData(nameof(UnanchoredAlternation), "a", true)]
+    [InlineData(nameof(AnchoredAlternation), "ab", true)]
+    [InlineData(nameof(AnchoredAlternation), "a", true)]
+    // 空文字列はパターンが空を許すときだけ通る
+    [InlineData(nameof(OptionalDigits), "", true)]
+    [InlineData(nameof(OptionalDigits), "1x", false)]
+    public void パターンは全体の一致で判定する(string patternName, string value, bool expected)
+    {
+        List<string>? errors = null;
+
+        ValueObjectStringRules.ValidatePattern(value, PatternOf(patternName), Label, ref errors);
+
+        if (expected)
+        {
+            errors.Should().BeNull();
+        }
+        else
+        {
+            errors
+                .Should()
+                .ContainSingle()
+                .Which.Should()
+                .Be("Enter a value in the required format.");
+        }
+    }
+
+    [Fact(DisplayName = "[パターン] パターンが null なら ArgumentNullException")]
+    public void パターンのnullは例外()
+    {
+        List<string>? errors = null;
+
+        var act = () => ValueObjectStringRules.ValidatePattern("a", null!, Label, ref errors);
+
+        act.Should().Throw<ArgumentNullException>().WithParameterName("pattern");
     }
 
     [Fact(DisplayName = "[ASCII 英数字] 違反文字が複数あってもエラーは 1 件（文言は規則を述べる）")]

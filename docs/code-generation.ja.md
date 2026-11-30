@@ -1326,6 +1326,38 @@ UNIQUE 制約を持つテーブルの EditModel は、その制約を生成コ�
 var valid = EditModelUniquenessValidator.Validate(models);
 ```
 
+既定では値を序数で比べます（CLR の値の構造の等価）。
+そのため、DB の照合順序が大文字小文字を区別せず保存で 2 行目を断る場合でも、ここでは `ABC` と `abc` を重複としません。
+すべての制約の比べ方を変えるには、起動時に `EditModelUniquenessValidator.ValueComparer` を 1 回設定します。
+制約ごと・列ごとに比較子を選ぶには、EditModel の partial クラスで `GetUniquenessValueComparer` を上書きします。
+`EditModelUniquenessValueComparer.ForStrings` は、文字列（値オブジェクトの中身の文字列を含む）を渡した文字列の比較子で比べ、それ以外の値は今までどおり比べる比較子を作ります。
+
+```csharp
+// すべての EditModel：文字列を大文字小文字の区別なしに比べる
+EditModelUniquenessValidator.ValueComparer =
+    EditModelUniquenessValueComparer.ForStrings(StringComparer.OrdinalIgnoreCase);
+
+// 1 つの EditModel：コードの列は大文字小文字を区別し、名前の列は区別しない
+public sealed partial class ProductEditModel
+{
+    protected override IEqualityComparer<object?>? GetUniquenessValueComparer(
+        EditModelUniquenessConstraint constraint,
+        int memberIndex
+    ) =>
+        constraint.PropertyNames[memberIndex] == nameof(Name)
+            ? EditModelUniquenessValueComparer.ForStrings(StringComparer.OrdinalIgnoreCase)
+            : null;   // null：既定の構造の等価
+}
+```
+
+比較子は各列の確定値をそのまま受け取ります（値オブジェクトの列なら値オブジェクトそのもの。`null` は渡りません）。
+比較子の `GetHashCode` は `Equals` とそろえてください。
+照合順序をそのまま再現できる比較子はありません。
+たとえば SQL Server は比べるときに末尾の空白を無視し、カルチャを考慮する比較子もほかの細部で食い違います。
+最終的な判定は DB 照合と UNIQUE 制約が持ちます。
+比較子が効くのはこのチェックだけです。
+インメモリのリポジトリの `CheckUniquenessAsync` と保存時の一意制約は、序数のまま比べます。
+
 親の検証でも、コレクション内の重複まで走ります。
 `parent.Validate(includeChildren: true)` は登録済みの子コレクションの検証を `EditModelCollection<T>.Validate()` へ委譲するため、要素個別の検証だけでなく兄弟どうしの重複検出も 1 回の呼び出しに含まれます。
 `parent.CollectErrors()` は、重複エラーも `Orders[i]` のパス付きで返します。
@@ -2059,7 +2091,13 @@ public sealed class ContactMailValue
   値オブジェクトは null を包みません（NULL 許容列はプロパティ自体を null に保ちます）。
   生成された値オブジェクトが呼ぶ `ValueObjectRules.ValidateRequired(value, DisplayName, ref errors)` をそのまま使えます（false なら以降の規則を打ち切ります）
 - `New` / `ValidateCore` は明示的実装なので、型の公開面には出ません。
-  型引数経由の `TVo.New` は検証を迂回するため、`New` を自分で呼ばないでください（検証は `Create` / `TryCreate` の仕事です）
+  型引数経由の `TVo.New` は検証を迂回するため、`New` を自分で呼ばないでください（検証は `Create` / `TryCreate` の仕事です）。
+  `New` は検証を通った値だけを受け、どの生成の経路も定義済みインスタンスを引いた後で `New` に届きます。
+  そのため直接呼ぶと引き当ても通りません。
+  `[DeclaredInstance]` のフィールドを持つ型では、定義済みインスタンスでなく新しいインスタンスを返し（中身は `New` がコンストラクタへ渡すものだけ）、定義の集合の外の値も作ります。
+  手書きの `New` は呼ばれうるので、コメントに「到達しない」と書かないでください。
+  ランタイムをパッケージから参照する構成では、`New` は IntelliSense に出ません（`[EditorBrowsable(EditorBrowsableState.Never)]`）。
+  同じプロジェクトにランタイムをインライン出力する構成では出ます
 - 基底は値の型で選びます。
   `ValueObjectStringBase`（文字列）・`ValueObjectOrderedBase<TSelf, TValue>`（数値・日時）・`ValueObjectBooleanBase`・`ValueObjectBinaryBase`・`ValueObjectGuidKeyBase`（GUID 文字列キー）で、それ以外は `ValueObjectBase<TSelf, TValue>` を直接使います
 
@@ -2335,10 +2373,23 @@ public sealed partial class QuantityValue
 | `ValueObjectRules.ValidateRequired(value, displayName, ref errors)` | `null`。false を返すので呼び出し側は打ち切れる（以降の規則はすべて値を触るため） |
 | `ValueObjectStringRules.ValidateMaxLength(value, maxLength, displayName, ref errors)` | 長さ（UTF-16 コード単位＝`string.Length`）が上限を超える値。DB 側の単位（Oracle の BYTE 単位など）とは数え方が異なることがあります |
 | `ValueObjectStringRules.ValidateAsciiAlphanumeric(value, allowedSymbols, displayName, ref errors)` | ASCII の英字・数字と `allowedSymbols` の文字以外（記号を一切許さないなら `""`）。全角の英数字は弾く |
+| `ValueObjectStringRules.ValidateAsciiAlphanumeric(value, displayName, ref errors)` | ASCII の英字・数字以外。記号は一切許さない |
+| `ValueObjectStringRules.ValidateAsciiVisible(value, displayName, ref errors)` | ASCII の印字可能な範囲 U+0021〜U+007E の外の文字。半角スペース・制御文字・全角文字・半角カナ・絵文字を弾く |
+| `ValueObjectStringRules.ValidatePattern(value, pattern, displayName, ref errors)` | `Regex` が値の全体に一致しない値。最初の一致が値の先頭から末尾まで届く必要がある。パターンはアンカー付き（`^...$` か `\A...\z`）で書く（下を参照） |
 | `ValueObjectStringRules.ValidateEmailAddress(value, displayName, ref errors)` | メールアドレスの形をしていない文字列（`@` がちょうど 1 つ・前後が非空・空白なし）。RFC 5322 の完全検証は意図的にしない。`MailAddress` を使わないのは、それが `Name <a@b>` 形式も解釈してしまうため |
 | `ValueObjectNumberRules.ValidateMaxDigits(value, maxDigits, displayName, ref errors)` | 桁数が上限を超える整数（符号は数えない・0 は 1 桁） |
 | `ValueObjectNumberRules.ValidateRange(value, minimum, maximum, displayName, ref errors)` | 閉区間の外の値。`IComparable<T>` なら何でも通るので日時にも使える |
 | `ValueObjectDecimalRules.Validate(value, precision, scale, displayName, ref errors)` | 小数部が `scale` を、整数部が `precision - scale` を超える decimal。丸めず、末尾ゼロは scale に数える |
+
+`ValidatePattern` はパターンが最初に見つけた一致で判定するので、パターンは値の全体を書きます。
+アンカーが無いと、`a|ab` のような選択は最初の一致が `a` なので `ab` を断ります。
+`^(?:a|ab)$` なら通ります。
+一致が値の末尾まで届かなければ断ります（`$` が末尾の改行の直前で当たる場合も同じです）。
+`Regex` は `[GeneratedRegex]` で 1 回だけ作ります。
+パターンを文字列で受ける多重定義はありません。
+パターンに時間切れを設定した場合、`RegexMatchTimeoutException` は検証の違反にならず、`Create` からそのまま出ます。
+既定の文言はパターンを出しません。
+`ValueObjectValidationMessages.PatternMismatch` はパターンを受け取るので、差し替える側がパターンごとに言い方を変えられます。
 
 ## partial 拡張点
 
@@ -2464,6 +2515,11 @@ SqlServerRepositoryCore<TEntity, TKey>  ランタイム
 拡張面は常にソースとして出るため、ランタイムをインラインで同梱していてもパッケージ参照にしていても、同じ `partial` がそのままコンパイルできます。
 つまり **`--use-runtime-packages` を切り替えても、拡張コードを書き換える必要はありません**。
 移植できないのは `*Core` 型に対して `partial` を書いた場合だけです（パッケージ参照モードではコンパイル済みアセンブリの型になるため）。
+
+各鎖の末端の型ごとのクラス（Entity・EditModel・値オブジェクト・Mapper・リポジトリの実装）は `sealed` です。
+1 つの型はその型の `partial` クラスで、すべての型は素の名前の基底で拡張します。
+生成されたクラスを継承する使い方はできません。
+例外は `QuickErDbContext` で、sealed にしていないので、継承して構成を足したりテストのダブルを作ったりできます。
 
 拡張面ごとの届く範囲と足せるものは、次のとおりです。
 

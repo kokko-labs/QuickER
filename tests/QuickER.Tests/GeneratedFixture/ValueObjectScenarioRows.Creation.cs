@@ -333,6 +333,30 @@ internal static partial class ValueObjectScenarioRows
                 },
                 "returns false errors(2)=[existing|Mail address must contain '@'.]"
             ),
+            // ===== 共有の文字列規則を ValidateCore から呼ぶ手書き VO（規則の違反が既定の文言で届く） =====
+            Exact(
+                "create-handwritten-shared-rules-valid-product-code",
+                "[手書きVO] ASCII の印字可能な文字とパターンの全体の一致を両方満たす値は通る",
+                () => ProductCodeValue.Create("AB-123"),
+                "ProductCodeValue(\"AB-123\")"
+            ),
+            Exact(
+                "trycreate-handwritten-ascii-visible-rejected-product-code",
+                "[手書きVO] 空白を含む値は ASCII の印字可能な文字の規則とパターンの規則の両方の違反を既定の文言で積む",
+                () =>
+                {
+                    var ok = ProductCodeValue.TryCreate("AB 123", out var value, out var errors);
+
+                    return ValueObjectOutcome.Try(ok, value, errors);
+                },
+                "fail value=null errors(2)=[Enter ASCII letters, digits, and symbols only, without spaces.|Enter a value in the required format.]"
+            ),
+            Like(
+                "create-handwritten-pattern-rejected-product-code",
+                "[手書きVO] 印字可能な文字だけでもパターンの全体に一致しない値は、パターンの規則の違反だけで Create が投げる",
+                () => ProductCodeValue.Create("AB-1234"),
+                "throws ValueObjectValidationException: * type=QuickER.Tests.GeneratedFixture.ProductCodeValue errors(1)=[Enter a value in the required format.]"
+            ),
             Exact(
                 "create-handwritten-without-rules-plain-tag",
                 "[手書きVO] 検証規則なしの VO は ValidateCore の既定実装（検証なし）で成立する（Create）",

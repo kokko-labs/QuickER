@@ -129,4 +129,8 @@ internal static partial class ValueObjectScenarioRows
     /// <summary>型引数経由で Create を呼ぶ（static abstract ディスパッチの再現）。</summary>
     private static TVo CreateViaTypeParameter<TVo, TValue>(TValue value)
         where TVo : IValueObject<TVo, TValue> => TVo.Create(value);
+
+    /// <summary>型引数経由で New を直接呼ぶ（契約が禁じる呼び方。検証と宣言インスタンスを通らないことの固定に使う）。</summary>
+    private static TVo NewViaTypeParameter<TVo, TValue>(TValue value)
+        where TVo : IValueObject<TVo, TValue> => TVo.New(value);
 }
