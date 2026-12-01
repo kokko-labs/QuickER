@@ -8756,6 +8756,10 @@ public sealed class SqlQuery<TEntity>
     }
 
     /// <summary>Adds an ascending ordering.</summary>
+    /// <remarks>
+    /// The ordering is appended after the ones already added, as LINQ's <c>ThenBy</c> does; it does not replace them as LINQ's
+    /// <c>OrderBy</c> would. A key that is already in the ordering does not change the order again.
+    /// </remarks>
     public SqlQuery<TEntity> OrderBy(Expression<Func<TEntity, object?>> keySelector)
     {
         _orderSelectors.Add(new SqlQueryOrdering(keySelector, Descending: false));
@@ -8763,6 +8767,10 @@ public sealed class SqlQuery<TEntity>
     }
 
     /// <summary>Adds a descending ordering.</summary>
+    /// <remarks>
+    /// The ordering is appended after the ones already added, as LINQ's <c>ThenByDescending</c> does; it does not replace them as
+    /// LINQ's <c>OrderByDescending</c> would. A key that is already in the ordering does not change the order again.
+    /// </remarks>
     public SqlQuery<TEntity> OrderByDescending(Expression<Func<TEntity, object?>> keySelector)
     {
         _orderSelectors.Add(new SqlQueryOrdering(keySelector, Descending: true));
@@ -9104,11 +9112,11 @@ public sealed class IncludableSqlQuery<TEntity, TProperty>
     public SqlQuery<TEntity> Where(Expression<Func<TEntity, bool>> predicate) =>
         _query.Where(predicate);
 
-    /// <summary>Adds an ascending ordering.</summary>
+    /// <summary>Adds an ascending ordering after the ones already added, as LINQ's <c>ThenBy</c> does.</summary>
     public SqlQuery<TEntity> OrderBy(Expression<Func<TEntity, object?>> keySelector) =>
         _query.OrderBy(keySelector);
 
-    /// <summary>Adds a descending ordering.</summary>
+    /// <summary>Adds a descending ordering after the ones already added, as LINQ's <c>ThenByDescending</c> does.</summary>
     public SqlQuery<TEntity> OrderByDescending(Expression<Func<TEntity, object?>> keySelector) =>
         _query.OrderByDescending(keySelector);
 

@@ -87,7 +87,29 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
         ["contains-receiver-ordered-dictionary"] = UntranslatableContains,
         ["static-contains-non-comparer-third-argument"] = UntranslatableContains,
         ["contains-receiver-array-list"] = UntranslatableArrayList,
+        ["equals-method-string-columns-ignore-case"] = UntranslatableIgnoreCaseEquals,
+        ["comparer-readonly-set-contains"] = ComparerSet,
+        ["comparer-readonly-dictionary-keys-contains"] = ComparerSet,
+        ["comparer-sorted-list-keys-contains"] = ComparerSet,
+        ["comparer-sorted-set-view-contains"] = ComparerSet,
+        ["comparer-interface-set-contains"] = ComparerSet,
+        ["comparer-static-set-contains"] = ComparerSet,
+        ["contains-receiver-user-collection-static"] = UserContains,
+        ["contains-receiver-user-collection"] = UserContains,
+        ["contains-receiver-list-subclass-hiding-contains"] = UserContains,
+        ["contains-receiver-collection-over-user-list"] = UserContains,
+        ["contains-receiver-keyed-collection-same-types"] = UserContains,
+        ["contains-receiver-user-contains-method"] = UntranslatableUserContainsMethod,
     };
+
+    private const string UserContains =
+        "EF Core は、答える Contains が利用者の型（IList の実装・new で隠した Contains・利用者の IList を包む Collection・キーで答える KeyedCollection<int, int>）でも、Contains を呼ばずに要素を列挙して値の IN にする（Contains が既定の等値でなければ、黙って違う行を返す）。QuickER 版は答える型を名指しして断る（EF Core 版だけの空き・QuickER 版を先にする方針のきっかけ待ち。区切り「QuickER 版の翻訳の取り残し」のフェーズ 3 で見つけた）";
+
+    private const string UntranslatableUserContainsMethod =
+        "EF Core は ICollection<T> でない利用者の型の自前の Contains を翻訳できずに断る（\"could not be translated\" の InvalidOperationException）。QuickER 版も答える型を名指しして断るので、黙って違う行を返す形ではない（区切り「QuickER 版の翻訳の取り残し」のフェーズ 3 で見た）";
+
+    private const string UntranslatableIgnoreCaseEquals =
+        "EF Core は列どうしの大文字小文字を無視する string.Equals(string, StringComparison) を翻訳できずに断る（SQL Server・SQLite・PostgreSQL・Oracle は \"could not be translated\"、MySQL は COLLATE の式に型の対応が無い InvalidOperationException）。QuickER 版は LOWER どうしで比べる（EF Core 版だけの空き・黙って違う行を返す形ではない・QuickER 版を先にする方針のきっかけ待ち。区切り「QuickER 版の翻訳の取り残し」のフェーズ 2 で見つけた）";
 
     private const string UntranslatableContains =
         "EF Core はこの Contains（ILookup・Hashtable・OrderedDictionary の Contains・利用者の拡張メソッドは \"could not be translated\" の InvalidOperationException、KeyedCollection は AsQueryable の ArgumentException）を翻訳できずに断る。QuickER 版も同じ形を翻訳できない式として断るので、黙って違う行を返す形ではない（区切り fix-binding-m4 のフェーズ 3 の受け手の形の水準で見た）";

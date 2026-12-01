@@ -4136,13 +4136,20 @@ internal static partial class CodegenCases
                         "SqlExpressionTranslator",
                         "Visit",
                         "BuildInClause",
-                        ["inColumn", "inCollection", "inItem", "parameters"]
+                        ["call", "inColumn", "inCollection", "inItem", "parameters"]
                     ),
                     CallArguments(
                         "SqlExpressionTranslator",
                         "Visit",
                         "BuildInClause",
-                        ["notInColumn", "notInCollection", "notInItem", "parameters", "true"]
+                        [
+                            "inCall",
+                            "notInColumn",
+                            "notInCollection",
+                            "notInItem",
+                            "parameters",
+                            "true",
+                        ]
                     ),
                     Using("QuickEREntities.g.cs", "System.Collections"),
                 ]

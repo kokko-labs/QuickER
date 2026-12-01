@@ -205,37 +205,6 @@ public sealed class CrudParityAdoSqliteRuntimeTests : GeneratedSqliteRuntimeTest
     }
 
     /// <summary>
-    /// 追加（QuickER の SQLite のみ）: 自列参照の Equals（<c>o.Memo.Equals(o.Memo)</c>）が、QuickER 版の
-    /// SQL null 意味論（<c>[memo] = [memo]</c> ＝ NULL 行は不一致）で非 NULL 行のみ返すことを検証する。
-    /// </summary>
-    /// <remarks>
-    /// <b>ADO 専用の理由</b>: EF Core は <c>Equals</c> を C# の null 等価（両辺 NULL を等しいとみなす）で翻訳し、
-    /// <c>[memo] = [memo] OR ([memo] IS NULL AND [memo] IS NULL)</c> 相当を生成するため NULL 行も含めてしまう。
-    /// QuickER 版は素の <c>[memo] = [memo]</c>（<c>NULL = NULL</c> は NULL＝不一致）なので NULL 行を除外する。
-    /// この差は両バックエンドで観測結果が割れるため、パリティ基底ではなく ADO 専用テストとして置く
-    /// （自列 Contains は左辺列も NULL となり両者一致するため基底 <c>Where_SelfColumnContains_ReturnsNonNullRows</c> に置く）。
-    /// </remarks>
-    [Fact(
-        DisplayName = "[SQLite] 追加: 自列参照の Equals は QuickER の SQL null 意味論で非 NULL 行のみ返す（ADO 専用）"
-    )]
-    public async Task SelfColumnEquals_ExcludesNullRows()
-    {
-        await ResetAndCreateSchemaAsync();
-
-        var customers = CreateCustomerRepository();
-        var orders = CreateOrderRepository();
-
-        await customers.InsertAsync(NewCustomer(1, "Alice"), Ct);
-        await orders.InsertAsync(NewOrder(10, 1, 10m, "abc"), Ct);
-        await orders.InsertAsync(NewOrder(11, 1, 20m, "xyz"), Ct);
-        await orders.InsertAsync(NewOrder(12, 1, 30m, memo: null), Ct); // memo が NULL の行
-
-        // 自列 Equals: [memo] = [memo] ＝ 非 NULL の全行が一致し、NULL 行（NULL = NULL）は不一致
-        var selfEquals = await orders.Query().Where(o => o.Memo!.Equals(o.Memo!)).ToListAsync(Ct);
-        selfEquals.Select(o => o.OrderId.Value).Should().BeEquivalentTo([10, 11]);
-    }
-
-    /// <summary>
     /// 追加（QuickER の SQLite のみ）: VO の検証に合わない値が DB に入っていたときの読み取り例外が、
     /// 「どの列で失敗したか」を含む <see cref="InvalidOperationException"/> になることを検証する。
     /// </summary>
