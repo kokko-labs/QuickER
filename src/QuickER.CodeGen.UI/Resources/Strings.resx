@@ -467,6 +467,9 @@ You can pass this file directly to the CLI as --config.</value>
   <data name="QueryDialog_IncludesHint" xml:space="preserve">
     <value>Available for list and single queries that use the simple DSL. The checked navigations are loaded together with each row.</value>
   </data>
+  <data name="QueryDialog_IncludesNone" xml:space="preserve">
+    <value>This entity has no relationships to follow. Draw a relationship to it in the ER diagram to choose one here.</value>
+  </data>
   <data name="QueryDialog_IncludeParent" xml:space="preserve">
     <value>{0} (parent)</value>
   </data>

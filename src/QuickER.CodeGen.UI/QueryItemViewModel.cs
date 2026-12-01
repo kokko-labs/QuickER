@@ -238,6 +238,9 @@ public partial class QueryItemViewModel : ObservableObject
     /// <summary>Include を編集できるか（戻り形が一覧・単一で、実装方式が簡易 DSL。判定の正本は生成器と共有）</summary>
     public bool IsIncludeEditable => QueryIncludeRules.SupportsIncludes(Returns, Implementation);
 
+    /// <summary>Include の選択肢が 1 つも無いか（表から直接たどれるリレーションが図に無い。空の欄の代わりに理由を出す）</summary>
+    public bool HasNoIncludeOptions => IncludeOptions.Count == 0;
+
     /// <summary>編集できる状態で、図に合わない保存済みの Include が選択されたままか（OK をブロックする）</summary>
     public bool HasMissingSelectedInclude =>
         IsIncludeEditable && IncludeOptions.Any(option => option.IsMissing && option.IsSelected);
@@ -778,6 +781,7 @@ public partial class QueryItemViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasMissingSelectedInclude));
+        OnPropertyChanged(nameof(HasNoIncludeOptions));
     }
 
     /// <summary>候補の表示名（関連する表と種類、制約名があれば後ろに足す）</summary>

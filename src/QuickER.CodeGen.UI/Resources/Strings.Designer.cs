@@ -870,6 +870,12 @@ namespace QuickER.CodeGen.UI.Resources {
             }
         }
 
+        public static string QueryDialog_IncludesNone {
+            get {
+                return ResourceManager.GetString("QueryDialog_IncludesNone", resourceCulture);
+            }
+        }
+
         public static string QueryDialog_IncludeParent {
             get {
                 return ResourceManager.GetString("QueryDialog_IncludeParent", resourceCulture);

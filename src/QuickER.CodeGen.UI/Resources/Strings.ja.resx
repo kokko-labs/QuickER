@@ -467,6 +467,9 @@
   <data name="QueryDialog_IncludesHint" xml:space="preserve">
     <value>戻り形が一覧・単一で、簡易 DSL のクエリで使えます。チェックしたナビゲーションを各行と一緒に取得します。</value>
   </data>
+  <data name="QueryDialog_IncludesNone" xml:space="preserve">
+    <value>このエンティティには、たどれるリレーションがありません。ER 図でこのエンティティにリレーションを引くと、ここで選べるようになります。</value>
+  </data>
   <data name="QueryDialog_IncludeParent" xml:space="preserve">
     <value>{0}（親）</value>
   </data>

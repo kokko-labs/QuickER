@@ -581,6 +581,13 @@
                         TextWrapping="Wrap"
                         Text="{x:Static res:Strings.QueryDialog_IncludesHint}"
                       />
+                      <TextBlock
+                        Margin="0,6,0,0"
+                        Foreground="{StaticResource MutedText}"
+                        TextWrapping="Wrap"
+                        Text="{x:Static res:Strings.QueryDialog_IncludesNone}"
+                        Visibility="{Binding HasNoIncludeOptions, Converter={StaticResource BoolToVisibilityConverter}}"
+                      />
                       <ItemsControl ItemsSource="{Binding IncludeOptions}" Margin="0,6,0,0">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate>

@@ -782,9 +782,14 @@ public class QueryDefinitionDialogViewModelTests
         employee.IncludeOptions.Should().ContainSingle();
         employee.IncludeOptions[0].End.Should().Be(QueryIncludeEnd.Child);
 
-        // 複合外部キーと多対多は候補に出さない
+        // 複合外部キーと多対多は候補に出さない（選択肢が無い欄は空にせず理由を出す）
         vm.Queries.Single(q => q.Name == "RightQ").IncludeOptions.Should().BeEmpty();
         vm.Queries.Single(q => q.Name == "TagQ").IncludeOptions.Should().BeEmpty();
+        vm.Queries.Single(q => q.Name == "RightQ").HasNoIncludeOptions.Should().BeTrue();
+        vm.Queries.Single(q => q.Name == "TagQ").HasNoIncludeOptions.Should().BeTrue();
+        order.HasNoIncludeOptions.Should().BeFalse();
+        customer.HasNoIncludeOptions.Should().BeFalse();
+        employee.HasNoIncludeOptions.Should().BeFalse();
     }
 
     /// <summary>読み込んだ Include は選択済みで始まり、ToModel は保存順のあとに新しく選んだものを候補順で足すことを検証する</summary>
