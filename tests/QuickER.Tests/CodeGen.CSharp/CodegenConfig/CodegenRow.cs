@@ -52,7 +52,8 @@ internal sealed record CodegenRow(string Id, IReadOnlyDictionary<string, string>
             RepositoryDialects = DialectsOf(Levels[CodegenConfigDimensions.Dialects]),
             GenerateInMemoryRepositories = IsOn(InMemory),
             GenerateRemoteContracts = remote != RemoteLevels.None,
-            GenerateRemoteServices = remote is RemoteLevels.Services or RemoteLevels.ServicesOpenApi,
+            GenerateRemoteServices =
+                remote is RemoteLevels.Services or RemoteLevels.ServicesOpenApi,
             GenerateOpenApi = remote == RemoteLevels.ServicesOpenApi,
             GenerateSyncSupport = IsOn(Sync),
             IncludeDataAnnotations = IsOn(Annotations),
