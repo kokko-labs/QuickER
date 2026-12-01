@@ -56,6 +56,19 @@ internal static partial class CodegenCases
                     GenerateRemoteServices = true,
                 }
             ),
+            GuiRow(
+                "gui-gate-openapi-dropped-no-db-access",
+                "OpenAPI の説明書は HTTP 実装の行が隠れた構成では結果・設定へ渡さない（値自体は保持する）（QuickER 版 Repository で HTTP 実装と一緒に入れてから「なし」へ戻す）",
+                new CodeGenerationOptions
+                {
+                    RootNamespace = "Sample.Domain",
+                    OutputFileName = "Entities.g.cs",
+                    RepositoryDialects = [DialectNames.SqlServer],
+                    GenerateRemoteContracts = true,
+                    GenerateRemoteServices = true,
+                    GenerateOpenApi = true,
+                }
+            ),
             // ===== 表示の条件（DB アクセス・対象 DB の選択に追従する） =====
             GuiRow(
                 "gui-no-db-access-single-file",

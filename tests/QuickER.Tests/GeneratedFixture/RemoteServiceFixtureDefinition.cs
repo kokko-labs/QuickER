@@ -29,7 +29,10 @@ public static class RemoteServiceFixtureDefinition
     /// <summary>コミット済みフィクスチャファイル名（サーバー実装）</summary>
     public const string ServerOutputFileName = "RemoteServiceFixture.RemoteServer.g.cs";
 
-    /// <summary>フィクスチャ生成に用いる決定的なオプション（SQLite 方言・QuickER＋EF Core 併存・VO 有効・リモートサービス生成）</summary>
+    /// <summary>コミット済みフィクスチャファイル名（OpenAPI の説明書の変換）</summary>
+    public const string OpenApiOutputFileName = "RemoteServiceFixture.OpenApi.g.cs";
+
+    /// <summary>フィクスチャ生成に用いる決定的なオプション（SQLite 方言・QuickER＋EF Core 併存・VO 有効・リモートサービス生成・OpenAPI の変換）</summary>
     public static CodeGenerationOptions Options { get; } =
         new()
         {
@@ -42,6 +45,7 @@ public static class RemoteServiceFixtureDefinition
             GenerateEfCoreRepositories = true,
             RepositoryDialects = ["sqlite"],
             GenerateRemoteServices = true,
+            GenerateOpenApi = true,
             SplitFilesByCategory = false,
         };
 

@@ -200,6 +200,7 @@ quicker mcp
 |---|---|
 | `GenerateRemoteContracts`（`false`） | リモート操作用インターフェイス `I{Entity}RemoteRepository` を追加生成する（CLI の `--generate-remote-contracts` に対応。QuickER 版 Repository・EF Core 版 Repository・インメモリ Repository のいずれか＝`GenerateRepositories` / `GenerateEfCoreRepositories` / `GenerateInMemoryRepositories` のいずれかが前提。[生成コードの使い方](code-generation.ja.md) 参照） |
 | `GenerateRemoteServices`（`false`） | リモート面の HTTP クライアント／サーバー実装を生成する（`GenerateRemoteContracts` を自動的に含意。CLI の `--generate-remote-services` に対応。[生成コードの使い方](code-generation.ja.md) 参照） |
+| `GenerateOpenApi`（`false`） | ASP.NET Core の OpenAPI の説明書を通信の形にそろえる変換を生成する（`GenerateRemoteServices` が必要。CLI の `--generate-openapi` に対応。[生成コードの使い方](code-generation.ja.md) 参照） |
 
 ### ランタイム・ドキュメント
 

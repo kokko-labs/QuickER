@@ -138,6 +138,12 @@ public class CSharpGenerationSettings
     /// </summary>
     public bool GenerateRemoteServices { get; set; }
 
+    /// <summary>
+    /// ASP.NET Core の OpenAPI の説明書を通信の形にそろえる変換（<c>{ベース名}.OpenApi.g.cs</c>）を生成するか
+    /// （既定 false。HTTP サーバー実装の生成が前提）
+    /// </summary>
+    public bool GenerateOpenApi { get; set; }
+
     // ===== ランタイム・ドキュメント =====
 
     /// <summary>
@@ -239,6 +245,7 @@ public class CSharpGenerationSettings
             UseRuntimePackages = UseRuntimePackages,
             GenerateRemoteContracts = GenerateRemoteContracts,
             GenerateRemoteServices = GenerateRemoteServices,
+            GenerateOpenApi = GenerateOpenApi,
             GenerateApiDocs = GenerateApiDocs,
             ApiDocsLanguage = ApiDocsLanguage,
             // 空＝直下は null へ畳む（生成側の既定＝出力ディレクトリ直下に任せる）

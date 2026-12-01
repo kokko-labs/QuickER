@@ -209,6 +209,10 @@ public sealed record ParityScenario(
             steps.Add(await ParityStep.CaptureAsync(backend, i, op.Name, outcome, ct));
         }
 
+        // 実装先 Remote は、手を流す間に生成クライアントが送り受けした JSON を OpenAPI の説明書と照らす（食い違えば
+        // 種の結果に依らず赤）。ほかの実装先では何もしない
+        await backend.VerifyWireAsync(ct);
+
         return steps;
     }
 }

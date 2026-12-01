@@ -128,8 +128,9 @@ An entity's properties are named after its columns in Pascal case: `user_id` giv
 Generation stops with an error that names the table and columns when two columns of one table give the same property name, as `user-id`, `user_id` and `USER_ID` all do.
 
 It also stops when two member names of one entity differ only in case.
-The members compared are the column properties, the navigation properties and the members every entity inherits: `RowState`, `IsAdded`, `IsUpdated`, `IsRemoved`, `HasChanges` and `DisplayName`.
-For example, columns `user_id` and `userid` of one table give `UserId` and `Userid`, a column `isadded` gives `Isadded` next to `IsAdded`, and a column `orderlines` gives `Orderlines` next to the navigation `OrderLines` to a child table `order_lines`.
+The members compared are the column properties, the navigation properties and `RowState`, which every entity inherits.
+The other inherited members (`IsAdded`, `IsUpdated`, `IsRemoved`, `HasChanges` and `DisplayName`) are computed and not written to JSON, so a column such as `isadded` does not collide with them.
+For example, columns `user_id` and `userid` of one table give `UserId` and `Userid`, a column `rowstate` gives `Rowstate` next to `RowState`, and a column `orderlines` gives `Orderlines` next to the navigation `OrderLines` to a child table `order_lines`.
 Such code compiles, but the JSON that reads and writes entities (remote services and SQL Server `Include` loading) matches property names ignoring case, so it fails at run time.
 The check applies whatever the options, so turning on remote services never breaks a diagram that generated before.
 Edit models are not read or written as JSON, so their members are compared with case.
@@ -3735,6 +3736,12 @@ Further policies can be layered onto the returned `RouteGroupBuilder`.
 
 Serialization uses the same semantics as the entity's JSON round trip (`ToJson` / `Clone`): a value object as the wrapped value, RowState included, and parent-reference navigation that does not cycle.
 The client and server share `RemoteJson.Options`.
+
+**An enum travels by its declared name only.**
+`RowState` and `ConcurrencyMode` are the enums on the wire, written as `"Added"` or `"Optimistic"`.
+Only the exact declared name is read: a number, a name in another case, a name with surrounding spaces and a comma-separated combination are answered with HTTP 400.
+`ToJson` and `Clone` write the number.
+The computed members of an entity (`IsAdded`, `IsUpdated`, `IsRemoved`, `HasChanges` and `DisplayName`) are not on the wire.
 A cycle cannot arise in the generated model, since parent-reference navigations carry `[JsonIgnore]`.
 Should one arise anyway, with `IncludeJsonIgnoreOnParentNavigation` turned off or a navigation of your own that closes a loop, `RemoteJson.Options` sets `ReferenceHandler.IgnoreCycles`, which writes `null` where the cycle closes rather than throwing.
 The transfer then succeeds with that navigation silently missing on the receiving side.
@@ -3745,6 +3752,8 @@ This is the form in which the database backends read a `DateTime` back, so a cli
 A `DateTimeOffset` keeps its offset.
 
 Named queries can all be called through the remote surface regardless of implementation method (simple DSL, raw SQL, or manual implementation), and the real implementation lives in the server-side repository.
+A named query's arguments travel as an object whose property names are the parameter names starting with a capital letter, such as `{"CustomerId":1,"Take":20,"Skip":0}`.
+The server reads the names in any case.
 
 After a successful graph save (Save), the local RowState is also committed, the same behavior as the direct case.
 
@@ -3796,7 +3805,7 @@ Two more cases are classified the same way.
 
 **A request the server cannot interpret is answered with 400, not 500.**
 Anything that fails while the request itself is being read is a fault in what the client sent, so it returns HTTP 400 with a `RemoteError` of type `"BadRequest"`, and the client throws `RemoteRepositoryException` with `StatusCode` 400.
-That covers a malformed or empty JSON body, a non-JSON content type, a type mismatch, a value that fails value-object validation, a body that omits a required field (`{}` sent to `Insert` / `Update` / `Save` / `SaveMany`, or a reference-type key omitted from `GetById` / `Delete`), an undefined `ConcurrencyMode` value, a named query's paging arguments outside what the query pipeline accepts (`take` of zero or less, a negative `skip`), and a missing or unrestorable `?id=` key on the binary endpoints.
+That covers a malformed or empty JSON body, a non-JSON content type, a type mismatch, a value that fails value-object validation, a body that omits a required field (`{}` sent to `Insert` / `Update` / `Save` / `SaveMany`, or a reference-type key omitted from `GetById` / `Delete`), an enum (`ConcurrencyMode`, an entity's `RowState`) not written by its declared name, a named query's paging arguments outside what the query pipeline accepts (`take` of zero or less, a negative `skip`), and a missing or unrestorable `?id=` key on the binary endpoints.
 
 Neither the server-side logging nor the `OnServerError` hook runs for a 400, since both are reserved for 500.
 **The message is not redacted the way a 500's is: `exposeErrorDetails` covers 500 only.**
@@ -4013,6 +4022,80 @@ The following three endpoints are generated per excluded column, where `{column}
   To change the wait, register the client with the `HttpClient` factory overload and set the timeout on its `SocketsHttpHandler`.
   Behind a proxy that rejects the `Expect` header with 417, the upload fails with a `RemoteRepositoryException` of status 417.
 - **Making `WithUnboundedBinary()` / `Query()` / raw SQL remote is out of scope**.
+
+### OpenAPI description (--generate-openapi)
+
+The generated endpoints carry the metadata the ASP.NET Core OpenAPI package (`Microsoft.AspNetCore.OpenApi`) reads.
+Each operation has a tag (the entity's route name), its request and response types, and its status codes: 400 and 500 on every operation, 409 on `Update`, `Save` and `SaveMany`, and 404, 411 and 413 where the binary endpoints answer them.
+The graph save operations also carry a description.
+Nothing is described until the host calls `AddOpenApi` and `MapOpenApi`, and the generated code does not reference the package.
+The health endpoint and the sync endpoints are left out of the description: they are for the generated clients, not a contract.
+
+**Without the transforms, the schemas do not match the wire.**
+The package writes the schemas with the host's JSON settings, which describe camelCase names, a value object as `{value, displayValue}` and an enum as a number, while the wire carries none of these (see [What travels over the wire](#what-travels-over-the-wire)).
+Without the transforms, the operations have no `operationId` either.
+
+`--generate-openapi` (in the generation dialog: Generate an OpenAPI description) adds the transforms.
+It needs the HTTP server to be generated, and without it generation stops with an error.
+It writes `{base name}.OpenApi.g.cs` next to the server file (`OpenApi.g.cs` in the server layer with split or layered output), which holds the extension method `AddGeneratedRemoteOpenApi`.
+The project that hosts the server references `Microsoft.AspNetCore.OpenApi` itself.
+
+```csharp
+builder.Services.AddOpenApi(options => options.AddGeneratedRemoteOpenApi());
+
+var app = builder.Build();
+app.MapGeneratedRemoteEndpoints(RemoteAccess.RequireAuthorization);
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi(); // GET /openapi/v1.json
+}
+```
+
+The transforms make the description match what travels:
+
+- Property names are the C# names (PascalCase), and so are the required names.
+- A value object is described as its wrapped value, with the limits the generator knows: the maximum length of a string, and the range a decimal's precision and scale allow.
+  The rules you write in `OnValidate` are not described.
+- `RowState` and `ConcurrencyMode` are strings limited to their declared names.
+- A generated type allows no other properties (`additionalProperties: false`).
+- Each operation's `operationId` is `{tag}_{operation}`, such as `Customer_GetById`.
+- The column values in the `Insert`, `Update` and `Save` responses are described per entity (`{entity}Values`), and the `Saved` and `Unsaved` lists of a graph save list the rows of every entity the save can reach.
+- The body of `GetById`, and of a named query that returns a single row or a nullable value, may be `null`.
+- An excluded unbounded binary column may be `null`, as it never travels as a value.
+- A `DateTime` has no `date-time` format, since it travels without an offset.
+  A `DateTimeOffset` keeps the format.
+- A row of a `SaveMany` request may be `null`: the server skips it and answers it with `null` at the same position.
+
+**Serve the description only while developing.**
+The generated endpoints are meant for a trusted network (see [Authorization and the network boundary](#authorization-and-the-network-boundary)), and the description lists every table and column they reach.
+
+**A client generated from the description still needs to know three things the schemas cannot say.**
+
+- Large numbers: a `long` beyond 2^53 and a `decimal` travel as JSON numbers, and a JavaScript client that reads them as `number` loses digits.
+- `DateTime`: it travels without an offset or `Z`, and the server stores it as written.
+- Graph saves: the meaning of `RowState` and matching the `Saved` and `Unsaved` rows to the sent rows by position are described in [What travels over the wire](#what-travels-over-the-wire), and the 409 a conflict answers with, which a client reloads and retries after, in [How errors are classified](#how-errors-are-classified).
+  The description of the graph save operations says the same in short.
+
+**Mapping the endpoints twice in one app puts the same `operationId` on two operations.**
+The routing does not mind, since the generated endpoints carry no endpoint name.
+To keep each description unique, give each prefix a document of its own:
+
+```csharp
+builder.Services.AddOpenApi("internal", options =>
+{
+    options.AddGeneratedRemoteOpenApi();
+    options.ShouldInclude = description =>
+        description.RelativePath?.StartsWith("internal/", StringComparison.Ordinal) == true;
+});
+```
+
+A page to try the operations out, such as Scalar or Swagger UI, is a package of its own: point it at the URL `MapOpenApi` serves.
+
+#### Known limitations
+
+- An endpoint of your own that returns a generated type shares its schema, so it is described in the wire form as well.
+- The order of the components follows the server's culture, since the package sorts them that way.
 
 ## Runtime package reference mode (--use-runtime-packages)
 

@@ -40,6 +40,13 @@ public enum GenerationBucket
     /// 契約ファイルを「インターフェイス・DTO だけ」に純化し、HTTP 実装と DI 登録をインフラ側ファイルへ退避するための分割。
     /// </remarks>
     Http,
+
+    /// <summary>リモートサービスの OpenAPI の説明書を通信の形へ直す変換（<c>AddGeneratedRemoteOpenApi</c>。常に別ファイル）</summary>
+    /// <remarks>
+    /// <c>Microsoft.AspNetCore.OpenApi</c> を要するため、サーバー実装（<see cref="RemoteServer"/>）と同じく本体へ連結しない。
+    /// 名前空間と using はサーバー実装のファイルと同じにする（サーバー実装の要求の型・エンティティ・値オブジェクトを参照する）。
+    /// </remarks>
+    OpenApi,
 }
 
 /// <summary>1 つの生成ファイルが「どの名前空間で・どのバケットを含み・どの名前空間を using するか」を表す計画</summary>
@@ -364,6 +371,7 @@ public static class GeneratedFilePlanner
             GenerationBucket.Sync => GeneratedLayer.Infrastructure,
             GenerationBucket.Http => GeneratedLayer.Infrastructure,
             GenerationBucket.RemoteServer => GeneratedLayer.Server,
+            GenerationBucket.OpenApi => GeneratedLayer.Server,
             _ => GeneratedLayer.Domain,
         };
 
@@ -413,6 +421,7 @@ public static class GeneratedFilePlanner
             GenerationBucket.EfCore => "EntityFrameworkCore",
             GenerationBucket.InMemory => "InMemory",
             GenerationBucket.RemoteServer => "RemoteServer",
+            GenerationBucket.OpenApi => "OpenApi",
             GenerationBucket.Sync => "Sync",
             // HTTP クライアントはファイル名サフィックスのみに使う（名前空間は契約と同じ {RepositoryNamespace} へ
             // 上書きされるため、ここのサフィックスが名前空間に現れることはない）
@@ -1186,19 +1195,18 @@ public static class GeneratedFilePlanner
         if (!options.EffectiveSplitFilesByCategory)
         {
             // 非分割: 本体と同じルート namespace（同一プロジェクト内なら using 不要）で別ファイルへ出す
-            InsertAfterRepositorySpecs(
-                specs,
-                new GeneratedFileSpec
-                {
-                    FileName = RemoteServerFileName(options.OutputFileName),
-                    NamespaceName = ResolveRootNamespace(options, used),
-                    Buckets = [GenerationBucket.RemoteServer],
-                    CrossNamespaceUsings = [],
-                    Dialect = primaryDialect,
-                    ContractOnly = false,
-                    MultiDialect = false,
-                }
-            );
+            var serverSpec = new GeneratedFileSpec
+            {
+                FileName = RemoteServerFileName(options.OutputFileName),
+                NamespaceName = ResolveRootNamespace(options, used),
+                Buckets = [GenerationBucket.RemoteServer],
+                CrossNamespaceUsings = [],
+                Dialect = primaryDialect,
+                ContractOnly = false,
+                MultiDialect = false,
+            };
+            InsertAfterRepositorySpecs(specs, serverSpec);
+            AddOpenApiSpec(specs, options, serverSpec, OpenApiFileName(options.OutputFileName));
 
             return;
         }
@@ -1261,18 +1269,52 @@ public static class GeneratedFilePlanner
             }
         }
 
-        InsertAfterRepositorySpecs(
-            specs,
-            new GeneratedFileSpec
+        var splitServerSpec = new GeneratedFileSpec
+        {
+            FileName = DefaultFileName(GenerationBucket.RemoteServer),
+            NamespaceName = ownNamespace,
+            Buckets = [GenerationBucket.RemoteServer],
+            CrossNamespaceUsings = OrderCrossUsings(dependencyNamespaces, ownNamespace),
+            Dialect = primaryDialect,
+            ContractOnly = false,
+            MultiDialect = false,
+            // サーバー実装はスキーマ依存物のみ（固定 infra は Runtime 系ファイルが持つ）
+            EmitSharedInfra = false,
+        };
+        InsertAfterRepositorySpecs(specs, splitServerSpec);
+        AddOpenApiSpec(specs, options, splitServerSpec, DefaultFileName(GenerationBucket.OpenApi));
+    }
+
+    /// <summary>非分割時の OpenAPI の変換のファイル名（例: <c>MyApp.g.cs</c> → <c>MyApp.OpenApi.g.cs</c>）</summary>
+    public static string OpenApiFileName(string outputFileName) =>
+        $"{StripGeneratedCSharpSuffix(NormalizeOutputFileName(outputFileName))}.OpenApi{GeneratedCSharpSuffix}";
+
+    /// <summary>
+    /// OpenAPI の変換（<see cref="CodeGenerationOptions.GenerateOpenApi"/>）のスペックを、サーバー実装のスペックの直後へ足す。
+    /// </summary>
+    /// <remarks>
+    /// 変換はサーバー実装の要求の型（<c>GeneratedRemoteEndpoints</c> の入れ子の record）・エンティティ・値オブジェクト・
+    /// 共有基盤の封筒を参照するので、名前空間と using はサーバー実装のスペックと同じにする（同じプロジェクトに置く前提）。
+    /// 固定 infra は持たない（変換はスキーマ依存物で、ランタイムパッケージにも入れない）。
+    /// </remarks>
+    private static void AddOpenApiSpec(
+        List<GeneratedFileSpec> specs,
+        CodeGenerationOptions options,
+        GeneratedFileSpec serverSpec,
+        string fileName
+    )
+    {
+        if (!options.GenerateOpenApi)
+        {
+            return;
+        }
+
+        specs.Insert(
+            specs.IndexOf(serverSpec) + 1,
+            serverSpec with
             {
-                FileName = DefaultFileName(GenerationBucket.RemoteServer),
-                NamespaceName = ownNamespace,
-                Buckets = [GenerationBucket.RemoteServer],
-                CrossNamespaceUsings = OrderCrossUsings(dependencyNamespaces, ownNamespace),
-                Dialect = primaryDialect,
-                ContractOnly = false,
-                MultiDialect = false,
-                // サーバー実装はスキーマ依存物のみ（固定 infra は Runtime 系ファイルが持つ）
+                FileName = fileName,
+                Buckets = [GenerationBucket.OpenApi],
                 EmitSharedInfra = false,
             }
         );
@@ -1414,7 +1456,10 @@ public static class GeneratedFilePlanner
     {
         ArgumentNullException.ThrowIfNull(spec);
 
-        if (spec.Buckets.Contains(GenerationBucket.RemoteServer))
+        if (
+            spec.Buckets.Contains(GenerationBucket.RemoteServer)
+            || spec.Buckets.Contains(GenerationBucket.OpenApi)
+        )
         {
             return GeneratedLayer.Server;
         }

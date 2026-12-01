@@ -37,6 +37,12 @@ internal sealed partial class CSharpGenerationModelBuilder
     private readonly HashSet<string> _queryDtoNames = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// 結果が null になりうる参照型の名前付きクエリの operationId（<c>{ルート}_{操作}</c>。単一戻り形のエンティティと参照型のスカラー）。
+    /// OpenAPI の変換が 200 の本文を null 許容にする表の素材（エンドポイントの <c>typeof</c> には参照型の <c>?</c> を書けないため）
+    /// </summary>
+    private readonly List<string> _nullableResultQueryOperations = [];
+
+    /// <summary>
     /// 図から決まる生成型名（<see cref="GeneratedTypeNames.Collect"/>）。射影 DTO の型名がこれや
     /// <see cref="GeneratedFixedTypeNames"/> と衝突しないことを確かめる
     /// </summary>
@@ -73,12 +79,14 @@ internal sealed partial class CSharpGenerationModelBuilder
     );
 
     /// <summary>1 クエリ分のメソッド形状（リモート転送メソッド・サーバーハンドラの生成素材）</summary>
+    /// <remarks><c>ResponseTypeName</c> はサーバーのエンドポイントが説明書に宣言する 200 の本文の型（<c>typeof</c> に書ける綴り＝参照型の <c>?</c> を外す）。</remarks>
     private sealed record QueryMethodShape(
         string MethodName,
         string ParameterList,
         string ReturnTypeName,
         string Summary,
-        IReadOnlyList<QueryPayloadParameter> PayloadParameters
+        IReadOnlyList<QueryPayloadParameter> PayloadParameters,
+        string ResponseTypeName
     );
 
     /// <summary>1 クエリ分の生成済みメンバー（出し分け前の素材）</summary>
@@ -298,6 +306,16 @@ internal sealed partial class CSharpGenerationModelBuilder
                 remoteClientMembers.Add(BuildRemoteClientMember(members.Shape));
                 remoteServerMaps.Add(BuildRemoteServerMap(members.Shape, repositoryName));
 
+                if (
+                    StripTaskType(members.Shape.ReturnTypeName).EndsWith('?')
+                    && !members.Shape.ResponseTypeName.EndsWith('?')
+                )
+                {
+                    _nullableResultQueryOperations.Add(
+                        $"{repositoryName}_{TrimAsyncSuffix(members.Shape.MethodName)}"
+                    );
+                }
+
                 if (BuildRemoteServerRecord(members.Shape, repositoryName) is { } record)
                 {
                     remoteServerRecords.Add(record);
@@ -336,7 +354,8 @@ internal sealed partial class CSharpGenerationModelBuilder
         QueryConditionCSharpEmitter.EmitResult? Condition,
         IReadOnlyList<string> OrderCalls,
         string? DtoClass,
-        string? ProjectionSelector
+        string? ProjectionSelector,
+        string ResponseTypeName
     );
 
     /// <summary>1 クエリ定義から契約・実装・DTO のメンバーテキストを構築する（検証エラー時は null）</summary>
@@ -785,7 +804,8 @@ internal sealed partial class CSharpGenerationModelBuilder
             condition,
             orderCalls,
             dtoClass,
-            projectionSelector
+            projectionSelector,
+            ResponseTypeOf(query, returnTypeName)
         );
     }
 
@@ -906,9 +926,30 @@ internal sealed partial class CSharpGenerationModelBuilder
                 plan.ParameterList,
                 plan.ReturnTypeName,
                 plan.Summary,
-                plan.PayloadParameters
+                plan.PayloadParameters,
+                plan.ResponseTypeName
             )
         );
+    }
+
+    /// <summary>
+    /// サーバーのエンドポイントが説明書（OpenAPI）に宣言する 200 の本文の型を、<c>typeof</c> に書ける綴りで返す
+    /// </summary>
+    /// <remarks>
+    /// 戻り値の内側の型（<c>Task&lt;X&gt;</c> の X）のうち、参照型の <c>?</c>（単一戻り形のエンティティ・参照型のスカラー）は
+    /// <c>typeof</c> に書けない（CS8639）ので外す。値型のスカラーの <c>?</c>（<c>Nullable&lt;T&gt;</c>）は残す。
+    /// </remarks>
+    private string ResponseTypeOf(QueryDefinition query, string returnTypeName)
+    {
+        var inner = StripTaskType(returnTypeName);
+
+        return
+            query.Returns == QueryReturnShape.Scalar
+            && !string.IsNullOrWhiteSpace(query.ScalarType)
+            && _queryTokenTypes.TryGetValue(query.ScalarType, out var info)
+            && !info.IsReferenceType
+            ? inner
+            : inner.TrimEnd('?');
     }
 
     /// <summary>スカラー戻り形の戻り値型（Task&lt;T?&gt;）を構築する（トークン解決不能は null）</summary>

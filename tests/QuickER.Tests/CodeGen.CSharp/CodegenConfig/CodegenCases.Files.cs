@@ -888,6 +888,85 @@ internal static partial class CodegenCases
                     ),
                 ]
             ),
+            // ===== OpenAPI の説明書の変換（GenerateOpenApi）：サーバー実装の直後・同じ名前空間・サーバー層 =====
+            FilesRow(
+                "files-split-openapi-right-after-remote-server",
+                "OpenAPI の変換のファイル構成",
+                "分割＋OpenAPI の変換：OpenApi.g.cs が RemoteServer.g.cs の直後に並び、名前空間はサーバー実装と同じ",
+                OrderOnlyDiagram,
+                new CodeGenerationOptions
+                {
+                    RootNamespace = "Acme.App",
+                    SplitFilesByCategory = true,
+                    GenerateRepositories = true,
+                    GenerateRemoteServices = true,
+                    GenerateOpenApi = true,
+                },
+                DiagnosticExpectation.Contains(),
+                [
+                    new FileRule(
+                        ".g.cs",
+                        Names:
+                        [
+                            "Entities.g.cs",
+                            "EditModels.g.cs",
+                            "Mappers.g.cs",
+                            "Repositories.g.cs",
+                            "Repositories.SqlServer.g.cs",
+                            "Repositories.Http.g.cs",
+                            "RemoteServer.g.cs",
+                            "OpenApi.g.cs",
+                            "Runtime.g.cs",
+                            "Runtime.SqlServer.g.cs",
+                            "Runtime.AspNetCore.g.cs",
+                        ],
+                        Ordered: true
+                    ),
+                ],
+                fileNamespaces: new Dictionary<string, string>
+                {
+                    ["RemoteServer.g.cs"] = "Acme.App.RemoteServer",
+                    ["OpenApi.g.cs"] = "Acme.App.RemoteServer",
+                }
+            ),
+            FilesRow(
+                "files-layered-openapi-in-server-layer",
+                "OpenAPI の変換のファイル構成",
+                "層別＋OpenAPI の変換：OpenApi.g.cs はサーバー層に置かれ、層ごとの別プロジェクトでコンパイルできる",
+                SyncFixtureDefinition.Build,
+                FilesFullLayered() with
+                {
+                    GenerateOpenApi = true,
+                },
+                DiagnosticExpectation.Contains(),
+                FilesDirectories(
+                    closed: false,
+                    ("RemoteServer.g.cs", "Server"),
+                    ("OpenApi.g.cs", "Server"),
+                    ("Runtime.AspNetCore.g.cs", "Server")
+                ),
+                fileLayout: true
+            ),
+            FilesRow(
+                "files-split-runtime-packages-openapi",
+                "OpenAPI の変換のファイル構成",
+                "パッケージ参照の形でも OpenApi.g.cs は生成側に出る（固定のランタイムのファイルは出ない）",
+                OrderOnlyDiagram,
+                new CodeGenerationOptions
+                {
+                    RootNamespace = "Acme.App",
+                    SplitFilesByCategory = true,
+                    UseRuntimePackages = true,
+                    GenerateRepositories = true,
+                    GenerateRemoteServices = true,
+                    GenerateOpenApi = true,
+                },
+                DiagnosticExpectation.Contains(),
+                [
+                    new FileRule("OpenApi.g.cs", Count: 1, NonEmpty: true),
+                    new FileRule("Runtime.AspNetCore.g.cs", Count: 0),
+                ]
+            ),
             // ===== コード出力先サブフォルダ（CodeSubdirectoryTests） =====
             FilesRow(
                 "files-codesubdir-layered-below-layer-directory",

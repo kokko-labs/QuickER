@@ -105,6 +105,7 @@ internal static class NamespaceJudge
                 break;
 
             case FileKind.SingleServer:
+            case FileKind.SingleOpenApi:
                 set.Add(namespaces.RemoteServer);
                 break;
 
@@ -149,6 +150,7 @@ internal static class NamespaceJudge
                 break;
 
             case FileKind.RemoteServer:
+            case FileKind.OpenApi:
                 set.Add(namespaces.RemoteServer);
                 break;
 

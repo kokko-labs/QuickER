@@ -137,6 +137,7 @@ internal sealed class GenerationOptionSet
             "--generate-remote-services",
             Strings.Cli_Opt_GenerateRemoteServices
         );
+        AddBool("GenerateOpenApi", "--generate-openapi", Strings.Cli_Opt_GenerateOpenApi);
 
         // ランタイム・ドキュメント
         AddBool("UseRuntimePackages", "--use-runtime-packages", Strings.Cli_Opt_UseRuntimePackages);

@@ -157,6 +157,33 @@ Kestrel は本文の読み取りの例外を先に投げ、`RequestAborted` は�
   - 変換器は時差つきの文字列を書かない。読むときに時差つきの文字列（この変換器が書かない形）が来たら既定の規則で読み、`Z` つきの文字列は tick を保って Unspecified で読む。
 - ガード：`CodegenCaseTests` の行 `exec-remote-json-datetime-travels-without-kind`・`exec-remote-json-datetime-travels-without-kind-value-objects`（生成した `RemoteJson.Options` で、Local・Utc・Unspecified と暦の両端の DateTime・DateTime?・配列・値オブジェクトを書いて読み、時差の文字が無い・tick が同じ・Kind が Unspecified。この機の時差に依らない）・実装先どうしの一致の値の幅（`GeneratedRuntime/ParityValues`＝暦の端 × Kind をリモートの実装先でも流す）。mutation 実証済み（書く側の Kind の落としを外す・読む側の Kind の落としを外す・値オブジェクトありの枝の登録を外す・値オブジェクトなしの枝の登録を外す、の各回で対応する行が赤）。
 
+## 列挙は宣言どおりの名前だけで運び、計算プロパティは運ばない
+
+- `RemoteJson.Options` は、入れ子の非公開の変換器 `DeclaredNameEnumConverterFactory` で列挙を宣言どおりの名前で書き、宣言どおりの名前（序数で一致）だけを読む。数・数の文字列・大文字小文字の違い・前後の空白・カンマ区切りの組み合わせ・空・null・知らない名前は `JsonException`（サーバーは本文の読み取りの失敗＝400）。列挙に無い値は書かない（生成クライアントは送る前に `ConcurrencyModes.Validated` で断る）。登録は値オブジェクトの有無の 2 つの枝（`_06_RemoteSaveInfraAndDI.scriban`）の両方にある。公開 API の面は変えない。
+  - 通信を渡る列挙は `RowState`（エンティティ）と `ConcurrencyMode`（更新・保存の要求）の 2 つだけ（2026-12-01 に通信の型から推移的に確かめた。同期の HTTP が運ぶのもエンティティの RowState だけ）。`RemoteError.Reason` は元から文字列。
+  - 理由：数で運ぶと列挙の並び順が契約になる。System.Text.Json の文字列の変換器（`JsonStringEnumConverter`）は数を断る設定でも、大文字小文字の違い・前後の空白と、Flags でない列挙のカンマ区切りの組み合わせを読み、RowState の `"Unchanged, Updated"` が 1|2＝`Removed` に読める（手書きのクライアントの打ち間違いが削除になる）。
+  - `ValidatedMode`（未定義の `ConcurrencyMode` を 400 にする）は、JSON からは届かなくなったが防御として残す。
+  - `EntityBaseCore.ToJson`・`Clone` の設定は列挙を数のまま書く（通信の契約でない）。
+- `EntityBaseCore` の計算で出すだけのプロパティ（`IsAdded`・`IsUpdated`・`IsRemoved`・`HasChanges`・`DisplayName`）は `[JsonIgnore]` で、通信に出さない（`ToJson`・`Clone` は元から `IgnoreReadOnlyProperties` で出していない）。列 DisplayName のプロパティは基底を `new` で隠し、列として運ぶ。
+  - 大文字小文字だけ違うメンバー名の検査の名簿は、JSON に出る基底のメンバー（`RowState`）だけになる（`src/QuickER.CodeGen.CSharp/CLAUDE.md`「エンティティのメンバー名の大文字小文字」）。
+- ガード：`CodegenCaseTests` の行 `exec-remote-json-wire-shape`・`exec-remote-json-wire-shape-value-objects`（生成した `RemoteJson.Options` で、2 つの列挙の全部の名前の往復・null 許容の列挙の null・断る 11 の形・列挙に無い値を書かない・エンティティの中の RowState を名前で書く、と、通信と `ToJson` に計算プロパティが無い・`ToJson` の RowState は数・`Clone` が RowState を保つ・列 display_name の往復）・`ConcurrencyRemoteInMemoryRuntimeTests.NonDeclaredEnumOverTheWire_IsRejectedWith400`（生の JSON で Mode と RowState を宣言どおりの名前でない形で送ると 400 で、更新が適用されない）・`compile-member-name-case-derived-flags`・`GeneratedMemberNameCaseTests`。
+
+## OpenAPI の説明書
+
+- 生成サーバーのエンドポイントは、ASP.NET Core の OpenAPI（`Microsoft.AspNetCore.OpenApi`）が説明書を作れるメタデータを常に持つ（B）。利用者が `AddOpenApi()`・`MapOpenApi()` を呼んだときだけ説明書が出る。生成コードは OpenAPI のパッケージを参照しない（ランタイムパッケージの依存集合は変えない）。
+  - CRUD の 8 操作と名前付きクエリは `RemoteServerEngine.MapJsonOperation` の 1 か所で、タグ（ルート名）・要求の型（`Accepts`）・応答の型（`Produces` 200）・`RemoteError` の 400 / 500、更新・保存の 409、グラフ保存の説明を付ける。バイナリ転送は GET（200 octet-stream・400・404・500）・PUT（204・400・404・411・413・500・`Accepts` octet-stream）・DELETE（204・400・404・500）。
+  - ハンドラは `Func<HttpContext, Task>`（バイナリは `(HttpContext, string? id)`）で渡す。`(HttpContext) => Task` のラムダは `RequestDelegate` の多重定義に結び付き、`MethodInfo` を持たないので説明書に載らない。
+  - **生成のエンドポイントに `WithName`（エンドポイント名）を付けない。operationId は説明書の変換だけが付ける**。操作の名前は `RemoteOperationMetadata`（ルート名と操作名）で持つ。エンドポイント名はルーティングがアプリ全体で一意を求めるので、付けると、同じアプリに 2 回張る構成（プレフィックス違い）や同じ名前のエンティティを持つ 2 つの生成物を載せる構成で、最初の要求でマッチャーの構築が投げて、すべての要求が 500 になる。説明書の operationId はルーティングに効かない。ガード：`BinaryColumnRemoteAdoSqliteRuntimeTests` の 9c（同じ列の路を 2 つのグループに張る）・`RemoteServiceRuntimeTestsBase` のテスト 23（CRUD と名前付きクエリを同じアプリに 2 回張る。派生 `CrudParityRemoteAdoSqliteRuntimeTests`・`CrudParityRemoteEfCoreSqliteRuntimeTests`）。
+  - 生存確認（`health`）と同期の 5 つのエンドポイントは `ExcludeFromDescription()` で説明書から外す（生成クライアントのための路で、契約でない）。
+- `GenerateOpenApi`（HTTP サーバーの生成が要る。無ければ生成時エラー `CodeGen_Error_OpenApiRequiresRemoteServices`）は `{ベース名}.OpenApi.g.cs`（分割は `OpenApi.g.cs`・層はサーバー）に拡張メソッド `AddGeneratedRemoteOpenApi(this OpenApiOptions)` を出す（C）。テンプレートは `_11_OpenApi.scriban`、図から決まる表は `CSharpGenerationModelBuilder.OpenApi.cs`。
+  - 変換は説明書を通信の形にそろえる：生成の型（表で判定し、同じアセンブリの利用者の型を巻き込まない）のプロパティ名と `required` を CLR 名へ・数の文字列の跡を消す・値オブジェクトを中身の型と生成器が知る制約（最大長・decimal の精度とスケールの範囲）へ・`RowState`・`ConcurrencyMode` を名前の列挙へ・生成の型のオブジェクトを `additionalProperties: false` に。操作 ID は `RemoteOperationMetadata` から `{ルート}_{操作}`。保存・挿入・更新の結果の `Values` はエンティティごとの列の形のコンポーネントへ、GetById・単一行のクエリの結果は null を許す形へ。
+  - 変換なし（B だけ）の説明書のスキーマは通信と合わない（ASP.NET Core の既定の JSON の設定で書かれ、camelCase・値オブジェクトが `{value, displayValue}`・列挙が数になる）。operationId も持たない。docs にも書く。
+  - 変換の operationId は `{タグ}_{操作}`（タグはルート名）。同じアプリに 2 回張ると説明書の中で operationId が重なるので、避けるならプレフィックスごとに別の説明書にする（`AddOpenApi("名前")` と文書の絞り込み。docs）。
+  - 名前付きクエリの要求の本文のプロパティ名は、クライアントの匿名型・サーバーの要求の record・ハンドラの読み出しが `CSharpGenerationModelBuilder.PayloadPropertyName` の 1 か所から取る（PascalCase。説明書が宣言する CLR 名と一致する）。サーバーは大文字小文字を区別せずに読む。
+  - 説明書に載せないもの：利用者が `OnValidate` に書いた規則。利用者が自分のエンドポイントで同じ生成の型を返すと、同じコンポーネントを共有するので通信の形で書かれる（docs の既知の限界）。
+- ガード：`OpenApiDocumentDriftTests`（承認ファイル 2 本。`RemoteServiceFixture.openapi.json` は変換つきで通信の形まで固定する。`SyncFixture.openapi.json` は変換なしで、固定するのは路・操作・状態コードと、同期と生存確認の路が無いことだけ＝型の正しさは表明しない）・通信の照合 `OpenApiWireCheck`（`CrudParityRemoteAdoSqliteRuntimeTests`・`CrudParityRemoteEfCoreSqliteRuntimeTests` と実装先の一致の実装先 Remote が、生成クライアントの要求と応答を、同じプロセスのサーバーの説明書の路・状態コード・本文の種類・JSON Schema 2020-12 と照らす）・`CodegenCaseTests` の行 `compile-single-option-generate-openapi`・`diag-openapi-*`・`files-*-openapi*`・`exec-remote-json-wire-shape` と `exec-remote-json-wire-shape-value-objects`（生成物の説明書で、`DateTime` の列に format が無く `DateTimeOffset` の列は `date-time`。通信の照合のフィクスチャは値オブジェクトでない日時の列を持たないので、素の `DateTime` の枝はここで見る）。mutation 実証済み（変換の腕ごと・409 の宣言・クライアントの引数の名前・`WithName` を戻す、の各回で赤。同期のエンドポイントの `ExcludeFromDescription` を外す腕は、同期のハンドラが `RequestDelegate` に結び付くラムダで元から説明書に載らないので赤にならない）。
+  - 通信の照合の JSON Schema の検証は JsonSchema.Net 8.0.5（MIT の最後の版）に固定する。9.0.0 から OSMF EULA になるので上げない（`Directory.Packages.props` のコメント）。
+
 ## 除外した無制限バイナリ列を値として運ばない
 
 - blob はバイナリのエンドポイントだけで運ぶ。除外した無制限バイナリ列を、JSON の通信では値として運ばない。

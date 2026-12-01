@@ -300,6 +300,12 @@ namespace QuickER.Cli.Resources {
             }
         }
 
+        public static string Cli_Opt_GenerateOpenApi {
+            get {
+                return ResourceManager.GetString("Cli_Opt_GenerateOpenApi", resourceCulture);
+            }
+        }
+
         public static string Cli_Opt_UseRuntimePackages {
             get {
                 return ResourceManager.GetString("Cli_Opt_UseRuntimePackages", resourceCulture);

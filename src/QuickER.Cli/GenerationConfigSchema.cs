@@ -223,6 +223,13 @@ public static class GenerationConfigSchema
             "Remote support",
             "Generate HTTP + JSON client / server implementations for the remote surface; automatically implies GenerateRemoteContracts."
         ),
+        new(
+            "GenerateOpenApi",
+            "boolean",
+            false,
+            "Remote support",
+            "Generate transforms that make the ASP.NET Core OpenAPI description match the wire ({baseName}.OpenApi.g.cs); requires GenerateRemoteServices."
+        ),
         // ランタイム・ドキュメント
         new(
             "UseRuntimePackages",
@@ -298,6 +305,7 @@ public static class GenerationConfigSchema
         "GenerateRepositories / GenerateEfCoreRepositories / GenerateInMemoryRepositories require IncludeDataAnnotations, because the runtime reads [Table] and [Key] by reflection.",
         "Multi-target RepositoryDialects (two or more effective dialects) cannot be combined with GenerateEfCoreRepositories.",
         "GenerateRemoteServices implies GenerateRemoteContracts.",
+        "GenerateOpenApi requires GenerateRemoteServices.",
         "GenerateRemoteContracts / GenerateRemoteServices require a repository contract (GenerateRepositories, GenerateEfCoreRepositories, or GenerateInMemoryRepositories); asking for them without one is a generation error.",
         "GenerateSyncSupport requires GenerateRepositories, exactly the two RepositoryDialects \"sqlserver\" and \"sqlite\", and at least one table with a single primary-key column.",
         "UseGuidKeyForStringPrimaryKey applies only when GenerateValueObjects is true and the primary key is a string.",

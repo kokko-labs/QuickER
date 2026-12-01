@@ -216,24 +216,54 @@ public sealed class ConcurrencyRemoteInMemoryRuntimeTests
     }
 
     /// <summary>
-    /// クライアント検証を迂回した手書きクライアント（生の JSON で <c>"Mode":99</c>）はサーバーが 400 で拒否する
-    /// （enum は JSON で任意の数値を受けるため、素通しすると版チェックが黙って無効化される）。
+    /// クライアント検証を迂回した手書きクライアントが、列挙（<c>ConcurrencyMode</c>・エンティティの <c>RowState</c>）を
+    /// 宣言どおりの名前でない形で送ると、サーバーが 400 で拒否する。通信の列挙は宣言どおりの名前だけで運び、数・数の文字列・
+    /// 大文字小文字の違い・前後の空白・カンマ区切りの組み合わせ（Flags でない列挙でも <c>"Unchanged, Updated"</c> が
+    /// <c>Removed</c> に読めてしまう形）・知らない名前を JSON の段で断る（数を受けると版チェックが黙って無効化される）。
     /// </summary>
-    [Fact(
-        DisplayName = "[Concurrency/Remote] 生 JSON の未定義 Mode はサーバーが 400 BadRequest で拒否する"
+    /// <param name="mode">本文の <c>Mode</c> の JSON（null なら欄を書かない）</param>
+    /// <param name="rowState">エンティティの <c>RowState</c> を置き換える JSON（null なら置き換えない）</param>
+    [Theory(
+        DisplayName = "[Concurrency/Remote] 生 JSON の宣言どおりの名前でない列挙はサーバーが 400 BadRequest で拒否する"
     )]
-    public async Task UndefinedConcurrencyModeOverTheWire_IsRejectedWith400()
+    [InlineData("99", null)]
+    [InlineData("1", null)]
+    [InlineData("\"1\"", null)]
+    [InlineData("\"forceOverwrite\"", null)]
+    [InlineData("\" ForceOverwrite\"", null)]
+    [InlineData("\"Optimistic, ForceOverwrite\"", null)]
+    [InlineData("\"Bogus\"", null)]
+    [InlineData("null", null)]
+    [InlineData(null, "2")]
+    [InlineData(null, "\"Unchanged, Updated\"")]
+    [InlineData(null, "\"updated\"")]
+    public async Task NonDeclaredEnumOverTheWire_IsRejectedWith400(string? mode, string? rowState)
     {
         await ResetAndSeedAsync();
 
         var document = await Documents.GetByIdAsync(SeededRootId, Ct);
         document!.Title = "by-undefined";
+        document.MarkUpdated();
         var entityJson = JsonSerializer.Serialize(document, RemoteJson.Options);
+
+        if (rowState is not null)
+        {
+            var replaced = System.Text.RegularExpressions.Regex.Replace(
+                entityJson,
+                "\"RowState\":(\"[A-Za-z]+\"|[0-9]+)",
+                $"\"RowState\":{rowState}",
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant
+            );
+            replaced.Should().NotBe(entityJson, "置き換える RowState の欄がある");
+            entityJson = replaced;
+        }
 
         using var raw = new HttpClient();
         var (status, body) = await PostUpdateJsonAsync(
             raw,
-            $$"""{"Entity":{{entityJson}},"Mode":99}"""
+            mode is null
+                ? $$"""{"Entity":{{entityJson}}}"""
+                : $$"""{"Entity":{{entityJson}},"Mode":{{mode}}}"""
         );
 
         status.Should().Be(HttpStatusCode.BadRequest, "リクエスト解釈の失敗＝クライアント起因");

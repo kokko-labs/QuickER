@@ -194,6 +194,7 @@ The main keys, by category (the default is in parentheses):
 |---|---|
 | `GenerateRemoteContracts` (`false`) | Additionally generate the remote-operation interface `I{Entity}RemoteRepository` (corresponds to the CLI's `--generate-remote-contracts`; requires a QuickER Repository, an EF Core Repository, or an in-memory Repository, that is `GenerateRepositories`, `GenerateEfCoreRepositories`, or `GenerateInMemoryRepositories`; see [Using the generated code](code-generation.md)) |
 | `GenerateRemoteServices` (`false`) | Generate HTTP client/server implementations for the remote surface (automatically implies `GenerateRemoteContracts`; corresponds to the CLI's `--generate-remote-services`; see [Using the generated code](code-generation.md)) |
+| `GenerateOpenApi` (`false`) | Generate transforms that make the ASP.NET Core OpenAPI description match the wire (requires `GenerateRemoteServices`; corresponds to the CLI's `--generate-openapi`; see [Using the generated code](code-generation.md)) |
 
 ### Runtime and documentation
 

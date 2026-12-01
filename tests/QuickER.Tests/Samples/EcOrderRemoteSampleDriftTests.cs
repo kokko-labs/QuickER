@@ -12,14 +12,14 @@ namespace QuickER.Tests.Samples;
 
 /// <summary>
 /// samples/ec-order-remote のチェックイン済み生成物（<c>EcOrderRemote.g.cs</c> / <c>EcOrderRemote.RemoteServer.g.cs</c> /
-/// <c>EcOrderRemote.sql</c>）が、現在のテンプレート・DDL 生成器から再生成した内容と一致することを検証するドリフト検知テスト。
+/// <c>EcOrderRemote.OpenApi.g.cs</c> / <c>EcOrderRemote.sql</c>）が、現在のテンプレート・DDL 生成器から再生成した内容と一致することを検証するドリフト検知テスト。
 /// </summary>
 /// <remarks>
 /// <para>
 /// テスト1（生成コード）は <b>実 CLI</b> を呼ぶ（<c>quicker generate --provider sqlite --config quicker.json</c> 相当を
 /// 一時フォルダへ実行し、チェックイン済みファイルとバイト比較する。設定ローダーの挙動を鏡実装で写すと、
-/// ローダーを変えても本テストは緑のままになるため経路そのものを共有する）。リモートサービス生成は本体＋サーバーの
-/// 2 ファイル出力のため、<b>出力ファイル構成（ファイル名一覧・順序込み）そのものもドリフト対象</b>とする
+/// ローダーを変えても本テストは緑のままになるため経路そのものを共有する）。リモートサービス生成と OpenAPI の変換は本体＋サーバー＋変換の
+/// 3 ファイル出力のため、<b>出力ファイル構成（ファイル名一覧・順序込み）そのものもドリフト対象</b>とする
 /// （RemoteServiceFixtureDriftTests と同じ思想。サーバーファイルの出力が意図せず消える回帰を検知する）。
 /// </para>
 /// <para>
@@ -44,6 +44,7 @@ public sealed class EcOrderRemoteSampleDriftTests
     [
         "EcOrderRemote.g.cs",
         "EcOrderRemote.RemoteServer.g.cs",
+        "EcOrderRemote.OpenApi.g.cs",
     ];
 
     /// <summary>チェックイン済み DDL のリポジトリ相対パス</summary>

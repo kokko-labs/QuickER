@@ -76,6 +76,9 @@
   <data name="CodeGen_Error_RemoteRequiresContract" xml:space="preserve">
     <value>Remote support (GenerateRemoteContracts / GenerateRemoteServices) extends the repository contract, so no remote code is produced without one. Enable GenerateRepositories, GenerateEfCoreRepositories, or GenerateInMemoryRepositories, or turn the remote options off.</value>
   </data>
+  <data name="CodeGen_Error_OpenApiRequiresRemoteServices" xml:space="preserve">
+    <value>The OpenAPI description transforms (GenerateOpenApi) describe the generated HTTP server, so nothing is produced without one. Enable GenerateRemoteServices, or turn GenerateOpenApi off.</value>
+  </data>
   <data name="CodeGen_Error_NoEntities" xml:space="preserve">
     <value>The ER diagram has no entities.</value>
   </data>

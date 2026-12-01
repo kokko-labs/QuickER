@@ -30,8 +30,8 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 - `src/QuickER.Runtime.AspNetCore/CLAUDE.md`：リモートサーバーの固定エンジン
 - `src/QuickER.Runtime.Sync/CLAUDE.md`：双方向同期エンジン
 
-ランタイムの正本は `src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/*.scriban`（部品 `_00_HeaderAttributes` 〜 `_10_Sync`）で、`src/QuickER.Runtime*/Runtime*.g.cs` はそこから再生成するパッケージ用ソース（手編集禁止）。
-部品 11 本とパッケージのフォルダは 1:1 ではない（`_07`〜`_10` は 1 本が 1 つのフォルダに対応し、`_00`〜`_06` の規則は Runtime を中心に SqlServer・Sqlite・AspNetCore のフォルダにもまたがる）。規則はそれを持つフォルダの CLAUDE.md に書き、どの部品の規則をどのフォルダが持つかは `src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/CLAUDE.md`「部品と読む CLAUDE.md」の表で引く。
+ランタイムの正本は `src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/*.scriban`（部品 `_00_HeaderAttributes` 〜 `_11_OpenApi`）で、`src/QuickER.Runtime*/Runtime*.g.cs` はそこから再生成するパッケージ用ソース（手編集禁止）。
+部品 12 本とパッケージのフォルダは 1:1 ではない（`_07`〜`_11` は 1 本が 1 つのフォルダに対応し、`_00`〜`_06` の規則は Runtime を中心に SqlServer・Sqlite・AspNetCore のフォルダにもまたがる）。規則はそれを持つフォルダの CLAUDE.md に書き、どの部品の規則をどのフォルダが持つかは `src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/CLAUDE.md`「部品と読む CLAUDE.md」の表で引く。
 
 ## 生成コードの汎用性
 

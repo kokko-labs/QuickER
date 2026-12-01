@@ -66,6 +66,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             queryParameterTypes ?? new Dictionary<string, CSharpTypeInfo>(StringComparer.Ordinal);
         _queriesByEntity = CollectValidQueries(diagram, diagnostics);
         _queryDtoNames.Clear();
+        _nullableResultQueryOperations.Clear();
         _reservedTypeNames = GeneratedTypeNames.Collect(diagram.Entities);
 
         // ナビゲーション名は Entity / EditModel / Mapper と EF Core の Fluent 構成が共有する（先に 1 回だけ決める）
@@ -142,6 +143,12 @@ internal sealed partial class CSharpGenerationModelBuilder
                 diagnostics
             ),
         };
+
+        // OpenAPI の変換の表は、出来上がったモデル（エンティティ・値オブジェクト・Repository）と名前付きクエリの結果から作る
+        model.OpenApi =
+            options.GenerateOpenApi && options.GenerateRemoteServices
+                ? BuildOpenApiModel(model, options)
+                : CSharpOpenApiModel.Empty;
 
         // 構築直後のモデルに対し、テンプレートが発行する全メンバー名をシンボル表で突き合わせて
         // 重複（CS0102 でコンパイル不能になる出力）を検出する。ナビゲーション名と EditModel の

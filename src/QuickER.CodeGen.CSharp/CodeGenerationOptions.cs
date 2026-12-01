@@ -169,6 +169,23 @@ public sealed record CodeGenerationOptions
     public bool GenerateRemoteServices { get; init; }
 
     /// <summary>
+    /// リモートサービスの OpenAPI の説明書を通信の形に直す変換を生成するかどうか（既定 false）。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>true</c> のとき、別ファイル <c>{ベース名}.OpenApi.g.cs</c> を追加出力する。中身は ASP.NET Core の説明書の生成器
+    /// （<c>Microsoft.AspNetCore.OpenApi</c>）へ足す変換（<c>AddGeneratedRemoteOpenApi</c>）で、自動の型の説明を通信の形
+    /// （プロパティ名・値オブジェクト・列挙・<c>Values</c> の辞書・operationId）へ直す。ファイルはサーバーのプロジェクトに置き、
+    /// そのプロジェクトが <c>Microsoft.AspNetCore.OpenApi</c> を参照すること（ランタイムパッケージには入れない）。
+    /// </para>
+    /// <para>
+    /// エンドポイントの型の宣言（タグ・要求と応答の型・状態コード）はこのオプションに依らずサーバー実装へ常に出る。
+    /// HTTP サーバー（<see cref="GenerateRemoteServices"/>）を生成しない構成で指定すると生成時エラー。
+    /// </para>
+    /// </remarks>
+    public bool GenerateOpenApi { get; init; }
+
+    /// <summary>
     /// EF Core 用コード（DbContext・Fluent API 構成・EF Core 版 Repository 実装）を生成するかどうか。
     /// </summary>
     /// <remarks>

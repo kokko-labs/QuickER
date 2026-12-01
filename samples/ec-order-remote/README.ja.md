@@ -17,17 +17,18 @@ QuickER の「リモートサービス生成（GenerateRemoteServices）」で E
 | ファイル | 役割 |
 |---|---|
 | `EcOrderRemote.json` | ER 図（名前付きクエリ 2 本を含む）。GUI で開いて編集できる |
-| `quicker.json` | CLI の生成オプション（`GenerateRemoteServices=true` など） |
+| `quicker.json` | CLI の生成オプション（`GenerateRemoteServices=true`・`GenerateOpenApi=true` など） |
 | `EcOrderRemote.sql` | 図から生成した SQLite DDL（チェックイン済み） |
 | `Generated/EcOrderRemote.g.cs` | 本体生成物（Entity・Repository・リモート面契約・HTTP クライアント・DI 拡張。チェックイン済み） |
 | `Generated/EcOrderRemote.RemoteServer.g.cs` | サーバー生成物（Minimal API の `MapGeneratedRemoteEndpoints`。チェックイン済み） |
+| `Generated/EcOrderRemote.OpenApi.g.cs` | サーバーの OpenAPI の説明書を通信の形にそろえる変換（`AddGeneratedRemoteOpenApi`。チェックイン済み） |
 | `EcOrderRemote.Shared/` | 本体生成物のみをリンクする共有クラスライブラリ（クライアント／サーバー双方の土台） |
-| `EcOrderRemote.Server/` | サーバー生成物をリンクし、SQLite で待ち受ける Web アプリ（`Microsoft.NET.Sdk.Web`） |
+| `EcOrderRemote.Server/` | サーバー生成物と OpenAPI の変換をリンクし、SQLite で待ち受ける Web アプリ（`Microsoft.NET.Sdk.Web`） |
 | `EcOrderRemote.Client/` | HTTP クライアント実装だけで独自シナリオを検証するコンソールアプリ |
 
-サーバー生成物は ASP.NET Core を要するため、CLI が同じ出力先へ書き出す 2 ファイルのうち本体生成物のみを
-Shared でリンクし、サーバー生成物は Web SDK を使う Server プロジェクトでリンクしています
-（利用者のプロジェクトで 2 ファイルを配置する際の参考になる構成です）。各プロジェクトは QuickER のソースプロジェクトを参照せず、
+サーバー生成物と OpenAPI の変換は ASP.NET Core を要するため、CLI が同じ出力先へ書き出す 3 ファイルのうち本体生成物のみを
+Shared でリンクし、残りの 2 ファイルは Web SDK を使う Server プロジェクトでリンクしています
+（利用者のプロジェクトでファイルを配置する際の参考になる構成です）。各プロジェクトは QuickER のソースプロジェクトを参照せず、
 NuGet パッケージと ASP.NET Core の FrameworkReference（サーバーのみ）、および共有プロジェクト
 `EcOrderRemote.Shared` への参照（クライアント／サーバー）だけで構成されます。
 
@@ -54,6 +55,12 @@ dotnet run --project samples/ec-order-remote/EcOrderRemote.Client
 例外で終了（終了コード非 0）します。サーバーの起動待ちは、生成された liveness エンドポイント
 （`GET /quicker/health`）を `PingAsync` でポーリングして約 15 秒までリトライします。
 
+Development の環境では、サーバーは OpenAPI の説明書も `GET /openapi/v1.json` で配ります。
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = "Development"; dotnet run --project samples/ec-order-remote/EcOrderRemote.Server
+```
+
 ポートを変える場合は、サーバーとクライアントの両方に第 1 引数として同じベース URL を渡します
 （例 `http://127.0.0.1:5299`）。
 
@@ -72,7 +79,7 @@ dotnet run --project src/QuickER.Cli -- generate `
   --config samples/ec-order-remote/quicker.json
 ```
 
-`GenerateRemoteServices` は `quicker.json` 側で指定済みで、本体生成物とサーバー生成物の 2 ファイルが同じ `--out` へ出力されます。
+`GenerateRemoteServices` と `GenerateOpenApi` は `quicker.json` 側で指定済みで、本体生成物・サーバー生成物・OpenAPI の変換の 3 ファイルが同じ `--out` へ出力されます。
 ドリフトテストの再生成モードによる一括再生成の手順は [ec-order](../ec-order/README.ja.md) と共通です。
 
 ## 詳細ドキュメント

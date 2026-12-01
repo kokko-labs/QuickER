@@ -181,6 +181,9 @@
   <data name="Cli_Opt_GenerateRemoteServices" xml:space="preserve">
     <value>Include the HTTP client implementation of the remote surface in the main output, and additionally output an ASP.NET Core server implementation to {baseName}.RemoteServer.g.cs (implies the remote surface --generate-remote-contracts automatically; overrides the settings file)</value>
   </data>
+  <data name="Cli_Opt_GenerateOpenApi" xml:space="preserve">
+    <value>Generate transforms that make the ASP.NET Core OpenAPI description match the wire (requires --generate-remote-services; overrides the settings file)</value>
+  </data>
   <data name="Cli_Opt_UseRuntimePackages" xml:space="preserve">
     <value>Do not include the runtime (fixed code) in the generated code; rely on references to the NuGet packages QuickER.Runtime.* instead (can be combined with EF Core generation; overrides the settings file)</value>
   </data>

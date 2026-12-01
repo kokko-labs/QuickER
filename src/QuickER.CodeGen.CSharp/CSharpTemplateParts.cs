@@ -42,5 +42,6 @@ public static class CSharpTemplateParts
         ResourceNamePrefix + "_08_EfCore" + ResourceNameSuffix,
         ResourceNamePrefix + "_09_RemoteServer" + ResourceNameSuffix,
         ResourceNamePrefix + "_10_Sync" + ResourceNameSuffix,
+        ResourceNamePrefix + "_11_OpenApi" + ResourceNameSuffix,
     ];
 }

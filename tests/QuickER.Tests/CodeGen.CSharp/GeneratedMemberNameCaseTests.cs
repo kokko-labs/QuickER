@@ -33,12 +33,14 @@ public sealed class GeneratedMemberNameCaseTests
     )]
     public async Task DiagnosticFreeDiagram_RoundTripsOverRemoteHttp()
     {
-        // 表をまたぐ user_id / userid は警告だけで止めない組。orders は子 order_lines へのナビゲーションを持つ
+        // 表をまたぐ user_id / userid は警告だけで止めない組。orders は子 order_lines へのナビゲーションを持つ。
+        // flags は JSON に出ない基底の計算プロパティ（IsAdded・DisplayName）と大小だけ違う列を持つ（止めない組）
         var orders = Table("orders", Int("status"));
         var lines = Table("order_lines", Int("order_id"));
         var diagram = Diagram(
             Table("accounts", Int("user_id")),
             Table("profiles", Int("userid")),
+            Table("flags", Int("isadded"), Int("displayname")),
             orders,
             lines
         );
@@ -97,19 +99,23 @@ public sealed class GeneratedMemberNameCaseTests
             await using var provider = services.BuildServiceProvider();
 
             foreach (
-                var (name, column) in new[]
+                var (name, columns) in new[]
                 {
-                    ("Account", "UserId"),
-                    ("Profile", "Userid"),
-                    ("Order", "Status"),
-                    ("OrderLine", "OrderId"),
+                    ("Account", new[] { "UserId" }),
+                    ("Profile", new[] { "Userid" }),
+                    ("Flag", new[] { "Isadded", "Displayname" }),
+                    ("Order", new[] { "Status" }),
+                    ("OrderLine", new[] { "OrderId" }),
                 }
             )
             {
                 var entityType = TypeNamed(assembly, $"{name}Entity");
                 var entity = Activator.CreateInstance(entityType)!;
                 SetValue(entity, "Id", 1);
-                SetValue(entity, column, 7);
+                foreach (var column in columns)
+                {
+                    SetValue(entity, column, 7);
+                }
 
                 var repository = provider.GetRequiredService(
                     TypeNamed(assembly, $"I{name}RemoteRepository")
@@ -128,7 +134,10 @@ public sealed class GeneratedMemberNameCaseTests
                 );
 
                 read.Should().NotBeNull(name);
-                ReadValue(read!, column).Should().Be(7, $"{name}.{column}");
+                foreach (var column in columns)
+                {
+                    ReadValue(read!, column).Should().Be(7, $"{name}.{column}");
+                }
             }
         }
         finally

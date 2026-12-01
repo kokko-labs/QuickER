@@ -53,6 +53,29 @@ internal sealed class CSharpGenerationModel
     /// </para>
     /// </remarks>
     public string IncludeGraphExtensions { get; init; } = string.Empty;
+
+    /// <summary>OpenAPI の説明書の変換（<c>{ベース名}.OpenApi.g.cs</c>）の表（<see cref="CodeGenerationOptions.GenerateOpenApi"/> のときだけ中身を持つ）</summary>
+    /// <remarks>名前付きクエリの結果（null 許容の操作）を含むので、モデルを組み立て終えた後に設定する。</remarks>
+    public CSharpOpenApiModel OpenApi { get; set; } = CSharpOpenApiModel.Empty;
+}
+
+/// <summary>OpenAPI の説明書の変換が使う表（どれも生成コードの初期化子の中身として整形済み。行は 8 スペース起点）</summary>
+/// <param name="WireTypesBlock">通信を渡る生成の型（エンティティ・値オブジェクト・射影 DTO）の <c>typeof(X),</c> の行</param>
+/// <param name="ValueObjectsBlock">値オブジェクトの規則（中身の型と生成器が知る制約）の辞書の項目の行</param>
+/// <param name="EntitiesBlock">エンティティの列（Values の辞書のキー）とカスケードの子のナビゲーションの辞書の項目の行</param>
+/// <param name="RoutesBlock">リモートのルート名からエンティティのクラス名への辞書の項目の行</param>
+/// <param name="NullableResultOperationsBlock">200 の本文が null になりうる操作（GetById と参照型を返す名前付きクエリ）の operationId の行</param>
+internal sealed record CSharpOpenApiModel(
+    string WireTypesBlock,
+    string ValueObjectsBlock,
+    string EntitiesBlock,
+    string RoutesBlock,
+    string NullableResultOperationsBlock
+)
+{
+    /// <summary>OpenAPI の変換を生成しないときの空の表</summary>
+    public static CSharpOpenApiModel Empty { get; } =
+        new(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
 }
 
 /// <summary>1 つの同期対象テーブル（Repository 契約を持つ単一主キーのテーブル）の生成モデル</summary>

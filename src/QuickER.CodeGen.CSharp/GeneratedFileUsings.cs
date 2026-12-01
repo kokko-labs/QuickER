@@ -147,7 +147,10 @@ internal static class GeneratedFileUsings
 
         // サーバー実装（GeneratedRemoteEndpoints の per-entity エンドポイント）は、
         // 固定部（RemoteServerEngine・エラー分類・詳細公開ポリシー）を持つ ASP.NET Core パッケージを参照する。
-        if (spec.Buckets.Contains(GenerationBucket.RemoteServer))
+        if (
+            spec.Buckets.Contains(GenerationBucket.RemoteServer)
+            || spec.Buckets.Contains(GenerationBucket.OpenApi)
+        )
         {
             yield return RuntimePackages.AspNetCore;
         }
@@ -548,6 +551,26 @@ internal static class GeneratedFileUsings
                     yield return "Microsoft.AspNetCore.Http.Features";
                     yield return "Microsoft.AspNetCore.Http.Metadata";
                 }
+                break;
+
+            // OpenApi: 説明書の変換（AddGeneratedRemoteOpenApi）。OpenApiOptions と変換器の文脈（Microsoft.AspNetCore.OpenApi）・
+            //   説明書の型（Microsoft.OpenApi）・列挙の名前（JsonNode＝System.Text.Json.Nodes）・型の情報
+            //   （JsonTypeInfo＝System.Text.Json.Serialization.Metadata・JsonSerializerOptions＝System.Text.Json）・
+            //   CLR 名（MemberInfo＝System.Reflection）・表（System.Collections.Generic）・LINQ・非同期を使う。
+            //   このバケットのファイルは Microsoft.AspNetCore.OpenApi を参照するサーバーのプロジェクトに置く前提。
+            case GenerationBucket.OpenApi:
+                yield return "System";
+                yield return "System.Collections.Generic";
+                yield return "System.Globalization";
+                yield return "System.Linq";
+                yield return "System.Reflection";
+                yield return "System.Text.Json";
+                yield return "System.Text.Json.Nodes";
+                yield return "System.Text.Json.Serialization.Metadata";
+                yield return "System.Threading";
+                yield return "System.Threading.Tasks";
+                yield return "Microsoft.AspNetCore.OpenApi";
+                yield return "Microsoft.OpenApi";
                 break;
 
             // Sync: 双方向同期の固定エンジンと per-entity の記述子・直結差分ソース・DI 登録。

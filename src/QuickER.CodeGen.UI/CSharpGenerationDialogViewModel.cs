@@ -477,9 +477,27 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
 
         // サーバー層フォルダの欄はリモートサーバー実装を生成するときだけ意味を持つため、表示可否を再通知する
         OnPropertyChanged(nameof(ShowServerLayerDirectory));
+        // OpenAPI の行は HTTP サーバー実装を実際に生成するときだけ意味を持つため、表示可否を再通知する
+        OnPropertyChanged(nameof(ShowGenerateOpenApi));
         // サーバーファイル（{ベース名}.RemoteServer.g.cs）の有無が変わるため、出力ファイルのプレビューを更新する
         RefreshPreview();
     }
+
+    /// <summary>
+    /// ASP.NET Core の OpenAPI の説明書を通信の形にそろえる変換（<c>{ベース名}.OpenApi.g.cs</c>）を生成するかどうか（既定 false）
+    /// </summary>
+    /// <remarks>
+    /// HTTP サーバー実装の生成が前提のため、実効のときだけ行を表示する（<see cref="ShowGenerateOpenApi"/>）。
+    /// 隠れているときは設定にも結果にも持ち越さない（<see cref="ToSettings"/>）
+    /// </remarks>
+    [ObservableProperty]
+    private bool _generateOpenApi;
+
+    /// <summary>OpenAPI の行を表示するか（HTTP サーバー実装を実際に生成するときのみ）</summary>
+    public bool ShowGenerateOpenApi => EffectiveGenerateRemoteServices;
+
+    /// <summary>OpenAPI チェックボックスのツールチップ</summary>
+    public string GenerateOpenApiToolTip => Strings.CodeGen_GenerateOpenApiToolTip;
 
     /// <summary>リモート面インターフェイスを OFF にしたら、それに依存する HTTP 実装も OFF に戻す（親 OFF で子も OFF）</summary>
     partial void OnGenerateRemoteContractsChanged(bool value)
@@ -747,6 +765,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
         // 層フォルダの欄は層別出力の ON/OFF に、サーバー層はさらにリモートサービス生成に連動する
         OnPropertyChanged(nameof(ShowLayerDirectories));
         OnPropertyChanged(nameof(ShowServerLayerDirectory));
+        OnPropertyChanged(nameof(ShowGenerateOpenApi));
         // API リファレンスの既定ファイル名は出力モード（分割／非分割）で変わるため、プレースホルダを追従させる
         OnPropertyChanged(nameof(ApiDocsFileNameHint));
         RefreshPreview();
@@ -957,6 +976,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
             // リモート面の HTTP クライアント／サーバー実装も保存値をそのまま復元する
             // （親（GenerateRemoteContracts）を先に復元しているため、含意の UI 連動で親が意図せず OFF になることはない）
             GenerateRemoteServices = settings.GenerateRemoteServices;
+            GenerateOpenApi = settings.GenerateOpenApi;
             // API リファレンス出力は DB アクセス選択とは独立のため、保存値をそのまま復元する
             GenerateApiDocs = settings.GenerateApiDocs;
             // 出力言語は保存値を復元する。外部編集で未定義の数値が入っていたら、どのラジオも選ばれていない
@@ -1106,6 +1126,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
             // 同上（DB アクセス「なし」ではリモート対応の行を隠すため、隠れた保存値が生成時エラーを踏まないよう落とす）
             GenerateRemoteContracts = ShowRemoteContracts && GenerateRemoteContracts,
             GenerateRemoteServices = EffectiveGenerateRemoteServices,
+            GenerateOpenApi = ShowGenerateOpenApi && GenerateOpenApi,
             GenerateApiDocs = GenerateApiDocs,
             ApiDocsLanguage = ApiDocsLanguage,
             ApiDocsSubdirectory = ApiDocsSubdirectory.Trim(),

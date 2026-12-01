@@ -477,6 +477,13 @@
                   IsChecked="{Binding GenerateRemoteServices}"
                   ToolTip="{Binding RemoteServicesToolTip}"
                 />
+                <CheckBox
+                  Margin="0,10,0,0"
+                  Content="{x:Static res:Strings.CodeGen_GenerateOpenApi}"
+                  IsChecked="{Binding GenerateOpenApi}"
+                  ToolTip="{Binding GenerateOpenApiToolTip}"
+                  Visibility="{Binding ShowGenerateOpenApi, Converter={StaticResource BoolToVisibilityConverter}}"
+                />
               </StackPanel>
             </Grid>
 

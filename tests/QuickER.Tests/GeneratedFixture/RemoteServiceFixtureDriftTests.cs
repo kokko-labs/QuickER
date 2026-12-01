@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedRemoteServiceFixture;
 
 /// <summary>
 /// コミット済みのリモートサービスフィクスチャ（本体 <c>RemoteServiceFixture.g.cs</c>＋サーバー実装
-/// <c>RemoteServiceFixture.RemoteServer.g.cs</c> の 2 ファイル）が、現在のテンプレート・型解決から
+/// <c>RemoteServiceFixture.RemoteServer.g.cs</c>＋OpenAPI の変換 <c>RemoteServiceFixture.OpenApi.g.cs</c> の 3 ファイル）が、現在のテンプレート・型解決から
 /// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト。
 /// </summary>
 /// <remarks>
@@ -14,9 +14,9 @@ namespace QuickER.Tests.GeneratedRemoteServiceFixture;
 /// </remarks>
 public sealed class RemoteServiceFixtureDriftTests
 {
-    /// <summary>単一ソースの図・オプションから再生成した内容が、コミット済みフィクスチャ 2 ファイルと完全一致することを検証する</summary>
+    /// <summary>単一ソースの図・オプションから再生成した内容が、コミット済みフィクスチャ 3 ファイルと完全一致することを検証する</summary>
     [Fact(
-        DisplayName = "コミット済みリモートサービスフィクスチャ（本体＋サーバー）が現在のテンプレートからの再生成と完全一致する（ドリフト検知）"
+        DisplayName = "コミット済みリモートサービスフィクスチャ（本体＋サーバー＋OpenAPI）が現在のテンプレートからの再生成と完全一致する（ドリフト検知）"
     )]
     public void CommittedRemoteServiceFixture_MatchesRegeneratedOutput()
     {
@@ -26,6 +26,7 @@ public sealed class RemoteServiceFixtureDriftTests
             [
                 RemoteServiceFixtureDefinition.OutputFileName,
                 RemoteServiceFixtureDefinition.ServerOutputFileName,
+                RemoteServiceFixtureDefinition.OpenApiOutputFileName,
             ],
             "コミット済みリモートサービスフィクスチャが現在のテンプレート出力と乖離しています。"
                 + "RemoteServiceFixtureDefinition（SQLite 方言・QuickER 版 Repository＋EF Core・リモートサービス生成・名前付きクエリ入り）から再生成が必要です。"

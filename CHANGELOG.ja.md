@@ -13,11 +13,13 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **生成する Entity と EditModel のクラスを `sealed` にしました** — 継承していたコードはコンパイルできません。足したメンバーは生成された型の `partial` クラス（すべての型に足すなら `EntityBase` / `EditModelBase<TSelf>`）へ移し、そこで宣言した `protected` のメンバーは `private` にしてください
 - **QuickER 版は、自身の `Contains` が既定の等値で比べると分からないコレクションの `Contains` を断るようになりました** — 自分で定義したコレクション型とそれを包むものは型を名指しした `NotSupportedException` を投げ、比較器を包む `ReadOnlySet<T>` などは比較器と同じく断ります。値は `.ToList()` か `.ToArray()` で渡してください
 - **EditModel の `OnValidate` は `SetValidationError` / `ClearValidationError` でエラーを付け外しします** — `SetError` と `ClearErrors` を消し、入力エラーをチェックごとの枠（変換・必須・フック）に分けたので、フックが外しても変換エラーと未入力エラーは残ります。確定できる値を入れてもフックのエラーは次の `Validate` まで残り、同じ文言の付け直しでは `ErrorsChanged` を上げません
+- **リモートの通信は、列挙を宣言どおりの名前で送り、計算で出すだけのプロパティを送らなくなりました** — `RowState` と `ConcurrencyMode` は `"Added"` のような名前だけを読み、数や大文字小文字の違う名前は 400 になります。名前付きクエリの引数は PascalCase の名前で送ります（サーバーは大文字小文字を区別せずに読むので、古いクライアントも通ります）
 
 ### Added
 
 #### 生成コード
 
+- **生成サーバーのエンドポイントを OpenAPI で説明できるようになりました** — エンドポイントは ASP.NET Core の OpenAPI が読む型・状態コード・タグを持ちます。`--generate-openapi`（`GenerateOpenApi`）は、説明書を通信の形にそろえる変換 `AddGeneratedRemoteOpenApi` を出します
 - **値オブジェクトの文字列の規則を 3 つ足しました** — `ValidateAsciiVisible`（ASCII の印字可能な文字だけ）・`ValidatePattern`（`Regex` が値の全体に一致する）・記号を許さない `ValidateAsciiAlphanumeric` です。`IValueObject` の `New` は直接呼ばないと明記し、パッケージ参照では IntelliSense に出しません
 - **EditModel のコレクション内の重複チェックの比べ方を変えられるようにしました** — `EditModelUniquenessValidator.ValueComparer` を設定するか、`GetUniquenessValueComparer` を上書きして制約と列ごとに選べます。`EditModelUniquenessValueComparer.ForStrings` は値オブジェクトを含む文字列を渡した比較子で比べます（既定は序数のまま）
 

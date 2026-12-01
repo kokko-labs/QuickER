@@ -1,0 +1,4016 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "QuickER generated remote endpoints",
+    "version": "v1"
+  },
+  "paths": {
+    "/quicker/Customer/GetById": {
+      "post": {
+        "tags": [
+          "Customer"
+        ],
+        "description": "Returns the row with the key, or null (still HTTP 200) when no row has it.",
+        "operationId": "Customer_GetById",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteIdRequestOfCustomerIdValue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CustomerEntity"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Customer/GetAll": {
+      "post": {
+        "tags": [
+          "Customer"
+        ],
+        "operationId": "Customer_GetAll",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CustomerEntity"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Customer/Insert": {
+      "post": {
+        "tags": [
+          "Customer"
+        ],
+        "operationId": "Customer_Insert",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfCustomerEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerEntityInsertResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Customer/Update": {
+      "post": {
+        "tags": [
+          "Customer"
+        ],
+        "operationId": "Customer_Update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteUpdateRequestOfCustomerEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerEntityUpdateResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Customer/Delete": {
+      "post": {
+        "tags": [
+          "Customer"
+        ],
+        "operationId": "Customer_Delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteIdRequestOfCustomerIdValue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Customer/Save": {
+      "post": {
+        "tags": [
+          "Customer"
+        ],
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an optimistic conflict (retry after reading the current row).",
+        "operationId": "Customer_Save",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteSaveRequestOfCustomerEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerEntitySaveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Customer/SaveMany": {
+      "post": {
+        "tags": [
+          "Customer"
+        ],
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an optimistic conflict (retry after reading the current row).",
+        "operationId": "Customer_SaveMany",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteSaveManyRequestOfCustomerEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerEntitySaveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Customer/CheckUniqueness": {
+      "post": {
+        "tags": [
+          "Customer"
+        ],
+        "operationId": "Customer_CheckUniqueness",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfCustomerEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UniquenessViolation"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/GetById": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "description": "Returns the row with the key, or null (still HTTP 200) when no row has it.",
+        "operationId": "Order_GetById",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteIdRequestOfOrderIdValue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OrderEntity"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/GetAll": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_GetAll",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderEntity"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/Insert": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_Insert",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfOrderEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderEntityInsertResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/Update": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_Update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteUpdateRequestOfOrderEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderEntityUpdateResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/Delete": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_Delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteIdRequestOfOrderIdValue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/Save": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an optimistic conflict (retry after reading the current row).",
+        "operationId": "Order_Save",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteSaveRequestOfOrderEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderEntitySaveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/SaveMany": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an optimistic conflict (retry after reading the current row).",
+        "operationId": "Order_SaveMany",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteSaveManyRequestOfOrderEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderEntitySaveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/CheckUniqueness": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_CheckUniqueness",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfOrderEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UniquenessViolation"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/GetByCustomer": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_GetByCustomer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Order_GetByCustomerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderEntity"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/FindTop": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_FindTop",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OrderEntity"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/CountByCustomer": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_CountByCustomer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Order_CountByCustomerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/SearchMemo": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_SearchMemo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Order_SearchMemoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderEntity"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/GetByIds": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_GetByIds",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Order_GetByIdsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderEntity"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/GetSummaries": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_GetSummaries",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Order_GetSummariesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderSummaryRow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/SumAmounts": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_SumAmounts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Order_SumAmountsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": [
+                    "null",
+                    "number"
+                  ],
+                  "format": "double"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/GetByIdsRaw": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_GetByIdsRaw",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Order_GetByIdsRawRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderEntity"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/FindTopRaw": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_FindTopRaw",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OrderEntity"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/CountByCustomerRaw": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_CountByCustomerRaw",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Order_CountByCustomerRawRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/GetMemoRowsRaw": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_GetMemoRowsRaw",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Order_GetMemoRowsRawRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderMemoRow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/GetByCustomerTyped": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_GetByCustomerTyped",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Order_GetByCustomerTypedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderEntity"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/SpecialLookup": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_SpecialLookup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Order_SpecialLookupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OrderEntity"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/OrderLine/GetById": {
+      "post": {
+        "tags": [
+          "OrderLine"
+        ],
+        "description": "Returns the row with the key, or null (still HTTP 200) when no row has it.",
+        "operationId": "OrderLine_GetById",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteIdRequestOfLineIdValue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OrderLineEntity"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/OrderLine/GetAll": {
+      "post": {
+        "tags": [
+          "OrderLine"
+        ],
+        "operationId": "OrderLine_GetAll",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderLineEntity"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/OrderLine/Insert": {
+      "post": {
+        "tags": [
+          "OrderLine"
+        ],
+        "operationId": "OrderLine_Insert",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfOrderLineEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderLineEntityInsertResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/OrderLine/Update": {
+      "post": {
+        "tags": [
+          "OrderLine"
+        ],
+        "operationId": "OrderLine_Update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteUpdateRequestOfOrderLineEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderLineEntityUpdateResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/OrderLine/Delete": {
+      "post": {
+        "tags": [
+          "OrderLine"
+        ],
+        "operationId": "OrderLine_Delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteIdRequestOfLineIdValue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/OrderLine/Save": {
+      "post": {
+        "tags": [
+          "OrderLine"
+        ],
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an optimistic conflict (retry after reading the current row).",
+        "operationId": "OrderLine_Save",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteSaveRequestOfOrderLineEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderLineEntitySaveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/OrderLine/SaveMany": {
+      "post": {
+        "tags": [
+          "OrderLine"
+        ],
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an optimistic conflict (retry after reading the current row).",
+        "operationId": "OrderLine_SaveMany",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteSaveManyRequestOfOrderLineEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderLineEntitySaveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/OrderLine/CheckUniqueness": {
+      "post": {
+        "tags": [
+          "OrderLine"
+        ],
+        "operationId": "OrderLine_CheckUniqueness",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfOrderLineEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UniquenessViolation"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Node/GetById": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "description": "Returns the row with the key, or null (still HTTP 200) when no row has it.",
+        "operationId": "Node_GetById",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteIdRequestOfNodeIdValue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NodeEntity"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Node/GetAll": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "Node_GetAll",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NodeEntity"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Node/Insert": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "Node_Insert",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfNodeEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeEntityInsertResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Node/Update": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "Node_Update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteUpdateRequestOfNodeEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeEntityUpdateResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Node/Delete": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "Node_Delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteIdRequestOfNodeIdValue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Node/Save": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an optimistic conflict (retry after reading the current row).",
+        "operationId": "Node_Save",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteSaveRequestOfNodeEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeEntitySaveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Node/SaveMany": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an optimistic conflict (retry after reading the current row).",
+        "operationId": "Node_SaveMany",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteSaveManyRequestOfNodeEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeEntitySaveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Node/CheckUniqueness": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "Node_CheckUniqueness",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfNodeEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UniquenessViolation"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AmountValue": {
+        "maximum": 99999999.99,
+        "minimum": -99999999.99,
+        "type": "number",
+        "format": "decimal"
+      },
+      "BalanceValue": {
+        "maximum": 99999999.99,
+        "minimum": -99999999.99,
+        "type": "number",
+        "format": "decimal"
+      },
+      "ConcurrencyMode": {
+        "enum": [
+          "Optimistic",
+          "ForceOverwrite"
+        ],
+        "type": "string",
+        "default": "Optimistic"
+      },
+      "CustomerEntity": {
+        "required": [
+          "CustomerId",
+          "Name"
+        ],
+        "type": "object",
+        "properties": {
+          "CustomerId": {
+            "$ref": "#/components/schemas/CustomerIdValue"
+          },
+          "Name": {
+            "$ref": "#/components/schemas/NameValue"
+          },
+          "Balance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BalanceValue"
+              }
+            ]
+          },
+          "Orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderEntity"
+            }
+          },
+          "RowState": {
+            "$ref": "#/components/schemas/RowState"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CustomerEntityInsertResult": {
+        "required": [
+          "Values"
+        ],
+        "type": "object",
+        "properties": {
+          "Values": {
+            "$ref": "#/components/schemas/CustomerEntityValues"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CustomerEntitySaveResult": {
+        "required": [
+          "Affected",
+          "Skipped",
+          "Saved"
+        ],
+        "type": "object",
+        "properties": {
+          "Affected": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Skipped": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RemoteEntityRef"
+            }
+          },
+          "Saved": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/CustomerEntityValues"
+                },
+                {
+                  "$ref": "#/components/schemas/OrderEntityValues"
+                },
+                {
+                  "$ref": "#/components/schemas/OrderLineEntityValues"
+                }
+              ]
+            }
+          },
+          "Unsaved": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/CustomerEntityValues"
+                },
+                {
+                  "$ref": "#/components/schemas/OrderEntityValues"
+                },
+                {
+                  "$ref": "#/components/schemas/OrderLineEntityValues"
+                }
+              ]
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CustomerEntityUpdateResult": {
+        "required": [
+          "Updated",
+          "Values"
+        ],
+        "type": "object",
+        "properties": {
+          "Updated": {
+            "type": "boolean"
+          },
+          "Values": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CustomerEntityValues"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CustomerEntityValues": {
+        "required": [
+          "CustomerId",
+          "Name",
+          "Balance"
+        ],
+        "type": "object",
+        "properties": {
+          "CustomerId": {
+            "$ref": "#/components/schemas/CustomerIdValue"
+          },
+          "Name": {
+            "$ref": "#/components/schemas/NameValue"
+          },
+          "Balance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BalanceValue"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CustomerIdValue": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "ItemNameValue": {
+        "maxLength": 50,
+        "type": "string"
+      },
+      "LabelValue": {
+        "maxLength": 50,
+        "type": "string"
+      },
+      "LineIdValue": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "MemoValue": {
+        "maxLength": 50,
+        "type": "string"
+      },
+      "NameValue": {
+        "maxLength": 50,
+        "type": "string"
+      },
+      "NodeEntity": {
+        "required": [
+          "NodeId",
+          "Label"
+        ],
+        "type": "object",
+        "properties": {
+          "NodeId": {
+            "$ref": "#/components/schemas/NodeIdValue"
+          },
+          "ParentNodeId": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NodeIdValue"
+              }
+            ]
+          },
+          "Label": {
+            "$ref": "#/components/schemas/LabelValue"
+          },
+          "Nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NodeEntity"
+            }
+          },
+          "RowState": {
+            "$ref": "#/components/schemas/RowState"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NodeEntityInsertResult": {
+        "required": [
+          "Values"
+        ],
+        "type": "object",
+        "properties": {
+          "Values": {
+            "$ref": "#/components/schemas/NodeEntityValues"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NodeEntitySaveResult": {
+        "required": [
+          "Affected",
+          "Skipped",
+          "Saved"
+        ],
+        "type": "object",
+        "properties": {
+          "Affected": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Skipped": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RemoteEntityRef"
+            }
+          },
+          "Saved": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/NodeEntityValues"
+                }
+              ]
+            }
+          },
+          "Unsaved": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/NodeEntityValues"
+                }
+              ]
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "NodeEntityUpdateResult": {
+        "required": [
+          "Updated",
+          "Values"
+        ],
+        "type": "object",
+        "properties": {
+          "Updated": {
+            "type": "boolean"
+          },
+          "Values": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NodeEntityValues"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "NodeEntityValues": {
+        "required": [
+          "NodeId",
+          "ParentNodeId",
+          "Label"
+        ],
+        "type": "object",
+        "properties": {
+          "NodeId": {
+            "$ref": "#/components/schemas/NodeIdValue"
+          },
+          "ParentNodeId": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NodeIdValue"
+              }
+            ]
+          },
+          "Label": {
+            "$ref": "#/components/schemas/LabelValue"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NodeIdValue": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "Order_CountByCustomerRawRequest": {
+        "required": [
+          "CustomerId"
+        ],
+        "type": "object",
+        "properties": {
+          "CustomerId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Order_CountByCustomerRequest": {
+        "required": [
+          "CustomerId"
+        ],
+        "type": "object",
+        "properties": {
+          "CustomerId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Order_GetByCustomerRequest": {
+        "required": [
+          "CustomerId",
+          "Take",
+          "Skip"
+        ],
+        "type": "object",
+        "properties": {
+          "CustomerId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Take": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Skip": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Order_GetByCustomerTypedRequest": {
+        "required": [
+          "CustomerId"
+        ],
+        "type": "object",
+        "properties": {
+          "CustomerId": {
+            "$ref": "#/components/schemas/CustomerIdValue"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Order_GetByIdsRawRequest": {
+        "required": [
+          "Ids"
+        ],
+        "type": "object",
+        "properties": {
+          "Ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Order_GetByIdsRequest": {
+        "required": [
+          "Ids"
+        ],
+        "type": "object",
+        "properties": {
+          "Ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Order_GetMemoRowsRawRequest": {
+        "required": [
+          "CustomerId"
+        ],
+        "type": "object",
+        "properties": {
+          "CustomerId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Order_GetSummariesRequest": {
+        "required": [
+          "CustomerId",
+          "Take",
+          "Skip"
+        ],
+        "type": "object",
+        "properties": {
+          "CustomerId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Take": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Skip": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Order_SearchMemoRequest": {
+        "required": [
+          "Keyword"
+        ],
+        "type": "object",
+        "properties": {
+          "Keyword": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Order_SpecialLookupRequest": {
+        "required": [
+          "CustomerId"
+        ],
+        "type": "object",
+        "properties": {
+          "CustomerId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Order_SumAmountsRequest": {
+        "required": [
+          "CustomerId"
+        ],
+        "type": "object",
+        "properties": {
+          "CustomerId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrderEntity": {
+        "required": [
+          "OrderId",
+          "CustomerId",
+          "Amount"
+        ],
+        "type": "object",
+        "properties": {
+          "OrderId": {
+            "$ref": "#/components/schemas/OrderIdValue"
+          },
+          "CustomerId": {
+            "$ref": "#/components/schemas/CustomerIdValue"
+          },
+          "Memo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MemoValue"
+              }
+            ]
+          },
+          "Amount": {
+            "$ref": "#/components/schemas/AmountValue"
+          },
+          "OrderLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderLineEntity"
+            }
+          },
+          "RowState": {
+            "$ref": "#/components/schemas/RowState"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrderEntityInsertResult": {
+        "required": [
+          "Values"
+        ],
+        "type": "object",
+        "properties": {
+          "Values": {
+            "$ref": "#/components/schemas/OrderEntityValues"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrderEntitySaveResult": {
+        "required": [
+          "Affected",
+          "Skipped",
+          "Saved"
+        ],
+        "type": "object",
+        "properties": {
+          "Affected": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Skipped": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RemoteEntityRef"
+            }
+          },
+          "Saved": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/OrderEntityValues"
+                },
+                {
+                  "$ref": "#/components/schemas/OrderLineEntityValues"
+                }
+              ]
+            }
+          },
+          "Unsaved": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/OrderEntityValues"
+                },
+                {
+                  "$ref": "#/components/schemas/OrderLineEntityValues"
+                }
+              ]
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrderEntityUpdateResult": {
+        "required": [
+          "Updated",
+          "Values"
+        ],
+        "type": "object",
+        "properties": {
+          "Updated": {
+            "type": "boolean"
+          },
+          "Values": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderEntityValues"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrderEntityValues": {
+        "required": [
+          "OrderId",
+          "CustomerId",
+          "Memo",
+          "Amount"
+        ],
+        "type": "object",
+        "properties": {
+          "OrderId": {
+            "$ref": "#/components/schemas/OrderIdValue"
+          },
+          "CustomerId": {
+            "$ref": "#/components/schemas/CustomerIdValue"
+          },
+          "Memo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MemoValue"
+              }
+            ]
+          },
+          "Amount": {
+            "$ref": "#/components/schemas/AmountValue"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrderIdValue": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "OrderLineEntity": {
+        "required": [
+          "LineId",
+          "OrderId",
+          "ItemName",
+          "Quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "LineId": {
+            "$ref": "#/components/schemas/LineIdValue"
+          },
+          "OrderId": {
+            "$ref": "#/components/schemas/OrderIdValue"
+          },
+          "ItemName": {
+            "$ref": "#/components/schemas/ItemNameValue"
+          },
+          "Quantity": {
+            "$ref": "#/components/schemas/QuantityValue"
+          },
+          "RowState": {
+            "$ref": "#/components/schemas/RowState"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrderLineEntityInsertResult": {
+        "required": [
+          "Values"
+        ],
+        "type": "object",
+        "properties": {
+          "Values": {
+            "$ref": "#/components/schemas/OrderLineEntityValues"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrderLineEntitySaveResult": {
+        "required": [
+          "Affected",
+          "Skipped",
+          "Saved"
+        ],
+        "type": "object",
+        "properties": {
+          "Affected": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Skipped": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RemoteEntityRef"
+            }
+          },
+          "Saved": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/OrderLineEntityValues"
+                }
+              ]
+            }
+          },
+          "Unsaved": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/OrderLineEntityValues"
+                }
+              ]
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrderLineEntityUpdateResult": {
+        "required": [
+          "Updated",
+          "Values"
+        ],
+        "type": "object",
+        "properties": {
+          "Updated": {
+            "type": "boolean"
+          },
+          "Values": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderLineEntityValues"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrderLineEntityValues": {
+        "required": [
+          "LineId",
+          "OrderId",
+          "ItemName",
+          "Quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "LineId": {
+            "$ref": "#/components/schemas/LineIdValue"
+          },
+          "OrderId": {
+            "$ref": "#/components/schemas/OrderIdValue"
+          },
+          "ItemName": {
+            "$ref": "#/components/schemas/ItemNameValue"
+          },
+          "Quantity": {
+            "$ref": "#/components/schemas/QuantityValue"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrderMemoRow": {
+        "type": "object",
+        "properties": {
+          "OrderId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "Memo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrderSummaryRow": {
+        "type": "object",
+        "properties": {
+          "CustomerId": {
+            "$ref": "#/components/schemas/CustomerIdValue"
+          },
+          "Amount": {
+            "$ref": "#/components/schemas/AmountValue"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuantityValue": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "RemoteEntityRef": {
+        "required": [
+          "EntityType",
+          "Key"
+        ],
+        "type": "object",
+        "properties": {
+          "EntityType": {
+            "type": "string"
+          },
+          "Key": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteEntityRequestOfCustomerEntity": {
+        "required": [
+          "Entity"
+        ],
+        "type": "object",
+        "properties": {
+          "Entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CustomerEntity"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteEntityRequestOfNodeEntity": {
+        "required": [
+          "Entity"
+        ],
+        "type": "object",
+        "properties": {
+          "Entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NodeEntity"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteEntityRequestOfOrderEntity": {
+        "required": [
+          "Entity"
+        ],
+        "type": "object",
+        "properties": {
+          "Entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderEntity"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteEntityRequestOfOrderLineEntity": {
+        "required": [
+          "Entity"
+        ],
+        "type": "object",
+        "properties": {
+          "Entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderLineEntity"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteError": {
+        "type": "object",
+        "properties": {
+          "Type": {
+            "type": "string"
+          },
+          "Message": {
+            "type": "string"
+          },
+          "Reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "EntityType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "Key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "CorrelationId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteIdRequestOfCustomerIdValue": {
+        "required": [
+          "Id"
+        ],
+        "type": "object",
+        "properties": {
+          "Id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CustomerIdValue"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteIdRequestOfLineIdValue": {
+        "required": [
+          "Id"
+        ],
+        "type": "object",
+        "properties": {
+          "Id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LineIdValue"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteIdRequestOfNodeIdValue": {
+        "required": [
+          "Id"
+        ],
+        "type": "object",
+        "properties": {
+          "Id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NodeIdValue"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteIdRequestOfOrderIdValue": {
+        "required": [
+          "Id"
+        ],
+        "type": "object",
+        "properties": {
+          "Id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderIdValue"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteInsertResult": {
+        "required": [
+          "Values"
+        ],
+        "type": "object",
+        "properties": {
+          "Values": {
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteSaveManyRequestOfCustomerEntity": {
+        "required": [
+          "Entities",
+          "CascadeSave",
+          "CascadeDelete",
+          "InsertWhenUpdateMissing"
+        ],
+        "type": "object",
+        "properties": {
+          "Entities": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/CustomerEntity"
+                }
+              ]
+            }
+          },
+          "CascadeSave": {
+            "type": "boolean"
+          },
+          "CascadeDelete": {
+            "type": "boolean"
+          },
+          "InsertWhenUpdateMissing": {
+            "type": "boolean"
+          },
+          "Mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteSaveManyRequestOfNodeEntity": {
+        "required": [
+          "Entities",
+          "CascadeSave",
+          "CascadeDelete",
+          "InsertWhenUpdateMissing"
+        ],
+        "type": "object",
+        "properties": {
+          "Entities": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/NodeEntity"
+                }
+              ]
+            }
+          },
+          "CascadeSave": {
+            "type": "boolean"
+          },
+          "CascadeDelete": {
+            "type": "boolean"
+          },
+          "InsertWhenUpdateMissing": {
+            "type": "boolean"
+          },
+          "Mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteSaveManyRequestOfOrderEntity": {
+        "required": [
+          "Entities",
+          "CascadeSave",
+          "CascadeDelete",
+          "InsertWhenUpdateMissing"
+        ],
+        "type": "object",
+        "properties": {
+          "Entities": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/OrderEntity"
+                }
+              ]
+            }
+          },
+          "CascadeSave": {
+            "type": "boolean"
+          },
+          "CascadeDelete": {
+            "type": "boolean"
+          },
+          "InsertWhenUpdateMissing": {
+            "type": "boolean"
+          },
+          "Mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteSaveManyRequestOfOrderLineEntity": {
+        "required": [
+          "Entities",
+          "CascadeSave",
+          "CascadeDelete",
+          "InsertWhenUpdateMissing"
+        ],
+        "type": "object",
+        "properties": {
+          "Entities": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/OrderLineEntity"
+                }
+              ]
+            }
+          },
+          "CascadeSave": {
+            "type": "boolean"
+          },
+          "CascadeDelete": {
+            "type": "boolean"
+          },
+          "InsertWhenUpdateMissing": {
+            "type": "boolean"
+          },
+          "Mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteSaveRequestOfCustomerEntity": {
+        "required": [
+          "Entity",
+          "CascadeSave",
+          "CascadeDelete",
+          "InsertWhenUpdateMissing"
+        ],
+        "type": "object",
+        "properties": {
+          "Entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CustomerEntity"
+              }
+            ]
+          },
+          "CascadeSave": {
+            "type": "boolean"
+          },
+          "CascadeDelete": {
+            "type": "boolean"
+          },
+          "InsertWhenUpdateMissing": {
+            "type": "boolean"
+          },
+          "Mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteSaveRequestOfNodeEntity": {
+        "required": [
+          "Entity",
+          "CascadeSave",
+          "CascadeDelete",
+          "InsertWhenUpdateMissing"
+        ],
+        "type": "object",
+        "properties": {
+          "Entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NodeEntity"
+              }
+            ]
+          },
+          "CascadeSave": {
+            "type": "boolean"
+          },
+          "CascadeDelete": {
+            "type": "boolean"
+          },
+          "InsertWhenUpdateMissing": {
+            "type": "boolean"
+          },
+          "Mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteSaveRequestOfOrderEntity": {
+        "required": [
+          "Entity",
+          "CascadeSave",
+          "CascadeDelete",
+          "InsertWhenUpdateMissing"
+        ],
+        "type": "object",
+        "properties": {
+          "Entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderEntity"
+              }
+            ]
+          },
+          "CascadeSave": {
+            "type": "boolean"
+          },
+          "CascadeDelete": {
+            "type": "boolean"
+          },
+          "InsertWhenUpdateMissing": {
+            "type": "boolean"
+          },
+          "Mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteSaveRequestOfOrderLineEntity": {
+        "required": [
+          "Entity",
+          "CascadeSave",
+          "CascadeDelete",
+          "InsertWhenUpdateMissing"
+        ],
+        "type": "object",
+        "properties": {
+          "Entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderLineEntity"
+              }
+            ]
+          },
+          "CascadeSave": {
+            "type": "boolean"
+          },
+          "CascadeDelete": {
+            "type": "boolean"
+          },
+          "InsertWhenUpdateMissing": {
+            "type": "boolean"
+          },
+          "Mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteSaveResult": {
+        "required": [
+          "Affected",
+          "Skipped",
+          "Saved"
+        ],
+        "type": "object",
+        "properties": {
+          "Affected": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Skipped": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RemoteEntityRef"
+            }
+          },
+          "Saved": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object"
+            }
+          },
+          "Unsaved": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteUpdateRequestOfCustomerEntity": {
+        "required": [
+          "Entity"
+        ],
+        "type": "object",
+        "properties": {
+          "Entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CustomerEntity"
+              }
+            ]
+          },
+          "Mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteUpdateRequestOfNodeEntity": {
+        "required": [
+          "Entity"
+        ],
+        "type": "object",
+        "properties": {
+          "Entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NodeEntity"
+              }
+            ]
+          },
+          "Mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteUpdateRequestOfOrderEntity": {
+        "required": [
+          "Entity"
+        ],
+        "type": "object",
+        "properties": {
+          "Entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderEntity"
+              }
+            ]
+          },
+          "Mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteUpdateRequestOfOrderLineEntity": {
+        "required": [
+          "Entity"
+        ],
+        "type": "object",
+        "properties": {
+          "Entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderLineEntity"
+              }
+            ]
+          },
+          "Mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteUpdateResult": {
+        "required": [
+          "Updated",
+          "Values"
+        ],
+        "type": "object",
+        "properties": {
+          "Updated": {
+            "type": "boolean"
+          },
+          "Values": {
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RowState": {
+        "enum": [
+          "Added",
+          "Unchanged",
+          "Updated",
+          "Removed"
+        ],
+        "type": "string"
+      },
+      "UniquenessViolation": {
+        "required": [
+          "ConstraintName",
+          "PropertyNames"
+        ],
+        "type": "object",
+        "properties": {
+          "ConstraintName": {
+            "type": "string"
+          },
+          "PropertyNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "Message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Customer"
+    },
+    {
+      "name": "Order"
+    },
+    {
+      "name": "OrderLine"
+    },
+    {
+      "name": "Node"
+    }
+  ]
+}

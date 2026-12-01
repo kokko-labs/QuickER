@@ -13,11 +13,13 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Generated entity and edit model classes are now `sealed`** — Code that derived from them no longer compiles. Move the added members into a `partial` class of the generated type (or into `EntityBase` / `EditModelBase<TSelf>` for every type), and make a `protected` member declared there `private`
 - **The QuickER Repository refuses `Contains` on a collection whose own `Contains` is not known to compare by the default equality** — A collection type of your own, or a wrapper around one, throws a `NotSupportedException` naming the type, and a `ReadOnlySet<T>` or read-only keys over a comparer are refused like the comparer itself. Pass the values with `.ToList()` or `.ToArray()` instead
 - **An edit model's `OnValidate` adds and clears its errors with `SetValidationError` / `ClearValidationError`** — `SetError` and `ClearErrors` are gone, and each input error now has a slot per check (conversion, required, hook), so clearing a hook's error no longer drops a conversion or missing-input error. A value typed into the field no longer clears the hook's error before the next `Validate`, and registering the same message again no longer raises `ErrorsChanged`
+- **The remote transport sends enums by their declared names and no longer sends computed properties** — `RowState` and `ConcurrencyMode` are read only as names such as `"Added"`, and a number or a name in another case is answered with 400. Named-query arguments travel with PascalCase names, which the server reads in any case, so older clients still work
 
 ### Added
 
 #### Generated code
 
+- **The generated server endpoints can now be described with OpenAPI** — They carry the types, status codes and tags the ASP.NET Core OpenAPI package reads. `--generate-openapi` (`GenerateOpenApi`) adds the transforms `AddGeneratedRemoteOpenApi`, which make the description match the wire
 - **Three string rules for value objects** — `ValueObjectStringRules.ValidateAsciiVisible` allows printable ASCII only, `ValidatePattern` requires a `Regex` to match the whole value, and `ValidateAsciiAlphanumeric` gains an overload that allows no symbols. The `New` of `IValueObject` is now documented as never to be called directly, and is hidden from IntelliSense in package mode
 - **The duplicate check inside an edit model collection can compare values your way** — Set `EditModelUniquenessValidator.ValueComparer`, or override `GetUniquenessValueComparer` per constraint and column; `EditModelUniquenessValueComparer.ForStrings` compares text, value objects included, with a string comparer. The default stays ordinal
 

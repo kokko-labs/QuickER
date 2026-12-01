@@ -248,20 +248,28 @@ public sealed class GeneratedFixedMemberDriftTests
     /// </remarks>
     /// <summary>
     /// 大文字小文字だけ違う名前の検査に使う基底の名簿（<see cref="GeneratedFixedMemberNames.EntityJsonVisibleBase"/>）が、
-    /// エンティティの基底の公開インスタンスプロパティ（JSON に出る基底のメンバー）と完全一致することを表明する
+    /// エンティティの基底の公開インスタンスプロパティのうち <c>[JsonIgnore]</c> の無いもの（JSON に出る基底のメンバー）と
+    /// 完全一致することを表明する
     /// </summary>
     /// <remarks>
-    /// 基底に公開プロパティが増えたのに名簿へ足し忘れると、その名前と大小だけ違う列が生成時に止まらず、
-    /// JSON の設定を組み立てる時点で実行時に失敗する。
+    /// 基底に JSON に出る公開プロパティが増えたのに名簿へ足し忘れると、その名前と大小だけ違う列が生成時に止まらず、
+    /// JSON の設定を組み立てる時点で実行時に失敗する。逆に <c>[JsonIgnore]</c> の計算プロパティを名簿に残すと、ぶつからない列を
+    /// 理由なく断る。
     /// </remarks>
     [Fact(
-        DisplayName = "大小違いの検査に使う基底の名簿は、エンティティの基底の公開プロパティと完全一致する"
+        DisplayName = "大小違いの検査に使う基底の名簿は、エンティティの基底の JSON に出る公開プロパティと完全一致する"
     )]
     public void EntityJsonVisibleBase_ShouldMatchBasePublicProperties()
     {
         var properties = typeof(QuickER.Runtime.EntityBaseCore)
             .GetProperties(
                 System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance
+            )
+            .Where(property =>
+                !property.IsDefined(
+                    typeof(System.Text.Json.Serialization.JsonIgnoreAttribute),
+                    inherit: true
+                )
             )
             .Select(property => property.Name);
 

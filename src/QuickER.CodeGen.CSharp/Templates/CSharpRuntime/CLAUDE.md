@@ -1,8 +1,8 @@
 # CSharpRuntime テンプレート
 
-生成コードの正本（Scriban の部品 11 本）。`src/QuickER.Runtime*/Runtime*.g.cs` はここから再生成するパッケージ用ソースで、手で編集しない。
+生成コードの正本（Scriban の部品 12 本）。`src/QuickER.Runtime*/Runtime*.g.cs` はここから再生成するパッケージ用ソースで、手で編集しない。
 
-**部品を変えるときは、下の表の CLAUDE.md を先に読む**（ランタイムの規則は、表の部品ごとに決まったランタイムパッケージのフォルダに置いてあり、このフォルダを読んでも自動では読み込まれない。部品 11 本とフォルダは 1:1 ではなく、1 つの部品の規則が複数のフォルダにまたがることもある）。
+**部品を変えるときは、下の表の CLAUDE.md を先に読む**（ランタイムの規則は、表の部品ごとに決まったランタイムパッケージのフォルダに置いてあり、このフォルダを読んでも自動では読み込まれない。部品 12 本とフォルダは 1:1 ではなく、1 つの部品の規則が複数のフォルダにまたがることもある）。
 
 ## 部品の分割の規則
 
@@ -26,3 +26,4 @@
 | `_08_EfCore.scriban` | `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md` | `TrackGraph` へ戻すと Include して読んだ子の削除で親ごと消える |
 | `_09_RemoteServer.scriban` | `src/QuickER.Runtime.AspNetCore/CLAUDE.md` | 分類の判定順と切断の扱いを変えると、切断が 400 / 500 に化けてログとフックが鳴る |
 | `_10_Sync.scriban` | `src/QuickER.Runtime.Sync/CLAUDE.md` | トリガーの `ON CONFLICT` はエンジンの列（`base_version`・`sw_seq` ほか）を名指ししない。名指しすると基準の版と持ち越した決定の印が消え、サーバーが知っている行を知らない行として送り直す（例外は主キーの変更の新しいキーの `applied_version` で、古いキーの値を写す）。エンジンの書き込みは適用中の印の中で行う |
+| `_11_OpenApi.scriban` | `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「OpenAPI の説明書」 | 直す対象は生成の型の表（WireTypes など）で判定する。アセンブリや名前空間で判定すると、同じアセンブリの利用者の型の説明書まで書き換える。生成の型の `additionalProperties: false` を外すと、ずれた名前・漏れた計算プロパティを通信の照合が赤にできない |

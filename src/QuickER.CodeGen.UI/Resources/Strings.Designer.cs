@@ -336,6 +336,18 @@ namespace QuickER.CodeGen.UI.Resources {
             }
         }
 
+        public static string CodeGen_GenerateOpenApi {
+            get {
+                return ResourceManager.GetString("CodeGen_GenerateOpenApi", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_GenerateOpenApiToolTip {
+            get {
+                return ResourceManager.GetString("CodeGen_GenerateOpenApiToolTip", resourceCulture);
+            }
+        }
+
         public static string CodeGen_OutputDestination {
             get {
                 return ResourceManager.GetString("CodeGen_OutputDestination", resourceCulture);

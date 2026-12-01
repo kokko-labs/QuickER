@@ -1,6 +1,10 @@
+using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using QuickER.CodeGen.CSharp;
 using QuickER.Dialects;
 using QuickER.Model;
@@ -2529,6 +2533,398 @@ internal static partial class CodegenCases
             }
         );
 
+    /// <summary>
+    /// リモートの転送の形の行の図（Order＝主キーと datetime2 の列、Label＝主キーと列 display_name。display_name の
+    /// プロパティ DisplayName は基底の計算プロパティ DisplayName を new で隠す）
+    /// </summary>
+    private static ErDiagram FeatureText_RemoteWireShapeDiagram()
+    {
+        var order = new Entity { TableName = "Order" };
+        order.Columns.Add(
+            new Column
+            {
+                Name = "OrderId",
+                DataType = "int",
+                IsPrimaryKey = true,
+                IsNullable = false,
+            }
+        );
+        order.Columns.Add(
+            new Column
+            {
+                Name = "PlacedAt",
+                DataType = "datetime2",
+                IsNullable = false,
+            }
+        );
+        order.Columns.Add(new Column { Name = "PromisedAt", DataType = "datetimeoffset" });
+
+        var label = new Entity { TableName = "Label" };
+        label.Columns.Add(
+            new Column
+            {
+                Name = "LabelId",
+                DataType = "int",
+                IsPrimaryKey = true,
+                IsNullable = false,
+            }
+        );
+        label.Columns.Add(new Column { Name = "display_name", DataType = "nvarchar(50)" });
+
+        return new ErDiagram { Entities = { order, label } };
+    }
+
+    /// <summary>
+    /// 生成した OpenAPI の変換（<c>AddGeneratedRemoteOpenApi</c>）を足した説明書で、<c>DateTime</c> の列は format を持たず
+    /// （通信は時差なしで、<c>date-time</c> は時差を要る）、<c>DateTimeOffset</c> の列は <c>date-time</c> を持つ
+    /// </summary>
+    /// <remarks>
+    /// 通信の照合（Integration）のフィクスチャには値オブジェクトでない日時の列が無いので、素の <c>DateTime</c> の枝はここで見る。
+    /// 説明書は生成物の <c>MapGeneratedRemoteEndpoints</c> を張った Kestrel（127.0.0.1 の空きポート）から作る（路を集めるのは起動した
+    /// アプリだけ）。リポジトリは登録しない（説明書の作成は要求を処理しない）。
+    /// </remarks>
+    /// <param name="valueObjects">値オブジェクトを生成した生成物か（日時の列が値オブジェクトのコンポーネントを指す）</param>
+    private static ExecCheck FeatureText_OpenApiDateFormats(bool valueObjects) =>
+        new(
+            valueObjects ? "openapi-date-formats-value-objects" : "openapi-date-formats",
+            assembly =>
+            {
+                var json = FeatureText_OpenApiDocument(assembly);
+                using var document = System.Text.Json.JsonDocument.Parse(json);
+                var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+                var order = schemas.GetProperty("OrderEntity").GetProperty("properties");
+                var problems = new List<string>();
+
+                string? FormatOf(System.Text.Json.JsonElement schema)
+                {
+                    if (schema.TryGetProperty("$ref", out var reference))
+                    {
+                        return FormatOf(schemas.GetProperty(reference.GetString()!.Split('/')[^1]));
+                    }
+
+                    if (schema.TryGetProperty("oneOf", out var alternatives))
+                    {
+                        return alternatives
+                            .EnumerateArray()
+                            .Select(alternative => FormatOf(alternative))
+                            .FirstOrDefault(format => format is not null);
+                    }
+
+                    return schema.TryGetProperty("format", out var format)
+                        ? format.GetString()
+                        : null;
+                }
+
+                if (FormatOf(order.GetProperty("PlacedAt")) is { } placed)
+                {
+                    problems.Add(
+                        $"DateTime の列 PlacedAt に format \"{placed}\" が付いた（時差なしで運ぶので付けない）"
+                    );
+                }
+
+                if (FormatOf(order.GetProperty("PromisedAt")) != "date-time")
+                {
+                    problems.Add(
+                        $"DateTimeOffset の列 PromisedAt の format が date-time でない（{FormatOf(order.GetProperty("PromisedAt")) ?? "なし"}）"
+                    );
+                }
+
+                return problems;
+            }
+        );
+
+    /// <summary>生成物のエンドポイントと OpenAPI の変換で説明書（OpenAPI 3.1 の JSON）を作る</summary>
+    private static string FeatureText_OpenApiDocument(Assembly assembly)
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        var transforms = ProbeKit.Type(assembly, "GeneratedRemoteOpenApiExtensions");
+        builder.Services.AddOpenApi(options =>
+            transforms.GetMethod("AddGeneratedRemoteOpenApi")!.Invoke(null, [options])
+        );
+
+        using var app = builder.Build();
+        var access = Enum.Parse(ProbeKit.Type(assembly, "RemoteAccess"), "AllowAnonymous");
+        ProbeKit
+            .Type(assembly, "GeneratedRemoteEndpoints")
+            .GetMethod("MapGeneratedRemoteEndpoints")!
+            .Invoke(null, [app, access, "/quicker", false]);
+        app.StartAsync().GetAwaiter().GetResult();
+
+        try
+        {
+            var provider =
+                app.Services.GetRequiredKeyedService<Microsoft.AspNetCore.OpenApi.IOpenApiDocumentProvider>(
+                    "v1"
+                );
+            var description = provider.GetOpenApiDocumentAsync().GetAwaiter().GetResult();
+            using var writer = new StringWriter();
+            description.SerializeAsV31(new Microsoft.OpenApi.OpenApiJsonWriter(writer));
+            return writer.ToString();
+        }
+        finally
+        {
+            app.StopAsync().GetAwaiter().GetResult();
+        }
+    }
+
+    /// <summary>
+    /// 生成した <c>RemoteJson.Options</c> で、通信を渡る列挙（<c>RowState</c>・<c>ConcurrencyMode</c>）を宣言どおりの名前で書いて読む。
+    /// 名前で読み戻せること・null 許容の列挙の null が往復すること・宣言どおりの名前でない形（大文字小文字の違い・前後の空白・
+    /// カンマ区切りの組み合わせ・空・数・数の文字列・null・知らない名前）をどれも <see cref="System.Text.Json.JsonException"/> で
+    /// 断ること・列挙に無い値を書かないこと
+    /// </summary>
+    /// <param name="valueObjects">値オブジェクトを生成した生成物か（<c>RemoteJson.Options</c> の 2 つの枝のどちらを通るか）</param>
+    private static ExecCheck FeatureText_RemoteJsonEnumsTravelAsDeclaredNames(bool valueObjects) =>
+        new(
+            valueObjects
+                ? "remote-json-enums-travel-as-declared-names-value-objects"
+                : "remote-json-enums-travel-as-declared-names",
+            assembly =>
+            {
+                var problems = new List<string>();
+                var options = (System.Text.Json.JsonSerializerOptions)
+                    ProbeKit.GetStatic(ProbeKit.Type(assembly, "RemoteJson"), "Options")!;
+
+                foreach (var name in new[] { "RowState", "ConcurrencyMode" })
+                {
+                    var enumType = ProbeKit.Type(assembly, name);
+                    var declared = Enum.GetNames(enumType);
+
+                    foreach (var member in declared)
+                    {
+                        var value = Enum.Parse(enumType, member);
+                        var json = System.Text.Json.JsonSerializer.Serialize(
+                            value,
+                            enumType,
+                            options
+                        );
+
+                        if (json != $"\"{member}\"")
+                        {
+                            problems.Add(
+                                $"{name}.{member} を {json} と書いた（宣言どおりの名前で書くこと）"
+                            );
+                        }
+
+                        var read = System.Text.Json.JsonSerializer.Deserialize(
+                            $"\"{member}\"",
+                            enumType,
+                            options
+                        );
+
+                        if (!Equals(read, value))
+                        {
+                            problems.Add($"{name} の \"{member}\" を {read} と読んだ");
+                        }
+                    }
+
+                    // null 許容の列挙は null を null のまま運ぶ
+                    var nullableType = typeof(Nullable<>).MakeGenericType(enumType);
+                    var nullJson = System.Text.Json.JsonSerializer.Serialize(
+                        (object?)null,
+                        nullableType,
+                        options
+                    );
+
+                    if (
+                        nullJson != "null"
+                        || System.Text.Json.JsonSerializer.Deserialize(
+                            nullJson,
+                            nullableType,
+                            options
+                        )
+                            is not null
+                    )
+                    {
+                        problems.Add($"{name}? の null を往復できなかった（{nullJson}）");
+                    }
+
+                    var first = declared[0];
+                    string[] refused =
+                    [
+                        $"\"{first.ToLowerInvariant()}\"",
+                        $"\"{first.ToUpperInvariant()}\"",
+                        $"\" {first}\"",
+                        $"\"{first} \"",
+                        $"\"{declared[1]}, {declared[^1]}\"",
+                        $"\"{declared[1]},{declared[^1]}\"",
+                        "\"\"",
+                        "1",
+                        "\"1\"",
+                        "null",
+                        "\"Bogus\"",
+                    ];
+
+                    foreach (var json in refused)
+                    {
+                        try
+                        {
+                            var read = System.Text.Json.JsonSerializer.Deserialize(
+                                json,
+                                enumType,
+                                options
+                            );
+                            problems.Add($"{name} の {json} を {read} と読んだ（断ること）");
+                        }
+                        catch (System.Text.Json.JsonException) { }
+                    }
+
+                    // 列挙に無い値は書かない（生成クライアントは送る前に断るが、変換器も数で書かない）
+                    try
+                    {
+                        var json = System.Text.Json.JsonSerializer.Serialize(
+                            Enum.ToObject(enumType, 99),
+                            enumType,
+                            options
+                        );
+                        problems.Add(
+                            $"{name} の列挙に無い値 99 を {json} と書いた（書かないこと）"
+                        );
+                    }
+                    catch (System.Text.Json.JsonException) { }
+                }
+
+                // エンティティの中の RowState も名前で運ぶ
+                var order = ProbeKit.Create(ProbeKit.Type(assembly, "OrderEntity"));
+                ProbeKit.Call(order, "MarkAdded", false);
+                var orderJson = System.Text.Json.JsonSerializer.Serialize(
+                    order,
+                    order.GetType(),
+                    options
+                );
+
+                if (!orderJson.Contains("\"RowState\":\"Added\"", StringComparison.Ordinal))
+                {
+                    problems.Add($"エンティティの RowState を名前で書かなかった（{orderJson}）");
+                }
+
+                return problems;
+            }
+        );
+
+    /// <summary>
+    /// 計算で出すだけのプロパティ（<c>IsAdded</c>・<c>IsUpdated</c>・<c>IsRemoved</c>・<c>HasChanges</c>・<c>DisplayName</c>）は、
+    /// リモートの転送（<c>RemoteJson.Options</c>）にも <c>ToJson</c> にも出ない。<c>RowState</c> は出る（<c>ToJson</c> は数のまま）。
+    /// <c>Clone</c> は RowState を保つ。列 display_name のプロパティ DisplayName（基底を new で隠す）は列として出て読み戻せる
+    /// </summary>
+    /// <param name="valueObjects">値オブジェクトを生成した生成物か（列 display_name の値を値オブジェクトで作る）</param>
+    private static ExecCheck FeatureText_EntityJsonOmitsDerivedFlags(bool valueObjects) =>
+        new(
+            valueObjects
+                ? "entity-json-omits-derived-flags-value-objects"
+                : "entity-json-omits-derived-flags",
+            assembly =>
+            {
+                var problems = new List<string>();
+                var options = (System.Text.Json.JsonSerializerOptions)
+                    ProbeKit.GetStatic(ProbeKit.Type(assembly, "RemoteJson"), "Options")!;
+                string[] derived =
+                [
+                    "IsAdded",
+                    "IsUpdated",
+                    "IsRemoved",
+                    "HasChanges",
+                    "DisplayName",
+                ];
+
+                static IReadOnlyCollection<string> NamesOf(string json) =>
+                    System
+                        .Text.Json.JsonDocument.Parse(json)
+                        .RootElement.EnumerateObject()
+                        .Select(p => p.Name)
+                        .ToList();
+
+                var order = ProbeKit.Create(ProbeKit.Type(assembly, "OrderEntity"));
+                ProbeKit.Call(order, "MarkAdded", false);
+
+                foreach (
+                    var (label, json) in new[]
+                    {
+                        (
+                            "RemoteJson",
+                            System.Text.Json.JsonSerializer.Serialize(
+                                order,
+                                order.GetType(),
+                                options
+                            )
+                        ),
+                        ("ToJson", (string)ProbeKit.Call(order, "ToJson", false)!),
+                    }
+                )
+                {
+                    var names = NamesOf(json);
+
+                    foreach (var name in derived.Where(names.Contains))
+                    {
+                        problems.Add($"{label} が計算プロパティ {name} を出した（{json}）");
+                    }
+
+                    if (!names.Contains("RowState"))
+                    {
+                        problems.Add($"{label} が RowState を出さなかった（{json}）");
+                    }
+                }
+
+                var toJson = (string)ProbeKit.Call(order, "ToJson", false)!;
+
+                if (!toJson.Contains("\"RowState\":0", StringComparison.Ordinal))
+                {
+                    problems.Add($"ToJson の RowState は数のまま（Added＝0）のはず（{toJson}）");
+                }
+
+                var clone = ProbeKit.Call(order, "Clone")!;
+
+                if (!Equals(ProbeKit.Get(clone, "RowState"), ProbeKit.Get(order, "RowState")))
+                {
+                    problems.Add(
+                        $"Clone が RowState を保たなかった（{ProbeKit.Get(clone, "RowState")}）"
+                    );
+                }
+
+                static string? DisplayText(object? value) =>
+                    value is null or string
+                        ? (string?)value
+                        : (string?)ProbeKit.Get(value, "Value");
+
+                // 列 display_name（基底の DisplayName を new で隠す）は列として運ぶ
+                var labelType = ProbeKit.Type(assembly, "LabelEntity");
+                var labelEntity = ProbeKit.Create(labelType);
+                ProbeKit.Set(
+                    labelEntity,
+                    "DisplayName",
+                    valueObjects
+                        ? ProbeKit.CallStatic(
+                            ProbeKit.Type(assembly, "DisplayNameValue"),
+                            "Create",
+                            "shown"
+                        )
+                        : "shown"
+                );
+                var labelJson = System.Text.Json.JsonSerializer.Serialize(
+                    labelEntity,
+                    labelType,
+                    options
+                );
+                var labelRead = System.Text.Json.JsonSerializer.Deserialize(
+                    labelJson,
+                    labelType,
+                    options
+                )!;
+
+                if (
+                    !labelJson.Contains("\"DisplayName\":\"shown\"", StringComparison.Ordinal)
+                    || DisplayText(ProbeKit.Get(labelRead, "DisplayName")) != "shown"
+                )
+                {
+                    problems.Add($"列 display_name を列として往復できなかった（{labelJson}）");
+                }
+
+                return problems;
+            }
+        );
+
     /// <summary>リモートサービスの標準の入力（Order に名前付きクエリ 2 件）で、出力名を指定するもの</summary>
     private static CodeGenerationOptions FeatureText_RemoteOptions(string? outputFileName = null) =>
         new()
@@ -2576,6 +2972,39 @@ internal static partial class CodegenCases
                     GenerateValueObjects = true,
                 },
                 exec: [FeatureText_RemoteJsonDateTimeTravelsWithoutKind(valueObjects: true)]
+            ),
+            FeatureTextRow(
+                "exec-remote-json-wire-shape",
+                RemoteClass,
+                "RemoteJson_WireShape（リモートの転送の設定は、RowState・ConcurrencyMode を宣言どおりの名前だけで運び、計算で出すだけのプロパティを出さない。値オブジェクトなし）",
+                FeatureText_RemoteWireShapeDiagram,
+                FeatureText_RemoteOptions() with
+                {
+                    GenerateOpenApi = true,
+                },
+                exec:
+                [
+                    FeatureText_RemoteJsonEnumsTravelAsDeclaredNames(valueObjects: false),
+                    FeatureText_EntityJsonOmitsDerivedFlags(valueObjects: false),
+                    FeatureText_OpenApiDateFormats(valueObjects: false),
+                ]
+            ),
+            FeatureTextRow(
+                "exec-remote-json-wire-shape-value-objects",
+                RemoteClass,
+                "RemoteJson_WireShape_ValueObjects（同じ。値オブジェクトありの RemoteJson の枝）",
+                FeatureText_RemoteWireShapeDiagram,
+                FeatureText_RemoteOptions() with
+                {
+                    GenerateValueObjects = true,
+                    GenerateOpenApi = true,
+                },
+                exec:
+                [
+                    FeatureText_RemoteJsonEnumsTravelAsDeclaredNames(valueObjects: true),
+                    FeatureText_EntityJsonOmitsDerivedFlags(valueObjects: true),
+                    FeatureText_OpenApiDateFormats(valueObjects: true),
+                ]
             ),
             FeatureTextRow(
                 "code-remote-service-main-client-and-server-engine-declarations",
@@ -2785,14 +3214,14 @@ internal static partial class CodegenCases
                     CallArguments(
                         "GeneratedRemoteEndpoints",
                         "MapOrderEndpoints",
-                        "MapPost",
-                        ["\"Order/GetByCustomer\"", "?"]
+                        "RemoteServerEngine.MapJsonOperation",
+                        ["group", "\"Order\"", "\"GetByCustomer\"", "?", "?", "?"]
                     ),
                     CallArguments(
                         "GeneratedRemoteEndpoints",
                         "MapOrderEndpoints",
-                        "MapPost",
-                        ["\"Order/FindTop\"", "?"]
+                        "RemoteServerEngine.MapJsonOperation",
+                        ["group", "\"Order\"", "\"FindTop\"", "null", "?", "?"]
                     ),
                     NoType("Order_FindTopRequest"),
                     // ページング引数はリクエスト解釈の境界で検証してから渡す

@@ -9,9 +9,10 @@ namespace QuickER.CodeGen.CSharp;
 /// <remarks>
 /// クエリの実装方式（Dsl / Sql / Manual）に依らず、クライアントは「同一シグネチャの転送メソッド」・サーバーは
 /// 「リクエスト復元→リモート面（I{Entity}RemoteRepository）呼び出し」で一様に扱える（実装の実体はサーバー側の
-/// 実リポジトリが担うため、クライアント側に方式の分岐は存在しない）。ペイロードのプロパティ名はクライアントの
-/// 匿名型（パラメータ名そのまま）とサーバーのレコード（PascalCase）で綴りが違うが、転送 JSON は大文字小文字を
-/// 無視して読む（RemoteJson.Options の PropertyNameCaseInsensitive）ため一致する。
+/// 実リポジトリが担うため、クライアント側に方式の分岐は存在しない）。ペイロードのプロパティ名は、クライアントの
+/// 匿名型・サーバーのレコード・ハンドラの読み出しのどれも <see cref="PayloadPropertyName"/> の 1 か所から取る（通信は
+/// エンティティ・CRUD の要求と同じ PascalCase で、OpenAPI の説明書の変換が宣言する CLR 名と一致する）。サーバーは大文字小文字を
+/// 無視して読む（RemoteJson.Options の PropertyNameCaseInsensitive）ので、綴りの違う手書きのクライアントも通る。
 /// </remarks>
 internal sealed partial class CSharpGenerationModelBuilder
 {
@@ -30,12 +31,12 @@ internal sealed partial class CSharpGenerationModelBuilder
             ? "this.InvokeNullableAsync"
             : "this.InvokeAsync";
 
-        // ペイロード: パラメータ名そのままの匿名型（VO はエンベロープの JSON 化時に VO コンバータで内包値になる）。
+        // ペイロード: メンバー名をサーバーのレコードのプロパティ名にそろえた匿名型（VO はエンベロープの JSON 化時に VO コンバータで内包値になる）。
         // パラメータなしは null（本文 "null"。サーバー側もリクエストを読まない）
         var payload =
             shape.PayloadParameters.Count == 0
                 ? "null"
-                : $"new {{ {string.Join(", ", shape.PayloadParameters.Select(p => p.Name))} }}";
+                : $"new {{ {string.Join(", ", shape.PayloadParameters.Select(p => $"{PayloadPropertyName(p)} = {p.Name}"))} }}";
 
         var call = new StringBuilder()
             .Append(invokeMethod)
@@ -116,13 +117,26 @@ internal sealed partial class CSharpGenerationModelBuilder
         var operation = TrimAsyncSuffix(shape.MethodName);
         var remoteInterfaceName = $"I{repositoryName}RemoteRepository";
 
+        // 固定エンジンの MapJsonOperation で張る（ハンドラを Func で渡すので説明書に載り、名前・タグ・要求と応答の型を宣言する）。
+        // 要求の型はパラメータの無いクエリでは無い（本文を読まない）
+        var requestType =
+            shape.PayloadParameters.Count > 0
+                ? $"typeof({RequestRecordName(shape, repositoryName)})"
+                : "null";
+
         var builder = new StringBuilder();
         builder
-            .Append("        group.MapPost(\n            \"")
+            .Append(
+                "        RemoteServerEngine.MapJsonOperation(\n            group,\n            \""
+            )
             .Append(repositoryName)
-            .Append('/')
+            .Append("\",\n            \"")
             .Append(operation)
-            .Append("\",\n            (HttpContext context) =>\n")
+            .Append("\",\n            ")
+            .Append(requestType)
+            .Append(",\n            typeof(")
+            .Append(shape.ResponseTypeName)
+            .Append("),\n            context =>\n")
             .Append("                RemoteServerEngine.ExecuteAsync(\n")
             .Append("                    context,\n")
             .Append("                    async () =>\n")
@@ -156,7 +170,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             arguments.AddRange(
                 shape.PayloadParameters.Select(p =>
                 {
-                    var name = ToPascalCase(p.Name);
+                    var name = PayloadPropertyName(p);
 
                     if (p.IsPaging)
                     {
@@ -198,7 +212,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         var properties = string.Join(
             ", ",
-            shape.PayloadParameters.Select(p => $"{p.TypeName} {ToPascalCase(p.Name)}")
+            shape.PayloadParameters.Select(p => $"{p.TypeName} {PayloadPropertyName(p)}")
         );
 
         return $"    /// <summary>Request body for {TrimAsyncSuffix(shape.MethodName)} ({repositoryName}).</summary>\n"
@@ -226,7 +240,13 @@ internal sealed partial class CSharpGenerationModelBuilder
     private static string TrimAsyncSuffix(string methodName) =>
         methodName.EndsWith("Async", StringComparison.Ordinal) ? methodName[..^5] : methodName;
 
-    /// <summary>パラメータ名（camelCase）をレコードプロパティ名（PascalCase）へ変換する</summary>
-    private static string ToPascalCase(string name) =>
-        string.IsNullOrEmpty(name) ? name : char.ToUpperInvariant(name[0]) + name[1..];
+    /// <summary>
+    /// 要求の本文のプロパティ名（パラメータ名の先頭を大文字にした PascalCase）。クライアントの匿名型のメンバー・サーバーのレコードの
+    /// プロパティ・ハンドラの読み出しが共有する（写しを作ると通信の綴りとレコードが割れる）
+    /// </summary>
+    /// <remarks>パラメータ名は予約語を断られている（<c>QueryDefinitionRules.IsValidIdentifier</c>）ので、<c>@</c> で始まる名前は来ない。</remarks>
+    private static string PayloadPropertyName(QueryPayloadParameter parameter) =>
+        string.IsNullOrEmpty(parameter.Name)
+            ? parameter.Name
+            : char.ToUpperInvariant(parameter.Name[0]) + parameter.Name[1..];
 }

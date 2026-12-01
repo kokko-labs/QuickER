@@ -130,8 +130,9 @@ Mapper は確定値を Entity から直接コピーし、`BindingXxx` はその�
 1 つのテーブルの 2 つの列が同じプロパティ名を作るとき（`user-id`・`user_id`・`USER_ID` はどれも `UserId`）は、生成がテーブルと列を名指しするエラーで止まります。
 
 1 つのエンティティの 2 つのメンバー名が大文字小文字だけ違うときも止まります。
-比べるメンバーは列のプロパティ・ナビゲーションプロパティと、どのエンティティも受け継ぐ `RowState`・`IsAdded`・`IsUpdated`・`IsRemoved`・`HasChanges`・`DisplayName` です。
-たとえば、1 つのテーブルの列 `user_id` と `userid` は `UserId` と `Userid` を作り、列 `isadded` は `IsAdded` と並ぶ `Isadded` を、列 `orderlines` は子テーブル `order_lines` へのナビゲーション `OrderLines` と並ぶ `Orderlines` を作ります。
+比べるメンバーは列のプロパティ・ナビゲーションプロパティと、どのエンティティも受け継ぐ `RowState` です。
+ほかに受け継ぐメンバー（`IsAdded`・`IsUpdated`・`IsRemoved`・`HasChanges`・`DisplayName`）は計算で出すだけで JSON に書かないので、列 `isadded` のような列とはぶつかりません。
+たとえば、1 つのテーブルの列 `user_id` と `userid` は `UserId` と `Userid` を作り、列 `rowstate` は `RowState` と並ぶ `Rowstate` を、列 `orderlines` は子テーブル `order_lines` へのナビゲーション `OrderLines` と並ぶ `Orderlines` を作ります。
 このコードはコンパイルできますが、エンティティを読み書きする JSON（リモートサービスと SQL Server の `Include` の読み込み）がプロパティ名の大文字小文字を区別しないので、実行時に失敗します。
 判定はオプションに依らないので、リモートサービスを有効にしても、それまで生成できていた図は壊れません。
 EditModel は JSON で読み書きしないので、メンバー名は大文字小文字を区別して比べます。
@@ -3912,6 +3913,12 @@ app.Run();
 
 直列化はエンティティの JSON 往復（`ToJson` / `Clone`）と同じ意味論です（VO は内包値・RowState 込み・親参照ナビは循環しない）。
 クライアントとサーバーが共有の `RemoteJson.Options` を使います。
+
+**列挙は宣言どおりの名前だけで運びます。**
+通信を渡る列挙は `RowState` と `ConcurrencyMode` で、`"Added"` や `"Optimistic"` のように書きます。
+読むのは宣言どおりの名前だけで、数・大文字小文字の違う名前・前後に空白のある名前・カンマ区切りの組み合わせは HTTP 400 になります。
+`ToJson` と `Clone` は数で書きます。
+エンティティの計算で出すだけのメンバー（`IsAdded`・`IsUpdated`・`IsRemoved`・`HasChanges`・`DisplayName`）は通信に出ません。
 生成されるモデルでは親参照ナビが `[JsonIgnore]` を持つため循環は起こりませんが、それでも循環が生じたとき（`IncludeJsonIgnoreOnParentNavigation` を無効にした場合や、ループを閉じるナビゲーションを自分で足した場合）は、`RemoteJson.Options` の `ReferenceHandler.IgnoreCycles` が、例外を投げる代わりに循環が閉じる位置へ `null` を書きます。
 転送は成功し、受け取った側ではそのナビゲーションが気づかないうちに欠けた状態になります。
 
@@ -3921,6 +3928,8 @@ DB の実装先が `DateTime` を読み戻すときと同じ形なので、ク�
 `DateTimeOffset` は時差ごと運びます。
 
 名前付きクエリは実装方式（簡易 DSL／生 SQL／手動実装）に依らず全部リモート面経由で呼び出せます（実装の実体はサーバー側のリポジトリです）。
+名前付きクエリの引数は、パラメータ名の先頭を大文字にした名前をプロパティに持つオブジェクトで運びます（例：`{"CustomerId":1,"Take":20,"Skip":0}`）。
+サーバーは名前を大文字小文字を区別せずに読みます。
 
 グラフ保存（Save）成功後はローカルの `RowState` も確定します（直結時と同じ挙動です）。
 
@@ -3977,7 +3986,7 @@ Save の応答は保存した全行の全列を運ぶので、行の多い SaveM
 - 不正な JSON・空ボディ・JSON でない Content-Type・型不一致
 - 値オブジェクトの検証違反
 - 必須フィールドの欠落（`Insert` / `Update` / `Save` / `SaveMany` への `{}`、参照型キーを省いた `GetById` / `Delete`）
-- 未定義の `ConcurrencyMode` 値
+- 宣言どおりの名前で書いていない列挙（`ConcurrencyMode`・エンティティの `RowState`）
 - 名前付きクエリのページング引数がクエリパイプラインの受け付けない値（`take` が 0 以下・`skip` が負）
 - バイナリエンドポイントの `?id=` 欠落や復元不能
 
@@ -4217,6 +4226,81 @@ JSON エンベロープ（`POST` + Base64）では巨大 blob のメモリ膨張
   待ち時間を変えるには、`HttpClient` ファクトリ版の登録でクライアントを渡し、その `SocketsHttpHandler` に設定してください。
   `Expect` ヘッダーを 417 で拒否する中継の下では、アップロードは状態コード 417 の `RemoteRepositoryException` になります。
 - **`WithUnboundedBinary()` / `Query()` / 生 SQL のリモート化はスコープ外です**。
+
+### OpenAPI の説明書（--generate-openapi）
+
+生成のエンドポイントは、ASP.NET Core の OpenAPI のパッケージ（`Microsoft.AspNetCore.OpenApi`）が読むメタデータを持ちます。
+操作ごとに、タグ（エンティティのルート名）・要求と応答の型・状態コードを持ちます。
+状態コードは、どの操作も 400 と 500、`Update`・`Save`・`SaveMany` は 409、バイナリ転送のエンドポイントは答える 404・411・413 です。
+グラフ保存の操作は説明文も持ちます。
+ホストが `AddOpenApi` と `MapOpenApi` を呼ぶまで説明書は出ず、生成コードはこのパッケージを参照しません。
+生存確認のエンドポイントと同期のエンドポイントは説明書に載せません（生成のクライアントのための路で、契約ではありません）。
+
+**変換なしでは、スキーマは通信と合いません。**
+パッケージはホストの JSON の設定でスキーマを書くので、名前は camelCase・値オブジェクトは `{value, displayValue}`・列挙は数になりますが、通信はどれも違います（[転送されるもの](#転送されるもの)）。
+変換なしでは、操作の `operationId` もありません。
+
+`--generate-openapi`（生成ダイアログ：OpenAPI の説明書を生成する）が変換を足します。
+HTTP サーバーの生成が要り、無ければ生成時エラーで止まります。
+サーバーのファイルの隣に `{ベース名}.OpenApi.g.cs`（分割・層別の出力ではサーバー層の `OpenApi.g.cs`）を出し、拡張メソッド `AddGeneratedRemoteOpenApi` を持ちます。
+サーバーを載せるプロジェクトは `Microsoft.AspNetCore.OpenApi` を自分で参照します。
+
+```csharp
+builder.Services.AddOpenApi(options => options.AddGeneratedRemoteOpenApi());
+
+var app = builder.Build();
+app.MapGeneratedRemoteEndpoints(RemoteAccess.RequireAuthorization);
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi(); // GET /openapi/v1.json
+}
+```
+
+変換は説明書を通信の形にそろえます。
+
+- プロパティ名は C# の名前（PascalCase）で、必須の名前も同じです。
+- 値オブジェクトは中身の値として、生成器が知る制約と一緒に書きます（文字列の最大長と、decimal の精度とスケールが許す範囲）。
+  `OnValidate` に書いた規則は載りません。
+- `RowState` と `ConcurrencyMode` は、宣言どおりの名前だけを許す文字列です。
+- 生成の型は、ほかのプロパティを許しません（`additionalProperties: false`）。
+- 操作の `operationId` は `{タグ}_{操作}` です（例：`Customer_GetById`）。
+- `Insert`・`Update`・`Save` の応答の列の値はエンティティごと（`{エンティティ}Values`）に書き、グラフ保存の `Saved`・`Unsaved` の一覧は、保存が届くすべてのエンティティの行を並べます。
+- `GetById` と、1 行か null になりうる値を返す名前付きクエリの本文は `null` になりえます。
+- 除外した無制限バイナリ列は値として運ばないので、`null` になりえます。
+- `DateTime` は時差なしで運ぶので、`date-time` の format を付けません。
+  `DateTimeOffset` は format を付けます。
+- `SaveMany` の要求の行は `null` になりえます（サーバーはその行を飛ばし、同じ位置に `null` を返します）。
+
+**説明書は開発中だけ配ってください。**
+生成のエンドポイントは信頼できるネットワークの内側が前提で（[認可とネットワーク境界](#認可とネットワーク境界)）、説明書はエンドポイントが届くすべての表と列を並べます。
+
+**説明書から作ったクライアントも、スキーマでは表せない 3 つのことを知っておく必要があります。**
+
+- 大きな数：2^53 を超える `long` と `decimal` は JSON の数で運ぶので、`number` として読む JavaScript のクライアントでは桁が落ちます。
+- `DateTime`：時差も `Z` も付けずに運び、サーバーは書かれたとおりに保存します。
+- グラフ保存：`RowState` の意味と、`Saved`・`Unsaved` の行を送った行に位置で突き合わせることは[転送されるもの](#転送されるもの)に、競合が答える 409（クライアントは読み直してやり直す）は[エラーの分類](#エラーの分類)に書いてあります。
+  グラフ保存の操作の説明文も、同じことを短く書いています。
+
+**同じアプリにエンドポイントを 2 回張ると、2 つの操作が同じ `operationId` を持ちます。**
+生成のエンドポイントはエンドポイント名を持たないので、ルーティングは困りません。
+説明書の中で一意にするには、プレフィックスごとに別の説明書にします。
+
+```csharp
+builder.Services.AddOpenApi("internal", options =>
+{
+    options.AddGeneratedRemoteOpenApi();
+    options.ShouldInclude = description =>
+        description.RelativePath?.StartsWith("internal/", StringComparison.Ordinal) == true;
+});
+```
+
+操作を試す画面（Scalar・Swagger UI など）は別のパッケージです。`MapOpenApi` が配る URL を渡してください。
+
+#### 既知の制限
+
+- 自分のエンドポイントが生成の型を返すと、同じスキーマを共有するので、通信の形で書かれます。
+- コンポーネントの並びは、サーバーのカルチャに従います（パッケージがそう並べるためです）。
 
 ## ランタイムパッケージ参照モード（--use-runtime-packages）
 
