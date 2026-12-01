@@ -852,6 +852,60 @@ namespace QuickER.CodeGen.UI.Resources {
             }
         }
 
+        public static string QueryDialog_Status_MissingInclude {
+            get {
+                return ResourceManager.GetString("QueryDialog_Status_MissingInclude", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_Includes {
+            get {
+                return ResourceManager.GetString("QueryDialog_Includes", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_IncludesHint {
+            get {
+                return ResourceManager.GetString("QueryDialog_IncludesHint", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_IncludeParent {
+            get {
+                return ResourceManager.GetString("QueryDialog_IncludeParent", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_IncludeChildren {
+            get {
+                return ResourceManager.GetString("QueryDialog_IncludeChildren", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_IncludeChild {
+            get {
+                return ResourceManager.GetString("QueryDialog_IncludeChild", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_IncludeWithConstraint {
+            get {
+                return ResourceManager.GetString("QueryDialog_IncludeWithConstraint", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_IncludeMissing {
+            get {
+                return ResourceManager.GetString("QueryDialog_IncludeMissing", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_IncludeMissingUnknown {
+            get {
+                return ResourceManager.GetString("QueryDialog_IncludeMissingUnknown", resourceCulture);
+            }
+        }
+
         public static string Common_Complete {
             get {
                 return ResourceManager.GetString("Common_Complete", resourceCulture);

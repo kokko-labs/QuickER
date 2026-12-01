@@ -241,6 +241,13 @@ internal static class ToolArgumentFuzzSeed
                             new JsonObject { ["column"] = "Id", ["descending"] = true }
                         ),
                         ["paging"] = true,
+                        ["includes"] = new JsonArray(
+                            new JsonObject
+                            {
+                                ["table"] = "Customer",
+                                ["constraint_name"] = "FK_Order_Customer",
+                            }
+                        ),
                     }
                 ),
                 (
@@ -398,6 +405,7 @@ internal static class ToolArgumentFuzzSeed
                 "parameters[].name",
                 "order_by[].column",
                 "fields[].name",
+                "includes[].table",
             ],
             ["remove_query"] = ["table_name", "query_name"],
         };

@@ -1555,6 +1555,116 @@
         }
       }
     },
+    "/quicker/Order/GetByCustomerWithCustomer": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_GetByCustomerWithCustomer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Order_GetByCustomerWithCustomerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Order_GetByCustomerWithCustomerRow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/FindWithCustomerAndLines": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_FindWithCustomerAndLines",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Order_FindWithCustomerAndLinesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Order_FindWithCustomerAndLinesRow"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/quicker/OrderLine/GetById": {
       "post": {
         "tags": [
@@ -2822,6 +2932,68 @@
         },
         "additionalProperties": false
       },
+      "Order_FindWithCustomerAndLinesRequest": {
+        "required": [
+          "OrderId"
+        ],
+        "type": "object",
+        "properties": {
+          "OrderId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Order_FindWithCustomerAndLinesRow": {
+        "required": [
+          "OrderId",
+          "CustomerId",
+          "Amount"
+        ],
+        "type": "object",
+        "properties": {
+          "OrderId": {
+            "$ref": "#/components/schemas/OrderIdValue"
+          },
+          "CustomerId": {
+            "$ref": "#/components/schemas/CustomerIdValue"
+          },
+          "Memo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MemoValue"
+              }
+            ]
+          },
+          "Amount": {
+            "$ref": "#/components/schemas/AmountValue"
+          },
+          "OrderLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderLineEntity"
+            }
+          },
+          "RowState": {
+            "$ref": "#/components/schemas/RowState"
+          },
+          "Customer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CustomerEntity"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "Order_GetByCustomerRequest": {
         "required": [
           "CustomerId",
@@ -2853,6 +3025,78 @@
         "properties": {
           "CustomerId": {
             "$ref": "#/components/schemas/CustomerIdValue"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Order_GetByCustomerWithCustomerRequest": {
+        "required": [
+          "CustomerId",
+          "Take",
+          "Skip"
+        ],
+        "type": "object",
+        "properties": {
+          "CustomerId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Take": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Skip": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Order_GetByCustomerWithCustomerRow": {
+        "required": [
+          "OrderId",
+          "CustomerId",
+          "Amount"
+        ],
+        "type": "object",
+        "properties": {
+          "OrderId": {
+            "$ref": "#/components/schemas/OrderIdValue"
+          },
+          "CustomerId": {
+            "$ref": "#/components/schemas/CustomerIdValue"
+          },
+          "Memo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MemoValue"
+              }
+            ]
+          },
+          "Amount": {
+            "$ref": "#/components/schemas/AmountValue"
+          },
+          "OrderLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderLineEntity"
+            }
+          },
+          "RowState": {
+            "$ref": "#/components/schemas/RowState"
+          },
+          "Customer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CustomerEntity"
+              }
+            ]
           }
         },
         "additionalProperties": false

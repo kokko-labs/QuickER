@@ -510,12 +510,11 @@ QuickER 版とインメモリ版は、セレクタが参照する列を取得し
 
 同じナビゲーションを重ねて指定した `Include` / `ThenInclude` は 1 本のノードへマージされます。
 そのため EF Core と同じ分岐イディオムで、`Orders` の下に複数の枝を書けます（`Include(c => c.Orders).ThenInclude(o => o.OrderLines)` に続けて `Include(c => c.Orders).ThenInclude(o => o.Customer)` と書く形）。
-QuickER 版 Repository とインメモリ版は、読み込んだ行どうしを自動ではつなぎません。
+どの Repository も、読み込んだ行どうしを自動ではつなぎません。
 そのため、各注文の `Customer` のような親への参照は `Include` したときだけ埋まります。
 上の 2 本目の枝がその参照を埋めます。
-EF Core 版は追跡しないクエリで問い合わせ、読み込んだ行を EF Core 自身がつなぎます。
-そのため各注文の `Customer` は最初から埋まっていて、この枝は要りません。
-EF Core 版でこの枝を書くと、クエリの実行時に EF Core が循環として `InvalidOperationException`（"results in a cycle"）で断ります。
+EF Core 版は追跡しないクエリで問い合わせ、EF Core が `Include` の木の外で自分でつないだものを元に戻すので、同じグラフを返します。
+ただし EF Core 版はこの枝を書けず、クエリの実行時に EF Core が循環として `InvalidOperationException`（"results in a cycle"）で断ります。
 直前のナビゲーションの逆向きを辿る枝（ここでは `Orders` → `Customer`）は、QuickER 版 Repository とインメモリ版でだけ使えます。
 自己参照を同じ向きにもう一度辿る形（`Include(c => c.Children).ThenInclude(c => c.Children)` など）は対象外で、EF Core 版 Repository でも使えます。
 
@@ -714,6 +713,57 @@ GUI のクエリ定義ダイアログと `set_query` も保存前に同じ検査
 > **既知の割り切り**：値オブジェクトのクラス名（`CustomerIdValue` など）と同じ名前のパラメータは、生成される条件式の中でそのクラスを隠し、生成コードがコンパイルできなくなります。
 > クラス名は図と生成オプションから決まるため、パラメータ名の検査は対象にしていません。
 > パラメータ名は camelCase にしてください。
+
+### 名前付きクエリで一緒に読むナビゲーション
+
+名前付きクエリには、結果の行と一緒に読むナビゲーションを指定できます（クエリ定義ダイアログの「Include（一緒に取得）」、MCP の `set_query` の `includes`）。
+1 つの指定は、クエリの表のリレーション 1 本と、その端のどちらか 1 つです。
+親の端は各行の親参照（`order.Customer`）を読みます。
+子の端は子の一覧（`order.OrderLines`）か、1 対 1 のリレーションの 1 つの子を読みます。
+自己参照のリレーションは子の端だけを持ちます。
+深さは 1 で、読んだ行のナビゲーションはその先へ辿りません。
+もっと深く読むときは `Query()` に自分で書いてください（`Include(...).ThenInclude(...)`）。
+
+ナビゲーションを読めるのは、エンティティの行を返し（`list` か `single`）、簡易 DSL で実装したクエリだけです。
+生 SQL で読めないのは、SQL Server の Repository が `Include` を QuickER の組み立てる 1 本の SQL で読むためです。
+生成するメソッドは `Query()` の直後に `.Include(x => x.Navigation)` を呼ぶので、どの実装先でも手で書いた鎖と同じ行を返します。
+SQL Server の Repository は、この場合も 1 本の文で読みます。
+
+生成器が使えないナビゲーションは、クエリとリレーションを名指しする警告で外し、クエリのほかの部分は生成します。
+対象は、図から消えたリレーション・ナビゲーションの無い端（多対多・複合キー・列を解決できない・自己参照の親の端）・クエリの表がその端にいないリレーション・同じナビゲーションの 2 回目の指定です。
+ほかの形のクエリ（件数・射影・生 SQL など）は警告が 1 件出て、ナビゲーションをどれも読みません。
+ダイアログと `set_query` は保存の前にこれらを断るので、警告が出るのは後から図が変わったときか、ファイルを手で書き換えたときです。
+マージ取込（DB・C# コード・Excel 定義書）は、同じリレーション（親と子の表が同じで列ペアも同じ）を見つけたとき、その Id を保ちます。
+そのため、クエリに選んだナビゲーションは取り込み直しても残ります。
+
+読んだナビゲーションの向こう側は、どの実装先でも埋めません。
+読んだ親の子の一覧は空のまま、読んだ子の親参照は null のままです。
+EF Core 版 Repository は、EF Core が `Include` の木の外で自分でつないだものを元に戻すので、ほかの Repository と同じグラフを返します。
+親を共有する 2 つの行が 1 つの親のインスタンスを持つか、それぞれに持つかは実装先で違うので、頼らないでください。
+
+Mapper は読んだ親を親の EditModel へ読み込みます（`orderEditModel.Customer`）。
+1 回の読み込み（`CreateEditModels`・`CreateEditModel`・`ApplyToEditModel` の 1 回の呼び出し）の中では、親のキーが同じ行どうしが 1 つの親の EditModel を共有します。
+複数の呼び出しで親を共有するときは、同じ `EditModelLoadContext` を渡してください。
+親の EditModel は、行と並べて表示するためのものです。
+行の保存はそれを書きません。
+`ApplyToEntity` は実体の親参照に触らず、親の編集は親の Repository でだけ保存されます。
+
+リモートサービスでは、ナビゲーションを読むクエリの応答だけが親参照を運びます。
+応答は `RemoteJson.WithParentReferences` で書かれ、生成クライアントは同じ設定で読みます。
+運ぶのはクエリが読んだ親だけで、null の親参照は書かず、受け手では null として読まれます。
+汎用のエンドポイント（`GetAll`・`GetById` など）と保存の要求は、親参照を運びません。
+手書きのエンドポイントで親を返すときも同じ形にします。
+サーバーでは `RemoteServerEngine.ExecuteAsync(context, handler, resultOptions)`、手書きのクライアントでは `InvokeAsync` / `InvokeNullableAsync`（`responseOptions`）に `RemoteJson.WithParentReferences` を渡してください。
+
+図に無いナビゲーションは、エンティティの partial クラスに `[NavigationReference]` 属性つきで手で書けます。
+ランタイムが読むのは `PrincipalColumn`・`DependentColumn`・`IsCollection`・`Cascade`・`IsParentReference` です。
+表の名前・`ConstraintName`・`OnDelete`・`OnUpdate` は読みません。
+親参照は、生成されるものと同じく `IsParentReference` と `[JsonIgnore]` を付け、グラフ保存がそのナビゲーションを辿るべきでない限り `Cascade` は付けないでください。
+EF Core 版 Repository では、モデルにもリレーションを構成する必要があります（`OnModelCreatingPartial`）。
+このナビゲーションは図に無いので、名前付きクエリでは読めません。
+`Query().Include(...)` で読み、手書きのエンドポイントから上の設定で返してください。
+後から図にそのリレーションを足すと、生成し直したエンティティが同じナビゲーションを宣言し、メンバーの重複でビルドが失敗します。
+そのときは手書きのほうを消してください。
 
 ### 大文字小文字・空白・日付部品
 
@@ -3930,6 +3980,8 @@ DB の実装先が `DateTime` を読み戻すときと同じ形なので、ク�
 名前付きクエリは実装方式（簡易 DSL／生 SQL／手動実装）に依らず全部リモート面経由で呼び出せます（実装の実体はサーバー側のリポジトリです）。
 名前付きクエリの引数は、パラメータ名の先頭を大文字にした名前をプロパティに持つオブジェクトで運びます（例：`{"CustomerId":1,"Take":20,"Skip":0}`）。
 サーバーは名前を大文字小文字を区別せずに読みます。
+ナビゲーションを読む名前付きクエリの応答は、読んだ親参照も `RemoteJson.WithParentReferences` で書いて運びます。
+null の親参照は書きません（[名前付きクエリで一緒に読むナビゲーション](#名前付きクエリで一緒に読むナビゲーション)）。
 
 グラフ保存（Save）成功後はローカルの `RowState` も確定します（直結時と同じ挙動です）。
 
@@ -4266,6 +4318,9 @@ if (app.Environment.IsDevelopment())
 - 生成の型は、ほかのプロパティを許しません（`additionalProperties: false`）。
 - 操作の `operationId` は `{タグ}_{操作}` です（例：`Customer_GetById`）。
 - `Insert`・`Update`・`Save` の応答の列の値はエンティティごと（`{エンティティ}Values`）に書き、グラフ保存の `Saved`・`Unsaved` の一覧は、保存が届くすべてのエンティティの行を並べます。
+- 親参照を読む名前付きクエリの行は、その操作のコンポーネント（`{tag}_{query}Row`）で説明します。
+  エンティティのスキーマに、読んだ親参照ごとに親のスキーマか `null` を足したものです。
+  null の親参照は書かないので、親参照は必須にしていません。
 - `GetById` と、1 行か null になりうる値を返す名前付きクエリの本文は `null` になりえます。
 - 除外した無制限バイナリ列は値として運ばないので、`null` になりえます。
 - `DateTime` は時差なしで運ぶので、`date-time` の format を付けません。

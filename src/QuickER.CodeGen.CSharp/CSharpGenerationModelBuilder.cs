@@ -39,6 +39,9 @@ internal sealed partial class CSharpGenerationModelBuilder
     private IReadOnlyDictionary<Guid, CSharpTypeInfo> _columnTypes =
         new Dictionary<Guid, CSharpTypeInfo>();
 
+    /// <summary>生成する図（名前付きクエリの Include の判定に表とリレーションを渡す）。Build 呼び出し時に受け取る</summary>
+    private ErDiagram _diagram = new();
+
     /// <summary>ER 図定義とオプションから生成モデル全体を構築する</summary>
     /// <param name="diagnostics">生成中に検出した警告などを蓄積する出力先</param>
     /// <remarks>
@@ -56,6 +59,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     )
     {
         _columnTypes = columnTypes;
+        _diagram = diagram;
         _identifierLimit = IdentifierLengthLimits.ForDiagramTarget(diagram.TargetDbms);
         _uniqueConstraintNames = ConstraintNames.ResolveUniqueConstraintNames(
             diagram.Entities,
@@ -67,6 +71,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         _queriesByEntity = CollectValidQueries(diagram, diagnostics);
         _queryDtoNames.Clear();
         _nullableResultQueryOperations.Clear();
+        _includedParentQueryOperations.Clear();
         _reservedTypeNames = GeneratedTypeNames.Collect(diagram.Entities);
 
         // ナビゲーション名は Entity / EditModel / Mapper と EF Core の Fluent 構成が共有する（先に 1 回だけ決める）
@@ -999,6 +1004,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             IsCascade = !nav.IsParentReference,
             PrincipalColumnName = nav.PrincipalColumnName,
             DependentColumnName = nav.DependentColumnName,
+            PrincipalPropertyName = _nameConverter.ToPropertyName(nav.PrincipalColumnName),
         };
 
     /// <summary>ナビゲーション解決の中間結果（生成側の表現に依存しない情報）</summary>
@@ -1059,78 +1065,38 @@ internal sealed partial class CSharpGenerationModelBuilder
             _ => new List<NavigationInfo>()
         );
 
+        var entitiesById = diagram.Entities.ToDictionary(entity => entity.Id);
+
         foreach (var relationship in diagram.Relationships)
         {
-            // 多対多は中間テーブルを介する設計のため C# 生成では直接ナビゲーションを作らない
-            if (relationship.Type == RelationshipType.ManyToMany)
+            // ナビゲーションを作るかの判定は名前付け・名前付きクエリの Include と共有する（NavigableRelationship）
+            var kind = NavigableRelationship.Classify(relationship, entitiesById, out var ends);
+
+            if (kind != NavigableRelationshipKind.Navigable || ends is null)
             {
+                var format = kind switch
+                {
+                    // 多対多は中間テーブルを介する設計のため C# 生成では直接ナビゲーションを作らない
+                    NavigableRelationshipKind.ManyToMany =>
+                        Strings.CodeGen_Warning_ManyToManySkipped,
+                    NavigableRelationshipKind.EndpointMissing =>
+                        Strings.CodeGen_Warning_RelationshipTargetNotFound,
+
+                    // 複合外部キー（列ペア 2 組以上）は生成 Repository が単一キー前提のため対象外
+                    NavigableRelationshipKind.Composite =>
+                        Strings.CodeGen_Warning_RelationshipCompositeSkipped,
+                    _ => Strings.CodeGen_Warning_RelationshipKeyUnknown,
+                };
+
                 diagnostics.Add(
                     GenerationDiagnostic.Warning(
-                        string.Format(
-                            Strings.CodeGen_Warning_ManyToManySkipped,
-                            DescribeRelationship(diagram, relationship)
-                        )
+                        string.Format(format, DescribeRelationship(diagram, relationship))
                     )
                 );
                 continue;
             }
 
-            var source = diagram.Entities.FirstOrDefault(item =>
-                item.Id == relationship.SourceEntityId
-            );
-            var target = diagram.Entities.FirstOrDefault(item =>
-                item.Id == relationship.TargetEntityId
-            );
-
-            if (source is null || target is null)
-            {
-                diagnostics.Add(
-                    GenerationDiagnostic.Warning(
-                        string.Format(
-                            Strings.CodeGen_Warning_RelationshipTargetNotFound,
-                            DescribeRelationship(diagram, relationship)
-                        )
-                    )
-                );
-                continue;
-            }
-
-            // 複合外部キー（列ペア 2 組以上）は生成 Repository が単一キー前提のため対象外
-            if (relationship.ColumnPairs.Count > 1)
-            {
-                diagnostics.Add(
-                    GenerationDiagnostic.Warning(
-                        string.Format(
-                            Strings.CodeGen_Warning_RelationshipCompositeSkipped,
-                            DescribeRelationship(diagram, relationship)
-                        )
-                    )
-                );
-                continue;
-            }
-
-            // 列ペアが唯一の正本（主キー・IsForeignKey フラグによる推測フォールバックは行わない）
-            var columnPair = relationship.ColumnPairs.FirstOrDefault();
-            var principalColumn = columnPair is null
-                ? null
-                : source.Columns.FirstOrDefault(column => column.Id == columnPair.SourceColumnId);
-            var dependentColumn = columnPair is null
-                ? null
-                : target.Columns.FirstOrDefault(column => column.Id == columnPair.TargetColumnId);
-
-            if (principalColumn is null || dependentColumn is null)
-            {
-                diagnostics.Add(
-                    GenerationDiagnostic.Warning(
-                        string.Format(
-                            Strings.CodeGen_Warning_RelationshipKeyUnknown,
-                            DescribeRelationship(diagram, relationship)
-                        )
-                    )
-                );
-                continue;
-            }
-
+            var (source, target, principalColumn, dependentColumn) = ends;
             var isCollection = relationship.Type == RelationshipType.OneToMany;
             var navigationNames = _navigationNames[relationship.Id];
 
@@ -1157,7 +1123,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
             // target 側（子）は親への単一参照ナビゲーションを持つ。
             // 自己参照（source == target）の場合は子側ナビゲーションのみとし、重複を避ける
-            if (target.Id != source.Id)
+            if (NavigableRelationship.HasParentReference(ends))
             {
                 navigationsByEntity[target.Id]
                     .Add(

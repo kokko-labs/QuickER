@@ -236,6 +236,32 @@ public static class QueryToolLocalizedFormatter
                 d.Detail,
                 d.Dialect
             ),
+            QueryToolDiagnosticCode.IncludeMissingTable =>
+                Strings.QueryTool_Diag_IncludeMissingTable,
+            QueryToolDiagnosticCode.IncludeTableNotFound => string.Format(
+                Strings.QueryTool_Diag_IncludeTableNotFound,
+                d.Table
+            ),
+            QueryToolDiagnosticCode.IncludeRelationshipNotFound => d.Detail is null
+                ? string.Format(Strings.QueryTool_Diag_IncludeRelationshipNotFound, d.Table)
+                : string.Format(
+                    Strings.QueryTool_Diag_IncludeRelationshipNotFoundByName,
+                    d.Table,
+                    d.Detail
+                ),
+            QueryToolDiagnosticCode.IncludeAmbiguous => string.Format(
+                Strings.QueryTool_Diag_IncludeAmbiguous,
+                d.Table,
+                d.Detail
+            ),
+            QueryToolDiagnosticCode.IncludeUnsupportedShape => string.Format(
+                Strings.QueryTool_Diag_IncludeUnsupportedShape,
+                d.Detail
+            ),
+            QueryToolDiagnosticCode.IncludeDuplicate => string.Format(
+                Strings.QueryTool_Diag_IncludeDuplicate,
+                d.Table
+            ),
             _ => string.Format(Strings.QueryTool_Diag_Unexpected, d.Code),
         };
     }
@@ -303,6 +329,17 @@ public static class QueryToolLocalizedFormatter
             sb.Append($"      {Strings.QueryTool_ListPaging}").Append('\n');
         }
 
+        if (query.Includes.Count > 0)
+        {
+            var parts = query.Includes.Select(DescribeInclude);
+            sb.Append(
+                    ToolResponseText.ToSingleLine(
+                        $"      {string.Format(Strings.QueryTool_ListIncludes, string.Join(", ", parts))}"
+                    )
+                )
+                .Append('\n');
+        }
+
         if (query.Returns == QueryReturnShape.Projection)
         {
             sb.Append(
@@ -341,6 +378,20 @@ public static class QueryToolLocalizedFormatter
         var name = ordering.ColumnName ?? Strings.QueryTool_Unknown;
 
         return ordering.Descending ? string.Format(Strings.QueryTool_OrderDesc, name) : name;
+    }
+
+    /// <summary>Include 1 件を「表 (親|子, 制約名)」に整形する（図に無いリレーションは表名の代わりにその旨）</summary>
+    private static string DescribeInclude(QueryListingInclude include)
+    {
+        var end =
+            include.End == QueryIncludeEnd.Parent
+                ? Strings.QueryTool_IncludeParent
+                : Strings.QueryTool_IncludeChild;
+        var table = include.TableName ?? Strings.QueryTool_IncludeMissingRelationship;
+
+        return include.ConstraintName is null
+            ? $"{table} ({end})"
+            : $"{table} ({end}, {include.ConstraintName})";
     }
 
     /// <summary>射影フィールド 1 件を「名前: 型（または列参照）」に整形する</summary>

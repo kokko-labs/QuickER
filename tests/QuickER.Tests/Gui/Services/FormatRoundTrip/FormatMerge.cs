@@ -304,6 +304,24 @@ internal static class FormatMergeRunner
             }
         }
 
+        // リレーションの Id の出どころ（マージは同じリレーションだけ現在の図の Id を引き継ぐ）
+        var mergedKeys = FormatPairing.Identity(outcome.Merged);
+        var currentRelationships = current.Relationships.Select(r => r.Id).ToHashSet();
+        var importedRelationships = imported.Relationships.Select(r => r.Id).ToHashSet();
+
+        foreach (var relationship in outcome.Merged.Relationships)
+        {
+            lines.Add(
+                $"Id relationship {mergedKeys.Relationship(relationship.Id)} = "
+                    + (
+                        currentRelationships.Contains(relationship.Id)
+                            ? "current:" + currentKeys.Relationship(relationship.Id)
+                        : importedRelationships.Contains(relationship.Id) ? "imported"
+                        : "new"
+                    )
+            );
+        }
+
         lines.AddRange(outcome.Reconciled.SurvivingQueries.Select(q => $"Surviving {q.Name}"));
         lines.AddRange(outcome.Reconciled.BrokenQueries.Select(q => $"Broken {q.Name}"));
         lines.Add($"DescriptionOverwriteCount = {outcome.Reconciled.DescriptionOverwriteCount}");

@@ -166,7 +166,7 @@ internal static partial class DocumentFormatRows
             // どちらも見えて直せる（定義ダイアログ・生成の警告・MCP の list_queries / remove_query）ので断らない
             Row(
                 "tryload-dangling-query-references-are-kept",
-                "TryLoad: クエリの参照先の表と列参照（パラメータ・並び順・射影）が切れていても断らずにそのまま読む",
+                "TryLoad: クエリの参照先の表と列参照（パラメータ・並び順・射影）・Include のリレーションが切れていても断らずにそのまま読む",
                 new FormatCase
                 {
                     Stage = FormatStage.TryLoad,
@@ -180,7 +180,8 @@ internal static partial class DocumentFormatRows
                                 "Name": "FindById",
                                 "Parameters": [ { "Name": "id", "SourceColumnId": "{{IdOf(8)}}" } ],
                                 "OrderBy": [ { "ColumnId": "{{IdOf(7)}}" } ],
-                                "Fields": [ { "Name": "F", "SourceColumnId": "{{IdOf(6)}}" } ]
+                                "Fields": [ { "Name": "F", "SourceColumnId": "{{IdOf(6)}}" } ],
+                                "Includes": [ { "RelationshipId": "{{IdOf(5)}}", "End": "Parent" } ]
                               }
                             ]
                         """
@@ -192,6 +193,11 @@ internal static partial class DocumentFormatRows
                         query.Parameters[0].SourceColumnId.Should().Be(IdOf(8));
                         query.OrderBy[0].ColumnId.Should().Be(IdOf(7));
                         query.Fields[0].SourceColumnId.Should().Be(IdOf(6));
+                        query
+                            .Includes.Should()
+                            .ContainSingle()
+                            .Which.RelationshipId.Should()
+                            .Be(IdOf(5));
                     },
                 }
             ),

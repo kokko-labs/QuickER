@@ -568,6 +568,33 @@
                     </StackPanel>
                   </Border>
 
+                  <!-- Include（一緒に取るナビゲーション。一覧・単一の簡易 DSL のときだけ編集できる） -->
+                  <Border Style="{StaticResource Card}">
+                    <StackPanel IsEnabled="{Binding IsIncludeEditable}">
+                      <TextBlock
+                        Style="{StaticResource SectionHeader}"
+                        Text="{x:Static res:Strings.QueryDialog_Includes}"
+                      />
+                      <TextBlock
+                        Margin="0,4,0,0"
+                        Foreground="{StaticResource MutedText}"
+                        TextWrapping="Wrap"
+                        Text="{x:Static res:Strings.QueryDialog_IncludesHint}"
+                      />
+                      <ItemsControl ItemsSource="{Binding IncludeOptions}" Margin="0,6,0,0">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <CheckBox
+                              Margin="0,3"
+                              Content="{Binding DisplayName}"
+                              IsChecked="{Binding IsSelected}"
+                            />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+
                   <!-- SQL 入力欄（生 SQL のときのみ） -->
                   <Border
                     Style="{StaticResource Card}"

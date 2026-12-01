@@ -190,6 +190,9 @@ public static class QuickER.Runtime.EditModelInputFormat
     public static string Format(System.TimeOnly? value)
     public static string Format(System.TimeSpan? value)
 
+public sealed class QuickER.Runtime.EditModelLoadContext
+    public .ctor()
+
 public static class QuickER.Runtime.EditModelMessages
     public static System.Func<System.Collections.Generic.IReadOnlyList<string>, System.Collections.Generic.IReadOnlyList<string>, string> DuplicateValue { get; set; }
     public static System.Func<System.Collections.Generic.IReadOnlyList<string>, string> JoinValueObjectErrors { get; set; }
@@ -247,7 +250,9 @@ public sealed class QuickER.Runtime.GraphSaveOrder
 
 public abstract class QuickER.Runtime.HttpRemoteRepositoryCore<TEntity, TKey> : QuickER.Runtime.IRemoteRepositoryCore<TEntity, TKey>
     protected .ctor(System.Net.Http.HttpClient httpClient, string entityRoute)
+    protected System.Threading.Tasks.Task<TResult> InvokeAsync<TResult>(string operation, object payload, System.Text.Json.JsonSerializerOptions responseOptions, System.Threading.CancellationToken cancellationToken)
     protected System.Threading.Tasks.Task<TResult> InvokeAsync<TResult>(string operation, object payload, System.Threading.CancellationToken cancellationToken)
+    protected System.Threading.Tasks.Task<TResult> InvokeNullableAsync<TResult>(string operation, object payload, System.Text.Json.JsonSerializerOptions responseOptions, System.Threading.CancellationToken cancellationToken)
     protected System.Threading.Tasks.Task<TResult> InvokeNullableAsync<TResult>(string operation, object payload, System.Threading.CancellationToken cancellationToken)
     protected System.Threading.Tasks.Task<bool> DownloadUnboundedBinaryColumnAsync(string columnRoute, TKey id, System.IO.Stream destination, System.Threading.CancellationToken cancellationToken)
     protected System.Threading.Tasks.Task<bool> UploadUnboundedBinaryColumnAsync(string columnRoute, TKey id, System.IO.Stream source, long? length, System.Threading.CancellationToken cancellationToken)
@@ -383,7 +388,7 @@ public sealed class QuickER.Runtime.IncludeNode
 
 public abstract class QuickER.Runtime.MapperBaseCore<TEntity, TEditModel>
     protected .ctor()
-    protected abstract void CompleteLoad(TEntity entity, TEditModel editModel)
+    protected abstract void CompleteLoad(TEntity entity, TEditModel editModel, QuickER.Runtime.EditModelLoadContext context)
     protected abstract void LoadColumns(TEntity entity, TEditModel editModel)
     protected static T Required<T>(T value, string propertyName)
     protected static T Required<T>(T? value, string propertyName)
@@ -393,15 +398,22 @@ public abstract class QuickER.Runtime.MapperBaseCore<TEntity, TEditModel>
     protected virtual void LoadSavedColumns(TEntity entity, TEditModel editModel)
     protected void RememberApplied(TEditModel editModel, TEntity entity)
     public QuickER.Runtime.EditModelCollection<TEditModel> CreateEditModels(System.Collections.Generic.IEnumerable<TEntity> entities)
+    public QuickER.Runtime.EditModelCollection<TEditModel> CreateEditModels(System.Collections.Generic.IEnumerable<TEntity> entities, QuickER.Runtime.EditModelLoadContext context)
     public System.Collections.Generic.List<TEntity> CreateEntities(QuickER.Runtime.EditModelCollection<TEditModel> editModels, bool includeRemoved)
     public TEditModel CreateEditModel()
     public TEditModel CreateEditModel(TEntity entity)
+    public TEditModel CreateEditModel(TEntity entity, QuickER.Runtime.EditModelLoadContext context)
+    public TEditModel LoadParentEditModel(TEntity parent, System.Func<TEntity, object> key, QuickER.Runtime.EditModelLoadContext context)
     public TEntity CreateEntity()
     public TEntity CreateEntity(TEditModel editModel, bool includeRemoved)
     public abstract void ApplyToEntity(TEditModel editModel, TEntity entity, bool includeRemoved)
     public void AcceptSaved(QuickER.Runtime.EditModelCollection<TEditModel> editModels, System.Collections.Generic.IEnumerable<TEntity> entities)
     public void AcceptSaved(TEditModel editModel, TEntity entity)
     public void ApplyToEditModel(TEntity entity, TEditModel editModel)
+    public void ApplyToEditModel(TEntity entity, TEditModel editModel, QuickER.Runtime.EditModelLoadContext context)
+
+public static class QuickER.Runtime.NavigationJson
+    public static void IncludeNavigationProperties(System.Text.Json.Serialization.Metadata.JsonTypeInfo typeInfo)
 
 public sealed class QuickER.Runtime.NavigationReferenceAttribute : System.Attribute
     public .ctor(string principalTable, string principalColumn, string dependentTable, string dependentColumn, bool isCollection, bool cascade, bool isParentReference)
@@ -508,6 +520,7 @@ public sealed class QuickER.Runtime.RemoteInsertResult : System.IEquatable<Quick
 
 public static class QuickER.Runtime.RemoteJson
     public static System.Text.Json.JsonSerializerOptions Options { get; }
+    public static System.Text.Json.JsonSerializerOptions WithParentReferences { get; }
 
 public static class QuickER.Runtime.RemotePaths
     public const string DefaultPrefix = "/quicker"

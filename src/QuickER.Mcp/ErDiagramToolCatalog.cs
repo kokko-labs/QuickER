@@ -517,6 +517,29 @@ public static class ErDiagramToolCatalog
                                 required = new[] { "name" },
                             },
                         },
+                        includes = new
+                        {
+                            type = "array",
+                            description = "Navigations to load together with the result rows (the generated method includes them; depth 1). Allowed only when returns is 'list' or 'single' and implementation is 'dsl'. Each entry names a table directly related to this table: a parent table (loads the parent reference) or a child table (loads the child collection, or the single child of a one-to-one). A self-referencing relationship has only the child collection, so naming this table itself loads its children. Give constraint_name when two or more relationships connect the same two tables.",
+                            items = new
+                            {
+                                type = "object",
+                                properties = new
+                                {
+                                    table = new
+                                    {
+                                        type = "string",
+                                        description = "Name of the related table (the parent or the child of this table).",
+                                    },
+                                    constraint_name = new
+                                    {
+                                        type = "string",
+                                        description = "Foreign key constraint name of the relationship, as shown by get_diagram_summary (needed only to choose among several relationships between the same two tables).",
+                                    },
+                                },
+                                required = new[] { "table" },
+                            },
+                        },
                     },
                     required = new[] { "table_name", "query_name", "returns" },
                 },

@@ -9,6 +9,7 @@ internal static partial class FormatMergeRows
     private static IEnumerable<ScenarioRow<FormatMerge>> ReconcileRows() =>
         [
             .. ReconcileIdRows(),
+            .. ReconcileRelationshipIdRows(),
             .. ReconcileMemoAndDescriptionRows(),
             .. ReconcileQueryRows(),
             .. ReconcileCaseRows(),

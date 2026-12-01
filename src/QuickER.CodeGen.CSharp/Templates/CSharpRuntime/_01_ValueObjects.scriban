@@ -89,16 +89,51 @@
         }
     }
 
-    /// <summary>Resets the excluded columns of an entity and of its cascade children to the "not-fetched" state.</summary>
-    private static void StripExcludedFromGraph(EntityBaseCore entity)
+    /// <summary>
+    /// Resets the excluded columns of an entity, of its cascade children, and of the parents loaded with it (a named query
+    /// with Include writes its parent references) to the "not-fetched" state.
+    /// </summary>
+    private static void StripExcludedFromGraph(EntityBaseCore entity) =>
+        StripExcludedFromGraph(entity, new HashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance));
+
+    /// <summary>Walks the graph once per entity (a parent shared by rows, or a child pointing back, is visited only once).</summary>
+    private static void StripExcludedFromGraph(EntityBaseCore entity, HashSet<EntityBaseCore> visited)
     {
+        if (!visited.Add(entity))
+        {
+            return;
+        }
+
         StripExcluded(entity);
 
         foreach (var child in entity.EnumerateCascadeChildren())
         {
-            StripExcludedFromGraph(child);
+            StripExcludedFromGraph(child, visited);
+        }
+
+        foreach (var parentReference in ParentReferences(entity.GetType()))
+        {
+            if (parentReference.GetValue(entity) is EntityBaseCore parent)
+            {
+                StripExcludedFromGraph(parent, visited);
+            }
         }
     }
+
+    /// <summary>The parent-reference navigations of an entity type ([NavigationReference] with IsParentReference), cached per type.</summary>
+    private static PropertyInfo[] ParentReferences(Type entityType) =>
+        ParentReferenceCache.GetOrAdd(
+            entityType,
+            static type =>
+                type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                    .Where(property =>
+                        property.GetCustomAttribute<NavigationReferenceAttribute>() is { IsParentReference: true }
+                    )
+                    .ToArray()
+        );
+
+    /// <summary>The cache behind <see cref="ParentReferences"/>.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, PropertyInfo[]> ParentReferenceCache = new();
 
     /// <summary>Brings back the state around a mark when disposed (only once).</summary>
     private sealed class RemoteRequestMark(bool outer) : IDisposable

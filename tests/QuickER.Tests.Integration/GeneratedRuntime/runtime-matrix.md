@@ -49,6 +49,7 @@
 | `IgnoredWrite` | 非該当 | 担当 | 非該当 | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 非該当 | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
 | `IncludeGraphSelfReference` | 担当 | 担当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 非該当 |
 | `NamedQuery` | 担当 | 担当 | 担当 | 担当 | 担当 | 担当 | 担当 | 担当 | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
+| `NamedQueryInclude` | 担当 | 担当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
 | `NamedQueryRawSql` | 担当 | 担当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 非該当 | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
 | `TranslatorOperator` | 担当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 |
 | `ValueObjectStringMatch` | 担当 | 担当 | 空き（きっかけ待ち） | 担当 | 担当 | 担当 | 担当 | 担当 | 非該当 |
@@ -295,6 +296,20 @@ IncludeGraph の edge-skip（自己参照ナビを展開しない）
 - EF Core Oracle：担当＝`NamedQueryDslConditionFuzzOracleRuntimeTests`（実装先の軸 efcore（方言 oracle））
 - インメモリ：担当＝`NamedQueryInMemoryRuntimeTests`
 - リモート：担当＝`CrudParityRemoteAdoSqliteRuntimeTests`（サーバー：QuickER 版 SQLite）・`CrudParityRemoteEfCoreSqliteRuntimeTests`（サーバー：EF Core SQLite）
+
+### `NamedQueryInclude`
+
+名前付きクエリの一緒に取るナビゲーション（Include）の答えと、リモートの応答が親参照を運ぶこと
+
+- QuickER 版 SQL Server：担当＝`NamedQueryIncludeAdoSqlServerRuntimeTests`
+- QuickER 版 SQLite：担当＝`BackendParityRuntimeTests`（シナリオの群 NamedQueryInclude）
+- EF Core SQL Server：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
+- EF Core SQLite：担当＝`BackendParityRuntimeTests`（シナリオの群 NamedQueryInclude）
+- EF Core PostgreSQL：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
+- EF Core MySQL：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
+- EF Core Oracle：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
+- インメモリ：担当＝`BackendParityRuntimeTests`（シナリオの群 NamedQueryInclude）
+- リモート：担当＝`BackendParityRuntimeTests`（サーバー：QuickER 版 SQLite・EF Core SQLite／シナリオの群 NamedQueryInclude）
 
 ### `NamedQueryRawSql`
 

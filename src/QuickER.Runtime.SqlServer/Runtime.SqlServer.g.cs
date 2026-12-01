@@ -1060,54 +1060,10 @@ public sealed class SqlServerSqlQueryExecutor<TEntity>(ISqlConnectionFactory con
         NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString,
         TypeInfoResolver = new DefaultJsonTypeInfoResolver
         {
-            Modifiers = { IncludeNavigationProperties, ReadMissingColumnsAsNull, NameRejectedStoredValues },
+            Modifiers = { NavigationJson.IncludeNavigationProperties, ReadMissingColumnsAsNull, NameRejectedStoredValues },
         },
         Converters = { new ValueObjectJsonConverterFactory() },
     };
-
-    /// <summary>Re-registers navigation properties dropped from the contract by [JsonIgnore] and the like as deserialization targets.</summary>
-    private static void IncludeNavigationProperties(JsonTypeInfo typeInfo)
-    {
-        if (typeInfo.Kind != JsonTypeInfoKind.Object)
-        {
-            return;
-        }
-
-        foreach (
-            var property in typeInfo.Type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-        )
-        {
-            if (
-                !property.CanRead
-                || !property.CanWrite
-                || property.GetCustomAttribute<NavigationReferenceAttribute>() is null
-            )
-            {
-                continue;
-            }
-
-            var existing = typeInfo.Properties.FirstOrDefault(item =>
-                string.Equals(item.Name, property.Name, StringComparison.OrdinalIgnoreCase)
-            );
-
-            if (existing is not null)
-            {
-                // When disabled by [JsonIgnore] (Get/Set are null), revive it so Include can read it in
-                existing.Get ??= property.GetValue;
-                existing.Set ??= property.SetValue;
-            }
-            else
-            {
-                var jsonProperty = typeInfo.CreateJsonPropertyInfo(
-                    property.PropertyType,
-                    property.Name
-                );
-                jsonProperty.Get = property.GetValue;
-                jsonProperty.Set = property.SetValue;
-                typeInfo.Properties.Add(jsonProperty);
-            }
-        }
-    }
 
     /// <summary>
     /// Resets the SELECT columns of every restored entity (the root and every Included one) to their default value before its

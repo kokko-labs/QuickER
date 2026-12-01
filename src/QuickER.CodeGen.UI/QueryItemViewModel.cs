@@ -25,6 +25,9 @@ public partial class QueryItemViewModel : ObservableObject
     /// <summary>列名解決・条件検証・シグネチャプレビューに使う図のエンティティ一覧</summary>
     private readonly IReadOnlyList<Entity> _entities;
 
+    /// <summary>Include の候補の解決に使う図のリレーション一覧</summary>
+    private readonly IReadOnlyList<Relationship> _relationships;
+
     /// <summary>親（ダイアログ VM）へ変更を通知するためのコールバック（OK 可否・重複名の再評価用）</summary>
     private readonly Action? _notifyParent;
 
@@ -47,11 +50,13 @@ public partial class QueryItemViewModel : ObservableObject
     /// <param name="toCanonicalToken">
     /// 列の DB 型表記 → 中立の型トークンの変換（列で型付けした行を「なし」へ戻したときの既定値に使う。省略時は変換しない）
     /// </param>
+    /// <param name="relationships">図のリレーション一覧（Include の候補の解決先。省略時は候補なし）</param>
     public QueryItemViewModel(
         QueryDefinition source,
         IReadOnlyList<Entity> entities,
         Action? notifyParent = null,
-        Func<string, string?>? toCanonicalToken = null
+        Func<string, string?>? toCanonicalToken = null,
+        IReadOnlyList<Relationship>? relationships = null
     )
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -59,6 +64,7 @@ public partial class QueryItemViewModel : ObservableObject
 
         Id = source.Id;
         _entities = entities;
+        _relationships = relationships ?? [];
         _notifyParent = notifyParent;
         _toCanonicalToken = toCanonicalToken;
         _otherDialectSql = source
@@ -128,6 +134,7 @@ public partial class QueryItemViewModel : ObservableObject
             }
 
             RebuildAvailableColumns();
+            RebuildIncludeOptions(source.Includes);
         }
         finally
         {
@@ -195,6 +202,9 @@ public partial class QueryItemViewModel : ObservableObject
     /// <summary>射影フィールド一覧</summary>
     public ObservableCollection<ProjectionFieldViewModel> Fields { get; } = new();
 
+    /// <summary>Include（一緒に取るナビゲーション）の選択肢（候補に、図に合わなくなった保存済みの項目を続ける）</summary>
+    public ObservableCollection<QueryIncludeOptionViewModel> IncludeOptions { get; } = new();
+
     /// <summary>並び順・射影の列ドロップダウン用の選択肢（対象エンティティの列）</summary>
     public ObservableCollection<ColumnChoice> AvailableColumns { get; } = new();
 
@@ -224,6 +234,13 @@ public partial class QueryItemViewModel : ObservableObject
     /// <summary>選択中エンティティの表示名（マスター一覧のグループ見出しに使う）</summary>
     public string EntityName =>
         _entities.FirstOrDefault(e => e.Id == EntityId)?.TableName ?? string.Empty;
+
+    /// <summary>Include を編集できるか（戻り形が一覧・単一で、実装方式が簡易 DSL。判定の正本は生成器と共有）</summary>
+    public bool IsIncludeEditable => QueryIncludeRules.SupportsIncludes(Returns, Implementation);
+
+    /// <summary>編集できる状態で、図に合わない保存済みの Include が選択されたままか（OK をブロックする）</summary>
+    public bool HasMissingSelectedInclude =>
+        IsIncludeEditable && IncludeOptions.Any(option => option.IsMissing && option.IsSelected);
 
     /// <summary>生成されるメソッド名（Async 付与形）のプレビュー</summary>
     public string GeneratedMethodName =>
@@ -375,6 +392,9 @@ public partial class QueryItemViewModel : ObservableObject
     {
         RebuildAvailableColumns();
         ClearStaleColumnReferences();
+
+        // 別の表のナビゲーションは引き継げないので、新しい表の候補を選択なしで作り直す
+        RebuildIncludeOptions([]);
         OnPropertyChanged(nameof(EntityName));
         RaiseSignatureChanged();
         ValidateCondition();
@@ -435,6 +455,7 @@ public partial class QueryItemViewModel : ObservableObject
         OnPropertyChanged(nameof(ReturnsProjection));
         OnPropertyChanged(nameof(ShowScalarType));
         OnPropertyChanged(nameof(ShowProjection));
+        RaiseIncludeEditableChanged();
         RaiseSignatureChanged();
         _notifyParent?.Invoke();
     }
@@ -485,6 +506,7 @@ public partial class QueryItemViewModel : ObservableObject
         OnPropertyChanged(nameof(IsDslImplementation));
         OnPropertyChanged(nameof(ShowSqlEditors));
         OnPropertyChanged(nameof(CanSelectScalar));
+        RaiseIncludeEditableChanged();
         ValidateCondition();
         ValidateSql();
         _notifyParent?.Invoke();
@@ -646,10 +668,153 @@ public partial class QueryItemViewModel : ObservableObject
                     IsNullable = f.IsNullable,
                 })
                 .ToList(),
+            Includes = BuildIncludes(),
         };
     }
 
+    /// <summary>選択済みの Include を書き出す（保存されていたものを保存順に、新しく選んだものを候補順に続ける）</summary>
+    /// <remarks>編集できない形（件数・スカラー・射影・生 SQL・手動実装）では空にする。画面の選択は保つ。</remarks>
+    private List<QueryInclude> BuildIncludes()
+    {
+        if (!IsIncludeEditable)
+        {
+            return [];
+        }
+
+        // OrderBy は安定なので、保存されていなかったものは候補順のまま後ろに並ぶ
+        return IncludeOptions
+            .Where(option => option.IsSelected)
+            .OrderBy(option => option.StoredIndex ?? int.MaxValue)
+            .Select(option => new QueryInclude
+            {
+                RelationshipId = option.RelationshipId,
+                End = option.End,
+            })
+            .ToList();
+    }
+
     // ===== 内部処理 =====
+
+    /// <summary>Include の編集可否の変更を通知する（OK 可否は欠けた項目の判定が変わるので親も再評価する）</summary>
+    private void RaiseIncludeEditableChanged()
+    {
+        OnPropertyChanged(nameof(IsIncludeEditable));
+        OnPropertyChanged(nameof(HasMissingSelectedInclude));
+    }
+
+    /// <summary>Include の選択が変わったとき、欠けた項目の判定と OK 可否を更新する</summary>
+    private void OnIncludeSelectionChanged()
+    {
+        OnPropertyChanged(nameof(HasMissingSelectedInclude));
+        _notifyParent?.Invoke();
+    }
+
+    /// <summary>対象の表の候補から Include の選択肢を作り直す</summary>
+    /// <param name="selected">選択済みにする保存済みの Include（保存順）</param>
+    /// <remarks>
+    /// 候補に当たらない保存済みの項目（リレーションの削除・端の不一致・ナビゲーションを作らない・重複）は、
+    /// 選択済みの欠けた選択肢として候補の後ろに残す。利用者がチェックを外すまで OK をブロックする。
+    /// </remarks>
+    private void RebuildIncludeOptions(IReadOnlyList<QueryInclude> selected)
+    {
+        IncludeOptions.Clear();
+
+        var entity = _entities.FirstOrDefault(e => e.Id == EntityId);
+        var candidates = entity is null
+            ? []
+            : QueryIncludeRules.Candidates(_entities, _relationships, entity);
+        var storedIndexes = new Dictionary<(Guid, QueryIncludeEnd), int>();
+        var missing = new List<QueryIncludeOptionViewModel>();
+
+        for (var index = 0; index < selected.Count; index++)
+        {
+            var include = selected[index];
+            var key = (include.RelationshipId, include.End);
+            var isCandidate = candidates.Any(c =>
+                c.Relationship.Id == key.RelationshipId && c.End == key.End
+            );
+
+            // 2 件目以降の同じ組は重複として、欠けた項目に回す
+            if (isCandidate && storedIndexes.TryAdd(key, index))
+            {
+                continue;
+            }
+
+            missing.Add(
+                new QueryIncludeOptionViewModel(
+                    include.RelationshipId,
+                    include.End,
+                    DescribeMissing(include.RelationshipId),
+                    isMissing: true,
+                    isSelected: true,
+                    storedIndex: index,
+                    OnIncludeSelectionChanged
+                )
+            );
+        }
+
+        foreach (var candidate in candidates)
+        {
+            var hasStoredIndex = storedIndexes.TryGetValue(
+                (candidate.Relationship.Id, candidate.End),
+                out var storedIndex
+            );
+            IncludeOptions.Add(
+                new QueryIncludeOptionViewModel(
+                    candidate.Relationship.Id,
+                    candidate.End,
+                    DescribeCandidate(candidate),
+                    isMissing: false,
+                    isSelected: hasStoredIndex,
+                    storedIndex: hasStoredIndex ? storedIndex : null,
+                    OnIncludeSelectionChanged
+                )
+            );
+        }
+
+        foreach (var option in missing)
+        {
+            IncludeOptions.Add(option);
+        }
+
+        OnPropertyChanged(nameof(HasMissingSelectedInclude));
+    }
+
+    /// <summary>候補の表示名（関連する表と種類、制約名があれば後ろに足す）</summary>
+    private static string DescribeCandidate(QueryIncludeTarget candidate)
+    {
+        var kind =
+            candidate.End == QueryIncludeEnd.Parent ? Strings.QueryDialog_IncludeParent
+            : candidate.IsCollection ? Strings.QueryDialog_IncludeChildren
+            : Strings.QueryDialog_IncludeChild;
+        var name = string.Format(kind, candidate.Related.TableName);
+
+        return string.IsNullOrEmpty(candidate.Relationship.ConstraintName)
+            ? name
+            : string.Format(
+                Strings.QueryDialog_IncludeWithConstraint,
+                name,
+                candidate.Relationship.ConstraintName
+            );
+    }
+
+    /// <summary>図に合わない保存済みの項目の表示名（リレーションが残っていれば親→子の表名を添える）</summary>
+    private string DescribeMissing(Guid relationshipId)
+    {
+        var relationship = _relationships.FirstOrDefault(r => r.Id == relationshipId);
+
+        if (relationship is null)
+        {
+            return Strings.QueryDialog_IncludeMissingUnknown;
+        }
+
+        string TableNameOf(Guid id) => _entities.FirstOrDefault(e => e.Id == id)?.TableName ?? "?";
+
+        return string.Format(
+            Strings.QueryDialog_IncludeMissing,
+            $"{TableNameOf(relationship.SourceEntityId)} → {TableNameOf(relationship.TargetEntityId)}"
+        );
+    }
 
     /// <summary>条件式（ミニ DSL）を検証し、診断一覧・有効フラグを更新する</summary>
     private void ValidateCondition()

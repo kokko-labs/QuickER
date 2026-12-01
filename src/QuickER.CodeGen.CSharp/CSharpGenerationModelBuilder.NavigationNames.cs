@@ -58,38 +58,17 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         foreach (var relationship in diagram.Relationships)
         {
+            // ナビゲーションを作るかの判定は ResolveAllNavigations・名前付きクエリの Include と共有する
             if (
-                relationship.Type == RelationshipType.ManyToMany
-                || relationship.ColumnPairs.Count != 1
+                NavigableRelationship.Classify(relationship, entitiesById, out var ends)
+                    != NavigableRelationshipKind.Navigable
+                || ends is null
             )
             {
                 continue;
             }
 
-            if (!entitiesById.TryGetValue(relationship.SourceEntityId, out var source))
-            {
-                continue;
-            }
-
-            if (!entitiesById.TryGetValue(relationship.TargetEntityId, out var target))
-            {
-                continue;
-            }
-
-            var pair = relationship.ColumnPairs[0];
-            var principalColumn = source.Columns.FirstOrDefault(column =>
-                column.Id == pair.SourceColumnId
-            );
-            var dependentColumn = target.Columns.FirstOrDefault(column =>
-                column.Id == pair.TargetColumnId
-            );
-
-            if (principalColumn is null || dependentColumn is null)
-            {
-                continue;
-            }
-
-            navigable.Add((relationship, source, target, dependentColumn));
+            navigable.Add((relationship, ends.Source, ends.Target, ends.DependentColumn));
         }
 
         var names = new Dictionary<Guid, RelationshipNavigationNames>();

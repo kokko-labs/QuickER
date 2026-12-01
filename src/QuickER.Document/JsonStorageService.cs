@@ -580,7 +580,9 @@ public static class JsonStorageService
     /// クエリの <see cref="QueryDefinition.EntityId"/> は、表の削除がクエリを消すようになる前の版（v0.2.0 まで）で
     /// 保存した図に残りうる。クエリの列参照（パラメータ・並び順・射影）は、列の削除がクエリを掃除しないので
     /// 普通の操作で切れる。どちらも見えて直せる（定義ダイアログが OK を止め、生成が警告してそのクエリを飛ばし、
-    /// MCP の <c>list_queries</c> が孤児として出して <c>remove_query</c> で消せる）。レイアウトの、表を指さないキーは
+    /// MCP の <c>list_queries</c> が孤児として出して <c>remove_query</c> で消せる）。
+    /// クエリの Include のリレーション（<see cref="QueryInclude.RelationshipId"/>）は、リレーションの削除がクエリを掃除しないので
+    /// 普通の操作で切れ、生成が警告してその Include だけを外す（定義ダイアログが名指しして OK を止める）。レイアウトの、表を指さないキーは
     /// 図の意味を持たず、GUI の保存で消えるだけ。断ると、どれも普通に保存した図・公開版の図を開けなくする。
     /// </para>
     /// <para>
@@ -932,6 +934,7 @@ public static class JsonStorageService
             query.OrderBy = Compact(query.OrderBy);
             query.Fields = Compact(query.Fields);
             query.Sql = Compact(query.Sql);
+            query.Includes = Compact(query.Includes);
         }
 
         // layout の null は「スキーマのみ文書」の正当な表現なのでそのまま残し、

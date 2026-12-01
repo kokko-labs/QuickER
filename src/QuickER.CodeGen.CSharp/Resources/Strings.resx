@@ -379,6 +379,21 @@
   <data name="CodeGen_Query_ConditionInvalid" xml:space="preserve">
     <value>Named query '{0}' was skipped because its condition is invalid: {1}</value>
   </data>
+  <data name="CodeGen_Query_IncludeUnsupportedShape" xml:space="preserve">
+    <value>Named query '{0}': its {1} include(s) were ignored because Include applies only to entity list or single queries implemented with the simple DSL.</value>
+  </data>
+  <data name="CodeGen_Query_IncludeUnknownRelationship" xml:space="preserve">
+    <value>Named query '{0}': the Include of relationship {1} was ignored because the relationship is not in the diagram.</value>
+  </data>
+  <data name="CodeGen_Query_IncludeNotNavigable" xml:space="preserve">
+    <value>Named query '{0}': the Include of relationship {1} was ignored because the relationship has no navigation property on that end (many-to-many, composite key, unresolved columns, or the parent end of a self-reference).</value>
+  </data>
+  <data name="CodeGen_Query_IncludeEndMismatch" xml:space="preserve">
+    <value>Named query '{0}': the Include of relationship {1} ({2} end) was ignored because table '{3}' is not at that end of the relationship.</value>
+  </data>
+  <data name="CodeGen_Query_IncludeDuplicate" xml:space="preserve">
+    <value>Named query '{0}': the Include of relationship {1} ({2} end) was ignored because it is specified more than once.</value>
+  </data>
   <data name="CodeGen_Query_ConditionOrderedOperatorUnsupported" xml:space="preserve">
     <value>Named query '{0}' (table '{4}'): the condition applies '{3}' to column '{1}', but its generated type ({2}) has no ordering comparison, so the query was skipped. Use = / &lt;&gt; or a different column.</value>
   </data>

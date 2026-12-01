@@ -65,17 +65,19 @@ internal sealed class CSharpGenerationModel
 /// <param name="EntitiesBlock">エンティティの列（Values の辞書のキー）とカスケードの子のナビゲーションの辞書の項目の行</param>
 /// <param name="RoutesBlock">リモートのルート名からエンティティのクラス名への辞書の項目の行</param>
 /// <param name="NullableResultOperationsBlock">200 の本文が null になりうる操作（GetById と参照型を返す名前付きクエリ）の operationId の行</param>
+/// <param name="IncludedParentsBlock">行が親参照を運ぶ名前付きクエリ（Include のあるもの）の operationId と、親参照のナビゲーションと親のエンティティの行</param>
 internal sealed record CSharpOpenApiModel(
     string WireTypesBlock,
     string ValueObjectsBlock,
     string EntitiesBlock,
     string RoutesBlock,
-    string NullableResultOperationsBlock
+    string NullableResultOperationsBlock,
+    string IncludedParentsBlock
 )
 {
     /// <summary>OpenAPI の変換を生成しないときの空の表</summary>
     public static CSharpOpenApiModel Empty { get; } =
-        new(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
+        new(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
 }
 
 /// <summary>1 つの同期対象テーブル（Repository 契約を持つ単一主キーのテーブル）の生成モデル</summary>
@@ -798,6 +800,9 @@ internal sealed class CSharpMapperNavigationModel
 
     /// <summary>dependent 側（FK 側）のカラム名</summary>
     public required string DependentColumnName { get; init; }
+
+    /// <summary>principal 側のカラムのプロパティ名（親参照の EditModel を 1 回の読み込みの中でまとめる鍵）</summary>
+    public required string PrincipalPropertyName { get; init; }
 }
 
 /// <summary>Repository クラスの生成モデル</summary>

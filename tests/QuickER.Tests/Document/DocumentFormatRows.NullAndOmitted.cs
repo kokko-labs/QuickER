@@ -112,6 +112,37 @@ internal static partial class DocumentFormatRows
                 }
             ),
             Row(
+                "load-json-without-query-includes-yields-empty-list",
+                "Load: クエリの Includes が無い・明示 null・null の要素の JSON は、空の一覧（要素は捨てる）になる",
+                new FormatCase
+                {
+                    Stage = FormatStage.Load,
+                    Result = FormatResult.Loaded,
+                    Json = """
+                    {
+                      "Version": 1,
+                      "Schema": {
+                        "Entities": [ { "Id": "11111111-1111-1111-1111-111111111111", "TableName": "Order" } ],
+                        "Relationships": [],
+                        "Queries": [
+                          { "EntityId": "11111111-1111-1111-1111-111111111111", "Name": "Omitted" },
+                          { "EntityId": "11111111-1111-1111-1111-111111111111", "Name": "ExplicitNull", "Includes": null },
+                          { "EntityId": "11111111-1111-1111-1111-111111111111", "Name": "NullElement", "Includes": [ null ] }
+                        ],
+                        "TargetDbms": "sqlserver"
+                      },
+                      "Layout": {}
+                    }
+                    """,
+                    Expect = o =>
+                    {
+                        // 古い版で保存した図（欄が無い）は Include なしとして読む（前方互換の判定は Document の CLAUDE.md）
+                        o.Loaded!.Schema.Queries.Should().HaveCount(3);
+                        o.Loaded.Schema.Queries.Should().OnlyContain(q => q.Includes.Count == 0);
+                    },
+                }
+            ),
+            Row(
                 "load-explicit-nulls-normalized-to-defaults",
                 "Load: 明示 null のコレクション・TargetDbms は既定値へ正規化される",
                 new FormatCase

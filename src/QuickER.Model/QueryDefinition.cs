@@ -88,6 +88,36 @@ public class QueryDefinition
     /// <summary>戻り形が射影のときの出力フィールド一覧</summary>
     [JsonPropertyName("Fields")]
     public List<ProjectionField> Fields { get; set; } = new();
+
+    /// <summary>一緒に取るナビゲーション（深さ 1。生成メソッドの <c>Include</c> になる）</summary>
+    /// <remarks>
+    /// 戻り形が一覧・単一で実装方式がミニ DSL のときだけ使う。使えない形・図に無いリレーションを指す項目は、
+    /// 生成が警告してその項目だけを外す（判定は CodeGen.CSharp の <c>QueryIncludeRules</c>）。並びは指定順。
+    /// </remarks>
+    [JsonPropertyName("Includes")]
+    public List<QueryInclude> Includes { get; set; } = new();
+}
+
+/// <summary>名前付きクエリが一緒に取るナビゲーション 1 件（リレーションと、辿る端で指す）</summary>
+public class QueryInclude
+{
+    /// <summary>辿るリレーションの ID（<see cref="Relationship.Id"/> を参照）</summary>
+    [JsonPropertyName("RelationshipId")]
+    public Guid RelationshipId { get; set; }
+
+    /// <summary>辿る端（クエリの表から見て、親を辿るか子を辿るか）</summary>
+    [JsonPropertyName("End")]
+    public QueryIncludeEnd End { get; set; } = QueryIncludeEnd.Parent;
+}
+
+/// <summary>名前付きクエリの Include が辿る端</summary>
+public enum QueryIncludeEnd
+{
+    /// <summary>クエリの表がリレーションの子の端で、親参照を辿る</summary>
+    Parent,
+
+    /// <summary>クエリの表がリレーションの親の端で、子の一覧（1 対 1 なら単一の子）を辿る</summary>
+    Child,
 }
 
 /// <summary>名前付きクエリのパラメータ 1 件（生成メソッドの引数）</summary>

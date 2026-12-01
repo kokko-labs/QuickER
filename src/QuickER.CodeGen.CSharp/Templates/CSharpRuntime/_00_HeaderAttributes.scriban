@@ -84,6 +84,66 @@ public sealed class NavigationReferenceAttribute : Attribute
         IsParentReference = isParentReference;
     }
 }
+
+/// <summary>Builds System.Text.Json contracts that read and write the navigation properties hidden by [JsonIgnore].</summary>
+/// <remarks>
+/// A parent-reference navigation carries [JsonIgnore] so the default contracts do not follow a child back to its parent.
+/// The SQL Server reader of an Include and the responses of named queries with Include
+/// (<c>RemoteJson.WithParentReferences</c>) need those navigations on the contract, so this modifier puts every
+/// [NavigationReference] property back. A property that [JsonIgnore] disabled is removed and created again: filling
+/// in its missing getter and setter makes it readable, but it is still never written. A navigation that was not loaded
+/// (null) is not written, so only the parents a query loaded travel.
+/// </remarks>
+public static class NavigationJson
+{
+    /// <summary>A <see cref="System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver"/> modifier that reads and writes every [NavigationReference] property.</summary>
+    /// <param name="typeInfo">The contract of one type.</param>
+    public static void IncludeNavigationProperties(System.Text.Json.Serialization.Metadata.JsonTypeInfo typeInfo)
+    {
+        if (typeInfo.Kind != System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Object)
+        {
+            return;
+        }
+
+        foreach (
+            var property in typeInfo.Type.GetProperties(
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance
+            )
+        )
+        {
+            if (
+                !property.CanRead
+                || !property.CanWrite
+                || !Attribute.IsDefined(property, typeof(NavigationReferenceAttribute))
+            )
+            {
+                continue;
+            }
+
+            var existing = typeInfo.Properties.FirstOrDefault(item =>
+                string.Equals(item.Name, property.Name, StringComparison.OrdinalIgnoreCase)
+            );
+
+            if (existing is not null)
+            {
+                // A property kept on the contract (no [JsonIgnore]) already reads and writes
+                if (existing.Get is not null && existing.Set is not null)
+                {
+                    continue;
+                }
+
+                typeInfo.Properties.Remove(existing);
+            }
+
+            var jsonProperty = typeInfo.CreateJsonPropertyInfo(property.PropertyType, property.Name);
+            jsonProperty.Get = property.GetValue;
+            jsonProperty.Set = property.SetValue;
+            // A navigation that was not loaded (null) is left out, so a child row does not carry an empty parent reference
+            jsonProperty.ShouldSerialize = static (_, value) => value is not null;
+            typeInfo.Properties.Add(jsonProperty);
+        }
+    }
+}
 {{ end }}
 {{~ if (emit_sql_column_type_attr || runtime_package_export) && render_runtime && emit_shared_infra ~}}
 /// <summary>

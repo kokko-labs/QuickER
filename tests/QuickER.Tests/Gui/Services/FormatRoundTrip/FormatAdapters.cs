@@ -607,8 +607,7 @@ internal sealed class CSharpReverseAdapter : FormatAdapter
         );
         var relationships = ReverseMergePostProcessor.Apply(
             current,
-            merged.Entities,
-            merged.Relationships,
+            merged,
             reversed.RelationshipMetadata
         );
         ReverseMergePostProcessor.ApplyPrimaryKeyOrder(

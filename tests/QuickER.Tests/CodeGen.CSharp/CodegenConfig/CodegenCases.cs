@@ -243,6 +243,7 @@ internal static partial class CodegenCases
                 .. FeatureTextRows(),
                 .. ColumnTextRows(),
                 .. NullablePrimaryKeyRows(),
+                .. QueryIncludeRows(),
             ]
         );
 

@@ -27,6 +27,14 @@ EF Core モード（`GenerateEfCoreRepositories`）の固定ランタイムと�
   - 飛ばした新しい行を Unchanged で登録しない：キーが未設定の飛ばした行が 2 つあると、登録でぶつかる。追跡に入らない行は、親のコレクションに残っても変更検出が足さない（親の登録の時点の写しに含まれる）。
 - ガード：`BackendParityRuntimeTests` の `graph-include-*`・`graph-delete-root-without-cascade-save-attached`、`BackendParitySqlServerRuntimeTests` の `include-child-delete-keeps-parent-and-siblings`。新しい行の登録の順は `BackendParityRuntimeTests` の `n2-hook-assigned-keys-*`（新しい行の数・型・置き場所・保存の経路の軸＝`BackendParityScenarios.HookAssignedKeys.cs`）・`n2-hook-skipped-new-rows-*`（フックが飛ばすキーの未設定の新しい行が同じ型に 2 つ）・`h3-edit-then-skip-insert`・`graph-remove-children-one-skipped-by-hook`。mutation 実証済み。
 
+## Include の木の外のナビゲーションを戻す
+
+- Include のある取得（`Query().Include(...)`・`IncludeGraph`・名前付きクエリの Include）は、読んだグラフの各行の Include の木の外のナビゲーションを初期状態へ戻す（`MarkIncludedGraphUnchanged` → `ClearNavigationsOutside`。参照は null、コレクションは空）。Include の無い取得は `MarkUnchanged` だけ。
+  - 理由：追跡しないクエリでも EF Core は同じ結果の中の行どうしを自分でつなぐ（読んだ親の子の一覧に子が入り、読んだ子の親参照が埋まる）。QuickER 版・インメモリはつながないので、戻さないと同じクエリの答えが実装先で割れ、リモートでは IgnoreCycles が循環を `[null]` で書く。
+  - 親のインスタンスを行ごとに共有するかは揃えない（実装先で違う・docs に書いた）。
+- 持ち越し（きっかけ待ち）：この振る舞いを EF Core 版の SQL Server・PostgreSQL・MySQL・Oracle の実 DB で流すテストは無い（機能 × 実装先の行列の `NamedQueryInclude` の空き）。SQLite の EF Core 版は実装先どうしの一致が流す。
+- ガード：実装先の一致のシナリオ `named-query-include-parent-list`・`named-query-include-single-parent-and-children`・`named-query-include-children-and-self-reference`・`named-query-include-role-named-parents`（出力に読んだ親の子の一覧の数 `back=0` と、読んだ子の親参照 `up=none` を含む）・`GeneratedRuntime/Parity`。mutation 実証済み（戻しを外すと 4 シナリオとも赤）。
+
 ## 渡したエンティティのナビゲーションを変えない
 
 - EF Core は追跡したエンティティの参照とコレクションを書き換える（fix-up）。削除したエントリを外すときに単一の子のナビゲーションを null にし、別の親に持った子を消す親のコレクションへ足す。

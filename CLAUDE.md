@@ -265,6 +265,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **パラメータ名の予約は「外すとコンパイルできない名前だけ」、生成本体が呼ぶメンバーは `this.` で修飾する**：予約が増え続けるか、同名パラメータがメンバーを隠す。→ 同上「パラメータ名の予約と this 修飾」
 - **列の削除は名前付きクエリを書き換えず、削除した列を参照するクエリを名指しする。判定は `QueryColumnReferences` だけで、条件の列名の読み方は名前の変更の追従と共有する**：消すと契約や条件の意味が黙って変わり、知らせないと切れた参照がダイアログ・生成で初めて見つかる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「列の削除とクエリの参照」
 - **簡易 DSL の条件の検証に失敗したクエリは Warning でそのクエリだけ飛ばす（Error にしない・`hasError` は必ず立てる）**：Error だと列 1 本の削除で生成全体が止まり、飛ばさずに続けると壊れた条件が全件取得のメソッドになる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「条件の検証の失敗はそのクエリだけ飛ばす」
+- **名前付きクエリの Include は判定の正本 `QueryIncludeRules` 1 つを生成器・クエリ定義ダイアログ・`set_query` が通し、生成は使えない Include だけを警告で外す。マージ取込は見つけ直したリレーションの Id を保つ**：写しを作るとダイアログで選べるのに生成で外れる組ができ、Error にするとリレーション 1 本の削除で生成全体が止まり、Id を保たないと取り込み直すたびに Include が切れた参照になる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「一緒に取るナビゲーション（Include）」
 
 ### 生成ダイアログ
 
@@ -303,6 +304,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **ドライバが返した値の型変換は `RawValueConverter.ConvertRaw` を通す（`Convert.ChangeType` 単独にしない）**：`IConvertible` を実装しない型が SQLite で必ず `InvalidCastException` になる。→ `src/QuickER.Runtime/CLAUDE.md`「ドライバが返した値の型変換」
 - **値オブジェクトの `Create` / 検証規則の本体は共有ルールクラスに 1 回だけ置き、リフレクション解決は `FlattenHierarchy` 必須**：外しても通るが高速経路が静かにフォールバックに落ちる。→ `src/QuickER.Runtime/CLAUDE.md`「値オブジェクト」
 - **値オブジェクトの型独自入力・空欄の引き取りは、基底 `TryCreateFrom` が `TSelf.` 経由で照会する。定義済みインスタンス（`[DeclaredInstance]`）はフックを消費しない別駅**：型名呼びがフックを迂回する。→ `src/QuickER.Runtime/CLAUDE.md`「値オブジェクト」
+- **EditModel の親参照の共有の表は呼び出しの引数の `EditModelLoadContext` だけが持ち（静的な場所に置かない）、親の EditModel は表示用で子の保存は親を書かない**：静的に置くと例外で終わった読み込みの表が次の読み込みへ残り、別々の読み込みが同じ親の EditModel を共有する。→ `src/QuickER.Runtime/CLAUDE.md`「親参照の EditModel」
 
 ### SQL Server
 
@@ -356,6 +358,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **値オブジェクトの列の Fluent 桁指定・Unicode でない列の `IsUnicode(false)`・値オブジェクトの文字列一致の LIKE の対応付け**：CAST が既定の型になる、SQL Server が列を変換して比べる、Oracle の null パターンが全行に一致する。→ `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「値オブジェクトの列と式の翻訳」
 - **主キーで引くキーはメンバー参照で式木へ渡す・生 SQL と Save フックの SQL は DbContext のコマンドタイムアウトを写す・生 SQL のエンティティ取得は除外 blob 列を必須にする**：クエリのコンパイルが増える、接続の既定のまま走る、次の保存で blob を上書きする。→ `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「主キーの引き当て・生 SQL・タイムアウト」
 - **EF Core 版 Repository の SQLite のロック待ち（`SqliteBusyTimeoutInterceptor`）**：`UPDATE … RETURNING` が別の接続の読み取りだけで即座に失敗する。→ `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「SQLite のロック待ち」
+- **EF Core 版の Include のある取得は、Include の木の外のナビゲーションを初期状態へ戻す**：戻さないと EF Core が同じ結果の行どうしを自分でつなぎ、同じクエリの答えが実装先で割れ、リモートでは循環が `[null]` で書かれる。→ `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「Include の木の外のナビゲーションを戻す」
 
 ### リモート
 
@@ -372,6 +375,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **除外した無制限バイナリ列は JSON の通信で値として運ばない（`EnterRemoteRequest` の印・`StripExcludedFromResult`・EF Core の `KeepStoredUnboundedBinaries`）**：全列を書く EF Core のサーバーが保存済みの blob を NULL や空で上書きする。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「除外した無制限バイナリ列を値として運ばない」
 - **バイナリ転送エンドポイント（404 の marker・411 / 413・`allowUnboundedUploads` のオプトイン）と、アップロードの要求は HttpClient の版の設定を写す**：設定ミスが「データなし」に化ける、413 がリセットで捨てられる、長さ違反の blob が保存される、HTTP/2 に設定しても blob のアップロードだけが HTTP/1.1 で出る。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「バイナリ転送エンドポイント」「クライアントのアップロード」
 - **リモートの DI 登録は非 keyed・keyed × ベースアドレス版・HttpClient ファクトリ版の 4 本**：keyed 版が無いとサーバー＝HTTP・ローカル＝SQLite の構成を組めない。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「DI 登録」
+- **一緒に取るナビゲーションを持つ名前付きクエリの応答だけが `RemoteJson.WithParentReferences` で読んだ親参照を運び、null の親参照は書かない。汎用の口と保存の要求は運ばず、説明書は操作の行のコンポーネントで親参照を説明し、除外列の取り除きは読んだ親も歩く**：null を書くと子の行で「読んでいない」と「親が無い」が区別できず説明書のスキーマと食い違い、親を歩かないと EF Core のサーバーが Include のクエリでだけ blob を運ぶ。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「Include の応答は読んだ親だけを運ぶ」
 
 ### 双方向同期
 

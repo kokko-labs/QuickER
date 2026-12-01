@@ -46,7 +46,12 @@ internal sealed partial class CSharpGenerationModelBuilder
             .Append(operation)
             .Append("\", ")
             .Append(payload)
-            .Append(", cancellationToken)")
+            // Include のあるクエリの応答は親参照を載せた設定で読む（サーバーも同じ設定で書く）
+            .Append(
+                shape.HasIncludes
+                    ? ", RemoteJson.WithParentReferences, cancellationToken)"
+                    : ", cancellationToken)"
+            )
             .ToString();
 
         var builder = AppendDocSummary(new StringBuilder(), shape.Summary);
@@ -196,7 +201,12 @@ internal sealed partial class CSharpGenerationModelBuilder
             .Append('(')
             .Append(string.Join(", ", arguments))
             .Append(").ConfigureAwait(false);\n")
-            .Append("                    }\n")
+            // Include のあるクエリは親参照を載せた設定で応答を書く（ほかの口は RemoteJson.Options のまま）
+            .Append(
+                shape.HasIncludes
+                    ? "                    },\n                    RemoteJson.WithParentReferences\n"
+                    : "                    }\n"
+            )
             .Append("                )\n")
             .Append("        );");
         return builder.ToString();

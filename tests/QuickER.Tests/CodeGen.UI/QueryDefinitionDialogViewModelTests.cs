@@ -645,4 +645,289 @@ public class QueryDefinitionDialogViewModelTests
         query.Parameters[0].Name = "toStringValue";
         vm.OkCommand.CanExecute(null).Should().BeTrue();
     }
+
+    // ===== Include（一緒に取るナビゲーション） =====
+
+    /// <summary>Include の検証用の図の部品（表・リレーションの Id を取り出せる）</summary>
+    private sealed class IncludeFixture
+    {
+        public Entity Customer { get; } = new() { TableName = "Customer" };
+        public Entity Order { get; } = new() { TableName = "Order" };
+        public Entity Employee { get; } = new() { TableName = "Employee" };
+        public Entity Tag { get; } = new() { TableName = "Tag" };
+        public Entity Left { get; } = new() { TableName = "Left" };
+        public Entity Right { get; } = new() { TableName = "Right" };
+        public Relationship CustomerOrder { get; }
+        public Relationship EmployeeManager { get; }
+        public Relationship OrderTag { get; }
+        public Relationship Composite { get; }
+        public ErDiagram Diagram { get; }
+
+        public IncludeFixture()
+        {
+            var customerId = Pk(Customer, "Id");
+            Pk(Order, "Id");
+            var orderCustomerId = Fk(Order, "CustomerId");
+            var orderTagFk = Fk(Order, "TagId");
+            var employeeId = Pk(Employee, "Id");
+            var managerId = Fk(Employee, "ManagerId");
+            var tagId = Pk(Tag, "Id");
+            var l1 = Pk(Left, "A");
+            var l2 = Pk(Left, "B");
+            var r1 = Fk(Right, "A");
+            var r2 = Fk(Right, "B");
+
+            CustomerOrder = Rel(
+                Customer,
+                Order,
+                RelationshipType.OneToMany,
+                (customerId, orderCustomerId)
+            );
+            CustomerOrder.ConstraintName = "FK_Order_Customer";
+            EmployeeManager = Rel(
+                Employee,
+                Employee,
+                RelationshipType.OneToMany,
+                (employeeId, managerId)
+            );
+            OrderTag = Rel(Tag, Order, RelationshipType.ManyToMany, (tagId, orderTagFk));
+            Composite = Rel(Left, Right, RelationshipType.OneToMany, (l1, r1), (l2, r2));
+
+            Diagram = new ErDiagram
+            {
+                TargetDbms = "sqlserver",
+                Entities = { Customer, Order, Employee, Tag, Left, Right },
+                Relationships = { CustomerOrder, EmployeeManager, OrderTag, Composite },
+            };
+        }
+
+        /// <summary>表に対するクエリを図へ足す</summary>
+        public QueryDefinition AddQuery(Entity entity, string name)
+        {
+            var query = new QueryDefinition { EntityId = entity.Id, Name = name };
+            Diagram.Queries.Add(query);
+            return query;
+        }
+
+        private static Guid Pk(Entity entity, string name)
+        {
+            var column = new Column
+            {
+                Name = name,
+                DataType = "int",
+                IsPrimaryKey = true,
+                IsNullable = false,
+            };
+            entity.Columns.Add(column);
+            return column.Id;
+        }
+
+        private static Guid Fk(Entity entity, string name)
+        {
+            var column = new Column { Name = name, DataType = "int" };
+            entity.Columns.Add(column);
+            return column.Id;
+        }
+
+        private static Relationship Rel(
+            Entity source,
+            Entity target,
+            RelationshipType type,
+            params (Guid Source, Guid Target)[] pairs
+        )
+        {
+            var relationship = new Relationship
+            {
+                SourceEntityId = source.Id,
+                TargetEntityId = target.Id,
+                Type = type,
+            };
+            relationship.ColumnPairs.AddRange(
+                pairs.Select(pair => new RelationshipColumnPair(pair.Source, pair.Target))
+            );
+            return relationship;
+        }
+    }
+
+    /// <summary>子の表は親参照、親の表は子の一覧を候補に出し、自己参照は子の一覧だけ、多対多・複合は出さないことを検証する</summary>
+    [Fact(DisplayName = "Include の候補は表から直接たどれるナビゲーションだけ")]
+    public void IncludeOptions_ListNavigableCandidatesOnly()
+    {
+        var fixture = new IncludeFixture();
+        fixture.AddQuery(fixture.Order, "OrderQ");
+        fixture.AddQuery(fixture.Customer, "CustomerQ");
+        fixture.AddQuery(fixture.Employee, "EmployeeQ");
+        fixture.AddQuery(fixture.Right, "RightQ");
+        fixture.AddQuery(fixture.Tag, "TagQ");
+        var vm = new QueryDefinitionDialogViewModel(fixture.Diagram);
+
+        var order = vm.Queries.Single(q => q.Name == "OrderQ");
+        order.IncludeOptions.Should().ContainSingle();
+        order.IncludeOptions[0].RelationshipId.Should().Be(fixture.CustomerOrder.Id);
+        order.IncludeOptions[0].End.Should().Be(QueryIncludeEnd.Parent);
+        order
+            .IncludeOptions[0]
+            .DisplayName.Should()
+            .Contain("Customer")
+            .And.Contain("FK_Order_Customer");
+        order.IncludeOptions[0].IsMissing.Should().BeFalse();
+        order.IncludeOptions[0].IsSelected.Should().BeFalse();
+
+        var customer = vm.Queries.Single(q => q.Name == "CustomerQ");
+        customer.IncludeOptions.Should().ContainSingle();
+        customer.IncludeOptions[0].End.Should().Be(QueryIncludeEnd.Child);
+        customer.IncludeOptions[0].DisplayName.Should().Contain("Order");
+
+        var employee = vm.Queries.Single(q => q.Name == "EmployeeQ");
+        employee.IncludeOptions.Should().ContainSingle();
+        employee.IncludeOptions[0].End.Should().Be(QueryIncludeEnd.Child);
+
+        // 複合外部キーと多対多は候補に出さない
+        vm.Queries.Single(q => q.Name == "RightQ").IncludeOptions.Should().BeEmpty();
+        vm.Queries.Single(q => q.Name == "TagQ").IncludeOptions.Should().BeEmpty();
+    }
+
+    /// <summary>読み込んだ Include は選択済みで始まり、ToModel は保存順のあとに新しく選んだものを候補順で足すことを検証する</summary>
+    [Fact(DisplayName = "Include は読込で選択済みになり保存順を保って往復する")]
+    public void Includes_RoundTripInStoredOrder_NewOnesAppended()
+    {
+        var fixture = new IncludeFixture();
+        var query = fixture.AddQuery(fixture.Order, "OrderQ");
+
+        // Order に親参照の候補をもう 1 つ足し、候補を 2 つにする（Employee → Order）
+        var second = new Relationship
+        {
+            SourceEntityId = fixture.Employee.Id,
+            TargetEntityId = fixture.Order.Id,
+            Type = RelationshipType.OneToMany,
+        };
+        second.ColumnPairs.Add(
+            new RelationshipColumnPair(
+                fixture.Employee.Columns[0].Id,
+                fixture.Order.Columns.First(c => c.Name == "TagId").Id
+            )
+        );
+        fixture.Diagram.Relationships.Add(second);
+        query.Includes.Add(
+            new QueryInclude { RelationshipId = second.Id, End = QueryIncludeEnd.Parent }
+        );
+
+        var vm = new QueryDefinitionDialogViewModel(fixture.Diagram);
+        var item = vm.SelectedQuery!;
+
+        item.IncludeOptions.Should().HaveCount(2);
+        item.IncludeOptions.Single(o => o.IsSelected).RelationshipId.Should().Be(second.Id);
+
+        item.IncludeOptions.Single(o => o.RelationshipId == fixture.CustomerOrder.Id).IsSelected =
+            true;
+
+        var model = item.ToModel();
+
+        model
+            .Includes.Select(i => i.RelationshipId)
+            .Should()
+            .Equal(second.Id, fixture.CustomerOrder.Id);
+        vm.OkCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    /// <summary>一覧・単一の簡易 DSL だけ編集でき、それ以外では ToModel が Includes を空にしつつ画面の選択は保つことを検証する</summary>
+    [Fact(
+        DisplayName = "Include は一覧・単一の簡易 DSL のときだけ編集でき、外れても選択は保たれる"
+    )]
+    public void IncludeEditable_FollowsShape_AndKeepsSelection()
+    {
+        var fixture = new IncludeFixture();
+        var query = fixture.AddQuery(fixture.Order, "OrderQ");
+        query.Includes.Add(
+            new QueryInclude
+            {
+                RelationshipId = fixture.CustomerOrder.Id,
+                End = QueryIncludeEnd.Parent,
+            }
+        );
+        var vm = new QueryDefinitionDialogViewModel(fixture.Diagram);
+        var item = vm.SelectedQuery!;
+
+        item.IsIncludeEditable.Should().BeTrue();
+        item.Returns = QueryReturnShape.Single;
+        item.IsIncludeEditable.Should().BeTrue();
+
+        var changed = new List<string?>();
+        item.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        item.Returns = QueryReturnShape.Count;
+        item.IsIncludeEditable.Should().BeFalse();
+        changed.Should().Contain(nameof(QueryItemViewModel.IsIncludeEditable));
+        item.ToModel().Includes.Should().BeEmpty();
+        item.IncludeOptions[0].IsSelected.Should().BeTrue();
+
+        item.Returns = QueryReturnShape.Projection;
+        item.IsIncludeEditable.Should().BeFalse();
+
+        item.Returns = QueryReturnShape.List;
+        item.Implementation = QueryImplementationKind.Sql;
+        item.IsIncludeEditable.Should().BeFalse();
+        item.Implementation = QueryImplementationKind.Manual;
+        item.IsIncludeEditable.Should().BeFalse();
+        item.ToModel().Includes.Should().BeEmpty();
+
+        item.Implementation = QueryImplementationKind.Dsl;
+        item.IsIncludeEditable.Should().BeTrue();
+        item.ToModel().Includes.Should().ContainSingle();
+    }
+
+    /// <summary>表を変えると、新しい表の候補で選択なしから作り直されることを検証する</summary>
+    [Fact(DisplayName = "表を変えると Include の候補が選択なしで作り直される")]
+    public void ChangingEntity_RebuildsIncludeOptionsUnselected()
+    {
+        var fixture = new IncludeFixture();
+        var query = fixture.AddQuery(fixture.Order, "OrderQ");
+        query.Includes.Add(
+            new QueryInclude
+            {
+                RelationshipId = fixture.CustomerOrder.Id,
+                End = QueryIncludeEnd.Parent,
+            }
+        );
+        var vm = new QueryDefinitionDialogViewModel(fixture.Diagram);
+        var item = vm.SelectedQuery!;
+        item.IncludeOptions.Single().IsSelected.Should().BeTrue();
+
+        item.EntityId = fixture.Customer.Id;
+
+        item.IncludeOptions.Should().ContainSingle();
+        item.IncludeOptions[0].End.Should().Be(QueryIncludeEnd.Child);
+        item.IncludeOptions[0].IsSelected.Should().BeFalse();
+        item.IncludeOptions[0].IsMissing.Should().BeFalse();
+        item.ToModel().Includes.Should().BeEmpty();
+    }
+
+    /// <summary>図に無いリレーションを指す Include は欠けた選択肢として残り、クエリ名つきで OK を止め、外すと通ることを検証する</summary>
+    [Fact(DisplayName = "図に無いリレーションの Include は欠けた選択肢になり OK を止める")]
+    public void MissingInclude_BlocksOk_UntilUnchecked()
+    {
+        var fixture = new IncludeFixture();
+        var query = fixture.AddQuery(fixture.Order, "OrderQ");
+        query.Includes.Add(
+            new QueryInclude { RelationshipId = Guid.NewGuid(), End = QueryIncludeEnd.Parent }
+        );
+        var vm = new QueryDefinitionDialogViewModel(fixture.Diagram);
+        var item = vm.SelectedQuery!;
+
+        item.IncludeOptions.Should().HaveCount(2);
+        var missing = item.IncludeOptions.Single(o => o.IsMissing);
+        missing.IsSelected.Should().BeTrue();
+        missing.DisplayName.Should().NotBeNullOrWhiteSpace();
+        vm.OkCommand.CanExecute(null).Should().BeFalse();
+        vm.StatusMessage.Should().Contain("OrderQ");
+
+        // 選択を残したままの ToModel は欠けた Include も書く（OK は止まっている）
+        item.ToModel().Includes.Should().ContainSingle();
+
+        missing.IsSelected = false;
+
+        vm.OkCommand.CanExecute(null).Should().BeTrue();
+        vm.StatusMessage.Should().BeEmpty();
+        item.ToModel().Includes.Should().BeEmpty();
+    }
 }

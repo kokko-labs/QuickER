@@ -29,10 +29,10 @@ internal static class BackendParityNotGenerated
                 ),
                 NotGenerated.Accepted(
                     "fixed-shape-surfaces",
-                    "insertWhenUpdateMissing・生 SQL・ナビゲーションの条件・Include の深さ・BulkInsert・一括削除",
+                    "insertWhenUpdateMissing・生 SQL・ナビゲーションの条件・Include の深さ・名前付きクエリの Include・BulkInsert・一括削除",
                     "実装先ごとの契約の値（行の数・フックの順・戻り値）を期待の手で書く必要があり、決まった形のシナリオが受け持つ",
                     Parity
-                        + "（行 `bulk-insert-contract` / `include-grandparent` / `after-sql-row`）"
+                        + "（行 `bulk-insert-contract` / `include-grandparent` / `named-query-include-parent-list` / `after-sql-row`）"
                 ),
                 NotGenerated.Accepted(
                     "mid-sequence-deviations",

@@ -458,6 +458,33 @@ You can pass this file directly to the CLI as --config.</value>
   <data name="QueryDialog_Status_DanglingParameterColumn" xml:space="preserve">
     <value>Query '{0}', parameter '{1}': the source column no longer exists. Pick another column, or set it to "none" and give the parameter a type.</value>
   </data>
+  <data name="QueryDialog_Status_MissingInclude" xml:space="preserve">
+    <value>Query '{0}': an include points to a relationship that is no longer available. Uncheck it before saving.</value>
+  </data>
+  <data name="QueryDialog_Includes" xml:space="preserve">
+    <value>Include (load together)</value>
+  </data>
+  <data name="QueryDialog_IncludesHint" xml:space="preserve">
+    <value>Available for list and single queries that use the simple DSL. The checked navigations are loaded together with each row.</value>
+  </data>
+  <data name="QueryDialog_IncludeParent" xml:space="preserve">
+    <value>{0} (parent)</value>
+  </data>
+  <data name="QueryDialog_IncludeChildren" xml:space="preserve">
+    <value>{0} (children)</value>
+  </data>
+  <data name="QueryDialog_IncludeChild" xml:space="preserve">
+    <value>{0} (child)</value>
+  </data>
+  <data name="QueryDialog_IncludeWithConstraint" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="QueryDialog_IncludeMissing" xml:space="preserve">
+    <value>{0} (missing relationship)</value>
+  </data>
+  <data name="QueryDialog_IncludeMissingUnknown" xml:space="preserve">
+    <value>(missing relationship)</value>
+  </data>
   <data name="Common_Complete" xml:space="preserve">
     <value>Done</value>
   </data>

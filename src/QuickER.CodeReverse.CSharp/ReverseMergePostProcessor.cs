@@ -1,5 +1,6 @@
 using QuickER.Dialects;
 using QuickER.Model;
+using QuickER.Provider;
 
 namespace QuickER.CodeReverse.CSharp;
 
@@ -42,23 +43,42 @@ public static class ReverseMergePostProcessor
 {
     /// <summary>マージ後のリレーションへ、現在図由来の参照アクション・制約名・多対多を反映した一覧を返す</summary>
     /// <param name="current">コード取込前の現在図（多対多・未指定フィールドの供給元）</param>
-    /// <param name="mergedEntities">Guid 引継済みのマージ結果エンティティ（現在図の Id を引き継いでいる）</param>
-    /// <param name="mergedRelationships">Guid 引継済みのマージ結果リレーション（コード由来）</param>
+    /// <param name="merged">
+    /// Guid 引継済みのマージ結果（エンティティ・コード由来のリレーションは現在図の Id を引き継いでいる。
+    /// リレーションの Id の対応 <see cref="DiagramMergeResult.RelationshipIdMap"/> でメタデータの鍵を付け直す）
+    /// </param>
     /// <param name="codeMetadata">
-    /// コードが明示していた外部キーメタデータの索引（<see cref="CodeReverseResult.RelationshipMetadata"/>。
-    /// <c>null</c> または未登録のリレーションは「全フィールド未指定」＝全項目を現在図から補完する）
+    /// コードが明示していた外部キーメタデータの索引（<see cref="CodeReverseResult.RelationshipMetadata"/>。鍵は解析が
+    /// 付けたリレーションの Id。<c>null</c> または未登録のリレーションは「全フィールド未指定」＝全項目を現在図から補完する）
     /// </param>
     /// <returns>未指定フィールドを補完し、生存する多対多を追加した最終リレーション一覧</returns>
+    /// <remarks>
+    /// マージ結果を丸ごと受けるのは、Id の対応を渡し忘れる呼び出しを作らないため（マージはリレーションの Id を
+    /// 現在図の Id へ寄せるので、解析の Id のままのメタデータでは引けず、コードが指定した値が現在図の値で上書きされる）。
+    /// </remarks>
     public static List<Relationship> Apply(
         ErDiagram current,
-        IReadOnlyList<Entity> mergedEntities,
-        IReadOnlyList<Relationship> mergedRelationships,
+        DiagramMergeResult merged,
         IReadOnlyDictionary<Guid, ReverseRelationshipMetadata>? codeMetadata = null
     )
     {
         ArgumentNullException.ThrowIfNull(current);
-        ArgumentNullException.ThrowIfNull(mergedEntities);
-        ArgumentNullException.ThrowIfNull(mergedRelationships);
+        ArgumentNullException.ThrowIfNull(merged);
+
+        var mergedEntities = merged.Entities;
+        var mergedRelationships = merged.Relationships;
+
+        // メタデータの鍵を、マージが寄せたリレーションの Id へ付け直す（寄せなかったリレーションは解析の Id のまま）
+        if (codeMetadata is not null && merged.RelationshipIdMap.Count > 0)
+        {
+            codeMetadata = codeMetadata.ToDictionary(
+                pair =>
+                    merged.RelationshipIdMap.TryGetValue(pair.Key, out var mapped)
+                        ? mapped
+                        : pair.Key,
+                pair => pair.Value
+            );
+        }
 
         // マージ結果・現在図それぞれの「エンティティ Id → (列 Id → 列名)」索引（端点 4 つ組の解決に使う）
         var mergedNames = BuildNameLookup(mergedEntities);

@@ -75,6 +75,14 @@ public static class RuntimeMatrixEngines
                 "remote-write-back-by-position",
                 "n2-hook-assigned-keys-reach-new-children",
             ],
+            // 名前付きクエリの Include（リモート面の名前付きクエリで組むので 5 つの実装先で流れる）
+            ["NamedQueryInclude"] =
+            [
+                "named-query-include-parent-list",
+                "named-query-include-single-parent-and-children",
+                "named-query-include-children-and-self-reference",
+                "named-query-include-role-named-parents",
+            ],
             // リモート面の CRUD・グラフ保存・保存の競合・null の引数
             ["CrudParityRemote"] =
             [
@@ -184,6 +192,11 @@ public static class RuntimeMatrixEngines
             RuntimeEngineKind.EfCore
         ),
         new(nameof(BackendParityRuntimeTests), RuntimeFeatures.IgnoredWrite, ["IgnoredWrite"]),
+        new(
+            nameof(BackendParityRuntimeTests),
+            RuntimeFeatures.NamedQueryInclude,
+            ["NamedQueryInclude"]
+        ),
         new(
             nameof(BackendParityRuntimeTests),
             RuntimeFeatures.GraphSave,

@@ -677,6 +677,72 @@ namespace QuickER.AI.Chat.Resources {
             }
         }
 
+        public static string QueryTool_ListIncludes {
+            get {
+                return ResourceManager.GetString("QueryTool_ListIncludes", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_IncludeParent {
+            get {
+                return ResourceManager.GetString("QueryTool_IncludeParent", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_IncludeChild {
+            get {
+                return ResourceManager.GetString("QueryTool_IncludeChild", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_IncludeMissingRelationship {
+            get {
+                return ResourceManager.GetString("QueryTool_IncludeMissingRelationship", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_IncludeMissingTable {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_IncludeMissingTable", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_IncludeTableNotFound {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_IncludeTableNotFound", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_IncludeRelationshipNotFound {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_IncludeRelationshipNotFound", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_IncludeRelationshipNotFoundByName {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_IncludeRelationshipNotFoundByName", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_IncludeAmbiguous {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_IncludeAmbiguous", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_IncludeUnsupportedShape {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_IncludeUnsupportedShape", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_IncludeDuplicate {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_IncludeDuplicate", resourceCulture);
+            }
+        }
+
         public static string QueryTool_RemoveOrphanSuccess {
             get {
                 return ResourceManager.GetString("QueryTool_RemoveOrphanSuccess", resourceCulture);

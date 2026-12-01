@@ -184,6 +184,16 @@ Kestrel は本文の読み取りの例外を先に投げ、`RequestAborted` は�
 - ガード：`OpenApiDocumentDriftTests`（承認ファイル 2 本。`RemoteServiceFixture.openapi.json` は変換つきで通信の形まで固定する。`SyncFixture.openapi.json` は変換なしで、固定するのは路・操作・状態コードと、同期と生存確認の路が無いことだけ＝型の正しさは表明しない）・通信の照合 `OpenApiWireCheck`（`CrudParityRemoteAdoSqliteRuntimeTests`・`CrudParityRemoteEfCoreSqliteRuntimeTests` と実装先の一致の実装先 Remote が、生成クライアントの要求と応答を、同じプロセスのサーバーの説明書の路・状態コード・本文の種類・JSON Schema 2020-12 と照らす）・`CodegenCaseTests` の行 `compile-single-option-generate-openapi`・`diag-openapi-*`・`files-*-openapi*`・`exec-remote-json-wire-shape` と `exec-remote-json-wire-shape-value-objects`（生成物の説明書で、`DateTime` の列に format が無く `DateTimeOffset` の列は `date-time`。通信の照合のフィクスチャは値オブジェクトでない日時の列を持たないので、素の `DateTime` の枝はここで見る）。mutation 実証済み（変換の腕ごと・409 の宣言・クライアントの引数の名前・`WithName` を戻す、の各回で赤。同期のエンドポイントの `ExcludeFromDescription` を外す腕は、同期のハンドラが `RequestDelegate` に結び付くラムダで元から説明書に載らないので赤にならない）。
   - 通信の照合の JSON Schema の検証は JsonSchema.Net 8.0.5（MIT の最後の版）に固定する。9.0.0 から OSMF EULA になるので上げない（`Directory.Packages.props` のコメント）。
 
+## Include の応答は読んだ親だけを運ぶ
+
+- 親参照のナビゲーションは `[JsonIgnore]` なので、`RemoteJson.Options` では運ばない。一緒に取るナビゲーションを持つ名前付きクエリの応答だけを、公開の設定 `RemoteJson.WithParentReferences`（`RemoteJson.Options` から作り、修飾子 `NavigationJson.IncludeNavigationProperties` を足したもの）で書き、生成クライアントも同じ設定で読む。汎用のエンドポイントと保存の要求は今のまま運ばない
+  - 修飾子は `[NavigationReference]` の付いたプロパティだけを、`[JsonIgnore]` で無効になったものは消して作り直す（足りない Get / Set を補うだけでは書き出しに載らない）。SQL Server の FOR JSON の読み込みも同じ修飾子を使う（写しを置かない）
+  - **null のナビゲーション（読んでいない親参照）は書かない**（`ShouldSerialize`）。書くと子の一覧の行が `"Order": null` を運び、「親が無い」と「読んでいない」が区別できず、説明書の子の行のスキーマ（`additionalProperties: false`）にも合わない。受け手は書かれていない親参照を null で読む。列の null は今までどおり書く
+  - 独自の口も同じ部品で書く：サーバーは `RemoteServerEngine.ExecuteAsync(context, handler, resultOptions)`、クライアントは `InvokeAsync` / `InvokeNullableAsync` の `responseOptions`（要求は `RemoteJson.Options` のまま）
+- 除外した無制限バイナリ列の取り除き（`StripExcludedFromResult`）は、カスケードの子に加えて読んだ親参照も歩く（訪問済みの集合つき）。EF Core のサーバーは親も全列で読むので、外すと Include のクエリでだけ blob が運ばれる
+- 説明書の変換は、親参照を読むクエリの行を操作のコンポーネント `{ルート}_{操作}Row`（エンティティのスキーマの写しに、読んだ親参照ごとに親のコンポーネントか null を足したもの・`additionalProperties: false`）で説明し、一覧の要素か単一の本文を差し替える。親参照は `required` にしない（null を書かないため）。表は `IncludedParents`（`CSharpGenerationModelBuilder.OpenApi.cs`）
+- ガード：`RemoteServiceRuntimeTestsBase.IncludeQueries_CarryParentReferencesOverHttp`（生の HTTP で GetAll・GetById に親が無く、Include のクエリにある・子の行は親参照を持たない・生成クライアントが読み戻す・通信の照合。派生 `CrudParityRemoteAdoSqliteRuntimeTests`・`CrudParityRemoteEfCoreSqliteRuntimeTests`）・`CodegenCaseTests` の行 `exec-remote-json-with-parent-references`・`exec-remote-json-with-parent-references-value-objects`（親参照を書いて読む・`Options` は書かず読まない・ほかの書き方は同じ・読んでいない親参照は書かない・循環で投げない）・実装先の一致のシナリオ `named-query-include-parent-list`・`named-query-include-single-parent-and-children`・`named-query-include-role-named-parents`（実装先 Remote の通信の照合）・`BinaryColumnRemoteEfCoreSqliteRuntimeTests.IncludedParent_DoesNotCarryExcludedColumns`・`OpenApiDocumentDriftTests`・`GeneratedRuntime/Parity`。mutation 実証済み（修飾子を `??=` の形へ戻す・null も書く・クライアントかサーバーの設定を外す・説明書の行のコンポーネントを作らない・取り除きの親の腕を外す、の各回で赤）
+
 ## 除外した無制限バイナリ列を値として運ばない
 
 - blob はバイナリのエンドポイントだけで運ぶ。除外した無制限バイナリ列を、JSON の通信では値として運ばない。

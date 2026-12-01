@@ -131,6 +131,17 @@ internal static partial class FormatMergeRows
                         .Single("Id column orders.a = current:orders.a")
                         .Single("Computed orders.a")
                 ),
+            // 名前付きクエリの Include はリレーションの Id で指すので、同じリレーションは現在の図の Id を引き継ぐ
+            Merge(
+                    FormatMergePath.Excel,
+                    "merge-excel-same-relationship-adopts-current-id",
+                    "Excel のマージ取込: 定義書が運んだ同じリレーションは現在の図のリレーションの Id を引き継ぐ"
+                )
+                .Current(CustomersOrdersWithForeignKey)
+                .Expect(e =>
+                    e.Merged.Count("Id relationship *", 1)
+                        .Single("Id relationship customers->orders#0 = current:customers->orders#0")
+                ),
         ];
 
     /// <summary>

@@ -103,6 +103,19 @@ internal static partial class DocumentFormatRows
                         loaded.ResultTypeName.Should().Be("OrderSummaryRow");
                         loaded.Fields.Should().ContainSingle();
                         loaded.Fields[0].SourceColumnId.Should().Be(amountColumn.Id);
+                        loaded.Includes.Should().HaveCount(2);
+                        loaded
+                            .Includes[0]
+                            .RelationshipId.Should()
+                            .Be(query.Includes[0].RelationshipId);
+                        loaded.Includes[0].End.Should().Be(QueryIncludeEnd.Parent);
+                        loaded
+                            .Includes[1]
+                            .RelationshipId.Should()
+                            .Be(query.Includes[1].RelationshipId);
+                        loaded.Includes[1].End.Should().Be(QueryIncludeEnd.Child);
+                        o.FileText.Should()
+                            .Contain("\"End\": \"Child\"", "辿る端は列挙の名前で書く");
                     },
                 }
             ),
@@ -252,6 +265,11 @@ internal static partial class DocumentFormatRows
                     Type = "decimal(12,2)",
                     SourceColumnId = amountColumn.Id,
                 },
+            },
+            Includes =
+            {
+                new QueryInclude { RelationshipId = Guid.NewGuid(), End = QueryIncludeEnd.Parent },
+                new QueryInclude { RelationshipId = Guid.NewGuid(), End = QueryIncludeEnd.Child },
             },
         };
 

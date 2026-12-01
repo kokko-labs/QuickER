@@ -680,8 +680,8 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 
 ### `table:EditModelScenarios`
 
-- 名前：生成した EditModel・Mapper の決まった形のシナリオ（書式・空欄・範囲の削除・Removed・Mapper の null・兄弟・DB のエラー・入力のエラーの枠）
-- テストのソース：`tests/QuickER.Tests/GeneratedFixture/EditModelScenarios.BinaryVoFixture.cs`・`tests/QuickER.Tests/GeneratedFixture/EditModelScenarioRows.GeneratedFixture.cs`・`tests/QuickER.Tests/GeneratedFixture/EditModelScenarioRows.InMemoryFixture.cs`・`tests/QuickER.Tests/GeneratedFixture/EditModelScenarioRows.QueryFixture.cs`・`tests/QuickER.Tests/GeneratedFixture/EditModelScenarios.GeneratedFixture.cs`・`tests/QuickER.Tests/GeneratedFixture/EditModelScenarios.InMemoryFixture.cs`・`tests/QuickER.Tests/GeneratedFixture/EditModelScenarios.QueryFixture.cs`
+- 名前：生成した EditModel・Mapper の決まった形のシナリオ（書式・空欄・範囲の削除・Removed・Mapper の null・兄弟・DB のエラー・入力のエラーの枠・親参照の読み込み）
+- テストのソース：`tests/QuickER.Tests/GeneratedFixture/EditModelScenarios.BinaryVoFixture.cs`・`tests/QuickER.Tests/GeneratedFixture/EditModelScenarioRows.GeneratedFixture.cs`・`tests/QuickER.Tests/GeneratedFixture/EditModelScenarioRows.InMemoryFixture.cs`・`tests/QuickER.Tests/GeneratedFixture/EditModelScenarioRows.QueryFixture.cs`・`tests/QuickER.Tests/GeneratedFixture/EditModelScenarioRows.QueryFixture.Parents.cs`・`tests/QuickER.Tests/GeneratedFixture/EditModelScenarios.GeneratedFixture.cs`・`tests/QuickER.Tests/GeneratedFixture/EditModelScenarios.InMemoryFixture.cs`・`tests/QuickER.Tests/GeneratedFixture/EditModelScenarios.QueryFixture.cs`
 - 範囲：`src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_03_EditModelsAndMappers.scriban`・`src/QuickER.Runtime`
 
 ### `table:ValueObjectScenarios`

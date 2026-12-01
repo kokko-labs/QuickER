@@ -681,6 +681,36 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Query_IncludeUnsupportedShape {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_IncludeUnsupportedShape", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Query_IncludeUnknownRelationship {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_IncludeUnknownRelationship", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Query_IncludeNotNavigable {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_IncludeNotNavigable", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Query_IncludeEndMismatch {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_IncludeEndMismatch", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Query_IncludeDuplicate {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_IncludeDuplicate", resourceCulture);
+            }
+        }
+
         public static string CodeGen_Query_ConditionOrderedOperatorUnsupported {
             get {
                 return ResourceManager.GetString("CodeGen_Query_ConditionOrderedOperatorUnsupported", resourceCulture);

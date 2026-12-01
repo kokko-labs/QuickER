@@ -19,7 +19,8 @@ namespace QuickER.Tests.Mcp.Tools;
 /// <item><c>rel {親}->{子} {種別} name={制約名|-} del={削除時} upd={更新時} pairs=(親の列>子の列,…)</c></item>
 /// <item><c>query {表}.{名前} {戻りの形}</c>（クエリの対象の表が引けなければ <c>?</c>）</item>
 /// <item><c>qdef {表}.{名前} {戻りの形} id={Id} impl=… scalar=… result=… cond={"…"|-} params=(名前:{型|-|""}[]@列,…) order=(@列 desc,…)
-/// paging=… fields=(名前:型@列,…) sql=(方言="…",…) desc="…"</c>（クエリの定義。列の参照は <c>@列名</c>・
+/// paging=… fields=(名前:型@列,…) sql=(方言="…",…) desc="…"[ include=(親->子:端,…)]</c>（クエリの定義。列の参照は <c>@列名</c>・
+/// Include はあるときだけ末尾に足し、リレーションを親と子の表名で・図に無いリレーションは <c>?</c> で書く・
 /// 引けない列は <c>@?</c>・改行は <c>\n</c>。<c>query</c> の行のあとに同じ並びで並ぶ）</item>
 /// </list>
 /// <para>名前が空・null のものは <c>-</c>（GUI は一意制約の未設定名を空文字で、MCP は null で持つので同じ写しにそろえる）。</para>
@@ -120,6 +121,12 @@ internal static class ToolSchemaProjection
             var sql = query
                 .Sql.OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .Select(pair => $"{pair.Key}=\"{Escape(pair.Value)}\"");
+            var includes = query.Includes.Select(include =>
+                schema.Relationships.FirstOrDefault(r => r.Id == include.RelationshipId)
+                    is { } related
+                    ? $"{entities.GetValueOrDefault(related.SourceEntityId)?.TableName ?? "?"}->{entities.GetValueOrDefault(related.TargetEntityId)?.TableName ?? "?"}:{include.End}"
+                    : $"?:{include.End}"
+            );
             lines.Add(
                 $"qdef {table}.{query.Name} {query.Returns} id={query.Id:N} impl={query.Implementation}"
                     + $" scalar={OrDash(query.ScalarType)} result={OrDash(query.ResultTypeName)}"
@@ -127,6 +134,11 @@ internal static class ToolSchemaProjection
                     + $" order=({string.Join(",", orderBy)}) paging={query.HasPaging}"
                     + $" fields=({string.Join(",", fields)}) sql=({string.Join(",", sql)})"
                     + $" desc=\"{Escape(query.Description)}\""
+                    + (
+                        query.Includes.Count == 0
+                            ? string.Empty
+                            : $" include=({string.Join(",", includes)})"
+                    )
             );
         }
 

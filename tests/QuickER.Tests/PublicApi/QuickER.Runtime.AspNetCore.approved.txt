@@ -46,6 +46,7 @@ public static class QuickER.Runtime.AspNetCore.RemoteServerEngine
     public static QuickER.Runtime.ConcurrencyMode ValidatedMode(QuickER.Runtime.ConcurrencyMode mode)
     public static System.Collections.Generic.List<QuickER.Runtime.RemoteEntityRef> CollectSkipped<TEntity>(System.Collections.Generic.IEnumerable<TEntity> entities, bool cascade)
     public static System.Threading.Tasks.Task ExecuteAsync(Microsoft.AspNetCore.Http.HttpContext context, System.Func<System.Threading.Tasks.Task<object>> handler)
+    public static System.Threading.Tasks.Task ExecuteAsync(Microsoft.AspNetCore.Http.HttpContext context, System.Func<System.Threading.Tasks.Task<object>> handler, System.Text.Json.JsonSerializerOptions resultOptions)
     public static System.Threading.Tasks.Task ExecuteDeleteAsync(Microsoft.AspNetCore.Http.HttpContext context, System.Func<System.Threading.Tasks.Task<bool>> deleteToNull)
     public static System.Threading.Tasks.Task ExecuteDownloadAsync(Microsoft.AspNetCore.Http.HttpContext context, System.Func<System.IO.Stream, System.Threading.Tasks.Task<bool>> read)
     public static System.Threading.Tasks.Task ExecuteUploadAsync(Microsoft.AspNetCore.Http.HttpContext context, System.Func<System.IO.Stream, long, System.Threading.Tasks.Task<bool>> write)

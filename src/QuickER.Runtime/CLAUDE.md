@@ -129,7 +129,15 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 
 - バイナリ列のロードは防御的コピーにする。`byte[]` は `(byte[]?)entity.X?.Clone()`、VO 列は `entity.X?.CopyValue()`（`ValueObjectBinaryBase.CopyValue()` が写した配列で同値の VO を作る。VO クラス名を書かないので、分割生成の Mapper が値オブジェクト名前空間へ依存しない）。確定値の直接代入にしたので、Entity と配列を共有しないようにする。
 - 日付のみ（canonical トークン `date`）の列は `ToString("d")` で表示する（既定の `ToString()` が付ける "0:00:00" を出さない。VO 列は `X?.Value.ToString("d")`。入力側は無変更）。
-- EditModel の親参照ナビは NULL 許容で初期化子なしにする（生成コードが一度も代入しないので `= null!` の「初期化済みのふり」をしない）。カスケード親の実体は `ParentModel`。
+- EditModel の親参照ナビは NULL 許容で初期化子なしにする（親を読んだ実体のときだけ Mapper が代入する。読んでいなければ null のままなので `= null!` の「初期化済みのふり」をしない）。カスケード親の実体は `ParentModel`。
+
+### 親参照の EditModel
+
+- Mapper の `CompleteLoad` は、実体が親参照を持つとき（Include で読んだとき）だけ `LoadParentEditModel` で親の EditModel を作って代入する。1 回の読み込みの中で、親のキー（関係の親側の列＝`principal_property_name`。`byte[]` は内容で比べる）が同じ親は 1 つの EditModel を共有する。
+  - 共有の表は **呼び出しの引数の `EditModelLoadContext` だけが持つ**（`[ThreadStatic]`・静的な場所に置かない）。引数なしの `CreateEditModel`・`CreateEditModels`・`ApplyToEditModel` は呼び出しごとに新しい表を作り、context を受ける多重定義は呼び出し側の表を使う。子の一覧の `CreateEditModels` と入れ子の親へ同じ context を渡す。静的に置くと、例外で終わった読み込みの表が次の読み込みへ残り、別々の読み込みが同じ親の EditModel を共有する。
+  - 親は自分の読み込みの前に表へ登録する（親から子へ戻るグラフをそこで止める）。
+  - 親の EditModel は表示用で、子の `ApplyToEntity` は実体の親参照に触らない（親の編集は親の Repository でだけ保存する）。子の `HasChanges` に親の編集は数えない。
+- ガード：`table:EditModelScenarios` の em-parent の行（`parent-shared-within-one-load`・`parent-shared-by-key-across-instances`・`parent-not-loaded-is-null`・`parent-separate-loads-are-not-shared`・`parent-nested-load-shares-each-level`・`parent-shared-with-explicit-context`・`parent-exception-leaves-nothing`・`parent-child-save-does-not-write-parent`）・`CodegenCaseTests` の行 `code-navigation-entity-editmodel-mapper-graph`（`CompleteLoad` の署名と、子の一覧・親へ context を渡す呼び出し）。mutation 実証済み（表を引かない・表を呼び出しをまたいで静的に共有する、の各回で赤）。
 
 ## rowversion による楽観排他
 
