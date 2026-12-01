@@ -397,7 +397,7 @@ internal static class PostSyncDifferenceItems
     }
 
     /// <summary>
-    /// この方言で、選んだ主キーの変更が新しい主キーと同じ列集合の live の一意制約を暗黙に外すか（主キーと同じ列集合の一意制約を持てない
+    /// この方言で、選んだ主キーの変更が新しい主キーと同じ列の並びの live の一意制約を暗黙に外すか（主キーと同じ並びの一意制約を持てない
     /// 逐次 DDL の方言＝Oracle。再構築の方言は合成がその一意制約を省く）
     /// </summary>
     /// <param name="capabilities">方言の宣言</param>
@@ -408,8 +408,9 @@ internal static class PostSyncDifferenceItems
         && !capabilities.SupportsUniqueConstraintOnPrimaryKey;
 
     /// <summary>
-    /// この表の、この列集合の live の一意制約を、選んだ主キーの変更の新しい主キーが置き換えるか（新しい主キーと同じ列集合。
-    /// <see cref="ReplacesUniqueConstraintsWithPrimaryKey"/> の方言でだけ意味を持つ）
+    /// この表の、この列の並びの live の一意制約を、選んだ主キーの変更の新しい主キーが置き換えるか（新しい主キーと同じ列の並び。
+    /// <see cref="ReplacesUniqueConstraintsWithPrimaryKey"/> の方言でだけ意味を持つ。並びの違う一意制約は主キーと並んで持てるので
+    /// 置き換えない）
     /// </summary>
     /// <param name="postSync">選んだ項目の同期後の事実（主キーの変更はどの時点の並びから求めても同じ）</param>
     /// <param name="table">正規化した表名</param>
@@ -426,7 +427,7 @@ internal static class PostSyncDifferenceItems
     ) =>
         postSync.PrimaryKeyChanges.TryGetValue(table, out var newKey)
         && newKey.Count > 0
-        && PlanFacts.IsSameColumnSet(columns, newKey);
+        && UniqueConstraintNaming.IsSameColumnList(columns, newKey);
 
     /// <summary>live の外部キーを外す暗黙の DropForeignKey 項目を作る（差分計算の FK 差分と同じフィールド規則）</summary>
     private static SchemaDiffItem BuildImplicitForeignKeyDrop(

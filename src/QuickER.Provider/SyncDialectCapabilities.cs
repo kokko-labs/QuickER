@@ -329,11 +329,14 @@ public sealed partial record SyncDialectCapabilities
     /// </remarks>
     public required ComputedColumnInPrimaryKey ComputedColumnInPrimaryKey { get; init; }
 
-    /// <summary>主キーと同じ列集合の一意制約を作れるか（SQLite と Oracle は作れない）。</summary>
+    /// <summary>主キーと同じ列を同じ並びで持つ一意制約を作れるか（SQLite と Oracle は作れない）。</summary>
     /// <remarks>
-    /// SQLite は主キーと同じ列集合の <c>UNIQUE</c> を冗長として索引を作らず、取り込んでも現れない（差分が永久に消えない）。
-    /// Oracle は ORA-02261 で断る。<c>false</c> の方言では、図の主キーと同じ列集合の一意制約の追加を、
+    /// SQLite は主キーと同じ並びの <c>UNIQUE</c> を主キーの索引にまとめ、取り込んでも現れない（差分が永久に消えない）。
+    /// Oracle は ORA-02261 で断る。<c>false</c> の方言では、図の主キーと同じ並びの一意制約の追加を、
     /// 選択できない案内項目にする（<see cref="SchemaDiffService"/>）。主キーが一意性を保証するので、失うものは無い。
+    /// 並び（主キーの実効順と一意制約の宣言順）の違う一意制約は、5 方言とも主キーと別の制約・索引として持つ
+    /// （Oracle 23 のコンテナ・SQLite 3.49 の実ファイルで確認）ので、この値に依らず作る。比べ方は
+    /// <see cref="UniqueConstraintNaming.IsSameColumnList"/>。
     /// </remarks>
     public required bool SupportsUniqueConstraintOnPrimaryKey { get; init; }
 

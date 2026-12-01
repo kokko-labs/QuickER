@@ -15,8 +15,10 @@ namespace QuickER.Tests.TestSupport.Guards;
 /// 中の）<c>BeforeRounds</c>・<c>EachRound</c> の読み。
 /// </para>
 /// <para>
-/// 許す場所：規則への参照は、規則の表（<c>SelectionRules</c> のフィールド <c>BeforeRounds</c>・<c>EachRound</c>）の初期化子と、名前が
-/// <c>Exclude</c> で始まるメソッドの中。規則の表への参照は、周（<c>ExcludeUntilStable</c>）の中だけ。許す場所の外の参照を
+/// 許す場所：規則への参照は、規則の表（<c>SelectionRules</c> のフィールド <c>BeforeRounds</c>・<c>EachRound</c>・<c>EachRoundExceptLiveDependents</c>）の初期化子と、名前が
+/// <c>Exclude</c> で始まるメソッドの中。規則の表への参照は、周（<c>ExcludeUntilStable</c>）の中と、ビューの規則を除いた表
+/// （<c>EachRoundExceptLiveDependents</c>）を読む先回りの並びの関数（<c>RebuiltTablesAfterMonotoneRules</c>）の中と、ビューの規則を除いた表の
+/// 初期化子が周ごとの規則の表（<c>EachRound</c>）を読む所だけ。許す場所の外の参照を
 /// 「含むメソッドかフィールド: 名前」で返す（メソッドにもフィールドにも入らない参照は <c>(member outside a method)</c>）。
 /// </para>
 /// <para>
@@ -31,10 +33,17 @@ internal static class SyncExclusionCalls
     private const string Prefix = "Exclude";
     private const string Loop = "ExcludeUntilStable";
 
+    /// <summary>ビューの規則を除いた周の規則の表（表の隣の 1 か所。初期化子だけが周ごとの規則の表を読み、ビューの規則を名指せる）</summary>
+    private const string MonotoneRounds = "EachRoundExceptLiveDependents";
+
+    /// <summary>ビューの規則を除いた周の規則の表を読む先回りの並びの関数（周のほかに規則の表を読める唯一の所）</summary>
+    private const string Projection = "RebuiltTablesAfterMonotoneRules";
+
     private static readonly HashSet<string> RuleTables = new(StringComparer.Ordinal)
     {
         "BeforeRounds",
         "EachRound",
+        MonotoneRounds,
     };
 
     /// <summary>節が、許す場所の外にある規則か規則の表への参照なら「含むメソッドかフィールド: 名前」</summary>
@@ -43,7 +52,18 @@ internal static class SyncExclusionCalls
         if (TableReference(node) is { } table)
         {
             var reader = ContainingMethod(node);
-            return reader == Loop ? null : $"{reader ?? OutsideMethod}: {table}";
+
+            // 周はどの表も読める。先回りの並びの関数はビューの規則を除いた表だけを、その表の初期化子は周ごとの規則の表だけを読める
+            if (
+                reader == Loop
+                || reader == Projection && table == MonotoneRounds
+                || reader is null && table == "EachRound" && IsInitializerOf(node, MonotoneRounds)
+            )
+            {
+                return null;
+            }
+
+            return $"{reader ?? OutsideMethod}: {table}";
         }
 
         if (ExclusionReference(node) is not { } callee)
@@ -142,6 +162,15 @@ internal static class SyncExclusionCalls
             AliasQualifiedNameSyntax qualified => qualified.Name.Identifier.ValueText == Rules,
             _ => false,
         };
+
+    /// <summary>節が、クラス <c>SelectionRules</c> のフィールド <paramref name="field"/> の初期化子の中にあるか</summary>
+    private static bool IsInitializerOf(SyntaxNode node, string field) =>
+        node.Ancestors()
+            .OfType<VariableDeclaratorSyntax>()
+            .FirstOrDefault(v => v.Parent?.Parent is FieldDeclarationSyntax)
+            is { } declarator
+        && declarator.Identifier.ValueText == field
+        && OwnerOf(declarator) == Rules;
 
     /// <summary>節を含むクラスの名前</summary>
     private static string? OwnerOf(SyntaxNode node) =>

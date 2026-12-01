@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 internal static partial class SyncPlanExpectationRows
 {
     /// <summary>SQLite の実 DB の段の行の数の下限（行を足したら・消したら合わせる）</summary>
-    private const int RealSqliteRowCount = 114;
+    private const int RealSqliteRowCount = 117;
 
     /// <summary>実 DB の段：SQLite の同期（テーブル再構築・外部キー・主キー・一意制約・ビュー）</summary>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> RealSqliteRows() =>
@@ -194,6 +194,130 @@ internal static partial class SyncPlanExpectationRows
                         );
                         e.Excluded.Exact("AlterPrimaryKey kc*");
                         e.After.Contains("col kc.x *");
+                    })
+            )
+            .Tagged(ProtectedTableDependentTag());
+
+        // 周をまたぐ取り下げ：守る表 t の主キーの変更を前提にする kc からの外部キーの追加が、kc を作り直す唯一の理由。t の主キーの変更は、
+        // 1 周目でビューの規則より後ろの ExcludeRebuildsLosingImportDiscardedContent（取込が捨てた外部キー FK_t_zz のある t を作り直さない）が
+        // 外し、外部キーの追加は 2 周目に ExcludeItemsRequiringUnselected（前提の欠け）が外す。ビューの規則が作り直す表を今の並びで決めると、
+        // 1 周目に kc を作り直しの形で試して列 x の追加を外し、2 周目に外部キーが外れても列 x の追加が戻らない（最終の計画は kc を作り直さない）。作り直す表は先回りの並び（ほかの規則を何も
+        // 外れなくなるまで当てた並び）で決める（src/QuickER.Provider/CLAUDE.md「除外の周」）
+        yield return Row(
+                "realdb-protected-pk-change-prerequisite-fk-add-column-is-not-judged-as-rebuilt",
+                "[Integration] SQLite 同期: 守る表の主キーの変更（外す）を前提にする外部キーと一緒に列を足す同期は、作り直しの形で試さず列を足す",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s =>
+            {
+                s["kc"].Columns.Add(ExpectationSchema.Nullable("x", "TEXT"));
+                s.Col("t", "a").IsPrimaryKey = false;
+                s.Col("t", "b").IsPrimaryKey = true;
+                s.Fk("t", "kc", "fk_kc_t", ("b", "tb"));
+            })
+            .Select(RealScenarios.SelectAll)
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        string.Format(
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            collatedUpsertTable,
+                            ", \"tb\" INTEGER NULL"
+                        )
+                            + "CREATE TABLE \"t\" (\"a\" INTEGER NOT NULL, \"b\" INTEGER NOT NULL, \"zid\" INTEGER NULL, "
+                            + "CONSTRAINT \"PK_t\" PRIMARY KEY (\"a\"), "
+                            + "CONSTRAINT \"FK_t_zz\" FOREIGN KEY (\"zid\") REFERENCES \"zz\" (\"id\"));"
+                            + "INSERT INTO \"t\" VALUES (1, 10, NULL);"
+                    )
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.Warnings.Exact(
+                            "TableRebuildLosesImportDiscardedContent(t): FK_t_zz_0",
+                            "SelectedItemRequiresUnselectedItem(kc): fk_kc_t (PRIMARY KEY)"
+                        );
+                        e.Excluded.Exact("AlterPrimaryKey t", "AddForeignKey kc.tb fk=fk_kc_t");
+                        e.After.Contains("col kc.x *");
+                    })
+            )
+            .Tagged(ProtectedTableDependentTag());
+
+        // 同じ形で、守る表を DB の外の照合順序の索引で作り直せない表にした行。t の主キーの変更も kc の外部キーの追加も、1 周目でビューの
+        // 規則より後ろの ExcludeRebuildsBlockedByExternalDefinition（作り直せない表。kc の外部キーは親の表 t の DB の外の照合順序の索引が理由）
+        // が外し、ExcludeItemsRequiringUnselected（前提の欠け）は何も外さない。ビューの規則が今の並びで決めると、1 周目に kc を作り直しに
+        // 数えて列 x の追加を外したまま残す（後ろの規則が外す作り直しの理由）
+        yield return Row(
+                "realdb-externally-blocked-pk-change-prerequisite-fk-add-column-is-not-judged-as-rebuilt",
+                "[Integration] SQLite 同期: DB の外の物で作り直せない表の主キーの変更（外す）を前提にする外部キーと一緒に列を足す同期は、作り直しの形で試さず列を足す",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s =>
+            {
+                s["kc"].Columns.Add(ExpectationSchema.Nullable("x", "TEXT"));
+                s.Col("t", "a").IsPrimaryKey = false;
+                s.Col("t", "b").IsPrimaryKey = true;
+                s.Fk("t", "kc", "fk_kc_t", ("b", "tb"));
+            })
+            .Select(RealScenarios.SelectAll)
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        string.Format(
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            collatedUpsertTable,
+                            ", \"tb\" INTEGER NULL"
+                        )
+                            + "CREATE TABLE \"t\" (\"a\" INTEGER NOT NULL, \"b\" INTEGER NOT NULL, \"memo\" TEXT NULL, "
+                            + "CONSTRAINT \"PK_t\" PRIMARY KEY (\"a\"));"
+                            + "INSERT INTO \"t\" VALUES (1, 10, 'm');"
+                    )
+                    .RawSetup(
+                        "CREATE INDEX \"xi_t_memo\" ON \"t\" (\"memo\" COLLATE "
+                            + SqliteSyncPlanFuzzDialect.TestCollation
+                            + ");"
+                    )
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.Warnings.Exact(
+                            "TableRebuildBlockedByExternalDefinition(t): INDEX xi_t_memo COLLATE *",
+                            "TableRebuildBlockedByExternalDefinition(kc): INDEX xi_t_memo ON t COLLATE *"
+                        );
+                        e.Excluded.Exact("AlterPrimaryKey t", "AddForeignKey kc.tb fk=fk_kc_t");
+                        e.After.Contains("col kc.x *");
+                    })
+            )
+            .Tagged(ProtectedTableDependentTag());
+
+        // 残る限界（受け入れ）：ビューの規則が外す列の追加の列への外部キーが、その表を作り直す唯一の理由のとき。列を足して外部キーも張ると
+        // 作り直しでトリガーが壊れるので両方は流せず、列の追加をトリガーで、外部キーを前提の欠けで名指しする（最終の計画は kc を作り直さないが、
+        // 列だけを流すか外部キーごと外すかは決められない）
+        yield return Row(
+                "realdb-fk-on-column-withdrawn-by-trigger-check-is-named-as-missing-column",
+                "[Integration] SQLite 同期: トリガーを壊す作り直しの唯一の理由が足す列への外部キーなら、列の追加をトリガーで、外部キーを前提の欠けで名指しして外す（受け入れた限界）",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s =>
+            {
+                s["kc"].Columns.Add(ExpectationSchema.Nullable("x", "INTEGER"));
+                s.Fk("kc_src", "kc", "fk_kc_src", ("id", "x"));
+            })
+            .Select(RealScenarios.SelectAll)
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        string.Format(
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            collatedUpsertTable,
+                            ""
+                        )
+                    )
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.Warnings.Exact(
+                            "TableChangeBreaksDependentTrigger(kc): kc_t",
+                            "SelectedItemRequiresUnselectedItem(kc): fk_kc_src (kc.x)"
+                        );
+                        e.Excluded.Exact("AddColumn kc.x", "AddForeignKey kc.x fk=fk_kc_src");
+                        e.Unchanged();
                     })
             )
             .Tagged(ProtectedTableDependentTag());

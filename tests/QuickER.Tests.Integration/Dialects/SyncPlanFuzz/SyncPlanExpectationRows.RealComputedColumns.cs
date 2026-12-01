@@ -22,7 +22,85 @@ internal static partial class SyncPlanExpectationRows
 {
     /// <summary>実 DB の段：計算列のある表の同期（方言をまたぐ行の数に足す）</summary>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> RealComputedColumnRows() =>
-        [.. ComputedPrimaryKeyRows(), .. ComputedSourceDropRows(), .. ComputedTypeChangeRows()];
+        [
+            .. ComputedPrimaryKeyRows(),
+            .. ComputedSourceDropRows(),
+            .. ComputedTypeChangeRows(),
+            NonDeterministicComputedKeyRow(),
+        ];
+
+    /// <summary>
+    /// SQL Server の NOT NULL の非決定的な式の計算列を主キーへ入れる主キーの変更：図は式を持たないので計画は外さず、DB が Msg 2729 で断って巻き戻る
+    /// （宣言 ComputedColumnInPrimaryKey は RefusedWhenNullable のまま＝受け入れた割り切り）
+    /// </summary>
+    /// <remarks>
+    /// 2026-12-01 の実測（SQL Server 2022・16.0.4255.1）：NOT NULL の計算列のうち、非永続の決定的で正確な式と永続の float は主キーへ入り、
+    /// 非永続の float は Msg 2799、非決定的な式（GETDATE・NEWID）は Msg 2729 で断られ、どれもトランザクションの中で巻き戻って元の主キーが残る。
+    /// 計算列への一意制約の追加も索引なので同じ断り方になる。
+    /// </remarks>
+    private static ExpectationRow NonDeterministicComputedKeyRow() =>
+        Row(
+                "realdb-pk-change-onto-non-deterministic-computed-column-rolls-back-sqlserver",
+                "[Integration] SQL Server 同期: NOT NULL の非決定的な式の計算列を主キーへ入れる主キーの変更は、計画が外さず、DB が断って巻き戻る",
+                DialectNames.SqlServer
+            )
+            .LiveWith(w =>
+            {
+                var type = X.IntType(w.Capability);
+                w.Live.Table(
+                    "pk_calc",
+                    S.Pk("id", type),
+                    S.Nullable("base", type),
+                    ComputedColumn("calc", type, nullable: false)
+                );
+            })
+            .TargetFromLive(s =>
+            {
+                s.Col("pk_calc", "calc").IsPrimaryKey = true;
+                s.PrimaryKeyOrder("pk_calc", "id", "calc");
+            })
+            .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterPrimaryKey))
+            .Expect(e => e.Excluded.Empty().Warnings.Empty())
+            .OnRealDatabase(r =>
+            {
+                r.Setup(
+                    "DROP TABLE [pk_calc];\n"
+                        + "CREATE TABLE [pk_calc] ([id] int NOT NULL, [base] int NULL, "
+                        + "[calc] AS (ISNULL(DATEPART(second, GETDATE()), 0)), CONSTRAINT [PK_pk_calc] PRIMARY KEY ([id]));\n"
+                        + X.Insert(DialectNames.SqlServer, "pk_calc", ["id", "base"], "1, 1"),
+                    DialectNames.SqlServer
+                );
+                r.ExpectsUnwarnedFailure(
+                    "モデルの外の物：計算列の式が非決定的で主キーの索引に入らない（図は式を持たず、宣言では判定できない）"
+                );
+                r.Expect(e =>
+                {
+                    e.Outcome.Exact("failed: *non-deterministic*");
+                    e.Unchanged();
+                });
+            })
+            .Tagged(NonDeterministicComputedKeyTag());
+
+    /// <summary>非決定的な式の計算列の主キーの行の札（SQL Server だけ）</summary>
+    private static RowTag NonDeterministicComputedKeyTag() =>
+        RowTag
+            .Ledger("m4-pb1")
+            .Except(
+                DialectNames.PostgreSql,
+                "生成列の式は決定的でなければならない（PostgreSQL は非決定的な式の生成列を作れない）。PostgreSQL 18 の仮想の生成列が主キーに入らない形は、テストのコンテナ（16）で作れないので台帳の m4-pb1 の Accepted に実測を書く"
+            )
+            .Except(
+                DialectNames.MySql,
+                "MySQL は計算列を入れる主キーの変更をどれも計画が外す（宣言 ComputedColumnInPrimaryKey が Refused）"
+            )
+            .Except(
+                DialectNames.Oracle,
+                "Oracle の仮想列の式は決定的でなければならず、非決定的な式の仮想列を作れない"
+            )
+            .Except(
+                DialectNames.Sqlite,
+                "SQLite は再構築が生成列を普通の列として作り直すので、式の性質で断られない"
+            );
 
     /// <summary>計算列の型の変更の行の、DB の計算列の形（NULL 許容 × 方言）</summary>
     private static IReadOnlyDictionary<

@@ -353,8 +353,10 @@ internal static partial class SourceRules
             // 追加が名指しなしに DB で断られた（列が残らない表の除外の後の同じ名前の一意制約・作り直しを外した表の主キーの変更を前提にする
             // 外部キー・型の食い違いで外した作り直しと同じ定義の外部キー）。警告だけの関数は Warn* で、周の後に置く。周は規則の表
             // （SelectionRules.BeforeRounds・EachRound）を回すので、規則への参照（呼び出しとメソッドグループ）を許すのは、表の初期化子と
-            // ほかの規則の中だけ。規則の表を読むのを許すのは周の中だけ（表を別の所から回すと、周の外で項目が外れる）。範囲は Provider の
-            // プロジェクトの全体。例外は無い
+            // ほかの規則の中だけ。規則の表を読むのを許すのは周の中だけ（表を別の所から回すと、周の外で項目が外れる）。例外は 1 つで、ビューの
+            // 規則を除いた表（SelectionRules.EachRoundExceptLiveDependents＝初期化子が EachRound を読みビューの規則を名指す）を、先回りの並びの
+            // 関数（PlanSelection.RebuiltTablesAfterMonotoneRules）だけが読む（写しの周で外した項目は捨て、ビューの規則が判定器へ渡す作り直す表を
+            // 決めるだけ）。範囲は Provider のプロジェクトの全体。例外の一覧は無い
             SourceRule.Forbid(
                 "sync-exclusions-inside-stable-loop",
                 "同期の計画の選んだ項目を外す規則（SelectionRules の Exclude*）は ExcludeUntilStable の周の中からだけ使う（規則への参照は規則の表と規則の中だけ・規則の表を読むのは周だけ）",
@@ -363,10 +365,11 @@ internal static partial class SourceRules
             ) with
             {
                 // 規則と規則の表への参照を見つけられること（許す場所の参照も数える。いまは規則の表の要素 9 つと、作り直さない表の規則 2 つから
-                // 本体 ExcludeRebuildsOfProtectedTables への呼び出し 2 つと、周が表を読む 2 か所＝13）
+                // 本体 ExcludeRebuildsOfProtectedTables への呼び出し 2 つと、周が表を読む 2 か所と、ビューの規則を除いた表の初期化子の 2 つ
+                // （EachRound の読みとビューの規則）と、先回りの並びの関数がその表を読む 1 か所＝16）
                 Floor = new(
                     GuardFinder.Nodes(SyncExclusionCalls.DescribeCandidate),
-                    13,
+                    16,
                     "選んだ項目を外す規則と規則の表への参照"
                 ),
             },

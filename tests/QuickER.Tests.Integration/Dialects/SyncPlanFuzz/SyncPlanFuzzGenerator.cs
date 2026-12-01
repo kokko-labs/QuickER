@@ -275,6 +275,15 @@ internal static class FuzzShape
     /// </summary>
     public const string OtherSchemaNamedConstraint = "other-schema-named-constraint";
 
+    /// <summary>DB の名前つきの一意制約の列の並びだけを目標の図で替え、名前を外す（一意制約の列の並びの水準）</summary>
+    public const string UniqueReorderUnnamed = "unique-reorder-unnamed";
+
+    /// <summary>DB の一意制約を残し、列の並びだけが違う名前つきの一意制約を足す（一意制約の列の並びの水準）</summary>
+    public const string ReorderedUniqueTwinAdd = "reordered-unique-twin-add";
+
+    /// <summary>主キーと列の並びだけが違う一意制約を足す（一意制約の列の並びの水準）</summary>
+    public const string UniqueReorderedFromPrimaryKey = "unique-reordered-from-pk";
+
     /// <summary>種の集合全体で必ず出ていなければならない形（方言が作れない形は除く＝<see cref="RequiredFor"/>）</summary>
     public static readonly IReadOnlyList<string> Required =
     [
@@ -354,6 +363,9 @@ internal static class FuzzShape
         PrimaryKeyOntoComputed,
         ComputedTypeChangeOntoKey,
         OtherSchemaNamedConstraint,
+        UniqueReorderUnnamed,
+        ReorderedUniqueTwinAdd,
+        UniqueReorderedFromPrimaryKey,
     ];
 
     /// <summary>
@@ -471,6 +483,10 @@ internal static class FuzzShape
                     // ありうる。実 DB は期待の行 realdb-name-collision-*-in-other-schema-sqlserver が受け持つ）。別のスキーマを持つ方言だけ
                     OtherSchemaNamedConstraint => !realDatabase
                         && (dialect.OtherSchema ?? dialect.NetOtherSchema) is not null,
+                    // 一意制約の列の並びは網でだけ求める（実 DB は期待の行 uq-order-* が 5 方言で受け持つ）
+                    UniqueReorderUnnamed
+                    or ReorderedUniqueTwinAdd
+                    or UniqueReorderedFromPrimaryKey => !realDatabase,
                     _ => true,
                 }
             )
@@ -716,6 +732,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
     Random? nullWidenedUniqueRng,
     Random? computedKeyRng,
     Random? otherSchemaConstraintRng,
+    Random? uniqueOrderRng,
     SyncPlanFuzzDialect dialect,
     bool realDatabase
 ) : ISyncPlanFuzzCase
@@ -757,6 +774,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
             levels ? new Random(NullWidenedUniqueSeed(seed)) : null,
             levels ? new Random(ComputedKeySeed(seed)) : null,
             levels ? new Random(OtherSchemaConstraintSeed(seed)) : null,
+            levels ? new Random(UniqueOrderSeed(seed)) : null,
             dialect,
             realDatabase
         );
@@ -941,6 +959,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
         AddExclusionChainLive(live);
         AddNullWidenedUniqueLive(live);
         AddOtherSchemaConstraintLive(live);
+        AddUniqueOrderLive(live);
         BuildInserts(live, dialect);
         AddComputedColumn(live);
 
@@ -1649,6 +1668,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
         ApplyNullWidenedUniqueLevel(entities, relationships, live);
         ApplyComputedKeyLevel(entities, relationships, live);
         ApplyOtherSchemaConstraintLevel(entities, relationships, live);
+        ApplyUniqueOrderLevel(entities, relationships, live);
         DeclareEmptyColumnChanges(entities, live);
         CheckDeclaredTargetShapes(entities, live);
     }

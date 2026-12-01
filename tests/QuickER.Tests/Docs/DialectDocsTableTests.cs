@@ -338,7 +338,7 @@ public sealed class DialectDocsTableTests
         ["Column order can be synced"] = c => c.ColumnReorder != ColumnReorderMode.None,
         ["A computed column's type change can be selected"] = c =>
             c.SupportsComputedColumnTypeChange,
-        ["A unique constraint on exactly the primary key's columns is kept"] = c =>
+        ["A unique constraint on the primary key's columns in the same order is kept"] = c =>
             c.SupportsUniqueConstraintOnPrimaryKey,
         [
             "`CREATE TABLE` drops a unique constraint on the same column list as the primary key or an earlier unique constraint"

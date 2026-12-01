@@ -44,7 +44,7 @@ internal static class DialectDdlReader
         (
             "unique-on-primary-key",
             Prefix(
-                "-- Note: this database cannot have a unique constraint on the primary key columns"
+                "-- Note: this database cannot have a unique constraint on the primary key columns in the same order"
             )
         ),
         (

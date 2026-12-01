@@ -28,6 +28,7 @@ internal sealed class SelectionState
     private PostSyncSchema? _postSync;
     private PostSyncSchema? _expandedPostSync;
     private RemainingLiveConstraints? _remainingConstraints;
+    private IReadOnlySet<string>? _projectedRebuiltTables;
 
     private SelectionState(IReadOnlyList<SchemaDiffItem> items, SelectionContext context)
     {
@@ -63,6 +64,24 @@ internal sealed class SelectionState
             _context.LiveSchema,
             _context.Capabilities
         );
+
+    /// <summary>
+    /// 先回りの並びの作り直す表の集合（<see cref="PlanSelection.RebuiltTablesAfterMonotoneRules"/>＝この並びにビューの規則を除いた周の規則を
+    /// 何も外れなくなるまで当てた並びの作り直す表）。ビューの規則だけが読む
+    /// </summary>
+    /// <exception cref="InvalidOperationException">live の図が無い（作り直す表は live の図からしか求められない）</exception>
+    public IReadOnlySet<string> ProjectedRebuiltTables =>
+        _projectedRebuiltTables ??= PlanSelection.RebuiltTablesAfterMonotoneRules(
+            Items,
+            _context,
+            _context.LiveSchema
+                ?? throw new InvalidOperationException(
+                    "The tables a sync rebuilds need the live schema."
+                )
+        );
+
+    /// <summary>先回りの並びの作り直す表の集合をもう求めていればそれ、求めていなければ <c>null</c>（求めない）</summary>
+    public IReadOnlySet<string>? ComputedProjectedRebuiltTables => _projectedRebuiltTables;
 
     /// <summary>同期後も残る DB の外部キー・一意制約（展開した並びから求める。作り直す制約は残る側に数えない）</summary>
     /// <exception cref="InvalidOperationException">live の図が無い（残る制約は live の図からしか求められない）</exception>

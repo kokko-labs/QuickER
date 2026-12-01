@@ -97,7 +97,7 @@ public static class TableConstraintLineBuilder
 
             if (
                 dropsDuplicates
-                && written.Any(w => w.SequenceEqual(unique.ColumnNames, SchemaNames.Comparer))
+                && written.Any(w => UniqueConstraintNaming.IsSameColumnList(w, unique.ColumnNames))
             )
             {
                 afterCreate.Add(

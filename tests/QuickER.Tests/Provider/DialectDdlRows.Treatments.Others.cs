@@ -412,7 +412,10 @@ internal static partial class DialectDdlRows
         row.ExpectAll(e => e.Lines("uq item UQ_item_code (code)*"))
             .Expect(
                 [Ss, Pg, My],
-                e => e.NoText("*cannot have a unique constraint on the primary key columns*")
+                e =>
+                    e.NoText(
+                        "*cannot have a unique constraint on the primary key columns in the same order*"
+                    )
             )
             .Expect([Ss, My], e => e.Lines("uq item UQ_item_id (id)*").NoLines("* alter"))
             .Expect(
@@ -430,11 +433,63 @@ internal static partial class DialectDdlRows
                 [Or, Sl],
                 e =>
                     e.Lines(
-                            "note unique-on-primary-key | -- Note: this database cannot have a unique constraint on the primary key columns, so UQ_item_id (id) is omitted;*"
+                            "note unique-on-primary-key | -- Note: this database cannot have a unique constraint on the primary key columns in the same order, so UQ_item_id (id) is omitted;*"
                         )
                         .NoLines("uq item UQ_item_id *")
                         .NoText("*UQ_item_id* UNIQUE*")
             );
+
+    /// <summary>
+    /// 主キーと並びの違う一意制約を持つ表 2 つ：pair は主キー (b, a) と UQ_pair_ab (a, b)、pair2 は主キー (a, b) と UQ_pair2_ba (b, a)
+    /// </summary>
+    /// <remarks>
+    /// 主キーの並びが名前の順と違う表と同じ表を両方置くのは、並べ替えた列集合の署名が片側の並びの署名と偶然一致して、主キーの側だけ・一意制約の
+    /// 側だけを列集合の比べへ戻しても赤にならない形を避けるため（pair は主キーの側、pair2 は一意制約の側を戻すと省かれる）。
+    /// </remarks>
+    private static Entity[] TrPairs() =>
+        [TrPair("pair", reversedKey: true), TrPair("pair2", reversedKey: false)];
+
+    /// <summary>列 a・b の表（<paramref name="reversedKey"/> なら主キー (b, a) と一意制約 (a, b)、偽なら主キー (a, b) と一意制約 (b, a)）</summary>
+    private static Entity TrPair(string table, bool reversedKey)
+    {
+        var entity = new Entity { TableName = table };
+
+        foreach (var name in new[] { "a", "b" })
+        {
+            entity.Columns.Add(
+                new Column
+                {
+                    Name = name,
+                    DataType = "INTEGER",
+                    IsPrimaryKey = true,
+                    IsNullable = false,
+                }
+            );
+        }
+
+        var a = entity.Columns[0].Id;
+        var b = entity.Columns[1].Id;
+        entity.PrimaryKeyColumnIds = reversedKey ? [b, a] : [a, b];
+        entity.UniqueConstraints.Add(
+            new UniqueConstraint
+            {
+                Name = reversedKey ? $"UQ_{table}_ab" : $"UQ_{table}_ba",
+                ColumnIds = reversedKey ? [a, b] : [b, a],
+            }
+        );
+
+        return entity;
+    }
+
+    /// <summary>主キーと並びの違う一意制約を、どの方言も表を作る文の中に出し、省いた注記を書かない</summary>
+    private static DialectDdlRow TrReorderedKeptExpect(this DialectDdlRow row) =>
+        row.ExpectAll(e =>
+            e.Lines("uq pair UQ_pair_ab (a, b)*", "uq pair2 UQ_pair2_ba (b, a)*")
+                .NoLines("* alter")
+                .NoText(
+                    "*cannot have a unique constraint on the primary key columns in the same order*"
+                )
+        );
 
     private static IEnumerable<DialectDdlRow> UniqueOnPrimaryKeyRows() =>
         [
@@ -486,6 +541,39 @@ internal static partial class DialectDdlRows
                     (Tm.None, [Ss, Pg, My]),
                     (Tm.OmitWithAnnotation, [Or, Sl])
                 ),
+            // 主キー (b, a) と並びの違う一意制約 (a, b) は、5 方言とも別の制約として持つので、どの方言も省かずに出す
+            DialectDdlRow
+                .Ddl(
+                    "ddl-unique-on-primary-key-columns-reordered-kept",
+                    "DDL: 主キーと並びだけが違う一意制約は、主キーと同じ列の一意制約を持てない方言でも省かずに出す",
+                    E.Unique,
+                    F.Order,
+                    _ => Diagram(TrPairs())
+                )
+                .TrReorderedKeptExpect(),
+            DialectDdlRow
+                .SyncItems(
+                    "sync-add-table-unique-on-primary-key-columns-reordered-kept",
+                    "同期: 表の追加は、主キーと並びだけが違う一意制約を、主キーと同じ列の一意制約を持てない方言でも省かずに出す",
+                    P.SyncAddTable,
+                    E.Unique,
+                    F.Order,
+                    _ => new DdlSyncItems(
+                        [
+                            .. TrPairs()
+                                .Select(entity => new SchemaDiffItem
+                                {
+                                    Kind = SchemaDiffKind.AddTable,
+                                    TableName = entity.TableName,
+                                    Entity = entity,
+                                    IsSelected = true,
+                                }),
+                        ],
+                        null,
+                        new SyncPlanContext()
+                    )
+                )
+                .TrReorderedKeptExpect(),
             DialectDdlRow
                 .SyncItems(
                     "sync-rebuild-unique-that-becomes-primary-key-omitted",
@@ -543,7 +631,7 @@ internal static partial class DialectDdlRows
                     Sl,
                     e =>
                         e.Lines(
-                                "note unique-on-primary-key | -- Note: this database cannot have a unique constraint on the primary key columns, so UQ_item_code (code) is omitted;*"
+                                "note unique-on-primary-key | -- Note: this database cannot have a unique constraint on the primary key columns in the same order, so UQ_item_code (code) is omitted;*"
                             )
                             .NoText("*UNIQUE (\"code\")*")
                 )

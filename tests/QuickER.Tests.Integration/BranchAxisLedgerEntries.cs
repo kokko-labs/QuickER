@@ -82,15 +82,6 @@ internal static class BranchAxisLedgerEntries
     /// <summary>後の修正の区切り：同期エンジンの直し残し</summary>
     public const string SyncEngineSlice = "区切り「同期エンジンの直し残し」";
 
-    /// <summary>後の修正の区切り：計算列を主キーへ入れる変更の、測っていない方言の版・計算列の形</summary>
-    public const string ComputedPrimaryKeySlice = "区切り「計算列の主キー」";
-
-    /// <summary>後の修正の区切り：Oracle が持てる列の並び違いの一意制約を、製品が列集合で同じとみなす所</summary>
-    public const string OracleUniqueOrderSlice = "区切り「Oracle の一意制約の並び」";
-
-    /// <summary>後の修正の区切り：除外の周の前の周の規則が外した項目のせいで、後の周の判定が取り下げたままになる所</summary>
-    public const string ExclusionRoundWithdrawalSlice = "区切り「除外の周の取り下げ」";
-
     /// <summary>後の修正の区切り：EF Core 版だけの空き（QuickER 版を先にする方針で、きっかけを待つ）</summary>
     public const string EfCoreTriggerSlice = "きっかけ待ち（EF Core だけの空き）";
 
@@ -6999,7 +6990,7 @@ internal static class BranchAxisLedgerEntries
                     "dialect-declaration",
                     Reads(
                         "SyncDialectCapabilities.SupportsUniqueConstraintOnPrimaryKey",
-                        "偽の方言（Oracle・SQLite）では主キーが同じ列集合の一意制約を置き換えて暗黙に外すので残る制約に数えず、真の方言（SQL Server・PostgreSQL・MySQL）は一意制約が残る（R9 が宣言を読む）",
+                        "偽の方言（Oracle・SQLite）では主キーが同じ列を同じ並びで持つ一意制約を置き換えて暗黙に外すので残る制約に数えず、真の方言（SQL Server・PostgreSQL・MySQL）は一意制約が残る（R9 が宣言を読む）。並びの違う一意制約は、5 方言とも主キーと別の制約として持つ（Oracle 23 のコンテナ・SQLite 3.49 の実ファイルで 2026-11-30 に確認）ので、宣言に依らず置き換えない（期待の行 uq-order-pk-change-onto-reordered-unique-keeps-unique）。外部キーを支えうるキー（PlanFacts.CanSupportForeignKey）は列集合のまま残す：Oracle の外部キーが主キー (a, b) と一意制約 (b, a) のどちらに付くかは測っておらず、列集合で比べると (b, a) の削除を支えうるものとして警告・前寄せする保守側に倒れる",
                         ExpectRow("realdb-create-table-unique-on-primary-key-columns-added-by-sync")
                     ),
                     Decl(
@@ -7064,19 +7055,32 @@ internal static class BranchAxisLedgerEntries
                                 "plan-name-collision-composite-unique-named-like-unique-replaced-by-composite-pk-pk-change-and-add"
                             )
                         ),
+                        // 列の並びだけが違う一意制約（主キーとも）は、5 方言とも別の制約として持つので、差分・残る一意制約・主キーが
+                        // 置き換える一意制約・表の作成が省く一意制約のどれも並びで比べる（実 DB の段は 5 方言）
+                        InWith(
+                            "unnamed-unique-twin",
+                            Expect("uq-order-unnamed-reordered-vs-live-is-alter"),
+                            Expect("uq-order-named-reordered-columns-is-alter"),
+                            Expect("uq-order-reordered-twin-add-while-live-stays"),
+                            Expect("uq-order-reordered-from-pk-is-created"),
+                            Expect("uq-order-reordered-from-staying-pk-is-not-excluded"),
+                            Expect("uq-order-pk-change-onto-reordered-unique-keeps-unique"),
+                            Expect(
+                                "uq-order-new-table-unique-reordered-from-pk-counts-for-name-collision"
+                            ),
+                            // 外部キーを支えうるキーは列集合のまま（並びで比べると、並び違いの一意制約の削除の名指しが消える）
+                            Expect("uq-order-drop-of-reordered-unique-under-fk-warns"),
+                            // 同期計画の生成器の一意制約の列の並びの水準（網で 5 方言・静的な規則 W4 と組む）
+                            Fuzz("unique-reorder-unnamed"),
+                            Fuzz("reordered-unique-twin-add"),
+                            Fuzz("unique-reordered-from-pk")
+                        ),
                     ],
                     [
                         Out(
                             "computed-key",
                             Accept(
-                                "主キーが置き換える一意制約の数え方は列集合だけで比べ、Oracle は仮想列を含む主キー・一意制約も受ける（実測の探り Q1・期待の行 plan-pk-change-onto-computed-column-nullable-virtual の Oracle はコミットする）"
-                            )
-                        ),
-                        Out(
-                            "unnamed-unique-twin",
-                            LevelReason.Pending(
-                                OracleUniqueOrderSlice,
-                                "Oracle は列の並びだけが違う一意制約 (a,b)・(b,a) も、主キー (a,b) と一意制約 (b,a) も両方持てる（2026-11-29・30 の実測）が、製品は列集合で比べる所が 3 つあり、並び違いを同じとみなす。(1) 主キーと同じ列集合の一意制約（SupportsUniqueConstraintOnPrimaryKey）を DDL で省き、差分の比較から外し（ExcludedAsPrimaryKey）、主キーを付け替える同期で暗黙に外す（InjectUniqueConstraintsReplacedByPrimaryKey）＝並び違いまで外しすぎる。(2) 残る一意制約の重なり（SelectionRules.ItemsRequiringUnselected の RemainingLiveUniquesOn）が、残る (a,b) を前提にして (b,a) の追加・作り直しを外して名指しする。(3) 差分の列集合の段が、名前の無い図の (b,a) を DB の (a,b) で満たされたとみなして追加を出さない＝図にある一意制約が DB に作られないまま「差分なし」になり、黙って食い違いが残る。どれも DB が断る失敗にはならない（作らない側の誤り）。直すと列集合の一意制約の比べ方の仕様が変わる"
+                                "主キーが置き換える一意制約の数え方は列の並びだけで比べ（列が計算列かを読まない）、Oracle は仮想列を含む主キー・一意制約も受ける（実測の探り Q1・期待の行 plan-pk-change-onto-computed-column-nullable-virtual の Oracle はコミットする）"
                             )
                         ),
                         Out("no-key", Accept("主キーの無い表は主キーが一意制約を置き換えない")),
@@ -7968,9 +7972,8 @@ internal static class BranchAxisLedgerEntries
                 [
                     new(
                         "postgresql",
-                        LevelReason.Pending(
-                            ComputedPrimaryKeySlice,
-                            "PostgreSQL 16 の STORED の生成列は主キーへ入れる変更を受け、主キーの付与が NULL 許容の生成列を NOT NULL にする（実測。宣言 ComputedColumnInPrimaryKey は Accepted で、計算列が NULL の行で断られる付与は巻き戻る＝期待の行 realdb-pk-change-onto-computed-column-with-null-row-rolls-back-where-transactional）。PostgreSQL 18 の仮想の生成列は主キーに入らない見込みだが未確認の推測（テストのコンテナは 16）。PostgreSQL はトランザクションの方言なので、断られても巻き戻るだけで制約は消えない。サポートする版の範囲を決めてから実測して宣言を見直す"
+                        Accept(
+                            "PostgreSQL 13〜17 の生成列は STORED だけで、主キーへ入れる変更を受け、主キーの付与が NULL 許容の生成列を NOT NULL にする（実測は 16。宣言 ComputedColumnInPrimaryKey は Accepted で、計算列が NULL の行で断られる付与は巻き戻る＝期待の行 realdb-pk-change-onto-computed-column-with-null-row-rolls-back-where-transactional）。PostgreSQL 18 の仮想の生成列（18 の既定）は、NOT NULL でも主キー・一意制約・索引に入らない（2026-12-01 の実測：PostgreSQL 18.7 で primary keys on virtual generated columns are not supported・unique constraints … are not supported。STORED は受ける）が、トランザクションの中で巻き戻り、元の主キーが残る。図は仮想と永続を見分けない（Column.IsComputed だけ）ので、Refused に倒すと 13〜17 と 18 の STORED の受ける変更まで外す。取込の attgenerated を図に保存しない事実として持って外す案は、きっかけを待つ（指揮の状態の後の区切りの候補）。テストのコンテナは 16 なので実 DB の行では照らせない"
                         ),
                         "SyncDialectCapabilities.ComputedColumnInPrimaryKey"
                     ),
@@ -7993,18 +7996,9 @@ internal static class BranchAxisLedgerEntries
                     "dialect-declaration",
                     Reads(
                         "SyncDialectCapabilities.ComputedColumnInPrimaryKey",
-                        "RefusedWhenNullable（SQL Server）は NULL 許容の計算列を入れる主キーの変更だけを外し（NOT NULL の計算列は受ける）、Refused（MySQL）はどの計算列も外し、Accepted（PostgreSQL・Oracle・SQLite）は外さない。図は仮想と永続を見分けないので、MySQL は DB が受ける STORED の生成列を含む変更も外す（受け入れた割り切り。根拠は docs/database.md「Primary key sync」）。判定役（静的な規則 R14 と期待の行の実 DB の段）は宣言を読まない",
+                        "RefusedWhenNullable（SQL Server）は NULL 許容の計算列を入れる主キーの変更だけを外し（NOT NULL の計算列は受ける）、Refused（MySQL）はどの計算列も外し、Accepted（PostgreSQL・Oracle・SQLite）は外さない。図は仮想と永続を見分けないので、MySQL は DB が受ける STORED の生成列を含む変更も外す（受け入れた割り切り。根拠は docs/database.md「Primary key sync」）。判定役（静的な規則 R14 と期待の行の実 DB の段）は宣言を読まない。RefusedWhenNullable は式の性質を見ない：2026-12-01 の実測（SQL Server 2022）で、NOT NULL の計算列のうち非永続の決定的で正確な式と永続の float は主キーへ入り、非永続の float は Msg 2799、非決定的な式は Msg 2729 で断られてトランザクションの中で巻き戻る。図は式も永続かも持たないので宣言では判定できず、受け入れた割り切りにする（期待の行 realdb-pk-change-onto-non-deterministic-computed-column-rolls-back-sqlserver。取込の is_persisted・IsDeterministic・IsPrecise を図に保存しない事実として持って外す案は、きっかけを待つ）",
                         ExpectRow("plan-pk-change-onto-computed-column-nullable-virtual")
-                    ) with
-                    {
-                        Pendings =
-                        [
-                            LevelReason.Pending(
-                                ComputedPrimaryKeySlice,
-                                "SQL Server は NOT NULL の計算列でも、非決定的な式の計算列と、永続化していない不正確な型（float など）の計算列を主キーへ入れられない見込みで、宣言の値 RefusedWhenNullable はこの性質を見ていない（NOT NULL の計算列を入れる変更を外さない）。図は計算列の式も永続かも持たないので、宣言では判定できない。未確認の推測で、SQL Server はトランザクションの方言なので、断られても巻き戻るだけで制約は消えない。実測してから宣言と図の持つ情報を見直す。計算列への一意制約の追加を読む腕が無いことは別の欠陥で、同じ項目の key-kind の unique の Pending が受け持つ"
-                            ),
-                        ],
-                    },
+                    ),
                     Decl(
                         "SyncDialectCapabilities.SupportsComputedColumnTypeChange",
                         "計算列の型の変更の宣言で、主キーへ入れる判定は読まない（主キーに入る計算列には NOT NULL 化の列の変更をどの方言でも足さない）"
@@ -8063,9 +8057,8 @@ internal static class BranchAxisLedgerEntries
                     [
                         Out(
                             "unique",
-                            LevelReason.Pending(
-                                ComputedPrimaryKeySlice,
-                                "規則 ExcludePrimaryKeyChangesOntoComputedColumns は主キーの変更だけを外し、計算列への一意制約の追加は読まない。計算列に一意制約（索引）を張れるかは計算列の式の性質で決まり（SQL Server は決定的で精度のある式だけ・MySQL の InnoDB は仮想列にも二次索引を張れる）、図は式を持たないので宣言でも判定できない。主キーへ入れる計算列の式の性質と同じ実測で決める。主キーの規則が読む宣言の値が粗いこと（NOT NULL の計算列でも主キーに入らない式の性質を見ない）は別の欠陥で、同じ項目の dialect-declaration の ComputedColumnInPrimaryKey の点検の Pending が受け持つ"
+                            Accept(
+                                "計算列への一意制約の追加は、主キーの規則（ExcludePrimaryKeyChangesOntoComputedColumns）が読まない。張れるかは式の性質で決まり（2026-12-01 の実測：SQL Server は非決定的な式で Msg 2729・永続化していない不正確な型で Msg 2799、PostgreSQL 18 は仮想の生成列で unique constraints on virtual generated columns are not supported）、図は式も仮想か永続かも持たないので宣言では判定できない。どちらもトランザクションの方言で、断られても巻き戻り制約は消えない（受け入れた割り切り。主キーの変更の同じ形は期待の行 realdb-pk-change-onto-non-deterministic-computed-column-rolls-back-sqlserver が照らす）。MySQL の InnoDB は仮想列にも二次索引を張れる"
                             )
                         ),
                         .. OutEach(
@@ -8222,21 +8215,25 @@ internal static class BranchAxisLedgerEntries
                     "dialect-declaration",
                     Decl(
                         "SyncDialectCapabilities.SupportsAlterColumn",
-                        "偽の SQLite だけが表を作り直し（TableRebuildDialects.Requires）、守る表の一覧を持つ。真の方言は作り直さず判定器も持たない。判定役（実 SQLite の期待の行）は宣言を読まない"
-                    ) with
-                    {
-                        Pendings =
-                        [
-                            LevelReason.Pending(
-                                ExclusionRoundWithdrawalSlice,
-                                "周をまたいで、ほかの規則が作り直しの理由になる項目を外す形は直していない（未再現）。例：守る表の規則が 1 周目で守る表の主キーの変更を外し、その変更を前提にする別の表の外部キー（その表を作り直す唯一の理由）を 2 周目の前提の欠けの規則が外すと、1 周目にビューの規則がその表を作り直しの形で試して取り下げた列の追加が戻らない。同じ周の中の規則の並び（前提の欠けの規則をビューの規則より前に置く）では直らず、取り下げを後の周で見直す周の形の変更が要る"
-                            ),
-                        ],
-                    }
+                        "偽の SQLite だけが表を作り直し（TableRebuildDialects.Requires）、守る表の一覧を持つ。真の方言は作り直さず判定器も持たない。判定役（実 SQLite の期待の行）は宣言を読まない。周をまたいで、ほかの規則が作り直しの理由になる項目を外す形（守る表の主キーの変更を同じ周の後ろの規則が外し、それを前提にする別の表の外部キーを次の周の前提の欠けが外す）は、ビューの規則が作り直す表を先回りの並び（ほかの規則を何も外れなくなるまで当てた並び＝PlanSelection.RebuiltTablesAfterMonotoneRules）で決めて直した（期待の行 realdb-protected-pk-change-prerequisite-fk-add-column-is-not-judged-as-rebuilt・realdb-externally-blocked-pk-change-prerequisite-fk-add-column-is-not-judged-as-rebuilt）。残る限界（受け入れ）：ビューの規則が外す列の追加の列への外部キーが、その表を作り直す唯一の理由のときは列の追加が戻らない。列を足して外部キーも張ると作り直しでトリガーが壊れるので両方は流せず、列の追加をトリガーで、外部キーを前提の欠けで名指しする今の説明が成り立つ（期待の行 realdb-fk-on-column-withdrawn-by-trigger-check-is-named-as-missing-column）"
+                    )
                 ),
                 AxisAnswer.Cross(
                     "step-origin",
-                    In("table-rebuild"),
+                    [
+                        InWith(
+                            "table-rebuild",
+                            Expect(
+                                "realdb-protected-pk-change-prerequisite-fk-add-column-is-not-judged-as-rebuilt"
+                            ),
+                            Expect(
+                                "realdb-externally-blocked-pk-change-prerequisite-fk-add-column-is-not-judged-as-rebuilt"
+                            ),
+                            Expect(
+                                "realdb-fk-on-column-withdrawn-by-trigger-check-is-named-as-missing-column"
+                            )
+                        ),
+                    ],
                     [
                         Out(
                             "selected",

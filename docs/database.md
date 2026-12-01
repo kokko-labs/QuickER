@@ -419,7 +419,7 @@ The following table summarizes how the dialects differ, and the subsections belo
 | --- | :-: | :-: | :-: | :-: | :-: |
 | Column order can be synced | — | — | ✅ (`MODIFY … AFTER`) | — | ✅ (rebuild) |
 | A computed column's type change can be selected | — | ✅ | ✅ | — | — |
-| A unique constraint on exactly the primary key's columns is kept | ✅ | ✅ | ✅ | — (left out with a note) | — (left out with a note) |
+| A unique constraint on the primary key's columns in the same order is kept | ✅ | ✅ | ✅ | — (left out with a note) | — (left out with a note) |
 | `CREATE TABLE` drops a unique constraint on the same column list as the primary key or an earlier unique constraint | — | ✅ (added with `ALTER TABLE` after the table) | — | — (ORA-02261) | ✅ (one index) |
 | A table name with a dot is a schema-qualified name | ✅ | ✅ | ✅ | ✅ | — (an attached database) |
 | A foreign key can reference a table in another schema | ✅ | ✅ | ✅ | ✅ | — (left out with a note) |
@@ -522,9 +522,11 @@ Recreating a foreign key or a unique constraint is a single diff item that combi
 Unique constraints are paired in two steps.
 
 1. First, each unique constraint you named in the diagram is paired with the database's constraint of the same name.
-   The same columns make no difference, and other columns make a recreate
-2. The remaining constraints are then paired by their set of columns, so a unique constraint without a name in the diagram matches a database constraint on the same columns whatever its name
+   The same columns in the same order make no difference, and other columns make a recreate
+2. The remaining constraints are then paired by their columns in order, so a unique constraint without a name in the diagram matches a database constraint on the same columns in the same order whatever its name
 
+Every dialect keeps unique constraints that differ only in column order as separate constraints, so the order is compared in both steps.
+When the order alone differs, the constraint becomes one recreate, which is not selected by default.
 Names generated for unnamed constraints are not used in the first step.
 A constraint without a name in the database (SQLite) is paired by its columns only.
 
@@ -551,12 +553,13 @@ The type change of a computed column in the database can be selected where the t
 A column that is computed only in the diagram (an ordinary column in the database) is compared as an ordinary column for both type and nullability, and those changes can be selected, because DDL creates a computed column as an ordinary column.
 PostgreSQL's `ALTER COLUMN ... TYPE` keeps the expression, and MySQL's `MODIFY` writes the expression and the `VIRTUAL` or `STORED` kind back from the live catalog.
 On the other dialects it is shown for information only, because the type cannot be changed without the expression (SQL Server rejects the change and a SQLite rebuild would drop the expression).
-Where the table at the top of this section shows that a unique constraint on exactly the primary key's columns is not kept, such a constraint is not compared and does not become a diff item.
-SQLite does not keep such a constraint, and Oracle rejects it; the primary key already guarantees uniqueness.
+Where the table at the top of this section shows that a unique constraint on the primary key's columns in the same order is not kept, such a constraint is not compared and does not become a diff item.
+SQLite merges such a constraint into the primary key's index, and Oracle rejects it; the primary key already guarantees uniqueness.
+A unique constraint on the same columns in a different order is a separate constraint on every dialect, so it is compared and created as usual.
 The DDL and the tables the sync creates leave that unique constraint out and add a comment saying so.
 PostgreSQL keeps such a constraint, and a second unique constraint on the same columns in the same order, only when it is added to an existing table, because `CREATE TABLE` drops it without an error.
 The DDL and the tables the sync creates on PostgreSQL therefore add it with `ALTER TABLE` right after `CREATE TABLE`.
-On Oracle, a sync that moves the primary key onto the columns of a unique constraint the database already has drops that unique constraint first, even when dropping it is not selected, because Oracle cannot keep both (ORA-02261); the confirmation names it, and the new primary key keeps the values unique.
+On Oracle, a sync that moves the primary key onto the columns of a unique constraint the database already has, in the same order, drops that unique constraint first, even when dropping it is not selected, because Oracle cannot keep both (ORA-02261); the confirmation names it, and the new primary key keeps the values unique.
 A foreign key that refers to that unique constraint is dropped and re-created on the new primary key.
 
 ### Safety by design
@@ -604,7 +607,7 @@ SQLite rebuilds tables and uses its own order.
 - A selected change that needs a change you did not select (a new table or column, or a primary key change) is left out of the script, and the confirmation names it together with what it needs.
   Dropping a column of the primary key needs the primary key change that removes the column.
   A foreign key you add or change needs the primary key change when it refers to the parent's new primary key, and that key is neither the primary key nor a unique constraint without the change.
-  A unique constraint you add or change needs the change of a unique constraint in the database when both have the same columns and you selected neither dropping nor changing the one in the database (for example, you move a named unique constraint to other columns, add an unnamed one on its old columns, and select only the addition).
+  A unique constraint you add or change needs the change of a unique constraint in the database when both have the same columns in the same order and you selected neither dropping nor changing the one in the database (for example, you move a named unique constraint to other columns, add an unnamed one on its old columns, and select only the addition).
   A foreign key or unique constraint you add, including a unique constraint of a table you add, needs dropping a foreign key or unique constraint in the database that keeps the same name, where the table in [Detected differences](#detected-differences) says such names are unique (for example, you move a named constraint to another table, or rename a table that keeps the names of its unique constraints, and select only the addition).
   Those names are unique only within a schema, so a constraint with the same name in another schema is not counted.
   A table name without a schema is in `dbo` on SQL Server and in `public` on PostgreSQL.
