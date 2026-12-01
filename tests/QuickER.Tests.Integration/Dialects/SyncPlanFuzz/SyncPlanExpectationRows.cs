@@ -364,6 +364,7 @@ internal static partial class SyncPlanExpectationRows
             .. DiffPrimaryKeyRows(),
             .. DiffForeignKeyRows(),
             .. DiffUniqueConstraintRows(),
+            .. UniqueColumnOrderRows(),
             .. DiffColumnOrderRows(),
             .. PlanSectionRows(),
             .. PlanRebuildRows(),

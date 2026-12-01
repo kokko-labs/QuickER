@@ -51,7 +51,7 @@ internal static partial class SelectionRules
                 .ResolveAll(add.Entity, add.UniqueConstraintNames, limit)
                 .Where(u =>
                     capabilities.SupportsUniqueConstraintOnPrimaryKey
-                    || !PlanFacts.IsSameColumnSet(primaryKey, u.ColumnNames)
+                    || !UniqueConstraintNaming.IsSameColumnList(primaryKey, u.ColumnNames)
                 )
                 .Select(u =>
                     (

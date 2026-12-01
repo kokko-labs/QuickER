@@ -79,14 +79,10 @@ internal sealed record UniqueConstraintId(string Table, string Name, string Colu
             SchemaNames.Key(table),
             key,
             key.Length == 0
-                ? ColumnListSignature(columnNames)
+                ? UniqueConstraintNaming.ColumnListSignature(columnNames)
                 : UniqueConstraintNaming.ColumnSetSignature(columnNames)
         );
     }
-
-    /// <summary>列の名前を畳み、宣言の並びのまま <see cref="SignatureText.Part"/> でつないだ署名</summary>
-    private static string ColumnListSignature(IEnumerable<string> columnNames) =>
-        string.Concat(columnNames.Select(SchemaNames.Key).Select(SignatureText.Part));
 }
 
 /// <summary>同期計画が外部キーを照合する識別（子の表・親の表・列ペアの並び・実効名・参照アクション）</summary>

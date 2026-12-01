@@ -96,11 +96,21 @@ internal static class SyncPlanCoverageRows
                         "respell type",
                     ]
                 ),
+                // 一意制約の列の並びの水準（13 本目の乱数の列 UniqueOrderSeed）で種 473 の Random（4 組）の形が変わったので、水準を
+                // 足した後の夜間の 1000 種の記録から選び直した（2026-12-01）。4 つの変更の種類を 1 つの種で出す種が無いので、元の
+                // 1 行を種 500 と種 200 の 2 行に分けた（extend pk と shrink pk を両方出す種 141 は、shrink pk が水準の部品の表 uo_t に
+                // 当たるので選ばない。水準の部品の表 uo_t を変更に含まない種を選ぶ＝後でその水準を変えても崩れにくい）
                 SeedRow(
                     DialectNames.SqlServer,
-                    473,
+                    500,
                     FuzzSelection.Random,
-                    ["drop fk", "extend pk", "reorder columns", "shrink pk"]
+                    ["reorder columns", "shrink pk"]
+                ),
+                SeedRow(
+                    DialectNames.SqlServer,
+                    200,
+                    FuzzSelection.Random,
+                    ["drop fk", "extend pk"]
                 ),
                 SeedRow(
                     DialectNames.SqlServer,
@@ -135,9 +145,12 @@ internal static class SyncPlanCoverageRows
                     ["drop unique", "shrink pk"]
                 ),
                 SeedRow(DialectNames.SqlServer, 113, FuzzSelection.Single, ["rename table case"]),
+                // 一意制約の列の並びの水準（13 本目の乱数の列 UniqueOrderSeed）で種 149 の形が変わった（reorder referenced pk を出さなく
+                // なった）ので、種 149 の 5 行を、水準を足した後の夜間の 1000 種の記録から、変更に水準の部品の表 uo_t を含まない種 186 に
+                // 選び直した（2026-12-01）
                 SeedRow(
                     DialectNames.SqlServer,
-                    149,
+                    186,
                     FuzzSelection.Single,
                     ["reorder referenced pk"]
                 ),
@@ -150,22 +163,23 @@ internal static class SyncPlanCoverageRows
                 SeedRow(DialectNames.SqlServer, 22, FuzzSelection.Random, ["replace pk"]),
                 SeedRow(DialectNames.SqlServer, 81, FuzzSelection.Random, ["reorder pk"]),
                 SeedRow(DialectNames.SqlServer, 81, FuzzSelection.Single, ["reorder pk"]),
-                SeedRow(DialectNames.SqlServer, 149, FuzzSelection.All, ["reorder referenced pk"]),
+                // 種 186 の残りの 4 行（種 149 から選び直した。2026-12-01・上の Single の注を参照）
+                SeedRow(DialectNames.SqlServer, 186, FuzzSelection.All, ["reorder referenced pk"]),
                 SeedRow(
                     DialectNames.SqlServer,
-                    149,
+                    186,
                     FuzzSelection.Default,
                     ["reorder referenced pk"]
                 ),
                 SeedRow(
                     DialectNames.SqlServer,
-                    149,
+                    186,
                     FuzzSelection.Random,
                     ["reorder referenced pk"]
                 ),
                 SeedRow(
                     DialectNames.SqlServer,
-                    149,
+                    186,
                     FuzzSelection.ByKinds,
                     ["reorder referenced pk"]
                 ),
@@ -264,10 +278,13 @@ internal static class SyncPlanCoverageRows
                     FuzzSelection.Default,
                     ["alter type duplicated unique", "drop one of duplicated uniques"]
                 ),
-                SeedRow(DialectNames.MySql, 38, FuzzSelection.Default, ["shrink pk"]),
+                // 一意制約の列の並びの水準（13 本目の乱数の列 UniqueOrderSeed）で種 38 の形が変わった（shrink pk・rename table case を
+                // 出さなくなった）ので、種 38 の 3 行（この Default・Single と下の Random）を、水準を足した後の夜間の 600 種の記録から、
+                // 2 つの変更の種類を両方持ち（600 種で種 327 だけ）、変更に水準の部品の表 uo_t を含まない種 327 に選び直した（2026-12-01）
+                SeedRow(DialectNames.MySql, 327, FuzzSelection.Default, ["shrink pk"]),
                 SeedRow(
                     DialectNames.MySql,
-                    38,
+                    327,
                     FuzzSelection.Single,
                     ["rename table case", "shrink pk"]
                 ),
@@ -290,7 +307,13 @@ internal static class SyncPlanCoverageRows
                     ["reorder pk", "replace pk"]
                 ),
                 SeedRow(DialectNames.MySql, 544, FuzzSelection.Default, ["replace pk"]),
-                SeedRow(DialectNames.MySql, 153, FuzzSelection.Default, ["respell type"]),
+                // 一意制約の列の並びの水準（13 本目の乱数の列 UniqueOrderSeed）で種 153 の形が変わった（respell type を出さなくなった）
+                // ので、水準を足した後の夜間の 600 種の記録から、変更に水準の部品の表 uo_t を含まない種 176 に選び直した（2026-12-01）
+                SeedRow(DialectNames.MySql, 176, FuzzSelection.Default, ["respell type"]),
+                // 同じ水準で普段の種のケースが変わり、普段の 150 種から欠けた 1 組（Default × reorder referenced pk）を埋める
+                // （2026-12-01・全件では崩れた網羅の行の赤が先に投げて、網羅しない組の照合まで届かず隠れていた）。同じ 600 種の記録から、
+                // 変更に水準の部品の表 uo_t を含まない種 200（普段の 150 種の外）を選んだ
+                SeedRow(DialectNames.MySql, 200, FuzzSelection.Default, ["reorder referenced pk"]),
                 SeedRow(DialectNames.MySql, 5, FuzzSelection.Random, ["drop tables"]),
                 // 生成器に後から足した水準（別の乱数の列）で普段の種のケースが変わり、普段の 150 種から欠けた 1 組を埋める（2026-11-09・
                 // 水準を足した後の普段の種の記録から、変更の種類を持つ種 16 を選んだ）
@@ -303,8 +326,9 @@ internal static class SyncPlanCoverageRows
                 SeedRow(DialectNames.MySql, 98, FuzzSelection.Random, ["computed nullable"]),
                 SeedRow(DialectNames.MySql, 156, FuzzSelection.All, ["replace pk"]),
                 // 行の水準（4 本目の乱数の列）で普段の種のケースが変わり、普段の 150 種から欠けた 1 組を埋める（変更の種類を持つ
-                // 既存の種の行の種 38 を、選び方だけ変えて使う）
-                SeedRow(DialectNames.MySql, 38, FuzzSelection.Random, ["shrink pk"]),
+                // 既存の種の行の種 38 を、選び方だけ変えて使う。2026-12-01 に種 38 の形が変わったので、上の Default・Single と同じく
+                // 種 327 に選び直した）
+                SeedRow(DialectNames.MySql, 327, FuzzSelection.Random, ["shrink pk"]),
                 // 制約の形の水準（6 本目の乱数の列）で普段の種のケースが変わり、普段の 150 種から欠けた 2 組を埋める（2026-11-11・水準を
                 // 足した後の夜間の 1500 種の記録から、変更の種類を両方持つ種 196 を選んだ）
                 SeedRow(
@@ -346,6 +370,10 @@ internal static class SyncPlanCoverageRows
                     FuzzSelection.Single,
                     ["computed nullable", "shrink pk"]
                 ),
+                // 一意制約の列の並びの水準（13 本目の乱数の列 UniqueOrderSeed）で普段の種のケースが変わり、普段の 100 種から欠けた
+                // 1 組（ByKinds × shrink pk）を埋める（2026-12-01・水準を足した後の夜間の 600 種の記録から、変更の種類を持ち、変更に
+                // 水準の部品の表 uo_t を含まない種 107 を、選び方だけ変えて使う）
+                SeedRow(DialectNames.PostgreSql, 107, FuzzSelection.ByKinds, ["shrink pk"]),
                 SeedRow(DialectNames.PostgreSql, 138, FuzzSelection.All, ["move pk"]),
                 SeedRow(
                     DialectNames.PostgreSql,
@@ -441,13 +469,22 @@ internal static class SyncPlanCoverageRows
                     FuzzSelection.Default,
                     ["add fk", "computed type", "drop fk", "reorder columns", "reorder pk"]
                 ),
-                SeedRow(DialectNames.Oracle, 60, FuzzSelection.Default, ["computed nullable"]),
+                // 一意制約の列の並びの水準（13 本目の乱数の列 UniqueOrderSeed）で種 60 の形が変わった（computed nullable・drop fk を
+                // 出さなくなった）ので、種 60 の 2 行を、水準を足した後の 300 種の記録から、2 つの変更の種類を両方持ち、変更に水準の部品の
+                // 表 uo_t を含まない種 93（普段の 60 種の外）に選び直した（2026-12-01）
+                SeedRow(DialectNames.Oracle, 93, FuzzSelection.Default, ["computed nullable"]),
                 SeedRow(
                     DialectNames.Oracle,
-                    60,
+                    93,
                     FuzzSelection.Single,
                     ["computed nullable", "drop fk"]
                 ),
+                // 同じ水準で普段の種のケースが変わり、普段の 60 種から欠けた 2 組（ByKinds × computed nullable・ByKinds × drop tables）を
+                // 埋める（2026-12-01・全件では崩れた網羅の行の赤が先に投げて、網羅しない組の照合まで届かず隠れていた）。同じ 300 種の
+                // 記録から、変更に水準の部品の表 uo_t を含まない種を選んだ。2 つの変更の種類を両方持つ種が無いので、種 93 を選び方だけ
+                // 変えて使い、drop tables は種 105（普段の 60 種の外）の行に分けた
+                SeedRow(DialectNames.Oracle, 93, FuzzSelection.ByKinds, ["computed nullable"]),
+                SeedRow(DialectNames.Oracle, 105, FuzzSelection.ByKinds, ["drop tables"]),
                 SeedRow(DialectNames.Oracle, 97, FuzzSelection.Random, ["computed nullable"]),
                 SeedRow(
                     DialectNames.Oracle,

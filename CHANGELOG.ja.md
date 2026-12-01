@@ -19,6 +19,13 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **値オブジェクトの文字列の規則を 3 つ足しました** — `ValidateAsciiVisible`（ASCII の印字可能な文字だけ）・`ValidatePattern`（`Regex` が値の全体に一致する）・記号を許さない `ValidateAsciiAlphanumeric` です。`IValueObject` の `New` は直接呼ばないと明記し、パッケージ参照では IntelliSense に出しません
 - **EditModel のコレクション内の重複チェックの比べ方を変えられるようにしました** — `EditModelUniquenessValidator.ValueComparer` を設定するか、`GetUniquenessValueComparer` を上書きして制約と列ごとに選べます。`EditModelUniquenessValueComparer.ForStrings` は値オブジェクトを含む文字列を渡した比較子で比べます（既定は序数のまま）
 
+### Fixed
+
+#### DB 同期・DDL
+
+- **DB 同期が一意制約を列の並びで比べるようになりました** — データベースと列の並びだけが違う一意制約は、差分なしでなく既定では選ばない作り直し 1 項目になり、Oracle と SQLite でも主キーと列の並びの違う一意制約を作ります。
+- **SQLite の同期が、最終のスクリプトで壊れないトリガーを理由に列の追加を外さなくなりました** — 表を作り直す理由が後の判定で外れる変更だけのときも、ビュー・トリガーの判定が作り直しの形で試し、トリガーを名指しして列の追加を外していました。
+
 ## [0.5.0] - 2026-11-30
 
 このリリースの要点:

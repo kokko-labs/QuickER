@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using QuickER.Model;
@@ -328,10 +329,15 @@ internal sealed class ExpectationRealCase(
 internal static class SyncPlanRealRunner
 {
     /// <summary>行を方言 1 つの実 DB で流し、問題の文を返す（汎用の表明 1〜5 の違反も問題）</summary>
+    /// <param name="row">期待の行</param>
+    /// <param name="dialect">方言</param>
+    /// <param name="ct">取り消し</param>
+    /// <param name="projections">先回りの並びの表明が照らした集合の数を足す先（空振りの検知に使う。要らなければ null）</param>
     public static async Task<IReadOnlyList<string>> RunAsync(
         ScenarioRow<SyncPlanExpectationInput> row,
         SyncPlanFuzzDialect dialect,
-        CancellationToken ct
+        CancellationToken ct,
+        StrongBox<int>? projections = null
     )
     {
         var real = row.Input.Real!;
@@ -361,6 +367,11 @@ internal static class SyncPlanRealRunner
                     row.Id
                 )
                 .ConfigureAwait(false);
+
+            if (projections is not null)
+            {
+                projections.Value += outcome.LiveDependentProjections;
+            }
 
             foreach (var name in real.Probes)
             {

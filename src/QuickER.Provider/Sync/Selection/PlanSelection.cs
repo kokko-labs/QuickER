@@ -64,7 +64,7 @@ internal static class PlanSelection
         // 選択済みの項目のみを対象にする（未選択は完全に除外）。計画に載せられない項目を、何も外れなくなるまで繰り返して外し、
         // 名指しする（ExcludeUntilStable）。外部キー・一意制約の作り直しはその後で DROP と ADD の 2 項目へ展開し、以降は通常の差分
         // として扱う（展開の前に判定する＝作り直しを外すときは削除と追加をまとめて外し、削除だけが走って制約が消えたまま残らない）
-        var settled = ExcludeUntilStable(
+        var (settled, projections) = ExcludeUntilStable(
             [.. items.Where(i => i.IsSelected)],
             selectionContext,
             warnings,
@@ -111,6 +111,7 @@ internal static class PlanSelection
             new AssessmentFacts
             {
                 Settled = settled,
+                LiveDependentRebuildProjections = projections,
                 PostSync = postSync,
                 Live = liveSchema,
                 Capabilities = capabilities,
@@ -292,56 +293,133 @@ internal static class PlanSelection
     /// 警告が残るので、周の後に、外し終えた項目で 1 回だけ決める。
     /// </para>
     /// </remarks>
-    private static SelectionState ExcludeUntilStable(
+    private static (
+        SelectionState Settled,
+        IReadOnlyList<IReadOnlySet<string>> Projections
+    ) ExcludeUntilStable(
         List<SchemaDiffItem> selected,
         SelectionContext context,
         List<SyncPlanWarning> warnings,
         List<SchemaDiffItem> excluded
     )
     {
-        var current = selected;
-        var state = SelectionState.Of(current, context);
+        var rounds = new Rounds(selected, context, warnings, excluded);
 
         foreach (var rule in SelectionRules.BeforeRounds)
         {
-            Run(rule);
+            rounds.Run(rule);
         }
 
-        for (var round = 0; round <= selected.Count; round++)
-        {
-            var excludedBefore = excluded.Count;
+        var settled = rounds.RunUntilStable(SelectionRules.EachRound);
 
-            foreach (var rule in SelectionRules.EachRound)
-            {
-                Run(rule);
-            }
+        // ビューの規則が先回りの並びを求めた状態の、作り直す表の集合（計画には使わず、事実として渡す）
+        return (
+            settled,
+            [
+                .. rounds
+                    .States.Select(s => s.ComputedProjectedRebuiltTables)
+                    .OfType<IReadOnlySet<string>>(),
+            ]
+        );
+    }
 
-            if (excluded.Count == excludedBefore)
-            {
-                return state;
-            }
-        }
-
-        throw new InvalidOperationException(
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"Excluding the selected items did not settle within {selected.Count + 1} rounds."
-            )
+    /// <summary>
+    /// 先回りの並び：いま選んでいる項目に、ビューの規則を除いた周の規則（<see cref="SelectionRules.EachRoundExceptLiveDependents"/>）を
+    /// 何も外れなくなるまで当てた並びの、作り直す表の集合（<see cref="TableRebuildSynthesis.RebuiltTables"/>）
+    /// </summary>
+    /// <param name="items">いま選んでいる項目の並び（作り直しは展開前）</param>
+    /// <param name="context">選んだ項目に依らない文脈</param>
+    /// <param name="liveSchema">DB の今の図</param>
+    /// <remarks>
+    /// <para>
+    /// ビューの規則（<see cref="SelectionRules.ExcludeChangesBreakingLiveDependents"/>）が判定器へ渡す作り直す表を決める。ほかの規則は選んだ項目が減るほど外す
+    /// 項目が増えるだけ（単調）なので、この並びは最終の計画の並びを含み、作り直す表の集合も最終の計画の作り直す表を含む。今の並びのまま
+    /// 決めると、同じ周の後ろの規則か後の周の規則が外す項目（守る表の主キーの変更を前提にする別の表の外部キーなど）を作り直しの理由に
+    /// 数え、最終の計画が作り直さない表を作り直しの形で試して、列の追加を偽の警告つきで外したまま残す。
+    /// </para>
+    /// <para>
+    /// 周の本体（<see cref="Rounds"/>）を共有し、写しを置かない。外した項目の名指しと外した項目は捨てる（周の警告にも外した項目の一覧にも入れない）。
+    /// </para>
+    /// </remarks>
+    internal static IReadOnlySet<string> RebuiltTablesAfterMonotoneRules(
+        IReadOnlyList<SchemaDiffItem> items,
+        SelectionContext context,
+        LiveSchema liveSchema
+    )
+    {
+        var settled = new Rounds([.. items], context, [], []).RunUntilStable(
+            SelectionRules.EachRoundExceptLiveDependents
         );
 
-        // 規則を 1 つ流す。取り下げがあれば当て、変わった並びから状態を作り直す（次の規則は、外した後の並びとその同期後の事実を読む）。
-        // 取り下げが無ければ、次の規則も同じ状態を読む
-        void Run(SelectionRule rule)
+        return TableRebuildSynthesis.RebuiltTables(
+            settled.ExpandedPostSync,
+            liveSchema,
+            context.Capabilities
+        );
+    }
+
+    /// <summary>除外の周の本体：規則を流して取り下げを当て、並びが変わるたびに状態を作り直す</summary>
+    /// <param name="selected">最初の並び</param>
+    /// <param name="context">選んだ項目に依らない文脈</param>
+    /// <param name="warnings">外した項目の名指しを積む先</param>
+    /// <param name="excluded">外した項目を積む先</param>
+    private sealed class Rounds(
+        List<SchemaDiffItem> selected,
+        SelectionContext context,
+        List<SyncPlanWarning> warnings,
+        List<SchemaDiffItem> excluded
+    )
+    {
+        private readonly int _roundLimit = selected.Count;
+        private List<SchemaDiffItem> _current = selected;
+        private readonly List<SelectionState> _states = [SelectionState.Of(selected, context)];
+
+        /// <summary>作った状態の並び（最初の並びの状態から、取り下げを当てるたびに 1 つ）</summary>
+        public IReadOnlyList<SelectionState> States => _states;
+
+        /// <summary>
+        /// 規則を 1 つ流す。取り下げがあれば当て、変わった並びから状態を作り直す（次の規則は、外した後の並びとその同期後の事実を読む）。
+        /// 取り下げが無ければ、次の規則も同じ状態を読む
+        /// </summary>
+        public void Run(SelectionRule rule)
         {
-            var withdrawals = rule(state, context);
+            var withdrawals = rule(_states[^1], context);
 
             if (withdrawals.Count == 0)
             {
                 return;
             }
 
-            current = SelectionWithdrawals.Apply(current, withdrawals, warnings, excluded);
-            state = SelectionState.Of(current, context);
+            _current = SelectionWithdrawals.Apply(_current, withdrawals, warnings, excluded);
+            _states.Add(SelectionState.Of(_current, context));
+        }
+
+        /// <summary>
+        /// 規則の並びを何も外れなくなるまで周ごとに流し、止まったときの状態を返す（周の数が最初の並びの項目の数を超えたら例外）
+        /// </summary>
+        public SelectionState RunUntilStable(IReadOnlyList<SelectionRule> rules)
+        {
+            for (var round = 0; round <= _roundLimit; round++)
+            {
+                var excludedBefore = excluded.Count;
+
+                foreach (var rule in rules)
+                {
+                    Run(rule);
+                }
+
+                if (excluded.Count == excludedBefore)
+                {
+                    return _states[^1];
+                }
+            }
+
+            throw new InvalidOperationException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Excluding the selected items did not settle within {_roundLimit + 1} rounds."
+                )
+            );
         }
     }
 

@@ -158,6 +158,53 @@ internal static partial class SourceRuleProbes
                     ),
                 ]
             ),
+            // ビューの規則を除いた表（EachRoundExceptLiveDependents）：その初期化子が EachRound を読みビューの規則を名指すのと、先回りの並びの関数
+            // （RebuiltTablesAfterMonotoneRules）がその表を読むのは拾わず、ほかのメソッドがその表を読む・先回りの並びの関数が周ごとの表を読む・
+            // ほかのフィールドの初期化子が周ごとの表を読むのは拾う
+            new SourceRuleProbe(
+                "sync-exclusions-inside-stable-loop-monotone-rounds",
+                "sync-exclusions-inside-stable-loop",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        """
+                        using System.Collections.Generic;
+                        using System.Linq;
+
+                        internal delegate List<int> SelectionRule(List<int> items);
+
+                        internal static class SelectionRules
+                        {
+                            internal static readonly SelectionRule[] EachRound = [ExcludeViews, ExcludeOther];
+
+                            internal static readonly SelectionRule[] EachRoundExceptLiveDependents =
+                            [
+                                .. EachRound.Where(rule => rule != (SelectionRule)ExcludeViews),
+                            ];
+
+                            internal static readonly SelectionRule[] Copied = [.. EachRound];
+
+                            internal static List<int> ExcludeViews(List<int> items) => items;
+
+                            internal static List<int> ExcludeOther(List<int> items) => items;
+                        }
+
+                        internal sealed class PlanSelection
+                        {
+                            internal static int RebuiltTablesAfterMonotoneRules(List<int> items) =>
+                                SelectionRules.EachRoundExceptLiveDependents.Length
+                                + SelectionRules.EachRound.Length;
+
+                            internal static int Elsewhere() =>
+                                SelectionRules.EachRoundExceptLiveDependents.Length;
+                        }
+                        """,
+                        "(member outside a method): EachRound",
+                        "RebuiltTablesAfterMonotoneRules: EachRound",
+                        "Elsewhere: EachRoundExceptLiveDependents"
+                    ),
+                ]
+            ),
             // 構文の規則は、条件コンパイルの外れる分岐の中の呼び出しも読む
             new SourceRuleProbe(
                 "sync-exclusions-inside-stable-loop-inactive-branch",

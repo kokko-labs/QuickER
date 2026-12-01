@@ -44,6 +44,9 @@ internal sealed class FuzzSeedOutcome
     /// <summary>実行の失敗のメッセージ</summary>
     public string? Error { get; set; }
 
+    /// <summary>計画器の事実にあった、ビューの規則が先回りの並びから求めた作り直す表の集合の数（先回りの並びの表明が照らした数）</summary>
+    public int LiveDependentProjections { get; set; }
+
     /// <summary>実行後に取り込み直して取った差分（コミットしたときだけ）</summary>
     public List<string> AfterDiff { get; } = [];
 
@@ -314,6 +317,18 @@ internal static class SyncPlanFuzzRunner
         outcome.Plan = plan;
         outcome.Warnings.AddRange(plan.Warnings.Select(w => $"{w.Kind}({w.TableName})"));
 
+        // 先回りの並びの表明（作り直す表を計画する方言だけ。判定器を持つ実 SQLite の取込で集合が求められる）
+        if (dialect.PlansTableRebuilds)
+        {
+            var (projectionProblems, projections) = ProjectedRebuildProblems(
+                diff.Items,
+                capabilities,
+                SyncPlanContext.FromImport(before)
+            );
+            outcome.Violations.AddRange(projectionProblems);
+            outcome.LiveDependentProjections = projections;
+        }
+
         // 計画が名指しして外した項目（SyncPlan.ExcludedItems＝外す箇所は警告と一緒に積む）は、選ばなかった項目として扱う
         // （警告が出ているので残ってよい）。警告なしに計画から消えた項目は従来どおり「選んだのに残った」違反になる。列の変更は
         // NULL 許容化だけを外して型の変更を残すことがあるので、残ってよい側にだけ入れる（型の変更は選んだ変更として表明 4 で見る）
@@ -345,13 +360,14 @@ internal static class SyncPlanFuzzRunner
             before.ColumnByteLengths
         );
 
-        // 静的な規則のうち DB に依らない規則（警告の正しさ W1・W2・名前の重なりの外しすぎ W3・前寄せ M1・新しい外部キーの追加と付け直しの並び）の違反は、実 DB の
+        // 静的な規則のうち DB に依らない規則（警告の正しさ W1・W2・名前の重なりの外しすぎ W3・残る一意制約の外しすぎ W4・前寄せ M1・新しい外部キーの追加と付け直しの並び）の違反は、実 DB の
         // 結果にも加える（DB の断る文の並びの違反は実 DB の表明 1・1b が見るので加えない）
         outcome.Violations.AddRange(
             staticVerdict.Violations.Where(v =>
                 v.StartsWith(SyncPlanStaticRules.W1Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.W2Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.W3Prefix, StringComparison.Ordinal)
+                || v.StartsWith(SyncPlanStaticRules.W4Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.M1Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.D9OrderPrefix, StringComparison.Ordinal)
             )
@@ -618,6 +634,83 @@ internal static class SyncPlanFuzzRunner
             .Where(name => !before.Contains(name))
             .Order(StringComparer.Ordinal)
             .Select(name => $"{BrokenTriggerPrefix} {name}");
+    }
+
+    /// <summary>違反の文の頭（先回りの並びの作り直す表の集合が、周が止まったときの作り直す表を含まない）</summary>
+    public const string ProjectedRebuildPrefix = "projected rebuilt tables miss";
+
+    /// <summary>
+    /// 先回りの並びの表明：計画器が同じ入力で作った事実の、ビューの規則が先回りの並びから求めた作り直す表の集合
+    /// （<c>AssessmentFacts.LiveDependentRebuildProjections</c>）のどれもが、除外の周が止まったときの状態の作り直す表を含むことを確かめ、
+    /// 含まない集合を違反の文にする
+    /// </summary>
+    /// <param name="items">全差分項目</param>
+    /// <param name="capabilities">方言の宣言</param>
+    /// <param name="context">計画の入力（製品の計画と同じもの）</param>
+    /// <returns>違反の文と、事実にあった集合の数（計画器が投げたら違反なし・0。投げる計画は関係 N4 が見る）</returns>
+    /// <remarks>
+    /// <para>
+    /// ビューの規則は作り直す表を、今の並びにほかの規則を何も外れなくなるまで当てた先回りの並びから決める
+    /// （<c>src/QuickER.Provider/CLAUDE.md</c>「除外の周」）。ほかの規則が単調なら、先回りの並びは最終の計画の並びを含み、その作り直す表も
+    /// 最終の計画の作り直す表を含む。単調でない規則が写しの中で先に外しすぎると、先回りの集合が小さくなり、ビューの規則が本物の破損を
+    /// 見逃して実行器の前後の比較で初めて巻き戻る。文章の根拠だけにしないため、比べる相手は製品と同じ関数で求めた止まった状態の
+    /// 作り直す表（作り直す表の求め方そのものの正しさは別の守り）。
+    /// </para>
+    /// <para>
+    /// 判定器を持つ実 SQLite の取込でだけ集合が求められる（網は判定器を持たない）。実 SQLite の期待の行の Fact が、集合を 1 つ以上
+    /// 求めたこと（空振りしないこと）を確かめる。
+    /// </para>
+    /// </remarks>
+    internal static (IReadOnlyList<string> Problems, int Projections) ProjectedRebuildProblems(
+        IReadOnlyList<SchemaDiffItem> items,
+        SyncDialectCapabilities capabilities,
+        SyncPlanContext context
+    )
+    {
+        QuickER.Provider.Sync.StepPlannerResult planned;
+
+        try
+        {
+            planned = QuickER.Provider.Sync.StepPlanner.Plan(items, capabilities, context);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return ([], 0);
+        }
+
+        var facts = planned.Facts;
+
+        if (facts.Live is null || facts.LiveDependentRebuildProjections.Count == 0)
+        {
+            return ([], 0);
+        }
+
+        var settled = QuickER.Provider.Sync.TableRebuilds.TableRebuildSynthesis.RebuiltTables(
+            facts.Settled.ExpandedPostSync,
+            facts.Live,
+            capabilities
+        );
+        var problems = facts
+            .LiveDependentRebuildProjections.Select(
+                (projected, index) =>
+                    (
+                        Index: index,
+                        Missing: settled
+                            .Where(table => !projected.Contains(table))
+                            .Order(StringComparer.Ordinal)
+                            .ToList()
+                    )
+            )
+            .Where(p => p.Missing.Count > 0)
+            .Select(p =>
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{ProjectedRebuildPrefix} (projection #{p.Index}): {string.Join(", ", p.Missing)}"
+                )
+            )
+            .ToList();
+
+        return (problems, facts.LiveDependentRebuildProjections.Count);
     }
 
     /// <summary>違反の文の頭（表明 5 の消えた取込警告）</summary>

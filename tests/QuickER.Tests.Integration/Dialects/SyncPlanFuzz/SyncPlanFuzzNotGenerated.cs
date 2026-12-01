@@ -123,7 +123,8 @@ internal static class SyncPlanFuzzNotGenerated
                     "duplicate-unique-column-sets",
                     "Oracle の同じ列の並びの一意制約 2 つ（ORA-02261）・SQLite の同じ列の並びの一意制約 2 つ（DB が 1 つの索引にまとめる）",
                     "目標の図を DB が持てない形にしない（Oracle は ORA-02261 で断り、SQLite は 1 つの索引にまとめるので取り込むと 1 つになる）。"
-                        + "列の並びだけが違う双子は Oracle も持てる（実測：Oracle 23 は UNIQUE (a, b) と UNIQUE (b, a) を同じ表に作れた）ので宣言の外で、"
+                        + "列の並びだけが違う双子は 5 方言とも持てる（実測：Oracle 23 は UNIQUE (a, b) と UNIQUE (b, a) を同じ表に作れた）ので宣言の外で、"
+                        + "一意制約の列の並びの水準（13 本目の乱数の列＝必須の形 reordered-unique-twin-add・unique-reorder-unnamed・unique-reordered-from-pk）が作り、"
                         + "SQLite の名前の無い並び違いの双子は期待の行 plan-uq-unnamed-twin-* が受ける",
                     Expectations
                         + " の行 `realdb-uq-unnamed-twin-same-order-is-imported-as-one-sqlite`"

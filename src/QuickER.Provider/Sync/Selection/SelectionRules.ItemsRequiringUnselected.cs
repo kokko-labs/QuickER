@@ -27,10 +27,11 @@ internal static partial class SelectionRules
     /// 前提にしている。比べるのは列の集合＝並びの違いは同期が参照先のキーの並びへ並べ替える）</item>
     /// <item>主キーの変更: 新しい主キーの列（「新しい列を選ばずに主キー変更だけ選ぶ」と、SQLite の再構築は無い列を
     /// 読み飛ばして部分的な主キーのまま成功していた）</item>
-    /// <item>一意制約の追加・作り直し: 構成列（SQLite の再構築は解決できない制約を黙って捨てていた）。主キーと同じ列集合の一意制約を
+    /// <item>一意制約の追加・作り直し: 構成列（SQLite の再構築は解決できない制約を黙って捨てていた）。主キーと同じ並びの一意制約を
     /// 持てない方言（<see cref="SyncDialectCapabilities.SupportsUniqueConstraintOnPrimaryKey"/>）では、同期後の主キーと同じ
-    /// 列集合なら主キーの変更（差分は図の主キーと同じ列集合を案内項目にするので、ここに来るのは選んでいない主キーの変更で
-    /// live の主キーが残る形）</item>
+    /// 列の並びなら主キーの変更（差分は図の主キーと同じ並びを案内項目にするので、ここに来るのは選んでいない主キーの変更で
+    /// live の主キーが残る形）。同期後も残る live の一意制約と同じ列の並びなら、その一意制約を外す変更（並びだけが違う
+    /// 一意制約は 5 方言とも別の制約として持つので数えない）</item>
     /// <item>表・列の説明: その表・列</item>
     /// <item>列を NULL 許容にする変更: 同期後もその列が主キーに残るなら、主キーから外す変更（逐次 DDL の方言は
     /// 失敗し、SQLite は黙って NOT NULL のまま）。型の変更も含む項目は、NULL 許容化だけを外した複製で残す</item>
@@ -212,12 +213,12 @@ internal static partial class SelectionRules
                 or SchemaDiffKind.AlterUniqueConstraint:
                     RequireColumns(table, item.UniqueConstraintColumns, missing);
 
-                    // 主キーと同じ列集合の一意制約を持てない方言では、同期後の主キー（選んでいない主キーの変更なら
-                    // live の主キー）と同じ列集合の追加は、主キーの変更を前提にする
+                    // 主キーと同じ並びの一意制約を持てない方言では、同期後の主キー（選んでいない主キーの変更なら
+                    // live の主キー）と同じ列の並びの追加は、主キーの変更を前提にする（並びの違う一意制約は主キーと並んで持てる）
                     if (
                         missing.Count == 0
                         && !capabilities.SupportsUniqueConstraintOnPrimaryKey
-                        && PlanFacts.IsSameColumnSet(
+                        && UniqueConstraintNaming.IsSameColumnList(
                             PostSyncPrimaryKey(table),
                             item.UniqueConstraintColumns
                         )
@@ -226,7 +227,7 @@ internal static partial class SelectionRules
                         missing.Add("PRIMARY KEY");
                     }
 
-                    // 同じ列集合の live の一意制約が同期後も残るなら、その一意制約を外す変更（削除・作り直し）を前提にする
+                    // 同じ列の並びの live の一意制約が同期後も残るなら、その一意制約を外す変更（削除・作り直し）を前提にする
                     // （外さずに足すと、同じ列に一意制約が重なる。Oracle は ORA-02261 で断る）
                     if (missing.Count == 0)
                     {
@@ -330,7 +331,8 @@ internal static partial class SelectionRules
             }
         }
 
-        // 列集合が同じ live の一意制約のうち、選んだ削除・作り直しで外れないものの名前（照合は DB の一意制約の照合キー）
+        // 列の並びが同じ live の一意制約のうち、選んだ削除・作り直しで外れないものの名前（照合は DB の一意制約の照合キー）。
+        // 並びだけが違う一意制約は DB が別の制約として持つので数えない（数えると、足せる並び違いの一意制約を外す）
         IEnumerable<string> RemainingLiveUniquesOn(string table, IReadOnlyList<string> columns)
         {
             if (!liveByName.TryGet(table, out var live) || columns.Count == 0)
@@ -346,7 +348,7 @@ internal static partial class SelectionRules
                         constraint,
                         out var liveColumns
                     )
-                    && PlanFacts.IsSameColumnSet(liveColumns, columns)
+                    && UniqueConstraintNaming.IsSameColumnList(liveColumns, columns)
                     && !droppedUniques.Contains(
                         PlanIdentity.UniqueConstraintKey(table, constraint.Name, liveColumns)
                     )

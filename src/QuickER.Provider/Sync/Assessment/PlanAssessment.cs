@@ -19,6 +19,7 @@ internal sealed class PlanAssessment : AssessmentFacts
     public PlanAssessment(AssessmentFacts facts, StepSchedule schedule)
     {
         Settled = facts.Settled;
+        LiveDependentRebuildProjections = facts.LiveDependentRebuildProjections;
         PostSync = facts.PostSync;
         Live = facts.Live;
         Capabilities = facts.Capabilities;

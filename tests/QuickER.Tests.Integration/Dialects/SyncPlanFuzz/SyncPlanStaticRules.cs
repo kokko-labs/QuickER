@@ -101,6 +101,10 @@ internal sealed record SyncPlanStaticVerdict(
 /// 方言の名前の範囲（スキーマの中だけ）で本当に DB の制約と重なる。重ならないなら、DB が受ける追加を外しすぎている。
 /// </para>
 /// <para>
+/// 警告の正しさの規則 W4（<see cref="RemainingUniqueOverExclusions"/>）も、予言の有無に依らず掛ける：計画が同期後も残る DB の一意制約を前提に
+/// 外した一意制約の追加・作り直しは、名指しした一意制約と同じ列の並び。並びが違えば、DB が別の制約として持てる追加を外しすぎている。
+/// </para>
+/// <para>
 /// 状態の初期値は渡された DB 側の図（実 DB なら取込の結果、能力の網なら生成器が作った図）。名前の無い制約は DDL と同じ実効名
 /// （<see cref="ConstraintNames"/>・<see cref="UniqueConstraintNaming"/>）で置く。再構築の方言（SQLite）は計画が文の並びを持たないので、
 /// 何も判定しない。
@@ -221,6 +225,9 @@ internal static class SyncPlanStaticRules
         warningViolations.AddRange(
             NameScopeOverExclusions(dialect, liveEntities, liveRelationships, plan, capabilities)
         );
+
+        // W4（残る一意制約を前提に外した一意制約の追加が、その一意制約と同じ列の並び）も、失敗の予言の有無に依らず掛ける
+        warningViolations.AddRange(RemainingUniqueOverExclusions(liveEntities, plan, capabilities));
 
         // U1（列の変更の文は、選んだ項目が述べた型・NULL 許容と主キーの NOT NULL 化のほかに列を変えない）も、失敗の予言の有無に依らず掛ける
         warningViolations.AddRange(
@@ -1277,8 +1284,8 @@ internal static class SyncPlanStaticRules
         /// </summary>
         /// <remarks>
         /// 一意制約どうしも主キーとも列の並びで比べる（2026-11-29・30 の実測で、Oracle は <c>UNIQUE (a, b)</c> と <c>UNIQUE (b, a)</c> を両方持ち、
-        /// 主キー (a, b) と一意制約 (b, a) も両方持て〔どちらの順で作っても受ける〕、同じ並びの 2 つ目を ORA-02261 で断る）。製品は主キーと同じ列集合の
-        /// 一意制約を DDL・差分で省くので、並び違いの一意制約は計画に現れない（台帳の Pending「Oracle の一意制約の並び」）。
+        /// 主キー (a, b) と一意制約 (b, a) も両方持て〔どちらの順で作っても受ける〕、同じ並びの 2 つ目を ORA-02261 で断る）。製品も主キーと同じ列の並びの
+        /// 一意制約だけを DDL・差分で省き、並び違いの一意制約は作る（並び違いの追加に R9 は当たらない）。
         /// </remarks>
         private string? CheckSameColumnSetKey(Step step)
         {
@@ -2159,6 +2166,123 @@ internal static class SyncPlanStaticRules
                 ),
                 _ => null,
             };
+    }
+
+    /// <summary>W4 の違反の文の頭</summary>
+    public const string W4Prefix = "static W4:";
+
+    /// <summary>
+    /// W4：計画が同期後も残る DB の一意制約を前提に外して名指しした一意制約の追加・作り直しは、名指しした DB の一意制約と同じ列の並びを持つ。
+    /// 並びが違えば、DB が別の制約として持てる一意制約の追加を外しすぎている
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 残る一意制約の重なりの除外の警告は <see cref="SyncPlanWarningKind.SelectedItemRequiresUnselectedItem"/>（予告しない種類）で、Detail は
+    /// 「追加する制約の名前 (残る DB の一意制約の名前, …)」。欄に「.」を含むもの（名前の重なり＝W3・足りない列）と「PRIMARY KEY」（主キーの
+    /// 前提）がある項目は、外す理由がほかにもあるので判定しない。名指しした名前の一意制約が DB 側の図に見つからない欄も判定しない。
+    /// </para>
+    /// <para>
+    /// 5 方言とも、列の並びだけが違う一意制約を別の制約として持つ（Oracle も同じ並びの 2 つ目だけを ORA-02261 で断る）。製品は残る一意制約の
+    /// 重なりを列の並びで比べる（<c>src/QuickER.Provider/CLAUDE.md</c>「一意制約の差分」）。列集合で比べると、残る (a, b) を前提に (b, a) の追加を
+    /// 外して名指しする外しすぎになり、静的な規則は外した項目を見ないので予言にも D9 にも現れない。比べ方は列名の並びを
+    /// <see cref="SchemaNames.AreSame"/> で 1 つずつ（製品の比べ方を呼ばない）。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<string> RemainingUniqueOverExclusions(
+        IReadOnlyList<Entity> liveEntities,
+        SyncPlan plan,
+        SyncDialectCapabilities capabilities
+    )
+    {
+        var limit = capabilities.IdentifierLengthLimit;
+
+        foreach (
+            var warning in plan.Warnings.Where(w =>
+                w.Kind == SyncPlanWarningKind.SelectedItemRequiresUnselectedItem
+            )
+        )
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(
+                warning.Detail,
+                @"^(?<name>[^\s(),]+) \((?<list>[^()]*)\)$",
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant
+            );
+
+            if (!match.Success)
+            {
+                continue;
+            }
+
+            var name = match.Groups["name"].Value;
+            var entries = match.Groups["list"].Value.Split(", ");
+
+            if (entries.Any(e => e.Contains('.', StringComparison.Ordinal) || e == "PRIMARY KEY"))
+            {
+                continue;
+            }
+
+            var table = Lower(warning.TableName);
+            var item = plan.ExcludedItems.FirstOrDefault(i =>
+                i.Kind is SchemaDiffKind.AddUniqueConstraint or SchemaDiffKind.AlterUniqueConstraint
+                && Lower(i.TableName) == table
+                && string.Equals(
+                    UniqueConstraintNaming.Resolve(
+                        i.UniqueConstraintName,
+                        i.TableName,
+                        i.UniqueConstraintColumns,
+                        limit
+                    ),
+                    name,
+                    StringComparison.OrdinalIgnoreCase
+                )
+            );
+            var live = liveEntities.FirstOrDefault(e => Lower(e.TableName) == table);
+
+            if (item is null || live is null)
+            {
+                continue;
+            }
+
+            foreach (var entry in entries)
+            {
+                var liveColumns = live
+                    .UniqueConstraints.Select(u =>
+                        u.TryResolveColumnNames(live, out var columns) ? columns : null
+                    )
+                    .Zip(live.UniqueConstraints)
+                    .Where(p =>
+                        p.First is not null
+                        && string.Equals(
+                            UniqueConstraintNaming.Resolve(
+                                p.Second.Name,
+                                live.TableName,
+                                p.First,
+                                limit
+                            ),
+                            entry,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
+                    .Select(p => p.First!)
+                    .FirstOrDefault();
+
+                if (liveColumns is null)
+                {
+                    continue;
+                }
+
+                var sameList =
+                    liveColumns.Count == item.UniqueConstraintColumns.Count
+                    && liveColumns
+                        .Zip(item.UniqueConstraintColumns)
+                        .All(p => SchemaNames.AreSame(p.First, p.Second));
+
+                if (!sameList)
+                {
+                    yield return $"{W4Prefix} {item.Kind} {table} ({string.Join(", ", item.UniqueConstraintColumns)}) is excluded as requiring {entry} ({string.Join(", ", liveColumns)}), which the database keeps as a separate constraint";
+                }
+            }
+        }
     }
 
     private static bool SameSet(IReadOnlyCollection<string> a, IReadOnlyCollection<string> b) =>

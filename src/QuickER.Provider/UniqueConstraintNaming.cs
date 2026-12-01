@@ -103,13 +103,14 @@ public static class UniqueConstraintNaming
     ) => constraint.TryResolveColumnNames(entity, out columnNames);
 
     /// <summary>
-    /// 一意制約の同一性判定に使う列集合シグネチャを作る（列名は <see cref="SchemaNames.Key"/> で畳み、順序は問わない）
+    /// 一意性・外部キーの支えの判定に使う列集合シグネチャを作る（列名は <see cref="SchemaNames.Key"/> で畳み、順序は問わない）
     /// </summary>
     /// <param name="columnNames">構成列名</param>
     /// <remarks>
-    /// 制約名は DB 側の実名と図側の未設定（<c>null</c>＝合成名）で恒常的に食い違うため、差分・計画の照合は
-    /// 「どの列に一意性を課しているか」だけで行う。順序を無視するのは、UNIQUE の意味論が列の並びに依存しない
-    /// ため（インデックスの走査効率は変わるが、制約としては同一）。
+    /// 「その列の組に一意性が課されているか」（候補キーの証明・外部キーを支えうるキー・外部キーの参照の列）を問う所が使う。
+    /// 順序を無視するのは、一意性の意味が列の並びに依存しないため。「DB の同じ制約か」を問う所（差分の照合・残る一意制約の
+    /// 重なり・主キーと同じ列の一意制約）は、並びで比べる <see cref="ColumnListSignature"/> を使う（5 方言とも並びだけが違う
+    /// 一意制約を別の制約・索引として持つ）。
     /// 各列名は「長さ:名前」の形で連結する。区切り文字だけでつなぐと、区切り文字を含む列名 1 本（<c>a|b</c>）と
     /// 2 列（<c>a</c>, <c>b</c>）が同じシグネチャになる。
     /// </remarks>
@@ -119,6 +120,31 @@ public static class UniqueConstraintNaming
                 .Select(SchemaNames.Key)
                 .OrderBy(name => name, StringComparer.Ordinal)
                 .Select(SignatureText.Part)
+        );
+
+    /// <summary>
+    /// 「DB の同じ制約か」の判定に使う列の並びのシグネチャを作る（列名は <see cref="SchemaNames.Key"/> で畳み、宣言の並びのまま）
+    /// </summary>
+    /// <param name="columnNames">構成列名（一意制約は宣言の並び・主キーは実効順）</param>
+    /// <remarks>
+    /// 5 方言とも、列の並びだけが違う一意制約（<c>UNIQUE (a, b)</c> と <c>UNIQUE (b, a)</c>）と、主キーと並びの違う一意制約を
+    /// 別の制約・索引として持つ（SQL Server・PostgreSQL・MySQL・Oracle はコンテナ、SQLite は実ファイルで確認）。同じ並びの扱いだけが
+    /// 方言で違い、それは宣言（<see cref="SyncDialectCapabilities.SupportsUniqueConstraintOnPrimaryKey"/>・
+    /// <c>CreateTableUniqueConstraints</c>）と方言に依らない規則が持つ。差分の照合・残る一意制約の重なり・主キーと同じ列の
+    /// 一意制約の判定は、この署名（か <see cref="IsSameColumnList"/>）で比べる。
+    /// </remarks>
+    public static string ColumnListSignature(IEnumerable<string> columnNames) =>
+        string.Concat(columnNames.Select(SchemaNames.Key).Select(SignatureText.Part));
+
+    /// <summary>2 つの列名の並びが（大文字小文字を <see cref="SchemaNames"/> の規則で無視して）同じ並びか</summary>
+    /// <param name="left">一方の構成列名</param>
+    /// <param name="right">もう一方の構成列名</param>
+    /// <remarks>判定の規則は <see cref="ColumnListSignature"/> の remarks。</remarks>
+    public static bool IsSameColumnList(IEnumerable<string> left, IEnumerable<string> right) =>
+        string.Equals(
+            ColumnListSignature(left),
+            ColumnListSignature(right),
+            StringComparison.Ordinal
         );
 }
 

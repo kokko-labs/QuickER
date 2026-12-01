@@ -242,9 +242,9 @@ internal static partial class SyncPlanExpectationRows
                 }),
             // 索引の喪失による外し直し（RebuildDeclarations.RequireForeignKeysOffLostIndexes）は、一意制約の削除を選んだときだけ働く
             Row(
-                    "plan-arrange-unique-in-other-order-is-no-diff-and-keeps-fk",
-                    "並べ替え: 一意制約の列の並びだけの違いは作り直しにならず、MySQL でも外部キーを外し直さない",
-                    DialectNames.MySql
+                    "plan-arrange-unique-in-other-order-default-selection-keeps-fk",
+                    "並べ替え: 一意制約の列の並びだけの違いは既定で選ばない作り直しになり、既定の選び方では MySQL でも外部キーを外し直さない（5 方言）",
+                    AllDialects
                 )
                 .Live(s =>
                 {
@@ -262,7 +262,15 @@ internal static partial class SyncPlanExpectationRows
                     unique.ColumnIds = [.. unique.ColumnIds.AsEnumerable().Reverse()];
                     w.Target.Relationships.Add(w.Live.Relationships[0]);
                 })
-                .Expect(e => e.Diff.Empty().Sections.Empty().Rebuilds.Empty().Reorders.Empty()),
+                .Expect(e =>
+                    e.Diff.Exact(
+                            "AlterUniqueConstraint orders * sel=0 * uqcols=(note,customer_id) *"
+                        )
+                        .Sections.Empty()
+                        .Rebuilds.Empty()
+                        .Reorders.Empty()
+                )
+                .Tagged(UniqueOrderTag()),
         ];
 
     /// <summary>

@@ -132,7 +132,7 @@ public enum UnsupportedDefinitionKind
     /// <summary>A1b 計算列の型・NULL 許容の変更（式を変えない）</summary>
     ComputedColumnTypeChange,
 
-    /// <summary>B6 主キーと同じ列集合の一意制約</summary>
+    /// <summary>B6 主キーと同じ列を同じ並び（主キーの実効順）で持つ一意制約（並びの違う一意制約は含まない＝どの方言も別の制約として持つ）</summary>
     UniqueConstraintOnPrimaryKey,
 
     /// <summary>B7a 複合主キー・主キーなしの表（Repository は単一主キーのみ・EF Core は主キーなしを除外）</summary>

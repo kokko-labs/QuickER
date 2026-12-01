@@ -682,12 +682,14 @@ public class SchemaDiffService
     /// <remarks>
     /// <para>
     /// 照合は 2 段で行う。先に、図で名前を付けた一意制約を、DB の同じ名前の一意制約と組む（名前の段。名前の照合は前後の
-    /// 空白を除き大文字小文字を区別しない。DB 側に名前が無い制約＝SQLite の自動名は組まない）。列集合が同じなら差分なし、
-    /// 違えば <see cref="SchemaDiffKind.AlterUniqueConstraint"/> にする。名前の段は図の名前だけを使い、名前の無い制約の
-    /// 合成名では組まない（名前の無い制約は名前を問わないので、同じ列集合の DB の制約で満たされる）。
-    /// 残りは <see cref="UniqueConstraintNaming.ColumnSetSignature"/>（大文字小文字・順序を無視した列集合）で組み、
+    /// 空白を除き大文字小文字を区別しない。DB 側に名前が無い制約＝SQLite の自動名は組まない）。列の並びが同じなら差分なし、
+    /// 違えば（並びだけが違うときも）<see cref="SchemaDiffKind.AlterUniqueConstraint"/> にする。名前の段は図の名前だけを使い、名前の無い制約の
+    /// 合成名では組まない（名前の無い制約は名前を問わないので、同じ列の並びの DB の制約で満たされる）。
+    /// 残りは <see cref="UniqueConstraintNaming.ColumnListSignature"/>（大文字小文字を無視した列の並び）で組み、
     /// target 側にだけ在る組は <see cref="SchemaDiffKind.AddUniqueConstraint"/>（既定で選択）、live 側にだけ在る組は
-    /// <see cref="SchemaDiffKind.DropUniqueConstraint"/>（既定で未選択＝破壊的）になる。名前の段を列集合の段より先に
+    /// <see cref="SchemaDiffKind.DropUniqueConstraint"/>（既定で未選択＝破壊的）になる。並びで比べるのは、5 方言とも並びだけが違う
+    /// 一意制約を別の制約・索引として持つため（列集合で比べると、図の名前の無い (b, a) が DB の (a, b) で満たされ、作られないまま
+    /// 差分なしになる）。名前の段を列集合の段より先に
     /// 置くのは、名前を保って列を変え、元の列に名前の無い制約を足した図で、名前の無い制約が DB の制約と組み、名前を保った
     /// 制約の追加が同じ名前で失敗しないようにするため。
     /// </para>
@@ -695,10 +697,11 @@ public class SchemaDiffService
     /// 構成列が空・解決不能な制約は差分対象から除外する（DDL 生成が黙って出力しないのと同じ扱い）。
     /// </para>
     /// <para>
-    /// 図の主キーと同じ列集合の一意制約は、<see cref="SyncDialectCapabilities.SupportsUniqueConstraintOnPrimaryKey"/> が
+    /// 図の主キーと同じ列を同じ並び（主キーの実効順）で持つ一意制約は、<see cref="SyncDialectCapabilities.SupportsUniqueConstraintOnPrimaryKey"/> が
     /// <c>false</c> の方言では追加の比較から外す（項目にしない。主キーが一意性を保証するので、図と DB は一意性について
-    /// 食い違っていない。SQLite は冗長な UNIQUE の索引を作らず取り込みにも現れない＝項目にすると差分が永久に消えない。
-    /// Oracle は ORA-02261 で断る）。図側の署名には残すので、DB に同じ列集合の一意制約があっても削除の項目は出さない。
+    /// 食い違っていない。SQLite は主キーと同じ並びの UNIQUE を主キーの索引にまとめて取り込みにも現れない＝項目にすると差分が
+    /// 永久に消えない。Oracle は ORA-02261 で断る）。並びの違う一意制約は、どちらの方言も別の制約として持つので比べる。
+    /// 図側の署名には残すので、DB に同じ並びの一意制約があっても削除の項目は出さない。
     /// DDL と同期の <c>CREATE TABLE</c> も同じ方言で省いて注記する（<see cref="UniqueConstraintOnPrimaryKeyNote"/>）。
     /// </para>
     /// <para>
@@ -706,6 +709,9 @@ public class SchemaDiffService
     /// <see cref="SchemaDiffKind.AlterUniqueConstraint"/>（既定で未選択）の 1 項目へ畳む。2 項目のままだと、既定どおり
     /// 追加だけを選んで実行したときに同じ名前の制約を足そうとして失敗する。DB 側に名前が無い制約（SQLite の自動名）は
     /// 組まない。名前の照合は前後の空白を除き大文字小文字を区別しない。
+    /// 名前で組めなかった追加候補と削除候補のうち、列の並びだけが違う（列集合が同じ）組も 1 項目へ畳む（DB 側に名前の無い制約も
+    /// 組む）。名前の段の並び違いと同じ扱いで、既定の選択では何もしない（2 項目のままだと、既定どおり追加だけを選んで実行したときに
+    /// 並びの違う同じ一意性の索引が 2 つ並ぶ）。
     /// </para>
     /// </remarks>
     private static void AppendUniqueConstraintDiffs(
@@ -725,13 +731,13 @@ public class SchemaDiffService
             return;
         }
 
-        // 図の主キーと同じ列集合の一意制約を、別の制約として持てない方言（SQLite・Oracle）がある
+        // 図の主キーと同じ列を同じ並びで持つ一意制約を、別の制約として持てない方言（SQLite・Oracle）がある
         var targetKey = target.GetPrimaryKeyColumnsInOrder().Select(c => c.Name).ToList();
         var targetKeySignature =
-            targetKey.Count == 0 ? null : UniqueConstraintNaming.ColumnSetSignature(targetKey);
+            targetKey.Count == 0 ? null : UniqueConstraintNaming.ColumnListSignature(targetKey);
 
-        // 主キーと同じ列集合の一意制約を持てない方言では、主キーが一意性を保証するので比較から外す
-        // （名前の段でも組まず、列集合の段で図側の署名に残す＝DB 側の同じ列集合の削除を出さない）
+        // 主キーと同じ並びの一意制約を持てない方言では、主キーが一意性を保証するので比較から外す（並びの違う一意制約は比べる）
+        // （名前の段でも組まず、列の並びの段で図側の署名に残す＝DB 側の同じ並びの削除を出さない）
         bool ExcludedAsPrimaryKey(string signature) =>
             !dialect.SupportsUniqueConstraintOnPrimaryKey
             && string.Equals(signature, targetKeySignature, StringComparison.Ordinal);
@@ -789,7 +795,7 @@ public class SchemaDiffService
             }
         }
 
-        // 列集合の段: 残りを列集合で組む
+        // 列の並びの段: 残りを列の並びで組む（並びだけが違う組は、後で作り直しへ畳む）
         var liveSignatures = remainingLive
             .Select(c => c.Signature)
             .ToHashSet(StringComparer.Ordinal);
@@ -953,6 +959,35 @@ public class SchemaDiffService
             result.Add(AlterUniqueConstraintItem(tableName, add, drop, limit));
         }
 
+        // 列の並びだけが違う組（名前で組めなかった追加と削除のうち、列集合が同じもの）も作り直しへ畳む。名前の段の並び違い
+        // （同じ名前で並びだけを変えた図）と同じ扱いにし、既定の選択で並びの違う索引を 2 つ並べない
+        for (var i = 0; i < result.Count; i++)
+        {
+            var add = result[i];
+
+            if (add.Kind != SchemaDiffKind.AddUniqueConstraint)
+            {
+                continue;
+            }
+
+            var columnSet = UniqueConstraintNaming.ColumnSetSignature(add.UniqueConstraintColumns);
+            var reordered = remainingDrops.FirstOrDefault(d =>
+                string.Equals(
+                    UniqueConstraintNaming.ColumnSetSignature(d.UniqueConstraintColumns),
+                    columnSet,
+                    StringComparison.Ordinal
+                )
+            );
+
+            if (reordered is null)
+            {
+                continue;
+            }
+
+            remainingDrops.Remove(reordered);
+            result[i] = AlterUniqueConstraintItem(tableName, add, reordered, limit);
+        }
+
         result.AddRange(remainingDrops);
         return result;
     }
@@ -979,7 +1014,7 @@ public class SchemaDiffService
                     constraint,
                     constraint.Name,
                     columns,
-                    UniqueConstraintNaming.ColumnSetSignature(columns)
+                    UniqueConstraintNaming.ColumnListSignature(columns)
                 )
             );
         }

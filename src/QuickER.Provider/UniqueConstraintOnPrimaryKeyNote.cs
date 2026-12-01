@@ -7,14 +7,15 @@ using QuickER.Model;
 namespace QuickER.Provider;
 
 /// <summary>
-/// 主キーと同じ列集合の一意制約を、持てない方言の <c>CREATE TABLE</c> から省き、省いたことを注記する
+/// 主キーと同じ列を同じ並び（主キーの実効順）で持つ一意制約を、持てない方言の <c>CREATE TABLE</c> から省き、省いたことを注記する
 /// （<see cref="UnsupportedDefinitionKind.UniqueConstraintOnPrimaryKey"/>）。
 /// </summary>
 /// <remarks>
 /// <para>
-/// Oracle は主キーと同じ列集合の一意制約を作れず（ORA-02261）、SQLite は作っても索引を作らず取り込みに現れない。
-/// どちらも主キーが一意性を保証するので、省いても意味は変わらない。省くかは扱いの表のこの方言・機能のマスが
-/// 「省いて注記」かで決め、方言名で分岐しない。
+/// Oracle は主キーと同じ並びの一意制約を作れず（ORA-02261）、SQLite は主キーの索引にまとめて取り込みに現れない。
+/// どちらも主キーが一意性を保証するので、省いても意味は変わらない。並びの違う一意制約は、どちらの方言も別の制約・索引として
+/// 持つので省かない（列集合で比べると、主キー (a, b) と一意制約 (b, a) の (b, a) を作らない）。
+/// 省くかは扱いの表のこの方言・機能のマスが「省いて注記」かで決め、方言名で分岐しない。
 /// </para>
 /// <para>
 /// 注記は <c>CREATE TABLE</c> の中、制約行の直前に置く（列定義の末尾カンマの判定に影響しないよう、制約行とは別に書く）。
@@ -45,21 +46,21 @@ public static class UniqueConstraintOnPrimaryKeyNote
                 feature,
                 dialect
             ) == UnsupportedTreatment.OmitWithAnnotation;
-        var keySignature = omits ? UniqueConstraintNaming.ColumnSetSignature(keyColumns) : null;
+        var keySignature = omits ? UniqueConstraintNaming.ColumnListSignature(keyColumns) : null;
 
         foreach (var unique in uniques)
         {
             if (
                 omits
                 && string.Equals(
-                    UniqueConstraintNaming.ColumnSetSignature(unique.ColumnNames),
+                    UniqueConstraintNaming.ColumnListSignature(unique.ColumnNames),
                     keySignature,
                     StringComparison.Ordinal
                 )
             )
             {
                 notes.Add(
-                    $"    -- Note: this database cannot have a unique constraint on the primary key columns, "
+                    $"    -- Note: this database cannot have a unique constraint on the primary key columns in the same order, "
                         + $"so {SqlComment.Sanitize(unique.Name)} "
                         + $"({SqlComment.Sanitize(string.Join(", ", unique.ColumnNames))}) is omitted; "
                         + "the primary key already guarantees uniqueness"

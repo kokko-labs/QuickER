@@ -19,6 +19,13 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Three string rules for value objects** — `ValueObjectStringRules.ValidateAsciiVisible` allows printable ASCII only, `ValidatePattern` requires a `Regex` to match the whole value, and `ValidateAsciiAlphanumeric` gains an overload that allows no symbols. The `New` of `IValueObject` is now documented as never to be called directly, and is hidden from IntelliSense in package mode
 - **The duplicate check inside an edit model collection can compare values your way** — Set `EditModelUniquenessValidator.ValueComparer`, or override `GetUniquenessValueComparer` per constraint and column; `EditModelUniquenessValueComparer.ForStrings` compares text, value objects included, with a string comparer. The default stays ordinal
 
+### Fixed
+
+#### DB sync & DDL
+
+- **DB sync compares unique constraints by their column order** — A unique constraint whose columns differ from the database's only in order now becomes one recreate that is not selected by default, instead of no difference, and Oracle and SQLite now create a unique constraint whose column order differs from the primary key's.
+- **SQLite sync no longer leaves out an added column for a trigger that the final script does not break** — When the only reason to rebuild a table was a change that a later check leaves out, the check on views and triggers tried the rebuild anyway, named a trigger and left out the column addition.
+
 ## [0.5.0] - 2026-11-30
 
 Highlights of this release:

@@ -780,7 +780,6 @@
       "plan-arrange-add-fk-to-new-unique-in-other-order",
       "plan-arrange-fk-alter-in-other-order-is-arranged-to-key",
       "plan-arrange-reorder-referenced-composite-key-rebuilds-fk-in-new-order",
-      "plan-arrange-unique-in-other-order-is-no-diff-and-keeps-fk",
       "plan-candidate-key-add-fk-to-live-unique-no-warning",
       "plan-candidate-key-add-fk-to-new-table-non-key-warns",
       "plan-candidate-key-add-fk-to-new-table-unique-no-warning",

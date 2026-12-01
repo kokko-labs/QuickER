@@ -94,19 +94,31 @@ public abstract class SyncPlanFuzzTestsBase
         {
             var rows = SyncPlanExpectationRows.ForRealDatabase(dialect.Name).ToList();
             var problems = new List<string>();
+            var projections = new System.Runtime.CompilerServices.StrongBox<int>(0);
 
             foreach (var row in rows)
             {
-                problems.AddRange(await SyncPlanRealRunner.RunAsync(row, dialect, Ct));
+                problems.AddRange(await SyncPlanRealRunner.RunAsync(row, dialect, Ct, projections));
             }
 
             TestContext.Current.TestOutputHelper?.WriteLine(
-                $"{dialect.Name}: real-database expectation rows {rows.Count}, problems {problems.Count}"
+                $"{dialect.Name}: real-database expectation rows {rows.Count}, problems {problems.Count}, projected rebuilt-table sets checked {projections.Value}"
             );
 
             if (problems.Count > 0)
             {
                 throw new XunitException(string.Join("\n\n", problems));
+            }
+
+            // 先回りの並びの表明が空振りしない：作り直す表を計画する方言では、ビューの規則が先回りの並びを求める行
+            // （realdb-protected-pk-change-prerequisite-fk-add-column-is-not-judged-as-rebuilt ほか）で集合を 1 つ以上照らす
+            if (dialect.PlansTableRebuilds)
+            {
+                CoverageGuard.AtLeast(
+                    $"{dialect.Name}: 先回りの並びの表明が照らした作り直す表の集合",
+                    projections.Value,
+                    1
+                );
             }
 
             if (SyncPlanExpectationRows.MinimumRealRowsFor(dialect.Name) is { } minimum)

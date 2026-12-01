@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace QuickER.Provider.Sync.Selection;
 
 /// <summary>
@@ -47,5 +49,25 @@ internal static partial class SelectionRules
         ExcludeRebuildsBlockedByExternalDefinition,
         ExcludeForeignKeysWithPostSyncTypeMismatch,
         ExcludeSetNullForeignKeysOnNotNullColumns,
+    ];
+
+    /// <summary>
+    /// 周ごとに流す規則の表から、DB のビュー・トリガー・索引を壊す変更の規則（<see cref="ExcludeChangesBreakingLiveDependents"/>）を除いた並び
+    /// （表の順のまま）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ビューの規則が判定器へ渡す作り直す表の集合を決める先回りの並び（<see cref="SelectionState.ProjectedRebuiltTables"/>）だけが使う。
+    /// ビューの規則は、作り直す表の集合をほかの選んだ項目から求めるので、ほかの規則が後で外す項目（後ろの規則・後の周の規則が外すもの）を
+    /// 作り直しの理由に数えると、作り直さない表を作り直しの形で試して、外さなくてよい列の追加を偽の警告つきで外す。ほかの規則は、選んだ
+    /// 項目が減るほど外す項目が増えるだけ（単調）なので、今の並びにほかの規則を何も外れなくなるまで当てた並びは、最終の計画の並びを含む。
+    /// </para>
+    /// <para>
+    /// 表の写しを書き下さない（表が 2 つに割れる）。ここで規則を名指すのは、ビューの規則を除くこの 1 か所だけ。
+    /// </para>
+    /// </remarks>
+    internal static readonly SelectionRule[] EachRoundExceptLiveDependents =
+    [
+        .. EachRound.Where(rule => rule != (SelectionRule)ExcludeChangesBreakingLiveDependents),
     ];
 }
