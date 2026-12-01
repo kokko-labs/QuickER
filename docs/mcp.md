@@ -153,8 +153,8 @@ Entities and columns are referenced by name and resolved when the tool runs.
 
 | Tool | Arguments | Description |
 |---|---|---|
-| `set_query` | `table_name` ✅, `query_name` ✅, `returns` ✅ (`list` / `single` / `count` / `scalar` / `projection`), `description`, `scalar_type`, `implementation` (`dsl` / `sql` / `manual`, default `dsl`), `condition`, `sql`, `parameters`, `order_by`, `paging`, `result_type_name`, `fields` | Define or replace (upsert) a query on a table. Matched by (`table_name`, `query_name`): if a query already exists it is replaced wholesale (its id is preserved); otherwise a new one is added. The definition is validated before saving; on any error the file is left unchanged |
-| `list_queries` | — | List the queries in the diagram, grouped by table, with each query's return shape, implementation, condition/SQL summary, and parameters |
+| `set_query` | `table_name` ✅, `query_name` ✅, `returns` ✅ (`list` / `single` / `count` / `scalar` / `projection`), `description`, `scalar_type`, `implementation` (`dsl` / `sql` / `manual`, default `dsl`), `condition`, `sql`, `parameters`, `order_by`, `paging`, `result_type_name`, `fields`, `includes` | Define or replace (upsert) a query on a table. Matched by (`table_name`, `query_name`): if a query already exists it is replaced wholesale (its id is preserved); otherwise a new one is added. The definition is validated before saving; on any error the file is left unchanged |
+| `list_queries` | — | List the queries in the diagram, grouped by table, with each query's return shape, implementation, condition/SQL summary, parameters, and the navigations it loads |
 | `remove_query` | `table_name` ✅, `query_name` ✅ | Remove a single query. Fails if no such query exists. A query whose table is no longer in the diagram (`list_queries` shows it under `(unknown entity)`) is removed by its `query_name` when `table_name` names no table; every such query with that name is removed |
 
 `set_query`'s nested arguments:
@@ -175,12 +175,18 @@ Entities and columns are referenced by name and resolved when the tool runs.
 - `paging`: a boolean; when true, `take`/`skip` parameters are added (applies to `list` and `projection`).
 - `result_type_name` / `fields`: required when `returns` = `projection`.
   `fields` is an array of `{ name` ✅ `, type, source_column, is_nullable }` (again, exactly one of `type` or `source_column`).
+- `includes`: an array of `{ table` ✅ `, constraint_name }` naming navigations to load together with the result rows, at depth 1 (see [Navigations loaded with a named query](code-generation.md#navigations-loaded-with-a-named-query)).
+  It is allowed only with `returns` = `list` or `single` and `implementation` = `dsl`.
+  `table` names a table directly related to this one: a parent table loads the parent reference, and a child table loads the child collection (or the single child of a one-to-one relationship).
+  A self-referencing relationship has only the child end, so naming this table itself loads its children.
+  Give `constraint_name` when two or more relationships connect the same two tables.
 
 Validation is strict about anything that would fail at runtime and lenient about hygiene warnings.
 
 | Input | Result |
 |---|---|
 | A mini-DSL syntax error, an unknown column or undeclared `@parameter`, an undeclared parameter in raw SQL, or a structural mismatch (missing `scalar_type`/`fields`, both or neither of a parameter's `type`/`source_column`, or misused `order_by`) | Refuses the save |
+| An `includes` entry without a table, with a table that does not exist or is not related to this table, that matches two or more relationships without `constraint_name`, or that repeats another entry, and `includes` with another `returns` or `implementation` | Refuses the save |
 | A problem in `sql` itself: an unknown dialect, a value that is not a string, or the same dialect given twice with keys that differ only in letter case | Refused with `implementation` = `sql`. With another implementation the SQL is not used, so the same problems are only warnings |
 | An unused parameter or a multi-statement SQL | Reported as a warning, and the save proceeds. With `implementation` = `dsl` and no `condition`, every declared parameter is reported as unused |
 | An input that the chosen `implementation` does not use: `sql` with `dsl` or `manual`, and `condition` with `sql` or `manual` | Reported as a warning, and not saved (for the SQL, as in the GUI's query definition dialog) |

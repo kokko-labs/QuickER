@@ -127,6 +127,39 @@ public sealed class BinaryColumnRemoteEfCoreSqliteRuntimeTests : IAsyncLifetime
         byTitle[0].Thumb.Should().BeEmpty();
     }
 
+    /// <remarks>
+    /// EF Core のサーバーは親も全列で読むので、応答の親（Include で一緒に読んだ documents）の除外列を取り除かないと、
+    /// 汎用の口では運ばない blob が Include のクエリでだけ運ばれる（クライアントには取得していない状態で届くこと）。
+    /// </remarks>
+    [Fact(DisplayName = "EF Core のサーバー: Include で一緒に読んだ親も除外列を運ばない")]
+    public async Task IncludedParent_DoesNotCarryExcludedColumns()
+    {
+        using (var ado = Ado())
+        {
+            await ado.GetRequiredService<IDocumentNoteRepository>()
+                .InsertAsync(
+                    new DocumentNoteEntity
+                    {
+                        NoteId = 10,
+                        DocumentId = 1,
+                        Note = "n1",
+                    },
+                    Ct
+                );
+        }
+
+        await RemoteAsync();
+        var notes = await _client!
+            .GetRequiredService<IDocumentNoteRemoteRepository>()
+            .GetByDocumentWithDocumentAsync(1, Ct);
+
+        var parent = notes.Should().ContainSingle().Which.Document;
+        parent.Should().NotBeNull();
+        parent.Title.Should().Be("t1");
+        parent.Payload.Should().BeNull();
+        parent.Thumb.Should().BeEmpty();
+    }
+
     [Fact(DisplayName = "EF Core のサーバー: 除外列を参照する射影の DTO は値を運ぶ")]
     public async Task Projection_StillCarriesExcludedColumnValue()
     {

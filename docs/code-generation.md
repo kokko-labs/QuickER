@@ -495,10 +495,10 @@ A key that is already in the ordering cannot change the order again, so the Quic
 
 `Include` / `ThenInclude` calls naming the same navigation are merged into one node.
 The same branching idiom as EF Core therefore writes multiple branches under `Orders`: `Include(c => c.Orders).ThenInclude(o => o.OrderLines)` followed by `Include(c => c.Orders).ThenInclude(o => o.Customer)`.
-The QuickER Repository and the in-memory repository do not link loaded rows to each other automatically.
+No repository links loaded rows to each other automatically.
 A reference to a parent, such as the `Customer` of each order, is therefore filled only when you `Include` it, and the second branch above is what fills it.
-The EF Core Repository queries without tracking, and EF Core links the loaded rows itself, so the `Customer` of each order is already set and this branch is not needed.
-Writing it there makes EF Core reject the query with an `InvalidOperationException` ("results in a cycle") when the query runs.
+The EF Core Repository queries without tracking and puts back the links EF Core makes on its own outside the `Include` tree, so it returns the same graph.
+It cannot take this branch, though: EF Core rejects the query with an `InvalidOperationException` ("results in a cycle") when it runs.
 A branch that follows the inverse of the navigation before it (here `Orders` → `Customer`) therefore works only on the QuickER Repository and the in-memory repository.
 A self reference followed in the same direction again, such as `Include(c => c.Children).ThenInclude(c => c.Children)`, is not affected and works on the EF Core Repository too.
 
@@ -681,6 +681,53 @@ The GUI's query definition dialog and `set_query` run the same check before savi
 > **Known limitation**: a parameter named like a value object class (`CustomerIdValue`, say) hides the class inside the generated condition, and the generated code does not compile.
 > The class names depend on the diagram and the generation options, so the parameter name check does not cover them.
 > Name parameters in camelCase.
+
+### Navigations loaded with a named query
+
+A named query can name navigations to load together with its rows: "Include (load together)" in the query definition dialog, or `includes` of the MCP `set_query`.
+Each one is a relationship of the query's table and one of its ends.
+The parent end loads the parent reference of each row (`order.Customer`).
+The child end loads the child collection (`order.OrderLines`), or the single child of a one-to-one relationship.
+A self-referencing relationship has only the child end.
+The depth is one: the navigations of the loaded rows are not followed further.
+Write the chain yourself on `Query()` (`Include(...).ThenInclude(...)`) when you need more.
+
+Only a query that returns entity rows (`list` or `single`) and is implemented with the simple DSL can load navigations.
+Raw SQL cannot, because the SQL Server repository reads an `Include` in one SQL statement that QuickER builds itself.
+The generated method calls `.Include(x => x.Navigation)` right after `Query()`, so it returns the same rows as the hand-written chain, on every implementation.
+The SQL Server repository still reads them in one statement.
+
+A navigation the generator cannot use is left out with a warning that names the query and the relationship, and the rest of the query is generated.
+That covers a relationship no longer in the diagram, an end without a navigation (many-to-many, a composite key, unresolved columns, or the parent end of a self-reference), a relationship the query's table is not on at that end, and the same navigation given twice.
+A query of another shape (a count, a projection, raw SQL, and so on) gets one warning and none of its navigations.
+The dialog and `set_query` refuse these before saving, so the warnings come from a diagram that changed later or a file edited by hand.
+A merge import (a database, C# code, or an Excel definition) keeps the id of a relationship it finds again: the same parent and child tables and the same column pairs.
+A navigation picked for a query therefore survives a re-import.
+
+The other end of a loaded navigation is not filled in, on any implementation.
+A loaded parent's child collection stays empty, and a loaded child's parent reference stays null.
+The EF Core Repository puts back what EF Core links on its own outside the `Include` tree, so it returns the same graph as the other repositories.
+Do not rely on whether two rows that share a parent get one parent instance or one each: it depends on the implementation.
+
+A mapper loads a loaded parent into the parent edit model (`orderEditModel.Customer`).
+Within one load (one call of `CreateEditModels`, `CreateEditModel` or `ApplyToEditModel`), rows that share a parent key share one parent edit model.
+Pass the same `EditModelLoadContext` to several calls to share parents across them.
+The parent edit model is for display alongside the row.
+Saving the row does not write it: `ApplyToEntity` leaves the entity's parent reference alone, and an edit to the parent is saved only through the parent's own repository.
+
+Over remote services, only the response of a query with navigations carries parent references.
+It is written with `RemoteJson.WithParentReferences`, and the generated client reads it with the same settings.
+Only the parents the query loaded travel: a parent reference that is null is not written, and the receiver reads it as null.
+The generic endpoints (`GetAll`, `GetById`, and the rest) and save requests carry no parent references.
+A hand-written endpoint returns parents the same way: pass `RemoteJson.WithParentReferences` to `RemoteServerEngine.ExecuteAsync(context, handler, resultOptions)` on the server, and to `InvokeAsync` / `InvokeNullableAsync` (`responseOptions`) in a hand-written client.
+
+A navigation that is not in the diagram can be written by hand in an entity's partial class, with the `[NavigationReference]` attribute.
+The runtime reads `PrincipalColumn`, `DependentColumn`, `IsCollection`, `Cascade` and `IsParentReference`.
+It does not read the table names, `ConstraintName`, `OnDelete` or `OnUpdate`.
+Mark a parent reference with `IsParentReference` and `[JsonIgnore]`, as the generated ones are, and leave `Cascade` off unless the graph save should cascade over the navigation.
+The EF Core Repository also needs the relationship configured in the model (`OnModelCreatingPartial`).
+Such a navigation is not in the diagram, so a named query cannot load it: load it with `Query().Include(...)`, and return it from a hand-written endpoint with the settings above.
+If the relationship is added to the diagram later, the regenerated entity declares the same navigation and the build fails on the duplicate member; delete the hand-written one then.
 
 ### Letter case, whitespace, and date parts
 
@@ -3754,6 +3801,7 @@ A `DateTimeOffset` keeps its offset.
 Named queries can all be called through the remote surface regardless of implementation method (simple DSL, raw SQL, or manual implementation), and the real implementation lives in the server-side repository.
 A named query's arguments travel as an object whose property names are the parameter names starting with a capital letter, such as `{"CustomerId":1,"Take":20,"Skip":0}`.
 The server reads the names in any case.
+The response of a named query that loads navigations also carries the parent references it loaded, written with `RemoteJson.WithParentReferences`; a parent reference that is null is not written (see [Navigations loaded with a named query](#navigations-loaded-with-a-named-query)).
 
 After a successful graph save (Save), the local RowState is also committed, the same behavior as the direct case.
 
@@ -4061,6 +4109,8 @@ The transforms make the description match what travels:
 - A generated type allows no other properties (`additionalProperties: false`).
 - Each operation's `operationId` is `{tag}_{operation}`, such as `Customer_GetById`.
 - The column values in the `Insert`, `Update` and `Save` responses are described per entity (`{entity}Values`), and the `Saved` and `Unsaved` lists of a graph save list the rows of every entity the save can reach.
+- The rows of a named query that loads parent references are described by a component of the operation (`{tag}_{query}Row`): the entity's schema plus each loaded parent reference, as the parent's schema or `null`.
+  A parent reference is not required, since a null one is not written.
 - The body of `GetById`, and of a named query that returns a single row or a nullable value, may be `null`.
 - An excluded unbounded binary column may be `null`, as it never travels as a value.
 - A `DateTime` has no `date-time` format, since it travels without an offset.

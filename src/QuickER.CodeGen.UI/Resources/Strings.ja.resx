@@ -458,6 +458,33 @@
   <data name="QueryDialog_Status_DanglingParameterColumn" xml:space="preserve">
     <value>クエリ '{0}' のパラメータ '{1}': 参照元の列がすでに存在しません。別の列を選ぶか、「なし」にして型を指定してください。</value>
   </data>
+  <data name="QueryDialog_Status_MissingInclude" xml:space="preserve">
+    <value>クエリ '{0}': 利用できないリレーションを指す Include があります。チェックを外してから確定してください。</value>
+  </data>
+  <data name="QueryDialog_Includes" xml:space="preserve">
+    <value>Include（一緒に取得）</value>
+  </data>
+  <data name="QueryDialog_IncludesHint" xml:space="preserve">
+    <value>戻り形が一覧・単一で、簡易 DSL のクエリで使えます。チェックしたナビゲーションを各行と一緒に取得します。</value>
+  </data>
+  <data name="QueryDialog_IncludeParent" xml:space="preserve">
+    <value>{0}（親）</value>
+  </data>
+  <data name="QueryDialog_IncludeChildren" xml:space="preserve">
+    <value>{0}（子の一覧）</value>
+  </data>
+  <data name="QueryDialog_IncludeChild" xml:space="preserve">
+    <value>{0}（子）</value>
+  </data>
+  <data name="QueryDialog_IncludeWithConstraint" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="QueryDialog_IncludeMissing" xml:space="preserve">
+    <value>{0}（図に無いリレーション）</value>
+  </data>
+  <data name="QueryDialog_IncludeMissingUnknown" xml:space="preserve">
+    <value>（図に無いリレーション）</value>
+  </data>
   <data name="Common_Complete" xml:space="preserve">
     <value>完了</value>
   </data>

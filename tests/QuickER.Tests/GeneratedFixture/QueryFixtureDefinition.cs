@@ -75,6 +75,12 @@ public static class QueryFixtureDefinition
         "dddddddd-0000-0000-0000-000000000012"
     );
     private static readonly Guid QueryGetMemoRowsRaw = new("dddddddd-0000-0000-0000-000000000013");
+    private static readonly Guid QueryGetByCustomerWithCustomer = new(
+        "dddddddd-0000-0000-0000-000000000014"
+    );
+    private static readonly Guid QueryFindWithCustomerAndLines = new(
+        "dddddddd-0000-0000-0000-000000000015"
+    );
 
     // グラフ取得糖衣（IncludeGraph）の実行時検証用に足したテーブル・列・リレーションの固定 GUID。
     // 既存要素とプレフィックスを分け、再生成時に差分が出ないよう決定的にする
@@ -403,6 +409,70 @@ public static class QueryFixtureDefinition
         );
 
         AddOrderLineTable(diagram, orders, orderPk);
+
+        // 一緒に取るナビゲーション（Include）のある名前付きクエリ。親参照（orders → customers）を持つ一覧＋並び順＋ページングと、
+        // 親参照と子の一覧（orders → order_lines）の両方を持つ単一。リモートでは応答が親参照を運び、説明書の変換が行の
+        // コンポーネントを足す（承認ファイル RemoteServiceFixture.openapi.json）
+        var customersOrders = diagram.Relationships.First(r =>
+            r.ConstraintName == "FK_orders_customers"
+        );
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryGetByCustomerWithCustomer,
+                EntityId = orders.Id,
+                Name = "GetByCustomerWithCustomer",
+                Description =
+                    "Orders of a customer with the customer loaded together, newest first",
+                Returns = QueryReturnShape.List,
+                Parameters =
+                {
+                    new QueryParameter { Name = "customerId", Type = "int32" },
+                },
+                Condition = "customer_id = @customerId",
+                OrderBy =
+                {
+                    new QueryOrdering { ColumnId = orderPk.Id, Descending = true },
+                },
+                HasPaging = true,
+                Includes =
+                {
+                    new QueryInclude
+                    {
+                        RelationshipId = customersOrders.Id,
+                        End = QueryIncludeEnd.Parent,
+                    },
+                },
+            }
+        );
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryFindWithCustomerAndLines,
+                EntityId = orders.Id,
+                Name = "FindWithCustomerAndLines",
+                Description = "One order with its customer and its lines loaded together",
+                Returns = QueryReturnShape.Single,
+                Parameters =
+                {
+                    new QueryParameter { Name = "orderId", Type = "int32" },
+                },
+                Condition = "order_id = @orderId",
+                Includes =
+                {
+                    new QueryInclude
+                    {
+                        RelationshipId = customersOrders.Id,
+                        End = QueryIncludeEnd.Parent,
+                    },
+                    new QueryInclude
+                    {
+                        RelationshipId = RelOrderOrderLines,
+                        End = QueryIncludeEnd.Child,
+                    },
+                },
+            }
+        );
 
         // 自己参照テーブル（nodes）。値オブジェクト有効かつ EF Core を含むこのフィクスチャに置けるのは、
         // FK 列が参照先の VO 型（NodeIdValue）を共有するようになり EF Core のモデル検証が通るため

@@ -379,6 +379,21 @@
   <data name="CodeGen_Query_ConditionInvalid" xml:space="preserve">
     <value>名前付きクエリ '{0}' は条件式が正しくないため、スキップしました: {1}</value>
   </data>
+  <data name="CodeGen_Query_IncludeUnsupportedShape" xml:space="preserve">
+    <value>名前付きクエリ '{0}': Include は戻り形が一覧・単一で簡易 DSL のクエリだけで使えるため、{1} 件の Include を外しました。</value>
+  </data>
+  <data name="CodeGen_Query_IncludeUnknownRelationship" xml:space="preserve">
+    <value>名前付きクエリ '{0}': リレーション {1} が図に無いため、その Include を外しました。</value>
+  </data>
+  <data name="CodeGen_Query_IncludeNotNavigable" xml:space="preserve">
+    <value>名前付きクエリ '{0}': リレーション {1} はその端にナビゲーションを作らないため（多対多・複合キー・列を解決できない・自己参照の親の端）、その Include を外しました。</value>
+  </data>
+  <data name="CodeGen_Query_IncludeEndMismatch" xml:space="preserve">
+    <value>名前付きクエリ '{0}': テーブル '{3}' はリレーション {1} の {2} の端に無いため、その Include を外しました。</value>
+  </data>
+  <data name="CodeGen_Query_IncludeDuplicate" xml:space="preserve">
+    <value>名前付きクエリ '{0}': リレーション {1}（{2} の端）の Include を 2 回以上指定しているため、2 件目以降を外しました。</value>
+  </data>
   <data name="CodeGen_Query_ConditionOrderedOperatorUnsupported" xml:space="preserve">
     <value>名前付きクエリ '{0}'（テーブル '{4}'）: 条件式が列 '{1}' へ '{3}' を適用していますが、生成型（{2}）は順序比較を持たないため、このクエリをスキップしました。= / &lt;&gt; を使うか別の列にしてください。</value>
   </data>

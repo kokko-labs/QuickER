@@ -188,6 +188,7 @@ internal static partial class FormatMergeRows
                 .Expect(e =>
                     e.Merged.Count("Relationship *", 1)
                         .Single("ConstraintName customers->orders#0 = FK_orders_customers_v2")
+                        .Single("Id relationship customers->orders#0 = current:customers->orders#0")
                         .Single(
                             "ReferentialAction customers->orders#0 = del=SetDefault upd=NoAction"
                         )

@@ -5,7 +5,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.GeneratedQueryFixture;
 
 /// <summary><see cref="EditModelScenarioTests"/> の表と行</summary>
-internal static class EditModelScenarioRows
+internal static partial class EditModelScenarioRows
 {
     /// <summary>em-sibling：コレクション内の重複の検出</summary>
     internal static ScenarioTable<EditModelSiblingCase> Siblings =>

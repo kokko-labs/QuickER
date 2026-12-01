@@ -39,6 +39,7 @@ public class DiagramReplacementCheckTests
         {
             Entities = imported.Entities,
             Relationships = imported.Relationships,
+            RelationshipIdMap = new Dictionary<Guid, Guid>(),
             SurvivingQueries = [],
             BrokenQueries = Enumerable
                 .Range(0, brokenQueries)

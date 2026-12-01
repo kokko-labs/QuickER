@@ -164,6 +164,19 @@ public static class QueryToolEnglishFormatter
                 $"The code generator implements raw SQL only for {string.Join(", ", CodeGenerationOptions.SupportedRepositoryDialects)}; the SQL for '{d.Dialect}' was saved, but for that dialect the method is generated as a contract to write by hand (partial class).",
             QueryToolDiagnosticCode.SqlDialectDuplicate =>
                 $"'sql' gives dialect '{d.Detail}' more than once (keys that differ only in letter case, such as '{d.Dialect}'); give each dialect once.",
+            QueryToolDiagnosticCode.IncludeMissingTable =>
+                "An includes entry is missing its required 'table'.",
+            QueryToolDiagnosticCode.IncludeTableNotFound =>
+                $"includes table '{d.Table}' not found in the diagram.",
+            QueryToolDiagnosticCode.IncludeRelationshipNotFound => d.Detail is null
+                ? $"includes table '{d.Table}' is not directly related to this table by a relationship that has a navigation (many-to-many, composite-key, and the parent end of a self-reference have none)."
+                : $"includes table '{d.Table}' has no relationship with constraint name '{d.Detail}' that this table can navigate.",
+            QueryToolDiagnosticCode.IncludeAmbiguous =>
+                $"includes table '{d.Table}' is related to this table by more than one relationship ({d.Detail}); give 'constraint_name' to choose one.",
+            QueryToolDiagnosticCode.IncludeUnsupportedShape =>
+                $"'includes' is allowed only when returns is 'list' or 'single' and implementation is 'dsl' (got {d.Detail}).",
+            QueryToolDiagnosticCode.IncludeDuplicate =>
+                $"includes names the navigation to table '{d.Table}' more than once.",
             _ => $"Unexpected diagnostic: {d.Code}",
         };
     }
@@ -217,6 +230,13 @@ public static class QueryToolEnglishFormatter
             sb.Append("      paging: yes").Append('\n');
         }
 
+        if (query.Includes.Count > 0)
+        {
+            var parts = query.Includes.Select(DescribeInclude);
+            sb.Append(ToolResponseText.ToSingleLine($"      includes: {string.Join(", ", parts)}"))
+                .Append('\n');
+        }
+
         if (query.Returns == QueryReturnShape.Projection)
         {
             sb.Append($"      result type: {query.ResultTypeName}").Append('\n');
@@ -246,6 +266,21 @@ public static class QueryToolEnglishFormatter
         var name = ordering.ColumnName ?? "(unknown)";
 
         return ordering.Descending ? $"{name} desc" : name;
+    }
+
+    /// <summary>Include 1 件を「表 (parent|child, 制約名)」に整形する（図に無いリレーションは "(missing relationship)"）</summary>
+    private static string DescribeInclude(QueryListingInclude include)
+    {
+        if (include.TableName is null)
+        {
+            return $"(missing relationship) ({(include.End == QueryIncludeEnd.Parent ? "parent" : "child")})";
+        }
+
+        var end = include.End == QueryIncludeEnd.Parent ? "parent" : "child";
+
+        return include.ConstraintName is null
+            ? $"{include.TableName} ({end})"
+            : $"{include.TableName} ({end}, {include.ConstraintName})";
     }
 
     /// <summary>射影フィールド 1 件を「名前: 型（または列参照）」に整形する</summary>

@@ -162,6 +162,25 @@ public static class RemoteJson
 {{~ end ~}}
         };
 
+    /// <summary>The transport settings of <see cref="Options"/> that also read and write the parent-reference navigations.</summary>
+    /// <remarks>
+    /// The responses of the generated named queries with Include use these settings on both sides, so a parent loaded
+    /// together with each row reaches the client. The generic endpoints and the save requests keep <see cref="Options"/>,
+    /// where a parent reference never travels. Everything else (the converters for enums, DateTime and value objects, cycle
+    /// handling, case-insensitive names) is the same as <see cref="Options"/>; only the contract differs
+    /// (<see cref="NavigationJson.IncludeNavigationProperties"/> puts the [JsonIgnore] navigations back). A parent that
+    /// refers back to an ancestor on the way is written as null by the cycle handling. An endpoint written by hand can
+    /// return an entity loaded with Include through these settings, and a client reads it back with the same settings.
+    /// </remarks>
+    public static JsonSerializerOptions WithParentReferences { get; } =
+        new(Options)
+        {
+            TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
+            {
+                Modifiers = { NavigationJson.IncludeNavigationProperties },
+            },
+        };
+
     /// <summary>Makes every enum travel by one of its declared names, read and written exactly as declared.</summary>
     /// <remarks>
     /// The built-in string converter for enums also reads a number, a name in another case, a name with surrounding spaces,
@@ -954,7 +973,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     /// A body that is the JSON literal <c>null</c> deserializes without an exception, so it is checked for explicitly and
     /// classified the same way: the operations routed through here declare non-nullable results, and a null body can only
     /// come from something other than the generated endpoint. Operations whose result is legitimately null - a get-by-id
-    /// that finds no row, a single-row query that matches nothing - go through <see cref="InvokeNullableAsync{TResult}"/>,
+    /// that finds no row, a single-row query that matches nothing - go through <see cref="InvokeNullableAsync{TResult}(string, object?, CancellationToken)"/>,
     /// which is this same path with that check turned off.
     /// </remarks>
     protected async Task<TResult> InvokeAsync<TResult>(
@@ -966,6 +985,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         var result = await InvokeCoreAsync<TResult>(
             operation,
             payload,
+            RemoteJson.Options,
             allowNullResult: false,
             cancellationToken
         ).ConfigureAwait(false);
@@ -974,17 +994,46 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     }
 
     /// <summary>Posts an operation and deserializes the result JSON into <typeparamref name="TResult"/>, where the JSON literal <c>null</c> is a legal result (a get-by-id that finds no row, a single-row query that matches nothing).</summary>
-    /// <remarks>Everything else - the failure classification and the treatment of a success body that cannot be read - is exactly what <see cref="InvokeAsync{TResult}"/> describes.</remarks>
+    /// <remarks>Everything else - the failure classification and the treatment of a success body that cannot be read - is exactly what <see cref="InvokeAsync{TResult}(string, object?, CancellationToken)"/> describes.</remarks>
     protected Task<TResult?> InvokeNullableAsync<TResult>(
         string operation,
         object? payload,
         CancellationToken cancellationToken
-    ) => InvokeCoreAsync<TResult>(operation, payload, allowNullResult: true, cancellationToken);
+    ) => InvokeCoreAsync<TResult>(operation, payload, RemoteJson.Options, allowNullResult: true, cancellationToken);
 
-    /// <summary>The single transport path behind <see cref="InvokeAsync{TResult}"/> and <see cref="InvokeNullableAsync{TResult}"/>: posts the operation, classifies failures, and reads the result body.</summary>
+    /// <summary>Posts an operation like <see cref="InvokeAsync{TResult}(string, object?, CancellationToken)"/>, reading the result with <paramref name="responseOptions"/> (the responses of named queries with Include use <see cref="RemoteJson.WithParentReferences"/>).</summary>
+    /// <remarks>The request is written with <see cref="RemoteJson.Options"/> as always; only the result is read with the given settings.</remarks>
+    protected async Task<TResult> InvokeAsync<TResult>(
+        string operation,
+        object? payload,
+        JsonSerializerOptions responseOptions,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await InvokeCoreAsync<TResult>(
+            operation,
+            payload,
+            responseOptions,
+            allowNullResult: false,
+            cancellationToken
+        ).ConfigureAwait(false);
+
+        return result!;
+    }
+
+    /// <summary>Posts an operation like <see cref="InvokeNullableAsync{TResult}(string, object?, CancellationToken)"/>, reading the result with <paramref name="responseOptions"/>.</summary>
+    protected Task<TResult?> InvokeNullableAsync<TResult>(
+        string operation,
+        object? payload,
+        JsonSerializerOptions responseOptions,
+        CancellationToken cancellationToken
+    ) => InvokeCoreAsync<TResult>(operation, payload, responseOptions, allowNullResult: true, cancellationToken);
+
+    /// <summary>The single transport path behind <see cref="InvokeAsync{TResult}(string, object?, CancellationToken)"/> and <see cref="InvokeNullableAsync{TResult}(string, object?, CancellationToken)"/>: posts the operation, classifies failures, and reads the result body.</summary>
     private async Task<TResult?> InvokeCoreAsync<TResult>(
         string operation,
         object? payload,
+        JsonSerializerOptions responseOptions,
         bool allowNullResult,
         CancellationToken cancellationToken
     )
@@ -1001,7 +1050,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         try
         {
             var result = await response.Content.ReadFromJsonAsync<TResult>(
-                RemoteJson.Options,
+                responseOptions,
                 cancellationToken
             ).ConfigureAwait(false);
 

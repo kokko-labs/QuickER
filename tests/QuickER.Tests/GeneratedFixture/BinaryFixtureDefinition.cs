@@ -91,6 +91,9 @@ public static class BinaryFixtureDefinition
     private static readonly Guid QueryCountWithPayload = new(
         "c0000000-0000-0000-0000-000000000003"
     );
+    private static readonly Guid QueryGetNotesWithDocument = new(
+        "c0000000-0000-0000-0000-000000000004"
+    );
 
     /// <summary>
     /// 無制限バイナリ除外の検証用 ER 図を決定的に構築する（要素 ID は固定 GUID・型は SQL Server 表記）。
@@ -263,6 +266,33 @@ public static class BinaryFixtureDefinition
                 Description = "本体バイナリ（payload）が存在する文書の件数を取得する",
                 Returns = QueryReturnShape.Count,
                 Condition = "payload IS NOT NULL",
+            }
+        );
+
+        // 4. 一覧（Dsl・親参照の Include）: 一緒に読んだ親（documents）も除外列を運ばない（EF Core のサーバーは全列を読むので、
+        // リモートの応答は親の除外列も取り除く）
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryGetNotesWithDocument,
+                EntityId = NoteId,
+                Name = "GetByDocumentWithDocument",
+                Description =
+                    "Notes of a document with the document loaded together (its excluded columns are not carried)",
+                Returns = QueryReturnShape.List,
+                Parameters =
+                {
+                    new QueryParameter { Name = "documentId", Type = "int32" },
+                },
+                Condition = "document_id = @documentId",
+                Includes =
+                {
+                    new QueryInclude
+                    {
+                        RelationshipId = RelDocumentNotes,
+                        End = QueryIncludeEnd.Parent,
+                    },
+                },
             }
         );
 

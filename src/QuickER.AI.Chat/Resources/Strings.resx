@@ -399,6 +399,39 @@ Default to English for all responses (the language of the app UI). Switch only i
   <data name="QueryTool_Diag_SqlDialectDuplicate" xml:space="preserve">
     <value>'sql' gives dialect '{0}' more than once (keys that differ only in letter case, such as '{1}'); give each dialect once.</value>
   </data>
+  <data name="QueryTool_ListIncludes" xml:space="preserve">
+    <value>includes: {0}</value>
+  </data>
+  <data name="QueryTool_IncludeParent" xml:space="preserve">
+    <value>parent</value>
+  </data>
+  <data name="QueryTool_IncludeChild" xml:space="preserve">
+    <value>child</value>
+  </data>
+  <data name="QueryTool_IncludeMissingRelationship" xml:space="preserve">
+    <value>(missing relationship)</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeMissingTable" xml:space="preserve">
+    <value>An includes entry is missing its required 'table'.</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeTableNotFound" xml:space="preserve">
+    <value>includes table '{0}' not found in the diagram.</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeRelationshipNotFound" xml:space="preserve">
+    <value>includes table '{0}' is not directly related to this table by a relationship that has a navigation (many-to-many, composite-key, and the parent end of a self-reference have none).</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeRelationshipNotFoundByName" xml:space="preserve">
+    <value>includes table '{0}' has no relationship with constraint name '{1}' that this table can navigate.</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeAmbiguous" xml:space="preserve">
+    <value>includes table '{0}' is related to this table by more than one relationship ({1}); give 'constraint_name' to choose one.</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeUnsupportedShape" xml:space="preserve">
+    <value>'includes' is allowed only when returns is 'list' or 'single' and implementation is 'dsl' (got {0}).</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeDuplicate" xml:space="preserve">
+    <value>includes names the navigation to table '{0}' more than once.</value>
+  </data>
   <data name="QueryTool_RemoveOrphanSuccess" xml:space="preserve">
     <value>Removed query '{0}', which belonged to a table that is no longer in the diagram.</value>
   </data>

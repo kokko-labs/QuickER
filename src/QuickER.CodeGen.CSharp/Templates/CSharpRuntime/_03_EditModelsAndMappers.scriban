@@ -2966,6 +2966,39 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>
 }
 {{ end }}
 {{~ if (mapper_classes.size > 0 || runtime_package_export) && render_runtime && emit_shared_infra ~}}
+/// <summary>The state of one load of edit models: the parent edit models already built in it, by type and key.</summary>
+/// <remarks>
+/// <para>
+/// A mapper loads the parent reference of an entity (a parent loaded with Include) into the edit model's parent
+/// navigation. Within one load - one call of <c>CreateEditModels</c>, <c>CreateEditModel</c> or <c>ApplyToEditModel</c>,
+/// with everything it loads underneath - the rows that refer to the same parent (same type, same key) share one parent
+/// edit model, so an edit to it shows on every row. The context travels down the load as an argument; nothing is kept
+/// between loads, so a load that throws leaves nothing behind, and a load started inside another one (from an
+/// <c>OnEditModelLoaded</c> hook, say) gets a context of its own unless it is handed this one.
+/// </para>
+/// <para>
+/// A parent edit model is registered before its own load runs, so a graph that refers back to a parent already being
+/// loaded (built by hand - a fetch with Include never returns one) ends instead of recursing.
+/// </para>
+/// </remarks>
+public sealed class EditModelLoadContext
+{
+    /// <summary>The parent edit models built in this load, by edit model type and normalized key.</summary>
+    private readonly Dictionary<(Type Type, object Key), EditModelBaseCore> _parents = new();
+
+    /// <summary>Finds a parent edit model already built in this load.</summary>
+    internal bool TryGetParent(Type editModelType, object key, out EditModelBaseCore editModel) =>
+        _parents.TryGetValue((editModelType, key), out editModel!);
+
+    /// <summary>Registers a parent edit model (before its load runs).</summary>
+    internal void AddParent(Type editModelType, object key, EditModelBaseCore editModel) =>
+        _parents[(editModelType, key)] = editModel;
+
+    /// <summary>The key a parent is shared by (a byte array compares by content; a value object compares by value).</summary>
+    internal static object NormalizeKey(object key) =>
+        key is byte[] bytes ? Convert.ToHexString(bytes) : key;
+}
+
 /// <summary>Base class providing the skeleton common to converting between entities and edit models (creation, the load sequence, and collection conversion).</summary>
 /// <remarks>
 /// Derived classes implement only what needs the concrete types: the column copying in each direction
@@ -2992,10 +3025,62 @@ public abstract class MapperBaseCore<TEntity, TEditModel>
 
     /// <summary>Creates a new TEditModel from a TEntity.</summary>
     /// <param name="entity">The entity whose values are loaded.</param>
-    public TEditModel CreateEditModel(TEntity entity)
+    public TEditModel CreateEditModel(TEntity entity) =>
+        CreateEditModel(entity, new EditModelLoadContext());
+
+    /// <summary>Creates a new TEditModel from a TEntity as part of the load <paramref name="context"/> belongs to.</summary>
+    /// <param name="entity">The entity whose values are loaded.</param>
+    /// <param name="context">The load this belongs to (parents loaded in it are shared; see <see cref="EditModelLoadContext"/>).</param>
+    public TEditModel CreateEditModel(TEntity entity, EditModelLoadContext context)
     {
         var editModel = new TEditModel();
-        ApplyToEditModel(entity, editModel);
+        ApplyToEditModel(entity, editModel, context);
+        AfterEditModelCreated(editModel);
+        return editModel;
+    }
+
+    /// <summary>
+    /// Builds the edit model of a parent loaded with an entity (its parent-reference navigation), shared within the load:
+    /// a parent with the same key already built in <paramref name="context"/> is returned instead of a new one.
+    /// </summary>
+    /// <param name="parent">The parent entity (null when the entity holds none - the navigation was not loaded).</param>
+    /// <param name="key">Reads the key the rows refer to the parent by (the principal column of the relationship).</param>
+    /// <param name="context">The load this belongs to.</param>
+    /// <returns>The parent edit model, or null when there is no parent.</returns>
+    /// <remarks>
+    /// The parent edit model is for display alongside the row: saving the row does not write it (<see cref="ApplyToEntity"/>
+    /// leaves the entity's parent reference alone), and an edit to it is saved only through the parent's own repository.
+    /// </remarks>
+    public TEditModel? LoadParentEditModel(
+        TEntity? parent,
+        Func<TEntity, object?> key,
+        EditModelLoadContext context
+    )
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(context);
+
+        if (parent is null)
+        {
+            return null;
+        }
+
+        var parentKey = key(parent) is { } value ? EditModelLoadContext.NormalizeKey(value) : null;
+
+        if (parentKey is not null && context.TryGetParent(typeof(TEditModel), parentKey, out var shared))
+        {
+            return (TEditModel)shared;
+        }
+
+        var editModel = new TEditModel();
+
+        // Registered before its own load, so a graph that leads back to this parent ends here
+        if (parentKey is not null)
+        {
+            context.AddParent(typeof(TEditModel), parentKey, editModel);
+        }
+
+        ApplyToEditModel(parent, editModel, context);
         AfterEditModelCreated(editModel);
         return editModel;
     }
@@ -3031,7 +3116,14 @@ public abstract class MapperBaseCore<TEntity, TEditModel>
     /// </remarks>
     /// <param name="entity">The entity whose values are loaded.</param>
     /// <param name="editModel">The edit model to load the values into.</param>
-    public void ApplyToEditModel(TEntity entity, TEditModel editModel)
+    public void ApplyToEditModel(TEntity entity, TEditModel editModel) =>
+        ApplyToEditModel(entity, editModel, new EditModelLoadContext());
+
+    /// <summary>Applies a TEntity's values to an existing TEditModel as part of the load <paramref name="context"/> belongs to (see <see cref="ApplyToEditModel(TEntity, TEditModel)"/>).</summary>
+    /// <param name="entity">The entity whose values are loaded.</param>
+    /// <param name="editModel">The edit model to load the values into.</param>
+    /// <param name="context">The load this belongs to (parents loaded in it are shared; see <see cref="EditModelLoadContext"/>).</param>
+    public void ApplyToEditModel(TEntity entity, TEditModel editModel, EditModelLoadContext context)
     {
         // A row edit in progress is abandoned, not canceled: its snapshot predates this load, so a CancelEdit
         // arriving later must not roll the loaded values back to the stale pre-load edit.
@@ -3048,7 +3140,7 @@ public abstract class MapperBaseCore<TEntity, TEditModel>
 
             // The values the uniqueness checks looked at are gone, so their findings go too (RevertInput only owns the input errors).
             editModel.ClearDuplicateErrors();
-            CompleteLoad(entity, editModel);
+            CompleteLoad(entity, editModel, context);
         }
         finally
         {
@@ -3143,10 +3235,11 @@ public abstract class MapperBaseCore<TEntity, TEditModel>
         }
     }
 
-    /// <summary>Finishes the load once the input strings have been derived: builds the cascade children and runs the post-load hook.</summary>
+    /// <summary>Finishes the load once the input strings have been derived: builds the cascade children and the parent edit models, and runs the post-load hook.</summary>
     /// <param name="entity">The entity whose values are loaded.</param>
     /// <param name="editModel">The edit model being loaded.</param>
-    protected abstract void CompleteLoad(TEntity entity, TEditModel editModel);
+    /// <param name="context">The load this belongs to (passed on to the children and parents it builds).</param>
+    protected abstract void CompleteLoad(TEntity entity, TEditModel editModel, EditModelLoadContext context);
 
     /// <summary>Returns the edit model's confirmed value, or throws when the column holds no input.</summary>
     /// <remarks>
@@ -3218,9 +3311,18 @@ public abstract class MapperBaseCore<TEntity, TEditModel>
     }
 
     /// <summary>Creates an EditModelCollection of TEditModel from a sequence of TEntity.</summary>
-    public EditModelCollection<TEditModel> CreateEditModels(IEnumerable<TEntity> entities)
+    public EditModelCollection<TEditModel> CreateEditModels(IEnumerable<TEntity> entities) =>
+        CreateEditModels(entities, new EditModelLoadContext());
+
+    /// <summary>Creates an EditModelCollection of TEditModel from a sequence of TEntity as part of the load <paramref name="context"/> belongs to (rows that refer to the same parent share its edit model).</summary>
+    /// <param name="entities">The entities whose values are loaded.</param>
+    /// <param name="context">The load this belongs to (see <see cref="EditModelLoadContext"/>).</param>
+    public EditModelCollection<TEditModel> CreateEditModels(
+        IEnumerable<TEntity> entities,
+        EditModelLoadContext context
+    )
     {
-        return new EditModelCollection<TEditModel>(entities.Select(entity => CreateEditModel(entity)));
+        return new EditModelCollection<TEditModel>(entities.Select(entity => CreateEditModel(entity, context)));
     }
 }
 {{~ end ~}}
@@ -3396,9 +3498,11 @@ public sealed partial class {{ item.class_name }} : EditModelBase<{{ item.class_
     }
 {{ else }}    /// <summary>{{ navigation.property_name }} navigation property (reference to the parent side).</summary>
     /// <remarks>
-    /// Nothing in the generated code assigns it: loading does not follow a reference back to the parent (that would recurse), so it
-    /// stays null unless application code sets it. The cascade parent is exposed by ParentModel, which the owning collection or
-    /// single reference keeps up to date; this property is kept for application code that wants a navigation of its own.
+    /// The load fills it from the entity's parent reference (a parent loaded with Include, such as a named query that
+    /// includes it) and leaves it null when the entity holds none. Within one load, rows that refer to the same parent share
+    /// one parent edit model (see EditModelLoadContext). It is for display alongside the row: saving the row does not write
+    /// the parent, and changing the row's foreign key does not change it. The cascade parent is exposed by ParentModel,
+    /// which the owning collection or single reference keeps up to date.
     /// </remarks>
     public {{ navigation.display_type_name }} {{ navigation.property_name }} { get; set; }{{ navigation.initializer }}
 {{ end }}
@@ -3617,11 +3721,12 @@ public sealed partial class {{ mapper.class_name }}
 
 {{~ end ~}}
     /// <inheritdoc />
-    protected override void CompleteLoad({{ mapper.entity_class_name }} entity, {{ mapper.edit_model_class_name }} editModel)
+    protected override void CompleteLoad({{ mapper.entity_class_name }} entity, {{ mapper.edit_model_class_name }} editModel, EditModelLoadContext context)
     {
-{{ for nav in mapper.navigation_properties }}{{ if nav.is_cascade }}{{ if nav.is_collection }}        editModel.{{ nav.property_name }} = new {{ nav.mapper_class_name }}().CreateEditModels(entity.{{ nav.property_name }});
-{{ else }}        editModel.{{ nav.property_name }} = entity.{{ nav.property_name }} is null ? null : new {{ nav.mapper_class_name }}().CreateEditModel(entity.{{ nav.property_name }});
-{{ end }}{{ end }}{{ end }}        OnEditModelLoaded(entity, editModel);
+{{ for nav in mapper.navigation_properties }}{{ if nav.is_cascade }}{{ if nav.is_collection }}        editModel.{{ nav.property_name }} = new {{ nav.mapper_class_name }}().CreateEditModels(entity.{{ nav.property_name }}, context);
+{{ else }}        editModel.{{ nav.property_name }} = entity.{{ nav.property_name }} is null ? null : new {{ nav.mapper_class_name }}().CreateEditModel(entity.{{ nav.property_name }}, context);
+{{ end }}{{ else }}        editModel.{{ nav.property_name }} = new {{ nav.mapper_class_name }}().LoadParentEditModel(entity.{{ nav.property_name }}, static parent => parent.{{ nav.principal_property_name }}, context);
+{{ end }}{{ end }}        OnEditModelLoaded(entity, editModel);
     }
 
     /// <summary>Called after the default load into the {{ mapper.edit_model_class_name }} (load additional properties via a partial implementation).</summary>

@@ -21,6 +21,7 @@ public static class RuntimeFeatures
     public const string IgnoredWrite = nameof(IgnoredWrite);
     public const string IncludeGraphSelfReference = nameof(IncludeGraphSelfReference);
     public const string NamedQuery = nameof(NamedQuery);
+    public const string NamedQueryInclude = nameof(NamedQueryInclude);
     public const string NamedQueryRawSql = nameof(NamedQueryRawSql);
     public const string TranslatorOperator = nameof(TranslatorOperator);
     public const string ValueObjectStringMatch = nameof(ValueObjectStringMatch);
@@ -285,6 +286,11 @@ public static class RuntimeMatrixRows
             On(NotApplicable(IncludeNotRemote), RuntimeTarget.Remote)
         ),
         Row(RuntimeFeatures.NamedQuery, "名前付きクエリ（簡易 DSL・射影・手動実装）"),
+        Row(
+            RuntimeFeatures.NamedQueryInclude,
+            "名前付きクエリの一緒に取るナビゲーション（Include）の答えと、リモートの応答が親参照を運ぶこと",
+            On(Gap(Trigger, EfCoreUntested), [RuntimeTarget.EfCoreSqlServer, .. EfCoreOthers])
+        ),
         Row(
             RuntimeFeatures.NamedQueryRawSql,
             "名前付きクエリの生 SQL 実装（戻り形・パラメータ展開）",

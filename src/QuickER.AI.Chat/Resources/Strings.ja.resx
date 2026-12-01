@@ -399,6 +399,39 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
   <data name="QueryTool_Diag_SqlDialectDuplicate" xml:space="preserve">
     <value>'sql' に方言 '{0}' のキーが複数あります（大文字小文字だけ違うキー。例 '{1}'）。方言ごとに 1 つにしてください。</value>
   </data>
+  <data name="QueryTool_ListIncludes" xml:space="preserve">
+    <value>一緒に取る: {0}</value>
+  </data>
+  <data name="QueryTool_IncludeParent" xml:space="preserve">
+    <value>親</value>
+  </data>
+  <data name="QueryTool_IncludeChild" xml:space="preserve">
+    <value>子</value>
+  </data>
+  <data name="QueryTool_IncludeMissingRelationship" xml:space="preserve">
+    <value>（図に無いリレーション）</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeMissingTable" xml:space="preserve">
+    <value>includes の要素に必須の 'table' がありません。</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeTableNotFound" xml:space="preserve">
+    <value>includes のテーブル '{0}' が図にありません。</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeRelationshipNotFound" xml:space="preserve">
+    <value>includes のテーブル '{0}' は、このテーブルからナビゲーションでたどれるリレーションで直接つながっていません（多対多・複合キー・自己参照の親の端はナビゲーションを持ちません）。</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeRelationshipNotFoundByName" xml:space="preserve">
+    <value>includes のテーブル '{0}' には、このテーブルからたどれる制約名 '{1}' のリレーションがありません。</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeAmbiguous" xml:space="preserve">
+    <value>includes のテーブル '{0}' は、このテーブルと複数のリレーション（{1}）でつながっています。'constraint_name' で 1 つを選んでください。</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeUnsupportedShape" xml:space="preserve">
+    <value>'includes' は returns が 'list' か 'single' で、implementation が 'dsl' のときだけ使えます（指定は {0}）。</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeDuplicate" xml:space="preserve">
+    <value>includes がテーブル '{0}' へのナビゲーションを 2 回以上指定しています。</value>
+  </data>
   <data name="QueryTool_RemoveOrphanSuccess" xml:space="preserve">
     <value>図に無いテーブルに属していたクエリ '{0}' を削除しました。</value>
   </data>

@@ -17,7 +17,16 @@
 {
     /// <summary>Runs a handler, writes the result as JSON, and maps exceptions to HTTP responses (400/409/500, or the status carried by a rejected request such as 413).</summary>
     /// <remarks>The exceptions are mapped by <see cref="ClassifyFailuresAsync"/>, which every endpoint shares.</remarks>
-    public static Task ExecuteAsync(HttpContext context, Func<Task<object?>> handler)
+    public static Task ExecuteAsync(HttpContext context, Func<Task<object?>> handler) =>
+        ExecuteAsync(context, handler, RemoteJson.Options);
+
+    /// <summary>Runs a handler like <see cref="ExecuteAsync(HttpContext, Func{Task{object}})"/>, writing the result with <paramref name="resultOptions"/>.</summary>
+    /// <remarks>The named queries with Include write their result with <see cref="RemoteJson.WithParentReferences"/>, so the parents loaded with each row travel; every other endpoint writes with <see cref="RemoteJson.Options"/>.</remarks>
+    public static Task ExecuteAsync(
+        HttpContext context,
+        Func<Task<object?>> handler,
+        JsonSerializerOptions resultOptions
+    )
     {
         return ClassifyFailuresAsync(
             context,
@@ -42,7 +51,7 @@
 {{~ end ~}}
                 await context.Response.WriteAsJsonAsync(
                     result,
-                    RemoteJson.Options,
+                    resultOptions,
                     context.RequestAborted
                 ).ConfigureAwait(false);
             }

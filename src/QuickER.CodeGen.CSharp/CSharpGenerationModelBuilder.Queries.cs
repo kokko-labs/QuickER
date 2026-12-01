@@ -42,6 +42,12 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// </summary>
     private readonly List<string> _nullableResultQueryOperations = [];
 
+    /// <summary>リモートの名前付きクエリのうち、行が親参照を運ぶもの（操作 → 親参照のナビゲーションと親のエンティティ。説明書の変換が読む）</summary>
+    private readonly List<(
+        string Operation,
+        IReadOnlyList<(string Navigation, string Parent)> Parents
+    )> _includedParentQueryOperations = [];
+
     /// <summary>
     /// 図から決まる生成型名（<see cref="GeneratedTypeNames.Collect"/>）。射影 DTO の型名がこれや
     /// <see cref="GeneratedFixedTypeNames"/> と衝突しないことを確かめる
@@ -79,14 +85,16 @@ internal sealed partial class CSharpGenerationModelBuilder
     );
 
     /// <summary>1 クエリ分のメソッド形状（リモート転送メソッド・サーバーハンドラの生成素材）</summary>
-    /// <remarks><c>ResponseTypeName</c> はサーバーのエンドポイントが説明書に宣言する 200 の本文の型（<c>typeof</c> に書ける綴り＝参照型の <c>?</c> を外す）。</remarks>
+    /// <remarks><c>ResponseTypeName</c> はサーバーのエンドポイントが説明書に宣言する 200 の本文の型（<c>typeof</c> に書ける綴り＝参照型の <c>?</c> を外す）。<c>HasIncludes</c> は Include のあるクエリか（応答を <c>RemoteJson.WithParentReferences</c> で書いて読む）。</remarks>
     private sealed record QueryMethodShape(
         string MethodName,
         string ParameterList,
         string ReturnTypeName,
         string Summary,
         IReadOnlyList<QueryPayloadParameter> PayloadParameters,
-        string ResponseTypeName
+        string ResponseTypeName,
+        bool HasIncludes,
+        IReadOnlyList<(string Navigation, string Parent)> IncludedParents
     );
 
     /// <summary>1 クエリ分の生成済みメンバー（出し分け前の素材）</summary>
@@ -316,6 +324,16 @@ internal sealed partial class CSharpGenerationModelBuilder
                     );
                 }
 
+                if (members.Shape.IncludedParents.Count > 0)
+                {
+                    _includedParentQueryOperations.Add(
+                        (
+                            $"{repositoryName}_{TrimAsyncSuffix(members.Shape.MethodName)}",
+                            members.Shape.IncludedParents
+                        )
+                    );
+                }
+
                 if (BuildRemoteServerRecord(members.Shape, repositoryName) is { } record)
                 {
                     remoteServerRecords.Add(record);
@@ -355,7 +373,9 @@ internal sealed partial class CSharpGenerationModelBuilder
         IReadOnlyList<string> OrderCalls,
         string? DtoClass,
         string? ProjectionSelector,
-        string ResponseTypeName
+        string ResponseTypeName,
+        IReadOnlyList<string> IncludeCalls,
+        IReadOnlyList<(string Navigation, string Parent)> IncludedParents
     );
 
     /// <summary>1 クエリ定義から契約・実装・DTO のメンバーテキストを構築する（検証エラー時は null）</summary>
@@ -771,6 +791,14 @@ internal sealed partial class CSharpGenerationModelBuilder
             return null;
         }
 
+        // ---- 一緒に取るナビゲーション（判定の正本は QueryIncludeRules。違反はその Include だけ外して警告し、クエリは生成する） ----
+        var (includeCalls, includedParents) = PlanQueryIncludes(
+            entity,
+            query,
+            lambdaVar,
+            diagnostics
+        );
+
         // ---- 戻り値型（スカラーのみ型トークン解決を伴うため表に載せず個別に解決する） ----
         var entityClassName = _nameConverter.ToEntityClassName(entity.TableName);
         var returnTypeName = query.Returns switch
@@ -805,8 +833,106 @@ internal sealed partial class CSharpGenerationModelBuilder
             orderCalls,
             dtoClass,
             projectionSelector,
-            ResponseTypeOf(query, returnTypeName)
+            ResponseTypeOf(query, returnTypeName),
+            includeCalls,
+            includedParents
         );
+    }
+
+    /// <summary>
+    /// クエリの Include を判定し、使える Include の呼び出し（<c>.Include(x =&gt; x.Nav)</c>・指定順）を返す。違反は Warning で名指しし、
+    /// その Include だけを外す（クエリは生成する）
+    /// </summary>
+    /// <remarks>
+    /// 判定の正本は <see cref="QueryIncludeRules.Resolve"/>（GUI のクエリ定義ダイアログ・<c>set_query</c> と共有）。使えない形
+    /// （一覧・単一でない・簡易 DSL でない）はクエリにつき 1 件、ほかの違反は Include ごとに 1 件。Warning でそのクエリの Include
+    /// だけを外すのは「条件の検証の失敗はそのクエリだけ飛ばす」と同じ流儀（列やリレーションの削除 1 つで生成全体を止めない）。
+    /// ナビゲーションのプロパティ名は生成した名前（<c>_navigationNames</c>）で引く：親参照は子の表の親参照の名前、子の一覧は
+    /// 親の表の子の名前。
+    /// </remarks>
+    private (
+        IReadOnlyList<string> Calls,
+        IReadOnlyList<(string Navigation, string Parent)> Parents
+    ) PlanQueryIncludes(
+        Entity entity,
+        QueryDefinition query,
+        string lambdaVar,
+        ICollection<GenerationDiagnostic> diagnostics
+    )
+    {
+        var resolution = QueryIncludeRules.Resolve(
+            _diagram.Entities,
+            _diagram.Relationships,
+            entity,
+            query
+        );
+
+        if (resolution.Violations.Any(v => v.Kind == QueryIncludeViolationKind.UnsupportedShape))
+        {
+            diagnostics.Add(
+                GenerationDiagnostic.Warning(
+                    string.Format(
+                        Strings.CodeGen_Query_IncludeUnsupportedShape,
+                        query.Name,
+                        query.Includes.Count
+                    )
+                )
+            );
+        }
+
+        foreach (var violation in resolution.Violations)
+        {
+            var format = violation.Kind switch
+            {
+                QueryIncludeViolationKind.UnsupportedShape => null,
+                QueryIncludeViolationKind.UnknownRelationship =>
+                    Strings.CodeGen_Query_IncludeUnknownRelationship,
+                QueryIncludeViolationKind.NotNavigable => Strings.CodeGen_Query_IncludeNotNavigable,
+                QueryIncludeViolationKind.EndMismatch => Strings.CodeGen_Query_IncludeEndMismatch,
+                _ => Strings.CodeGen_Query_IncludeDuplicate,
+            };
+
+            if (format is null)
+            {
+                continue;
+            }
+
+            // 同じ 2 つの表の間の役割名のリレーションを見分けられるよう、制約名があれば添える
+            var relationship = violation.Relationship is { } related
+                ? string.IsNullOrWhiteSpace(related.ConstraintName)
+                    ? DescribeRelationship(_diagram, related)
+                    : $"{DescribeRelationship(_diagram, related)} ({related.ConstraintName})"
+                : violation.Include.RelationshipId.ToString();
+            diagnostics.Add(
+                GenerationDiagnostic.Warning(
+                    string.Format(
+                        format,
+                        query.Name,
+                        relationship,
+                        violation.Include.End,
+                        entity.TableName
+                    )
+                )
+            );
+        }
+
+        var calls = new List<string>();
+        var parents = new List<(string Navigation, string Parent)>();
+
+        foreach (var target in resolution.Targets)
+        {
+            var names = _navigationNames[target.Relationship.Id];
+            var property = target.End == QueryIncludeEnd.Parent ? names.Dependent : names.Principal;
+            calls.Add($".Include({lambdaVar} => {lambdaVar}.{property})");
+
+            // 親参照は応答の JSON に載り、説明書の変換が行のコンポーネントへ足す（子の一覧はエンティティの説明に元からある）
+            if (target.End == QueryIncludeEnd.Parent)
+            {
+                parents.Add((property, _nameConverter.ToEntityClassName(target.Related.TableName)));
+            }
+        }
+
+        return (calls, parents);
     }
 
     /// <summary>
@@ -927,7 +1053,9 @@ internal sealed partial class CSharpGenerationModelBuilder
                 plan.ReturnTypeName,
                 plan.Summary,
                 plan.PayloadParameters,
-                plan.ResponseTypeName
+                plan.ResponseTypeName,
+                plan.IncludeCalls.Count > 0,
+                plan.IncludedParents
             )
         );
     }
@@ -1128,6 +1256,12 @@ internal sealed partial class CSharpGenerationModelBuilder
     {
         // 生成本体が呼ぶメンバーは this. で修飾する（同名のパラメータがメンバーを隠さないため。予約名を増やさずに済む）
         var chain = new StringBuilder("this.Query()");
+
+        // 一緒に取るナビゲーションは Query() の直後に置く（Include の戻りも Where・OrderBy・Skip・Take と終端を持つ）
+        foreach (var includeCall in plan.IncludeCalls)
+        {
+            chain.Append(includeCall);
+        }
 
         if (plan.Condition is not null)
         {

@@ -69,12 +69,18 @@ internal sealed partial class CSharpGenerationModelBuilder
             .Concat(_nullableResultQueryOperations)
             .Select(operation => $"        \"{operation}\",");
 
+        // Include のある名前付きクエリの行が運ぶ親参照（説明書の変換が行のコンポーネントへ足す）
+        var includedParents = _includedParentQueryOperations.Select(item =>
+            $"        [\"{item.Operation}\"] = [{string.Join(", ", item.Parents.Select(parent => $"(\"{parent.Navigation}\", \"{parent.Parent}\")"))}],"
+        );
+
         return new CSharpOpenApiModel(
             Lines(wireTypes),
             Lines(valueObjects),
             Lines(entities),
             Lines(routes),
-            Lines(nullableResults)
+            Lines(nullableResults),
+            Lines(includedParents)
         );
     }
 

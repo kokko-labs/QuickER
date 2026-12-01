@@ -106,6 +106,7 @@ public static class QueryToolCore
         var orderBy = BuildOrderBy(args, entity, tableName, errors);
         var fields = BuildFields(args, entity, tableName, errors);
         var sql = BuildSql(args, implementation, errors, warnings);
+        var includes = BuildIncludes(args, diagram, entity, errors);
 
         // ---- DSL 構文・参照検証（implementation=dsl） ----
         if (implementation == QueryImplementationKind.Dsl)
@@ -214,6 +215,7 @@ public static class QueryToolCore
             Sql = implementation == QueryImplementationKind.Sql ? sql : [],
             ResultTypeName = string.IsNullOrWhiteSpace(resultTypeName) ? null : resultTypeName,
             Fields = fields,
+            Includes = includes,
         };
 
         // ---- 生成器と同じ構造規則（生成で必ずエラーになる定義を保存しない）。置き換える既存の定義は比較から外す ----
@@ -230,6 +232,16 @@ public static class QueryToolCore
         {
             errors.AddRange(ToToolDiagnostics(violation, definition, returnsInput!));
         }
+
+        // ---- Include の使える形と重複（生成器・GUI のクエリ定義ダイアログと同じ判定）。違反は保存しない ----
+        AddIncludeViolations(
+            diagram,
+            entity,
+            definition,
+            returnsInput!,
+            implementationText,
+            errors
+        );
 
         if (errors.Count > 0)
         {
@@ -481,6 +493,180 @@ public static class QueryToolCore
         return parameters;
     }
 
+    /// <summary>
+    /// 一緒に取るナビゲーションの配列を読み、モデル化する（相手の表と制約名 → リレーションと端。形との整合は
+    /// <see cref="QueryIncludeRules.Resolve"/> が見る）
+    /// </summary>
+    /// <remarks>
+    /// 候補は生成器・GUI のクエリ定義ダイアログと同じ <see cref="QueryIncludeRules.Candidates"/>（クエリの表から直接
+    /// たどれるナビゲーション）。相手の表の名前で引き、同じ 2 表の間に候補が 2 つ以上あれば <c>constraint_name</c> で
+    /// 絞る。制約名は要約が見せる名前（保存された名前、無ければ DDL が付ける名前）で照合する。
+    /// </remarks>
+    private static List<QueryInclude> BuildIncludes(
+        JsonElement args,
+        ErDiagram diagram,
+        Entity entity,
+        List<QueryToolDiagnostic> errors
+    )
+    {
+        var includes = new List<QueryInclude>();
+
+        if (
+            !args.TryGetProperty("includes", out var array)
+            || array.ValueKind != JsonValueKind.Array
+            || array.GetArrayLength() == 0
+        )
+        {
+            return includes;
+        }
+
+        var candidates = QueryIncludeRules.Candidates(
+            diagram.Entities,
+            diagram.Relationships,
+            entity
+        );
+        var constraintNames = ConstraintNames.ResolveForeignKeyNamesById(
+            diagram,
+            IdentifierLengthLimits.ForDiagramTarget(diagram.TargetDbms)
+        );
+
+        foreach (var item in array.EnumerateArray())
+        {
+            var tableName = GetString(item, "table");
+
+            if (string.IsNullOrWhiteSpace(tableName))
+            {
+                errors.Add(new QueryToolDiagnostic(QueryToolDiagnosticCode.IncludeMissingTable));
+                continue;
+            }
+
+            if (FindEntity(diagram, tableName) is null)
+            {
+                errors.Add(
+                    new QueryToolDiagnostic(
+                        QueryToolDiagnosticCode.IncludeTableNotFound,
+                        Table: tableName
+                    )
+                );
+                continue;
+            }
+
+            var constraintName = GetString(item, "constraint_name");
+            var matches = candidates
+                .Where(candidate =>
+                    SchemaNames.AreSame(candidate.Related.TableName, tableName)
+                    && (
+                        string.IsNullOrWhiteSpace(constraintName)
+                        || (
+                            constraintNames.TryGetValue(candidate.Relationship.Id, out var name)
+                            && SchemaNames.AreSame(name, constraintName)
+                        )
+                    )
+                )
+                .ToList();
+
+            if (matches.Count == 0)
+            {
+                errors.Add(
+                    new QueryToolDiagnostic(
+                        QueryToolDiagnosticCode.IncludeRelationshipNotFound,
+                        Table: tableName,
+                        Detail: string.IsNullOrWhiteSpace(constraintName) ? null : constraintName
+                    )
+                );
+                continue;
+            }
+
+            if (matches.Count > 1)
+            {
+                errors.Add(
+                    new QueryToolDiagnostic(
+                        QueryToolDiagnosticCode.IncludeAmbiguous,
+                        Table: tableName,
+                        Detail: string.Join(
+                            ", ",
+                            matches.Select(match =>
+                                constraintNames.GetValueOrDefault(match.Relationship.Id, "?")
+                            )
+                        )
+                    )
+                );
+                continue;
+            }
+
+            includes.Add(
+                new QueryInclude
+                {
+                    RelationshipId = matches[0].Relationship.Id,
+                    End = matches[0].End,
+                }
+            );
+        }
+
+        return includes;
+    }
+
+    /// <summary>
+    /// Include の判定の正本（<see cref="QueryIncludeRules.Resolve"/>）の違反を診断へ写す。使えない形は 1 件、
+    /// 重複は Include ごとに 1 件（候補から引いた Include なので、ほかの違反の種類は起きない）
+    /// </summary>
+    private static void AddIncludeViolations(
+        ErDiagram diagram,
+        Entity entity,
+        QueryDefinition definition,
+        string returnsInput,
+        string implementationText,
+        List<QueryToolDiagnostic> errors
+    )
+    {
+        var resolution = QueryIncludeRules.Resolve(
+            diagram.Entities,
+            diagram.Relationships,
+            entity,
+            definition
+        );
+        var entitiesById = diagram
+            .Entities.GroupBy(e => e.Id)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        if (resolution.Violations.Any(v => v.Kind == QueryIncludeViolationKind.UnsupportedShape))
+        {
+            errors.Add(
+                new QueryToolDiagnostic(
+                    QueryToolDiagnosticCode.IncludeUnsupportedShape,
+                    Detail: $"returns={returnsInput}, implementation={implementationText}"
+                )
+            );
+        }
+
+        foreach (var violation in resolution.Violations)
+        {
+            if (violation.Kind == QueryIncludeViolationKind.UnsupportedShape)
+            {
+                continue;
+            }
+
+            var related = violation.Relationship is { } relationship
+                ? entitiesById
+                    .GetValueOrDefault(
+                        violation.Include.End == QueryIncludeEnd.Parent
+                            ? relationship.SourceEntityId
+                            : relationship.TargetEntityId
+                    )
+                    ?.TableName
+                : null;
+
+            errors.Add(
+                new QueryToolDiagnostic(
+                    violation.Kind == QueryIncludeViolationKind.Duplicate
+                        ? QueryToolDiagnosticCode.IncludeDuplicate
+                        : QueryToolDiagnosticCode.IncludeRelationshipNotFound,
+                    Table: related ?? "?"
+                )
+            );
+        }
+    }
+
     /// <summary>並び順配列を読み、モデル化する（列名 → 列 ID 解決。戻り形との整合は構造規則が見る）</summary>
     private static List<QueryOrdering> BuildOrderBy(
         JsonElement args,
@@ -671,6 +857,7 @@ public static class QueryToolCore
     public static QueryToolOutcome ListQueries(ErDiagram diagram)
     {
         var groups = new List<QueryListingGroup>();
+        var describeIncludes = IncludeDescriber(diagram);
         var queriesByEntity = diagram.Queries.ToLookup(query => query.EntityId);
 
         // エンティティ順に、そのエンティティ配下のクエリを列挙する（表ごとに全クエリを走査しない）
@@ -690,7 +877,9 @@ public static class QueryToolCore
             groups.Add(
                 new QueryListingGroup(
                     entity.TableName,
-                    entityQueries.Select(query => BuildListingItem(columnNames, query)).ToList()
+                    entityQueries
+                        .Select(query => BuildListingItem(columnNames, query, describeIncludes))
+                        .ToList()
                 )
             );
         }
@@ -706,7 +895,9 @@ public static class QueryToolCore
             groups.Add(
                 new QueryListingGroup(
                     null,
-                    orphans.Select(query => BuildListingItem(null, query)).ToList()
+                    orphans
+                        .Select(query => BuildListingItem(null, query, describeIncludes))
+                        .ToList()
                 )
             );
         }
@@ -718,12 +909,50 @@ public static class QueryToolCore
         };
     }
 
+    /// <summary>
+    /// Include を要約へ写す関数を作る（相手の表は端で決め、制約名は要約と同じ名前。図に無いリレーションは表名なし）
+    /// </summary>
+    private static Func<QueryInclude, QueryListingInclude> IncludeDescriber(ErDiagram diagram)
+    {
+        var relationshipsById = diagram
+            .Relationships.GroupBy(relationship => relationship.Id)
+            .ToDictionary(group => group.Key, group => group.First());
+        var tableNames = diagram
+            .Entities.GroupBy(entity => entity.Id)
+            .ToDictionary(group => group.Key, group => group.First().TableName);
+        var constraintNames = ConstraintNames.ResolveForeignKeyNamesById(
+            diagram,
+            IdentifierLengthLimits.ForDiagramTarget(diagram.TargetDbms)
+        );
+
+        return include =>
+        {
+            if (!relationshipsById.TryGetValue(include.RelationshipId, out var relationship))
+            {
+                return new QueryListingInclude(null, include.End, null);
+            }
+
+            var relatedId =
+                include.End == QueryIncludeEnd.Parent
+                    ? relationship.SourceEntityId
+                    : relationship.TargetEntityId;
+
+            return new QueryListingInclude(
+                tableNames.GetValueOrDefault(relatedId),
+                include.End,
+                constraintNames.GetValueOrDefault(relationship.Id)
+            );
+        };
+    }
+
     /// <summary>クエリ 1 件を要約データへ変換する（列参照は所属エンティティの列名で解決する）</summary>
     /// <param name="columnNames">所属エンティティの列 ID → 列名（所属エンティティが無ければ null）</param>
     /// <param name="query">クエリ</param>
+    /// <param name="describeIncludes">Include を要約へ写す関数（<see cref="IncludeDescriber"/>）</param>
     private static QueryListingItem BuildListingItem(
         IReadOnlyDictionary<Guid, string>? columnNames,
-        QueryDefinition query
+        QueryDefinition query,
+        Func<QueryInclude, QueryListingInclude> describeIncludes
     )
     {
         var parameters = query
@@ -768,7 +997,8 @@ public static class QueryToolCore
             orderBy,
             query.HasPaging,
             query.ResultTypeName,
-            fields
+            fields,
+            query.Includes.Select(describeIncludes).ToList()
         );
     }
 

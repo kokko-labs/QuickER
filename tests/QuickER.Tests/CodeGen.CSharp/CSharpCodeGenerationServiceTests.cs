@@ -940,7 +940,7 @@ public class CSharpCodeGenerationServiceTests
         var content = result.Files[0].Content;
         content
             .Should()
-            .Contain("property.GetCustomAttribute<NavigationReferenceAttribute>() is null");
+            .Contain("|| !Attribute.IsDefined(property, typeof(NavigationReferenceAttribute))");
         content
             .Should()
             .Contain(
@@ -1101,7 +1101,7 @@ public class CSharpCodeGenerationServiceTests
         var content = result.Files[0].Content;
         content
             .Should()
-            .Contain("property.GetCustomAttribute<NavigationReferenceAttribute>() is null");
+            .Contain("|| !Attribute.IsDefined(property, typeof(NavigationReferenceAttribute))");
     }
 
     /// <summary>[SqlColumnType].IntegralDigits が Precision - Scale を返し、decimal 以外（Precision 未指定）は -1 を返すことを検証する</summary>

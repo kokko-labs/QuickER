@@ -2305,7 +2305,7 @@ internal static partial class CodegenCases
                     Member(
                         "CustomerMapper",
                         "CompleteLoad",
-                        "void CompleteLoad(CustomerEntity entity, CustomerEditModel editModel)",
+                        "void CompleteLoad(CustomerEntity entity, CustomerEditModel editModel, EditModelLoadContext context)",
                         modifiers: "protected override"
                     ),
                     Type(
@@ -2486,7 +2486,19 @@ internal static partial class CodegenCases
                         ["_orders", "value", "\"Orders\""]
                     ),
                     Member("CustomerMapper", "ApplyToEntity", modifiers: "public override"),
-                    CallArguments("CustomerMapper", "CompleteLoad", "CreateEditModels", ["Orders"]),
+                    CallArguments(
+                        "CustomerMapper",
+                        "CompleteLoad",
+                        "CreateEditModels",
+                        ["Orders", "context"]
+                    ),
+                    // 子が親参照を読む：同じ読み込みの文脈で親の EditModel を共有する
+                    CallArguments(
+                        "OrderMapper",
+                        "CompleteLoad",
+                        "LoadParentEditModel",
+                        ["Customer", "?", "context"]
+                    ),
                     // 検証
                     Type("EditModelMessages", kind: "class", modifiers: "public static"),
                     Member(
@@ -4384,11 +4396,7 @@ internal static partial class CodegenCases
                 repositories,
                 code:
                 [
-                    Calls(
-                        "SqlServerSqlQueryExecutor<TEntity>",
-                        "IncludeNavigationProperties",
-                        "GetCustomAttribute<NavigationReferenceAttribute>"
-                    ),
+                    Calls("NavigationJson", "IncludeNavigationProperties", "Attribute.IsDefined"),
                     Member(
                         "CustomerEntity",
                         "Orders",
@@ -4439,11 +4447,7 @@ internal static partial class CodegenCases
                         modifiers: "public sealed",
                         baseType: "Attribute"
                     ),
-                    Calls(
-                        "SqlServerSqlQueryExecutor<TEntity>",
-                        "IncludeNavigationProperties",
-                        "GetCustomAttribute<NavigationReferenceAttribute>"
-                    ),
+                    Calls("NavigationJson", "IncludeNavigationProperties", "Attribute.IsDefined"),
                 ]
             ),
             TextRow(

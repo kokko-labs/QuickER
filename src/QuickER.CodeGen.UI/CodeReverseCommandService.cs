@@ -100,8 +100,7 @@ public sealed class CodeReverseCommandService
         // リバース専用後処理: コードが指定していない参照アクション・制約名と、多対多を現在図から温存する
         var finalRelationships = ReverseMergePostProcessor.Apply(
             current,
-            merged.Entities,
-            merged.Relationships,
+            merged,
             reversed.RelationshipMetadata
         );
 

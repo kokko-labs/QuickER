@@ -136,6 +136,96 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
         top!.OrderId.Value.Should().Be(13);
     }
 
+    /// <summary>
+    /// 3b. 一緒に取るナビゲーション（Include）のある名前付きクエリだけが、応答に親参照を載せる。汎用の GetAll・GetById の
+    /// 本文には親参照のキーが無く、Include のクエリの本文には読んだ親がある（子の一覧の行は読んでいない親参照を運ばない）。
+    /// 生成クライアントで読むと親が戻り、送り受けした JSON は後片付けで説明書と照らす
+    /// </summary>
+    [Fact(
+        DisplayName = "[RemoteService] 3b: Include のクエリだけが応答に親参照を載せ、生成クライアントが親を読み戻す"
+    )]
+    public async Task IncludeQueries_CarryParentReferencesOverHttp()
+    {
+        await SeedAsync();
+        await _clientProvider!
+            .GetRequiredService<IOrderLineRemoteRepository>()
+            .InsertAsync(
+                new OrderLineEntity
+                {
+                    LineId = LineIdValue.Create(100),
+                    OrderId = OrderIdValue.Create(10),
+                    ItemName = ItemNameValue.Create("pen"),
+                    Quantity = QuantityValue.Create(2),
+                },
+                Ct
+            );
+
+        var baseUrl = _server!.BaseUrl;
+        using var raw = new HttpClient();
+
+        async Task<System.Text.Json.JsonElement> PostAsync(string operation, string? body)
+        {
+            using var content = body is null
+                ? null
+                : new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+            using var response = await raw.PostAsync(
+                $"{baseUrl}/quicker/Order/{operation}",
+                content,
+                Ct
+            );
+            response.StatusCode.Should().Be(HttpStatusCode.OK, operation);
+
+            return System
+                .Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct))
+                .RootElement.Clone();
+        }
+
+        static bool HasCustomer(System.Text.Json.JsonElement row) =>
+            row.TryGetProperty("Customer", out _);
+
+        // 汎用の口は親参照を運ばない（[JsonIgnore] のまま）
+        (await PostAsync("GetAll", null))
+            .EnumerateArray()
+            .Count(HasCustomer)
+            .Should()
+            .Be(0);
+        HasCustomer(await PostAsync("GetById", "{\"Id\":10}")).Should().BeFalse();
+
+        // Include のクエリは読んだ親を運ぶ
+        var list = await PostAsync(
+            "GetByCustomerWithCustomer",
+            "{\"CustomerId\":1,\"Take\":10,\"Skip\":0}"
+        );
+        list.EnumerateArray()
+            .Should()
+            .OnlyContain(row =>
+                row.GetProperty("Customer").GetProperty("CustomerId").GetInt32() == 1
+            );
+        var single = await PostAsync("FindWithCustomerAndLines", "{\"OrderId\":10}");
+        single.GetProperty("Customer").GetProperty("Name").GetString().Should().Be("Alice");
+        single
+            .GetProperty("OrderLines")
+            .EnumerateArray()
+            .Should()
+            .ContainSingle()
+            .Which.TryGetProperty("Order", out _)
+            .Should()
+            .BeFalse("子の一覧の行は読んでいない親参照を運ばない");
+
+        // 生成クライアントは親を読み戻す
+        var orders = await Orders.GetByCustomerWithCustomerAsync(
+            1,
+            take: 10,
+            cancellationToken: Ct
+        );
+        orders.Select(o => o.OrderId.Value).Should().Equal(13, 11, 10);
+        orders.Should().OnlyContain(o => o.Customer.Name.Value == "Alice");
+        var order = await Orders.FindWithCustomerAndLinesAsync(10, Ct);
+        order!.Customer.CustomerId.Value.Should().Be(1);
+        order.OrderLines.Select(l => l.LineId.Value).Should().Equal(100);
+        (await Orders.FindWithCustomerAndLinesAsync(999, Ct)).Should().BeNull();
+    }
+
     /// <summary>4. VO 型引数・IN（リスト）・文字列一致のクエリが HTTP 越しに機能する</summary>
     [Fact(DisplayName = "[RemoteService] 4: VO 型引数・IN・LIKE クエリが HTTP 越しに機能する")]
     public async Task TypedAndListQueries_WorkOverHttp()

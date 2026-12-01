@@ -99,6 +99,15 @@ public sealed class EditModelScenarioTests
         }
     }
 
+    /// <summary>em-parent の行の Id</summary>
+    public static TheoryData<string> ParentIds => EditModelScenarioRows.Parents.Ids();
+
+    [Theory(
+        DisplayName = "[EM] 一緒に読んだ親参照は 1 回の読み込みで共有され、子の保存は親を書かない"
+    )]
+    [MemberData(nameof(ParentIds))]
+    public void Parent(string id) => EditModelScenarioRows.Parents[id].Input.Run();
+
     [Theory(DisplayName = "[EM] 確定値を編集すると DB 由来の重複エラーが取り下げられる")]
     [MemberData(nameof(DbErrorIds))]
     public void DbError(string id)

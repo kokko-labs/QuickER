@@ -156,6 +156,9 @@ public static class DiagramMergeReconciler
             }
         }
 
+        // 同じリレーションは現在図の Id を引き継ぐ（名前付きクエリの Include がリレーションの Id で指すため）
+        var relationshipIdMap = MapRelationshipIds(current.Relationships, importedRelationships);
+
         // 現在図のクエリを、マージ後の図で Guid 参照が解決できるかで生存/壊れに振り分ける
         var (surviving, broken) = ClassifyQueries(current.Queries, importedEntities);
 
@@ -163,6 +166,7 @@ public static class DiagramMergeReconciler
         {
             Entities = importedEntities,
             Relationships = importedRelationships,
+            RelationshipIdMap = relationshipIdMap,
             SurvivingQueries = surviving,
             BrokenQueries = broken,
             DescriptionOverwriteCount = descriptionOverwriteCount,
@@ -275,6 +279,78 @@ public static class DiagramMergeReconciler
         return true;
     }
 
+    /// <summary>
+    /// 取込結果のリレーションのうち、現在図の同じリレーションに当たるものの Id を現在図の Id へ書き換え、
+    /// 書き換えた対応（取込の Id → 現在図の Id）を返す
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 同じリレーションとみなす規則は <see cref="RelationshipSignature"/> の 1 か所：表・列の Id を寄せた後の
+    /// 親と子の表が同じで、列ペアの集合（親の列 Id・子の列 Id の組。並びは見ない）が同じ。種類（1 対 1・1 対多）は
+    /// 比べない（同じ列で種類だけ変えたリレーションは同じものとして Id を保つ）。
+    /// </para>
+    /// <para>
+    /// 多対多と列ペアの空のリレーションは候補にしない（C# リバースは列を解けないと空の列ペアを作り、現在図の
+    /// 多対多と空の集合どうしで一致して、同じ Id が 2 つになる）。同じ署名の現在図のリレーションがちょうど 1 本、かつ
+    /// 同じ署名の取込のリレーションもちょうど 1 本のときだけ寄せる。どちらかが 2 本以上なら寄せない
+    /// （推測で 1 本を選ばない。寄せなかったリレーションを指す Include は生成の警告で外れる）。
+    /// </para>
+    /// </remarks>
+    private static Dictionary<Guid, Guid> MapRelationshipIds(
+        IReadOnlyList<Relationship> currentRelationships,
+        IReadOnlyList<Relationship> importedRelationships
+    )
+    {
+        var map = new Dictionary<Guid, Guid>();
+        var currentBySignature = currentRelationships
+            .Select(relationship =>
+                (Relationship: relationship, Signature: RelationshipSignature(relationship))
+            )
+            .Where(item => item.Signature is not null)
+            .GroupBy(item => item.Signature!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+        var importedBySignature = importedRelationships
+            .Select(relationship =>
+                (Relationship: relationship, Signature: RelationshipSignature(relationship))
+            )
+            .Where(item => item.Signature is not null)
+            .GroupBy(item => item.Signature!, StringComparer.Ordinal);
+
+        foreach (var imported in importedBySignature)
+        {
+            // 同じ署名がどちらの側にもちょうど 1 本のときだけ寄せる（out の変数を if の後ろで使わない＝変異テストの規則）
+            var currents = currentBySignature.GetValueOrDefault(imported.Key);
+
+            if (imported.Count() != 1 || currents is not { Count: 1 })
+            {
+                continue;
+            }
+
+            var relationship = imported.Single().Relationship;
+            map[relationship.Id] = currents[0].Relationship.Id;
+            relationship.Id = currents[0].Relationship.Id;
+        }
+
+        return map;
+    }
+
+    /// <summary>
+    /// リレーションの同一性の署名（親と子の表の Id と、列ペアの集合）。多対多と列ペアの空のリレーションは null（候補にしない）
+    /// </summary>
+    private static string? RelationshipSignature(Relationship relationship)
+    {
+        if (relationship.Type == RelationshipType.ManyToMany || relationship.ColumnPairs.Count == 0)
+        {
+            return null;
+        }
+
+        var pairs = relationship
+            .ColumnPairs.Select(pair => $"{pair.SourceColumnId:N}>{pair.TargetColumnId:N}")
+            .Order(StringComparer.Ordinal);
+
+        return $"{relationship.SourceEntityId:N}>{relationship.TargetEntityId:N}|{string.Join(",", pairs)}";
+    }
+
     /// <summary>対応表で Guid を写す（対応がなければそのまま＝新規要素）</summary>
     private static Guid MapId(IReadOnlyDictionary<Guid, Guid> map, Guid id) =>
         map.TryGetValue(id, out var mapped) ? mapped : id;
@@ -288,6 +364,13 @@ public sealed class DiagramMergeResult
 
     /// <summary>参照 Id を現在図へ寄せた取込結果のリレーション</summary>
     public required IReadOnlyList<Relationship> Relationships { get; init; }
+
+    /// <summary>現在図の同じリレーションの Id へ寄せた取込のリレーションの対応（取込の Id → 寄せた Id）</summary>
+    /// <remarks>
+    /// 取込の Id で引く付随の情報（C# リバースの関係のメタデータ）は、この対応で鍵を付け直してから使う
+    /// （<see cref="Relationships"/> の Id はもう寄せた後の値）。
+    /// </remarks>
+    public required IReadOnlyDictionary<Guid, Guid> RelationshipIdMap { get; init; }
 
     /// <summary>マージ後の図で Guid 参照がすべて解決できた（＝温存する）クエリ定義</summary>
     public required IReadOnlyList<QueryDefinition> SurvivingQueries { get; init; }

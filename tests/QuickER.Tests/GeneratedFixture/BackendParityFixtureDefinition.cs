@@ -424,8 +424,137 @@ public static class BackendParityFixtureDefinition
         };
 
         AddKeyShapeTables(diagram);
+        AddIncludeQueries(diagram);
 
         return diagram;
+    }
+
+    private static readonly Guid QueryOrdersWithCustomer = new(
+        "b9500000-0000-0000-0000-000000000001"
+    );
+    private static readonly Guid QueryOrderWithCustomerAndLines = new(
+        "b9500000-0000-0000-0000-000000000002"
+    );
+    private static readonly Guid QueryCustomersWithOrdersAndReferrals = new(
+        "b9500000-0000-0000-0000-000000000003"
+    );
+    private static readonly Guid QueryContactsWithOwnerAndWatcher = new(
+        "b9500000-0000-0000-0000-000000000004"
+    );
+
+    /// <summary>
+    /// 一緒に取るナビゲーション（Include）のある名前付きクエリを足す。親参照（外部キーあり・NULL の外部キー）・子の一覧・
+    /// 両方・役割名のリレーション（contacts の owner と watcher）・自己参照の子の一覧・単一・条件＋並び順＋ページングの形
+    /// </summary>
+    private static void AddIncludeQueries(ErDiagram diagram)
+    {
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryOrdersWithCustomer,
+                EntityId = OrderId,
+                Name = "ListWithCustomer",
+                Returns = QueryReturnShape.List,
+                Parameters =
+                {
+                    new QueryParameter { Name = "minAmount", Type = "decimal(10,2)" },
+                },
+                Condition = "amount >= @minAmount",
+                OrderBy = { new QueryOrdering { ColumnId = OrderPkColId } },
+                HasPaging = true,
+                Includes =
+                {
+                    new QueryInclude
+                    {
+                        RelationshipId = RelCustomerOrders,
+                        End = QueryIncludeEnd.Parent,
+                    },
+                },
+            }
+        );
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryOrderWithCustomerAndLines,
+                EntityId = OrderId,
+                Name = "FindWithCustomerAndLines",
+                Returns = QueryReturnShape.Single,
+                Parameters =
+                {
+                    new QueryParameter { Name = "orderId", Type = "int32" },
+                },
+                Condition = "order_id = @orderId",
+                Includes =
+                {
+                    new QueryInclude
+                    {
+                        RelationshipId = RelCustomerOrders,
+                        End = QueryIncludeEnd.Parent,
+                    },
+                    new QueryInclude
+                    {
+                        RelationshipId = RelOrderLines,
+                        End = QueryIncludeEnd.Child,
+                    },
+                },
+            }
+        );
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryCustomersWithOrdersAndReferrals,
+                EntityId = CustomerId,
+                Name = "ListWithOrdersAndReferrals",
+                Returns = QueryReturnShape.List,
+                Parameters =
+                {
+                    new QueryParameter { Name = "minId", Type = "int32" },
+                },
+                Condition = "customer_id >= @minId",
+                OrderBy = { new QueryOrdering { ColumnId = CustomerPkColId } },
+                Includes =
+                {
+                    new QueryInclude
+                    {
+                        RelationshipId = RelCustomerOrders,
+                        End = QueryIncludeEnd.Child,
+                    },
+                    new QueryInclude
+                    {
+                        RelationshipId = RelCustomerReferrals,
+                        End = QueryIncludeEnd.Child,
+                    },
+                },
+            }
+        );
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryContactsWithOwnerAndWatcher,
+                EntityId = ContactId,
+                Name = "ListWithOwnerAndWatcher",
+                Returns = QueryReturnShape.List,
+                Parameters =
+                {
+                    new QueryParameter { Name = "minId", Type = "int32" },
+                },
+                Condition = "contact_id >= @minId",
+                OrderBy = { new QueryOrdering { ColumnId = ContactPkColId } },
+                Includes =
+                {
+                    new QueryInclude
+                    {
+                        RelationshipId = RelContactOwner,
+                        End = QueryIncludeEnd.Parent,
+                    },
+                    new QueryInclude
+                    {
+                        RelationshipId = RelContactWatcher,
+                        End = QueryIncludeEnd.Parent,
+                    },
+                },
+            }
+        );
     }
 
     /// <summary>連絡先から顧客の主キーへの外部キーの列（int）</summary>

@@ -22,6 +22,9 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
     /// <summary>列名解決・条件検証・シグネチャプレビューに使う図のエンティティ一覧（モデル）</summary>
     private readonly IReadOnlyList<Entity> _entities;
 
+    /// <summary>Include の候補の解決に使う図のリレーション一覧（モデル）</summary>
+    private readonly IReadOnlyList<Relationship> _relationships;
+
     /// <summary>列の DB 型表記を中立の型トークンへ変換する関数（型カタログが無ければ null）</summary>
     private readonly Func<string, string?>? _toCanonicalToken;
 
@@ -47,13 +50,22 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
                     ? CanonicalTypeToken.Format(canonical)
                     : null;
         _entities = diagram.Entities.ToList();
+        _relationships = diagram.Relationships.ToList();
         Entities = new ObservableCollection<EntityChoice>(
             _entities.Select(e => new EntityChoice(e.Id, e.TableName))
         );
 
         foreach (var query in diagram.Queries)
         {
-            Queries.Add(new QueryItemViewModel(query, _entities, Revalidate, _toCanonicalToken));
+            Queries.Add(
+                new QueryItemViewModel(
+                    query,
+                    _entities,
+                    Revalidate,
+                    _toCanonicalToken,
+                    _relationships
+                )
+            );
         }
 
         SelectedQuery = Queries.FirstOrDefault();
@@ -88,7 +100,13 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
         {
             EntityId = _entities.FirstOrDefault()?.Id ?? Guid.Empty,
         };
-        var item = new QueryItemViewModel(definition, _entities, Revalidate, _toCanonicalToken);
+        var item = new QueryItemViewModel(
+            definition,
+            _entities,
+            Revalidate,
+            _toCanonicalToken,
+            _relationships
+        );
         Queries.Add(item);
         SelectedQuery = item;
         Revalidate();
@@ -191,6 +209,12 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
             if (FindDanglingColumnReference(query) is { } dangling)
             {
                 return dangling;
+            }
+
+            // 図に合わなくなった Include を選択したまま確定すると、生成が警告してその Include だけを外す
+            if (query.HasMissingSelectedInclude)
+            {
+                return string.Format(Strings.QueryDialog_Status_MissingInclude, query.Name);
             }
         }
 

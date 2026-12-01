@@ -1095,6 +1095,8 @@ public static partial class BackendParityScenarios
         // 区切り a のフェーズ 4：変更の無い同じインスタンスに 2 つ以上の道で届き、その下に変更がある保存を軸から組む（HB8）
         .. UnchangedTwiceScenarios(),
         .. UnchangedTwiceDeletionScenarios(),
+        // 名前付きクエリの Include（区切り「名前付きクエリの Include」）
+        .. NamedQueryIncludeScenarios(),
     ];
 
     /// <summary>

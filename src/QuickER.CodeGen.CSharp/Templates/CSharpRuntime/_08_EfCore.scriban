@@ -2460,10 +2460,78 @@ internal static class NpgsqlValueObjectListNulls
         return query;
     }
 
+    /// <summary>
+    /// Puts the navigations of an entity that the include tree does not name back to their initial state (a reference to null,
+    /// a collection emptied in place).
+    /// </summary>
+    /// <remarks>
+    /// EF Core fixes up the inverse navigation of what an Include loads even without tracking: a child read with
+    /// <c>Include(c =&gt; c.Orders)</c> gets its parent reference set, and a parent read with <c>Include(o =&gt; o.Customer)</c>
+    /// gets the child in its collection. The other backends fill exactly the navigations the query names, so without this a
+    /// fetch through EF Core would hand back a different graph - and a parent-reference response would write the child it
+    /// came from again (as a null element, through the cycle handling).
+    /// </remarks>
+    private static void ClearNavigationsOutside(EntityBaseCore entity, IReadOnlyList<IncludeNode> includes)
+    {
+        foreach (var navigation in NavigationProperties(entity.GetType()))
+        {
+            if (includes.Any(node => node.Property.Name == navigation.Name))
+            {
+                continue;
+            }
+
+            switch (navigation.GetValue(entity))
+            {
+                case null:
+                    break;
+                case System.Collections.IList list:
+                    list.Clear();
+                    break;
+                case EntityBaseCore:
+                    navigation.SetValue(entity, null);
+                    break;
+                case var collection:
+                    // A collection type that is not an IList (EF Core may materialize a HashSet) is emptied through its Clear
+                    collection.GetType().GetMethod("Clear", Type.EmptyTypes)?.Invoke(collection, null);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>The [NavigationReference] properties of an entity type, cached per type.</summary>
+    private static PropertyInfo[] NavigationProperties(Type entityType) =>
+        NavigationPropertyCache.GetOrAdd(
+            entityType,
+            static type =>
+                type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                    .Where(property =>
+                        property.CanWrite
+                        && Attribute.IsDefined(property, typeof(NavigationReferenceAttribute))
+                    )
+                    .ToArray()
+        );
+
+    /// <summary>The cache behind <see cref="NavigationProperties"/>.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, PropertyInfo[]> NavigationPropertyCache = new();
+
     /// <summary>Normalizes the retrieved graph (root plus what was read via Include) to RowState=Unchanged (the same post-mapping state as the existing version).</summary>
     private static void MarkGraphUnchanged(EntityBaseCore entity, IReadOnlyList<IncludeNode> includes)
     {
+        // A fetch without Include fills no navigation, so there is nothing to put back
+        if (includes.Count == 0)
+        {
+            entity.MarkUnchanged();
+            return;
+        }
+
+        MarkIncludedGraphUnchanged(entity, includes);
+    }
+
+    /// <summary>Marks an entity read with Include and what it loaded as Unchanged, and puts back the navigations outside the include tree.</summary>
+    private static void MarkIncludedGraphUnchanged(EntityBaseCore entity, IReadOnlyList<IncludeNode> includes)
+    {
         entity.MarkUnchanged();
+        ClearNavigationsOutside(entity, includes);
 
         foreach (var node in includes)
         {
@@ -2480,13 +2548,13 @@ internal static class NpgsqlValueObjectListNulls
                 {
                     if (child is not null)
                     {
-                        MarkGraphUnchanged(child, node.Children);
+                        MarkIncludedGraphUnchanged(child, node.Children);
                     }
                 }
             }
             else if (value is EntityBaseCore child)
             {
-                MarkGraphUnchanged(child, node.Children);
+                MarkIncludedGraphUnchanged(child, node.Children);
             }
         }
     }

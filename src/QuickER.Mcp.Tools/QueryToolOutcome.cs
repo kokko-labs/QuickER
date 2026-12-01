@@ -200,6 +200,33 @@ public enum QueryToolDiagnosticCode
     /// <see cref="QueryToolDiagnostic.Dialect"/>＝2 つ目のキー（入力そのまま）・<see cref="QueryToolDiagnostic.Detail"/>＝方言名
     /// </summary>
     SqlDialectDuplicate,
+
+    /// <summary>includes の要素に必須の table が無い</summary>
+    IncludeMissingTable,
+
+    /// <summary>includes の table が図に無い（<see cref="QueryToolDiagnostic.Table"/>＝入力の表名）</summary>
+    IncludeTableNotFound,
+
+    /// <summary>
+    /// includes の table へクエリの表から直接たどれるナビゲーションが無い（多対多・複合・自己参照の親の端を含む）。
+    /// <see cref="QueryToolDiagnostic.Table"/>＝相手の表名・<see cref="QueryToolDiagnostic.Detail"/>＝指定した制約名（無ければ null）
+    /// </summary>
+    IncludeRelationshipNotFound,
+
+    /// <summary>
+    /// includes の table へのリレーションが 2 本以上あり、constraint_name で選ぶ必要がある。
+    /// <see cref="QueryToolDiagnostic.Table"/>＝相手の表名・<see cref="QueryToolDiagnostic.Detail"/>＝候補の制約名（カンマ区切り）
+    /// </summary>
+    IncludeAmbiguous,
+
+    /// <summary>
+    /// 戻り形・実装方式が Include を使えない（list / single かつ dsl だけ）。
+    /// <see cref="QueryToolDiagnostic.Detail"/>＝入力の returns と implementation（<c>returns=…, implementation=…</c>）
+    /// </summary>
+    IncludeUnsupportedShape,
+
+    /// <summary>同じナビゲーションを 2 回指定した（<see cref="QueryToolDiagnostic.Table"/>＝相手の表名）</summary>
+    IncludeDuplicate,
 }
 
 /// <summary>list_queries の一覧データ（テーブル別グループ＋総件数）</summary>
@@ -225,7 +252,18 @@ public sealed record QueryListingItem(
     IReadOnlyList<QueryListingOrder> OrderBy,
     bool HasPaging,
     string? ResultTypeName,
-    IReadOnlyList<QueryListingField> Fields
+    IReadOnlyList<QueryListingField> Fields,
+    IReadOnlyList<QueryListingInclude> Includes
+);
+
+/// <summary>list_queries の Include 要約（相手の表名が null＝図に無いリレーション）</summary>
+/// <param name="TableName">辿った先の表名（親参照なら親の表、子の一覧なら子の表。図に無いリレーションは null）</param>
+/// <param name="End">辿る端</param>
+/// <param name="ConstraintName">リレーションの制約名（要約と同じ、保存された名前か DDL が付ける名前。図に無いリレーションは null）</param>
+public sealed record QueryListingInclude(
+    string? TableName,
+    QueryIncludeEnd End,
+    string? ConstraintName
 );
 
 /// <summary>list_queries のパラメータ要約</summary>

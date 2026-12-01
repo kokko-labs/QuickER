@@ -365,7 +365,8 @@ internal static class QueryToolFormatterRows
                             OrderBy: [],
                             HasPaging: false,
                             ResultTypeName: null,
-                            Fields: []
+                            Fields: [],
+                            Includes: []
                         ),
                     ]
                 ),
