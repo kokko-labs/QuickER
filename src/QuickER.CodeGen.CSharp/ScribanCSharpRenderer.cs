@@ -48,6 +48,9 @@ internal sealed class RenderScope
     /// <summary>リモート面の ASP.NET Core サーバー実装（MapGeneratedRemoteEndpoints）を出力するか（サーバー専用スペックのみ true）</summary>
     public bool RemoteServer { get; init; }
 
+    /// <summary>リモートサービスの OpenAPI の説明書の変換（AddGeneratedRemoteOpenApi）を出力するか（OpenApi のスペックのみ true）</summary>
+    public bool OpenApi { get; init; }
+
     /// <summary>双方向同期の支援コード（同期エンジンの固定部・同期記述子・直結差分ソース・DI）を出力するか</summary>
     /// <remarks>Sync バケットを含むスペックだけが true（他のスペックでは false で、同期支援のコードは 1 行も出ない）。</remarks>
     public bool Sync { get; init; }
@@ -397,6 +400,9 @@ internal sealed class ScribanCSharpRenderer
             ["remote_services"] = options.GenerateRemoteServices,
             // このスペックがサーバー実装ファイル（{ベース名}.RemoteServer.g.cs）かどうか。
             ["render_remote_server"] = scope.RemoteServer,
+            // このスペックが OpenAPI の変換のファイル（{ベース名}.OpenApi.g.cs）かどうかと、その表（型・値オブジェクト・エンティティ・操作）。
+            ["render_openapi"] = scope.OpenApi,
+            ["openapi"] = model.OpenApi,
             // リモート面の HTTP クライアント（per-entity クライアント・DI 登録・OwnedHttpClient）を出力するか。
             // Http バケットを含むスペックだけが true（分割時は Repositories.Http.g.cs・非分割時は本体スペックに同居）。
             ["render_http_client"] = scope.RenderHttpClient,

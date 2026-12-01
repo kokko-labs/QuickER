@@ -2,5 +2,6 @@
   "RootNamespace": "EcOrderRemoteSample.Generated",
   "GenerateRepositories": true,
   "GenerateRemoteServices": true,
+  "GenerateOpenApi": true,
   "OutputPath": "EcOrderRemote.g.cs"
 }

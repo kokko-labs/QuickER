@@ -17,16 +17,17 @@ This sample's scenarios are limited to the points where going over HTTP actually
 | File | Role |
 |---|---|
 | `EcOrderRemote.json` | The ER diagram (includes two named queries). Open and edit it in the GUI |
-| `quicker.json` | The CLI generation options (`GenerateRemoteServices=true`, etc.) |
+| `quicker.json` | The CLI generation options (`GenerateRemoteServices=true`, `GenerateOpenApi=true`, etc.) |
 | `EcOrderRemote.sql` | The SQLite DDL generated from the diagram (checked in) |
 | `Generated/EcOrderRemote.g.cs` | The main generated code (entities, repositories, remote contracts, HTTP client, DI extensions; checked in) |
 | `Generated/EcOrderRemote.RemoteServer.g.cs` | The server generated code (`MapGeneratedRemoteEndpoints`, Minimal API; checked in) |
+| `Generated/EcOrderRemote.OpenApi.g.cs` | The transforms that make the server's OpenAPI description match the wire (`AddGeneratedRemoteOpenApi`; checked in) |
 | `EcOrderRemote.Shared/` | A shared class library that links only the main generated code (the base for both client and server) |
-| `EcOrderRemote.Server/` | A web app (`Microsoft.NET.Sdk.Web`) that links the server generated code and serves requests backed by SQLite |
+| `EcOrderRemote.Server/` | A web app (`Microsoft.NET.Sdk.Web`) that links the server generated code and the OpenAPI transforms and serves requests backed by SQLite |
 | `EcOrderRemote.Client/` | A console app that verifies the remote-specific scenarios using only the HTTP client implementations |
 
-The CLI writes two files to the same output directory.
-Because the server generated code requires ASP.NET Core, only the main generated code is linked in Shared, while the server generated code is linked in the Server project (which uses the Web SDK), which is a useful reference for how to place the two files in your own projects.
+The CLI writes three files to the same output directory.
+Because the server generated code and the OpenAPI transforms require ASP.NET Core, only the main generated code is linked in Shared, while the other two are linked in the Server project (which uses the Web SDK), which is a useful reference for how to place the two files in your own projects.
 None of the projects reference the QuickER source projects: they are made up of NuGet package references, the ASP.NET Core FrameworkReference (server only), and a project reference to the shared `EcOrderRemote.Shared` project (from the client and the server).
 
 ## Run it
@@ -51,6 +52,12 @@ The client prints the result of each scenario and exits with code 0 when they al
 If a value differs from what is expected, it exits with an exception (a non-zero exit code).
 It waits for the server to start by polling the generated liveness endpoint (`GET /quicker/health`) with `PingAsync` for about 15 seconds.
 
+In the Development environment, the server also serves its OpenAPI description at `GET /openapi/v1.json`:
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = "Development"; dotnet run --project samples/ec-order-remote/EcOrderRemote.Server
+```
+
 To change the port, pass the same base URL as the first argument to both the server and the client, for example `http://127.0.0.1:5299`.
 
 ```powershell
@@ -68,7 +75,7 @@ dotnet run --project src/QuickER.Cli -- generate `
   --config samples/ec-order-remote/quicker.json
 ```
 
-`GenerateRemoteServices` is already set in `quicker.json`, and both the main generated file and the server generated file are written to the same `--out`.
+`GenerateRemoteServices` and `GenerateOpenApi` are already set in `quicker.json`, and the main generated file, the server generated file and the OpenAPI transforms are written to the same `--out`.
 The procedure for regenerating everything at once with the drift tests' regeneration mode is shared with [ec-order](../ec-order/README.md).
 
 ## Further documentation

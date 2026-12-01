@@ -12,6 +12,9 @@ internal enum FileKind
     /// <summary>非分割のサーバー実装</summary>
     SingleServer,
 
+    /// <summary>非分割の OpenAPI の説明書の変換（<c>{ベース名}.OpenApi.g.cs</c>・名前空間はサーバー実装と同じ）</summary>
+    SingleOpenApi,
+
     /// <summary>Entities.g.cs</summary>
     Entities,
 
@@ -44,6 +47,9 @@ internal enum FileKind
 
     /// <summary>RemoteServer.g.cs</summary>
     RemoteServer,
+
+    /// <summary>OpenApi.g.cs（OpenAPI の説明書の変換・名前空間と層はサーバー実装と同じ）</summary>
+    OpenApi,
 
     /// <summary>Runtime.g.cs</summary>
     Runtime,
@@ -112,6 +118,7 @@ internal static class FileLayoutOracle
         var namespaces = new CodegenNamespaces(options);
         var contract = CodegenOptionFacts.GeneratesRepositoryContract(options);
         var services = options.GenerateRemoteServices && contract;
+        var openApi = services && options.GenerateOpenApi;
         var sync = options.GenerateSyncSupport && contract;
         var dialects = CodegenOptionFacts.Dialects(options);
         var mainFile = NormalizeOutputFileName(options.OutputFileName);
@@ -138,6 +145,11 @@ internal static class FileLayoutOracle
             if (services)
             {
                 Add(null, $"{BaseName(mainFile)}.RemoteServer.g.cs", FileKind.SingleServer);
+
+                if (openApi)
+                {
+                    Add(null, $"{BaseName(mainFile)}.OpenApi.g.cs", FileKind.SingleOpenApi);
+                }
             }
         }
         else
@@ -238,6 +250,11 @@ internal static class FileLayoutOracle
             {
                 Add(infrastructure, "Repositories.Http.g.cs", FileKind.HttpRepositories);
                 Add(server, "RemoteServer.g.cs", FileKind.RemoteServer);
+
+                if (openApi)
+                {
+                    Add(server, "OpenApi.g.cs", FileKind.OpenApi);
+                }
 
                 if (inline)
                 {

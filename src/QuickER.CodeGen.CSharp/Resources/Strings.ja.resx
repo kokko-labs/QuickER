@@ -76,6 +76,9 @@
   <data name="CodeGen_Error_RemoteRequiresContract" xml:space="preserve">
     <value>リモート対応（GenerateRemoteContracts / GenerateRemoteServices）は Repository 契約を拡張するものなので、契約が無い構成ではリモートのコードが一切生成されません。GenerateRepositories / GenerateEfCoreRepositories / GenerateInMemoryRepositories のいずれかを有効にするか、リモート対応を無効にしてください。</value>
   </data>
+  <data name="CodeGen_Error_OpenApiRequiresRemoteServices" xml:space="preserve">
+    <value>OpenAPI の説明書の変換（GenerateOpenApi）は生成した HTTP サーバーを説明するものなので、HTTP サーバーを生成しない構成では何も生成されません。GenerateRemoteServices を有効にするか、GenerateOpenApi を無効にしてください。</value>
+  </data>
   <data name="CodeGen_Error_NoEntities" xml:space="preserve">
     <value>ER 図にエンティティがありません。</value>
   </data>

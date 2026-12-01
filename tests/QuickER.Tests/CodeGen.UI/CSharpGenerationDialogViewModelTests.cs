@@ -518,6 +518,7 @@ public sealed class CSharpGenerationDialogViewModelTests : IDisposable
         vm.DbAccessRepository = true;
 
         vm.ShowServerLayerDirectory.Should().BeFalse("層別出力 OFF では表示しない");
+        vm.ShowGenerateOpenApi.Should().BeFalse("HTTP 実装が入っていないので OpenAPI の行は出ない");
 
         vm.LayeredOutput = true;
         vm.ShowServerLayerDirectory.Should()
@@ -525,11 +526,16 @@ public sealed class CSharpGenerationDialogViewModelTests : IDisposable
 
         vm.GenerateRemoteServices = true;
         vm.ShowServerLayerDirectory.Should().BeTrue("リモートサービス生成 ON で表示する");
+        vm.ShowGenerateOpenApi.Should().BeTrue("HTTP 実装が入ると OpenAPI の行が出る");
 
         var changed = new List<string?>();
         vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
         vm.DbAccessNone = true;
+        vm.ShowGenerateOpenApi.Should().BeFalse("HTTP 実装の行が隠れたら OpenAPI の行も隠れる");
+        changed
+            .Should()
+            .Contain(nameof(vm.ShowGenerateOpenApi), "OpenAPI の行の表示の変更を通知する");
         vm.GenerateRemoteServices.Should()
             .BeTrue("隠れた HTTP 実装のチェックは画面の値として保持する");
         vm.ShowServerLayerDirectory.Should()
@@ -542,6 +548,7 @@ public sealed class CSharpGenerationDialogViewModelTests : IDisposable
 
         vm.GenerateRemoteServices = false;
         vm.ShowServerLayerDirectory.Should().BeFalse("OFF に戻すと隠れる");
+        vm.ShowGenerateOpenApi.Should().BeFalse("HTTP 実装を OFF に戻すと OpenAPI の行も隠れる");
 
         vm.GenerateRemoteServices = true;
         vm.LayeredOutput = false;

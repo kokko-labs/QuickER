@@ -521,10 +521,10 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
 - 列どうし：`ColumnPropertyNameCollisions.Find`（プロパティ名を OrdinalIgnoreCase でまとめる）が判定の本体
   - 生成前の検証 `ValidateColumnPropertyNameUniqueness` がエラーにする（綴りまで同じなら従来の文面、大小だけ違えば `CodeGen_Error_ColumnPropertyNamesDifferOnlyInCase`）
   - `GeneratedTypeNames.Analyze` が、その列を型名の大小違いの警告の出どころから外す（外さないと、エラーと「生成物はこのままで動く」という警告が同じ列に重なる）
-- 列・ナビゲーション・基底の公開プロパティ：ビルダーの `ReportCaseOnlyMemberNames` が、綴りの違う組だけを `CodeGen_Error_GeneratedMemberNamesDifferOnlyInCase` で止める。綴りまで同じものは従来の Ordinal の検査の担当
-  - 基底の公開プロパティの名簿は `GeneratedFixedMemberNames.EntityJsonVisibleBase`（`RowState`・`IsAdded`・`IsUpdated`・`IsRemoved`・`HasChanges`・`DisplayName`）
+- 列・ナビゲーション・基底の JSON に出る公開プロパティ：ビルダーの `ReportCaseOnlyMemberNames` が、綴りの違う組だけを `CodeGen_Error_GeneratedMemberNamesDifferOnlyInCase` で止める。綴りまで同じものは従来の Ordinal の検査の担当
+  - 基底の名簿は `GeneratedFixedMemberNames.EntityJsonVisibleBase`（`RowState` だけ）。計算で出すだけのプロパティ（`IsAdded`・`IsUpdated`・`IsRemoved`・`HasChanges`・`DisplayName`）は `[JsonIgnore]` で JSON に出ないので、大小だけ違う列とぶつからず、入れない（入れるとぶつからない列を理由なく断る）
 - EditModel は JSON で読み書きしないので Ordinal のまま
-- ガード：`CodegenCaseTests` の行 `diag-member-name-case-only-*`（大小だけ違う列・列とナビゲーション・基底の 3 名 × 構成 2 つ＝リモートあり・なしでエラー。構成 full の列の行は、エラーだけで値オブジェクトの型名の大小違いの警告を重ねないことも見る）・`compile-member-name-case-editmodel-only`（EditModel だけの大小違いは診断なしでコンパイル）・`diag-type-name-refused-pair-not-warned-reserved`（型名側の `sql_parameter` と `sqlparameter` もエラーだけで警告を重ねない）・`GeneratedMemberNameCaseTests`（診断の無い図は実際の Kestrel のリモートで全エンティティを書いて読み戻せる）・`GeneratedFixedMemberDriftTests`（基底の名簿の一致）・`NameFuzzCompilationTests` の SqlServerFull の実行時の段（`GeneratedRuntimeProbe`＝読み込んだ生成物で全エンティティを両方の JSON の設定で組み立て、エンドポイントを登録して、同じ HTTP メソッドで大小だけ違うパターンを探す。種に依らず `i_d`・`rowstate`・`case_route`・`caseroute` を置く）。mutation 実証済み
+- ガード：`CodegenCaseTests` の行 `diag-member-name-case-only-*`（大小だけ違う列・列とナビゲーション・基底の RowState の 3 つの形 × 構成 2 つ＝リモートあり・なしでエラー。構成 full の列の行は、エラーだけで値オブジェクトの型名の大小違いの警告を重ねないことも見る）・`compile-member-name-case-editmodel-only`（EditModel だけの大小違いは診断なしでコンパイル）・`compile-member-name-case-derived-flags`（JSON に出ない計算プロパティと大小だけ違う列は診断なしでコンパイル）・`diag-type-name-refused-pair-not-warned-reserved`（型名側の `sql_parameter` と `sqlparameter` もエラーだけで警告を重ねない）・`GeneratedMemberNameCaseTests`（診断の無い図＝計算プロパティと大小だけ違う列を含む＝は実際の Kestrel のリモートで全エンティティを書いて読み戻せる）・`GeneratedFixedMemberDriftTests`（基底の名簿と、`[JsonIgnore]` の無い基底の公開プロパティの一致）・`NameFuzzCompilationTests` の SqlServerFull の実行時の段（`GeneratedRuntimeProbe`＝読み込んだ生成物で全エンティティを両方の JSON の設定で組み立て、エンドポイントを登録して、同じ HTTP メソッドで大小だけ違うパターンを探す。種に依らず `i_d`・`rowstate`・`case_route`・`caseroute` を置く）。mutation 実証済み
 
 ### 同期の記述子の一覧のメンバー名
 

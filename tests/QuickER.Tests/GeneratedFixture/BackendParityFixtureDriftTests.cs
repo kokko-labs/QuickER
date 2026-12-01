@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedBackendParityFixture;
 
 /// <summary>
 /// コミット済みの実装先一致フィクスチャ（本体 <c>BackendParityFixture.g.cs</c>＋サーバー実装
-/// <c>BackendParityFixture.RemoteServer.g.cs</c> の 2 ファイル）が、現在のテンプレート・型解決から再生成した
+/// <c>BackendParityFixture.RemoteServer.g.cs</c>＋OpenAPI の変換 <c>BackendParityFixture.OpenApi.g.cs</c> の 3 ファイル）が、現在のテンプレート・型解決から再生成した
 /// コードと文字列完全一致することを検証するドリフト検知テスト。
 /// </summary>
 /// <remarks>
@@ -14,9 +14,9 @@ namespace QuickER.Tests.GeneratedBackendParityFixture;
 /// </remarks>
 public sealed class BackendParityFixtureDriftTests
 {
-    /// <summary>単一ソースの図・オプションから再生成した内容が、コミット済みフィクスチャ 2 ファイルと完全一致することを検証する</summary>
+    /// <summary>単一ソースの図・オプションから再生成した内容が、コミット済みフィクスチャ 3 ファイルと完全一致することを検証する</summary>
     [Fact(
-        DisplayName = "コミット済み実装先一致フィクスチャ（本体＋サーバー）が現在のテンプレートからの再生成と完全一致する（ドリフト検知）"
+        DisplayName = "コミット済み実装先一致フィクスチャ（本体＋サーバー＋OpenAPI）が現在のテンプレートからの再生成と完全一致する（ドリフト検知）"
     )]
     public void CommittedBackendParityFixture_MatchesRegeneratedOutput()
     {
@@ -26,6 +26,7 @@ public sealed class BackendParityFixtureDriftTests
             [
                 BackendParityFixtureDefinition.OutputFileName,
                 BackendParityFixtureDefinition.ServerOutputFileName,
+                BackendParityFixtureDefinition.OpenApiOutputFileName,
             ],
             "コミット済み実装先一致フィクスチャが現在のテンプレート出力と乖離しています。"
                 + "BackendParityFixtureDefinition（SQLite 方言・QuickER 版 Repository＋EF Core＋インメモリ＋リモートサービス・VO・無制限バイナリ除外）から再生成が必要です。"

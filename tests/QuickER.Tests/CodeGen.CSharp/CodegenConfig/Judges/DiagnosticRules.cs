@@ -415,6 +415,15 @@ internal static class DiagnosticRules
             );
         }
 
+        if (options.GenerateOpenApi && !options.GenerateRemoteServices)
+        {
+            diagnostics.Add(
+                ExpectedDiagnostic.Error(
+                    nameof(Strings.CodeGen_Error_OpenApiRequiresRemoteServices)
+                )
+            );
+        }
+
         diagnostics.AddRange(
             compositeTables.Select(table =>
                 ExpectedDiagnostic.Warning(nameof(Strings.CodeGen_Warning_CompositeKey), table.Name)

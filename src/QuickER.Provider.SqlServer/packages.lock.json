@@ -179,8 +179,8 @@
       "quicker.codegen.csharp": {
         "type": "Project",
         "dependencies": {
-          "QuickER.Model": "[0.4.0, )",
-          "QuickER.Platform": "[0.4.0, )",
+          "QuickER.Model": "[0.5.0, )",
+          "QuickER.Platform": "[0.5.0, )",
           "Scriban": "[7.6.1, )"
         }
       },
@@ -190,7 +190,7 @@
       "quicker.model": {
         "type": "Project",
         "dependencies": {
-          "QuickER.Dialects": "[0.4.0, )"
+          "QuickER.Dialects": "[0.5.0, )"
         }
       },
       "quicker.platform": {
@@ -199,8 +199,8 @@
       "quicker.provider": {
         "type": "Project",
         "dependencies": {
-          "QuickER.CodeGen.CSharp": "[0.4.0, )",
-          "QuickER.Model": "[0.4.0, )"
+          "QuickER.CodeGen.CSharp": "[0.5.0, )",
+          "QuickER.Model": "[0.5.0, )"
         }
       },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {

@@ -90,6 +90,12 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Error_OpenApiRequiresRemoteServices {
+            get {
+                return ResourceManager.GetString("CodeGen_Error_OpenApiRequiresRemoteServices", resourceCulture);
+            }
+        }
+
         public static string CodeGen_Error_NoEntities {
             get {
                 return ResourceManager.GetString("CodeGen_Error_NoEntities", resourceCulture);

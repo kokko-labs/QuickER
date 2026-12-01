@@ -153,6 +153,9 @@ internal static class CodegenConfigDimensions
 
         /// <summary>HTTP のクライアント／サーバー（契約を含意する）</summary>
         public const string Services = "services";
+
+        /// <summary>HTTP のクライアント／サーバーと OpenAPI の説明書の変換（GenerateOpenApi）</summary>
+        public const string ServicesOpenApi = "services-openapi";
     }
 
     /// <summary>出力の形の水準</summary>
@@ -530,8 +533,12 @@ internal static class CodegenConfigDimensions
                         RemoteLevels.Services,
                         OptionMember(nameof(CodeGenerationOptions.GenerateRemoteServices))
                     ),
+                    new Level(
+                        RemoteLevels.ServicesOpenApi,
+                        OptionMember(nameof(CodeGenerationOptions.GenerateOpenApi))
+                    ),
                 ],
-                "リモート（サービスは契約を含意する）"
+                "リモート（サービスは契約を含意し、OpenAPI の変換はサービスを含意する）"
             ),
             OnOff(
                 Sync,

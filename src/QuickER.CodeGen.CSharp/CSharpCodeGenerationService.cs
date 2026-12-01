@@ -804,6 +804,8 @@ public sealed partial class CSharpCodeGenerationService
             InMemory = spec.Buckets.Contains(GenerationBucket.InMemory),
             // リモート面のサーバー実装はサーバー専用スペック（{ベース名}.RemoteServer.g.cs）だけが出力する
             RemoteServer = spec.Buckets.Contains(GenerationBucket.RemoteServer),
+            // OpenAPI の変換は OpenApi のスペック（{ベース名}.OpenApi.g.cs）だけが出力する
+            OpenApi = spec.Buckets.Contains(GenerationBucket.OpenApi),
             // 同期支援は Sync バケットを含むスペックだけが出力する
             // （分割時は Repositories.Sync.g.cs＋Runtime.Sync.g.cs・非分割時は本体ファイルへ同居）
             Sync = spec.Buckets.Contains(GenerationBucket.Sync),
@@ -915,6 +917,15 @@ public sealed partial class CSharpCodeGenerationService
         {
             diagnostics.Add(
                 GenerationDiagnostic.Error(Strings.CodeGen_Error_RemoteRequiresContract)
+            );
+        }
+
+        // OpenAPI の説明書の変換は生成した HTTP サーバー（GeneratedRemoteEndpoints）を説明するもので、計画はサーバーの
+        // ファイルの隣にだけ置く。サーバーを生成しない構成では診断ゼロで何も出ないので、リモート契約と同じく生成前に伝える
+        if (options.GenerateOpenApi && !options.GenerateRemoteServices)
+        {
+            diagnostics.Add(
+                GenerationDiagnostic.Error(Strings.CodeGen_Error_OpenApiRequiresRemoteServices)
             );
         }
 

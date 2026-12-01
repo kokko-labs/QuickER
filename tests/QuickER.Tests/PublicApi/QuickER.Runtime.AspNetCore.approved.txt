@@ -36,7 +36,13 @@ public sealed class QuickER.Runtime.AspNetCore.RemoteErrorDetailPolicy
     public System.Action<Microsoft.AspNetCore.Http.HttpContext, System.Exception> OnServerError { get; }
     public bool Expose { get; }
 
+public sealed class QuickER.Runtime.AspNetCore.RemoteOperationMetadata
+    public .ctor(string entityRoute, string operation)
+    public string EntityRoute { get; }
+    public string Operation { get; }
+
 public static class QuickER.Runtime.AspNetCore.RemoteServerEngine
+    public static Microsoft.AspNetCore.Builder.RouteHandlerBuilder MapJsonOperation(Microsoft.AspNetCore.Routing.RouteGroupBuilder group, string entityRoute, string operation, System.Type requestType, System.Type responseType, System.Func<Microsoft.AspNetCore.Http.HttpContext, System.Threading.Tasks.Task> handler, bool conflicts = false, string description = null)
     public static QuickER.Runtime.ConcurrencyMode ValidatedMode(QuickER.Runtime.ConcurrencyMode mode)
     public static System.Collections.Generic.List<QuickER.Runtime.RemoteEntityRef> CollectSkipped<TEntity>(System.Collections.Generic.IEnumerable<TEntity> entities, bool cascade)
     public static System.Threading.Tasks.Task ExecuteAsync(Microsoft.AspNetCore.Http.HttpContext context, System.Func<System.Threading.Tasks.Task<object>> handler)

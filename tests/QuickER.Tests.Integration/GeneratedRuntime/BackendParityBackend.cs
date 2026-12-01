@@ -4,6 +4,7 @@ using System.Data.Common;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
@@ -165,6 +166,8 @@ public sealed class ParityBackend : IAsyncDisposable
     private readonly IServiceScope _scope;
     private readonly IDisposable? _storage;
     private readonly InProcessRemoteServer? _server;
+    private readonly OpenApiWireCheck? _wire;
+    private readonly HttpClient? _wireClient;
 
     private ParityBackend(
         ParityBackendKind kind,
@@ -172,7 +175,9 @@ public sealed class ParityBackend : IAsyncDisposable
         ParityRepositories outside,
         List<string> hooks,
         IDisposable? storage,
-        InProcessRemoteServer? server
+        InProcessRemoteServer? server,
+        OpenApiWireCheck? wire = null,
+        HttpClient? wireClient = null
     )
     {
         Kind = kind;
@@ -182,6 +187,8 @@ public sealed class ParityBackend : IAsyncDisposable
         Hooks = hooks;
         _storage = storage;
         _server = server;
+        _wire = wire;
+        _wireClient = wireClient;
     }
 
     /// <summary>実装先の種類</summary>
@@ -432,15 +439,27 @@ public sealed class ParityBackend : IAsyncDisposable
                         }
                     },
                     app => app.MapGeneratedRemoteEndpoints(RemoteAccess.AllowAnonymous),
-                    ct
+                    ct,
+                    openApi: o => o.AddGeneratedRemoteOpenApi()
                 );
+
+                // 生成クライアントの通信を記録し、手を流し終えた後に説明書のスキーマと照らす（VerifyWireAsync）
+                var wire = new OpenApiWireCheck(nameof(BackendParityFixtureDefinition));
+                var wireClient = wire.CreateClient(server.BaseAddress(RemotePaths.DefaultPrefix));
                 var client = new ServiceCollection()
-                    .AddGeneratedHttpRemoteRepositories(
-                        server.BaseAddress(RemotePaths.DefaultPrefix)
-                    )
+                    .AddGeneratedHttpRemoteRepositories(_ => wireClient)
                     .BuildServiceProvider();
 
-                return new ParityBackend(kind, client, sqliteOutside, hooks, storage, server);
+                return new ParityBackend(
+                    kind,
+                    client,
+                    sqliteOutside,
+                    hooks,
+                    storage,
+                    server,
+                    wire,
+                    wireClient
+                );
             }
 
             case ParityBackendKind.RemoteEfCoreOnly:
@@ -529,11 +548,20 @@ public sealed class ParityBackend : IAsyncDisposable
         return rows;
     }
 
+    /// <summary>
+    /// 実装先 Remote の生成クライアントが送り受けした JSON を、サーバーの OpenAPI の説明書と照らす（食い違えば投げる）。
+    /// 通信を記録しない実装先では何もしない
+    /// </summary>
+    public Task VerifyWireAsync(CancellationToken ct) =>
+        _wire is null || _server is null ? Task.CompletedTask : _wire.VerifyAsync(_server, ct);
+
     /// <summary>スコープ・コンテナ・サーバー・一時 DB を破棄する</summary>
     public async ValueTask DisposeAsync()
     {
         _scope.Dispose();
         await _provider.DisposeAsync();
+        _wireClient?.Dispose();
+        _wire?.Dispose();
 
         if (_server is not null)
         {

@@ -385,9 +385,10 @@
     /// <summary>Validates the concurrency policy carried by a request body (an undefined value is reported to the client as HTTP 400).</summary>
     /// <remarks>
     /// <para>
-    /// JSON deserialization accepts any numeric value for an enum, so a hand-written client can put a value that names no
-    /// policy into the body. Passing it on would silently fall through to the unguarded branch, disabling the version check,
-    /// therefore it is rejected here as a fault in the payload the client sent.
+    /// The transport settings (<see cref="RemoteJson.Options"/>) read an enum only by one of its declared names, so a number,
+    /// a name in another case, or a comma-separated combination is already rejected while the body is read (HTTP 400). This
+    /// check stays as a defense: an undefined value that reached here by any other route would silently fall through to the
+    /// unguarded branch, disabling the version check, therefore it is rejected as a fault in the payload the client sent.
     /// </para>
     /// <para>
     /// The set of policies this accepts is part of the wire contract, and that contract is not promised to stay compatible
@@ -769,45 +770,152 @@
         Func<HttpContext, TKey, Stream?, long?, Task<bool>> write
     )
     {
-        group.MapGet(
-            columnRoute,
-            (HttpContext context) =>
-                ExecuteDownloadAsync(
-                    context,
-                    destination => read(context, ParseKeyFromQuery<TKey>(context), destination)
-                )
-        );
+        // The generated route is {entity}/{column}: the entity names the tag, and both name the operations of an OpenAPI
+        // document (a route without a separator, mapped by hand, is used whole as the entity part)
+        var separator = columnRoute.IndexOf('/', StringComparison.Ordinal);
+        var entityRoute = separator < 0 ? columnRoute : columnRoute[..separator];
+        var column = separator < 0 ? string.Empty : columnRoute[(separator + 1)..];
 
-        var upload = group.MapPut(
-            columnRoute,
-            (HttpContext context) =>
-            {
-                // The key is read first, ahead of the length checks of the upload (411 / 413)
-                var key = default(TKey)!;
+        // The handlers take the key as a string parameter named id only so that an OpenAPI document lists ?id= (the key
+        // itself is still restored from the query inside the handler, where a malformed key is classified as 400).
+        // It is nullable because a non-nullable parameter would let the framework answer a missing id with its own 400,
+        // bypassing the RemoteError body; and it carries no [Required], which a host's AddValidation() would enforce the same way.
+        group
+            .MapGet(
+                columnRoute,
+                (HttpContext context, string? id) =>
+                    ExecuteDownloadAsync(
+                        context,
+                        destination => read(context, ParseKeyFromQuery<TKey>(context), destination)
+                    )
+            )
+            .WithMetadata(new RemoteOperationMetadata(entityRoute, $"Read{column}"))
+            .WithTags(entityRoute)
+            .Produces<Stream>(StatusCodes.Status200OK, OctetStreamContentType)
+            .Produces<RemoteError>(StatusCodes.Status400BadRequest, JsonContentType)
+            .Produces<RemoteError>(StatusCodes.Status404NotFound, JsonContentType)
+            .Produces<RemoteError>(StatusCodes.Status500InternalServerError, JsonContentType);
 
-                return ExecuteUploadCoreAsync(
-                    context,
-                    () => key = ParseKeyFromQuery<TKey>(context),
-                    (body, length) => write(context, key, body, length)
-                );
-            }
-        );
+        var upload = group
+            .MapPut(
+                columnRoute,
+                (HttpContext context, string? id) =>
+                {
+                    // The key is read first, ahead of the length checks of the upload (411 / 413)
+                    var key = default(TKey)!;
+
+                    return ExecuteUploadCoreAsync(
+                        context,
+                        () => key = ParseKeyFromQuery<TKey>(context),
+                        (body, length) => write(context, key, body, length)
+                    );
+                }
+            )
+            .WithMetadata(new RemoteOperationMetadata(entityRoute, $"Write{column}"))
+            .WithTags(entityRoute)
+            .Accepts<Stream>(OctetStreamContentType)
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<RemoteError>(StatusCodes.Status400BadRequest, JsonContentType)
+            .Produces<RemoteError>(StatusCodes.Status404NotFound, JsonContentType)
+            .Produces<RemoteError>(StatusCodes.Status411LengthRequired, JsonContentType)
+            .Produces<RemoteError>(StatusCodes.Status413PayloadTooLarge, JsonContentType)
+            .Produces<RemoteError>(StatusCodes.Status500InternalServerError, JsonContentType);
 
         if (allowUnboundedUploads)
         {
             upload.WithMetadata(DisableRequestBodySizeLimit.Instance);
         }
 
-        group.MapDelete(
-            columnRoute,
-            (HttpContext context) =>
-                ExecuteDeleteAsync(
-                    context,
-                    () => write(context, ParseKeyFromQuery<TKey>(context), null, null)
-                )
-        );
+        group
+            .MapDelete(
+                columnRoute,
+                (HttpContext context, string? id) =>
+                    ExecuteDeleteAsync(
+                        context,
+                        () => write(context, ParseKeyFromQuery<TKey>(context), null, null)
+                    )
+            )
+            .WithMetadata(new RemoteOperationMetadata(entityRoute, $"Clear{column}"))
+            .WithTags(entityRoute)
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<RemoteError>(StatusCodes.Status400BadRequest, JsonContentType)
+            .Produces<RemoteError>(StatusCodes.Status404NotFound, JsonContentType)
+            .Produces<RemoteError>(StatusCodes.Status500InternalServerError, JsonContentType);
     }
+
+    /// <summary>The media type of a blob body.</summary>
+    private const string OctetStreamContentType = "application/octet-stream";
 {{~ end ~}}
+
+    /// <summary>The description an OpenAPI document carries for the graph saves (Save / SaveMany).</summary>
+    /// <remarks>The rules a graph save follows cannot be read off the schemas alone, so the description points at them.</remarks>
+    private const string GraphSaveDescription =
+        "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. "
+        + "The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an "
+        + "optimistic conflict (retry after reading the current row).";
+
+    /// <summary>Maps one JSON operation (<c>POST {prefix}/{entity}/{operation}</c>) and describes it for an OpenAPI document.</summary>
+    /// <remarks>
+    /// <para>
+    /// The handler is taken as <see cref="Func{HttpContext, Task}"/> rather than as a <see cref="RequestDelegate"/>: an
+    /// endpoint mapped from a request delegate carries no method information, so the API explorer an OpenAPI document is
+    /// built from does not list it at all. The handler still receives only the context and writes the response itself,
+    /// so mapping it this way changes nothing on the wire.
+    /// </para>
+    /// <para>
+    /// The description uses only shared-framework metadata (name, tag, accepted and produced types), so it costs nothing
+    /// unless the host adds an OpenAPI document. The operation is named by <see cref="RemoteOperationMetadata"/> rather than by an endpoint name (which must be unique across the application). Every operation declares
+    /// HTTP 400 and 500 with a <see cref="RemoteError"/> body, and those that can report an optimistic conflict declare 409.
+    /// </para>
+    /// </remarks>
+    /// <param name="group">The endpoint group.</param>
+    /// <param name="entityRoute">The entity's route segment (also the tag).</param>
+    /// <param name="operation">The operation's route segment.</param>
+    /// <param name="requestType">The request body type, or <c>null</c> for an operation that reads no body.</param>
+    /// <param name="responseType">The type of the HTTP 200 body.</param>
+    /// <param name="handler">The handler (reads the request and writes the response).</param>
+    /// <param name="conflicts">Whether the operation can answer HTTP 409 (an optimistic conflict).</param>
+    /// <param name="description">The operation's description, or <c>null</c> for none.</param>
+    /// <returns>The endpoint builder, to which further conventions can be applied.</returns>
+    public static RouteHandlerBuilder MapJsonOperation(
+        RouteGroupBuilder group,
+        string entityRoute,
+        string operation,
+        Type? requestType,
+        Type responseType,
+        Func<HttpContext, Task> handler,
+        bool conflicts = false,
+        string? description = null
+    )
+    {
+        var endpoint = group
+            .MapPost($"{entityRoute}/{operation}", handler)
+            .WithMetadata(new RemoteOperationMetadata(entityRoute, operation))
+            .WithTags(entityRoute)
+            .Produces(StatusCodes.Status200OK, responseType, JsonContentType)
+            .Produces<RemoteError>(StatusCodes.Status400BadRequest, JsonContentType)
+            .Produces<RemoteError>(StatusCodes.Status500InternalServerError, JsonContentType);
+
+        if (requestType is not null)
+        {
+            endpoint.Accepts(requestType, JsonContentType);
+        }
+
+        if (conflicts)
+        {
+            endpoint.Produces<RemoteError>(StatusCodes.Status409Conflict, JsonContentType);
+        }
+
+        if (description is not null)
+        {
+            endpoint.WithDescription(description);
+        }
+
+        return endpoint;
+    }
+
+    /// <summary>The media type of the JSON bodies.</summary>
+    private const string JsonContentType = "application/json";
 
     /// <summary>Maps the operations every entity has: CRUD (GetById / GetAll / Insert / Update / Delete), the graph saves (Save / SaveMany), and the uniqueness pre-check.</summary>
     /// <remarks>
@@ -822,9 +930,13 @@
         where TEntity : EntityBaseCore, new()
         where TRepository : notnull, IRemoteRepositoryCore<TEntity, TKey>
     {
-        group.MapPost(
-            $"{entityRoute}/GetById",
-            (HttpContext context) =>
+        MapJsonOperation(
+            group,
+            entityRoute,
+            "GetById",
+            typeof(RemoteIdRequest<TKey>),
+            typeof(TEntity),
+            context =>
                 ExecuteAsync(
                     context,
                     async () =>
@@ -837,11 +949,16 @@
                                     context.RequestAborted
                                 ).ConfigureAwait(false);
                     }
-                )
+                ),
+            description: "Returns the row with the key, or null (still HTTP 200) when no row has it."
         );
-        group.MapPost(
-            $"{entityRoute}/GetAll",
-            (HttpContext context) =>
+        MapJsonOperation(
+            group,
+            entityRoute,
+            "GetAll",
+            null,
+            typeof(IReadOnlyList<TEntity>),
+            context =>
                 ExecuteAsync(
                     context,
                     async () =>
@@ -850,9 +967,13 @@
                                 .GetAllAsync(context.RequestAborted).ConfigureAwait(false)
                 )
         );
-        group.MapPost(
-            $"{entityRoute}/Insert",
-            (HttpContext context) =>
+        MapJsonOperation(
+            group,
+            entityRoute,
+            "Insert",
+            typeof(RemoteEntityRequest<TEntity>),
+            typeof(RemoteInsertResult),
+            context =>
                 ExecuteAsync(
                     context,
                     async () =>
@@ -866,9 +987,13 @@
                     }
                 )
         );
-        group.MapPost(
-            $"{entityRoute}/Update",
-            (HttpContext context) =>
+        MapJsonOperation(
+            group,
+            entityRoute,
+            "Update",
+            typeof(RemoteUpdateRequest<TEntity>),
+            typeof(RemoteUpdateResult),
+            context =>
                 ExecuteAsync(
                     context,
                     async () =>
@@ -888,11 +1013,16 @@
                                 updated ? RemoteEntityGraph.ReadColumnValues(entity) : null
                             );
                     }
-                )
+                ),
+            conflicts: true
         );
-        group.MapPost(
-            $"{entityRoute}/Delete",
-            (HttpContext context) =>
+        MapJsonOperation(
+            group,
+            entityRoute,
+            "Delete",
+            typeof(RemoteIdRequest<TKey>),
+            typeof(bool),
+            context =>
                 ExecuteAsync(
                     context,
                     async () =>
@@ -907,9 +1037,13 @@
                     }
                 )
         );
-        group.MapPost(
-            $"{entityRoute}/Save",
-            (HttpContext context) =>
+        MapJsonOperation(
+            group,
+            entityRoute,
+            "Save",
+            typeof(RemoteSaveRequest<TEntity>),
+            typeof(RemoteSaveResult),
+            context =>
                 ExecuteAsync(
                     context,
                     async () =>
@@ -938,11 +1072,17 @@
                                 Unsaved = RemoteEntityGraph.ReadUnsavedValues(allRows),
                             };
                     }
-                )
+                ),
+            conflicts: true,
+            description: GraphSaveDescription
         );
-        group.MapPost(
-            $"{entityRoute}/SaveMany",
-            (HttpContext context) =>
+        MapJsonOperation(
+            group,
+            entityRoute,
+            "SaveMany",
+            typeof(RemoteSaveManyRequest<TEntity>),
+            typeof(RemoteSaveResult),
+            context =>
                 ExecuteAsync(
                     context,
                     async () =>
@@ -972,11 +1112,17 @@
                                 Unsaved = RemoteEntityGraph.ReadUnsavedValues(allRows),
                             };
                     }
-                )
+                ),
+            conflicts: true,
+            description: GraphSaveDescription
         );
-        group.MapPost(
-            $"{entityRoute}/CheckUniqueness",
-            (HttpContext context) =>
+        MapJsonOperation(
+            group,
+            entityRoute,
+            "CheckUniqueness",
+            typeof(RemoteEntityRequest<TEntity>),
+            typeof(IReadOnlyList<UniquenessViolation>),
+            context =>
                 ExecuteAsync(
                     context,
                     async () =>
@@ -1074,6 +1220,22 @@
 
     /// <summary>Gets the extension hook raised - after the built-in logging - whenever an endpoint of the group responds with HTTP 500 (null when the group was mapped without one).</summary>
     public Action<HttpContext, Exception>? OnServerError { get; } = onServerError;
+}
+
+/// <summary>Endpoint metadata naming a generated remote operation: the entity's route segment and the operation.</summary>
+/// <remarks>
+/// It identifies the operation for the generated OpenAPI transformers (the operation id <c>{entity}_{operation}</c> and
+/// the operation's schemas) without being an endpoint name: endpoint names must be unique across the whole application,
+/// so naming the endpoints would break an application that maps the generated endpoints twice under different
+/// prefixes, or that hosts two generated servers with an entity of the same name.
+/// </remarks>
+{{ infra_visibility }} sealed class RemoteOperationMetadata(string entityRoute, string operation)
+{
+    /// <summary>Gets the entity's route segment (also the operation's tag).</summary>
+    public string EntityRoute { get; } = entityRoute;
+
+    /// <summary>Gets the operation (for example <c>Insert</c>, a named query, or <c>Read{Column}</c> for a binary column).</summary>
+    public string Operation { get; } = operation;
 }
 
 /// <summary>
@@ -1374,7 +1536,8 @@ public static partial class GeneratedRemoteEndpoints
 
         // Liveness: the client's PingAsync polls this while waiting for the server to come up, so it must not touch
         // the database - a 200 states that the process is listening and the endpoints are mapped, nothing more
-        group.MapGet(RemotePaths.HealthRoute, () => Results.Ok());
+        // It is not part of an OpenAPI document: the liveness probe is for the generated client, not a contract
+        group.MapGet(RemotePaths.HealthRoute, () => Results.Ok()).ExcludeFromDescription();
 {{ for repository in repository_classes }}        Map{{ repository.remote_route_name }}Endpoints(group{{ if repository.binary_stream_remote_server_block != "" }}, allowUnboundedUploads{{ end }});
 {{ end }}{{ if render_sync_endpoints }}
         // Asked before the sync endpoints are mapped rather than when one is called: a handler resolves its source from
@@ -1474,6 +1637,10 @@ public static partial class GeneratedRemoteEndpoints
     /// it has to: the changed-rows endpoint hands out whole rows and honors the batch size the caller asks for, and the
     /// key endpoint hands out an entire table's key set in one response.
     /// </para>
+    /// <para>
+    /// They are left out of an OpenAPI document: they are an internal agreement between the generated sync engine and this
+    /// server, not a contract for other clients.
+    /// </para>
     /// </remarks>
     private static void MapSyncEndpoints<TEntity, TKey>(RouteGroupBuilder group, string entityRoute)
         where TEntity : EntityBaseCore, new()
@@ -1490,7 +1657,7 @@ public static partial class GeneratedRemoteEndpoints
                                     .GetChangeCeilingAsync(context.RequestAborted).ConfigureAwait(false)
                             )
                 )
-        );
+        ).ExcludeFromDescription();
         group.MapPost(
             $"{entityRoute}/{RemoteSyncOperations.Changes}",
             (HttpContext context) =>
@@ -1512,7 +1679,7 @@ public static partial class GeneratedRemoteEndpoints
                             new RemoteSyncChangesResult<TEntity>(batch.Rows, batch.HasMore);
                     }
                 )
-        );
+        ).ExcludeFromDescription();
         group.MapPost(
             $"{entityRoute}/{RemoteSyncOperations.Keys}",
             (HttpContext context) =>
@@ -1525,7 +1692,7 @@ public static partial class GeneratedRemoteEndpoints
                                     .GetAllKeysAsync(context.RequestAborted).ConfigureAwait(false)
                             )
                 )
-        );
+        ).ExcludeFromDescription();
     }
 {{~ if has_versionless_sync_tables ~}}
 
@@ -1574,7 +1741,7 @@ public static partial class GeneratedRemoteEndpoints
                             new RemoteSyncChangesResult<TEntity>(batch.Rows, batch.HasMore);
                     }
                 )
-        );
+        ).ExcludeFromDescription();
         group.MapPost(
             $"{entityRoute}/{RemoteSyncOperations.Keys}",
             (HttpContext context) =>
@@ -1587,7 +1754,7 @@ public static partial class GeneratedRemoteEndpoints
                                     .GetAllKeysAsync(context.RequestAborted).ConfigureAwait(false)
                             )
                 )
-        );
+        ).ExcludeFromDescription();
     }
 {{~ end ~}}
 

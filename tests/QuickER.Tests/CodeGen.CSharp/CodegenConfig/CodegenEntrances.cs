@@ -193,7 +193,7 @@ internal sealed class DirectEntrance : ICodegenEntrance
 /// あわせて次を表明する（src/QuickER.CodeGen.UI/CLAUDE.md「画面に出ていないオプション」）：
 /// 画面に入れ終えたときの表示の条件（<c>ShowRemoteContracts</c> / <c>ShowSyncSupport</c> / <c>ShowExcludeUnboundedBinary</c>）が規則の表示の条件と一致する、
 /// 確定の後も ViewModel は画面に入れた値を保持する（隠れた欄のチェックは結果から落とすだけ）、復元した ViewModel の
-/// 同じ 4 プロパティは結果と同じ値（隠れた値を設定へ持ち越さない）、確定は出力先のフォルダを結果に入れてダイアログを閉じる、
+/// 同じ 5 プロパティは結果と同じ値（隠れた値を設定へ持ち越さない）、確定は出力先のフォルダを結果に入れてダイアログを閉じる、
 /// 復元した ViewModel の出力先の欄は確定したときと同じ。
 /// </para>
 /// <para>
@@ -253,7 +253,8 @@ internal sealed class GuiEntrance : ICodegenEntrance
                         viewModel.ShowRemoteContracts,
                         viewModel.ShowRemoteContracts,
                         viewModel.ShowSyncSupport,
-                        viewModel.ShowExcludeUnboundedBinary
+                        viewModel.ShowExcludeUnboundedBinary,
+                        viewModel.ShowGenerateOpenApi
                     )
                 )
             );
@@ -400,6 +401,8 @@ internal sealed class GuiEntrance : ICodegenEntrance
             viewModel.GenerateRemoteContracts = options.GenerateRemoteContracts;
         }
 
+        viewModel.GenerateOpenApi = options.GenerateOpenApi;
+
         viewModel.GenerateSyncSupport = options.GenerateSyncSupport;
         viewModel.GenerateValueObjects = options.GenerateValueObjects;
         viewModel.UseGuidKeyForStringPrimaryKey = options.UseGuidKeyForStringPrimaryKey;
@@ -491,9 +494,14 @@ internal sealed class GuiEntrance : ICodegenEntrance
     /// <summary>欄へ入れる文字列の前後に空白を付ける（結果へはトリムして渡る）</summary>
     private static string Padded(string value) => " " + value + " ";
 
-    /// <summary>画面に出ていないと持ち越さない 4 プロパティの値を比べ、違うものを名指しする</summary>
+    /// <summary>画面に出ていないと持ち越さない 5 プロパティの値を比べ、違うものを名指しする</summary>
     private static IEnumerable<string> CompareGates(string what, GuiGates expected, GuiGates actual)
     {
+        if (expected.OpenApi != actual.OpenApi)
+        {
+            yield return $"{what}: OpenAPI の説明書（GenerateOpenApi）が {actual.OpenApi}（期待 {expected.OpenApi}）";
+        }
+
         if (expected.RemoteContracts != actual.RemoteContracts)
         {
             yield return $"{what}: リモート対応（GenerateRemoteContracts）が {actual.RemoteContracts}（期待 {expected.RemoteContracts}）";
@@ -549,13 +557,14 @@ internal sealed class GuiEntrance : ICodegenEntrance
 ///   <listheader><term>オプション</term><description>画面に出る条件（出ていなければ false で持ち越す）</description></listheader>
 ///   <item><term>GenerateRemoteContracts / GenerateRemoteServices</term><description>ShowRemoteContracts＝QuickER 版 Repository か EF Core</description></item>
 ///   <item><term>GenerateSyncSupport</term><description>ShowSyncSupport＝QuickER 版 Repository かつ SQL Server と SQLite の両方</description></item>
+///   <item><term>GenerateOpenApi</term><description>ShowGenerateOpenApi＝ShowRemoteContracts かつ HTTP 実装（GenerateRemoteServices）が入っている</description></item>
 ///   <item><term>ExcludeUnboundedBinaryColumns</term><description>ShowExcludeUnboundedBinary＝QuickER 版 Repository</description></item>
 ///   <item><term>SplitFilesByCategory</term><description>層別 ON なら true（画面の含意）</description></item>
 /// </list>
 /// </remarks>
 internal static class GuiOptionRules
 {
-    /// <summary>行のオプションの構成で、4 プロパティの欄が画面に出るか（表の「画面に出る条件」）</summary>
+    /// <summary>行のオプションの構成で、5 プロパティの欄が画面に出るか（表の「画面に出る条件」）</summary>
     /// <param name="options">行のオプション</param>
     public static GuiGates Visibility(CodeGenerationOptions options)
     {
@@ -566,17 +575,24 @@ internal static class GuiOptionRules
             && dialects.Contains(SqlServerProvider.ProviderName)
             && dialects.Contains(SqliteProvider.ProviderName);
 
-        return new GuiGates(showRemote, showRemote, showSync, options.GenerateRepositories);
+        return new GuiGates(
+            showRemote,
+            showRemote,
+            showSync,
+            options.GenerateRepositories,
+            showRemote && options.GenerateRemoteServices
+        );
     }
 
-    /// <summary>画面に入れた後に ViewModel が持つ 4 プロパティの値（隠れても保持する。HTTP 実装はリモート対応を含意する）</summary>
+    /// <summary>画面に入れた後に ViewModel が持つ 5 プロパティの値（隠れても保持する。HTTP 実装はリモート対応を含意する）</summary>
     /// <param name="options">行のオプション</param>
     public static GuiGates Entered(CodeGenerationOptions options) =>
         new(
             options.GenerateRemoteContracts || options.GenerateRemoteServices,
             options.GenerateRemoteServices,
             options.GenerateSyncSupport,
-            options.ExcludeUnboundedBinaryColumns
+            options.ExcludeUnboundedBinaryColumns,
+            options.GenerateOpenApi
         );
 
     /// <summary>行のオプションから、GUI の <c>ToOptions()</c> が返すべきオプションを作る</summary>
@@ -592,18 +608,20 @@ internal static class GuiOptionRules
             GenerateSyncSupport = shown.SyncSupport && options.GenerateSyncSupport,
             ExcludeUnboundedBinaryColumns =
                 shown.ExcludeUnboundedBinary && options.ExcludeUnboundedBinaryColumns,
+            GenerateOpenApi = shown.OpenApi && options.GenerateOpenApi,
             SplitFilesByCategory = options.SplitFilesByCategory || options.LayeredOutput,
         };
     }
 }
 
-/// <summary>画面に出ていないと持ち越さない 4 プロパティ（リモート対応・HTTP 実装・同期支援・無制限バイナリ列の除外）の組</summary>
+/// <summary>画面に出ていないと持ち越さない 5 プロパティ（リモート対応・HTTP 実装・OpenAPI の変換・同期支援・無制限バイナリ列の除外）の組</summary>
 /// <remarks>表示の条件・ViewModel が保持する値・結果の値を同じ形で比べる</remarks>
 internal sealed record GuiGates(
     bool RemoteContracts,
     bool RemoteServices,
     bool SyncSupport,
-    bool ExcludeUnboundedBinary
+    bool ExcludeUnboundedBinary,
+    bool OpenApi
 )
 {
     /// <summary>ViewModel が持つ値</summary>
@@ -612,7 +630,8 @@ internal sealed record GuiGates(
             viewModel.GenerateRemoteContracts,
             viewModel.GenerateRemoteServices,
             viewModel.GenerateSyncSupport,
-            viewModel.ExcludeUnboundedBinaryColumns
+            viewModel.ExcludeUnboundedBinaryColumns,
+            viewModel.GenerateOpenApi
         );
 
     /// <summary>オプションの値</summary>
@@ -621,7 +640,8 @@ internal sealed record GuiGates(
             options.GenerateRemoteContracts,
             options.GenerateRemoteServices,
             options.GenerateSyncSupport,
-            options.ExcludeUnboundedBinaryColumns
+            options.ExcludeUnboundedBinaryColumns,
+            options.GenerateOpenApi
         );
 }
 

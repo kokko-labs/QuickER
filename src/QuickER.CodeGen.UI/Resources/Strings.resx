@@ -199,6 +199,12 @@
   <data name="CodeGen_RemoteServicesToolTip" xml:space="preserve">
     <value>Includes the HTTP client implementation of the remote surface (Http{Entity}RemoteRepository) in the main output, and additionally outputs an ASP.NET Core server implementation to {baseName}.RemoteServer.g.cs. Turning this on automatically enables generation of the remote surface interfaces as well</value>
   </data>
+  <data name="CodeGen_GenerateOpenApi" xml:space="preserve">
+    <value>Generate an OpenAPI description</value>
+  </data>
+  <data name="CodeGen_GenerateOpenApiToolTip" xml:space="preserve">
+    <value>Adds transforms that make the ASP.NET Core OpenAPI description match the wire ({baseName}.OpenApi.g.cs)</value>
+  </data>
   <data name="CodeGen_OutputDestination" xml:space="preserve">
     <value>Output</value>
   </data>

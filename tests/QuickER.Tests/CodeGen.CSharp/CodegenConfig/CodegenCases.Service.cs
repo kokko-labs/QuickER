@@ -429,6 +429,58 @@ internal static partial class CodegenCases
                     ),
                 [new FileRule(".RemoteServer.g.cs", NonEmpty: true)]
             ),
+            // ===== OpenAPI の説明書の変換は HTTP サーバーの生成を要る（リモート契約だけでは足りない） =====
+            ServiceRow(
+                "diag-openapi-requires-remote-services",
+                "GenerateOpenApi だけ（HTTP サーバーを生成しない）は生成時エラー",
+                SingleEntityDiagram,
+                ServiceRoot() with
+                {
+                    GenerateOpenApi = true,
+                },
+                DiagnosticExpectation.Contains(
+                    ExpectedDiagnostic.Error(
+                        nameof(Strings.CodeGen_Error_OpenApiRequiresRemoteServices)
+                    )
+                )
+            ),
+            ServiceRow(
+                "diag-openapi-requires-remote-services-contracts-only",
+                "GenerateOpenApi＋リモート契約だけ（HTTP サーバーを生成しない）も生成時エラー",
+                SingleEntityDiagram,
+                ServiceRoot() with
+                {
+                    GenerateRemoteContracts = true,
+                    GenerateOpenApi = true,
+                },
+                DiagnosticExpectation.Contains(
+                    ExpectedDiagnostic.Error(
+                        nameof(Strings.CodeGen_Error_OpenApiRequiresRemoteServices)
+                    )
+                )
+            ),
+            ServiceRow(
+                "diag-openapi-with-remote-services",
+                "GenerateOpenApi＋HTTP サーバーはエラーなしで OpenAPI の変換のファイルを出す",
+                SingleEntityDiagram,
+                ServiceRoot() with
+                {
+                    GenerateRepositories = true,
+                    GenerateRemoteServices = true,
+                    GenerateOpenApi = true,
+                },
+                DiagnosticExpectation
+                    .Contains()
+                    .Without(
+                        ExpectedDiagnostic.ErrorAnyItems(
+                            nameof(Strings.CodeGen_Error_OpenApiRequiresRemoteServices)
+                        )
+                    ),
+                [
+                    new FileRule(".RemoteServer.g.cs", NonEmpty: true),
+                    new FileRule(".OpenApi.g.cs", NonEmpty: true),
+                ]
+            ),
             ServiceRow(
                 "diag-mapper-without-editmodel-fails",
                 "Generate_MapperWithoutEditModel_ShouldFailWithError",
@@ -1499,7 +1551,9 @@ internal static partial class CodegenCases
     }
 
     /// <summary>
-    /// メンバー名の大文字小文字の診断の行（GeneratedMemberNameCaseTests.CaseOnlyMemberNames_AreRefused の 5 つの形 × 構成 2 つ）。
+    /// メンバー名の大文字小文字の診断の行（GeneratedMemberNameCaseTests.CaseOnlyMemberNames_AreRefused の 3 つの形 × 構成 2 つ）。
+    /// 基底の計算プロパティ（IsAdded・DisplayName など）は JSON に出ない（[JsonIgnore]）ので、大小だけ違う列を断らない
+    /// （対照は <see cref="CompileNameRows"/> の行 compile-member-name-case-derived-flags）。
     /// 構成 Full の列の形は SameTableCaseOnlyColumns_AreNotAlsoWarned と同じ入力なので、エラーだけで警告を重ねないことも Exact で言う
     /// </summary>
     /// <remarks>EditModel の中だけの大小違いを止めない対照（コンパイルする）は <see cref="CompileNameRows"/>。</remarks>
@@ -1538,12 +1592,6 @@ internal static partial class CodegenCases
                         new[] { "'OrderLines'", "'Orderlines'", "'orderlines'" }
                     ),
                     ("row-state", memberKey, new[] { "'RowState'", "'Rowstate'", "'rowstate'" }),
-                    ("is-added", memberKey, new[] { "'IsAdded'", "'Isadded'", "'isadded'" }),
-                    (
-                        "display-name",
-                        memberKey,
-                        new[] { "'DisplayName'", "'Displayname'", "'displayname'" }
-                    ),
                 }
             )
             {
@@ -1593,16 +1641,6 @@ internal static partial class CodegenCases
             case "row-state":
                 return Service_SqlServerDiagram(
                     Service_IdTable("orders", Service_IntColumn("rowstate"))
-                );
-
-            case "is-added":
-                return Service_SqlServerDiagram(
-                    Service_IdTable("orders", Service_IntColumn("isadded"))
-                );
-
-            case "display-name":
-                return Service_SqlServerDiagram(
-                    Service_IdTable("orders", Service_IntColumn("displayname"))
                 );
 
             default:

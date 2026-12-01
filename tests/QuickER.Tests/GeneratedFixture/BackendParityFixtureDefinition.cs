@@ -45,10 +45,14 @@ public static class BackendParityFixtureDefinition
     /// <summary>コミット済みフィクスチャファイル名（サーバー実装）</summary>
     public const string ServerOutputFileName = "BackendParityFixture.RemoteServer.g.cs";
 
+    /// <summary>コミット済みフィクスチャファイル名（OpenAPI の説明書の変換）</summary>
+    public const string OpenApiOutputFileName = "BackendParityFixture.OpenApi.g.cs";
+
     /// <summary>
     /// フィクスチャ生成に用いる決定的なオプション。
     /// SQLite 方言の QuickER 版 Repository・EF Core・インメモリ・リモートサービスを併存させ、値オブジェクトと無制限バイナリ除外を
-    /// 有効にする（EditModel・Mapper は一致テストで使わないので出さない）。
+    /// 有効にする（EditModel・Mapper は一致テストで使わないので出さない）。OpenAPI の説明書の変換も出す（実装先 Remote の通信を
+    /// 説明書のスキーマと照らす）。
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()
@@ -63,6 +67,7 @@ public static class BackendParityFixtureDefinition
             GenerateEfCoreRepositories = true,
             GenerateInMemoryRepositories = true,
             GenerateRemoteServices = true,
+            GenerateOpenApi = true,
             RepositoryDialects = ["sqlite"],
             ExcludeUnboundedBinaryColumns = true,
             SplitFilesByCategory = false,

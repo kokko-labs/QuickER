@@ -199,6 +199,12 @@
   <data name="CodeGen_RemoteServicesToolTip" xml:space="preserve">
     <value>リモート面の HTTP クライアント実装（Http{Entity}RemoteRepository）を本体へ同梱し、ASP.NET Core サーバー実装を {ベース名}.RemoteServer.g.cs へ追加出力します。ON にするとリモート面インターフェイスの生成も自動的に有効になります</value>
   </data>
+  <data name="CodeGen_GenerateOpenApi" xml:space="preserve">
+    <value>OpenAPI の説明書を生成する</value>
+  </data>
+  <data name="CodeGen_GenerateOpenApiToolTip" xml:space="preserve">
+    <value>ASP.NET Core の OpenAPI の説明書を通信の形にそろえる変換を出します（{ベース名}.OpenApi.g.cs）</value>
+  </data>
   <data name="CodeGen_OutputDestination" xml:space="preserve">
     <value>出力先</value>
   </data>

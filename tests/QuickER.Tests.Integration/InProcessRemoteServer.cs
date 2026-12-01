@@ -1,11 +1,14 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.OpenApi;
 
 namespace QuickER.Tests.Integration;
 
@@ -45,17 +48,25 @@ internal sealed class InProcessRemoteServer : IAsyncDisposable
     /// <param name="mapEndpoints">生成された <c>MapGeneratedRemoteEndpoints</c> の呼び出し</param>
     /// <param name="ct">起動を打ち切るトークン</param>
     /// <param name="configure">Kestrel 等の追加設定（省略可）</param>
+    /// <param name="openApi">OpenAPI の説明書を登録するときの設定（省略すると登録しない。説明書の変換を足すなら <c>AddGeneratedRemoteOpenApi</c>）</param>
     public static async Task<InProcessRemoteServer> StartAsync(
         Action<IServiceCollection> registerServices,
         Action<WebApplication> mapEndpoints,
         CancellationToken ct = default,
-        Action<WebApplicationBuilder>? configure = null
+        Action<WebApplicationBuilder>? configure = null,
+        Action<OpenApiOptions>? openApi = null
     )
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         registerServices(builder.Services);
+
+        if (openApi is not null)
+        {
+            builder.Services.AddOpenApi(openApi);
+        }
+
         configure?.Invoke(builder);
 
         var app = builder.Build();
@@ -63,6 +74,19 @@ internal sealed class InProcessRemoteServer : IAsyncDisposable
         await app.StartAsync(ct).ConfigureAwait(false);
 
         return new InProcessRemoteServer(app, app.Urls.First());
+    }
+
+    /// <summary>
+    /// 登録した OpenAPI の説明書（OpenAPI 3.1 の JSON）を作る（<c>openApi</c> を渡して起動したときだけ使える）
+    /// </summary>
+    public async Task<string> OpenApiDocumentJsonAsync(CancellationToken ct = default)
+    {
+        var provider = _app.Services.GetRequiredKeyedService<IOpenApiDocumentProvider>("v1");
+        var document = await provider.GetOpenApiDocumentAsync(ct).ConfigureAwait(false);
+        using var writer = new StringWriter();
+        document.SerializeAsV31(new OpenApiJsonWriter(writer));
+
+        return writer.ToString();
     }
 
     /// <summary>サーバーを停止する（送信前ガードの検証など「サーバーが居ない」状態を作るために使う）</summary>

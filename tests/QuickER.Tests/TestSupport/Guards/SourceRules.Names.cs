@@ -233,6 +233,12 @@ internal static partial class SourceRules
                     "モデルの名前ではない（設定ファイルのキー）"
                 ),
                 new(
+                    "src/QuickER.CodeGen.CSharp/CSharpGenerationModelBuilder.Remote.cs",
+                    "privatestaticstringPayloadPropertyName(QueryPayloadParameterparameter)=>string.IsNullOrEmp",
+                    1,
+                    "照合ではない（名前付きクエリのパラメータ名から、要求の本文のプロパティ名＝PascalCase を作る。パラメータ名はモデルの表・列の名前でない）"
+                ),
+                new(
                     "src/QuickER.CodeGen.CSharp/CSharpGenerationModelBuilder.SampleData.cs",
                     "var(label,separator)=column.IsPrimaryKey?(column.Name.ToUpperInvariant(),\"-00\"):(column.Na",
                     1,

@@ -50,6 +50,12 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
     /// <summary>HTTP クライアント実装を登録した DI コンテナ</summary>
     private ServiceProvider? _clientProvider;
 
+    /// <summary>生成クライアントの要求と応答を記録し、説明書と照らす（説明書と通信の一致の照合）</summary>
+    private readonly OpenApiWireCheck _wire = new(nameof(RemoteServiceFixtureDefinition));
+
+    /// <summary>記録のハンドラを通す生成クライアントの HttpClient</summary>
+    private HttpClient? _wireClient;
+
     /// <summary>サーバー側 DI へ実体リポジトリ群を登録する（QuickER = AddGeneratedSqliteRepositories / EF Core = AddGeneratedEfCoreRepositories）</summary>
     protected abstract void ConfigureServerRepositories(
         IServiceCollection services,
@@ -64,11 +70,14 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
         _server = await InProcessRemoteServer.StartAsync(
             services => ConfigureServerRepositories(services, _db.ReadWriteCreateConnectionString),
             app => app.MapGeneratedRemoteEndpoints(RemoteAccess.AllowAnonymous),
-            Ct
+            Ct,
+            openApi: options => options.AddGeneratedRemoteOpenApi()
         );
 
+        // 生成クライアントは記録のハンドラを通す（後片付けで、送り受けした JSON を説明書のスキーマと照らす）
+        _wireClient = _wire.CreateClient(_server.BaseAddress(RemotePaths.DefaultPrefix));
         _clientProvider = new ServiceCollection()
-            .AddGeneratedHttpRemoteRepositories(_server.BaseAddress(RemotePaths.DefaultPrefix))
+            .AddGeneratedHttpRemoteRepositories(_ => _wireClient)
             .BuildServiceProvider();
     }
 
@@ -684,17 +693,83 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
             .BeEmpty();
     }
 
+    /// <summary>
+    /// 23. 同じアプリにエンドポイントを 2 回（プレフィックス違いで）張っても、どちらの路でも CRUD と名前付きクエリが答える。
+    /// </summary>
+    /// <remarks>
+    /// 生成のエンドポイントはエンドポイント名（<c>WithName</c>）を付けない。エンドポイント名はルーティングがアプリ全体で一意を
+    /// 求めるので、付けると 2 回目のマップで同じ名前が 2 つになり、最初の要求でマッチャーの構築が投げて全部の要求が 500 になる
+    /// （OpenAPI の operationId は説明書の変換だけが付ける）。バイナリ転送の同じ形は
+    /// <c>BinaryColumnRemoteAdoSqliteRuntimeTests</c> の 9c（同じ列の路を 2 つのグループに張る）が見る。
+    /// </remarks>
+    [Fact(
+        DisplayName = "[RemoteService] 23: 同じアプリにプレフィックス違いで 2 回張っても、両方の路で CRUD と名前付きクエリが答える"
+    )]
+    public async Task MappedTwiceInOneApp_BothPrefixesAnswer()
+    {
+        const string secondPrefix = "/quicker-second";
+
+        await using var server = await InProcessRemoteServer.StartAsync(
+            services => ConfigureServerRepositories(services, _db.ReadWriteCreateConnectionString),
+            app =>
+            {
+                app.MapGeneratedRemoteEndpoints(RemoteAccess.AllowAnonymous);
+                app.MapGeneratedRemoteEndpoints(RemoteAccess.AllowAnonymous, prefix: secondPrefix);
+            },
+            Ct
+        );
+        await using var first = new ServiceCollection()
+            .AddGeneratedHttpRemoteRepositories(server.BaseAddress(RemotePaths.DefaultPrefix))
+            .BuildServiceProvider();
+        await using var second = new ServiceCollection()
+            .AddGeneratedHttpRemoteRepositories(server.BaseAddress(secondPrefix))
+            .BuildServiceProvider();
+
+        // 1 つ目の路で書き、2 つ目の路で読む（同じ DB を共有する）
+        await first
+            .GetRequiredService<ICustomerRemoteRepository>()
+            .InsertAsync(NewCustomer(1, "Alice"), Ct);
+        await first
+            .GetRequiredService<IOrderRemoteRepository>()
+            .InsertAsync(NewOrder(10, 1, 100m, "apple pie"), Ct);
+
+        var read = await second
+            .GetRequiredService<ICustomerRemoteRepository>()
+            .GetByIdAsync(CustomerIdValue.Create(1), Ct);
+        read!.Name.Value.Should().Be("Alice");
+
+        (await second.GetRequiredService<IOrderRemoteRepository>().CountByCustomerAsync(1, Ct))
+            .Should()
+            .Be(1);
+        (await first.GetRequiredService<IOrderRemoteRepository>().CountByCustomerAsync(1, Ct))
+            .Should()
+            .Be(1);
+    }
+
     /// <summary>使い終えたクライアント DI・サーバー・一時 DB を破棄する</summary>
     public async ValueTask DisposeAsync()
     {
         _clientProvider?.Dispose();
+        _wireClient?.Dispose();
 
-        if (_server is not null)
+        try
         {
-            await _server.DisposeAsync();
+            if (_server is not null)
+            {
+                await _wire.VerifyAsync(_server, Ct);
+            }
         }
+        finally
+        {
+            _wire.Dispose();
 
-        _db.Dispose();
+            if (_server is not null)
+            {
+                await _server.DisposeAsync();
+            }
+
+            _db.Dispose();
+        }
     }
 }
 

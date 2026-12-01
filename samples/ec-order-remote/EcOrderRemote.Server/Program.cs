@@ -50,6 +50,10 @@ builder.WebHost.UseUrls(url);
 // resolve the remote surface and delegate to them).
 builder.Services.AddGeneratedSqliteRepositories(connectionString);
 
+// Describe the generated endpoints with OpenAPI. AddGeneratedRemoteOpenApi (generated with GenerateOpenApi) makes the
+// description match what travels: PascalCase names, value objects as their values, enums by name.
+builder.Services.AddOpenApi(options => options.AddGeneratedRemoteOpenApi());
+
 var app = builder.Build();
 
 // Expose the generated remote endpoints (POST /quicker/{entity}/{operation}).
@@ -61,6 +65,13 @@ var app = builder.Build();
 // instead, which also appears in the server log. Pass exposeErrorDetails: app.Environment.IsDevelopment()
 // to read the real message while developing; this sample keeps the safe default.
 app.MapGeneratedRemoteEndpoints(RemoteAccess.AllowAnonymous);
+
+// Serve the description only while developing (GET /openapi/v1.json): it lists every table and column the endpoints
+// reach, and the endpoints are meant for a trusted network.
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
 
 Console.WriteLine($"[Server] Listening on {url}{RemotePaths.DefaultPrefix}. Press Ctrl+C to exit.");
 app.Run();

@@ -122,3 +122,6 @@ tests/QuickER.Tests.Integration/GeneratedRuntime/sync-current-engine-scenario-le
 
 # 札の対象の表の減るだけの写し（GeneratedTextFile が LF で書く）
 tests/**/row-baseline.json text eol=lf
+
+# 生成サーバーの OpenAPI の説明書の承認ファイル（GeneratedTextFile が LF で書く）
+tests/QuickER.Tests/GeneratedFixture/*.openapi.json text eol=lf

@@ -181,6 +181,9 @@
   <data name="Cli_Opt_GenerateRemoteServices" xml:space="preserve">
     <value>リモート面の HTTP クライアント実装を本体へ同梱し、ASP.NET Core サーバー実装を {ベース名}.RemoteServer.g.cs へ追加出力する（リモート面 --generate-remote-contracts を自動的に含意。設定ファイルを上書き）</value>
   </data>
+  <data name="Cli_Opt_GenerateOpenApi" xml:space="preserve">
+    <value>ASP.NET Core の OpenAPI の説明書を通信の形にそろえる変換を出力する（--generate-remote-services が必要。設定ファイルを上書き）</value>
+  </data>
   <data name="Cli_Opt_UseRuntimePackages" xml:space="preserve">
     <value>生成コードにランタイム（固定コード）を含めず、NuGet パッケージ QuickER.Runtime.* への参照で賄う（EF Core 生成とも併用可。設定ファイルを上書き）</value>
   </data>

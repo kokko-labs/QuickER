@@ -14,6 +14,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The OpenAPI transforms (EcOrderRemote.OpenApi.g.cs) use the ASP.NET Core OpenAPI package; the generated code itself does not reference it -->
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!--
       Link the server output. MapGeneratedRemoteEndpoints (Minimal API) needs the ASP.NET Core FrameworkReference,
       so only this project, which uses the Web SDK, links it (the Shared project does not).
@@ -21,6 +26,11 @@
     <Compile
       Include="../Generated/EcOrderRemote.RemoteServer.g.cs"
       Link="Generated/EcOrderRemote.RemoteServer.g.cs"
+    />
+    <!-- The transforms that make the OpenAPI description match the wire (GenerateOpenApi), next to the server output -->
+    <Compile
+      Include="../Generated/EcOrderRemote.OpenApi.g.cs"
+      Link="Generated/EcOrderRemote.OpenApi.g.cs"
     />
   </ItemGroup>
 

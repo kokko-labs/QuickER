@@ -170,6 +170,27 @@ internal static partial class CodegenCases
             Service_TypeNameOptions("single"),
             diagnostics: DiagnosticExpectation.Exact([])
         );
+
+        // 基底の計算プロパティ（IsAdded・IsUpdated・IsRemoved・HasChanges・DisplayName）は [JsonIgnore] で JSON に出ないので、
+        // 大小だけ違う列（Isadded など）はぶつからない。止めず、診断なしで生成してコンパイルできる（リモートでの往復は
+        // GeneratedMemberNameCaseTests.DiagnosticFreeDiagram_RoundTripsOverRemoteHttp）
+        yield return CompileRow(
+            "compile-member-name-case-derived-flags",
+            "メンバー名の大小違い: JSON に出ない基底の計算プロパティと大小だけ違う列は止めず、診断なしで生成してコンパイルできる",
+            () =>
+                Service_SqlServerDiagram(
+                    Service_IdTable(
+                        "orders",
+                        Service_IntColumn("isadded"),
+                        Service_IntColumn("isupdated"),
+                        Service_IntColumn("isremoved"),
+                        Service_IntColumn("haschanges"),
+                        Service_IntColumn("displayname")
+                    )
+                ),
+            Service_TypeNameOptions("single"),
+            diagnostics: DiagnosticExpectation.Exact([])
+        );
     }
 
     /// <summary>
@@ -748,6 +769,27 @@ internal static partial class CodegenCases
                     ExcludeUnboundedBinaryColumns = true,
                 },
                 comparisonOptions: new CodeGenerationOptions { RootNamespace = "Sample.Domain" }
+            ),
+            CompileRow(
+                "compile-single-option-generate-openapi",
+                CompileSource
+                    + "Generate_SingleOptions_ShouldProduceCompilableCode・Generate_SingleOptions_ChangeTheOutput（GenerateOpenApi=true（HTTP サーバー＋値オブジェクト＋名前付きクエリの図に OpenAPI の変換を足す））",
+                CompileDiagrams.FullCoverage,
+                new CodeGenerationOptions
+                {
+                    RootNamespace = "Sample.Domain",
+                    GenerateValueObjects = true,
+                    GenerateRepositories = true,
+                    GenerateRemoteServices = true,
+                    GenerateOpenApi = true,
+                },
+                comparisonOptions: new CodeGenerationOptions
+                {
+                    RootNamespace = "Sample.Domain",
+                    GenerateValueObjects = true,
+                    GenerateRepositories = true,
+                    GenerateRemoteServices = true,
+                }
             ),
             CompileRow(
                 "compile-single-option-root-namespace-inline",

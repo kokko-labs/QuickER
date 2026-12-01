@@ -21,7 +21,12 @@
     <PackageVersion Include="ClosedXML" Version="0.105.1" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="coverlet.MTP" Version="10.1.1" />
+    <!-- JSON Schema の検証（テストだけ：OpenAPI の説明書と通信の一致の照合）。8.0.5 が MIT の最後の版で、9.0.0 から
+         OSMF EULA（保守料の EULA）に変わったので上げない（NuGet は Dependabot の監視の外なので勝手には上がらない） -->
+    <PackageVersion Include="JsonSchema.Net" Version="8.0.5" />
     <PackageVersion Include="Markdig" Version="1.6.0" />
+    <!-- OpenAPI の説明書の生成器（テストだけ：生成フィクスチャの OpenApi.g.cs のコンパイルと説明書の承認・照合。製品とランタイムパッケージは参照しない） -->
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
     <PackageVersion Include="Microsoft.Copilot.SDK" Version="2.0.4" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.1.2" />

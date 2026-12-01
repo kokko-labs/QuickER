@@ -143,8 +143,15 @@ public class RemoteServiceGenerationTests
         result.HasErrors.Should().BeFalse(FormatDiagnostics(result));
         var server = result.Files[1].Content.ReplaceLineEndings("\n");
 
-        // ルートは不変（ワイヤ互換）で、Insert と同じエンベロープを読む
-        server.Should().Contain("$\"{entityRoute}/CheckUniqueness\"");
+        // ルートは不変（ワイヤ互換＝{エンティティ}/CheckUniqueness）で、Insert と同じエンベロープを読む
+        server.Should().Contain(".MapPost($\"{entityRoute}/{operation}\", handler)");
+        server
+            .Should()
+            .Contain(
+                "            entityRoute,\n"
+                    + "            \"CheckUniqueness\",\n"
+                    + "            typeof(RemoteEntityRequest<TEntity>),\n"
+            );
         server
             .Should()
             .Contain(
@@ -218,7 +225,11 @@ public class RemoteServiceGenerationTests
         result.HasErrors.Should().BeFalse(FormatDiagnostics(result));
         var server = result.Files[1].Content;
 
-        server.Should().Contain("group.MapGet(RemotePaths.HealthRoute, () => Results.Ok());");
+        server
+            .Should()
+            .Contain(
+                "group.MapGet(RemotePaths.HealthRoute, () => Results.Ok()).ExcludeFromDescription();"
+            );
         server.Should().NotContain("\"/quicker\"");
         server.Should().NotContain("\"health\"");
     }

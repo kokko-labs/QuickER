@@ -32,7 +32,7 @@ internal sealed record CodegenRow(string Id, IReadOnlyDictionary<string, string>
 
     /// <summary>行の生成オプション（入口へ渡す前の、利用者が指定したもの）</summary>
     /// <remarks>
-    /// サービスは契約を含意するので、オプションでは両方を立てる。API リファレンスの言語は水準で切り替え、出さない行は既定の英語のまま。
+    /// サービスは契約を、OpenAPI の変換はサービスを含意するので、オプションではそれぞれを立てる。API リファレンスの言語は水準で切り替え、出さない行は既定の英語のまま。
     /// 層別は分割を含意するが、オプションでは <see cref="CodeGenerationOptions.LayeredOutput"/> だけを立てる（含意の解釈は生成側の担当）。
     /// ルート名前空間は固定の値、名前空間の欄・層フォルダ・サブフォルダは既定のまま。
     /// </remarks>
@@ -52,7 +52,8 @@ internal sealed record CodegenRow(string Id, IReadOnlyDictionary<string, string>
             RepositoryDialects = DialectsOf(Levels[CodegenConfigDimensions.Dialects]),
             GenerateInMemoryRepositories = IsOn(InMemory),
             GenerateRemoteContracts = remote != RemoteLevels.None,
-            GenerateRemoteServices = remote == RemoteLevels.Services,
+            GenerateRemoteServices = remote is RemoteLevels.Services or RemoteLevels.ServicesOpenApi,
+            GenerateOpenApi = remote == RemoteLevels.ServicesOpenApi,
             GenerateSyncSupport = IsOn(Sync),
             IncludeDataAnnotations = IsOn(Annotations),
             IncludeJsonIgnoreOnParentNavigation = IsOn(JsonIgnore),
