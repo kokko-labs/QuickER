@@ -11,6 +11,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### Generated code
 
 - **Generated entity and edit model classes are now `sealed`** — Code that derived from them no longer compiles. Move the added members into a `partial` class of the generated type (or into `EntityBase` / `EditModelBase<TSelf>` for every type), and make a `protected` member declared there `private`
+- **The QuickER Repository refuses `Contains` on a collection whose own `Contains` is not known to compare by the default equality** — A collection type of your own, or a wrapper around one, throws a `NotSupportedException` naming the type, and a `ReadOnlySet<T>` or read-only keys over a comparer are refused like the comparer itself. Pass the values with `.ToList()` or `.ToArray()` instead
 
 ### Added
 
@@ -20,6 +21,11 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **The duplicate check inside an edit model collection can compare values your way** — Set `EditModelUniquenessValidator.ValueComparer`, or override `GetUniquenessValueComparer` per constraint and column; `EditModelUniquenessValueComparer.ForStrings` compares text, value objects included, with a string comparer. The default stays ordinal
 
 ### Fixed
+
+#### Generated code
+
+- **The QuickER Repository on SQL Server no longer fails when a `Query()` orders by the same key twice** — `OrderBy` adds after the earlier orderings as LINQ's `ThenBy` does on every repository, and the repeated key is left out of the SQL
+- **The QuickER Repository translates `Equals` with a column or a date part as the argument as `==`** — `x.Day.Equals(x.At.Value.Date)` no longer throws, and `Equals` between two columns now matches the rows where both are `NULL`, as `==` does
 
 #### DB sync & DDL
 

@@ -498,6 +498,9 @@ var result = await customers.Query()
 `Query()` は Repository 共通契約にあり、QuickER 版・EF Core・インメモリのどの Repository でも使えます（リモートの面にはありません）。
 この節の翻訳の規則は QuickER 版 Repository の翻訳器のものです。
 EF Core 版は EF Core 自身が翻訳し、インメモリ版は式木を C# として評価します。
+`OrderBy`・`OrderByDescending` は、どの Repository でも LINQ の `ThenBy` と同じく前の並びの後ろへ足します。
+LINQ の `OrderBy` のように前の並びを置き換えません。
+すでに並びにあるキーは並びをもう変えないので、QuickER 版 Repository はそのキーを SQL に出しません。
 列を絞れる射影（`ToProjectionListAsync` と、射影を返す名前付きクエリ）も同じように分かれます。
 EF Core はセレクタ全体を SQL へ翻訳するので、セレクタの中の計算は DB の規則に従います。
 SQL Server では `x.Code.Length` が末尾の空白を数えない `LEN` になり、`x.Name.ToUpper()` は照合順序に従い、`ToString()` は DB の文字列の書式になります。
@@ -591,9 +594,13 @@ C# では比較器がどの値を等しいとみなすかを決めますが、`I
 `Comparer<string>.Default`（比較器を渡さずに作った `SortedSet<string>` の比較器）は今のカルチャで比べるので、これも断ります。
 キーで答えるのに、列挙してもそのキーが出ない受け手（`ILookup`・`KeyedCollection`・`Hashtable` などの非ジェネリックの辞書）の `Contains` は、値のリストとして読めないので断ります。
 
-> **既知の割り切り**：`Contains` を包んだコレクションの比較器へ委ねるコレクションは、断りをすり抜けて素の `IN` になります。
-> `dict.AsReadOnly()` のキー（`ReadOnlyDictionary<TKey, TValue>.Keys`）・`SortedList<TKey, TValue>.Keys`・比較器を渡して作った集合を包む `ReadOnlySet<T>` が当たり、エラーなしに C# と違う行に当たることがあります。
-> 既定の等値のコレクションを渡してください。
+`Contains` を `IN` にするのは、コレクション自身の `Contains` が既定の等値か、読める比較器で比べると分かるときだけです。
+配列・`List<T>`・`LinkedList<T>`・`Queue<T>`・`Stack<T>`・`ArraySegment<T>`・`ImmutableArray<T>`・`ImmutableList<T>`・辞書の値・`ArrayList` は既定の等値で比べます。
+LINQ の演算子の結果のような `ICollection<T>` でない列も、`Contains` が列挙して既定の等値で比べます。
+集合と辞書のキー（`HashSet<T>`・`SortedSet<T>`・`FrozenSet<T>`・不変の集合・`Dictionary`・`SortedDictionary`・`SortedList` のキー）は、上のとおり比較器で判定します。
+包み（`Collection<T>`・`ObservableCollection<T>`・`ReadOnlyCollection<T>`・`ReadOnlySet<T>`・`ReadOnlyDictionary` のキーと値）は、包んだコレクションで判定します。
+それ以外の `Contains`（自分で定義したコレクション型のものなど）は何で比べるか分からないので、型を名指しした `NotSupportedException` で断ります。
+値をリスト（`.ToList()` か `.ToArray()`）にして渡してください。
 
 否定は `NOT (...)` で包まずに演算子を反転します。
 `!(a == b)` / `!(a != b)` には、反対の演算子を直接書いたときとまったく同じ補償が掛かります。
@@ -608,7 +615,8 @@ C# では比較器がどの値を等しいとみなすかを決めますが、`I
 `object` を受ける `col.Equals(value)` は、値の実行時の型が列の型と違うと C# では偽です（`int` の列の `x.Id.Equals(10L)`）。
 そのため、どの行にも一致しない条件へ翻訳し、その否定は全行に一致する条件へ翻訳します。
 列と同じ型の null でない値との `col.Equals(value)` は `col == value` として翻訳し、否定を含めて `==` と同じ補償が掛かります。
-日付の部分を受け手にした形（`x.At.Value.Date.Equals(day)`）も翻訳します。
+日付の部分を受け手か引数にした形（`x.At.Value.Date.Equals(day)`・`x.Day.Equals(x.At.Value.Date)`）も翻訳します。
+同じ型のほかの列や日付の部分との `col.Equals(other)` は `col == other` として翻訳するので、両方が `NULL` の行に一致し、否定には `!=` と同じ補償が掛かります。
 `object` のリストの `Contains` は、実行時の型が列の型と違う要素を飛ばします（C# はそうした要素と一致しません）。
 
 > **既知の割り切り**：NULL の補償は演算子にだけ掛かります。

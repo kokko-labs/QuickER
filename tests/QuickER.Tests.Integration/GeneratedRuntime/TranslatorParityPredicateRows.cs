@@ -149,7 +149,22 @@ public static class TranslatorParityPredicateRows
             ComparerSetNotContains,
             ComparerOrdinalStringSetContains,
             ComparerDefaultStringSortedSetContains,
+            ComparerReadOnlySetContains,
+            ComparerReadOnlyDictionaryKeysContains,
+            ComparerSortedListKeysContains,
+            ComparerSortedSetViewContains,
+            ComparerInterfaceSetContains,
+            ComparerStaticSetContains,
         ];
+
+    private const string ComparerStaticSetContains = "comparer-static-set-contains";
+
+    private const string ComparerReadOnlySetContains = "comparer-readonly-set-contains";
+    private const string ComparerReadOnlyDictionaryKeysContains =
+        "comparer-readonly-dictionary-keys-contains";
+    private const string ComparerSortedListKeysContains = "comparer-sorted-list-keys-contains";
+    private const string ComparerSortedSetViewContains = "comparer-sorted-set-view-contains";
+    private const string ComparerInterfaceSetContains = "comparer-interface-set-contains";
 
     /// <summary>値の位置に置く「評価すると null になる」メソッド呼び出し（式の木の評価を通る）</summary>
     private static string? ResolveMissing() => null;
@@ -367,6 +382,24 @@ public static class TranslatorParityPredicateRows
         var defaultSortedSet = new SortedSet<int>(comparerIds);
         var defaultDictionary = comparerIds.ToDictionary(id => id, id => id);
         var ordinalNames = new HashSet<string>(StringComparer.Ordinal) { "Alice" };
+        // 中身の比較器へ委ねる包みと、比較器を持つ集合の派生・インターフェイスの型の受け手（台帳 tl2）
+        var modTenOrder = Comparer<int>.Create(
+            (left, right) => Math.Abs(left % 10).CompareTo(Math.Abs(right % 10))
+        );
+        var modTenReadOnlySet = new System.Collections.ObjectModel.ReadOnlySet<int>(modTenSet);
+        var modTenReadOnlyKeys = modTenDictionary.AsReadOnly().Keys;
+        var modTenSortedListKeys = new SortedList<int, int>(modTenOrder)
+        {
+            [2] = 2,
+            [13] = 13,
+        }.Keys;
+        var modTenSortedSetView = new SortedSet<int>(comparerIds, modTenOrder).GetViewBetween(0, 9);
+        ICollection<int> modTenInterfaceSet = modTenSet;
+        var defaultReadOnlySet = new System.Collections.ObjectModel.ReadOnlySet<int>(
+            new HashSet<int>(comparerIds)
+        );
+        var defaultReadOnlyKeys = defaultDictionary.AsReadOnly().Keys;
+        var defaultSortedListKeys = new SortedList<int, int> { [2] = 2, [13] = 13 }.Keys;
         var defaultStringSortedSet = new SortedSet<string> { "Alice" };
         var voNameMiddle = Vo.NameValue.Create("M");
         var voRatioOne = Vo.RatioValue.Create(1d);
@@ -1333,6 +1366,110 @@ public static class TranslatorParityPredicateRows
                 ),
                 "4xt1"
             ),
+            // ---- 並びの重複キー（台帳 tl1）：SqlQuery の OrderBy は前の並びの後ろへ足す（ThenBy と同じ）ので、同じキーを 2 回並べると
+            //      SQL Server が ORDER BY の重複（Msg 169）で断っていた。2 本目の同じキーは並びを変えないので SQL へ出さない。
+            //      基底は最後に probe_id で並べるので、キーが probe_id の行はそれだけで重複になる。向き・離れた重複・同じ列に読む別の式・
+            //      Include（FOR JSON の別名）・ページング・First の隣 ----
+            Ledgered(
+                OrderedProbe(
+                    "ordering-duplicate-key-same-direction",
+                    "probe_id で昇順に並べ、同じ値の行をもう一度 probe_id の昇順に並べる（同じキー・同じ向きの重複）",
+                    x => x.ProbeId > 0,
+                    x => x.ProbeId,
+                    descending: false
+                ),
+                "tl1"
+            ),
+            Ledgered(
+                OrderedProbe(
+                    "ordering-duplicate-key-opposite-direction",
+                    "probe_id で降順に並べ、同じ値の行を probe_id の昇順に並べる（同じキー・逆の向きの重複。2 本目は並びを変えない）",
+                    x => x.ProbeId > 0,
+                    x => x.ProbeId,
+                    descending: true
+                ),
+                "tl1"
+            ),
+            Ledgered(
+                OrderedProbe(
+                    "ordering-duplicate-key-include",
+                    "probe_id で並べて子を Include して読む（SQL Server の FOR JSON の経路＝根の表の別名で修飾した列の重複）",
+                    x => x.ProbeId > 0,
+                    x => x.ProbeId,
+                    descending: false,
+                    include: true
+                ),
+                "tl1"
+            ),
+            Ledgered(
+                OrderedProbe(
+                    "ordering-duplicate-key-non-adjacent-take",
+                    "probe_id・bool の列・probe_id の順に並べて先頭の 3 行を取る（離れた重複とページング）",
+                    x => x.ProbeId > 0,
+                    x => x.ProbeId,
+                    descending: true,
+                    take: 3,
+                    thenKey: x => x.IsActive
+                ),
+                "tl1"
+            ),
+            Ledgered(
+                OrderedProbe(
+                    "ordering-duplicate-key-include-skip-take",
+                    "bool の列・probe_id・probe_id の順に並べ、子を Include して 1 行飛ばして 3 行を取る（FOR JSON の経路の OFFSET FETCH）",
+                    x => x.ProbeId > 0,
+                    x => x.IsActive,
+                    descending: true,
+                    include: true,
+                    take: 3,
+                    skip: 1,
+                    thenKey: x => x.ProbeId
+                ),
+                "tl1"
+            ),
+            Ledgered(
+                OrderedProbe(
+                    "ordering-duplicate-key-first",
+                    "probe_id で降順に並べ、FirstOrDefaultAsync で先頭の 1 行を読む（重複したキーと TOP の経路）",
+                    x => x.ProbeId > 0,
+                    x => x.ProbeId,
+                    descending: true,
+                    first: true
+                ),
+                "tl1"
+            ),
+            Ledgered(
+                OrderedProbe(
+                    "ordering-duplicate-key-preserving-conversion",
+                    "long へ広げた probe_id で並べる（値を保つ変換は素の列と同じ列名に読み、最後の probe_id と重なる）",
+                    x => x.ProbeId > 0,
+                    x => (long)x.ProbeId,
+                    descending: true
+                ),
+                "tl1"
+            ),
+            Ledgered(
+                OrderedProbe(
+                    "ordering-duplicate-key-nullable-bool-value",
+                    "NULL 許容の bool の列の .Value と素の列で 2 回並べる（どちらも同じ列名に読む。NULL の行は != null で外す）",
+                    x => x.Flag != null,
+                    x => x.Flag!.Value,
+                    descending: true,
+                    thenKey: x => x.Flag
+                ),
+                "tl1"
+            ),
+            Ledgered(
+                OrderedProbe(
+                    "ordering-duplicate-key-sign-cast",
+                    "符号だけの変換のキー（CASE の式）で 2 回並べる（同じ式の重複）",
+                    x => x.ProbeId > 0,
+                    x => (uint)x.ProbeId,
+                    descending: true,
+                    thenKey: x => (uint)x.ProbeId
+                ),
+                "tl1"
+            ),
             // ---- 4XB3：[ で始まる列名 [memo の子を BulkInsertAsync で入れ（SqlBulkCopy は宛先の列名の角括弧を外す）、Include で読み戻す ----
             Ledgered(
                 OrderedProbe(
@@ -1446,6 +1583,81 @@ public static class TranslatorParityPredicateRows
                 ),
                 "4xt3"
             ),
+            // ---- 比較器を委ねる包み（台帳 tl2）：中身の比較器へ委ねる包み（ReadOnlySet・ReadOnlyDictionary のキー）・SortedList のキー・
+            //      SortedSet の範囲のビュー・インターフェイスの型の受け手は、答える Contains の比較器で判定し、既定でない比較器は名指しして断る
+            //      （ComparerRefusedRowIds）。既定の比較器の対照は IN になる ----
+            Ledgered(
+                Probe(
+                    ComparerReadOnlySetContains,
+                    "比較器を渡した HashSet を包む ReadOnlySet の Contains（中身の比較器で比べる）",
+                    x => modTenReadOnlySet.Contains(x.ProbeId)
+                ),
+                "tl2"
+            ),
+            Ledgered(
+                Probe(
+                    ComparerReadOnlyDictionaryKeysContains,
+                    "比較器を渡した Dictionary の AsReadOnly().Keys の Contains（辞書の比較器で比べる）",
+                    x => modTenReadOnlyKeys.Contains(x.ProbeId)
+                ),
+                "tl2"
+            ),
+            Ledgered(
+                Probe(
+                    ComparerSortedListKeysContains,
+                    "比較器を渡した SortedList の Keys の Contains（SortedList の比較器で比べる）",
+                    x => modTenSortedListKeys.Contains(x.ProbeId)
+                ),
+                "tl2"
+            ),
+            Ledgered(
+                Probe(
+                    ComparerSortedSetViewContains,
+                    "比較器を渡した SortedSet の範囲のビュー（GetViewBetween）の Contains（SortedSet の派生で、同じ比較器で比べる）",
+                    x => modTenSortedSetView.Contains(x.ProbeId)
+                ),
+                "tl2"
+            ),
+            Ledgered(
+                Probe(
+                    ComparerInterfaceSetContains,
+                    "比較器を渡した HashSet を ICollection<int> の変数で受けた Contains（実行時の型の実装で判定する）",
+                    x => modTenInterfaceSet.Contains(x.ProbeId)
+                ),
+                "tl2"
+            ),
+            Ledgered(
+                Probe(
+                    ComparerStaticSetContains,
+                    "比較器を渡した HashSet への静的な Enumerable.Contains（.NET は ICollection<T> の Contains を呼ぶので、集合の比較器で比べる）",
+                    x => Enumerable.Contains(modTenSet, x.ProbeId)
+                ),
+                "tl2"
+            ),
+            Ledgered(
+                Probe(
+                    "comparer-default-readonly-set-contains",
+                    "比較器を渡さない HashSet を包む ReadOnlySet の Contains は IN になる（包みの非公開のフィールドを読めることの守りも兼ねる）",
+                    x => defaultReadOnlySet.Contains(x.ProbeId)
+                ),
+                "tl2"
+            ),
+            Ledgered(
+                Probe(
+                    "comparer-default-readonly-dictionary-keys-contains",
+                    "比較器を渡さない Dictionary の AsReadOnly().Keys の Contains は IN になる（包みの非公開のフィールドを読めることの守りも兼ねる）",
+                    x => defaultReadOnlyKeys.Contains(x.ProbeId)
+                ),
+                "tl2"
+            ),
+            Ledgered(
+                Probe(
+                    "comparer-default-sorted-list-keys-contains",
+                    "比較器を渡さない SortedList の Keys の Contains は IN になる（非公開のフィールドを読めることの守りも兼ねる）",
+                    x => defaultSortedListKeys.Contains(x.ProbeId)
+                ),
+                "tl2"
+            ),
             // ---- 4XT7：利用者が手書きした operator !（値オブジェクトの IsActiveValue に手書きの部分クラスで足した。否定でない意味を持たせ、
             //      [col] = 0 と読むと C# と割れる形にした）は SQL で走らせられないので、QuickER 版の翻訳器が名指しして断る。隣の腕の対照：
             //      NULL 許容の bool の列を bool へ変換した否定（operator ! を持たない）は今までどおり [col] = 0 ----
@@ -1490,6 +1702,102 @@ public static class TranslatorParityPredicateRows
                     x => ((decimal)x.ProbeId).Equals(keyFraction)
                 ),
                 "4xt4"
+            ),
+            // ---- Equals の引数の日付部品と列どうしの Equals（台帳 tl3）：引数が SQL の側に残る形（列か日付部品）の同じ型の Equals は == と同じ
+            //      経路で訳す。日付部品の引数は前は値として評価しようとして断られ、NULL 許容の列どうしは素の a = b で両方 NULL の行
+            //      （C# の Nullable<T>.Equals では真）を落としていた。受け手・引数の形・否定・別の型の Equals(object)・IgnoreCase の隣。
+            //      C# が例外になる行（.Value の NULL・文字列の受け手の NULL）は != null で外す ----
+            Ledgered(
+                Probe(
+                    "equals-method-date-part-argument-column-receiver",
+                    "NULL 許容の日付の列の Equals に、別の日時の列の日付部品（.Value.Date）を渡す",
+                    x => x.LegacyAt != null && x.Day.Equals(x.LegacyAt.Value.Date)
+                ),
+                "tl3"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-method-date-part-argument-int-receiver",
+                    "int の列の型つきの Equals(int) に、日時の列の日付部品（.Value.Month）を渡す",
+                    x => x.At != null && x.ProbeId.Equals(x.At.Value.Month)
+                ),
+                "tl3"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-method-date-part-both-sides",
+                    "日付部品（.Value.Year）を受け手にした Equals に、別の列の日付部品を渡す",
+                    x =>
+                        x.At != null
+                        && x.LegacyAt != null
+                        && x.At.Value.Year.Equals(x.LegacyAt.Value.Year)
+                ),
+                "tl3"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-method-date-part-receiver-column-argument",
+                    "日付部品（.Value.Date）を受け手にした Equals に、NULL 許容の日付の列を渡す（Equals(object)・列が NULL の行は偽）",
+                    x => x.LegacyAt != null && x.LegacyAt.Value.Date.Equals(x.Day)
+                ),
+                "tl3"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-method-date-part-argument-negated",
+                    "日付部品を引数にした Equals の否定は、受け手の列が NULL の行で真（!= と同じ補償）",
+                    x => x.LegacyAt != null && !x.Day.Equals(x.LegacyAt.Value.Date)
+                ),
+                "tl3"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-object-date-part-argument-other-type",
+                    "int の列の Equals(object) に long へ広げた日付部品を渡すと、C# は型が違うのでどの行にも当たらない（1 = 0 の対照）",
+                    x => x.At != null && x.ProbeId.Equals((object)(long)x.At.Value.Month)
+                ),
+                "tl3"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-method-nullable-columns",
+                    "NULL 許容の日時の列どうしの Equals は、両方 NULL の行で真（C# の Nullable<T>.Equals）",
+                    x => x.At.Equals(x.At2)
+                ),
+                "tl3"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-method-nullable-columns-negated",
+                    "NULL 許容の日時の列どうしの Equals の否定は、片側だけ NULL の行で真",
+                    x => !x.At.Equals(x.At2)
+                ),
+                "tl3"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-method-string-columns",
+                    "文字列の列どうしの Equals(object)（同じ型の引数は == として訳す。受け手の NULL の行は != null で外す。引数の列が NULL の行は偽）",
+                    x => x.Name != null && x.Name.Equals((object?)x.Group)
+                ),
+                "tl3"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-method-string-columns-ignore-case",
+                    "文字列の列どうしの大文字小文字を無視する Equals は、今までどおり LOWER どうしの比べ（== の経路に入れない対照）",
+                    x =>
+                        x.Name != null && x.Name.Equals(x.Group, StringComparison.OrdinalIgnoreCase)
+                ),
+                "tl3"
+            ),
+            Ledgered(
+                ValueObjectProbe(
+                    "vo-equals-method-other-value-object-column",
+                    "値オブジェクトの列の Equals に型の違う値オブジェクトの列を渡すと、C# は型が違うのでどの行にも当たらない（値オブジェクトの列の型は列ごとに違う）",
+                    x => x.Name != null && x.Name.Equals(x.Group)
+                ),
+                "tl3"
             ),
             Ledgered(
                 ValueObjectProbe(
@@ -1694,7 +2002,7 @@ public static class TranslatorParityPredicateRows
             //      非ジェネリックの IList）は IN、列挙しても key が出ない形（ILookup・KeyedCollection・非ジェネリックの辞書）は断る ----
             .. ContainsReceiverShapes(comparerIds)
                 .Select(shape =>
-                    Ledgered(Probe(shape.Id, shape.Description, shape.Predicate), "4xt5")
+                    Ledgered(Probe(shape.Id, shape.Description, shape.Predicate), shape.Ledger)
                 ),
         ];
 
@@ -1762,13 +2070,219 @@ public static class TranslatorParityPredicateRows
             x => ordered.Contains(x.ProbeId),
             Refused: true
         );
+
+        // ---- 許可リスト（台帳 tl2）：IN にするのは、答える Contains が既定の等値と分かる型・比較器を読める型・包み（中を辿る）・
+        //      ICollection<T> でない列挙だけ。IN の側は断りすぎの守り（今まで通っていた普通のコレクションが断られないこと）、
+        //      断る側は答える型の分からない Contains ----
+        var linkedList = new LinkedList<int>(ids);
+        var queue = new Queue<int>(ids);
+        var stack = new Stack<int>(ids);
+        var segment = new ArraySegment<int>(ids);
+        var immutableList = ImmutableList.Create(ids);
+        var collection = new System.Collections.ObjectModel.Collection<int>(new List<int>(ids));
+        var observable = new System.Collections.ObjectModel.ObservableCollection<int>(ids);
+        var readOnlyObservable =
+            new System.Collections.ObjectModel.ReadOnlyObservableCollection<int>(
+                new System.Collections.ObjectModel.ObservableCollection<int>(ids)
+            );
+        var bindingList = new System.ComponentModel.BindingList<int>(new List<int>(ids));
+        var dictionaryValues = ids.ToDictionary(id => -id, id => id).Values;
+        var frozenKeys = System
+            .Collections.Frozen.FrozenDictionary.ToFrozenDictionary(ids, id => id, id => id)
+            .Keys;
+        var concurrentKeys = new System.Collections.Concurrent.ConcurrentDictionary<int, int>(
+            ids.Select(id => KeyValuePair.Create(id, id))
+        ).Keys;
+        var immutableKeys = ids.ToImmutableDictionary(id => id, id => id).Keys;
+        var selected = ids.Select(id => id);
+        var skipped = list.Skip(0);
+        var grouping = ids.GroupBy(_ => 0).First();
+        var bag = new System.Collections.Concurrent.ConcurrentBag<int>(ids);
+        var sortedSetView = new SortedSet<int>(ids).GetViewBetween(0, 100);
+        ICollection<int> interfaceSet = new HashSet<int>(ids);
+        var userCollection = new ModTenList(ids);
+        var userEnumerable = new ModTenEnumerable(ids);
+        var hidingList = new ModTenHidingList(ids);
+        var collectionOverUser = new System.Collections.ObjectModel.Collection<int>(
+            new ModTenList(ids)
+        );
+        var keyedSameTypes = new ModTenKeyedCollection();
+
+        foreach (var id in ids)
+        {
+            keyedSameTypes.Add(id);
+        }
+
+        foreach (
+            var (id, description, predicate) in new (
+                string,
+                string,
+                Expression<Func<ProbeEntity, bool>>
+            )[]
+            {
+                ("linked-list", "LinkedList<int>", x => linkedList.Contains(x.ProbeId)),
+                (
+                    "queue",
+                    "Queue<int>（ICollection<T> でなく、自前の Contains）",
+                    x => queue.Contains(x.ProbeId)
+                ),
+                (
+                    "stack",
+                    "Stack<int>（ICollection<T> でなく、自前の Contains）",
+                    x => stack.Contains(x.ProbeId)
+                ),
+                (
+                    "array-segment",
+                    "ArraySegment<int>（ICollection<T> の明示の実装）",
+                    x => segment.Contains(x.ProbeId)
+                ),
+                ("immutable-list", "ImmutableList<int>", x => immutableList.Contains(x.ProbeId)),
+                (
+                    "collection",
+                    "Collection<int>（List を包む。非公開のフィールド items を辿る）",
+                    x => collection.Contains(x.ProbeId)
+                ),
+                (
+                    "observable-collection",
+                    "ObservableCollection<int>（Collection<T> の派生）",
+                    x => observable.Contains(x.ProbeId)
+                ),
+                (
+                    "readonly-observable-collection",
+                    "ReadOnlyObservableCollection<int>（ReadOnlyCollection<T> の派生。非公開のフィールド list を辿る）",
+                    x => readOnlyObservable.Contains(x.ProbeId)
+                ),
+                (
+                    "binding-list",
+                    "BindingList<int>（Collection<T> の派生）",
+                    x => bindingList.Contains(x.ProbeId)
+                ),
+                (
+                    "dictionary-values",
+                    "Dictionary の Values（既定の等値で比べる）",
+                    x => dictionaryValues.Contains(x.ProbeId)
+                ),
+                (
+                    "frozen-dictionary-keys",
+                    "FrozenDictionary の Keys（ImmutableArray）",
+                    x => frozenKeys.Contains(x.ProbeId)
+                ),
+                (
+                    "concurrent-dictionary-keys",
+                    "ConcurrentDictionary の Keys（List の写しを包む ReadOnlyCollection）",
+                    x => concurrentKeys.Contains(x.ProbeId)
+                ),
+                (
+                    "immutable-dictionary-keys",
+                    "ImmutableDictionary の Keys（ICollection<T> でない列挙）",
+                    x => immutableKeys.Contains(x.ProbeId)
+                ),
+                (
+                    "linq-select",
+                    "LINQ の Select の結果（ICollection<T> でない列挙）",
+                    x => selected.Contains(x.ProbeId)
+                ),
+                (
+                    "linq-skip",
+                    "LINQ の Skip の結果（System.Linq の ICollection<T>）",
+                    x => skipped.Contains(x.ProbeId)
+                ),
+                (
+                    "grouping",
+                    "GroupBy の 1 つのグループ（System.Linq の ICollection<T>）",
+                    x => grouping.Contains(x.ProbeId)
+                ),
+                (
+                    "concurrent-bag",
+                    "ConcurrentBag<int>（ICollection<T> でない列挙）",
+                    x => bag.Contains(x.ProbeId)
+                ),
+                (
+                    "sorted-set-view",
+                    "比較器を渡さない SortedSet の範囲のビュー（SortedSet の派生・既定の比較器）",
+                    x => sortedSetView.Contains(x.ProbeId)
+                ),
+                (
+                    "interface-hash-set",
+                    "ICollection<int> の変数で受けた比較器なしの HashSet（実行時の型の実装で判定する）",
+                    x => interfaceSet.Contains(x.ProbeId)
+                ),
+            }
+        )
+        {
+            yield return new(
+                $"contains-receiver-{id}",
+                $"{description} の Contains は IN になる",
+                predicate,
+                Refused: false,
+                Ledger: "tl2"
+            );
+        }
+
+        foreach (
+            var (id, description, predicate) in new (
+                string,
+                string,
+                Expression<Func<ProbeEntity, bool>>
+            )[]
+            {
+                (
+                    "user-collection",
+                    "利用者が IList<int> を実装した型（Contains は 10 で割った余りで比べる）",
+                    x => userCollection.Contains(x.ProbeId)
+                ),
+                (
+                    "user-collection-static",
+                    "利用者が IList<int> を実装した型への静的な Enumerable.Contains（.NET は利用者の Contains を呼ぶ）",
+                    x => Enumerable.Contains(userCollection, x.ProbeId)
+                ),
+                (
+                    "user-contains-method",
+                    "IEnumerable<int> と自前の Contains を持つ利用者の型（ICollection<T> でない）",
+                    x => userEnumerable.Contains(x.ProbeId)
+                ),
+                (
+                    "list-subclass-hiding-contains",
+                    "List<int> を継いで new で Contains を隠した利用者の型",
+                    x => hidingList.Contains(x.ProbeId)
+                ),
+                (
+                    "collection-over-user-list",
+                    "利用者の IList<int> を包む Collection<int>（中を辿ると答える型が分からない）",
+                    x => collectionOverUser.Contains(x.ProbeId)
+                ),
+                (
+                    "keyed-collection-same-types",
+                    "キーと要素が同じ int の KeyedCollection（Contains(key) はキーで答え、列挙すると要素が出る。キーは 10 で割った余り）",
+                    x => keyedSameTypes.Contains(x.ProbeId)
+                ),
+            }
+        )
+        {
+            yield return new(
+                $"contains-receiver-{id}",
+                $"{description} の Contains は、既定の等値で比べると分からないので、答える型を名指しして断る",
+                predicate,
+                Refused: true,
+                Ledger: "tl2",
+                UnknownContains: true
+            );
+        }
     }
 
-    /// <summary>インスタンスの Contains の受け手の形の行の、QuickER 版の翻訳器が断る行</summary>
+    /// <summary>インスタンスの Contains の受け手の形の行の、QuickER 版の翻訳器が翻訳できない式として断る行</summary>
     public static IReadOnlyList<string> ContainsReceiverRefusedRowIds =>
         [
             .. ContainsReceiverShapes([2, 13])
-                .Where(shape => shape.Refused)
+                .Where(shape => shape.Refused && !shape.UnknownContains)
+                .Select(shape => shape.Id),
+        ];
+
+    /// <summary>インスタンスの Contains の受け手の形の行の、QuickER 版の翻訳器が答える型を名指しして断る行（許可リストの外）</summary>
+    public static IReadOnlyList<string> UnknownContainsRefusedRowIds =>
+        [
+            .. ContainsReceiverShapes([2, 13])
+                .Where(shape => shape.UnknownContains)
                 .Select(shape => shape.Id),
         ];
 
@@ -1777,12 +2291,79 @@ public static class TranslatorParityPredicateRows
     /// <param name="Description">説明</param>
     /// <param name="Predicate">述語</param>
     /// <param name="Refused">QuickER 版の翻訳器が断るか</param>
+    /// <param name="Ledger">行の札の台帳の項目</param>
+    /// <param name="UnknownContains">許可リストの外の Contains として、答える型を名指しして断るか</param>
     private sealed record ContainsReceiverShape(
         string Id,
         string Description,
         Expression<Func<ProbeEntity, bool>> Predicate,
-        bool Refused
+        bool Refused,
+        string Ledger = "4xt5",
+        bool UnknownContains = false
     );
+
+    /// <summary>10 で割った余りで比べる Contains を持つ、利用者の IList（許可リストの外の Contains）</summary>
+    private sealed class ModTenList(IEnumerable<int> values) : IList<int>
+    {
+        private readonly List<int> _values = [.. values];
+
+        public int this[int index]
+        {
+            get => _values[index];
+            set => _values[index] = value;
+        }
+
+        public int Count => _values.Count;
+
+        public bool IsReadOnly => false;
+
+        public void Add(int item) => _values.Add(item);
+
+        public void Clear() => _values.Clear();
+
+        public bool Contains(int item) => _values.Exists(value => value % 10 == item % 10);
+
+        public void CopyTo(int[] array, int arrayIndex) => _values.CopyTo(array, arrayIndex);
+
+        public IEnumerator<int> GetEnumerator() => _values.GetEnumerator();
+
+        public int IndexOf(int item) => _values.IndexOf(item);
+
+        public void Insert(int index, int item) => _values.Insert(index, item);
+
+        public bool Remove(int item) => _values.Remove(item);
+
+        public void RemoveAt(int index) => _values.RemoveAt(index);
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() =>
+            GetEnumerator();
+    }
+
+    /// <summary>10 で割った余りで比べる自前の Contains を持つ、ICollection でない利用者の列挙</summary>
+    private sealed class ModTenEnumerable(IEnumerable<int> values) : IEnumerable<int>
+    {
+        private readonly List<int> _values = [.. values];
+
+        public bool Contains(int item) => _values.Exists(value => value % 10 == item % 10);
+
+        public IEnumerator<int> GetEnumerator() => _values.GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() =>
+            GetEnumerator();
+    }
+
+    /// <summary>List を継いで、10 で割った余りで比べる Contains を new で隠した利用者の型</summary>
+    private sealed class ModTenHidingList(IEnumerable<int> values) : List<int>(values)
+    {
+        public new bool Contains(int item) => Exists(value => value % 10 == item % 10);
+    }
+
+    /// <summary>キーと要素が同じ int で、キーを 10 で割った余りにする KeyedCollection</summary>
+    private sealed class ModTenKeyedCollection
+        : System.Collections.ObjectModel.KeyedCollection<int, int>
+    {
+        protected override int GetKeyForItem(int item) => item % 10;
+    }
 
     /// <summary>KeyedCollection の受け手の形の要素（キーは Id）</summary>
     /// <param name="Id">キー</param>

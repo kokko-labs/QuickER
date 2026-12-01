@@ -581,6 +581,17 @@ public abstract class TranslatorParityRuntimeTestsBase
                         )
                     )
             )
+            .Concat(
+                TranslatorParityPredicateRows.UnknownContainsRefusedRowIds.Select(id =>
+                    KeyValuePair.Create(
+                        id,
+                        new KnownRefusal(
+                            "答える Contains が許可リストの外の型（利用者の型・中が利用者の型の包み・キーで答える KeyedCollection）は、既定の等値で比べると分からないので、QuickER 版の翻訳器が答える型を名指しして断る（区切り「QuickER 版の翻訳の取り残し」のフェーズ 3・台帳 tl2）",
+                            "cannot be translated to SQL: it is not known to compare by the default equality"
+                        )
+                    )
+                )
+            )
             .ToDictionary(StringComparer.Ordinal);
 
     /// <summary>

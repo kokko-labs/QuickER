@@ -11,6 +11,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 #### 生成コード
 
 - **生成する Entity と EditModel のクラスを `sealed` にしました** — 継承していたコードはコンパイルできません。足したメンバーは生成された型の `partial` クラス（すべての型に足すなら `EntityBase` / `EditModelBase<TSelf>`）へ移し、そこで宣言した `protected` のメンバーは `private` にしてください
+- **QuickER 版は、自身の `Contains` が既定の等値で比べると分からないコレクションの `Contains` を断るようになりました** — 自分で定義したコレクション型とそれを包むものは型を名指しした `NotSupportedException` を投げ、比較器を包む `ReadOnlySet<T>` などは比較器と同じく断ります。値は `.ToList()` か `.ToArray()` で渡してください
 
 ### Added
 
@@ -20,6 +21,11 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **EditModel のコレクション内の重複チェックの比べ方を変えられるようにしました** — `EditModelUniquenessValidator.ValueComparer` を設定するか、`GetUniquenessValueComparer` を上書きして制約と列ごとに選べます。`EditModelUniquenessValueComparer.ForStrings` は値オブジェクトを含む文字列を渡した比較子で比べます（既定は序数のまま）
 
 ### Fixed
+
+#### 生成コード
+
+- **SQL Server の QuickER 版で、`Query()` が同じキーで 2 回並べても失敗しなくなりました** — `OrderBy` はどの Repository でも LINQ の `ThenBy` と同じく前の並びの後ろへ足し、重なったキーは SQL に出しません
+- **QuickER 版は、列か日付の部分を引数にした `Equals` を `==` として翻訳するようになりました** — `x.Day.Equals(x.At.Value.Date)` が例外にならず、列どうしの `Equals` は `==` と同じく両方が `NULL` の行に一致します
 
 #### DB 同期・DDL
 

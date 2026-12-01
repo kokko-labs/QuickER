@@ -114,9 +114,7 @@ public abstract class GeneratedSqliteRuntimeTestsBase : IDisposable
     /// 連結が NULL となり不一致になる。EF Core 版（<c>ValueObjectStringMethodTranslator</c>）は非定数引数を
     /// <c>COALESCE(arg,'')</c>＋SQL 側 REPLACE で組むが、NULL 行は<b>左辺（対象列）</b>も NULL のため
     /// <c>NULL LIKE …</c> で同じく不一致になる。したがって「非 NULL 行のみ返る」という観測結果は両バックエンドで
-    /// 一致する。自列 <c>Equals</c> は EF Core が C# の null 等価（両辺 NULL を等しいとみなす）で翻訳し NULL 行を
-    /// 含めるため両バックエンドで一致せず、QuickER 版の SQL null 意味論（NULL 除外）は ADO 専用テスト
-    /// <c>SelfColumnEquals_ExcludesNullRows</c> で検証する。
+    /// 一致する。自列 <c>Equals</c> は <c>Where_SelfColumnEquals_MatchesNullRowsLikeOperator</c> で検証する。
     /// </remarks>
     [Fact(
         DisplayName = "[SQLite] 2c: 自列参照の Contains が非 NULL 行のみ返す（両バックエンド一致）"
@@ -139,6 +137,37 @@ public abstract class GeneratedSqliteRuntimeTestsBase : IDisposable
             .Where(o => o.Memo!.Contains(o.Memo!))
             .ToListAsync(Ct);
         selfContains.Select(o => o.OrderId.Value).Should().BeEquivalentTo([10, 11]);
+    }
+
+    /// <summary>
+    /// 2d. 自列参照の Equals（<c>o.Memo.Equals(o.Memo)</c>）が、両バックエンドで同一に、== の列どうしと同じく
+    /// 両辺 NULL の行も含めて全行を返すことを検証する。
+    /// </summary>
+    /// <remarks>
+    /// QuickER 版は同じ型の列どうしの Equals を == として訳し、列どうしの == の補い
+    /// <c>([memo] = [memo] OR ([memo] IS NULL AND [memo] IS NULL))</c> を通す（src/QuickER.Runtime/CLAUDE.md「式の翻訳と NULL 補償」）。
+    /// EF Core 版も Equals を C# の null 等価で訳し、両辺 NULL の行を含める。C# は受け手が null の行で例外になるので、
+    /// この行は C# の答えでなく、2 つの実装先と == の形がそろうことを見る（以前の QuickER 版は素の <c>[memo] = [memo]</c> で
+    /// NULL の行を落とし、EF Core 版と割れていた）。
+    /// </remarks>
+    [Fact(
+        DisplayName = "[SQLite] 2d: 自列参照の Equals が == と同じく NULL の行も含めて返す（両バックエンド一致）"
+    )]
+    public async Task Where_SelfColumnEquals_MatchesNullRowsLikeOperator()
+    {
+        await ResetAndCreateSchemaAsync();
+
+        var customers = CreateCustomerRepository();
+        var orders = CreateOrderRepository();
+
+        await customers.InsertAsync(NewCustomer(1, "Alice"), Ct);
+        await orders.InsertAsync(NewOrder(10, 1, 10m, "abc"), Ct);
+        await orders.InsertAsync(NewOrder(11, 1, 20m, "xyz"), Ct);
+        await orders.InsertAsync(NewOrder(12, 1, 30m, memo: null), Ct); // memo が NULL の行
+
+        var selfEquals = await orders.Query().Where(o => o.Memo!.Equals(o.Memo!)).ToListAsync(Ct);
+
+        selfEquals.Select(o => o.OrderId.Value).Should().BeEquivalentTo([10, 11, 12]);
     }
 
     /// <summary>

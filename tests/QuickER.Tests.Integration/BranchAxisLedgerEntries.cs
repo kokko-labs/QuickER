@@ -3789,7 +3789,7 @@ internal static class BranchAxisLedgerEntries
             ),
             BoundFixed(
                 "4xt3",
-                "既定でない比較器を渡した集合（HashSet）のインスタンスの Contains を、翻訳器が比較器を見ずに値の IN にし、C# が比較器で等しいとみなす行を落とす（4XT3。静的な Contains の 3 引数の形は比較器があれば断る）。中身の比較器へ委ねる包み（dict.AsReadOnly().Keys・SortedList<,>.Keys・ReadOnlySet<T>）は比較器を読めずに素の IN にする（黙って違う行を返す。docs の既知の割り切り）。この区切りでは直さない＝後の区切りの候補「比較器を委ねる包み」",
+                "既定でない比較器を渡した集合（HashSet）のインスタンスの Contains を、翻訳器が比較器を見ずに値の IN にし、C# が比較器で等しいとみなす行を落とす（4XT3。静的な Contains の 3 引数の形は比較器があれば断る）。中身の比較器へ委ねる包み（dict.AsReadOnly().Keys・SortedList<,>.Keys・ReadOnlySet<T>）は比較器を読めずに素の IN にしていた（黙って違う行を返す）。この区切りでは直さず、区切り「QuickER 版の翻訳の取り残し」で答える Contains の許可リストにして直した（項目 tl2）",
                 ValueBinding,
                 new BranchBinding(
                     BindingTable,
@@ -3922,7 +3922,7 @@ internal static class BranchAxisLedgerEntries
             ),
             BoundFixed(
                 "4xt4",
-                "Equals のメソッドの形（x.Col.Equals(v)）が == の方言の補い（SQL Server の範囲の外の TimeSpan の畳み・SQLite の AsFloatingColumn と IntegralDecimalComparison）を通らず、日付部品を受け手にした Equals は翻訳器が断る（4XT4・区切り TS・DF・値のプールの P1 の直し残し）。引数の側の日付部品（x.At.Year.Equals(x.Other.Year)）は引数を列だけで読むので今も断る（== の形は訳せる。退行でない取り残し）。この区切りでは直さない＝後の区切りの候補「Equals の日付部品」",
+                "Equals のメソッドの形（x.Col.Equals(v)）が == の方言の補い（SQL Server の範囲の外の TimeSpan の畳み・SQLite の AsFloatingColumn と IntegralDecimalComparison）を通らず、日付部品を受け手にした Equals は翻訳器が断る（4XT4・区切り TS・DF・値のプールの P1 の直し残し）。引数の側の日付部品（x.At.Year.Equals(x.Other.Year)）は引数を列だけで読むので断っていた（== の形は訳せる。退行でない取り残し）。この区切りでは直さず、区切り「QuickER 版の翻訳の取り残し」で引数も OperandSql で読んで == へ組み直して直した（項目 tl3）",
                 ValueBinding,
                 new BranchBinding(
                     BindingTable,
@@ -9420,7 +9420,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AnswerOnly(
                 "4xt1",
-                "SQL Server の QuickER 版で、Include のある取得（FOR JSON）を浮動小数点の列で並べると、ORDER BY の素の列名が選択リストの別名 CONVERT(varchar(30), …, 3) AS [Ratio] に結び付き、文字列の順で返る（Take・Skip と組むと違う行。4XT1・区切り 15 から。区切り fix-binding-m4 のフェーズ 2 で、ORDER BY の素の列名を根の表の別名で修飾して直した）。同じキーを 2 回並べる問い合わせ（OrderBy(x => x.ProbeId).OrderBy(x => x.ProbeId)）を SQL Server が Msg 169 で断るのは既存の振る舞いで、この区切りでは直さない（後の区切りの候補「QuickER 版の並びの重複キー」。QuickER 版の OrderBy は並びを足し、LINQ・EF Core の OrderBy は前の並びを置き換える＝実装先どうしの意味の違いでもある。受け入れの行 ordering-probe-id-include-bulk-inserted-memo は bool の列で並べて避けた）",
+                "SQL Server の QuickER 版で、Include のある取得（FOR JSON）を浮動小数点の列で並べると、ORDER BY の素の列名が選択リストの別名 CONVERT(varchar(30), …, 3) AS [Ratio] に結び付き、文字列の順で返る（Take・Skip と組むと違う行。4XT1・区切り 15 から。区切り fix-binding-m4 のフェーズ 2 で、ORDER BY の素の列名を根の表の別名で修飾して直した）。同じキーを 2 回並べる問い合わせ（OrderBy(x => x.ProbeId).OrderBy(x => x.ProbeId)）を SQL Server が Msg 169 で断るのは既存の振る舞いで、この区切りでは直さなかった（受け入れの行 ordering-probe-id-include-bulk-inserted-memo は bool の列で並べて避けた）。SqlQuery の OrderBy は 4 つの実装先とも並びを足す（ThenBy と同じ）ので、割れは SQL Server の QuickER 版の断りだけで、区切り「QuickER 版の翻訳の取り残し」で直した（項目 tl1）",
                 ValueBinding,
                 ["AdoSqlServer"],
                 [
@@ -9659,6 +9659,315 @@ internal static class BranchAxisLedgerEntries
                     "BulkInsert は書く経路で、クエリの経路の束縛に当たらない（受け入れの述語の表の行 ordering-probe-id-include-bulk-inserted-memo は Include で読み戻すだけ）"
                 ),
                 AxisAnswer.Irrelevant("condition-source", "BulkInsert は条件を持たない"),
+                AxisAnswer.Range("backend")
+            ),
+            BindingAnswerOnly(
+                "tl1",
+                "SQL Server の QuickER 版で、同じキーを 2 回並べる問い合わせ（OrderBy(x => x.ProbeId).OrderBy(x => x.ProbeId)）を SQL Server が ORDER BY の重複（Msg 169）で断る（SQLite・インメモリ・EF Core 版は通る）。SqlQuery の OrderBy は 4 つの実装先とも前の並びの後ろへ足す（ThenBy と同じ）ので、2 本目の同じキーは並びを変えない。区切り「QuickER 版の翻訳の取り残し」のフェーズ 1 で、BuildOrderings が翻訳した列の SQL が前の要素と同じなら 2 本目を出さないようにして直した",
+                AxisAnswer.Irrelevant(
+                    "column-type",
+                    "重複の判定は翻訳した列の SQL の文字列だけで決まり（_05_QueryPipeline.scriban の BuildOrderings）、列の型を読まない"
+                ),
+                AxisAnswer.Irrelevant(
+                    "value-pool",
+                    "並び替えは比べる値を束縛せず、値のプールの値を持たない"
+                ),
+                AxisAnswer.Irrelevant("value-count", "並び替えは比べる値を持たない"),
+                AxisAnswer.Irrelevant("value-shape", "並び替えは比べる値を持たない"),
+                AxisAnswer.Cross(
+                    "column-shape",
+                    [
+                        InWith("plain", Predicate("ordering-duplicate-key-same-direction")),
+                        InWith(
+                            "preserving-conversion",
+                            Predicate("ordering-duplicate-key-preserving-conversion")
+                        ),
+                        InWith("sign-cast", Predicate("ordering-duplicate-key-sign-cast")),
+                    ],
+                    [
+                        Out(
+                            "value-object",
+                            Accept(
+                                "値オブジェクトの .Value も ToColumn の TryColumnNameCore が素の列名に読み、重複の判定は翻訳した SQL の文字列だけで決まる（素の列と同じ腕）"
+                            )
+                        ),
+                        .. OutEach(
+                            Accept(
+                                "並び替えのキーは ToColumn が比べる側と同じく読み、日付部品・値を変えうる変換・列どうしの式は名指しで断る（_05_QueryPipeline.scriban の ToColumn）ので、重複の判定に届かない"
+                            ),
+                            "date-part",
+                            "narrowing-cast",
+                            "column-to-column"
+                        ),
+                        Out(
+                            "navigation",
+                            Accept(
+                                "ナビゲーションは列でないので ToColumn が並び替えのキーとして断る"
+                            )
+                        ),
+                        Out(
+                            "no-sql-column-type",
+                            Accept(
+                                "重複の判定は翻訳した列の SQL の文字列だけで決まり、[SqlColumnType] を読まない"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant("comparison", "並び替えのキーの重複で、比べ方を持たない"),
+                AxisAnswer.Cross(
+                    "query-path",
+                    [
+                        InWith("query", Predicate("ordering-duplicate-key-non-adjacent-take")),
+                        InWith("query-include", Predicate("ordering-duplicate-key-include")),
+                    ],
+                    [
+                        Out("execute-delete", Accept("ExecuteDelete は並び替えを持たない")),
+                        Out("execute-update", ExecuteUpdateOutOfRange),
+                        Out("save-changes", SaveChangesBindsNoComparison),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "condition-source",
+                    "並び替えのキーの重複で、条件の書き手に依らない"
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            BindingAnswerOnly(
+                "tl2",
+                "QuickER 版の翻訳器が、Contains の受け手の比較器を、公開の Comparer・KeyComparer と辞書のキーの非公開のフィールドだけで読み、読めない受け手を既定の等値とみなして IN にする（_05_QueryPipeline.scriban の CollectionComparer）。中身の比較器へ委ねる包み（ReadOnlySet<T>・ReadOnlyDictionary のキー）・SortedList のキーと、答える Contains が利用者の型（IList の実装・自前の Contains・new で隠した Contains・中が利用者の型の包み・キーで答える KeyedCollection<int, int>）の受け手で、エラーなしに C# と違う行を返す（docs の既知の割り切り）。区切り fix-binding-m4 のフェーズ 3 で見つけた。区切り「QuickER 版の翻訳の取り残し」のフェーズ 3 で、答えるメソッドを決めて宣言した型の許可リストで判定し（ContainsComparer＝既定の等値・比較器を読む・包みを辿る・それ以外は名指しで断る）、ユーザーの判断（案 (a)）で許可リストの外を断るようにして直した（利用者を壊す変更）",
+                AxisAnswer.Irrelevant(
+                    "column-type",
+                    "判定は受け手のコレクションの実行時の型と答えるメソッドだけで決まり（_05_QueryPipeline.scriban の ContainsComparer）、要素の列の型を読まない"
+                ),
+                AxisAnswer.Irrelevant(
+                    "value-pool",
+                    "判定は受け手のコレクションの型で決まり、要素の値の端を読まない"
+                ),
+                AxisAnswer.Cross(
+                    "value-count",
+                    [
+                        InWith("list", Predicate("comparer-readonly-set-contains")),
+                        InWith("array", Predicate("comparer-static-enumerable-contains")),
+                    ],
+                    [Out("single", Accept("単一の値は Contains の受け手を持たない"))]
+                ),
+                AxisAnswer.Cross(
+                    "value-shape",
+                    [
+                        InWith("comparer-set", Predicate("comparer-sorted-list-keys-contains")),
+                        InWith(
+                            "immutable-array",
+                            Predicate("contains-receiver-frozen-dictionary-keys")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                "値の式の形は受け手を作る式で、判定は評価した受け手の実行時の型と答えるメソッドで決まり、式の形に依らない（_05_QueryPipeline.scriban の BuildInClause の Evaluate の後）"
+                            ),
+                            "captured",
+                            "constant",
+                            "method-call",
+                            "lambda",
+                            "narrowing-cast",
+                            "implicit-char"
+                        ),
+                        Out(
+                            "boxed",
+                            Accept(
+                                "要素の型が object の List・配列は List・配列の腕で IN にし、要素の実行時の型の扱いは項目 4xt5"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "column-shape",
+                    "判定は受け手のコレクションだけで決まり、要素の列の側の形（素の列・日付部品・変換）に依らない（要素の読み方は TryGetIn・項目 4xt3・xb1）"
+                ),
+                AxisAnswer.Cross(
+                    "comparison",
+                    [
+                        InWith("in", Predicate("contains-receiver-collection")),
+                        InWith("not-in", Predicate("comparer-set-not-contains")),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept("IN・NOT IN だけが受け手の Contains を持つ（isValid）"),
+                            "equal",
+                            "not-equal",
+                            "ordering",
+                            "string-match",
+                            "equals-method",
+                            "equals-object"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "query-path",
+                    [InWith("query", Predicate("contains-receiver-user-collection"))],
+                    [
+                        Out(
+                            "execute-delete",
+                            Accept(
+                                "ExecuteDelete の条件も同じ BuildInClause を通り（BuildWhereClause の ToCondition）、受け手の判定は Query と同じ"
+                            )
+                        ),
+                        Out("execute-update", ExecuteUpdateOutOfRange),
+                        Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
+                    ]
+                ),
+                HandWrittenOnly(
+                    "発行器は IN のリストを ToList() で List へ持ち上げ（src/QuickER.CodeGen.CSharp/Queries/QueryConditionCSharpEmitter.cs の LiftList）、包み・利用者の型の受け手を書かない"
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            BindingAnswerOnly(
+                "tl3",
+                "QuickER 版の翻訳器が、Equals の引数を列だけで読み（_05_QueryPipeline.scriban の Visit の Equals の腕）、引数の日付部品（x.Day.Equals(x.LegacyAt.Value.Date)・x.At.Value.Year.Equals(x.LegacyAt.Value.Year)）を値として評価しようとして断る（否定の入口も同じ）。列どうしの Equals は素の a = b で、NULL 許容の値型の列どうしの両方 NULL の行（C# の Nullable<T>.Equals では真）を落とし、否定は片側だけ NULL の行を落とす（docs の既知の割り切り）。区切り fix-binding-m4 のフェーズ 3 で見つけた取り残し。区切り「QuickER 版の翻訳の取り残し」のフェーズ 2 で、引数が SQL の側に残る形（列か日付部品）の同じ型の Equals を == に組み直して VisitComparison へ通し（値の引数と同じ関数 EqualsAsComparison）、否定の入口も同じ関数を呼ぶようにして直した",
+                AxisAnswer.Cross(
+                    "column-type",
+                    [
+                        InWith(
+                            "date",
+                            Predicate("equals-method-date-part-argument-column-receiver")
+                        ),
+                        InWith("datetime", Predicate("equals-method-date-part-both-sides")),
+                        InWith("datetime2", Predicate("equals-method-nullable-columns")),
+                        InWith("int", Predicate("equals-method-date-part-argument-int-receiver")),
+                        InWith("string", Predicate("equals-method-string-columns")),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                "引数が SQL の側に残る Equals は、型が同じかを箱詰めと Nullable を外して見るだけで == の列どうしの経路（VisitComparison）へ渡し、列の型ごとの腕を持たない（列どうしの == の補いは列の型に依らない＝src/QuickER.Runtime/CLAUDE.md「式の翻訳と NULL 補償」）"
+                            ),
+                            "smalldatetime",
+                            "time",
+                            "bigint",
+                            "decimal",
+                            "money",
+                            "bit",
+                            "floating"
+                        ),
+                        Out(
+                            "binary",
+                            LevelReason.Pending(
+                                BinaryEqualsTriggerSlice,
+                                "バイナリの列どうしの Equals は C# の byte[] の参照の比較で、docs のバイトの列の比べ方とどちらへそろえるかの仕様の判断が要る"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "value-pool",
+                    "引数が列か日付部品の Equals は比べる値を束縛せず、値のプールの値を持たない（値の引数の Equals は項目 4xt4）"
+                ),
+                AxisAnswer.Irrelevant(
+                    "value-count",
+                    "Equals は単一の引数だけを受け、引数が列か日付部品の形は値の数を持たない"
+                ),
+                AxisAnswer.Irrelevant(
+                    "value-shape",
+                    "引数が列か日付部品の Equals は値の式を持たない（値の引数の形は項目 4xt4）"
+                ),
+                AxisAnswer.Cross(
+                    "column-shape",
+                    [
+                        InWith("date-part", Predicate("equals-method-date-part-both-sides")),
+                        InWith("plain", Predicate("equals-method-nullable-columns")),
+                        InWith(
+                            "column-to-column",
+                            Predicate("equals-method-nullable-columns-negated")
+                        ),
+                        InWith(
+                            "value-object",
+                            Predicate("vo-equals-method-other-value-object-column")
+                        ),
+                    ],
+                    [
+                        Out(
+                            "preserving-conversion",
+                            Accept(
+                                "値を保つ変換は OperandSql（TryColumnName）が外して素の列名に読み、型が同じかは書いた式の型で見る（素の列と同じ腕。型の違う Equals(object) は行 equals-object-date-part-argument-other-type が照らす IsOtherTypeForEqualsObject の 1 = 0）"
+                            )
+                        ),
+                        Out(
+                            "narrowing-cast",
+                            Accept(
+                                "列の側の値を変える変換は、引数でも OperandSql の ColumnConversionsSql が名指しで断る（_05_QueryPipeline.scriban・項目 xt4）"
+                            )
+                        ),
+                        Out(
+                            "sign-cast",
+                            Accept(
+                                "符号だけの変換は OperandSql が CASE の式に読み、同じ型なら == の列どうしの経路へ渡す（素の列と同じ腕で、CASE の式は比べる側の SQL になるだけ）"
+                            )
+                        ),
+                        Out(
+                            "navigation",
+                            Accept(
+                                "ナビゲーションは列でないので IsColumn が断り、Equals の引数にも受け手にもならない"
+                            )
+                        ),
+                        Out(
+                            "no-sql-column-type",
+                            LevelReason.Pending(
+                                NoSqlColumnTypeTriggerSlice,
+                                "手書きの [Column] の列どうしの Equals は、述語の表と生成の表の図に無い"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "comparison",
+                    [
+                        InWith(
+                            "equals-method",
+                            Predicate("equals-method-date-part-argument-negated")
+                        ),
+                        InWith(
+                            "equals-object",
+                            Predicate("equals-object-date-part-argument-other-type")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                "項目は Equals のメソッドの形の引数の読み方で、演算子・IN・文字列一致は Visit のほかの腕（== の列どうしは前から日付部品を読む）"
+                            ),
+                            "equal",
+                            "not-equal",
+                            "ordering",
+                            "in",
+                            "not-in",
+                            "string-match"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "query-path",
+                    [
+                        InWith(
+                            "query",
+                            Predicate("equals-method-date-part-argument-column-receiver")
+                        ),
+                    ],
+                    [
+                        Out(
+                            "execute-delete",
+                            Accept(
+                                "ExecuteDelete の条件も同じ翻訳器（BuildWhereClause の ToCondition）で訳し、Equals の腕は Query と同じ"
+                            )
+                        ),
+                        Out("execute-update", ExecuteUpdateOutOfRange),
+                        Out("save-changes", SaveChangesBindsNoComparison),
+                        IncludeKeepsWhere,
+                    ]
+                ),
+                HandWrittenOnly(
+                    "発行器は列とパラメータの比べを演算子で書き（src/QuickER.CodeGen.CSharp/Queries/QueryConditionCSharpEmitter.cs）、Equals のメソッドの形と列どうしの比べを書かない"
+                ),
                 AxisAnswer.Range("backend")
             ),
         ];

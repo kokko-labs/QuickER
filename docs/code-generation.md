@@ -488,6 +488,10 @@ EF Core translates the whole selector into SQL, so a computation inside it follo
 The QuickER and in-memory repositories fetch the columns the selector references and run the selector in C#.
 Keep such computations out of the selector, or run them on the fetched values, when the result has to be the same on every backend.
 
+`OrderBy` and `OrderByDescending` add an ordering after the ones already added, as LINQ's `ThenBy` does, on every repository.
+They do not replace the earlier ordering as LINQ's `OrderBy` does.
+A key that is already in the ordering cannot change the order again, so the QuickER Repository leaves it out of the SQL.
+
 `Include` / `ThenInclude` calls naming the same navigation are merged into one node.
 The same branching idiom as EF Core therefore writes multiple branches under `Orders`: `Include(c => c.Orders).ThenInclude(o => o.OrderLines)` followed by `Include(c => c.Orders).ThenInclude(o => o.Customer)`.
 The QuickER Repository and the in-memory repository do not link loaded rows to each other automatically.
@@ -568,9 +572,13 @@ A `null` comparer, `EqualityComparer<T>.Default`, and `Comparer<T>.Default` of a
 `Comparer<string>.Default` (the comparer of a `SortedSet<string>` built without one) compares by the current culture, so it is refused too.
 A `Contains` whose receiver answers by key but does not enumerate those keys (an `ILookup`, a `KeyedCollection`, or a non-generic dictionary such as `Hashtable`) cannot be read as a list of values and is refused.
 
-> **Known limitation**: a collection that hands its `Contains` to a wrapped collection's comparer escapes the refusal and is translated as a plain `IN`.
-> That covers the keys of `dict.AsReadOnly()` (`ReadOnlyDictionary<TKey, TValue>.Keys`), `SortedList<TKey, TValue>.Keys`, and `ReadOnlySet<T>` over a set built with a comparer, so the condition can match other rows than C# without an error.
-> Pass a collection with the default equality instead.
+A `Contains` becomes an `IN` only when the collection's own `Contains` is known to compare by the default equality or by a comparer that can be read.
+Arrays, `List<T>`, `LinkedList<T>`, `Queue<T>`, `Stack<T>`, `ArraySegment<T>`, `ImmutableArray<T>`, `ImmutableList<T>`, the values of a dictionary, and `ArrayList` compare by the default equality.
+So does a sequence that is not an `ICollection<T>`, such as the result of a LINQ operator, which `Contains` enumerates.
+Sets and the keys of dictionaries (`HashSet<T>`, `SortedSet<T>`, `FrozenSet<T>`, the immutable sets, and the keys of `Dictionary`, `SortedDictionary` and `SortedList`) are judged by their comparer, as above.
+A wrapper (`Collection<T>`, `ObservableCollection<T>`, `ReadOnlyCollection<T>`, `ReadOnlySet<T>`, and the keys and values of `ReadOnlyDictionary`) is judged by the collection it wraps.
+Any other `Contains`, such as one of a collection type of your own, is refused with a `NotSupportedException` that names the type, because it may compare by anything.
+Pass the values as a list instead (`.ToList()` or `.ToArray()`).
 
 Negation flips the operator instead of wrapping the comparison in `NOT (...)`.
 `!(a == b)` and `!(a != b)` therefore get exactly the compensation the opposite operator gets on its own.
@@ -583,7 +591,8 @@ A substring match between two columns (`!x.Name.Contains(x.Other)`) is one of th
 
 `col.Equals(value)` with the `object` overload is false in C# when the value's runtime type differs from the column's (`x.Id.Equals(10L)` on an `int` column), so it is translated as a condition that matches no row, and its negation as one that matches every row.
 `col.Equals(value)` with a non-null value of the column's own type is translated as `col == value`, so it takes every compensation `==` takes, its negation included.
-A date part can be the receiver (`x.At.Value.Date.Equals(day)`).
+A date part can be the receiver or the argument (`x.At.Value.Date.Equals(day)`, `x.Day.Equals(x.At.Value.Date)`).
+`col.Equals(other)` with another column or date part of the same type is translated as `col == other`, so a row where both are `NULL` matches, and its negation takes the compensation `!=` takes.
 A `Contains` over a list of `object` skips the elements whose runtime type is not the column's type, since C# matches none of them.
 
 > **Known limitation**: the null compensation applies to the operators only.

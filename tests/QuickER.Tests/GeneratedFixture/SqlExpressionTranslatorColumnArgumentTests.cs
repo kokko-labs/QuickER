@@ -98,17 +98,21 @@ public sealed class SqlExpressionTranslatorColumnArgumentTests
         sqlite.Parameters.Should().BeEmpty();
     }
 
-    [Fact(DisplayName = "列引数の Equals は列同士の等値比較へ変換される")]
+    [Fact(
+        DisplayName = "列引数の Equals は == と同じ列同士の等値比較（両辺 NULL も一致させる補い）へ変換される"
+    )]
     public void Equals_ColumnArgument_EmitsColumnToColumnEquality()
     {
 #pragma warning disable CA1309 // 翻訳器が受け付ける呼び出しの形（Equals(string)）そのものを式木で確かめる
         var sqlServer = RunSqlServer(p => p.Name1.Equals(p.Name2));
-        sqlServer.Sql.Should().Be("[Name1] = [Name2]");
+        sqlServer.Sql.Should().Be("([Name1] = [Name2] OR ([Name1] IS NULL AND [Name2] IS NULL))");
         sqlServer.Parameters.Should().BeEmpty();
 
         var sqlite = RunSqlite(p => p.Name1.Equals(p.Name2));
 #pragma warning restore CA1309
-        sqlite.Sql.Should().Be("\"Name1\" = \"Name2\"");
+        sqlite
+            .Sql.Should()
+            .Be("(\"Name1\" = \"Name2\" OR (\"Name1\" IS NULL AND \"Name2\" IS NULL))");
         sqlite.Parameters.Should().BeEmpty();
     }
 
