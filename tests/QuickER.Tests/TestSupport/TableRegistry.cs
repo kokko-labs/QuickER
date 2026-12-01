@@ -27,8 +27,9 @@ internal static class TableRegistry
     [
         new(
             "EditModelScenarios",
-            "生成した EditModel・Mapper の決まった形のシナリオ（書式・空欄・範囲の削除・Removed・Mapper の null・兄弟・DB のエラー）",
+            "生成した EditModel・Mapper の決まった形のシナリオ（書式・空欄・範囲の削除・Removed・Mapper の null・兄弟・DB のエラー・入力のエラーの枠）",
             [
+                Fixture + "EditModelScenarios.BinaryVoFixture.cs",
                 Fixture + "EditModelScenarioRows.GeneratedFixture.cs",
                 Fixture + "EditModelScenarioRows.InMemoryFixture.cs",
                 Fixture + "EditModelScenarioRows.QueryFixture.cs",

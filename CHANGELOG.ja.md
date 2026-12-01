@@ -12,6 +12,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 - **生成する Entity と EditModel のクラスを `sealed` にしました** — 継承していたコードはコンパイルできません。足したメンバーは生成された型の `partial` クラス（すべての型に足すなら `EntityBase` / `EditModelBase<TSelf>`）へ移し、そこで宣言した `protected` のメンバーは `private` にしてください
 - **QuickER 版は、自身の `Contains` が既定の等値で比べると分からないコレクションの `Contains` を断るようになりました** — 自分で定義したコレクション型とそれを包むものは型を名指しした `NotSupportedException` を投げ、比較器を包む `ReadOnlySet<T>` などは比較器と同じく断ります。値は `.ToList()` か `.ToArray()` で渡してください
+- **EditModel の `OnValidate` は `SetValidationError` / `ClearValidationError` でエラーを付け外しします** — `SetError` と `ClearErrors` を消し、入力エラーをチェックごとの枠（変換・必須・フック）に分けたので、フックが外しても変換エラーと未入力エラーは残ります。確定できる値を入れてもフックのエラーは次の `Validate` まで残り、同じ文言の付け直しでは `ErrorsChanged` を上げません
 
 ### Added
 

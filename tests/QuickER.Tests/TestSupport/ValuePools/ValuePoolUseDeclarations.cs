@@ -751,7 +751,7 @@ public static class ValuePoolUseDeclarations
         // ---- 値を受けない部分（QuickER.Tests の単体の表） ----
         ValuePoolSubject.NotReceiving(
             "table:EditModelScenarios",
-            "生成した EditModel・Mapper の C# の中の判定（入力の書式・空欄・範囲の削除・Removed・null）を受け、DB の比較・束縛の分岐へ値の端を渡さない（代表の値は書式と状態の遷移を見るためのもの）"
+            "生成した EditModel・Mapper の C# の中の判定（入力の書式・空欄・範囲の削除・Removed・null・入力のエラーの枠）を受け、DB の比較・束縛の分岐へ値の端を渡さない（代表の値は書式と状態の遷移を見るためのもの）"
         ),
         ValuePoolSubject.NotReceiving(
             "table:ValueObjectScenarios",

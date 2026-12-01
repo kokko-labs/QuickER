@@ -12,6 +12,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **Generated entity and edit model classes are now `sealed`** — Code that derived from them no longer compiles. Move the added members into a `partial` class of the generated type (or into `EntityBase` / `EditModelBase<TSelf>` for every type), and make a `protected` member declared there `private`
 - **The QuickER Repository refuses `Contains` on a collection whose own `Contains` is not known to compare by the default equality** — A collection type of your own, or a wrapper around one, throws a `NotSupportedException` naming the type, and a `ReadOnlySet<T>` or read-only keys over a comparer are refused like the comparer itself. Pass the values with `.ToList()` or `.ToArray()` instead
+- **An edit model's `OnValidate` adds and clears its errors with `SetValidationError` / `ClearValidationError`** — `SetError` and `ClearErrors` are gone, and each input error now has a slot per check (conversion, required, hook), so clearing a hook's error no longer drops a conversion or missing-input error. A value typed into the field no longer clears the hook's error before the next `Validate`, and registering the same message again no longer raises `ErrorsChanged`
 
 ### Added
 

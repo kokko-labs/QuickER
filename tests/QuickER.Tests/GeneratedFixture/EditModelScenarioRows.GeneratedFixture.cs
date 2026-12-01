@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -46,6 +47,14 @@ internal static class EditModelScenarioRows
     /// <summary>em-sibling-comparer：値オブジェクトの列の比較子の差し替え（EditModel の上書き）</summary>
     internal static ScenarioTable<EditModelProfileComparerCase> SiblingComparers =>
         new(EngineIds.GeneratedRuntime, SiblingComparerRows());
+
+    /// <summary>em-input-slot：入力のエラーの枠（変換・必須・フック）の付け外しと報告</summary>
+    internal static ScenarioTable<EditModelInputSlotCase> InputSlots =>
+        new(EngineIds.GeneratedRuntime, InputSlotRows());
+
+    /// <summary>em-input-slot-arm：セッターの値オブジェクトの腕ごとの変換の枠</summary>
+    internal static ScenarioTable<EditModelInputSlotArmCase> InputSlotArms =>
+        new(EngineIds.GeneratedRuntime, InputSlotArmRows());
 
     /// <summary>em-format で回すカルチャ（既定書式の癖が割れるもの・空文字＝インバリアント）と Id に付ける名前</summary>
     private static readonly (string Name, string IdSuffix)[] Cultures =
@@ -510,6 +519,503 @@ internal static class EditModelScenarioRows
                 null,
                 "比較子の下で Bio が一致しても、customer_id が違えば複合制約の重複にならない",
                 new([(1, 7, "Bio"), (2, 8, "bio")], static (_, _) => IgnoreCase, [0, 0])
+            ),
+        ];
+
+    // ===== em-input-slot =====
+
+    /// <summary>フックの枠に付ける文言</summary>
+    private const string Hook = EditModelInputSlotArms.HookMessage;
+
+    /// <summary>フックの枠に付ける別の文言</summary>
+    private const string OtherHook = "hook-error-2";
+
+    private const string CustomerIdField = nameof(CustomerEditModel.BindingCustomerId);
+    private const string NameField = nameof(CustomerEditModel.BindingName);
+    private const string BalanceField = nameof(CustomerEditModel.BindingBalance);
+    private const string IsActiveField = nameof(CustomerEditModel.BindingIsActive);
+
+    /// <summary>読み込んだ顧客（全列に値あり・注文なし）</summary>
+    private static CustomerEditModel LoadedCustomer() =>
+        EditModelLifecycleTests.LoadedCustomer(orderCount: 0);
+
+    /// <summary>新しい行の顧客（どの列も未入力）</summary>
+    private static CustomerEditModel NewCustomer() => new CustomerMapper().CreateEditModel();
+
+    /// <summary>テスト用の OnValidate が当てる規則を差し替える手</summary>
+    private static Action<CustomerEditModel> Hooks(params ValidationHookRule[] rules) =>
+        model => model.ValidationHookRules = rules;
+
+    /// <summary>Validate を呼んで戻り値を控える手</summary>
+    private static void Validate(CustomerEditModel model) => model.LastValidate = model.Validate();
+
+    /// <summary>規則を差し替えてから Validate を呼ぶ 1 つの手（ErrorsChanged を 1 つの手の中で数えるため）</summary>
+    private static Action<CustomerEditModel> HooksThenValidate(params ValidationHookRule[] rules) =>
+        model =>
+        {
+            model.ValidationHookRules = rules;
+            Validate(model);
+        };
+
+    /// <summary>プロパティの GetErrors</summary>
+    private static List<string> ErrorsOf(CustomerEditModel model, string binding) =>
+        ((IEnumerable)model.GetErrors(binding)).Cast<string>().ToList();
+
+    /// <summary>そのままの文言</summary>
+    private static ExpectedInputError Text(string message) => new(() => message);
+
+    /// <summary>読み込んだ顧客へその入力だけを入れたときの変換エラーの文言</summary>
+    private static ExpectedInputError Conversion(Action<CustomerEditModel> type, string binding) =>
+        new(() =>
+        {
+            var model = LoadedCustomer();
+            type(model);
+            return ErrorsOf(model, binding).Single();
+        });
+
+    /// <summary>新しい行の顧客を Validate したときの必須エラーの文言</summary>
+    private static ExpectedInputError Required(string binding) =>
+        new(() =>
+        {
+            var model = NewCustomer();
+            model.Validate();
+            return ErrorsOf(model, binding).Single();
+        });
+
+    private static void BadBalance(CustomerEditModel model) => model.BindingBalance = "abc";
+
+    private static void BadCustomerId(CustomerEditModel model) => model.BindingCustomerId = "x";
+
+    private static IEnumerable<ScenarioRow<EditModelInputSlotCase>> InputSlotRows() =>
+        [
+            new(
+                "hook-set-null-keeps-conversion-error",
+                null,
+                "変換できない入力の列で OnValidate が null の文言で外しても変換エラーが残り、Validate は false",
+                new(
+                    LoadedCustomer,
+                    [BadBalance, Hooks(ValidationHookRule.Set(BalanceField, null)), Validate],
+                    false,
+                    [(BalanceField, [Conversion(BadBalance, BalanceField)])],
+                    true,
+                    null,
+                    null
+                )
+            ),
+            new(
+                "hook-remove-keeps-required-error",
+                null,
+                "NOT NULL の列を空にし、同じ Validate で OnValidate が外す口を呼んでも必須エラーが残る",
+                new(
+                    LoadedCustomer,
+                    [
+                        model => model.BindingName = string.Empty,
+                        Hooks(ValidationHookRule.Remove(NameField)),
+                        Validate,
+                    ],
+                    false,
+                    [(NameField, [Required(NameField)])],
+                    true,
+                    null,
+                    null
+                )
+            ),
+            new(
+                "hook-set-null-keeps-required-error",
+                null,
+                "NOT NULL の列を空にし、同じ Validate で OnValidate が null の文言で外しても必須エラーが残る",
+                new(
+                    LoadedCustomer,
+                    [
+                        model => model.BindingName = string.Empty,
+                        Hooks(ValidationHookRule.Set(NameField, null)),
+                        Validate,
+                    ],
+                    false,
+                    [(NameField, [Required(NameField)])],
+                    true,
+                    null,
+                    null
+                )
+            ),
+            new(
+                "hook-error-withdrawn-by-remove",
+                null,
+                "OnValidate が付けたエラーは、条件が解けて外す口を呼べば消える",
+                new(
+                    LoadedCustomer,
+                    [
+                        Hooks(ValidationHookRule.Set(BalanceField, Hook)),
+                        Validate,
+                        Hooks(ValidationHookRule.Remove(BalanceField)),
+                        Validate,
+                    ],
+                    true,
+                    [(BalanceField, [])],
+                    false,
+                    null,
+                    null
+                )
+            ),
+            new(
+                "hook-error-withdrawn-by-set-null",
+                null,
+                "OnValidate が付けたエラーは、条件が解けて null の文言を渡せば消える",
+                new(
+                    LoadedCustomer,
+                    [
+                        Hooks(ValidationHookRule.Set(BalanceField, Hook)),
+                        Validate,
+                        Hooks(ValidationHookRule.Set(BalanceField, null)),
+                        Validate,
+                    ],
+                    true,
+                    [(BalanceField, [])],
+                    false,
+                    null,
+                    null
+                )
+            ),
+            new(
+                "hook-error-on-required-column-survives-required-check",
+                null,
+                "値の入った NOT NULL の列に OnValidate が付けたエラーは、フックが触らなくなった後の必須のチェックに消されない",
+                new(
+                    LoadedCustomer,
+                    [Hooks(ValidationHookRule.Set(NameField, Hook)), Validate, Hooks(), Validate],
+                    false,
+                    [(NameField, [Text(Hook)])],
+                    true,
+                    null,
+                    null
+                )
+            ),
+            new(
+                "hook-and-required-both-reported",
+                null,
+                "空の NOT NULL の列に OnValidate も付けると、必須 → フックの順に両方を返す",
+                new(
+                    LoadedCustomer,
+                    [
+                        model => model.BindingName = string.Empty,
+                        Hooks(ValidationHookRule.Set(NameField, Hook)),
+                        Validate,
+                    ],
+                    false,
+                    [(NameField, [Required(NameField), Text(Hook)])],
+                    true,
+                    null,
+                    null
+                )
+            ),
+            new(
+                "required-check-keeps-hook-error",
+                null,
+                "フックが付けたエラーのある空の NOT NULL の列は、フックが触らなくなった後の Validate でも、必須 → フックの順に両方を返す",
+                new(
+                    LoadedCustomer,
+                    [
+                        model => model.BindingName = string.Empty,
+                        Hooks(ValidationHookRule.Set(NameField, Hook)),
+                        Validate,
+                        Hooks(),
+                        Validate,
+                    ],
+                    false,
+                    [(NameField, [Required(NameField), Text(Hook)])],
+                    true,
+                    null,
+                    null
+                )
+            ),
+            new(
+                "hook-set-keeps-conversion-message",
+                null,
+                "変換できない入力の列に OnValidate が付けても変換エラーの文言は残り、変換 → フックの順に両方を返す",
+                new(
+                    LoadedCustomer,
+                    [BadBalance, Hooks(ValidationHookRule.Set(BalanceField, Hook)), Validate],
+                    false,
+                    [(BalanceField, [Conversion(BadBalance, BalanceField), Text(Hook)])],
+                    true,
+                    null,
+                    null
+                )
+            ),
+            new(
+                "conversion-masks-required",
+                null,
+                "新しい行の NOT NULL の列に変換できない入力があると、確定値は null でも必須エラーを出さず変換エラーだけを返す",
+                new(
+                    NewCustomer,
+                    [BadCustomerId, Validate],
+                    false,
+                    [(CustomerIdField, [Conversion(BadCustomerId, CustomerIdField)])],
+                    true,
+                    null,
+                    null
+                )
+            ),
+            new(
+                "required-shown-after-conversion-withdrawn",
+                null,
+                "変換できない入力を空欄へ直すと、次の Validate で必須エラーを返す",
+                new(
+                    NewCustomer,
+                    [
+                        BadCustomerId,
+                        Validate,
+                        model => model.BindingCustomerId = string.Empty,
+                        Validate,
+                    ],
+                    false,
+                    [(CustomerIdField, [Required(CustomerIdField)])],
+                    true,
+                    null,
+                    null
+                )
+            ),
+            new(
+                "converted-value-clears-required-before-validate",
+                null,
+                "必須のエラーが付いた列に確定できる値を入れると、次の Validate を待たずに必須のエラーが消える",
+                new(
+                    NewCustomer,
+                    [Validate, model => model.BindingCustomerId = "7"],
+                    false,
+                    [(CustomerIdField, [])],
+                    true,
+                    null,
+                    null
+                )
+            ),
+            new(
+                "converted-value-clears-required-keeps-hook",
+                null,
+                "必須とフックのエラーが付いた列に確定できる値を入れると、必須だけが消えてフックのエラーは次の Validate まで残る",
+                new(
+                    LoadedCustomer,
+                    [
+                        model => model.BindingName = string.Empty,
+                        Hooks(ValidationHookRule.Set(NameField, Hook)),
+                        Validate,
+                        model => model.BindingName = "Bob",
+                    ],
+                    false,
+                    [(NameField, [Text(Hook)])],
+                    true,
+                    null,
+                    null
+                )
+            ),
+            new(
+                "blank-input-does-not-register-required",
+                null,
+                "NOT NULL の列へ空欄を入れても、Validate までは必須のエラーを付けない",
+                new(
+                    LoadedCustomer,
+                    [model => model.BindingName = string.Empty],
+                    null,
+                    [(NameField, [])],
+                    false,
+                    null,
+                    null
+                )
+            ),
+            new(
+                "required-slot-kept-through-conversion-error",
+                null,
+                "必須のエラーは変換エラーの間は報告されず、入力を空欄へ戻すと Validate を待たずにまた報告される",
+                new(
+                    NewCustomer,
+                    [Validate, BadCustomerId, model => model.BindingCustomerId = string.Empty],
+                    false,
+                    [(CustomerIdField, [Required(CustomerIdField)])],
+                    true,
+                    null,
+                    null
+                )
+            ),
+            new(
+                "revert-clears-every-input-slot",
+                null,
+                "RevertInput は変換・必須・フックの枠をすべて空にする",
+                new(
+                    LoadedCustomer,
+                    [
+                        BadBalance,
+                        model => model.BindingName = string.Empty,
+                        Hooks(
+                            ValidationHookRule.Set(BalanceField, Hook),
+                            ValidationHookRule.Set(NameField, Hook)
+                        ),
+                        Validate,
+                        model => model.RevertInput(),
+                    ],
+                    false,
+                    [(BalanceField, []), (NameField, [])],
+                    false,
+                    null,
+                    null
+                )
+            ),
+            new(
+                "same-hook-message-raises-no-errors-changed",
+                null,
+                "同じ文言をフックが付け直す Validate では ErrorsChanged を上げない",
+                new(
+                    LoadedCustomer,
+                    [
+                        Hooks(ValidationHookRule.Set(BalanceField, Hook)),
+                        Validate,
+                        HooksThenValidate(ValidationHookRule.Set(BalanceField, Hook)),
+                    ],
+                    false,
+                    [(BalanceField, [Text(Hook)])],
+                    true,
+                    (BalanceField, 0),
+                    null
+                )
+            ),
+            new(
+                "changed-hook-message-raises-errors-changed-once",
+                null,
+                "フックが文言を変える Validate では ErrorsChanged を 1 回上げる",
+                new(
+                    LoadedCustomer,
+                    [
+                        Hooks(ValidationHookRule.Set(BalanceField, Hook)),
+                        Validate,
+                        HooksThenValidate(ValidationHookRule.Set(BalanceField, OtherHook)),
+                    ],
+                    false,
+                    [(BalanceField, [Text(OtherHook)])],
+                    true,
+                    (BalanceField, 1),
+                    null
+                )
+            ),
+            new(
+                "collect-errors-reports-slots-in-order",
+                null,
+                "CollectErrors と GetErrors は 変換 → フック → 重複 の順にすべてを返す",
+                new(
+                    LoadedCustomer,
+                    [
+                        BadBalance,
+                        Hooks(ValidationHookRule.Set(BalanceField, Hook)),
+                        Validate,
+                        model => model.SetDuplicateError(BalanceField, "duplicate"),
+                    ],
+                    false,
+                    [
+                        (
+                            BalanceField,
+                            [Conversion(BadBalance, BalanceField), Text(Hook), Text("duplicate")]
+                        ),
+                    ],
+                    true,
+                    null,
+                    (
+                        BalanceField,
+                        [Conversion(BadBalance, BalanceField), Text(Hook), Text("duplicate")]
+                    )
+                )
+            ),
+        ];
+
+    // ===== em-input-slot-arm =====
+
+    /// <summary>読み込んだ顧客の 1 つのバインディングを操作する探針</summary>
+    private static InputSlotArmProbe CustomerProbe(
+        string binding,
+        Action<CustomerEditModel, string> set
+    )
+    {
+        var model = LoadedCustomer();
+
+        return new(
+            binding,
+            text => set(model, text),
+            rules => model.ValidationHookRules = rules,
+            () => model.Validate(),
+            () => ErrorsOf(model, binding),
+            () => model.HasErrors,
+            text =>
+            {
+                var fresh = LoadedCustomer();
+                set(fresh, text);
+                return ErrorsOf(fresh, binding);
+            }
+        );
+    }
+
+    private static IEnumerable<ScenarioRow<EditModelInputSlotArmCase>> InputSlotArmRows() =>
+        [
+            new(
+                "arm-value-object-parsed-int-parse-failed",
+                null,
+                "値オブジェクト＋解析の腕（NOT NULL の int・解析の失敗）は変換の枠だけを付け外しする",
+                new(
+                    () =>
+                        CustomerProbe(
+                            CustomerIdField,
+                            (model, text) => model.BindingCustomerId = text
+                        ),
+                    "x",
+                    "7"
+                )
+            ),
+            new(
+                "arm-value-object-parsed-decimal-parse-failed",
+                null,
+                "値オブジェクト＋解析の腕（NULL 許容の decimal・解析の失敗）は変換の枠だけを付け外しする",
+                new(
+                    () => CustomerProbe(BalanceField, (model, text) => model.BindingBalance = text),
+                    "abc",
+                    "2.5"
+                )
+            ),
+            new(
+                "arm-value-object-parsed-decimal-rejected",
+                null,
+                "値オブジェクト＋解析の腕（decimal・値オブジェクトの検証の拒否）は変換の枠だけを付け外しする",
+                new(
+                    () => CustomerProbe(BalanceField, (model, text) => model.BindingBalance = text),
+                    "1.234",
+                    "2.5"
+                )
+            ),
+            new(
+                "arm-value-object-parsed-bool-parse-failed",
+                null,
+                "値オブジェクト＋解析の腕（NOT NULL の bool・解析の失敗）は変換の枠だけを付け外しする",
+                new(
+                    () =>
+                        CustomerProbe(IsActiveField, (model, text) => model.BindingIsActive = text),
+                    "maybe",
+                    "false"
+                )
+            ),
+            new(
+                "arm-value-object-binary-parse-failed",
+                null,
+                "値オブジェクト＋バイナリの腕（NOT NULL・不正な Base64）は変換の枠だけを付け外しする（BinaryVoFixture の EditModel）",
+                new(
+                    QuickER.Tests.GeneratedBinaryVoFixture.VaultItemInputSlotProbes.Seal,
+                    "@@not-base64@@",
+                    "AwQ="
+                )
+            ),
+            new(
+                "arm-value-object-string-rejected",
+                null,
+                "値オブジェクトの腕（文字列・最大長の拒否）は変換の枠だけを付け外しする",
+                new(
+                    () => CustomerProbe(NameField, (model, text) => model.BindingName = text),
+                    new string('a', 51),
+                    "Bob"
+                )
             ),
         ];
 }
