@@ -1313,9 +1313,12 @@ That error only ever comes back through the binding setter, so clearing it would
 `HasErrors` covers both stores.
 
 Every error is owned by the check that registered it, and a check only ever adds or removes its own.
+A property holds one input-error slot per check (conversion, required, `OnValidate`), so withdrawing one never removes another.
 
-- **The binding setter** owns conversion and value-object errors (`SetError`).
+- **The binding setter** owns conversion and value-object errors (`SetConversionError`).
   It is the only thing that can produce them again, so nothing else clears them.
+  An input that converts withdraws the setter's error, and when the converted value is not null it withdraws the required check's error as well, because that finding rests on the column's value alone.
+  An error the `OnValidate` hook registered stays until the hook runs again, since its condition may span several columns.
   A blank input is never a conversion error: it sets the confirmed value to null and withdraws the setter's own error, and whether null is acceptable is the required check's call.
   This rule holds regardless of value objects and of the column's type (numeric, date/time, bool, binary, string), so a nullable column can be set back to NULL from the screen.
   A new row reads its empty values the same way.
@@ -1324,7 +1327,8 @@ Every error is owned by the check that registered it, and a check only ever adds
   An empty string an `OnEntityCreated` hook sets is read the same way, nullable columns included, and is saved as NULL.
   A stored row's empty values are loaded as they are.
   An excluded unbounded binary column keeps its empty array, which lets a new row be inserted empty and written with a stream afterwards.
-- **The required-field check** (generated `ValidateSelf`) adds a missing-input error only when the property carries no other input error, so a field that holds unconvertible text never has its message silently relabelled to "is required" instead.
+- **The required-field check** (generated `ValidateSelf`) registers its missing-input error in its own slot.
+  While the property also carries a conversion error, the missing-input error is not reported, so a field that holds unconvertible text never has its message silently relabelled to "is required" instead.
   It clears its own error as soon as the value is present, even when the value was assigned straight to the committed property rather than typed.
 - **The two uniqueness checks** each have their own slot on a property, addressed by `DuplicateErrorSource` (`Siblings` for the check among the elements of a collection, `Database` for the check against the stored rows).
   Neither overwrites nor clears the other's slot, so a value that is a duplicate both among its siblings and in the database reports both findings, each disappearing when its own check stops reporting it.
@@ -1332,10 +1336,14 @@ Every error is owned by the check that registered it, and a check only ever adds
 - **Changing a committed value withdraws the `Database` findings** of that edit model, because the check compared the values it held before the edit.
   All of them go, since a composite constraint's verdict rests on every column it covers.
   The `Siblings` findings are left for the next validation to decide.
-- **`OnValidate`** owns whatever it registers.
-  Clear a custom error from the hook (`SetError` with a null message) once its condition no longer holds.
+- **`OnValidate`** owns whatever it registers, in a slot of its own.
+  Register an error with `SetValidationError(name, message)` and clear it with `ClearValidationError(name)` (or a null message) once its condition no longer holds.
+  Neither touches the conversion error or the missing-input error on the same property, and none of the generated checks clears the hook's error.
 
-`RevertInput()` rebuilds the input strings and clears the input errors only.
+When a property carries several errors, `GetErrors` and `CollectErrors` report the conversion error, then the missing-input error, then the hook's error, then the duplicate-value errors.
+`ErrorsChanged` is raised only when a message actually changes, so registering the same message again does not redraw the field.
+
+`RevertInput()` rebuilds the input strings and clears every input-error slot (conversion, required, and `OnValidate`) only.
 A mapper load goes further and clears the duplicate-value errors of both checks as well, because the values they judged are gone.
 
 ### Edit models: checking against the database

@@ -1,7 +1,12 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using QuickER.Tests.TestSupport.Engines;
+using EditModelInputSlotArmCase = QuickER.Tests.GeneratedFixture.EditModelInputSlotArmCase;
+using InputSlotArmProbe = QuickER.Tests.GeneratedFixture.InputSlotArmProbe;
+using ValidationHookRule = QuickER.Tests.GeneratedFixture.ValidationHookRule;
 
 namespace QuickER.Tests.GeneratedInMemoryFixture;
 
@@ -30,6 +35,10 @@ internal static class EditModelScenarioRows
     /// <summary>em-removed-accept：削除確定行の受理</summary>
     internal static ScenarioTable<EditModelRemovedAcceptCase> RemovedAccepts =>
         new(EngineIds.GeneratedRuntime, RemovedAcceptRows());
+
+    /// <summary>em-input-slot-arm：セッターの値オブジェクトでない腕ごとの変換の枠（手順は GeneratedFixture の表と共有）</summary>
+    internal static ScenarioTable<EditModelInputSlotArmCase> InputSlotArms =>
+        new(EngineIds.GeneratedRuntime, InputSlotArmRows());
 
     /// <summary>全列に値が入った Unchanged な BlankProbeEntity を作る。</summary>
     private static BlankProbeEntity BuildEntity() =>
@@ -237,6 +246,166 @@ internal static class EditModelScenarioRows
                 null,
                 "親のAcceptChanges経由でも削除確定行はコレクションから外れる",
                 new(model => model.AcceptChanges(includeChildren: true))
+            ),
+        ];
+
+    // ===== em-input-slot-arm =====
+
+    /// <summary>プロパティの GetErrors</summary>
+    private static List<string> ErrorsOf(EditModelBaseCore model, string binding) =>
+        ((IEnumerable)model.GetErrors(binding)).Cast<string>().ToList();
+
+    /// <summary>読み込んだ BlankCodeEditModel を作る。</summary>
+    private static BlankCodeEditModel BuildLoadedCode()
+    {
+        var entity = new BlankCodeEntity
+        {
+            Code = "A",
+            Label = "label",
+            Note = "note",
+        };
+        entity.MarkUnchanged();
+        return new BlankCodeMapper().CreateEditModel(entity);
+    }
+
+    /// <summary>読み込んだ EditModel の 1 つのバインディングを操作する探針</summary>
+    private static InputSlotArmProbe Probe<TModel>(
+        Func<TModel> load,
+        string binding,
+        Action<TModel, string> set,
+        Action<TModel, IReadOnlyList<ValidationHookRule>> setHook
+    )
+        where TModel : EditModelBaseCore
+    {
+        var model = load();
+
+        return new(
+            binding,
+            text => set(model, text),
+            rules => setHook(model, rules),
+            () => model.Validate(),
+            () => ErrorsOf(model, binding),
+            () => model.HasErrors,
+            text =>
+            {
+                var fresh = load();
+                set(fresh, text);
+                return ErrorsOf(fresh, binding);
+            }
+        );
+    }
+
+    /// <summary>BlankProbeEditModel の 1 つのバインディングの探針</summary>
+    private static InputSlotArmProbe ProbeOf(
+        string binding,
+        Action<BlankProbeEditModel, string> set
+    ) => Probe(BuildLoadedModel, binding, set, (model, rules) => model.ValidationHookRules = rules);
+
+    /// <summary>BlankCodeEditModel の 1 つのバインディングの探針</summary>
+    private static InputSlotArmProbe CodeProbeOf(
+        string binding,
+        Action<BlankCodeEditModel, string> set
+    ) => Probe(BuildLoadedCode, binding, set, (model, rules) => model.ValidationHookRules = rules);
+
+    private static IEnumerable<ScenarioRow<EditModelInputSlotArmCase>> InputSlotArmRows() =>
+        [
+            new(
+                "arm-parsed-int-parse-failed",
+                null,
+                "解析の腕（int）は変換の枠だけを付け外しする",
+                new(
+                    () =>
+                        ProbeOf(
+                            nameof(BlankProbeEditModel.BindingProbeId),
+                            (model, text) => model.BindingProbeId = text
+                        ),
+                    "x",
+                    "2"
+                )
+            ),
+            new(
+                "arm-parsed-decimal-parse-failed",
+                null,
+                "解析の腕（NULL 許容の decimal）は変換の枠だけを付け外しする",
+                new(
+                    () =>
+                        ProbeOf(
+                            nameof(BlankProbeEditModel.BindingRate),
+                            (model, text) => model.BindingRate = text
+                        ),
+                    "abc",
+                    "3.5"
+                )
+            ),
+            new(
+                "arm-parsed-datetime-parse-failed",
+                null,
+                "解析の腕（NOT NULL の日時）は変換の枠だけを付け外しする",
+                new(
+                    () =>
+                        ProbeOf(
+                            nameof(BlankProbeEditModel.BindingLoggedAt),
+                            (model, text) => model.BindingLoggedAt = text
+                        ),
+                    "not-a-date",
+                    "2026-03-04"
+                )
+            ),
+            new(
+                "arm-parsed-bool-parse-failed",
+                null,
+                "解析の腕（NULL 許容の bool）は変換の枠だけを付け外しする",
+                new(
+                    () =>
+                        ProbeOf(
+                            nameof(BlankProbeEditModel.BindingFlag),
+                            (model, text) => model.BindingFlag = text
+                        ),
+                    "maybe",
+                    "false"
+                )
+            ),
+            new(
+                "arm-binary-invalid-base64",
+                null,
+                "バイナリの腕（NULL 許容）は変換の枠だけを付け外しする",
+                new(
+                    () =>
+                        ProbeOf(
+                            nameof(BlankProbeEditModel.BindingChunk),
+                            (model, text) => model.BindingChunk = text
+                        ),
+                    "@@not-base64@@",
+                    "AwQ="
+                )
+            ),
+            new(
+                "arm-string-not-null",
+                null,
+                "文字列の腕（NOT NULL）の確定はフックの枠を外さない",
+                new(
+                    () =>
+                        CodeProbeOf(
+                            nameof(BlankCodeEditModel.BindingLabel),
+                            (model, text) => model.BindingLabel = text
+                        ),
+                    null,
+                    "label-2"
+                )
+            ),
+            new(
+                "arm-string-nullable",
+                null,
+                "文字列の腕（NULL 許容）の確定はフックの枠を外さない",
+                new(
+                    () =>
+                        CodeProbeOf(
+                            nameof(BlankCodeEditModel.BindingNote),
+                            (model, text) => model.BindingNote = text
+                        ),
+                    null,
+                    "note-2"
+                )
             ),
         ];
 }

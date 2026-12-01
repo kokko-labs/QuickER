@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using AwesomeAssertions;
 using Xunit;
@@ -168,6 +169,69 @@ public sealed class EditModelScenarioTests
         model
             .Orders.RemovedItems.Should()
             .BeEmpty("削除追跡を経由せずに外す＝次の保存の削除対象にならない");
+    }
+
+    /// <summary>em-input-slot-arm の行の Id</summary>
+    public static TheoryData<string> InputSlotArmIds => EditModelScenarioRows.InputSlotArms.Ids();
+
+    [Theory(
+        DisplayName = "[EM] セッターの値オブジェクトでない腕は変換の枠だけを付け外しし、OnValidate の枠の付け外しは変換エラーを消さない"
+    )]
+    [MemberData(nameof(InputSlotArmIds))]
+    public void InputSlotArm(string id) =>
+        QuickER.Tests.GeneratedFixture.EditModelInputSlotArms.Run(
+            EditModelScenarioRows.InputSlotArms[id].Input
+        );
+}
+
+/// <summary>
+/// <see cref="BlankProbeEditModel"/> のテスト用の OnValidate（em-input-slot-arm）。規則はインスタンスに持ち（表の行は並列に流れる）、
+/// 既定の空の規則ではフックは何もしないので、ほかのテストの振る舞いは変わらない。
+/// </summary>
+public sealed partial class BlankProbeEditModel
+{
+    /// <summary>OnValidate が当てる規則（既定は空）</summary>
+    internal IReadOnlyList<QuickER.Tests.GeneratedFixture.ValidationHookRule> ValidationHookRules { get; set; } =
+    [];
+
+    partial void OnValidate()
+    {
+        foreach (var rule in ValidationHookRules)
+        {
+            if (rule.Clear)
+            {
+                ClearValidationError(rule.BindingName);
+            }
+            else
+            {
+                SetValidationError(rule.BindingName, rule.Message);
+            }
+        }
+    }
+}
+
+/// <summary>
+/// <see cref="BlankCodeEditModel"/> のテスト用の OnValidate（em-input-slot-arm）。規則はインスタンスに持ち、既定の空の規則では何もしない。
+/// </summary>
+public sealed partial class BlankCodeEditModel
+{
+    /// <summary>OnValidate が当てる規則（既定は空）</summary>
+    internal IReadOnlyList<QuickER.Tests.GeneratedFixture.ValidationHookRule> ValidationHookRules { get; set; } =
+    [];
+
+    partial void OnValidate()
+    {
+        foreach (var rule in ValidationHookRules)
+        {
+            if (rule.Clear)
+            {
+                ClearValidationError(rule.BindingName);
+            }
+            else
+            {
+                SetValidationError(rule.BindingName, rule.Message);
+            }
+        }
     }
 }
 

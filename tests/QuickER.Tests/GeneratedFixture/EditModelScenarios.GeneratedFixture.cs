@@ -257,6 +257,237 @@ public sealed class EditModelScenarioTests
                 .HaveCount(input.ExpectedBioErrors[i], $"{i} 行目の BindingBio の重複エラーの件数");
         }
     }
+
+    /// <summary>em-input-slot の行の Id</summary>
+    public static TheoryData<string> InputSlotIds => EditModelScenarioRows.InputSlots.Ids();
+
+    /// <summary>em-input-slot-arm の行の Id</summary>
+    public static TheoryData<string> InputSlotArmIds => EditModelScenarioRows.InputSlotArms.Ids();
+
+    [Theory(
+        DisplayName = "[EM] 入力のエラーはチェックごとの枠に入り、OnValidate は自分の枠だけを付け外しする"
+    )]
+    [MemberData(nameof(InputSlotIds))]
+    public void InputSlot(string id)
+    {
+        var input = EditModelScenarioRows.InputSlots[id].Input;
+
+        var model = input.Setup();
+        var changed = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        for (var i = 0; i < input.Steps.Count; i++)
+        {
+            if (i == input.Steps.Count - 1)
+            {
+                // 最後の手で鳴った ErrorsChanged だけを数える
+                model.ErrorsChanged += (_, e) =>
+                    changed[e.PropertyName ?? string.Empty] =
+                        changed.GetValueOrDefault(e.PropertyName ?? string.Empty) + 1;
+            }
+
+            input.Steps[i](model);
+        }
+
+        if (input.ExpectedLastValidate is { } lastValidate)
+        {
+            model.LastValidate.Should().Be(lastValidate, "最後の Validate の戻り値");
+        }
+
+        foreach (var (binding, messages) in input.ExpectedErrors)
+        {
+            ((IEnumerable)model.GetErrors(binding))
+                .Cast<string>()
+                .Should()
+                .Equal(
+                    messages.Select(message => message.Resolve()),
+                    $"{binding} のエラー（枠の順）"
+                );
+        }
+
+        model.HasErrors.Should().Be(input.ExpectedHasErrors);
+
+        if (input.ExpectedErrorsChanged is { } expectedChanged)
+        {
+            changed
+                .GetValueOrDefault(expectedChanged.Binding)
+                .Should()
+                .Be(
+                    expectedChanged.Count,
+                    $"最後の手で {expectedChanged.Binding} に鳴った ErrorsChanged"
+                );
+        }
+
+        if (input.ExpectedCollected is { } collected)
+        {
+            model
+                .CollectErrors(includeChildren: false)
+                .Where(error => error.Property == collected.Binding)
+                .Select(error => error.Message)
+                .Should()
+                .Equal(
+                    collected.Messages.Select(message => message.Resolve()),
+                    "CollectErrors の順"
+                );
+        }
+    }
+
+    [Theory(
+        DisplayName = "[EM] セッターの各腕は変換の枠だけを付け外しし、OnValidate の枠の付け外しは変換エラーを消さない"
+    )]
+    [MemberData(nameof(InputSlotArmIds))]
+    public void InputSlotArm(string id) =>
+        EditModelInputSlotArms.Run(EditModelScenarioRows.InputSlotArms[id].Input);
+}
+
+/// <summary>
+/// テスト用の OnValidate が行うこと＝1 つのバインディングのプロパティへフックの枠のエラーを付ける（<see cref="Message"/> が null なら外す）か、外す口を呼ぶ。
+/// </summary>
+/// <param name="BindingName">エラーを付け外しするバインディングのプロパティ名</param>
+/// <param name="Message">付ける文言（null は外す＝<c>cond ? "…" : null</c> の書き方）</param>
+/// <param name="Clear">外す口（Message を見ない）を呼ぶか</param>
+internal sealed record ValidationHookRule(string BindingName, string? Message, bool Clear)
+{
+    /// <summary>フックの枠に文言を付ける（null は外す）</summary>
+    public static ValidationHookRule Set(string bindingName, string? message) =>
+        new(bindingName, message, Clear: false);
+
+    /// <summary>外す口でフックの枠を外す</summary>
+    public static ValidationHookRule Remove(string bindingName) =>
+        new(bindingName, null, Clear: true);
+}
+
+/// <summary>em-input-slot の期待の文言（照合の時点で作る）</summary>
+/// <param name="Resolve">文言を作る</param>
+internal sealed record ExpectedInputError(Func<string> Resolve);
+
+/// <summary>em-input-slot の行の入力</summary>
+/// <param name="Setup">EditModel（読み込んだ行か新しい行）</param>
+/// <param name="Steps">順に当てる手（入力・フックの規則の差し替え・Validate・RevertInput・重複エラーの登録）</param>
+/// <param name="ExpectedLastValidate">最後の Validate の戻り値。null は照合しない</param>
+/// <param name="ExpectedErrors">プロパティごとの GetErrors の文言の並び（完全一致）</param>
+/// <param name="ExpectedHasErrors">最後の HasErrors</param>
+/// <param name="ExpectedErrorsChanged">最後の手でそのプロパティに鳴った ErrorsChanged の回数。null は照合しない</param>
+/// <param name="ExpectedCollected">CollectErrors のそのプロパティの文言の並び。null は照合しない</param>
+internal sealed record EditModelInputSlotCase(
+    Func<CustomerEditModel> Setup,
+    IReadOnlyList<Action<CustomerEditModel>> Steps,
+    bool? ExpectedLastValidate,
+    IReadOnlyList<(string Binding, IReadOnlyList<ExpectedInputError> Messages)> ExpectedErrors,
+    bool ExpectedHasErrors,
+    (string Binding, int Count)? ExpectedErrorsChanged,
+    (string Binding, IReadOnlyList<ExpectedInputError> Messages)? ExpectedCollected
+);
+
+/// <summary>em-input-slot-arm の行の入力（フィクスチャをまたいで同じ手順を流す）</summary>
+/// <param name="Create">読み込んだ EditModel を 1 つ作り、その操作をまとめた探針を返す</param>
+/// <param name="BadInput">変換できない入力（変換エラーを持たない腕は null）</param>
+/// <param name="GoodInput">確定できる入力（読み込んだ値と違うもの＝セッターの本体が走る）</param>
+internal sealed record EditModelInputSlotArmCase(
+    Func<InputSlotArmProbe> Create,
+    string? BadInput,
+    string GoodInput
+);
+
+/// <summary>em-input-slot-arm の手順が 1 つの EditModel を操作する口</summary>
+/// <param name="BindingName">対象のバインディングのプロパティ名</param>
+/// <param name="Set">バインディングへ入力する</param>
+/// <param name="SetHook">テスト用の OnValidate が当てる規則を差し替える</param>
+/// <param name="Validate">Validate を呼ぶ</param>
+/// <param name="Errors">対象のプロパティの GetErrors</param>
+/// <param name="HasErrors">HasErrors</param>
+/// <param name="ErrorsOfInputAlone">新しく読み込んだ EditModel へその入力だけを入れたときの、対象のプロパティの GetErrors（変換エラーの文言の基準）</param>
+internal sealed record InputSlotArmProbe(
+    string BindingName,
+    Action<string> Set,
+    Action<IReadOnlyList<ValidationHookRule>> SetHook,
+    Func<bool> Validate,
+    Func<IReadOnlyList<string>> Errors,
+    Func<bool> HasErrors,
+    Func<string, IReadOnlyList<string>> ErrorsOfInputAlone
+);
+
+/// <summary>
+/// em-input-slot-arm の手順（GeneratedFixture の値オブジェクトの腕と InMemoryFixture の値オブジェクトでない腕が共有する）。
+/// </summary>
+/// <remarks>
+/// 生成のバインディングのセッターは型ごとの腕（値オブジェクト＋解析・値オブジェクト・解析・バイナリ・文字列ほか）に分かれ、
+/// どの腕も変換の枠だけを付け外しする。手順は、確定できる入力がフックの枠を外さないことと、変換できない入力の変換エラーを
+/// フックの枠の付け外しが消さず上書きもしないことを、腕ごとに同じ形で見る。
+/// </remarks>
+internal static class EditModelInputSlotArms
+{
+    /// <summary>フックの枠に付ける文言</summary>
+    internal const string HookMessage = "hook-error";
+
+    /// <summary>手順を流す。</summary>
+    internal static void Run(EditModelInputSlotArmCase input)
+    {
+        var probe = input.Create();
+        var binding = probe.BindingName;
+
+        // フックの枠に付け、確定できる入力を入れてもフックの枠は残る（次の Validate はフックが決める）
+        probe.SetHook([ValidationHookRule.Set(binding, HookMessage)]);
+        probe.Validate().Should().BeFalse();
+        probe.Errors().Should().Equal([HookMessage], "フックが付けたエラー");
+
+        probe.Set(input.GoodInput);
+        probe.Errors().Should().Equal([HookMessage], "確定できる入力はフックの枠を外さない");
+
+        if (input.BadInput is not { } bad)
+        {
+            return;
+        }
+
+        var conversion = probe
+            .ErrorsOfInputAlone(bad)
+            .Should()
+            .ContainSingle("変換できない入力だけを入れた EditModel の変換エラー")
+            .Subject;
+
+        // フックが外しても変換エラーは残り、Validate は false のまま（古い確定値を保存させない）
+        probe.Set(bad);
+        probe.SetHook([ValidationHookRule.Remove(binding)]);
+        probe.Validate().Should().BeFalse("変換エラーが残る");
+        probe.Errors().Should().Equal([conversion], "フックの外しは変換エラーを消さない");
+        probe.HasErrors().Should().BeTrue();
+
+        // フックが付けても変換エラーの文言は残る（上書きしない）
+        probe.SetHook([ValidationHookRule.Set(binding, HookMessage)]);
+        probe.Validate().Should().BeFalse();
+        probe.Errors().Should().Equal([conversion, HookMessage], "変換 → フックの順に両方");
+
+        // 確定できる入力は変換の枠だけを外す
+        probe.Set(input.GoodInput);
+        probe.Errors().Should().Equal([HookMessage], "確定できる入力は変換の枠だけを外す");
+    }
+}
+
+/// <summary>
+/// <see cref="CustomerEditModel"/> のテスト用の OnValidate（em-input-slot・em-input-slot-arm）。規則はインスタンスに持ち（表の行は並列に流れる）、
+/// 既定の空の規則ではフックは何もしないので、ほかのテストの振る舞いは変わらない。
+/// </summary>
+public sealed partial class CustomerEditModel
+{
+    /// <summary>OnValidate が当てる規則（既定は空）</summary>
+    internal IReadOnlyList<ValidationHookRule> ValidationHookRules { get; set; } = [];
+
+    /// <summary>行の手が最後に呼んだ Validate の戻り値</summary>
+    internal bool? LastValidate { get; set; }
+
+    partial void OnValidate()
+    {
+        foreach (var rule in ValidationHookRules)
+        {
+            if (rule.Clear)
+            {
+                ClearValidationError(rule.BindingName);
+            }
+            else
+            {
+                SetValidationError(rule.BindingName, rule.Message);
+            }
+        }
+    }
 }
 
 /// <summary>em-format の行の入力</summary>

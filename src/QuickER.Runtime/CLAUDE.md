@@ -61,7 +61,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
   - `RevertInput()` が入力文字列を確定値から導出する。入力文字列の再パースを経由しないので、`DateTime` の秒未満や `Kind` のように表示形式が表せないものが落ちない（無損失ロード）。
 - 行編集のキャンセル（`CancelEdit`）も確定値を正本にする。
   - `BeginEditCore` が確定値を基底の `_valueSnapshot`（`object?[]`・列テーブル順）へ、RowState を `_rowStateSnapshot` へ退避する。
-  - `CancelEditCore` は確定値を内部セッターで戻し、`ExecuteRevert(RevertCore)` で入力文字列を導出し直す。取り消した入力が生んだエラーも `RevertCore` の `SetError(null)` 経路で消える。
+  - `CancelEditCore` は確定値を内部セッターで戻し、`ExecuteRevert(RevertCore)` で入力文字列を導出し直す。取り消した入力が生んだエラーも `RevertCore` の `ClearInputErrors`（入力エラーの全枠）で消える。
   - 復元の順は restore → `ExecuteRevert` → `ClearDuplicateErrors(DuplicateErrorSource.Database)` → `OnCancelEditCore` → RowState。
   - バインディング文字列を戻してセッターに再パースさせると、無損失ロードで保たれた秒未満・Kind を落とす。RowState は Unchanged のままなので、劣化値が黙って保存され得る。
   - 復元はロード（`ExecuteLoad`）の中で走るため、確定値セッターの `!IsLoading` ブロックが動かない。`Database` 枠のクリアを呼ばないと、DB 照合の重複エラーがキャンセル後も残り `Validate()` が永続的に false になる。
@@ -83,19 +83,23 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 
 ### エラーは 2 ストア・チェックごとに分離
 
-- エラーは 2 ストアに分ける。`_errors`（必須・変換・VO・OnValidate。`SetError` / `ClearErrors` の担当）と `_duplicateErrors`（重複値。`SetDuplicateError` / `ClearDuplicateErrors` の担当）。互いに触らず、`HasErrors` / `GetErrors` / `CollectOwnErrors` が合成する。
+- エラーは 2 ストアに分ける。`_errors`（入力エラー＝変換・VO の拒否・必須・OnValidate）と `_duplicateErrors`（重複値。`SetDuplicateError` / `ClearDuplicateErrors` の担当）。互いに触らず、`HasErrors` / `GetErrors` / `CollectOwnErrors` が合成する。
   - 合成結果は必ずリスト化して返す。遅延クエリを返すと、バインディング層が後で列挙する時点でストアが書き換わっており、`Clear` 中の辞書を列挙し得る。
   - ストアを分けるのは、同一プロパティで変換エラーと重複エラーを共存させ、重複解消後の再検証が変換エラーを巻き添えで消さないため。変換エラーはバインディングの setter からしか再生成されないので、消すと不正入力が画面に残ったまま `Validate` が true になり、旧確定値が黙って保存される。
 - ストア内はさらに「登録したチェック」で分離し、各チェックは自分が付けたエラーだけを付け外しする。
-  - `_errors` の項目は「必須チェック由来か」を持つ。必須チェック（生成 `ValidateSelf`）は他の入力エラーがある欄には `SetRequiredError` で上書きしない（変換できない文字列が入っている欄を「必須です」で塗り潰さない）。値が入れば `ClearRequiredError` で自分の分だけ消す（確定値へ直接代入されたケースでも消える）。
+  - `_errors` の項目はチェックごとの枠（private な record struct `InputErrors`＝`Conversion`〔バインディングのセッター〕・`Required`〔必須チェック〕・`Validation`〔OnValidate〕）。口は枠ごとに分ける：セッターは `SetConversionError`（失敗）と `AcceptConvertedInput(name, hasValue)`（成功）、必須チェックは `SetRequiredError` / `ClearRequiredError`、フックは `SetValidationError(name, string?)` / `ClearValidationError`、入力の作り直し（`RevertCore`）は `ClearInputErrors`（全枠）。どの口も自分の枠だけを書き、全口が `ReplaceInputErrors` を通る（全枠が空でエントリを除く・枠の中身が変わったときだけ `ErrorsChanged`）。
+    - 1 プロパティ 1 エラーだと、`OnValidate` が案内どおり外す（旧 `SetError(name, null)`）と変換エラーが消えて `HasErrors` が偽になり古い確定値が黙って保存され、同じ `Validate` の中で必須チェックが付けたばかりの未入力エラーも消え、フックが付けると変換エラーの文言を上書きして隠す。旧 `SetError` / `ClearErrors` は持ち主を見ずに消す口だったので、消して枠ごとの口にした（旧い呼び出しはコンパイルで止まる）。
+    - 報告の順は 変換 → 必須 → フック（`InputErrors.Messages()` の 1 か所）。変換の枠がある間は必須の枠を報告しない（変換できない文字列が入っている欄を「必須です」で塗り潰さない。変換に失敗すると確定値は前の値＝新しい行なら null のままなので、必須の所見は古い値についての話になる）。必須の枠は保ち、変換エラーが消えればまた報告する。フックの枠は変換エラーがあっても報告する。
+    - セッターは変換に成功したら変換の枠を外し、確定値が null でなければ必須の枠も外す（必須の所見は列の確定値だけで決まるので、値が入った時点で古いと分かる。外さないと値を入れたのに次の `Validate` まで「必須です」が残る）。空欄（確定値が null）では必須の枠に触らない（付けるのは `Validate`）。フックの枠は外さない（フックの条件は列をまたぐことがあり、セッターには古いかが分からない）。
+    - 必須チェックは値が入れば `ClearRequiredError` で自分の枠だけ消す（確定値へ直接代入されたケースでも消える）。
   - `_duplicateErrors` の項目はチェックごとのスロット（`DuplicateErrorSource`＝`Siblings`〔コレクション要素どうし〕/ `Database`〔DB 照合〕の 2 枠を 1 プロパティに持つ record struct `DuplicateErrors`）。`SetDuplicateError` は自分の枠だけを書き、`ClearDuplicateErrors(source)` は自分の枠だけを消す。両枠が空になった時点でエントリごと除去する（`Count` が「有無」の判定であり続ける）。
     - 1 プロパティ 1 スロットだと、後から走ったチェックが先の所見を上書きし、取り下げた時点で「もう一方は依然として重複している」事実ごと消える。片方を解消しただけで `Validate` が真になり得る。一括クリアだと、保存直前の `Validate` が直前の `ValidateUniqueAsync` の結果を消す。
     - 枠の引き当ては switch 式＋既定 throw にする。未定義の `DuplicateErrorSource` は `ArgumentOutOfRangeException`（`ConcurrencyModes.Validated` と同じ流儀）。二分岐の三項演算子では `(DuplicateErrorSource)99` が無警告で Database 枠へ落ちる。
   - 引数なしの `ClearDuplicateErrors()` は全ソース削除で、Mapper のロードだけが呼ぶ（判定対象の値そのものが入れ替わるため）。`RevertInput` は入力エラーのみ担当。
   - 確定値が変われば `Database` 枠はモデル全体で取り下げる（確定値セッターの `!IsLoading` ブロックが `ClearDuplicateErrors(DuplicateErrorSource.Database)` を呼ぶ）。照合したのは編集前の値で、複合制約は構成列すべての組で判定しているため、1 列でも変われば同じモデルの DB 由来所見はすべて無効。`Siblings` 枠は次の検証が判断するので触らない。
   - 照会中に確定値が変わった DB 照合は結果を捨てて false を返す。`EditModelBaseCore` の世代カウンタ `_databaseCheckGeneration` を、`Database` 枠の取り下げ（確定値の変更・ロード・CancelEdit・別の照合の開始）のたびに進め、照合は開始時の値と比べて違えば何も登録しない。進める位置は `ClearDuplicateErrorsCore` の早期 return（`_duplicateErrors.Count == 0`）より前にする（まだ何も登録していない照合の途中の編集を拾うため）。ガード：`EditModelValidateUniqueStaleTests`。
-  - `OnValidate` が登録したカスタムエラーはフック側の持ち物で、生成コードは触らない。
-  - ガード：`EditModelLifecycleTests`・`EditModelUniquenessTests` 系（Lifecycle / Uniqueness / RemovedValidation / RoundTrip / BinaryVo 往復）。
+  - `OnValidate` が登録したカスタムエラーはフック側の持ち物で、生成のチェック（必須チェック・セッター・`Validate`）は触らない。消すのは入力を作り直す `RevertInput`（Mapper のロードと `CancelEdit` もこれを通る）だけ。
+  - ガード：`EditModelLifecycleTests`・`EditModelUniquenessTests` 系（Lifecycle / Uniqueness / RemovedValidation / RoundTrip / BinaryVo 往復）・`table:EditModelScenarios`（GeneratedFixture の em-input-slot＝枠の付け外しと報告の順・隠し・`ErrorsChanged`・`RevertInput`・セッターが必須の枠を外す形の行 `hook-set-null-keeps-conversion-error`・`hook-remove-keeps-required-error`・`hook-error-on-required-column-survives-required-check`・`required-check-keeps-hook-error`・`hook-set-keeps-conversion-message`・`conversion-masks-required`・`converted-value-clears-required-before-validate`・`required-slot-kept-through-conversion-error`・`same-hook-message-raises-no-errors-changed`・`collect-errors-reports-slots-in-order` ほか。em-input-slot-arm＝セッターの腕ごとの行〔GeneratedFixture の表の 6 行＝値オブジェクトの腕 5 と BinaryVoFixture の EditModel の値オブジェクト＋バイナリの腕 1、InMemoryFixture の表の値オブジェクトでない腕 7 行〕が同じ手順 `EditModelInputSlotArms.Run` を流す）。mutation 実証済み（枠の口・隠し・`ErrorsChanged` の変化の判定・`RevertCore`・セッターの必須の枠の外しと各腕の 24 種がどれも赤）。
 
 ### コレクション内の重複の比較子
 

@@ -274,7 +274,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 
 - **ランタイムの正本は Scriban テンプレートで、`src/QuickER.Runtime*/Runtime*.g.cs` は再生成物（手編集禁止）**：手で直すと再生成で消える。ランタイム 7 パッケージの CLAUDE.md の一覧もここ。→ `src/QuickER.Runtime/CLAUDE.md`「ランタイムの CLAUDE.md 一覧」
 - **`BulkInsertAsync` の契約は 4 実装で共通**（null 要素はスキップ・戻り値は実挿入数・空は接続を開かず 0・冒頭で取り消し確認・外部キーのとおりに書きナビゲーションを変えない・渡した順に入れる）：実装先ごとに挙動が割れる。→ `src/QuickER.Runtime/CLAUDE.md`「BulkInsert の契約」
-- **EditModel は確定値が正本で `BindingXxx` はその表示投影。エラーは 2 ストア（入力系と重複）で、重複はチェックごとのスロットに分ける**：入力文字列から再パースすると秒未満や Kind が落ち、片方の解消が他方の所見を消して不正入力が保存される。→ `src/QuickER.Runtime/CLAUDE.md`「EditModel のロード意味論と検証経路」
+- **EditModel は確定値が正本で `BindingXxx` はその表示投影。エラーは 2 ストア（入力系と重複）で、どちらもチェックごとの枠に分ける（入力は変換・必須・OnValidate）**：入力文字列から再パースすると秒未満や Kind が落ち、片方の解消が他方の所見を消して不正入力が保存される（OnValidate の外しが変換・必須のエラーを消すなど）。→ `src/QuickER.Runtime/CLAUDE.md`「EditModel のロード意味論と検証経路」
 - **EditModel のコレクション内の重複の比べ方は全体の既定 `ValueComparer` と EditModel の `GetUniquenessValueComparer` で差し替え、組の比較子は列ごとに同じ比較子で `Equals` と `GetHashCode` を求める（既定は序数のまま）**：片方だけを比較子にすると、比較子の下で等しい値が別の組に入って重複を見逃す。→ `src/QuickER.Runtime/CLAUDE.md`「コレクション内の重複の比較子」
 - **rowversion の有無がそのまま楽観排他のポリシー。`ConcurrencyMode` の未定義値は入口で fail-fast、「行なし」と「版が古い」は実在確認で区別**：未定義値が黙って強制上書きになる。→ `src/QuickER.Runtime/CLAUDE.md`「rowversion による楽観排他」
 - **Save フックはグラフ保存の 2 形態だけで発火する。Before の `false` はその 1 件を単独スキップ、After はコミット前・同一トランザクション**：直接 CRUD に発火させると契約が崩れ、整合の責任が曖昧になる。→ `src/QuickER.Runtime/CLAUDE.md`「Save フック」

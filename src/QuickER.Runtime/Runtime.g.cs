@@ -3655,15 +3655,16 @@ public abstract class EditModelBaseCore
         IEditableObject
 {
     /// <summary>
-    /// Input errors (conversion, value object, OnValidate, and the missing-required-input check) keyed by property name.
-    /// A property carries one input error at a time, and the entry remembers whether the required check registered it, so
-    /// that check can add and remove its own error without overwriting a conversion error the binding setter produced.
+    /// Input errors keyed by property name. Each entry holds one slot per check that owns them (<see cref="InputErrors"/>):
+    /// the binding setter's conversion and value-object errors, the missing-required-input check, and the OnValidate hook.
+    /// Each check adds and removes only its own slot, so clearing one never takes another check's finding with it.
     /// </summary>
-    private readonly Dictionary<string, InputError> _errors = new();
+    /// <remarks>An entry is removed as soon as all of its slots are empty, which is what keeps <c>Count</c> a valid "are there any" test.</remarks>
+    private readonly Dictionary<string, InputErrors> _errors = new();
 
     /// <summary>
     /// Duplicate-value error messages keyed by property name, kept in a store of their own so the two kinds never overwrite each other:
-    /// a uniqueness check registers and clears only this store, while SetError / ClearErrors touch only <see cref="_errors"/>.
+    /// a uniqueness check registers and clears only this store, while the input-error methods touch only <see cref="_errors"/>.
     /// Both stores are merged by <see cref="HasErrors"/>, <see cref="GetErrors"/>, and error collection, so a property can carry a
     /// conversion error and a duplicate-value error at the same time. Each entry holds one slot per check
     /// (<see cref="DuplicateErrorSource"/>), so the check among the siblings and the check against the database neither overwrite
@@ -3680,8 +3681,39 @@ public abstract class EditModelBaseCore
     /// </remarks>
     private int _databaseCheckGeneration;
 
-    /// <summary>An input error message together with the check that registered it.</summary>
-    private readonly record struct InputError(string Message, bool FromRequiredCheck);
+    /// <summary>The input errors registered on one property, one slot per check that owns them (null where a check has nothing registered).</summary>
+    /// <param name="Conversion">The binding setter's error: input that cannot be converted, or a value the value object rejects.</param>
+    /// <param name="Required">The missing-required-input check's error.</param>
+    /// <param name="Validation">The error the OnValidate hook registered.</param>
+    private readonly record struct InputErrors(string? Conversion, string? Required, string? Validation)
+    {
+        /// <summary>Whether no check has anything registered (an entry in this state is dropped from the store).</summary>
+        public bool IsEmpty => Conversion is null && Required is null && Validation is null;
+
+        /// <summary>The messages reported for the property, in a fixed order: the conversion error, the missing-required-input error, then the hook's error.</summary>
+        /// <remarks>
+        /// The missing-required-input error is not reported while a conversion error is: a field that holds unconvertible text
+        /// keeps its previous confirmed value - null on a new row - so a required finding about that value would tell the user
+        /// to fill in a field they have just typed into. The conversion error is the upstream cause and the message to act on.
+        /// The slot itself is kept, so the finding is reported again once the conversion error is gone.
+        /// </remarks>
+        public IEnumerable<string> Messages()
+        {
+            if (Conversion is not null)
+            {
+                yield return Conversion;
+            }
+            else if (Required is not null)
+            {
+                yield return Required;
+            }
+
+            if (Validation is not null)
+            {
+                yield return Validation;
+            }
+        }
+    }
 
     /// <summary>The duplicate-value messages registered on one property, one slot per check that can find them (null where a check found nothing).</summary>
     private readonly record struct DuplicateErrors(string? Siblings, string? Database)
@@ -4375,7 +4407,7 @@ public abstract class EditModelBaseCore
         if (string.IsNullOrEmpty(propertyName))
         {
             return _errors
-                .Values.Select(error => error.Message)
+                .Values.SelectMany(entry => entry.Messages())
                 .Concat(_duplicateErrors.Values.SelectMany(entry => entry.Messages()))
                 .ToList();
         }
@@ -4383,14 +4415,14 @@ public abstract class EditModelBaseCore
         return ReadErrors(propertyName);
     }
 
-    /// <summary>Reads the messages registered for the specified property in both stores (the input error first, then the duplicate-value errors).</summary>
+    /// <summary>Reads the messages registered for the specified property in both stores (the input errors first, then the duplicate-value errors).</summary>
     private List<string> ReadErrors(string propertyName)
     {
         var messages = new List<string>();
 
         if (_errors.TryGetValue(propertyName, out var input))
         {
-            messages.Add(input.Message);
+            messages.AddRange(input.Messages());
         }
 
         if (_duplicateErrors.TryGetValue(propertyName, out var duplicates))
@@ -4485,7 +4517,10 @@ public abstract class EditModelBaseCore
 
         foreach (var pair in _errors)
         {
-            errors.Add(new EditModelError(path, pair.Key, pair.Value.Message));
+            foreach (var message in pair.Value.Messages())
+            {
+                errors.Add(new EditModelError(path, pair.Key, message));
+            }
         }
 
         foreach (var pair in _duplicateErrors)
@@ -4710,74 +4745,122 @@ public abstract class EditModelBaseCore
         public bool HasChanges(bool includeChildren) => _hasChanges(includeChildren);
     }
 
-    /// <summary>Sets the input error for the specified property (pass null to clear). Duplicate-value errors live in their own store and are not affected.</summary>
-    /// <remarks>A property carries one input error at a time, so this also replaces a missing-required-input error left by a previous validation.</remarks>
-    protected void SetError(string propertyName, string? error)
+    /// <summary>Registers the binding setter's error on the specified property: input that cannot be converted, or a value the value object rejects.</summary>
+    /// <remarks>
+    /// Only the conversion slot is written, so a missing-required-input error and an error from OnValidate on the same property
+    /// stay as they are (the conversion error is reported first). Nothing but the binding setter can produce this error again,
+    /// so nothing else clears it: <see cref="Validate"/> leaves it in place, and it holds <see cref="HasErrors"/> true until the
+    /// input is corrected or reverted, which keeps the previous confirmed value from being saved behind an input that was never
+    /// applied.
+    /// </remarks>
+    protected void SetConversionError(string propertyName, string message)
     {
-        if (error is null)
-        {
-            ClearErrors(propertyName);
-            return;
-        }
-
-        _errors[propertyName] = new InputError(error, FromRequiredCheck: false);
-        OnErrorsChanged(propertyName);
+        var current = _errors.GetValueOrDefault(propertyName);
+        ReplaceInputErrors(propertyName, current, current with { Conversion = message });
     }
 
-    /// <summary>Clears the input error for the specified property, whichever check registered it. Duplicate-value errors live in their own store and are cleared by ClearDuplicateErrors.</summary>
-    protected void ClearErrors(string propertyName)
+    /// <summary>Clears the binding setter's error on the specified property, leaving the other checks' slots in place.</summary>
+    protected void ClearConversionError(string propertyName)
     {
-        if (_errors.Remove(propertyName))
-        {
-            OnErrorsChanged(propertyName);
-        }
+        var current = _errors.GetValueOrDefault(propertyName);
+        ReplaceInputErrors(propertyName, current, current with { Conversion = null });
     }
 
-    /// <summary>Registers a missing-required-input error on the specified property, unless it already carries another input error (called by the generated required-field check).</summary>
+    /// <summary>Records that the binding setter converted the input of the specified property (called by the generated binding setters).</summary>
+    /// <param name="propertyName">The binding property whose input was converted.</param>
+    /// <param name="hasValue">Whether the confirmed value the input converted to is not null.</param>
     /// <remarks>
     /// <para>
-    /// A conversion error means the field does hold input that simply cannot be converted, which is the more upstream cause and the
-    /// message the user has to act on. Replacing it with "is required" would hide the real problem behind a wrong one, and the
-    /// conversion error can only ever be produced again by the binding setter.
+    /// The conversion slot is cleared. When the confirmed value is not null, the missing-required-input slot is cleared as well:
+    /// that finding rests on this column's confirmed value alone, so a value being present proves it stale, and keeping it until
+    /// the next <see cref="Validate"/> would go on telling the user to fill in a field they have just filled in. A blank input
+    /// (the confirmed value becomes null) leaves the slot alone - registering it is the required check's call, at the next
+    /// validation.
     /// </para>
     /// <para>
-    /// Registering the very same message this check already registered changes nothing about the property, so
-    /// <see cref="ErrorsChanged"/> is not raised for it: validation is run repeatedly over a model that is still incomplete,
-    /// and announcing a change that did not happen makes every one of those runs redraw the bound field.
+    /// The OnValidate slot is never cleared here. A hook's condition may span several columns, so the setter cannot tell
+    /// whether the finding still holds; it stays until the hook runs again rather than reporting a problem as fixed.
     /// </para>
+    /// </remarks>
+    protected void AcceptConvertedInput(string propertyName, bool hasValue)
+    {
+        var current = _errors.GetValueOrDefault(propertyName);
+        ReplaceInputErrors(
+            propertyName,
+            current,
+            current with
+            {
+                Conversion = null,
+                Required = hasValue ? null : current.Required,
+            }
+        );
+    }
+
+    /// <summary>Registers a missing-required-input error on the specified property (called by the generated required-field check).</summary>
+    /// <remarks>
+    /// Only the required slot is written. While the property also carries a conversion error, the required error is kept but not
+    /// reported (see <see cref="GetErrors"/>), so a field holding unconvertible text is never relabelled "is required".
     /// </remarks>
     protected void SetRequiredError(string propertyName, string message)
     {
-        if (_errors.TryGetValue(propertyName, out var existing))
-        {
-            if (!existing.FromRequiredCheck)
-            {
-                return;
-            }
-
-            if (string.Equals(existing.Message, message, StringComparison.Ordinal))
-            {
-                return;
-            }
-        }
-
-        _errors[propertyName] = new InputError(message, FromRequiredCheck: true);
-        OnErrorsChanged(propertyName);
+        var current = _errors.GetValueOrDefault(propertyName);
+        ReplaceInputErrors(propertyName, current, current with { Required = message });
     }
 
     /// <summary>Clears the missing-required-input error registered on the specified property (called by the generated required-field check once the value is present).</summary>
     /// <remarks>
-    /// Only an error the required check itself registered is removed: a conversion error belongs to the binding setter and an error
-    /// registered from OnValidate belongs to that hook, so neither is cleared here.
+    /// Only the required slot is cleared: a conversion error belongs to the binding setter and an error registered from OnValidate
+    /// belongs to that hook, so neither is touched here.
     /// </remarks>
     protected void ClearRequiredError(string propertyName)
     {
-        if (!_errors.TryGetValue(propertyName, out var existing) || !existing.FromRequiredCheck)
+        var current = _errors.GetValueOrDefault(propertyName);
+        ReplaceInputErrors(propertyName, current, current with { Required = null });
+    }
+
+    /// <summary>Registers an error of the OnValidate hook on the specified property (null clears it, so <c>SetValidationError(name, failed ? "..." : null)</c> both adds and withdraws).</summary>
+    /// <remarks>
+    /// Only the hook's slot is written or cleared: a conversion error and a missing-required-input error on the same property
+    /// stay in place and are reported ahead of it. The generated checks never touch this slot - not the required check, not the
+    /// binding setter, not <see cref="Validate"/> - so the hook clears its own error once its condition no longer holds
+    /// (<see cref="RevertInput"/> and a mapper load, which discard the input, are the exceptions).
+    /// </remarks>
+    protected void SetValidationError(string propertyName, string? message)
+    {
+        var current = _errors.GetValueOrDefault(propertyName);
+        ReplaceInputErrors(propertyName, current, current with { Validation = message });
+    }
+
+    /// <summary>Clears the error the OnValidate hook registered on the specified property, leaving the other checks' slots in place.</summary>
+    protected void ClearValidationError(string propertyName) =>
+        SetValidationError(propertyName, null);
+
+    /// <summary>Clears every input-error slot of the specified property (called when the input strings are rebuilt from the confirmed values). Duplicate-value errors live in their own store and are not affected.</summary>
+    protected void ClearInputErrors(string propertyName) =>
+        ReplaceInputErrors(propertyName, _errors.GetValueOrDefault(propertyName), default);
+
+    /// <summary>Stores the new slots of a property and raises the change notification when anything actually changed.</summary>
+    /// <remarks>
+    /// Writing the message a slot already holds, or clearing an empty slot, changes nothing about the property, so
+    /// <see cref="ErrorsChanged"/> is not raised: validation and the OnValidate hook run repeatedly over a model that is still
+    /// incomplete, and announcing a change that did not happen makes every one of those runs redraw the bound field.
+    /// </remarks>
+    private void ReplaceInputErrors(string propertyName, InputErrors current, InputErrors next)
+    {
+        if (current == next)
         {
             return;
         }
 
-        _errors.Remove(propertyName);
+        if (next.IsEmpty)
+        {
+            _errors.Remove(propertyName);
+        }
+        else
+        {
+            _errors[propertyName] = next;
+        }
+
         OnErrorsChanged(propertyName);
     }
 
@@ -4857,7 +4940,7 @@ public abstract class EditModelBaseCore
 
     /// <summary>Registers a duplicate-value error on the specified binding property in the duplicate-value store. An empty name registers a model-level error.</summary>
     /// <remarks>
-    /// It does not go through <see cref="SetError"/>, so a conversion error already registered on the same property survives and both are
+    /// It does not touch the input errors, so a conversion error already registered on the same property survives and both are
     /// reported. Only the calling check's slot is written, so a property found to be a duplicate both among its siblings and against the
     /// database reports both findings, and each of them disappears when its own check stops finding it.
     /// <para>
@@ -5041,8 +5124,9 @@ public abstract class EditModelBaseCore
         return checkedViolations.Count == 0;
     }
 
-    /// <summary>Writes the confirmed values back to the binding properties and clears the input errors (conversion and missing-required-input).</summary>
+    /// <summary>Writes the confirmed values back to the binding properties and clears the input errors (every slot: conversion, missing-required-input, and OnValidate).</summary>
     /// <remarks>
+    /// The required and OnValidate findings are cleared too and decided again by the next <see cref="Validate"/>.
     /// Duplicate-value errors are not touched here: they are owned by the uniqueness checks (a value that is a duplicate stays a
     /// duplicate when its display string is rebuilt). Loading a different value into the model clears them, because the checks then
     /// have to run again.
@@ -5744,8 +5828,10 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
     /// <summary>Checks the columns declared required for missing input, registering and withdrawing only the errors this check owns. Called from Validate; a generated class appends its OnValidate hook.</summary>
     /// <remarks>
     /// <para>
-    /// A field that already carries another input error keeps it (<see cref="EditModelBaseCore.SetRequiredError"/> declines to
-    /// overwrite), because a value that cannot be converted is the more upstream cause and the one the user has to act on.
+    /// The check writes only its own slot. On a field that also carries a conversion error the required error is kept but not
+    /// reported (<see cref="EditModelBaseCore.GetErrors"/>), because a value that cannot be converted is the more upstream cause
+    /// and the one the user has to act on. An error the OnValidate hook registered on the same field is neither overwritten nor
+    /// cleared.
     /// </para>
     /// <para>
     /// A column marked <see cref="EditModelColumn{TModel}.IsRequiredWhenAdded"/> is checked only while the row is still
@@ -5781,7 +5867,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
         }
     }
 
-    /// <summary>Writes the confirmed values back to the binding properties and clears the input errors (called from RevertInput; duplicate-value errors belong to the uniqueness checks).</summary>
+    /// <summary>Writes the confirmed values back to the binding properties and clears every input-error slot (called from RevertInput; duplicate-value errors belong to the uniqueness checks).</summary>
     protected override void RevertCore()
     {
         var model = Self;
@@ -5789,7 +5875,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
         foreach (var column in EditModelColumns)
         {
             column.SetInput(model, column.ToInput(model));
-            SetError(column.BindingPropertyName, null);
+            ClearInputErrors(column.BindingPropertyName);
         }
     }
 
@@ -5844,10 +5930,11 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
     /// findings are only ever as current as the last check over the collection.
     /// </para>
     /// <para>
-    /// Deriving the input strings clears the input error of every property, so a conversion error that predates the
-    /// <see cref="EditModelBaseCore.BeginEdit"/> of this row is cleared along with the ones the canceled edit produced. The
-    /// unconvertible text goes away in the same step, since the input string is rebuilt from the restored confirmed value,
-    /// and typing it again brings the error back.
+    /// Deriving the input strings clears every input-error slot of every property (conversion, missing-required-input, and
+    /// OnValidate), so a conversion error that predates the <see cref="EditModelBaseCore.BeginEdit"/> of this row is cleared
+    /// along with the ones the canceled edit produced. The unconvertible text goes away in the same step, since the input
+    /// string is rebuilt from the restored confirmed value, and typing it again brings the error back; the required and
+    /// OnValidate findings are decided again by the next <see cref="EditModelBaseCore.Validate"/>.
     /// </para>
     /// </remarks>
     protected override void CancelEditCore()
