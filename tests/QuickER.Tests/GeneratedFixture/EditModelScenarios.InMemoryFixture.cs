@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 using Xunit;
 
 // 生成フィクスチャ自身の namespace に置く＝RowState / EditModelMessages が他フィクスチャの同名型と
@@ -14,9 +15,10 @@ namespace QuickER.Tests.GeneratedInMemoryFixture;
 /// </summary>
 /// <remarks>
 /// <para>
-/// 表は 5 つ＝em-blank-null（NULL 許容列の空欄は確定値を null にする）・em-blank-required（非 NULL 列の空欄は必須エラー）・
+/// 表は 7 つ＝em-blank-null（NULL 許容列の空欄は確定値を null にする）・em-blank-required（非 NULL 列の空欄は必須エラー）・
 /// em-blank-parse（解析できない入力は変換エラー）・em-removed-graph（削除行の保存グラフ）・
-/// em-removed-accept（削除確定行の受理）。行は <see cref="EditModelScenarioRows"/> にある。
+/// em-removed-accept（削除確定行の受理）・em-input-slot-arm（セッターの腕ごとの変換の枠）・
+/// em-row-edit（行の編集中の印 IsEditing と、行の編集を打ち切る入口）。行は <see cref="EditModelScenarioRows"/> にある。
 /// </para>
 /// <para>
 /// 固定する規則は「空欄は変換エラーにせず確定値を null にし、null を許すかは基底の必須チェックが決める」と、
@@ -182,6 +184,270 @@ public sealed class EditModelScenarioTests
         QuickER.Tests.GeneratedFixture.EditModelInputSlotArms.Run(
             EditModelScenarioRows.InputSlotArms[id].Input
         );
+
+    /// <summary>em-row-edit の行の Id</summary>
+    public static TheoryData<string> RowEditIds => EditModelScenarioRows.RowEdits.Ids();
+
+    [Theory(
+        DisplayName = "[EM] IsEditing は行の編集の始まりから確定・取り消し・打ち切りまで true で変わったときだけ通知し、打ち切った後の CancelEdit は何も戻さない"
+    )]
+    [MemberData(nameof(RowEditIds))]
+    public void RowEdit(string id)
+    {
+        var input = EditModelScenarioRows.RowEdits[id].Input;
+        var world = RowEditWorld.Create(input.OnRootRaised);
+
+        // 手ごとの食い違いを全部集めて報告する（最初の食い違いで止めると、後の手の値と RowState の巻き戻しが見えない）
+        using var scope = new AssertionScope();
+
+        foreach (var step in input.Steps)
+        {
+            world.ResetCounts();
+
+            if (step.Throws)
+            {
+                var act = () => step.Act(world);
+                act.Should()
+                    .Throw<InvalidOperationException>()
+                    .WithMessage(CustomerEditModel.RowEditHookFailure);
+            }
+            else
+            {
+                step.Act(world);
+            }
+
+            if (step.ValueAfter is { } valueAfter)
+            {
+                world
+                    .Value(valueAfter.Target)
+                    .Should()
+                    .Be(valueAfter.Value, $"{step.Name} の後の {valueAfter.Target} の値");
+            }
+
+            foreach (var target in Enum.GetValues<RowEditTarget>())
+            {
+                var expect = step.Expects.SingleOrDefault(e => e.Target == target);
+
+                // 期待を書いていないモデルは、その手で IsEditing の通知を 1 回も出さない
+                world
+                    .Notified(target)
+                    .Should()
+                    .Be(expect?.Notified ?? 0, $"{step.Name} の後の {target} の通知の数");
+
+                if (expect is not null)
+                {
+                    world
+                        .Model(target)
+                        .IsEditing.Should()
+                        .Be(expect.IsEditing, $"{step.Name} の後の {target} の IsEditing");
+                }
+            }
+        }
+
+        foreach (var final in input.Finals)
+        {
+            world.Value(final.Target).Should().Be(final.Value, $"{final.Target} の値");
+            world
+                .Model(final.Target)
+                .RowState.Should()
+                .Be(final.RowState, $"{final.Target} の RowState");
+        }
+
+        world.Observed.Should().Equal(input.ExpectedObserved ?? []);
+    }
+}
+
+/// <summary>em-row-edit の行の世界：Mapper で読み込んだ根（注文 1 件と単一の子を持つ）と、IsEditing の通知の数</summary>
+internal sealed class RowEditWorld
+{
+    private readonly Dictionary<RowEditTarget, int> _notified = [];
+
+    private RowEditWorld(CustomerEditModel root) => Root = root;
+
+    /// <summary>行の Mapper</summary>
+    public CustomerMapper Mapper { get; } = new();
+
+    /// <summary>根</summary>
+    public CustomerEditModel Root { get; }
+
+    /// <summary>根の IsEditing の通知のたびに呼ぶ手が残した記録</summary>
+    public List<string> Observed { get; } = [];
+
+    /// <summary>
+    /// 世界を作り、根・単一の子・コレクションの要素の IsEditing の通知を数え始める
+    /// </summary>
+    /// <param name="onRootRaised">根の IsEditing の通知のたびに呼ぶ手（null は何もしない）</param>
+    public static RowEditWorld Create(Action<RowEditWorld>? onRootRaised)
+    {
+        var mapper = new CustomerMapper();
+        var world = new RowEditWorld(mapper.CreateEditModel(BuildEntity(100m)));
+
+        foreach (var target in Enum.GetValues<RowEditTarget>())
+        {
+            var captured = target;
+            world.Model(target).PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(EditModelBaseCore.IsEditing))
+                {
+                    return;
+                }
+
+                world._notified[captured] = world.Notified(captured) + 1;
+
+                if (captured == RowEditTarget.Root)
+                {
+                    onRootRaised?.Invoke(world);
+                }
+            };
+        }
+
+        return world;
+    }
+
+    /// <summary>注文 1 件と単一の子を持つ Unchanged な CustomerEntity を作る</summary>
+    /// <param name="balance">根の Balance</param>
+    public static CustomerEntity BuildEntity(decimal balance)
+    {
+        var entity = new CustomerEntity
+        {
+            CustomerId = 1,
+            Name = "customer",
+            Balance = balance,
+        };
+
+        entity.Orders.Add(
+            new OrderEntity
+            {
+                OrderId = 100,
+                CustomerId = 1,
+                Amount = 5m,
+                Memo = "memo",
+            }
+        );
+
+        entity.CustomerProfile = new CustomerProfileEntity
+        {
+            ProfileId = 10,
+            CustomerId = 1,
+            Bio = "bio",
+        };
+
+        MarkGraphUnchanged(entity);
+        return entity;
+    }
+
+    /// <summary>Entity のグラフを全部 Unchanged にする（読み込んだ行・書いた行に見立てる）</summary>
+    private static void MarkGraphUnchanged(CustomerEntity entity)
+    {
+        entity.MarkUnchanged();
+        MarkChildrenUnchanged(entity);
+    }
+
+    /// <summary>Entity の子を全部 Unchanged にする</summary>
+    private static void MarkChildrenUnchanged(CustomerEntity entity)
+    {
+        foreach (var order in entity.Orders)
+        {
+            order.MarkUnchanged();
+        }
+
+        entity.CustomerProfile?.MarkUnchanged();
+    }
+
+    /// <summary>対象のモデル（子は根が今持っているもの）</summary>
+    public EditModelBaseCore Model(RowEditTarget target) =>
+        target switch
+        {
+            RowEditTarget.Root => Root,
+            RowEditTarget.Profile => Root.CustomerProfile!,
+            RowEditTarget.Order => Root.Orders[0],
+            _ => throw new ArgumentOutOfRangeException(nameof(target), target, null),
+        };
+
+    /// <summary>対象の比べる値（根は Balance・単一の子は Bio・要素は Memo）</summary>
+    public string? Value(RowEditTarget target) =>
+        target switch
+        {
+            RowEditTarget.Root => EditModelScenarioRows.RenderValue(Root.Balance),
+            RowEditTarget.Profile => Root.CustomerProfile!.Bio,
+            RowEditTarget.Order => Root.Orders[0].Memo,
+            _ => throw new ArgumentOutOfRangeException(nameof(target), target, null),
+        };
+
+    /// <summary>対象の欄へ入力する（根は Balance・単一の子は Bio・要素は Memo）</summary>
+    public void Edit(RowEditTarget target, string text)
+    {
+        switch (target)
+        {
+            case RowEditTarget.Root:
+                Root.BindingBalance = text;
+                break;
+            case RowEditTarget.Profile:
+                Root.CustomerProfile!.BindingBio = text;
+                break;
+            case RowEditTarget.Order:
+                Root.Orders[0].BindingMemo = text;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(target), target, null);
+        }
+    }
+
+    /// <summary>根へ Mapper で読み込み直す（子は作り直され、数えていない新しいインスタンスになる）</summary>
+    /// <param name="balance">読み込む Balance</param>
+    public void Load(decimal balance) => Mapper.ApplyToEditModel(BuildEntity(balance), Root);
+
+    /// <summary>根から作った Entity のグラフを保存した結果として Mapper の AcceptSaved で受け入れる</summary>
+    /// <param name="rootWritten">根を書いた行にするか（false は保存のフックが飛ばした行＝状態を残す。子はどちらも書いた行）</param>
+    public void AcceptSaved(bool rootWritten)
+    {
+        var entity = Mapper.CreateEntity(Root, includeRemoved: true);
+
+        if (rootWritten)
+        {
+            MarkGraphUnchanged(entity);
+        }
+        else
+        {
+            MarkChildrenUnchanged(entity);
+        }
+
+        Mapper.AcceptSaved(Root, entity);
+    }
+
+    /// <summary>対象がこの手で出した IsEditing の通知の数</summary>
+    public int Notified(RowEditTarget target) => _notified.GetValueOrDefault(target);
+
+    /// <summary>通知の数を 0 に戻す（手ごとに数える）</summary>
+    public void ResetCounts() => _notified.Clear();
+}
+
+/// <summary>
+/// <see cref="CustomerEditModel"/> のテスト用の行の編集のフック（em-row-edit）。投げるかはインスタンスに持ち（表の行は並列に流れる）、
+/// 既定では何もしないので、ほかのテストの振る舞いは変わらない
+/// </summary>
+public sealed partial class CustomerEditModel
+{
+    /// <summary>フックが投げる例外の文言</summary>
+    internal const string RowEditHookFailure = "row edit hook failure";
+
+    /// <summary>BeginEdit・EndEdit・CancelEdit のフックで投げるか（既定は投げない）</summary>
+    internal bool ThrowInRowEditHooks { get; set; }
+
+    partial void OnBeginEdit() => ThrowIfRequested();
+
+    partial void OnEndEdit() => ThrowIfRequested();
+
+    partial void OnCancelEdit() => ThrowIfRequested();
+
+    /// <summary>投げるように頼まれていれば投げる</summary>
+    private void ThrowIfRequested()
+    {
+        if (ThrowInRowEditHooks)
+        {
+            throw new InvalidOperationException(RowEditHookFailure);
+        }
+    }
 }
 
 /// <summary>
@@ -290,3 +556,61 @@ internal sealed record EditModelRemovedGraphCase(Action<CustomerEditModel, Order
 /// <summary>em-removed-accept の行の入力</summary>
 /// <param name="Accept">受理する（コレクションの AcceptChanges か、親の AcceptChanges か）</param>
 internal sealed record EditModelRemovedAcceptCase(Action<CustomerEditModel> Accept);
+
+/// <summary>em-row-edit の手の対象のモデル</summary>
+internal enum RowEditTarget
+{
+    /// <summary>根の CustomerEditModel</summary>
+    Root,
+
+    /// <summary>単一のカスケードの子（CustomerProfile）</summary>
+    Profile,
+
+    /// <summary>コレクションのカスケードの子（Orders[0]）</summary>
+    Order,
+}
+
+/// <summary>em-row-edit の手の後の 1 つのモデルの期待</summary>
+/// <param name="Target">モデル</param>
+/// <param name="IsEditing">手の後の IsEditing</param>
+/// <param name="Notified">その手で上がった IsEditing の通知の数</param>
+internal sealed record RowEditExpect(RowEditTarget Target, bool IsEditing, int Notified);
+
+/// <summary>em-row-edit の 1 手</summary>
+/// <param name="Name">失敗の文言に出す手の名前</param>
+/// <param name="Act">手</param>
+/// <param name="Throws">手がフックの例外を投げることを期待するか</param>
+/// <param name="Expects">手の後の期待（書かないモデルは通知 0 だけを照合する）</param>
+internal sealed record RowEditStep(
+    string Name,
+    Action<RowEditWorld> Act,
+    bool Throws,
+    IReadOnlyList<RowEditExpect> Expects
+)
+{
+    /// <summary>手の後の値の期待（null は照合しない）</summary>
+    public RowEditValue? ValueAfter { get; init; }
+}
+
+/// <summary>em-row-edit の手の後の値の期待</summary>
+/// <param name="Target">モデル</param>
+/// <param name="Value">値（<see cref="RowEditWorld.Value"/> の形）</param>
+internal sealed record RowEditValue(RowEditTarget Target, string Value);
+
+/// <summary>em-row-edit の最後の値と RowState の期待</summary>
+/// <param name="Target">モデル</param>
+/// <param name="Value">値（<see cref="RowEditWorld.Value"/> の形）</param>
+/// <param name="RowState">RowState</param>
+internal sealed record RowEditFinal(RowEditTarget Target, string Value, RowState RowState);
+
+/// <summary>em-row-edit の行の入力</summary>
+/// <param name="Steps">手の並び</param>
+/// <param name="Finals">最後の値と RowState の期待</param>
+/// <param name="OnRootRaised">根の IsEditing の通知のたびに呼ぶ手（null は何もしない）</param>
+/// <param name="ExpectedObserved"><see cref="RowEditWorld.Observed"/> の期待（null は空）</param>
+internal sealed record EditModelRowEditCase(
+    IReadOnlyList<RowEditStep> Steps,
+    IReadOnlyList<RowEditFinal> Finals,
+    Action<RowEditWorld>? OnRootRaised = null,
+    IReadOnlyList<string>? ExpectedObserved = null
+);

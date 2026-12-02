@@ -336,6 +336,13 @@ EditModel 自身の `AcceptChanges()` は保存を見ずに EditModel を受け�
 フックが飛ばした行も含めてすべての行を Unchanged にし、何も読み戻しません。
 保存の後は `AcceptSaved` を使ってください。
 
+**EditModel をロードするか受け入れると、行の編集は終わります。**
+EditModel は `IEditableObject` を実装しています。
+`DataGrid` の行の編集は `BeginEdit` で値を写し、`CancelEdit` で写した値へ戻します。
+行の編集中かどうかは `IsEditing` で分かり、変わると `PropertyChanged` を上げます。
+ロード（`ApplyToEditModel`）、保存が書いた行の `AcceptSaved`、`AcceptChanges()` は、写した値がもう行を表さないので、何も戻さずに行の編集を終わらせます。
+その後に届く `CancelEdit` は何もしません。
+
 **EditModel へのロードは子コレクションを作り直します。**
 `mapper.ApplyToEditModel(entity, editModel)` は、それまでの子コレクションのインスタンスを新しいものへ差し替えます（`CreateEditModel` が行うロードであり、画面が手元の EditModel を再読込するときの経路でもあります）。
 したがって、古いインスタンスに紐づいたビューの状態（選択中の行など）は失われます。

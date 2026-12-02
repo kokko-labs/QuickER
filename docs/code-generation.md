@@ -327,6 +327,12 @@ The edit model's own `AcceptChanges()` accepts the edit model without looking at
 It marks every row Unchanged, rows a hook skipped included, and reads nothing back.
 Use `AcceptSaved` after a save.
 
+**Loading or accepting an edit model ends a row edit in progress.**
+An edit model is an `IEditableObject`: a `DataGrid` row edit copies the values at `BeginEdit`, and `CancelEdit` puts the copy back.
+`IsEditing` tells whether a row edit is in progress, and raises `PropertyChanged` when it changes.
+A load (`ApplyToEditModel`), `AcceptSaved` for a row the save wrote, and `AcceptChanges()` end the row edit without restoring anything, since the copy no longer describes the row.
+A `CancelEdit` that arrives afterwards does nothing.
+
 **Loading into an edit model rebuilds its child collections.**
 `mapper.ApplyToEditModel(entity, editModel)` replaces the previous collection instances with new ones.
 That call is the load `CreateEditModel` performs, and it is also how a screen refreshes a model it already holds.

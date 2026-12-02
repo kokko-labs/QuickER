@@ -26,6 +26,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **EditModel のコレクション内の重複チェックの比べ方を変えられるようにしました** — `EditModelUniquenessValidator.ValueComparer` を設定するか、`GetUniquenessValueComparer` を上書きして制約と列ごとに選べます。`EditModelUniquenessValueComparer.ForStrings` は値オブジェクトを含む文字列を渡した比較子で比べます（既定は序数のまま）
 - **名前付きクエリで、結果の行と一緒にナビゲーションを読めるようになりました** — 簡易 DSL の `list`・`single` のクエリにクエリ定義ダイアログか `set_query` の `includes` で親参照と子の一覧を選ぶと、生成メソッドがどの Repository でも Include し、リモートでは読んだ親を応答に載せて OpenAPI でも説明します。マージ取込は見つけ直したリレーションの Id を保つので、選んだものは取り込み直しても残ります
 - **独自のエンドポイントで親参照を運ぶ `RemoteJson.WithParentReferences` を足しました** — サーバーの `RemoteServerEngine.ExecuteAsync` とクライアントの `InvokeAsync` / `InvokeNullableAsync` に渡します。書くのは読んだ親だけです
+- **EditModel に行の編集中かどうかを表す `IsEditing` を足しました** — 読み取り専用で、`BeginEdit` から `EndEdit`・`CancelEdit`、または行の編集を終わらせるロードか受け入れまで true になり、変わると `PropertyChanged` を上げます
 
 ### Fixed
 
@@ -33,6 +34,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 - **SQL Server の QuickER 版で、`Query()` が同じキーで 2 回並べても失敗しなくなりました** — `OrderBy` はどの Repository でも LINQ の `ThenBy` と同じく前の並びの後ろへ足し、重なったキーは SQL に出しません
 - **QuickER 版は、列か日付の部分を引数にした `Equals` を `==` として翻訳するようになりました** — `x.Day.Equals(x.At.Value.Date)` が例外にならず、列どうしの `Equals` は `==` と同じく両方が `NULL` の行に一致します
+- **EditModel の `AcceptChanges()` が進行中の行の編集を終わらせるようになりました** — その後に届く `CancelEdit` が、ロードや `AcceptSaved` の後と同じく、値と状態を編集の始まりへ戻さなくなりました
 
 #### DB 同期・DDL
 

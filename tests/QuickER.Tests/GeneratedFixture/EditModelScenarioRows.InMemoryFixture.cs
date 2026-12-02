@@ -40,6 +40,10 @@ internal static class EditModelScenarioRows
     internal static ScenarioTable<EditModelInputSlotArmCase> InputSlotArms =>
         new(EngineIds.GeneratedRuntime, InputSlotArmRows());
 
+    /// <summary>em-row-edit：行の編集中の印 IsEditing と、行の編集を打ち切る入口（読み込み・書いた行の AcceptSaved・AcceptChanges）</summary>
+    internal static ScenarioTable<EditModelRowEditCase> RowEdits =>
+        new(EngineIds.GeneratedRuntime, RowEditRows());
+
     /// <summary>全列に値が入った Unchanged な BlankProbeEntity を作る</summary>
     private static BlankProbeEntity BuildEntity() =>
         new()
@@ -405,6 +409,392 @@ internal static class EditModelScenarioRows
                         ),
                     null,
                     "note-2"
+                )
+            ),
+        ];
+
+    // ===== em-row-edit =====
+
+    /// <summary>根</summary>
+    private const RowEditTarget R = RowEditTarget.Root;
+
+    /// <summary>単一のカスケードの子（CustomerProfile）</summary>
+    private const RowEditTarget P = RowEditTarget.Profile;
+
+    /// <summary>コレクションのカスケードの子（Orders[0]）</summary>
+    private const RowEditTarget O = RowEditTarget.Order;
+
+    /// <summary>手の後の期待（IsEditing と、その手で上がった IsEditing の通知の数）</summary>
+    private static RowEditExpect Expect(RowEditTarget target, bool isEditing, int notified) =>
+        new(target, isEditing, notified);
+
+    /// <summary>行の編集を始める手</summary>
+    private static RowEditStep Begin(RowEditTarget target, params RowEditExpect[] expects) =>
+        new($"BeginEdit({target})", world => world.Model(target).BeginEdit(), false, expects);
+
+    /// <summary>行の編集を確定する手</summary>
+    private static RowEditStep End(RowEditTarget target, params RowEditExpect[] expects) =>
+        new($"EndEdit({target})", world => world.Model(target).EndEdit(), false, expects);
+
+    /// <summary>行の編集を取り消す手</summary>
+    private static RowEditStep Cancel(RowEditTarget target, params RowEditExpect[] expects) =>
+        new($"CancelEdit({target})", world => world.Model(target).CancelEdit(), false, expects);
+
+    /// <summary>欄へ入力する手（IsEditing の通知は出ず、確定値は入力の値になる）</summary>
+    private static RowEditStep Edit(RowEditTarget target, string text) =>
+        new($"Edit({target}, {text})", world => world.Edit(target, text), false, [])
+        {
+            ValueAfter = new(target, text),
+        };
+
+    /// <summary>根へ Mapper で読み込み直す手（子のコレクションと単一の子は作り直され、根の確定値は読み込んだ値になる）</summary>
+    private static RowEditStep Load(decimal balance, params RowEditExpect[] expects) =>
+        new($"Load({balance})", world => world.Load(balance), false, expects)
+        {
+            ValueAfter = new(R, RenderValue(balance)),
+        };
+
+    /// <summary>根から作った Entity のグラフを全部書いた行として受け入れる手（Mapper の AcceptSaved）</summary>
+    private static RowEditStep AcceptSaved(params RowEditExpect[] expects) =>
+        new("AcceptSaved(written)", world => world.AcceptSaved(rootWritten: true), false, expects);
+
+    /// <summary>根の行だけを保存のフックが飛ばした行として受け入れる手（子は書いた行）</summary>
+    private static RowEditStep AcceptSavedRootSkipped(params RowEditExpect[] expects) =>
+        new(
+            "AcceptSaved(root skipped)",
+            world => world.AcceptSaved(rootWritten: false),
+            false,
+            expects
+        );
+
+    /// <summary>根の AcceptChanges の手</summary>
+    private static RowEditStep AcceptChanges(
+        bool includeChildren,
+        params RowEditExpect[] expects
+    ) =>
+        new(
+            $"AcceptChanges({includeChildren})",
+            world => world.Root.AcceptChanges(includeChildren),
+            false,
+            expects
+        );
+
+    /// <summary>根の Orders のコレクションの AcceptChanges の手</summary>
+    private static RowEditStep CollectionAcceptChanges(params RowEditExpect[] expects) =>
+        new("Orders.AcceptChanges()", world => world.Root.Orders.AcceptChanges(), false, expects);
+
+    /// <summary>根の行の編集のフックを投げるようにしてから、行の編集の 3 つのメソッドの 1 つを呼ぶ手（投げることを期待する）</summary>
+    private static RowEditStep Throwing(
+        string name,
+        Action<CustomerEditModel> act,
+        params RowEditExpect[] expects
+    ) =>
+        new(
+            $"{name}(hook throws)",
+            world =>
+            {
+                world.Root.ThrowInRowEditHooks = true;
+                act(world.Root);
+            },
+            true,
+            expects
+        );
+
+    /// <summary>手の後の値と RowState の期待</summary>
+    private static RowEditFinal Final(RowEditTarget target, string value, RowState rowState) =>
+        new(target, value, rowState);
+
+    private static IEnumerable<ScenarioRow<EditModelRowEditCase>> RowEditRows() =>
+        [
+            new(
+                "begin",
+                null,
+                "BeginEditで IsEditing が true になり通知が 1 回出る",
+                new([Begin(R, Expect(R, true, 1))], [Final(R, "100", RowState.Unchanged)])
+            ),
+            new(
+                "begin-twice",
+                null,
+                "編集中の BeginEdit は印を変えず通知を出さない",
+                new([Begin(R, Expect(R, true, 1)), Begin(R, Expect(R, true, 0))], [])
+            ),
+            new(
+                "end",
+                null,
+                "EndEditで IsEditing が false になり通知が 1 回出て値は残る",
+                new(
+                    [Begin(R, Expect(R, true, 1)), Edit(R, "50"), End(R, Expect(R, false, 1))],
+                    [Final(R, "50", RowState.Updated)]
+                )
+            ),
+            new(
+                "end-without-begin",
+                null,
+                "編集中でない EndEdit は通知を出さない",
+                new([End(R, Expect(R, false, 0))], [])
+            ),
+            new(
+                "cancel",
+                null,
+                "CancelEditで IsEditing が false になり通知が 1 回出て値と RowState が戻る",
+                new(
+                    [Begin(R, Expect(R, true, 1)), Edit(R, "50"), Cancel(R, Expect(R, false, 1))],
+                    [Final(R, "100", RowState.Unchanged)]
+                )
+            ),
+            new(
+                "cancel-without-begin",
+                null,
+                "編集中でない CancelEdit は通知を出さない",
+                new([Cancel(R, Expect(R, false, 0))], [])
+            ),
+            new(
+                "load-abandons",
+                null,
+                "行の編集中の読み込みは編集を打ち切り、後の CancelEdit は読み込んだ値を巻き戻さない",
+                new(
+                    [
+                        Begin(R, Expect(R, true, 1)),
+                        Edit(R, "50"),
+                        Load(99m, Expect(R, false, 1)),
+                        Cancel(R, Expect(R, false, 0)),
+                    ],
+                    [Final(R, "99", RowState.Unchanged)]
+                )
+            ),
+            new(
+                "load-without-edit",
+                null,
+                "編集中でない読み込みは IsEditing の通知を出さない",
+                new([Load(99m, Expect(R, false, 0))], [Final(R, "99", RowState.Unchanged)])
+            ),
+            new(
+                "restart-after-load",
+                null,
+                "読み込みの後に始めた行の編集の CancelEdit は読み込んだ値へ戻る",
+                new(
+                    [
+                        Begin(R, Expect(R, true, 1)),
+                        Edit(R, "50"),
+                        Load(99m, Expect(R, false, 1)),
+                        Begin(R, Expect(R, true, 1)),
+                        Edit(R, "70"),
+                        Cancel(R, Expect(R, false, 1)),
+                    ],
+                    [Final(R, "99", RowState.Unchanged)]
+                )
+            ),
+            new(
+                "accept-saved-abandons",
+                null,
+                "書いた行の AcceptSaved は行の編集を打ち切り、後の CancelEdit は受け入れを巻き戻さない",
+                new(
+                    [
+                        Begin(R, Expect(R, true, 1)),
+                        Edit(R, "50"),
+                        AcceptSaved(Expect(R, false, 1)),
+                        Cancel(R, Expect(R, false, 0)),
+                    ],
+                    [Final(R, "50", RowState.Unchanged)]
+                )
+            ),
+            new(
+                "accept-saved-skipped-keeps",
+                null,
+                "フックが飛ばした行の AcceptSaved は状態を変えないので行の編集を打ち切らず、CancelEdit は戻す",
+                new(
+                    [
+                        Begin(R, Expect(R, true, 1)),
+                        Edit(R, "50"),
+                        AcceptSavedRootSkipped(Expect(R, true, 0)),
+                        Cancel(R, Expect(R, false, 1)),
+                    ],
+                    [Final(R, "100", RowState.Unchanged)]
+                )
+            ),
+            new(
+                "accept-saved-without-edit",
+                null,
+                "編集中でない AcceptSaved は IsEditing の通知を出さない",
+                new([AcceptSaved(Expect(R, false, 0))], [Final(R, "100", RowState.Unchanged)])
+            ),
+            new(
+                "accept-saved-abandons-child",
+                null,
+                "AcceptSaved は書いた単一の子の行の編集も打ち切る",
+                new(
+                    [
+                        Begin(P, Expect(P, true, 1)),
+                        Edit(P, "bio-2"),
+                        AcceptSaved(Expect(P, false, 1)),
+                        Cancel(P, Expect(P, false, 0)),
+                    ],
+                    [Final(P, "bio-2", RowState.Unchanged)]
+                )
+            ),
+            new(
+                "accept-changes-abandons",
+                null,
+                "AcceptChanges は行の編集を打ち切り、後の CancelEdit は受け入れを巻き戻さない",
+                new(
+                    [
+                        Begin(R, Expect(R, true, 1)),
+                        Edit(R, "50"),
+                        AcceptChanges(true, Expect(R, false, 1)),
+                        Cancel(R, Expect(R, false, 0)),
+                    ],
+                    [Final(R, "50", RowState.Unchanged)]
+                )
+            ),
+            new(
+                "accept-changes-abandons-updated-row",
+                null,
+                "編集を始める前から Updated の行でも、AcceptChanges の後の CancelEdit は値も RowState も編集前へ戻さない",
+                new(
+                    [
+                        Edit(R, "40"),
+                        Begin(R, Expect(R, true, 1)),
+                        Edit(R, "50"),
+                        AcceptChanges(true, Expect(R, false, 1)),
+                        Cancel(R, Expect(R, false, 0)),
+                    ],
+                    [Final(R, "50", RowState.Unchanged)]
+                )
+            ),
+            new(
+                "accept-changes-without-edit",
+                null,
+                "編集中でない AcceptChanges は IsEditing の通知を出さない",
+                new([AcceptChanges(true, Expect(R, false, 0))], [])
+            ),
+            new(
+                "restart-after-accept-changes",
+                null,
+                "AcceptChanges の後に始めた行の編集の CancelEdit は受け入れた値へ戻る",
+                new(
+                    [
+                        Begin(R, Expect(R, true, 1)),
+                        Edit(R, "50"),
+                        AcceptChanges(true, Expect(R, false, 1)),
+                        Begin(R, Expect(R, true, 1)),
+                        Edit(R, "70"),
+                        Cancel(R, Expect(R, false, 1)),
+                    ],
+                    [Final(R, "50", RowState.Unchanged)]
+                )
+            ),
+            new(
+                "accept-changes-abandons-children",
+                null,
+                "子も受け入れる AcceptChanges は単一の子とコレクションの要素の行の編集を打ち切る",
+                new(
+                    [
+                        Begin(P, Expect(P, true, 1)),
+                        Edit(P, "bio-2"),
+                        Begin(O, Expect(O, true, 1)),
+                        Edit(O, "memo-2"),
+                        AcceptChanges(true, Expect(P, false, 1), Expect(O, false, 1)),
+                        Cancel(P, Expect(P, false, 0)),
+                        Cancel(O, Expect(O, false, 0)),
+                    ],
+                    [Final(P, "bio-2", RowState.Unchanged), Final(O, "memo-2", RowState.Unchanged)]
+                )
+            ),
+            new(
+                "accept-changes-without-children-keeps",
+                null,
+                "子を受け入れない AcceptChanges は子の行の編集を打ち切らず、子の CancelEdit は戻す",
+                new(
+                    [
+                        Begin(P, Expect(P, true, 1)),
+                        Edit(P, "bio-2"),
+                        Begin(O, Expect(O, true, 1)),
+                        Edit(O, "memo-2"),
+                        AcceptChanges(false, Expect(P, true, 0), Expect(O, true, 0)),
+                        Cancel(P, Expect(P, false, 1)),
+                        Cancel(O, Expect(O, false, 1)),
+                    ],
+                    [Final(P, "bio", RowState.Unchanged), Final(O, "memo", RowState.Unchanged)]
+                )
+            ),
+            new(
+                "collection-accept-changes-abandons",
+                null,
+                "コレクションの AcceptChanges は要素の行の編集を打ち切る",
+                new(
+                    [
+                        Begin(O, Expect(O, true, 1)),
+                        Edit(O, "memo-2"),
+                        CollectionAcceptChanges(Expect(O, false, 1)),
+                        Cancel(O, Expect(O, false, 0)),
+                    ],
+                    [Final(O, "memo-2", RowState.Unchanged)]
+                )
+            ),
+            new(
+                "begin-hook-throws",
+                null,
+                "BeginEdit のフックが投げても IsEditing は true で通知は 1 回出る",
+                new([Throwing("BeginEdit", model => model.BeginEdit(), Expect(R, true, 1))], [])
+            ),
+            new(
+                "end-hook-throws",
+                null,
+                "EndEdit のフックが投げても IsEditing は false で通知は 1 回出る",
+                new(
+                    [
+                        Begin(R, Expect(R, true, 1)),
+                        Throwing("EndEdit", model => model.EndEdit(), Expect(R, false, 1)),
+                    ],
+                    []
+                )
+            ),
+            new(
+                "cancel-hook-throws",
+                null,
+                "CancelEdit のフックが投げても IsEditing は false で通知は 1 回出る",
+                new(
+                    [
+                        Begin(R, Expect(R, true, 1)),
+                        Edit(R, "50"),
+                        Throwing("CancelEdit", model => model.CancelEdit(), Expect(R, false, 1)),
+                    ],
+                    []
+                )
+            ),
+            new(
+                "begin-notifies-after-snapshot",
+                null,
+                "BeginEdit の通知はスナップショットの後に出るので、通知で変えた値も CancelEdit で戻る",
+                new(
+                    [Begin(R, Expect(R, true, 1)), Cancel(R, Expect(R, false, 1))],
+                    [Final(R, "100", RowState.Unchanged)],
+                    world =>
+                    {
+                        if (world.Root.IsEditing)
+                        {
+                            world.Observed.Add("changed-on-begin");
+                            world.Root.BindingBalance = "7";
+                        }
+                    },
+                    ["changed-on-begin"]
+                )
+            ),
+            new(
+                "cancel-notifies-after-restore",
+                null,
+                "CancelEdit の通知は値を戻した後に出る",
+                new(
+                    [Begin(R, Expect(R, true, 1)), Edit(R, "50"), Cancel(R, Expect(R, false, 1))],
+                    [Final(R, "100", RowState.Unchanged)],
+                    world =>
+                    {
+                        if (!world.Root.IsEditing)
+                        {
+                            world.Observed.Add(RenderValue(world.Root.Balance));
+                        }
+                    },
+                    ["100"]
                 )
             ),
         ];
