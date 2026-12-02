@@ -35,7 +35,7 @@ env:
 jobs:
   release:
     runs-on: windows-latest
-    # テストの段はランナーで 26〜38 分とばらつく（ビルド・publish・vpk pack・Release の作成を足すと 45 分に収まらないことがある）
+    # テストの 2 つのプロジェクトを順に流すので、全件とビルド・publish・vpk pack・Release の作成が 45 分に収まらないことがある
     timeout-minutes: 60
     steps:
       - name: リポジトリを取得
@@ -54,11 +54,19 @@ jobs:
       - name: テスト
         # テストの一時ファイルをランナーの一時領域（D: ドライブ）へ置く（理由は ci.yml の同名ステップのコメントを参照。
         # 既定の C: のままだと全件がさらに遅くなる）。Release のビルドなので、静的な初期化のガードは飛ばす
-        # （探針は最適化なしのビルドでだけ使える。ガードは ci.yml の Debug のビルドで流れる）
+        # （探針は最適化なしのビルドでだけ使える。ガードは ci.yml の Debug のビルドで流れる）。
+        # QuickER.Tests と Integration は同時に流さず、この順に 1 本ずつ流す（ci.yml がジョブを分けるのと同じ理由で、
+        # 同時に流すと 2 つのプロジェクトが 4 コアを取り合い、破棄の上限などの時間に敏感なテストが揺れる）。
+        # pwsh はネイティブコマンドの非 0 で止まらず最後の終了コードだけを伝えるので、1 本目の後で終了コードを見る
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-        run: dotnet test QuickER.slnx -c Release --no-build --output detailed
+        run: |
+          dotnet test tests/QuickER.Tests/QuickER.Tests.csproj -c Release --no-build --output detailed
+
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          dotnet test tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj -c Release --no-build --output detailed
 
       - name: バージョンを取得（Directory.Build.props の VersionPrefix）
         id: version

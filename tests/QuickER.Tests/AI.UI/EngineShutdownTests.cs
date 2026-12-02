@@ -8,6 +8,11 @@ namespace QuickER.Tests.AI.UI;
 /// <see cref="EngineShutdown"/> が、終了経路でエンジンをまとめて破棄する作法
 /// （全部を破棄する・1 つの失敗で他を止めない・ハングしても上限で戻る）を守ることを検証する
 /// </summary>
+/// <remarks>
+/// 破棄はスレッドプールで走るので、クラスは単独で走るコレクションに入れる（並列の全件の負荷で、破棄の仕事が上限の 5 秒の間に
+/// 始まらない）。上限は製品のアプリの終了を止めないための待ちの上限で、テストの都合で伸ばさない。
+/// </remarks>
+[Collection(TestSupport.ThreadPoolDeliveryTestCollection.Name)]
 public class EngineShutdownTests
 {
     /// <summary>破棄の回数を記録し、指定どおりに失敗・停止する破棄対象</summary>

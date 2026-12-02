@@ -17,7 +17,10 @@ namespace QuickER.Tests.AI.Chat;
 /// <remarks>
 /// VM 単体テストでは ForceClose の配線切れを検出できないため、実ダイアログを画面外へ
 /// <c>Show</c> してから ForceClose を呼び、フェイククライアントの破棄回数で到達を確かめる。
+/// 破棄はスレッドプールで走るので、クラスは単独で走るコレクションに入れる（並列の全件の負荷で、破棄の仕事が 30 秒の待ちの間にも
+/// 始まらなかった）。
 /// </remarks>
+[Collection(ThreadPoolDeliveryTestCollection.Name)]
 public class AiChatDialogForceCloseTests
 {
     private sealed class SyncUiDispatcher : IUiDispatcher
@@ -28,8 +31,9 @@ public class AiChatDialogForceCloseTests
     /// <summary>エンジン 3 つのクライアントがそれぞれ 1 回ずつ破棄されるまで待ち、そうなったかを返す</summary>
     /// <remarks>
     /// 破棄はスレッドプールで走り、<see cref="AiChatDialog.ForceClose"/> は上限（3 秒）までしか待たない。
-    /// 全スイートの並列実行でプールが飽和すると上限内に始まらないことがあるため、長めの上限で到達を待つ
-    /// （ForceClose が破棄を起動しなければ、待っても回数は 0 のまま）。モック生成側（MockGenerationDialogTests の AllProbesDisposed）と同じ作法
+    /// 上限は破棄が終わる約束ではないので、ForceClose が戻った後も長めの上限で到達を待つ
+    /// （ForceClose が破棄を起動しなければ、待っても回数は 0 のまま）。モック生成側（MockGenerationDialogTests の AllProbesDisposed）と同じ作法。
+    /// プールの飽和は待ちを伸ばしても防げない（並列の全件で 30 秒の間にも始まらなかった）ので、クラスを単独で走らせて避ける。
     /// </remarks>
     private static bool AllEnginesDisposed(
         FakeCodexAppServerClient codex,
