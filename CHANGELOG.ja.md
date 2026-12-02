@@ -6,40 +6,48 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-02
+
+このリリースの要点:
+
+- 生成サーバーのエンドポイントを OpenAPI で説明できるようになり、名前付きクエリが結果の行と一緒にナビゲーションを読めるようになりました
+- EditModel の入力エラーをチェックごとの枠に分け、行の編集中を表す `IsEditing` と、重複チェックの比べ方の差し替えを足しました
+- QuickER 版の並びの重複キーと `Equals` の翻訳を直し、DB 同期が一意制約を列の並びで比べるようになりました
+- アップグレードの前に「Breaking changes」を確認してください。リモートのサーバーとクライアントは同じ版で生成し直してください
+
 ### Breaking changes
 
 #### 生成コード
 
-- **生成する Entity と EditModel のクラスを `sealed` にしました** — 継承していたコードはコンパイルできません。足したメンバーは生成された型の `partial` クラス（すべての型に足すなら `EntityBase` / `EditModelBase<TSelf>`）へ移し、そこで宣言した `protected` のメンバーは `private` にしてください
-- **QuickER 版は、自身の `Contains` が既定の等値で比べると分からないコレクションの `Contains` を断るようになりました** — 自分で定義したコレクション型とそれを包むものは型を名指しした `NotSupportedException` を投げ、比較器を包む `ReadOnlySet<T>` などは比較器と同じく断ります。値は `.ToList()` か `.ToArray()` で渡してください
-- **EditModel の `OnValidate` は `SetValidationError` / `ClearValidationError` でエラーを付け外しします** — `SetError` と `ClearErrors` を消し、入力エラーをチェックごとの枠（変換・必須・フック）に分けたので、フックが外しても変換エラーと未入力エラーは残ります。確定できる値を入れてもフックのエラーは次の `Validate` まで残り、同じ文言の付け直しでは `ErrorsChanged` を上げません
-- **リモートの通信は、列挙を宣言どおりの名前で送り、計算で出すだけのプロパティを送らなくなりました** — `RowState` と `ConcurrencyMode` は `"Added"` のような名前だけを読み、数や大文字小文字の違う名前は 400 になります。名前付きクエリの引数は PascalCase の名前で送ります（サーバーは大文字小文字を区別せずに読むので、古いクライアントも通ります）
-- **Mapper の `CompleteLoad` が `EditModelLoadContext` を受け取るようになりました** — `MapperBase<TEntity, TEditModel>` を継いで書いた Mapper はコンパイルできないので、上書きした `CompleteLoad` に `EditModelLoadContext context` の引数を足し、子の一覧の `CreateEditModels` へ `context` を渡してください。1 回の読み込みの行は、同じキーの親の EditModel を 1 つ共有します
-- **EF Core 版 Repository は、`Query()` が Include していないナビゲーションを埋めなくなりました** — EF Core は読み込んだ行を自分でつなぐので、`Include(o => o.OrderLines)` で読んだ注文の明細の `Order` が埋まっていましたが、ほかの Repository と同じく元に戻すようにしました。読むナビゲーションは `Include` してください
+- **生成する Entity と EditModel のクラスを `sealed` にしました** — 継承していたコードは、足したメンバーを生成された型の `partial` クラス（すべての型なら `EntityBase` / `EditModelBase<TSelf>`）へ移し、そこで宣言した `protected` のメンバーを `private` にしてください
+- **QuickER 版は既定の等値で比べると分からないコレクションの `Contains` を断るようになりました** — 自分で定義したコレクション型とそれを包むもの、比較器を包む `ReadOnlySet<T>` などは `NotSupportedException` を投げます。値は `.ToList()` か `.ToArray()` で渡してください
+- **EditModel の `OnValidate` は `SetValidationError` / `ClearValidationError` でエラーを付け外しします** — `SetError` と `ClearErrors` は無くなったので、呼び出しを書き換えてください。フックのエラーを外しても、変換エラーと未入力エラーは消えなくなりました
+- **リモートの通信は列挙を宣言どおりの名前で送り、計算で出すだけのプロパティを送らなくなりました** — `RowState` と `ConcurrencyMode` は `"Added"` のような名前だけを読み、数や大文字小文字の違う名前は 400 になります。リモートのサーバーとクライアントを同じ版の QuickER で生成し直してください
+- **Mapper の `CompleteLoad` が `EditModelLoadContext` を受け取るようになりました** — `MapperBase<TEntity, TEditModel>` を継いだ Mapper は、上書きした `CompleteLoad` に `EditModelLoadContext context` の引数を足し、子の一覧の `CreateEditModels` へ `context` を渡してください
+- **EF Core 版 Repository は、`Query()` が Include していないナビゲーションを埋めなくなりました** — 明細を Include して読んだ注文では、各明細の `Order` が埋まっていました。読むナビゲーションは `Include` してください
 
 ### Added
 
 #### 生成コード
 
-- **生成サーバーのエンドポイントを OpenAPI で説明できるようになりました** — エンドポイントは ASP.NET Core の OpenAPI が読む型・状態コード・タグを持ちます。`--generate-openapi`（`GenerateOpenApi`）は、説明書を通信の形にそろえる変換 `AddGeneratedRemoteOpenApi` を出します
-- **値オブジェクトの文字列の規則を 3 つ足しました** — `ValidateAsciiVisible`（ASCII の印字可能な文字だけ）・`ValidatePattern`（`Regex` が値の全体に一致する）・記号を許さない `ValidateAsciiAlphanumeric` です。`IValueObject` の `New` は直接呼ばないと明記し、パッケージ参照では IntelliSense に出しません
-- **EditModel のコレクション内の重複チェックの比べ方を変えられるようにしました** — `EditModelUniquenessValidator.ValueComparer` を設定するか、`GetUniquenessValueComparer` を上書きして制約と列ごとに選べます。`EditModelUniquenessValueComparer.ForStrings` は値オブジェクトを含む文字列を渡した比較子で比べます（既定は序数のまま）
-- **名前付きクエリで、結果の行と一緒にナビゲーションを読めるようになりました** — 簡易 DSL の `list`・`single` のクエリにクエリ定義ダイアログか `set_query` の `includes` で親参照と子の一覧を選ぶと、生成メソッドがどの Repository でも Include し、リモートでは読んだ親を応答に載せて OpenAPI でも説明します。マージ取込は見つけ直したリレーションの Id を保つので、選んだものは取り込み直しても残ります
-- **独自のエンドポイントで親参照を運ぶ `RemoteJson.WithParentReferences` を足しました** — サーバーの `RemoteServerEngine.ExecuteAsync` とクライアントの `InvokeAsync` / `InvokeNullableAsync` に渡します。書くのは読んだ親だけです
-- **EditModel に行の編集中かどうかを表す `IsEditing` を足しました** — 読み取り専用で、`BeginEdit` から `EndEdit`・`CancelEdit`、または行の編集を終わらせるロードか受け入れまで true になり、変わると `PropertyChanged` を上げます
+- **生成サーバーのエンドポイントを OpenAPI で説明できるようになりました** — `--generate-openapi`（`GenerateOpenApi`）を指定すると、説明書を通信の形にそろえる変換 `AddGeneratedRemoteOpenApi` を出します
+- **値オブジェクトの文字列の規則を 3 つ足しました** — `ValueObjectStringRules` の `ValidateAsciiVisible`・`ValidatePattern` と、記号を許さない `ValidateAsciiAlphanumeric` の多重定義です
+- **EditModel のコレクション内の重複チェックの比べ方を変えられるようにしました** — `EditModelUniquenessValidator.ValueComparer` を設定するか、`GetUniquenessValueComparer` を上書きします。文字列の比較子は `EditModelUniquenessValueComparer.ForStrings` で渡せます（既定は序数のまま）
+- **名前付きクエリで結果の行と一緒にナビゲーションを読めるようになりました** — クエリ定義ダイアログか `set_query` の `includes` で、簡易 DSL の `list`・`single` のクエリに親参照と子の一覧を選べ、リモートでは読んだ親も運びます。独自のエンドポイントで親参照を運ぶには `RemoteJson.WithParentReferences` を使ってください
+- **EditModel に行の編集中かどうかを表す `IsEditing` を足しました** — 読み取り専用で、行の編集の間 true になり、変わると `PropertyChanged` を上げます
 
 ### Fixed
 
 #### 生成コード
 
-- **SQL Server の QuickER 版で、`Query()` が同じキーで 2 回並べても失敗しなくなりました** — `OrderBy` はどの Repository でも LINQ の `ThenBy` と同じく前の並びの後ろへ足し、重なったキーは SQL に出しません
-- **QuickER 版は、列か日付の部分を引数にした `Equals` を `==` として翻訳するようになりました** — `x.Day.Equals(x.At.Value.Date)` が例外にならず、列どうしの `Equals` は `==` と同じく両方が `NULL` の行に一致します
-- **EditModel の `AcceptChanges()` が進行中の行の編集を終わらせるようになりました** — その後に届く `CancelEdit` が、ロードや `AcceptSaved` の後と同じく、値と状態を編集の始まりへ戻さなくなりました
+- **SQL Server の QuickER 版で、`Query()` が同じキーで 2 回並べても失敗しなくなりました** — Msg 169 で断られていました。重なったキーは SQL に出しません
+- **QuickER 版は列か日付の部分を引数にした `Equals` を `==` として翻訳するようになりました** — `x.Day.Equals(x.At.Value.Date)` が例外にならず、列どうしの `Equals` は両方が `NULL` の行にも一致します
+- **EditModel の `AcceptChanges()` が進行中の行の編集を終わらせるようになりました** — その後に届いた `CancelEdit` が値と状態を編集の始まりへ戻していました
 
 #### DB 同期・DDL
 
-- **DB 同期が一意制約を列の並びで比べるようになりました** — データベースと列の並びだけが違う一意制約は、差分なしでなく既定では選ばない作り直し 1 項目になり、Oracle と SQLite でも主キーと列の並びの違う一意制約を作ります。
-- **SQLite の同期が、最終のスクリプトで壊れないトリガーを理由に列の追加を外さなくなりました** — 表を作り直す理由が後の判定で外れる変更だけのときも、ビュー・トリガーの判定が作り直しの形で試し、トリガーを名指しして列の追加を外していました。
+- **DB 同期が一意制約を列の並びで比べるようになりました** — 列の並びだけが違う一意制約は、差分なしでなく既定では選ばない作り直しになります。Oracle と SQLite では、主キーと同じ列で並びだけが違う一意制約を DDL と同期が省いていました
+- **SQLite の同期が壊れないトリガーを理由に列の追加を外さなくなりました** — 表の作り直しが後の判定で取りやめになるときも、トリガーを名指しして列の追加を外していました
 
 ## [0.5.0] - 2026-11-30
 
@@ -988,7 +996,8 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 本リポジトリは混合ライセンスです。コアは MIT、AI 機能・コード生成・CLI・MCP ツール実行ホストの 8 プロジェクトは PolyForm Noncommercial 1.0.0 ＋追加許諾で、現在は商用利用を含め全員無料、基本コード生成の商用利用は恒久的に許諾されています。条文は [LICENSE-NC.md](LICENSE-NC.md)、平易な解説は [LICENSING.ja.md](LICENSING.ja.md) にあります。
 
-[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.6.0
 [0.5.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.5.0
 [0.4.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.4.0
 [0.3.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.3.0
