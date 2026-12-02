@@ -32,7 +32,8 @@ env:
 jobs:
   publish:
     runs-on: windows-latest
-    timeout-minutes: 30
+    # テストの 2 つのプロジェクトを順に流すので、全件とパック・push が 30 分に収まらない
+    timeout-minutes: 60
     steps:
       - name: リポジトリを取得
         # アクションは commit SHA で固定する（理由は ci.yml の同名ステップのコメントを参照）
@@ -52,11 +53,19 @@ jobs:
 
       - name: テスト
         # テストの一時ファイルをランナーの一時領域（D: ドライブ）へ置く（理由は ci.yml の同名ステップのコメントを参照。
-        # 既定の C: のままだと全件がジョブの上限 30 分に収まらない）
+        # 既定の C: のままだと全件の時間が大きく延びる）。
+        # QuickER.Tests と Integration は同時に流さず、この順に 1 本ずつ流す（ci.yml がジョブを分けるのと同じ理由で、
+        # 同時に流すと 2 つのプロジェクトが 4 コアを取り合い、破棄の上限などの時間に敏感なテストが揺れる）。
+        # pwsh はネイティブコマンドの非 0 で止まらず最後の終了コードだけを伝えるので、1 本目の後で終了コードを見る
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-        run: dotnet test QuickER.slnx --no-build --output detailed
+        run: |
+          dotnet test tests/QuickER.Tests/QuickER.Tests.csproj --no-build --output detailed
+
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          dotnet test tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj --no-build --output detailed
 
       - name: パッケージ生成と検証（ランタイム7種+CLI）
         # 一覧・pack・検証の本体は scripts/pack-packages.ps1（ci.yml と共有。一覧をここへ写さない）。
@@ -88,16 +97,19 @@ jobs:
       # dotnet nuget push のワイルドカード（"…/nupkg/*.nupkg"）は Windows ランナーの
       # 混在セパレータパスで 1 件も解決されず "File does not exist" になる（v0.1.0 の
       # 本番実行で実測）。PowerShell 側で列挙して 1 本ずつ push する（0 件は明示エラー・
-      # 各パッケージの成否がログで判別できる利点もある）
+      # 各パッケージの成否がログで判別できる利点もある）。
+      # 送る順は CLI 以外（ランタイム）を名前の順で先、QuickER.Cli を最後にする（大きい CLI が詰まっても
+      # ランタイムは出る。並べ方は名前で決め、一覧は写さない）。--timeout は既定の 300 秒より長くする
+      # （0.6.0 の本番で 43 MB の CLI が 300 秒で切られた）
       - name: NuGet.org へ push（dry_run=false のときのみ）
         if: ${{ inputs.dry_run == false }}
         run: |
-          $packages = Get-ChildItem "${{ runner.temp }}/nupkg" -Filter *.nupkg
+          $packages = @(Get-ChildItem "${{ runner.temp }}/nupkg" -Filter *.nupkg | Sort-Object { $_.Name -like 'QuickER.Cli.*' }, Name)
 
           if ($packages.Count -eq 0) { Write-Error "push 対象の .nupkg が 0 件です"; exit 1 }
 
           foreach ($package in $packages) {
-            dotnet nuget push $package.FullName --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+            dotnet nuget push $package.FullName --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate --timeout 900
 
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }

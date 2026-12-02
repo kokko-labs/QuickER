@@ -220,8 +220,9 @@ public sealed class WorkflowGuardTests
     /// <remarks>
     /// テストは SQLite の実ファイル DB や偽の app-server の一時フォルダを Path.GetTempPath() の下に作る。既定の TEMP
     /// （C: のユーザープロファイルの下）はファイルの作成と削除が遅く、手順の env が消えると全体の時間が静かに延びる。
-    /// 公開の 2 つのワークフローも全件を流すので同じにする（既定の TEMP のままでは全件がジョブの上限 30 分に収まらず、
-    /// 公開の前に打ち切られる）。
+    /// 公開の 2 つのワークフローも全件を流すので同じにする（既定の TEMP のままでは全件がジョブの上限に収まらず、
+    /// 公開の前に打ち切られる）。publish.yml は 2 つのテストのプロジェクトを 1 つの手順で順に流すので、行は 1 本目の
+    /// 呼び出しで手順を確かめる（順と 2 本目は <see cref="Publish_RunsTestProjectsInSequence"/>）。
     /// </remarks>
     [Theory(
         DisplayName = "Windows で全件を流すテストの手順は TEMP と TMP をランナーの一時領域へ向ける"
@@ -237,7 +238,7 @@ public sealed class WorkflowGuardTests
         WindowsIntegrationRestJob,
         "dotnet test " + IntegrationProject + " --no-build"
     )]
-    [InlineData("publish.yml", "publish", "dotnet test QuickER.slnx --no-build")]
+    [InlineData("publish.yml", "publish", "dotnet test " + UnitTestProject + " --no-build")]
     [InlineData("release.yml", "release", "dotnet test QuickER.slnx -c Release --no-build")]
     public void WindowsTestStep_PutsTempFilesOnRunnerTemp(
         string workflow,
@@ -250,6 +251,34 @@ public sealed class WorkflowGuardTests
         steps.Should().ContainSingle($"{job} にテストの手順がちょうど 1 つある");
         steps[0].Should().Contain(command, $"{job} のテストの手順は {command} で流す");
         AssertTempOnRunnerTemp(steps[0]);
+    }
+
+    /// <summary>publish.yml のテストは QuickER.Tests → Integration の順に 1 つの手順で流し、間で終了コードを見る</summary>
+    /// <remarks>
+    /// <para>
+    /// ソリューションで流すと 2 つのテストのプロジェクトが同時に走り、4 コアを取り合って破棄の上限などの時間に敏感な
+    /// テストが揺れ、公開の前に赤になる（ci.yml がジョブを分けるのと同じ理由）。
+    /// </para>
+    /// <para>
+    /// GitHub Actions の pwsh はネイティブコマンドの非 0 で止まらず、手順の最後の終了コードだけを伝えるので、間の検査を
+    /// 外すと QuickER.Tests が赤でも Integration が緑なら手順が成功して公開へ進む。
+    /// </para>
+    /// </remarks>
+    [Fact(
+        DisplayName = "publish.yml のテストは QuickER.Tests → Integration の順に 1 つの手順で流し、間で終了コードを見る"
+    )]
+    public void Publish_RunsTestProjectsInSequence()
+    {
+        var steps = NamedTestSteps(Jobs(ReadWorkflow("publish.yml"))["publish"]);
+
+        steps.Should().ContainSingle("publish にテストの手順がちょうど 1 つある");
+        steps[0]
+            .Should()
+            .MatchRegex(
+                $@"(?m)^\s+dotnet test {Regex.Escape(UnitTestProject)} --no-build[^\r\n]*\r?\n(?:\s*\r?\n)*\s+if \(\$LASTEXITCODE -ne 0\) \{{ exit 1 \}}\r?\n(?:\s*\r?\n)*\s+dotnet test {Regex.Escape(IntegrationProject)} --no-build",
+                "QuickER.Tests を流し、終了コードを見てから Integration を流す"
+            )
+            .And.NotContain("dotnet test QuickER.slnx", "ソリューションで流すと 2 つが同時に走る");
     }
 
     /// <summary>普段の CI の dotnet のビルド・テスト・実行は構成を指定しない（Debug）</summary>
@@ -1474,6 +1503,24 @@ public sealed class WorkflowGuardTests
             );
         push.Should().BeGreaterThan(check.Index, "確認は push より前に置く");
         workflow.Should().Contain("--skip-duplicate", "途中で失敗した公開をやり直せるように残す");
+
+        var pushLine = Regex.Match(workflow, @"(?m)^[^\r\n#]*dotnet nuget push [^\r\n]*").Value;
+        var timeout = Regex.Match(pushLine, @"--timeout (?<seconds>\d+)\b");
+
+        timeout
+            .Success.Should()
+            .BeTrue(
+                "push は既定の 300 秒より長い上限を持つ（0.6.0 の本番で 43 MB の CLI が 300 秒で切られた）"
+            );
+        int.Parse(timeout.Groups["seconds"].Value, CultureInfo.InvariantCulture)
+            .Should()
+            .BeGreaterThanOrEqualTo(600);
+        workflow
+            .Should()
+            .MatchRegex(
+                @"(?m)^\s+\$packages = [^\r\n]*\| Sort-Object \{ \$_\.Name -like 'QuickER\.Cli\.\*' \}, Name\)",
+                "CLI を最後に送り、大きい CLI が詰まってもランタイムは出す"
+            );
     }
 
     /// <summary>公開済みの版の確認は、全部が公開済みのときと照会できないときだけ止める</summary>
