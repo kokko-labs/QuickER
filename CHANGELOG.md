@@ -6,40 +6,48 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-02
+
+Highlights of this release:
+
+- The generated server endpoints can be described with OpenAPI, and named queries can load navigations together with their rows
+- Edit models keep input errors in a slot per check, and gain `IsEditing` and a replaceable comparer for the duplicate check
+- The QuickER Repository no longer fails on a repeated ordering key and translates more `Equals` calls, and DB sync compares unique constraints by their column order
+- Check "Breaking changes" before upgrading. Regenerate the remote server and client with the same version of QuickER
+
 ### Breaking changes
 
 #### Generated code
 
-- **Generated entity and edit model classes are now `sealed`** — Code that derived from them no longer compiles. Move the added members into a `partial` class of the generated type (or into `EntityBase` / `EditModelBase<TSelf>` for every type), and make a `protected` member declared there `private`
-- **The QuickER Repository refuses `Contains` on a collection whose own `Contains` is not known to compare by the default equality** — A collection type of your own, or a wrapper around one, throws a `NotSupportedException` naming the type, and a `ReadOnlySet<T>` or read-only keys over a comparer are refused like the comparer itself. Pass the values with `.ToList()` or `.ToArray()` instead
-- **An edit model's `OnValidate` adds and clears its errors with `SetValidationError` / `ClearValidationError`** — `SetError` and `ClearErrors` are gone, and each input error now has a slot per check (conversion, required, hook), so clearing a hook's error no longer drops a conversion or missing-input error. A value typed into the field no longer clears the hook's error before the next `Validate`, and registering the same message again no longer raises `ErrorsChanged`
-- **The remote transport sends enums by their declared names and no longer sends computed properties** — `RowState` and `ConcurrencyMode` are read only as names such as `"Added"`, and a number or a name in another case is answered with 400. Named-query arguments travel with PascalCase names, which the server reads in any case, so older clients still work
-- **A mapper's `CompleteLoad` takes an `EditModelLoadContext`** — A mapper written by deriving from `MapperBase<TEntity, TEditModel>` no longer compiles: add the `EditModelLoadContext context` parameter to its `CompleteLoad` override and pass `context` on to the `CreateEditModels` calls for child collections. Rows loaded in one call now share one parent edit model per key
-- **The EF Core Repository no longer fills navigations a `Query()` did not include** — EF Core links loaded rows on its own, so an order read with `Include(o => o.OrderLines)` came back with each line's `Order` set; the repository now puts such links back, as the other repositories leave them. `Include` a navigation where the code reads it
+- **Generated entity and edit model classes are now `sealed`** — If you derived from them, move the added members into a `partial` class of the generated type (or into `EntityBase` / `EditModelBase<TSelf>` for every type), and make the `protected` members declared there `private`
+- **The QuickER Repository refuses `Contains` on a collection not known to compare by the default equality** — A collection type of your own, a wrapper around one, and a `ReadOnlySet<T>` or similar over a comparer throw a `NotSupportedException`. Pass the values with `.ToList()` or `.ToArray()` instead
+- **An edit model's `OnValidate` adds and clears its errors with `SetValidationError` / `ClearValidationError`** — `SetError` and `ClearErrors` are gone, so rewrite the calls. Clearing a hook's error no longer drops a conversion or missing-input error
+- **The remote transport sends enums by their declared names and no longer sends computed properties** — `RowState` and `ConcurrencyMode` are read only as names such as `"Added"`, and a number or a name in another case is answered with 400. Regenerate the remote server and client with the same version of QuickER
+- **A mapper's `CompleteLoad` takes an `EditModelLoadContext`** — In a mapper derived from `MapperBase<TEntity, TEditModel>`, add the `EditModelLoadContext context` parameter to the `CompleteLoad` override and pass `context` on to the `CreateEditModels` calls for child collections
+- **The EF Core Repository no longer fills navigations a `Query()` did not include** — An order read with its lines included came back with each line's `Order` set. `Include` every navigation the code reads
 
 ### Added
 
 #### Generated code
 
-- **The generated server endpoints can now be described with OpenAPI** — They carry the types, status codes and tags the ASP.NET Core OpenAPI package reads. `--generate-openapi` (`GenerateOpenApi`) adds the transforms `AddGeneratedRemoteOpenApi`, which make the description match the wire
-- **Three string rules for value objects** — `ValueObjectStringRules.ValidateAsciiVisible` allows printable ASCII only, `ValidatePattern` requires a `Regex` to match the whole value, and `ValidateAsciiAlphanumeric` gains an overload that allows no symbols. The `New` of `IValueObject` is now documented as never to be called directly, and is hidden from IntelliSense in package mode
-- **The duplicate check inside an edit model collection can compare values your way** — Set `EditModelUniquenessValidator.ValueComparer`, or override `GetUniquenessValueComparer` per constraint and column; `EditModelUniquenessValueComparer.ForStrings` compares text, value objects included, with a string comparer. The default stays ordinal
-- **Named queries can load navigations together with their rows** — Pick parent references and child collections for a `list` or `single` DSL query in the query definition dialog or with `includes` of `set_query`; the generated method includes them on every repository, and over remote services the response carries the loaded parents, described in OpenAPI. A merge import keeps the ids of relationships it finds again, so the choice survives a re-import
-- **`RemoteJson.WithParentReferences` carries parent references for endpoints of your own** — Pass it to `RemoteServerEngine.ExecuteAsync` on the server and to `InvokeAsync` / `InvokeNullableAsync` in a client. Only the parents that were loaded are written
-- **Edit models expose `IsEditing`** — It is read-only, is true from `BeginEdit` until `EndEdit`, `CancelEdit`, or a load or acceptance that ends the row edit, and raises `PropertyChanged` when it changes
+- **The generated server endpoints can be described with OpenAPI** — `--generate-openapi` (`GenerateOpenApi`) adds the transforms `AddGeneratedRemoteOpenApi`, which make the description match the wire
+- **Three string rules for value objects** — `ValueObjectStringRules` gains `ValidateAsciiVisible`, `ValidatePattern`, and an overload of `ValidateAsciiAlphanumeric` that allows no symbols
+- **The duplicate check inside an edit model collection can compare values your way** — Set `EditModelUniquenessValidator.ValueComparer`, or override `GetUniquenessValueComparer`. `EditModelUniquenessValueComparer.ForStrings` passes a string comparer (the default stays ordinal)
+- **Named queries can load navigations together with their rows** — Pick parent references and child collections for a `list` or `single` DSL query in the query definition dialog or with `includes` of `set_query`, and over remote services the response carries the loaded parents. For endpoints of your own, carry parent references with `RemoteJson.WithParentReferences`
+- **Edit models expose `IsEditing`** — It is read-only, is true during a row edit, and raises `PropertyChanged` when it changes
 
 ### Fixed
 
 #### Generated code
 
-- **The QuickER Repository on SQL Server no longer fails when a `Query()` orders by the same key twice** — `OrderBy` adds after the earlier orderings as LINQ's `ThenBy` does on every repository, and the repeated key is left out of the SQL
-- **The QuickER Repository translates `Equals` with a column or a date part as the argument as `==`** — `x.Day.Equals(x.At.Value.Date)` no longer throws, and `Equals` between two columns now matches the rows where both are `NULL`, as `==` does
-- **An edit model's `AcceptChanges()` ends a row edit in progress** — A `CancelEdit` that arrives afterwards no longer rolls the values and the row state back to the start of the edit, as after a load or `AcceptSaved`
+- **The QuickER Repository on SQL Server no longer fails when a `Query()` orders by the same key twice** — It was refused with Msg 169. The repeated key is now left out of the SQL
+- **The QuickER Repository translates `Equals` with a column or a date part as the argument as `==`** — `x.Day.Equals(x.At.Value.Date)` no longer throws, and `Equals` between two columns now also matches the rows where both are `NULL`
+- **An edit model's `AcceptChanges()` ends a row edit in progress** — A `CancelEdit` that arrived afterwards rolled the values and the row state back to the start of the edit
 
 #### DB sync & DDL
 
-- **DB sync compares unique constraints by their column order** — A unique constraint whose columns differ from the database's only in order now becomes one recreate that is not selected by default, instead of no difference, and Oracle and SQLite now create a unique constraint whose column order differs from the primary key's.
-- **SQLite sync no longer leaves out an added column for a trigger that the final script does not break** — When the only reason to rebuild a table was a change that a later check leaves out, the check on views and triggers tried the rebuild anyway, named a trigger and left out the column addition.
+- **DB sync compares unique constraints by their column order** — A unique constraint that differs from the database's only in column order now becomes a recreate that is not selected by default, instead of no difference. Oracle and SQLite DDL and sync left out a unique constraint on the primary key's columns in a different order
+- **SQLite sync no longer leaves out an added column for a trigger that the sync does not break** — When a later check called off the table rebuild, the check on triggers still named a trigger and left out the column addition
 
 ## [0.5.0] - 2026-11-30
 
@@ -988,7 +996,8 @@ Distributed as a GUI (Setup.exe and Portable zip, in a full self-contained chann
 
 The repository is mixed-license: the core is MIT, while the AI features, the code generation, the CLI, and the MCP tool-execution host (8 projects) are PolyForm Noncommercial 1.0.0 plus additional grants — currently free for everyone including commercial use, with commercial use of the basic code generation granted permanently. The terms are in [LICENSE-NC.md](LICENSE-NC.md); [LICENSING.md](LICENSING.md) explains them in plain language.
 
-[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.6.0
 [0.5.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.5.0
 [0.4.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.4.0
 [0.3.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.3.0
