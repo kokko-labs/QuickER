@@ -398,11 +398,37 @@ public class ConstraintNamesTests
         relationship.ConstraintName.Should().Be("FK_orders_customers_bill_customer_id");
     }
 
-    /// <summary>保存された名前（null・空白だけ・名前あり）ごとの外部キーの実効名（既定名は前後の空白と . を安全化する）</summary>
+    /// <summary>
+    /// 名前を持たない外部キーの保存された名前の形（null・空・空白だけ。setter が前後の空白を除くので空白だけは空で入る）
+    /// </summary>
+    /// <remarks>
+    /// 空の名前は手で編集した図のファイル（<c>"constraintName": ""</c>）と、C# リバースのマージ補完が現在図の名前を戻すときに入る。
+    /// 名前の無い判定を null だけにする誤りを、空の形が捕まえる。
+    /// </remarks>
+    private static readonly string?[] UnnamedForms = [null, "", "  "];
+
+    /// <summary>外部キーの実効名の行（名前の無い形ごとに 2 つの表の組と、名前を持つ行）</summary>
+    public static TheoryData<string?, string, string, string> EffectiveForeignKeyRows()
+    {
+        var rows = new TheoryData<string?, string, string, string>();
+
+        foreach (var stored in UnnamedForms)
+        {
+            rows.Add(stored, "orders", "customers", "FK_orders_customers");
+            rows.Add(stored, " orders ", "dbo.customers", "FK_orders_dbo_customers");
+        }
+
+        rows.Add("fk_custom", "orders", "customers", "fk_custom");
+
+        return rows;
+    }
+
+    /// <summary>名前の無い形の行</summary>
+    public static TheoryData<string?> UnnamedFormRows() => new(UnnamedForms);
+
+    /// <summary>保存された名前（名前の無い形・名前あり）ごとの外部キーの実効名（既定名は前後の空白と . を安全化する）</summary>
     [Theory(DisplayName = "外部キーの実効名は、保存された名前が無ければ既定名・あればそのまま")]
-    [InlineData(null, "orders", "customers", "FK_orders_customers")]
-    [InlineData("  ", " orders ", "dbo.customers", "FK_orders_dbo_customers")]
-    [InlineData("fk_custom", "orders", "customers", "fk_custom")]
+    [MemberData(nameof(EffectiveForeignKeyRows))]
     public void EffectiveForeignKey_FallsBackToDefaultOnlyWhenUnnamed(
         string? stored,
         string child,
@@ -416,8 +442,42 @@ public class ConstraintNamesTests
             .Be(expected);
     }
 
-    /// <summary>外部キーを作らない名前の無い関係（多対多・列ペア無し・列を解決できない）を組み立てる</summary>
-    /// <param name="kind">種類（ManyToMany / NoPairs / UnresolvedColumn）</param>
+    /// <summary>
+    /// 外部キーを作らない名前の無い関係の種類（多対多・列ペア無し・列を解決できない・列ペアを持つが親か子の表が図に無い）
+    /// </summary>
+    /// <remarks>
+    /// 親か子の表が無い 2 つは列ペアを持たせ、表の引き当てを飛ばしたときに外部キーの判定と既定名の組み立てまで届く形にする
+    /// （列ペアが無いと外部キーの判定が列ペアの数で先に偽になり、飛ばし忘れが見えない）。
+    /// </remarks>
+    private static readonly string[] NonForeignKeyKinds =
+    [
+        "ManyToMany",
+        "NoPairs",
+        "UnresolvedColumn",
+        "ParentMissing",
+        "ChildMissing",
+    ];
+
+    /// <summary>外部キーを作らない関係の種類の行</summary>
+    public static TheoryData<string> NonForeignKeyKindRows() => new(NonForeignKeyKinds);
+
+    /// <summary>既存の制約名の収集の行（外部キーを作らない関係の種類と、名前つきの関係 Named）</summary>
+    public static TheoryData<string, string?> CollectExistingRows()
+    {
+        var rows = new TheoryData<string, string?>();
+
+        foreach (var kind in NonForeignKeyKinds)
+        {
+            rows.Add(kind, null);
+        }
+
+        rows.Add("Named", "fk_named");
+
+        return rows;
+    }
+
+    /// <summary>外部キーを作らない名前の無い関係（<see cref="NonForeignKeyKinds"/>）を組み立てる</summary>
+    /// <param name="kind">種類</param>
     private static Relationship NonForeignKeyRelationship(
         string kind,
         Entity customers,
@@ -425,6 +485,16 @@ public class ConstraintNamesTests
     ) =>
         kind switch
         {
+            "ParentMissing" => WithEnds(
+                Link(customers, orders, "bill_customer_id"),
+                Guid.NewGuid(),
+                orders.Id
+            ),
+            "ChildMissing" => WithEnds(
+                Link(customers, orders, "bill_customer_id"),
+                customers.Id,
+                Guid.NewGuid()
+            ),
             "ManyToMany" => new Relationship
             {
                 SourceEntityId = customers.Id,
@@ -456,9 +526,7 @@ public class ConstraintNamesTests
     /// <c>ddl-fk-unnamed-non-fk-relationship-first-*</c>（3 種）へ移した
     /// </remarks>
     [Theory(DisplayName = "外部キーを作らない名前の無い関係は既定名を取らず、名前も求めない")]
-    [InlineData("ManyToMany")]
-    [InlineData("NoPairs")]
-    [InlineData("UnresolvedColumn")]
+    [MemberData(nameof(NonForeignKeyKindRows))]
     public void ResolveForeignKeyNames_NonForeignKeyRelationship_DoesNotTakeDefault(string kind)
     {
         var (customers, orders) = BuildCustomersAndOrders();
@@ -502,28 +570,13 @@ public class ConstraintNamesTests
     [Theory(
         DisplayName = "既存の制約名は、外部キーを作らない関係・名前を持つ関係・表が図に無い関係の既定名を数えない"
     )]
-    [InlineData("ManyToMany", null)]
-    [InlineData("NoPairs", null)]
-    [InlineData("UnresolvedColumn", null)]
-    [InlineData("Named", "fk_named")]
-    [InlineData("ParentMissing", null)]
-    [InlineData("ChildMissing", null)]
+    [MemberData(nameof(CollectExistingRows))]
     public void CollectExisting_NonForeignKeyRelationship_IsNotCounted(string kind, string? extra)
     {
         var (customers, orders) = BuildCustomersAndOrders();
         var relationship = kind switch
         {
             "Named" => Link(customers, orders, "bill_customer_id", "fk_named"),
-            "ParentMissing" => WithEnds(
-                Link(customers, orders, "bill_customer_id"),
-                Guid.NewGuid(),
-                orders.Id
-            ),
-            "ChildMissing" => WithEnds(
-                Link(customers, orders, "bill_customer_id"),
-                customers.Id,
-                Guid.NewGuid()
-            ),
             _ => NonForeignKeyRelationship(kind, customers, orders),
         };
         var diagram = new ErDiagram
@@ -550,27 +603,6 @@ public class ConstraintNamesTests
         return relationship;
     }
 
-    [Fact(DisplayName = "親子を引けないリレーションは飛ばし、既定名も予約しない")]
-    public void NameUnnamedForeignKeys_UnresolvableRelationship_IsSkipped()
-    {
-        var (customers, orders) = BuildCustomersAndOrders();
-        var dangling = new Relationship
-        {
-            SourceEntityId = Guid.NewGuid(),
-            TargetEntityId = orders.Id,
-        };
-        var relationship = Link(customers, orders, "bill_customer_id");
-
-        ConstraintNames.NameUnnamedForeignKeys(
-            [customers, orders],
-            [dangling, relationship],
-            IdentifierLengthLimit.Unlimited
-        );
-
-        dangling.ConstraintName.Should().BeNull();
-        relationship.ConstraintName.Should().BeNull();
-    }
-
     /// <remarks>
     /// 残す理由（P3-6）：名前を求めるだけで図の ConstraintName に書かないこと（副作用なし）。求めた 3 つの名前は方言の DDL の表の行
     /// <c>ddl-fk-unnamed-same-pair-twice-with-named-third</c> へ移した
@@ -593,14 +625,23 @@ public class ConstraintNamesTests
         ship.ConstraintName.Should().BeNull("名前を求めるだけで、図には書き込まない");
     }
 
-    [Fact(
+    /// <summary>
+    /// 名前を持たない同じ組の 2 本に、NameUnnamedForeignKeys が外部キー名の解決と同じ名前を付けることを、名前の無い形ごとに検証する
+    /// </summary>
+    /// <param name="unnamed">2 本が持つ名前の無い形（<see cref="UnnamedForms"/>）</param>
+    /// <remarks>
+    /// 1 本目は既定名のままなので名前を書かず、2 本目に子の列名つきの名前を書く。空の名前の 2 本目に書かない誤り（名前の無い判定を
+    /// 空でないかで見る）は、空・空白だけの行で赤になる。
+    /// </remarks>
+    [Theory(
         DisplayName = "名前を図へ書き込む NameUnnamedForeignKeys は、外部キー名の解決と同じ名前を付ける"
     )]
-    public void NameUnnamedForeignKeys_AgreesWithResolveForeignKeyNames()
+    [MemberData(nameof(UnnamedFormRows))]
+    public void NameUnnamedForeignKeys_AgreesWithResolveForeignKeyNames(string? unnamed)
     {
         var (customers, orders) = BuildCustomersAndOrders();
-        var bill = Link(customers, orders, "bill_customer_id");
-        var ship = Link(customers, orders, "ship_customer_id");
+        var bill = Link(customers, orders, "bill_customer_id", unnamed);
+        var ship = Link(customers, orders, "ship_customer_id", unnamed);
         var resolved = ConstraintNames.ResolveForeignKeyNames(
             [customers, orders],
             [bill, ship],

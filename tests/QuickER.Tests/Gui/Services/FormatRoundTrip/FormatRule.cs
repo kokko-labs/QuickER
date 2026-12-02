@@ -90,6 +90,18 @@ internal sealed class FormatRuleBuilder
         return this;
     }
 
+    /// <summary>行を流すときに作る文字列の入力（製品の生成物を入力にする行）</summary>
+    /// <param name="text">入力を作る関数（ケースのたびに呼ぶ）</param>
+    /// <remarks>
+    /// 製品の関数で作る入力（C# の生成物など）を表の静的な初期化で作ると、変異テストで最初に表を触ったときの変異の下の値
+    /// （か型の初期化の失敗）がプロセスの寿命のあいだ残るので、行を流すときに作る。
+    /// </remarks>
+    public FormatRuleBuilder Text(Func<string> text)
+    {
+        _input = adapter => adapter.FromText(text());
+        return this;
+    }
+
     /// <summary>Excel のブックの入力（ケースごとに組む）</summary>
     public FormatRuleBuilder Workbook(Func<XLWorkbook> build)
     {

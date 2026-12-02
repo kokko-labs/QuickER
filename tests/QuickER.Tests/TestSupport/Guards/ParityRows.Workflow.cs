@@ -539,6 +539,16 @@ internal static partial class ParityRows
                 // いまの名前空間は 2 つ（QuickER.Tests の Provider のミラーと Integration の同期計画の総当たり）。読み取りが外れて正本が減ったら赤にする
                 MinimumCanon = 2,
             },
+            new(
+                "mutation-static-initialization-scope-matches-stryker",
+                "登録簿の静的な初期化のガード（StaticInitializationTests・StaticInitializationIntegrationTests）が数える変異させる範囲"
+                    + "（StaticInitializationProbe.MutatedAssemblies）は、休止中でない stryker の設定の project と同じ（休止中の範囲を再開すると"
+                    + "その project が範囲に入り、表の静的な初期化がその project の関数を呼ぶ形をガードが数え始める。照らさないと、再開した範囲の"
+                    + "変異の結果が表の毒で回ごとに動く）",
+                ParityCompare.Set,
+                () => [.. ActiveStrykerProjectFolders().Select(folder => folder["src/".Length..])],
+                () => [.. StaticInitializationProbe.MutatedAssemblies]
+            ),
         ];
 
     /// <summary>

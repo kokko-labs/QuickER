@@ -240,14 +240,16 @@ internal static class QueryToolFormatterRows
                 "formatter-set-query-condition-diagnostic-follows-ui-language-localized-en",
                 "DSL 条件の診断は UI 言語に追従して整形される",
                 QueryToolFormatterKind.LocalizedEn,
-                f => f.SetQuery(BrokenConditionOutcome())
+                f => f.SetQuery(BrokenConditionOutcome()),
+                QueryToolStatus.ValidationFailed
             )
             .Contains("The condition references column 'no_such_column', which does not exist");
         yield return Row(
                 "formatter-set-query-condition-diagnostic-follows-ui-language-localized-ja",
                 "DSL 条件の診断は UI 言語に追従して整形される",
                 QueryToolFormatterKind.LocalizedJa,
-                f => f.SetQuery(BrokenConditionOutcome())
+                f => f.SetQuery(BrokenConditionOutcome()),
+                QueryToolStatus.ValidationFailed
             )
             .Contains(
                 "条件式が参照する列 'no_such_column' はエンティティ 'orders' に存在しません。"
@@ -414,7 +416,8 @@ internal static class QueryToolFormatterRows
                                 "一覧が null（ListQueries が一覧を返さない）"
                             )
                     );
-                }
+                },
+                QueryToolStatus.Success
             )
             .CultureInvariant();
     }
@@ -698,6 +701,10 @@ internal static class QueryToolFormatterRows
         private Func<QueryToolFormatter, string> RenderWith => render;
 
         /// <summary>状態を宣言していない行は、整形器へ渡した結果の状態を読む（呼び出しを記録する整形器で 1 回だけ流す）</summary>
+        /// <remarks>
+        /// 表の静的な初期化で入力の結果を作るので、結果を製品の共有コア（<see cref="QueryToolCore"/>）で作る行は状態を宣言する
+        /// （ここで製品のコードを流すと、変異テストで最初に表を触ったときの変異の下の値がプロセスの寿命のあいだ残る）。
+        /// </remarks>
         private QueryToolStatus StatusFromRender()
         {
             QueryToolStatus? seen = null;

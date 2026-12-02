@@ -1028,8 +1028,6 @@ internal static partial class FormatRuleRows
     /// </summary>
     private static IEnumerable<ScenarioRow<FormatRule>> CSharpPrimaryKeyOrderRules()
     {
-        var source = PrimaryKeyOrderSource();
-
         return
         [
             // 配列の書き方（型付き・コレクション式）のどれでも読める（暗黙型 new[] は形の行 csharp-reordered-primary-key が見る）
@@ -1042,12 +1040,13 @@ internal static partial class FormatRuleRows
                         $"csharp-rule-primary-key-order-array-form-{item.Slug}",
                         $"主キーの順序は配列の書き方に依らず読める（{item.Array}）"
                     )
-                    .Text(
-                        source.Replace(
-                            GeneratedPrimaryKeyOrderArray,
-                            item.Array,
-                            StringComparison.Ordinal
-                        )
+                    .Text(() =>
+                        PrimaryKeyOrderSource()
+                            .Replace(
+                                GeneratedPrimaryKeyOrderArray,
+                                item.Array,
+                                StringComparison.Ordinal
+                            )
                     )
                     .Expect(e =>
                     {
@@ -1071,12 +1070,13 @@ internal static partial class FormatRuleRows
                         $"csharp-rule-primary-key-order-mismatch-{item.Slug}",
                         $"主キー列と一致しない順序は採らずに警告し、宣言順へ戻す（{item.Array}）"
                     )
-                    .Text(
-                        source.Replace(
-                            GeneratedPrimaryKeyOrderArray,
-                            item.Array,
-                            StringComparison.Ordinal
-                        )
+                    .Text(() =>
+                        PrimaryKeyOrderSource()
+                            .Replace(
+                                GeneratedPrimaryKeyOrderArray,
+                                item.Array,
+                                StringComparison.Ordinal
+                            )
                     )
                     .Expect(e =>
                     {
@@ -1149,7 +1149,7 @@ internal static partial class FormatRuleRows
                     "csharp-rule-verbatim-unknown-to-target-dialect-prefers-token-with-warning",
                     "対象方言が解析できない verbatim はトークンへ倒して警告する"
                 )
-                .Text(
+                .Text(() =>
                     GeneratedSource(
                         FormatShapeRows.CSharpVerbatimDiagram("datetime"),
                         new CodeGenerationOptions
@@ -1431,7 +1431,7 @@ internal static partial class FormatRuleRows
             .ConstraintName;
     }
 
-    /// <summary>図から C# を生成したソース（表を組むときに生成する）</summary>
+    /// <summary>図から C# を生成したソース（行を流すときに呼ぶ）</summary>
     internal static string GeneratedSource(
         ErDiagram diagram,
         CodeGenerationOptions options,
