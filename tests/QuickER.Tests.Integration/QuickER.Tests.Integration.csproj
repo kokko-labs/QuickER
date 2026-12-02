@@ -103,6 +103,11 @@
     <Compile Include="..\QuickER.Tests\TestSupport\RuntimeTargets.cs" LinkBase="TestSupport" />
     <!-- 理由つきの既知の一覧の 2 方向の照合（名前の規則のガードが使う）。QuickER.Tests と同じ 1 ファイルを使う -->
     <Compile Include="..\QuickER.Tests\TestSupport\GuardKnownList.cs" LinkBase="TestSupport" />
+    <!-- テストの型の静的な初期化が走らせる製品のメソッドの探針（登録簿の初期化のガードが使う）。QuickER.Tests と同じ 1 ファイルを使う -->
+    <Compile
+      Include="..\QuickER.Tests\TestSupport\StaticInitializationProbe.cs"
+      LinkBase="TestSupport"
+    />
   </ItemGroup>
 
   <ItemGroup>

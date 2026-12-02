@@ -220,14 +220,18 @@ internal sealed record DdlSyncDiff(
 /// 方言を受けて入力を作る（<see cref="ErDiagram"/>・<see cref="DdlSyncItems"/>・<see cref="DdlSyncDiff"/>・<see cref="SyncPlan"/> のどれか。
 /// 方言は図の型の表記を表の中の対応から引くためだけに使う）
 /// </param>
-/// <param name="Expected">方言ごとの期待</param>
+/// <param name="Expected">方言ごとの、期待を組む関数（呼ぶたびに組み直す）</param>
 /// <param name="Treatment">扱いの表のマス（種類・機能・方言ごとの扱い。扱いの行だけ）</param>
+/// <remarks>
+/// 期待は行を流すときに組む。期待の組み立てが製品の関数（<see cref="ConstraintNames"/> など）で名前を求めることがあり、
+/// 表の静的な初期化で組むと、変異テストで最初に表を触ったときの変異の下の値（か型の初期化の失敗）がプロセスの寿命のあいだ残るため。
+/// </remarks>
 internal sealed record DialectDdlCase(
     string Path,
     string Element,
     string Facet,
     Func<string, object> Build,
-    IReadOnlyDictionary<string, IReadOnlyList<DdlExpectation>> Expected,
+    IReadOnlyDictionary<string, Func<IReadOnlyList<DdlExpectation>>> Expected,
     DdlTreatmentCell? Treatment
 );
 
@@ -313,7 +317,7 @@ internal sealed class DdlExpect
 /// <summary>DDL の表の行の組み立て（主題ごとの行のファイルが使う）</summary>
 internal sealed class DialectDdlRow
 {
-    private readonly Dictionary<string, List<DdlExpectation>> _expected = new(
+    private readonly Dictionary<string, List<Action<DdlExpect>>> _expected = new(
         StringComparer.Ordinal
     );
     private DdlTreatmentCell? _treatment;
@@ -405,19 +409,16 @@ internal sealed class DialectDdlRow
 
     /// <summary>方言の期待を足す</summary>
     /// <param name="dialect">方言（<see cref="DialectNames"/> の定数）</param>
-    /// <param name="expect">期待の組み立て</param>
+    /// <param name="expect">期待の組み立て（行を流すときに呼ぶ）</param>
     public DialectDdlRow Expect(string dialect, Action<DdlExpect> expect)
     {
-        var builder = new DdlExpect();
-        expect(builder);
-
         if (!_expected.TryGetValue(dialect, out var list))
         {
             list = [];
             _expected.Add(dialect, list);
         }
 
-        list.AddRange(builder.Items);
+        list.Add(expect);
         return this;
     }
 
@@ -469,10 +470,26 @@ internal sealed class DialectDdlRow
                 Build,
                 _expected.ToDictionary(
                     pair => pair.Key,
-                    pair => (IReadOnlyList<DdlExpectation>)pair.Value.ToList(),
+                    pair => BuildExpectations(pair.Value.ToList()),
                     StringComparer.Ordinal
                 ),
                 _treatment
             )
         );
+
+    /// <summary>足した組み立てを順に流して期待を組む関数（呼ぶたびに組み直し、結果を持たない）</summary>
+    private static Func<IReadOnlyList<DdlExpectation>> BuildExpectations(
+        IReadOnlyList<Action<DdlExpect>> expects
+    ) =>
+        () =>
+        {
+            var builder = new DdlExpect();
+
+            foreach (var expect in expects)
+            {
+                expect(builder);
+            }
+
+            return builder.Items;
+        };
 }

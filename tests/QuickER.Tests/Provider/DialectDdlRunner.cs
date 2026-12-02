@@ -76,7 +76,7 @@ internal static class DialectDdlRunner
         var problems = new List<string>();
         var outcome = Run(row, dialect);
 
-        foreach (var expectation in row.Expected[dialect])
+        foreach (var expectation in row.Expected[dialect]())
         {
             if (Match(expectation, outcome.Of(expectation.Output)) is { } problem)
             {

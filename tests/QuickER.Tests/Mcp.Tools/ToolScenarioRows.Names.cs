@@ -12,6 +12,29 @@ internal static partial class ToolScenarioRows
     /// <summary>128 文字の子テーブル名</summary>
     private static string LongChild => new('c', 128);
 
+    /// <summary>
+    /// 子・親の外部キーの既定名を SQL Server の上限で縮めた名前（<see cref="ConstraintNames.ForeignKey"/> が返す値。
+    /// 先頭の部分＋<c>_</c>＋縮める前の名前の SHA-256 の先頭 8 桁）
+    /// </summary>
+    /// <remarks>
+    /// この節の名前は製品の関数で求めずに値で書く。表の行は静的な初期化で組むので、そこで製品の関数を呼ぶと、変異テストで最初に表を
+    /// 触ったときの変異の下の値（か型の初期化の失敗）がプロセスの寿命のあいだ残るため（tests/QuickER.Tests/TestSupport/CLAUDE.md
+    /// 「変異テスト（Stryker.NET）」）。
+    /// </remarks>
+    private static string ShortenedForeignKey => "FK_" + new string('c', 116) + "_9ed24607";
+
+    /// <summary>子・親の外部キーの縮める前の既定名</summary>
+    private static string UnshortenedForeignKey => $"FK_{LongChild}_{LongParent}";
+
+    /// <summary>子の parent_id の一意制約の合成名を SQL Server の上限で縮めた名前（<see cref="UniqueConstraint.SynthesizeName"/> が返す値）</summary>
+    private static string ShortenedSynthesizedUnique => "UQ_" + new string('c', 116) + "_240bbb35";
+
+    /// <summary>子の parent_id の一意制約の縮める前の合成名</summary>
+    private static string UnshortenedSynthesizedUnique => $"UQ_{LongChild}_parent_id";
+
+    /// <summary>子の主キーの既定名を SQL Server の上限で縮めた名前（<see cref="ConstraintNames.PrimaryKey"/> が返す値）</summary>
+    private static string ShortenedPrimaryKey => "PK_" + new string('c', 116) + "_6c8a46e8";
+
     /// <summary>上限を超える名前（SQL Server は 128 の UTF-16 コード単位）</summary>
     private static string OverLimitName => new('a', 129);
 
@@ -74,17 +97,6 @@ internal static partial class ToolScenarioRows
     /// </summary>
     private static IEnumerable<ToolRow> NamesRows()
     {
-        var shortenedForeignKey = ConstraintNames.ForeignKey(
-            LongChild,
-            LongParent,
-            IdentifierLengthLimits.SqlServer
-        );
-        var unshortenedForeignKey = ConstraintNames.ForeignKey(
-            LongChild,
-            LongParent,
-            IdentifierLengthLimit.Unlimited
-        );
-
         // ---------------- 既定名を上限に収める ----------------
 
         yield return Row(
@@ -99,7 +111,7 @@ internal static partial class ToolScenarioRows
                 e =>
                     e.Ok()
                         .Schema.Single(
-                            $"rel {LongParent}->{LongChild} OneToMany name={shortenedForeignKey} *"
+                            $"rel {LongParent}->{LongChild} OneToMany name={ShortenedForeignKey} *"
                         )
                         .Check(
                             "保存した名前が上限に収まる",
@@ -123,17 +135,6 @@ internal static partial class ToolScenarioRows
                         )
             );
 
-        var synthesizedShortened = UniqueConstraint.SynthesizeName(
-            LongChild,
-            ["parent_id"],
-            IdentifierLengthLimits.SqlServer
-        );
-        var synthesizedUnshortened = UniqueConstraint.SynthesizeName(
-            LongChild,
-            ["parent_id"],
-            IdentifierLengthLimit.Unlimited
-        );
-
         yield return Row(
                 "long-default-name-summary-shows-shortened-synthesized-unique-name",
                 "get_diagram_summary: 一意制約の合成名は、図の対象 DBMS の上限に収めた名前（DDL と同じ）を見せる"
@@ -149,8 +150,8 @@ internal static partial class ToolScenarioRows
                 new { },
                 e =>
                     e.Ok()
-                        .Result.Contains(synthesizedShortened)
-                        .Result.Absent(synthesizedUnshortened)
+                        .Result.Contains(ShortenedSynthesizedUnique)
+                        .Result.Absent(UnshortenedSynthesizedUnique)
             );
 
         yield return WithUnnamedLongRelationship(
@@ -177,15 +178,10 @@ internal static partial class ToolScenarioRows
                     relationship_type = "OneToMany",
                     source_columns = new[] { "id" },
                     target_columns = new[] { "parent_id2" },
-                    constraint_name = shortenedForeignKey,
+                    constraint_name = ShortenedForeignKey,
                 },
-                e => e.Fails().Result.Contains(shortenedForeignKey).Schema.Kind("rel", "rel *")
+                e => e.Fails().Result.Contains(ShortenedForeignKey).Schema.Kind("rel", "rel *")
             );
-
-        var shortenedPrimaryKey = ConstraintNames.PrimaryKey(
-            LongChild,
-            IdentifierLengthLimits.SqlServer
-        );
 
         yield return Row(
                 "long-default-name-set-unique-constraint-name-equal-to-shortened-primary-key-name-is-rejected",
@@ -199,9 +195,9 @@ internal static partial class ToolScenarioRows
                 {
                     table_name = LongChild,
                     columns = new[] { "parent_id" },
-                    name = shortenedPrimaryKey,
+                    name = ShortenedPrimaryKey,
                 },
-                e => e.Fails().Result.Contains(shortenedPrimaryKey).Schema.Kind("uq")
+                e => e.Fails().Result.Contains(ShortenedPrimaryKey).Schema.Kind("uq")
             );
 
         yield return WithUnnamedLongRelationship(
@@ -214,7 +210,7 @@ internal static partial class ToolScenarioRows
                 "get_diagram_summary",
                 new { },
                 e =>
-                    e.Ok().Result.Contains(shortenedForeignKey).Result.Absent(unshortenedForeignKey)
+                    e.Ok().Result.Contains(ShortenedForeignKey).Result.Absent(UnshortenedForeignKey)
             )
             .Call(
                 "remove_relationship",
@@ -222,7 +218,7 @@ internal static partial class ToolScenarioRows
                 {
                     source_table = LongParent,
                     target_table = LongChild,
-                    constraint_name = shortenedForeignKey,
+                    constraint_name = ShortenedForeignKey,
                 },
                 e => e.Ok().Schema.Kind("rel")
             );
@@ -238,8 +234,8 @@ internal static partial class ToolScenarioRows
                 LongRelationshipArgs("parent_id"),
                 e =>
                     e.Fails()
-                        .Result.Contains(shortenedForeignKey)
-                        .Result.Absent(unshortenedForeignKey)
+                        .Result.Contains(ShortenedForeignKey)
+                        .Result.Absent(UnshortenedForeignKey)
             );
 
         // ---------------- 名前の上限を超える名前への注意文 ----------------
@@ -406,8 +402,10 @@ internal static partial class ToolScenarioRows
 
         // ---------------- 名前の無いリレーションの DDL 上の名前 ----------------
 
-        // 同じ向きの 2 本は、先の 1 本が既定名を取り、後の 1 本は子の列名を足した名前になる（DDL・同期と同じ正本から求める）
-        var (nameByCustomerId, nameByShipTo) = DdlNamesOfTwoUnnamedRelationships();
+        // 同じ向きの 2 本は、先の 1 本が既定名を取り、後の 1 本は子の列名を足した名前になる（ConstraintNames.ResolveForeignKeyNames が
+        // 付ける名前＝DDL・同期と同じ。値で書く理由は ShortenedForeignKey の remarks）
+        const string nameByCustomerId = "FK_Order_Customer";
+        const string nameByShipTo = "FK_Order_Customer_ShipToCustomerId";
 
         yield return TwoUnnamedRelationships(
                 Row(
@@ -472,49 +470,5 @@ internal static partial class ToolScenarioRows
         }
 
         return row.Seed("リレーションの制約名を消す", session => session.ClearConstraintNames());
-    }
-
-    /// <summary>
-    /// <see cref="TwoUnnamedRelationships"/> の図（SQL Server）の 2 本について、DDL が付ける名前
-    /// （<see cref="ConstraintNames.ResolveForeignKeyNames"/>）を求める。両ホストの Guid に依らないよう、同じ形の図を作って引く
-    /// </summary>
-    private static (
-        string ByCustomerId,
-        string ByShipToCustomerId
-    ) DdlNamesOfTwoUnnamedRelationships()
-    {
-        var customerId = new Column { Name = "CustomerId", IsPrimaryKey = true };
-        var customer = new Entity { TableName = "Customer", Columns = [customerId] };
-        var orderCustomerId = new Column { Name = "CustomerId" };
-        var shipTo = new Column { Name = "ShipToCustomerId" };
-        var order = new Entity
-        {
-            TableName = "Order",
-            Columns =
-            [
-                new Column { Name = "OrderId", IsPrimaryKey = true },
-                orderCustomerId,
-                shipTo,
-            ],
-        };
-        var byCustomerId = new Relationship
-        {
-            SourceEntityId = customer.Id,
-            TargetEntityId = order.Id,
-            ColumnPairs = [new RelationshipColumnPair(customerId.Id, orderCustomerId.Id)],
-        };
-        var byShipTo = new Relationship
-        {
-            SourceEntityId = customer.Id,
-            TargetEntityId = order.Id,
-            ColumnPairs = [new RelationshipColumnPair(customerId.Id, shipTo.Id)],
-        };
-        var names = ConstraintNames.ResolveForeignKeyNames(
-            [customer, order],
-            [byCustomerId, byShipTo],
-            IdentifierLengthLimits.SqlServer
-        );
-
-        return (names[byCustomerId], names[byShipTo]);
     }
 }

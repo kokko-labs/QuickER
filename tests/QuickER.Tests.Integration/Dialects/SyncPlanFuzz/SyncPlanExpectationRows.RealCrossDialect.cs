@@ -2206,15 +2206,22 @@ internal static partial class SyncPlanExpectationRows
                             var limit = SyncPlanExpectationCapabilities
                                 .Get(dialect)
                                 .IdentifierLengthLimit;
-                            var diagram = LongNameDiagrams.Build(limit, dialect);
-                            var child = diagram.Entities[1].TableName;
-                            var names = ConstraintNames
-                                .ResolveForeignKeyNames(
-                                    diagram.Entities,
-                                    diagram.Relationships,
-                                    limit
-                                )
-                                .Values.ToList();
+                            var child = LongNameDiagrams
+                                .Build(limit, dialect)
+                                .Entities[1]
+                                .TableName;
+                            // 2 本の外部キーに ConstraintNames.ResolveForeignKeyNames が付ける、上限で縮めた名前
+                            // （先頭の部分＋_＋縮める前の名前の SHA-256 の先頭 8 桁）。期待は表の静的な初期化で組むので、製品の関数で
+                            // 求めずに値で書く（tests/QuickER.Tests/TestSupport/CLAUDE.md「変異テスト（Stryker.NET）」）
+                            var hashes = dialect switch
+                            {
+                                DialectNames.PostgreSql => new[] { "a50f5696", "0ff8a460" },
+                                DialectNames.MySql => ["56c2865a", "ac0236a0"],
+                                _ => ["9ed24607", "625147be"],
+                            };
+                            var names = hashes
+                                .Select(hash => $"FK_{child[..(limit.Max - 12)]}_{hash}")
+                                .ToList();
                             e.For(
                                 dialect,
                                 x =>
@@ -2244,18 +2251,12 @@ internal static partial class SyncPlanExpectationRows
                     r.LiveSql(RealCrossDialectScenarios.TruncatedPostgreSqlLongNameSql)
                         .Expect(e =>
                         {
-                            var limit = SyncPlanExpectationCapabilities
-                                .Get(DialectNames.PostgreSql)
-                                .IdentifierLengthLimit;
                             var (parent, child) = RealCrossDialectScenarios.TruncatedNameTables;
-                            var truncated = PostgreSqlIdentifierTruncation.Truncate(
-                                ConstraintNames.ForeignKey(
-                                    child,
-                                    parent,
-                                    IdentifierLengthLimit.Unlimited
-                                )
-                            );
-                            var shortened = ConstraintNames.ForeignKey(child, parent, limit);
+                            // 縮める前の既定名 FK_{子}_{親}（84 文字）を PostgreSQL が 63 バイトで切り詰めた名前と、
+                            // ConstraintNames が PostgreSQL の上限で縮めた名前。期待は表の静的な初期化で組むので、製品の関数で求めずに
+                            // 値で書く（tests/QuickER.Tests/TestSupport/CLAUDE.md「変異テスト（Stryker.NET）」）
+                            var truncated = $"FK_{child}_{parent[..19]}";
+                            var shortened = $"FK_{child}_{parent[..10]}_1f0cdc7a";
                             e.Before.Count("fk *", 1);
                             e.Before.Single($"fk {child} {truncated} *");
                             e.Before.Absent($"fk * {shortened} *");

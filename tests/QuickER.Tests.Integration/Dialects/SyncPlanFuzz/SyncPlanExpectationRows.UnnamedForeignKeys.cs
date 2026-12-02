@@ -390,41 +390,28 @@ internal static partial class SyncPlanExpectationRows
                 )
                 .Expect(e =>
                     e.Diff.Unordered(
-                        TruncatedNameRecreatedLines(
-                            LongNameDiagrams.BuildSingleForeignKey(
-                                LimitOf(DialectNames.PostgreSql).Max,
-                                DialectNames.PostgreSql
-                            ),
-                            "parent_id"
-                        )
+                        $"AddForeignKey {Pg63Child}.parent_id fk={Pg63ShortenedForeignKey} sel=1 * pairs=(id>parent_id) *",
+                        $"DropForeignKey {Pg63Child} fk={Pg63TruncatedForeignKey} sel=0 * pairs=(id>parent_id) *"
                     )
                 ),
         ];
 
-    /// <summary>
-    /// PostgreSQL が切り詰めた名前の外部キーの live と名前の無い図の差分の行：外部キーごとに、縮めた名前での追加（選ぶ）と切り詰めた
-    /// 名前の削除（選ばない）（<paramref name="childColumns"/> は図の外部キーの並びの子の列）
-    /// </summary>
-    private static string[] TruncatedNameRecreatedLines(
-        ErDiagram diagram,
-        params string[] childColumns
-    )
-    {
-        var limit = LimitOf(DialectNames.PostgreSql);
-        var child = diagram.Entities[1].TableName;
+    /// <summary>親・子とも PostgreSQL の上限ちょうど（63 文字）の 1 本の外部キーの図（<see cref="LongNameDiagrams.BuildSingleForeignKey"/>）の子</summary>
+    private static string Pg63Child => new('c', 63);
 
-        return
-        [
-            .. diagram.Relationships.Select(
-                (rel, i) =>
-                    $"AddForeignKey {child}.{childColumns[i]} fk={ForeignKeyNameOf(diagram, rel, limit)} sel=1 * pairs=(id>{childColumns[i]}) *"
-            ),
-            .. diagram.Relationships.Select(
-                (rel, i) =>
-                    $"DropForeignKey {child} fk={PostgreSqlTruncatedNameOf(diagram, rel)} sel=0 * pairs=(id>{childColumns[i]}) *"
-            ),
-        ];
-    }
+    /// <summary>
+    /// その図の外部キーの既定名を PostgreSQL の上限で縮めた名前（<see cref="ConstraintNames.ResolveForeignKeyNames"/> が付ける名前）
+    /// </summary>
+    /// <remarks>
+    /// 期待は表の静的な初期化で組むので、製品の関数で求めずに値で書く（そこで製品の関数を呼ぶと、変異テストで最初に表を触ったときの
+    /// 変異の下の値がプロセスの寿命のあいだ残る。tests/QuickER.Tests/TestSupport/CLAUDE.md「変異テスト（Stryker.NET）」）。
+    /// </remarks>
+    private static string Pg63ShortenedForeignKey => "FK_" + new string('c', 51) + "_a50f5696";
+
+    /// <summary>
+    /// その図の外部キーの縮める前の既定名を PostgreSQL が 63 バイトで切り詰めた名前（<see cref="PostgreSqlTruncatedNameOf"/> の値）
+    /// </summary>
+    private static string Pg63TruncatedForeignKey => "FK_" + new string('c', 60);
 
     /// <summary>
     /// customers(id) と、customers を 2 回参照する orders(id, bill_customer_id, ship_customer_id) の図を足す（外部キーの名前は指定した

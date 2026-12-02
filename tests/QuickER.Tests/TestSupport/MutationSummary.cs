@@ -53,7 +53,10 @@ internal sealed record SafeModeRemoval(string File, string Method, int Mutants);
 /// <param name="CoverageCaptureTimeouts">カバレッジの取得で時間切れになったテスト（名前・序数の順。前の版の要約では null）</param>
 /// <param name="RelayAckTimeouts">カバレッジの受け渡しを待ちきれず Dubious にしたテストの数（時間切れに続く連鎖）</param>
 /// <param name="RunEnvironment">起動スクリプトが書いた実行の環境（記録が無ければ null）</param>
-/// <remarks>後ろの 5 つは既定値を持つ（前の版の summary.json を「前回」として読み戻せる）</remarks>
+/// <param name="TestTypeInitializerFailures">
+/// テストサーバーのログに出たテストの型の初期化の失敗（「型（N 回）」・型の序数の順。前の版の要約では null）
+/// </param>
+/// <remarks>後ろの 6 つは既定値を持つ（前の版の summary.json を「前回」として読み戻せる）</remarks>
 internal sealed record MutationSummary(
     string Target,
     IReadOnlyList<MutationUnitCounts> Units,
@@ -64,7 +67,8 @@ internal sealed record MutationSummary(
     int StaticTimeouts = 0,
     IReadOnlyList<string>? CoverageCaptureTimeouts = null,
     int RelayAckTimeouts = 0,
-    MutationRunEnvironment? RunEnvironment = null
+    MutationRunEnvironment? RunEnvironment = null,
+    IReadOnlyList<string>? TestTypeInitializerFailures = null
 )
 {
     /// <summary>全単位の合計（単位の名前は「合計」）</summary>
@@ -184,6 +188,18 @@ internal static class MutationSummaries
         RegexOptions.CultureInvariant
     );
 
+    /// <summary>
+    /// テストの型の初期化の失敗（テストサーバーの RPC のログ。JSON の中の引用符は <c>\u0027</c> で書かれる）
+    /// </summary>
+    /// <remarks>
+    /// テストの表の静的な初期化が変異の下で投げると、型の初期化の失敗がそのテストサーバーのプロセスの寿命のあいだ残り、後の変異で
+    /// その型を触るテストが変異と関係なく落ちて偽の Killed になる（tests/QuickER.Tests/TestSupport/CLAUDE.md「変異テスト（Stryker.NET）」）。
+    /// </remarks>
+    private static readonly Regex TestTypeInitializerLine = new(
+        @"type initializer for (?:\\u0027|')(?<type>QuickER\.Tests[A-Za-z0-9_.+`]*)(?:\\u0027|')",
+        RegexOptions.CultureInvariant
+    );
+
     /// <summary>要約を作る</summary>
     /// <param name="target">範囲の名前</param>
     /// <param name="reportJson">mutation-report.json の本文</param>
@@ -196,6 +212,7 @@ internal static class MutationSummaries
     /// 範囲で印を付けるので、範囲の外のファイルにも CompileError・除外の Ignored が残る。範囲の外のファイルは数えない
     /// </param>
     /// <param name="runEnvironmentJson">起動スクリプトが書いた run-environment.json の本文（無ければ null）</param>
+    /// <param name="testServerLog">テストサーバーのログ（logs/test-servers の型の初期化の失敗を含む行。無ければ空）</param>
     public static MutationSummary Summarize(
         string target,
         string reportJson,
@@ -204,7 +221,8 @@ internal static class MutationSummaries
         Func<string, string?> unitOf,
         Func<string, string?> readSource,
         Func<string, bool> inScope,
-        string? runEnvironmentJson = null
+        string? runEnvironmentJson = null,
+        string testServerLog = ""
     )
     {
         using var report = JsonDocument.Parse(reportJson);
@@ -358,7 +376,19 @@ internal static class MutationSummaries
                 .Select(match => match.Groups["id"].Value)
                 .Distinct(StringComparer.Ordinal)
                 .Count(),
-            MutationRunEnvironment.Parse(runEnvironmentJson)
+            MutationRunEnvironment.Parse(runEnvironmentJson),
+            [
+                .. TestTypeInitializerLine
+                    .Matches(testServerLog)
+                    .GroupBy(match => match.Groups["type"].Value, StringComparer.Ordinal)
+                    .OrderBy(group => group.Key, StringComparer.Ordinal)
+                    .Select(group =>
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"{group.Key}（{group.Count()} 回）"
+                        )
+                    ),
+            ]
         );
     }
 
@@ -555,6 +585,17 @@ internal static class MutationSummaries
         builder.Append(
             CultureInfo.InvariantCulture,
             $"- カバレッジの取得の時間切れ {captureTimeouts.Count} 件（続いて受け渡しを待ちきれなかったテスト {current.RelayAckTimeouts} 件）{captureNames}\n"
+        );
+
+        var typeInitializerFailures = current.TestTypeInitializerFailures ?? [];
+        var typeInitializerNames =
+            typeInitializerFailures.Count > 0
+                ? "：" + string.Join("・", typeInitializerFailures)
+                : "";
+
+        builder.Append(
+            CultureInfo.InvariantCulture,
+            $"- テストの型の初期化の失敗 {typeInitializerFailures.Count} 種類（0 が正常。テストの表の静的な初期化が変異の下で投げ、同じテストサーバーの後の変異を偽の Killed にする）{typeInitializerNames}\n"
         );
 
         if (current.StaticMutants > 0)

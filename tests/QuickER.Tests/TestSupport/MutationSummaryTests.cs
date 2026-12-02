@@ -13,7 +13,7 @@ namespace QuickER.Tests.TestSupport;
 /// </remarks>
 public sealed class MutationSummaryTests
 {
-    /// <summary>要約に渡す結果の場所（Stryker の -O のフォルダ。reports/mutation-report.json と logs/*.txt を読む）</summary>
+    /// <summary>要約に渡す結果の場所（Stryker の -O のフォルダ。reports/mutation-report.json・logs/*.txt・logs/test-servers/*.log を読む）</summary>
     internal const string ReportDirectoryVariable = "QUICKER_MUTATION_REPORT_DIR";
 
     /// <summary>範囲の名前（stryker の設定のファイル名から拡張子を除いたもの）</summary>
@@ -43,6 +43,9 @@ public sealed class MutationSummaryTests
 
         /// <summary>起動スクリプトが書いた run-environment.json の本文（既定は無し）</summary>
         public string? RunEnvironment { get; init; }
+
+        /// <summary>テストサーバーのログ（logs/test-servers の型の初期化の失敗を含む行。既定は空）</summary>
+        public string TestServerLog { get; init; } = "";
     }
 
     private static readonly IReadOnlyDictionary<string, string> NoSources = new Dictionary<
@@ -529,12 +532,48 @@ public sealed class MutationSummaryTests
                                 .And.Contain(
                                     "- カバレッジの取得の時間切れ 0 件（続いて受け渡しを待ちきれなかったテスト 0 件）\n"
                                 )
+                                .And.Contain("- テストの型の初期化の失敗 0 種類（0 が正常。")
                                 .And.NotContain("static の変異")
                                 .And.NotContain("種の数を明示した");
                         }
                     )
                     {
                         RunEnvironment = "{ not json",
+                    }
+                ),
+                new(
+                    "mutation-summary-test-type-initializer-failures",
+                    null,
+                    "テストサーバーのログのテストの型の初期化の失敗を、型ごとの回数にして型の序数の順に書く（JSON の中の \\u0027 の引用符と素の引用符の両方を読み、テストでない型は数えない）",
+                    new(
+                        Report(($"{Root}/{Model}/ConstraintNames.cs", [M("Killed")])),
+                        "",
+                        NoSources,
+                        null,
+                        (summary, markdown) =>
+                        {
+                            summary
+                                .TestTypeInitializerFailures.Should()
+                                .Equal(
+                                    "QuickER.Tests.Provider.DialectDdlRows（1 回）",
+                                    "QuickER.Tests.TestSupport.EngineRegistry（2 回）"
+                                );
+                            markdown
+                                .Should()
+                                .Contain(
+                                    "- テストの型の初期化の失敗 2 種類（0 が正常。テストの表の静的な初期化が変異の下で投げ、同じテストサーバーの後の変異を偽の Killed にする）"
+                                        + "：QuickER.Tests.Provider.DialectDdlRows（1 回）・QuickER.Tests.TestSupport.EngineRegistry（2 回）\n"
+                                );
+                        }
+                    )
+                    {
+                        TestServerLog = string.Join(
+                            "\n",
+                            """{"error.message":"The type initializer for \u0027QuickER.Tests.TestSupport.EngineRegistry\u0027 threw an exception."}""",
+                            """{"error.message":"The type initializer for \u0027QuickER.Tests.TestSupport.EngineRegistry\u0027 threw an exception."}""",
+                            "System.TypeInitializationException: The type initializer for 'QuickER.Tests.Provider.DialectDdlRows' threw an exception.",
+                            """{"error.message":"The type initializer for \u0027QuickER.Model.SchemaNames\u0027 threw an exception."}"""
+                        ),
                     }
                 ),
             ]
@@ -556,7 +595,8 @@ public sealed class MutationSummaryTests
             Map.UnitOf,
             path => input.Sources.TryGetValue(path, out var source) ? source : null,
             input.Scope,
-            input.RunEnvironment
+            input.RunEnvironment,
+            input.TestServerLog
         );
         var markdown = MutationSummaries.Render(
             summary,
@@ -607,6 +647,18 @@ public sealed class MutationSummaryTests
                     .Select(File.ReadAllText)
             )
             : "";
+        // テストサーバーの RPC のログは 1 本数十 MB になるので、型の初期化の失敗を含む行だけを読む
+        var testServerLogDirectory = Path.Combine(logDirectory, "test-servers");
+        var testServerLog = Directory.Exists(testServerLogDirectory)
+            ? string.Join(
+                "\n",
+                Directory
+                    .EnumerateFiles(testServerLogDirectory, "*.log")
+                    .Order(StringComparer.Ordinal)
+                    .SelectMany(File.ReadLines)
+                    .Where(line => line.Contains("type initializer for", StringComparison.Ordinal))
+            )
+            : "";
         var runEnvironmentPath = Path.Combine(reportDirectory, "run-environment.json");
         var root = WorkflowGuardRoot();
         var map = ImpactMapSources.Build(root);
@@ -622,7 +674,8 @@ public sealed class MutationSummaryTests
                 return File.Exists(full) ? File.ReadAllText(full) : null;
             },
             StrykerMutateScope.FromConfigFile(Path.Combine(root, "stryker", target + ".json")),
-            File.Exists(runEnvironmentPath) ? File.ReadAllText(runEnvironmentPath) : null
+            File.Exists(runEnvironmentPath) ? File.ReadAllText(runEnvironmentPath) : null,
+            testServerLog
         );
 
         Directory.CreateDirectory(summaryDirectory!);

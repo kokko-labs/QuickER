@@ -1447,11 +1447,9 @@ internal static partial class CodegenCases
             return new ErDiagram { TargetDbms = DialectNames.PostgreSql, Entities = { entity } };
         }
 
-        var shortened = UniqueConstraint.SynthesizeName(
-            longTable,
-            ["code"],
-            IdentifierLengthLimits.PostgreSql
-        );
+        // PostgreSQL の上限（63 バイト）で縮めた合成名（UniqueConstraint.SynthesizeName が返す値）。表の静的な初期化で製品の関数を
+        // 呼ばないよう値で書く（tests/QuickER.Tests/TestSupport/CLAUDE.md「変異テスト（Stryker.NET）」）
+        var shortened = "UQ_" + new string('t', 51) + "_63fe1044";
 
         return
         [
