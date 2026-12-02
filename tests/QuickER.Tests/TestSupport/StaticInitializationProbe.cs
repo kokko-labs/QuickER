@@ -139,18 +139,31 @@ public static class StaticInitializationProbe
     }
 
     /// <summary>
-    /// 変異させる範囲のアセンブリが Stryker の計装（注入した <c>Stryker…</c> の名前空間の型）を持てば、ガードを飛ばす理由（持たなければ null）
+    /// 探針を使えないときにガードを飛ばす理由（変異させる範囲のアセンブリが Stryker の計装を持つか、最適化つきで作られている。
+    /// どちらでもなければ null）
     /// </summary>
     /// <remarks>
-    /// Stryker の下では、子のプロセスが計装したアセンブリと Stryker の環境（流す変異の番号の受け渡し・カバレッジの受け渡し）を
-    /// 受け継ぐので、カバレッジの記録を乱すおそれがあり、計装したアセンブリが最適化つきなら探針が断って初回のテストの実行ごと止まる。
-    /// ガードが見るのはテストの表の作りで、変異に依らないので、普段の CI でだけ流す。
+    /// <para>
+    /// Stryker の計装（注入した <c>Stryker…</c> の名前空間の型）：子のプロセスが計装したアセンブリと Stryker の環境（流す変異の番号の
+    /// 受け渡し・カバレッジの受け渡し）を受け継ぐので、カバレッジの記録を乱すおそれがあり、計装したアセンブリが最適化つきなら探針が
+    /// 断って初回のテストの実行ごと止まる。
+    /// </para>
+    /// <para>
+    /// 最適化つき（Release＝release.yml のビルド）：インライン化されたメソッドは JIT されないので、探針は見落とす。子のプロセスを
+    /// 起動する前に親で判定して飛ばす。子の中の判定（<see cref="RequireUnoptimized"/>）は、読み直した製品の QuickER.* を全部見る
+    /// 広い守りとして残す（ここは変異させる範囲のアセンブリだけを見る）。
+    /// </para>
+    /// <para>
+    /// ガードが見るのはテストの表の作りで、変異と構成に依らないので、普段の CI（Debug）でだけ流す。普段の CI が構成を指定しない
+    /// ことは <c>WorkflowGuardTests</c> が固定する。
+    /// </para>
     /// </remarks>
-    public static string? SkipReasonUnderMutation()
+    public static string? SkipReason()
     {
         foreach (var name in MutatedAssemblies)
         {
-            var instrumented = LoadableTypes(Assembly.Load(name))
+            var assembly = Assembly.Load(name);
+            var instrumented = LoadableTypes(assembly)
                 .Any(type =>
                     type.Namespace?.StartsWith("Stryker", StringComparison.Ordinal) == true
                     || type.Name == "MutantControl"
@@ -160,10 +173,19 @@ public static class StaticInitializationProbe
             {
                 return $"{name} が変異テストの計装を持つ（ガードは普段の CI でだけ流す）";
             }
+
+            if (IsOptimized(assembly))
+            {
+                return $"{name} が最適化つき（Release）で作られている（探針は最適化なしのビルドでだけ使える。ガードは普段の CI でだけ流す）";
+            }
         }
 
         return null;
     }
+
+    /// <summary>アセンブリが JIT の最適化つきで作られているか（<see cref="DebuggableAttribute.IsJITOptimizerDisabled"/> が真でない）</summary>
+    private static bool IsOptimized(Assembly assembly) =>
+        assembly.GetCustomAttribute<DebuggableAttribute>() is not { IsJITOptimizerDisabled: true };
 
     /// <summary>子のプロセスへ結果を書く先を渡す環境変数</summary>
     public const string OutputVariable = "QUICKER_STATIC_INIT_PROBE_OUTPUT";
@@ -416,10 +438,7 @@ public static class StaticInitializationProbe
     private static void RequireUnoptimized(IEnumerable<Assembly> products)
     {
         var optimized = products
-            .Where(product =>
-                product.GetCustomAttribute<DebuggableAttribute>()
-                    is not { IsJITOptimizerDisabled: true }
-            )
+            .Where(IsOptimized)
             .Select(product => product.GetName().Name)
             .ToList();
 

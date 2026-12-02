@@ -35,7 +35,8 @@ env:
 jobs:
   release:
     runs-on: windows-latest
-    timeout-minutes: 30
+    # テストの段だけで 26 分前後かかる（ビルド・publish・vpk pack を足すと 30 分に収まらない）
+    timeout-minutes: 45
     steps:
       - name: リポジトリを取得
         # アクションは commit SHA で固定する（理由は ci.yml の同名ステップのコメントを参照）
@@ -52,7 +53,8 @@ jobs:
 
       - name: テスト
         # テストの一時ファイルをランナーの一時領域（D: ドライブ）へ置く（理由は ci.yml の同名ステップのコメントを参照。
-        # 既定の C: のままだと全件がジョブの上限 30 分に収まらない）
+        # 既定の C: のままだと全件がさらに遅くなる）。Release のビルドなので、静的な初期化のガードは飛ばす
+        # （探針は最適化なしのビルドでだけ使える。ガードは ci.yml の Debug のビルドで流れる）
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}

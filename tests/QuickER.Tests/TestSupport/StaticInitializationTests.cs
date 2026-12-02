@@ -54,7 +54,7 @@ public sealed class StaticInitializationTests
     )]
     public void StaticInitializers_RunNoMutatedBehaviorBeyondKnown()
     {
-        SkipUnderMutation();
+        SkipUnlessProbeUsable();
 
         StaticInitializationProbe.AssertMatchesKnown(
             [
@@ -79,7 +79,7 @@ public sealed class StaticInitializationTests
     [InlineData(nameof(ConstructionWitness), "")]
     public void Probe_FindsBehaviorAndSkipsConstruction(string witness, string expected)
     {
-        SkipUnderMutation();
+        SkipUnlessProbeUsable();
 
         var witnessName = $"{typeof(StaticInitializationTests).FullName}+{witness}";
 
@@ -93,10 +93,10 @@ public sealed class StaticInitializationTests
             .Be(expected);
     }
 
-    /// <summary>変異テストの計装の下ではテストを飛ばす（理由は <see cref="StaticInitializationProbe.SkipReasonUnderMutation"/>）</summary>
-    private static void SkipUnderMutation()
+    /// <summary>探針を使えないとき（変異テストの計装・最適化つきのビルド）はテストを飛ばす（理由は <see cref="StaticInitializationProbe.SkipReason"/>）</summary>
+    private static void SkipUnlessProbeUsable()
     {
-        var reason = StaticInitializationProbe.SkipReasonUnderMutation();
+        var reason = StaticInitializationProbe.SkipReason();
 
         Assert.SkipWhen(reason is not null, reason ?? "");
     }
