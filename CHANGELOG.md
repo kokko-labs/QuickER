@@ -26,6 +26,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **The duplicate check inside an edit model collection can compare values your way** — Set `EditModelUniquenessValidator.ValueComparer`, or override `GetUniquenessValueComparer` per constraint and column; `EditModelUniquenessValueComparer.ForStrings` compares text, value objects included, with a string comparer. The default stays ordinal
 - **Named queries can load navigations together with their rows** — Pick parent references and child collections for a `list` or `single` DSL query in the query definition dialog or with `includes` of `set_query`; the generated method includes them on every repository, and over remote services the response carries the loaded parents, described in OpenAPI. A merge import keeps the ids of relationships it finds again, so the choice survives a re-import
 - **`RemoteJson.WithParentReferences` carries parent references for endpoints of your own** — Pass it to `RemoteServerEngine.ExecuteAsync` on the server and to `InvokeAsync` / `InvokeNullableAsync` in a client. Only the parents that were loaded are written
+- **Edit models expose `IsEditing`** — It is read-only, is true from `BeginEdit` until `EndEdit`, `CancelEdit`, or a load or acceptance that ends the row edit, and raises `PropertyChanged` when it changes
 
 ### Fixed
 
@@ -33,6 +34,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **The QuickER Repository on SQL Server no longer fails when a `Query()` orders by the same key twice** — `OrderBy` adds after the earlier orderings as LINQ's `ThenBy` does on every repository, and the repeated key is left out of the SQL
 - **The QuickER Repository translates `Equals` with a column or a date part as the argument as `==`** — `x.Day.Equals(x.At.Value.Date)` no longer throws, and `Equals` between two columns now matches the rows where both are `NULL`, as `==` does
+- **An edit model's `AcceptChanges()` ends a row edit in progress** — A `CancelEdit` that arrives afterwards no longer rolls the values and the row state back to the start of the edit, as after a load or `AcceptSaved`
 
 #### DB sync & DDL
 

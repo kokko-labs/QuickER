@@ -100,6 +100,7 @@ public abstract class QuickER.Runtime.EditModelBaseCore : System.ComponentModel.
     public bool HasErrors { get; }
     public bool HasGraphChanges(bool includeChildren = true)
     public bool IsAdded { get; }
+    public bool IsEditing { get; }
     public bool IsFirstInParent { get; }
     public bool IsLastInParent { get; }
     public bool IsRemoved { get; }

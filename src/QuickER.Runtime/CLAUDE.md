@@ -8,7 +8,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 
 - 「ランタイムの CLAUDE.md 一覧」：7 パッケージの CLAUDE.md の置き場
 - 「生成コードの汎用性」「BulkInsert の契約」：生成コード全体の前提と一括挿入の共通契約
-- 「EditModel のロード意味論と検証経路」：確定値が正本・2 ストアのエラー・列テーブル
+- 「EditModel のロード意味論と検証経路」：確定値が正本・2 ストアのエラー・列テーブル・行の編集の打ち切り
 - 「rowversion による楽観排他」：ConcurrencyMode と版の扱いの骨格
 - 「Save フック」「グラフ取得（IncludeGraph）」：フックの発火規則と Include ツリー
 - 「拡張シム層」：`*Core` と拡張面の 2 層・値オブジェクトの鎖・文字列一致の翻訳判定
@@ -65,6 +65,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
   - 復元の順は restore → `ExecuteRevert` → `ClearDuplicateErrors(DuplicateErrorSource.Database)` → `OnCancelEditCore` → RowState。
   - バインディング文字列を戻してセッターに再パースさせると、無損失ロードで保たれた秒未満・Kind を落とす。RowState は Unchanged のままなので、劣化値が黙って保存され得る。
   - 復元はロード（`ExecuteLoad`）の中で走るため、確定値セッターの `!IsLoading` ブロックが動かない。`Database` 枠のクリアを呼ばないと、DB 照合の重複エラーがキャンセル後も残り `Validate()` が永続的に false になる。
+  - 写しを古くする入口（読み込み・書いた行の `AcceptSaved`・`AcceptChanges`）は行の編集を打ち切る（このファイルの「行の編集の打ち切り」）。
 
 ### カスケード子と削除行
 
@@ -138,6 +139,20 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
   - 親は自分の読み込みの前に表へ登録する（親から子へ戻るグラフをそこで止める）。
   - 親の EditModel は表示用で、子の `ApplyToEntity` は実体の親参照に触らない（親の編集は親の Repository でだけ保存する）。子の `HasChanges` に親の編集は数えない。
 - ガード：`table:EditModelScenarios` の em-parent の行（`parent-shared-within-one-load`・`parent-shared-by-key-across-instances`・`parent-not-loaded-is-null`・`parent-separate-loads-are-not-shared`・`parent-nested-load-shares-each-level`・`parent-shared-with-explicit-context`・`parent-exception-leaves-nothing`・`parent-child-save-does-not-write-parent`）・`CodegenCaseTests` の行 `code-navigation-entity-editmodel-mapper-graph`（`CompleteLoad` の署名と、子の一覧・親へ context を渡す呼び出し）。mutation 実証済み（表を引かない・表を呼び出しをまたいで静的に共有する、の各回で赤）。
+
+### 行の編集の打ち切り
+
+- 行の編集（`IEditableObject`）の印は `EditModelBaseCore` の `_editing` で、読み取り専用の `IsEditing` で公開する。印を書くのは `BeginEdit`・`EndEdit`・`CancelEdit` と内部の `AbandonRowEdit()` だけ（setter は持たない）。
+  - 変わったときだけ `PropertyChanged`（`IsEditing`）を上げる。3 つのメソッドは、印をコアの前に書き（フックの中からの `BeginEdit` を空振りにする再入のガード）、通知はコアの後の `finally` で上げる。`BeginEdit` の通知を写しの前に上げると通知で変えた値が写しに入って `CancelEdit` で戻らず、`CancelEdit` の通知を復元の前に上げると、受け手は印が下りたのに編集中の値を見る。`finally` なので、フックが投げても印と通知が食い違わない。
+  - `AbandonRowEdit()` は編集中のときだけ印を下ろして通知する（読み込み・受け入れのたびに通知を出さない）。
+- 写し（確定値と RowState）を古くする入口は、値を戻さずに行の編集を打ち切る：Mapper の読み込み（`ApplyToEditModel` の先頭の明示の `AbandonRowEdit()`）・書いた行の `AcceptSaved`（読み戻し `ReadBackSaved` の先頭）・`AcceptChanges`（先頭）。子を受け入れる `AcceptChanges` は、単一の子（`ChildLink.ForSingle`）とコレクション（`EditModelCollection.AcceptChanges`）が子の `AcceptChanges` を呼ぶので、子は自分で打ち切る。打ち切らないと、後から届く `CancelEdit` が読み込んだ値・受け入れた状態を古い写しへ戻す（`AcceptChanges` の後の `CancelEdit` が受け入れを取り消していた）。
+- 打ち切らない入口と理由：
+  - `ExecuteLoad`・`BeginLoad`：`CancelEditCore` 自身が `BeginLoad` の中で写しを戻すので、ここで打ち切ると取り消しが壊れる。Mapper の読み込みは自分で先に打ち切る。
+  - `MarkUnchanged` の直呼び・`MarkAdded`・`MarkRemoved`・`MarkUpdated`・`RowState` の setter：状態の素の操作で、行の編集の中で呼べば編集の一部（取り消しで戻るのが `IEditableObject` の意味）。受け入れの意味は呼ぶ側（`AcceptChanges`・`AcceptSaved`）が持つ。
+  - フックが飛ばした行・削除した行の `AcceptSaved`・子を受け入れない `AcceptChanges(false)` の子：状態を変えないので写しは古くならない。
+  - `AcceptRemoved`（追跡の行を Added へ）・`ClearItems`（追跡の行を元の状態へ）・削除確定行がコレクションを出る受け入れ：コレクションの外の行で、受け入れでもない。
+  - `RevertInput`：入力文字列だけを作り直し、写しが持つ確定値と RowState は変わらない。
+- ガード：`table:EditModelScenarios` の em-row-edit の行（`begin`・`begin-twice`・`end`・`end-without-begin`・`cancel`・`cancel-without-begin`・`load-abandons`・`load-without-edit`・`restart-after-load`・`accept-saved-abandons`・`accept-saved-skipped-keeps`・`accept-saved-without-edit`・`accept-saved-abandons-child`・`accept-changes-abandons`・`accept-changes-abandons-updated-row`・`accept-changes-without-edit`・`restart-after-accept-changes`・`accept-changes-abandons-children`・`accept-changes-without-children-keeps`・`collection-accept-changes-abandons`・`begin-hook-throws`・`end-hook-throws`・`cancel-hook-throws`・`begin-notifies-after-snapshot`・`cancel-notifies-after-restore`）。mutation 実証済み（打ち切り 3 か所・通知・変化の判定・通知の位置・`finally`・単一の子の伝搬を 1 か所ずつ外す各回で赤）。
 
 ## rowversion による楽観排他
 
