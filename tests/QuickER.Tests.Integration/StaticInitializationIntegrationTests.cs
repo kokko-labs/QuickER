@@ -34,7 +34,7 @@ public sealed class StaticInitializationIntegrationTests
     )]
     public void StaticInitializers_RunNoMutatedBehaviorBeyondKnown()
     {
-        var skipReason = StaticInitializationProbe.SkipReasonUnderMutation();
+        var skipReason = StaticInitializationProbe.SkipReason();
 
         Assert.SkipWhen(skipReason is not null, skipReason ?? "");
 

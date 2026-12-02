@@ -252,6 +252,48 @@ public sealed class WorkflowGuardTests
         AssertTempOnRunnerTemp(steps[0]);
     }
 
+    /// <summary>普段の CI の dotnet のビルド・テスト・実行は構成を指定しない（Debug）</summary>
+    /// <remarks>
+    /// <para>
+    /// 静的な初期化のガード（<c>StaticInitializationTests</c>・<c>StaticInitializationIntegrationTests</c>）は、製品のアセンブリが
+    /// 最適化つき（Release）なら探針を使えないので飛ばす。ガードが流れるのは構成を指定しない普段の CI だけなので、ci.yml に
+    /// <c>-c Release</c> などを足すと、ガードがどこでも流れなくなったまま緑になる。
+    /// </para>
+    /// <para>
+    /// 見るのは ci.yml の行のうち <c>dotnet build</c> / <c>test</c> / <c>run</c> / <c>publish</c> を含むもの（コメントの行は除く）。
+    /// 変異テストの起動スクリプトの呼び出し（<c>-TestsOnly</c>）や <c>dotnet tool install</c> は当たらない。
+    /// </para>
+    /// </remarks>
+    [Fact(DisplayName = "ci.yml の dotnet build / test / run は構成を指定しない（Debug）")]
+    public void Ci_DotnetCommandsUseDefaultConfiguration()
+    {
+        var commands = ReadWorkflow("ci.yml")
+            .Split('\n')
+            .Select(line => line.TrimEnd('\r'))
+            .Where(line =>
+                !line.TrimStart().StartsWith('#')
+                && Regex.IsMatch(line, @"\bdotnet\s+(build|test|run|publish)\b")
+            )
+            .ToList();
+
+        commands
+            .Should()
+            .Contain(line => line.Contains("dotnet build", StringComparison.Ordinal))
+            .And.Contain(line => line.Contains("dotnet test", StringComparison.Ordinal));
+        commands
+            .Where(line =>
+                Regex.IsMatch(
+                    line,
+                    @"(?:^|\s)(?:-c|--configuration)(?:\s|=|$)|[-/]p(?:roperty)?:Configuration=",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+                )
+            )
+            .Should()
+            .BeEmpty(
+                "普段の CI は Debug で流す（静的な初期化のガードは最適化つきのビルドでは飛ばす）"
+            );
+    }
+
     /// <summary>夜間のワークフローは定時と手動でだけ動く</summary>
     /// <remarks>
     /// push・pull_request で動くと、夜間の種の数（1 ジョブ 30〜60 分）が普段の変更のたびに走る。
