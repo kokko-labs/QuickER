@@ -520,11 +520,15 @@ src のどこを、どのテストのエンジン・表・規則が守ってい�
 
 ## スレッドプールで届く通知を待つテスト
 
-- 実際の外部変更の監視（`DocumentFileWatcher`）を作るテストのクラスは `[Collection(TestSupport.ThreadPoolDeliveryTestCollection.Name)]` に入れる（`DisableParallelization`＝並列のテストが全部終わってから単独で走る）。
+- スレッドプールで届く仕事の効果を上限つきで待つテストのクラスは `[Collection(TestSupport.ThreadPoolDeliveryTestCollection.Name)]` に入れる（`DisableParallelization`＝並列のテストが全部終わってから単独で走る）。同じく単独で走る `WindowActivationTestCollection` に入っているクラスは移さなくてよい（クラスは 1 つのコレクションにしか入れず、スレッドプールを分け合わない効き目は同じ）。
+  - 対象：実際の外部変更の監視（`DocumentFileWatcher`）を作るテスト・単一インスタンスのアクティブ化の合図（`SingleInstanceGuard.ListenForActivation`＝名前付きイベントの待ちのコールバックはワーカーのキューに積まれる）を待つテスト・エンジンの破棄（`EngineShutdown.DisposeAll`＝`Task.Run`。ダイアログの `ForceClose` と VM の `ShutdownEngines` も通る）の効果を待つテスト。
+  - 2026-12-02 の 0.6.0 の公開の前のテスト（2 つのテストのプロジェクトを同時に流していた）で、`EngineShutdownTests.DisposeAll_DisposesEveryEngine_IgnoringNull` が 5 秒の上限の間に破棄が 1 回も始まらず（`DisposeCount` が 0）、`AiChatDialogForceCloseTests.ForceClose_DisposesEngines` が 30 秒の待ちを足しても 33 秒の間に始まらず、`SingleInstanceGuardTests.SecondAcquire_SignalsExistingInstance` の合図が 5 秒届かなかった。手元では、長く止まるスレッドプールの仕事を積み CPU を使い切る負荷の下で、3 つとも同じ形で赤になり、単独のコレクションに入れると緑になる（一時の探針で確かめた）。
+  - 製品の破棄の上限（`DisposeAll` の引数・`ForceClose` の 3 秒）は、アプリの終了を止めないための待ちの上限で、破棄が終わることの約束ではない。上限もテストの待ちも伸ばさない。
+  - 表のクラス（チャット・モック生成のダイアログの表）の行は並列のまま残し、規則の範囲の除外に理由を書く（破棄の上限に 60 秒を渡して製品の中で完了を待つ行と、ハングの行がほかのエンジンの破棄の合図を 10 秒待つ同じ形の行。赤になったら表のクラスを単独へ移す）。
   - 監視の通知は、FS の通知の処理・デバウンスのタイマ・照合のどれもスレッドプールの空きを待つ。並列の全件実行と変異テストの初回のテストの実行では、ほかのテストがスレッドプールを埋めて通知を運ぶ仕事が数十秒待たされ、30 秒の上限を割って時々落ちた（2026-11-16 に CI で `Suspend_SuppressesEvents`、変異テストの初回で `RapidWrites_AreCoalescedByDebounce` が、どちらも照合が 1 回も走らない形で落ちた。同じ実行で、スレッドプールの仕事 1 つを待つだけの行が 13 秒かかっていた）。
   - 製品は通知が届くまでの時間の上限を約束していないので、上限は伸ばさず、スレッドプールを分け合わない形で流す。
   - 上限を割ったときは、スレッドプールのスレッド数・積まれた仕事の数・仕事 1 つの待ち、監視器の状態、ファイルを照合と同じ開き方で読めるかを表明の理由に添える（`DocumentFileWatcherTests` の `AssertEventually`）。材料は上限を割ったときだけ組み立て、取得の失敗は文字列にして元の表明の失敗を残す。次に落ちたとき、スレッドプールの待ち・読み取りの失敗・製品のどれかを 1 回で見分けるため。
-  - ガード：`SourceRuleTests` の規則 `thread-pool-delivery-collection`（目印 `new DocumentFileWatcher(` を含むテストのソースに属性が付いていることを全数検査する。文字列で読むので、コメントでの言及も数える）と空振り止めの `thread-pool-delivery-markers`・`rule:thread-pool-delivery-collection`・`rule:thread-pool-delivery-markers`。自己検査の行 `thread-pool-delivery-collection-forms`・`thread-pool-delivery-markers-forms`・`thread-pool-delivery-markers-inactive-branch`。mutation 実証済み（クラスの属性を外すと赤）。
+  - ガード：`SourceRuleTests` の規則 `thread-pool-delivery-collection`（目印 `new DocumentFileWatcher(`・`ListenForActivation(`・`EngineShutdown.DisposeAll(`・`.ForceClose()`・`ShutdownEngines(` のどれかを含むテストのソースに、ThreadPoolDelivery か WindowActivation の属性が付いていることを全数検査する。文字列で読むので、コメントでの言及も数える。効果を上限つきで待たないファイルと上の表の行のファイルは、理由つきで範囲から外す）と空振り止めの `thread-pool-delivery-markers`（目印ごとに既知のテストを 1 つ）・`rule:thread-pool-delivery-collection`・`rule:thread-pool-delivery-markers`。自己検査の行 `thread-pool-delivery-collection-forms`・`thread-pool-delivery-markers-forms`・`thread-pool-delivery-markers-inactive-branch`。mutation 実証済み（クラスの属性を外すと赤）。
 
 ## GUI テストの土台
 

@@ -40,8 +40,18 @@ internal static partial class SourceRules
     /// <summary>合成の入力の間、実際のマウスのボタンを混ぜない共有の部品の呼び出し（分割して書く）</summary>
     private const string MouseIsolationCall = "PhysicalMouseButtons." + "Isolate(";
 
-    /// <summary>実際の外部変更の監視を作ることを表す目印（このファイル自身が写り込まないよう分割して書く）</summary>
-    private const string ThreadPoolDeliveryMarker = "new Document" + "FileWatcher(";
+    /// <summary>
+    /// スレッドプールで届く仕事（監視の通知・アクティブ化の合図・エンジンの破棄）を作ることを表す目印（このファイル自身が
+    /// 写り込まないよう分割して書く）
+    /// </summary>
+    private static readonly string[] ThreadPoolDeliveryMarkers =
+    [
+        "new Document" + "FileWatcher(",
+        "ListenFor" + "Activation(",
+        "EngineShutdown." + "DisposeAll(",
+        ".Force" + "Close()",
+        "Shutdown" + "Engines(",
+    ];
 
     /// <summary>ThreadPoolDelivery のコレクションへの所属を表す属性</summary>
     private static readonly Regex ThreadPoolDeliveryCollectionAttribute = new(
@@ -170,32 +180,97 @@ internal static partial class SourceRules
             {
                 MinimumFiles = 3,
             },
-            // 実際の外部変更の監視を作るテストのクラスは、ThreadPoolDelivery のコレクションに入れる（監視の通知はスレッドプールの
-            // 空きを待つので、並列の全件・変異テストの初回の負荷で上限を割って時々落ちる）。目印を含むのに Collection 属性の無い
-            // ファイルを 1 件と数える（文字列で読むので、コメントでの言及も数える。並列から外して失うのは実行時間だけなので、
-            // 取りこぼさない側へ倒す）
+            // スレッドプールで届く仕事（監視の通知・アクティブ化の合図・エンジンの破棄）の効果を上限つきで待つテストのクラスは、
+            // 単独で走るコレクション（ThreadPoolDelivery か WindowActivation）に入れる（並列の全件・変異テストの初回の負荷で
+            // スレッドプールの仕事が数十秒待たされ、上限を割って時々落ちる）。目印を含むのに属性の無いファイルを 1 件と数える
+            // （文字列で読むので、コメントでの言及も数える。並列から外して失うのは実行時間だけなので、取りこぼさない側へ倒す）。
+            // 効果を上限つきで待たないファイルは、理由つきで範囲から外す
             SourceRule.Forbid(
                 "thread-pool-delivery-collection",
-                "実際の外部変更の監視を作るテストのクラスには [Collection(TestSupport.ThreadPoolDeliveryTestCollection.Name)] を付ける",
-                SourceScope.Under("tests/QuickER.Tests"),
+                "スレッドプールで届く仕事を上限つきで待つテストのクラスは単独で走るコレクション（[Collection(TestSupport.ThreadPoolDeliveryTestCollection.Name)] か WindowActivation）に入れる",
+                SourceScope
+                    .Under("tests/QuickER.Tests")
+                    .Except(
+                        "AI.Chat/AiChatDialogWindowTests.cs",
+                        "ForceClose は後片づけにだけ呼び、エンジンの破棄の効果を待たない"
+                    )
+                    .Except(
+                        "AI.Chat/ChatDialogHarness.cs",
+                        "表のハーネス（テストを持たない）。終了の段は破棄の上限に 60 秒・10 秒を渡して製品の中で完了を待ち、表明は破棄の後の違反の一覧だけ"
+                    )
+                    .Except(
+                        "AI.Chat/ChatDialogRows.Shutdown.cs",
+                        "チャットのダイアログの表（ChatDialogTests）の行。破棄の上限 60 秒で完了まで待つ行と、ハングの行がほかのエンジンの破棄の合図を 10 秒待つ同じ形を持つが、まだ赤になっていない。表のクラスを単独へ移すと重いので並列のままにし、赤になったら単独へ移す"
+                    )
+                    .Except(
+                        "AI.Mock/Dialog/MockDialogHarness.cs",
+                        "表のハーネス（テストを持たない）。破棄の上限に Patience（60 秒）を渡して製品の中で完了を待つ"
+                    )
+                    .Except(
+                        "AI.Mock/Dialog/MockDialogRows.Shutdown.cs",
+                        "モック生成のダイアログの表の行。破棄の上限に Patience（60 秒）を渡して完了まで待つか、上限 5 秒の行は破棄の効果を待たずに例外の無いことだけを見る。赤になったら表のクラスを単独へ移す"
+                    )
+                    .Except(
+                        "AI.Mock/Dialog/MockDialogRows.StateGaps.cs",
+                        "モック生成のダイアログの表の行。破棄の上限に Patience（60 秒）を渡して完了まで待つか、上限 5 秒の行は破棄の効果を待たずに例外の無いことだけを見る。赤になったら表のクラスを単独へ移す"
+                    )
+                    .Except(
+                        "Gui/Services/Lifecycle/LifecycleRows.Crash.cs",
+                        "ハングする破棄で上限どおりに戻ることだけを見て、破棄の効果を待たない"
+                    )
+                    .Except(
+                        "Gui/Services/Lifecycle/LifecycleRows.Faults.cs",
+                        "ハングする破棄で上限どおりに戻ることだけを見て、破棄の効果を待たない"
+                    ),
                 GuardFinder.File(GuardReader.Text, FindThreadPoolDeliveryOffenders)
             ),
-            // 目印の綴りが崩れて何も拾わなくなると、上の規則は黙って緑になる。既知の監視のテストを目印が拾えること
+            // 目印の綴りが崩れて何も拾わなくなると、上の規則は黙って緑になる。目印ごとに 1 つ、既知のテストを拾えること
             SourceRule.Require(
                 "thread-pool-delivery-markers",
-                "目印は既知の監視のテストを拾える（拾えないと上の規則が空振りする）",
+                "目印は既知のスレッドプール待ちのテストを拾える（拾えないと上の規則が空振りする）",
                 SourceScope.Files(
                     "tests/QuickER.Tests",
-                    "tests/QuickER.Tests/Gui/Services/DocumentFileWatcherTests.cs"
+                    "tests/QuickER.Tests/Gui/Services/DocumentFileWatcherTests.cs",
+                    "tests/QuickER.Tests/Gui/Services/SingleInstanceGuardTests.cs",
+                    "tests/QuickER.Tests/AI.UI/EngineShutdownTests.cs",
+                    "tests/QuickER.Tests/AI.Chat/AiChatDialogForceCloseTests.cs",
+                    "tests/QuickER.Tests/AI.Chat/ChatDialogRows.Shutdown.cs"
                 ),
                 GuardFinder.File(GuardReader.Text, FindThreadPoolDeliveryMarker),
                 new GuardKnown(
                     "tests/QuickER.Tests/Gui/Services/DocumentFileWatcherTests.cs",
-                    "監視を作る目印",
+                    "スレッドプール待ちの目印",
                     1,
-                    "並列の全件実行と変異テストの初回でだけ落ちた実例（通知が 30 秒届かない）"
+                    "監視を作る目印。並列の全件実行と変異テストの初回でだけ落ちた実例（通知が 30 秒届かない）"
+                ),
+                new GuardKnown(
+                    "tests/QuickER.Tests/Gui/Services/SingleInstanceGuardTests.cs",
+                    "スレッドプール待ちの目印",
+                    1,
+                    "アクティブ化の合図を待つ目印。公開の前のテストでだけ落ちた実例（合図が 5 秒届かない）"
+                ),
+                new GuardKnown(
+                    "tests/QuickER.Tests/AI.UI/EngineShutdownTests.cs",
+                    "スレッドプール待ちの目印",
+                    1,
+                    "エンジンの破棄の目印。公開の前のテストでだけ落ちた実例（破棄が 5 秒の間に始まらない）"
+                ),
+                new GuardKnown(
+                    "tests/QuickER.Tests/AI.Chat/AiChatDialogForceCloseTests.cs",
+                    "スレッドプール待ちの目印",
+                    1,
+                    "ダイアログの強制クローズの目印。公開の前のテストでだけ落ちた実例（破棄が 33 秒の間に始まらない）"
+                ),
+                new GuardKnown(
+                    "tests/QuickER.Tests/AI.Chat/ChatDialogRows.Shutdown.cs",
+                    "スレッドプール待ちの目印",
+                    1,
+                    "VM のエンジンの破棄の目印（規則の範囲の除外にあるファイルで、目印の綴りだけを確かめる）"
                 )
-            ),
+            ) with
+            {
+                MinimumFiles = 5,
+            },
             // 合成のマウス・キーの入力を流すテストは、利用者の実際のマウスのボタンを混ぜないスコープ（PhysicalMouseButtons.Isolate）を
             // 使う。WPF のコントロールはボタンをスレッドのキーの状態の表から読むので、全件の実行中のほかのアプリのクリックが結果を
             // 変える。結果がボタンの状態に左右されないテストは、理由つきで範囲から外す。目印を含むのに部品の呼び出しの無いファイルを
@@ -506,23 +581,40 @@ internal static partial class SourceRules
             ? [new GuardFinding("フォーカス依存の目印", file.LineAt(index))]
             : [];
 
-    /// <summary>監視を作る目印を含むのに Collection 属性の無いファイル（1 ファイル 1 件・行は最初の目印の行）</summary>
-    private static IEnumerable<GuardFinding> FindThreadPoolDeliveryOffenders(GuardFile file)
-    {
-        var index = file.Text.IndexOf(ThreadPoolDeliveryMarker, StringComparison.Ordinal);
-
-        return index >= 0 && !ThreadPoolDeliveryCollectionAttribute.IsMatch(file.Text)
-            ? [new GuardFinding("Collection 属性の無い監視のテスト", file.LineAt(index))]
+    /// <summary>
+    /// スレッドプールの仕事を待つ目印を含むのに、単独で走るコレクション（ThreadPoolDelivery・WindowActivation）の属性の無いファイル
+    /// （1 ファイル 1 件・行は最初の目印の行）
+    /// </summary>
+    /// <remarks>
+    /// WindowActivation も受けるのは、どちらも <c>DisableParallelization</c> で並列のテストが全部終わってから単独で走り、
+    /// スレッドプールを分け合わない効き目が同じだから（クラスは 1 つのコレクションにしか入れない）。
+    /// </remarks>
+    private static IEnumerable<GuardFinding> FindThreadPoolDeliveryOffenders(GuardFile file) =>
+        FirstThreadPoolDeliveryMarker(file.Text) is { } index
+        && !ThreadPoolDeliveryCollectionAttribute.IsMatch(file.Text)
+        && !WindowActivationCollectionAttribute.IsMatch(file.Text)
+            ?
+            [
+                new GuardFinding(
+                    "単独で走るコレクションに無いスレッドプール待ちのテスト",
+                    file.LineAt(index)
+                ),
+            ]
             : [];
-    }
 
-    /// <summary>監視を作る目印を含むファイル（1 ファイル 1 件・行は最初の目印の行）</summary>
-    private static IEnumerable<GuardFinding> FindThreadPoolDeliveryMarker(GuardFile file)
-    {
-        var index = file.Text.IndexOf(ThreadPoolDeliveryMarker, StringComparison.Ordinal);
+    /// <summary>スレッドプールの仕事を待つ目印を含むファイル（1 ファイル 1 件・行は最初の目印の行）</summary>
+    private static IEnumerable<GuardFinding> FindThreadPoolDeliveryMarker(GuardFile file) =>
+        FirstThreadPoolDeliveryMarker(file.Text) is { } index
+            ? [new GuardFinding("スレッドプール待ちの目印", file.LineAt(index))]
+            : [];
 
-        return index >= 0 ? [new GuardFinding("監視を作る目印", file.LineAt(index))] : [];
-    }
+    /// <summary>スレッドプールの仕事を待つ目印の最初の位置（無ければ null）</summary>
+    private static int? FirstThreadPoolDeliveryMarker(string text) =>
+        ThreadPoolDeliveryMarkers
+            .Select(marker => text.IndexOf(marker, StringComparison.Ordinal))
+            .Where(index => index >= 0)
+            .Select(index => (int?)index)
+            .Min();
 
     /// <summary>合成の入力の目印の最初の位置（無ければ null）</summary>
     private static int? FirstSyntheticInputMarker(string text) =>

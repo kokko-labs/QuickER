@@ -221,8 +221,8 @@ public sealed class WorkflowGuardTests
     /// テストは SQLite の実ファイル DB や偽の app-server の一時フォルダを Path.GetTempPath() の下に作る。既定の TEMP
     /// （C: のユーザープロファイルの下）はファイルの作成と削除が遅く、手順の env が消えると全体の時間が静かに延びる。
     /// 公開の 2 つのワークフローも全件を流すので同じにする（既定の TEMP のままでは全件がジョブの上限に収まらず、
-    /// 公開の前に打ち切られる）。publish.yml は 2 つのテストのプロジェクトを 1 つの手順で順に流すので、行は 1 本目の
-    /// 呼び出しで手順を確かめる（順と 2 本目は <see cref="Publish_RunsTestProjectsInSequence"/>）。
+    /// 公開の前に打ち切られる）。公開の 2 つのワークフローは 2 つのテストのプロジェクトを 1 つの手順で順に流すので、行は
+    /// 1 本目の呼び出しで手順を確かめる（順と 2 本目は <see cref="PublishingWorkflows_RunTestProjectsInSequence"/>）。
     /// </remarks>
     [Theory(
         DisplayName = "Windows で全件を流すテストの手順は TEMP と TMP をランナーの一時領域へ向ける"
@@ -239,7 +239,11 @@ public sealed class WorkflowGuardTests
         "dotnet test " + IntegrationProject + " --no-build"
     )]
     [InlineData("publish.yml", "publish", "dotnet test " + UnitTestProject + " --no-build")]
-    [InlineData("release.yml", "release", "dotnet test QuickER.slnx -c Release --no-build")]
+    [InlineData(
+        "release.yml",
+        "release",
+        "dotnet test " + UnitTestProject + " -c Release --no-build"
+    )]
     public void WindowsTestStep_PutsTempFilesOnRunnerTemp(
         string workflow,
         string job,
@@ -253,7 +257,7 @@ public sealed class WorkflowGuardTests
         AssertTempOnRunnerTemp(steps[0]);
     }
 
-    /// <summary>publish.yml のテストは QuickER.Tests → Integration の順に 1 つの手順で流し、間で終了コードを見る</summary>
+    /// <summary>公開の 2 つのワークフローのテストは QuickER.Tests → Integration の順に 1 つの手順で流し、間で終了コードを見る</summary>
     /// <remarks>
     /// <para>
     /// ソリューションで流すと 2 つのテストのプロジェクトが同時に走り、4 コアを取り合って破棄の上限などの時間に敏感な
@@ -263,19 +267,32 @@ public sealed class WorkflowGuardTests
     /// GitHub Actions の pwsh はネイティブコマンドの非 0 で止まらず、手順の最後の終了コードだけを伝えるので、間の検査を
     /// 外すと QuickER.Tests が赤でも Integration が緑なら手順が成功して公開へ進む。
     /// </para>
+    /// <para>
+    /// release.yml は Release でビルドするので、どちらの呼び出しも <c>-c Release</c> を付ける（行の <paramref name="options"/>）。
+    /// </para>
     /// </remarks>
-    [Fact(
-        DisplayName = "publish.yml のテストは QuickER.Tests → Integration の順に 1 つの手順で流し、間で終了コードを見る"
+    /// <param name="workflow">ワークフローのファイル名</param>
+    /// <param name="job">テストを流すジョブ</param>
+    /// <param name="options">プロジェクトと <c>--no-build</c> の間に書くオプション</param>
+    [Theory(
+        DisplayName = "公開の 2 つのワークフローのテストは QuickER.Tests → Integration の順に 1 つの手順で流し、間で終了コードを見る"
     )]
-    public void Publish_RunsTestProjectsInSequence()
+    [InlineData("publish.yml", "publish", "")]
+    [InlineData("release.yml", "release", " -c Release")]
+    public void PublishingWorkflows_RunTestProjectsInSequence(
+        string workflow,
+        string job,
+        string options
+    )
     {
-        var steps = NamedTestSteps(Jobs(ReadWorkflow("publish.yml"))["publish"]);
+        var steps = NamedTestSteps(Jobs(ReadWorkflow(workflow))[job]);
+        var opts = Regex.Escape(options);
 
-        steps.Should().ContainSingle("publish にテストの手順がちょうど 1 つある");
+        steps.Should().ContainSingle($"{job} にテストの手順がちょうど 1 つある");
         steps[0]
             .Should()
             .MatchRegex(
-                $@"(?m)^\s+dotnet test {Regex.Escape(UnitTestProject)} --no-build[^\r\n]*\r?\n(?:\s*\r?\n)*\s+if \(\$LASTEXITCODE -ne 0\) \{{ exit 1 \}}\r?\n(?:\s*\r?\n)*\s+dotnet test {Regex.Escape(IntegrationProject)} --no-build",
+                $@"(?m)^\s+dotnet test {Regex.Escape(UnitTestProject)}{opts} --no-build[^\r\n]*\r?\n(?:\s*\r?\n)*\s+if \(\$LASTEXITCODE -ne 0\) \{{ exit 1 \}}\r?\n(?:\s*\r?\n)*\s+dotnet test {Regex.Escape(IntegrationProject)}{opts} --no-build",
                 "QuickER.Tests を流し、終了コードを見てから Integration を流す"
             )
             .And.NotContain("dotnet test QuickER.slnx", "ソリューションで流すと 2 つが同時に走る");

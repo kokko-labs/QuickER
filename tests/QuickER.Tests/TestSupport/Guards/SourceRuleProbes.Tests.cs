@@ -24,6 +24,15 @@ internal static partial class SourceRuleProbes
     /// <summary>実際の外部変更の監視を作る目印（綴りを割る）</summary>
     private const string WatcherMarker = "new Document" + "FileWatcher(";
 
+    /// <summary>スレッドプールで届くアクティブ化の合図・エンジンの破棄・強制クローズの目印（綴りを割る）</summary>
+    private const string ListenMarker = "ListenFor" + "Activation(";
+
+    private const string DisposeAllMarker = "EngineShutdown." + "DisposeAll(";
+
+    private const string ForceCloseMarker = ".Force" + "Close()";
+
+    private const string ShutdownEnginesMarker = "Shutdown" + "Engines(";
+
     /// <summary>合成の入力の目印と、実際のマウスのボタンを混ぜない部品の呼び出し（綴りを割る）</summary>
     private const string ProcessInputMarker = "InputManager.Current." + "ProcessInput";
 
@@ -194,8 +203,9 @@ internal static partial class SourceRuleProbes
                     new ProbeFile("Plain.cs", "_ = e.IsFocused;\n"),
                 ]
             ),
-            // 監視を作る目印を含むのに Collection 属性の無いファイルを 1 件拾う（コメントの中の目印・別のコレクションの属性も）。
-            // 属性（TestSupport. の有無を問わない）のあるファイルと、目印の無いファイルは拾わない
+            // スレッドプール待ちの目印（5 つのどれか）を含むのに単独で走るコレクションの属性の無いファイルを 1 件拾う（コメントの
+            // 中の目印・並列のコレクションの属性も）。ThreadPoolDelivery か WindowActivation の属性（TestSupport. の有無を
+            // 問わない）のあるファイルと、目印の無いファイルは拾わない
             new SourceRuleProbe(
                 "thread-pool-delivery-collection-forms",
                 "thread-pool-delivery-collection",
@@ -208,7 +218,7 @@ internal static partial class SourceRuleProbes
                             public void Check() => _ = {{WatcherMarker}});
                         }
                         """,
-                        "Collection 属性の無い監視のテスト"
+                        "単独で走るコレクションに無いスレッドプール待ちのテスト"
                     ),
                     new ProbeFile(
                         "Comment.cs",
@@ -216,18 +226,78 @@ internal static partial class SourceRuleProbes
                         // creates {{WatcherMarker}}) indirectly
                         public class CommentTests { }
                         """,
-                        "Collection 属性の無い監視のテスト"
+                        "単独で走るコレクションに無いスレッドプール待ちのテスト"
+                    ),
+                    new ProbeFile(
+                        "Listen.cs",
+                        $$"""
+                        public class GuardTests
+                        {
+                            public void Check(Guard g) => g.{{ListenMarker}}() => { });
+                        }
+                        """,
+                        "単独で走るコレクションに無いスレッドプール待ちのテスト"
+                    ),
+                    new ProbeFile(
+                        "DisposeAll.cs",
+                        $$"""
+                        public class ShutdownTests
+                        {
+                            public void Check() => {{DisposeAllMarker}}TimeSpan.FromSeconds(5));
+                        }
+                        """,
+                        "単独で走るコレクションに無いスレッドプール待ちのテスト"
+                    ),
+                    new ProbeFile(
+                        "ForceClose.cs",
+                        $$"""
+                        public class DialogTests
+                        {
+                            public void Check(Dialog dialog) => dialog{{ForceCloseMarker}};
+                        }
+                        """,
+                        "単独で走るコレクションに無いスレッドプール待ちのテスト"
+                    ),
+                    new ProbeFile(
+                        "ShutdownEngines.cs",
+                        $$"""
+                        public class RowsTests
+                        {
+                            public void Check(Vm vm) => vm.{{ShutdownEnginesMarker}}TimeSpan.FromSeconds(60));
+                        }
+                        """,
+                        "単独で走るコレクションに無いスレッドプール待ちのテスト"
                     ),
                     new ProbeFile(
                         "OtherCollection.cs",
                         $$"""
-                        [Collection(TestSupport.WindowActivationTestCollection.Name)]
+                        [Collection(TestSupport.ProcessWideSettingTestCollection.Name)]
                         public class OtherTests
                         {
                             public void Check() => _ = {{WatcherMarker}}150);
                         }
                         """,
-                        "Collection 属性の無い監視のテスト"
+                        "単独で走るコレクションに無いスレッドプール待ちのテスト"
+                    ),
+                    new ProbeFile(
+                        "WindowActivation.cs",
+                        $$"""
+                        [Collection(TestSupport.WindowActivationTestCollection.Name)]
+                        public class FocusedDialogTests
+                        {
+                            public void Check(Dialog dialog) => dialog{{ForceCloseMarker}};
+                        }
+                        """
+                    ),
+                    new ProbeFile(
+                        "WindowActivationShort.cs",
+                        $$"""
+                        [Collection(WindowActivationTestCollection.Name)]
+                        public class FocusedShortTests
+                        {
+                            public void Check() => {{DisposeAllMarker}}TimeSpan.FromSeconds(5));
+                        }
+                        """
                     ),
                     new ProbeFile(
                         "Marked.cs",
@@ -255,7 +325,7 @@ internal static partial class SourceRuleProbes
                     ),
                 ]
             ),
-            // 目印は 1 ファイル 1 件拾い（2 つ含んでも 1 件）、型の名前だけのファイルは拾わない
+            // 目印は 1 ファイル 1 件拾い（2 つ含んでも・別の目印を並べても 1 件）、目印ごとに拾い、型・メソッドの名前だけのファイルは拾わない
             new SourceRuleProbe(
                 "thread-pool-delivery-markers-forms",
                 "thread-pool-delivery-markers",
@@ -263,9 +333,27 @@ internal static partial class SourceRuleProbes
                     new ProbeFile(
                         "A.cs",
                         $"_ = {WatcherMarker});\n_ = {WatcherMarker}150);\n",
-                        "監視を作る目印"
+                        "スレッドプール待ちの目印"
                     ),
-                    new ProbeFile("Plain.cs", "DocumentFileWatcher? watcher = null;\n"),
+                    new ProbeFile(
+                        "Mixed.cs",
+                        $"g.{ListenMarker}a);\n{DisposeAllMarker}t);\n",
+                        "スレッドプール待ちの目印"
+                    ),
+                    new ProbeFile(
+                        "F.cs",
+                        $"dialog{ForceCloseMarker};\n",
+                        "スレッドプール待ちの目印"
+                    ),
+                    new ProbeFile(
+                        "S.cs",
+                        $"vm.{ShutdownEnginesMarker}t);\n",
+                        "スレッドプール待ちの目印"
+                    ),
+                    new ProbeFile(
+                        "Plain.cs",
+                        "DocumentFileWatcher? watcher = null;\nvar m = nameof(Dialog.ForceClose);\nEngineShutdown.Run();\n"
+                    ),
                 ]
             ),
             // 文字列で読む必須の規則は、条件コンパイルの外れる分岐の中の目印でも満たされる
@@ -283,7 +371,7 @@ internal static partial class SourceRuleProbes
                         #endif
                         }
                         """,
-                        "監視を作る目印"
+                        "スレッドプール待ちの目印"
                     ),
                 ]
             ) with

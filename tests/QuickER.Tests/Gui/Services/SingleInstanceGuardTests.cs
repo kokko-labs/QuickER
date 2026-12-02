@@ -14,7 +14,9 @@ namespace QuickER.Tests.Gui.Services;
 /// 名前付きオブジェクトはプロセス内でも名前で開き直せるので、2 つ目の起動は同じプロセスの 2 回目の取得で再現できる。
 /// Program の配線（座の手放しの登録・開けないときの案内）のソースの検査は、<c>SourceRuleTests</c> の規則
 /// <c>program-single-instance-uses</c>・<c>program-single-instance-bypasses</c> へ移した。
+/// アクティブ化の合図はスレッドプールで届くので、クラスは単独で走るコレクションに入れる（並列の全件の負荷で合図が 5 秒届かない）。
 /// </remarks>
+[Collection(TestSupport.ThreadPoolDeliveryTestCollection.Name)]
 public sealed class SingleInstanceGuardTests
 {
     /// <summary>ケースごとに一意な (Mutex 名, イベント名) を作る</summary>
