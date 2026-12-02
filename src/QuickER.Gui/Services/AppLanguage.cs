@@ -3,7 +3,7 @@ using System.Globalization;
 namespace QuickER.Services;
 
 /// <summary>
-/// 表示言語コードの解決を担う純粋関数のヘルパ（UI・WPF に依存しないため単体テスト可能）。
+/// 表示言語コードの解決を担う純粋関数のヘルパ（UI・WPF に依存しないため単体テスト可能）
 /// </summary>
 /// <remarks>
 /// サポート言語は日本語（<c>ja</c>）と英語（<c>en</c>）の 2 つ。中立リソース＝英語を正とし
@@ -19,7 +19,7 @@ public static class AppLanguage
     public const string English = "en";
 
     /// <summary>
-    /// 設定値と OS カルチャから実効言語コード（<c>"ja"</c> / <c>"en"</c>）を解決する。
+    /// 設定値と OS カルチャから実効言語コード（<c>"ja"</c> / <c>"en"</c>）を解決する
     /// </summary>
     /// <param name="setting">設定に保存された言語コード（未設定は <c>null</c>・不正値も許容する）</param>
     /// <param name="osCulture">OS のカルチャ（未設定・不正値のときの導出元）</param>

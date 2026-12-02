@@ -15,7 +15,7 @@ namespace QuickER.Tests.Mcp.Tools;
 /// (b) <see cref="DocumentErDiagramToolHost"/>＋一時ファイル の両経路へ流し、結果の意味モデル
 /// （エンティティ名・列の名前/型/PK/NULL/FK 印/説明・主キーの実効順/保存された順序リスト・一意制約の名前/構成列・
 /// リレーションの端点/種別）と各呼び出しの成否が
-/// 一致することを検証するパリティテスト。Guid は両経路で新規生成されるため突合には使わず、名前で対応付ける。
+/// 一致することを検証するパリティテスト。Guid は両経路で新規生成されるため突合には使わず、名前で対応付ける
 /// </summary>
 public sealed class ErDiagramToolHostParityTests
 {

@@ -14,7 +14,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// 双方向同期支援（<see cref="CodeGenerationOptions.GenerateSyncSupport"/>）の生成挙動を、再生成に依存しない
-/// 生成テキストと診断で固定するテストクラス。
+/// 生成テキストと診断で固定するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -52,7 +52,7 @@ public class SyncSupportGenerationTests
     }
 
     /// <summary>
-    /// 同期支援 ON × リモートサービス ON では、同期専用エンドポイントと HTTP 差分ソースが両側に出る。
+    /// 同期支援 ON × リモートサービス ON では、同期専用エンドポイントと HTTP 差分ソースが両側に出る
     /// </summary>
     /// <remarks>
     /// エンドポイントは同期対象テーブル<b>ごと</b>に張られなければならない（1 つでも漏れるとそのテーブルだけ
@@ -78,7 +78,7 @@ public class SyncSupportGenerationTests
     }
 
     /// <summary>
-    /// 同期エンドポイントは、マップ時に差分ソースの登録を同期対象テーブルごとに検査する。
+    /// 同期エンドポイントは、マップ時に差分ソースの登録を同期対象テーブルごとに検査する
     /// </summary>
     /// <remarks>
     /// ハンドラはリクエスト時に解決するため、登録漏れは「正常起動・CRUD 全部 200・同期だけ不透明な 500」に
@@ -100,7 +100,7 @@ public class SyncSupportGenerationTests
     }
 
     /// <summary>
-    /// リモートリポジトリの HttpClient 共有の注意書きが、同期ソース側と対称に両オーバーロードへ出る。
+    /// リモートリポジトリの HttpClient 共有の注意書きが、同期ソース側と対称に両オーバーロードへ出る
     /// </summary>
     /// <remarks>
     /// ベースアドレス版どうしは同じアドレスでも HttpClient を共有しない（別ホルダ）。この注意は従来
@@ -123,7 +123,7 @@ public class SyncSupportGenerationTests
     }
 
     /// <summary>
-    /// 記述子の SQL がサーバー＝SQL Server クォート・ローカル＝SQLite クォートで別々に組み立てられる。
+    /// 記述子の SQL がサーバー＝SQL Server クォート・ローカル＝SQLite クォートで別々に組み立てられる
     /// </summary>
     /// <remarks>
     /// 同期は 1 スコープで 2 方言を扱う唯一の生成物で、テンプレートの方言変数（<c>quote_open</c>）は片方しか運べない。
@@ -273,7 +273,7 @@ public class SyncSupportGenerationTests
     // diag-sync-unbounded-binary-exclusion-reports-info-instead-of-error・diag-sync-no-excluded-column-in-sync-tables-no-binary-info
 
     /// <summary>
-    /// 混在図（版あり 2＋版なし 1）の版なしテーブルは、後勝ち専用の生成形になる。
+    /// 混在図（版あり 2＋版なし 1）の版なしテーブルは、後勝ち専用の生成形になる
     /// </summary>
     /// <remarks>
     /// 名指しする形＝①記述子はキー順ページングの SQL を運ぶ ②直結ソースは
@@ -302,7 +302,7 @@ public class SyncSupportGenerationTests
     }
 
     /// <summary>
-    /// 除外列のコピー面（<c>ISyncBinaryColumns</c>）が、直結サーバー・HTTP サーバーの 2 箇所へ出る。
+    /// 除外列のコピー面（<c>ISyncBinaryColumns</c>）が、直結サーバー・HTTP サーバーの 2 箇所へ出る
     /// </summary>
     /// <remarks>
     /// エンジンはサーバー側をこの面でしか見ないため、どちらか 1 つが欠けると「その転送経路でだけ blob が運ばれない」

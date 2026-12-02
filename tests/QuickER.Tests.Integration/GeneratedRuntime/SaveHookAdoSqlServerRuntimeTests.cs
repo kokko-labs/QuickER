@@ -16,7 +16,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// Save フック（<see cref="ISaveHook{TEntity}"/>）の<b>エンジン方言分岐</b>を、実 SQL Server（Testcontainers・Docker 依存）で
 /// 検証する部分集合。SQLite（実装先の一致のシナリオ <c>hook-after-writes-blobs</c> など）では確認できない SQL Server 固有の
-/// 参加モード書き込み（<c>SqlParameter(VarBinary,-1)</c>＝Stream 値のストリーミング送信）を突く。
+/// 参加モード書き込み（<c>SqlParameter(VarBinary,-1)</c>＝Stream 値のストリーミング送信）を突く
 /// </summary>
 /// <remarks>
 /// <para>

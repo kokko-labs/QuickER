@@ -11,7 +11,7 @@ using QuickER.Provider.Oracle;
 namespace QuickER.Tests.Integration;
 
 /// <summary>
-/// 「図に書いた型表記で同期 → 取り込み直す → 差分 0」を方言ごとに確かめる共有ヘルパー（表記の閉包テスト）。
+/// 「図に書いた型表記で同期 → 取り込み直す → 差分 0」を方言ごとに確かめる共有ヘルパー（表記の閉包テスト）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -125,7 +125,7 @@ internal static class TypeNotationClosure
     }
 
     /// <summary>
-    /// 型ごとのテーブルを同期で作り、取り込み直して、正規化の一致と差分 0 を表明する。
+    /// 型ごとのテーブルを同期で作り、取り込み直して、正規化の一致と差分 0 を表明する
     /// </summary>
     /// <param name="provider">対象方言のプロバイダ</param>
     /// <param name="settings">接続設定（他のテストのテーブルが無い DB・スキーマを指していること）</param>

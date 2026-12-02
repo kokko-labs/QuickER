@@ -6,7 +6,7 @@ namespace QuickER.Platform;
 
 /// <summary>
 /// Windows の <c>.cmd</c> / <c>.bat</c> シム（npm 製 CLI の典型的な入り方）を起動するときの、
-/// コマンド挿入に対する共有ガード。各 CLI バックエンド（codex / claude / copilot）が共有する。
+/// コマンド挿入に対する共有ガード。各 CLI バックエンド（codex / claude / copilot）が共有する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -58,7 +58,7 @@ public static class BatchShimProcessGuard
     private static readonly char[] NewlineCharacters = ['\r', '\n'];
 
     /// <summary>
-    /// 包み直しに使う <c>cmd.exe</c> のフルパス（システムフォルダ直下）。
+    /// 包み直しに使う <c>cmd.exe</c> のフルパス（システムフォルダ直下）
     /// </summary>
     /// <remarks>
     /// 素の <c>"cmd.exe"</c> を渡さないのは防御の二重化。実測（.NET 10・Windows 11）では
@@ -89,7 +89,7 @@ public static class BatchShimProcessGuard
 
     /// <summary>
     /// 連結済みの引数文字列を持つ起動を、必要なら <c>cmd.exe</c> 経由へ包み直す
-    /// （シムでなければ引数をそのまま返す）。
+    /// （シムでなければ引数をそのまま返す）
     /// </summary>
     /// <param name="resolvedPath">解決済みの実行ファイルパス（拡張子で判定するため実体のパスを渡す）</param>
     /// <param name="arguments">連結済みの引数文字列</param>
@@ -143,7 +143,7 @@ public static class BatchShimProcessGuard
 
     /// <summary>
     /// <see cref="ProcessStartInfo.ArgumentList"/> 形式の起動情報を、<c>FileName</c> がシムのときだけ
-    /// <c>cmd.exe</c> 経由へ書き換える（シムでなければ何もしない）。
+    /// <c>cmd.exe</c> 経由へ書き換える（シムでなければ何もしない）
     /// </summary>
     /// <remarks>
     /// 書き換え後は <see cref="ProcessStartInfo.Arguments"/> に文字列を設定するため
@@ -269,7 +269,7 @@ public static class BatchShimProcessGuard
     public static bool ContainsNewline(string value) => value.IndexOfAny(NewlineCharacters) >= 0;
 
     /// <summary>
-    /// 引数 1 つを、cmd と C ランタイムの両方が同じ 1 トークンとして読む形へ引用して追記する。
+    /// 引数 1 つを、cmd と C ランタイムの両方が同じ 1 トークンとして読む形へ引用して追記する
     /// </summary>
     /// <remarks>
     /// 二重引用符で必ず包む（空文字・空白を含む引数もそのまま 1 トークンになる）。内側の <c>"</c> は

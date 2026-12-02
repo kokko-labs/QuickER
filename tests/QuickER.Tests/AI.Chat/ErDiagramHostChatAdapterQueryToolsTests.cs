@@ -8,7 +8,7 @@ namespace QuickER.Tests.AI.Chat;
 
 /// <summary>
 /// <see cref="ErDiagramHostChatAdapter"/> の入口（名前付きクエリツール以外の素通り・読めない引数・根がオブジェクトでない引数）を
-/// 検証するテストクラス。
+/// 検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 名前付きクエリツール（set_query / list_queries / remove_query）を共有コア <see cref="QueryToolCore"/> で処理して成功時のみ

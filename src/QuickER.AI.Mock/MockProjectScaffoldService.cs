@@ -32,7 +32,7 @@ public sealed record MockProjectScaffoldResult(
 );
 
 /// <summary>
-/// モックフォルダをデザイン仕様として、モックプロジェクト（WPF / Blazor）の「決定的な土台」を出力フォルダへ書き出すサービス。
+/// モックフォルダをデザイン仕様として、モックプロジェクト（WPF / Blazor）の「決定的な土台」を出力フォルダへ書き出すサービス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -65,7 +65,7 @@ public sealed class MockProjectScaffoldService
     private const string CSharpProjectTypeGuid = "FAE04EC0-301F-11D3-BF4B-00C04F79EFBC";
 
     /// <summary>
-    /// プロジェクトフォルダ（<c>{出力フォルダ}/{プロジェクト名}/</c>）のパスを返す。
+    /// プロジェクトフォルダ（<c>{出力フォルダ}/{プロジェクト名}/</c>）のパスを返す
     /// </summary>
     /// <remarks>
     /// 出力レイアウトの正本。<see cref="Scaffold"/> 自身に加えて、成果物の探索範囲（<see cref="MockProjectAgentRunner"/>・
@@ -76,7 +76,7 @@ public sealed class MockProjectScaffoldService
         Path.Combine(outputDirectory, projectName);
 
     /// <summary>
-    /// ソリューションファイル（<c>{出力フォルダ}/{プロジェクト名}.sln</c>）のパスを返す。
+    /// ソリューションファイル（<c>{出力フォルダ}/{プロジェクト名}.sln</c>）のパスを返す
     /// </summary>
     /// <remarks>
     /// <see cref="GetProjectDirectory"/> と同じく出力レイアウトの正本。最終ビルドはこのパスを明示して
@@ -95,7 +95,7 @@ public sealed class MockProjectScaffoldService
     }
 
     /// <summary>
-    /// 決定的スキャフォールドを出力フォルダへ書き出す。
+    /// 決定的スキャフォールドを出力フォルダへ書き出す
     /// </summary>
     /// <param name="diagram">生成元の ER 図（意味モデル）</param>
     /// <param name="outputDirectory">出力フォルダ</param>
@@ -207,7 +207,7 @@ public sealed class MockProjectScaffoldService
 
     /// <summary>
     /// 生成されるデータ層の名前空間を、スキャフォールドと同じ生成オプションの計画から求める
-    /// （README の using の案内と同じ値）。
+    /// （README の using の案内と同じ値）
     /// </summary>
     /// <param name="rootNamespace">プロジェクトのルート名前空間（データ層は <c>{rootNamespace}.Generated</c> の下に出る）</param>
     /// <param name="repositoryDialect">QuickER 版 Repository の方言（出さない図は null）</param>
@@ -311,7 +311,7 @@ public sealed class MockProjectScaffoldService
 
     /// <summary>
     /// スキャフォールドが所有するフォルダ（<c>Generated/</c>・<c>design/mock/</c>）を書き直す前に空にする。
-    /// 消しきれなければ例外で止める（前回の残骸の上に書くと、残骸と新しい生成物が混ざる）。
+    /// 消しきれなければ例外で止める（前回の残骸の上に書くと、残骸と新しい生成物が混ざる）
     /// </summary>
     /// <remarks>
     /// 読み取り専用の属性を外してから消し、リンクはリンクだけを外す（リンク先の中身には触れない）。
@@ -331,7 +331,7 @@ public sealed class MockProjectScaffoldService
     }
 
     /// <summary>
-    /// 空にするフォルダとコピー元のモックフォルダが同じか、どちらかがもう一方の中にあれば例外で止める。
+    /// 空にするフォルダとコピー元のモックフォルダが同じか、どちらかがもう一方の中にあれば例外で止める
     /// </summary>
     /// <remarks>
     /// 判定は <see cref="MockProjectFiles.PathsOverlap"/>（フルパスへ正規化・途中のリンクは実体まで解決・
@@ -363,7 +363,7 @@ public sealed class MockProjectScaffoldService
     }
 
     /// <summary>
-    /// プロジェクトを 1 つ参照する最小のソリューションテキスト（Format Version 12.00）を組み立てる。
+    /// プロジェクトを 1 つ参照する最小のソリューションテキスト（Format Version 12.00）を組み立てる
     /// </summary>
     /// <remarks>
     /// プロジェクト GUID はプロジェクト名から決定的に導出する（同名なら常に同 GUID＝テストが決定的になる）。
@@ -416,7 +416,7 @@ public sealed class MockProjectScaffoldService
     }
 
     /// <summary>
-    /// プロジェクト名を断る理由の文言を返す（断らないなら <c>null</c>）。
+    /// プロジェクト名を断る理由の文言を返す（断らないなら <c>null</c>）
     /// </summary>
     /// <param name="projectName">プロジェクト名（前後の空白は取り除かずに判定する＝取り除くのは呼び出し側）</param>
     /// <param name="culture">文言の言語</param>
@@ -517,7 +517,7 @@ public sealed class MockProjectScaffoldService
     }
 
     /// <summary>
-    /// モックフォルダ直下のファイル（mock.json・画面 HTML・共有 style.css 等）を同梱先へフラットにコピーする。
+    /// モックフォルダ直下のファイル（mock.json・画面 HTML・共有 style.css 等）を同梱先へフラットにコピーする
     /// </summary>
     /// <remarks>
     /// モックフォルダはフラット構成（サブフォルダなし）が前提のため、直下のファイルのみを対象にする。

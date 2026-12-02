@@ -8,7 +8,7 @@ namespace QuickER.Tests.Provider.SqlServer;
 
 /// <summary>
 /// プロバイダ抽象（<see cref="IDatabaseProvider"/> / <see cref="IColumnTypeMapper"/>）と共有ファサード
-/// <see cref="DiagramCodeGenerator"/> が SQL Server 実装を通じて動作することを検証するテストクラス。
+/// <see cref="DiagramCodeGenerator"/> が SQL Server 実装を通じて動作することを検証するテストクラス
 /// </summary>
 public class SqlServerProviderTests
 {

@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
 /// D: <see cref="OracleConnectionStringFactory.Build"/> で共通接続設定から組み立てた接続文字列が、
-/// 実コンテナへ接続できることを検証する統合テスト。
+/// 実コンテナへ接続できることを検証する統合テスト
 /// </summary>
 [Trait("Category", "Integration")]
 [Collection(OracleContainerCollection.Name)]
@@ -21,7 +21,7 @@ public sealed class OracleConnectionStringFactoryIntegrationTests(OracleContaine
 
     /// <summary>
     /// コンテナの接続情報から組んだ <see cref="QuickER.Provider.DbConnectionSettings"/> から
-    /// ファクトリで接続文字列を構築し、実際に接続・簡易クエリが成功することを検証する。
+    /// ファクトリで接続文字列を構築し、実際に接続・簡易クエリが成功することを検証する
     /// </summary>
     /// <remarks>
     /// あわせて、ファクトリの接続が ODP.NET の文のキャッシュを使わないことを、接続文字列（<c>Self Tuning=false</c>）と振る舞い

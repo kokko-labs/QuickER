@@ -8,7 +8,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// <see cref="CodexAppServerClient"/> の接続の扱い（詰まった書き込みの打ち切り・接続ごとの標準エラー）を、
-/// 偽の app-server（<see cref="FakeCodexAppServerProcess"/>）を実プロセスとして起動して検証するテストクラス。
+/// 偽の app-server（<see cref="FakeCodexAppServerProcess"/>）を実プロセスとして起動して検証するテストクラス
 /// </summary>
 [Collection(RealProcessTestCollection.Name)]
 public class CodexAppServerClientConnectionTests
@@ -21,7 +21,7 @@ public class CodexAppServerClientConnectionTests
 
     /// <summary>
     /// 相手が標準入力を読まず書き込みが詰まったリクエストは、呼び出し元の取り消しで戻り、接続を捨てて
-    /// 接続断として通知することを検証する（書き込みの途中で止めた接続は JSON の行が半端に残って使えない）。
+    /// 接続断として通知することを検証する（書き込みの途中で止めた接続は JSON の行が半端に残って使えない）
     /// </summary>
     [Fact(DisplayName = "書き込みが詰まったリクエストは取り消しで戻り接続断として扱う")]
     public async Task Request_WhenWriteIsStuck_CancelsAndAbortsConnection()
@@ -60,7 +60,7 @@ public class CodexAppServerClientConnectionTests
 
     /// <summary>
     /// 取り消しが書き込みの終わりより先に勝っても、呼び出し元へはすぐ取り消しで戻り、書き込みロックは書き込みが終わるまで持ち続け、
-    /// 終わったときにちょうど 1 回手放すことを検証する（プールが詰まったときに起きる経路を、書き込みの終わりを門で止めて作る）。
+    /// 終わったときにちょうど 1 回手放すことを検証する（プールが詰まったときに起きる経路を、書き込みの終わりを門で止めて作る）
     /// </summary>
     [Fact(
         DisplayName = "取り消しが書き込みの終わりより先に勝っても、書き込みロックは書き込みが終わったときにちょうど 1 回手放す"
@@ -114,7 +114,7 @@ public class CodexAppServerClientConnectionTests
     }
 
     /// <summary>
-    /// 書き込みロックを待っている段階で取り消したリクエストは、何も書いていないので接続を捨てないことを検証する。
+    /// 書き込みロックを待っている段階で取り消したリクエストは、何も書いていないので接続を捨てないことを検証する
     /// </summary>
     [Fact(DisplayName = "書き込みロックを待つ段階で取り消したリクエストは接続を捨てない")]
     public async Task Request_CanceledWhileWaitingForWriteLock_KeepsConnection()
@@ -157,7 +157,7 @@ public class CodexAppServerClientConnectionTests
 
     /// <summary>
     /// 書き込みが詰まっている最中の破棄が、例外を出さずに子プロセスを止め、詰まった書き込みもすぐに終わらせることを
-    /// 検証する（アプリの終了＝エンジンの破棄で app-server を孤児として残さない）。
+    /// 検証する（アプリの終了＝エンジンの破棄で app-server を孤児として残さない）
     /// </summary>
     /// <remarks>
     /// 標準入力を先に閉じようとすると、書き込みの途中なので閉じる処理が例外になり、子プロセスを止める前に抜ける。
@@ -212,7 +212,7 @@ public class CodexAppServerClientConnectionTests
 
     /// <summary>
     /// 相手のプロセスを止めてもパイプの読み口がほかに残っている（負荷の下で実際に起きた）ときでも、破棄が詰まった
-    /// 書き込みを自分で取り消し、要求をすぐ接続断で終わらせることを検証する。
+    /// 書き込みを自分で取り消し、要求をすぐ接続断で終わらせることを検証する
     /// </summary>
     /// <remarks>
     /// 読み口が残ると、詰まった書き込みは相手が止まっても失敗で終わらず、タイムアウトまで残る。
@@ -343,7 +343,7 @@ public class CodexAppServerClientConnectionTests
     }
 
     /// <summary>
-    /// 再接続した後の標準エラーの直近行に、前の接続（終了したプロセス）の出力が混ざらないことを検証する。
+    /// 再接続した後の標準エラーの直近行に、前の接続（終了したプロセス）の出力が混ざらないことを検証する
     /// </summary>
     [Fact(DisplayName = "再接続した後の標準エラーに前の接続の出力を混ぜない")]
     public async Task Reconnect_DoesNotCarryOverPreviousStandardError()

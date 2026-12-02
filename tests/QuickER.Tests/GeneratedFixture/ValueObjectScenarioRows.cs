@@ -6,7 +6,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
-/// <see cref="ValueObjectScenarioTests"/> の 4 つの表と、行を書くための部品。行は主題ごとのファイルにある。
+/// <see cref="ValueObjectScenarioTests"/> の 4 つの表と、行を書くための部品。行は主題ごとのファイルにある
 /// </summary>
 /// <remarks>
 /// 表は式形式のプロパティで、引くたびに作る（partial の static readonly フィールドは初期化の順序で null になり得るため）。
@@ -99,7 +99,7 @@ internal static partial class ValueObjectScenarioRows
             new ValueObjectFirstUseCase(firstUse, exceptionType, messagePattern)
         );
 
-    /// <summary>取り込みコードの想定形。下地の型を名指しせずに任意の VO を作る。</summary>
+    /// <summary>取り込みコードの想定形。下地の型を名指しせずに任意の VO を作る</summary>
     private static T? ReadCell<T>(object? cell, IFormatProvider? provider, List<string> errors)
         where T : class, IValueObject<T>
     {
@@ -126,11 +126,11 @@ internal static partial class ValueObjectScenarioRows
         return ValueObjectOutcome.Collected(value, errors);
     }
 
-    /// <summary>型引数経由で Create を呼ぶ（static abstract ディスパッチの再現）。</summary>
+    /// <summary>型引数経由で Create を呼ぶ（static abstract ディスパッチの再現）</summary>
     private static TVo CreateViaTypeParameter<TVo, TValue>(TValue value)
         where TVo : IValueObject<TVo, TValue> => TVo.Create(value);
 
-    /// <summary>型引数経由で New を直接呼ぶ（契約が禁じる呼び方。検証と宣言インスタンスを通らないことの固定に使う）。</summary>
+    /// <summary>型引数経由で New を直接呼ぶ（契約が禁じる呼び方。検証と宣言インスタンスを通らないことの固定に使う）</summary>
     private static TVo NewViaTypeParameter<TVo, TValue>(TValue value)
         where TVo : IValueObject<TVo, TValue> => TVo.New(value);
 }

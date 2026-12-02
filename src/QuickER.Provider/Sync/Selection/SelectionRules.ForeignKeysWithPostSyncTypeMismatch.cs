@@ -9,7 +9,7 @@ internal static partial class SelectionRules
 {
     /// <summary>
     /// 選んだ外部キーの追加・作り直しのうち、同期後に両端の列の型が食い違うものを計画から外し、
-    /// <see cref="SyncPlanWarningKind.ForeignKeyColumnTypeMismatch"/> で名指しする（逐次 DDL の方言のみ）。
+    /// <see cref="SyncPlanWarningKind.ForeignKeyColumnTypeMismatch"/> で名指しする（逐次 DDL の方言のみ）
     /// </summary>
     /// <param name="state">選択済みの項目（外部キーの作り直しは展開前）とその同期後の事実</param>
     /// <param name="context">

@@ -6,7 +6,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.Gui.Common;
 
 /// <summary>
-/// <see cref="WindowActivation.ShowAndActivate"/> が、最小化したウィンドウを最小化する前の大きさへ戻すことを検証するテストクラス。
+/// <see cref="WindowActivation.ShowAndActivate"/> が、最小化したウィンドウを最小化する前の大きさへ戻すことを検証するテストクラス
 /// </summary>
 public class WindowActivationTests
 {

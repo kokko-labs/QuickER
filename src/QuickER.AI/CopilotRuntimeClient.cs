@@ -13,7 +13,7 @@ namespace QuickER.AI;
 /// <summary>
 /// Microsoft.Copilot.SDK を用いた <see cref="ICopilotRuntimeClient"/> の実装。
 /// ユーザーがインストール済みの copilot 実行ファイルを PATH から検出して stdio 接続で子プロセス起動し、
-/// セッションイベント（差分・ツール要求・アイドル・エラー）を SDK 非依存のイベントへ翻訳する。
+/// セッションイベント（差分・ツール要求・アイドル・エラー）を SDK 非依存のイベントへ翻訳する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -51,7 +51,7 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
     private HashSet<string> _allowedToolNames = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// 組込みツール許可セッションで自動承認する範囲の基準フォルダ（正規化済み絶対パス。空なら承認しない）。
+    /// 組込みツール許可セッションで自動承認する範囲の基準フォルダ（正規化済み絶対パス。空なら承認しない）
     /// </summary>
     private string _approvalRoot = string.Empty;
 
@@ -533,7 +533,7 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
 
     /// <summary>
     /// 完成したアシスタントメッセージを流す（差分を 1 つも受け取らなかったメッセージに限る）。
-    /// Streaming=true でも差分が来ない経路があり得るため、取りこぼしの保険として置く。
+    /// Streaming=true でも差分が来ない経路があり得るため、取りこぼしの保険として置く
     /// </summary>
     private void OnAssistantMessage(AssistantMessageEvent e)
     {
@@ -601,7 +601,7 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
         );
 
     /// <summary>
-    /// 許可要求を処理する。ER 設計ツールだけを許可し、それ以外（ファイル編集・シェル実行・MCP 等）は拒否する。
+    /// 許可要求を処理する。ER 設計ツールだけを許可し、それ以外（ファイル編集・シェル実行・MCP 等）は拒否する
     /// </summary>
     /// <remarks>
     /// 許可リスト（<c>AvailableTools</c>）で組込みツールは既に締め出しているが、ハンドラを与えないと
@@ -628,7 +628,7 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
 
     /// <summary>
     /// 組込みツール許可セッションの許可要求を処理する。作業フォルダ配下のファイル読み書きと
-    /// コマンド実行だけを承認し、それ以外（URL 取得・MCP・拡張・メモリ・フォルダ外のパス）は拒否する。
+    /// コマンド実行だけを承認し、それ以外（URL 取得・MCP・拡張・メモリ・フォルダ外のパス）は拒否する
     /// </summary>
     /// <remarks>
     /// Codex の <c>sandbox=workspace-write</c> ／ Claude Code の <c>--permission-mode acceptEdits</c> に
@@ -793,7 +793,7 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
 }
 
 /// <summary>
-/// 中立なツール定義（<see cref="ToolDefinition"/>）を Copilot SDK のツール宣言へ写すアダプタ。
+/// 中立なツール定義（<see cref="ToolDefinition"/>）を Copilot SDK のツール宣言へ写すアダプタ
 /// </summary>
 /// <remarks>
 /// <see cref="AIFunction"/> を継承せず <see cref="AIFunctionDeclaration"/> のままにしているのが要点で、

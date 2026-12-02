@@ -14,7 +14,7 @@ namespace QuickER.Tests.Cli;
 
 /// <summary>
 /// <c>quicker mcp</c>（stdio MCP サーバ）を実プロセスとして起動し、ModelContextProtocol のクライアントで
-/// stdio 越しに往復する end-to-end テスト。プロトコル純度（標準出力に JSON-RPC 以外が混入しないこと）の実証を兼ねる。
+/// stdio 越しに往復する end-to-end テスト。プロトコル純度（標準出力に JSON-RPC 以外が混入しないこと）の実証を兼ねる
 /// </summary>
 /// <remarks>
 /// モック不可（実プロセス起動が本テストの主眼）。1 プロセスで ListTools → create_diagram → add_entity →
@@ -38,7 +38,7 @@ public class McpServerE2ETests
         new() { DiscoverProbeTimeout = TimeSpan.FromSeconds(60) };
 
     /// <summary>
-    /// QuickER.Cli 自身のビルド出力（<c>src/QuickER.Cli/bin/&lt;Config&gt;/net10.0/QuickER.Cli.dll</c>）の絶対パス。
+    /// QuickER.Cli 自身のビルド出力（<c>src/QuickER.Cli/bin/&lt;Config&gt;/net10.0/QuickER.Cli.dll</c>）の絶対パス
     /// </summary>
     /// <remarks>
     /// テスト出力にコピーされる QuickER.Cli.dll は使わない。WPF テストホストが AspNetCore 共有フレームワークを

@@ -160,7 +160,7 @@ internal static class PlanFacts
         item.Entity?.Columns.Any(c => c.IsPrimaryKey) == true;
 
     /// <summary>
-    /// 外部キーが参照先の旧主キー（live の主キー）に支えられているか（主キーを外すと巻き込まれるか）。
+    /// 外部キーが参照先の旧主キー（live の主キー）に支えられているか（主キーを外すと巻き込まれるか）
     /// </summary>
     /// <remarks>
     /// 判定は <see cref="CanSupportForeignKey"/>（同じ列集合か、MySQL では旧主キーの先頭の列だけを参照する非標準キーの外部キーも）。

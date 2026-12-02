@@ -3,7 +3,7 @@ using System.Reflection;
 namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
-/// QuickER のランタイム（スキーマ非依存の固定コード）を配布する NuGet パッケージの ID を単一ソースとして定義する。
+/// QuickER のランタイム（スキーマ非依存の固定コード）を配布する NuGet パッケージの ID を単一ソースとして定義する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -19,23 +19,23 @@ namespace QuickER.CodeGen.CSharp;
 /// </remarks>
 public static class RuntimePackages
 {
-    /// <summary>コアパッケージ（共通基盤・共通契約。BCL のみ依存）の ID＝固定名前空間。</summary>
+    /// <summary>コアパッケージ（共通基盤・共通契約。BCL のみ依存）の ID＝固定名前空間</summary>
     public const string Core = "QuickER.Runtime";
 
-    /// <summary>QuickER の SQL Server エンジンパッケージ（<c>Microsoft.Data.SqlClient</c> 依存）の ID＝固定名前空間。</summary>
+    /// <summary>QuickER の SQL Server エンジンパッケージ（<c>Microsoft.Data.SqlClient</c> 依存）の ID＝固定名前空間</summary>
     public const string SqlServer = "QuickER.Runtime.SqlServer";
 
-    /// <summary>QuickER の SQLite エンジンパッケージ（<c>Microsoft.Data.Sqlite</c> 依存）の ID＝固定名前空間。</summary>
+    /// <summary>QuickER の SQLite エンジンパッケージ（<c>Microsoft.Data.Sqlite</c> 依存）の ID＝固定名前空間</summary>
     public const string Sqlite = "QuickER.Runtime.Sqlite";
 
-    /// <summary>EF Core 共通部品パッケージ（EF Core 依存）の ID＝固定名前空間。</summary>
+    /// <summary>EF Core 共通部品パッケージ（EF Core 依存）の ID＝固定名前空間</summary>
     public const string EntityFrameworkCore = "QuickER.Runtime.EntityFrameworkCore";
 
-    /// <summary>インメモリ基盤パッケージ（DB 非依存・BCL のみ依存）の ID＝固定名前空間。</summary>
+    /// <summary>インメモリ基盤パッケージ（DB 非依存・BCL のみ依存）の ID＝固定名前空間</summary>
     public const string InMemory = "QuickER.Runtime.InMemory";
 
     /// <summary>
-    /// リモートサーバー基盤パッケージ（ASP.NET Core の <c>FrameworkReference</c> 依存）の ID＝固定名前空間。
+    /// リモートサーバー基盤パッケージ（ASP.NET Core の <c>FrameworkReference</c> 依存）の ID＝固定名前空間
     /// </summary>
     /// <remarks>
     /// サーバー実装ファイル（<c>{ベース名}.RemoteServer.g.cs</c> / 分割時 <c>RemoteServer.g.cs</c>）の固定部
@@ -45,7 +45,7 @@ public static class RuntimePackages
     public const string AspNetCore = "QuickER.Runtime.AspNetCore";
 
     /// <summary>
-    /// 双方向同期エンジンパッケージ（DB 非依存・BCL のみ依存）の ID＝固定名前空間。
+    /// 双方向同期エンジンパッケージ（DB 非依存・BCL のみ依存）の ID＝固定名前空間
     /// </summary>
     /// <remarks>
     /// 同期の固定エンジン（<c>SyncEngine</c>・<c>SyncTable</c>・変更の記録・結果／競合レコード）を収載する。
@@ -63,7 +63,7 @@ public static class RuntimePackages
         string.Equals(dialect, "sqlite", StringComparison.OrdinalIgnoreCase) ? Sqlite : SqlServer;
 
     /// <summary>
-    /// パッケージ参照の案内（生成ヘッダ・GUI/CLI）に載せる既定バージョン。
+    /// パッケージ参照の案内（生成ヘッダ・GUI/CLI）に載せる既定バージョン
     /// </summary>
     /// <remarks>
     /// 版はツール版とロックステップ（パッケージ版＝ツール版）で運用する。<see cref="ResolveGuidanceVersion"/> が
@@ -72,7 +72,7 @@ public static class RuntimePackages
     public const string DefaultVersion = "0.5.0";
 
     /// <summary>
-    /// パッケージ参照の案内（生成ヘッダ・GUI/CLI）に載せるバージョン文字列を解決する。
+    /// パッケージ参照の案内（生成ヘッダ・GUI/CLI）に載せるバージョン文字列を解決する
     /// </summary>
     /// <remarks>
     /// <para>

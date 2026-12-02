@@ -9,7 +9,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// <see cref="ClaudeCodeProcessClient.ProbeLoginAsync"/>（ログイン確認）が、返らない claude を
-/// 上限時間と破棄で止めることを検証するテストクラス。
+/// 上限時間と破棄で止めることを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -83,7 +83,7 @@ public class ClaudeCodeProcessClientProbeTests
     }
 
     /// <summary>
-    /// 起動の直後（標準入力へ書き終える前）に破棄されても、確認は例外を出さずに「確認できなかった」を返すことを検証する。
+    /// 起動の直後（標準入力へ書き終える前）に破棄されても、確認は例外を出さずに「確認できなかった」を返すことを検証する
     /// </summary>
     /// <remarks>
     /// 標準入力への書き込みはスレッドプールで進むため、破棄の Kill が先に走ると書き込みが閉じたパイプへ当たって

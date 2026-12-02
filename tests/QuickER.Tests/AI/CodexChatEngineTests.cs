@@ -17,7 +17,7 @@ public class CodexChatEngineTests
 
     /// <summary>
     /// commandExecution / fileChange の承認要求は decision:"decline" で拒否され、その旨が活動として
-    /// 可視化されることを検証する。ER 図の操作は dynamicTools 経路のため、自動承認する必要はない。
+    /// 可視化されることを検証する。ER 図の操作は dynamicTools 経路のため、自動承認する必要はない
     /// </summary>
     [Theory(
         DisplayName = "Codex の decision 形の承認要求は decline で拒否され活動として通知される"
@@ -36,7 +36,7 @@ public class CodexChatEngineTests
 
     /// <summary>
     /// permissions の承認要求は decision フィールドを持たない応答形（権限プロファイルが必須）のため、
-    /// 空プロファイル＝何も付与しない応答で拒否することを検証する。
+    /// 空プロファイル＝何も付与しない応答で拒否することを検証する
     /// </summary>
     /// <remarks>decision で応答するとスキーマ違反になる（Codex 0.146.0 のスキーマで確認）</remarks>
     [Fact(DisplayName = "Codex の permissions 承認要求は空の権限プロファイルで拒否される")]
@@ -112,7 +112,7 @@ public class CodexChatEngineTests
     }
 
     /// <summary>
-    /// codex CLI が未検出のとき、プロセス起動を試みず未検出状態（赤・インストール案内）になることを検証する。
+    /// codex CLI が未検出のとき、プロセス起動を試みず未検出状態（赤・インストール案内）になることを検証する
     /// </summary>
     [Fact(DisplayName = "codex 未検出なら起動せず未検出状態になる")]
     public async Task Connect_CliMissing_DoesNotStartAndReportsNotFound()
@@ -168,7 +168,7 @@ public class CodexChatEngineTests
 
     /// <summary>
     /// ChatGPT ログイン済み（メール・プランあり）なら、概要が「ログイン済み（メール / プラン）」形式
-    /// （Copilot 接続タブの概要と同形）になり、ログイン済みの常時案内が立つことを検証する。
+    /// （Copilot 接続タブの概要と同形）になり、ログイン済みの常時案内が立つことを検証する
     /// </summary>
     [Fact(
         DisplayName = "ChatGPT ログイン済みなら概要は「ログイン済み（メール / プラン）」形式になる"
@@ -208,7 +208,7 @@ public class CodexChatEngineTests
     /// <summary>
     /// ログイン済みの状態から、CLI 側でログアウトされた後の「再確認」で未ログインが返ったら、
     /// 認証モード・概要・常時案内がすべて未ログインへ戻ることを検証する
-    /// （直前の状態がログイン済みでも、未ログインを取りこぼさない）。
+    /// （直前の状態がログイン済みでも、未ログインを取りこぼさない）
     /// </summary>
     [Fact(DisplayName = "ログイン済みから再確認で未ログインが返ったら未ログイン表示へ戻る")]
     public async Task Refresh_AfterExternalLogout_ShowsNotLoggedIn()
@@ -250,7 +250,7 @@ public class CodexChatEngineTests
 
     /// <summary>
     /// アプリ内のログアウトが成功したら、account/updated の通知が来なくても
-    /// エンジン自身が認証モードを未ログインへ戻すことを検証する。
+    /// エンジン自身が認証モードを未ログインへ戻すことを検証する
     /// </summary>
     [Fact(DisplayName = "ログアウトは通知を待たずに認証モードを未ログインへ戻す")]
     public async Task Logout_ResetsAuthModeWithoutNotification()
@@ -330,7 +330,7 @@ public class CodexChatEngineTests
 
     /// <summary>
     /// ターン実行中に App Server との接続が切れたら、ターンを失敗完了させ（実行中表示のまま固着させない）、
-    /// 次の送信では新しいスレッドを開き直すことを検証する。
+    /// 次の送信では新しいスレッドを開き直すことを検証する
     /// </summary>
     /// <remarks>
     /// <c>turn/start</c> の応答後にプロセスが落ちると応答待ちリクエストが無く、turn/completed 通知も
@@ -363,7 +363,7 @@ public class CodexChatEngineTests
     }
 
     /// <summary>
-    /// ターン非実行中の接続断は、ターン完了イベントを出さずステータスで文脈喪失だけを伝えることを検証する。
+    /// ターン非実行中の接続断は、ターン完了イベントを出さずステータスで文脈喪失だけを伝えることを検証する
     /// </summary>
     /// <remarks>黙って新しいスレッドで続けると、会話が続いているように見えたまま文脈だけが消える</remarks>
     [Fact(
@@ -624,7 +624,7 @@ public class CodexChatEngineTests
 
     /// <summary>
     /// 中断要求が失敗（無応答のタイムアウト等）したら App Server を停止し、実行中ターンを失敗完了させる
-    /// ことを検証する。停止までしないとターンが実行中のまま残る。
+    /// ことを検証する。停止までしないとターンが実行中のまま残る
     /// </summary>
     [Fact(DisplayName = "中断要求の失敗はクライアントを停止しターンを失敗完了へ倒す")]
     public async Task InterruptAsync_WhenRequestFails_StopsClientAndFailsTurn()
@@ -746,7 +746,7 @@ public class CodexChatEngineTests
 
     /// <summary>
     /// 接続が実行中のあいだに重ねて呼んでも、App Server の起動は 1 回だけで、アカウント状態は
-    /// ハンドシェイクの完了後にしか読まないことを検証する（タブの素早い往復・タブ切替と「再確認」の重なり）。
+    /// ハンドシェイクの完了後にしか読まないことを検証する（タブの素早い往復・タブ切替と「再確認」の重なり）
     /// </summary>
     [Fact(
         DisplayName = "接続中に重ねて接続しても起動は 1 回でハンドシェイク前にアカウントを読まない"

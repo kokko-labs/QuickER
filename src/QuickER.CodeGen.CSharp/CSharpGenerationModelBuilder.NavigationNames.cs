@@ -3,7 +3,7 @@ using QuickER.Model;
 namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
-/// リレーションごとのナビゲーション名（親側・子側）を決める部分。
+/// リレーションごとのナビゲーション名（親側・子側）を決める部分
 /// </summary>
 /// <remarks>
 /// ナビゲーション名を作るのはここだけで、Entity / EditModel / Mapper のナビゲーション（<c>ResolveAllNavigations</c>）と

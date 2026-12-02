@@ -68,7 +68,7 @@ public class AnthropicChatTurnDriverTests
 
     /// <summary>
     /// テキストが空・空白だけで、ツール呼び出しも無いアシスタント項目（空の応答）は再送しないことを検証する
-    /// （空の content は API が 400 で拒否し、履歴に残る限り以後の全ターンが失敗する）。
+    /// （空の content は API が 400 で拒否し、履歴に残る限り以後の全ターンが失敗する）
     /// </summary>
     [Theory(DisplayName = "ToMessageParams は空の応答のアシスタント項目を積まない")]
     [InlineData("")]
@@ -90,7 +90,7 @@ public class AnthropicChatTurnDriverTests
 
     /// <summary>
     /// ツール呼び出しを伴うアシスタント項目で、テキストが空白だけなら、テキストブロックを作らず
-    /// ツール呼び出しのブロックだけにすることを検証する（空白だけのテキストブロックも API が拒否する）。
+    /// ツール呼び出しのブロックだけにすることを検証する（空白だけのテキストブロックも API が拒否する）
     /// </summary>
     [Fact(DisplayName = "ToMessageParams はツール呼び出し前の空白テキストをブロックにしない")]
     public void ToMessageParams_WhitespaceTextWithToolCalls_HasOnlyToolUseBlocks()
@@ -169,7 +169,7 @@ public class AnthropicChatTurnDriverTests
     /// 呼び出しごとに作った SDK のクライアントを、失敗した呼び出しでも破棄することを検証する
     /// （クライアントはインスタンスごとに自分の HttpClient を持ち、破棄しないとツール往復のたびに
     /// 接続が積み上がる）。破棄はクライアントへ渡した HttpClient のハンドラーが破棄されたことで観測する
-    /// （SDK はクライアントの破棄で、渡された HttpClient も破棄する）。
+    /// （SDK はクライアントの破棄で、渡された HttpClient も破棄する）
     /// </summary>
     [Fact(DisplayName = "RunAsync は呼び出しごとに作ったクライアントを破棄する")]
     public async Task RunAsync_DisposesClientPerCall()
@@ -336,7 +336,7 @@ public class AnthropicChatTurnDriverTests
 
     /// <summary>
     /// Models API（<c>GET /v1/models/{id}</c>）と Messages API（<c>POST /v1/messages</c>）を経路で振り分ける HTTP ハンドラー。
-    /// Messages へ送った本文の max_tokens と、Models API を呼んだ回数を記録する。
+    /// Messages へ送った本文の max_tokens と、Models API を呼んだ回数を記録する
     /// </summary>
     private sealed class ModelsRoutingHandler : HttpMessageHandler
     {

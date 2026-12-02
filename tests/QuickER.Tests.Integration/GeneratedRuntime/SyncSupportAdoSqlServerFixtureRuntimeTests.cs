@@ -14,7 +14,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 生成した同期支援を、実 SQL Server（サーバー）と実ファイル SQLite（ローカル）の間で動かす統合テスト。
+/// 生成した同期支援を、実 SQL Server（サーバー）と実ファイル SQLite（ローカル）の間で動かす統合テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -74,7 +74,7 @@ public sealed class SyncSupportAdoSqlServerFixtureRuntimeTests(SqlServerContaine
 
     /// <summary>
     /// サーバーに NULL の値の行があるとき、端末で作った 2 行目の NULL の行は、Collect・LocalWins では
-    /// UniqueValueTakenOnServer として報告されて未送信が残り、ServerWins では決着する（どのポリシー・モードでも止まらない）。
+    /// UniqueValueTakenOnServer として報告されて未送信が残り、ServerWins では決着する（どのポリシー・モードでも止まらない）
     /// </summary>
     /// <remarks>
     /// SQL Server の UNIQUE 制約は NULL を値として比べ、同じ組の 2 行目の NULL を断る（エラー 2627）。サーバーの事前チェック
@@ -142,7 +142,7 @@ public sealed class SyncSupportAdoSqlServerFixtureRuntimeTests(SqlServerContaine
 
     /// <summary>
     /// SQL Server の QuickER 版 Repository の事前チェックは、UNIQUE 制約と同じく NULL を値として比べる
-    /// （単一列の NULL・複合の制約の NULL を含む組・全部が NULL の組は重複、NULL 以外の値が違えば重複ではない）。
+    /// （単一列の NULL・複合の制約の NULL を含む組・全部が NULL の組は重複、NULL 以外の値が違えば重複ではない）
     /// </summary>
     [Fact(
         DisplayName = "[Sync/SqlServer] SQL Server の CheckUniquenessAsync は NULL を値として比べる（単一列・複合）"

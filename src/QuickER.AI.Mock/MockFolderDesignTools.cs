@@ -5,7 +5,7 @@ namespace QuickER.AI.Mock;
 /// <summary>
 /// モックフォルダ方式の Web モック生成チャットで公開するツール定義。
 /// 画面（HTML）と共有スタイルシート（style.css）を「モックフォルダ」（画面ごとの HTML＋共有 CSS）として
-/// 保存・取得・削除するための 4 ツールを提供する。
+/// 保存・取得・削除するための 4 ツールを提供する
 /// </summary>
 /// <remarks>
 /// ツール定義は中立言語（英語）を正本とする（<see cref="ErDiagramToolCatalog"/> と同流儀・ハードコード）。

@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedSqlServerBinaryFixture;
 
 /// <summary>
 /// 無制限バイナリ列の除外（<see cref="CodeGenerationOptions.ExcludeUnboundedBinaryColumns"/>）を
-/// <b>SQL Server 方言</b>のQuickER 版 Repository で生成する固定フィクスチャの単一ソース。
+/// <b>SQL Server 方言</b>のQuickER 版 Repository で生成する固定フィクスチャの単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -41,7 +41,7 @@ public static class SqlServerBinaryFixtureDefinition
 
     /// <summary>
     /// フィクスチャ生成に用いる決定的なオプション。
-    /// SQL Server 方言のQuickER 版 Repository＋リモートサービス＋無制限バイナリ除外。
+    /// SQL Server 方言のQuickER 版 Repository＋リモートサービス＋無制限バイナリ除外
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()

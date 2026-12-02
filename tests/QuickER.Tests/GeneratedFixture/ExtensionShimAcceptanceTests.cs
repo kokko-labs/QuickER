@@ -7,7 +7,7 @@ using AwesomeAssertions;
 namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
-/// 拡張シム層へ利用者が書く partial の受け入れ条件を、実フィクスチャ（<c>GeneratedFixture.g.cs</c>）の上で検証する。
+/// 拡張シム層へ利用者が書く partial の受け入れ条件を、実フィクスチャ（<c>GeneratedFixture.g.cs</c>）の上で検証する
 /// </summary>
 /// <remarks>
 /// このファイル自身が「利用者が書く拡張」の実物で、下の partial 宣言群（<see cref="EntityBase"/> /
@@ -213,7 +213,7 @@ public sealed class ExtensionShimAcceptanceTests
 }
 
 /// <summary>
-/// 利用者が <c>[Column]</c> でオプトインした列を持つ手書きエンティティ（受け入れ検証用）。
+/// 利用者が <c>[Column]</c> でオプトインした列を持つ手書きエンティティ（受け入れ検証用）
 /// </summary>
 /// <remarks>
 /// ランタイムの列判定はリフレクションなので、生成 part と利用者 part の別は見えない
@@ -244,13 +244,13 @@ public interface IShimAudited
 }
 
 /// <summary>
-/// Entity 拡張シムの利用者 partial。全 Entity へメンバーとインターフェイスを 1 箇所で足す。
+/// Entity 拡張シムの利用者 partial。全 Entity へメンバーとインターフェイスを 1 箇所で足す
 /// </summary>
 public partial class EntityBase : IShimAudited
 {
     /// <summary>
     /// 拡張面へ足した読み書き可能なプロパティ（実在しない列）。<c>[Column]</c> を持たないため列ではなく、
-    /// SQL・値比較・列コピーのいずれからも外れる。
+    /// SQL・値比較・列コピーのいずれからも外れる
     /// </summary>
     public string? ShimNote { get; set; }
 
@@ -263,7 +263,7 @@ public partial class EntityBase : IShimAudited
 
 /// <summary>
 /// 値オブジェクトのマーカー拡張シムの利用者 partial。既定実装込みでインターフェイスを注入すると、
-/// 全 VO が個別の実装なしにその面を満たす。
+/// 全 VO が個別の実装なしにその面を満たす
 /// </summary>
 public partial interface IValueObject : IShimAudited
 {
@@ -273,7 +273,7 @@ public partial interface IValueObject : IShimAudited
 
 /// <summary>
 /// 値オブジェクトの共通ルートの利用者 partial。系統別基底はすべてこの型から派生するため、ここへ足した
-/// メンバーは値の形（string / bool / 日時 / 数値 / バイナリ / GUID キー）に依らず全 VO で使える。
+/// メンバーは値の形（string / bool / 日時 / 数値 / バイナリ / GUID キー）に依らず全 VO で使える
 /// </summary>
 /// <remarks>型引数リストは繰り返すが、制約は生成側の part が宣言済みなので省略する。</remarks>
 public partial class ValueObjectBase<TSelf, TValue>
@@ -285,12 +285,12 @@ public partial class ValueObjectBase<TSelf, TValue>
 /// <summary>
 /// 実装側（方言）拡張シムの利用者 partial。docs「生成される基底クラスの拡張」節のレシピと同形＝
 /// manual 実装のクエリが共通で使う protected ヘルパをバックエンド単位で 1 箇所に足せることの
-/// コンパイル実証（呼び出しは実 DB が要るため ExtensionShimGenerationTests 側の存在検証と合わせて固定）。
+/// コンパイル実証（呼び出しは実 DB が要るため ExtensionShimGenerationTests 側の存在検証と合わせて固定）
 /// </summary>
 /// <remarks>型引数リストは繰り返すが、制約は生成側の part が宣言済みなので省略する。</remarks>
 public abstract partial class SqlServerRepository<TEntity, TKey>
 {
-    /// <summary>手動実装のクエリが共通で使う定型（各 {Entity}Repository の partial から呼ぶ）。</summary>
+    /// <summary>手動実装のクエリが共通で使う定型（各 {Entity}Repository の partial から呼ぶ）</summary>
     protected Task<int?> CountBySqlAsync(string sql, object? parameters = null) =>
         ExecuteScalarSqlAsync<int?>(sql, parameters);
 }

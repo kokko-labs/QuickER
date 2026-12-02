@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 生成リポジトリが DI に登録済みの <see cref="ISqlExecutor"/> を実際に使うことを、実 SQLite（一時ファイル DB・
-/// Docker 不要）で検証する。
+/// Docker 不要）で検証する
 /// </summary>
 /// <remarks>
 /// <para>

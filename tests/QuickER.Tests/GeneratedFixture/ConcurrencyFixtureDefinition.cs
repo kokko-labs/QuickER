@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedConcurrencyFixture;
 
 /// <summary>
 /// rowversion 列 × 値オブジェクト（<see cref="CodeGenerationOptions.GenerateValueObjects"/>）の組み合わせを
-/// 固定するフィクスチャの単一ソース。
+/// 固定するフィクスチャの単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -69,7 +69,7 @@ public static class ConcurrencyFixtureDefinition
 
     /// <summary>
     /// フィクスチャ生成に用いる決定的なオプション。
-    /// SQL Server 方言のQuickER 版 Repository・EF Core・インメモリ・リモートサービスを VO 有効で併存させる。
+    /// SQL Server 方言のQuickER 版 Repository・EF Core・インメモリ・リモートサービスを VO 有効で併存させる
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()
@@ -139,7 +139,7 @@ public static class ConcurrencyFixtureDefinition
     private static readonly Guid MarkerPkColId = new("aa000000-0000-0000-0000-000000000002");
 
     /// <summary>
-    /// rowversion × VO の検証用 ER 図を決定的に構築する（要素 ID は固定 GUID・型は SQL Server 表記）。
+    /// rowversion × VO の検証用 ER 図を決定的に構築する（要素 ID は固定 GUID・型は SQL Server 表記）
     /// </summary>
     public static ErDiagram Build()
     {

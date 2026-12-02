@@ -35,7 +35,7 @@ public sealed record MockScreenListItem(string File, string Name, string Descrip
 public sealed record MockPreviewRequest(string FilePath, string Folder);
 
 /// <summary>
-/// AI モック生成ダイアログ（左チャット／右「画面一覧サイドバー＋プレビュー」）の ViewModel。
+/// AI モック生成ダイアログ（左チャット／右「画面一覧サイドバー＋プレビュー」）の ViewModel
 /// </summary>
 /// <remarks>
 /// 接続方式（API キー / Codex / Claude / Copilot）の選択・接続状態は <see cref="AiChatDialogViewModel"/> と
@@ -71,13 +71,13 @@ public partial class MockGenerationDialogViewModel : ObservableObject
 
     /// <summary>
     /// 現在のモックフォルダのストア（フォルダを開いた／作成したときに設定される）。
-    /// 会話開始前でもサイドバー・プレビュー・単一 HTML 出力・第2ステップの土台になる。
+    /// 会話開始前でもサイドバー・プレビュー・単一 HTML 出力・第2ステップの土台になる
     /// </summary>
     private MockFolderStore? _store;
 
     /// <summary>
     /// 現在のフォルダが「モックフォルダではない既存フォルダ」（HTML 等はあるが mock.json なし）か、
-    /// または破損／新フォーマットで開けなかったか。true の間は会話開始を抑止する。
+    /// または破損／新フォーマットで開けなかったか。true の間は会話開始を抑止する
     /// </summary>
     private bool _folderBlocked;
 
@@ -86,7 +86,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
 
     /// <summary>
     /// この会話で初回のターンを成功で終えたか（初回=StartNew/Resume／2 回目以降=SendFeedback の分岐に使う）。
-    /// 初回のターンが失敗・中断で終わったら立てない（次の送信も初回としてやり直す）。
+    /// 初回のターンが失敗・中断で終わったら立てない（次の送信も初回としてやり直す）
     /// </summary>
     private bool _firstMessageSent;
 
@@ -215,7 +215,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
 
     /// <summary>
     /// 新しい会話を開始できるか（接続 OK・図が空でない・ターン非実行中・モックプロジェクト生成の非実行中・
-    /// モックフォルダ指定あり・そのフォルダが会話に使える＝モックフォルダでない既存フォルダや破損でない）。
+    /// モックフォルダ指定あり・そのフォルダが会話に使える＝モックフォルダでない既存フォルダや破損でない）
     /// </summary>
     public bool CanStartConversation =>
         IsBackendReady
@@ -251,7 +251,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
     /// <summary>入力欄を編集できるか（ターン実行中は禁止）</summary>
     public bool CanEditInput => !IsTurnInProgress;
 
-    /// <summary>接続方式を切り替えられるか（タブの有効・無効に束縛する）。ターン実行中は切り替えられない。</summary>
+    /// <summary>接続方式を切り替えられるか（タブの有効・無効に束縛する）。ターン実行中は切り替えられない</summary>
     /// <remarks>
     /// 条件は <see cref="TryChangeBackend"/> が断る条件と一致させる（そちらは二重の守りとして残す）。
     /// モックプロジェクトの生成中は切り替えてよい（生成は開始時の接続方式を控えて使うので影響しない）。
@@ -386,7 +386,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
 
     /// <summary>
     /// モックプロジェクト生成を開始できるか（画面あり・選択バックエンドが ready・dotnet SDK 検出・
-    /// 出力フォルダあり／プロジェクト名が妥当・非実行中）。4 バックエンド（Claude Code / Codex / Copilot / API キー）すべて可。
+    /// 出力フォルダあり／プロジェクト名が妥当・非実行中）。4 バックエンド（Claude Code / Codex / Copilot / API キー）すべて可
     /// </summary>
     public bool CanGenerateMockProject =>
         HasScreens
@@ -404,7 +404,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
     /// 選択中バックエンドがモックプロジェクト生成の実行条件（CLI 検出／認証／API キー）を満たすか。
     /// Claude Code＝claude CLI 検出・Codex＝認証プローブ結果（<see cref="ApplyCodexReadiness"/>）・
     /// Copilot＝認証プローブ結果（<see cref="ApplyCopilotReadiness"/>）・
-    /// API キー＝キー入力あり（ローカル LLM はキー任意）。
+    /// API キー＝キー入力あり（ローカル LLM はキー任意）
     /// </summary>
     private bool IsSelectedBackendReadyForMockGen =>
         Connection.SelectedBackend switch
@@ -655,7 +655,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
 
     /// <summary>
     /// 選択中バックエンドに応じて添付部品の対応範囲を再評価する（エンジン生成前でも判定できるよう、
-    /// エンジンと同じ正本 <see cref="AttachmentSupportResolver.ForBackend"/> の規則で解決する）。
+    /// エンジンと同じ正本 <see cref="AttachmentSupportResolver.ForBackend"/> の規則で解決する）
     /// </summary>
     private void RefreshAttachmentSupport() =>
         Attachments.Support = AttachmentSupportResolver.ForBackend(
@@ -702,7 +702,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 図の状態（空かどうか）に依存する可否を評価し直す（ダイアログが前面に戻ったときに呼ぶ）。
+    /// 図の状態（空かどうか）に依存する可否を評価し直す（ダイアログが前面に戻ったときに呼ぶ）
     /// </summary>
     /// <remarks>
     /// 図の供給元は変更を通知しないため、メイン画面で図を編集して戻ってきた時点で読み直す。
@@ -730,7 +730,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
 
     /// <summary>
     /// モックフォルダの指定が変わったら、会話をリセットし、フォルダの種別を判定して
-    /// サイドバー・プレビューへ即反映する（既存モックフォルダなら開いて眺められる）。
+    /// サイドバー・プレビューへ即反映する（既存モックフォルダなら開いて眺められる）
     /// </summary>
     private void OnMockFolderChanged(string value)
     {
@@ -831,7 +831,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
 
     /// <summary>
     /// マニフェスト宣言の画面群からサイドバー項目を再構築する。選択中の画面がまだあれば同じファイル名で選び直し、
-    /// プレビューは要求しない（表示を変えるかどうかは呼び出し側が決める）。
+    /// プレビューは要求しない（表示を変えるかどうかは呼び出し側が決める）
     /// </summary>
     /// <remarks>
     /// 画面一覧に束縛した ListBox は <see cref="ObservableCollection{T}.Clear"/> で選択を null へ押し戻す。
@@ -939,7 +939,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
     }
 
     /// <summary>
-    /// プレビュー内リンクで別画面へ遷移したとき、サイドバーの選択を追従させる（プレビュー再要求は起こさない）。
+    /// プレビュー内リンクで別画面へ遷移したとき、サイドバーの選択を追従させる（プレビュー再要求は起こさない）
     /// </summary>
     /// <param name="file">プレビューが現在表示している画面ファイル名</param>
     public void SyncSelectionFromPreview(string file)
@@ -1170,7 +1170,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
     }
 
     /// <summary>
-    /// モックフォルダの内容から画面設計書（README.md）を決定的に生成し、フォルダ直下へ書き出す（初回オプトイン）。
+    /// モックフォルダの内容から画面設計書（README.md）を決定的に生成し、フォルダ直下へ書き出す（初回オプトイン）
     /// </summary>
     /// <remarks>
     /// 生成は <see cref="MockDesignDocExporter"/>（AI 不使用・決定的）。一度書き出せば以降は画面の保存・削除に
@@ -1208,7 +1208,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
     }
 
     /// <summary>
-    /// モックフォルダ直下に設計書（README.md）が既にあれば、現在の内容で無音再生成して上書きする。
+    /// モックフォルダ直下に設計書（README.md）が既にあれば、現在の内容で無音再生成して上書きする
     /// </summary>
     /// <remarks>
     /// 設計書出力ボタンで一度書き出したフォルダにだけ追従する（README.md が無いフォルダには何も書かない＝オプトイン維持）。
@@ -1246,7 +1246,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
 
     /// <summary>
     /// 画面全体を初期状態へ戻す（確認後）。会話・入力・添付・モックフォルダの選択・第 2 ステップの入力と
-    /// 結果表示をクリアする。ディスク上のモックフォルダには触れない。
+    /// 結果表示をクリアする。ディスク上のモックフォルダには触れない
     /// </summary>
     /// <remarks>
     /// 本体も <see cref="CanClear"/> で断る（確認も出さない）。ターン中に通すと会話のリセットでセッションを切り離し、
@@ -1479,7 +1479,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 設計と図の食い違いをログに残す（確認して続けた・内容だけ違う・元のスキーマが記録されていない）。
+    /// 設計と図の食い違いをログに残す（確認して続けた・内容だけ違う・元のスキーマが記録されていない）
     /// </summary>
     private void AppendSchemaMismatchLog(MockSchemaMismatch mismatch)
     {
@@ -1501,7 +1501,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 最終ビルド（検証ビルド）を実行してよいかを、変更されたファイルの一覧つきで確認する。
+    /// 最終ビルド（検証ビルド）を実行してよいかを、変更されたファイルの一覧つきで確認する
     /// </summary>
     /// <param name="changedPaths">UI 層のソース・静的資産以外で追加・変更されたファイルの相対パス</param>
     /// <remarks>
@@ -1547,7 +1547,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
     }
 
     /// <summary>
-    /// アプリ終了などの同期的な終了経路から、実行中の処理をベストエフォートで打ち切る。
+    /// アプリ終了などの同期的な終了経路から、実行中の処理をベストエフォートで打ち切る
     /// </summary>
     /// <remarks>
     /// ウィンドウを閉じるだけでは、モックプロジェクト生成が起動した claude / codex / copilot / dotnet の
@@ -1577,7 +1577,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
     }
 
     /// <summary>
-    /// アプリ終了などの同期的な終了経路から、会話中のセッションが抱えるエンジンを破棄する。
+    /// アプリ終了などの同期的な終了経路から、会話中のセッションが抱えるエンジンを破棄する
     /// </summary>
     /// <param name="timeout">
     /// 破棄の完了を待つ上限。超過しても終了経路は続行する（停止はベストエフォート）
@@ -1763,7 +1763,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
         };
 
     /// <summary>
-    /// 接続タブのモデル（Codex はプロバイダーも）を会話のエンジンへ入れる（会話の開始時と、接続タブの変更時に呼ぶ）。
+    /// 接続タブのモデル（Codex はプロバイダーも）を会話のエンジンへ入れる（会話の開始時と、接続タブの変更時に呼ぶ）
     /// </summary>
     /// <remarks>
     /// 効き始めはエンジンごとに違い、AI チャットと同じ＝Claude Code は次のターンから、
@@ -1805,7 +1805,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
 
     /// <summary>
     /// 現在のセッションのイベント購読を解除し、セッション（が抱えるエンジン）を破棄する
-    /// （新セッションへの差し替え・会話リセット時に呼ぶ）。
+    /// （新セッションへの差し替え・会話リセット時に呼ぶ）
     /// </summary>
     /// <remarks>
     /// 破棄しないと、会話を切り替えるたびに旧エンジン（CLI バックエンドなら codex app-server 等の
@@ -2031,7 +2031,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
 
     /// <summary>
     /// × でウィンドウを閉じるときに、設定を保存してからウィンドウを隠す。
-    /// 保存に失敗してもウィンドウは必ず隠し、隠した後でモーダルのエラーで知らせる（理由はステータスにも残す）。
+    /// 保存に失敗してもウィンドウは必ず隠し、隠した後でモーダルのエラーで知らせる（理由はステータスにも残す）
     /// </summary>
     /// <remarks>
     /// 保存はディスクフル・権限などで落ちうる。例外を Closing から漏らすと、閉じる操作が取り消されたまま
@@ -2066,7 +2066,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
     // ── 設定変更フック ──
 
     /// <summary>
-    /// 接続方式タブ（子 VM）の変更を購読し、親の責務（会話リセット・添付範囲再評価・readiness 再評価）を反映する。
+    /// 接続方式タブ（子 VM）の変更を購読し、親の責務（会話リセット・添付範囲再評価・readiness 再評価）を反映する
     /// </summary>
     /// <remarks>
     /// 子は partial フック完了後に PropertyChanged を発火するため、本ハンドラ実行時点で子の内部状態は整合済み。
@@ -2112,7 +2112,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 接続タブの切り替えを試みる（タブの選択＝<see cref="BackendSelection"/> が確定のために呼ぶ）。切り替えたら true、拒んだら false を返す。
+    /// 接続タブの切り替えを試みる（タブの選択＝<see cref="BackendSelection"/> が確定のために呼ぶ）。切り替えたら true、拒んだら false を返す
     /// </summary>
     /// <param name="newBackend">切り替え先の接続方式</param>
     /// <remarks>
@@ -2185,7 +2185,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
 
     /// <summary>
     /// Codex プローブのステータス通知（接続失敗・アカウント取得失敗など）を反映する。
-    /// プローブエンジンは会話用エンジンではないため、通知経路をここで明示的にステータスバーへ繋ぐ。
+    /// プローブエンジンは会話用エンジンではないため、通知経路をここで明示的にステータスバーへ繋ぐ
     /// </summary>
     /// <param name="message">通知メッセージ</param>
     public void ApplyCodexStatusMessage(string message)
@@ -2220,7 +2220,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
     /// <param name="guidance">状態依存の案内文</param>
     /// <param name="availableModels">
     /// 接続後に実行時列挙したモデル ID の一覧。Copilot は静的カタログを持たないため、
-    /// これを接続タブのモデル候補（削除不可の上段）へ流し込む。
+    /// これを接続タブのモデル候補（削除不可の上段）へ流し込む
     /// </param>
     public void ApplyCopilotReadiness(
         bool ready,

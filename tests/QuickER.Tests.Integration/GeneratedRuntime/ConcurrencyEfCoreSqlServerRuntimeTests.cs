@@ -16,7 +16,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 楽観排他のランタイムスイートを<b>EF Core 版 Repository</b>で実 SQL Server（Testcontainers・Docker 依存）に流す派生。
+/// 楽観排他のランタイムスイートを<b>EF Core 版 Repository</b>で実 SQL Server（Testcontainers・Docker 依存）に流す派生
 /// </summary>
 /// <remarks>
 /// <para>
@@ -232,7 +232,7 @@ public sealed class ConcurrencyEfCoreSqlServerRuntimeTests(SqlServerContainerFix
     /// <summary>
     /// フックあり経路では、EF が SaveChanges で書いた新しい版をコミット後まで反映しない。
     /// After はコミット前に走るので保存前の版を見て、After 例外でロールバックしてもエンティティには
-    /// 「DB に存在しない版」が残らない（残ると同一インスタンスの再保存が偽の競合になる）。
+    /// 「DB に存在しない版」が残らない（残ると同一インスタンスの再保存が偽の競合になる）
     /// </summary>
     [Fact(
         DisplayName = "[Concurrency/EFCore] SaveAsync: After は旧版を見る・例外でロールバックしても幻の版が残らない"

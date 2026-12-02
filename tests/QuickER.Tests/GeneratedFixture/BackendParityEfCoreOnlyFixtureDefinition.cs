@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.Tests.GeneratedBackendParityEfCoreOnlyFixture;
 
 /// <summary>
-/// 実装先どうしの一致テストの「EF Core 単独で生成した構成」の固定フィクスチャを生成する単一ソース。
+/// 実装先どうしの一致テストの「EF Core 単独で生成した構成」の固定フィクスチャを生成する単一ソース
 /// </summary>
 /// <remarks>
 /// <para>

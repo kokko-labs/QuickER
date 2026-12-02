@@ -9,7 +9,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
 /// 同期計画の総当たりの 1 種の処理（<see cref="SyncPlanFuzzRunner.RunGuardedAsync"/>）が、予期しない例外をその種の失敗として
-/// 記録し、ほかの種の結果を止めないことを固定する（DB に触れない＝Docker なしで流れる）。
+/// 記録し、ほかの種の結果を止めないことを固定する（DB に触れない＝Docker なしで流れる）
 /// </summary>
 public sealed class SyncPlanFuzzRunnerGuardTests
 {

@@ -9,7 +9,7 @@ using Xunit;
 namespace QuickER.Tests.GeneratedInMemoryFixture;
 
 /// <summary>
-/// <c>SqlQuery.BuildPlan</c> が「捕捉した式・Include・ページングのスナップショット」を渡す、という契約を固定する。
+/// <c>SqlQuery.BuildPlan</c> が「捕捉した式・Include・ページングのスナップショット」を渡す、という契約を固定する
 /// </summary>
 /// <remarks>
 /// 生のリストをそのまま渡していた頃は、終端メソッドの後もチェーンを組み立て続けると、実行中（あるいは実行済み）の
@@ -20,7 +20,7 @@ public sealed class SqlQueryPlanSnapshotTests
 {
     private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
 
-    /// <summary>終端メソッドへ渡したプランは、その後の Where / OrderBy / Skip / Take の追加に影響されない。</summary>
+    /// <summary>終端メソッドへ渡したプランは、その後の Where / OrderBy / Skip / Take の追加に影響されない</summary>
     [Fact(DisplayName = "[QueryPlan] BuildPlan 後にチェーンを足しても既取得プランは変わらない")]
     public async Task BuildPlan_IsSnapshot_LaterChainingDoesNotLeakIn()
     {
@@ -46,7 +46,7 @@ public sealed class SqlQueryPlanSnapshotTests
         executor.LastPlan!.Orderings.Should().HaveCount(2);
     }
 
-    /// <summary>終端へ渡されたプランを記録するだけの実行器（バックエンドは呼ばない）。</summary>
+    /// <summary>終端へ渡されたプランを記録するだけの実行器（バックエンドは呼ばない）</summary>
     private sealed class CapturingExecutor : ISqlQueryExecutor<CustomerEntity>
     {
         /// <summary>直近の終端メソッドが受け取ったプラン</summary>

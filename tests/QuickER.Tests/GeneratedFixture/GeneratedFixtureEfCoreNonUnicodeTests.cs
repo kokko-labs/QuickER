@@ -8,7 +8,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 生成物のままの EF Core の DbContext で、SQL Server の varchar の列への比較と LIKE が、Unicode でない文字列で
-/// 送られることを検証するテストクラス。
+/// 送られることを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// GeneratedFixture の <c>customers.name</c> は <c>varchar(50)</c> の値オブジェクトの列。生成される Fluent が

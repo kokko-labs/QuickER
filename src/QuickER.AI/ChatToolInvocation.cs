@@ -1,7 +1,7 @@
 namespace QuickER.AI;
 
 /// <summary>
-/// チャットエンジン 4 種が共有する、ER 図ツールの実行と活動通知の作法。
+/// チャットエンジン 4 種が共有する、ER 図ツールの実行と活動通知の作法
 /// </summary>
 /// <remarks>
 /// <para>

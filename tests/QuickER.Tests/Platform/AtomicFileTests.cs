@@ -111,7 +111,7 @@ public class AtomicFileTests : IDisposable
         && content.Length == Payload(0, 0).Length;
 
     /// <summary>
-    /// 書き込みを邪魔しない共有指定で読み出す（競合で読めなければ null を返す）。
+    /// 書き込みを邪魔しない共有指定で読み出す（競合で読めなければ null を返す）
     /// </summary>
     /// <remarks>
     /// 既定の <see cref="File.ReadAllText(string)"/> は削除・改名を禁じる共有指定で開くため、

@@ -11,7 +11,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// サーバーの実体が EF Core 版 Repository のリモートで、DB が決めた値（自動採番列）が、EF Core の読み戻しを経て
-/// クライアントのエンティティへ戻ることを、実 SQL Server（<c>IDENTITY(1,1)</c>）で検証する。
+/// クライアントのエンティティへ戻ることを、実 SQL Server（<c>IDENTITY(1,1)</c>）で検証する
 /// </summary>
 /// <remarks>
 /// EF Core は採番した値を保存の後にエンティティへ書くが、リモートの応答が版しか運ばないと、その値はサーバーの

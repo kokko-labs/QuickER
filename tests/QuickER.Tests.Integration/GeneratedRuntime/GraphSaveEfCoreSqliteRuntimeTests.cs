@@ -5,7 +5,7 @@ using QuickER.Tests.TestSupport;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
-/// <summary>グラフ保存のランタイムスイートを<b>EF Core Sqlite 版</b>で実行する派生。</summary>
+/// <summary>グラフ保存のランタイムスイートを<b>EF Core Sqlite 版</b>で実行する派生</summary>
 [RuntimeCell(RuntimeFeatures.GraphSave, RuntimeTarget.EfCoreSqlite)]
 public sealed class GraphSaveEfCoreSqliteRuntimeTests : GraphSaveSqliteFileRuntimeTestsBase
 {

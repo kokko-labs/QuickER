@@ -264,7 +264,7 @@ internal sealed class SyncModelDevice : IDisposable
 
     /// <summary>
     /// この端末が挿入したときの実体（表とキーで引く）。同期の後もメモリに持っていた実体で削除する操作
-    /// （<see cref="DeleteHeldOp"/>）が使う。
+    /// （<see cref="DeleteHeldOp"/>）が使う
     /// </summary>
     public Dictionary<(string Table, string Key), EntityBase> Held { get; } = [];
 

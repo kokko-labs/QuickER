@@ -13,7 +13,7 @@ using Microsoft.OpenApi;
 namespace QuickER.Tests.Integration;
 
 /// <summary>
-/// 生成されたリモートエンドポイントを in-process の Kestrel（127.0.0.1 の空きポート）で公開するテスト用サーバー。
+/// 生成されたリモートエンドポイントを in-process の Kestrel（127.0.0.1 の空きポート）で公開するテスト用サーバー
 /// </summary>
 /// <remarks>
 /// <para>

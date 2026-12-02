@@ -65,7 +65,7 @@ public partial class AiChatDialogViewModel : ObservableObject
     /// <summary>
     /// 新しい会話の開始（エンジンの会話開始処理）を待っている最中か。
     /// 待つ間に送信・タブ切替が通ると、待ち明けの会話リセットが送信済みのメッセージを消したり、
-    /// 切り替え後のエンジンへ「開始済み」の印を付けたりするため、待つ間はそれらを止める。
+    /// 切り替え後のエンジンへ「開始済み」の印を付けたりするため、待つ間はそれらを止める
     /// </summary>
     private bool IsStartingConversation
     {
@@ -114,12 +114,12 @@ public partial class AiChatDialogViewModel : ObservableObject
     /// <summary>
     /// API キー接続の設定（プロバイダー・モデル・エンドポイント・API キー）を編集できるか。
     /// これらは実行中ターンの次の往復から即座に効き、プロバイダー変更は実行中ループが書き換える
-    /// 会話履歴の列挙（添付告知の判定）も伴うため、ターン実行中は編集不可にする。
+    /// 会話履歴の列挙（添付告知の判定）も伴うため、ターン実行中は編集不可にする
     /// </summary>
     public bool CanEditConnectionSettings => !IsTurnInProgress;
 
     /// <summary>
-    /// 接続方式を切り替えられるか（タブの有効・無効に束縛する）。ターン実行中・会話の開始中は切り替えられない。
+    /// 接続方式を切り替えられるか（タブの有効・無効に束縛する）。ターン実行中・会話の開始中は切り替えられない
     /// </summary>
     /// <remarks>
     /// 条件は <see cref="TryChangeBackend"/> が確認を出さずに断る条件と一致させる（そちらは二重の守りとして残す）。
@@ -167,7 +167,7 @@ public partial class AiChatDialogViewModel : ObservableObject
     /// <summary>
     /// Codex ログインパネルを表示するか（openai・認証必要・未ログイン、かつ接続解決済みのときのみ）。
     /// codex CLI 未検出のときは表示しない（ログインを促しても解決しないため。案内は
-    /// <see cref="CodexGuidance"/> のインストール案内が担う）。
+    /// <see cref="CodexGuidance"/> のインストール案内が担う）
     /// </summary>
     public bool ShowCodexLoginPanel =>
         !_codexConnecting
@@ -385,7 +385,7 @@ public partial class AiChatDialogViewModel : ObservableObject
     /// <summary>
     /// 接続方式を切り替える。会話中はクリア確認を出し、OK の場合は会話をクリアして切り替える。
     /// ターン実行中は拒否する（旧エンジンの <see cref="IErChatEngine.TurnCompleted"/> 購読が
-    /// 切替で外れ、<see cref="IsTurnInProgress"/> が true のまま固着するため）。
+    /// 切替で外れ、<see cref="IsTurnInProgress"/> が true のまま固着するため）
     /// </summary>
     /// <remarks>
     /// 画面からはタブの選択（<see cref="BackendSelection"/>）が確定のために呼ぶ。ターン実行中・会話の開始中は
@@ -492,7 +492,7 @@ public partial class AiChatDialogViewModel : ObservableObject
     }
 
     /// <summary>
-    /// アプリ終了などの同期的な終了経路から、実行中のターンをベストエフォートで打ち切る。
+    /// アプリ終了などの同期的な終了経路から、実行中のターンをベストエフォートで打ち切る
     /// </summary>
     /// <remarks>
     /// ウィンドウを閉じるだけでは、CLI バックエンド（claude / codex / copilot）の子プロセスが
@@ -517,7 +517,7 @@ public partial class AiChatDialogViewModel : ObservableObject
     }
 
     /// <summary>
-    /// アプリ終了などの同期的な終了経路から、4 つのエンジンをすべて破棄する。
+    /// アプリ終了などの同期的な終了経路から、4 つのエンジンをすべて破棄する
     /// </summary>
     /// <param name="timeout">
     /// 破棄の完了を待つ上限。超過しても終了経路は続行する（停止はベストエフォート）
@@ -603,7 +603,7 @@ public partial class AiChatDialogViewModel : ObservableObject
 
     /// <summary>
     /// × でウィンドウを閉じるときに、設定を保存してからウィンドウを隠す。
-    /// 保存に失敗してもウィンドウは必ず隠し、隠した後でモーダルのエラーで知らせる（理由はステータスにも残す）。
+    /// 保存に失敗してもウィンドウは必ず隠し、隠した後でモーダルのエラーで知らせる（理由はステータスにも残す）
     /// </summary>
     /// <remarks>
     /// 保存はディスクフル・権限などで落ちうる。例外を Closing から漏らすと、閉じる操作が取り消されたまま
@@ -700,7 +700,7 @@ public partial class AiChatDialogViewModel : ObservableObject
     // ── 設定変更フック ──
 
     /// <summary>
-    /// 接続方式タブ（子 VM）の変更を購読し、親の責務（エンジン差し替え・モデル同期・readiness 再評価）を反映する。
+    /// 接続方式タブ（子 VM）の変更を購読し、親の責務（エンジン差し替え・モデル同期・readiness 再評価）を反映する
     /// </summary>
     /// <remarks>
     /// 子は partial フック完了後に PropertyChanged を発火するため、本ハンドラ実行時点で子の内部状態は整合済み。

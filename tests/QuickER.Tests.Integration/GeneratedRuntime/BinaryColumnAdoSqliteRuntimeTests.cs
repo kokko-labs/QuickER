@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 無制限バイナリ列の除外を<b>QuickER の <c>SqliteRepository</c> 版</b>（<c>AddGeneratedSqliteRepositories</c>）で検証する派生。
 /// 除外の読み書き・<c>WithUnboundedBinary()</c>・射影・生 SQL・Stream アクセサの契約は、実装先どうしの一致のシナリオ（<c>blob-*</c>）が
-/// 見る。ここに残すのは、その図に無いもの（有界バイナリ <c>checksum</c>・EditModel・名前付きクエリ）と、SQLite の rowid を使う単独の Read。
+/// 見る。ここに残すのは、その図に無いもの（有界バイナリ <c>checksum</c>・EditModel・名前付きクエリ）と、SQLite の rowid を使う単独の Read
 /// </summary>
 [RuntimeCell(RuntimeFeatures.BinaryColumn, RuntimeTarget.AdoSqlite)]
 public sealed class BinaryColumnAdoSqliteRuntimeTests : BinaryColumnRuntimeTestsBase
@@ -51,7 +51,7 @@ public sealed class BinaryColumnAdoSqliteRuntimeTests : BinaryColumnRuntimeTests
 
     /// <summary>
     /// 5b. 新しい行の EditModel では、NOT NULL の除外列は空配列のまま残り（未入力に読まない）、Validate を通る。
-    /// 空配列の INSERT の後に Stream で書き込む 2 段の書き込みが EditModel からも成り立つ。
+    /// 空配列の INSERT の後に Stream で書き込む 2 段の書き込みが EditModel からも成り立つ
     /// </summary>
     [Fact(
         DisplayName = "[Binary/Ado] 5b: 新しい行の EditModel は NOT NULL の除外列を空配列のまま渡し、INSERT の後に書き込める"

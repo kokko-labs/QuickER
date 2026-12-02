@@ -7,7 +7,7 @@ using QuickER.Provider.Sync.Steps;
 namespace QuickER.Provider;
 
 /// <summary>
-/// 図の表が DDL・同期スクリプトの <c>CREATE TABLE</c> へ出せる形か（列を 1 本以上持つか）を判定する。
+/// 図の表が DDL・同期スクリプトの <c>CREATE TABLE</c> へ出せる形か（列を 1 本以上持つか）を判定する
 /// </summary>
 /// <remarks>
 /// <para>

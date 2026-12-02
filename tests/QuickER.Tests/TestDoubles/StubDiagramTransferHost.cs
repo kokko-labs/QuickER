@@ -6,7 +6,7 @@ using QuickER.Services;
 namespace QuickER.Tests.TestDoubles;
 
 /// <summary>
-/// <see cref="IDiagramTransferHost"/> のスタブ（入出力コマンドサービスを MainViewModel なしで検証するため）。
+/// <see cref="IDiagramTransferHost"/> のスタブ（入出力コマンドサービスを MainViewModel なしで検証するため）
 /// </summary>
 /// <remarks>置換呼び出しは記録のみ行い、状態（Model 等）はテストが直接設定する。</remarks>
 internal sealed class StubDiagramTransferHost : IDiagramTransferHost

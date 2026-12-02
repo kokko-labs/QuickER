@@ -7,7 +7,7 @@ using QuickER.Provider.Sync.Steps;
 namespace QuickER.Provider;
 
 /// <summary>
-/// 図の列型文字列（<see cref="Column.DataType"/>）が DDL・同期スクリプトへ素通しで出せる安全な表記かを検証する。
+/// 図の列型文字列（<see cref="Column.DataType"/>）が DDL・同期スクリプトへ素通しで出せる安全な表記かを検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -107,7 +107,7 @@ public static partial class SqlTypeText
     }
 
     /// <summary>
-    /// 2 語目以降に列定義の句（<c>NOT NULL</c> / <c>DEFAULT</c> 等）が現れるか。
+    /// 2 語目以降に列定義の句（<c>NOT NULL</c> / <c>DEFAULT</c> 等）が現れるか
     /// </summary>
     /// <remarks>
     /// <para>

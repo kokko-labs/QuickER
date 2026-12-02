@@ -9,7 +9,7 @@ namespace QuickER.AI.Mock;
 
 /// <summary>
 /// 1 つのモックフォルダ（フラット構成: <c>mock.json</c>＋<c>*.html</c>＋<c>style.css</c>）への読み書きを担うストア。
-/// 1 インスタンス = 1 フォルダで、マニフェストと各ファイルの整合を保ちながらライブ保存する。
+/// 1 インスタンス = 1 フォルダで、マニフェストと各ファイルの整合を保ちながらライブ保存する
 /// </summary>
 /// <remarks>
 /// 書き出しはすべて BOM なし UTF-8 で、<see cref="AtomicFile"/> 経由の原子的書き込み（途中で落ちても
@@ -31,7 +31,7 @@ public sealed class MockFolderStore
 
     /// <summary>
     /// 確定済みのマニフェスト（<c>mock.json</c> へ書き込めた内容）。確定後はその場で書き換えず、
-    /// 変更は複製へ適用してから <see cref="Commit"/> で差し替える。
+    /// 変更は複製へ適用してから <see cref="Commit"/> で差し替える
     /// </summary>
     private MockManifest _manifest;
 
@@ -63,7 +63,7 @@ public sealed class MockFolderStore
 
     /// <summary>
     /// 新規モックフォルダを作成し、初期マニフェストを書き出してストアを返す。
-    /// 既に <c>mock.json</c> が存在する場合は <see cref="InvalidOperationException"/>。
+    /// 既に <c>mock.json</c> が存在する場合は <see cref="InvalidOperationException"/>
     /// </summary>
     /// <param name="folder">作成先フォルダ</param>
     /// <param name="title">モックの表題</param>
@@ -144,7 +144,7 @@ public sealed class MockFolderStore
     /// 呼び出し側でユーザー提示できる明確なメッセージ（UI 言語に追従）の例外を投げる。
     /// 手編集で入り得る <c>null</c> は、文字列なら空文字へ補い、リストの要素そのものが <c>null</c> なら
     /// 黙って捨てる（要素は何の情報も持たないため。図ファイルの読み込みと同じ扱い）。
-    /// 画面の <c>entities</c> は保存の経路と同じ <see cref="NormalizeEntities"/> に通して直す（断らない・警告しない）。
+    /// 画面の <c>entities</c> は保存の経路と同じ <see cref="NormalizeEntities"/> に通して直す（断らない・警告しない）
     /// </summary>
     /// <param name="folder">開くフォルダ</param>
     /// <param name="clock">現在時刻の供給元（省略時は <see cref="DateTimeOffset.Now"/>）</param>
@@ -252,7 +252,7 @@ public sealed class MockFolderStore
     }
 
     /// <summary>
-    /// 画面 HTML を書き出し、マニフェストの画面・遷移・改訂を更新して保存する。
+    /// 画面 HTML を書き出し、マニフェストの画面・遷移・改訂を更新して保存する
     /// </summary>
     /// <remarks>
     /// 検証エラーの例外文言は<b>英語で固定</b>する。<c>save_screen</c> ツールの失敗結果として
@@ -266,7 +266,7 @@ public sealed class MockFolderStore
     /// <param name="revisionNote">改訂メモ</param>
     /// <param name="entities">
     /// この画面が扱うエンティティと CRUD 操作の宣言。<c>null</c>＝既存宣言を維持・空リスト＝宣言を消去・
-    /// 非空＝正規化して全置換（transitions の毎回全置換とは意図的に非対称。付け忘れで宣言が剝がれるのを防ぐ）。
+    /// 非空＝正規化して全置換（transitions の毎回全置換とは意図的に非対称。付け忘れで宣言が剝がれるのを防ぐ）
     /// </param>
     /// <returns>機械検証の警告一覧（保存は拒否しない）</returns>
     public IReadOnlyList<string> SaveScreen(
@@ -372,7 +372,7 @@ public sealed class MockFolderStore
     }
 
     /// <summary>
-    /// 画面を削除する。HTML 削除・画面除去・その画面が From/To の遷移除去・改訂追記・保存を行う。
+    /// 画面を削除する。HTML 削除・画面除去・その画面が From/To の遷移除去・改訂追記・保存を行う
     /// </summary>
     /// <param name="file">削除する画面ファイル名</param>
     public void RemoveScreen(string file)
@@ -497,7 +497,7 @@ public sealed class MockFolderStore
     /// <summary>
     /// upsert 意味論に従って画面の entities を解決する。
     /// <paramref name="incoming"/> が <c>null</c> なら現状（<paramref name="current"/>）を維持し、
-    /// 空なら消去（<c>null</c>）・非空なら正規化した結果で置換する（全置換で空になる場合も <c>null</c>）。
+    /// 空なら消去（<c>null</c>）・非空なら正規化した結果で置換する（全置換で空になる場合も <c>null</c>）
     /// </summary>
     /// <param name="current">画面が現在保持している宣言</param>
     /// <param name="incoming">保存呼び出しで渡された宣言（null＝未指定）</param>
@@ -518,7 +518,7 @@ public sealed class MockFolderStore
     }
 
     /// <summary>
-    /// CRUD 操作文字列を正規化する。大文字化し、C/R/U/D 以外を除去・重複除去して C→R→U→D の正順へ並べ替える。
+    /// CRUD 操作文字列を正規化する。大文字化し、C/R/U/D 以外を除去・重複除去して C→R→U→D の正順へ並べ替える
     /// </summary>
     /// <param name="operations">生の操作文字列（例 <c>"urc"</c>・<c>"CRUDX"</c>）</param>
     /// <returns>正規化済み文字列（例 <c>"CRU"</c>）。有効文字が無ければ空文字</returns>
@@ -561,7 +561,7 @@ public sealed class MockFolderStore
     /// 同じ名前（<see cref="SchemaNames"/> の規則＝大文字小文字だけの違いを含む）のエントリは、操作の和で 1 つにまとめ
     /// （綴りと位置は初出）、その名前を <see cref="MockScreenEntityNormalization.MergedNames"/> に残す。
     /// 操作は <see cref="NormalizeOperations"/> で正規化し、まとめた後に操作が空のエントリは破棄して、
-    /// その名前を <see cref="MockScreenEntityNormalization.DiscardedNames"/> に残す。
+    /// その名前を <see cref="MockScreenEntityNormalization.DiscardedNames"/> に残す
     /// </summary>
     /// <remarks>
     /// 保存の経路（<see cref="SaveScreen"/>）と、手で書いた <c>mock.json</c> の読み込み（<see cref="Open"/>）が同じ規則を共有する。
@@ -636,7 +636,7 @@ public sealed class MockFolderStore
 
     /// <summary>
     /// 変更を適用した複製を <c>mock.json</c> へ書き出し、成功したときだけ保持中のマニフェストを差し替える
-    /// （書き込みが例外で終われば、保持中のマニフェストと読み取り用の複製は変更前のまま）。
+    /// （書き込みが例外で終われば、保持中のマニフェストと読み取り用の複製は変更前のまま）
     /// </summary>
     private void Commit(MockManifest next)
     {
@@ -659,7 +659,7 @@ public sealed class MockFolderStore
     /// <summary>
     /// 読み込んだマニフェストの <c>null</c> を整える。リストの <c>null</c> は空リストへ、リストの要素の
     /// <c>null</c> は除去、文字列の <c>null</c> は空文字へ（JSON の <c>null</c> は宣言上 NULL 非許容の
-    /// プロパティにも入るため、後段の文字列処理が NRE にならないよう読み込み時に補う）。
+    /// プロパティにも入るため、後段の文字列処理が NRE にならないよう読み込み時に補う）
     /// </summary>
     private static void NormalizeLoaded(MockManifest manifest)
     {
@@ -754,7 +754,7 @@ public sealed class MockFolderStore
 
 /// <summary>
 /// <see cref="MockFolderStore.NormalizeEntities"/> の結果。正規化済みの宣言一覧と、
-/// 操作が空で破棄された名前・同じ名前を 1 つにまとめた名前の一覧（警告文言の材料）を持つ。
+/// 操作が空で破棄された名前・同じ名前を 1 つにまとめた名前の一覧（警告文言の材料）を持つ
 /// </summary>
 /// <param name="Entities">正規化済みのエンティティ宣言一覧</param>
 /// <param name="DiscardedNames">正規化で操作が空になり破棄されたエンティティ名の一覧</param>

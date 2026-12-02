@@ -6,7 +6,7 @@ using QuickER.Extensibility;
 namespace QuickER.AI.Chat;
 
 /// <summary>
-/// AI チャット機能をホスト（QuickER.Gui）へ着脱可能な形で提供するフィーチャーモジュール。
+/// AI チャット機能をホスト（QuickER.Gui）へ着脱可能な形で提供するフィーチャーモジュール
 /// </summary>
 /// <remarks>
 /// DI へランチャーを登録し、ツールバーへ「AI チャットを開く」ボタン 1 個を寄与する。

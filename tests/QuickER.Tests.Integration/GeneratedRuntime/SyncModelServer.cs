@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 同期のモデルベーステストのサーバー役（SQLite の 3 つ目のデータベース）が、書き込みのたびに版を採番し、更新に版ガードを掛ける
-/// ための薄いラッパー。
+/// ための薄いラッパー
 /// </summary>
 /// <remarks>
 /// <para>
@@ -219,7 +219,7 @@ internal sealed class SyncModelServerRepository<TEntity, TKey>(
 }
 
 /// <summary>
-/// サーバー役（SQLite）に対する版ありの表の差分ソース（生成される直結実装の SQL Server 版と同じ意味論を SQLite の語彙で書いたもの）。
+/// サーバー役（SQLite）に対する版ありの表の差分ソース（生成される直結実装の SQL Server 版と同じ意味論を SQLite の語彙で書いたもの）
 /// </summary>
 /// <remarks>
 /// 上限（<c>MIN_ACTIVE_ROWVERSION()</c> 相当）は null。モデルの世界は 1 つの非同期フローで操作を 1 つずつ流すため、
@@ -363,7 +363,7 @@ internal sealed class SyncModelVersionlessServerSource<TEntity, TKey>(
 
 /// <summary>
 /// サーバー役の品目の除外列（<c>payload</c>）アクセサ。書き込みが成功したら行の版も進める（実 SQL Server で
-/// <c>varbinary(max)</c> を書くと <c>rowversion</c> が進むことの代役）。
+/// <c>varbinary(max)</c> を書くと <c>rowversion</c> が進むことの代役）
 /// </summary>
 internal sealed class SyncModelItemBinaryColumns(
     IModelItemRepository repository,
@@ -458,7 +458,7 @@ internal static class SyncModelServerSql
 
 /// <summary>
 /// 実 SQL Server のサーバー役のリポジトリへ失敗の口をつなぐ包み（SQLite の代役の
-/// <see cref="SyncModelServerRepository{TEntity, TKey}"/> と同じ点で <see cref="SyncModelFaults"/> を呼ぶ）。
+/// <see cref="SyncModelServerRepository{TEntity, TKey}"/> と同じ点で <see cref="SyncModelFaults"/> を呼ぶ）
 /// </summary>
 /// <remarks>
 /// 版の採番とガードはしない（本物の rowversion と生成リポジトリの版ガードに任せる）。差分ソースの書き手と、サーバーへ直接
@@ -595,7 +595,7 @@ internal sealed class SyncModelFaultingRepository<TEntity, TKey>(
 
 /// <summary>
 /// 実 SQL Server のサーバー役の差分ソースへ失敗の口をつなぐ包み（SQLite の代役の差分ソースと同じ点で
-/// <see cref="SyncModelFaults"/> を呼ぶ）。取得は内側（生成された直結の差分ソース）の答えをそのまま返す。
+/// <see cref="SyncModelFaults"/> を呼ぶ）。取得は内側（生成された直結の差分ソース）の答えをそのまま返す
 /// </summary>
 /// <remarks>
 /// 上限（<c>MIN_ACTIVE_ROWVERSION()</c>）の取得には点を置かない（SQLite の代役と同じ）。書き手と blob のアクセサは、

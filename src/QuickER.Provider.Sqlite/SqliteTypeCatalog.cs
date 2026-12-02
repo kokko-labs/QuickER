@@ -7,7 +7,7 @@ namespace QuickER.Provider.Sqlite;
 /// <summary>
 /// SQLite 向けの <see cref="ITypeCatalog"/> 実装。
 /// ネイティブ（宣言型）文字列（<c>NVARCHAR(100)</c> / <c>DECIMAL(18,2)</c> / <c>DATETIME2</c> 等）と
-/// 正規型 <see cref="CanonicalType"/> を相互変換する。
+/// 正規型 <see cref="CanonicalType"/> を相互変換する
 /// </summary>
 /// <remarks>
 /// <para>

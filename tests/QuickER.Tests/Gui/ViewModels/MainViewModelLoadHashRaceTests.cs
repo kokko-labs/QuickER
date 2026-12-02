@@ -11,7 +11,7 @@ using QuickER.ViewModels;
 namespace QuickER.Tests.Gui.ViewModels;
 
 /// <summary>
-/// 再読込の読み取り直後に割り込んだ外部書き込みへ、実際の FileSystemWatcher を経て追従することを検証するテストクラス。
+/// 再読込の読み取り直後に割り込んだ外部書き込みへ、実際の FileSystemWatcher を経て追従することを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 開く・保存・再読込の競合窓の分岐そのもの（最終既知ハッシュは読み書きした内容から採る）は、文書の状態機械のエンジン

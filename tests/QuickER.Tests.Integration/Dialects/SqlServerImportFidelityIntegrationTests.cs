@@ -6,7 +6,7 @@ using QuickER.Tests.Integration;
 
 namespace QuickER.Tests.Integration.Dialects;
 
-/// <summary>SQL Server の取込忠実性（テーブル名の大文字小文字衝突）の統合テスト。</summary>
+/// <summary>SQL Server の取込忠実性（テーブル名の大文字小文字衝突）の統合テスト</summary>
 [Trait("Category", "Integration")]
 [Collection(SqlServerContainerCollection.Name)]
 [Trait("RequiresDocker", "true")]
@@ -15,7 +15,7 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
     private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
 
     /// <summary>
-    /// 大文字小文字だけが違う同名テーブルを、列を混ぜずに片方だけ取り込み、警告として報告することを検証する。
+    /// 大文字小文字だけが違う同名テーブルを、列を混ぜずに片方だけ取り込み、警告として報告することを検証する
     /// </summary>
     /// <remarks>
     /// フィクスチャの既定データベースは大文字小文字を区別しない照合順序（<c>SQL_Latin1_General_CP1_CI_AS</c>）
@@ -127,7 +127,7 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
 
     /// <summary>
     /// 大文字小文字だけ違う列名の衝突で捨てた列の一意制約と外部キーが、採用した列へ付け替わらないことを検証する
-    /// （主キーと説明と同じく、一意制約・外部キーの構成列も綴りまで一致で引き当てる）。
+    /// （主キーと説明と同じく、一意制約・外部キーの構成列も綴りまで一致で引き当てる）
     /// </summary>
     /// <remarks>列名を共存させるため、大文字小文字を区別する照合順序の専用データベースを作る（上のテストと同じ）。</remarks>
     [Fact(
@@ -197,7 +197,7 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
 
     /// <summary>
     /// 計算列が <see cref="QuickER.Model.Column.IsComputed"/> つきで取り込まれ、式が落ちることが
-    /// 警告として報告されることを検証する。
+    /// 警告として報告されることを検証する
     /// </summary>
     /// <remarks>
     /// 計算列を普通の列として取り込むと、生成 Repository の INSERT / UPDATE がその列を書きに行き
@@ -275,7 +275,7 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
 
     /// <summary>
     /// <c>NOCHECK CONSTRAINT</c> で無効化された外部キーは取り込まず警告として報告する一方、
-    /// <c>WITH NOCHECK ADD CONSTRAINT</c>（未信頼だが有効）な外部キーは従来どおり取り込むことを検証する。
+    /// <c>WITH NOCHECK ADD CONSTRAINT</c>（未信頼だが有効）な外部キーは従来どおり取り込むことを検証する
     /// </summary>
     /// <remarks>
     /// SQL Server は PRIMARY KEY / UNIQUE 制約を無効化する構文を持たない
@@ -326,7 +326,7 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
     /// <summary>
     /// テンポラルテーブル（システムバージョニング）の履歴表は取り込まず本表名つきで告げ、
     /// 本表の期間列は <see cref="QuickER.Model.Column.IsComputed"/> つきで取り込まれ、
-    /// その生成規則が計算列と同じ警告種別で報告されることを検証する。
+    /// その生成規則が計算列と同じ警告種別で報告されることを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] SQL Server: テンポラルテーブルの履歴表は除外し、期間列は IsComputed つきで取り込む"
@@ -406,7 +406,7 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
 
     /// <summary>
     /// <c>HIDDEN</c> 修飾つきの期間列も、カタログ照会（<see cref="QuickER.Provider.SqlServer.SqlServerSchemaImporter"/>
-    /// が使う <c>INFORMATION_SCHEMA.COLUMNS</c> / <c>sys.columns</c>）からは通常どおり取得できることを検証する。
+    /// が使う <c>INFORMATION_SCHEMA.COLUMNS</c> / <c>sys.columns</c>）からは通常どおり取得できることを検証する
     /// </summary>
     /// <remarks>
     /// <c>HIDDEN</c> が変えるのは <c>SELECT *</c> の可視性だけで、カタログビューの列挙には影響しない

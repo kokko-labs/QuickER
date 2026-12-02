@@ -10,7 +10,7 @@ using QuickER.Services;
 namespace QuickER.Tests.Gui.Services;
 
 /// <summary>
-/// ファイル内容ハッシュ算出ヘルパ <see cref="DocumentContentHash"/> の挙動を検証するテストクラス。
+/// ファイル内容ハッシュ算出ヘルパ <see cref="DocumentContentHash"/> の挙動を検証するテストクラス
 /// </summary>
 /// <remarks>実ファイル（一時ディレクトリ）を使い、書き込み途中の共有違反に対するリトライ挙動も検証する。</remarks>
 public sealed class DocumentContentHashTests : IDisposable

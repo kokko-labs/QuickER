@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace QuickER.Provider.MySql;
 
 /// <summary>
-/// MySQL の型表記を「その表記で宣言した列を取り込むと返る表記」（<c>information_schema.COLUMNS.COLUMN_TYPE</c>）へ寄せる。
+/// MySQL の型表記を「その表記で宣言した列を取り込むと返る表記」（<c>information_schema.COLUMNS.COLUMN_TYPE</c>）へ寄せる
 /// </summary>
 /// <remarks>
 /// <para>

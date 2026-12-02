@@ -9,7 +9,7 @@ using QuickER.Tests.TestDoubles;
 namespace QuickER.Tests.Gui.Services;
 
 /// <summary>
-/// 原寸大印刷の用紙サイズの上限（<see cref="DiagramPrintService.MaxPageSideDip"/>）を検証するテストクラス。
+/// 原寸大印刷の用紙サイズの上限（<see cref="DiagramPrintService.MaxPageSideDip"/>）を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

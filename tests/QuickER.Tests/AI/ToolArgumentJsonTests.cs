@@ -7,7 +7,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// <see cref="ToolArgumentJson"/>（ツール引数 JSON の緩和修復・履歴サニタイズ）と、
-/// <see cref="OpenAiTurnDriver.ToAssistantMessage"/> の履歴サニタイズ適用を検証するテストクラス。
+/// <see cref="OpenAiTurnDriver.ToAssistantMessage"/> の履歴サニタイズ適用を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// ローカル LLM が壊れた引数 JSON を出したとき、(1) 直せる壊れ方はツール実行前に修復され、

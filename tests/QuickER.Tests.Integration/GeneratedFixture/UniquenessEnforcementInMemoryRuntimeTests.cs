@@ -10,7 +10,7 @@ namespace QuickER.Tests.GeneratedInMemoryFixture;
 
 /// <summary>
 /// インメモリ Repository が図の UNIQUE 制約の照合規則（複合制約は構成列がすべて一致したときだけ・値に null を含む組は照合しない）を
-/// 実 DB と同じに扱うことを、コミット済みフィクスチャ（<c>InMemoryFixture.g.cs</c> の <c>orders</c> テーブル）の実型に対して検証する。
+/// 実 DB と同じに扱うことを、コミット済みフィクスチャ（<c>InMemoryFixture.g.cs</c> の <c>orders</c> テーブル）の実型に対して検証する
 /// </summary>
 /// <remarks>
 /// <para>

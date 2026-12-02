@@ -12,7 +12,7 @@ using QuickER.Tests.Integration;
 namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
-/// 改行・CR・<c>&amp;</c>・<c>'</c> を含む説明が、PL/SQL ブロックで出力されても実 Oracle で 1 文字も変わらず往復することを検証する。
+/// 改行・CR・<c>&amp;</c>・<c>'</c> を含む説明が、PL/SQL ブロックで出力されても実 Oracle で 1 文字も変わらず往復することを検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -82,7 +82,7 @@ public sealed class OracleMultilineCommentIntegrationTests(OracleContainerFixtur
     }
 
     /// <summary>
-    /// COMMENT の上限（4000 バイト）近くの説明でも、ブロックの形で適用でき 1 文字も変わらず往復することを検証する。
+    /// COMMENT の上限（4000 バイト）近くの説明でも、ブロックの形で適用でき 1 文字も変わらず往復することを検証する
     /// </summary>
     /// <remarks>
     /// 改行・<c>&amp;</c>・<c>'</c> が多いほど <c>CHR(n)</c> の連結とエスケープで式が長くなるので、それらを密に含めた

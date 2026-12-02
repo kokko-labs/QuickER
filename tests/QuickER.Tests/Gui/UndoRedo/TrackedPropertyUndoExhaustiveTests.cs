@@ -13,7 +13,7 @@ namespace QuickER.Tests.Gui.UndoRedo;
 
 /// <summary>
 /// 図の ViewModel（エンティティ・カラム・リレーション・一意制約と、その行・MainViewModel）の読み書きプロパティを全数列挙し、
-/// 「変更したら履歴が 1 件積まれ、Undo 1 回で元に戻り、未保存になる」ことを網羅して固定するテストクラス。
+/// 「変更したら履歴が 1 件積まれ、Undo 1 回で元に戻り、未保存になる」ことを網羅して固定するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

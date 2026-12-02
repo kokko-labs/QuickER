@@ -10,7 +10,7 @@ using QuickER.CodeGen.CSharp;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// テンプレート部品（<c>Templates/CSharpRuntime/*.scriban</c>）の連結メカニズムそのものを直接表明するテストクラス。
+/// テンプレート部品（<c>Templates/CSharpRuntime/*.scriban</c>）の連結メカニズムそのものを直接表明するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -45,7 +45,7 @@ public class TemplatePartConcatenationTests
 
     /// <summary>
     /// 連結順の宣言が、埋め込みリソースに実在する部品集合と 1:1 で対応することを検証する
-    /// （部品ファイルを追加して宣言し忘れた／宣言に残ったまま削除した、のどちらも落ちる）。
+    /// （部品ファイルを追加して宣言し忘れた／宣言に残ったまま削除した、のどちらも落ちる）
     /// </summary>
     [Fact(DisplayName = "テンプレート部品の連結順宣言が埋め込みリソースの実集合と 1:1 で対応する")]
     public void OrderedResourceNames_ShouldMatchEmbeddedResourceSet()
@@ -74,7 +74,7 @@ public class TemplatePartConcatenationTests
 
     /// <summary>
     /// 連結順が数値プレフィックスの昇順であり、番号の重複が無いことを検証する
-    /// （連結結果が分割前テンプレートの行順と一致するための必要条件）。
+    /// （連結結果が分割前テンプレートの行順と一致するための必要条件）
     /// </summary>
     [Fact(DisplayName = "テンプレート部品の連結順が番号昇順・番号重複なし")]
     public void OrderedResourceNames_ShouldBeAscendingByNumericPrefix()
@@ -119,7 +119,7 @@ public class TemplatePartConcatenationTests
     }
 
     /// <summary>
-    /// 各部品の本文が CRLF のみで構成される（素の <c>\n</c> を含まない）ことを検証する。
+    /// 各部品の本文が CRLF のみで構成される（素の <c>\n</c> を含まない）ことを検証する
     /// </summary>
     /// <remarks>
     /// 部品は <c>.gitattributes</c> の <c>*.scriban text eol=crlf</c> で CRLF 固定されており、1 つでも LF が混ざると
@@ -144,7 +144,7 @@ public class TemplatePartConcatenationTests
     }
 
     /// <summary>
-    /// 各部品の本文が生の制御文字（CR・LF・TAB 以外の U+0000〜U+001F）を含まないことを検証する。
+    /// 各部品の本文が生の制御文字（CR・LF・TAB 以外の U+0000〜U+001F）を含まないことを検証する
     /// </summary>
     /// <remarks>
     /// Scriban はテンプレート本文中の生 NUL を<b>黙って落とす</b>ため、文字列リテラルへ生バイトで埋め込んだ区切り文字が

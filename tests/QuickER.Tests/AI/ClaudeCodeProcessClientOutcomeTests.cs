@@ -8,7 +8,7 @@ namespace QuickER.Tests.AI;
 /// <summary>
 /// <see cref="ClaudeCodeProcessClient"/> のターン結果判定（result イベントの受信有無・終了コード・
 /// stderr 添付）と、失敗 result からの原因抽出（result 文字列 / errors 配列）を検証するテストクラス。
-/// 実プロセスを起動しない純関数部分のみを対象にする。
+/// 実プロセスを起動しない純関数部分のみを対象にする
 /// </summary>
 public class ClaudeCodeProcessClientOutcomeTests
 {
@@ -56,7 +56,7 @@ public class ClaudeCodeProcessClientOutcomeTests
 
     /// <summary>
     /// result が文字列の result プロパティを持たず errors 配列だけを返す失敗（<c>--resume</c> の不在 ID など）で、
-    /// 汎用文言ではなく具体的な原因がメッセージに載ることを検証する。
+    /// 汎用文言ではなく具体的な原因がメッセージに載ることを検証する
     /// </summary>
     [Fact(DisplayName = "errors 配列だけの失敗 result は原因をメッセージに載せる")]
     public void ParseResult_ErrorsArrayOnly_ReportsCause()
@@ -179,7 +179,7 @@ public class ClaudeCodeProcessClientOutcomeTests
     }
 
     /// <summary>
-    /// 資格情報の失効（ヘッドレス実行で出る <c>Failed to authenticate: ...</c>）を再認証要と判定することを検証する。
+    /// 資格情報の失効（ヘッドレス実行で出る <c>Failed to authenticate: ...</c>）を再認証要と判定することを検証する
     /// </summary>
     /// <remarks>
     /// 判定を <c>Not logged in</c> だけに絞るとこのテストが赤くなる。この文言を取りこぼすと状態表示は
@@ -222,7 +222,7 @@ public class ClaudeCodeProcessClientOutcomeTests
     }
 
     /// <summary>
-    /// 認証以外の失敗を再認証要と誤判定しないことを検証する（誤判定は「/login し直せ」の誤誘導になる）。
+    /// 認証以外の失敗を再認証要と誤判定しないことを検証する（誤判定は「/login し直せ」の誤誘導になる）
     /// </summary>
     /// <remarks>
     /// MCP サーバー側の OAuth 失敗を含めるのは、<c>OAuth</c> / <c>expired</c> 単体をマーカーに加えると
@@ -250,7 +250,7 @@ public class ClaudeCodeProcessClientOutcomeTests
     }
 
     /// <summary>
-    /// ログインプローブが資格情報の失効を「未ログイン」（＝/login の案内）として扱うことを検証する。
+    /// ログインプローブが資格情報の失効を「未ログイン」（＝/login の案内）として扱うことを検証する
     /// </summary>
     [Fact(DisplayName = "プローブの資格情報失効は未ログイン")]
     public void InterpretProbe_ExpiredCredentials_ReturnsNotLoggedIn()
@@ -267,7 +267,7 @@ public class ClaudeCodeProcessClientOutcomeTests
 
     /// <summary>
     /// プローブが errors 配列だけの失敗でも実ターンと同じ規則で判定すること
-    /// （<see cref="ClaudeCodeProcessClient.ParseResult"/> への委譲）を検証する。
+    /// （<see cref="ClaudeCodeProcessClient.ParseResult"/> への委譲）を検証する
     /// </summary>
     [Fact(DisplayName = "プローブは errors 配列だけの失敗も実ターンと同じ規則で判定する")]
     public void InterpretProbe_ErrorsArrayOnly_UsesSameRuleAsTurn()

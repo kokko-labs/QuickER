@@ -1264,7 +1264,7 @@ public sealed class DialectDocsTableTests
 
     /// <summary>
     /// 接続ダイアログの認証方式の選択肢の表示名を、指定の言語の resx から読む（現在のカルチャは切り替えない）。
-    /// 選択肢と resx のキーの対応は、現在のカルチャで読んだ値がダイアログの表示名と一致することで確かめる。
+    /// 選択肢と resx のキーの対応は、現在のカルチャで読んだ値がダイアログの表示名と一致することで確かめる
     /// </summary>
     private static List<string> AuthModeDisplayNames(
         DbConnectionDialogViewModel dialog,

@@ -7,7 +7,7 @@ using static QuickER.Tests.TestSupport.WpfApplicationTestSupport;
 namespace QuickER.Tests.Gui.Views;
 
 /// <summary>
-/// 図がビューポートに収まらないときの表示倍率を、実ウィンドウで検証するテストクラス。
+/// 図がビューポートに収まらないときの表示倍率を、実ウィンドウで検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

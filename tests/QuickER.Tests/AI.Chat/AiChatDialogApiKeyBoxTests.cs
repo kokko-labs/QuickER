@@ -11,7 +11,7 @@ namespace QuickER.Tests.AI.Chat;
 
 /// <summary>
 /// <see cref="AiChatDialog"/> の API キー欄が、打鍵ごとではなく欄から離れた時点でキーを保存することを、
-/// 実 XAML の配線（PasswordBox の LostKeyboardFocus）で検証するテストクラス。
+/// 実 XAML の配線（PasswordBox の LostKeyboardFocus）で検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 配線を外しても VM 単体テストは緑のままなので、実ダイアログを画面外へ表示してフォーカスを実際に移す。

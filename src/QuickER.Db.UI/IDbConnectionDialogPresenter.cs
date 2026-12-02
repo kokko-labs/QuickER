@@ -5,7 +5,7 @@ using QuickER.Provider;
 namespace QuickER.Db.UI;
 
 /// <summary>
-/// DB 接続ダイアログの表示を抽象化するシーム（テスト容易性のためコマンドサービスから分離する）。
+/// DB 接続ダイアログの表示を抽象化するシーム（テスト容易性のためコマンドサービスから分離する）
 /// </summary>
 /// <remarks>
 /// コマンドサービスから <c>DbConnectionDialog</c> ウィンドウへの直接依存を切り離すための切断面。

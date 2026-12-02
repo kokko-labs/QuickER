@@ -11,7 +11,7 @@ using VoRowVerValue = QuickER.Tests.GeneratedConcurrencyFixture.RowVerValue;
 namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
-/// Mapper の Entity → EditModel ロードが、バイナリ列を防御的にコピーする（配列を共有しない）ことを検証する。
+/// Mapper の Entity → EditModel ロードが、バイナリ列を防御的にコピーする（配列を共有しない）ことを検証する
 /// </summary>
 /// <remarks>
 /// ロードは確定値の直接代入（無損失）だが、<c>byte[]</c> は参照型なので素の代入だと Entity と EditModel が同じ配列を

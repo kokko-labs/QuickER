@@ -7,11 +7,11 @@ namespace QuickER.Tests.Integration;
 /// <summary>
 /// バイナリ列の Stream 書き込みで「Stream が length どおりのバイト数を出さない」3 通りの入力。
 /// 直結（SQL Server・SQLite）とインメモリのテストが同じ入力を使い、どのバックエンドでも
-/// ArgumentException（ParamName=length）で失敗して既存の blob を変えないことを確かめる。
+/// ArgumentException（ParamName=length）で失敗して既存の blob を変えないことを確かめる
 /// </summary>
 internal static class BinaryLengthMismatchCases
 {
-    /// <summary>(ラベル, 書き込む Stream, 渡す length) を返す（呼ぶたびに新しい Stream を作る）。</summary>
+    /// <summary>(ラベル, 書き込む Stream, 渡す length) を返す（呼ぶたびに新しい Stream を作る）</summary>
     public static IEnumerable<(string Label, Stream Source, long Length)> Create()
     {
         // シーク可能な Stream に、残りのバイト数と違う length を渡す（従来は length を黙って無視していた）
@@ -24,7 +24,7 @@ internal static class BinaryLengthMismatchCases
         yield return ("非シークで length より長い", new NonSeekableStream(new byte[20]), 10);
     }
 
-    /// <summary>CanSeek を持たない読み取り専用ストリーム（実装先の一致の Stream の手も使う）。</summary>
+    /// <summary>CanSeek を持たない読み取り専用ストリーム（実装先の一致の Stream の手も使う）</summary>
     internal sealed class NonSeekableStream(byte[] data) : Stream
     {
         private readonly MemoryStream _inner = new(data);

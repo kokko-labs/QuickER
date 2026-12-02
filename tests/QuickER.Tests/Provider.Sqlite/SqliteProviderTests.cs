@@ -8,7 +8,7 @@ using QuickER.Provider.Sqlite;
 namespace QuickER.Tests.Provider.Sqlite;
 
 /// <summary>
-/// <see cref="SqliteProvider"/> の図を通した型解決・コード生成の窓口・接続文字列・同期スクリプト・同期の実行器・DB ファイルの作成を検証するテストクラス（結線とメタデータは方言の型の表）。
+/// <see cref="SqliteProvider"/> の図を通した型解決・コード生成の窓口・接続文字列・同期スクリプト・同期の実行器・DB ファイルの作成を検証するテストクラス（結線とメタデータは方言の型の表）
 /// </summary>
 public class SqliteProviderTests
 {

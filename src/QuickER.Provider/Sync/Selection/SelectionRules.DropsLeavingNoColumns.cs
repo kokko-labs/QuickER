@@ -9,7 +9,7 @@ internal static partial class SelectionRules
 {
     /// <summary>
     /// 選んだ列の削除（<see cref="SchemaDiffKind.DropColumn"/>）で、同期後に残る表の列が 1 本も無くなる表について、その表の選んだ列の
-    /// 削除をすべて計画から外し、<see cref="SyncPlanWarningKind.TableLeftWithoutColumns"/> で名指しする（方言に依らない）。
+    /// 削除をすべて計画から外し、<see cref="SyncPlanWarningKind.TableLeftWithoutColumns"/> で名指しする（方言に依らない）
     /// </summary>
     /// <remarks>
     /// <para>

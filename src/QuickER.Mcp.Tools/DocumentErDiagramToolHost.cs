@@ -14,7 +14,7 @@ namespace QuickER.Mcp.Tools;
 /// <summary>
 /// ファイルベースの ER 図ツール実行ホスト。各ツール呼び出しを
 /// 「<see cref="DiagramFileReader.Read"/>（形式を検証して DiagramDocument を読込）→ 意味モデル（<see cref="ErDiagram"/>）変更 →
-/// <see cref="JsonStorageService.SaveAtomic"/>（変わったときだけ保存）」で完結させるステートレスな実行器。
+/// <see cref="JsonStorageService.SaveAtomic"/>（変わったときだけ保存）」で完結させるステートレスな実行器
 /// </summary>
 /// <remarks>
 /// 意味論は GUI 側 <c>QuickER.Services.ErDiagramDynamicTools</c>（ViewModel 操作）を忠実にミラーするが、

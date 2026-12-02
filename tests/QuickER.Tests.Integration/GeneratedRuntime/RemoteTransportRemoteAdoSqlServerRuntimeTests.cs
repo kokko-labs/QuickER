@@ -18,7 +18,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 生成したリモートサーバー（SQL Server の QuickER 版 Repository）で、クエリの実行中にクライアントが要求を取り消したときの
-/// 扱いを、実 SQL Server（Testcontainers・Docker 依存）で確かめるテスト。
+/// 扱いを、実 SQL Server（Testcontainers・Docker 依存）で確かめるテスト
 /// </summary>
 /// <remarks>
 /// <para>

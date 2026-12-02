@@ -12,7 +12,7 @@ public class ErDiagramMcpServerStartupTests
     /// <summary>
     /// 起動に失敗したときは、組み立て済みのアプリを破棄してから例外を返すことを検証する
     /// （サーバーがアプリを保持する前に失敗するため、サーバーの DisposeAsync からは届かない）。
-    /// 破棄の観測は、起動直前のフックで受け取ったアプリのサービスプロバイダーが使えなくなったことで行う。
+    /// 破棄の観測は、起動直前のフックで受け取ったアプリのサービスプロバイダーが使えなくなったことで行う
     /// </summary>
     [Fact(DisplayName = "MCP サーバーの起動に失敗したら組み立てたアプリを破棄する")]
     public async Task StartAsync_WhenStartFails_DisposesBuiltApp()

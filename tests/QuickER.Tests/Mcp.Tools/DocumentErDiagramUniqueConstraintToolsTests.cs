@@ -11,7 +11,7 @@ namespace QuickER.Tests.Mcp.Tools;
 /// <summary>
 /// ファイルベース実行ホスト（<see cref="DocumentErDiagramToolHost"/>）の <c>set_unique_constraint</c> が、同じ列集合の
 /// upsert で制約の Id を温存することを検証する。それ以外の意味論は 2 ホストの表
-/// （<c>ToolScenarioRows.UniqueConstraint.cs</c>）が見る。
+/// （<c>ToolScenarioRows.UniqueConstraint.cs</c>）が見る
 /// </summary>
 public sealed class DocumentErDiagramUniqueConstraintToolsTests : IDisposable
 {

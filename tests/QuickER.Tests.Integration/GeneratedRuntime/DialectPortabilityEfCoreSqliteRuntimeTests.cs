@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 方言可搬な生成物（EF Core 版）を実 SQLite（一時ファイル DB・インプロセス）で流す方言ランタイムテスト。
-/// スキーマは <see cref="SqliteDdlGenerator"/> の DDL、接続は <c>UseSqlite</c> で構成する。
+/// スキーマは <see cref="SqliteDdlGenerator"/> の DDL、接続は <c>UseSqlite</c> で構成する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -80,7 +80,7 @@ public sealed class DialectPortabilityEfCoreSqliteRuntimeTests
     // （ESCAPE '\' の明示）が実装されたため基底のまま実行する（override なし）。
 
     /// <summary>
-    /// 6（SQLite 調整版）: 生 SQL 4 系統を検証する。
+    /// 6（SQLite 調整版）: 生 SQL 4 系統を検証する
     /// </summary>
     /// <remarks>
     /// <b>基底との差分</b>: SQLite は <c>decimal</c> をネイティブに持たず TEXT として格納するため、

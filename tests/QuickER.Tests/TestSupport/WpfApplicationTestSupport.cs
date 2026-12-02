@@ -68,7 +68,7 @@ internal static class WpfApplicationTestSupport
     /// ダイアログ等の XAML（BAML）ロードを伴う生成を直列化して実行する。
     /// <see cref="Application.LoadComponent(object, Uri)"/> が使う System.IO.Packaging は
     /// スレッドセーフでないため、複数の STA テストクラスが同一アセンブリのダイアログを
-    /// 並列に生成すると PackagePart の内部リスト操作が競合して散発的に失敗する。
+    /// 並列に生成すると PackagePart の内部リスト操作が競合して散発的に失敗する
     /// </summary>
     /// <param name="factory">ダイアログ等を生成するファクトリ（InitializeComponent を含む）</param>
     public static T LoadXamlComponent<T>(Func<T> factory)
@@ -114,7 +114,7 @@ internal static class WpfApplicationTestSupport
     }
 
     /// <summary>
-    /// 永続化を一時フォルダへ隔離したうえで、画面外に実 <c>MainWindow</c> を表示して検証を実行する。
+    /// 永続化を一時フォルダへ隔離したうえで、画面外に実 <c>MainWindow</c> を表示して検証を実行する
     /// </summary>
     /// <param name="assert">表示済みウィンドウに対する検証</param>
     /// <param name="seed">ウィンドウ生成前に設定ファイルを用意する処理（不要なら null）</param>
@@ -225,7 +225,7 @@ internal static class WpfApplicationTestSupport
 
     /// <summary>
     /// <c>MainWindow</c> を XAML（BAML）ロードの直列化つきで生成する。テストから
-    /// <c>new MainWindow(...)</c> を直に書かず、必ずこの窓口を通すこと。
+    /// <c>new MainWindow(...)</c> を直に書かず、必ずこの窓口を通すこと
     /// </summary>
     /// <remarks>
     /// <para>

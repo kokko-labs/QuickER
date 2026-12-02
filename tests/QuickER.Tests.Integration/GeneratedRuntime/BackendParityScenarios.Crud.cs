@@ -7,7 +7,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 直接の CRUD・BulkInsert・クエリ（条件・並び・窓・射影）・Include・一意制約のシナリオ（インメモリ固有のテストと、SQLite の
 /// QuickER 版と EF Core の 2 者比較から移した行）。全機能面を使う手（BulkInsert・Query()・Include・射影）を含むシナリオは
-/// リモートで流さない。
+/// リモートで流さない
 /// </summary>
 public static partial class BackendParityScenarios
 {

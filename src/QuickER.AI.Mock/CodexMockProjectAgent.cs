@@ -5,7 +5,7 @@ using QuickER.AI.Mock.Resources;
 namespace QuickER.AI.Mock;
 
 /// <summary>
-/// Codex App Server をヘッドレス実行して UI 層（WPF / Blazor）を書かせる <see cref="IMockProjectAgent"/> の実装。
+/// Codex App Server をヘッドレス実行して UI 層（WPF / Blazor）を書かせる <see cref="IMockProjectAgent"/> の実装
 /// </summary>
 /// <remarks>
 /// <para>

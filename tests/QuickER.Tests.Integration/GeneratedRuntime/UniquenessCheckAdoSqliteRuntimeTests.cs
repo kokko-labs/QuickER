@@ -6,7 +6,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 重複事前チェックのランタイムスイートを<b>QuickER の <c>SqliteRepository</c> 版</b>で実行する派生。
-/// リポジトリは実運用と同じ DI 経路（<c>AddGeneratedSqliteRepositories(connectionString)</c>）で解決する。
+/// リポジトリは実運用と同じ DI 経路（<c>AddGeneratedSqliteRepositories(connectionString)</c>）で解決する
 /// </summary>
 [RuntimeCell(RuntimeFeatures.UniquenessCheck, RuntimeTarget.AdoSqlite)]
 public sealed class UniquenessCheckAdoSqliteRuntimeTests

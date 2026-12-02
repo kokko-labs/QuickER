@@ -8,7 +8,7 @@ using QuickER.Provider;
 namespace QuickER.Tests.Provider;
 
 /// <summary>
-/// 失敗経路の後始末ヘルパー <see cref="DbTransactions.RollbackQuietlyAsync"/> の検証（実 SQLite トランザクション）。
+/// 失敗経路の後始末ヘルパー <see cref="DbTransactions.RollbackQuietlyAsync"/> の検証（実 SQLite トランザクション）
 /// </summary>
 /// <remarks>
 /// <para>

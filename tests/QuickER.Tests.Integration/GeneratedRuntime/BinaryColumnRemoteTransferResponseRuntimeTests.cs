@@ -15,7 +15,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 生成クライアントのバイナリ転送が、生成エンドポイントの応答の形（GET＝200＋<c>application/octet-stream</c>・
-/// PUT / DELETE＝204）のときだけ成功にし、それ以外の 2xx を <see cref="RemoteRepositoryException"/> にすることを固定する。
+/// PUT / DELETE＝204）のときだけ成功にし、それ以外の 2xx を <see cref="RemoteRepositoryException"/> にすることを固定する
 /// </summary>
 /// <remarks>
 /// 生成エンドポイントの手前で答える別物（セッション切れでログインページへ転送する認証プロキシ・何にでも 200 を返す

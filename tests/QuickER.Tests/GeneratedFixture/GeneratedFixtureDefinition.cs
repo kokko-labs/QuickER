@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
-/// 実行時テスト用の固定フィクスチャ（<c>GeneratedFixture.g.cs</c>）を生成する「単一ソース」。
+/// 実行時テスト用の固定フィクスチャ（<c>GeneratedFixture.g.cs</c>）を生成する「単一ソース」
 /// </summary>
 /// <remarks>
 /// <para>
@@ -85,7 +85,7 @@ public static class GeneratedFixtureDefinition
     private static readonly Guid QueryGetExpensive = new("55555555-0000-0000-0000-000000000003");
 
     /// <summary>
-    /// 実行時テスト用の ER 図を決定的に構築する（要素 ID は固定 GUID・日本語識別子なし）。
+    /// 実行時テスト用の ER 図を決定的に構築する（要素 ID は固定 GUID・日本語識別子なし）
     /// </summary>
     public static ErDiagram Build()
     {

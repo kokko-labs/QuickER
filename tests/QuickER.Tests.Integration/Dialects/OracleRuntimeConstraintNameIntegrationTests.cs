@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
 /// 同期スクリプトが実行時にカタログから読む制約名（旧主キー名・名前不明の外部キー名）を、表の所有者で絞ることを
-/// 実 Oracle で検証する統合テスト。
+/// 実 Oracle で検証する統合テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -38,7 +38,7 @@ public sealed class OracleRuntimeConstraintNameIntegrationTests(OracleContainerF
     private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
 
     /// <summary>
-    /// スキーマで修飾した表の主キーの付け替えが、自スキーマの同じ名前の表の主キーを取り違えずに成功することを検証する。
+    /// スキーマで修飾した表の主キーの付け替えが、自スキーマの同じ名前の表の主キーを取り違えずに成功することを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] 修飾した表の主キーの付け替えは、自スキーマの同じ名前の表の主キーを取り違えない"
@@ -77,7 +77,7 @@ public sealed class OracleRuntimeConstraintNameIntegrationTests(OracleContainerF
 
     /// <summary>
     /// 自スキーマに同じ名前の表が無くても、スキーマで修飾した表の旧主キーを外して付け替えることを検証する
-    /// （所有者で絞らない逆引きは旧主キーを見つけられず、新しい主キーの追加が ORA-02260 で失敗していた）。
+    /// （所有者で絞らない逆引きは旧主キーを見つけられず、新しい主キーの追加が ORA-02260 で失敗していた）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] 自スキーマに同じ名前の表が無くても、修飾した表の主キーを付け替える"
@@ -111,7 +111,7 @@ public sealed class OracleRuntimeConstraintNameIntegrationTests(OracleContainerF
 
     /// <summary>
     /// 名前の分からない外部キーの削除が、修飾した子と親の表の外部キーだけを外し、自スキーマの同じ名前の表の
-    /// 外部キーは残すことを検証する。
+    /// 外部キーは残すことを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] 名前不明の外部キー削除は修飾した表の外部キーだけを外し、自スキーマの同じ名前の表は触らない"
@@ -155,7 +155,7 @@ public sealed class OracleRuntimeConstraintNameIntegrationTests(OracleContainerF
 
     /// <summary>
     /// 子が別のスキーマの表、親が自スキーマの表の外部キーでも、名前の分からない外部キーの削除がその外部キーだけを外す
-    /// ことを検証する（子の所有者と親の所有者を別々に絞る）。
+    /// ことを検証する（子の所有者と親の所有者を別々に絞る）
     /// </summary>
     /// <remarks>
     /// 子の表は、同じ名前の親（自スキーマの <c>P</c> と <c>OTHER.P</c>）を 1 本ずつ参照する。親の所有者で絞らないと
@@ -209,7 +209,7 @@ public sealed class OracleRuntimeConstraintNameIntegrationTests(OracleContainerF
 
     /// <summary>
     /// 修飾しない表の名前の分からない外部キーの削除が、別のスキーマに同じ名前の表があっても、自スキーマの表の外部キーだけを
-    /// 外すことを検証する（対照）。
+    /// 外すことを検証する（対照）
     /// </summary>
     /// <remarks>
     /// 修飾しない表の主キーの付け替え（差分から作れる）は、同期計画の期待の行の実 DB の段
@@ -258,7 +258,7 @@ public sealed class OracleRuntimeConstraintNameIntegrationTests(OracleContainerF
     /// <summary>
     /// 現在のスキーマを変えたセッション（SQL*Plus で <c>ALTER SESSION SET CURRENT_SCHEMA</c> してからスクリプトを流す）でも、
     /// 修飾しない表の主キーの付け替えが、修飾しない <c>ALTER TABLE</c> が指す表（現在のスキーマの表）の主キーを引くことを
-    /// 検証する（接続ユーザーのスキーマで引くと、接続ユーザーの同じ名前の表の主キーを別の表から外そうとして失敗する）。
+    /// 検証する（接続ユーザーのスキーマで引くと、接続ユーザーの同じ名前の表の主キーを別の表から外そうとして失敗する）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] 現在のスキーマを変えたセッションでも、修飾しない表の主キーの付け替えはその表の主キーを引く"

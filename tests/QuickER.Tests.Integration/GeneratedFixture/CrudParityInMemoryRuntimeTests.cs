@@ -13,7 +13,7 @@ namespace QuickER.Tests.GeneratedInMemoryFixture;
 /// <summary>
 /// コミット済みインメモリフィクスチャ（<c>InMemoryFixture.g.cs</c>）が実際にコンパイルされ、
 /// インメモリ Repository の、ほかの実装先と比べられない実行時挙動（1 対 1 の子の Include と保存・親から子へ戻る ThenInclude・
-/// 生 SQL 非対応・DI 解決とシード・名前付きクエリ・EditModel・バッチの中の主キーの重複）が期待どおりであることを検証する。
+/// 生 SQL 非対応・DI 解決とシード・名前付きクエリ・EditModel・バッチの中の主キーの重複）が期待どおりであることを検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -73,7 +73,7 @@ public sealed class CrudParityInMemoryRuntimeTests
         };
 
     /// <summary>
-    /// バッチの中の行どうしの主キーの重複は、バッチ全体を拒否する（インメモリだけが事前に検証する上乗せ）。
+    /// バッチの中の行どうしの主キーの重複は、バッチ全体を拒否する（インメモリだけが事前に検証する上乗せ）
     /// </summary>
     /// <remarks>
     /// 保存先の行との主キーの重複と、一意な値の重複は、実装先の一致のシナリオ <c>bulk-insert-duplicate-rejects-whole-batch</c> が

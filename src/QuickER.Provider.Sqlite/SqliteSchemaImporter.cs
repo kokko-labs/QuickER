@@ -65,7 +65,7 @@ public class SqliteSchemaImporter : ISchemaImporter
     /// <param name="ct">キャンセルトークン</param>
     /// <param name="commandTimeoutSeconds">
     /// カタログ照会 1 本ごとの実行タイムアウト（秒）。既定値付きで <paramref name="ct"/> の後ろに置くのは、
-    /// 既存の位置指定呼び出し（統合テストの <c>ImportAsync(conn, ct)</c>）を壊さないため。
+    /// 既存の位置指定呼び出し（統合テストの <c>ImportAsync(conn, ct)</c>）を壊さないため
     /// </param>
     public async Task<SchemaImportResult> ImportAsync(
         SqliteConnection conn,
@@ -465,7 +465,7 @@ ORDER BY rowid;";
     }
 
     /// <summary>
-    /// <c>PRAGMA table_list</c> から main スキーマの名前→(種別, WITHOUT ROWID か) の対応を読み込む。
+    /// <c>PRAGMA table_list</c> から main スキーマの名前→(種別, WITHOUT ROWID か) の対応を読み込む
     /// </summary>
     /// <remarks>
     /// <c>schema</c> 列は main / temp の 2 系統を返すため main に限定する（一時テーブルは取込対象外）。
@@ -688,7 +688,7 @@ ORDER BY rowid;";
     }
 
     /// <summary>
-    /// rowid 表の主キーが SQLite の rowid 別名（暗黙の自動採番）になっているかを判定する。
+    /// rowid 表の主キーが SQLite の rowid 別名（暗黙の自動採番）になっているかを判定する
     /// </summary>
     /// <remarks>
     /// <para>
@@ -945,7 +945,7 @@ WHERE type IN ('index','trigger') AND sql IS NOT NULL AND name NOT LIKE 'sqlite\
 ORDER BY name;";
 
     /// <summary>
-    /// テーブルに付随する補助オブジェクト（インデックス・トリガー）を収集する。
+    /// テーブルに付随する補助オブジェクト（インデックス・トリガー）を収集する
     /// </summary>
     /// <remarks>
     /// <para>

@@ -6,7 +6,7 @@ namespace QuickER.Tests.GeneratedConcurrencyFixture;
 /// <summary>
 /// コミット済みの並行性フィクスチャ（本体 <c>ConcurrencyFixture.g.cs</c>＋サーバー実装
 /// <c>ConcurrencyFixture.RemoteServer.g.cs</c> の 2 ファイル）が、現在のテンプレート・型解決から
-/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト。
+/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// 検証・再生成の実処理は既存フィクスチャと同じ <see cref="FixtureDriftHarness"/>（複数ファイルオーバーロード）に

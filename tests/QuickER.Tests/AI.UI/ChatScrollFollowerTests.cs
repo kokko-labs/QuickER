@@ -7,7 +7,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.AI.UI;
 
 /// <summary>
-/// <see cref="ChatScrollFollower"/> が、内容の伸びに「末尾付近を見ていたときだけ」追従することを検証するテストクラス。
+/// <see cref="ChatScrollFollower"/> が、内容の伸びに「末尾付近を見ていたときだけ」追従することを検証するテストクラス
 /// </summary>
 /// <remarks>実際の <see cref="ScrollViewer"/> を画面外のウィンドウへ載せ、レイアウトを通して確かめる。</remarks>
 public class ChatScrollFollowerTests

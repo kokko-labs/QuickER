@@ -10,7 +10,7 @@ namespace QuickER.Tests.GeneratedConcurrencyFixture;
 
 /// <summary>
 /// 楽観排他のランタイムスイートを <b>rowversion 列 × 値オブジェクト</b>の図で、<b>インメモリ Repository</b>から
-/// 流す派生（Docker 不要＝CI 常時実行）。
+/// 流す派生（Docker 不要＝CI 常時実行）
 /// </summary>
 /// <remarks>
 /// <para>

@@ -11,7 +11,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// SQLite 方言の生成物（QuickER の <c>SqliteRepository</c> 版と EF Core Sqlite 版）を、同一シナリオで実 SQLite
-/// （一時ファイル DB・インプロセス）に流して検証するパリティ／ランタイムスイートの共通基底。
+/// （一時ファイル DB・インプロセス）に流して検証するパリティ／ランタイムスイートの共通基底
 /// </summary>
 /// <remarks>
 /// <para>
@@ -107,7 +107,7 @@ public abstract class GeneratedSqliteRuntimeTestsBase : IDisposable
 
     /// <summary>
     /// 2c. 自列参照の Contains（値の位置にエンティティ列を置く LIKE 系）が、両バックエンドで同一に
-    /// 「引数列が NULL の行を除外して非 NULL 行のみ返す」ことを検証する。
+    /// 「引数列が NULL の行を除外して非 NULL 行のみ返す」ことを検証する
     /// </summary>
     /// <remarks>
     /// QuickER 版は列同士の LIKE を素の列参照（<c>[memo] LIKE '%'‖…‖'%'</c>）へ翻訳し、引数列が NULL の行は
@@ -141,7 +141,7 @@ public abstract class GeneratedSqliteRuntimeTestsBase : IDisposable
 
     /// <summary>
     /// 2d. 自列参照の Equals（<c>o.Memo.Equals(o.Memo)</c>）が、両バックエンドで同一に、== の列どうしと同じく
-    /// 両辺 NULL の行も含めて全行を返すことを検証する。
+    /// 両辺 NULL の行も含めて全行を返すことを検証する
     /// </summary>
     /// <remarks>
     /// QuickER 版は同じ型の列どうしの Equals を == として訳し、列どうしの == の補い
@@ -171,7 +171,7 @@ public abstract class GeneratedSqliteRuntimeTestsBase : IDisposable
     }
 
     /// <summary>
-    /// 4b. ThenInclude 再帰（親→子→親のサイクル）が子の親参照を正しくロードする。
+    /// 4b. ThenInclude 再帰（親→子→親のサイクル）が子の親参照を正しくロードする
     /// </summary>
     /// <remarks>
     /// QuickER の <c>IncludeLoader</c>（マルチクエリ）はサイクルを段階的なクエリで解決できるが、EF Core の
@@ -211,7 +211,7 @@ public abstract class GeneratedSqliteRuntimeTestsBase : IDisposable
 
     /// <summary>
     /// 5. 生 SQL 4 系統（厳密全列・射影・単一値・影響行数・匿名パラメータ）が機能する。
-    /// SQLite の decimal 制約に合わせ、JOIN 集計は <c>ExecuteScalarSqlAsync&lt;decimal&gt;</c>（数値変換経路）で検証する。
+    /// SQLite の decimal 制約に合わせ、JOIN 集計は <c>ExecuteScalarSqlAsync&lt;decimal&gt;</c>（数値変換経路）で検証する
     /// </summary>
     [Fact(
         DisplayName = "[SQLite] 5: 生 SQL（厳密全列・射影・単一値・影響行数・匿名パラメータ）が機能する"

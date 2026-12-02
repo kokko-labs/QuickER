@@ -9,7 +9,7 @@ namespace QuickER.Tests.GeneratedFixture;
 /// <summary>
 /// 固定 infra の検証ルールクラス（<c>ValueObjectRules</c> / <c>ValueObjectStringRules</c> /
 /// <c>ValueObjectNumberRules</c> / <c>ValueObjectDecimalRules</c>）を、コミット済みフィクスチャ
-/// （<c>GeneratedFixture.g.cs</c>）が持つ実体に対して直接検証する（DB 不要・CI 常時実行）。
+/// （<c>GeneratedFixture.g.cs</c>）が持つ実体に対して直接検証する（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// <para>

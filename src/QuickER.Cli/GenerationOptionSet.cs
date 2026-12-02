@@ -7,7 +7,7 @@ using QuickER.CodeGen.CSharp;
 namespace QuickER.Cli;
 
 /// <summary>
-/// generate / scaffold が共有する「設定キー＝kebab-case フラグ」の生成系オプション束。
+/// generate / scaffold が共有する「設定キー＝kebab-case フラグ」の生成系オプション束
 /// </summary>
 /// <remarks>
 /// quicker.json / codegen-settings.json の各設定キーに 1:1 対応する CLI フラグを定義し、CLI で指定された
@@ -168,7 +168,7 @@ internal sealed class GenerationOptionSet
     }
 
     /// <summary>
-    /// このオプション束が扱う「設定キー ↔ CLI フラグ」の全対応（文字列 → bool → RepositoryDialects の順）。
+    /// このオプション束が扱う「設定キー ↔ CLI フラグ」の全対応（文字列 → bool → RepositoryDialects の順）
     /// </summary>
     /// <remarks>
     /// 表そのものを 1 箇所から見せるための読み出し口（正本はコンストラクタが組み立てる <see cref="_stringFlags"/> /
@@ -204,7 +204,7 @@ internal sealed class GenerationOptionSet
 
     /// <summary>
     /// CLI で指定された各フラグの値だけを設定 JSON へ上書きする（文字列は空白なら無視・bool は値ありのみ）。
-    /// RepositoryDialects の特例は <see cref="GenerationConfigLoader"/> の後処理が扱うためここでは触らない。
+    /// RepositoryDialects の特例は <see cref="GenerationConfigLoader"/> の後処理が扱うためここでは触らない
     /// </summary>
     public void ApplyOverrides(ParseResult parseResult, JsonObject node)
     {
@@ -259,7 +259,7 @@ internal sealed class GenerationOptionSet
         _boolFlags.Add((key, BuildBoolFlag(flag, description)));
 
     /// <summary>
-    /// 三値 bool フラグ（<c>--flag</c> 単独＝true / <c>--flag false</c>＝false / 未指定＝null）の Option を作る。
+    /// 三値 bool フラグ（<c>--flag</c> 単独＝true / <c>--flag false</c>＝false / 未指定＝null）の Option を作る
     /// </summary>
     private static Option<bool?> BuildBoolFlag(string flag, string description) =>
         new(flag)
@@ -271,7 +271,7 @@ internal sealed class GenerationOptionSet
 
     /// <summary>
     /// 三値 bool フラグの値を解釈する。値トークンが無ければ true（<c>--flag</c> 単独）、あれば <c>true</c>/<c>false</c> を採る。
-    /// フラグ自体が未指定のときはこのパーサは呼ばれず、既定 <c>null</c>（＝設定ファイルの値を使う）になる。
+    /// フラグ自体が未指定のときはこのパーサは呼ばれず、既定 <c>null</c>（＝設定ファイルの値を使う）になる
     /// </summary>
     private static bool? ParseNullableBool(ArgumentResult result)
     {

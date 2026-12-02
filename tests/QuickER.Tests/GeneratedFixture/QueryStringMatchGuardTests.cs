@@ -8,7 +8,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 生成ランタイムの共有ガード <c>QueryStringMatchGuard</c>（<c>SqlQuery.Where</c> から呼ばれる）を、
-/// DSL 名前付きクエリの生成メソッドも通ることを検証する（DB 接続不要・CI 常時実行）。
+/// DSL 名前付きクエリの生成メソッドも通ることを検証する（DB 接続不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// <para>

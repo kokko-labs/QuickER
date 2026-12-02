@@ -13,7 +13,7 @@ namespace QuickER.Tests.GeneratedConcurrencyFixture;
 
 /// <summary>
 /// リモートのクライアントが、保存の応答に載った「保存した行の列の値」を書き戻すことを、応答を差し替えた HTTP で検証する
-/// （ConcurrencyFixture の生成クライアント・DB とサーバーは使わない）。
+/// （ConcurrencyFixture の生成クライアント・DB とサーバーは使わない）
 /// </summary>
 /// <remarks>
 /// 値は位置で照合し、版も値が運ぶ。値の欄を持たない応答と、値の数が行の数と合わない応答（別の版の QuickER で生成した

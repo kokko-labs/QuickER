@@ -4,7 +4,7 @@ using System.Linq;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 同期のモデルの乱数の種が作る世界の形（端末の数と、端末ごとの最初の形）。種の番号から決め、乱数は引かない。
+/// 同期のモデルの乱数の種が作る世界の形（端末の数と、端末ごとの最初の形）。種の番号から決め、乱数は引かない
 /// </summary>
 /// <param name="Devices">世界の端末</param>
 /// <param name="Preloads">端末ごとの最初の形（<paramref name="Devices"/> と同じ並び）</param>

@@ -8,7 +8,7 @@ namespace QuickER.Tests.Gui.Common;
 /// <summary>
 /// <see cref="InformationDetailsDialog"/> の BAML 読み込み（InitializeComponent）が成功し、
 /// 要約メッセージ・詳細・タイトルが各コントロールへ流し込まれること、および
-/// 続行確認モード（<see cref="InformationDetailsDialog.CreateWarningConfirmation"/>）の構成を検証する。
+/// 続行確認モード（<see cref="InformationDetailsDialog.CreateWarningConfirmation"/>）の構成を検証する
 /// </summary>
 public class InformationDetailsDialogTests
 {

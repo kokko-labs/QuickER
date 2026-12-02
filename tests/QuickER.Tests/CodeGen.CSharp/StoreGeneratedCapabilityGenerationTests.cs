@@ -12,7 +12,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// <summary>
 /// store-generated 列（<c>rowversion</c>）まわりの出し分けが、方言名の比較ではなく能力フラグ
 /// （<c>dialect_assigns_store_generated</c> / <c>store_generated_dialects_differ</c>）で決まることを、
-/// 生成テキストの両アームを名指しして固定するテストクラス。
+/// 生成テキストの両アームを名指しして固定するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -120,7 +120,7 @@ public class StoreGeneratedCapabilityGenerationTests
 
     /// <summary>
     /// インメモリ基盤の <c>RowVersionProperty</c> doc が、方言の指定順に依らず自分の実挙動
-    /// （擬似版の採番＋Optimistic 検証）を述べることを検証する。
+    /// （擬似版の採番＋Optimistic 検証）を述べることを検証する
     /// </summary>
     /// <remarks>
     /// 旧実装（<c>repository_dialect == "sqlserver"</c> を <c>repositories</c> で包まない出し分け）では、
@@ -191,7 +191,7 @@ public class StoreGeneratedCapabilityGenerationTests
     }
 
     /// <summary>
-    /// マルチターゲットのときだけ、共有契約の <c>mode</c> doc へ「値を採番しないエンジンは無視する」旨が足ることを検証する。
+    /// マルチターゲットのときだけ、共有契約の <c>mode</c> doc へ「値を採番しないエンジンは無視する」旨が足ることを検証する
     /// </summary>
     /// <remarks>
     /// 契約は 1 回しか出力されないため実装ごとの doc では補えない。

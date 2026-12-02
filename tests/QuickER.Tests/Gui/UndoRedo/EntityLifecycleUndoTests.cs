@@ -9,7 +9,7 @@ namespace QuickER.Tests.Gui.UndoRedo;
 
 /// <summary>
 /// テーブルの追加・複製・削除の Undo / Redo が、主選択と名前付きクエリを図と食い違わせないこと、
-/// 連動変更のスナップショットを決まった順で当てることを固定するテストクラス。
+/// 連動変更のスナップショットを決まった順で当てることを固定するテストクラス
 /// </summary>
 /// <remarks>既知の失敗は台帳（<see cref="Known"/>）に載せる。突き合わせの規則は <see cref="KnownCaseLedger"/>。</remarks>
 public class EntityLifecycleUndoTests

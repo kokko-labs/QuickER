@@ -4,7 +4,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// コミット済みの固定フィクスチャ <c>GeneratedFixture.g.cs</c> が、
-/// 現在のテンプレート・型解決から再生成したコードと文字列完全一致することを検証するドリフト検知テスト。
+/// 現在のテンプレート・型解決から再生成したコードと文字列完全一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -20,7 +20,7 @@ namespace QuickER.Tests.GeneratedFixture;
 public sealed class GeneratedFixtureDriftTests
 {
     /// <summary>
-    /// 単一ソースの図・オプションから再生成した内容が、コミット済みフィクスチャと完全一致することを検証する。
+    /// 単一ソースの図・オプションから再生成した内容が、コミット済みフィクスチャと完全一致することを検証する
     /// </summary>
     [Fact(
         DisplayName = "コミット済みフィクスチャが現在のテンプレートからの再生成と完全一致する（ドリフト検知）"

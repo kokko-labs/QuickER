@@ -7,7 +7,7 @@ namespace QuickER.Tests.GeneratedQueryFixture;
 
 /// <summary>
 /// EditModel 側のコレクション内重複検証（生成された制約テーブル <c>UniquenessConstraints</c> ＋
-/// <see cref="EditModelUniquenessValidator"/>）を固定フィクスチャ上で検証する。
+/// <see cref="EditModelUniquenessValidator"/>）を固定フィクスチャ上で検証する
 /// </summary>
 /// <remarks>
 /// フィクスチャの orders には単一列制約 <c>UQ_orders_memo</c>（NULL 許容列）と複合制約

@@ -8,7 +8,7 @@ namespace QuickER.Tests.Provider.Sqlite;
 
 /// <summary>
 /// SQLite の DB 取込（<see cref="SqliteSchemaImporter"/>）へ名前の総当たり（<see cref="NameFuzz"/>）を流し、重複の判定が
-/// <see cref="NameIdentityRule"/> と同じ答えになることを確かめるテストクラス。
+/// <see cref="NameIdentityRule"/> と同じ答えになることを確かめるテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

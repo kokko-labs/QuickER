@@ -19,7 +19,7 @@ namespace QuickER.Tests.AI.Chat;
 /// モデル名 ComboBox（API キー接続の ApiModelBox / Codex 接続の CodexModelBox）で、ドロップダウン
 /// 項目右端の × ボタンが実 XAML の束縛（項目の IsRemovable による表示・テンプレート内
 /// <c>RelativeSource AncestorType=ComboBox</c> 経由の削除コマンド）を通じて「カタログ候補では
-/// 非表示・履歴候補では表示され、実行で履歴のみ消える」ことを検証する。
+/// 非表示・履歴候補では表示され、実行で履歴のみ消える」ことを検証する
 /// </summary>
 /// <remarks>
 /// テンプレート内 RelativeSource 束縛はサイレントに失敗しうる（このリポジトリの既知教訓＝
@@ -50,7 +50,7 @@ public class ModelHistoryComboBoxTests
     }
 
     /// <summary>
-    /// 接続方式ごとに違う部分（VM の作り方・候補・履歴の位置・削除後の期待）をまとめた 1 件分のシナリオ。
+    /// 接続方式ごとに違う部分（VM の作り方・候補・履歴の位置・削除後の期待）をまとめた 1 件分のシナリオ
     /// </summary>
     /// <param name="ComboName">実ダイアログから本物のテンプレートを取り出すモデル名 ComboBox の名前</param>
     /// <param name="DialogVm">ダイアログ構築（テンプレート抽出）用の VM</param>
@@ -295,7 +295,7 @@ public class ModelHistoryComboBoxTests
     /// <summary>
     /// API キー・Codex・Copilot のモデル ComboBox で、ドロップダウン項目の × ボタンが、× なし候補（カタログ・実行時列挙）では
     /// Collapsed、履歴候補では Visible かつ Command 解決で、Execute すると履歴項目のみ消えることを、
-    /// 実 XAML のテンプレートで検証する。
+    /// 実 XAML のテンプレートで検証する
     /// </summary>
     /// <remarks>
     /// 接続方式ごとの違い（VM の作り方・候補・履歴の位置・削除後の期待）は <see cref="ModelRemoveScenario"/> に置く。
@@ -409,7 +409,7 @@ public class ModelHistoryComboBoxTests
 
     /// <summary>
     /// Copilot モデル ComboBox で、リストから選択したモデルが「成功ターンの MRU 記録」と
-    /// 「実行時列挙の更新」の候補再構築後も空へ戻らないことを検証する（実機報告の回帰テスト）。
+    /// 「実行時列挙の更新」の候補再構築後も空へ戻らないことを検証する（実機報告の回帰テスト）
     /// </summary>
     /// <remarks>
     /// 候補の Clear で編集可能 ComboBox は選択中項目を失い、Text（＝双方向バインドの CopilotModel）を
@@ -510,7 +510,7 @@ public class ModelHistoryComboBoxTests
 
     /// <summary>
     /// 実ダイアログの DataContext と同じ形（<c>Connection</c> プロパティ）で Connection を公開するホスト
-    /// （テンプレート内の <c>DataContext.Connection.*</c> 束縛パスをそのまま検証するために使う）。
+    /// （テンプレート内の <c>DataContext.Connection.*</c> 束縛パスをそのまま検証するために使う）
     /// </summary>
     private sealed class ConnectionHost
     {

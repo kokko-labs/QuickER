@@ -9,7 +9,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 生成ランタイムの <c>SqlExpressionTranslator</c> が「文字列 VO の部分一致」をどこまで LIKE へ翻訳するかを
-/// 固定する単体テスト。
+/// 固定する単体テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,7 +26,7 @@ namespace QuickER.Tests.GeneratedFixture;
 /// </remarks>
 public sealed class SqlExpressionTranslatorStringMatchTests
 {
-    /// <summary>列判定用のプローブ。列は [Column] を持つプロパティだけ（許可リスト）で、Extra は列でない側のアーム。</summary>
+    /// <summary>列判定用のプローブ。列は [Column] を持つプロパティだけ（許可リスト）で、Extra は列でない側のアーム</summary>
     private sealed class Probe
     {
         [Column("Name")]
@@ -87,7 +87,7 @@ public sealed class SqlExpressionTranslatorStringMatchTests
 
 /// <summary>
 /// 手書きの文字列値オブジェクト（private コンストラクタ＋<c>New</c> の 2 メンバ）。自前の <c>Contains</c> を
-/// 宣言して、翻訳判定が「面の継承」ではなく「面の実装」を見ていることの反証材料になる。
+/// 宣言して、翻訳判定が「面の継承」ではなく「面の実装」を見ていることの反証材料になる
 /// </summary>
 public sealed class ProbeCodeValue
     : ValueObjectStringBase<ProbeCodeValue>,

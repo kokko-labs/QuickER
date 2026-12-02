@@ -31,7 +31,7 @@ public sealed partial class SqlServerCSharpTypeMapper : IColumnTypeMapper
     ) => ResolveColumnTypes(diagram);
 
     /// <summary>
-    /// ER 図の全カラムの SQL Server 型を解決し、カラム ID → C# 型情報の対応表を構築する。
+    /// ER 図の全カラムの SQL Server 型を解決し、カラム ID → C# 型情報の対応表を構築する
     /// </summary>
     /// <remarks>
     /// コード生成器（<see cref="QuickER.CodeGen.CSharp.CSharpCodeGenerationService" />）は DB 非依存で、
@@ -134,7 +134,7 @@ public sealed partial class SqlServerCSharpTypeMapper : IColumnTypeMapper
     }
 
     /// <summary>
-    /// 基本型名を <c>System.Data.SqlDbType</c> の列挙名へ解決する（SQL パラメータの型明示化用）。
+    /// 基本型名を <c>System.Data.SqlDbType</c> の列挙名へ解決する（SQL パラメータの型明示化用）
     /// </summary>
     /// <remarks>
     /// マッパー本体（<see cref="Map"/>）の分岐と対応させる。未知型は null を返し、生成物側で AddWithValue にフォールバックさせる。
@@ -225,7 +225,7 @@ public sealed partial class SqlServerCSharpTypeMapper : IColumnTypeMapper
         };
 
     /// <summary>
-    /// 文字列/バイナリの宣言長を三値で取り出す（SqlParameter.Size 用）。n → n、"(max)" → -1、長さ指定なし → 0。
+    /// 文字列/バイナリの宣言長を三値で取り出す（SqlParameter.Size 用）。n → n、"(max)" → -1、長さ指定なし → 0
     /// </summary>
     private static int TryGetDeclaredLength(string normalizedDataType)
     {

@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedSqliteValueConversionFixture;
 
 /// <summary>
 /// コミット済みフィクスチャ <c>SqliteValueConversionFixture.g.cs</c> が、現在のテンプレート・型解決から
-/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト。
+/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// SQLite 方言 × 値オブジェクトの生成物を固定する。守る対象は「TEXT で返る非 IConvertible 型
@@ -17,7 +17,7 @@ public sealed class SqliteValueConversionFixtureDriftTests
 {
     /// <summary>
     /// 単一ソースの図・オプション（SQLite 方言 × VO）から再生成した内容が、
-    /// コミット済みフィクスチャと完全一致することを検証する。
+    /// コミット済みフィクスチャと完全一致することを検証する
     /// </summary>
     [Fact(
         DisplayName = "コミット済み SQLite 値変換フィクスチャが現在のテンプレートからの再生成と完全一致する（ドリフト検知）"

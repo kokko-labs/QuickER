@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// Save フック（<see cref="ISaveHook{TEntity}"/>）が<b>リモート構成のサーバー側</b>でスキップした行を、クライアントが同じインスタンスの
 /// まま再保存できることを、実 HTTP（Kestrel を 127.0.0.1 の空きポートで in-process 起動）＋実 SQLite（一時ファイル DB・Docker 不要＝
 /// CI 常時実行）で検証する。サーバー実体は QuickER の <c>SqliteRepository</c>（<c>AddGeneratedSqliteRepositories</c>）で、
-/// フックは<b>サーバー側の DI</b>に登録する。あわせて、<c>Skipped</c> を持たない旧応答ボディの読み方を確かめる。
+/// フックは<b>サーバー側の DI</b>に登録する。あわせて、<c>Skipped</c> を持たない旧応答ボディの読み方を確かめる
 /// </summary>
 /// <remarks>
 /// サーバー側フックの発火・スキップした行の RowState の据え置き（子のスキップを含む）・After の blob の書き込みと After 例外での
@@ -39,7 +39,7 @@ public sealed class SaveHookRemoteAdoSqliteRuntimeTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// 指定した Save フック群をサーバー側 DI に登録して Kestrel を起動し、HTTP クライアントの文書リモート面を返す。
+    /// 指定した Save フック群をサーバー側 DI に登録して Kestrel を起動し、HTTP クライアントの文書リモート面を返す
     /// </summary>
     private async Task<IDocumentRemoteRepository> StartServerAsync(params object[] hooks)
     {
@@ -84,7 +84,7 @@ public sealed class SaveHookRemoteAdoSqliteRuntimeTests : IAsyncLifetime
 
     /// <summary>
     /// 7. RowState が据え置かれる結果として、スキップの原因が解消したあとに<b>同じインスタンス</b>をそのまま再保存できる
-    /// （旧挙動では Unchanged に確定していたため、再保存しても何も起きなかった）。
+    /// （旧挙動では Unchanged に確定していたため、再保存しても何も起きなかった）
     /// </summary>
     [Fact(DisplayName = "[SaveHook/Remote] 7: スキップ解除後に同じインスタンスを再保存できる")]
     public async Task SkippedRow_CanBeSavedAgainAfterSkipCleared()

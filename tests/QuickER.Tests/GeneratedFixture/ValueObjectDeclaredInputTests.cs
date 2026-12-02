@@ -7,7 +7,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 「○ か空欄か」で書かれる bool フラグの宣言的定義: InputText が書かれる側・ClaimsAbsent が空欄側を
-/// 引き取り、表示（[Display]）とあわせて記法が宣言 2 行で閉じる。
+/// 引き取り、表示（[Display]）とあわせて記法が宣言 2 行で閉じる
 /// </summary>
 public sealed class CheckMark : ValueObjectBooleanBase<CheckMark>, IValueObject<CheckMark, bool>
 {
@@ -25,7 +25,7 @@ public sealed class CheckMark : ValueObjectBooleanBase<CheckMark>, IValueObject<
     public override string DisplayValue => DeclaredDisplayName ?? base.DisplayValue;
 }
 
-/// <summary>int のコード列挙 × 入力表記（「済」→ Done）。表記なしの宣言（Open）は通常変換だけで引ける。</summary>
+/// <summary>int のコード列挙 × 入力表記（「済」→ Done）。表記なしの宣言（Open）は通常変換だけで引ける</summary>
 public sealed class WorkState : ValueObjectOrderedBase<WorkState, int>, IValueObject<WorkState, int>
 {
     [DeclaredInstance(InputText = "済"), Display(Name = "済")]
@@ -42,7 +42,7 @@ public sealed class WorkState : ValueObjectOrderedBase<WorkState, int>, IValueOb
 
 /// <summary>
 /// フック（ConvertCustomInput / ConvertAbsentInput）と宣言表記（InputText / ClaimsAbsent）を併用する
-/// 生成形ミラー＝フック優先の検証用。フックは同じ記法を別インスタンスへ引き当てる。
+/// 生成形ミラー＝フック優先の検証用。フックは同じ記法を別インスタンスへ引き当てる
 /// </summary>
 public sealed partial class OverrideMark
     : ValueObjectBooleanBase<OverrideMark>,
@@ -85,7 +85,7 @@ public sealed partial class OverrideMark
     static partial void ConvertAbsentInput(IFormatProvider? provider, ref OverrideMark? result);
 }
 
-/// <summary>利用者側: 宣言表記と同じ「○」「空欄」をフックが別インスタンスへ引き当てる（フック優先の観測用）。</summary>
+/// <summary>利用者側: 宣言表記と同じ「○」「空欄」をフックが別インスタンスへ引き当てる（フック優先の観測用）</summary>
 public sealed partial class OverrideMark
 {
     [DeclaredInstance(InputText = "○"), Display(Name = "○")]
@@ -94,10 +94,10 @@ public sealed partial class OverrideMark
     [DeclaredInstance(ClaimsAbsent = true)]
     public static readonly OverrideMark Unmarked = new(false);
 
-    /// <summary>フックが「○」に対して返す別インスタンス（属性なし＝レジストリには載らない）。</summary>
+    /// <summary>フックが「○」に対して返す別インスタンス（属性なし＝レジストリには載らない）</summary>
     public static readonly OverrideMark HookMarked = new(true);
 
-    /// <summary>フックが空欄に対して返す別インスタンス（属性なし）。</summary>
+    /// <summary>フックが空欄に対して返す別インスタンス（属性なし）</summary>
     public static readonly OverrideMark HookAbsent = new(false);
 
     static partial void ConvertCustomInput(
@@ -116,7 +116,7 @@ public sealed partial class OverrideMark
         result = HookAbsent;
 }
 
-/// <summary>同じ InputText を 2 フィールドが宣言＝初回使用時 fail-fast の検証用。</summary>
+/// <summary>同じ InputText を 2 フィールドが宣言＝初回使用時 fail-fast の検証用</summary>
 public sealed class DupInputState
     : ValueObjectOrderedBase<DupInputState, int>,
         IValueObject<DupInputState, int>
@@ -133,7 +133,7 @@ public sealed class DupInputState
     static DupInputState IValueObject<DupInputState, int>.New(int value) => new(value);
 }
 
-/// <summary>ClaimsAbsent を 2 フィールドが宣言＝初回使用時 fail-fast の検証用。</summary>
+/// <summary>ClaimsAbsent を 2 フィールドが宣言＝初回使用時 fail-fast の検証用</summary>
 public sealed class DoubleAbsentState
     : ValueObjectOrderedBase<DoubleAbsentState, int>,
         IValueObject<DoubleAbsentState, int>
@@ -150,7 +150,7 @@ public sealed class DoubleAbsentState
     static DoubleAbsentState IValueObject<DoubleAbsentState, int>.New(int value) => new(value);
 }
 
-/// <summary>InputText = ""（空欄述語に先取りされ絶対に一致しない設定）＝初回使用時 fail-fast の検証用。</summary>
+/// <summary>InputText = ""（空欄述語に先取りされ絶対に一致しない設定）＝初回使用時 fail-fast の検証用</summary>
 public sealed class EmptyInputState
     : ValueObjectOrderedBase<EmptyInputState, int>,
         IValueObject<EmptyInputState, int>
@@ -165,7 +165,7 @@ public sealed class EmptyInputState
 }
 
 /// <summary>
-/// [DeclaredInstance] の入力表記（InputText / ClaimsAbsent）の検証。
+/// [DeclaredInstance] の入力表記（InputText / ClaimsAbsent）の検証
 /// </summary>
 /// <remarks>
 /// 基底 TryCreateFrom の 2 駅（空欄: フック → ClaimsAbsent → null／文字列入力: フック → InputText →

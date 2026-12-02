@@ -5,7 +5,7 @@ using QuickER.AI.Mock.Resources;
 namespace QuickER.AI.Mock;
 
 /// <summary>
-/// GitHub Copilot CLI をヘッドレス実行して UI 層を書かせる <see cref="IMockProjectAgent"/> の実装。
+/// GitHub Copilot CLI をヘッドレス実行して UI 層を書かせる <see cref="IMockProjectAgent"/> の実装
 /// </summary>
 /// <remarks>
 /// <para>
@@ -201,7 +201,7 @@ public sealed class CopilotMockProjectAgent : IMockProjectAgent
     }
 
     /// <summary>
-    /// セッション生成オプションを組み立てる（ER 設計ツールは公開せず、組込みのファイル編集・シェル実行を許可する）。
+    /// セッション生成オプションを組み立てる（ER 設計ツールは公開せず、組込みのファイル編集・シェル実行を許可する）
     /// </summary>
     /// <remarks>
     /// <see cref="CopilotSessionOptions.WorkingDirectory"/> は出力フォルダで、許可要求の自動承認範囲の基準にもなる。

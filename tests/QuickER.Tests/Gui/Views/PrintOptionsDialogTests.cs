@@ -7,7 +7,7 @@ namespace QuickER.Tests.Gui.Views;
 /// <summary>
 /// <see cref="PrintOptionsDialog"/> の BAML 読み込み（InitializeComponent）が成功することを検証する。
 /// 共有テーマ辞書（DialogTheme.xaml）のマージが pack URI で解決でき、
-/// PrimaryButton / SecondaryButton / FormInput の StaticResource 参照が漏れなく解決することを保証する。
+/// PrimaryButton / SecondaryButton / FormInput の StaticResource 参照が漏れなく解決することを保証する
 /// </summary>
 public class PrintOptionsDialogTests
 {

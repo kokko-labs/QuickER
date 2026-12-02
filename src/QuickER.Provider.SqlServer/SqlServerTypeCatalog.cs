@@ -6,7 +6,7 @@ namespace QuickER.Provider.SqlServer;
 
 /// <summary>
 /// SQL Server 向けの <see cref="ITypeCatalog"/> 実装。
-/// ネイティブ型文字列（<c>nvarchar(100)</c> 等）と正規型 <see cref="CanonicalType"/> を相互変換する。
+/// ネイティブ型文字列（<c>nvarchar(100)</c> 等）と正規型 <see cref="CanonicalType"/> を相互変換する
 /// </summary>
 /// <remarks>
 /// <c>hierarchyid</c> / <c>geography</c> / <c>geometry</c> / <c>sql_variant</c> は

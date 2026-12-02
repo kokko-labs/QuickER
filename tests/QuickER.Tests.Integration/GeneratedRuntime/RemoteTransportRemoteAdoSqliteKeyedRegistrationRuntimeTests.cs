@@ -11,7 +11,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// HTTP クライアントの keyed DI 登録（<c>AddGeneratedHttpRemoteRepositories(serviceKey, ...)</c>）を、
-/// 実 HTTP（127.0.0.1 の空きポートで起動した Kestrel 2 台）と実 SQLite で検証する（Docker 不要＝CI 常時実行）。
+/// 実 HTTP（127.0.0.1 の空きポートで起動した Kestrel 2 台）と実 SQLite で検証する（Docker 不要＝CI 常時実行）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -89,7 +89,7 @@ public sealed class RemoteTransportRemoteAdoSqliteKeyedRegistrationRuntimeTests 
         new() { CustomerId = CustomerIdValue.Create(id), Name = NameValue.Create(name) };
 
     /// <summary>
-    /// キー別に解決した 2 つの <see cref="ICustomerRemoteRepository"/> が、それぞれのサーバー（＝別 DB）へ届く。
+    /// キー別に解決した 2 つの <see cref="ICustomerRemoteRepository"/> が、それぞれのサーバー（＝別 DB）へ届く
     /// </summary>
     [Fact(
         DisplayName = "[RemoteKeyed/CI] キー別のクライアントがそれぞれのサーバーへ届く（相互汚染なし）"
@@ -120,7 +120,7 @@ public sealed class RemoteTransportRemoteAdoSqliteKeyedRegistrationRuntimeTests 
     }
 
     /// <summary>
-    /// keyed 登録は非 keyed の解決に応えない（キーを付け忘れた解決が黙ってどちらかへ流れない）。
+    /// keyed 登録は非 keyed の解決に応えない（キーを付け忘れた解決が黙ってどちらかへ流れない）
     /// </summary>
     [Fact(DisplayName = "[RemoteKeyed/CI] keyed 登録だけでは非 keyed 解決に応えない")]
     public void KeyedRegistration_DoesNotAnswerPlainResolution()
@@ -173,7 +173,7 @@ public sealed class RemoteTransportRemoteAdoSqliteKeyedRegistrationRuntimeTests 
     }
 
     /// <summary>
-    /// キー付きで作った共有 HttpClient がコンテナ所有のまま（プロバイダ破棄で破棄される）であることを確認する。
+    /// キー付きで作った共有 HttpClient がコンテナ所有のまま（プロバイダ破棄で破棄される）であることを確認する
     /// </summary>
     /// <remarks>
     /// 非 keyed 版と同じ所有契約。破棄済みプロバイダから解決済みのクライアントを使うと

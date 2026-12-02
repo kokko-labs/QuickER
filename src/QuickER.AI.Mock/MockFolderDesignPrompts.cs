@@ -5,7 +5,7 @@ namespace QuickER.AI.Mock;
 /// <summary>
 /// モックフォルダ方式の Web モック生成チャットのシステムプロンプト／Codex developer instructions を集約するクラス。
 /// ER スキーマから業務画面を提案し、画面ごとの HTML＋共有 style.css を専用ツール（save_screen /
-/// save_stylesheet / get_screen / remove_screen）で「モックフォルダ」として作成させる。
+/// save_stylesheet / get_screen / remove_screen）で「モックフォルダ」として作成させる
 /// </summary>
 /// <remarks>
 /// 文言は resx（中立＝英語 / <c>ja</c> サテライト＝日本語）から解決するため、アプリの表示言語に追従する。

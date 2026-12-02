@@ -15,7 +15,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// 無制限バイナリ列の除外が<b>EF Core（<c>DbSet</c> 経由）には非適用</b>であることを検証する派生
 /// （<c>AddGeneratedEfCoreRepositories</c>）。EF Core の列選択は EF Core の責務のため、GetById で除外列も普通に読め、
 /// 除外列に値を入れたまま Update しても例外にならず DB へ書ける（この 2 つと Stream アクセサの NotSupportedException は、
-/// 実装先どうしの一致のシナリオ <c>blob-*</c> が QuickER 版と並べて見る）。ここに残すのは、その図に無い EditModel と名前付きクエリ。
+/// 実装先どうしの一致のシナリオ <c>blob-*</c> が QuickER 版と並べて見る）。ここに残すのは、その図に無い EditModel と名前付きクエリ
 /// </summary>
 [RuntimeCell(RuntimeFeatures.BinaryColumn, RuntimeTarget.EfCoreSqlite)]
 public sealed class BinaryColumnEfCoreSqliteRuntimeTests : BinaryColumnRuntimeTestsBase
@@ -38,7 +38,7 @@ public sealed class BinaryColumnEfCoreSqliteRuntimeTests : BinaryColumnRuntimeTe
 
     /// <summary>
     /// 2b. EditModel が AcceptSaved で保存を受け入れても、除外列の blob は EditModel に残る（EF Core は全列を書くので、
-    /// 未取得へ戻すと次の保存が空の値で blob を消す）。作り直した Entity でも、使い回した Entity でも消えない。
+    /// 未取得へ戻すと次の保存が空の値で blob を消す）。作り直した Entity でも、使い回した Entity でも消えない
     /// </summary>
     [Fact(
         DisplayName = "[Binary/EF Core] 2b: AcceptSaved の後の 2 回目の保存でも、除外列の blob は消えない"

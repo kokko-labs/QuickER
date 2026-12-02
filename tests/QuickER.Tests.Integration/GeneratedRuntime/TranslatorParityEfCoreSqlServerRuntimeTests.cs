@@ -10,7 +10,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// <see cref="TranslatorParityEfCoreRuntimeTestsBase"/> の述語の表を、実 SQL Server（Testcontainers）の EF Core 版 Repository へ流す派生。
+/// <see cref="TranslatorParityEfCoreRuntimeTestsBase"/> の述語の表を、実 SQL Server（Testcontainers）の EF Core 版 Repository へ流す派生
 /// </summary>
 [Trait("Category", "Integration")]
 [Trait("RequiresDocker", "true")]

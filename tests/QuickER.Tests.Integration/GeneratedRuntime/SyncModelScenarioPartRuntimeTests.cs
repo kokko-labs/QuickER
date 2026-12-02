@@ -9,7 +9,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 同期のモデルの決定的なシナリオを、転送ごとにいくつかのクラスへ分ける（xUnit は同じクラスの Theory の行を並列に
-/// 流さないため、1 つのクラスのままだと HTTP の Theory が全件実行の時間を決める）。
+/// 流さないため、1 つのクラスのままだと HTTP の Theory が全件実行の時間を決める）
 /// </summary>
 /// <remarks>
 /// <para>

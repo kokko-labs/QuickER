@@ -5,7 +5,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// <see cref="ProviderModelHistory"/> のプロバイダ別 MRU ロジック（Touch/Remove/ModelsFor・
-/// キー正規化・空リストのキー削除・戻り値）を検証するテストクラス。
+/// キー正規化・空リストのキー削除・戻り値）を検証するテストクラス
 /// </summary>
 public class ProviderModelHistoryTests
 {

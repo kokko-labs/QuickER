@@ -4,7 +4,7 @@ namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
 /// 送信内容を記録し、スクリプトされたツール呼び出しをツールホストへ橋渡しするフェイクエンジン。
-/// 実際の LLM は呼ばず、テストが仕込んだツール呼び出しだけを再生する。
+/// 実際の LLM は呼ばず、テストが仕込んだツール呼び出しだけを再生する
 /// </summary>
 internal sealed class FakeChatEngine : IErChatEngine
 {
@@ -23,7 +23,7 @@ internal sealed class FakeChatEngine : IErChatEngine
     /// <summary>
     /// SendAsync ごとに 1 バッチずつ再生するツール呼び出し列（固定パイプライン検証用）。
     /// 各 SendAsync でキューから 1 バッチを取り出し、その中のツール呼び出しを順に実行する
-    /// （空になったターンはツール呼び出しなし＝emit なしターンを再現する）。
+    /// （空になったターンはツール呼び出しなし＝emit なしターンを再現する）
     /// </summary>
     public Queue<IReadOnlyList<(string Tool, string Args)>> ScriptedTurns { get; } = new();
 
@@ -32,7 +32,7 @@ internal sealed class FakeChatEngine : IErChatEngine
 
     /// <summary>
     /// true なら SendAsync でターン完了を通知せず保留する（実行中のターンを再現する）。
-    /// 保留した完了は <see cref="CompleteHeldTurn"/> で流す。
+    /// 保留した完了は <see cref="CompleteHeldTurn"/> で流す
     /// </summary>
     public bool HoldTurnCompletion { get; set; }
 

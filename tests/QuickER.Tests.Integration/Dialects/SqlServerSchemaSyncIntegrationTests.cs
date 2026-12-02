@@ -554,7 +554,7 @@ INSERT INTO [{ItemTable}] ([Code], [Id]) VALUES (N'A-002', 2);"
     }
 
     /// <summary>
-    /// FK に参加している列の定義変更で、依存 FK が自動 DROP → 再 ADD され同期が成功することを検証する。
+    /// FK に参加している列の定義変更で、依存 FK が自動 DROP → 再 ADD され同期が成功することを検証する
     /// </summary>
     /// <remarks>
     /// SQL Server は FOREIGN KEY 制約に参加している列の <c>ALTER COLUMN</c> を拒否する（Msg 5074）。
@@ -675,7 +675,7 @@ INSERT INTO [{ChildTable}] ([Id], [ParentCode]) VALUES (1, N'P-1');"
 
     /// <summary>
     /// 被参照列が候補キーでなくなる主キー変更は、自動再 ADD される FK が実行時に失敗し、
-    /// トランザクションごとロールバックされることを検証する（既知の限界の現状固定）。
+    /// トランザクションごとロールバックされることを検証する（既知の限界の現状固定）
     /// </summary>
     /// <remarks>
     /// 親の主キーを Id から Code へ移すと、Id を参照している子の FK は再 ADD できない（参照先が候補キーでなくなるため）。
@@ -881,7 +881,7 @@ INSERT INTO [{ItemTable}] ([Code], [Id]) VALUES (N'A-001', 1);"
     }
 
     /// <summary>
-    /// 一意制約に参加している列の定義変更で、制約が自動 DROP → 再 ADD され同期が成功することを検証する。
+    /// 一意制約に参加している列の定義変更で、制約が自動 DROP → 再 ADD され同期が成功することを検証する
     /// </summary>
     /// <remarks>
     /// SQL Server は UNIQUE 制約に参加している列の <c>ALTER COLUMN</c> を拒否する（FK と同じ Msg 5074）。

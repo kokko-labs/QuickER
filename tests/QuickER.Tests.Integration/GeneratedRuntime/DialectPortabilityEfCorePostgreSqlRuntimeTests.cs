@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 方言可搬な生成物（EF Core 版）を実 PostgreSQL（Testcontainers）で流す方言ランタイムテスト。
-/// スキーマは <see cref="PostgreSqlDdlGenerator"/> の DDL、接続は <c>UseNpgsql</c> で構成する。
+/// スキーマは <see cref="PostgreSqlDdlGenerator"/> の DDL、接続は <c>UseNpgsql</c> で構成する
 /// </summary>
 [Trait("Category", "Integration")]
 [Collection(PostgreSqlContainerCollection.Name)]

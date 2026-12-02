@@ -5,7 +5,7 @@ using QuickER.Model;
 namespace QuickER.Provider;
 
 /// <summary>
-/// DB が値を採番して指定した値を拒む列（<see cref="Column.IsIdentity"/>）の列定義行へ添える注記の単一正本。
+/// DB が値を採番して指定した値を拒む列（<see cref="Column.IsIdentity"/>）の列定義行へ添える注記の単一正本
 /// </summary>
 /// <remarks>
 /// <para>
@@ -27,7 +27,7 @@ namespace QuickER.Provider;
 public static class IdentityColumnComment
 {
     /// <summary>
-    /// 注記を出す列なら注記 1 行（インデント・改行なし）を、そうでなければ <c>null</c> を返す。
+    /// 注記を出す列なら注記 1 行（インデント・改行なし）を、そうでなければ <c>null</c> を返す
     /// </summary>
     /// <param name="column">対象の列</param>
     /// <param name="dialect">出力する方言の名前（<see cref="DialectNames"/>）</param>

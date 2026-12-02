@@ -5,7 +5,7 @@ using Xunit;
 namespace QuickER.Tests.Provider.Oracle;
 
 /// <summary>
-/// <see cref="OracleSchemaImporter.FormatDataType"/>（<c>user_tab_columns</c> の列から型表記を組み立てる）の単体テスト。
+/// <see cref="OracleSchemaImporter.FormatDataType"/>（<c>user_tab_columns</c> の列から型表記を組み立てる）の単体テスト
 /// </summary>
 public class OracleSchemaImporterTests
 {

@@ -9,7 +9,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// SyncVoFixture のサーバー役（<see cref="SyncVoFixtureTestServer"/>）の書き込み面。版を採番し、楽観排他を
-/// <c>rowversion</c> と同じ意味論で肩代わりする。
+/// <c>rowversion</c> と同じ意味論で肩代わりする
 /// </summary>
 /// <remarks>
 /// 同期エンジンが差分ソース越しに使うのはリモート面（<see cref="IRemoteRepository{TEntity, TKey}"/>）だけ
@@ -134,7 +134,7 @@ internal sealed class SyncVoTestServerWriter(ISyncvoOrderRepository inner)
 
 /// <summary>
 /// SyncVoFixture のサーバー役（2 つ目の SQLite DB）に対する差分ソース。生成される直結実装の SQL Server 版と同じ意味論を
-/// SQLite の語彙で表現する（キーが VO 型でも投影の扱いは生成側と同一）。
+/// SQLite の語彙で表現する（キーが VO 型でも投影の扱いは生成側と同一）
 /// </summary>
 internal sealed class SyncVoTestServerSource(
     ISqlExecutor serverSqlExecutor,

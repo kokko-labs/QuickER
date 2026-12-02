@@ -7,7 +7,7 @@ namespace QuickER.Tests.Gui.UndoRedo;
 
 /// <summary>
 /// 図の一括置換（<c>Clear()</c> を伴う経路）で旧要素の変更追跡・イベント購読が漏れなく終了することを
-/// 検証するテストクラス。
+/// 検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <c>ObservableCollection.Clear()</c> は Reset 通知で <c>OldItems</c> を持たないため、

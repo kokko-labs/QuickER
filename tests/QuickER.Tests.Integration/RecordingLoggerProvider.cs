@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace QuickER.Tests.Integration;
 
-/// <summary>ホストのログを溜めるテスト用のプロバイダ（レベル・カテゴリ・例外の型を見る）。</summary>
+/// <summary>ホストのログを溜めるテスト用のプロバイダ（レベル・カテゴリ・例外の型を見る）</summary>
 internal sealed class RecordingLoggerProvider : ILoggerProvider
 {
     /// <summary>1 件のログ</summary>

@@ -3,7 +3,7 @@ using QuickER.Model;
 namespace QuickER.Provider.MySql;
 
 /// <summary>
-/// MySQL の外部キー参照アクション句を組み立てるヘルパー（DDL 生成と同期スクリプトが共有する）。
+/// MySQL の外部キー参照アクション句を組み立てるヘルパー（DDL 生成と同期スクリプトが共有する）
 /// </summary>
 /// <remarks>
 /// InnoDB は <c>ON DELETE SET DEFAULT</c> / <c>ON UPDATE SET DEFAULT</c> を宣言として受け付けて保存するが、

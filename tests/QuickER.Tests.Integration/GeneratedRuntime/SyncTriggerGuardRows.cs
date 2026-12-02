@@ -170,7 +170,7 @@ internal sealed class SyncTriggerGuardContext(
 
 /// <summary>
 /// 同期のトリガーの確認の表：1 行＝「包んだ接続ファクトリで開いて使っている DB に、外から何かが起きた後、次に開いた接続で
-/// 何が起きるか」。<see cref="SyncSupportAdoSqliteTriggerRuntimeTests"/> が 1 行ずつ流す。
+/// 何が起きるか」。<see cref="SyncSupportAdoSqliteTriggerRuntimeTests"/> が 1 行ずつ流す
 /// </summary>
 /// <remarks>
 /// <para>

@@ -7,7 +7,7 @@ using QuickER.Provider.MySql;
 namespace QuickER.Tests.Provider.MySql;
 
 /// <summary>
-/// <see cref="MySqlProvider"/> を通した型解決・コード生成・接続文字列を検証するテストクラス。
+/// <see cref="MySqlProvider"/> を通した型解決・コード生成・接続文字列を検証するテストクラス
 /// </summary>
 public class MySqlProviderTests
 {

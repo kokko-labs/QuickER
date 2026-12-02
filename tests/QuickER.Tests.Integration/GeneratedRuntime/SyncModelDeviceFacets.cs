@@ -9,7 +9,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 端末のエンジンの面。同期のモデルが端末の同期・洗い替えを流す入口（エンジンを直接呼ばず、この面を通す）。
-/// 実装は <see cref="EngineModelDeviceSync"/>（<c>SyncEngine</c> を呼ぶ）。判定役の包みはこの面を実装して差し替える。
+/// 実装は <see cref="EngineModelDeviceSync"/>（<c>SyncEngine</c> を呼ぶ）。判定役の包みはこの面を実装して差し替える
 /// </summary>
 internal interface IModelDeviceSync
 {
@@ -31,7 +31,7 @@ internal interface IModelDeviceSync
 }
 
 /// <summary>
-/// 端末の未送信の行 1 行（同じ表・キーの未送信の変更をまとめた事実）。判定役はこの事実だけを読む。
+/// 端末の未送信の行 1 行（同じ表・キーの未送信の変更をまとめた事実）。判定役はこの事実だけを読む
 /// </summary>
 /// <param name="Table">表</param>
 /// <param name="KeyText">キーのテキスト（端末が持つ綴りのまま。表記の正規化は読む側が行う）</param>
@@ -81,7 +81,7 @@ internal sealed record SyncModelDeviceRequest(
 
 /// <summary>
 /// 端末の作り方が <see cref="SyncModelDevice.Install"/> へ渡す部品。エンジンの面と状態の面は別の実装を持てる。今の端末の部品は
-/// <see cref="SyncModelDevice.CurrentParts"/> で読める（包みは一部だけ差し替えて載せ直す）。
+/// <see cref="SyncModelDevice.CurrentParts"/> で読める（包みは一部だけ差し替えて載せ直す）
 /// </summary>
 internal sealed record SyncModelDeviceParts
 {

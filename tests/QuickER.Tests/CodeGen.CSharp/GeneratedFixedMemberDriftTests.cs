@@ -12,7 +12,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// 生成テンプレートが発行する「固定メンバー名」の名簿（<see cref="GeneratedFixedMemberNames"/>）が、
-/// 実際の生成出力と一致し続けることを表明するドリフトガード。
+/// 実際の生成出力と一致し続けることを表明するドリフトガード
 /// </summary>
 /// <remarks>
 /// <para>
@@ -29,7 +29,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 public sealed class GeneratedFixedMemberDriftTests
 {
     /// <summary>
-    /// 条件付きの固定メンバーをすべて発火させる最小構成の図。
+    /// 条件付きの固定メンバーをすべて発火させる最小構成の図
     /// </summary>
     /// <remarks>
     /// 構成の意図:
@@ -415,7 +415,7 @@ public sealed class GeneratedFixedMemberDriftTests
     }
 
     /// <summary>
-    /// 列・ナビゲーション由来の「元の名前」（プロパティ名）を Entity クラスの宣言から取り出す。
+    /// 列・ナビゲーション由来の「元の名前」（プロパティ名）を Entity クラスの宣言から取り出す
     /// </summary>
     /// <remarks>
     /// 識別は名簿との差ではなく<strong>属性の有無</strong>で行う（名簿で引くと「名簿に無い固定メンバーは
@@ -455,7 +455,7 @@ public sealed class GeneratedFixedMemberDriftTests
     /// <summary>
     /// 1 つの元の名前 N から EditModel / Entity が派生させ得るメンバー名を列挙する
     /// （<c>N</c>・<c>_n</c>・<c>BindingN</c>・<c>_bindingN</c>・<c>OnNChanging</c>・<c>OnNChanged</c>）。
-    /// 行編集スナップショットは基底の <c>object?[] _valueSnapshot</c> 1 本で、per-EditModel の派生名は無い。
+    /// 行編集スナップショットは基底の <c>object?[] _valueSnapshot</c> 1 本で、per-EditModel の派生名は無い
     /// </summary>
     /// <remarks>
     /// ナビゲーション由来の名前では一部（<c>BindingN</c> 等）が実際には発行されないが、差し引く側なので

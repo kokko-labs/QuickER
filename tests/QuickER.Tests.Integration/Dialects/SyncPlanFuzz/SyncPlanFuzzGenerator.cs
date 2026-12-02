@@ -666,7 +666,7 @@ internal sealed class FuzzLiveSchema
 /// <summary>
 /// 同期計画の総当たりの 1 ケースの作り方（DB 側の図・目標の図への変更・差分の選び方）。乱数の生成器
 /// （<see cref="SyncPlanFuzzGenerator"/>）と、手で書いた決定的な行が実装し、どちらも同じランナー
-/// （<see cref="SyncPlanFuzzRunner.RunCaseAsync"/>）と同じ表明を通る。
+/// （<see cref="SyncPlanFuzzRunner.RunCaseAsync"/>）と同じ表明を通る
 /// </summary>
 internal interface ISyncPlanFuzzCase
 {
@@ -701,7 +701,7 @@ internal interface ISyncPlanFuzzCase
 }
 
 /// <summary>
-/// 同期計画の総当たりの生成器。DB 側の図（とデータ）・目標の図への変更・差分の選び方を 1 つの乱数から作る。
+/// 同期計画の総当たりの生成器。DB 側の図（とデータ）・目標の図への変更・差分の選び方を 1 つの乱数から作る
 /// </summary>
 /// <remarks>
 /// <para>
@@ -740,7 +740,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
     /// <summary>
     /// 種から生成器を作る（乱数の種を使う所はすべてここを通す）。本流の乱数は <c>new Random(seed)</c> のまま、後から足した水準
     /// （外部キーが一意制約を参照・型の種類を変える・主キーと同じ列の一意制約・型の違う live の列への外部キーの追加）は種から
-    /// 決定的に作る別の乱数の列で引く。
+    /// 決定的に作る別の乱数の列で引く
     /// </summary>
     /// <param name="seed">種</param>
     /// <param name="dialect">方言</param>
@@ -1603,7 +1603,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
     // ---------------- 目標の図への変更 ----------------
 
     /// <summary>
-    /// 取り込んだ DB の図（新しい Guid 空間へ写したもの）に、変更をランダムに 1〜4 個加える。
+    /// 取り込んだ DB の図（新しい Guid 空間へ写したもの）に、変更をランダムに 1〜4 個加える
     /// </summary>
     public void Mutate(List<Entity> entities, List<Relationship> relationships, FuzzLiveSchema live)
     {
@@ -2626,7 +2626,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
     }
 
     /// <summary>
-    /// 主キーか一意制約の構成列を 1 つ消す（差分の列の削除だけを選ぶと、その主キー・一意制約が消える形を作る）。
+    /// 主キーか一意制約の構成列を 1 つ消す（差分の列の削除だけを選ぶと、その主キー・一意制約が消える形を作る）
     /// </summary>
     private bool DropKeyMemberColumn(
         List<Entity> entities,

@@ -332,7 +332,7 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
     }
 
     /// <summary>
-    /// 列の DEFAULT 制約の名前と定義を <c>@df</c> / <c>@dfdef</c> へ読み、あれば外す文を出す（変数は呼び出し側が宣言する）。
+    /// 列の DEFAULT 制約の名前と定義を <c>@df</c> / <c>@dfdef</c> へ読み、あれば外す文を出す（変数は呼び出し側が宣言する）
     /// </summary>
     /// <remarks>
     /// 表は <c>OBJECT_ID</c> で <c>ALTER TABLE</c> と同じ 1 つの表に絞り、読んだ名前は <c>QUOTENAME</c> を通して

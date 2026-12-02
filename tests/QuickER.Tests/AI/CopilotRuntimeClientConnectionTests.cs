@@ -11,7 +11,7 @@ namespace QuickER.Tests.AI;
 /// <summary>
 /// <see cref="CopilotRuntimeClient"/> の接続（SDK の失敗の形の分類・起動に失敗したときの一時フォルダと案内・
 /// 接続が切れたときの破棄）を検証するテストクラス。実際の copilot は起動せず、起動の失敗は偽の実行ファイル
-/// （<see cref="FakeCodexAppServerProcess.ExecutableFileName"/> の Copilot のランタイムの型）で起こす。
+/// （<see cref="FakeCodexAppServerProcess.ExecutableFileName"/> の Copilot のランタイムの型）で起こす
 /// </summary>
 [Collection(RealProcessTestCollection.Name)]
 public class CopilotRuntimeClientConnectionTests
@@ -113,7 +113,7 @@ public class CopilotRuntimeClientConnectionTests
 
     /// <summary>
     /// 呼び出しが接続断で失敗したら、例外を投げ直したうえで接続を捨てる（未接続へ戻り、一時作業フォルダも消える）ことを
-    /// 検証する。捨てないと IsStarted が true のまま残り、以後の呼び出しがすべて失敗し続ける。
+    /// 検証する。捨てないと IsStarted が true のまま残り、以後の呼び出しがすべて失敗し続ける
     /// </summary>
     /// <param name="isSdkShape">true なら SDK の接続断の例外を包んだ失敗（2.0.4 の形）、false なら素の IOException</param>
     [Theory(
@@ -137,7 +137,7 @@ public class CopilotRuntimeClientConnectionTests
 
     /// <summary>
     /// 接続断でない失敗では、例外を投げ直すだけで接続を捨てない（会話の文脈を失わない）ことを検証する。
-    /// ランタイムが返した通常のエラー応答（SDK が投げる RemoteRpcException）と、それ以外の失敗の両方を見る。
+    /// ランタイムが返した通常のエラー応答（SDK が投げる RemoteRpcException）と、それ以外の失敗の両方を見る
     /// </summary>
     /// <param name="isErrorResponse">true ならランタイムの通常のエラー応答（RemoteRpcException）、false ならそれ以外の失敗（InvalidOperationException）</param>
     [Theory(
@@ -183,7 +183,7 @@ public class CopilotRuntimeClientConnectionTests
 
     /// <summary>
     /// 起動に失敗したら、その接続のために作った一時作業フォルダを消し（再試行のたびに新しいフォルダを作るため、
-    /// 消さないと %TEMP% に溜まる）、プロトコルの不一致だけを案内へ訳すことを検証する。
+    /// 消さないと %TEMP% に溜まる）、プロトコルの不一致だけを案内へ訳すことを検証する
     /// </summary>
     /// <remarks>
     /// プロトコル 3 のランタイムの行は、製品の経路（<see cref="CopilotRuntimeClient.StartAsync"/>）で本物の SDK に

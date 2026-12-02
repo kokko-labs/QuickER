@@ -6,7 +6,7 @@ using QuickER.Provider.Sync.Steps;
 namespace QuickER.Provider;
 
 /// <summary>
-/// 主キー変更（<see cref="SchemaDiffKind.AlterPrimaryKey"/>）セクションのフェーズ。
+/// 主キー変更（<see cref="SchemaDiffKind.AlterPrimaryKey"/>）セクションのフェーズ
 /// </summary>
 /// <remarks>
 /// <para>
@@ -21,18 +21,18 @@ namespace QuickER.Provider;
 /// </remarks>
 public enum PrimaryKeyPhase
 {
-    /// <summary>フェーズの概念を持たないセクション（主キー変更以外の全種別）。</summary>
+    /// <summary>フェーズの概念を持たないセクション（主キー変更以外の全種別）</summary>
     None = 0,
 
-    /// <summary>旧主キー制約の解除フェーズ（列定義変更より前に置く）。</summary>
+    /// <summary>旧主キー制約の解除フェーズ（列定義変更より前に置く）</summary>
     Drop,
 
-    /// <summary>新主キー制約の付与フェーズ（列定義変更より後に置く）。</summary>
+    /// <summary>新主キー制約の付与フェーズ（列定義変更より後に置く）</summary>
     Add,
 }
 
 /// <summary>
-/// 実行計画に付随する警告の種別。
+/// 実行計画に付随する警告の種別
 /// </summary>
 /// <remarks>
 /// 表示文言は持たない（言語中立）。GUI は自前の resx で整形し、スクリプト側で示す場合は英語で書く。
@@ -42,7 +42,7 @@ public enum SyncPlanWarningKind
 {
     /// <summary>
     /// 参照先の主キーが変わる外部キーの参照先列が、同期後に候補キーでなくなりうる
-    /// （逐次 DDL の方言では自動再作成が、テーブル再構築の方言では同期後の外部キー検査が実行時に失敗しうる）。
+    /// （逐次 DDL の方言では自動再作成が、テーブル再構築の方言では同期後の外部キー検査が実行時に失敗しうる）
     /// </summary>
     /// <remarks>
     /// 判定は「同期後に被参照列が候補キーであることを証明できたか」で行う（同期後の主キー、または同期後に
@@ -53,7 +53,7 @@ public enum SyncPlanWarningKind
 
     /// <summary>
     /// 削除しようとしている一意制約が、既存の外部キーの被参照列そのものである
-    /// （＝候補キーが失われ、外部キーが壊れる・削除が実行時に拒否されうる）。
+    /// （＝候補キーが失われ、外部キーが壊れる・削除が実行時に拒否されうる）
     /// </summary>
     /// <remarks>
     /// 主キーが同じ列を覆っていれば候補キーは保たれるが、その判定には同期後の主キー構成が要る。
@@ -64,7 +64,7 @@ public enum SyncPlanWarningKind
     /// <summary>
     /// テーブル再構築で、意味モデルが持たない属性（列の属性 <c>AUTOINCREMENT</c> / <c>DEFAULT</c> /
     /// <c>CHECK</c> / <c>COLLATE</c> / 生成列、制約の句 <c>ON CONFLICT</c> / <c>DEFERRABLE INITIALLY DEFERRED</c>、
-    /// テーブルオプション <c>WITHOUT ROWID</c> / <c>STRICT</c>）が失われる。
+    /// テーブルオプション <c>WITHOUT ROWID</c> / <c>STRICT</c>）が失われる
     /// </summary>
     /// <remarks>
     /// 再構築の <c>CREATE TABLE</c> はモデルから組み立て直すため、モデルに無い属性は再現されない
@@ -76,7 +76,7 @@ public enum SyncPlanWarningKind
 
     /// <summary>
     /// 列定義変更で外部キーの両端の列の型が同期後に一致しなくなるため、その外部キーを外し直さない
-    /// （＝列定義変更・主キーの解除が依存エラーで失敗する）。
+    /// （＝列定義変更・主キーの解除が依存エラーで失敗する）
     /// </summary>
     /// <remarks>
     /// 外部キーの両端の列の型変更を拒否する方言（SQL Server・MySQL）では、外部キーを外して列を変え、付け直す。
@@ -92,7 +92,7 @@ public enum SyncPlanWarningKind
     ForeignKeyColumnTypeMismatch,
 
     /// <summary>
-    /// 選んだ項目が、選んでいない変更（表・列の追加、主キーの変更）に依存するため、その項目を計画から外した。
+    /// 選んだ項目が、選んでいない変更（表・列の追加、主キーの変更）に依存するため、その項目を計画から外した
     /// </summary>
     /// <remarks>
     /// 例: 選んでいない表・列の追加を前提にする外部キー・一意制約・主キー・説明の追加、選んでいない主キーの変更で
@@ -103,7 +103,7 @@ public enum SyncPlanWarningKind
     SelectedItemRequiresUnselectedItem,
 
     /// <summary>
-    /// 選んだ外部キーの追加・作り直しの参照先の列が、同期後の主キーにも一意制約にもちょうど一致しない（列の集合で比べる）。
+    /// 選んだ外部キーの追加・作り直しの参照先の列が、同期後の主キーにも一意制約にもちょうど一致しない（列の集合で比べる）
     /// </summary>
     /// <remarks>
     /// 主キーの変更に伴う暗黙の付け直し（<see cref="ForeignKeyRebuildMayLoseCandidateKey"/>）と同じ証明を、利用者が選んだ
@@ -114,7 +114,7 @@ public enum SyncPlanWarningKind
     ForeignKeyNotOnCandidateKey,
 
     /// <summary>
-    /// 選んだ外部キーの追加・作り直しが参照アクション <c>SET DEFAULT</c> を使い、子の列に NOT NULL の列がある（SQL Server）。
+    /// 選んだ外部キーの追加・作り直しが参照アクション <c>SET DEFAULT</c> を使い、子の列に NOT NULL の列がある（SQL Server）
     /// </summary>
     /// <remarks>
     /// SQL Server は NOT NULL の子の列に DEFAULT 制約が無いと、この外部キーを作れない（エラー 1762）。図は列の既定値を
@@ -124,7 +124,7 @@ public enum SyncPlanWarningKind
     SetDefaultOnNotNullColumn,
 
     /// <summary>
-    /// 参照アクション <c>SET NULL</c> の外部キーの子の列が、同期後に NOT NULL になる。
+    /// 参照アクション <c>SET NULL</c> の外部キーの子の列が、同期後に NOT NULL になる
     /// </summary>
     /// <remarks>
     /// <para>
@@ -139,7 +139,7 @@ public enum SyncPlanWarningKind
     /// </remarks>
     SetNullOnNotNullColumn,
 
-    /// <summary>選んだ項目が、ドットを含む名前の表に触れる（SQLite）。</summary>
+    /// <summary>選んだ項目が、ドットを含む名前の表に触れる（SQLite）</summary>
     /// <remarks>
     /// SQLite は <c>"a"."b"</c> を「添付したデータベース a の表 b」と読むので、a を添付していない限り失敗する
     /// （<see cref="SyncDialectCapabilities.SupportsSchemaQualifiedTableNames"/>）。添付していれば通るので、実行は止めずに
@@ -147,7 +147,7 @@ public enum SyncPlanWarningKind
     /// </remarks>
     SchemaQualifiedTableName,
 
-    /// <summary>選んだ列の変更が、既定値のある列の型の種類を変える（SQLite 以外の 4 方言）。</summary>
+    /// <summary>選んだ列の変更が、既定値のある列の型の種類を変える（SQLite 以外の 4 方言）</summary>
     /// <remarks>
     /// 同期は DB の既定値を保つので、既定値が新しい型に合わないと、同期そのものか既定値を使う行の追加が失敗する
     /// （<see cref="SyncDialectCapabilities.ChecksDefaultOnColumnTypeChange"/>）。合うかは図からは分からないので、
@@ -158,7 +158,7 @@ public enum SyncPlanWarningKind
     /// <summary>
     /// 列が空でないと通らない列の変更（<see cref="SyncDialectCapabilities.RequiresEmptyColumn"/>＝Oracle の型の種類の変更・精度の縮小）より
     /// 前で外し、その後ろで付け直す制約（暗黙に外して付け直す外部キー・一意制約・主キー、主キーの変更の解除、選んだ作り直しの削除）と、
-    /// その前で外して付け直さない暗黙の削除（端が消える外部キー・構成列が消える一意制約・主キーが置き換える一意制約）。
+    /// その前で外して付け直さない暗黙の削除（端が消える外部キー・構成列が消える一意制約・主キーが置き換える一意制約）
     /// </summary>
     /// <remarks>
     /// 列に値があると DB がその変更を断り（ORA-01439・ORA-01440・ORA-30082）、DDL が暗黙コミットされるので、先に外した制約は
@@ -170,7 +170,7 @@ public enum SyncPlanWarningKind
     /// 既存の行（とモデルの外の依存）で断られうる文（主キーの付与・一意制約の追加と作り直し・NOT NULL 化・型の縮小・既定値の無い NOT NULL の
     /// 列の追加・計算列の参照しうる列の変更）より前で外し、その文か後ろで付け直す制約（暗黙に外して付け直す外部キー・一意制約・主キー、
     /// 主キーの変更の解除、選んだ作り直しの削除。断られうる文そのものが付け直す一意制約・主キーを含む）と、その文より前で外して付け直さない
-    /// 暗黙の削除（端が消える外部キー・構成列が消える一意制約・主キーが置き換える一意制約）。
+    /// 暗黙の削除（端が消える外部キー・構成列が消える一意制約・主キーが置き換える一意制約）
     /// </summary>
     /// <remarks>
     /// 計画は列の値を見ないので、重複・NULL・長すぎる値・行のある表で DB がその文を断ることを止められない。DDL が暗黙コミットされる方言
@@ -179,7 +179,7 @@ public enum SyncPlanWarningKind
     /// </remarks>
     ConstraintRebuildAroundRowDependentChange,
 
-    /// <summary>選んだ列の削除で構成列が消える一意制約を、削除を選んでいなくても外した。</summary>
+    /// <summary>選んだ列の削除で構成列が消える一意制約を、削除を選んでいなくても外した</summary>
     /// <remarks>
     /// 構成列が消える一意制約は同期後に残れない。外さないと、方言によって列の削除が断られるか、一意制約が黙って消える・
     /// 残りの列の制約へ縮む。外したことを名指しするのは、残りの列で作り直すかを利用者が決められるようにするため
@@ -187,7 +187,7 @@ public enum SyncPlanWarningKind
     /// </remarks>
     UniqueConstraintDroppedWithColumn,
 
-    /// <summary>選んだ説明の項目が、この方言が保存できない文字を書く（MySQL）。</summary>
+    /// <summary>選んだ説明の項目が、この方言が保存できない文字を書く（MySQL）</summary>
     /// <remarks>
     /// MySQL は説明の BMP の外の文字（絵文字など）を断らずに 1 文字ずつ <c>?</c> へ置き換えて保存する
     /// （<see cref="QuickER.Dialects.IdentifierLengthLimit.RepresentsSupplementaryCharacters"/>）。差分は置き換えた形で比べるので、
@@ -197,7 +197,7 @@ public enum SyncPlanWarningKind
 
     /// <summary>
     /// 選んだ主キーの変更の新しい主キーと同じ列集合の一意制約を、削除を選んでいなくても外した（主キーと同じ列集合の一意制約を
-    /// 持てない方言＝<see cref="SyncDialectCapabilities.SupportsUniqueConstraintOnPrimaryKey"/> が偽の逐次 DDL の方言＝Oracle）。
+    /// 持てない方言＝<see cref="SyncDialectCapabilities.SupportsUniqueConstraintOnPrimaryKey"/> が偽の逐次 DDL の方言＝Oracle）
     /// </summary>
     /// <remarks>
     /// Oracle は同じ列に主キーと一意制約を両方は持てず、主キーの付与が ORA-02261 で断られる。差分は図の主キーと同じ列集合の
@@ -207,7 +207,7 @@ public enum SyncPlanWarningKind
     UniqueConstraintReplacedByPrimaryKey,
 
     /// <summary>
-    /// 選んだ列の削除で、同期後に残る表の列が 1 本も無くなるので、その表の選んだ列の削除をすべて計画から外した（方言に依らない）。
+    /// 選んだ列の削除で、同期後に残る表の列が 1 本も無くなるので、その表の選んだ列の削除をすべて計画から外した（方言に依らない）
     /// </summary>
     /// <remarks>
     /// 表の列をすべて消す変更は、どの方言でも正しく扱えない（SQL Server・MySQL・Oracle は最後の列の削除を断り、MySQL・Oracle は
@@ -217,7 +217,7 @@ public enum SyncPlanWarningKind
     TableLeftWithoutColumns,
 
     /// <summary>
-    /// 図の表に列が 1 本も無いので、その表の追加を計画から外した（方言に依らない）。
+    /// 図の表に列が 1 本も無いので、その表の追加を計画から外した（方言に依らない）
     /// </summary>
     /// <remarks>
     /// 列の無い表は <c>CREATE TABLE t ( );</c> になり、SQL Server・MySQL・Oracle・SQLite は構文エラーで断り、PostgreSQL は
@@ -228,7 +228,7 @@ public enum SyncPlanWarningKind
 
     /// <summary>
     /// 取込が図へ入れずに捨てた表の中の物（大文字小文字・前後の空白だけ違う列名の後着の列・範囲の外や取り込まなかった表への外部キーなど）が
-    /// ある表を作り直す項目を、計画から外した（テーブル再構築の方言＝SQLite）。
+    /// ある表を作り直す項目を、計画から外した（テーブル再構築の方言＝SQLite）
     /// </summary>
     /// <remarks>
     /// 再構築は live の図から表を作り直すので、捨てた物は新しい表に無く、データごと黙って消える。捨てた物は取込警告が名指しする
@@ -239,7 +239,7 @@ public enum SyncPlanWarningKind
 
     /// <summary>
     /// 外部キーを支えうるキーを全部外す計画で、後ろで付け直すキー（一意制約の作り直し・主キーの付け替え）が 2 つ以上あるので、
-    /// 一意制約の作り直し 1 つを計画から外し、その一意制約を古い形のまま残した（DDL が暗黙コミットされる方言）。
+    /// 一意制約の作り直し 1 つを計画から外し、その一意制約を古い形のまま残した（DDL が暗黙コミットされる方言）
     /// </summary>
     /// <remarks>
     /// 支えうるキーの削除の組は最後の 1 文だけが断られ、前の文は通る。付け直すキーが 2 つ以上あると、どう並べても前の方の付け直すキーが
@@ -250,7 +250,7 @@ public enum SyncPlanWarningKind
 
     /// <summary>
     /// DB のビューが読む表の列を消す・足す変更と表の削除のうち、ビューを読めなくするものを、計画から外した
-    /// （DB のビューを試せる方言＝SQLite。<see cref="SyncPlanContext.LiveDependentCheck"/>）。
+    /// （DB のビューを試せる方言＝SQLite。<see cref="SyncPlanContext.LiveDependentCheck"/>）
     /// </summary>
     /// <remarks>
     /// ビューは図に無く、同期はビューを直さないので、読めなくなるビューがあると実行器が同期の前後の比較で見つけて巻き戻す。ビューが読めるかは
@@ -262,7 +262,7 @@ public enum SyncPlanWarningKind
 
     /// <summary>
     /// DB のトリガーが参照する表の列を消す・足す変更と表の削除のうち、トリガーを発火できなくするものを、計画から外した
-    /// （DB のトリガーを試せる方言＝SQLite。<see cref="SyncPlanContext.LiveDependentCheck"/>）。
+    /// （DB のトリガーを試せる方言＝SQLite。<see cref="SyncPlanContext.LiveDependentCheck"/>）
     /// </summary>
     /// <remarks>
     /// トリガーは図に無く、同期はトリガーを直さない。テーブル再構築はトリガーの本文を検証しないので、トリガーが参照する列・表を消しても
@@ -275,7 +275,7 @@ public enum SyncPlanWarningKind
 
     /// <summary>
     /// 作り直す表の DB の索引（図に無い）が読む列の削除を、計画から外した（作り直しの途中で索引を作れず、同期全体が巻き戻るため。
-    /// DB の索引を試せる方言＝SQLite。<see cref="SyncPlanContext.LiveDependentCheck"/>）。
+    /// DB の索引を試せる方言＝SQLite。<see cref="SyncPlanContext.LiveDependentCheck"/>）
     /// </summary>
     /// <remarks>
     /// 再構築は索引を原文で作り直すので、索引が読む列（列の並び・式・部分索引の <c>WHERE</c>）を消すと <c>no such column</c> で断られる。
@@ -286,7 +286,7 @@ public enum SyncPlanWarningKind
 
     /// <summary>
     /// DB の外（アプリ）で登録した照合順序・関数を使う物（索引・仮想の生成列）があり、QuickER の接続では作り直せない表を作り直す項目を、
-    /// 計画から外した（テーブル再構築の方言＝SQLite。<see cref="SyncPlanContext.RebuildBlockers"/>）。
+    /// 計画から外した（テーブル再構築の方言＝SQLite。<see cref="SyncPlanContext.RebuildBlockers"/>）
     /// </summary>
     /// <remarks>
     /// 再構築は索引を原文で作り直し、写すときに列を読むので、照合順序・関数の無い QuickER の接続では索引を作れず、仮想の生成列を読めず、
@@ -298,7 +298,7 @@ public enum SyncPlanWarningKind
 
     /// <summary>
     /// 選んだ主キーの変更が、DB が主キーへ入れられない計算列（生成列）を新しい主キーへ入れるので、その主キーの変更を計画から外した
-    /// （<see cref="SyncDialectCapabilities.ComputedColumnInPrimaryKey"/> が受けない方言＝SQL Server の NULL 許容の計算列・MySQL の計算列）。
+    /// （<see cref="SyncDialectCapabilities.ComputedColumnInPrimaryKey"/> が受けない方言＝SQL Server の NULL 許容の計算列・MySQL の計算列）
     /// </summary>
     /// <remarks>
     /// SQL Server は NULL 許容の計算列を主キーにできず（8111）、計算列を ALTER COLUMN で NOT NULL にもできない（4928）。MySQL は仮想の生成列を
@@ -309,7 +309,7 @@ public enum SyncPlanWarningKind
 }
 
 /// <summary>
-/// 実行計画に付随する警告 1 件（言語中立）。
+/// 実行計画に付随する警告 1 件（言語中立）
 /// </summary>
 /// <param name="Kind">警告種別</param>
 /// <param name="TableName">
@@ -338,7 +338,7 @@ public enum SyncPlanWarningKind
 /// <see cref="SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition"/> では作り直しを外した表（Detail は作り直しを止める物の名指し
 /// ＝<see cref="TableRebuildBlocker.Detail"/> をカンマ区切りで並べたもの）、
 /// <see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/> では主キーの変更を外した表（Detail は DB が主キーへ入れられない計算列の名前を
-/// カンマ区切りで並べたもの）。
+/// カンマ区切りで並べたもの）
 /// </param>
 /// <param name="Detail">
 /// 補足（外部キー制約名など。無ければ空文字）。
@@ -351,7 +351,7 @@ public enum SyncPlanWarningKind
 /// <see cref="SyncPlanWarningKind.ForeignKeyNotOnCandidateKey"/> では外部キーの制約名。
 /// <see cref="SyncPlanWarningKind.SetDefaultOnNotNullColumn"/> では「外部キーの制約名 (NOT NULL の子の列, …)」。
 /// <see cref="SyncPlanWarningKind.SetNullOnNotNullColumn"/> では「外部キーの制約名 (同期後に NOT NULL の子の列, …)」。
-/// 対象は制約名・列名か <c>PRIMARY KEY</c>、足りないものは表名・<c>表.列</c>か <c>PRIMARY KEY</c>（識別子と SQL の綴り）。
+/// 対象は制約名・列名か <c>PRIMARY KEY</c>、足りないものは表名・<c>表.列</c>か <c>PRIMARY KEY</c>（識別子と SQL の綴り）
 /// </param>
 public sealed record SyncPlanWarning(
     SyncPlanWarningKind Kind,
@@ -360,7 +360,7 @@ public sealed record SyncPlanWarning(
 );
 
 /// <summary>
-/// 差分項目から組み立てた方言中立の実行計画（DB へ流す文の並び）。
+/// 差分項目から組み立てた方言中立の実行計画（DB へ流す文の並び）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -378,30 +378,30 @@ public sealed class SyncPlan
 
     /// <summary>
     /// 文の並び（実行順）。先頭の <see cref="MovedFirstCount"/> 個が前寄せした文で、その後ろに、種類の固定の順に並べた文、列を動かす文、
-    /// 表を作り直す文が続く。
+    /// 表を作り直す文が続く
     /// </summary>
     public IReadOnlyList<SyncStep> Steps { get; init; } = [];
 
     /// <summary>
     /// 必ず断られる文として計画の先頭へ移した文の数（DDL が暗黙コミットされる方言の前寄せ＝<see cref="Sync.Assessment.MoveFirst"/>。
-    /// 無ければ 0）。
+    /// 無ければ 0）
     /// </summary>
     internal int MovedFirstCount { get; init; }
 
     /// <summary>
-    /// 逐次 DDL で表現できない変更をテーブル再構築でまとめた計画（表を作り直す文の中身を文の順に。rebuild 方言のみ・他方言は空）。
+    /// 逐次 DDL で表現できない変更をテーブル再構築でまとめた計画（表を作り直す文の中身を文の順に。rebuild 方言のみ・他方言は空）
     /// </summary>
     public IReadOnlyList<TableRebuildPlan> Rebuilds =>
         rebuilds ??= [.. Steps.OfType<RebuildTableStep>().Select(step => step.Rebuild)];
 
     /// <summary>
     /// 列順をネイティブ DDL（<c>ALTER TABLE ... MODIFY ... AFTER</c>）で並べ替える計画（列を動かす文を表ごとにまとめたもの。
-    /// Native 方言＝MySQL のみ・他方言は空。rebuild 方言では再構築へ畳むためここは常に空）。
+    /// Native 方言＝MySQL のみ・他方言は空。rebuild 方言では再構築へ畳むためここは常に空）
     /// </summary>
     public IReadOnlyList<TableReorderPlan> Reorders => reorders ??= BuildReorders(Steps);
 
     /// <summary>
-    /// この計画を実行する前に利用者へ伝えるべき警告（言語中立・SQL 生成には影響しない）。
+    /// この計画を実行する前に利用者へ伝えるべき警告（言語中立・SQL 生成には影響しない）
     /// </summary>
     /// <remarks>
     /// 警告があっても計画自体は実行可能な形で成立している（危険な部分は除外済み、または実行時に失敗しうると
@@ -410,7 +410,7 @@ public sealed class SyncPlan
     public IReadOnlyList<SyncPlanWarning> Warnings { get; init; } = [];
 
     /// <summary>
-    /// 利用者が選んだのに、計画が外した項目（選んだ元の項目そのもの）。外した理由はそれぞれ警告（<see cref="Warnings"/>）で名指しする。
+    /// 利用者が選んだのに、計画が外した項目（選んだ元の項目そのもの）。外した理由はそれぞれ警告（<see cref="Warnings"/>）で名指しする
     /// </summary>
     /// <remarks>
     /// 外す理由は、外した項目を名指しする警告の種別のとおり。
@@ -437,7 +437,7 @@ public sealed class SyncPlan
     /// </remarks>
     public IReadOnlyList<SchemaDiffItem> ExcludedItems { get; init; } = [];
 
-    /// <summary>流す文が 1 つも無いか。</summary>
+    /// <summary>流す文が 1 つも無いか</summary>
     public bool IsEmpty => Steps.Count == 0;
 
     /// <summary>計画の列を動かす文を、表ごとの並べ替えの計画へまとめる</summary>
@@ -484,7 +484,7 @@ public sealed class SyncPlan
 }
 
 /// <summary>
-/// テーブル再構築（新テーブル作成 → データ移送 → 入替）1 件分の実行計画。
+/// テーブル再構築（新テーブル作成 → データ移送 → 入替）1 件分の実行計画
 /// </summary>
 /// <remarks>
 /// <para>
@@ -499,20 +499,20 @@ public sealed class SyncPlan
 /// </remarks>
 public sealed class TableRebuildPlan
 {
-    /// <summary>再構築対象のテーブル名。</summary>
+    /// <summary>再構築対象のテーブル名</summary>
     public string TableName { get; init; } = string.Empty;
 
-    /// <summary>再構築後のテーブル定義（合成済み・深いコピー）。</summary>
+    /// <summary>再構築後のテーブル定義（合成済み・深いコピー）</summary>
     public Entity NewDefinition { get; init; } = new();
 
-    /// <summary>再構築後に張る外部キー仕様（解決済み・<c>CREATE TABLE</c> 内へインライン出力する）。</summary>
+    /// <summary>再構築後に張る外部キー仕様（解決済み・<c>CREATE TABLE</c> 内へインライン出力する）</summary>
     public IReadOnlyList<TableRebuildForeignKey> ForeignKeys { get; init; } = [];
 
-    /// <summary>新規テーブル作成のみか（データ移送・DROP / RENAME を行わない）。</summary>
+    /// <summary>新規テーブル作成のみか（データ移送・DROP / RENAME を行わない）</summary>
     public bool CreateOnly { get; init; }
 
     /// <summary>
-    /// データ移送（<c>INSERT ... SELECT</c>）の対象列名（live と <see cref="NewDefinition"/> の両方に存在する列）。
+    /// データ移送（<c>INSERT ... SELECT</c>）の対象列名（live と <see cref="NewDefinition"/> の両方に存在する列）
     /// </summary>
     /// <remarks>
     /// 空でも（元の列をすべて消して新しい列を足す）再構築は行の数を保つ（新しい列は NULL。NOT NULL の新しい列があれば
@@ -538,19 +538,19 @@ public sealed class TableRebuildPlan
     /// </remarks>
     public string? RowidAliasNullGuardColumn { get; init; }
 
-    /// <summary>再構築後に再現する補助オブジェクト（インデックス・トリガー）。</summary>
+    /// <summary>再構築後に再現する補助オブジェクト（インデックス・トリガー）</summary>
     /// <remarks>
     /// 一意制約は意味モデル（<see cref="Entity.UniqueConstraints"/>）が正本のため、
     /// <see cref="NewDefinition"/> 側で合成済み＝ここには含まれない。
     /// </remarks>
     public IReadOnlyList<SchemaAuxiliaryObject> AuxiliaryObjects { get; init; } = [];
 
-    /// <summary>この再構築の由来となった差分項目（UI の確認表示用）。</summary>
+    /// <summary>この再構築の由来となった差分項目（UI の確認表示用）</summary>
     public IReadOnlyList<SchemaDiffItem> SourceItems { get; init; } = [];
 }
 
 /// <summary>
-/// ネイティブ列順変更（<c>ALTER TABLE ... MODIFY ... AFTER</c>）1 テーブル分の実行計画。
+/// ネイティブ列順変更（<c>ALTER TABLE ... MODIFY ... AFTER</c>）1 テーブル分の実行計画
 /// </summary>
 /// <remarks>
 /// 逐次 DDL で列を並べ替えられる方言（MySQL）向け。<see cref="Moves"/> は「最小移動」に刈り込まれており
@@ -559,29 +559,29 @@ public sealed class TableRebuildPlan
 /// </remarks>
 public sealed class TableReorderPlan
 {
-    /// <summary>並べ替え対象のテーブル名。</summary>
+    /// <summary>並べ替え対象のテーブル名</summary>
     public string TableName { get; init; } = string.Empty;
 
-    /// <summary>実行順に並んだ列移動一覧（各列を <see cref="ColumnMove.AfterColumn"/> の直後へ動かす）。</summary>
+    /// <summary>実行順に並んだ列移動一覧（各列を <see cref="ColumnMove.AfterColumn"/> の直後へ動かす）</summary>
     public IReadOnlyList<ColumnMove> Moves { get; init; } = [];
 
-    /// <summary>この並べ替えの由来となった差分項目（UI の確認表示用）。</summary>
+    /// <summary>この並べ替えの由来となった差分項目（UI の確認表示用）</summary>
     public IReadOnlyList<SchemaDiffItem> SourceItems { get; init; } = [];
 }
 
 /// <summary>
-/// ネイティブ列順変更での 1 列分の移動。
+/// ネイティブ列順変更での 1 列分の移動
 /// </summary>
 /// <param name="Column">
-/// 移動する列の完全定義（合成済み）。選択済み AlterColumn / AddColumn があればその新定義、無ければ live 定義。
+/// 移動する列の完全定義（合成済み）。選択済み AlterColumn / AddColumn があればその新定義、無ければ live 定義
 /// </param>
 /// <param name="AfterColumn">
-/// この列を直後へ置く列名。<c>null</c> のときは先頭（<c>FIRST</c>）へ移動する。
+/// この列を直後へ置く列名。<c>null</c> のときは先頭（<c>FIRST</c>）へ移動する
 /// </param>
 public sealed record ColumnMove(Column Column, string? AfterColumn);
 
 /// <summary>
-/// テーブル再構築の <c>CREATE TABLE</c> にインライン出力する、解決済みの外部キー 1 件。
+/// テーブル再構築の <c>CREATE TABLE</c> にインライン出力する、解決済みの外部キー 1 件
 /// </summary>
 /// <param name="ConstraintName">FK 制約名</param>
 /// <param name="ChildColumns">子テーブル側の外部キー列名（宣言順。複合外部キーは 2 件以上）</param>

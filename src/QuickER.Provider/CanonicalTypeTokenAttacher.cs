@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.Provider;
 
 /// <summary>
-/// 解決済みの列型辞書へ、図の方言の型カタログから導いた方言中立トークン（<see cref="CSharpTypeInfo.CanonicalTypeToken"/>）を付加する。
+/// 解決済みの列型辞書へ、図の方言の型カタログから導いた方言中立トークン（<see cref="CSharpTypeInfo.CanonicalTypeToken"/>）を付加する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -31,7 +31,7 @@ namespace QuickER.Provider;
 public static class CanonicalTypeTokenAttacher
 {
     /// <summary>
-    /// 列型辞書へ、図の方言の型カタログ由来の中立トークンを付加した新しい辞書を返す。
+    /// 列型辞書へ、図の方言の型カタログ由来の中立トークンを付加した新しい辞書を返す
     /// </summary>
     /// <param name="columnTypes">プロバイダの型マッパで解決済みの「カラム ID → C# 型情報」辞書</param>
     /// <param name="diagram">列の DB 型表記（<see cref="Column.DataType"/>）を持つ ER 図</param>
@@ -111,7 +111,7 @@ public static class CanonicalTypeTokenAttacher
     }
 
     /// <summary>
-    /// 指定列の DB 型表記を正規型へ解析し、中立トークンと（必要なら）元の型表記を返す（解析不能・列不明は両方 null）。
+    /// 指定列の DB 型表記を正規型へ解析し、中立トークンと（必要なら）元の型表記を返す（解析不能・列不明は両方 null）
     /// </summary>
     /// <remarks>
     /// <para>

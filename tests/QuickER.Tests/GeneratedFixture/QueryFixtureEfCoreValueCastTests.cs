@@ -7,7 +7,7 @@ using Xunit;
 namespace QuickER.Tests.GeneratedQueryFixture;
 
 /// <summary>
-/// EF Core で値オブジェクトの <c>.Value</c> を比べる条件が、列自身のストア型（桁・長さ）のまま SQL になることを検証するテストクラス。
+/// EF Core で値オブジェクトの <c>.Value</c> を比べる条件が、列自身のストア型（桁・長さ）のまま SQL になることを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 値オブジェクトの列は変換（<c>HasConversion</c>）で生の値の列へ写るため、<c>.Value</c> の参照は変換を経由しないよう

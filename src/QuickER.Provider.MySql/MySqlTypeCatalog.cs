@@ -6,7 +6,7 @@ namespace QuickER.Provider.MySql;
 
 /// <summary>
 /// MySQL 8.0 以上向けの <see cref="ITypeCatalog"/> 実装。
-/// ネイティブ型文字列（<c>varchar(255)</c> / <c>tinyint(1)</c> / <c>int unsigned</c> 等）と正規型 <see cref="CanonicalType"/> を相互変換する。
+/// ネイティブ型文字列（<c>varchar(255)</c> / <c>tinyint(1)</c> / <c>int unsigned</c> 等）と正規型 <see cref="CanonicalType"/> を相互変換する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -360,7 +360,7 @@ public sealed partial class MySqlTypeCatalog : ITypeCatalog
 
     /// <summary>
     /// <c>tinyint</c> を解釈する。<c>tinyint(1)</c> は真偽値慣習として Boolean、
-    /// <c>tinyint unsigned</c> は TinyInt（0〜255）、符号つきの <c>tinyint</c>（長さ 1 以外）は値の範囲を収められる SmallInt として扱う。
+    /// <c>tinyint unsigned</c> は TinyInt（0〜255）、符号つきの <c>tinyint</c>（長さ 1 以外）は値の範囲を収められる SmallInt として扱う
     /// </summary>
     private static bool TryParseTinyInt(
         string? argsRaw,

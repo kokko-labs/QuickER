@@ -9,7 +9,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// 名前付きクエリのランタイムスイートを<b>EF Core Sqlite 版</b>で実行する派生。
 /// QuickER 版（<see cref="NamedQueryRawSqlAdoSqliteRuntimeTests"/>）と同一のアサーション集合を緑にすることで、
 /// ミニ DSL 由来の共有本体（単一ラムダ→両バックエンド翻訳）のパリティを証明する。
-/// 自由 SQL・manual 分は partial 実装（QueryFixtureManualImplementations）が担う。
+/// 自由 SQL・manual 分は partial 実装（QueryFixtureManualImplementations）が担う
 /// </summary>
 [RuntimeCell(RuntimeFeatures.NamedQuery, RuntimeTarget.EfCoreSqlite)]
 [RuntimeCell(RuntimeFeatures.NamedQueryRawSql, RuntimeTarget.EfCoreSqlite)]

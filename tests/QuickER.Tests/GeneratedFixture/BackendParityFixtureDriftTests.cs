@@ -6,7 +6,7 @@ namespace QuickER.Tests.GeneratedBackendParityFixture;
 /// <summary>
 /// コミット済みの実装先一致フィクスチャ（本体 <c>BackendParityFixture.g.cs</c>＋サーバー実装
 /// <c>BackendParityFixture.RemoteServer.g.cs</c>＋OpenAPI の変換 <c>BackendParityFixture.OpenApi.g.cs</c> の 3 ファイル）が、現在のテンプレート・型解決から再生成した
-/// コードと文字列完全一致することを検証するドリフト検知テスト。
+/// コードと文字列完全一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// 検証・再生成の実処理は既存フィクスチャと同じ <see cref="FixtureDriftHarness"/>（複数ファイルオーバーロード）に

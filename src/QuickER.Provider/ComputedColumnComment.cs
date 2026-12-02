@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.Provider;
 
 /// <summary>
-/// 計算列・生成列（<see cref="Column.IsComputed"/>）の列定義行へ添える注意コメントの単一正本。
+/// 計算列・生成列（<see cref="Column.IsComputed"/>）の列定義行へ添える注意コメントの単一正本
 /// </summary>
 /// <remarks>
 /// <para>
@@ -31,7 +31,7 @@ namespace QuickER.Provider;
 public static class ComputedColumnComment
 {
     /// <summary>
-    /// 計算列なら注意コメント 1 行（インデント・改行なし）を、そうでなければ <c>null</c> を返す。
+    /// 計算列なら注意コメント 1 行（インデント・改行なし）を、そうでなければ <c>null</c> を返す
     /// </summary>
     public static string? Build(Column column)
     {

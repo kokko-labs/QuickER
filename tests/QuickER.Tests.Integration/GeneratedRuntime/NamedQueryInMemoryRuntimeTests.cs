@@ -6,7 +6,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 名前付きクエリのランタイムスイート（DSL・manual 部）を<b>インメモリ Repository</b>で実行する派生。
-/// 実 DB を使わないため Docker 不要＝CI 常時実行。
+/// 実 DB を使わないため Docker 不要＝CI 常時実行
 /// </summary>
 /// <remarks>
 /// <para>

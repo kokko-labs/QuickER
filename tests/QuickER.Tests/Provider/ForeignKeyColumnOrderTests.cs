@@ -15,13 +15,13 @@ namespace QuickER.Tests.Provider;
 
 /// <summary>
 /// 複合外部キーの列ペアを、参照先のキーの並びを求める方言（SQL Server・MySQL）の DDL だけが参照先のキーの並びへ
-/// 並べ替えて出すことと、並べ替えの規則（主キー優先・一意制約・決まらなければそのまま）を検証する。
+/// 並べ替えて出すことと、並べ替えの規則（主キー優先・一意制約・決まらなければそのまま）を検証する
 /// </summary>
 public sealed class ForeignKeyColumnOrderTests
 {
     /// <summary>
     /// 並べ替える先のキーは渡した順に探し、列の集合がちょうど一致した最初のキーの並びにそろえる（名前は図の名前の規則で
-    /// 照合する）。どのキーとも一致しない・列ペアが 1 組だけなら、そのまま返す。
+    /// 照合する）。どのキーとも一致しない・列ペアが 1 組だけなら、そのまま返す
     /// </summary>
     [Fact(DisplayName = "並べ替え: 渡したキーのうち列の集合が一致する最初のキーの並びにそろえる")]
     public void ArrangeToKey_FollowsFirstMatchingKey()

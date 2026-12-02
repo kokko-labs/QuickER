@@ -11,7 +11,7 @@ using QuickER.Gui.Abstractions;
 namespace QuickER.AI.Mock;
 
 /// <summary>
-/// AI モック生成ダイアログ（左チャット／右 HTML プレビュー）のコードビハインド。
+/// AI モック生成ダイアログ（左チャット／右 HTML プレビュー）のコードビハインド
 /// </summary>
 /// <remarks>
 /// 接続方式ごとの認証状態プローブ（Codex / Claude / Copilot）はここで軽量エンジンを保持して確認し、
@@ -179,7 +179,7 @@ public partial class MockGenerationDialog : Window
 
     /// <summary>
     /// ×ボタンでは閉じず、設定を保存して非表示にし状態を維持する（シングルトン動作）。
-    /// 保存に失敗しても非表示にし、失敗はモーダルで知らせる。
+    /// 保存に失敗しても非表示にし、失敗はモーダルで知らせる
     /// </summary>
     private void OnWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
@@ -194,7 +194,7 @@ public partial class MockGenerationDialog : Window
 
     /// <summary>
     /// アプリ終了時にエンジンの破棄を待つ上限。破棄は子プロセスの停止とハンドル解放までで通常 1 秒未満だが、
-    /// ハングしたときにアプリの終了を長く止めないため上限を設ける。
+    /// ハングしたときにアプリの終了を長く止めないため上限を設ける
     /// </summary>
     private static readonly TimeSpan EngineShutdownTimeout = TimeSpan.FromSeconds(3);
 
@@ -289,7 +289,7 @@ public partial class MockGenerationDialog : Window
     // ── モックフォルダ欄の確定 ──
 
     /// <summary>
-    /// モックフォルダ欄の入力を、遅延（<c>Delay</c>）を待たずに ViewModel へ確定する。
+    /// モックフォルダ欄の入力を、遅延（<c>Delay</c>）を待たずに ViewModel へ確定する
     /// </summary>
     /// <remarks>
     /// 欄は入力が止まってから確定する（キー入力ごとにフォルダを走査して会話をやり直さない）。
@@ -325,7 +325,7 @@ public partial class MockGenerationDialog : Window
 
     /// <summary>
     /// 入力欄フォーカス時の Ctrl+V を捕捉し、クリップボードに画像があればチップ化する。
-    /// 画像が無ければ何もせず（テキスト貼付の既定動作を妨げない）。
+    /// 画像が無ければ何もせず（テキスト貼付の既定動作を妨げない）
     /// </summary>
     private void UserInputBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -353,7 +353,7 @@ public partial class MockGenerationDialog : Window
     /// <summary>
     /// チャット領域上のファイルドラッグをトンネル段で先取りして受け入れる。
     /// バブリング段だとメッセージバブル（コピー可能な TextBox）の組み込みドラッグ処理に
-    /// 飲み込まれ、バブルの上へのドロップが効かなくなる。テキスト等のドラッグは既定動作に任せる。
+    /// 飲み込まれ、バブルの上へのドロップが効かなくなる。テキスト等のドラッグは既定動作に任せる
     /// </summary>
     private void ChatArea_PreviewDragOver(object sender, DragEventArgs e)
     {

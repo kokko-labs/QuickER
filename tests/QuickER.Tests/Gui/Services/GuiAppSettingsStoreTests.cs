@@ -71,7 +71,7 @@ public class GuiAppSettingsStoreTests : IDisposable
 
     /// <summary>
     /// このキーを持たない既存ファイル（＝更新前に書かれた設定）でも「確認する」として読めることを検証する。
-    /// 追加したキーが既存利用者の更新チェックを黙って止めない、が守りたい性質。
+    /// 追加したキーが既存利用者の更新チェックを黙って止めない、が守りたい性質
     /// </summary>
     [Fact(DisplayName = "更新チェックのキーが無い既存ファイルは確認するとして読む")]
     public void Load_WhenUpdateKeyMissing_DefaultsToEnabled()

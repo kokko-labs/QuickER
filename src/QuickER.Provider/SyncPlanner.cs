@@ -8,7 +8,7 @@ using QuickER.Provider.Sync.TableRebuilds;
 namespace QuickER.Provider;
 
 /// <summary>
-/// 差分項目から方言中立の実行計画（<see cref="SyncPlan"/>）を組み立てるサービス。
+/// 差分項目から方言中立の実行計画（<see cref="SyncPlan"/>）を組み立てるサービス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -38,7 +38,7 @@ public sealed class SyncPlanner
     /// live スキーマ。rebuild 方言は合成に、列順を同期する逐次 DDL の方言（<see cref="SyncDialectCapabilities.ColumnReorder"/> が
     /// <see cref="ColumnReorderMode.Native"/>＝MySQL）は列順の項目の移動の組み立てに用いる。ほかの逐次 DDL 方言では省いてよい
     /// （<c>null</c> 可）。rebuild 方言で <c>null</c> を渡すか、Native の方言で
-    /// 列順の項目を選んで <c>null</c> を渡すと <see cref="InvalidOperationException"/> を投げる（呼び出し側のバグ）。
+    /// 列順の項目を選んで <c>null</c> を渡すと <see cref="InvalidOperationException"/> を投げる（呼び出し側のバグ）
     /// </param>
     /// <returns>
     /// 選択済み項目から計画器（<see cref="StepPlanner"/>）が作った文の並びの計画（そのまま返す）

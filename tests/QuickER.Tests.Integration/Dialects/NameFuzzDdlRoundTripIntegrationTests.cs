@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
 /// 名前の総当たり（<see cref="NameFuzz"/>）の名前を図のテーブル名・列名・一意制約名・外部キー名に置き、その方言の DDL を実 DB に
-/// 適用して取り込み直すと、図との差分（<see cref="SchemaDiffService"/>）が空になることを確かめる共通基底。
+/// 適用して取り込み直すと、図との差分（<see cref="SchemaDiffService"/>）が空になることを確かめる共通基底
 /// </summary>
 /// <remarks>
 /// <para>

@@ -11,7 +11,7 @@ namespace QuickER.Tests.Gui.Services;
 
 /// <summary>
 /// <see cref="AutoLayoutService.LayoutGrid(IList{EntityViewModel}, IList{RelationshipViewModel}, int)"/>
-/// の交差最小化について、絞り込みが結果を変えないことと、大きな図で判定回数の上限に達して打ち切られることを検証するテストクラス。
+/// の交差最小化について、絞り込みが結果を変えないことと、大きな図で判定回数の上限に達して打ち切られることを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

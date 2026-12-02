@@ -40,7 +40,7 @@ public sealed partial class MySqlCSharpTypeMapper : IColumnTypeMapper
     ) => ResolveColumnTypes(diagram);
 
     /// <summary>
-    /// ER 図の全カラムの MySQL 型を解決し、カラム ID → C# 型情報の対応表を構築する。
+    /// ER 図の全カラムの MySQL 型を解決し、カラム ID → C# 型情報の対応表を構築する
     /// </summary>
     public static IReadOnlyDictionary<Guid, CSharpTypeInfo> ResolveColumnTypes(ErDiagram diagram)
     {

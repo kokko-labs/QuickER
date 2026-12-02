@@ -7,7 +7,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// SyncRuntimeTestsBase から移したシナリオ（blob の運び方・blob を書く After フック・適用でローカルの Before フックが
 /// 行を飛ばす形）。表の写し方は <see cref="EngineBasicScenarios"/> の型の注と同じで、注文の blob（NULL 許容）は品目の
 /// payload（NOT NULL）へ写す＝blob の無い行は空の payload。blob を運ばない回を使うシナリオは、静止化の前に端末を
-/// blob を運ぶ洗い替えでそろえ直す（文書の割り切り O1）。
+/// blob を運ぶ洗い替えでそろえ直す（文書の割り切り O1）
 /// </summary>
 internal static partial class SyncModelScenarios
 {

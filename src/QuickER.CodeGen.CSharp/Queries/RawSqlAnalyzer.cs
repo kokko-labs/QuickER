@@ -424,7 +424,7 @@ public static class RawSqlAnalyzer
     }
 
     /// <summary>
-    /// 検出結果 1 件を現在の UI 言語の単文メッセージへ整形する（ダイアログ・生成診断で共用）。
+    /// 検出結果 1 件を現在の UI 言語の単文メッセージへ整形する（ダイアログ・生成診断で共用）
     /// </summary>
     /// <remarks>
     /// 英語固定で描画したい面（外部 AI エージェント向け MCP サーバ）は
@@ -433,7 +433,7 @@ public static class RawSqlAnalyzer
     public static string Describe(RawSqlFinding finding) => DescribeText(finding).Format(null);
 
     /// <summary>
-    /// 検出結果 1 件を「資源キー＋書式引数」のまま返す（描画時に面ごとのカルチャを明示できる）。
+    /// 検出結果 1 件を「資源キー＋書式引数」のまま返す（描画時に面ごとのカルチャを明示できる）
     /// </summary>
     public static QueryDiagnosticText DescribeText(RawSqlFinding finding)
     {

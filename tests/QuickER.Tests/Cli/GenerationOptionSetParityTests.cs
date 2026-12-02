@@ -11,7 +11,7 @@ namespace QuickER.Tests.Cli;
 /// <summary>
 /// CLI フラグ→設定キー表（<see cref="GenerationOptionSet"/>）が、設定 JSON の正となるキー集合
 /// （<see cref="CodeGenerationOptions"/> の設定可能プロパティ／<see cref="GenerationConfigSchema"/>）と
-/// 1:1 で対応していることを守るパリティガード。
+/// 1:1 で対応していることを守るパリティガード
 /// </summary>
 /// <remarks>
 /// <para>
@@ -34,7 +34,7 @@ namespace QuickER.Tests.Cli;
 public sealed class GenerationOptionSetParityTests
 {
     /// <summary>
-    /// CLI フラグ表の設定キー <c>OutputPath</c> が橋渡しする <see cref="CodeGenerationOptions"/> のプロパティ名。
+    /// CLI フラグ表の設定キー <c>OutputPath</c> が橋渡しする <see cref="CodeGenerationOptions"/> のプロパティ名
     /// </summary>
     /// <remarks>
     /// <c>--output-path</c> は「出力先パス」を受け、ローダー（<c>DeriveOutputFileName</c>）がそのファイル名部分を

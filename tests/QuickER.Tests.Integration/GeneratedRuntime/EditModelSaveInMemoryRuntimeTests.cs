@@ -7,7 +7,7 @@ using Xunit;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
-/// <summary>EditModel の保存と <c>AcceptSaved</c> の共通シナリオを、インメモリ Repository で流す派生（CI 常時）。</summary>
+/// <summary>EditModel の保存と <c>AcceptSaved</c> の共通シナリオを、インメモリ Repository で流す派生（CI 常時）</summary>
 [RuntimeCell(RuntimeFeatures.EditModelSave, RuntimeTarget.InMemory)]
 public sealed class EditModelSaveInMemoryRuntimeTests
     : EditModelSaveRuntimeTestsBase,

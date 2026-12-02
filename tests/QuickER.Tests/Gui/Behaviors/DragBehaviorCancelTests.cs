@@ -9,7 +9,7 @@ using QuickER.ViewModels;
 namespace QuickER.Tests.Gui.Behaviors;
 
 /// <summary>
-/// 進行中のマウス操作（移動・リサイズ・グループ移動・範囲選択）のキャンセルを検証するテストクラス。
+/// 進行中のマウス操作（移動・リサイズ・グループ移動・範囲選択）のキャンセルを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

@@ -5,7 +5,7 @@ using QuickER.Provider;
 namespace QuickER.Tests.TestDoubles;
 
 /// <summary>
-/// フィーチャーモジュールのテスト用に、契約 <see cref="IErDiagramHost"/> をスタブ化した検証用ダブル。
+/// フィーチャーモジュールのテスト用に、契約 <see cref="IErDiagramHost"/> をスタブ化した検証用ダブル
 /// </summary>
 /// <remarks>
 /// 委譲の観測用に、返す値と呼び出し記録（<see cref="AutoArrangeCallCount"/> /

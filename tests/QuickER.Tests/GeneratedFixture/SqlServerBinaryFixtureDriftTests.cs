@@ -6,7 +6,7 @@ namespace QuickER.Tests.GeneratedSqlServerBinaryFixture;
 /// <summary>
 /// コミット済みの SQL Server 方言バイナリフィクスチャ（本体 <c>SqlServerBinaryFixture.g.cs</c>＋サーバー実装
 /// <c>SqlServerBinaryFixture.RemoteServer.g.cs</c> の 2 ファイル）が、現在のテンプレート・型解決から再生成した
-/// コードと文字列完全一致することを検証するドリフト検知テスト。
+/// コードと文字列完全一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// 検証・再生成の実処理は <see cref="FixtureDriftHarness"/> に集約している。
@@ -15,7 +15,7 @@ namespace QuickER.Tests.GeneratedSqlServerBinaryFixture;
 public sealed class SqlServerBinaryFixtureDriftTests
 {
     /// <summary>
-    /// 単一ソースの図・オプションから再生成した内容が、コミット済みフィクスチャと完全一致することを検証する。
+    /// 単一ソースの図・オプションから再生成した内容が、コミット済みフィクスチャと完全一致することを検証する
     /// </summary>
     [Fact(
         DisplayName = "コミット済み SQL Server バイナリフィクスチャ（本体＋サーバー）が現在のテンプレートからの再生成と完全一致する（ドリフト検知）"

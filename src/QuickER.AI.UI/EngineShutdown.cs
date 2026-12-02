@@ -1,7 +1,7 @@
 namespace QuickER.AI.UI;
 
 /// <summary>
-/// アプリ終了などの同期的な終了経路から、チャットエンジンをまとめて破棄する。
+/// アプリ終了などの同期的な終了経路から、チャットエンジンをまとめて破棄する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -18,7 +18,7 @@ namespace QuickER.AI.UI;
 public static class EngineShutdown
 {
     /// <summary>
-    /// 渡したエンジンをすべて破棄し、完了か上限のどちらか早いほうまで待つ。
+    /// 渡したエンジンをすべて破棄し、完了か上限のどちらか早いほうまで待つ
     /// </summary>
     /// <param name="timeout">破棄の完了を待つ上限。超過しても戻る（停止はベストエフォート）</param>
     /// <param name="engines">破棄するエンジン（<c>null</c> の要素は無視する）</param>

@@ -12,7 +12,7 @@ using Xunit;
 namespace QuickER.Tests.GeneratedBinaryFixture;
 
 /// <summary>
-/// 楽観排他のランタイムスイートを<b>インメモリ Repository</b>で実行する派生（実 DB を使わないため Docker 不要＝CI 常時実行）。
+/// 楽観排他のランタイムスイートを<b>インメモリ Repository</b>で実行する派生（実 DB を使わないため Docker 不要＝CI 常時実行）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -188,7 +188,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
 
     /// <summary>
     /// グラフ保存の途中で競合が起きると、それより前に適用済みの書き込み（親の更新・別ルートの追加）も巻き戻る。
-    /// ストアだけでなく<b>呼び出し元エンティティの版</b>も保存前のまま残るため、競合の原因を直してそのまま再保存できる。
+    /// ストアだけでなく<b>呼び出し元エンティティの版</b>も保存前のまま残るため、競合の原因を直してそのまま再保存できる
     /// </summary>
     [Fact(
         DisplayName = "[Concurrency/InMemory] SaveAsync: 途中競合はストアも呼び出し元の版も保存前へ戻す"
@@ -239,7 +239,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
 
     /// <summary>
     /// After フックが例外を投げると保存フェーズごと巻き戻り、ストアも呼び出し元エンティティの版も保存前へ戻る
-    /// （幻の版が残ると、同じインスタンスの再保存が偽の競合になる）。
+    /// （幻の版が残ると、同じインスタンスの再保存が偽の競合になる）
     /// </summary>
     [Fact(
         DisplayName = "[Concurrency/InMemory] SaveAsync: After 例外でストアも版も巻き戻り再保存できる"
@@ -297,7 +297,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
 
     /// <summary>
     /// After フックの待機中に別インスタンスが同じ行を正常更新し、その後 After が例外を投げても、
-    /// <b>他者の更新は消えない</b>（保存は 1 度もストアへ書いていないため、失敗しても巻き戻すものが無い）。
+    /// <b>他者の更新は消えない</b>（保存は 1 度もストアへ書いていないため、失敗しても巻き戻すものが無い）
     /// </summary>
     /// <remarks>
     /// 旧実装（undo ジャーナル）は失敗時に「保存前のスナップショット」を無条件で書き戻していたため、
@@ -342,7 +342,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
 
     /// <summary>
     /// After フックの待機中に別インスタンスが同じ行を更新すると、After が正常終了しても公開時の検証で
-    /// <c>SaveConflictException</c> になる（並行更新は無傷のまま残る）。
+    /// <c>SaveConflictException</c> になる（並行更新は無傷のまま残る）
     /// </summary>
     [Fact(
         DisplayName = "[Concurrency/InMemory] SaveAsync: After 待機中の並行更新は公開時に競合として弾かれる"
@@ -385,7 +385,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
 
     /// <summary>
     /// rowversion 列を持たない型は公開時検証の対象外＝After 待機中に並行更新があっても競合にならず、
-    /// 保存が後勝ち（last-write-wins）で公開される。
+    /// 保存が後勝ち（last-write-wins）で公開される
     /// </summary>
     [Fact(
         DisplayName = "[Concurrency/InMemory] SaveAsync: rowversion なしの型は公開時検証の対象外（後勝ち）"
@@ -422,7 +422,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
 
     /// <summary>
     /// 後勝ちは「復活」までは含まない: After 待機中に他者が行を<b>削除</b>すると、版を持たない型でも
-    /// <c>SaveConflictException</c>（<see cref="SaveConflictReason.NotFound"/>）になる。
+    /// <c>SaveConflictException</c>（<see cref="SaveConflictReason.NotFound"/>）になる
     /// </summary>
     /// <remarks>
     /// 黙って staged 更新を捨てると「戻り値 1 件・エンティティは Unchanged・ストアに行なし」という、保存できたと
@@ -467,7 +467,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
 
     /// <summary>
     /// 保存が取り込んだ時点で存在しなかった行への削除は、公開時に適用しない。After 待機中に他者が同じキーへ
-    /// 挿入した行は、この保存が見た行ではないので残る（実 DB の DELETE は実行した時点で 0 行に終わっている）。
+    /// 挿入した行は、この保存が見た行ではないので残る（実 DB の DELETE は実行した時点で 0 行に終わっている）
     /// </summary>
     [Fact(
         DisplayName = "[Concurrency/InMemory] SaveAsync: 存在しなかった行への削除は、待機中に他者が入れた行を消さない"
@@ -513,7 +513,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
     }
 
     /// <summary>
-    /// 版を持つ型でも同じ。存在しなかった行への削除は競合（Modified）にもならず、他者の行も消さない。
+    /// 版を持つ型でも同じ。存在しなかった行への削除は競合（Modified）にもならず、他者の行も消さない
     /// </summary>
     [Fact(
         DisplayName = "[Concurrency/InMemory] SaveAsync: 版あり型でも存在しなかった行への削除は競合にせず他者の行を残す"
@@ -545,7 +545,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
     /// <summary>
     /// 同じ保存単位の中で、同じキーの削除と挿入を並べると、削除が先に走り、新しい行が残る（リストの並びに依らない）。
     /// 削除する行の主キーを取る新しい行は削除の後に書く（<c>GraphSaveOrder</c>）。キーは取り込み時に無いので、削除は
-    /// 何もしない（取り込み時に行が無かった削除は検証も適用もしない＝上の 2 件と同じ扱い）。
+    /// 何もしない（取り込み時に行が無かった削除は検証も適用もしない＝上の 2 件と同じ扱い）
     /// </summary>
     [Theory(
         DisplayName = "[Concurrency/InMemory] SaveAsync: 同じ保存で同じキーを削除して足すと、並びに依らず新しい行が残る"
@@ -583,7 +583,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
 
     /// <summary>
     /// 版を持つ型でも同じ状況は <see cref="SaveConflictReason.NotFound"/>。存否の判定は版の比較より先に
-    /// 行うため、分類は版の有無に依らず揃う。
+    /// 行うため、分類は版の有無に依らず揃う
     /// </summary>
     /// <remarks>
     /// 旧実装は版比較が先で、版を持つ型に限って <see cref="SaveConflictReason.Modified"/> を返していた
@@ -627,7 +627,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
 
     /// <summary>
     /// After が同じ行へ blob を書くと版がもう一段進むが、呼び出し元エンティティには
-    /// <b>公開された最終版</b>が反映される（保存フェーズ時点の版を配ると、次の保存が偽の競合になる）。
+    /// <b>公開された最終版</b>が反映される（保存フェーズ時点の版を配ると、次の保存が偽の競合になる）
     /// </summary>
     [Fact(
         DisplayName = "[Concurrency/InMemory] SaveAsync: After の blob 書き込み後の最終版が呼び出し元へ反映される"
@@ -671,7 +671,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
 
     /// <summary>
     /// After で合図を出してからテスト側の解放を待つ Save フック（ロック外で走る After の最中に、
-    /// 別スレッドの更新を決定的に差し込むためのゲート）。
+    /// 別スレッドの更新を決定的に差し込むためのゲート）
     /// </summary>
     private sealed class GatedAfterHook<TEntity> : ISaveHook<TEntity>
         where TEntity : EntityBase

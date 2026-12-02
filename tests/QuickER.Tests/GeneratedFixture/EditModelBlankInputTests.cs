@@ -10,7 +10,7 @@ namespace QuickER.Tests.GeneratedInMemoryFixture;
 
 /// <summary>
 /// VO 無効の EditModel における空欄入力の意味論を、コミット済みフィクスチャ
-/// （<c>InMemoryFixture.g.cs</c> の <c>blank_probes</c>）の実型で検証する（DB 不要・CI 常時実行）。
+/// （<c>InMemoryFixture.g.cs</c> の <c>blank_probes</c>）の実型で検証する（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// 固定する規則は「空欄は変換エラーにせず確定値を null にし、null を許すかは基底の必須チェックが決める」＝

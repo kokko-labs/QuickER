@@ -19,7 +19,7 @@ using Xunit;
 namespace QuickER.Tests.Docs;
 
 /// <summary>
-/// GitHub Actions のワークフローとパック用スクリプトの決まりを検査する。
+/// GitHub Actions のワークフローとパック用スクリプトの決まりを検査する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -1738,7 +1738,7 @@ public sealed class WorkflowGuardTests
     /// 偽の dotnet は呼ばれるたびに作業フォルダ・引数（1 つずつ）・その時点の写し・表の変数を記録し、<paramref name="calls"/> の
     /// その呼び出しの行（種類があれば）を Stryker のログ（結果のフォルダの logs/*.txt）へ足して、その終了コードで終わる。
     /// <paramref name="calls"/> より多く呼ばれたら 97 で終わる（余分な呼び出しも記録に残る）。
-    /// <paramref name="testsOnly"/> なら並列度の代わりに <c>-TestsOnly</c> を渡す。
+    /// <paramref name="testsOnly"/> なら並列度の代わりに <c>-TestsOnly</c> を渡す
     /// </summary>
     /// <param name="calls">
     /// 呼び出しごとの結果を空白で並べたもの（「終了コード」か「zero:終了コード」か「found:終了コード」）。先頭の stale は、
@@ -1937,7 +1937,7 @@ public sealed class WorkflowGuardTests
     /// 一時フォルダへ写したパック用スクリプトを pwsh で動かす。
     /// 偽の dotnet は <paramref name="failingProject"/> のパックだけを失敗させ、
     /// 偽の検証スクリプトは渡された本数を記録して <paramref name="verifyExitCode"/> で終わる。
-    /// <paramref name="transformScript"/> を渡すと、写したスクリプトの本文をそれで書き換えてから動かす。
+    /// <paramref name="transformScript"/> を渡すと、写したスクリプトの本文をそれで書き換えてから動かす
     /// </summary>
     private static PackScriptRun RunPackScript(
         string failingProject,
@@ -2007,7 +2007,7 @@ public sealed class WorkflowGuardTests
 
     /// <summary>
     /// 偽の flat container（localhost）を立て、指定の .nupkg を置いたフォルダで公開済みの版の確認を動かす。
-    /// <paramref name="feed"/> に無い id は 404、値が null の id は 500 を返す。
+    /// <paramref name="feed"/> に無い id は 404、値が null の id は 500 を返す
     /// </summary>
     private static (int ExitCode, string Output) RunCheckUnpublishedVersion(
         IReadOnlyDictionary<string, string[]?> feed,
@@ -2129,7 +2129,7 @@ public sealed class WorkflowGuardTests
     /// <summary>
     /// GitHub Actions の pwsh のステップと同じ包み方で 1 行を実行する（<c>$ErrorActionPreference = 'stop'</c>・
     /// 末尾で <c>$LASTEXITCODE</c> を終了コードにする）。出力は UTF-8 で受け取る。
-    /// <paramref name="pathPrefix"/> を渡すと PATH の先頭に置く。
+    /// <paramref name="pathPrefix"/> を渡すと PATH の先頭に置く
     /// </summary>
     private static (int ExitCode, string Output) RunStep(
         string workDirectory,

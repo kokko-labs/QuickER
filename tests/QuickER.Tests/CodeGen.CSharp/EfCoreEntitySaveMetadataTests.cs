@@ -12,7 +12,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// EF Core 単独のスコープ（EF Core のランタイムパッケージを含む）の <c>EntitySaveMetadata</c> が、そのスコープで
-/// 使うものだけを持つことを検証するテストクラス。
+/// 使うものだけを持つことを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// EF Core は自分でクエリを組み立てて行を組み立て、生 SQL のエンティティ取得は列ごとの写し（<c>SetColumnValue</c>）で行うので、

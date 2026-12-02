@@ -38,7 +38,7 @@ public class Column
     public string Description { get; set; } = string.Empty;
 
     /// <summary>
-    /// 計算列・生成列かどうかを示す（DB が式から値を作り、明示の書き込みを受け付けない列）。
+    /// 計算列・生成列かどうかを示す（DB が式から値を作り、明示の書き込みを受け付けない列）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -55,7 +55,7 @@ public class Column
 
     /// <summary>
     /// DB が値を採番し、指定した値を拒む列か（SQL Server の IDENTITY・PostgreSQL / Oracle の
-    /// <c>GENERATED ALWAYS AS IDENTITY</c>）。
+    /// <c>GENERATED ALWAYS AS IDENTITY</c>）
     /// </summary>
     /// <remarks>
     /// <para>

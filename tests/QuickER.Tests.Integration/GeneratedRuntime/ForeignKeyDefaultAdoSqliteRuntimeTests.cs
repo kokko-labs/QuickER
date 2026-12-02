@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// SQLite 方言の生成 <c>SqlConnectionFactory</c> が<b>外部キー強制を既定 ON</b> にすること、および
-/// 接続文字列の明示指定をそのまま尊重することを、実 SQLite（一時ファイル DB・Docker 不要＝CI 常時実行）で検証する。
+/// 接続文字列の明示指定をそのまま尊重することを、実 SQLite（一時ファイル DB・Docker 不要＝CI 常時実行）で検証する
 /// </summary>
 /// <remarks>
 /// <para>

@@ -95,7 +95,7 @@ public class DiagramReplacementCheckTests
     }
 
     /// <summary>
-    /// 構造が同じでも、壊れるクエリや説明の上書きがあれば確認する（構造署名はどちらも見ないため）。
+    /// 構造が同じでも、壊れるクエリや説明の上書きがあれば確認する（構造署名はどちらも見ないため）
     /// </summary>
     [Theory(
         DisplayName = "CanSkipConfirmation: 壊れるクエリ・説明の上書きがあれば構造が同じでも確認する"

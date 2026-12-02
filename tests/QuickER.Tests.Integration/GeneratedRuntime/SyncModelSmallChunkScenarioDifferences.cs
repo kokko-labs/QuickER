@@ -6,7 +6,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 小さい塊の端末（<see cref="SyncModelEngineDevice.OnSmallChunks"/>）で決定的なシナリオを流した結果が、1 回で全部の道の端末
-/// （直結の Theory）と違う行の理由の宣言（シナリオの名前 → 理由の 1 行）。
+/// （直結の Theory）と違う行の理由の宣言（シナリオの名前 → 理由の 1 行）
 /// </summary>
 /// <remarks>
 /// 違う行の集合と、転送ごとに 2 方向に照合する（宣言の無い違う行も、宣言があるのに 1 回で全部の道の実行と同じ結果の行も赤。

@@ -13,7 +13,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// <summary>
 /// API リファレンステンプレートの対訳ペア（英語＝正本 <c>ApiReferenceDoc.scriban</c> と
 /// 日本語 <c>ApiReferenceDoc.ja.scriban</c>）が、Scriban 構造（<c>{{ ... }}</c> トークン列）で完全一致することを守る
-/// 構造パリティテスト。
+/// 構造パリティテスト
 /// </summary>
 /// <remarks>
 /// 文言（見出し・本文・表ヘッダ・コード例のコメント）は言語ごとに自由に違えられるが、Scriban のトークン

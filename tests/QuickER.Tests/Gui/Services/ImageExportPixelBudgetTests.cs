@@ -8,7 +8,7 @@ using QuickER.Services;
 namespace QuickER.Tests.Gui.Services;
 
 /// <summary>
-/// PNG 出力の総画素数の上限（<see cref="ImageExportService.ExportPng"/>）を検証するテストクラス。
+/// PNG 出力の総画素数の上限（<see cref="ImageExportService.ExportPng"/>）を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

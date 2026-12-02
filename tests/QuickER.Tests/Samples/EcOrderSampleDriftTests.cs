@@ -15,7 +15,7 @@ namespace QuickER.Tests.Samples;
 
 /// <summary>
 /// samples/ec-order のチェックイン済み生成物（<c>EcOrder.g.cs</c> / <c>EcOrder.g.md</c> / <c>EcOrder.sql</c>）が、
-/// 現在のテンプレート・DDL 生成器から再生成した内容と一致することを検証するドリフト検知テスト。
+/// 現在のテンプレート・DDL 生成器から再生成した内容と一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -59,7 +59,7 @@ public sealed class EcOrderSampleDriftTests
     );
 
     /// <summary>
-    /// テスト1: チェックイン済み <c>EcOrder.g.cs</c> が、実 CLI で再生成したコードと完全一致する。
+    /// テスト1: チェックイン済み <c>EcOrder.g.cs</c> が、実 CLI で再生成したコードと完全一致する
     /// </summary>
     [Fact(
         DisplayName = "サンプル生成コード EcOrder.g.cs が実 CLI の再生成と完全一致する（ドリフト検知）"
@@ -73,7 +73,7 @@ public sealed class EcOrderSampleDriftTests
 
     /// <summary>
     /// テスト1b: チェックイン済み <c>EcOrder.g.md</c>（<c>--generate-api-docs</c> 同梱出力）が、実 CLI で
-    /// 再生成した API リファレンス Markdown と完全一致する。
+    /// 再生成した API リファレンス Markdown と完全一致する
     /// </summary>
     [Fact(
         DisplayName = "サンプル API ドキュメント EcOrder.g.md が実 CLI の再生成と完全一致する（ドリフト検知）"
@@ -87,7 +87,7 @@ public sealed class EcOrderSampleDriftTests
 
     /// <summary>
     /// テスト2: チェックイン済み <c>EcOrder.sql</c> が、<see cref="SqliteDdlGenerator"/> の再生成出力と一致する
-    /// （非決定的な生成日時コメント行のみ正規化して除外）。
+    /// （非決定的な生成日時コメント行のみ正規化して除外）
     /// </summary>
     /// <remarks>
     /// DDL 先頭の <c>-- Generated at:</c> 行は <see cref="DateTime.Now"/> 由来で毎回変わるため、
@@ -123,7 +123,7 @@ public sealed class EcOrderSampleDriftTests
     }
 
     /// <summary>
-    /// 再生成モードで DDL を書き出す（実質差分がなければ書き込まず、既存の生成日時行を保持する）。
+    /// 再生成モードで DDL を書き出す（実質差分がなければ書き込まず、既存の生成日時行を保持する）
     /// </summary>
     /// <remarks>
     /// 実質差分の有無は、検証側と同じ <see cref="NormalizeGeneratedAt"/> による正規化で判定する。
@@ -145,7 +145,7 @@ public sealed class EcOrderSampleDriftTests
 
     /// <summary>
     /// 実 CLI（<c>quicker generate --provider sqlite --config quicker.json --generate-api-docs</c>）で
-    /// サンプルを再生成し、書き出された全ファイル（書き出し順）を返す。
+    /// サンプルを再生成し、書き出された全ファイル（書き出し順）を返す
     /// </summary>
     private static Task<IReadOnlyList<GeneratedSampleFile>> GenerateSampleViaCliAsync() =>
         SampleCliRunner.GenerateAsync(

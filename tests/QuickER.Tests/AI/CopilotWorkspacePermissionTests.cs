@@ -5,7 +5,7 @@ using QuickER.AI;
 namespace QuickER.Tests.AI;
 
 /// <summary>
-/// Copilot の組込みツール許可セッションで「何を自動承認するか」を固定するテストクラス。
+/// Copilot の組込みツール許可セッションで「何を自動承認するか」を固定するテストクラス
 /// </summary>
 /// <remarks>
 /// ヘッドレス実行のため、ここで承認しなかった要求は利用者に確認されることなく拒否される

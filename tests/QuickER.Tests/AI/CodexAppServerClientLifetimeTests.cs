@@ -88,7 +88,7 @@ public class CodexAppServerClientLifetimeTests
     }
 
     /// <summary>
-    /// 受信ループが stdout の EOF で終わったとき、接続断イベントが 1 回だけ発火することを検証する。
+    /// 受信ループが stdout の EOF で終わったとき、接続断イベントが 1 回だけ発火することを検証する
     /// </summary>
     /// <remarks>
     /// 応答待ちリクエストが無い状態でプロセスが落ちると <c>FailPendingRequests</c> だけでは誰にも伝わらず、
@@ -131,7 +131,7 @@ public class CodexAppServerClientLifetimeTests
 
     /// <summary>
     /// 受信ループが読み取りの例外（パイプの切断など）で終わっても、接続断を通知し、応答待ちを解消し、
-    /// 以後の要求はタイムアウトを待たずにすぐ失敗することを検証する。
+    /// 以後の要求はタイムアウトを待たずにすぐ失敗することを検証する
     /// </summary>
     /// <remarks>
     /// 後始末がループの後ろ（例外では通らない位置）にあると、接続断が通知されず応答待ちも残る。さらにプロセスが

@@ -5,7 +5,7 @@ using Xunit;
 namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
-/// 生成ランタイムの <c>IncludeKeys.Normalize</c> が、主キーと外部キーの CLR の型が違っても同じ値を同じキーにすることを固定する単体テスト。
+/// 生成ランタイムの <c>IncludeKeys.Normalize</c> が、主キーと外部キーの CLR の型が違っても同じ値を同じキーにすることを固定する単体テスト
 /// </summary>
 /// <remarks>
 /// SQLite の Include ローダーとインメモリの Include・カスケード削除が、このキーで突き合わせる。

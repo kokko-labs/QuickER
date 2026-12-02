@@ -7,7 +7,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 方言非依存の生成物（EF Core 版 <see cref="QuickErDbContext"/> + <c>EfCore{Entity}Repository</c> + VO 翻訳プラグイン）が
-/// 実 PostgreSQL / MySQL / Oracle（Testcontainers）で動くことを証明する共通シナリオの基底。
+/// 実 PostgreSQL / MySQL / Oracle（Testcontainers）で動くことを証明する共通シナリオの基底
 /// </summary>
 /// <remarks>
 /// <para>
@@ -106,7 +106,7 @@ public abstract class GeneratedEfCoreDialectRuntimeTestsBase
 
     /// <summary>
     /// 2. 式木クエリ（VO の Contains・.Value 比較を含む）: 翻訳プラグインが方言横断で正しい行を返す。
-    /// LIKE のワイルドカード（% _）のリテラル一致（エスケープ）も検証する。
+    /// LIKE のワイルドカード（% _）のリテラル一致（エスケープ）も検証する
     /// </summary>
     [Fact(
         DisplayName = "[Dialect] 2: 式木クエリ（VO の Contains・.Value 比較・% _ エスケープ）が正しい行を返す"
@@ -156,7 +156,7 @@ public abstract class GeneratedEfCoreDialectRuntimeTestsBase
     }
 
     /// <summary>
-    /// 2c. 空文字列の Contains: C# の <c>string.Contains("")</c> と同じく全行に一致し、その否定は 0 行になる。
+    /// 2c. 空文字列の Contains: C# の <c>string.Contains("")</c> と同じく全行に一致し、その否定は 0 行になる
     /// </summary>
     /// <remarks>
     /// Oracle は空文字列のパラメータを NULL として扱うが、NULL の連結は残りの文字列になるので、パターンは
@@ -184,7 +184,7 @@ public abstract class GeneratedEfCoreDialectRuntimeTestsBase
 
     /// <summary>
     /// 2b. LIKE の <c>[</c> を含む Contains（予見リスク: SQL Server は文字クラス開始のためエスケープ必須。
-    /// Oracle は非ワイルドカードのエスケープを ORA-01424 で拒否する）。方言横断でリテラル一致することを検証する。
+    /// Oracle は非ワイルドカードのエスケープを ORA-01424 で拒否する）。方言横断でリテラル一致することを検証する
     /// </summary>
     [Fact(DisplayName = "[Dialect] 2b: LIKE の [ を含む Contains が方言横断でリテラル一致する")]
     public async Task Where_Contains_LeftBracket_LiteralMatch()
@@ -322,7 +322,7 @@ public abstract class GeneratedEfCoreDialectRuntimeTestsBase
 
     /// <summary>
     /// 6. 生 SQL 4 系統（Repository の QueryBySqlAsync 厳密／SqlExecutor の QueryProjectionBySqlAsync 寛容＋単一値／
-    /// ExecuteSqlAsync／匿名オブジェクトパラメータ）。SQL は方言に合わせて識別子引用・プレースホルダを切り替える。
+    /// ExecuteSqlAsync／匿名オブジェクトパラメータ）。SQL は方言に合わせて識別子引用・プレースホルダを切り替える
     /// </summary>
     [Fact(
         DisplayName = "[Dialect] 6: 生 SQL（厳密全列・寛容射影・単一値・影響行数・匿名パラメータ）が機能する"

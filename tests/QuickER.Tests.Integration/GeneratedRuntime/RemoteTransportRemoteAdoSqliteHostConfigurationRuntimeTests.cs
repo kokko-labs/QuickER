@@ -25,7 +25,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 生成したリモートサーバーを、ホストの構成（サーバーのタイムアウト・本文のバッファリング・HTTP/2・
-/// エンドポイントのメタデータ）を変えて実 HTTP（in-process の Kestrel）で流すテスト。
+/// エンドポイントのメタデータ）を変えて実 HTTP（in-process の Kestrel）で流すテスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -67,7 +67,7 @@ public sealed class RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests(
 
     /// <summary>
     /// 先頭だけを返して止まる、シークできないストリーム（送信が途中で止まるクライアント）。
-    /// <paramref name="resumeAfter"/> を渡すと、その時間の後に残り（<paramref name="total"/> まで）を返す（遅いクライアント）。
+    /// <paramref name="resumeAfter"/> を渡すと、その時間の後に残り（<paramref name="total"/> まで）を返す（遅いクライアント）
     /// </summary>
     private sealed class StallingStream(int head, TimeSpan? resumeAfter = null, int total = 0)
         : Stream
@@ -171,7 +171,7 @@ public sealed class RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests(
 
     /// <summary>
     /// 要求の寿命の差し替え：要求のトークンを自分で持ち、テストが決めた時点で立てる（区切り 21 の
-    /// RemoteTransportRemoteServerEngineRuntimeTests の ControlledLifetime と同じ形）。
+    /// RemoteTransportRemoteServerEngineRuntimeTests の ControlledLifetime と同じ形）
     /// </summary>
     private sealed class EarlyAbortLifetime(IHttpRequestLifetimeFeature inner)
         : IHttpRequestLifetimeFeature
@@ -196,7 +196,7 @@ public sealed class RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests(
 
     /// <summary>
     /// 本文の読み取りで投げた例外を記録し、<paramref name="onFailure"/> を呼んでから、そのまま流す
-    /// （HTTP/2 のケースでは、ここで要求のトークンを立てて「分類の前にトークンが立っている」状態を作る）。
+    /// （HTTP/2 のケースでは、ここで要求のトークンを立てて「分類の前にトークンが立っている」状態を作る）
     /// </summary>
     private sealed class RecordingBody(
         Stream inner,
@@ -755,7 +755,7 @@ public sealed class RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests(
 
     /// <summary>
     /// HTTP/2 の構成で、JSON の要求（挿入）・blob の書き込み・blob の読み取りがどれも HTTP/2 でサーバーへ届き、blob が往復する
-    /// （ALPN の対照の行は、同じ要求がどれも HTTP/1.1 で届く）。
+    /// （ALPN の対照の行は、同じ要求がどれも HTTP/1.1 で届く）
     /// </summary>
     /// <remarks>
     /// 行は要求の版の作り方。<see cref="Protocol.Http2ViaClientDefaults"/> の行は HttpClient の設定だけで HTTP/2 にするので、
@@ -809,7 +809,7 @@ public sealed class RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests(
             );
     }
 
-    /// <summary>HTTP/2 で本文の途中にクライアントが取り消した要求は、分類の前に要求のトークンが立っていれば障害として記録しない。</summary>
+    /// <summary>HTTP/2 で本文の途中にクライアントが取り消した要求は、分類の前に要求のトークンが立っていれば障害として記録しない</summary>
     /// <remarks>
     /// HTTP/2 のストリームのリセットは、本文の読み取りで型を持たない <see cref="IOException"/>（「The client reset the
     /// request stream.」・InnerException なし）として上がり、型では切断と見分けられない。切断と分かるのは、分類の時点で
@@ -996,7 +996,7 @@ public sealed class RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests(
 
     /// <summary>
     /// 生成クライアントの、上限を超える宣言長の blob の書き込みは、要求の版の作り方に依らず 413 の
-    /// <see cref="RemoteRepositoryException"/> になり、サーバーの blob を変えない。
+    /// <see cref="RemoteRepositoryException"/> になり、サーバーの blob を変えない
     /// </summary>
     /// <remarks>
     /// <para>

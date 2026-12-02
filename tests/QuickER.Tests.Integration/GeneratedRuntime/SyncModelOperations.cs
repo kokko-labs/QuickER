@@ -106,7 +106,7 @@ internal static class ModelTables
 
     /// <summary>
     /// 日時のキーを、SQLite に格納される文字列（Microsoft.Data.Sqlite の形式・Kind は落ちる）へそろえる。
-    /// モデルの照合はこの文字列で行う（格納値どうしの比較＝端末とサーバーで同じ規則）。
+    /// モデルの照合はこの文字列で行う（格納値どうしの比較＝端末とサーバーで同じ規則）
     /// </summary>
     public static string EventKeyText(DateTime value) =>
         value.ToString(@"yyyy\-MM\-dd HH\:mm\:ss.FFFFFFF", CultureInfo.InvariantCulture);
@@ -154,7 +154,7 @@ internal abstract record ModelWriteOp(ModelActor Actor, ModelWriteVia Via) : Mod
 
     /// <summary>
     /// 失敗する書き込み（業務の書き込みが失敗する形。トリガーの記録は書き込みと一緒に巻き戻る）。失敗しなければ違反。
-    /// <see cref="WritePayloadOp"/> では途中で失敗するストリームを渡す。
+    /// <see cref="WritePayloadOp"/> では途中で失敗するストリームを渡す
     /// </summary>
     public bool ExpectFailure { get; init; }
 

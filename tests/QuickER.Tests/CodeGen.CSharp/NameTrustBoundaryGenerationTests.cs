@@ -6,7 +6,7 @@ using Xunit;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// 説明文の FORM FEED（U+000C）が、生成テキストのどこにも生のまま残らないことを検証するテストクラス。
+/// 説明文の FORM FEED（U+000C）が、生成テキストのどこにも生のまま残らないことを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

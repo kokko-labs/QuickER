@@ -29,7 +29,7 @@ public static class ApiKeyStore
 
     /// <summary>
     /// 保存先フォルダを指定して API キーを暗号化保存する。
-    /// テストが実 %LOCALAPPDATA% を汚さずに（一時フォルダへ隔離して）保存動作を検証するための版。
+    /// テストが実 %LOCALAPPDATA% を汚さずに（一時フォルダへ隔離して）保存動作を検証するための版
     /// </summary>
     /// <param name="name">キーの識別名 (保存ファイル名に使用)</param>
     /// <param name="apiKey">保存する API キー</param>
@@ -65,7 +65,7 @@ public static class ApiKeyStore
 
     /// <summary>
     /// 保存先フォルダを指定して、保存された API キーを復号して返す。
-    /// テストが実 %LOCALAPPDATA% を汚さずに（一時フォルダへ隔離して）復元動作を検証するための版。
+    /// テストが実 %LOCALAPPDATA% を汚さずに（一時フォルダへ隔離して）復元動作を検証するための版
     /// </summary>
     /// <param name="name">キーの識別名</param>
     /// <param name="folder">保存先フォルダ</param>

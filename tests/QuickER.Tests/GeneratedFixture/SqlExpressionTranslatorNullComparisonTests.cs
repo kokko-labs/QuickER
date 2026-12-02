@@ -10,7 +10,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 生成ランタイムの <c>SqlExpressionTranslator</c> の等値比較の翻訳のうち、生成 SQL の断片でしか言えない表明
-/// （パラメータの <c>ColumnName</c>・等値以外の否定を <c>NOT (...)</c> で包む形）だけを固定する単体テスト。
+/// （パラメータの <c>ColumnName</c>・等値以外の否定を <c>NOT (...)</c> で包む形）だけを固定する単体テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -27,7 +27,7 @@ namespace QuickER.Tests.GeneratedFixture;
 /// </remarks>
 public sealed class SqlExpressionTranslatorNullComparisonTests
 {
-    /// <summary>列判定用のプローブ。プロパティ名がそのまま列名として使われる（[Column] 属性なし）。</summary>
+    /// <summary>列判定用のプローブ。プロパティ名がそのまま列名として使われる（[Column] 属性なし）</summary>
     private sealed class Probe
     {
         public string? Name1 { get; set; }

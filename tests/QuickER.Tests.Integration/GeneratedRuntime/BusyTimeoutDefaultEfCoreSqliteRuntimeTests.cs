@@ -17,7 +17,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// EF Core 版リポジトリを SQLite で使うとき、更新・削除・<c>RETURNING</c> つきの生 SQL が、別の接続の読み取りの
-/// ロックで即座に失敗せず、接続の待ち時間まで待つことを、実 SQLite（一時ファイル DB・Docker 不要）で検証する。
+/// ロックで即座に失敗せず、接続の待ち時間まで待つことを、実 SQLite（一時ファイル DB・Docker 不要）で検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -155,7 +155,7 @@ public sealed class BusyTimeoutDefaultEfCoreSqliteRuntimeTests : IDisposable
 
     /// <summary>
     /// 待つのは待ち時間まで：DbContext のコマンドタイムアウト（設定したとき）か、接続文字列の <c>Default Timeout</c>
-    /// （設定しないとき）を 1 秒にすると、5 秒持つロックの前で、すぐにではなく 1 秒ほど待ってから失敗する（上限を 4 秒にして、遅い機械の上乗せを吸収する）。
+    /// （設定しないとき）を 1 秒にすると、5 秒持つロックの前で、すぐにではなく 1 秒ほど待ってから失敗する（上限を 4 秒にして、遅い機械の上乗せを吸収する）
     /// </summary>
     [Theory(
         DisplayName = "[EF Core SQLite busy] 待ち時間を過ぎたら失敗する（コマンドタイムアウト・Default Timeout）"

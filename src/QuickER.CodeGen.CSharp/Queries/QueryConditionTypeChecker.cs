@@ -7,7 +7,7 @@ namespace QuickER.CodeGen.CSharp.Queries;
 /// <summary>
 /// 名前付きクエリ条件（ミニ DSL）の型整合検査。列の生成型 × 演算子 × オペランドの組み合わせが
 /// コンパイル可能な C# 式になるかを、エミッタが出力する形（<see cref="QueryConditionCSharpEmitter"/>）の
-/// 鏡として静的に判定する。
+/// 鏡として静的に判定する
 /// </summary>
 /// <remarks>
 /// <para>

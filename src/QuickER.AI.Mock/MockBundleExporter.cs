@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace QuickER.AI.Mock;
 
 /// <summary>
-/// モックフォルダの内容を、AI を使わず決定的な文字列処理だけで単一 HTML（SPA 風・ハッシュルーター）へ結合する。
+/// モックフォルダの内容を、AI を使わず決定的な文字列処理だけで単一 HTML（SPA 風・ハッシュルーター）へ結合する
 /// </summary>
 /// <remarks>
 /// 各画面の <c>&lt;body&gt;</c> 内容を <c>&lt;section data-screen="…"&gt;</c> として連結し、共有 CSS を

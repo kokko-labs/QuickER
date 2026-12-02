@@ -7,7 +7,7 @@ using QuickER.Provider.MySql;
 namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
-/// MySQL の型表記の閉包（図に書いた表記で同期 → 取り込み直す → 差分 0）を実 DB で確かめる統合テスト。
+/// MySQL の型表記の閉包（図に書いた表記で同期 → 取り込み直す → 差分 0）を実 DB で確かめる統合テスト
 /// </summary>
 /// <remarks>
 /// 型の選択肢と <see cref="MySqlTypeCatalog.TryFormat"/> の全表記について、
@@ -23,7 +23,7 @@ public sealed class MySqlTypeNotationIntegrationTests(MySqlContainerFixture fixt
 
     /// <summary>
     /// 選択肢と TryFormat の全表記で表を作って取り込み直すと、正規化した図の表記と取込の表記が一致し、
-    /// 差分に AlterColumn が残らないことを検証する。
+    /// 差分に AlterColumn が残らないことを検証する
     /// </summary>
     [Fact(DisplayName = "[Integration] MySQL: 選択肢と TryFormat の全表記で同期→再取込→差分 0")]
     public async Task TypeNotation_IsClosedUnderSyncAndImport()

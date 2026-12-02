@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 本物の <c>GENERATED ALWAYS AS IDENTITY</c> 列を持つ実 PostgreSQL へ、生成した EF Core 版 Repository が
-/// 書き込めることを検証する。
+/// 書き込めることを検証する
 /// </summary>
 /// <remarks>
 /// <para>

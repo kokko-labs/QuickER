@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace QuickER.Tests.TestSupport;
 
 /// <summary>
-/// テストで DbContext を構成するときの共通の設定（QuickER.Tests と QuickER.Tests.Integration の両方がこのファイルを使う）。
+/// テストで DbContext を構成するときの共通の設定（QuickER.Tests と QuickER.Tests.Integration の両方がこのファイルを使う）
 /// </summary>
 /// <remarks>
 /// <para>

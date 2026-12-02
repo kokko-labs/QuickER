@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration;
 
 /// <summary>
 /// テストが自分で作る SQLite の実ファイル DB（同期のローカル・サーバー役、実装先の一致の SQLite）の接続を、開くたびに
-/// ジャーナルを軽い設定にする（<c>journal_mode=MEMORY</c>・<c>synchronous=OFF</c>）。
+/// ジャーナルを軽い設定にする（<c>journal_mode=MEMORY</c>・<c>synchronous=OFF</c>）
 /// </summary>
 /// <remarks>
 /// <para>

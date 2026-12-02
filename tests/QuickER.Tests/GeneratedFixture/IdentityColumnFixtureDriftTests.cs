@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedIdentityColumnFixture;
 
 /// <summary>
 /// コミット済みフィクスチャ <c>IdentityColumnFixture.g.cs</c>（＋ <c>IdentityColumnFixture.RemoteServer.g.cs</c>）が、現在のテンプレート・型解決から
-/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト。
+/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// SQL Server 方言 × EF Core の生成物を固定する。守る対象は「非主キーの自動採番列へ <c>[IdentityColumn]</c> を刻むこと」と
@@ -16,7 +16,7 @@ public sealed class IdentityColumnFixtureDriftTests
 {
     /// <summary>
     /// 単一ソースの図・オプション（SQL Server 方言 × EF Core）から再生成した内容が、
-    /// コミット済みフィクスチャと完全一致することを検証する。
+    /// コミット済みフィクスチャと完全一致することを検証する
     /// </summary>
     [Fact(
         DisplayName = "コミット済み自動採番列フィクスチャ（本体＋サーバー）が現在のテンプレートからの再生成と完全一致する（ドリフト検知）"

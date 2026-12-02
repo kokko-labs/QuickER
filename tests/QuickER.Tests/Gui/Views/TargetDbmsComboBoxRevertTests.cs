@@ -13,7 +13,7 @@ namespace QuickER.Tests.Gui.Views;
 
 /// <summary>
 /// ターゲット DBMS 切替の続行確認をキャンセルしたとき、実 ComboBox の表示が
-/// 現在方言へ戻ることを、MainWindow と同じ TwoWay バインディングで検証するテストクラス。
+/// 現在方言へ戻ることを、MainWindow と同じ TwoWay バインディングで検証するテストクラス
 /// </summary>
 /// <remarks>
 /// VM 単体のテスト（PropertyChanged の発行観測）では「WPF のバインディングがその通知を

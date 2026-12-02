@@ -12,7 +12,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 生成ランタイムの <c>SqlExpressionTranslator</c> が、日付部品（<c>x.Col.Year</c> など）への変換を
-/// <b>日付型の列に限る</b>ことを検証する単体テスト。
+/// <b>日付型の列に限る</b>ことを検証する単体テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -31,7 +31,7 @@ public sealed class SqlExpressionTranslatorDatePartTests
         public int Year { get; set; }
     }
 
-    /// <summary>列判定用のプローブ。プロパティ名がそのまま列名として使われる（[Column] 属性なし）。</summary>
+    /// <summary>列判定用のプローブ。プロパティ名がそのまま列名として使われる（[Column] 属性なし）</summary>
     private sealed class Probe
     {
         public DateTime Created { get; set; }

@@ -8,7 +8,7 @@ namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
 /// モックプロジェクトの csproj が参照するパッケージの版が、リポジトリの <c>Directory.Packages.props</c>
-/// （唯一の正本）と食い違わないことを固定するガードテスト。
+/// （唯一の正本）と食い違わないことを固定するガードテスト
 /// </summary>
 /// <remarks>
 /// 版はビルド時に <c>QuickER.AI.Mock.csproj</c> がアセンブリメタデータへ写す。生成物だけが古い版
@@ -59,7 +59,7 @@ public class MockProjectPackageVersionsTests
 
     /// <summary>
     /// 生成する csproj（WPF / Blazor × 方言）の PackageReference がすべて正本の版で書かれ、SQLite では
-    /// SQLite の版をそろえる SQLitePCLRaw のピンを伴い、方言の ADO.NET プロバイダとそのピンのほかを書かないことを検証する。
+    /// SQLite の版をそろえる SQLitePCLRaw のピンを伴い、方言の ADO.NET プロバイダとそのピンのほかを書かないことを検証する
     /// </summary>
     [Theory(
         DisplayName = "生成 csproj の PackageReference は正本の版で書かれ、SQLite はピンを伴う"

@@ -5,7 +5,7 @@ namespace QuickER.AI;
 
 /// <summary>
 /// 内蔵チャットの CLI バックエンド（Codex・Claude Code・Copilot）が子プロセスの作業フォルダに使う一時フォルダ
-/// （<c>%TEMP%\QuickER\{backend}\{GUID}</c>）の作成と削除。
+/// （<c>%TEMP%\QuickER\{backend}\{GUID}</c>）の作成と削除
 /// </summary>
 /// <remarks>
 /// CLI の作業フォルダをアプリの実行フォルダのままにすると、承認なしの実行でその配下を読めてしまう。そこで

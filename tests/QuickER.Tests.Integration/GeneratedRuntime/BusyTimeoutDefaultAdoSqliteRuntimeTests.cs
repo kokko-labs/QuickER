@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// SQLite 方言の生成 <c>SqlConnectionFactory</c> が、開くたびに SQLite の busy timeout を接続文字列の
-/// <c>Default Timeout</c> へ合わせることを、実 SQLite（一時ファイル DB・Docker 不要）で検証する。
+/// <c>Default Timeout</c> へ合わせることを、実 SQLite（一時ファイル DB・Docker 不要）で検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -92,7 +92,7 @@ public sealed class BusyTimeoutDefaultAdoSqliteRuntimeTests : IDisposable
     }
 
     /// <summary>
-    /// 生 SQL の実行器へ渡した <c>INSERT … RETURNING</c> も、別の接続の読み取りが終わるのを待ってから成功する。
+    /// 生 SQL の実行器へ渡した <c>INSERT … RETURNING</c> も、別の接続の読み取りが終わるのを待ってから成功する
     /// </summary>
     /// <remarks>
     /// 自動コミットの確定は最初の行を返した後の step で起きる。ロールバックジャーナルの確定には排他のロックが要るので、

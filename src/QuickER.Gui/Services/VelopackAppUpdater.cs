@@ -4,7 +4,7 @@ using Velopack.Sources;
 namespace QuickER.Services;
 
 /// <summary>
-/// Velopack を用いた <see cref="IAppUpdater"/> の実装。
+/// Velopack を用いた <see cref="IAppUpdater"/> の実装
 /// </summary>
 /// <remarks>
 /// フィード文字列が <c>https://github.com/</c> で始まる場合は <see cref="GithubSource"/> を、

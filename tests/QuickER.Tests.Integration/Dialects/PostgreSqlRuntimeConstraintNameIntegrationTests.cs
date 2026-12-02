@@ -11,7 +11,7 @@ using QuickER.Tests.Integration;
 namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
-/// 同期スクリプトが実行時にカタログから読む制約名（旧主キー名・名前不明の外部キー名）の扱いを、実 PostgreSQL で検証する統合テスト。
+/// 同期スクリプトが実行時にカタログから読む制約名（旧主キー名・名前不明の外部キー名）の扱いを、実 PostgreSQL で検証する統合テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -40,7 +40,7 @@ public sealed class PostgreSqlRuntimeConstraintNameIntegrationTests(
 
     /// <summary>
     /// 名前の分からない外部キーの削除で、<c>"</c> と <c>'</c> を含む外部キー名が外れ、
-    /// 同じ親を参照する別の表の外部キーは残ることを検証する。
+    /// 同じ親を参照する別の表の外部キーは残ることを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] 名前不明の外部キー削除は \" と ' を含む名前を外し他の表は触らない"
@@ -93,7 +93,7 @@ public sealed class PostgreSqlRuntimeConstraintNameIntegrationTests(
 
     /// <summary>
     /// ドット付きの表（別スキーマの表）でも主キーの付け替えが成功し、public の同名の表を取り違えないことを検証する
-    /// （以前は逆引きが public 固定で、ドット付きの表の旧主キーを見つけられずに失敗した）。
+    /// （以前は逆引きが public 固定で、ドット付きの表の旧主キーを見つけられずに失敗した）
     /// </summary>
     /// <remarks>
     /// 取込の範囲は public なので、別スキーマの表の主キーの変更は差分から作れず、手で組んだ項目でしか通らない。逆向き（修飾の無い
@@ -134,7 +134,7 @@ public sealed class PostgreSqlRuntimeConstraintNameIntegrationTests(
     }
 
     /// <summary>
-    /// 名前の分からない外部キーの削除が、ドット付きの表の外部キーだけを外し、public の同名の表の外部キーは残すことを検証する。
+    /// 名前の分からない外部キーの削除が、ドット付きの表の外部キーだけを外し、public の同名の表の外部キーは残すことを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] 名前不明の外部キー削除はドット付きの表の外部キーだけを外し、同名の表は触らない"

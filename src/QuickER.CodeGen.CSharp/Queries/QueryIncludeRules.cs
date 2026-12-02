@@ -3,7 +3,7 @@ using QuickER.Model;
 namespace QuickER.CodeGen.CSharp.Queries;
 
 /// <summary>
-/// 名前付きクエリの Include（一緒に取るナビゲーション）の判定の正本。
+/// 名前付きクエリの Include（一緒に取るナビゲーション）の判定の正本
 /// </summary>
 /// <remarks>
 /// <para>

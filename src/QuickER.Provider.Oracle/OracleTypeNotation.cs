@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace QuickER.Provider.Oracle;
 
 /// <summary>
-/// Oracle の型表記を「その表記で宣言した列を取り込むと返る表記」へ寄せる。
+/// Oracle の型表記を「その表記で宣言した列を取り込むと返る表記」へ寄せる
 /// </summary>
 /// <remarks>
 /// <para>

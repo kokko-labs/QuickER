@@ -21,7 +21,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// リモートサーバーの HTTP 500 応答が、既定では内部例外メッセージを公開せず
-/// （汎用文言＋相関 ID）、<c>exposeErrorDetails: true</c> のときだけ透過することを実 HTTP で検証する。
+/// （汎用文言＋相関 ID）、<c>exposeErrorDetails: true</c> のときだけ透過することを実 HTTP で検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -141,7 +141,7 @@ public sealed class RemoteTransportRemoteAdoSqliteErrorDetailRuntimeTests : IAsy
 
     /// <summary>
     /// 1. 既定（引数なし）では 500 の本文が汎用文言になり内部例外メッセージが漏れない。代わりに相関 ID が返り、
-    /// クライアント例外へ復元される。サーバーログには同じ相関 ID とともに完全な詳細が残り、突き合わせが成立する。
+    /// クライアント例外へ復元される。サーバーログには同じ相関 ID とともに完全な詳細が残り、突き合わせが成立する
     /// </summary>
     [Fact(DisplayName = "[RemoteErrorDetail] 1: 既定では 500 の詳細が非公開になり相関 ID が返る")]
     public async Task Default_HidesServerErrorDetailAndReturnsCorrelationId()
@@ -208,7 +208,7 @@ public sealed class RemoteTransportRemoteAdoSqliteErrorDetailRuntimeTests : IAsy
 
     /// <summary>
     /// 3. 対照: 非公開設定でも 400 の分類文言と 409 の構造化材料（Reason / EntityType / Key）は透過する
-    /// （どちらも自前の文言・再取得リトライの契約であって内部情報ではないため）。
+    /// （どちらも自前の文言・再取得リトライの契約であって内部情報ではないため）
     /// </summary>
     [Fact(DisplayName = "[RemoteErrorDetail] 3: 非公開でも 400 の文言と 409 の内訳は透過する")]
     public async Task HiddenDetails_DoNotAffectBadRequestOrConflict()
@@ -246,7 +246,7 @@ public sealed class RemoteTransportRemoteAdoSqliteErrorDetailRuntimeTests : IAsy
 
     /// <summary>
     /// 4. 旧ボディ互換: 相関 ID を持たない 500 の <c>RemoteError</c> JSON を、クライアントは
-    /// <c>CorrelationId = null</c> へ安全に退化させて復元する（メッセージ・型・ステータスは保たれる）。
+    /// <c>CorrelationId = null</c> へ安全に退化させて復元する（メッセージ・型・ステータスは保たれる）
     /// </summary>
     [Fact(
         DisplayName = "[RemoteErrorDetail] 4: 相関 ID のない旧ボディは null へ退化して復元される"
@@ -289,7 +289,7 @@ public sealed class RemoteTransportRemoteAdoSqliteErrorDetailRuntimeTests : IAsy
 
     /// <summary>
     /// 5. バイナリストリーミングエンドポイント（GET <c>{prefix}/{エンティティ}/{列名}</c>）の 500 も同じスイッチに従う。
-    /// JSON エンドポイントとは別のラッパー（ExecuteDownloadAsync）を通るため、独立に固定する。
+    /// JSON エンドポイントとは別のラッパー（ExecuteDownloadAsync）を通るため、独立に固定する
     /// </summary>
     [Fact(DisplayName = "[RemoteErrorDetail] 5: バイナリエンドポイントの 500 も同じスイッチに従う")]
     public async Task BinaryEndpoint_ServerError_FollowsTheSameSwitch()
@@ -326,7 +326,7 @@ public sealed class RemoteTransportRemoteAdoSqliteErrorDetailRuntimeTests : IAsy
     }
 
     /// <summary>
-    /// 生成サーバーのログ出力（カテゴリ <c>QuickER.RemoteServer</c>）を素朴に文字列化して溜めるテスト用プロバイダ。
+    /// 生成サーバーのログ出力（カテゴリ <c>QuickER.RemoteServer</c>）を素朴に文字列化して溜めるテスト用プロバイダ
     /// </summary>
     /// <remarks>
     /// 相関 ID による「クライアントの報告 → サーバーログ」の突き合わせが実際に成立することを検証するためだけの器で、

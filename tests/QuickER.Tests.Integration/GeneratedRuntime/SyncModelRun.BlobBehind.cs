@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 台帳の控え「遅れている blob」と、遅れている blob の行を主キーの付け替えで動かしたときの blob の期待（判定役の J1）。
+/// 台帳の控え「遅れている blob」と、遅れている blob の行を主キーの付け替えで動かしたときの blob の期待（判定役の J1）
 /// </summary>
 /// <remarks>
 /// <para>

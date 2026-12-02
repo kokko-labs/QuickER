@@ -7,7 +7,7 @@ namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
 /// <see cref="MockPreviewPanel"/> のパネルの状態（初期化を 1 回にまとめること・iframe の遷移で現在ファイルを
-/// 変えないこと）を、初期化の差し替え口で WebView2 の実ランタイムを使わずに検証するテストクラス。
+/// 変えないこと）を、初期化の差し替え口で WebView2 の実ランタイムを使わずに検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 遷移・サブリソースの許可の判定の行は OS との境界のエンジンのパスの入口の表（<c>Platform/OsBoundary/PathEntranceRows*.cs</c>）へ移した。
@@ -21,7 +21,7 @@ public class MockPreviewPanelTests
 
     /// <summary>
     /// 初期化を完了させない差し替えでパネルを作り、許可フォルダを設定した状態にする
-    /// （<see cref="MockPreviewPanel.Navigate"/> は初期化前なら保留して初期化を始めるだけ）。
+    /// （<see cref="MockPreviewPanel.Navigate"/> は初期化前なら保留して初期化を始めるだけ）
     /// </summary>
     private static (MockPreviewPanel Panel, Func<int> InitializeCount) CreatePendingPanel(Uri first)
     {

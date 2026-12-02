@@ -7,7 +7,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// グラフ取得糖衣のランタイムスイートを<b>EF Core Sqlite 版</b>で実行する派生。
+/// グラフ取得糖衣のランタイムスイートを<b>EF Core Sqlite 版</b>で実行する派生
 /// </summary>
 /// <remarks>
 /// EF Core 実装は同じ <c>IncludeNode</c> ツリーを EF Core の <c>Include</c>/<c>ThenInclude</c> 呼び出しへ
@@ -38,7 +38,7 @@ public sealed class IncludeGraphEfCoreSqliteRuntimeTests : IncludeGraphSqliteFil
         Provider().GetRequiredService<IOrderLineRepository>();
 
     /// <summary>
-    /// 13. 直前のナビゲーションの逆向きを辿る Include（<c>Include(c =&gt; c.Orders).ThenInclude(o =&gt; o.Customer)</c>）は、EF Core 版が循環として断る。
+    /// 13. 直前のナビゲーションの逆向きを辿る Include（<c>Include(c =&gt; c.Orders).ThenInclude(o =&gt; o.Customer)</c>）は、EF Core 版が循環として断る
     /// </summary>
     /// <remarks>
     /// <para>

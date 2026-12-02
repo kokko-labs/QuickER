@@ -9,7 +9,7 @@ namespace QuickER.Tests.GeneratedRemoteContractFixture;
 
 /// <summary>
 /// 生成コードのメッセージ・表示名カスタマイズ機構（一括＝static Func 差し替え／個別＝差し替えた Func の中で
-/// プロパティ名・表示名を見て分岐）を固定フィクスチャ上で検証する。
+/// プロパティ名・表示名を見て分岐）を固定フィクスチャ上で検証する
 /// </summary>
 /// <remarks>
 /// <para>

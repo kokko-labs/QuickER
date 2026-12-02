@@ -4,7 +4,7 @@ using QuickER.Provider;
 namespace QuickER.Tests.Provider;
 
 /// <summary>
-/// テーブル再構築で失われる属性の検出（<see cref="TableRebuildAttributeDetector"/>）を検証する。
+/// テーブル再構築で失われる属性の検出（<see cref="TableRebuildAttributeDetector"/>）を検証する
 /// </summary>
 /// <remarks>
 /// 意味モデルが持たない属性（列の属性・制約の句・テーブルオプション）は再構築で消える。
@@ -186,7 +186,7 @@ public class TableRebuildAttributeDetectorTests
 
     /// <summary>
     /// <c>NOT DEFERRABLE INITIALLY DEFERRED</c>（遅延しない）と、外部キーの参照アクション <c>SET DEFAULT</c>
-    /// （意味モデルが運ぶので失われない）は数えないことを検証する。
+    /// （意味モデルが運ぶので失われない）は数えないことを検証する
     /// </summary>
     [Fact(DisplayName = "NOT DEFERRABLE INITIALLY DEFERRED と ON DELETE SET DEFAULT は検出しない")]
     public void DoesNotDetect_NotDeferrableAndSetDefaultAction()
@@ -203,7 +203,7 @@ public class TableRebuildAttributeDetectorTests
 
     /// <summary>
     /// 文字列リテラル・コメントを取り除いた跡で隣の語がつながらず、その後ろの属性も検出することを検証する
-    /// （<c>DEFAULT'a'COLLATE</c> が 1 語に見えて COLLATE を漏らしていた）。
+    /// （<c>DEFAULT'a'COLLATE</c> が 1 語に見えて COLLATE を漏らしていた）
     /// </summary>
     [Fact(DisplayName = "取り除いたリテラル・コメントの跡で隣の語がつながらない")]
     public void Detects_KeywordsAdjacentToRemovedLiterals()
@@ -227,7 +227,7 @@ public class TableRebuildAttributeDetectorTests
     }
 
     /// <summary>
-    /// テーブルオプションの語は括弧の後ろでだけ数え、括弧の中の列名・括弧の後ろのコメントは数えない。
+    /// テーブルオプションの語は括弧の後ろでだけ数え、括弧の中の列名・括弧の後ろのコメントは数えない
     /// </summary>
     [Fact(DisplayName = "括弧の中の列名や括弧の後ろのコメントはテーブルオプションとして検出しない")]
     public void DoesNotDetect_TableOptionWordsOutsideOptions()

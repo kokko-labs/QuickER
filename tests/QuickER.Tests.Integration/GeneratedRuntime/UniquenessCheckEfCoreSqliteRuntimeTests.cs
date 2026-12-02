@@ -8,7 +8,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 重複事前チェックのランタイムスイートを<b>EF Core Sqlite 版</b>で実行する派生。
 /// QuickER 版（<see cref="UniquenessCheckAdoSqliteRuntimeTests"/>）と同一のアサーション集合を緑にすることで、
-/// 共有本体（式木クエリ 1 本）が両バックエンドで同じ意味論に翻訳されることを証明する。
+/// 共有本体（式木クエリ 1 本）が両バックエンドで同じ意味論に翻訳されることを証明する
 /// </summary>
 [RuntimeCell(RuntimeFeatures.UniquenessCheck, RuntimeTarget.EfCoreSqlite)]
 public sealed class UniquenessCheckEfCoreSqliteRuntimeTests

@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedBackendParitySqlServerFixture;
 
 /// <summary>
 /// コミット済みの値の往復のフィクスチャ <c>BackendParitySqlServerFixture.g.cs</c> が、現在のテンプレート・型解決から
-/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト。
+/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// 検証・再生成の実処理は <see cref="FixtureDriftHarness"/> に集約している。
@@ -14,7 +14,7 @@ namespace QuickER.Tests.GeneratedBackendParitySqlServerFixture;
 public sealed class BackendParitySqlServerFixtureDriftTests
 {
     /// <summary>
-    /// 単一ソースの図・オプションから再生成した内容が、コミット済みフィクスチャと完全一致することを検証する。
+    /// 単一ソースの図・オプションから再生成した内容が、コミット済みフィクスチャと完全一致することを検証する
     /// </summary>
     [Fact(
         DisplayName = "コミット済み値の往復の SQL Server フィクスチャが現在のテンプレートからの再生成と完全一致する（ドリフト検知）"

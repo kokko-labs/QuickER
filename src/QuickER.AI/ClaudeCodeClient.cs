@@ -27,12 +27,12 @@ public sealed record ClaudeCodeLaunchOptions(
 )
 {
     /// <summary>
-    /// <c>--permission-mode</c> に渡す値（例 <c>acceptEdits</c>）。空なら渡さない（既定＝プロンプト都度確認相当）。
+    /// <c>--permission-mode</c> に渡す値（例 <c>acceptEdits</c>）。空なら渡さない（既定＝プロンプト都度確認相当）
     /// </summary>
     public string PermissionMode { get; init; } = string.Empty;
 
     /// <summary>
-    /// <see cref="AllowedTool"/>（MCP 系）に追加して許可するツール名の一覧（例 <c>Edit</c> / <c>Write</c> / <c>Bash</c>）。
+    /// <see cref="AllowedTool"/>（MCP 系）に追加して許可するツール名の一覧（例 <c>Edit</c> / <c>Write</c> / <c>Bash</c>）
     /// </summary>
     /// <remarks>空（既定）ならチャット用途のまま。指定時は MCP ツールと合わせて <c>--allowed-tools</c> へ列挙する。</remarks>
     public IReadOnlyList<string> AdditionalAllowedTools { get; init; } = [];
@@ -113,7 +113,7 @@ public interface IClaudeCodeClient : IAsyncDisposable
 /// 実際の <c>claude</c> プロセスをヘッドレス（<c>-p --output-format stream-json</c>）で起動し、
 /// stream-json イベントを解析する本番クライアント。プロンプトは stdin（text）で渡し、
 /// <c>--resume</c> で会話を継続する。継承した ANTHROPIC_*/CLAUDE_CODE_* 環境変数は除去し、
-/// ユーザーの claude 設定/認証をそのまま使わせる。
+/// ユーザーの claude 設定/認証をそのまま使わせる
 /// </summary>
 public sealed class ClaudeCodeProcessClient : IClaudeCodeClient
 {
@@ -444,7 +444,7 @@ public sealed class ClaudeCodeProcessClient : IClaudeCodeClient
     /// <summary>
     /// claude プロセス起動用の <see cref="ProcessStartInfo"/> を生成する。
     /// 入出力を BOM なし UTF-8 に固定（コンソール無し環境での文字化け対策）し、
-    /// ユーザーの claude 設定/認証をそのまま使わせるため注入された Anthropic 系 env を除去する。
+    /// ユーザーの claude 設定/認証をそのまま使わせるため注入された Anthropic 系 env を除去する
     /// </summary>
     private static ProcessStartInfo CreateStartInfo(string executable, string workingDirectory)
     {
@@ -477,7 +477,7 @@ public sealed class ClaudeCodeProcessClient : IClaudeCodeClient
         Path.Combine(AppDataPaths.TempRoot, "claude-code");
 
     /// <summary>
-    /// システムプロンプトを一時ファイルへ書き出し、<c>--append-system-prompt-file</c> の引数として積む。
+    /// システムプロンプトを一時ファイルへ書き出し、<c>--append-system-prompt-file</c> の引数として積む
     /// </summary>
     /// <remarks>
     /// <para>
@@ -540,7 +540,7 @@ public sealed class ClaudeCodeProcessClient : IClaudeCodeClient
 
     /// <summary>
     /// claude の実体が <c>.cmd</c> / <c>.bat</c> シム（npm 導入）のとき、起動情報を
-    /// <c>cmd.exe</c> 経由へ包み直す。<c>.exe</c> なら何もしない。
+    /// <c>cmd.exe</c> 経由へ包み直す。<c>.exe</c> なら何もしない
     /// </summary>
     /// <remarks>
     /// 引数を積み終えた後に呼ぶこと（<see cref="ProcessStartInfo.ArgumentList"/> の全トークンを
@@ -624,7 +624,7 @@ public sealed class ClaudeCodeProcessClient : IClaudeCodeClient
     }
 
     /// <summary>
-    /// stdout の解析結果・プロセスの終了コード・stderr の直近行から、ターンの最終結果を決定する。
+    /// stdout の解析結果・プロセスの終了コード・stderr の直近行から、ターンの最終結果を決定する
     /// </summary>
     /// <remarks>
     /// result イベントを受信していればその判定を正本とし、成功かつ終了コード 0 のときだけ成功を返す。
@@ -691,7 +691,7 @@ public sealed class ClaudeCodeProcessClient : IClaudeCodeClient
 
     /// <summary>
     /// stream_event の content_block_delta（text_delta）から差分テキストを取り出して逐次通知する。
-    /// 集約版の assistant イベントは無視する（二重出力になるため）。thinking_delta も対象外。
+    /// 集約版の assistant イベントは無視する（二重出力になるため）。thinking_delta も対象外
     /// </summary>
     private static void EmitPartialText(JsonElement root, Action<string> onAssistantText)
     {
@@ -730,7 +730,7 @@ public sealed class ClaudeCodeProcessClient : IClaudeCodeClient
     }
 
     /// <summary>
-    /// 失敗メッセージが「ターミナルで <c>/login</c> し直す必要がある」種類の認証エラーかを判定する。
+    /// 失敗メッセージが「ターミナルで <c>/login</c> し直す必要がある」種類の認証エラーかを判定する
     /// </summary>
     /// <remarks>
     /// 判定材料は claude CLI が実際に出す認証エラー文言で、次の 4 系統を <see cref="LoginRequiredMarkers"/>

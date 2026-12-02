@@ -5,7 +5,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// <see cref="OpenAiChatConnection"/> の解決規則（エンドポイント既定・API キーのダミー代替）を
-/// 検証するテストクラス。ローカル LLM はキーが任意なので、未入力／入力ありの両方を固定する。
+/// 検証するテストクラス。ローカル LLM はキーが任意なので、未入力／入力ありの両方を固定する
 /// </summary>
 public class OpenAiChatConnectionTests
 {

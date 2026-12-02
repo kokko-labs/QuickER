@@ -5,7 +5,7 @@ using QuickER.AI;
 namespace QuickER.AI.UI;
 
 /// <summary>
-/// 接続方式タブの選択（TwoWay 束縛の相手）と、接続方式の確定（<see cref="ChatConnectionSettingsViewModel.SelectedBackend"/>）を仲介する共通 VM 部品。
+/// 接続方式タブの選択（TwoWay 束縛の相手）と、接続方式の確定（<see cref="ChatConnectionSettingsViewModel.SelectedBackend"/>）を仲介する共通 VM 部品
 /// </summary>
 /// <remarks>
 /// <para>

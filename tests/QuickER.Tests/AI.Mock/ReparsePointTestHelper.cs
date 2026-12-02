@@ -7,7 +7,7 @@ namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
 /// モックプロジェクトの最終ビルド前処理（変更検知・obj / bin の削除）のテストで使う、reparse point と
-/// ハンドルの共有ヘルパー。
+/// ハンドルの共有ヘルパー
 /// </summary>
 /// <remarks>
 /// <para>
@@ -72,7 +72,7 @@ internal static class ReparsePointTestHelper
     );
 
     /// <summary>
-    /// フォルダを「リンクでない reparse フォルダ」にする（中身はそのまま読み書きできる・空でなくてよい）。
+    /// フォルダを「リンクでない reparse フォルダ」にする（中身はそのまま読み書きできる・空でなくてよい）
     /// </summary>
     internal static void MakeReadableNonLinkReparseDirectory(string directory)
     {
@@ -93,7 +93,7 @@ internal static class ReparsePointTestHelper
 
     /// <summary>
     /// 削除の共有を許さずにファイルまたはフォルダを開く（破棄するまで削除が失敗する）。
-    /// フォルダのリンクはリンク自体を開く（リンク先を辿らない）。
+    /// フォルダのリンクはリンク自体を開く（リンク先を辿らない）
     /// </summary>
     internal static SafeFileHandle OpenWithoutDeleteSharing(string path)
     {
@@ -115,7 +115,7 @@ internal static class ReparsePointTestHelper
     }
 
     /// <summary>
-    /// ジャンクション（ディレクトリの reparse point）を作る。
+    /// ジャンクション（ディレクトリの reparse point）を作る
     /// </summary>
     /// <remarks>
     /// ジャンクションの作成に公開 API は無く、シンボリックリンクは特権（開発者モード）を要するため、
@@ -146,7 +146,7 @@ internal static class ReparsePointTestHelper
 
     /// <summary>
     /// テスト用の一時フォルダを消す。このヘルパーが付けた reparse point を外し、リンクはリンクだけを外し、
-    /// 読み取り専用の属性を外してから削除する（リンク先の中身には触れない）。
+    /// 読み取り専用の属性を外してから削除する（リンク先の中身には触れない）
     /// </summary>
     internal static void DeleteTree(string root)
     {

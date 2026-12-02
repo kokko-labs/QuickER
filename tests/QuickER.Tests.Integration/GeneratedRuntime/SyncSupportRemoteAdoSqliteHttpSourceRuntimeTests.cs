@@ -12,7 +12,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 同期の差分ソースの <b>HTTP</b> の往復を確かめる（サーバー役を in-process Kestrel の向こうへ置く）。
+/// 同期の差分ソースの <b>HTTP</b> の往復を確かめる（サーバー役を in-process Kestrel の向こうへ置く）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -113,7 +113,7 @@ public sealed class SyncSupportRemoteAdoSqliteHttpSourceRuntimeTests : IAsyncLif
     }
 
     /// <summary>
-    /// アンカー（<c>byte[]</c>）が JSON の Base64 を往復し、サーバー側で版の比較に使われる。
+    /// アンカー（<c>byte[]</c>）が JSON の Base64 を往復し、サーバー側で版の比較に使われる
     /// </summary>
     /// <remarks>
     /// 版はバイト列なので、転送で 1 バイトでも崩れれば「アンカーより新しい行」の判定が静かにずれる。
@@ -180,7 +180,7 @@ public sealed class SyncSupportRemoteAdoSqliteHttpSourceRuntimeTests : IAsyncLif
     }
 
     /// <summary>
-    /// 0 以下のバッチサイズはサーバーが 400 として拒否し、クライアントは既存の分類で例外化する。
+    /// 0 以下のバッチサイズはサーバーが 400 として拒否し、クライアントは既存の分類で例外化する
     /// </summary>
     /// <remarks>
     /// 生成クライアント経由の同期では <c>SyncTable</c> が先に弾くため到達しないが、値は wire から来るので
@@ -197,7 +197,7 @@ public sealed class SyncSupportRemoteAdoSqliteHttpSourceRuntimeTests : IAsyncLif
     }
 
     /// <summary>
-    /// サーバーが居なければ、同期はリモート面のどの操作とも同じ形（<see cref="HttpRequestException"/>）で失敗する。
+    /// サーバーが居なければ、同期はリモート面のどの操作とも同じ形（<see cref="HttpRequestException"/>）で失敗する
     /// </summary>
     /// <remarks>
     /// 接続そのものが張れない失敗は応答を持たないため <see cref="RemoteError"/> による分類の対象外で、

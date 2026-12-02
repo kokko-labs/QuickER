@@ -16,7 +16,7 @@ namespace QuickER.Tests.AI.UI;
 /// <summary>
 /// Codex プロバイダー ComboBox（リスト選択のみ）が、実 XAML の ItemTemplate＋
 /// <see cref="CodexProviderDisplayNameConverter"/> を通じて内部値 "openai" を "OpenAI" と表示し、
-/// config.toml 由来のプロバイダー ID をそのまま表示することを検証する。
+/// config.toml 由来のプロバイダー ID をそのまま表示することを検証する
 /// </summary>
 /// <remarks>
 /// テンプレート内の StaticResource／Converter 束縛はサイレントに失敗しうるため、

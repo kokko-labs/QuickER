@@ -1178,7 +1178,7 @@ public static class DslFuzz
     /// <summary>
     /// 列の値への文字列一致。照合順序の実装先（SQL Server）の Unicode でない列（<c>char</c>・<c>varchar</c>）は、列の値の末尾の空白を
     /// 数えない（docs の「大文字小文字・空白・日付部品」の表の SQL Server の行）ので、末尾の空白を 0 個から全部まで外したどの値かが
-    /// 一致すれば一致とする。パターンの空白は数える（<c>'a '</c> で始まる値は <c>'a  '</c> に一致する）。
+    /// 一致すれば一致とする。パターンの空白は数える（<c>'a '</c> で始まる値は <c>'a  '</c> に一致する）
     /// </summary>
     private static bool? MatchValue(
         string value,

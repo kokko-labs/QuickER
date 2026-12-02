@@ -212,7 +212,7 @@ public enum ParityBlobSource
 
 /// <summary>
 /// 注文の除外 blob をリモート面の Stream アクセサで書く（EF Core は NotSupported＝docs に書いてある違い）。<see cref="WriteBlobOp"/> と
-/// 違い、Stream の種類と長さを選べ、書いた後に渡した Stream が開いたままか（所有権は呼び出し側）を戻り値に出す。
+/// 違い、Stream の種類と長さを選べ、書いた後に渡した Stream が開いたままか（所有権は呼び出し側）を戻り値に出す
 /// </summary>
 /// <param name="OrderId">注文 ID</param>
 /// <param name="Column">列（payload / thumb）</param>

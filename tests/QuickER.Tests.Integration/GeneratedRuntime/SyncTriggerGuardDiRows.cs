@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 同期のトリガーの確認の表（<see cref="SyncTriggerGuardRows"/>）の DI の配線の行（Id は <c>di-</c> で始まる）：生成された
 /// <c>AddGeneratedSyncEngine</c> が、ローカルの接続ファクトリの登録を開くたびの確認つきの包みへ差し替え、新しいエンジン
-/// （<c>SyncEngine</c>）を組むことを、SyncFixture の SQLite の端末で確かめる。
+/// （<c>SyncEngine</c>）を組むことを、SyncFixture の SQLite の端末で確かめる
 /// </summary>
 /// <remarks>
 /// <para>

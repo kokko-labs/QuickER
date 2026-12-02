@@ -119,7 +119,7 @@ public class RemoteServiceGenerationTests
 
     /// <summary>
     /// 重複事前チェックのエンドポイントが固定エンジンの汎用マッピング側で張られ、per-entity には
-    /// ハンドラもリクエストレコードも残らないことを検証する。
+    /// ハンドラもリクエストレコードも残らないことを検証する
     /// </summary>
     /// <remarks>
     /// 契約がランタイム共通面（<c>IRemoteRepository</c>）へ上がった以上、ハンドラは型引数だけで立つ。
@@ -165,7 +165,7 @@ public class RemoteServiceGenerationTests
 
     /// <summary>
     /// HTTP クライアントの DI 登録が非 keyed・keyed の 2 系統（それぞれ baseAddress 版と HttpClient ファクトリ版）で
-    /// 出力されることを検証する。
+    /// 出力されることを検証する
     /// </summary>
     /// <remarks>
     /// keyed 版はハイブリッド構成（キー "server"＝HTTP・キー "local"＝方言エンジン）の必須部品で、方言側の

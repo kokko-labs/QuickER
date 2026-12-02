@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.Provider;
 
 /// <summary>
-/// 「DB 型解決（プロバイダ） → C# コード生成（Generator）」という結合点を 1 箇所に集約するファサード。
+/// 「DB 型解決（プロバイダ） → C# コード生成（Generator）」という結合点を 1 箇所に集約するファサード
 /// </summary>
 /// <remarks>
 /// アプリ・CLI の双方がここを経由することで、型解決と生成の手順がドリフトしない。
@@ -48,13 +48,13 @@ public static class DiagramCodeGenerator
 
     /// <summary>
     /// 図の方言（主辞書）と、Repository 実効方言ごとの型マッパ（レジストリ）で型を解決し、
-    /// ER 図からマルチターゲット C# コードを生成する。
+    /// ER 図からマルチターゲット C# コードを生成する
     /// </summary>
     /// <param name="primaryTypeMapper">図の方言の型マッパ。共有バケット（Entity / EditModel / Mapper / VO）の主辞書を作る</param>
     /// <param name="primaryTypeCatalog">図の方言の型カタログ。列の DB 型を正規型へ解析し、DB 定義メタ属性の中立トークンを主辞書へ付加するのに使う</param>
     /// <param name="dialectTypeMappers">
     /// 方言名（プロバイダ名。例 <c>"sqlserver"</c> / <c>"sqlite"</c>）→ その方言の型マッパ。
-    /// <see cref="CodeGenerationOptions.ResolveRepositoryDialects"/> の各方言実装バケットの型解決に使う。
+    /// <see cref="CodeGenerationOptions.ResolveRepositoryDialects"/> の各方言実装バケットの型解決に使う
     /// </param>
     /// <param name="diagram">生成元の ER 図定義</param>
     /// <param name="options">生成対象や属性付与を制御するオプション</param>

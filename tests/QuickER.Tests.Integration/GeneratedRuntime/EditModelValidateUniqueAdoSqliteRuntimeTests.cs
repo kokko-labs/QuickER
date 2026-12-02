@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// EditModel の照合糖衣（<c>ValidateUniqueAsync</c>）を、QuickER 版 Repository（SQLite・一時ファイル DB・Docker 不要＝CI 常時実行）で
-/// 検証する派生。
+/// 検証する派生
 /// </summary>
 /// <remarks>
 /// 「EditModel の確定値から Entity を組む → Repository の <c>CheckUniquenessAsync</c> → 違反の構成列を

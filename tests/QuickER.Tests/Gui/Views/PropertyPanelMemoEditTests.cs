@@ -10,7 +10,7 @@ using static QuickER.Tests.TestSupport.WpfApplicationTestSupport;
 namespace QuickER.Tests.Gui.Views;
 
 /// <summary>
-/// プロパティパネルのメモ欄（複数行の入力欄）が、他の入力欄と同じ確定の仕方をすることを検証するテストクラス。
+/// プロパティパネルのメモ欄（複数行の入力欄）が、他の入力欄と同じ確定の仕方をすることを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -128,7 +128,7 @@ public class PropertyPanelMemoEditTests
     }
 
     /// <summary>
-    /// パネルを畳んだときに、メモ欄の入力途中の値もモデルへ確定することを検証する。
+    /// パネルを畳んだときに、メモ欄の入力途中の値もモデルへ確定することを検証する
     /// </summary>
     /// <remarks>
     /// 確定を <c>LostFocus</c> にした以上、畳む操作で論理フォーカスを外へ出す配線

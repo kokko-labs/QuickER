@@ -24,7 +24,7 @@ internal sealed record SyncEngineFixedCase(
 /// <summary>
 /// 新しいエンジンの決まった形の行の表（影響の地図の名前 <c>table:SyncEngineFixed</c>）。同期のモデルの決定的なシナリオでは
 /// 書けない、新しいエンジン（<c>SyncEngine</c>）だけで確かめる形を置く：実行の入口（同じ DB の実行の直列化・保存フックの
-/// 中の同期・空にした表・引数）と、行の状態の表の印が決める blob の運び方（主キーを変えた行・一意な値の回転）。
+/// 中の同期・空にした表・引数）と、行の状態の表の印が決める blob の運び方（主キーを変えた行・一意な値の回転）
 /// </summary>
 /// <remarks>
 /// 端末とサーバー役は <see cref="SyncEngineFixedHarness"/>（同期のモデルの図）。同期のモデルの図に無い形（NULL 許容の計算列・

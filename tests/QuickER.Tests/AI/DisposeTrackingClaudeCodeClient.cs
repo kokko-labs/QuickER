@@ -4,7 +4,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// 破棄の回数だけを記録する最小の <see cref="IClaudeCodeClient"/> フェイク。
-/// アプリ終了時にエンジンの破棄が届くこと（＝常駐プロセスの停止経路）の検証に使う。
+/// アプリ終了時にエンジンの破棄が届くこと（＝常駐プロセスの停止経路）の検証に使う
 /// </summary>
 /// <remarks>
 /// ターンの流れを検証するフェイク（<c>ClaudeCodeChatEngineTests</c> のもの）とは目的が異なるため分けている。

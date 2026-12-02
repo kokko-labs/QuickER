@@ -16,7 +16,7 @@ namespace QuickER.Tests.Provider;
 /// <summary>
 /// 複合外部キー（<see cref="Relationship.ColumnPairs"/> が 2 組以上）が、DDL 生成・スキーマ署名・同期スクリプトのどこでも
 /// 構成列を失わずに扱われることを検証する（差分計算と同期計画は、同期計画の期待の行 <c>diff-composite-fk-*</c>・
-/// <c>plan-composite-fk-*</c>＝SyncPlanExpectationRows.CompositeForeignKeys が見る）。
+/// <c>plan-composite-fk-*</c>＝SyncPlanExpectationRows.CompositeForeignKeys が見る）
 /// </summary>
 /// <remarks>
 /// 列ペアが外部キー定義の唯一の正本で、推測フォールバック（親の主キー先頭列・命名規約による子列）は無い。

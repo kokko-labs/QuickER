@@ -7,7 +7,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// グラフ取得糖衣のランタイムスイートを<b>インメモリ Repository</b>（<see cref="InMemoryDataStore"/> 共有）で
-/// 実行する派生。実 DB を使わないため Docker 不要＝CI 常時実行。
+/// 実行する派生。実 DB を使わないため Docker 不要＝CI 常時実行
 /// </summary>
 /// <remarks>
 /// インメモリ実行器は SQL を持たず、ストアの行を外部キーで突き合わせてナビゲーションを組み立てる

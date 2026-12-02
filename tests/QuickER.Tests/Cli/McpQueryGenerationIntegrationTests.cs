@@ -11,7 +11,7 @@ namespace QuickER.Tests.Cli;
 /// <summary>
 /// MCP のクエリ定義ツール（<see cref="DocumentErDiagramToolHost"/> の <c>set_query</c>）で定義した名前付きクエリが、
 /// CLI のコード生成ツール（<see cref="CodeGenToolSet"/> の <c>generate_csharp</c>）で Repository のクエリメソッドとして
-/// 生成されることを end-to-end で検証する。
+/// 生成されることを end-to-end で検証する
 /// </summary>
 public sealed class McpQueryGenerationIntegrationTests : IDisposable
 {

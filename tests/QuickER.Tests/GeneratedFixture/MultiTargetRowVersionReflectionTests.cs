@@ -7,7 +7,7 @@ namespace QuickER.Tests.GeneratedMultiTargetRowVersionFixture;
 
 /// <summary>
 /// マルチターゲット × rowversion の不変条件を、生成テキストの断片一致ではなく
-/// <b>コンパイル済みフィクスチャ型のリフレクション</b>で表明するテストクラス。
+/// <b>コンパイル済みフィクスチャ型のリフレクション</b>で表明するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -38,7 +38,7 @@ public class MultiTargetRowVersionReflectionTests
 
     /// <summary>
     /// SQL Server エンジンのメタデータが rowversion 列を INSERT / UPDATE 対象から外していることを、
-    /// 実際に構築した <c>EntitySaveMetadata</c> から読み取って検証する。
+    /// 実際に構築した <c>EntitySaveMetadata</c> から読み取って検証する
     /// </summary>
     [Fact(
         DisplayName = "SQL Server 実装の EntitySaveMetadata は rowversion 列を書き込み対象から除外する"
@@ -71,7 +71,7 @@ public class MultiTargetRowVersionReflectionTests
     }
 
     /// <summary>
-    /// SQLite エンジンのメタデータが、同じ列を通常列として INSERT / UPDATE 対象に含めていることを検証する。
+    /// SQLite エンジンのメタデータが、同じ列を通常列として INSERT / UPDATE 対象に含めていることを検証する
     /// </summary>
     /// <remarks>
     /// ここが「方言ゲート」の反対側のアーム。SQLite は採番しないため、書けなければサーバー版のミラーを
@@ -98,7 +98,7 @@ public class MultiTargetRowVersionReflectionTests
     }
 
     /// <summary>
-    /// 同じ列・同じ Entity に対して、2 つのエンジンの書き込み対象が実際に食い違う（非対称が生きている）ことを検証する。
+    /// 同じ列・同じ Entity に対して、2 つのエンジンの書き込み対象が実際に食い違う（非対称が生きている）ことを検証する
     /// </summary>
     /// <remarks>
     /// 片側だけを見るテストは、両方が同じ側へ倒れた退行（例: 除外が全方言へ効く／どの方言でも効かない）を見逃す。
@@ -126,7 +126,7 @@ public class MultiTargetRowVersionReflectionTests
     }
 
     /// <summary>
-    /// rowversion プロパティに <c>[StoreGeneratedColumn]</c> が付き、<c>[DbColumnMeta]</c> が付かないことを属性水準で検証する。
+    /// rowversion プロパティに <c>[StoreGeneratedColumn]</c> が付き、<c>[DbColumnMeta]</c> が付かないことを属性水準で検証する
     /// </summary>
     /// <remarks>
     /// <c>[DbColumnMeta]</c>（方言中立の型トークン）は「DB が採番する」を運べない。刻むと C# リバースが

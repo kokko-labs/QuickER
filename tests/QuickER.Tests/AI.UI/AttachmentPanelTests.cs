@@ -14,7 +14,7 @@ namespace QuickER.Tests.AI.UI;
 /// チップの × 削除ボタンは ItemsControl のテンプレート内から ElementName 経由で
 /// <c>AttachmentList.RemoveCommand</c> へ束縛するため、VM テストでは配線切れを検出できない
 /// （実際に「DataContext.RemoveCommand」への誤束縛で × が無反応になる不具合が出た）。
-/// ここではビジュアルツリーを実体化して、× ボタンのコマンド解決と削除動作を検証する。
+/// ここではビジュアルツリーを実体化して、× ボタンのコマンド解決と削除動作を検証する
 /// </summary>
 public class AttachmentPanelTests
 {

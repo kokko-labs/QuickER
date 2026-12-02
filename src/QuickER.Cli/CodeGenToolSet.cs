@@ -15,7 +15,7 @@ namespace QuickER.Cli;
 
 /// <summary>
 /// ファイルベースのコード生成ツール群（<c>generate_csharp</c> / <c>generate_ddl</c>）を
-/// <see cref="McpToolSet"/> として組み立てるファクトリ。
+/// <see cref="McpToolSet"/> として組み立てるファクトリ
 /// </summary>
 /// <remarks>
 /// <see cref="GenerationExecutor"/> / <see cref="GenerationConfigLoader"/> は合成ルート（CLI）在住のため、
@@ -97,7 +97,7 @@ public static class CodeGenToolSet
         };
 
     /// <summary>
-    /// コード生成設定 JSON（quicker.json）の全キーを機械可読 JSON で返す <c>get_generation_config_schema</c> ツールの定義（英語）。
+    /// コード生成設定 JSON（quicker.json）の全キーを機械可読 JSON で返す <c>get_generation_config_schema</c> ツールの定義（英語）
     /// </summary>
     /// <remarks>
     /// docs にアクセスできない外部エージェントが config を自己発見的に書けるようにするための情報系ツール。
@@ -402,7 +402,7 @@ public static class CodeGenToolSet
 
     /// <summary>
     /// provider 引数を解決する。省略時は図の <see cref="ErDiagram.TargetDbms"/>（空なら sqlserver）を用いる。
-    /// 未対応名は登録済みプロバイダを列挙したエラーを返す。
+    /// 未対応名は登録済みプロバイダを列挙したエラーを返す
     /// </summary>
     private static (IDatabaseProvider? Provider, string? Error) ResolveProviderArg(
         JsonElement args,
@@ -426,7 +426,7 @@ public static class CodeGenToolSet
 
     /// <summary>
     /// 図ファイルを読み込む（読み取り系）。不在・非 DiagramDocument はエラー。新フォーマットは拒否せず
-    /// 読み込んで続行し、警告は結果テキストへ付す（<see cref="AppendNewerFormatWarning"/>）。
+    /// 読み込んで続行し、警告は結果テキストへ付す（<see cref="AppendNewerFormatWarning"/>）
     /// </summary>
     /// <remarks>
     /// 読み込み（不在の案内・形式の検証・失敗の文言）は ER 図操作ツールと共有の <see cref="DiagramFileReader.Read"/>（英語正本）。

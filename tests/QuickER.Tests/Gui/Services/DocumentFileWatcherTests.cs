@@ -8,7 +8,7 @@ using QuickER.Services;
 namespace QuickER.Tests.Gui.Services;
 
 /// <summary>
-/// 外部変更監視サービス <see cref="DocumentFileWatcher"/> の挙動を検証するテストクラス。
+/// 外部変更監視サービス <see cref="DocumentFileWatcher"/> の挙動を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 実 <see cref="FileSystemWatcher"/> と一時ファイルを使う。タイミング依存はポーリング＋タイムアウトで
@@ -526,7 +526,7 @@ public sealed class DocumentFileWatcherTests : IDisposable
 
     /// <summary>
     /// 内部の <see cref="FileSystemWatcher"/> へ Error イベントを発生させる
-    /// （内部バッファ溢れ等で OS 側の監視が落ちたときの実挙動の代役）。
+    /// （内部バッファ溢れ等で OS 側の監視が落ちたときの実挙動の代役）
     /// </summary>
     /// <remarks>
     /// <see cref="FileSystemWatcher"/> は Error を外部から発生させる公開 API を持たないため、

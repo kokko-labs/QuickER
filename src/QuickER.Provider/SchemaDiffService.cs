@@ -41,7 +41,7 @@ public class SchemaDiffService
     /// 外部キーの参照アクションは <see cref="SyncDialectCapabilities.EffectiveOnDelete"/> /
     /// <see cref="SyncDialectCapabilities.EffectiveOnUpdate"/>（方言の実効値）で比べる。
     /// 説明は方言が保存する形（<see cref="SyncDialectCapabilities.IdentifierLengthLimit"/> の
-    /// <see cref="QuickER.Dialects.IdentifierLengthLimit.StoredText"/>＝MySQL では BMP の外の文字を <c>?</c> にした形）で比べる。
+    /// <see cref="QuickER.Dialects.IdentifierLengthLimit.StoredText"/>＝MySQL では BMP の外の文字を <c>?</c> にした形）で比べる
     /// </param>
     public SchemaDiff Compute(
         IReadOnlyList<Entity> liveEntities,
@@ -916,7 +916,7 @@ public class SchemaDiffService
 
     /// <summary>
     /// 同じ実効名の一意制約の追加候補と削除候補を、1 つの <see cref="SchemaDiffKind.AlterUniqueConstraint"/> へ畳む
-    /// （規則は <see cref="AppendUniqueConstraintDiffs"/> の remarks）。
+    /// （規則は <see cref="AppendUniqueConstraintDiffs"/> の remarks）
     /// </summary>
     /// <returns>差分へ並べる順の一意制約項目（畳んだ項目は追加候補の位置に入り、残りの削除候補が後に続く）</returns>
     private static List<SchemaDiffItem> PairUniqueConstraintAlters(
@@ -1175,7 +1175,7 @@ public class SchemaDiffService
     /// <param name="fk">親子・列ペアまで解決済みの外部キー</param>
     /// <param name="foreignKeyNames">同じ側の図の外部キー名（<see cref="ConstraintNames.ResolveForeignKeyNames"/>）</param>
     /// <param name="includeConstraintName">
-    /// 制約名を比較キーへ含めるか。<c>false</c>（SQLite）のときは制約名を空にして名前差を無視する。
+    /// 制約名を比較キーへ含めるか。<c>false</c>（SQLite）のときは制約名を空にして名前差を無視する
     /// </param>
     /// <returns>
     /// 複合外部キーの列ペアは対応の集合として並びを見ずに畳む（並びは意味を持たない。参照先のキーの並びを求める
@@ -1264,7 +1264,7 @@ public class SchemaDiffService
     }
 
     /// <summary>
-    /// 同じ外部キーの作り直しにあたる削除候補と追加候補を、1 つの <see cref="SchemaDiffKind.AlterForeignKey"/> へ畳む。
+    /// 同じ外部キーの作り直しにあたる削除候補と追加候補を、1 つの <see cref="SchemaDiffKind.AlterForeignKey"/> へ畳む
     /// </summary>
     /// <param name="adds">図にだけ在る外部キー（AddForeignKey 候補・差分へ並べる順）</param>
     /// <param name="drops">DB にだけ在る外部キー（DropForeignKey 候補）</param>

@@ -17,7 +17,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 楽観排他のランタイムスイートを<b>実 HTTP のリモート 3 階層</b>で流す派生
-/// （Kestrel を 127.0.0.1 の空きポートで in-process 起動・Docker 不要＝CI 常時実行）。
+/// （Kestrel を 127.0.0.1 の空きポートで in-process 起動・Docker 不要＝CI 常時実行）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -219,7 +219,7 @@ public sealed class ConcurrencyRemoteInMemoryRuntimeTests
     /// クライアント検証を迂回した手書きクライアントが、列挙（<c>ConcurrencyMode</c>・エンティティの <c>RowState</c>）を
     /// 宣言どおりの名前でない形で送ると、サーバーが 400 で拒否する。通信の列挙は宣言どおりの名前だけで運び、数・数の文字列・
     /// 大文字小文字の違い・前後の空白・カンマ区切りの組み合わせ（Flags でない列挙でも <c>"Unchanged, Updated"</c> が
-    /// <c>Removed</c> に読めてしまう形）・知らない名前を JSON の段で断る（数を受けると版チェックが黙って無効化される）。
+    /// <c>Removed</c> に読めてしまう形）・知らない名前を JSON の段で断る（数を受けると版チェックが黙って無効化される）
     /// </summary>
     /// <param name="mode">本文の <c>Mode</c> の JSON（null なら欄を書かない）</param>
     /// <param name="rowState">エンティティの <c>RowState</c> を置き換える JSON（null なら置き換えない）</param>

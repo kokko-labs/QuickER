@@ -6,7 +6,7 @@ namespace QuickER.Tests.AI.UI;
 
 /// <summary>
 /// <see cref="EngineShutdown"/> が、終了経路でエンジンをまとめて破棄する作法
-/// （全部を破棄する・1 つの失敗で他を止めない・ハングしても上限で戻る）を守ることを検証する。
+/// （全部を破棄する・1 つの失敗で他を止めない・ハングしても上限で戻る）を守ることを検証する
 /// </summary>
 public class EngineShutdownTests
 {

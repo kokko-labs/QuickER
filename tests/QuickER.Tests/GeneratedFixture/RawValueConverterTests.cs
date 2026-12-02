@@ -10,7 +10,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 固定 infra の値変換 <see cref="RawValueConverter"/> と、生 SQL の単一値・射影（<see cref="RawSqlMapper"/>）が、
-/// <c>Convert.ChangeType</c> の届かない列挙型と <see cref="DateOnly"/> / <see cref="TimeOnly"/> を扱えることを検証する。
+/// <c>Convert.ChangeType</c> の届かない列挙型と <see cref="DateOnly"/> / <see cref="TimeOnly"/> を扱えることを検証する
 /// </summary>
 /// <remarks>
 /// <para>

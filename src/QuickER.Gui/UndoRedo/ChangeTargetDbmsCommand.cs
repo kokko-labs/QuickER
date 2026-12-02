@@ -9,7 +9,7 @@ namespace QuickER.UndoRedo;
 
 /// <summary>
 /// ターゲット DBMS の切替を単一の Undo 単位として扱う複合コマンド。
-/// 「TargetDbms の変更」と「変換対象カラムの型変更」をまとめて適用・取消しする。
+/// 「TargetDbms の変更」と「変換対象カラムの型変更」をまとめて適用・取消しする
 /// </summary>
 /// <remarks>
 /// Execute では対象プロバイダへ切り替えつつ各カラムの型を変換後の型へ更新し、

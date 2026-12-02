@@ -3,7 +3,7 @@ using System.Reflection;
 namespace QuickER.AI.Mock;
 
 /// <summary>
-/// モックプロジェクト生成が書き出す csproj の PackageReference の版を返す。
+/// モックプロジェクト生成が書き出す csproj の PackageReference の版を返す
 /// </summary>
 /// <remarks>
 /// <para>

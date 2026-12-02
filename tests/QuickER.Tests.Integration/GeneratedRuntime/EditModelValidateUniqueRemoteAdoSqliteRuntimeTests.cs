@@ -11,7 +11,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// EditModel の照合糖衣（<c>ValidateUniqueAsync</c>）を、リモート（HTTP クライアント＋in-process の Kestrel・サーバーは QuickER 版
-/// Repository の SQLite）で検証する派生。
+/// Repository の SQLite）で検証する派生
 /// </summary>
 /// <remarks>
 /// <para>

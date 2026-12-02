@@ -5,7 +5,7 @@ using QuickER.Platform;
 namespace QuickER.Services;
 
 /// <summary>
-/// WPF アプリを再起動する <see cref="IApplicationRestartService"/> の実装。
+/// WPF アプリを再起動する <see cref="IApplicationRestartService"/> の実装
 /// </summary>
 /// <remarks>
 /// メインウィンドウを閉じて終了処理（<c>Closing</c> の自動保存・子ダイアログ終了）を通し、

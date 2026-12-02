@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
 /// SQLite の DB 同期（テーブル再構築方式）をエンドツーエンドで検証する統合テスト。
-/// live DB 構築 → 取込 → 差分計算（capabilities 付き）→ 計画（context 付き）→ スクリプト生成 → 実行の一連を通す。
+/// live DB 構築 → 取込 → 差分計算（capabilities 付き）→ 計画（context 付き）→ スクリプト生成 → 実行の一連を通す
 /// </summary>
 /// <remarks>
 /// SQLite はインプロセス（Microsoft.Data.Sqlite）のため Docker / Testcontainers を使わず、CI でも常時実行される。
@@ -25,7 +25,7 @@ public sealed class SqliteSchemaSyncIntegrationTests
 
     /// <summary>
     /// 未作成パス → 新規空 DB 作成 → 取込（テーブル 0）→ テーブル・FK ありの図との差分同期で、
-    /// 新規ファイルにスキーマが作られ行の挿入までできることを検証する（新規作成同期先のエンドツーエンド）。
+    /// 新規ファイルにスキーマが作られ行の挿入までできることを検証する（新規作成同期先のエンドツーエンド）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] SQLite 同期: 未作成ファイルを新規作成し空 DB へスキーマを同期できる"
@@ -253,7 +253,7 @@ public sealed class SqliteSchemaSyncIntegrationTests
 
     /// <summary>
     /// プールを無効にした ReadOnly 接続文字列。プールされた接続の SQLite スキーマキャッシュが同期直後に
-    /// 古いままになり、生の PRAGMA が旧スキーマを見る事象を避ける（検証を毎回フレッシュな接続で行う）。
+    /// 古いままになり、生の PRAGMA が旧スキーマを見る事象を避ける（検証を毎回フレッシュな接続で行う）
     /// </summary>
     private static string NonPooledReadOnlyConnectionString(SqliteTempDatabase db) =>
         new SqliteConnectionStringBuilder(db.ReadOnlyConnectionString)

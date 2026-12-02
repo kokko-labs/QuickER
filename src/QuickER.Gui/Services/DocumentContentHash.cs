@@ -30,7 +30,7 @@ public static class DocumentContentHash
     }
 
     /// <summary>
-    /// 保存時に書き出した文字列そのものから SHA-256（16 進大文字）を計算する。
+    /// 保存時に書き出した文字列そのものから SHA-256（16 進大文字）を計算する
     /// </summary>
     /// <param name="contents">ファイルへ書き出した内容</param>
     /// <returns>16 進文字列のハッシュ</returns>
@@ -49,7 +49,7 @@ public static class DocumentContentHash
         ComputeForBytes(WriteEncoding.GetBytes(contents));
 
     /// <summary>
-    /// 読み込んだファイルのバイト列そのものから SHA-256（16 進大文字）を計算する。
+    /// 読み込んだファイルのバイト列そのものから SHA-256（16 進大文字）を計算する
     /// </summary>
     /// <param name="contents">ファイルから読み取ったバイト列</param>
     /// <returns>16 進文字列のハッシュ</returns>

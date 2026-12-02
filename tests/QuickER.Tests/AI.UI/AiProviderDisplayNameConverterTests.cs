@@ -8,7 +8,7 @@ namespace QuickER.Tests.AI.UI;
 /// <summary>
 /// <see cref="AiProviderDisplayNameConverter"/> の表示名変換を検証するテストクラス。
 /// ComboBox が enum 名をそのまま出すと内部表記（<c>LocalLlm</c>）が UI へ漏れるため、
-/// 3 プロバイダーすべてで意図した表示になることを固定する。
+/// 3 プロバイダーすべてで意図した表示になることを固定する
 /// </summary>
 public class AiProviderDisplayNameConverterTests
 {

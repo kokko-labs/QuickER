@@ -7,7 +7,7 @@ using QuickER.Tests.GeneratedSyncModelFixture;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 乱数の種から、モデルの操作の列を作る（時刻・乱数の出どころは種だけ）。
+/// 乱数の種から、モデルの操作の列を作る（時刻・乱数の出どころは種だけ）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -204,7 +204,7 @@ internal sealed class SyncModelGenerator
 
     /// <summary>
     /// 種の組（種を 4 で割った余り）。0＝失敗の注入なし（区切り 29-1 の操作だけ）・1＝キーだけのスタブなどの操作を足す・
-    /// 2＝失敗の注入を足す・3＝両方。組ごとに乱数の引き方を分けるので、組 0 の種の操作の列は、操作を足しても変わらない。
+    /// 2＝失敗の注入を足す・3＝両方。組ごとに乱数の引き方を分けるので、組 0 の種の操作の列は、操作を足しても変わらない
     /// </summary>
     /// <remarks>
     /// モードとポリシーは種の中で固定し、乱数でなく種の番号から決める（種を 4 で割った商を、モード×ポリシーの 6 組へ順に
@@ -568,7 +568,7 @@ internal sealed class SyncModelGenerator
     }
 
     /// <summary>
-    /// 次の 1 歩（書き込み 1 つか 2 つ、または同期 1 回）を作る。
+    /// 次の 1 歩（書き込み 1 つか 2 つ、または同期 1 回）を作る
     /// </summary>
     /// <param name="states">書き手ごとの DB の現在の内容</param>
     public IReadOnlyList<ModelOp> Next(IReadOnlyDictionary<ModelActor, ModelDbState> states)
@@ -677,7 +677,7 @@ internal sealed class SyncModelGenerator
 
     /// <summary>
     /// キーだけのスタブでの削除・持っていた実体での削除・同じキーでの作り直し・失敗する書き込み（端末だけ）。
-    /// どれも書き手の DB で成り立つ形だけを選ぶ（失敗する書き込みは、業務の書き込みが失敗する形として選ぶ）。
+    /// どれも書き手の DB で成り立つ形だけを選ぶ（失敗する書き込みは、業務の書き込みが失敗する形として選ぶ）
     /// </summary>
     private IReadOnlyList<ModelOp>? TryExtra(ModelActor actor, ModelDbState state)
     {
@@ -1241,7 +1241,7 @@ internal sealed class SyncModelGenerator
 
     /// <summary>
     /// 本流と 5 本目が引き終えた 1 つだけの手を、6 本目の乱数で置き換える（4 回目の効果測定の 4A1・4B1 の入力の形）。引くのは次の手の
-    /// ときだけで、どの手で引くかは本流と 5 本目の手だけで決まる。
+    /// ときだけで、どの手で引くかは本流と 5 本目の手だけで決まる
     /// </summary>
     /// <remarks>
     /// <list type="bullet">
@@ -1361,7 +1361,7 @@ internal sealed class SyncModelGenerator
     /// <summary>
     /// 一意な値の付け替えの形（品目の code かフォルダーの name）を 1 つ作る。どれも書き手の DB で各手が成り立つ順に並べ、
     /// 値を取る手は、それより前の手が値を空けた後に置く。release-take の形は、本流が引き終えた後に 4 本目の乱数で
-    /// <see cref="UniqueCycleRate"/> の割合で閉じる（先頭の行が最後の行の元の値を取る＝入れ替え・回転。先頭の行の最初の値は仮の値）。
+    /// <see cref="UniqueCycleRate"/> の割合で閉じる（先頭の行が最後の行の元の値を取る＝入れ替え・回転。先頭の行の最初の値は仮の値）
     /// </summary>
     private ModelShapeStep? TryUniqueShape(ModelActor actor, ModelWriteVia via, ModelDbState state)
     {

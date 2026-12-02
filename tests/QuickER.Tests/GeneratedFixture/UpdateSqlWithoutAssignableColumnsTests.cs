@@ -7,7 +7,7 @@ using SqlServerMetadata = QuickER.Tests.GeneratedTranslatorParityFixture.Reposit
 namespace QuickER.Tests.GeneratedTranslatorParityFixture;
 
 /// <summary>
-/// 更新できる列が 1 本も無い表の UPDATE 文が、空の SET でなくキー列の自己代入になることを固定する単体テスト。
+/// 更新できる列が 1 本も無い表の UPDATE 文が、空の SET でなくキー列の自己代入になることを固定する単体テスト
 /// </summary>
 /// <remarks>
 /// 実 DB での更新・版の照合は <c>TranslatorParity{AdoSqlServer,AdoSqlite,InMemory}RuntimeTests</c> が固定する。

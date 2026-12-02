@@ -7,7 +7,7 @@ using QuickER.Provider.PostgreSql;
 namespace QuickER.Tests.Provider.PostgreSql;
 
 /// <summary>
-/// <see cref="PostgreSqlProvider"/> を通した型解決・コード生成・接続文字列を検証するテストクラス。
+/// <see cref="PostgreSqlProvider"/> を通した型解決・コード生成・接続文字列を検証するテストクラス
 /// </summary>
 public class PostgreSqlProviderTests
 {

@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
 /// A: <see cref="SqliteDdlGenerator"/> が生成した DDL を一時ファイル SQLite DB に流し、
-/// <see cref="SqliteSchemaImporter"/> で取り込んだ結果が元の図と一致することを検証する統合テスト。
+/// <see cref="SqliteSchemaImporter"/> で取り込んだ結果が元の図と一致することを検証する統合テスト
 /// </summary>
 /// <remarks>
 /// SQLite はインプロセス（Microsoft.Data.Sqlite）のため Docker / Testcontainers を使わず、
@@ -24,7 +24,7 @@ public sealed class SqliteDdlRoundTripIntegrationTests
 
     /// <summary>
     /// 3 テーブル（複合 PK 1・FK 2 本[Cascade / SetNull]・NULL 混在・日本語名 1 組）の DDL を生成・実行し、
-    /// 取込結果がテーブル / 列 / 宣言型 / NULL / PK / FK / 参照アクション / 1対多・1対1 判定まで一致することを検証する。
+    /// 取込結果がテーブル / 列 / 宣言型 / NULL / PK / FK / 参照アクション / 1対多・1対1 判定まで一致することを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] A: DDL 生成→実行→取込で図が往復一致する（複合PK・FK・日本語・NULL混在）"
@@ -197,7 +197,7 @@ public sealed class SqliteDdlRoundTripIntegrationTests
     /// <summary>
     /// 往復無損失: SQL Server の代表的な宣言型を持つ図 → SQLite DDL → 実 DB 適用 → 取込で
     /// 宣言型が元の表記どおり読み戻せることを検証する。SQLite は宣言型を verbatim に保存するため
-    /// 表記が一切変化しないことが期待値。加えて取込型が <see cref="SqliteTypeCatalog.TryParse"/> 可能であることも確認する。
+    /// 表記が一切変化しないことが期待値。加えて取込型が <see cref="SqliteTypeCatalog.TryParse"/> 可能であることも確認する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] A: SQL Server 代表宣言型が SQLite 経由で verbatim に往復する（TryParse 可能）"
@@ -285,7 +285,7 @@ public sealed class SqliteDdlRoundTripIntegrationTests
 
     /// <summary>
     /// 名前付き単一列 UNIQUE と名前なし複合 UNIQUE を持つテーブルの DDL を生成・実行し、
-    /// 取込んだ <see cref="Entity.UniqueConstraints"/> が構成列・宣言順まで一致することを検証する。
+    /// 取込んだ <see cref="Entity.UniqueConstraints"/> が構成列・宣言順まで一致することを検証する
     /// </summary>
     /// <remarks>
     /// SQLite の <c>UNIQUE</c> 句は <c>sqlite_autoindex_*</c> という自動名しか持たないため、
@@ -359,7 +359,7 @@ public sealed class SqliteDdlRoundTripIntegrationTests
     }
 
     /// <summary>
-    /// 複合主キーの親と複合外部キーの子を実 DB へ流し、構成列ペアが宣言順のまま往復することを検証する。
+    /// 複合主キーの親と複合外部キーの子を実 DB へ流し、構成列ペアが宣言順のまま往復することを検証する
     /// </summary>
     /// <remarks>
     /// 意味モデルが列ペアの一覧で外部キーを表現するようになったため、複合外部キーも劣化せず往復する。
@@ -451,7 +451,7 @@ public sealed class SqliteDdlRoundTripIntegrationTests
 
     /// <summary>
     /// 実 DB のスキーマを取込み、その図から DDL を再生成して<b>再適用できる</b>こと、
-    /// 再取込した結果が 1 回目と一致する（不動点である）ことを検証する。
+    /// 再取込した結果が 1 回目と一致する（不動点である）ことを検証する
     /// </summary>
     /// <remarks>
     /// 「取り込めた」だけでは不十分で、持ち帰った型表記がその方言の DDL として通らなければ、
@@ -540,7 +540,7 @@ public sealed class SqliteDdlRoundTripIntegrationTests
 
     /// <summary>
     /// 参照先列を省略した FK（<c>REFERENCES t</c> 形）が複合主キーを参照するとき、
-    /// 構成列が seq 順に主キーの実効順（宣言された並び）へ対応付くことを検証する。
+    /// 構成列が seq 順に主キーの実効順（宣言された並び）へ対応付くことを検証する
     /// </summary>
     /// <remarks>
     /// SQLite の暗黙参照は親テーブルの主キーを構成順に参照する（<c>foreign_key_list</c> の

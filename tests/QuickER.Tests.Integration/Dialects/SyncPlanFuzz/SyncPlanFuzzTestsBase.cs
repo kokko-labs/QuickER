@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
 /// 同期計画の総当たり。DB 側の図（とデータ）と目標の図・差分の選び方をランダムに作り、実 DB で
-/// 「計画を適用すると成功するか、事前に警告が出ている」「適用後に再取込すると、選んだ項目の差分だけが消えている」を確かめる。
+/// 「計画を適用すると成功するか、事前に警告が出ている」「適用後に再取込すると、選んだ項目の差分だけが消えている」を確かめる
 /// </summary>
 /// <remarks>
 /// <para>
@@ -74,7 +74,7 @@ public abstract class SyncPlanFuzzTestsBase
 
     /// <summary>
     /// 期待の行のうち実 DB の段を持つ行（<see cref="SyncPlanExpectationRows.ForRealDatabase"/>）を、この方言の実 DB で流す。
-    /// 汎用の表明 1〜5 と、行の実 DB の段の期待を照合する（既知の失敗の一覧を通さない＝違反はすべて赤）。
+    /// 汎用の表明 1〜5 と、行の実 DB の段の期待を照合する（既知の失敗の一覧を通さない＝違反はすべて赤）
     /// </summary>
     /// <remarks>
     /// 種を使わない（<see cref="SeedSource"/> を呼ばない）ので夜間の目印（<see cref="NightlyEngineTrait"/>）は付けない＝夜間の

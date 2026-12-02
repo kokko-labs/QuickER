@@ -6,7 +6,7 @@ namespace QuickER.Tests.GeneratedIdentityColumnFixture;
 
 /// <summary>
 /// 主キーでない自動採番列（<see cref="Column.IsIdentity"/>）を持つ図を、SQL Server 方言の
-/// QuickER 版 Repository ＋ EF Core で生成するフィクスチャの単一ソース。
+/// QuickER 版 Repository ＋ EF Core で生成するフィクスチャの単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -42,7 +42,7 @@ public static class IdentityColumnFixtureDefinition
 
     /// <summary>
     /// フィクスチャ生成に用いる決定的なオプション。
-    /// SQL Server 方言のQuickER 版 Repository と EF Core を同時に生成する（方言が単一なら併用できる）。
+    /// SQL Server 方言のQuickER 版 Repository と EF Core を同時に生成する（方言が単一なら併用できる）
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()

@@ -29,7 +29,7 @@ public sealed record MockStylesheetSavedEventArgs(
 /// <summary>
 /// <see cref="IErChatEngine"/> をラップし、ER スキーマから「モックフォルダ」（画面ごとの HTML＋共有 style.css）を
 /// 生成する会話セッション。画面/CSS の保存・取得・削除ツール（save_screen / save_stylesheet / get_screen /
-/// remove_screen）を内部のツールホストとして処理し、<see cref="MockFolderStore"/> へ委譲する。
+/// remove_screen）を内部のツールホストとして処理し、<see cref="MockFolderStore"/> へ委譲する
 /// </summary>
 /// <remarks>
 /// エンジンには <see cref="MockDesignProfile.FolderMockDesign"/> プロファイル
@@ -65,7 +65,7 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
 
     /// <summary>
     /// 宣言が 1 件も有効でなかったため既存の宣言を残した旨の警告（英語）。空でない配列が全部不正なときに、
-    /// 「空配列＝消去」と取り違えて既存の宣言を消さないため。
+    /// 「空配列＝消去」と取り違えて既存の宣言を消さないため
     /// </summary>
     private const string EntityDeclarationsAllInvalidWarning =
         "None of the entity declarations were valid; the screen's existing declarations were kept. Send an empty array to clear them.";
@@ -79,13 +79,13 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
 
     /// <summary>
     /// 直近の会話開始（新規／再開）時点の ER 図のエンティティ名集合（大文字小文字無視・宣言照合用）。
-    /// 会話が未開始（Start 前）なら <c>null</c> で、その場合は図照合を行わない。
+    /// 会話が未開始（Start 前）なら <c>null</c> で、その場合は図照合を行わない
     /// </summary>
     private HashSet<string>? _schemaEntityNames;
 
     /// <summary>
     /// 初回ターン（会話の開始）が成功したら保存するスキーマのスナップショット（控えが無ければ <c>null</c>）。
-    /// 初回ターンの完了で、成否を問わず取り除く。
+    /// 初回ターンの完了で、成否を問わず取り除く
     /// </summary>
     private string? _pendingSourceSchema;
 
@@ -114,7 +114,7 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
     /// エンジンファクトリとモックフォルダストアからセッションを生成する。
     /// エンジンはツールホストをコンストラクタで要求し、本セッション自身がそのツールホストであるため相互依存になる。
     /// これを解くため、ファクトリには本セッションへ遅延解決するツールホストを渡してエンジンを生成させ、
-    /// 構築完了後にツールホストの解決先を自分自身へ結び付ける（エンジン⇔ツールホストの循環を断つ）。
+    /// 構築完了後にツールホストの解決先を自分自身へ結び付ける（エンジン⇔ツールホストの循環を断つ）
     /// </summary>
     /// <param name="engineFactory">
     /// ツールホストを受け取り、モックフォルダ方式プロファイル注入済みのエンジンを生成するファクトリ。
@@ -144,7 +144,7 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
     }
 
     /// <summary>
-    /// エンジンのターン完了を転送する。初回ターンが成功で終わったときだけ、控えたスキーマのスナップショットを保存する。
+    /// エンジンのターン完了を転送する。初回ターンが成功で終わったときだけ、控えたスキーマのスナップショットを保存する
     /// </summary>
     /// <remarks>
     /// エンジンの多くは失敗・中断を例外でなく失敗のターン完了で返すので、送信の戻りで保存すると、
@@ -175,7 +175,7 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
 
     /// <summary>
     /// エンジン生成時にツールホストとして渡し、セッション構築完了後に本セッションへ解決先を確定する遅延ホスト。
-    /// エンジン⇔セッションの相互依存（コンストラクタ順序の鶏卵問題）を断つための薄い転送層。
+    /// エンジン⇔セッションの相互依存（コンストラクタ順序の鶏卵問題）を断つための薄い転送層
     /// </summary>
     private sealed class DeferredToolHost : IErDiagramToolHost
     {
@@ -190,7 +190,7 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
 
     /// <summary>
     /// 新規フローで会話を開始する。ER スキーマ記述＋ユーザー補足指示を初回プロンプトとして送信し、
-    /// ストアのスキーマスナップショットが空なら、このターンが成功で終わったときに現在スキーマで保存する。
+    /// ストアのスキーマスナップショットが空なら、このターンが成功で終わったときに現在スキーマで保存する
     /// </summary>
     /// <param name="diagram">モックの元になる ER 図</param>
     /// <param name="userInstructions">ユーザーからの補足指示（省略可）</param>
@@ -222,7 +222,7 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
     /// <summary>
     /// 再開フローで会話を開始する。現在スキーマとマニフェストから状態再開プロンプトを組み立てて送信し、
     /// このターンが成功で終わったときにストアのスキーマスナップショットを現在スキーマへ更新する
-    /// （送信の失敗・失敗や中断で終わったターンでは更新しない＝次の再開でも「スキーマ変更あり」を AI へ伝える）。
+    /// （送信の失敗・失敗や中断で終わったターンでは更新しない＝次の再開でも「スキーマ変更あり」を AI へ伝える）
     /// </summary>
     /// <param name="diagram">モックの元になる（現在の）ER 図</param>
     /// <param name="userInstructions">ユーザーからの補足指示（省略可）</param>
@@ -508,7 +508,7 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
     /// entities 未指定（プロパティ不在）なら <c>null</c>（＝既存宣言を維持）を返す。
     /// 壊れた要素（オブジェクトでない・名前が空）は要素ごとに警告して読み飛ばし、正規化での破棄・図に無い名前も <paramref name="warnings"/> へ積む。
     /// 空でない配列の要素が 1 つも有効でなかった（オブジェクトでない・名前が空・操作が全部無効）ときも
-    /// <c>null</c> を返して既存宣言を残し、その旨を警告する（消去は明示の空配列だけ）。
+    /// <c>null</c> を返して既存宣言を残し、その旨を警告する（消去は明示の空配列だけ）
     /// </summary>
     /// <param name="root">save_screen 引数の JSON ルート</param>
     /// <param name="warnings">宣言由来の警告の集約先（英語）</param>
@@ -590,7 +590,7 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
 
     /// <summary>
     /// save_screen 引数の transitions 配列を <see cref="MockTransition"/>（From＝当該画面）へ変換する。
-    /// オブジェクトでない要素は警告して読み飛ばす（<paramref name="warnings"/> へ要素ごとに積む）。
+    /// オブジェクトでない要素は警告して読み飛ばす（<paramref name="warnings"/> へ要素ごとに積む）
     /// </summary>
     /// <param name="root">save_screen 引数の JSON ルート</param>
     /// <param name="file">保存する画面のファイル名（遷移の起点）</param>

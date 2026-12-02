@@ -7,7 +7,7 @@ namespace QuickER.AI.Mock;
 
 /// <summary>
 /// モックプロジェクトの出力フォルダを走査・削除する共有ヘルパー（成果物検証・データ層の一覧化・
-/// 最終ビルド前の変更検知と中間物の削除・スキャフォールドの書き直しが共有する）。
+/// 最終ビルド前の変更検知と中間物の削除・スキャフォールドの書き直しが共有する）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -36,7 +36,7 @@ internal static class MockProjectFiles
 {
     /// <summary>
     /// ビルド中間物のフォルダ名（プロジェクトフォルダ直下の 2 つ）。成果物の探索から除外し、
-    /// 最終ビルドの前に削除し、API キー方式の提出先として拒否する（3 箇所がこの 1 つを共有する）。
+    /// 最終ビルドの前に削除し、API キー方式の提出先として拒否する（3 箇所がこの 1 つを共有する）
     /// </summary>
     internal static readonly IReadOnlyList<string> BuildOutputDirectoryNames = ["obj", "bin"];
 
@@ -48,7 +48,7 @@ internal static class MockProjectFiles
     };
 
     /// <summary>
-    /// 属性で何も飛ばさない再帰列挙のオプション（最終ビルド前の読み取り専用属性の解除が使う）。
+    /// 属性で何も飛ばさない再帰列挙のオプション（最終ビルド前の読み取り専用属性の解除が使う）
     /// </summary>
     /// <remarks>
     /// 既定の <see cref="EnumerationOptions"/> は Hidden / System を飛ばすため、隠し属性を付けた
@@ -66,7 +66,7 @@ internal static class MockProjectFiles
 
     /// <summary>
     /// 指定フォルダ配下を再帰列挙する（起点直下の <c>obj</c> / <c>bin</c> 配下は除外・アクセス拒否は黙って飛ばす・
-    /// 中へ入れないディレクトリ〔<see cref="IsOpaqueDirectory(string)"/>〕の中へは入らない）。
+    /// 中へ入れないディレクトリ〔<see cref="IsOpaqueDirectory(string)"/>〕の中へは入らない）
     /// </summary>
     /// <param name="root">探索の起点（存在しなければ空を返す）</param>
     /// <param name="searchPattern">検索パターン（例 <c>*.csproj</c>）</param>
@@ -98,7 +98,7 @@ internal static class MockProjectFiles
 
     /// <summary>
     /// プロジェクトフォルダ（<c>{出力フォルダ}/{プロジェクト名}/</c>）配下に検索パターンへ一致するファイルが
-    /// 1 つでもあるか（成果物検証と、承認待ちで止まった兆候の検出が共有する）。
+    /// 1 つでもあるか（成果物検証と、承認待ちで止まった兆候の検出が共有する）
     /// </summary>
     /// <param name="outputDirectory">出力フォルダ</param>
     /// <param name="projectName">プロジェクト名</param>
@@ -114,7 +114,7 @@ internal static class MockProjectFiles
         );
 
     /// <summary>
-    /// リンク（ジャンクション・シンボリックリンク）か。判定は <see cref="FileSystemInfo.LinkTarget"/> で行う。
+    /// リンク（ジャンクション・シンボリックリンク）か。判定は <see cref="FileSystemInfo.LinkTarget"/> で行う
     /// </summary>
     /// <param name="info">判定するファイルまたはフォルダ</param>
     /// <returns>リンクなら true（リンク先を読めないときも true＝中へ辿らない側へ倒す）</returns>
@@ -148,7 +148,7 @@ internal static class MockProjectFiles
 
     /// <summary>
     /// 中へ入らずに 1 件として扱うディレクトリか＝リンク（<see cref="IsLink"/>）、または中を列挙できない
-    /// reparse フォルダ。
+    /// reparse フォルダ
     /// </summary>
     /// <remarks>
     /// <para>
@@ -187,7 +187,7 @@ internal static class MockProjectFiles
         && IsOpaqueDirectory(entry.ToFullPath());
 
     /// <summary>
-    /// 2 つのフォルダが同じか、どちらかがもう一方の中にあるか（削除してよいかの判定用）。
+    /// 2 つのフォルダが同じか、どちらかがもう一方の中にあるか（削除してよいかの判定用）
     /// </summary>
     /// <param name="first">フォルダのパス</param>
     /// <param name="second">フォルダのパス</param>
@@ -212,7 +212,7 @@ internal static class MockProjectFiles
 
     /// <summary>
     /// パスをフルパスへ正規化し、途中のリンクを実体まで解決したパスを返す（解決できなければ null）。
-    /// 存在しない部分はそのまま残す（作られる前のフォルダも判定できる）。
+    /// 存在しない部分はそのまま残す（作られる前のフォルダも判定できる）
     /// </summary>
     private static string? ResolveRealPath(string path)
     {
@@ -250,7 +250,7 @@ internal static class MockProjectFiles
     }
 
     /// <summary>
-    /// パスの先頭から見て最初のリンクを実体へ置き換えたパスを返す（リンクが無ければ null）。
+    /// パスの先頭から見て最初のリンクを実体へ置き換えたパスを返す（リンクが無ければ null）
     /// </summary>
     private static string? ResolveFirstLink(string fullPath)
     {
@@ -290,7 +290,7 @@ internal static class MockProjectFiles
 
     /// <summary>
     /// フォルダを削除する（読み取り専用を外してから・リンクはリンクだけ外す）。失敗は握る
-    /// （消せたかどうかは呼び出し側が存在確認で判断する）。
+    /// （消せたかどうかは呼び出し側が存在確認で判断する）
     /// </summary>
     /// <param name="path">削除するフォルダ（無ければ何もしない）</param>
     /// <remarks>
@@ -330,7 +330,7 @@ internal static class MockProjectFiles
 
     /// <summary>
     /// フォルダとその配下（中へ入らないディレクトリの中は除く）の読み取り専用属性を外す。
-    /// ファイルのリンクには触れない（リンク先の属性を変えないため）。
+    /// ファイルのリンクには触れない（リンク先の属性を変えないため）
     /// </summary>
     private static void ClearReadOnlyAttributes(string root)
     {

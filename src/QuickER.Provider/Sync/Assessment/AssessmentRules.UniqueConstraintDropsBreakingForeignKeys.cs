@@ -8,7 +8,7 @@ namespace QuickER.Provider.Sync.Assessment;
 internal static partial class AssessmentRules
 {
     /// <summary>
-    /// 選択された一意制約の削除が既存 FK の被参照列を候補キーでなくしうる場合に警告を作る。
+    /// 選択された一意制約の削除が既存 FK の被参照列を候補キーでなくしうる場合に警告を作る
     /// </summary>
     /// <param name="facts">計画の事実（<see cref="AssessmentFacts.PostSync"/>・<see cref="AssessmentFacts.Live"/>・<see cref="AssessmentFacts.Capabilities"/>）</param>
     /// <returns>

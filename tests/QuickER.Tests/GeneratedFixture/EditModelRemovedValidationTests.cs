@@ -7,7 +7,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 削除マーク（<c>MarkRemoved</c>）した EditModel が検証・エラー収集の対象外になることを、
-/// コミット済みフィクスチャ（<c>GeneratedFixture.g.cs</c>）の実型に対して検証する（DB 不要・CI 常時実行）。
+/// コミット済みフィクスチャ（<c>GeneratedFixture.g.cs</c>）の実型に対して検証する（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// <para>

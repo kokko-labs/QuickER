@@ -11,7 +11,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// 生成ランタイム（<c>EntitySaveMetadata</c>）が <c>[IdentityColumn]</c> の列を書き込みから外すことを、
-/// ランタイムパッケージを実際に呼んで検証するテストクラス。
+/// ランタイムパッケージを実際に呼んで検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 除外は生成時でなく<b>生成コードの実行時</b>に属性から組み立てられるため、生成テキストの比較では確かめられない。

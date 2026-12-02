@@ -202,7 +202,7 @@ internal static partial class EnglishTextRows
         new[] { "MockApp/App.xaml", "MockApp/Program.cs" };
 
     /// <summary>
-    /// ASCII のみの ER 図（表示名・説明つき／主キー・外部キー・NULL 可の各分岐と 1 対多リレーションを網羅）を組む。
+    /// ASCII のみの ER 図（表示名・説明つき／主キー・外部キー・NULL 可の各分岐と 1 対多リレーションを網羅）を組む
     /// </summary>
     private static ErDiagram BuildAsciiDiagram()
     {

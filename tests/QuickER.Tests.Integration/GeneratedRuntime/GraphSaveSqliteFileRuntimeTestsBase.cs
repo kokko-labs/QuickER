@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// グラフ保存の、NULL を許す一意な列の並べ方を<b>実ファイル SQLite</b>（Docker 不要＝CI 常時実行）で確かめる共通基底。
-/// QuickER の <c>SqliteRepository</c> 版と EF Core Sqlite 版がリポジトリの解決だけを差し込む。
+/// QuickER の <c>SqliteRepository</c> 版と EF Core Sqlite 版がリポジトリの解決だけを差し込む
 /// </summary>
 /// <remarks>
 /// 入力はクエリフィクスチャ（注文のメモが NULL を許す一意制約を持つ）。グラフ保存のほかのシナリオ（カスケードの閉包だけを

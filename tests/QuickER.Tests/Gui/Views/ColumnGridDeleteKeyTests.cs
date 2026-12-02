@@ -11,7 +11,7 @@ using static QuickER.Tests.TestSupport.WpfApplicationTestSupport;
 namespace QuickER.Tests.Gui.Views;
 
 /// <summary>
-/// プロパティパネルの列一覧（ColumnsDataGrid）で Delete を押したときの振る舞いを、実ウィンドウで検証するテストクラス。
+/// プロパティパネルの列一覧（ColumnsDataGrid）で Delete を押したときの振る舞いを、実ウィンドウで検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

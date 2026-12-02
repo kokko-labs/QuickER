@@ -9,7 +9,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 同期のモデルの決定的なシナリオを 1 つの端末の作り方で流し、行ごとの結果を返す部品。小さい塊の端末の照合
-/// （<see cref="SyncSupportAdoSqliteEngineRuntimeTests.SmallChunkScenarios_MatchDirect"/>）が使う。
+/// （<see cref="SyncSupportAdoSqliteEngineRuntimeTests.SmallChunkScenarios_MatchDirect"/>）が使う
 /// </summary>
 /// <remarks>
 /// 結果は <see cref="Green"/>（違反が無い。判定役の対照の行は出た署名の集合が宣言と一致）・<see cref="Known"/>（既知の失敗の一覧を

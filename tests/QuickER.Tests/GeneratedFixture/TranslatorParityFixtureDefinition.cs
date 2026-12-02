@@ -11,7 +11,7 @@ namespace QuickER.Tests.GeneratedTranslatorParityFixture;
 
 /// <summary>
 /// 生成ランタイムの式の翻訳・識別子の引用・Include の照合・UPDATE 文の組み立てを、
-/// 「SQL Server ＋ SQLite のマルチターゲット ＋ インメモリ」で 1 つの名前空間へ生成するフィクスチャの単一ソース。
+/// 「SQL Server ＋ SQLite のマルチターゲット ＋ インメモリ」で 1 つの名前空間へ生成するフィクスチャの単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -63,7 +63,7 @@ public static class TranslatorParityFixtureDefinition
 
     /// <summary>
     /// フィクスチャ生成に用いる決定的なオプション。
-    /// SQL Server / SQLite のQuickER 版 Repository とインメモリ Repository を同時に生成する。
+    /// SQL Server / SQLite のQuickER 版 Repository とインメモリ Repository を同時に生成する
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()
@@ -315,7 +315,7 @@ public static class TranslatorParityFixtureDefinition
     }
 
     /// <summary>
-    /// <see cref="Build"/> から、主キー（bigint）と外部キー（int）の型が違うリレーションだけを外した図を返す。
+    /// <see cref="Build"/> から、主キー（bigint）と外部キー（int）の型が違うリレーションだけを外した図を返す
     /// </summary>
     /// <remarks>
     /// SQL Server は型の違う列の間に外部キー制約を作れない（Msg 1778）。SQL Server の DDL はこの図から作り、
@@ -332,7 +332,7 @@ public static class TranslatorParityFixtureDefinition
 
     /// <summary>
     /// 主辞書（図の方言＝SQL Server）と、実効方言（sqlserver / sqlite）ごとに解決した方言辞書を返す。
-    /// マルチ辞書オーバーロードの入力に使う。
+    /// マルチ辞書オーバーロードの入力に使う
     /// </summary>
     public static (
         IReadOnlyDictionary<Guid, CSharpTypeInfo> Primary,

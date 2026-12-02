@@ -16,7 +16,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 新しいエンジンの端末（<see cref="SyncModelEngineDevice"/>・直結・SQLite のサーバー役）だけで確かめるもの：乱数の種
-/// （1 回で全部の道の端末と小さい塊の端末）・小さい塊の端末で流した決定的なシナリオ・決まった形の行。
+/// （1 回で全部の道の端末と小さい塊の端末）・小さい塊の端末で流した決定的なシナリオ・決まった形の行
 /// </summary>
 /// <remarks>
 /// 決定的なシナリオを 1 回で全部の道の端末で流すのは、直結の Theory

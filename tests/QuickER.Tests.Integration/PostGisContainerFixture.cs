@@ -7,7 +7,7 @@ using Xunit;
 namespace QuickER.Tests.Integration;
 
 /// <summary>
-/// PostGIS 拡張を入れた PostgreSQL コンテナを共有するフィクスチャ。
+/// PostGIS 拡張を入れた PostgreSQL コンテナを共有するフィクスチャ
 /// </summary>
 /// <remarks>
 /// <para>

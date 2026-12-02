@@ -10,7 +10,7 @@ using QuickER.Provider;
 namespace QuickER.CodeGen.UI;
 
 /// <summary>
-/// C# ファイルをリバース解析し、確認のうえ現在の図へマージ取込するコマンドサービス。
+/// C# ファイルをリバース解析し、確認のうえ現在の図へマージ取込するコマンドサービス
 /// </summary>
 /// <remarks>
 /// DB 取込（<c>DbImportCommandService</c>）のフローを踏襲する。ファイル選択 → リバース解析 →

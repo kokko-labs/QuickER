@@ -6,7 +6,7 @@ using QuickER.Mcp;
 namespace QuickER.AI;
 
 /// <summary>
-/// 中立なツール定義（<see cref="ToolDefinition"/>）を各 LLM SDK の形式へ変換する変換ヘルパー。
+/// 中立なツール定義（<see cref="ToolDefinition"/>）を各 LLM SDK の形式へ変換する変換ヘルパー
 /// </summary>
 /// <remarks>
 /// 用途に依存しない純粋な形式変換のみを担う（ER 図操作ツールの具体定義は機能側 QuickER.AI.Chat が持つ）。

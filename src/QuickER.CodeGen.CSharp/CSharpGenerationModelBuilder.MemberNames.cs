@@ -3,7 +3,7 @@ using QuickER.CodeGen.CSharp.Resources;
 namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
-/// 生成クラスが発行する全メンバー名をシンボル表へ集め、同一クラス内の重複を検出する部分。
+/// 生成クラスが発行する全メンバー名をシンボル表へ集め、同一クラス内の重複を検出する部分
 /// </summary>
 /// <remarks>
 /// <para>
@@ -25,7 +25,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     private readonly record struct GeneratedMemberName(string Name, string Origin);
 
     /// <summary>
-    /// Entity / EditModel の各クラスについて、テンプレートが発行するメンバー名の重複を検出し Error 診断を出す。
+    /// Entity / EditModel の各クラスについて、テンプレートが発行するメンバー名の重複を検出し Error 診断を出す
     /// </summary>
     /// <remarks>
     /// 重複は CS0102（同名メンバーの二重宣言）でコンパイル不能になり、表示名衝突のように「機構を省略して完走」させる
@@ -110,7 +110,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>
-    /// Entity クラスがテンプレートで発行するメンバー名を列挙する。
+    /// Entity クラスがテンプレートで発行するメンバー名を列挙する
     /// </summary>
     /// <remarks>
     /// 列挙の根拠（<c>Templates/CSharpRuntime/_02_Entities.scriban</c>。テンプレートへメンバーを追加したら
@@ -165,7 +165,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>
-    /// エンティティを読み書きする JSON に出るメンバー名（列・ナビゲーション・基底の公開プロパティ）を列挙する。
+    /// エンティティを読み書きする JSON に出るメンバー名（列・ナビゲーション・基底の公開プロパティ）を列挙する
     /// </summary>
     /// <remarks>
     /// JSON の設定（リモートの転送 <c>RemoteJson.Options</c>・SQL Server の Include の読み込み）はどちらもプロパティ名の
@@ -200,7 +200,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>
-    /// EditModel クラスがテンプレートで発行するメンバー名を列挙する。
+    /// EditModel クラスがテンプレートで発行するメンバー名を列挙する
     /// </summary>
     /// <remarks>
     /// <para>

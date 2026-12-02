@@ -5,7 +5,7 @@ using QuickER.Provider;
 namespace QuickER.Db.UI;
 
 /// <summary>
-/// スキーマ同期ダイアログの表示を抽象化するシーム（テスト容易性のためコマンドサービスから分離する）。
+/// スキーマ同期ダイアログの表示を抽象化するシーム（テスト容易性のためコマンドサービスから分離する）
 /// </summary>
 /// <remarks>
 /// コマンドサービスから <c>SchemaSyncDialog</c> ウィンドウへの直接依存を切り離すための切断面。

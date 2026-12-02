@@ -3,7 +3,7 @@ using QuickER.Model;
 namespace QuickER.CodeReverse.CSharp;
 
 /// <summary>
-/// C# コードからのリバース解析結果（意味モデルのエンティティ・リレーションと、非致命の警告）。
+/// C# コードからのリバース解析結果（意味モデルのエンティティ・リレーションと、非致命の警告）
 /// </summary>
 /// <remarks>
 /// エンティティ・列・リレーションの Id は解析時に新規採番される（DB 取込の <c>SchemaImportResult</c> と同様）。

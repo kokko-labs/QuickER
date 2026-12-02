@@ -9,11 +9,11 @@ namespace QuickER.Tests.GeneratedBinaryVoFixture;
 
 /// <summary>
 /// em-input-slot-arm の値オブジェクト＋バイナリの腕の探針（<c>BinaryVoFixture.g.cs</c> の <see cref="VaultItemEditModel"/>）。
-/// 表を持つフィクスチャ（Generated・InMemory・Query）にはこの腕の列が無いので、行は GeneratedFixture の表に置き、探針だけをここで作る。
+/// 表を持つフィクスチャ（Generated・InMemory・Query）にはこの腕の列が無いので、行は GeneratedFixture の表に置き、探針だけをここで作る
 /// </summary>
 internal static class VaultItemInputSlotProbes
 {
-    /// <summary>読み込んだ VaultItemEditModel（全列に値あり）を作る。</summary>
+    /// <summary>読み込んだ VaultItemEditModel（全列に値あり）を作る</summary>
     private static VaultItemEditModel BuildLoaded()
     {
         var entity = new VaultItemEntity
@@ -56,7 +56,7 @@ internal static class VaultItemInputSlotProbes
 
 /// <summary>
 /// <see cref="VaultItemEditModel"/> のテスト用の OnValidate（em-input-slot-arm）。規則はインスタンスに持ち（表の行は並列に流れる）、
-/// 既定の空の規則ではフックは何もしないので、ほかのテストの振る舞いは変わらない。
+/// 既定の空の規則ではフックは何もしないので、ほかのテストの振る舞いは変わらない
 /// </summary>
 public sealed partial class VaultItemEditModel
 {

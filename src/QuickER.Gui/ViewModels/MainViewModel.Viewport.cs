@@ -118,7 +118,7 @@ public partial class MainViewModel
     /// <summary><see cref="FitToWindowRequested"/> を発火して View へ fit を要求する</summary>
     /// <param name="allowShrink">
     /// true なら全体が収まるまで縮小する。false＝既定は縮小せず等倍のまま表示し、収まらないぶんは
-    /// スクロールに委ねる。
+    /// スクロールに委ねる
     /// </param>
     /// <remarks>
     /// <para>
@@ -145,6 +145,6 @@ public partial class MainViewModel
 
 /// <summary>fit-to-window 要求の内容（縮小してよいかどうか）</summary>
 /// <param name="AllowShrink">
-/// true なら全体が収まるまで縮小する（明示の「全体を表示」）。false なら等倍のまま表示する（自動 fit）。
+/// true なら全体が収まるまで縮小する（明示の「全体を表示」）。false なら等倍のまま表示する（自動 fit）
 /// </param>
 public readonly record struct FitToWindowRequest(bool AllowShrink);

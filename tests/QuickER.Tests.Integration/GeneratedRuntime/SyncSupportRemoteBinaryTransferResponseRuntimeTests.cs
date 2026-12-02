@@ -13,7 +13,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 同期の HTTP の差分ソースが blob をコピーする経路も、生成エンドポイントの応答でない 2xx を成功と読まないことを固定する。
+/// 同期の HTTP の差分ソースが blob をコピーする経路も、生成エンドポイントの応答でない 2xx を成功と読まないことを固定する
 /// </summary>
 /// <remarks>
 /// 差分ソース（<c>HttpSyncServerSource</c>）の blob の読み書きは、リモート Repository と同じバイナリ転送の

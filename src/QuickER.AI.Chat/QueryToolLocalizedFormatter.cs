@@ -10,7 +10,7 @@ namespace QuickER.AI.Chat;
 
 /// <summary>
 /// 名前付きクエリツールの構造化結果（<see cref="QueryToolOutcome"/>）を、UI カルチャに追従する
-/// テキストへ整形する内蔵チャット面のフォーマッタ。
+/// テキストへ整形する内蔵チャット面のフォーマッタ
 /// </summary>
 /// <remarks>
 /// <para>

@@ -67,7 +67,7 @@ internal sealed class RenderScope
     public required string Dialect { get; init; }
 
     /// <summary>
-    /// 契約と方言別実装を別スペックへ分けるマルチ方言レイアウトかどうか（分割時は単一方言でも true）。
+    /// 契約と方言別実装を別スペックへ分けるマルチ方言レイアウトかどうか（分割時は単一方言でも true）
     /// </summary>
     /// <remarks>
     /// 契約を 1 回だけ描画する判定（<c>ContractOnly || !MultiDialect</c>）に使う。DI 拡張名はエンジン別で統一されており、
@@ -83,7 +83,7 @@ internal sealed class RenderScope
     public required bool RenderHeader { get; init; }
 
     /// <summary>
-    /// ランタイム（スキーマ非依存の固定コード）を NuGet パッケージ用ソースとして書き出すモードかどうか（既定 false）。
+    /// ランタイム（スキーマ非依存の固定コード）を NuGet パッケージ用ソースとして書き出すモードかどうか（既定 false）
     /// </summary>
     /// <remarks>
     /// true のとき、スキーマが空でも固定 infra コードを完全に書き出せるよう、テンプレートの
@@ -93,7 +93,7 @@ internal sealed class RenderScope
     public bool RuntimePackageExport { get; init; }
 
     /// <summary>
-    /// パッケージ化対象の固定 infra 型・メンバーの可視性（既定 <c>"internal"</c>）。
+    /// パッケージ化対象の固定 infra 型・メンバーの可視性（既定 <c>"internal"</c>）
     /// </summary>
     /// <remarks>
     /// 単一アセンブリ配置（非分割・通常分割）では <c>"internal"</c> のまま。
@@ -105,7 +105,7 @@ internal sealed class RenderScope
     public string InfraVisibility { get; init; } = "internal";
 
     /// <summary>
-    /// スキーマ非依存の固定 infra 型（契約・方言エンジン・EF Core 共通部品・EntityBase/属性/VO 基底 等）を出力するか（既定 true）。
+    /// スキーマ非依存の固定 infra 型（契約・方言エンジン・EF Core 共通部品・EntityBase/属性/VO 基底 等）を出力するか（既定 true）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -122,7 +122,7 @@ internal sealed class RenderScope
     public bool EmitSharedInfra { get; init; } = true;
 
     /// <summary>
-    /// スキーマ依存物（per-entity のクラス・インターフェイス、DI 登録拡張、DbContext 等）を出力するか（既定 true）。
+    /// スキーマ依存物（per-entity のクラス・インターフェイス、DI 登録拡張、DbContext 等）を出力するか（既定 true）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -138,7 +138,7 @@ internal sealed class RenderScope
     public bool EmitSchemaDependent { get; init; } = true;
 
     /// <summary>
-    /// パッケージ参照モードで生成ファイルの先頭コメントへ載せる案内テキスト（必要な PackageReference 等）。既定は空。
+    /// パッケージ参照モードで生成ファイルの先頭コメントへ載せる案内テキスト（必要な PackageReference 等）。既定は空
     /// </summary>
     /// <remarks>
     /// 通常生成（インライン）では空リストを渡し、ヘッダに追加行は出ない。パッケージ参照モードのみ
@@ -147,7 +147,7 @@ internal sealed class RenderScope
     public IReadOnlyList<string> PackageGuidanceLines { get; init; } = [];
 
     /// <summary>
-    /// ブロック名前空間（<see cref="BlockNamespace"/>）の内側へ出力する using（名前空間スコープ using）。既定は空。
+    /// ブロック名前空間（<see cref="BlockNamespace"/>）の内側へ出力する using（名前空間スコープ using）。既定は空
     /// </summary>
     /// <remarks>
     /// 非分割マルチ方言のパッケージ参照モードで、方言エンジンパッケージ（<c>QuickER.Runtime.SqlServer</c> /
@@ -510,7 +510,7 @@ internal sealed class ScribanCSharpRenderer
 
     /// <summary>
     /// C# ソーステキスト中の逐語文字列リテラル（<c>@"..."</c>・<c>$@"..."</c> / <c>@$"..."</c>）の
-    /// 範囲（開始・終了オフセット）を列挙する。
+    /// 範囲（開始・終了オフセット）を列挙する
     /// </summary>
     /// <remarks>
     /// 連続空行の畳み込みから逐語リテラルの中身を除外するための軽量な字句走査。誤認しないために
@@ -692,7 +692,7 @@ internal sealed class ScribanCSharpRenderer
 }
 
 /// <summary>
-/// QuickER 版 Repository の生成方言ごとに変わるプリミティブ（識別子クォート文字・ADO 型名）を保持する。
+/// QuickER 版 Repository の生成方言ごとに変わるプリミティブ（識別子クォート文字・ADO 型名）を保持する
 /// </summary>
 /// <remarks>
 /// テンプレートはこれらを細粒度置換した箇所で参照する。sqlserver は識別子クォート <c>[</c> <c>]</c>・
@@ -704,7 +704,7 @@ internal sealed class ScribanCSharpRenderer
 internal sealed class RepositoryDialectVariables
 {
     /// <summary>
-    /// その方言の DB が store-generated 列（<c>rowversion</c> / <c>timestamp</c>）の値を採番するか（能力フラグ）。
+    /// その方言の DB が store-generated 列（<c>rowversion</c> / <c>timestamp</c>）の値を採番するか（能力フラグ）
     /// </summary>
     /// <remarks>
     /// 採番する方言では当該列が並行トークンになり、Repository が INSERT / UPDATE の対象から外して版ガードを掛ける。

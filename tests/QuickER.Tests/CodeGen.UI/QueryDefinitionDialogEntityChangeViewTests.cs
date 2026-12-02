@@ -8,7 +8,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.CodeGen.UI;
 
 /// <summary>
-/// 実体化した Window 上でクエリのエンティティを変更しても、例外にならず選択が維持されることを検証する。
+/// 実体化した Window 上でクエリのエンティティを変更しても、例外にならず選択が維持されることを検証する
 /// </summary>
 /// <remarks>
 /// エンティティ変更は EntityName の変更としてライブグループへ伝わり、項目が別グループへ再配置される。

@@ -70,12 +70,12 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <param name="Name">パラメータ名（camelCase）</param>
     /// <param name="IsReferenceType">
     /// 参照型か（＝リクエストボディが省略したときに null のまま奥へ渡る型か）。サーバー側ハンドラが
-    /// <c>RemoteServerEngine.Required</c> で包むかどうかの判定に使う（値型は省略形を持たないため素通し）。
+    /// <c>RemoteServerEngine.Required</c> で包むかどうかの判定に使う（値型は省略形を持たないため素通し）
     /// </param>
     /// <param name="IsPaging">
     /// ページング引数（<c>take</c> / <c>skip</c>）か。サーバー側ハンドラはこの 2 つを
     /// <c>RemoteServerEngine.ValidatedPaging</c> へ通してからリポジトリへ渡す
-    /// （クエリパイプラインが拒否する値＝クライアント側の不備を 500 でなく 400 として分類するため）。
+    /// （クエリパイプラインが拒否する値＝クライアント側の不備を 500 でなく 400 として分類するため）
     /// </param>
     private sealed record QueryPayloadParameter(
         string TypeName,

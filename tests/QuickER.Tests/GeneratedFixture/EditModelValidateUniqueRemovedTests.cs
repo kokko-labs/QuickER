@@ -8,7 +8,7 @@ namespace QuickER.Tests.GeneratedQueryFixture;
 
 /// <summary>
 /// 削除マーク（<c>MarkRemoved</c>）した EditModel が DB 照合糖衣（<c>ValidateUniqueAsync</c>）の対象外に
-/// なることを、インメモリ Repository の実装（DB 不要・CI 常時実行）で検証する。
+/// なることを、インメモリ Repository の実装（DB 不要・CI 常時実行）で検証する
 /// </summary>
 /// <remarks>
 /// 削除される行は保存でキーしか使われないため、読み側の検証はすべて削除行を飛ばす

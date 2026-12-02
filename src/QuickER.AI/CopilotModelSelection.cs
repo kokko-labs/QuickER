@@ -3,7 +3,7 @@ using System.Globalization;
 namespace QuickER.AI;
 
 /// <summary>
-/// Copilot のモデル欄の文字列と、Copilot Fusion の強度の対応を決める（純関数）。
+/// Copilot のモデル欄の文字列と、Copilot Fusion の強度の対応を決める（純関数）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -37,12 +37,12 @@ public static class CopilotModelSelection
     private static readonly string[] Tiers = ["standard", "high", "max"];
 
     /// <summary>
-    /// モデル欄の文字列を、セッションへ渡すモデルと Copilot Fusion の強度に分ける。
+    /// モデル欄の文字列を、セッションへ渡すモデルと Copilot Fusion の強度に分ける
     /// </summary>
     /// <param name="model">モデル欄の文字列（前後の空白を除いて読む）</param>
     /// <returns>
     /// <c>fusion:&lt;強度&gt;</c>（大文字小文字を問わない・強度が空でない）なら、モデル <c>fusion</c> と小文字にした強度。
-    /// それ以外は、空白を除いた文字列と強度なし（null）。
+    /// それ以外は、空白を除いた文字列と強度なし（null）
     /// </returns>
     public static (string Model, string? FusionTier) Split(string model)
     {
@@ -66,11 +66,11 @@ public static class CopilotModelSelection
 
     /// <summary>
     /// ランタイムが返したモデルの一覧の <see cref="AutoModel"/> を、Copilot Fusion の強度の候補
-    /// （<c>fusion:standard</c>・<c>fusion:high</c>・<c>fusion:max</c>）に置き換える。
+    /// （<c>fusion:standard</c>・<c>fusion:high</c>・<c>fusion:max</c>）に置き換える
     /// </summary>
     /// <param name="models">ランタイムが返したモデル ID の一覧</param>
     /// <returns>
-    /// <see cref="AutoModel"/> があればその位置へ強度の候補を並べた一覧（一覧に既にある文字列は並べない）。無ければ元の一覧。
+    /// <see cref="AutoModel"/> があればその位置へ強度の候補を並べた一覧（一覧に既にある文字列は並べない）。無ければ元の一覧
     /// </returns>
     public static IReadOnlyList<string> WithFusionTiers(IReadOnlyList<string> models)
     {

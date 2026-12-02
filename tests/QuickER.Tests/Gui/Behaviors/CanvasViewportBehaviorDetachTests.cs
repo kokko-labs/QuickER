@@ -8,7 +8,7 @@ using static QuickER.Tests.TestSupport.WpfApplicationTestSupport;
 namespace QuickER.Tests.Gui.Behaviors;
 
 /// <summary>
-/// <see cref="CanvasViewportBehavior"/> の後始末（無効化・画面から外れたとき）を検証するテストクラス。
+/// <see cref="CanvasViewportBehavior"/> の後始末（無効化・画面から外れたとき）を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

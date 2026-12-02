@@ -7,7 +7,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// SqlClient が発行するコマンドの本文を DiagnosticListener で捕まえる（指定した語を含むものだけ）。終わったコマンドごとに
-/// 呼ぶ処理も渡せる。
+/// 呼ぶ処理も渡せる
 /// </summary>
 internal sealed class SqlCommandObserver
     : IObserver<DiagnosticListener>,

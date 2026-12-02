@@ -3,7 +3,7 @@ using QuickER.Model;
 namespace QuickER.Provider;
 
 /// <summary>
-/// テーブル再構築（rebuild）方言で、live スキーマと選択差分から合成計画を組み立てるための入力。
+/// テーブル再構築（rebuild）方言で、live スキーマと選択差分から合成計画を組み立てるための入力
 /// </summary>
 /// <remarks>
 /// rebuild は「DB 現状（live）＋選択された差分のみ」を合成した定義でテーブルを作り直す。図の定義を直接
@@ -36,13 +36,13 @@ public sealed class SyncPlanContext
         };
     }
 
-    /// <summary>DB から取得した現在のエンティティ（合成の土台）。</summary>
+    /// <summary>DB から取得した現在のエンティティ（合成の土台）</summary>
     public IReadOnlyList<Entity> LiveEntities { get; init; } = [];
 
-    /// <summary>DB から取得した現在のリレーション（既存 FK 集合の復元に用いる）。</summary>
+    /// <summary>DB から取得した現在のリレーション（既存 FK 集合の復元に用いる）</summary>
     public IReadOnlyList<Relationship> LiveRelationships { get; init; } = [];
 
-    /// <summary>DB から取得した補助オブジェクト（再構築で温存するインデックス・トリガー）。</summary>
+    /// <summary>DB から取得した補助オブジェクト（再構築で温存するインデックス・トリガー）</summary>
     /// <remarks>
     /// 一意制約は意味モデル（<see cref="Entity.UniqueConstraints"/>）が正本のため、ここには含まれない
     /// （<see cref="LiveEntities"/> から合成する）。
@@ -50,7 +50,7 @@ public sealed class SyncPlanContext
     public IReadOnlyList<SchemaAuxiliaryObject> AuxiliaryObjects { get; init; } = [];
 
     /// <summary>
-    /// DB から取得したテーブルの <c>CREATE TABLE</c> 文全文（テーブル名がキー・大文字小文字非依存）。
+    /// DB から取得したテーブルの <c>CREATE TABLE</c> 文全文（テーブル名がキー・大文字小文字非依存）
     /// </summary>
     /// <remarks>
     /// 合成には使わない（合成の正本はあくまで <see cref="LiveEntities"/>）。再構築で失われる属性
@@ -60,7 +60,7 @@ public sealed class SyncPlanContext
     public IReadOnlyDictionary<string, string> TableCreateSql { get; init; } =
         new Dictionary<string, string>();
 
-    /// <summary>DB から取得した列の既定値（取込の結果＝<see cref="SchemaImportResult.ColumnDefaults"/>）。</summary>
+    /// <summary>DB から取得した列の既定値（取込の結果＝<see cref="SchemaImportResult.ColumnDefaults"/>）</summary>
     /// <remarks>
     /// 合成には使わない（図は既定値を持たない）。既定値のある列の型の種類の変更を事前に警告するためだけに参照する
     /// （<see cref="SyncPlanWarningKind.DefaultOnColumnTypeKindChange"/>）。
@@ -68,7 +68,7 @@ public sealed class SyncPlanContext
     public IReadOnlyList<SchemaColumnDefault> ColumnDefaults { get; init; } = [];
 
     /// <summary>
-    /// DB から取得した文字列・バイト列の列の最大バイト数と文字集合（取込の結果＝<see cref="SchemaImportResult.ColumnByteLengths"/>）。
+    /// DB から取得した文字列・バイト列の列の最大バイト数と文字集合（取込の結果＝<see cref="SchemaImportResult.ColumnByteLengths"/>）
     /// </summary>
     /// <remarks>
     /// 合成には使わない。外部キーを張ったまま列を伸ばす変更を DB が受けるかを判定するためだけに参照する
@@ -76,7 +76,7 @@ public sealed class SyncPlanContext
     /// </remarks>
     public IReadOnlyList<SchemaColumnByteLength> ColumnByteLengths { get; init; } = [];
 
-    /// <summary>DB の取込の警告（取込の結果＝<see cref="SchemaImportResult.Warnings"/>）。</summary>
+    /// <summary>DB の取込の警告（取込の結果＝<see cref="SchemaImportResult.Warnings"/>）</summary>
     /// <remarks>
     /// 合成には使わない。取込が図へ入れずに捨てた表の中の物（<see cref="SchemaImportWarningKinds.RebuildLosesTableContent"/>）がある表を、
     /// テーブル再構築の方言で作り直さないためだけに参照する（<see cref="SyncPlanWarningKind.TableRebuildLosesImportDiscardedContent"/>）。

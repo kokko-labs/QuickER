@@ -9,7 +9,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.Provider.Oracle;
 
 /// <summary>
-/// Oracle の説明（<c>COMMENT ON</c>）の出力形を、DDL 生成と同期スクリプトの両方で検証する。
+/// Oracle の説明（<c>COMMENT ON</c>）の出力形を、DDL 生成と同期スクリプトの両方で検証する
 /// </summary>
 /// <remarks>
 /// SQL*Plus は文字列リテラルの内側でも行単位で読むため、説明の改行で文が途中で切れる。また <c>&amp;</c> は置換変数になる。
@@ -57,7 +57,7 @@ public class OracleCommentStatementTests
     }
 
     /// <summary>
-    /// LF・CR・<c>&amp;</c> を含む説明が PL/SQL ブロックになり、それらが <c>CHR(n)</c> で連結されることを検証する。
+    /// LF・CR・<c>&amp;</c> を含む説明が PL/SQL ブロックになり、それらが <c>CHR(n)</c> で連結されることを検証する
     /// </summary>
     [Fact(DisplayName = "改行・CR・& を含む説明は CHR で連結した PL/SQL ブロックになる")]
     public void Description_WithLineBreakAndAmpersand_BecomesBlock()
@@ -84,7 +84,7 @@ public class OracleCommentStatementTests
 
     /// <summary>
     /// 包んだ出力の各行で文字列リテラルが閉じていること（＝リテラルの中に生の改行が無いこと）と、
-    /// <c>&amp;</c> が 1 つも残らないことを検証する。
+    /// <c>&amp;</c> が 1 つも残らないことを検証する
     /// </summary>
     /// <remarks>
     /// 1 行の中の <c>'</c> の数が偶数なら、その行の終わりでリテラルは閉じている（<c>''</c> の二重化も偶数のまま）。
@@ -153,7 +153,7 @@ public class OracleCommentStatementTests
 
     /// <summary>
     /// 説明の <c>'</c> は 2 段（動的 SQL のリテラル・PL/SQL のリテラル）でエスケープされ、
-    /// <c>'</c> を含む表名・列名もリテラル用にエスケープされることを検証する。
+    /// <c>'</c> を含む表名・列名もリテラル用にエスケープされることを検証する
     /// </summary>
     [Fact(DisplayName = "ブロックでは説明の ' を 2 段でエスケープし表名・列名の ' も二重化する")]
     public void Block_EscapesQuotesTwice_AndEscapesNames()
@@ -166,7 +166,7 @@ public class OracleCommentStatementTests
     }
 
     /// <summary>
-    /// 包んだ説明の文字列部分が 200 文字ごとに切られ、サロゲートペアの途中では切られないことを検証する。
+    /// 包んだ説明の文字列部分が 200 文字ごとに切られ、サロゲートペアの途中では切られないことを検証する
     /// </summary>
     [Fact(
         DisplayName = "ブロックの文字列部分は 200 文字ごとに切りサロゲートペアの途中では切らない"

@@ -3,7 +3,7 @@ using QuickER.Gui.Abstractions;
 namespace QuickER.Tests.TestDoubles;
 
 /// <summary>
-/// アプリ終了の連鎖で受け止めた失敗を記録するだけの検証用 <see cref="IShutdownFailureReporter"/>。
+/// アプリ終了の連鎖で受け止めた失敗を記録するだけの検証用 <see cref="IShutdownFailureReporter"/>
 /// </summary>
 /// <remarks>
 /// どの段（<c>step</c>）が失敗したかを順に控えるだけで、実ログは書かない。

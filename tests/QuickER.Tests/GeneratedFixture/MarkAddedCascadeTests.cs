@@ -7,7 +7,7 @@ using Xunit;
 namespace QuickER.Tests.GeneratedInMemoryFixture;
 
 /// <summary>
-/// <c>EntityBase.MarkAdded(includeChildren)</c> のカスケード形を検証する。
+/// <c>EntityBase.MarkAdded(includeChildren)</c> のカスケード形を検証する
 /// </summary>
 /// <remarks>
 /// <para>

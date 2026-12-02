@@ -7,7 +7,7 @@ namespace QuickER.AI.Mock;
 
 /// <summary>
 /// 最終ビルド（<c>dotnet build</c>）を実行する前に、エージェントが出力フォルダへ書いた
-/// 「ビルドが設定として読み得るファイル」を洗い出すための差分検知。
+/// 「ビルドが設定として読み得るファイル」を洗い出すための差分検知
 /// </summary>
 /// <remarks>
 /// <para>
@@ -32,7 +32,7 @@ namespace QuickER.AI.Mock;
 internal static class MockProjectBuildBoundary
 {
     /// <summary>
-    /// 確認なしで通す拡張子（UI 層のソースと静的資産。大文字小文字を無視して照合する）。
+    /// 確認なしで通す拡張子（UI 層のソースと静的資産。大文字小文字を無視して照合する）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -83,7 +83,7 @@ internal static class MockProjectBuildBoundary
     };
 
     /// <summary>
-    /// 消せずに残ったビルド中間物を列挙するときの走査オプション（読めないフォルダを黙って飛ばさない）。
+    /// 消せずに残ったビルド中間物を列挙するときの走査オプション（読めないフォルダを黙って飛ばさない）
     /// </summary>
     /// <remarks>
     /// 残存の一覧は「確認なしでビルドしてよいか」の唯一の根拠なので、読めないところは例外にして
@@ -97,7 +97,7 @@ internal static class MockProjectBuildBoundary
     };
 
     /// <summary>
-    /// 変更検知が 1 段ずつフォルダを開くときの走査オプション（読めないフォルダを黙って飛ばさない・属性で何も飛ばさない）。
+    /// 変更検知が 1 段ずつフォルダを開くときの走査オプション（読めないフォルダを黙って飛ばさない・属性で何も飛ばさない）
     /// </summary>
     /// <remarks>
     /// 成果物の探索（<see cref="MockProjectFiles.Enumerate"/>）はアクセス拒否を無視するが、変更検知はそうしてはいけない。
@@ -116,7 +116,7 @@ internal static class MockProjectBuildBoundary
     private const string DirectoryLinkMarker = "link:";
 
     /// <summary>
-    /// 最終ビルドの前にビルド中間物（<c>{プロジェクト}/obj</c>・<c>bin</c>）を削除し、消せずに残ったものを返す。
+    /// 最終ビルドの前にビルド中間物（<c>{プロジェクト}/obj</c>・<c>bin</c>）を削除し、消せずに残ったものを返す
     /// </summary>
     /// <param name="outputDirectory">出力フォルダ（ソリューション直下）</param>
     /// <param name="projectName">プロジェクト名</param>
@@ -158,7 +158,7 @@ internal static class MockProjectBuildBoundary
     }
 
     /// <summary>
-    /// 削除しようとしたフォルダに残っているものを返す（フォルダが無ければ空）。
+    /// 削除しようとしたフォルダに残っているものを返す（フォルダが無ければ空）
     /// </summary>
     /// <remarks>
     /// 拡張子のホワイトリストは掛けない（<c>obj</c> の中は拡張子に依らず怪しい）。フォルダ自体が中へ入らない
@@ -196,7 +196,7 @@ internal static class MockProjectBuildBoundary
     }
 
     /// <summary>
-    /// 出力フォルダ配下のファイル内容ハッシュを記録したスナップショット。
+    /// 出力フォルダ配下のファイル内容ハッシュを記録したスナップショット
     /// </summary>
     /// <remarks>
     /// <c>{プロジェクト名}/obj</c> と <c>{プロジェクト名}/bin</c> は（フォルダ自身も含めて）最終ビルドの直前に
@@ -211,7 +211,7 @@ internal static class MockProjectBuildBoundary
 
         /// <summary>
         /// 出力フォルダの現状を記録する（読めないファイルは記録しない＝後で「追加」として出る）。
-        /// <see cref="SafeExtensions"/> に当たるファイルは比較しないので読まない。
+        /// <see cref="SafeExtensions"/> に当たるファイルは比較しないので読まない
         /// </summary>
         /// <param name="outputDirectory">出力フォルダ（ソリューション直下）</param>
         /// <param name="projectName">プロジェクト名（obj / bin の除外位置を決める）</param>
@@ -248,7 +248,7 @@ internal static class MockProjectBuildBoundary
 
         /// <summary>
         /// 記録時点から追加・変更されたファイルのうち、<see cref="SafeExtensions"/> に該当しないものを
-        /// 相対パスの昇順で返す（削除は対象外＝ビルドが失敗するだけで、ビルドに何かを実行させはしない）。
+        /// 相対パスの昇順で返す（削除は対象外＝ビルドが失敗するだけで、ビルドに何かを実行させはしない）
         /// </summary>
         /// <param name="outputDirectory">出力フォルダ（記録時と同じもの）</param>
         /// <param name="projectName">プロジェクト名（記録時と同じもの）</param>
@@ -301,7 +301,7 @@ internal static class MockProjectBuildBoundary
     /// <summary>
     /// 比較から外すか＝<see cref="SafeExtensions"/> に当たる<b>ファイル</b>。中へ入らなかったディレクトリと
     /// 一覧を読めなかったディレクトリは名前に依らず必ず比較する（<c>assets.css</c> という名前のジャンクションで
-    /// 素通りさせない）。
+    /// 素通りさせない）
     /// </summary>
     private static bool IsExemptFromComparison(Entry entry) =>
         !entry.IsOpaqueDirectory
@@ -309,7 +309,7 @@ internal static class MockProjectBuildBoundary
         && SafeExtensions.Contains(Path.GetExtension(entry.Relative));
 
     /// <summary>
-    /// 比較に使う値（ファイルは内容の SHA-256・ディレクトリのリンクは接頭辞付きのリンク先）。読めなければ null。
+    /// 比較に使う値（ファイルは内容の SHA-256・ディレクトリのリンクは接頭辞付きのリンク先）。読めなければ null
     /// </summary>
     /// <remarks>
     /// 一覧を読めなかったディレクトリと、リンクでないのに中を列挙できない reparse フォルダは null を返す＝記録されず、
@@ -347,7 +347,7 @@ internal static class MockProjectBuildBoundary
         Path.GetRelativePath(outputDirectory, fullPath).Replace('\\', '/');
 
     /// <summary>
-    /// 比較の対象を列挙する＝出力フォルダ配下（<c>{プロジェクト}/obj</c>・<c>bin</c> はフォルダ自身も含めて除く）。
+    /// 比較の対象を列挙する＝出力フォルダ配下（<c>{プロジェクト}/obj</c>・<c>bin</c> はフォルダ自身も含めて除く）
     /// </summary>
     /// <remarks>
     /// フォルダは 1 段ずつ開き（<see cref="ComparedLevelOptions"/>）、開けなかったフォルダ（出力フォルダ自身を含む）は
@@ -380,7 +380,7 @@ internal static class MockProjectBuildBoundary
     }
 
     /// <summary>
-    /// フォルダを 1 段開いて、ファイル・中へ入らないディレクトリを集め、入れるディレクトリへ再帰する。
+    /// フォルダを 1 段開いて、ファイル・中へ入らないディレクトリを集め、入れるディレクトリへ再帰する
     /// </summary>
     /// <param name="directory">開くフォルダ</param>
     /// <param name="outputDirectory">相対パスの基準（出力フォルダ）</param>
@@ -445,7 +445,7 @@ internal static class MockProjectBuildBoundary
     }
 
     /// <summary>
-    /// 指定フォルダ配下のファイルと、中へ入らないディレクトリ（<see cref="MockProjectFiles.IsOpaqueDirectory(string)"/>）を列挙する。
+    /// 指定フォルダ配下のファイルと、中へ入らないディレクトリ（<see cref="MockProjectFiles.IsOpaqueDirectory(string)"/>）を列挙する
     /// </summary>
     /// <param name="root">走査の起点</param>
     /// <param name="outputDirectory">相対パスの基準（出力フォルダ）</param>

@@ -9,7 +9,7 @@ using CodeGenStrings = QuickER.CodeGen.CSharp.Resources.Strings;
 namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
-/// D: CLI <c>scaffold</c> が実 DB の複合外部キーを扱うときの警告表示を検証する統合テスト。
+/// D: CLI <c>scaffold</c> が実 DB の複合外部キーを扱うときの警告表示を検証する統合テスト
 /// </summary>
 /// <remarks>
 /// 取込は複合外部キーを劣化させないため、取込側の警告は出ない。警告を出すのは、単一列 FK しか

@@ -6,7 +6,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
-/// <see cref="MockFolderStore.Manifest"/> の読み取り用の複製の API 契約（参照の同一性・書き換えへの耐性）を検証するテストクラス。
+/// <see cref="MockFolderStore.Manifest"/> の読み取り用の複製の API 契約（参照の同一性・書き換えへの耐性）を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 保存単位の振る舞い（往復・画面の upsert・削除・書き込みの失敗・読み込みの検証）は、操作の列の表

@@ -3,7 +3,7 @@ using System.Windows;
 namespace QuickER.Services;
 
 /// <summary>
-/// WPF アプリの通常の終了経路への入口（終了の要求と、終了の最後に行う処理の登録先）。
+/// WPF アプリの通常の終了経路への入口（終了の要求と、終了の最後に行う処理の登録先）
 /// </summary>
 /// <remarks>
 /// 登録先 <see cref="Pending"/> はプロセスに 1 つで、<c>App.OnExit</c>（正常終了でだけ呼ばれる）が実行する。

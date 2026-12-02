@@ -1386,7 +1386,7 @@ public static partial class DbmlImporter
     private static partial Regex ReferentialActionSettingRegex();
 
     /// <summary>
-    /// <c>Ref</c> 行（DBML 標準の短縮形）に一致する正規表現を生成する。
+    /// <c>Ref</c> 行（DBML 標準の短縮形）に一致する正規表現を生成する
     /// </summary>
     /// <remarks>
     /// 形は <c>Ref 名前: 親.a &lt; 子.x [delete: …, update: …]</c>。名前（制約名）は省略でき（<c>Ref:</c>）、

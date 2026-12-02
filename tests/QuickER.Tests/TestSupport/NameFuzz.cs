@@ -132,7 +132,7 @@ public static class NameIdentityRule
 
 /// <summary>
 /// 名前の総当たりの生成器。前後の空白・大文字小文字だけの違い・ドット・引用符・サロゲート対・SQL と C# の予約語・
-/// 生成コードが使う型名・数字始まり・日本語を含む名前を、シードから決定的に作る。
+/// 生成コードが使う型名・数字始まり・日本語を含む名前を、シードから決定的に作る
 /// </summary>
 /// <remarks>
 /// ソースに制御文字・行区切りを書かない規約（SourceRuleTests の規則 <c>source-invisible-characters-src</c> / <c>-tests</c>）のため、非 ASCII は

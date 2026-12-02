@@ -1,7 +1,7 @@
 namespace QuickER.CodeReverse.CSharp;
 
 /// <summary>
-/// リバース解析を続行できない致命的な問題（解析対象クラスが 0 件など）を表す例外。
+/// リバース解析を続行できない致命的な問題（解析対象クラスが 0 件など）を表す例外
 /// </summary>
 /// <remarks>
 /// メッセージはローカライズ済み（<see cref="Resources.Strings"/> 由来）で、そのままユーザーへ提示できる。

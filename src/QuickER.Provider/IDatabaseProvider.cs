@@ -13,7 +13,7 @@ public sealed class SchemaImportResult
     public IReadOnlyList<Relationship> Relationships { get; init; } = [];
 
     /// <summary>
-    /// 意味モデルでは表現しきれない補助オブジェクト（インデックス・トリガー）。
+    /// 意味モデルでは表現しきれない補助オブジェクト（インデックス・トリガー）
     /// </summary>
     /// <remarks>
     /// 現状は SQLite のテーブル再構築同期のためだけに収集する（他方言は空のまま）。一意制約は
@@ -22,7 +22,7 @@ public sealed class SchemaImportResult
     public IReadOnlyList<SchemaAuxiliaryObject> AuxiliaryObjects { get; init; } = [];
 
     /// <summary>
-    /// テーブル名 → そのテーブルの <c>CREATE TABLE</c> 文全文（取得できた方言のみ・キーは大文字小文字非依存）。
+    /// テーブル名 → そのテーブルの <c>CREATE TABLE</c> 文全文（取得できた方言のみ・キーは大文字小文字非依存）
     /// </summary>
     /// <remarks>
     /// 現状は SQLite だけが埋める（他方言は空のまま）。テーブル再構築同期は意味モデルから
@@ -35,7 +35,7 @@ public sealed class SchemaImportResult
         new Dictionary<string, string>();
 
     /// <summary>
-    /// 取込で意味モデルへ宣言どおりには写し取れなかった箇所の構造化警告（取込自体は成功している）。
+    /// 取込で意味モデルへ宣言どおりには写し取れなかった箇所の構造化警告（取込自体は成功している）
     /// </summary>
     /// <remarks>
     /// 表示文言は持たない（言語中立）ため、GUI（DB 取込の完了通知）と CLI（<c>scaffold</c> の stderr）が
@@ -82,7 +82,7 @@ public interface ISchemaImporter
     /// <param name="connectionString">接続文字列</param>
     /// <param name="commandTimeoutSeconds">
     /// カタログ照会 1 本ごとの実行タイムアウト（秒）。<c>0</c> は無制限（ADO.NET の規約）。
-    /// 既定値を持たせないのは、呼び出し側（GUI の接続設定・CLI のオプション）に必ず選ばせるため。
+    /// 既定値を持たせないのは、呼び出し側（GUI の接続設定・CLI のオプション）に必ず選ばせるため
     /// </param>
     /// <param name="cancellationToken">キャンセルトークン</param>
     Task<SchemaImportResult> ImportAsync(
@@ -100,7 +100,7 @@ public interface IColumnTypeMapper
 }
 
 /// <summary>
-/// 特定の DBMS（SQL Server / PostgreSQL / MySQL など）向けの機能一式を束ねるプロバイダ抽象。
+/// 特定の DBMS（SQL Server / PostgreSQL / MySQL など）向けの機能一式を束ねるプロバイダ抽象
 /// </summary>
 /// <remarks>
 /// DB 方言に依存する責務（スキーマ取込・型マッピング・型カタログ）をここへ集約し、

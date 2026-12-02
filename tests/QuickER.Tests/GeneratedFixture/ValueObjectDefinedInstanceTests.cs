@@ -7,7 +7,7 @@ using Xunit;
 namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
-/// 定義済みインスタンスだけを受け付ける列挙型の値オブジェクトを、手書きの型として書けることの検証用 VO。
+/// 定義済みインスタンスだけを受け付ける列挙型の値オブジェクトを、手書きの型として書けることの検証用 VO
 /// </summary>
 /// <remarks>
 /// <c>New</c> をルックアップにするだけでも成立するが、生成 VO では <c>New</c> が既に出力済みで差し替えられない。
@@ -71,7 +71,7 @@ public sealed class DataAccessMode
 
 /// <summary>
 /// 生成 VO と同じ形（private コンストラクタ＋明示的実装の <c>New</c>／<c>ValidateCore</c>＋
-/// <c>TryGetDefined</c>／<c>TryConvertCustomInput</c> のブリッジ＋partial フック宣言）で出力された型。
+/// <c>TryGetDefined</c>／<c>TryConvertCustomInput</c> のブリッジ＋partial フック宣言）で出力された型
 /// </summary>
 /// <remarks>
 /// ここが「生成側の partial」に相当し、テンプレートの per-VO 出力のミラー。<c>New</c> もブリッジも
@@ -123,7 +123,7 @@ public sealed partial class ScreenMode
     );
 }
 
-/// <summary>生成 VO を利用者が partial フックで列挙型へ拡張した側（生成器のオプションは使わない）。</summary>
+/// <summary>生成 VO を利用者が partial フックで列挙型へ拡張した側（生成器のオプションは使わない）</summary>
 public sealed partial class ScreenMode
 {
     public static readonly ScreenMode List = new(1) { ModeName = "List" };
@@ -163,14 +163,14 @@ public sealed partial class ScreenMode
     public override string DisplayValue => ModeName;
 }
 
-/// <summary>実生成 VO（<see cref="BioValue"/>）へ partial フックを実装した側＝生成された実ブリッジの配線検証用。</summary>
+/// <summary>実生成 VO（<see cref="BioValue"/>）へ partial フックを実装した側＝生成された実ブリッジの配線検証用</summary>
 /// <remarks>
 /// 値 <c>"#defined"</c> だけを定義済みインスタンスへ引き当て、生値 <c>"@defined"</c> だけを変換フックで受ける。
 /// 他の値は素通しなので、BioValue を使う他のテストへは影響しない。
 /// </remarks>
 public sealed partial class BioValue
 {
-    /// <summary>フックが返す定義済みインスタンス（Create 経由だと素のインスタンスと区別が付かないため、素の生成経路で作って保持する）。</summary>
+    /// <summary>フックが返す定義済みインスタンス（Create 経由だと素のインスタンスと区別が付かないため、素の生成経路で作って保持する）</summary>
     public static readonly BioValue DefinedBio = Create("#defined");
 
     static partial void GetDefinedInstance(string value, ref BioValue? defined)
@@ -203,7 +203,7 @@ public sealed partial class BioValue
     }
 }
 
-/// <summary>定義済みインスタンスのみを受け付ける値オブジェクト（<c>TryGetDefined</c>）の検証。</summary>
+/// <summary>定義済みインスタンスのみを受け付ける値オブジェクト（<c>TryGetDefined</c>）の検証</summary>
 /// <remarks>決まった形の表明（生成・引き当て・拒否・呼び形・表示など）は <see cref="ValueObjectScenarioTests"/> の表にある。ここに残すのは割り当ての測定だけ。</remarks>
 public sealed class ValueObjectDefinedInstanceTests
 {

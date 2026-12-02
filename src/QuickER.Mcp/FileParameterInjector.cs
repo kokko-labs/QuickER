@@ -5,7 +5,7 @@ namespace QuickER.Mcp;
 
 /// <summary>
 /// ツール定義の入力スキーマへ <c>file</c> パラメータ（対象図の JSON ファイルパス）を注入するヘルパー。
-/// GUI 常駐図ではなくファイルを対象に実行する MCP ツールへ、必須の <c>file</c> 引数を付与するために用いる。
+/// GUI 常駐図ではなくファイルを対象に実行する MCP ツールへ、必須の <c>file</c> 引数を付与するために用いる
 /// </summary>
 public static class FileParameterInjector
 {
@@ -18,7 +18,7 @@ public static class FileParameterInjector
 
     /// <summary>
     /// 入力スキーマの <c>properties</c> へ <c>file</c>（type: string）を追加し、<c>required</c> にも加えた
-    /// 新しい <see cref="ToolDefinition"/> を返す。元の定義は変更しない（非破壊）。
+    /// 新しい <see cref="ToolDefinition"/> を返す。元の定義は変更しない（非破壊）
     /// </summary>
     /// <param name="definition">元のツール定義</param>
     /// <returns><c>file</c> パラメータを注入した新しいツール定義</returns>

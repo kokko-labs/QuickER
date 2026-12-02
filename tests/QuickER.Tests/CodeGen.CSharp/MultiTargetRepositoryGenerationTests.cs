@@ -12,7 +12,7 @@ using Xunit;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// QuickER 版 Repository のマルチターゲット生成（複数方言）の Generator 側基盤を検証する。
+/// QuickER 版 Repository のマルチターゲット生成（複数方言）の Generator 側基盤を検証する
 /// </summary>
 /// <remarks>
 /// <para>

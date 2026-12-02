@@ -9,7 +9,7 @@ using QuickER.Tests.TestDoubles;
 namespace QuickER.Tests.Gui.Services;
 
 /// <summary>
-/// Excel 定義書のマージ取込の入口の配線（書き出して読み戻しただけの定義書で置換の確認を出さないこと）を検証するテストクラス。
+/// Excel 定義書のマージ取込の入口の配線（書き出して読み戻しただけの定義書で置換の確認を出さないこと）を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 定義書の往復と、マージ取込が定義書の運べない情報を現在図から引き継ぐ規則は、形式の往復のエンジン

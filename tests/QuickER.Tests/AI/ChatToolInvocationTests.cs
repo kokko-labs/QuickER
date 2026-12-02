@@ -5,7 +5,7 @@ using AiStrings = QuickER.AI.Resources.Strings;
 namespace QuickER.Tests.AI;
 
 /// <summary>
-/// チャットエンジン 4 種が共有する、ツール実行と活動通知の作法を検証するテストクラス。
+/// チャットエンジン 4 種が共有する、ツール実行と活動通知の作法を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// この 2 つは 4 エンジンで同じでなければならないが、4 箇所へ写していた間に実際にずれた

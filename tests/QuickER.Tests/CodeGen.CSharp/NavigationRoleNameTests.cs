@@ -9,7 +9,7 @@ using QuickER.Provider.SqlServer;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// 同じ 2 表の間に複数のリレーションがある図のナビゲーション名（役割名）を検証する。
+/// 同じ 2 表の間に複数のリレーションがある図のナビゲーション名（役割名）を検証する
 /// </summary>
 /// <remarks>
 /// <para>

@@ -9,7 +9,7 @@ using QuickER.Tests.GeneratedSyncModelFixture;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 台帳「端末の持ち分」と、実行 1 回ごとの照合（署名は <c>5/</c> の族）。
+/// 台帳「端末の持ち分」と、実行 1 回ごとの照合（署名は <c>5/</c> の族）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -1931,7 +1931,7 @@ internal sealed partial class SyncModelRun
 
     /// <summary>
     /// 照合 2：ServerWins の実行が戻せなかった行の決定を、後の実行で照らす（決定の後の編集の消失・生きている決定の内容の
-    /// 書き込み・果たされた決定）。
+    /// 書き込み・果たされた決定）
     /// </summary>
     /// <returns>決定の後の編集が消えたキー（照合 3 で重ねて名指ししない）と、この実行で果たされた決定のキー</returns>
     private (

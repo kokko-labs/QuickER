@@ -15,7 +15,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 同期の構成の行列（<see cref="SyncConfigDimensions"/>）の行ごとに、生成された DI の登録で同期を組み、新しい行の上げ下げが
-/// 1 回の同期で届き、続く洗い替え 1 回で両方の行がローカルにそろうことを確かめる（サーバー＝実 SQL Server・ローカル＝実ファイル SQLite）。
+/// 1 回の同期で届き、続く洗い替え 1 回で両方の行がローカルにそろうことを確かめる（サーバー＝実 SQL Server・ローカル＝実ファイル SQLite）
 /// </summary>
 /// <remarks>
 /// <para>

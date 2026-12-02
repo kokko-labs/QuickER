@@ -13,7 +13,7 @@ namespace QuickER.Tests.Cli;
 
 /// <summary>
 /// <see cref="CodeGenToolSet"/>（MCP のコード生成ツール <c>generate_csharp</c> / <c>generate_ddl</c>）の
-/// 実行デリゲートを直接叩いて挙動を検証するテストクラス。
+/// 実行デリゲートを直接叩いて挙動を検証するテストクラス
 /// </summary>
 public class CodeGenToolSetTests
 {
@@ -166,7 +166,7 @@ public class CodeGenToolSetTests
 
     /// <summary>
     /// QuickER 版 Repository を持たない 3 方言（postgresql / mysql / oracle）の図でも、provider 引数を
-    /// 省略した <c>generate_csharp</c> が成功することを検証する。
+    /// 省略した <c>generate_csharp</c> が成功することを検証する
     /// </summary>
     /// <remarks>
     /// provider 省略時は <c>ResolveProviderArg</c> が図の <see cref="ErDiagram.TargetDbms"/> を採り、
@@ -205,7 +205,7 @@ public class CodeGenToolSetTests
 
     /// <summary>
     /// Repository 未対応方言の図で <c>GenerateRepositories=true</c> を指定すると、対応方言を列挙した
-    /// 専用メッセージ付きで失敗することを検証する。
+    /// 専用メッセージ付きで失敗することを検証する
     /// </summary>
     /// <remarks>
     /// 設定検証エラー（生成前）は診断バッファへ乗らないため、<c>generate_csharp</c> は
@@ -331,7 +331,7 @@ public class CodeGenToolSetTests
     }
 
     /// <summary>
-    /// <c>generate_ddl</c> の出力先は <c>.sql</c> 限定で、拡張子が違えばファイルを書かずにエラーになることを検証する。
+    /// <c>generate_ddl</c> の出力先は <c>.sql</c> 限定で、拡張子が違えばファイルを書かずにエラーになることを検証する
     /// </summary>
     /// <remarks>
     /// 出力先を検証しないと、MCP 経由のエージェントが任意パス・任意拡張子のファイルを DDL で上書きできる。
@@ -409,7 +409,7 @@ public class CodeGenToolSetTests
     }
 
     /// <summary>
-    /// <c>.sql</c> への正常出力は従来どおり（既存ファイルの上書き・BOM 付き UTF-8）であることを検証する。
+    /// <c>.sql</c> への正常出力は従来どおり（既存ファイルの上書き・BOM 付き UTF-8）であることを検証する
     /// </summary>
     /// <remarks>柵の追加で正常経路の出力が変わっていないこと（原子的書き込みへ切り替えても内容・符号化は不変）を固定する。</remarks>
     [Fact(DisplayName = "generate_ddl は既存 .sql を BOM 付き UTF-8 で上書きする")]

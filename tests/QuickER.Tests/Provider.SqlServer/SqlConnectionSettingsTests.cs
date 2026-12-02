@@ -76,7 +76,7 @@ public class SqlConnectionSettingsTests
 
     /// <summary>
     /// <see cref="SqlConnectionSettings.Build"/> の結果が、GUI・CLI の接続が使う
-    /// <see cref="SqlServerConnectionStringFactory.Build"/> と同じ接続文字列になることを検証する（組み立ての写しを持たない）。
+    /// <see cref="SqlServerConnectionStringFactory.Build"/> と同じ接続文字列になることを検証する（組み立ての写しを持たない）
     /// </summary>
     [Theory(DisplayName = "Build はどの認証方式でも共通の接続文字列ファクトリと同じ文字列を返す")]
     [InlineData(SqlAuthMode.Windows, "")]

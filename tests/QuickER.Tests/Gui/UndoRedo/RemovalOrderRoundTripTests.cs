@@ -6,7 +6,7 @@ namespace QuickER.Tests.Gui.UndoRedo;
 
 /// <summary>
 /// 要素を削除するコマンドが、Undo で元の位置へ戻す（一覧の並びが削除の前後で変わらない）ための作りを、
-/// ソース走査で固定するテストクラス。
+/// ソース走査で固定するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

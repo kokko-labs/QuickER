@@ -12,7 +12,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// マルチターゲット構成の keyed DI 解決を、DB 接続を伴わずに検証する（Docker 不要・CI でも常時実行）。
+/// マルチターゲット構成の keyed DI 解決を、DB 接続を伴わずに検証する（Docker 不要・CI でも常時実行）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -101,7 +101,7 @@ public sealed class MultiTargetAdoSqliteRuntimeTests
 
     /// <summary>
     /// keyed 登録でも Save フックのレジストリ（<see cref="ISaveHookRegistry"/>）が解決され、登録した
-    /// <see cref="ISaveHook{TEntity}"/> が呼び出し面（<see cref="ISaveHookInvoker"/>）として効くことを検証する。
+    /// <see cref="ISaveHook{TEntity}"/> が呼び出し面（<see cref="ISaveHookInvoker"/>）として効くことを検証する
     /// </summary>
     /// <remarks>
     /// レジストリは方言別の keyed 拡張が <c>TryAddScoped</c> で非 keyed に既定登録し、生成リポジトリのファクトリが

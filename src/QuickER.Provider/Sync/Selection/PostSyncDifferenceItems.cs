@@ -18,7 +18,7 @@ internal static class PostSyncDifferenceItems
 {
     /// <summary>
     /// 選んだ主キーの変更で新しく主キーに加わる列のうち、live で NULL 許容のものを、暗黙の
-    /// <see cref="SchemaDiffKind.AlterColumn"/>（live の型のまま NOT NULL）として足す。
+    /// <see cref="SchemaDiffKind.AlterColumn"/>（live の型のまま NOT NULL）として足す
     /// </summary>
     /// <remarks>
     /// <para>
@@ -114,14 +114,14 @@ internal static class PostSyncDifferenceItems
     /// <summary>
     /// 選んだ表・列の削除（<see cref="SchemaDiffKind.DropTable"/> / <see cref="SchemaDiffKind.DropColumn"/>）で、
     /// 子表・親表・構成列のどれかが消える live の外部キーを、暗黙の <see cref="SchemaDiffKind.DropForeignKey"/>
-    /// として先頭へ足す（付け直さない）。
+    /// として先頭へ足す（付け直さない）
     /// </summary>
     /// <param name="selected">選択済みの項目（外部キーの作り直しは展開済み）</param>
     /// <param name="liveSchema">live スキーマ（無ければ何もしない）</param>
     /// <param name="includeDroppedChildTables">
     /// 子表そのものを消す外部キーも外すか。逐次 DDL の方言では外す（外部キーの削除は表の削除より前のセクションに
     /// 並ぶので、親と子を一緒に消すときに親を先に消して失敗する順序の問題も消える）。再構築の方言（SQLite）では
-    /// 外さない（消す表を作り直す意味が無く、表の削除が外部キーごと消す）。
+    /// 外さない（消す表を作り直す意味が無く、表の削除が外部キーごと消す）
     /// </param>
     /// <param name="capabilities">方言のケーパビリティ（外部キーの実効名を求める識別子の上限）</param>
     /// <remarks>
@@ -209,7 +209,7 @@ internal static class PostSyncDifferenceItems
     /// <summary>
     /// 選んだ列の削除で構成列が消える live の一意制約を、暗黙の <see cref="SchemaDiffKind.DropUniqueConstraint"/> として
     /// 先頭へ足す（付け直さない）。名指し（<see cref="SyncPlanWarningKind.UniqueConstraintDroppedWithColumn"/>）は評価の規則
-    /// <see cref="AssessmentRules.WarnUniqueConstraintsDroppedWithColumns"/> が、足した項目から作る。
+    /// <see cref="AssessmentRules.WarnUniqueConstraintsDroppedWithColumns"/> が、足した項目から作る
     /// </summary>
     /// <remarks>
     /// <para>
@@ -305,7 +305,7 @@ internal static class PostSyncDifferenceItems
     /// 選んだ主キーの変更の新しい主キーと同じ列集合の live の一意制約を、暗黙の <see cref="SchemaDiffKind.DropUniqueConstraint"/>
     /// として先頭へ足す（付け直さない）。名指し（<see cref="SyncPlanWarningKind.UniqueConstraintReplacedByPrimaryKey"/>）は評価の規則
     /// <see cref="AssessmentRules.WarnUniqueConstraintsReplacedByPrimaryKey"/> が、足した項目から作る。
-    /// 主キーと同じ列集合の一意制約を持てない逐次 DDL の方言（Oracle）でだけ呼ぶ。
+    /// 主キーと同じ列集合の一意制約を持てない逐次 DDL の方言（Oracle）でだけ呼ぶ
     /// </summary>
     /// <remarks>
     /// <para>

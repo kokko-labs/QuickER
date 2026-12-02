@@ -1308,7 +1308,7 @@ public sealed partial class DslFuzzGenerator(
     /// <summary>
     /// リストに null を入れられるか（要素が参照型のリストだけ）：値オブジェクトなしの文字列の列のリスト（<c>IReadOnlyList&lt;string&gt;</c>）と、
     /// 値オブジェクトありで列で型付けしたリスト（<c>IReadOnlyList&lt;値オブジェクト&gt;</c>）
-    /// バイナリの列のリスト（<c>IReadOnlyList&lt;byte[]&gt;</c>）も要素が参照型なので null を持てる。
+    /// バイナリの列のリスト（<c>IReadOnlyList&lt;byte[]&gt;</c>）も要素が参照型なので null を持てる
     /// </summary>
     /// <remarks>
     /// 値型のリスト（<c>IReadOnlyList&lt;int&gt;</c> など）は null を持てない。値オブジェクトの列へ型トークンで型付けしたリストは

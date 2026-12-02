@@ -70,7 +70,7 @@ public class GeneratedFilePlannerTests
     /// <summary>
     /// 分割時は有効バケットごとにファイルを作り、自分以外の名前空間をクロス using に持つことを検証する。
     /// QuickER 版 Repository は単一方言でも「契約（Repositories.g.cs）＋方言別実装（Repositories.SqlServer.g.cs）」へ分け、
-    /// スキーマ非依存の固定 infra は配布パッケージと対称な Runtime 系ファイル（Runtime.g.cs / Runtime.SqlServer.g.cs）へ分ける。
+    /// スキーマ非依存の固定 infra は配布パッケージと対称な Runtime 系ファイル（Runtime.g.cs / Runtime.SqlServer.g.cs）へ分ける
     /// </summary>
     [Fact]
     public void Plan_Split_ProducesOneFilePerBucketWithCrossUsings()
@@ -143,7 +143,7 @@ public class GeneratedFilePlannerTests
 
     /// <summary>
     /// 分割時にインメモリ実装が独立ファイル（Repositories.InMemory.g.cs・{Repository}.InMemory 名前空間）へ分離され、
-    /// 契約（Repositories.g.cs）とは別スペックになることを検証する（EF Core 実装と同じ流儀）。
+    /// 契約（Repositories.g.cs）とは別スペックになることを検証する（EF Core 実装と同じ流儀）
     /// </summary>
     [Fact]
     public void Plan_Split_InMemory_ProducesSeparateFile()
@@ -214,7 +214,7 @@ public class GeneratedFilePlannerTests
 
     /// <summary>
     /// 分割＋リモートサービス生成時、HTTP クライアントが Repositories.Http.g.cs（Http バケット単独・
-    /// 契約と同一名前空間・固定 infra なし）へ分かれ、契約ファイルには Http バケットが同居しないことを検証する。
+    /// 契約と同一名前空間・固定 infra なし）へ分かれ、契約ファイルには Http バケットが同居しないことを検証する
     /// </summary>
     [Fact]
     public void Plan_Split_HttpClient_SeparatesIntoOwnFileWithContractNamespace()
@@ -281,7 +281,7 @@ public class GeneratedFilePlannerTests
 
     /// <summary>
     /// 分割＋リモートサービス生成時、サーバー実装が「固定部（Runtime.AspNetCore.g.cs）＋スキーマ依存
-    /// （RemoteServer.g.cs）」の 2 スペックへ分かれ、パッケージ参照モードでは固定部を計画しないことを検証する。
+    /// （RemoteServer.g.cs）」の 2 スペックへ分かれ、パッケージ参照モードでは固定部を計画しないことを検証する
     /// </summary>
     [Fact]
     public void Plan_Split_RemoteServer_SeparatesFixedEngineSpec()
@@ -403,7 +403,7 @@ public class GeneratedFilePlannerTests
 
     /// <summary>
     /// パッケージ参照モードの分割時は固定 infra ファイル（Runtime 系）を 1 本も計画せず、スキーマ依存の
-    /// Repositories 系ファイルの構成は据え置かれることを検証する（「Runtime 系が出ない」だけの差）。
+    /// Repositories 系ファイルの構成は据え置かれることを検証する（「Runtime 系が出ない」だけの差）
     /// </summary>
     [Fact]
     public void Plan_Split_UseRuntimePackages_OmitsFixedRuntimeFiles()

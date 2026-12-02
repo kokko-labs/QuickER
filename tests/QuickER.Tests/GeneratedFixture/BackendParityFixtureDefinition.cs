@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.Tests.GeneratedBackendParityFixture;
 
 /// <summary>
-/// 実装先どうしの一致テスト（QuickER 版 Repository・EF Core・インメモリ・リモート）の固定フィクスチャを生成する単一ソース。
+/// 実装先どうしの一致テスト（QuickER 版 Repository・EF Core・インメモリ・リモート）の固定フィクスチャを生成する単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -52,7 +52,7 @@ public static class BackendParityFixtureDefinition
     /// フィクスチャ生成に用いる決定的なオプション。
     /// SQLite 方言の QuickER 版 Repository・EF Core・インメモリ・リモートサービスを併存させ、値オブジェクトと無制限バイナリ除外を
     /// 有効にする（EditModel・Mapper は一致テストで使わないので出さない）。OpenAPI の説明書の変換も出す（実装先 Remote の通信を
-    /// 説明書のスキーマと照らす）。
+    /// 説明書のスキーマと照らす）
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()
@@ -124,7 +124,7 @@ public static class BackendParityFixtureDefinition
         "b9300000-0000-0000-0000-000000000009"
     );
 
-    /// <summary>一致テスト用の ER 図を決定的に構築する（要素 ID は固定 GUID・型は SQL Server 表記）。</summary>
+    /// <summary>一致テスト用の ER 図を決定的に構築する（要素 ID は固定 GUID・型は SQL Server 表記）</summary>
     public static ErDiagram Build()
     {
         var customer = new Entity

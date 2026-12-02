@@ -11,7 +11,7 @@ internal static partial class SelectionRules
     /// DB のビュー・トリガー・索引が参照する表の列を消す・足す変更と表の削除のうち、ビューを読めなくするもの・トリガーを発火できなくするもの・
     /// 作り直す表の索引を作れなくするものを計画から外し、<see cref="SyncPlanWarningKind.TableChangeBreaksDependentView"/>・
     /// <see cref="SyncPlanWarningKind.TableChangeBreaksDependentTrigger"/>・<see cref="SyncPlanWarningKind.TableChangeBreaksDependentIndex"/> で表ごとに名指しする（<see cref="SyncPlanContext.LiveDependentCheck"/> が
-    /// 無ければ何もしない）。
+    /// 無ければ何もしない）
     /// </summary>
     /// <remarks>
     /// <para>

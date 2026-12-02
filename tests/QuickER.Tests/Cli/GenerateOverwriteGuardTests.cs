@@ -10,7 +10,7 @@ namespace QuickER.Tests.Cli;
 
 /// <summary>
 /// 生成後に手で編集された生成ファイルの上書き前チェックを、CLI（<c>generate</c> / <c>scaffold</c> の <c>--force</c>）と
-/// MCP（<c>generate_csharp</c> の <c>force</c> 引数）の両入口で検証するテストクラス。
+/// MCP（<c>generate_csharp</c> の <c>force</c> 引数）の両入口で検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 判定は共有の生成コア（<see cref="GenerationExecutor"/>）の書き出し直前にあり、拒否は

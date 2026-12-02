@@ -49,7 +49,7 @@ public static class SqliteIdentifier
     /// <summary>
     /// 単一識別子をクォートする（ドットを分割しない）。カラム名や、<c>PRAGMA</c> の引数のように
     /// 「ドットも含めて 1 つの名前」を書く場所（<c>table_xinfo</c> / <c>index_list</c> / <c>index_info</c> /
-    /// <c>foreign_key_list</c> の引数）に使う。
+    /// <c>foreign_key_list</c> の引数）に使う
     /// </summary>
     public static string QuoteSimple(string name) => $"\"{Escape(name)}\"";
 

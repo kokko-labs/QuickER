@@ -97,7 +97,7 @@ public enum StringMatchKind
     /// <summary>
     /// 完全一致（ワイルドカードなしの <c>[NOT] LIKE 'abc'</c>）。LIKE の一形態として NULL 前提の内側で
     /// 否定するために、肯定形も否定形もこの種別で持つ（等値の <c>&lt;&gt;</c> と違い、NULL 行はどちらの向きでも
-    /// 一致しない。肯定形を <see cref="ComparisonNode"/> にすると、外側の NOT が <c>&lt;&gt;</c> へ反転して崩れる）。
+    /// 一致しない。肯定形を <see cref="ComparisonNode"/> にすると、外側の NOT が <c>&lt;&gt;</c> へ反転して崩れる）
     /// </summary>
     Exact,
 }
@@ -203,7 +203,7 @@ public enum ComparisonOperator
 /// <summary>条件式の診断 1 件（描画前の診断文言＋原文内の位置）</summary>
 /// <param name="Text">
 /// 資源キー＋書式引数のまま保持する診断文言。面ごとに言語が異なる（GUI・内蔵チャット＝UI 言語追従／
-/// 外部 MCP サーバ＝英語固定）ため、文字列化はフォーマッタがカルチャを明示して行う。
+/// 外部 MCP サーバ＝英語固定）ため、文字列化はフォーマッタがカルチャを明示して行う
 /// </param>
 /// <param name="Position">原文内の開始位置（0 始まり。全体に関わる診断は 0）</param>
 /// <param name="Length">原文内の長さ（特定できない場合は 0）</param>

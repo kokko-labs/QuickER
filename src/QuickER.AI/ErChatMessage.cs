@@ -68,7 +68,7 @@ public sealed class ErChatMessage : INotifyPropertyChanged
     /// <summary>
     /// アシスタントの回答をストリーミングで組み立てている最中か（応答中は true、ターンが終わると false）。
     /// 表示側は応答中の回答をテキストで出し、終わってから Markdown 表示へ切り替える。
-    /// 既定は false＝ストリーミングを経ずに作ったメッセージは最初から応答済みとして扱う。
+    /// 既定は false＝ストリーミングを経ずに作ったメッセージは最初から応答済みとして扱う
     /// </summary>
     public bool IsStreaming
     {
@@ -85,7 +85,7 @@ public sealed class ErChatMessage : INotifyPropertyChanged
 
     /// <summary>
     /// このメッセージに同梱された添付の要約（ユーザー発話の吹き出しに「📎 ファイル名」で表示するための文言・省略時は null）。
-    /// 添付なしの既存メッセージは null のままで挙動不変。
+    /// 添付なしの既存メッセージは null のままで挙動不変
     /// </summary>
     public string? AttachmentSummary { get; init; }
 

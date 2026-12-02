@@ -55,7 +55,7 @@ public static class PgIdentifier
     private const char DollarQuoteTagFiller = 'q';
 
     /// <summary>
-    /// <c>DO … ;</c> ブロックの本文を包むドルクォートタグを、本文と衝突しない形で<b>決定的に</b>選ぶ。
+    /// <c>DO … ;</c> ブロックの本文を包むドルクォートタグを、本文と衝突しない形で<b>決定的に</b>選ぶ
     /// </summary>
     /// <param name="body">タグで包む本文（テーブル名など図の名前を埋め込んだ後の完成テキスト）</param>
     /// <returns>本文中に 1 度も現れないドルクォートタグ（既定は <c>$$</c>）</returns>

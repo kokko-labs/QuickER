@@ -5,7 +5,7 @@ using QuickER.Model;
 namespace QuickER.Provider;
 
 /// <summary>
-/// スキーマ取込で「意味モデルへ宣言どおりには写し取れなかった」種類。
+/// スキーマ取込で「意味モデルへ宣言どおりには写し取れなかった」種類
 /// </summary>
 /// <remarks>
 /// <para>
@@ -21,7 +21,7 @@ namespace QuickER.Provider;
 public enum SchemaImportWarningKind
 {
     /// <summary>
-    /// ドメイン型（PostgreSQL の <c>CREATE DOMAIN</c>）の列を、その基底型として取り込んだ。
+    /// ドメイン型（PostgreSQL の <c>CREATE DOMAIN</c>）の列を、その基底型として取り込んだ
     /// </summary>
     /// <remarks>
     /// 意味モデルはドメイン型を持たないため基底型へ平坦化する（従来からの挙動）。
@@ -31,7 +31,7 @@ public enum SchemaImportWarningKind
     DomainTypeFlattened,
 
     /// <summary>
-    /// テーブルは見えているのに列を 1 つも取得できなかった。
+    /// テーブルは見えているのに列を 1 つも取得できなかった
     /// </summary>
     /// <remarks>
     /// 列ゼロのエンティティは DDL を生成できないため、黙って取り込むと後段で分かりにくく失敗する。
@@ -40,7 +40,7 @@ public enum SchemaImportWarningKind
     TableColumnsUnavailable,
 
     /// <summary>
-    /// 取込範囲外のスキーマ（データベース）を参照する外部キーを、リレーションとして取り込まなかった。
+    /// 取込範囲外のスキーマ（データベース）を参照する外部キーを、リレーションとして取り込まなかった
     /// </summary>
     /// <remarks>
     /// <para>
@@ -61,7 +61,7 @@ public enum SchemaImportWarningKind
     ForeignKeyOutsideScope,
 
     /// <summary>
-    /// 大文字小文字だけが違う同名テーブルが同じ取込範囲にあったため、後から来たほうを取り込まなかった。
+    /// 大文字小文字だけが違う同名テーブルが同じ取込範囲にあったため、後から来たほうを取り込まなかった
     /// </summary>
     /// <remarks>
     /// 取込のテーブル辞書は大文字小文字を区別しない（SQL Server の既定照合順序に合わせた 5 方言共通の既定）。
@@ -73,7 +73,7 @@ public enum SchemaImportWarningKind
 
     /// <summary>
     /// 同じテーブルに、<see cref="SchemaNames"/> の規則（前後の空白を除き大文字小文字を区別しない）で同じ名前の列が
-    /// 複数あったため、後から来たほうを取り込まなかった。
+    /// 複数あったため、後から来たほうを取り込まなかった
     /// </summary>
     /// <remarks>
     /// 列名は DB によっては大文字小文字だけ違う別の列として共存できる（PostgreSQL・Oracle の引用識別子など）。
@@ -83,7 +83,7 @@ public enum SchemaImportWarningKind
     ColumnNameCollision,
 
     /// <summary>
-    /// 列の型表記が DDL・同期スクリプトへ出せない形だった。
+    /// 列の型表記が DDL・同期スクリプトへ出せない形だった
     /// </summary>
     /// <remarks>
     /// <para>
@@ -100,7 +100,7 @@ public enum SchemaImportWarningKind
     ColumnTypeNotEmittable,
 
     /// <summary>
-    /// パーティション親テーブルを、パーティション定義を持たない通常テーブルとして取り込んだ。
+    /// パーティション親テーブルを、パーティション定義を持たない通常テーブルとして取り込んだ
     /// </summary>
     /// <remarks>
     /// 意味モデルはパーティションを持たないため、この図から生成した DDL は<b>パーティションされていない</b>
@@ -110,7 +110,7 @@ public enum SchemaImportWarningKind
     PartitionDefinitionLost,
 
     /// <summary>
-    /// 仮想テーブル（SQLite の FTS5 / R*Tree 等）を、付属表（シャドウテーブル）ともに取り込まなかった。
+    /// 仮想テーブル（SQLite の FTS5 / R*Tree 等）を、付属表（シャドウテーブル）ともに取り込まなかった
     /// </summary>
     /// <remarks>
     /// 仮想テーブルは通常テーブルの形で写し取れないため取り込まない。付属表（例: FTS5 の
@@ -121,7 +121,7 @@ public enum SchemaImportWarningKind
     VirtualTableExcluded,
 
     /// <summary>
-    /// 計算列・生成列を取り込んだが、その式または生成規則は意味モデルに載らなかった。
+    /// 計算列・生成列を取り込んだが、その式または生成規則は意味モデルに載らなかった
     /// </summary>
     /// <remarks>
     /// 意味モデルは式を持たないため、列自体は普通の列として取り込み
@@ -135,7 +135,7 @@ public enum SchemaImportWarningKind
     ComputedColumnExpressionLost,
 
     /// <summary>
-    /// 無効化された制約（PRIMARY KEY / UNIQUE / FOREIGN KEY）を、何も強制しないため取り込まなかった。
+    /// 無効化された制約（PRIMARY KEY / UNIQUE / FOREIGN KEY）を、何も強制しないため取り込まなかった
     /// </summary>
     /// <remarks>
     /// <para>
@@ -157,7 +157,7 @@ public enum SchemaImportWarningKind
     DisabledConstraintExcluded,
 
     /// <summary>
-    /// テンポラルテーブル（システムバージョニング）の履歴表を取り込まなかった。
+    /// テンポラルテーブル（システムバージョニング）の履歴表を取り込まなかった
     /// </summary>
     /// <remarks>
     /// 履歴表（SQL Server の <c>SYSTEM_VERSIONING</c> が自動生成・管理する変更履歴の保管先）は
@@ -169,7 +169,7 @@ public enum SchemaImportWarningKind
     TemporalHistoryTableExcluded,
 
     /// <summary>
-    /// SQLite の rowid 表で、非 rowid-alias の主キー列を NOT NULL へ補正した。
+    /// SQLite の rowid 表で、非 rowid-alias の主キー列を NOT NULL へ補正した
     /// </summary>
     /// <remarks>
     /// SQLite の rowid 表は、単一列かつ宣言型がちょうど <c>INTEGER</c>（rowid 別名＝暗黙の自動採番）の
@@ -182,28 +182,28 @@ public enum SchemaImportWarningKind
     /// </remarks>
     PrimaryKeyNullabilityAdjusted,
 
-    /// <summary>ビューを取り込まなかった（図はビューを持たない）。</summary>
+    /// <summary>ビューを取り込まなかった（図はビューを持たない）</summary>
     /// <remarks>
     /// <c>TableName</c> = ビュー名（SQL Server はスキーマ修飾つき）/ <c>Subject</c> / <c>Detail</c> ともに空。
     /// 表示は種別ごとに件数と名前の一覧へまとめる（段 2）。
     /// </remarks>
     ViewExcluded,
 
-    /// <summary>マテリアライズドビューを取り込まなかった（PostgreSQL・Oracle）。</summary>
+    /// <summary>マテリアライズドビューを取り込まなかった（PostgreSQL・Oracle）</summary>
     /// <remarks>
     /// Oracle の MV の中身の表（コンテナ表）と MV ログ表は DB の内部のものとして黙って外す（告げるのは MV 本体だけ）。
     /// <c>TableName</c> = MV 名 / <c>Subject</c> / <c>Detail</c> ともに空。表示は段 2。
     /// </remarks>
     MaterializedViewExcluded,
 
-    /// <summary>外部テーブル（DB の外のデータを見せる表）を取り込まなかった（SQL Server・PostgreSQL・Oracle）。</summary>
+    /// <summary>外部テーブル（DB の外のデータを見せる表）を取り込まなかった（SQL Server・PostgreSQL・Oracle）</summary>
     /// <remarks>
     /// 実体のデータが DB の外にあり、図の表として DDL・同期で作り直せないため外す。
     /// <c>TableName</c> = 外部テーブル名（SQL Server はスキーマ修飾つき）/ <c>Subject</c> / <c>Detail</c> ともに空。表示は段 2。
     /// </remarks>
     ExternalTableExcluded,
 
-    /// <summary>子パーティションを取り込まなかった（PostgreSQL）。</summary>
+    /// <summary>子パーティションを取り込まなかった（PostgreSQL）</summary>
     /// <remarks>
     /// 子パーティションはパーティション親の実体であり、親を通常のテーブルとして取り込む
     /// （<see cref="PartitionDefinitionLost"/>）。<c>TableName</c> = 子パーティション名 /
@@ -211,13 +211,13 @@ public enum SchemaImportWarningKind
     /// </remarks>
     ChildPartitionExcluded,
 
-    /// <summary>一時表を取り込まなかった（Oracle のグローバル一時表）。</summary>
+    /// <summary>一時表を取り込まなかった（Oracle のグローバル一時表）</summary>
     /// <remarks>
     /// <c>TableName</c> = 一時表名 / <c>Subject</c> / <c>Detail</c> ともに空。表示は段 2。
     /// </remarks>
     TemporaryTableExcluded,
 
-    /// <summary>取込から外した表を参照する外部キーを、リレーションにしなかった。</summary>
+    /// <summary>取込から外した表を参照する外部キーを、リレーションにしなかった</summary>
     /// <remarks>
     /// 参照先が DB にはあるが、取込が外した表（PostgreSQL の子パーティション・SQLite の仮想テーブル・5 方言の名前に <c>.</c> を含むテーブル）のとき。
     /// 参照先が取込範囲の外（別スキーマ・DB に無い表）のときは <see cref="ForeignKeyOutsideScope"/>。
@@ -226,41 +226,41 @@ public enum SchemaImportWarningKind
     /// </remarks>
     ForeignKeyToExcludedTable,
 
-    /// <summary>列の既定値（DEFAULT）を持たずに取り込んだ。</summary>
+    /// <summary>列の既定値（DEFAULT）を持たずに取り込んだ</summary>
     /// <remarks>意味モデルは既定値を持たないため、生成 DDL は DEFAULT なしで列を作る。DB の自動採番（<see cref="AutoIncrementLost"/>）と計算列の式は既定値に数えず、値が NULL の既定値（<c>DEFAULT NULL</c>）は DEFAULT の無い NULL 許容の列と同じ意味なので告げない。<c>Subject</c> = 列名 / <c>Detail</c> = 既定値の式（DB が返す表記のまま）。</remarks>
     ColumnDefaultLost,
 
-    /// <summary>指定した値も受け付ける自動採番を持たずに取り込んだ（MySQL の AUTO_INCREMENT・PostgreSQL の serial と BY DEFAULT・Oracle の BY DEFAULT・SQLite の AUTOINCREMENT）。</summary>
+    /// <summary>指定した値も受け付ける自動採番を持たずに取り込んだ（MySQL の AUTO_INCREMENT・PostgreSQL の serial と BY DEFAULT・Oracle の BY DEFAULT・SQLite の AUTOINCREMENT）</summary>
     /// <remarks>意味モデルは自動採番を持たないため、生成 DDL は普通の列を作る。指定した値を拒む自動採番（IDENTITY・ALWAYS）は別の扱い。<c>Subject</c> = 列名 / <c>Detail</c> = 仕組み（<c>AUTO_INCREMENT</c> など）。</remarks>
     AutoIncrementLost,
 
-    /// <summary>テーブルの既定と違う照合順序を持つ列を、照合順序を持たずに取り込んだ（MySQL）。</summary>
+    /// <summary>テーブルの既定と違う照合順序を持つ列を、照合順序を持たずに取り込んだ（MySQL）</summary>
     /// <remarks><c>Subject</c> = 列名 / <c>Detail</c> = 列の照合順序。</remarks>
     ColumnCollationLost,
 
-    /// <summary>INVISIBLE 列を見える列として取り込んだ（MySQL）。</summary>
+    /// <summary>INVISIBLE 列を見える列として取り込んだ（MySQL）</summary>
     /// <remarks><c>Subject</c> = 列名 / <c>Detail</c> は空。</remarks>
     InvisibleColumnLost,
 
-    /// <summary>列の ON UPDATE 属性（MySQL の ON UPDATE CURRENT_TIMESTAMP）を持たずに取り込んだ。</summary>
+    /// <summary>列の ON UPDATE 属性（MySQL の ON UPDATE CURRENT_TIMESTAMP）を持たずに取り込んだ</summary>
     /// <remarks><c>Subject</c> = 列名 / <c>Detail</c> = ON UPDATE の式。</remarks>
     ColumnOnUpdateLost,
 
-    /// <summary>空間列の SRID 属性を持たずに取り込んだ（MySQL）。</summary>
+    /// <summary>空間列の SRID 属性を持たずに取り込んだ（MySQL）</summary>
     /// <remarks><c>Subject</c> = 列名 / <c>Detail</c> = SRID。</remarks>
     SpatialReferenceIdLost,
 
-    /// <summary>SQL Server の別名型（<c>CREATE TYPE … FROM</c>）の列を、基底型として取り込んだ。</summary>
+    /// <summary>SQL Server の別名型（<c>CREATE TYPE … FROM</c>）の列を、基底型として取り込んだ</summary>
     /// <remarks><see cref="DomainTypeFlattened"/> と同じく基底型へ落として取り込む告知。<c>Subject</c> = 列名 / <c>Detail</c> = 別名型の名前（<c>スキーマ.名前</c>）。</remarks>
     AliasTypeFlattened,
 
-    /// <summary>前後に空白のある名前（テーブル名・列名・外部キー名・一意制約名）を、空白を除いて取り込んだ。</summary>
+    /// <summary>前後に空白のある名前（テーブル名・列名・外部キー名・一意制約名）を、空白を除いて取り込んだ</summary>
     /// <remarks>図の名前は前後の空白を持たない（モデルの setter が除く）。<c>TableName</c> = 名前を持つテーブル（図での名前）/ <c>Subject</c> = DB の名前（空白つき）/ <c>Detail</c> = 図での名前。</remarks>
     NameTrimmed,
 
     /// <summary>
     /// DB が採番し、指定した値を拒む列（SQL Server の IDENTITY・PostgreSQL / Oracle の <c>GENERATED ALWAYS AS IDENTITY</c>）に
-    /// <see cref="Column.IsIdentity"/> の印を付けて取り込んだ。
+    /// <see cref="Column.IsIdentity"/> の印を付けて取り込んだ
     /// </summary>
     /// <remarks>
     /// 採番の定義は意味モデルに載らないため、生成 DDL は普通の列を作る（<see cref="ComputedColumnExpressionLost"/> と同じ
@@ -270,7 +270,7 @@ public enum SchemaImportWarningKind
     IdentityColumnMarked,
 
     /// <summary>
-    /// 名前に <c>.</c> を含むテーブル（SQL Server ではスキーマ名に含むものも）を取り込まなかった。
+    /// 名前に <c>.</c> を含むテーブル（SQL Server ではスキーマ名に含むものも）を取り込まなかった
     /// </summary>
     /// <remarks>
     /// QuickER は図のテーブル名を最初の <c>.</c> でスキーマとテーブルに分けて読むので、図に入れると別のテーブルとして読まれ、
@@ -280,7 +280,7 @@ public enum SchemaImportWarningKind
     /// </remarks>
     DottedTableNameExcluded,
 
-    /// <summary>型を宣言していない列（SQLite）を、BLOB として取り込んだ。</summary>
+    /// <summary>型を宣言していない列（SQLite）を、BLOB として取り込んだ</summary>
     /// <remarks>
     /// SQLite の型を宣言していない列は BLOB アフィニティで、整数・文字列などどの型の値もそのまま入る。図は型を持たない列を
     /// 表せないので <c>BLOB</c> で取り込み、生成コードはその列を <c>byte[]</c> で読む（BLOB 以外の値の行は読み取りで失敗し得る）。
@@ -289,7 +289,7 @@ public enum SchemaImportWarningKind
     UndeclaredColumnType,
 
     /// <summary>
-    /// DB に保存された物の定義（SQLite の <c>sqlite_master</c> の <c>sql</c> 列）が 1 つの <c>CREATE</c> 文でないので、QuickER の接続で流さなかった。
+    /// DB に保存された物の定義（SQLite の <c>sqlite_master</c> の <c>sql</c> 列）が 1 つの <c>CREATE</c> 文でないので、QuickER の接続で流さなかった
     /// </summary>
     /// <remarks>
     /// <para>
@@ -309,7 +309,7 @@ public enum SchemaImportWarningKind
 }
 
 /// <summary>
-/// 取込で意味モデルへ宣言どおりには写し取れなかった箇所の構造化警告（取込自体は成功している）。
+/// 取込で意味モデルへ宣言どおりには写し取れなかった箇所の構造化警告（取込自体は成功している）
 /// </summary>
 /// <remarks>
 /// 言語中立の record で、文言は <see cref="SchemaImportWarningText.Describe"/> が UI 言語で作る。
@@ -419,7 +419,7 @@ public static class SchemaImportWarnings
     }
 
     /// <summary>
-    /// DDL・同期スクリプトへ出せない型表記を持つ列を、方言に依らず洗い出す。
+    /// DDL・同期スクリプトへ出せない型表記を持つ列を、方言に依らず洗い出す
     /// </summary>
     /// <remarks>
     /// 5 方言すべてが対象。SQLite の宣言型は任意のテキストがそのまま返り、PostgreSQL は引用が要る型名を

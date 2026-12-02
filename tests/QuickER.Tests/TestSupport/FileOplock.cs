@@ -6,7 +6,7 @@ namespace QuickER.Tests.TestSupport;
 
 /// <summary>
 /// ファイルへ読み書きハンドルの oplock（Read・Write・Handle）を掛け、ほかのハンドルがそのファイルを開こうとすると、
-/// 解放するまでその open を止める（Windows の oplock の解除待ち）。
+/// 解放するまでその open を止める（Windows の oplock の解除待ち）
 /// </summary>
 /// <remarks>
 /// <para>

@@ -9,7 +9,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 名前付きクエリの生成メソッドのうち、<b>実装先を問わず生成される部分</b>（ミニ DSL の全戻り形と manual）を
 /// 意味検証するパリティスイートの共通基底。QuickER の <c>SqliteRepository</c> 版・EF Core Sqlite 版・
-/// インメモリ版の 3 派生が同一シナリオを流す。
+/// インメモリ版の 3 派生が同一シナリオを流す
 /// </summary>
 /// <remarks>
 /// <para>
@@ -188,7 +188,7 @@ public abstract class NamedQueryRuntimeTestsBase
 
     /// <summary>
     /// 11. Include＋射影（ナビゲーション参照）は列刈り込み対象外で従来経路（全列取得→メモリ内射影）へ
-    /// フォールバックし、Include で読み込んだナビゲーションを射影できる（全実装で同一結果）。
+    /// フォールバックし、Include で読み込んだナビゲーションを射影できる（全実装で同一結果）
     /// </summary>
     [Fact(
         DisplayName = "[NamedQuery] 11: Include＋射影はフォールバックしナビゲーションを射影できる"

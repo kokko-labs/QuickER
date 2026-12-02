@@ -7,7 +7,7 @@ namespace QuickER.AI.Mock;
 /// <param name="ExistingPaths">
 /// 出力フォルダにある既存のファイル・フォルダの相対パス（表示順は固定）。スキャフォールドが
 /// 書き出すものと同名のものと、同じ場所にある別のソリューション・プロジェクトの両方を含む。
-/// 出力フォルダの中を列挙できなければ、出力フォルダ自身を <c>.\</c> の 1 件として含む。
+/// 出力フォルダの中を列挙できなければ、出力フォルダ自身を <c>.\</c> の 1 件として含む
 /// </param>
 internal sealed record MockProjectOverwriteScan(IReadOnlyList<string> ExistingPaths)
 {
@@ -17,7 +17,7 @@ internal sealed record MockProjectOverwriteScan(IReadOnlyList<string> ExistingPa
 
 /// <summary>
 /// モックプロジェクト生成の出力フォルダを、スキャフォールド実行前に走査して
-/// 「上書き・同居の対象になる既存のファイル・フォルダ」を洗い出すスキャナ。
+/// 「上書き・同居の対象になる既存のファイル・フォルダ」を洗い出すスキャナ
 /// </summary>
 /// <remarks>
 /// <para>
@@ -132,7 +132,7 @@ internal static class MockProjectOverwriteScanner
 
     /// <summary>
     /// 出力フォルダ直下の自分以外のソリューション・プロジェクトのファイル名を表示順で返す。
-    /// 中を列挙できなければ（アクセス拒否・列挙できない reparse フォルダ）null を返す。
+    /// 中を列挙できなければ（アクセス拒否・列挙できない reparse フォルダ）null を返す
     /// </summary>
     private static List<string>? TryListForeignSolutions(
         string outputDirectory,

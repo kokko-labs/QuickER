@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// Save フック（<see cref="ISaveHook{TEntity}"/>）の、複数のフックを登録したときの順序と短絡を、実装先（QuickER 版 Repository の
-/// SQLite・EF Core・インメモリ）を跨いで検証する共通基底。各派生はリポジトリ生成・シードだけを差し込む。
+/// SQLite・EF Core・インメモリ）を跨いで検証する共通基底。各派生はリポジトリ生成・シードだけを差し込む
 /// </summary>
 /// <remarks>
 /// <para>

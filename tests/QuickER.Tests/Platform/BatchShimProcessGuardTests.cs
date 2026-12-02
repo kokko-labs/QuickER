@@ -5,7 +5,7 @@ using QuickER.Platform;
 namespace QuickER.Tests.Platform;
 
 /// <summary>
-/// <see cref="BatchShimProcessGuard"/>（.cmd / .bat シム起動のコマンド挿入ガード）のうち、cmd.exe の実在を検証するテストクラス。
+/// <see cref="BatchShimProcessGuard"/>（.cmd / .bat シム起動のコマンド挿入ガード）のうち、cmd.exe の実在を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 残したテストは cmd.exe の実在（実 OS）を見る。入力の形の行は OS との境界のエンジンの起動の表（<c>Platform/OsBoundary/ProcessLaunchRows*.cs</c>）へ移した。

@@ -8,7 +8,7 @@ namespace QuickER.Services;
 
 /// <summary>
 /// アプリ本体の <see cref="MainViewModel"/> を包み、着脱可能な機能モジュールへ
-/// <see cref="IErDiagramHost"/> 契約を提供するホスト実装。
+/// <see cref="IErDiagramHost"/> 契約を提供するホスト実装
 /// </summary>
 /// <remarks>
 /// 依存方向を「プラグイン → 契約 ← ホスト」に逆転させる切断面のホスト側実装。

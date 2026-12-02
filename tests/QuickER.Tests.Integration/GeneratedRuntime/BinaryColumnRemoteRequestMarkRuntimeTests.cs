@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// リモートの要求の印（<see cref="UnboundedBinaryColumns.EnterRemoteRequest"/>）が、入れ子・例外・並行の要求・呼び出し元へ
-/// 漏れないことを検証する（印が漏れると、直結の EF Core の更新が除外列を書かなくなる）。
+/// 漏れないことを検証する（印が漏れると、直結の EF Core の更新が除外列を書かなくなる）
 /// </summary>
 [RuntimeCell(RuntimeFeatures.BinaryColumn, RuntimeTarget.Remote, ServerNone = true)]
 public sealed class BinaryColumnRemoteRequestMarkRuntimeTests

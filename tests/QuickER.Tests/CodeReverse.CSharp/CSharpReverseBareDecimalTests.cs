@@ -12,7 +12,7 @@ namespace QuickER.Tests.CodeReverse.CSharp;
 
 /// <summary>
 /// 精度を書かない <c>decimal</c> 列（SQL Server＝<c>decimal(18,0)</c>・MySQL＝<c>decimal(10,0)</c>）が、
-/// 方言の既定の精度・スケールの型トークンで刻まれ、元の綴りを併記して C# リバースで警告なしに戻ることを検証する。
+/// 方言の既定の精度・スケールの型トークンで刻まれ、元の綴りを併記して C# リバースで警告なしに戻ることを検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -105,7 +105,7 @@ public class CSharpReverseBareDecimalTests
 
     /// <summary>
     /// SQL Server の素の decimal は MySQL へ decimal(18,0) として正確に切り替わる（精度なしと読んでいたときは、
-    /// MySQL が精度なしの Decimal を書き出せず変換不能になっていた）。
+    /// MySQL が精度なしの Decimal を書き出せず変換不能になっていた）
     /// </summary>
     [Fact(DisplayName = "SQL Server の素の decimal は MySQL へ decimal(18,0) として切り替わる")]
     public void Switch_SqlServerBareDecimal_ToMySql_IsExact()

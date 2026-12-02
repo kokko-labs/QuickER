@@ -61,7 +61,7 @@ public class DbConnectionDialogViewModelTests : IDisposable
         new(RegistryWithAllDialects, DbConnectionDialogMode.Import, fixedProvider: null, store);
 
     /// <summary>
-    /// TLS 要求水準の選択肢が、全 6 値をローカライズ済みの表示名付きで並べることを検証する。
+    /// TLS 要求水準の選択肢が、全 6 値をローカライズ済みの表示名付きで並べることを検証する
     /// </summary>
     /// <remarks>
     /// 表示名が列挙名そのままだと <c>Require</c>（証明書を検証しない）と <c>VerifyCa</c> の差が
@@ -84,7 +84,7 @@ public class DbConnectionDialogViewModelTests : IDisposable
     }
 
     /// <summary>
-    /// 認証方式の選択肢が、全値を resx の表示名つきで並べることを検証する（値を足して表示名を忘れると赤）。
+    /// 認証方式の選択肢が、全値を resx の表示名つきで並べることを検証する（値を足して表示名を忘れると赤）
     /// </summary>
     [Fact(DisplayName = "認証方式の選択肢は全値を resx の表示名で並べる")]
     public void AuthModes_ExposeLocalizedDisplayNames()

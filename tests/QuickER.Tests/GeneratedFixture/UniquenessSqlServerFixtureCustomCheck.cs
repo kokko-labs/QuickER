@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace QuickER.Tests.GeneratedUniquenessSqlServerFixture;
 
 /// <summary>
-/// SQL Server 方言リポジトリ側の重複事前チェック拡張点（<c>CollectCustomUniquenessChecks</c>）と manual クエリの実装。
+/// SQL Server 方言リポジトリ側の重複事前チェック拡張点（<c>CollectCustomUniquenessChecks</c>）と manual クエリの実装
 /// </summary>
 /// <remarks>
 /// 図の UNIQUE 制約では表せない業務ルールを足す拡張点の見本で、金額が予約値なら違反を返す。

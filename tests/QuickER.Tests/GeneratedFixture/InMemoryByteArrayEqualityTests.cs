@@ -9,7 +9,7 @@ namespace QuickER.Tests.GeneratedInMemoryFixture;
 
 /// <summary>
 /// インメモリ実行器の <c>byte[]</c> 等値が参照比較でなく値比較（バイト列比較）であることを、コミット済み
-/// フィクスチャ（<c>InMemoryFixture.g.cs</c> の <c>blank_probes</c>）の実型で検証する（DB 不要・CI 常時実行）。
+/// フィクスチャ（<c>InMemoryFixture.g.cs</c> の <c>blank_probes</c>）の実型で検証する（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// SQL 実装は列の実バイトを比較するのに対し、C# の <c>==</c> は配列を参照比較する。インメモリストアは

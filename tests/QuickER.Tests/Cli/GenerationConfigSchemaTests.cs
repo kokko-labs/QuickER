@@ -13,7 +13,7 @@ namespace QuickER.Tests.Cli;
 /// <summary>
 /// <see cref="GenerationConfigSchema"/>（MCP の <c>get_generation_config_schema</c> ツールが返すカタログ）が、
 /// 設定ローダーの正となるキー集合（<see cref="CodeGenerationOptions"/> の init 設定可能プロパティ）と
-/// 完全一致していることを守るドリフト防止ガード＋出力形式のテスト。
+/// 完全一致していることを守るドリフト防止ガード＋出力形式のテスト
 /// </summary>
 /// <remarks>
 /// <see cref="GenerationConfigLoader"/> は <c>node.Deserialize&lt;CodeGenerationOptions&gt;</c> でリフレクションにより

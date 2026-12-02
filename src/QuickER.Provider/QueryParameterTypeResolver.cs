@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.Provider;
 
 /// <summary>
-/// 名前付きクエリの方言中立型トークン（例: <c>int32</c> / <c>string(50)</c>）を C# 型情報へ解決する。
+/// 名前付きクエリの方言中立型トークン（例: <c>int32</c> / <c>string(50)</c>）を C# 型情報へ解決する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -125,7 +125,7 @@ public static class QueryParameterTypeResolver
         };
 
     /// <summary>
-    /// 型トークンの正規型を、パラメータ用のネイティブ型表記へ整形する。
+    /// 型トークンの正規型を、パラメータ用のネイティブ型表記へ整形する
     /// </summary>
     /// <remarks>
     /// 通常は方言の <see cref="ITypeCatalog.TryFormatParameterType"/>（列の上限を当てない書き出し）をそのまま使う。長さを要する型で長さが無い正規型は

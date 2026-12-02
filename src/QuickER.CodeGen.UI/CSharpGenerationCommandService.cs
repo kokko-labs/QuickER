@@ -9,7 +9,7 @@ using QuickER.Provider;
 namespace QuickER.CodeGen.UI;
 
 /// <summary>
-/// 現在の ER 図から C# の Entity / EditModel / Mapper / Repository コードを生成するコマンドサービス。
+/// 現在の ER 図から C# の Entity / EditModel / Mapper / Repository コードを生成するコマンドサービス
 /// </summary>
 /// <remarks>
 /// ER 図の取得・プロバイダ解決はホスト契約（<see cref="IErDiagramHost"/>）越しに行い、
@@ -181,7 +181,7 @@ public sealed class CSharpGenerationCommandService
 
     /// <summary>
     /// QuickER 版 Repository の実効方言（<see cref="CodeGenerationOptions.ResolveRepositoryDialects"/>）ごとに、
-    /// プロバイダレジストリから方言別の型マッパを解決する。
+    /// プロバイダレジストリから方言別の型マッパを解決する
     /// </summary>
     /// <remarks>
     /// レジストリに存在しない方言名は除外し（<see cref="DiagramCodeGenerator"/> 側で図の方言の辞書へ代替される）、

@@ -8,7 +8,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
-/// <see cref="EditModelScenarioTests"/> の表と行。
+/// <see cref="EditModelScenarioTests"/> の表と行
 /// </summary>
 /// <remarks>
 /// 表は式形式のプロパティで、引くたびに作る。em-format の期待（<c>ToString()</c> など）はカルチャで変わるので、
@@ -69,7 +69,7 @@ internal static class EditModelScenarioRows
     // ===== em-format =====
 
     /// <summary>
-    /// 型の場合ごとに、5 つのカルチャの行を作る。
+    /// 型の場合ごとに、5 つのカルチャの行を作る
     /// </summary>
     /// <remarks>
     /// 守る性質は 2 つ。(1) 秒未満がゼロの値の表示文字列は従来と 1 文字も変わらない（＝その型自身の

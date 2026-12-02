@@ -7,7 +7,7 @@ namespace QuickER.AI;
 /// <summary>
 /// ローカルの Claude Code CLI をヘッドレスで駆動する <see cref="IErChatEngine"/>。
 /// ER ツールはプロセス内 <see cref="ErDiagramMcpServer"/>（HTTP/SSE MCP）で公開し、Claude Code から呼ばせる。
-/// 認証はユーザーの claude 設定をそのまま使い、未ログイン時は案内する。
+/// 認証はユーザーの claude 設定をそのまま使い、未ログイン時は案内する
 /// </summary>
 public sealed class ClaudeCodeChatEngine : IErChatEngine
 {
@@ -169,7 +169,7 @@ public sealed class ClaudeCodeChatEngine : IErChatEngine
 
     /// <summary>
     /// 軽量ログインプローブで状態を取り直す（「再確認」ボタン）。
-    /// 検出不可なら赤、ログイン済みなら緑、未ログインなら赤＋案内に更新する。
+    /// 検出不可なら赤、ログイン済みなら緑、未ログインなら赤＋案内に更新する
     /// </summary>
     /// <remarks>
     /// 初期化やプローブ自体の失敗（起動の拒否・プロセス起動の失敗・標準入力への書き込みの失敗など）は投げずに、
@@ -380,11 +380,11 @@ public sealed class ClaudeCodeChatEngine : IErChatEngine
     /// <summary>未ログイン失敗としてチャットへ表示する文言を組み立てる</summary>
     /// <param name="reportedError">
     /// claude CLI が報告した原因（例 <c>Failed to authenticate: OAuth session expired and could not be refreshed</c>）。
-    /// 報告が無ければ null または空。
+    /// 報告が無ければ null または空
     /// </param>
     /// <returns>
     /// 再認証を促す案内文（UI 言語に追従）に、原因を <c>(...)</c> で括って続けた 1 行。
-    /// 原因が空なら案内文だけを返す。原因は CLI が返した英語のまま載せる（翻訳・要約はしない）。
+    /// 原因が空なら案内文だけを返す。原因は CLI が返した英語のまま載せる（翻訳・要約はしない）
     /// </returns>
     /// <remarks>
     /// 原因を併記するのは、対処がどちらも <c>/login</c> である「一度もログインしていない」と
@@ -445,7 +445,7 @@ public sealed class ClaudeCodeChatEngine : IErChatEngine
 
     /// <summary>
     /// 添付を作業ディレクトリ配下の <c>attachments/</c> へ書き出し、書き出した絶対パス一覧を返す。
-    /// ファイル名衝突は連番（<c>name (2).ext</c>）で回避する。
+    /// ファイル名衝突は連番（<c>name (2).ext</c>）で回避する
     /// </summary>
     private List<string> WriteAttachments(IReadOnlyList<ChatAttachment> attachments)
     {
@@ -490,7 +490,7 @@ public sealed class ClaudeCodeChatEngine : IErChatEngine
 
     /// <summary>
     /// プロンプト末尾に、添付ファイルの絶対パス一覧（Read ツールで読む案内付き）を付記する。
-    /// バイナリ（Read で読めない可能性がある形式）を含むときは、代替案をユーザーへ伝える一文を加える。
+    /// バイナリ（Read で読めない可能性がある形式）を含むときは、代替案をユーザーへ伝える一文を加える
     /// </summary>
     internal static string AppendAttachmentPaths(
         string prompt,

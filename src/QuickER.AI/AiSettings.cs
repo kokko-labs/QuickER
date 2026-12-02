@@ -4,7 +4,7 @@ namespace QuickER.AI;
 
 /// <summary>
 /// UI 状態をダイアログ別に持つ AI 系ダイアログの種別
-/// （同一ファイルの別セクション <see cref="AiSettings.ChatUi"/> / <see cref="AiSettings.MockUi"/> を選ぶキー）。
+/// （同一ファイルの別セクション <see cref="AiSettings.ChatUi"/> / <see cref="AiSettings.MockUi"/> を選ぶキー）
 /// </summary>
 public enum AiDialogKind
 {
@@ -41,7 +41,7 @@ public class AiSettings
 
     /// <summary>
     /// GitHub Copilot 接続のモデル MRU 履歴（両ダイアログ共有。キーは
-    /// <see cref="CopilotSettings.HistoryProviderKey"/> 固定）。
+    /// <see cref="CopilotSettings.HistoryProviderKey"/> 固定）
     /// </summary>
     public ProviderModelHistory CopilotModelHistory { get; set; } = new();
 
@@ -53,7 +53,7 @@ public class AiSettings
 
 /// <summary>
 /// <see cref="AiSettings"/> を JSON ファイル（%LOCALAPPDATA%\QuickER\ai-settings.json）へ保存・読込するストア。
-/// AI チャット／AI モックの両ダイアログが同一ファイルを共有し、各自のセクションだけを読み書きする。
+/// AI チャット／AI モックの両ダイアログが同一ファイルを共有し、各自のセクションだけを読み書きする
 /// </summary>
 public class AiSettingsStore : JsonSettingsStore<AiSettings>
 {

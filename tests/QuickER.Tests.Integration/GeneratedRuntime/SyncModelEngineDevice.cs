@@ -11,7 +11,7 @@ using QuickER.Tests.GeneratedSyncModelFixture.Repositories.Sqlite;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 同期のモデルの新しいエンジンの端末（トリガーで変更を記録し、行の状態の表を状態の面にする端末）の作り方。
+/// 同期のモデルの新しいエンジンの端末（トリガーで変更を記録し、行の状態の表を状態の面にする端末）の作り方
 /// </summary>
 /// <remarks>
 /// <para>
@@ -241,7 +241,7 @@ internal sealed class SyncModelDownloadRoutes
 
 /// <summary>
 /// 新しいエンジンの端末のエンジンの面。<c>SyncEngine</c> を呼び、結果を <see cref="ModelSyncOutcome"/> へ写す。
-/// エンジンの例外はそのまま通す。
+/// エンジンの例外はそのまま通す
 /// </summary>
 /// <param name="engine">端末のエンジン</param>
 /// <param name="rows">端末のローカルの行を読み書きする口（エンジンが使う）</param>
@@ -313,7 +313,7 @@ internal sealed class EngineModelDeviceSync(SyncEngine engine, ILocalRowStore ro
 
 /// <summary>
 /// 新しいエンジンの端末の状態の面。行の状態の表（<c>SyncLocalTracking.RowTableName</c>）の未送信の行（<c>dirty = 1</c>）から
-/// <see cref="ModelPendingRow"/> を作る。
+/// <see cref="ModelPendingRow"/> を作る
 /// </summary>
 /// <remarks>
 /// <para>

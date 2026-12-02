@@ -3,7 +3,7 @@ using QuickER.Model;
 namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
-/// 1 つのテーブルの列のうち、生成するプロパティ名が同じになるか大文字小文字だけ違う列の組を求める。
+/// 1 つのテーブルの列のうち、生成するプロパティ名が同じになるか大文字小文字だけ違う列の組を求める
 /// </summary>
 /// <remarks>
 /// <para>

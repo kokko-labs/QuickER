@@ -7,7 +7,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// Save フック（<c>ISaveHook</c>）のシナリオ：Before のスキップ（新しい行・更新・子・削除の根）・直接の書き込みが素通りすること・
-/// 複数形の保存の発火・After が context で書く除外 blob と生 SQL・After の例外での巻き戻り。
+/// 複数形の保存の発火・After が context で書く除外 blob と生 SQL・After の例外での巻き戻り
 /// </summary>
 /// <remarks>
 /// 生成コードのランタイムテスト（SaveHook の系統）から移した。元の図（BinaryFixture の documents → document_notes）は、

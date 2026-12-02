@@ -16,7 +16,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// リモートの blob の書き込みも、直結と同じく Stream がちょうど <c>length</c> バイトを返すことを求め、
-/// 違えば <see cref="ArgumentException"/>（ParamName=length）で失敗してサーバーの blob を変えないことを固定する。
+/// 違えば <see cref="ArgumentException"/>（ParamName=length）で失敗してサーバーの blob を変えないことを固定する
 /// </summary>
 /// <remarks>
 /// 長すぎる Stream は、宣言した長さの本文を送り終えてからでは間に合わない（サーバーは受け取った分で書き込みを

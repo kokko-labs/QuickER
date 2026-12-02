@@ -13,7 +13,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 生成ランタイムの <c>UnboundedBinaryColumns.ReadToFileAsync</c>（生成 <c>Read{列}ToFileAsync</c> の本体）が、
-/// 読み取りが値を書いたときだけ宛先を置き換え、行なし・NULL・例外・キャンセルでは既存のファイルに触れず一時ファイルも残さないことを固定する単体テスト。
+/// 読み取りが値を書いたときだけ宛先を置き換え、行なし・NULL・例外・キャンセルでは既存のファイルに触れず一時ファイルも残さないことを固定する単体テスト
 /// </summary>
 /// <remarks>
 /// 宛先を直接開くと、行が見つかる前にファイルが切り詰められ、行なしでも空のファイルが残っていた。

@@ -7,7 +7,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// <see cref="TranslatorParityRuntimeTestsBase"/> の共通シナリオを、インメモリ Repository へ流す派生。
+/// <see cref="TranslatorParityRuntimeTestsBase"/> の共通シナリオを、インメモリ Repository へ流す派生
 /// </summary>
 /// <remarks>
 /// インメモリは式木をコンパイルして評価するので、翻訳器を通らない C# の意味論そのものの実装先になる。

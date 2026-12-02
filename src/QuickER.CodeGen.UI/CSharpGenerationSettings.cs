@@ -186,7 +186,7 @@ public class CSharpGenerationSettings
     /// <summary>
     /// 出力先パス。GUI では非分割時はファイルパス、分割時は出力フォルダパスを表す
     /// （空は未指定。非分割時の既定ファイル名へのプリフィルは VM の ApplySettings が行う＝
-    /// 分割時に非分割用の既定ファイル名が混入して検証をすり抜けるのを防ぐ）。
+    /// 分割時に非分割用の既定ファイル名が混入して検証をすり抜けるのを防ぐ）
     /// </summary>
     /// <remarks>
     /// CLI（<c>--config</c> / <c>--output-path</c>）でも解釈され、<c>Path.GetFileName</c> でファイル名部分のみが
@@ -204,11 +204,11 @@ public class CSharpGenerationSettings
     public static CSharpGenerationSettings CreateDefault() => new();
 
     /// <summary>
-    /// この設定から <see cref="CodeGenerationOptions"/> を組み立てる（設定→生成オプション変換の唯一の正）。
+    /// この設定から <see cref="CodeGenerationOptions"/> を組み立てる（設定→生成オプション変換の唯一の正）
     /// </summary>
     /// <param name="outputFileName">
     /// 出力ファイル名。分割時は planner がバケット別ファイル名を使うため inert（既定名）、非分割時は出力先パスの
-    /// ファイル名部分を渡す（GUI 固有の分割/非分割の出し分けは呼び出し側が行う）。
+    /// ファイル名部分を渡す（GUI 固有の分割/非分割の出し分けは呼び出し側が行う）
     /// </param>
     /// <remarks>
     /// 空白の子名前空間は null へ畳み、planner のフォールバック（<c>{root}.{接尾辞}</c>）を効かせる。

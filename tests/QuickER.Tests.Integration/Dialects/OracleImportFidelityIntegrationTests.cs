@@ -11,7 +11,7 @@ using QuickER.Tests.Integration;
 namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
-/// Oracle の取込忠実性（型表記・取込範囲・無効化された制約・警告）の統合テスト。
+/// Oracle の取込忠実性（型表記・取込範囲・無効化された制約・警告）の統合テスト
 /// </summary>
 /// <remarks>
 /// <see cref="OracleDdlRoundTripIntegrationTests"/> が「QuickER が作った DDL が往復するか」を見るのに対し、
@@ -43,7 +43,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
     );
 
     /// <summary>
-    /// Oracle の「正規型に収まりきらない」型を実 DB で網羅し、取込が返す表記の閉包を固定する。
+    /// Oracle の「正規型に収まりきらない」型を実 DB で網羅し、取込が返す表記の閉包を固定する
     /// </summary>
     /// <remarks>
     /// 代表型の網羅は <see cref="OracleDdlRoundTripIntegrationTests"/> 側が持つため、ここは
@@ -77,7 +77,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
 
     /// <summary>
     /// 型を実 DB へ作成→取込し、(a) 期待表記であること (b) 正規型との関係が表の宣言どおりであること
-    /// を検証する（閉包テスト）。
+    /// を検証する（閉包テスト）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] Oracle: 取込が返す型表記の閉包（期待表記・正規型と往復するか）を固定する"
@@ -126,7 +126,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
     }
 
     /// <summary>
-    /// 利用者が INVISIBLE にした列は取り込み、関数インデックスのシステム生成列は取り込まないことを検証する。
+    /// 利用者が INVISIBLE にした列は取り込み、関数インデックスのシステム生成列は取り込まないことを検証する
     /// </summary>
     /// <remarks>
     /// <para>
@@ -180,7 +180,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
     }
 
     /// <summary>
-    /// DISABLE された主キー・一意制約・外部キーが取り込まれないことを検証する。
+    /// DISABLE された主キー・一意制約・外部キーが取り込まれないことを検証する
     /// </summary>
     /// <remarks>
     /// DISABLE された制約は実際には一意性も参照整合性も強制されない。取り込むと図が
@@ -246,7 +246,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
     }
 
     /// <summary>
-    /// 一時表とマテリアライズドビューのコンテナ表が取込対象から除外されることを検証する。
+    /// 一時表とマテリアライズドビューのコンテナ表が取込対象から除外されることを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] Oracle: 一時表とマテリアライズドビューのコンテナ表は取込から除外される"
@@ -292,7 +292,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
 
     /// <summary>
     /// 取込範囲（接続ユーザーの自スキーマ）の外を参照する外部キーが、
-    /// リレーションにならず警告として報告されることを検証する。
+    /// リレーションにならず警告として報告されることを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] Oracle: 取込範囲外を参照する外部キーは除外し、警告として報告する"
@@ -345,7 +345,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
     }
 
     /// <summary>
-    /// 取り込まなかったテーブル（大文字小文字の衝突で捨てた側）の外部キーについては、範囲外の警告を出さないことを検証する。
+    /// 取り込まなかったテーブル（大文字小文字の衝突で捨てた側）の外部キーについては、範囲外の警告を出さないことを検証する
     /// </summary>
     [Fact(DisplayName = "[Integration] Oracle: 捨てたテーブルの範囲外の外部キーは警告しない")]
     public async Task Import_OutOfScopeForeignKeyOfDiscardedTable_IsNotReported()
@@ -393,7 +393,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
     }
 
     /// <summary>
-    /// マテリアライズドビューのログ表（<c>MLOG$_…</c>）が取込対象から除外されることを検証する。
+    /// マテリアライズドビューのログ表（<c>MLOG$_…</c>）が取込対象から除外されることを検証する
     /// </summary>
     [Fact(DisplayName = "[Integration] Oracle: マテリアライズドビューのログ表は取込から除外される")]
     public async Task Import_ExcludesMaterializedViewLogTables()
@@ -426,7 +426,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
     }
 
     /// <summary>
-    /// パーティション表を取り込み、パーティション定義が失われることを警告として報告することを検証する。
+    /// パーティション表を取り込み、パーティション定義が失われることを警告として報告することを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] Oracle: パーティション表は取り込み、パーティション定義の喪失を報告する"
@@ -455,7 +455,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
     }
 
     /// <summary>
-    /// 大文字小文字だけが違う同名テーブルを、列を混ぜずに片方だけ取り込み、警告として報告することを検証する。
+    /// 大文字小文字だけが違う同名テーブルを、列を混ぜずに片方だけ取り込み、警告として報告することを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] Oracle: 大文字小文字だけ違う同名テーブルは列を混ぜず片方を捨てて報告する"
@@ -492,7 +492,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
 
     /// <summary>
     /// 同じテーブルに <c>SchemaNames</c> の規則で同じ名前の列（大文字小文字だけ違う列）があるとき、
-    /// 後着を捨てて報告し、捨てた列の主キー印・説明が採った列へ混ざらないことを検証する。
+    /// 後着を捨てて報告し、捨てた列の主キー印・説明が採った列へ混ざらないことを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] Oracle: 大文字小文字だけ違う同名の列は片方を捨てて報告し、捨てた列の主キー・説明を混ぜない"
@@ -531,7 +531,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
 
     /// <summary>
     /// 大文字小文字だけ違う列名の衝突で捨てた列の一意制約と外部キーが、採用した列へ付け替わらないことを検証する
-    /// （主キーと説明と同じく、一意制約・外部キーの構成列も綴りまで一致で引き当てる）。
+    /// （主キーと説明と同じく、一意制約・外部キーの構成列も綴りまで一致で引き当てる）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] Oracle: 衝突で捨てた列の一意制約・外部キーは、採用した列へ付け替わらない"
@@ -565,7 +565,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
 
     /// <summary>
     /// 仮想列が <see cref="QuickER.Model.Column.IsComputed"/> つきで取り込まれ、
-    /// 式の喪失が報告されることを検証する。
+    /// 式の喪失が報告されることを検証する
     /// </summary>
     /// <remarks>
     /// 仮想列を判別するため取込は <c>user_tab_columns</c> ではなく <c>user_tab_cols</c> を引く。
@@ -613,7 +613,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
     }
 
     /// <summary>
-    /// 関数インデックスがテーブルへ足すシステム生成の隠し列（<c>SYS_NC…$</c>）が取り込まれないことを検証する。
+    /// 関数インデックスがテーブルへ足すシステム生成の隠し列（<c>SYS_NC…$</c>）が取り込まれないことを検証する
     /// </summary>
     /// <remarks>
     /// <c>user_tab_cols</c> は隠し列も返すため、<c>hidden_column = 'NO'</c> を外すと図に実在しない列が現れる
@@ -644,7 +644,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
 
     /// <summary>
     /// <c>INTEGER</c> の列を取り込んだ図から DDL を作り直しても、整数の制約が保たれる（1.5 が 2 へ丸められる）
-    /// ことを検証する。
+    /// ことを検証する
     /// </summary>
     /// <remarks>
     /// Oracle は <c>INTEGER</c> を精度なし・スケール 0 の <c>NUMBER</c> として保存する。取込が素の

@@ -52,7 +52,7 @@ internal sealed class FailingBlobStream(byte[] data, bool throwAtEnd) : Stream
 
 /// <summary>
 /// グラフ保存の After フックが context で書く無制限バイナリ列の書き込みが失敗したとき、フックが例外を握りつぶして保存が
-/// コミットしても、列が書きかけで残らないことを、SQLite の QuickER 版 Repository（BinaryFixture・実ファイル DB）で検証する。
+/// コミットしても、列が書きかけで残らないことを、SQLite の QuickER 版 Repository（BinaryFixture・実ファイル DB）で検証する
 /// </summary>
 /// <remarks>
 /// SQLite の書き込みは、宣言の長さの zeroblob を確保してから写すので、書き込みが失敗すると、確保した 0 と写した途中の

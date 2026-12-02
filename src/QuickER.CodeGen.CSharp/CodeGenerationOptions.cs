@@ -35,7 +35,7 @@ public sealed record CodeGenerationOptions
     public bool GenerateRepositories { get; init; }
 
     /// <summary>
-    /// QuickER 版 Repository を生成する方言の一覧（複数指定で 1 回の生成に複数方言実装を同梱する）。
+    /// QuickER 版 Repository を生成する方言の一覧（複数指定で 1 回の生成に複数方言実装を同梱する）
     /// </summary>
     /// <remarks>
     /// <c>null</c> または空のときは既定 <c>"sqlserver"</c> の単一へフォールバックする。実効値の解決・正規化
@@ -45,7 +45,7 @@ public sealed record CodeGenerationOptions
     public IReadOnlyList<string>? RepositoryDialects { get; init; }
 
     /// <summary>
-    /// 実効的なQuickER 版 Repository 生成方言の一覧を解決する（唯一の正）。
+    /// 実効的なQuickER 版 Repository 生成方言の一覧を解決する（唯一の正）
     /// </summary>
     /// <remarks>
     /// 解決規則:
@@ -121,7 +121,7 @@ public sealed record CodeGenerationOptions
     }
 
     /// <summary>
-    /// QuickER 版 Repository が対応する生成方言の一覧（プロバイダ名と同一の識別子。例: <c>"sqlserver"</c>, <c>"sqlite"</c>）。
+    /// QuickER 版 Repository が対応する生成方言の一覧（プロバイダ名と同一の識別子。例: <c>"sqlserver"</c>, <c>"sqlite"</c>）
     /// </summary>
     /// <remarks>
     /// GUI（生成ダイアログの選択可否判定）と CLI（未対応方言の早期エラー）が単一ソースとして参照する。
@@ -132,7 +132,7 @@ public sealed record CodeGenerationOptions
     ["sqlserver", "sqlite"];
 
     /// <summary>
-    /// リモート操作用の Repository インターフェイス（<c>I{Entity}RemoteRepository</c>）を追加生成するかどうか（既定 false）。
+    /// リモート操作用の Repository インターフェイス（<c>I{Entity}RemoteRepository</c>）を追加生成するかどうか（既定 false）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -150,7 +150,7 @@ public sealed record CodeGenerationOptions
     public bool GenerateRemoteContracts { get; init; }
 
     /// <summary>
-    /// リモート面を HTTP + JSON で提供するクライアント／サーバー実装を生成するかどうか（既定 false）。
+    /// リモート面を HTTP + JSON で提供するクライアント／サーバー実装を生成するかどうか（既定 false）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -169,7 +169,7 @@ public sealed record CodeGenerationOptions
     public bool GenerateRemoteServices { get; init; }
 
     /// <summary>
-    /// リモートサービスの OpenAPI の説明書を通信の形に直す変換を生成するかどうか（既定 false）。
+    /// リモートサービスの OpenAPI の説明書を通信の形に直す変換を生成するかどうか（既定 false）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -186,7 +186,7 @@ public sealed record CodeGenerationOptions
     public bool GenerateOpenApi { get; init; }
 
     /// <summary>
-    /// EF Core 用コード（DbContext・Fluent API 構成・EF Core 版 Repository 実装）を生成するかどうか。
+    /// EF Core 用コード（DbContext・Fluent API 構成・EF Core 版 Repository 実装）を生成するかどうか
     /// </summary>
     /// <remarks>
     /// 生成される DbContext は既存 Entity をそのまま既存スキーマへ接続する用途（方言非依存・1 本）で、
@@ -198,7 +198,7 @@ public sealed record CodeGenerationOptions
 
     /// <summary>
     /// DB 非依存のインメモリ Repository 群（<c>InMemory{Entity}Repository</c>・<c>InMemoryDataStore</c>・
-    /// <c>InMemorySampleData</c>・<c>AddGeneratedInMemoryRepositories</c>）を生成するかどうか（既定 false）。
+    /// <c>InMemorySampleData</c>・<c>AddGeneratedInMemoryRepositories</c>）を生成するかどうか（既定 false）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -217,7 +217,7 @@ public sealed record CodeGenerationOptions
 
     /// <summary>
     /// サーバー（SQL Server）とローカル（SQLite）のハイブリッド構成で双方向の差分同期を行う支援コード
-    /// （同期エンジン・同期記述子・差分ソース・DI 登録）を生成するかどうか（既定 false）。
+    /// （同期エンジン・同期記述子・差分ソース・DI 登録）を生成するかどうか（既定 false）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -277,7 +277,7 @@ public sealed record CodeGenerationOptions
     public bool SplitFilesByCategory { get; init; }
 
     /// <summary>
-    /// 生成ファイルを層別フォルダ（ドメイン／プレゼンテーション／インフラストラクチャ／サーバー）へ振り分けて出力するかどうか（既定 false）。
+    /// 生成ファイルを層別フォルダ（ドメイン／プレゼンテーション／インフラストラクチャ／サーバー）へ振り分けて出力するかどうか（既定 false）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -312,7 +312,7 @@ public sealed record CodeGenerationOptions
     public string? ServerLayerDirectory { get; init; }
 
     /// <summary>
-    /// 生成コード（<c>.g.cs</c>）の出力先サブフォルダ（既定 null＝サブフォルダを作らない）。
+    /// 生成コード（<c>.g.cs</c>）の出力先サブフォルダ（既定 null＝サブフォルダを作らない）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -357,7 +357,7 @@ public sealed record CodeGenerationOptions
     public string? ValueObjectNamespace { get; init; }
 
     /// <summary>
-    /// スキーマ非依存の固定コード（ランタイム）を生成コードへ同梱せず、NuGet パッケージ <c>QuickER.Runtime.*</c> への参照で賄うかどうか（既定 false）。
+    /// スキーマ非依存の固定コード（ランタイム）を生成コードへ同梱せず、NuGet パッケージ <c>QuickER.Runtime.*</c> への参照で賄うかどうか（既定 false）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -381,7 +381,7 @@ public sealed record CodeGenerationOptions
     public bool UseRuntimePackages { get; init; }
 
     /// <summary>
-    /// 生成コード（.g.cs）と一緒に、その図のスキーマに即した API リファレンス Markdown を出力するかどうか（既定 false）。
+    /// 生成コード（.g.cs）と一緒に、その図のスキーマに即した API リファレンス Markdown を出力するかどうか（既定 false）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -401,7 +401,7 @@ public sealed record CodeGenerationOptions
     public bool GenerateApiDocs { get; init; }
 
     /// <summary>
-    /// API リファレンス Markdown を出力する言語（既定 <see cref="CSharp.ApiDocsLanguage.English"/>）。
+    /// API リファレンス Markdown を出力する言語（既定 <see cref="CSharp.ApiDocsLanguage.English"/>）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -418,7 +418,7 @@ public sealed record CodeGenerationOptions
     public ApiDocsLanguage ApiDocsLanguage { get; init; } = ApiDocsLanguage.English;
 
     /// <summary>
-    /// API リファレンス Markdown（<c>.g.md</c> / <c>.ja.g.md</c>）の出力先サブフォルダ（出力ディレクトリからの相対パス。既定 null＝直下）。
+    /// API リファレンス Markdown（<c>.g.md</c> / <c>.ja.g.md</c>）の出力先サブフォルダ（出力ディレクトリからの相対パス。既定 null＝直下）
     /// </summary>
     /// <remarks>
     /// <see cref="GenerateApiDocs"/> が ON のときだけ意味を持つ。複数階層（<c>docs/api</c>）可で、
@@ -429,7 +429,7 @@ public sealed record CodeGenerationOptions
     public string? ApiDocsSubdirectory { get; init; }
 
     /// <summary>
-    /// API リファレンス Markdown の出力ファイル名（既定 null＝<see cref="OutputFileName"/> ／固定名からの導出）。
+    /// API リファレンス Markdown の出力ファイル名（既定 null＝<see cref="OutputFileName"/> ／固定名からの導出）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -449,7 +449,7 @@ public sealed record CodeGenerationOptions
 
     /// <summary>
     /// 無制限バイナリ列（<c>varbinary(max)</c> / <c>image</c> / 長さ宣言なし BLOB / <c>bytea</c> 等）を、生成 Entity のプロパティに
-    /// マーカー属性 <c>[UnboundedBinaryColumn]</c> で印付けし、QuickER 版 Repository の SELECT / UPDATE 対象から除外するかどうか（既定 false）。
+    /// マーカー属性 <c>[UnboundedBinaryColumn]</c> で印付けし、QuickER 版 Repository の SELECT / UPDATE 対象から除外するかどうか（既定 false）
     /// </summary>
     /// <remarks>
     /// <para>

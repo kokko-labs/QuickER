@@ -9,7 +9,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 同期のモデルの決定的なシナリオを、直結・新しいエンジンの端末（<see cref="Options"/>）で流した結果。違反の無い結果は
 /// テストのプロセスの中でシナリオごとに 1 回だけ流し、直結の Theory と、直結の結果を比べる相手にする転送の Theory
-/// （HTTP・実 SQL Server・HTTP × 実 SQL Server）が使い回す。
+/// （HTTP・実 SQL Server・HTTP × 実 SQL Server）が使い回す
 /// </summary>
 /// <remarks>
 /// <para>

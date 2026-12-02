@@ -25,7 +25,7 @@ public sealed record MockProjectGenerationResult(
 );
 
 /// <summary>
-/// 第2ステップ（モックプロジェクト生成）の生成ターゲット（プラットフォーム）。Blazor Web App（既定）と WPF の 2 種。
+/// 第2ステップ（モックプロジェクト生成）の生成ターゲット（プラットフォーム）。Blazor Web App（既定）と WPF の 2 種
 /// </summary>
 /// <param name="Id">内部識別子（安定した機械可読キー）</param>
 /// <param name="DisplayName">UI に出す表示名</param>
@@ -54,7 +54,7 @@ public sealed record MockProjectTarget(string Id, string DisplayName)
 
 /// <summary>
 /// 「確定 HTML → 決定的スキャフォールド → 選択バックエンド（Claude Code / Codex / Copilot / API キー）による UI 層生成 → 最終ビルド検証」を
-/// 一括で担う第2ステップの抽象。ViewModel はこの 1 つの seam に依存し、単体テストでフェイクへ差し替える。
+/// 一括で担う第2ステップの抽象。ViewModel はこの 1 つの seam に依存し、単体テストでフェイクへ差し替える
 /// </summary>
 public interface IMockProjectGenerator
 {
@@ -69,7 +69,7 @@ public interface IMockProjectGenerator
 
     /// <summary>
     /// スキャフォールドを書き出し、選択バックエンド（Claude Code / Codex / Copilot / API キー）をヘッドレス実行して
-    /// モックプロジェクトを生成する。
+    /// モックプロジェクトを生成する
     /// </summary>
     /// <param name="diagram">生成元の ER 図</param>
     /// <param name="mockFolder">デザイン仕様として同梱するモックフォルダのパス（mock.json＋画面 HTML＋共有 style.css）</param>
@@ -85,7 +85,7 @@ public interface IMockProjectGenerator
     /// 最終ビルド直前の確認（引数＝UI 層のソース・静的資産以外で追加・変更されたファイルの相対パス）。
     /// 最終ビルドはエージェントのサンドボックスの外・ユーザー権限で走るため、エージェントがビルド設定を
     /// 書ける実行器（Codex / Copilot）では、実行してよいかをここで尋ねる。<see langword="null"/> は
-    /// 「確認する手段が無い」で、対象の変更があればビルドせず未検証として完了する。
+    /// 「確認する手段が無い」で、対象の変更があればビルドせず未検証として完了する
     /// </param>
     /// <param name="cancellationToken">キャンセルトークン</param>
     Task<MockProjectGenerationResult> GenerateAsync(
@@ -110,7 +110,7 @@ public interface IMockProjectGenerator
 /// <summary>
 /// <see cref="MockProjectScaffoldService"/>（決定的スキャフォールド）と、バックエンド別に構築する
 /// <see cref="MockProjectAgentRunner"/>（実行器のオーケストレーション）を束ねる
-/// <see cref="IMockProjectGenerator"/> の既定実装。
+/// <see cref="IMockProjectGenerator"/> の既定実装
 /// </summary>
 public sealed class MockProjectGenerator : IMockProjectGenerator
 {
@@ -123,7 +123,7 @@ public sealed class MockProjectGenerator : IMockProjectGenerator
 
     /// <summary>
     /// API キーエンジンのファクトリ（プロファイル・ツールホスト受け取り）。API キー実行器の構築に必要で、
-    /// モデル・キー・エンドポイントは呼び出し側（VM）の閉包に閉じ込める（生成時点の Connection 状態で解決）。
+    /// モデル・キー・エンドポイントは呼び出し側（VM）の閉包に閉じ込める（生成時点の Connection 状態で解決）
     /// </summary>
     private readonly Func<ErChatProfile, IErDiagramToolHost, IErChatEngine>? _apiKeyEngineFactory;
 
@@ -134,7 +134,7 @@ public sealed class MockProjectGenerator : IMockProjectGenerator
     /// <param name="providers">型解決に使う DB プロバイダレジストリ</param>
     /// <param name="apiKeyEngineFactory">
     /// API キー実行器が使うエンジンファクトリ（VM の apiKeyEngineFactory と同型）。省略時は API キーバックエンドが選べない
-    /// （Claude Code / Codex のみ）。VM は生成時点の Connection 状態を閉じ込めた閉包を渡す。
+    /// （Claude Code / Codex のみ）。VM は生成時点の Connection 状態を閉じ込めた閉包を渡す
     /// </param>
     public MockProjectGenerator(
         DatabaseProviderRegistry providers,
@@ -171,7 +171,7 @@ public sealed class MockProjectGenerator : IMockProjectGenerator
 
     /// <summary>
     /// 本番の実行器をバックエンド別に構築する（Claude Code / Codex / Copilot / API キー。既定は Claude Code）。
-    /// API キー方式でエンジンファクトリが与えられていないときは組み立てられないので null を返す。
+    /// API キー方式でエンジンファクトリが与えられていないときは組み立てられないので null を返す
     /// </summary>
     private IMockProjectAgent? CreateDefaultAgent(ErChatBackendKind backend) =>
         backend switch

@@ -4,7 +4,7 @@ using QuickER.Extensibility;
 namespace QuickER.Db.UI;
 
 /// <summary>
-/// データベースへ接続し、現在の図との差分同期ダイアログを開くコマンドサービス。
+/// データベースへ接続し、現在の図との差分同期ダイアログを開くコマンドサービス
 /// </summary>
 /// <remarks>
 /// 現在は全方言が DB 同期に対応する（SQLite はテーブル再構築方式で対応）。

@@ -8,7 +8,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// EditModel の保存と <c>AcceptSaved</c> の共通シナリオを、リモート（サーバー実体は QuickER 版 Repository の SQL Server 方言×
-/// 実 SQL Server）で流す派生（Docker）。DB が採番した版とフックが書いた値が、保存の応答を通って EditModel まで届くかを見る。
+/// 実 SQL Server）で流す派生（Docker）。DB が採番した版とフックが書いた値が、保存の応答を通って EditModel まで届くかを見る
 /// </summary>
 [Collection(SqlServerContainerCollection.Name)]
 [Trait("RequiresDocker", "true")]

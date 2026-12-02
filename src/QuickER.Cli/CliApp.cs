@@ -13,7 +13,7 @@ namespace QuickER.Cli;
 
 /// <summary>
 /// quicker CLI のエントリポイント。<c>generate</c>（ER図JSON→コード）・<c>scaffold</c>（DB直結→コード）・
-/// <c>reverse</c>（C#→ER図）・<c>mcp</c>（stdio MCP サーバ）のサブコマンドを提供する。
+/// <c>reverse</c>（C#→ER図）・<c>mcp</c>（stdio MCP サーバ）のサブコマンドを提供する
 /// </summary>
 public static class CliApp
 {
@@ -36,7 +36,7 @@ public static class CliApp
     /// </remarks>
     /// <returns>
     /// プロセス終了コード。想定外の例外は整形した 1 行を標準エラーへ出して 1（環境変数 <c>QUICKER_DEBUG=1</c>
-    /// のときのみスタックトレース込みの全文）、中断（<see cref="OperationCanceledException"/>）は無出力で 130。
+    /// のときのみスタックトレース込みの全文）、中断（<see cref="OperationCanceledException"/>）は無出力で 130
     /// </returns>
     public static async Task<int> InvokeAsync(string[] args, TextWriter stdout, TextWriter stderr)
     {
@@ -615,7 +615,7 @@ public static class CliApp
 
     /// <summary>
     /// ER 図操作ツール（<see cref="DocumentErDiagramToolSet"/>）とコード生成ツール（<see cref="CodeGenToolSet"/>）を
-    /// 合成した stdio MCP サーバを起動し、終了まで待機する。
+    /// 合成した stdio MCP サーバを起動し、終了まで待機する
     /// </summary>
     /// <remarks>
     /// stdio MCP サーバでは標準出力が JSON-RPC プロトコル専用チャネルになる。想定外の <c>Console.Write</c> が

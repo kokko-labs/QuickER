@@ -5,7 +5,7 @@ using QuickER.Model;
 namespace QuickER.CodeGen.CSharp.Queries;
 
 /// <summary>
-/// 名前付きクエリ定義の構造規則（生成すると必ずエラーになる定義を見分ける規則）の正本。
+/// 名前付きクエリ定義の構造規則（生成すると必ずエラーになる定義を見分ける規則）の正本
 /// </summary>
 /// <remarks>
 /// <para>
@@ -28,7 +28,7 @@ public static class QueryDefinitionRules
     private static readonly CSharpNameConverter NameConverter = new();
 
     /// <summary>
-    /// 標準 Repository メンバー・リモートエンドポイントの操作名と衝突するため名前付きクエリに使えないメソッド名。
+    /// 標準 Repository メンバー・リモートエンドポイントの操作名と衝突するため名前付きクエリに使えないメソッド名
     /// </summary>
     /// <remarks>
     /// C# メンバー名の衝突（コンパイルエラー）だけでなく、リモートサービスのルート

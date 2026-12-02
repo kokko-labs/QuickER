@@ -14,7 +14,7 @@ namespace QuickER.Tests.Mcp.Tools;
 /// <summary>
 /// 図を編集するツール（GUI 側 <see cref="ErDiagramDynamicTools"/> と MCP の <see cref="DocumentErDiagramToolHost"/>・
 /// 名前付きクエリの共有コア <see cref="QueryToolCore"/>）へ名前の総当たり（<see cref="NameFuzz"/>）を流し、
-/// 重複の判定が <see cref="NameIdentityRule"/> と同じ答えになることを確かめるテストクラス。
+/// 重複の判定が <see cref="NameIdentityRule"/> と同じ答えになることを確かめるテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

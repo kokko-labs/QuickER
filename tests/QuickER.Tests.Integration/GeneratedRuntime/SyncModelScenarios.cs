@@ -9,14 +9,14 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// モデルの言葉で書いた決定的なシナリオ（初期データ・操作の列・必要なら最終値の期待）。
+/// モデルの言葉で書いた決定的なシナリオ（初期データ・操作の列・必要なら最終値の期待）
 /// </summary>
 /// <param name="Name">シナリオの名前（既知の失敗の一覧が名指しする）</param>
 /// <param name="Setup">初期データ（サーバーの他者の書き込み。端末 2 台はこれへそろえてから始まる）</param>
 /// <param name="Ops">操作の列</param>
 /// <param name="Expect">
 /// 静止化の後の最終値の期待（書き手が 2 人以上のキーのように、共通の表明では決められないもの）。
-/// 違反は署名 <c>5/expect:{Name}</c> で報告する。
+/// 違反は署名 <c>5/expect:{Name}</c> で報告する
 /// </param>
 internal sealed record SyncModelScenario(
     string Name,
@@ -151,7 +151,7 @@ internal static partial class SyncModelScenarios
     /// <summary>
     /// どのシナリオの初期データにも最後に足す行（版ありの表ごとに 1 行）。ローカルのアンカー（版列の MAX）を初期データの末尾に置き、
     /// ローカルで消した行が「アンカーより下に潜った行」になる形を作る（無いと、ローカルの行を全部消したときにアンカーが空へ
-    /// 戻って全件を取り直し、順序の不具合を偶然すり抜ける）。
+    /// 戻って全件を取り直し、順序の不具合を偶然すり抜ける）
     /// </summary>
     public static IReadOnlyList<ModelWriteOp> Tail { get; } =
     [
@@ -1964,7 +1964,7 @@ internal static partial class SyncModelScenarios
 
     /// <summary>
     /// サーバーの書き手の行：端末の同期か洗い替えが、サーバーから取得した行を適用する前（またはその取得の前）に、サーバーの他者が
-    /// 対象の行を書き換える。
+    /// 対象の行を書き換える
     /// </summary>
     /// <remarks>
     /// <para>
@@ -2157,7 +2157,7 @@ internal static partial class SyncModelScenarios
 
     /// <summary>
     /// 4m-D1 と割り込みの点 × 形の行：同期の実行の名前つきの時点（<see cref="ModelInterruptPoint"/>）で、別の流れから端末の書き込みを
-    /// 1 回差し込む。
+    /// 1 回差し込む
     /// </summary>
     /// <remarks>
     /// <para>
@@ -2268,7 +2268,7 @@ internal static partial class SyncModelScenarios
 
     /// <summary>
     /// 洗い替えの途中の端末の書き込みの行：洗い替えの取得の直前か、取得の後で適用の前に、別の流れから端末が品目へ記録つきで
-    /// 1 つ書く。
+    /// 1 つ書く
     /// </summary>
     /// <remarks>
     /// <para>
@@ -2453,7 +2453,7 @@ internal static partial class SyncModelScenarios
 
     /// <summary>
     /// 4m-B3・4m-D3・4m-D4: 一意な値の付け替え（更新で空ける・削除で空ける・空いた値を別の行の更新で取る）と、付け替え・
-    /// 親の削除・削除伝搬を切った ServerWins の組。効果測定の再現（review-repro-4m）を書き写したもの。
+    /// 親の削除・削除伝搬を切った ServerWins の組。効果測定の再現（review-repro-4m）を書き写したもの
     /// </summary>
     /// <remarks>
     /// <para>
@@ -2943,7 +2943,7 @@ internal static partial class SyncModelScenarios
     }
 
     /// <summary>
-    /// 4m-D2: サーバーへの書き込みの一時的な失敗の後で、利用者の意図が届くか（参照される表＝フォルダーの更新・削除）。
+    /// 4m-D2: サーバーへの書き込みの一時的な失敗の後で、利用者の意図が届くか（参照される表＝フォルダーの更新・削除）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -3065,7 +3065,7 @@ internal static partial class SyncModelScenarios
 
     /// <summary>
     /// 書き手が 2 人のキーの期待値（ポリシー×ぶつかり方）。端末 1 が先に（Collect で）上げ、端末 2 が古い版のまま書いて、
-    /// 調べるポリシーで上げる。
+    /// 調べるポリシーで上げる
     /// </summary>
     /// <remarks>
     /// ServerWins は端末 2 の変更を送らずに捨ててサーバーの行で上書きする＝端末 1 の値が残る。Collect は競合を報告して
@@ -3130,7 +3130,7 @@ internal static partial class SyncModelScenarios
     }
 
     /// <summary>
-    /// N7: 端末 2 が先に取った code を、端末 1 がオフラインで作った行が使う（ポリシー 3 つ × モード 2 つ）。
+    /// N7: 端末 2 が先に取った code を、端末 1 がオフラインで作った行が使う（ポリシー 3 つ × モード 2 つ）
     /// </summary>
     /// <remarks>
     /// Collect と LocalWins は UniqueValueTakenOnServer で報告して記録を残す（端末 1 の行は残り、サーバーには上がらず、
@@ -3191,7 +3191,7 @@ internal static partial class SyncModelScenarios
     /// は大文字小文字と末尾の空白を区別しない）で期待が分かれる：同じなら UniqueValueTakenOnServer で断られ、Collect と
     /// LocalWins は報告し続け（記録とローカルの行が残る）、その後の ServerWins の同期が変更を捨てて揃える。後勝ち＋ServerWins は
     /// その同期で捨てる。別なら普通に上がる。Versioned＋ServerWins はサーバーへ書かずに捨てるので、照合順序に依らない（行に
-    /// しない）。
+    /// しない）
     /// </summary>
     private static IEnumerable<SyncModelScenario> UniqueSpellingScenarios()
     {

@@ -20,7 +20,7 @@ public interface IShutdownFailureReporter
     /// <summary>終了の連鎖の 1 段で起きた失敗を記録する</summary>
     /// <param name="step">
     /// どの段で失敗したかを表す短い識別子（英語・例 <c>AiChat.SaveSettings</c>）。
-    /// 機械向けの診断情報のため UI 言語に追従させない。
+    /// 機械向けの診断情報のため UI 言語に追従させない
     /// </param>
     /// <param name="exception">その段が投げた例外</param>
     void Report(string step, Exception exception);

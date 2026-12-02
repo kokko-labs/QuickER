@@ -66,7 +66,7 @@ internal static class TableRebuildDefinition
     }
 
     /// <summary>
-    /// 選択された AlterPrimaryKey があれば、合成後の各列の主キー指定と主キーの順序を target の構成で上書きする。
+    /// 選択された AlterPrimaryKey があれば、合成後の各列の主キー指定と主キーの順序を target の構成で上書きする
     /// </summary>
     /// <remarks>
     /// <para>
@@ -109,7 +109,7 @@ internal static class TableRebuildDefinition
     }
 
     /// <summary>
-    /// 選択された ReorderColumns があれば、合成後の列を target（差分項目の Entity）の列名順へ並べ替える。
+    /// 選択された ReorderColumns があれば、合成後の列を target（差分項目の Entity）の列名順へ並べ替える
     /// </summary>
     /// <remarks>
     /// target に存在する列を target の順序で先頭側へ並べ、target に無い列（未選択の削除で残った列）は
@@ -146,7 +146,7 @@ internal static class TableRebuildDefinition
 
     /// <summary>
     /// 選択された一意制約の削除を、合成後の定義（<paramref name="newDef"/>）の <see cref="Entity.UniqueConstraints"/>
-    /// へ反映する。列の変更を当てる前に呼ぶ（構成列を live の列で引き当てるため）。
+    /// へ反映する。列の変更を当てる前に呼ぶ（構成列を live の列で引き当てるため）
     /// </summary>
     /// <remarks>
     /// 合成後の定義は live の写しで、削除の項目も live の制約の名前を運ぶので、DB の一意制約の照合キー
@@ -171,7 +171,7 @@ internal static class TableRebuildDefinition
 
     /// <summary>
     /// 選択された一意制約の追加を、合成後の定義（<paramref name="newDef"/>）の <see cref="Entity.UniqueConstraints"/>
-    /// へ反映する。
+    /// へ反映する
     /// </summary>
     /// <remarks>
     /// 差分項目が運ぶ<b>列名</b>を合成後の列へ引き当てて新しい構成列 ID を作る

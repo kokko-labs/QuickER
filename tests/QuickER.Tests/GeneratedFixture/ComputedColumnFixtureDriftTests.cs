@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedComputedColumnFixture;
 
 /// <summary>
 /// コミット済みフィクスチャ <c>ComputedColumnFixture.g.cs</c> が、現在のテンプレート・型解決から
-/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト。
+/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// 計算列 × マルチターゲット（<c>RepositoryDialects=["sqlserver","sqlite"]</c>）の生成物を固定する。
@@ -17,7 +17,7 @@ public sealed class ComputedColumnFixtureDriftTests
 {
     /// <summary>
     /// 単一ソースの図・オプション（計算列 × マルチターゲット）から再生成した内容が、
-    /// コミット済みフィクスチャと完全一致することを検証する。
+    /// コミット済みフィクスチャと完全一致することを検証する
     /// </summary>
     [Fact(
         DisplayName = "コミット済み計算列マルチターゲットフィクスチャが現在のテンプレートからの再生成と完全一致する（ドリフト検知）"

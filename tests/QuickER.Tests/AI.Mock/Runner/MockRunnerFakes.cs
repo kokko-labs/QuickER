@@ -16,7 +16,7 @@ internal sealed class FakeMockProjectAgent : IMockProjectAgent
 
     /// <summary>
     /// RunAsync の中で、トークンが取り消されるまで待つか（中断のシミュレーション。60 秒で諦める＝
-    /// 中断が届かない変異でもテストがハングせず失敗する。短いと全件の実行の負荷で、取り消しより先に待ちが終わって揺れる）。
+    /// 中断が届かない変異でもテストがハングせず失敗する。短いと全件の実行の負荷で、取り消しより先に待ちが終わって揺れる）
     /// </summary>
     public bool WaitForCancellation { get; set; }
 
@@ -31,7 +31,7 @@ internal sealed class FakeMockProjectAgent : IMockProjectAgent
     public bool Available { get; set; } = true;
 
     /// <summary>
-    /// 最終ビルドが境界越えになると宣言するか（既定 false＝Claude Code / API キー相当）。
+    /// 最終ビルドが境界越えになると宣言するか（既定 false＝Claude Code / API キー相当）
     /// </summary>
     public bool EscapesSandbox { get; set; }
 
@@ -87,7 +87,7 @@ internal sealed class FakeBuildRunner : IBuildRunner
     public Action? OnBuild { get; set; }
 
     /// <summary>
-    /// ビルドが「終わらない」状況の再現（true で待たされる）。
+    /// ビルドが「終わらない」状況の再現（true で待たされる）
     /// </summary>
     /// <remarks>
     /// 無限待ちにすると、専用タイムアウトを外す変異でテストが失敗でなくハングする。

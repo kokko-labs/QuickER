@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.Provider.Oracle;
 
 /// <summary>
-/// Oracle の外部キー参照アクション句と、省いた句の注意コメントを組み立てるヘルパー（DDL 生成と同期スクリプトが共有する）。
+/// Oracle の外部キー参照アクション句と、省いた句の注意コメントを組み立てるヘルパー（DDL 生成と同期スクリプトが共有する）
 /// </summary>
 /// <remarks>
 /// Oracle は <c>ON UPDATE</c> をサポートせず、<c>ON DELETE</c> も <c>CASCADE</c> / <c>SET NULL</c> の
@@ -60,7 +60,7 @@ public static class OracleReferentialAction
     /// <returns>
     /// <see cref="ForeignKeyReferentialAction.Cascade"/> なら <c>" ON DELETE CASCADE"</c>、
     /// <see cref="ForeignKeyReferentialAction.SetNull"/> なら <c>" ON DELETE SET NULL"</c>、
-    /// それ以外（NoAction / SetDefault）は空文字。
+    /// それ以外（NoAction / SetDefault）は空文字
     /// </returns>
     public static string BuildOnDeleteClause(ForeignKeyReferentialAction onDelete) =>
         onDelete switch

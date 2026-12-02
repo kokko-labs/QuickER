@@ -13,7 +13,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// <summary>
 /// マルチターゲット生成（sqlserver + sqlite）で共有 Entity の C# 型が方言間で食い違うときの
 /// <c>MultiDialectTypeReconciler.DiagnoseTypeMismatches</c> のエラー分岐と、
-/// <c>MultiDialectTypeReconciler.ReconcileRowVersionTypes</c> の owner 方言別グルーピングを検証する。
+/// <c>MultiDialectTypeReconciler.ReconcileRowVersionTypes</c> の owner 方言別グルーピングを検証する
 /// </summary>
 /// <remarks>
 /// <para>

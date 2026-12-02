@@ -6,7 +6,7 @@ namespace QuickER.Tests.GeneratedBinaryFixture;
 /// <summary>
 /// コミット済みの無制限バイナリ除外フィクスチャ（本体 <c>BinaryFixture.g.cs</c>＋サーバー実装
 /// <c>BinaryFixture.RemoteServer.g.cs</c> の 2 ファイル）が、現在のテンプレート・型解決から再生成した
-/// コードと文字列完全一致することを検証するドリフト検知テスト。
+/// コードと文字列完全一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// 検証・再生成の実処理は既存フィクスチャと同じ <see cref="FixtureDriftHarness"/>（複数ファイルオーバーロード）に

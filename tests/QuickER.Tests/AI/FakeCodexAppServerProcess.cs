@@ -7,7 +7,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// <see cref="CodexAppServerClient"/> を実プロセス越しに検証するための偽の app-server
-/// （テストの出力へ一緒にコピーされる console exe＝QuickER.Tests.FakeCodexAppServer。1 行 1 JSON）。
+/// （テストの出力へ一緒にコピーされる console exe＝QuickER.Tests.FakeCodexAppServer。1 行 1 JSON）
 /// </summary>
 /// <remarks>
 /// <para>

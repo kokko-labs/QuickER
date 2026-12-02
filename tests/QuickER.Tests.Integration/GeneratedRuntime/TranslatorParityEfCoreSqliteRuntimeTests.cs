@@ -11,7 +11,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// <see cref="TranslatorParityEfCoreRuntimeTestsBase"/> の述語の表を、実ファイルの SQLite の EF Core 版 Repository へ流す派生
-/// （Docker 不要＝CI で常時実行）。
+/// （Docker 不要＝CI で常時実行）
 /// </summary>
 /// <remarks>
 /// フィクスチャは SQL Server 方言で生成したものをそのまま使う（生成の EF Core のコードはプロバイダに依らず、

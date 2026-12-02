@@ -3,7 +3,7 @@ namespace QuickER.AI;
 /// <summary>
 /// 「API キー接続」バックエンド内のプロバイダ選択に応じて、毎ターン
 /// OpenAI／ローカル LLM ドライバと Anthropic (Claude) ドライバへ振り分ける <see cref="IChatTurnDriver"/>。
-/// これにより <see cref="ChatTurnEngine"/> を変更せずに Claude を同一バックエンドへ追加できる。
+/// これにより <see cref="ChatTurnEngine"/> を変更せずに Claude を同一バックエンドへ追加できる
 /// </summary>
 public sealed class ProviderRoutingTurnDriver : IChatTurnDriver
 {

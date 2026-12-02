@@ -8,7 +8,7 @@ using System.Xml.Linq;
 namespace QuickER.Tests.Resources;
 
 /// <summary>
-/// src 配下の resx を走査する共有ヘルパ（中立 resx の列挙・日本語サテライトのパス解決・エントリ読み出し）。
+/// src 配下の resx を走査する共有ヘルパ（中立 resx の列挙・日本語サテライトのパス解決・エントリ読み出し）
 /// </summary>
 /// <remarks>
 /// resx を対象にするガードテスト（<see cref="ResxKeyParityTests"/>＝キー集合パリティ／
@@ -18,7 +18,7 @@ namespace QuickER.Tests.Resources;
 internal static class NeutralResxFiles
 {
     /// <summary>
-    /// src 配下（obj/bin 除く）の中立 resx（カルチャ接尾辞を持たない <c>*.resx</c>）を列挙する。
+    /// src 配下（obj/bin 除く）の中立 resx（カルチャ接尾辞を持たない <c>*.resx</c>）を列挙する
     /// </summary>
     internal static IEnumerable<string> EnumerateNeutral()
     {
@@ -41,7 +41,7 @@ internal static class NeutralResxFiles
 
     /// <summary>
     /// resx の <c>&lt;data name="..."&gt;&lt;value&gt;</c> を「キー・値」の対で読み出す
-    /// （型付き／バイナリリソースは対象外）。
+    /// （型付き／バイナリリソースは対象外）
     /// </summary>
     internal static IEnumerable<(string Name, string Value)> ReadEntries(string resxPath)
     {

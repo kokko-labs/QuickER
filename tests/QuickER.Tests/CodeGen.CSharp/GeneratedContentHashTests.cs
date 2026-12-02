@@ -6,7 +6,7 @@ using QuickER.CodeGen.CSharp;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// 生成コードの版の行・内容ハッシュの行（<see cref="GeneratedContentHash"/>）を検証するテストクラス。
+/// 生成コードの版の行・内容ハッシュの行（<see cref="GeneratedContentHash"/>）を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 検証対象: (1) 刻んだ直後は一致する、(2) 改行コード・BOM・インデント・改行位置・末尾カンマ（整形ツールの変更）では

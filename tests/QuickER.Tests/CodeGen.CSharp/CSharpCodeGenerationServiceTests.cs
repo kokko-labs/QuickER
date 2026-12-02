@@ -699,7 +699,7 @@ public class CSharpCodeGenerationServiceTests
     }
 
     /// <summary>
-    /// 値オブジェクト構成でも行マテリアライザの型特殊化が有効で、VO 列は静的 Create を式木から直呼びすることを検証する。
+    /// 値オブジェクト構成でも行マテリアライザの型特殊化が有効で、VO 列は静的 Create を式木から直呼びすることを検証する
     /// </summary>
     /// <remarks>
     /// 以前は型特殊化機構全体が「VO 無効時のみ」出力されており、VO 構成では VO 化されない素の列まで含めて
@@ -1436,7 +1436,7 @@ public class CSharpCodeGenerationServiceTests
 
     /// <summary>
     /// EF Core 生成 OFF（QuickER 版 Repository 単独）でも、SqlQuery は実行器抽象（ISqlQueryExecutor / SqlQueryPlan）経由へ統一され、
-    /// 方言別 ADO 実行器（SqlServerSqlQueryExecutor）が出力される一方、EF Core 版クラスは一切出力されないことを検証する。
+    /// 方言別 ADO 実行器（SqlServerSqlQueryExecutor）が出力される一方、EF Core 版クラスは一切出力されないことを検証する
     /// </summary>
     /// <remarks>
     /// M2a のランタイム統一により、SqlQuery は常に <c>ISqlQueryExecutor&lt;TEntity&gt;</c> 経由で実行するよう変更された
@@ -1466,7 +1466,7 @@ public class CSharpCodeGenerationServiceTests
     }
 
     /// <summary>
-    /// インメモリ Repository とランタイムパッケージ参照モードの併用で、参照パッケージの案内が Core＋InMemory になる（ADO / EF Core を含まない）ことを検証する。
+    /// インメモリ Repository とランタイムパッケージ参照モードの併用で、参照パッケージの案内が Core＋InMemory になる（ADO / EF Core を含まない）ことを検証する
     /// </summary>
     /// <remarks>
     /// 生成物の側（固定 infra が出ない・InMemory パッケージの using が出る）は決まった行
@@ -1494,7 +1494,7 @@ public class CSharpCodeGenerationServiceTests
     }
 
     /// <summary>
-    /// リモートサービス生成とランタイムパッケージ参照モードの併用で、参照パッケージの案内が Core＋SqlServer＋AspNetCore になることを検証する。
+    /// リモートサービス生成とランタイムパッケージ参照モードの併用で、参照パッケージの案内が Core＋SqlServer＋AspNetCore になることを検証する
     /// </summary>
     /// <remarks>
     /// 生成物の側（サーバー実装の固定部が出ない・AspNetCore パッケージの using・エンドポイントと <c>OnServerError</c> の partial フックが残る）は
@@ -1562,7 +1562,7 @@ public class CSharpCodeGenerationServiceTests
     /// <summary>
     /// ExcludeUnboundedBinaryColumns=true のとき、varbinary(max) 列にマーカー属性が付与され、
     /// Info 診断が 1 件出ることを検証する（rowversion 列には付与されない。ヘッダには出さない＝
-    /// 生成コード側の可視化は属性が担い、一覧は生成時の診断でのみ通知する）。
+    /// 生成コード側の可視化は属性が担い、一覧は生成時の診断でのみ通知する）
     /// </summary>
     // 残す理由（P3-4b）：ヘッダーに除外列の一覧の固定文を出さないこと（生成器の固定の文）。構造の表明は行 code-excluded-unbounded-binary-marker-on-photo-only へ移した
     [Fact(DisplayName = "無制限バイナリ除外 ON: マーカー付与・Info 診断（rowversion は対象外）")]
@@ -1587,7 +1587,7 @@ public class CSharpCodeGenerationServiceTests
 
     /// <summary>
     /// rowversion 列を持つ図の SQL Server 方言で、楽観排他（ConcurrencyMode）の契約と版条件付き SQL 変種が
-    /// 生成されることを検証する（意味論の実 DB 検証は ConcurrencyAdoSqlServerRuntimeTests）。
+    /// 生成されることを検証する（意味論の実 DB 検証は ConcurrencyAdoSqlServerRuntimeTests）
     /// </summary>
     // 残す理由（P3-4b）：版条件・新版の返却の SQL Server の SQL の断片と、競合の例外の文言。構造の表明は行 code-rowversion-concurrency-contract-and-metadata へ移した
     [Fact(

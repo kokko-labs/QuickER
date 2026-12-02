@@ -13,7 +13,7 @@ using Xunit;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// API リファレンス Markdown（<c>.g.md</c>）同梱出力のコア機能を検証するテストクラス。
+/// API リファレンス Markdown（<c>.g.md</c>）同梱出力のコア機能を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 既定 OFF での不出力、ON での 1 ファイル出力・命名対称・内容、生成モード追従（EF Core / マルチ方言）、

@@ -12,7 +12,7 @@ namespace QuickER.Tests.GeneratedInMemoryFixture;
 
 /// <summary>
 /// Save フックの登録手段 2 つ（DI なしの <see cref="SaveHookRegistry"/> と、DI 向けの
-/// <c>IServiceCollection.AddSaveHook</c>）が生成コードに存在し、実際にフックを発火させることを検証する。
+/// <c>IServiceCollection.AddSaveHook</c>）が生成コードに存在し、実際にフックを発火させることを検証する
 /// </summary>
 /// <remarks>
 /// <para>

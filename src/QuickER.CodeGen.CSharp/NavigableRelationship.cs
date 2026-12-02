@@ -30,7 +30,7 @@ internal sealed record NavigableRelationshipEnds(
 );
 
 /// <summary>
-/// リレーションが生成コードのナビゲーションを作れるかの判定の正本。
+/// リレーションが生成コードのナビゲーションを作れるかの判定の正本
 /// </summary>
 /// <remarks>
 /// ナビゲーションの解決（<c>CSharpGenerationModelBuilder.ResolveAllNavigations</c>）・名前付け

@@ -151,7 +151,7 @@ public static class AiErrorMessageLocalizer
     /// <summary>
     /// エラーレスポンス本文 (JSON) の <c>error.code</c> / <c>error.message</c> を抽出する。
     /// OpenAI（<c>{"error":{"code","message"}}</c>）と Anthropic（<c>{"type":"error","error":{"type","message"}}</c>）は
-    /// 同じ <c>error.message</c> を持つため共有する（Anthropic は <c>code</c> を持たないので常に null）。
+    /// 同じ <c>error.message</c> を持つため共有する（Anthropic は <c>code</c> を持たないので常に null）
     /// </summary>
     /// <param name="raw">レスポンス本文（無ければ null）</param>
     /// <param name="fallback">本文から取り出せないときに使うメッセージ</param>

@@ -8,7 +8,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 楽観排他ポリシーの中立表現（基底が派生へ「どのモードで呼ぶか」を伝えるための語彙）。
+/// 楽観排他ポリシーの中立表現（基底が派生へ「どのモードで呼ぶか」を伝えるための語彙）
 /// </summary>
 /// <remarks>
 /// 生成される <c>ConcurrencyMode</c> はフィクスチャごとの namespace に別々の型として出るため、共通基底からは名指しできない。
@@ -28,7 +28,7 @@ public enum ConcurrencyChoice
 }
 
 /// <summary>
-/// 版の書き戻しのシナリオ（基底の Fact 1・10・11 の本体。リモートの派生は同じ本体を応答の経路ごとに流す）。
+/// 版の書き戻しのシナリオ（基底の Fact 1・10・11 の本体。リモートの派生は同じ本体を応答の経路ごとに流す）
 /// </summary>
 public enum RowVersionWriteBack
 {
@@ -44,7 +44,7 @@ public enum RowVersionWriteBack
 
 /// <summary>
 /// rowversion 列を持つテーブルの楽観排他（<c>ConcurrencyMode</c>）を、実装先（QuickER 版 Repository の SQL Server・
-/// EF Core・インメモリ・HTTP リモート）と VO の有無を跨いでパリティ検証する共通基底。
+/// EF Core・インメモリ・HTTP リモート）と VO の有無を跨いでパリティ検証する共通基底
 /// </summary>
 /// <remarks>
 /// <para>
@@ -155,7 +155,7 @@ public abstract class ConcurrencyRuntimeTestsBase<TEntity, TConflictException>
 
     /// <summary>
     /// 手元のインスタンスを経由せずに 1 行更新して「他者による更新」を作る
-    /// （手元のエンティティの版は古いまま残り、実際の競合と同じ状態を決定的に再現できる）。
+    /// （手元のエンティティの版は古いまま残り、実際の競合と同じ状態を決定的に再現できる）
     /// </summary>
     protected abstract Task BumpByAnotherUserAsync(int id, string title);
 
@@ -176,7 +176,7 @@ public abstract class ConcurrencyRuntimeTestsBase<TEntity, TConflictException>
 
     /// <summary>
     /// 競合例外の内訳（<c>Reason</c> の名前・<c>EntityTypeName</c>・<c>Key</c>）を読む
-    /// （<c>SaveConflictReason</c> もフィクスチャごとの namespace に出るため、名前の文字列で受ける）。
+    /// （<c>SaveConflictReason</c> もフィクスチャごとの namespace に出るため、名前の文字列で受ける）
     /// </summary>
     protected abstract (string Reason, string? EntityTypeName, string? Key) Describe(
         TConflictException exception
@@ -243,7 +243,7 @@ public abstract class ConcurrencyRuntimeTestsBase<TEntity, TConflictException>
     private const int GraphChildId = 80;
 
     /// <summary>
-    /// 親 1 件＋子 1 件を新規のグラフで保存し、書き戻った版のまま両方を編集して続けて保存する。
+    /// 親 1 件＋子 1 件を新規のグラフで保存し、書き戻った版のまま両方を編集して続けて保存する
     /// </summary>
     /// <remarks>
     /// 2 回目の保存は既定の Optimistic なので、親と子（子の表が版を持つ図）の版が保存先の現在値と一致していないと競合になる。
@@ -517,7 +517,7 @@ public abstract class ConcurrencyRuntimeTestsBase<TEntity, TConflictException>
 
     /// <summary>
     /// 8b. insertWhenUpdateMissing なしのグラフ保存で、更新する行が無ければ競合（理由 NotFound）になる
-    /// （単一 <c>UpdateAsync</c> の <c>false</c> と違い、グラフ保存は行なしを競合として報告する）。
+    /// （単一 <c>UpdateAsync</c> の <c>false</c> と違い、グラフ保存は行なしを競合として報告する）
     /// </summary>
     [Fact(DisplayName = "[Concurrency] 8b: SaveAsync の行なしの更新は NotFound の競合")]
     public async Task SaveAsync_UpdateOfMissingRow_IsNotFoundConflict()
@@ -541,7 +541,7 @@ public abstract class ConcurrencyRuntimeTestsBase<TEntity, TConflictException>
 
     /// <summary>
     /// 9. 列挙に無い値は入口で <see cref="ArgumentOutOfRangeException"/>（内部の 2 値分岐は「Optimistic なら版ガード・
-    /// さもなくば強制」のため、検証しないと未定義値が黙って last-write-wins へ落ちて版チェックが無効化される）。
+    /// さもなくば強制」のため、検証しないと未定義値が黙って last-write-wins へ落ちて版チェックが無効化される）
     /// </summary>
     [Fact(DisplayName = "[Concurrency] 9: 未定義の ConcurrencyMode は ArgumentOutOfRangeException")]
     public async Task UndefinedConcurrencyMode_IsRejected()

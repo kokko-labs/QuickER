@@ -8,7 +8,7 @@ using QuickER.Mcp;
 namespace QuickER.Tests.Mcp;
 
 /// <summary>
-/// ツール実行の成否を MCP プロトコルの応答へ載せる <see cref="DelegatingToolFunction"/> の検証。
+/// ツール実行の成否を MCP プロトコルの応答へ載せる <see cref="DelegatingToolFunction"/> の検証
 /// </summary>
 /// <remarks>
 /// 失敗をテキストとしてだけ返すと、外部エージェントは応答本文を読まない限り成否を判断できない。

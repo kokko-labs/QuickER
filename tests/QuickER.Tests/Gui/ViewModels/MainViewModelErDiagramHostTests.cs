@@ -13,7 +13,7 @@ namespace QuickER.Tests.Gui.ViewModels;
 
 /// <summary>
 /// <see cref="MainViewModelErDiagramHost"/> が <see cref="MainViewModel"/> へ各操作を委譲し、
-/// ツール実行の引数 JSON 不正時に固定エラー文言を返すことを検証するテストクラス。
+/// ツール実行の引数 JSON 不正時に固定エラー文言を返すことを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 旧 <c>ErDiagramToolHost</c> が持っていた「引数 JSON 不正時のエラー文言」「実行後の
@@ -49,7 +49,7 @@ public class MainViewModelErDiagramHostTests : IDisposable
 
     /// <summary>
     /// 実 %LOCALAPPDATA% を汚さないよう、永続化先を一時フォルダへ隔離した VM を生成する
-    /// （<see cref="MainViewModel.ReplaceQueries"/> が AutoSave を呼ぶため隔離が必須）。
+    /// （<see cref="MainViewModel.ReplaceQueries"/> が AutoSave を呼ぶため隔離が必須）
     /// </summary>
     private MainViewModel CreateViewModel(DatabaseProviderRegistry? providers = null)
     {

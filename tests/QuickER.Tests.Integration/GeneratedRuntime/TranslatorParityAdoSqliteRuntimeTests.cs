@@ -11,7 +11,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// <see cref="TranslatorParityRuntimeTestsBase"/> の共通シナリオを、実ファイルの SQLite の
-/// QuickER 版 Repository へ流す派生（Docker 不要＝CI で常時実行）。
+/// QuickER 版 Repository へ流す派生（Docker 不要＝CI で常時実行）
 /// </summary>
 [Trait("Category", "Integration")]
 [RuntimeCell(RuntimeFeatures.TranslatorOperator, RuntimeTarget.AdoSqlite)]

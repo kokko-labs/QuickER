@@ -9,7 +9,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 「値オブジェクト × 無制限バイナリ列の除外 × EditModel / Mapper」の往復の共通基底（QuickER 版 SQLite とインメモリが同じ表明で流す）。
+/// 「値オブジェクト × 無制限バイナリ列の除外 × EditModel / Mapper」の往復の共通基底（QuickER 版 SQLite とインメモリが同じ表明で流す）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -71,7 +71,7 @@ public abstract class BinaryColumnEditModelRuntimeTestsBase
 
     /// <summary>
     /// EditModel で blob 込みの新規行を作り（INSERT は全列）、通常フェッチ（除外列は未取得）した実体を
-    /// Mapper で EditModel へ戻し、通常列だけ編集して保存できる。保存先の blob は温存される。
+    /// Mapper で EditModel へ戻し、通常列だけ編集して保存できる。保存先の blob は温存される
     /// </summary>
     [Fact(
         DisplayName = "[BinaryVo] EditModel 往復: 未取得の除外列を素通しして保存でき保存先の blob が温存される"
@@ -196,7 +196,7 @@ public abstract class BinaryColumnEditModelRuntimeTestsBase
 
     /// <summary>
     /// <c>WithUnboundedBinary</c> で除外列を含めて取得した実体を Mapper 経由で保存すると、従来どおり
-    /// 除外列の更新のガードで例外になる（設計維持の固定）。
+    /// 除外列の更新のガードで例外になる（設計維持の固定）
     /// </summary>
     [Fact(
         DisplayName = "[BinaryVo] WithUnboundedBinary 取得の Mapper 経由保存は従来どおり更新のガードで例外"
@@ -234,7 +234,7 @@ public abstract class BinaryColumnEditModelRuntimeTestsBase
 
     /// <summary>
     /// 空の値（VO は <c>Create([])</c>）を入れれば新規行の検証を通り、正当な 2 段方式
-    /// （INSERT → <c>Write{列}Async</c>）が成立する。
+    /// （INSERT → <c>Write{列}Async</c>）が成立する
     /// </summary>
     [Fact(
         DisplayName = "[BinaryVo] 新規行に空の値を入れれば検証を通り INSERT → Write の 2 段が成立する"

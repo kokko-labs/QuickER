@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 「値オブジェクト × 無制限バイナリ列の除外 × EditModel / Mapper」の往復を、QuickER 版 Repository（SQLite・一時ファイル DB・
-/// Docker 不要＝CI 常時実行）で検証する派生。
+/// Docker 不要＝CI 常時実行）で検証する派生
 /// </summary>
 /// <remarks>
 /// 往復の表明は基底（<see cref="BinaryColumnEditModelRuntimeTestsBase"/>）が持ち、この派生は保存先の blob の長さを生の SQL で実測する
@@ -53,7 +53,7 @@ public sealed class BinaryColumnEditModelAdoSqliteRuntimeTests
 
     /// <summary>
     /// 新規行（<c>RowState.Added</c>）では NOT NULL の除外列が必須入力になる。未入力のままだと検証が落ち、
-    /// 当該バインディングへ列名つきの必須エラーが立つ。
+    /// 当該バインディングへ列名つきの必須エラーが立つ
     /// </summary>
     /// <remarks>
     /// この入力は DB 行きが確定しており（INSERT は全列＝<c>seal</c> に NULL を送る）、そのまま流せば

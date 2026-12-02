@@ -6,7 +6,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 名前付きクエリのランタイムスイートを<b>QuickER の <c>SqliteRepository</c> 版</b>で実行する派生。
-/// リポジトリは実運用と同じ DI 経路（<c>AddGeneratedSqliteRepositories(connectionString)</c>）で解決する。
+/// リポジトリは実運用と同じ DI 経路（<c>AddGeneratedSqliteRepositories(connectionString)</c>）で解決する
 /// </summary>
 [RuntimeCell(RuntimeFeatures.NamedQuery, RuntimeTarget.AdoSqlite)]
 [RuntimeCell(RuntimeFeatures.NamedQueryRawSql, RuntimeTarget.AdoSqlite)]

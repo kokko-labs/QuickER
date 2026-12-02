@@ -10,7 +10,7 @@ internal static partial class AssessmentRules
     /// <see cref="SyncDialectCapabilities.SetNullRequiresNullableChildColumn"/> が <c>false</c> の方言（SET NULL を作れる方言）で、
     /// 選んだ外部キーの追加・作り直しのうち、参照アクション <c>SET NULL</c> を使い、子の列が同期後に NOT NULL になるものを、
     /// 外さずに <see cref="SyncPlanWarningKind.SetNullOnNotNullColumn"/> で名指しする。作れない方言では何もしない
-    /// （外して名指しするのは <see cref="SelectionRules.ExcludeSetNullForeignKeysOnNotNullColumns"/>）。
+    /// （外して名指しするのは <see cref="SelectionRules.ExcludeSetNullForeignKeysOnNotNullColumns"/>）
     /// </summary>
     /// <param name="facts">計画の事実（<see cref="AssessmentFacts.Settled"/>＝除外を終えた選択済みの項目で外部キーの作り直しは展開前と、その同期後の事実）</param>
     /// <returns>名指しの警告</returns>

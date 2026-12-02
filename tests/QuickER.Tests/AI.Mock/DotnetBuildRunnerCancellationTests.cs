@@ -10,7 +10,7 @@ namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
 /// <see cref="DotnetBuildRunner"/> の取り消しの扱い（取り消しを「利用不可」に畳まない・プロセスを止めて
-/// 読み取りの完了を待ってから抜ける）を、実プロセスで検証するテストクラス。
+/// 読み取りの完了を待ってから抜ける）を、実プロセスで検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 実プロセスを起動するため RealProcess コレクションへ入れる（標準入出力は 3 つともリダイレクトする）。
@@ -20,7 +20,7 @@ public class DotnetBuildRunnerCancellationTests
 {
     /// <summary>
     /// 取り消し済みのトークンでの可用性確認が、false でなく <see cref="OperationCanceledException"/> になることを検証する
-    /// （取り消しを「dotnet が無い」と取り違えない）。
+    /// （取り消しを「dotnet が無い」と取り違えない）
     /// </summary>
     [Fact(DisplayName = "可用性確認は取り消しを利用不可に畳まない")]
     public async Task IsDotnetAvailableAsync_Canceled_Throws()
@@ -35,7 +35,7 @@ public class DotnetBuildRunnerCancellationTests
 
     /// <summary>
     /// 実行中に取り消すと、プロセスツリー（子の cmd と孫の ping）を止めて速やかに <see cref="OperationCanceledException"/> で抜け、
-    /// 子も孫も残さないことを検証する。
+    /// 子も孫も残さないことを検証する
     /// </summary>
     /// <remarks>
     /// <para>

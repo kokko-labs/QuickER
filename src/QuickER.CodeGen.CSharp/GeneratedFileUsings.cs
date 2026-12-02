@@ -1,7 +1,7 @@
 namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
-/// 生成ファイルの using を「バケット単位」で解決する唯一の正。
+/// 生成ファイルの using を「バケット単位」で解決する唯一の正
 /// </summary>
 /// <remarks>
 /// ファイルの using ＝そのファイルに含まれる全バケットが必要とする外部（System.* / Microsoft.*）using の和集合
@@ -14,7 +14,7 @@ namespace QuickER.CodeGen.CSharp;
 internal static class GeneratedFileUsings
 {
     /// <summary>
-    /// 指定ファイル（名前空間・含有バケット・クロス名前空間）とオプションから、冒頭に出力する using 一覧を解決する。
+    /// 指定ファイル（名前空間・含有バケット・クロス名前空間）とオプションから、冒頭に出力する using 一覧を解決する
     /// </summary>
     public static IReadOnlyList<string> Resolve(
         GeneratedFileSpec spec,
@@ -76,7 +76,7 @@ internal static class GeneratedFileUsings
     }
 
     /// <summary>
-    /// 外部（System.* / Microsoft.*）using を安定順（System 最優先 → System.* → 通常）で並べ替える唯一の正。
+    /// 外部（System.* / Microsoft.*）using を安定順（System 最優先 → System.* → 通常）で並べ替える唯一の正
     /// </summary>
     /// <remarks>
     /// 生成物のバイト一致に直結する並び順規則。単一ファイル解決（<see cref="Resolve"/>）と連結ファイルの
@@ -91,7 +91,7 @@ internal static class GeneratedFileUsings
 
     /// <summary>
     /// パッケージ参照モードで、指定ファイル（含有バケット・方言・生成対象）が参照すべき固定名前空間
-    /// （<see cref="RuntimePackages"/>）の一覧を返す（唯一の正）。
+    /// （<see cref="RuntimePackages"/>）の一覧を返す（唯一の正）
     /// </summary>
     /// <remarks>
     /// <list type="bullet">
@@ -187,7 +187,7 @@ internal static class GeneratedFileUsings
         string.Equals(spec.Dialect, "sqlite", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// 1 バケットが必要とする外部（System.* / Microsoft.*）using 集合を、テンプレートの型参照を根拠に返す。
+    /// 1 バケットが必要とする外部（System.* / Microsoft.*）using 集合を、テンプレートの型参照を根拠に返す
     /// </summary>
     /// <remarks>
     /// System / System.Collections.Generic / System.Linq は共有フレームワークに常時含まれ生成コードのほぼ全構成で使うため、

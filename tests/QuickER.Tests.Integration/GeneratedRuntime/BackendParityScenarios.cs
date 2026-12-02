@@ -7,7 +7,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 一致テストの決まった形のシナリオ。どれも QuickER 版（SQLite 実ファイル）を基準に、ほかの実装先が同じ結果になることを
-/// 表明する。今わかっている違いは <see cref="BackendParityKnownDifferences"/> が名指しする。
+/// 表明する。今わかっている違いは <see cref="BackendParityKnownDifferences"/> が名指しする
 /// </summary>
 public static partial class BackendParityScenarios
 {
@@ -1603,7 +1603,7 @@ public static partial class BackendParityScenarios
     }
 
     /// <summary>
-    /// 削除する注文 A と、他者が消した注文 B（Updated）を、insertWhenUpdateMissing の複数形のグラフ保存 1 回で保存する。
+    /// 削除する注文 A と、他者が消した注文 B（Updated）を、insertWhenUpdateMissing の複数形のグラフ保存 1 回で保存する
     /// </summary>
     /// <remarks>
     /// EF Core（SQLite）は同じ表のコマンドを DELETE → UPDATE → INSERT の順に流すので、A の DELETE が流れた後で B の

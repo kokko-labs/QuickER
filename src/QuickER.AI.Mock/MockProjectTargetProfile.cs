@@ -1,7 +1,7 @@
 namespace QuickER.AI.Mock;
 
 /// <summary>
-/// 第2ステップ（モックプロジェクト生成）の「ターゲット（プラットフォーム）差分」を一箇所に束ねる抽象。
+/// 第2ステップ（モックプロジェクト生成）の「ターゲット（プラットフォーム）差分」を一箇所に束ねる抽象
 /// </summary>
 /// <remarks>
 /// <para>
@@ -33,13 +33,13 @@ public abstract class MockProjectTargetProfile
     internal abstract string UiFileSearchPattern { get; }
 
     /// <summary>
-    /// プロジェクトフォルダの中の、画面として数える UI 成果物の数を返す（成果物検証で設計の画面の数と比べる）。
+    /// プロジェクトフォルダの中の、画面として数える UI 成果物の数を返す（成果物検証で設計の画面の数と比べる）
     /// </summary>
     /// <remarks>走査は <see cref="MockProjectFiles"/>（obj / bin を数えない・範囲はプロジェクトフォルダ配下）。</remarks>
     internal abstract int CountScreenArtifacts(string projectDirectory);
 
     /// <summary>
-    /// 画面として数えた成果物が設計の画面の数に届かないとき、実行全体を失敗にするか（false なら警告の行だけを出す）。
+    /// 画面として数えた成果物が設計の画面の数に届かないとき、実行全体を失敗にするか（false なら警告の行だけを出す）
     /// </summary>
     /// <remarks>
     /// 数え方が画面の作り方に左右されないターゲットだけが true を宣言する。ランナーはターゲットの名前で分岐せず、この値だけを見る。
@@ -47,7 +47,7 @@ public abstract class MockProjectTargetProfile
     internal abstract bool ScreenShortfallFailsRun { get; }
 
     /// <summary>
-    /// <c>emit_file</c> での提出を許可するファイル拡張子（先頭ドット付き・大文字小文字を無視して照合する集合）。
+    /// <c>emit_file</c> での提出を許可するファイル拡張子（先頭ドット付き・大文字小文字を無視して照合する集合）
     /// </summary>
     /// <remarks>
     /// このターゲットの UI 層ソースだけを列挙する。提出可否はこのホワイトリストで決まり、実効の許可集合は
@@ -113,7 +113,7 @@ public abstract class MockProjectTargetProfile
     internal abstract string ApiKeyEmitPathExamples(string projectName);
 
     /// <summary>
-    /// API キー型 system プロンプトの「データ層の名前空間を using する」規約（1 項目）。
+    /// API キー型 system プロンプトの「データ層の名前空間を using する」規約（1 項目）
     /// </summary>
     /// <remarks>
     /// データ層は分割出力で型ごとに別の名前空間へ出るので、どのファイルにどの using を書くかをターゲットの流儀で示す。
@@ -125,7 +125,7 @@ public abstract class MockProjectTargetProfile
 
     /// <summary>
     /// 方言の ADO.NET パッケージの PackageReference 行を返す（対応方言でなければ空）。版は
-    /// <see cref="MockProjectPackageVersions"/>（正本は <c>Directory.Packages.props</c>）から取る。
+    /// <see cref="MockProjectPackageVersions"/>（正本は <c>Directory.Packages.props</c>）から取る
     /// </summary>
     /// <remarks>
     /// SQLite は、QuickER 本体・サンプルと同じく、<c>Microsoft.Data.Sqlite</c> が推移的に持ち込む SQLitePCLRaw（2.1 系）でなく
@@ -144,7 +144,7 @@ public abstract class MockProjectTargetProfile
         };
 
     /// <summary>
-    /// README の「データ層の名前空間」の節を返す（生成するファイルごとの名前空間の一覧。末尾改行なし）。
+    /// README の「データ層の名前空間」の節を返す（生成するファイルごとの名前空間の一覧。末尾改行なし）
     /// </summary>
     private protected static string BuildNamespaceSection(MockProjectNamespaces namespaces) =>
         "## Namespaces of the data layer\n\n"

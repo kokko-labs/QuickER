@@ -38,7 +38,7 @@ internal sealed record SyncFixtureServerSources(
 
 /// <summary>
 /// SyncFixture の端末で新しいエンジン（<c>SyncEngine</c>）を組む口。端末の DB は同期のトリガーの端末
-/// （<see cref="SyncTriggerHarness"/>）で作り、4 表に <c>SyncLocalTracking.Ensure</c> でトリガーと状態の表を張る。
+/// （<see cref="SyncTriggerHarness"/>）で作り、4 表に <c>SyncLocalTracking.Ensure</c> でトリガーと状態の表を張る
 /// </summary>
 /// <remarks>
 /// 組み方は同期のモデルの新しいエンジンの端末（<see cref="SyncEngineFixedHarness"/>）と同じ：開くたびの確認
@@ -140,7 +140,7 @@ internal sealed class SyncFixtureEngineDevice : IDisposable
 
 /// <summary>
 /// SyncVoFixture の端末で新しいエンジン（<c>SyncEngine</c>）を組む口。組み方は <see cref="SyncFixtureEngineDevice"/>
-/// と同じで、エンジンは注文の表だけで組む（明細の表もトリガーは張る）。
+/// と同じで、エンジンは注文の表だけで組む（明細の表もトリガーは張る）
 /// </summary>
 internal sealed class SyncVoFixtureEngineDevice : IDisposable
 {
@@ -210,7 +210,7 @@ internal sealed class SyncVoFixtureEngineDevice : IDisposable
 /// <summary>
 /// SyncFixture のサーバー役（2 つ目の SQLite の DB）。版の採番と版ガードは <see cref="SyncTestServerRepository{TEntity, TKey}"/>、
 /// blob の書き込みで版を進めるのは <see cref="SyncTestOrderBinaryColumns"/>、差分ソースは <see cref="SyncTestServerSources"/> の
-/// 組み立てを使う。
+/// 組み立てを使う
 /// </summary>
 internal sealed class SyncFixtureTestServer : IDisposable
 {
@@ -305,7 +305,7 @@ internal sealed class SyncFixtureTestServer : IDisposable
 
 /// <summary>
 /// SyncVoFixture のサーバー役（2 つ目の SQLite の DB）。書き込みの面と差分ソースは
-/// <see cref="SyncVoTestServerWriter"/>・<see cref="SyncVoTestServerSource"/> を使う。
+/// <see cref="SyncVoTestServerWriter"/>・<see cref="SyncVoTestServerSource"/> を使う
 /// </summary>
 internal sealed class SyncVoFixtureTestServer : IDisposable
 {

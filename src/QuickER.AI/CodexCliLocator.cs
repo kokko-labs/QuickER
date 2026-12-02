@@ -6,7 +6,7 @@ namespace QuickER.AI;
 /// <summary>
 /// codex CLI を PATH から検出する共有ロケーター。
 /// AI チャット（<see cref="CodexChatEngine"/> 経由の <see cref="CodexAppServerClient"/>）と
-/// AI モック生成（CodexMockProjectAgent）が同じ判定を使う。
+/// AI モック生成（CodexMockProjectAgent）が同じ判定を使う
 /// </summary>
 /// <remarks>
 /// <see cref="ClaudeCodeProcessClient"/> の claude 検出・<see cref="CopilotCliLocator"/> の copilot 検出と

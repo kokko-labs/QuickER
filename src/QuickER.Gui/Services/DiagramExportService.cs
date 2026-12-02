@@ -8,7 +8,7 @@ using QuickER.Resources;
 namespace QuickER.Services;
 
 /// <summary>
-/// エクスポートコマンドの実行サービス（保存ダイアログ→形式解決→書き出し→完了通知）。
+/// エクスポートコマンドの実行サービス（保存ダイアログ→形式解決→書き出し→完了通知）
 /// </summary>
 /// <remarks>
 /// <para>

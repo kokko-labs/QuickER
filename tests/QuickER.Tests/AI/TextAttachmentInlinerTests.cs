@@ -6,7 +6,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// <see cref="TextAttachmentInliner"/> のインライン展開（見出し＋fenced block・複数連結・BOM 除去・
-/// テキスト以外の無視・履歴再送での再現性）を検証するテストクラス。
+/// テキスト以外の無視・履歴再送での再現性）を検証するテストクラス
 /// </summary>
 public class TextAttachmentInlinerTests
 {

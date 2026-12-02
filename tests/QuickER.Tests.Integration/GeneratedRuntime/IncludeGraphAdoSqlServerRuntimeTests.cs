@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// グラフ取得糖衣のランタイムスイートを<b>QuickER 版 Repository（SQL Server 方言）</b>で実 SQL Server
-/// （Testcontainers・Docker 依存）に流す派生。
+/// （Testcontainers・Docker 依存）に流す派生
 /// </summary>
 /// <remarks>
 /// <para>

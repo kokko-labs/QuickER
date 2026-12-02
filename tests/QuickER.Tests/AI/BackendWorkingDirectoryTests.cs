@@ -5,7 +5,7 @@ using QuickER.AI;
 namespace QuickER.Tests.AI;
 
 /// <summary>
-/// CLI バックエンドの一時作業フォルダ（<see cref="BackendWorkingDirectory"/>）の置き場所と後始末を検証するテストクラス。
+/// CLI バックエンドの一時作業フォルダ（<see cref="BackendWorkingDirectory"/>）の置き場所と後始末を検証するテストクラス
 /// </summary>
 public class BackendWorkingDirectoryTests : IDisposable
 {

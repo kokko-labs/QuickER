@@ -17,7 +17,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// <b>QuickER の SQL Server 実装</b>で、Include の無い <c>Query()</c> の取得（<c>ToListAsync</c> /
 /// <c>FirstOrDefaultAsync</c> / 射影のフォールバック）が FOR JSON を使わずプレーン SELECT と
-/// コンパイル済みの組み立て器（<c>GetAllAsync</c> と同じ）で読むことを、実 SQL Server（Testcontainers）で固定するスイート。
+/// コンパイル済みの組み立て器（<c>GetAllAsync</c> と同じ）で読むことを、実 SQL Server（Testcontainers）で固定するスイート
 /// </summary>
 /// <remarks>
 /// <para>
@@ -143,7 +143,7 @@ public sealed class CrudParityAdoSqlServerPlainQueryRuntimeTests(SqlServerContai
 
     /// <summary>
     /// 1. Include の無い <c>ToListAsync</c> / <c>FirstOrDefaultAsync</c> / 射影のフォールバックは FOR JSON を使わず、
-    /// Include のある取得だけが FOR JSON を使う。
+    /// Include のある取得だけが FOR JSON を使う
     /// </summary>
     [Fact(
         DisplayName = "[SqlServerPlainQuery] 1: Include の無い取得は FOR JSON を使わず、Include のある取得だけが使う"
@@ -175,7 +175,7 @@ public sealed class CrudParityAdoSqlServerPlainQueryRuntimeTests(SqlServerContai
 
     /// <summary>
     /// 2. 並び替えなしの Take / Skip は <c>ORDER BY (SELECT NULL)</c> を補って OFFSET-FETCH で実 DB に通り、
-    /// 並び替えありの窓・<c>FirstOrDefaultAsync</c> の Skip・一致なしの null も FOR JSON 経路と同じ結果になる。
+    /// 並び替えありの窓・<c>FirstOrDefaultAsync</c> の Skip・一致なしの null も FOR JSON 経路と同じ結果になる
     /// </summary>
     [Fact(
         DisplayName = "[SqlServerPlainQuery] 2: 並び替えなしの Take / Skip は ORDER BY (SELECT NULL) を補って通る"
@@ -222,7 +222,7 @@ public sealed class CrudParityAdoSqlServerPlainQueryRuntimeTests(SqlServerContai
     /// <summary>
     /// 3. Include の無い <c>Query()</c>（プレーン SELECT）・<c>GetAllAsync</c>・Include のある <c>Query()</c>（FOR JSON）の
     /// ルートと子が、型の境界値と NULL で列ごとに同じ値（＝格納値）を返し、どれも <c>RowState=Unchanged</c>、
-    /// Include していないナビゲーションと子が 0 件の Include は null でない空のコレクションになる。
+    /// Include していないナビゲーションと子が 0 件の Include は null でない空のコレクションになる
     /// </summary>
     /// <remarks>
     /// FOR JSON をそのまま読むと 2 か所で値がずれる（実測）。ここではそれが起きないことを名指しで確かめる。
@@ -355,7 +355,7 @@ public sealed class CrudParityAdoSqlServerPlainQueryRuntimeTests(SqlServerContai
     private static string Describe(ReadPathProbeEntity entity) => $"{entity.Id}:{entity.Text}";
 
     /// <summary>
-    /// SqlClient が発行するコマンドの本文を DiagnosticListener で捕まえる（指定した語を含むものだけ）。
+    /// SqlClient が発行するコマンドの本文を DiagnosticListener で捕まえる（指定した語を含むものだけ）
     /// </summary>
     /// <remarks>
     /// リスナーはプロセス全体に効くので、ほかのコレクションのテストが同時に発行したコマンドを拾わないよう、

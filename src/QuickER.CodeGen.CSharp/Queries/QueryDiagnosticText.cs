@@ -4,7 +4,7 @@ using QuickER.CodeGen.CSharp.Resources;
 namespace QuickER.CodeGen.CSharp.Queries;
 
 /// <summary>
-/// クエリ検証の診断文言を「資源キー＋書式引数」で保持し、文字列化（描画）を遅延させる値。
+/// クエリ検証の診断文言を「資源キー＋書式引数」で保持し、文字列化（描画）を遅延させる値
 /// </summary>
 /// <remarks>
 /// <para>
@@ -19,17 +19,17 @@ namespace QuickER.CodeGen.CSharp.Queries;
 /// </para>
 /// </remarks>
 /// <param name="ResourceKey">
-/// 中立 resx（英語）のキー。呼び出し側は <c>nameof(Strings.Xxx)</c> で与える（綴りをコンパイル時に検査するため）。
+/// 中立 resx（英語）のキー。呼び出し側は <c>nameof(Strings.Xxx)</c> で与える（綴りをコンパイル時に検査するため）
 /// </param>
 /// <param name="Arguments">
 /// 書式引数。要素が <see cref="QueryDiagnosticText"/> の場合は同じカルチャで再帰的に描画してから埋め込む
-/// （「入力の終端」のような文言そのものを引数に取る診断のため）。
+/// （「入力の終端」のような文言そのものを引数に取る診断のため）
 /// </param>
 public sealed record QueryDiagnosticText(string ResourceKey, params object?[] Arguments)
 {
     /// <summary>
     /// 指定カルチャで描画する。<paramref name="culture"/> が <c>null</c> のときは現在の UI 言語
-    /// （<c>Strings.Culture</c> が設定されていればそれ）で描画する。
+    /// （<c>Strings.Culture</c> が設定されていればそれ）で描画する
     /// </summary>
     public string Format(CultureInfo? culture)
     {

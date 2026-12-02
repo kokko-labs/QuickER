@@ -5,7 +5,7 @@ using System.Windows.Input;
 namespace QuickER.Extensibility;
 
 /// <summary>
-/// フィーチャーモジュールがホストのツールバーへ寄与する、ボタン 1 個分の記述子。
+/// フィーチャーモジュールがホストのツールバーへ寄与する、ボタン 1 個分の記述子
 /// </summary>
 /// <remarks>
 /// ホスト（QuickER.Gui）はモジュールから受け取ったこの記述子群をツールバーへ並べる。

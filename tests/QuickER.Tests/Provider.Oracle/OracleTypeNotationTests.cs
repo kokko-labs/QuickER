@@ -16,7 +16,7 @@ public class OracleTypeNotationTests
 {
     /// <summary>
     /// Oracle の同期ケーパビリティが、Oracle が持たない参照アクション（ON UPDATE・
-    /// ON DELETE SET DEFAULT）の畳み込みを配線していることを検証する。
+    /// ON DELETE SET DEFAULT）の畳み込みを配線していることを検証する
     /// </summary>
     [Fact(DisplayName = "Oracle の capabilities は参照アクションの畳み込みを配線している")]
     public void Provider_WiresNormalizationAndActionFolding()

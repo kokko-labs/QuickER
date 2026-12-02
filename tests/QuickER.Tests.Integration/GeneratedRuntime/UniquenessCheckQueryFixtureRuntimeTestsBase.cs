@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 重複事前チェックのランタイムスイートを<b>クエリフィクスチャ（SQLite 方言・VO 有効）</b>で流す派生の共通基底。
-/// QuickER の <c>SqliteRepository</c> 版と EF Core Sqlite 版がリポジトリ生成だけを差し込む。
+/// QuickER の <c>SqliteRepository</c> 版と EF Core Sqlite 版がリポジトリ生成だけを差し込む
 /// </summary>
 /// <remarks>
 /// 実 SQLite（一時ファイル DB）を使うため Docker 不要＝CI 常時実行。フィクスチャの orders には

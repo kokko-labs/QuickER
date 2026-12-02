@@ -9,7 +9,7 @@ using QuickER.Provider.Sync.Steps;
 namespace QuickER.Provider.Sqlite;
 
 /// <summary>
-/// 実行計画（<see cref="SyncPlan"/>）から SQLite 用の同期スクリプトを生成する。
+/// 実行計画（<see cref="SyncPlan"/>）から SQLite 用の同期スクリプトを生成する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -294,12 +294,12 @@ public sealed class SqliteSyncScriptBuilder : SyncScriptBuilderBase
 
     /// <summary>
     /// <c>CREATE TABLE</c> の本体（列定義 → PK → UNIQUE → FK のインライン）を書き出す。
-    /// 列定義・PK 行・UNIQUE 行・FK 行は <see cref="SqliteDdlGenerator"/> と共有し、DDL 生成との整合を保つ。
+    /// 列定義・PK 行・UNIQUE 行・FK 行は <see cref="SqliteDdlGenerator"/> と共有し、DDL 生成との整合を保つ
     /// </summary>
     /// <param name="quotedTableName">出力するテーブル名（クォート済み。再構築では一時テーブル名）</param>
     /// <param name="constraintTableName">
     /// 制約名の基にするテーブル名（再構築ではリネーム後の実テーブル名）。
-    /// 一意制約の合成名（<c>UQ_{表}_{列…}</c>）にも使うため、一時テーブル名は渡さない。
+    /// 一意制約の合成名（<c>UQ_{表}_{列…}</c>）にも使うため、一時テーブル名は渡さない
     /// </param>
     /// <param name="definition">合成後のテーブル定義（一意制約もここが正本）</param>
     /// <param name="foreignKeys">インライン出力する FK 仕様</param>

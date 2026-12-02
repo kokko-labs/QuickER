@@ -5,7 +5,7 @@ namespace QuickER.AI;
 /// チャットのターンが成功したときに使用モデルを記録して、次回からドロップダウン候補に出す。
 /// API キー接続（キーは "openai" / "claude" / "localllm"）と Codex 接続（キーは config.toml の
 /// プロバイダ名）が、<see cref="AiSettings"/> の別セクション（<see cref="AiSettings.ApiModelHistory"/> /
-/// <see cref="AiSettings.CodexModelHistory"/>）で同じ形式を使う。
+/// <see cref="AiSettings.CodexModelHistory"/>）で同じ形式を使う
 /// </summary>
 public class ProviderModelHistory
 {
@@ -26,7 +26,7 @@ public class ProviderModelHistory
 
     /// <summary>
     /// 指定プロバイダの履歴へモデル名を最新として記録する
-    /// （MRU 規則は <see cref="ModelMruList.Touch"/> と同一。リストが無ければ自動作成する）。
+    /// （MRU 規則は <see cref="ModelMruList.Touch"/> と同一。リストが無ければ自動作成する）
     /// </summary>
     /// <param name="provider">プロバイダ名</param>
     /// <param name="model">記録するモデル名</param>
@@ -58,7 +58,7 @@ public class ProviderModelHistory
     }
 
     /// <summary>
-    /// 指定プロバイダの履歴からモデル名を削除する（空になったらプロバイダのキーごと削除する）。
+    /// 指定プロバイダの履歴からモデル名を削除する（空になったらプロバイダのキーごと削除する）
     /// </summary>
     /// <param name="provider">プロバイダ名</param>
     /// <param name="model">削除するモデル名</param>

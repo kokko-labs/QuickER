@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
-/// 値オブジェクト（Value Object）の定義レジストリを構築する部分。
+/// 値オブジェクト（Value Object）の定義レジストリを構築する部分
 /// </summary>
 /// <remarks>
 /// <para>
@@ -25,7 +25,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 {
     /// <summary>
     /// GuidKey 値オブジェクトの引数なし <c>Create()</c> が採番する値の文字数
-    /// （<c>Guid.NewGuid().ToString()</c>＝ハイフン付き "D" 書式の 36 文字）。
+    /// （<c>Guid.NewGuid().ToString()</c>＝ハイフン付き "D" 書式の 36 文字）
     /// </summary>
     private const int GuidKeyValueLength = 36;
 
@@ -92,7 +92,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
     /// <summary>
     /// 列 ID → その列が使う VO キー（＝グループキー）の対応を作る。
-    /// リレーションの子側（dependent）列は親側（principal）列のキーを共有する。
+    /// リレーションの子側（dependent）列は親側（principal）列のキーを共有する
     /// </summary>
     /// <remarks>
     /// <para>
@@ -629,7 +629,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>
-    /// その内包値型の VO が比較演算子（&lt; &lt;= &gt; &gt;=）を持つか（＝順序付き基底へ派生するか）。
+    /// その内包値型の VO が比較演算子（&lt; &lt;= &gt; &gt;=）を持つか（＝順序付き基底へ派生するか）
     /// </summary>
     /// <remarks>
     /// <see cref="BuildValueObjectBaseDeclaration"/> の派生規則と、DSL 条件の型整合検査
@@ -656,7 +656,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                 or "DateTime";
 
     /// <summary>
-    /// その内包値型の VO が部分一致のメソッド（Contains / StartsWith / EndsWith）を持つか（＝文字列の基底へ派生するか）。
+    /// その内包値型の VO が部分一致のメソッド（Contains / StartsWith / EndsWith）を持つか（＝文字列の基底へ派生するか）
     /// </summary>
     /// <remarks>
     /// <see cref="BuildValueObjectBaseDeclaration"/> の派生規則と、DSL 条件の型整合検査

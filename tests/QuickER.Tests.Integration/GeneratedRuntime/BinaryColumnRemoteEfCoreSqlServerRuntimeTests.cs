@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// サーバーの実体が EF Core のリモートで、版の古い ForceOverwrite の更新がやり直しの後も除外した無制限バイナリ列を
-/// 書かないことを、実 SQL Server（ConcurrencyFixture の gadgets.attachment）で検証する。
+/// 書かないことを、実 SQL Server（ConcurrencyFixture の gadgets.attachment）で検証する
 /// </summary>
 /// <remarks>
 /// 版の古い ForceOverwrite は、EF Core の UPDATE が 0 行になった後、保存先の値を元の値として取り込み

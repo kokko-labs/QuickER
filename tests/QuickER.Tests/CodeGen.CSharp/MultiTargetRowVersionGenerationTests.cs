@@ -13,7 +13,7 @@ using Xunit;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// rowversion 列 × マルチターゲット（<c>RepositoryDialects=["sqlserver","sqlite"]</c>）の生成を検証する。
+/// rowversion 列 × マルチターゲット（<c>RepositoryDialects=["sqlserver","sqlite"]</c>）の生成を検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -45,7 +45,7 @@ public sealed class MultiTargetRowVersionGenerationTests
     }
 
     /// <summary>
-    /// 版列の綴りを非推奨別名の <c>timestamp</c> にした図を返す（フィクスチャは代表表記の <c>rowversion</c>）。
+    /// 版列の綴りを非推奨別名の <c>timestamp</c> にした図を返す（フィクスチャは代表表記の <c>rowversion</c>）
     /// </summary>
     /// <remarks>
     /// 綴りによって SQLite 側の解決が変わる（<c>timestamp</c> → <c>DateTime</c>＝日時の別名 /
@@ -116,7 +116,7 @@ public sealed class MultiTargetRowVersionGenerationTests
 
     /// <summary>
     /// 実生成経路（<see cref="DiagramCodeGenerator"/>）でも、Repository 非生成なら方言マッパ辞書つきの
-    /// 呼び出しが単一方言オーバーロードと同一出力になることを検証する。
+    /// 呼び出しが単一方言オーバーロードと同一出力になることを検証する
     /// </summary>
     [Fact(
         DisplayName = "実生成経路でも Repository 非生成なら方言マッパ辞書つき呼び出しは単一方言と同一出力になる"

@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedBinaryVoFixture;
 
 /// <summary>
 /// コミット済みの「値オブジェクト × 無制限バイナリ除外」フィクスチャ（<c>BinaryVoFixture.g.cs</c>）が、
-/// 現在のテンプレート・型解決から再生成したコードと文字列完全一致することを検証するドリフト検知テスト。
+/// 現在のテンプレート・型解決から再生成したコードと文字列完全一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// 検証・再生成の実処理は既存フィクスチャと同じ <see cref="FixtureDriftHarness"/> に集約している。

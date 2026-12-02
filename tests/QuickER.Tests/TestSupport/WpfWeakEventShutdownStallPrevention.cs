@@ -4,7 +4,7 @@ namespace QuickER.Tests.TestSupport;
 
 /// <summary>
 /// WPF の WeakEventTable がプロセス終了を停滞させ、xunit v3 の前景スレッド監視が
-/// 「全テスト合格なのに exit code 1」の偽赤を出すのを防ぐスイッチ登録。
+/// 「全テスト合格なのに exit code 1」の偽赤を出すのを防ぐスイッチ登録
 /// </summary>
 /// <remarks>
 /// <para>

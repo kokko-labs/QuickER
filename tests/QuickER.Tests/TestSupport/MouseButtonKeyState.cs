@@ -5,7 +5,7 @@ namespace QuickER.Tests.TestSupport;
 /// <summary>
 /// このスレッドのキーの状態の表（Win32 の <c>GetKeyboardState</c> / <c>SetKeyboardState</c>）のマウスのボタン
 /// （左・右・中・X1・X2）だけを読み書きする。テストが合成の入力を流す間、WPF のコントロールが読む実際のボタンを
-/// 「離れている」に固定して、利用者がほかのアプリで押したボタンを混ぜないために使う。
+/// 「離れている」に固定して、利用者がほかのアプリで押したボタンを混ぜないために使う
 /// </summary>
 /// <remarks>
 /// <para>

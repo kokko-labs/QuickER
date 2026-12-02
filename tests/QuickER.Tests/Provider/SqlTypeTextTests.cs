@@ -12,7 +12,7 @@ using Xunit;
 namespace QuickER.Tests.Provider;
 
 /// <summary>
-/// <see cref="SqlTypeText"/> の値リスト型の検証と、DDL / 同期スクリプト生成がそれを関門にしていることを検証するテストクラス。
+/// <see cref="SqlTypeText"/> の値リスト型の検証と、DDL / 同期スクリプト生成がそれを関門にしていることを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -29,7 +29,7 @@ public class SqlTypeTextTests
     /// <summary>
     /// 長さの上限は値リスト型（MySQL の enum / set）には掛からないことを検証する。値が 14 個程度の実在の enum でも
     /// 200 文字を超え、掛けると取込が持ち帰ったその 1 列のせいで図全体の DDL・同期が止まる。
-    /// 値リストの判定は線形なので、非常に長い値リストも短時間で判定できる（上限で先に切らなくてよいことの確認）。
+    /// 値リストの判定は線形なので、非常に長い値リストも短時間で判定できる（上限で先に切らなくてよいことの確認）
     /// </summary>
     [Fact(DisplayName = "長さ上限は値リスト型には掛からない（長い enum も通る）")]
     public void IsSafe_LongValueList_Accepted()

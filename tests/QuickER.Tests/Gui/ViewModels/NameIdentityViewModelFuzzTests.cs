@@ -12,7 +12,7 @@ namespace QuickER.Tests.Gui.ViewModels;
 /// <see cref="UniqueConstraintViewModel.Name"/>・<see cref="RelationshipViewModel.ConstraintName"/>）と、表の複製・貼り付けの
 /// 入口（<see cref="MainViewModel.CreateEntityCopy(QuickER.Model.Entity, QuickER.Documents.EntityLayout, int)"/>）へ
 /// 名前の総当たり（<see cref="NameFuzz"/>）を流し、重複の判定が <see cref="NameIdentityRule"/> と同じ答えになることを
-/// 確かめるテストクラス。
+/// 確かめるテストクラス
 /// </summary>
 /// <remarks>
 /// setter の入口は、図に先の名前と別の要素（<c>Zz</c>）を置き、別の要素の名前を後の名前へ書き換える。規則が「同じ名前」と言う組は

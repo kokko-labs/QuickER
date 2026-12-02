@@ -12,7 +12,7 @@ namespace QuickER.Tests.AI.UI;
 
 /// <summary>
 /// <see cref="ClipboardImageAttachmentReader"/> のクリップボード画像→添付変換ロジック
-/// （WPF Clipboard 非依存の部分）を検証するテストクラス。
+/// （WPF Clipboard 非依存の部分）を検証するテストクラス
 /// </summary>
 public class ClipboardImageAttachmentReaderTests
 {
@@ -90,7 +90,7 @@ public class ClipboardImageAttachmentReaderTests
 
     /// <summary>
     /// クリップボードの読み取りが投げる例外のうち、「画像なし」へ畳むもの。
-    /// 他のプロセスがクリップボードを開いているとき（COMException）と、WIC がビットマップを解釈できないとき。
+    /// 他のプロセスがクリップボードを開いているとき（COMException）と、WIC がビットマップを解釈できないとき
     /// </summary>
     public static TheoryData<Exception> FoldedClipboardExceptions =>
         new()

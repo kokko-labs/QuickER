@@ -8,7 +8,7 @@ namespace QuickER.Tests.Gui.Services;
 
 /// <summary>
 /// 図の取込（DBML・Mermaid・Excel 定義書）へ名前の総当たり（<see cref="NameFuzz"/>）を流し、重複の判定が
-/// <see cref="NameIdentityRule"/> と同じ答えになることを確かめるテストクラス。
+/// <see cref="NameIdentityRule"/> と同じ答えになることを確かめるテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

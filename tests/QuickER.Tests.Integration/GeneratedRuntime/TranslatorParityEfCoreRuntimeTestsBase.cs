@@ -17,7 +17,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 述語の表（<see cref="TranslatorParityPredicateRows"/>）を EF Core 版 Repository へ流し、同じ実装先から読み戻した全行へ
 /// C# のラムダを当てた結果と比べる共通基底。派生はプロバイダ（スキーマの用意と <c>Use*</c>）・生成物（<see cref="Binding"/>）と、
-/// 割れると宣言する行・流せない行だけを差し込む。
+/// 割れると宣言する行・流せない行だけを差し込む
 /// </summary>
 /// <remarks>
 /// <para>
@@ -59,7 +59,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
         + "・Pending・きっかけ待ち。docs の EF Core 版の Known limitation に、列は変換せずに値の側を変換する回避を書いた）";
 
     /// <summary>
-    /// EF Core の答えが C# と割れると分かっている行と、その理由。宣言した行は C# と割れることを表明する（一致したら赤）。
+    /// EF Core の答えが C# と割れると分かっている行と、その理由。宣言した行は C# と割れることを表明する（一致したら赤）
     /// </summary>
     protected abstract IReadOnlyDictionary<string, string> Known { get; }
 
@@ -141,7 +141,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
         CommonKnown.Concat(Known).ToDictionary(StringComparer.Ordinal);
 
     /// <summary>
-    /// 生成物にその行の列が無いか型が違うので流せない行と、その理由（製品の事実）。付け替えられない行の集合と同じでなければ赤。
+    /// 生成物にその行の列が無いか型が違うので流せない行と、その理由（製品の事実）。付け替えられない行の集合と同じでなければ赤
     /// </summary>
     protected virtual IReadOnlyDictionary<string, string> NotApplicable => None;
 
@@ -169,7 +169,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     protected abstract Task<ServiceProvider> CreateProviderAsync();
 
     /// <summary>
-    /// シードの値を、生成物のプロパティへ入れる値へ直す（既定はそのまま）。方言のプロバイダの規則に合わせるときだけ差し込む。
+    /// シードの値を、生成物のプロパティへ入れる値へ直す（既定はそのまま）。方言のプロバイダの規則に合わせるときだけ差し込む
     /// </summary>
     /// <param name="target">入れる先のプロパティ</param>
     /// <param name="value">翻訳器の一致のフィクスチャのシードの値</param>
@@ -228,7 +228,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     }
 
     /// <summary>
-    /// 述語の表の 1 行が、EF Core 版でも C# と同じ行を返すことを検証する（<see cref="Known"/> の行は割れることを検証する）。
+    /// 述語の表の 1 行が、EF Core 版でも C# と同じ行を返すことを検証する（<see cref="Known"/> の行は割れることを検証する）
     /// </summary>
     [Theory(DisplayName = "[翻訳パリティ/EF Core] 述語の表の行が C# と同じ行を返す")]
     [MemberData(
@@ -332,7 +332,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
 
     /// <summary>
     /// 値の束縛の生成の表（<see cref="TranslatorParityBindingRows"/>）の 1 行が、EF Core 版でも C# の評価と同じ答えを返すことを検証する
-    /// （例外は不一致。既知の失敗は <see cref="TranslatorParityBindingKnownFailures"/> と厳密に照合する）。
+    /// （例外は不一致。既知の失敗は <see cref="TranslatorParityBindingKnownFailures"/> と厳密に照合する）
     /// </summary>
     /// <remarks>
     /// Query は当たる行のキーを、ExecuteDelete は消した数と残った行のキーを、ExecuteUpdate（QuickErDbContext に書く・SET は列を自分自身へ代入して
@@ -736,7 +736,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
 
     /// <summary>
     /// 述語の引数の型を <paramref name="target"/> へ替え、引数のプロパティの参照を同じ名前のプロパティへ写す。
-    /// 写せない（同じ名前のプロパティが無いか型が違う）ときは述語が null で、理由を返す。
+    /// 写せない（同じ名前のプロパティが無いか型が違う）ときは述語が null で、理由を返す
     /// </summary>
     internal static (LambdaExpression? Lambda, string? Problem) Retarget(
         LambdaExpression predicate,

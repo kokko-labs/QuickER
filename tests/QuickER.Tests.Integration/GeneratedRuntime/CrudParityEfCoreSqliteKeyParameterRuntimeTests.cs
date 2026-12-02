@@ -17,7 +17,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// EF Core 版リポジトリが、主キーで引く操作（<c>GetByIdAsync</c> / <c>DeleteAsync</c>）のキーを SQL のパラメータで送ることを検証する。
+/// EF Core 版リポジトリが、主キーで引く操作（<c>GetByIdAsync</c> / <c>DeleteAsync</c>）のキーを SQL のパラメータで送ることを検証する
 /// </summary>
 /// <remarks>
 /// キーを式木の定数として渡すと、EF Core はそれを SQL へリテラルで書き込み、キーの値ごとにクエリのコンパイルと

@@ -19,7 +19,7 @@ namespace QuickER.Tests.AI.Chat;
 /// <see cref="AiChatDialog"/> の接続方式タブ（BackendTabs）が、実 XAML の
 /// <c>Style.Triggers</c>（<see cref="AiChatDialogViewModel.IsTurnInProgress"/> への DataTrigger）で
 /// ターン実行中に無効化されること、選択が VM の接続方式と束縛で往復すること（初期タブの復元・
-/// 会話を消す確認のキャンセルでの巻き戻し）を検証するテストクラス（C2）。
+/// 会話を消す確認のキャンセルでの巻き戻し）を検証するテストクラス（C2）
 /// </summary>
 /// <remarks>
 /// VM の操作の列の表（<see cref="ChatDialogTests"/>）では XAML の束縛配線切れを検出できないため、
@@ -129,7 +129,7 @@ public class AiChatDialogBackendTabsTests
     }
 
     /// <summary>
-    /// 前回使った接続方式（保存した設定）が、表示時にタブの選択と VM の接続方式の両方へ反映されることを検証する。
+    /// 前回使った接続方式（保存した設定）が、表示時にタブの選択と VM の接続方式の両方へ反映されることを検証する
     /// </summary>
     [Fact(DisplayName = "表示時に前回の接続方式のタブが選ばれ VM もその方式になる")]
     public void InitialBackend_IsShownOnLoad()
@@ -159,7 +159,7 @@ public class AiChatDialogBackendTabsTests
 
     /// <summary>
     /// タブを選ぶと、選択変更の処理が終わった後で（ディスパッチャの次の周回で）VM の接続方式が確定することを検証する
-    /// （確認モーダルをタブの選択変更処理の内側で開かないための後置の配線を固定する）。
+    /// （確認モーダルをタブの選択変更処理の内側で開かないための後置の配線を固定する）
     /// </summary>
     [Fact(DisplayName = "タブの選択は選択変更の処理の後で VM の接続方式へ確定する")]
     public void SelectingTab_CommitsAfterSelectionChange()
@@ -193,7 +193,7 @@ public class AiChatDialogBackendTabsTests
 
     /// <summary>
     /// 会話があるときにタブを選び、会話を消す確認をキャンセルすると、タブの表示（選択位置・選択状態・中身）が
-    /// 元の接続方式へ戻り、会話も残ることを検証する。
+    /// 元の接続方式へ戻り、会話も残ることを検証する
     /// </summary>
     [Fact(DisplayName = "会話を消す確認のキャンセルでタブの表示が元の接続方式へ戻る")]
     public void ConfirmCancelled_RevertsTab()
@@ -274,7 +274,7 @@ public class AiChatDialogBackendTabsTests
 
     /// <summary>
     /// ターン実行中は接続方式タブの全 TabItem と API キー接続の設定パネルが IsEnabled=false になり、
-    /// ターン終了後は再び IsEnabled=true へ戻ることを検証する（見た目の面＝IsEnabled のみを検証する）。
+    /// ターン終了後は再び IsEnabled=true へ戻ることを検証する（見た目の面＝IsEnabled のみを検証する）
     /// </summary>
     /// <remarks>
     /// 設定パネルのプロバイダー・モデル・エンドポイント・API キーは実行中ターンの次の往復から即座に効き、

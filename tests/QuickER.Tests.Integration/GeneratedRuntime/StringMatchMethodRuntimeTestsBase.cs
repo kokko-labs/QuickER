@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 値オブジェクトの文字列一致（Contains / StartsWith / EndsWith）を、コンパイラが組む形でない式木でも
-/// 4 つの実装先が同じに扱うことを確かめる共通基底。
+/// 4 つの実装先が同じに扱うことを確かめる共通基底
 /// </summary>
 /// <remarks>
 /// <para>
@@ -42,7 +42,7 @@ public abstract class StringMatchMethodRuntimeTestsBase<TCustomer>
     );
 
     /// <summary>
-    /// <c>c =&gt; c.Name.{method}(argument)</c> を、具象の値オブジェクト型から引いた MethodInfo で組む。
+    /// <c>c =&gt; c.Name.{method}(argument)</c> を、具象の値オブジェクト型から引いた MethodInfo で組む
     /// </summary>
     /// <remarks>
     /// 引数は、コンパイラがラムダの外の変数を渡すときと同じく、オブジェクトのメンバーの参照で渡す（SQL ではパラメータになる）。

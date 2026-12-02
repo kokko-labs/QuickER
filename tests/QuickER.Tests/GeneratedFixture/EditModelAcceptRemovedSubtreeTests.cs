@@ -8,7 +8,7 @@ namespace QuickER.Tests.GeneratedQueryFixture;
 /// <summary>
 /// 保存確定（AcceptChanges / AcceptRemoved）で解放された削除行の「部分木ごと Added」を、
 /// 3 段（customers → orders → order_lines）のコミット済みフィクスチャ
-/// （<c>QueryFixture.g.cs</c>）の実型で検証する（DB 不要・CI 常時実行）。
+/// （<c>QueryFixture.g.cs</c>）の実型で検証する（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// 固定する規則: 退避要素の受理は行本体だけでなくカスケード子孫も Added にし、子コレクションの削除追跡も
@@ -18,7 +18,7 @@ namespace QuickER.Tests.GeneratedQueryFixture;
 /// </remarks>
 public sealed class EditModelAcceptRemovedSubtreeTests
 {
-    /// <summary>注文 1 件（明細 1 件つき）を持つ Unchanged な CustomerEntity を作る。</summary>
+    /// <summary>注文 1 件（明細 1 件つき）を持つ Unchanged な CustomerEntity を作る</summary>
     private static CustomerEntity BuildCustomerEntity()
     {
         var customer = new CustomerEntity

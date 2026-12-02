@@ -1,7 +1,7 @@
 namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
-/// QuickER のランタイム（スキーマ非依存の固定コード）を、NuGet パッケージ用の C# ソースとしてレンダリングする。
+/// QuickER のランタイム（スキーマ非依存の固定コード）を、NuGet パッケージ用の C# ソースとしてレンダリングする
 /// </summary>
 /// <remarks>
 /// <para>
@@ -37,7 +37,7 @@ public sealed class RuntimePackageSourceRenderer
     private const string PublicVisibility = "public";
 
     /// <summary>
-    /// コアパッケージ（<see cref="RuntimePackages.Core"/>）のソースをレンダリングする。
+    /// コアパッケージ（<see cref="RuntimePackages.Core"/>）のソースをレンダリングする
     /// </summary>
     /// <remarks>
     /// 共通基盤（全機能 ON）＋方言中立の Repository 共通契約を、名前空間 <c>QuickER.Runtime</c> で 1 ファイルへ出力する。
@@ -79,18 +79,18 @@ public sealed class RuntimePackageSourceRenderer
     }
 
     /// <summary>
-    /// QuickER の SQL Server エンジンパッケージ（<see cref="RuntimePackages.SqlServer"/>）のソースをレンダリングする。
+    /// QuickER の SQL Server エンジンパッケージ（<see cref="RuntimePackages.SqlServer"/>）のソースをレンダリングする
     /// </summary>
     public string RenderSqlServer() => RenderDialectEngine("sqlserver", RuntimePackages.SqlServer);
 
     /// <summary>
-    /// QuickER の SQLite エンジンパッケージ（<see cref="RuntimePackages.Sqlite"/>）のソースをレンダリングする。
+    /// QuickER の SQLite エンジンパッケージ（<see cref="RuntimePackages.Sqlite"/>）のソースをレンダリングする
     /// </summary>
     public string RenderSqlite() => RenderDialectEngine("sqlite", RuntimePackages.Sqlite);
 
     /// <summary>
     /// 方言エンジンの固定コード（方言 Repository 基底・式木翻訳・実行器・接続ファクトリ・方言別メタデータ）を、
-    /// 指定方言・指定名前空間で 1 ファイルへ出力する。コアの共通契約は <c>using QuickER.Runtime;</c> で参照する。
+    /// 指定方言・指定名前空間で 1 ファイルへ出力する。コアの共通契約は <c>using QuickER.Runtime;</c> で参照する
     /// </summary>
     private string RenderDialectEngine(string dialect, string packageNamespace)
     {
@@ -125,7 +125,7 @@ public sealed class RuntimePackageSourceRenderer
     }
 
     /// <summary>
-    /// EF Core 共通部品パッケージ（<see cref="RuntimePackages.EntityFrameworkCore"/>）のソースをレンダリングする。
+    /// EF Core 共通部品パッケージ（<see cref="RuntimePackages.EntityFrameworkCore"/>）のソースをレンダリングする
     /// </summary>
     /// <remarks>
     /// EF Core 版 Repository 基底・VO 翻訳プラグイン・SaveConflict 変換・DbContext 基盤と、EF Core が使うメタデータ
@@ -184,7 +184,7 @@ public sealed class RuntimePackageSourceRenderer
     }
 
     /// <summary>
-    /// インメモリ基盤パッケージ（<see cref="RuntimePackages.InMemory"/>）のソースをレンダリングする。
+    /// インメモリ基盤パッケージ（<see cref="RuntimePackages.InMemory"/>）のソースをレンダリングする
     /// </summary>
     /// <remarks>
     /// インメモリエンジンの固定コード（InMemoryDataStore・InMemoryRepositoryCore 基底・保存ステージング・読み書きスコープ・
@@ -227,7 +227,7 @@ public sealed class RuntimePackageSourceRenderer
     }
 
     /// <summary>
-    /// リモートサーバー基盤パッケージ（<see cref="RuntimePackages.AspNetCore"/>）のソースをレンダリングする。
+    /// リモートサーバー基盤パッケージ（<see cref="RuntimePackages.AspNetCore"/>）のソースをレンダリングする
     /// </summary>
     /// <remarks>
     /// サーバー実装の固定コード（<c>RemoteServerEngine</c>＝リクエスト読み取り・例外分類・応答書き込み・汎用 CRUD
@@ -270,7 +270,7 @@ public sealed class RuntimePackageSourceRenderer
     }
 
     /// <summary>
-    /// 双方向同期エンジンパッケージ（<see cref="RuntimePackages.Sync"/>）のソースをレンダリングする。
+    /// 双方向同期エンジンパッケージ（<see cref="RuntimePackages.Sync"/>）のソースをレンダリングする
     /// </summary>
     /// <remarks>
     /// 同期の固定エンジン（<c>SyncEngine</c>・<c>SyncTable</c>・<c>SyncLocalTracking</c>・
@@ -347,7 +347,7 @@ public sealed class RuntimePackageSourceRenderer
         };
 
     /// <summary>
-    /// 通常生成と同じ using 解決器（<see cref="GeneratedFileUsings"/>）で、パッケージソースの using を得る。
+    /// 通常生成と同じ using 解決器（<see cref="GeneratedFileUsings"/>）で、パッケージソースの using を得る
     /// </summary>
     /// <remarks>using の正本を 1 箇所に保つため、バケット・方言・契約有無をスペックへ写して解決させる。</remarks>
     private static IReadOnlyList<string> ResolveUsings(
@@ -447,7 +447,7 @@ public sealed class RuntimePackageSourceRenderer
         };
 
     /// <summary>
-    /// レンダリング結果の先頭へ「パッケージソース・手編集禁止」の由来コメント（英語＝生成物の中立言語）を添える。
+    /// レンダリング結果の先頭へ「パッケージソース・手編集禁止」の由来コメント（英語＝生成物の中立言語）を添える
     /// </summary>
     /// <remarks>
     /// 先頭行はレンダラーが出力する <c>// &lt;auto-generated /&gt;</c>。その直後に本ファイルの由来（Scriban 正本）を明記する。

@@ -12,7 +12,7 @@ namespace QuickER.Tests.Docs;
 
 /// <summary>
 /// ライセンス文書の列挙（<c>LICENSING.md</c> の MIT 行・<c>LICENSE-NC.md</c> のスコープ）が、
-/// 公開パッケージのライセンスメタデータと一致することを検証する。
+/// 公開パッケージのライセンスメタデータと一致することを検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -67,7 +67,7 @@ public sealed class LicenseDocumentParityTests
 
     /// <summary>
     /// 表の行に並ぶパッケージ名を展開する。2 つ目以降は先頭を省いた短縮形
-    /// （<c>`QuickER.Runtime` / `.SqlServer`</c>）で書かれているため、先頭の名前を補う。
+    /// （<c>`QuickER.Runtime` / `.SqlServer`</c>）で書かれているため、先頭の名前を補う
     /// </summary>
     internal static IReadOnlyList<string> ExpandPackageNames(string row)
     {

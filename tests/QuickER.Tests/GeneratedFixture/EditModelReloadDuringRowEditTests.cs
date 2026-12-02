@@ -5,7 +5,7 @@ using Xunit;
 namespace QuickER.Tests.GeneratedInMemoryFixture;
 
 /// <summary>
-/// 行編集中（BeginEdit 済み）に Mapper のロードが走ったときの意味論を検証する（DB 不要・CI 常時実行）。
+/// 行編集中（BeginEdit 済み）に Mapper のロードが走ったときの意味論を検証する（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// 固定する規則: ロードは進行中の行編集を「破棄」する（スナップショットへの復元はしない）。

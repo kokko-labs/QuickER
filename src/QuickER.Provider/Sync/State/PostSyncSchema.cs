@@ -180,7 +180,7 @@ internal sealed class PostSyncSchema
 
     /// <summary>
     /// 同期後の表の主キー（実効順）。主キーの変更を選んだ表はその新しい主キー、追加を選んだ表は図の主キー、
-    /// それ以外は live の主キー。どこにも無い表は <c>null</c>。
+    /// それ以外は live の主キー。どこにも無い表は <c>null</c>
     /// </summary>
     /// <typeparam name="TKey">主キーの変更の列名の並びの型</typeparam>
     /// <param name="table">表名</param>
@@ -345,7 +345,7 @@ internal sealed class PostSyncSchema
     }
 
     /// <summary>
-    /// 同期後の列の NULL 許容を引く関数を作る（引数は列の表のエンティティ・正規化した表名・列名）。
+    /// 同期後の列の NULL 許容を引く関数を作る（引数は列の表のエンティティ・正規化した表名・列名）
     /// </summary>
     /// <remarks>
     /// 選んだ主キーの変更で主キーに入る列は NOT NULL、選んだ列の変更があればその値、live に在る列は live の値、
@@ -442,7 +442,7 @@ internal sealed class PostSyncSchema
     /// <summary>
     /// 「同期後に存在する一意制約」をテーブルごとに合成する
     /// （live の一意制約 − 選択済み <see cref="SchemaDiffKind.DropUniqueConstraint"/> ＋
-    /// 選択済み <see cref="SchemaDiffKind.AddUniqueConstraint"/>）。
+    /// 選択済み <see cref="SchemaDiffKind.AddUniqueConstraint"/>）
     /// </summary>
     /// <returns>テーブル名 → 列集合シグネチャ（<see cref="UniqueConstraintNaming.ColumnSetSignature"/>）の集合</returns>
     /// <remarks>
@@ -466,7 +466,7 @@ internal sealed class PostSyncSchema
 
     /// <summary>
     /// 「同期後に存在する一意制約」の構成列を、列の並びのままテーブルごとに合成する
-    /// （<see cref="BuildPostSyncUniqueConstraints"/> と同じ合成。外部キーの列ペアを一意制約の並びへそろえるのに使う）。
+    /// （<see cref="BuildPostSyncUniqueConstraints"/> と同じ合成。外部キーの列ペアを一意制約の並びへそろえるのに使う）
     /// </summary>
     /// <returns>テーブル名 → 一意制約の構成列（live の宣言順、続いて追加を選んだ表の一意制約、選択済みの追加の順）</returns>
     /// <remarks>

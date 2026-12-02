@@ -8,7 +8,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// <see cref="CodexAppServerClient"/> を偽の app-server（実プロセス）越しに動かし、起動の配線と
-/// JSON-RPC の応答規則を検証するテストクラス。
+/// JSON-RPC の応答規則を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 偽サーバーは <see cref="FakeCodexAppServerProcess"/>（テストの出力にある console exe）。待ちの上限は並列実行で
@@ -22,7 +22,7 @@ public class CodexAppServerClientProtocolTests
 
     /// <summary>
     /// サーバー発のリクエストには、購読側へ渡せないときも必ず 1 回エラー応答が返り、
-    /// 通知（id なし）には何も返らないことを検証する。
+    /// 通知（id なし）には何も返らないことを検証する
     /// </summary>
     /// <remarks>
     /// 応答が返らないと app-server は応答を永久に待つ。扱えないメソッド・購読者なし＝-32601、

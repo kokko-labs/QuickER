@@ -17,7 +17,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 生成ランタイムの <c>QueryValueEvaluator</c> が、述語の値側をコンパイルせずに解釈すること、および
-/// 解釈経路がコンパイル経路と観測上同一（例外の型まで）であることを検証する単体テスト。
+/// 解釈経路がコンパイル経路と観測上同一（例外の型まで）であることを検証する単体テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -39,7 +39,7 @@ namespace QuickER.Tests.GeneratedFixture;
 /// </remarks>
 public sealed class QueryValueEvaluatorTests
 {
-    /// <summary>列判定用のプローブ。プロパティ名がそのまま列名として使われる（[Column] 属性なし）。</summary>
+    /// <summary>列判定用のプローブ。プロパティ名がそのまま列名として使われる（[Column] 属性なし）</summary>
     private sealed class Probe
     {
         public int A { get; set; }
@@ -97,7 +97,7 @@ public sealed class QueryValueEvaluatorTests
 
     /// <summary>
     /// 値オブジェクト有効の図が毎回踏む形（値側の <c>XxxValue.Create(arg)</c>）が、コンパイルへ落ちずに
-    /// 解釈されることを検証する（F3 の主目的）。
+    /// 解釈されることを検証する（F3 の主目的）
     /// </summary>
     [Fact(DisplayName = "値側の値オブジェクト Create はフォールバックへ落ちない")]
     public void Evaluate_ValueObjectFactoryCall_DoesNotFallBack()
@@ -131,7 +131,7 @@ public sealed class QueryValueEvaluatorTests
 
     /// <summary>
     /// メソッドが投げた例外は型そのまま伝播しなければならない（リフレクション既定の
-    /// <c>TargetInvocationException</c> 包みになってはならない）。
+    /// <c>TargetInvocationException</c> 包みになってはならない）
     /// </summary>
     [Fact(DisplayName = "値側メソッドの例外は包まれずそのまま伝播する")]
     public void Evaluate_ThrowingMethod_PropagatesOriginalException()
@@ -147,7 +147,7 @@ public sealed class QueryValueEvaluatorTests
 
     /// <summary>
     /// 値オブジェクトの検証違反も同じ扱い（この経路が存在する理由そのもの）。解釈経路の例外型は
-    /// コンパイル経路の例外型と一致しなければならない。
+    /// コンパイル経路の例外型と一致しなければならない
     /// </summary>
     [Fact(DisplayName = "値オブジェクトの検証違反はコンパイル経路と同じ型で伝播する")]
     public void Evaluate_InvalidValueObject_ThrowsSameExceptionTypeAsCompiled()
@@ -175,7 +175,7 @@ public sealed class QueryValueEvaluatorTests
 
     /// <summary>
     /// null レシーバへのインスタンス呼び出しは、コンパイル経路と同じ <c>NullReferenceException</c> で
-    /// 失敗しなければならない（リフレクションの <c>TargetException</c> ではない）。
+    /// 失敗しなければならない（リフレクションの <c>TargetException</c> ではない）
     /// </summary>
     [Fact(DisplayName = "null レシーバのインスタンス呼び出しは NullReferenceException になる")]
     public void Evaluate_InstanceCallOnNullReceiver_ThrowsNullReference()
@@ -230,7 +230,7 @@ public sealed class QueryValueEvaluatorTests
 
     /// <summary>
     /// 数値変換はフォールバックへ落とす（値が変わるため素通しできない）。落としたうえで結果は
-    /// コンパイル経路と同じでなければならない。
+    /// コンパイル経路と同じでなければならない
     /// </summary>
     [Fact(DisplayName = "数値変換はフォールバックへ落ちて正しい値になる")]
     public void Evaluate_NumericConvert_FallsBackWithCorrectValue()

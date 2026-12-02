@@ -47,7 +47,7 @@ public sealed class DocumentFileChangedEventArgs : EventArgs
 }
 
 /// <summary>
-/// 単一ファイルの外部変更を監視し、デバウンス・内容比較・種別分類を経て通知するサービス。
+/// 単一ファイルの外部変更を監視し、デバウンス・内容比較・種別分類を経て通知するサービス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -136,7 +136,7 @@ public sealed class DocumentFileWatcher : IDisposable
 
     /// <summary>
     /// 「最終既知ハッシュ」を供給するデリゲート。内容変更の発火時にこの値と算出ハッシュが一致すれば
-    /// 自己書き込み・無内容変更として通知を抑止する（購読側の最新状態を都度読むため関数で受ける）。
+    /// 自己書き込み・無内容変更として通知を抑止する（購読側の最新状態を都度読むため関数で受ける）
     /// </summary>
     public Func<string?>? ExpectedHashProvider { get; set; }
 
@@ -402,7 +402,7 @@ public sealed class DocumentFileWatcher : IDisposable
 
     /// <summary>
     /// リネームイベント。監視対象名へ変わった（＝再作成相当）なら内容変更として扱い、
-    /// 監視対象名から外れた（＝別名へ移動）ならリネームとして即時通知する。
+    /// 監視対象名から外れた（＝別名へ移動）ならリネームとして即時通知する
     /// </summary>
     private void OnRenamed(object sender, RenamedEventArgs e)
     {
@@ -434,7 +434,7 @@ public sealed class DocumentFileWatcher : IDisposable
     }
 
     /// <summary>
-    /// 監視器自身のエラー（内部バッファ溢れ・監視対象ボリュームの一時的な喪失など）。監視を張り直す。
+    /// 監視器自身のエラー（内部バッファ溢れ・監視対象ボリュームの一時的な喪失など）。監視を張り直す
     /// </summary>
     /// <remarks>
     /// Error は「以後この監視器は通知を出さない」ことを意味するため、購読しないと外部変更検知が

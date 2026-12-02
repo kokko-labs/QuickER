@@ -12,7 +12,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// 生成 C# コード（.g.cs）の固定文（XML ドキュメントコメント・行コメント・例外メッセージなど）が
-/// 英語で統一されていること＝日本語（CJK 文字）が紛れ込んでいないことを守る回帰防止ガード。
+/// 英語で統一されていること＝日本語（CJK 文字）が紛れ込んでいないことを守る回帰防止ガード
 /// </summary>
 /// <remarks>
 /// <para>
@@ -32,14 +32,14 @@ public sealed class GeneratedOutputEnglishGuardTests
 {
     /// <summary>
     /// CJK 文字の検出パターン。タスク指定の範囲（U+3000-U+9FFF＝CJK 記号・ひらがな・カタカナ・CJK 統合漢字、
-    /// U+FF00-U+FFEF＝全角英数記号・半角カナ）を対象にする。
+    /// U+FF00-U+FFEF＝全角英数記号・半角カナ）を対象にする
     /// </summary>
     private static readonly Regex CjkPattern = TestSupport.CjkText.Pattern;
 
     /// <summary>
     /// ランタイムパッケージ用ソース（<see cref="RuntimePackageSourceRenderer"/> の 6 レンダリング＝
     /// Core / SqlServer / Sqlite / EfCore / InMemory / AspNetCore）の出力に CJK 文字が含まれないことを検証する。
-    /// これらは空図＋固定名前空間でレンダリングされるため、ユーザーデータ由来の日本語は元々混入し得ない。
+    /// これらは空図＋固定名前空間でレンダリングされるため、ユーザーデータ由来の日本語は元々混入し得ない
     /// </summary>
     [Fact(DisplayName = "ランタイムパッケージ用ソース 6 本に日本語（CJK）が含まれない")]
     public void RuntimePackageSources_ContainNoCjk()
@@ -61,7 +61,7 @@ public sealed class GeneratedOutputEnglishGuardTests
 
     /// <summary>
     /// 名前付きクエリを網羅するフィクスチャ図（SQLite 方言のQuickER 版 Repository＋EF Core・VO 有効）から、
-    /// ユーザーデータの日本語を空にして全機能を生成し、出力に CJK が含まれないことを検証する。
+    /// ユーザーデータの日本語を空にして全機能を生成し、出力に CJK が含まれないことを検証する
     /// </summary>
     [Fact(
         DisplayName = "名前付きクエリ網羅フィクスチャの生成出力に日本語（CJK）が含まれない（ユーザーデータ空化）"
@@ -79,7 +79,7 @@ public sealed class GeneratedOutputEnglishGuardTests
     /// <summary>
     /// 無制限バイナリ除外フィクスチャ図（SQLite 方言のQuickER 版 Repository＋EF Core＋インメモリ＋リモートサービス・
     /// 無制限バイナリ除外・名前付きクエリ入り）から、ユーザーデータの日本語を空にして全機能を生成し、
-    /// 出力（本体＋RemoteServer の 2 ファイル）に CJK が含まれないことを検証する。
+    /// 出力（本体＋RemoteServer の 2 ファイル）に CJK が含まれないことを検証する
     /// </summary>
     [Fact(
         DisplayName = "無制限バイナリ除外フィクスチャの生成出力（本体＋サーバー）に日本語（CJK）が含まれない（ユーザーデータ空化）"
@@ -100,7 +100,7 @@ public sealed class GeneratedOutputEnglishGuardTests
 
     /// <summary>
     /// 図中のユーザー入力（自由テキスト）をすべて空にする。生成される固定文だけが CJK 検査の対象になるようにするため。
-    /// テーブル名・列名・メソッド名・型トークン・制約名などの構造・識別子はフィクスチャ側で英語のため触らない。
+    /// テーブル名・列名・メソッド名・型トークン・制約名などの構造・識別子はフィクスチャ側で英語のため触らない
     /// </summary>
     private static void BlankUserSuppliedText(ErDiagram diagram)
     {
@@ -123,7 +123,7 @@ public sealed class GeneratedOutputEnglishGuardTests
 
     /// <summary>
     /// 実生成経路（<c>DiagramCodeGenerator</c> / <see cref="FixtureDriftHarness"/>）と同じ流儀で、
-    /// 型解決・DB 定義メタトークン付加・名前付きクエリの型トークン解決を行ってからコードを生成する。
+    /// 型解決・DB 定義メタトークン付加・名前付きクエリの型トークン解決を行ってからコードを生成する
     /// </summary>
     private static IReadOnlyList<GeneratedFile> Generate(
         ErDiagram diagram,
@@ -159,7 +159,7 @@ public sealed class GeneratedOutputEnglishGuardTests
     /// <summary>
     /// 与えられた各ファイルの内容に CJK 文字が含まれないことを検証する。
     /// 検出時は「どのファイルの何行目・該当行の内容」を列挙し、原因（テンプレートまたは C# 側の埋め込み文字列への
-    /// 日本語混入）へ誘導するメッセージで失敗させる。
+    /// 日本語混入）へ誘導するメッセージで失敗させる
     /// </summary>
     private static void AssertNoCjk(IEnumerable<(string FileName, string Content)> files)
     {

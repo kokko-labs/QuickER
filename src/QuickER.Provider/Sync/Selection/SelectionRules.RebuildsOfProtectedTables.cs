@@ -62,7 +62,7 @@ internal static partial class SelectionRules
 
     /// <summary>
     /// テーブル再構築の方言で、守る表（取込が捨てた物がある表・DB の外の物で作り直せない表）を作り直す選んだ項目を計画から外し、
-    /// <paramref name="kind"/> の警告で表ごとに名指しする。
+    /// <paramref name="kind"/> の警告で表ごとに名指しする
     /// </summary>
     /// <param name="selected">依存の除外を済ませた選んだ項目</param>
     /// <param name="protectedTables">

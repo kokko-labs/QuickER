@@ -7,7 +7,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 端末が品目の主キーを生の SQL で付け替える（<see cref="RekeyItemOp"/>）シナリオ。付け替え先 3 通り（新しいキー・端末が消した
 /// サーバーが知るキー・仮のキー経由の入れ替え）× 動かす行の blob の状態 3 通り（端末が持っている・写し待ちの新しい行・写し待ちの
-/// 書き直された行）×（ポリシー 3 通り〔Collect・LocalWins・ServerWins〕＋付け替えの後の失敗 2 通り〔写し・送信〕）。転送はすべて。
+/// 書き直された行）×（ポリシー 3 通り〔Collect・LocalWins・ServerWins〕＋付け替えの後の失敗 2 通り〔写し・送信〕）。転送はすべて
 /// </summary>
 /// <remarks>
 /// <para>

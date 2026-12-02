@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 重複事前チェックのランタイムスイートを<b>実 HTTP 越し</b>（Kestrel を 127.0.0.1 の空きポートで起動）で流す派生。
-/// 実 SQLite（一時ファイル DB）＋生成サーバー／クライアントの 3 階層構成で、Docker 不要＝CI 常時実行。
+/// 実 SQLite（一時ファイル DB）＋生成サーバー／クライアントの 3 階層構成で、Docker 不要＝CI 常時実行
 /// </summary>
 /// <remarks>
 /// <para>

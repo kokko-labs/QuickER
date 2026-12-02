@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.Tests.GeneratedSqliteFixture;
 
 /// <summary>
-/// SQLite 方言のQuickER 版 Repository を含む「第3の固定フィクスチャ」を生成する単一ソース。
+/// SQLite 方言のQuickER 版 Repository を含む「第3の固定フィクスチャ」を生成する単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -31,7 +31,7 @@ public static class SqlitePortableFixtureDefinition
 
     /// <summary>
     /// フィクスチャ生成に用いる決定的なオプション。
-    /// SQLite 方言のQuickER 版 Repository と EF Core を両方生成する（パリティ検証用の構成）。
+    /// SQLite 方言のQuickER 版 Repository と EF Core を両方生成する（パリティ検証用の構成）
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()
@@ -59,7 +59,7 @@ public static class SqlitePortableFixtureDefinition
     /// フィクスチャの ER 図を返す。図の中身は方言可搬フィクスチャと同一（SQL Server 型表記基準）で、
     /// SQLite の型カタログはこの表記を verbatim に受け付ける。これに SQL Server 全カバレッジ
     /// フィクスチャ（GeneratedFixture）と同内容の名前付きクエリ 3 種を追加し、DSL→SQL 翻訳
-    /// （CONTAINS→LIKE エスケープ・IS NULL・decimal 比較）を SQLite 方言でも対称に検証できるようにする。
+    /// （CONTAINS→LIKE エスケープ・IS NULL・decimal 比較）を SQLite 方言でも対称に検証できるようにする
     /// </summary>
     /// <remarks>
     /// クエリは本ラッパー内で追加する（共有定義 <see cref="Tests.GeneratedPortableFixture.PortableFixtureDefinition"/>

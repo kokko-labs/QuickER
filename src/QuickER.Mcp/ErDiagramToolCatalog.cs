@@ -5,7 +5,7 @@ namespace QuickER.Mcp;
 /// <summary>
 /// ER 図操作ツールの定義（スキーマ）の正本。エンティティ・カラム・リレーションの追加／削除／変更・
 /// 主キーの定義・一意制約の定義／削除・図の要約取得（12 ツール）に加え、名前付きクエリの定義／一覧／削除（set_query /
-/// list_queries / remove_query）を含む 15 ツールを、外部 AI エージェント向けの中立言語（英語）で記述する。
+/// list_queries / remove_query）を含む 15 ツールを、外部 AI エージェント向けの中立言語（英語）で記述する
 /// </summary>
 /// <remarks>
 /// 実行（VM 操作）は app 側が担う。各 LLM SDK 形式（OpenAI / Anthropic）への変換は
@@ -16,7 +16,7 @@ public static class ErDiagramToolCatalog
     /// <summary>
     /// stdio MCP サーバが初期化時にクライアントへ返す使用指針（MCP の instructions フィールド・英語）。
     /// 外部エージェントが「特に指示がない限りの既定ルール」（命名規則・単一 PK・FK 手順など）を知る正式経路。
-    /// あくまで誘導であり強制はしない（ルール外の図もツール上は表現できる＝ユーザー指示への柔軟性を残す）。
+    /// あくまで誘導であり強制はしない（ルール外の図もツール上は表現できる＝ユーザー指示への柔軟性を残す）
     /// </summary>
     public const string ServerInstructions =
         "QuickER ER-diagram MCP server. The tools edit a diagram JSON file (DiagramDocument format) and generate SQL DDL / C# code from it.\n"

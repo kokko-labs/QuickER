@@ -20,7 +20,7 @@ namespace QuickER.Tests.Gui.ViewModels;
 
 /// <summary>
 /// ターゲット DBMS 切替（型のピボット変換・単一 Undo・適用前の続行確認・同一方言 no-op・
-/// 未知方言フォールバック）を検証するテストクラス。
+/// 未知方言フォールバック）を検証するテストクラス
 /// </summary>
 public class MainViewModelTargetDbmsTests
 {

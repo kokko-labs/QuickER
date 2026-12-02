@@ -9,7 +9,7 @@ namespace QuickER.Tests.Gui.Services;
 
 /// <summary>
 /// <see cref="AutoLayoutService.LayoutAppend"/>（部分欠落レイアウトの追記配置）を検証するテストクラス。
-/// 固定の表へ近い列へ寄せる配置を検証する（不動・重ならない・決定的・配置品質は AutoLayoutScenarioRows.Append の行）。
+/// 固定の表へ近い列へ寄せる配置を検証する（不動・重ならない・決定的・配置品質は AutoLayoutScenarioRows.Append の行）
 /// </summary>
 public class AutoLayoutAppendTests
 {

@@ -6,7 +6,7 @@ namespace QuickER.Tests.GeneratedFixture;
 /// <summary>
 /// ランタイム NuGet パッケージのチェックイン済みソース（<c>src/QuickER.Runtime*/*.g.cs</c>）が、
 /// 現在のテンプレート・<see cref="RuntimePackageSourceRenderer"/> の出力と文字列完全一致することを検証する
-/// ドリフト検知テスト。
+/// ドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// <para>

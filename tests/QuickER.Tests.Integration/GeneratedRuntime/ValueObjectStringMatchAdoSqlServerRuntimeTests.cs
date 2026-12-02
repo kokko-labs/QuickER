@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 値オブジェクトの文字列一致のシナリオを、QuickER 版 Repository（SQL Server 方言）で実 SQL Server へ流す派生
-/// （Testcontainers・Docker 依存）。図はクエリフィクスチャと同じ。
+/// （Testcontainers・Docker 依存）。図はクエリフィクスチャと同じ
 /// </summary>
 [Collection(SqlServerContainerCollection.Name)]
 [Trait("RequiresDocker", "true")]

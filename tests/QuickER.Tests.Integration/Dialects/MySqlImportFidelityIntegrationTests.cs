@@ -10,7 +10,7 @@ using QuickER.Tests.Integration;
 
 namespace QuickER.Tests.Integration.Dialects;
 
-/// <summary>MySQL の取込忠実性（取込範囲・警告）の統合テスト。</summary>
+/// <summary>MySQL の取込忠実性（取込範囲・警告）の統合テスト</summary>
 [Trait("Category", "Integration")]
 [Collection(MySqlContainerCollection.Name)]
 [Trait("RequiresDocker", "true")]
@@ -260,7 +260,7 @@ public sealed class MySqlImportFidelityIntegrationTests(MySqlContainerFixture fi
     }
 
     /// <summary>
-    /// 大文字小文字だけが違う同名テーブルを、列を混ぜずに片方だけ取り込み、警告として報告することを検証する。
+    /// 大文字小文字だけが違う同名テーブルを、列を混ぜずに片方だけ取り込み、警告として報告することを検証する
     /// </summary>
     /// <remarks>
     /// MySQL も <c>lower_case_table_names = 0</c>（Linux の既定・このコンテナも 0）では
@@ -315,7 +315,7 @@ public sealed class MySqlImportFidelityIntegrationTests(MySqlContainerFixture fi
     }
 
     /// <summary>
-    /// 取り込まなかった表（大文字小文字の衝突で捨てた表）の、範囲外を参照する外部キーは報告しないことを検証する。
+    /// 取り込まなかった表（大文字小文字の衝突で捨てた表）の、範囲外を参照する外部キーは報告しないことを検証する
     /// </summary>
     [Fact(DisplayName = "[Integration] A: 捨てた表の範囲外の外部キーは警告しない")]
     public async Task Import_OutOfScopeForeignKeyOfDiscardedTable_IsNotReported()
@@ -380,7 +380,7 @@ public sealed class MySqlImportFidelityIntegrationTests(MySqlContainerFixture fi
 
     /// <summary>
     /// 生成列（<c>GENERATED ALWAYS AS</c>）が <see cref="QuickER.Model.Column.IsComputed"/> つきで取り込まれ、
-    /// 式が落ちることが警告として報告されることを検証する。
+    /// 式が落ちることが警告として報告されることを検証する
     /// </summary>
     /// <remarks>
     /// 判定は <c>GENERATION_EXPRESSION</c> が空でないこと。<c>EXTRA</c> の語彙判定にすると、部分一致は
@@ -436,7 +436,7 @@ public sealed class MySqlImportFidelityIntegrationTests(MySqlContainerFixture fi
     }
 
     /// <summary>
-    /// 式の既定値（<c>DEFAULT CURRENT_TIMESTAMP</c>）を持つ普通の列が計算列扱いされないことを検証する。
+    /// 式の既定値（<c>DEFAULT CURRENT_TIMESTAMP</c>）を持つ普通の列が計算列扱いされないことを検証する
     /// </summary>
     /// <remarks>
     /// MySQL 8 はこの形の列へ <c>EXTRA = 'DEFAULT_GENERATED'</c> を出す。判定を部分一致にすると
@@ -470,7 +470,7 @@ public sealed class MySqlImportFidelityIntegrationTests(MySqlContainerFixture fi
 
     /// <summary>
     /// パーティション親テーブルは通常テーブルとして取り込まれ、パーティション定義の喪失が
-    /// 警告として報告されることを検証する（PostgreSQL の <c>PartitionDefinitionLost</c> と同一種別）。
+    /// 警告として報告されることを検証する（PostgreSQL の <c>PartitionDefinitionLost</c> と同一種別）
     /// </summary>
     /// <remarks>
     /// 判定は <c>information_schema.PARTITIONS</c> の <c>PARTITION_NAME IS NOT NULL</c>

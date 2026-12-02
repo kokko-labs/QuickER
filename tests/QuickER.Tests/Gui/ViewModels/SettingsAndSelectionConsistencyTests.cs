@@ -13,7 +13,7 @@ namespace QuickER.Tests.Gui.ViewModels;
 
 /// <summary>
 /// 設定メニューの小さな ViewModel の保存先・言語の選び直しと、Ctrl+クリックとリレーションの作成モードの関係を
-/// 固定するテストクラス。
+/// 固定するテストクラス
 /// </summary>
 /// <remarks>既知の失敗は台帳（<see cref="Known"/>）に載せる。突き合わせの規則は <see cref="KnownCaseLedger"/>。</remarks>
 public class SettingsAndSelectionConsistencyTests : IDisposable

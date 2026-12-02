@@ -4,7 +4,7 @@ using QuickER.Gui.Abstractions;
 namespace QuickER.Tests.Gui.Common;
 
 /// <summary>
-/// ダイアログ本文へ載せる項目一覧の整形（<see cref="DialogItemList"/>）を検証するテストクラス。
+/// ダイアログ本文へ載せる項目一覧の整形（<see cref="DialogItemList"/>）を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 件数が多いとダイアログが縦に伸び、標準の MessageBox はスクロールしないためボタンが画面外へ出る。

@@ -11,7 +11,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 本物の計算列（<c>AS (式)</c>）を持つ実 SQL Server へ、生成 Repository が書き込めることを検証する。
+/// 本物の計算列（<c>AS (式)</c>）を持つ実 SQL Server へ、生成 Repository が書き込めることを検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -43,7 +43,7 @@ public sealed class ComputedColumnAdoSqlServerRuntimeTests(SqlServerContainerFix
         """;
 
     /// <summary>
-    /// システムバージョン管理テーブル（テンポラルテーブル）の本表を作る DDL。
+    /// システムバージョン管理テーブル（テンポラルテーブル）の本表を作る DDL
     /// </summary>
     /// <remarks>
     /// 期間列は <c>GENERATED ALWAYS AS ROW START / END</c>＝<b>NOT NULL の計算列</b>で、DB が値を採番する。
@@ -54,7 +54,7 @@ public sealed class ComputedColumnAdoSqlServerRuntimeTests(SqlServerContainerFix
     /// </remarks>
     /// <param name="hidden">
     /// true なら期間列へ <c>HIDDEN</c> を付ける。<c>SELECT *</c> の結果から消えるが、生成コードは列を
-    /// 明示列挙するので同じように読める——その非対称を実 DB で固定するためのアーム。
+    /// 明示列挙するので同じように読める——その非対称を実 DB で固定するためのアーム
     /// </param>
     private static string TemporalDdl(bool hidden) =>
         $"""
@@ -73,7 +73,7 @@ public sealed class ComputedColumnAdoSqlServerRuntimeTests(SqlServerContainerFix
             """;
 
     /// <summary>
-    /// テンポラルテーブルの後始末（システムバージョン管理を切ってから本表・履歴表を落とす）。
+    /// テンポラルテーブルの後始末（システムバージョン管理を切ってから本表・履歴表を落とす）
     /// </summary>
     /// <remarks>
     /// <see cref="SqlServerContainerFixture.ResetSchemaAsync"/> の一括 DROP はシステムバージョン管理の
@@ -195,7 +195,7 @@ public sealed class ComputedColumnAdoSqlServerRuntimeTests(SqlServerContainerFix
 
     /// <summary>
     /// 本物のテンポラルテーブル（NOT NULL の期間列）へ、生成 Repository が INSERT / UPDATE でき、
-    /// DB が採番した期間の値を読み戻せることを検証する。
+    /// DB が採番した期間の値を読み戻せることを検証する
     /// </summary>
     /// <remarks>
     /// 期間列を普通の列として扱うと、INSERT が値を送って

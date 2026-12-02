@@ -16,7 +16,7 @@ using QuickER.ViewModels;
 namespace QuickER.Tests.Gui.UndoRedo;
 
 /// <summary>
-/// <see cref="IUndoableCommand"/> の全実装へ「往復不変式」を 1 本の性質テストとして掛けるテストクラス。
+/// <see cref="IUndoableCommand"/> の全実装へ「往復不変式」を 1 本の性質テストとして掛けるテストクラス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -103,7 +103,7 @@ public class UndoCommandRoundTripTests
     }
 
     /// <summary>
-    /// 具象 <see cref="IUndoableCommand"/> 実装がすべてシナリオ登録されていることを検証する（網の目そのもの）。
+    /// 具象 <see cref="IUndoableCommand"/> 実装がすべてシナリオ登録されていることを検証する（網の目そのもの）
     /// </summary>
     [Fact(DisplayName = "IUndoableCommand の具象実装がすべて往復シナリオへ登録されている")]
     public void EveryCommand_ShouldHaveRoundTripScenario()
@@ -132,7 +132,7 @@ public class UndoCommandRoundTripTests
     }
 
     /// <summary>
-    /// 各コマンドについて Execute → Undo → Redo → Undo → Redo の 2 往復で状態が劣化しないことを検証する。
+    /// 各コマンドについて Execute → Undo → Redo → Undo → Redo の 2 往復で状態が劣化しないことを検証する
     /// </summary>
     [Theory(DisplayName = "Undo コマンドは Execute / Undo / Redo の 2 往復で状態が往復する")]
     [MemberData(nameof(CommandTypeNames))]

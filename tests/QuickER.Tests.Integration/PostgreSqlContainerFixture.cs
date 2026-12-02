@@ -8,7 +8,7 @@ using Testcontainers.PostgreSql;
 namespace QuickER.Tests.Integration;
 
 /// <summary>
-/// PostgreSQL の Testcontainers コンテナをコレクション内で 1 回だけ起動し共有するフィクスチャ。
+/// PostgreSQL の Testcontainers コンテナをコレクション内で 1 回だけ起動し共有するフィクスチャ
 /// </summary>
 /// <remarks>
 /// <para>

@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace QuickER.Provider;
 
 /// <summary>
-/// 正規型 <see cref="CanonicalType"/> と、DB 定義メタ属性へ刻む中立トークン文字列を相互変換する。
+/// 正規型 <see cref="CanonicalType"/> と、DB 定義メタ属性へ刻む中立トークン文字列を相互変換する
 /// </summary>
 /// <remarks>
 /// <para>

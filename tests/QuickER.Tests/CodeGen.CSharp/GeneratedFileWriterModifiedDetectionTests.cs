@@ -8,7 +8,7 @@ using QuickER.Provider.SqlServer;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// 上書き前の手編集検出（<see cref="GeneratedFileWriter.FindModifiedFiles"/>）を検証するテストクラス。
+/// 上書き前の手編集検出（<see cref="GeneratedFileWriter.FindModifiedFiles"/>）を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 実経路で生成・書き出ししたファイルをディスク上で書き換え、列挙される／されないの境界を固定する。

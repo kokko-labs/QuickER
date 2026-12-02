@@ -7,7 +7,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// EditModel の保存と <c>AcceptSaved</c> の共通シナリオを、リモート（in-process の Kestrel・クライアントは生成された
-/// HTTP リモート実装だけ）で流す派生の共通部。Save フック（<see cref="EditModelSaveRuntimeTestsBase.Hooks"/>）はサーバー側に登録する。
+/// HTTP リモート実装だけ）で流す派生の共通部。Save フック（<see cref="EditModelSaveRuntimeTestsBase.Hooks"/>）はサーバー側に登録する
 /// </summary>
 /// <remarks>
 /// 派生は、サーバーの DI（どの実装先のリポジトリを置くか）と、保存先を空にする処理だけを差し込む。

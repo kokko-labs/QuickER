@@ -7,7 +7,7 @@ namespace QuickER.Tests.Gui.ViewModels;
 
 /// <summary>
 /// ツールバーの折返し単位（<see cref="MainViewModel.FeatureToolbarItemGroups"/>）が、
-/// いつ組み立てられるかを固定するテストクラス。
+/// いつ組み立てられるかを固定するテストクラス
 /// </summary>
 /// <remarks>
 /// グループ分割は <see cref="MainViewModel.FeatureToolbarItems"/> を設定したときに 1 回だけ走り、

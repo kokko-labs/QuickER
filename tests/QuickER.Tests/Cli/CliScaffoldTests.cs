@@ -14,7 +14,7 @@ using Xunit;
 namespace QuickER.Tests.Cli;
 
 /// <summary>
-/// CLI の <c>scaffold</c>（DB 直結 → コード生成）の取込と検証順序、および設定の出力先の導出を検証する。
+/// CLI の <c>scaffold</c>（DB 直結 → コード生成）の取込と検証順序、および設定の出力先の導出を検証する
 /// </summary>
 /// <remarks>
 /// 取込そのものは偽のスキーマインポータで置き換え、実 DB に依らずに

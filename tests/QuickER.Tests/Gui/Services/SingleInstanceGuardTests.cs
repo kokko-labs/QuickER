@@ -7,7 +7,7 @@ using QuickER.Tests.TestDoubles;
 namespace QuickER.Tests.Gui.Services;
 
 /// <summary>
-/// 単一インスタンス制御（<see cref="SingleInstanceGuard"/>）と、再起動の直前に座を手放すことを検証するテストクラス。
+/// 単一インスタンス制御（<see cref="SingleInstanceGuard"/>）と、再起動の直前に座を手放すことを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 本物のアプリの名前を使うと、開発機で動いている QuickER と干渉するため、ケースごとに一意の名前を使う。

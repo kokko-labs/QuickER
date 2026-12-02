@@ -11,7 +11,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// C# コード生成（<see cref="DiagramCodeGenerator"/>）へ名前の総当たり（<see cref="NameFuzz"/>）を流し、図の中の重複の
-/// 判定が <see cref="NameIdentityRule"/> と同じ答えになることを確かめるテストクラス。
+/// 判定が <see cref="NameIdentityRule"/> と同じ答えになることを確かめるテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

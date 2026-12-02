@@ -32,7 +32,7 @@ public class SqlServerSchemaImporterTests
     /// <summary>
     /// 小数秒の桁数（<c>DATETIME_PRECISION</c>）を型表記へ反映し、既定の 7 桁だけは括弧を省くことを検証する。
     /// 桁数を読まないと <c>datetime2(3)</c> が <c>datetime2</c>（7 桁）として図へ入り、その図からの同期が
-    /// 精度を黙って 3 から 7 へ変える。
+    /// 精度を黙って 3 から 7 へ変える
     /// </summary>
     [Theory(DisplayName = "FormatDataType: 小数秒の桁数を反映し既定の 7 桁は省く")]
     [InlineData("datetime2", 3, "datetime2(3)")]

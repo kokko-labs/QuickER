@@ -5,7 +5,7 @@ using QuickER.Model;
 namespace QuickER.Provider;
 
 /// <summary>
-/// 図が同じ名前の表・表の中で同じ名前の列を持てば、名指しで図全体を断る（DDL 生成と差分同期の入口）。
+/// 図が同じ名前の表・表の中で同じ名前の列を持てば、名指しで図全体を断る（DDL 生成と差分同期の入口）
 /// </summary>
 /// <remarks>
 /// 判定は Model の <see cref="DiagramNameDuplicates"/>（名前の同一性は <see cref="SchemaNames"/>）で、ここは例外文を組むだけ。

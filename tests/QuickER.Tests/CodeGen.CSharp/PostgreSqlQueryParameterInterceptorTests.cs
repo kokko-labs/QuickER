@@ -24,7 +24,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// <summary>
 /// EF Core のランタイムの <see cref="PostgreSqlQueryParameterInterceptor"/> が、PostgreSQL のクエリのコマンドで、値が列の型に入らない
 /// パラメータだけを値の型で束縛し直し、入る値・書き込みのコマンド（SaveChanges・ExecuteUpdate の SET）・ほかのプロバイダの接続には
-/// 触れないことを、行の表で検証するテストクラス。
+/// 触れないことを、行の表で検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

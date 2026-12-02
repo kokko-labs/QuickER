@@ -11,7 +11,7 @@ using QuickER.ViewModels;
 namespace QuickER.Tests.Gui.ViewModels;
 
 /// <summary>
-/// 外部変更の通知の一時表示（ステータスバーの戻し）を検証するテストクラス。
+/// 外部変更の通知の一時表示（ステータスバーの戻し）を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 外部変更の分岐そのもの（クリーンは自動再読込・ダーティは確認・再入・起動時・監視の通知）は、文書の状態機械のエンジン

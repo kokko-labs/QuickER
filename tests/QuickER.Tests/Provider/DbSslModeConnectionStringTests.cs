@@ -11,7 +11,7 @@ namespace QuickER.Tests.Provider;
 
 /// <summary>
 /// TLS 要求水準 <see cref="DbSslMode"/> が、対応する 2 方言（PostgreSQL / MySQL）の接続文字列へ載ること、
-/// および<b>未指定のとき従来どおりキーワードを 1 つも載せない</b>ことを 5 方言まとめて固定する。
+/// および<b>未指定のとき従来どおりキーワードを 1 つも載せない</b>ことを 5 方言まとめて固定する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -45,7 +45,7 @@ public class DbSslModeConnectionStringTests
 
     /// <summary>
     /// 何も設定していない <see cref="DbConnectionSettings"/> の TLS 要求水準が「未指定」であり、
-    /// その結果 2 方言とも TLS のキーワードを 1 つも載せないことを検証する。
+    /// その結果 2 方言とも TLS のキーワードを 1 つも載せないことを検証する
     /// </summary>
     /// <remarks>
     /// 既定値そのものを固定する唯一のテスト。他のケースは要求水準を明示して組み立てるため、
@@ -144,7 +144,7 @@ public class DbSslModeConnectionStringTests
 
     /// <summary>
     /// 対応キーワードを持たない 3 方言（SQL Server / Oracle / SQLite）は、TLS 要求水準を変えても
-    /// 接続文字列がバイト不変であることを検証する。
+    /// 接続文字列がバイト不変であることを検証する
     /// </summary>
     [Theory(DisplayName = "TLS 要求水準は SQL Server / Oracle / SQLite の接続文字列へ影響しない")]
     [InlineData(DbSslMode.Disable)]

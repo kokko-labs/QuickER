@@ -9,7 +9,7 @@ using static QuickER.Mcp.Tools.SchemaLookup;
 namespace QuickER.Mcp.Tools;
 
 /// <summary>
-/// 名前付きクエリツール（set_query / list_queries / remove_query）の実行コア。
+/// 名前付きクエリツール（set_query / list_queries / remove_query）の実行コア
 /// </summary>
 /// <remarks>
 /// <para>
@@ -41,7 +41,7 @@ public static class QueryToolCore
 
     /// <summary>
     /// 名前付きクエリ定義を 1 件 upsert する。(<c>table_name</c>, <c>query_name</c>) で照合し、既存があれば
-    /// 丸ごと置換（<see cref="QueryDefinition.Id"/> は温存）、なければ追加する。検証エラー時は図を変更しない。
+    /// 丸ごと置換（<see cref="QueryDefinition.Id"/> は温存）、なければ追加する。検証エラー時は図を変更しない
     /// </summary>
     public static QueryToolOutcome SetQuery(ErDiagram diagram, JsonElement args)
     {

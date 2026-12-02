@@ -8,7 +8,7 @@ internal static partial class SelectionRules
 {
     /// <summary>
     /// 列の無い表の追加（<see cref="SchemaDiffKind.AddTable"/>）を計画から外し、<see cref="SyncPlanWarningKind.TableWithoutColumns"/>
-    /// で名指しする（方言に依らない）。
+    /// で名指しする（方言に依らない）
     /// </summary>
     /// <remarks>
     /// 列の無い表は <c>CREATE TABLE t ( );</c> になり、どの方言でも正しく作れない（判定と理由は <see cref="SqlTableShape"/>）。

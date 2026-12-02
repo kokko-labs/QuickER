@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 方言可搬な生成物（EF Core 版）を実 Oracle（Testcontainers）で流す方言ランタイムテスト。
-/// スキーマは <see cref="OracleDdlGenerator"/> の DDL、接続は <c>UseOracle</c> で構成する。
+/// スキーマは <see cref="OracleDdlGenerator"/> の DDL、接続は <c>UseOracle</c> で構成する
 /// </summary>
 /// <remarks>Oracle コンテナは起動が重い（数分）。既存 Oracle 統合テストのフィクスチャ・タイムアウトに従う。</remarks>
 [Trait("Category", "Integration")]
@@ -59,7 +59,7 @@ public sealed class DialectPortabilityEfCoreOracleRuntimeTests(OracleContainerFi
     protected override string Param(string name) => $":{name}";
 
     /// <summary>
-    /// null のパターンの文字列一致は、ほかの方言と同じく一致しない。
+    /// null のパターンの文字列一致は、ほかの方言と同じく一致しない
     /// </summary>
     /// <remarks>
     /// Oracle は NULL を連結すると残りの文字列になるので、何も補わないとパターンは <c>'%' || NULL || '%'</c>＝<c>'%%'</c>

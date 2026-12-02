@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace QuickER.Provider.PostgreSql;
 
 /// <summary>
-/// PostgreSQL の型表記を、QuickER の短縮語彙で「その表記で宣言した列を取り込むと返る表記」へ寄せる。
+/// PostgreSQL の型表記を、QuickER の短縮語彙で「その表記で宣言した列を取り込むと返る表記」へ寄せる
 /// </summary>
 /// <remarks>
 /// <para>

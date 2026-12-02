@@ -6,7 +6,7 @@ namespace QuickER.Tests.AI;
 /// <summary>
 /// <see cref="ProviderRoutingTurnDriver"/> のプロバイダ種別 → 委譲先ドライバ選択（ルーティング）を
 /// 全分岐で検証するテストクラス。Claude のみ Anthropic ドライバ・それ以外（OpenAI/ローカル LLM/未知）は
-/// OpenAI ドライバへ振り分けられること、選択関数が毎ターン評価されることを確認する。
+/// OpenAI ドライバへ振り分けられること、選択関数が毎ターン評価されることを確認する
 /// </summary>
 public class ProviderRoutingTurnDriverTests
 {

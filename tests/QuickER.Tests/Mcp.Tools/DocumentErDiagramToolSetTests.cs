@@ -8,7 +8,7 @@ using QuickER.Mcp.Tools;
 namespace QuickER.Tests.Mcp.Tools;
 
 /// <summary>
-/// <see cref="DocumentErDiagramToolSet"/> の組み立て（file 注入・ディスパッチ・file 欠落エラー）を検証する。
+/// <see cref="DocumentErDiagramToolSet"/> の組み立て（file 注入・ディスパッチ・file 欠落エラー）を検証する
 /// </summary>
 public sealed class DocumentErDiagramToolSetTests : IDisposable
 {

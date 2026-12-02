@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 namespace QuickER.Tests.TestSupport;
 
 /// <summary>
-/// テストプロセスの未処理例外を、プロセス終了前に標準エラーとファイルへ全文記録するロガー。
+/// テストプロセスの未処理例外を、プロセス終了前に標準エラーとファイルへ全文記録するロガー
 /// </summary>
 /// <remarks>
 /// テスト本体の例外は xunit が捕捉して失敗として報告するが、テストスレッド外

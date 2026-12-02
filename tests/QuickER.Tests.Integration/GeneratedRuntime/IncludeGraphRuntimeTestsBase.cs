@@ -8,7 +8,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 実装先に依らない形へ写し取った孫行（<c>OrderLineEntity</c> はフィクスチャごとに別型のため）。
+/// 実装先に依らない形へ写し取った孫行（<c>OrderLineEntity</c> はフィクスチャごとに別型のため）
 /// </summary>
 /// <param name="LineId">明細の主キー</param>
 /// <param name="ItemName">品目名</param>
@@ -44,7 +44,7 @@ public sealed record GraphCustomerRow(
 
 /// <summary>
 /// グラフ取得糖衣（<c>SqlQuery&lt;T&gt;.IncludeGraph()</c>）を、実装先
-/// （QuickER 版 Repository の SQLite・SQL Server／EF Core／インメモリ）を跨いでパリティ検証する共通基底。
+/// （QuickER 版 Repository の SQLite・SQL Server／EF Core／インメモリ）を跨いでパリティ検証する共通基底
 /// </summary>
 /// <remarks>
 /// <para>
@@ -96,7 +96,7 @@ public abstract class IncludeGraphRuntimeTestsBase<TCustomer, TOrder, TOrderLine
     // ── 派生が差し込むアダプタ ──
 
     /// <summary>
-    /// 保存先（スキーマまたはストア）を用意し、共通のシードデータを投入する。
+    /// 保存先（スキーマまたはストア）を用意し、共通のシードデータを投入する
     /// </summary>
     /// <remarks>
     /// customers: 1=Alice / 2=Bob / 3=Carol（注文なし）。
@@ -112,7 +112,7 @@ public abstract class IncludeGraphRuntimeTestsBase<TCustomer, TOrder, TOrderLine
     protected abstract Task<TCustomer?> FetchCustomerWithManualIncludeAsync(int customerId);
 
     /// <summary>
-    /// 手動の <c>Include(...)</c> 連鎖（＝<c>IncludableSqlQuery</c>）の途中から <c>GetByIdAsync</c> で顧客 1 件を取得する。
+    /// 手動の <c>Include(...)</c> 連鎖（＝<c>IncludableSqlQuery</c>）の途中から <c>GetByIdAsync</c> で顧客 1 件を取得する
     /// </summary>
     /// <remarks>2 階層（顧客 → 注文）で足りる。確かめたいのは連鎖の型のまま糖衣が呼べることそのもの。</remarks>
     protected abstract Task<TCustomer?> FetchCustomerByIdThroughIncludeChainAsync(int customerId);
@@ -149,7 +149,7 @@ public abstract class IncludeGraphRuntimeTestsBase<TCustomer, TOrder, TOrderLine
 
     /// <summary>
     /// <c>Query().IncludeGraph().Include(親参照).GetByIdAsync(key)</c> の合成で注文 1 件を取得する
-    /// （行なしは null）。
+    /// （行なしは null）
     /// </summary>
     protected abstract Task<TOrder?> FetchOrderWithGraphAndParentAsync(int orderId);
 
@@ -157,20 +157,20 @@ public abstract class IncludeGraphRuntimeTestsBase<TCustomer, TOrder, TOrderLine
     protected abstract string? CustomerNameOf(TOrder order);
 
     /// <summary>
-    /// <c>Include(注文).ThenInclude(明細)</c> の後に、同じ注文ナビを <c>ThenInclude</c> なしで重ねて顧客 1 件を取得する。
+    /// <c>Include(注文).ThenInclude(明細)</c> の後に、同じ注文ナビを <c>ThenInclude</c> なしで重ねて顧客 1 件を取得する
     /// </summary>
     protected abstract Task<TCustomer?> FetchCustomerWithRedundantIncludeAsync(int customerId);
 
     /// <summary>
     /// <c>Include(注文)</c> の後に、同じ注文ナビを <c>ThenInclude(明細)</c> 付きで重ねて顧客 1 件を取得する
-    /// （<see cref="FetchCustomerWithRedundantIncludeAsync"/> の逆順）。
+    /// （<see cref="FetchCustomerWithRedundantIncludeAsync"/> の逆順）
     /// </summary>
     protected abstract Task<TCustomer?> FetchCustomerWithReorderedRedundantIncludeAsync(
         int customerId
     );
 
     /// <summary>
-    /// 兄弟分岐の Include（同一ナビを 2 回 Include し、それぞれ別の ThenInclude を重ねる）で顧客 1 件を取得する。
+    /// 兄弟分岐の Include（同一ナビを 2 回 Include し、それぞれ別の ThenInclude を重ねる）で顧客 1 件を取得する
     /// </summary>
     /// <remarks>
     /// <c>Include(注文).ThenInclude(明細)</c> ＋ <c>Include(注文).ThenInclude(顧客)</c>＝EF Core で兄弟分岐を書く公式イディオム。
@@ -180,7 +180,7 @@ public abstract class IncludeGraphRuntimeTestsBase<TCustomer, TOrder, TOrderLine
     protected abstract Task<TCustomer?> FetchCustomerWithBranchedIncludeAsync(int customerId);
 
     /// <summary>
-    /// <c>IncludeGraph()</c> の後に閉包が含むナビを重ね、そこへ親参照の <c>ThenInclude</c> を足して顧客 1 件を取得する。
+    /// <c>IncludeGraph()</c> の後に閉包が含むナビを重ね、そこへ親参照の <c>ThenInclude</c> を足して顧客 1 件を取得する
     /// </summary>
     protected abstract Task<TCustomer?> FetchCustomerWithGraphAndBranchedParentAsync(
         int customerId
@@ -469,7 +469,7 @@ public abstract class IncludeGraphRuntimeTestsBase<TCustomer, TOrder, TOrderLine
     // ── 10-11. ルートのテーブルへ戻る辺を含む形（EF Core には面が無い） ──
 
     /// <summary>
-    /// 10. 同一ナビを 2 回 Include する兄弟分岐で、両方の <c>ThenInclude</c> が同時に載ることを表明する。
+    /// 10. 同一ナビを 2 回 Include する兄弟分岐で、両方の <c>ThenInclude</c> が同時に載ることを表明する
     /// </summary>
     /// <remarks>
     /// <para>
@@ -507,7 +507,7 @@ public abstract class IncludeGraphRuntimeTestsBase<TCustomer, TOrder, TOrderLine
 
     /// <summary>
     /// 11. <c>IncludeGraph()</c> の後に <c>ThenInclude</c> を重ねても、次のクエリの <c>IncludeGraph()</c> は
-    /// 素の閉包を返すことを表明する。
+    /// 素の閉包を返すことを表明する
     /// </summary>
     /// <remarks>
     /// <para>

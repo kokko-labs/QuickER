@@ -6,7 +6,7 @@ using QuickER.Extensibility;
 namespace QuickER.Db.UI;
 
 /// <summary>
-/// DB 取込・DB 同期機能をホスト（QuickER.Gui）へ着脱可能な形で提供するフィーチャーモジュール。
+/// DB 取込・DB 同期機能をホスト（QuickER.Gui）へ着脱可能な形で提供するフィーチャーモジュール
 /// </summary>
 /// <remarks>
 /// DI へダイアログ提示シーム 2 種とコマンドサービス 2 種を登録し、

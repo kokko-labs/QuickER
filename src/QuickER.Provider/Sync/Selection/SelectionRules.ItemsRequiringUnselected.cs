@@ -11,7 +11,7 @@ internal static partial class SelectionRules
 {
     /// <summary>
     /// 選んだ項目のうち、選んでいない変更を前提にするものを外し、
-    /// <see cref="SyncPlanWarningKind.SelectedItemRequiresUnselectedItem"/> で名指しする。
+    /// <see cref="SyncPlanWarningKind.SelectedItemRequiresUnselectedItem"/> で名指しする
     /// </summary>
     /// <param name="state">選択済みの項目（外部キーの作り直しは展開前）とその同期後の事実</param>
     /// <param name="context">文脈（型の比較に使う方言の宣言と live スキーマ。live スキーマが無ければ何も外さない）</param>

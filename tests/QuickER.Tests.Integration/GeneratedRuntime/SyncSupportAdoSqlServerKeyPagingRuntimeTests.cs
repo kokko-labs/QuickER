@@ -9,7 +9,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 版なし（<c>rowversion</c> 列の無い）同期の表のキー順ページングを、主キーの型ごとに実 SQL Server で流す統合テスト
-/// （行の表は <see cref="SyncKeyPagingRows"/>）。
+/// （行の表は <see cref="SyncKeyPagingRows"/>）
 /// </summary>
 /// <remarks>
 /// <para>

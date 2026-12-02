@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
 /// C: <see cref="OracleSyncScriptBuilder"/> + <see cref="OracleSchemaSyncExecutor"/> による同期のうち、差分からは作れない項目
-/// （名前不明の外部キーの削除）を実 DB で検証する統合テスト。
+/// （名前不明の外部キーの削除）を実 DB で検証する統合テスト
 /// </summary>
 /// <remarks>
 /// 差分から作れる同期は、同期計画の期待の行の実 DB の段（<c>SyncPlanExpectationRows.RealOracle.cs</c>）が持つ。
@@ -31,7 +31,7 @@ public sealed class OracleSchemaSyncIntegrationTests(OracleContainerFixture fixt
 
     /// <summary>
     /// 制約名を渡さない外部キーの削除（名前不明＝PL/SQL ブロックでカタログを逆引きする経路）が、実 DB の外部キーを外すことを検証する。
-    /// Oracle は外部キーの名前を保存するので差分の外部キーの削除は必ず名前を持ち、この経路は手で組んだ項目でしか通らない。
+    /// Oracle は外部キーの名前を保存するので差分の外部キーの削除は必ず名前を持ち、この経路は手で組んだ項目でしか通らない
     /// </summary>
     [Fact(
         DisplayName = "[Integration] C: 名前不明の外部キーの削除がカタログの逆引きで実 DB に適用される"
