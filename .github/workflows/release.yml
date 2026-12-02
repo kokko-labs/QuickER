@@ -35,8 +35,8 @@ env:
 jobs:
   release:
     runs-on: windows-latest
-    # テストの段だけで 26 分前後かかる（ビルド・publish・vpk pack を足すと 30 分に収まらない）
-    timeout-minutes: 45
+    # テストの段はランナーで 26〜38 分とばらつく（ビルド・publish・vpk pack・Release の作成を足すと 45 分に収まらないことがある）
+    timeout-minutes: 60
     steps:
       - name: リポジトリを取得
         # アクションは commit SHA で固定する（理由は ci.yml の同名ステップのコメントを参照）
