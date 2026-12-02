@@ -6,7 +6,7 @@ namespace QuickER.Tests.Mcp;
 
 /// <summary>
 /// <see cref="FileParameterInjector"/> がツール定義の入力スキーマへ <c>file</c> パラメータを
-/// 追加すること・既存プロパティを温存すること・元定義を破壊しないことを検証するテストクラス。
+/// 追加すること・既存プロパティを温存すること・元定義を破壊しないことを検証するテストクラス
 /// </summary>
 public sealed class FileParameterInjectorTests
 {

@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Routing;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// 読み込んだ生成物を反射で動かし、コンパイルでは分からない実行時の失敗（JSON の設定の組み立て・エンドポイントの重なり）を探す補助。
+/// 読み込んだ生成物を反射で動かし、コンパイルでは分からない実行時の失敗（JSON の設定の組み立て・エンドポイントの重なり）を探す補助
 /// </summary>
 /// <remarks>
 /// エンティティは JSON で読み書きされ、リモートの転送（<c>RemoteJson.Options</c>）と SQL Server の Include の読み込み

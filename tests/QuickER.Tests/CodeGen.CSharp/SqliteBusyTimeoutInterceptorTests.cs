@@ -20,7 +20,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// EF Core のランタイムの <see cref="SqliteBusyTimeoutInterceptor"/> が、開いた SQLite の接続の busy timeout を待ち時間へ
-/// 合わせ、ほかのプロバイダの接続には触れないこと、生成の DI 登録がこれを足すことを検証するテストクラス。
+/// 合わせ、ほかのプロバイダの接続には触れないこと、生成の DI 登録がこれを足すことを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 待ち時間は DbContext のコマンドタイムアウト（設定したとき）か、接続文字列の <c>Default Timeout</c>（設定しないとき）で、
@@ -75,7 +75,7 @@ public class SqliteBusyTimeoutInterceptorTests
 
     /// <summary>
     /// <c>UseSqlite</c> のコマンドタイムアウトは EF Core が接続の <c>Default Timeout</c> にも写すので、DbContext の値と接続の値を
-    /// 見分けられるのは <c>Database.SetCommandTimeout</c> で変えたときだけ（接続文字列の <c>Default Timeout</c> は 30 秒のまま）。
+    /// 見分けられるのは <c>Database.SetCommandTimeout</c> で変えたときだけ（接続文字列の <c>Default Timeout</c> は 30 秒のまま）
     /// </summary>
     [Theory(
         DisplayName = "SetCommandTimeout で変えたコマンドタイムアウトは接続の Default Timeout より優先する"

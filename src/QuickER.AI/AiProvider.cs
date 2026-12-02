@@ -15,7 +15,7 @@ public enum AiProvider
 
 /// <summary>
 /// ローカル LLM プロバイダ (<see cref="AiProvider.LocalLlm"/>) の既定値。
-/// UI・ドライバ・設定の 3 箇所で同じ値を使うため、ここを唯一の正本とする。
+/// UI・ドライバ・設定の 3 箇所で同じ値を使うため、ここを唯一の正本とする
 /// </summary>
 public static class LocalLlmDefaults
 {
@@ -25,7 +25,7 @@ public static class LocalLlmDefaults
     /// <summary>
     /// API キー未入力時に送る代替キー。認証を要求しないローカルサーバーでも
     /// OpenAI SDK が空キーを拒否するため、無害なダミー文字列を送る
-    /// (受け側は認証不要なので内容に意味はない)。
+    /// (受け側は認証不要なので内容に意味はない)
     /// </summary>
     public const string PlaceholderApiKey = "ollama";
 }

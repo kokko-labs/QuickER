@@ -26,7 +26,7 @@ public enum NameRole
 
 /// <summary>
 /// 名前の総当たり（<see cref="NameFuzz"/>）の名前で図を作る部品。図は MCP のツール（<see cref="DocumentErDiagramToolHost"/>）で
-/// 作る＝ツールが受け付ける名前だけが図に入る（実際に作れる図だけを後段へ流す）。
+/// 作る＝ツールが受け付ける名前だけが図に入る（実際に作れる図だけを後段へ流す）
 /// </summary>
 /// <remarks>
 /// QuickER.Tests（C# 生成の総当たり）と QuickER.Tests.Integration（DDL の往復）が同じ部品を使う（後者は Compile リンク）。

@@ -44,7 +44,7 @@ public partial class PostgreSqlSchemaImporter : ISchemaImporter
     /// <param name="ct">キャンセルトークン</param>
     /// <param name="commandTimeoutSeconds">
     /// カタログ照会 1 本ごとの実行タイムアウト（秒）。既定値付きで <paramref name="ct"/> の後ろに置くのは、
-    /// 既存の位置指定呼び出し（統合テストの <c>ImportAsync(conn, ct)</c>）を壊さないため。
+    /// 既存の位置指定呼び出し（統合テストの <c>ImportAsync(conn, ct)</c>）を壊さないため
     /// </param>
     public async Task<SchemaImportResult> ImportAsync(
         NpgsqlConnection conn,
@@ -824,7 +824,7 @@ ORDER BY c.relname COLLATE ""C"", a.attnum;";
         };
 
     /// <summary>
-    /// <c>format_type()</c> が返す PostgreSQL の正準表記を、QuickER が扱う短縮語彙へ正規化する。
+    /// <c>format_type()</c> が返す PostgreSQL の正準表記を、QuickER が扱う短縮語彙へ正規化する
     /// </summary>
     /// <remarks>
     /// 規則の正本は <see cref="PostgreSqlTypeNotation.Normalize"/>。差分の比較が図の表記に掛ける正規化と同じ関数なので、

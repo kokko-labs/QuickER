@@ -11,7 +11,7 @@ namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
 /// A: <see cref="OracleDdlGenerator"/> が生成した DDL を実 Oracle に流し、
-/// <see cref="OracleSchemaImporter"/> で取り込んだ結果が元の図と一致することを検証する統合テスト。
+/// <see cref="OracleSchemaImporter"/> で取り込んだ結果が元の図と一致することを検証する統合テスト
 /// </summary>
 [Trait("Category", "Integration")]
 [Collection(OracleContainerCollection.Name)]
@@ -22,7 +22,7 @@ public sealed class OracleDdlRoundTripIntegrationTests(OracleContainerFixture fi
 
     /// <summary>
     /// 3 テーブル（複合 PK 1・FK 2 本[Cascade / SetNull]・NULL 混在・日本語名 1 組）の DDL を生成・実行し、
-    /// 取込結果がテーブル / 列 / 型 / NULL / PK / FK / 参照アクション / 1対多・1対1 判定まで一致することを検証する。
+    /// 取込結果がテーブル / 列 / 型 / NULL / PK / FK / 参照アクション / 1対多・1対1 判定まで一致することを検証する
     /// </summary>
     /// <remarks>Oracle は ON UPDATE をサポートしないため検証対象外とする（OnUpdate は常に NoAction で取り込まれる）</remarks>
     [Fact(
@@ -208,7 +208,7 @@ public sealed class OracleDdlRoundTripIntegrationTests(OracleContainerFixture fi
 
     /// <summary>
     /// 型網羅: <see cref="OracleDataTypes"/> の代表型で列を作成→取込し、取り込んだ型文字列が
-    /// <see cref="OracleTypeCatalog.TryParse"/> 可能かつ期待表記であることを検証する。
+    /// <see cref="OracleTypeCatalog.TryParse"/> 可能かつ期待表記であることを検証する
     /// </summary>
     /// <remarks>
     /// TIMESTAMP は Oracle の既定精度 6 が付与されるため <c>TIMESTAMP(6)</c> 等で取り込まれる。
@@ -268,7 +268,7 @@ public sealed class OracleDdlRoundTripIntegrationTests(OracleContainerFixture fi
 
     /// <summary>
     /// DROP したテーブルがごみ箱（リサイクルビン）に残す <c>BIN$...</c> テーブルが
-    /// 取込対象から除外されることを検証する。
+    /// 取込対象から除外されることを検証する
     /// </summary>
     [Fact(DisplayName = "[Integration] A: ごみ箱（BIN$）のテーブルは取込から除外される")]
     public async Task Import_ExcludesRecycleBinTables()
@@ -295,7 +295,7 @@ public sealed class OracleDdlRoundTripIntegrationTests(OracleContainerFixture fi
 
     /// <summary>
     /// 名前付き単一列 UNIQUE と名前なし複合 UNIQUE を持つテーブルの DDL を生成・実行し、
-    /// 取込んだ <see cref="Entity.UniqueConstraints"/> が制約名・構成列・宣言順まで一致することを検証する。
+    /// 取込んだ <see cref="Entity.UniqueConstraints"/> が制約名・構成列・宣言順まで一致することを検証する
     /// </summary>
     [Fact(DisplayName = "[Integration] A: UNIQUE 制約が DDL 生成→実行→取込で往復一致する")]
     public async Task UniqueConstraints_RoundTrip()
@@ -367,7 +367,7 @@ public sealed class OracleDdlRoundTripIntegrationTests(OracleContainerFixture fi
 
     /// <summary>
     /// 主キーと同じ列集合の一意制約を持つ表を、DDL と同期の表の追加の両方で実 DB へ流し、その一意制約を省いて
-    /// 適用できること（以前は ORA-02261 で失敗した）と、主キーと違う列集合の一意制約は残ることを検証する。
+    /// 適用できること（以前は ORA-02261 で失敗した）と、主キーと違う列集合の一意制約は残ることを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] A: 主キーと同じ列集合の一意制約は DDL・同期とも省かれて適用できる"
@@ -447,7 +447,7 @@ public sealed class OracleDdlRoundTripIntegrationTests(OracleContainerFixture fi
     }
 
     /// <summary>
-    /// 複合主キーの親と複合外部キーの子を実 DB へ流し、構成列ペアが宣言順のまま往復することを検証する。
+    /// 複合主キーの親と複合外部キーの子を実 DB へ流し、構成列ペアが宣言順のまま往復することを検証する
     /// </summary>
     /// <remarks>
     /// 意味モデルが列ペアの一覧で外部キーを表現するようになったため、複合外部キーも劣化せず往復する。
@@ -541,7 +541,7 @@ public sealed class OracleDdlRoundTripIntegrationTests(OracleContainerFixture fi
 
     /// <summary>
     /// 実 DB のスキーマを取込み、その図から DDL を再生成して<b>再適用できる</b>こと、
-    /// 再取込した結果が 1 回目と一致する（不動点である）ことを検証する。
+    /// 再取込した結果が 1 回目と一致する（不動点である）ことを検証する
     /// </summary>
     /// <remarks>
     /// 「取り込めた」だけでは不十分で、持ち帰った型表記がその方言の DDL として通らなければ、

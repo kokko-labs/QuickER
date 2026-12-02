@@ -7,7 +7,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// SyncRuntimeTestsBase から移したシナリオ（洗い替え・blob を運ぶかの既定）。表の写し方は <see cref="EngineBasicScenarios"/>
 /// の型の注と同じ。元の洗い替えの既定（<c>DiscardLocalUnboundedBinaries=true</c>・Mode は後勝ち）は、Plain の規則に合わせて
 /// blob を運ぶ洗い替えで書く（blob の損失ガードはどちらでも満たす）。blob を運ぶかそのものを見るシナリオだけが
-/// blob を運ばない同期を使い、静止化の前に端末を blob を運ぶ洗い替えでそろえ直す（文書の割り切り O1）。
+/// blob を運ばない同期を使い、静止化の前に端末を blob を運ぶ洗い替えでそろえ直す（文書の割り切り O1）
 /// </summary>
 internal static partial class SyncModelScenarios
 {

@@ -15,7 +15,7 @@ public sealed record AnthropicChatConnection(string ApiKey, string Model);
 /// <summary>
 /// Anthropic 公式 C# SDK の Messages API（ストリーミング + Tool Use）を呼び出す本番ドライバ。
 /// 中立な会話履歴を Anthropic の <see cref="MessageParam"/> へ変換し、ツール定義を付けてストリーム実行する。
-/// OpenAI ドライバと同じ <see cref="IChatTurnDriver"/> seam を実装し、エンジンからは差し替え可能とする。
+/// OpenAI ドライバと同じ <see cref="IChatTurnDriver"/> seam を実装し、エンジンからは差し替え可能とする
 /// </summary>
 public sealed class AnthropicChatTurnDriver : IChatTurnDriver
 {
@@ -133,7 +133,7 @@ public sealed class AnthropicChatTurnDriver : IChatTurnDriver
     }
 
     /// <summary>
-    /// 送る max_tokens を求める（<see cref="DefaultMaxOutputTokens"/> とモデルの上限の小さいほう）。
+    /// 送る max_tokens を求める（<see cref="DefaultMaxOutputTokens"/> とモデルの上限の小さいほう）
     /// </summary>
     /// <remarks>
     /// モデルの上限は Models API（<c>GET /v1/models/{id}</c> の <c>max_tokens</c>）から取り、接続とモデルごとに覚えて
@@ -245,7 +245,7 @@ public sealed class AnthropicChatTurnDriver : IChatTurnDriver
 
     /// <summary>
     /// ユーザー履歴項目を MessageParam へ変換する。画像・PDF 添付は image / document(PDF) ブロックへ、
-    /// テキスト添付は本文末尾へインライン展開する（添付なしなら単純なテキストメッセージ）。
+    /// テキスト添付は本文末尾へインライン展開する（添付なしなら単純なテキストメッセージ）
     /// </summary>
     internal static MessageParam ToUserParam(ChatHistoryItem item)
     {

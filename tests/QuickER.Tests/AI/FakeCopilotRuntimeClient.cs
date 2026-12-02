@@ -7,7 +7,7 @@ namespace QuickER.Tests.AI;
 /// <summary>
 /// <see cref="CopilotChatEngine"/> のテスト用フェイク <see cref="ICopilotRuntimeClient"/>。
 /// 接続・認証・モデル列挙の結果をスクリプト化し、イベント（差分・ツール要求・アイドル・エラー）を
-/// 任意のタイミングで発火させて、エンジンの状態遷移とイベント変換だけを検証できるようにする。
+/// 任意のタイミングで発火させて、エンジンの状態遷移とイベント変換だけを検証できるようにする
 /// </summary>
 internal sealed class FakeCopilotRuntimeClient : ICopilotRuntimeClient
 {
@@ -43,7 +43,7 @@ internal sealed class FakeCopilotRuntimeClient : ICopilotRuntimeClient
 
     /// <summary>
     /// 送信のたびにアイドル復帰（＝ターン完了）を自動発火するか。
-    /// 複数ターンを跨ぐシナリオ（自動続行ナッジ）で、テスト側が発火の順番を組まずに済むようにする。
+    /// 複数ターンを跨ぐシナリオ（自動続行ナッジ）で、テスト側が発火の順番を組まずに済むようにする
     /// </summary>
     public bool AutoIdleAfterSend { get; set; }
 

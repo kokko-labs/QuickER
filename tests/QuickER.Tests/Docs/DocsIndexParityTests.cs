@@ -11,7 +11,7 @@ namespace QuickER.Tests.Docs;
 
 /// <summary>
 /// ドキュメント索引（<c>docs/README.md</c>・<c>docs/README.ja.md</c>）とルート README の
-/// ドキュメント節が、<c>docs/</c> 配下の実ファイルと一致することを検証する。
+/// ドキュメント節が、<c>docs/</c> 配下の実ファイルと一致することを検証する
 /// </summary>
 /// <remarks>
 /// <para>

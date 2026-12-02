@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
-/// スキャフォールドが <c>Generated/</c> へ書き出した <c>.g.cs</c> から、実際の <c>namespace</c> 宣言を読む（製品コードを通さない）。
+/// スキャフォールドが <c>Generated/</c> へ書き出した <c>.g.cs</c> から、実際の <c>namespace</c> 宣言を読む（製品コードを通さない）
 /// </summary>
 internal static class GeneratedNamespaceDeclarations
 {

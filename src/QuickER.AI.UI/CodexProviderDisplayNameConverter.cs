@@ -6,7 +6,7 @@ namespace QuickER.AI.UI;
 /// <summary>
 /// Codex プロバイダー名の表示用コンバーター。内部値 "openai"（Codex の組み込みプロバイダー ID・
 /// 送信値のため小文字固定）だけを表示上 "OpenAI" へ変換し、config.toml 由来の
-/// プロバイダー ID はそのまま表示する。
+/// プロバイダー ID はそのまま表示する
 /// </summary>
 public class CodexProviderDisplayNameConverter : IValueConverter
 {

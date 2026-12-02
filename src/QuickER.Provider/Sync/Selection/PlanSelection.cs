@@ -129,7 +129,7 @@ internal static class PlanSelection
     /// <summary>
     /// 選択済みの作り直し項目を、外す側と付ける側の 2 項目へ展開する（それ以外の項目は順序を保ってそのまま返す）。
     /// <see cref="SchemaDiffKind.AlterForeignKey"/> は DropForeignKey と AddForeignKey へ、
-    /// <see cref="SchemaDiffKind.AlterUniqueConstraint"/> は DropUniqueConstraint と AddUniqueConstraint へ展開する。
+    /// <see cref="SchemaDiffKind.AlterUniqueConstraint"/> は DropUniqueConstraint と AddUniqueConstraint へ展開する
     /// </summary>
     /// <remarks>
     /// <para>
@@ -235,7 +235,7 @@ internal static class PlanSelection
 
     /// <summary>
     /// 選んだ項目のうち、計画に載せられない項目を、何も外れなくなるまで繰り返して外し、名指しする。計画が選んだ項目を外すのは
-    /// ここだけ（除外の関数をこの周の外から呼ばない）。
+    /// ここだけ（除外の関数をこの周の外から呼ばない）
     /// </summary>
     /// <param name="selected">選択済みの項目（外部キー・一意制約の作り直しは展開前）</param>
     /// <param name="context">選んだ項目に依らない文脈（選んだ項目に依らないので呼び出し側が 1 回だけ作る）</param>

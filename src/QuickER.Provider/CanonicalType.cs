@@ -1,7 +1,7 @@
 namespace QuickER.Provider;
 
 /// <summary>
-/// 方言間の型変換にのみ使う中立の正規型の種別。ファイルには保存されない。
+/// 方言間の型変換にのみ使う中立の正規型の種別。ファイルには保存されない
 /// </summary>
 public enum CanonicalTypeKind
 {
@@ -72,7 +72,7 @@ public enum CanonicalTypeKind
     Json,
 
     /// <summary>
-    /// 行バージョン（SQL Server の <c>rowversion</c> / <c>timestamp</c>）。DB が採番する 8 バイトのバイナリ。
+    /// 行バージョン（SQL Server の <c>rowversion</c> / <c>timestamp</c>）。DB が採番する 8 バイトのバイナリ
     /// </summary>
     /// <remarks>
     /// 「DB が採番する」という意味はこの種別を持つ方言（SQL Server）でしか再現できないため、
@@ -84,7 +84,7 @@ public enum CanonicalTypeKind
 }
 
 /// <summary>
-/// 方言間の型変換にのみ使う中立の正規型。ファイルには保存されない。
+/// 方言間の型変換にのみ使う中立の正規型。ファイルには保存されない
 /// </summary>
 /// <param name="Kind">正規型の種別</param>
 /// <param name="Length">文字列・バイナリ系の長さ。<c>-1</c> は max（可変長の上限なし）を表す</param>
@@ -98,7 +98,7 @@ public sealed record CanonicalType(
 );
 
 /// <summary>
-/// 方言のネイティブ型と正規型の相互変換、および UI 型候補を提供するカタログ（DB 方言ごとに実装）。
+/// 方言のネイティブ型と正規型の相互変換、および UI 型候補を提供するカタログ（DB 方言ごとに実装）
 /// </summary>
 public interface ITypeCatalog
 {

@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// EditModel の照合糖衣（<c>ValidateUniqueAsync</c>）の共通基底：保存先に注文 10（顧客 1・100・apple pie）がある状態で、
 /// 注文の EditModel の確定値から組んだ Entity をリポジトリの重複チェックへ渡し、違反の構成列をバインディングプロパティへ写すことと、
-/// 再検証で古い重複エラーが残らないことを、実装先（QuickER 版 SQLite・インメモリ・リモート）に依らず同じ表明で確かめる。
+/// 再検証で古い重複エラーが残らないことを、実装先（QuickER 版 SQLite・インメモリ・リモート）に依らず同じ表明で確かめる
 /// </summary>
 /// <remarks>
 /// <para>

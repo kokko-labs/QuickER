@@ -37,7 +37,7 @@ internal static class ExpectFacets
 
 /// <summary>
 /// シナリオの途中で、書き手の面（<see cref="ExpectFacets"/>）を行の並びとして読み、期待（同期計画の期待の行と同じ照合＝
-/// <see cref="SyncPlanExpectation"/>）と比べる。違反は署名 <c>5/expect-{面}[:{表}]</c> で報告する。
+/// <see cref="SyncPlanExpectation"/>）と比べる。違反は署名 <c>5/expect-{面}[:{表}]</c> で報告する
 /// </summary>
 /// <param name="Actor">読む書き手（結果・未送信の行・行の版の列は端末だけ）</param>
 /// <param name="Facet">面</param>

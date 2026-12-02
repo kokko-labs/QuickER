@@ -8,7 +8,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// 用途プロファイル化後も、既定（ER 図設計）プロファイルの内容が
-/// 従来のハードコード（<see cref="ErDesignRules"/> / <see cref="ErDiagramToolCatalog"/>）と一致することを検証する。
+/// 従来のハードコード（<see cref="ErDesignRules"/> / <see cref="ErDiagramToolCatalog"/>）と一致することを検証する
 /// </summary>
 public class ErChatProfileTests
 {

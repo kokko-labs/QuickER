@@ -9,7 +9,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// 無制限バイナリ列の除外（<c>ExcludeUnboundedBinaryColumns</c>）と Stream アクセサのシナリオ：読み取りで除外列が未取得になること・
 /// 除外列に値を残した更新を断ること・INSERT と BulkInsert は全列を書くこと・<c>WithUnboundedBinary()</c> の取得と Include との併用の拒否・
 /// 射影・生 SQL のエンティティ取得・Stream の契約（行なしと NULL・NULL の設定・空の値・シークできない Stream の長さ・長さの食い違い・
-/// 渡した Stream を閉じないこと・ファイル糖衣）。
+/// 渡した Stream を閉じないこと・ファイル糖衣）
 /// </summary>
 /// <remarks>
 /// 生成コードのランタイムテスト（BinaryColumn の系統）から移した。元の図（BinaryFixture の <c>documents</c>＝payload は NULL 許容・

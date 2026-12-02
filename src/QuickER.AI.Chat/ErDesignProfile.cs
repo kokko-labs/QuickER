@@ -12,7 +12,7 @@ public static class ErDesignProfile
 {
     /// <summary>
     /// ER 図設計チャットの既定プロファイル
-    /// （システムプロンプト・Codex 指示・ツール定義・MCP サーバー名の組）。
+    /// （システムプロンプト・Codex 指示・ツール定義・MCP サーバー名の組）
     /// </summary>
     public static ErChatProfile ErDesign { get; } =
         new(

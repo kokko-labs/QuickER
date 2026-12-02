@@ -11,7 +11,7 @@ using QuickER.Tests.TestDoubles;
 namespace QuickER.Tests.Gui.Services;
 
 /// <summary>
-/// <see cref="DiagramImportService"/> の単体検証（スタブホスト＋スタブダイアログ＝MainViewModel を組み立てない）。
+/// <see cref="DiagramImportService"/> の単体検証（スタブホスト＋スタブダイアログ＝MainViewModel を組み立てない）
 /// </summary>
 /// <remarks>
 /// VM 経由の統合検証（MainViewModelMergeImportTests 等＝Excel マージ経路を含む）は委譲の配線を固定し、

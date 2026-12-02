@@ -5,7 +5,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// パッケージ参照モード（<see cref="CodeGenerationOptions.UseRuntimePackages"/>）の生成物と、案内ビルダー
-/// （<see cref="RuntimePackageReferenceGuidance"/>）が指示するパッケージ集合を検証する。
+/// （<see cref="RuntimePackageReferenceGuidance"/>）が指示するパッケージ集合を検証する
 /// </summary>
 /// <remarks>
 /// <para>

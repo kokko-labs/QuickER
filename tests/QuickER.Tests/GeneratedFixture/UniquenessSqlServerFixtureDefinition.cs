@@ -8,7 +8,7 @@ namespace QuickER.Tests.GeneratedUniquenessSqlServerFixture;
 
 /// <summary>
 /// UNIQUE 制約ベースの重複事前チェック（<c>CheckUniquenessAsync</c>）を <b>SQL Server 方言</b>のQuickER 版
-/// Repository で生成する固定フィクスチャの単一ソース。
+/// Repository で生成する固定フィクスチャの単一ソース
 /// </summary>
 /// <remarks>
 /// <para>

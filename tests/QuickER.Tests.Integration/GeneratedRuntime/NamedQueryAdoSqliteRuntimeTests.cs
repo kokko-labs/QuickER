@@ -15,7 +15,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// （SearchMemoContains / GetMissingMemo / GetExpensive）を、実 SQLite（一時ファイル DB・Docker 不要）で
 /// 検証するスイート。SQL Server 全カバレッジフィクスチャの同内容クエリを検証する
 /// <see cref="GeneratedRuntimeParityTestsBase"/> の 17a/b/c と<b>対称の期待値</b>で、DSL→SQL 翻訳
-/// （CONTAINS→LIKE エスケープ・IS NULL・decimal 比較）の方言対称性を担保する。
+/// （CONTAINS→LIKE エスケープ・IS NULL・decimal 比較）の方言対称性を担保する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -89,7 +89,7 @@ public sealed class NamedQueryAdoSqliteRuntimeTests : IDisposable
 
     /// <summary>
     /// CONTAINS→LIKE: ワイルドカード文字（% / _ / [）がリテラル扱いでエスケープされる
-    /// （SQL Server 側 <see cref="GeneratedRuntimeParityTestsBase.NamedQuery_Contains_EscapesLikeWildcards"/> と対称）。
+    /// （SQL Server 側 <see cref="GeneratedRuntimeParityTestsBase.NamedQuery_Contains_EscapesLikeWildcards"/> と対称）
     /// </summary>
     [Fact(
         DisplayName = "[SQLite/NamedQuery] CONTAINS→LIKE がワイルドカードをエスケープする（17a 対称）"
@@ -122,7 +122,7 @@ public sealed class NamedQueryAdoSqliteRuntimeTests : IDisposable
 
     /// <summary>
     /// IS NULL: NULL 許容列の未設定行のみ返す
-    /// （SQL Server 側 <see cref="GeneratedRuntimeParityTestsBase.NamedQuery_IsNull_ReturnsNullRows"/> と対称）。
+    /// （SQL Server 側 <see cref="GeneratedRuntimeParityTestsBase.NamedQuery_IsNull_ReturnsNullRows"/> と対称）
     /// </summary>
     [Fact(DisplayName = "[SQLite/NamedQuery] IS NULL が NULL 行のみ返す（17b 対称）")]
     public async Task NamedQuery_IsNull_ReturnsNullRows()
@@ -136,7 +136,7 @@ public sealed class NamedQueryAdoSqliteRuntimeTests : IDisposable
     /// <summary>
     /// decimal 比較（VO 列 &gt;= パラメータ）: 境界値込みで正しい行を返す（QuickER の SQLite 版は decimal を
     /// 数値として扱うため EF Core Sqlite の制約は無関係。SQL Server 側
-    /// <see cref="GeneratedRuntimeParityTestsBase.NamedQuery_DecimalComparison_ReturnsCorrectRows"/> と対称）。
+    /// <see cref="GeneratedRuntimeParityTestsBase.NamedQuery_DecimalComparison_ReturnsCorrectRows"/> と対称）
     /// </summary>
     [Fact(DisplayName = "[SQLite/NamedQuery] decimal 比較が正しい行を返す（17c 対称）")]
     public async Task NamedQuery_DecimalComparison_ReturnsCorrectRows()

@@ -3,7 +3,7 @@ using QuickER.Gui.Abstractions;
 namespace QuickER.Tests.TestDoubles;
 
 /// <summary>
-/// ファイル選択ダイアログを表示せず、設定済みの結果を返す <see cref="IFileDialogService"/> のテスト用スタブ。
+/// ファイル選択ダイアログを表示せず、設定済みの結果を返す <see cref="IFileDialogService"/> のテスト用スタブ
 /// </summary>
 /// <remarks>
 /// 各 Pick メソッドの戻り値をプロパティで差し替えられる（未設定はキャンセル相当の null）。

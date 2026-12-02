@@ -7,7 +7,7 @@ public static class TextEncodings
 {
     /// <summary>
     /// BOM なし UTF-8（不正なサロゲートは置き換えずに例外）。<see cref="AtomicFile"/> の既定で、
-    /// <see cref="File.WriteAllText(string, string?)"/> の既定と同じ。
+    /// <see cref="File.WriteAllText(string, string?)"/> の既定と同じ
     /// </summary>
     /// <remarks>
     /// 書き出した内容をバイト列で扱う側（内容のハッシュ等）も、このインスタンスで符号化すれば

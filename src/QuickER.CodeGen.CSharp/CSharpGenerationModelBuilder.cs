@@ -329,7 +329,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// EditModel プロパティの検証メッセージへ渡す表示名の C# 式を解決する。
     /// VO 有効時は VO の静的 <c>DisplayName</c> を参照（VO 側の Customize 上書きが自動反映）、
     /// VO 無効時は列の説明を渡す <c>GetDisplayName</c> ヘルパ経由（<c>GeneratedDisplayNames.Resolve</c>＋<c>CustomizePropertyDisplayName</c> フック）。
-    /// 表示名衝突（<paramref name="hasCollision"/>）のときは <c>nameof(Prop)</c> を返す。
+    /// 表示名衝突（<paramref name="hasCollision"/>）のときは <c>nameof(Prop)</c> を返す
     /// </summary>
     private string ResolveEditModelDisplayNameExpression(
         CSharpEditModelPropertyModel property,
@@ -927,7 +927,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>
-    /// <c>[NavigationReference]</c> へ追記する外部キーメタデータの名前付き引数を組み立てる（既定値のみなら空文字）。
+    /// <c>[NavigationReference]</c> へ追記する外部キーメタデータの名前付き引数を組み立てる（既定値のみなら空文字）
     /// </summary>
     /// <remarks>
     /// 制約名は非 <c>null</c> のとき、参照アクションは <see cref="ForeignKeyReferentialAction.NoAction"/> 以外のときだけ
@@ -1179,13 +1179,13 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <summary>
     /// 文字列を C# の通常文字列リテラル（<c>"..."</c>）へ安全に埋め込めるようエスケープする。
     /// バックスラッシュと二重引用符をエスケープし、改行は空白 1 つへ畳む（リテラルは 1 行前提）。
-    /// 空・空白のみは空文字列を返す。<c>[DbColumnMeta]</c> / <c>[DbTableMeta]</c> の Description や DisplayName 既定値に共用する。
+    /// 空・空白のみは空文字列を返す。<c>[DbColumnMeta]</c> / <c>[DbTableMeta]</c> の Description や DisplayName 既定値に共用する
     /// </summary>
     private static string EscapeForCSharpString(string? text) =>
         string.IsNullOrWhiteSpace(text) ? string.Empty : EscapeCSharpStringCore(text);
 
     /// <summary>
-    /// 図の名前（テーブル名・列名・制約名）を C# の通常文字列リテラルへ安全に埋め込めるようエスケープする。
+    /// 図の名前（テーブル名・列名・制約名）を C# の通常文字列リテラルへ安全に埋め込めるようエスケープする
     /// </summary>
     /// <remarks>
     /// 説明用の <see cref="EscapeForCSharpString"/> と違い、<b>空白のみの入力を空文字へ畳まない</b>。
@@ -1197,7 +1197,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         string.IsNullOrEmpty(name) ? string.Empty : EscapeCSharpStringCore(name);
 
     /// <summary>
-    /// 図の名前を C# の<b>補間</b>文字列（<c>$"..."</c>）のリテラル部へ埋め込めるようエスケープする。
+    /// 図の名前を C# の<b>補間</b>文字列（<c>$"..."</c>）のリテラル部へ埋め込めるようエスケープする
     /// </summary>
     /// <remarks>
     /// 通常のエスケープに加えて <c>{</c> / <c>}</c> を二重化する。補間文字列では波括弧が式の開始・終了を表すため、

@@ -1,6 +1,6 @@
 namespace QuickER.AI.Mock;
 
-/// <summary>WPF (.NET) ターゲットのプロファイル。csproj／README とプロンプトの WPF 固有文面を提供する。</summary>
+/// <summary>WPF (.NET) ターゲットのプロファイル。csproj／README とプロンプトの WPF 固有文面を提供する</summary>
 /// <remarks>
 /// ここで返すフラグメントは <see cref="MockProjectScaffoldService"/> と
 /// <see cref="MockProjectPromptBuilder"/> が組み立てに使う WPF 固有文面の正本。

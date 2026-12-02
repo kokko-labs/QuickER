@@ -9,7 +9,7 @@ using Testcontainers.MySql;
 namespace QuickER.Tests.Integration;
 
 /// <summary>
-/// MySQL の Testcontainers コンテナをコレクション内で 1 回だけ起動し共有するフィクスチャ。
+/// MySQL の Testcontainers コンテナをコレクション内で 1 回だけ起動し共有するフィクスチャ
 /// </summary>
 /// <remarks>
 /// <para>

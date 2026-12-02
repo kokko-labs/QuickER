@@ -12,7 +12,7 @@ using QuickER.Tests.Integration;
 namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
-/// スキーマ修飾の無い表の説明が、表と同じく接続ユーザーの既定スキーマに付くことを実 SQL Server で検証する。
+/// スキーマ修飾の無い表の説明が、表と同じく接続ユーザーの既定スキーマに付くことを実 SQL Server で検証する
 /// </summary>
 /// <remarks>
 /// 既定スキーマが <c>app</c> のユーザーで接続すると、<c>CREATE TABLE [Widget]</c> は <c>app.Widget</c> を作る。

@@ -6,7 +6,7 @@ using QuickER.Tests.GeneratedQueryFixture;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// グラフ取得糖衣のランタイムスイートを<b>クエリフィクスチャ（VO 有効）</b>の型で流す派生の共通基底。
+/// グラフ取得糖衣のランタイムスイートを<b>クエリフィクスチャ（VO 有効）</b>の型で流す派生の共通基底
 /// </summary>
 /// <remarks>
 /// このフィクスチャは QuickER 版 Repository（SQLite 方言）・EF Core・インメモリの 3 実装を 1 つの namespace へ

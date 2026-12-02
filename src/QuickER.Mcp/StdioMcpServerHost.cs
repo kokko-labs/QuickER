@@ -8,12 +8,12 @@ namespace QuickER.Mcp;
 
 /// <summary>
 /// 複数の <see cref="McpToolSet"/> を stdio トランスポートで公開する MCP サーバのホスト。
-/// 外部 AI エージェント（Claude Code / Codex 等）が子プロセスとして起動して接続する用途を想定する。
+/// 外部 AI エージェント（Claude Code / Codex 等）が子プロセスとして起動して接続する用途を想定する
 /// </summary>
 public static class StdioMcpServerHost
 {
     /// <summary>
-    /// 与えられたツールセット群を stdio トランスポートの MCP サーバとして起動し、終了まで待機する。
+    /// 与えられたツールセット群を stdio トランスポートの MCP サーバとして起動し、終了まで待機する
     /// </summary>
     /// <param name="toolSets">公開するツールセット群</param>
     /// <param name="instructions">

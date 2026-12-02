@@ -12,7 +12,7 @@ namespace QuickER.Tests.Gui.Behaviors;
 
 /// <summary>
 /// <see cref="RubberBandBehavior"/> が押下のたびに、どの押下からラバーバンドを始めるか（始めないか）を
-/// 正しく決めることを検証するテストクラス。
+/// 正しく決めることを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

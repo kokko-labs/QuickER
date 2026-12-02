@@ -7,7 +7,7 @@ using QuickER.Provider;
 namespace QuickER.Db.UI;
 
 /// <summary>
-/// データベースへ接続してスキーマを取得し、確認のうえ現在の図へ反映するコマンドサービス。
+/// データベースへ接続してスキーマを取得し、確認のうえ現在の図へ反映するコマンドサービス
 /// </summary>
 /// <remarks>
 /// ER 図の取得・置換・プロバイダ解決はホスト契約（<see cref="IErDiagramHost"/>）越しに行い、

@@ -31,7 +31,7 @@ public sealed record ChatToolCallRequest(string Id, string Name, string Argument
 /// <param name="ToolCallId">Tool 役割時の対応するツール呼び出し ID（任意）</param>
 /// <param name="Attachments">
 /// User 役割に同梱された添付（画像・PDF）。API キー接続では履歴に残り毎ターン再送されるため、
-/// ステートレス API でも添付付きメッセージが正しく再構築される。既定は空。
+/// ステートレス API でも添付付きメッセージが正しく再構築される。既定は空
 /// </param>
 public sealed record ChatHistoryItem(
     ChatHistoryRole Role,
@@ -109,7 +109,7 @@ public interface IErDiagramToolHost
 /// <summary>
 /// <see cref="IChatTurnDriver"/> を介して LLM を呼び出す、プロバイダ非依存の自前チャット制御エンジン。
 /// 設計ルールの system プロンプトのもと、ツール呼び出しループ（応答→ツール実行→再送信）を回し、
-/// ER 図を逐次操作する。ツール実行は UI スレッドへマーシャリングする。
+/// ER 図を逐次操作する。ツール実行は UI スレッドへマーシャリングする
 /// </summary>
 public sealed class ChatTurnEngine : IErChatEngine
 {
@@ -129,7 +129,7 @@ public sealed class ChatTurnEngine : IErChatEngine
     /// 1 ターン（<see cref="SendAsync(string, CancellationToken)"/> 1 回）内で許容するツール往復回数の上限。
     /// 1 往復（LLM 呼び出し 1 回）には複数のツール呼び出しが載り得るため、大きめの図の一括作成のような
     /// 正当な利用でも実際の往復数は数十回以内に収まる。上限の目的は進展のない繰り返し（暴走）の打ち切りで、
-    /// 正当な利用を妨げないだけの大きさとして 50 とする。
+    /// 正当な利用を妨げないだけの大きさとして 50 とする
     /// </summary>
     internal const int MaxToolRoundTripsPerTurn = 50;
 
@@ -138,7 +138,7 @@ public sealed class ChatTurnEngine : IErChatEngine
     /// 中断とツール実行の例外のどちらでも使うため「実行されなかった」事実だけを述べる中立な表現にする
     /// （AI がそのツールを再実行してよいかを判断する材料になるので、失敗と読める語を避ける）。
     /// ツール結果として AI（LLM API）へそのまま返る機械向け文言のため、UI 言語に関わらず英語固定とする
-    /// （CodexChatEngine 等の同種の機械向けリテラルと同じ流儀）。
+    /// （CodexChatEngine 等の同種の機械向けリテラルと同じ流儀）
     /// </summary>
     private const string UnexecutedToolResultText =
         "The tool call was not executed because the turn was aborted before it ran.";
@@ -192,7 +192,7 @@ public sealed class ChatTurnEngine : IErChatEngine
     /// これまでの会話履歴（User 項目）に、指定した対応範囲では扱えない添付が 1 件でも含まれるか。
     /// API キー接続はステートレスで毎ターン全履歴を再送するため、プロバイダー切替後に再送すると
     /// 対応範囲外の添付（例：Claude で送った PDF を OpenAI へ切替後）が黙って落ちる。
-    /// 呼び出し側（<see cref="AiChatDialogViewModel"/>）はこれを使って切替時に告知するかを判定する。
+    /// 呼び出し側（<see cref="AiChatDialogViewModel"/>）はこれを使って切替時に告知するかを判定する
     /// </summary>
     /// <param name="support">切替先の添付対応範囲</param>
     public bool HistoryHasAttachmentsBeyond(AttachmentSupport support) =>
@@ -320,7 +320,7 @@ public sealed class ChatTurnEngine : IErChatEngine
     /// （API キー接続はステートレスで毎ターン全履歴を再送するため、対応が崩れると
     /// 以後の送信が LLM API の構造検証で失敗し続け「新しい会話」まで回復しない）。
     /// 往復数が <see cref="MaxToolRoundTripsPerTurn"/> を超えると、暴走（進展のない繰り返し）とみなして
-    /// 打ち切る。
+    /// 打ち切る
     /// </summary>
     private async Task RunAgenticLoopAsync(CancellationToken token)
     {

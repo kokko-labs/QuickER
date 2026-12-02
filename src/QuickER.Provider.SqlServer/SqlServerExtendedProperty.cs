@@ -4,7 +4,7 @@ namespace QuickER.Provider.SqlServer;
 
 /// <summary>
 /// 説明（拡張プロパティ <c>MS_Description</c>）の文の、スキーマ・テーブル・列を指す部分を組み立てる
-/// （DDL 生成と同期スクリプトが共有する）。
+/// （DDL 生成と同期スクリプトが共有する）
 /// </summary>
 /// <remarks>
 /// <para>

@@ -1,7 +1,7 @@
 namespace QuickER.Mcp.Tools;
 
 /// <summary>
-/// 同じプロセス内で、MCP ツールによる図ファイルの読み書きを 1 本ずつに並べるためのロック。
+/// 同じプロセス内で、MCP ツールによる図ファイルの読み書きを 1 本ずつに並べるためのロック
 /// </summary>
 /// <remarks>
 /// <para>

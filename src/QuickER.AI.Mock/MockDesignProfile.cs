@@ -12,7 +12,7 @@ public static class MockDesignProfile
     /// <summary>
     /// ER 図から「モックフォルダ」（画面ごとの HTML＋共有 style.css）を生成するチャットのプロファイル。
     /// システムプロンプト・Codex 指示は <see cref="MockFolderDesignPrompts"/>、ツールは
-    /// <see cref="MockFolderDesignTools"/>（save_screen / save_stylesheet / get_screen / remove_screen）。
+    /// <see cref="MockFolderDesignTools"/>（save_screen / save_stylesheet / get_screen / remove_screen）
     /// </summary>
     public static ErChatProfile FolderMockDesign { get; } =
         new(

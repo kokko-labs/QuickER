@@ -10,7 +10,7 @@ namespace QuickER.Tests.GeneratedComputedColumnFixture;
 
 /// <summary>
 /// 計算列・生成列（<see cref="Column.IsComputed"/>）を持つ図を「SQL Server ＋ SQLite のマルチターゲット」で
-/// 生成するフィクスチャの単一ソース。
+/// 生成するフィクスチャの単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -53,7 +53,7 @@ public static class ComputedColumnFixtureDefinition
 
     /// <summary>
     /// フィクスチャ生成に用いる決定的なオプション。
-    /// SQL Server / SQLite のQuickER 版 Repository を同時生成する（EF Core は併用不可）。
+    /// SQL Server / SQLite のQuickER 版 Repository を同時生成する（EF Core は併用不可）
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()
@@ -172,7 +172,7 @@ public static class ComputedColumnFixtureDefinition
 
     /// <summary>
     /// 主辞書（図の方言＝SQL Server）と、実効方言（sqlserver / sqlite）ごとに解決した方言辞書を返す。
-    /// マルチ辞書オーバーロードの入力に使う。
+    /// マルチ辞書オーバーロードの入力に使う
     /// </summary>
     public static (
         IReadOnlyDictionary<Guid, CSharpTypeInfo> Primary,

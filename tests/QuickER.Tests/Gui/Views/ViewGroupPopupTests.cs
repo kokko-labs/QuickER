@@ -10,7 +10,7 @@ using static QuickER.Tests.TestSupport.WpfApplicationTestSupport;
 namespace QuickER.Tests.Gui.Views;
 
 /// <summary>
-/// ツールバーの表示グループ（トグル＋直下ポップアップ）の配線を検証するテストクラス。
+/// ツールバーの表示グループ（トグル＋直下ポップアップ）の配線を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
 /// D: <see cref="MySqlConnectionStringFactory.Build"/> で共通接続設定から組み立てた接続文字列が、
-/// 実コンテナへ接続できることを検証する統合テスト。
+/// 実コンテナへ接続できることを検証する統合テスト
 /// </summary>
 [Trait("Category", "Integration")]
 [Collection(MySqlContainerCollection.Name)]
@@ -21,7 +21,7 @@ public sealed class MySqlConnectionStringFactoryIntegrationTests(MySqlContainerF
 
     /// <summary>
     /// コンテナの接続文字列を分解して組んだ <see cref="QuickER.Provider.DbConnectionSettings"/> から
-    /// ファクトリで接続文字列を構築し、実際に接続・簡易クエリが成功することを検証する。
+    /// ファクトリで接続文字列を構築し、実際に接続・簡易クエリが成功することを検証する
     /// </summary>
     [Fact(DisplayName = "[Integration] D: 接続文字列ファクトリの出力でコンテナへ実接続できる")]
     public async Task Build_ConnectsToContainer()
@@ -42,7 +42,7 @@ public sealed class MySqlConnectionStringFactoryIntegrationTests(MySqlContainerF
     }
 
     /// <summary>
-    /// TLS 要求水準が実際にドライバまで届いていることを、実コンテナへの接続可否の差で検証する。
+    /// TLS 要求水準が実際にドライバまで届いていることを、実コンテナへの接続可否の差で検証する
     /// </summary>
     /// <remarks>
     /// テストコンテナの証明書は自己署名（あるいは TLS 自体が無効）なので、

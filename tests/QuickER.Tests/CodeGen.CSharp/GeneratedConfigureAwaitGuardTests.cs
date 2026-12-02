@@ -11,7 +11,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// 生成コード（フィクスチャ・ランタイムパッケージ用ソース・サンプルの生成物）の <c>await</c> がすべて
-/// <c>.ConfigureAwait(false)</c> 付きであることを検証するガード。
+/// <c>.ConfigureAwait(false)</c> 付きであることを検証するガード
 /// </summary>
 /// <remarks>
 /// <para>

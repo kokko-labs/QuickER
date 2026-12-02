@@ -13,7 +13,7 @@ internal static partial class SelectionRules
     /// 選んだ外部キーの追加・作り直しのうち、参照アクション <c>SET NULL</c> を使い、子の列が同期後に NOT NULL になるものを
     /// 計画から外し、<see cref="SyncPlanWarningKind.SetNullOnNotNullColumn"/> で名指しする（作り直しは展開前の 1 項目として
     /// 外すので、削除だけが走って外部キーが消えたまま残らない）。ほかの方言では何も外さない
-    /// （外さずに名指しするのは <see cref="Assessment.AssessmentRules.WarnSetNullForeignKeysOnNotNullColumns"/>）。
+    /// （外さずに名指しするのは <see cref="Assessment.AssessmentRules.WarnSetNullForeignKeysOnNotNullColumns"/>）
     /// </summary>
     /// <param name="state">選択済みの項目（外部キーの作り直しは展開前）とその同期後の事実</param>
     /// <param name="context">
@@ -51,7 +51,7 @@ internal static partial class SelectionRules
 
     /// <summary>
     /// 選んだ外部キーの追加・作り直しのうち、参照アクション <c>SET NULL</c> を使い、子の列が同期後に NOT NULL になるものを、
-    /// 項目の並びの順に返す（子の表・スクリプトが付ける名前・NOT NULL になる子の列つき）。
+    /// 項目の並びの順に返す（子の表・スクリプトが付ける名前・NOT NULL になる子の列つき）
     /// </summary>
     /// <remarks>
     /// 子の列の同期後の NULL 許容は、選んだ主キーの変更で主キーに入る列は NOT NULL、選んだ列の変更があればその値、

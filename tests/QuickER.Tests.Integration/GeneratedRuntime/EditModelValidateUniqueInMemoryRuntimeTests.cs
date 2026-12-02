@@ -6,7 +6,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// EditModel の照合糖衣（<c>ValidateUniqueAsync</c>）を、インメモリ Repository（クエリフィクスチャ）で検証する派生。
+/// EditModel の照合糖衣（<c>ValidateUniqueAsync</c>）を、インメモリ Repository（クエリフィクスチャ）で検証する派生
 /// </summary>
 /// <remarks>
 /// インメモリの重複チェックは SQL を組まず一意制約ごとの索引を引く別の実装（<c>src/QuickER.Runtime.InMemory/CLAUDE.md</c>「一意制約の索引」）で、

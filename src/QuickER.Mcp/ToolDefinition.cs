@@ -2,7 +2,7 @@ namespace QuickER.Mcp;
 
 /// <summary>
 /// LLM／MCP へ公開する 1 ツールの定義（スキーマ）。VM・DB 非依存の純粋な POCO で、
-/// クラス名は JSON 直列化に影響せず（プロパティ名のみ使用）、各 LLM SDK 形式・MCP ツールへ変換される。
+/// クラス名は JSON 直列化に影響せず（プロパティ名のみ使用）、各 LLM SDK 形式・MCP ツールへ変換される
 /// </summary>
 public sealed class ToolDefinition
 {

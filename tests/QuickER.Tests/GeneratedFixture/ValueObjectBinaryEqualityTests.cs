@@ -6,7 +6,7 @@ namespace QuickER.Tests.GeneratedConcurrencyFixture;
 
 /// <summary>
 /// byte[] を内包する VO（<c>ValueObjectBinaryBase</c>）の等値・ハッシュ契約を、コミット済みフィクスチャ
-/// （<c>ConcurrencyFixture.g.cs</c> の <c>RowVerValue</c>）の実型に対して検証する（DB 不要・CI 常時実行）。
+/// （<c>ConcurrencyFixture.g.cs</c> の <c>RowVerValue</c>）の実型に対して検証する（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// <para>

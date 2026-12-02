@@ -15,7 +15,7 @@ namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
 /// B: MySQL の「末尾句だけを変える」同期（説明同期・列順同期）が、実 DB の列属性を落とさないことを
-/// 実 MySQL で検証する統合テスト。
+/// 実 MySQL で検証する統合テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -63,7 +63,7 @@ public sealed class MySqlColumnAttributeSyncIntegrationTests(MySqlContainerFixtu
 
     /// <summary>
     /// 実在する列と実在しない列が 1 本のスクリプトに混ざっても、実在列だけが正しく更新され、
-    /// 不在列の分がユーザー変数の持ち越しで別の列を汚さないことを検証する。
+    /// 不在列の分がユーザー変数の持ち越しで別の列を汚さないことを検証する
     /// </summary>
     /// <remarks>
     /// <c>SELECT ... INTO</c> は該当行が無いとユーザー変数を書き換えないため、検索前の初期化を
@@ -100,7 +100,7 @@ public sealed class MySqlColumnAttributeSyncIntegrationTests(MySqlContainerFixtu
 
     /// <summary>
     /// スキーマ修飾名の説明同期が、カレント DB の同名テーブルに一切触れず、対象テーブル自身の
-    /// 属性を温存して説明だけを変えることを検証する。
+    /// 属性を温存して説明だけを変えることを検証する
     /// </summary>
     /// <remarks>
     /// カタログ検索を <c>DATABASE()</c> 固定にすると、<c>other.t</c> を対象にした文がカレント DB の
@@ -154,7 +154,7 @@ public sealed class MySqlColumnAttributeSyncIntegrationTests(MySqlContainerFixtu
     }
 
     /// <summary>
-    /// セッションに <c>NO_BACKSLASH_ESCAPES</c> が立っていても、説明が化けずに往復することを検証する。
+    /// セッションに <c>NO_BACKSLASH_ESCAPES</c> が立っていても、説明が化けずに往復することを検証する
     /// </summary>
     /// <remarks>
     /// 同期スクリプトのリテラルは「バックスラッシュもエスケープ文字」という MySQL 既定を前提に
@@ -243,7 +243,7 @@ public sealed class MySqlColumnAttributeSyncIntegrationTests(MySqlContainerFixtu
     /// <summary>
     /// 列の変更（型・NULL 許容）が、図の型と NULL 許容だけを差し替え、ほかの列属性（DEFAULT・AUTO_INCREMENT・照合順序と
     /// 文字集合・ON UPDATE・INVISIBLE・SRID・COMMENT）を保つことを検証する（以前は MODIFY を図から組み、これらを落としていた）。
-    /// 文字列型から JSON 型へ変える列は、照合順序を書き添えずに通る（JSON は COLLATE を受け付けない）。変えない列は 1 項目も動かない。
+    /// 文字列型から JSON 型へ変える列は、照合順序を書き添えずに通る（JSON は COLLATE を受け付けない）。変えない列は 1 項目も動かない
     /// </summary>
     [Fact(DisplayName = "[Integration] B: 列の変更は型と NULL 許容だけを変え、ほかの列属性を保つ")]
     public async Task AlterColumn_ChangesOnlyTypeAndNullability()
@@ -343,7 +343,7 @@ public sealed class MySqlColumnAttributeSyncIntegrationTests(MySqlContainerFixtu
 
     /// <summary>
     /// 列の変更は、実行時に列が無ければ失敗させることを検証する（選んだ列の変更が黙って何もしないのは誤り）。
-    /// 説明・列順の同期は、列が無ければ何もしない（<see cref="CommentSync_MixedPresentAndMissingColumns_TouchesOnlyExisting"/>）。
+    /// 説明・列順の同期は、列が無ければ何もしない（<see cref="CommentSync_MixedPresentAndMissingColumns_TouchesOnlyExisting"/>）
     /// </summary>
     [Fact(DisplayName = "[Integration] B: 列の変更は、実行時に列が無ければ失敗する")]
     public async Task AlterColumn_MissingColumn_Fails()

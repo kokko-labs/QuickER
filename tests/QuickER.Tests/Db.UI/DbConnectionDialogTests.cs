@@ -13,7 +13,7 @@ namespace QuickER.Tests.Db.UI;
 
 /// <summary>
 /// <see cref="DbConnectionDialog"/> の BAML 読み込み（InitializeComponent）が成功することと、
-/// 認証方式のコンボが表示名つきの選択肢を出すことを検証する（XAML の参照の漏れ・束縛の書き損じの回帰防止）。
+/// 認証方式のコンボが表示名つきの選択肢を出すことを検証する（XAML の参照の漏れ・束縛の書き損じの回帰防止）
 /// </summary>
 public class DbConnectionDialogTests
 {

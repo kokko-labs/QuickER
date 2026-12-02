@@ -47,7 +47,7 @@ internal enum FuzzTypeKind
 }
 
 /// <summary>
-/// 同期計画の総当たり（<see cref="SyncPlanFuzzTestsBase"/>）が方言ごとに差し替える部分。
+/// 同期計画の総当たり（<see cref="SyncPlanFuzzTestsBase"/>）が方言ごとに差し替える部分
 /// </summary>
 /// <remarks>
 /// 図の DB への作成・データの投入・計算列の追加は、すべて方言の同期の実行器（<see cref="ISchemaSyncExecutor"/>）へ
@@ -492,17 +492,17 @@ internal abstract partial class SyncPlanFuzzDialect
 
     /// <summary>
     /// 参照アクション（CASCADE / SET NULL）を生成してよいか。SQL Server は循環・複数経路の連鎖を
-    /// CREATE の時点で断る（QuickER の外の制約）ため、NO ACTION だけを使う。
+    /// CREATE の時点で断る（QuickER の外の制約）ため、NO ACTION だけを使う
     /// </summary>
     public virtual bool AllowCascade => true;
 
     /// <summary>
-    /// 同じ列ペアから同じ親へ外部キーを 2 本張れるか。Oracle は ORA-02275 で断る（QuickER の外の制約）。
+    /// 同じ列ペアから同じ親へ外部キーを 2 本張れるか。Oracle は ORA-02275 で断る（QuickER の外の制約）
     /// </summary>
     public virtual bool AllowDuplicateForeignKeys => true;
 
     /// <summary>
-    /// 同じ列の並びに一意制約を 2 つ張れるか。Oracle は ORA-02261 で断る（QuickER の外の制約）。
+    /// 同じ列の並びに一意制約を 2 つ張れるか。Oracle は ORA-02261 で断る（QuickER の外の制約）
     /// </summary>
     public virtual bool AllowDuplicateUniqueConstraints => true;
 
@@ -648,7 +648,7 @@ internal abstract partial class SyncPlanFuzzDialect
 
     /// <summary>
     /// 整数の列 <paramref name="source"/> に 1 を足す計算列（生成列）を後から足す文。
-    /// QuickER の DDL は式を持たないので、計算列は DB を作った後でこの文で足す。
+    /// QuickER の DDL は式を持たないので、計算列は DB を作った後でこの文で足す
     /// </summary>
     public abstract string AddComputedColumnSql(string table, string column, string source);
 
@@ -752,7 +752,7 @@ internal sealed class SqliteSyncPlanFuzzDialect : SyncPlanFuzzDialect, IDisposab
 
     /// <summary>
     /// 種ごとに新しいファイルを作る（前の種のジャーナルを持ち越さない）。
-    /// 同期の実行器は既存のファイルしか開かないので、ここで空のファイルを作っておく。
+    /// 同期の実行器は既存のファイルしか開かないので、ここで空のファイルを作っておく
     /// </summary>
     public override async Task ResetAsync(CancellationToken ct)
     {

@@ -9,7 +9,7 @@ using CliStrings = QuickER.Cli.Resources.Strings;
 namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
-/// CLI <c>scaffold</c> が取込警告を stderr へ出しつつ生成を完遂することを検証する統合テスト。
+/// CLI <c>scaffold</c> が取込警告を stderr へ出しつつ生成を完遂することを検証する統合テスト
 /// </summary>
 /// <remarks>
 /// GUI 側（<c>DbImportCommandService</c>）はモーダルの内訳で同じ警告を提示する。両者は同じ

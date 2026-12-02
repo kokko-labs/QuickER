@@ -5,7 +5,7 @@ using QuickER.Model;
 namespace QuickER.AI.Mock;
 
 /// <summary>
-/// 現在の ER 図と、モックの設計（<c>mock.json</c>）の元になったスキーマ・画面が宣言したテーブルとの食い違い。
+/// 現在の ER 図と、モックの設計（<c>mock.json</c>）の元になったスキーマ・画面が宣言したテーブルとの食い違い
 /// </summary>
 /// <param name="SourceSchemaRecorded">設計の元のスキーマ（<see cref="MockManifest.SourceSchema"/>）が記録されていたか</param>
 /// <param name="TablesOnlyInDesign">設計の元のスキーマにあって、今の図に無いテーブル</param>
@@ -25,7 +25,7 @@ internal sealed record MockSchemaMismatch(
 )
 {
     /// <summary>
-    /// 生成の前に利用者へ確認するか（テーブルの有無と、画面が宣言しているのに図に無いテーブル）。
+    /// 生成の前に利用者へ確認するか（テーブルの有無と、画面が宣言しているのに図に無いテーブル）
     /// </summary>
     /// <remarks>
     /// これらは画面が作れない原因になる（設計の画面が図に無いエンティティを使う）。内容・リレーション・対象 DBMS だけの違いは
@@ -92,7 +92,7 @@ internal sealed record MockSchemaMismatch(
     }
 
     /// <summary>
-    /// 図のテーブル名の集合（<see cref="SchemaNames"/> の規則で照らす）。画面の宣言をテーブルと照らすときの唯一の作り方。
+    /// 図のテーブル名の集合（<see cref="SchemaNames"/> の規則で照らす）。画面の宣言をテーブルと照らすときの唯一の作り方
     /// </summary>
     internal static HashSet<string> SchemaTableNames(ErDiagram diagram)
     {

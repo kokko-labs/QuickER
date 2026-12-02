@@ -7,7 +7,7 @@ namespace QuickER.Provider;
 
 /// <summary>
 /// 複合外部キーの列ペアを、参照先のキー（主キー、無ければ一意制約）の列の並びへ並べ替える
-/// （<see cref="QuickER.Dialects.UnsupportedDefinitionKind.CompositeForeignKeyColumnOrder"/>）。
+/// （<see cref="QuickER.Dialects.UnsupportedDefinitionKind.CompositeForeignKeyColumnOrder"/>）
 /// </summary>
 /// <remarks>
 /// <para>

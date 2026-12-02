@@ -329,7 +329,7 @@ internal static class SyncPlanStaticRules
     }
 
     /// <summary>
-    /// M1：前寄せしたセクション（<see cref="SyncPlanSection.IsMovedFirst"/>）のどれかの文が、計画の順のその位置で断られると予言される（前寄せの後ろへ進まない）。
+    /// M1：前寄せしたセクション（<see cref="SyncPlanSection.IsMovedFirst"/>）のどれかの文が、計画の順のその位置で断られると予言される（前寄せの後ろへ進まない）
     /// </summary>
     /// <remarks>
     /// 前寄せは「残す外部キーに阻まれて必ず断られる文」を、何も外さないうちに失敗させるために先頭へ移す。移した文が先頭の位置では通る
@@ -385,7 +385,7 @@ internal static class SyncPlanStaticRules
     /// <summary>
     /// D9 の並び：DDL を暗黙コミットする方言で、同じ計画の前の方で外した外部キーの付け直しが、新しい外部キー（DB に無い外部キー）の
     /// 追加より後ろにあるか、付け直しの段（0＝そのまま・1＝参照アクションだけを変える・2＝親の表か列の組を変える）が小さい付け直しが、
-    /// 段の大きい付け直しより後ろにある。
+    /// 段の大きい付け直しより後ろにある
     /// </summary>
     /// <remarks>
     /// <para>

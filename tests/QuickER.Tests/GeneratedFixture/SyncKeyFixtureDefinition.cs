@@ -10,7 +10,7 @@ namespace QuickER.Tests.GeneratedSyncKeyFixture;
 
 /// <summary>
 /// 双方向同期支援（<see cref="CodeGenerationOptions.GenerateSyncSupport"/>）の版なしの表の主キーの型をそろえて並べる
-/// フィクスチャの単一ソース。
+/// フィクスチャの単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -53,7 +53,7 @@ public static class SyncKeyFixtureDefinition
 
     /// <summary>
     /// フィクスチャ生成に用いる決定的なオプション。
-    /// SQL Server（サーバー）／SQLite（ローカル）の QuickER 版 Repository ＋ 同期支援。
+    /// SQL Server（サーバー）／SQLite（ローカル）の QuickER 版 Repository ＋ 同期支援
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()
@@ -139,7 +139,7 @@ public static class SyncKeyFixtureDefinition
     }
 
     /// <summary>
-    /// 主辞書（図の方言＝SQL Server）と、実効方言（sqlserver / sqlite）ごとに解決した方言辞書を返す。
+    /// 主辞書（図の方言＝SQL Server）と、実効方言（sqlserver / sqlite）ごとに解決した方言辞書を返す
     /// </summary>
     public static (
         IReadOnlyDictionary<Guid, CSharpTypeInfo> Primary,

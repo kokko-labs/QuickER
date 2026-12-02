@@ -5,7 +5,7 @@ using QuickER.Documents;
 namespace QuickER.Mcp.Tools;
 
 /// <summary>
-/// 名前付きクエリ定義ツール（<c>set_query</c> / <c>list_queries</c> / <c>remove_query</c>）の MCP 面ラッパ。
+/// 名前付きクエリ定義ツール（<c>set_query</c> / <c>list_queries</c> / <c>remove_query</c>）の MCP 面ラッパ
 /// </summary>
 /// <remarks>
 /// <para>

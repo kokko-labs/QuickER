@@ -13,7 +13,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 生成した同期支援を「サーバー＝実 SQL Server を HTTP の向こう側・ローカル＝実ファイル SQLite」で動かす統合テスト。
+/// 生成した同期支援を「サーバー＝実 SQL Server を HTTP の向こう側・ローカル＝実ファイル SQLite」で動かす統合テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -103,7 +103,7 @@ public sealed class SyncSupportRemoteAdoSqlServerFixtureRuntimeTests(
         _clientProvider.GetRequiredService<ISyncServerSource<SyncOrderEntity, int>>();
 
     /// <summary>
-    /// 実 <c>MIN_ACTIVE_ROWVERSION()</c> の値が HTTP 越しに（Base64 の byte[] として）そのまま届く。
+    /// 実 <c>MIN_ACTIVE_ROWVERSION()</c> の値が HTTP 越しに（Base64 の byte[] として）そのまま届く
     /// </summary>
     [Fact(DisplayName = "[Sync/SqlServer/HTTP] MIN_ACTIVE_ROWVERSION() が HTTP 越しに届く")]
     public async Task ChangeCeiling_TravelsOverHttp()
@@ -120,7 +120,7 @@ public sealed class SyncSupportRemoteAdoSqlServerFixtureRuntimeTests(
 
     /// <summary>
     /// ローカル編集のアップロードは既存のリモートエンドポイントを通り、新しいサーバー版がミラーへ書き戻る。
-    /// サーバーで先に更新された行は本物の版ガードが 409 として拒み、競合として収集される。
+    /// サーバーで先に更新された行は本物の版ガードが 409 として拒み、競合として収集される
     /// </summary>
     [Fact(
         DisplayName = "[Sync/SqlServer/HTTP] アップロードで版が書き戻り、版ガードの競合は 409 経由で収集される"
@@ -175,7 +175,7 @@ public sealed class SyncSupportRemoteAdoSqlServerFixtureRuntimeTests(
 
     /// <summary>
     /// サーバーに NULL の値の行があるとき、ローカルで作った 2 行目の NULL の行は、HTTP 越しでも UniqueValueTakenOnServer として
-    /// 報告されて記録が残り、同期は止まらない（サーバーの事前チェックのエンドポイントが SQL Server の規則で答える）。
+    /// 報告されて記録が残り、同期は止まらない（サーバーの事前チェックのエンドポイントが SQL Server の規則で答える）
     /// </summary>
     [Fact(
         DisplayName = "[Sync/SqlServer/HTTP] NULL の一意な値がサーバーで埋まっていると、HTTP 越しでも報告されて止まらない"

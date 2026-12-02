@@ -5,7 +5,7 @@ using QuickER.Model;
 namespace QuickER.Tests.GeneratedSqliteValueConversionFixture;
 
 /// <summary>
-/// SQLite 方言 × 値オブジェクト（VO）で、<c>Convert.ChangeType</c> が扱えない CLR 型を持つ列を生成するフィクスチャの単一ソース。
+/// SQLite 方言 × 値オブジェクト（VO）で、<c>Convert.ChangeType</c> が扱えない CLR 型を持つ列を生成するフィクスチャの単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -44,7 +44,7 @@ public static class SqliteValueConversionFixtureDefinition
 
     /// <summary>
     /// フィクスチャ生成に用いる決定的なオプション。
-    /// SQLite 方言のQuickER 版 Repository ＋ 値オブジェクトのみを生成する。
+    /// SQLite 方言のQuickER 版 Repository ＋ 値オブジェクトのみを生成する
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()

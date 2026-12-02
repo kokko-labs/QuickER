@@ -22,7 +22,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 無制限バイナリ除外の生成物を、実 HTTP（Kestrel を 127.0.0.1 の空きポートで in-process 起動）＋実 SQLite の
 /// 3 階層構成で検証する。サーバー実体はQuickER の <c>SqliteRepository</c>（除外が効く側）で、クライアントは
-/// 生成された HTTP リモート実装のみを使う。
+/// 生成された HTTP リモート実装のみを使う
 /// </summary>
 /// <remarks>
 /// 除外列が未取得で返ること・除外列に値を残した更新をクライアントで断ること・Stream の往復と契約（行なしと NULL・NULL の設定・
@@ -130,7 +130,7 @@ public sealed class BinaryColumnRemoteAdoSqliteRuntimeTests : IAsyncLifetime
 
     /// <summary>
     /// 9. <c>allowUnboundedUploads: true</c> でマップしたグループのバイナリ PUT はリクエストサイズ制限が
-    /// 解除されている（既定 30MB 超の 31MB を実転送して成功）。
+    /// 解除されている（既定 30MB 超の 31MB を実転送して成功）
     /// </summary>
     /// <remarks>
     /// 解除は<b>オプトイン</b>なので、共有サーバー（既定＝解除なし）ではなくこのテスト専用のサーバーを立てる。
@@ -183,7 +183,7 @@ public sealed class BinaryColumnRemoteAdoSqliteRuntimeTests : IAsyncLifetime
 
     /// <summary>
     /// 9b. 対照: 既定（オプトインなし）のバイナリ PUT はホストのリクエストサイズ制限が効き、
-    /// 30MB 超は生成クライアントで 413 の <see cref="RemoteRepositoryException"/> になる。
+    /// 30MB 超は生成クライアントで 413 の <see cref="RemoteRepositoryException"/> になる
     /// </summary>
     /// <remarks>
     /// <para>
@@ -255,7 +255,7 @@ public sealed class BinaryColumnRemoteAdoSqliteRuntimeTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// 100 Continue を 30 秒まで待つ HttpClient を作る（<paramref name="baseAddress"/> を渡すとそれを既定の宛先にする）。
+    /// 100 Continue を 30 秒まで待つ HttpClient を作る（<paramref name="baseAddress"/> を渡すとそれを既定の宛先にする）
     /// </summary>
     /// <remarks>
     /// 既定の 1 秒では、負荷でサーバーの応答が遅れたときに本文が送られ、本文を読まずに閉じられた接続の
@@ -277,7 +277,7 @@ public sealed class BinaryColumnRemoteAdoSqliteRuntimeTests : IAsyncLifetime
 
     /// <summary>
     /// 9c. 宣言された <c>Content-Length</c> がホストのリクエストサイズ上限を超える PUT は、
-    /// <b>書き込みを 1 度も呼ばないまま</b> 413（分類済み <c>RemoteError</c> 本文つき）で拒否される。
+    /// <b>書き込みを 1 度も呼ばないまま</b> 413（分類済み <c>RemoteError</c> 本文つき）で拒否される
     /// </summary>
     /// <remarks>
     /// <para>
@@ -397,7 +397,7 @@ public sealed class BinaryColumnRemoteAdoSqliteRuntimeTests : IAsyncLifetime
 
     /// <summary>
     /// 9d. ホストが <c>IHttpMaxRequestBodySizeFeature</c> を公開しない配置でも、オプトインしていない
-    /// バイナリ PUT の宣言長は既定上限（Kestrel 既定の 30,000,000）と突き合わせて 413 で拒否される。
+    /// バイナリ PUT の宣言長は既定上限（Kestrel 既定の 30,000,000）と突き合わせて 413 で拒否される
     /// </summary>
     /// <remarks>
     /// <para>
@@ -560,7 +560,7 @@ public sealed class BinaryColumnRemoteAdoSqliteRuntimeTests : IAsyncLifetime
 
     /// <summary>
     /// 12. 生成サーバーのバイナリ PUT は Content-Length 欠落（chunked 転送）で 411 を返す。生成クライアントは送信前に弾く
-    /// （length 必須）ため、素の <see cref="HttpClient"/> で chunked PUT を直接送り、サーバー側の 411 分岐を観測する。
+    /// （length 必須）ため、素の <see cref="HttpClient"/> で chunked PUT を直接送り、サーバー側の 411 分岐を観測する
     /// </summary>
     [Fact(
         DisplayName = "[Binary/Remote] 12: chunked PUT（Content-Length 欠落）はサーバーが 411 を返す"
@@ -612,7 +612,7 @@ public sealed class BinaryColumnRemoteAdoSqliteRuntimeTests : IAsyncLifetime
 
     /// <summary>
     /// 13. バイナリエンドポイントの <c>id</c> 欠落はリクエスト解釈の失敗＝400（従来は 500 だった経路の回帰防止）。
-    /// 生成クライアントは必ず id を付けるため、素の <see cref="HttpClient"/> で直接送って観測する。
+    /// 生成クライアントは必ず id を付けるため、素の <see cref="HttpClient"/> で直接送って観測する
     /// </summary>
     [Fact(DisplayName = "[Binary/Remote] 13: id 欠落の GET/DELETE は 400（BadRequest）になる")]
     public async Task BinaryEndpoints_MissingId_ReturnsBadRequest()
@@ -664,7 +664,7 @@ public sealed class BinaryColumnRemoteAdoSqliteRuntimeTests : IAsyncLifetime
 
     /// <summary>
     /// 15. 行なし 404 は marker（<c>RemoteError{Type:"NotFound"}</c>）を伴い、marker のない 404
-    /// （プレフィックス誤りなどでエンドポイントに届かなかった応答）は例外になる。
+    /// （プレフィックス誤りなどでエンドポイントに届かなかった応答）は例外になる
     /// </summary>
     /// <remarks>
     /// 前者は既存の「404→false」契約そのもの。後者を false に畳むと、ベースアドレスの設定ミスが

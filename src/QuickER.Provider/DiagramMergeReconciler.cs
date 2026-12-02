@@ -3,7 +3,7 @@ using QuickER.Model;
 namespace QuickER.Provider;
 
 /// <summary>
-/// DB / Excel の再取込で、取込結果の Guid を現在図へ引き継ぐ「マージ取込」の照合処理。
+/// DB / Excel の再取込で、取込結果の Guid を現在図へ引き継ぐ「マージ取込」の照合処理
 /// </summary>
 /// <remarks>
 /// <para>

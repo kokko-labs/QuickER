@@ -11,7 +11,7 @@ using QuickER.Provider.Sqlite;
 namespace QuickER.Tests.Integration;
 
 /// <summary>
-/// SQLite 統合テスト用の一時ファイル DB を扱うヘルパー（Testcontainers / Docker を一切使わない）。
+/// SQLite 統合テスト用の一時ファイル DB を扱うヘルパー（Testcontainers / Docker を一切使わない）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -39,7 +39,7 @@ internal sealed class SqliteTempDatabase : IDisposable
 
     /// <summary>
     /// 一時ディレクトリを作り、その中に空でない一意な <c>.db</c> パスを用意する
-    /// （ファイル自体はまだ作らない＝ReadOnly の空 DB 自動生成ガードを検証できるようにするため）。
+    /// （ファイル自体はまだ作らない＝ReadOnly の空 DB 自動生成ガードを検証できるようにするため）
     /// </summary>
     public static SqliteTempDatabase Create()
     {
@@ -94,7 +94,7 @@ internal sealed class SqliteTempDatabase : IDisposable
 
     /// <summary>
     /// 一時 DB のユーザーテーブルをすべて DROP し、各テストをクリーンな状態から始める
-    /// （SQL Server 側の <c>SqlServerContainerFixture.ResetSchemaAsync</c> と対称の汎用実装）。
+    /// （SQL Server 側の <c>SqlServerContainerFixture.ResetSchemaAsync</c> と対称の汎用実装）
     /// </summary>
     /// <remarks>
     /// <c>sqlite_master</c> から実テーブルを列挙して落とすため、テスト側がテーブル名や削除順を持たなくてよい。

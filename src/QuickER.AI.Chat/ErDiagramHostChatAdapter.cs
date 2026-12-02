@@ -9,7 +9,7 @@ using QuickER.Model;
 namespace QuickER.AI.Chat;
 
 /// <summary>
-/// 契約 <see cref="IErDiagramHost"/> を、AI チャット ViewModel が要求する <see cref="IErDiagramChatHost"/> へ適合させるアダプタ。
+/// 契約 <see cref="IErDiagramHost"/> を、AI チャット ViewModel が要求する <see cref="IErDiagramChatHost"/> へ適合させるアダプタ
 /// </summary>
 /// <remarks>
 /// フィーチャーモジュール（QuickER.AI.Chat）側に置く「契約 → チャット固有インターフェイス」の橋渡し。
@@ -41,7 +41,7 @@ public sealed class ErDiagramHostChatAdapter : IErDiagramChatHost
     public void AutoArrangeNewDiagram() => _host.AutoArrangeNewDiagram();
 
     /// <summary>
-    /// AI エンジン（QuickER.AI）の <see cref="IErDiagramToolHost"/> を、契約 <see cref="IErDiagramHost"/> へ橋渡しする実装。
+    /// AI エンジン（QuickER.AI）の <see cref="IErDiagramToolHost"/> を、契約 <see cref="IErDiagramHost"/> へ橋渡しする実装
     /// </summary>
     /// <remarks>
     /// 全エンジン（API キー接続の <c>ChatTurnEngine</c>・Claude Code のプロセス内 MCP サーバ・Codex の dynamicTools）は

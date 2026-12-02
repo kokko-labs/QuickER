@@ -5,7 +5,7 @@ namespace QuickER.AI.UI;
 
 /// <summary>
 /// 添付チップ列＋クリップ（添付追加）ボタンの共通 UserControl。
-/// AiChatDialog / MockGenerationDialog の両方が入力欄の上に配置し、添付 UI を二重実装しない。
+/// AiChatDialog / MockGenerationDialog の両方が入力欄の上に配置し、添付 UI を二重実装しない
 /// </summary>
 /// <remarks>
 /// チップ表示・削除・可否（無効化＋理由ツールチップ）は <see cref="AttachmentListViewModel"/> が担う。

@@ -10,7 +10,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 生成 EditModel・Mapper（<c>GeneratedFixture.g.cs</c>）と固定 infra の書式ヘルパーのうち、
-/// 同じ関数・同じ準備で入力と期待だけが違うものを、決まった形のシナリオの表で確かめる（DB 不要・CI 常時実行）。
+/// 同じ関数・同じ準備で入力と期待だけが違うものを、決まった形のシナリオの表で確かめる（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -340,7 +340,7 @@ public sealed class EditModelScenarioTests
 }
 
 /// <summary>
-/// テスト用の OnValidate が行うこと＝1 つのバインディングのプロパティへフックの枠のエラーを付ける（<see cref="Message"/> が null なら外す）か、外す口を呼ぶ。
+/// テスト用の OnValidate が行うこと＝1 つのバインディングのプロパティへフックの枠のエラーを付ける（<see cref="Message"/> が null なら外す）か、外す口を呼ぶ
 /// </summary>
 /// <param name="BindingName">エラーを付け外しするバインディングのプロパティ名</param>
 /// <param name="Message">付ける文言（null は外す＝<c>cond ? "…" : null</c> の書き方）</param>
@@ -407,7 +407,7 @@ internal sealed record InputSlotArmProbe(
 );
 
 /// <summary>
-/// em-input-slot-arm の手順（GeneratedFixture の値オブジェクトの腕と InMemoryFixture の値オブジェクトでない腕が共有する）。
+/// em-input-slot-arm の手順（GeneratedFixture の値オブジェクトの腕と InMemoryFixture の値オブジェクトでない腕が共有する）
 /// </summary>
 /// <remarks>
 /// 生成のバインディングのセッターは型ごとの腕（値オブジェクト＋解析・値オブジェクト・解析・バイナリ・文字列ほか）に分かれ、
@@ -419,7 +419,7 @@ internal static class EditModelInputSlotArms
     /// <summary>フックの枠に付ける文言</summary>
     internal const string HookMessage = "hook-error";
 
-    /// <summary>手順を流す。</summary>
+    /// <summary>手順を流す</summary>
     internal static void Run(EditModelInputSlotArmCase input)
     {
         var probe = input.Create();
@@ -464,7 +464,7 @@ internal static class EditModelInputSlotArms
 
 /// <summary>
 /// <see cref="CustomerEditModel"/> のテスト用の OnValidate（em-input-slot・em-input-slot-arm）。規則はインスタンスに持ち（表の行は並列に流れる）、
-/// 既定の空の規則ではフックは何もしないので、ほかのテストの振る舞いは変わらない。
+/// 既定の空の規則ではフックは何もしないので、ほかのテストの振る舞いは変わらない
 /// </summary>
 public sealed partial class CustomerEditModel
 {
@@ -567,7 +567,7 @@ internal sealed record EditModelProfileComparerCase(
 
 /// <summary>
 /// <see cref="CustomerProfileEditModel"/> の比較子の上書き（テスト用）。選び方を持たない既定では基底（全体の比較子）へ任せるので、
-/// ほかのテストの振る舞いは変わらない。
+/// ほかのテストの振る舞いは変わらない
 /// </summary>
 public sealed partial class CustomerProfileEditModel
 {

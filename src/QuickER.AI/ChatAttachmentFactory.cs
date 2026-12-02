@@ -62,7 +62,7 @@ public readonly record struct ChatAttachmentResult(
 /// 「読めるかは AI に任せる」思想で拡張子は不問とし、内容（マジックバイト・スニッフィング）で
 /// 画像 / PDF / テキスト / その他バイナリの 4 種へ分類する。各種別の上限を検証し、
 /// 画像がサイズ超過のときは注入された「縮小デリゲート」を試す。
-/// WPF 非依存のため縮小の実装自体は持たず、差し込み口（デリゲート）だけを備える。
+/// WPF 非依存のため縮小の実装自体は持たず、差し込み口（デリゲート）だけを備える
 /// </summary>
 public static class ChatAttachmentFactory
 {
@@ -73,7 +73,7 @@ public static class ChatAttachmentFactory
 
     /// <summary>
     /// 画像のサイズ超過時に呼ぶ縮小デリゲートの型。
-    /// 入力（元バイト列・MIME タイプ）を受け取り、縮小後のバイト列を返す。縮小できないときは null を返す。
+    /// 入力（元バイト列・MIME タイプ）を受け取り、縮小後のバイト列を返す。縮小できないときは null を返す
     /// </summary>
     /// <remarks>本体（QuickER.AI）は WPF の画像 API を持たないため、実装は Gui 側で注入する。</remarks>
     public delegate byte[]? ImageShrinker(byte[] data, string mediaType);
@@ -164,7 +164,7 @@ public static class ChatAttachmentFactory
 
     /// <summary>
     /// ファイル名・バイト列から添付を生成する。内容から種別を判定（画像/PDF/テキスト/バイナリ）し、
-    /// 種別ごとの上限を適用する（画像は超過時に縮小を試みる）。拡張子は判定に使わない。
+    /// 種別ごとの上限を適用する（画像は超過時に縮小を試みる）。拡張子は判定に使わない
     /// </summary>
     /// <param name="fileName">元ファイル名（表示・書き出し用）</param>
     /// <param name="data">ファイルのバイト列</param>
@@ -205,7 +205,7 @@ public static class ChatAttachmentFactory
     /// <summary>
     /// バイト列の内容から種別と MIME タイプを判定する。
     /// マジックバイトで画像・PDF を確定し、残りは UTF-8 テキスト判定（BOM・制御文字比率）で
-    /// テキスト / その他バイナリへ振り分ける。
+    /// テキスト / その他バイナリへ振り分ける
     /// </summary>
     internal static (ChatAttachmentKind Kind, string MediaType) Classify(byte[] data)
     {
@@ -373,7 +373,7 @@ public static class ChatAttachmentFactory
     /// <summary>
     /// バイト列が UTF-8 テキストとして妥当かをスニッフィングする（明快さ優先の簡易判定）。
     /// UTF-8 BOM 付きは即テキスト。NUL バイトを含めばバイナリ。制御文字（改行・タブ等を除く）の
-    /// 比率が高ければバイナリ。UTF-8 として厳格にデコードできればテキストとみなす。
+    /// 比率が高ければバイナリ。UTF-8 として厳格にデコードできればテキストとみなす
     /// </summary>
     internal static bool IsProbablyText(byte[] data)
     {

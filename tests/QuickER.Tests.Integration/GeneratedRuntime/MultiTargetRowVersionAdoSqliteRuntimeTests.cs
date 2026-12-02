@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// マルチターゲット（SQL Server ＋ SQLite）で生成した rowversion 列を、ローカル側の SQLite で
-/// 「通常のバイナリ列（サーバー版のミラー置き場）」として読み書きできることを実 DB で検証する。
+/// 「通常のバイナリ列（サーバー版のミラー置き場）」として読み書きできることを実 DB で検証する
 /// </summary>
 /// <remarks>
 /// <para>

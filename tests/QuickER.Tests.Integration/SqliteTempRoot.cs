@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration;
 
 /// <summary>
 /// SQLite の一時 DB（<see cref="SqliteTempDatabase"/>）の置き場所と片付け。
-/// 置き場所は <c>%TEMP%\quicker-it\&lt;実行&gt;\&lt;db&gt;</c> で、実行（テストのプロセス）ごとに親フォルダを 1 つ持つ。
+/// 置き場所は <c>%TEMP%\quicker-it\&lt;実行&gt;\&lt;db&gt;</c> で、実行（テストのプロセス）ごとに親フォルダを 1 つ持つ
 /// </summary>
 /// <remarks>
 /// <para>
@@ -149,7 +149,7 @@ public sealed class SqliteTempRoot : IDisposable
 
         /// <summary>
         /// ロックのファイルを <see cref="FileShare.None"/> で開ければ、その実行は終わっている。
-        /// 開けないとき・例外が出たときは走っていると見なす（走っている実行の DB を消さない側へ倒す）。
+        /// 開けないとき・例外が出たときは走っていると見なす（走っている実行の DB を消さない側へ倒す）
         /// </summary>
         private static bool HasFinished(string lockPath)
         {

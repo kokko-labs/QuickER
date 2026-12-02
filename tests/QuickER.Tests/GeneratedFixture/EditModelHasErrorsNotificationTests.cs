@@ -7,7 +7,7 @@ namespace QuickER.Tests.GeneratedInMemoryFixture;
 
 /// <summary>
 /// <c>HasErrors</c> の PropertyChanged 通知を、コミット済みフィクスチャ（<c>InMemoryFixture.g.cs</c> の
-/// BlankProbeEditModel）の実型で検証する（DB 不要・CI 常時実行）。
+/// BlankProbeEditModel）の実型で検証する（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// 固定する規則: エラーの増減（<c>ErrorsChanged</c> が上がる全箇所）と対で <c>HasErrors</c> の

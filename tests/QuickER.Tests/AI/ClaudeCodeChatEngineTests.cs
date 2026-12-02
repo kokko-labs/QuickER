@@ -181,7 +181,7 @@ public class ClaudeCodeChatEngineTests
 
     /// <summary>
     /// 資格情報の失効（<c>Failed to authenticate: OAuth session expired ...</c>）でも、
-    /// 案内文とあわせて CLI が報告した原因が残ることを検証する。
+    /// 案内文とあわせて CLI が報告した原因が残ることを検証する
     /// </summary>
     [Fact(DisplayName = "資格情報失効の未ログインは原因を併記して失敗完了する")]
     public async Task SendAsync_ExpiredCredentials_KeepsReportedCause()
@@ -239,7 +239,7 @@ public class ClaudeCodeChatEngineTests
     /// <summary>
     /// MCP サーバーの起動に失敗した後の初期化で起動を再試行し、続くターンが MCP 設定つき
     /// （ER ツールあり）で走ることを検証する（失敗したサーバーを保持すると再試行されず、
-    /// MCP 設定パスが空のままターンが走る）。起動の失敗はキャンセル済みトークンで起こす。
+    /// MCP 設定パスが空のままターンが走る）。起動の失敗はキャンセル済みトークンで起こす
     /// </summary>
     [Fact(DisplayName = "MCP サーバーの起動に失敗しても次の初期化で再試行する")]
     public async Task Initialize_AfterMcpStartFailure_RetriesAndPassesMcpConfig()
@@ -285,7 +285,7 @@ public class ClaudeCodeChatEngineTests
 
     /// <summary>
     /// 再確認のプローブ自体が失敗（起動の拒否・プロセス起動の失敗・標準入力への書き込みの失敗など）しても
-    /// 例外を投げず、赤の状態と理由入りの案内になることを検証する（投げると「再確認」ボタンからアプリが落ちる）。
+    /// 例外を投げず、赤の状態と理由入りの案内になることを検証する（投げると「再確認」ボタンからアプリが落ちる）
     /// </summary>
     [Fact(DisplayName = "再確認: プローブが投げても例外にせず赤＋理由の案内にする")]
     public async Task Refresh_ProbeThrows_BecomesNeedsActionWithReason()
@@ -309,7 +309,7 @@ public class ClaudeCodeChatEngineTests
 
     /// <summary>
     /// 初期化済みのエンジンを再び初期化しても（接続タブへ戻るたびに呼ばれる）、確認済みの状態を
-    /// 「未確認」へ戻さないことを検証する。
+    /// 「未確認」へ戻さないことを検証する
     /// </summary>
     [Fact(DisplayName = "初期化済みなら再初期化で確認済みの状態を戻さない")]
     public async Task Initialize_AfterRefresh_KeepsConfirmedStatus()

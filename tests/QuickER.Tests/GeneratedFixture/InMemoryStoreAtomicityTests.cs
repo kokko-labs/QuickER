@@ -11,7 +11,7 @@ using Xunit;
 namespace QuickER.Tests.GeneratedInMemoryFixture;
 
 /// <summary>
-/// インメモリストアの「保存単位の原子性」を、リポジトリ経由では作れない境界条件で直接検証する。
+/// インメモリストアの「保存単位の原子性」を、リポジトリ経由では作れない境界条件で直接検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -34,7 +34,7 @@ public sealed class InMemoryStoreAtomicityTests
     private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
 
     /// <summary>
-    /// 循環カスケードで <c>ExecuteDeleteAsync</c> が中断しても、先行して削除された子ごとストアは不変（全か無か）。
+    /// 循環カスケードで <c>ExecuteDeleteAsync</c> が中断しても、先行して削除された子ごとストアは不変（全か無か）
     /// </summary>
     [Fact(
         DisplayName = "[InMemory/Atomicity] ExecuteDelete: 循環カスケードの中断でストアは 1 行も変わらない"
@@ -69,7 +69,7 @@ public sealed class InMemoryStoreAtomicityTests
     /// <summary>
     /// 更新として開始した行がその間に削除されていた場合、<c>Publish</c> は staged スナップショットを適用せず
     /// <c>SaveConflictException</c>（<see cref="SaveConflictReason.NotFound"/>）で失敗する（復活させないのは
-    /// 実 DB の UPDATE と同じだが、黙って捨てると「保存できた」と報告しながら行が無い状態になる）。
+    /// 実 DB の UPDATE と同じだが、黙って捨てると「保存できた」と報告しながら行が無い状態になる）
     /// </summary>
     [Fact(
         DisplayName = "[InMemory/Atomicity] Publish: 削除された行への staged 更新は NotFound の競合になる"
@@ -104,7 +104,7 @@ public sealed class InMemoryStoreAtomicityTests
     }
 
     /// <summary>
-    /// 対照: staged 側が「削除」なら、行がその間に消えていても競合にしない（既に無い行の削除は実 DB でも no-op）。
+    /// 対照: staged 側が「削除」なら、行がその間に消えていても競合にしない（既に無い行の削除は実 DB でも no-op）
     /// </summary>
     [Fact(DisplayName = "[InMemory/Atomicity] Publish: 削除された行への staged 削除は競合にしない")]
     public void Publish_StagedDeleteOfRowDeletedMeanwhile_IsNoOp()
@@ -131,7 +131,7 @@ public sealed class InMemoryStoreAtomicityTests
     }
 
     /// <summary>
-    /// 版を持つ型でも「更新として開始した行が消えていた」は <see cref="SaveConflictReason.NotFound"/>。
+    /// 版を持つ型でも「更新として開始した行が消えていた」は <see cref="SaveConflictReason.NotFound"/>
     /// </summary>
     /// <remarks>
     /// 存否の判定は版の比較より先に行う（無くなった行に対して版を比べても何も言えない）。旧実装は版比較が先だったため、
@@ -172,7 +172,7 @@ public sealed class InMemoryStoreAtomicityTests
     }
 
     /// <summary>
-    /// 版を持つ型でも、staged 側が「削除」なら行が既に消えていることは競合にしない（実 DB でも no-op）。
+    /// 版を持つ型でも、staged 側が「削除」なら行が既に消えていることは競合にしない（実 DB でも no-op）
     /// </summary>
     /// <remarks>
     /// 旧実装では版比較が先に成立してしまい、版を持つ型に限ってこの黙認が効かず
@@ -206,7 +206,7 @@ public sealed class InMemoryStoreAtomicityTests
 
     /// <summary>
     /// 対照: 行が「残っていて」他者に更新されていた場合は、版を持つ型では
-    /// <see cref="SaveConflictReason.Modified"/>（存否判定を先にしても版検証は失われない）。
+    /// <see cref="SaveConflictReason.Modified"/>（存否判定を先にしても版検証は失われない）
     /// </summary>
     [Fact(
         DisplayName = "[InMemory/Atomicity] Publish: 版あり型で残っている行の他者更新は Modified"
@@ -238,7 +238,7 @@ public sealed class InMemoryStoreAtomicityTests
 
     /// <summary>
     /// 対照: 行が削除ではなく「更新」されていた場合は後勝ちで staged スナップショットが適用される
-    /// （版を持たない型の契約は last-write-wins のまま）。
+    /// （版を持たない型の契約は last-write-wins のまま）
     /// </summary>
     [Fact(DisplayName = "[InMemory/Atomicity] Publish: 他者の更新は後勝ちで上書きされる")]
     public void Publish_RowUpdatedMeanwhile_StillWins()
@@ -266,7 +266,7 @@ public sealed class InMemoryStoreAtomicityTests
 
 /// <summary>
 /// 循環カスケード再現用のルート型。葉への カスケード（削除できる）と自己参照のカスケード（固定走査では表現できず
-/// <see cref="NotSupportedException"/> になる）をこの順で宣言する。
+/// <see cref="NotSupportedException"/> になる）をこの順で宣言する
 /// </summary>
 [Table("cascade_roots")]
 public sealed class CascadeRootEntity : EntityBase
@@ -291,7 +291,7 @@ public sealed class CascadeRootEntity : EntityBase
 
 /// <summary>
 /// 版列（rowversion 相当）を持つテスト専用型。<c>InMemoryFixture</c> の図には版列が無いため、
-/// <c>Publish</c> の「版あり／版なし」の 4 象限を同じストア型のまま並べるために用意する。
+/// <c>Publish</c> の「版あり／版なし」の 4 象限を同じストア型のまま並べるために用意する
 /// </summary>
 /// <remarks>
 /// 版列の判定は <c>EntitySaveMetadata</c> がリフレクションで <c>[StoreGeneratedColumn]</c> を読むだけなので、
@@ -315,7 +315,7 @@ public sealed class VersionedRowEntity : EntityBase
     public byte[]? RowVer { get; set; }
 }
 
-/// <summary>循環カスケード再現用の葉型（削除自体は成功する側）。</summary>
+/// <summary>循環カスケード再現用の葉型（削除自体は成功する側）</summary>
 [Table("cascade_leaves")]
 public sealed class CascadeLeafEntity : EntityBase
 {

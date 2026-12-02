@@ -4,7 +4,7 @@ namespace QuickER.AI;
 
 /// <summary>
 /// ローカルの GitHub Copilot CLI を <see cref="IErChatEngine"/> として扱うエンジン。
-/// ER 設計ツールだけを公開したセッションを張り、差分・ツール要求・完了を共通イベントへ変換する。
+/// ER 設計ツールだけを公開したセッションを張り、差分・ツール要求・完了を共通イベントへ変換する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -67,7 +67,7 @@ public sealed class CopilotChatEngine : IErChatEngine
 
     /// <summary>
     /// 接続確立後に実行時列挙した利用可能モデル ID の一覧（未接続・取得失敗時は空）。
-    /// 静的カタログを持たないため、UI のモデル候補はこの一覧を使う。
+    /// 静的カタログを持たないため、UI のモデル候補はこの一覧を使う
     /// </summary>
     public IReadOnlyList<string> AvailableModels { get; private set; } = [];
 
@@ -447,7 +447,7 @@ public sealed class CopilotChatEngine : IErChatEngine
 
     /// <summary>
     /// 画像以外の添付を分かる例外で弾く。UI 側で添付操作を制限する前提だが、
-    /// 無言で添付を落として送るとユーザーの意図とずれるため防御的にガードする（Codex 接続と同じ流儀）。
+    /// 無言で添付を落として送るとユーザーの意図とずれるため防御的にガードする（Codex 接続と同じ流儀）
     /// </summary>
     private static void EnsureAttachmentsSupported(IReadOnlyList<ChatAttachment> attachments)
     {
@@ -464,7 +464,7 @@ public sealed class CopilotChatEngine : IErChatEngine
 
     /// <summary>
     /// copilot CLI の存在を確認し、未検出なら未検出状態（赤・インストール案内）へ落として false を返す。
-    /// 検出できていれば、直前の未検出表示を解除して true を返す。
+    /// 検出できていれば、直前の未検出表示を解除して true を返す
     /// </summary>
     private bool EnsureCliAvailable()
     {
@@ -687,7 +687,7 @@ public sealed class CopilotChatEngine : IErChatEngine
 
     /// <summary>
     /// セッションエラーをターン失敗へ変換する。
-    /// ターン中はその場で失敗完了させ、以後のアイドル通知は（ターン外として）無視されるため二重完了しない。
+    /// ターン中はその場で失敗完了させ、以後のアイドル通知は（ターン外として）無視されるため二重完了しない
     /// </summary>
     private void OnSessionError(object? sender, string message)
     {

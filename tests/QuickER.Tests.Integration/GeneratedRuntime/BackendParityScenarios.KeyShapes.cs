@@ -4,7 +4,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// キーと表名の形（GuidKey の主キー・binary(4) の主キー・ドットを含む表名）の決まった形のシナリオ。どの形も同じ手の並びを
-/// 全部の実装先へ流し、QuickER 版（SQLite 実ファイル）を基準に比べる。
+/// 全部の実装先へ流し、QuickER 版（SQLite 実ファイル）を基準に比べる
 /// </summary>
 /// <remarks>
 /// <para>

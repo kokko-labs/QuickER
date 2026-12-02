@@ -6,7 +6,7 @@ namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
 /// <see cref="MockProjectScaffoldService"/> の、スキャフォールドの表（<c>MockScaffoldTests</c>）の行にしないものを検証するテストクラス
-/// （プロジェクト名で断るフォルダの名前と、API キー方式の提出が断るフォルダの名前の 2 つの一覧の一致＝構造のガード）。
+/// （プロジェクト名で断るフォルダの名前と、API キー方式の提出が断るフォルダの名前の 2 つの一覧の一致＝構造のガード）
 /// </summary>
 /// <remarks>
 /// スキャフォールドの構成物・方言 × ターゲット・名前空間の案内・プロジェクト名の入口・作り直しは <c>MockScaffoldTests</c> の行、

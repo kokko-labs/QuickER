@@ -395,7 +395,7 @@ internal static class TranslatorParityBindingKnownFailures
 
     /// <summary>
     /// EF Core 版の整数の列と比べる捕捉した char の値（Pending・きっかけ待ち）：EF Core は char を整数へ広げる変換を外し、値を char のまま
-    /// （文字列として）送る。どの行が割れるかは方言の扱いで決める（Docker の実行で読んだもの）。
+    /// （文字列として）送る。どの行が割れるかは方言の扱いで決める（Docker の実行で読んだもの）
     /// </summary>
     /// <remarks>
     /// <list type="bullet">

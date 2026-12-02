@@ -7,7 +7,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 重複事前チェックのランタイムスイートに、<c>Query()</c> を持つ実装先だけが流せる
-/// <b>翻訳器の NULL 補償</b>の検証を足す共通基底。
+/// <b>翻訳器の NULL 補償</b>の検証を足す共通基底
 /// </summary>
 /// <remarks>
 /// <para>

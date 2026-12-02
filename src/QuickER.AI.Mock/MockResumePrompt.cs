@@ -5,7 +5,7 @@ using QuickER.AI.Mock.Resources;
 namespace QuickER.AI.Mock;
 
 /// <summary>
-/// 状態再開（会話は新規・フォルダ内容をコンテキスト注入）用の初回プロンプトを組み立てる。
+/// 状態再開（会話は新規・フォルダ内容をコンテキスト注入）用の初回プロンプトを組み立てる
 /// </summary>
 /// <remarks>
 /// 既存モックの続きであること・画面/遷移/改訂履歴・共有 CSS の規約・現在の ER スキーマ全文・

@@ -45,7 +45,7 @@ public class MockProjectTargetProfileTests
 
     /// <summary>
     /// エージェントへの指示と README が、ビルド対象としてソリューションファイルを名指しすることを検証する
-    /// （フォルダ指定の dotnet build は、別のソリューションが同居していると MSB1011 で落ち、エージェントが自己検証できない）。
+    /// （フォルダ指定の dotnet build は、別のソリューションが同居していると MSB1011 で落ち、エージェントが自己検証できない）
     /// </summary>
     [Theory(DisplayName = "指示と README はソリューションを名指しして dotnet build させる")]
     [InlineData("wpf")]

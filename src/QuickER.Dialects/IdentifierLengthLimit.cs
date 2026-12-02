@@ -44,7 +44,7 @@ public enum IdentifierLengthUnit
 /// <param name="Max">上限（<see cref="IdentifierLengthUnit.Unlimited"/> のときは使わない）</param>
 /// <param name="TableFileNameMax">
 /// 表の名前をファイル名へ符号化したときの長さの上限（MySQL だけ。<see cref="MySqlFileNameEncoding"/> を参照）。
-/// <c>null</c> は検査しない。
+/// <c>null</c> は検査しない
 /// </param>
 /// <param name="RepresentsSupplementaryCharacters">
 /// BMP の外の文字（サロゲート対）を識別子と説明に保存できるか（MySQL だけ <c>false</c>＝黙って <c>?</c> へ置き換える）
@@ -309,7 +309,7 @@ public static class IdentifierLengthLimits
     /// <summary>SQLite</summary>
     public static IdentifierLengthLimit Sqlite { get; } = IdentifierLengthLimit.Unlimited;
 
-    /// <summary>方言名（<see cref="DialectNames"/>）から上限を引く。知らない方言名は例外にする。</summary>
+    /// <summary>方言名（<see cref="DialectNames"/>）から上限を引く。知らない方言名は例外にする</summary>
     /// <param name="dbms">方言名（プロバイダの名前など、方言が決まっている値）</param>
     /// <remarks>
     /// 方言名の照合は、方言プロバイダーの解決と同じく大文字小文字を区別しない。方言の宣言は既定値を持たないので、
@@ -330,7 +330,7 @@ public static class IdentifierLengthLimits
         throw new ArgumentException($"Unknown dialect name: '{dbms}'.", nameof(dbms));
     }
 
-    /// <summary>図の対象 DBMS（図の <c>TargetDbms</c>）から上限を引く。知らない方言名なら上限を検査しない。</summary>
+    /// <summary>図の対象 DBMS（図の <c>TargetDbms</c>）から上限を引く。知らない方言名なら上限を検査しない</summary>
     /// <param name="targetDbms">図の対象 DBMS の値</param>
     /// <remarks>
     /// 図の読込は知らない方言名を断らない（手で編集した図や、新しい版が足した方言の図を開けるようにするため）。

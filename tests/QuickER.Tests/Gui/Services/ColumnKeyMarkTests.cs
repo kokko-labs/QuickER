@@ -8,7 +8,7 @@ namespace QuickER.Tests.Gui.Services;
 
 /// <summary>
 /// ER 図カードのキー標識（PK / FK / UQ）の判定と表示を 1 本化した
-/// <see cref="ColumnKeyMarkPalette"/> と <see cref="ColumnViewModel"/> の派生プロパティを検証するテストクラス。
+/// <see cref="ColumnKeyMarkPalette"/> と <see cref="ColumnViewModel"/> の派生プロパティを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// キャンバス XAML・ベクタ印刷・SVG 出力・寸法計測の 4 経路が同じ判定を共有するため、

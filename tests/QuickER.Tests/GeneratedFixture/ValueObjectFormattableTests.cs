@@ -8,7 +8,7 @@ namespace QuickER.Tests.GeneratedFixture;
 /// <summary>
 /// 内包値が int で <c>ToString()</c> をオーバーライドする手書き VO（利用者 partial が
 /// <c>ToString()</c> を差し替えるケースの代役）。書式なしの補間・合成書式がこのオーバーライドを
-/// 尊重し続けることの検証用。
+/// 尊重し続けることの検証用
 /// </summary>
 public sealed class FormattableModeValue
     : ValueObjectBase<FormattableModeValue, int>,
@@ -20,12 +20,12 @@ public sealed class FormattableModeValue
     static FormattableModeValue IValueObject<FormattableModeValue, int>.New(int value) =>
         new(value);
 
-    /// <summary>内包値でなく名前を返すオーバーライド（1=Web / それ以外=Desktop）。</summary>
+    /// <summary>内包値でなく名前を返すオーバーライド（1=Web / それ以外=Desktop）</summary>
     public override string ToString() => Value == 1 ? "Web" : "Desktop";
 }
 
 /// <summary>
-/// 値オブジェクト基底の <c>IFormattable</c> 実装（書式付き <c>ToString</c>）を検証する単体テスト。
+/// 値オブジェクト基底の <c>IFormattable</c> 実装（書式付き <c>ToString</c>）を検証する単体テスト
 /// </summary>
 /// <remarks>
 /// <para>

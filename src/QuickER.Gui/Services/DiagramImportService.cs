@@ -8,7 +8,7 @@ using QuickER.Resources;
 namespace QuickER.Services;
 
 /// <summary>
-/// インポートコマンドの実行サービス（ファイル選択→形式解決→確認→置換／マージ取込→完了通知）。
+/// インポートコマンドの実行サービス（ファイル選択→形式解決→確認→置換／マージ取込→完了通知）
 /// </summary>
 /// <remarks>
 /// <para>

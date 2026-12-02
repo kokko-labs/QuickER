@@ -11,7 +11,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 生成列（<c>GENERATED ALWAYS AS ... STORED</c>）を持つ実 SQLite へ、生成 Repository が書き込めることを検証する。
+/// 生成列（<c>GENERATED ALWAYS AS ... STORED</c>）を持つ実 SQLite へ、生成 Repository が書き込めることを検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -131,7 +131,7 @@ public sealed class ComputedColumnAdoSqliteRuntimeTests : IAsyncLifetime
 
     /// <summary>
     /// EditModel 経由の保存でも計算列が未入力のまま通ることを検証する
-    /// （計算列は入力必須にならず、未入力なら実体の現在値を保つ）。
+    /// （計算列は入力必須にならず、未入力なら実体の現在値を保つ）
     /// </summary>
     [Fact(DisplayName = "[Computed/SQLite] EditModel は計算列を必須にせず未入力のまま保存できる")]
     public async Task EditModel_ComputedColumnIsNotRequired_SaveSucceeds()

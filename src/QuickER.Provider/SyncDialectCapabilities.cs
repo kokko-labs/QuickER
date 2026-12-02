@@ -5,22 +5,22 @@ using QuickER.Model;
 namespace QuickER.Provider;
 
 /// <summary>
-/// 列順同期（列の並び替え）を DB 方言がどう実現できるかを表す区分。
+/// 列順同期（列の並び替え）を DB 方言がどう実現できるかを表す区分
 /// </summary>
 public enum ColumnReorderMode
 {
-    /// <summary>列順の同期は非対応（差分検知時は案内表示のみ）。</summary>
+    /// <summary>列順の同期は非対応（差分検知時は案内表示のみ）</summary>
     None,
 
-    /// <summary><c>ALTER TABLE ... MODIFY ... AFTER</c> など、逐次 DDL で直接並び替えられる（MySQL）。</summary>
+    /// <summary><c>ALTER TABLE ... MODIFY ... AFTER</c> など、逐次 DDL で直接並び替えられる（MySQL）</summary>
     Native,
 
-    /// <summary>テーブル再構築（新テーブル作成 → データ移送 → 入替）が必要（SQLite）。</summary>
+    /// <summary>テーブル再構築（新テーブル作成 → データ移送 → 入替）が必要（SQLite）</summary>
     Rebuild,
 }
 
 /// <summary>
-/// 制約名（外部キー・主キー・一意制約）が DB のどの範囲で重なってはいけないかの区分。
+/// 制約名（外部キー・主キー・一意制約）が DB のどの範囲で重なってはいけないかの区分
 /// </summary>
 /// <remarks>
 /// 判定は <see cref="SyncDialectCapabilities.ConstraintNamesCollide"/>。主キーの名前は取り込まない（同期は実行時に逆引きする）ので、
@@ -28,21 +28,21 @@ public enum ColumnReorderMode
 /// </remarks>
 public enum ConstraintNameScope
 {
-    /// <summary>制約名を保存しないので重ならない（SQLite）。</summary>
+    /// <summary>制約名を保存しないので重ならない（SQLite）</summary>
     None,
 
-    /// <summary>外部キー・主キー・一意制約の名前がスキーマで 1 つの範囲を持つ（SQL Server・Oracle）。</summary>
+    /// <summary>外部キー・主キー・一意制約の名前がスキーマで 1 つの範囲を持つ（SQL Server・Oracle）</summary>
     Schema,
 
     /// <summary>
     /// 主キー・一意制約の名前はスキーマで（索引の名前になる）、外部キーの名前は表で一意。同じ表の制約は種類をまたいで重ならない
-    /// （PostgreSQL）。
+    /// （PostgreSQL）
     /// </summary>
     KeysInSchemaForeignKeysInTable,
 
     /// <summary>
     /// 外部キーの名前はスキーマで一意。同じ表の中では、外部キーと一意制約の名前も種類をまたいで重ならない（外部キーの列に索引が
-    /// 無ければ、DB が外部キーと同じ名前の索引を作り、一意制約の索引の名前とぶつかる）。別の表の一意制約どうしは重なってよい（MySQL）。
+    /// 無ければ、DB が外部キーと同じ名前の索引を作り、一意制約の索引の名前とぶつかる）。別の表の一意制約どうしは重なってよい（MySQL）
     /// </summary>
     /// <remarks>
     /// 外部キーの列を先頭に持つ索引が既にあれば DB は索引を作らず、同じ表の一意制約と名前を共有できる。取込は一意でない索引を
@@ -52,7 +52,7 @@ public enum ConstraintNameScope
 }
 
 /// <summary>
-/// 外部キーを張ったままの列で、可変長の型（varchar・varbinary など）の長さを伸ばす変更を DB が受けるかの区分。
+/// 外部キーを張ったままの列で、可変長の型（varchar・varbinary など）の長さを伸ばす変更を DB が受けるかの区分
 /// </summary>
 /// <remarks>
 /// 列の変更で外部キーを外し直す方言（<see cref="SyncDialectCapabilities.AlterColumnRequiresForeignKeyRebuild"/>）で、計画が外し直さずに残す
@@ -61,15 +61,15 @@ public enum ConstraintNameScope
 /// </remarks>
 public enum ForeignKeyColumnWidening
 {
-    /// <summary>外部キーを張ったままの列の型の変更をどれも断る（SQL Server の Msg 5074）。</summary>
+    /// <summary>外部キーを張ったままの列の型の変更をどれも断る（SQL Server の Msg 5074）</summary>
     Refused,
 
-    /// <summary>可変長の型を伸ばす変更を受ける（PostgreSQL・Oracle・SQLite）。</summary>
+    /// <summary>可変長の型を伸ばす変更を受ける（PostgreSQL・Oracle・SQLite）</summary>
     Accepted,
 
     /// <summary>
     /// 可変長の型を伸ばし、長さの頭のバイト数（255 バイト以下は 1 バイト・256 バイト以上は 2 バイト）が変わらない変更だけを受ける。
-    /// 縮小・固定長の型・頭のバイト数が変わる変更は断る（MySQL の 1832）。
+    /// 縮小・固定長の型・頭のバイト数が変わる変更は断る（MySQL の 1832）
     /// </summary>
     /// <remarks>
     /// バイト数は列の文字集合の最大バイト数で決まるので、文字数だけでは判定できない（utf8mb4 は 63 文字まで・latin1 は 255 文字までが
@@ -80,7 +80,7 @@ public enum ForeignKeyColumnWidening
 }
 
 /// <summary>
-/// 計算列（生成列）を新しく主キーへ入れる変更を DB が受けるかの区分（2026-11-29 のコンテナ・実ファイルでの実測）。
+/// 計算列（生成列）を新しく主キーへ入れる変更を DB が受けるかの区分（2026-11-29 のコンテナ・実ファイルでの実測）
 /// </summary>
 /// <remarks>
 /// 図は計算列の式と、永続か仮想かを持たない（取込は計算列の印 <see cref="Column.IsComputed"/> と NULL 許容だけを持ち帰る）。
@@ -91,25 +91,25 @@ public enum ComputedColumnInPrimaryKey
 {
     /// <summary>
     /// どの計算列も主キーへ入れられる（PostgreSQL の STORED・Oracle の仮想列は NULL 許容でも、主キーの付与が列を NOT NULL にする）。
-    /// SQLite はテーブル再構築が生成列を普通の列として作り直す（式を落とすことを告げる）ので、この区分に置く。
+    /// SQLite はテーブル再構築が生成列を普通の列として作り直す（式を落とすことを告げる）ので、この区分に置く
     /// </summary>
     Accepted,
 
     /// <summary>
     /// NULL 許容の計算列を主キーへ入れられない（SQL Server の 8111。計算列は ALTER COLUMN で NOT NULL にできない＝4928）。
-    /// NOT NULL の計算列（永続化した NOT NULL・いちばん外側が ISNULL の非永続）は入れられる。
+    /// NOT NULL の計算列（永続化した NOT NULL・いちばん外側が ISNULL の非永続）は入れられる
     /// </summary>
     RefusedWhenNullable,
 
     /// <summary>
     /// 計算列を主キーへ入れる変更をどれも断るとみなす（MySQL は仮想の生成列を主キーにできない＝3106。STORED は受けるが、図が見分けない
-    /// ので保守側に外す）。
+    /// ので保守側に外す）
     /// </summary>
     Refused,
 }
 
 /// <summary>
-/// DB 方言がスキーマ同期でどこまで表現できるかを宣言するケーパビリティ。
+/// DB 方言がスキーマ同期でどこまで表現できるかを宣言するケーパビリティ
 /// </summary>
 /// <remarks>
 /// <para>
@@ -123,17 +123,17 @@ public enum ComputedColumnInPrimaryKey
 /// </remarks>
 public sealed partial record SyncDialectCapabilities
 {
-    /// <summary><c>ALTER COLUMN</c>（型 / NULL 制約の変更）を逐次 DDL で実行できるか。</summary>
+    /// <summary><c>ALTER COLUMN</c>（型 / NULL 制約の変更）を逐次 DDL で実行できるか</summary>
     public required bool SupportsAlterColumn { get; init; }
 
-    /// <summary>外部キーの <c>ADD</c> / <c>DROP CONSTRAINT</c> を逐次 DDL で実行できるか。</summary>
+    /// <summary>外部キーの <c>ADD</c> / <c>DROP CONSTRAINT</c> を逐次 DDL で実行できるか</summary>
     public required bool SupportsForeignKeyAlter { get; init; }
 
-    /// <summary>テーブル / 列コメント（説明）を設定する機構を持つか。</summary>
+    /// <summary>テーブル / 列コメント（説明）を設定する機構を持つか</summary>
     public required bool SupportsDescriptions { get; init; }
 
     /// <summary>
-    /// 列定義変更（<c>ALTER COLUMN</c>）の前に、その列が関与する外部キーを一旦外す必要があるか。
+    /// 列定義変更（<c>ALTER COLUMN</c>）の前に、その列が関与する外部キーを一旦外す必要があるか
     /// </summary>
     /// <remarks>
     /// SQL Server は FK に参加している列の型を変更しようとすると依存エラー（Msg 5074）になり、MySQL も外部キーの
@@ -145,7 +145,7 @@ public sealed partial record SyncDialectCapabilities
     public required bool AlterColumnRequiresForeignKeyRebuild { get; init; }
 
     /// <summary>
-    /// 列定義変更（<c>ALTER COLUMN</c>）の前に、その列を構成列に持つ主キー・一意制約を一旦外す必要があるか。
+    /// 列定義変更（<c>ALTER COLUMN</c>）の前に、その列を構成列に持つ主キー・一意制約を一旦外す必要があるか
     /// </summary>
     /// <remarks>
     /// SQL Server は主キー・一意制約の構成列の型を変えようとすると依存エラー（Msg 5074）になるため <c>true</c>。
@@ -156,7 +156,7 @@ public sealed partial record SyncDialectCapabilities
     public required bool AlterColumnRequiresKeyConstraintRebuild { get; init; }
 
     /// <summary>
-    /// 外部キーが、子列を先頭に持つ索引を必要とするか（その索引を外す前に外部キーを一旦外す必要があるか）。
+    /// 外部キーが、子列を先頭に持つ索引を必要とするか（その索引を外す前に外部キーを一旦外す必要があるか）
     /// </summary>
     /// <remarks>
     /// MySQL は外部キーの子列を先頭に持つ索引を必須とし、旧主キー・削除する一意制約の索引がその唯一の索引だと、
@@ -165,14 +165,14 @@ public sealed partial record SyncDialectCapabilities
     /// </remarks>
     public required bool ForeignKeyRequiresLeadingIndex { get; init; }
 
-    /// <summary>外部キー制約名が DB に永続化されるか（SQLite は制約名が合成名で永続化されない）。</summary>
+    /// <summary>外部キー制約名が DB に永続化されるか（SQLite は制約名が合成名で永続化されない）</summary>
     public required bool PersistsForeignKeyConstraintNames { get; init; }
 
-    /// <summary>列順同期の実現方式。</summary>
+    /// <summary>列順同期の実現方式</summary>
     public required ColumnReorderMode ColumnReorder { get; init; }
 
     /// <summary>
-    /// 型表記を「その表記で宣言した列を取り込むと返る表記」へ寄せる関数（DB が宣言の綴りをそのまま返す方言は恒等）。
+    /// 型表記を「その表記で宣言した列を取り込むと返る表記」へ寄せる関数（DB が宣言の綴りをそのまま返す方言は恒等）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -188,14 +188,14 @@ public sealed partial record SyncDialectCapabilities
     /// </remarks>
     public required Func<string, string> NormalizeTypeNotation { get; init; }
 
-    /// <summary>外部キーの <c>ON UPDATE</c> 句を持つか（Oracle は持たない）。</summary>
+    /// <summary>外部キーの <c>ON UPDATE</c> 句を持つか（Oracle は持たない）</summary>
     /// <remarks>
     /// <c>false</c> の方言では差分の比較で図側の <c>ON UPDATE</c> を <c>NO ACTION</c> へ畳む
     /// （<see cref="EffectiveOnUpdate"/>）。畳まないと、DB が表せない参照アクションの差分が同期しても消えない。
     /// </remarks>
     public required bool SupportsOnUpdateAction { get; init; }
 
-    /// <summary>外部キーの参照アクション <c>SET DEFAULT</c> が効くか（Oracle は持たず、MySQL の InnoDB は受け付けても効かない）。</summary>
+    /// <summary>外部キーの参照アクション <c>SET DEFAULT</c> が効くか（Oracle は持たず、MySQL の InnoDB は受け付けても効かない）</summary>
     /// <remarks>
     /// <c>false</c> の方言では差分の比較で <c>ON DELETE</c> / <c>ON UPDATE</c> の <c>SET DEFAULT</c> を <c>NO ACTION</c> へ畳む
     /// （<see cref="EffectiveOnDelete"/> / <see cref="EffectiveOnUpdate"/>）。MySQL は <c>SET DEFAULT</c> を宣言として保存するが、
@@ -204,7 +204,7 @@ public sealed partial record SyncDialectCapabilities
     public required bool SupportsSetDefaultAction { get; init; }
 
     /// <summary>
-    /// 参照アクション <c>SET DEFAULT</c> の外部キーを作るのに、NOT NULL の子の列の DEFAULT 制約が要るか（SQL Server）。
+    /// 参照アクション <c>SET DEFAULT</c> の外部キーを作るのに、NOT NULL の子の列の DEFAULT 制約が要るか（SQL Server）
     /// </summary>
     /// <remarks>
     /// SQL Server は NOT NULL の子の列に DEFAULT 制約が無いと <c>SET DEFAULT</c> の外部キーを作れない（エラー 1762。NULL を許す
@@ -216,7 +216,7 @@ public sealed partial record SyncDialectCapabilities
     public required bool SetDefaultRequiresColumnDefault { get; init; }
 
     /// <summary>
-    /// 参照アクション <c>SET NULL</c> の外部キーを作るのに、子の列が NULL を許すことが要るか（SQL Server・MySQL）。
+    /// 参照アクション <c>SET NULL</c> の外部キーを作るのに、子の列が NULL を許すことが要るか（SQL Server・MySQL）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -236,7 +236,7 @@ public sealed partial record SyncDialectCapabilities
     /// </remarks>
     public required bool SetNullRequiresNullableChildColumn { get; init; }
 
-    /// <summary>ドットを含む表名（<c>schema.table</c>）を、スキーマ付きの表として扱えるか（SQLite は扱えない）。</summary>
+    /// <summary>ドットを含む表名（<c>schema.table</c>）を、スキーマ付きの表として扱えるか（SQLite は扱えない）</summary>
     /// <remarks>
     /// SQLite は <c>"a"."b"</c> を「添付したデータベース a の表 b」と読むので、a を添付していない限り、その表を触る文は
     /// 失敗する（unknown database）。<c>false</c> の方言では <see cref="SyncPlanner"/> が、選んだ項目が触れるドット付きの表を
@@ -246,7 +246,7 @@ public sealed partial record SyncDialectCapabilities
 
     /// <summary>
     /// 列の型を変える同期が DB の既定値を保つので、既定値が新しい型に合うかを確かめる必要があるか
-    /// （SQLite 以外の 4 方言）。
+    /// （SQLite 以外の 4 方言）
     /// </summary>
     /// <remarks>
     /// 図は既定値を持たないので、同期は DB の既定値をそのまま保つ（SQL Server は DEFAULT 制約を外して付け直し、
@@ -260,7 +260,7 @@ public sealed partial record SyncDialectCapabilities
     public required bool ChecksDefaultOnColumnTypeChange { get; init; }
 
     /// <summary>
-    /// 列の型の種類（方言の正規化を通した、括弧より前の基本の名前）の変更を、列の値が全部 NULL か行 0 のときだけ受け付けるか（Oracle）。
+    /// 列の型の種類（方言の正規化を通した、括弧より前の基本の名前）の変更を、列の値が全部 NULL か行 0 のときだけ受け付けるか（Oracle）
     /// </summary>
     /// <remarks>
     /// Oracle は行のある列の型の種類を変えられない（ORA-01439）。判定は <see cref="RequiresEmptyColumn"/>。種類の判定は基本の名前で行うが、
@@ -271,7 +271,7 @@ public sealed partial record SyncDialectCapabilities
 
     /// <summary>
     /// 数値の精度・スケール（整数部の桁を含む）と日時の秒の小数部の精度を下げる列の変更を、列の値が全部 NULL か行 0 のときだけ受け付けるか
-    /// （Oracle）。
+    /// （Oracle）
     /// </summary>
     /// <remarks>
     /// Oracle は行のある列の数値の精度・スケールを下げられず（ORA-01440）、日時の秒の小数部の精度も下げられない（ORA-30082）。
@@ -281,7 +281,7 @@ public sealed partial record SyncDialectCapabilities
     public required bool PrecisionDecreaseRequiresEmptyColumn { get; init; }
 
     /// <summary>
-    /// 既定値の無い NOT NULL の列の追加を、表に行が無いときだけ受け付けるか（SQL Server・PostgreSQL・Oracle・SQLite）。
+    /// 既定値の無い NOT NULL の列の追加を、表に行が無いときだけ受け付けるか（SQL Server・PostgreSQL・Oracle・SQLite）
     /// </summary>
     /// <remarks>
     /// 図は既定値を持たないので、同期が足す NOT NULL の列はどれも既定値が無い。行のある表への追加を SQL Server（4901）・PostgreSQL（23502）・
@@ -292,7 +292,7 @@ public sealed partial record SyncDialectCapabilities
     public required bool AddNotNullColumnRequiresEmptyTable { get; init; }
 
     /// <summary>
-    /// 計算列・生成列の式が参照する列の変更を、データに依らず断るか（SQL Server・PostgreSQL・Oracle）。
+    /// 計算列・生成列の式が参照する列の変更を、データに依らず断るか（SQL Server・PostgreSQL・Oracle）
     /// </summary>
     /// <remarks>
     /// SQL Server は式が参照する列の ALTER COLUMN を断り（列が依存している）、PostgreSQL は型の変更を（0A000）、Oracle は MODIFY を
@@ -302,7 +302,7 @@ public sealed partial record SyncDialectCapabilities
     /// </remarks>
     public required bool AlterColumnBlockedByComputedColumn { get; init; }
 
-    /// <summary>計算列・生成列の型を、式を保ったまま変えられるか（PostgreSQL と MySQL）。</summary>
+    /// <summary>計算列・生成列の型を、式を保ったまま変えられるか（PostgreSQL と MySQL）</summary>
     /// <remarks>
     /// <para>
     /// 意味モデルは計算列の式を持たないので、図からは式を書けない。PostgreSQL は <c>ALTER COLUMN ... TYPE</c> が生成列の
@@ -318,7 +318,7 @@ public sealed partial record SyncDialectCapabilities
     /// </remarks>
     public required bool SupportsComputedColumnTypeChange { get; init; }
 
-    /// <summary>計算列（生成列）を新しく主キーへ入れる変更を DB が受けるか（区分は <see cref="Provider.ComputedColumnInPrimaryKey"/>）。</summary>
+    /// <summary>計算列（生成列）を新しく主キーへ入れる変更を DB が受けるか（区分は <see cref="Provider.ComputedColumnInPrimaryKey"/>）</summary>
     /// <remarks>
     /// <see cref="Provider.ComputedColumnInPrimaryKey.Accepted"/> 以外の方言では、選んだ主キーの変更のうち、DB の今の主キーに無い計算列を
     /// 新しい主キーへ入れ、その列を DB が断る（<see cref="Provider.ComputedColumnInPrimaryKey.Refused"/> はどの計算列も・
@@ -329,7 +329,7 @@ public sealed partial record SyncDialectCapabilities
     /// </remarks>
     public required ComputedColumnInPrimaryKey ComputedColumnInPrimaryKey { get; init; }
 
-    /// <summary>主キーと同じ列を同じ並びで持つ一意制約を作れるか（SQLite と Oracle は作れない）。</summary>
+    /// <summary>主キーと同じ列を同じ並びで持つ一意制約を作れるか（SQLite と Oracle は作れない）</summary>
     /// <remarks>
     /// SQLite は主キーと同じ並びの <c>UNIQUE</c> を主キーの索引にまとめ、取り込んでも現れない（差分が永久に消えない）。
     /// Oracle は ORA-02261 で断る。<c>false</c> の方言では、図の主キーと同じ並びの一意制約の追加を、
@@ -341,7 +341,7 @@ public sealed partial record SyncDialectCapabilities
     public required bool SupportsUniqueConstraintOnPrimaryKey { get; init; }
 
     /// <summary>
-    /// 複合外部キーが参照する列の並びが、参照先の主キー・一意制約の列の並びと一致する必要があるか（SQL Server・MySQL）。
+    /// 複合外部キーが参照する列の並びが、参照先の主キー・一意制約の列の並びと一致する必要があるか（SQL Server・MySQL）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -359,7 +359,7 @@ public sealed partial record SyncDialectCapabilities
     /// </remarks>
     public required bool ReferencedKeyRequiresSameColumnOrder { get; init; }
 
-    /// <summary>外部キーの両端の文字列型が、長さだけ違っていてもよいか（SQL Server 以外の 4 方言）。</summary>
+    /// <summary>外部キーの両端の文字列型が、長さだけ違っていてもよいか（SQL Server 以外の 4 方言）</summary>
     /// <remarks>
     /// PostgreSQL・MySQL・Oracle・SQLite は、外部キーの両端の文字列型の長さの違いを両方向とも許す
     /// （MySQL は文字集合・照合順序が同じであること。いずれもコンテナ・実ファイルで確認）。SQL Server は長さも一致しないと
@@ -371,7 +371,7 @@ public sealed partial record SyncDialectCapabilities
     public required bool ForeignKeyAllowsStringLengthDifference { get; init; }
 
     /// <summary>
-    /// 外部キーの両端の整数型が、幅だけ違っていてもよいか（PostgreSQL・Oracle・SQLite）。
+    /// 外部キーの両端の整数型が、幅だけ違っていてもよいか（PostgreSQL・Oracle・SQLite）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -391,7 +391,7 @@ public sealed partial record SyncDialectCapabilities
 
     /// <summary>
     /// 外部キーを張ったままの列で、可変長の型の長さを伸ばす変更を DB が受けるか（SQL Server は断る・MySQL は長さの頭のバイト数が
-    /// 変わらないときだけ・ほかは受ける）。
+    /// 変わらないときだけ・ほかは受ける）
     /// </summary>
     /// <remarks>
     /// 列の変更で外部キーを外し直す方言で、計画が残す外部キー（同期後に両端の型が食い違う外部キー）の列を伸ばす文を、必ず断られる文
@@ -437,7 +437,7 @@ public sealed partial record SyncDialectCapabilities
     public required Func<string, string, bool> RefusesIncompatibleForeignKeyTypes { get; init; }
 
     /// <summary>
-    /// 一意制約が、構成列の全部が NULL の行だけを検査の外に置き、一部が NULL の行は残りの列で比べるか（Oracle）。
+    /// 一意制約が、構成列の全部が NULL の行だけを検査の外に置き、一部が NULL の行は残りの列で比べるか（Oracle）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -455,7 +455,7 @@ public sealed partial record SyncDialectCapabilities
     /// </remarks>
     public required bool UniqueConstraintComparesPartiallyNullKeys { get; init; }
 
-    /// <summary>制約名（外部キー・一意制約）が DB のどの範囲で重なってはいけないか。</summary>
+    /// <summary>制約名（外部キー・一意制約）が DB のどの範囲で重なってはいけないか</summary>
     /// <remarks>
     /// SQL Server（2714）・Oracle（ORA-02264）はスキーマの全制約で、PostgreSQL は主キー・一意制約をスキーマ（42P07）・外部キーを表で、MySQL は
     /// 外部キーをスキーマ（1826）・一意制約を表で名前を重ねられない。SQLite は制約名を保存しない（いずれもコンテナ・実ファイルで確認）。
@@ -467,7 +467,7 @@ public sealed partial record SyncDialectCapabilities
 
     /// <summary>
     /// スキーマで修飾していない表名（<see cref="SchemaQualifiedName"/>）が属するスキーマの名前（SQL Server は <c>dbo</c>・PostgreSQL は
-    /// <c>public</c>）。<c>null</c> は、既定のスキーマの名前を図が持たない方言（Oracle＝接続のユーザー・MySQL＝接続のデータベース・SQLite）。
+    /// <c>public</c>）。<c>null</c> は、既定のスキーマの名前を図が持たない方言（Oracle＝接続のユーザー・MySQL＝接続のデータベース・SQLite）
     /// </summary>
     /// <remarks>
     /// 制約名の範囲（<see cref="ConstraintNameScope"/>）はどれもスキーマの中だけなので、<see cref="ConstraintNamesCollide"/> は 2 つの表の
@@ -479,7 +479,7 @@ public sealed partial record SyncDialectCapabilities
     public required string? UnqualifiedTableSchema { get; init; }
 
     /// <summary>
-    /// 同じ定義（子の表・親の表・列の組の集合）の外部キーを、名前を変えて 2 本持てるか（Oracle は持てない＝ORA-02275）。
+    /// 同じ定義（子の表・親の表・列の組の集合）の外部キーを、名前を変えて 2 本持てるか（Oracle は持てない＝ORA-02275）
     /// </summary>
     /// <remarks>
     /// <c>false</c> の方言では <see cref="SyncPlanner"/> が、選んだ外部キーの追加のうち、同期後も残る DB の外部キーと定義が同じものを、その外部キーの
@@ -488,7 +488,7 @@ public sealed partial record SyncDialectCapabilities
     /// </remarks>
     public required bool AllowsDuplicateForeignKeyDefinitions { get; init; }
 
-    /// <summary>同期スクリプトの DDL がトランザクションで巻き戻るか（MySQL・Oracle は DDL を暗黙にコミットする）。</summary>
+    /// <summary>同期スクリプトの DDL がトランザクションで巻き戻るか（MySQL・Oracle は DDL を暗黙にコミットする）</summary>
     /// <remarks>
     /// <c>false</c> の方言では、途中の文が失敗すると前の文が適用されたまま残る（外部キーを外した後の付け直しが失敗すると、
     /// 外部キーが消えたまま残る）。docs の外部キーの付け直しの表が、この値を方言ごとに示す。

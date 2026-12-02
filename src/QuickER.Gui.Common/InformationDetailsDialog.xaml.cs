@@ -3,7 +3,7 @@ using System.Windows;
 namespace QuickER.Gui.Common;
 
 /// <summary>
-/// 要約メッセージと複数行の詳細（一覧）を、広い読み取り専用領域で提示するモーダルダイアログ。
+/// 要約メッセージと複数行の詳細（一覧）を、広い読み取り専用領域で提示するモーダルダイアログ
 /// </summary>
 /// <remarks>
 /// 一覧形式の処理結果（生成診断・PackageReference 案内など）を、
@@ -17,7 +17,7 @@ public partial class InformationDetailsDialog : Window
 {
     /// <summary>
     /// 続行確認（警告アイコン＋OK／キャンセル）のダイアログを生成する。
-    /// <see cref="Window.ShowDialog"/> の戻り値が true なら OK が選択されたことを表す。
+    /// <see cref="Window.ShowDialog"/> の戻り値が true なら OK が選択されたことを表す
     /// </summary>
     /// <remarks>
     /// キャンセルボタンが追加される分、Esc の割り当てを OK からキャンセルへ付け替える

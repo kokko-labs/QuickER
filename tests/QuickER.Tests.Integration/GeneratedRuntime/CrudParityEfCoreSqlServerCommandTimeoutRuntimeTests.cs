@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// EF Core 版の生 SQL（リポジトリの <c>ExecuteSqlAsync</c>）と、Save フックの <c>ISaveHookContext.ExecuteSqlAsync</c> が、
-/// DbContext に設定したコマンドタイムアウトに従うことを検証する（SQL Server・Docker）。
+/// DbContext に設定したコマンドタイムアウトに従うことを検証する（SQL Server・Docker）
 /// </summary>
 /// <remarks>
 /// どちらも DbContext の接続から自分でコマンドを作るため、設定を写さないと接続の既定（30 秒）のまま走る。

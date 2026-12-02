@@ -5,7 +5,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// SyncRuntimeTestsBase から移したシナリオ（競合の収集・ServerWins・LocalWins・着地しなかった削除の記録・掃除の件数・
-/// 1 回のランの中のアップロードとダウンロードの噛み合わせ）。表の写し方は <see cref="EngineBasicScenarios"/> の型の注と同じ。
+/// 1 回のランの中のアップロードとダウンロードの噛み合わせ）。表の写し方は <see cref="EngineBasicScenarios"/> の型の注と同じ
 /// </summary>
 internal static partial class SyncModelScenarios
 {

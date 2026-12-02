@@ -31,7 +31,7 @@ public sealed class ValueObjectStringMatchEfCoreSqliteRuntimeTests
         Provider().GetRequiredService<ICustomerRepository>();
 
     /// <summary>
-    /// 受け手が値オブジェクトのパラメータで、引数が列の文字列一致（<c>term.Contains(c.Name)</c>）。
+    /// 受け手が値オブジェクトのパラメータで、引数が列の文字列一致（<c>term.Contains(c.Name)</c>）
     /// </summary>
     /// <remarks>
     /// 受け手のパラメータは型の対応付けを持たないので、列の対応付け（値オブジェクト → 素の値の変換つき）を当てる。

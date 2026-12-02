@@ -56,7 +56,7 @@ public static class MySqlIdentifier
     /// <summary>
     /// SQL 文字列リテラル用にエスケープする。
     /// MySQL は既定でバックスラッシュもエスケープ文字として解釈するため、
-    /// <c>\</c> を <c>\\</c> に、<c>'</c> を <c>''</c> に二重化する。
+    /// <c>\</c> を <c>\\</c> に、<c>'</c> を <c>''</c> に二重化する
     /// </summary>
     public static string EscapeStringLiteral(string s) =>
         (s ?? string.Empty).Replace("\\", "\\\\").Replace("'", "''");
@@ -71,7 +71,7 @@ public static class MySqlIdentifier
     public static string QuoteForDynamicSql(string name) => EscapeStringLiteral(Quote(name));
 
     /// <summary>
-    /// 動的 SQL の文字列リテラル内へ埋め込む単一識別子（列名など）を、クォート＋リテラルエスケープして返す。
+    /// 動的 SQL の文字列リテラル内へ埋め込む単一識別子（列名など）を、クォート＋リテラルエスケープして返す
     /// </summary>
     /// <remarks>
     /// <see cref="QuoteForDynamicSql"/> の単一識別子版。列名はドットを含み得るが、テーブル名と違って
@@ -82,7 +82,7 @@ public static class MySqlIdentifier
 
     /// <summary>
     /// 列定義に付与するインライン <c>COMMENT</c> 句（前置スペース込み）を組み立てる。
-    /// 説明が空・空白のみなら空文字を返す（句を出力しない）。
+    /// 説明が空・空白のみなら空文字を返す（句を出力しない）
     /// </summary>
     /// <remarks>
     /// DDL 生成（<c>MySqlDdlGenerator</c>）の列定義末尾と同期スクリプト（<c>MySqlSyncScriptBuilder</c> の

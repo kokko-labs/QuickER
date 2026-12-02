@@ -3,7 +3,7 @@ namespace QuickER.AI;
 /// <summary>
 /// モデル名の MRU（最近使った順）リスト操作の共通ヘルパ。
 /// <see cref="ProviderModelHistory"/> がプロバイダ別リストへ同一規則
-/// （Trim・OrdinalIgnoreCase 重複排除・先頭挿入・上限切詰）を適用するために使う。
+/// （Trim・OrdinalIgnoreCase 重複排除・先頭挿入・上限切詰）を適用するために使う
 /// </summary>
 internal static class ModelMruList
 {
@@ -12,7 +12,7 @@ internal static class ModelMruList
 
     /// <summary>
     /// モデル名を最新として記録する。Trim 後に先頭挿入し、<see cref="StringComparer.OrdinalIgnoreCase"/> で
-    /// 重複を排除（新しい表記を採用）、上限を超えたら末尾から切り詰める。
+    /// 重複を排除（新しい表記を採用）、上限を超えたら末尾から切り詰める
     /// </summary>
     /// <param name="models">MRU 順（先頭が最新）のモデル名リスト</param>
     /// <param name="model">記録するモデル名（前後空白は除去する）</param>
@@ -46,7 +46,7 @@ internal static class ModelMruList
     }
 
     /// <summary>
-    /// 指定モデル名をリストから削除する（<see cref="StringComparer.OrdinalIgnoreCase"/> 一致）。
+    /// 指定モデル名をリストから削除する（<see cref="StringComparer.OrdinalIgnoreCase"/> 一致）
     /// </summary>
     /// <param name="models">MRU 順のモデル名リスト</param>
     /// <param name="model">削除するモデル名</param>

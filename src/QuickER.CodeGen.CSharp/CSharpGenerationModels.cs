@@ -25,19 +25,19 @@ internal sealed class CSharpGenerationModel
     public CSharpEfCoreModel? EfCore { get; init; }
 
     /// <summary>
-    /// 同期対象テーブル（<c>rowversion</c> 列を持つテーブル）の生成モデル一覧。FK トポロジカル順（親が先）。
+    /// 同期対象テーブル（<c>rowversion</c> 列を持つテーブル）の生成モデル一覧。FK トポロジカル順（親が先）
     /// </summary>
     /// <remarks><c>GenerateSyncSupport</c> が OFF のときは空（テンプレートの同期ブロックはスコープ側で落ちる）。</remarks>
     public IReadOnlyList<CSharpSyncTableModel> SyncTables { get; init; } = [];
 
     /// <summary>
     /// スキーマ修飾の名前のため同期の対象から外れた表の名前（Repository 契約を持つ表のうち、スキーマ修飾でなければ
-    /// 同期の対象になったもの）。FK トポロジカル順。同期を生成しないときは空。
+    /// 同期の対象になったもの）。FK トポロジカル順。同期を生成しないときは空
     /// </summary>
     public IReadOnlyList<string> SyncSchemaQualifiedTableNames { get; init; } = [];
 
     /// <summary>
-    /// クエリ糖衣の静的クラス（<c>SqlQueryExtensions</c>）の整形済み全文。Repository 契約が出ない構成では空文字。
+    /// クエリ糖衣の静的クラス（<c>SqlQueryExtensions</c>）の整形済み全文。Repository 契約が出ない構成では空文字
     /// </summary>
     /// <remarks>
     /// <para>
@@ -138,7 +138,7 @@ internal sealed class CSharpSyncTableModel
     public string LocalUnboundedBinaryColumnNames { get; init; } = string.Empty;
 
     /// <summary>
-    /// リモートエンドポイントのルート名（例 <c>SyncItem</c>）＝<see cref="CSharpRepositoryModel.RemoteRouteName"/> と同値。
+    /// リモートエンドポイントのルート名（例 <c>SyncItem</c>）＝<see cref="CSharpRepositoryModel.RemoteRouteName"/> と同値
     /// </summary>
     /// <remarks>
     /// 同期専用エンドポイント（<c>POST {prefix}/{ルート名}/Sync*</c>）はサーバー側の <c>RemoteServer</c> バケットが
@@ -175,7 +175,7 @@ internal sealed class CSharpSyncTableModel
     public required string ParseKeyExpression { get; init; }
 
     /// <summary>
-    /// このテーブルの無制限バイナリ列（除外列）の C# プロパティ名一覧（宣言順。除外オプション OFF・該当列なしでは空）。
+    /// このテーブルの無制限バイナリ列（除外列）の C# プロパティ名一覧（宣言順。除外オプション OFF・該当列なしでは空）
     /// </summary>
     /// <remarks>
     /// 行の転送（SELECT / UPDATE）から外れる列＝通常の同期では運ばれない列。空でなければ同期の
@@ -236,7 +236,7 @@ internal sealed class CSharpEfCoreModel
 
     /// <summary>
     /// モデルから除外する Entity クラス名一覧（<c>modelBuilder.Ignore&lt;T&gt;()</c> 用）。
-    /// 主キーの無いテーブルが対象で、DbSet・Fluent 構成・当該テーブルが絡むリレーション構成も出さない。
+    /// 主キーの無いテーブルが対象で、DbSet・Fluent 構成・当該テーブルが絡むリレーション構成も出さない
     /// </summary>
     /// <remarks>
     /// EF Core はマップされる全エンティティ型にキーを要求し、キーの無い型が 1 つでもモデルに入ると
@@ -356,7 +356,7 @@ internal sealed class CSharpEfCoreRelationshipConfigModel
 
     /// <summary>
     /// FK が参照する親側プロパティ名一覧（HasPrincipalKey 用）。空なら親の主キーを参照する既定のまま
-    /// HasPrincipalKey を出さない。
+    /// HasPrincipalKey を出さない
     /// </summary>
     /// <remarks>
     /// EF Core の既定は「FK は親の主キーへ結合」で、親列が主キーでない（UNIQUE 列参照・複合主キーの
@@ -404,13 +404,13 @@ internal sealed class CSharpValueObjectModel
 
     /// <summary>
     /// 静的 <c>DisplayName</c> の解決へ渡すメンバー名（代表列由来のプロパティ名。例 "Name"）。
-    /// 説明が無いときのフォールバック先になる（メッセージの後方互換）。
+    /// 説明が無いときのフォールバック先になる（メッセージの後方互換）
     /// </summary>
     public required string DisplayNameMemberName { get; init; }
 
     /// <summary>
     /// 静的 <c>DisplayName</c> の解決へ渡す代表列の説明（C# 文字列リテラルへエスケープ済み）。
-    /// 説明が空・空白のみなら <c>null</c>（テンプレートは <c>null</c> リテラルを出す）。
+    /// 説明が空・空白のみなら <c>null</c>（テンプレートは <c>null</c> リテラルを出す）
     /// </summary>
     public string? DisplayNameDescription { get; init; }
 
@@ -462,13 +462,13 @@ internal sealed class CSharpClassModel
 
     /// <summary>
     /// <c>DefaultDisplayName</c> の override へ渡すテーブルの説明（C# 文字列リテラルへエスケープ済み）。
-    /// 説明が空・空白のみなら <c>null</c>＝override を生成せず、基底のクラス名フォールバックに任せる。
+    /// 説明が空・空白のみなら <c>null</c>＝override を生成せず、基底のクラス名フォールバックに任せる
     /// </summary>
     public string? DisplayNameDescription { get; init; }
 
     /// <summary>
     /// 列由来プロパティ名が基底の <c>DisplayName</c> プロパティと衝突するため、
-    /// <c>DefaultDisplayName</c> の override 生成を省略するかどうか。
+    /// <c>DefaultDisplayName</c> の override 生成を省略するかどうか
     /// </summary>
     public required bool HasDisplayNameCollision { get; init; }
 
@@ -479,7 +479,7 @@ internal sealed class CSharpClassModel
     public required IReadOnlyList<CSharpNavigationModel> Navigations { get; init; }
 
     /// <summary>
-    /// テーブルの UNIQUE 制約をクラスへ宣言する <c>[UniqueConstraint(...)]</c> 属性行（整形済み・制約なしは空文字）。
+    /// テーブルの UNIQUE 制約をクラスへ宣言する <c>[UniqueConstraint(...)]</c> 属性行（整形済み・制約なしは空文字）
     /// </summary>
     /// <remarks>
     /// <c>[DbTableMeta]</c> / <c>[DbColumnMeta]</c> と同じ「DB 定義の自己記述」メタ（重複事前チェックは生成コードが担い、
@@ -543,7 +543,7 @@ internal sealed class CSharpPropertyModel
 
     /// <summary>
     /// SQL パラメータ型明示化に使う <c>SqlDbType</c> の列挙名（例: "VarChar"）。[SqlColumnType] 属性の生成に使う。
-    /// 未知の型は null で、属性を付与せず AddWithValue にフォールバックさせる。
+    /// 未知の型は null で、属性を付与せず AddWithValue にフォールバックさせる
     /// </summary>
     public string? SqlDbTypeName { get; init; }
 
@@ -555,37 +555,37 @@ internal sealed class CSharpPropertyModel
 
     /// <summary>
     /// 無制限バイナリ列（varbinary(max) / image / 長さ宣言なし BLOB 等）かどうか。<c>ExcludeUnboundedBinaryColumns</c> オプション ON のとき
-    /// マーカー属性 [UnboundedBinaryColumn] を付与する対象の識別に使う（判定はプロバイダの型マッパーの責務）。
+    /// マーカー属性 [UnboundedBinaryColumn] を付与する対象の識別に使う（判定はプロバイダの型マッパーの責務）
     /// </summary>
     public bool IsUnboundedBinary { get; init; }
 
     /// <summary>
     /// DB が値を生成する列（SQL Server の <c>rowversion</c> / <c>timestamp</c> 等）かどうか。オプション非依存で常にマーカー属性
-    /// [StoreGeneratedColumn] を付与する対象の識別に使う（判定はプロバイダの型マッパーの責務）。QuickER 版 Repository の INSERT / UPDATE 対象から除外される。
+    /// [StoreGeneratedColumn] を付与する対象の識別に使う（判定はプロバイダの型マッパーの責務）。QuickER 版 Repository の INSERT / UPDATE 対象から除外される
     /// </summary>
     public bool IsRowVersion { get; init; }
 
     /// <summary>
     /// 計算列・生成列（DB が式から値を作り、明示の書き込みを受け付けない列）かどうか。オプション非依存で常にマーカー属性
-    /// [ComputedColumn] を付与する対象の識別に使う（判定は図の <c>Column.IsComputed</c>）。QuickER 版 Repository の INSERT / UPDATE 対象から除外される。
+    /// [ComputedColumn] を付与する対象の識別に使う（判定は図の <c>Column.IsComputed</c>）。QuickER 版 Repository の INSERT / UPDATE 対象から除外される
     /// </summary>
     public bool IsComputed { get; init; }
 
     /// <summary>
     /// 主キーでない ID 列（DB が採番し、明示の書き込みを受け付けない列）かどうか。オプション非依存で常にマーカー属性
     /// [IdentityColumn] を付与する対象の識別に使う（判定は図の <c>Column.IsIdentity</c> かつ主キーでないこと）。
-    /// QuickER 版 Repository の INSERT / UPDATE 対象から除外される。主キーの ID 列は Repository がキーを書くため対象にしない。
+    /// QuickER 版 Repository の INSERT / UPDATE 対象から除外される。主キーの ID 列は Repository がキーを書くため対象にしない
     /// </summary>
     public bool IsIdentity { get; init; }
 
     /// <summary>
-    /// DB 定義メタ属性（[DbColumnMeta]）へ刻む方言中立の型トークン（例 "string(50)"）。型カタログで解析できない自由記述型は null で属性を省略する。
+    /// DB 定義メタ属性（[DbColumnMeta]）へ刻む方言中立の型トークン（例 "string(50)"）。型カタログで解析できない自由記述型は null で属性を省略する
     /// </summary>
     public string? CanonicalTypeToken { get; init; }
 
     /// <summary>
     /// DB 定義メタ属性（[DbColumnMeta]）の NativeType へ刻む、図が持っていた DB 型表記（例 "datetime"）。
-    /// 中立トークン経由では綴りが変わる列だけに値が入り、それ以外は null で named 引数ごと省略する。
+    /// 中立トークン経由では綴りが変わる列だけに値が入り、それ以外は null で named 引数ごと省略する
     /// </summary>
     public string? VerbatimDbType { get; init; }
 
@@ -602,7 +602,7 @@ internal sealed class CSharpPropertyModel
     public required string Initializer { get; init; }
 
     /// <summary>
-    /// インメモリ Repository の決定的サンプルデータ（<c>InMemorySampleData</c>）で、この列に代入する値の C# 式。
+    /// インメモリ Repository の決定的サンプルデータ（<c>InMemorySampleData</c>）で、この列に代入する値の C# 式
     /// </summary>
     /// <remarks>
     /// シーダーの <c>for</c> ループ変数 <c>index</c>（1..3）を参照してよい。型・主キー/外部キー・NULL 可・値オブジェクト有無から
@@ -709,7 +709,7 @@ internal sealed class CSharpMappingPropertyPair
 
     /// <summary>
     /// 「入力があるときだけ代入」へ倒す列（行バージョン・計算列・主キーでない採番列・除外された無制限バイナリ）で、
-    /// Entity へ書き戻すときに <c>.Value</c> による取り出しが要るかどうか。
+    /// Entity へ書き戻すときに <c>.Value</c> による取り出しが要るかどうか
     /// </summary>
     /// <remarks>
     /// EditModel の確定値は値型なら常に <c>Nullable&lt;T&gt;</c> だが Entity 側は NOT NULL なら非 NULL 許容の
@@ -725,7 +725,7 @@ internal sealed class CSharpMappingPropertyPair
     public required bool IsBinary { get; init; }
 
     /// <summary>
-    /// Entity → EditModel のロードで確定値へ代入する式（既定は <c>entity.{プロパティ}</c>）。
+    /// Entity → EditModel のロードで確定値へ代入する式（既定は <c>entity.{プロパティ}</c>）
     /// </summary>
     /// <remarks>
     /// バイナリ列だけは防御的コピーを挟む。<c>byte[]</c> は参照型なので素の代入だと Entity と EditModel が
@@ -735,7 +735,7 @@ internal sealed class CSharpMappingPropertyPair
     public required string EditModelLoadExpression { get; init; }
 
     /// <summary>
-    /// DB が値を生成する行バージョン列（rowversion / timestamp）かどうか。
+    /// DB が値を生成する行バージョン列（rowversion / timestamp）かどうか
     /// </summary>
     /// <remarks>
     /// true のとき Mapper の Entity へのコピーは「入力があるときだけ代入」に切り替える。
@@ -744,7 +744,7 @@ internal sealed class CSharpMappingPropertyPair
     public required bool IsRowVersion { get; init; }
 
     /// <summary>
-    /// 計算列・生成列かどうか。
+    /// 計算列・生成列かどうか
     /// </summary>
     /// <remarks>
     /// true のとき Mapper の Entity へのコピーは「入力があるときだけ代入」に切り替える。
@@ -753,7 +753,7 @@ internal sealed class CSharpMappingPropertyPair
     public required bool IsComputed { get; init; }
 
     /// <summary>
-    /// 主キーでない ID 列かどうか。
+    /// 主キーでない ID 列かどうか
     /// </summary>
     /// <remarks>
     /// true のとき Mapper の Entity へのコピーは「入力があるときだけ代入」に切り替える。
@@ -763,7 +763,7 @@ internal sealed class CSharpMappingPropertyPair
 
     /// <summary>
     /// 除外された無制限バイナリ列（<see cref="CodeGenerationOptions.ExcludeUnboundedBinaryColumns"/> が
-    /// ON かつ無制限バイナリ）かどうか。
+    /// ON かつ無制限バイナリ）かどうか
     /// </summary>
     /// <remarks>
     /// true のとき Mapper の Entity へのコピーは「入力があるときだけ代入」に切り替える。
@@ -869,48 +869,48 @@ internal sealed class CSharpRepositoryModel
     /// 無制限バイナリ列の Stream アクセサの契約メンバー群（整形済み）。
     /// <c>GenerateRepositories &amp;&amp; ExcludeUnboundedBinaryColumns</c> かつ除外列があるときのみ非空。
     /// 挿入先はテンプレートがリモート契約の有無で出し分ける（リモート面 ON なら <c>I{Entity}RemoteRepository</c>・
-    /// OFF なら全機能面 <c>I{Entity}Repository</c>。ランタイム共通の基底 <c>IRemoteRepositoryCore</c> には載せない）。
+    /// OFF なら全機能面 <c>I{Entity}Repository</c>。ランタイム共通の基底 <c>IRemoteRepositoryCore</c> には載せない）
     /// </summary>
     public string BinaryStreamContractBlock { get; init; } = string.Empty;
 
     /// <summary>
     /// 無制限バイナリ列の Stream アクセサの HTTP クライアント転送メソッド群（<c>Http{Entity}RemoteRepository</c> へ挿入・整形済み）。
-    /// GET/PUT/DELETE の専用エンドポイントへ委譲する。リモートサービス生成時のみテンプレートが参照する（無ければ空文字）。
+    /// GET/PUT/DELETE の専用エンドポイントへ委譲する。リモートサービス生成時のみテンプレートが参照する（無ければ空文字）
     /// </summary>
     public string BinaryStreamRemoteClientBlock { get; init; } = string.Empty;
 
     /// <summary>
     /// 無制限バイナリ列の Stream アクセサのサーバー側バイナリエンドポイント群（<c>Map{Entity}Endpoints</c> 内へ挿入・整形済み）。
-    /// 除外列ごとに GET（ダウンロード）・PUT（アップロード・サイズ制限解除）・DELETE（NULL 化）の 3 動詞を出力する（無ければ空文字）。
+    /// 除外列ごとに GET（ダウンロード）・PUT（アップロード・サイズ制限解除）・DELETE（NULL 化）の 3 動詞を出力する（無ければ空文字）
     /// </summary>
     public string BinaryStreamRemoteServerBlock { get; init; } = string.Empty;
 
     /// <summary>
     /// 無制限バイナリ列の Stream アクセサの薄い実装メンバー群（固定 infra のエンジンへ委譲）。
-    /// QuickER 版 Repository 2 方言の実装クラスとインメモリ実装クラスの双方へ同一テキストで挿入する（無ければ空文字）。
+    /// QuickER 版 Repository 2 方言の実装クラスとインメモリ実装クラスの双方へ同一テキストで挿入する（無ければ空文字）
     /// </summary>
     public string BinaryStreamThinImplBlock { get; init; } = string.Empty;
 
     /// <summary>
-    /// 無制限バイナリ列の Stream アクセサの EF Core 実装メンバー群（<c>NotSupportedException</c> を投げる。無ければ空文字）。
+    /// 無制限バイナリ列の Stream アクセサの EF Core 実装メンバー群（<c>NotSupportedException</c> を投げる。無ければ空文字）
     /// </summary>
     public string BinaryStreamEfImplBlock { get; init; } = string.Empty;
 
     /// <summary>
-    /// 無制限バイナリ列の Stream アクセサのファイル糖衣（Read/Write{Column}ToFile/FromFile）の拡張メソッド静的クラス全体（整形済み・無ければ空文字）。
+    /// 無制限バイナリ列の Stream アクセサのファイル糖衣（Read/Write{Column}ToFile/FromFile）の拡張メソッド静的クラス全体（整形済み・無ければ空文字）
     /// </summary>
     public string BinaryStreamFileExtensionsBlock { get; init; } = string.Empty;
 
     /// <summary>
     /// 制約記述子クラス（<c>{Repository}UniquenessConstraints</c>＝制約テーブル・自己除外・両者を 1 つにまとめた
     /// <c>Set</c>）。方言中立のため契約ファイルへ 1 回だけ挿入し、全実装先の基底実装が <c>Set</c> を共有する
-    /// （制約なしは空文字＝基底の既定の空記述子で足りる）。
+    /// （制約なしは空文字＝基底の既定の空記述子で足りる）
     /// </summary>
     public string UniquenessConstraintsClassBlock { get; init; } = string.Empty;
 
     /// <summary>
     /// 重複事前チェックを基底クラスの実装へ束縛するメンバー（記述子の override とユーザー定義フックの橋渡し・
-    /// 全実装先で同一テキスト）。QuickER 版 Repository 2 方言・インメモリ・EF Core の各実装クラスへ挿入する。
+    /// 全実装先で同一テキスト）。QuickER 版 Repository 2 方言・インメモリ・EF Core の各実装クラスへ挿入する
     /// </summary>
     /// <remarks>
     /// Repository 契約を生成するエンティティでは制約の有無に依らず常に非空（フックだけでも独自の重複判定を足せる）。
@@ -949,20 +949,20 @@ internal sealed class CSharpEditModelClassModel
 
     /// <summary>
     /// 列由来プロパティ名が表示名解決ヘルパ（<c>GetDisplayName</c> / <c>CustomizePropertyDisplayName</c>）と衝突するため、
-    /// 表示名機構（ヘルパ・フック）を省略し、検証メッセージをプロパティ名で構築するかどうか。
+    /// 表示名機構（ヘルパ・フック）を省略し、検証メッセージをプロパティ名で構築するかどうか
     /// </summary>
     public required bool HasDisplayNameCollision { get; init; }
 
     /// <summary>
     /// VO 化されていないプロパティを 1 つ以上持つかどうか。
     /// <c>GetDisplayName</c> ヘルパ／<c>CustomizePropertyDisplayName</c> フックは VO 無効プロパティのみが使うため、
-    /// 全プロパティが VO のときはヘルパを生成しない（未使用メンバーを出さない）。
+    /// 全プロパティが VO のときはヘルパを生成しない（未使用メンバーを出さない）
     /// </summary>
     public required bool HasNonValueObjectProperty { get; init; }
 
     /// <summary>
     /// テーブルの UNIQUE 制約を静的テーブル＋<c>UniquenessConstraints</c> の override として宣言するブロック
-    /// （整形済み・制約なしは空文字）。
+    /// （整形済み・制約なしは空文字）
     /// </summary>
     /// <remarks>
     /// コレクション内重複検証（<c>EditModelUniquenessValidator</c>）の入力。値アクセサはコンパイル済みラムダで、
@@ -971,18 +971,18 @@ internal sealed class CSharpEditModelClassModel
     public string UniquenessConstraintsBlock { get; init; } = string.Empty;
 
     /// <summary>
-    /// DB 照合糖衣 <c>ValidateUniqueAsync</c> のメソッド全体（整形済み）。Repository 契約面が存在するエンティティのみ非空。
+    /// DB 照合糖衣 <c>ValidateUniqueAsync</c> のメソッド全体（整形済み）。Repository 契約面が存在するエンティティのみ非空
     /// </summary>
     public string UniquenessValidationBlock { get; init; } = string.Empty;
 
     /// <summary>
-    /// この EditModel が UNIQUE 制約テーブル（<see cref="UniquenessConstraintsBlock"/>）を宣言するかどうか。
+    /// この EditModel が UNIQUE 制約テーブル（<see cref="UniquenessConstraintsBlock"/>）を宣言するかどうか
     /// </summary>
     /// <remarks>固定メンバー名簿の条件付き集合（<see cref="GeneratedFixedMemberNames.EditModelWithUniqueConstraints"/>）の発火条件。</remarks>
     public required bool HasUniqueConstraints { get; init; }
 
     /// <summary>
-    /// この EditModel に対応する Repository 契約面（<c>I{Entity}Repository</c>）が生成されるかどうか。
+    /// この EditModel に対応する Repository 契約面（<c>I{Entity}Repository</c>）が生成されるかどうか
     /// </summary>
     /// <remarks>固定メンバー名簿の条件付き集合（<see cref="GeneratedFixedMemberNames.EditModelWithRepositoryFace"/>）の発火条件。</remarks>
     public required bool HasRepositoryFace { get; init; }
@@ -1000,7 +1000,7 @@ internal sealed record CSharpEditModelPropertyModel
 
     /// <summary>
     /// 表示名機構（VO 無効時の <c>GetDisplayName</c> ヘルパ）へ渡す列の説明（C# 文字列リテラルへエスケープ済み）。
-    /// 説明が空・空白のみなら <c>null</c>（ヘルパ呼び出しには <c>null</c> リテラルを渡し、プロパティ名へフォールバックさせる）。
+    /// 説明が空・空白のみなら <c>null</c>（ヘルパ呼び出しには <c>null</c> リテラルを渡し、プロパティ名へフォールバックさせる）
     /// </summary>
     public string? DisplayNameDescription { get; init; }
 
@@ -1042,32 +1042,32 @@ internal sealed record CSharpEditModelPropertyModel
     public required bool IsRequired { get; init; }
 
     /// <summary>
-    /// DB が値を生成する行バージョン列（rowversion / timestamp）かどうか。
+    /// DB が値を生成する行バージョン列（rowversion / timestamp）かどうか
     /// </summary>
     /// <remarks>必須検証の除外と、Mapper の「入力があるときだけ代入」への切り替えに使う。</remarks>
     public bool IsRowVersion { get; init; }
 
     /// <summary>
-    /// 計算列・生成列かどうか。
+    /// 計算列・生成列かどうか
     /// </summary>
     /// <remarks>必須検証の除外と、Mapper の「入力があるときだけ代入」への切り替えに使う。</remarks>
     public bool IsComputed { get; init; }
 
     /// <summary>
-    /// 主キーでない ID 列かどうか。
+    /// 主キーでない ID 列かどうか
     /// </summary>
     /// <remarks>必須検証の除外と、Mapper の「入力があるときだけ代入」への切り替えに使う。</remarks>
     public bool IsIdentity { get; init; }
 
     /// <summary>
     /// 除外された無制限バイナリ列（<see cref="CodeGenerationOptions.ExcludeUnboundedBinaryColumns"/> が
-    /// ON かつ無制限バイナリ）かどうか。
+    /// ON かつ無制限バイナリ）かどうか
     /// </summary>
     /// <remarks>必須検証の除外と、Mapper の「入力があるときだけ代入」への切り替えに使う。</remarks>
     public bool IsExcludedUnboundedBinary { get; init; }
 
     /// <summary>
-    /// 新規行（<c>RowState.Added</c>）のときだけ必須入力になる列かどうか（NOT NULL の除外無制限バイナリ列）。
+    /// 新規行（<c>RowState.Added</c>）のときだけ必須入力になる列かどうか（NOT NULL の除外無制限バイナリ列）
     /// </summary>
     /// <remarks>
     /// 除外列は通常フェッチで未取得のまま届くため <see cref="IsRequired"/> は false だが、NOT NULL 宣言の列を
@@ -1085,7 +1085,7 @@ internal sealed record CSharpEditModelPropertyModel
 
     /// <summary>
     /// 確定値からバインディング文字列を導出する式。列テーブル（<c>EditModelColumn</c>）の文字列化デリゲートの本体で、
-    /// ラムダ引数 <c>model</c> を通してプロパティを読む（例: <c>model.Amount?.ToString() ?? string.Empty</c>）。
+    /// ラムダ引数 <c>model</c> を通してプロパティを読む（例: <c>model.Amount?.ToString() ?? string.Empty</c>）
     /// </summary>
     public required string ToInputExpression { get; init; }
 
@@ -1093,7 +1093,7 @@ internal sealed record CSharpEditModelPropertyModel
     /// 検証メッセージ（必須・入力変換）へ渡す表示名の C# 式。
     /// VO 有効時は <c>{VoClass}.DisplayName</c>、VO 無効時は <c>GetDisplayName(nameof(Prop), "説明")</c>（説明なしは <c>null</c>）。
     /// EditModel が表示名衝突（<see cref="CSharpEditModelClassModel.HasDisplayNameCollision"/>）のときは <c>nameof(Prop)</c>。
-    /// クラス構築時（<c>with</c>）に確定するため既定は空文字列。
+    /// クラス構築時（<c>with</c>）に確定するため既定は空文字列
     /// </summary>
     public string DisplayNameExpression { get; init; } = string.Empty;
 

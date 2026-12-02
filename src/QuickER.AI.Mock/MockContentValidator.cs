@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace QuickER.AI.Mock;
 
 /// <summary>
-/// 画面 HTML・共有 CSS に対する軽量な機械検証。オフライン完結・共有 CSS・リンク整合の規約逸脱を検知する。
+/// 画面 HTML・共有 CSS に対する軽量な機械検証。オフライン完結・共有 CSS・リンク整合の規約逸脱を検知する
 /// </summary>
 /// <remarks>
 /// 返す診断は<b>すべて警告（英語文字列）で保存は拒否しない</b>。正規表現ベースの単純検出で、
@@ -36,7 +36,7 @@ public static class MockContentValidator
     );
 
     /// <summary>
-    /// 画面 HTML を検証し警告一覧を返す。外部参照・未解決リンク・遷移宣言のリンク欠落・共有 CSS 未参照を検知する。
+    /// 画面 HTML を検証し警告一覧を返す。外部参照・未解決リンク・遷移宣言のリンク欠落・共有 CSS 未参照を検知する
     /// </summary>
     /// <param name="file">検証対象の画面ファイル名</param>
     /// <param name="html">画面 HTML 全体</param>
@@ -46,7 +46,7 @@ public static class MockContentValidator
     /// マニフェストのすべての遷移の To（他の画面が宣言したものを含む・保存後の状態）。リンク先の検査でだけ
     /// 「予告済み」として扱う（共通のナビゲーションから、まだ作っていない画面へリンクしても、どこかの画面で
     /// 遷移を宣言していれば警告しない）。遷移宣言と実装の乖離を見る後段の検査には使わない。
-    /// 省略時は空（この画面自身の遷移だけを予告として扱う）。
+    /// 省略時は空（この画面自身の遷移だけを予告として扱う）
     /// </param>
     /// <returns>英語の警告文字列一覧（問題なしなら空）</returns>
     public static IReadOnlyList<string> ValidateScreen(
@@ -176,7 +176,7 @@ public static class MockContentValidator
 
     /// <summary>
     /// HTML 内の相対 <c>*.html</c> リンク先ファイル名を抽出する（外部 URL は除外）。
-    /// 抽出の規則は単一 HTML のリンク書き換えと共有する（<see cref="MockScreenLinks"/>）。
+    /// 抽出の規則は単一 HTML のリンク書き換えと共有する（<see cref="MockScreenLinks"/>）
     /// </summary>
     private static IReadOnlyList<string> ExtractHtmlLinkTargets(string html)
     {

@@ -9,7 +9,7 @@ using QuickER.Provider.SqlServer;
 namespace QuickER.Tests.GeneratedSyncFixture;
 
 /// <summary>
-/// 双方向同期支援（<see cref="CodeGenerationOptions.GenerateSyncSupport"/>）の生成物を固定するフィクスチャの単一ソース。
+/// 双方向同期支援（<see cref="CodeGenerationOptions.GenerateSyncSupport"/>）の生成物を固定するフィクスチャの単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -63,7 +63,7 @@ public static class SyncFixtureDefinition
 
     /// <summary>
     /// フィクスチャ生成に用いる決定的なオプション。
-    /// SQL Server（サーバー）／SQLite（ローカル）のQuickER 版 Repository ＋ 同期支援を生成する。
+    /// SQL Server（サーバー）／SQLite（ローカル）のQuickER 版 Repository ＋ 同期支援を生成する
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()
@@ -386,7 +386,7 @@ public static class SyncFixtureDefinition
     }
 
     /// <summary>
-    /// 主辞書（図の方言＝SQL Server）と、実効方言（sqlserver / sqlite）ごとに解決した方言辞書を返す。
+    /// 主辞書（図の方言＝SQL Server）と、実効方言（sqlserver / sqlite）ごとに解決した方言辞書を返す
     /// </summary>
     public static (
         IReadOnlyDictionary<Guid, CSharpTypeInfo> Primary,

@@ -8,7 +8,7 @@ namespace QuickER.Tests.Gui.Services;
 
 /// <summary>
 /// GUI 実行ホスト（<see cref="ErDiagramDynamicTools"/>）の主キーツール（<c>set_primary_key</c>）の Undo 可能性を検証する。
-/// 主キーの意味論（指定順・NOT NULL 化・不正な引数）は 2 ホストの表（<c>ToolScenarioRows.PrimaryKey.cs</c>）が見る。
+/// 主キーの意味論（指定順・NOT NULL 化・不正な引数）は 2 ホストの表（<c>ToolScenarioRows.PrimaryKey.cs</c>）が見る
 /// </summary>
 public class ErDiagramDynamicToolsPrimaryKeyTests
 {

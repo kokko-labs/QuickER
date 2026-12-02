@@ -50,7 +50,7 @@ internal sealed record SyncTriggerRecordingCase(
 
 /// <summary>
 /// 同期のトリガーの記録の表：1 行＝「どのフィクスチャのどの表に、どの書き込みの道で書くと、<c>quicker_sync_row</c> に何が残るか」。
-/// <see cref="SyncSupportAdoSqliteTriggerRuntimeTests"/> が 1 行ずつ流す。
+/// <see cref="SyncSupportAdoSqliteTriggerRuntimeTests"/> が 1 行ずつ流す
 /// </summary>
 /// <remarks>
 /// <para>
@@ -387,7 +387,7 @@ internal static class SyncTriggerRecordingRows
 
     /// <summary>
     /// 除外 blob のある品目の主キーの付け替えの行：付け替えの形 × 写し待ち（なし・あり＝行の状態を直接入れる）× 文の組み立て方。
-    /// 2 行を 1 つの文で変える形はキーだけ・キーと blob を 1 つの文の 2 つ（ほかの 2 つは 1 行の形と同じ文の並びになる）。
+    /// 2 行を 1 つの文で変える形はキーだけ・キーと blob を 1 つの文の 2 つ（ほかの 2 つは 1 行の形と同じ文の並びになる）
     /// </summary>
     /// <remarks>
     /// 期待の規則：品目 10 が写し待ちを持ち、付け替えの前（同じ文を含む）に端末が blob を書いていなければ、移った先は写し待ちと

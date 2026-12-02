@@ -16,7 +16,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// EF Core 版 Repository の素の Guid の単一列の主キーは EF Core の規約のままで、キーが <c>Guid.Empty</c> の行を挿入すると
-/// EF Core が値を作って挿入することを、生成→実行（SQLite）で検証するテストクラス。
+/// EF Core が値を作って挿入することを、生成→実行（SQLite）で検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <c>ValueGeneratedNever()</c> は、EF Core が意味のある値を作れない主キー（整数など）だけに出す。Guid の主キーに出すと

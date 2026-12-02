@@ -114,7 +114,7 @@ public partial class DbConnectionDialogViewModel : ObservableObject
     /// <summary>
     /// 「新規作成」ボタンで選ばれた SQLite ファイルパス（未使用なら null）。
     /// この 1 パスに <see cref="FilePath"/> が一致するときだけ、確定時の存在チェックを免除する
-    /// （タイプミスと新規作成の意図を区別するため。選択後に別パスへ手編集すると再び存在必須に戻る）。
+    /// （タイプミスと新規作成の意図を区別するため。選択後に別パスへ手編集すると再び存在必須に戻る）
     /// </summary>
     private string? _creationPath;
 
@@ -1073,7 +1073,7 @@ public partial class DbConnectionDialogViewModel : ObservableObject
     private bool CanBrowseNewFile() => ShowCreateNewFile;
 
     /// <summary>
-    /// 保存ダイアログで新規 SQLite ファイルのパスを指定し、<see cref="FilePath"/> へ反映する（DB 同期専用）。
+    /// 保存ダイアログで新規 SQLite ファイルのパスを指定し、<see cref="FilePath"/> へ反映する（DB 同期専用）
     /// </summary>
     /// <remarks>
     /// ここで選んだパスを「新規作成で選ばれたパス」として記憶し、確定時の存在チェックを免除する。

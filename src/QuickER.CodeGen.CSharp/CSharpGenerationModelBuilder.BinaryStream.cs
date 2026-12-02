@@ -5,7 +5,7 @@ namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
 /// 無制限バイナリ列（<see cref="CSharpTypeInfo.IsUnboundedBinary"/>）の Stream アクセサ（<c>Read/Write{Column}Async</c>）の
-/// テンプレート用ブロックを構築する部分。
+/// テンプレート用ブロックを構築する部分
 /// </summary>
 /// <remarks>
 /// <para>

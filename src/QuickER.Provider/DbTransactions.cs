@@ -3,7 +3,7 @@ using System.Data.Common;
 namespace QuickER.Provider;
 
 /// <summary>
-/// 失敗経路のトランザクション後始末を方言横断で 1 箇所に集約する共通ヘルパー。
+/// 失敗経路のトランザクション後始末を方言横断で 1 箇所に集約する共通ヘルパー
 /// </summary>
 /// <remarks>
 /// <para>
@@ -19,7 +19,7 @@ namespace QuickER.Provider;
 /// </remarks>
 public static class DbTransactions
 {
-    /// <summary>後始末としてトランザクションを静かにロールバックする（後始末の失敗で本来の結果を壊さない）。</summary>
+    /// <summary>後始末としてトランザクションを静かにロールバックする（後始末の失敗で本来の結果を壊さない）</summary>
     /// <remarks>
     /// <para>
     /// 完了済み（コミット済み・ロールバック済み）のトランザクションへの Rollback は

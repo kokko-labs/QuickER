@@ -11,7 +11,7 @@ namespace QuickER.Tests.Provider;
 
 /// <summary>
 /// <see cref="DiagramTypeConverter"/> の変換計画作成・適用のうち、偽のカタログを使う検証と、
-/// 全方言の型の選択肢を総当たりする検証を持つテストクラス。
+/// 全方言の型の選択肢を総当たりする検証を持つテストクラス
 /// </summary>
 /// <remarks>
 /// 実在の方言の組の変換結果は方言の型の表（<c>DialectTypeRows.Convert.cs</c> の <c>convert-x-*</c>）が固定する。

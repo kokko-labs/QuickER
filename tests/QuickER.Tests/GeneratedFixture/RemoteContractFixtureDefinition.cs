@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.Tests.GeneratedRemoteContractFixture;
 
 /// <summary>
-/// リモート契約生成（GenerateRemoteContracts）の固定フィクスチャを生成する単一ソース。
+/// リモート契約生成（GenerateRemoteContracts）の固定フィクスチャを生成する単一ソース
 /// </summary>
 /// <remarks>
 /// <para>

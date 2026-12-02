@@ -15,7 +15,7 @@ namespace QuickER.Tests.AI.Chat;
 
 /// <summary>
 /// <see cref="AiChatDialog"/> のウィンドウとしての振る舞い（× で閉じたときの設定保存・チャット欄の自動スクロール）を、
-/// 実 XAML の配線で検証するテストクラス。
+/// 実 XAML の配線で検証するテストクラス
 /// </summary>
 /// <remarks>
 /// どちらもコードビハインドの配線で、外しても VM 単体テストは緑のままなので、実ダイアログを画面外へ表示して確かめる。
@@ -77,7 +77,7 @@ public class AiChatDialogWindowTests
 
     /// <summary>
     /// × で閉じたときに設定の保存が失敗しても、例外を漏らさずウィンドウを隠し、
-    /// 隠した後でエラーを 1 回知らせる（理由はステータスにも残る）ことを検証する。
+    /// 隠した後でエラーを 1 回知らせる（理由はステータスにも残る）ことを検証する
     /// </summary>
     [Fact(DisplayName = "× で閉じたとき設定の保存が失敗しても隠れてエラーを知らせる")]
     public void CloseButton_WhenSaveFails_HidesAndReportsError()
@@ -147,7 +147,7 @@ public class AiChatDialogWindowTests
 
     /// <summary>
     /// ストリーミングで最後の吹き出しが伸びたとき、末尾を見ていればチャット欄が追従することを検証する
-    /// （吹き出しの本文が伸びるだけではメッセージ一覧は変わらないため、一覧の変更だけでは追従しない）。
+    /// （吹き出しの本文が伸びるだけではメッセージ一覧は変わらないため、一覧の変更だけでは追従しない）
     /// </summary>
     [Fact(DisplayName = "ストリーミングで吹き出しが伸びると末尾を見ているチャット欄は追従する")]
     public void StreamingGrowth_WhenAtBottom_FollowsToEnd()
@@ -203,7 +203,7 @@ public class AiChatDialogWindowTests
 
     /// <summary>
     /// 回答の吹き出しは Markdown 表示の部品を使い、応答の終わりとウィンドウのトグルに従って
-    /// テキスト表示と Markdown 表示を切り替えることを、実 XAML の配線で検証する。
+    /// テキスト表示と Markdown 表示を切り替えることを、実 XAML の配線で検証する
     /// </summary>
     [Fact(DisplayName = "回答の吹き出しは応答の終わりとトグルに従って Markdown 表示を切り替える")]
     public void AssistantBubble_FollowsStreamingAndToggle()

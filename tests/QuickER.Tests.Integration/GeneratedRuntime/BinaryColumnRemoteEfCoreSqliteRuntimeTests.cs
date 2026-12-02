@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// サーバーの実体が EF Core のリモートで、除外した無制限バイナリ列を値として運ばず、未取得のまま送った更新が
-/// 保存済みの blob を消さないことを、BinaryFixture（SQLite の EF Core）で検証する。
+/// 保存済みの blob を消さないことを、BinaryFixture（SQLite の EF Core）で検証する
 /// </summary>
 /// <remarks>
 /// <para>

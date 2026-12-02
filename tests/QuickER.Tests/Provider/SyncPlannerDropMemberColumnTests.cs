@@ -14,7 +14,7 @@ namespace QuickER.Tests.Provider;
 
 /// <summary>
 /// 主キー・一意制約の構成列の削除（<see cref="SchemaDiffKind.DropColumn"/>）を、それを前提にする変更を選ばずに選んだときの
-/// 同期スクリプトを検証する。
+/// 同期スクリプトを検証する
 /// </summary>
 /// <remarks>
 /// 一意制約の構成列の削除は、その一意制約を暗黙に外して名指しする。同期スクリプトでは、その一意制約の削除が列の削除より前に出る
@@ -29,7 +29,7 @@ public class SyncPlannerDropMemberColumnTests
 
     /// <summary>
     /// 主キーの列 b と一意制約 (c, d) の構成列 d の削除だけを選ぶと、同期スクリプトで暗黙に外す一意制約の削除が列の削除より前に
-    /// 出ることを検証する。
+    /// 出ることを検証する
     /// </summary>
     [Theory(
         DisplayName = "列の削除: 一意制約の構成列の削除では、暗黙に外す一意制約の削除が同期スクリプトで列の削除より前に出る"

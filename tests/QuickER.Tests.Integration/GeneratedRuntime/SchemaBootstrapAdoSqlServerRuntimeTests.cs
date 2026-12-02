@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// SQL Server 方言の生成 DDL 適用ヘルパー <c>SqlServerSchemaBootstrap.ApplyDdlAsync</c> を、実 SQL Server
-/// （Testcontainers・Docker 依存）で検証する。SQLite 版（<see cref="SchemaBootstrapAdoSqliteRuntimeTests"/>）と対称。
+/// （Testcontainers・Docker 依存）で検証する。SQLite 版（<see cref="SchemaBootstrapAdoSqliteRuntimeTests"/>）と対称
 /// </summary>
 /// <remarks>
 /// 検証の要点は「QuickER の SQL Server DDL は <c>GO</c> を出さない単一バッチであり、バッチ分割なしの

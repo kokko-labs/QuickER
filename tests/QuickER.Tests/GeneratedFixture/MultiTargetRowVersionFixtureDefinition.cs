@@ -9,7 +9,7 @@ using QuickER.Provider.SqlServer;
 namespace QuickER.Tests.GeneratedMultiTargetRowVersionFixture;
 
 /// <summary>
-/// rowversion 列を持つ図を「SQL Server ＋ SQLite のマルチターゲット」で生成するフィクスチャの単一ソース。
+/// rowversion 列を持つ図を「SQL Server ＋ SQLite のマルチターゲット」で生成するフィクスチャの単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -41,7 +41,7 @@ public static class MultiTargetRowVersionFixtureDefinition
 
     /// <summary>
     /// フィクスチャ生成に用いる決定的なオプション。
-    /// SQL Server / SQLite のQuickER 版 Repository を同時生成する（EF Core は併用不可）。
+    /// SQL Server / SQLite のQuickER 版 Repository を同時生成する（EF Core は併用不可）
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()
@@ -103,7 +103,7 @@ public static class MultiTargetRowVersionFixtureDefinition
     }
 
     /// <summary>
-    /// 図を SQLite 方言へ変換した複製を返す（ローカル DB 側のスキーマ＝<c>rowversion</c> は BLOB・NULL 許容）。
+    /// 図を SQLite 方言へ変換した複製を返す（ローカル DB 側のスキーマ＝<c>rowversion</c> は BLOB・NULL 許容）
     /// </summary>
     /// <remarks>
     /// 実運用の「SQL Server の図をローカル用に方言切替する」手順と同じ <see cref="DiagramTypeConverter"/> を通す。
@@ -125,7 +125,7 @@ public static class MultiTargetRowVersionFixtureDefinition
 
     /// <summary>
     /// 主辞書（図の方言＝SQL Server）と、実効方言（sqlserver / sqlite）ごとに解決した方言辞書を返す。
-    /// マルチ辞書オーバーロードの入力に使う。
+    /// マルチ辞書オーバーロードの入力に使う
     /// </summary>
     public static (
         IReadOnlyDictionary<Guid, CSharpTypeInfo> Primary,

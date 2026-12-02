@@ -8,7 +8,7 @@ namespace QuickER.Tests.Gui.Behaviors;
 
 /// <summary>
 /// 列を幅ごと畳む添付ビヘイビア <see cref="CollapsibleColumnBehavior"/> を、実 WPF の
-/// レイアウト計算（Measure / Arrange）を回して検証するテストクラス。
+/// レイアウト計算（Measure / Arrange）を回して検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

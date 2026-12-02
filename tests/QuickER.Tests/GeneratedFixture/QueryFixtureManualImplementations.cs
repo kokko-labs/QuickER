@@ -10,7 +10,7 @@ namespace QuickER.Tests.GeneratedQueryFixture;
 // 実装漏れはこのテストプロジェクトのコンパイルエラーとして検出される＝統一規則の実証を兼ねる。
 
 /// <summary>
-/// 重複事前チェックのユーザー定義フック（<c>CollectCustomUniquenessChecks</c>）の共有実装。
+/// 重複事前チェックのユーザー定義フック（<c>CollectCustomUniquenessChecks</c>）の共有実装
 /// </summary>
 /// <remarks>
 /// 図の UNIQUE 制約では表せない業務ルールを足す拡張点の見本で、金額 999 を「予約済み」として弾く。

@@ -20,7 +20,7 @@ public enum PortableDialect
 }
 
 /// <summary>
-/// 方言可搬な実行時テスト用の「第2の固定フィクスチャ」を生成する単一ソース。
+/// 方言可搬な実行時テスト用の「第2の固定フィクスチャ」を生成する単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -102,7 +102,7 @@ public static class PortableFixtureDefinition
         };
 
     /// <summary>
-    /// 方言可搬な ER 図を決定的に構築する（要素 ID は固定 GUID・日本語識別子なし）。
+    /// 方言可搬な ER 図を決定的に構築する（要素 ID は固定 GUID・日本語識別子なし）
     /// </summary>
     /// <remarks>
     /// 型表記のみ <paramref name="dialect"/> で切り替える。4 方言の型マッパはこれらを同じ C# 型へ解決するため、

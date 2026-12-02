@@ -58,7 +58,7 @@ public class SyncPlannerTests
 
     /// <summary>
     /// 主キー変更と旧主キー列の NULL 許容化（AlterColumn）を同時に選択したとき、生成スクリプト上で
-    /// 「主キー解除 → 列定義変更 → 主キー付与」の順になることを SQL Server レンダラー経由で検証する。
+    /// 「主キー解除 → 列定義変更 → 主キー付与」の順になることを SQL Server レンダラー経由で検証する
     /// </summary>
     /// <remarks>
     /// DROP と ADD を 1 セクションから連続出力する単一フェーズでは、主キー制約が残ったまま旧主キー列を
@@ -116,7 +116,7 @@ public class SyncPlannerTests
     /// <summary>
     /// 主キー変更を含まない計画の出力にフェーズ表記が混ざらないことを固定する
     /// （フェーズを持たないセクションの見出しは種別名のみ。計画のセクションにフェーズが付かないことは同期計画の期待の行
-    /// <c>plan-without-pk-change-has-no-phase</c> が見る）。
+    /// <c>plan-without-pk-change-has-no-phase</c> が見る）
     /// </summary>
     [Fact(DisplayName = "主キー変更を含まない計画にフェーズ表記は出ない")]
     public void PlanWithoutPrimaryKeyChange_RendersUnchangedBytes()
@@ -420,7 +420,7 @@ public class SyncPlannerTests
     /// 参照先に主キーと同じ列の集合で並びの違う一意制約があるとき、DDL の <see cref="ForeignKeyColumnOrder.ArrangeToReferencedKey"/>
     /// が外部キーの列ペアを主キーの並びへ並べ替える（主キーを先に試す）ことを検証する
     /// （同期の計画が同じ並びで出すことは同期計画の期待の行 <c>plan-arrange-add-fk-pk-and-unique-on-same-columns-follows-pk</c> が見る。
-    /// 一意制約を先に試すと、同期と DDL で同じ外部キーの並びが食い違う）。
+    /// 一意制約を先に試すと、同期と DDL で同じ外部キーの並びが食い違う）
     /// </summary>
     [Fact(
         DisplayName = "並べ替え: 主キーと同じ列の集合の一意制約があっても、外部キーの追加は主キーの並びで出す"
@@ -464,7 +464,7 @@ public class SyncPlannerTests
     /// <summary>
     /// live に大文字小文字だけ違うテーブルが共存し、名前が曖昧で再構築しなかった項目を、レンダラーがスキップとして明示することを
     /// 検証する（引き当て＝序数一致の 1 件を優先し、曖昧なら再構築せず項目をセクションへ残すことは同期計画の期待の行
-    /// <c>plan-rebuild-case-only-different-live-tables-*</c> が見る）。
+    /// <c>plan-rebuild-case-only-different-live-tables-*</c> が見る）
     /// </summary>
     [Fact(
         DisplayName = "再構築: 大文字小文字だけ違う live テーブルは序数一致で引き、曖昧なら再構築せずスキップを明示する"

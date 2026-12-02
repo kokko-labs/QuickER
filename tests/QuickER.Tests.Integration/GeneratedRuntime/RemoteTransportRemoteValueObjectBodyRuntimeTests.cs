@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 値オブジェクト併用時（<c>GenerateValueObjects=true</c>）、応答本文の値が VO の検証に落ちるケースも
-/// リモートクライアントが <c>RemoteRepositoryException</c> へ分類することを実 HTTP で検証する。
+/// リモートクライアントが <c>RemoteRepositoryException</c> へ分類することを実 HTTP で検証する
 /// </summary>
 /// <remarks>
 /// <para>

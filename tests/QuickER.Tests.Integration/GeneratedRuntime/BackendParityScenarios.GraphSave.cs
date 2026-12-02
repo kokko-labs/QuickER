@@ -10,7 +10,7 @@ public static partial class BackendParityScenarios
     /// <summary>
     /// 削除を含む保存で、削除する行と値の重ならない新しい行は後回しにせず、グラフの順のまま書く。後回しにすると、元の親の削除が
     /// 子の付け替え（UPDATE）より先に走るか、新しい行を指す更新が新しい行の挿入より先に走り、NO ACTION の外部キーに阻まれる。
-    /// 種はどれも顧客 Dan(4)・Eve(5) と、Dan を紹介者に持つ Fay(6)。
+    /// 種はどれも顧客 Dan(4)・Eve(5) と、Dan を紹介者に持つ Fay(6)
     /// </summary>
     private static IEnumerable<ParityScenario> GraphSaveOrderScenarios()
     {
@@ -106,7 +106,7 @@ public static partial class BackendParityScenarios
     /// 逆参照まで辿ると、子を 1 件削除したときに親と兄弟まで削除し、別インスタンスの
     /// 同じ親を 2 つ持つグラフで追跡が衝突し、保存を頼んでいない親を書く。EF Core が逆参照を埋める形（Include で読む＝fix-up）に
     /// しないと EF Core が TrackGraph へ戻った退行を捕まえないので、読みは Include の手（全機能面・リモートなし）にする。
-    /// 元のテストは Save フックを登録しないので、フックなしで流す。
+    /// 元のテストは Save フックを登録しないので、フックなしで流す
     /// </summary>
     private static IEnumerable<ParityScenario> GraphSaveRuntimeScenarios()
     {

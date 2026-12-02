@@ -7,7 +7,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// <see cref="ClaudeCodeChatEngine"/> の添付処理（attachments/ へ書き出し・プロンプト付記・
-/// Read の許可ツール追加・添付なし時の挙動不変・添付使用後のターンでの Read 維持）を検証するテストクラス。
+/// Read の許可ツール追加・添付なし時の挙動不変・添付使用後のターンでの Read 維持）を検証するテストクラス
 /// </summary>
 public class ClaudeCodeChatEngineAttachmentTests
 {
@@ -74,7 +74,7 @@ public class ClaudeCodeChatEngineAttachmentTests
 
     /// <summary>
     /// 添付あり送信で、ファイルが attachments/ へ書き出され、プロンプトに絶対パスが付記され、
-    /// 許可ツールに Read が追加されることを検証する。
+    /// 許可ツールに Read が追加されることを検証する
     /// </summary>
     [Fact(DisplayName = "添付ありは attachments/ へ書き出し・パス付記・Read 追加")]
     public async Task SendAsync_WithAttachment_WritesFileAppendsPathAndAllowsRead()
@@ -136,7 +136,7 @@ public class ClaudeCodeChatEngineAttachmentTests
 
     /// <summary>
     /// 一度添付を使った会話では、以降の添付なしターンでも Read 許可が維持されることを検証する
-    /// （継続セッションが添付を読み返せるようにするため）。
+    /// （継続セッションが添付を読み返せるようにするため）
     /// </summary>
     [Fact(DisplayName = "添付使用後のターンも Read 許可を維持する")]
     public async Task SendAsync_AfterAttachment_KeepsReadAllowed()
@@ -168,7 +168,7 @@ public class ClaudeCodeChatEngineAttachmentTests
 
     /// <summary>
     /// テキスト・バイナリ添付も画像/PDF と同様に attachments/ へ書き出され、パスが付記され、
-    /// Read 許可が付くことを検証する（Read 経路は種別に依らず共通）。
+    /// Read 許可が付くことを検証する（Read 経路は種別に依らず共通）
     /// </summary>
     [Fact(DisplayName = "テキスト・バイナリも書き出し・パス付記・Read 追加")]
     public async Task SendAsync_TextAndBinary_WritesAndAppendsPath()
@@ -279,7 +279,7 @@ public class ClaudeCodeChatEngineAttachmentTests
     /// <summary>
     /// 添付をディスクへ書き出せなかったときは、SendAsync から例外で抜けず、他のターン失敗と同じく
     /// TurnCompleted（失敗）で 1 回だけ知らせ、続くターンが通常どおり動くことを検証する
-    /// （書き出しが try の外だと、例外で抜けてターンの CancellationTokenSource が残る）。
+    /// （書き出しが try の外だと、例外で抜けてターンの CancellationTokenSource が残る）
     /// </summary>
     [Fact(DisplayName = "添付を書き出せなければターン失敗として知らせ、次のターンは動く")]
     public async Task SendAsync_AttachmentWriteFailure_CompletesTurnAsFailure()

@@ -9,7 +9,7 @@ using Xunit;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// 生成 EditModel の DB 照合（<c>ValidateUniqueAsync</c>）を、インメモリの生成リポジトリで実際に動かして検証するテストクラス。
+/// 生成 EditModel の DB 照合（<c>ValidateUniqueAsync</c>）を、インメモリの生成リポジトリで実際に動かして検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

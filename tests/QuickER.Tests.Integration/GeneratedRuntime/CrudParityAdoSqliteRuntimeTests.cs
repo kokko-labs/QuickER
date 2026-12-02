@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// SQLite 方言ランタイムスイートを<b>QuickER の <c>SqliteRepository</c> 版</b>で実行する派生。
 /// リポジトリ・エグゼキュータは実運用と同じ DI 経路（<c>AddGeneratedSqliteRepositories(connectionString)</c> →
-/// <see cref="ServiceProvider"/> から解決）で取得する。接続は一時ファイル DB の書き込み可能接続文字列。
+/// <see cref="ServiceProvider"/> から解決）で取得する。接続は一時ファイル DB の書き込み可能接続文字列
 /// </summary>
 /// <remarks>
 /// これは Phase T の「SQLite QuickER 版 Repository の方言ランタイムテスト」に相当する。基底
@@ -44,7 +44,7 @@ public sealed class CrudParityAdoSqliteRuntimeTests : GeneratedSqliteRuntimeTest
 
     /// <summary>
     /// 追加（QuickER の SQLite のみ）: 式木トランスレータが日付部品（Year/Month/Day/Hour/Minute/Second/DayOfYear）へ
-    /// 生成する strftime フラグメントが、実 SQLite の ISO8601 TEXT に対して正しい整数値を返すことを検証する。
+    /// 生成する strftime フラグメントが、実 SQLite の ISO8601 TEXT に対して正しい整数値を返すことを検証する
     /// </summary>
     /// <remarks>
     /// <b>制約と代替検証</b>: 第3フィクスチャの入力は方言可搬な図（<see cref="SqlitePortableFixtureDefinition"/>）で、
@@ -106,7 +106,7 @@ public sealed class CrudParityAdoSqliteRuntimeTests : GeneratedSqliteRuntimeTest
     /// <summary>
     /// 追加（QuickER の SQLite のみ）: 翻訳器が「値の位置に列参照」を置いた式へ生成する条件文字列
     /// （列同士の LIKE 系・等値）が、実 SQLite に対して意図どおりの意味論（部分一致・ワイルドカードの
-    /// リテラル扱い・引数列 NULL は不一致・StartsWith/EndsWith/Equals/IgnoreCase）で判定されることを検証する。
+    /// リテラル扱い・引数列 NULL は不一致・StartsWith/EndsWith/Equals/IgnoreCase）で判定されることを検証する
     /// </summary>
     /// <remarks>
     /// <see cref="DateParts_StrftimeFragments_ReturnCorrectIntegersOnRealData"/> と同型のアプローチで、
@@ -206,7 +206,7 @@ public sealed class CrudParityAdoSqliteRuntimeTests : GeneratedSqliteRuntimeTest
 
     /// <summary>
     /// 追加（QuickER の SQLite のみ）: VO の検証に合わない値が DB に入っていたときの読み取り例外が、
-    /// 「どの列で失敗したか」を含む <see cref="InvalidOperationException"/> になることを検証する。
+    /// 「どの列で失敗したか」を含む <see cref="InvalidOperationException"/> になることを検証する
     /// </summary>
     /// <remarks>
     /// VO の再構築は <c>SqlValueObjectActivator</c> が型ごとに 1 回だけコンパイルする式木デリゲート経由の

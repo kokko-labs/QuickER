@@ -35,7 +35,7 @@ public sealed record CSharpTypeInfo
 
     /// <summary>
     /// SQL パラメータの型明示化に使う <c>System.Data.SqlDbType</c> の列挙名（例: "VarChar", "NVarChar", "Decimal", "Int"）。
-    /// 未知の型・型を特定できない場合は null で、生成物側は AddWithValue にフォールバックする。
+    /// 未知の型・型を特定できない場合は null で、生成物側は AddWithValue にフォールバックする
     /// </summary>
     /// <remarks>
     /// Generator は DB 非依存を保つため <c>SqlDbType</c> 型そのものは扱わず、列挙名を文字列で運ぶ。
@@ -46,13 +46,13 @@ public sealed record CSharpTypeInfo
     /// <summary>
     /// SQL パラメータ <c>SqlParameter.Size</c> に使う「宣言長」。文字列/バイナリの char(n)/varbinary(n) は n、
     /// <c>(max)</c> は -1、長さ指定なし（および Size を持たない型）は 0。<see cref="MaxLength"/> は <c>(max)</c> と
-    /// 無指定をどちらも null にするため区別できないので、Size 判定用にこの三値を別途保持する。
+    /// 無指定をどちらも null にするため区別できないので、Size 判定用にこの三値を別途保持する
     /// </summary>
     public int SqlDeclaredLength { get; init; }
 
     /// <summary>
     /// SQL Server の小数秒の桁（<c>datetime2(n)</c>・<c>time(n)</c>・<c>datetimeoffset(n)</c> の n。桁の指定なしは 7）。
-    /// ほかの型とほかの方言は null。<c>[SqlColumnType]</c> の Scale に載せ、SqlBulkCopy へ渡す値をこの桁へ丸めるのに使う。
+    /// ほかの型とほかの方言は null。<c>[SqlColumnType]</c> の Scale に載せ、SqlBulkCopy へ渡す値をこの桁へ丸めるのに使う
     /// </summary>
     /// <remarks>
     /// decimal の <see cref="Precision"/> / <see cref="Scale"/> とは別に持つ（入れると EF Core の HasPrecision・値オブジェクトの
@@ -69,7 +69,7 @@ public sealed record CSharpTypeInfo
     public bool IsRowVersion { get; init; }
 
     /// <summary>
-    /// 無制限バイナリ型（<c>varbinary(max)</c> / <c>image</c> / 長さ宣言なし BLOB / <c>bytea</c> 等）かどうか。
+    /// 無制限バイナリ型（<c>varbinary(max)</c> / <c>image</c> / 長さ宣言なし BLOB / <c>bytea</c> 等）かどうか
     /// </summary>
     /// <remarks>
     /// カラム定義（宣言）ベースの静的判定。<c>ExcludeUnboundedBinaryColumns</c> オプション有効時に
@@ -80,7 +80,7 @@ public sealed record CSharpTypeInfo
 
     /// <summary>
     /// DB 定義メタ属性（<c>[DbColumnMeta]</c>）へ刻む方言中立の型トークン（例 <c>"string(50)"</c> / <c>"decimal(10,2)"</c> / <c>"int32"</c>）。
-    /// 型カタログで解析できない自由記述型は <c>null</c> で、属性を付与しない（黙って誤った型を刻まない）。
+    /// 型カタログで解析できない自由記述型は <c>null</c> で、属性を付与しない（黙って誤った型を刻まない）
     /// </summary>
     /// <remarks>
     /// 値は図の方言の <c>ITypeCatalog.TryParse</c> → <c>CanonicalTypeToken.Format</c> で解決した中立トークンで、
@@ -91,7 +91,7 @@ public sealed record CSharpTypeInfo
 
     /// <summary>
     /// DB 定義メタ属性（<c>[DbColumnMeta]</c>）へ追加で刻む、図が持っていた DB 型表記そのもの（例 <c>"datetime"</c>）。
-    /// 「トークン経由で書き戻すと綴りが変わる列」にだけ値が入り、それ以外は <c>null</c>（属性引数ごと省略）。
+    /// 「トークン経由で書き戻すと綴りが変わる列」にだけ値が入り、それ以外は <c>null</c>（属性引数ごと省略）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -109,7 +109,7 @@ public sealed record CSharpTypeInfo
 
     /// <summary>
     /// <see cref="CanonicalTypeToken"/> を図の方言へ書き戻したときの型表記（例 <c>"datetime2"</c>）。
-    /// <see cref="VerbatimDbType"/> と対で、綴りが変わる列にだけ値が入る。
+    /// <see cref="VerbatimDbType"/> と対で、綴りが変わる列にだけ値が入る
     /// </summary>
     /// <remarks>
     /// 用途は生成時の Info 診断（「この列は <c>datetime</c> のままでなく <c>datetime2</c> として復元される型だ」を
@@ -118,7 +118,7 @@ public sealed record CSharpTypeInfo
     public string? CanonicalRoundTripDbType { get; init; }
 
     /// <summary>
-    /// 型カタログが DB 型表記を解析できず、安全側のフォールバックで <c>string</c> に決まったかどうか。
+    /// 型カタログが DB 型表記を解析できず、安全側のフォールバックで <c>string</c> に決まったかどうか
     /// </summary>
     /// <remarks>
     /// 各方言の型マッパー（<c>*CSharpTypeMapper</c>）の switch 末尾（未知の型 → string）でのみ true になる。
@@ -129,7 +129,7 @@ public sealed record CSharpTypeInfo
     public bool IsFallbackType { get; init; }
 
     /// <summary>
-    /// 配列型（PostgreSQL の <c>integer[]</c> 等）を要素型の配列（<c>int[]</c> 等）として解決したかどうか。
+    /// 配列型（PostgreSQL の <c>integer[]</c> 等）を要素型の配列（<c>int[]</c> 等）として解決したかどうか
     /// </summary>
     /// <remarks>
     /// <para>
@@ -146,7 +146,7 @@ public sealed record CSharpTypeInfo
 
     /// <summary>
     /// 列が Unicode でない文字列（正規型の <c>AnsiString</c> / <c>AnsiFixedString</c>＝SQL Server の <c>varchar</c>・
-    /// <c>char</c>・<c>text</c>、Oracle の <c>VARCHAR2</c>・<c>CHAR</c>・<c>CLOB</c> など）かどうか。
+    /// <c>char</c>・<c>text</c>、Oracle の <c>VARCHAR2</c>・<c>CHAR</c>・<c>CLOB</c> など）かどうか
     /// </summary>
     /// <remarks>
     /// EF Core の Fluent へ <c>IsUnicode(false)</c> を出す判定に使う。出さないと EF Core はその列を Unicode の型
@@ -158,7 +158,7 @@ public sealed record CSharpTypeInfo
 
     /// <summary>
     /// 列が固定長の文字列（正規型の <c>FixedString</c> / <c>AnsiFixedString</c>＝SQL Server の <c>nchar(n)</c>・<c>char(n)</c>
-    /// など）かどうか。
+    /// など）かどうか
     /// </summary>
     /// <remarks>
     /// 同期の対象の表の主キーがこの型なら、生成時の Warning で名指しする（SQL Server は値を宣言の長さまで空白で詰めて
@@ -168,7 +168,7 @@ public sealed record CSharpTypeInfo
     public bool IsFixedLengthString { get; init; }
 
     /// <summary>
-    /// 1 列＝1 テキスト入力として扱えない型（PostgreSQL の <c>inet</c>＝<c>System.Net.IPAddress</c>）かどうか。
+    /// 1 列＝1 テキスト入力として扱えない型（PostgreSQL の <c>inet</c>＝<c>System.Net.IPAddress</c>）かどうか
     /// </summary>
     /// <remarks>
     /// EditModel は入力文字列を値型なら <c>TryParse</c> で解析し、参照型は文字列として代入する。参照型で文字列でも
@@ -179,7 +179,7 @@ public sealed record CSharpTypeInfo
 
     /// <summary>
     /// 生成 EF Core の DbContext が Fluent の <c>HasColumnType</c> で EF Core のプロバイダへ教える列の型（例 <c>"jsonb"</c>）。
-    /// プロバイダがプロパティの CLR 型から選ぶ既定の対応では書き込めない列にだけ値が入り、それ以外は <c>null</c>（出さない）。
+    /// プロバイダがプロパティの CLR 型から選ぶ既定の対応では書き込めない列にだけ値が入り、それ以外は <c>null</c>（出さない）
     /// </summary>
     /// <remarks>
     /// <para>

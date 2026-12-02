@@ -320,7 +320,7 @@ public class QueryItemViewModelTests
 
     /// <summary>
     /// エンティティ変更時に、利用可能列が入れ替わり、旧エンティティの列を参照していた並び順は行ごと除去され、
-    /// 射影フィールド・パラメータの列参照は「なし」へ解除されることを検証する。
+    /// 射影フィールド・パラメータの列参照は「なし」へ解除されることを検証する
     /// </summary>
     [Fact(DisplayName = "エンティティ変更で陳腐化した列参照が掃除される")]
     public void ChangingEntity_ClearsStaleColumnReferences()

@@ -6,7 +6,7 @@ using System.Windows.Media;
 namespace QuickER.AI.UI;
 
 /// <summary>
-/// Markdown 表示の文書が、折り返さずに収まる自然な幅を測る（短い回答の吹き出しを内容の幅へ縮めるため）。
+/// Markdown 表示の文書が、折り返さずに収まる自然な幅を測る（短い回答の吹き出しを内容の幅へ縮めるため）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -102,7 +102,7 @@ internal static class ChatMarkdownWidth
     }
 
     /// <summary>
-    /// インラインを、幅に効く書式だけを保って写す。組み立てが作る種類（Run・改行・太字・斜体・リンク）以外は null。
+    /// インラインを、幅に効く書式だけを保って写す。組み立てが作る種類（Run・改行・太字・斜体・リンク）以外は null
     /// </summary>
     private static Inline? Clone(Inline inline)
     {

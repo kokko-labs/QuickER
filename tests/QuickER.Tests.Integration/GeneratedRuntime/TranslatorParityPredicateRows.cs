@@ -88,7 +88,7 @@ public sealed record ValueObjectProbePredicate(Expression<Func<Vo.ProbeEntity, b
 
 /// <summary>
 /// 翻訳器の一致の述語の表：1 行＝1 つの述語。基底の <see cref="TranslatorParityRuntimeTestsBase.Predicate_MatchesCSharp"/> が、
-/// 3 つの実装先（SQL Server・SQLite・インメモリ）で、同じ実装先から読み戻した全行へ C# のラムダを当てた結果と比べる。
+/// 3 つの実装先（SQL Server・SQLite・インメモリ）で、同じ実装先から読み戻した全行へ C# のラムダを当てた結果と比べる
 /// </summary>
 /// <remarks>
 /// <para>

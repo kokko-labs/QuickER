@@ -5,7 +5,7 @@ using QuickER.CodeGen.CSharp;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// 生成コードの出力先サブフォルダ（<see cref="CodeGenerationOptions.CodeSubdirectory"/>）を検証するテストクラス。
+/// 生成コードの出力先サブフォルダ（<see cref="CodeGenerationOptions.CodeSubdirectory"/>）を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 残している検証対象は、ライターの結合パス書き出し。サブフォルダの置き場（全出力モード）・API リファレンスが追随しないこと・未指定の配置・診断

@@ -196,7 +196,7 @@ public sealed record SqlServerSaveScenario(
 /// <summary>
 /// SQL Server の系統（ConcurrencyFixture の kits / kit_parts・行バージョンと代替キー）の乱数の保存を作る。
 /// 1 種はグラフ保存 1 回（とその後の Optimistic の保存し直し）で、行ごとの役・他者の変更・Before のフックの飛ばし・渡す順を
-/// 乱数で引く。
+/// 乱数で引く
 /// </summary>
 /// <remarks>
 /// <para>
@@ -638,7 +638,7 @@ public static class BackendParitySqlServerSaveGenerator
 
     /// <summary>
     /// 渡す順に並べた行へ、更新する kit どうしの code の手放しと取りを重ねる（形は 4 つ：重ねない・連鎖・入れ替え・新しい kit が
-    /// 取る）。手放す kit は、名前だけを変える kit なら誰も持たない値へ code を変える kit にする。
+    /// 取る）。手放す kit は、名前だけを変える kit なら誰も持たない値へ code を変える kit にする
     /// </summary>
     /// <remarks>
     /// <para>

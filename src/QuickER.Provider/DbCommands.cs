@@ -3,7 +3,7 @@ using System.Data.Common;
 namespace QuickER.Provider;
 
 /// <summary>
-/// DB コマンドの生成を方言横断で 1 箇所に集約する共通ヘルパー。
+/// DB コマンドの生成を方言横断で 1 箇所に集約する共通ヘルパー
 /// </summary>
 /// <remarks>
 /// <para>
@@ -20,19 +20,19 @@ namespace QuickER.Provider;
 /// </remarks>
 public static class DbCommands
 {
-    /// <summary>コマンド実行タイムアウトの既定値（秒）。</summary>
+    /// <summary>コマンド実行タイムアウトの既定値（秒）</summary>
     /// <remarks>
     /// ADO.NET の既定は 30 秒だが、スキーマ取込・同期は 1 文が長時間かかりうる（大量テーブルのカタログ照会・
     /// テーブル再構築を伴う同期）ため、既定を 60 秒に置く（従来ハードコードされていた値と同じ）。
     /// </remarks>
     public const int DefaultTimeoutSeconds = 60;
 
-    /// <summary>接続からコマンドを生成し、同時に実行タイムアウトを設定する。</summary>
+    /// <summary>接続からコマンドを生成し、同時に実行タイムアウトを設定する</summary>
     /// <param name="connection">コマンドを生成する接続</param>
     /// <param name="commandText">実行する SQL</param>
     /// <param name="commandTimeoutSeconds">
     /// 実行タイムアウト（秒）。<c>0</c> は ADO.NET の規約どおり「無制限」を意味する。負値は不正
-    /// （<see cref="ArgumentOutOfRangeException"/>）。
+    /// （<see cref="ArgumentOutOfRangeException"/>）
     /// </param>
     public static DbCommand Create(
         DbConnection connection,
@@ -40,12 +40,12 @@ public static class DbCommands
         int commandTimeoutSeconds
     ) => Create(connection, commandText, commandTimeoutSeconds, transaction: null);
 
-    /// <summary>トランザクションへ参加させるコマンドを生成し、同時に実行タイムアウトを設定する。</summary>
+    /// <summary>トランザクションへ参加させるコマンドを生成し、同時に実行タイムアウトを設定する</summary>
     /// <param name="connection">コマンドを生成する接続</param>
     /// <param name="commandText">実行する SQL</param>
     /// <param name="commandTimeoutSeconds">
     /// 実行タイムアウト（秒）。<c>0</c> は ADO.NET の規約どおり「無制限」を意味する。負値は不正
-    /// （<see cref="ArgumentOutOfRangeException"/>）。
+    /// （<see cref="ArgumentOutOfRangeException"/>）
     /// </param>
     /// <param name="transaction">参加させるトランザクション（<c>null</c> なら参加しない）</param>
     public static DbCommand Create(

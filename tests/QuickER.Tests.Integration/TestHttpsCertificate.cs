@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Hosting;
 namespace QuickER.Tests.Integration;
 
 /// <summary>
-/// in-process の Kestrel を HTTPS で待ち受けるための、テストの中で作る自己署名の証明書と、それだけを受け入れるクライアントの設定。
+/// in-process の Kestrel を HTTPS で待ち受けるための、テストの中で作る自己署名の証明書と、それだけを受け入れるクライアントの設定
 /// </summary>
 /// <remarks>
 /// <para>
@@ -33,7 +33,7 @@ internal static class TestHttpsCertificate
     /// <summary>
     /// Kestrel を <c>https://127.0.0.1:0</c> で待ち受け、HTTPS の既定の証明書をこの証明書にする（<c>Protocols</c> は設定しない＝
     /// Kestrel の既定の HTTP/1.1 と HTTP/2 を ALPN で交渉する）。<see cref="InProcessRemoteServer.StartAsync"/> の
-    /// <c>configure</c> から呼ぶ。
+    /// <c>configure</c> から呼ぶ
     /// </summary>
     public static void UseOn(WebApplicationBuilder builder)
     {

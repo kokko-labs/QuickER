@@ -11,7 +11,7 @@ namespace QuickER.Tests.AI.Mock;
 /// <summary>
 /// <see cref="ApiKeyMockProjectAgent"/> の固定パイプライン（共通部→各画面→中間ビルド→修正 1 回）・emit_file の実書き込みと
 /// パス保護・プロンプト構成（スキーマ/画面 HTML/既提出一覧の引き継ぎ）・emit なしターン・中断を、フェイクエンジン／
-/// ビルド検証器で検証するテストクラス。
+/// ビルド検証器で検証するテストクラス
 /// </summary>
 public class ApiKeyMockProjectAgentTests : IDisposable
 {
@@ -63,7 +63,7 @@ public class ApiKeyMockProjectAgentTests : IDisposable
 
     /// <summary>
     /// フェイクエンジンを生成し、生成時に scriptedTurns をキューへ積むファクトリを組み立てる。
-    /// エンジンは RunAsync 内で生成されるため、生成時点でスクリプトを仕込む（プロファイルも捕捉する）。
+    /// エンジンは RunAsync 内で生成されるため、生成時点でスクリプトを仕込む（プロファイルも捕捉する）
     /// </summary>
     private static (
         Func<ErChatProfile, IErDiagramToolHost, IErChatEngine> Factory,
@@ -203,7 +203,7 @@ public class ApiKeyMockProjectAgentTests : IDisposable
 
     /// <summary>
     /// パス保護: 許可拡張子でない提出（MSBuild が自動 import する Directory.Build.props）はツール失敗結果になり、
-    /// ファイルが書かれず、run 自体は継続して成功することを検証する。
+    /// ファイルが書かれず、run 自体は継続して成功することを検証する
     /// </summary>
     [Fact(DisplayName = "非許可拡張子への emit はツール失敗・未書き込み・run は継続")]
     public async Task RunAsync_RejectsDisallowedExtensionAndContinues()
@@ -368,7 +368,7 @@ public class ApiKeyMockProjectAgentTests : IDisposable
     /// <summary>
     /// ターンごとに、番号・種類（共通部・画面・修正）・応答の回数・終了理由・出力のトークン数・捨てたブロックの種類を
     /// 1 行ログに残し、分からない値は「不明」、診断の無いターンは行を出さないことを検証する。
-    /// 診断の行にプロンプトの本文（スキーマ・CSS・画面の HTML の目印）と接続情報が入らないことも確かめる。
+    /// 診断の行にプロンプトの本文（スキーマ・CSS・画面の HTML の目印）と接続情報が入らないことも確かめる
     /// </summary>
     [Fact(
         DisplayName = "ターンごとの診断の行は終了理由とトークン数だけを出し、本文と接続情報を出さない"

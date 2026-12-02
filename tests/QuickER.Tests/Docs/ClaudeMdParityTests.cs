@@ -10,7 +10,7 @@ namespace QuickER.Tests.Docs;
 
 /// <summary>
 /// CLAUDE.md の「機械照合できる一覧」（アーキテクチャ図の依存矢印・プロジェクトの網羅・テストフォルダ一覧）が
-/// 実リポジトリと一致することを構造的に固定する。
+/// 実リポジトリと一致することを構造的に固定する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -244,7 +244,7 @@ public class ClaudeMdParityTests
     }
 
     /// <summary>
-    /// 「テンプレート変更時は…」の箇条（再生成手順の正本）の本文を取り出す。
+    /// 「テンプレート変更時は…」の箇条（再生成手順の正本）の本文を取り出す
     /// </summary>
     /// <remarks>
     /// 範囲は <c>- **テンプレート変更時は**</c> で始まる行から、次に行頭が <c>- </c> の行の直前まで
@@ -273,7 +273,7 @@ public class ClaudeMdParityTests
     private static bool IsWordCharacter(char c) => char.IsAsciiLetterOrDigit(c) || c == '_';
 
     /// <summary>
-    /// <paramref name="text"/> の中に <paramref name="name"/> が<b>両側の境界つきで</b>現れるかを返す。
+    /// <paramref name="text"/> の中に <paramref name="name"/> が<b>両側の境界つきで</b>現れるかを返す
     /// </summary>
     /// <param name="text">探す対象（固定フィクスチャ一覧の箇条の本文）</param>
     /// <param name="name">探す名前（ファイル名またはフィクスチャ名・クラス名）</param>
@@ -324,7 +324,7 @@ public class ClaudeMdParityTests
         Path.Combine(Root, "tests", "QuickER.Tests", "GeneratedFixture");
 
     /// <summary>
-    /// <c>GeneratedFixture/</c> 直下の生成物（<c>*.g.cs</c>）が、すべて固定フィクスチャ一覧に載っていることを検証する。
+    /// <c>GeneratedFixture/</c> 直下の生成物（<c>*.g.cs</c>）が、すべて固定フィクスチャ一覧に載っていることを検証する
     /// </summary>
     /// <remarks>
     /// <para>
@@ -373,7 +373,7 @@ public class ClaudeMdParityTests
 
     /// <summary>
     /// <c>GeneratedFixture/</c> 直下のドリフトテストが、すべて固定フィクスチャ一覧のドリフトテスト列挙に
-    /// 載っていることを検証する。
+    /// 載っていることを検証する
     /// </summary>
     /// <remarks>
     /// 対象は <c>*FixtureDriftTests</c> だけ＝<c>RuntimePackageSourceDriftTests</c>（ランタイムパッケージ用ソース）と

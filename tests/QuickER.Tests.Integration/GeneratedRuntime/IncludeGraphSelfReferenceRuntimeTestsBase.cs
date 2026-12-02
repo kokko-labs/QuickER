@@ -7,7 +7,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// グラフ取得糖衣が展開しない辺（edge-skip）を、<b>子行が実在する状態で</b>実行器ごとに観測する共通基底。
+/// グラフ取得糖衣が展開しない辺（edge-skip）を、<b>子行が実在する状態で</b>実行器ごとに観測する共通基底
 /// </summary>
 /// <remarks>
 /// <para>

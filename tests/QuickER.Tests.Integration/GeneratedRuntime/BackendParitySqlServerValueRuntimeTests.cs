@@ -19,7 +19,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 実装先どうしの一致の値の往復（SQL Server の系統）：値の形をそろえた値を、QuickER 版 SQL Server と EF Core 版 SQL Server の
 /// 書く経路（InsertAsync・UpdateAsync・SaveAsync の挿入と更新・BulkInsertAsync）で書いて読み戻し、docs の約束の写し
-/// （<see cref="BackendParitySqlServerValueExpectations"/>）と、2 つの実装先どうしの読み戻しを比べる。
+/// （<see cref="BackendParitySqlServerValueExpectations"/>）と、2 つの実装先どうしの読み戻しを比べる
 /// </summary>
 /// <remarks>
 /// <para>

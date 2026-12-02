@@ -6,7 +6,7 @@ namespace QuickER.Tests.AI.UI;
 
 /// <summary>
 /// <see cref="CodexProviderDisplayNameConverter"/> の表示名変換
-/// （内部値 "openai" のみ "OpenAI" 表示・他プロバイダー ID は素通し）を検証するテストクラス。
+/// （内部値 "openai" のみ "OpenAI" 表示・他プロバイダー ID は素通し）を検証するテストクラス
 /// </summary>
 public class CodexProviderDisplayNameConverterTests
 {

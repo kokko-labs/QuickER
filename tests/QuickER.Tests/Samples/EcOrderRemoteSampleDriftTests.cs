@@ -12,7 +12,7 @@ namespace QuickER.Tests.Samples;
 
 /// <summary>
 /// samples/ec-order-remote のチェックイン済み生成物（<c>EcOrderRemote.g.cs</c> / <c>EcOrderRemote.RemoteServer.g.cs</c> /
-/// <c>EcOrderRemote.OpenApi.g.cs</c> / <c>EcOrderRemote.sql</c>）が、現在のテンプレート・DDL 生成器から再生成した内容と一致することを検証するドリフト検知テスト。
+/// <c>EcOrderRemote.OpenApi.g.cs</c> / <c>EcOrderRemote.sql</c>）が、現在のテンプレート・DDL 生成器から再生成した内容と一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -58,7 +58,7 @@ public sealed class EcOrderRemoteSampleDriftTests
 
     /// <summary>
     /// テスト1: チェックイン済み生成コード 2 ファイル（本体＋リモートサーバー）が、実 CLI で
-    /// 再生成した内容とファイル構成・内容ともに完全一致する。
+    /// 再生成した内容とファイル構成・内容ともに完全一致する
     /// </summary>
     [Fact(
         DisplayName = "サンプル生成コード（本体＋RemoteServer）が実 CLI の再生成と完全一致する（ドリフト検知）"
@@ -85,7 +85,7 @@ public sealed class EcOrderRemoteSampleDriftTests
 
     /// <summary>
     /// テスト2: チェックイン済み <c>EcOrderRemote.sql</c> が、<see cref="SqliteDdlGenerator"/> の再生成出力と一致する
-    /// （非決定的な生成日時コメント行のみ正規化して除外）。
+    /// （非決定的な生成日時コメント行のみ正規化して除外）
     /// </summary>
     /// <remarks>
     /// DDL 先頭の <c>-- Generated at:</c> 行は <see cref="DateTime.Now"/> 由来で毎回変わるため、
@@ -119,7 +119,7 @@ public sealed class EcOrderRemoteSampleDriftTests
     }
 
     /// <summary>
-    /// 再生成モードで DDL を書き出す（実質差分がなければ書き込まず、既存の生成日時行を保持する）。
+    /// 再生成モードで DDL を書き出す（実質差分がなければ書き込まず、既存の生成日時行を保持する）
     /// </summary>
     private static void RegenerateSampleDdl(string ddlPath, string regenerated)
     {

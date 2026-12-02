@@ -7,7 +7,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 固定 infra の書式ヘルパー <see cref="EditModelInputFormat"/> を検証する（カルチャ×型×秒未満の有無の行列は
-/// <see cref="EditModelScenarioTests.Format"/> の em-format の表）。
+/// <see cref="EditModelScenarioTests.Format"/> の em-format の表）
 /// </summary>
 /// <remarks>
 /// <para>

@@ -53,7 +53,7 @@ public sealed class GeneratedFileWriter
     }
 
     /// <summary>
-    /// 書き込み先に既にある <c>.g.cs</c> のうち、生成後に手で編集されたもの（内容ハッシュが一致しないもの）を列挙する。
+    /// 書き込み先に既にある <c>.g.cs</c> のうち、生成後に手で編集されたもの（内容ハッシュが一致しないもの）を列挙する
     /// </summary>
     /// <param name="outputDirectory">出力先ディレクトリ（<see cref="WriteFiles"/> に渡すものと同じ）</param>
     /// <param name="result">これから書き出す生成結果</param>
@@ -96,7 +96,7 @@ public sealed class GeneratedFileWriter
     }
 
     /// <summary>
-    /// 生成ファイルの書き出し先の絶対パスを求める（書き出しと照合が同じ規則でパスを解決するための単一の正本）。
+    /// 生成ファイルの書き出し先の絶対パスを求める（書き出しと照合が同じ規則でパスを解決するための単一の正本）
     /// </summary>
     /// <remarks>ディレクトリは作らない（作成は書き出し側の責務）</remarks>
     /// <exception cref="InvalidOperationException"><see cref="WriteFiles"/> の例外条件を参照</exception>

@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// After フックが context で書く無制限バイナリ列の、書いた後の版と失敗した書き込みを、実 SQL Server（SqlServerBinaryFixture＝rowversion 列を持つ）で
-/// 検証する。
+/// 検証する
 /// </summary>
 /// <remarks>
 /// SQL Server の書き込みは Stream を UPDATE のパラメータへ流す 1 文なので、失敗した書き込みは文ごと何も変えない。

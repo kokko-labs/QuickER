@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.Tests.GeneratedQueryFixture;
 
 /// <summary>
-/// 名前付きクエリ入りの固定フィクスチャを生成する単一ソース。
+/// 名前付きクエリ入りの固定フィクスチャを生成する単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -482,7 +482,7 @@ public static class QueryFixtureDefinition
     }
 
     /// <summary>
-    /// グラフ取得糖衣（<c>IncludeGraph()</c>）の実行時検証用に、注文の子テーブル <c>order_lines</c> を追加する。
+    /// グラフ取得糖衣（<c>IncludeGraph()</c>）の実行時検証用に、注文の子テーブル <c>order_lines</c> を追加する
     /// </summary>
     /// <remarks>
     /// <para>

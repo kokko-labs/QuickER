@@ -10,7 +10,7 @@ namespace QuickER.AI.UI;
 
 /// <summary>
 /// AI チャット系ダイアログの「接続方式タブ（API キー接続 / Codex 接続 / Claude Code 接続 / Copilot 接続）」の
-/// 状態と永続化を束ねる共通 VM 部品。AiChatDialog / MockGenerationDialog の両方がコンポジションで保持する。
+/// 状態と永続化を束ねる共通 VM 部品。AiChatDialog / MockGenerationDialog の両方がコンポジションで保持する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -46,7 +46,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
 
     /// <summary>
     /// AI 設定（Codex / Claude Code / UI 状態 / モデル履歴）を 1 ファイルへ集約するストア。
-    /// 両ダイアログが共有するため、保存は必ず「Load → 該当セクションのみ変更 → Save」で行う。
+    /// 両ダイアログが共有するため、保存は必ず「Load → 該当セクションのみ変更 → Save」で行う
     /// </summary>
     private readonly AiSettingsStore _settingsStore;
 
@@ -63,7 +63,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     private bool _isInitializing;
 
     /// <summary>
-    /// <see cref="LoadSettings"/> の実行中だけ保持する設定の読み込み結果（null なら都度読む）。
+    /// <see cref="LoadSettings"/> の実行中だけ保持する設定の読み込み結果（null なら都度読む）
     /// </summary>
     /// <remarks>
     /// 候補の再構築は、両ダイアログが共有するファイルの最新を拾うため都度読むのが原則。
@@ -148,7 +148,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     /// 現在の API プロバイダーに応じたモデル候補。OpenAI / Claude は静的カタログ（削除不可）を上に固定し、
     /// その下へカタログ外の手入力モデルの MRU 履歴（× で削除可能）を並べる。ローカル LLM は
     /// 手元のサーバーが持つモデル次第でカタログを持てないため履歴のみ。
-    /// 履歴はチャットのターン成功時に <see cref="RecordSuccessfulModel"/> で追加される。
+    /// 履歴はチャットのターン成功時に <see cref="RecordSuccessfulModel"/> で追加される
     /// </summary>
     public ObservableCollection<ModelCandidate> ApiModelCandidates { get; } = new();
 
@@ -157,7 +157,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
 
     /// <summary>
     /// API キー欄を表示するか。全プロバイダーで表示する（ローカル LLM も認証を課すサーバーがあるためキーを受け付ける）。
-    /// 将来プロバイダーごとに出し分ける可能性を残すため、XAML の可視性バインド先としてプロパティのまま置く。
+    /// 将来プロバイダーごとに出し分ける可能性を残すため、XAML の可視性バインド先としてプロパティのまま置く
     /// </summary>
     public bool ShowApiKey => true;
 
@@ -168,7 +168,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     /// 実際に接続へ渡すエンドポイント上書き値。ローカル LLM 以外では常に null を返す。
     /// エンドポイント欄はローカル LLM のときだけ表示されるため、値を入れたまま OpenAI へ切り替えると
     /// 見えない欄の値が OpenAI 接続へ紛れ込む。その事故を防ぐ規則をここに一本化する
-    /// （チャット／モックの両ダイアログが本プロパティを介して接続を組み立てる）。
+    /// （チャット／モックの両ダイアログが本プロパティを介して接続を組み立てる）
     /// </summary>
     public string? EffectiveEndpointOverride =>
         IsLocalLlmProvider && !string.IsNullOrWhiteSpace(EndpointOverride)
@@ -181,7 +181,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     public ObservableCollection<string> CodexModelProviderCandidates { get; } = new();
 
     /// <summary>
-    /// Codex モデル候補。openai は静的カタログ（削除不可）、非 openai は MRU 履歴（× で削除可能）のみ。
+    /// Codex モデル候補。openai は静的カタログ（削除不可）、非 openai は MRU 履歴（× で削除可能）のみ
     /// </summary>
     public ObservableCollection<ModelCandidate> CodexModelCandidates { get; } = new();
 
@@ -229,7 +229,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     /// <summary>
     /// 接続確立後にエンジンが実行時列挙したモデル ID の一覧（親が
     /// <see cref="CopilotChatEngine.AvailableModels"/> から流し込む）。
-    /// Copilot は静的カタログを持たないため、これが候補の上段（削除不可）になる。
+    /// Copilot は静的カタログを持たないため、これが候補の上段（削除不可）になる
     /// </summary>
     public IReadOnlyList<string> CopilotAvailableModels
     {
@@ -253,7 +253,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
 
     /// <summary>
     /// Copilot モデル候補。実行時列挙（削除不可）を上に固定し、その下へ列挙に無いモデルの
-    /// MRU 履歴（× で削除可能）を並べる。未接続でも直近使ったモデルを選べるようにするための 2 層構成。
+    /// MRU 履歴（× で削除可能）を並べる。未接続でも直近使ったモデルを選べるようにするための 2 層構成
     /// </summary>
     public ObservableCollection<ModelCandidate> CopilotModelCandidates { get; } = new();
 
@@ -272,7 +272,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
 
     /// <summary>
     /// ダイアログ表示時に呼ぶ初期化。現在のプロバイダーの API キーを読み直す
-    /// （読み込みで <see cref="OnApiKeyChanged"/> が走っても上書き保存しないよう抑止する）。
+    /// （読み込みで <see cref="OnApiKeyChanged"/> が走っても上書き保存しないよう抑止する）
     /// </summary>
     /// <remarks>親は「Connection 生成 → PropertyChanged 購読 → LoadSettings → Initialize」の順で呼ぶ。</remarks>
     public void Initialize()
@@ -360,7 +360,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     public AnthropicChatConnection BuildAnthropicConnection() => new(ApiKey, ApiModel);
 
     /// <summary>
-    /// API キー接続のエンジン（プロバイダーで OpenAI 互換と Anthropic を振り分ける）を組み立てる。
+    /// API キー接続のエンジン（プロバイダーで OpenAI 互換と Anthropic を振り分ける）を組み立てる
     /// </summary>
     /// <remarks>
     /// プロバイダー・キー・モデル・エンドポイントは毎ターンこの VM から読む（組み立てた時点の値を閉じ込めない）。
@@ -405,7 +405,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     /// <summary>
     /// 現在の API プロバイダーの既定モデル（カタログを持たないローカル LLM は空）。
     /// カタログの並び順は「上位モデルから」の表示順であって既定ではないため、
-    /// 既定はカタログ先頭ではなく <see cref="AiModelCatalog"/> の Default* から解決する。
+    /// 既定はカタログ先頭ではなく <see cref="AiModelCatalog"/> の Default* から解決する
     /// </summary>
     private string CurrentApiDefaultModel =>
         ApiProvider switch
@@ -418,7 +418,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     /// <summary>
     /// 現在の API プロバイダーに応じてモデル候補を再構築する。静的カタログ（削除不可）を上に固定し、
     /// その下へカタログ外の手入力モデルの MRU 履歴（× で削除可能）を追加する
-    /// （カタログと同名の履歴は表示しない。両ダイアログ共有ファイルの最新を反映するため都度 Load する）。
+    /// （カタログと同名の履歴は表示しない。両ダイアログ共有ファイルの最新を反映するため都度 Load する）
     /// </summary>
     private void RefreshApiModelCandidates(AiSettings? settings = null)
     {
@@ -459,7 +459,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     /// ②Codex 接続かつ非 openai プロバイダー → Codex 履歴（プロバイダ別）、
     /// ③Copilot 接続 → Copilot 履歴（固定キー）に記録する。
     /// どれにも当たらなければ何もしない
-    /// （Claude Code バックエンド等の成功ターンで無条件に呼ばれても安全）。
+    /// （Claude Code バックエンド等の成功ターンで無条件に呼ばれても安全）
     /// </summary>
     public void RecordSuccessfulModel()
     {
@@ -531,7 +531,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
 
     /// <summary>
     /// Codex 接続の成功ターンで使用モデルをプロバイダ別 MRU 履歴へ記録する
-    /// （openai プロバイダーは静的カタログのため記録しない）。
+    /// （openai プロバイダーは静的カタログのため記録しない）
     /// </summary>
     private void RecordSuccessfulCodexModel()
     {
@@ -587,7 +587,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     /// <summary>
     /// Copilot 接続の成功ターンで使用モデルを MRU 履歴（固定キー）へ記録する。
     /// Copilot は静的カタログを持たず候補が接続後にしか判らないため、実行時列挙に載っているモデルも
-    /// 区別せず記録する（未接続時に直近使ったモデルを候補として出せるようにするため）。
+    /// 区別せず記録する（未接続時に直近使ったモデルを候補として出せるようにするため）
     /// </summary>
     private void RecordSuccessfulCopilotModel()
     {
@@ -649,7 +649,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     /// <summary>
     /// Copilot のモデル候補を再構築する。実行時列挙（削除不可）を上に固定し、
     /// その下へ列挙に無いモデルの MRU 履歴（× で削除可能）を追加する
-    /// （両ダイアログ共有ファイルの最新を反映するため都度 Load する）。
+    /// （両ダイアログ共有ファイルの最新を反映するため都度 Load する）
     /// </summary>
     private void RefreshCopilotModelCandidates(AiSettings? settings = null)
     {
@@ -791,7 +791,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     /// <summary>
     /// 保存済みのプロバイダー名を候補リストへ解決する（大文字小文字を問わず一致した候補の表記を採用）。
     /// プロバイダーはリスト選択のみ（自由入力不可）のため、候補に無い値（config.toml から消えた等）は
-    /// openai へフォールバックする。
+    /// openai へフォールバックする
     /// </summary>
     /// <param name="saved">保存済みのプロバイダー名</param>
     private string ResolveCodexModelProvider(string? saved) =>
@@ -807,7 +807,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     /// <summary>
     /// 現在の Codex プロバイダーに応じてモデル候補を更新する。
     /// openai は静的カタログのみ（従来同等・削除不可）。非 openai は MRU 履歴（× で削除可能）のみで、
-    /// 初期状態は空・チャットのターン成功時に使用モデルが追加される。
+    /// 初期状態は空・チャットのターン成功時に使用モデルが追加される
     /// </summary>
     private void RefreshCodexModelCandidates(AiSettings? settings = null)
     {
@@ -909,7 +909,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
 
     /// <summary>
     /// プロバイダーを切り替える直前に、切替前のプロバイダーのスロットへ入力中のキーを保存する
-    /// （切替後は別のプロバイダーのキーを読み直すので、ここで保存しないと入力したキーが失われる）。
+    /// （切替後は別のプロバイダーのキーを読み直すので、ここで保存しないと入力したキーが失われる）
     /// </summary>
     partial void OnApiProviderChanging(AiProvider oldValue, AiProvider newValue) =>
         CommitApiKey(ApiKeyStoreNameFor(oldValue));
@@ -922,7 +922,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
 
     /// <summary>
     /// 未保存の API キーを、保存設定に従って現在のプロバイダーのスロットへ保存する
-    /// （キー欄からフォーカスが外れたとき・ウィンドウを閉じるときなどの確定点で呼ぶ）。
+    /// （キー欄からフォーカスが外れたとき・ウィンドウを閉じるときなどの確定点で呼ぶ）
     /// </summary>
     /// <remarks>
     /// <para>

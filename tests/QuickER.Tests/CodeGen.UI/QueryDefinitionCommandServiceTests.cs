@@ -10,7 +10,7 @@ namespace QuickER.Tests.CodeGen.UI;
 
 /// <summary>
 /// <see cref="QueryDefinitionCommandService"/> が、ダイアログの確定結果でホストのクエリを差し替え、
-/// キャンセル時は何もしないことを検証するテストクラス。
+/// キャンセル時は何もしないことを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <c>MainViewModel</c> 由来の旧テスト（MainViewModelQueriesTests の OpenQueryDefinitions 系）を、

@@ -19,7 +19,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// <c>MapGeneratedRemoteEndpoints</c> の必須引数 <c>RemoteAccess</c> の実挙動を実 HTTP（in-process Kestrel）で検証する。
+/// <c>MapGeneratedRemoteEndpoints</c> の必須引数 <c>RemoteAccess</c> の実挙動を実 HTTP（in-process Kestrel）で検証する
 /// </summary>
 /// <remarks>
 /// <para>

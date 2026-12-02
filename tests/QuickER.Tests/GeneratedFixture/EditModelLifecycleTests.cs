@@ -9,7 +9,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 生成 EditModel と <see cref="EditModelCollection{T}"/> のライフサイクル・グラフ操作 API を、
-/// コミット済みフィクスチャ（<c>GeneratedFixture.g.cs</c>）の実型に対して検証する（DB 不要・CI 常時実行）。
+/// コミット済みフィクスチャ（<c>GeneratedFixture.g.cs</c>）の実型に対して検証する（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// 検証対象は BeginEdit/EndEdit/CancelEdit（IEditableObject）、RevertInput、AcceptChanges、HasGraphChanges、
@@ -23,7 +23,7 @@ public sealed class EditModelLifecycleTests
 {
     // ===== テストデータ生成 =====
 
-    /// <summary>子（Orders×n・CustomerProfile）を持つ Unchanged な CustomerEntity を作る。</summary>
+    /// <summary>子（Orders×n・CustomerProfile）を持つ Unchanged な CustomerEntity を作る</summary>
     private static CustomerEntity BuildCustomerEntity(
         int id,
         string name,
@@ -62,11 +62,11 @@ public sealed class EditModelLifecycleTests
         return entity;
     }
 
-    /// <summary>ロード済み（RowState=Unchanged）の CustomerEditModel を作る。</summary>
+    /// <summary>ロード済み（RowState=Unchanged）の CustomerEditModel を作る</summary>
     internal static CustomerEditModel LoadedCustomer(int orderCount = 2) =>
         new CustomerMapper().CreateEditModel(BuildCustomerEntity(1, "Alice", true, orderCount));
 
-    /// <summary>ロード済み（RowState=Unchanged）の OrderEditModel を作る。</summary>
+    /// <summary>ロード済み（RowState=Unchanged）の OrderEditModel を作る</summary>
     private static OrderEditModel LoadedOrder(int orderId = 1) =>
         new OrderMapper().CreateEditModel(
             new OrderEntity

@@ -72,7 +72,7 @@ public sealed record ContactRow(
 /// <summary>
 /// 注文の行（除外 blob は挿入で書く値。<c>Thumb</c> は NOT NULL）。<paramref name="UnsetBlobs"/> のときは除外 blob を
 /// 未取得状態（<c>Payload</c>＝null・<c>Thumb</c>＝空の値）で組み立てる＝UPDATE の経路へ回す根はこの形にする
-/// （QuickER 版は、除外列に値の入った行の UPDATE を断る＝docs に書いてある契約）。
+/// （QuickER 版は、除外列に値の入った行の UPDATE を断る＝docs に書いてある契約）
 /// </summary>
 public sealed record OrderRow(
     int Id,
@@ -136,7 +136,7 @@ public sealed record LineRow(int Id, int Order, string Item, int Qty, decimal? D
 }
 
 /// <summary>
-/// 一致テストの 1 つの操作。実装先ごとに同じ順で流し、戻り値（または例外）を文字列で返す。
+/// 一致テストの 1 つの操作。実装先ごとに同じ順で流し、戻り値（または例外）を文字列で返す
 /// </summary>
 /// <remarks>
 /// 実装先に無い操作（リモートの <c>Query()</c>・インメモリの生 SQL・EF Core の blob の Stream）は
@@ -908,7 +908,7 @@ public sealed record ParityExpectation(
 
 /// <summary>
 /// 決定した振る舞いへの期待。基準の QuickER 版と比べるのでなく、実装先ごとに直接確かめる（基準自身が決定に
-/// 追いついていない間も、どちらへそろえるかを取り違えないため）。満たさなければ <see cref="Check"/> が理由を返す。
+/// 追いついていない間も、どちらへそろえるかを取り違えないため）。満たさなければ <see cref="Check"/> が理由を返す
 /// </summary>
 /// <remarks>流す仕組みが直接評価する（<see cref="RunAsync"/> は呼ばれない）。</remarks>
 public sealed record ExpectOp(string Label, Func<ParityExpectation, string?> Check) : ParityOp

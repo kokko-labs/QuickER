@@ -9,7 +9,7 @@ using QuickER.AI.UI.Resources;
 namespace QuickER.AI.UI;
 
 /// <summary>
-/// クリップボード上の画像を <see cref="ChatAttachment"/> へ変換するリーダー。
+/// クリップボード上の画像を <see cref="ChatAttachment"/> へ変換するリーダー
 /// </summary>
 /// <remarks>
 /// WPF の <see cref="Clipboard"/> 参照（コードビハインド配線）と、変換ロジック（テスト可能）を分離する。
@@ -31,7 +31,7 @@ public static class ClipboardImageAttachmentReader
     /// <summary>
     /// PNG バイト列から画像添付を生成する変換ロジック（WPF 非依存・テスト対象）。
     /// タイムスタンプ由来のファイル名を付け、<see cref="ChatAttachmentFactory"/> の検証・縮小を通す。
-    /// クリップボード画像専用の入口のため、内容が画像でなければ（PNG エンコードに失敗した想定）失敗を返す。
+    /// クリップボード画像専用の入口のため、内容が画像でなければ（PNG エンコードに失敗した想定）失敗を返す
     /// </summary>
     /// <param name="pngData">PNG エンコード済みのバイト列</param>
     /// <param name="timestamp">ファイル名に使う時刻</param>
@@ -63,7 +63,7 @@ public static class ClipboardImageAttachmentReader
     }
 
     /// <summary>
-    /// 現在のクリップボードに画像があれば PNG バイト列を取り出す（無ければ null）。WPF の Clipboard に依存する。
+    /// 現在のクリップボードに画像があれば PNG バイト列を取り出す（無ければ null）。WPF の Clipboard に依存する
     /// </summary>
     /// <remarks>
     /// コードビハインドから呼ぶ入り口。取り出した PNG は <see cref="CreateFromPngBytes"/> へ渡す。
@@ -73,7 +73,7 @@ public static class ClipboardImageAttachmentReader
         TryGetClipboardPng(Clipboard.ContainsImage, Clipboard.GetImage);
 
     /// <summary>
-    /// クリップボードの読み取り手段を受け取り、画像があれば PNG バイト列を返す（無い・読み取れなければ null）。
+    /// クリップボードの読み取り手段を受け取り、画像があれば PNG バイト列を返す（無い・読み取れなければ null）
     /// </summary>
     /// <param name="containsImage">クリップボードに画像があるかを問う手段</param>
     /// <param name="getImage">クリップボードの画像を取り出す手段</param>

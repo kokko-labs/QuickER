@@ -52,7 +52,7 @@ public sealed partial class CSharpCodeGenerationService
     }
 
     /// <summary>
-    /// ER 図定義から C# コードを生成する（名前付きクエリの型トークン辞書つき・単一辞書）。
+    /// ER 図定義から C# コードを生成する（名前付きクエリの型トークン辞書つき・単一辞書）
     /// </summary>
     /// <param name="diagram">生成元の ER 図定義</param>
     /// <param name="columnTypes">カラム ID → 解決済み C# 型情報</param>
@@ -81,13 +81,13 @@ public sealed partial class CSharpCodeGenerationService
     }
 
     /// <summary>
-    /// ER 図定義から C# コードを生成する（マルチ辞書対応）。
+    /// ER 図定義から C# コードを生成する（マルチ辞書対応）
     /// </summary>
     /// <param name="diagram">生成元の ER 図定義</param>
     /// <param name="primaryColumnTypes">共有バケット（Entity / EditModel / Mapper / VO）に使う主辞書。図の方言で解決したもの</param>
     /// <param name="columnTypesByDialect">
     /// 方言名 → その方言で解決した列型辞書。各方言の Repository 実装バケットの型解決に使う。
-    /// <c>null</c> のときはすべて <paramref name="primaryColumnTypes"/> を使う（単一方言・後方互換）。
+    /// <c>null</c> のときはすべて <paramref name="primaryColumnTypes"/> を使う（単一方言・後方互換）
     /// </param>
     /// <param name="options">生成対象や属性付与を制御するオプション</param>
     /// <returns>生成ファイルと診断情報。検証・型不一致でエラーがあった場合はファイルを含まず診断のみを返す</returns>
@@ -442,7 +442,7 @@ public sealed partial class CSharpCodeGenerationService
     }
 
     /// <summary>
-    /// マルチターゲットで行バージョン列の型を統一したとき、方言間の意味の違いを Info 診断で通知する。
+    /// マルチターゲットで行バージョン列の型を統一したとき、方言間の意味の違いを Info 診断で通知する
     /// </summary>
     /// <remarks>
     /// 「共有 Entity は 1 つの <c>byte[]</c> プロパティだが、並行性トークンとして扱うのは行バージョンとして
@@ -592,7 +592,7 @@ public sealed partial class CSharpCodeGenerationService
     }
 
     /// <summary>
-    /// ファイルスペック群を描画し、同一ファイル名のスペックを 1 ファイルへ連結する。
+    /// ファイルスペック群を描画し、同一ファイル名のスペックを 1 ファイルへ連結する
     /// </summary>
     /// <remarks>
     /// 1 ファイル 1 スペックの場合はヘッダ＋file-scoped namespace で出す。
@@ -836,7 +836,7 @@ public sealed partial class CSharpCodeGenerationService
 
     /// <summary>
     /// パッケージ参照モードの非分割マルチ方言連結で、方言別実装スペックが自方言のブロック内に限定して開くべき
-    /// 方言エンジンパッケージ名前空間（<c>QuickER.Runtime.SqlServer</c> / <c>QuickER.Runtime.Sqlite</c>）を返す。
+    /// 方言エンジンパッケージ名前空間（<c>QuickER.Runtime.SqlServer</c> / <c>QuickER.Runtime.Sqlite</c>）を返す
     /// </summary>
     /// <remarks>
     /// パッケージ参照モードでない、または方言実装を出さないスペック（契約のみ・Repository 非生成）は空を返す。
@@ -2002,7 +2002,7 @@ public sealed partial class CSharpCodeGenerationService
     private const string SplitApiDocsBaseName = "ApiDocs";
 
     /// <summary>
-    /// 現在のオプションで実際に出力される API リファレンス Markdown のファイル名を、出力順（英語→日本語）で返す。
+    /// 現在のオプションで実際に出力される API リファレンス Markdown のファイル名を、出力順（英語→日本語）で返す
     /// </summary>
     /// <remarks>
     /// GUI が「未指定のときに使われる既定名」をプレースホルダとして見せるための公開口。
@@ -2040,7 +2040,7 @@ public sealed partial class CSharpCodeGenerationService
     private const string JapaneseApiDocsSuffix = ".ja.g.md";
 
     /// <summary>
-    /// API リファレンス Markdown の出力ファイル名を導出する。
+    /// API リファレンス Markdown の出力ファイル名を導出する
     /// </summary>
     /// <remarks>
     /// <see cref="CodeGenerationOptions.ApiDocsFileName"/> の指定があればそれ（拡張子は ".g.md" へ正規化）を
@@ -2056,7 +2056,7 @@ public sealed partial class CSharpCodeGenerationService
         ApiDocsBaseName(options) + ApiDocsSuffix;
 
     /// <summary>
-    /// 日本語版 API リファレンス Markdown の出力ファイル名を導出する。
+    /// 日本語版 API リファレンス Markdown の出力ファイル名を導出する
     /// </summary>
     /// <remarks>
     /// <see cref="ApiDocsFileName"/> の英語版（<c>.g.md</c>）に対し、日本語版は同じベース名へ <c>.ja.g.md</c> を付す
@@ -2068,7 +2068,7 @@ public sealed partial class CSharpCodeGenerationService
         ApiDocsBaseName(options) + JapaneseApiDocsSuffix;
 
     /// <summary>
-    /// API リファレンス Markdown のベース名（拡張子を除いた部分）を決める。
+    /// API リファレンス Markdown のベース名（拡張子を除いた部分）を決める
     /// </summary>
     /// <remarks>
     /// 明示指定（<see cref="CodeGenerationOptions.ApiDocsFileName"/>）があればそのベース名を出力モードに依らず使い、
@@ -2093,7 +2093,7 @@ public sealed partial class CSharpCodeGenerationService
     }
 
     /// <summary>
-    /// API リファレンスの出力ファイル名指定から、拡張子を除いたベース名を取り出す。
+    /// API リファレンスの出力ファイル名指定から、拡張子を除いたベース名を取り出す
     /// </summary>
     /// <remarks>
     /// 受け付ける表記は <c>EcOrder</c> / <c>EcOrder.md</c> / <c>EcOrder.g.md</c> / <c>EcOrder.g.cs</c> のいずれでも
@@ -2115,7 +2115,7 @@ public sealed partial class CSharpCodeGenerationService
 
     /// <summary>
     /// 型表記が中立トークン経由では復元できない列を「テーブル.列: 図の表記 -&gt; トークン経由で戻る表記」の
-    /// 1 行ずつへ整形する（Info 診断専用）。
+    /// 1 行ずつへ整形する（Info 診断専用）
     /// </summary>
     /// <remarks>
     /// 判定材料は生成モデルではなく列型辞書（<see cref="CSharpTypeInfo.VerbatimDbType"/>）で、
@@ -2140,7 +2140,7 @@ public sealed partial class CSharpCodeGenerationService
             .ToList();
 
     /// <summary>
-    /// 列型辞書の印で選んだ列を「テーブル.列 (元の DB 型表記)」の 1 行ずつへ整形する（Info 診断専用）。
+    /// 列型辞書の印で選んだ列を「テーブル.列 (元の DB 型表記)」の 1 行ずつへ整形する（Info 診断専用）
     /// </summary>
     /// <remarks>
     /// 配列列（<see cref="CSharpTypeInfo.IsArray"/>）とテキスト入力で扱えない型の列
@@ -2164,7 +2164,7 @@ public sealed partial class CSharpCodeGenerationService
 
     /// <summary>
     /// 型カタログが解析できず string へフォールバックした列を「テーブル.列 (元の DB 型表記)」の
-    /// 1 行ずつへ整形する（Info 診断専用）。
+    /// 1 行ずつへ整形する（Info 診断専用）
     /// </summary>
     /// <remarks>
     /// 判定材料は生成モデルではなく列型辞書（<see cref="CSharpTypeInfo.IsFallbackType"/>）で、
@@ -2187,7 +2187,7 @@ public sealed partial class CSharpCodeGenerationService
 
     /// <summary>
     /// EditModel に載らない列（配列列・テキスト入力で扱えない型の列）を含む UNIQUE 制約を
-    /// 「テーブル.制約名 (構成列)」の 1 行ずつへ整形する（Info 診断専用）。
+    /// 「テーブル.制約名 (構成列)」の 1 行ずつへ整形する（Info 診断専用）
     /// </summary>
     /// <remarks>
     /// 名前を持たない制約は、生成側と同じ名前（<see cref="ConstraintNames.ResolveUniqueConstraintNames"/>）を出す。
@@ -2231,7 +2231,7 @@ public sealed partial class CSharpCodeGenerationService
     }
 
     /// <summary>
-    /// 負のスケールを持つ decimal 列を「テーブル.列 (元の DB 型表記)」の 1 行ずつへ整形する（Info 診断専用）。
+    /// 負のスケールを持つ decimal 列を「テーブル.列 (元の DB 型表記)」の 1 行ずつへ整形する（Info 診断専用）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -2270,7 +2270,7 @@ public sealed partial class CSharpCodeGenerationService
     private static partial Regex NegativeScaleRegex();
 
     /// <summary>
-    /// 無制限バイナリ列の除外対象一覧を <c>{EntityClass}.{Property} ({テーブル}.{列名})</c> 形式の行で組み立てる。
+    /// 無制限バイナリ列の除外対象一覧を <c>{EntityClass}.{Property} ({テーブル}.{列名})</c> 形式の行で組み立てる
     /// </summary>
     /// <remarks>
     /// 生成 Entity のプロパティのうち <see cref="CSharpPropertyModel.IsUnboundedBinary"/> のものを対象にする
@@ -2289,7 +2289,7 @@ public sealed partial class CSharpCodeGenerationService
 
     /// <summary>
     /// NOT NULL の計算列を、式を評価しないエンジンへも書く構成（双方向同期支援・マルチターゲット）のときだけ
-    /// Warning 診断で名指しする。
+    /// Warning 診断で名指しする
     /// </summary>
     /// <remarks>
     /// <para>
@@ -2353,7 +2353,7 @@ public sealed partial class CSharpCodeGenerationService
     /// <summary>
     /// 主キーでない NOT NULL の採番列（<see cref="Column.IsIdentity"/>）を、QuickER 版 Repository の実効方言の
     /// どれかがその種類の列を持てない（<see cref="UnsupportedDefinitionKind.IdentityRejectingValues"/> の宣言が
-    /// 「あり得ない」）とき Warning 診断で名指しする。
+    /// 「あり得ない」）とき Warning 診断で名指しする
     /// </summary>
     /// <remarks>
     /// <para>
@@ -2418,7 +2418,7 @@ public sealed partial class CSharpCodeGenerationService
     }
 
     /// <summary>
-    /// 計算列・生成列の一覧を <c>{EntityClass}.{Property} ({テーブル}.{列名})</c> 形式の行で組み立てる。
+    /// 計算列・生成列の一覧を <c>{EntityClass}.{Property} ({テーブル}.{列名})</c> 形式の行で組み立てる
     /// </summary>
     /// <remarks>
     /// 生成 Entity のプロパティのうち <see cref="CSharpPropertyModel.IsComputed"/> のものを対象にする
@@ -2436,7 +2436,7 @@ public sealed partial class CSharpCodeGenerationService
             .ToList();
 
     /// <summary>
-    /// 主キーでない採番列の一覧を <c>{EntityClass}.{Property} ({テーブル}.{列名})</c> 形式の行で組み立てる。
+    /// 主キーでない採番列の一覧を <c>{EntityClass}.{Property} ({テーブル}.{列名})</c> 形式の行で組み立てる
     /// </summary>
     /// <remarks>
     /// 生成 Entity のプロパティのうち <see cref="CSharpPropertyModel.IsIdentity"/> のものを対象にする

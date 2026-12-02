@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// <see cref="TranslatorParityRuntimeTestsBase"/> の共通シナリオを、実 SQL Server（Testcontainers）の
-/// QuickER 版 Repository へ流す派生。
+/// QuickER 版 Repository へ流す派生
 /// </summary>
 /// <remarks>
 /// SQL Server は型の違う列の間に外部キー制約を作れないため、DDL は
@@ -64,7 +64,7 @@ public sealed class TranslatorParityAdoSqlServerRuntimeTests(SqlServerContainerF
             .BuildServiceProvider();
 
     /// <summary>
-    /// キー列と rowversion だけの表で、版を照合する UPDATE が新しい版を返し、古い版での更新を競合として拒むことを検証する。
+    /// キー列と rowversion だけの表で、版を照合する UPDATE が新しい版を返し、古い版での更新を競合として拒むことを検証する
     /// </summary>
     /// <remarks>
     /// SQL Server ではこの表に代入できる列が無いため、UPDATE はキー列を自分自身へ代入する。行は更新されるので版は進み、

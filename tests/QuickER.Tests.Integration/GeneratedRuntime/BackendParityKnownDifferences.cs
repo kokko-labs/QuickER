@@ -63,7 +63,7 @@ public sealed record AcceptedDeviation(
 );
 
 /// <summary>
-/// 今わかっている実装先の違い（基準の QuickER 版と食い違うシナリオ・実装先・観点）。
+/// 今わかっている実装先の違い（基準の QuickER 版と食い違うシナリオ・実装先・観点）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -173,7 +173,7 @@ public static class BackendParityKnownDifferences
 
     /// <summary>
     /// 受け入れた手の差（実装先×手の種類）。宣言した手を流すと、その実装先だけを、その手から後の比較から外す
-    /// （<see cref="ParityScenario.RunAsync"/>。外した位置と手の数は <see cref="ParityRunResult.Cuts"/> に残る）。
+    /// （<see cref="ParityScenario.RunAsync"/>。外した位置と手の数は <see cref="ParityRunResult.Cuts"/> に残る）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -207,7 +207,7 @@ public static class BackendParityKnownDifferences
     /// <summary>
     /// 直す区切りのある手の差（実装先×手の種類）。乱数の操作の列（<see cref="ParityScenario.CutPendingDeviations"/>）でだけ、
     /// 宣言した手から後のその実装先の比較を外す（決まった形のシナリオは打ち切らず、<see cref="All"/> の Pending の項目として実際に
-    /// 赤を照合する）。直したら行を消すと比較が戻る。
+    /// 赤を照合する）。直したら行を消すと比較が戻る
     /// </summary>
     /// <remarks>
     /// <para>

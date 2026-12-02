@@ -13,7 +13,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// <summary>
 /// ランタイムパッケージ 7 プロジェクト（<c>QuickER.Runtime</c> / <c>.SqlServer</c> / <c>.Sqlite</c> /
 /// <c>.EntityFrameworkCore</c> / <c>.InMemory</c> / <c>.AspNetCore</c> / <c>.Sync</c>）の csproj が宣言する依存集合
-/// （PackageReference / ProjectReference / FrameworkReference）を検証し、パッケージ境界での依存排他を守る。
+/// （PackageReference / ProjectReference / FrameworkReference）を検証し、パッケージ境界での依存排他を守る
 /// </summary>
 /// <remarks>
 /// <para>
@@ -166,7 +166,7 @@ public sealed class RuntimePackageProjectDependencyGuardTests
 
     /// <summary>
     /// AspNetCore パッケージは PackageReference を 1 つも持たず、共有フレームワーク参照は
-    /// <c>Microsoft.AspNetCore.App</c> 1 つだけを持つ（ADO / EF Core / DI の NuGet 依存なし）。
+    /// <c>Microsoft.AspNetCore.App</c> 1 つだけを持つ（ADO / EF Core / DI の NuGet 依存なし）
     /// </summary>
     [Fact(
         DisplayName = "QuickER.Runtime.AspNetCore は PackageReference ゼロ＋FrameworkReference は Microsoft.AspNetCore.App のみ"
@@ -442,7 +442,7 @@ public sealed class RuntimePackageProjectDependencyGuardTests
 
     /// <summary>
     /// pack 時に nuspec へ出る依存の集合を csproj から組み立てる
-    /// （PackageReference ＋ packable な ProjectReference の PackageId ＋ FrameworkReference）。
+    /// （PackageReference ＋ packable な ProjectReference の PackageId ＋ FrameworkReference）
     /// </summary>
     private static IReadOnlyList<string> ExpectedDependencyIds(string csprojRepoRelativePath)
     {

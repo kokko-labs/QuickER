@@ -7,7 +7,7 @@ namespace QuickER.Tests.TestSupport;
 
 /// <summary>
 /// テストの DbContext が、内部のサービスプロバイダの数の警告で失敗しないことを固定するテストクラス
-/// （<see cref="EfCoreTestOptions"/>）。
+/// （<see cref="EfCoreTestOptions"/>）
 /// </summary>
 /// <remarks>
 /// テストのソースのプロバイダの指定の直後に共通の設定が続くことは、<c>SourceRuleTests</c> の規則
@@ -17,7 +17,7 @@ public class EfCoreServiceProviderLimitGuardTests
 {
     /// <summary>
     /// 何もしないインターセプター。具体化（materialization）のインターセプターはシングルトンのインターセプターで、
-    /// インスタンスごとに内部のサービスプロバイダが別になる（コマンドのインターセプターは別にならない）。
+    /// インスタンスごとに内部のサービスプロバイダが別になる（コマンドのインターセプターは別にならない）
     /// </summary>
     private sealed class NoopInterceptor : IMaterializationInterceptor;
 

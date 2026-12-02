@@ -20,7 +20,7 @@ public enum SingleInstanceOutcome
 
 /// <summary>
 /// 名前付き Mutex による単一インスタンス制御。2 回目以降の起動を検出し、
-/// 既存インスタンスへのアクティブ化要求（名前付きイベント）を仲介する。
+/// 既存インスタンスへのアクティブ化要求（名前付きイベント）を仲介する
 /// </summary>
 /// <remarks>
 /// カーネルオブジェクト名は <c>Local\</c> プレフィックス＝ログオンセッション単位のスコープ。
@@ -55,7 +55,7 @@ public sealed class SingleInstanceGuard : IDisposable
 
     /// <summary>
     /// 単一インスタンスの座を取得する。既に別インスタンスが起動している場合は、
-    /// そのインスタンスへアクティブ化を要求したうえで <c>null</c> を返す（呼び出し側は即終了する）。
+    /// そのインスタンスへアクティブ化を要求したうえで <c>null</c> を返す（呼び出し側は即終了する）
     /// </summary>
     /// <param name="outcome">結果。<c>null</c> を返したときに、アクティブ化を頼めたか（権限違いで開けなかったか）を区別する</param>
     public static SingleInstanceGuard? TryAcquire(out SingleInstanceOutcome outcome) =>
@@ -156,7 +156,7 @@ public sealed class SingleInstanceGuard : IDisposable
 
     /// <summary>
     /// 後続インスタンスからのアクティブ化要求を待ち受け、要求のたびにコールバックを呼ぶ。
-    /// コールバックはスレッドプール上で呼ばれるため、UI 操作は呼び出し側で Dispatcher へ委譲すること。
+    /// コールバックはスレッドプール上で呼ばれるため、UI 操作は呼び出し側で Dispatcher へ委譲すること
     /// </summary>
     public void ListenForActivation(Action onActivationRequested)
     {

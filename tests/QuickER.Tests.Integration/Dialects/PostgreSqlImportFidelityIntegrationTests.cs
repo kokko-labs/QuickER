@@ -12,7 +12,7 @@ using QuickER.Tests.Integration;
 namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
-/// PostgreSQL の取込忠実性（<c>format_type()</c> 由来の型表記・取込範囲・権限・警告）の統合テスト。
+/// PostgreSQL の取込忠実性（<c>format_type()</c> 由来の型表記・取込範囲・権限・警告）の統合テスト
 /// </summary>
 /// <remarks>
 /// <see cref="PostgreSqlDdlRoundTripIntegrationTests"/> が「QuickER が作った DDL が往復するか」を見るのに対し、
@@ -33,7 +33,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
 
         /// <summary>
         /// 正規型で表せない＝型トークンだけでは復元できず、元の表記の保存は
-        /// <c>CanonicalTypeTokenAttacher</c> の verbatim 併記に委ねる。
+        /// <c>CanonicalTypeTokenAttacher</c> の verbatim 併記に委ねる
         /// </summary>
         VerbatimOnly,
     }
@@ -47,7 +47,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
     );
 
     /// <summary>
-    /// PostgreSQL の代表型を実 DB で網羅し、取込が返す表記の「閉包」を固定する。
+    /// PostgreSQL の代表型を実 DB で網羅し、取込が返す表記の「閉包」を固定する
     /// </summary>
     /// <remarks>
     /// 表の各行は (a) 期待表記そのもの と (b) その表記が正規型へ往復するか を同時に主張する。
@@ -135,7 +135,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
 
     /// <summary>
     /// 代表型を実 DB へ作成→取込し、(a) 期待表記であること (b) 正規型との関係が表の宣言どおりであること
-    /// を検証する（閉包テスト）。
+    /// を検証する（閉包テスト）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] PG: 取込が返す型表記の閉包（期待表記・正規型と往復するか）を固定する"
@@ -185,7 +185,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
     }
 
     /// <summary>
-    /// 取込が返す全表記が DDL へ素通しで出せる安全な表記であることを検証する。
+    /// 取込が返す全表記が DDL へ素通しで出せる安全な表記であることを検証する
     /// </summary>
     /// <remarks>
     /// 取込表記は <see cref="SqlTypeText"/> の構造的ホワイトリストを通らないと、その図から DDL も同期も
@@ -227,7 +227,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
     }
 
     /// <summary>
-    /// 列に何の権限も持たないロールで取り込んでも、列定義が落ちないことを検証する。
+    /// 列に何の権限も持たないロールで取り込んでも、列定義が落ちないことを検証する
     /// </summary>
     /// <remarks>
     /// <c>information_schema.columns</c> は「接続ロールがその列に何らかの権限を持つ行」しか返さないため、
@@ -282,7 +282,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
     }
 
     /// <summary>
-    /// パーティション親テーブルを取り込み、その実体である子パーティションは取り込まないことを検証する。
+    /// パーティション親テーブルを取り込み、その実体である子パーティションは取り込まないことを検証する
     /// </summary>
     [Fact(DisplayName = "[Integration] PG: パーティション親を取り込み、子パーティションは除外する")]
     public async Task Import_IncludesPartitionParent_ExcludesPartitions()
@@ -327,7 +327,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
     }
 
     /// <summary>
-    /// ドメイン型の列が基底型として取り込まれ、そのことが警告として報告されることを検証する。
+    /// ドメイン型の列が基底型として取り込まれ、そのことが警告として報告されることを検証する
     /// </summary>
     [Fact(DisplayName = "[Integration] PG: ドメイン型は基底型へ平坦化し、警告として報告する")]
     public async Task Import_DomainColumn_FlattensToBaseTypeAndWarns()
@@ -360,7 +360,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
     }
 
     /// <summary>
-    /// 取込範囲（public スキーマ）の外を参照する外部キーが、リレーションにならず警告として報告されることを検証する。
+    /// 取込範囲（public スキーマ）の外を参照する外部キーが、リレーションにならず警告として報告されることを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] PG: 取込範囲外を参照する外部キーは除外し、警告として報告する"
@@ -404,7 +404,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
 
     /// <summary>
     /// 範囲外を参照する同じ名前の外部キーが 2 つの表にあるとき、表ごとに 1 件ずつ報告し、
-    /// 取り込まなかった表（大文字小文字の衝突で捨てた表）の外部キーは報告しないことを検証する。
+    /// 取り込まなかった表（大文字小文字の衝突で捨てた表）の外部キーは報告しないことを検証する
     /// </summary>
     /// <remarks>PostgreSQL の外部キー名は表ごとに一意なので、別の表なら同じ名前を付けられる</remarks>
     [Fact(
@@ -448,7 +448,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
     }
 
     /// <summary>
-    /// 大文字小文字だけが違う同名テーブルを、列を混ぜずに片方だけ取り込み、警告として報告することを検証する。
+    /// 大文字小文字だけが違う同名テーブルを、列を混ぜずに片方だけ取り込み、警告として報告することを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] PG: 大文字小文字だけ違う同名テーブルは列を混ぜず片方を捨てて報告する"
@@ -485,7 +485,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
 
     /// <summary>
     /// 同じテーブルに <see cref="SchemaNames"/> の規則で同じ名前の列（大文字小文字だけ違う列）があるとき、
-    /// 後着を捨てて報告し、捨てた列の主キー印・説明が採った列へ混ざらないことを検証する。
+    /// 後着を捨てて報告し、捨てた列の主キー印・説明が採った列へ混ざらないことを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] PG: 大文字小文字だけ違う同名の列は片方を捨てて報告し、捨てた列の主キー・説明を混ぜない"
@@ -524,7 +524,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
 
     /// <summary>
     /// 大文字小文字だけ違う列名の衝突で捨てた列の一意制約と外部キーが、採用した列へ付け替わらないことを検証する
-    /// （主キーと説明と同じく、一意制約・外部キーの構成列も綴りまで一致で引き当てる）。
+    /// （主キーと説明と同じく、一意制約・外部キーの構成列も綴りまで一致で引き当てる）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] PG: 衝突で捨てた列の一意制約・外部キーは、採用した列へ付け替わらない"
@@ -557,7 +557,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
     }
 
     /// <summary>
-    /// DDL へ出せない型表記を持つ列を、取込完了時に名指しで報告することを検証する。
+    /// DDL へ出せない型表記を持つ列を、取込完了時に名指しで報告することを検証する
     /// </summary>
     /// <remarks>
     /// 引用が要るユーザー定義型名（<c>"od;d"</c>）は <c>format_type()</c> が引用込みで返す。この表記は
@@ -599,7 +599,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
 
     /// <summary>
     /// 生成列（<c>GENERATED ALWAYS AS ... STORED</c>）が
-    /// <see cref="QuickER.Model.Column.IsComputed"/> つきで取り込まれ、式の喪失が報告されることを検証する。
+    /// <see cref="QuickER.Model.Column.IsComputed"/> つきで取り込まれ、式の喪失が報告されることを検証する
     /// </summary>
     /// <remarks>
     /// 普通の列として取り込むと、生成 Repository の INSERT / UPDATE がその列を書きに行き

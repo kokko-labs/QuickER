@@ -23,7 +23,7 @@ public class PostgreSqlSyncScriptBuilderTests
 
     /// <summary>
     /// 同じ系統の型の変更・解析できない旧型・旧型が分からない項目には <c>USING 列::新型</c> を付けないことを検証する
-    /// （付けても付けなくても実行の結果が変わらないか、差分からは作れない入力）。
+    /// （付けても付けなくても実行の結果が変わらないか、差分からは作れない入力）
     /// </summary>
     [Theory(DisplayName = "AlterColumn は型の系統をまたぐ変更にだけ USING を付ける")]
     [InlineData("integer", "bigint")]
@@ -116,7 +116,7 @@ public class PostgreSqlSyncScriptBuilderTests
 
     /// <summary>
     /// 逆引きは ALTER TABLE と同じ 1 つの表に絞る＝ドット付きの名前はスキーマごとクォートして <c>to_regclass</c> へ渡し、
-    /// 名前の <c>'</c> は文字列リテラルとして二重化することを検証する（public に固定しない）。
+    /// 名前の <c>'</c> は文字列リテラルとして二重化することを検証する（public に固定しない）
     /// </summary>
     [Fact(
         DisplayName = "逆引き: ドット付きの表名はスキーマごと to_regclass へ渡す（public に固定しない）"
@@ -240,7 +240,7 @@ public class PostgreSqlSyncScriptBuilderTests
 
     /// <summary>
     /// 名前不明の外部キー削除で実行時にカタログから読んだ制約名（<c>fk_name</c>）が、動的 SQL へ必ず <c>quote_ident</c> を通して
-    /// 埋められ、生の連結が残らないことを検証する。
+    /// 埋められ、生の連結が残らないことを検証する
     /// </summary>
     /// <remarks>
     /// 制約名は図の外（DB）から来る値で、<c>"</c> を含み得る（QuickER 自身も表 <c>a"b</c> に主キー名 <c>PK_a"b</c> を付ける）。
@@ -315,7 +315,7 @@ public class PostgreSqlSyncScriptBuilderTests
     }
 
     /// <summary>
-    /// 生成された <c>DO</c> ブロックの本文にドルクォートタグが現れない（＝ブロックが途中で閉じない）ことを検証する。
+    /// 生成された <c>DO</c> ブロックの本文にドルクォートタグが現れない（＝ブロックが途中で閉じない）ことを検証する
     /// </summary>
     private static void AssertDollarQuotedBlockIsIntact(string sql)
     {

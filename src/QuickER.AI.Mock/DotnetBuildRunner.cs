@@ -7,7 +7,7 @@ using QuickER.Platform;
 namespace QuickER.AI.Mock;
 
 /// <summary>
-/// <c>dotnet</c> CLI を起動して <c>dotnet build</c> を実行する本番の <see cref="IBuildRunner"/>。
+/// <c>dotnet</c> CLI を起動して <c>dotnet build</c> を実行する本番の <see cref="IBuildRunner"/>
 /// </summary>
 /// <remarks>
 /// 出力（stdout/stderr）を BOM なし UTF-8 で結合して返し、モック生成の最終ビルド検証・ログ保全に使う。
@@ -28,7 +28,7 @@ public sealed class DotnetBuildRunner : IBuildRunner
     }
 
     /// <summary>
-    /// 最終ビルド（<c>dotnet build {ソリューション}</c>）の起動情報を組み立てる。
+    /// 最終ビルド（<c>dotnet build {ソリューション}</c>）の起動情報を組み立てる
     /// </summary>
     /// <remarks>
     /// 引数の並びは最終ビルドの境界の表（<c>MockBuildBoundaryTests</c> の行 <c>args-*</c>）が固定する。
@@ -54,7 +54,7 @@ public sealed class DotnetBuildRunner : IBuildRunner
 
     /// <summary>
     /// 生成したモックプロジェクトを「置かれた場所から独立した成果物」としてビルドするための
-    /// MSBuild プロパティを付与する。
+    /// MSBuild プロパティを付与する
     /// </summary>
     /// <remarks>
     /// MSBuild は既定でプロジェクト・ソリューションの祖先フォルダにある
@@ -84,7 +84,7 @@ public sealed class DotnetBuildRunner : IBuildRunner
     }
 
     /// <summary>
-    /// AI が書いたコードを「ビルド検証の瞬間に実行させない」ための隔離引数を付与する。
+    /// AI が書いたコードを「ビルド検証の瞬間に実行させない」ための隔離引数を付与する
     /// </summary>
     /// <remarks>
     /// <para>

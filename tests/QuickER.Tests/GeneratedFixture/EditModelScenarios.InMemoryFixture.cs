@@ -10,7 +10,7 @@ namespace QuickER.Tests.GeneratedInMemoryFixture;
 
 /// <summary>
 /// VO 無効の EditModel（<c>InMemoryFixture.g.cs</c>）の空欄入力と削除行のうち、同じ関数・同じ準備で入力と期待だけが
-/// 違うものを、決まった形のシナリオの表で確かめる（DB 不要・CI 常時実行）。
+/// 違うものを、決まった形のシナリオの表で確かめる（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -186,7 +186,7 @@ public sealed class EditModelScenarioTests
 
 /// <summary>
 /// <see cref="BlankProbeEditModel"/> のテスト用の OnValidate（em-input-slot-arm）。規則はインスタンスに持ち（表の行は並列に流れる）、
-/// 既定の空の規則ではフックは何もしないので、ほかのテストの振る舞いは変わらない。
+/// 既定の空の規則ではフックは何もしないので、ほかのテストの振る舞いは変わらない
 /// </summary>
 public sealed partial class BlankProbeEditModel
 {
@@ -211,7 +211,7 @@ public sealed partial class BlankProbeEditModel
 }
 
 /// <summary>
-/// <see cref="BlankCodeEditModel"/> のテスト用の OnValidate（em-input-slot-arm）。規則はインスタンスに持ち、既定の空の規則では何もしない。
+/// <see cref="BlankCodeEditModel"/> のテスト用の OnValidate（em-input-slot-arm）。規則はインスタンスに持ち、既定の空の規則では何もしない
 /// </summary>
 public sealed partial class BlankCodeEditModel
 {

@@ -9,7 +9,7 @@ namespace QuickER.Cli;
 
 /// <summary>
 /// 設定ファイル（quicker.json / codegen-settings.json）と CLI フラグから
-/// <see cref="CodeGenerationOptions"/> を組み立てる設定読解の担当。
+/// <see cref="CodeGenerationOptions"/> を組み立てる設定読解の担当
 /// </summary>
 internal static class GenerationConfigLoader
 {
@@ -34,7 +34,7 @@ internal static class GenerationConfigLoader
     /// <summary>
     /// 設定ファイル（quicker.json）を読み、CLI フラグ（設定キーと 1:1 対応する kebab-case フラグ群）で
     /// 上書きして生成オプションを構築する。優先順位は「CLI フラグ ＞ 設定ファイル ＞ 既定値」で、唯一の例外は
-    /// <c>--output-path</c>（設定ファイルに <c>OutputFileName</c> があると、そちらが優先される）。
+    /// <c>--output-path</c>（設定ファイルに <c>OutputFileName</c> があると、そちらが優先される）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -86,7 +86,7 @@ internal static class GenerationConfigLoader
     /// ParseResult 非依存で、設定ファイル（<paramref name="config"/>）＋既定値のみから生成オプションを構築する。
     /// CLI の <see cref="ParseResult"/> を経由しない経路（MCP の generate_csharp ツール等）が使う。
     /// CLI フラグによる上書きはなく、<c>--repository-dialects</c> は未指定扱い（設定ファイルに無ければ
-    /// <paramref name="provider"/> の方言で単一導出する）。
+    /// <paramref name="provider"/> の方言で単一導出する）
     /// </summary>
     public static CodeGenerationOptions LoadOptions(
         FileInfo? config,
@@ -209,7 +209,7 @@ internal static class GenerationConfigLoader
     /// (1) RepositoryDialects の特例（<paramref name="repositoryDialectsFlag"/> 指定時はそれを採用・
     /// 未指定かつ設定ファイルにも無ければ <paramref name="provider"/> の方言で単一導出）、(2) OutputPath →
     /// OutputFileName の導出、(3) デシリアライズ、(4) 対応方言の検証を行う。
-    /// <paramref name="config"/> はエラーメッセージにファイルパスを載せるためだけに使う。
+    /// <paramref name="config"/> はエラーメッセージにファイルパスを載せるためだけに使う
     /// </summary>
     private static CodeGenerationOptions BuildOptions(
         JsonObject node,
@@ -311,7 +311,7 @@ internal static class GenerationConfigLoader
 
     /// <summary>
     /// 設定 JSON に <c>OutputPath</c> があり <c>OutputFileName</c> が無ければ、そのファイル名部分を
-    /// <c>OutputFileName</c> へ導出する（大文字小文字非依存でキーを探す＝GUI は camelCase で書き出すため）。
+    /// <c>OutputFileName</c> へ導出する（大文字小文字非依存でキーを探す＝GUI は camelCase で書き出すため）
     /// </summary>
     internal static void DeriveOutputFileName(JsonObject node)
     {
@@ -339,7 +339,7 @@ internal static class GenerationConfigLoader
 
     /// <summary>
     /// 設定 JSON の指定キーを大文字小文字非依存で上書きする。既存の別綴りキー（例 camelCase の GUI 出力）を
-    /// 取り除いてから正準キー（PascalCase）で設定する＝綴り違いの二重キーが残らないようにする。
+    /// 取り除いてから正準キー（PascalCase）で設定する＝綴り違いの二重キーが残らないようにする
     /// </summary>
     internal static void SetNodeValue(JsonObject node, string key, JsonNode? value)
     {

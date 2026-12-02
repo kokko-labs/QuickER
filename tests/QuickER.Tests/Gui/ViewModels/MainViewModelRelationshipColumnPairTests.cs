@@ -9,7 +9,7 @@ namespace QuickER.Tests.Gui.ViewModels;
 
 /// <summary>
 /// リレーションの列ペア編集コマンド（行の追加・確定・差し替え・削除）と、その Undo / Redo・
-/// 作成時の自動ペア化（複合主キー）を検証するテストクラス。
+/// 作成時の自動ペア化（複合主キー）を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 永続化先は一時フォルダへ隔離し（<c>UsePersistenceForTests</c>）、実 %LOCALAPPDATA% へは触れない。

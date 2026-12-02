@@ -14,7 +14,7 @@ namespace QuickER.Cli;
 
 /// <summary>
 /// generate / scaffold が共有するコード生成の共通パイプライン。
-/// プロバイダ解決 → 図の取得（コマンド固有）→ 設定読解 → 型マッパ解決 → 生成 → 書き出しを 1 本にまとめる。
+/// プロバイダ解決 → 図の取得（コマンド固有）→ 設定読解 → 型マッパ解決 → 生成 → 書き出しを 1 本にまとめる
 /// </summary>
 internal static class GenerationExecutor
 {
@@ -94,7 +94,7 @@ internal static class GenerationExecutor
 
     /// <summary>
     /// 生成の共通パイプラインを実行する。図の取得（<paramref name="resolveDiagram"/>）だけがコマンド固有で、
-    /// 失敗時は <c>null</c>（エラー表示済み）を返して終了コード 1 で中断する。
+    /// 失敗時は <c>null</c>（エラー表示済み）を返して終了コード 1 で中断する
     /// </summary>
     /// <remarks>
     /// 検証順序は「プロバイダ解決 → 設定読解（LoadOptions）→ 図の取得」。設定読解は図に依らないため、
@@ -180,7 +180,7 @@ internal static class GenerationExecutor
     /// <summary>
     /// ParseResult 非依存で「設定ファイル（<paramref name="config"/>）＋既定値」からオプションを解決し、
     /// 図（<paramref name="diagram"/>）を <paramref name="output"/> へ生成する。CLI の <see cref="ParseResult"/> を
-    /// 経由しない経路（MCP の generate_csharp ツール等）が使う。
+    /// 経由しない経路（MCP の generate_csharp ツール等）が使う
     /// </summary>
     /// <remarks>
     /// 診断（stderr）と生成ファイル一覧（stdout）は、引数の <paramref name="stdout"/> / <paramref name="stderr"/>
@@ -234,7 +234,7 @@ internal static class GenerationExecutor
 
     /// <summary>
     /// QuickER 版 Repository の実効方言（<see cref="CodeGenerationOptions.ResolveRepositoryDialects"/>）ごとに、
-    /// CLI のプロバイダレジストリから方言別の型マッパを解決する。
+    /// CLI のプロバイダレジストリから方言別の型マッパを解決する
     /// </summary>
     /// <remarks>レジストリに存在しない方言名は除外する（生成本体側で図の方言の辞書へ代替される）</remarks>
     private static IReadOnlyDictionary<string, IColumnTypeMapper> ResolveDialectTypeMappers(

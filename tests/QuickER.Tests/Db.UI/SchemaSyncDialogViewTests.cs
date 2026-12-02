@@ -9,7 +9,7 @@ namespace QuickER.Tests.Db.UI;
 /// <summary>
 /// <see cref="SchemaSyncDialog"/> の BAML 読み込み（InitializeComponent）が成功することを検証する。
 /// 共有テーマ辞書（DialogTheme.xaml）のマージが pack URI で解決でき、
-/// PrimaryButton / SecondaryButton などの StaticResource 参照が漏れなく解決することを保証する。
+/// PrimaryButton / SecondaryButton などの StaticResource 参照が漏れなく解決することを保証する
 /// </summary>
 public class SchemaSyncDialogViewTests
 {
@@ -78,7 +78,7 @@ public class SchemaSyncDialogViewTests
     }
 
     /// <summary>
-    /// 同期の実行中は × ボタン（Window.Close）でも閉じない（1-9 #9）。
+    /// 同期の実行中は × ボタン（Window.Close）でも閉じない（1-9 #9）
     /// </summary>
     /// <remarks>閉じると呼び出し側へ制御が戻り、DDL の実行がダイアログの外で走り続ける</remarks>
     [Fact(DisplayName = "SchemaSyncDialog は同期の実行中は閉じない")]

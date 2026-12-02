@@ -15,7 +15,7 @@ namespace QuickER.Tests.Samples;
 public sealed record GeneratedSampleFile(string FileName, string Content);
 
 /// <summary>
-/// samples/ 配下のドリフト検知テストが共有する「実 CLI でサンプルを再生成する」ヘルパー。
+/// samples/ 配下のドリフト検知テストが共有する「実 CLI でサンプルを再生成する」ヘルパー
 /// </summary>
 /// <remarks>
 /// <para>
@@ -33,7 +33,7 @@ public sealed record GeneratedSampleFile(string FileName, string Content);
 internal static class SampleCliRunner
 {
     /// <summary>
-    /// サンプルを実 CLI で一時フォルダへ生成し、書き出されたファイルを<b>書き出し順</b>で返す。
+    /// サンプルを実 CLI で一時フォルダへ生成し、書き出されたファイルを<b>書き出し順</b>で返す
     /// </summary>
     /// <param name="sampleDir">サンプルディレクトリ（リポジトリ相対。例 <c>samples/ec-order</c>）</param>
     /// <param name="schemaFileName">サンプルディレクトリ直下の図 JSON のファイル名</param>
@@ -125,7 +125,7 @@ internal static class SampleCliRunner
     }
 
     /// <summary>
-    /// 出力ディレクトリに実際に書き出されたファイルを、<b>書き出し順</b>で返す。
+    /// 出力ディレクトリに実際に書き出されたファイルを、<b>書き出し順</b>で返す
     /// </summary>
     /// <remarks>
     /// ファイルの実体はディスクから、順序は CLI の標準出力から取る。CLI は書き出したファイルのパスを
@@ -140,7 +140,7 @@ internal static class SampleCliRunner
             .ToList();
 
     /// <summary>
-    /// リポジトリ直下（<c>QuickER.slnx</c> を目印）からの相対パスを絶対パスへ解決する。
+    /// リポジトリ直下（<c>QuickER.slnx</c> を目印）からの相対パスを絶対パスへ解決する
     /// </summary>
     public static string ResolveRepoRelativePath(string repoRelativePath)
     {

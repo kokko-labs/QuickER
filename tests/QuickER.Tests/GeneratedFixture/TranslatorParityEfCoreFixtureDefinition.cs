@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedTranslatorParityEfCoreFixture;
 
 /// <summary>
 /// 翻訳器の一致のフィクスチャ（<see cref="Tests.GeneratedTranslatorParityFixture.TranslatorParityFixtureDefinition"/>）と
-/// 同じ図を、<b>SQL Server 方言の EF Core 版 Repository 単独</b>で生成する固定フィクスチャの単一ソース。
+/// 同じ図を、<b>SQL Server 方言の EF Core 版 Repository 単独</b>で生成する固定フィクスチャの単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -29,7 +29,7 @@ public static class TranslatorParityEfCoreFixtureDefinition
     public const string OutputFileName = "TranslatorParityEfCoreFixture.g.cs";
 
     /// <summary>
-    /// フィクスチャ生成に用いる決定的なオプション。SQL Server 方言の EF Core 版 Repository 単独の最小構成。
+    /// フィクスチャ生成に用いる決定的なオプション。SQL Server 方言の EF Core 版 Repository 単独の最小構成
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()

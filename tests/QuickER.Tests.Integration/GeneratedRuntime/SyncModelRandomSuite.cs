@@ -5,7 +5,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 乱数の種を流す 1 つの組（<see cref="SyncModelRuntimeTests.RunRandomSeedsAsync"/> へ渡す）。世界の組み方（サーバー役・端末の
-/// 作り方）と、流す種の決め方と、その世界の結果を照合する一覧・宣言をまとめる。次元表・生成器は組に依らない。
+/// 作り方）と、流す種の決め方と、その世界の結果を照合する一覧・宣言をまとめる。次元表・生成器は組に依らない
 /// </summary>
 /// <param name="Name">組の名前（失敗の報告の見出しと、再現の手順の文に使う）</param>
 /// <param name="Options">世界の組み方（端末の数は種が決める）</param>

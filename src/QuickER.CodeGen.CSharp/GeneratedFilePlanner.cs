@@ -61,7 +61,7 @@ public sealed record GeneratedFileSpec
     /// 出力ディレクトリからの相対サブディレクトリ（null＝出力ディレクトリ直下）。
     /// 層別出力（<see cref="CodeGenerationOptions.LayeredOutput"/>）の層フォルダと、
     /// <see cref="CodeGenerationOptions.CodeSubdirectory"/> のサブフォルダを結合した値が入る
-    /// （どちらか一方だけの指定も可・両方なければ null）。
+    /// （どちらか一方だけの指定も可・両方なければ null）
     /// </summary>
     public string? RelativeDirectory { get; init; }
 
@@ -75,7 +75,7 @@ public sealed record GeneratedFileSpec
     public required IReadOnlyList<string> CrossNamespaceUsings { get; init; }
 
     /// <summary>
-    /// このスペックがレンダリングするQuickER 版 Repository の方言（例: <c>"sqlserver"</c> / <c>"sqlite"</c>）。
+    /// このスペックがレンダリングするQuickER 版 Repository の方言（例: <c>"sqlserver"</c> / <c>"sqlite"</c>）
     /// </summary>
     /// <remarks>
     /// 単一方言時・非 Repository スペックは実効単一方言をそのまま持つ（従来のレンダラー入力を保つ）。
@@ -85,7 +85,7 @@ public sealed record GeneratedFileSpec
     public required string Dialect { get; init; }
 
     /// <summary>
-    /// このスペックが「中立契約のみ」を出力し、方言実装（SqlExecutor / 方言別 Repository 基底 / DI 等）を出さないか。
+    /// このスペックが「中立契約のみ」を出力し、方言実装（SqlExecutor / 方言別 Repository 基底 / DI 等）を出さないか
     /// </summary>
     /// <remarks>
     /// マルチ方言時に契約を 1 回だけ出すためのフラグ。true のとき Repository バケットは契約のみをレンダリングし、
@@ -94,7 +94,7 @@ public sealed record GeneratedFileSpec
     public required bool ContractOnly { get; init; }
 
     /// <summary>
-    /// マルチ方言レイアウト（実効方言 2 つ以上）かどうか。DI 拡張の方言別名＋keyed 版の出し分けに使う。
+    /// マルチ方言レイアウト（実効方言 2 つ以上）かどうか。DI 拡張の方言別名＋keyed 版の出し分けに使う
     /// </summary>
     /// <remarks>
     /// false（単一方言）でも、分割時は方言別実装レイアウト（契約 1 回＋方言別実装ファイル）を使うため true になる。
@@ -104,7 +104,7 @@ public sealed record GeneratedFileSpec
 
     /// <summary>
     /// スキーマ非依存の固定 infra（契約・方言エンジン・EF Core 共通部品・インメモリ基盤・EntityBase/属性/VO 基底 等）を
-    /// このファイルへ出力するか（既定 true）。
+    /// このファイルへ出力するか（既定 true）
     /// </summary>
     /// <remarks>
     /// 分割時は固定 infra を <c>Runtime*.g.cs</c> へ集約し（true）、<c>Repositories*.g.cs</c> 等はスキーマ依存物だけに
@@ -115,7 +115,7 @@ public sealed record GeneratedFileSpec
 
     /// <summary>
     /// スキーマ依存物（per-entity のクラス・インターフェイス、DI 登録拡張、DbContext・シーダー等）を
-    /// このファイルへ出力するか（既定 true）。
+    /// このファイルへ出力するか（既定 true）
     /// </summary>
     /// <remarks>
     /// <see cref="EmitSharedInfra"/> と直交する第 2 軸。固定 infra 専用ファイル（<c>Runtime*.g.cs</c>）だけが false で、
@@ -377,7 +377,7 @@ public static class GeneratedFilePlanner
 
     /// <summary>
     /// 層フォルダから名前空間ルートを導出する（パス区切り <c>/</c>・<c>\</c> を <c>.</c> へ変換。
-    /// 例: <c>MyApp.Domain/Generated</c> → <c>MyApp.Domain.Generated</c>・既定フォルダ <c>Domain</c> → <c>Domain</c>）。
+    /// 例: <c>MyApp.Domain/Generated</c> → <c>MyApp.Domain.Generated</c>・既定フォルダ <c>Domain</c> → <c>Domain</c>）
     /// </summary>
     /// <remarks>
     /// csproj の「プロジェクトフォルダ名＝RootNamespace」慣行に合わせ、フォルダと名前空間を機械的に揃える。
@@ -434,7 +434,7 @@ public static class GeneratedFilePlanner
         $"{DefaultSuffix(bucket)}.g.cs";
 
     /// <summary>
-    /// 分割時、あるバケットのファイルが using すべき「他バケットの名前空間」を決めるための依存グラフ。
+    /// 分割時、あるバケットのファイルが using すべき「他バケットの名前空間」を決めるための依存グラフ
     /// </summary>
     /// <remarks>
     /// 根拠（<c>Templates/CSharpRuntime/*.scriban</c> の型参照から確定）:
@@ -950,7 +950,7 @@ public static class GeneratedFilePlanner
 
     /// <summary>
     /// そのバケットのスキーマ依存物が参照する固定 infra ファイルの Runtime サブ名前空間サフィックスを返す
-    /// （対応する固定部ファイルが無いバケットは null）。
+    /// （対応する固定部ファイルが無いバケットは null）
     /// </summary>
     /// <remarks>
     /// 方言別実装（Repository バケット）は方言ごとにサフィックスが変わるため、ここではなく
@@ -966,7 +966,7 @@ public static class GeneratedFilePlanner
         };
 
     /// <summary>
-    /// サーバー実装の固定部ファイル・名前空間のサフィックス（配布パッケージ <see cref="RuntimePackages.AspNetCore"/> と同名規則）。
+    /// サーバー実装の固定部ファイル・名前空間のサフィックス（配布パッケージ <see cref="RuntimePackages.AspNetCore"/> と同名規則）
     /// </summary>
     /// <remarks>
     /// RemoteServer バケットは <see cref="ActiveBuckets"/> に載らず（サーバー実装は常に専用スペック）、
@@ -976,7 +976,7 @@ public static class GeneratedFilePlanner
     private const string AspNetCoreSuffix = "AspNetCore";
 
     /// <summary>
-    /// 分割時の固定 infra ファイル（<c>Runtime*.g.cs</c>）のスペックを、配布パッケージと 1:1 対応する構成で追加する。
+    /// 分割時の固定 infra ファイル（<c>Runtime*.g.cs</c>）のスペックを、配布パッケージと 1:1 対応する構成で追加する
     /// </summary>
     /// <remarks>
     /// <list type="bullet">
@@ -1162,7 +1162,7 @@ public static class GeneratedFilePlanner
 
     /// <summary>
     /// リモートサービス生成（<see cref="CodeGenerationOptions.GenerateRemoteServices"/>）時に、サーバー実装の
-    /// スペック（常に別ファイル）を計画へ追加する。
+    /// スペック（常に別ファイル）を計画へ追加する
     /// </summary>
     /// <remarks>
     /// <para>
@@ -1290,7 +1290,7 @@ public static class GeneratedFilePlanner
         $"{StripGeneratedCSharpSuffix(NormalizeOutputFileName(outputFileName))}.OpenApi{GeneratedCSharpSuffix}";
 
     /// <summary>
-    /// OpenAPI の変換（<see cref="CodeGenerationOptions.GenerateOpenApi"/>）のスペックを、サーバー実装のスペックの直後へ足す。
+    /// OpenAPI の変換（<see cref="CodeGenerationOptions.GenerateOpenApi"/>）のスペックを、サーバー実装のスペックの直後へ足す
     /// </summary>
     /// <remarks>
     /// 変換はサーバー実装の要求の型（<c>GeneratedRemoteEndpoints</c> の入れ子の record）・エンティティ・値オブジェクト・
@@ -1322,7 +1322,7 @@ public static class GeneratedFilePlanner
 
     /// <summary>
     /// サーバー実装スペックを「Repository バケットを含むスキーマ依存ファイルの最後の直後」へ挿入する
-    /// （分割時に Repositories（方言別実装含む）の下・EfCore / Runtime 系より前へ並べるため）。
+    /// （分割時に Repositories（方言別実装含む）の下・EfCore / Runtime 系より前へ並べるため）
     /// </summary>
     /// <remarks>
     /// 固定 infra ファイル（<c>Runtime.g.cs</c> / <c>Runtime.{方言}.g.cs</c>）も Repository バケットを含むため、
@@ -1350,11 +1350,11 @@ public static class GeneratedFilePlanner
     /// <summary>方言別実装スペックを組み立てる（Repository バケットのみ・{RepositoryNamespace}.Suffix・契約 namespace を using）</summary>
     /// <param name="emitSharedInfra">
     /// 方言エンジンの固定 infra を同じファイルへ描画するか。非分割（1 ファイルへ全部入る）は true、
-    /// 分割は false（固定 infra は <c>Runtime.{方言}.g.cs</c> が持つ）。
+    /// 分割は false（固定 infra は <c>Runtime.{方言}.g.cs</c> が持つ）
     /// </param>
     /// <param name="fixedRuntimeNamespace">
     /// 分割時に方言エンジンの固定 infra が居る名前空間（<c>{Runtime}.{方言}</c>）。null なら追加 using なし
-    /// （非分割・パッケージ参照モード）。
+    /// （非分割・パッケージ参照モード）
     /// </param>
     private static GeneratedFileSpec BuildDialectRepositorySpec(
         CodeGenerationOptions options,
@@ -1402,7 +1402,7 @@ public static class GeneratedFilePlanner
         $"{DefaultSuffix(GenerationBucket.Repository)}.{DialectNamespaceSuffix(dialect)}.g.cs";
 
     /// <summary>
-    /// 分割時、契約（Repository）namespace のサブ名前空間・サブファイルへ導出するバケット（方言実装と同じ流儀の後付け特例）。
+    /// 分割時、契約（Repository）namespace のサブ名前空間・サブファイルへ導出するバケット（方言実装と同じ流儀の後付け特例）
     /// </summary>
     /// <remarks>
     /// これらは専用の名前空間オプションを持たず、namespace は <c>{RepositoryNamespace}.{接尾辞}</c>、
@@ -1441,7 +1441,7 @@ public static class GeneratedFilePlanner
     }
 
     /// <summary>
-    /// スペックの振り分け先レイヤを「含有バケット＋契約フラグ」だけから導出する（分割時の全スペックが一意に分類できる）。
+    /// スペックの振り分け先レイヤを「含有バケット＋契約フラグ」だけから導出する（分割時の全スペックが一意に分類できる）
     /// </summary>
     /// <remarks>
     /// 判定順が意味を持つのは Repository バケットだけ:
@@ -1496,7 +1496,7 @@ public static class GeneratedFilePlanner
     }
 
     /// <summary>
-    /// 計画済みスペックへ出力先ディレクトリ（<see cref="GeneratedFileSpec.RelativeDirectory"/>）を付与する。
+    /// 計画済みスペックへ出力先ディレクトリ（<see cref="GeneratedFileSpec.RelativeDirectory"/>）を付与する
     /// </summary>
     /// <remarks>
     /// <para>

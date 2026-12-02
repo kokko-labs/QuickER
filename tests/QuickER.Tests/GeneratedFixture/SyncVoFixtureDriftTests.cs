@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedSyncVoFixture;
 
 /// <summary>
 /// コミット済みフィクスチャ <c>SyncVoFixture.g.cs</c> が、現在のテンプレート・型解決から再生成したコードと
-/// 文字列完全一致することを検証するドリフト検知テスト。
+/// 文字列完全一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// 同期支援（<c>GenerateSyncSupport</c>）× マルチターゲット（<c>["sqlserver","sqlite"]</c>）×

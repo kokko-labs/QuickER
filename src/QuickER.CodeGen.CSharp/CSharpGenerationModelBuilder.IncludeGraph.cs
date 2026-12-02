@@ -6,7 +6,7 @@ namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
 /// クエリ糖衣の静的クラス（<c>SqlQueryExtensions</c>＝<c>SqlQuery&lt;T&gt;.IncludeGraph()</c> と
-/// <c>GetByIdAsync</c>）のテンプレート用ブロックを構築する部分。
+/// <c>GetByIdAsync</c>）のテンプレート用ブロックを構築する部分
 /// </summary>
 /// <remarks>
 /// <para>
@@ -48,7 +48,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
     /// <summary>
     /// クエリ糖衣（<c>SqlQueryExtensions</c>＝IncludeGraph ＋ GetByIdAsync）の全文を組み立てる
-    /// （Repository 契約が出ない構成では空文字）。
+    /// （Repository 契約が出ない構成では空文字）
     /// </summary>
     /// <param name="diagram">対象の ER 図</param>
     /// <param name="navigationsByEntity">解決済みナビゲーション（エンティティ ID 単位）</param>
@@ -185,7 +185,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>
-    /// カスケード閉包を宣言順に深さ優先で辿り、Include ツリーのノードを平坦な採番付きリストへ集める。
+    /// カスケード閉包を宣言順に深さ優先で辿り、Include ツリーのノードを平坦な採番付きリストへ集める
     /// </summary>
     /// <remarks>
     /// <paramref name="path"/> はルートから現在ノードまでに現れたエンティティ。既に現れたエンティティへ向かう辺は

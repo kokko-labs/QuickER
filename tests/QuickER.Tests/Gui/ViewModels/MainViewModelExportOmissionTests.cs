@@ -11,7 +11,7 @@ namespace QuickER.Tests.Gui.ViewModels;
 /// <summary>
 /// 出力形式で表現できず落ちる情報の告知（完了時の内訳表示）を検証するテストクラス。
 /// 内訳は形式ごとにセッション中 1 回だけ見せる（Mermaid は NOT NULL 列がある限りほぼ必ず
-/// 告知対象になるため、毎回出すと通知が形骸化する）。
+/// 告知対象になるため、毎回出すと通知が形骸化する）
 /// </summary>
 public class MainViewModelExportOmissionTests
 {

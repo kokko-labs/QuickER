@@ -6,7 +6,7 @@ namespace QuickER.Tests.TestSupport;
 
 /// <summary>
 /// PresentationFramework の型初期化子（静的コンストラクタ）を、テストの並列実行が始まる前に
-/// 一括実行しておくプリローダー。
+/// 一括実行しておくプリローダー
 /// </summary>
 /// <remarks>
 /// WPF 内部の BAML スキーマコンテキスト（WpfSharedBamlSchemaContext）のロックと、
@@ -33,7 +33,7 @@ internal static class WpfTypeInitializerPreloader
 {
     /// <summary>
     /// エントリポイント実行前（＝xunit の並列テスト開始前・単一スレッド）に
-    /// PresentationFramework の全 DependencyObject 派生型の型初期化子を実行する。
+    /// PresentationFramework の全 DependencyObject 派生型の型初期化子を実行する
     /// </summary>
     /// <remarks>
     /// ModuleInitializer 内で別スレッドを起こして待つと、そのスレッドが本モジュールの

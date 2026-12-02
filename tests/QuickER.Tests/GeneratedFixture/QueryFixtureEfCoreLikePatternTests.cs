@@ -8,7 +8,7 @@ namespace QuickER.Tests.GeneratedQueryFixture;
 
 /// <summary>
 /// EF Core で値オブジェクトの文字列一致（Contains / StartsWith / EndsWith）が組み立てる LIKE の、
-/// パターンの型とエスケープの規則を検証するテストクラス。
+/// パターンの型とエスケープの規則を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

@@ -1,7 +1,7 @@
 namespace QuickER.Provider.Sqlite;
 
 /// <summary>
-/// SQLite の型アフィニティ（宣言型の名前から列の格納の仕方を決める規則）のうち、型カタログと型マッパーが共有する判定。
+/// SQLite の型アフィニティ（宣言型の名前から列の格納の仕方を決める規則）のうち、型カタログと型マッパーが共有する判定
 /// </summary>
 /// <remarks>
 /// SQLite は宣言型の名前を次の順で調べて列のアフィニティを決める（SQLite の文書「Datatypes In SQLite」の 3.1 節）:

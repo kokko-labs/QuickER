@@ -10,7 +10,7 @@ namespace QuickER.CodeReverse.CSharp;
 
 /// <summary>
 /// QuickER が <c>IncludeDataAnnotations</c> ON で生成した C# コードを Roslyn の構文解析のみ
-/// （コンパイル・アセンブリ読込なし）で解析し、<see cref="ErDiagram"/> の意味モデルへ復元する。
+/// （コンパイル・アセンブリ読込なし）で解析し、<see cref="ErDiagram"/> の意味モデルへ復元する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -254,7 +254,7 @@ public sealed class CSharpReverseParser
     }
 
     /// <summary>
-    /// クラスレベルの <c>[UniqueConstraint]</c> を、構成プロパティ名 → 復元済み列 Id へ逆写像して復元する。
+    /// クラスレベルの <c>[UniqueConstraint]</c> を、構成プロパティ名 → 復元済み列 Id へ逆写像して復元する
     /// </summary>
     /// <remarks>
     /// 構成列が 1 つでも解決できない制約（型メタ欠落でスキップされた列を含む・プロパティ名が文字列リテラルでない）と、
@@ -332,7 +332,7 @@ public sealed class CSharpReverseParser
 
     /// <summary>
     /// <c>[DbTableMeta]</c> の <c>PrimaryKeyOrder</c>（主キーのプロパティ名を主キーの順に並べた配列）を読み、
-    /// 主キーの順序（<see cref="Entity.PrimaryKeyColumnIds"/>）を復元する。
+    /// 主キーの順序（<see cref="Entity.PrimaryKeyColumnIds"/>）を復元する
     /// </summary>
     /// <returns>
     /// 引数が書かれていたか（妥当かどうかは問わない＝GUI マージで「コードが指定していた」ことを伝えるため）
@@ -476,7 +476,7 @@ public sealed class CSharpReverseParser
 
     /// <summary>
     /// 構文エラーの先頭数件（<see cref="MaxReportedSyntaxErrors"/>）を「行・列・診断 ID・本文」で整形し、
-    /// どこを直せばよいか追える案内メッセージを組み立てる。
+    /// どこを直せばよいか追える案内メッセージを組み立てる
     /// </summary>
     private static string FormatSyntaxErrorMessage(IReadOnlyList<Diagnostic> syntaxErrors)
     {
@@ -516,7 +516,7 @@ public sealed class CSharpReverseParser
 
     /// <summary>
     /// 同一ファイル内で partial 宣言が分かれたクラスについて、<c>[Table]</c> を持たない部分に取り残される
-    /// 列プロパティを警告する。
+    /// 列プロパティを警告する
     /// </summary>
     /// <remarks>
     /// 解析は宣言単位（<c>[Table]</c> を持つ宣言のメンバーだけを読む）なので、手書き partial へ
@@ -668,7 +668,7 @@ public sealed class CSharpReverseParser
     /// <param name="typeToken"><c>[DbColumnMeta]</c> の位置引数＝方言中立の型トークン</param>
     /// <param name="verbatimType">
     /// <c>[DbColumnMeta].NativeType</c>＝生成元の図が持っていた型表記。生成側は「トークン経由で書き戻すと
-    /// 綴りが変わる列」にだけ刻む（<c>CanonicalTypeTokenAttacher</c>）。未指定は <c>null</c>。
+    /// 綴りが変わる列」にだけ刻む（<c>CanonicalTypeTokenAttacher</c>）。未指定は <c>null</c>
     /// </param>
     /// <remarks>
     /// <paramref name="verbatimType"/> は無条件には信じない。対象方言で解析した正規型がトークンの正規型と
@@ -723,7 +723,7 @@ public sealed class CSharpReverseParser
     }
 
     /// <summary>
-    /// <c>[NavigationReference]</c> の端点 4 つ組で双方向の重複を一意化し、リレーション一覧を組み立てる。
+    /// <c>[NavigationReference]</c> の端点 4 つ組で双方向の重複を一意化し、リレーション一覧を組み立てる
     /// </summary>
     /// <remarks>
     /// 意味論は DB 取込の <see cref="ForeignKeyRelationshipBuilder"/> と揃える:
@@ -887,11 +887,11 @@ public sealed class CSharpReverseParser
         );
 
     /// <summary>
-    /// 参照アクションのトークン（<see cref="ForeignKeyReferentialAction"/> の列挙体名）を復元する。
+    /// 参照アクションのトークン（<see cref="ForeignKeyReferentialAction"/> の列挙体名）を復元する
     /// </summary>
     /// <returns>
     /// 未指定（<c>null</c>）はそのまま <c>null</c>。解釈できないトークンは警告のうえ <c>null</c>（＝未指定扱い・
-    /// リレーションは既定値 <see cref="ForeignKeyReferentialAction.NoAction"/> になる）。
+    /// リレーションは既定値 <see cref="ForeignKeyReferentialAction.NoAction"/> になる）
     /// </returns>
     private static ForeignKeyReferentialAction? ParseReferentialAction(
         string? token,

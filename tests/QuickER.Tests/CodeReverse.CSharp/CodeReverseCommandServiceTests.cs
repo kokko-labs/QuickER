@@ -13,7 +13,7 @@ using ReverseStrings = QuickER.CodeReverse.CSharp.Resources.Strings;
 namespace QuickER.Tests.CodeReverse.CSharp;
 
 /// <summary>
-/// <see cref="CodeReverseCommandService"/> の取込フロー（キャンセル中止・クエリ生存・0 件エラー提示）を検証する。
+/// <see cref="CodeReverseCommandService"/> の取込フロー（キャンセル中止・クエリ生存・0 件エラー提示）を検証する
 /// </summary>
 /// <remarks>
 /// DB 取込の表（<c>ImportSyncTests</c>）と同じく、ホストは <see cref="StubErDiagramHost"/>、

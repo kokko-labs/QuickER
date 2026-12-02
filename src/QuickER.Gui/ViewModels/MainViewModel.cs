@@ -348,7 +348,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public IReadOnlyList<IDatabaseProvider> AvailableProviders => _providers.All.ToList();
 
     /// <summary>
-    /// 続行確認の応答待ちで ComboBox が暫定表示している選択項目（待ちがなければ null）。
+    /// 続行確認の応答待ちで ComboBox が暫定表示している選択項目（待ちがなければ null）
     /// </summary>
     /// <remarks>
     /// ComboBox の選択操作は、セッターが値を捨てても内部の選択状態（SelectedIndex・表示項目）だけは
@@ -2079,7 +2079,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>
     /// 現在の図のターゲット DBMS を切り替える。既存カラムの型をピボット変換し、
     /// 「TargetDbms 変更＋変換対象カラムの型変更」を単一の Undo 単位として適用する。
-    /// 変換できないカラム・NOT NULL 解除を伴うカラムがあるときは、適用前に内容を提示して続行確認を取る。
+    /// 変換できないカラム・NOT NULL 解除を伴うカラムがあるときは、適用前に内容を提示して続行確認を取る
     /// </summary>
     /// <param name="target">切替先のプロバイダ</param>
     private void ChangeTargetDbms(IDatabaseProvider target)

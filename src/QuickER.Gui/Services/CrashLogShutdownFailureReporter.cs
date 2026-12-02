@@ -4,7 +4,7 @@ namespace QuickER.Services;
 
 /// <summary>
 /// アプリ終了の連鎖で受け止めた失敗を、<c>%LOCALAPPDATA%\QuickER\shutdown-*.log</c> へ記録する
-/// <see cref="IShutdownFailureReporter"/> の既定実装。
+/// <see cref="IShutdownFailureReporter"/> の既定実装
 /// </summary>
 /// <remarks>
 /// <para>

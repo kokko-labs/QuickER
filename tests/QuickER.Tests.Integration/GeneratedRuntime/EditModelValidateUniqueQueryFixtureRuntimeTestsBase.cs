@@ -7,7 +7,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// EditModel の照合糖衣の共通基底を、クエリフィクスチャの生成物（QuickER 版 SQLite とインメモリ）で流す中間の基底。
-/// アダプタ（EditModel の組み立て・照合・親への追加）と共通のシードを持ち、派生は注文と顧客のリポジトリの作り方だけを差し込む。
+/// アダプタ（EditModel の組み立て・照合・親への追加）と共通のシードを持ち、派生は注文と顧客のリポジトリの作り方だけを差し込む
 /// </summary>
 public abstract class EditModelValidateUniqueQueryFixtureRuntimeTestsBase
     : EditModelValidateUniqueRuntimeTestsBase<OrderEditModel>

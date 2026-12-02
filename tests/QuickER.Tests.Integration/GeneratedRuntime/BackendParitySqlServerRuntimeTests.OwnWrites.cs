@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// EF Core の SaveChanges が書く列を持たない表（キーの列と DB が値を作る列だけ）の更新（SQL Server の系統）。EF Core は
 /// そうした行に UPDATE を送らないので、EF Core 版 Repository が自分で書く。行の有無・版の照合・保存の後の版が QuickER 版と
-/// そろうことを、QuickER 版・EF Core・リモート（EF Core のサーバー）で比べる。
+/// そろうことを、QuickER 版・EF Core・リモート（EF Core のサーバー）で比べる
 /// </summary>
 /// <remarks>
 /// 軸は 3 つ：表の形（<see cref="OwnWriteShape"/>）× 読んだ後に他者がしたこと（<see cref="OwnWriteCondition"/>）× 保存の経路

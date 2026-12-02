@@ -9,7 +9,7 @@ using QuickER.Provider.SqlServer;
 namespace QuickER.Tests.GeneratedSyncModelFixture;
 
 /// <summary>
-/// 同期エンジンのモデルベーステスト（<c>SyncModelRuntimeTests</c>）が使う生成物を固定するフィクスチャの単一ソース。
+/// 同期エンジンのモデルベーステスト（<c>SyncModelRuntimeTests</c>）が使う生成物を固定するフィクスチャの単一ソース
 /// </summary>
 /// <remarks>
 /// <para>

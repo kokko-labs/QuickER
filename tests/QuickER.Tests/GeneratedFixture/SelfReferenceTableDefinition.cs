@@ -4,7 +4,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// グラフ取得糖衣（<c>IncludeGraph()</c>）の edge-skip を実行時に観測するための自己参照テーブル
-/// （<c>nodes</c>）を、複数のフィクスチャへ<b>同一の形</b>で足すための共有ビルダー。
+/// （<c>nodes</c>）を、複数のフィクスチャへ<b>同一の形</b>で足すための共有ビルダー
 /// </summary>
 /// <remarks>
 /// <para>

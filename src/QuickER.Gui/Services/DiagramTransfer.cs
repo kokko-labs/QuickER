@@ -46,7 +46,7 @@ internal enum DiagramImportFormat
 
 /// <summary>
 /// エクスポート／インポートのコマンドサービス（<see cref="DiagramExportService"/> /
-/// <see cref="DiagramImportService"/>）が MainViewModel から借りる能力の内部シーム。
+/// <see cref="DiagramImportService"/>）が MainViewModel から借りる能力の内部シーム
 /// </summary>
 /// <remarks>
 /// サービスを VM 本体でなくこの面へ依存させることで、入出力の判断ロジック（形式解決・置換確認・

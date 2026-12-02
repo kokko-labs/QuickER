@@ -9,7 +9,7 @@ namespace QuickER.Tests.GeneratedInMemoryFixture;
 
 /// <summary>
 /// Repository / Mapper の拡張シムへ利用者が書く partial の受け入れ条件を、実フィクスチャ
-/// （<c>InMemoryFixture.g.cs</c>＝DB 不要）の上で検証する。
+/// （<c>InMemoryFixture.g.cs</c>＝DB 不要）の上で検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -84,7 +84,7 @@ public sealed class ExtensionShimRepositoryAcceptanceTests
 
     /// <summary>
     /// 生成契約を実装して内側へ委譲するだけのデコレータ（ジャーナリングデコレータと同じ形）。
-    /// 既定実装が経由する <c>GetByIdAsync</c> だけ回数を数える。
+    /// 既定実装が経由する <c>GetByIdAsync</c> だけ回数を数える
     /// </summary>
     private sealed class CountingCustomerRepository(ICustomerRepository inner) : ICustomerRepository
     {
@@ -185,23 +185,23 @@ public sealed class ExtensionShimRepositoryAcceptanceTests
 
 /// <summary>
 /// Repository 契約シムの利用者 partial。<b>既定実装付き</b>のメンバーを足すと、全エンティティ・全バックエンドの
-/// リポジトリ参照から呼べる（abstract なメンバーを足すと全実装が壊れるため、追加は既定実装付きに限る）。
+/// リポジトリ参照から呼べる（abstract なメンバーを足すと全実装が壊れるため、追加は既定実装付きに限る）
 /// </summary>
 /// <remarks>型引数リストは繰り返すが、制約は生成側の part が宣言済みなので省略する。</remarks>
 public partial interface IRepository<TEntity, TKey>
 {
-    /// <summary>主キーで 1 件取得し、見つからなければ例外にする（全リポジトリ共通で使える）。</summary>
+    /// <summary>主キーで 1 件取得し、見つからなければ例外にする（全リポジトリ共通で使える）</summary>
     async Task<TEntity> GetRequiredAsync(TKey id, CancellationToken cancellationToken = default) =>
         await GetByIdAsync(id, cancellationToken).ConfigureAwait(false)
         ?? throw new InvalidOperationException($"{typeof(TEntity).Name} '{id}' was not found.");
 }
 
 /// <summary>
-/// Mapper 拡張シムの利用者 partial。全 Mapper へメンバーを 1 箇所で足す。
+/// Mapper 拡張シムの利用者 partial。全 Mapper へメンバーを 1 箇所で足す
 /// </summary>
 /// <remarks>型引数リストは繰り返すが、制約は生成側の part が宣言済みなので省略する。</remarks>
 public partial class MapperBase<TEntity, TEditModel>
 {
-    /// <summary>変換の両端を 1 行で表す（全 Mapper 共通で使える）。</summary>
+    /// <summary>変換の両端を 1 行で表す（全 Mapper 共通で使える）</summary>
     public string DescribePair() => $"{typeof(TEntity).Name}->{typeof(TEditModel).Name}";
 }

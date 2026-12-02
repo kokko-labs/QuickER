@@ -6,7 +6,7 @@ using QuickER.AI.Mock;
 namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
-/// <see cref="MockProjectEmitTools"/> のツール定義（英語・スキーマ形状）と、ターゲットプロファイルの許可拡張子の上限を検証するテストクラス。
+/// <see cref="MockProjectEmitTools"/> のツール定義（英語・スキーマ形状）と、ターゲットプロファイルの許可拡張子の上限を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 提出パスの判定の行は `Platform/OsBoundary/PathEntranceRows.Emit.cs` へ移した。ここに残すのはツール定義とプロファイルの構造。
@@ -64,7 +64,7 @@ public class MockProjectEmitToolsTests
     }
 
     /// <summary>
-    /// 全ターゲットプロファイルを機械列挙し、許可拡張子が中央の上限集合の部分集合であることを検証する。
+    /// 全ターゲットプロファイルを機械列挙し、許可拡張子が中央の上限集合の部分集合であることを検証する
     /// </summary>
     /// <remarks>
     /// 新しいターゲットを足すと、抽象メンバーの実装がコンパイル時に強制され、宣言が上限を超えればここで落ちる

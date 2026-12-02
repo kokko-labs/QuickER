@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
-/// マルチ方言（実効方言 2 つ以上）の列型辞書を突き合わせ、共有 Entity の型整合性を検証・補完する純ロジック。
+/// マルチ方言（実効方言 2 つ以上）の列型辞書を突き合わせ、共有 Entity の型整合性を検証・補完する純ロジック
 /// </summary>
 /// <remarks>
 /// 生成器は DB 非依存を保つため、型解決（DB 型 → C# 型）は呼び出し側（プロバイダ）が方言ごとに行って渡す。
@@ -17,21 +17,21 @@ namespace QuickER.CodeGen.CSharp;
 internal static class MultiDialectTypeReconciler
 {
     /// <summary>
-    /// 行バージョンとして解決した方言（owner）ごとの統一列のまとまり。
+    /// 行バージョンとして解決した方言（owner）ごとの統一列のまとまり
     /// </summary>
     /// <param name="Dialect">行バージョンとして解決した方言名</param>
     /// <param name="Lines">その方言が owner になった列の <c>{テーブル}.{列}</c> 表記（図の並び順）</param>
     public sealed record RowVersionDialectGroup(string Dialect, IReadOnlyList<string> Lines);
 
     /// <summary>
-    /// 行バージョン列の型統一の結果。
+    /// 行バージョン列の型統一の結果
     /// </summary>
     /// <param name="ColumnTypes">統一後の主辞書（統一対象が無ければ入力と同一インスタンス）</param>
     /// <param name="UnifiedColumnIds">統一した（＝型不一致検証の対象外にする）カラム ID の集合</param>
     /// <param name="Groups">
     /// 統一した列を owner 方言ごとにまとめたもの（初出順＝図のエンティティ順・列順。統一対象が無ければ空）。
     /// 列ごとに owner を持つのは、行バージョンを解決できる方言が 2 つ以上になったとき「最初の 1 列の owner で
-    /// 全列を括る」と、実際には別方言が採番する列まで誤った方言名で通知してしまうため。
+    /// 全列を括る」と、実際には別方言が採番する列まで誤った方言名で通知してしまうため
     /// </param>
     public sealed record RowVersionReconciliation(
         IReadOnlyDictionary<Guid, CSharpTypeInfo> ColumnTypes,
@@ -40,7 +40,7 @@ internal static class MultiDialectTypeReconciler
     );
 
     /// <summary>
-    /// 行バージョン列（<see cref="CSharpTypeInfo.IsRowVersion"/>）を、そう解決した方言の型で主辞書へ統一する。
+    /// 行バージョン列（<see cref="CSharpTypeInfo.IsRowVersion"/>）を、そう解決した方言の型で主辞書へ統一する
     /// </summary>
     /// <remarks>
     /// <para>
@@ -143,7 +143,7 @@ internal static class MultiDialectTypeReconciler
             .ToList();
 
     /// <summary>
-    /// 方言間で共有 Entity の C# 型（型名・参照/値区分）が食い違うカラムを診断エラーにする。
+    /// 方言間で共有 Entity の C# 型（型名・参照/値区分）が食い違うカラムを診断エラーにする
     /// </summary>
     /// <remarks>
     /// 共有 Entity は単一型のため、方言間で型が食い違うと生成物が壊れる。黙って劣化させず明示エラーにする。
@@ -214,7 +214,7 @@ internal static class MultiDialectTypeReconciler
     }
 
     /// <summary>
-    /// 主辞書に <c>[SqlColumnType]</c> のメタ情報（SqlDbType・宣言長・精度）を sqlserver 辞書から補完する。
+    /// 主辞書に <c>[SqlColumnType]</c> のメタ情報（SqlDbType・宣言長・精度）を sqlserver 辞書から補完する
     /// </summary>
     /// <remarks>
     /// 図の方言が非 sqlserver でも、sqlserver 実装が明示 SqlParameter を組み立てるため属性が必要になる。

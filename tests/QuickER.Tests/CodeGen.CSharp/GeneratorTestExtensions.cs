@@ -5,7 +5,7 @@ using QuickER.Provider.SqlServer;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// テスト用の便宜オーバーロード。
+/// テスト用の便宜オーバーロード
 /// </summary>
 /// <remarks>
 /// 本番の <see cref="CSharpCodeGenerationService.Generate(ErDiagram, IReadOnlyDictionary{System.Guid, CSharpTypeInfo}, CodeGenerationOptions)"/>

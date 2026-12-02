@@ -9,7 +9,7 @@ namespace QuickER.Tests.CodeGen.UI;
 /// <summary>
 /// クエリ定義ダイアログの検証（<see cref="QueryDefinitionDialogViewModel"/>）へ名前の総当たり（<see cref="NameFuzz"/>）を流し、
 /// クエリ名・パラメータ名・射影のフィールド名の重複の判定が <see cref="NameIdentityRule"/> と同じ答えになることを
-/// 確かめるテストクラス。
+/// 確かめるテストクラス
 /// </summary>
 /// <remarks>
 /// 名前の組を持つ定義を図に置いてダイアログを開き、検証のメッセージが出ない（OK できる）ことを「受け付けた」とみなす。

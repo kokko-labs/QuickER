@@ -10,7 +10,7 @@ using static QuickER.Tests.TestSupport.WpfApplicationTestSupport;
 namespace QuickER.Tests.Gui.Behaviors;
 
 /// <summary>
-/// <see cref="DragBehavior"/> のうち、入力の列のエンジン（<see cref="CanvasInputTests"/>）が流さない形を扱うテストクラス。
+/// <see cref="DragBehavior"/> のうち、入力の列のエンジン（<see cref="CanvasInputTests"/>）が流さない形を扱うテストクラス
 /// </summary>
 /// <remarks>
 /// 残す理由：(1) 読み口（<c>BehaviorInput</c>）を差し替えずに流すドラッグの実際の入力の経路の守り（エンジンは差し替えて流す）。

@@ -17,7 +17,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// QuickER 版 Repository のマルチターゲット構成（SQL Server / SQLite の 2 方言同時生成）を、同一プロセスの
 /// 1 つの <see cref="ServiceCollection"/> へ keyed DI で登録し、実 DB（SQL Server=Testcontainers・
-/// SQLite=一時ファイル）へ書き分け・読み分けできることを結合検証する。
+/// SQLite=一時ファイル）へ書き分け・読み分けできることを結合検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -61,7 +61,7 @@ public sealed class MultiTargetRepositoryRuntimeTests(SqlServerContainerFixture 
     private const string LocalKey = "local";
 
     /// <summary>
-    /// 両方言のスキーマを各 DdlGenerator で作成し、1 つの ServiceCollection へ keyed DI 登録する。
+    /// 両方言のスキーマを各 DdlGenerator で作成し、1 つの ServiceCollection へ keyed DI 登録する
     /// </summary>
     public async ValueTask InitializeAsync()
     {

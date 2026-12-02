@@ -56,7 +56,7 @@ public class SqlServerSyncScriptBuilderTests
 
     /// <summary>
     /// 修飾の無い表の説明は、表と同じ既定スキーマを <c>SCHEMA_NAME()</c> で求めて指す（文ごとに GO で区切るので
-    /// 文ごとに宣言する）。修飾つきの表は既定スキーマの変数を使わない（対照）。
+    /// 文ごとに宣言する）。修飾つきの表は既定スキーマの変数を使わない（対照）
     /// </summary>
     /// <remarks>
     /// 既定スキーマが dbo の接続では <c>SCHEMA_NAME()</c> と <c>N'dbo'</c> の違いが結果に出ないので、文字列で見る。
@@ -173,7 +173,7 @@ public class SqlServerSyncScriptBuilderTests
     // ---------------- 実行時にカタログから読んだ制約名の埋め込み ----------------
 
     /// <summary>
-    /// 主キー解除の逆引きが、テーブル名だけで <c>sys.tables</c> を引く形でないことを検証する。
+    /// 主キー解除の逆引きが、テーブル名だけで <c>sys.tables</c> を引く形でないことを検証する
     /// </summary>
     /// <remarks>
     /// テーブル名だけで <c>sys.tables</c> を引くと、別スキーマの同名テーブルの主キー名を拾う。
@@ -191,7 +191,7 @@ public class SqlServerSyncScriptBuilderTests
     }
 
     /// <summary>
-    /// 制約名不明の外部キー削除の逆引きが、子・親とも <c>OBJECT_ID</c> でスキーマ込みに絞られることを検証する。
+    /// 制約名不明の外部キー削除の逆引きが、子・親とも <c>OBJECT_ID</c> でスキーマ込みに絞られることを検証する
     /// </summary>
     [Fact(DisplayName = "DropForeignKey の逆引きは子・親とも OBJECT_ID でスキーマ込みに絞る")]
     public void DropForeignKey_Lookup_IsScopedByObjectId()
@@ -221,7 +221,7 @@ public class SqlServerSyncScriptBuilderTests
 
     /// <summary>
     /// 実行時にカタログから読んだ制約名（<c>@pk</c> / <c>@fk</c>）が、動的 SQL へ必ず <c>QUOTENAME</c> を通して埋められ、
-    /// 生の連結が残らないことを検証する。
+    /// 生の連結が残らないことを検証する
     /// </summary>
     /// <remarks>
     /// 制約名は図の外（DB）から来る値で、<c>]</c> を含み得る。<c>'[' + @pk + ']'</c> のように括弧で挟むだけでは

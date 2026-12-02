@@ -9,7 +9,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// インターセプターを使う EF Core のテストに、EF Core の共有の内部サービスプロバイダのキャッシュを使わせない。
+/// インターセプターを使う EF Core のテストに、EF Core の共有の内部サービスプロバイダのキャッシュを使わせない
 /// </summary>
 /// <remarks>
 /// <para>

@@ -79,7 +79,7 @@ public class ChatTurnEngineTests
         );
 
     /// <summary>
-    /// ツールが例外を投げても、失敗のツール結果へ畳んでターンが続くことを検証する（RA2）。
+    /// ツールが例外を投げても、失敗のツール結果へ畳んでターンが続くことを検証する（RA2）
     /// </summary>
     /// <remarks>
     /// 例外をそのまま伝播させると 1 件の失敗でターン全体が失敗し、後続のツールが実行されない。
@@ -121,7 +121,7 @@ public class ChatTurnEngineTests
     }
 
     /// <summary>
-    /// ツールが例外を投げた後も、履歴の tool_use と tool 結果の対応（id の 1 対 1）が崩れないことを検証する（RA2）。
+    /// ツールが例外を投げた後も、履歴の tool_use と tool 結果の対応（id の 1 対 1）が崩れないことを検証する（RA2）
     /// </summary>
     [Fact(DisplayName = "ツールの例外の後も履歴の tool 結果対応は保たれる")]
     public async Task SendAsync_ToolThrows_KeepsToolResultPairing()
@@ -159,7 +159,7 @@ public class ChatTurnEngineTests
     }
 
     /// <summary>
-    /// ツールの例外は往復として数えない（失敗結果を返して同じ往復の中で続けるだけ）ことを検証する（RA2 × C3）。
+    /// ツールの例外は往復として数えない（失敗結果を返して同じ往復の中で続けるだけ）ことを検証する（RA2 × C3）
     /// </summary>
     [Fact(DisplayName = "ツールの例外はツールループの往復数を増やさない")]
     public async Task SendAsync_ToolThrows_DoesNotChangeRoundTripCount()
@@ -235,7 +235,7 @@ public class ChatTurnEngineTests
 
     /// <summary>
     /// 2 ターン目（添付なし）でも、1 ターン目の添付付き User 項目が履歴に残り再送されることを検証する
-    /// （ステートレス API の毎ターン全履歴送信で添付が再構築される）。
+    /// （ステートレス API の毎ターン全履歴送信で添付が再構築される）
     /// </summary>
     [Fact(DisplayName = "添付付き履歴は次ターンでも履歴に残り再送される")]
     public async Task SendAsync_SecondTurn_RetainsAttachmentHistory()
@@ -269,7 +269,7 @@ public class ChatTurnEngineTests
     /// <summary>
     /// ツール実行中に中断（<see cref="ChatTurnEngine.InterruptAsync"/>）を要求するフェイクホスト。
     /// 1 回目の Execute 内で中断要求を出し、2 回目以降が実行されないことを検証するのに使う。
-    /// エンジン自身をコンストラクタで受け取れない（構築が相互依存になる）ため、後差しのプロパティで持つ。
+    /// エンジン自身をコンストラクタで受け取れない（構築が相互依存になる）ため、後差しのプロパティで持つ
     /// </summary>
     private sealed class InterruptingToolHost : IErDiagramToolHost
     {
@@ -287,7 +287,7 @@ public class ChatTurnEngineTests
 
     /// <summary>
     /// 最初の RunAsync 呼び出しの中でエンジンへ中断を要求してからターンを返すフェイクドライバ
-    /// （ツール実行前の中断＝foreach 先頭の ThrowIfCancellationRequested での中断を再現する）。
+    /// （ツール実行前の中断＝foreach 先頭の ThrowIfCancellationRequested での中断を再現する）
     /// </summary>
     private sealed class InterruptingTurnDriver : IChatTurnDriver
     {
@@ -387,7 +387,7 @@ public class ChatTurnEngineTests
 
     /// <summary>
     /// 1 件だけのツール呼び出しでも、実行前（foreach 先頭の ThrowIfCancellationRequested）で
-    /// 中断されると、そのツール呼び出しに対応する合成 Tool 項目が履歴へ補われることを検証する。
+    /// 中断されると、そのツール呼び出しに対応する合成 Tool 項目が履歴へ補われることを検証する
     /// </summary>
     [Fact(DisplayName = "単一ツールでも実行前に中断すると合成結果が補われる")]
     public async Task SendAsync_InterruptedBeforeSingleToolExecutes_SynthesizesToolResult()
@@ -499,7 +499,7 @@ public class ChatTurnEngineTests
     /// <summary>
     /// 同じ中断補完済み履歴を、今度は OpenAI 側の変換関数 <see cref="OpenAiTurnDriver.ToChatMessage"/>
     /// に通し、AssistantChatMessage.ToolCalls の ID 集合と ToolChatMessage.ToolCallId 集合が
-    /// 1 対 1 で一致することを検証する（ToolChatMessage は ToolCallId を 1:1 で写す＝ToChatMessage 参照）。
+    /// 1 対 1 で一致することを検証する（ToolChatMessage は ToolCallId を 1:1 で写す＝ToChatMessage 参照）
     /// </summary>
     [Fact(
         DisplayName = "中断補完済み履歴は OpenAI 変換でも tool_call と tool 結果の id が 1 対 1 になる"
@@ -551,7 +551,7 @@ public class ChatTurnEngineTests
     /// ツール要求を延々と返し続けるターンを上限＋1 個用意し、ループが上限で打ち切られ、
     /// resx 文言（往復上限）で失敗完了することを検証する。
     /// あわせてドライバ・ツール実行がちょうど上限回数だけ呼ばれることも確認する
-    /// （上限判定はドライバ呼び出しの「前」に行うため、超過分の 1 回はドライバへ渡らない）。
+    /// （上限判定はドライバ呼び出しの「前」に行うため、超過分の 1 回はドライバへ渡らない）
     /// </summary>
     [Fact(DisplayName = "ツールループは上限に達すると失敗として打ち切られる")]
     public async Task SendAsync_ToolLoopExceedsLimit_FailsWithLimitMessage()
@@ -595,7 +595,7 @@ public class ChatTurnEngineTests
     /// 上限判定は「次の往復を駆動する前」に行うため、打ち切り時点の履歴は常に
     /// 直前の tool_use すべてに tool 結果が揃った整合状態のはず（中断時の合成補完の経路は通らない）。
     /// tool_use の件数がちょうど上限回数であることも表明するため、
-    /// 上限チェックを外すと（ドライバのターンが尽きるまで回り続け）この件数がずれて赤くなる。
+    /// 上限チェックを外すと（ドライバのターンが尽きるまで回り続け）この件数がずれて赤くなる
     /// </summary>
     [Fact(DisplayName = "上限打ち切り後も履歴の tool 結果対応は保たれている")]
     public async Task SendAsync_ToolLoopExceedsLimit_HistoryStaysAlignedForAnthropic()
@@ -642,7 +642,7 @@ public class ChatTurnEngineTests
     /// <summary>
     /// <see cref="ChatTurnEngine.HistoryHasAttachmentsBeyond"/> が、履歴中の添付のうち
     /// 指定した対応範囲を超えるものが 1 件でもあれば true、その範囲内なら false を返すことを検証する
-    /// （C5: プロバイダー切替時に「送信すると黙って落ちる添付があるか」を判定する材料）。
+    /// （C5: プロバイダー切替時に「送信すると黙って落ちる添付があるか」を判定する材料）
     /// </summary>
     [Fact(DisplayName = "HistoryHasAttachmentsBeyond は対応範囲外の添付の有無を返す")]
     public async Task HistoryHasAttachmentsBeyond_DetectsAttachmentsOutsideGivenSupport()

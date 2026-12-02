@@ -7,7 +7,7 @@ namespace QuickER.ViewModels;
 
 /// <summary>
 /// 設定メニューの「起動時に更新を確認する」トグル専用の小さな ViewModel。
-/// 現在値の保持と、切り替え時の設定保存を担う。
+/// 現在値の保持と、切り替え時の設定保存を担う
 /// </summary>
 /// <remarks>
 /// 実際の更新チェックは起動時に <see cref="UpdateService"/> が設定を読んで判断するため、

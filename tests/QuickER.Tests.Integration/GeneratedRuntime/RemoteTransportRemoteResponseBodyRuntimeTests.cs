@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// リモートクライアントが「成功ステータスなのに本文が期待した JSON でない」応答を、
-/// <c>RemoteRepositoryException</c> として分類することを実 HTTP で検証する。
+/// <c>RemoteRepositoryException</c> として分類することを実 HTTP で検証する
 /// </summary>
 /// <remarks>
 /// <para>

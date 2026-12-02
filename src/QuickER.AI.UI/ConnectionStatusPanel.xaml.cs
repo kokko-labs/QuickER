@@ -8,7 +8,7 @@ namespace QuickER.AI.UI;
 /// <summary>
 /// Codex / Claude 接続タブで共用する状態パネル。
 /// 「状態ドット ＋ サマリー ＋ 再確認」を共通骨格とし、下段スロット（<see cref="Body"/>）に
-/// 各タブ固有の操作・案内を差し込む。
+/// 各タブ固有の操作・案内を差し込む
 /// </summary>
 public partial class ConnectionStatusPanel : UserControl
 {

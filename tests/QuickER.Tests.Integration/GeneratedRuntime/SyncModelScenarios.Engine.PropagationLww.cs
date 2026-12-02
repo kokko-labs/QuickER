@@ -5,7 +5,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 削除伝搬・カスケードのグラフ保存・後勝ちのモード・ラン単位の除外・洗い替えの範囲・未送信の決着・ServerWins の破棄の範囲の
-/// シナリオ。表の写し方は <see cref="EngineBasicScenarios"/> の型の注と同じ。
+/// シナリオ。表の写し方は <see cref="EngineBasicScenarios"/> の型の注と同じ
 /// </summary>
 internal static partial class SyncModelScenarios
 {

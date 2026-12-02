@@ -4,7 +4,7 @@ using QuickER.CodeGen.CSharp;
 namespace QuickER.Cli;
 
 /// <summary>
-/// コード生成設定 JSON（quicker.json）で有効な全キーの機械可読カタログ（英語）。
+/// コード生成設定 JSON（quicker.json）で有効な全キーの機械可読カタログ（英語）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -30,7 +30,7 @@ public static class GenerationConfigSchema
 
     /// <summary>
     /// quicker.json の全キー（カテゴリ順＝output mode → namespaces → generation targets → value objects →
-    /// data access → remote support → runtime &amp; documentation → attributes → output path）。
+    /// data access → remote support → runtime &amp; documentation → attributes → output path）
     /// </summary>
     public static IReadOnlyList<GenerationConfigKey> Keys { get; } =
     [
@@ -317,7 +317,7 @@ public static class GenerationConfigSchema
     ];
 
     /// <summary>
-    /// カタログを機械可読 JSON テキスト（英語・整形済み）へ組み立てる。
+    /// カタログを機械可読 JSON テキスト（英語・整形済み）へ組み立てる
     /// </summary>
     /// <remarks>
     /// null 既定値（<c>RepositoryDialects</c> や分割時名前空間）は <c>"default": null</c> として明示的に出す。
@@ -380,7 +380,7 @@ public static class GenerationConfigSchema
 }
 
 /// <summary>
-/// コード生成設定 JSON（quicker.json）の 1 キーのカタログ項目。
+/// コード生成設定 JSON（quicker.json）の 1 キーのカタログ項目
 /// </summary>
 /// <param name="Name">キー名（<see cref="CodeGenerationOptions"/> のプロパティ名と一致）</param>
 /// <param name="Type">JSON 上の型（<c>boolean</c> / <c>string</c> / <c>string[]</c>）</param>

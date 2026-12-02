@@ -8,12 +8,12 @@ namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
 /// <see cref="CodexMockProjectAgent"/> に固有で、実行器の網（<c>MockAgentContractTests</c>）の行にしない部分を検証するテストクラス
-/// （openai 以外のプロバイダーの認証の省略・PATH を走査する静的なロケーターとの一致）。
+/// （openai 以外のプロバイダーの認証の省略・PATH を走査する静的なロケーターとの一致）
 /// </summary>
 public class CodexMockProjectAgentTests
 {
     /// <summary>
-    /// 非 openai プロバイダーは認証不要で先へ進む（未ログイン扱いにしない）ことを検証する。
+    /// 非 openai プロバイダーは認証不要で先へ進む（未ログイン扱いにしない）ことを検証する
     /// </summary>
     /// <remarks>
     /// 残す理由（P3-11b）：プロバイダーを選べるのは Codex だけで、網の行にすると Codex の組だけの行になる。
@@ -62,7 +62,7 @@ public class CodexMockProjectAgentTests
 
     /// <summary>
     /// 可用性判定が共有ロケーター（<see cref="CodexCliLocator"/>）と同じ結果になることを検証する。
-    /// モック側だけ独自走査を持つと、チャット側の未検出表示と食い違うため委譲を固定する。
+    /// モック側だけ独自走査を持つと、チャット側の未検出表示と食い違うため委譲を固定する
     /// </summary>
     /// <remarks>残す理由（P3-11b）：静的なロケーター（PATH の走査）は差し替えられず、網の組から値を決められない</remarks>
     [Fact(DisplayName = "可用性判定は共有ロケーターと同じ結果になる")]

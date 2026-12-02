@@ -9,7 +9,7 @@ using SqlServerMetadata = QuickER.Runtime.SqlServer.EntitySaveMetadata;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// 生成ランタイム（<c>EntitySaveMetadata</c>）が組み立てる SQL の識別子クォートを、実際に実行して検証するテストクラス。
+/// 生成ランタイム（<c>EntitySaveMetadata</c>）が組み立てる SQL の識別子クォートを、実際に実行して検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

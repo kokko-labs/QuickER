@@ -4,7 +4,7 @@ namespace QuickER.AI.UI;
 
 /// <summary>
 /// チャット欄の <see cref="ScrollViewer"/> を、ストリーミングで伸びる吹き出しに追従させる共有部品
-/// （AI チャット・AI モック生成のチャット欄が使う）。
+/// （AI チャット・AI モック生成のチャット欄が使う）
 /// </summary>
 /// <remarks>
 /// <para>

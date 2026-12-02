@@ -11,7 +11,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// 生成ランタイム（QuickER の SQL Server 実装と EF Core 版）を、同一シナリオで実 SQL Server（Testcontainers）に
 /// 流して検証するパリティスイートの共通基底。シナリオはすべて生成インターフェイス
 /// （<see cref="ICustomerRepository"/> / <see cref="IOrderRepository"/> / <see cref="ISqlExecutor"/>）
-/// 経由で記述し、リポジトリ・エグゼキュータの生成方法だけを派生クラスが与える。
+/// 経由で記述し、リポジトリ・エグゼキュータの生成方法だけを派生クラスが与える
 /// </summary>
 /// <remarks>
 /// これにより「DI 登録の差し替えだけで交換可能」という契約を、両バックエンドで同一アサーションにより証明する。
@@ -381,7 +381,7 @@ public abstract class GeneratedRuntimeParityTestsBase(SqlServerContainerFixture 
     }
 
     /// <summary>
-    /// 6b. BulkInsertAsync の共通契約: null 要素はスキップし、戻り値は実際に挿入した行数だけを数える（空は 0）。
+    /// 6b. BulkInsertAsync の共通契約: null 要素はスキップし、戻り値は実際に挿入した行数だけを数える（空は 0）
     /// </summary>
     /// <remarks>
     /// SqlBulkCopy 版は null 要素で例外、SQLite / インメモリ版はスキップ、と実装先で割れていたのを「スキップ」へ

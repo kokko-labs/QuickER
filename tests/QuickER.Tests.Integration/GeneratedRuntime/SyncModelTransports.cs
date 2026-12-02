@@ -24,7 +24,7 @@ internal interface ISyncModelSources
 }
 
 /// <summary>
-/// サーバー役（差分ソースと、サーバーへ直接書く他者のリポジトリと、内容の読み出し）。SQLite の代役と実 SQL Server の 2 つ。
+/// サーバー役（差分ソースと、サーバーへ直接書く他者のリポジトリと、内容の読み出し）。SQLite の代役と実 SQL Server の 2 つ
 /// </summary>
 internal interface ISyncModelServerRole : ISyncModelSources, IAsyncDisposable
 {
@@ -193,7 +193,7 @@ internal sealed class SyncModelItemRemoteRepository(
 
 /// <summary>
 /// 差分ソースを HTTP 越しにする（サーバー役の差分ソースとリポジトリを in-process の Kestrel の背後へ置き、端末は生成された
-/// HTTP の差分ソースでつなぐ）。
+/// HTTP の差分ソースでつなぐ）
 /// </summary>
 /// <remarks>
 /// サーバー側の失敗の注入は、Kestrel の中で例外になり、端末には 500 の <c>RemoteRepositoryException</c> として届く。
@@ -272,7 +272,7 @@ internal sealed class SyncModelHttpSources : ISyncModelSources, IAsyncDisposable
 
 /// <summary>
 /// 実 SQL Server のサーバー役（生成された SQL Server 方言のリポジトリと直結の差分ソース・本物の rowversion と
-/// <c>MIN_ACTIVE_ROWVERSION()</c>）。世界ごとにデータベースを 1 つ作り、破棄で消す。
+/// <c>MIN_ACTIVE_ROWVERSION()</c>）。世界ごとにデータベースを 1 つ作り、破棄で消す
 /// </summary>
 /// <remarks>
 /// サーバー側の失敗の注入と割り込みの点は、生成されたリポジトリ・差分ソース・blob のアクセサの外側の包み

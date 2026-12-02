@@ -12,7 +12,7 @@ namespace QuickER.AI.Mock;
 
 /// <summary>
 /// API キー方式（OpenAI / Claude / ローカル LLM＝<see cref="ChatTurnEngine"/> 系）で UI 層（WPF / Blazor）を書かせる
-/// <see cref="IMockProjectAgent"/> の実装。
+/// <see cref="IMockProjectAgent"/> の実装
 /// </summary>
 /// <remarks>
 /// <para>
@@ -281,7 +281,7 @@ public sealed class ApiKeyMockProjectAgent : IMockProjectAgent, IErDiagramToolHo
     }
 
     /// <summary>
-    /// ビルドが通った実行の結果を返す。ファイルを 1 つも提出しなかった共通部・画面のターンがあれば、失敗にして名指しする。
+    /// ビルドが通った実行の結果を返す。ファイルを 1 つも提出しなかった共通部・画面のターンがあれば、失敗にして名指しする
     /// </summary>
     /// <remarks>
     /// やり直しはしない。ファイルを出さないのはたいてい材料が足りないため（設計の画面が図に無いエンティティを使う、など）で、
@@ -305,7 +305,7 @@ public sealed class ApiKeyMockProjectAgent : IMockProjectAgent, IErDiagramToolHo
     /// <summary>
     /// 1 ターンを送信し、キャンセル・ターン失敗を検査する。失敗なら失敗 Outcome を、続行可能なら null を返す。
     /// emit なしターンはログのみで続行する（最終判定は中間ビルドに委ねる）。
-    /// エンジンが応答の終わり方を返したら、ターンの番号と種類を添えて 1 行ログに残す（<see cref="EmitTurnDiagnostics"/>）。
+    /// エンジンが応答の終わり方を返したら、ターンの番号と種類を添えて 1 行ログに残す（<see cref="EmitTurnDiagnostics"/>）
     /// </summary>
     /// <param name="turnNumber">ターンの番号（共通部が 1・画面が 2 から・修正が最後）</param>
     /// <param name="turnKind">ターンの種類の表示名（共通部・画面・修正）</param>
@@ -360,7 +360,7 @@ public sealed class ApiKeyMockProjectAgent : IMockProjectAgent, IErDiagramToolHo
     }
 
     /// <summary>
-    /// ターンの中の応答の終わり方を 1 行ログに残す（ターンの番号と種類・応答の回数・終了理由・出力のトークン数と送った上限・捨てたブロックの種類）。
+    /// ターンの中の応答の終わり方を 1 行ログに残す（ターンの番号と種類・応答の回数・終了理由・出力のトークン数と送った上限・捨てたブロックの種類）
     /// </summary>
     /// <remarks>
     /// 出すのは <see cref="ErChatTurnDiagnostics"/> の値だけで、プロンプト・応答の本文と接続情報（API キー）は出さない
@@ -716,7 +716,7 @@ public sealed class ApiKeyMockProjectAgent : IMockProjectAgent, IErDiagramToolHo
 
     /// <summary>
     /// <c>Generated/</c> 配下のデータ層コードを、トークンを浪費しない範囲で要約する
-    /// （名前空間とファイル・起動時の登録メソッド・リポジトリ契約のメンバーシグネチャ・名前空間ごとの公開型名）。
+    /// （名前空間とファイル・起動時の登録メソッド・リポジトリ契約のメンバーシグネチャ・名前空間ごとの公開型名）
     /// </summary>
     /// <remarks>
     /// 詳細な規約は README に書かれている前提で、UI から使う「名前空間・名前・シグネチャ」だけを渡す。
@@ -942,7 +942,7 @@ public sealed class ApiKeyMockProjectAgent : IMockProjectAgent, IErDiagramToolHo
     }
 
     /// <summary>
-    /// 修正ターンへ添えるビルド出力を上限の長さに収める（エラーの行を優先し、残りの枠を出力の末尾で埋める）。
+    /// 修正ターンへ添えるビルド出力を上限の長さに収める（エラーの行を優先し、残りの枠を出力の末尾で埋める）
     /// </summary>
     /// <param name="output">ビルドの結合出力</param>
     /// <param name="maxChars">上限の文字数</param>

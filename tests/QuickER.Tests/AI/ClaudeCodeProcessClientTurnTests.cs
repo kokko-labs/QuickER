@@ -7,7 +7,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// <see cref="ClaudeCodeProcessClient.RunTurnAsync"/>（ターンの実行）が、プロンプトを読み切る前に終わった claude を
-/// 失敗の結果として返すことを、偽の claude（<c>claude.cmd</c>）を実プロセスとして起動して検証するテストクラス。
+/// 失敗の結果として返すことを、偽の claude（<c>claude.cmd</c>）を実プロセスとして起動して検証するテストクラス
 /// </summary>
 [Collection(RealProcessTestCollection.Name)]
 public class ClaudeCodeProcessClientTurnTests
@@ -17,7 +17,7 @@ public class ClaudeCodeProcessClientTurnTests
 
     /// <summary>
     /// 標準入力を読まずに終わる claude へパイプのバッファに収まらないプロンプトを送ると書き込みが失敗するが、
-    /// 生の例外で抜けずに、標準エラーの診断を添えた失敗の結果として返ることを検証する。
+    /// 生の例外で抜けずに、標準エラーの診断を添えた失敗の結果として返ることを検証する
     /// </summary>
     [Fact(DisplayName = "プロンプトを読まずに終わった claude は標準エラーつきの失敗として返る")]
     public async Task RunTurn_WhenClaudeExitsBeforeReadingPrompt_ReturnsFailureWithStandardError()

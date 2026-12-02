@@ -7,7 +7,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 「値オブジェクト × 無制限バイナリ列の除外 × EditModel / Mapper」の往復を、インメモリ Repository（BinaryVoFixture）で検証する派生。
+/// 「値オブジェクト × 無制限バイナリ列の除外 × EditModel / Mapper」の往復を、インメモリ Repository（BinaryVoFixture）で検証する派生
 /// </summary>
 /// <remarks>
 /// インメモリも除外の意味論（通常の取得は除外列を未取得で返し、未取得の除外列は更新でストアの値を保ち、値を残した更新は断る）を持つ

@@ -5,7 +5,7 @@ namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
 /// パッケージ参照モード（<see cref="CodeGenerationOptions.UseRuntimePackages"/>）で、生成コードが必要とする
-/// NuGet パッケージ（<see cref="RuntimePackages"/>）の一覧と、そのまま csproj へ貼れる <c>&lt;PackageReference&gt;</c> 行を案内する。
+/// NuGet パッケージ（<see cref="RuntimePackages"/>）の一覧と、そのまま csproj へ貼れる <c>&lt;PackageReference&gt;</c> 行を案内する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -32,7 +32,7 @@ namespace QuickER.CodeGen.CSharp;
 public static class RuntimePackageReferenceGuidance
 {
     /// <summary>
-    /// 生成オプションから、参照すべきパッケージ ID の一覧を決定する（Core を先頭に、方言・EF Core を続ける安定順）。
+    /// 生成オプションから、参照すべきパッケージ ID の一覧を決定する（Core を先頭に、方言・EF Core を続ける安定順）
     /// </summary>
     /// <param name="options">生成オプション（実効方言・QuickER 版 Repository / EF Core / インメモリの有無を参照する）</param>
     /// <returns>参照が必要なパッケージ ID（重複なし・安定順）。<see cref="RuntimePackages.Core"/> を必ず含む</returns>
@@ -91,7 +91,7 @@ public static class RuntimePackageReferenceGuidance
     }
 
     /// <summary>
-    /// 参照すべきパッケージの <c>&lt;PackageReference Include="..." Version="..." /&gt;</c> 行を、指定バージョンで組み立てて返す。
+    /// 参照すべきパッケージの <c>&lt;PackageReference Include="..." Version="..." /&gt;</c> 行を、指定バージョンで組み立てて返す
     /// </summary>
     /// <param name="options">生成オプション</param>
     /// <param name="version">全パッケージへ付与するバージョン文字列（ロックステップ運用）</param>
@@ -109,7 +109,7 @@ public static class RuntimePackageReferenceGuidance
     }
 
     /// <summary>
-    /// 生成ヘッダコメント／GUI/CLI 表示用に、必要パッケージの一覧と PackageReference 行をまとめた案内テキストを組み立てる。
+    /// 生成ヘッダコメント／GUI/CLI 表示用に、必要パッケージの一覧と PackageReference 行をまとめた案内テキストを組み立てる
     /// </summary>
     /// <remarks>
     /// 各行は行頭にコメント接頭辞を付けずに返す（ヘッダへ埋め込む側が <c>// </c> を付ける）。空行は含めない。

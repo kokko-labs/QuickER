@@ -7,7 +7,7 @@ namespace QuickER.Tests.Gui.UndoRedo;
 
 /// <summary>
 /// 選択・検索結果・作成中のリレーションの始点が、図に居る要素（<see cref="MainViewModel.Entities"/> など）だけを指すことを、
-/// 図を変える操作と Undo / Redo の全経路で表明するテストクラス。
+/// 図を変える操作と Undo / Redo の全経路で表明するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

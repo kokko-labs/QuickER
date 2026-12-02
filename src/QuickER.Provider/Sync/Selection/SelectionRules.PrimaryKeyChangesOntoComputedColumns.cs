@@ -9,7 +9,7 @@ internal static partial class SelectionRules
     /// <summary>
     /// 選んだ主キーの変更（<see cref="SchemaDiffKind.AlterPrimaryKey"/>）のうち、DB が主キーへ入れられない計算列を新しい主キーへ入れるものを
     /// 計画から外し、<see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/> で名指しする（方言の宣言
-    /// <see cref="SyncDialectCapabilities.ComputedColumnInPrimaryKey"/>）。
+    /// <see cref="SyncDialectCapabilities.ComputedColumnInPrimaryKey"/>）
     /// </summary>
     /// <remarks>
     /// <para>

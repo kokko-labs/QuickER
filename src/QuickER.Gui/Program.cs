@@ -8,7 +8,7 @@ namespace QuickER
 {
     /// <summary>
     /// アプリケーションのエントリポイント。Velopack のインストール/更新フックを
-    /// WPF 初期化より前に処理してから <see cref="App"/> を起動する。
+    /// WPF 初期化より前に処理してから <see cref="App"/> を起動する
     /// </summary>
     /// <remarks>
     /// 既定の App.xaml 由来 <c>Main</c> は使わず（csproj で

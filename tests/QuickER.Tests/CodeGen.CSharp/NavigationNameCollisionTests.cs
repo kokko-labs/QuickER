@@ -9,7 +9,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// 2 つのテーブルの間に両方向のリレーションがある図のナビゲーション名と、同じ列ペアの外部キーが 2 本ある図の生成時のエラーを固定するテストクラス。
+/// 2 つのテーブルの間に両方向のリレーションがある図のナビゲーション名と、同じ列ペアの外部キーが 2 本ある図の生成時のエラーを固定するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

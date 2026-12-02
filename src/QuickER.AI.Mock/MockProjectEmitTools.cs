@@ -6,7 +6,7 @@ using QuickER.Platform;
 namespace QuickER.AI.Mock;
 
 /// <summary>
-/// API キー方式の WPF モックプロジェクト生成（固定パイプライン）で AI にファイルを提出させる唯一のツール定義。
+/// API キー方式の WPF モックプロジェクト生成（固定パイプライン）で AI にファイルを提出させる唯一のツール定義
 /// </summary>
 /// <remarks>
 /// <para>
@@ -22,7 +22,7 @@ public static class MockProjectEmitTools
     public const string EmitFileToolName = "emit_file";
 
     /// <summary>
-    /// どのターゲットでも提出を許可し得る拡張子の上限集合（大文字小文字を無視して照合する）。
+    /// どのターゲットでも提出を許可し得る拡張子の上限集合（大文字小文字を無視して照合する）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -108,7 +108,7 @@ public static class MockProjectEmitTools
     );
 
     /// <summary>
-    /// 提出パスを検証し、出力先の絶対パスへ解決する（拡張子ホワイトリスト・保護フォルダ・トラバーサル拒否）。
+    /// 提出パスを検証し、出力先の絶対パスへ解決する（拡張子ホワイトリスト・保護フォルダ・トラバーサル拒否）
     /// </summary>
     /// <param name="workingDirectory">出力フォルダ（ソリューション直下＝相対パスの基点）</param>
     /// <param name="profile">生成ターゲットのプロファイル（許可拡張子の宣言元）</param>
@@ -266,7 +266,7 @@ public static class MockProjectEmitTools
     }
 
     /// <summary>
-    /// 正規化済みの絶対パスを出力フォルダ相対のセグメントへ分け、保護フォルダ名に一致する最初のものを返す（無ければ null）。
+    /// 正規化済みの絶対パスを出力フォルダ相対のセグメントへ分け、保護フォルダ名に一致する最初のものを返す（無ければ null）
     /// </summary>
     /// <param name="baseFull">正規化済みの出力フォルダ</param>
     /// <param name="full">正規化済みの提出先（出力フォルダ配下であることは確認済み）</param>

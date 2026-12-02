@@ -9,7 +9,7 @@ namespace QuickER.Tests.Extensibility;
 /// <summary>
 /// <see cref="FeatureToolbarItem"/> が <see cref="INotifyPropertyChanged"/> として
 /// <see cref="FeatureToolbarItem.Tooltip"/> / <see cref="FeatureToolbarItem.BeginsGroup"/> の
-/// 動的切替を通知することを検証するテストクラス。
+/// 動的切替を通知することを検証するテストクラス
 /// </summary>
 public class FeatureToolbarItemTests
 {

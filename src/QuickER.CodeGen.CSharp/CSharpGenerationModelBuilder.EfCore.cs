@@ -5,7 +5,7 @@ using QuickER.Model;
 namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
-/// EF Core 用コード（DbContext と OnModelCreating の Fluent 構成）の生成モデルを構築する部分。
+/// EF Core 用コード（DbContext と OnModelCreating の Fluent 構成）の生成モデルを構築する部分
 /// </summary>
 /// <remarks>
 /// 生成される DbContext は既存 Entity をそのまま既存スキーマへ接続する用途（方言非依存・1 本）。

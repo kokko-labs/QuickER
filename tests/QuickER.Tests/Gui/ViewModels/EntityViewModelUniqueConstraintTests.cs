@@ -5,7 +5,7 @@ using QuickER.ViewModels;
 namespace QuickER.Tests.Gui.ViewModels;
 
 /// <summary>
-/// <see cref="EntityViewModel"/> が一意制約（UNIQUE）をモデルと往復させることを検証するテストクラス。
+/// <see cref="EntityViewModel"/> が一意制約（UNIQUE）をモデルと往復させることを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// GUI で図を開いて保存すると制約が消える（<c>ToModel</c> が一意制約をコピーしない）という

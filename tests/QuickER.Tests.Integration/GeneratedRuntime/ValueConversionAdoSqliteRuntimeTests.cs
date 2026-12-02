@@ -15,7 +15,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// SQLite が TEXT で返す「<see cref="IConvertible"/> を実装しない CLR 型」（<see cref="TimeSpan"/> /
-/// <see cref="Guid"/> / <see cref="DateTimeOffset"/>）を、生成コードが読み戻せることを実 DB で検証する。
+/// <see cref="Guid"/> / <see cref="DateTimeOffset"/>）を、生成コードが読み戻せることを実 DB で検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -136,7 +136,7 @@ public sealed class ValueConversionAdoSqliteRuntimeTests : IAsyncLifetime
 
     /// <summary>
     /// 生 SQL スカラー（<c>RawSqlMapper.ConvertSingleValue</c> 経路）が、素の CLR 型でも値オブジェクトでも
-    /// 変換できることを検証する。
+    /// 変換できることを検証する
     /// </summary>
     [Fact(DisplayName = "[SQLite/値変換] 生 SQL スカラーが非 IConvertible 型を変換する")]
     public async Task ExecuteScalarSql_ConvertsNonConvertibleTypes()
@@ -181,7 +181,7 @@ public sealed class ValueConversionAdoSqliteRuntimeTests : IAsyncLifetime
 
     /// <summary>
     /// 生 SQL 射影 DTO（<c>RawSqlMapper.CoerceProjectionValue</c> 経路）が、素の CLR 型でも値オブジェクトでも
-    /// 変換できることを検証する。
+    /// 変換できることを検証する
     /// </summary>
     [Fact(DisplayName = "[SQLite/値変換] 生 SQL 射影 DTO が非 IConvertible 型を変換する")]
     public async Task QueryProjectionBySql_ConvertsNonConvertibleTypes()
@@ -204,7 +204,7 @@ public sealed class ValueConversionAdoSqliteRuntimeTests : IAsyncLifetime
 
     /// <summary>
     /// 値オブジェクト生成が有効な構成でも、値オブジェクトでない素の列を持つエンティティが
-    /// 生 SQL 取得（<c>MapEntityStrict</c> → <c>SetColumnValue</c>）で読めることを検証する。
+    /// 生 SQL 取得（<c>MapEntityStrict</c> → <c>SetColumnValue</c>）で読めることを検証する
     /// </summary>
     /// <remarks>
     /// 生成器は VO 有効時に全列を VO 型にするため、この形は生成 Entity には現れない。ただし
@@ -424,7 +424,7 @@ public sealed class ValueConversionAdoSqliteRuntimeTests : IAsyncLifetime
 }
 
 /// <summary>
-/// 手書きの「値オブジェクトを使わない」エンティティ（生 SQL 取得で <c>time_probes</c> を素の CLR 型として受ける）。
+/// 手書きの「値オブジェクトを使わない」エンティティ（生 SQL 取得で <c>time_probes</c> を素の CLR 型として受ける）
 /// </summary>
 /// <remarks>
 /// 生成 Entity（<c>TimeProbeEntity</c>）は VO 型だが、<c>ISqlExecutor.QueryBySqlAsync&lt;TEntity&gt;</c> は
@@ -457,7 +457,7 @@ public sealed class PlainProbeEntity : EntityBase
 }
 
 /// <summary>
-/// 手書きの、<c>time_probes</c> の一部の列を素の CLR 型で受けるエンティティ（生 SQL 取得の CoerceScalar の経路を通す）。
+/// 手書きの、<c>time_probes</c> の一部の列を素の CLR 型で受けるエンティティ（生 SQL 取得の CoerceScalar の経路を通す）
 /// </summary>
 [Table("time_probes")]
 public sealed class RecordedProbeEntity : EntityBase
@@ -476,7 +476,7 @@ public sealed class RecordedProbeEntity : EntityBase
     public DateTime? RecordedAt { get; set; }
 }
 
-/// <summary>手書きの、DateOnly / TimeOnly の列を持つエンティティ（型マッパーはこの 2 型を出さないので手書きでだけ現れる）。</summary>
+/// <summary>手書きの、DateOnly / TimeOnly の列を持つエンティティ（型マッパーはこの 2 型を出さないので手書きでだけ現れる）</summary>
 [Table("day_probes")]
 public sealed class DayProbeEntity : EntityBase
 {
@@ -494,6 +494,6 @@ public sealed class DayProbeEntity : EntityBase
     public TimeOnly? Clock { get; set; }
 }
 
-/// <summary>手書きエンティティ <see cref="DayProbeEntity"/> を生成ランタイムの SQLite エンジンで読むリポジトリ。</summary>
+/// <summary>手書きエンティティ <see cref="DayProbeEntity"/> を生成ランタイムの SQLite エンジンで読むリポジトリ</summary>
 public sealed class DayProbeRepository(ISqlConnectionFactory connectionFactory)
     : SqliteRepository<DayProbeEntity, int>(connectionFactory);

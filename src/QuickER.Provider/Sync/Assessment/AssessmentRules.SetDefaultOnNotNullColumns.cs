@@ -12,7 +12,7 @@ internal static partial class AssessmentRules
     /// <summary>
     /// 参照アクション <c>SET DEFAULT</c> の外部キーを付ける文のうち、子の列に、同期後に NOT NULL で DB の既定値の無い列があるものを
     /// <see cref="SyncPlanWarningKind.SetDefaultOnNotNullColumn"/> で名指しする
-    /// （<see cref="SyncDialectCapabilities.SetDefaultRequiresColumnDefault"/> が <c>true</c> の方言のみ）。
+    /// （<see cref="SyncDialectCapabilities.SetDefaultRequiresColumnDefault"/> が <c>true</c> の方言のみ）
     /// </summary>
     /// <param name="assessment">
     /// 計画の事実（<see cref="AssessmentFacts.PostSync"/>＝展開と暗黙の項目の注入を終えた項目〔主キーの変更が足す暗黙の NOT NULL 化を含む〕の

@@ -5,7 +5,7 @@ using QuickER.AI.Mock;
 namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
-/// <see cref="MockProgressWriter"/> が、改行で終わらない断片の後の行を新しい行から書くことを検証するテストクラス。
+/// <see cref="MockProgressWriter"/> が、改行で終わらない断片の後の行を新しい行から書くことを検証するテストクラス
 /// </summary>
 public class MockProgressWriterTests
 {

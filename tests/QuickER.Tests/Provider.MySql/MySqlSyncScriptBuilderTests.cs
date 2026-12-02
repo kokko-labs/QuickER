@@ -25,7 +25,7 @@ public class MySqlSyncScriptBuilderTests
 
     /// <summary>
     /// AlterColumn は、実行時に列が無ければ失敗させる（説明・列順の同期と違い DO 0 にしない）ことを検証する
-    /// （差分の項目は DB にある列から作るので、列が無い分岐は実 DB の行では通らない）。
+    /// （差分の項目は DB にある列から作るので、列が無い分岐は実 DB の行では通らない）
     /// </summary>
     [Theory(DisplayName = "AlterColumn は実行時の定義から組み、型と NULL 許容だけを差し替える")]
     [InlineData(false)]
@@ -41,7 +41,7 @@ public class MySqlSyncScriptBuilderTests
 
     /// <summary>
     /// 新しい型が数値型のときは照合順序を書き添えないことを検証する
-    /// （MySQL は数値型の <c>COLLATE</c> を黙って無視するので、書いても書かなくても実 DB の状態は同じ）。
+    /// （MySQL は数値型の <c>COLLATE</c> を黙って無視するので、書いても書かなくても実 DB の状態は同じ）
     /// </summary>
     [Theory(DisplayName = "AlterColumn は新しい型が文字列型のときだけ照合順序を書き添える")]
     [InlineData("int")]
@@ -142,7 +142,7 @@ public class MySqlSyncScriptBuilderTests
     /// <summary>
     /// DropForeignKey が、外部キーを外した後に MySQL が残した同じ名前の索引を外すか付け替える文を続けることを検証する
     /// （残すと、同じ名前の外部キーを別の列へ付け直すときエラー 1061 になる）。ここに残すのは、名前を逆引きする場合と、
-    /// スキーマ修飾の子表の場合（どちらも実方言の差分からは届かない）。
+    /// スキーマ修飾の子表の場合（どちらも実方言の差分からは届かない）
     /// </summary>
     [Theory(
         DisplayName = "DropForeignKey は外部キーを外した後に残る同じ名前の索引を外すか付け替える"
@@ -212,7 +212,7 @@ public class MySqlSyncScriptBuilderTests
 
     /// <summary>
     /// 同じ子表の外部キーを続けて外すとき、子表に 1 本だけの外部キーには索引の確かめ直しを足さないことを検証する
-    /// （余分な確かめ直しは結果を変えない）。
+    /// （余分な確かめ直しは結果を変えない）
     /// </summary>
     [Fact(
         DisplayName = "DropForeignKey は同じ子表の後の外部キーを外した後に、先に外した外部キーの名前の索引を確かめ直す"
@@ -332,7 +332,7 @@ public class MySqlSyncScriptBuilderTests
 
     /// <summary>
     /// 「列が無い（no-op）」と「列は在るのに定義を再構成できなかった（失敗）」が別の分岐へ落ちることを
-    /// 検証する。
+    /// 検証する
     /// </summary>
     /// <remarks>
     /// <c>@def</c> の <c>NULL</c> だけで判断すると、列順同期で移動列の 1 本が畳まれても
@@ -579,7 +579,7 @@ public class MySqlSyncScriptBuilderTests
     // ---------------- カタログ検索のスキーマスコープ ----------------
 
     /// <summary>
-    /// スキーマ修飾名を操作する文が、カタログ検索も同じスキーマへ絞ることを検証する。
+    /// スキーマ修飾名を操作する文が、カタログ検索も同じスキーマへ絞ることを検証する
     /// </summary>
     /// <remarks>
     /// <c>DATABASE()</c> 固定だと、<c>other.t</c> を操作する文がカレント DB の同名テーブルの

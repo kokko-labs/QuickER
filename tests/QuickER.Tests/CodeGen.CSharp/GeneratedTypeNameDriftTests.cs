@@ -12,7 +12,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// 生成コードの型名の名簿（<see cref="GeneratedFixedTypeNames"/> と、図から決まる <c>GeneratedTypeNames</c>）が、
-/// 実際の生成出力と一致し続けることを表明するドリフトガード。
+/// 実際の生成出力と一致し続けることを表明するドリフトガード
 /// </summary>
 /// <remarks>
 /// <para>

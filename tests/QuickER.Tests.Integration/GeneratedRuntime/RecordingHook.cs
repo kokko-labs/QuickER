@@ -8,7 +8,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 呼び出しを共有ログへ記録するテスト用の Save フック。<see cref="BeforePredicate"/> で Before の返り値（スキップ）を、
-/// <see cref="AfterAction"/> で After の副作用（context 経由の書き込み・例外）を差し込める。
+/// <see cref="AfterAction"/> で After の副作用（context 経由の書き込み・例外）を差し込める
 /// </summary>
 /// <remarks>
 /// バイナリフィクスチャ（<c>QuickER.Tests.GeneratedBinaryFixture</c>）の <c>ISaveHook&lt;TEntity&gt;</c> を実装するため、

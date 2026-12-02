@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedBinaryFixture;
 
 /// <summary>
 /// 無制限バイナリ列の除外（<see cref="CodeGenerationOptions.ExcludeUnboundedBinaryColumns"/>）の固定フィクスチャを
-/// 生成する単一ソース。
+/// 生成する単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -46,7 +46,7 @@ public static class BinaryFixtureDefinition
 
     /// <summary>
     /// フィクスチャ生成に用いる決定的なオプション。
-    /// SQLite 方言のQuickER 版 Repository・EF Core・インメモリ・リモートサービスを併存させ、無制限バイナリ除外を有効にする。
+    /// SQLite 方言のQuickER 版 Repository・EF Core・インメモリ・リモートサービスを併存させ、無制限バイナリ除外を有効にする
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()
@@ -96,7 +96,7 @@ public static class BinaryFixtureDefinition
     );
 
     /// <summary>
-    /// 無制限バイナリ除外の検証用 ER 図を決定的に構築する（要素 ID は固定 GUID・型は SQL Server 表記）。
+    /// 無制限バイナリ除外の検証用 ER 図を決定的に構築する（要素 ID は固定 GUID・型は SQL Server 表記）
     /// </summary>
     public static ErDiagram Build()
     {

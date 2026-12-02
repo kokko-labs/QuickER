@@ -4,7 +4,7 @@ using Xunit;
 namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
-/// 生の値（CSV / Excel のセル）から値オブジェクトを起こす <c>TryCreateFrom</c> の、変換不能のメッセージの差し替えの検証。
+/// 生の値（CSV / Excel のセル）から値オブジェクトを起こす <c>TryCreateFrom</c> の、変換不能のメッセージの差し替えの検証
 /// </summary>
 /// <remarks>
 /// 生値変換の決まった形の表明は <see cref="ValueObjectScenarioTests"/> の表にある。ここに残すのは、

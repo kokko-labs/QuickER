@@ -4,7 +4,7 @@ using QuickER.Platform;
 namespace QuickER.AI;
 
 /// <summary>
-/// GitHub Copilot CLI（<c>copilot</c>）を PATH から検出する共有ロケーター。
+/// GitHub Copilot CLI（<c>copilot</c>）を PATH から検出する共有ロケーター
 /// </summary>
 /// <remarks>
 /// <para>
@@ -28,7 +28,7 @@ public static class CopilotCliLocator
 
     /// <summary>
     /// 起動直前に、解決した copilot のパスが安全に SDK へ渡せることを確かめる
-    /// （検証を通ったパスをそのまま返す）。
+    /// （検証を通ったパスをそのまま返す）
     /// </summary>
     /// <remarks>
     /// copilot の起動は Microsoft.Copilot.SDK の内側で行われ、QuickER は引数を組み立てない。

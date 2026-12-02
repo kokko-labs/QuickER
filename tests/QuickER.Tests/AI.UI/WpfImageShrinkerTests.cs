@@ -11,7 +11,7 @@ namespace QuickER.Tests.AI.UI;
 /// <see cref="WpfImageShrinker"/> の添付画像縮小ロジックを STA スレッド上で検証するテストクラス。
 /// WPF の画像 API（<see cref="BitmapSource"/> / <see cref="PngBitmapEncoder"/>）を使うため STA が必須。
 /// 観点は「上限内に収まる小さい画像はそのまま／長辺が候補上限（2048）を超えると等倍縮小／
-/// アスペクト比維持／境界サイズ／デコード不能は null」。テスト画像はコード内で生成する。
+/// アスペクト比維持／境界サイズ／デコード不能は null」。テスト画像はコード内で生成する
 /// </summary>
 public class WpfImageShrinkerTests
 {

@@ -6,7 +6,7 @@ using QuickER.Tests.TestSupport.Guards;
 namespace QuickER.Tests.Samples;
 
 /// <summary>
-/// <c>samples/</c> 配下のファイルが英語で統一されていること＝日本語（CJK 文字）が紛れ込んでいないことを守るガードの、走査の規則の自己検査。
+/// <c>samples/</c> 配下のファイルが英語で統一されていること＝日本語（CJK 文字）が紛れ込んでいないことを守るガードの、走査の規則の自己検査
 /// </summary>
 /// <remarks>
 /// <para>

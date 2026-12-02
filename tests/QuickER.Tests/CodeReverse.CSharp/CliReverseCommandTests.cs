@@ -10,7 +10,7 @@ using QuickER.Provider.SqlServer;
 namespace QuickER.Tests.CodeReverse.CSharp;
 
 /// <summary>
-/// CLI の <c>reverse</c> コマンドが、C# ソースからスキーマのみの ER 図 JSON（layout キーなし）を書き出すことを検証する。
+/// CLI の <c>reverse</c> コマンドが、C# ソースからスキーマのみの ER 図 JSON（layout キーなし）を書き出すことを検証する
 /// </summary>
 public class CliReverseCommandTests
 {
@@ -255,7 +255,7 @@ public class CliReverseCommandTests
 
     /// <summary>
     /// <c>--out</c> の親ディレクトリが無ければ作る（generate 系と対称）。
-    /// 作らないと <c>AtomicFile</c> の一時ファイル名を含む素の DirectoryNotFoundException が出る。
+    /// 作らないと <c>AtomicFile</c> の一時ファイル名を含む素の DirectoryNotFoundException が出る
     /// </summary>
     [Fact(DisplayName = "reverse は --out の親ディレクトリを作る")]
     public async Task Reverse_CreatesMissingOutputDirectory()
@@ -387,7 +387,7 @@ public class CliReverseCommandTests
     }
 
     /// <summary>
-    /// 出力先が将来版の図なら、--force なしでは何も書かず終了コード 2 で止まる（generate の「上書きを断った」と同じ値）。
+    /// 出力先が将来版の図なら、--force なしでは何も書かず終了コード 2 で止まる（generate の「上書きを断った」と同じ値）
     /// </summary>
     [Theory(DisplayName = "reverse は将来版の図を --force なしで上書きしない")]
     [InlineData("{\"Version\":2,\"Schema\":{\"Entities\":[]}}")]

@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// グラフ保存の J3（削除する行の一意な値を別の行の更新が取る）を、<b>EF Core 版 Repository を実 SQL Server</b>
-/// （Testcontainers・Docker 依存）で流す。
+/// （Testcontainers・Docker 依存）で流す
 /// </summary>
 /// <remarks>
 /// <para>

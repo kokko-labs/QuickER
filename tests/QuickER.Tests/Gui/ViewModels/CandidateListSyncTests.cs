@@ -6,7 +6,7 @@ using QuickER.ViewModels;
 namespace QuickER.Tests.Gui.ViewModels;
 
 /// <summary>
-/// 選択候補コレクションの差分同期（<see cref="CandidateListSync"/>）を検証するテストクラス。
+/// 選択候補コレクションの差分同期（<see cref="CandidateListSync"/>）を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 並べ替えを削除と挿入だけで追うと、残る項目の前へ同じ項目が挿入されて候補が重複する。

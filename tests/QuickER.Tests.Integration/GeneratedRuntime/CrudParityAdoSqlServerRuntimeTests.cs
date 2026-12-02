@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// パリティスイートを<b>QuickER の SQL Server 実装</b>ランタイム（<see cref="SqlServerRepository{TEntity, TKey}"/> /
 /// <see cref="SqlExecutor"/>）で実行する派生。リポジトリ・エグゼキュータは <see cref="ISqlConnectionFactory"/>
-/// を渡して直接 new する。
+/// を渡して直接 new する
 /// </summary>
 [Trait("RequiresDocker", "true")]
 [RuntimeCell(RuntimeFeatures.CrudParity, RuntimeTarget.AdoSqlServer)]
@@ -111,7 +111,7 @@ public sealed class CrudParityAdoSqlServerRuntimeTests(SqlServerContainerFixture
     /// 追加（QuickER の SQL Server のみ）: 翻訳器が「値の位置に列参照」を置いた式へ生成する条件文字列
     /// （SQL Server 分岐の <c>+</c> 連結による列同士の LIKE 系・等値）が、実 SQL Server に対して意図どおりの
     /// 意味論（部分一致・ワイルドカードのリテラル扱い・引数列 NULL は不一致・Equals/IgnoreCase）で判定される
-    /// ことを検証する。SQLite 側の <c>ColumnArgumentConditions_HaveCorrectSemanticsOnRealData</c> と対をなす。
+    /// ことを検証する。SQLite 側の <c>ColumnArgumentConditions_HaveCorrectSemanticsOnRealData</c> と対をなす
     /// </summary>
     [Fact(
         DisplayName = "[Parity] 追加: 翻訳器が生成する列同士の LIKE 系・等値条件が実 SQL Server で正しい意味論を返す"
@@ -211,7 +211,7 @@ public sealed class CrudParityAdoSqlServerRuntimeTests(SqlServerContainerFixture
 
     /// <summary>
     /// 追加（QuickER の SQL Server のみ）: <c>BulkInsertAsync</c>（SqlBulkCopy 経路）が外部キー制約を検査し、
-    /// 親の無い子行を黙って書き込まないことを検証する。
+    /// 親の無い子行を黙って書き込まないことを検証する
     /// </summary>
     /// <remarks>
     /// SqlBulkCopy は既定で FK / CHECK 制約を検査しない。行単位の INSERT（<c>InsertAsync</c>）は当然に弾かれるため、
@@ -240,7 +240,7 @@ public sealed class CrudParityAdoSqlServerRuntimeTests(SqlServerContainerFixture
 
     /// <summary>
     /// 追加（QuickER の SQL Server のみ）: 生 SQL のコレクション IN 展開が、同名で始まる <c>@@</c> システム変数を
-    /// 巻き込まないことを検証する（<c>@@ROWCOUNT</c> が <c>@ROWCOUNT</c> の展開で壊されない）。
+    /// 巻き込まないことを検証する（<c>@@ROWCOUNT</c> が <c>@ROWCOUNT</c> の展開で壊されない）
     /// </summary>
     /// <remarks>
     /// 置換の正規表現は右境界しか見ていなかったため、パラメータ名が <c>ROWCOUNT</c> のとき <c>@@ROWCOUNT</c> の

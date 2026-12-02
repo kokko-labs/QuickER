@@ -3,7 +3,7 @@ using System;
 namespace QuickER.Tests.Integration;
 
 /// <summary>
-/// コンテナフィクスチャの Docker 要求ポリシー（環境変数 <c>QUICKER_REQUIRE_DOCKER</c>）。
+/// コンテナフィクスチャの Docker 要求ポリシー（環境変数 <c>QUICKER_REQUIRE_DOCKER</c>）
 /// </summary>
 /// <remarks>
 /// <para>

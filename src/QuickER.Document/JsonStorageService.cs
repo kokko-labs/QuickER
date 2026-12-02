@@ -157,7 +157,7 @@ public static class JsonStorageService
     /// 実際に書き出した JSON 文字列。保存直後の内容ハッシュを<b>ディスクの読み直しではなく
     /// 書いた内容そのもの</b>から求めるために返す（GUI の外部変更検知が使う。読み直す方式では、
     /// 書き込み完了からハッシュ採取までの隙間に外部プロセスが書いた内容を「自分が保存した内容」として
-    /// 記録してしまう）。戻り値は無視してよい。
+    /// 記録してしまう）。戻り値は無視してよい
     /// </returns>
     public static string SaveAtomic(string path, DiagramDocument document)
     {
@@ -238,7 +238,7 @@ public static class JsonStorageService
     /// 失敗の原因となった例外。<see cref="DocumentLoadError.ReadFailed"/>・
     /// <see cref="DocumentLoadError.InvalidJson"/>・<see cref="DocumentLoadError.DuplicateId"/>・
     /// <see cref="DocumentLoadError.MissingRequiredText"/>・<see cref="DocumentLoadError.BrokenReference"/> のときだけ非 null で、
-    /// 形式検証で弾いた場合と成功時は null。
+    /// 形式検証で弾いた場合と成功時は null
     /// </param>
     /// <returns>読み込めた場合は <c>true</c></returns>
     public static bool TryLoad(

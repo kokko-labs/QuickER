@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 同じグラフ保存の中の代替キーの手放しと取り（SQL Server の系統）：2 行の入れ替えと、更新する行が手放す code を挿入する行が
 /// 取る形と、手放す code を参照する部品を別の kit へ付け替える形を、渡す順ごとに、他者が消した部品の後ろでどの実装先でも断られる
-/// 取りの順を 1 つ、QuickER 版と EF Core とリモート（EF Core のサーバー）で比べる。
+/// 取りの順を 1 つ、QuickER 版と EF Core とリモート（EF Core のサーバー）で比べる
 /// </summary>
 public sealed partial class BackendParitySqlServerRuntimeTests
 {

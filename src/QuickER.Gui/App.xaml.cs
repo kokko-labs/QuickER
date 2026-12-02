@@ -28,7 +28,7 @@ namespace QuickER
     {
         /// <summary>
         /// クラッシュログを書けなかった場合に、ダイアログのログパス欄へ差し込む代替表記。
-        /// 診断向けの機械可読な短句のため UI 言語に追従させない（英語固定）。
+        /// 診断向けの機械可読な短句のため UI 言語に追従させない（英語固定）
         /// </summary>
         private const string CrashLogUnavailable = "(not available)";
 
@@ -192,7 +192,7 @@ namespace QuickER
 
         /// <summary>
         /// UI スレッドの未捕捉例外を受け、緊急保存 → クラッシュログ → 機能モジュールの後始末 → 報告ダイアログの順に
-        /// 処理してから終了する。
+        /// 処理してから終了する
         /// </summary>
         /// <remarks>
         /// <para>
@@ -228,7 +228,7 @@ namespace QuickER
         }
 
         /// <summary>
-        /// 取りこぼした Task 例外を記録する（アプリは継続させる）。
+        /// 取りこぼした Task 例外を記録する（アプリは継続させる）
         /// </summary>
         /// <remarks>
         /// UI の破綻を伴わないことが多く、終了させるとかえって作業を失わせるため証跡だけ残し、
@@ -287,7 +287,7 @@ namespace QuickER
 
         /// <summary>
         /// 保存された言語設定（未設定なら OS 言語から導出）を実効カルチャとして UI へ適用する。
-        /// 以降に生成されるスレッド既定と現在スレッドの <see cref="Thread.CurrentUICulture"/> を上書きする。
+        /// 以降に生成されるスレッド既定と現在スレッドの <see cref="Thread.CurrentUICulture"/> を上書きする
         /// </summary>
         internal static void ApplyUiCulture()
         {

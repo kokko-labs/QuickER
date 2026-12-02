@@ -88,38 +88,38 @@ public enum SchemaDiffKind
 }
 
 /// <summary>
-/// 同期対象になりうる 1 件の差分。
+/// 同期対象になりうる 1 件の差分
 /// </summary>
 public sealed class SchemaDiffItem : INotifyPropertyChanged
 {
-    /// <summary>差分種別。</summary>
+    /// <summary>差分種別</summary>
     public SchemaDiffKind Kind { get; init; }
 
-    /// <summary>UI 用の説明文 (例: "テーブル Customer を作成")。</summary>
+    /// <summary>UI 用の説明文 (例: "テーブル Customer を作成")</summary>
     public string Description { get; init; } = string.Empty;
 
-    /// <summary>対象テーブル名 (スキーマ.テーブル形式または単純名)。</summary>
+    /// <summary>対象テーブル名 (スキーマ.テーブル形式または単純名)</summary>
     public string TableName { get; init; } = string.Empty;
 
-    /// <summary>対象カラム名 (該当する場合)。</summary>
+    /// <summary>対象カラム名 (該当する場合)</summary>
     public string? ColumnName { get; init; }
 
-    /// <summary>差分に対応するエンティティ (新規/変更時)。</summary>
+    /// <summary>差分に対応するエンティティ (新規/変更時)</summary>
     public Entity? Entity { get; init; }
 
-    /// <summary>差分に対応するカラム (新規/変更時)。</summary>
+    /// <summary>差分に対応するカラム (新規/変更時)</summary>
     public Column? Column { get; init; }
 
-    /// <summary>変更前の列定義 (AlterColumn のみ)。</summary>
+    /// <summary>変更前の列定義 (AlterColumn のみ)</summary>
     public Column? OldColumn { get; init; }
 
-    /// <summary>差分に対応するリレーション (FK 操作時)。</summary>
+    /// <summary>差分に対応するリレーション (FK 操作時)</summary>
     public Relationship? Relationship { get; init; }
 
-    /// <summary>FK 操作で参照される親(PK) エンティティ。</summary>
+    /// <summary>FK 操作で参照される親(PK) エンティティ</summary>
     public Entity? ParentEntity { get; init; }
 
-    /// <summary>FK 操作で参照される子(FK 保有) エンティティ。</summary>
+    /// <summary>FK 操作で参照される子(FK 保有) エンティティ</summary>
     public Entity? ChildEntity { get; init; }
 
     /// <summary>FK 制約の名前</summary>
@@ -132,7 +132,7 @@ public sealed class SchemaDiffItem : INotifyPropertyChanged
     public string? ForeignKeyName { get; init; }
 
     /// <summary>
-    /// FK の構成列ペア（親列名・子列名。宣言順。Add/DropForeignKey のみ）。
+    /// FK の構成列ペア（親列名・子列名。宣言順。Add/DropForeignKey のみ）
     /// </summary>
     /// <remarks>
     /// 複合外部キーもそのまま運ぶため、レンダラーはこの一覧をカンマ区切りで並べて
@@ -141,7 +141,7 @@ public sealed class SchemaDiffItem : INotifyPropertyChanged
     /// </remarks>
     public IReadOnlyList<ForeignKeyColumnNamePair> ForeignKeyColumnPairs { get; init; } = [];
 
-    /// <summary>作り直す前の外部キー（DB の定義の DropForeignKey 項目。AlterForeignKey のみ）。</summary>
+    /// <summary>作り直す前の外部キー（DB の定義の DropForeignKey 項目。AlterForeignKey のみ）</summary>
     /// <remarks>
     /// <see cref="SchemaDiffKind.AlterForeignKey"/> では、この項目自身の外部キーのフィールド（<see cref="Relationship"/>・
     /// <see cref="ParentEntity"/>・<see cref="ChildEntity"/>・<see cref="ForeignKeyColumnPairs"/>）が新しい定義を、
@@ -149,7 +149,7 @@ public sealed class SchemaDiffItem : INotifyPropertyChanged
     /// </remarks>
     public SchemaDiffItem? ReplacedForeignKey { get; init; }
 
-    /// <summary>作り直す前の一意制約（DB の定義の DropUniqueConstraint 項目。AlterUniqueConstraint のみ）。</summary>
+    /// <summary>作り直す前の一意制約（DB の定義の DropUniqueConstraint 項目。AlterUniqueConstraint のみ）</summary>
     /// <remarks>
     /// <see cref="SchemaDiffKind.AlterUniqueConstraint"/> では、この項目自身の <see cref="UniqueConstraintName"/>・
     /// <see cref="UniqueConstraintColumns"/> が新しい定義を、ここが外す側の定義（DB の実名と構成列）を運ぶ。
@@ -157,7 +157,7 @@ public sealed class SchemaDiffItem : INotifyPropertyChanged
     public SchemaDiffItem? ReplacedUniqueConstraint { get; init; }
 
     /// <summary>
-    /// 対象の一意制約名 (Add/Drop/AlterUniqueConstraint のみ)。
+    /// 対象の一意制約名 (Add/Drop/AlterUniqueConstraint のみ)
     /// </summary>
     /// <remarks>
     /// <see cref="SchemaDiffKind.DropUniqueConstraint"/> では live 側（DB）の実名が入る。
@@ -177,28 +177,28 @@ public sealed class SchemaDiffItem : INotifyPropertyChanged
     /// </remarks>
     public IReadOnlyDictionary<UniqueConstraint, string>? UniqueConstraintNames { get; init; }
 
-    /// <summary>対象の一意制約の構成列名（宣言順。Add/Drop/AlterUniqueConstraint のみ）。</summary>
+    /// <summary>対象の一意制約の構成列名（宣言順。Add/Drop/AlterUniqueConstraint のみ）</summary>
     /// <remarks>
     /// 差分の同一性判定は列集合（大文字小文字・順序を無視）で行うが、DDL へは宣言順のまま出力するため
     /// 順序を保持した一覧で運ぶ。
     /// </remarks>
     public IReadOnlyList<string> UniqueConstraintColumns { get; init; } = [];
 
-    /// <summary>変更後の説明文 (SetTable/ColumnDescription)。空文字なら削除を意味する。</summary>
+    /// <summary>変更後の説明文 (SetTable/ColumnDescription)。空文字なら削除を意味する</summary>
     public string? NewDescription { get; init; }
 
-    /// <summary>変更前の説明文 (SetTable/ColumnDescription)。null = まだ DB に説明が無い。</summary>
+    /// <summary>変更前の説明文 (SetTable/ColumnDescription)。null = まだ DB に説明が無い</summary>
     public string? OldDescription { get; init; }
 
     private bool _isSelected = true;
 
     /// <summary>
     /// UI 上で選択変更できるか。
-    /// 情報表示専用の項目は false にします。
+    /// 情報表示専用の項目は false にします
     /// </summary>
     public bool IsSelectable { get; init; } = true;
 
-    /// <summary>UI で実行対象として選択中か。</summary>
+    /// <summary>UI で実行対象として選択中か</summary>
     public bool IsSelected
     {
         get => _isSelected;
@@ -212,7 +212,7 @@ public sealed class SchemaDiffItem : INotifyPropertyChanged
         }
     }
 
-    /// <summary>破壊的操作 (DROP/ALTER) の場合 true。</summary>
+    /// <summary>破壊的操作 (DROP/ALTER) の場合 true</summary>
     /// <remarks>
     /// 主キー変更（<see cref="SchemaDiffKind.AlterPrimaryKey"/>）も破壊的に数える。
     /// 主キーの解除・付け替えは重複データや NULL の存在で失敗しうるうえ、被参照 FK の張り直しを伴うため。
@@ -256,13 +256,13 @@ public sealed class SchemaDiffItem : INotifyPropertyChanged
 }
 
 /// <summary>
-/// 計算済みのスキーマ差分一式。
+/// 計算済みのスキーマ差分一式
 /// </summary>
 public sealed class SchemaDiff
 {
-    /// <summary>すべての差分。</summary>
+    /// <summary>すべての差分</summary>
     public List<SchemaDiffItem> Items { get; } = new();
 
-    /// <summary>差分が 1 件もないか。</summary>
+    /// <summary>差分が 1 件もないか</summary>
     public bool IsEmpty => Items.Count == 0;
 }

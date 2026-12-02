@@ -12,7 +12,7 @@ namespace QuickER.AI.UI;
 /// チャット／モック会話へ同梱する「送信待ち添付」を束ねる共通 VM 部品。
 /// 追加（ファイルパス群・クリップボード画像）・削除・クリア・上限／種別の検証と通知・
 /// <see cref="AttachmentSupport"/>（[Flags]）による種別ごとの可否ゲーティング（非対応種別は
-/// 追加時に明確なエラーで拒否・切替時は非対応分を除去）を担う。
+/// 追加時に明確なエラーで拒否・切替時は非対応分を除去）を担う
 /// </summary>
 /// <remarks>
 /// AiChatDialog / MockGenerationDialog の両方が保持し、UI（チップ列＋クリップボタン）を共通化する。
@@ -168,7 +168,7 @@ public partial class AttachmentListViewModel : ObservableObject
 
     /// <summary>
     /// ファイル選択ダイアログのフィルタ。全形式を既定（すべてのファイル）とし、
-    /// 補助フィルタ（画像・PDF）を添える。種別ごとの可否は取り込み時にゲーティングする。
+    /// 補助フィルタ（画像・PDF）を添える。種別ごとの可否は取り込み時にゲーティングする
     /// </summary>
     public string FileDialogFilter =>
         $"{Strings.Attachment_FilterAllFiles}|*.*"
@@ -317,7 +317,7 @@ public partial class AttachmentListViewModel : ObservableObject
 
     /// <summary>
     /// 送信待ちから、現在の接続でサポート外になった種別の添付を除去する
-    /// （対応範囲が縮小するバックエンド切替時に呼ぶ）。除去したら理由を通知する。
+    /// （対応範囲が縮小するバックエンド切替時に呼ぶ）。除去したら理由を通知する
     /// </summary>
     private void RemoveUnsupported()
     {

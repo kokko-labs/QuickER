@@ -6,7 +6,7 @@ namespace QuickER.Tests.Gui.Services;
 
 /// <summary>
 /// 説明テキストの折返し（<see cref="DiagramMetricsService.WrapDescription(string?, double)"/>）が、
-/// 長い説明でも計測回数を抑えることを検証するテストクラス。
+/// 長い説明でも計測回数を抑えることを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

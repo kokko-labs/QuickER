@@ -10,7 +10,7 @@ namespace QuickER.Tests.Gui;
 
 /// <summary>
 /// <see cref="FeatureModuleCatalog"/>（ホスト同梱モジュールの静的カタログ）と、
-/// カタログ全体を通した「登録 → 構築 → ツールバー寄与 → 終了時後始末」のライフサイクルを検証するテストクラス。
+/// カタログ全体を通した「登録 → 構築 → ツールバー寄与 → 終了時後始末」のライフサイクルを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// App.xaml.cs の合成ルートが行う流れ（ConfigureServices → BuildServiceProvider →

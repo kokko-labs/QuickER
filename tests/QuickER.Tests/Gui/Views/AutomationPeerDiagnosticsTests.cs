@@ -19,7 +19,7 @@ namespace QuickER.Tests.Gui.Views;
 /// 常駐 UIA クライアント（スクリーンリーダー・PowerToys 等）は最初のポップアップ表示を契機に
 /// ツリーを走査し、その応答はアプリの UI スレッドで処理されるため、要素数が多いと数秒固まる
 /// （実測: カード内部露出時 50×40 図で約 12,000 要素・クロスプロセス走査 6 秒）。
-/// <see cref="QuickER.Views.EntityCardBorder"/> がカード内部を単一ピアへ畳むことで抑えている。
+/// <see cref="QuickER.Views.EntityCardBorder"/> がカード内部を単一ピアへ畳むことで抑えている
 /// </summary>
 public class AutomationPeerDiagnosticsTests
 {

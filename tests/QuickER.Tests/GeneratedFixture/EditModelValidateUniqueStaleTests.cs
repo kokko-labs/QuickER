@@ -10,7 +10,7 @@ using Xunit;
 namespace QuickER.Tests.GeneratedQueryFixture;
 
 /// <summary>
-/// DB 照合糖衣（<c>ValidateUniqueAsync</c>）の照会が出ている間に値が変わったとき、照会の結果を今の値へ付けないことを検証する。
+/// DB 照合糖衣（<c>ValidateUniqueAsync</c>）の照会が出ている間に値が変わったとき、照会の結果を今の値へ付けないことを検証する
 /// </summary>
 /// <remarks>
 /// <para>

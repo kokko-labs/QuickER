@@ -9,7 +9,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 名前付きクエリのうち<b>自由 SQL 由来の戻り形</b>を実 SQLite（一時ファイル DB・Docker 不要＝CI 常時実行）で
-/// 意味検証する共通基底。DSL・manual 部は <see cref="NamedQueryRuntimeTestsBase"/> から継承する。
+/// 意味検証する共通基底。DSL・manual 部は <see cref="NamedQueryRuntimeTestsBase"/> から継承する
 /// </summary>
 /// <remarks>
 /// <para>

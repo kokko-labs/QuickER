@@ -8,7 +8,7 @@ using CodeGenStrings = QuickER.CodeGen.CSharp.Resources.Strings;
 namespace QuickER.Tests.CodeReverse.CSharp;
 
 /// <summary>
-/// 型往復の非可逆（<c>datetime</c> → <c>datetime2</c> 等）を、生成側の verbatim 出力で閉じることを検証する。
+/// 型往復の非可逆（<c>datetime</c> → <c>datetime2</c> 等）を、生成側の verbatim 出力で閉じることを検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -99,7 +99,7 @@ public class CSharpReverseVerbatimTypeTests
     /// <summary>
     /// 大小・前後空白だけの違いは「綴りが変わった」と見なさない（同期の型比較＝Trim ＋ 大小無視と同じ規則）。
     /// SQLite 方言は <c>TryFormat</c> が大文字で返すため、ここを厳密一致にすると SQLite 図の全列へ
-    /// verbatim 引数が出て既存生成物が総入れ替えになる。
+    /// verbatim 引数が出て既存生成物が総入れ替えになる
     /// </summary>
     [Fact(DisplayName = "大小差だけの型表記には verbatim 引数を出さない")]
     public void Generate_CaseOnlyDifference_EmitsNoVerbatimArgument()
@@ -132,7 +132,7 @@ public class CSharpReverseVerbatimTypeTests
 
     /// <summary>
     /// 行バージョン列は従来どおりトークンを刻まない（＝<c>[DbColumnMeta]</c> ごと出ない）。
-    /// verbatim の追加でこの規則を崩すと、リバースが版ガードをただのバイナリ列として復元してしまう。
+    /// verbatim の追加でこの規則を崩すと、リバースが版ガードをただのバイナリ列として復元してしまう
     /// </summary>
     [Fact(DisplayName = "行バージョン列には型メタ属性を出さない（verbatim も出さない）")]
     public void Generate_RowVersionColumn_EmitsNoDbColumnMeta()

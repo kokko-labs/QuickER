@@ -14,7 +14,7 @@ namespace QuickER.Tests.Cli;
 /// <summary>
 /// 図の対象 DBMS と違うプロバイダを明示したとき、型を変換せずに生成することを警告する（生成は続ける）ことを、
 /// CLI の generate と MCP の generate_csharp / generate_ddl の両方で検証する。あわせて、図の読込失敗の文言を
-/// MCP の 2 種類のツールが共有していることを検証する。
+/// MCP の 2 種類のツールが共有していることを検証する
 /// </summary>
 public class ProviderMismatchWarningTests : IDisposable
 {

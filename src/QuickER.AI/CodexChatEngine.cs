@@ -23,7 +23,7 @@ public readonly record struct CodexAuthState(
 /// <summary>
 /// Codex App Server を <see cref="IErChatEngine"/> として扱うエンジン。
 /// JSON-RPC クライアントの通知（delta / tool call / turn 完了）を共通イベントへ変換し、
-/// Codex 固有の接続・認証（ChatGPT / API キー）も公開する。
+/// Codex 固有の接続・認証（ChatGPT / API キー）も公開する
 /// </summary>
 public sealed class CodexChatEngine : IErChatEngine
 {
@@ -87,7 +87,7 @@ public sealed class CodexChatEngine : IErChatEngine
 
     /// <summary>
     /// 下段に表示する状態依存の案内文（未検出＝インストール案内・接続失敗＝その理由。正常時は空）。
-    /// Claude Code 側の <see cref="ClaudeCodeChatEngine.Guidance"/> と同じ役割。
+    /// Claude Code 側の <see cref="ClaudeCodeChatEngine.Guidance"/> と同じ役割
     /// </summary>
     public string Guidance { get; private set; } = string.Empty;
 
@@ -230,7 +230,7 @@ public sealed class CodexChatEngine : IErChatEngine
 
     /// <summary>
     /// codex CLI の存在を確認し、未検出なら未検出状態（赤・インストール案内）へ落として false を返す。
-    /// 検出できていれば、直前の未検出表示を解除して true を返す。
+    /// 検出できていれば、直前の未検出表示を解除して true を返す
     /// </summary>
     private bool EnsureCliAvailable()
     {

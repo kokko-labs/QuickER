@@ -11,7 +11,7 @@ using Testcontainers.Oracle;
 namespace QuickER.Tests.Integration;
 
 /// <summary>
-/// Oracle の Testcontainers コンテナをコレクション内で 1 回だけ起動し共有するフィクスチャ。
+/// Oracle の Testcontainers コンテナをコレクション内で 1 回だけ起動し共有するフィクスチャ
 /// </summary>
 /// <remarks>
 /// <para>
@@ -64,7 +64,7 @@ public sealed class OracleContainerFixture : IAsyncLifetime
     public string ConnectionString { get; private set; } = string.Empty;
 
     /// <summary>
-    /// SYSTEM（管理ユーザー）としての接続文字列。スキーマを 1 つ増やす必要があるテストだけが使う。
+    /// SYSTEM（管理ユーザー）としての接続文字列。スキーマを 1 つ増やす必要があるテストだけが使う
     /// </summary>
     /// <remarks>
     /// これで作った別スキーマのオブジェクトは <see cref="ResetSchemaAsync"/> の対象外（自スキーマしか消さない）
@@ -260,7 +260,7 @@ public sealed class OracleContainerFixture : IAsyncLifetime
     }
 
     /// <summary>
-    /// 任意の SQL スクリプトをコンテナ上で実行するヘルパー（DDL のセットアップ・生成 DDL の実行用）。
+    /// 任意の SQL スクリプトをコンテナ上で実行するヘルパー（DDL のセットアップ・生成 DDL の実行用）
     /// </summary>
     /// <remarks>
     /// ODP.NET は複数文を 1 コマンドで実行できないため、<see cref="SplitStatements"/> で文単位に分割し、

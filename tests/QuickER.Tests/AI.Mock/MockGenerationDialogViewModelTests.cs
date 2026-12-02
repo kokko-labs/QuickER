@@ -14,7 +14,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
-/// <see cref="MockGenerationDialogViewModel"/> を実際の WPF のコントロールへ束縛して確かめるテストクラス。
+/// <see cref="MockGenerationDialogViewModel"/> を実際の WPF のコントロールへ束縛して確かめるテストクラス
 /// </summary>
 /// <remarks>
 /// VM の操作の列（可否・会話・画面・出力・生成・接続・破棄）は <c>MockDialogTests</c> の表が持つ。
@@ -93,7 +93,7 @@ public class MockGenerationDialogViewModelTests
 
     /// <summary>
     /// ターン実行中にモックフォルダの変更を拒んだとき、束縛している入力欄に打ち込んだ文字が残らない
-    /// （元の値へ戻る）ことを、実際の WPF の束縛で検証する。
+    /// （元の値へ戻る）ことを、実際の WPF の束縛で検証する
     /// </summary>
     /// <remarks>
     /// 画面では入力欄自体を無効化しているのでこの経路には来ないが、拒否が値を変えないまま
@@ -151,7 +151,7 @@ public class MockGenerationDialogViewModelTests
     }
 
     /// <summary>
-    /// 実 ListBox を画面一覧へ束縛した状態で、表示していない画面が削除されても、選択とプレビューが動かないことを検証する。
+    /// 実 ListBox を画面一覧へ束縛した状態で、表示していない画面が削除されても、選択とプレビューが動かないことを検証する
     /// </summary>
     /// <remarks>
     /// ListBox は画面一覧の Clear で選択を null へ押し戻す。再構築が選び直さないと、

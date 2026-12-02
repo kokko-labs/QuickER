@@ -6,7 +6,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.AI;
 
 /// <summary>
-/// <see cref="CopilotRuntimeClient"/> のセッション設定（使わせるツールの範囲と、宣言ツールの許可）を検証するテストクラス。
+/// <see cref="CopilotRuntimeClient"/> のセッション設定（使わせるツールの範囲と、宣言ツールの許可）を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 組込みツールを許可するセッション（<see cref="CopilotSessionOptions.AllowWorkspaceTools"/>）と宣言ツールは併用できる
@@ -70,7 +70,7 @@ public class CopilotRuntimeClientSessionTests
 
     /// <summary>
     /// 組込みツール許可セッションでも、宣言したツールの呼び出しは承認することを検証する
-    /// （作業フォルダの判定だけだとカスタムツールの要求は拒否され、宣言したツールそのものが使えない）。
+    /// （作業フォルダの判定だけだとカスタムツールの要求は拒否され、宣言したツールそのものが使えない）
     /// </summary>
     [Fact(DisplayName = "組込みツール許可セッションでも宣言したツールの呼び出しは承認する")]
     public void IsApprovedInWorkspaceSession_ApprovesDeclaredTool()
@@ -92,7 +92,7 @@ public class CopilotRuntimeClientSessionTests
 
     /// <summary>
     /// モデル欄の文字列とセッションの設定（モデル・Copilot Fusion の強度）の対応の表。
-    /// 列は Id・モデル欄の文字列・セッションのモデル（null＝CLI 既定）・強度（null＝CAPI の設定に触れない）。
+    /// 列は Id・モデル欄の文字列・セッションのモデル（null＝CLI 既定）・強度（null＝CAPI の設定に触れない）
     /// </summary>
     public static TheoryData<string, string, string?, string?> ModelRows =>
         new()

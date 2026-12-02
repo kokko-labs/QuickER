@@ -9,7 +9,7 @@ namespace QuickER.Tests.TestSupport;
 
 /// <summary>
 /// <see cref="GuiFailureDiagnostics"/>（GUI テストが失敗した瞬間の状態の記録）が、元の失敗を変えずに
-/// 状態を残すことを検証するテストクラス。
+/// 状態を残すことを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// ウィンドウを表示してキーを流し、Activated / Deactivated とキーボードフォーカスの記録を見るので、

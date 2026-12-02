@@ -11,7 +11,7 @@ namespace QuickER.Tests.Gui.ViewModels;
 /// <summary>
 /// 起動時更新チェックのトグル（<see cref="UpdateSettingsViewModel"/>）の
 /// 初期値読み出しと永続化を検証するテストクラス。
-/// 永続化先は一時フォルダへ隔離し、実 %LOCALAPPDATA% へは触れない。
+/// 永続化先は一時フォルダへ隔離し、実 %LOCALAPPDATA% へは触れない
 /// </summary>
 public class UpdateSettingsViewModelTests : IDisposable
 {
@@ -52,7 +52,7 @@ public class UpdateSettingsViewModelTests : IDisposable
 
     /// <summary>
     /// トグルの切り替えが即座に設定へ保存され、かつ他セクション（言語）を消さないことを検証する
-    /// （read-modify-write の前提）。
+    /// （read-modify-write の前提）
     /// </summary>
     [Fact(DisplayName = "切り替えは保存され、他の設定を消さない")]
     public void Toggle_PersistsAndPreservesOtherSections()

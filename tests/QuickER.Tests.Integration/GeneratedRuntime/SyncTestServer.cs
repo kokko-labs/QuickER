@@ -9,7 +9,7 @@ using QuickER.Tests.GeneratedSyncFixture;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 同期テストの「サーバー役」を SQLite の 2 つ目のデータベースで務めるための土台（版の採番列）。
+/// 同期テストの「サーバー役」を SQLite の 2 つ目のデータベースで務めるための土台（版の採番列）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -48,7 +48,7 @@ internal sealed class SyncTestVersionSequence
 }
 
 /// <summary>
-/// サーバー役リポジトリの薄いラッパー。書き込みのたびに版を採番し、更新・削除に版ガードを掛ける。
+/// サーバー役リポジトリの薄いラッパー。書き込みのたびに版を採番し、更新・削除に版ガードを掛ける
 /// </summary>
 /// <typeparam name="TEntity">エンティティ型</typeparam>
 /// <typeparam name="TKey">主キー型</typeparam>
@@ -224,7 +224,7 @@ internal sealed class SyncTestServerRepository<TEntity, TKey>(
 
 /// <summary>
 /// サーバー役（2 つ目の SQLite DB）に対する差分ソース。生成される直結実装の SQL Server 版と同じ意味論を、
-/// SQLite の語彙で表現する。
+/// SQLite の語彙で表現する
 /// </summary>
 /// <remarks>
 /// 変更の上限（<c>MIN_ACTIVE_ROWVERSION()</c> 相当）は、テストが単一スレッドで走り未コミットの書き込みが
@@ -278,7 +278,7 @@ internal sealed class SyncTestServerSource<TEntity, TKey>(
 
 /// <summary>
 /// サーバー役（2 つ目の SQLite DB）に対する<b>版なしテーブル</b>の差分ソース。生成される直結実装の
-/// SQL Server 版（キー順ページング）と同じ意味論を SQLite の語彙で表現する。
+/// SQL Server 版（キー順ページング）と同じ意味論を SQLite の語彙で表現する
 /// </summary>
 /// <remarks>
 /// 版なしテーブルに版の change stream は無いため、<c>GetChangesAsync</c> は生成側と同じく
@@ -346,7 +346,7 @@ internal sealed class SyncTestVersionlessServerSource<TEntity, TKey>(
 }
 
 /// <summary>
-/// サーバー役をリモートエンドポイントの背後へ置くための、リモート面だけの薄いアダプタ。
+/// サーバー役をリモートエンドポイントの背後へ置くための、リモート面だけの薄いアダプタ
 /// </summary>
 /// <remarks>
 /// 生成されたエンドポイント（<c>MapCrud</c>）が解決するのは <c>I{Entity}RemoteRepository</c> であって
@@ -421,7 +421,7 @@ internal abstract class SyncTestRemoteServerRepository<TEntity, TKey>(
 }
 
 /// <summary>
-/// サーバー役（SQLite）の差分ソースを組み立てる唯一の場所（SQL 文とその組み合わせ方の正本）。
+/// サーバー役（SQLite）の差分ソースを組み立てる唯一の場所（SQL 文とその組み合わせ方の正本）
 /// </summary>
 /// <remarks>
 /// SyncFixture のサーバー役（<see cref="SyncFixtureTestServer"/>）を使うテストはどれもこの組み立てを通す。SQL を使う側へ
@@ -530,7 +530,7 @@ internal static class SyncTestServerSources
 
 /// <summary>
 /// サーバー役の除外列（無制限バイナリ列）アクセサ。読みは素通し、書きは「blob の書き込みも行の版を進める」
-/// という実 SQL Server の意味論を代役する。
+/// という実 SQL Server の意味論を代役する
 /// </summary>
 /// <remarks>
 /// <para>

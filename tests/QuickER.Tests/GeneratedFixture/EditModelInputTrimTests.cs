@@ -9,7 +9,7 @@ using static QuickER.Tests.TestSupport.WpfApplicationTestSupport;
 namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
-/// 生成 EditModel の「バインディング入力文字列の前後空白トリム」挙動を検証する。
+/// 生成 EditModel の「バインディング入力文字列の前後空白トリム」挙動を検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -147,7 +147,7 @@ public sealed class EditModelInputTrimTests
 
 /// <summary>
 /// <see cref="CustomerProfileEditModel"/> の入力正規化を列単位で調整する partial 実装（テスト用）。
-/// BindingBio のみトリムを無効化する。
+/// BindingBio のみトリムを無効化する
 /// </summary>
 public partial class CustomerProfileEditModel
 {

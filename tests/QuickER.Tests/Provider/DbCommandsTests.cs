@@ -7,7 +7,7 @@ using QuickER.Provider;
 namespace QuickER.Tests.Provider;
 
 /// <summary>
-/// コマンド生成の共通ヘルパー <see cref="DbCommands"/> の検証。
+/// コマンド生成の共通ヘルパー <see cref="DbCommands"/> の検証
 /// </summary>
 /// <remarks>
 /// スキーマ取込・同期のコマンドは全方言がこのヘルパー経由で作られるため、ここが「タイムアウトを必ず設定する」

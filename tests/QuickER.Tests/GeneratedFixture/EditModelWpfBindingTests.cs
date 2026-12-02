@@ -8,7 +8,7 @@ using Xunit;
 namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
-/// 生成 EditModel の Binding プロパティを、実 WPF のバインディングエンジン越しに検証する（STA）。
+/// 生成 EditModel の Binding プロパティを、実 WPF のバインディングエンジン越しに検証する（STA）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -22,7 +22,7 @@ namespace QuickER.Tests.GeneratedFixture;
 /// </remarks>
 public sealed class EditModelWpfBindingTests
 {
-    /// <summary>TextBox を指定プロパティへ双方向（PropertyChanged 即時）でバインドする。</summary>
+    /// <summary>TextBox を指定プロパティへ双方向（PropertyChanged 即時）でバインドする</summary>
     private static TextBox BindTextBox(object model, string path)
     {
         var box = new TextBox { DataContext = model };

@@ -18,7 +18,7 @@ public static class MySqlConnectionStringFactory
     /// <param name="settings">共通接続設定</param>
     /// <param name="allowUserVariables">
     /// <c>@fk</c> 等のユーザー変数を使うプリペアド動的 SQL を実行する場合は <c>true</c>。
-    /// スキーマ同期の Executor から呼ぶ場合のみ有効化する。
+    /// スキーマ同期の Executor から呼ぶ場合のみ有効化する
     /// </param>
     public static string Build(DbConnectionSettings settings, bool allowUserVariables = false)
     {

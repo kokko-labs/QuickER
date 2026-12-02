@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Http;
 namespace QuickER.Tests.GeneratedRemoteServiceFixture;
 
 /// <summary>
-/// 生成サーバー（RemoteServiceFixture.RemoteServer.g.cs）の partial 拡張点 <c>OnServerError</c> のテスト実装。
+/// 生成サーバー（RemoteServiceFixture.RemoteServer.g.cs）の partial 拡張点 <c>OnServerError</c> のテスト実装
 /// </summary>
 /// <remarks>
 /// partial クラスの実装部は生成物と同一 namespace・同一アセンブリに置く必要があるため、

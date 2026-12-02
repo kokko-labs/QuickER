@@ -26,7 +26,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// リモートサーバーの固定エンジン（<c>RemoteServerEngine</c> と <c>DeferredOctetStreamBody</c>）を、生成エンドポイントを通さずに
-/// 最小の Kestrel ホストへ直接張って検証する。
+/// 最小の Kestrel ホストへ直接張って検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -169,7 +169,7 @@ public sealed class RemoteTransportRemoteServerEngineRuntimeTests
     }
 
     /// <summary>
-    /// 切断を知らせる <see cref="HttpContext.RequestAborted"/> が、分類から見ていつ立っているか。
+    /// 切断を知らせる <see cref="HttpContext.RequestAborted"/> が、分類から見ていつ立っているか
     /// </summary>
     /// <remarks>
     /// <para>
@@ -203,7 +203,7 @@ public sealed class RemoteTransportRemoteServerEngineRuntimeTests
 
     /// <summary>
     /// 要求の寿命の機能を包み、接続の中断の依頼を記録して元の機能へ渡す。
-    /// <paramref name="controlled"/> のときは RequestAborted をテストの持つトークンへ差し替える（そうでなければ Kestrel のトークンのまま）。
+    /// <paramref name="controlled"/> のときは RequestAborted をテストの持つトークンへ差し替える（そうでなければ Kestrel のトークンのまま）
     /// </summary>
     private sealed class ControlledLifetime(IHttpRequestLifetimeFeature inner, bool controlled)
         : IHttpRequestLifetimeFeature
@@ -237,7 +237,7 @@ public sealed class RemoteTransportRemoteServerEngineRuntimeTests
     }
 
     /// <summary>
-    /// 1 件の要求の観測点。差し替えた要求の寿命・切断してよい合図・フックの呼び出し回数と、失敗したときにだけ書き出す記録を持つ。
+    /// 1 件の要求の観測点。差し替えた要求の寿命・切断してよい合図・フックの呼び出し回数と、失敗したときにだけ書き出す記録を持つ
     /// </summary>
     private sealed class LifetimeProbe
     {
@@ -374,7 +374,7 @@ public sealed class RemoteTransportRemoteServerEngineRuntimeTests
 
     /// <summary>
     /// エンドポイントの先頭で呼び、本文を読み取りの待ちを知らせる形へ包み、要求の寿命を <paramref name="timing"/> に従って差し替える
-    /// （<see cref="AbortTiming.Kestrel"/> と <see cref="AbortTiming.HostKnowsFirst"/> は Kestrel のトークンのまま、中断の依頼だけを記録する）。
+    /// （<see cref="AbortTiming.Kestrel"/> と <see cref="AbortTiming.HostKnowsFirst"/> は Kestrel のトークンのまま、中断の依頼だけを記録する）
     /// </summary>
     private static void PrepareRequest(HttpContext context, AbortTiming timing, LifetimeProbe probe)
     {
@@ -392,7 +392,7 @@ public sealed class RemoteTransportRemoteServerEngineRuntimeTests
 
     /// <summary>
     /// 本文を読む処理を <paramref name="timing"/> に従って包んで返す（<see cref="AbortTiming.Early"/> では、その処理が失敗した直後に
-    /// ホストが切断を知った状態にし、<see cref="AbortTiming.HostKnowsFirst"/> では、ホストのトークンが立つまで読み取りを始めない）。
+    /// ホストが切断を知った状態にし、<see cref="AbortTiming.HostKnowsFirst"/> では、ホストのトークンが立つまで読み取りを始めない）
     /// </summary>
     private static Func<Task<T>> ControlAbortTiming<T>(
         AbortTiming timing,
@@ -439,7 +439,7 @@ public sealed class RemoteTransportRemoteServerEngineRuntimeTests
     /// <summary>
     /// エンジンが接続の中断をホストへ頼んだかを確かめる。頼むのは、ホストがまだ知らない切断（RST）を見つけたときだけ
     /// （FIN は Kestrel が例外を投げる前に自分で中断済み、<see cref="AbortTiming.Early"/> と
-    /// <see cref="AbortTiming.HostKnowsFirst"/> はホストが知っている）。
+    /// <see cref="AbortTiming.HostKnowsFirst"/> はホストが知っている）
     /// </summary>
     private static void AssertAbortRequest(LifetimeProbe probe, bool reset, AbortTiming timing)
     {
@@ -459,7 +459,7 @@ public sealed class RemoteTransportRemoteServerEngineRuntimeTests
 
     /// <summary>
     /// 本文を途中まで送り、サーバーの本文の読み取りが待ちに入った合図（<paramref name="readyToDisconnect"/>）を待ってから、FIN または RST で接続を切る。
-    /// FIN では送信側だけを閉じて応答を最後まで読み、受け取ったバイト数を返す（RST では 0）。
+    /// FIN では送信側だけを閉じて応答を最後まで読み、受け取ったバイト数を返す（RST では 0）
     /// </summary>
     private static async Task<int> SendPartialBodyAndDisconnectAsync(
         Uri baseUri,
@@ -536,7 +536,7 @@ public sealed class RemoteTransportRemoteServerEngineRuntimeTests
 
     /// <summary>
     /// 切断の種類と時期ごとに許す結果。RST は無応答。FIN は本文の読み取りが本文の終わりを先に見れば Kestrel の分類どおり 400、
-    /// 要求のトークンを先に見れば切断（無応答・StatusCode は 200 のまま）で、実 Kestrel のままではどちらになるかが実行環境で決まる。
+    /// 要求のトークンを先に見れば切断（無応答・StatusCode は 200 のまま）で、実 Kestrel のままではどちらになるかが実行環境で決まる
     /// </summary>
     private static string[] ExpectedOutcomes(bool reset, AbortTiming timing) =>
         (reset, timing) switch
@@ -730,7 +730,7 @@ public sealed class RemoteTransportRemoteServerEngineRuntimeTests
     }
 
     /// <summary>
-    /// サーバーのタイムアウトは、要求のトークンが立つ時期に依らず、取り消しとしてミドルウェアへ返る。
+    /// サーバーのタイムアウトは、要求のトークンが立つ時期に依らず、取り消しとしてミドルウェアへ返る
     /// </summary>
     /// <remarks>
     /// RequestTimeouts は、自分のトークン（<c>RequestTimeoutToken</c>）を先に立て、それに連結した要求のトークンが後に続く。

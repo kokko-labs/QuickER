@@ -85,7 +85,7 @@ public enum KeyShapeStep
 }
 
 /// <summary>
-/// キーと表名の形の手。形ごとの束縛（<see cref="KeyShapes"/>）で、キーで引く・キーを比べる・名前を引用する経路を全部の実装先へ流す。
+/// キーと表名の形の手。形ごとの束縛（<see cref="KeyShapes"/>）で、キーで引く・キーを比べる・名前を引用する経路を全部の実装先へ流す
 /// </summary>
 /// <remarks>
 /// 読み込んだエンティティはスロットに置かず、戻り値の文字列だけを比べる（保存先の行は <see cref="ParityBackend.ReadStateAsync"/> が読む）。

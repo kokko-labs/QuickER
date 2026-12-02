@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// <see cref="TranslatorParityEfCoreRuntimeTestsBase"/> の述語の表を、方言切替で PostgreSQL へ写した図から生成した EF Core 版
-/// Repository で、実 PostgreSQL（Testcontainers）へ流す派生。
+/// Repository で、実 PostgreSQL（Testcontainers）へ流す派生
 /// </summary>
 [Trait("Category", "Integration")]
 [Trait("RequiresDocker", "true")]

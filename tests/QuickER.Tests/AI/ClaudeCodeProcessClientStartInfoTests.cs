@@ -7,7 +7,7 @@ using QuickER.AI;
 namespace QuickER.Tests.AI;
 
 /// <summary>
-/// <see cref="ClaudeCodeProcessClient"/> のシステムプロンプトのファイル渡し（実ファイル）と、解決の呼び出し回数を検証するテストクラス。
+/// <see cref="ClaudeCodeProcessClient"/> のシステムプロンプトのファイル渡し（実ファイル）と、解決の呼び出し回数を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// シムのガード（<see cref="BatchShimProcessGuard"/>）への配線と claude 固有の文言は、OS との境界のエンジンの起動の表
@@ -19,7 +19,7 @@ public class ClaudeCodeProcessClientStartInfoTests
 {
     /// <summary>
     /// 複数行のシステムプロンプトが <c>--append-system-prompt-file</c> のファイル渡しになり、
-    /// 引数には改行が 1 つも載らないことを固定する。
+    /// 引数には改行が 1 つも載らないことを固定する
     /// </summary>
     /// <remarks>
     /// 引数で渡していた頃は、npm 導入の <c>.cmd</c> シム経由で cmd が <c>%*</c> を展開する段階で
@@ -102,7 +102,7 @@ public class ClaudeCodeProcessClientStartInfoTests
     }
 
     /// <summary>
-    /// ファイル渡しにしたシステムプロンプトは、<c>.cmd</c> シムのガードを通っても切り捨てられない。
+    /// ファイル渡しにしたシステムプロンプトは、<c>.cmd</c> シムのガードを通っても切り捨てられない
     /// </summary>
     [Fact]
     public void ApplyBatchShimGuard_ファイル渡しのシステムプロンプトはシム経由でも通る()
@@ -129,7 +129,7 @@ public class ClaudeCodeProcessClientStartInfoTests
 
     /// <summary>
     /// claude の解決結果をキャッシュせず、呼ぶたびに解決し直すことを検証する
-    /// （アプリの起動後に入れた claude を「再確認」で検出できるように）。
+    /// （アプリの起動後に入れた claude を「再確認」で検出できるように）
     /// </summary>
     [Fact(DisplayName = "claude の検出は呼ぶたびに解決し直す")]
     public void IsAvailable_ResolvesOnEveryCall()

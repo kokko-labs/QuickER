@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.Tests.GeneratedRemoteServiceFixture;
 
 /// <summary>
-/// リモートサービス生成（GenerateRemoteServices）の固定フィクスチャを生成する単一ソース。
+/// リモートサービス生成（GenerateRemoteServices）の固定フィクスチャを生成する単一ソース
 /// </summary>
 /// <remarks>
 /// <para>

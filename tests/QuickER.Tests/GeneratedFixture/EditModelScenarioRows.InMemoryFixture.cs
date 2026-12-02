@@ -11,7 +11,7 @@ using ValidationHookRule = QuickER.Tests.GeneratedFixture.ValidationHookRule;
 namespace QuickER.Tests.GeneratedInMemoryFixture;
 
 /// <summary>
-/// <see cref="EditModelScenarioTests"/> の表と行・行を書くための部品。
+/// <see cref="EditModelScenarioTests"/> の表と行・行を書くための部品
 /// </summary>
 /// <remarks>表は式形式のプロパティで、引くたびに作る。</remarks>
 internal static class EditModelScenarioRows
@@ -40,7 +40,7 @@ internal static class EditModelScenarioRows
     internal static ScenarioTable<EditModelInputSlotArmCase> InputSlotArms =>
         new(EngineIds.GeneratedRuntime, InputSlotArmRows());
 
-    /// <summary>全列に値が入った Unchanged な BlankProbeEntity を作る。</summary>
+    /// <summary>全列に値が入った Unchanged な BlankProbeEntity を作る</summary>
     private static BlankProbeEntity BuildEntity() =>
         new()
         {
@@ -53,7 +53,7 @@ internal static class EditModelScenarioRows
             Stamp = [0x0A, 0x0B],
         };
 
-    /// <summary>ロード済み（Unchanged）の EditModel を作る。</summary>
+    /// <summary>ロード済み（Unchanged）の EditModel を作る</summary>
     internal static BlankProbeEditModel BuildLoadedModel()
     {
         var entity = BuildEntity();
@@ -63,7 +63,7 @@ internal static class EditModelScenarioRows
 
     /// <summary>
     /// 確定値を比べる形にする（null は <c>null</c>・decimal は末尾のゼロを落としたインバリアント・
-    /// byte[] は <c>0x</c>＋大文字の 16 進）。
+    /// byte[] は <c>0x</c>＋大文字の 16 進）
     /// </summary>
     /// <remarks>
     /// decimal の等値はスケールを見ず、byte[] の Equal は要素の並びを比べるので、それと同じ強さにする。
@@ -255,7 +255,7 @@ internal static class EditModelScenarioRows
     private static List<string> ErrorsOf(EditModelBaseCore model, string binding) =>
         ((IEnumerable)model.GetErrors(binding)).Cast<string>().ToList();
 
-    /// <summary>読み込んだ BlankCodeEditModel を作る。</summary>
+    /// <summary>読み込んだ BlankCodeEditModel を作る</summary>
     private static BlankCodeEditModel BuildLoadedCode()
     {
         var entity = new BlankCodeEntity

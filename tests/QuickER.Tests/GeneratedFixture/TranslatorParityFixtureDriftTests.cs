@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedTranslatorParityFixture;
 
 /// <summary>
 /// コミット済みフィクスチャ <c>TranslatorParityFixture.g.cs</c> が、現在のテンプレート・型解決から
-/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト。
+/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// 式の翻訳・識別子の引用・Include の照合・UPDATE 文の組み立てを 3 つの実装先（SQL Server・SQLite・インメモリ）で
@@ -15,7 +15,7 @@ public sealed class TranslatorParityFixtureDriftTests
 {
     /// <summary>
     /// 単一ソースの図・オプション（sqlserver / sqlite のマルチターゲット＋インメモリ）から再生成した内容が、
-    /// コミット済みフィクスチャと完全一致することを検証する。
+    /// コミット済みフィクスチャと完全一致することを検証する
     /// </summary>
     [Fact(
         DisplayName = "コミット済み翻訳器パリティフィクスチャが現在のテンプレートからの再生成と完全一致する（ドリフト検知）"

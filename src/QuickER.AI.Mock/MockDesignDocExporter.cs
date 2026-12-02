@@ -7,7 +7,7 @@ using QuickER.Model;
 namespace QuickER.AI.Mock;
 
 /// <summary>
-/// モックフォルダの内容から、AI を使わず決定的な文字列処理だけで画面設計書（Markdown）を生成する。
+/// モックフォルダの内容から、AI を使わず決定的な文字列処理だけで画面設計書（Markdown）を生成する
 /// </summary>
 /// <remarks>
 /// タイムスタンプや実行環境に依存する要素を一切含めないため、同じ入力からは常にバイト同一の
@@ -243,7 +243,7 @@ public static class MockDesignDocExporter
 
     /// <summary>
     /// 画面×エンティティ（CRUD）表を追記する。行＝全画面（マニフェスト順）・列＝宣言されたエンティティ名
-    /// （マニフェスト順に画面を走査した初出順）・セルは正規化済み操作文字列（例 <c>CRU</c>）。
+    /// （マニフェスト順に画面を走査した初出順）・セルは正規化済み操作文字列（例 <c>CRU</c>）
     /// </summary>
     /// <remarks>
     /// 宣言（<see cref="MockScreen.Entities"/>）が 1 件も無ければセクションごと省略する
@@ -322,7 +322,7 @@ public static class MockDesignDocExporter
 
     /// <summary>
     /// 画面の指定エンティティ列に対する正規化済み操作文字列を返す（該当宣言が無ければ空文字）。
-    /// 照合は列の同定と同じく <see cref="SchemaNames"/> の規則（<see cref="AppendCrudTable"/> 参照）。
+    /// 照合は列の同定と同じく <see cref="SchemaNames"/> の規則（<see cref="AppendCrudTable"/> 参照）
     /// </summary>
     private static string FindEntityOperations(MockScreen screen, string entityName)
     {
@@ -778,7 +778,7 @@ public static class MockDesignDocExporter
     }
 
     /// <summary>
-    /// コントロールの項目名を解決する。優先順は label[for=id] → 包含ラベル → placeholder → name/id。
+    /// コントロールの項目名を解決する。優先順は label[for=id] → 包含ラベル → placeholder → name/id
     /// </summary>
     /// <returns>解決した項目名・placeholder を項目名に採用したか（採用時は備考へは出さない）・ラベルに必須マーカーがあったか</returns>
     private static (string Name, bool PlaceholderUsed, bool LabelRequired) ResolveName(
@@ -870,7 +870,7 @@ public static class MockDesignDocExporter
     }
 
     /// <summary>
-    /// ファイル名から mermaid ノード ID の素を作る（画面 ID＝拡張子除去・英数字以外は <c>_</c>・常に <c>s_</c> を前置）。
+    /// ファイル名から mermaid ノード ID の素を作る（画面 ID＝拡張子除去・英数字以外は <c>_</c>・常に <c>s_</c> を前置）
     /// </summary>
     /// <remarks>
     /// 接頭辞を常に付けるのは、ファイル名がそのまま mermaid の予約語（<c>end</c>＝subgraph の終端など）や
@@ -900,7 +900,7 @@ public static class MockDesignDocExporter
         string.IsNullOrWhiteSpace(screen.Name) ? screen.File : screen.Name.Trim();
 
     /// <summary>
-    /// 画面へのフォルダ内相対リンク <c>[表示名](&lt;ファイル名&gt;)</c> を組み立てる。
+    /// 画面へのフォルダ内相対リンク <c>[表示名](&lt;ファイル名&gt;)</c> を組み立てる
     /// </summary>
     /// <remarks>
     /// リンク先は常に山括弧（<c>&lt;…&gt;</c>）で包む。ファイル名が <c>(</c> <c>)</c> を含むと素の
@@ -936,14 +936,14 @@ public static class MockDesignDocExporter
     /// <summary>
     /// HTML エンティティをデコードする。BCL の <see cref="System.Net.WebUtility.HtmlDecode(string)"/> に委譲し、
     /// named（&amp;laquo; 等）・数値（&amp;#39; / &amp;#x27;）の全参照を網羅する（決定的・依存追加なし。
-    /// &amp;nbsp; は U+00A0 になるが、後段の空白正規化（\s+）が通常スペースへ畳む）。
+    /// &amp;nbsp; は U+00A0 になるが、後段の空白正規化（\s+）が通常スペースへ畳む）
     /// </summary>
     private static string DecodeEntities(string value) => System.Net.WebUtility.HtmlDecode(value);
 
     /// <summary>
     /// 1 行テキスト向けに改行を空白 1 つへ畳み、前後の空白を除く（<see cref="string.ReplaceLineEndings(string)"/> が
     /// 改行と見なす CRLF / CR / LF / NEL / LS / PS / FF の全てが対象。VT は改行と見なされない）。
-    /// 見出し・表セル・リンクテキスト・mermaid のラベルが共有する（畳まないと Markdown の行や mermaid の文が割れる）。
+    /// 見出し・表セル・リンクテキスト・mermaid のラベルが共有する（畳まないと Markdown の行や mermaid の文が割れる）
     /// </summary>
     private static string FoldNewlines(string value) => value.ReplaceLineEndings(" ").Trim();
 

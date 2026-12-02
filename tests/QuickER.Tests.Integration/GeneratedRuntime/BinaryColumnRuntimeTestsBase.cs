@@ -16,7 +16,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// 「除外非適用の EF Core 版（<see cref="BinaryColumnEfCoreSqliteRuntimeTests"/>）」で期待が逆になるため各派生に書く。
 /// 除外の読み書き・<c>WithUnboundedBinary()</c>・射影・生 SQL・Stream アクセサの契約は、実装先どうしの一致のシナリオ
 /// （<c>blob-*</c>＝<see cref="BackendParityScenarios"/>）が 5 実装先で見る。ここに残すのは、その図に無いもの
-/// （素の int の主キー・有界バイナリ <c>checksum</c>・名前付きクエリ・EditModel・SQLite の rowid）だけ。
+/// （素の int の主キー・有界バイナリ <c>checksum</c>・名前付きクエリ・EditModel・SQLite の rowid）だけ
 /// </summary>
 /// <remarks>
 /// 入力はバイナリフィクスチャ（<see cref="BinaryFixtureDefinition"/>）。<c>documents</c> は無制限バイナリ列

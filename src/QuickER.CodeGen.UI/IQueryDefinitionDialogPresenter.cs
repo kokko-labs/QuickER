@@ -6,7 +6,7 @@ using QuickER.Provider;
 namespace QuickER.CodeGen.UI;
 
 /// <summary>
-/// 名前付きクエリ定義エディタの表示を抽象化するシーム（テスト容易性のためコマンドサービスから分離する）。
+/// 名前付きクエリ定義エディタの表示を抽象化するシーム（テスト容易性のためコマンドサービスから分離する）
 /// </summary>
 /// <remarks>
 /// ViewModel から <c>Views.*</c> ウィンドウへの直接依存を切り離すための切断面。

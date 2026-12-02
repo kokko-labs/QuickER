@@ -11,7 +11,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 値オブジェクト（生成 VO・手書き VO）の生成・検証・生値変換・定義済みインスタンス・等値・書式を、
-/// 決まった形のシナリオの表で確かめる（DB 不要・CI 常時実行）。
+/// 決まった形のシナリオの表で確かめる（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -143,7 +143,7 @@ internal sealed record ValueObjectCallCase(Func<object?> Call, Func<string> Expe
 /// <param name="Same">true＝同じ参照・false＝別の参照</param>
 /// <param name="Status">
 /// Try 系・ReadCell の行だけが持つ、値を除いた状態のパターン（<see cref="ValueObjectOutcome.RenderStatus"/> と照合）。
-/// null の行は値をそのまま返す。
+/// null の行は値をそのまま返す
 /// </param>
 internal sealed record ValueObjectSameCase(
     Func<object?> Call,
@@ -163,7 +163,7 @@ internal sealed record ValueObjectFirstUseCase(
 );
 
 /// <summary>
-/// 呼び出しの結果を、決まった書式の 1 行の文字列へ写す。
+/// 呼び出しの結果を、決まった書式の 1 行の文字列へ写す
 /// </summary>
 /// <remarks>
 /// <para>

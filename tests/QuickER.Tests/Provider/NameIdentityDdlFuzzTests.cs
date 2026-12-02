@@ -12,7 +12,7 @@ namespace QuickER.Tests.Provider;
 
 /// <summary>
 /// DDL 生成（<see cref="IDdlGenerator.Build"/>）と差分同期の入口（<see cref="SchemaDiffService.Compute"/>）へ名前の総当たり
-/// （<see cref="NameFuzz"/>）を流し、図の中の重複の判定が <see cref="NameIdentityRule"/> と同じ答えになることを確かめるテストクラス。
+/// （<see cref="NameFuzz"/>）を流し、図の中の重複の判定が <see cref="NameIdentityRule"/> と同じ答えになることを確かめるテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 本物の自動採番列（<c>IDENTITY(1,1)</c>）を持つ実 SQL Server へ、生成 Repository（QuickER 版・EF Core 版）が
-/// 書き込めることを検証する。
+/// 書き込めることを検証する
 /// </summary>
 /// <remarks>
 /// <para>

@@ -4,7 +4,7 @@ namespace QuickER.AI;
 
 /// <summary>
 /// AI チャットの「用途プロファイル」。システムプロンプト・Codex 用 developer instructions・
-/// ツール定義セット・MCP サーバー名をひとまとめにし、各エンジン／ドライバ／MCP サーバーへ注入する。
+/// ツール定義セット・MCP サーバー名をひとまとめにし、各エンジン／ドライバ／MCP サーバーへ注入する
 /// </summary>
 /// <remarks>
 /// これにより「ER 図設計チャット」以外の用途（例: Web モック HTML 生成）を、

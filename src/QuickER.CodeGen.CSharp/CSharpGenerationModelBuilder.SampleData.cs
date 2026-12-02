@@ -4,7 +4,7 @@ namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
 /// インメモリ Repository の決定的シーダー（<c>InMemorySampleData</c>）が各列へ代入するサンプル値式と、
-/// エンティティごとのシード行数を組み立てる部分。
+/// エンティティごとのシード行数を組み立てる部分
 /// </summary>
 /// <remarks>
 /// <para>
@@ -229,7 +229,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>
-    /// インメモリ Repository の決定的シーダーで、指定カラムへ代入する値の C# 式を構築する。
+    /// インメモリ Repository の決定的シーダーで、指定カラムへ代入する値の C# 式を構築する
     /// </summary>
     /// <remarks>
     /// サンプル値は列の宣言制約（string の MaxLength・decimal の precision/scale）を満たす形で組み立てる＝

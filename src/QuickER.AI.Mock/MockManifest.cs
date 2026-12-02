@@ -6,7 +6,7 @@ namespace QuickER.AI.Mock;
 
 /// <summary>
 /// モックフォルダのルートに置く <c>mock.json</c> のモデル。
-/// 画面・遷移・改訂履歴と、元になった ER スキーマのスナップショットを保持する。
+/// 画面・遷移・改訂履歴と、元になった ER スキーマのスナップショットを保持する
 /// </summary>
 /// <remarks>
 /// フォルダレイアウト（フラット構成）:
@@ -66,7 +66,7 @@ public sealed class MockScreen
     public string Description { get; set; } = string.Empty;
 
     /// <summary>
-    /// この画面が扱うエンティティ（テーブル）と CRUD 操作の宣言一覧（画面×エンティティ連携）。
+    /// この画面が扱うエンティティ（テーブル）と CRUD 操作の宣言一覧（画面×エンティティ連携）
     /// </summary>
     /// <remarks>
     /// 追加的フィールド（フォーマット版は上げない）。宣言のない画面（古い <c>mock.json</c> を含む）は
@@ -86,7 +86,7 @@ public sealed class MockScreenEntity
 
     /// <summary>
     /// この画面がエンティティに対して行う CRUD 操作。C/R/U/D の部分集合を C→R→U→D の正順で並べた文字列
-    /// （例 <c>"CRU"</c>）。正規化は <see cref="MockFolderStore.NormalizeOperations"/> が担う。
+    /// （例 <c>"CRU"</c>）。正規化は <see cref="MockFolderStore.NormalizeOperations"/> が担う
     /// </summary>
     public string Operations { get; set; } = string.Empty;
 }

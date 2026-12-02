@@ -7,7 +7,7 @@ namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
 /// 現在の ER 図を供給する <see cref="IMockDiagramSource"/> のスタブ。
-/// 与えた図をそのまま返し、空判定はエンティティ数で切り替わる。
+/// 与えた図をそのまま返し、空判定はエンティティ数で切り替わる
 /// </summary>
 internal sealed class StubDiagramSource : IMockDiagramSource
 {

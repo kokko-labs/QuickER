@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
 /// Oracle で「同期しても消えない差分」が出ないこと（型表記の閉包・Oracle が持たない参照アクション）を
-/// 実 DB で確かめる統合テスト。
+/// 実 DB で確かめる統合テスト
 /// </summary>
 [Trait("Category", "Integration")]
 [Collection(OracleContainerCollection.Name)]
@@ -23,7 +23,7 @@ public sealed class OracleTypeNotationIntegrationTests(OracleContainerFixture fi
 
     /// <summary>
     /// 選択肢と TryFormat の全表記で表を作って取り込み直すと、正規化した図の表記と取込の表記が一致し、
-    /// 差分に AlterColumn が残らないことを検証する（判定の本体は <see cref="TypeNotationClosure"/>）。
+    /// 差分に AlterColumn が残らないことを検証する（判定の本体は <see cref="TypeNotationClosure"/>）
     /// </summary>
     [Fact(DisplayName = "[Integration] Oracle: 選択肢と TryFormat の全表記で同期→再取込→差分 0")]
     public async Task TypeNotation_IsClosedUnderSyncAndImport()
@@ -62,7 +62,7 @@ public sealed class OracleTypeNotationIntegrationTests(OracleContainerFixture fi
 
     /// <summary>
     /// ON UPDATE と ON DELETE SET DEFAULT を持つ図を同期しても、取り込み直した後の差分に外部キーの項目が
-    /// 残らないことを検証する。
+    /// 残らないことを検証する
     /// </summary>
     /// <remarks>
     /// Oracle はどちらも持たないので DDL・同期は句を省いて外部キーを作る。比べるときに図のそれらを

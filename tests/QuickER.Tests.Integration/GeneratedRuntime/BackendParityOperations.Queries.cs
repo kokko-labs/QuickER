@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// 全機能面の <c>BulkInsertAsync</c> で行をまとめて挿入する（リモート面には無い）。戻り値は <c>inserted=n</c>。
 /// 行は同じ型（同じ表）にそろえ、組み立てたエンティティは Added にしてから渡す（直接の挿入が RowState を触らないことを見る形）。
 /// null の要素はそのまま渡す（null の要素を飛ばす契約を見るため）。一覧（<c>List</c>）で渡すので、空の一覧は件数の分かるコレクションの
-/// 近道（接続を開かず 0）を通る。
+/// 近道（接続を開かず 0）を通る
 /// </summary>
 /// <param name="Rows">挿入する行（null の要素を含めてよい）</param>
 /// <param name="KeepAs">
@@ -216,7 +216,7 @@ public enum ParityParentInclude
 /// <summary>
 /// 全機能面で 1 行を Include つきで読み、スロットの根に置く（リモートには無い）。戻り値は <c>loaded</c> に、読んだ親の列
 /// （<c>parent=[…]</c>・<c>grandparent=[…]</c>）を添える（スロットの比べ方は根から子への方向しか書かないので、親への参照は
-/// ここで比べる）。親からその子のコレクションへ戻る ThenInclude は持たない（EF Core の追跡しないクエリが循環として断る）。
+/// ここで比べる）。親からその子のコレクションへ戻る ThenInclude は持たない（EF Core の追跡しないクエリが循環として断る）
 /// </summary>
 /// <remarks>
 /// 読んだグラフはそのまま置く（EF Core が逆向きのナビゲーションを埋める fix-up も含めて、比べる側で見るため）。ただし子の
@@ -452,7 +452,7 @@ public enum ParityQueryTerminal
 
 /// <summary>
 /// 全機能面の <c>Query()</c> に、条件・並び・窓（Skip / Take）を当てて終端を呼ぶ（リモートには無い）。戻り値は終端ごとの文字列
-/// （<see cref="ParityQueryTerminal"/>）。
+/// （<see cref="ParityQueryTerminal"/>）
 /// </summary>
 /// <param name="Filter">条件</param>
 /// <param name="Text">条件の文字列（メモの値・パターン。null も渡せる＝null のパターンを断る契約を見る）</param>

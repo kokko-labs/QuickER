@@ -4,7 +4,7 @@ using QuickER.Resources;
 namespace QuickER.Services;
 
 /// <summary>
-/// 起動時の更新チェックを統括するサービス（UI・Velopack 非依存で単体テスト可能）。
+/// 起動時の更新チェックを統括するサービス（UI・Velopack 非依存で単体テスト可能）
 /// </summary>
 /// <remarks>
 /// フィード未設定・非インストール実行（開発時／ポータブル）・ネットワーク等の例外は黙ってスキップし、
@@ -73,7 +73,7 @@ public sealed class UpdateService
     /// <summary>
     /// 起動時に更新を確認し、あればユーザーの承諾を得てダウンロードし、正常終了の最後に適用するよう登録する。
     /// 設定でのオプトアウト・フィード未設定・非インストール実行・更新なし・拒否・各種例外の
-    /// いずれでも起動を阻害しない。
+    /// いずれでも起動を阻害しない
     /// </summary>
     public async Task CheckOnStartupAsync()
     {

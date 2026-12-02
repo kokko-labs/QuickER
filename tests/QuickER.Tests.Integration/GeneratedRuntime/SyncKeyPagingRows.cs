@@ -18,7 +18,7 @@ internal sealed record SyncKeyPagingCase(Func<SyncKeyPagingHarness, Cancellation
 
 /// <summary>
 /// 版なし（<c>rowversion</c> 列の無い）同期の表のキー順ページングの表（影響の地図の名前 <c>table:SyncKeyPaging</c>）。
-/// 行 = 主キーの型 × ページの境目に置く値の組。
+/// 行 = 主キーの型 × ページの境目に置く値の組
 /// </summary>
 /// <remarks>
 /// <para>
@@ -337,7 +337,7 @@ internal sealed class SyncKeyPagingHarness(string connectionString)
 
     /// <summary>
     /// サーバーに主キーの値の行を入れ、生成の <c>VersionlessDirectSyncSource</c> で batchSize のページを最後まで読み、
-    /// サーバーの全行を <c>ORDER BY</c> の順にちょうど 1 回ずつ読み、例外が無いことを表明する。
+    /// サーバーの全行を <c>ORDER BY</c> の順にちょうど 1 回ずつ読み、例外が無いことを表明する
     /// </summary>
     /// <remarks>
     /// 続きがあると答えたのに再開点が進まない形（同じ行を読み直す）は、呼び出しの回数がサーバーの行の数 + 1 を超えたところで

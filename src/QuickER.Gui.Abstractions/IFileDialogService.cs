@@ -14,7 +14,7 @@ public interface IFileDialogService
 
     /// <summary>
     /// 複数ファイルを選択できる「開く」ダイアログを表示する（キャンセル・未選択時は空配列）。
-    /// 既定実装は単一選択（<see cref="PickOpenFile"/>）へフォールバックする（既存スタブの互換のため）。
+    /// 既定実装は単一選択（<see cref="PickOpenFile"/>）へフォールバックする（既存スタブの互換のため）
     /// </summary>
     /// <param name="filter">ファイルフィルタ</param>
     IReadOnlyList<string> PickOpenFiles(string filter)

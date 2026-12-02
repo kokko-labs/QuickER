@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
 /// C: <see cref="MySqlSyncScriptBuilder"/> + <see cref="MySqlSchemaSyncExecutor"/> による同期のうち、差分からは作れない項目
-/// （名前不明の外部キーの削除）と、計画が警告しない失敗（存在しない型）を実 DB で検証する統合テスト。
+/// （名前不明の外部キーの削除）と、計画が警告しない失敗（存在しない型）を実 DB で検証する統合テスト
 /// </summary>
 /// <remarks>
 /// 差分から作れる同期は、同期計画の期待の行の実 DB の段（<c>SyncPlanExpectationRows.RealMySql.cs</c>）が持つ。
@@ -31,7 +31,7 @@ public sealed class MySqlSchemaSyncIntegrationTests(MySqlContainerFixture fixtur
 
     /// <summary>
     /// 制約名を渡さない外部キーの削除（名前不明＝プリペアド動的 SQL でカタログを逆引きする経路）が、実 DB の外部キーを外すことを
-    /// 検証する。MySQL は外部キーの名前を保存するので差分の外部キーの削除は必ず名前を持ち、この経路は手で組んだ項目でしか通らない。
+    /// 検証する。MySQL は外部キーの名前を保存するので差分の外部キーの削除は必ず名前を持ち、この経路は手で組んだ項目でしか通らない
     /// </summary>
     [Fact(
         DisplayName = "[Integration] C: 名前不明の外部キーの削除がカタログの逆引きで実 DB に適用される"
@@ -85,7 +85,7 @@ public sealed class MySqlSchemaSyncIntegrationTests(MySqlContainerFixture fixtur
     /// <summary>
     /// わざと不正な DDL（存在しない型への ALTER）を流し、実行が失敗（Committed=false）し、
     /// エラー内容が報告されることを検証する。MySQL の DDL は暗黙コミットされ部分適用があり得るため、
-    /// スキーマ不変のアサートは行わない。
+    /// スキーマ不変のアサートは行わない
     /// </summary>
     [Fact(
         DisplayName = "[Integration] C: 不正な同期は Committed=false・エラー報告（部分適用の可能性・スキーマ不変は検証しない）"
@@ -126,7 +126,7 @@ public sealed class MySqlSchemaSyncIntegrationTests(MySqlContainerFixture fixtur
     }
 
     /// <summary>
-    /// 複数文のうち後半でエラーが起き、前半の DDL は暗黙コミットにより適用済みとなること（部分適用）を検証する。
+    /// 複数文のうち後半でエラーが起き、前半の DDL は暗黙コミットにより適用済みとなること（部分適用）を検証する
     /// </summary>
     [Fact(DisplayName = "[Integration] C: 複数文の途中失敗で前半は部分適用される")]
     public async Task SchemaSync_PartialApply_OnMidScriptFailure()

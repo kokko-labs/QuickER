@@ -5,7 +5,7 @@ using QuickER.Provider;
 namespace QuickER.AI.Mock;
 
 /// <summary>
-/// 契約 <see cref="IErDiagramHost"/> を、モック生成 ViewModel が要求する <see cref="IMockDiagramSource"/> へ適合させるアダプタ。
+/// 契約 <see cref="IErDiagramHost"/> を、モック生成 ViewModel が要求する <see cref="IMockDiagramSource"/> へ適合させるアダプタ
 /// </summary>
 /// <remarks>
 /// フィーチャーモジュール（QuickER.AI.Mock）側に置く「契約 → モック固有インターフェイス」の橋渡し。

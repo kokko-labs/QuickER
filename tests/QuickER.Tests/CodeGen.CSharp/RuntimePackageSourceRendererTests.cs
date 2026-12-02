@@ -8,7 +8,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// <summary>
 /// <see cref="RuntimePackageSourceRenderer"/> が書き出す 6 パッケージ（Core / SqlServer / Sqlite / EfCore / InMemory /
 /// AspNetCore）のソースが、
-/// 「案内どおりの最小依存だけを参照して」Roslyn でコンパイルできることと、依存が排他であることを検証する。
+/// 「案内どおりの最小依存だけを参照して」Roslyn でコンパイルできることと、依存が排他であることを検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -178,7 +178,7 @@ public class RuntimePackageSourceRendererTests
 
     /// <summary>
     /// 方言パッケージの行マテリアライザに型特殊化（<c>_typedReaders</c>）と
-    /// 値オブジェクトの <c>Create</c> 直呼びが含まれる。
+    /// 値オブジェクトの <c>Create</c> 直呼びが含まれる
     /// </summary>
     /// <remarks>
     /// パッケージソースは常に値オブジェクト有効でレンダリングされる（<see cref="RuntimePackageSourceRenderer"/>）ため、
@@ -214,7 +214,7 @@ public class RuntimePackageSourceRendererTests
 
     /// <summary>
     /// SqlServer パッケージのパラメータ束縛が <c>[SqlColumnType]</c> による明示型付け版であり、
-    /// Sqlite パッケージには入らない。
+    /// Sqlite パッケージには入らない
     /// </summary>
     /// <remarks>
     /// <para>
@@ -257,7 +257,7 @@ public class RuntimePackageSourceRendererTests
     }
 
     /// <summary>
-    /// 指定した許可依存だけを参照へ含めて、パッケージソース群をコンパイルする。
+    /// 指定した許可依存だけを参照へ含めて、パッケージソース群をコンパイルする
     /// </summary>
     /// <remarks>
     /// BCL（TPA）から SqlClient / Sqlite / EF Core / DI のアセンブリをファイル名で除外してから、

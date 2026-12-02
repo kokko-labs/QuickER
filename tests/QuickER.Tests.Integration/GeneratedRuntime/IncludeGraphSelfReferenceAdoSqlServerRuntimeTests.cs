@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// edge-skip の実行時観測を<b>QuickER 版 Repository（SQL Server 方言）</b>で実 SQL Server
-/// （Testcontainers・Docker 依存）に流す派生。
+/// （Testcontainers・Docker 依存）に流す派生
 /// </summary>
 /// <remarks>
 /// SQL Server の Include は単一クエリ＋FOR JSON で、SQLite のマルチクエリとは別実装。空のツリーが

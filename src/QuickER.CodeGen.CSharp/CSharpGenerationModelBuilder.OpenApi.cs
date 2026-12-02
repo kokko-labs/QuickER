@@ -4,7 +4,7 @@ using System.Text;
 namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
-/// OpenAPI の説明書の変換（<see cref="CodeGenerationOptions.GenerateOpenApi"/>）の表を組み立てる partial。
+/// OpenAPI の説明書の変換（<see cref="CodeGenerationOptions.GenerateOpenApi"/>）の表を組み立てる partial
 /// </summary>
 /// <remarks>
 /// <para>

@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// SQLite 方言の生成 DDL 適用ヘルパー <c>SqliteSchemaBootstrap.ApplyDdlAsync</c> を、実 SQLite
-/// （一時ファイル DB・Docker 不要＝CI 常時実行）で検証する。
+/// （一時ファイル DB・Docker 不要＝CI 常時実行）で検証する
 /// </summary>
 /// <remarks>
 /// 「DDL 文字列を接続を開いて実行する」定型がサンプル 2 箇所＋テスト 1 箇所に散っていたのを固定 infra へ寄せたもの。

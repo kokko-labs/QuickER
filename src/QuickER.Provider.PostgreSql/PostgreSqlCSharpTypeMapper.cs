@@ -34,7 +34,7 @@ public sealed partial class PostgreSqlCSharpTypeMapper : IColumnTypeMapper
     ) => ResolveColumnTypes(diagram);
 
     /// <summary>
-    /// ER 図の全カラムの PostgreSQL 型を解決し、カラム ID → C# 型情報の対応表を構築する。
+    /// ER 図の全カラムの PostgreSQL 型を解決し、カラム ID → C# 型情報の対応表を構築する
     /// </summary>
     /// <remarks>
     /// コード生成器（<see cref="QuickER.CodeGen.CSharp.CSharpCodeGenerationService" />）は DB 非依存で、

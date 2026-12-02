@@ -10,7 +10,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
-/// API キー方式がモデルへ渡す材料（データ層の契約要約・修正ターンのビルド出力）の組み立てを検証するテストクラス。
+/// API キー方式がモデルへ渡す材料（データ層の契約要約・修正ターンのビルド出力）の組み立てを検証するテストクラス
 /// </summary>
 public class ApiKeyMockProjectAgentSummaryTests : IDisposable
 {
@@ -30,7 +30,7 @@ public class ApiKeyMockProjectAgentSummaryTests : IDisposable
 
     /// <summary>
     /// 共有の基底契約（CRUD を宣言する <c>IRemoteRepositoryCore</c> / <c>IRepositoryCore</c>）の署名が要約へ入り、
-    /// 複数行にわたる署名は 1 行へまとまり、既定実装の本体は拾わないことを検証する。
+    /// 複数行にわたる署名は 1 行へまとまり、既定実装の本体は拾わないことを検証する
     /// </summary>
     [Fact(DisplayName = "契約要約は基底契約の CRUD 署名を含み、複数行の署名をまとめる")]
     public void Summary_IncludesCoreContractsAndJoinsMultilineSignatures()
@@ -88,7 +88,7 @@ public class ApiKeyMockProjectAgentSummaryTests : IDisposable
 
     /// <summary>
     /// テーブルごとの契約が大きく要約が上限で切られても、共有の基底契約（CRUD）は先頭に置かれて残ることを検証する
-    /// （ファイル順では基底契約の Runtime.g.cs が Repositories.g.cs より後ろになる）。
+    /// （ファイル順では基底契約の Runtime.g.cs が Repositories.g.cs より後ろになる）
     /// </summary>
     [Fact(DisplayName = "要約が上限で切られても基底契約は残る")]
     public void Summary_Truncated_KeepsCoreContracts()
@@ -127,7 +127,7 @@ public class ApiKeyMockProjectAgentSummaryTests : IDisposable
     }
 
     /// <summary>
-    /// <c>record struct</c> / <c>record class</c> の型名を、続く <c>struct</c> / <c>class</c> と取り違えないことを検証する。
+    /// <c>record struct</c> / <c>record class</c> の型名を、続く <c>struct</c> / <c>class</c> と取り違えないことを検証する
     /// </summary>
     [Fact(DisplayName = "record struct の型名を struct と取り違えない")]
     public void Summary_RecordStructTypeName_IsCaptured()
@@ -152,7 +152,7 @@ public class ApiKeyMockProjectAgentSummaryTests : IDisposable
 
     /// <summary>
     /// 実際のスキャフォールドが出す <c>Generated/</c> で、CRUD の署名（基底契約）が要約へ届くことを検証する。
-    /// テーブルが多く要約が上限で切られる図でも、基底契約は先頭に置かれるので届く。
+    /// テーブルが多く要約が上限で切られる図でも、基底契約は先頭に置かれるので届く
     /// </summary>
     [Theory(DisplayName = "実際の Generated/ の要約に CRUD の署名が届く（上限で切られる図でも）")]
     [InlineData(1, false)]
@@ -271,7 +271,7 @@ public class ApiKeyMockProjectAgentSummaryTests : IDisposable
     }
 
     /// <summary>
-    /// 長いビルド出力は上限の長さに収まり、エラーの行が先頭へ集まり（重複は 1 回）、省略した旨が示されることを検証する。
+    /// 長いビルド出力は上限の長さに収まり、エラーの行が先頭へ集まり（重複は 1 回）、省略した旨が示されることを検証する
     /// </summary>
     [Fact(DisplayName = "長いビルド出力は上限に収め、エラー行を優先する")]
     public void ExcerptBuildOutput_LongOutput_IsBoundedAndKeepsErrors()

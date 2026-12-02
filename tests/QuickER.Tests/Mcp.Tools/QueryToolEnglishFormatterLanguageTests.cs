@@ -11,7 +11,7 @@ namespace QuickER.Tests.Mcp.Tools;
 
 /// <summary>
 /// MCP 面のフォーマッタ（<see cref="QueryToolEnglishFormatter"/>）が、DSL パーサ・生 SQL アナライザ由来の
-/// 診断まで含めて UI 言語に依らず英語で出力することを検証するテストクラス。
+/// 診断まで含めて UI 言語に依らず英語で出力することを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

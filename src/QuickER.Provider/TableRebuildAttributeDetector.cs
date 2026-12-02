@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace QuickER.Provider;
 
 /// <summary>
-/// テーブル再構築（rebuild 方言＝SQLite）で失われる属性を、live の <c>CREATE TABLE</c> 文から検出する。
+/// テーブル再構築（rebuild 方言＝SQLite）で失われる属性を、live の <c>CREATE TABLE</c> 文から検出する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -93,7 +93,7 @@ public static class TableRebuildAttributeDetector
     ];
 
     /// <summary>
-    /// <c>CREATE TABLE</c> 文から、再構築で失われる属性のトークンを検出する。
+    /// <c>CREATE TABLE</c> 文から、再構築で失われる属性のトークンを検出する
     /// </summary>
     /// <param name="createTableSql">live の <c>CREATE TABLE</c> 文全文（<c>null</c> / 空なら検出なし）</param>
     /// <returns>
@@ -159,7 +159,7 @@ public static class TableRebuildAttributeDetector
 
     /// <summary>
     /// <c>CREATE TABLE ... ( ... ) ...</c> を、最外側の括弧の中身（本体）とその後ろ（テーブルオプション）に分け、
-    /// それぞれから文字列リテラル・引用識別子・コメントを取り除いた文字列を返す。
+    /// それぞれから文字列リテラル・引用識別子・コメントを取り除いた文字列を返す
     /// </summary>
     /// <remarks>
     /// テーブル名側（<c>CREATE TABLE "default_values"</c> 等）を検査対象から外すのが目的。

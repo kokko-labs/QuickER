@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedSqliteFixture;
 
 /// <summary>
 /// コミット済みの SQLite 方言フィクスチャ <c>SqlitePortableFixture.g.cs</c> が、現在のテンプレート・型解決から
-/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト。
+/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -23,7 +23,7 @@ public sealed class SqlitePortableFixtureDriftTests
 {
     /// <summary>
     /// 単一ソースの図・オプション（SQLite 方言）から再生成した内容が、
-    /// コミット済みフィクスチャと完全一致することを検証する。
+    /// コミット済みフィクスチャと完全一致することを検証する
     /// </summary>
     [Fact(
         DisplayName = "コミット済み SQLite フィクスチャが現在のテンプレートからの再生成と完全一致する（ドリフト検知）"

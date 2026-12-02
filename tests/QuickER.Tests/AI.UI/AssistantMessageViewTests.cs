@@ -9,7 +9,7 @@ namespace QuickER.Tests.AI.UI;
 
 /// <summary>
 /// <see cref="AssistantMessageView"/> がテキスト表示と Markdown 表示を正しく選び、吹き出しの幅を内容に合わせることを検証するテストクラス。
-/// 組み立てに失敗する回答（入れ子が深すぎる）のテキスト表示への落とし方は、Markdown 表示の表（<see cref="ChatMarkdownRendererTests"/> の行 <c>depth-*</c>）が見る。
+/// 組み立てに失敗する回答（入れ子が深すぎる）のテキスト表示への落とし方は、Markdown 表示の表（<see cref="ChatMarkdownRendererTests"/> の行 <c>depth-*</c>）が見る
 /// </summary>
 public class AssistantMessageViewTests
 {

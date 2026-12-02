@@ -6,7 +6,7 @@ using QuickER.Extensibility;
 namespace QuickER.CodeGen.UI;
 
 /// <summary>
-/// C# コード生成・名前付きクエリ定義機能をホスト（QuickER.Gui）へ着脱可能な形で提供するフィーチャーモジュール。
+/// C# コード生成・名前付きクエリ定義機能をホスト（QuickER.Gui）へ着脱可能な形で提供するフィーチャーモジュール
 /// </summary>
 /// <remarks>
 /// DI へコマンドサービス・ダイアログ提示シーム・列リネーム追従フォロワーを登録し、

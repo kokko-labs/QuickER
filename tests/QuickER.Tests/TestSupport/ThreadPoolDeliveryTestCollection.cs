@@ -2,7 +2,7 @@ namespace QuickER.Tests.TestSupport;
 
 /// <summary>
 /// スレッドプールで届く通知（FileSystemWatcher の通知・タイマのコールバック）を上限つきで待つテストを、ほかのテストと
-/// 並列に走らせないためのコレクション。
+/// 並列に走らせないためのコレクション
 /// </summary>
 /// <remarks>
 /// <para>

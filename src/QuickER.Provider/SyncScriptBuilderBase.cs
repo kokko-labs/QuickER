@@ -7,7 +7,7 @@ using QuickER.Provider.Sync.Steps;
 namespace QuickER.Provider;
 
 /// <summary>
-/// セクション見出し方式（<c>-- ===== {Kind} ({n} items) =====</c>）で同期スクリプトを組み立てる共通基底。
+/// セクション見出し方式（<c>-- ===== {Kind} ({n} items) =====</c>）で同期スクリプトを組み立てる共通基底
 /// </summary>
 /// <remarks>
 /// <para>

@@ -9,7 +9,7 @@ using QuickER.Provider.SqlServer;
 namespace QuickER.Tests.CodeReverse.CSharp;
 
 /// <summary>
-/// コードの取込（GUI のマージ）が主キーの採番の印を現在図から引き継ぐ手順を、後処理の段ごとに検証する。
+/// コードの取込（GUI のマージ）が主キーの採番の印を現在図から引き継ぐ手順を、後処理の段ごとに検証する
 /// </summary>
 /// <remarks>
 /// 図 → コード生成 → リバースの往復（テーブル/列・型・PK・NULL・説明・UNIQUE 制約・リレーションと外部キーのメタデータ・

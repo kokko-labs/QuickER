@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.Dialects;
 /// <summary>
 /// 参照アクション SET NULL の外部キーを NOT NULL の子の列へ張る DDL の図（作れない方言＝SQL Server・MySQL は DDL の適用が
 /// 断られることを実 DB で固定し、どの方言でも DDL は外部キーの前に注記する。作れる方言＝PostgreSQL・Oracle・SQLite で親の削除が
-/// NOT NULL の違反で失敗することは、同期計画の期待の行 <c>realdb-set-null-not-null-child-ddl-applies-delete-fails</c>）。
+/// NOT NULL の違反で失敗することは、同期計画の期待の行 <c>realdb-set-null-not-null-child-ddl-applies-delete-fails</c>）
 /// </summary>
 internal static class SetNullOnNotNullColumnSchema
 {

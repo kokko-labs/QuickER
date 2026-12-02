@@ -16,7 +16,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// EF Core 版 Repository のカスケードの一括削除（<c>Query().ExecuteDeleteAsync(cascadeDelete: true)</c>）が、実行した文と
-/// 消した行の両面で決めたとおりに動くことを、SQLite の実ファイルで確かめる（Docker 不要）。
+/// 消した行の両面で決めたとおりに動くことを、SQLite の実ファイルで確かめる（Docker 不要）
 /// </summary>
 /// <remarks>
 /// <para>

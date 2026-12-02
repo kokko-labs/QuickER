@@ -7,7 +7,7 @@ using QuickER.Model;
 namespace QuickER.Provider;
 
 /// <summary>
-/// DDL の外部キーの文の前に、その方言で適用に失敗し得る外部キーを名指しする注意コメントを書く（英語＝生成 SQL の固定文の正本）。
+/// DDL の外部キーの文の前に、その方言で適用に失敗し得る外部キーを名指しする注意コメントを書く（英語＝生成 SQL の固定文の正本）
 /// </summary>
 /// <remarks>
 /// <para>

@@ -8,7 +8,7 @@ using QuickER.ViewModels;
 namespace QuickER.Tests.Gui.ViewModels;
 
 /// <summary>
-/// ミニマップの描画データが、テーブルの移動・タイトルの色の変更の直後に最新の状態を映すことを固定するテストクラス。
+/// ミニマップの描画データが、テーブルの移動・タイトルの色の変更の直後に最新の状態を映すことを固定するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

@@ -8,7 +8,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// 中立なツール定義（<see cref="ToolDefinition"/>）から Copilot SDK のツール宣言
-/// （<see cref="CopilotToolDeclaration"/>）への変換を検証するテストクラス。
+/// （<see cref="CopilotToolDeclaration"/>）への変換を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 「呼び出せる実体（<see cref="AIFunction"/>）を伴わない宣言」であることが Copilot 接続の要
@@ -51,7 +51,7 @@ public class CopilotToolDeclarationTests
 
     /// <summary>
     /// 呼び出し可能な <see cref="AIFunction"/> ではないことを検証する
-    /// （SDK はこの型判定で「自動実行するか、client へ手動解決を委ねるか」を分ける）。
+    /// （SDK はこの型判定で「自動実行するか、client へ手動解決を委ねるか」を分ける）
     /// </summary>
     [Fact(DisplayName = "AIFunction ではない（手動解決へ回る宣言）")]
     public void Declaration_IsNotInvocableFunction()

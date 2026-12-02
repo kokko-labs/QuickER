@@ -9,7 +9,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 主キーのテキスト（#25）。日時はどの Kind で書いた値も、読み戻した行（Kind を持たない）と同じテキストになること、
 /// Kind つきのテキストも Kind を落として読むこと、decimal は指数表記を使わずスケールに依らないテキストになることを、
-/// 生成された記述子とキーのテキストの関数で直接確かめる。
+/// 生成された記述子とキーのテキストの関数で直接確かめる
 /// </summary>
 [Trait("Category", "Integration")]
 [RuntimeCell(RuntimeFeatures.SyncSupport, RuntimeTarget.AdoSqlite)]

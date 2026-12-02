@@ -6,7 +6,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// リモート面の CRUD・グラフ保存・null の引数と要素・保存の応答の書き戻し（サーバーの Save フックが書いた値・位置での照合・
 /// cascadeSave: false・除外 blob を運ばないこと）・除外 blob を未取得のまま送った更新のシナリオ。どれもリモート面の手だけで組むので、
-/// 5 つの実装先（直結の 3 つとリモートの 2 つ）で流れる。
+/// 5 つの実装先（直結の 3 つとリモートの 2 つ）で流れる
 /// </summary>
 /// <remarks>
 /// 生成コードのランタイムテスト（RemoteService の CRUD と保存・RemoteSaveRowOrder・RemoteSaveWriteBack・RemoteEfCoreUnboundedBinary）から

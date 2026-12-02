@@ -8,7 +8,7 @@ namespace QuickER.Tests.Provider;
 
 /// <summary>
 /// 「長さを要する型の長さ無しは書き出せない」（<see cref="ITypeCatalog.TryFormat"/> が <c>false</c>）ことの
-/// 波及先のうち、コード生成の出力（verbatim 併記）を固定するテストクラス。
+/// 波及先のうち、コード生成の出力（verbatim 併記）を固定するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -27,7 +27,7 @@ namespace QuickER.Tests.Provider;
 public class LengthlessTypeFormattingTests
 {
     /// <summary>
-    /// 長さ無しの文字列列には <c>[DbColumnMeta]</c> の verbatim 併記（<c>NativeType</c>）が付く。
+    /// 長さ無しの文字列列には <c>[DbColumnMeta]</c> の verbatim 併記（<c>NativeType</c>）が付く
     /// </summary>
     /// <remarks>
     /// <para>

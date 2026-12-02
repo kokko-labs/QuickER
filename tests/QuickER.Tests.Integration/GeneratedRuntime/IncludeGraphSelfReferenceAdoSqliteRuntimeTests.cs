@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// edge-skip の実行時観測を<b>QuickER の <c>SqliteRepository</c> 版</b>で実ファイル SQLite に流す派生
-/// （Docker 不要＝CI 常時実行）。
+/// （Docker 不要＝CI 常時実行）
 /// </summary>
 [RuntimeCell(RuntimeFeatures.IncludeGraphSelfReference, RuntimeTarget.AdoSqlite)]
 public sealed class IncludeGraphSelfReferenceAdoSqliteRuntimeTests

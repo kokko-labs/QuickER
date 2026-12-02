@@ -8,7 +8,7 @@ namespace QuickER.Tests.Provider.Oracle;
 
 /// <summary>
 /// <see cref="OracleProvider"/> が図を通して型を解決し、コード生成と接続文字列を組めることを検証するテストクラス。
-/// 結線・メタデータ・レジストリは方言の型の表の <c>Provider_IsWired</c>（oracle）が固定する。
+/// 結線・メタデータ・レジストリは方言の型の表の <c>Provider_IsWired</c>（oracle）が固定する
 /// </summary>
 public class OracleProviderTests
 {

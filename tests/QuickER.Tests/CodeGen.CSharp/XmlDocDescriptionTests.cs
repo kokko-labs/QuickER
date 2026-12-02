@@ -5,7 +5,7 @@ using QuickER.Model;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// 生成コードの XML doc <c>&lt;summary&gt;</c> へ図の説明（Description）を反映する機能を検証するテストクラス。
+/// 生成コードの XML doc <c>&lt;summary&gt;</c> へ図の説明（Description）を反映する機能を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 図の Description が非空なら summary を説明文へ置き換え、空なら従来の定型文へフォールバックする。

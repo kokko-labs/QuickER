@@ -6,7 +6,7 @@ namespace QuickER.Tests.GeneratedInMemoryFixture;
 
 /// <summary>
 /// アクセサが null を返す子コレクション登録（<c>AddChildren</c>）の許容を、コミット済みフィクスチャ
-/// （<c>InMemoryFixture.g.cs</c> の NodeEditModel＋テスト側 partial）の実型で検証する（DB 不要・CI 常時実行）。
+/// （<c>InMemoryFixture.g.cs</c> の NodeEditModel＋テスト側 partial）の実型で検証する（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// 固定する規則: 子コレクションのアクセサが null を返す間、そのリンクは空として扱われる（単一子の
@@ -35,7 +35,7 @@ public sealed class EditModelNullChildLinkTests
     }
 }
 
-/// <summary>null を返す子コレクションアクセサを登録するテスト用 partial（上のテスト専用・null リンクは空として無害）。</summary>
+/// <summary>null を返す子コレクションアクセサを登録するテスト用 partial（上のテスト専用・null リンクは空として無害）</summary>
 public partial class NodeEditModel
 {
     /// <inheritdoc />

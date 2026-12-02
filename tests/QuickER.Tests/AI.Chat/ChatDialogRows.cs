@@ -122,7 +122,7 @@ internal static partial class ChatDialogRows
     /// <summary>
     /// VM が内部で持つ API キーエンジン（<c>_apiKeyEngine</c>）の会話履歴（<c>_history</c>）へ、
     /// 実ドライバ（実 HTTP 呼び出し）を経由せずに直接 1 件差し込む。
-    /// 「既に送信済みの添付付きメッセージが会話履歴に残っている」状態を、ネットワークなしで再現する。
+    /// 「既に送信済みの添付付きメッセージが会話履歴に残っている」状態を、ネットワークなしで再現する
     /// </summary>
     private static void InjectApiKeyEngineHistoryItem(
         AiChatDialogViewModel vm,

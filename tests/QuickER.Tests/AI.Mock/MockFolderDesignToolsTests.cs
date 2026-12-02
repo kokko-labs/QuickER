@@ -6,7 +6,7 @@ using QuickER.Mcp;
 namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
-/// <see cref="MockFolderDesignTools"/> のツール定義（英語・スキーマ形状・遅延ロード無効）を検証するテストクラス。
+/// <see cref="MockFolderDesignTools"/> のツール定義（英語・スキーマ形状・遅延ロード無効）を検証するテストクラス
 /// </summary>
 public class MockFolderDesignToolsTests
 {

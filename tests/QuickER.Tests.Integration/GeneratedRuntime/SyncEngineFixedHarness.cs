@@ -9,7 +9,7 @@ using QuickER.Tests.GeneratedSyncModelFixture.Repositories.Sqlite;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 新しいエンジンの決まった形の行（<see cref="SyncEngineFixedRows"/>）の端末とサーバー役。
+/// 新しいエンジンの決まった形の行（<see cref="SyncEngineFixedRows"/>）の端末とサーバー役
 /// </summary>
 /// <remarks>
 /// <para>

@@ -120,7 +120,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         );
 
     /// <summary>
-    /// エンティティを FK トポロジカル順（親が先）へ並べる。
+    /// エンティティを FK トポロジカル順（親が先）へ並べる
     /// </summary>
     /// <remarks>
     /// ダウンロードの適用は親→子、削除は子→親でなければ FK 制約に触れる。自己参照は辺として数えない。循環参照がある図では
@@ -388,7 +388,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>
-    /// 記述子の <c>FillUnsetUnboundedBinaries</c>（NOT NULL の除外列が null なら空の値を入れる処理）を組み立てる。
+    /// 記述子の <c>FillUnsetUnboundedBinaries</c>（NOT NULL の除外列が null なら空の値を入れる処理）を組み立てる
     /// </summary>
     /// <remarks>
     /// 除外列が無い・NOT NULL の除外列が無いときは空文字（記述子の既定＝何もしない）。値オブジェクトは空配列から
@@ -427,7 +427,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>
-    /// 記述子の親参照（子の行から親のキーのテキストを読む関数の表）を組み立てる。
+    /// 記述子の親参照（子の行から親のキーのテキストを読む関数の表）を組み立てる
     /// </summary>
     /// <remarks>
     /// <para>
@@ -501,7 +501,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>
-    /// 記述子の、この表を参照する外部キーの並び（<c>LocalReferences</c>）を組み立てる。
+    /// 記述子の、この表を参照する外部キーの並び（<c>LocalReferences</c>）を組み立てる
     /// </summary>
     /// <remarks>
     /// <para>
@@ -547,7 +547,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
     /// <summary>
     /// 記述子の、<c>LocalReferences</c> に載らない外部キーでこの表を参照するテーブル名の並び
-    /// （<c>UnlistedReferencingTableNames</c>）を組み立てる。
+    /// （<c>UnlistedReferencingTableNames</c>）を組み立てる
     /// </summary>
     /// <remarks>
     /// このテーブルの列を親とする列ペアを持つリレーションのうち、<see cref="ListedReferences"/> が載せないもの
@@ -639,7 +639,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>
-    /// 記述子へ載せる除外列（無制限バイナリ列）のアクセサ表（列名 → 読み書きのラムダ）を組み立てる。
+    /// 記述子へ載せる除外列（無制限バイナリ列）のアクセサ表（列名 → 読み書きのラムダ）を組み立てる
     /// </summary>
     /// <remarks>
     /// <para>

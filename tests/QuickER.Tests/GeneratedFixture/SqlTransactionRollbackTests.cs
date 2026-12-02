@@ -15,7 +15,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 生成ランタイムの失敗経路が「元の例外を握りつぶさない」ことを、共有ヘルパー <c>SqlTransactions</c> の
-/// 実挙動（実 SQLite トランザクション）と、生成コードの構造（コミット後処理を try の外へ出す）で検証する。
+/// 実挙動（実 SQLite トランザクション）と、生成コードの構造（コミット後処理を try の外へ出す）で検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -105,7 +105,7 @@ public sealed class SqlTransactionRollbackTests
 
     /// <summary>
     /// 生成コードの構造固定: コミット後処理（版の反映・<c>AcceptChanges</c>）は try の外にあり、
-    /// catch は共有ヘルパーだけを呼ぶ。
+    /// catch は共有ヘルパーだけを呼ぶ
     /// </summary>
     /// <remarks>
     /// 「commit 後処理が throw したら元の例外が失われる」という失敗は実 DB では作りにくい（版の反映も

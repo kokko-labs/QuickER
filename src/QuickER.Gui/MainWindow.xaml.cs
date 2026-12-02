@@ -59,7 +59,7 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// フィーチャーモジュールのツールバーボタン群を、グループ区切り（BeginsGroup）のくくりごとに
-    /// 1 つの ItemsControl として生成し、ツールバー WrapPanel のアンカー位置へ挿入する。
+    /// 1 つの ItemsControl として生成し、ツールバー WrapPanel のアンカー位置へ挿入する
     /// </summary>
     /// <remarks>
     /// WrapPanel は 1 つの子要素を 1 塊として折り返すため、全ボタンを単一の ItemsControl に入れると
@@ -187,7 +187,7 @@ public partial class MainWindow : Window
 
     /// <summary>現在のエンティティ全体に合わせて倍率とスクロール位置を適用する</summary>
     /// <param name="allowShrink">
-    /// true なら収まるまで縮小する（明示の「全体を表示」）。false なら等倍のまま表示する（自動 fit）。
+    /// true なら収まるまで縮小する（明示の「全体を表示」）。false なら等倍のまま表示する（自動 fit）
     /// </param>
     private void ApplyFitToWindow(bool allowShrink)
     {

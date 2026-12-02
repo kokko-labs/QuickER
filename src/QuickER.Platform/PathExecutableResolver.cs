@@ -4,7 +4,7 @@ namespace QuickER.Platform;
 
 /// <summary>
 /// PATH 環境変数を走査してコマンドの実行ファイルを解決する共有ロジック。
-/// 各 CLI バックエンド（codex / claude / copilot）のロケーターが同じ規則を共有するための 1 本化。
+/// 各 CLI バックエンド（codex / claude / copilot）のロケーターが同じ規則を共有するための 1 本化
 /// </summary>
 /// <remarks>
 /// 結果はキャッシュしない（接続タブを開き直すたびに再評価できるようにするため。

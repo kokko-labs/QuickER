@@ -7,7 +7,7 @@ using Xunit;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// テーブル名・カラム名 → C# 識別子変換（<c>CSharpNameConverter</c>）の境界を検証する。
+/// テーブル名・カラム名 → C# 識別子変換（<c>CSharpNameConverter</c>）の境界を検証する
 /// </summary>
 /// <remarks>
 /// <para>

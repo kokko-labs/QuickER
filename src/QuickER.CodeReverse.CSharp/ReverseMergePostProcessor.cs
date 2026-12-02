@@ -5,7 +5,7 @@ using QuickER.Provider;
 namespace QuickER.CodeReverse.CSharp;
 
 /// <summary>
-/// コード取込（GUI マージ）専用の後処理。コードが語っていない情報を現在図から温存する。
+/// コード取込（GUI マージ）専用の後処理。コードが語っていない情報を現在図から温存する
 /// </summary>
 /// <remarks>
 /// <para>

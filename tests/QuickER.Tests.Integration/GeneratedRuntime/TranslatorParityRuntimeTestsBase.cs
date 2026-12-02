@@ -21,7 +21,7 @@ public readonly record struct BinaryColumnLength(int Length, bool FixedLength);
 
 /// <summary>
 /// 生成ランタイムの式の翻訳を、3 つの実装先（SQL Server の ADO・SQLite の ADO・インメモリ）で
-/// C# の意味論（同じシードへ LINQ to Objects を当てた結果）と突き合わせる共通基底。
+/// C# の意味論（同じシードへ LINQ to Objects を当てた結果）と突き合わせる共通基底
 /// </summary>
 /// <remarks>
 /// <para>
@@ -86,7 +86,7 @@ public abstract class TranslatorParityRuntimeTestsBase
         ).GetRequiredService<T>();
 
     /// <summary>
-    /// probes のシード。呼ぶたびに新しいインスタンスを返す（挿入がインスタンスの状態を変えるため使い回さない）。
+    /// probes のシード。呼ぶたびに新しいインスタンスを返す（挿入がインスタンスの状態を変えるため使い回さない）
     /// </summary>
     /// <remarks>
     /// オフセットつき日時は UTC へ換算すると年・日・時が変わる値を混ぜる（id 1・2・5）。名前は空白だけ・タブ・
@@ -263,7 +263,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     internal static readonly DateTime SmallAtFirst = new(1900, 1, 1);
 
     /// <summary>
-    /// 実装先の Query() が返す行の集合が、同じ実装先から読み戻した全行へ C# のラムダを当てた結果と一致することを表明する。
+    /// 実装先の Query() が返す行の集合が、同じ実装先から読み戻した全行へ C# のラムダを当てた結果と一致することを表明する
     /// </summary>
     /// <param name="predicate">述語</param>
     /// <param name="known">C# と割れると宣言した行の理由（null なら一致を表明し、あれば割れることを表明する）</param>
@@ -282,7 +282,7 @@ public abstract class TranslatorParityRuntimeTestsBase
 
     /// <summary>
     /// <paramref name="repository"/> の Query() が返す行の集合が、同じ実装先から読み戻した全行へ C# のラムダを当てた結果と
-    /// 一致することを表明する（表を問わない形。<paramref name="seeded"/> は読み戻す行の数）。
+    /// 一致することを表明する（表を問わない形。<paramref name="seeded"/> は読み戻す行の数）
     /// </summary>
     protected static async Task ShouldMatchCSharpAsync<TEntity, TKey>(
         IRepository<TEntity, TKey> repository,
@@ -595,7 +595,7 @@ public abstract class TranslatorParityRuntimeTestsBase
             .ToDictionary(StringComparer.Ordinal);
 
     /// <summary>
-    /// 述語の表（<see cref="TranslatorParityPredicateRows"/>）の 1 行が、C# と同じ行を返すことを検証する。
+    /// 述語の表（<see cref="TranslatorParityPredicateRows"/>）の 1 行が、C# と同じ行を返すことを検証する
     /// </summary>
     /// <remarks>
     /// 行は式の翻訳の NULL の補償・否定の反転と畳み込み・IN の null の要素・空の IN・bool 列の短縮形などの形を持つ。
@@ -869,7 +869,7 @@ public abstract class TranslatorParityRuntimeTestsBase
 
     /// <summary>
     /// 値の束縛の生成の表（<see cref="TranslatorParityBindingRows"/>）の 1 行が、C# の評価と同じ答えを返すことを検証する
-    /// （例外は不一致。既知の失敗は <see cref="TranslatorParityBindingKnownFailures"/> と厳密に照合する）。
+    /// （例外は不一致。既知の失敗は <see cref="TranslatorParityBindingKnownFailures"/> と厳密に照合する）
     /// </summary>
     /// <remarks>
     /// Query は当たる行のキーを、ExecuteDelete は消した数と残った行のキー（C# の補集合）を比べる。ExecuteUpdate の経路は EF Core 版だけが持つ
@@ -1199,7 +1199,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     // ===== 列を含まない部分式（クロージャの値・定数）は先に評価する =====
 
     /// <summary>
-    /// 「null なら絞らない」書き方が、絞らない側・絞る側の両方で C# と同じ行を返すことを検証する。
+    /// 「null なら絞らない」書き方が、絞らない側・絞る側の両方で C# と同じ行を返すことを検証する
     /// </summary>
     /// <remarks>
     /// 列を含まない比較（<c>filter == null</c>）を値どうしのパラメータ比較にすると、NULL を束縛した <c>@p0 = @p1</c> が
@@ -1219,7 +1219,7 @@ public abstract class TranslatorParityRuntimeTestsBase
         await ShouldMatchCSharpAsync(x => alice != null && x.Name == alice);
     }
 
-    /// <summary>列を含まない bool の部分式が、論理演算のどちら側にあっても C# と同じ行を返すことを検証する。</summary>
+    /// <summary>列を含まない bool の部分式が、論理演算のどちら側にあっても C# と同じ行を返すことを検証する</summary>
     [Fact(DisplayName = "[翻訳パリティ] 列を含まない bool の部分式を先に評価する")]
     public async Task ColumnFreeBoolean_IsEvaluatedFirst()
     {
@@ -1239,7 +1239,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     }
 
     /// <summary>
-    /// 左辺で結論が決まるとき、右辺の列を含まない部分を評価しないことを検証する（C# の短絡評価）。
+    /// 左辺で結論が決まるとき、右辺の列を含まない部分を評価しないことを検証する（C# の短絡評価）
     /// </summary>
     /// <remarks><c>text</c> は null なので、右辺の <c>text.Length</c> を評価すると NullReferenceException になる。</remarks>
     [Fact(DisplayName = "[翻訳パリティ] 論理演算は C# と同じく左から短絡する")]
@@ -1256,7 +1256,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     // ===== 固定長の列の LIKE =====
 
     /// <summary>
-    /// 固定長の列（<c>nchar(10)</c>）への StartsWith / EndsWith / Contains が C# と同じ行を返すことを検証する。
+    /// 固定長の列（<c>nchar(10)</c>）への StartsWith / EndsWith / Contains が C# と同じ行を返すことを検証する
     /// </summary>
     /// <remarks>
     /// パターンを列の固定長の型で束縛すると、パターン自体が空白で詰められ（<c>'ab%       '</c>）一致しなくなる。
@@ -1271,7 +1271,7 @@ public abstract class TranslatorParityRuntimeTestsBase
         await ShouldMatchCSharpAsync(x => x.Code != null && x.Code.Contains("ab"));
     }
 
-    /// <summary>char を受ける多重定義の文字列一致が、C# と同じ行を返すことを検証する。</summary>
+    /// <summary>char を受ける多重定義の文字列一致が、C# と同じ行を返すことを検証する</summary>
     [Fact(DisplayName = "[翻訳パリティ] char を受ける文字列一致が C# と同じ行を返す")]
     public async Task StringMatchWithCharArgument_MatchesCSharp()
     {
@@ -1286,7 +1286,7 @@ public abstract class TranslatorParityRuntimeTestsBase
 
     /// <summary>
     /// <c>string.IsNullOrEmpty</c> / <c>IsNullOrWhiteSpace</c> が、空白だけ・タブ・全角空白・改行を含む値で
-    /// C# と同じ行を返すことを検証する（可変長の name 列と固定長の code 列の両方）。
+    /// C# と同じ行を返すことを検証する（可変長の name 列と固定長の code 列の両方）
     /// </summary>
     /// <remarks>
     /// SQL Server の <c>col = ''</c> は末尾の空白を無視して比べるため、空白だけの値も空とみなす。
@@ -1308,7 +1308,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     // ===== 識別子の引用 =====
 
     /// <summary>
-    /// 予約語の列名（<c>group</c>）・閉じ角括弧を含む列名（<c>x]y</c>）の値を Query() で読み戻せることを検証する。
+    /// 予約語の列名（<c>group</c>）・閉じ角括弧を含む列名（<c>x]y</c>）の値を Query() で読み戻せることを検証する
     /// </summary>
     /// <remarks>
     /// SQL Server の取得は列名を角括弧で囲む（Include の無い取得はプレーン SELECT の列リスト、Include のある取得は
@@ -1334,7 +1334,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     }
 
     /// <summary>
-    /// 予約語の表名（<c>order</c>）を親に持つ Include が、子方向・親参照の両方で関連を組み立てることを検証する。
+    /// 予約語の表名（<c>order</c>）を親に持つ Include が、子方向・親参照の両方で関連を組み立てることを検証する
     /// </summary>
     /// <remarks>
     /// 親参照のナビゲーション名 <c>Order</c> は SQL Server の FOR JSON で別名になる。角括弧で囲まないと構文エラーになる。
@@ -1379,7 +1379,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     }
 
     /// <summary>
-    /// ナビゲーションプロパティを使う条件・並び替えを、どの実装先も NotSupportedException で断ることを検証する。
+    /// ナビゲーションプロパティを使う条件・並び替えを、どの実装先も NotSupportedException で断ることを検証する
     /// </summary>
     /// <remarks>
     /// ナビゲーションは列ではない。SQL の実装先は翻訳できずに断る。インメモリは行だけを持ち、保存行のナビゲーションは
@@ -1419,7 +1419,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     private const int CrossTypeChildCount = 5;
 
     /// <summary>
-    /// 主キーが long（bigint）・外部キーが int の親子を投入する（SQL Server はこの外部キー制約を作らないが、値の組は同じ）。
+    /// 主キーが long（bigint）・外部キーが int の親子を投入する（SQL Server はこの外部キー制約を作らないが、値の組は同じ）
     /// </summary>
     private async Task SeedCrossTypeFamilyAsync()
     {
@@ -1489,7 +1489,7 @@ public abstract class TranslatorParityRuntimeTestsBase
         ];
 
     /// <summary>
-    /// 主キーと外部キーの CLR の型が違う（long と int）親子でも、Include が子方向・親参照の両方で関連を組み立てることを検証する。
+    /// 主キーと外部キーの CLR の型が違う（long と int）親子でも、Include が子方向・親参照の両方で関連を組み立てることを検証する
     /// </summary>
     /// <remarks>
     /// 箱詰めした値どうしの比較では <c>(object)1L</c> と <c>(object)1</c> が等しくならないため、
@@ -1534,7 +1534,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     }
 
     /// <summary>
-    /// 主キーと外部キーの型が違う親子で、カスケードつきの一括削除が子まで消すことを検証する。
+    /// 主キーと外部キーの型が違う親子で、カスケードつきの一括削除が子まで消すことを検証する
     /// </summary>
     /// <remarks>SQL の実装先は SQL の副問い合わせで子を消す。インメモリは CLR の値で子を探すため、型が違うと子が残っていた。</remarks>
     [Fact(
@@ -1559,7 +1559,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     // ===== 更新できる列が無い表の UPDATE =====
 
     /// <summary>
-    /// キー列だけの表で、直接の UpdateAsync とグラフ保存の更新が構文エラーにならず、行の有無を正しく返すことを検証する。
+    /// キー列だけの表で、直接の UpdateAsync とグラフ保存の更新が構文エラーにならず、行の有無を正しく返すことを検証する
     /// </summary>
     /// <remarks>
     /// 代入する列が 1 本も無いと UPDATE の SET が空になり、どちらの方言でも構文エラーになっていた。
@@ -1596,7 +1596,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     }
 
     /// <summary>
-    /// キー列と rowversion だけの表（SQL Server では更新できる列が無い）で、読み直した実体の更新が通ることを検証する。
+    /// キー列と rowversion だけの表（SQL Server では更新できる列が無い）で、読み直した実体の更新が通ることを検証する
     /// </summary>
     [Fact(DisplayName = "[翻訳パリティ] キー列と rowversion だけの表の更新が通る")]
     public async Task UpdateOfVersionOnlyTable_Succeeds()
@@ -1622,7 +1622,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     // ===== 日時の部品 =====
 
     /// <summary>
-    /// <c>Nullable&lt;T&gt;.Value</c> を経由した列の参照（日付の部品・比較）が翻訳され、C# と同じ行を返すことを検証する。
+    /// <c>Nullable&lt;T&gt;.Value</c> を経由した列の参照（日付の部品・比較）が翻訳され、C# と同じ行を返すことを検証する
     /// </summary>
     [Fact(DisplayName = "[翻訳パリティ] Nullable の Value を経由した列の参照が C# と同じ行を返す")]
     public async Task NullableValueAccess_MatchesCSharp()
@@ -1638,7 +1638,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     }
 
     /// <summary>
-    /// 日時の列の <c>.Date</c> が、等号・範囲の比較で C# と同じ行を返すことを検証する。
+    /// 日時の列の <c>.Date</c> が、等号・範囲の比較で C# と同じ行を返すことを検証する
     /// </summary>
     /// <remarks>
     /// SQLite の <c>date(col)</c> は 'YYYY-MM-DD' を返すが、DateTime のパラメータは 'YYYY-MM-DD HH:MM:SS' で束縛されるため、
@@ -1657,7 +1657,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     }
 
     /// <summary>
-    /// オフセットつき日時の列の日付部品が、UTC へ換算されずに格納した時差のまま評価されることを検証する（C# と同じ）。
+    /// オフセットつき日時の列の日付部品が、UTC へ換算されずに格納した時差のまま評価されることを検証する（C# と同じ）
     /// </summary>
     [Fact(DisplayName = "[翻訳パリティ] オフセットつき日時の日付部品が C# と同じ行を返す")]
     public async Task DateTimeOffsetParts_MatchCSharp()

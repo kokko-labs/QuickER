@@ -7,7 +7,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 楽観排他のランタイムスイートを <b>rowversion 列 × 値オブジェクト</b>の図で、実 HTTP のリモート 3 階層へ流す派生のうち、
-/// サーバー実体が本フィクスチャの<b>インメモリ Repository</b>のもの（Docker 不要＝CI 常時実行）。
+/// サーバー実体が本フィクスチャの<b>インメモリ Repository</b>のもの（Docker 不要＝CI 常時実行）
 /// </summary>
 /// <remarks>
 /// <c>AddGeneratedInMemoryRepositories</c> はリモート面への転送登録も行う。サーバーはテストごとに空で起動するので、

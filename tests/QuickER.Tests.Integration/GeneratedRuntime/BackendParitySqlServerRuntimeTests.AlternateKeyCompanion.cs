@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 代替キーの行と、同じグラフ保存のほかの行の組（SQL Server の系統）。代替キーを書いた後に、同じ保存のほかの行の理由で
-/// 試行をやり直す経路を、QuickER 版と EF Core の一致で確かめる。
+/// 試行をやり直す経路を、QuickER 版と EF Core の一致で確かめる
 /// </summary>
 /// <remarks>
 /// 軸は 3 つ：代替キーの行の形（<see cref="AlternateKeyRowShape"/>）× 同じ保存のほかの行（<see cref="AlternateKeyCompanion"/>）×
@@ -145,7 +145,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
     }
 
     /// <summary>
-    /// 代替キーの行とほかの行を、グラフ保存 1 回で保存する。
+    /// 代替キーの行とほかの行を、グラフ保存 1 回で保存する
     /// </summary>
     /// <remarks>
     /// <para>

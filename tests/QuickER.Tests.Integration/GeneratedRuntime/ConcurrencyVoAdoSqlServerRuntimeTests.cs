@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 楽観排他のランタイムスイートを <b>rowversion 列 × 値オブジェクト</b>の図で、QuickER 版 Repository
-/// （SQL Server 方言）から実 SQL Server（Testcontainers・Docker 依存）へ流す派生。
+/// （SQL Server 方言）から実 SQL Server（Testcontainers・Docker 依存）へ流す派生
 /// </summary>
 /// <remarks>
 /// <para>

@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 楽観排他のランタイムスイートを<b>実 HTTP のリモート 3 階層</b>で流す派生のうち、サーバー実体が
-/// <b>QuickER 版 Repository（SQL Server 方言）× 実 SQL Server</b>（Testcontainers・Docker 依存）のもの。
+/// <b>QuickER 版 Repository（SQL Server 方言）× 実 SQL Server</b>（Testcontainers・Docker 依存）のもの
 /// </summary>
 /// <remarks>
 /// <para>

@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 名前付きクエリの自由 SQL の戻り形の表（<see cref="NamedQueryRawSqlRows"/>）を、<b>QuickER 版 Repository（SQL Server 方言）</b>で
-/// 実 SQL Server（Testcontainers・Docker 依存）に流す派生。
+/// 実 SQL Server（Testcontainers・Docker 依存）に流す派生
 /// </summary>
 /// <remarks>
 /// <para>

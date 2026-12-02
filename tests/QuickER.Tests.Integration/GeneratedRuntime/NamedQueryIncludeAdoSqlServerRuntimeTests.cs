@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 名前付きクエリの一緒に取るナビゲーション（Include）を、QuickER 版 Repository（SQL Server 方言）で実 SQL Server
 /// （Testcontainers・Docker 依存）に流す。答え（親参照・子の一覧・並び順・ページング・該当なし）と、1 回のクエリが SQL を
-/// ちょうど 1 本だけ流すこと（FOR JSON の 1 文で親と子を読む）を見る。
+/// ちょうど 1 本だけ流すこと（FOR JSON の 1 文で親と子を読む）を見る
 /// </summary>
 /// <remarks>
 /// 実装先どうしの一致のエンジン（<c>named-query-include-*</c>）は SQLite 方言の図で流すので、SQL Server の FOR JSON の読み込みは

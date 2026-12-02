@@ -4,7 +4,7 @@ using QuickER.Tests.GeneratedSyncModelFixture;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 適用の試行の上限（エンジンの MaxApplyAttempts＝200）を超える深さの親子の鎖を降ろすシナリオ。転送はすべて。
+/// 適用の試行の上限（エンジンの MaxApplyAttempts＝200）を超える深さの親子の鎖を降ろすシナリオ。転送はすべて
 /// </summary>
 /// <remarks>
 /// <para>

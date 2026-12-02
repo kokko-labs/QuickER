@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
 /// D: <see cref="SqliteProvider.BuildConnectionString"/>（<see cref="SqliteConnectionStringFactory.Build"/>）で
-/// 共通接続設定から組み立てた接続文字列の振る舞いを検証する統合テスト。
+/// 共通接続設定から組み立てた接続文字列の振る舞いを検証する統合テスト
 /// </summary>
 /// <remarks>
 /// SQLite はインプロセスのため Docker / Testcontainers を使わず、CI でも常時実行される。
@@ -25,7 +25,7 @@ public sealed class SqliteConnectionStringFactoryIntegrationTests
 
     /// <summary>
     /// 実在する DB ファイルへ <see cref="SqliteProvider.BuildConnectionString"/> の接続文字列で接続し、
-    /// <see cref="SqliteSchemaImporter.ImportAsync(string, CancellationToken)"/> が成功して取込できることを検証する。
+    /// <see cref="SqliteSchemaImporter.ImportAsync(string, CancellationToken)"/> が成功して取込できることを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] D: 接続文字列ファクトリの出力で実在 DB へ接続し取込が成功する"
@@ -85,7 +85,7 @@ public sealed class SqliteConnectionStringFactoryIntegrationTests
 
     /// <summary>
     /// 存在しないパスに対しては接続が失敗し、かつ空の DB ファイルが生成されないことを検証する
-    /// （取込専用 <c>Mode=ReadOnly</c> の設計意図を守るガードテスト）。
+    /// （取込専用 <c>Mode=ReadOnly</c> の設計意図を守るガードテスト）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] D: 存在しないパスは接続失敗し空 DB を生成しない（ReadOnly ガード）"

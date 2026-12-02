@@ -9,7 +9,7 @@ using QuickER.Tests.Integration;
 namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
-/// SQLite の取込忠実性（仮想テーブル・付属表（シャドウテーブル）の除外）の統合テスト。
+/// SQLite の取込忠実性（仮想テーブル・付属表（シャドウテーブル）の除外）の統合テスト
 /// </summary>
 /// <remarks>
 /// <see cref="SqliteDdlRoundTripIntegrationTests"/> が「QuickER が作った DDL が往復するか」を見るのに対し、
@@ -24,7 +24,7 @@ public sealed class SqliteImportFidelityIntegrationTests
 
     /// <summary>
     /// FTS5 仮想テーブルは本体・付属表（シャドウテーブル）ともに取り込まれず、
-    /// 本体 1 件だけの <see cref="SchemaImportWarningKind.VirtualTableExcluded"/> 警告が出る。
+    /// 本体 1 件だけの <see cref="SchemaImportWarningKind.VirtualTableExcluded"/> 警告が出る
     /// </summary>
     [Fact(
         DisplayName = "[Integration] FTS5 仮想テーブルは本体・付属表ともに取り込まれず警告 1 件が出る"
@@ -59,7 +59,7 @@ CREATE VIRTUAL TABLE docs USING fts5(title, body);
     }
 
     /// <summary>
-    /// R*Tree 仮想テーブルも FTS5 と同じ規則で除外される。
+    /// R*Tree 仮想テーブルも FTS5 と同じ規則で除外される
     /// </summary>
     [Fact(
         DisplayName = "[Integration] R*Tree 仮想テーブルは本体・付属表ともに取り込まれず警告 1 件が出る"
@@ -93,7 +93,7 @@ CREATE VIRTUAL TABLE geo USING rtree(id, minx, maxx, miny, maxy);
 
     /// <summary>
     /// FTS5 / R*Tree が同じ DB に混在しても、それぞれ独立に本体だけが名指しされる
-    /// （通常テーブル・外部キーを持つ図の取込フローが仮想テーブルの混在で崩れないことも兼ねて確認する）。
+    /// （通常テーブル・外部キーを持つ図の取込フローが仮想テーブルの混在で崩れないことも兼ねて確認する）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] 仮想テーブルが複数・通常テーブルの FK と混在しても各本体だけが警告される"
@@ -166,7 +166,7 @@ CREATE TABLE customers (
 
     /// <summary>
     /// 生成列（<c>GENERATED ALWAYS AS</c>）が取り込まれ、
-    /// <see cref="QuickER.Model.Column.IsComputed"/> つきで報告されることを検証する。
+    /// <see cref="QuickER.Model.Column.IsComputed"/> つきで報告されることを検証する
     /// </summary>
     /// <remarks>
     /// <c>PRAGMA table_info</c> は生成列を 1 行も返さない（実測）。列挙を <c>table_xinfo</c> へ替える前は
@@ -237,7 +237,7 @@ CREATE TABLE invoices (
     }
 
     /// <summary>
-    /// テーブル名にドットを含む DB でも取込が例外にならず、そのテーブルを外して名指しし、ほかのテーブルは取り込む（SL1）。
+    /// テーブル名にドットを含む DB でも取込が例外にならず、そのテーブルを外して名指しし、ほかのテーブルは取り込む（SL1）
     /// </summary>
     /// <remarks>
     /// PRAGMA の引数へ <see cref="SqliteIdentifier.Quote"/>（ドット分割クォート）を渡すと
@@ -279,7 +279,7 @@ CREATE TABLE customers (
 
     /// <summary>
     /// 参照先テーブルが実在しない FK は、リレーションを作らず <see cref="SchemaImportWarningKind.ForeignKeyOutsideScope"/>
-    /// で告げる（SL4）。
+    /// で告げる（SL4）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] SQLite: 参照先が実在しない FK は警告を出しリレーションを作らない"
@@ -313,7 +313,7 @@ CREATE TABLE child (
     }
 
     /// <summary>
-    /// 複合 FK で参照先テーブルが実在しない場合も、構成列ごとにではなく FK 単位で警告 1 件にまとまる（SL4）。
+    /// 複合 FK で参照先テーブルが実在しない場合も、構成列ごとにではなく FK 単位で警告 1 件にまとまる（SL4）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] SQLite: 複合 FK で参照先が実在しない場合も警告は 1 件にまとまる"
@@ -376,7 +376,7 @@ CREATE TABLE orders (
 
     /// <summary>
     /// rowid 表の非 INTEGER 単一列主キーは NOT NULL へ補正され（従来どおり維持）、
-    /// 補正したことが <see cref="SchemaImportWarningKind.PrimaryKeyNullabilityAdjusted"/> で報告される（SL3）。
+    /// 補正したことが <see cref="SchemaImportWarningKind.PrimaryKeyNullabilityAdjusted"/> で報告される（SL3）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] SQLite: rowid 表の TEXT 主キーは NOT NULL へ補正され警告される"
@@ -414,7 +414,7 @@ CREATE TABLE items (
 
     /// <summary>
     /// <c>WITHOUT ROWID</c> 表は SQLite 自身が主キー列への NULL を拒否するため、
-    /// 補正したところで実質的な補正にならず、警告が出ない（SL3）。
+    /// 補正したところで実質的な補正にならず、警告が出ない（SL3）
     /// </summary>
     [Fact(DisplayName = "[Integration] SQLite: WITHOUT ROWID 表の主キーは警告されない")]
     public async Task Import_WithoutRowidTable_DoesNotWarn()
@@ -443,7 +443,7 @@ CREATE TABLE items_wr (
     }
 
     /// <summary>
-    /// 単一列 <c>INTEGER PRIMARY KEY</c>（rowid 別名）は NULL を取り得ないため警告されない（SL3・回帰なし）。
+    /// 単一列 <c>INTEGER PRIMARY KEY</c>（rowid 別名）は NULL を取り得ないため警告されない（SL3・回帰なし）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] SQLite: 単一列 INTEGER PRIMARY KEY（rowid 別名）は警告されない"
@@ -472,7 +472,7 @@ CREATE TABLE widgets_alias (
 
     /// <summary>
     /// 宣言型 <c>INT</c> は <c>INTEGER</c> と綴りが違うため rowid 別名にならず、
-    /// NULL を許す普通の主キーとして警告される（SL3・境界ケース）。
+    /// NULL を許す普通の主キーとして警告される（SL3・境界ケース）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] SQLite: 単一列 INT PRIMARY KEY は rowid 別名にならず警告される"
@@ -503,7 +503,7 @@ CREATE TABLE widgets (
     }
 
     /// <summary>
-    /// 単一列の <c>INTEGER</c> の主キーの宣言の形ごとに、rowid の別名でなく NULL を持てる列だけが警告される（4 回目の効果測定の 4PC5）。
+    /// 単一列の <c>INTEGER</c> の主キーの宣言の形ごとに、rowid の別名でなく NULL を持てる列だけが警告される（4 回目の効果測定の 4PC5）
     /// </summary>
     /// <remarks>
     /// SQLite は列の制約の <c>INTEGER PRIMARY KEY DESC</c> を rowid の別名にしない（<c>PRAGMA index_list</c> に <c>origin='pk'</c> の索引を作り、
@@ -546,7 +546,7 @@ CREATE TABLE widgets (
     }
 
     /// <summary>
-    /// 複合主キーは rowid 別名になり得ないため、構成列が NULL 許容のままなら列ごとに警告される（SL3）。
+    /// 複合主キーは rowid 別名になり得ないため、構成列が NULL 許容のままなら列ごとに警告される（SL3）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] SQLite: NULL 許容の複合主キーは rowid 別名になり得ず列ごとに警告される"
@@ -577,7 +577,7 @@ CREATE TABLE composite_pk (
     }
 
     /// <summary>
-    /// 構成列が最初から <c>NOT NULL</c> の複合主キーは補正していないため警告されない（SL3・RI1）。
+    /// 構成列が最初から <c>NOT NULL</c> の複合主キーは補正していないため警告されない（SL3・RI1）
     /// </summary>
     /// <remarks>
     /// 他の DB から移したスキーマでごく普通に現れる形。ここで鳴ると
@@ -614,7 +614,7 @@ CREATE TABLE composite_pk (
     }
 
     /// <summary>
-    /// 構成列ごとに宣言が違う複合主キーでは、実際に補正した列だけが警告される（SL3・RI1）。
+    /// 構成列ごとに宣言が違う複合主キーでは、実際に補正した列だけが警告される（SL3・RI1）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] SQLite: 複合主キーの警告は NULL 許容だった列だけを名指しする"
@@ -703,7 +703,7 @@ CREATE TABLE loose (id INTEGER PRIMARY KEY, anything, ""with space"", data BLOB,
     /// <summary>
     /// ASCII 以外の大文字小文字だけが違う列名の衝突で捨てた列の一意制約と外部キーが、採用した列へ付け替わらないことを検証する
     /// （主キーと説明と同じく、一意制約・外部キーの構成列も綴りまで一致で引き当てる。親の列は宣言の綴りで返るので、
-    /// SQLite と同じ照合〔ASCII だけ大文字小文字を無視〕で採用した列の綴りへ直す＝捨てた "ä" は "Ä" に一致しない）。
+    /// SQLite と同じ照合〔ASCII だけ大文字小文字を無視〕で採用した列の綴りへ直す＝捨てた "ä" は "Ä" に一致しない）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] SQLite: 衝突で捨てた列の一意制約・外部キーは、採用した列へ付け替わらない"
@@ -786,7 +786,7 @@ CREATE TABLE u (id INTEGER PRIMARY KEY, a INT REFERENCES P (ID), b INT REFERENCE
     /// <summary>
     /// ASCII 以外の大文字小文字だけが違う同名テーブル（SQLite は ASCII しか畳まないので共存する）を、列を混ぜずに
     /// 片方だけ取り込み、警告として報告することを検証する。捨てた表の外部キー・索引は図に載せず、
-    /// <c>REFERENCES</c> の綴りは SQLite と同じく ASCII だけ大文字小文字を無視して残った表へ結ぶ。
+    /// <c>REFERENCES</c> の綴りは SQLite と同じく ASCII だけ大文字小文字を無視して残った表へ結ぶ
     /// </summary>
     [Fact(
         DisplayName = "[Integration] SQLite: 大文字小文字だけ違う同名テーブルは列を混ぜず片方を捨てて報告する"

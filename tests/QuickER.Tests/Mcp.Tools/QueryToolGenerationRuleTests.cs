@@ -12,7 +12,7 @@ namespace QuickER.Tests.Mcp.Tools;
 
 /// <summary>
 /// 生成で必ずエラーになるクエリ定義を <c>set_query</c> が保存前に拒否すること、その判定と文言が生成器と食い違わないことを、
-/// 同じ定義の表を両方へ流して検証する。
+/// 同じ定義の表を両方へ流して検証する
 /// </summary>
 /// <remarks>
 /// 各ケースは意味モデル（<see cref="QueryDefinition"/>）で書き、生成器へはそのまま図へ入れて、<c>set_query</c> へは

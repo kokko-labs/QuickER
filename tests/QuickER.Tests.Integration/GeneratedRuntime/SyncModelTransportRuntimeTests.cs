@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 転送経路・サーバー役をまたいで署名を比べるための正規化（同じ不具合が、経路やサーバーによって別の例外の型・文言で
-/// 届くため）。
+/// 届くため）
 /// </summary>
 /// <remarks>
 /// 例外の署名は「入口のメソッド＋違反の種類（外部キー・一意制約・NOT NULL・その他）＋推定した形」へ、表明 2・3・5 は
@@ -313,7 +313,7 @@ internal static class SyncModelEngineTransports
 /// 同期エンジンのモデルベーステストを HTTP 越し（in-process の Kestrel・生成された HTTP の差分ソースと同期専用の
 /// エンドポイント）で流す派生。端末は新しいエンジンの端末（<see cref="SyncModelEngineDevice"/>）。決定的なシナリオは直結の
 /// 新しいエンジンの端末と同じ違反（正規化した署名）になること、乱数の種は既知の失敗
-/// （<see cref="SyncModelEngineTransports.Known"/>）にしか当たらないことを確かめる。
+/// （<see cref="SyncModelEngineTransports.Known"/>）にしか当たらないことを確かめる
 /// </summary>
 /// <remarks>
 /// 直結に無いもの（アンカーの Base64 の往復・409 の競合の写し・バイナリのエンドポイントを通る blob のコピー）が、操作の
@@ -400,7 +400,7 @@ public sealed class SyncModelHttpRuntimeTests(ITestOutputHelper output) : ISyncM
 /// <summary>
 /// 同期エンジンのモデルベーステストを、実 SQL Server のサーバー役（生成された SQL Server 方言のリポジトリと直結の差分
 /// ソース・本物の rowversion と <c>MIN_ACTIVE_ROWVERSION()</c>）で流す派生（Docker）。端末は新しいエンジンの端末
-/// （<see cref="SyncModelEngineDevice"/>）。
+/// （<see cref="SyncModelEngineDevice"/>）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -615,7 +615,7 @@ public sealed class SyncModelSqlServerRuntimeTests(
 
 /// <summary>
 /// 同期エンジンのモデルベーステストを、HTTP 越し（in-process の Kestrel・生成された HTTP の差分ソースと同期専用の
-/// エンドポイント）× 実 SQL Server のサーバー役で流す派生（Docker）。
+/// エンドポイント）× 実 SQL Server のサーバー役で流す派生（Docker）
 /// </summary>
 /// <remarks>
 /// 実 SQL Server の事実（本物の rowversion・<c>MIN_ACTIVE_ROWVERSION()</c>・照合順序・外部キーのエラー）が、HTTP の
@@ -665,7 +665,7 @@ public sealed class SyncSupportRemoteAdoSqlServerRuntimeTests(
 
     /// <summary>
     /// 決定的なシナリオを、夜間（<see cref="EngineProfile.Nightly"/>）にだけ全部流す（普段の CI では流さない＝ユーザーの決定
-    /// 2026-11-13 の振り分け。実 SQL Server の直結の Theory が普段の網を持ち、HTTP のシリアライズとの組み合わせは夜間に見る）。
+    /// 2026-11-13 の振り分け。実 SQL Server の直結の Theory が普段の網を持ち、HTTP のシリアライズとの組み合わせは夜間に見る）
     /// </summary>
     /// <remarks>
     /// プロファイルは種の決め方（<see cref="SeedSource.Resolve"/>）から読む（読み方の写しを作らない）。夜間のワークフローは

@@ -10,7 +10,7 @@ namespace QuickER.Tests.Gui.Common;
 /// <summary>
 /// <see cref="PasswordBoxBehavior"/> の双方向同期を STA スレッド上で検証する。
 /// 特に「バインド先の初期値が空文字（添付プロパティの初期状態と同値）でも
-/// PasswordChanged の購読が確立される」ことは回帰防止の要（購読漏れだと入力が VM へ届かない）。
+/// PasswordChanged の購読が確立される」ことは回帰防止の要（購読漏れだと入力が VM へ届かない）
 /// </summary>
 public class PasswordBoxBehaviorTests
 {

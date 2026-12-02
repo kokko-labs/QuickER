@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 実装先どうしの一致テスト：同じ操作の列を QuickER 版（SQLite 実ファイル）・EF Core（SQLite 実ファイル）・インメモリ・
 /// リモート（in-process Kestrel）へ流し、戻り値・保存先の全行・呼び出し側のグラフ・Save フックの呼び出しが基準の
-/// QuickER 版とそろうことを表明する（Docker 不要＝CI 常時実行）。
+/// QuickER 版とそろうことを表明する（Docker 不要＝CI 常時実行）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -89,7 +89,7 @@ public sealed partial class BackendParityRuntimeTests
     }
 
     /// <summary>
-    /// 乱数の操作の列：種ごとに 20〜40 手の列を作り、4 つの実装先（範囲によっては 3 つ）で流して、基準の QuickER 版と比べる。
+    /// 乱数の操作の列：種ごとに 20〜40 手の列を作り、4 つの実装先（範囲によっては 3 つ）で流して、基準の QuickER 版と比べる
     /// </summary>
     /// <remarks>
     /// 種の数は既定 200（<c>QUICKER_PARITY_SEEDS</c> で変える）。<c>QUICKER_PARITY_SEED</c> で 1 つの種だけを流せる（失敗の
@@ -395,7 +395,7 @@ public sealed partial class BackendParityRuntimeTests
 
     /// <summary>
     /// 比べ方の前提：インメモリの Save フックは、保存のすべての Before を走らせてから After をまとめて走らせ、QuickER 版は
-    /// 行ごとに Before と After を並べる。
+    /// 行ごとに Before と After を並べる
     /// </summary>
     /// <remarks>
     /// インメモリは保存の段で書き込みをステージングし、After の段を後から流す作りなので、Before と After の混ざり方は実装先の
@@ -428,7 +428,7 @@ public sealed partial class BackendParityRuntimeTests
 
     /// <summary>
     /// 対照：1 つの実装先だけでグラフの RowState を変える・保存先の行を消す操作を混ぜると、その実装先のその観点だけが
-    /// 違いとして数えられる（比べ方が違いを見落とさないこと）。
+    /// 違いとして数えられる（比べ方が違いを見落とさないこと）
     /// </summary>
     [Fact(
         DisplayName = "[Parity] 対照: 1 つの実装先だけに混ぜた違いは、その実装先のその観点だけで検出される"
@@ -456,7 +456,7 @@ public sealed partial class BackendParityRuntimeTests
 
     /// <summary>
     /// 受け入れた手の差の仕組み：宣言した実装先（インメモリ）だけが、印の付いた手から後の比較から外れ、外れたことが
-    /// <see cref="ParityRunResult.Cuts"/> に残る。同じ手の後のほかの実装先の違いは、違いのまま検出される。
+    /// <see cref="ParityRunResult.Cuts"/> に残る。同じ手の後のほかの実装先の違いは、違いのまま検出される
     /// </summary>
     [Fact(
         DisplayName = "[Parity] 受け入れた手の差は、宣言した実装先だけをその手から後の比較から外し、ほかの実装先の違いは残す"

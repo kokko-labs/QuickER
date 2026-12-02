@@ -7,7 +7,7 @@ using QuickER.Provider.Sync.Steps;
 namespace QuickER.Provider;
 
 /// <summary>
-/// 図の名前（テーブル名・列名・制約名）が DDL・同期スクリプトへ出せる形かを検証する。
+/// 図の名前（テーブル名・列名・制約名）が DDL・同期スクリプトへ出せる形かを検証する
 /// </summary>
 /// <remarks>
 /// <para>

@@ -15,7 +15,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 無制限バイナリ列の除外（<c>ExcludeUnboundedBinaryColumns</c>）と Stream アクセサ（<c>Read/Write{Column}Async</c>）を、
-/// <b>SQL Server 方言</b>のQuickER 版 Repository で実 SQL Server（Testcontainers・Docker 依存）に流して検証する。
+/// <b>SQL Server 方言</b>のQuickER 版 Repository で実 SQL Server（Testcontainers・Docker 依存）に流して検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -64,7 +64,7 @@ public sealed class BinaryColumnAdoSqlServerRuntimeTests(SqlServerContainerFixtu
     /// <summary>文書 3 の本体バイナリ（payload。CountWithPayload の 2 件目）</summary>
     private static readonly byte[] Doc3Payload = [5, 6];
 
-    /// <summary>スキーマを作成し、Repository の <c>InsertAsync</c> でシードデータを投入する（rowversion 列は SQL Server が自動採番）。</summary>
+    /// <summary>スキーマを作成し、Repository の <c>InsertAsync</c> でシードデータを投入する（rowversion 列は SQL Server が自動採番）</summary>
     public async ValueTask InitializeAsync()
     {
         Assert.SkipUnless(_fixture.IsAvailable, _fixture.UnavailableReason);
@@ -96,7 +96,7 @@ public sealed class BinaryColumnAdoSqlServerRuntimeTests(SqlServerContainerFixtu
     /// <summary>
     /// 生成された Repository の <c>InsertAsync</c> で 1 行投入する。無制限バイナリ列（<c>payload</c> / <c>thumb</c>）は
     /// INSERT に含まれるため値を渡せる。rowversion（store-generated）の <c>row_ver</c> は <c>[StoreGeneratedColumn]</c> で
-    /// INSERT から自動的に外れ、SQL Server が採番する（明示値を書かないためクラッシュしない）。
+    /// INSERT から自動的に外れ、SQL Server が採番する（明示値を書かないためクラッシュしない）
     /// </summary>
     private async Task SeedDocumentAsync(
         int id,

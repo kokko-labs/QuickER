@@ -11,7 +11,7 @@ using QuickER.Tests.Integration;
 namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
-/// 同期スクリプトが実行時にカタログから読む制約名（旧主キー名・名前不明の外部キー名）の扱いを、実 SQL Server で検証する統合テスト。
+/// 同期スクリプトが実行時にカタログから読む制約名（旧主キー名・名前不明の外部キー名）の扱いを、実 SQL Server で検証する統合テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -39,7 +39,7 @@ public sealed class SqlServerRuntimeConstraintNameIntegrationTests(
 
     /// <summary>
     /// 名前の分からない外部キーの削除で、<c>]</c> と <c>'</c> を含む外部キー名が外れ、
-    /// 別スキーマの同名の子テーブルの外部キーは残ることを検証する。
+    /// 別スキーマの同名の子テーブルの外部キーは残ることを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] 名前不明の外部キー削除は特殊文字を含む名前を外し別スキーマの同名表は触らない"

@@ -1,7 +1,7 @@
 namespace QuickER.Tests.TestSupport;
 
 /// <summary>
-/// QuickER のアセンブリを別の読み込みコンテキストへ読み込み直すテストを、ほかのテストと並列に走らせないためのコレクション。
+/// QuickER のアセンブリを別の読み込みコンテキストへ読み込み直すテストを、ほかのテストと並列に走らせないためのコレクション
 /// </summary>
 /// <remarks>
 /// <para>

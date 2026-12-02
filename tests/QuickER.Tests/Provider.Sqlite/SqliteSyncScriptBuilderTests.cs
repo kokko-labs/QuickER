@@ -10,7 +10,7 @@ namespace QuickER.Tests.Provider.Sqlite;
 
 /// <summary>
 /// <see cref="SqliteSyncScriptBuilder"/> が実行計画（<see cref="SyncPlan"/>）から出力する SQLite 同期スクリプトの
-/// 構造（PRAGMA ラップ・再構築ブロックの文順・データ移送・FK インライン・補助オブジェクト再作成）を検証する。
+/// 構造（PRAGMA ラップ・再構築ブロックの文順・データ移送・FK インライン・補助オブジェクト再作成）を検証する
 /// </summary>
 public class SqliteSyncScriptBuilderTests
 {
@@ -34,7 +34,7 @@ public class SqliteSyncScriptBuilderTests
     private static string Build(SyncPlan plan) => new SqliteSyncScriptBuilder().Build(plan);
 
     /// <summary>
-    /// 合成後の定義へ一意制約を足す（構成列は列名で引き当てる）。
+    /// 合成後の定義へ一意制約を足す（構成列は列名で引き当てる）
     /// </summary>
     /// <remarks>
     /// 一意制約は補助オブジェクトではなく意味モデル（<see cref="Entity.UniqueConstraints"/>）が正本のため、
@@ -87,7 +87,7 @@ public class SqliteSyncScriptBuilderTests
 
     /// <summary>
     /// 既存テーブルの作り直しを含むときだけ、前後を legacy_alter_table の ON / OFF で挟むことを検証する
-    /// （作り直す表を参照するビューがあっても RENAME が失敗しないようにする）。
+    /// （作り直す表を参照するビューがあっても RENAME が失敗しないようにする）
     /// </summary>
     [Fact(
         DisplayName = "既存テーブルの作り直しは legacy_alter_table の ON / OFF で挟み、新規作成だけなら挟まない"

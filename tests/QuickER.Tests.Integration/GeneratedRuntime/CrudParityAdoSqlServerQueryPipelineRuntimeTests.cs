@@ -15,7 +15,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <b>QuickER の SQL Server 実装</b>のクエリパイプラインのうち、SQLite 側の実行検証スイート
 /// （<see cref="GeneratedSqliteRuntimeTestsBase"/> / <see cref="NamedQueryRuntimeTestsBase"/>）では
 /// 実 DB を通っているのに SQL Server 側（<see cref="GeneratedRuntimeParityTestsBase"/>）では未実行だった
-/// メソッド群を、実 SQL Server（Testcontainers）に対して補完的に検証する単独スイート。
+/// メソッド群を、実 SQL Server（Testcontainers）に対して補完的に検証する単独スイート
 /// </summary>
 /// <remarks>
 /// <para>
@@ -119,7 +119,7 @@ public sealed class CrudParityAdoSqlServerQueryPipelineRuntimeTests(
     // ==================== 補完シナリオ ====================
 
     /// <summary>
-    /// 1. <c>SqlQuery&lt;T&gt;.CountAsync</c>（条件なし＝全件・条件あり＝WHERE 一致数）が正しい件数を返す。
+    /// 1. <c>SqlQuery&lt;T&gt;.CountAsync</c>（条件なし＝全件・条件あり＝WHERE 一致数）が正しい件数を返す
     /// </summary>
     /// <remarks>SQLite 側は名前付きクエリ経由で件数を検証しているが、SQL Server 側は式木 <c>Query().CountAsync()</c> が未実行だった。</remarks>
     [Fact(DisplayName = "[SqlServerPipeline] 1: CountAsync（条件あり/なし）が正しい件数を返す")]
@@ -153,7 +153,7 @@ public sealed class CrudParityAdoSqlServerQueryPipelineRuntimeTests(
 
     /// <summary>
     /// 2. <c>SqlQuery&lt;T&gt;.ToProjectionListAsync</c> の 2 経路を検証する:
-    /// (a) セレクタが列のみ参照＝サーバー側の列刈り込み SELECT・(b) Include したナビ参照＝全列取得→メモリ内射影のフォールバック。
+    /// (a) セレクタが列のみ参照＝サーバー側の列刈り込み SELECT・(b) Include したナビ参照＝全列取得→メモリ内射影のフォールバック
     /// </summary>
     /// <remarks>
     /// SQLite 側は <see cref="NamedQueryRuntimeTestsBase.DslProjection_ReturnsDtoRows"/>（刈り込み）と
@@ -199,7 +199,7 @@ public sealed class CrudParityAdoSqlServerQueryPipelineRuntimeTests(
     }
 
     /// <summary>
-    /// 3a. <c>SqlQuery&lt;T&gt;.ExecuteDeleteAsync(cascadeDelete: false)</c> が条件一致の葉行（注文）のみを削除し、親は残す。
+    /// 3a. <c>SqlQuery&lt;T&gt;.ExecuteDeleteAsync(cascadeDelete: false)</c> が条件一致の葉行（注文）のみを削除し、親は残す
     /// </summary>
     [Fact(
         DisplayName = "[SqlServerPipeline] 3a: ExecuteDeleteAsync（非 cascade）が葉行のみ削除し親を残す"
@@ -226,7 +226,7 @@ public sealed class CrudParityAdoSqlServerQueryPipelineRuntimeTests(
     }
 
     /// <summary>
-    /// 3b. <c>SqlQuery&lt;T&gt;.ExecuteDeleteAsync(cascadeDelete: true)</c> が FK チェーンをたどり子ごと削除する。
+    /// 3b. <c>SqlQuery&lt;T&gt;.ExecuteDeleteAsync(cascadeDelete: true)</c> が FK チェーンをたどり子ごと削除する
     /// </summary>
     /// <remarks>SQLite 側は実装先の一致のシナリオ <c>execute-delete-cascade-column-predicate</c>（注文 1＋明細 2＝3 件）が同じ形を見る。</remarks>
     [Fact(
@@ -254,7 +254,7 @@ public sealed class CrudParityAdoSqlServerQueryPipelineRuntimeTests(
     }
 
     /// <summary>
-    /// 4. <c>SqlQuery&lt;T&gt;.OrderByDescending</c>＋Skip/Take（SQL Server の OFFSET/FETCH）が降順の正しい窓を返す。
+    /// 4. <c>SqlQuery&lt;T&gt;.OrderByDescending</c>＋Skip/Take（SQL Server の OFFSET/FETCH）が降順の正しい窓を返す
     /// </summary>
     /// <remarks>SQLite 側は実装先の一致のシナリオ <c>query-where-expression-and-paging</c> の LIMIT/OFFSET が同じ形を見る。</remarks>
     [Fact(
@@ -291,7 +291,7 @@ public sealed class CrudParityAdoSqlServerQueryPipelineRuntimeTests(
     }
 
     /// <summary>
-    /// 5. <c>ThenInclude</c> 再帰（親→子→親のサイクル）が子の親参照を正しくロードする。
+    /// 5. <c>ThenInclude</c> 再帰（親→子→親のサイクル）が子の親参照を正しくロードする
     /// </summary>
     /// <remarks>
     /// SQLite 側 <see cref="GeneratedSqliteRuntimeTestsBase.ThenInclude_Recursive_LoadsParentReference"/> と対称。
@@ -327,7 +327,7 @@ public sealed class CrudParityAdoSqlServerQueryPipelineRuntimeTests(
     }
 
     /// <summary>
-    /// 6. <c>Repository.SaveAsync(コレクション)</c> オーバーロードが複数グラフ（親＋子）を一括保存する。
+    /// 6. <c>Repository.SaveAsync(コレクション)</c> オーバーロードが複数グラフ（親＋子）を一括保存する
     /// </summary>
     /// <remarks>
     /// SQLite 側は実装先の一致のシナリオ <c>hook-save-many-fires-each-entity</c> がコレクション保存を通すが、SQL Server 側は
@@ -372,7 +372,7 @@ public sealed class CrudParityAdoSqlServerQueryPipelineRuntimeTests(
     /// <summary>
     /// 7. 式木トランスレータが日付部品（Year/Month/Day/Hour/Minute/Second/DayOfYear/Date）へ生成する SQL Server
     /// フラグメント（YEAR()/MONTH()/DAY()/DATEPART()/CAST AS date）が、実 SQL Server の <c>datetime2</c> に対して
-    /// 正しい値を返すことを検証する。
+    /// 正しい値を返すことを検証する
     /// </summary>
     /// <remarks>
     /// フィクスチャの唯一の DateTime 列（<c>orders.ordered_at</c>）は EditModel のロード無損失性を実型で押さえるための

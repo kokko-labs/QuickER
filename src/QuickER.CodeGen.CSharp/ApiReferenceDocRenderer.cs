@@ -22,7 +22,7 @@ internal enum ApiDocRenderLanguage
 
 /// <summary>
 /// 生成モデルとオプションから、その図のスキーマに即した API リファレンス Markdown を描画するレンダラー。
-/// 英語テンプレートを正本（既定）とし、言語指定で日本語版も描画できる。
+/// 英語テンプレートを正本（既定）とし、言語指定で日本語版も描画できる
 /// </summary>
 /// <remarks>
 /// <para>
@@ -88,7 +88,7 @@ internal sealed class ApiReferenceDocRenderer
     }
 
     /// <summary>
-    /// 生成モデルとオプションから API リファレンス Markdown 文字列を、指定言語（既定＝英語）で描画する。
+    /// 生成モデルとオプションから API リファレンス Markdown 文字列を、指定言語（既定＝英語）で描画する
     /// </summary>
     public string Render(
         CSharpGenerationModel model,
@@ -243,7 +243,7 @@ internal sealed class ApiReferenceDocRenderer
     }
 
     /// <summary>
-    /// 実際の生成モードに追従した DI 登録例（説明＋コード）の一覧を組み立てる。
+    /// 実際の生成モードに追従した DI 登録例（説明＋コード）の一覧を組み立てる
     /// </summary>
     /// <remarks>
     /// 出し分けはテンプレート <c>Templates/CSharpRuntime/*.scriban</c> の DI 登録リージョンと拡張メソッド名を一致させる:
@@ -322,7 +322,7 @@ internal sealed class ApiReferenceDocRenderer
 
     /// <summary>
     /// resx リソースを明示カルチャで解決する。<see cref="CultureInfo.CurrentUICulture"/> や静的
-    /// <c>Strings.Culture</c> には依存しない（テストの並列実行でフレークさせないため）。
+    /// <c>Strings.Culture</c> には依存しない（テストの並列実行でフレークさせないため）
     /// </summary>
     private static string Localize(string key, CultureInfo culture) =>
         Strings.ResourceManager.GetString(key, culture)!;
@@ -333,7 +333,7 @@ internal sealed class ApiReferenceDocRenderer
 
     /// <summary>
     /// Repository を持つ最初のエンティティ（図の並び順）で CRUD/クエリ例を具体化する。Repository を持つエンティティが無い場合は null を返す
-    /// （複合主キーなど Repository の無いエンティティで例を作ると、存在しない Repository の呼び出しを示してしまう）。
+    /// （複合主キーなど Repository の無いエンティティで例を作ると、存在しない Repository の呼び出しを示してしまう）
     /// </summary>
     private static ScriptObject? BuildExample(
         CSharpGenerationModel model,
@@ -372,7 +372,7 @@ internal sealed class ApiReferenceDocRenderer
 
     /// <summary>
     /// 主キー型に応じた例示リテラル（`int` → 1、`string` → "..."、`Guid` → Guid.Empty 等）を返す。
-    /// 値オブジェクト型のキーは内包型のリテラルを `Create` で包む（素のリテラルではコンパイルできない例になるため）。
+    /// 値オブジェクト型のキーは内包型のリテラルを `Create` で包む（素のリテラルではコンパイルできない例になるため）
     /// </summary>
     private static string SampleKeyLiteral(
         string keyTypeName,
@@ -431,7 +431,7 @@ internal sealed class ApiReferenceDocRenderer
     }
 
     /// <summary>
-    /// Markdown 表のセルへ入れる値を安全化する（<c>|</c> をエスケープし、改行を空白へ潰す）。
+    /// Markdown 表のセルへ入れる値を安全化する（<c>|</c> をエスケープし、改行を空白へ潰す）
     /// </summary>
     private static string EscapeCell(string? value)
     {

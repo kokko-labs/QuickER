@@ -4,7 +4,7 @@ namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
 /// リモートサービス生成（<see cref="CodeGenerationOptions.GenerateRemoteServices"/>）向けの
-/// 名前付きクエリ転送コード（HTTP クライアントメソッド・サーバーハンドラ・リクエストレコード）を組み立てる partial。
+/// 名前付きクエリ転送コード（HTTP クライアントメソッド・サーバーハンドラ・リクエストレコード）を組み立てる partial
 /// </summary>
 /// <remarks>
 /// クエリの実装方式（Dsl / Sql / Manual）に依らず、クライアントは「同一シグネチャの転送メソッド」・サーバーは
@@ -84,7 +84,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>
-    /// ページング引数の入口検証ブロック（HTTP クライアント転送メソッドの先頭）。
+    /// ページング引数の入口検証ブロック（HTTP クライアント転送メソッドの先頭）
     /// </summary>
     /// <remarks>
     /// 検証の順序・例外型・パラメータ名・文言は、直結実装が通る <c>SqlQuery.Skip</c> / <c>Take</c> と完全に一致させる

@@ -10,7 +10,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.PublicApi;
 
 /// <summary>
-/// アセンブリの公開 API 面を、決定的な正規化テキストへ書き出すハーネス。
+/// アセンブリの公開 API 面を、決定的な正規化テキストへ書き出すハーネス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -39,7 +39,7 @@ namespace QuickER.Tests.PublicApi;
 /// </remarks>
 internal static class PublicApiSnapshot
 {
-    /// <summary>指定アセンブリの公開 API 面を正規化テキスト（CRLF・末尾改行あり）へ書き出す。</summary>
+    /// <summary>指定アセンブリの公開 API 面を正規化テキスト（CRLF・末尾改行あり）へ書き出す</summary>
     /// <param name="assembly">対象アセンブリ</param>
     public static string Render(Assembly assembly)
     {
@@ -68,7 +68,7 @@ internal static class PublicApiSnapshot
         return builder.ToString();
     }
 
-    /// <summary>1 つの型宣言とそのメンバー行を書き出す。</summary>
+    /// <summary>1 つの型宣言とそのメンバー行を書き出す</summary>
     private static void AppendType(StringBuilder builder, Type type)
     {
         builder.Append(FormatTypeDeclaration(type)).Append("\r\n");
@@ -81,7 +81,7 @@ internal static class PublicApiSnapshot
         builder.Append("\r\n");
     }
 
-    /// <summary>型宣言行（アクセシビリティ・修飾子・種別・名前・基底型・インターフェイス）を組み立てる。</summary>
+    /// <summary>型宣言行（アクセシビリティ・修飾子・種別・名前・基底型・インターフェイス）を組み立てる</summary>
     private static string FormatTypeDeclaration(Type type)
     {
         var parts = new List<string> { TypeAccessibility(type) };
@@ -154,7 +154,7 @@ internal static class PublicApiSnapshot
         return bases.Count == 0 ? declaration : $"{declaration} : {string.Join(", ", bases)}";
     }
 
-    /// <summary>型の外部到達可能なメンバーを、整列済みの行として列挙する。</summary>
+    /// <summary>型の外部到達可能なメンバーを、整列済みの行として列挙する</summary>
     private static IEnumerable<string> DescribeMembers(Type type)
     {
         if (type.IsEnum)
@@ -274,7 +274,7 @@ internal static class PublicApiSnapshot
         return lines.OrderBy(line => line, StringComparer.Ordinal);
     }
 
-    /// <summary>フィールド行（定数は値まで含める）を組み立てる。</summary>
+    /// <summary>フィールド行（定数は値まで含める）を組み立てる</summary>
     private static string FormatField(FieldInfo field, string accessibility)
     {
         var modifiers = new StringBuilder();
@@ -303,7 +303,7 @@ internal static class PublicApiSnapshot
         return field.IsLiteral ? $"{line} = {FormatConstant(field.GetRawConstantValue())}" : line;
     }
 
-    /// <summary>メソッド行（修飾子・戻り値型・ジェネリック引数・パラメータ）を組み立てる。</summary>
+    /// <summary>メソッド行（修飾子・戻り値型・ジェネリック引数・パラメータ）を組み立てる</summary>
     private static string FormatMethod(MethodInfo method, string accessibility)
     {
         var modifiers = new StringBuilder();
@@ -333,7 +333,7 @@ internal static class PublicApiSnapshot
         return $"{accessibility} {modifiers}{FormatType(method.ReturnType)} {method.Name}{generics}({FormatParameters(method.GetParameters())})";
     }
 
-    /// <summary>プロパティ行を組み立てる。外部から到達できるアクセサが 1 つも無ければ null を返す。</summary>
+    /// <summary>プロパティ行を組み立てる。外部から到達できるアクセサが 1 つも無ければ null を返す</summary>
     private static string? FormatProperty(PropertyInfo property)
     {
         var getter = property.GetGetMethod(nonPublic: true);
@@ -402,17 +402,17 @@ internal static class PublicApiSnapshot
         return $"{accessibility} {modifiers}{FormatType(property.PropertyType)} {name} {body}";
     }
 
-    /// <summary>セッターが <c>init</c> アクセサか（modreq に IsExternalInit が付く）。</summary>
+    /// <summary>セッターが <c>init</c> アクセサか（modreq に IsExternalInit が付く）</summary>
     private static bool IsInitOnly(MethodInfo setter) =>
         setter
             .ReturnParameter.GetRequiredCustomModifiers()
             .Any(modifier => modifier.FullName == "System.Runtime.CompilerServices.IsExternalInit");
 
-    /// <summary>パラメータ列（修飾子・型・名前・既定値）を組み立てる。</summary>
+    /// <summary>パラメータ列（修飾子・型・名前・既定値）を組み立てる</summary>
     private static string FormatParameters(ParameterInfo[] parameters) =>
         string.Join(", ", parameters.Select(FormatParameter));
 
-    /// <summary>1 つのパラメータを組み立てる。</summary>
+    /// <summary>1 つのパラメータを組み立てる</summary>
     private static string FormatParameter(ParameterInfo parameter)
     {
         var builder = new StringBuilder();
@@ -453,7 +453,7 @@ internal static class PublicApiSnapshot
         return builder.ToString();
     }
 
-    /// <summary>定数値を、環境（カルチャ）に依らない表記へ整形する。</summary>
+    /// <summary>定数値を、環境（カルチャ）に依らない表記へ整形する</summary>
     private static string FormatConstant(object? value) =>
         value switch
         {
@@ -466,7 +466,7 @@ internal static class PublicApiSnapshot
             _ => value.ToString() ?? string.Empty,
         };
 
-    /// <summary>型名を決定的に整形する（プリミティブは C# キーワード・入れ子は <c>.</c> 区切り）。</summary>
+    /// <summary>型名を決定的に整形する（プリミティブは C# キーワード・入れ子は <c>.</c> 区切り）</summary>
     private static string FormatType(Type type)
     {
         if (type.IsByRef)
@@ -550,14 +550,14 @@ internal static class PublicApiSnapshot
         : type.IsNestedFamORAssem ? "protected internal"
         : "public";
 
-    /// <summary>外部から到達できるメソッドのアクセシビリティ。到達できないなら null。</summary>
+    /// <summary>外部から到達できるメソッドのアクセシビリティ。到達できないなら null</summary>
     private static string? MethodAccessibility(MethodBase method) =>
         method.IsPublic ? "public"
         : method.IsFamily ? "protected"
         : method.IsFamilyOrAssembly ? "protected internal"
         : null;
 
-    /// <summary>外部から到達できるフィールドのアクセシビリティ。到達できないなら null。</summary>
+    /// <summary>外部から到達できるフィールドのアクセシビリティ。到達できないなら null</summary>
     private static string? FieldAccessibility(FieldInfo field) =>
         field.IsPublic ? "public"
         : field.IsFamily ? "protected"

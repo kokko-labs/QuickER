@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 値オブジェクトの文字列一致のシナリオを、EF Core 版 Repository で実コンテナの PostgreSQL・MySQL・Oracle へ流す派生の共通基底
-/// （Testcontainers・Docker 依存）。
+/// （Testcontainers・Docker 依存）
 /// </summary>
 /// <remarks>
 /// クエリフィクスチャの図の列は int・nvarchar(50)・decimal(10,2) だけで、生成の Fluent（<c>HasMaxLength</c>・<c>HasPrecision</c>・

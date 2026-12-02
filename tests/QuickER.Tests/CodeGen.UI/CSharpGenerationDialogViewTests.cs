@@ -10,7 +10,7 @@ namespace QuickER.Tests.CodeGen.UI;
 /// <summary>
 /// <see cref="CSharpGenerationDialog" /> の BAML 読み込み（InitializeComponent）が例外を投げず、
 /// 層別フォルダ出力の入力欄が ViewModel の表示フラグどおりに現れ・畳まれることを検証する
-/// （XAML の StaticResource 参照漏れ・Visibility 配線の回帰防止）。
+/// （XAML の StaticResource 参照漏れ・Visibility 配線の回帰防止）
 /// </summary>
 public class CSharpGenerationDialogViewTests : IDisposable
 {
@@ -174,7 +174,7 @@ public class CSharpGenerationDialogViewTests : IDisposable
     }
 
     /// <summary>
-    /// 出力先の欄（フォルダ／ファイル）とサブフォルダ欄が、左端・幅ともに揃っていることを検証する。
+    /// 出力先の欄（フォルダ／ファイル）とサブフォルダ欄が、左端・幅ともに揃っていることを検証する
     /// </summary>
     /// <remarks>
     /// 2 つは同じグリッドの上下 2 行で、サブフォルダ欄は参照ボタンの列（Column 2）へ広げず上の欄と同じ

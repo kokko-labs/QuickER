@@ -12,7 +12,7 @@ namespace QuickER.Tests.AI.Chat;
 
 /// <summary>
 /// アプリ終了経路（<see cref="AiChatDialog.ForceClose"/>）が、ウィンドウを閉じる前に
-/// エンジンの破棄まで通すことを検証するテストクラス。
+/// エンジンの破棄まで通すことを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// VM 単体テストでは ForceClose の配線切れを検出できないため、実ダイアログを画面外へ
@@ -25,7 +25,7 @@ public class AiChatDialogForceCloseTests
         public T Invoke<T>(Func<T> func) => func();
     }
 
-    /// <summary>エンジン 3 つのクライアントがそれぞれ 1 回ずつ破棄されるまで待ち、そうなったかを返す。</summary>
+    /// <summary>エンジン 3 つのクライアントがそれぞれ 1 回ずつ破棄されるまで待ち、そうなったかを返す</summary>
     /// <remarks>
     /// 破棄はスレッドプールで走り、<see cref="AiChatDialog.ForceClose"/> は上限（3 秒）までしか待たない。
     /// 全スイートの並列実行でプールが飽和すると上限内に始まらないことがあるため、長めの上限で到達を待つ
@@ -45,7 +45,7 @@ public class AiChatDialogForceCloseTests
         );
 
     /// <summary>
-    /// ターンの実行中の ForceClose が、実行中のターンの中断を要求し、中断だけで終わらず、常駐プロセスを抱えるエンジンまで破棄することを検証する。
+    /// ターンの実行中の ForceClose が、実行中のターンの中断を要求し、中断だけで終わらず、常駐プロセスを抱えるエンジンまで破棄することを検証する
     /// </summary>
     /// <remarks>VM の段の順と期待はチャットのダイアログの表（ChatDialogTests の行 shutdown-force-close-steps-*）も見る。ここはウィンドウの配線を見る。</remarks>
     [Fact(DisplayName = "ターンの実行中の ForceClose は中断を要求し、エンジンの破棄まで通す")]
@@ -104,7 +104,7 @@ public class AiChatDialogForceCloseTests
 
     /// <summary>
     /// 途中の段（設定保存）が失敗しても、後続のエンジン破棄とクローズまで到達し、
-    /// 失敗した段の名前が記録されることを検証する。
+    /// 失敗した段の名前が記録されることを検証する
     /// </summary>
     /// <remarks>
     /// 終了時の設定保存はディスクフル・権限・保存先フォルダのパスに同名のファイルがある等で落ちる。

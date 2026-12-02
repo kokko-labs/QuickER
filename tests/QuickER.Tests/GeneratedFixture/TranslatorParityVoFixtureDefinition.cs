@@ -8,7 +8,7 @@ namespace QuickER.Tests.GeneratedTranslatorParityVoFixture;
 
 /// <summary>
 /// 翻訳器の一致のフィクスチャ（<see cref="Tests.GeneratedTranslatorParityFixture.TranslatorParityFixtureDefinition"/>）の図の probes と probe_notes を、
-/// 値オブジェクトを有効にして（<c>GenerateValueObjects=true</c>）「SQL Server ＋ SQLite のマルチターゲット ＋ インメモリ」で生成するフィクスチャの単一ソース。
+/// 値オブジェクトを有効にして（<c>GenerateValueObjects=true</c>）「SQL Server ＋ SQLite のマルチターゲット ＋ インメモリ」で生成するフィクスチャの単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -28,7 +28,7 @@ public static class TranslatorParityVoFixtureDefinition
     public const string OutputFileName = "TranslatorParityVoFixture.g.cs";
 
     /// <summary>
-    /// フィクスチャ生成に用いる決定的なオプション（値オブジェクトを有効にするほかは翻訳器の一致のフィクスチャと同じ）。
+    /// フィクスチャ生成に用いる決定的なオプション（値オブジェクトを有効にするほかは翻訳器の一致のフィクスチャと同じ）
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()

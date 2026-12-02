@@ -6,7 +6,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// EditModel の保存と <c>AcceptSaved</c> の共通シナリオを、リモート（サーバー実体はインメモリ Repository）で流す派生（CI 常時）。
+/// EditModel の保存と <c>AcceptSaved</c> の共通シナリオを、リモート（サーバー実体はインメモリ Repository）で流す派生（CI 常時）
 /// </summary>
 [RuntimeCell(RuntimeFeatures.EditModelSave, RuntimeTarget.Remote, Server = RuntimeTarget.InMemory)]
 public sealed class EditModelSaveRemoteInMemoryRuntimeTests : EditModelSaveRemoteRuntimeTestsBase

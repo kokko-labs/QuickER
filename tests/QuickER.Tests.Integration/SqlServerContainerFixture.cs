@@ -9,7 +9,7 @@ using Testcontainers.MsSql;
 namespace QuickER.Tests.Integration;
 
 /// <summary>
-/// SQL Server の Testcontainers コンテナをコレクション内で 1 回だけ起動し共有するフィクスチャ。
+/// SQL Server の Testcontainers コンテナをコレクション内で 1 回だけ起動し共有するフィクスチャ
 /// </summary>
 /// <remarks>
 /// <para>

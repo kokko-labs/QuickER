@@ -7,7 +7,7 @@ using QuickER.Platform;
 namespace QuickER.AI.Mock;
 
 /// <summary>
-/// 生成されたモック画面（フォルダ内の実 HTML ファイル）を WebView2 で表示するプレビューパネル。
+/// 生成されたモック画面（フォルダ内の実 HTML ファイル）を WebView2 で表示するプレビューパネル
 /// </summary>
 /// <remarks>
 /// セキュリティのため、許可されたモックフォルダ直下の <c>*.html</c> ファイルへの遷移のみを許可し、
@@ -29,7 +29,7 @@ public partial class MockPreviewPanel : UserControl
 
     /// <summary>
     /// 進行中または完了した初期化（1 つだけ持ち回す）。Loaded より前の <see cref="Navigate"/> と
-    /// <see cref="OnLoaded"/> の両方から初期化が求められても、ハンドラとフィルタの登録は 1 回にする。
+    /// <see cref="OnLoaded"/> の両方から初期化が求められても、ハンドラとフィルタの登録は 1 回にする
     /// </summary>
     private Task? _initialization;
 
@@ -86,7 +86,7 @@ public partial class MockPreviewPanel : UserControl
 
     /// <summary>
     /// WebView2 コアを初期化する処理（既定は <see cref="UserDataFolder"/> を使う環境で <c>EnsureCoreWebView2Async</c>）。
-    /// 実ランタイムなしに初期化の回数を確かめるためのテスト用の差し替え口。
+    /// 実ランタイムなしに初期化の回数を確かめるためのテスト用の差し替え口
     /// </summary>
     internal Func<Task> CoreWebViewInitializer { get; set; }
 
@@ -175,7 +175,7 @@ public partial class MockPreviewPanel : UserControl
     }
 
     /// <summary>
-    /// プレビューする画面 HTML の URI を、許可ルートフォルダ付きで表示する（初期化前なら保留し、完了後に反映する）。
+    /// プレビューする画面 HTML の URI を、許可ルートフォルダ付きで表示する（初期化前なら保留し、完了後に反映する）
     /// </summary>
     /// <param name="fileUri">表示する <c>file:///</c> URI</param>
     /// <param name="allowedRootFolder">画面間リンク遷移を許可するルートフォルダ</param>
@@ -214,7 +214,7 @@ public partial class MockPreviewPanel : UserControl
 
     /// <summary>
     /// WebView2 を実際に指定 URI へ遷移させる。同一ファイルの再表示（内容更新後）は
-    /// <see cref="CoreWebView2.Reload"/> でブラウザキャッシュを避けて最新内容を表示する。
+    /// <see cref="CoreWebView2.Reload"/> でブラウザキャッシュを避けて最新内容を表示する
     /// </summary>
     private void NavigateCore(Uri fileUri)
     {
@@ -259,7 +259,7 @@ public partial class MockPreviewPanel : UserControl
     }
 
     /// <summary>
-    /// サブリソースのフィルタを、iframe（別オリジン）を含むすべての要求元に対して登録する。
+    /// サブリソースのフィルタを、iframe（別オリジン）を含むすべての要求元に対して登録する
     /// </summary>
     /// <remarks>
     /// 2 引数のオーバーロードは非推奨で、メインフレームと同一オリジンの iframe にしか発火しない。
@@ -309,7 +309,7 @@ public partial class MockPreviewPanel : UserControl
     /// 許可フォルダ直下の <c>*.html</c>（<c>#fragment</c> を含む同一ファイル）への遷移のみを許可し、
     /// 外部（http/https 等）・フォルダ外への遷移はキャンセルする。
     /// 最上位フレームがページ内リンクで別画面へ遷移したときだけ現在ファイルを追跡する（iframe の遷移で
-    /// 追跡すると、表示中の画面と現在ファイルが食い違い、サイドバーの選択と再表示の判定が狂う）。
+    /// 追跡すると、表示中の画面と現在ファイルが食い違い、サイドバーの選択と再表示の判定が狂う）
     /// </summary>
     /// <param name="uri">遷移先の URI 文字列</param>
     /// <param name="isTopLevel">最上位フレームの遷移なら true・iframe なら false</param>
@@ -343,7 +343,7 @@ public partial class MockPreviewPanel : UserControl
     }
 
     /// <summary>
-    /// 遷移先が許可ルートフォルダ直下の <c>*.html</c> ファイルかどうかを判定する（純粋関数・単体テスト用）。
+    /// 遷移先が許可ルートフォルダ直下の <c>*.html</c> ファイルかどうかを判定する（純粋関数・単体テスト用）
     /// </summary>
     /// <param name="target">遷移先 URI</param>
     /// <param name="allowedRootFolder">許可するルートフォルダ</param>
@@ -378,7 +378,7 @@ public partial class MockPreviewPanel : UserControl
 
     /// <summary>
     /// サブリソース要求（画像・スクリプト・スタイルシート・fetch/XHR・WebSocket 等）を既定拒否で遮断する。
-    /// 許可ルートフォルダ内のファイル要求だけを素通しし、それ以外は空の 403 応答を返す。
+    /// 許可ルートフォルダ内のファイル要求だけを素通しし、それ以外は空の 403 応答を返す
     /// </summary>
     /// <remarks>
     /// 遮断は無言で行う（プレビュー上へ通知を出さない）。外部参照は保存時に
@@ -434,7 +434,7 @@ public partial class MockPreviewPanel : UserControl
     }
 
     /// <summary>
-    /// サブリソース要求先が許可ルートフォルダ内のファイルかどうかを判定する（純粋関数・単体テスト用）。
+    /// サブリソース要求先が許可ルートフォルダ内のファイルかどうかを判定する（純粋関数・単体テスト用）
     /// </summary>
     /// <remarks>
     /// <see cref="IsNavigationAllowed"/> と違い拡張子は問わない（共有 <c>style.css</c> や画像を

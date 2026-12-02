@@ -5,7 +5,7 @@ using Xunit;
 namespace QuickER.Tests.Provider;
 
 /// <summary>
-/// <see cref="SqlComment"/> のサニタイズ規則を検証するテストクラス。
+/// <see cref="SqlComment"/> のサニタイズ規則を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <c>--</c> は行末までの行コメントなので、図の名前・説明に改行が混じるとコメントが途中で終わり、

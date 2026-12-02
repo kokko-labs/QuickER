@@ -15,7 +15,7 @@ namespace QuickER.Tests.GeneratedBinaryFixture;
 /// （読み取り複製の除外列 strip・UPDATE ガード・射影は完全クローンから）を満たすことを検証する。
 /// 除外の読み書き・<c>WithUnboundedBinary()</c>・射影のフォールバック・Stream アクセサの契約は、実装先どうしの一致のシナリオ
 /// （<c>blob-*</c>）が QuickER 版と並べて見る。ここに残すのは、その図に無いもの（有界バイナリ・素の <c>byte[]</c>・名前付きクエリ）と
-/// 割り当て量。
+/// 割り当て量
 /// </summary>
 /// <remarks>
 /// インメモリは DB を持たないため、実 DB の「SELECT が除外列を返さない」を「読み取り複製で除外列を未取得状態へ
@@ -72,7 +72,7 @@ public sealed class BinaryColumnInMemoryRuntimeTests
 
     /// <summary>
     /// 読み取りは除外列の blob を写さない。返す行は除外列を未取得状態のまま作るので、ストアの行が大きな blob を
-    /// 持っていても、読み取りの割り当て量は blob の大きさに比例しない。
+    /// 持っていても、読み取りの割り当て量は blob の大きさに比例しない
     /// </summary>
     /// <remarks>
     /// 行を JSON で丸ごと複製してから除外列を捨てる形では、捨てる blob も Base64 で往復して blob の数倍を割り当てる。
@@ -163,7 +163,7 @@ public sealed class BinaryColumnInMemoryRuntimeTests
     }
 
     /// <summary>
-    /// 保存後に呼び出し側が byte[] 列を破壊的に書き換えても、ストアの行には波及しない（列コピーの独立性）。
+    /// 保存後に呼び出し側が byte[] 列を破壊的に書き換えても、ストアの行には波及しない（列コピーの独立性）
     /// </summary>
     [Fact(DisplayName = "[Binary/InMemory] 保存後に byte[] を書き換えてもストアの行は変わらない")]
     public async Task Insert_CopiesBinaryColumns_NotShared()

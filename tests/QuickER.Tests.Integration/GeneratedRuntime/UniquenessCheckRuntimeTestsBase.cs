@@ -8,7 +8,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 実装先に依らない形へ写し取った重複違反（<c>UniquenessViolation</c> はフィクスチャごとに別型のため）。
+/// 実装先に依らない形へ写し取った重複違反（<c>UniquenessViolation</c> はフィクスチャごとに別型のため）
 /// </summary>
 /// <param name="ConstraintName">制約名（未設定なら合成名）</param>
 /// <param name="PropertyNames">構成列に対応するプロパティ名（宣言順）</param>
@@ -22,7 +22,7 @@ public sealed record UniquenessViolationRow(
 /// <summary>
 /// UNIQUE 制約ベースの重複事前チェック（<c>CheckUniquenessAsync</c>）を、実装先
 /// （QuickER 版 Repository の SQLite・SQL Server／EF Core／インメモリ／HTTP リモート）を跨いで
-/// パリティ検証する共通基底。
+/// パリティ検証する共通基底
 /// </summary>
 /// <remarks>
 /// <para>

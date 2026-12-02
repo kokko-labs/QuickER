@@ -6,7 +6,7 @@ using QuickER.Extensibility;
 namespace QuickER.AI.Mock;
 
 /// <summary>
-/// AI モック生成機能をホスト（QuickER.Gui）へ着脱可能な形で提供するフィーチャーモジュール。
+/// AI モック生成機能をホスト（QuickER.Gui）へ着脱可能な形で提供するフィーチャーモジュール
 /// </summary>
 /// <remarks>
 /// DI へランチャーを登録し、ツールバーへ「モック生成を開く」ボタン 1 個を寄与する。

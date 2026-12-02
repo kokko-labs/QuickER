@@ -10,7 +10,7 @@ namespace QuickER.Tests.Gui.Common;
 
 /// <summary>
 /// 共有テーマ辞書 <c>QuickER.Gui.Common/Themes/DialogTheme.xaml</c> が pack URI で読み込め、
-/// 各ダイアログが参照する主要キー（パレット・カード・入力欄・ボタン・コンバータ）を提供することを検証する。
+/// 各ダイアログが参照する主要キー（パレット・カード・入力欄・ボタン・コンバータ）を提供することを検証する
 /// </summary>
 /// <remarks>
 /// 4 ダイアログへインラインでコピペされていたスタイルを 1 本化した辞書のため、

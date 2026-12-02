@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace QuickER.Extensibility;
 
 /// <summary>
-/// 着脱可能な機能モジュール（AI チャット・モック生成など）の入口となる契約。
+/// 着脱可能な機能モジュール（AI チャット・モック生成など）の入口となる契約
 /// </summary>
 /// <remarks>
 /// ホスト（QuickER.Gui）はモジュールを列挙し、DI コンテナへの登録（<see cref="ConfigureServices"/>）→
@@ -29,7 +29,7 @@ public interface IFeatureModule
     IReadOnlyList<FeatureToolbarItem> CreateToolbarItems(IServiceProvider services);
 
     /// <summary>
-    /// メインウィンドウが閉じるとき（アプリ終了時）に呼ばれる。モードレスウィンドウの後始末などを行う。
+    /// メインウィンドウが閉じるとき（アプリ終了時）に呼ばれる。モードレスウィンドウの後始末などを行う
     /// </summary>
     /// <param name="services">構築済みのサービスプロバイダ</param>
     void OnMainWindowClosing(IServiceProvider services);

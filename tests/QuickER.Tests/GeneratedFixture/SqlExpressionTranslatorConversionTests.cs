@@ -23,7 +23,7 @@ namespace QuickER.Tests.GeneratedFixture;
 /// <summary>
 /// 翻訳器の変換の表（単体の表の台帳の <c>table:TranslatorConversions</c>）：生成ランタイムの <c>SqlExpressionTranslator</c> が、比べる 2 つの側に
 /// 書いた変換を C# と同じに扱うこと（値の側は変換を当てて束縛し、列の側の値を変えうる数の変換は名指しで断る）と、日付部品の IN と、
-/// 列名の無い値の束縛（<c>EntitySaveMetadata.AddQueryParameter</c>）を、両方言の形で固定する。
+/// 列名の無い値の束縛（<c>EntitySaveMetadata.AddQueryParameter</c>）を、両方言の形で固定する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -39,7 +39,7 @@ namespace QuickER.Tests.GeneratedFixture;
 /// </remarks>
 public sealed class SqlExpressionTranslatorConversionTests
 {
-    /// <summary>列判定用のプローブ。プロパティ名がそのまま列名として使われる（[Column] 属性なし）。</summary>
+    /// <summary>列判定用のプローブ。プロパティ名がそのまま列名として使われる（[Column] 属性なし）</summary>
     internal sealed class Shapes
     {
         public int Id { get; set; }

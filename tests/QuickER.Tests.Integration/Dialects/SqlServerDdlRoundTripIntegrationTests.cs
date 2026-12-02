@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
 /// A: <see cref="SqlServerDdlGenerator"/> が生成した DDL を実 SQL Server に流し、
-/// <see cref="SqlServerSchemaImporter"/> で取り込んだ結果が元の図と一致することを検証する統合テスト。
+/// <see cref="SqlServerSchemaImporter"/> で取り込んだ結果が元の図と一致することを検証する統合テスト
 /// </summary>
 /// <remarks>
 /// テーブル・列の説明が拡張プロパティ <c>MS_Description</c> として DDL に乗り、取込で往復一致することを重点的に確認する。
@@ -24,7 +24,7 @@ public sealed class SqlServerDdlRoundTripIntegrationTests(SqlServerContainerFixt
 
     /// <summary>
     /// 3 テーブル（FK 2 本[Cascade / SetNull]・NULL 混在・日本語名 1 組・テーブル/列の説明つき）の DDL を生成・実行し、
-    /// 取込結果がテーブル / 列 / 型 / NULL / PK / FK / 参照アクション / 1対多・1対1 判定・説明まで一致することを検証する。
+    /// 取込結果がテーブル / 列 / 型 / NULL / PK / FK / 参照アクション / 1対多・1対1 判定・説明まで一致することを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] A: DDL 生成→実行→取込で図が往復一致する（FK・日本語・NULL混在・説明）"
@@ -208,7 +208,7 @@ public sealed class SqlServerDdlRoundTripIntegrationTests(SqlServerContainerFixt
 
     /// <summary>
     /// SSMS のダイアグラム機能等が作るツール用テーブル（拡張プロパティ
-    /// <c>microsoft_database_tools_support</c> 付き）が取込対象から除外されることを検証する。
+    /// <c>microsoft_database_tools_support</c> 付き）が取込対象から除外されることを検証する
     /// </summary>
     [Fact(DisplayName = "[Integration] A: sysdiagrams 等のツール用テーブルは取込から除外される")]
     public async Task Import_ExcludesDatabaseToolsSupportTables()
@@ -248,7 +248,7 @@ public sealed class SqlServerDdlRoundTripIntegrationTests(SqlServerContainerFixt
 
     /// <summary>
     /// 名前付き単一列 UNIQUE と名前なし複合 UNIQUE を持つテーブルの DDL を生成・実行し、
-    /// 取込んだ <see cref="Entity.UniqueConstraints"/> が制約名・構成列・宣言順まで一致することを検証する。
+    /// 取込んだ <see cref="Entity.UniqueConstraints"/> が制約名・構成列・宣言順まで一致することを検証する
     /// </summary>
     [Fact(DisplayName = "[Integration] A: UNIQUE 制約が DDL 生成→実行→取込で往復一致する")]
     public async Task UniqueConstraints_RoundTrip()
@@ -319,7 +319,7 @@ public sealed class SqlServerDdlRoundTripIntegrationTests(SqlServerContainerFixt
     }
 
     /// <summary>
-    /// 複合主キーの親と複合外部キーの子を実 DB へ流し、構成列ペアが宣言順のまま往復することを検証する。
+    /// 複合主キーの親と複合外部キーの子を実 DB へ流し、構成列ペアが宣言順のまま往復することを検証する
     /// </summary>
     /// <remarks>
     /// 意味モデルが列ペアの一覧で外部キーを表現するようになったため、複合外部キーも劣化せず往復する。
@@ -411,7 +411,7 @@ public sealed class SqlServerDdlRoundTripIntegrationTests(SqlServerContainerFixt
 
     /// <summary>
     /// 実 DB のスキーマを取込み、その図から DDL を再生成して<b>再適用できる</b>こと、
-    /// 再取込した結果が 1 回目と一致する（不動点である）ことを検証する。
+    /// 再取込した結果が 1 回目と一致する（不動点である）ことを検証する
     /// </summary>
     /// <remarks>
     /// 「取り込めた」だけでは不十分で、持ち帰った型表記がその方言の DDL として通らなければ、

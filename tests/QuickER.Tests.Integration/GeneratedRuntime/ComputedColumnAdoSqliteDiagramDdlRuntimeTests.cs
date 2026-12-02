@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 「図から作った DDL」を当てた DB（＝式を持たない普通の列になる側。マルチターゲットのミラーや
 /// 双方向同期のローカルがこれにあたる）で、計算列の NULL 許容がそのまま書けるかどうかを分ける
-/// ことを実 DB で固定するテストクラス。
+/// ことを実 DB で固定するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -68,7 +68,7 @@ public sealed class ComputedColumnAdoSqliteDiagramDdlRuntimeTests : IAsyncLifeti
 
     /// <summary>
     /// NULL 許容の計算列なら、図から作った DDL の DB へ書き込めて、その列は NULL のまま読めることを検証する
-    /// （利用者へ案内する逃げ道が実際に機能すること）。
+    /// （利用者へ案内する逃げ道が実際に機能すること）
     /// </summary>
     [Fact(
         DisplayName = "[Computed/SQLite] 図の DDL: NULL 許容の計算列は書き込めて NULL のまま読める"
@@ -95,7 +95,7 @@ public sealed class ComputedColumnAdoSqliteDiagramDdlRuntimeTests : IAsyncLifeti
 
     /// <summary>
     /// NOT NULL の計算列は、図から作った DDL の DB への追加が NOT NULL 制約で失敗することを検証する
-    /// （生成コードがその列を送らないため。正しい失敗であって、黙って既定値を入れたりはしない）。
+    /// （生成コードがその列を送らないため。正しい失敗であって、黙って既定値を入れたりはしない）
     /// </summary>
     [Fact(
         DisplayName = "[Computed/SQLite] 図の DDL: NOT NULL の計算列は NOT NULL 制約で追加に失敗する"

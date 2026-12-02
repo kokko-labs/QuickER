@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
 /// A: <see cref="MySqlDdlGenerator"/> が生成した DDL を実 MySQL に流し、
-/// <see cref="MySqlSchemaImporter"/> で取り込んだ結果が元の図と一致することを検証する統合テスト。
+/// <see cref="MySqlSchemaImporter"/> で取り込んだ結果が元の図と一致することを検証する統合テスト
 /// </summary>
 [Trait("Category", "Integration")]
 [Collection(MySqlContainerCollection.Name)]
@@ -21,7 +21,7 @@ public sealed class MySqlDdlRoundTripIntegrationTests(MySqlContainerFixture fixt
 
     /// <summary>
     /// 3 テーブル（複合 PK 1・FK 2 本[Cascade / SetNull]・NULL 混在・日本語名 1 組）の DDL を生成・実行し、
-    /// 取込結果がテーブル / 列 / 型 / NULL / PK / FK / 参照アクション / 1対多・1対1 判定まで一致することを検証する。
+    /// 取込結果がテーブル / 列 / 型 / NULL / PK / FK / 参照アクション / 1対多・1対1 判定まで一致することを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] A: DDL 生成→実行→取込で図が往復一致する（複合PK・FK・日本語・NULL混在）"
@@ -206,7 +206,7 @@ public sealed class MySqlDdlRoundTripIntegrationTests(MySqlContainerFixture fixt
 
     /// <summary>
     /// 型網羅: パラメータ付きを含む代表型で列を作成→取込し、取り込んだ型文字列が
-    /// <see cref="MySqlTypeCatalog.TryParse"/> 可能かつ期待表記であることを検証する。
+    /// <see cref="MySqlTypeCatalog.TryParse"/> 可能かつ期待表記であることを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] A: 代表型を作成→取込し、型文字列が期待表記かつ TryParse 可能"
@@ -263,7 +263,7 @@ public sealed class MySqlDdlRoundTripIntegrationTests(MySqlContainerFixture fixt
 
     /// <summary>
     /// 名前付き単一列 UNIQUE と名前なし複合 UNIQUE を持つテーブルの DDL を生成・実行し、
-    /// 取込んだ <see cref="Entity.UniqueConstraints"/> が制約名・構成列・宣言順まで一致することを検証する。
+    /// 取込んだ <see cref="Entity.UniqueConstraints"/> が制約名・構成列・宣言順まで一致することを検証する
     /// </summary>
     [Fact(DisplayName = "[Integration] A: UNIQUE 制約が DDL 生成→実行→取込で往復一致する")]
     public async Task UniqueConstraints_RoundTrip()
@@ -334,7 +334,7 @@ public sealed class MySqlDdlRoundTripIntegrationTests(MySqlContainerFixture fixt
     }
 
     /// <summary>
-    /// 複合主キーの親と複合外部キーの子を実 DB へ流し、構成列ペアが宣言順のまま往復することを検証する。
+    /// 複合主キーの親と複合外部キーの子を実 DB へ流し、構成列ペアが宣言順のまま往復することを検証する
     /// </summary>
     /// <remarks>
     /// 意味モデルが列ペアの一覧で外部キーを表現するようになったため、複合外部キーも劣化せず往復する。
@@ -428,7 +428,7 @@ public sealed class MySqlDdlRoundTripIntegrationTests(MySqlContainerFixture fixt
 
     /// <summary>
     /// 実 DB のスキーマを取込み、その図から DDL を再生成して<b>再適用できる</b>こと、
-    /// 再取込した結果が 1 回目と一致する（不動点である）ことを検証する。
+    /// 再取込した結果が 1 回目と一致する（不動点である）ことを検証する
     /// </summary>
     /// <remarks>
     /// 「取り込めた」だけでは不十分で、持ち帰った型表記がその方言の DDL として通らなければ、

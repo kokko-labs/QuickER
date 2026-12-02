@@ -1,7 +1,7 @@
 namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
-/// C# 生成テンプレート（<c>Templates/CSharpRuntime/*.scriban</c>）の部品リソース名と、その固定連結順の唯一の正本。
+/// C# 生成テンプレート（<c>Templates/CSharpRuntime/*.scriban</c>）の部品リソース名と、その固定連結順の唯一の正本
 /// </summary>
 /// <remarks>
 /// <para>
@@ -27,7 +27,7 @@ public static class CSharpTemplateParts
 
     /// <summary>
     /// テンプレート部品リソース名の固定連結順。番号順（＝元テンプレートの行順）で連結すると
-    /// 分割前の本文へバイト完全一致で復元される。この配列の順序を崩すと生成コードが壊れるため、並べ替えてはならない。
+    /// 分割前の本文へバイト完全一致で復元される。この配列の順序を崩すと生成コードが壊れるため、並べ替えてはならない
     /// </summary>
     public static IReadOnlyList<string> OrderedResourceNames { get; } =
     [

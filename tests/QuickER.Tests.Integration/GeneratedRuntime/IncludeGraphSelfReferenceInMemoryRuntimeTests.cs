@@ -8,7 +8,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// edge-skip の実行時観測を<b>インメモリ Repository</b>（値オブジェクト無効のフィクスチャ）で流す派生。
-/// 実 DB を使わないため Docker 不要＝CI 常時実行。
+/// 実 DB を使わないため Docker 不要＝CI 常時実行
 /// </summary>
 /// <remarks>
 /// インメモリ実行器は SQL を持たず、ストアの行を外部キーで突き合わせてナビゲーションを組み立てる。

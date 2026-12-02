@@ -13,7 +13,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// 主キーが <c>binary(n)</c>（<c>byte[]</c>）の表を、インメモリと SQLite の生成リポジトリで実際に動かし、
-/// キーをバイト列の中身で照合することを検証するテストクラス。
+/// キーをバイト列の中身で照合することを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

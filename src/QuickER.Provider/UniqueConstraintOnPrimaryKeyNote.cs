@@ -8,7 +8,7 @@ namespace QuickER.Provider;
 
 /// <summary>
 /// 主キーと同じ列を同じ並び（主キーの実効順）で持つ一意制約を、持てない方言の <c>CREATE TABLE</c> から省き、省いたことを注記する
-/// （<see cref="UnsupportedDefinitionKind.UniqueConstraintOnPrimaryKey"/>）。
+/// （<see cref="UnsupportedDefinitionKind.UniqueConstraintOnPrimaryKey"/>）
 /// </summary>
 /// <remarks>
 /// <para>

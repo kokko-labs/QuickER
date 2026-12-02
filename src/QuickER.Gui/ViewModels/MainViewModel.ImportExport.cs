@@ -67,14 +67,14 @@ public partial class MainViewModel : IDiagramTransferHost
 
     /// <summary>
     /// 監視イベント（スレッドプール発火）を UI スレッドへマーシャリングするデリゲート。
-    /// 既定は同期実行（ヘッドレステスト向け）。本番は <see cref="SetUiPost"/> で Dispatcher 実装へ差し替える。
+    /// 既定は同期実行（ヘッドレステスト向け）。本番は <see cref="SetUiPost"/> で Dispatcher 実装へ差し替える
     /// </summary>
     private Action<Action> _uiPost = action => action();
 
     /// <summary>
     /// ダーティ時に「このまま続行」を選んだ外部バージョンの内容ハッシュ。
     /// 同一内容での再確認を抑止する（別内容の変更は再確認する）。保存・開く・再読込
-    /// （<see cref="UpdateDocumentIdentity"/>）と現在パスの変更で捨てる。
+    /// （<see cref="UpdateDocumentIdentity"/>）と現在パスの変更で捨てる
     /// </summary>
     private string? _ignoredExternalHash;
 
@@ -92,7 +92,7 @@ public partial class MainViewModel : IDiagramTransferHost
 
     /// <summary>
     /// テスト専用: 上書き保存の書き込み完了直後（内容ハッシュの記録より前）に差し込む処理。
-    /// 「保存したファイルを外部プロセスが即座に書き換えた」競合窓を決定的に再現するための入口。
+    /// 「保存したファイルを外部プロセスが即座に書き換えた」競合窓を決定的に再現するための入口
     /// </summary>
     /// <remarks>
     /// この窓は監視の一時停止中にあたるため、外部書き込みの FSW イベントは捨てられる。
@@ -102,7 +102,7 @@ public partial class MainViewModel : IDiagramTransferHost
 
     /// <summary>
     /// テスト専用: 開く・再読込でファイルを読み取った後（内容ハッシュの記録より前）に差し込む処理。
-    /// 「読み込んだファイルを外部プロセスが即座に書き換えた」競合窓を決定的に再現するための入口。
+    /// 「読み込んだファイルを外部プロセスが即座に書き換えた」競合窓を決定的に再現するための入口
     /// </summary>
     internal Action? AfterLoadReadForTests { get; set; }
 
@@ -413,11 +413,11 @@ public partial class MainViewModel : IDiagramTransferHost
     /// <param name="kind">失敗の種別（成功時は <see cref="DocumentLoadError.None"/>）</param>
     /// <param name="error">
     /// 失敗の原因となった例外（IO エラー・不正 JSON・Id 重複）。形式検証で弾いた場合と成功時は null。
-    /// 呼び出し側は「原因を持つ失敗」だけ他の失敗通知と同じく例外メッセージを連結して見せる。
+    /// 呼び出し側は「原因を持つ失敗」だけ他の失敗通知と同じく例外メッセージを連結して見せる
     /// </param>
     /// <param name="rawContents">
     /// 読み取ったファイルのバイト列（成功時は非 null）。最終既知ハッシュをディスクの読み直しでなく
-    /// 読み込んだ内容から求めるために使う。
+    /// 読み込んだ内容から求めるために使う
     /// </param>
     /// <remarks>
     /// 検証は <see cref="JsonStorageService.TryLoad(string, out DiagramDocument?, out DocumentLoadError, out Exception?, out byte[]?)"/>

@@ -6,7 +6,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// <see cref="ScreenMode"/> の生成形ミラーへ、テンプレートが出力する ConvertAbsentInput の
-/// ブリッジ＋partial フック宣言を足した部分（per-VO 出力のミラー＝<c>_01_ValueObjects.scriban</c> と同形）。
+/// ブリッジ＋partial フック宣言を足した部分（per-VO 出力のミラー＝<c>_01_ValueObjects.scriban</c> と同形）
 /// </summary>
 public sealed partial class ScreenMode
 {
@@ -28,14 +28,14 @@ public sealed partial class ScreenMode
         result = List;
 }
 
-/// <summary>実生成 VO（<see cref="BioValue"/>）へ空欄フックを実装した側＝生成された実ブリッジの配線検証用。</summary>
+/// <summary>実生成 VO（<see cref="BioValue"/>）へ空欄フックを実装した側＝生成された実ブリッジの配線検証用</summary>
 /// <remarks>
 /// 空欄（null / DBNull / 空文字列）だけを専用インスタンスへ引き取る。空欄以外は素通しなので、
 /// BioValue を使う他のテストへは影響しない（<c>CreateFrom("plain")</c> は従来どおり）。
 /// </remarks>
 public sealed partial class BioValue
 {
-    /// <summary>空欄フックが返す専用インスタンス（素の生成経路で作って保持する）。</summary>
+    /// <summary>空欄フックが返す専用インスタンス（素の生成経路で作って保持する）</summary>
     public static readonly BioValue AbsentBio = Create("#absent");
 
     static partial void ConvertAbsentInput(IFormatProvider? provider, ref BioValue? result) =>
@@ -44,7 +44,7 @@ public sealed partial class BioValue
 
 /// <summary>
 /// 手書き VO が interface の <c>TryConvertAbsentInput</c> を直接実装する側（docs のレシピと同形）。
-/// 空欄セルを False（未マーク）として取り込むフラグ＝「○ か空欄か」の記法の空欄側を型が引き取る。
+/// 空欄セルを False（未マーク）として取り込むフラグ＝「○ か空欄か」の記法の空欄側を型が引き取る
 /// </summary>
 public sealed class InspectionMark
     : ValueObjectBooleanBase<InspectionMark>,
@@ -85,7 +85,7 @@ public sealed class InspectionMark
 
 /// <summary>
 /// 空欄入力（null / DBNull / 空文字列）を型ごとの既定インスタンスへ引き取る
-/// <c>ConvertAbsentInput</c> フック（ブリッジ <c>TryConvertAbsentInput</c>）の検証。
+/// <c>ConvertAbsentInput</c> フック（ブリッジ <c>TryConvertAbsentInput</c>）の検証
 /// </summary>
 /// <remarks>
 /// 基底の <c>TryCreateFrom</c> が空欄早期リターンの内側で <c>TSelf.TryConvertAbsentInput</c> を

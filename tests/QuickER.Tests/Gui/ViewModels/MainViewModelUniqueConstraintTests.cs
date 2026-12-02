@@ -9,7 +9,7 @@ namespace QuickER.Tests.Gui.ViewModels;
 
 /// <summary>
 /// 一意制約（UNIQUE）の編集の、往復の表では見えない振る舞い（カードの開閉・編集行の作り直し・複製・保存と読み直し）を
-/// 検証するテストクラス。
+/// 検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 永続化先は一時フォルダへ隔離し（<c>UsePersistenceForTests</c>）、実 %LOCALAPPDATA% へは触れない。

@@ -12,7 +12,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// リモート契約生成（GenerateRemoteContracts）の生成物を、実 SQLite（一時ファイル DB・Docker 不要＝CI 常時実行）で意味検証する。
+/// リモート契約生成（GenerateRemoteContracts）の生成物を、実 SQLite（一時ファイル DB・Docker 不要＝CI 常時実行）で意味検証する
 /// </summary>
 /// <remarks>
 /// <para>

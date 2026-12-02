@@ -5,7 +5,7 @@ namespace QuickER.Provider;
 
 /// <summary>
 /// 子と親が違うスキーマの外部キーを張れない方言の DDL・同期で、作らずに省いた外部キーをその表の <c>CREATE TABLE</c> の前に注記する
-/// （<see cref="UnsupportedDefinitionKind.CrossSchemaForeignKey"/>）。
+/// （<see cref="UnsupportedDefinitionKind.CrossSchemaForeignKey"/>）
 /// </summary>
 /// <remarks>
 /// SQLite の外部キーの句は表名にスキーマを書けず、親は子と同じ DB の中で解決するので、添付した別の DB の表は参照できない。

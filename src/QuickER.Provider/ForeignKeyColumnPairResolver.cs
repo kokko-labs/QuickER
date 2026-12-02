@@ -5,7 +5,7 @@ using QuickER.Model;
 namespace QuickER.Provider;
 
 /// <summary>
-/// 外部キーの構成列ペア 1 組を、解決済みの列名で表す。
+/// 外部キーの構成列ペア 1 組を、解決済みの列名で表す
 /// </summary>
 /// <param name="ParentColumn">参照先（親・被参照）テーブル側の列名</param>
 /// <param name="ChildColumn">外部キーを保有する（子）テーブル側の列名</param>
@@ -24,7 +24,7 @@ internal sealed record ResolvedForeignKeyRelationship(
 );
 
 /// <summary>
-/// リレーションの列ペア（<see cref="Relationship.ColumnPairs"/>）を列名へ解決する共通ヘルパー。
+/// リレーションの列ペア（<see cref="Relationship.ColumnPairs"/>）を列名へ解決する共通ヘルパー
 /// </summary>
 /// <remarks>
 /// <para>

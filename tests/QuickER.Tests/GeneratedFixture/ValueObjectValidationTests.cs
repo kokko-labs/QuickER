@@ -6,7 +6,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 順序付き基底（<see cref="ValueObjectOrderedBase{TSelf,TValue}"/>）の比較演算子と <c>CompareTo</c> を、
-/// コミット済みフィクスチャ（<c>GeneratedFixture.g.cs</c>）の実型に対して POCO レベルで検証する（DB 不要・CI 常時実行）。
+/// コミット済みフィクスチャ（<c>GeneratedFixture.g.cs</c>）の実型に対して POCO レベルで検証する（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// 検証・生成・等値・表示・部分一致の決まった形の表明は <see cref="ValueObjectScenarioTests"/> の表にある。

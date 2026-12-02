@@ -2,7 +2,7 @@ namespace QuickER.AI.Mock;
 
 /// <summary>
 /// モックプロジェクト生成（第2ステップ）のシステムプロンプト・初回プロンプトを組み立てる共有ヘルパ
-/// （ターゲット固有の文面は <see cref="MockProjectTargetProfile"/> のフラグメントから合成する）。
+/// （ターゲット固有の文面は <see cref="MockProjectTargetProfile"/> のフラグメントから合成する）
 /// </summary>
 /// <remarks>
 /// バックエンド（Claude Code / Codex / Copilot）に依らずプロンプト本文は同一である必要があるため、
@@ -20,7 +20,7 @@ internal static class MockProjectPromptBuilder
     internal const string AdditionalInstructionsHeading = "# Additional instructions";
 
     /// <summary>
-    /// エージェント型バックエンド保険用の自動続行ナッジ（承認待ちで止まったターンを 1 回だけ後押しする固定文）。
+    /// エージェント型バックエンド保険用の自動続行ナッジ（承認待ちで止まったターンを 1 回だけ後押しする固定文）
     /// </summary>
     /// <remarks>
     /// 計画提示だけで（承認待ちのまま）ターンを終えたと疑われるとき、<see cref="CodexMockProjectAgent"/> と
@@ -124,7 +124,7 @@ Do not ask for confirmation or approval: finish the whole task from these instru
     // ── API キー方式（固定パイプライン・emit_file による提出） ──
 
     /// <summary>
-    /// API キー方式（ChatTurnEngine 系）の system プロンプトを組み立てる。
+    /// API キー方式（ChatTurnEngine 系）の system プロンプトを組み立てる
     /// </summary>
     /// <remarks>
     /// エージェント型（Claude Code / Codex）の <see cref="BuildSystemPrompt"/> を土台に、探索・自己ビルドの前提を外し、

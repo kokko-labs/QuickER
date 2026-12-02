@@ -6,7 +6,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// QuickER 版 Repository の SQLite 方言生成（<see cref="CodeGenerationOptions.RepositoryDialects"/> = ["sqlite"]）と SQL Server 方言の生成が、
-/// 互いの依存（Microsoft.Data.Sqlite / Microsoft.Data.SqlClient・FOR JSON・SqlDbType・SqlServerRepository）を含まないことの検証。
+/// 互いの依存（Microsoft.Data.Sqlite / Microsoft.Data.SqlClient・FOR JSON・SqlDbType・SqlServerRepository）を含まないことの検証
 /// </summary>
 /// <remarks>
 /// 型・参照・属性・依存の不在・SQLite での実行は、決まった行（<c>CodegenCaseTests</c>）の <c>*-sqlite-dialect-*</c> /

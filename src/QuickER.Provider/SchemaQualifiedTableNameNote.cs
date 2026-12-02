@@ -5,7 +5,7 @@ namespace QuickER.Provider;
 
 /// <summary>
 /// ドットを含む表名（スキーマ付きの名前）を表せない方言の DDL で、その表の <c>CREATE TABLE</c> の前に注記する
-/// （<see cref="UnsupportedDefinitionKind.SchemaQualifiedTableName"/>）。
+/// （<see cref="UnsupportedDefinitionKind.SchemaQualifiedTableName"/>）
 /// </summary>
 /// <remarks>
 /// SQLite は <c>"a"."b"</c> を「添付したデータベース a の表 b」と読むので、a を添付していない限り文が失敗する

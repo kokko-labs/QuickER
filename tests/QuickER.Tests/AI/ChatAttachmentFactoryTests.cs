@@ -8,7 +8,7 @@ namespace QuickER.Tests.AI;
 /// <summary>
 /// <see cref="ChatAttachmentFactory"/> の内容ベース種別判定（画像/PDF/テキスト/バイナリ）・
 /// 上限検証・画像縮小デリゲートの呼び出し・超過拒否メッセージを検証するテストクラス。
-/// 拡張子は判定に使わない（「読めるかは AI に任せる」思想）。
+/// 拡張子は判定に使わない（「読めるかは AI に任せる」思想）
 /// </summary>
 public class ChatAttachmentFactoryTests
 {

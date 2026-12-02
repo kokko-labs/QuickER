@@ -8,7 +8,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// [DeclaredInstance] の標準的な使い方（手書き VO）: 属性付きフィールドが閉じた集合を成し、
-/// [Display] の名前が <c>DeclaredDisplayName</c> に出る。属性なしの便宜定数（Legacy）は集合に入らない。
+/// [Display] の名前が <c>DeclaredDisplayName</c> に出る。属性なしの便宜定数（Legacy）は集合に入らない
 /// </summary>
 /// <remarks>機構の本体は共有基底（レジストリ＋RunValidation＋Materialize）なので、フィクスチャの実基底を継承する型で実検証できる（per-VO 生成出力はこの機能に関与しない）。</remarks>
 public sealed class MeasureStatus
@@ -38,7 +38,7 @@ public sealed class MeasureStatus
 
 /// <summary>
 /// 生成形ミラー（partial フックあり）× [DeclaredInstance] の合成検証用。
-/// フック（GetDefinedInstance / OnValidate）と属性が同じ差し込み口を取り合わないことを固定する。
+/// フック（GetDefinedInstance / OnValidate）と属性が同じ差し込み口を取り合わないことを固定する
 /// </summary>
 public sealed partial class StageMode
     : ValueObjectOrderedBase<StageMode, int>,
@@ -67,7 +67,7 @@ public sealed partial class StageMode
     static partial void GetDefinedInstance(int value, ref StageMode? defined);
 }
 
-/// <summary>利用者側: 属性とフックを併用する（フックが同じ値 2 を別インスタンスへ引き当てる＝フック優先の検証）。</summary>
+/// <summary>利用者側: 属性とフックを併用する（フックが同じ値 2 を別インスタンスへ引き当てる＝フック優先の検証）</summary>
 public sealed partial class StageMode
 {
     [DeclaredInstance, Display(Name = "下書き")]
@@ -76,7 +76,7 @@ public sealed partial class StageMode
     [DeclaredInstance, Display(Name = "公開")]
     public static readonly StageMode Published = new(2);
 
-    /// <summary>フックが値 2 に対して返す別インスタンス（属性なし＝レジストリには載らない）。</summary>
+    /// <summary>フックが値 2 に対して返す別インスタンス（属性なし＝レジストリには載らない）</summary>
     public static readonly StageMode HookPublished = new(2);
 
     static partial void GetDefinedInstance(int value, ref StageMode? defined)
@@ -98,7 +98,7 @@ public sealed partial class StageMode
 
 /// <summary>
 /// レシピ違反（フィールドを Create で初期化）の安全弁検証用。静的初期化の最中に走った走査が
-/// 不完全な表をキャッシュしないこと＝初期化完了後は正しく効くことを固定する。
+/// 不完全な表をキャッシュしないこと＝初期化完了後は正しく効くことを固定する
 /// </summary>
 public sealed class LateInitStatus
     : ValueObjectOrderedBase<LateInitStatus, int>,
@@ -118,7 +118,7 @@ public sealed class LateInitStatus
 
 /// <summary>
 /// 初期化子の無い [DeclaredInstance] フィールド（恒久 null）の挙動固定用。「cctor 実行中の null」と
-/// 原理的に区別できないため fail-fast できず、集合は無音で無効のままになる＝docs / XmlDoc が明記する既知の境界。
+/// 原理的に区別できないため fail-fast できず、集合は無音で無効のままになる＝docs / XmlDoc が明記する既知の境界
 /// </summary>
 public sealed class UninitializedDeclaredStatus
     : ValueObjectOrderedBase<UninitializedDeclaredStatus, int>,
@@ -140,7 +140,7 @@ public sealed class UninitializedDeclaredStatus
     ) => new(value);
 }
 
-/// <summary>不正な形（readonly でない static フィールド）への付与＝初回使用時 fail-fast の検証用。</summary>
+/// <summary>不正な形（readonly でない static フィールド）への付与＝初回使用時 fail-fast の検証用</summary>
 public sealed class BrokenDeclaredStatus
     : ValueObjectOrderedBase<BrokenDeclaredStatus, int>,
         IValueObject<BrokenDeclaredStatus, int>
@@ -157,7 +157,7 @@ public sealed class BrokenDeclaredStatus
         new(value);
 }
 
-/// <summary>バイナリ VO への付与＝非対応 fail-fast の検証用（byte[] の既定比較は参照等値のため集合が壊れる）。</summary>
+/// <summary>バイナリ VO への付与＝非対応 fail-fast の検証用（byte[] の既定比較は参照等値のため集合が壊れる）</summary>
 public sealed class DeclaredBlob
     : ValueObjectBinaryBase<DeclaredBlob>,
         IValueObject<DeclaredBlob, byte[]>
@@ -172,7 +172,7 @@ public sealed class DeclaredBlob
 }
 
 /// <summary>
-/// [DeclaredInstance] レジストリ（定義済みインスタンスの宣言的定義）の検証。
+/// [DeclaredInstance] レジストリ（定義済みインスタンスの宣言的定義）の検証
 /// </summary>
 /// <remarks>
 /// 引き当て（Materialize のフック優先→レジストリ→new）と未定義値の拒否（RunValidation の

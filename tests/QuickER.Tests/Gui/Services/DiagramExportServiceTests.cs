@@ -9,7 +9,7 @@ using QuickER.Tests.TestDoubles;
 namespace QuickER.Tests.Gui.Services;
 
 /// <summary>
-/// <see cref="DiagramExportService"/> の単体検証（スタブホスト＋スタブダイアログ＝MainViewModel を組み立てない）。
+/// <see cref="DiagramExportService"/> の単体検証（スタブホスト＋スタブダイアログ＝MainViewModel を組み立てない）
 /// </summary>
 /// <remarks>
 /// VM 経由の統合検証（MainViewModelExportOmissionTests 等）は委譲の配線を固定し、ここではサービス単体の
@@ -193,7 +193,7 @@ public class DiagramExportServiceTests
     }
 
     /// <summary>
-    /// Schema JSON の出力先が将来版の図なら、上書き保存と同じ確認を出す。キャンセルは何も書かず完了通知も出さない。
+    /// Schema JSON の出力先が将来版の図なら、上書き保存と同じ確認を出す。キャンセルは何も書かず完了通知も出さない
     /// </summary>
     /// <remarks>
     /// 保存ダイアログの上書き確認は「ファイルがある」ことしか伝えない。この版の形式で書き戻すと、
@@ -414,7 +414,7 @@ public class DiagramExportServiceTests
     }
 
     /// <summary>
-    /// 欠落の種類はすべて resx の文言へ変換される（switch の腕が漏れて列挙名がそのまま画面に出ることがない）。
+    /// 欠落の種類はすべて resx の文言へ変換される（switch の腕が漏れて列挙名がそのまま画面に出ることがない）
     /// </summary>
     /// <remarks>
     /// <c>DescribeOmission</c> は該当しない種類を <c>kind.ToString()</c> へ落とすため、種類を足して腕を書き忘れても

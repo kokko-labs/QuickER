@@ -12,7 +12,7 @@ namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
 /// <see cref="MockProjectGenerator"/>（スキャフォールドと実行器の組み立て）の、実行器を組み立てられない構成での
-/// 振る舞いを検証するテストクラス。
+/// 振る舞いを検証するテストクラス
 /// </summary>
 public class MockProjectGeneratorTests
 {
@@ -21,7 +21,7 @@ public class MockProjectGeneratorTests
 
     /// <summary>
     /// エンジンファクトリの無い構成では、API キー方式の可用性の問い合わせが例外でなく false を返すことを検証する
-    /// （純粋な問い合わせが投げると、呼び出し側の初期化ごと落ちる）。
+    /// （純粋な問い合わせが投げると、呼び出し側の初期化ごと落ちる）
     /// </summary>
     [Fact(DisplayName = "エンジンファクトリが無ければ API キー方式は利用できないと答える")]
     public void IsAgentAvailable_ApiKeyWithoutEngineFactory_ReturnsFalse()
@@ -34,7 +34,7 @@ public class MockProjectGeneratorTests
     }
 
     /// <summary>
-    /// 実行器を組み立てられない構成で生成を始めると、出力フォルダへ何も書き出す前に英語の例外で止まることを検証する。
+    /// 実行器を組み立てられない構成で生成を始めると、出力フォルダへ何も書き出す前に英語の例外で止まることを検証する
     /// </summary>
     [Fact(DisplayName = "エンジンファクトリの無い API キー方式の生成は、何も書き出さずに止まる")]
     public async Task GenerateAsync_ApiKeyWithoutEngineFactory_ThrowsBeforeWriting()

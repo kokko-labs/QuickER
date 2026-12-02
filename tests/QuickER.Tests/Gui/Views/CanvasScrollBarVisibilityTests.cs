@@ -11,7 +11,7 @@ namespace QuickER.Tests.Gui.Views;
 /// <summary>
 /// キャンバスサイズ（<see cref="MainViewModel.CanvasWidth"/> / <see cref="MainViewModel.CanvasHeight"/>）が
 /// ビューポート実寸に追従し、図が収まっている間は不要なスクロールバーが出ないことを
-/// 実 WPF レイアウト（ScrollViewer＋ズームホスト＋キャンバス）で検証する。
+/// 実 WPF レイアウト（ScrollViewer＋ズームホスト＋キャンバス）で検証する
 /// </summary>
 /// <remarks>
 /// MainWindow.xaml の DiagramScrollViewer / DiagramZoomHost / DiagramCanvas と同じ

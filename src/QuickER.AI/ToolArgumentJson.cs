@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace QuickER.AI;
 
 /// <summary>
-/// LLM が出力するツール呼び出し引数 JSON の緩和修復と履歴サニタイズ。
+/// LLM が出力するツール呼び出し引数 JSON の緩和修復と履歴サニタイズ
 /// </summary>
 /// <remarks>
 /// <para>
@@ -33,7 +33,7 @@ public static class ToolArgumentJson
 
     /// <summary>
     /// ツール実行用の引数文字列を解決する。有効ならそのまま・修復できたら修復後・
-    /// 修復不能なら原文のまま返す（ツールホストが解析エラーを返し、モデルにリトライさせる経路へ委ねる）。
+    /// 修復不能なら原文のまま返す（ツールホストが解析エラーを返し、モデルにリトライさせる経路へ委ねる）
     /// </summary>
     /// <param name="raw">モデルが出力した引数文字列（null/空は既存の「空＝空オブジェクト」扱いに任せるため素通し）</param>
     public static string NormalizeForExecution(string? raw)
@@ -49,7 +49,7 @@ public static class ToolArgumentJson
     /// <summary>
     /// 会話履歴の再送用に引数文字列をサニタイズする。有効ならそのまま・修復できたら修復後・
     /// どちらも不能なら空オブジェクト <c>{}</c> を返す（解析エラーはツール結果として既に伝わっており、
-    /// 壊れた原文を履歴に残す情報価値より、以後の要求がすべて拒否される害の方が大きい）。
+    /// 壊れた原文を履歴に残す情報価値より、以後の要求がすべて拒否される害の方が大きい）
     /// </summary>
     /// <param name="raw">履歴項目が保持する引数文字列</param>
     public static string SanitizeForHistory(string? raw)
@@ -68,7 +68,7 @@ public static class ToolArgumentJson
     }
 
     /// <summary>
-    /// 壊れた JSON の決定的な修復を試みる。成功すれば厳密に有効な JSON 文字列を、不能なら null を返す。
+    /// 壊れた JSON の決定的な修復を試みる。成功すれば厳密に有効な JSON 文字列を、不能なら null を返す
     /// </summary>
     /// <param name="raw">修復対象の文字列</param>
     public static string? TryRepair(string? raw)
@@ -116,7 +116,7 @@ public static class ToolArgumentJson
 
     /// <summary>
     /// 厳密パース → 緩和パース（末尾カンマ・コメント許容）の順で解釈し、有効なら厳密 JSON 文字列を返す。
-    /// 緩和パースで通った場合は再直列化して末尾カンマ等を除去する。
+    /// 緩和パースで通った場合は再直列化して末尾カンマ等を除去する
     /// </summary>
     private static string? ParseStrictOrLenient(string candidate)
     {
@@ -161,7 +161,7 @@ public static class ToolArgumentJson
     /// <summary>
     /// JSON 文字列リテラル内の生の制御文字（改行・タブ等）をエスケープ表現へ置き換える。
     /// モデルが HTML 等の複数行テキストを引数に入れるとき、改行をエスケープし忘れる壊れ方が最も多いため。
-    /// 文字列外の制御文字は JSON の空白として合法なので触らない。
+    /// 文字列外の制御文字は JSON の空白として合法なので触らない
     /// </summary>
     private static string EscapeControlCharsInStrings(string value)
     {

@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
 /// PostgreSQL の列型を、<see cref="PostgreSqlCSharpTypeMapper"/> が解決した C# 型のまま EF Core で読み書きできることを
-/// 実 DB で固定する統合テスト。
+/// 実 DB で固定する統合テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -34,7 +34,7 @@ public sealed class PostgreSqlColumnClrTypeIntegrationTests(PostgreSqlContainerF
     private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
 
     /// <summary>
-    /// 解決後の型（<c>DateTimeOffset</c>）で、EF Core 経由の読み取りと UTC オフセットの書き込みが通る（TM4）。
+    /// 解決後の型（<c>DateTimeOffset</c>）で、EF Core 経由の読み取りと UTC オフセットの書き込みが通る（TM4）
     /// </summary>
     [Fact(DisplayName = "[Integration] timetz は DateTimeOffset で読め、UTC オフセットなら書ける")]
     public async Task EfCore_Timetz_ReadsAndWritesWithUtcOffset()
@@ -78,7 +78,7 @@ public sealed class PostgreSqlColumnClrTypeIntegrationTests(PostgreSqlContainerF
     }
 
     /// <summary>
-    /// 非 UTC のオフセットで書くには <c>HasColumnType</c> の明示が要る（既知の制限の裏づけ・TM4）。
+    /// 非 UTC のオフセットで書くには <c>HasColumnType</c> の明示が要る（既知の制限の裏づけ・TM4）
     /// </summary>
     /// <remarks>
     /// QuickER の生成コードは <c>HasColumnType</c> を出さない方針（EF Core は既存スキーマへの接続専用）のため、
@@ -131,7 +131,7 @@ public sealed class PostgreSqlColumnClrTypeIntegrationTests(PostgreSqlContainerF
     }
 
     /// <summary>
-    /// 配列列の解決結果（要素型の配列）で、EF Core 経由の読み書きが通る（TM5）。
+    /// 配列列の解決結果（要素型の配列）で、EF Core 経由の読み書きが通る（TM5）
     /// </summary>
     /// <remarks>
     /// 従来は配列列が <c>string</c> へ落ちており、読み取りは <c>InvalidCastException</c>、
@@ -259,7 +259,7 @@ public sealed class PostgreSqlColumnClrTypeIntegrationTests(PostgreSqlContainerF
     }
 
     /// <summary>
-    /// 既定（<c>HasColumnType</c> なし）の DbContext。
+    /// 既定（<c>HasColumnType</c> なし）の DbContext
     /// </summary>
     /// <remarks>
     /// <b>列型の有無をコンストラクタ引数で切り替えてはいけない</b>——EF Core はモデルを
@@ -303,7 +303,7 @@ public sealed class PostgreSqlColumnClrTypeIntegrationTests(PostgreSqlContainerF
 
     /// <summary>
     /// <c>interval</c> / <c>inet</c> / <c>cidr</c> の解決結果が、ドライバが返す CLR 型と一致し、
-    /// 生成コードと同じ条件（<c>HasColumnType</c> なし）の EF Core で読み書きできることを検証する。
+    /// 生成コードと同じ条件（<c>HasColumnType</c> なし）の EF Core で読み書きできることを検証する
     /// </summary>
     /// <remarks>
     /// 従来は 3 型とも <c>string</c> へ落ちており、Npgsql が文字列として読めないため（<c>InvalidCastException</c>）、

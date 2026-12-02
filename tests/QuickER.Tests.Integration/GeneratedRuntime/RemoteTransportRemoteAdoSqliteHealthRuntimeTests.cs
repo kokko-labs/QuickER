@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// リモートサービス生成の liveness エンドポイント（<c>GET {prefix}/health</c>）と、
-/// クライアント側 <c>HttpRemoteRepository.PingAsync</c> を実 HTTP（Kestrel を 127.0.0.1 の空きポートで起動）で検証する。
+/// クライアント側 <c>HttpRemoteRepository.PingAsync</c> を実 HTTP（Kestrel を 127.0.0.1 の空きポートで起動）で検証する
 /// </summary>
 /// <remarks>
 /// <para>

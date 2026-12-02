@@ -1,7 +1,7 @@
 namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
-/// 生成テンプレートが列・ナビゲーションに依らず発行する「固定メンバー名」と、表示名機構が予約する名前の名簿。
+/// 生成テンプレートが列・ナビゲーションに依らず発行する「固定メンバー名」と、表示名機構が予約する名前の名簿
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,7 +24,7 @@ namespace QuickER.CodeGen.CSharp;
 public static class GeneratedFixedMemberNames
 {
     /// <summary>
-    /// EditModel クラスが無条件に宣言する固定メンバー名（<c>Templates/CSharpRuntime/_03_EditModelsAndMappers.scriban</c>）。
+    /// EditModel クラスが無条件に宣言する固定メンバー名（<c>Templates/CSharpRuntime/_03_EditModelsAndMappers.scriban</c>）
     /// </summary>
     /// <remarks>
     /// 発行順: 列テーブル <c>_editModelColumns</c> / <c>EditModelColumns</c>・<c>ValidateSelf</c>・<c>OnValidate</c>・
@@ -49,7 +49,7 @@ public static class GeneratedFixedMemberNames
         );
 
     /// <summary>
-    /// <c>EditModelBase&lt;TSelf&gt;</c>（CRTP 層）が宣言する位置ヘルパーの予約名。
+    /// <c>EditModelBase&lt;TSelf&gt;</c>（CRTP 層）が宣言する位置ヘルパーの予約名
     /// </summary>
     /// <remarks>
     /// 基底（<c>EditModelBase&lt;TSelf&gt;</c>）が宣言するため生成 EditModel には出ないが、列由来プロパティが
@@ -60,20 +60,20 @@ public static class GeneratedFixedMemberNames
         Create("GetNext", "GetPrevious", "ParentCollection", "MoveCore");
 
     /// <summary>
-    /// カスケード対象（子方向）のナビゲーションを持つ EditModel だけが宣言する固定メンバー名（L1267 <c>RegisterChildren</c>）。
+    /// カスケード対象（子方向）のナビゲーションを持つ EditModel だけが宣言する固定メンバー名（L1267 <c>RegisterChildren</c>）
     /// </summary>
     public static IReadOnlySet<string> EditModelWithCascadeNavigations { get; } =
         Create("RegisterChildren");
 
     /// <summary>
-    /// 親モデルの型が一意に定まる EditModel だけが宣言する固定メンバー名（L1322 <c>ParentModel</c>）。
+    /// 親モデルの型が一意に定まる EditModel だけが宣言する固定メンバー名（L1322 <c>ParentModel</c>）
     /// </summary>
     public static IReadOnlySet<string> EditModelWithTypedParentModel { get; } =
         Create("ParentModel");
 
     /// <summary>
     /// Repository 契約面（<c>I{Entity}Repository</c>）が生成される EditModel だけが宣言する固定メンバー名
-    /// （DB 照合糖衣 <c>ValidateUniqueAsync</c>）。
+    /// （DB 照合糖衣 <c>ValidateUniqueAsync</c>）
     /// </summary>
     /// <remarks>
     /// 発行条件は「Repository 契約の生成が有効」かつ「単一主キー」（＝そのエンティティの <c>I{Entity}Repository</c> が生成される）。
@@ -84,7 +84,7 @@ public static class GeneratedFixedMemberNames
 
     /// <summary>
     /// テーブルに UNIQUE 制約がある EditModel だけが宣言する固定メンバー名
-    /// （制約テーブル <c>_uniquenessConstraints</c> と <c>UniquenessConstraints</c> の override）。
+    /// （制約テーブル <c>_uniquenessConstraints</c> と <c>UniquenessConstraints</c> の override）
     /// </summary>
     /// <remarks>
     /// コレクション内重複検証（<c>EditModelUniquenessValidator</c>）の入力を「属性のリフレクション」ではなく
@@ -95,7 +95,7 @@ public static class GeneratedFixedMemberNames
         Create("_uniquenessConstraints", "UniquenessConstraints");
 
     /// <summary>
-    /// EditModel の表示名解決ヘルパ名。テンプレートは発行するが、シンボル表検証の対象には**しない**。
+    /// EditModel の表示名解決ヘルパ名。テンプレートは発行するが、シンボル表検証の対象には**しない**
     /// </summary>
     /// <remarks>
     /// 列由来プロパティ名がこれらと一致した場合は、表示名機構そのものを省略して生成を完走させる救済
@@ -108,7 +108,7 @@ public static class GeneratedFixedMemberNames
 
     /// <summary>
     /// テーブル説明があり、かつ表示名衝突が無い Entity だけが宣言する固定メンバー名
-    /// （<c>Templates/CSharpRuntime/_02_Entities.scriban</c> L229-L231 <c>DefaultDisplayName</c> の override）。
+    /// （<c>Templates/CSharpRuntime/_02_Entities.scriban</c> L229-L231 <c>DefaultDisplayName</c> の override）
     /// </summary>
     /// <remarks>
     /// 発行条件が「テーブル説明あり」なので、説明の無いテーブルでは同名の列があっても衝突しない（診断も出さない）。
@@ -118,7 +118,7 @@ public static class GeneratedFixedMemberNames
 
     /// <summary>
     /// Entity の表示名機構が予約する名前。列由来プロパティ名がこれと一致すると <c>DefaultDisplayName</c> の
-    /// override を省略し（基底のクラス名フォールバックへ委ねる）、Warning で通知する。
+    /// override を省略し（基底のクラス名フォールバックへ委ねる）、Warning で通知する
     /// </summary>
     /// <remarks>
     /// 表示名の差し替えは中央リゾルバ <c>GeneratedDisplayNames.Resolve</c> が担う
@@ -127,7 +127,7 @@ public static class GeneratedFixedMemberNames
     public static IReadOnlySet<string> EntityDisplayNameReserved { get; } = Create("DisplayName");
 
     /// <summary>
-    /// Entity / EditModel の両方で予約する、基底の状態管理メンバー名（<c>RowState</c>）。
+    /// Entity / EditModel の両方で予約する、基底の状態管理メンバー名（<c>RowState</c>）
     /// </summary>
     /// <remarks>
     /// 「基底クラスにしかない名前は名簿へ入れない」方針（クラス remarks）の意図的な例外。<c>RowState</c> は
@@ -140,7 +140,7 @@ public static class GeneratedFixedMemberNames
     public static IReadOnlySet<string> StateTransferReserved { get; } = Create("RowState");
 
     /// <summary>
-    /// Entity の基底（<c>EntityBaseCore</c>）の公開インスタンスプロパティのうち、エンティティを読み書きする JSON に出るものの名前。
+    /// Entity の基底（<c>EntityBaseCore</c>）の公開インスタンスプロパティのうち、エンティティを読み書きする JSON に出るものの名前
     /// </summary>
     /// <remarks>
     /// 大文字小文字だけ違う名前の検査（<c>CSharpGenerationModelBuilder.ValidateGeneratedMemberNames</c>）でだけ使う。
@@ -154,7 +154,7 @@ public static class GeneratedFixedMemberNames
     public static IReadOnlySet<string> EntityJsonVisibleBase { get; } = Create("RowState");
 
     /// <summary>
-    /// 同期の記述子の一覧 <c>GeneratedSyncTables</c>（<c>Templates/CSharpRuntime/_10_Sync.scriban</c>）が表に依らず宣言する固定メンバー名。
+    /// 同期の記述子の一覧 <c>GeneratedSyncTables</c>（<c>Templates/CSharpRuntime/_10_Sync.scriban</c>）が表に依らず宣言する固定メンバー名
     /// </summary>
     /// <remarks>
     /// 表ごとの記述子のプロパティ名（リポジトリ名）が同じになると CS0102 でコンパイルできない（表 <c>all</c>・<c>alls</c>）。
@@ -163,7 +163,7 @@ public static class GeneratedFixedMemberNames
     public static IReadOnlySet<string> SyncTablesFixed { get; } = Create("All");
 
     /// <summary>
-    /// 同期の記述子の一覧 <c>GeneratedSyncTables</c>（静的クラス）が object から継ぐメンバー名。
+    /// 同期の記述子の一覧 <c>GeneratedSyncTables</c>（静的クラス）が object から継ぐメンバー名
     /// </summary>
     /// <remarks>
     /// 「基底クラスにしかない名前は名簿へ入れない」方針（クラス remarks）の例外。記述子のプロパティ名は列でなく表の名前から決まり、

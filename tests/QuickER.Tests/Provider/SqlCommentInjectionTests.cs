@@ -7,7 +7,7 @@ using Xunit;
 namespace QuickER.Tests.Provider;
 
 /// <summary>
-/// 生成 SQL の <c>--</c> 行コメントへ載せたユーザーデータが、1 行に収まることを検証するテストクラス。
+/// 生成 SQL の <c>--</c> 行コメントへ載せたユーザーデータが、1 行に収まることを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -37,7 +37,7 @@ public class SqlCommentInjectionTests
     private const string Sanitized = "a DROP TABLE users; --";
 
     /// <summary>
-    /// 5 方言が共有するスキップコメントのヘルパーが、テーブル名を畳んでから載せることを検証する。
+    /// 5 方言が共有するスキップコメントのヘルパーが、テーブル名を畳んでから載せることを検証する
     /// </summary>
     /// <remarks>
     /// 入口の名前検証があるため実際の生成では到達しないが、ヘルパー自体は公開 API で、埋め込み規則の

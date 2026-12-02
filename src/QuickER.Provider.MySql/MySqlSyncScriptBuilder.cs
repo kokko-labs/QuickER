@@ -59,7 +59,7 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
     protected override string DialectName => MySqlProvider.ProviderName;
 
     /// <summary>
-    /// <c>information_schema</c> 検索のスキーマ絞り込み述語を組み立てる。
+    /// <c>information_schema</c> 検索のスキーマ絞り込み述語を組み立てる
     /// </summary>
     /// <param name="schemaColumn">絞り込む列（<c>c.TABLE_SCHEMA</c> / <c>tc.CONSTRAINT_SCHEMA</c> 等）</param>
     /// <param name="tableName">操作対象のテーブル名（スキーマ修飾され得る）</param>
@@ -440,7 +440,7 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
     }
 
     /// <summary>
-    /// 外部キーを外すセクションの後に、同じ子表で後から外した外部キーがある外部キーについて、同じ名前の索引を確かめ直す。
+    /// 外部キーを外すセクションの後に、同じ子表で後から外した外部キーがある外部キーについて、同じ名前の索引を確かめ直す
     /// </summary>
     /// <remarks>
     /// MySQL は同じ列の外部キー 2 本に 1 つの索引を共有させ、名前は片方の外部キーの名前になる。その外部キーを先に外す
@@ -492,7 +492,7 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
 
     /// <summary>
     /// 外部キーを外した後に、MySQL がその外部キーのために作った同じ名前の索引が残っていれば、外すか、
-    /// その索引を使うほかの外部キーの名前へ付け替える文を書き出す。
+    /// その索引を使うほかの外部キーの名前へ付け替える文を書き出す
     /// </summary>
     /// <param name="sb">書き出し先</param>
     /// <param name="childTbl">子テーブル</param>
@@ -608,7 +608,7 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
 
     /// <summary>
     /// <c>information_schema.COLUMNS</c> から実行時点の列定義を再構成し、ユーザー変数
-    /// <c>@def</c>（COMMENT を除く列定義）と <c>@cmt</c>（現在のコメント）へ入れる文を書き出す。
+    /// <c>@def</c>（COMMENT を除く列定義）と <c>@cmt</c>（現在のコメント）へ入れる文を書き出す
     /// </summary>
     /// <remarks>
     /// <para>
@@ -646,17 +646,17 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
 
     /// <summary>
     /// <see cref="AppendLiveColumnDefinitionLookup(StringBuilder, string, string)"/> の本体。
-    /// 列名を SQL の式（文字列リテラルかユーザー変数）で受ける。
+    /// 列名を SQL の式（文字列リテラルかユーザー変数）で受ける
     /// </summary>
     /// <param name="columnNameExpression">列名を表す SQL の式（<c>'col'</c> / <c>@ai</c>）</param>
     /// <param name="includeAutoIncrement">
-    /// 再構成した定義に <c>AUTO_INCREMENT</c> を残すか。主キーを外す前にその列から外したいときだけ <c>false</c>。
+    /// 再構成した定義に <c>AUTO_INCREMENT</c> を残すか。主キーを外す前にその列から外したいときだけ <c>false</c>
     /// </param>
     /// <param name="typeOverride">
     /// 型を DB の <c>COLUMN_TYPE</c> の代わりにこの表記にする（列の変更）。<c>null</c> なら DB の型のまま。
-    /// 新しい型が文字列型でなければ照合順序を書き添えない。
+    /// 新しい型が文字列型でなければ照合順序を書き添えない
     /// </param>
-    /// <param name="nullableOverride">NULL 許容を DB の値の代わりにこの値にする（列の変更）。<c>null</c> なら DB のまま。</param>
+    /// <param name="nullableOverride">NULL 許容を DB の値の代わりにこの値にする（列の変更）。<c>null</c> なら DB のまま</param>
     private static void AppendLiveColumnDefinitionLookup(
         StringBuilder sb,
         string tableName,
@@ -768,15 +768,15 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
     }
 
     /// <summary>
-    /// 再構成済みの <c>@def</c> / <c>@cmt</c> から <c>MODIFY COLUMN</c> をプリペアド動的 SQL で実行する文を書き出す。
+    /// 再構成済みの <c>@def</c> / <c>@cmt</c> から <c>MODIFY COLUMN</c> をプリペアド動的 SQL で実行する文を書き出す
     /// </summary>
     /// <param name="position">
     /// 位置指定句（<c>" AFTER `x`"</c> / <c>" FIRST"</c>。動的 SQL のリテラル内へ入るため
-    /// 識別子はリテラルエスケープ済みであること）。位置を変えないときは <c>null</c>。
+    /// 識別子はリテラルエスケープ済みであること）。位置を変えないときは <c>null</c>
     /// </param>
     /// <param name="missingColumnFails">
     /// 実行時に列が無いとき失敗させるか。列の変更（AlterColumn）は <c>true</c>＝選んだ変更が黙って何もしないのは誤り。
-    /// 説明・列順の同期は <c>false</c>＝無害な <c>DO 0</c>（その列が無ければ変えるものも無い）。
+    /// 説明・列順の同期は <c>false</c>＝無害な <c>DO 0</c>（その列が無ければ変えるものも無い）
     /// </param>
     private static void AppendModifyColumnStatement(
         StringBuilder sb,

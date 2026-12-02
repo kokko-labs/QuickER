@@ -12,7 +12,7 @@ namespace QuickER.Tests.CodeGen.UI;
 
 /// <summary>
 /// <see cref="CSharpGenerationCommandService"/> の結果提示が、情報／エラーの詳細ダイアログ
-/// （<c>ShowInformationDetails</c> / <c>ShowErrorDetails</c>）へ正しく振り分けられることを検証するテストクラス。
+/// （<c>ShowInformationDetails</c> / <c>ShowErrorDetails</c>）へ正しく振り分けられることを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <c>MainViewModel</c> 由来の旧テスト（MainViewModelCSharpGenerationTests）を、

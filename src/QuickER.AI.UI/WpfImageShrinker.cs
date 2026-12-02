@@ -5,7 +5,7 @@ namespace QuickER.AI.UI;
 
 /// <summary>
 /// WPF の画像 API（<see cref="BitmapSource"/>）で画像を縮小する
-/// <see cref="QuickER.AI.ChatAttachmentFactory.ImageShrinker"/> の実装。
+/// <see cref="QuickER.AI.ChatAttachmentFactory.ImageShrinker"/> の実装
 /// </summary>
 /// <remarks>
 /// AI 層（QuickER.AI）は WPF 非依存のため縮小の実体を持たず、差し込み口（デリゲート）だけを備える。
@@ -22,7 +22,7 @@ public static class WpfImageShrinker
 
     /// <summary>
     /// <see cref="QuickER.AI.ChatAttachmentFactory.ImageShrinker"/> シグネチャの縮小デリゲート。
-    /// 上限（5MB）内に収まる PNG バイト列を返す。デコード不能・どの候補でも収まらないときは null を返す。
+    /// 上限（5MB）内に収まる PNG バイト列を返す。デコード不能・どの候補でも収まらないときは null を返す
     /// </summary>
     /// <param name="data">元画像のバイト列</param>
     /// <param name="mediaType">元画像の MIME タイプ（判定には使わない・呼び出し側の互換のため受け取る）</param>

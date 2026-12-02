@@ -8,7 +8,7 @@ namespace QuickER.Tests.Gui.ViewModels;
 /// <summary>
 /// フィーチャーモジュールのツールバーボタンをグループ区切り（BeginsGroup）単位へ分割する
 /// <see cref="MainViewModel.SplitToolbarGroups"/> と、その公開プロパティ連動を検証するテストクラス。
-/// グループはツールバー WrapPanel の折返し単位になる（くくりを崩さない折返し）。
+/// グループはツールバー WrapPanel の折返し単位になる（くくりを崩さない折返し）
 /// </summary>
 public class MainViewModelToolbarGroupsTests
 {

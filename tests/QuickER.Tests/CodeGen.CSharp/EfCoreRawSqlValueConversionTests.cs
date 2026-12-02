@@ -11,7 +11,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// EF Core 版の生 SQL のエンティティ取得（<c>QueryBySqlAsync</c>）が、ドライバが返す格納型を列のプロパティ型へ
-/// 変換して写すことを検証するテストクラス。
+/// 変換して写すことを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// EF Core は SQLite（int 列を long で返す）や Oracle（NUMBER を decimal で返す）にも接続するため、

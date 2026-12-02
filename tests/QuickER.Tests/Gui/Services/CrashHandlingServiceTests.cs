@@ -5,7 +5,7 @@ using QuickER.Services;
 namespace QuickER.Tests.Gui.Services;
 
 /// <summary>
-/// クラッシュ処理（<see cref="CrashHandlingService"/>）の整形・ログ書き出しを検証するテストクラス。
+/// クラッシュ処理（<see cref="CrashHandlingService"/>）の整形・ログ書き出しを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 緊急保存・ログ・後始末・ダイアログの段の順と失敗の隔離・再入・ログの書き出しの行は

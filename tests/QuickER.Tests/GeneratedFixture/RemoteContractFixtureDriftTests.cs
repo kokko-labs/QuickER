@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedRemoteContractFixture;
 
 /// <summary>
 /// コミット済みのリモート契約フィクスチャ <c>RemoteContractFixture.g.cs</c> が、現在のテンプレート・型解決から
-/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト。
+/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// 検証・再生成の実処理は既存フィクスチャと同じ <see cref="FixtureDriftHarness"/> に集約している。

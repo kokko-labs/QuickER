@@ -6,7 +6,7 @@ namespace QuickER.Provider.PostgreSql;
 
 /// <summary>
 /// PostgreSQL 向けの <see cref="ITypeCatalog"/> 実装。
-/// ネイティブ型文字列（<c>varchar(100)</c> / <c>timestamp with time zone</c> 等）と正規型 <see cref="CanonicalType"/> を相互変換する。
+/// ネイティブ型文字列（<c>varchar(100)</c> / <c>timestamp with time zone</c> 等）と正規型 <see cref="CanonicalType"/> を相互変換する
 /// </summary>
 /// <remarks>
 /// PostgreSQL は複数語からなる型名（<c>double precision</c> / <c>timestamp with time zone</c> 等）を持つため、

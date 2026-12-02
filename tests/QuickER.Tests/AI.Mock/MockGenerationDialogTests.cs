@@ -18,7 +18,7 @@ namespace QuickER.Tests.AI.Mock;
 /// <summary>
 /// <see cref="MockGenerationDialog"/> の BAML 読み込み（InitializeComponent）が成功することを検証する。
 /// WebView2 コントロールを含む XAML の参照解決・リソース解決の回帰（XamlParseException）を防ぐ。
-/// ヘッドレスでは WebView2 のコア初期化や実描画は検証できないため、実操作の確認は実起動で行う。
+/// ヘッドレスでは WebView2 のコア初期化や実描画は検証できないため、実操作の確認は実起動で行う
 /// </summary>
 /// <remarks>
 /// フォーカスの移動と流したキー入力に頼るテストを含むので、ほかのテストのウィンドウにアクティブを
@@ -128,7 +128,7 @@ public class MockGenerationDialogTests : IDisposable
     }
 
     /// <summary>
-    /// アプリ終了時の強制クローズが、実行中のモックプロジェクト生成を中断してから閉じることを検証する。
+    /// アプリ終了時の強制クローズが、実行中のモックプロジェクト生成を中断してから閉じることを検証する
     /// </summary>
     /// <remarks>
     /// 中断せずに閉じると、生成が起動した claude / codex / copilot / dotnet の子プロセスが孤児として残る。
@@ -187,7 +187,7 @@ public class MockGenerationDialogTests : IDisposable
 
     /// <summary>
     /// 途中の段（設定保存）が失敗しても、後続の中断・エンジン破棄・クローズまで到達し、
-    /// 失敗した段の名前が記録されることを検証する。
+    /// 失敗した段の名前が記録されることを検証する
     /// </summary>
     /// <remarks>
     /// 終了時の設定保存はディスクフル・権限・保存先フォルダのパスに同名のファイルがある等で落ちる。
@@ -307,7 +307,7 @@ public class MockGenerationDialogTests : IDisposable
     }
 
     /// <summary>
-    /// プローブ用エンジン 3 つのクライアントがそれぞれ 1 回ずつ破棄されたかを返す。
+    /// プローブ用エンジン 3 つのクライアントがそれぞれ 1 回ずつ破棄されたかを返す
     /// </summary>
     /// <remarks>
     /// 破棄はスレッドプールで走り、<see cref="MockGenerationDialog.ForceClose"/> は上限（3 秒）までしか待たない。
@@ -328,7 +328,7 @@ public class MockGenerationDialogTests : IDisposable
         );
 
     /// <summary>
-    /// アプリ終了時の強制クローズが、接続状態の確認に使うプローブ用エンジン 3 つまで破棄することを検証する。
+    /// アプリ終了時の強制クローズが、接続状態の確認に使うプローブ用エンジン 3 つまで破棄することを検証する
     /// </summary>
     /// <remarks>
     /// プローブは会話のエンジンとは別にダイアログが持つ。破棄しないと、確認のために起動した
@@ -363,7 +363,7 @@ public class MockGenerationDialogTests : IDisposable
     }
 
     /// <summary>
-    /// ダイアログが前面に戻ったとき（Activated）、図に依存する会話開始の可否を読み直すことを検証する。
+    /// ダイアログが前面に戻ったとき（Activated）、図に依存する会話開始の可否を読み直すことを検証する
     /// </summary>
     /// <remarks>
     /// 図の供給元は変更を通知しないため、メイン画面で図を編集して戻ってきた時点が唯一の読み直しの機会。
@@ -401,7 +401,7 @@ public class MockGenerationDialogTests : IDisposable
     }
 
     /// <summary>
-    /// 途中の段（設定保存）が失敗しても、プローブ用エンジンの破棄まで届くことを検証する。
+    /// 途中の段（設定保存）が失敗しても、プローブ用エンジンの破棄まで届くことを検証する
     /// </summary>
     [Fact(DisplayName = "ForceClose は設定保存が失敗してもプローブ用エンジンを破棄する")]
     public void ForceClose_WhenSaveSettingsThrows_StillDisposesProbeEngines()
@@ -455,7 +455,7 @@ public class MockGenerationDialogTests : IDisposable
     }
 
     /// <summary>
-    /// 接続タブの切替と「再確認」で接続状態の確認が例外を投げても、ウィンドウの外へ漏れず、ステータスに出ることを検証する。
+    /// 接続タブの切替と「再確認」で接続状態の確認が例外を投げても、ウィンドウの外へ漏れず、ステータスに出ることを検証する
     /// </summary>
     /// <remarks>
     /// タブ切替からは確認を完了を待たずに起動し、「再確認」は <c>AsyncRelayCommand</c> で例外をディスパッチャへ
@@ -541,7 +541,7 @@ public class MockGenerationDialogTests : IDisposable
     }
 
     /// <summary>
-    /// プレビューへ渡すファイル URI が、<c>#</c>・<c>?</c>・<c>%</c> を含むパスを元のファイルのまま指すことを検証する。
+    /// プレビューへ渡すファイル URI が、<c>#</c>・<c>?</c>・<c>%</c> を含むパスを元のファイルのまま指すことを検証する
     /// </summary>
     /// <remarks>
     /// 暗黙のファイルパスとして解釈させると、これらはパスの文字としてエスケープされ、フラグメントやクエリにならない
@@ -626,7 +626,7 @@ public class MockGenerationDialogTests : IDisposable
 
     /// <summary>
     /// ターン実行中は接続方式タブが全て無効化されて半透明になり、ターンが終われば戻ることを検証する
-    /// （押してから断って戻すのでなく、押せなくする）。
+    /// （押してから断って戻すのでなく、押せなくする）
     /// </summary>
     [Fact(DisplayName = "ターン実行中は接続方式タブが全て無効化され半透明になる")]
     public void BackendTabs_DisabledDuringTurn_AndReenabledAfter()
@@ -675,7 +675,7 @@ public class MockGenerationDialogTests : IDisposable
     }
 
     /// <summary>
-    /// 前回使った接続方式（保存した設定）が、表示時にタブの選択と VM の接続方式の両方へ反映されることを検証する。
+    /// 前回使った接続方式（保存した設定）が、表示時にタブの選択と VM の接続方式の両方へ反映されることを検証する
     /// </summary>
     [Fact(DisplayName = "表示時に前回の接続方式のタブが選ばれ VM もその方式になる")]
     public void InitialBackend_IsShownOnLoad()
@@ -719,7 +719,7 @@ public class MockGenerationDialogTests : IDisposable
     }
 
     /// <summary>
-    /// モックフォルダ欄は、入力した直後には確定せず、入力が止まってしばらくすると確定することを検証する。
+    /// モックフォルダ欄は、入力した直後には確定せず、入力が止まってしばらくすると確定することを検証する
     /// </summary>
     [Fact(DisplayName = "モックフォルダ欄は入力が止まってから確定する")]
     public void MockFolderBox_CommitsAfterTypingPauses()
@@ -757,7 +757,7 @@ public class MockGenerationDialogTests : IDisposable
         later.Should().Be(target);
     }
 
-    /// <summary>モックフォルダ欄で Enter を押すと、待たずに確定することを検証する。</summary>
+    /// <summary>モックフォルダ欄で Enter を押すと、待たずに確定することを検証する</summary>
     [Fact(DisplayName = "モックフォルダ欄は Enter で即座に確定する")]
     public void MockFolderBox_CommitsOnEnter()
     {
@@ -797,7 +797,7 @@ public class MockGenerationDialogTests : IDisposable
 
     /// <summary>
     /// フォルダ欄を書き換えた直後に「新しい会話」を押すと、マウスを押した時点で欄が確定し、
-    /// 実行可否の判定と実行が新しいフォルダで行われることを検証する（実測: 確定は判定より前）。
+    /// 実行可否の判定と実行が新しいフォルダで行われることを検証する（実測: 確定は判定より前）
     /// </summary>
     /// <remarks>
     /// ボタンはマウスを押した時点で自分へフォーカスを移す（<see cref="System.Windows.Controls.Primitives.ButtonBase"/>
@@ -849,7 +849,7 @@ public class MockGenerationDialogTests : IDisposable
     }
 
     /// <summary>
-    /// フォルダ欄を会話に使えない値へ書き換えた直後に「新しい会話」を押すと、確定でボタンが無効になり、会話が始まらないことを検証する。
+    /// フォルダ欄を会話に使えない値へ書き換えた直後に「新しい会話」を押すと、確定でボタンが無効になり、会話が始まらないことを検証する
     /// </summary>
     [Fact(
         DisplayName = "フォルダ欄を使えない値へ書き換えて直ちに新しい会話を押しても、会話は始まらない"
@@ -896,7 +896,7 @@ public class MockGenerationDialogTests : IDisposable
     }
 
     /// <summary>
-    /// 実ボタンへマウスを押すイベントを送り、その時点の状態を控えてから、マウスを離した時点の処理（OnClick）を呼ぶ。
+    /// 実ボタンへマウスを押すイベントを送り、その時点の状態を控えてから、マウスを離した時点の処理（OnClick）を呼ぶ
     /// </summary>
     private static void PressAndClick(
         Button button,
@@ -926,7 +926,7 @@ public class MockGenerationDialogTests : IDisposable
     }
 
     /// <summary>
-    /// API キー欄へ打ち込んだキーは、打鍵ごとではなく欄から離れた時点で保存されることを検証する（実 XAML の配線）。
+    /// API キー欄へ打ち込んだキーは、打鍵ごとではなく欄から離れた時点で保存されることを検証する（実 XAML の配線）
     /// </summary>
     [Fact(DisplayName = "モック生成の API キー欄は離れた時点でキーを保存する")]
     public void ApiKeyBox_SavesKeyWhenFocusLeaves()
@@ -997,7 +997,7 @@ public class MockGenerationDialogTests : IDisposable
 
     /// <summary>
     /// × で閉じたときに設定の保存が失敗しても、例外を漏らさずウィンドウを隠し、
-    /// 隠した後でエラーを 1 回知らせる（理由はステータスにも残る）ことを検証する。
+    /// 隠した後でエラーを 1 回知らせる（理由はステータスにも残る）ことを検証する
     /// </summary>
     [Fact(DisplayName = "× で閉じたとき設定の保存が失敗しても隠れてエラーを知らせる")]
     public void CloseButton_WhenSaveFails_HidesAndReportsError()
@@ -1032,7 +1032,7 @@ public class MockGenerationDialogTests : IDisposable
 
     /// <summary>
     /// ストリーミングで最後の吹き出しが伸びたとき、末尾を見ていればチャット欄が追従することを検証する
-    /// （吹き出しの本文が伸びるだけではメッセージ一覧は変わらないため、一覧の変更だけでは追従しない）。
+    /// （吹き出しの本文が伸びるだけではメッセージ一覧は変わらないため、一覧の変更だけでは追従しない）
     /// </summary>
     [Fact(DisplayName = "ストリーミングで吹き出しが伸びると末尾を見ているチャット欄は追従する")]
     public void StreamingGrowth_WhenAtBottom_FollowsToEnd()
@@ -1087,7 +1087,7 @@ public class MockGenerationDialogTests : IDisposable
 
     /// <summary>
     /// 回答の吹き出しは Markdown 表示の部品を使い、応答の終わりとウィンドウのトグルに従って
-    /// テキスト表示と Markdown 表示を切り替えることを、実 XAML の配線で検証する。
+    /// テキスト表示と Markdown 表示を切り替えることを、実 XAML の配線で検証する
     /// </summary>
     [Fact(DisplayName = "回答の吹き出しは応答の終わりとトグルに従って Markdown 表示を切り替える")]
     public void AssistantBubble_FollowsStreamingAndToggle()

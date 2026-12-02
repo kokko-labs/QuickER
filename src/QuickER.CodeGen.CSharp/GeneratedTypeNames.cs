@@ -3,7 +3,7 @@ using QuickER.Model;
 namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
-/// 図のテーブル・列から決まる、生成コードが宣言する型の名前（<see cref="GeneratedFixedTypeNames"/> の固定名と対）。
+/// 図のテーブル・列から決まる、生成コードが宣言する型の名前（<see cref="GeneratedFixedTypeNames"/> の固定名と対）
 /// </summary>
 /// <remarks>
 /// <para>

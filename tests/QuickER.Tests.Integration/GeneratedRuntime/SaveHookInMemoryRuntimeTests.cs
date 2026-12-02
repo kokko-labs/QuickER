@@ -9,7 +9,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// Save フック（<see cref="ISaveHook{TEntity}"/>）の複数フックの順序と短絡（基底 <see cref="SaveHookRuntimeTestsBase"/>）を、
-/// <b>インメモリ Repository</b>（<see cref="InMemoryDataStore"/> 共有）で流す。実 DB を使わないため Docker 不要＝CI 常時実行。
+/// <b>インメモリ Repository</b>（<see cref="InMemoryDataStore"/> 共有）で流す。実 DB を使わないため Docker 不要＝CI 常時実行
 /// </summary>
 /// <remarks>
 /// インメモリ固有だった検証（skip 時の Put 抑止・After の除外列書き込みがストアへ反映・After 例外時は blob 書き込みも巻き戻る・

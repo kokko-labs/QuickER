@@ -8,7 +8,7 @@ namespace QuickER.Tests.AI;
 /// <summary>
 /// <see cref="AiSettingsStore"/> の保存・読込（各セクションの往復・欠損/破損時の既定フォールバック・
 /// ダイアログ別 UI 状態の分離）と、<see cref="ChatUiSettings.ParseLastBackend"/> /
-/// <see cref="ChatUiSettings.ParseApiProvider"/> の解釈を検証するテストクラス。
+/// <see cref="ChatUiSettings.ParseApiProvider"/> の解釈を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 旧構成（ChatUi / Codex / Claude Code / モデル履歴を別ファイルの個別ストアで持つ）を

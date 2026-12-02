@@ -6,7 +6,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 同期のモデルベーステストの既知の失敗の一覧（厳格）。
+/// 同期のモデルベーステストの既知の失敗の一覧（厳格）
 /// </summary>
 /// <remarks>
 /// <para>

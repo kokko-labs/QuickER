@@ -8,7 +8,7 @@ namespace QuickER.Mcp.Tools;
 /// 定義は <see cref="ErDiagramToolCatalog"/> の 15 ツール（GUI チャットと共有＝ER 図操作 10＋一意制約 2＋名前付きクエリ
 /// <c>set_query</c> / <c>list_queries</c> / <c>remove_query</c>）＋ファイルモード専用の <c>create_diagram</c> に、
 /// <see cref="FileParameterInjector"/> で <c>file</c> 引数を注入したもの。
-/// 実行は引数 JSON から <c>file</c> を取り出して <see cref="DocumentErDiagramToolHost"/> へ委譲する。
+/// 実行は引数 JSON から <c>file</c> を取り出して <see cref="DocumentErDiagramToolHost"/> へ委譲する
 /// </summary>
 public static class DocumentErDiagramToolSet
 {
@@ -17,7 +17,7 @@ public static class DocumentErDiagramToolSet
 
     /// <summary>
     /// 新規図を作成する <c>create_diagram</c> ツールの定義。GUI 常駐図を持たないファイルモード専用のため
-    /// カタログ（GUI チャット共有）ではなく本プロジェクトに置く。<c>file</c> は他ツール同様に注入で付与する。
+    /// カタログ（GUI チャット共有）ではなく本プロジェクトに置く。<c>file</c> は他ツール同様に注入で付与する
     /// </summary>
     public static ToolDefinition CreateDiagramDefinition { get; } =
         new()

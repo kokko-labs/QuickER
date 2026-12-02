@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <c>SyncLocalTracking.Ensure</c> が張ったトリガーが、素の生成 Repository・生 SQL・接続の上の文の書き込みを
 /// <c>quicker_sync_row</c> へ記録することを確かめる。あわせて、同期のトリガーの確認の表
 /// （<see cref="SyncTriggerGuardRows"/>）を 1 行ずつ流し、<c>SyncLocalTrackingGuard</c> で包んだ接続ファクトリが、
-/// 外からの変更の後に開いた接続で確かめ・張り直すことを確かめる（共通の表明は表の remarks）。
+/// 外からの変更の後に開いた接続で確かめ・張り直すことを確かめる（共通の表明は表の remarks）
 /// </summary>
 /// <remarks>
 /// <para>

@@ -6,7 +6,7 @@ namespace QuickER.Provider.Oracle;
 
 /// <summary>
 /// Oracle 向けの <see cref="ITypeCatalog"/> 実装。
-/// ネイティブ型文字列（<c>NUMBER(10)</c> / <c>TIMESTAMP(6) WITH TIME ZONE</c> 等）と正規型 <see cref="CanonicalType"/> を相互変換する。
+/// ネイティブ型文字列（<c>NUMBER(10)</c> / <c>TIMESTAMP(6) WITH TIME ZONE</c> 等）と正規型 <see cref="CanonicalType"/> を相互変換する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -293,7 +293,7 @@ public sealed partial class OracleTypeCatalog : ITypeCatalog
 
     /// <summary>
     /// <c>NUMBER</c> の精度・スケールから正規型を振り分ける。
-    /// スケール未指定（=0 扱い）の代表的な精度は整数型へ、それ以外は <see cref="CanonicalTypeKind.Decimal"/> へ寄せる。
+    /// スケール未指定（=0 扱い）の代表的な精度は整数型へ、それ以外は <see cref="CanonicalTypeKind.Decimal"/> へ寄せる
     /// </summary>
     private static bool TryParseNumber(string? arg1, string? arg2, out CanonicalType canonical)
     {

@@ -3,7 +3,7 @@ using QuickER.Model;
 namespace QuickER.CodeReverse.CSharp;
 
 /// <summary>
-/// コード上で <b>明示されていた</b> 外部キーメタデータ（<c>[NavigationReference]</c> の名前付き引数）。
+/// コード上で <b>明示されていた</b> 外部キーメタデータ（<c>[NavigationReference]</c> の名前付き引数）
 /// </summary>
 /// <remarks>
 /// <para>

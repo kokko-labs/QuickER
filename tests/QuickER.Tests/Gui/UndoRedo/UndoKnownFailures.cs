@@ -5,7 +5,7 @@ namespace QuickER.Tests.Gui.UndoRedo;
 
 /// <summary>
 /// Undo の網羅テスト（<see cref="TrackedPropertyUndoExhaustiveTests"/>・<see cref="SelectionInvariantTests"/>・
-/// <see cref="RemovalOrderRoundTripTests"/>）が共有する、既知の失敗の台帳。
+/// <see cref="RemovalOrderRoundTripTests"/>）が共有する、既知の失敗の台帳
 /// </summary>
 /// <remarks>
 /// 突き合わせの規則は <see cref="KnownCaseLedger"/> が持つ。区切りの最後に空にした状態を保つ。

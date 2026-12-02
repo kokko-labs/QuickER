@@ -8,7 +8,7 @@ namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
 /// <see cref="MockProjectAgentRunner"/> の、流れの表（<c>MockRunnerTests</c>）の行にしないものを検証するテストクラス
-/// （変更検知のスナップショットを走らせるスレッド）。
+/// （変更検知のスナップショットを走らせるスレッド）
 /// </summary>
 /// <remarks>
 /// ランナーの流れ（成果物・画面の数・最終ビルド・タイムアウト・中断・委譲・実行ログ）は <c>MockRunnerTests</c> の行、
@@ -51,7 +51,7 @@ public class MockProjectAgentRunnerTests : IDisposable
     /// 変更検知のスナップショット（全ファイルのハッシュ）が呼び出し元のスレッド（UI スレッド）で走らないことを
     /// 検証する。スナップショットが読むファイルへ oplock を掛けて、スナップショットをそのファイルを開く途中で止め、
     /// その間に単一スレッドの同期コンテキスト（呼び出し元の代役）へ戻りが返り、そのスレッドが別の処理を受け付けることを見る
-    /// （スナップショットが呼び出し元で同期に走れば、止まっている間はランが戻らず、そのスレッドも空かない）。
+    /// （スナップショットが呼び出し元で同期に走れば、止まっている間はランが戻らず、そのスレッドも空かない）
     /// </summary>
     [Fact(DisplayName = "スナップショットは呼び出し元のスレッドで走らない")]
     public async Task RunAsync_CapturesSnapshotOffCallerThread()
@@ -126,7 +126,7 @@ public class MockProjectAgentRunnerTests : IDisposable
 
     /// <summary>
     /// 専用スレッド 1 本で継続を回す同期コンテキスト（UI スレッドの代役）。渡した処理をそのスレッドで始め、
-    /// 完了まで継続を同じスレッドへ戻す。戻り値はそのスレッドの ID。
+    /// 完了まで継続を同じスレッドへ戻す。戻り値はそのスレッドの ID
     /// </summary>
     private sealed class SingleThreadContext : SynchronizationContext
     {

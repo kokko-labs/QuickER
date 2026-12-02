@@ -6,7 +6,7 @@ using QuickER.ViewModels;
 namespace QuickER.Tests.Gui.Services;
 
 /// <summary>
-/// バージョン情報ダイアログの表示内容（<see cref="AboutInfo"/>）の組み立てを検証するテストクラス。
+/// バージョン情報ダイアログの表示内容（<see cref="AboutInfo"/>）の組み立てを検証するテストクラス
 /// </summary>
 public class AboutInfoTests
 {

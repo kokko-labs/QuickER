@@ -15,7 +15,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// <c>SaveConflictException</c> の内訳（<c>Reason</c> / <c>EntityTypeName</c> / <c>Key</c>）のうち、
-/// 楽観排他の共通基底が持たない形を検証する。
+/// 楽観排他の共通基底が持たない形を検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -89,7 +89,7 @@ public sealed class ConcurrencySaveConflictDetailsRuntimeTests : IAsyncLifetime
 
     /// <summary>
     /// 版を持たない（取得していない）行なしのグラフ更新は Reason=NotFound を伴う
-    /// （基底の 8b は版を入れて送るので、版が null の入力はここだけが持つ）。
+    /// （基底の 8b は版を入れて送るので、版が null の入力はここだけが持つ）
     /// </summary>
     [Fact(DisplayName = "[SaveConflict] 直結: 行なしのグラフ更新は NotFound を伴う")]
     public async Task DirectGraphSave_MissingRow_CarriesNotFoundReason()

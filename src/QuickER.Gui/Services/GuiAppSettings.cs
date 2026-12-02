@@ -9,13 +9,13 @@ public class GuiAppSettings
 {
     /// <summary>
     /// 表示言語コード（<c>"ja"</c> / <c>"en"</c>。<c>null</c>＝未設定で OS 言語から導出する）。
-    /// 切替は再起動反映方式のため、この値は起動最初期のカルチャ適用でのみ参照する。
+    /// 切替は再起動反映方式のため、この値は起動最初期のカルチャ適用でのみ参照する
     /// </summary>
     public string? Language { get; set; }
 
     /// <summary>
     /// 起動時に更新を確認するか（既定 <c>true</c>）。<c>false</c> にすると
-    /// <see cref="UpdateService.CheckOnStartupAsync"/> は更新フィードへ一切接続しない。
+    /// <see cref="UpdateService.CheckOnStartupAsync"/> は更新フィードへ一切接続しない
     /// </summary>
     /// <remarks>
     /// 既定値はプロパティ初期化子が担うため、このキーを持たない既存の設定ファイル（および
@@ -31,7 +31,7 @@ public class GuiAppSettings
 
     /// <summary>
     /// 現在編集中の文書メタ（紐付くファイルパス・最終既知ファイルハッシュ・ダーティ状態）。
-    /// 自動保存の作業状態（last_diagram.json）とは別に、どのファイルに紐付いているかを記録する。
+    /// 自動保存の作業状態（last_diagram.json）とは別に、どのファイルに紐付いているかを記録する
     /// </summary>
     public CurrentDocumentSettings CurrentDocument { get; set; } = new();
 }
@@ -94,7 +94,7 @@ public class PanelVisibilitySettings
 /// <summary>
 /// GUI アプリ設定を JSON ファイル（%LOCALAPPDATA%\QuickER\gui-settings.json）へ保存・読込するストア。
 /// GUI 全体の設定と UI 状態を 1 ファイルへ集約し、書き込みは Load → 該当セクションのみ変更 → Save の
-/// read-modify-write で行う（他のセクションを消さないため）。
+/// read-modify-write で行う（他のセクションを消さないため）
 /// </summary>
 public class GuiAppSettingsStore : JsonSettingsStore<GuiAppSettings>
 {

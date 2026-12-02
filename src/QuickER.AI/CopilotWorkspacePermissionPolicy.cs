@@ -7,7 +7,7 @@ namespace QuickER.AI;
 
 /// <summary>
 /// Copilot の組込みツール許可セッション（<c>AllowWorkspaceTools</c>）で、許可要求を自動承認してよいかを
-/// 判定する方針。状態を持たない純関数として切り出してあり、要求と基準フォルダだけから結論が決まる。
+/// 判定する方針。状態を持たない純関数として切り出してあり、要求と基準フォルダだけから結論が決まる
 /// </summary>
 /// <remarks>
 /// <para>
@@ -19,7 +19,7 @@ namespace QuickER.AI;
 internal static class CopilotWorkspacePermissionPolicy
 {
     /// <summary>
-    /// 参照パスを抽出できなかったシェル要求で、なお自動承認してよいコマンド名。
+    /// 参照パスを抽出できなかったシェル要求で、なお自動承認してよいコマンド名
     /// </summary>
     /// <remarks>
     /// <para>

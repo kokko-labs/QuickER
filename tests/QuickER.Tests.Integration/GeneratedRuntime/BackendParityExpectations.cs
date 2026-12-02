@@ -7,7 +7,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 決定した振る舞いへの期待のうち、値そのもの（戻り値・保存先の行・フックの列・文言）を実装先ごとに表明するもの。
-/// 基準（QuickER 版）と比べるだけでは、基準そのものが壊れても緑になるので、移したテストの絶対値はこれで書く。
+/// 基準（QuickER 版）と比べるだけでは、基準そのものが壊れても緑になるので、移したテストの絶対値はこれで書く
 /// </summary>
 public static partial class ParityExpect
 {

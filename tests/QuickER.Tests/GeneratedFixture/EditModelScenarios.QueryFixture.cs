@@ -8,7 +8,7 @@ namespace QuickER.Tests.GeneratedQueryFixture;
 
 /// <summary>
 /// EditModel の重複エラー（<c>QueryFixture.g.cs</c> の orders）のうち、同じ関数・同じ準備で入力と期待だけが違うものを、
-/// 決まった形のシナリオの表で確かめる（実 DB を使わない・CI 常時実行）。
+/// 決まった形のシナリオの表で確かめる（実 DB を使わない・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -175,7 +175,7 @@ internal sealed record EditModelSiblingComparer(
 
 /// <summary>
 /// decimal（decimal の値オブジェクトは中身）を整数部で比べ、それ以外の値を構造の等価で比べる比較子（複数列の制約で、全列が比較子の下で一致したときだけ
-/// 重複になることを見るためのテスト用）。
+/// 重複になることを見るためのテスト用）
 /// </summary>
 internal sealed class IntegralPartDecimalComparer : IEqualityComparer<object?>
 {
@@ -201,7 +201,7 @@ internal sealed class IntegralPartDecimalComparer : IEqualityComparer<object?>
 
 /// <summary>
 /// <see cref="OrderEditModel"/> の比較子の上書き（テスト用）。選び方を持たない既定では基底（全体の比較子）へ任せるので、
-/// ほかのテストの振る舞いは変わらない。
+/// ほかのテストの振る舞いは変わらない
 /// </summary>
 public sealed partial class OrderEditModel
 {

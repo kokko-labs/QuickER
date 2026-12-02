@@ -6,7 +6,7 @@ namespace QuickER.AI.UI;
 
 /// <summary>
 /// 送信待ち（Pending）の添付 1 件の表示用ラッパー。
-/// チップ表示（ファイル名・画像サムネイル・種別）と、元の <see cref="ChatAttachment"/> を橋渡しする。
+/// チップ表示（ファイル名・画像サムネイル・種別）と、元の <see cref="ChatAttachment"/> を橋渡しする
 /// </summary>
 public sealed class PendingAttachmentItem
 {
@@ -24,7 +24,7 @@ public sealed class PendingAttachmentItem
 
     /// <summary>
     /// 非画像チップに表示するアイコン絵文字（PDF=📄・テキスト=📃・バイナリ=📦・画像は空）。
-    /// XAML の DataTrigger を種別ごとに増やさず、1 つの TextBlock で切り替えられるようにする。
+    /// XAML の DataTrigger を種別ごとに増やさず、1 つの TextBlock で切り替えられるようにする
     /// </summary>
     public string KindIcon =>
         Attachment.Kind switch

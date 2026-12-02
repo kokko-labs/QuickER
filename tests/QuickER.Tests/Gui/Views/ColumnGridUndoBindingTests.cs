@@ -12,7 +12,7 @@ namespace QuickER.Tests.Gui.Views;
 
 /// <summary>
 /// 列一覧の NULL のチェックボックスを切り替えると、実ウィンドウの束縛を通って ViewModel へ届き、
-/// 履歴に 1 件積まれ、Undo 1 回で元へ戻り、未保存になることを検証するテストクラス。
+/// 履歴に 1 件積まれ、Undo 1 回で元へ戻り、未保存になることを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

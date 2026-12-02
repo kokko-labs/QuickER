@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
 /// 同期計画の総当たりの表明 1b（<see cref="SyncPlanFuzzRunner.FailedSyncConstraintLosses"/>）の規則を、DB を使わずに 1 規則 1 行の
-/// 表で固定する（エンジンの部品のガード）。
+/// 表で固定する（エンジンの部品のガード）
 /// </summary>
 /// <remarks>
 /// 規則 3（主キーの変更は旧か新の形で残る）は普段の種では出ず、規則 4（表・列の削除は実際に消えたときだけ消えてよい）は
@@ -2605,7 +2605,7 @@ public sealed class SyncPlanFuzzOracleTests
     /// <summary>
     /// 読み取り用の形の複製（<see cref="SyncPlanSections.WithForeignKeyColumnPairs"/>）が、列の組のほかの設定できるプロパティ（internal の
     /// 計画器の印を含む）をすべて写すことを検証する。プロパティは反射で全数を列挙して既定と違う値を入れるので、プロパティを足したときに
-    /// 複製が値を落とせば赤になる（値を作れない型のプロパティを足しても赤になり、このテストの更新を求める）。
+    /// 複製が値を落とせば赤になる（値を作れない型のプロパティを足しても赤になり、このテストの更新を求める）
     /// </summary>
     [Fact(
         DisplayName = "[Integration] 同期計画の読み取り用の形: 列の組だけを差し替えた複製は、ほかの設定できるプロパティと選択の状態をすべて写す"

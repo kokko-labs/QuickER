@@ -11,7 +11,7 @@ namespace QuickER.Tests.Gui.ViewModels;
 
 /// <summary>
 /// マージ取込（Guid 引継）に対応した <see cref="MainViewModel.ReplaceDiagramFromModule"/> と
-/// Excel 再取込経路のレイアウト温存・クエリ透過・自動整列フォールバックを検証するテストクラス。
+/// Excel 再取込経路のレイアウト温存・クエリ透過・自動整列フォールバックを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 再取込では取込結果の Id を現在図の Guid へ寄せる（マージは呼び出し側の責務）。VM 側は
@@ -48,7 +48,7 @@ public class MainViewModelMergeImportTests : IDisposable
 
     /// <summary>
     /// 実 %LOCALAPPDATA% を汚さないよう、永続化先を一時フォルダへ隔離した VM を生成する
-    /// （<see cref="MainViewModel.ReplaceQueries"/> が AutoSave を呼ぶため隔離が必須）。
+    /// （<see cref="MainViewModel.ReplaceQueries"/> が AutoSave を呼ぶため隔離が必須）
     /// </summary>
     private MainViewModel CreateViewModel(
         IFileDialogService? files = null,

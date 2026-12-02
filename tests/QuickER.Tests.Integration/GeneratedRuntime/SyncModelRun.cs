@@ -14,13 +14,13 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <param name="Signature">
 /// 「表明の番号/種類:表:区別できる要素」の形の文字列。既知の一覧はこれで失敗を当てる。粗すぎると別の不具合が同じ
 /// 署名へ吸い込まれて隠れるため、例外なら「エンジンの段＞最も内側の生成コードの段:例外の種類と文言」まで、表明 2・3 なら
-/// 「表＋食い違いの形」まで含める。
+/// 「表＋食い違いの形」まで含める
 /// </param>
 /// <param name="Detail">人が読む詳細（キー・期待値・実際の値・例外の文）</param>
 internal sealed record ModelFailure(string Signature, string Detail);
 
 /// <summary>
-/// 同期のモデルベーステストの 1 回の実行（世界を作り、操作を流し、静止化してから表明を確かめる）。
+/// 同期のモデルベーステストの 1 回の実行（世界を作り、操作を流し、静止化してから表明を確かめる）
 /// </summary>
 /// <remarks>
 /// <para>表明は 4 つ。</para>
@@ -210,7 +210,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
     public SyncModelWorld World => _world;
 
     /// <summary>
-    /// 世界を作り、サーバーへ初期データを入れて、端末を最初の形にする（既定は全端末を初期データへそろえる）。
+    /// 世界を作り、サーバーへ初期データを入れて、端末を最初の形にする（既定は全端末を初期データへそろえる）
     /// </summary>
     /// <param name="setup">初期データ（サーバーの他者の書き込みだけ）</param>
     /// <param name="ct">キャンセルトークン</param>
@@ -454,7 +454,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
     /// 静止化の 1 周の中身。まず Collect で送れるものを送り、残った競合を ServerWins で決着させ（ローカルの変更を捨てる＝
     /// 競合の解決として文書が勧める手順）、最後に後勝ちで版なしの表を回収する。後勝ちのパスも ServerWins で流す
     /// （版なしの表の外部キーに由来する 2 つの競合を、文書が勧める決着の道で解くため。後勝ちのランで ServerWins が効くのは
-    /// その 2 つだけで、ほかは Collect と同じ）。
+    /// その 2 つだけで、ほかは Collect と同じ）
     /// </summary>
     private static readonly (SyncMode Mode, SyncConflictPolicy Policy)[] QuiescePasses =
     [
@@ -473,7 +473,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
     /// <summary>
     /// 操作を 1 つ流す。書き込みが期待どおりに効かなかったら（失敗する書き込み・注入した失敗・フックが飛ばした書き込み）
     /// false を返す。2 つ組の操作（削除→作り直し）の後半は、前半が効かなければ流さない（前半が効いた前提で選んだ
-    /// 操作なので、流すと生成器の前提の崩れが違反に見える）。
+    /// 操作なので、流すと生成器の前提の崩れが違反に見える）
     /// </summary>
     public async Task<bool> ExecuteAsync(ModelOp op)
     {
@@ -1223,7 +1223,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
 
     /// <summary>
     /// Versioned＋ServerWins の実行は、その範囲の未送信の行を送らずに捨て、サーバーの行で上書きする（この端末の
-    /// ローカルの変更を捨てると頼む操作）。捨てる行は、競合を報告された行と同じく、その端末の書き込みを期待値から外す。
+    /// ローカルの変更を捨てると頼む操作）。捨てる行は、競合を報告された行と同じく、その端末の書き込みを期待値から外す
     /// </summary>
     private async Task RecordServerWinsDiscardsAsync(ModelSyncOp op)
     {
@@ -1241,7 +1241,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
     }
 
     /// <summary>
-    /// 後勝ち＋ServerWins の実行が捨てた変更を、競合を報告された行と同じく、その端末の書き込みを期待値から外す。
+    /// 後勝ち＋ServerWins の実行が捨てた変更を、競合を報告された行と同じく、その端末の書き込みを期待値から外す
     /// </summary>
     /// <remarks>
     /// <para>
@@ -1470,7 +1470,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
 
     /// <summary>
     /// サーバーが書き込みを断った理由（外部キー・一意な値）で分類された競合と、後勝ち＋ServerWins の決着に、実行の直後の
-    /// サーバーの状態で根拠があるかを確かめ、無ければ違反 <c>3/spurious:{表}:{理由}:{形}</c> にする。
+    /// サーバーの状態で根拠があるかを確かめ、無ければ違反 <c>3/spurious:{表}:{理由}:{形}</c> にする
     /// </summary>
     /// <remarks>
     /// <para>
@@ -1699,7 +1699,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
 
     /// <summary>
     /// 静止化してから、収束と消失なしを確かめる（静止化が失敗したら、その失敗だけを報告する＝後段の表明は
-    /// 静止化した状態を前提にしており、静止化の失敗に引きずられた違反で署名を濁さない）。
+    /// 静止化した状態を前提にしており、静止化の失敗に引きずられた違反で署名を濁さない）
     /// </summary>
     /// <param name="requireArmedFaultsFired">
     /// 仕掛けたまま起きなかった失敗を <c>fault/not-fired:{種類}</c> の違反にするか（決まった形のシナリオ＝失敗を狙って仕掛ける。
@@ -1887,7 +1887,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
     /// 下にある（C は H を参照したまま R を待つ）＝<c>1/no-quiesce:holder-referenced-by-other-table:{表}</c>。H・C と、サーバーで R の
     /// 下にあるために止まった打ち切りの行も説明済みにする。続いて、説明の付いていない競合の行を端末・表ごとに集め、
     /// (c) 端末側の一意な値の循環（どの行もローカルの値を、集まりの別の行がサーバーで持つ）＝<c>1/no-quiesce:pending-unique-cycle:{表}</c>
-    /// に分ける。どれにも当たらない打ち切りか、説明の付かない競合が最後の周に残ったら、分類できないものがある（呼び出し側が粗い署名もあわせて出す＝分類できた分が隠さない）。
+    /// に分ける。どれにも当たらない打ち切りか、説明の付かない競合が最後の周に残ったら、分類できないものがある（呼び出し側が粗い署名もあわせて出す＝分類できた分が隠さない）
     /// </summary>
     private async Task<StuckClassification> ClassifyStuckTruncationsAsync()
     {
@@ -2815,7 +2815,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
 
     /// <summary>
     /// ローカルの外部キーで失敗した同期について、どの表のどの形で止まったかを推定して署名へ足す（SQLite の例外の文言には
-    /// 表が出ないため、同じ段・同じ文言の別の不具合を見分けられない）。
+    /// 表が出ないため、同じ段・同じ文言の別の不具合を見分けられない）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -2967,7 +2967,7 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
 
     /// <summary>
     /// 例外が起きたエンジンの段（同期の型の最も内側のメソッド）と、最も内側の生成コード・ハーネスの段を
-    /// 「段＞内側」の形で返す（型名は名前空間と型引数の数を落とす）。
+    /// 「段＞内側」の形で返す（型名は名前空間と型引数の数を落とす）
     /// </summary>
     internal static string Phase(Exception ex)
     {

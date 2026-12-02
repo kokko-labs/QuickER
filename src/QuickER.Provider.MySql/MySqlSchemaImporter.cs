@@ -45,7 +45,7 @@ public class MySqlSchemaImporter : ISchemaImporter
     /// <param name="ct">キャンセルトークン</param>
     /// <param name="commandTimeoutSeconds">
     /// カタログ照会 1 本ごとの実行タイムアウト（秒）。既定値付きで <paramref name="ct"/> の後ろに置くのは、
-    /// 既存の位置指定呼び出し（統合テストの <c>ImportAsync(conn, ct)</c>）を壊さないため。
+    /// 既存の位置指定呼び出し（統合テストの <c>ImportAsync(conn, ct)</c>）を壊さないため
     /// </param>
     public async Task<SchemaImportResult> ImportAsync(
         MySqlConnection conn,

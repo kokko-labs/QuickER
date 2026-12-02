@@ -7,7 +7,7 @@ namespace QuickER.Tests.CodeGen.UI;
 
 /// <summary>
 /// <see cref="QueryConditionRenameFollower"/> が、列リネーム通知を受けて対象エンティティのクエリ条件のみを
-/// 書き換え、他エンティティを巻き込まず、該当クエリが無ければ差し替えを行わないことを検証するテストクラス。
+/// 書き換え、他エンティティを巻き込まず、該当クエリが無ければ差し替えを行わないことを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <c>MainViewModel.OnColumnRenamed</c> の旧・条件書き換えロジックを移植した機能の検証。

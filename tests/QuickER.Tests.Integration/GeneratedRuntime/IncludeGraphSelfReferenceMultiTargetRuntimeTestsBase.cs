@@ -7,7 +7,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// edge-skip の実行時観測を<b>マルチターゲットフィクスチャ（値オブジェクト有効・EF Core なし）</b>の型で流す
-/// 派生の共通基底。SQLite 方言版と SQL Server 方言版がスキーマ作成とリポジトリ解決だけを差し込む。
+/// 派生の共通基底。SQLite 方言版と SQL Server 方言版がスキーマ作成とリポジトリ解決だけを差し込む
 /// </summary>
 public abstract class IncludeGraphSelfReferenceMultiTargetRuntimeTestsBase
     : IncludeGraphSelfReferenceRuntimeTestsBase<NodeEntity>

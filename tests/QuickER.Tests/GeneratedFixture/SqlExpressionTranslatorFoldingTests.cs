@@ -14,7 +14,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 生成ランタイムの <c>SqlExpressionTranslator</c> が、列を含まない部分式の畳み込み・<c>Nullable&lt;T&gt;.Value</c> の剥がし・
-/// char の文字列一致・LIKE の束縛の型・空と空白の判定・SQLite の日付部品を、意図した SQL へ翻訳することを固定する単体テスト。
+/// char の文字列一致・LIKE の束縛の型・空と空白の判定・SQLite の日付部品を、意図した SQL へ翻訳することを固定する単体テスト
 /// </summary>
 /// <remarks>
 /// 行集合としての意味論は実 DB の <c>TranslatorParity{AdoSqlServer,AdoSqlite,InMemory}RuntimeTests</c> が C# と突き合わせる。
@@ -22,7 +22,7 @@ namespace QuickER.Tests.GeneratedFixture;
 /// </remarks>
 public sealed class SqlExpressionTranslatorFoldingTests
 {
-    /// <summary>列判定用のプローブ。プロパティ名がそのまま列名として使われる（[Column] 属性なし）。</summary>
+    /// <summary>列判定用のプローブ。プロパティ名がそのまま列名として使われる（[Column] 属性なし）</summary>
     private sealed class Probe
     {
         public string? Name { get; set; }

@@ -5,7 +5,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// <see cref="SingleFlight"/>（接続・初期化を重ねて走らせない共有）の検証。
-/// 共有するのは実行中のあいだだけで、完了した処理（成功・失敗・取り消し）は次の呼び出しでやり直すことを固定する。
+/// 共有するのは実行中のあいだだけで、完了した処理（成功・失敗・取り消し）は次の呼び出しでやり直すことを固定する
 /// </summary>
 public class SingleFlightTests
 {
@@ -38,7 +38,7 @@ public class SingleFlightTests
 
     /// <summary>
     /// 1 回目が失敗した後の呼び出しは、失敗した処理を返し続けず、処理をやり直すことを検証する
-    /// （失敗した接続を保持し続けると、以後の再試行がずっと同じ失敗を返す）。
+    /// （失敗した接続を保持し続けると、以後の再試行がずっと同じ失敗を返す）
     /// </summary>
     [Fact(DisplayName = "1 回目が失敗した後の 2 回目は再試行される")]
     public async Task RunAsync_AfterFailure_StartsAgain()
@@ -136,7 +136,7 @@ public class SingleFlightTests
     }
 
     /// <summary>
-    /// 相乗りした呼び出しの取り消しは、その呼び出しの待ちだけをやめ、共有している処理は取り消さないことを検証する。
+    /// 相乗りした呼び出しの取り消しは、その呼び出しの待ちだけをやめ、共有している処理は取り消さないことを検証する
     /// </summary>
     [Fact(DisplayName = "相乗りした呼び出しの取り消しは共有している処理を止めない")]
     public async Task RunAsync_JoinerCancellation_DoesNotCancelSharedWork()

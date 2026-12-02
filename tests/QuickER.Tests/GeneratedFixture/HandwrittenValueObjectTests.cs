@@ -10,7 +10,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 手書き値オブジェクト（private コンストラクタ＋New＋ValidateCore の 3 メンバ）のレシピを、
-/// 生成基盤（<c>GeneratedFixture.g.cs</c>）の実型に対して検証するテスト用 VO。
+/// 生成基盤（<c>GeneratedFixture.g.cs</c>）の実型に対して検証するテスト用 VO
 /// </summary>
 /// <remarks>生成物とまったく同じ形（基底継承＋明示的実装 2 つ）で書けることが受け入れ条件そのもの。</remarks>
 public sealed class ContactMailValue
@@ -36,7 +36,7 @@ public sealed class ContactMailValue
 
 /// <summary>
 /// 共有の文字列規則（ASCII の印字可能な文字・正規表現の全体の一致）を ValidateCore から呼ぶ手書き VO。
-/// 規則が積んだ違反が Create / TryCreate の結果へ既定の文言のまま届くことを、VO の表（vo-call）が見る。
+/// 規則が積んだ違反が Create / TryCreate の結果へ既定の文言のまま届くことを、VO の表（vo-call）が見る
 /// </summary>
 public sealed partial class ProductCodeValue
     : ValueObjectStringBase<ProductCodeValue>,
@@ -65,7 +65,7 @@ public sealed partial class ProductCodeValue
     }
 }
 
-/// <summary>検証規則を持たない手書き VO（ValidateCore 未実装＝インターフェイスの既定実装が効く最小形＝2 メンバ）。</summary>
+/// <summary>検証規則を持たない手書き VO（ValidateCore 未実装＝インターフェイスの既定実装が効く最小形＝2 メンバ）</summary>
 public sealed class PlainTagValue
     : ValueObjectStringBase<PlainTagValue>,
         IValueObject<PlainTagValue, string>
@@ -78,7 +78,7 @@ public sealed class PlainTagValue
 
 /// <summary>
 /// 値オブジェクトの Create / TryCreate / Validate 基底集約（第 8 次 A-2）と、名前で引く Create の
-/// 基底解決（A-1: FlattenHierarchy）を、手書き VO・生成 VO の両方で検証する（DB 不要・CI 常時実行)。
+/// 基底解決（A-1: FlattenHierarchy）を、手書き VO・生成 VO の両方で検証する（DB 不要・CI 常時実行)
 /// </summary>
 /// <remarks>
 /// <para>

@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 重複事前チェックのランタイムスイートを<b>インメモリ Repository</b>（<see cref="InMemoryDataStore"/> 共有）で
-/// 流す派生。実 DB を使わないため Docker 不要＝CI 常時実行。
+/// 流す派生。実 DB を使わないため Docker 不要＝CI 常時実行
 /// </summary>
 /// <remarks>
 /// <para>

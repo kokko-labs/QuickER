@@ -4,7 +4,7 @@ using System.Linq;
 namespace QuickER.Model;
 
 /// <summary>
-/// 図の中で同じ名前（<see cref="SchemaNames"/> の規則）を持つ表と、表の中で同じ名前を持つ列を見つける（判定の正本）。
+/// 図の中で同じ名前（<see cref="SchemaNames"/> の規則）を持つ表と、表の中で同じ名前を持つ列を見つける（判定の正本）
 /// </summary>
 /// <remarks>
 /// <para>

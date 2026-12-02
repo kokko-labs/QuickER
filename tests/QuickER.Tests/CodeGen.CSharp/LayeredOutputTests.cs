@@ -5,7 +5,7 @@ using QuickER.CodeGen.CSharp;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// 層別フォルダ出力（<see cref="CodeGenerationOptions.LayeredOutput"/>）を検証するテストクラス。
+/// 層別フォルダ出力（<see cref="CodeGenerationOptions.LayeredOutput"/>）を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 残している検証対象: (1) ライターのサブフォルダ書き出しと出力先外拒否、(2) <see cref="LayerDirectoryValidator"/> の判定規則。

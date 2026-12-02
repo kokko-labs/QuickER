@@ -6,7 +6,7 @@ using QuickER.AI.Chat;
 namespace QuickER.Tests.AI;
 
 /// <summary>
-/// <see cref="CodexChatEngine"/> がスレッドへ与える作業領域（cwd・サンドボックス）を検証するテストクラス。
+/// <see cref="CodexChatEngine"/> がスレッドへ与える作業領域（cwd・サンドボックス）を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 承認ポリシーが <c>never</c> のため、cwd をアプリの実行フォルダに向けたまま既定サンドボックスで

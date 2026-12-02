@@ -10,7 +10,7 @@ namespace QuickER.Tests.GeneratedSyncVoFixture;
 
 /// <summary>
 /// 双方向同期支援（<see cref="CodeGenerationOptions.GenerateSyncSupport"/>）× 値オブジェクト生成の
-/// 交差を固定するフィクスチャの単一ソース。
+/// 交差を固定するフィクスチャの単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -61,7 +61,7 @@ public static class SyncVoFixtureDefinition
 
     /// <summary>
     /// フィクスチャ生成に用いる決定的なオプション。
-    /// SQL Server（サーバー）／SQLite（ローカル）のQuickER 版 Repository ＋ 同期支援 ＋ 値オブジェクト。
+    /// SQL Server（サーバー）／SQLite（ローカル）のQuickER 版 Repository ＋ 同期支援 ＋ 値オブジェクト
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()
@@ -216,7 +216,7 @@ public static class SyncVoFixtureDefinition
     }
 
     /// <summary>
-    /// 主辞書（図の方言＝SQL Server）と、実効方言（sqlserver / sqlite）ごとに解決した方言辞書を返す。
+    /// 主辞書（図の方言＝SQL Server）と、実効方言（sqlserver / sqlite）ごとに解決した方言辞書を返す
     /// </summary>
     public static (
         IReadOnlyDictionary<Guid, CSharpTypeInfo> Primary,

@@ -31,7 +31,7 @@ public sealed record OpenAiChatConnection(
     /// <summary>
     /// 実際に送る API キーを解決する。ローカル LLM はキーが任意（認証不要なサーバーがある）だが、
     /// OpenAI SDK は空キーを受け付けないため、未入力ならダミーへ置き換える
-    /// （入力があれば、認証を課すローカルサーバー向けにその値をそのまま送る）。
+    /// （入力があれば、認証を課すローカルサーバー向けにその値をそのまま送る）
     /// </summary>
     public string ResolveApiKey() =>
         string.IsNullOrEmpty(ApiKey) ? LocalLlmDefaults.PlaceholderApiKey : ApiKey;
@@ -39,7 +39,7 @@ public sealed record OpenAiChatConnection(
 
 /// <summary>
 /// OpenAI SDK のストリーミング Function Calling を呼び出す本番ドライバ。
-/// 中立な会話履歴を SDK の <see cref="ChatMessage"/> へ変換し、ツール定義を付けてストリーム実行する。
+/// 中立な会話履歴を SDK の <see cref="ChatMessage"/> へ変換し、ツール定義を付けてストリーム実行する
 /// </summary>
 public sealed class OpenAiTurnDriver : IChatTurnDriver
 {
@@ -195,7 +195,7 @@ public sealed class OpenAiTurnDriver : IChatTurnDriver
 
     /// <summary>
     /// ユーザー履歴項目を UserChatMessage へ変換する。画像添付は image コンテンツパート
-    /// （バイト列 + MIME）として積み、テキスト添付は本文末尾へインライン展開する。
+    /// （バイト列 + MIME）として積み、テキスト添付は本文末尾へインライン展開する
     /// </summary>
     /// <remarks>
     /// PDF は添付対象外（<see cref="OpenAiTurnDriver"/> の AttachmentSupport に Pdf を含めない）。

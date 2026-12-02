@@ -10,7 +10,7 @@ namespace QuickER.Tests.Gui.Services;
 /// <summary>
 /// GUI 実行ホスト（<see cref="ErDiagramDynamicTools"/>）の一意制約ツール
 /// （<c>set_unique_constraint</c> / <c>remove_unique_constraint</c>）の Undo 可能性と、同じ列集合の upsert が制約の Id を
-/// 温存することを検証する。それ以外の意味論は 2 ホストの表（<c>ToolScenarioRows.UniqueConstraint.cs</c>）が見る。
+/// 温存することを検証する。それ以外の意味論は 2 ホストの表（<c>ToolScenarioRows.UniqueConstraint.cs</c>）が見る
 /// </summary>
 public class ErDiagramDynamicToolsUniqueConstraintTests
 {

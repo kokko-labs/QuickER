@@ -7,7 +7,7 @@ namespace QuickER.AI.UI;
 
 /// <summary>
 /// アシスタントの回答の吹き出しの中身。テキスト表示（読み取り専用の <see cref="TextBox"/>）と
-/// Markdown 表示（読み取り専用の <see cref="RichTextBox"/>）を切り替える（AI チャット・AI モック生成が共有する）。
+/// Markdown 表示（読み取り専用の <see cref="RichTextBox"/>）を切り替える（AI チャット・AI モック生成が共有する）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -81,7 +81,7 @@ public sealed class AssistantMessageView : ContentControl
     /// <summary>
     /// 内容の幅に足す余裕（論理ピクセル）。<see cref="RichTextBox"/> の内側の余白は値から求めて足すが、
     /// 測る側と表示する側の文字幅の丸めの差（100% 表示の実測で 0.22 まで。余裕なしでは最後の文字が次の行へ落ちる）と、
-    /// 表示倍率による丸めの違いを見込んで広げる。狭すぎると文字が欠けるので、広いほうへ倒す。
+    /// 表示倍率による丸めの違いを見込んで広げる。狭すぎると文字が欠けるので、広いほうへ倒す
     /// </summary>
     internal const double FitSafetyMargin = 4;
 
@@ -126,7 +126,7 @@ public sealed class AssistantMessageView : ContentControl
 
     /// <summary>
     /// 文章だけの回答（段落と見出しだけ）を Markdown 表示しているときは、吹き出しを内容の幅へ縮める。
-    /// それ以外の回答と、測れない回答は最大幅のまま（上限は親の吹き出しの最大幅とウィンドウの幅）。
+    /// それ以外の回答と、測れない回答は最大幅のまま（上限は親の吹き出しの最大幅とウィンドウの幅）
     /// </summary>
     /// <remarks>
     /// <para>

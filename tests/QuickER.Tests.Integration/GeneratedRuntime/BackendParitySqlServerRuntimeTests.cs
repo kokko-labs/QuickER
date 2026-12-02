@@ -18,7 +18,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 実装先どうしの一致テストの SQL Server の系統：行バージョンを持つ表（<c>ConcurrencyFixture</c>）で、同じ操作を
-/// QuickER 版（SQL Server）と EF Core（SQL Server）へ流し、戻り値と保存先がそろうことを表明する（Docker 依存）。
+/// QuickER 版（SQL Server）と EF Core（SQL Server）へ流し、戻り値と保存先がそろうことを表明する（Docker 依存）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -579,7 +579,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
 
     /// <summary>
     /// EF Core のカスケードの一括削除は、ナビゲーションの条件に合う根のキーを読んでから消す。根が SQL Server の 1 文あたりの
-    /// パラメータの上限（2,100）より多くても、DB の互換性レベルが 130 未満（OPENJSON が使えない）でも動く。
+    /// パラメータの上限（2,100）より多くても、DB の互換性レベルが 130 未満（OPENJSON が使えない）でも動く
     /// </summary>
     /// <remarks>
     /// キーの集合を 1 つの条件に入れると、EF Core 10 は既定でキーを 1 つずつのパラメータへ展開する（上限を超えると失敗する）。
@@ -662,7 +662,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
 
     /// <summary>
     /// グラフ保存が削除した単一のカスケードの子（1 対 1）は、保存の後もナビゲーションに残り、RowState は Removed のまま。
-    /// QuickER 版と EF Core で同じ（決定 2026-10-14＝コレクションの子は外すが、単一の子は外すコレクションが無いので残す）。
+    /// QuickER 版と EF Core で同じ（決定 2026-10-14＝コレクションの子は外すが、単一の子は外すコレクションが無いので残す）
     /// </summary>
     /// <remarks>
     /// EF Core は削除したエントリを外すときの fix-up で、親のナビゲーションを null にする。生成コードはそれを戻す。

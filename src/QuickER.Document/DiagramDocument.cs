@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.Documents;
 
 /// <summary>
-/// ER 図の保存単位。意味モデル（<see cref="Schema"/>）と視覚情報（<see cref="Layout"/>）を分離して保持する。
+/// ER 図の保存単位。意味モデル（<see cref="Schema"/>）と視覚情報（<see cref="Layout"/>）を分離して保持する
 /// </summary>
 /// <remarks>
 /// 保存 JSON は <c>{ version, schema, layout }</c> 形式。<see cref="Schema"/> は CLI・生成器・

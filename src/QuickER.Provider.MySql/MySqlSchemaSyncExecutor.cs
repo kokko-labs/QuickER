@@ -29,7 +29,7 @@ namespace QuickER.Provider.MySql;
 public sealed class MySqlSchemaSyncExecutor : ISchemaSyncExecutor
 {
     /// <summary>
-    /// スクリプト実行前にセッションの <c>sql_mode</c> から <c>NO_BACKSLASH_ESCAPES</c> を外す文。
+    /// スクリプト実行前にセッションの <c>sql_mode</c> から <c>NO_BACKSLASH_ESCAPES</c> を外す文
     /// </summary>
     /// <remarks>
     /// <para>
@@ -129,7 +129,7 @@ public sealed class MySqlSchemaSyncExecutor : ISchemaSyncExecutor
 
     /// <summary>
     /// スクリプトを <c>;</c> 終端で文へ分割する。文字列リテラル（<c>'...'</c> / <c>"..."</c> / <c>`...`</c>）内および
-    /// 行コメント（<c>--</c>）内の <c>;</c> は区切りとして扱わない単純パーサ。
+    /// 行コメント（<c>--</c>）内の <c>;</c> は区切りとして扱わない単純パーサ
     /// </summary>
     internal static List<string> SplitStatements(string script)
     {

@@ -1,7 +1,7 @@
 namespace QuickER.Model;
 
 /// <summary>
-/// DB 型表記（<c>Column.DataType</c>）どうしを「同じ型宣言か」で比較する共有規則。
+/// DB 型表記（<c>Column.DataType</c>）どうしを「同じ型宣言か」で比較する共有規則
 /// </summary>
 /// <remarks>
 /// 前後の空白と大文字・小文字の差は型宣言の意味を変えないため、同じ型として扱う。

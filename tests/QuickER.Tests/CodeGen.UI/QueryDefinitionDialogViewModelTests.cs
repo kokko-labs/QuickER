@@ -57,7 +57,7 @@ public class QueryDefinitionDialogViewModelTests
 
     /// <summary>
     /// 条件・並び順・射影フィールドをひととおり設定した後にエンティティを変更しても、
-    /// 例外にならず検証エラー（旧エンティティの列参照）として扱われることを検証する。
+    /// 例外にならず検証エラー（旧エンティティの列参照）として扱われることを検証する
     /// </summary>
     [Fact(DisplayName = "設定済みクエリのエンティティ変更は例外にならない")]
     public void ChangingEntity_AfterFullSetup_DoesNotThrow()
@@ -138,7 +138,7 @@ public class QueryDefinitionDialogViewModelTests
     /// <summary>
     /// 列参照（SourceColumnId 非 null）のパラメータ・射影フィールドは、確定（ToModel）時に
     /// 表示用の型トークンを保存しない（Type=null）ことを検証する。列由来で型が決まるため、
-    /// 列の宣言型（SQL ネイティブ型）が契約外の値として図ファイルへ漏れるのを防ぐ。
+    /// 列の宣言型（SQL ネイティブ型）が契約外の値として図ファイルへ漏れるのを防ぐ
     /// </summary>
     [Fact(DisplayName = "列参照のパラメータ・射影フィールドは Type を保存しない")]
     public void ToModel_ColumnReferencedTypeToken_IsNotPersisted()
@@ -276,7 +276,7 @@ public class QueryDefinitionDialogViewModelTests
 
     /// <summary>
     /// 図から列が消えた後のクエリ定義（存在しない列 ID への参照）を開いたとき、
-    /// 検証エラーになり OK が押せないことを検証する（CU1）。
+    /// 検証エラーになり OK が押せないことを検証する（CU1）
     /// </summary>
     /// <remarks>
     /// 参照の掃除はエンティティを切り替えたときだけ走るため、ダイアログの外で列が消えた図を開くと
@@ -456,7 +456,7 @@ public class QueryDefinitionDialogViewModelTests
 
     /// <summary>
     /// 既存図にスカラー×DSL の不正な定義が保存されていた場合（読み込みはフィールド直接代入で
-    /// リセットを通らない）、フォーム検証が OK を防ぐことを検証する。
+    /// リセットを通らない）、フォーム検証が OK を防ぐことを検証する
     /// </summary>
     [Fact(DisplayName = "読み込んだスカラー×DSL 定義はフォームエラーで OK 不可になる")]
     public void LoadedScalarDslDefinition_BlocksOk()
@@ -490,7 +490,7 @@ public class QueryDefinitionDialogViewModelTests
 
     /// <summary>
     /// 生 SQL の未宣言パラメータがインライン診断として表示され、OK をブロックすること・
-    /// パラメータを宣言すると解消することを検証する。
+    /// パラメータを宣言すると解消することを検証する
     /// </summary>
     [Fact(DisplayName = "生 SQL 未宣言パラメータはインライン表示され OK をブロックする")]
     public void RawSql_UndeclaredParameter_ShowsInlineAndBlocksOk()

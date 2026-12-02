@@ -11,7 +11,7 @@ using QuickER.Tests.Integration;
 namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
-/// PostGIS を入れた実 PostgreSQL からの取込が、そのまま DDL 生成まで通ることを検証する統合テスト。
+/// PostGIS を入れた実 PostgreSQL からの取込が、そのまま DDL 生成まで通ることを検証する統合テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -39,7 +39,7 @@ public sealed class PostGisImportIntegrationTests(PostGisContainerFixture fixtur
     ];
 
     /// <summary>
-    /// PostGIS の型を取り込み、表記が宣言どおりで、かつ DDL 生成が図全体として成功することを検証する。
+    /// PostGIS の型を取り込み、表記が宣言どおりで、かつ DDL 生成が図全体として成功することを検証する
     /// </summary>
     [Fact(
         DisplayName = "[Integration] PostGIS: 型修飾つきの空間型を取り込み、図全体の DDL 生成が成功する"

@@ -13,12 +13,12 @@ namespace QuickER.Provider;
 /// 行バージョンを持たない方言のただのバイナリ列へ落ちるときだけ <c>true</c> になる。
 /// 元が NULL 許容の列は解除するものが無いため <c>false</c>（＝この値が真なら必ず NOT NULL → NULL 許容の変更になる）。
 /// 主キー列も <c>false</c>＝DDL 生成・差分同期・列 ViewModel の 3 層が主キー列を NOT NULL へクランプするため
-/// 実害は無いが、モデル層に「NULL 許容の主キー」が一時的に載るのを避けるため、変換計画の段階で除外する。
+/// 実害は無いが、モデル層に「NULL 許容の主キー」が一時的に載るのを避けるため、変換計画の段階で除外する
 /// </param>
 /// <param name="PrecisionCapped">
 /// 精度の上限なしの整数（Oracle の <c>INTEGER</c> / <c>SMALLINT</c> / <c>NUMBER(*,0)</c>＝正規型は精度なし・スケール 0 の
 /// decimal）を、精度を書かないと表せない方言へ <see cref="DiagramTypeConverter.CappedPrecision"/> 桁の decimal として
-/// 変換したか。真なら、その桁を超える値は変換後の列に入らない（確認ダイアログで名指しする）。
+/// 変換したか。真なら、その桁を超える値は変換後の列に入らない（確認ダイアログで名指しする）
 /// </param>
 public sealed record ColumnTypeConversion(
     Guid ColumnId,
@@ -41,7 +41,7 @@ public sealed class DiagramTypeConversionPlan
 }
 
 /// <summary>
-/// 図のターゲット DBMS 切替時に、カラムのネイティブ型を正規型経由で変換する計画を作る純関数群。
+/// 図のターゲット DBMS 切替時に、カラムのネイティブ型を正規型経由で変換する計画を作る純関数群
 /// </summary>
 /// <remarks>
 /// 図そのものは変更しない。作成した計画の適用は GUI 側が Undo 対応で行うため、計画作成と適用を分離している。
@@ -55,7 +55,7 @@ public static class DiagramTypeConverter
 
     /// <summary>
     /// <paramref name="from"/> 方言の型を <paramref name="to"/> 方言の型へ変換する計画を作る。
-    /// <paramref name="from"/> と <paramref name="to"/> が同一インスタンスなら空の計画を返す。
+    /// <paramref name="from"/> と <paramref name="to"/> が同一インスタンスなら空の計画を返す
     /// </summary>
     /// <param name="diagram">変換対象の図</param>
     /// <param name="from">変換前の型カタログ（現在の図の方言）</param>
@@ -121,7 +121,7 @@ public static class DiagramTypeConverter
 
     /// <summary>
     /// 正規型を変換先の方言の型へ書き出す。精度の上限なしの整数（精度なし・スケール 0 の decimal）を
-    /// そのまま書けない方言では、<see cref="CappedPrecision"/> 桁の decimal として書き、<paramref name="precisionCapped"/> を立てる。
+    /// そのまま書けない方言では、<see cref="CappedPrecision"/> 桁の decimal として書き、<paramref name="precisionCapped"/> を立てる
     /// </summary>
     /// <remarks>
     /// 書き出し（<see cref="ITypeCatalog.TryFormat"/>）は精度なし・スケール 0 を書き出さないままにする
@@ -156,7 +156,7 @@ public static class DiagramTypeConverter
     }
 
     /// <summary>
-    /// 行バージョン列が、変換先の方言では「行バージョンでないただの列」へ落ちるかを判定する。
+    /// 行バージョン列が、変換先の方言では「行バージョンでないただの列」へ落ちるかを判定する
     /// </summary>
     /// <remarks>
     /// 判定は変換先の型を <paramref name="to"/> 自身で読み直し、<see cref="CanonicalTypeKind.RowVersion"/> のままかを見る
@@ -172,7 +172,7 @@ public static class DiagramTypeConverter
 
     /// <summary>
     /// 計画を図へ適用する（<see cref="DiagramTypeConversionPlan.Converted"/> のみ反映）。
-    /// テスト・CLI 用の素朴な適用であり、Undo/Redo 対応は呼び出し側（GUI）の責務とする。
+    /// テスト・CLI 用の素朴な適用であり、Undo/Redo 対応は呼び出し側（GUI）の責務とする
     /// </summary>
     /// <remarks>
     /// 型の書き換えに加え、<see cref="ColumnTypeConversion.MakeNullable"/> が真の列は NOT NULL を解除する。

@@ -3,7 +3,7 @@ using QuickER.Gui.Abstractions;
 namespace QuickER.Services;
 
 /// <summary>
-/// アプリの正常終了の最後（<c>Application.Exit</c>）に行う処理＝更新の適用と再起動を 1 か所で決めるクラス。
+/// アプリの正常終了の最後（<c>Application.Exit</c>）に行う処理＝更新の適用と再起動を 1 か所で決めるクラス
 /// </summary>
 /// <remarks>
 /// <para>

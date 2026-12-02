@@ -3,7 +3,7 @@ using QuickER.Model;
 namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
-/// UNIQUE 制約（<see cref="Entity.UniqueConstraints"/>）に基づく重複事前チェックのテンプレート用ブロックを構築する部分。
+/// UNIQUE 制約（<see cref="Entity.UniqueConstraints"/>）に基づく重複事前チェックのテンプレート用ブロックを構築する部分
 /// </summary>
 /// <remarks>
 /// <para>
@@ -45,7 +45,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     );
 
     /// <summary>
-    /// エンティティの UNIQUE 制約を「生成コード上の姿」へ解決する（構成列が 1 つでも解決できない制約は対象外として捨てる）。
+    /// エンティティの UNIQUE 制約を「生成コード上の姿」へ解決する（構成列が 1 つでも解決できない制約は対象外として捨てる）
     /// </summary>
     /// <param name="entity">制約を解決するエンティティ</param>
     /// <param name="columnFilter">構成列の絞り込み条件（<c>null</c> なら絞り込まない）</param>
@@ -158,7 +158,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
     /// <summary>
     /// 重複事前チェックを基底クラスの実装へ束縛するメンバー（制約記述子の override とユーザー定義フックの橋渡し）と、
-    /// フックの partial 宣言を構築する。
+    /// フックの partial 宣言を構築する
     /// </summary>
     /// <remarks>
     /// 照合そのもの（NULL 組のスキップ・自己除外・存在確認・違反の収集・フックの実行）は固定ランタイムのエンジンと
@@ -202,7 +202,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
     /// <summary>
     /// 制約記述子クラス（<c>{Repository}UniquenessConstraints</c>＝制約テーブル <c>Checks</c> と自己除外
-    /// <c>ExcludeSelf</c>）を構築する（制約が 1 件も無いエンティティは呼ばれない）。
+    /// <c>ExcludeSelf</c>）を構築する（制約が 1 件も無いエンティティは呼ばれない）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -323,7 +323,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     // ---- Entity 側（DB 定義の自己記述属性） ----
 
     /// <summary>
-    /// Entity クラスへ刻む <c>[UniqueConstraint(...)]</c> 属性行（制約なしは空文字）を構築する。
+    /// Entity クラスへ刻む <c>[UniqueConstraint(...)]</c> 属性行（制約なしは空文字）を構築する
     /// </summary>
     /// <remarks>
     /// 役割は <c>[DbTableMeta]</c> / <c>[DbColumnMeta]</c> と同じ「DB 定義の自己記述」だが、インメモリ Repository の
@@ -379,7 +379,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
     /// <summary>
     /// コレクション内重複検証の入力となる制約テーブル（<c>_uniquenessConstraints</c> と
-    /// <c>UniquenessConstraints</c> の override）を構築する。
+    /// <c>UniquenessConstraints</c> の override）を構築する
     /// </summary>
     /// <remarks>
     /// 値アクセサはコンパイル済みのラムダ（1 呼び出しで構成列の値を配列で返す）で、検証時のリフレクションは無い。

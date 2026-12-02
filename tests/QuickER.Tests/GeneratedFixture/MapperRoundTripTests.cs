@@ -6,7 +6,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 生成 Mapper（CustomerMapper / OrderMapper / CustomerProfileMapper）と <see cref="MapperBase{TEntity,TEditModel}"/>
-/// の変換 API を、コミット済みフィクスチャ（<c>GeneratedFixture.g.cs</c>）の実型に対して検証する（DB 不要・CI 常時実行）。
+/// の変換 API を、コミット済みフィクスチャ（<c>GeneratedFixture.g.cs</c>）の実型に対して検証する（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// 検証対象は CreateEntity()（新規）、CreateEditModel(entity)/CreateEditModel()、ApplyToEntity/ApplyToEditModel、
@@ -20,7 +20,7 @@ public sealed class MapperRoundTripTests
 {
     // ===== テストデータ生成 =====
 
-    /// <summary>Orders×2・CustomerProfile を持つ Unchanged な CustomerEntity を作る（withProfile=false で子プロファイル無し）。</summary>
+    /// <summary>Orders×2・CustomerProfile を持つ Unchanged な CustomerEntity を作る（withProfile=false で子プロファイル無し）</summary>
     internal static CustomerEntity BuildFullCustomer(
         decimal? balance = 250.75m,
         bool withProfile = true
@@ -301,7 +301,7 @@ public sealed class MapperRoundTripTests
 
     /// <summary>
     /// 本丸: ロードが「バインディング文字列 → TryParse」で確定値を再構築していた頃は、ユーザーが触っていない
-    /// DateTime 列でも秒未満（7 桁 tick）と <see cref="DateTimeKind"/> がロードの瞬間に落ち、そのまま保存で書き戻っていた。
+    /// DateTime 列でも秒未満（7 桁 tick）と <see cref="DateTimeKind"/> がロードの瞬間に落ち、そのまま保存で書き戻っていた
     /// </summary>
     [Fact(
         DisplayName = "往復: 無操作の DateTime 列が tick 単位で一致し DateTimeKind も保たれる（ロードは無損失）"
@@ -445,7 +445,7 @@ public sealed class MapperRoundTripTests
     /// <summary>
     /// 本丸: <c>CancelEdit</c> は確定値のスナップショットから直接復元する。バインディング文字列を戻して
     /// セッターで再パースしていた頃は、無損失ロードで保たれていた秒未満・<see cref="DateTimeKind"/> が
-    /// 「編集して取り消した」だけで落ち、RowState は Unchanged のままなので劣化値が黙って保存され得た。
+    /// 「編集して取り消した」だけで落ち、RowState は Unchanged のままなので劣化値が黙って保存され得た
     /// </summary>
     [Fact(DisplayName = "キャンセル: 編集を取り消した DateTime 列が tick 単位・Kind ごと元へ戻る")]
     public void キャンセル_DateTime精度とKindが保たれる()

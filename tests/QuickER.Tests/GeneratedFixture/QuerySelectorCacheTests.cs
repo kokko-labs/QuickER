@@ -10,7 +10,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 生成ランタイムの <c>QuerySelectorCache</c> が「式ツリーの参照同一性キーで compile-once」になっていることを
-/// 検証する単体テスト。
+/// 検証する単体テスト
 /// </summary>
 /// <remarks>
 /// <para>

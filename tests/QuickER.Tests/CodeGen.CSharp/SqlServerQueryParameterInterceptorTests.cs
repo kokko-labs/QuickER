@@ -21,7 +21,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// EF Core のランタイムの <see cref="SqlServerQueryParameterInterceptor"/> が、SQL Server のクエリのコマンドで、値が列の型に入らない
-/// パラメータだけを値の型で束縛し、入る値・SaveChanges のコマンド・ほかのプロバイダの接続には触れないことを、行の表で検証するテストクラス。
+/// パラメータだけを値の型で束縛し、入る値・SaveChanges のコマンド・ほかのプロバイダの接続には触れないことを、行の表で検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

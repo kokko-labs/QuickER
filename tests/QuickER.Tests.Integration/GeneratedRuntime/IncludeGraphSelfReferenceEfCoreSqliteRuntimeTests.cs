@@ -13,7 +13,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// edge-skip の実行時観測を<b>EF Core Sqlite 版</b>（値オブジェクト有効のクエリフィクスチャ）で流す派生。
+/// edge-skip の実行時観測を<b>EF Core Sqlite 版</b>（値オブジェクト有効のクエリフィクスチャ）で流す派生
 /// </summary>
 /// <remarks>
 /// <para>

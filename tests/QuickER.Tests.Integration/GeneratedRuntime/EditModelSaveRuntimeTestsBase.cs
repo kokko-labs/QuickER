@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// EditModel で編集して保存し、マッパーの <c>AcceptSaved</c> で保存の結果を受け入れる流れを、実装先ごとに確かめる
-/// テストの共通基底（ConcurrencyFixture＝rowversion 列・EditModel・Mapper・Save フック）。
+/// テストの共通基底（ConcurrencyFixture＝rowversion 列・EditModel・Mapper・Save フック）
 /// </summary>
 /// <remarks>
 /// <para>

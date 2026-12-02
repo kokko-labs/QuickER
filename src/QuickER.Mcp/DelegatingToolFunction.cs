@@ -6,7 +6,7 @@ namespace QuickER.Mcp;
 
 /// <summary>
 /// 固定の入力スキーマを持ち、実行を外部コールバックへ委譲する <see cref="AIFunction"/>。
-/// MCP ツール（<c>McpServerTool.Create</c>）や関数呼び出しへ、ツール定義 1 件を橋渡しする。
+/// MCP ツール（<c>McpServerTool.Create</c>）や関数呼び出しへ、ツール定義 1 件を橋渡しする
 /// </summary>
 public sealed class DelegatingToolFunction : AIFunction
 {

@@ -6,7 +6,7 @@ using QuickER.Provider.Sync.Steps;
 namespace QuickER.Provider;
 
 /// <summary>
-/// 同期スクリプト生成で方言をまたいで共通する小さなヘルパー群。
+/// 同期スクリプト生成で方言をまたいで共通する小さなヘルパー群
 /// </summary>
 /// <remarks>
 /// 参照先列の解決・NULL 許容句・参照アクション句は方言差が無いため、各方言へ重複させずここへ集約する。

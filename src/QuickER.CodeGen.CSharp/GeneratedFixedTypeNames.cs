@@ -1,7 +1,7 @@
 namespace QuickER.CodeGen.CSharp;
 
 /// <summary>
-/// 生成コードが「テーブルや列に依らず」宣言する、または単純名で参照する型の名簿。
+/// 生成コードが「テーブルや列に依らず」宣言する、または単純名で参照する型の名簿
 /// </summary>
 /// <remarks>
 /// <para>

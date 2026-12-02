@@ -8,7 +8,7 @@ namespace QuickER.Tests.AI;
 /// <summary>
 /// <see cref="CopilotChatEngine"/> の状態遷移（未検出／未ログイン／ログイン済み）と、
 /// クライアント通知の共通イベントへの変換（差分・ツール要求・完了・中断・エラー）を検証するテストクラス。
-/// 実 CLI は起動せず <see cref="FakeCopilotRuntimeClient"/> のシームで検証する。
+/// 実 CLI は起動せず <see cref="FakeCopilotRuntimeClient"/> のシームで検証する
 /// </summary>
 public class CopilotChatEngineTests
 {
@@ -25,7 +25,7 @@ public class CopilotChatEngineTests
 
     /// <summary>
     /// ランタイムが返すモデルの一覧と、エンジンが候補として載せる一覧の対応の表。
-    /// 合成の auto があれば、その位置を Fusion の強度の候補（fusion:standard・fusion:high・fusion:max）に置き換える。
+    /// 合成の auto があれば、その位置を Fusion の強度の候補（fusion:standard・fusion:high・fusion:max）に置き換える
     /// </summary>
     public static TheoryData<string, string[], string[]> ModelListRows =>
         new()
@@ -141,7 +141,7 @@ public class CopilotChatEngineTests
     }
 
     /// <summary>
-    /// チャットのセッションが「作業フォルダなし・組込みツール不許可」のままであることを検証する。
+    /// チャットのセッションが「作業フォルダなし・組込みツール不許可」のままであることを検証する
     /// </summary>
     /// <remarks>
     /// モックプロジェクト生成のためにシーム（<see cref="CopilotSessionOptions"/>）へ足した
@@ -182,7 +182,7 @@ public class CopilotChatEngineTests
 
     /// <summary>
     /// 送信の途中で接続が切れて（クライアントが接続を捨てて）ターンが失敗しても、送信できる状態を保つことを検証する。
-    /// 接続し直すのは次の送信なので、ここで送信できなくすると接続し直す経路に届かない。
+    /// 接続し直すのは次の送信なので、ここで送信できなくすると接続し直す経路に届かない
     /// </summary>
     [Fact(DisplayName = "送信中に接続が切れて失敗したターンの後も IsReady は true のまま")]
     public async Task SendAsync_ConnectionLostDuringSend_StaysReady()
@@ -298,7 +298,7 @@ public class CopilotChatEngineTests
 
     /// <summary>
     /// 応答の途中で copilot ランタイムが止まる（以後のイベントが来ない）と、ターンの実行中の見張りが接続断を見つけて
-    /// ターンを失敗で終えることを検証する。接続し直すのは次の送信なので、送信できる状態は保つ。
+    /// ターンを失敗で終えることを検証する。接続し直すのは次の送信なので、送信できる状態は保つ
     /// </summary>
     [Fact(
         DisplayName = "応答の途中で接続が切れると、見張りがターンを失敗で終え、IsReady は true のまま"
@@ -328,7 +328,7 @@ public class CopilotChatEngineTests
 
     /// <summary>
     /// 見張りの Ping が失敗しても、接続が生きている限りターンを終えずに次の回へ進むことを検証する。
-    /// 通常のエラー応答（SDK が投げる RemoteRpcException）でも接続を捨てない。
+    /// 通常のエラー応答（SDK が投げる RemoteRpcException）でも接続を捨てない
     /// </summary>
     /// <param name="isErrorResponse">true ならランタイムの通常のエラー応答、false なら接続が生きたままの一時的な例外</param>
     [Theory(
@@ -366,7 +366,7 @@ public class CopilotChatEngineTests
 
     /// <summary>
     /// 見張りがターンの終わり（アイドル）とエンジンの破棄で止まること、見張りが終えたターンへ後からアイドルが来ても
-    /// 完了の通知が 1 回だけであることを検証する。
+    /// 完了の通知が 1 回だけであることを検証する
     /// </summary>
     [Fact(DisplayName = "見張りはターンの終わりと破棄で止まり、完了の通知は 1 回だけ")]
     public async Task ConnectionWatch_StopsWithTurnAndDispose_AndCompletesOnce()
@@ -407,7 +407,7 @@ public class CopilotChatEngineTests
 
     /// <summary>
     /// 中断がランタイムとの接続断で失敗したら、ランタイムがターンを終えることはもう無いので、ターンを失敗で終えることを検証する。
-    /// 接続が生きたままの中断の失敗では、従来どおり状態文だけでターンは終えない（ランタイムが後でアイドルを返す）。
+    /// 接続が生きたままの中断の失敗では、従来どおり状態文だけでターンは終えない（ランタイムが後でアイドルを返す）
     /// </summary>
     [Fact(DisplayName = "中断が接続断で失敗したらターンを失敗で終え、接続が生きていれば終えない")]
     public async Task InterruptAsync_ConnectionLost_CompletesTurnAsFailure()
@@ -483,7 +483,7 @@ public class CopilotChatEngineTests
     /// <summary>
     /// 送信の途中でセッションエラーがターンを完了させた後に、送信自体が例外で終わっても、
     /// TurnCompleted が 1 回しか届かないことを検証する（送信失敗の経路が実行中フラグを見ずに
-    /// 通知すると、同じターンの失敗が 2 回届く）。
+    /// 通知すると、同じターンの失敗が 2 回届く）
     /// </summary>
     [Fact(DisplayName = "送信中のエラーの後に送信が失敗しても完了通知は 1 回だけ")]
     public async Task SendFailure_AfterSessionError_CompletesOnce()

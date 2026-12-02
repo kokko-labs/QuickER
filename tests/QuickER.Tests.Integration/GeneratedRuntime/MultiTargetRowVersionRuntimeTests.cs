@@ -12,7 +12,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// サーバー＝SQL Server・ローカル＝SQLite のハイブリッド構成を、同一プロセスの keyed DI で組んで実 DB へ流す。
+/// サーバー＝SQL Server・ローカル＝SQLite のハイブリッド構成を、同一プロセスの keyed DI で組んで実 DB へ流す
 /// </summary>
 /// <remarks>
 /// <para>
@@ -53,7 +53,7 @@ public sealed class MultiTargetRowVersionRuntimeTests(SqlServerContainerFixture 
 
     /// <summary>
     /// サーバー側は元の図（<c>rowversion</c>）、ローカル側は方言変換した図（<c>BLOB</c>・NULL 許容）で
-    /// スキーマを作り、1 つの ServiceCollection へ keyed 登録する。
+    /// スキーマを作り、1 つの ServiceCollection へ keyed 登録する
     /// </summary>
     public async ValueTask InitializeAsync()
     {
@@ -87,7 +87,7 @@ public sealed class MultiTargetRowVersionRuntimeTests(SqlServerContainerFixture 
         _provider.GetRequiredKeyedService<ISyncItemRepository>(LocalKey);
 
     /// <summary>
-    /// マルチターゲットでも SQL Server 側は版を DB が採番し、古い版での更新が競合になることを検証する。
+    /// マルチターゲットでも SQL Server 側は版を DB が採番し、古い版での更新が競合になることを検証する
     /// </summary>
     [Fact(
         DisplayName = "[MultiTarget/RowVersion] SQL Server 側は版を採番し古い版の更新を SaveConflictException で拒否する"
@@ -122,7 +122,7 @@ public sealed class MultiTargetRowVersionRuntimeTests(SqlServerContainerFixture 
     }
 
     /// <summary>
-    /// サーバーで採番された版を、ローカル SQLite の同じ列へ格納して読み戻せること（同期の最小形）を検証する。
+    /// サーバーで採番された版を、ローカル SQLite の同じ列へ格納して読み戻せること（同期の最小形）を検証する
     /// </summary>
     /// <remarks>
     /// これが成立しないと「ローカルの行がどのサーバー版に対応するか」を保持できず、次回同期で送り返す

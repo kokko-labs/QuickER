@@ -6,7 +6,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.AI.Mock;
 
 /// <summary>
-/// <see cref="MockFolderDesignSession"/> の配線（渡したストアの公開）を検証するテストクラス。
+/// <see cref="MockFolderDesignSession"/> の配線（渡したストアの公開）を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 会話の開始・ツールの実行・通知・初回ターンの振る舞いは、操作の列の表（<c>Folder/MockFolderTests</c>）が持つ。

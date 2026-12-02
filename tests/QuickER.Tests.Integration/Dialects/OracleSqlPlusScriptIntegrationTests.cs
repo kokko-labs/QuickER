@@ -11,7 +11,7 @@ using QuickER.Tests.Integration;
 namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
-/// 出力した DDL・同期スクリプトを実 SQL*Plus で手で流したとき、各文がちょうど 1 回だけ実行されることを検証する。
+/// 出力した DDL・同期スクリプトを実 SQL*Plus で手で流したとき、各文がちょうど 1 回だけ実行されることを検証する
 /// </summary>
 /// <remarks>
 /// <para>

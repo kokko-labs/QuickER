@@ -15,7 +15,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 削除する行の代替キーを取る保存（EF Core は 2 つめの文脈で後回しの行を書く）を、DbContext のファクトリの作り方ごとに 2 回続ける
 /// （SQL Server の系統）。2 つめの文脈は共有の接続へ差し替えてから戻すので、戻した接続でその文脈・ほかの文脈がその後も使えることを、
-/// QuickER 版（ファクトリを持たない）と比べる。
+/// QuickER 版（ファクトリを持たない）と比べる
 /// </summary>
 /// <remarks>
 /// ファクトリの作り方は <see cref="HeldBackFactory"/> の 3 つ。値オブジェクトありの生成コードは OnConfiguring を持つので EF Core の

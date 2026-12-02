@@ -11,7 +11,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// SQLite 方言ランタイムスイートを<b>EF Core Sqlite 版</b>で実行する派生。リポジトリ・エグゼキュータは実運用と
 /// 同じ DI 経路（<c>AddGeneratedEfCoreRepositories(options =&gt; options.UseSqlite(...).IgnoreServiceProviderCacheLimit())</c> →
-/// <see cref="ServiceProvider"/> から解決）で取得する。接続は基底と同一の一時ファイル DB。
+/// <see cref="ServiceProvider"/> から解決）で取得する。接続は基底と同一の一時ファイル DB
 /// </summary>
 /// <remarks>
 /// <para>
@@ -52,7 +52,7 @@ public sealed class CrudParityEfCoreSqliteRuntimeTests : GeneratedSqliteRuntimeT
 
     /// <summary>
     /// 4b（EF Core 代替版）: ThenInclude 再帰は EF Core の no-tracking クエリがサイクル（<c>Orders-&gt;Customer</c>）を
-    /// 拒否するため、QuickER 版と同一のシナリオは実行できない。等価な「子の親参照ロード」を非サイクル経路で検証する。
+    /// 拒否するため、QuickER 版と同一のシナリオは実行できない。等価な「子の親参照ロード」を非サイクル経路で検証する
     /// </summary>
     /// <remarks>
     /// <b>基底との差分</b>: QuickER の <c>IncludeLoader</c> は親→子→親のサイクルをマルチクエリで解決できるが、

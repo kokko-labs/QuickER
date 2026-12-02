@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace QuickER.Provider.SqlServer;
 
 /// <summary>
-/// SQL Server の型表記を「その表記で宣言した列を取り込むと返る表記」へ寄せる。
+/// SQL Server の型表記を「その表記で宣言した列を取り込むと返る表記」へ寄せる
 /// </summary>
 /// <remarks>
 /// <para>

@@ -25,7 +25,7 @@ namespace QuickER.AI.UI;
 
 /// <summary>
 /// チャットの回答（Markdown）を、読み取り専用の <see cref="System.Windows.Controls.RichTextBox"/> で表示する
-/// <see cref="FlowDocument"/> へ組み立てる（AI チャット・AI モック生成のチャット欄が共有する）。
+/// <see cref="FlowDocument"/> へ組み立てる（AI チャット・AI モック生成のチャット欄が共有する）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -84,7 +84,7 @@ public static class ChatMarkdownRenderer
 
     /// <summary>
     /// 組み立てる構文木の入れ子の深さの上限（ブロックとインラインを合わせた段数）。
-    /// これを超える回答は組み立てずに <see cref="InvalidOperationException"/> で断る。
+    /// これを超える回答は組み立てずに <see cref="InvalidOperationException"/> で断る
     /// </summary>
     /// <remarks>
     /// Markdig はブロックの入れ子を 128 段で打ち切って例外にするが、強調などインラインの入れ子には上限が無い。
@@ -101,13 +101,13 @@ public static class ChatMarkdownRenderer
 
     /// <summary>
     /// 文章の段落（本文の段落・見出し）に付ける目印。文書の直下がこの段落だけなら、吹き出しを内容の幅へ縮められる
-    /// （<see cref="ChatMarkdownWidth"/> が見る）。
+    /// （<see cref="ChatMarkdownWidth"/> が見る）
     /// </summary>
     internal static readonly object TextParagraphTag = new();
 
     /// <summary>
     /// 使う拡張だけを明示したパイプライン（パイプテーブル・URL の自動リンク・HTML の無効化）。
-    /// <c>&lt;https://…&gt;</c> 形式の自動リンクは CommonMark の標準なので拡張なしで解析される。
+    /// <c>&lt;https://…&gt;</c> 形式の自動リンクは CommonMark の標準なので拡張なしで解析される
     /// </summary>
     internal static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
         .UsePipeTables()
@@ -518,7 +518,7 @@ public static class ChatMarkdownRenderer
 
     /// <summary>
     /// リンク・画像を写す。画像は読み込まず代替テキストだけを出す。リンクは開いてよい URL のときだけ
-    /// クリックできるようにし、それ以外はリンク文字列をただの文字として出す。
+    /// クリックできるようにし、それ以外はリンク文字列をただの文字として出す
     /// </summary>
     private static void AddLink(InlineCollection target, LinkInline link, RenderContext context)
     {
@@ -547,7 +547,7 @@ public static class ChatMarkdownRenderer
     }
 
     /// <summary>
-    /// <c>&lt;…&gt;</c> 形式の自動リンクを写す。開いてよい URL ならリンク、それ以外（メールアドレス等）は文字として出す。
+    /// <c>&lt;…&gt;</c> 形式の自動リンクを写す。開いてよい URL ならリンク、それ以外（メールアドレス等）は文字として出す
     /// </summary>
     private static void AddAutolink(
         InlineCollection target,
@@ -567,7 +567,7 @@ public static class ChatMarkdownRenderer
     }
 
     /// <summary>
-    /// クリックで <see cref="IChatLinkOpener"/> を呼ぶリンクを作る。
+    /// クリックで <see cref="IChatLinkOpener"/> を呼ぶリンクを作る
     /// </summary>
     /// <remarks>
     /// <see cref="Hyperlink.NavigateUri"/> は設定しない。設定すると WPF の既定のナビゲーション経路
@@ -638,7 +638,7 @@ public static class ChatMarkdownRenderer
     private static Run PlainRun(string text) => new(text) { Tag = PlainRunTag };
 
     /// <summary>
-    /// 隣り合う飾りの無い Run を 1 つにまとめる（入れ子の Span の中も同じようにまとめる）。
+    /// 隣り合う飾りの無い Run を 1 つにまとめる（入れ子の Span の中も同じようにまとめる）
     /// </summary>
     /// <remarks>
     /// 対にならない記号（<c>[</c> など）は Markdig が 1 文字ずつ別の節点にするため、そのまま写すと短い Run が

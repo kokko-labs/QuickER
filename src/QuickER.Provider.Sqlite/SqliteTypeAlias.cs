@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace QuickER.Provider.Sqlite;
 
 /// <summary>
-/// SQLite / 他方言由来の型別名を代表表記へ解決する（型カタログと型マッパーが共有する別名表）。
+/// SQLite / 他方言由来の型別名を代表表記へ解決する（型カタログと型マッパーが共有する別名表）
 /// </summary>
 /// <remarks>
 /// SQLite の型親和性は名称の部分一致で決まるが、型カタログ・型マッパーは宣言型を厳密名で扱うため、

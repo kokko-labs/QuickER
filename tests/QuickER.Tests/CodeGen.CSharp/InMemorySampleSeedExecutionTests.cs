@@ -16,7 +16,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// インメモリ Repository のサンプルデータ生成が、生成した検証規則（VO の precision / scale / MaxLength）を
-/// 自分で満たすことを「生成→実コンパイル→既定設定の DI 登録（シード込み）→読み出し」まで通して検証する。
+/// 自分で満たすことを「生成→実コンパイル→既定設定の DI 登録（シード込み）→読み出し」まで通して検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -39,7 +39,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// </remarks>
 public sealed class InMemorySampleSeedExecutionTests
 {
-    /// <summary>プロパティ名 → 宣言 (precision, scale)（図の定義と同期）。</summary>
+    /// <summary>プロパティ名 → 宣言 (precision, scale)（図の定義と同期）</summary>
     private static readonly IReadOnlyDictionary<string, (int Precision, int Scale)> DecimalFacets =
         new Dictionary<string, (int, int)>
         {
@@ -192,7 +192,7 @@ public sealed class InMemorySampleSeedExecutionTests
         }
     }
 
-    /// <summary>リフレクションで GetAllAsync を呼び、結果をリストとして返す。</summary>
+    /// <summary>リフレクションで GetAllAsync を呼び、結果をリストとして返す</summary>
     private static List<object> InvokeGetAll(object repository, Type repositoryInterface)
     {
         // GetAllAsync は基底面 IRepository<TEntity, TKey> の宣言＝インターフェイス階層から引く
@@ -208,8 +208,8 @@ public sealed class InMemorySampleSeedExecutionTests
         return result.Cast<object>().ToList();
     }
 
-    /// <summary>敵対的な decimal 構成の図を VO＋インメモリ単独で生成し、コンパイル・ロードして返す。</summary>
-    /// <param name="extraSources">生成物と一緒にコンパイルする追加ソース（利用者の partial 実装を模す）。</param>
+    /// <summary>敵対的な decimal 構成の図を VO＋インメモリ単独で生成し、コンパイル・ロードして返す</summary>
+    /// <param name="extraSources">生成物と一緒にコンパイルする追加ソース（利用者の partial 実装を模す）</param>
     private static Assembly BuildAndLoadGeneratedAssembly(params string[] extraSources)
     {
         static Column Decimal(string name, string dataType, bool nullable = false) =>

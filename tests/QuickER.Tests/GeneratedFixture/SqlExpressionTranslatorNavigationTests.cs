@@ -12,7 +12,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 生成ランタイムの <c>SqlExpressionTranslator</c> が、述語に現れたナビゲーションプロパティを
-/// 「列」として扱わず明確な <see cref="NotSupportedException"/> で弾くことを検証する単体テスト。
+/// 「列」として扱わず明確な <see cref="NotSupportedException"/> で弾くことを検証する単体テスト
 /// </summary>
 /// <remarks>
 /// <para>

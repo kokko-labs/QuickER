@@ -9,7 +9,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.Mcp.Tools;
 
 /// <summary>
-/// 同じファイルへの並行したツール呼び出しが、<see cref="DiagramFileGate"/> によって 1 本ずつ処理されることを検証する。
+/// 同じファイルへの並行したツール呼び出しが、<see cref="DiagramFileGate"/> によって 1 本ずつ処理されることを検証する
 /// </summary>
 /// <remarks>
 /// MCP クライアントは 1 ターン内の独立したツール呼び出しを並列に送る。ロックが無いと「読込 → 変更 → 保存」が重なり、

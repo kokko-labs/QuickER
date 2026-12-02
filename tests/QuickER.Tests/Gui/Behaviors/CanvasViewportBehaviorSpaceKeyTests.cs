@@ -9,7 +9,7 @@ namespace QuickER.Tests.Gui.Behaviors;
 
 /// <summary>
 /// <see cref="CanvasViewportBehavior"/> の Space の横取りのうち、入力の列のエンジン（<see cref="CanvasInputTests"/>）が
-/// 流さない形を、読み口を差し替えない実際の入力で検証するテストクラス。
+/// 流さない形を、読み口を差し替えない実際の入力で検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

@@ -14,7 +14,7 @@ namespace QuickER.Tests.Resources;
 
 /// <summary>
 /// src 配下の resx について、中立リソース（<c>Strings.resx</c>＝英語）と日本語サテライト（<c>.ja.resx</c>）の
-/// 書式指定子の一致を検証するガードテストと、resx の照合の行が使う読み取り器。新しい resx が増えても走査で自動的にカバーされる。
+/// 書式指定子の一致を検証するガードテストと、resx の照合の行が使う読み取り器。新しい resx が増えても走査で自動的にカバーされる
 /// </summary>
 /// <remarks>
 /// <para>
@@ -28,7 +28,7 @@ public class ResxKeyParityTests
 {
     /// <summary>
     /// QuickER 系アセンブリから、厳密型リソースアクセサ（静的 <c>ResourceManager</c> プロパティと
-    /// 1 つ以上の public static string プロパティを持つ型）を列挙する。
+    /// 1 つ以上の public static string プロパティを持つ型）を列挙する
     /// </summary>
     internal static IEnumerable<Type> FindResourceAccessorTypes()
     {
@@ -127,7 +127,7 @@ public class ResxKeyParityTests
         NeutralResxFiles.ReadEntries(resxPath).Select(entry => entry.Name).ToHashSet();
 
     /// <summary>
-    /// 同じキーの中立（英語）と日本語で、書式指定子（<c>{0}</c> / <c>{1}</c> …）の使用集合が一致することを検証する。
+    /// 同じキーの中立（英語）と日本語で、書式指定子（<c>{0}</c> / <c>{1}</c> …）の使用集合が一致することを検証する
     /// </summary>
     /// <remarks>
     /// <para>

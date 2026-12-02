@@ -18,7 +18,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// リモートサービス生成（GenerateRemoteServices）の生成物を、実 HTTP（Kestrel を 127.0.0.1 の空きポートで起動）＋
-/// 実 SQLite（一時ファイル DB・Docker 不要＝CI 常時実行）の 3 階層構成で end-to-end 検証するパリティスイートの共通基底。
+/// 実 SQLite（一時ファイル DB・Docker 不要＝CI 常時実行）の 3 階層構成で end-to-end 検証するパリティスイートの共通基底
 /// </summary>
 /// <remarks>
 /// <para>
@@ -276,7 +276,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
 
     /// <summary>
     /// 8. 自由 SQL 名前付きクエリの 3 戻り形（単一・件数・射影）が HTTP 越しに正しい値を返す。
-    /// ローカル実行（NamedQuery 系）とは別に、リモート面のメソッドがサーバーへ転送され自由 SQL を実行することを確認する。
+    /// ローカル実行（NamedQuery 系）とは別に、リモート面のメソッドがサーバーへ転送され自由 SQL を実行することを確認する
     /// </summary>
     [Fact(
         DisplayName = "[RemoteService] 8: 自由 SQL クエリ（単一・件数・射影）が HTTP 越しに機能する"
@@ -303,7 +303,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
 
     /// <summary>
     /// 9. AddGeneratedHttpRemoteRepositories の HttpClient ファクトリ形オーバーロード
-    /// （<c>Func&lt;IServiceProvider, HttpClient&gt;</c> を直接渡す公開入口）でも解決でき、1 往復できる。
+    /// （<c>Func&lt;IServiceProvider, HttpClient&gt;</c> を直接渡す公開入口）でも解決でき、1 往復できる
     /// </summary>
     [Fact(
         DisplayName = "[RemoteService] 9: HttpClient ファクトリ形オーバーロードで解決し 1 往復できる"
@@ -330,7 +330,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
 
     /// <summary>
     /// 10. 一般例外の 500 経路で partial 拡張点 OnServerError が発火する
-    /// （テスト側の partial 実装＝<see cref="GeneratedRemoteEndpoints"/> の別パートが受け取る）。
+    /// （テスト側の partial 実装＝<see cref="GeneratedRemoteEndpoints"/> の別パートが受け取る）
     /// </summary>
     [Fact(DisplayName = "[RemoteService] 10: 500 経路で OnServerError フックが発火する")]
     public async Task ServerError_InvokesOnServerErrorHook()
@@ -349,7 +349,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
 
     /// <summary>
     /// 11. OnServerError フックの実装が例外を投げても、元例外の 500 応答（RemoteError JSON）は失われない
-    /// （フックの例外はサーバー側で隔離・ログされ、クライアントは元のメッセージを受け取る）。
+    /// （フックの例外はサーバー側で隔離・ログされ、クライアントは元のメッセージを受け取る）
     /// </summary>
     [Fact(
         DisplayName = "[RemoteService] 11: OnServerError フックが例外を投げても元の 500 応答が失われない"
@@ -391,7 +391,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
 
     /// <summary>
     /// 12. ベースアドレス版で作られる共有 HttpClient は DI コンテナが所有し、provider の破棄と同時に破棄される
-    /// （取得済みリポジトリの呼び出しは ObjectDisposedException になる＝コンテナ所有資源の標準的な意味論）。
+    /// （取得済みリポジトリの呼び出しは ObjectDisposedException になる＝コンテナ所有資源の標準的な意味論）
     /// </summary>
     [Fact(
         DisplayName = "[RemoteService] 12: ベースアドレス版の共有 HttpClient は provider 破棄で破棄される"
@@ -419,7 +419,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
 
     /// <summary>
     /// 13. 不正 JSON のボディはリクエスト解釈の失敗＝400（RemoteError.Type="BadRequest"）になり、
-    /// 生成クライアント経由でも RemoteRepositoryException.StatusCode が 400 になる（従来は 500 だった経路の回帰防止）。
+    /// 生成クライアント経由でも RemoteRepositoryException.StatusCode が 400 になる（従来は 500 だった経路の回帰防止）
     /// </summary>
     [Fact(DisplayName = "[RemoteService] 13: 不正 JSON のボディは 400（BadRequest）になる")]
     public async Task MalformedJsonBody_ReturnsBadRequest()
@@ -459,7 +459,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
 
     /// <summary>
     /// 15. VO の制約違反（NameValue は最大 50 文字）はデシリアライズ中の ValueObjectValidationException になるが、
-    /// これもリクエスト解釈の失敗＝400 として分類される（従来は 500 だった）。
+    /// これもリクエスト解釈の失敗＝400 として分類される（従来は 500 だった）
     /// </summary>
     [Fact(DisplayName = "[RemoteService] 15: VO 制約違反のボディは 400（BadRequest）になる")]
     public async Task ValueObjectViolationInBody_ReturnsBadRequest()
@@ -489,7 +489,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
 
     /// <summary>
     /// 16. リクエストボディのサイズ上限超過（Kestrel の BadHttpRequestException）はステータスが素通しされ 413 になる
-    /// （汎用 catch に落ちて 500 へ化けていた不具合の回帰防止）。上限を小さく設定した専用サーバーを別途起動して観測する。
+    /// （汎用 catch に落ちて 500 へ化けていた不具合の回帰防止）。上限を小さく設定した専用サーバーを別途起動して観測する
     /// </summary>
     /// <remarks>
     /// Kestrel は上限超過を検知した時点で本文の受信を打ち切るため、フルスイート並列実行などタイミング次第では
@@ -549,7 +549,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
 
     /// <summary>
     /// 17. 必須フィールドを省いたボディ（<c>{}</c>）は 400（BadRequest）になる。エンベロープは positional record のため
-    /// 欠落メンバは既定の null のまま通ってしまい、従来はリポジトリ奥の null 引数例外＝500 に化けていた経路の回帰防止。
+    /// 欠落メンバは既定の null のまま通ってしまい、従来はリポジトリ奥の null 引数例外＝500 に化けていた経路の回帰防止
     /// </summary>
     /// <remarks>
     /// CRUD のエンベロープだけでなく、重複事前チェック（CheckUniqueness）と参照型パラメータを持つ名前付きクエリも
@@ -588,7 +588,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
 
     /// <summary>
     /// 18. 参照型キー（このフィクスチャの主キーは値オブジェクト）を省いたボディも 400 になる
-    /// （キーの型が値型の場合は省略形が無いため素通しする＝この検証は参照型キー限定）。
+    /// （キーの型が値型の場合は省略形が無いため素通しする＝この検証は参照型キー限定）
     /// </summary>
     [Theory(DisplayName = "[RemoteService] 18: 参照型キーを省いた {} のボディは 400 になる")]
     [InlineData("Customer/GetById")]
@@ -608,7 +608,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
     }
 
     /// <summary>
-    /// 19. 400 の経路ではサーバー側のログ出力も <c>OnServerError</c> フックも呼ばれない（どちらも 500 専用）。
+    /// 19. 400 の経路ではサーバー側のログ出力も <c>OnServerError</c> フックも呼ばれない（どちらも 500 専用）
     /// </summary>
     /// <remarks>
     /// 静的カウンタは並列実行される派生スイート間で共有されるため、リクエスト単位の相関 ID ヘッダで数える。
@@ -668,7 +668,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
     }
 
     /// <summary>
-    /// 21. 名前付きクエリのページング引数（<c>take</c> / <c>skip</c>）が不正な値のリクエストは 400（BadRequest）になる。
+    /// 21. 名前付きクエリのページング引数（<c>take</c> / <c>skip</c>）が不正な値のリクエストは 400（BadRequest）になる
     /// </summary>
     /// <remarks>
     /// <c>take &lt;= 0</c> / <c>skip &lt; 0</c> はランタイムの <c>SqlQuery.Take</c> / <c>Skip</c> が
@@ -720,7 +720,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
 
     /// <summary>
     /// 22. 名前付きクエリの不正なページング引数は、直結とリモートで同型・同じパラメータ名・同じ文言の
-    /// <see cref="ArgumentOutOfRangeException"/> になる（リモートは HTTP を投げる前に弾く）。
+    /// <see cref="ArgumentOutOfRangeException"/> になる（リモートは HTTP を投げる前に弾く）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -784,7 +784,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
     }
 
     /// <summary>
-    /// 23. 同じアプリにエンドポイントを 2 回（プレフィックス違いで）張っても、どちらの路でも CRUD と名前付きクエリが答える。
+    /// 23. 同じアプリにエンドポイントを 2 回（プレフィックス違いで）張っても、どちらの路でも CRUD と名前付きクエリが答える
     /// </summary>
     /// <remarks>
     /// 生成のエンドポイントはエンドポイント名（<c>WithName</c>）を付けない。エンドポイント名はルーティングがアプリ全体で一意を

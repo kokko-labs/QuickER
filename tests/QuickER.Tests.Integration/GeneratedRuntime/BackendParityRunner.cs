@@ -43,7 +43,7 @@ public sealed record ParityScenario(
         BackendParityAxis.Kinds.Where(k => Ops.All(op => op.Supports(k))).ToList();
 
     /// <summary>
-    /// 全実装先で流し、QuickER 版と比べた違いを返す（実装先ごとに空の保存先から始める）。
+    /// 全実装先で流し、QuickER 版と比べた違いを返す（実装先ごとに空の保存先から始める）
     /// </summary>
     public async Task<ParityRunResult> RunAsync(
         CancellationToken ct,
@@ -218,7 +218,7 @@ public sealed record ParityScenario(
 }
 
 /// <summary>
-/// 1 手の後の観測：戻り値・保存先の全行・スロットのグラフ・フックの呼び出し。
+/// 1 手の後の観測：戻り値・保存先の全行・スロットのグラフ・フックの呼び出し
 /// </summary>
 /// <remarks>
 /// <para>
@@ -380,7 +380,7 @@ public sealed record ParityStep(
     }
 
     /// <summary>
-    /// Save フックの規則が投げた例外で終わった保存を、実装先の作りの違いを除いて同じとみなすか（比べ方の 2 つの例外）。
+    /// Save フックの規則が投げた例外で終わった保存を、実装先の作りの違いを除いて同じとみなすか（比べ方の 2 つの例外）
     /// </summary>
     /// <remarks>
     /// <para>

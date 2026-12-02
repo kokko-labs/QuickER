@@ -15,7 +15,7 @@ namespace QuickER.Tests.GeneratedFixture;
 /// どう扱うかを直接検証する単体テスト。列引数の LIKE 系（Contains/StartsWith/EndsWith）・Equals は列同士の
 /// SQL へ、それ以外（ToUpper・算術式など値評価が必要な式）は明示的な <see cref="NotSupportedException"/> へ
 /// 落ちることを、SQL Server 方言（角括弧・<c>+</c> 連結）と SQLite 方言（二重引用符・<c>||</c> 連結）の
-/// 両トランスレータで確認する。
+/// 両トランスレータで確認する
 /// </summary>
 /// <remarks>
 /// 固定フィクスチャの <c>SqlExpressionTranslator</c> は internal だが、テストと同一アセンブリのため直接呼べる。
@@ -25,7 +25,7 @@ namespace QuickER.Tests.GeneratedFixture;
 /// </remarks>
 public sealed class SqlExpressionTranslatorColumnArgumentTests
 {
-    /// <summary>列判定用のプローブ。プロパティ名がそのまま列名として使われる（[Column] 属性なし）。</summary>
+    /// <summary>列判定用のプローブ。プロパティ名がそのまま列名として使われる（[Column] 属性なし）</summary>
     private sealed class Probe
     {
         public string Name1 { get; set; } = string.Empty;

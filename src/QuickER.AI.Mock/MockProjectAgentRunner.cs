@@ -16,7 +16,7 @@ public interface IBuildRunner
     /// <param name="solutionFilePath">
     /// ビルド対象のソリューション（<c>{出力フォルダ}/{プロジェクト名}.sln</c>）のフルパス。
     /// フォルダ指定でなくパスを明示するのは、出力フォルダに別のソリューションがあると
-    /// フォルダ指定のビルドが MSB1011（対象が一意に決まらない）で落ちるため。
+    /// フォルダ指定のビルドが MSB1011（対象が一意に決まらない）で落ちるため
     /// </param>
     /// <param name="cancellationToken">キャンセルトークン</param>
     Task<BuildRunResult> BuildAsync(
@@ -69,7 +69,7 @@ public sealed record MockProjectAgentResult(
 /// <summary>
 /// スキャフォールド済みの出力フォルダに対し、<see cref="IMockProjectAgent"/>（バックエンド）へ UI 層生成を依頼し、
 /// 全体タイムアウト・成果物検証・独立ビルド・ログ保全・結果メッセージ生成をバックエンド非依存に束ねる
-/// 共有オーケストレーター。
+/// 共有オーケストレーター
 /// </summary>
 /// <remarks>
 /// <para>
@@ -126,13 +126,13 @@ public sealed class MockProjectAgentRunner
 
     /// <summary>
     /// 実行中のランの中断起点（<see cref="InterruptAsync"/> が発火する）。エージェント実行と最終ビルドの
-    /// 両方のトークンへ連結する。ランの外では null。
+    /// 両方のトークンへ連結する。ランの外では null
     /// </summary>
     private CancellationTokenSource? _interruptCts;
 
     /// <summary>
     /// <see cref="InterruptAsync"/> が呼ばれたか（外部トークンが立っていなくても中断として分類するため）。
-    /// ランの開始時に下ろす。
+    /// ランの開始時に下ろす
     /// </summary>
     private volatile bool _interruptRequested;
 
@@ -146,7 +146,7 @@ public sealed class MockProjectAgentRunner
     /// 最終ビルド直前の確認（引数＝UI 層のソース・静的資産以外で追加・変更されたファイルの相対パス）。
     /// true を返したときだけビルドを実行する。<see langword="null"/> は「確認する手段が無い」を意味し、
     /// 対象の変更があればビルドしない（未検証として完了する）＝黙って承認へ倒さない。
-    /// <see cref="IMockProjectAgent.FinalBuildEscapesSandbox"/> が false の実行器では呼ばれない。
+    /// <see cref="IMockProjectAgent.FinalBuildEscapesSandbox"/> が false の実行器では呼ばれない
     /// </param>
     public MockProjectAgentRunner(
         IMockProjectAgent agent,
@@ -173,7 +173,7 @@ public sealed class MockProjectAgentRunner
         _buildRunner.IsDotnetAvailableAsync(cancellationToken);
 
     /// <summary>
-    /// 出力フォルダに対してエージェントを実行し、UI 層を生成させて最終ビルドを検証する。
+    /// 出力フォルダに対してエージェントを実行し、UI 層を生成させて最終ビルドを検証する
     /// </summary>
     /// <param name="outputDirectory">スキャフォールド済みの出力フォルダ（cwd になる）</param>
     /// <param name="projectName">プロジェクト名（プロンプトの案内に使う）</param>
@@ -201,7 +201,7 @@ public sealed class MockProjectAgentRunner
         );
 
     /// <summary>
-    /// 出力フォルダに対してエージェントを実行し、UI 層を生成させて最終ビルドを検証する（モデルプロバイダー指定あり）。
+    /// 出力フォルダに対してエージェントを実行し、UI 層を生成させて最終ビルドを検証する（モデルプロバイダー指定あり）
     /// </summary>
     /// <param name="outputDirectory">スキャフォールド済みの出力フォルダ（cwd になる）</param>
     /// <param name="projectName">プロジェクト名（プロンプトの案内に使う）</param>
@@ -264,7 +264,7 @@ public sealed class MockProjectAgentRunner
 
     /// <summary>
     /// <see cref="RunAsync(string, string, string?, string, string, Action{string}, CancellationToken)"/> の本体
-    /// （ログの書き出しと中断起点の後始末は呼び出し側が持つ）。
+    /// （ログの書き出しと中断起点の後始末は呼び出し側が持つ）
     /// </summary>
     private async Task<MockProjectAgentResult> RunCoreAsync(
         string outputDirectory,
@@ -578,7 +578,7 @@ public sealed class MockProjectAgentRunner
     }
 
     /// <summary>
-    /// スキャフォールドが同梱した設計（<c>design/mock/mock.json</c>）の画面の数を読む（読めなければ null＝画面の数の確認をしない）。
+    /// スキャフォールドが同梱した設計（<c>design/mock/mock.json</c>）の画面の数を読む（読めなければ null＝画面の数の確認をしない）
     /// </summary>
     private static int? ReadScreenCount(string projectDirectory)
     {
@@ -638,7 +638,7 @@ public sealed class MockProjectAgentRunner
         && MockProjectFiles.HasAny(projectDirectory, uiFileSearchPattern);
 
     /// <summary>
-    /// 最終ビルド直前に、実行器が書いた「ビルドが設定として読み得るファイル」を検知して利用者へ確認する。
+    /// 最終ビルド直前に、実行器が書いた「ビルドが設定として読み得るファイル」を検知して利用者へ確認する
     /// </summary>
     /// <param name="snapshot">
     /// スキャフォールド直後のスナップショット（<see langword="null"/> は

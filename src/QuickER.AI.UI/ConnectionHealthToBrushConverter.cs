@@ -7,7 +7,7 @@ namespace QuickER.AI.UI;
 
 /// <summary>
 /// <see cref="ConnectionHealth"/> を状態ドットのブラシへ変換する。
-/// Ready=緑 / Pending=灰 / NeedsAction=赤。
+/// Ready=緑 / Pending=灰 / NeedsAction=赤
 /// </summary>
 public sealed class ConnectionHealthToBrushConverter : IValueConverter
 {

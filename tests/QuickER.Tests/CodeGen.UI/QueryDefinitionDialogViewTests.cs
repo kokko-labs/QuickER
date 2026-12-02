@@ -10,7 +10,7 @@ namespace QuickER.Tests.CodeGen.UI;
 
 /// <summary>
 /// <see cref="QueryDefinitionDialog" /> の BAML 読み込み（InitializeComponent）とグループ化配線が
-/// 例外を投げないことを検証する（XAML の StaticResource / RelativeSource 参照漏れの回帰防止）。
+/// 例外を投げないことを検証する（XAML の StaticResource / RelativeSource 参照漏れの回帰防止）
 /// </summary>
 public class QueryDefinitionDialogViewTests
 {
@@ -43,7 +43,7 @@ public class QueryDefinitionDialogViewTests
     }
 
     /// <summary>
-    /// クエリ未選択時は右ペインのフォーム（ScrollViewer）が非表示になり、選択すると表示されることを検証する。
+    /// クエリ未選択時は右ペインのフォーム（ScrollViewer）が非表示になり、選択すると表示されることを検証する
     /// </summary>
     /// <remarks>
     /// XAML の DataTrigger（SelectedQuery = null → Collapsed）による配線のため、VM テストでは守れない。

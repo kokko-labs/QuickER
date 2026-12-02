@@ -10,7 +10,7 @@ using Xunit;
 namespace QuickER.Tests.GeneratedQueryFixture;
 
 /// <summary>
-/// EF Core モードの生 SQL が作るコマンドの後始末を検証するテストクラス。
+/// EF Core モードの生 SQL が作るコマンドの後始末を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// コマンドは DbContext の接続から作り、パラメータを束縛してから呼び出し元へ渡す。束縛が例外になると呼び出し元は

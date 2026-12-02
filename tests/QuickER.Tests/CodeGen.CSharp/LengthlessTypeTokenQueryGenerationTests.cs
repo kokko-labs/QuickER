@@ -10,7 +10,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// 長さの無い型トークン（<c>string</c> / <c>ansistring</c> / <c>binary</c>）を使う名前付きクエリが、
-/// 長さを要する方言でも従来どおり生成できることを固定するテストクラス。
+/// 長さを要する方言でも従来どおり生成できることを固定するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -176,7 +176,7 @@ public class LengthlessTypeTokenQueryGenerationTests
     }
 
     /// <summary>
-    /// 長さ無しトークンのクエリが、3 構成とも診断エラーなしで従来どおりの C# 型を生成する。
+    /// 長さ無しトークンのクエリが、3 構成とも診断エラーなしで従来どおりの C# 型を生成する
     /// </summary>
     /// <remarks>
     /// C# 型は長さの有無で変わらない（<c>string</c> / <c>byte[]</c>）。この表明が落ちるときは、
@@ -212,7 +212,7 @@ public class LengthlessTypeTokenQueryGenerationTests
     }
 
     /// <summary>
-    /// 固定長の長さ無しトークンは従来どおり解決不能で、生成時エラーになる（長さの指定を促す文言つき）。
+    /// 固定長の長さ無しトークンは従来どおり解決不能で、生成時エラーになる（長さの指定を促す文言つき）
     /// </summary>
     [Theory(DisplayName = "固定長の長さ無しトークンは生成時エラー（長さの指定を促す）")]
     [InlineData("fixedstring")]

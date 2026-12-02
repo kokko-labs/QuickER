@@ -1,6 +1,6 @@
 namespace QuickER.AI.Mock;
 
-/// <summary>Blazor Web App (.NET) ターゲットのプロファイル。csproj／README とプロンプトの Blazor 固有文面を提供する。</summary>
+/// <summary>Blazor Web App (.NET) ターゲットのプロファイル。csproj／README とプロンプトの Blazor 固有文面を提供する</summary>
 /// <remarks>
 /// 技術構成は「Blazor Web App（.NET の統合テンプレート）・グローバル InteractiveServer レンダーモード・単一プロジェクト・
 /// net10.0・追加パッケージ不要」（DI・ASP.NET Core ランタイムは共有フレームワークに同梱されるため、方言 ADO と

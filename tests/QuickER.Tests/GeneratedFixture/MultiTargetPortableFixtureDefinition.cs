@@ -10,7 +10,7 @@ namespace QuickER.Tests.GeneratedMultiTargetFixture;
 
 /// <summary>
 /// QuickER 版 Repository のマルチターゲット構成（SQL Server / SQLite の 2 方言同時生成）を含む
-/// 「第4の固定フィクスチャ」を生成する単一ソース。
+/// 「第4の固定フィクスチャ」を生成する単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -41,7 +41,7 @@ public static class MultiTargetPortableFixtureDefinition
 
     /// <summary>
     /// フィクスチャ生成に用いる決定的なオプション。
-    /// SQL Server / SQLite のQuickER 版 Repository を同時生成する（EF Core は併用不可）。
+    /// SQL Server / SQLite のQuickER 版 Repository を同時生成する（EF Core は併用不可）
     /// </summary>
     public static CodeGenerationOptions Options { get; } =
         new()
@@ -61,7 +61,7 @@ public static class MultiTargetPortableFixtureDefinition
     /// フィクスチャの ER 図を返す。図の中身は方言可搬フィクスチャと同一（SQL Server 型表記基準）で、
     /// SQL Server / SQLite の型カタログはこの表記を同じ C# 型へ解決する（可搬型のみで構成）。
     /// これにグラフ取得糖衣の edge-skip 検証用の自己参照テーブルを加える
-    /// （<see cref="SelfReferenceTableDefinition"/>＝EF Core を生成しない本フィクスチャだけが置ける）。
+    /// （<see cref="SelfReferenceTableDefinition"/>＝EF Core を生成しない本フィクスチャだけが置ける）
     /// </summary>
     public static ErDiagram Build()
     {
@@ -75,7 +75,7 @@ public static class MultiTargetPortableFixtureDefinition
 
     /// <summary>
     /// 主辞書（図の方言＝SQL Server）と、実効方言（sqlserver / sqlite）ごとに解決した方言辞書を返す。
-    /// マルチ辞書オーバーロードの入力に使う。
+    /// マルチ辞書オーバーロードの入力に使う
     /// </summary>
     public static (
         IReadOnlyDictionary<Guid, CSharpTypeInfo> Primary,

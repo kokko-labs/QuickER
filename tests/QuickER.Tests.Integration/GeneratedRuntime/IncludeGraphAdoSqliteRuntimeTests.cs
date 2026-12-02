@@ -7,7 +7,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// グラフ取得糖衣のランタイムスイートを<b>QuickER の <c>SqliteRepository</c> 版</b>で実行する派生。
+/// グラフ取得糖衣のランタイムスイートを<b>QuickER の <c>SqliteRepository</c> 版</b>で実行する派生
 /// </summary>
 /// <remarks>
 /// SQLite 方言の Include は「親の SELECT を実行してから、その主キーで子テーブルを引く」マルチクエリ

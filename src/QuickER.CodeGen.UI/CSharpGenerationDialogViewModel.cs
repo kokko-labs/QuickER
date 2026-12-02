@@ -261,7 +261,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     private bool _generateEfCoreRepositories;
 
     /// <summary>
-    /// DB 非依存のインメモリ Repository 群（テスト用）を生成するかどうか（既定 OFF）。
+    /// DB 非依存のインメモリ Repository 群（テスト用）を生成するかどうか（既定 OFF）
     /// </summary>
     /// <remarks>
     /// DB アクセスの排他ラジオとは独立に選べる（「なし」/ QuickER 版 Repository / EF Core のいずれとも併用可能）。
@@ -272,7 +272,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     private bool _generateInMemoryRepositories;
 
     /// <summary>
-    /// サーバー（SQL Server）＋ローカル（SQLite）構成の双方向同期支援を生成するかどうか（既定 OFF）。
+    /// サーバー（SQL Server）＋ローカル（SQLite）構成の双方向同期支援を生成するかどうか（既定 OFF）
     /// </summary>
     /// <remarks>
     /// QuickER 版 Repository で対象 DB を SQL Server と SQLite の両方に選び、かつ図に <c>rowversion</c> 列を持つ
@@ -290,7 +290,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     private bool _generateApiDocs;
 
     /// <summary>
-    /// API リファレンス Markdown を出力する言語（既定 英語）。
+    /// API リファレンス Markdown を出力する言語（既定 英語）
     /// </summary>
     /// <remarks>
     /// <see cref="GenerateApiDocs"/> の下位オプションで、欄は API リファレンス出力が ON のときだけ表示する。
@@ -347,7 +347,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     private string _apiDocsSubdirectory = string.Empty;
 
     /// <summary>
-    /// API リファレンス Markdown の出力ファイル名（空＝導出名を使う）。
+    /// API リファレンス Markdown の出力ファイル名（空＝導出名を使う）
     /// </summary>
     /// <remarks>
     /// 既定はプリフィルせず空のままにする（実名を焼き付けると、その後に出力ファイル名や出力モードを変えても
@@ -385,7 +385,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowApiDocsFileNameHint));
 
     /// <summary>
-    /// データアノテーション属性（[Table] / [Key] / [Column] 等）を付与するかどうか（UI 非表示。既定 true）。
+    /// データアノテーション属性（[Table] / [Key] / [Column] 等）を付与するかどうか（UI 非表示。既定 true）
     /// </summary>
     /// <remarks>
     /// UI には出さないが、読み込んだ設定ファイルの値を保持し、保存・生成の双方へ書き戻す（GUI 経由でも値が失われない）。
@@ -394,7 +394,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     private bool _includeDataAnnotations = true;
 
     /// <summary>
-    /// 親参照ナビゲーションへ [JsonIgnore] を付与するかどうか（UI 非表示。既定 true）。
+    /// 親参照ナビゲーションへ [JsonIgnore] を付与するかどうか（UI 非表示。既定 true）
     /// </summary>
     /// <remarks>
     /// <see cref="_includeDataAnnotations"/> と同じく UI 非表示で、読込値を保持して保存・生成へ書き戻す。
@@ -662,7 +662,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     partial void OnGenerateSyncSupportChanged(bool value) => RaiseDerivedChanged();
 
     /// <summary>
-    /// 同期支援のチェック欄を表示するか（QuickER 版 Repository で SQL Server と SQLite の両方を対象にしたときのみ）。
+    /// 同期支援のチェック欄を表示するか（QuickER 版 Repository で SQL Server と SQLite の両方を対象にしたときのみ）
     /// </summary>
     /// <remarks>
     /// 同期はサーバー＝SQL Server・ローカル＝SQLite のハイブリッド構成専用のため、片方言だけの構成では
@@ -773,7 +773,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
 
     /// <summary>
     /// 既定追従（<see cref="FollowDefaultNamespaces"/>）とプリフィル（<see cref="ApplySettings"/>）が対象にする
-    /// 6 つの子カテゴリ名前空間の入出力（現在値の取得・設定・対応バケット・設定オブジェクトからの取得）を 1 箇所へ集約する。
+    /// 6 つの子カテゴリ名前空間の入出力（現在値の取得・設定・対応バケット・設定オブジェクトからの取得）を 1 箇所へ集約する
     /// </summary>
     /// <remarks>
     /// 並び順は UI のカテゴリ別 namespace 欄・ApplySettings の代入順と一致させる（Runtime → Entity → EditModel →
@@ -825,7 +825,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
         ];
 
     /// <summary>
-    /// 名前空間の既定（プリフィル・追従）を求めるための最小の生成オプションを組み立てる。
+    /// 名前空間の既定（プリフィル・追従）を求めるための最小の生成オプションを組み立てる
     /// </summary>
     /// <remarks>
     /// 既定の規約（通常分割は <c>{root}.{接尾辞}</c>・層別出力は <c>{層フォルダ由来ルート}.{接尾辞}</c>）は
@@ -853,7 +853,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
         };
 
     /// <summary>
-    /// 名前空間の既定が変わったとき、既定のままの子名前空間欄だけを新しい既定へ追従させる（手編集済みは保持）。
+    /// 名前空間の既定が変わったとき、既定のままの子名前空間欄だけを新しい既定へ追従させる（手編集済みは保持）
     /// </summary>
     /// <param name="previousContext">
     /// 変更前の状態を表す文脈（<see cref="NamespaceDefaultContext"/> で 1 つだけ旧値へ差し替えたもの）。

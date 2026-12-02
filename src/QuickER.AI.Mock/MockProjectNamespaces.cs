@@ -3,7 +3,7 @@ using QuickER.CodeGen.CSharp;
 namespace QuickER.AI.Mock;
 
 /// <summary>
-/// スキャフォールドが <c>Generated/</c> へ出すデータ層の名前空間（README の using の案内に使う）。
+/// スキャフォールドが <c>Generated/</c> へ出すデータ層の名前空間（README の using の案内に使う）
 /// </summary>
 /// <param name="Entities">エンティティのクラスの名前空間</param>
 /// <param name="Repositories">リポジトリ契約（<c>I{Entity}Repository</c>）の名前空間</param>

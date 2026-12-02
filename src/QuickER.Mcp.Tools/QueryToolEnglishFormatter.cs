@@ -7,7 +7,7 @@ using QuickER.Model;
 namespace QuickER.Mcp.Tools;
 
 /// <summary>
-/// 名前付きクエリツールの構造化結果（<see cref="QueryToolOutcome"/>）を英語テキストへ整形する MCP 面フォーマッタ。
+/// 名前付きクエリツールの構造化結果（<see cref="QueryToolOutcome"/>）を英語テキストへ整形する MCP 面フォーマッタ
 /// </summary>
 /// <remarks>
 /// 外部 AI エージェント向け MCP サーバの応答は中立言語（英語）が正本＝ヘッドレス実行の応答は UI 言語に

@@ -20,7 +20,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// 同期エンジンのモデルベーステスト（端末 2 台か 3 台＋サーバー・直結・サーバー役は SQLite・新しいエンジンの端末）。指摘ごとの
 /// 決定的なシナリオを流し、止まらない・収束する・消えないを表明する（表明の中身は <see cref="SyncModelRun"/>）。乱数の操作の列を
 /// 流す本体（<see cref="RunRandomSeedsAsync"/>）と種の決め方もここに置き、新しいエンジンの組
-/// （<see cref="SyncSupportAdoSqliteEngineRuntimeTests"/>）が使う。
+/// （<see cref="SyncSupportAdoSqliteEngineRuntimeTests"/>）が使う
 /// </summary>
 /// <remarks>
 /// <para>
@@ -1136,7 +1136,7 @@ public sealed class SyncModelRuntimeTests : ISyncModelTransportTests
     }
 
     /// <summary>
-    /// N12 の対照：競合も ServerWins の破棄も削除も無いのに、blob が空でそろう形は、緩めた後も違反として数える。
+    /// N12 の対照：競合も ServerWins の破棄も削除も無いのに、blob が空でそろう形は、緩めた後も違反として数える
     /// </summary>
     /// <remarks>
     /// blob を運ばない実行で新しい行を上げると、サーバーの行は blob が空のまま作られ（文書の割り切り＝運ぶかどうかは
@@ -1181,7 +1181,7 @@ public sealed class SyncModelRuntimeTests : ISyncModelTransportTests
 
     /// <summary>
     /// N12 の対照（作り直し）：消された品目を上げ直した端末の記録が、競合にも ServerWins の破棄にもならないのに、blob が空で
-    /// そろう形は、違反として数える。
+    /// そろう形は、違反として数える
     /// </summary>
     /// <remarks>
     /// blob を運ばない後勝ちの実行で、別の端末が消した品目を編集から作り直すと、サーバーの行は blob が空のまま作られ、記録は

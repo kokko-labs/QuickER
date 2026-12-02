@@ -5,7 +5,7 @@ namespace QuickER.CodeGen.UI;
 
 /// <summary>
 /// カラム名がユーザー編集で変更されたとき、その列が属するエンティティの名前付きクエリの
-/// 条件式（ミニ DSL）内の列参照を新名へ追従して書き換えるフォロワー。
+/// 条件式（ミニ DSL）内の列参照を新名へ追従して書き換えるフォロワー
 /// </summary>
 /// <remarks>
 /// 適用はエンティティ単位（<see cref="QueryDefinition.EntityId"/> 一致）なので、他エンティティに
@@ -30,7 +30,7 @@ public sealed class QueryConditionRenameFollower
     }
 
     /// <summary>
-    /// リネームされた列を持つエンティティの名前付きクエリの条件式内の列参照を新名へ書き換える。
+    /// リネームされた列を持つエンティティの名前付きクエリの条件式内の列参照を新名へ書き換える
     /// </summary>
     /// <remarks>
     /// 1 件も書き換えなければ <see cref="IErDiagramHost.ReplaceQueries"/> を呼ばない

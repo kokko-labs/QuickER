@@ -7,7 +7,7 @@ namespace QuickER.Tests.Provider.PostgreSql;
 
 /// <summary>
 /// <see cref="PostgreSqlSchemaImporter.NormalizeFormatType"/>（<c>format_type()</c> の正準表記を
-/// QuickER の短縮語彙へ寄せる規則）の単体テスト。
+/// QuickER の短縮語彙へ寄せる規則）の単体テスト
 /// </summary>
 /// <remarks>
 /// 入力側は実 PostgreSQL 16 で <c>format_type(atttypid, atttypmod)</c> が実際に返した表記を採っている。

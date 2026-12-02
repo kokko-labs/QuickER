@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// Save フック（<see cref="ISaveHook{TEntity}"/>）の複数フックの順序と短絡（基底 <see cref="SaveHookRuntimeTestsBase"/>）を、
 /// <b>QuickER 版 Repository の SQLite 実装</b>（<c>AddGeneratedSqliteRepositories</c>）で実 SQLite（一時ファイル DB・Docker 不要＝
-/// CI 常時実行）に流す。
+/// CI 常時実行）に流す
 /// </summary>
 /// <remarks>
 /// QuickER 版 Repository 固有だった検証（FK 違反での全体ロールバック・After の同一トランザクション書き込み＝除外列 blob と生 SQL の

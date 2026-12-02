@@ -24,7 +24,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 述語の表（<see cref="TranslatorParityPredicateRows"/>）を流す EF Core 版の生成物：エンティティとリポジトリの型を名前で引き、
-/// リポジトリを反射で呼ぶ（生成物は名前空間ごとに別の型になり、基底から名指しできないため）。
+/// リポジトリを反射で呼ぶ（生成物は名前空間ごとに別の型になり、基底から名指しできないため）
 /// </summary>
 /// <remarks>
 /// チェックイン済みのフィクスチャ（<see cref="CheckedIn"/>＝SQL Server 方言で生成）と、方言切替で写した図から実行時に生成した物

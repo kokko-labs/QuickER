@@ -1,7 +1,7 @@
 namespace QuickER.Documents;
 
 /// <summary>
-/// エンティティの視覚（レイアウト）情報。
+/// エンティティの視覚（レイアウト）情報
 /// </summary>
 /// <remarks>
 /// 意味モデル <see cref="QuickER.Model.Entity"/> から分離し、保存文書

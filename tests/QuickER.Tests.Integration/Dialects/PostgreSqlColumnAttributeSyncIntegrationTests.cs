@@ -11,7 +11,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
-/// PostgreSQL の列の変更（<c>ALTER COLUMN … TYPE</c>）が、型の既定と違う照合順序を保つことを実 DB で検証する。
+/// PostgreSQL の列の変更（<c>ALTER COLUMN … TYPE</c>）が、型の既定と違う照合順序を保つことを実 DB で検証する
 /// </summary>
 /// <remarks>
 /// <c>ALTER COLUMN … TYPE</c> は <c>COLLATE</c> を書かなければ照合順序を新しい型の既定へ戻す。同期は実行時に
@@ -30,7 +30,7 @@ public sealed class PostgreSqlColumnAttributeSyncIntegrationTests(
 
     /// <summary>
     /// 型の既定と違う照合順序の列は型を変えても照合順序を保ち、既定の照合順序の列は既定のままであることを検証する
-    /// （以前は COLLATE を書かず、型の既定へ戻していた）。ドット付きの表名でも ALTER TABLE と同じ表を読む。
+    /// （以前は COLLATE を書かず、型の既定へ戻していた）。ドット付きの表名でも ALTER TABLE と同じ表を読む
     /// </summary>
     [Theory(DisplayName = "[Integration] PostgreSQL 同期: 列の変更は型の既定と違う照合順序を保つ")]
     [InlineData("sales.cl")]

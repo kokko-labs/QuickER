@@ -6,7 +6,7 @@ using QuickER.Tests.GeneratedBackendParityFixture;
 namespace QuickER.Tests.GeneratedBackendParitySqlServerFixture;
 
 /// <summary>
-/// 実装先どうしの一致の値の往復（QuickER 版 SQL Server・EF Core 版 SQL Server）の固定フィクスチャを生成する単一ソース。
+/// 実装先どうしの一致の値の往復（QuickER 版 SQL Server・EF Core 版 SQL Server）の固定フィクスチャを生成する単一ソース
 /// </summary>
 /// <remarks>
 /// <para>

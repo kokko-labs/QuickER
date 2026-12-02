@@ -15,7 +15,7 @@ namespace QuickER.Tests.Gui.Views;
 
 /// <summary>
 /// 左のツールボックス・右のプロパティパネルの表示トグルが、実ウィンドウの列レイアウトと
-/// フォーカスへ正しく効くことを検証するテストクラス。
+/// フォーカスへ正しく効くことを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// ビヘイビア単体（<see cref="Gui.Behaviors.CollapsibleColumnBehaviorTests"/>）が正しくても、
@@ -108,7 +108,7 @@ public class PanelVisibilityTests
     }
 
     /// <summary>
-    /// 入力途中（LostFocus 待ち）のままプロパティパネルを畳んでも、入力がモデルへ確定することを検証する。
+    /// 入力途中（LostFocus 待ち）のままプロパティパネルを畳んでも、入力がモデルへ確定することを検証する
     /// </summary>
     /// <remarks>
     /// <para>
@@ -176,7 +176,7 @@ public class PanelVisibilityTests
     }
 
     /// <summary>
-    /// 列グリッドのセル編集中にプロパティパネルを畳んでも、入力がモデルへ確定することを検証する。
+    /// 列グリッドのセル編集中にプロパティパネルを畳んでも、入力がモデルへ確定することを検証する
     /// </summary>
     /// <remarks>
     /// 単票の入力欄（<see cref="CollapsingPropertyPanel_CommitsPendingEdit"/>）と同じ機構だが、
@@ -237,7 +237,7 @@ public class PanelVisibilityTests
     }
 
     /// <summary>
-    /// 全画面のときだけツールバー右端に終了ボタンが出て、押すとウィンドウが閉じることを検証する。
+    /// 全画面のときだけツールバー右端に終了ボタンが出て、押すとウィンドウが閉じることを検証する
     /// </summary>
     /// <remarks>
     /// 全画面ではタイトルバーごと隠れるため × が無い。その代わりを務めるので、押したときの経路は
@@ -306,7 +306,7 @@ public class PanelVisibilityTests
         );
     }
 
-    /// <summary>全画面の切替で「表示」グループのポップアップが閉じることを検証する。</summary>
+    /// <summary>全画面の切替で「表示」グループのポップアップが閉じることを検証する</summary>
     /// <remarks>
     /// ポップアップは開いた時点の画面座標に留まりウィンドウへ追従しない（実機で確認）。閉じないと、
     /// ツールバーから全画面にした直後にポップアップだけが画面の真ん中へ取り残される。
@@ -337,7 +337,7 @@ public class PanelVisibilityTests
     }
 
     /// <summary>
-    /// 全画面へ入るときに「いったん通常サイズを経由してから最大化する」順序そのものを固定する。
+    /// 全画面へ入るときに「いったん通常サイズを経由してから最大化する」順序そのものを固定する
     /// </summary>
     /// <remarks>
     /// <para>
@@ -380,7 +380,7 @@ public class PanelVisibilityTests
         );
     }
 
-    /// <summary>最小化しても全画面表示は解除されず、復帰すると全画面へ戻ることを検証する。</summary>
+    /// <summary>最小化しても全画面表示は解除されず、復帰すると全画面へ戻ることを検証する</summary>
     /// <remarks>
     /// 外部要因での解除（<see cref="FullScreen_WhenRestoredExternally_ExitsAndRestoresChrome"/>）の条件を
     /// 「最大化でない」で書くと最小化まで拾ってしまい、Win+D で一度デスクトップを見て戻っただけで
@@ -419,7 +419,7 @@ public class PanelVisibilityTests
     }
 
     /// <summary>
-    /// 全画面中に外部要因で最大化が解けたら、枠を戻して全画面もやめることを検証する。
+    /// 全画面中に外部要因で最大化が解けたら、枠を戻して全画面もやめることを検証する
     /// </summary>
     /// <remarks>
     /// Win+Down やシステムメニューの「元のサイズに戻す」は <c>SC_RESTORE</c> を送るため全画面中でも
@@ -449,7 +449,7 @@ public class PanelVisibilityTests
         );
     }
 
-    /// <summary>全画面表示の切替が、ウィンドウの枠と状態へ届き、解除で元へ戻ることを検証する。</summary>
+    /// <summary>全画面表示の切替が、ウィンドウの枠と状態へ届き、解除で元へ戻ることを検証する</summary>
     /// <remarks>
     /// <para>
     /// 全画面は ViewModel からは触れないウィンドウの枠の話で、コードビハインドが

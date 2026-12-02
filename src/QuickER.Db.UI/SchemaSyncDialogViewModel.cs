@@ -498,7 +498,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 実行確認の詳細領域へ載せる判断材料（再構築するテーブルの一覧と、計画の警告）を整形する。
+    /// 実行確認の詳細領域へ載せる判断材料（再構築するテーブルの一覧と、計画の警告）を整形する
     /// </summary>
     /// <remarks>
     /// どちらも無ければ空文字を返す（＝単文の確認にする）。文言は UI 言語追従（resx）で、

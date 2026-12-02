@@ -7,7 +7,7 @@ using QuickER.Provider.SqlServer;
 namespace QuickER.Tests.CodeReverse.CSharp;
 
 /// <summary>
-/// 複合主キー自身の列順序を、生成コードの <c>[DbTableMeta(PrimaryKeyOrder = …)]</c> に食い違うときだけ載せることを検証する（生成側）。
+/// 複合主キー自身の列順序を、生成コードの <c>[DbTableMeta(PrimaryKeyOrder = …)]</c> に食い違うときだけ載せることを検証する（生成側）
 /// </summary>
 /// <remarks>
 /// <para>

@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.Mcp.Tools;
 
 /// <summary>
-/// 名前付きクエリツール（set_query / list_queries / remove_query）の実行結果を表す構造化型。
+/// 名前付きクエリツール（set_query / list_queries / remove_query）の実行結果を表す構造化型
 /// </summary>
 /// <remarks>
 /// <para>
@@ -42,11 +42,11 @@ public sealed class QueryToolOutcome
     public QueryImplementationKind? Implementation { get; init; }
 
     /// <summary>
-    /// 検証失敗（<see cref="QueryToolStatus.ValidationFailed"/>）時のエラー一覧。累積順を保持する。
+    /// 検証失敗（<see cref="QueryToolStatus.ValidationFailed"/>）時のエラー一覧。累積順を保持する
     /// </summary>
     public IReadOnlyList<QueryToolDiagnostic> Errors { get; init; } = [];
 
-    /// <summary>set_query 成功時の警告一覧（保存は継続するが定義ミスの兆候）。累積順を保持する。</summary>
+    /// <summary>set_query 成功時の警告一覧（保存は継続するが定義ミスの兆候）。累積順を保持する</summary>
     public IReadOnlyList<QueryToolDiagnostic> Warnings { get; init; } = [];
 
     /// <summary>
@@ -85,7 +85,7 @@ public enum QueryToolStatus
 }
 
 /// <summary>
-/// 名前付きクエリ検証の診断 1 件（エラー／警告共通）。表示文字列ではなく「種別＋プレースホルダ値」で保持する。
+/// 名前付きクエリ検証の診断 1 件（エラー／警告共通）。表示文字列ではなく「種別＋プレースホルダ値」で保持する
 /// </summary>
 /// <param name="Code">診断の種別</param>
 /// <param name="Name">対象パラメータ名 / 射影フィールド名（該当時）</param>
@@ -95,7 +95,7 @@ public enum QueryToolStatus
 /// <param name="Detail">言語に依らない付随文字列（order_by 誤用時の入力 returns 値など、入力そのまま）</param>
 /// <param name="DetailText">
 /// DSL パーサ / 生 SQL アナライザの診断文言。描画前（資源キー＋書式引数）のまま持ち回り、
-/// 面ごとにカルチャを明示して文字列化する（MCP＝英語固定 / 内蔵チャット＝UI 言語追従）。
+/// 面ごとにカルチャを明示して文字列化する（MCP＝英語固定 / 内蔵チャット＝UI 言語追従）
 /// </param>
 public sealed record QueryToolDiagnostic(
     QueryToolDiagnosticCode Code,

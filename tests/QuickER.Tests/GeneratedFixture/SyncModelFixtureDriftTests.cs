@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedSyncModelFixture;
 
 /// <summary>
 /// コミット済みフィクスチャ <c>SyncModelFixture.g.cs</c>（＋<c>.RemoteServer.g.cs</c>）が、現在のテンプレート・型解決から
-/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト。
+/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// 同期エンジンのモデルベーステストが使う図（自己参照・版なしの表への FK・一意制約・NOT NULL の除外 blob・日時と文字列の

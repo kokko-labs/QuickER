@@ -5,7 +5,7 @@ namespace QuickER.Tests.GeneratedBinaryVoFixture;
 
 /// <summary>
 /// 値オブジェクトの共通ルートへ書いた partial が、バイナリ系統の VO にも届くことを実フィクスチャ
-/// （<c>BinaryVoFixture.g.cs</c>）の上で検証する。
+/// （<c>BinaryVoFixture.g.cs</c>）の上で検証する
 /// </summary>
 /// <remarks>
 /// 拡張面は生成物の名前空間ごとに存在するため、バイナリ VO を持つこのフィクスチャの名前空間にも
@@ -30,7 +30,7 @@ public sealed class ExtensionShimBinaryAcceptanceTests
 }
 
 /// <summary>
-/// バイナリ VO を持つフィクスチャ側の、値オブジェクト共通ルートの利用者 partial。
+/// バイナリ VO を持つフィクスチャ側の、値オブジェクト共通ルートの利用者 partial
 /// </summary>
 /// <remarks>型引数リストは繰り返すが、制約は生成側の part が宣言済みなので省略する。</remarks>
 public partial class ValueObjectBase<TSelf, TValue>

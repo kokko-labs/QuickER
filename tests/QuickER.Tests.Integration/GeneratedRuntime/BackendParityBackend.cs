@@ -146,7 +146,7 @@ public sealed class ParityHookException(string message) : Exception(message);
 
 /// <summary>
 /// 一致テストの 1 つの実装先。操作が使うリポジトリ（リモート面と、あれば全機能面）・同じ保存先を Save フックなしで触る
-/// 「ほかの書き手」・フックの記録・読み込んだグラフの置き場（スロット）を持つ。
+/// 「ほかの書き手」・フックの記録・読み込んだグラフの置き場（スロット）を持つ
 /// </summary>
 /// <remarks>
 /// <para>
@@ -506,7 +506,7 @@ public sealed class ParityBackend : IAsyncDisposable
     }
 
     /// <summary>
-    /// 保存先の全行を、型に戻した値で 1 行 1 文字列に整える（テーブル名順・キー順。除外 blob は 16 進で含める）。
+    /// 保存先の全行を、型に戻した値で 1 行 1 文字列に整える（テーブル名順・キー順。除外 blob は 16 進で含める）
     /// </summary>
     public async Task<IReadOnlyList<string>> ReadStateAsync(CancellationToken ct)
     {
@@ -1304,7 +1304,7 @@ public static class ParityFormat
 
     /// <summary>
     /// 呼び出し側のグラフ（根から子への方向）を、行ごとの RowState と列の値で整える。除外 blob は含めない
-    /// （EF Core の取得は除外列も読むが、それは docs に書いてある違いで、比べたいのは保存先の値のほう）。
+    /// （EF Core の取得は除外列も読むが、それは docs に書いてある違いで、比べたいのは保存先の値のほう）
     /// </summary>
     public static IReadOnlyList<string> Graph(EntityBaseCore root)
     {
@@ -1341,7 +1341,7 @@ public static class ParityFormat
 
     /// <summary>
     /// 例外を、型・保存の競合の理由・引数名で整える（文言は比べない。リモートの <c>RemoteRepositoryException</c> は
-    /// HTTP の状態を添える）。保存先が制約で断った例外は、実装先に依らず <c>throws store-rejected</c> にまとめる。
+    /// HTTP の状態を添える）。保存先が制約で断った例外は、実装先に依らず <c>throws store-rejected</c> にまとめる
     /// </summary>
     /// <remarks>
     /// 制約違反（主キー・一意制約・外部キー・NOT NULL）の例外の型は実装先ごとに違い、どれも docs に書いてある：

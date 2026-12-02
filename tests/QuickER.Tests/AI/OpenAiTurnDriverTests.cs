@@ -6,7 +6,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// <see cref="OpenAiTurnDriver"/> の User 履歴 → UserChatMessage 変換（画像コンテンツパートの組み立て・
-/// PDF 除外・添付なし時の挙動不変）を検証するテストクラス。
+/// PDF 除外・添付なし時の挙動不変）を検証するテストクラス
 /// </summary>
 public class OpenAiTurnDriverTests
 {
@@ -20,7 +20,7 @@ public class OpenAiTurnDriverTests
 
     /// <summary>
     /// ID の無いツール呼び出し（ストリーミングで ID を付けない OpenAI 互換サーバー）は捨てずに ID を合成し、
-    /// 名前の無いものだけを捨てることを検証する。合成した ID は空でなく、呼び出しどうしで重複しない。
+    /// 名前の無いものだけを捨てることを検証する。合成した ID は空でなく、呼び出しどうしで重複しない
     /// </summary>
     [Fact(DisplayName = "ID の無いツール呼び出しは ID を合成し、名前の無いものだけ捨てる")]
     public void BuildToolCalls_SynthesizesMissingIdsAndDropsNameless()

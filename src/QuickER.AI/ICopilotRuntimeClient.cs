@@ -33,7 +33,7 @@ public sealed class CopilotSessionOptions
     /// <summary>
     /// セッションへ公開するツール定義（空ならツールなし）。
     /// ここに挙げたツールだけが使える状態にし、Copilot 組込みのファイル編集・シェル・
-    /// GitHub MCP といったツールは一切使わせない。
+    /// GitHub MCP といったツールは一切使わせない
     /// </summary>
     public IReadOnlyList<ToolDefinition> Tools { get; init; } = [];
 
@@ -41,7 +41,7 @@ public sealed class CopilotSessionOptions
     public string Instructions { get; init; } = string.Empty;
 
     /// <summary>
-    /// セッションの作業フォルダ（空ならクライアントが用意する無害な一時フォルダ）。
+    /// セッションの作業フォルダ（空ならクライアントが用意する無害な一時フォルダ）
     /// </summary>
     /// <remarks>
     /// ER 設計チャットは図をファイルとして触らせないため空のまま（＝一時フォルダに閉じ込める）。
@@ -51,7 +51,7 @@ public sealed class CopilotSessionOptions
 
     /// <summary>
     /// Copilot 組込みのファイル編集・シェル実行ツールを使わせ、<see cref="WorkingDirectory"/> 配下の
-    /// 操作を自動承認するか（既定 false）。
+    /// 操作を自動承認するか（既定 false）
     /// </summary>
     /// <remarks>
     /// false（既定＝ER 設計チャット）は「宣言したツールだけ許可・それ以外の許可要求はすべて拒否」。
@@ -64,7 +64,7 @@ public sealed class CopilotSessionOptions
 /// <summary>
 /// GitHub Copilot ランタイム（copilot CLI の子プロセス）への接続を抽象化するクライアント。
 /// <see cref="CopilotChatEngine"/> を SDK から切り離してテスト可能に保つためのシームで、
-/// 実装は <see cref="CopilotRuntimeClient"/>（Microsoft.Copilot.SDK 版）。
+/// 実装は <see cref="CopilotRuntimeClient"/>（Microsoft.Copilot.SDK 版）
 /// </summary>
 /// <remarks>
 /// Codex の <see cref="ICodexAppServerClient"/> と同じ役割・同じ粒度（接続 → 会話開始 → 送信 →

@@ -6,7 +6,7 @@ namespace QuickER.Tests.GeneratedRemoteServiceFixture;
 /// <summary>
 /// コミット済みのリモートサービスフィクスチャ（本体 <c>RemoteServiceFixture.g.cs</c>＋サーバー実装
 /// <c>RemoteServiceFixture.RemoteServer.g.cs</c>＋OpenAPI の変換 <c>RemoteServiceFixture.OpenApi.g.cs</c> の 3 ファイル）が、現在のテンプレート・型解決から
-/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト。
+/// 再生成したコードと文字列完全一致することを検証するドリフト検知テスト
 /// </summary>
 /// <remarks>
 /// 検証・再生成の実処理は既存フィクスチャと同じ <see cref="FixtureDriftHarness"/>（複数ファイルオーバーロード）に

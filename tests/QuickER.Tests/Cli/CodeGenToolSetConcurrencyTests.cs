@@ -7,7 +7,7 @@ using QuickER.Mcp.Tools;
 namespace QuickER.Tests.Cli;
 
 /// <summary>
-/// コード生成ツールが図ファイルを <see cref="DiagramFileGate"/> のロックの中で読むことを検証する。
+/// コード生成ツールが図ファイルを <see cref="DiagramFileGate"/> のロックの中で読むことを検証する
 /// </summary>
 /// <remarks>
 /// 同じ MCP サーバの ER 図操作ツールは図を一時ファイルからの差し替えで保存し、差し替えと同じファイルの読み取りが

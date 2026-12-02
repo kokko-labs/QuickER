@@ -17,7 +17,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
 /// 生成ランタイムの <c>SqlExpressionTranslator</c> の <c>collection.Contains(x.Col)</c>（IN 検索）の翻訳のうち、
-/// 生成 SQL の断片でしか言えない表明（パラメータの <c>ColumnName</c>・null の要素をパラメータにしない数）だけを固定する単体テスト。
+/// 生成 SQL の断片でしか言えない表明（パラメータの <c>ColumnName</c>・null の要素をパラメータにしない数）だけを固定する単体テスト
 /// </summary>
 /// <remarks>
 /// <para>
@@ -33,7 +33,7 @@ namespace QuickER.Tests.GeneratedFixture;
 /// </remarks>
 public sealed class SqlExpressionTranslatorInClauseTests
 {
-    /// <summary>列判定用のプローブ。プロパティ名がそのまま列名として使われる（[Column] 属性なし）。</summary>
+    /// <summary>列判定用のプローブ。プロパティ名がそのまま列名として使われる（[Column] 属性なし）</summary>
     private sealed class Probe
     {
         public string? Name1 { get; set; }

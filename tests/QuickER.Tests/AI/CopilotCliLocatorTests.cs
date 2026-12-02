@@ -8,7 +8,7 @@ namespace QuickER.Tests.AI;
 /// <summary>
 /// copilot CLI の PATH 走査（<see cref="PathExecutableResolver"/> の非 Windows の分岐）を検証するテストクラス。
 /// 実 PATH を書き換えるとプロセス全体（＝並列テスト）へ影響するため、走査対象の PATH 値と
-/// ファイル存在判定を注入する internal オーバーロードで検証する。
+/// ファイル存在判定を注入する internal オーバーロードで検証する
 /// </summary>
 /// <remarks>
 /// 残したテストは非 Windows の分岐（<c>OperatingSystem.IsWindows()</c> に差し込み点が無い）。
@@ -25,7 +25,7 @@ public class CopilotCliLocatorTests
 
     /// <summary>
     /// Windows 以外では拡張子なしの名前が唯一の候補で、引用符は名前の一部として扱うことを検証する
-    /// （Unix の PATH に引用の規則は無い）。
+    /// （Unix の PATH に引用の規則は無い）
     /// </summary>
     [Fact(DisplayName = "Windows 以外では拡張子なしの名前を候補にし引用符を外さない")]
     public void PathExecutableResolver_NonWindows_UsesBareNameAndKeepsQuotes()

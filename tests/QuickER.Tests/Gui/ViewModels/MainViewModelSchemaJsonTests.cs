@@ -11,13 +11,13 @@ namespace QuickER.Tests.Gui.ViewModels;
 /// <summary>
 /// スキーマのみ JSON（配置情報なし文書）のエクスポートと読み込み時の自動整列を検証するテストクラス。
 /// JSON 直列化そのもの（layout キーの省略・キー欠落の読込）の検証は
-/// tests/Document/DocumentFormatRows（図ファイルの形式の表）にあり、ここには MainViewModel の挙動のみ置く。
+/// tests/Document/DocumentFormatRows（図ファイルの形式の表）にあり、ここには MainViewModel の挙動のみ置く
 /// </summary>
 public class MainViewModelSchemaJsonTests
 {
     /// <summary>
     /// スキーマのみ形式でエクスポート → 開く の往復で、配置情報なしのファイルでも全エンティティが
-    /// 自動整列され（原点への積み重ねが起きず位置が分散する）ことを実挙動で検証する。
+    /// 自動整列され（原点への積み重ねが起きず位置が分散する）ことを実挙動で検証する
     /// </summary>
     [Fact(DisplayName = "Export → Open: スキーマのみ JSON を開くと全体が自動整列される")]
     public void ExportSchemaJson_ThenOpen_AutoArrangesEntities()
@@ -79,7 +79,7 @@ public class MainViewModelSchemaJsonTests
     /// <summary>
     /// 一部エンティティのみ layout を持つ文書（外部ツールがエンティティだけ追記した文書など）を開くと、
     /// layout を持つ既存エンティティは 1px も動かず、layout の無い欠落分のみが空き領域へ追記配置され
-    /// （原点への積み重ねが起きず既存と重ならない）ことを検証する。
+    /// （原点への積み重ねが起きず既存と重ならない）ことを検証する
     /// </summary>
     [Fact(
         DisplayName = "Open: 一部のみ layout を持つ文書は既存を動かさず欠落分を空き領域へ追記配置する"

@@ -5,7 +5,7 @@ using QuickER.Tests.GeneratedFixture;
 namespace QuickER.Tests.GeneratedInMemoryFixture;
 
 /// <summary>
-/// インメモリ Repository の実行時テスト用「固定フィクスチャ」を生成する単一ソース。
+/// インメモリ Repository の実行時テスト用「固定フィクスチャ」を生成する単一ソース
 /// </summary>
 /// <remarks>
 /// <para>
@@ -105,7 +105,7 @@ public static class InMemoryFixtureDefinition
     private static readonly Guid QueryCountByCustomer = new("99999999-0000-0000-0000-000000000003");
     private static readonly Guid QueryGetSummaries = new("99999999-0000-0000-0000-000000000004");
 
-    /// <summary>インメモリ実行時テスト用の ER 図を決定的に構築する（要素 ID は固定 GUID・日本語識別子なし）。</summary>
+    /// <summary>インメモリ実行時テスト用の ER 図を決定的に構築する（要素 ID は固定 GUID・日本語識別子なし）</summary>
     public static ErDiagram Build()
     {
         var customer = new Entity

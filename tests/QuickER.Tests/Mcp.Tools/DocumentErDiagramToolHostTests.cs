@@ -10,7 +10,7 @@ namespace QuickER.Tests.Mcp.Tools;
 
 /// <summary>
 /// <see cref="DocumentErDiagramToolHost"/> だけが持つ振る舞い（<c>create_diagram</c>・図ファイルの状態の扱い・保存・レイアウトとクエリの温存）を、
-/// 一時ファイルベースで検証する。
+/// 一時ファイルベースで検証する
 /// </summary>
 /// <remarks>
 /// 両ホストで同じ表明をするツールの振る舞い（エンティティ・列・リレーション・要約）は <see cref="ToolScenarioRows"/> の行へ移した
@@ -348,7 +348,7 @@ public sealed class DocumentErDiagramToolHostTests : IDisposable
     }
 
     /// <summary>
-    /// 保存が原子的（一時ファイル経由の差し替え）でも、作成・変更の結果と後始末が正しく行われることを検証する。
+    /// 保存が原子的（一時ファイル経由の差し替え）でも、作成・変更の結果と後始末が正しく行われることを検証する
     /// </summary>
     /// <remarks>
     /// ユーザーの実ファイルへ書き戻すため、書き込み途中の中断で既存の図が壊れないよう

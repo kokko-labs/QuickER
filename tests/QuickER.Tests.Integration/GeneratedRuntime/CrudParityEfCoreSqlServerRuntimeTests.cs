@@ -11,7 +11,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <see cref="EfCoreSqlExecutor"/>）で実行する派生。リポジトリ・エグゼキュータは実運用と同じ経路
 /// （<see cref="GeneratedEfCoreRepositoryServiceCollectionExtensions.AddGeneratedEfCoreRepositories"/> →
 /// <see cref="ServiceProvider"/> から解決）で取得する。接続は同一コンテナの接続文字列で
-/// <c>options.UseSqlServer(connectionString).IgnoreServiceProviderCacheLimit()</c> により構成する。
+/// <c>options.UseSqlServer(connectionString).IgnoreServiceProviderCacheLimit()</c> により構成する
 /// </summary>
 /// <remarks>
 /// これにより「AddGeneratedSqlServerRepositories と AddGeneratedEfCoreRepositories を差し替えるだけで交換可能」

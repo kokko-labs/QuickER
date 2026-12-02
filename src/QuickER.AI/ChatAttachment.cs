@@ -21,7 +21,7 @@ public enum ChatAttachmentKind
 /// <summary>
 /// チャット／モック会話へ同梱する添付ファイル 1 件（WPF 非依存の中立表現）。
 /// 種別・ファイル名・MIME タイプ・バイト列を保持し、各バックエンドドライバがこれを SDK 固有の
-/// コンテンツブロックへ変換する。生成・検証は <see cref="ChatAttachmentFactory"/> の責務。
+/// コンテンツブロックへ変換する。生成・検証は <see cref="ChatAttachmentFactory"/> の責務
 /// </summary>
 /// <param name="FileName">元ファイル名（表示・作業フォルダ書き出し用。パスは含めない）</param>
 /// <param name="Kind">種別（画像 / PDF）</param>
@@ -40,7 +40,7 @@ public sealed record ChatAttachment(
 
 /// <summary>
 /// チャットエンジンが受け付けられる添付の種別集合（UI の可否判定に使う）。
-/// 各接続がサポートする種別のビット和で表す（例 Anthropic=Images|Pdf|Text）。
+/// 各接続がサポートする種別のビット和で表す（例 Anthropic=Images|Pdf|Text）
 /// </summary>
 [Flags]
 public enum AttachmentSupport
@@ -96,7 +96,7 @@ public static class AttachmentSupportResolver
     public const AttachmentSupport Copilot = AttachmentSupport.Images;
 
     /// <summary>
-    /// 接続方式（API キーならプロバイダーも）から添付範囲を返す。エンジンを作る前でも判定できる。
+    /// 接続方式（API キーならプロバイダーも）から添付範囲を返す。エンジンを作る前でも判定できる
     /// </summary>
     /// <remarks>
     /// CLI 3 方式の値は各エンジンの <see cref="IErChatEngine.AttachmentSupport"/> と同じ定数を返す
@@ -119,7 +119,7 @@ public static class AttachmentSupportResolver
     /// テキストはコンテンツ型に依らず本文へインライン展開できるため、画像対応のプロバイダーで許可する。
     /// ローカル LLM は OpenAI 互換 API（同じ image コンテンツパート形式）を使うため OpenAI と同等に扱う
     /// （実際に画像を解釈できるかはモデル次第で、非対応モデルではモデル側のエラーになる）。
-    /// バイナリは API キー接続では扱えない（Claude Code の Read 経路のみ）。
+    /// バイナリは API キー接続では扱えない（Claude Code の Read 経路のみ）
     /// </summary>
     public static AttachmentSupport ForApiKeyProvider(AiProvider provider) =>
         provider switch
@@ -154,7 +154,7 @@ public static class ChatAttachmentLimits
     /// <summary>
     /// ファイルから読み込む大きさの上限（32MB）。種別は内容を読むまで分からないため、読む前に
     /// 種別をまたいで掛ける。画像以外の上限の最大値（PDF・バイナリ）と同じ値なので画像以外の結論は変わらず、
-    /// 縮小すれば <see cref="MaxImageBytes"/> に収まる画像でも、縮小前にこれを超えると拒否される。
+    /// 縮小すれば <see cref="MaxImageBytes"/> に収まる画像でも、縮小前にこれを超えると拒否される
     /// </summary>
     public const long MaxFileReadBytes = 32L * 1024 * 1024;
 }

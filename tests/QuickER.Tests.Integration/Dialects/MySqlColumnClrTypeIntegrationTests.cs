@@ -14,7 +14,7 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.Integration.Dialects;
 
 /// <summary>
-/// MySQL の列型を、マッパーが解決した C# 型のまま生成コードと EF Core（<c>UseMySQL</c>）で使えることを実 DB で固定する統合テスト。
+/// MySQL の列型を、マッパーが解決した C# 型のまま生成コードと EF Core（<c>UseMySQL</c>）で使えることを実 DB で固定する統合テスト
 /// </summary>
 /// <remarks>
 /// マッパーの型とドライバの実測の CLR 型の一致は、方言の型の表の実 DB の段（<see cref="MySqlDialectTypeRealDbTests"/>）が確かめる。
@@ -28,7 +28,7 @@ public sealed class MySqlColumnClrTypeIntegrationTests(MySqlContainerFixture fix
 
     /// <summary>
     /// 取り込んだ図から生成した Entity で、NULL 許容の <c>year</c> / <c>bit(8)</c> が
-    /// <c>int?</c> / <c>ulong?</c>（NULL 許容の値型）になる。
+    /// <c>int?</c> / <c>ulong?</c>（NULL 許容の値型）になる
     /// </summary>
     [Fact(
         DisplayName = "[Integration] NULL 許容の bit(8) / year は生成 Entity で ulong? / int? になる"
@@ -77,7 +77,7 @@ public sealed class MySqlColumnClrTypeIntegrationTests(MySqlContainerFixture fix
     }
 
     /// <summary>
-    /// 符号なし整数の上限値が、EF Core（<c>UseMySQL</c>）経由で符号なしの CLR 型として往復する（TM1）。
+    /// 符号なし整数の上限値が、EF Core（<c>UseMySQL</c>）経由で符号なしの CLR 型として往復する（TM1）
     /// </summary>
     /// <remarks>
     /// MySQL 方言の生成コードは QuickER 版 Repository を持たない（EF Core 経路のみ）ため、
@@ -132,7 +132,7 @@ public sealed class MySqlColumnClrTypeIntegrationTests(MySqlContainerFixture fix
 
     /// <summary>
     /// EF Core の往復検証で使う行。プロパティの型は <see cref="MySqlCSharpTypeMapper"/> の解決結果に合わせる
-    /// （生成 Entity と同じ型でなければ検証にならない）。
+    /// （生成 Entity と同じ型でなければ検証にならない）
     /// </summary>
     private sealed class UnsignedRow
     {

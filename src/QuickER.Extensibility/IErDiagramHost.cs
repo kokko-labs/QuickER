@@ -4,7 +4,7 @@ using QuickER.Provider;
 namespace QuickER.Extensibility;
 
 /// <summary>
-/// ホストアプリ（QuickER.Gui）が着脱可能な機能モジュールへ提供する、ER 図に対する操作能力の契約。
+/// ホストアプリ（QuickER.Gui）が着脱可能な機能モジュールへ提供する、ER 図に対する操作能力の契約
 /// </summary>
 /// <remarks>
 /// <para>
@@ -44,7 +44,7 @@ public interface IErDiagramHost
     void AutoArrangeNewDiagram();
 
     /// <summary>
-    /// ER 図操作ツールを名前と引数 JSON で実行し、結果テキストと成否を返す。
+    /// ER 図操作ツールを名前と引数 JSON で実行し、結果テキストと成否を返す
     /// </summary>
     /// <remarks>ER 図の可変状態を変更するため、必ず UI スレッドで呼び出すこと。</remarks>
     /// <param name="toolName">実行するツールの名前</param>
@@ -59,7 +59,7 @@ public interface IErDiagramHost
     /// <param name="queries">差し替える名前付きクエリ定義の一覧</param>
     void ReplaceQueries(IReadOnlyList<QueryDefinition> queries);
 
-    /// <summary>図を丸ごと差し替える（DB 取込などの用途）。</summary>
+    /// <summary>図を丸ごと差し替える（DB 取込などの用途）</summary>
     /// <remarks>
     /// <see cref="ErDiagram.TargetDbms"/> の方言採用・Undo 履歴のクリア・自動整列・画面フィット要求まで含めてホスト実装の責務。
     /// </remarks>

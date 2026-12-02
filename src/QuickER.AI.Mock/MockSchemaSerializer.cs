@@ -5,7 +5,7 @@ namespace QuickER.AI.Mock;
 
 /// <summary>
 /// <see cref="ErDiagram"/> を AI プロンプト用のスキーマ記述テキスト（Markdown 風）へ直列化する。
-/// モック生成の初回プロンプトで、テーブル・列・リレーションを人間にも読める形で渡すために使う。
+/// モック生成の初回プロンプトで、テーブル・列・リレーションを人間にも読める形で渡すために使う
 /// </summary>
 public static class MockSchemaSerializer
 {
@@ -183,7 +183,7 @@ public static class MockSchemaSerializer
 
     /// <summary>
     /// <see cref="Serialize"/> の出力を、見出し（対象 DBMS）・テーブルごとの節・リレーションの節に分ける
-    /// （書き出しと同じ型に置く＝書式を変えたら読み方も一緒に変わる）。
+    /// （書き出しと同じ型に置く＝書式を変えたら読み方も一緒に変わる）
     /// </summary>
     /// <param name="serialized"><see cref="Serialize"/> の出力（モックの <c>mock.json</c> に保存したものを含む）</param>
     /// <remarks>

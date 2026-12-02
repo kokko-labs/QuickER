@@ -13,7 +13,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 値オブジェクトの文字列一致のシナリオを、クエリフィクスチャ（VO 有効・SQLite 方言＋EF Core＋インメモリ）で流す派生の共通基底。
+/// 値オブジェクトの文字列一致のシナリオを、クエリフィクスチャ（VO 有効・SQLite 方言＋EF Core＋インメモリ）で流す派生の共通基底
 /// </summary>
 public abstract class StringMatchMethodQueryFixtureRuntimeTestsBase
     : StringMatchMethodRuntimeTestsBase<CustomerEntity>

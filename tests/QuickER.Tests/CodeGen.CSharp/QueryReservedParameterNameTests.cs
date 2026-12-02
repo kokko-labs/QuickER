@@ -9,7 +9,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
 /// 名前付きクエリのパラメータ名に使えない名前（<see cref="QueryDefinitionRules.IsReservedParameterName"/>）が、
-/// 予約から外すと生成物が実際にコンパイルできない名前であること（表に要らない名前を載せない）と、保存前の規則がそれを断ることを検証するテストクラス。
+/// 予約から外すと生成物が実際にコンパイルできない名前であること（表に要らない名前を載せない）と、保存前の規則がそれを断ることを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>

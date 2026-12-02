@@ -2,7 +2,7 @@ namespace QuickER.Tests.TestSupport;
 
 /// <summary>
 /// 生成ランタイムのプロセス全体の設定（静的なプロパティ。例：<c>EditModelUniquenessValidator.ValueComparer</c>）を
-/// 変えて戻すテストを、ほかのテストと並列に走らせないためのコレクション。
+/// 変えて戻すテストを、ほかのテストと並列に走らせないためのコレクション
 /// </summary>
 /// <remarks>
 /// <para>

@@ -7,7 +7,7 @@ namespace QuickER.Tests.GeneratedInMemoryFixture;
 
 /// <summary>
 /// 削除行（Removed）の保存・受理まわりの意味論を、コミット済みフィクスチャ
-/// （<c>InMemoryFixture.g.cs</c> の customers / orders / customer_profiles）の実型で検証する（DB 不要・CI 常時実行）。
+/// （<c>InMemoryFixture.g.cs</c> の customers / orders / customer_profiles）の実型で検証する（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
 /// 固定する規則は 3 つ。
@@ -25,7 +25,7 @@ namespace QuickER.Tests.GeneratedInMemoryFixture;
 /// </remarks>
 public sealed class EditModelRemovedRowTests
 {
-    /// <summary>注文 1 件と 1:1 プロファイルを持つ Unchanged な CustomerEntity を作る。</summary>
+    /// <summary>注文 1 件と 1:1 プロファイルを持つ Unchanged な CustomerEntity を作る</summary>
     private static CustomerEntity BuildCustomerEntity()
     {
         var entity = new CustomerEntity
@@ -63,7 +63,7 @@ public sealed class EditModelRemovedRowTests
         return entity;
     }
 
-    /// <summary>ロード済み（Unchanged）の CustomerEditModel を作る。</summary>
+    /// <summary>ロード済み（Unchanged）の CustomerEditModel を作る</summary>
     internal static CustomerEditModel BuildLoadedModel() =>
         new CustomerMapper().CreateEditModel(BuildCustomerEntity());
 

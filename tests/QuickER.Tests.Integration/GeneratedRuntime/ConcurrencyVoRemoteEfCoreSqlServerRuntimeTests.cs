@@ -9,7 +9,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 楽観排他のランタイムスイートを <b>rowversion 列 × 値オブジェクト</b>の図で、実 HTTP のリモート 3 階層へ流す派生のうち、
-/// サーバー実体が <b>EF Core 版 Repository × 実 SQL Server</b>（Testcontainers・Docker 依存）のもの。
+/// サーバー実体が <b>EF Core 版 Repository × 実 SQL Server</b>（Testcontainers・Docker 依存）のもの
 /// </summary>
 /// <remarks>
 /// <para>

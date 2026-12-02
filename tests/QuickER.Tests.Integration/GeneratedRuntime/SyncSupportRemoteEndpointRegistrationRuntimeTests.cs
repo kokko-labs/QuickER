@@ -11,7 +11,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// 同期エンドポイントの「差分ソース登録漏れ」が<b>マップ時</b>に失敗することを固定するテストクラス。
+/// 同期エンドポイントの「差分ソース登録漏れ」が<b>マップ時</b>に失敗することを固定するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -40,7 +40,7 @@ public sealed class SyncSupportRemoteEndpointRegistrationRuntimeTests
     }
 
     /// <summary>
-    /// 差分ソースを 1 つも登録していないサーバーは、エンドポイントのマップ時点で失敗する。
+    /// 差分ソースを 1 つも登録していないサーバーは、エンドポイントのマップ時点で失敗する
     /// </summary>
     /// <remarks>
     /// 例外は「欠けている閉じた型を全部並べる」形にする（1 つずつ直させると、テーブルの数だけ起動をやり直す）。
@@ -74,7 +74,7 @@ public sealed class SyncSupportRemoteEndpointRegistrationRuntimeTests
     }
 
     /// <summary>
-    /// 一部だけ登録した構成では、欠けているテーブルだけが名指しされる。
+    /// 一部だけ登録した構成では、欠けているテーブルだけが名指しされる
     /// </summary>
     /// <remarks>
     /// 「1 つでも欠けたら全部並べる」では、既に直した分を再び直させることになる。実際に足りない型だけが
@@ -96,7 +96,7 @@ public sealed class SyncSupportRemoteEndpointRegistrationRuntimeTests
     }
 
     /// <summary>
-    /// 生成された登録メソッドを呼んだサーバーでは、マップが通常どおり成立する。
+    /// 生成された登録メソッドを呼んだサーバーでは、マップが通常どおり成立する
     /// </summary>
     /// <remarks>
     /// <para>

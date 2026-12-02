@@ -6,7 +6,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>
 /// 降ろす行の上限（<c>SyncOptions.DownloadRowLimit</c>）のシナリオ。サーバーの他者がフォルダー 2 つと品目 2 つ（4 行）を作り、
 /// 端末はサーバーが知らないフォルダー 50 を未送信のまま持つ（受信だけと Force の洗い替え）。転送はすべて
-/// （<see cref="Moved"/>）。
+/// （<see cref="Moved"/>）
 /// </summary>
 internal static partial class SyncModelScenarios
 {
@@ -130,7 +130,7 @@ internal static partial class SyncModelScenarios
     /// （<see cref="SyncModelEngineDevice.OnSmallChunks"/>＝閾値 2・塊 2）では形の両端が別の塊に入るよう、取得の順（サーバーの版の順＝
     /// 書いた順）の前に詰め物の行を置く。同期のバッチは 500 なので、表の行は 1 ページで届き、取得の合計が 2 を超えたページで塊の
     /// 経路へ入る（表の行は 2 行ずつの塊に切られる）。<see cref="SyncModelScenario.CarriesAcrossChunks"/> の行は、小さい塊の端末で
-    /// 持ち越しが起きたことを控えとの照合の Fact が照らす。
+    /// 持ち越しが起きたことを控えとの照合の Fact が照らす
     /// </summary>
     private static IEnumerable<SyncModelScenario> ChunkBoundaryScenarios() =>
         [

@@ -4,7 +4,7 @@ namespace QuickER.Tests.TestDoubles;
 
 /// <summary>
 /// ファイル選択ダイアログを表示せず設定済みの結果を返し、呼び出し回数・引数を記録する
-/// <see cref="IFileDialogService"/> のテスト用スタブ。
+/// <see cref="IFileDialogService"/> のテスト用スタブ
 /// </summary>
 /// <remarks>
 /// 「上書き保存はダイアログを開かない」といった呼び出しの有無に関心があるテストで、

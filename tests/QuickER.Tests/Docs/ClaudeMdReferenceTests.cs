@@ -12,7 +12,7 @@ namespace QuickER.Tests.Docs;
 
 /// <summary>
 /// リポジトリの全 CLAUDE.md（ルートと領域のフォルダ）が名指すテストの名前・期待の行の Id と、
-/// ほかの CLAUDE.md への参照が実在することを固定する。
+/// ほかの CLAUDE.md への参照が実在することを固定する
 /// </summary>
 /// <remarks>
 /// <para>

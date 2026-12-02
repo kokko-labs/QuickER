@@ -7,7 +7,7 @@ namespace QuickER.AI.UI;
 /// <summary>
 /// <see cref="AiProvider"/> の表示名コンバーター。enum 名をそのまま出すと
 /// <c>LocalLlm</c> のような内部表記が UI に出てしまうため、表示用の文字列へ変換する。
-/// プロバイダー名は製品名（固有名詞）なので resx では持たず、言語に依らず同じ表記を使う。
+/// プロバイダー名は製品名（固有名詞）なので resx では持たず、言語に依らず同じ表記を使う
 /// </summary>
 public class AiProviderDisplayNameConverter : IValueConverter
 {
