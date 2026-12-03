@@ -258,6 +258,10 @@ public static class QueryToolLocalizedFormatter
                 Strings.QueryTool_Diag_IncludeUnsupportedShape,
                 d.Detail
             ),
+            QueryToolDiagnosticCode.IncludeRelatedKeyNotSingle => string.Format(
+                Strings.QueryTool_Diag_IncludeRelatedKeyNotSingle,
+                d.Table
+            ),
             QueryToolDiagnosticCode.IncludeDuplicate => string.Format(
                 Strings.QueryTool_Diag_IncludeDuplicate,
                 d.Table

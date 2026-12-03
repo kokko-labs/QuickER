@@ -70,5 +70,6 @@ internal static class EngineRegistry
         AI.Mock.Dialog.MockDialogDimensions.Descriptor,
         Db.UI.ConnectionDialog.ConnectionDialogDimensions.Descriptor,
         Db.UI.ImportSync.ImportSyncDimensions.Descriptor,
+        GeneratedFixture.EditModelOpDimensions.Descriptor,
     ];
 }

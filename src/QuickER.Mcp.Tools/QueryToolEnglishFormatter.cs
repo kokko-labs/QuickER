@@ -175,6 +175,8 @@ public static class QueryToolEnglishFormatter
                 $"includes table '{d.Table}' is related to this table by more than one relationship ({d.Detail}); give 'constraint_name' to choose one.",
             QueryToolDiagnosticCode.IncludeUnsupportedShape =>
                 $"'includes' is allowed only when returns is 'list' or 'single' and implementation is 'dsl' (got {d.Detail}).",
+            QueryToolDiagnosticCode.IncludeRelatedKeyNotSingle =>
+                $"includes table '{d.Table}' does not have a single-column primary key; the generated repositories and the in-memory store read the rows an Include reaches by a single key, so it cannot be included.",
             QueryToolDiagnosticCode.IncludeDuplicate =>
                 $"includes names the navigation to table '{d.Table}' more than once.",
             _ => $"Unexpected diagnostic: {d.Code}",

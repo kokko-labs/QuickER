@@ -6,6 +6,22 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 ## [Unreleased]
 
+### Breaking changes
+
+#### 生成コード
+
+- **Mapper の `LoadParentEditModel` と `RememberApplied` の引数が増え、`AcceptSaved` は最後の組み立てでない Entity を断ります** — `LoadParentEditModel` へ鍵の列の名前（`keyName`）を、`RememberApplied` へ `includeRemoved` を渡してください。`AcceptSaved` は最後に保存用に組み立てた Entity でなければ、何も受け入れずに `InvalidOperationException` を投げます
+
+### Fixed
+
+#### 生成コード
+
+- **名前付きクエリは、辿った先の表の主キーが 1 列でないナビゲーションを断る** — 生成器・クエリ定義ダイアログ・`set_query` が名指しします。QuickER 版とインメモリの Repository はこの読み込みに必ず失敗していました
+- **OpenAPI の説明書は、名前が数字で始まる表の操作も直す** — 変換は生成の操作を operationId の解析でなく、操作の印で見つけます
+- **EditModel をコレクションから取り外すと行の編集が終わり、足して削除の印を付けた行は捨てたままになる** — `Remove`・置き換え・`Clear` の後に `DataGrid` が呼ぶ `CancelEdit` が取り外しを戻し、印を付けた新しい行を `AcceptSaved` の後に戻すと挿入していました
+- **`AcceptSaved` は最後に保存用に組み立てたグラフを見て、親の EditModel は主キーで共有する** — `includeRemoved: false` の組み立てが保存した変更を受け入れずに残し、違う鍵の列の値が等しい 2 つの親が 1 つの EditModel になっていました
+- **`AcceptSaved` は組み立ての後の編集・削除の印・`Remove()` を残し、削除を保存した子を戻しても印の付いた子孫を挿入しない** — 保存の間の編集が読み戻しで消え、次の保存が同じ主キーの挿入か偽の競合になっていました。組み立ての後に外した新しい行は受け入れまで `RemovedItems` と `HasChanges` に残り、保存が投げた後の組み立て直しには入りません
+
 ## [0.6.0] - 2026-12-02
 
 このリリースの要点:

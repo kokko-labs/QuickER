@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using QuickER.CodeGen.CSharp.Queries;
 using QuickER.CodeGen.UI;
 using QuickER.Model;
+using Ui = QuickER.CodeGen.UI.Resources.Strings;
 
 namespace QuickER.Tests.CodeGen.UI;
 
@@ -657,16 +658,18 @@ public class QueryDefinitionDialogViewModelTests
         public Entity Tag { get; } = new() { TableName = "Tag" };
         public Entity Left { get; } = new() { TableName = "Left" };
         public Entity Right { get; } = new() { TableName = "Right" };
+        public Entity Line { get; } = new() { TableName = "Line" };
         public Relationship CustomerOrder { get; }
         public Relationship EmployeeManager { get; }
         public Relationship OrderTag { get; }
         public Relationship Composite { get; }
+        public Relationship OrderLine { get; }
         public ErDiagram Diagram { get; }
 
         public IncludeFixture()
         {
             var customerId = Pk(Customer, "Id");
-            Pk(Order, "Id");
+            var orderId = Pk(Order, "Id");
             var orderCustomerId = Fk(Order, "CustomerId");
             var orderTagFk = Fk(Order, "TagId");
             var employeeId = Pk(Employee, "Id");
@@ -676,6 +679,8 @@ public class QueryDefinitionDialogViewModelTests
             var l2 = Pk(Left, "B");
             var r1 = Fk(Right, "A");
             var r2 = Fk(Right, "B");
+            var lineOrderId = Pk(Line, "OrderId");
+            Pk(Line, "No");
 
             CustomerOrder = Rel(
                 Customer,
@@ -692,12 +697,13 @@ public class QueryDefinitionDialogViewModelTests
             );
             OrderTag = Rel(Tag, Order, RelationshipType.ManyToMany, (tagId, orderTagFk));
             Composite = Rel(Left, Right, RelationshipType.OneToMany, (l1, r1), (l2, r2));
+            OrderLine = Rel(Order, Line, RelationshipType.OneToMany, (orderId, lineOrderId));
 
             Diagram = new ErDiagram
             {
                 TargetDbms = "sqlserver",
-                Entities = { Customer, Order, Employee, Tag, Left, Right },
-                Relationships = { CustomerOrder, EmployeeManager, OrderTag, Composite },
+                Entities = { Customer, Order, Employee, Tag, Left, Right, Line },
+                Relationships = { CustomerOrder, EmployeeManager, OrderTag, Composite, OrderLine },
             };
         }
 
@@ -749,7 +755,7 @@ public class QueryDefinitionDialogViewModelTests
         }
     }
 
-    /// <summary>子の表は親参照、親の表は子の一覧を候補に出し、自己参照は子の一覧だけ、多対多・複合は出さないことを検証する</summary>
+    /// <summary>子の表は親参照、親の表は子の一覧を候補に出し、自己参照は子の一覧だけ、多対多・複合・辿った先の主キーが 1 列でないものは出さないことを検証する</summary>
     [Fact(DisplayName = "Include の候補は表から直接たどれるナビゲーションだけ")]
     public void IncludeOptions_ListNavigableCandidatesOnly()
     {
@@ -759,8 +765,10 @@ public class QueryDefinitionDialogViewModelTests
         fixture.AddQuery(fixture.Employee, "EmployeeQ");
         fixture.AddQuery(fixture.Right, "RightQ");
         fixture.AddQuery(fixture.Tag, "TagQ");
+        fixture.AddQuery(fixture.Line, "LineQ");
         var vm = new QueryDefinitionDialogViewModel(fixture.Diagram);
 
+        // Order の子の一覧のうち Line（複合主キー）は、辿った先の主キーが 1 列でないので候補に出さない
         var order = vm.Queries.Single(q => q.Name == "OrderQ");
         order.IncludeOptions.Should().ContainSingle();
         order.IncludeOptions[0].RelationshipId.Should().Be(fixture.CustomerOrder.Id);
@@ -781,6 +789,12 @@ public class QueryDefinitionDialogViewModelTests
         var employee = vm.Queries.Single(q => q.Name == "EmployeeQ");
         employee.IncludeOptions.Should().ContainSingle();
         employee.IncludeOptions[0].End.Should().Be(QueryIncludeEnd.Child);
+
+        // 複合主キーの表のクエリでも、辿った先（Order）の主キーが 1 列なら親参照は候補に出る
+        var line = vm.Queries.Single(q => q.Name == "LineQ");
+        line.IncludeOptions.Should().ContainSingle();
+        line.IncludeOptions[0].RelationshipId.Should().Be(fixture.OrderLine.Id);
+        line.IncludeOptions[0].End.Should().Be(QueryIncludeEnd.Parent);
 
         // 複合外部キーと多対多は候補に出さない（選択肢が無い欄は空にせず理由を出す）
         vm.Queries.Single(q => q.Name == "RightQ").IncludeOptions.Should().BeEmpty();
@@ -907,32 +921,66 @@ public class QueryDefinitionDialogViewModelTests
         item.ToModel().Includes.Should().BeEmpty();
     }
 
-    /// <summary>図に無いリレーションを指す Include は欠けた選択肢として残り、クエリ名つきで OK を止め、外すと通ることを検証する</summary>
-    [Fact(DisplayName = "図に無いリレーションの Include は欠けた選択肢になり OK を止める")]
+    /// <summary>
+    /// 候補に当たらない保存済みの Include（図に無い・ナビゲーションを作らない・端が合わない・辿った先の主キーが 1 列でない・重複）は
+    /// 理由を書き分けた欠けた選択肢として残り、クエリ名つきで OK を止め、外すと通ることを検証する
+    /// </summary>
+    [Fact(DisplayName = "候補に当たらない Include は理由つきの欠けた選択肢になり OK を止める")]
     public void MissingInclude_BlocksOk_UntilUnchecked()
     {
         var fixture = new IncludeFixture();
         var query = fixture.AddQuery(fixture.Order, "OrderQ");
-        query.Includes.Add(
-            new QueryInclude { RelationshipId = Guid.NewGuid(), End = QueryIncludeEnd.Parent }
-        );
+        query.Includes.AddRange([
+            new QueryInclude { RelationshipId = Guid.NewGuid(), End = QueryIncludeEnd.Parent },
+            new QueryInclude { RelationshipId = fixture.OrderTag.Id, End = QueryIncludeEnd.Child },
+            new QueryInclude
+            {
+                RelationshipId = fixture.CustomerOrder.Id,
+                End = QueryIncludeEnd.Child,
+            },
+            new QueryInclude { RelationshipId = fixture.OrderLine.Id, End = QueryIncludeEnd.Child },
+            new QueryInclude
+            {
+                RelationshipId = fixture.CustomerOrder.Id,
+                End = QueryIncludeEnd.Parent,
+            },
+            new QueryInclude
+            {
+                RelationshipId = fixture.CustomerOrder.Id,
+                End = QueryIncludeEnd.Parent,
+            },
+        ]);
         var vm = new QueryDefinitionDialogViewModel(fixture.Diagram);
         var item = vm.SelectedQuery!;
 
-        item.IncludeOptions.Should().HaveCount(2);
-        var missing = item.IncludeOptions.Single(o => o.IsMissing);
-        missing.IsSelected.Should().BeTrue();
-        missing.DisplayName.Should().NotBeNullOrWhiteSpace();
+        // 候補は Customer の親参照の 1 件（保存済みの 5 件目で選択済み）で、ほかの 5 件は欠けた選択肢
+        item.IncludeOptions.Should().HaveCount(6);
+        item.IncludeOptions.Single(o => !o.IsMissing).StoredIndex.Should().Be(4);
+        var missing = item.IncludeOptions.Where(o => o.IsMissing).ToList();
+        missing.Should().OnlyContain(o => o.IsSelected);
+        missing
+            .Select(o => (o.StoredIndex, o.DisplayName))
+            .Should()
+            .Equal(
+                (0, Ui.QueryDialog_IncludeMissingUnknown),
+                (1, string.Format(Ui.QueryDialog_IncludeNotNavigable, "Tag → Order")),
+                (2, string.Format(Ui.QueryDialog_IncludeEndMismatch, "Customer → Order")),
+                (3, string.Format(Ui.QueryDialog_IncludeRelatedKeyNotSingle, "Order → Line")),
+                (5, string.Format(Ui.QueryDialog_IncludeDuplicate, "Customer → Order"))
+            );
         vm.OkCommand.CanExecute(null).Should().BeFalse();
         vm.StatusMessage.Should().Contain("OrderQ");
 
         // 選択を残したままの ToModel は欠けた Include も書く（OK は止まっている）
-        item.ToModel().Includes.Should().ContainSingle();
+        item.ToModel().Includes.Should().HaveCount(6);
 
-        missing.IsSelected = false;
+        foreach (var option in missing)
+        {
+            option.IsSelected = false;
+        }
 
         vm.OkCommand.CanExecute(null).Should().BeTrue();
         vm.StatusMessage.Should().BeEmpty();
-        item.ToModel().Includes.Should().BeEmpty();
+        item.ToModel().Includes.Should().ContainSingle();
     }
 }

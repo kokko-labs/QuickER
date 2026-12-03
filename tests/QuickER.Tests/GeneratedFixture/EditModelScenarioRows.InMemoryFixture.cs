@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using QuickER.Tests.TestSupport;
 using QuickER.Tests.TestSupport.Engines;
 using EditModelInputSlotArmCase = QuickER.Tests.GeneratedFixture.EditModelInputSlotArmCase;
 using InputSlotArmProbe = QuickER.Tests.GeneratedFixture.InputSlotArmProbe;
@@ -40,7 +41,7 @@ internal static class EditModelScenarioRows
     internal static ScenarioTable<EditModelInputSlotArmCase> InputSlotArms =>
         new(EngineIds.GeneratedRuntime, InputSlotArmRows());
 
-    /// <summary>em-row-edit：行の編集中の印 IsEditing と、行の編集を打ち切る入口（読み込み・書いた行の AcceptSaved・AcceptChanges）</summary>
+    /// <summary>em-row-edit：行の編集中の印 IsEditing と、行の編集を打ち切る入口（読み込み・書いた行の AcceptSaved・AcceptChanges・コレクションからの取り外し）</summary>
     internal static ScenarioTable<EditModelRowEditCase> RowEdits =>
         new(EngineIds.GeneratedRuntime, RowEditRows());
 
@@ -500,6 +501,49 @@ internal static class EditModelScenarioRows
             expects
         );
 
+    /// <summary>手の対象の要素を Orders から外す手（Remove）</summary>
+    private static RowEditStep RemoveOrder(params RowEditExpect[] expects) =>
+        new("Orders.Remove(order)", world => world.Root.Orders.Remove(world.Order), false, expects);
+
+    /// <summary>手の対象の要素をインデクサで新しい行（注文 102）へ置き換える手</summary>
+    private static RowEditStep ReplaceOrder(params RowEditExpect[] expects) =>
+        new(
+            "Orders[i] = new",
+            world =>
+                world.Root.Orders[world.Root.Orders.IndexOf(world.Order)] = RowEditWorld.NewOrder(
+                    102
+                ),
+            false,
+            expects
+        );
+
+    /// <summary>Orders を空にする手（Clear）</summary>
+    private static RowEditStep ClearOrders(params RowEditExpect[] expects) =>
+        new("Orders.Clear()", world => world.Root.Orders.Clear(), false, expects);
+
+    /// <summary>
+    /// 実 WPF の ListCollectionView で手の対象の要素の行の編集を始め（EditItem）、Memo を入力してから、元のコレクションから外す手
+    /// （ビューは編集中の要素が外れたとき自分で CancelEdit を呼ぶ）
+    /// </summary>
+    private static RowEditStep ViewEditItemThenRemove(params RowEditExpect[] expects) =>
+        new(
+            "ListCollectionView.EditItem → Orders.Remove",
+            world =>
+                WpfApplicationTestSupport.RunSta(() =>
+                {
+                    var view = new System.Windows.Data.ListCollectionView(world.Root.Orders);
+                    view.EditItem(world.Order);
+                    world.Edit(RowEditTarget.Order, "memo-2");
+                    world.Root.Orders.Remove(world.Order);
+                    world.Observed.Add($"view-editing={view.IsEditingItem}");
+                }),
+            false,
+            expects
+        )
+        {
+            ValueAfter = new(O, "memo-2"),
+        };
+
     /// <summary>手の後の値と RowState の期待</summary>
     private static RowEditFinal Final(RowEditTarget target, string value, RowState rowState) =>
         new(target, value, rowState);
@@ -795,6 +839,88 @@ internal static class EditModelScenarioRows
                         }
                     },
                     ["100"]
+                )
+            ),
+            new(
+                "remove-abandons-saved-row",
+                null,
+                "保存済みの要素を行の編集中に外すと編集を打ち切り、後の CancelEdit は削除の印も入力も戻さない",
+                new(
+                    [
+                        Begin(O, Expect(O, true, 1)),
+                        Edit(O, "memo-2"),
+                        RemoveOrder(Expect(O, false, 1)),
+                        Cancel(O, Expect(O, false, 0)),
+                    ],
+                    [Final(O, "memo-2", RowState.Removed)],
+                    ExpectedRemovedCount: 1
+                )
+            ),
+            new(
+                "remove-abandons-new-row",
+                null,
+                "新しい行を行の編集中に外すと編集を打ち切り、後の CancelEdit は入力を戻さない（追跡しない）",
+                new(
+                    [
+                        Begin(O, Expect(O, true, 1)),
+                        Edit(O, "memo-2"),
+                        RemoveOrder(Expect(O, false, 1)),
+                        Cancel(O, Expect(O, false, 0)),
+                    ],
+                    [Final(O, "memo-2", RowState.Added)],
+                    NewOrder: true,
+                    ExpectedRemovedCount: 0
+                )
+            ),
+            new(
+                "remove-without-edit",
+                null,
+                "編集中でない要素を外しても IsEditing の通知は出ない",
+                new(
+                    [RemoveOrder(Expect(O, false, 0))],
+                    [Final(O, "memo", RowState.Removed)],
+                    ExpectedRemovedCount: 1
+                )
+            ),
+            new(
+                "replace-abandons-replaced-row",
+                null,
+                "インデクサで置き換えた要素の行の編集を打ち切り、後の CancelEdit は削除の印も入力も戻さない",
+                new(
+                    [
+                        Begin(O, Expect(O, true, 1)),
+                        Edit(O, "memo-2"),
+                        ReplaceOrder(Expect(O, false, 1)),
+                        Cancel(O, Expect(O, false, 0)),
+                    ],
+                    [Final(O, "memo-2", RowState.Removed)],
+                    ExpectedRemovedCount: 1
+                )
+            ),
+            new(
+                "clear-abandons",
+                null,
+                "Clear は外した要素の行の編集を打ち切り、後の CancelEdit は入力も RowState も戻さない（Clear は追跡しない）",
+                new(
+                    [
+                        Begin(O, Expect(O, true, 1)),
+                        Edit(O, "memo-2"),
+                        ClearOrders(Expect(O, false, 1)),
+                        Cancel(O, Expect(O, false, 0)),
+                    ],
+                    [Final(O, "memo-2", RowState.Updated)],
+                    ExpectedRemovedCount: 0
+                )
+            ),
+            new(
+                "view-edit-item-remove",
+                null,
+                "実 WPF の ListCollectionView が編集中の要素の取り外しで呼ぶ CancelEdit は、削除の印も入力も戻さない",
+                new(
+                    [ViewEditItemThenRemove(Expect(O, false, 2))],
+                    [Final(O, "memo-2", RowState.Removed)],
+                    ExpectedObserved: ["view-editing=False"],
+                    ExpectedRemovedCount: 1
                 )
             ),
         ];

@@ -195,7 +195,7 @@ public sealed class EditModelScenarioTests
     public void RowEdit(string id)
     {
         var input = EditModelScenarioRows.RowEdits[id].Input;
-        var world = RowEditWorld.Create(input.OnRootRaised);
+        var world = RowEditWorld.Create(input.OnRootRaised, input.NewOrder);
 
         // 手ごとの食い違いを全部集めて報告する（最初の食い違いで止めると、後の手の値と RowState の巻き戻しが見えない）
         using var scope = new AssertionScope();
@@ -253,6 +253,13 @@ public sealed class EditModelScenarioTests
                 .Be(final.RowState, $"{final.Target} の RowState");
         }
 
+        if (input.ExpectedRemovedCount is { } removedCount)
+        {
+            world
+                .Root.Orders.RemovedItems.Should()
+                .HaveCount(removedCount, "Orders の削除の追跡の数");
+        }
+
         world.Observed.Should().Equal(input.ExpectedObserved ?? []);
     }
 }
@@ -262,7 +269,14 @@ internal sealed class RowEditWorld
 {
     private readonly Dictionary<RowEditTarget, int> _notified = [];
 
-    private RowEditWorld(CustomerEditModel root) => Root = root;
+    private RowEditWorld(CustomerEditModel root, OrderEditModel order)
+    {
+        Root = root;
+        Order = order;
+    }
+
+    /// <summary>手の対象の要素（最初の要素か、新しい行の世界では足した新しい行。コレクションから外した後も同じインスタンス）</summary>
+    public OrderEditModel Order { get; }
 
     /// <summary>行の Mapper</summary>
     public CustomerMapper Mapper { get; } = new();
@@ -277,10 +291,20 @@ internal sealed class RowEditWorld
     /// 世界を作り、根・単一の子・コレクションの要素の IsEditing の通知を数え始める
     /// </summary>
     /// <param name="onRootRaised">根の IsEditing の通知のたびに呼ぶ手（null は何もしない）</param>
-    public static RowEditWorld Create(Action<RowEditWorld>? onRootRaised)
+    /// <param name="newOrder">手の対象の要素を、Orders の末尾へ足した新しい行（注文 101）にするか</param>
+    public static RowEditWorld Create(Action<RowEditWorld>? onRootRaised, bool newOrder = false)
     {
         var mapper = new CustomerMapper();
-        var world = new RowEditWorld(mapper.CreateEditModel(BuildEntity(100m)));
+        var root = mapper.CreateEditModel(BuildEntity(100m));
+        var order = root.Orders[0];
+
+        if (newOrder)
+        {
+            order = NewOrder(101);
+            root.Orders.Add(order);
+        }
+
+        var world = new RowEditWorld(root, order);
 
         foreach (var target in Enum.GetValues<RowEditTarget>())
         {
@@ -302,6 +326,22 @@ internal sealed class RowEditWorld
         }
 
         return world;
+    }
+
+    /// <summary>顧客 1 の新しい注文の EditModel（Added・Memo は memo）</summary>
+    /// <param name="orderId">注文の Id</param>
+    public static OrderEditModel NewOrder(int orderId)
+    {
+        var entity = new OrderEntity
+        {
+            OrderId = orderId,
+            CustomerId = 1,
+            Amount = 1m,
+            Memo = "memo",
+        };
+
+        entity.MarkAdded();
+        return new OrderMapper().CreateEditModel(entity);
     }
 
     /// <summary>注文 1 件と単一の子を持つ Unchanged な CustomerEntity を作る</summary>
@@ -354,13 +394,13 @@ internal sealed class RowEditWorld
         entity.CustomerProfile?.MarkUnchanged();
     }
 
-    /// <summary>対象のモデル（子は根が今持っているもの）</summary>
+    /// <summary>対象のモデル（単一の子は根が今持っているもの・要素は <see cref="Order"/>）</summary>
     public EditModelBaseCore Model(RowEditTarget target) =>
         target switch
         {
             RowEditTarget.Root => Root,
             RowEditTarget.Profile => Root.CustomerProfile!,
-            RowEditTarget.Order => Root.Orders[0],
+            RowEditTarget.Order => Order,
             _ => throw new ArgumentOutOfRangeException(nameof(target), target, null),
         };
 
@@ -370,7 +410,7 @@ internal sealed class RowEditWorld
         {
             RowEditTarget.Root => EditModelScenarioRows.RenderValue(Root.Balance),
             RowEditTarget.Profile => Root.CustomerProfile!.Bio,
-            RowEditTarget.Order => Root.Orders[0].Memo,
+            RowEditTarget.Order => Order.Memo,
             _ => throw new ArgumentOutOfRangeException(nameof(target), target, null),
         };
 
@@ -386,7 +426,7 @@ internal sealed class RowEditWorld
                 Root.CustomerProfile!.BindingBio = text;
                 break;
             case RowEditTarget.Order:
-                Root.Orders[0].BindingMemo = text;
+                Order.BindingMemo = text;
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(target), target, null);
@@ -566,7 +606,7 @@ internal enum RowEditTarget
     /// <summary>単一のカスケードの子（CustomerProfile）</summary>
     Profile,
 
-    /// <summary>コレクションのカスケードの子（Orders[0]）</summary>
+    /// <summary>コレクションのカスケードの子（<see cref="RowEditWorld.Order"/>）</summary>
     Order,
 }
 
@@ -608,9 +648,13 @@ internal sealed record RowEditFinal(RowEditTarget Target, string Value, RowState
 /// <param name="Finals">最後の値と RowState の期待</param>
 /// <param name="OnRootRaised">根の IsEditing の通知のたびに呼ぶ手（null は何もしない）</param>
 /// <param name="ExpectedObserved"><see cref="RowEditWorld.Observed"/> の期待（null は空）</param>
+/// <param name="NewOrder">手の対象の要素を足した新しい行にするか（<see cref="RowEditWorld.Create"/>）</param>
+/// <param name="ExpectedRemovedCount">最後の Orders の削除の追跡の数（null は照合しない）</param>
 internal sealed record EditModelRowEditCase(
     IReadOnlyList<RowEditStep> Steps,
     IReadOnlyList<RowEditFinal> Finals,
     Action<RowEditWorld>? OnRootRaised = null,
-    IReadOnlyList<string>? ExpectedObserved = null
+    IReadOnlyList<string>? ExpectedObserved = null,
+    bool NewOrder = false,
+    int? ExpectedRemovedCount = null
 );

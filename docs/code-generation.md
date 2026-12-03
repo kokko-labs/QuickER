@@ -323,14 +323,24 @@ It looks at each entity the mapper built, and at its state after the save:
 - A deleted row is cleaned up as described in [Removing rows](#removing-rows-remove-versus-markremoved).
   A deleted root stays `Removed`, and so does a deleted single cascade child.
 
+**Changes made while the save runs stay pending.**
+An edit, a `MarkRemoved()` or a `Remove()` made after the graph was built and before `AcceptSaved` is not part of that save.
+Accepting the save keeps it, and the next save writes it.
+An edited value survives the read-back and its row becomes Updated.
+A row marked afterwards stays `Removed`, and a row removed afterwards stays in the deletion tracking.
+A value counts as edited when it differs from the value at the build, compared the way the property setter compares.
+A single cascade child that was swapped out after the build is accepted too, since the save wrote it.
+
 The edit model's own `AcceptChanges()` accepts the edit model without looking at the save.
 It marks every row Unchanged, rows a hook skipped included, and reads nothing back.
 Use `AcceptSaved` after a save.
 
-**Loading or accepting an edit model ends a row edit in progress.**
+**Loading, accepting or removing an edit model ends a row edit in progress.**
 An edit model is an `IEditableObject`: a `DataGrid` row edit copies the values at `BeginEdit`, and `CancelEdit` puts the copy back.
 `IsEditing` tells whether a row edit is in progress, and raises `PropertyChanged` when it changes.
 A load (`ApplyToEditModel`), `AcceptSaved` for a row the save wrote, and `AcceptChanges()` end the row edit without restoring anything, since the copy no longer describes the row.
+Taking a row out of its collection ends its row edit too: `Remove`, replacing it through the indexer, and `Clear`.
+A `DataGrid` or a `CollectionView` cancels the edit of a row after removing it, and the cancel would otherwise undo the removal.
 A `CancelEdit` that arrives afterwards does nothing.
 
 **Loading into an edit model rebuilds its child collections.**
@@ -345,6 +355,10 @@ Reload only when discarding pending child edits is what you mean.
 `includeRemoved` has no default: it is a required argument, so every call site states whether it is building a graph to save (`true`) or to display (`false`).
 `false` is for display purposes, such as a report or a preview.
 It leaves out the rows that are being tracked for deletion, so the resulting entity graph carries no deletions and the save silently keeps the rows the user removed.
+`AcceptSaved` accepts the outcome of saving the last graph built with `includeRemoved: true`.
+A build for display does not change which graph that is, but a second build for saving replaces the first.
+Passing an entity other than the one last built for saving makes `AcceptSaved` throw `InvalidOperationException` and accept nothing.
+Build the graph to save once, save it, then accept it.
 
 ### Removing rows: `Remove()` versus `MarkRemoved()`
 
@@ -374,6 +388,7 @@ The cleanup after a confirmed save (`mapper.AcceptSaved` or `AcceptChanges()`) i
 
 - Rows set aside by `Remove()` leave the tracking list and become Added again, subtree and all.
   Their stored rows are gone together with their cascade descendants, so adding the same instance back means inserting the whole graph as new rows.
+  Descendants marked with `MarkRemoved()` stay out of that graph: they are dropped like a new row removed before it was saved.
 - Rows left in the collection by `MarkRemoved()` leave the collection.
   A deleted row must not come back as an ordinary one.
   The departed row stays `Removed` and is not a deletion target for the next save either.
@@ -387,6 +402,10 @@ A no-row delete is silently accepted by the QuickER repositories but throws in a
 **A new row removed before it was ever saved is simply dropped.**
 It has no stored row to delete, so the mapper leaves it out of the entity graph, and its key does not need to be filled in.
 Accepting the save takes it out of its collection.
+A new row removed after it was built for a save, and before that save is accepted, is tracked for deletion until the acceptance, since the save may insert it.
+If the save inserted it, it stays tracked and the next save deletes it; otherwise accepting drops it.
+If that save throws instead, the row stays in `RemovedItems` and keeps `HasChanges` true.
+The next build for saving leaves it out, and accepting that save drops it.
 A single cascade child of this kind stays on its navigation, still `Removed`, as above.
 
 ## QuickER Repository
@@ -705,6 +724,7 @@ The SQL Server repository still reads them in one statement.
 
 A navigation the generator cannot use is left out with a warning that names the query and the relationship, and the rest of the query is generated.
 That covers a relationship no longer in the diagram, an end without a navigation (many-to-many, a composite key, unresolved columns, or the parent end of a self-reference), a relationship the query's table is not on at that end, and the same navigation given twice.
+It also covers an end whose table (the child table of a child end, the parent table of a parent end) does not have a single-column primary key: the generated repositories and the in-memory store read the rows a navigation reaches by a single key.
 A query of another shape (a count, a projection, raw SQL, and so on) gets one warning and none of its navigations.
 The dialog and `set_query` refuse these before saving, so the warnings come from a diagram that changed later or a file edited by hand.
 A merge import (a database, C# code, or an Excel definition) keeps the id of a relationship it finds again: the same parent and child tables and the same column pairs.
@@ -716,7 +736,9 @@ The EF Core Repository puts back what EF Core links on its own outside the `Incl
 Do not rely on whether two rows that share a parent get one parent instance or one each: it depends on the implementation.
 
 A mapper loads a loaded parent into the parent edit model (`orderEditModel.Customer`).
-Within one load (one call of `CreateEditModels`, `CreateEditModel` or `ApplyToEditModel`), rows that share a parent key share one parent edit model.
+Within one load (one call of `CreateEditModels`, `CreateEditModel` or `ApplyToEditModel`), rows that share a parent share one parent edit model.
+A parent table with a single-column primary key is matched by that key, whichever column the relationship references, so two relationships that point at the same parent row give one parent edit model.
+A parent table without a single-column primary key is matched by the column the relationship references, so two relationships that point at the same row give one parent edit model each.
 Pass the same `EditModelLoadContext` to several calls to share parents across them.
 The parent edit model is for display alongside the row.
 Saving the row does not write it: `ApplyToEntity` leaves the entity's parent reference alone, and an edit to the parent is saved only through the parent's own repository.

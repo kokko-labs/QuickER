@@ -482,8 +482,20 @@ You can pass this file directly to the CLI as --config.</value>
   <data name="QueryDialog_IncludeWithConstraint" xml:space="preserve">
     <value>{0} · {1}</value>
   </data>
-  <data name="QueryDialog_IncludeMissing" xml:space="preserve">
-    <value>{0} (missing relationship)</value>
+  <data name="QueryDialog_IncludeNotNavigable" xml:space="preserve">
+    <value>{0} (relationship without a navigation)</value>
+  </data>
+  <data name="QueryDialog_IncludeEndMismatch" xml:space="preserve">
+    <value>{0} (the query's table is not on this end)</value>
+  </data>
+  <data name="QueryDialog_IncludeRelatedKeyNotSingle" xml:space="preserve">
+    <value>{0} (the table at that end does not have a single-column primary key)</value>
+  </data>
+  <data name="QueryDialog_IncludeDuplicate" xml:space="preserve">
+    <value>{0} (duplicate)</value>
+  </data>
+  <data name="QueryDialog_IncludeNotAvailable" xml:space="preserve">
+    <value>{0} (cannot be included)</value>
   </data>
   <data name="QueryDialog_IncludeMissingUnknown" xml:space="preserve">
     <value>(missing relationship)</value>

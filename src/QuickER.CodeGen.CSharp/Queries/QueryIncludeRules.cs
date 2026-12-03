@@ -17,6 +17,11 @@ namespace QuickER.CodeGen.CSharp.Queries;
 /// 指せるのは、クエリの表から直接たどれるナビゲーション（深さ 1）だけ。ナビゲーションを作るかの判定は生成器と
 /// 同じ <see cref="NavigableRelationship"/> を通し、自己参照は子の一覧だけ（親参照を作らない）。
 /// </para>
+/// <para>
+/// 辿った先の表は主キーが 1 列でなければならない（<see cref="RepositoryEntity.HasSinglePrimaryKey"/>）。QuickER 版
+/// Repository とインメモリの Include の読み込みは辿った先の行を主キー 1 列で引くので、複合主キー・主キーなしの表は
+/// 実行時に必ず例外になる（EF Core だけは複合主キーの表を読めるが、Include はどの実装先でも同じ答えを返す約束）。
+/// </para>
 /// </remarks>
 public static class QueryIncludeRules
 {
@@ -28,11 +33,29 @@ public static class QueryIncludeRules
         returns is QueryReturnShape.List or QueryReturnShape.Single
         && implementation == QueryImplementationKind.Dsl;
 
-    /// <summary>表から直接たどれるナビゲーションの一覧（Include に指せる候補。図のリレーションの順）</summary>
+    /// <summary>Include に指せる候補（<see cref="Navigations"/> のうち辿った先の表の主キーが 1 列のもの。図のリレーションの順）</summary>
     /// <param name="entities">図の表</param>
     /// <param name="relationships">図のリレーション</param>
     /// <param name="entity">クエリの表</param>
     public static IReadOnlyList<QueryIncludeTarget> Candidates(
+        IReadOnlyList<Entity> entities,
+        IReadOnlyList<Relationship> relationships,
+        Entity entity
+    ) =>
+        Navigations(entities, relationships, entity)
+            .Where(target => RepositoryEntity.HasSinglePrimaryKey(target.Related))
+            .ToList();
+
+    /// <summary>表から直接たどれるナビゲーションの一覧（辿った先の表の主キーの形を問わない。図のリレーションの順）</summary>
+    /// <param name="entities">図の表</param>
+    /// <param name="relationships">図のリレーション</param>
+    /// <param name="entity">クエリの表</param>
+    /// <remarks>
+    /// 指定をリレーションと端へ読み替える入口（<c>set_query</c>）が使う。候補から引くと、主キーが 1 列でない表への
+    /// 指定が「リレーションが無い」と読まれ、<see cref="Resolve"/> の違反
+    /// <see cref="QueryIncludeViolationKind.RelatedKeyNotSingle"/> で名指しできない。
+    /// </remarks>
+    public static IReadOnlyList<QueryIncludeTarget> Navigations(
         IReadOnlyList<Entity> entities,
         IReadOnlyList<Relationship> relationships,
         Entity entity
@@ -84,7 +107,7 @@ public static class QueryIncludeRules
     /// <remarks>
     /// 形が使えないクエリは、全部の Include を <see cref="QueryIncludeViolationKind.UnsupportedShape"/> の違反にする。
     /// 使える形のクエリは Include を 1 件ずつ、図に無いリレーション → ナビゲーションを作らないリレーション →
-    /// 端が合わない → 先に出た同じ組の重複、の順に判定する。
+    /// 端が合わない → 辿った先の表の主キーが 1 列でない → 先に出た同じ組の重複、の順に判定する。
     /// </remarks>
     public static QueryIncludeResolution Resolve(
         IReadOnlyList<Entity> entities,
@@ -185,6 +208,21 @@ public static class QueryIncludeRules
                 continue;
             }
 
+            var related = include.End == QueryIncludeEnd.Parent ? ends.Source : ends.Target;
+
+            if (!RepositoryEntity.HasSinglePrimaryKey(related))
+            {
+                violations.Add(
+                    new QueryIncludeViolation(
+                        index,
+                        include,
+                        QueryIncludeViolationKind.RelatedKeyNotSingle,
+                        relationship
+                    )
+                );
+                continue;
+            }
+
             if (!seen.Add((relationship.Id, include.End)))
             {
                 violations.Add(
@@ -199,19 +237,13 @@ public static class QueryIncludeRules
             }
 
             targets.Add(
-                include.End == QueryIncludeEnd.Parent
-                    ? new QueryIncludeTarget(
-                        relationship,
-                        QueryIncludeEnd.Parent,
-                        ends.Source,
-                        false
-                    )
-                    : new QueryIncludeTarget(
-                        relationship,
-                        QueryIncludeEnd.Child,
-                        ends.Target,
-                        relationship.Type == RelationshipType.OneToMany
-                    )
+                new QueryIncludeTarget(
+                    relationship,
+                    include.End,
+                    related,
+                    include.End == QueryIncludeEnd.Child
+                        && relationship.Type == RelationshipType.OneToMany
+                )
             );
         }
 
@@ -258,6 +290,9 @@ public enum QueryIncludeViolationKind
 
     /// <summary>クエリの表がリレーションの指定の端に無い</summary>
     EndMismatch,
+
+    /// <summary>辿った先の表（親参照なら親の表、子の端なら子の表）の主キーが 1 列でない（複合主キー・主キーなし）</summary>
+    RelatedKeyNotSingle,
 
     /// <summary>同じリレーションと端の組が 2 回以上ある（2 件目以降）</summary>
     Duplicate,

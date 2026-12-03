@@ -429,6 +429,9 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
   <data name="QueryTool_Diag_IncludeUnsupportedShape" xml:space="preserve">
     <value>'includes' は returns が 'list' か 'single' で、implementation が 'dsl' のときだけ使えます（指定は {0}）。</value>
   </data>
+  <data name="QueryTool_Diag_IncludeRelatedKeyNotSingle" xml:space="preserve">
+    <value>includes のテーブル '{0}' は主キーが 1 列でないため、一緒に取れません（生成 Repository とインメモリは Include が辿った先の行を 1 列のキーで読みます）。</value>
+  </data>
   <data name="QueryTool_Diag_IncludeDuplicate" xml:space="preserve">
     <value>includes がテーブル '{0}' へのナビゲーションを 2 回以上指定しています。</value>
   </data>

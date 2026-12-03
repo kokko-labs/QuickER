@@ -27,6 +27,21 @@ internal static partial class CodegenCases
     private static Guid QueryIncludeOrderNote => new("c7100000-0000-0000-0000-000000000004");
     private static Guid QueryIncludeParentOrder => new("c7100000-0000-0000-0000-000000000005");
     private static Guid QueryIncludeOrderTags => new("c7100000-0000-0000-0000-000000000006");
+    private static Guid QueryIncludeOrderItems => new("c7100000-0000-0000-0000-000000000007");
+    private static Guid QueryIncludeOrderExtra => new("c7100000-0000-0000-0000-000000000008");
+    private static Guid QueryIncludeOrderLogs => new("c7100000-0000-0000-0000-000000000009");
+    private static Guid QueryIncludeRegionOrders => new("c7100000-0000-0000-0000-00000000000a");
+    private static Guid QueryIncludeCodeOrders => new("c7100000-0000-0000-0000-00000000000b");
+
+    /// <summary>主キーが 1 列でない表へのリレーション（<see cref="QueryInclude_AddKeylessRelated"/> が足す）</summary>
+    private static IReadOnlyList<Guid> QueryIncludeKeylessRelationships =>
+        [
+            QueryIncludeOrderItems,
+            QueryIncludeOrderExtra,
+            QueryIncludeOrderLogs,
+            QueryIncludeRegionOrders,
+        ];
+
     private static Guid QueryIncludeMissingRelationship =>
         new("c7100000-0000-0000-0000-0000000000ff");
 
@@ -134,6 +149,45 @@ internal static partial class CodegenCases
                     ),
                 ],
                 violatingIncludes: 1
+            ),
+            QueryIncludeDiagRow(
+                "diag-query-include-related-key-not-single",
+                "辿った先の表の主キーが 1 列でない Include（複合主キーの子の一覧・複合主キーの単一の子・主キーの無い子の一覧・"
+                    + "一意な列で張った複合主キーの親への親参照）は、端ごとに名指しして外す",
+                () =>
+                    QueryInclude_List(
+                        "ListWithKeylessRelated",
+                        QueryInclude_Child(QueryIncludeOrderItems),
+                        QueryInclude_Child(QueryIncludeOrderExtra),
+                        QueryInclude_Child(QueryIncludeOrderLogs),
+                        QueryInclude_Parent(QueryIncludeRegionOrders)
+                    ),
+                [
+                    ExpectedDiagnostic.Warning(
+                        nameof(Strings.CodeGen_Query_IncludeRelatedKeyNotSingle),
+                        "ListWithKeylessRelated",
+                        "orders → order_items (FK_order_items_orders)",
+                        "Child"
+                    ),
+                    ExpectedDiagnostic.Warning(
+                        nameof(Strings.CodeGen_Query_IncludeRelatedKeyNotSingle),
+                        "ListWithKeylessRelated",
+                        "orders → order_extras (FK_order_extras_orders)",
+                        "Child"
+                    ),
+                    ExpectedDiagnostic.Warning(
+                        nameof(Strings.CodeGen_Query_IncludeRelatedKeyNotSingle),
+                        "ListWithKeylessRelated",
+                        "orders → order_logs (FK_order_logs_orders)",
+                        "Child"
+                    ),
+                    ExpectedDiagnostic.Warning(
+                        nameof(Strings.CodeGen_Query_IncludeRelatedKeyNotSingle),
+                        "ListWithKeylessRelated",
+                        "regions → orders (FK_orders_regions)",
+                        "Parent"
+                    ),
+                ]
             ),
             // ===== 本体：形ごとの Include の数が 3 つの実装先で同じ =====
             new ScenarioRow<CodegenCase>(
@@ -307,7 +361,86 @@ internal static partial class CodegenCases
                     Exec: [QueryInclude_WithParentReferencesCheck(valueObjects: true)]
                 )
             ),
+            // ===== 一緒に読んだ親の EditModel をまとめる鍵（Mapper の CompleteLoad） =====
+            new ScenarioRow<CodegenCase>(
+                "code-editmodel-parent-key-by-primary-key",
+                null,
+                "親参照の EditModel は、親の表の主キーが 1 列なら関係の列に依らず主キーとその名前で引き（主キーへの 2 本の関係と一意な列への関係の 3 本とも CustomerId）、主キーが 1 列でない親（regions）は関係の親側の列で引く",
+                new CodegenCase(
+                    () =>
+                    {
+                        var diagram = QueryInclude_Diagram(
+                            includeTags: false,
+                            orderQueries: [QueryInclude_List("ListPlain")]
+                        );
+                        QueryInclude_AddKeylessRelated(diagram);
+                        QueryInclude_AddUniqueCodeReference(diagram);
+                        return diagram;
+                    },
+                    QueryInclude_Options(),
+                    DialectNames.SqlServer,
+                    DiagnosticExpectation.Exact([
+                        .. QueryInclude_Baseline(valueObjects: false),
+                        .. QueryInclude_KeylessRelatedBaseline,
+                    ]),
+                    Compile: true,
+                    Code:
+                    [
+                        CallArguments(
+                            "OrderMapper",
+                            "CompleteLoad",
+                            "LoadParentEditModel",
+                            ["Customer", "\"CustomerId\"", "?", "context"]
+                        ),
+                        CallArguments(
+                            "OrderMapper",
+                            "CompleteLoad",
+                            "LoadParentEditModel",
+                            ["Approver", "\"CustomerId\"", "?", "context"]
+                        ),
+                        CallArguments(
+                            "OrderMapper",
+                            "CompleteLoad",
+                            "LoadParentEditModel",
+                            ["CustomerCodeCustomer", "\"CustomerId\"", "?", "context"]
+                        ),
+                        CallArguments(
+                            "OrderMapper",
+                            "CompleteLoad",
+                            "LoadParentEditModel",
+                            ["Region", "\"RegionCode\"", "?", "context"]
+                        ),
+                    ]
+                )
+            ),
         ];
+
+    /// <summary>customers に一意な列 code を足し、orders.customer_code がそれを参照する 3 本目の customers → orders の関係を足す</summary>
+    private static void QueryInclude_AddUniqueCodeReference(ErDiagram diagram)
+    {
+        var customers = diagram.Entities.Single(entity => entity.TableName == "customers");
+        var orders = diagram.Entities.Single(entity => entity.TableName == "orders");
+        var code = new Column
+        {
+            Name = "code",
+            DataType = "int",
+            IsNullable = false,
+        };
+        customers.Columns.Add(code);
+        customers.UniqueConstraints.Add(new UniqueConstraint { ColumnIds = { code.Id } });
+        var customerCode = QueryInclude_Reference(orders, "customer_code", nullable: true);
+        diagram.Relationships.Add(
+            new Relationship
+            {
+                Id = QueryIncludeCodeOrders,
+                Type = RelationshipType.OneToMany,
+                SourceEntityId = customers.Id,
+                TargetEntityId = orders.Id,
+                ColumnPairs = [new(code.Id, customerCode.Id)],
+                ConstraintName = "FK_orders_customer_code",
+            }
+        );
+    }
 
     /// <summary>
     /// 違反の行：図（<see cref="QueryInclude_ShapesDiagram"/> の表と関係）に、使える Include のクエリ <c>ListWithCustomer</c> と
@@ -325,13 +458,26 @@ internal static partial class CodegenCases
         var usesTags = sample.Includes.Any(include =>
             include.RelationshipId == QueryIncludeOrderTags
         );
+        var usesKeyless = sample.Includes.Any(include =>
+            QueryIncludeKeylessRelationships.Contains(include.RelationshipId)
+        );
+        IReadOnlyList<ExpectedDiagnostic> tagWarnings = usesTags
+            ?
+            [
+                ExpectedDiagnostic.Warning(
+                    nameof(Strings.CodeGen_Warning_ManyToManySkipped),
+                    "orders → tags"
+                ),
+            ]
+            : [];
         return new(
             id,
             null,
             description,
             new CodegenCase(
                 () =>
-                    QueryInclude_Diagram(
+                {
+                    var diagram = QueryInclude_Diagram(
                         includeTags: usesTags,
                         orderQueries:
                         [
@@ -341,22 +487,23 @@ internal static partial class CodegenCases
                             ),
                             violating(),
                         ]
-                    ),
+                    );
+
+                    if (usesKeyless)
+                    {
+                        QueryInclude_AddKeylessRelated(diagram);
+                    }
+
+                    return diagram;
+                },
                 QueryInclude_Options(),
                 DialectNames.SqlServer,
-                DiagnosticExpectation.Exact(
-                    usesTags
-                        ?
-                        [
-                            ExpectedDiagnostic.Warning(
-                                nameof(Strings.CodeGen_Warning_ManyToManySkipped),
-                                "orders → tags"
-                            ),
-                            .. warnings,
-                            .. QueryInclude_Baseline(valueObjects: false),
-                        ]
-                        : [.. warnings, .. QueryInclude_Baseline(valueObjects: false)]
-                ),
+                DiagnosticExpectation.Exact([
+                    .. tagWarnings,
+                    .. warnings,
+                    .. QueryInclude_Baseline(valueObjects: false),
+                    .. usesKeyless ? QueryInclude_KeylessRelatedBaseline : [],
+                ]),
                 Compile: true,
                 Code:
                 [
@@ -621,6 +768,94 @@ internal static partial class CodegenCases
 
         return diagram;
     }
+
+    /// <summary>
+    /// 主キーが 1 列でない表を足す：order_items（複合主キー (order_id, item_no) の 1 対多の子）・order_extras（複合主キーの 1 対 1 の子）・
+    /// order_logs（主キーの無い 1 対多の子）・regions（複合主キー＋一意な列 region_code。orders.region_code が参照する親）
+    /// </summary>
+    private static void QueryInclude_AddKeylessRelated(ErDiagram diagram)
+    {
+        var orders = diagram.Entities.Single(entity => entity.TableName == "orders");
+
+        Column KeyPart(string name) =>
+            new()
+            {
+                Name = name,
+                DataType = "int",
+                IsPrimaryKey = true,
+                IsNullable = false,
+            };
+
+        Relationship ChildOf(Guid id, Entity child, Column childColumn, string name) =>
+            QueryInclude_Relationship(id, orders, child, childColumn, name);
+
+        var itemOrder = KeyPart("order_id");
+        var items = new Entity
+        {
+            TableName = "order_items",
+            Columns = { itemOrder, KeyPart("item_no") },
+        };
+        var extraOrder = KeyPart("order_id");
+        var extras = new Entity
+        {
+            TableName = "order_extras",
+            Columns = { extraOrder, KeyPart("extra_no") },
+        };
+        var logs = new Entity { TableName = "order_logs" };
+        var logOrder = QueryInclude_Reference(logs, "order_id", nullable: false);
+        var regionCode = new Column
+        {
+            Name = "region_code",
+            DataType = "int",
+            IsNullable = false,
+        };
+        var regions = new Entity
+        {
+            TableName = "regions",
+            Columns = { KeyPart("region_a"), KeyPart("region_b"), regionCode },
+            UniqueConstraints = { new UniqueConstraint { ColumnIds = { regionCode.Id } } },
+        };
+        var orderRegion = QueryInclude_Reference(orders, "region_code", nullable: true);
+        diagram.Entities.AddRange([items, extras, logs, regions]);
+        diagram.Relationships.Add(
+            ChildOf(QueryIncludeOrderItems, items, itemOrder, "FK_order_items_orders")
+        );
+        var extra = ChildOf(QueryIncludeOrderExtra, extras, extraOrder, "FK_order_extras_orders");
+        extra.Type = RelationshipType.OneToOne;
+        diagram.Relationships.Add(extra);
+        diagram.Relationships.Add(
+            ChildOf(QueryIncludeOrderLogs, logs, logOrder, "FK_order_logs_orders")
+        );
+        diagram.Relationships.Add(
+            new Relationship
+            {
+                Id = QueryIncludeRegionOrders,
+                Type = RelationshipType.OneToMany,
+                SourceEntityId = regions.Id,
+                TargetEntityId = orders.Id,
+                ColumnPairs = [new(regionCode.Id, orderRegion.Id)],
+                ConstraintName = "FK_orders_regions",
+            }
+        );
+    }
+
+    /// <summary><see cref="QueryInclude_AddKeylessRelated"/> の表が Include に依らず出す診断（Repository を作らない表・複合主キー・EF Core から外す主キーなしの表）</summary>
+    private static IReadOnlyList<ExpectedDiagnostic> QueryInclude_KeylessRelatedBaseline =>
+        [
+            .. new[] { "order_items", "order_extras", "regions" }.Select(table =>
+                ExpectedDiagnostic.Warning(nameof(Strings.CodeGen_Warning_CompositeKey), table)
+            ),
+            .. new[] { "order_items", "order_extras", "order_logs", "regions" }.Select(table =>
+                ExpectedDiagnostic.Warning(
+                    nameof(Strings.CodeGen_Warning_RepositorySingleKeyOnly),
+                    table
+                )
+            ),
+            ExpectedDiagnostic.Warning(
+                nameof(Strings.CodeGen_Warning_EfCoreKeylessTableExcluded),
+                "order_logs"
+            ),
+        ];
 
     private static Entity QueryInclude_Table(string name, string key)
     {

@@ -2535,7 +2535,7 @@ internal static partial class CodegenCases
 
     /// <summary>
     /// リモートの転送の形の行の図（Order＝主キーと datetime2 の列、Label＝主キーと列 display_name。display_name の
-    /// プロパティ DisplayName は基底の計算プロパティ DisplayName を new で隠す）
+    /// プロパティ DisplayName は基底の計算プロパティ DisplayName を new で隠す。3d_model＝数字で始まる表名）
     /// </summary>
     private static ErDiagram FeatureText_RemoteWireShapeDiagram()
     {
@@ -2571,7 +2571,19 @@ internal static partial class CodegenCases
         );
         label.Columns.Add(new Column { Name = "display_name", DataType = "nvarchar(50)" });
 
-        return new ErDiagram { Entities = { order, label } };
+        // 数字で始まる表名：ルート名が _ で始まる（説明書の変換が操作を見つけ損ねない）
+        var model = new Entity { TableName = "3d_model" };
+        model.Columns.Add(
+            new Column
+            {
+                Name = "model_id",
+                DataType = "int",
+                IsPrimaryKey = true,
+                IsNullable = false,
+            }
+        );
+
+        return new ErDiagram { Entities = { order, label, model } };
     }
 
     /// <summary>
@@ -2627,6 +2639,121 @@ internal static partial class CodegenCases
                     problems.Add(
                         $"DateTimeOffset の列 PromisedAt の format が date-time でない（{FormatOf(order.GetProperty("PromisedAt")) ?? "なし"}）"
                     );
+                }
+
+                return problems;
+            }
+        );
+
+    /// <summary>
+    /// 生成した OpenAPI の変換を足した説明書で、生成のエンドポイントの操作がすべて文書の変換の手直しを受ける：操作 ID
+    /// <c>{ルート}_{操作}</c> を持ち、GetById の 200 は null を許し、Insert・Update・Save・SaveMany の 200 は共有の結果の型でなく
+    /// エンティティごとの結果のコンポーネント（<c>…InsertResult</c> など）を指す
+    /// </summary>
+    /// <remarks>
+    /// 手直しの対象を表で見つけるのでなく説明書の全操作から見るので、表に載らない・見つけ方で外れる表（数字で始まる表名＝ルートが
+    /// <c>_</c> で始まる）の操作も名指しする。対象の操作は路が <c>/quicker/</c> で始まるもの（生存確認と同期の路は説明書に載らない）。
+    /// </remarks>
+    private static ExecCheck FeatureText_OpenApiEveryOperationFixed(bool valueObjects) =>
+        new(
+            valueObjects
+                ? "openapi-every-operation-fixed-value-objects"
+                : "openapi-every-operation-fixed",
+            assembly =>
+            {
+                var json = FeatureText_OpenApiDocument(assembly);
+                using var document = System.Text.Json.JsonDocument.Parse(json);
+                var problems = new List<string>();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+
+                static bool AcceptsNull(System.Text.Json.JsonElement schema) =>
+                    (
+                        schema.TryGetProperty("type", out var type)
+                        && (
+                            type.ValueKind == System.Text.Json.JsonValueKind.Array
+                                ? type.EnumerateArray().Any(t => t.GetString() == "null")
+                                : type.GetString() == "null"
+                        )
+                    )
+                    || (
+                        schema.TryGetProperty("oneOf", out var alternatives)
+                        && alternatives.EnumerateArray().Any(AcceptsNull)
+                    );
+
+                foreach (var path in document.RootElement.GetProperty("paths").EnumerateObject())
+                {
+                    if (!path.Name.StartsWith("/quicker/", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    foreach (var method in path.Value.EnumerateObject())
+                    {
+                        var where = $"{method.Name.ToUpperInvariant()} {path.Name}";
+
+                        if (
+                            !method.Value.TryGetProperty("operationId", out var idElement)
+                            || idElement.GetString() is not { Length: > 0 } operationId
+                        )
+                        {
+                            problems.Add($"{where} に操作 ID が無い");
+                            continue;
+                        }
+
+                        var name = operationId[(operationId.LastIndexOf('_') + 1)..];
+                        seen.Add(name);
+                        var schema =
+                            method.Value.TryGetProperty("responses", out var responses)
+                            && responses.TryGetProperty("200", out var ok)
+                            && ok.TryGetProperty("content", out var content)
+                            && content.TryGetProperty("application/json", out var media)
+                            && media.TryGetProperty("schema", out var body)
+                                ? body
+                                : (System.Text.Json.JsonElement?)null;
+
+                        if (name == "GetById" && (schema is null || !AcceptsNull(schema.Value)))
+                        {
+                            problems.Add($"{where}（{operationId}）の 200 が null を許さない");
+                        }
+
+                        var suffix = name switch
+                        {
+                            "Insert" => "InsertResult",
+                            "Update" => "UpdateResult",
+                            "Save" or "SaveMany" => "SaveResult",
+                            _ => null,
+                        };
+
+                        if (suffix is null)
+                        {
+                            continue;
+                        }
+
+                        var reference =
+                            schema is { } s && s.TryGetProperty("$ref", out var r)
+                                ? r.GetString()!.Split('/')[^1]
+                                : null;
+
+                        if (
+                            reference is null
+                            || !reference.EndsWith(suffix, StringComparison.Ordinal)
+                            || reference.StartsWith("Remote", StringComparison.Ordinal)
+                        )
+                        {
+                            problems.Add(
+                                $"{where}（{operationId}）の 200 がエンティティごとの結果のコンポーネントを指さない（{reference ?? "参照なし"}）"
+                            );
+                        }
+                    }
+                }
+
+                // 照らす操作が説明書から消えて空振りしない
+                foreach (var name in new[] { "GetById", "Insert", "Update", "Save", "SaveMany" })
+                {
+                    if (!seen.Contains(name))
+                    {
+                        problems.Add($"説明書に操作 {name} が 1 つも無い（照合が空振りする）");
+                    }
                 }
 
                 return problems;
@@ -2987,6 +3114,7 @@ internal static partial class CodegenCases
                     FeatureText_RemoteJsonEnumsTravelAsDeclaredNames(valueObjects: false),
                     FeatureText_EntityJsonOmitsDerivedFlags(valueObjects: false),
                     FeatureText_OpenApiDateFormats(valueObjects: false),
+                    FeatureText_OpenApiEveryOperationFixed(valueObjects: false),
                 ]
             ),
             FeatureTextRow(
@@ -3004,6 +3132,7 @@ internal static partial class CodegenCases
                     FeatureText_RemoteJsonEnumsTravelAsDeclaredNames(valueObjects: true),
                     FeatureText_EntityJsonOmitsDerivedFlags(valueObjects: true),
                     FeatureText_OpenApiDateFormats(valueObjects: true),
+                    FeatureText_OpenApiEveryOperationFixed(valueObjects: true),
                 ]
             ),
             FeatureTextRow(

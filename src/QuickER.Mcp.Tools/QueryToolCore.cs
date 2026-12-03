@@ -498,8 +498,8 @@ public static class QueryToolCore
     /// <see cref="QueryIncludeRules.Resolve"/> が見る）
     /// </summary>
     /// <remarks>
-    /// 候補は生成器・GUI のクエリ定義ダイアログと同じ <see cref="QueryIncludeRules.Candidates"/>（クエリの表から直接
-    /// たどれるナビゲーション）。相手の表の名前で引き、同じ 2 表の間に候補が 2 つ以上あれば <c>constraint_name</c> で
+    /// 候補は生成器と同じ <see cref="QueryIncludeRules.Navigations"/>（クエリの表から直接たどれるナビゲーション。辿った先の
+    /// 表の主キーの形を問わない＝主キーが 1 列でない表への指定は <see cref="QueryIncludeRules.Resolve"/> の違反で名指しする）。相手の表の名前で引き、同じ 2 表の間に候補が 2 つ以上あれば <c>constraint_name</c> で
     /// 絞る。制約名は要約が見せる名前（保存された名前、無ければ DDL が付ける名前）で照合する。
     /// </remarks>
     private static List<QueryInclude> BuildIncludes(
@@ -520,7 +520,7 @@ public static class QueryToolCore
             return includes;
         }
 
-        var candidates = QueryIncludeRules.Candidates(
+        var candidates = QueryIncludeRules.Navigations(
             diagram.Entities,
             diagram.Relationships,
             entity
@@ -608,7 +608,7 @@ public static class QueryToolCore
 
     /// <summary>
     /// Include の判定の正本（<see cref="QueryIncludeRules.Resolve"/>）の違反を診断へ写す。使えない形は 1 件、
-    /// 重複は Include ごとに 1 件（候補から引いた Include なので、ほかの違反の種類は起きない）
+    /// 主キーが 1 列でない表と重複は Include ごとに 1 件（ナビゲーションから引いた Include なので、ほかの違反の種類は起きない）
     /// </summary>
     private static void AddIncludeViolations(
         ErDiagram diagram,
@@ -658,9 +658,14 @@ public static class QueryToolCore
 
             errors.Add(
                 new QueryToolDiagnostic(
-                    violation.Kind == QueryIncludeViolationKind.Duplicate
-                        ? QueryToolDiagnosticCode.IncludeDuplicate
-                        : QueryToolDiagnosticCode.IncludeRelationshipNotFound,
+                    violation.Kind switch
+                    {
+                        QueryIncludeViolationKind.Duplicate =>
+                            QueryToolDiagnosticCode.IncludeDuplicate,
+                        QueryIncludeViolationKind.RelatedKeyNotSingle =>
+                            QueryToolDiagnosticCode.IncludeRelatedKeyNotSingle,
+                        _ => QueryToolDiagnosticCode.IncludeRelationshipNotFound,
+                    },
                     Table: related ?? "?"
                 )
             );

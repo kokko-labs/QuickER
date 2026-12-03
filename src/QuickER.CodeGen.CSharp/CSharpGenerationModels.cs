@@ -801,8 +801,8 @@ internal sealed class CSharpMapperNavigationModel
     /// <summary>dependent 側（FK 側）のカラム名</summary>
     public required string DependentColumnName { get; init; }
 
-    /// <summary>principal 側のカラムのプロパティ名（親参照の EditModel を 1 回の読み込みの中でまとめる鍵）</summary>
-    public required string PrincipalPropertyName { get; init; }
+    /// <summary>親参照の EditModel を 1 回の読み込みの中でまとめる鍵の列のプロパティ名（親の表の主キーが 1 列ならその列、そうでなければ principal 側のカラム）</summary>
+    public required string ParentKeyPropertyName { get; init; }
 }
 
 /// <summary>Repository クラスの生成モデル</summary>

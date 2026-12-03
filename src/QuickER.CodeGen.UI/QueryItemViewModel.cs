@@ -715,8 +715,9 @@ public partial class QueryItemViewModel : ObservableObject
     /// <summary>対象の表の候補から Include の選択肢を作り直す</summary>
     /// <param name="selected">選択済みにする保存済みの Include（保存順）</param>
     /// <remarks>
-    /// 候補に当たらない保存済みの項目（リレーションの削除・端の不一致・ナビゲーションを作らない・重複）は、
+    /// 候補に当たらない保存済みの項目（リレーションの削除・端の不一致・ナビゲーションを作らない・辿った先の表の主キーが 1 列でない・重複）は、
     /// 選択済みの欠けた選択肢として候補の後ろに残す。利用者がチェックを外すまで OK をブロックする。
+    /// 欠けた選択肢の表示名は <see cref="QueryIncludeRules.Resolve"/> の違反の種類で書き分ける（<see cref="DescribeMissing"/>）。
     /// </remarks>
     private void RebuildIncludeOptions(IReadOnlyList<QueryInclude> selected)
     {
@@ -726,6 +727,7 @@ public partial class QueryItemViewModel : ObservableObject
         var candidates = entity is null
             ? []
             : QueryIncludeRules.Candidates(_entities, _relationships, entity);
+        var violations = ResolveIncludeViolations(entity, selected);
         var storedIndexes = new Dictionary<(Guid, QueryIncludeEnd), int>();
         var missing = new List<QueryIncludeOptionViewModel>();
 
@@ -747,7 +749,7 @@ public partial class QueryItemViewModel : ObservableObject
                 new QueryIncludeOptionViewModel(
                     include.RelationshipId,
                     include.End,
-                    DescribeMissing(include.RelationshipId),
+                    DescribeMissing(include.RelationshipId, violations.GetValueOrDefault(index)),
                     isMissing: true,
                     isSelected: true,
                     storedIndex: index,
@@ -802,8 +804,40 @@ public partial class QueryItemViewModel : ObservableObject
             );
     }
 
-    /// <summary>図に合わない保存済みの項目の表示名（リレーションが残っていれば親→子の表名を添える）</summary>
-    private string DescribeMissing(Guid relationshipId)
+    /// <summary>保存済みの Include の違反の種類を、Include の一覧の中の位置ごとに引く表</summary>
+    /// <param name="entity">クエリの表（未選択なら null）</param>
+    /// <param name="selected">保存済みの Include（保存順）</param>
+    /// <remarks>
+    /// 戻り形・実装方式で Include を使えない形でも、欠けた選択肢の理由はリレーションと端で決まるので、
+    /// 一覧・ミニ DSL の形として判定する（形の違反は OK の検証が別に名指しする）。
+    /// </remarks>
+    private Dictionary<int, QueryIncludeViolationKind> ResolveIncludeViolations(
+        Entity? entity,
+        IReadOnlyList<QueryInclude> selected
+    )
+    {
+        if (entity is null || selected.Count == 0)
+        {
+            return [];
+        }
+
+        var probe = new QueryDefinition
+        {
+            EntityId = entity.Id,
+            Returns = QueryReturnShape.List,
+            Implementation = QueryImplementationKind.Dsl,
+            Includes = [.. selected],
+        };
+
+        return QueryIncludeRules
+            .Resolve(_entities, _relationships, entity, probe)
+            .Violations.ToDictionary(violation => violation.Index, violation => violation.Kind);
+    }
+
+    /// <summary>図に合わない保存済みの項目の表示名（リレーションが残っていれば親→子の表名と、候補に当たらない理由を添える）</summary>
+    /// <param name="relationshipId">指したリレーションの Id</param>
+    /// <param name="kind">その項目の違反の種類（クエリの表が未選択で判定していないときは null）</param>
+    private string DescribeMissing(Guid relationshipId, QueryIncludeViolationKind? kind)
     {
         var relationship = _relationships.FirstOrDefault(r => r.Id == relationshipId);
 
@@ -814,8 +848,18 @@ public partial class QueryItemViewModel : ObservableObject
 
         string TableNameOf(Guid id) => _entities.FirstOrDefault(e => e.Id == id)?.TableName ?? "?";
 
+        var format = kind switch
+        {
+            QueryIncludeViolationKind.NotNavigable => Strings.QueryDialog_IncludeNotNavigable,
+            QueryIncludeViolationKind.EndMismatch => Strings.QueryDialog_IncludeEndMismatch,
+            QueryIncludeViolationKind.RelatedKeyNotSingle =>
+                Strings.QueryDialog_IncludeRelatedKeyNotSingle,
+            QueryIncludeViolationKind.Duplicate => Strings.QueryDialog_IncludeDuplicate,
+            _ => Strings.QueryDialog_IncludeNotAvailable,
+        };
+
         return string.Format(
-            Strings.QueryDialog_IncludeMissing,
+            format,
             $"{TableNameOf(relationship.SourceEntityId)} → {TableNameOf(relationship.TargetEntityId)}"
         );
     }
