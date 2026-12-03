@@ -458,16 +458,23 @@ public abstract class SyncPlanFuzzTestsBase
         // 網羅の行が、出すはずの変更の種類と強制した選び方を出している（出さなくなった行が網羅を黙って戻さない）
         problems.AddRange(SyncPlanCoverageRows.MissingKindProblems(coverageOutcomes));
 
+        // 網羅しない組の照合も、種の結果・行・必須の形の問題と並べて 1 つの失敗にする（どちらの赤ももう一方を隠さない）。
+        // 照合は種が十分に多い方言だけ（SyncPlanFuzzDimensions の説明を参照）。一覧の宣言の誤りは集めずにそのまま投げる
+        if (checksGaps)
+        {
+            try
+            {
+                coverageReport.AssertGaps(SyncPlanFuzzDimensions.Gaps, dialect.Name, plan);
+            }
+            catch (XunitException ex)
+            {
+                problems.Add(ex.Message);
+            }
+        }
+
         if (problems.Count > 0)
         {
             throw new XunitException(string.Join("\n\n", problems));
-        }
-
-        // 網羅しない組は、種の結果を表明してから照合する（網羅の赤が種の失敗を隠さない）。照合は種が十分に多い方言だけ
-        // （SyncPlanFuzzDimensions の説明を参照）
-        if (checksGaps)
-        {
-            coverageReport.AssertGaps(SyncPlanFuzzDimensions.Gaps, dialect.Name, plan);
         }
     }
 }

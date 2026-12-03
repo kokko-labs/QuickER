@@ -2633,14 +2633,23 @@ public abstract class SyncPlanCapabilityNetTestsBase
             }
         }
 
+        // 網羅しない組の照合も、種の結果・行・必須の形の問題と並べて 1 つの失敗にする（どちらの赤ももう一方を隠さない）。
+        // 一覧の宣言の誤りは集めずにそのまま投げる
+        if (!plan.IsSingle)
+        {
+            try
+            {
+                coverageReport.AssertGaps(SyncPlanCapabilityNetDimensions.Gaps, dialect.Name, plan);
+            }
+            catch (XunitException ex)
+            {
+                problems.Add(ex.Message);
+            }
+        }
+
         if (problems.Count > 0)
         {
             throw new XunitException(string.Join("\n\n", problems));
-        }
-
-        if (!plan.IsSingle)
-        {
-            coverageReport.AssertGaps(SyncPlanCapabilityNetDimensions.Gaps, dialect.Name, plan);
         }
     }
 
