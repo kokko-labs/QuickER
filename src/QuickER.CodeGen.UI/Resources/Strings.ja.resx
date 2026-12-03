@@ -482,8 +482,20 @@
   <data name="QueryDialog_IncludeWithConstraint" xml:space="preserve">
     <value>{0} · {1}</value>
   </data>
-  <data name="QueryDialog_IncludeMissing" xml:space="preserve">
-    <value>{0}（図に無いリレーション）</value>
+  <data name="QueryDialog_IncludeNotNavigable" xml:space="preserve">
+    <value>{0}（ナビゲーションを作らないリレーション）</value>
+  </data>
+  <data name="QueryDialog_IncludeEndMismatch" xml:space="preserve">
+    <value>{0}（クエリの表がこの端に無い）</value>
+  </data>
+  <data name="QueryDialog_IncludeRelatedKeyNotSingle" xml:space="preserve">
+    <value>{0}（その端の表は主キーが 1 列でない）</value>
+  </data>
+  <data name="QueryDialog_IncludeDuplicate" xml:space="preserve">
+    <value>{0}（重複）</value>
+  </data>
+  <data name="QueryDialog_IncludeNotAvailable" xml:space="preserve">
+    <value>{0}（一緒に取れないリレーション）</value>
   </data>
   <data name="QueryDialog_IncludeMissingUnknown" xml:space="preserve">
     <value>（図に無いリレーション）</value>

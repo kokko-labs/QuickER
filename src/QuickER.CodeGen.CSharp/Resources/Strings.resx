@@ -391,6 +391,9 @@
   <data name="CodeGen_Query_IncludeEndMismatch" xml:space="preserve">
     <value>Named query '{0}': the Include of the {2} end of relationship {1} was ignored because table '{3}' is not at that end of the relationship.</value>
   </data>
+  <data name="CodeGen_Query_IncludeRelatedKeyNotSingle" xml:space="preserve">
+    <value>Named query '{0}': the Include of the {2} end of relationship {1} was ignored because the table at that end does not have a single-column primary key (the generated repositories and the in-memory store read related rows by a single key).</value>
+  </data>
   <data name="CodeGen_Query_IncludeDuplicate" xml:space="preserve">
     <value>Named query '{0}': the Include of the {2} end of relationship {1} was ignored because it is specified more than once.</value>
   </data>

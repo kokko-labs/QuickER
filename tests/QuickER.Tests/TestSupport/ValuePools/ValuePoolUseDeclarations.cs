@@ -748,6 +748,10 @@ public static class ValuePoolUseDeclarations
         ValuePoolSubject.NotReceiving("Ai/MockDialog", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("Ai/DbConnectionDialog", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("Ai/DbImportSync", GuiOrOsOperations),
+        ValuePoolSubject.NotReceiving(
+            "GeneratedRuntime/EditModelOps",
+            "EditModel・Mapper の C# の中の操作の列（取り外し・印・受け入れ・戻す・組み立て）を受け、DB の比較・束縛の分岐へ値の端を渡さない"
+        ),
         // ---- 値を受けない部分（QuickER.Tests の単体の表） ----
         ValuePoolSubject.NotReceiving(
             "table:EditModelScenarios",

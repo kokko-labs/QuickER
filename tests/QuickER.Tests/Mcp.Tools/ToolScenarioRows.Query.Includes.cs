@@ -163,6 +163,54 @@ internal static partial class ToolScenarioRows
             e => e.Fails().Unchanged().Core.Errors(QueryToolDiagnosticCode.IncludeDuplicate)
         );
 
+        yield return Row(
+                "query-set-includes-related-key-not-single-fails-sqlite",
+                "set_query: 主キーが 1 列でない表（複合主キーの子・主キーの無い子）への includes は、表ごとに名指しして断る"
+                    + "（判定は QueryIncludeRules の RelatedKeyNotSingle。候補から引くと「リレーションが無い」に化ける）"
+            )
+            .Dialect("sqlite")
+            .Base([
+                .. CustomersOrdersRelated,
+                ("add_entity", new { table_name = "order_items" }),
+                KeyColumn("order_items", "order_id"),
+                KeyColumn("order_items", "item_no"),
+                ("add_entity", new { table_name = "order_logs" }),
+                (
+                    "add_column",
+                    new
+                    {
+                        table_name = "order_logs",
+                        column_name = "order_id",
+                        data_type = "int",
+                        is_primary_key = false,
+                        is_nullable = false,
+                    }
+                ),
+                Relate("orders", "order_items", "order_id", "order_id", "FK_order_items_orders"),
+                Relate("orders", "order_logs", "order_id", "order_id", "FK_order_logs_orders"),
+            ])
+            .Call(
+                QueryToolCore.SetQueryToolName,
+                new
+                {
+                    table_name = "orders",
+                    query_name = "Find",
+                    returns = "list",
+                    includes = new[]
+                    {
+                        new { table = "order_items" },
+                        new { table = "order_logs" },
+                    },
+                },
+                e =>
+                    e.Fails()
+                        .Unchanged()
+                        .Core.Errors(
+                            QueryToolDiagnosticCode.IncludeRelatedKeyNotSingle,
+                            QueryToolDiagnosticCode.IncludeRelatedKeyNotSingle
+                        )
+            );
+
         foreach (var (returns, implementation) in new[] { ("count", "dsl"), ("single", "manual") })
         {
             yield return Row(
@@ -232,6 +280,20 @@ internal static partial class ToolScenarioRows
                         )
             );
     }
+
+    /// <summary>表 <paramref name="table"/> へ主キーの int の列を足す呼び出し</summary>
+    private static (string Tool, object Args) KeyColumn(string table, string column) =>
+        (
+            "add_column",
+            new
+            {
+                table_name = table,
+                column_name = column,
+                data_type = "int",
+                is_primary_key = true,
+                is_nullable = false,
+            }
+        );
 
     /// <summary>includes を持つ一覧の簡易 DSL のクエリ Find を、表 <paramref name="table"/> に定義する行</summary>
     private static ToolRow IncludeRow(

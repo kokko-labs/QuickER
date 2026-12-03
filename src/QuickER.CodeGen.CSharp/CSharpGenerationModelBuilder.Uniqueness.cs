@@ -125,11 +125,6 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// </remarks>
     private bool IsEditableConstraint(Column column) => !IsExcludedFromEditModelColumn(column);
 
-    /// <summary>単一主キーを持つ（＝ Repository 契約面が生成される）エンティティかどうか</summary>
-    /// <remarks>Repository モデルの構築判定と EditModel の <c>ValidateUniqueAsync</c> 生成判定が同じ規則を共有する。</remarks>
-    private static bool HasSinglePrimaryKey(Entity entity) =>
-        entity.Columns.Count(column => column.IsPrimaryKey) == 1;
-
     /// <summary>エンティティの UNIQUE 制約から重複事前チェックのテンプレート用ブロックを構築する</summary>
     private UniquenessBlocks BuildUniquenessBlocks(
         Entity entity,
@@ -365,7 +360,8 @@ internal sealed partial class CSharpGenerationModelBuilder
         var constraints = ResolveUniqueConstraints(entity, IsEditableConstraint);
 
         // ValidateUniqueAsync は Repository 契約面（単一主キーが前提）が生成されるエンティティにだけ出せる
-        var hasRepositoryFace = options.GeneratesRepositoryContract && HasSinglePrimaryKey(entity);
+        var hasRepositoryFace =
+            options.GeneratesRepositoryContract && RepositoryEntity.HasSinglePrimaryKey(entity);
 
         return new EditModelUniquenessBlocks(
             constraints.Count > 0

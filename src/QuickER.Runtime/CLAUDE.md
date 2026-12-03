@@ -73,6 +73,8 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
   - `ApplyToEditModel` がコレクションを丸ごと差し替えても、Validate / CollectErrors / HasGraphChanges / AcceptChanges は現在のコレクションを見る。
 - コレクション ChildLink の検証は `EditModelCollection<T>.Validate` へ委譲する。親の `Validate(includeChildren: true)` だけで兄弟間の重複検出（`EditModelUniquenessValidator`）まで走る。
 - `EditModelCollection` は、削除した同一インスタンスを戻すと削除追跡を解除して RowState を削除前へ復元する（`_removed` は削除前の状態を併記して保持。戻した行を「削除＋挿入」で二重保存しない）。
+- 削除追跡（`TrackRemoval`）に載せるのは店に行がある行だけで、新しい行（`IsAdded`）と、足して削除の印を付けた行（`IsDiscardedNewRow`）は載せない。足して印を付けた行を載せると、保存を受け入れる `AcceptRemoved` がほかの追跡の行と一緒に Added にし、その同じインスタンスを戻すと利用者が捨てた行を挿入する。
+  - ガード：`GeneratedRuntime/EditModelOps`（段 1 の印を付ける手 → 段 2 の取り外し → 受け入れ → 戻す、の列で画面の意図のモデルと照らす）。mutation 実証済み（`IsDiscardedNewRow` の条件を外すと赤）。
 - `RemoveAll` は先頭から削除し、`RemovedItems` がコレクション順を保つ。
 - `IsLoading` / `IsReverting` はカウンタにする。フック等からの再入で内側の完了が外側のフラグを解かない。
 - 削除マーク行（`IsRemoved`）は検証・エラー集約の対象外にする（読み側フィルタ）。
@@ -134,11 +136,13 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 
 ### 親参照の EditModel
 
-- Mapper の `CompleteLoad` は、実体が親参照を持つとき（Include で読んだとき）だけ `LoadParentEditModel` で親の EditModel を作って代入する。1 回の読み込みの中で、親のキー（関係の親側の列＝`principal_property_name`。`byte[]` は内容で比べる）が同じ親は 1 つの EditModel を共有する。
+- Mapper の `CompleteLoad` は、実体が親参照を持つとき（Include で読んだとき）だけ `LoadParentEditModel` で親の EditModel を作って代入する。1 回の読み込みの中で、親の表・鍵の列・キーの値（`byte[]` は内容で比べる）が同じ親は 1 つの EditModel を共有する。
+  - 鍵の列は、親の表の主キーが 1 列なら関係に依らず主キー（判定は生成器の `ParentKeyColumnName`＝`RepositoryEntity.HasSinglePrimaryKey`）、主キーが 1 列でない親は関係の親側の列。生成の呼び出しは鍵の列の名前（`keyName`）と値の取り出しを渡し、表のキーは（型・鍵の列の名前・値）。
+  - 主キーで引くので、同じ親の行を主キーへの関係と一意な列への関係の 2 本で指す子どうしは 1 つの EditModel を共有する。鍵の列の名前を表のキーに入れないと、違う列の値が偶然等しい別の親の行（主キー 5 の顧客と一意な列の値 5 の顧客）が 1 つの EditModel になり、画面が別の顧客を出す。主キーが 1 列でない親は関係の列で引くので、2 本の関係で同じ行を指しても別々の EditModel になる（docs に明記）。
   - 共有の表は **呼び出しの引数の `EditModelLoadContext` だけが持つ**（`[ThreadStatic]`・静的な場所に置かない）。引数なしの `CreateEditModel`・`CreateEditModels`・`ApplyToEditModel` は呼び出しごとに新しい表を作り、context を受ける多重定義は呼び出し側の表を使う。子の一覧の `CreateEditModels` と入れ子の親へ同じ context を渡す。静的に置くと、例外で終わった読み込みの表が次の読み込みへ残り、別々の読み込みが同じ親の EditModel を共有する。
   - 親は自分の読み込みの前に表へ登録する（親から子へ戻るグラフをそこで止める）。
   - 親の EditModel は表示用で、子の `ApplyToEntity` は実体の親参照に触らない（親の編集は親の Repository でだけ保存する）。子の `HasChanges` に親の編集は数えない。
-- ガード：`table:EditModelScenarios` の em-parent の行（`parent-shared-within-one-load`・`parent-shared-by-key-across-instances`・`parent-not-loaded-is-null`・`parent-separate-loads-are-not-shared`・`parent-nested-load-shares-each-level`・`parent-shared-with-explicit-context`・`parent-exception-leaves-nothing`・`parent-child-save-does-not-write-parent`）・`CodegenCaseTests` の行 `code-navigation-entity-editmodel-mapper-graph`（`CompleteLoad` の署名と、子の一覧・親へ context を渡す呼び出し）。mutation 実証済み（表を引かない・表を呼び出しをまたいで静的に共有する、の各回で赤）。
+- ガード：`table:EditModelScenarios` の em-parent の行（`parent-shared-within-one-load`・`parent-shared-by-key-across-instances`・`parent-not-loaded-is-null`・`parent-separate-loads-are-not-shared`・`parent-nested-load-shares-each-level`・`parent-shared-with-explicit-context`・`parent-exception-leaves-nothing`・`parent-equal-values-of-different-key-columns-not-shared`・`parent-same-key-column-shared`・`parent-child-save-does-not-write-parent`）・`CodegenCaseTests` の行 `code-navigation-entity-editmodel-mapper-graph`（`CompleteLoad` の署名と、子の一覧・親へ context を渡す呼び出し）・`code-editmodel-parent-key-by-primary-key`（主キーへの 2 本の関係と一意な列への関係の 3 本とも主キーの名前で引き、主キーが 1 列でない親は関係の列で引く）。mutation 実証済み（表を引かない・表を呼び出しをまたいで静的に共有する・表のキーから鍵の列の名前を外す・主キーでなく関係の列を選ぶ、の各回で赤）。
 
 ### 行の編集の打ち切り
 
@@ -146,13 +150,14 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
   - 変わったときだけ `PropertyChanged`（`IsEditing`）を上げる。3 つのメソッドは、印をコアの前に書き（フックの中からの `BeginEdit` を空振りにする再入のガード）、通知はコアの後の `finally` で上げる。`BeginEdit` の通知を写しの前に上げると通知で変えた値が写しに入って `CancelEdit` で戻らず、`CancelEdit` の通知を復元の前に上げると、受け手は印が下りたのに編集中の値を見る。`finally` なので、フックが投げても印と通知が食い違わない。
   - `AbandonRowEdit()` は編集中のときだけ印を下ろして通知する（読み込み・受け入れのたびに通知を出さない）。
 - 写し（確定値と RowState）を古くする入口は、値を戻さずに行の編集を打ち切る：Mapper の読み込み（`ApplyToEditModel` の先頭の明示の `AbandonRowEdit()`）・書いた行の `AcceptSaved`（読み戻し `ReadBackSaved` の先頭）・`AcceptChanges`（先頭）。子を受け入れる `AcceptChanges` は、単一の子（`ChildLink.ForSingle`）とコレクション（`EditModelCollection.AcceptChanges`）が子の `AcceptChanges` を呼ぶので、子は自分で打ち切る。打ち切らないと、後から届く `CancelEdit` が読み込んだ値・受け入れた状態を古い写しへ戻す（`AcceptChanges` の後の `CancelEdit` が受け入れを取り消していた）。
+- 行が `EditModelCollection` を出る入口も打ち切る：`RemoveItem`（取り外した行）・`SetItem`（置き換えられた行）・`ClearItems`（今ある全部の行）が、削除追跡より前に `AbandonRowEdit()` を呼ぶ。DataGrid や CollectionView は編集中の行を取り外した後でその行の `CancelEdit` を呼ぶので、打ち切らないと取り消しが削除の印（追跡に載せた RowState）を写しの状態（Unchanged・Added）へ戻し、取り外した行が保存で消えずに残るか、新しい行が保存の組み立てに戻る。
 - 打ち切らない入口と理由：
   - `ExecuteLoad`・`BeginLoad`：`CancelEditCore` 自身が `BeginLoad` の中で写しを戻すので、ここで打ち切ると取り消しが壊れる。Mapper の読み込みは自分で先に打ち切る。
   - `MarkUnchanged` の直呼び・`MarkAdded`・`MarkRemoved`・`MarkUpdated`・`RowState` の setter：状態の素の操作で、行の編集の中で呼べば編集の一部（取り消しで戻るのが `IEditableObject` の意味）。受け入れの意味は呼ぶ側（`AcceptChanges`・`AcceptSaved`）が持つ。
   - フックが飛ばした行・削除した行の `AcceptSaved`・子を受け入れない `AcceptChanges(false)` の子：状態を変えないので写しは古くならない。
-  - `AcceptRemoved`（追跡の行を Added へ）・`ClearItems`（追跡の行を元の状態へ）・削除確定行がコレクションを出る受け入れ：コレクションの外の行で、受け入れでもない。
+  - `AcceptRemoved`（追跡の行を Added へ）・`ClearItems` が追跡の行を元の状態へ戻す手・削除確定行がコレクションを出る受け入れ：もうコレクションの外の行で、受け入れでもない（取り外した時点で打ち切ってある）。
   - `RevertInput`：入力文字列だけを作り直し、写しが持つ確定値と RowState は変わらない。
-- ガード：`table:EditModelScenarios` の em-row-edit の行（`begin`・`begin-twice`・`end`・`end-without-begin`・`cancel`・`cancel-without-begin`・`load-abandons`・`load-without-edit`・`restart-after-load`・`accept-saved-abandons`・`accept-saved-skipped-keeps`・`accept-saved-without-edit`・`accept-saved-abandons-child`・`accept-changes-abandons`・`accept-changes-abandons-updated-row`・`accept-changes-without-edit`・`restart-after-accept-changes`・`accept-changes-abandons-children`・`accept-changes-without-children-keeps`・`collection-accept-changes-abandons`・`begin-hook-throws`・`end-hook-throws`・`cancel-hook-throws`・`begin-notifies-after-snapshot`・`cancel-notifies-after-restore`）。mutation 実証済み（打ち切り 3 か所・通知・変化の判定・通知の位置・`finally`・単一の子の伝搬を 1 か所ずつ外す各回で赤）。
+- ガード：`table:EditModelScenarios` の em-row-edit の行（`begin`・`begin-twice`・`end`・`end-without-begin`・`cancel`・`cancel-without-begin`・`load-abandons`・`load-without-edit`・`restart-after-load`・`accept-saved-abandons`・`accept-saved-skipped-keeps`・`accept-saved-without-edit`・`accept-saved-abandons-child`・`accept-changes-abandons`・`accept-changes-abandons-updated-row`・`accept-changes-without-edit`・`restart-after-accept-changes`・`accept-changes-abandons-children`・`accept-changes-without-children-keeps`・`collection-accept-changes-abandons`・`begin-hook-throws`・`end-hook-throws`・`cancel-hook-throws`・`begin-notifies-after-snapshot`・`cancel-notifies-after-restore`・`remove-abandons-saved-row`・`remove-abandons-new-row`・`remove-without-edit`・`replace-abandons-replaced-row`・`clear-abandons`・`view-edit-item-remove`＝ListCollectionView の EditItem の後の Remove）・`GeneratedRuntime/EditModelOps`（取り外しの手の後の CancelEdit を画面の意図のモデルと照らす）。mutation 実証済み（打ち切り 3 か所・取り外しの 3 か所・通知・変化の判定・通知の位置・`finally`・単一の子の伝搬を 1 か所ずつ外す各回で赤）。
 
 ## rowversion による楽観排他
 
@@ -451,7 +456,18 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
 
 - EditModel が保存を受け入れるのは Mapper の `AcceptSaved` で、保存の後の Entity の状態を 1 行ずつ見て決める。`editModel.AcceptChanges()` の意味は変えない（保存を見ずに全部を受け入れる）。
   - 生成 `ApplyToEntity` の最後の `RememberApplied` が、EditModel に自分から作った Entity を覚えさせる（Core の internal。読み込み〔`ApplyToEditModel`〕と受け入れで捨てる）。子は位置でなくこの対応でたどる（保存は削除した子をコレクションから外すので、位置ではたどれない）。
+  - 覚えるのは保存用の組み立て（`includeRemoved: true`）だけで、表示用の組み立て（`false`）は記録を変えない（Mapper の `RememberApplied` の先頭の判定）。最後の保存用の組み立てが前の記録を置き換えるので、受け入れられるのは最後に組み立てたグラフだけ。表示用の組み立てが記録を置き換えると、保存したグラフの代わりに保存していない表示用の Entity（Added のまま）を見て、書いた行をフックが飛ばした行と取り違え、保存した変更が受け入れられずに残る。
+  - ガード：`GeneratedRuntime/EditModelOps`（段 2 の手の表示用の組み立て → 受け入れ）。mutation 実証済み（判定を外すと赤）。
+  - Mapper の `AcceptSaved(editModel, entity)` は、EditModel が覚えている最後の保存用の Entity と違う Entity（参照の比較）を受けたら、何も受け入れずに契約を名指しした `InvalidOperationException` を投げる（覚えていなければ渡された Entity で受け入れる）。子は記録でたどるので、2 回目の保存用の組み立ての後に 1 回目の Entity で受け入れると、根は 1 回目の結果・子は 2 回目の Entity（保存していない Added のまま）を見て、書いた行をフックが飛ばした行と取り違える。黙って受け入れるとその食い違いが残る。コレクションの `AcceptSaved` は要素ごとに記録で引くので、この検査を持たない。
+  - ガード：`GeneratedRuntime/EditModelOps`（段 2 の手の保存用の組み立て → 受け入れ＝表明 6：投げて店は保存の結果のまま・HasGraphChanges と RemovedItems は受け入れる前のまま。続けて 2 回目の Entity〔保存していない〕で受け入れ直すと投げず、どの行も保存が飛ばした行の扱いで残る〔足して消した新しい行だけは去る〕）。mutation 実証済み（検査を外すと 8 群が赤・受け入れてから投げると 6 群が赤）。
   - Entity が Unchanged＝書いた行は、列を読み戻して（`LoadSavedColumns`＝既定は `LoadColumns`。子のコレクションは作り直さない）Unchanged にする。読み戻しを外すと、版が古いままで 2 回目の保存が偽の競合になり、Before フックが書いたキーも戻らない。
+  - 組み立ての後・受け入れの前の変更（保存の間の編集・`MarkRemoved()`・`Remove()`）は、受け入れが残して次の保存が書く。
+    - `RememberApplied` が確定値の写しを取り（列の表 `EditModelColumns`。BeginEdit の写しとは別の配列）、書いた行の受け入れは、読み戻しの前に写しと違う列（比べ方は setter と同じ `object.Equals`＝値オブジェクトは値・配列は参照）を控え、読み戻しの後に戻す。戻した列があれば Updated、組み立ての後に印を付けた行は `Removed` のまま（足して消した行の印 `_removedWhileAdded` は外して通常の削除にする）、どちらでもなければ Unchanged。読み戻しは先に行の編集を打ち切る（値は戻さない）。
+    - コレクションの受け入れは、外す・受け入れる・追跡から外すを全部決めてから当てる（受け入れが記録を捨てるので、順に当てると後の判定が記録を読めない）。削除が保存されたかは、組み立てた Entity が削除だったかも見る。印・追跡中の要素も、実体が書かれた（`AppliedRowWritten`＝削除でなく変更なし）なら読み戻して版を新しくし、追跡中の要素の戻す状態（`PriorState`）を受け入れた状態にする（組み立ての前に印を付けて外した要素は除く）。
+    - 保存用の組み立ての後に外した新しい行は、保存が挿入しうるので追跡する（`TrackRemoval`）。挿入されていれば追跡に残って次の保存が消し、されていなければ受け入れで去る（`RemovedItems` と `HasChanges` は受け入れまでこの行を含む）。保存が投げたときは追跡に残り、次の保存用の組み立てはこの行を入れず（Mapper の `CreateEntities` の `IsDiscardedNewRow` の絞り込み）、その保存の受け入れで去る。絞り込みを外すと、組み立て直したグラフが店に無い行の削除を持ち、EF Core のグラフ保存が断る。
+    - 組み立ての後に差し替えた単一の子は、`ChildLink` が組み立てたときの子（`RememberBuilt`）を覚えていて、書かれていれば受け入れる。受け入れないと、版の古いその子を付け直した保存が同じ主キーの挿入か偽の競合になる。
+  - 削除を保存した子を追跡から戻すとき（`MarkSubtreeAdded`）、印の付いた子孫は Added にせず足して消した行と同じ状態にし（`MarkDescendantAdded`）、その下はたどらない。部分木の記録は捨てる（消えた行を書いた行と読ませない）。Added にすると、親を戻した保存が利用者の消した子孫を挿入する。
+  - ガード：`GeneratedRuntime/EditModelOps`（段 2 の編集・印・Remove を A＝組み立ての後・B＝受け入れの前に当てる列と、F＝保存が投げた後〔Before フックが投げる保存〕に当てて組み立て直す列と、段 4 の親の戻し。受け入れの後の表明 3〔HasGraphChanges〕は段 2 の手に依らず掛ける。受け入れの前の組み立ての削除は店にある行だけを名指す〔表明 7〕。投げた保存は店と HasGraphChanges・RemovedItems を変えない〔表明 8〕。既知の失敗は空）。判定役は EditModel の状態を読まず、自分の表（店と画面の意図）から期待を作る。mutation 実証済み（列を戻す・状態を決める・印の行を Removed のまま残す・足して消した印を外す・印と追跡中の書いた行の受け入れ・足して消した印の行のうち書いた行を残す判定（コレクションと単一の子）・戻した親の要素の子孫・差し替えた単一の子・組み立ての後に外した新しい行の追跡・戻す状態の更新を 1 つずつ戻すと、どれも 1〜8 群が赤。組み立て直しの絞り込みを外すと、新しい行の 3 群が F の Remove の列の表明 7 で赤）。エンジンから届かない腕（戻した要素の単一の子・戻した後の手・コレクションの受け入れにだけ現れる腕）は、`EditModelOpSequenceNotGenerated` に Pending で宣言する。
   - Added・Updated のまま＝フックが飛ばした行は、状態を残す。
   - Removed＝削除した行。根と単一のカスケード子は、フックが飛ばした削除と見分けられないので削除済みとして扱う（docs の Save フックの節）。コレクションの子の削除は、親の Entity のカスケードの子に残っていればフックが飛ばしたとみなして削除待ちのまま残す（`Remove()` は追跡に、`MarkRemoved()` はコレクションに）。
 - 除外した無制限バイナリ列がある図は、EF Core のリポジトリを生成しない構成でだけ、生成 Mapper の `LoadSavedColumns` が読み戻しの前に Entity の除外列を未取得の値へ戻す（NOT NULL の非 VO＝空配列・NULL 許容＝null・NOT NULL の VO＝`null!`）。外すと、保存した Entity を使い回した次の保存が更新ガードで止まる。

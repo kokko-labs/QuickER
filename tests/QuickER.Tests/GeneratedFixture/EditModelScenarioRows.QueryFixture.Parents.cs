@@ -8,7 +8,7 @@ namespace QuickER.Tests.GeneratedQueryFixture;
 
 /// <summary>
 /// em-parent：一緒に読んだ親参照を EditModel へ読み込む（Mapper の <c>LoadParentEditModel</c>）。1 回の読み込み
-/// （<c>CreateEditModels</c>・<c>CreateEditModel</c> の 1 回の呼び出し）の中で同じキーの親は 1 つの EditModel を共有し、
+/// （<c>CreateEditModels</c>・<c>CreateEditModel</c> の 1 回の呼び出し）の中で同じ鍵の列・同じキーの親は 1 つの EditModel を共有し、
 /// 読み込みの間の表は呼び出しの引数（<c>EditModelLoadContext</c>）だけが持つ。子の保存は親を書かない
 /// </summary>
 /// <remarks>
@@ -149,6 +149,55 @@ internal static partial class EditModelScenarioRows
                 })
             ),
             new(
+                "parent-equal-values-of-different-key-columns-not-shared",
+                null,
+                "違う鍵の列（主キーと一意な列への 2 本の関係）の値が偶然等しい別の親の行は、1 回の読み込みでも別の EditModel になる",
+                new(() =>
+                {
+                    var context = new EditModelLoadContext();
+                    var mapper = new CustomerMapper();
+                    var viaPrimaryKey = mapper.LoadParentEditModel(
+                        ParentCustomer(5, "A", balance: 1m),
+                        "CustomerId",
+                        static parent => parent.CustomerId.Value,
+                        context
+                    );
+                    var viaUniqueColumn = mapper.LoadParentEditModel(
+                        ParentCustomer(7, "B", balance: 5m),
+                        "Balance",
+                        static parent => (int)parent.Balance!.Value,
+                        context
+                    );
+
+                    viaUniqueColumn.Should().NotBeSameAs(viaPrimaryKey);
+                    viaUniqueColumn!.Name!.Value.Should().Be("B");
+                })
+            ),
+            new(
+                "parent-same-key-column-shared",
+                null,
+                "同じ鍵の列で同じ値の親は、別の関係から読んでも 1 つの EditModel になる（生成の Mapper は主キーが 1 列の親を主キーで引く）",
+                new(() =>
+                {
+                    var context = new EditModelLoadContext();
+                    var mapper = new CustomerMapper();
+                    var first = mapper.LoadParentEditModel(
+                        ParentCustomer(5, "A", balance: 1m),
+                        "CustomerId",
+                        static parent => parent.CustomerId.Value,
+                        context
+                    );
+                    var second = mapper.LoadParentEditModel(
+                        ParentCustomer(5, "A", balance: 1m),
+                        "CustomerId",
+                        static parent => parent.CustomerId.Value,
+                        context
+                    );
+
+                    second.Should().BeSameAs(first);
+                })
+            ),
+            new(
                 "parent-child-save-does-not-write-parent",
                 null,
                 "親の EditModel を編集しても、子の ApplyToEntity は実体の親参照を書かない（親は親のリポジトリでだけ保存する）",
@@ -170,12 +219,13 @@ internal static partial class EditModelScenarioRows
             ),
         ];
 
-    private static CustomerEntity ParentCustomer(int id, string name)
+    private static CustomerEntity ParentCustomer(int id, string name, decimal? balance = null)
     {
         var customer = new CustomerEntity
         {
             CustomerId = CustomerIdValue.Create(id),
             Name = NameValue.Create(name),
+            Balance = balance is { } value ? BalanceValue.Create(value) : null,
         };
         customer.MarkUnchanged();
         return customer;

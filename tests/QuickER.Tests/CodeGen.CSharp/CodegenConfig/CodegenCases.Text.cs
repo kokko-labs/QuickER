@@ -2497,7 +2497,7 @@ internal static partial class CodegenCases
                         "OrderMapper",
                         "CompleteLoad",
                         "LoadParentEditModel",
-                        ["Customer", "?", "context"]
+                        ["Customer", "\"CustomerId\"", "?", "context"]
                     ),
                     // 検証
                     Type("EditModelMessages", kind: "class", modifiers: "public static"),

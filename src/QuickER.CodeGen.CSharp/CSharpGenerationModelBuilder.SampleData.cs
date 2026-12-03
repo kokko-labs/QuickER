@@ -132,7 +132,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         var counts = diagram.Entities.ToDictionary(
             entity => entity.Id,
             entity =>
-                HasSinglePrimaryKey(entity)
+                RepositoryEntity.HasSinglePrimaryKey(entity)
                     ? Math.Min(MaxSampleRows, ConstraintCapacity(entity, columnsById))
                     : 0
         );

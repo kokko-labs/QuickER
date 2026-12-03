@@ -6,7 +6,21 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Breaking changes
+
+#### Generated code
+
+- **A mapper's `LoadParentEditModel` and `RememberApplied` take one more argument each, and `AcceptSaved` refuses an entity other than the last one built** — Pass the key column name (`keyName`) to `LoadParentEditModel` and `includeRemoved` to `RememberApplied`. `AcceptSaved` throws `InvalidOperationException` and accepts nothing unless it gets the entity last built with `includeRemoved: true`
+
 ### Fixed
+
+#### Generated code
+
+- **A named query refuses a navigation whose table lacks a single-column primary key** — The generator, the query definition dialog and `set_query` now name it, as the QuickER and in-memory repositories always failed to load it
+- **The OpenAPI description fixes the operations of a table whose name starts with a digit** — The transforms now find each generated operation by its metadata instead of by parsing its operationId
+- **Removing an edit model from its collection ends its row edit, and a removed new row stays discarded** — A `CancelEdit` from a `DataGrid` after `Remove`, replacing or `Clear` undid the removal, and a new row marked removed was inserted when added back after `AcceptSaved`
+- **`AcceptSaved` follows the last graph built for saving, and parent edit models are shared by primary key** — A build with `includeRemoved: false` left saved changes unaccepted, and two parents whose different key columns held the same value shared one parent edit model
+- **`AcceptSaved` keeps edits, deletion marks and `Remove()` made after the build, and a restored child with a deleted save no longer inserts its marked descendants** — Edits made during the save were lost to the read-back, and the next save inserted a duplicate key or raised a false conflict. A new row removed after the build stays in `RemovedItems` and `HasChanges` until the acceptance, and a rebuild after a save that throws leaves it out
 
 #### DB sync & DDL
 

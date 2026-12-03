@@ -900,9 +900,33 @@ namespace QuickER.CodeGen.UI.Resources {
             }
         }
 
-        public static string QueryDialog_IncludeMissing {
+        public static string QueryDialog_IncludeNotNavigable {
             get {
-                return ResourceManager.GetString("QueryDialog_IncludeMissing", resourceCulture);
+                return ResourceManager.GetString("QueryDialog_IncludeNotNavigable", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_IncludeEndMismatch {
+            get {
+                return ResourceManager.GetString("QueryDialog_IncludeEndMismatch", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_IncludeRelatedKeyNotSingle {
+            get {
+                return ResourceManager.GetString("QueryDialog_IncludeRelatedKeyNotSingle", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_IncludeDuplicate {
+            get {
+                return ResourceManager.GetString("QueryDialog_IncludeDuplicate", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_IncludeNotAvailable {
+            get {
+                return ResourceManager.GetString("QueryDialog_IncludeNotAvailable", resourceCulture);
             }
         }
 

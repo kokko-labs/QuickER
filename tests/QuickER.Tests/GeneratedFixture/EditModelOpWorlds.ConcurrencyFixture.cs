@@ -1,0 +1,260 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using QuickER.Tests.GeneratedFixture;
+
+namespace QuickER.Tests.GeneratedConcurrencyFixture;
+
+/// <summary>
+/// EditModel の操作の列の版つきの世界（<c>ConcurrencyFixture.g.cs</c> の gadgets → gadget_notes・インメモリのストアが版を照合する）。対象はノート
+/// </summary>
+/// <remarks>
+/// 最初の行はガジェット 1・ノート 10 と 11。新しい対象は段 1 の前に足す。2 回目の保存は受け入れが読み戻した版で照合されるので、
+/// 版を読み戻さない受け入れは偽の競合として保存の違反になる。
+/// </remarks>
+internal sealed class EditModelOpNoteWorld : IEditModelOpWorld
+{
+    private readonly InMemoryDataStore _store = new();
+    private readonly GadgetMapper _mapper = new();
+    private readonly GadgetEditModel _root;
+    private readonly GadgetNoteEditModel _target;
+
+    /// <summary>世界を作る</summary>
+    /// <param name="newTarget">対象が新しい行か</param>
+    public EditModelOpNoteWorld(bool newTarget)
+    {
+        Seed();
+        _root = _mapper.CreateEditModel(Load());
+        _target = newTarget
+            ? NewNote(EditModelOpGroups.NewKey, "n900")
+            : _root.GadgetNotes.Single(note => note.NoteId!.Value == 10);
+
+        if (newTarget)
+        {
+            _root.GadgetNotes.Add(_target);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Apply(EmStep step) =>
+        EditModelOpCollection.Apply(
+            _root.GadgetNotes,
+            _target,
+            step,
+            (note, value) => note.BindingNote = value,
+            key => NewNote(key, "f" + key.ToString(CultureInfo.InvariantCulture))
+        );
+
+    /// <inheritdoc/>
+    public object BuildForSave() => _mapper.CreateEntity(_root, includeRemoved: true);
+
+    /// <inheritdoc/>
+    public void BuildForDisplay() => _mapper.CreateEntity(_root, includeRemoved: false);
+
+    /// <inheritdoc/>
+    public Task SaveAsync(object graph) =>
+        new InMemoryGadgetRepository(_store).SaveAsync((GadgetEntity)graph);
+
+    /// <inheritdoc/>
+    public Task SaveFailingAsync(object graph) =>
+        new InMemoryGadgetRepository(
+            _store,
+            new SaveHookRegistry()
+                .Add(new ThrowingHook<GadgetEntity>())
+                .Add(new ThrowingHook<GadgetNoteEntity>())
+        ).SaveAsync((GadgetEntity)graph);
+
+    /// <inheritdoc/>
+    public IReadOnlyList<(string Table, int Key)> DeletionsIn(object graph) =>
+        ((GadgetEntity)graph)
+            .GadgetNotes.Where(note => note.IsRemoved)
+            .Select(note => (EditModelOpGroups.Notes, note.NoteId.Value))
+            .ToList();
+
+    /// <inheritdoc/>
+    public void AcceptSaved(object graph) => _mapper.AcceptSaved(_root, (GadgetEntity)graph);
+
+    /// <inheritdoc/>
+    public void AcceptChanges() => _root.AcceptChanges();
+
+    /// <inheritdoc/>
+    public void Restore(EmRestore restore)
+    {
+        switch (restore)
+        {
+            case EmRestore.None:
+                return;
+            case EmRestore.Target:
+                _root.GadgetNotes.Add(_target);
+                return;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(restore), restore, null);
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task<
+        IReadOnlyDictionary<string, IReadOnlyDictionary<int, string>>
+    > ReadStoreAsync()
+    {
+        var notes = await new InMemoryGadgetNoteRepository(_store).GetAllAsync();
+        return new Dictionary<string, IReadOnlyDictionary<int, string>>(StringComparer.Ordinal)
+        {
+            [EditModelOpGroups.Notes] = notes.ToDictionary(
+                note => note.NoteId.Value,
+                note => note.Note.Value
+            ),
+        };
+    }
+
+    /// <inheritdoc/>
+    public bool HasGraphChanges() => _root.HasGraphChanges();
+
+    /// <inheritdoc/>
+    public IReadOnlyList<(string Table, int Key, bool IsRemoved)> RemovedItems() =>
+        _root
+            .GadgetNotes.RemovedItems.Select(note =>
+                (EditModelOpGroups.Notes, note.NoteId!.Value, note.IsRemoved)
+            )
+            .ToList();
+
+    /// <summary>最初の行をストアへ書く（版はストアが刻む）</summary>
+    private void Seed()
+    {
+        Put(
+            new GadgetEntity
+            {
+                GadgetId = GadgetIdValue.Create(1),
+                Name = NameValue.Create("s1"),
+                RowVer = RowVerValue.Create(new byte[8]),
+            }
+        );
+
+        foreach (var key in new[] { 10, 11 })
+        {
+            Put(
+                new GadgetNoteEntity
+                {
+                    NoteId = NoteIdValue.Create(key),
+                    GadgetId = GadgetIdValue.Create(1),
+                    Note = NoteValue.Create("s" + key.ToString(CultureInfo.InvariantCulture)),
+                    RowVer = RowVerValue.Create(new byte[8]),
+                }
+            );
+        }
+    }
+
+    /// <summary>行を新しい行としてストアへ書く（読み込みのシードと同じ形）</summary>
+    private void Put(EntityBaseCore entity)
+    {
+        entity.MarkAdded();
+        _store.Put(entity);
+    }
+
+    /// <summary>ストアからガジェットのグラフを読み、全部を Unchanged にする</summary>
+    private GadgetEntity Load()
+    {
+        var gadget = _store.Snapshot<GadgetEntity>().Single();
+
+        foreach (var note in _store.Snapshot<GadgetNoteEntity>().OrderBy(note => note.NoteId.Value))
+        {
+            gadget.GadgetNotes.Add(note);
+            note.MarkUnchanged();
+        }
+
+        gadget.MarkUnchanged();
+        return gadget;
+    }
+
+    /// <summary>新しいノートの EditModel（ガジェット 1 の子）</summary>
+    private static GadgetNoteEditModel NewNote(int key, string text)
+    {
+        var note = new GadgetNoteMapper().CreateEditModel();
+        note.BindingNoteId = key.ToString(CultureInfo.InvariantCulture);
+        note.BindingGadgetId = "1";
+        note.BindingNote = text;
+        return note;
+    }
+}
+
+/// <summary>EditModel の操作の列の、コレクションの要素への手（版つきの世界のフィクスチャの型で当てる。フィクスチャごとに EditModelCollection の型が違うので、3 階層の世界の同じ関数を写す）</summary>
+internal static class EditModelOpCollection
+{
+    /// <summary>BeginEdit と CancelEdit の間に入れる値（取り消されるので保存に出ない）</summary>
+    public const string CancelledValue = "cancelled";
+
+    /// <summary>手を当てる</summary>
+    /// <param name="collection">対象を持つコレクション</param>
+    /// <param name="target">対象</param>
+    /// <param name="step">手</param>
+    /// <param name="edit">比べる列へ値を入力する</param>
+    /// <param name="fresh">置き換えの新しい行を作る（キー）</param>
+    public static void Apply<T>(
+        EditModelCollection<T> collection,
+        T target,
+        EmStep step,
+        Action<T, string> edit,
+        Func<int, T> fresh
+    )
+        where T : EditModelBaseCore
+    {
+        switch (step.Move)
+        {
+            case EmMove.Edit:
+                edit(target, step.Value!);
+                return;
+            case EmMove.MarkRemoved:
+                target.MarkRemoved();
+                return;
+            case EmMove.Remove:
+                collection.Remove(target);
+                return;
+            case EmMove.Replace:
+            {
+                var index = collection.IndexOf(target);
+
+                if (index < 0)
+                {
+                    throw new InvalidOperationException("置き換える対象がコレクションに無い");
+                }
+
+                collection[index] = fresh(step.FreshKey!.Value);
+                return;
+            }
+            case EmMove.Restore:
+                collection.Add(target);
+                return;
+            case EmMove.Clear:
+                collection.Clear();
+                return;
+            case EmMove.BeginEditCancel:
+                target.BeginEdit();
+                edit(target, CancelledValue);
+                target.CancelEdit();
+                return;
+            case EmMove.BeginRemoveCancel:
+                target.BeginEdit();
+                collection.Remove(target);
+                target.CancelEdit();
+                return;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(step), step.Move, null);
+        }
+    }
+}
+
+/// <summary>書く行ごとに <see cref="EmInjectedSaveFailure"/> を投げる Before フック（位置 F の失敗した保存を作る）</summary>
+/// <typeparam name="TEntity">実体の型</typeparam>
+internal sealed class ThrowingHook<TEntity> : ISaveHook<TEntity>
+    where TEntity : EntityBaseCore
+{
+    /// <inheritdoc/>
+    public Task<bool> BeforeSaveAsync(
+        TEntity entity,
+        SaveOperation operation,
+        CancellationToken cancellationToken = default
+    ) => throw new EmInjectedSaveFailure();
+}

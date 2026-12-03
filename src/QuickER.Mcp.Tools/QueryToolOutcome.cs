@@ -225,6 +225,12 @@ public enum QueryToolDiagnosticCode
     /// </summary>
     IncludeUnsupportedShape,
 
+    /// <summary>
+    /// includes の table の主キーが 1 列でない（複合主キー・主キーなし。生成 Repository とインメモリが辿った先の行を 1 列のキーで読むため）。
+    /// <see cref="QueryToolDiagnostic.Table"/>＝相手の表名
+    /// </summary>
+    IncludeRelatedKeyNotSingle,
+
     /// <summary>同じナビゲーションを 2 回指定した（<see cref="QueryToolDiagnostic.Table"/>＝相手の表名）</summary>
     IncludeDuplicate,
 }

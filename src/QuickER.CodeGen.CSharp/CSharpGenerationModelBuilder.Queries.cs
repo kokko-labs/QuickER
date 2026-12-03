@@ -889,7 +889,12 @@ internal sealed partial class CSharpGenerationModelBuilder
                     Strings.CodeGen_Query_IncludeUnknownRelationship,
                 QueryIncludeViolationKind.NotNavigable => Strings.CodeGen_Query_IncludeNotNavigable,
                 QueryIncludeViolationKind.EndMismatch => Strings.CodeGen_Query_IncludeEndMismatch,
-                _ => Strings.CodeGen_Query_IncludeDuplicate,
+                QueryIncludeViolationKind.RelatedKeyNotSingle =>
+                    Strings.CodeGen_Query_IncludeRelatedKeyNotSingle,
+                QueryIncludeViolationKind.Duplicate => Strings.CodeGen_Query_IncludeDuplicate,
+                _ => throw new InvalidOperationException(
+                    $"Unknown include violation kind: {violation.Kind}"
+                ),
             };
 
             if (format is null)

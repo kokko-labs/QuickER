@@ -267,7 +267,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **パラメータ名の予約は「外すとコンパイルできない名前だけ」、生成本体が呼ぶメンバーは `this.` で修飾する**：予約が増え続けるか、同名パラメータがメンバーを隠す。→ 同上「パラメータ名の予約と this 修飾」
 - **列の削除は名前付きクエリを書き換えず、削除した列を参照するクエリを名指しする。判定は `QueryColumnReferences` だけで、条件の列名の読み方は名前の変更の追従と共有する**：消すと契約や条件の意味が黙って変わり、知らせないと切れた参照がダイアログ・生成で初めて見つかる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「列の削除とクエリの参照」
 - **簡易 DSL の条件の検証に失敗したクエリは Warning でそのクエリだけ飛ばす（Error にしない・`hasError` は必ず立てる）**：Error だと列 1 本の削除で生成全体が止まり、飛ばさずに続けると壊れた条件が全件取得のメソッドになる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「条件の検証の失敗はそのクエリだけ飛ばす」
-- **名前付きクエリの Include は判定の正本 `QueryIncludeRules` 1 つを生成器・クエリ定義ダイアログ・`set_query` が通し、生成は使えない Include だけを警告で外す。マージ取込は見つけ直したリレーションの Id を保つ**：写しを作るとダイアログで選べるのに生成で外れる組ができ、Error にするとリレーション 1 本の削除で生成全体が止まり、Id を保たないと取り込み直すたびに Include が切れた参照になる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「一緒に取るナビゲーション（Include）」
+- **名前付きクエリの Include は判定の正本 `QueryIncludeRules` 1 つを生成器・クエリ定義ダイアログ・`set_query` が通し、生成は使えない Include（辿った先の表の主キーが 1 列でないものを含む）だけを警告で外す。マージ取込は見つけ直したリレーションの Id を保つ**：写しを作るとダイアログで選べるのに生成で外れる組ができ、Error にするとリレーション 1 本の削除で生成全体が止まり、主キーが 1 列でない表を通すと QuickER 版とインメモリが実行時に必ず投げ、Id を保たないと取り込み直すたびに Include が切れた参照になる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「一緒に取るナビゲーション（Include）」
 
 ### 生成ダイアログ
 
@@ -279,7 +279,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **ランタイムの正本は Scriban テンプレートで、`src/QuickER.Runtime*/Runtime*.g.cs` は再生成物（手編集禁止）**：手で直すと再生成で消える。ランタイム 7 パッケージの CLAUDE.md の一覧もここ。→ `src/QuickER.Runtime/CLAUDE.md`「ランタイムの CLAUDE.md 一覧」
 - **`BulkInsertAsync` の契約は 4 実装で共通**（null 要素はスキップ・戻り値は実挿入数・空は接続を開かず 0・冒頭で取り消し確認・外部キーのとおりに書きナビゲーションを変えない・渡した順に入れる）：実装先ごとに挙動が割れる。→ `src/QuickER.Runtime/CLAUDE.md`「BulkInsert の契約」
 - **EditModel は確定値が正本で `BindingXxx` はその表示投影。エラーは 2 ストア（入力系と重複）で、どちらもチェックごとの枠に分ける（入力は変換・必須・OnValidate）**：入力文字列から再パースすると秒未満や Kind が落ち、片方の解消が他方の所見を消して不正入力が保存される（OnValidate の外しが変換・必須のエラーを消すなど）。→ `src/QuickER.Runtime/CLAUDE.md`「EditModel のロード意味論と検証経路」
-- **行の編集（IEditableObject）の写しを古くする入口（Mapper の読み込み・書いた行の `AcceptSaved`・`AcceptChanges`）は値を戻さずに行の編集を打ち切り、印は読み取り専用の `IsEditing` で、変わったときだけ手の後に通知する**：打ち切らないと、後から届く `CancelEdit` が読み込んだ値・受け入れた状態を古い写しへ戻す。`BeginLoad` で打ち切ると取り消し自身の復元が壊れる。→ `src/QuickER.Runtime/CLAUDE.md`「行の編集の打ち切り」
+- **行の編集（IEditableObject）の写しを古くする入口（Mapper の読み込み・書いた行の `AcceptSaved`・`AcceptChanges`・コレクションからの取り外し）は値を戻さずに行の編集を打ち切り、印は読み取り専用の `IsEditing` で、変わったときだけ手の後に通知する**：打ち切らないと、後から届く `CancelEdit` が読み込んだ値・受け入れた状態・削除の印を写しへ戻す。`BeginLoad` で打ち切ると取り消しが壊れる。→ `src/QuickER.Runtime/CLAUDE.md`「行の編集の打ち切り」
 - **EditModel のコレクション内の重複の比べ方は全体の既定 `ValueComparer` と EditModel の `GetUniquenessValueComparer` で差し替え、組の比較子は列ごとに同じ比較子で `Equals` と `GetHashCode` を求める（既定は序数のまま）**：片方だけを比較子にすると、比較子の下で等しい値が別の組に入って重複を見逃す。→ `src/QuickER.Runtime/CLAUDE.md`「コレクション内の重複の比較子」
 - **rowversion の有無がそのまま楽観排他のポリシー。`ConcurrencyMode` の未定義値は入口で fail-fast、「行なし」と「版が古い」は実在確認で区別**：未定義値が黙って強制上書きになる。→ `src/QuickER.Runtime/CLAUDE.md`「rowversion による楽観排他」
 - **Save フックはグラフ保存の 2 形態だけで発火する。Before の `false` はその 1 件を単独スキップ、After はコミット前・同一トランザクション**：直接 CRUD に発火させると契約が崩れ、整合の責任が曖昧になる。→ `src/QuickER.Runtime/CLAUDE.md`「Save フック」
@@ -299,7 +299,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **グラフ保存の書く順は `GraphSaveOrder` の 1 つで、フックの順は 4 実装先で同じ・文の順は QuickER 版とインメモリが同じで、EF Core は SaveChanges が決める**：子を別の親へ移して元の親を消す保存や、削除した一意な値の再利用が実装先ごとに割れる。→ `src/QuickER.Runtime/CLAUDE.md`「書く順」
 - **グラフ保存が成功したら削除した子は親のコレクションから外れる（`CascadeCollections.RemoveDeletedChildren`）**：外れないと再保存で削除済みの子が残る。→ `src/QuickER.Runtime/CLAUDE.md`「削除した子の外れ方」
 - **外部キーとナビゲーションが食い違うグラフと、同じ行を 2 回書くグラフは `GraphConsistency.Check` で書く前に断る**：実装先ごとに保存結果が割れる（下に変更のある形は、QuickER 版が主キーで失敗し EF Core 版が After のフックを道の数だけ鳴らしていた）。→ `src/QuickER.Runtime/CLAUDE.md`「整合の検査」
-- **EditModel は保存後の Entity の状態を 1 行ずつ見て `AcceptSaved` で受け入れる（`AcceptChanges()` は全部受け入れる別物）**：版が古いままの 2 回目の保存が偽の競合になり、飛ばした行まで確定する。→ `src/QuickER.Runtime/CLAUDE.md`「AcceptSaved」
+- **EditModel は保存後の Entity の状態を 1 行ずつ見て `AcceptSaved` で受け入れ（`AcceptChanges()` は全部受け入れる別物）、受け入れが見る組み立ての記録は保存用の組み立てだけが置き換え、最後の組み立てでない Entity は断る。組み立ての後の編集・印・`Remove()` は受け入れが残し、削除を保存した子を戻しても印の付いた子孫は挿入しない**：版が古いままの 2 回目の保存が偽の競合になり、飛ばした行まで確定する。表示用の組み立てが記録を置き換えると、保存した変更が受け入れられずに残り、断らないと根と子が違う組み立てを見る。後の変更を残さないと保存の間の編集が読み戻しで消えるか次の保存が同じ主キーを挿入し、子孫を Added にすると利用者が消した行を挿入する。→ `src/QuickER.Runtime/CLAUDE.md`「AcceptSaved」
 - **Save フックが blob を書いたら、保存が書いた行の版をコミット前に読み直しコミット後に反映する（`ExecuteSqlAsync` では立てない・変更のない行は読み直さない）**：次の保存が偽の競合になる。→ `src/QuickER.Runtime/CLAUDE.md`「Save フックが無制限バイナリ列を書いたとき」
 - **重複の事前チェックの NULL の規則は方言の宣言（SQL Server は衝突・SQLite は衝突しない）を共有の照合へ渡す**：2 行目の NULL を見落とし、同期が断られた理由を見つけられず止まる。→ `src/QuickER.Runtime/CLAUDE.md`「重複の事前チェックの NULL の規則」
 - **Include とカスケード削除の CLR 側のキー照合は `IncludeKeys.Normalize` を通す**：型の違う主キーと外部キーで、ナビゲーションがエラーなしに空になり、子が消し残される。→ `src/QuickER.Runtime/CLAUDE.md`「Include とカスケード削除のキー照合」
@@ -307,7 +307,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **ドライバが返した値の型変換は `RawValueConverter.ConvertRaw` を通す（`Convert.ChangeType` 単独にしない）**：`IConvertible` を実装しない型が SQLite で必ず `InvalidCastException` になる。→ `src/QuickER.Runtime/CLAUDE.md`「ドライバが返した値の型変換」
 - **値オブジェクトの `Create` / 検証規則の本体は共有ルールクラスに 1 回だけ置き、リフレクション解決は `FlattenHierarchy` 必須**：外しても通るが高速経路が静かにフォールバックに落ちる。→ `src/QuickER.Runtime/CLAUDE.md`「値オブジェクト」
 - **値オブジェクトの型独自入力・空欄の引き取りは、基底 `TryCreateFrom` が `TSelf.` 経由で照会する。定義済みインスタンス（`[DeclaredInstance]`）はフックを消費しない別駅**：型名呼びがフックを迂回する。→ `src/QuickER.Runtime/CLAUDE.md`「値オブジェクト」
-- **EditModel の親参照の共有の表は呼び出しの引数の `EditModelLoadContext` だけが持ち（静的な場所に置かない）、親の EditModel は表示用で子の保存は親を書かない**：静的に置くと例外で終わった読み込みの表が次の読み込みへ残り、別々の読み込みが同じ親の EditModel を共有する。→ `src/QuickER.Runtime/CLAUDE.md`「親参照の EditModel」
+- **EditModel の親参照の共有の表は呼び出しの引数の `EditModelLoadContext` だけが持ち（静的な場所に置かない）、親は主キーが 1 列なら主キーで鍵の列の名前ごと引き、子の保存は親を書かない**：静的に置くと例外で終わった読み込みの表が次の読み込みへ残り、別々の読み込みが同じ親の EditModel を共有する。鍵の列の名前を外すと、違う列の値が偶然等しい別の親が 1 つの EditModel になる。→ `src/QuickER.Runtime/CLAUDE.md`「親参照の EditModel」
 
 ### SQL Server
 

@@ -705,6 +705,12 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Query_IncludeRelatedKeyNotSingle {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_IncludeRelatedKeyNotSingle", resourceCulture);
+            }
+        }
+
         public static string CodeGen_Query_IncludeDuplicate {
             get {
                 return ResourceManager.GetString("CodeGen_Query_IncludeDuplicate", resourceCulture);

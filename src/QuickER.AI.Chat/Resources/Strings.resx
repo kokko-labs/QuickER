@@ -429,6 +429,9 @@ Default to English for all responses (the language of the app UI). Switch only i
   <data name="QueryTool_Diag_IncludeUnsupportedShape" xml:space="preserve">
     <value>'includes' is allowed only when returns is 'list' or 'single' and implementation is 'dsl' (got {0}).</value>
   </data>
+  <data name="QueryTool_Diag_IncludeRelatedKeyNotSingle" xml:space="preserve">
+    <value>includes table '{0}' does not have a single-column primary key; the generated repositories and the in-memory store read the rows an Include reaches by a single key, so it cannot be included.</value>
+  </data>
   <data name="QueryTool_Diag_IncludeDuplicate" xml:space="preserve">
     <value>includes names the navigation to table '{0}' more than once.</value>
   </data>

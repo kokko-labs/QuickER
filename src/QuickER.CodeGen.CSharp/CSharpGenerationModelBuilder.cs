@@ -517,7 +517,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         // Repository は単一主キーを前提とするため、複合・主キーなしのテーブルはスキップする
         // （同じ規則を EditModel 側の ValidateUniqueAsync 生成判定と共有する＝HasSinglePrimaryKey）
-        if (!HasSinglePrimaryKey(entity))
+        if (!RepositoryEntity.HasSinglePrimaryKey(entity))
         {
             diagnostics.Add(
                 GenerationDiagnostic.Warning(
@@ -1004,13 +1004,14 @@ internal sealed partial class CSharpGenerationModelBuilder
             IsCascade = !nav.IsParentReference,
             PrincipalColumnName = nav.PrincipalColumnName,
             DependentColumnName = nav.DependentColumnName,
-            PrincipalPropertyName = _nameConverter.ToPropertyName(nav.PrincipalColumnName),
+            ParentKeyPropertyName = _nameConverter.ToPropertyName(nav.ParentKeyColumnName),
         };
 
     /// <summary>ナビゲーション解決の中間結果（生成側の表現に依存しない情報）</summary>
     /// <remarks>
-    /// 末尾 3 つは外部キー定義のメタデータ（DDL と同じ正本＝リレーションの値）で、
-    /// <c>[NavigationReference]</c> の名前付き引数として双方向ナビの両側へ同値を刻む。
+    /// <c>ConstraintName</c>・<c>OnDelete</c>・<c>OnUpdate</c> は外部キー定義のメタデータ（DDL と同じ正本＝リレーションの値）で、
+    /// <c>[NavigationReference]</c> の名前付き引数として双方向ナビの両側へ同値を刻む。<c>ParentKeyColumnName</c> は親参照の
+    /// EditModel をまとめる鍵の列（<see cref="ParentKeyColumnName(Entity, Column)"/>）。
     /// </remarks>
     private sealed record NavigationInfo(
         string PropertyName,
@@ -1024,7 +1025,8 @@ internal sealed partial class CSharpGenerationModelBuilder
         string DependentColumnName,
         string? ConstraintName,
         ForeignKeyReferentialAction OnDelete,
-        ForeignKeyReferentialAction OnUpdate
+        ForeignKeyReferentialAction OnUpdate,
+        string ParentKeyColumnName
     );
 
     /// <summary>診断メッセージ用のリレーション表示名を組み立てる</summary>
@@ -1117,7 +1119,9 @@ internal sealed partial class CSharpGenerationModelBuilder
                         DependentColumnName: dependentColumn.Name,
                         ConstraintName: relationship.ConstraintName,
                         OnDelete: relationship.OnDelete,
-                        OnUpdate: relationship.OnUpdate
+                        OnUpdate: relationship.OnUpdate,
+                        // 子へのナビゲーションは親の EditModel を作らないので、鍵の列は使わない
+                        ParentKeyColumnName: principalColumn.Name
                     )
                 );
 
@@ -1139,7 +1143,8 @@ internal sealed partial class CSharpGenerationModelBuilder
                             DependentColumnName: dependentColumn.Name,
                             ConstraintName: relationship.ConstraintName,
                             OnDelete: relationship.OnDelete,
-                            OnUpdate: relationship.OnUpdate
+                            OnUpdate: relationship.OnUpdate,
+                            ParentKeyColumnName: ParentKeyColumnName(source, principalColumn)
                         )
                     );
             }
@@ -1147,6 +1152,21 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         return navigationsByEntity;
     }
+
+    /// <summary>親参照の EditModel を 1 回の読み込みの中でまとめる鍵の列（親の表の主キーが 1 列ならその列、そうでなければ関係の親側の列）</summary>
+    /// <remarks>
+    /// <para>
+    /// 主キーで引くので、同じ親の行を主キーへの関係と一意な列への関係の 2 本で指す行どうしは 1 つの EditModel を共有する。
+    /// 鍵には列の名前も入る（<c>LoadParentEditModel</c> の <c>keyName</c>）ので、違う列の値が偶然等しい別の親の行と取り違えない。
+    /// </para>
+    /// <para>主キーが 1 列でない親は関係の親側の列で引くので、2 本の関係で同じ行を指す行どうしは別々の EditModel になる。</para>
+    /// </remarks>
+    /// <param name="parent">親の表</param>
+    /// <param name="principalColumn">関係の親側の列</param>
+    private static string ParentKeyColumnName(Entity parent, Column principalColumn) =>
+        RepositoryEntity.HasSinglePrimaryKey(parent)
+            ? parent.GetPrimaryKeyColumnsInOrder().Single().Name
+            : principalColumn.Name;
 
     /// <summary>プロパティ名から先頭小文字・アンダースコア始まりのフィールド名を導出する</summary>
     private static string ToFieldName(string propertyName)

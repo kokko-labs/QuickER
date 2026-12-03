@@ -737,6 +737,12 @@ namespace QuickER.AI.Chat.Resources {
             }
         }
 
+        public static string QueryTool_Diag_IncludeRelatedKeyNotSingle {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_IncludeRelatedKeyNotSingle", resourceCulture);
+            }
+        }
+
         public static string QueryTool_Diag_IncludeDuplicate {
             get {
                 return ResourceManager.GetString("QueryTool_Diag_IncludeDuplicate", resourceCulture);
