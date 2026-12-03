@@ -44,6 +44,7 @@ internal static partial class SelectionRules
         ExcludeTablesWithCollidingConstraintNames,
         ExcludeItemsRequiringUnselected,
         ExcludeChangesBreakingLiveDependents,
+        ExcludeChangesShiftingPositionalDependents,
         ExcludeDropsLeavingNoColumns,
         ExcludeRebuildsLosingImportDiscardedContent,
         ExcludeRebuildsBlockedByExternalDefinition,
@@ -52,8 +53,8 @@ internal static partial class SelectionRules
     ];
 
     /// <summary>
-    /// 周ごとに流す規則の表から、DB のビュー・トリガー・索引を壊す変更の規則（<see cref="ExcludeChangesBreakingLiveDependents"/>）を除いた並び
-    /// （表の順のまま）
+    /// 周ごとに流す規則の表から、DB のビュー・トリガー・索引を壊す変更の規則（<see cref="ExcludeChangesBreakingLiveDependents"/>）と、
+    /// 位置で読み書きする物の表の列の位置を動かす変更の規則（<see cref="ExcludeChangesShiftingPositionalDependents"/>）を除いた並び（表の順のまま）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -61,13 +62,18 @@ internal static partial class SelectionRules
     /// ビューの規則は、作り直す表の集合をほかの選んだ項目から求めるので、ほかの規則が後で外す項目（後ろの規則・後の周の規則が外すもの）を
     /// 作り直しの理由に数えると、作り直さない表を作り直しの形で試して、外さなくてよい列の追加を偽の警告つきで外す。ほかの規則は、選んだ
     /// 項目が減るほど外す項目が増えるだけ（単調）なので、今の並びにほかの規則を何も外れなくなるまで当てた並びは、最終の計画の並びを含む。
+    /// 位置の規則は単調でない（その表自身の項目が外れると位置が動かなくなりうる）ので当てない。当てない規則は先回りの並びに項目を
+    /// 残すだけなので、含む向きは崩れない。
     /// </para>
     /// <para>
-    /// 表の写しを書き下さない（表が 2 つに割れる）。ここで規則を名指すのは、ビューの規則を除くこの 1 か所だけ。
+    /// 表の写しを書き下さない（表が 2 つに割れる）。ここで規則を名指すのは、この 2 つの規則を除くこの 1 か所だけ。
     /// </para>
     /// </remarks>
     internal static readonly SelectionRule[] EachRoundExceptLiveDependents =
     [
-        .. EachRound.Where(rule => rule != (SelectionRule)ExcludeChangesBreakingLiveDependents),
+        .. EachRound.Where(rule =>
+            rule != (SelectionRule)ExcludeChangesBreakingLiveDependents
+            && rule != (SelectionRule)ExcludeChangesShiftingPositionalDependents
+        ),
     ];
 }

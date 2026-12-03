@@ -72,6 +72,7 @@ internal sealed class PostSyncSchema
     private IReadOnlySet<ForeignKeyId>? _droppedForeignKeys;
 
     private IReadOnlyList<(string Table, IReadOnlyList<string>? Columns)>? _changedTableColumnNames;
+    private IReadOnlyList<string>? _columnShiftedTables;
 
     private PostSyncSchema(
         PlanStage stage,
@@ -152,6 +153,20 @@ internal sealed class PostSyncSchema
     /// <remarks>live の図が要る（無ければ <see cref="InvalidOperationException"/>）。</remarks>
     public IReadOnlyList<(string Table, IReadOnlyList<string>? Columns)> ChangedTableColumnNames =>
         _changedTableColumnNames ??= PostSyncColumnNames(Items, LiveTables);
+
+    /// <summary>
+    /// 項目で、両方にある列の位置が動く live の表（テーブル再構築の方言の同期後の列の並び＝<see cref="PlanFacts.PostSyncColumnOrder"/> で、
+    /// live にも同期後にもある列のどれかの番号が変わる表）。項目に最初に現れた表の順・live の綴り
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 列の並べ替え・真ん中の列の名前の変更（削除と追加）・真ん中の列の削除が当たる。末尾の列の名前の変更と末尾への列の追加は当たらない。
+    /// 表の削除を選んだ表と live に無い表は数えない。読むのは列の削除・追加・列順の変更の項目だけ。
+    /// </para>
+    /// <para>live の図が要る（無ければ <see cref="InvalidOperationException"/>）。</para>
+    /// </remarks>
+    public IReadOnlyList<string> ColumnShiftedTables =>
+        _columnShiftedTables ??= CollectColumnShiftedTables(Items, LiveTables);
 
     private NameLookup<Entity> LiveTables =>
         (
@@ -252,6 +267,53 @@ internal sealed class PostSyncSchema
         }
 
         return pkChangedTables;
+    }
+
+    /// <summary>選んだ項目で、両方にある列の位置が動く live の表を、項目に最初に現れた順に返す（<see cref="ColumnShiftedTables"/>）</summary>
+    private static List<string> CollectColumnShiftedTables(
+        IReadOnlyList<SchemaDiffItem> selected,
+        NameLookup<Entity> liveByName
+    )
+    {
+        var shifted = new List<string>();
+
+        foreach (
+            var items in selected
+                .Where(i =>
+                    i.Kind
+                        is SchemaDiffKind.DropColumn
+                            or SchemaDiffKind.AddColumn
+                            or SchemaDiffKind.ReorderColumns
+                            or SchemaDiffKind.DropTable
+                )
+                .GroupBy(i => SchemaNames.ToStoredForm(i.TableName), SchemaNames.Comparer)
+        )
+        {
+            if (
+                !liveByName.TryGet(items.Key, out var live)
+                || items.Any(i => i.Kind == SchemaDiffKind.DropTable)
+            )
+            {
+                continue;
+            }
+
+            var before = live.Columns.Select(c => c.Name).ToList();
+            var after = PlanFacts.PostSyncColumnOrder(live, items);
+            var kept = before.Where(name => after.Any(n => SchemaNames.AreSame(n, name))).ToList();
+
+            // 両方にある列の、live の番号と同期後の番号を比べる
+            if (
+                kept.Any(name =>
+                    before.FindIndex(n => SchemaNames.AreSame(n, name))
+                    != after.FindIndex(n => SchemaNames.AreSame(n, name))
+                )
+            )
+            {
+                shifted.Add(live.TableName);
+            }
+        }
+
+        return shifted;
     }
 
     /// <summary>

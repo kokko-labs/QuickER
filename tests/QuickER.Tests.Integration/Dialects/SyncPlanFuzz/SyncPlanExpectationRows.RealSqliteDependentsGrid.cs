@@ -21,6 +21,8 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// <item>表 D（XS4）：キーの照合順序 × キーの種類 × UPSERT の的に COLLATE を書くか × 変更（列の追加・作り直し）</item>
 /// <item>表 E（XS5）：大文字小文字だけ違う表名のトリガー × 表の削除</item>
 /// <item>表 H（4XS2）：UPSERT のトリガーの的のキーを作る時点（一意制約・一意索引・部分索引・式の索引）× 変更（読む列の削除・ほかの列の削除・キーの表の作り直し・列の追加）。表 D のキーの種類にも一意索引・部分索引を足した</item>
+/// <item>表 I（5XS1）：表のオプション（無い・STRICT・WITHOUT ROWID）× 依存の物（列の並びを書いた <c>SELECT *</c> のビュー・列の並びの無い <c>INSERT</c> のトリガー・列を名前で読むビュー）× 変更（列の追加・読む列の削除）と、写しの置き換えの一時表の名前の表がある表の行</item>
+/// <item>表 J（5PC1）：読み方（名前で読むか位置で読み書きするか）× 変更（並べ替え・真ん中の列の名前の変更・末尾の列の名前の変更・並べ替えと型の変更）</item>
 /// </list>
 /// 照合順序 <see cref="SqliteSyncPlanFuzzDialect.TestCollation"/> と関数 <see cref="SqliteSyncPlanFuzzDialect.TestFunction"/> を使う物は、
 /// テストの側の接続だけが登録するので、生の準備（RawSetup）で作る（製品の取込・実行器・写しの DB は持たない）。
@@ -49,6 +51,10 @@ internal static partial class SyncPlanExpectationRows
             .. CaseTwinTableTriggerRows(),
             .. VanishingForeignKeyRebuildRows(),
             VanishingForeignKeyParentDropOnlyRow(),
+            .. TableOptionRows(),
+            .. TempNameCollisionRows(),
+            .. PositionalDependentRows(),
+            .. CrossTablePositionalRows(),
         ];
 
     /// <summary>写しの DB に置けない表にする原因（Id の部分・列の定義・表に足す句）</summary>
@@ -956,6 +962,572 @@ internal static partial class SyncPlanExpectationRows
     }
 
     private static RowTag UpsertTargetTimingTag() => SqliteJudgementLedger("4xs2");
+
+    /// <summary>
+    /// 表 I（5XS1）：表のオプション（無い・STRICT・WITHOUT ROWID）× 依存の物（列の並びを書いた <c>SELECT *</c> のビュー・列の並びの無い
+    /// <c>INSERT</c> のトリガー・列を名前で読むビュー）× 変更（列の追加・読む列の削除）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 写しの DB は列の追加を型 <c>ANY</c> で試す（STRICT の表は型の無い列の追加を断る）ので、STRICT の表への列の追加が壊す列の並びを書いた
+    /// <c>SELECT *</c> のビュー・列の並びの無い <c>INSERT</c> のトリガーを名指しする。写しで断られた文を捨てて「壊れない」と答えると、STRICT の
+    /// 列の追加の 2 行が赤になる（実行器が同期全体を巻き戻す）。
+    /// </para>
+    /// <para>
+    /// 列を名前で読むビューの列の追加は壊れない対照で、写しの文を型の無い文に戻すと、写しで断られた表を保守側に数える腕が偽に名指しして
+    /// 赤になる。読む列の削除は作り直しの置き換えの文で試す（写しの置き換えの表はオプションを持たない）。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> TableOptionRows()
+    {
+        (string Id, string Clause)[] options =
+        [
+            ("none", ""),
+            ("strict", " STRICT"),
+            ("without-rowid", " WITHOUT ROWID"),
+        ];
+        (string Id, string Name, string Kind, string Sql, bool BreaksOnAdd)[] dependents =
+        [
+            (
+                "positional-view",
+                "ti_v",
+                "View",
+                "CREATE VIEW \"ti_v\" (\"x\", \"y\", \"z\") AS SELECT * FROM \"ti\";",
+                true
+            ),
+            (
+                "positional-trigger",
+                "ti_t",
+                "Trigger",
+                "CREATE TRIGGER \"ti_t\" AFTER INSERT ON \"ti_src\" BEGIN INSERT INTO \"ti\" VALUES (NEW.\"id\", 'a', 'b'); END;",
+                true
+            ),
+            (
+                "read-view",
+                "ti_r",
+                "View",
+                "CREATE VIEW \"ti_r\" AS SELECT \"a\" FROM \"ti\";",
+                false
+            ),
+        ];
+
+        foreach (var (optionId, clause) in options)
+        {
+            var tableSql =
+                $"CREATE TABLE \"ti\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"a\" TEXT NULL, \"b\" TEXT NULL){clause};"
+                + "INSERT INTO \"ti\" (\"id\", \"a\", \"b\") VALUES (1, 'a', 'b');"
+                + "CREATE TABLE \"ti_src\" (\"id\" INTEGER NOT NULL PRIMARY KEY);";
+
+            foreach (var (dependentId, name, kind, dependentSql, breaksOnAdd) in dependents)
+            {
+                yield return Row(
+                        $"realdb-grid-table-option-{optionId}-{dependentId}-add-column-is-{(breaksOnAdd ? "named" : "not-named")}",
+                        breaksOnAdd
+                            ? $"[Integration] SQLite 同期: 表のオプション {optionId} の表への列の追加が {dependentId} を壊すので、外して名指しする"
+                            : $"[Integration] SQLite 同期: 表のオプション {optionId} の表への列の追加は {dependentId} を壊さないので、名指しせずにコミットする",
+                        DialectNames.Sqlite
+                    )
+                    .TargetFromLive(s => s["ti"].Columns.Add(S.Nullable("c", "TEXT")))
+                    .Select(RealScenarios.SelectAll)
+                    .OnRealDatabase(r =>
+                        r.LiveSql(tableSql + dependentSql)
+                            .Expect(e =>
+                            {
+                                e.Outcome.Exact("committed");
+
+                                if (breaksOnAdd)
+                                {
+                                    e.Warnings.Contains(
+                                        $"TableChangeBreaksDependent{kind}(ti): {name}"
+                                    );
+                                    e.Excluded.Exact("AddColumn ti.c");
+                                    e.Unchanged();
+                                }
+                                else
+                                {
+                                    e.Warnings.Absent("TableChangeBreaksDependent*");
+                                    e.Excluded.Empty();
+                                    e.After.Contains("col ti.c *");
+                                }
+                            })
+                    )
+                    .Tagged(TableOptionTag());
+
+                yield return Row(
+                        $"realdb-grid-table-option-{optionId}-{dependentId}-drop-read-column-is-named",
+                        $"[Integration] SQLite 同期: 表のオプション {optionId} の表の読む列の削除が {dependentId} を壊すので、外して名指しする",
+                        DialectNames.Sqlite
+                    )
+                    .TargetFromLive(s => s["ti"].Columns.RemoveAll(c => c.Name == "a"))
+                    .Select(RealScenarios.SelectAll)
+                    .OnRealDatabase(r =>
+                        r.LiveSql(tableSql + dependentSql)
+                            .Expect(e =>
+                            {
+                                e.Outcome.Exact("committed");
+                                e.Warnings.Contains(
+                                    $"TableChangeBreaksDependent{kind}(ti): {name}"
+                                );
+                                e.Excluded.Exact("DropColumn ti.a");
+                                e.Unchanged();
+                            })
+                    )
+                    .Tagged(TableOptionTag());
+            }
+        }
+    }
+
+    /// <summary>
+    /// 表 I の隣（5XS1）：作り直しの一時表の名前の表が DB にある表の、読む列・読まない列の削除。写しは同期スクリプトの作り直しと同じ
+    /// 一時表の名前で置き換えるので、写しで置き換えが断られるのは同期の作り直しも断られるときだけ
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 写しの一時表の名前が同期の作り直しと違うと、その名前の表がある DB で、同期が通る読まない列の削除まで保守側に名指しして外す。
+    /// view-check の 4 形（<c>{表}_quicker_view_check</c> の表がある DB）はその対照で、読む列の削除だけを名指しする（写しの名前を
+    /// <c>_quicker_view_check</c> にすると、読まない列の 2 行が赤になる）。
+    /// </para>
+    /// <para>
+    /// 作り直しの一時表の名前（<c>{表}_quicker_rebuild</c>）の表がある DB では、同期の作り直しが表の作成で断られて巻き戻る。写しの置き換えも
+    /// 断られるので、その表を読む・書くビュー・トリガーとその表のトリガーを全部壊れると数え、読まない列の削除（view-drop-other-column・
+    /// own-trigger-drop-other-column）も外して名指しする（保守側の腕の実在の形）。外すことは、実際の同期が巻き戻るのを避ける正しい答え。
+    /// 警告の文言（<c>TableChangeBreaksDependent*</c>＝ビュー・トリガーが読めなくなる）は本当の理由（一時表の名前のぶつかり）とずれる
+    /// （計画は作り直しの一時表の名前のぶつかりをどこでも判定しないので、依存の物の無い表の作り直しも巻き戻る）。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> TempNameCollisionRows()
+    {
+        (string Id, string Suffix)[] collisions =
+        [
+            ("view-check", "_quicker_view_check"),
+            ("rebuild", "_quicker_rebuild"),
+        ];
+        (string Id, string Name, string Kind, string Sql, string Dropped, bool Breaks)[] cases =
+        [
+            (
+                "view-drop-read-column",
+                "pc_v",
+                "View",
+                "CREATE VIEW \"pc_v\" AS SELECT \"a\" FROM \"pc\";",
+                "a",
+                true
+            ),
+            (
+                "view-drop-other-column",
+                "pc_v",
+                "View",
+                "CREATE VIEW \"pc_v\" AS SELECT \"a\" FROM \"pc\";",
+                "b",
+                false
+            ),
+            (
+                "trigger-drop-read-column",
+                "pc_t",
+                "Trigger",
+                "CREATE TRIGGER \"pc_t\" AFTER INSERT ON \"pc_src\" BEGIN UPDATE \"pc\" SET \"a\" = 'x'; END;",
+                "a",
+                true
+            ),
+            (
+                "own-trigger-drop-other-column",
+                "pc_t",
+                "Trigger",
+                "CREATE TRIGGER \"pc_t\" AFTER INSERT ON \"pc\" BEGIN INSERT INTO \"pc_src\" (\"id\") VALUES (NEW.\"id\"); END;",
+                "b",
+                false
+            ),
+        ];
+
+        foreach (var (collisionId, suffix) in collisions)
+        {
+            var tableSql =
+                "CREATE TABLE \"pc\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"a\" TEXT NULL, \"b\" TEXT NULL);"
+                + "INSERT INTO \"pc\" (\"id\", \"a\", \"b\") VALUES (1, 'a', 'b');"
+                + $"CREATE TABLE \"pc{suffix}\" (\"id\" INTEGER NOT NULL PRIMARY KEY);"
+                + "CREATE TABLE \"pc_src\" (\"id\" INTEGER NOT NULL PRIMARY KEY);";
+
+            foreach (var (caseId, name, kind, dependentSql, dropped, breaks) in cases)
+            {
+                // rebuild の形は作り直しが断られるので、読まない列の削除も外して名指しする（保守側）
+                var named = breaks || collisionId == "rebuild";
+
+                yield return Row(
+                        $"realdb-grid-temp-name-collision-{collisionId}-{caseId}-is-{(named ? "named" : "not-named")}",
+                        $"[Integration] SQLite 同期: 一時表の名前 {collisionId} の表がある表の {caseId}",
+                        DialectNames.Sqlite
+                    )
+                    .TargetFromLive(s => s["pc"].Columns.RemoveAll(c => c.Name == dropped))
+                    .Select(RealScenarios.SelectAll)
+                    .OnRealDatabase(r =>
+                        r.LiveSql(tableSql + dependentSql)
+                            .Expect(e =>
+                            {
+                                e.Outcome.Exact("committed");
+
+                                if (named)
+                                {
+                                    e.Warnings.Contains(
+                                        $"TableChangeBreaksDependent{kind}(pc): {name}"
+                                    );
+                                    e.Excluded.Exact($"DropColumn pc.{dropped}");
+                                    e.Unchanged();
+                                }
+                                else
+                                {
+                                    e.Warnings.Absent("TableChangeBreaksDependent*");
+                                    e.Excluded.Empty();
+                                    e.After.Absent($"col pc.{dropped} *");
+                                }
+                            })
+                    )
+                    .Tagged(TableOptionTag());
+            }
+        }
+    }
+
+    /// <summary>
+    /// 表 J（5PC1）：読み方（列を名前で読む <c>SELECT *</c> のビュー・列の並びを書いた <c>SELECT *</c> のビュー・列の並びの無い <c>INSERT</c> の
+    /// トリガー・<c>INSERT … SELECT *</c> のトリガー・列の並びを書いた <c>INSERT</c> のトリガー）× 変更（並べ替え・真ん中の列の名前の変更・
+    /// 末尾の列の名前の変更・並べ替えと型の変更）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 位置で読み書きする物（列の並びを書いた <c>SELECT *</c>・列の並びの無い <c>INSERT</c>・<c>INSERT … SELECT *</c>）は、残る列の位置を動かす変更
+    /// （並べ替え・真ん中の列の名前の変更）の後も読める・発火できるまま別の列を指すので、その表の列の削除・追加・列順の変更を外して
+    /// <c>TableChangeShiftsPositionalDependent</c> で名指しする。並べ替えと型の変更では、型の変更だけを流す。末尾の列の名前の変更は位置を
+    /// 動かさないので名指ししない。名前で読み書きする物は、どの変更でも名指ししない（読む列を変えない形にしてある）。
+    /// </para>
+    /// <para>
+    /// 位置を動かす変更の判定をやめると、位置で読み書きする物の 6 行が赤になる（ビューの値の探針が別の列の値を読む）。名前で読む物の
+    /// 名指しや末尾の名前の変更の名指しは、位置で読み書きする物の判定を保守側に広げると赤になる。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> PositionalDependentRows()
+    {
+        const string tableSql =
+            "CREATE TABLE \"pj\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"a\" TEXT NULL, \"b\" TEXT NULL, \"c\" TEXT NULL);"
+            + "INSERT INTO \"pj\" (\"id\", \"a\", \"b\", \"c\") VALUES (1, 'a', 'b', 'c');"
+            + "CREATE TABLE \"pj_src\" (\"id\" INTEGER NOT NULL PRIMARY KEY);"
+            + "CREATE TABLE \"pj_log\" (\"id\" INTEGER NULL, \"a\" TEXT NULL, \"b\" TEXT NULL, \"c\" TEXT NULL);";
+
+        // 読み方：Id・名前・SQL・位置で読み書きするか・値の探針（ビューだけ）
+        (string Id, string Name, string Sql, bool Positional, string? Probe)[] dependents =
+        [
+            (
+                "by-name-star-view",
+                "pj_star",
+                "CREATE VIEW \"pj_star\" AS SELECT * FROM \"pj\";",
+                false,
+                "SELECT * FROM \"pj_star\";"
+            ),
+            (
+                "listed-star-view",
+                "pj_listed",
+                "CREATE VIEW \"pj_listed\" (\"w\", \"x\", \"y\", \"z\") AS SELECT * FROM \"pj\";",
+                true,
+                "SELECT * FROM \"pj_listed\";"
+            ),
+            (
+                "insert-without-column-list",
+                "pj_ins",
+                "CREATE TRIGGER \"pj_ins\" AFTER INSERT ON \"pj_src\" BEGIN INSERT INTO \"pj\" VALUES (NEW.\"id\" + 100, 'a', 'b', 'c'); END;",
+                true,
+                null
+            ),
+            (
+                "insert-select-star",
+                "pj_copy",
+                "CREATE TRIGGER \"pj_copy\" AFTER INSERT ON \"pj_src\" BEGIN INSERT INTO \"pj_log\" SELECT * FROM \"pj\" WHERE \"id\" = NEW.\"id\"; END;",
+                true,
+                null
+            ),
+            (
+                "insert-with-column-list",
+                "pj_named",
+                "CREATE TRIGGER \"pj_named\" AFTER INSERT ON \"pj_src\" BEGIN INSERT INTO \"pj\" (\"id\", \"a\") VALUES (NEW.\"id\" + 100, 'a'); END;",
+                false,
+                null
+            ),
+        ];
+
+        // 変更：Id・目標の図の変更・位置を動かすか・位置の規則が外す項目・残って流れる変更の後の列（無ければ DB は変わらない）・
+        // ビューの探針の同期の後の値（名前で読むビュー・列の並びを書いたビューの順）
+        (
+            string Id,
+            System.Action<ExpectationSchema> Change,
+            bool Shifts,
+            string[] Excluded,
+            string? AfterColumn,
+            string ByNameProbe,
+            string ListedProbe
+        )[] changes =
+        [
+            (
+                "reorder-columns",
+                s => MoveColumn(s["pj"], "c", 1),
+                true,
+                ["ReorderColumns pj*"],
+                null,
+                "1 c=c a=a b=b",
+                "1 x=a y=b z=c"
+            ),
+            (
+                "rename-middle-column",
+                s =>
+                {
+                    s["pj"].Columns.RemoveAll(c => c.Name == "b");
+                    s["pj"].Columns.Add(S.Nullable("b2", "TEXT"));
+                },
+                true,
+                ["DropColumn pj.b", "AddColumn pj.b2"],
+                null,
+                "1 a=a c=c b2=-",
+                "1 x=a y=b z=c"
+            ),
+            (
+                "rename-last-column",
+                s =>
+                {
+                    s["pj"].Columns.RemoveAll(c => c.Name == "c");
+                    s["pj"].Columns.Add(S.Nullable("c2", "TEXT"));
+                },
+                false,
+                [],
+                "col pj.c2 *",
+                "1 a=a b=b c2=-",
+                "1 x=a y=b z=-"
+            ),
+            (
+                "reorder-columns-with-type-change",
+                s =>
+                {
+                    MoveColumn(s["pj"], "c", 1);
+                    s["pj"].Columns.First(c => c.Name == "a").DataType = "INTEGER";
+                },
+                true,
+                ["ReorderColumns pj*"],
+                "col pj.a INTEGER *",
+                "1 c=c a=a b=b",
+                "1 x=a y=b z=c"
+            ),
+        ];
+
+        foreach (var (dependentId, name, dependentSql, positional, probe) in dependents)
+        {
+            foreach (
+                var (
+                    changeId,
+                    change,
+                    shifts,
+                    excluded,
+                    afterColumn,
+                    byNameProbe,
+                    listedProbe
+                ) in changes
+            )
+            {
+                var named = positional && shifts;
+
+                yield return Row(
+                        $"realdb-grid-positional-{dependentId}-{changeId}-is-{(named ? "named" : "not-named")}",
+                        named
+                            ? $"[Integration] SQLite 同期: {changeId} は位置で読み書きする {dependentId} の列の位置を動かすので、列の削除・追加・列順の変更を外して名指しする"
+                            : $"[Integration] SQLite 同期: {changeId} は {dependentId} の読む列の位置を動かさないので、名指しせずにコミットする",
+                        DialectNames.Sqlite
+                    )
+                    .TargetFromLive(change)
+                    .Select(RealScenarios.SelectAll)
+                    .OnRealDatabase(r =>
+                    {
+                        var stage = r.LiveSql(tableSql + dependentSql);
+
+                        if (probe is not null)
+                        {
+                            stage = stage.Query("values", probe);
+                        }
+
+                        stage.Expect(e =>
+                        {
+                            e.Outcome.Exact("committed");
+                            e.Warnings.Absent("TableChangeBreaksDependent*");
+
+                            if (named)
+                            {
+                                e.Warnings.Single(
+                                    $"TableChangeShiftsPositionalDependent(pj): {name}"
+                                );
+                                e.Excluded.Unordered(excluded);
+                            }
+                            else
+                            {
+                                e.Warnings.Absent("TableChangeShiftsPositionalDependent*");
+                                e.Excluded.Empty();
+                            }
+
+                            // 外した後に流れる変更が無ければ DB は変わらない
+                            if (named && afterColumn is null)
+                            {
+                                e.Unchanged();
+                            }
+                            else if (afterColumn is not null)
+                            {
+                                e.After.Contains(afterColumn);
+                            }
+
+                            if (probe is not null)
+                            {
+                                e.Probe("values")
+                                    .Exact(
+                                        named ? "1 x=a y=b z=c"
+                                        : positional ? listedProbe
+                                        : byNameProbe
+                                    );
+                            }
+                        });
+                    })
+                    .Tagged(PositionalDependentTag());
+            }
+        }
+
+        static void MoveColumn(Entity table, string column, int index)
+        {
+            var moved = table.Columns.First(c => c.Name == column);
+            table.Columns.Remove(moved);
+            table.Columns.Insert(index, moved);
+        }
+    }
+
+    /// <summary>
+    /// 表 J の隣（5PC1）：表をまたいで列の数が打ち消し合う変更（ある表の列の削除と別の表の列の追加）と、2 つの表へ同じ列を足す変更。
+    /// どの表の中でも残る列の位置は動かない
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 列の並びを書いた <c>SELECT *</c> で 2 つの表を読むビューは、読めるまま後ろの表の列を 1 つずつずれて読むので、位置の規則が判定器の
+    /// 表をまたぐ答え（<c>ViewsReadingOtherColumnsAfter</c>）で見つけ、そのビューを位置で読む 2 つの表の列の削除・追加を外して名指しする。
+    /// 列の並びの無い <c>SELECT *</c> で 2 つの表を読むビューは、片方の表に同じ名前の列を足すと最初の同じ名前の出力の列が別の表の列を
+    /// 読む。位置で読む表が無いので、読む表のうち変わる表を原因にして（保守側）外して名指しする。
+    /// </para>
+    /// <para>
+    /// 監査の表の対（<c>INSERT INTO log SELECT * FROM t</c> のトリガー・両方の表へ同じ列を足す）は、トリガーの書き込みが同じ列の位置に入るまま
+    /// なので、名指しせずにコミットし、発火させた行が同じ名前の列に入ることを探針で見る（トリガーの表をまたぐ打ち消しは判定しない）。
+    /// </para>
+    /// <para>
+    /// 判定器の表をまたぐ答えをいつも空にすると、ビューの 2 行が赤になる（同期の後のビューの元の列の照合と警告の期待）。列の並びを書いた
+    /// ビューは 3 つ目の表 jx_c の列を名前で読み、その表への列の追加は流れる。原因をビューを位置で読む表へ絞るのをやめて読む表の全部に
+    /// すると、jx_c の列の追加まで外してその行が赤になる。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> CrossTablePositionalRows()
+    {
+        yield return Row(
+                "realdb-grid-positional-cross-table-listed-star-view-is-named",
+                "[Integration] SQLite 同期: 表をまたいで列の数が打ち消し合う変更は、列の並びを書いた SELECT * のビューの列をずらすので、位置で読む 2 つの表の列の削除と追加を外して名指しし、名前で読む表の列の追加は流す",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s =>
+            {
+                s["jx_a"].Columns.RemoveAll(c => c.Name == "y");
+                s["jx_b"].Columns.Add(S.Nullable("q", "TEXT"));
+                s["jx_c"].Columns.Add(S.Nullable("w", "TEXT"));
+            })
+            .Select(RealScenarios.SelectAll)
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        "CREATE TABLE \"jx_a\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"x\" TEXT NULL, \"y\" TEXT NULL);"
+                            + "INSERT INTO \"jx_a\" (\"id\", \"x\", \"y\") VALUES (1, 'x', 'y');"
+                            + "CREATE TABLE \"jx_b\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"z\" TEXT NULL);"
+                            + "INSERT INTO \"jx_b\" (\"id\", \"z\") VALUES (2, 'z');"
+                            + "CREATE TABLE \"jx_c\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"k\" TEXT NULL);"
+                            + "INSERT INTO \"jx_c\" (\"id\", \"k\") VALUES (3, 'k');"
+                            + "CREATE VIEW \"jx_v\" (\"c1\", \"c2\", \"c3\", \"c4\", \"c5\", \"c6\") AS SELECT \"jx_a\".*, \"jx_b\".*, \"jx_c\".\"k\" FROM \"jx_a\", \"jx_b\", \"jx_c\";"
+                    )
+                    .Query("values", "SELECT * FROM \"jx_v\";")
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.Warnings.Absent("TableChangeBreaksDependent*");
+                        e.Warnings.Single("TableChangeShiftsPositionalDependent(jx_a): jx_v");
+                        e.Warnings.Single("TableChangeShiftsPositionalDependent(jx_b): jx_v");
+                        e.Excluded.Unordered("DropColumn jx_a.y", "AddColumn jx_b.q");
+                        e.After.Contains("col jx_a.y *", "col jx_c.w *");
+                        e.After.Absent("col jx_b.q *");
+                        e.Probe("values").Exact("1 c2=x c3=y c4=2 c5=z c6=k");
+                    })
+            )
+            .Tagged(PositionalDependentTag());
+
+        yield return Row(
+                "realdb-grid-positional-cross-table-join-star-view-same-name-is-named",
+                "[Integration] SQLite 同期: 列の並びの無い SELECT * で 2 つの表を読むビューの片方の表に同じ名前の列を足すと、最初の同じ名前の出力の列が別の表の列を読むので、変わる表の列の追加を外して名指しする",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s => s["jy_a"].Columns.Add(S.Nullable("z", "TEXT")))
+            .Select(RealScenarios.SelectAll)
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        "CREATE TABLE \"jy_a\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"a\" TEXT NULL);"
+                            + "INSERT INTO \"jy_a\" (\"id\", \"a\") VALUES (1, 'a');"
+                            + "CREATE TABLE \"jy_b\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"z\" TEXT NULL);"
+                            + "INSERT INTO \"jy_b\" (\"id\", \"z\") VALUES (2, 'z');"
+                            + "CREATE VIEW \"jy_v\" AS SELECT * FROM \"jy_a\", \"jy_b\";"
+                    )
+                    .Query("values", "SELECT * FROM \"jy_v\";")
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.Warnings.Absent("TableChangeBreaksDependent*");
+                        e.Warnings.Single("TableChangeShiftsPositionalDependent(jy_a): jy_v");
+                        e.Excluded.Exact("AddColumn jy_a.z");
+                        e.Unchanged();
+                        e.Probe("values").Exact("1 a=a id:1=2 z=z");
+                    })
+            )
+            .Tagged(PositionalDependentTag());
+
+        yield return Row(
+                "realdb-grid-positional-cross-table-audit-pair-trigger-is-not-named",
+                "[Integration] SQLite 同期: INSERT INTO log SELECT * FROM t のトリガーの 2 つの表へ同じ列を足す変更は、書き込みが同じ名前の列に入るままなので、名指しせずにコミットする",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s =>
+            {
+                s["jz_t"].Columns.Add(S.Nullable("c", "TEXT"));
+                s["jz_log"].Columns.Add(S.Nullable("c", "TEXT"));
+            })
+            .Select(RealScenarios.SelectAll)
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        "CREATE TABLE \"jz_t\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"a\" TEXT NULL);"
+                            + "INSERT INTO \"jz_t\" (\"id\", \"a\") VALUES (1, 'a');"
+                            + "CREATE TABLE \"jz_log\" (\"id\" INTEGER NULL, \"a\" TEXT NULL);"
+                            + "CREATE TABLE \"jz_src\" (\"id\" INTEGER NOT NULL PRIMARY KEY);"
+                            + "CREATE TRIGGER \"jz_copy\" AFTER INSERT ON \"jz_src\" BEGIN INSERT INTO \"jz_log\" SELECT * FROM \"jz_t\" WHERE \"id\" = NEW.\"id\"; END;"
+                    )
+                    .Query(
+                        "fire",
+                        "UPDATE \"jz_t\" SET \"c\" = 'c' WHERE \"id\" = 1; INSERT INTO \"jz_src\" (\"id\") VALUES (1);"
+                    )
+                    .Query("log", "SELECT * FROM \"jz_log\";")
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.Warnings.Absent(
+                            "TableChangeBreaksDependent*",
+                            "TableChangeShiftsPositionalDependent*"
+                        );
+                        e.Excluded.Empty();
+                        e.After.Contains("col jz_t.c *", "col jz_log.c *");
+                        e.Probe("fire").Empty();
+                        e.Probe("log").Exact("1 a=a c=c");
+                    })
+            )
+            .Tagged(PositionalDependentTag());
+    }
+
+    private static RowTag PositionalDependentTag() => SqliteJudgementLedger("m5-pc1");
+
+    private static RowTag TableOptionTag() => SqliteJudgementLedger("m5-xs1");
 
     /// <summary>SQLite の計画の段の判定の指摘を直した行の台帳の札（ほかの 4 方言は判定を持たないので外す）</summary>
     private static RowTag SqliteJudgementLedger(string itemId) =>

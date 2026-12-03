@@ -1417,8 +1417,7 @@
       "realdb-view-sqlserver-select-star-add-column",
       "realdb-view-sqlserver-select-star-drop-column",
       "realdb-view-sqlserver-unread-column-drop",
-      "realdb-view-star-with-column-list-add-column-is-excluded",
-      "realdb-view-star-with-column-list-rename-column-is-not-named"
+      "realdb-view-star-with-column-list-add-column-is-excluded"
     ],
     "SyncPlanScenarios": [
       "4m-p1-sibling-foreign-key",
