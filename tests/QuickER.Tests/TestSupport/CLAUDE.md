@@ -648,11 +648,12 @@ src のどこを、どのテストのエンジン・表・規則が守ってい�
 
 ## SQLite のテストの DB
 
-- テストが自分で作る同期・実装先の一致の SQLite の DB（同期のローカル・サーバー役、BackendParity の SQLite）は、接続を `SqliteLightJournal` で開く。
+- テストが自分で作る同期・実装先の一致・翻訳パリティの SQLite の DB（同期のローカル・サーバー役、BackendParity の SQLite、`TranslatorParityAdoSqliteRuntimeTests`・`TranslatorParityEfCoreSqliteRuntimeTests`）は、接続を `SqliteLightJournal` で開く。
   - `journal_mode=MEMORY`・`synchronous=OFF`：トランザクションごとのジャーナルのファイルの作成・削除と fsync を省く。ロールバックジャーナルのままなので、ロックの意味は既定と同じ。
   - 生成された接続ファクトリを包んで外部キーの既定を保つ。EF Core は `SqliteLightJournal.EfCoreInterceptor`。
+  - `SqliteTempDatabase` のスキーマ準備（`ApplyDdlAsync`・`ResetSchemaAsync`）の接続は、`SqliteTempDatabase.Create(lightJournal: true)` で作った DB だけが軽いジャーナルで開く（今は翻訳パリティの 2 つの派生だけ）。ほかの SQLite のテストのスキーマ準備は既定のジャーナルのまま。翻訳パリティは Theory の行ごとにクラスを作り直すので、行ごとに新しい DB へ DDL を当ててシードを入れ、その自動コミットの fsync が行の時間の大半を占める。
 - **`PERSIST` にしない**：Windows ではジャーナルのファイルを開いたまま持ち、同じ DB を既定の接続が書き込むとコミットで消せずに `disk I/O error` になる。
-- ガード：`SqliteLightJournalTests`（設定・外部キーの既定・既定の接続との混在）。mutation 実証済み。
+- ガード：`SqliteLightJournalTests`（設定・外部キーの既定・既定の接続との混在）。翻訳パリティの行は、派生の static の関数（DB の作り方 `CreateDatabase`・QuickER 版の登録 `BuildRepositoryProvider`・`BuildValueObjectProvider`・EF Core 版の構成 `ConfigureContext`）を呼んで開いた接続を見る。mutation 実証済み。
 
 ## Oracle のコンテナの開いたカーソル
 

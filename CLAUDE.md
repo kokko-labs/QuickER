@@ -549,7 +549,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **入力の列のエンジンは、WPF のコントロールが読む実際のマウスのボタンを入力を流すたびにキーの状態の表で「離れている」に固定して破棄で戻し（`PhysicalMouseButtons.Isolate`）、違反は見つけた瞬間に状態を記録して新しい失敗の記録だけを書く（`GuiFailureDiagnostics.CaptureViolation`）**：固定しないと全件の実行中の利用者のクリックで DataGrid にキャプチャが残り全件でだけ落ちる。例外フィルターの記録だけでは、値で返して窓を閉じた後に表明する違反は 1 件も残らない。名指ししないと、フォーカスが外から消えた違反が製品の欠陥と見分けられない。自己検査を流し直さないと、全件の裏の利用者の操作で表が同期し直された回に偽の赤になる。→ `tests/QuickER.Tests/TestSupport/CLAUDE.md`「GUI テストの土台」「入力の列のエンジン」
 - **ソースを走査するガードは条件コンパイルのどの分岐も読む（`ConditionalSourceParse`・`SourceSymbolScan`）。Roslyn のパースを直接呼ぶのは理由つきの一覧だけ**：1 通りのパースだと外れる分岐の禁止呼び出しを見落とす。→ 同上「ソースを走査するガード」
 - **テストで DbContext のプロバイダを指定する呼び出しの直後には `.IgnoreServiceProviderCacheLimit()` を続ける**：EF Core のサービスプロバイダが 20 を超えると関係の無いテストが全件実行で落ちる。→ 同上「EF Core のテストの構成」
-- **テストが作る同期・実装先の一致の SQLite の DB は `SqliteLightJournal`（MEMORY・synchronous=OFF）で開く。`PERSIST` にしない**：Windows で既定の接続との混在が `disk I/O error` になる。→ 同上「SQLite のテストの DB」
+- **テストが作る同期・実装先の一致・翻訳パリティの SQLite の DB は `SqliteLightJournal`（MEMORY・synchronous=OFF）で開く。`PERSIST` にしない**：Windows で既定の接続との混在が `disk I/O error` になる。→ 同上「SQLite のテストの DB」
 - **簡易 DSL の条件の意味は総当たり（`DslConditionFuzzTests`）で docs の意味と照合する。オラクル `DslFuzz.Evaluate` は docs の写しで、実装の挙動を写さない**：既知の失敗の一覧は空で保つ。網羅の単位 `DslFuzzUnits.Coverage` を種の前に流す。→ 同上「簡易 DSL の総当たり」
 - **簡易 DSL の総当たりの 5 本は単位を並べて流し、照合は全単位が終わった後の 1 か所（`DslFuzzRunner.RunSuiteAsync`）だけで掛ける**：照合を単位や行ごとに分けると、既知の失敗の「起きない」と網羅しない組が全単位の和で判定できず、単位を流し忘れても何も赤にならない。→ 同上「簡易 DSL の総当たり」
 - **src のすべての単位は、宣言から作る守りの範囲か、理由つきの守りの無い領域（`ImpactMapDeclarations`）のちょうど一方にあり、地図（`impact-map.md`）は宣言と一致する。決まった形の行の表は必ずどちらかの台帳に載せる**：新しいプロジェクト・フォルダ・表が守りの外に黙って増え、変異テストの結果を領域ごとにまとめられなくなる。→ `tests/QuickER.Tests/TestSupport/CLAUDE.md`「影響の地図」
