@@ -23,7 +23,30 @@ public sealed class TranslatorParityEfCoreSqliteRuntimeTests
     : TranslatorParityEfCoreRuntimeTestsBase,
         IDisposable
 {
-    private readonly SqliteTempDatabase _db = SqliteTempDatabase.Create();
+    private readonly SqliteTempDatabase _db = CreateDatabase();
+
+    /// <summary>この派生が使う一時 DB を作る（スキーマ準備の接続も軽いジャーナルで開く）</summary>
+    /// <remarks>
+    /// xunit は Theory の行ごとにクラスを作り直すので、各行は新しい DB に DDL を当ててシードを入れる。DDL とシードの自動コミットが
+    /// 既定のジャーナルではそのたびに fsync するので、スキーマ準備と EF Core の接続はどちらも <see cref="SqliteLightJournal"/>
+    /// の設定で開く（<c>tests/QuickER.Tests/TestSupport/CLAUDE.md</c>「SQLite のテストの DB」）。DB の作り方と下の構成は、
+    /// <see cref="SqliteLightJournalTests"/> の行も呼んで、開いた接続が軽いジャーナルであることを確かめる。
+    /// </remarks>
+    internal static SqliteTempDatabase CreateDatabase() =>
+        SqliteTempDatabase.Create(lightJournal: true);
+
+    /// <summary>EF Core 版 Repository の DbContext の構成（SQLite・軽いジャーナル・パラメータの捕まえ方）</summary>
+    internal static DbContextOptionsBuilder ConfigureContext(
+        DbContextOptionsBuilder options,
+        string connectionString
+    ) =>
+        options
+            .UseSqlite(connectionString)
+            .IgnoreServiceProviderCacheLimit()
+            .AddInterceptors(
+                SqliteLightJournal.EfCoreInterceptor,
+                BindingParameterCapture.EfCoreInterceptor
+            );
 
     /// <summary>EF Core（SQLite）の答えが C# と割れると分かっている行と、その理由</summary>
     /// <remarks>
@@ -75,10 +98,7 @@ public sealed class TranslatorParityEfCoreSqliteRuntimeTests
 
         return new ServiceCollection()
             .AddGeneratedEfCoreRepositories(options =>
-                options
-                    .UseSqlite(_db.ReadWriteCreateConnectionString)
-                    .IgnoreServiceProviderCacheLimit()
-                    .AddInterceptors(BindingParameterCapture.EfCoreInterceptor)
+                ConfigureContext(options, _db.ReadWriteCreateConnectionString)
             )
             .BuildServiceProvider();
     }
