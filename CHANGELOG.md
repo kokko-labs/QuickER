@@ -21,6 +21,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Removing an edit model from its collection ends its row edit, and a removed new row stays discarded** — A `CancelEdit` from a `DataGrid` after `Remove`, replacing or `Clear` undid the removal, and a new row marked removed was inserted when added back after `AcceptSaved`
 - **`AcceptSaved` follows the last graph built for saving, and parent edit models are shared by primary key** — A build with `includeRemoved: false` left saved changes unaccepted, and two parents whose different key columns held the same value shared one parent edit model
 - **`AcceptSaved` keeps edits, deletion marks and `Remove()` made after the build, and a restored child with a deleted save no longer inserts its marked descendants** — Edits made during the save were lost to the read-back, and the next save inserted a duplicate key or raised a false conflict. A new row removed after the build stays in `RemovedItems` and `HasChanges` until the acceptance, and a rebuild after a save that throws leaves it out
+- **The generated sync engine no longer stops downloads for an unrelated local table whose foreign keys SQLite cannot check** — The apply ran a database-wide foreign key check that failed with "foreign key mismatch". It now checks each table and stops, naming the table, only when that table is a synchronized table or refers to one
 
 #### DB sync & DDL
 

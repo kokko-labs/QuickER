@@ -68,12 +68,16 @@ internal static partial class SyncEngineFixedRows
             _ => "受信だけの実行の未送信の子",
         };
 
-    /// <summary>一意な列を参照する子が親の値の変更を保留させる形（<see cref="UniqueReferenceRows"/>）</summary>
+    /// <summary>
+    /// 一意な列を参照する子が親の値の変更を保留させる形（<see cref="UniqueReferenceRows"/>。<paramref name="brokenUnrelatedTable"/> なら、
+    /// 適用と関わらない表の外部キーの検査が断られる DB で流す＝<see cref="ForeignKeyMismatchRows"/>）
+    /// </summary>
     private static async Task UniqueReferenceHoldsParentAsync(
         SyncEngineFixedHarness h,
         UniqueReferrer referrer,
         bool chunked,
-        CancellationToken ct
+        CancellationToken ct,
+        bool brokenUnrelatedTable = false
     )
     {
         var eventAt = new DateTime(2026, 3, 1, 9, 0, 0);
@@ -105,6 +109,11 @@ internal static partial class SyncEngineFixedRows
             ct
         );
         await h.SyncAsync(WithoutBlobs, ct);
+
+        if (brokenUnrelatedTable)
+        {
+            await CreateUnrelatedBrokenTablesAsync(h, UnrelatedChildTable, ct);
+        }
 
         // 子が品目 11 の code を参照する
         string referrerSql;

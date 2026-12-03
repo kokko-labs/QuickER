@@ -159,6 +159,7 @@ internal static partial class SyncEngineFixedRows
             ),
             .. StaleEntityRows(),
             .. UniqueReferenceRows(),
+            .. ForeignKeyMismatchRows(),
             .. FailurePathRows(),
             .. SendCancellationRows(),
             Row(

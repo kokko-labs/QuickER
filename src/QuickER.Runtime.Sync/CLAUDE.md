@@ -139,6 +139,9 @@
   - 保留と親を残すことは同じ試行の中で推移的に閉じる：違反で保留した行があれば、その試行で書いた行のうち、保留した行を記述子の外部キー（`SyncTable.ParentsOf`）で参照し、その親が端末に無い行も保留にする（`HoldRowsReferringToHeldAsync`・端末に在る親は古い内容のまま残るので子を保留しない）。親を残したら、残す親が参照する、その試行の削除伝搬が消した親も残す（`KeepParentsOfKeptAsync`）。閉じないと、自己参照の鎖を 1 試行で 1 段しか保留・残せず、深さが試行の上限（200）を超える鎖で "did not settle within 200 attempts" で毎回止まる。試行の数は internal の口 `ApplyAttemptsObserved` で数えられる。
   - 保留した行（外部キーと一意な値で保留した行）がある取得は打ち切りを報告し（`SyncDownloadTruncation`・親が無いときは `MissingParentTableName`）、打ち切りがあれば、上限を取り直して再開点からもう 1 回だけ取得・適用する（2 回目は捨てる記録を渡さない）。2 回目の打ち切りは結果に残る。
   - 再開点は保留した最初の行の手前までにする。保留の行を越えて進めると、その行が二度と降りない。
+  - 外部キーの検査（`ForeignKeyViolationsAsync`）は、main の全部の表を子の表として 1 つずつ `PRAGMA main.foreign_key_check(表)` で流す（表の名前は `Identifier` で引用する）。SQLite は親の列が主キーでも一意でもない外部キーを持つ表の検査を「foreign key mismatch」で断る（固有のエラーコードが無いので文言で見分ける）。断られた表が同期する表か、`main.foreign_key_list` の親に同期する表を持つ表なら、その表を名指しした `InvalidOperationException`（内側に元の例外）で止め、ほかの表は飛ばす。
+    - DB 全体の検査に戻すと、端末の無関係な表 1 つで、どの同期・受信・洗い替えも止まる。全部を飛ばすと、同期する表に関わる外部キーを確かめないまま適用がコミットされる。検査する表を同期する表に絞ると、同期しない表の子が一意な列で参照する親の保留（上の `SpareParent` の後ろの形）を見落とす。
+    - ガード：`table:SyncEngineFixed`（行 `fk-mismatch-unrelated-table-*`＝無関係な表を飛ばす・同期と受信だけと洗い替え × 1 回と塊の経路・引用符を含む表の名前、`fk-mismatch-unrelated-table-with-unique-reference-local-table-*`、`fk-mismatch-engine-table-*`・`fk-mismatch-referrer-via-other-fk-*`・`fk-mismatch-referrer-via-broken-fk-*`＝止めて何も適用せず、一意の索引を付けた次の実行で収束する、`unique-reference-local-table-*`）。mutation 実証済み（DB 全体の検査・同期する表への絞り込み・全部を飛ばす・全部を止める・関わりの判定から外部キーの親を外す・引用を外す、のそれぞれで赤）。断りの見分けをすべての `DbException` へ広げる変異は行では見えない（SQLite の検査がほかの理由で失敗する形を作れない）。
 - 適用はローカルの Save フックを呼ばない（`ILocalRowStore` で書く）。
 - 再開点は表ごとに状態の表（`quicker_sync_table`）に持ち、ローカルの行の版の列からは導かない。洗い替えも同期も再開点を書く。
 - 未送信の行で表の取得を打ち切らない。未送信の行はサーバーの行で上書きせずにローカルの内容を残す（ローカルの行が無く、サーバーがそのキーを知らないときだけサーバーの行が入る）。サーバーが知らないキーで端末が作った行は、その行の手前で表の再開点を止める（越えると、ローカルの行が消えた後にサーバーの行が二度と降りない）。
