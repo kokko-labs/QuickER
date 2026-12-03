@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 internal static partial class SyncPlanExpectationRows
 {
     /// <summary>MySQL の実 DB の段の行の数の下限（行を足したら・消したら合わせる）</summary>
-    private const int RealMySqlRowCount = 77;
+    private const int RealMySqlRowCount = 80;
 
     /// <summary>実 DB の段：MySQL の同期（外部キー・主キー・一意制約・列の属性・説明・列順・参照アクション）</summary>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> RealMySqlRows() =>
@@ -753,7 +753,133 @@ internal static partial class SyncPlanExpectationRows
                             e.After.Single("fk md_c fk_md_c *");
                         })
                 ),
+            // 名前の変わる作り直し（差分の列の並びの段が、名前で組めない同じ列集合の追加と削除を畳んだ AlterUniqueConstraint）の削除も、
+            // 同じ対の付ける文が後ろにあるので付け直す削除に数える。双子の片方を名前の無い (w, u) へ、もう片方を名前のまま (u, w, id) へ
+            // 作り直すと付け直す削除が 2 つになり、最初の作り直しを外して名指しし、もう片方をコミットする
+            Row(
+                    "plan-move-first-key-drop-group-renamed-rebuild-two-readded-keeps-one-rebuild-mysql",
+                    "[Integration] MySQL 同期: 名前の変わる一意制約の作り直しも付け直す削除に数え、付け直す削除 2 つの組では片方の作り直しを外して名指しする",
+                    DialectNames.MySql
+                )
+                .Live(RealMySqlScenarios.UniqueTwinUnderForeignKey)
+                .TargetFromLive(s =>
+                {
+                    var table = s["md_p"];
+                    var uqA = table.UniqueConstraints.Single(u => u.Name == "uq_a");
+                    uqA.Name = null;
+                    uqA.ColumnIds = [s.Col("md_p", "w").Id, s.Col("md_p", "u").Id];
+                    table.UniqueConstraints.Single(u => u.Name == "uq_b").ColumnIds =
+                    [
+                        s.Col("md_p", "u").Id,
+                        s.Col("md_p", "w").Id,
+                        s.Col("md_p", "id").Id,
+                    ];
+                })
+                .Select(RealScenarios.SelectAll)
+                .Expect(e =>
+                    e.Warnings.Contains(
+                        "UniqueConstraintRebuildKeptForForeignKey(md_p): uq_b (fk_md_c)"
+                    )
+                )
+                .OnRealDatabase(r =>
+                    r.Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.After.Count("uq md_p *", 2);
+                        e.After.Single("uq md_p UQ_md_p_w_u (w,u)", "uq md_p uq_b (u,w)");
+                        e.After.Count("fk *", 1);
+                        e.After.Single("fk md_c fk_md_c *");
+                    })
+                )
+                .Tagged(KeyDropGroupTag()),
+            // 名前の変わる作り直しの削除は組の最後へ回る。双子の片方を名前の無い (w, u) へ作り直し、もう片方を消すと、ただの削除が先に
+            // 通り、作り直しの削除が断られて（1553）元の一意制約が残る
+            Row(
+                    "plan-move-first-key-drop-group-renamed-rebuild-drop-last-mysql",
+                    "[Integration] MySQL 同期: 名前の変わる一意制約の作り直しの削除を前寄せの組の最後に置き、断られても元の一意制約を残す",
+                    DialectNames.MySql
+                )
+                .TargetFromLive(s =>
+                {
+                    var table = s["md_p"];
+                    var uqA = table.UniqueConstraints.Single(u => u.Name == "uq_a");
+                    uqA.Name = null;
+                    uqA.ColumnIds = [s.Col("md_p", "w").Id, s.Col("md_p", "u").Id];
+                    table.UniqueConstraints.RemoveAll(u => u.Name == "uq_b");
+                })
+                .Select(RealScenarios.SelectAll)
+                .OnRealDatabase(r =>
+                    r.LiveSql(RealMySqlScenarios.UniqueTwinUnderForeignKeySql)
+                        .Expect(e =>
+                        {
+                            e.Script.Contains("*DROP INDEX `uq_b`*", "*DROP INDEX `uq_a`*");
+                            e.Warnings.Contains(
+                                "UniqueConstraintDropMayBreakForeignKey(md_p): md_c.fk_md_c"
+                            );
+                            e.Outcome.Exact("failed: *");
+                            e.After.Count("uq md_p *", 1);
+                            e.After.Single("uq md_p uq_a (u,w)");
+                            e.After.Count("fk *", 1);
+                            e.After.Single("fk md_c fk_md_c *");
+                        })
+                )
+                .Tagged(KeyDropGroupTag()),
+            // 双子の両方を別の名前の (w, u) へ作り直す（どちらも名前の変わる作り直し）。付け直す削除が 2 つなので、最初の作り直しを外して
+            // 名指しし、もう片方をコミットする
+            Row(
+                    "plan-move-first-key-drop-group-two-renamed-rebuilds-keeps-one-rebuild-mysql",
+                    "[Integration] MySQL 同期: 双子の両方を名前の変わる形へ作り直す同期は、片方の作り直しを外して名指しし、もう片方をコミットする",
+                    DialectNames.MySql
+                )
+                .TargetFromLive(s =>
+                {
+                    var table = s["md_p"];
+
+                    foreach (var (from, to) in new[] { ("uq_a", "uq_x"), ("uq_b", "uq_y") })
+                    {
+                        var unique = table.UniqueConstraints.Single(u => u.Name == from);
+                        unique.Name = to;
+                        unique.ColumnIds = [s.Col("md_p", "w").Id, s.Col("md_p", "u").Id];
+                    }
+                })
+                .Select(RealScenarios.SelectAll)
+                .OnRealDatabase(r =>
+                    r.LiveSql(RealMySqlScenarios.UniqueTwinUnderForeignKeySql)
+                        .Expect(e =>
+                        {
+                            e.Warnings.Contains(
+                                "UniqueConstraintRebuildKeptForForeignKey(md_p): uq_a (fk_md_c)"
+                            );
+                            e.Outcome.Exact("committed");
+                            e.After.Count("uq md_p *", 2);
+                            e.After.Single("uq md_p uq_a (u,w)", "uq md_p uq_y (w,u)");
+                            e.After.Count("fk *", 1);
+                            e.After.Single("fk md_c fk_md_c *");
+                        })
+                )
+                .Tagged(KeyDropGroupTag()),
         ];
+
+    /// <summary>キーの削除の組の行の札（台帳の項目 m5-key-drop-group）</summary>
+    private static RowTag KeyDropGroupTag() =>
+        RowTag
+            .Ledger("m5-key-drop-group")
+            .Except(
+                DialectNames.SqlServer,
+                "DDL をトランザクションで流す方言で、計画器は前寄せの組を作らない（失敗は巻き戻る）"
+            )
+            .Except(
+                DialectNames.PostgreSql,
+                "DDL をトランザクションで流す方言で、計画器は前寄せの組を作らない（失敗は巻き戻る）"
+            )
+            .Except(
+                DialectNames.Oracle,
+                "この行の同じ列の並びの一意制約の双子を持てない（ORA-02261）。Oracle の組は、外部キーが結ぶキーで決まる形を Oracle の行（KeyDropBinding の m5-key-drop-group の行）が流す"
+            )
+            .Except(
+                DialectNames.Sqlite,
+                "再構築の方言で前寄せの組を作らず、同じ列の並びの UNIQUE を 1 つの索引にまとめて取り込む"
+            );
 
     /// <summary>参照される親の表だけ・外部キーの子列だけを消す（外部キーの削除は選ばない）</summary>
     private static ExpectationRow MySqlDropReferencedEndRow(SchemaDiffKind dropKind) =>
@@ -2513,6 +2639,38 @@ internal static class RealMySqlScenarios
         + "PRIMARY KEY (`id`), "
         + "CONSTRAINT `fk_first` FOREIGN KEY (`parent_id`) REFERENCES `md_parent` (`id`));"
         + "ALTER TABLE `md_child` ADD CONSTRAINT `fk_second` FOREIGN KEY (`parent_id`) REFERENCES `md_other` (`id`);";
+
+    /// <summary>
+    /// md_p(id, u, w) の一意制約の双子 uq_a (u, w)・uq_b (u, w) と、それを (u, w) で参照する md_c の外部キー fk_md_c
+    /// （どちらの一意制約も外部キーを支えうる）
+    /// </summary>
+    public const string UniqueTwinUnderForeignKeySql =
+        "CREATE TABLE `md_p` (`id` int NOT NULL, `u` int NOT NULL, `w` int NOT NULL, PRIMARY KEY (`id`), "
+        + "UNIQUE KEY `uq_a` (`u`, `w`), UNIQUE KEY `uq_b` (`u`, `w`));"
+        + "CREATE TABLE `md_c` (`id` int NOT NULL, `p_u` int NOT NULL, `p_w` int NOT NULL, PRIMARY KEY (`id`), "
+        + "CONSTRAINT `fk_md_c` FOREIGN KEY (`p_u`, `p_w`) REFERENCES `md_p` (`u`, `w`));";
+
+    /// <summary>
+    /// <see cref="UniqueTwinUnderForeignKeySql"/> と同じ物の図（md_p の一意制約の双子 uq_a (u, w)・uq_b (u, w) と、md_c の外部キー fk_md_c）
+    /// </summary>
+    public static void UniqueTwinUnderForeignKey(ExpectationSchema s)
+    {
+        s.Table(
+            "md_p",
+            ExpectationSchema.Pk("id", "int"),
+            ExpectationSchema.NotNull("u", "int"),
+            ExpectationSchema.NotNull("w", "int")
+        );
+        s.Table(
+            "md_c",
+            ExpectationSchema.Pk("id", "int"),
+            ExpectationSchema.NotNull("p_u", "int"),
+            ExpectationSchema.NotNull("p_w", "int")
+        );
+        s.Unique("md_p", "uq_a", "u", "w");
+        s.Unique("md_p", "uq_b", "u", "w");
+        s.Fk("md_p", "md_c", "fk_md_c", ("u", "p_u"), ("w", "p_w"));
+    }
 
     /// <summary>md_item(id, a, b) と、a だけの名前付き一意制約 uq_md</summary>
     public const string UniqueItemSql =

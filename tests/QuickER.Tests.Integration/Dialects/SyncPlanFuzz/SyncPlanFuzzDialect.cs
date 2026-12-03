@@ -226,6 +226,93 @@ internal abstract partial class SyncPlanFuzzDialect
     }
 
     /// <summary>
+    /// Oracle の DB の外部キーが結び付いた親のキー（取込が読む <c>R_CONSTRAINT_NAME</c> の事実の代わり。Oracle だけ・ほかの方言は空）
+    /// </summary>
+    /// <param name="dialect">方言名</param>
+    /// <param name="entities">DB 側の図の表（QuickER の DDL で作る＝表を作る文が主キーを先に、一意制約を宣言順に作る）</param>
+    /// <param name="relationships">DB 側の図の外部キー（表を作った後に足す）</param>
+    /// <remarks>
+    /// 2026-12-03 の実測（Oracle 23）：外部キーは作ったときに列集合の同じキーのうち作った順で最初のものへ結び付く。表を作る文の中では
+    /// 主キーが先・一意制約は宣言順。名前は DDL が書く名前（名前の無い一意制約は図全体で決めた合成名）。列集合の同じキーが無い外部キー
+    /// （DB が作れない）は数えない。製品の宣言を読まない（判定役と網の入力が製品と独立であることが守りの意味）。
+    /// </remarks>
+    public static IReadOnlyList<SchemaForeignKeyBinding> ForeignKeyBindings(
+        string dialect,
+        IReadOnlyList<Entity> entities,
+        IReadOnlyList<Relationship> relationships
+    )
+    {
+        if (dialect != DialectNames.Oracle)
+        {
+            return [];
+        }
+
+        var limit = IdentifierLengthLimits.ForDbms(DialectNames.Oracle);
+        var uniqueNames = ConstraintNames.ResolveUniqueConstraintNames(
+            entities,
+            relationships,
+            limit
+        );
+        var foreignKeyNames = ConstraintNames.ResolveForeignKeyNames(
+            entities,
+            relationships,
+            limit
+        );
+        var facts = new List<SchemaForeignKeyBinding>();
+
+        foreach (var relationship in relationships)
+        {
+            var parent = entities.FirstOrDefault(e => e.Id == relationship.SourceEntityId);
+            var child = entities.FirstOrDefault(e => e.Id == relationship.TargetEntityId);
+
+            if (
+                parent is null
+                || child is null
+                || ForeignKeyColumnPairResolver.Resolve(relationship, parent, child)
+                    is not { } pairs
+            )
+            {
+                continue;
+            }
+
+            var referenced = pairs
+                .Select(p => p.ParentColumn)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var primaryKey = parent.GetPrimaryKeyColumnsInOrder().Select(c => c.Name).ToList();
+            string? boundUnique = null;
+            var boundToPrimaryKey =
+                primaryKey.Count == referenced.Count && referenced.SetEquals(primaryKey);
+
+            if (!boundToPrimaryKey)
+            {
+                boundUnique = UniqueConstraintNaming
+                    .ResolveAll(parent, uniqueNames, limit)
+                    .FirstOrDefault(u =>
+                        u.ColumnNames.Count == referenced.Count
+                        && referenced.SetEquals(u.ColumnNames)
+                    )
+                    ?.Name;
+
+                if (boundUnique is null)
+                {
+                    continue;
+                }
+            }
+
+            facts.Add(
+                new SchemaForeignKeyBinding(
+                    child.TableName,
+                    foreignKeyNames[relationship],
+                    boundToPrimaryKey,
+                    boundUnique
+                )
+            );
+        }
+
+        return facts;
+    }
+
+    /// <summary>
     /// MySQL の DB の文字列の列の最大バイト数と文字集合（取込が読む information_schema の事実の代わり。MySQL だけ・ほかの方言は空）
     /// </summary>
     /// <param name="dialect">方言名</param>
@@ -640,6 +727,15 @@ internal abstract partial class SyncPlanFuzzDialect
     /// <remarks>判定は製品の実行器の最後の守りと同じ部品を通す（写しを作らない）。</remarks>
     public virtual System.Collections.Generic.IReadOnlySet<string>? BrokenTriggers() => null;
 
+    /// <summary>
+    /// DB のビューの出力の列の名前と元の列（「表.列」・式の列は <see langword="null"/>・出力の列の順）。汎用の表明 5f が同期の前後で比べる。
+    /// 元の列を読めない方言は <see langword="null"/>（比べない）。読めないビューは載せない
+    /// </summary>
+    public virtual System.Collections.Generic.IReadOnlyDictionary<
+        string,
+        System.Collections.Generic.IReadOnlyList<(string Name, string? Origin)>
+    >? ViewColumnOrigins() => null;
+
     /// <summary>識別子を引用する</summary>
     public abstract string Quote(string identifier);
 
@@ -794,6 +890,78 @@ internal sealed class SqliteSyncPlanFuzzDialect : SyncPlanFuzzDialect, IDisposab
         connection.Open();
 
         return SqliteTriggers.CollectBroken(connection, null, DbCommands.DefaultTimeoutSeconds);
+    }
+
+    /// <summary>DB のビューの出力の列の名前と元の列（SQLite の列のメタデータ＝<c>GetSchemaTable</c> の ColumnName・BaseTableName・BaseColumnName）</summary>
+    public override System.Collections.Generic.IReadOnlyDictionary<
+        string,
+        System.Collections.Generic.IReadOnlyList<(string Name, string? Origin)>
+    >? ViewColumnOrigins()
+    {
+        using var connection = new SqliteConnection(NonPooled(_db.ReadWriteConnectionString));
+        connection.Open();
+
+        return ReadViewColumnOrigins(connection);
+    }
+
+    /// <summary>開いた接続の DB のビューの出力の列の名前と元の列（読めないビューは載せない）</summary>
+    /// <param name="connection">開いた SQLite の接続</param>
+    public static System.Collections.Generic.IReadOnlyDictionary<
+        string,
+        System.Collections.Generic.IReadOnlyList<(string Name, string? Origin)>
+    > ReadViewColumnOrigins(SqliteConnection connection)
+    {
+        var views = new System.Collections.Generic.List<string>();
+
+        using (var list = connection.CreateCommand())
+        {
+            list.CommandText = "SELECT name FROM sqlite_master WHERE type = 'view';";
+            using var reader = list.ExecuteReader();
+
+            while (reader.Read())
+            {
+                views.Add(reader.GetString(0));
+            }
+        }
+
+        var origins = new System.Collections.Generic.Dictionary<
+            string,
+            System.Collections.Generic.IReadOnlyList<(string Name, string? Origin)>
+        >(StringComparer.Ordinal);
+
+        foreach (var view in views)
+        {
+            try
+            {
+                using var probe = connection.CreateCommand();
+                probe.CommandText =
+                    $"SELECT * FROM {QuickER.Provider.Sqlite.SqliteIdentifier.QuoteSimple(view)} LIMIT 0;";
+                using var reader = probe.ExecuteReader();
+                var schema = reader.GetSchemaTable();
+                var columns = new System.Collections.Generic.List<(string Name, string? Origin)>();
+
+                foreach (System.Data.DataRow row in schema.Rows)
+                {
+                    columns.Add(
+                        (
+                            (string)row["ColumnName"],
+                            row["BaseTableName"] is string table
+                            && row["BaseColumnName"] is string column
+                                ? $"{table}.{column}"
+                                : null
+                        )
+                    );
+                }
+
+                origins[view] = columns;
+            }
+            catch (SqliteException)
+            {
+                // 読めないビューは載せない（読めなくなったビューは製品の実行器と表明 1 が見る）
+            }
+        }
+
+        return origins;
     }
 
     /// <summary>接続文字列にプールなしを立てる</summary>

@@ -137,7 +137,8 @@ internal sealed class FuzzSeedOutcome
 /// 選んだ主キーの変更の新しい主キー列・計算列か＝再構築の喪失の警告がその表に出ている・主キー＝選んだ主キーの変更）。</item>
 /// <item>残った表の行数は変わらない。取込の警告の種類（種別と表）は増えない。残った列の NULL の行の数は変わらない
 /// （表明 5b・<see cref="NullCountChanges"/>）。残った列の既定値の式は変わらない（表明 5c・<see cref="ColumnDefaultChanges"/>）。
-/// 同期の前に発火できたトリガーは、同期の後も発火できる（表明 5d・<see cref="NewlyBrokenTriggers"/>）。</item>
+/// 同期の前に発火できたトリガーは、同期の後も発火できる（表明 5d・<see cref="NewlyBrokenTriggers"/>）。
+/// 同期の前後で読めるビューの出力の列は、元の列が残る限り同じ元の列を読む（表明 5f・<see cref="ShiftedViewColumns"/>）。</item>
 /// </list>
 /// </remarks>
 internal static class SyncPlanFuzzRunner
@@ -269,6 +270,9 @@ internal static class SyncPlanFuzzRunner
 
         // 表明 5d の同期の前の状態（もとから発火できないトリガーは数えない）
         var brokenTriggersBefore = dialect.BrokenTriggers();
+
+        // 表明 5f の同期の前の状態（ビューの出力の列ごとの元の列）
+        var viewOriginsBefore = dialect.ViewColumnOrigins();
         var before = await ImportAsync(dialect, ct).ConfigureAwait(false);
         outcome.Before = before;
         await generator.OnImportedAsync(dialect, before, ct).ConfigureAwait(false);
@@ -357,7 +361,8 @@ internal static class SyncPlanFuzzRunner
             capabilities,
             liveSchema.DataFailures,
             before.ColumnDefaults,
-            before.ColumnByteLengths
+            before.ColumnByteLengths,
+            before.ForeignKeyBindings
         );
 
         // 静的な規則のうち DB に依らない規則（警告の正しさ W1・W2・名前の重なりの外しすぎ W3・残る一意制約の外しすぎ W4・前寄せ M1・新しい外部キーの追加と付け直しの並び）の違反は、実 DB の
@@ -590,6 +595,18 @@ internal static class SyncPlanFuzzRunner
             NewlyBrokenTriggers(brokenTriggersBefore, dialect.BrokenTriggers())
         );
 
+        // 表明 5f: コミットした同期の後も、ビューの出力の列は同じ元の列を読む（元の列が残るとき）
+        outcome.Violations.AddRange(
+            ShiftedViewColumns(
+                viewOriginsBefore,
+                dialect.ViewColumnOrigins(),
+                after
+                    .Entities.SelectMany(t => t.Columns.Select(c => $"{t.TableName}.{c.Name}"))
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase),
+                plan.Warnings
+            )
+        );
+
         var beforeWarnings = before
             .Warnings.Select(w => $"{w.Kind}|{w.TableName.ToLowerInvariant()}")
             .ToHashSet();
@@ -634,6 +651,102 @@ internal static class SyncPlanFuzzRunner
             .Where(name => !before.Contains(name))
             .Order(StringComparer.Ordinal)
             .Select(name => $"{BrokenTriggerPrefix} {name}");
+    }
+
+    /// <summary>違反の文の頭（表明 5f の別の列を読むようになったビューの出力の列）</summary>
+    public const string ShiftedViewColumnPrefix =
+        "view column reads another column after the committed sync:";
+
+    /// <summary>
+    /// 表明 5f（位置で読むビュー）：同期の前後の両方で読めるビューの、同期の前後の両方にある出力の列が、同期の前に読んだ元の列が同期の後も
+    /// 残るのに、別の元の列を読むようになったら違反の文にする
+    /// </summary>
+    /// <param name="before">同期の前のビューの出力の列の名前と元の列（<see cref="SyncPlanFuzzDialect.ViewColumnOrigins"/>）</param>
+    /// <param name="after">同期の後の同じもの</param>
+    /// <param name="remainingColumns">同期の後に残る列（「表.列」・大文字小文字を区別しない）</param>
+    /// <param name="warnings">計画の警告（位置で読む物として名指ししたビューは数えない）</param>
+    /// <remarks>
+    /// <para>
+    /// 列の並びを書いた <c>SELECT *</c> のビューは列を位置で読むので、同期が列の数を変えずに残る列の位置を動かすと、読めるまま同じ名前の出力の列が
+    /// 別の列を読む（エラーにならず、表明 1 も実行器の比較も拾わない）。名前で読むビューは元の列を保つ。
+    /// </para>
+    /// <para>
+    /// 出力の列は位置でなく名前（大文字小文字を区別しない）と、同じ名前の中の何番目かで組む。列の並びの無い <c>SELECT *</c> のビューは読むたびに
+    /// 表の今の列へ展開し直すので、出力の列の位置は表の列の並びに従って動くが、同じ名前の出力の列は同じ元の列を読む（位置で比べると、正しく動く
+    /// ビューを違反に数える）。元の列が同期で消えた出力の列（名前の変更・削除）と、式の列（元の列が無い）と、片方にしか無い出力の列は比べない。
+    /// 元の列を読めない方言（<see langword="null"/>）は比べない。
+    /// </para>
+    /// <para>
+    /// トリガーの位置の書き込み（列の並びの無い <c>INSERT</c>・<c>INSERT … SELECT *</c>）は、発火させないと値の対応が分からないので
+    /// この表明では判定しない（期待の行の表 J が位置の規則の名指しを照らす）。
+    /// </para>
+    /// </remarks>
+    internal static IEnumerable<string> ShiftedViewColumns(
+        IReadOnlyDictionary<string, IReadOnlyList<(string Name, string? Origin)>>? before,
+        IReadOnlyDictionary<string, IReadOnlyList<(string Name, string? Origin)>>? after,
+        IReadOnlySet<string> remainingColumns,
+        IReadOnlyList<SyncPlanWarning> warnings
+    )
+    {
+        if (before is null || after is null)
+        {
+            return [];
+        }
+
+        var named = warnings
+            .Where(w => w.Kind == SyncPlanWarningKind.TableChangeShiftsPositionalDependent)
+            .SelectMany(w => w.Detail.Split(", "))
+            .ToHashSet(StringComparer.Ordinal);
+        var violations = new List<string>();
+
+        foreach (var (view, columnsBefore) in before.OrderBy(v => v.Key, StringComparer.Ordinal))
+        {
+            if (named.Contains(view) || !after.TryGetValue(view, out var columnsAfter))
+            {
+                continue;
+            }
+
+            var originsAfter = ByNameOccurrence(columnsAfter)
+                .ToDictionary(column => column.Key, column => column.Origin);
+
+            foreach (var (key, name, origin) in ByNameOccurrence(columnsBefore))
+            {
+                if (
+                    origin is not null
+                    && remainingColumns.Contains(origin)
+                    && originsAfter.TryGetValue(key, out var originAfter)
+                    && !string.Equals(origin, originAfter, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    violations.Add(
+                        $"{ShiftedViewColumnPrefix} {view} column '{name}': {origin} -> {originAfter ?? "(expression)"}"
+                    );
+                }
+            }
+        }
+
+        return violations;
+    }
+
+    /// <summary>ビューの出力の列に、名前（大文字小文字を区別しない）と同じ名前の中の何番目かの鍵を付ける（並びは出力の列の順）</summary>
+    /// <param name="columns">出力の列の名前と元の列</param>
+    private static List<(
+        (string Name, int Occurrence) Key,
+        string Name,
+        string? Origin
+    )> ByNameOccurrence(IReadOnlyList<(string Name, string? Origin)> columns)
+    {
+        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var keyed = new List<((string Name, int Occurrence) Key, string Name, string? Origin)>();
+
+        foreach (var (name, origin) in columns)
+        {
+            var occurrence = seen.GetValueOrDefault(name);
+            seen[name] = occurrence + 1;
+            keyed.Add(((name.ToUpperInvariant(), occurrence), name, origin));
+        }
+
+        return keyed;
     }
 
     /// <summary>違反の文の頭（先回りの並びの作り直す表の集合が、周が止まったときの作り直す表を含まない）</summary>
@@ -1320,7 +1433,7 @@ internal static class SyncPlanFuzzRunner
     /// <para>制約ごとの規則（番号は違反の文に書く）：</para>
     /// <list type="number">
     ///   <item>その制約の削除（DropForeignKey・DropUniqueConstraint）を選んだ制約は、消えていてよい。</item>
-    ///   <item>作り直し（AlterForeignKey・AlterUniqueConstraint）を選んだ制約は、旧か新の形のどちらかで残っている。主キーが置き換える一意制約（計画の警告
+    ///   <item>作り直し（AlterForeignKey・AlterUniqueConstraint）を選んだ制約は、旧か新の形のどちらかで残っている。残っている制約 1 本は、旧の形か新の形のどちらか 1 つにだけ数える（同じ列集合の一意制約の双子の片方が残るとき、その 1 本で双子の旧の形と作り直しの新の形の両方を満たさない）。主キーが置き換える一意制約（計画の警告
     ///   <see cref="SyncPlanWarningKind.UniqueConstraintReplacedByPrimaryKey"/> が名指しした表・列集合）も作り直しとみなし、新しい形＝同じ列集合の
     ///   主キーが残っていればよい（警告の無い一意制約・列集合の違う主キーは数えない）。</item>
     ///   <item>主キーの変更を選んだ表の主キーは、旧か新の形のどちらかで残っている（目標が主キーなしなら、無いのも新の形）。</item>
@@ -1355,6 +1468,9 @@ internal static class SyncPlanFuzzRunner
         var violations = new List<string>();
         var notes = new List<string>();
         var remaining = ConstraintKeys(failedState, capabilities);
+
+        // 失敗の後に在る制約の全部（消費の前）。主キーの置き換えの規則 2 と規則 3 は「その形が失敗の後に在るか」を問い、主キーは
+        // 表に 1 つで双子を持たないので消費の後の残りと答えが変わらない。消費が要るのは一意制約の双子を数える規則 2 の新しい形だけ
         var remainingSet = remaining.ToHashSet(StringComparer.Ordinal);
         var warnedForeignKeys = plan
             .Warnings.Where(w =>
@@ -1408,14 +1524,21 @@ internal static class SyncPlanFuzzRunner
             SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange
         );
 
+        // 1 周目：残っている制約を消費する（同じキーの 2 本は 1 本ずつ）。残っていれば、どの規則でも違反にならない
+        var lost = new List<string>();
+
         foreach (var key in ConstraintKeys(before, capabilities))
         {
-            // 残っていれば、どの規則でも違反にならない（同じキーの 2 本は 1 本ずつ消費する）
-            if (remaining.Remove(key))
+            if (!remaining.Remove(key))
             {
-                continue;
+                lost.Add(key);
             }
+        }
 
+        // 2 周目：消えた制約に規則を当てる。作り直しの新しい形（規則 2）は、1 周目で残りに数えなかった制約からだけ 1 本ずつ消費する
+        // （同じ列集合の一意制約の双子の片方を名前の変わる作り直しで外すと、残った片方 1 本を旧の形と新の形の両方に数えない）
+        foreach (var key in lost)
+        {
             var rule = RuleFor(key, selected, capabilities, out var newForm);
 
             // 主キーが置き換える一意制約（計画の警告が名指しした表・列集合）は、作り直しと同じく新しい形＝同じ列集合の主キーで
@@ -1433,7 +1556,7 @@ internal static class SyncPlanFuzzRunner
                 2 when replacedByPrimaryKey => remainingSet.Any(k =>
                     IsPrimaryKeyOnSameColumns(k, key)
                 ),
-                2 => newForm is not null && remainingSet.Contains(newForm),
+                2 => newForm is not null && remaining.Remove(newForm),
                 3 => newForm is not null
                     ? remainingSet.Contains(newForm)
                     : !remainingSet.Any(k =>

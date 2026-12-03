@@ -23,15 +23,22 @@ namespace QuickER.Tests.Integration;
 /// スキーマ準備は <c>Mode=ReadWriteCreate</c> の接続文字列（<see cref="ReadWriteCreateConnectionString"/>）で
 /// 直接組み立てて実行する。取込・接続検証はプロダクションの取込専用（<c>Mode=ReadOnly</c>）経路を用いる。
 /// </para>
+/// <para>
+/// スキーマ準備の接続は既定のジャーナルで開く。<see cref="Create"/> に <c>lightJournal: true</c> を渡した DB だけ、
+/// 準備の接続を <see cref="SqliteLightJournal"/> で開く（CREATE TABLE・DROP TABLE は文ごとに自動コミットし、既定の
+/// ジャーナルではそのたびにジャーナルのファイルを作って消して fsync する）。
+/// </para>
 /// </remarks>
 internal sealed class SqliteTempDatabase : IDisposable
 {
     private readonly string _directory;
+    private readonly bool _lightJournal;
 
-    private SqliteTempDatabase(string directory, string filePath)
+    private SqliteTempDatabase(string directory, string filePath, bool lightJournal)
     {
         _directory = directory;
         FilePath = filePath;
+        _lightJournal = lightJournal;
     }
 
     /// <summary>一時 DB ファイルの絶対パス</summary>
@@ -41,11 +48,12 @@ internal sealed class SqliteTempDatabase : IDisposable
     /// 一時ディレクトリを作り、その中に空でない一意な <c>.db</c> パスを用意する
     /// （ファイル自体はまだ作らない＝ReadOnly の空 DB 自動生成ガードを検証できるようにするため）
     /// </summary>
-    public static SqliteTempDatabase Create()
+    /// <param name="lightJournal">スキーマ準備の接続を軽いジャーナル（<see cref="SqliteLightJournal"/>）で開くか</param>
+    public static SqliteTempDatabase Create(bool lightJournal = false)
     {
         var dir = SqliteTempRoot.CreateDatabaseDirectory();
         var filePath = Path.Combine(dir, "test.db");
-        return new SqliteTempDatabase(dir, filePath);
+        return new SqliteTempDatabase(dir, filePath, lightJournal);
     }
 
     /// <summary>スキーマ準備用の書き込み可能（存在しなければ作成）接続文字列</summary>
@@ -80,7 +88,7 @@ internal sealed class SqliteTempDatabase : IDisposable
     /// </remarks>
     public async Task ApplyDdlAsync(string ddl, CancellationToken ct = default)
     {
-        await using var conn = new SqliteConnection(ReadWriteCreateConnectionString);
+        await using var conn = CreateSetupConnection();
         await conn.OpenAsync(ct).ConfigureAwait(false);
 
         await using var cmd = conn.CreateCommand();
@@ -111,7 +119,7 @@ internal sealed class SqliteTempDatabase : IDisposable
             return;
         }
 
-        await using var conn = new SqliteConnection(ReadWriteCreateConnectionString);
+        await using var conn = CreateSetupConnection();
         await conn.OpenAsync(ct).ConfigureAwait(false);
 
         // sqlite_ で始まる内部テーブル（sqlite_sequence 等）は DROP できないため除外する
@@ -147,6 +155,17 @@ internal sealed class SqliteTempDatabase : IDisposable
         await using var drop = conn.CreateCommand();
         drop.CommandText = script.ToString();
         await drop.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// スキーマ準備（<see cref="ApplyDdlAsync(string, CancellationToken)"/>・<see cref="ResetSchemaAsync"/>）の、開く前の接続を作る
+    /// （<c>lightJournal: true</c> で作った DB は開くたびに軽いジャーナルにする。呼び出し側で破棄する）
+    /// </summary>
+    internal SqliteConnection CreateSetupConnection()
+    {
+        var connection = new SqliteConnection(ReadWriteCreateConnectionString);
+
+        return _lightJournal ? SqliteLightJournal.Apply(connection) : connection;
     }
 
     /// <summary>取込専用（ReadOnly）接続を開いて返す（呼び出し側で破棄する）</summary>

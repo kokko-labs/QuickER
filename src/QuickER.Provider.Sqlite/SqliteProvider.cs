@@ -67,6 +67,7 @@ public sealed class SqliteProvider : IDatabaseProvider
             ComputedColumnInPrimaryKey = ComputedColumnInPrimaryKey.Accepted,
             SupportsUniqueConstraintOnPrimaryKey = false,
             ReferencedKeyRequiresSameColumnOrder = false,
+            ForeignKeySupportAfterKeyDrop = null,
             ForeignKeyAllowsStringLengthDifference = true,
             ForeignKeyAllowsIntegerWidthDifference = true,
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.Accepted,

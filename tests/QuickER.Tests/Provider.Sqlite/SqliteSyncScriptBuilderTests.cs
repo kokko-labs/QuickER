@@ -61,8 +61,18 @@ public class SqliteSyncScriptBuilderTests
         Build(new SyncPlan()).Should().BeEmpty();
     }
 
-    /// <summary>スクリプトが PRAGMA ヘッダで始まり foreign_key_check → foreign_keys=ON で終わることを検証する</summary>
-    [Fact(DisplayName = "PRAGMA ヘッダ／フッタで包む")]
+    /// <summary>
+    /// スクリプトが PRAGMA ヘッダで始まり、外部キーの検査の文を持たずに注釈の行 → foreign_keys=ON で終わることを検証する
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 外部キーの検査は実行器が子の表ごとに行う。DB 全体の <c>PRAGMA foreign_key_check;</c> の文を出すと、実行器がスクリプトを読み切るので、
+    /// 親の列が一意でない外部キーが 1 つある DB で無関係な同期まで巻き戻る（期待の行 <c>realdb-existing-fk-parent-not-unique-*</c> の実 DB の段）。
+    /// </para>
+    /// </remarks>
+    [Fact(
+        DisplayName = "PRAGMA ヘッダ／フッタで包み、外部キーの検査の文は出さずに表ごとの検査を注釈で勧める"
+    )]
     public void Script_IsWrappedWithPragmas()
     {
         var plan = HandBuiltSyncPlans.FromRebuilds(
@@ -77,12 +87,29 @@ public class SqliteSyncScriptBuilderTests
         var script = Build(plan);
 
         script.Should().StartWith("PRAGMA foreign_keys=OFF;");
-        script.Should().Contain("PRAGMA foreign_key_check;");
-        script.Should().Contain("PRAGMA foreign_keys=ON;");
-        script
-            .IndexOf("PRAGMA foreign_key_check;", System.StringComparison.Ordinal)
+        var statements = script
+            .Split('\n')
+            .Select(line => line.Trim())
+            .Where(line =>
+                line.Length > 0 && !line.StartsWith("--", System.StringComparison.Ordinal)
+            )
+            .ToList();
+        statements
             .Should()
-            .BeLessThan(script.IndexOf("PRAGMA foreign_keys=ON;", System.StringComparison.Ordinal));
+            .NotContain(line =>
+                line.Contains("foreign_key_check", System.StringComparison.OrdinalIgnoreCase)
+            );
+        statements.Should().EndWith("PRAGMA foreign_keys=ON;");
+        script
+            .IndexOf(
+                "-- Foreign keys: check violations with PRAGMA foreign_key_check(<table>);",
+                System.StringComparison.Ordinal
+            )
+            .Should()
+            .BeInRange(
+                0,
+                script.IndexOf("PRAGMA foreign_keys=ON;", System.StringComparison.Ordinal)
+            );
     }
 
     /// <summary>

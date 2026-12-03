@@ -9,12 +9,14 @@ using BackendParitySqlite = QuickER.Tests.GeneratedBackendParityFixture;
 using SyncModelSqlite = QuickER.Tests.GeneratedSyncModelFixture.Repositories.Sqlite;
 using SyncSqlite = QuickER.Tests.GeneratedSyncFixture.Repositories.Sqlite;
 using SyncVoSqlite = QuickER.Tests.GeneratedSyncVoFixture.Repositories.Sqlite;
+using TranslatorParitySqlite = QuickER.Tests.GeneratedTranslatorParityFixture.Repositories.Sqlite;
+using TranslatorParityVoSqlite = QuickER.Tests.GeneratedTranslatorParityVoFixture.Repositories.Sqlite;
 
 namespace QuickER.Tests.Integration;
 
 /// <summary>
-/// テストが自分で作る SQLite の実ファイル DB（同期のローカル・サーバー役、実装先の一致の SQLite）の接続を、開くたびに
-/// ジャーナルを軽い設定にする（<c>journal_mode=MEMORY</c>・<c>synchronous=OFF</c>）
+/// テストが自分で作る SQLite の実ファイル DB（同期のローカル・サーバー役、実装先の一致・翻訳パリティの SQLite）の接続を、
+/// 開くたびにジャーナルを軽い設定にする（<c>journal_mode=MEMORY</c>・<c>synchronous=OFF</c>）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -30,8 +32,8 @@ namespace QuickER.Tests.Integration;
 /// テストが見るロックの意味が変わるので使わない。
 /// </para>
 /// <para>
-/// 設定は接続ごと（プールから再利用された接続も開くたびに当てる）なので、同じ DB をこの設定を通さずに開く接続（スキーマの
-/// 準備・読み取りの比較・EF Core の一部の構成）が混ざる。<c>MEMORY</c> の接続はジャーナルのファイルに触れないので、既定の
+/// 設定は接続ごと（プールから再利用された接続も開くたびに当てる）なので、同じ DB をこの設定を通さずに開く接続（
+/// <c>lightJournal</c> を指定しない <see cref="SqliteTempDatabase"/> のスキーマの準備・読み取りの比較・EF Core の一部の構成）が混ざる。<c>MEMORY</c> の接続はジャーナルのファイルに触れないので、既定の
 /// 接続が自分のジャーナルを作って消すのを妨げない。<c>PERSIST</c>（ファイルを消さずに残す）は Windows ではジャーナルの
 /// ファイルを開いたまま持ち、既定の接続がコミットでそれを消せずに <c>disk I/O error</c> になる
 /// （<see cref="SqliteLightJournalTests"/> が固定する）。
@@ -122,6 +124,26 @@ internal sealed class LightJournalBackendParityConnectionFactory(string connecti
     : BackendParitySqlite.ISqlConnectionFactory
 {
     private readonly BackendParitySqlite.SqlConnectionFactory _inner = new(connectionString);
+
+    public SqliteConnection CreateConnection() =>
+        SqliteLightJournal.Apply(_inner.CreateConnection());
+}
+
+/// <summary>翻訳パリティの QuickER 版 SQLite の接続ファクトリ（生成された既定の接続へジャーナルの設定を足す）</summary>
+internal sealed class LightJournalTranslatorParityConnectionFactory(string connectionString)
+    : TranslatorParitySqlite.ISqlConnectionFactory
+{
+    private readonly TranslatorParitySqlite.SqlConnectionFactory _inner = new(connectionString);
+
+    public SqliteConnection CreateConnection() =>
+        SqliteLightJournal.Apply(_inner.CreateConnection());
+}
+
+/// <summary>翻訳パリティの値オブジェクトの図の SQLite の接続ファクトリ（生成された既定の接続へジャーナルの設定を足す）</summary>
+internal sealed class LightJournalTranslatorParityVoConnectionFactory(string connectionString)
+    : TranslatorParityVoSqlite.ISqlConnectionFactory
+{
+    private readonly TranslatorParityVoSqlite.SqlConnectionFactory _inner = new(connectionString);
 
     public SqliteConnection CreateConnection() =>
         SqliteLightJournal.Apply(_inner.CreateConnection());

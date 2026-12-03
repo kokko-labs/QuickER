@@ -255,9 +255,18 @@ internal sealed class ExpectationWorld(string capability, SyncDialectCapabilitie
     /// </summary>
     public bool TargetPreservesIds { get; set; }
 
-    /// <summary>DB 側の図だけを入れた計画の文脈</summary>
+    /// <summary>DB 側の図と、それを QuickER の DDL で作った DB の外部キーの結び付き先（Oracle の取込の事実の代わり）を入れた計画の文脈</summary>
     public SyncPlanContext LiveContext() =>
-        new() { LiveEntities = Live.Entities, LiveRelationships = Live.Relationships };
+        new()
+        {
+            LiveEntities = Live.Entities,
+            LiveRelationships = Live.Relationships,
+            ForeignKeyBindings = SyncPlanFuzzDialect.ForeignKeyBindings(
+                Capability,
+                Live.Entities,
+                Live.Relationships
+            ),
+        };
 }
 
 /// <summary>主題をまたいで使う、同じ形の図を作る関数</summary>

@@ -130,7 +130,7 @@ public class SqliteProviderTests
 
         script.Should().Contain("PRAGMA foreign_keys=OFF;");
         script.Should().Contain("CREATE TABLE \"t\"");
-        script.Should().Contain("PRAGMA foreign_key_check;");
+        script.Should().Contain("PRAGMA foreign_keys=ON;");
     }
 
     /// <summary>空スクリプトの同期実行が例外を投げず、no-op として成功扱いになることを検証する</summary>

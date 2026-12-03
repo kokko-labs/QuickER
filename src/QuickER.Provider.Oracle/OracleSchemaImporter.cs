@@ -77,10 +77,12 @@ public class OracleSchemaImporter : ISchemaImporter
         // 一意制約は FK の 1 対 1 判定の材料になるため、外部キーより先にモデルへ載せる
         await LoadUniqueConstraintsAsync(conn, tables, commandTimeoutSeconds, ct)
             .ConfigureAwait(false);
+        var bindings = new List<SchemaForeignKeyBinding>();
         var rels = await LoadForeignKeysAsync(
                 conn,
                 tables,
                 excludedTables,
+                bindings,
                 commandTimeoutSeconds,
                 warnings,
                 ct
@@ -125,6 +127,7 @@ public class OracleSchemaImporter : ISchemaImporter
             Relationships = rels,
             Warnings = warnings,
             ColumnDefaults = defaults,
+            ForeignKeyBindings = bindings,
         };
     }
 
@@ -262,6 +265,8 @@ ORDER BY cc.table_name, cc.constraint_name, cc.position";
     /// <remarks>
     /// <c>delete_rule</c> は CASCADE / SET NULL / NO ACTION を表す。
     /// 子側は <c>user_cons_columns</c>、親側は参照先制約 <c>r_constraint_name</c> の構成列を position で突き合わせる。
+    /// <c>ref_type</c>・<c>ref_constraint</c> は外部キーが結び付いた親のキー（主キー <c>P</c> か一意制約 <c>U</c> とその名前）で、
+    /// 同期の計画がキーを外す文が断られるかを判定する事実（<see cref="SchemaForeignKeyBinding"/>）になる。
     /// <c>status = 'ENABLED'</c> の理由は <see cref="PrimaryKeysSql"/> と同じ。
     /// </remarks>
     private const string ForeignKeysSql =
@@ -272,7 +277,9 @@ ORDER BY cc.table_name, cc.constraint_name, cc.position";
     rc.table_name AS ref_table,
     rcc.column_name AS ref_column,
     cc.position AS ordinal,
-    c.delete_rule AS delete_rule
+    c.delete_rule AS delete_rule,
+    rc.constraint_type AS ref_type,
+    rc.constraint_name AS ref_constraint
 FROM user_constraints c
 JOIN user_cons_columns cc ON c.constraint_name = cc.constraint_name
 JOIN user_constraints rc ON c.r_constraint_name = rc.constraint_name AND c.r_owner = rc.owner
@@ -789,6 +796,7 @@ ORDER BY constraint_name";
         OracleConnection conn,
         Dictionary<string, SchemaTableEntry> tables,
         HashSet<string> excludedTables,
+        List<SchemaForeignKeyBinding> bindings,
         int commandTimeoutSeconds,
         List<SchemaImportWarning> warnings,
         CancellationToken ct
@@ -797,6 +805,7 @@ ORDER BY constraint_name";
         var builder = new ForeignKeyRelationshipBuilder();
         // 複合外部キーは行が複数出るので、制約ごとに 1 度だけ告げる
         var reportedExcluded = new HashSet<string>(StringComparer.Ordinal);
+        var recordedBindings = new HashSet<string>(StringComparer.Ordinal);
 
         await using var cmd = DbCommands.Create(conn, ForeignKeysSql, commandTimeoutSeconds);
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -836,11 +845,25 @@ ORDER BY constraint_name";
 
             // 衝突して捨てたテーブルが両端のどちらかなら、そのリレーションは作らない
             if (
-                !SchemaTableEntry.TryGetExact(tables, childKey, out _)
+                !SchemaTableEntry.TryGetExact(tables, childKey, out var childEntry)
                 || !SchemaTableEntry.TryGetExact(tables, refKey, out _)
             )
             {
                 continue;
+            }
+
+            // 結び付いた親のキー（R_CONSTRAINT_NAME）は外部キーごとに 1 つなので、最初の行でだけ記録する
+            if (recordedBindings.Add(fkName))
+            {
+                var boundToPrimaryKey = reader.GetString(7) == "P";
+                bindings.Add(
+                    new SchemaForeignKeyBinding(
+                        childEntry.Entity.TableName,
+                        fkName,
+                        boundToPrimaryKey,
+                        boundToPrimaryKey ? null : reader.GetString(8)
+                    )
+                );
             }
 
             builder.Add(

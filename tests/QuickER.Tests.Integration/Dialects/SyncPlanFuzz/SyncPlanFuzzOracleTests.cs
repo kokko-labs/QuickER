@@ -1092,6 +1092,264 @@ public sealed class SyncPlanFuzzOracleTests
     }
 
     [Theory(
+        DisplayName = "[Integration] 同期計画の総当たりの表明 5f: 名前と同じ名前の中の何番目かで組んだ出力の列のうち、残る元の列から別の列を読むようになったものだけを違反にする（列の並びの無い SELECT * の並べ替え・消えた元の列・式の列・片方にしか無い列・名指ししたビュー・元の列を読めない方言は数えない）"
+    )]
+    [InlineData(
+        "listed-view-shift-is-a-violation",
+        "w=t.id,x=t.a,y=t.b",
+        "w=t.id,x=t.b,y=t.a",
+        "",
+        "t.id,t.a,t.b",
+        2
+    )]
+    [InlineData(
+        "star-view-reorder-is-not-counted",
+        "id=t.id,a=t.a,b=t.b",
+        "id=t.id,b=t.b,a=t.a",
+        "",
+        "t.id,t.a,t.b",
+        0
+    )]
+    [InlineData(
+        "same-origins-are-not-counted",
+        "w=t.id,x=t.a,y=t.b",
+        "w=t.id,x=t.a,y=t.b",
+        "",
+        "t.id,t.a,t.b",
+        0
+    )]
+    [InlineData(
+        "renamed-last-listed-column-is-not-counted",
+        "w=t.id,x=t.a,y=t.b",
+        "w=t.id,x=t.a,y=t.b2",
+        "",
+        "t.id,t.a,t.b2",
+        0
+    )]
+    [InlineData(
+        "renamed-middle-listed-column-shifts-the-last",
+        "w=t.id,x=t.a,y=t.b",
+        "w=t.id,x=t.b,y=t.a2",
+        "",
+        "t.id,t.b,t.a2",
+        1
+    )]
+    [InlineData(
+        "duplicate-names-are-keyed-by-occurrence",
+        "id=t.id,id=u.id",
+        "id=u.id,id=t.id",
+        "",
+        "t.id,u.id",
+        2
+    )]
+    [InlineData(
+        "expression-column-is-not-counted",
+        "w=t.id,x=-,y=t.b",
+        "w=t.id,x=t.b,y=-",
+        "",
+        "t.id,t.b",
+        1
+    )]
+    [InlineData("column-only-before-is-not-counted", "w=t.id,x=t.a", "w=t.id", "", "t.id,t.a", 0)]
+    [InlineData(
+        "named-view-is-not-counted",
+        "w=t.id,x=t.a,y=t.b",
+        "w=t.id,x=t.b,y=t.a",
+        "v",
+        "t.id,t.a,t.b",
+        0
+    )]
+    [InlineData(
+        "names-and-origins-compare-ignoring-case",
+        "id=t.id,a=t.a",
+        "ID=T.ID,A=T.A",
+        "",
+        "t.id,t.a",
+        0
+    )]
+    [InlineData(
+        "dialect-without-origins-is-skipped",
+        null,
+        "w=t.id,x=t.b,y=t.a",
+        "",
+        "t.id,t.a,t.b",
+        0
+    )]
+    public void ShiftedViewColumns_CountsOnlyRemainingOriginsReadElsewhere(
+        string name,
+        string? before,
+        string after,
+        string namedViews,
+        string remaining,
+        int violations
+    )
+    {
+        // 列は「出力の列の名前=元の列」をカンマで並べ、式の列の元の列は "-" で書く
+        static IReadOnlyDictionary<string, IReadOnlyList<(string Name, string? Origin)>>? View(
+            string? columns
+        ) =>
+            columns is null
+                ? null
+                : new Dictionary<string, IReadOnlyList<(string Name, string? Origin)>>(
+                    StringComparer.Ordinal
+                )
+                {
+                    ["v"] =
+                    [
+                        .. columns
+                            .Split(',')
+                            .Select(c => c.Split('='))
+                            .Select(c => (c[0], c[1] == "-" ? null : c[1])),
+                    ],
+                };
+
+        IReadOnlyList<SyncPlanWarning> warnings =
+            namedViews.Length == 0
+                ? []
+                : [new(SyncPlanWarningKind.TableChangeShiftsPositionalDependent, "t", namedViews)];
+
+        SyncPlanFuzzRunner
+            .ShiftedViewColumns(
+                View(before),
+                View(after),
+                remaining.Split(',').ToHashSet(StringComparer.OrdinalIgnoreCase),
+                warnings
+            )
+            .Should()
+            .HaveCount(violations, name)
+            .And.OnlyContain(v =>
+                v.StartsWith(SyncPlanFuzzRunner.ShiftedViewColumnPrefix, StringComparison.Ordinal)
+            );
+    }
+
+    /// <summary>
+    /// 製品の判定器の表をまたぐ答え（<see cref="ILiveDependentCheck.ViewsReadingOtherColumnsAfter"/>）を、同梱の SQLite の DB で照らす行
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 判定器もテストの表明 5f も、ビューの出力の列の元の列を SQLite の列のメタデータ（<c>GetSchemaTable</c> の BaseTableName・BaseColumnName）
+    /// から読む。同梱の SQLite が元の列を返さなくなると、判定器はどのビューも答えなくなり、5f は元の列の無いビューを数えないので、両方が
+    /// 黙って空振りする。各行は、テストの側の読み取り（<see cref="SqliteSyncPlanFuzzDialect.ReadViewColumnOrigins"/>）で同期の前の元の列を
+    /// 表明してから、判定器の答えを表明する。
+    /// </para>
+    /// <para>
+    /// 列の並びの無い <c>SELECT *</c> で 2 つの表を読むビューは、同じ名前の 2 つ目の出力の列を SQLite が <c>id:1</c> の形の名前にする
+    /// （出力の列の名前と同じ名前の中の何番目かで組む照合は、この名前をそのまま 1 つ目として扱う）。その行は、片方の表に同じ名前の列を足すと
+    /// 最初の同じ名前の出力の列が別の表の列を読むことを、判定器が答えることを見る（位置で読む表の無いビュー＝規則の保守側の腕の入力）。
+    /// </para>
+    /// </remarks>
+    [Theory(
+        DisplayName = "[Integration] 同期計画の判定器: 同梱の SQLite はビューの出力の列の元の列を返し、判定器は同期の後も残る別の列を読むようになったビューだけを、同期の前に読む表と一緒に答える"
+    )]
+    [InlineData(
+        "star-view-origins-are-readable-and-added-column-is-not-answered",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT, b TEXT); CREATE VIEW v AS SELECT * FROM t;",
+        "t=id,a,b,c",
+        "",
+        "id=t.id,a=t.a,b=t.b",
+        ""
+    )]
+    [InlineData(
+        "named-column-view-keeps-its-origins",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT, b TEXT); CREATE VIEW v AS SELECT b, a FROM t;",
+        "t=id,b,a",
+        "t",
+        "b=t.b,a=t.a",
+        ""
+    )]
+    [InlineData(
+        "listed-star-view-across-tables-is-answered",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT, b TEXT); CREATE TABLE u (id INTEGER PRIMARY KEY, z TEXT);"
+            + " CREATE VIEW v (c1, c2, c3, c4, c5) AS SELECT * FROM t, u;",
+        "t=id,a;u=id,z,q",
+        "t",
+        "c1=t.id,c2=t.a,c3=t.b,c4=u.id,c5=u.z",
+        "v:t+u"
+    )]
+    [InlineData(
+        "join-star-duplicate-names-are-keyed-by-name-and-answered",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT); CREATE TABLE u (id INTEGER PRIMARY KEY, z TEXT);"
+            + " CREATE VIEW v AS SELECT * FROM t, u;",
+        "t=id,a,z",
+        "",
+        "id=t.id,a=t.a,id:1=u.id,z=u.z",
+        "v:t+u"
+    )]
+    [InlineData(
+        "expression-column-has-no-origin-and-is-not-answered",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT, b TEXT); CREATE VIEW v (c1, c2, c3) AS SELECT id, a || b, b FROM t;",
+        "t=id,a,b,c",
+        "",
+        "c1=t.id,c2=-,c3=t.b",
+        ""
+    )]
+    [InlineData(
+        "view-broken-by-dropped-table-is-not-answered",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT); CREATE TABLE u (id INTEGER PRIMARY KEY, z TEXT);"
+            + " CREATE VIEW v (c1, c2, c3, c4) AS SELECT * FROM t, u;",
+        "t=id,a,z,y;u=-",
+        "",
+        "c1=t.id,c2=t.a,c3=u.id,c4=u.z",
+        ""
+    )]
+    public async System.Threading.Tasks.Task ViewsReadingOtherColumnsAfter_FollowsOriginsOfBundledSqlite(
+        string name,
+        string liveSql,
+        string tablesAfterSync,
+        string rebuilt,
+        string originsBefore,
+        string answer
+    )
+    {
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+            "Data Source=:memory:"
+        );
+        var ct = TestContext.Current.CancellationToken;
+        await connection.OpenAsync(ct);
+
+        await using (var create = connection.CreateCommand())
+        {
+            create.CommandText = liveSql;
+            await create.ExecuteNonQueryAsync(ct);
+        }
+
+        // テストの側の読み取りで、同梱の SQLite が元の列を返すことを先に表明する
+        SqliteSyncPlanFuzzDialect
+            .ReadViewColumnOrigins(connection)["v"]
+            .Select(c => $"{c.Name}={c.Origin ?? "-"}")
+            .Should()
+            .Equal(originsBefore.Split(','), name);
+
+        var import = await new QuickER.Provider.Sqlite.SqliteSchemaImporter().ImportAsync(
+            connection,
+            ct
+        );
+        var check = import.LiveDependentCheck;
+        check.Should().NotBeNull(name);
+
+        // 表の同期後の列名は「表=列,列;表=-」（- は表の削除）
+        var changes = tablesAfterSync
+            .Split(';')
+            .Select(t => t.Split('='))
+            .ToDictionary(
+                t => t[0],
+                t => t[1] == "-" ? null : (IReadOnlyList<string>?)t[1].Split(','),
+                StringComparer.Ordinal
+            );
+
+        check!
+            .ViewsReadingOtherColumnsAfter(
+                changes,
+                rebuilt
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .ToHashSet(SchemaNames.Comparer)
+            )
+            .Select(v => $"{v.View}:{string.Join("+", v.Tables)}")
+            .Should()
+            .Equal(answer.Split(';', StringSplitOptions.RemoveEmptyEntries), name);
+    }
+
+    [Theory(
         DisplayName = "[Integration] 同期計画の総当たりの表明 1b: 規則ごとに、許される形は違反にならず、違反の形は規則の番号で名指しされる"
     )]
     [MemberData(nameof(Cases))]

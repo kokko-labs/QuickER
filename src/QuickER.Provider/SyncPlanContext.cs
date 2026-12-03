@@ -30,6 +30,7 @@ public sealed class SyncPlanContext
             TableCreateSql = live.TableCreateSql,
             ColumnDefaults = live.ColumnDefaults,
             ColumnByteLengths = live.ColumnByteLengths,
+            ForeignKeyBindings = live.ForeignKeyBindings,
             ImportWarnings = live.Warnings,
             LiveDependentCheck = live.LiveDependentCheck,
             RebuildBlockers = live.RebuildBlockers,
@@ -75,6 +76,15 @@ public sealed class SyncPlanContext
     /// （<see cref="ForeignKeyColumnWidening.WithinLengthPrefix"/>。事実の無い列は受けると数えない）。
     /// </remarks>
     public IReadOnlyList<SchemaColumnByteLength> ColumnByteLengths { get; init; } = [];
+
+    /// <summary>
+    /// DB から取得した外部キーが結び付いた親のキー（取込の結果＝<see cref="SchemaImportResult.ForeignKeyBindings"/>）
+    /// </summary>
+    /// <remarks>
+    /// 合成には使わない。残す外部キーを支えうる親のキーを外す文が断られるかを判定するためだけに参照する
+    /// （<see cref="ForeignKeySupportAfterKeyDrop.BoundKey"/>。事実の無い外部キーは、ほかのキーが残っても断られると数える）。
+    /// </remarks>
+    public IReadOnlyList<SchemaForeignKeyBinding> ForeignKeyBindings { get; init; } = [];
 
     /// <summary>DB の取込の警告（取込の結果＝<see cref="SchemaImportResult.Warnings"/>）</summary>
     /// <remarks>

@@ -31,8 +31,9 @@ internal sealed record SyncPlanStaticVerdict(
 /// </para>
 /// <list type="bullet">
 ///   <item>R1：主キー・一意制約・表を消す前に、それを参照する外部キーがすべて外れている（SQL Server 3725・PostgreSQL 2BP01・
-///   Oracle ORA-02273 / ORA-02449・MySQL 1553）。MySQL（<see cref="SyncDialectCapabilities.ForeignKeyRequiresLeadingIndex"/>）は、
-///   参照する列が消す索引の先頭に並ぶ外部キーも、ほかの索引が同じ先頭の列を持たなければ数える。</item>
+///   Oracle ORA-02273 / ORA-02449・MySQL 1553）。支えるキーは測った事実の写し（2026-12-03）：MySQL 8.4 の既定は、参照する列と列も
+///   並びも同じキーがほかに残れば通る（参照する列を先頭に持つ長いキー・一意でない索引は支えに数えない）。Oracle は外部キーが結び付いたキー 1 つで（DB の事実 <c>foreignKeyBindings</c>、
+///   無ければ作った順で列集合の同じ最初のキー）、ほかのキーが残っても断られる。ほかの方言は列集合の同じキーが残れば通るとみなす。</item>
 ///   <item>R2：SQL Server（<see cref="SyncDialectCapabilities.AlterColumnRequiresKeyConstraintRebuild"/>）の型の変更の
 ///   ALTER COLUMN の前に、その列を含む一意制約・主キーがすべて外れている（Msg 5074）。外部キー（両端）は
 ///   <see cref="SyncDialectCapabilities.AlterColumnRequiresForeignKeyRebuild"/> の方言（SQL Server・MySQL）で同じく外れている。
@@ -131,6 +132,7 @@ internal static class SyncPlanStaticRules
             SyncPlanWarningKind.TableChangeBreaksDependentView,
             SyncPlanWarningKind.TableChangeBreaksDependentTrigger,
             SyncPlanWarningKind.TableChangeBreaksDependentIndex,
+            SyncPlanWarningKind.TableChangeShiftsPositionalDependent,
             SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition,
             SyncPlanWarningKind.PrimaryKeyOnComputedColumn,
         };
@@ -148,6 +150,7 @@ internal static class SyncPlanStaticRules
     /// </param>
     /// <param name="columnDefaults">DB 側の図の列の既定値（取込の既定値。規則 R13 が既定値のある子の列を数えない。無ければ既定値なし）</param>
     /// <param name="columnByteLengths">DB 側の図の MySQL の文字列の列の最大バイト数と文字集合（規則 R2 の MySQL の枝が読む。無ければ型の表記とコンテナの既定 utf8mb4 から求める）</param>
+    /// <param name="foreignKeyBindings">DB 側の図の Oracle の外部キーが結び付いた親のキー（規則 R1 の Oracle の枝が読む。無い外部キーは作った順＝主キーが先・一意制約は宣言順で、列集合の同じ最初のキーとみなす）</param>
     public static SyncPlanStaticVerdict Evaluate(
         string dialect,
         IReadOnlyList<Entity> liveEntities,
@@ -157,7 +160,8 @@ internal static class SyncPlanStaticRules
         SyncDialectCapabilities capabilities,
         IReadOnlyCollection<FuzzDataFailure>? dataFailures = null,
         IReadOnlyCollection<SchemaColumnDefault>? columnDefaults = null,
-        IReadOnlyCollection<SchemaColumnByteLength>? columnByteLengths = null
+        IReadOnlyCollection<SchemaColumnByteLength>? columnByteLengths = null,
+        IReadOnlyCollection<SchemaForeignKeyBinding>? foreignKeyBindings = null
     )
     {
         if (!capabilities.SupportsAlterColumn || !capabilities.SupportsForeignKeyAlter)
@@ -178,7 +182,13 @@ internal static class SyncPlanStaticRules
             .Sections.SelectMany(section => section.Items.Select(item => new Step(section, item)))
             .ToList();
         var state = new State(dialect, capabilities);
-        state.Load(liveEntities, liveRelationships, columnDefaults ?? [], columnByteLengths ?? []);
+        state.Load(
+            liveEntities,
+            liveRelationships,
+            columnDefaults ?? [],
+            columnByteLengths ?? [],
+            foreignKeyBindings ?? []
+        );
         var doomedAt = -1;
         string? reason = null;
 
@@ -702,6 +712,30 @@ internal static class SyncPlanStaticRules
             .ToHashSet(StringComparer.Ordinal);
         var removalsAfter = steps.Skip(doomedAt + 1).Where(s => s.IsRemoval).ToList();
 
+        // 選んだ一意制約の作り直しが外す制約の身元 → 付ける制約の身元（名前の変わる作り直し〔差分の列の並びの段が畳む〕も、外した一意制約を
+        // 付ける文で付け直す。身元は名前を持つので、外す身元と付ける身元が違う。製品の対・付け直しの判定は読まず、選んだ項目から求める）
+        var rebuiltUniques = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var item in selected)
+        {
+            if (
+                item.Kind == SchemaDiffKind.AlterUniqueConstraint
+                && item.ReplacedUniqueConstraint is { } replaced
+            )
+            {
+                rebuiltUniques.TryAdd(
+                    UniqueIdentityOf(replaced, capabilities),
+                    UniqueIdentityOf(item, capabilities)
+                );
+            }
+        }
+
+        // 外した制約を、断られる文より後ろの文が付け直すか（同じ身元か、選んだ一意制約の作り直しの付ける身元）
+        bool IsReaddedAfter(string identity) =>
+            readdedAfter.Contains(identity)
+            || rebuiltUniques.TryGetValue(identity, out var rebuilt)
+                && readdedAfter.Contains(rebuilt);
+
         // 付け直しが候補キーを証明できないと事前に警告した外部キー自身は、消えても違反にしない（製品の契約＝警告して実行する。
         // 実 DB の表明 1b の例外と同じ。巻き添えで消える別の制約は数える）
         var warnedForeignKeys = plan
@@ -743,7 +777,16 @@ internal static class SyncPlanStaticRules
 
         if (
             failing.AddIdentity(capabilities) is { } failingIdentity
-            && steps.Take(doomedAt).Any(s => s.DropIdentity(capabilities) == failingIdentity)
+            && steps
+                .Take(doomedAt)
+                .Any(s =>
+                    s.DropIdentity(capabilities) is { } d
+                    && (
+                        d == failingIdentity
+                        || rebuiltUniques.TryGetValue(d, out var rebuilt)
+                            && rebuilt == failingIdentity
+                    )
+                )
             && !namedAroundRefusable.Contains(failingIdentity)
             && !(
                 failing.Kind == SchemaDiffKind.AddForeignKey
@@ -778,7 +821,7 @@ internal static class SyncPlanStaticRules
                 continue;
             }
 
-            if (readdedAfter.Contains(identity))
+            if (IsReaddedAfter(identity))
             {
                 yield return $"static D9: {identity} is dropped before the failing statement and re-added after it ({predicted})";
                 continue;
@@ -861,6 +904,15 @@ internal static class SyncPlanStaticRules
 
         return match is null ? null : $"R10: declared {match.Kind} refused by existing rows";
     }
+
+    /// <summary>一意制約の項目の身元（表と実効名＝作り直しで構成列が変わっても同じ一意制約）</summary>
+    /// <param name="item">一意制約の項目（追加・削除・作り直しの付ける側か、作り直しが置き換える側）</param>
+    /// <param name="capabilities">方言の能力</param>
+    private static string UniqueIdentityOf(
+        SchemaDiffItem item,
+        SyncDialectCapabilities capabilities
+    ) =>
+        $"UQ {Lower(item.TableName)}.{Lower(UniqueConstraintNaming.Resolve(item.UniqueConstraintName, item.TableName, item.UniqueConstraintColumns, capabilities.IdentifierLengthLimit))}";
 
     /// <summary>計画の 1 項目（セクションと項目）</summary>
     private sealed record Step(SyncPlanSection Section, SchemaDiffItem Item)
@@ -972,7 +1024,7 @@ internal static class SyncPlanStaticRules
 
         /// <summary>一意制約の身元（表と実効名＝作り直しで構成列が変わっても同じ一意制約）</summary>
         private string UniqueIdentity(SyncDialectCapabilities capabilities) =>
-            $"UQ {Table}.{Lower(UniqueConstraintNaming.Resolve(Item.UniqueConstraintName, Item.TableName, Item.UniqueConstraintColumns, capabilities.IdentifierLengthLimit))}";
+            UniqueIdentityOf(Item, capabilities);
     }
 
     /// <summary>外部キーの状態（<paramref name="SetNull"/>＝方言が書く参照アクションの ON DELETE か ON UPDATE が SET NULL）</summary>
@@ -998,6 +1050,14 @@ internal static class SyncPlanStaticRules
     {
         private readonly List<ForeignKey> _foreignKeys = [];
         private readonly List<Key> _keys = [];
+
+        /// <summary>
+        /// Oracle の外部キーが結び付いた親のキー（R1。外部キーは作ったときに列集合の同じキー 1 つへ結び付き、そのキーを外す文はほかのキーが
+        /// 残っても断られる＝ORA-02273。2026-12-03 の実測）
+        /// </summary>
+        private readonly Dictionary<ForeignKey, Key> _bound = new(
+            ReferenceEqualityComparer.Instance
+        );
 
         /// <summary>外部キーが作った索引（MySQL・子の表と列）</summary>
         private readonly List<(string Table, IReadOnlyList<string> Columns)> _foreignKeyIndexes =
@@ -1039,11 +1099,14 @@ internal static class SyncPlanStaticRules
 
         private bool IsMySql => dialect == DialectNames.MySql;
 
+        private bool IsOracle => dialect == DialectNames.Oracle;
+
         public void Load(
             IReadOnlyList<Entity> entities,
             IReadOnlyList<Relationship> relationships,
             IReadOnlyCollection<SchemaColumnDefault> columnDefaults,
-            IReadOnlyCollection<SchemaColumnByteLength> columnByteLengths
+            IReadOnlyCollection<SchemaColumnByteLength> columnByteLengths,
+            IReadOnlyCollection<SchemaForeignKeyBinding> foreignKeyBindings
         )
         {
             foreach (var byteLength in columnByteLengths)
@@ -1097,16 +1160,46 @@ internal static class SyncPlanStaticRules
                     continue;
                 }
 
-                AddForeignKey(
-                    new ForeignKey(
-                        Lower(child.TableName),
-                        [.. pairs.Select(p => Lower(p.ChildColumn))],
-                        Lower(parent.TableName),
-                        [.. pairs.Select(p => Lower(p.ParentColumn))],
-                        names[relationship],
-                        UsesSetNull(relationship)
-                    )
+                var loaded = new ForeignKey(
+                    Lower(child.TableName),
+                    [.. pairs.Select(p => Lower(p.ChildColumn))],
+                    Lower(parent.TableName),
+                    [.. pairs.Select(p => Lower(p.ParentColumn))],
+                    names[relationship],
+                    UsesSetNull(relationship)
                 );
+                AddForeignKey(loaded);
+
+                // DB の事実があれば、その結び付き先で置き換える（実 DB の取込が読む Oracle の R_CONSTRAINT_NAME）
+                if (
+                    IsOracle
+                    && foreignKeyBindings.FirstOrDefault(b =>
+                        Lower(b.ChildTableName) == loaded.Child
+                        && string.Equals(
+                            b.ForeignKeyName,
+                            loaded.Name,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
+                        is { } binding
+                    && _keys.FirstOrDefault(k =>
+                        k.Table == loaded.Parent
+                        && (
+                            binding.BoundToPrimaryKey
+                                ? k.Primary
+                                : !k.Primary
+                                    && string.Equals(
+                                        k.Name,
+                                        binding.UniqueConstraintName,
+                                        StringComparison.OrdinalIgnoreCase
+                                    )
+                        )
+                    )
+                        is { } boundKey
+                )
+                {
+                    _bound[loaded] = boundKey;
+                }
 
                 foreach (var pair in pairs)
                 {
@@ -1360,16 +1453,22 @@ internal static class SyncPlanStaticRules
 
             foreach (var fk in _foreignKeys)
             {
-                // R1：参照する列の集合がこのキーと一致する外部キー（MySQL は先頭に並ぶ外部キーも、ほかの索引が支えなければ）
+                // R1：外部キーを支えるキーを外す（2026-12-03 の実測）。MySQL 8.4 の既定（restrict_fk_on_non_standard_key=ON）は、
+                // 参照する列と列も並びも同じキーが残れば通り、参照する列を先頭に持つ長いキーは支えに数えない（外すキーは先頭に持つ
+                // ものを数える）。Oracle は結び付いたキーを外すと、列集合の同じほかのキーが残っても断られる。ほかの方言は列集合の同じ
+                // キーが残れば通るとみなす（結び付き先の事実を持たない）
                 if (fk.Parent == key.Table)
                 {
-                    var exact = SameSet(fk.ParentColumns, key.Columns);
-                    var leading =
-                        capabilities.ForeignKeyRequiresLeadingIndex
-                        && IsPrefix(fk.ParentColumns, key.Columns)
-                        && !others.Any(o => IsPrefix(fk.ParentColumns, o.Columns));
+                    var refused =
+                        IsMySql
+                            ? IsPrefix(fk.ParentColumns, key.Columns)
+                                && !others.Any(o => o.Columns.SequenceEqual(fk.ParentColumns))
+                        : IsOracle && _bound.TryGetValue(fk, out var bound)
+                            ? ReferenceEquals(bound, key)
+                        : SameSet(fk.ParentColumns, key.Columns)
+                            && !others.Any(o => SameSet(o.Columns, key.Columns));
 
-                    if (exact && !others.Any(o => SameSet(o.Columns, key.Columns)) || leading)
+                    if (refused)
                     {
                         return $"R1: {Describe(key)} is still referenced by {fk.Name}";
                     }
@@ -1736,6 +1835,18 @@ internal static class SyncPlanStaticRules
         private void AddForeignKey(ForeignKey fk)
         {
             _foreignKeys.Add(fk);
+
+            // Oracle は作った順で最初の、列集合の同じキーへ結び付く（状態のキーの並びは作った順）
+            if (
+                IsOracle
+                && _keys.FirstOrDefault(k =>
+                    k.Table == fk.Parent && SameSet(k.Columns, fk.ParentColumns)
+                )
+                    is { } oldest
+            )
+            {
+                _bound[fk] = oldest;
+            }
 
             // MySQL は、子の列を先頭に持つ索引が無ければ外部キーの名前で索引を作る
             if (

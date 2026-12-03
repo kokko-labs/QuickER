@@ -185,7 +185,7 @@
   - 判定役と地図（QuickER.Tests の `BranchAxisLedgerGuardTests`）：結び済みの判定役の実在・生成の表が影響の地図の守りにあること。
   - 指摘のセル（能力の組の網の方言の派生・`SyncPlanBranchEvidence.NetProblems`）：指摘のセルの行は範囲の方言で流れる（流れなければ赤）。修正済みなら証拠が出る。結び済み・未修正なら、その行は違反を持ち、違反はその項目の Id を指摘の名前に持つ既知の失敗の一覧の Pending（直す区切りが項目の直す区切りと同じ）に当たる。違反なしで流れたら赤（直ったのに状態を切り替えていない）。違反は DB なしの網で出る形にする（実 DB でしか出ない違反に頼ると、普段の CI で状態の切り替え忘れが見えない）。自己検査は `BranchAxisLedgerTests.NetProblems_FollowStatus`。網羅しない組は既存の一覧（網羅しない組・作らない形の宣言）で扱う。
   - 修正 AH の項目（`ah-move-first`）で配線を確かめた：製品の前寄せを外す mutation で、指摘のセル（Oracle の形の行）は静的な規則の違反 0 のまま、台帳の証拠だけが赤にした。
-- 今の項目（67）：結び済み・修正済みの 15 項目（配線の確かめの `ah-move-first` と、3 回目の効果測定の直し残し PA1・PE1・PE3＝区切り c で直した `pa1`・`pe1`・`pe3`、XB1・XT4・HA1・HA2・HA4＝区切り a で直した `xb1`・`xt4`・`ha1`・`ha2`・`ha4`、4 回目の効果測定の 4XT2・4XT3・4XT4・4XT5＝区切り fix-binding-m4 で直した `4xt2`・`4xt3`・`4xt4`・`4xt5`、4PD1・4PE2＝区切り fix-syncplan-m4 で直した `m4-pd1`・`m4-pe2`。指摘のセルの行で分岐に入った証拠が出る）と、答えだけの 52 項目（`ReviewFinding` の札で受けていた指摘 20・4 回目の直し残しの元になった過去の修正 8・`src/QuickER.Provider/Sync/`・`_05_QueryPipeline.scriban`・`_06_RemoteSaveInfraAndDI.scriban` を触った直近の修正の棚卸し 5＝整理だけのコミットを除く・4 回目の効果測定の低と直し残し 9＝`4xt1`・`4xt7`・`4xb3`・`4a8`・`4b8`・`4c8`・`4c9`・`4xs3`・`4xs4`・4 回目の効果測定の同期の計画の指摘 7＝`m4-pa1`・`m4-pc5`・`m4-pb2`・`m4-pb1`・`m4-pe3`・`m4-pc1`・`m4-pe5`・区切り「QuickER 版の翻訳の取り残し」の 3＝`tl1`・`tl2`・`tl3`）。結び済み・未修正の項目は無い。
+- 今の項目（68）：結び済み・修正済みの 15 項目（配線の確かめの `ah-move-first` と、3 回目の効果測定の直し残し PA1・PE1・PE3＝区切り c で直した `pa1`・`pe1`・`pe3`、XB1・XT4・HA1・HA2・HA4＝区切り a で直した `xb1`・`xt4`・`ha1`・`ha2`・`ha4`、4 回目の効果測定の 4XT2・4XT3・4XT4・4XT5＝区切り fix-binding-m4 で直した `4xt2`・`4xt3`・`4xt4`・`4xt5`、4PD1・4PE2＝区切り fix-syncplan-m4 で直した `m4-pd1`・`m4-pe2`。指摘のセルの行で分岐に入った証拠が出る）と、答えだけの 53 項目（`ReviewFinding` の札で受けていた指摘 20・4 回目の直し残しの元になった過去の修正 8・`src/QuickER.Provider/Sync/`・`_05_QueryPipeline.scriban`・`_06_RemoteSaveInfraAndDI.scriban` を触った直近の修正の棚卸し 5＝整理だけのコミットを除く・4 回目の効果測定の低と直し残し 9＝`4xt1`・`4xt7`・`4xb3`・`4a8`・`4b8`・`4c8`・`4c9`・`4xs3`・`4xs4`・4 回目の効果測定の同期の計画の指摘 7＝`m4-pa1`・`m4-pc5`・`m4-pb2`・`m4-pb1`・`m4-pe3`・`m4-pc1`・`m4-pe5`・区切り「QuickER 版の翻訳の取り残し」の 3＝`tl1`・`tl2`・`tl3`・5 回目の効果測定の同期の計画の指摘 1＝`m5-key-drop-group`）。結び済み・未修正の項目は無い。
   - 値の束縛の 9 項目（ha1・ha2・ha4・xb1・xt4・4xt2・4xt3・4xt4・4xt5）は値の束縛の生成の表（`GeneratedRuntime/TranslatorParityBindings`）に水準と指摘のセルの必ず含む行を足して結ぶ。指摘のセルの行は、述語の表の基底の `TranslatorParityRuntimeTestsBase.LedgerCells_FollowStatus`・`TranslatorParityEfCoreRuntimeTestsBase.LedgerCells_FollowStatus` が範囲の実装先で流し、`TranslatorParityBindingEvidence.CellProblems` が形の行と同じ規則で照合する（未修正はセルの割れが項目の Pending に当たる・修正済みは証拠が出る・セルが流れなければ赤。今の 9 項目はどれも修正済み。4xt2〜4xt5 の証拠は `vo-ordering-null-as-smallest`・`comparer-set-refused`・`equals-routed-as-comparison`・`boxed-element-type-respected`）。自己検査は `BranchAxisLedgerTests.BindingCellProblems_FollowStatus`。
   - SQL Server の QuickER 版のセル（xb1・xt4 の片方）と PostgreSQL の EF Core 版のセル（ha1・ha2）は実コンテナでだけ流れる（普段の CI の ubuntu のジョブ）。SQLite の QuickER 版（xt4）と EF Core 版（ha4）のセルはコンテナなしで流れる。
   - 修正済みの xt4 の証拠 `narrowing-cast-honoured` は、値の側の変換のセルでは C# との一致（と SQL Server で束縛した値が変換した値）、列の側の変換の行では変換を名指しした NotSupportedException を分岐に入った印とする。列の側の行は QuickER 版の既知の失敗の Accepted（`quicker-narrowing-column-cast`・docs の既知の割り切り）で受ける。
@@ -648,11 +648,12 @@ src のどこを、どのテストのエンジン・表・規則が守ってい�
 
 ## SQLite のテストの DB
 
-- テストが自分で作る同期・実装先の一致の SQLite の DB（同期のローカル・サーバー役、BackendParity の SQLite）は、接続を `SqliteLightJournal` で開く。
+- テストが自分で作る同期・実装先の一致・翻訳パリティの SQLite の DB（同期のローカル・サーバー役、BackendParity の SQLite、`TranslatorParityAdoSqliteRuntimeTests`・`TranslatorParityEfCoreSqliteRuntimeTests`）は、接続を `SqliteLightJournal` で開く。
   - `journal_mode=MEMORY`・`synchronous=OFF`：トランザクションごとのジャーナルのファイルの作成・削除と fsync を省く。ロールバックジャーナルのままなので、ロックの意味は既定と同じ。
   - 生成された接続ファクトリを包んで外部キーの既定を保つ。EF Core は `SqliteLightJournal.EfCoreInterceptor`。
+  - `SqliteTempDatabase` のスキーマ準備（`ApplyDdlAsync`・`ResetSchemaAsync`）の接続は、`SqliteTempDatabase.Create(lightJournal: true)` で作った DB だけが軽いジャーナルで開く（今は翻訳パリティの 2 つの派生だけ）。ほかの SQLite のテストのスキーマ準備は既定のジャーナルのまま。翻訳パリティは Theory の行ごとにクラスを作り直すので、行ごとに新しい DB へ DDL を当ててシードを入れ、その自動コミットの fsync が行の時間の大半を占める。
 - **`PERSIST` にしない**：Windows ではジャーナルのファイルを開いたまま持ち、同じ DB を既定の接続が書き込むとコミットで消せずに `disk I/O error` になる。
-- ガード：`SqliteLightJournalTests`（設定・外部キーの既定・既定の接続との混在）。mutation 実証済み。
+- ガード：`SqliteLightJournalTests`（設定・外部キーの既定・既定の接続との混在）。翻訳パリティの行は、派生の static の関数（DB の作り方 `CreateDatabase`・QuickER 版の登録 `BuildRepositoryProvider`・`BuildValueObjectProvider`・EF Core 版の構成 `ConfigureContext`）を呼んで開いた接続を見る。mutation 実証済み。
 
 ## Oracle のコンテナの開いたカーソル
 

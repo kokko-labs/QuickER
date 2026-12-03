@@ -219,10 +219,12 @@ public enum SchemaImportWarningKind
 
     /// <summary>取込から外した表を参照する外部キーを、リレーションにしなかった</summary>
     /// <remarks>
-    /// 参照先が DB にはあるが、取込が外した表（PostgreSQL の子パーティション・SQLite の仮想テーブル・5 方言の名前に <c>.</c> を含むテーブル）のとき。
+    /// 参照先が DB にはあるが、取込が外した表（PostgreSQL の子パーティション・SQLite の仮想テーブルと大文字小文字の衝突で捨てた双子・
+    /// 5 方言の名前に <c>.</c> を含むテーブル）のとき。SQLite は、参照先の表を取り込んだが親の列を解決できない外部キー
+    /// （衝突で捨てた双子の列・無い列・暗黙参照で主キーの列数と食い違う）もこの警告で告げる。
     /// 参照先が取込範囲の外（別スキーマ・DB に無い表）のときは <see cref="ForeignKeyOutsideScope"/>。
     /// <c>TableName</c> = 外部キーを持つ表 / <c>Subject</c> = 制約名（名前を持たない SQLite は、取込が識別に付ける <c>FK_{子}_{親}_{id}</c>）/
-    /// <c>Detail</c> = 参照先の表。
+    /// <c>Detail</c> = 参照先の表（SQLite で親の列を解決できないときは <c>表.列</c>、暗黙参照は表）。
     /// </remarks>
     ForeignKeyToExcludedTable,
 
@@ -459,4 +461,21 @@ public sealed record SchemaColumnByteLength(
     string ColumnName,
     string? CharacterSet,
     long OctetLength
+);
+
+/// <summary>取り込んだ外部キーが結び付いた親のキーの事実（Oracle だけが埋める）</summary>
+/// <param name="ChildTableName">子のテーブル名（図での名前）</param>
+/// <param name="ForeignKeyName">外部キーの名前（DB が返す名前）</param>
+/// <param name="BoundToPrimaryKey">結び付いた親のキーが主キーか</param>
+/// <param name="UniqueConstraintName">結び付いた親の一意制約の名前（主キーのときは null）</param>
+/// <remarks>
+/// 外部キーは作ったときに列集合の同じキー 1 つへ結び付き、どれに結び付くかは作った順で決まる（Oracle の
+/// <c>R_CONSTRAINT_NAME</c>）。図は作った順を持たないので、同期の計画は親のキーを外す文が断られるかをこの事実で判定する
+/// （<see cref="ForeignKeySupportAfterKeyDrop.BoundKey"/>）。
+/// </remarks>
+public sealed record SchemaForeignKeyBinding(
+    string ChildTableName,
+    string ForeignKeyName,
+    bool BoundToPrimaryKey,
+    string? UniqueConstraintName
 );

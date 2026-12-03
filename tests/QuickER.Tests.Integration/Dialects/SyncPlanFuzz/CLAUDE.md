@@ -9,7 +9,11 @@
 
 - `SyncPlanStaticRules.Evaluate` は、逐次 DDL の 4 方言だけを対象に、実際の計画の文を順に DB 側の図へ当てて DB が断る最初の文を予言する。再構築の方言は判定しない。再構築の方言かの判定は規則が自分で持ち、製品の `TableRebuildDialects.Requires` を呼ばない（生成器の除外の連鎖の水準も同じ。製品の判定と独立していることが守りの意味）。
 - 規則は 14 個。
-  - R1：参照されているキー・表を、外部キーが残ったまま外す（MySQL は先頭の列の索引も）。
+  - R1：参照されているキー・表を、外部キーが残ったまま外す（MySQL は先頭の列の索引も）。ほかのキーが残れば外部キーが残るかは、2026-12-03 のコンテナでの実測の写し（`SyncPlanFuzzDialect` の方言ごとの事実。製品の宣言 `ForeignKeySupportAfterKeyDrop` を読まない）で決める。
+    - Oracle は外部キーが結んだキー 1 つを外せば、ほかのキーが残っても断る（ORA-02273）。結びは DB 側の事実（`foreignKeyBindings`）で読み、実 DB は取込の `ForeignKeyBindings`、網は DB 側の図から DB と同じ作った順（CREATE TABLE の主キー → 一意制約の宣言順で、列集合の同じ最初のキー）で合成する（`SyncPlanFuzzDialect.ForeignKeyBindings`）。
+    - MySQL は結ばず、8.4 の既定（`restrict_fk_on_non_standard_key=ON`）で参照する列と列も並びも同じキーが 1 つも残らないときだけ断る（1553）。列集合だけ同じで並びの違うキーと、参照する列を先頭に持つ長いキーは残る支えに数えない（外すキーは先頭に持つものも数える）。
+    - PostgreSQL・SQL Server も結んだキーの削除を断る（依存のエラー・Msg 3725）が、トランザクションの方言で前寄せを流さないので、残る支えの判定は列集合のまま（予言の失敗は巻き戻る）。
+    - 規則が列集合で数えていた間は、Oracle で結んだ主キーの解除・MySQL で並びの違うキーしか残らない削除を「通る」と予言し、製品が前寄せしない誤り（5 回目の効果測定の 5PE1・台帳の項目 `m5-pe1`）を網が捕まえられなかった。期待の行は `SyncPlanExpectationRows.KeyDropBinding.cs` の 6 行。
   - R2：SQL Server で、一意制約・主キー・外部キーが使う列の型を変える。外部キー（両端）は列の変更で外部キーを外し直す方言（SQL Server・MySQL）で数え、MySQL が外部キーを張ったまま受ける変更（可変長の型を長さの頭のバイト数を変えずに伸ばす＝測った事実 `SyncPlanFuzzDialect.AcceptsForeignKeyColumnChangeInPlace`。相手の端との型の組は R7 が見る）は数えない。数えていたため、MySQL が受ける子の端の長さだけの変更を製品が前寄せし、断られる親の変更を後ろに残す誤り（3 回目の効果測定の PE1）を、製品と同じ予言で M1 が通していた。測った事実は規則表 `SyncPlanFuzzOracleTests.AcceptsForeignKeyColumnChangeInPlace_FollowsMeasuredFacts` が固定する。
   - R3：MySQL で、外部キーの先頭の列を支える索引を外す。
   - R4：方言の名前の範囲で名前が衝突する。範囲は方言名で分けた DB の事実（`SyncPlanStaticRules.NameScopeCollides`。製品の宣言 `ConstraintNameScope` を読まない）で、どの方言もスキーマの中だけ（`SyncPlanStaticRules.SameSchema`＝最初の `.` で分けた成分。修飾の無い名前は SQL Server が `dbo`・PostgreSQL が `public`、既定のスキーマの名前を図が持たない Oracle・MySQL は修飾した名前どうしだけをスキーマの名前で比べ、修飾の無い名前はどのスキーマとも同じとみなす）。規則表 `SyncPlanFuzzOracleTests.NameScopeCollides_StaysInsideSchema` が固定する。
@@ -121,7 +125,7 @@
     - `ReferencingFks`：主キーの変更で参照する外部キーの数。
     - `ReferentialAction`：参照アクションの変更の行き先。
 - 因子の棚卸しの同期計画の能力の除外 17 件と、名前の DDL の往復の識別子の上限・`TruncatesLongIdentifiers` の除外は、この次元表の Source になっている。
-- 方言の固定の水準にできない宣言（関数・null を持つ値）は、それを読む変更の種類の水準の Source にする（`SyncPlanFuzzDimensions` の変更の種類）：`move pk` は `SingleColumnPrimaryKeyReplacesNull`、`alter type` は `RefusesIncompatibleForeignKeyTypes`（外部キーを外し直さない方言の前寄せの型の判定）、`add unique` は `UnqualifiedTableSchema`（名前の重なりの判定の修飾の無い表のスキーマ）。宣言を足して次元表にも除外にも載せないと、因子の棚卸し `FactorInventoryGuardTests.EveryMember_IsSourcedOrExcluded` が赤にする。
+- 方言の固定の水準にできない宣言（関数・null を持つ値）は、それを読む変更の種類の水準の Source にする（`SyncPlanFuzzDimensions` の変更の種類）：`move pk` は `SingleColumnPrimaryKeyReplacesNull`、`alter type` は `RefusesIncompatibleForeignKeyTypes`（外部キーを外し直さない方言の前寄せの型の判定）、`add unique` は `UnqualifiedTableSchema`（名前の重なりの判定の修飾の無い表のスキーマ）、`drop unique` は `ForeignKeySupportAfterKeyDrop`（前寄せのキーの削除で残るキーが外部キーを支えるか・SQLite は null）。宣言を足して次元表にも除外にも載せないと、因子の棚卸し `FactorInventoryGuardTests.EveryMember_IsSourcedOrExcluded` が赤にする。
 - ガード：`SyncPlan/CapabilityNet`（関係 N3・必須の形 `exclusion-chain-*`）。
 
 ## 実 DB の突き合わせ
@@ -331,6 +335,7 @@
   - 表明 5c：コミットした同期の前後で、両方にある表の両方にある列の、取込の既定値の式（`ColumnDefaults`）が同じ（消えた・現れたも含む。`SyncPlanFuzzRunner.ColumnDefaultChanges`・違反の頭 `column default changed:`）。型を変えた列も比べる。比べないのは、選んだ表の追加・削除の表と、選んだ列の追加・削除の列と、計画が `TableRebuildDropsColumnAttribute` で名指しした表（SQLite の再構築は既定値を落とすと告げて進める）。列の変更が既定値を読み直して保つ約束（`src/QuickER.Provider/CLAUDE.md`「列の変更が保つ属性」）の総当たりの守り。
   - 表明 5d：同期の前（取込の前）に発火できたトリガーが、コミットした同期の後も発火できる（`SyncPlanFuzzRunner.NewlyBrokenTriggers`・違反の頭 `trigger can no longer fire after the committed sync:`）。判定は方言の `SyncPlanFuzzDialect.BrokenTriggers`（SQLite だけが製品の実行器と同じ `SqliteTriggers.CollectBroken` を通す。ほかの方言は null で比べない）。もとから発火できないトリガーと、表と一緒に消えたトリガーは数えない。テーブル再構築はトリガーの本文を検証しないので、製品が黙ってトリガーを壊す形の総当たりの守り（`src/QuickER.Provider.Sqlite/CLAUDE.md`「計画の段のビュー・トリガー・索引の判定」）。判定の行は `SyncPlanFuzzOracleTests.NewlyBrokenTriggers_CountsOnlyTriggersBrokenBySync`。トリガーの無い行・種は `sqlite_master` の読み取りが 2 回増えるだけ（期待の行 109 行で約 +0.08 秒）。
   - 表明 5e（先回りの並び）：作り直す表を計画する方言（`SyncPlanFuzzDialect.PlansTableRebuilds`＝SQLite）で、計画器を同じ入力で呼んだ事実の、ビューの規則が先回りの並びから求めた作り直す表の集合（`AssessmentFacts.LiveDependentRebuildProjections`）のどれもが、周が止まったときの状態の作り直す表を含む（`SyncPlanFuzzRunner.ProjectedRebuildProblems`・違反の頭 `projected rebuilt tables miss`）。先回りの並びが最終の計画の並びを含むという主張（ほかの規則の単調性）を文章の根拠だけにしないため。集合は判定器を持つ実 SQLite の取込でだけ求められるので、実 SQLite の期待の行の Fact が、照らした集合が 1 つ以上であること（空振りしないこと）を確かめる（いまは 55）。mutation 実証済み（先回りの集合を空にすると赤）。
+  - 表明 5f（位置で読むビュー）：コミットした同期の前後の両方で読めるビューの、前後の両方にある出力の列が、同期の前に読んだ元の列が同期の後も残るのに別の元の列（式を含む）を読むようになったら違反にする（`SyncPlanFuzzRunner.ShiftedViewColumns`・違反の頭 `view column reads another column after the committed sync:`）。元の列は方言の `SyncPlanFuzzDialect.ViewColumnOrigins`（SQLite だけが `GetSchemaTable` の BaseTableName・BaseColumnName をテストの側で読む。ほかの方言は null で比べない）。出力の列は位置でなく、名前（大文字小文字を区別しない）と同じ名前の中の何番目かで組む（列の並びの無い `SELECT *` のビューは表の今の列へ展開し直すので、位置で比べると正しく動くビューを違反に数える）。元の列が消えた出力の列・式の出力の列・片方にしか無い出力の列と、計画が `TableChangeShiftsPositionalDependent` で名指ししたビューは数えない。トリガーの位置の書き込みは発火させないと値の対応が分からないので判定しない。読めるまま別の列を読むビューは表明 1 も実行器の前後の比較も拾わないので、製品の位置の規則（`src/QuickER.Provider.Sqlite/CLAUDE.md`「計画の段のビュー・トリガー・索引の判定」）を製品の判定器と別の読み取りで照らす。判定の行は `SyncPlanFuzzOracleTests.ShiftedViewColumns_CountsOnlyRemainingOriginsReadElsewhere`。
 - 実 DB の段だけの汎用の表明 6：行の後に、製品の取込・実行器が DB のファイルを掴んでいない（`SyncPlanFuzzDialect.HeldFileProblem`。ファイルの DB の SQLite だけが実装し、DB のファイルを排他で開けるかで見る）。
   - SQLite の方言の自分の接続（行数・探針・問い合わせ・空のファイルの作成）はプールしない。製品と同じ組み方の接続文字列でプールすると、製品の掴みとテストの接続を区別できない。取込の接続文字列は画面と同じ `SqliteConnectionStringFactory.Build`。
   - Linux の排他は SQLite のロックと関係しないので、Windows のジョブでだけ効く（→ `src/QuickER.Provider.Sqlite/CLAUDE.md`「ファイルを掴まない接続」）。総当たりの種には掛けない。
