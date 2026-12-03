@@ -536,6 +536,22 @@ internal static class BranchAxisLedgerEntries
                             Fuzz("fk-parent-retarget"),
                             Shape("CollateralFk", "RetargetParent")
                         ),
+                        Level(
+                            "unique-alter-renamed",
+                            "名前の変わる・名前の無い形への一意制約の作り直し",
+                            Expect(
+                                "plan-move-first-key-drop-group-renamed-rebuild-two-readded-keeps-one-rebuild-mysql"
+                            ),
+                            Expect(
+                                "plan-move-first-key-drop-group-renamed-rebuild-drop-last-mysql"
+                            ),
+                            Expect(
+                                "plan-move-first-key-drop-group-two-renamed-rebuilds-keeps-one-rebuild-mysql"
+                            ),
+                            Expect(
+                                "plan-row-dependent-change-renamed-unique-rebuild-before-later-refusable-is-not-named"
+                            )
+                        ),
                     ]
                 ),
                 new(
@@ -1359,6 +1375,12 @@ internal static class BranchAxisLedgerEntries
                     In("selected", "collateral-fk"),
                     [
                         Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "名前の変わる一意制約の作り直しの前寄せはキーの削除の組（項目 m5-key-drop-group）で、型の判定の分岐と別"
+                            )
+                        ),
+                        Out(
                             "implicit-fk",
                             Accept(
                                 "前寄せの型の判定は選んだ列の変更を移すかだけを決め、暗黙の外部キーの付け直しは前寄せの組の外（項目 pe1 が受ける）"
@@ -1373,7 +1395,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "implicit-unique",
                             Accept(
-                                "一意制約の外し直しの前寄せは修正 AH2 のキーの削除の組で、型の判定の分岐と別"
+                                "一意制約の外し直しの前寄せはキーの削除の組（項目 m5-key-drop-group）で、型の判定の分岐と別"
                             )
                         ),
                         Out(
@@ -1484,7 +1506,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "drop-column",
                             Accept(
-                                "列の削除は前寄せの型の判定を通らない（キーの削除の組は修正 AH2）"
+                                "列の削除は前寄せの型の判定を通らない（キーの削除の組は項目 m5-key-drop-group）"
                             )
                         ),
                         Out(
@@ -1542,6 +1564,12 @@ internal static class BranchAxisLedgerEntries
                 "step-origin",
                 In("selected", "collateral-fk", "implicit-pk"),
                 [
+                    Out(
+                        "unique-alter-renamed",
+                        Accept(
+                            "作り直しの追加も選んだ一意制約の追加と同じ証明（PlanFacts.HoldsInLiveRows）を通り、名前の有無は証明を変えない"
+                        )
+                    ),
                     Out(
                         "implicit-fk",
                         Accept(
@@ -1716,6 +1744,12 @@ internal static class BranchAxisLedgerEntries
                 In("selected", "implicit-fk", "collateral-fk"),
                 [
                     Out(
+                        "unique-alter-renamed",
+                        Accept(
+                            "名前の変わる一意制約の作り直しは列の型を変えず、前寄せの型の判定（WidensForeignKeyColumnInPlace）を通らない"
+                        )
+                    ),
+                    Out(
                         "implicit-pk",
                         Accept(
                             "主キーの変更の外し直しは前寄せの型の判定を通らない（前寄せは列の変更とキーの削除だけを移す）"
@@ -1724,7 +1758,7 @@ internal static class BranchAxisLedgerEntries
                     Out(
                         "implicit-unique",
                         Accept(
-                            "一意制約の外し直しの前寄せは修正 AH2 のキーの削除の組で、型の判定の分岐と別"
+                            "一意制約の外し直しの前寄せはキーの削除の組（項目 m5-key-drop-group）で、型の判定の分岐と別"
                         )
                     ),
                     Out(
@@ -1839,7 +1873,9 @@ internal static class BranchAxisLedgerEntries
                     ),
                     Out(
                         "drop-column",
-                        Accept("列の削除は前寄せの型の判定を通らない（キーの削除の組は修正 AH2）")
+                        Accept(
+                            "列の削除は前寄せの型の判定を通らない（キーの削除の組は項目 m5-key-drop-group）"
+                        )
                     ),
                     Out(
                         "drop-column-read-by-generated",
@@ -1892,6 +1928,12 @@ internal static class BranchAxisLedgerEntries
                 "step-origin",
                 In("selected", "implicit-fk", "implicit-pk"),
                 [
+                    Out(
+                        "unique-alter-renamed",
+                        Accept(
+                            "一意制約の作り直しは外部キーの参照アクションと子の列の NULL 許容を変えず、SET DEFAULT の警告の腕に入らない"
+                        )
+                    ),
                     Out(
                         "implicit-unique",
                         Accept("一意制約の外し直しは外部キーの付け直しの警告の腕を通らない")
@@ -2075,6 +2117,12 @@ internal static class BranchAxisLedgerEntries
                 ),
                 [
                     Out(
+                        "unique-alter-renamed",
+                        Accept(
+                            "一意制約の作り直しは外部キーを付ける文を作らず、外部キーの追加の並びの段を変えない"
+                        )
+                    ),
+                    Out(
                         "implicit-unique",
                         Accept(
                             "一意制約の付け直しは外部キーを付ける文の並び（ForeignKeyAddOrder）に入らない"
@@ -2196,6 +2244,12 @@ internal static class BranchAxisLedgerEntries
                 In("selected", "collateral-fk"),
                 [
                     Out(
+                        "unique-alter-renamed",
+                        Accept(
+                            "名前の変わる一意制約の作り直しは列の型を変えず、外し直さない方言の前寄せの型の判定を通らない"
+                        )
+                    ),
+                    Out(
                         "implicit-fk",
                         Accept(
                             "前寄せの型の判定は選んだ列の変更を移すかだけを決め、暗黙の外部キーの付け直しは前寄せの組の外（外し直しの方言の腕は項目 pe1 が受ける）"
@@ -2210,7 +2264,7 @@ internal static class BranchAxisLedgerEntries
                     Out(
                         "implicit-unique",
                         Accept(
-                            "一意制約の外し直しの前寄せは修正 AH2 のキーの削除の組で、型の判定の分岐と別"
+                            "一意制約の外し直しの前寄せはキーの削除の組（項目 m5-key-drop-group）で、型の判定の分岐と別"
                         )
                     ),
                     Out(
@@ -2314,7 +2368,9 @@ internal static class BranchAxisLedgerEntries
                     ),
                     Out(
                         "drop-column",
-                        Accept("列の削除は前寄せの型の判定を通らない（キーの削除の組は修正 AH2）")
+                        Accept(
+                            "列の削除は前寄せの型の判定を通らない（キーの削除の組は項目 m5-key-drop-group）"
+                        )
                     ),
                     Out(
                         "drop-column-read-by-generated",
@@ -4264,6 +4320,12 @@ internal static class BranchAxisLedgerEntries
                     In("selected", "implicit-unique"),
                     [
                         Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "作り直しを展開した削除は DB の制約の名前で照合キーを引くので、図の名前が変わっても外す身元は変わらない"
+                            )
+                        ),
+                        Out(
                             "table-rebuild",
                             Accept(
                                 "テーブル再構築の文の由来は SQLite だけ（TableRebuildDialects.Requires＝src/QuickER.Provider/Sync/TableRebuilds/TableRebuildDialects.cs の 12 行）で、範囲の逐次 DDL の方言に無い。SQLite の再構築の合成の双子は名前の無い双子になり（取込が一意制約の名前を持ち帰らない）、項目 m4-pa1 の期待の行 plan-uq-unnamed-twin-* が SQLite で流す"
@@ -4409,6 +4471,12 @@ internal static class BranchAxisLedgerEntries
                     ),
                     [
                         Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "一意制約の作り直しは外部キーを付ける文を作らず、外部キーの追加の並びの段を変えない"
+                            )
+                        ),
+                        Out(
                             "implicit-unique",
                             Accept("一意制約の付け直しは外部キーの追加の並びに入らない")
                         ),
@@ -4519,6 +4587,12 @@ internal static class BranchAxisLedgerEntries
                         "collateral-fk"
                     ),
                     [
+                        Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "名前の変わる作り直しの外す文と付ける文は同じ対（SyncStep.Pair）を持ち、前後の名指しの範囲を対で決める枝は項目 m5-key-drop-group が答える"
+                            )
+                        ),
                         Out("table-rebuild", Accept("再構築の方言（SQLite）は範囲の外")),
                         .. OutEach(
                             Accept(
@@ -4638,6 +4712,12 @@ internal static class BranchAxisLedgerEntries
                     "step-origin",
                     In("selected", "fk-alter-columns", "implicit-pk"),
                     [
+                        Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "周の中の 5 つの除外はどれも一意制約の作り直しの名前を読まない（作り直しの展開は周の後）"
+                            )
+                        ),
                         Out(
                             "table-rebuild",
                             Accept(
@@ -4795,6 +4875,12 @@ internal static class BranchAxisLedgerEntries
                     In("table-rebuild"),
                     [
                         Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "SQLite は一意制約の作り直しを再構築へ畳み、rowid の別名の判定は主キーだけを読む"
+                            )
+                        ),
+                        Out(
                             "selected",
                             Accept("SQLite の選んだ項目は再構築へ畳まれ、table-rebuild が受ける")
                         ),
@@ -4896,6 +4982,12 @@ internal static class BranchAxisLedgerEntries
                     "step-origin",
                     In("selected", "implicit-unique"),
                     [
+                        Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "警告を同じ値で重ねない枝は外部キーの身元ごとに 1 件を返す形で、どの削除の文が支えを外したか（名前の変わる作り直しか）を読まない"
+                            )
+                        ),
                         .. OutEach(
                             Accept("警告は一意制約の削除だけから作る"),
                             "implicit-fk",
@@ -6990,7 +7082,7 @@ internal static class BranchAxisLedgerEntries
                     "dialect-declaration",
                     Reads(
                         "SyncDialectCapabilities.SupportsUniqueConstraintOnPrimaryKey",
-                        "偽の方言（Oracle・SQLite）では主キーが同じ列を同じ並びで持つ一意制約を置き換えて暗黙に外すので残る制約に数えず、真の方言（SQL Server・PostgreSQL・MySQL）は一意制約が残る（R9 が宣言を読む）。並びの違う一意制約は、5 方言とも主キーと別の制約として持つ（Oracle 23 のコンテナ・SQLite 3.49 の実ファイルで 2026-11-30 に確認）ので、宣言に依らず置き換えない（期待の行 uq-order-pk-change-onto-reordered-unique-keeps-unique）。外部キーを支えうるキー（PlanFacts.CanSupportForeignKey）は列集合のまま残す：Oracle の外部キーが主キー (a, b) と一意制約 (b, a) のどちらに付くかは測っておらず、列集合で比べると (b, a) の削除を支えうるものとして警告・前寄せする保守側に倒れる",
+                        "偽の方言（Oracle・SQLite）では主キーが同じ列を同じ並びで持つ一意制約を置き換えて暗黙に外すので残る制約に数えず、真の方言（SQL Server・PostgreSQL・MySQL）は一意制約が残る（R9 が宣言を読む）。並びの違う一意制約は、5 方言とも主キーと別の制約として持つ（Oracle 23 のコンテナ・SQLite 3.49 の実ファイルで 2026-11-30 に確認）ので、宣言に依らず置き換えない（期待の行 uq-order-pk-change-onto-reordered-unique-keeps-unique）。外部キーを支えうるキー（PlanFacts.CanSupportForeignKey）は列集合のまま残す（多めに数えても余分な警告・外し直しが出るだけ）。残るキーが支えるか（前寄せのキーの削除）は 2026-12-03 のコンテナでの実測の宣言 ForeignKeySupportAfterKeyDrop で読む：Oracle 23・PostgreSQL 16 は外部キーを列集合の同じキー 1 つ（作った順で決まる）へ、SQL Server 2022 は並びまで同じキー 1 つへ結び、結んだキーの削除はほかのキーが残っても断る（ORA-02273・依存のエラー・Msg 3725）。MySQL 8.4 は結ばず、既定（restrict_fk_on_non_standard_key=ON）では参照する列と列も並びも同じ一意キーが 1 つ残れば通す（長いキー・一意でない索引しか残らなければ 1553）。前寄せを流すのは暗黙コミットの MySQL・Oracle だけで、Oracle は結んだキーを取込の事実で読む（項目 m5-pe1）",
                         ExpectRow("realdb-create-table-unique-on-primary-key-columns-added-by-sync")
                     ),
                     Decl(
@@ -7002,6 +7094,12 @@ internal static class BranchAxisLedgerEntries
                     "step-origin",
                     In("selected", "implicit-unique"),
                     [
+                        Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "名前の変わる作り直しの追加も同じ名前の重なりの判定（RemainingLiveConstraints）を通り、主キーが置き換える一意制約を残る制約に数えない枝は名前の変わり方に依らない"
+                            )
+                        ),
                         Out(
                             "implicit-fk",
                             Accept(
@@ -7174,6 +7272,12 @@ internal static class BranchAxisLedgerEntries
                     In("implicit-pk", "fk-alter-columns"),
                     [
                         Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "一意制約の作り直しは外部キーを付ける文を作らず、外部キーの追加の並びの段を変えない"
+                            )
+                        ),
+                        Out(
                             "selected",
                             Accept(
                                 "新しい外部キーの追加は外す外部キーを持たず、列の組の集合を比べる相手が無い"
@@ -7314,6 +7418,12 @@ internal static class BranchAxisLedgerEntries
                     In("selected"),
                     [
                         Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "警告の Detail の形は外部キーの身元だけで決まり、どの削除の文が支えを外したか（名前の変わる作り直しか）を読まない"
+                            )
+                        ),
+                        Out(
                             "implicit-fk",
                             Accept(
                                 "警告は選んだ一意制約の削除が壊しうる外部キーを名指しし、暗黙の付け直しの名指しと別の規則"
@@ -7432,6 +7542,8 @@ internal static class BranchAxisLedgerEntries
             ),
             .. SyncPlanMeasure4AnswerOnlyItems,
             ComputedTypeChangeNullabilityItem,
+            KeyDropGroupItem,
+            KeyDropBindingItem,
         ];
 
     /// <summary>
@@ -7489,6 +7601,12 @@ internal static class BranchAxisLedgerEntries
                     ),
                 ],
                 [
+                    Out(
+                        "unique-alter-renamed",
+                        Accept(
+                            "一意制約の作り直しは列を書かず、計算列の型の変更の項目の列の写し方を通らない"
+                        )
+                    ),
                     .. OutEach(
                         Accept(
                             "直した写し方は選んだ型の変更の項目の列だけで、外し直しの外部キー・一意制約の文は列を書かない"
@@ -7600,6 +7718,319 @@ internal static class BranchAxisLedgerEntries
         );
 
     /// <summary>
+    /// 5 回目の効果測定の 5S2E7：前寄せのキーの削除の組が、後ろで付け直すキーの削除を名前で数え、名前の変わる・名前の無い形への一意制約の
+    /// 作り直しを付け直しに数えない
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 答えだけの項目にするのは、形の行（<see cref="ShapeTable"/>）の外部キーが 1 列の一意制約 <c>p.u</c> を参照し、1 列の一意制約は並べ替え
+    /// られず、名前だけを変えた 1 列の一意制約は差分の列の並びの段で DB の制約と組まれて作り直しにならないため（名前の変わる作り直しを形の行で
+    /// 作るには参照先のキーを 2 列にする因子が要り、網羅の配列を作り直すと 5 方言の行と夜間の行の全部が入れ替わる）。
+    /// </para>
+    /// <para>
+    /// 受け入れは MySQL の期待の行 3 つ（名前の無い形への作り直しと付け直す一意制約 2 つ・名前の無い形への作り直しと最後のキーの削除・
+    /// 名前の変わる作り直し 2 つ）と、Oracle の期待の行 2 つ（付ける文の無い主キーの削除を付け直しに数えない・主キーの変更と一意制約の
+    /// 作り直しの付け直しが 2 つの組で一意制約を残す。どちらも外部キーが結ぶキーで組が決まる）と、網の関係（対の無い付け直しの検査）・
+    /// 静的な規則 D9・実 DB の表明 1b の規則 2 が持つ。
+    /// </para>
+    /// </remarks>
+    private static BranchAxisItem KeyDropGroupItem =>
+        AnswerOnly(
+            "m5-key-drop-group",
+            "前寄せのキーの削除の組（Refusals.FindCertain）と前後の名指し（RefusableChangeNaming）が、後ろで付け直すキーの削除を名前で数え、名前の変わる・名前の無い形への一意制約の作り直し（AlterUniqueConstraint の展開）を付け直しに数えないので、MySQL で付け直すキーが 2 つの組の取り下げが起きずに一意制約が消えたまま残るか、付け直す削除を組の最後へ回さない（5 回目の効果測定の 5S2E7）",
+            SyncPlan,
+            ["mysql", "oracle"],
+            [
+                .. new[] { "sqlserver", "postgresql" }.Select(target => new RangeExclusion(
+                    target,
+                    Accept(
+                        "DDL をトランザクションで流す方言で、計画器は前寄せの組を作らない（失敗は巻き戻るので取り下げも並べ替えも要らない）"
+                    ),
+                    "SyncDialectCapabilities.TransactionalDdl"
+                )),
+                new RangeExclusion(
+                    "sqlite",
+                    Accept(
+                        "再構築の方言で、表の作り直しはキーを 1 つずつ外して付け直す文を持たず、前寄せの組を作らない"
+                    ),
+                    "src/QuickER.Provider/CLAUDE.md「テーブル再構築の合成」"
+                ),
+            ],
+            AxisAnswer.Range(
+                "dialect-declaration",
+                Reads(
+                    "SyncDialectCapabilities.TransactionalDdl",
+                    "偽（MySQL・Oracle）だけが前寄せの組を作る。真の方言は組を作らない",
+                    ExpectRow("plan-move-first-key-drop-group-renamed-rebuild-drop-last-mysql")
+                ),
+                Reads(
+                    "SyncDialectCapabilities.ForeignKeyRequiresLeadingIndex",
+                    "真（MySQL）は外部キーの列を先頭に並べるキーも支えうるキーに数え、名前の無い形へ作り直した一意制約 (w, u) でなく (u, w, id) の作り直しが組に入る",
+                    ExpectRow(
+                        "plan-move-first-key-drop-group-renamed-rebuild-two-readded-keeps-one-rebuild-mysql"
+                    )
+                ),
+                Reads(
+                    "SyncDialectCapabilities.ForeignKeySupportAfterKeyDrop",
+                    "BoundKey（Oracle）は外部キーが結んだキー 1 つ（取込の事実。無ければ結んでいるとみなす）を支えとみなし、主キーを外すだけの削除を付け直しに数えない。SameColumnsInOrder（MySQL）は、残るキーは参照する列と列も並びも同じキーだけ、外すキーは参照する列を先頭に同じ並びで持つキーも支えとみなす",
+                    ExpectRow("plan-move-first-key-drop-group-pk-drop-only-is-not-readded-oracle")
+                )
+            ),
+            AxisAnswer.Cross(
+                "step-origin",
+                [
+                    InWith(
+                        "unique-alter-renamed",
+                        Expect(
+                            "plan-move-first-key-drop-group-renamed-rebuild-two-readded-keeps-one-rebuild-mysql"
+                        ),
+                        Expect("plan-move-first-key-drop-group-renamed-rebuild-drop-last-mysql"),
+                        Expect(
+                            "plan-move-first-key-drop-group-two-renamed-rebuilds-keeps-one-rebuild-mysql"
+                        ),
+                        Expect(
+                            "plan-row-dependent-change-renamed-unique-rebuild-before-later-refusable-is-not-named"
+                        )
+                    ),
+                    InWith(
+                        "selected",
+                        Expect("plan-move-first-key-drop-group-renamed-rebuild-drop-last-mysql")
+                    ),
+                    InWith(
+                        "implicit-pk",
+                        Expect("plan-move-first-key-drop-group-pk-drop-only-is-not-readded-oracle"),
+                        Expect(
+                            "plan-move-first-key-drop-group-pk-change-and-unique-rebuild-keeps-unique-oracle"
+                        )
+                    ),
+                ],
+                [
+                    Out(
+                        "implicit-unique",
+                        Accept(
+                            "計画器が足す一意制約の外し直しは同じ DB の制約を外して付け直す対で、名前の変わる形を作らない（直す前も付け直しに数えていた）"
+                        )
+                    ),
+                    .. OutEach(
+                        Accept("組はキーを外す文だけで、外部キーを外す・付ける文は組に入らない"),
+                        "implicit-fk",
+                        "collateral-fk",
+                        "fk-alter-columns",
+                        "fk-alter-action",
+                        "fk-alter-parent"
+                    ),
+                    Out("table-rebuild", Accept("再構築の方言（SQLite）は前寄せの組を作らない")),
+                ]
+            ),
+            AxisAnswer.Irrelevant(
+                "data",
+                "組と付け直しの数え方は文の並びと対だけを読み、行の値を読まない"
+            ),
+            AxisAnswer.Irrelevant(
+                "referential-action",
+                "組と付け直しの数え方は参照アクションを読まない"
+            ),
+            AxisAnswer.Cross(
+                "key-kind",
+                [
+                    InWith(
+                        "unique",
+                        Expect("plan-move-first-key-drop-group-renamed-rebuild-drop-last-mysql")
+                    ),
+                    InWith(
+                        "composite",
+                        Expect(
+                            "plan-move-first-key-drop-group-two-renamed-rebuilds-keeps-one-rebuild-mysql"
+                        )
+                    ),
+                    InWith(
+                        "primary-key",
+                        Expect(
+                            "plan-move-first-key-drop-group-pk-change-and-unique-rebuild-keeps-unique-oracle"
+                        ),
+                        Expect("plan-move-first-key-drop-group-pk-drop-only-is-not-readded-oracle")
+                    ),
+                ],
+                [
+                    Out("no-key", Accept("支えうるキーの無い表は組を作らない")),
+                    Out(
+                        "unnamed-unique-twin",
+                        Accept(
+                            "同じ列の並びの名前の無い双子は MySQL が 1 つの索引として持ち、組の数え方は双子かを読まない（対で数える）"
+                        )
+                    ),
+                    Out(
+                        "computed-key",
+                        Accept("組と付け直しの数え方はキーの列が計算列かを読まない")
+                    ),
+                    .. OutEach(
+                        Accept("SQLite の主キーの宣言の形で、SQLite は範囲の外"),
+                        "rowid-alias",
+                        "desc-key",
+                        "without-rowid"
+                    ),
+                ]
+            ),
+            AxisAnswer.Irrelevant(
+                "column-change",
+                "組はキーを外す文だけで、列の変更の文を読まない"
+            ),
+            AxisAnswer.Irrelevant(
+                "name-scope",
+                "付け直しは同じ対（SyncStep.Pair）で数え、名前を読まない"
+            )
+        );
+
+    /// <summary>
+    /// 5 回目の効果測定の 5PE1：前寄せのキーの削除の判定が、同じ列集合の残るキーを外部キーの支えに数え、Oracle で外部キーが結んだ主キーの
+    /// 解除を前寄せせず、MySQL で並びの違う一意制約を支えに数える
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 答えだけの項目にするのは、形の行（<see cref="ShapeTable"/>）の外部キーが 1 列のキーを参照し、1 列のキーは並びを持たず、Oracle の結びの
+    /// 事実（取込が持ち帰る <c>SchemaForeignKeyBinding</c>）を網の入力へ写す因子も持たないため（同じ列集合のキーを 2 つ持つ親を形の行で作る
+    /// には参照先のキーを 2 列にする因子が要り、網羅の配列を作り直すと 5 方言の行と夜間の行の全部が入れ替わる）。
+    /// </para>
+    /// <para>
+    /// 受け入れは Oracle の期待の行 4 つ（結んだ主キーの解除を一意制約が残っても前寄せする〔実 DB で ORA-02273〕・一意制約へ結んだ外部キー
+    /// なら前寄せせずにコミットする〔実 DB と網〕・結びの事実が無ければ結んでいるとみなす）と、MySQL の期待の行 2 つ（並びの違う一意制約しか
+    /// 残らないキーの削除を前寄せする・同じ並びの一意制約が残れば前寄せしない。どちらも実 DB）が持つ。
+    /// </para>
+    /// </remarks>
+    private static BranchAxisItem KeyDropBindingItem =>
+        AnswerOnly(
+            "m5-pe1",
+            "前寄せのキーの削除の判定（Refusals.FindCertain の KeyDropRefusal）が、同じ列集合の残るキーを外部キーの支えに数えるので、Oracle（外部キーを 1 つのキーに結ぶ）で結んだ主キーの解除を前寄せせずに兄弟の外部キーが消えたまま残り、MySQL で参照する列と並びの違う一意制約を支えに数える（5 回目の効果測定の 5PE1）",
+            SyncPlan,
+            ["mysql", "oracle"],
+            [
+                .. new[] { "sqlserver", "postgresql" }.Select(target => new RangeExclusion(
+                    target,
+                    Accept(
+                        "DDL をトランザクションで流す方言で、計画器は前寄せをしない（失敗は巻き戻る）。宣言 ForeignKeySupportAfterKeyDrop は BoundKey で、結びの事実は取り込まない"
+                    ),
+                    "SyncDialectCapabilities.TransactionalDdl"
+                )),
+                new RangeExclusion(
+                    "sqlite",
+                    Accept(
+                        "再構築の方言で、表の作り直しはキーを 1 つずつ外す文を持たず、前寄せをしない"
+                    ),
+                    "src/QuickER.Provider/CLAUDE.md「テーブル再構築の合成」"
+                ),
+            ],
+            AxisAnswer.Range(
+                "dialect-declaration",
+                Reads(
+                    "SyncDialectCapabilities.ForeignKeySupportAfterKeyDrop",
+                    "BoundKey（Oracle）は外部キーが結んだキー 1 つ（取込の事実。無ければ外すキーに結んでいるとみなす）だけを支えとみなす。SameColumnsInOrder（MySQL）は、残るキーは参照する列と列も並びも同じキーだけ（MySQL 8.4 の既定の restrict_fk_on_non_standard_key=ON で、長いキー・一意でない索引は残っても支えない）、外すキーは参照する列を先頭に同じ並びで持つキーも支えとみなす",
+                    ExpectRow("plan-move-first-key-drop-bound-pk-under-remaining-unique-oracle")
+                ),
+                Reads(
+                    "SyncDialectCapabilities.ForeignKeyRequiresLeadingIndex",
+                    "真（MySQL）は参照する列を先頭に並べるキーも支えうるキーに数える（並びは ForeignKeySupportAfterKeyDrop が決める）",
+                    ExpectRow("plan-move-first-key-drop-leading-index-out-of-order-mysql")
+                ),
+                Reads(
+                    "SyncDialectCapabilities.TransactionalDdl",
+                    "偽（MySQL・Oracle）だけが前寄せする。真の方言は残る支えを判定しない",
+                    ExpectRow("plan-key-drop-leading-index-in-order-remains-mysql")
+                )
+            ),
+            AxisAnswer.Cross(
+                "step-origin",
+                [
+                    InWith(
+                        "selected",
+                        Expect("plan-move-first-key-drop-leading-index-out-of-order-mysql"),
+                        Expect("plan-move-first-key-drop-under-unimported-non-unique-index-mysql"),
+                        Expect("plan-move-first-key-drop-under-longer-unique-mysql"),
+                        Expect("plan-move-first-drop-of-longer-unique-alone-supporting-fk-mysql"),
+                        Expect("plan-key-drop-leading-index-in-order-remains-mysql")
+                    ),
+                    InWith(
+                        "implicit-pk",
+                        Expect("plan-move-first-key-drop-bound-pk-under-remaining-unique-oracle"),
+                        Expect("plan-key-drop-of-pk-not-bound-by-fk-is-not-moved-first-oracle"),
+                        Expect("plan-move-first-key-drop-without-binding-fact-assumes-bound-oracle")
+                    ),
+                ],
+                [
+                    .. OutEach(
+                        Accept(
+                            "残る支えの判定は外すキーと残るキーの集合だけを読み、削除の由来を読まない（由来ごとの組の並びと付け直しの数え方は m5-key-drop-group が受ける）"
+                        ),
+                        "unique-alter-renamed",
+                        "implicit-unique"
+                    ),
+                    .. OutEach(
+                        Accept(
+                            "残る支えの判定はキーを外す文だけを読み、外部キーを外す・付ける文は判定に入らない"
+                        ),
+                        "implicit-fk",
+                        "collateral-fk",
+                        "fk-alter-columns",
+                        "fk-alter-action",
+                        "fk-alter-parent"
+                    ),
+                    Out("table-rebuild", Accept("再構築の方言（SQLite）は前寄せをしない")),
+                ]
+            ),
+            AxisAnswer.Irrelevant(
+                "data",
+                "残る支えの判定はキーの列と結びの事実だけを読み、行の値を読まない"
+            ),
+            AxisAnswer.Irrelevant("referential-action", "残る支えの判定は参照アクションを読まない"),
+            AxisAnswer.Cross(
+                "key-kind",
+                [
+                    InWith(
+                        "primary-key",
+                        Expect("plan-move-first-key-drop-bound-pk-under-remaining-unique-oracle"),
+                        Expect("plan-key-drop-of-pk-not-bound-by-fk-is-not-moved-first-oracle")
+                    ),
+                    InWith(
+                        "composite",
+                        Expect("plan-move-first-key-drop-leading-index-out-of-order-mysql"),
+                        Expect("plan-move-first-key-drop-under-longer-unique-mysql"),
+                        Expect("plan-move-first-drop-of-longer-unique-alone-supporting-fk-mysql"),
+                        Expect("plan-key-drop-leading-index-in-order-remains-mysql")
+                    ),
+                ],
+                [
+                    Out(
+                        "unique",
+                        Accept(
+                            "1 列のキーは並びを持たないので MySQL の並びの判定は列集合と同じ答えになる。Oracle の結びの判定はキーの種類を読まず、結んだキーの名前で比べる（主キーと一意制約の組の行が受ける）"
+                        )
+                    ),
+                    Out("no-key", Accept("支えうるキーの無い表はキーの削除を断られない")),
+                    Out(
+                        "unnamed-unique-twin",
+                        Accept(
+                            "同じ列の並びの名前の無い双子は MySQL が 1 つの索引として持ち、Oracle は同じ並びの一意制約を 2 つ持てない（ORA-02261）"
+                        )
+                    ),
+                    Out("computed-key", Accept("残る支えの判定はキーの列が計算列かを読まない")),
+                    .. OutEach(
+                        Accept("SQLite の主キーの宣言の形で、SQLite は範囲の外"),
+                        "rowid-alias",
+                        "desc-key",
+                        "without-rowid"
+                    ),
+                ]
+            ),
+            AxisAnswer.Irrelevant(
+                "column-change",
+                "残る支えの判定はキーを外す文だけを読み、列の変更の文を読まない"
+            ),
+            AxisAnswer.Irrelevant(
+                "name-scope",
+                "結びの事実は子の表と外部キーの名前・親の表のキーの名前で引き、名前の範囲を読まない"
+            )
+        );
+
+    /// <summary>
     /// 同期の計画の領域の答えだけの項目：4 回目の効果測定の直し残しと新規のうち、期待の行で受ける 5 件（区切り「同期の計画の直し残し（4 回目の効果測定）」
     /// で直す。形の行で受ける 4PD1・4PE2 は結び済みの項目）
     /// </summary>
@@ -7632,6 +8063,12 @@ internal static class BranchAxisLedgerEntries
                     "step-origin",
                     In("table-rebuild"),
                     [
+                        Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "SQLite は制約名を保存せず、一意制約の作り直しは再構築へ畳まれる（table-rebuild が受ける）"
+                            )
+                        ),
                         Out(
                             "selected",
                             Accept("SQLite の選んだ項目は再構築へ畳まれ、table-rebuild が受ける")
@@ -7720,6 +8157,12 @@ internal static class BranchAxisLedgerEntries
                     "step-origin",
                     In("table-rebuild"),
                     [
+                        Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "rowid の別名の判定は主キーの宣言だけを読み、一意制約の作り直しを通らない"
+                            )
+                        ),
                         Out(
                             "selected",
                             Accept("SQLite の選んだ項目は再構築へ畳まれ、table-rebuild が受ける")
@@ -7861,6 +8304,12 @@ internal static class BranchAxisLedgerEntries
                         .. In("fk-alter-columns", "fk-alter-parent"),
                     ],
                     [
+                        Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "名前の重なりの判定は足す一意制約の名前だけを読み、作り直しが名前を変えるか（名前の無い形か）を読まない（選んだ作り直しは selected の行が受ける）"
+                            )
+                        ),
                         .. OutEach(
                             Accept(
                                 "暗黙の付け直しは同じ名前の制約を外した後に同じ表へ付け直し、名前の重なりの判定は選んだ追加・作り直しの腕だけ（src/QuickER.Provider/CLAUDE.md「選んでいない変更を前提にする項目」）"
@@ -8012,6 +8461,12 @@ internal static class BranchAxisLedgerEntries
                     "step-origin",
                     In("selected", "implicit-pk"),
                     [
+                        Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "計算列を主キーへ入れる除外は主キーの変更だけを読み、一意制約の作り直しを通らない"
+                            )
+                        ),
                         .. OutEach(
                             Accept(
                                 "計算列を主キーへ入れる付与は外部キー・一意制約の外し直しを通らずに断られる（判定は主キーの付与と暗黙の NOT NULL 化の腕）"
@@ -8134,6 +8589,12 @@ internal static class BranchAxisLedgerEntries
                     "step-origin",
                     In("selected", "collateral-fk"),
                     [
+                        Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "計算列が読む列の削除を断られうる文に数える腕は列の削除だけを読み、一意制約の作り直しを通らない"
+                            )
+                        ),
                         .. OutEach(
                             Accept(
                                 "名指しは文の並びを歩き、断られうる文の前で外して後ろで付け直す制約を由来に依らず数える（RefusableChangeNaming.Constraints）ので、由来の水準は collateral-fk が受ける"
@@ -8236,6 +8697,12 @@ internal static class BranchAxisLedgerEntries
                     ],
                     [
                         Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "SQLite は一意制約の作り直しを再構築へ畳み、名前の変わる作り直しの文を持たない（table-rebuild が受ける）"
+                            )
+                        ),
+                        Out(
                             "selected",
                             Accept("SQLite の選んだ項目は再構築へ畳まれ、table-rebuild が受ける")
                         ),
@@ -8291,6 +8758,12 @@ internal static class BranchAxisLedgerEntries
                     "step-origin",
                     In("selected"),
                     [
+                        Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                "警告の Detail の形は外部キーの身元だけで決まり、どの削除の文が支えを外したか（名前の変わる作り直しか）を読まない"
+                            )
+                        ),
                         Out(
                             "implicit-fk",
                             Accept(

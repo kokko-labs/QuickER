@@ -400,6 +400,7 @@ internal static partial class SyncPlanExpectationRows
             .. RealOracleRows(),
             .. RealCrossDialectRows(),
             .. RealViewRows(),
+            .. KeyDropBindingRows(),
         ];
 
     /// <summary>行を書き始める</summary>

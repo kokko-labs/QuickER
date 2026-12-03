@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider.Sync.State;
 using QuickER.Provider.Sync.Steps;
@@ -37,9 +39,13 @@ internal static class Refusals
     /// <para>必ず断られる文（文の並びの順に見て、最初の 1 件で止める）：</para>
     /// <list type="number">
     /// <item>
-    /// キーの削除（一意制約を外す文・主キーを外す文）：残す外部キーのうち、その表を親に持ち、支えうるキー（DB の今の主キーと一意制約の
-    /// うち <see cref="PlanFacts.CanSupportForeignKey"/> が真のもの）にこの文のキーが入り、支えうるキーが文の並びで全部外れるもの。
-    /// 移すのは、その外部キーを支えうるキーを外す文の全部（並びの順）を、後ろで付け直すキーの削除が最後に来るように安定に並べたもの。
+    /// キーの削除（一意制約を外す文・主キーを外す文）：残す外部キーのうち、その表を親に持ち、支えるキー（DB の今の主キーと一意制約の
+    /// うち、方言の区分 <see cref="SyncDialectCapabilities.ForeignKeySupportAfterKeyDrop"/> で支えるもの＝結び付いたキー 1 つの方言は
+    /// 列集合が同じキー、索引が支える方言は参照する列を同じ並びで先頭に持つキー）にこの文のキーが入るもの。支えるキー（索引が支える方言の
+    /// 残るキーは、参照する列と列も並びも同じキーだけを数える）が文の並びで全部外れるなら、移すのはその外部キーを支えるキーを外す文の全部（並びの順）を、後ろで付け直すキーの削除が最後に来るように安定に並べた
+    /// もの。ほかの支えるキーが残るなら、結び付いたキー 1 つの方言（<see cref="ForeignKeySupportAfterKeyDrop.BoundKey"/>）で外部キーが
+    /// この文のキーに結び付いているとき（取込の事実 <see cref="SyncPlanContext.ForeignKeyBindings"/>。事実が無ければ結び付いているとみなす
+    /// ＝保守側）だけ、この文 1 つを移す。
     /// </item>
     /// <item>
     /// 列の型の変更（この同期で型が決まる列の、列を変える文）：列の変更で外部キーを外し直す方言
@@ -58,13 +64,24 @@ internal static class Refusals
     /// どうしの組を DB が必ず断り、残す外部キーの組の両端がその 2 列。並びの順で最初の組）。移すのはその 2 文を並びの順。
     /// </item>
     /// </list>
-    /// <para>付け直すか：同じ表・同じ名前の一意制約を付ける文（主キーは同じ表の主キーを付ける文）が並びのどこかに在るか。名前の無い削除は付け直さない。</para>
+    /// <para>
+    /// 付け直すか：外す文と同じ対（<see cref="SyncStep.Pair"/>）を持つ付ける文が並びのどこかに在るか。対は作り直しを展開した外す文と付ける文、
+    /// 暗黙の外し直しと付け直し、新しい列を持つ主キーの変更の解除と付与が持つ。名前は比べない（差分の列の並びの段が畳む、名前の変わる
+    /// 一意制約の作り直しも付け直す）。付与の無い主キーの解除と、利用者が別々に選んだ削除は付け直さない。
+    /// </para>
     /// </remarks>
     public static CertainRefusal? FindCertain(PlanWalk walk, AssessmentFacts facts)
     {
         var live = facts.Live!;
         var capabilities = facts.Capabilities;
         var positions = walk.Positions;
+
+        // 前寄せはキーを 1 つずつ外す方言だけで走るので、その方言は区分を宣言する（宣言しないのはテーブル再構築の方言）
+        var support =
+            capabilities.ForeignKeySupportAfterKeyDrop
+            ?? throw new InvalidOperationException(
+                "A dialect that runs DDL without transactions must declare ForeignKeySupportAfterKeyDrop."
+            );
 
         // 残す外部キー（文の並びのどの外す文も外さない DB の今の外部キー）
         var droppedLive = new HashSet<ResolvedForeignKeyRelationship>(
@@ -135,7 +152,11 @@ internal static class Refusals
             }
 
             var ownerTable = SchemaDiffService.NormalizeTable(owner);
-            var keys = SupportingKeyCandidates(owner, ownerTable);
+            var keys = SupportingKeyCandidates(
+                owner,
+                ownerTable,
+                capabilities.IdentifierLengthLimit
+            );
             var droppedKey = position.Step is DropUniqueConstraintStep uniqueDrop
                 ? keys.FindIndex(k => !k.Primary && k.UniqueKey == UniqueIdOf(uniqueDrop))
                 : keys.FindIndex(k => k.Primary);
@@ -153,20 +174,47 @@ internal static class Refusals
                 var supporters = Enumerable
                     .Range(0, keys.Count)
                     .Where(i =>
-                        PlanFacts.CanSupportForeignKey(capabilities, keys[i].Columns, referenced)
+                        SupportsAfterKeyDrop(support, keys[i].Columns, referenced, remaining: false)
                     )
                     .ToList();
 
-                if (
-                    !supporters.Contains(droppedKey)
-                    || supporters.Any(i =>
-                        keys[i].Primary
-                            ? !droppedPrimaryKeys.Contains(ownerTable)
-                            : !droppedUniques.Contains(keys[i].UniqueKey!)
-                    )
-                )
+                if (!supporters.Contains(droppedKey))
                 {
                     continue;
+                }
+
+                // 残るキーが支えるかは、外すキーが支えうるかより狭く数える（多めに数えると断られる削除を見逃す）
+                var remains = Enumerable
+                    .Range(0, keys.Count)
+                    .Any(i =>
+                        SupportsAfterKeyDrop(support, keys[i].Columns, referenced, remaining: true)
+                        && (
+                            keys[i].Primary
+                                ? !droppedPrimaryKeys.Contains(ownerTable)
+                                : !droppedUniques.Contains(keys[i].UniqueKey!)
+                        )
+                    );
+
+                if (remains)
+                {
+                    // ほかの支えうるキーが残る：結び付いたキー 1 つが外部キーを支える方言では、この文のキーに結び付いていれば
+                    // （事実が無ければ保守側に結び付いているとみなして）この文だけが断られる
+                    if (
+                        support != ForeignKeySupportAfterKeyDrop.BoundKey
+                        || BoundKeyOf(fk, keys) is { } bound && bound != droppedKey
+                    )
+                    {
+                        continue;
+                    }
+
+                    return new CertainRefusal(
+                        [position.Index],
+                        fk.Relationship,
+                        IsReadded(position.Step) ? 1 : 0,
+                        position.Step is DropUniqueConstraintStep && IsReadded(position.Step)
+                            ? position.Index
+                            : null
+                    );
                 }
 
                 // 組：文の並びのうち、支えうるキーを外す文（一意制約を外す文と主キーを外す文）
@@ -204,6 +252,38 @@ internal static class Refusals
             }
 
             return null;
+        }
+
+        // 外部キーが結び付いた親のキーの位置（取込の事実で引く。事実が無いか候補に無ければ null）
+        int? BoundKeyOf(RetainedForeignKey fk, List<SupportingKey> keys)
+        {
+            var name = fk.Relationship.Relationship.ConstraintName;
+
+            if (string.IsNullOrWhiteSpace(name) || facts.Context is null)
+            {
+                return null;
+            }
+
+            var binding = facts.Context.ForeignKeyBindings.FirstOrDefault(b =>
+                SchemaNames.AreSame(b.ChildTableName, fk.Child)
+                && SchemaNames.AreSame(b.ForeignKeyName, name)
+            );
+
+            if (binding is null)
+            {
+                return null;
+            }
+
+            var index = binding.BoundToPrimaryKey
+                ? keys.FindIndex(k => k.Primary)
+                : keys.FindIndex(k =>
+                    !k.Primary
+                    && k.Name is { } keyName
+                    && binding.UniqueConstraintName is { } boundName
+                    && SchemaNames.AreSame(keyName, boundName)
+                );
+
+            return index < 0 ? null : index;
         }
 
         // 列を変える文が、残す外部キーに阻まれて必ず断られるなら、その 1 文
@@ -345,29 +425,12 @@ internal static class Refusals
             return null;
         }
 
-        // このキーの削除を、同じキーを付ける文が並びのどこかで付け直すか
+        // このキーの削除を、同じ対を持つ付ける文が並びのどこかで付け直すか（名前は見ない＝名前の変わる作り直しも付け直す）
         bool IsReadded(SyncStep drop) =>
-            drop switch
-            {
-                DropPrimaryKeyStep primary => positions.Any(p =>
-                    p.Step is AddPrimaryKeyStep add
-                    && SchemaNames.AreSame(
-                        SchemaNames.ToStoredForm(add.TableName),
-                        SchemaNames.ToStoredForm(primary.TableName)
-                    )
-                ),
-                DropUniqueConstraintStep unique => unique.Name is not null
-                    && positions.Any(p =>
-                        p.Step is AddUniqueConstraintStep add
-                        && add.Name is not null
-                        && SchemaNames.AreSame(
-                            SchemaNames.ToStoredForm(add.TableName),
-                            SchemaNames.ToStoredForm(unique.TableName)
-                        )
-                        && SchemaNames.AreSame(add.Name, unique.Name)
-                    ),
-                _ => false,
-            };
+            drop.Pair is { } pair
+            && positions.Any(p =>
+                !ReferenceEquals(p.Step, drop) && ReferenceEquals(p.Step.Pair, pair)
+            );
     }
 
     /// <summary>
@@ -593,14 +656,18 @@ internal static class Refusals
         };
 
     /// <summary>外部キーを支えうる親のキーの候補（DB の今の主キーと一意制約。主キーが先）</summary>
-    private static List<SupportingKey> SupportingKeyCandidates(Entity owner, string table)
+    private static List<SupportingKey> SupportingKeyCandidates(
+        Entity owner,
+        string table,
+        IdentifierLengthLimit limit
+    )
     {
         var keys = new List<SupportingKey>();
         var primaryKey = owner.GetPrimaryKeyColumnsInOrder().Select(c => c.Name).ToList();
 
         if (primaryKey.Count > 0)
         {
-            keys.Add(new SupportingKey(true, null, primaryKey));
+            keys.Add(new SupportingKey(true, null, null, primaryKey));
         }
 
         foreach (var unique in owner.UniqueConstraints)
@@ -611,6 +678,7 @@ internal static class Refusals
                     new SupportingKey(
                         false,
                         UniqueConstraintId.Of(table, unique.Name, columns),
+                        UniqueConstraintNaming.Resolve(unique.Name, table, columns, limit),
                         columns
                     )
                 );
@@ -665,12 +733,55 @@ internal static class Refusals
     /// <summary>外部キーを支えうる親のキーの候補</summary>
     /// <param name="Primary">主キーか</param>
     /// <param name="UniqueKey">一意制約の識別（主キーは <c>null</c>）</param>
+    /// <param name="Name">一意制約の実効名（名前の無い一意制約は DDL と同じ合成名・主キーは <c>null</c>）</param>
     /// <param name="Columns">構成列</param>
     private sealed record SupportingKey(
         bool Primary,
         UniqueConstraintId? UniqueKey,
+        string? Name,
         IReadOnlyList<string> Columns
     );
+
+    /// <summary>
+    /// キーを外す文の判定で、親のキーが外部キーを支えるか（結び付いたキー 1 つの方言は列集合が同じキー。索引が支える方言は、残るキーなら
+    /// 参照する列と列も並びも同じキー、外すキーなら参照する列を同じ並びで先頭に持つキー）
+    /// </summary>
+    /// <param name="support">方言の区分</param>
+    /// <param name="keyColumns">キーの構成列</param>
+    /// <param name="referencedColumns">外部キーが参照する列</param>
+    /// <param name="remaining">残るキーとして数えるか（偽なら外すキーとして数える）</param>
+    /// <remarks>
+    /// <para>
+    /// 残るキーは狭く、外すキーは広く数える。残るキーが支えるかを多めに数えると断られるキーの削除を見逃し、外すキーが支えうるかを少なめに
+    /// 数えても同じく見逃す。MySQL 8.4 の既定は長いキーを残る支えに数えず（2026-12-03 の実測）、OFF や 8.0 で作った外部キーは長いキーだけに
+    /// 支えられうる。
+    /// </para>
+    /// <para>
+    /// 支えうるかの判定（<see cref="PlanFacts.CanSupportForeignKey"/>）より狭い。支えうるかを多めに数えても余分な警告・外し直しが出るだけ。
+    /// </para>
+    /// </remarks>
+    private static bool SupportsAfterKeyDrop(
+        ForeignKeySupportAfterKeyDrop support,
+        IReadOnlyList<string> keyColumns,
+        IReadOnlyList<string> referencedColumns,
+        bool remaining
+    ) =>
+        support switch
+        {
+            ForeignKeySupportAfterKeyDrop.BoundKey => PlanFacts.IsSameColumnSet(
+                keyColumns,
+                referencedColumns
+            ),
+            ForeignKeySupportAfterKeyDrop.SameColumnsInOrder => (
+                remaining
+                    ? keyColumns.Count == referencedColumns.Count
+                    : keyColumns.Count >= referencedColumns.Count
+            )
+                && keyColumns
+                    .Take(referencedColumns.Count)
+                    .SequenceEqual(referencedColumns, SchemaNames.Comparer),
+            _ => throw new ArgumentOutOfRangeException(nameof(support), support, null),
+        };
 }
 
 /// <summary>必ず断られる文の判定</summary>

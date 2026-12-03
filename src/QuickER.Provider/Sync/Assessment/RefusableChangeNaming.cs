@@ -16,7 +16,8 @@ namespace QuickER.Provider.Sync.Assessment;
 /// 位置を読むので、評価の規則の表（<see cref="AssessmentRules.All"/>）には載せない。
 /// </para>
 /// <para>
-/// 範囲：制約を外す文の位置から、同じ身元（<see cref="ConstraintIdentity.Key"/>）を付ける最初の文まで。列が空でないと通らない変更は
+/// 範囲：制約を外す文の位置から、同じ対（<see cref="SyncStep.Pair"/>）を持つ付ける文まで（名前の変わる一意制約の作り直しも、
+/// 付ける文で付け直したとみなす）。列が空でないと通らない変更は
 /// 両端を含まず、ほかの断られうる文は付ける文を含む（断られうる文そのものが付け直す制約は、その文が断られると外れたまま残る）。
 /// 付ける文が無ければ、利用者が選んだ削除でない限り、外す文より後ろの全部（消すはずの表・列や置き換える主キーが来ないまま外れて残る）。
 /// </para>
@@ -56,12 +57,15 @@ internal static class RefusableChangeNaming
 
             var readd = -1;
 
-            for (var index = drop.Index + 1; index < positions.Count; index++)
+            if (drop.Step.Pair is { } pair)
             {
-                if (positions[index].Adds?.Key == dropped.Key)
+                for (var index = drop.Index + 1; index < positions.Count; index++)
                 {
-                    readd = index;
-                    break;
+                    if (ReferenceEquals(positions[index].Step.Pair, pair))
+                    {
+                        readd = index;
+                        break;
+                    }
                 }
             }
 

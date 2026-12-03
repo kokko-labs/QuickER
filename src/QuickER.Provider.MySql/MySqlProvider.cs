@@ -65,6 +65,7 @@ public sealed class MySqlProvider : IDatabaseProvider
             ComputedColumnInPrimaryKey = ComputedColumnInPrimaryKey.Refused,
             SupportsUniqueConstraintOnPrimaryKey = true,
             ReferencedKeyRequiresSameColumnOrder = true,
+            ForeignKeySupportAfterKeyDrop = ForeignKeySupportAfterKeyDrop.SameColumnsInOrder,
             ForeignKeyAllowsStringLengthDifference = true,
             ForeignKeyAllowsIntegerWidthDifference = false,
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.WithinLengthPrefix,

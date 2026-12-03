@@ -61,6 +61,7 @@ public sealed class PostgreSqlProvider : IDatabaseProvider
             ComputedColumnInPrimaryKey = ComputedColumnInPrimaryKey.Accepted,
             SupportsUniqueConstraintOnPrimaryKey = true,
             ReferencedKeyRequiresSameColumnOrder = false,
+            ForeignKeySupportAfterKeyDrop = ForeignKeySupportAfterKeyDrop.BoundKey,
             ForeignKeyAllowsStringLengthDifference = true,
             ForeignKeyAllowsIntegerWidthDifference = true,
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.Accepted,

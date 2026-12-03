@@ -18,11 +18,11 @@ internal static partial class SyncPlanExpectationRows
     private static int RealCrossDialectRowCount(string dialect) =>
         dialect switch
         {
-            DialectNames.SqlServer => 47,
-            DialectNames.PostgreSql => 49,
-            DialectNames.MySql => 48,
-            DialectNames.Oracle => 46,
-            DialectNames.Sqlite => 46,
+            DialectNames.SqlServer => 48,
+            DialectNames.PostgreSql => 50,
+            DialectNames.MySql => 49,
+            DialectNames.Oracle => 47,
+            DialectNames.Sqlite => 47,
             _ => 0,
         };
 
@@ -573,6 +573,48 @@ internal static partial class SyncPlanExpectationRows
                             e.AfterDiff.Empty();
                         })
                 ),
+            // 名前の変わる一意制約の作り直し（外す文と付ける文の名前が違う）の範囲は、同じ対を持つ付ける文で終わる。範囲を名前で探すと
+            // 付ける文が見つからず、後ろの断られうる文（別の表の証明できない一意制約の追加）まで外れていると数えて名指しする（台帳の項目
+            // m5-key-drop-group の RefusableChangeNaming の腕）
+            Row(
+                    "plan-row-dependent-change-renamed-unique-rebuild-before-later-refusable-is-not-named",
+                    "[Integration] 一意制約を名前の無い並び違いへ作り直し、後ろの別の表に証明できない一意制約を足す：作り直しの範囲は付ける文で終わるので、どの方言も名指ししない",
+                    AllDialects
+                )
+                .LiveWith(w => RenamedUniqueRebuildTables(w.Live, w.Capability, target: false))
+                .TargetWith(w => RenamedUniqueRebuildTables(w.Target, w.Capability, target: true))
+                .Select(RealScenarios.SelectAll)
+                .Expect(e => e.Warnings.Absent("ConstraintRebuild*"))
+                .OnRealDatabase(r =>
+                    RealCrossDialectScenarios
+                        .SetupPerDialect(
+                            r,
+                            d =>
+                                RealCrossDialectScenarios.Insert(
+                                    d,
+                                    "rn_a",
+                                    ["id", "u", "w"],
+                                    "1, 1, 2"
+                                )
+                                + "\n"
+                                + RealCrossDialectScenarios.Insert(
+                                    d,
+                                    "rn_a",
+                                    ["id", "u", "w"],
+                                    "2, 3, 4"
+                                )
+                                + "\n"
+                                + RealCrossDialectScenarios.Insert(d, "rn_b", ["id", "x"], "1, 1")
+                                + "\n"
+                                + RealCrossDialectScenarios.Insert(d, "rn_b", ["id", "x"], "2, 2")
+                        )
+                        .Expect(e =>
+                        {
+                            e.Outcome.Exact("committed");
+                            e.AfterDiff.Empty();
+                        })
+                )
+                .Tagged(RowTag.Ledger("m5-key-drop-group")),
             Row(
                     "plan-row-dependent-change-computed-source-names-collateral-fk",
                     "[Integration] 計算列のある表の列の型を広げ、別の外部キーを作り直す：計算列が使う列の変更を断る暗黙コミットの方言だけ、作り直しの外部キーを名指しする",
@@ -932,6 +974,32 @@ internal static partial class SyncPlanExpectationRows
             ExpectationSchema.NotNull("w", type)
         );
         s.Unique("rd_uq", "uq_rd_uq", column);
+    }
+
+    /// <summary>
+    /// 表 rn_a (id PK, u NOT NULL, w NOT NULL) と rn_b (id PK, x NOT NULL)（DB 側は rn_a に一意制約 uq_rn_p (u, w)、目標は rn_a に名前の無い
+    /// (w, u) と rn_b に名前の無い (x)）
+    /// </summary>
+    private static void RenamedUniqueRebuildTables(ExpectationSchema s, string dialect, bool target)
+    {
+        var type = RealCrossDialectScenarios.IntType(dialect);
+        s.Table(
+            "rn_a",
+            ExpectationSchema.Pk("id", type),
+            ExpectationSchema.NotNull("u", type),
+            ExpectationSchema.NotNull("w", type)
+        );
+        s.Table("rn_b", ExpectationSchema.Pk("id", type), ExpectationSchema.NotNull("x", type));
+
+        if (target)
+        {
+            s.Unique("rn_a", null, "w", "u");
+            s.Unique("rn_b", null, "x");
+        }
+        else
+        {
+            s.Unique("rn_a", "uq_rn_p", "u", "w");
+        }
     }
 
     /// <summary>

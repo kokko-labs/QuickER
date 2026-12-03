@@ -6,6 +6,12 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Fixed
+
+#### DB sync & DDL
+
+- **MySQL and Oracle DB sync no longer leaves foreign keys dropped before a refused key drop** — Sync now moves first the drop of a key that a foreign key is bound to (Oracle) or that leaves no key with the same columns in the same order (MySQL), so a refusal stops the sync with nothing changed.
+
 ## [0.6.0] - 2026-12-02
 
 Highlights of this release:

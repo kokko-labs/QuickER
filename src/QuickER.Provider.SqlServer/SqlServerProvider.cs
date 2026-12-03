@@ -64,6 +64,7 @@ public sealed class SqlServerProvider : IDatabaseProvider
             ComputedColumnInPrimaryKey = ComputedColumnInPrimaryKey.RefusedWhenNullable,
             SupportsUniqueConstraintOnPrimaryKey = true,
             ReferencedKeyRequiresSameColumnOrder = true,
+            ForeignKeySupportAfterKeyDrop = ForeignKeySupportAfterKeyDrop.BoundKey,
             ForeignKeyAllowsStringLengthDifference = false,
             ForeignKeyAllowsIntegerWidthDifference = false,
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.Refused,

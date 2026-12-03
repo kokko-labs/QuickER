@@ -226,6 +226,93 @@ internal abstract partial class SyncPlanFuzzDialect
     }
 
     /// <summary>
+    /// Oracle の DB の外部キーが結び付いた親のキー（取込が読む <c>R_CONSTRAINT_NAME</c> の事実の代わり。Oracle だけ・ほかの方言は空）
+    /// </summary>
+    /// <param name="dialect">方言名</param>
+    /// <param name="entities">DB 側の図の表（QuickER の DDL で作る＝表を作る文が主キーを先に、一意制約を宣言順に作る）</param>
+    /// <param name="relationships">DB 側の図の外部キー（表を作った後に足す）</param>
+    /// <remarks>
+    /// 2026-12-03 の実測（Oracle 23）：外部キーは作ったときに列集合の同じキーのうち作った順で最初のものへ結び付く。表を作る文の中では
+    /// 主キーが先・一意制約は宣言順。名前は DDL が書く名前（名前の無い一意制約は図全体で決めた合成名）。列集合の同じキーが無い外部キー
+    /// （DB が作れない）は数えない。製品の宣言を読まない（判定役と網の入力が製品と独立であることが守りの意味）。
+    /// </remarks>
+    public static IReadOnlyList<SchemaForeignKeyBinding> ForeignKeyBindings(
+        string dialect,
+        IReadOnlyList<Entity> entities,
+        IReadOnlyList<Relationship> relationships
+    )
+    {
+        if (dialect != DialectNames.Oracle)
+        {
+            return [];
+        }
+
+        var limit = IdentifierLengthLimits.ForDbms(DialectNames.Oracle);
+        var uniqueNames = ConstraintNames.ResolveUniqueConstraintNames(
+            entities,
+            relationships,
+            limit
+        );
+        var foreignKeyNames = ConstraintNames.ResolveForeignKeyNames(
+            entities,
+            relationships,
+            limit
+        );
+        var facts = new List<SchemaForeignKeyBinding>();
+
+        foreach (var relationship in relationships)
+        {
+            var parent = entities.FirstOrDefault(e => e.Id == relationship.SourceEntityId);
+            var child = entities.FirstOrDefault(e => e.Id == relationship.TargetEntityId);
+
+            if (
+                parent is null
+                || child is null
+                || ForeignKeyColumnPairResolver.Resolve(relationship, parent, child)
+                    is not { } pairs
+            )
+            {
+                continue;
+            }
+
+            var referenced = pairs
+                .Select(p => p.ParentColumn)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var primaryKey = parent.GetPrimaryKeyColumnsInOrder().Select(c => c.Name).ToList();
+            string? boundUnique = null;
+            var boundToPrimaryKey =
+                primaryKey.Count == referenced.Count && referenced.SetEquals(primaryKey);
+
+            if (!boundToPrimaryKey)
+            {
+                boundUnique = UniqueConstraintNaming
+                    .ResolveAll(parent, uniqueNames, limit)
+                    .FirstOrDefault(u =>
+                        u.ColumnNames.Count == referenced.Count
+                        && referenced.SetEquals(u.ColumnNames)
+                    )
+                    ?.Name;
+
+                if (boundUnique is null)
+                {
+                    continue;
+                }
+            }
+
+            facts.Add(
+                new SchemaForeignKeyBinding(
+                    child.TableName,
+                    foreignKeyNames[relationship],
+                    boundToPrimaryKey,
+                    boundUnique
+                )
+            );
+        }
+
+        return facts;
+    }
+
+    /// <summary>
     /// MySQL の DB の文字列の列の最大バイト数と文字集合（取込が読む information_schema の事実の代わり。MySQL だけ・ほかの方言は空）
     /// </summary>
     /// <param name="dialect">方言名</param>

@@ -80,6 +80,51 @@ public enum ForeignKeyColumnWidening
 }
 
 /// <summary>
+/// 外部キーを支える親のキーを外したとき、ほかのキーが残れば外部キーが残るかの区分（2026-12-03 のコンテナでの実測）
+/// </summary>
+/// <remarks>
+/// <para>
+/// DDL を 1 文ずつ暗黙にコミットする方言で、残す外部キーを支えうるキーを外す文が必ず断られるか（前寄せの対象か）を決める
+/// （<see cref="Sync.Assessment.Refusals.FindCertain"/>）。支えうるかの判定（<see cref="Sync.State.PlanFacts.CanSupportForeignKey"/>）は
+/// この区分を読まない。支えうるかは多めに数えても余分な警告・外し直しが出るだけだが、残るキーが支えるかを多めに数えると、断られる
+/// キーの削除を見逃す。
+/// </para>
+/// <para>
+/// 前寄せはトランザクションで DDL を流す方言（<see cref="SyncDialectCapabilities.TransactionalDdl"/>）では走らないので、PostgreSQL・
+/// SQL Server の値は計画に読まれない（流れても取込が結び付き先の事実を埋めないので、残るキーを支えに数えない保守側に倒れる）。
+/// </para>
+/// </remarks>
+public enum ForeignKeySupportAfterKeyDrop
+{
+    /// <summary>
+    /// 外部キーは作ったときに列集合の同じキー 1 つへ結び付き（並びは方言による）、そのキーを外す文は、ほかのキーが残っても断られる
+    /// （Oracle の ORA-02273・PostgreSQL・SQL Server の Msg 3725）。結び付いていないキーを外す文は通る
+    /// </summary>
+    /// <remarks>
+    /// どのキーに結び付くかは作った順で決まり、図から推定できないので、計画は取込の事実
+    /// （<see cref="SchemaImportResult.ForeignKeyBindings"/>）で判定する。事実の無い外部キーは、残るキーを支えに数えない（保守側）。
+    /// </remarks>
+    BoundKey,
+
+    /// <summary>
+    /// 外部キーはキーに結び付かず、参照する列と列も並びも同じ主キー・一意制約が 1 つでも残れば、ほかのキーを外す文は通る
+    /// （最後の 1 つを外す文は MySQL の 1553）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// MySQL 8.4 の既定（<c>restrict_fk_on_non_standard_key=ON</c>）の事実で、参照する列を先頭に持つ長いキーと一意でない索引は、残っても
+    /// 外部キーを支えない。外すキーは、参照する列を同じ並びで先頭に持つものを支えうるとみなす（OFF や 8.0 で作った非標準キーの外部キーは
+    /// 長いキーだけに支えられうる）。
+    /// </para>
+    /// <para>
+    /// OFF の DB と、取込が持ち帰らない一意でない索引が支える DB では、通るキーの削除も断られると数える（保守側。前寄せした文が先頭で
+    /// 通るだけで、外した制約は残らない）。
+    /// </para>
+    /// </remarks>
+    SameColumnsInOrder,
+}
+
+/// <summary>
 /// 計算列（生成列）を新しく主キーへ入れる変更を DB が受けるかの区分（2026-11-29 のコンテナ・実ファイルでの実測）
 /// </summary>
 /// <remarks>
@@ -358,6 +403,16 @@ public sealed partial record SyncDialectCapabilities
     /// </para>
     /// </remarks>
     public required bool ReferencedKeyRequiresSameColumnOrder { get; init; }
+
+    /// <summary>
+    /// 外部キーを支える親のキーを外したとき、ほかのキーが残れば外部キーが残るかの区分（Oracle・PostgreSQL・SQL Server は結び付いた
+    /// キー 1 つ・MySQL は参照する列と列も並びも同じキー・SQLite は宣言しない＝<c>null</c>）
+    /// </summary>
+    /// <remarks>
+    /// SQLite はテーブル再構築の方言で、キーを 1 つずつ外す文を持たない（前寄せを使わない）ので宣言しない。判定は
+    /// <see cref="Sync.Assessment.Refusals.FindCertain"/> のキーの削除の腕だけが読む。
+    /// </remarks>
+    public required ForeignKeySupportAfterKeyDrop? ForeignKeySupportAfterKeyDrop { get; init; }
 
     /// <summary>外部キーの両端の文字列型が、長さだけ違っていてもよいか（SQL Server 以外の 4 方言）</summary>
     /// <remarks>

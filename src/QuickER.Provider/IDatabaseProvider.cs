@@ -59,6 +59,14 @@ public sealed class SchemaImportResult
     /// </remarks>
     public IReadOnlyList<SchemaColumnByteLength> ColumnByteLengths { get; init; } = [];
 
+    /// <summary>取り込んだ外部キーが結び付いた親のキーの事実（図には保存しない・Oracle だけが埋める）</summary>
+    /// <remarks>
+    /// 同期の計画が、残す外部キーを支えうる親のキーを外す文が、ほかのキーが残っても断られるか（そのキーに結び付いているか）を
+    /// 判定するための材料として、ここにだけ持つ（<see cref="ForeignKeySupportAfterKeyDrop.BoundKey"/>）。ほかの方言は空
+    /// （前寄せはトランザクションで DDL を流す PostgreSQL・SQL Server では走らない）。
+    /// </remarks>
+    public IReadOnlyList<SchemaForeignKeyBinding> ForeignKeyBindings { get; init; } = [];
+
     /// <summary>DB のビューとトリガー（図には入れない）が同期後の表の形でも読める・発火できるかを試す入口（図の外の情報）</summary>
     /// <remarks>
     /// 現状は SQLite だけが、ビューかトリガーがあるときに埋める（取込で読んだ表・索引・ビュー・トリガーの原文を持つ）。ほかの方言と、ビューも

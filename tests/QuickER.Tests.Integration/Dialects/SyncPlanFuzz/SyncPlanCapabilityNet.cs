@@ -518,6 +518,11 @@ internal static class SyncPlanCapabilityNetRunner
                 dialect.Name,
                 live.Diagram.Entities
             ),
+            ForeignKeyBindings = SyncPlanFuzzDialect.ForeignKeyBindings(
+                dialect.Name,
+                live.Diagram.Entities,
+                live.Diagram.Relationships
+            ),
             Warnings = [.. live.ImportWarnings],
         };
         var (targetEntities, targetRelationships) = SyncPlanFuzzRunner.CloneWithFreshIds(before);
@@ -567,7 +572,8 @@ internal static class SyncPlanCapabilityNetRunner
             capabilities,
             live.DataFailures,
             live.ColumnDefaults,
-            before.ColumnByteLengths
+            before.ColumnByteLengths,
+            before.ForeignKeyBindings
         );
         outcome.Violations.AddRange(verdict.Violations);
         outcome.Violations.AddRange(
@@ -703,6 +709,7 @@ internal static class SyncPlanCapabilityNetRunner
                     LiveRelationships = before.Relationships,
                     ColumnDefaults = before.ColumnDefaults,
                     ColumnByteLengths = before.ColumnByteLengths,
+                    ForeignKeyBindings = before.ForeignKeyBindings,
                     ImportWarnings = before.Warnings,
                 }
             );
@@ -1081,6 +1088,13 @@ internal static class SyncPlanCapabilityNetRunner
                 : null;
         problems.AddRange(endState ?? []);
 
+        // 同じ身元の付け直しは対を持つ（計画器は付け直しを名前でなく対で読むので、対の無い付け直しがあると前寄せの組の並び・
+        // 断られうる文の名指しの範囲がその付け直しを見落とす）
+        if (planned.Facts.Live is not null && !rebuildDialect)
+        {
+            problems.AddRange(UnpairedReaddProblems(steps, planned.Facts));
+        }
+
         // 前寄せの印（読み取り用の形のセクションの印が、計画の前寄せした文の数と合う＝先頭から続く印のセクションの文の数がちょうどその数）
         problems.AddRange(MovedFirstProblems(plan));
 
@@ -1386,6 +1400,40 @@ internal static class SyncPlanCapabilityNetRunner
 
         static string Line(IReadOnlyList<string> source, int index) =>
             index < source.Count ? source[index].Trim() : "(end)";
+    }
+
+    /// <summary>外した制約と同じ身元を後ろで付ける文が、外す文と同じ対を持たない違反（関係 N4 の付け直しの対）</summary>
+    /// <remarks>
+    /// <para>
+    /// 文の並びを DB の今の図から歩き、外す文ごとに、同じ身元（<see cref="ConstraintIdentity.Key"/>）を付ける後ろの最初の文を探す。在れば、
+    /// 外す文が対を持ち、付ける文がその対を持つ。計画器の付け直しの判定（前寄せの組の並び・断られうる文の名指しの範囲）は対だけを読むので、
+    /// 対の無い同じ身元の付け直しがあると、その付け直しを付け直さない削除として扱う。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<string> UnpairedReaddProblems(SyncPlan plan, AssessmentFacts facts)
+    {
+        var positions = PlanWalk.Over(plan.Steps, facts.Live!, facts.Capabilities).Positions;
+
+        foreach (var drop in positions)
+        {
+            if (drop.Drops is not { } dropped)
+            {
+                continue;
+            }
+
+            var readd = positions
+                .Skip(drop.Index + 1)
+                .FirstOrDefault(p => p.Adds?.Key == dropped.Key);
+
+            if (
+                readd is not null
+                && (drop.Step.Pair is not { } pair || !ReferenceEquals(readd.Step.Pair, pair))
+            )
+            {
+                yield return StepPlanRelationPrefix
+                    + $"a re-add of the same constraint has no re-add pair with its drop: #{drop.Index} {DescribeStep(drop.Step)} / #{readd.Index} {DescribeStep(readd.Step)}";
+            }
+        }
     }
 
     /// <summary>文の由来と対の形の違反（関係 N4 の 4 つ目の面）</summary>
@@ -2014,6 +2062,15 @@ internal static class SyncPlanCapabilityNetRunner
                             {
                                 TableName = Fold(b.TableName),
                                 ColumnName = Fold(b.ColumnName),
+                            }
+                        ),
+                    ],
+                    ForeignKeyBindings =
+                    [
+                        .. before.ForeignKeyBindings.Select(b =>
+                            b with
+                            {
+                                ChildTableName = Fold(b.ChildTableName),
                             }
                         ),
                     ],

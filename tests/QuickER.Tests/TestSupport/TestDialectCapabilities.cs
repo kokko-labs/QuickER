@@ -43,6 +43,7 @@ public static class TestDialectCapabilities
             ComputedColumnInPrimaryKey = ComputedColumnInPrimaryKey.Accepted,
             SupportsUniqueConstraintOnPrimaryKey = true,
             ReferencedKeyRequiresSameColumnOrder = true,
+            ForeignKeySupportAfterKeyDrop = ForeignKeySupportAfterKeyDrop.SameColumnsInOrder,
             ForeignKeyAllowsStringLengthDifference = false,
             ForeignKeyAllowsIntegerWidthDifference = false,
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.Accepted,
