@@ -828,7 +828,7 @@ ORDER BY rowid;";
     /// <remarks>
     /// <para>
     /// foreign_key_list の列は id / seq / table（参照先）/ from（子側列）/ to（親側列）/
-    /// on_update / on_delete / match。同一 id が複合 FK の構成列を表すため、id ごとに集約する。
+    /// on_update / on_delete / match。同一 id が複合 FK の構成列を表すため、表ごとに全行を読んでから id ごとに集め、構成列の全部を見て決める。
     /// </para>
     /// <para>
     /// SQLite は <c>CREATE TABLE</c> 時に参照先テーブルの実在を検査しないため、参照先が取込範囲
@@ -839,10 +839,12 @@ ORDER BY rowid;";
     /// 同一 <c>id</c> に複数行で現れるため、警告は <c>id</c> 単位で 1 件にまとめる。
     /// </para>
     /// <para>
-    /// 参照先テーブル自体は存在するが、参照先列（<c>to</c>）が省略された暗黙参照で主キーの列数と
-    /// FK の列数が食い違う（<see cref="ResolvePrimaryKeyColumn"/> が解決不能）場合は、無効な
-    /// スキーマ定義として従来どおり無告知で除外する（参照先が範囲内に実在する以上「範囲外」ではなく、
-    /// 専用の警告種別を新設するほどの実例が無いため）。
+    /// 参照先が DB にあって取込が外した表（仮想テーブル・ビュー・名前に <c>.</c> を含む表・大文字小文字の衝突で捨てた双子）と、
+    /// 参照先の表は取り込んだが親の列を 1 列でも解決できない外部キー（衝突で捨てた双子の列・無い列・暗黙参照で主キーの列数と食い違う＝
+    /// <see cref="TryResolveParentColumns"/> が偽）は、どの構成列もリレーションにせず、<see cref="SchemaImportWarningKind.ForeignKeyToExcludedTable"/>
+    /// で子の表に名指しする（<c>Detail</c> = 参照先の表、列を解決できないときは <c>表.列</c>。暗黙参照は表だけ）。
+    /// この警告は <see cref="SchemaImportWarningKinds.RebuildLosesTableContent"/> が真なので、計画は子の表の作り直しを止める
+    /// （作り直しは図に無い外部キーを作り直さないので、DB の外部キーが黙って消える）。
     /// </para>
     /// </remarks>
     private static async Task<List<Relationship>> LoadForeignKeysAsync(
@@ -863,30 +865,41 @@ ORDER BY rowid;";
                 $"PRAGMA foreign_key_list({SqliteIdentifier.QuoteSimple(entry.Key)});",
                 commandTimeoutSeconds
             );
-            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            var rows = new List<ForeignKeyListRow>();
 
-            // 同一 FK（id）で参照先テーブルが取込範囲に無いことを検出したら、複合 FK でも
-            // 警告 1 件にまとめる（id 単位で重複を抑止）
-            var missingRefWarned = new HashSet<long>();
-
-            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            await using (var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
             {
-                var id = reader.GetInt64(0);
-                var seq = reader.GetInt64(1); // 同一 FK 内の構成列番号（0 始まり）
-                var refTable = reader.GetString(2); // 参照先（親）テーブル
-                var fromCol = reader.GetString(3); // 子側（FK 保有）列
-                var toCol = reader.IsDBNull(4) ? null : reader.GetString(4); // 親側列
-                var onUpdate = ForeignKeyReferentialActionHelper.Parse(
-                    reader.IsDBNull(5) ? null : reader.GetString(5)
-                );
-                var onDelete = ForeignKeyReferentialActionHelper.Parse(
-                    reader.IsDBNull(6) ? null : reader.GetString(6)
-                );
+                while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    rows.Add(
+                        new ForeignKeyListRow(
+                            Id: reader.GetInt64(0),
+                            Seq: reader.GetInt64(1), // 同一 FK 内の構成列番号（0 始まり）
+                            RefTable: reader.GetString(2), // 参照先（親）テーブル
+                            FromColumn: reader.GetString(3), // 子側（FK 保有）列
+                            ToColumn: reader.IsDBNull(4) ? null : reader.GetString(4), // 親側列
+                            OnUpdate: ForeignKeyReferentialActionHelper.Parse(
+                                reader.IsDBNull(5) ? null : reader.GetString(5)
+                            ),
+                            OnDelete: ForeignKeyReferentialActionHelper.Parse(
+                                reader.IsDBNull(6) ? null : reader.GetString(6)
+                            )
+                        )
+                    );
+                }
+            }
+
+            // 外部キー 1 つ（id）の構成列を全部見てから決める。1 列でも親の列を解けなければ、どの列もリレーションにしない
+            // （解けた列だけを足すと、DB に無い一部の列の外部キーが図に入る）
+            foreach (var group in rows.GroupBy(r => r.Id))
+            {
+                var fk = group.OrderBy(r => r.Seq).ToList();
+                var refTable = fk[0].RefTable;
 
                 // SQLite の FK には制約名が無いため、テーブル名＋id で安定した合成名を作る
                 var fkName = string.Create(
                     CultureInfo.InvariantCulture,
-                    $"FK_{entry.Key}_{refTable}_{id}"
+                    $"FK_{entry.Key}_{refTable}_{group.Key}"
                 );
 
                 // 参照先テーブルが取込範囲に無い（実在しない／取り込めなかった）場合は
@@ -894,42 +907,49 @@ ORDER BY rowid;";
                 // SQLite と同じく ASCII だけ大文字小文字を無視して引く）
                 if (!TryGetTable(tables, refTable, out var refEntry))
                 {
-                    // 辞書の照合でだけ一致する＝大文字小文字の衝突で捨てた表への参照。捨てたことは
-                    // TableNameCollision が告げているので、他の方言と同じく黙ってリレーションにしない
-                    if (tables.ContainsKey(refTable))
-                    {
-                        continue;
-                    }
-
-                    if (missingRefWarned.Add(id))
-                    {
-                        // 参照先が DB にあって取込が外した表（仮想テーブル・付属表・ビュー）なら、
-                        // 範囲の外ではなく「外した表への参照」として告げる
-                        var kind = excludedNames.Any(name => SqliteNameEquals(name, refTable))
+                    // 参照先が DB にあって取込が外した表（仮想テーブル・付属表・ビュー・大文字小文字の衝突で捨てた双子
+                    // ＝辞書の照合でだけ一致する表）なら、範囲の外ではなく「外した表への参照」として告げる
+                    var kind =
+                        tables.ContainsKey(refTable)
+                        || excludedNames.Any(name => SqliteNameEquals(name, refTable))
                             ? SchemaImportWarningKind.ForeignKeyToExcludedTable
                             : SchemaImportWarningKind.ForeignKeyOutsideScope;
-                        warnings.Add(
-                            new SchemaImportWarning(kind, entry.Entity.TableName, fkName, refTable)
-                        );
-                    }
+                    warnings.Add(
+                        new SchemaImportWarning(kind, entry.Entity.TableName, fkName, refTable)
+                    );
 
                     continue;
                 }
 
-                // 参照先列（to）が NULL の場合は親テーブルの主キーを参照する（SQLite の暗黙参照）。
-                // 暗黙参照の構成列は seq 順に主キーの実効順と対応するため、seq で引き当てる。
-                // to は REFERENCES に書いた綴りのまま返るので、SQLite と同じ照合（ASCII だけ大文字小文字を無視）で
-                // 採用した列の綴りへ直す（衝突で捨てた列を指すなら、どの列にも合わない＝リレーションにしない）
-                var refCol = toCol is not null
-                    ? ResolveReferencedColumnName(refEntry, toCol)
-                    : ResolvePrimaryKeyColumn(refEntry, seq);
-
-                if (refCol is null)
+                // 親の列を解決できない（衝突で捨てた双子の列・無い列・暗黙の参照の列数が主キーと食い違う）外部キーも、
+                // 取り込まなかった物への参照として子の表に告げる（告げないと、計画がその表の作り直しを止めず、
+                // 作り直しで DB の外部キーが黙って消える）
+                if (!TryResolveParentColumns(refEntry, fk, out var refColumns, out var unresolved))
                 {
+                    warnings.Add(
+                        new SchemaImportWarning(
+                            SchemaImportWarningKind.ForeignKeyToExcludedTable,
+                            entry.Entity.TableName,
+                            fkName,
+                            unresolved
+                        )
+                    );
+
                     continue;
                 }
 
-                builder.Add(fkName, entry.Key, fromCol, refEntry.Key, refCol, onDelete, onUpdate);
+                for (var i = 0; i < fk.Count; i++)
+                {
+                    builder.Add(
+                        fkName,
+                        entry.Key,
+                        fk[i].FromColumn,
+                        refEntry.Key,
+                        refColumns[i],
+                        fk[i].OnDelete,
+                        fk[i].OnUpdate
+                    );
+                }
             }
         }
 
@@ -1008,6 +1028,87 @@ ORDER BY name;";
         }
 
         return aux;
+    }
+
+    /// <summary><c>PRAGMA foreign_key_list</c> の 1 行（外部キー 1 つの構成列 1 つ）</summary>
+    /// <param name="Id">外部キーの番号（同じ外部キーの構成列は同じ番号）</param>
+    /// <param name="Seq">外部キーの中の構成列の番号（0 始まり）</param>
+    /// <param name="RefTable">参照先の表（<c>REFERENCES</c> に書いた綴り）</param>
+    /// <param name="FromColumn">子の列（カタログ上の名前）</param>
+    /// <param name="ToColumn">親の列（<c>REFERENCES</c> に書いた綴り。暗黙の主キー参照は null）</param>
+    /// <param name="OnUpdate">ON UPDATE の参照アクション</param>
+    /// <param name="OnDelete">ON DELETE の参照アクション</param>
+    private readonly record struct ForeignKeyListRow(
+        long Id,
+        long Seq,
+        string RefTable,
+        string FromColumn,
+        string? ToColumn,
+        ForeignKeyReferentialAction OnUpdate,
+        ForeignKeyReferentialAction OnDelete
+    );
+
+    /// <summary>外部キー 1 つの親の列を、構成列の全部について解けるか（1 列でも解けなければ偽）</summary>
+    /// <remarks>
+    /// <para>
+    /// 暗黙の主キー参照（<c>REFERENCES t</c>）は、構成列の数が親の主キーの列の数と同じときだけ、<c>seq</c> の順に主キーの実効順と組む。
+    /// 数が違う外部キーは SQLite も書き込みで「foreign key mismatch」として断る形で、どちらの向き（子が多い・親が多い）も解けない。
+    /// </para>
+    /// <para>
+    /// 解けた列だけを返すと、呼び出し側が DB に無い一部の列の外部キーをリレーションにする。
+    /// <paramref name="unresolved"/> は取込警告の Detail（最初に解けなかった親の列を <c>表.列</c>、暗黙の参照は表）。
+    /// </para>
+    /// </remarks>
+    /// <param name="refEntry">参照先の表</param>
+    /// <param name="fk">外部キー 1 つの構成列（<c>seq</c> の順）</param>
+    /// <param name="columns">構成列ごとの親の列（カタログ上の名前・<paramref name="fk"/> と同じ順）</param>
+    /// <param name="unresolved">解けなかった参照先</param>
+    private static bool TryResolveParentColumns(
+        SchemaTableEntry refEntry,
+        IReadOnlyList<ForeignKeyListRow> fk,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string[]? columns,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? unresolved
+    )
+    {
+        columns = null;
+        unresolved = null;
+
+        if (
+            fk[0].ToColumn is null
+            && fk.Count != refEntry.Entity.GetPrimaryKeyColumnsInOrder().Count
+        )
+        {
+            unresolved = refEntry.Key;
+
+            return false;
+        }
+
+        var resolved = new string[fk.Count];
+
+        for (var i = 0; i < fk.Count; i++)
+        {
+            // to は REFERENCES に書いた綴りのまま返るので、SQLite と同じ照合（ASCII だけ大文字小文字を無視）で
+            // 採用した列の綴りへ直す（衝突で捨てた列を指すなら、どの列にも合わない）
+            var toColumn = fk[i].ToColumn;
+            var column = toColumn is not null
+                ? ResolveReferencedColumnName(refEntry, toColumn)
+                : ResolvePrimaryKeyColumn(refEntry, fk[i].Seq);
+
+            if (column is null)
+            {
+                unresolved = toColumn is not null
+                    ? string.Concat(refEntry.Key, ".", toColumn)
+                    : refEntry.Key;
+
+                return false;
+            }
+
+            resolved[i] = column;
+        }
+
+        columns = resolved;
+
+        return true;
     }
 
     /// <summary>参照先テーブルの主キー構成列名を解決する（参照先列が省略された FK 用のフォールバック）</summary>

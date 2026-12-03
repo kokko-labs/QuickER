@@ -670,6 +670,12 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
                 Strings.SchemaSync_ExecuteConfirmTableChangeBreaksDependentIndex,
                 BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
+            // DB のビュー・トリガーが列を位置で読み書きする表の、残る列の位置を動かす変更は、別の列を指したまま残るので計画から外した
+            // （SQLite。Detail は位置で読み書きするビュー・トリガーの名前）
+            SyncPlanWarningKind.TableChangeShiftsPositionalDependent => string.Format(
+                Strings.SchemaSync_ExecuteConfirmTableChangeShiftsPositionalDependent,
+                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
+            ),
             // DB の外で登録した照合順序・関数を使う物があって作り直せない表は、作り直しが同期ごと巻き戻されるので、作り直す項目を
             // 計画から外した（SQLite。Detail は作り直しを止める物の名指し）
             SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition => string.Format(

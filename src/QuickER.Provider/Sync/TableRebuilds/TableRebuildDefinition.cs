@@ -113,32 +113,12 @@ internal static class TableRebuildDefinition
     /// </summary>
     /// <remarks>
     /// target に存在する列を target の順序で先頭側へ並べ、target に無い列（未選択の削除で残った列）は
-    /// 元の相対順序を保ったまま末尾へ回す（安定ソート）。ReorderColumns が未選択なら何もしない。
+    /// 元の相対順序を保ったまま末尾へ回す（安定ソート）。ReorderColumns が未選択なら何もしない。並べ方は
+    /// <see cref="PlanFacts.OrderByReorderTarget{T}"/> の 1 か所（列の位置が動く表の判定と共有する）。
     /// </remarks>
     internal static void ApplyReorder(Entity newDef, IReadOnlyList<SchemaDiffItem> tableItems)
     {
-        var reorder = tableItems.FirstOrDefault(i => i.Kind == SchemaDiffKind.ReorderColumns);
-
-        if (reorder?.Entity is null)
-        {
-            return;
-        }
-
-        // target 列名 → 目標順インデックス
-        var targetOrder = new Dictionary<string, int>(SchemaNames.Comparer);
-
-        for (var i = 0; i < reorder.Entity.Columns.Count; i++)
-        {
-            targetOrder.TryAdd(reorder.Entity.Columns[i].Name, i);
-        }
-
-        // target にある列は目標順、無い列は元の相対順を保って末尾へ（OrderBy は安定ソート）
-        var reordered = newDef
-            .Columns.Select((column, index) => (column, index))
-            .OrderBy(x => targetOrder.TryGetValue(x.column.Name, out var ti) ? ti : int.MaxValue)
-            .ThenBy(x => x.index)
-            .Select(x => x.column)
-            .ToList();
+        var reordered = PlanFacts.OrderByReorderTarget(newDef.Columns, c => c.Name, tableItems);
 
         newDef.Columns.Clear();
         newDef.Columns.AddRange(reordered);

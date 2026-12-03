@@ -137,7 +137,8 @@ internal sealed class FuzzSeedOutcome
 /// 選んだ主キーの変更の新しい主キー列・計算列か＝再構築の喪失の警告がその表に出ている・主キー＝選んだ主キーの変更）。</item>
 /// <item>残った表の行数は変わらない。取込の警告の種類（種別と表）は増えない。残った列の NULL の行の数は変わらない
 /// （表明 5b・<see cref="NullCountChanges"/>）。残った列の既定値の式は変わらない（表明 5c・<see cref="ColumnDefaultChanges"/>）。
-/// 同期の前に発火できたトリガーは、同期の後も発火できる（表明 5d・<see cref="NewlyBrokenTriggers"/>）。</item>
+/// 同期の前に発火できたトリガーは、同期の後も発火できる（表明 5d・<see cref="NewlyBrokenTriggers"/>）。
+/// 同期の前後で読めるビューの出力の列は、元の列が残る限り同じ元の列を読む（表明 5f・<see cref="ShiftedViewColumns"/>）。</item>
 /// </list>
 /// </remarks>
 internal static class SyncPlanFuzzRunner
@@ -269,6 +270,9 @@ internal static class SyncPlanFuzzRunner
 
         // 表明 5d の同期の前の状態（もとから発火できないトリガーは数えない）
         var brokenTriggersBefore = dialect.BrokenTriggers();
+
+        // 表明 5f の同期の前の状態（ビューの出力の列ごとの元の列）
+        var viewOriginsBefore = dialect.ViewColumnOrigins();
         var before = await ImportAsync(dialect, ct).ConfigureAwait(false);
         outcome.Before = before;
         await generator.OnImportedAsync(dialect, before, ct).ConfigureAwait(false);
@@ -590,6 +594,18 @@ internal static class SyncPlanFuzzRunner
             NewlyBrokenTriggers(brokenTriggersBefore, dialect.BrokenTriggers())
         );
 
+        // 表明 5f: コミットした同期の後も、ビューの出力の列は同じ元の列を読む（元の列が残るとき）
+        outcome.Violations.AddRange(
+            ShiftedViewColumns(
+                viewOriginsBefore,
+                dialect.ViewColumnOrigins(),
+                after
+                    .Entities.SelectMany(t => t.Columns.Select(c => $"{t.TableName}.{c.Name}"))
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase),
+                plan.Warnings
+            )
+        );
+
         var beforeWarnings = before
             .Warnings.Select(w => $"{w.Kind}|{w.TableName.ToLowerInvariant()}")
             .ToHashSet();
@@ -634,6 +650,102 @@ internal static class SyncPlanFuzzRunner
             .Where(name => !before.Contains(name))
             .Order(StringComparer.Ordinal)
             .Select(name => $"{BrokenTriggerPrefix} {name}");
+    }
+
+    /// <summary>違反の文の頭（表明 5f の別の列を読むようになったビューの出力の列）</summary>
+    public const string ShiftedViewColumnPrefix =
+        "view column reads another column after the committed sync:";
+
+    /// <summary>
+    /// 表明 5f（位置で読むビュー）：同期の前後の両方で読めるビューの、同期の前後の両方にある出力の列が、同期の前に読んだ元の列が同期の後も
+    /// 残るのに、別の元の列を読むようになったら違反の文にする
+    /// </summary>
+    /// <param name="before">同期の前のビューの出力の列の名前と元の列（<see cref="SyncPlanFuzzDialect.ViewColumnOrigins"/>）</param>
+    /// <param name="after">同期の後の同じもの</param>
+    /// <param name="remainingColumns">同期の後に残る列（「表.列」・大文字小文字を区別しない）</param>
+    /// <param name="warnings">計画の警告（位置で読む物として名指ししたビューは数えない）</param>
+    /// <remarks>
+    /// <para>
+    /// 列の並びを書いた <c>SELECT *</c> のビューは列を位置で読むので、同期が列の数を変えずに残る列の位置を動かすと、読めるまま同じ名前の出力の列が
+    /// 別の列を読む（エラーにならず、表明 1 も実行器の比較も拾わない）。名前で読むビューは元の列を保つ。
+    /// </para>
+    /// <para>
+    /// 出力の列は位置でなく名前（大文字小文字を区別しない）と、同じ名前の中の何番目かで組む。列の並びの無い <c>SELECT *</c> のビューは読むたびに
+    /// 表の今の列へ展開し直すので、出力の列の位置は表の列の並びに従って動くが、同じ名前の出力の列は同じ元の列を読む（位置で比べると、正しく動く
+    /// ビューを違反に数える）。元の列が同期で消えた出力の列（名前の変更・削除）と、式の列（元の列が無い）と、片方にしか無い出力の列は比べない。
+    /// 元の列を読めない方言（<see langword="null"/>）は比べない。
+    /// </para>
+    /// <para>
+    /// トリガーの位置の書き込み（列の並びの無い <c>INSERT</c>・<c>INSERT … SELECT *</c>）は、発火させないと値の対応が分からないので
+    /// この表明では判定しない（期待の行の表 J が位置の規則の名指しを照らす）。
+    /// </para>
+    /// </remarks>
+    internal static IEnumerable<string> ShiftedViewColumns(
+        IReadOnlyDictionary<string, IReadOnlyList<(string Name, string? Origin)>>? before,
+        IReadOnlyDictionary<string, IReadOnlyList<(string Name, string? Origin)>>? after,
+        IReadOnlySet<string> remainingColumns,
+        IReadOnlyList<SyncPlanWarning> warnings
+    )
+    {
+        if (before is null || after is null)
+        {
+            return [];
+        }
+
+        var named = warnings
+            .Where(w => w.Kind == SyncPlanWarningKind.TableChangeShiftsPositionalDependent)
+            .SelectMany(w => w.Detail.Split(", "))
+            .ToHashSet(StringComparer.Ordinal);
+        var violations = new List<string>();
+
+        foreach (var (view, columnsBefore) in before.OrderBy(v => v.Key, StringComparer.Ordinal))
+        {
+            if (named.Contains(view) || !after.TryGetValue(view, out var columnsAfter))
+            {
+                continue;
+            }
+
+            var originsAfter = ByNameOccurrence(columnsAfter)
+                .ToDictionary(column => column.Key, column => column.Origin);
+
+            foreach (var (key, name, origin) in ByNameOccurrence(columnsBefore))
+            {
+                if (
+                    origin is not null
+                    && remainingColumns.Contains(origin)
+                    && originsAfter.TryGetValue(key, out var originAfter)
+                    && !string.Equals(origin, originAfter, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    violations.Add(
+                        $"{ShiftedViewColumnPrefix} {view} column '{name}': {origin} -> {originAfter ?? "(expression)"}"
+                    );
+                }
+            }
+        }
+
+        return violations;
+    }
+
+    /// <summary>ビューの出力の列に、名前（大文字小文字を区別しない）と同じ名前の中の何番目かの鍵を付ける（並びは出力の列の順）</summary>
+    /// <param name="columns">出力の列の名前と元の列</param>
+    private static List<(
+        (string Name, int Occurrence) Key,
+        string Name,
+        string? Origin
+    )> ByNameOccurrence(IReadOnlyList<(string Name, string? Origin)> columns)
+    {
+        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var keyed = new List<((string Name, int Occurrence) Key, string Name, string? Origin)>();
+
+        foreach (var (name, origin) in columns)
+        {
+            var occurrence = seen.GetValueOrDefault(name);
+            seen[name] = occurrence + 1;
+            keyed.Add(((name.ToUpperInvariant(), occurrence), name, origin));
+        }
+
+        return keyed;
     }
 
     /// <summary>違反の文の頭（先回りの並びの作り直す表の集合が、周が止まったときの作り直す表を含まない）</summary>

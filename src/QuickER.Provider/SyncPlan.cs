@@ -285,6 +285,18 @@ public enum SyncPlanWarningKind
     TableChangeBreaksDependentIndex,
 
     /// <summary>
+    /// DB のビュー・トリガー（図に無い）が表の列を位置で読み書きするのに、同期がその表の残る列の位置を動かすので、その表の列の削除・
+    /// 列の追加・列順の変更を計画から外した（DB のビュー・トリガーを試せる方言＝SQLite。<see cref="SyncPlanContext.LiveDependentCheck"/>）
+    /// </summary>
+    /// <remarks>
+    /// 列の並びを書いた <c>SELECT *</c> のビュー・列の並びの無い <c>INSERT</c>・<c>INSERT … SELECT *</c> は列を位置で対応付けるので、
+    /// 列の数を変えずに残る列の位置を動かす変更（並べ替え・真ん中の列の名前の変更）の後も読める・発火できるまま別の列を指す（エラーに
+    /// ならず、実行器の前後の比較も拾わない）。末尾の列の名前の変更と末尾への列の追加は位置を動かさないので外さない。列の番号で並べる
+    /// <c>ORDER BY 2</c> のような名前で読むビューは判定しない（docs の既知の割り切り）。表ごとに 1 件。
+    /// </remarks>
+    TableChangeShiftsPositionalDependent,
+
+    /// <summary>
     /// DB の外（アプリ）で登録した照合順序・関数を使う物（索引・仮想の生成列）があり、QuickER の接続では作り直せない表を作り直す項目を、
     /// 計画から外した（テーブル再構築の方言＝SQLite。<see cref="SyncPlanContext.RebuildBlockers"/>）
     /// </summary>
@@ -335,6 +347,8 @@ public enum SyncPlanWarningKind
 /// <see cref="SyncPlanWarningKind.TableChangeBreaksDependentView"/> では変更を外した表（Detail は読めなくなるビューの名前をカンマ区切りで並べたもの）、
 /// <see cref="SyncPlanWarningKind.TableChangeBreaksDependentTrigger"/> では変更を外した表（Detail は発火できなくなるトリガーの名前をカンマ区切りで並べたもの）、
 /// <see cref="SyncPlanWarningKind.TableChangeBreaksDependentIndex"/> では列の削除を外した表（Detail は作り直せなくなる索引の名前をカンマ区切りで並べたもの）、
+/// <see cref="SyncPlanWarningKind.TableChangeShiftsPositionalDependent"/> では変更を外した表（Detail は位置で読み書きするビュー・トリガーの名前を
+/// ビュー → トリガーの順にカンマ区切りで並べたもの）、
 /// <see cref="SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition"/> では作り直しを外した表（Detail は作り直しを止める物の名指し
 /// ＝<see cref="TableRebuildBlocker.Detail"/> をカンマ区切りで並べたもの）、
 /// <see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/> では主キーの変更を外した表（Detail は DB が主キーへ入れられない計算列の名前を
@@ -427,7 +441,8 @@ public sealed class SyncPlan
     /// <see cref="SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition"/>）。</item>
     /// <item>DB のビュー・トリガー・索引を壊す変更（<see cref="SyncPlanWarningKind.TableChangeBreaksDependentView"/>・
     /// <see cref="SyncPlanWarningKind.TableChangeBreaksDependentTrigger"/>・
-    /// <see cref="SyncPlanWarningKind.TableChangeBreaksDependentIndex"/>）。</item>
+    /// <see cref="SyncPlanWarningKind.TableChangeBreaksDependentIndex"/>）と、DB のビュー・トリガーが位置で読み書きする表の列の位置を動かす変更
+    /// （<see cref="SyncPlanWarningKind.TableChangeShiftsPositionalDependent"/>）。</item>
     /// <item>外部キーを支え続けるために残した一意制約の作り直し
     /// （<see cref="SyncPlanWarningKind.UniqueConstraintRebuildKeptForForeignKey"/>）。</item>
     /// <item>DB が主キーへ入れられない計算列を新しい主キーへ入れる主キーの変更

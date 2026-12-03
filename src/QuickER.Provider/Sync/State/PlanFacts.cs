@@ -57,6 +57,72 @@ internal static class PlanFacts
     }
 
     /// <summary>
+    /// テーブル再構築の方言の、表 1 つの同期後の列の並び（<see cref="PostSyncColumnNames"/> の並びを、選んだ列順の変更の目標の並びへ
+    /// <see cref="OrderByReorderTarget{T}"/> で並べ替えたもの）
+    /// </summary>
+    /// <param name="live">DB の今の表</param>
+    /// <param name="tableItems">その表の選んだ項目（ほかの種類の項目は読まない）</param>
+    /// <remarks>
+    /// 再構築の合成は live の列の並びに列の削除・変更・追加を当ててから列順の変更を当てる（<c>TableRebuildDefinition.ApplyReorder</c>）ので、
+    /// 作り直した表の列はこの並びになる。列の位置が動く表（<see cref="PostSyncSchema.ColumnShiftedTables"/>）が読む。
+    /// </remarks>
+    internal static List<string> PostSyncColumnOrder(
+        Entity live,
+        IEnumerable<SchemaDiffItem> tableItems
+    )
+    {
+        var items = tableItems.ToList();
+
+        return OrderByReorderTarget(PostSyncColumnNames(live, items), name => name, items);
+    }
+
+    /// <summary>
+    /// 列を、選んだ列順の変更（<see cref="SchemaDiffKind.ReorderColumns"/>）の目標の表の列の並びへ安定に並べ替える（目標に無い列は元の
+    /// 相対順のまま末尾へ。列順の変更を選んでいなければ元の並びのまま）
+    /// </summary>
+    /// <param name="columns">並べ替える列</param>
+    /// <param name="nameOf">列の名前（<see cref="SchemaNames"/> の規則で目標の列と照らす）</param>
+    /// <param name="tableItems">その表の選んだ項目</param>
+    /// <remarks>
+    /// 再構築の合成（<c>TableRebuildDefinition.ApplyReorder</c>）と同期後の列の並び（<see cref="PostSyncColumnOrder"/>）が共有する。
+    /// 写すと、作り直した表の列の並びと、位置が動く表の判定が割れる。
+    /// </remarks>
+    internal static List<T> OrderByReorderTarget<T>(
+        IReadOnlyList<T> columns,
+        Func<T, string> nameOf,
+        IEnumerable<SchemaDiffItem> tableItems
+    )
+    {
+        var reorder = tableItems.FirstOrDefault(i => i.Kind == SchemaDiffKind.ReorderColumns);
+
+        if (reorder?.Entity is null)
+        {
+            return [.. columns];
+        }
+
+        var targetOrder = new Dictionary<string, int>(SchemaNames.Comparer);
+
+        for (var i = 0; i < reorder.Entity.Columns.Count; i++)
+        {
+            targetOrder.TryAdd(reorder.Entity.Columns[i].Name, i);
+        }
+
+        // OrderBy は安定ソート（目標に無い列は元の相対順のまま末尾へ）
+        return
+        [
+            .. columns
+                .Select((column, index) => (column, index))
+                .OrderBy(x =>
+                    targetOrder.TryGetValue(nameOf(x.column), out var target)
+                        ? target
+                        : int.MaxValue
+                )
+                .ThenBy(x => x.index)
+                .Select(x => x.column),
+        ];
+    }
+
+    /// <summary>
     /// 列集合が live のキー（主キー・一意制約）の列集合を含み、その列がどれも live にあって型を変えないか（含む列集合の値の組は、
     /// 含まれる側が一意なので一意）
     /// </summary>

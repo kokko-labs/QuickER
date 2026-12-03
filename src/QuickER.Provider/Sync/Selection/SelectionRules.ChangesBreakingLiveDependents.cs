@@ -191,11 +191,15 @@ internal static partial class SelectionRules
                     ),
                 ]
             );
-
-        static IReadOnlyDictionary<string, IReadOnlyList<string>?> ToTableChanges(
-            IEnumerable<(string Table, IReadOnlyList<string>? Columns)> tables
-        ) => tables.ToDictionary(t => t.Table, t => t.Columns, SchemaNames.Comparer);
     }
+
+    /// <summary>
+    /// 列の名前の集合が変わる表の並びを、判定器（<see cref="ILiveDependentCheck"/>）へ渡す表 → 同期後の列名（<c>null</c> は表の削除）にする
+    /// </summary>
+    /// <param name="tables">表と同期後の列名の並び</param>
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>?> ToTableChanges(
+        IEnumerable<(string Table, IReadOnlyList<string>? Columns)> tables
+    ) => tables.ToDictionary(t => t.Table, t => t.Columns, SchemaNames.Comparer);
 
     /// <summary>作り直す表の無い集合（逐次 DDL の方言）</summary>
     private static readonly IReadOnlySet<string> EmptyTableSet = new HashSet<string>(

@@ -131,6 +131,7 @@ internal static class SyncPlanStaticRules
             SyncPlanWarningKind.TableChangeBreaksDependentView,
             SyncPlanWarningKind.TableChangeBreaksDependentTrigger,
             SyncPlanWarningKind.TableChangeBreaksDependentIndex,
+            SyncPlanWarningKind.TableChangeShiftsPositionalDependent,
             SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition,
             SyncPlanWarningKind.PrimaryKeyOnComputedColumn,
         };

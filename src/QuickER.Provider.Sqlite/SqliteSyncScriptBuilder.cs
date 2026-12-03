@@ -19,10 +19,10 @@ namespace QuickER.Provider.Sqlite;
 /// （sqlite.org の ALTER TABLE ドキュメントの推奨手順）。列追加・テーブル削除は逐次 DDL で直接出す。
 /// </para>
 /// <para>
-/// 出力は <c>PRAGMA foreign_keys=OFF;</c> で始まり <c>PRAGMA foreign_key_check;</c> →
-/// <c>PRAGMA foreign_keys=ON;</c> で終わる。実 FK 検査は実行側（<see cref="SqliteSchemaSyncExecutor"/>）が
-/// <c>foreign_key_check</c> を <c>ExecuteReader</c> で行う対規約とし、スクリプト中の同 PRAGMA は
-/// スタンドアロン実行時のための備え（トランザクション内では無害）。
+/// 出力は <c>PRAGMA foreign_keys=OFF;</c> で始まり <c>PRAGMA foreign_keys=ON;</c> で終わる。外部キーの検査の文は出さず、
+/// 検査は実行側（<see cref="SqliteSchemaSyncExecutor"/>）が子の表ごとに <c>PRAGMA foreign_key_check(表)</c> で行う対規約とする。
+/// DB 全体の <c>PRAGMA foreign_key_check;</c> は、親の列が一意でない・無い外部キーが 1 つでもあると断られ、実行器はスクリプトを
+/// 読み切るので、その文がスクリプトにあると無関係な同期まで巻き戻す。その位置には、手で流す人へ表ごとの検査を勧める英語の注釈の行を出す。
 /// </para>
 /// <para>
 /// 既存テーブルの作り直しを含むときは、前後を <c>PRAGMA legacy_alter_table=ON;</c> / <c>OFF;</c> で挟む。
@@ -45,8 +45,8 @@ public sealed class SqliteSyncScriptBuilder : SyncScriptBuilderBase
     /// <inheritdoc/>
     protected override string DialectName => SqliteProvider.ProviderName;
 
-    /// <summary>再構築で作る一時テーブル名の接尾辞（衝突は考慮しない前提＝スキーマ内で一意と仮定）</summary>
-    private const string RebuildSuffix = "_quicker_rebuild";
+    /// <summary>再構築で作る一時テーブル名の接尾辞（衝突は考慮しない前提＝スキーマ内で一意と仮定。ビュー・トリガーの判定の写しも同じ名前で置き換える）</summary>
+    internal const string RebuildSuffix = "_quicker_rebuild";
 
     /// <inheritdoc />
     public override string Build(SyncPlan plan)
@@ -125,8 +125,13 @@ public sealed class SqliteSyncScriptBuilder : SyncScriptBuilderBase
             AppendSection(sb, section);
         }
 
-        // FK 整合性を最終確認する対規約（実行側が ExecuteReader で違反を検出しロールバックする）
-        sb.AppendLine("PRAGMA foreign_key_check;");
+        // 外部キーの検査は実行側が子の表ごとに行う（DB 全体の検査の文を出すと、一意でない親を持つ外部キー 1 つで同期全体が断られる）
+        sb.AppendLine(
+            "-- Foreign keys: check violations with PRAGMA foreign_key_check(<table>); for each child table."
+        );
+        sb.AppendLine(
+            "-- The database-wide PRAGMA foreign_key_check; fails as a whole when any foreign key references a non-unique or missing parent column."
+        );
         sb.AppendLine("PRAGMA foreign_keys=ON;");
 
         if (rebuildsExistingTables)
