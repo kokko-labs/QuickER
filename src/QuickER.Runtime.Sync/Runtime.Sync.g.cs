@@ -6110,8 +6110,8 @@ public sealed class SyncEngine
         var keep = new HashSet<(string Table, string Key)>();
 
         // The violations the database already had before the apply wrote anything: not this apply's doing, so they do not
-        // stop it. Read only once an attempt finds violations (the check scans the whole database, and an apply that
-        // leaves none needs one check, not two), and kept across the attempts
+        // stop it. Read only once an attempt finds violations (the check reads every table of the database, and an apply
+        // that leaves none needs one check, not two), and kept across the attempts
         HashSet<(string ChildTable, string ChildKey, string ParentTable, long ForeignKey)>? existing = null;
 
         for (var attempt = 0; attempt < MaxApplyAttempts; attempt++)
@@ -7255,25 +7255,71 @@ public sealed class SyncEngine
     }
 
     /// <summary>
-    /// The foreign key violations the local database has now (<c>PRAGMA foreign_key_check</c>), each with the child row's
-    /// key and, when the foreign key refers to the parent's primary key, the parent row's key.
+    /// The foreign key violations the local database has now, each with the child row's key and, when the foreign key
+    /// refers to the parent's primary key, the parent row's key.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Every table of the main database is checked on its own (<c>PRAGMA main.foreign_key_check(table)</c>), not only the
+    /// synchronized ones: a row of a table the engine does not synchronize, or of a table the run excludes, may refer to a
+    /// parent the apply wrote or deleted. The check of the whole database is not used: SQLite refuses all of it
+    /// ("foreign key mismatch") when any one table has a foreign key to columns that are neither the parent's primary key
+    /// nor covered by a unique index (or do not exist), so one such table, however unrelated, would stop every apply.
+    /// </para>
+    /// <para>
+    /// SQLite refuses the check of such a table alone. A refused table the apply has nothing to do with (not synchronized,
+    /// and no foreign key of it refers to a synchronized table) is left out: the engine writes neither its rows nor the
+    /// rows they refer to. A refused table that is synchronized, or that refers to a synchronized table, stops the apply
+    /// with an <see cref="InvalidOperationException"/> naming it (<see cref="CheckRefusedException"/>), since the violations
+    /// the apply may leave in it cannot be seen. The tables of the engine count whether or not the run includes them. Any
+    /// other failure of a check is thrown as it is.
+    /// </para>
+    /// </remarks>
     private async Task<List<SyncViolation>> ForeignKeyViolationsAsync(
         DbConnection connection,
         CancellationToken cancellationToken
     )
     {
         var found = new List<(string Table, object RowId, string Parent, long ForeignKey)>();
+        var tableNames = new List<string>();
 
-        await using (var check = connection.CreateCommand())
+        await using (var list = connection.CreateCommand())
         {
-            check.CommandText = "PRAGMA foreign_key_check";
-            await using var reader = await check.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            list.CommandText = "SELECT name FROM main.sqlite_master WHERE type = 'table' ORDER BY name";
+            await using var reader = await list.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                found.Add((reader.GetString(0), reader.GetValue(1), reader.GetString(2), reader.GetInt64(3)));
+                tableNames.Add(reader.GetString(0));
             }
+        }
+
+        foreach (var checkedTable in tableNames)
+        {
+            var rows = new List<(string Table, object RowId, string Parent, long ForeignKey)>();
+
+            try
+            {
+                await using var check = connection.CreateCommand();
+                check.CommandText = "PRAGMA main.foreign_key_check(" + Identifier(checkedTable) + ")";
+                await using var reader = await check.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    rows.Add((reader.GetString(0), reader.GetValue(1), reader.GetString(2), reader.GetInt64(3)));
+                }
+            }
+            catch (DbException failure) when (IsForeignKeyMismatch(failure))
+            {
+                if (await IsRelatedToApplyAsync(connection, checkedTable, cancellationToken).ConfigureAwait(false))
+                {
+                    throw CheckRefusedException(checkedTable, failure);
+                }
+
+                continue;
+            }
+
+            found.AddRange(rows);
         }
 
         var violations = new List<SyncViolation>(found.Count);
@@ -7288,7 +7334,7 @@ public sealed class SyncEngine
 
             await using (var list = connection.CreateCommand())
             {
-                list.CommandText = "PRAGMA foreign_key_list(" + Identifier(tableName) + ")";
+                list.CommandText = "PRAGMA main.foreign_key_list(" + Identifier(tableName) + ")";
                 await using var reader = await list.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -7363,6 +7409,64 @@ public sealed class SyncEngine
 
         return violations;
     }
+
+    /// <summary>
+    /// Whether SQLite refused a foreign key check because a foreign key of the table refers to columns that are neither the
+    /// parent's primary key nor covered by a unique index, or do not exist (the message holds "foreign key mismatch").
+    /// </summary>
+    /// <remarks>
+    /// SQLite has no result code of its own for this refusal (it is the general <c>SQLITE_ERROR</c>), and the engine does not
+    /// know the ADO.NET driver's exception type, whose <c>ErrorCode</c> need not hold SQLite's result code
+    /// (Microsoft.Data.Sqlite puts an HRESULT there). The words come from SQLite itself and are not localized. Every other
+    /// failure (a lock wait, an interrupt) is not this refusal and is thrown as it is.
+    /// </remarks>
+    private static bool IsForeignKeyMismatch(DbException failure) =>
+        failure.Message.Contains("foreign key mismatch", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether the apply has to do with a local table: the table is one of the engine's, or a foreign key of it refers to
+    /// one of the engine's tables.
+    /// </summary>
+    private async Task<bool> IsRelatedToApplyAsync(
+        DbConnection connection,
+        string localTableName,
+        CancellationToken cancellationToken
+    )
+    {
+        if (TableNamed(localTableName) is not null)
+        {
+            return true;
+        }
+
+        await using var list = connection.CreateCommand();
+        list.CommandText = "PRAGMA main.foreign_key_list(" + Identifier(localTableName) + ")";
+        await using var reader = await list.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            // foreign_key_list's columns are id / seq / table / from / to / on_update / on_delete / match
+            if (!reader.IsDBNull(2) && TableNamed(reader.GetString(2)) is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The failure of an apply that cannot check the foreign keys of a local table it has to do with.</summary>
+    private static InvalidOperationException CheckRefusedException(string localTableName, DbException failure) =>
+        new(
+            "The download cannot check the foreign keys of the local table \""
+                + localTableName
+                + "\": SQLite refuses the check, as a foreign key of the table refers to columns that are neither the "
+                + "parent's primary key nor covered by a unique index, or do not exist ("
+                + failure.Message
+                + "). The table is synchronized or refers to a synchronized table, so the download would not see the "
+                + "foreign key violations it leaves in it, and nothing was applied. Make the referenced columns the "
+                + "parent's primary key or give them a unique index.",
+            failure
+        );
 
     /// <summary>The key of the parent row a violation's foreign key names by the values of columns other than the primary key (null when no such row is there).</summary>
     private static async Task<(string Table, string Key)?> FindParentKeyTextAsync(

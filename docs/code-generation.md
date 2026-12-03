@@ -3667,6 +3667,11 @@ A refresh fetches every row again, so a large database can go over `DownloadRowL
   When the server changes a value that a local row still refers to through a foreign key to a unique constraint (a row of a table the engine does not synchronize, of a table the run excludes, or an unsent row), the download holds the parent row back instead of stopping.
   The parent keeps its old content, the other rows come down, and the parent is reported in `SyncResult.Truncations`.
   The parent comes down on the first run after the local row stops referring to the old value, so until then it does not catch up with the server.
+- **A local table whose foreign keys SQLite cannot check stops a download only when it touches the synchronized tables.**
+  The apply checks the foreign keys of every table in the local database one table at a time, and SQLite refuses to check a table with a foreign key to parent columns that are neither the primary key nor unique ("foreign key mismatch").
+  When the refused table is a synchronized table, or has a foreign key to one, the run applies nothing and throws `InvalidOperationException` naming that table.
+  Any other refused table is skipped, and its foreign keys are not checked.
+  Give the parent columns a primary key or a unique index, and the next run brings the changes down.
 - **Cannot be combined with the EF Core Repository**, since the sync support requires a multi-target build and that combination is already exclusive.
 - **The HTTP transport requires `--generate-remote-services`.**
   Without it the direct sources are generated and the engine still works, but there is no client or endpoint to reach the server with.

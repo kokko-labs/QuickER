@@ -1027,6 +1027,30 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ]
                 ),
+                new(
+                    "local-schema",
+                    "端末の DB のエンジンの外の物",
+                    "端末の DB に、エンジンの外の物（同期しない表・その実行で除外した表の行がエンジンの親を参照する・適用と関わらない表の外部キーの検査が断られる・適用と関わる表の外部キーの検査が断られる）があるときに同じ答えになるか",
+                    [
+                        Level(
+                            "unsynced-referrer",
+                            "同期しない表・除外した表の行がエンジンの親を参照する",
+                            EngineFixed(
+                                "unique-reference-local-table-single-holds-parent-until-reference-released"
+                            )
+                        ),
+                        Level(
+                            "unrelated-broken-fk",
+                            "適用と関わらない表の外部キーの検査が断られる（親の列が一意でない）",
+                            EngineFixed("fk-mismatch-unrelated-table-sync-single-applies")
+                        ),
+                        Level(
+                            "related-broken-fk",
+                            "適用と関わる表（エンジンの表か、それを参照する表）の外部キーの検査が断られる",
+                            EngineFixed("fk-mismatch-engine-table-sync-single-refuses-naming-table")
+                        ),
+                    ]
+                ),
             ],
             SyncTransports
         ),
@@ -3274,6 +3298,68 @@ internal static class BranchAxisLedgerEntries
             .. PastFixSyncEngineItems,
             .. M4SyncEngineLowItems,
             .. M4SqliteLowItems,
+            .. M5SyncEngineItems,
+        ];
+
+    /// <summary>5 回目の効果測定の同期のエンジンの項目（区切り「同期エンジンの外部キーの検査を子の表ごとに」）</summary>
+    private static IEnumerable<BranchAxisItem> M5SyncEngineItems =>
+        [
+            AnswerOnly(
+                "m5-sync-fk-check",
+                "5 回目の効果測定：適用の外部キーの検査（ForeignKeyViolationsAsync）が DB 全体の PRAGMA foreign_key_check を流し、端末の DB の無関係な表の外部キーが「foreign key mismatch」で断られると、どの同期も受信も洗い替えも止まっていた。main の全部の表を子の表ごとに検査し、断られた表は、エンジンの表かエンジンの表を参照する表なら表を名指しした例外にし、ほかは飛ばす（腕：無関係な表を飛ばす・エンジンの表・ほかの外部キーでエンジンの表を参照する表・断られた外部キーでエンジンの表を参照する表）",
+                SyncEngine,
+                ["Direct"],
+                [
+                    .. NonDirectTransportsExcluded(
+                        "外部キーの検査は端末の SQLite の読み取りで、転送に依らない（直結が代表）"
+                    ),
+                ],
+                AxisAnswer.Irrelevant(
+                    "statement",
+                    "検査は適用の終わりに DB の表を読み、端末の書き込みの組み立て方を読まない"
+                ),
+                AxisAnswer.Irrelevant(
+                    "timing",
+                    "検査は適用のトランザクションの中で走り、実行の途中の書き込みの時点を読まない"
+                ),
+                AxisAnswer.Cross(
+                    "intermediate-state",
+                    In("held", "after-failed-run"),
+                    [
+                        .. OutEach(
+                            Accept("検査は DB の表の外部キーだけを読み、行ごとの状態を読まない"),
+                            "unsent",
+                            "owed-blob",
+                            "discarded",
+                            "applying-flag-left"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("transport"),
+                AxisAnswer.Cross(
+                    "policy-mode",
+                    In("collect", "refresh", "one-way"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                "ポリシーは送信の段の決着だけを変え、適用は同じ ApplyAsync の検査を通る"
+                            ),
+                            "server-wins",
+                            "local-wins",
+                            "last-write-wins"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "table-shape",
+                    "検査は main の全部の表を子の表として読み、同期する表の形で分岐しない"
+                ),
+                AxisAnswer.Cross(
+                    "local-schema",
+                    In("unsynced-referrer", "unrelated-broken-fk", "related-broken-fk"),
+                    []
+                )
+            ),
         ];
 
     /// <summary>4 回目の効果測定の SQLite の判定の低の項目（区切り「小さな直し」）</summary>
@@ -3567,6 +3653,10 @@ internal static class BranchAxisLedgerEntries
                 AxisAnswer.Irrelevant(
                     "table-shape",
                     "例外の包み方は確認の出口の 1 か所で、表の形を読まない"
+                ),
+                AxisAnswer.Irrelevant(
+                    "local-schema",
+                    "確認は状態の表と同期する表のトリガーだけを読み、エンジンの外の表とその外部キーを読まない"
                 )
             ),
             AnswerOnly(
@@ -3634,6 +3724,10 @@ internal static class BranchAxisLedgerEntries
                             "cross-table-cycle"
                         ),
                     ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "local-schema",
+                    "送信の失敗の分類はサーバーへの書き込みの例外とサーバーの状態を読み、端末の DB のエンジンの外の表を読まない"
                 )
             ),
             AnswerOnly(
@@ -3719,6 +3813,10 @@ internal static class BranchAxisLedgerEntries
                             "cross-table-cycle"
                         ),
                     ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "local-schema",
+                    "仮の記録は行の状態の表だけを書き、端末の DB のエンジンの外の表を読まない"
                 )
             ),
             AnswerOnly(
@@ -3795,6 +3893,10 @@ internal static class BranchAxisLedgerEntries
                             "cross-table-cycle"
                         ),
                     ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "local-schema",
+                    "決着は行の状態の表と同期する表の行だけを読み書きし、端末の DB のエンジンの外の表を読まない"
                 )
             ),
         ];
@@ -6290,6 +6392,10 @@ internal static class BranchAxisLedgerEntries
                             "cross-table-cycle"
                         ),
                     ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "local-schema",
+                    "記録はトリガーが同期する表の書き込みで行い、端末の DB のエンジンの外の表を読まない"
                 )
             ),
         ];
