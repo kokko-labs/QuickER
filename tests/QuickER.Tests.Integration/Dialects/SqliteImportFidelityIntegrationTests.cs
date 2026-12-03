@@ -345,6 +345,81 @@ CREATE TABLE child (
             .Be("child");
     }
 
+    /// <summary>
+    /// 親の列を 1 列でも解決できない外部キーは、解けた構成列もリレーションにせず、子の表に 1 件だけ告げる（5 回目の効果測定の 5XSB1）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 解けない列の位置（複合の 2 列目・1 列目）と原因（衝突で捨てた双子の列・無い列・暗黙の参照の列の数の食い違いの両向き）を水準にする。
+    /// 解けた列だけをリレーションにすると、図が DB に無い一部の列の外部キーを持ち、DDL・差分がそれを正として扱う。
+    /// </para>
+    /// <para>
+    /// 暗黙の参照の列の数の食い違いと無い列は、SQLite が書き込みと <c>PRAGMA foreign_key_check</c> で「foreign key mismatch」として断るので、
+    /// 同期の期待の行（実行器の外部キーの検査を通る）でなくここで見る。複合の 2 列目の双子は期待の行
+    /// <c>realdb-rebuild-skipped-when-import-discarded-fk-to-case-twin-column-composite-*</c> も流す。
+    /// </para>
+    /// </remarks>
+    [Theory(
+        DisplayName = "[Integration] SQLite: 親の列を 1 列でも解けない外部キーは、どの構成列もリレーションにせず子の表に 1 件告げる"
+    )]
+    [InlineData(
+        "composite-twin-second",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY, a INTEGER, \"Ä\" INTEGER, \"ä\" INTEGER, UNIQUE (a, \"ä\"));"
+            + "CREATE TABLE t (id INTEGER PRIMARY KEY, x INTEGER, y INTEGER, FOREIGN KEY (x, y) REFERENCES p (a, \"ä\"));",
+        "p.ä"
+    )]
+    [InlineData(
+        "composite-twin-first",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY, a INTEGER, \"Ä\" INTEGER, \"ä\" INTEGER, UNIQUE (\"ä\", a));"
+            + "CREATE TABLE t (id INTEGER PRIMARY KEY, x INTEGER, y INTEGER, FOREIGN KEY (x, y) REFERENCES p (\"ä\", a));",
+        "p.ä"
+    )]
+    [InlineData(
+        "composite-missing-second",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY, a INTEGER, UNIQUE (a, id));"
+            + "CREATE TABLE t (id INTEGER PRIMARY KEY, x INTEGER, y INTEGER, FOREIGN KEY (x, y) REFERENCES p (a, zz));",
+        "p.zz"
+    )]
+    [InlineData(
+        "implicit-child-longer",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY);"
+            + "CREATE TABLE t (id INTEGER PRIMARY KEY, x INTEGER, y INTEGER, FOREIGN KEY (x, y) REFERENCES p);",
+        "p"
+    )]
+    [InlineData(
+        "implicit-child-shorter",
+        "CREATE TABLE p (a INTEGER NOT NULL, b INTEGER NOT NULL, PRIMARY KEY (a, b));"
+            + "CREATE TABLE t (id INTEGER PRIMARY KEY, x INTEGER, FOREIGN KEY (x) REFERENCES p);",
+        "p"
+    )]
+    public async Task Import_ForeignKeyWithUnresolvableParentColumn_ImportsNoPartOfIt(
+        string form,
+        string ddl,
+        string detail
+    )
+    {
+        using var db = SqliteTempDatabase.Create();
+
+        await db.ApplyDdlAsync(ddl, Ct);
+
+        await using var conn = await db.OpenReadOnlyConnectionAsync(Ct);
+        var result = await new SqliteSchemaImporter().ImportAsync(conn, Ct);
+
+        result.Relationships.Should().BeEmpty(because: form);
+        result
+            .Warnings.Where(w =>
+                w.Kind
+                    is SchemaImportWarningKind.ForeignKeyToExcludedTable
+                        or SchemaImportWarningKind.ForeignKeyOutsideScope
+            )
+            .Select(w => (w.Kind, w.TableName, w.Detail))
+            .Should()
+            .Equal(
+                [(SchemaImportWarningKind.ForeignKeyToExcludedTable, "t", detail)],
+                because: form
+            );
+    }
+
     /// <summary>参照先が実在する FK では警告が出ない（回帰なし）</summary>
     [Fact(
         DisplayName = "[Integration] SQLite: 参照先が実在する FK では ForeignKeyOutsideScope 警告が出ない（回帰なし）"
@@ -730,7 +805,8 @@ CREATE TABLE t (id INTEGER PRIMARY KEY, ""Ä"" INT, ""ä"" INT UNIQUE REFERENCES
             "id",
             "Ä",
             "ä",
-            "r"
+            "r",
+            droppedParentReference: "FK_t_p_0"
         );
     }
 
@@ -786,6 +862,7 @@ CREATE TABLE u (id INTEGER PRIMARY KEY, a INT REFERENCES P (ID), b INT REFERENCE
     /// <summary>
     /// ASCII 以外の大文字小文字だけが違う同名テーブル（SQLite は ASCII しか畳まないので共存する）を、列を混ぜずに
     /// 片方だけ取り込み、警告として報告することを検証する。捨てた表の外部キー・索引は図に載せず、
+    /// 捨てた表を参照する外部キーは子の表に取り込まなかった表への参照として告げ、
     /// <c>REFERENCES</c> の綴りは SQLite と同じく ASCII だけ大文字小文字を無視して残った表へ結ぶ
     /// </summary>
     [Fact(
@@ -821,10 +898,21 @@ CREATE INDEX ix_upper ON ""Äpfel"" (upper_only);
             .Should()
             .Equal(["id", "upper_only"], "両テーブルの列が 1 エンティティへ混ざってはいけない");
 
-        var warning = result.Warnings.Should().ContainSingle().Subject;
-        warning.Kind.Should().Be(SchemaImportWarningKind.TableNameCollision);
+        result.Warnings.Should().HaveCount(2);
+        var warning = result.Warnings.Single(w =>
+            w.Kind == SchemaImportWarningKind.TableNameCollision
+        );
         warning.Subject.Should().Be("äpfel");
         warning.Detail.Should().Be("Äpfel");
+
+        // 捨てた "äpfel" への外部キーは、子の表 to_lower に取り込まなかった表への参照として告げる
+        // （告げないと計画が to_lower の作り直しを止めず、作り直しで DB の外部キーが消える）
+        var discarded = result.Warnings.Single(w =>
+            w.Kind == SchemaImportWarningKind.ForeignKeyToExcludedTable
+        );
+        discarded.TableName.Should().Be("to_lower");
+        discarded.Subject.Should().Be("FK_to_lower_äpfel_0");
+        discarded.Detail.Should().Be("äpfel");
 
         // "ÄPFEL" は ASCII を畳むと "Äpfel" と同じ名前＝残った表への外部キー。"äpfel" への外部キーは結ばない
         var relationship = result.Relationships.Should().ContainSingle().Subject;

@@ -185,6 +185,7 @@ A foreign key that points outside this scope cannot become a relationship, becau
 Such a key is skipped and reported (see below) rather than dropped silently.
 SQLite does not check that a foreign key's parent table exists when the table is created, so a database can carry keys that point at a table that is not there; those are treated the same way.
 MySQL keys whose parent table is not in the connected database (created with `FOREIGN_KEY_CHECKS = 0`, or left behind when the parent table was dropped that way) are treated the same way too.
+On SQLite, a key that refers to the table the import left out of two tables whose names differ only in case or surrounding spaces, or to a parent column that does not exist or that the import left out, is skipped and reported the same way.
 A table whose name contains a dot is not imported, on SQLite as on the other DBMSs, because the diagram reads the first dot of a table name as a schema qualifier (on SQLite, the name of an attached database).
 On SQLite, a table whose name starts with `quicker_sync_` (a table that the [bidirectional sync of generated code](code-generation.md#what-it-puts-where) creates in the device database) is not imported either, and no warning is shown.
 Such a table therefore never shows up in the differences of a diff sync, and a sync never drops it.
@@ -805,6 +806,9 @@ The rows are kept even when none of the old columns remain (all of them are drop
 A new `NOT NULL` column makes the rebuild fail on a table with rows, and the sync rolls back; a new `INTEGER PRIMARY KEY` column is filled with row numbers instead, where the other dialects refuse to add a `NOT NULL` key column to a table with rows.
 The rebuild runs inside a transaction, and before committing it checks foreign-key integrity (`PRAGMA foreign_key_check`); if the sync added violations it rolls back and reports the violating tables.
 SQLite does not check foreign keys by default, so databases that hold child rows without a parent are common, and violations that existed before the sync do not make it fail.
+The check runs per child table (`PRAGMA foreign_key_check(table)`), because the database-wide check fails as a whole when any foreign key references a parent column that is not unique or does not exist ("foreign key mismatch").
+A child table whose check already fails before the sync is left out of the comparison, so new violations of its other foreign keys are not caught; when the sync makes the check of another child table fail, for example by moving the parent's primary key off the referenced column, it rolls back.
+The sync script does not contain the database-wide check; if you run the script by hand, check each child table with `PRAGMA foreign_key_check(table);` afterwards.
 A view that refers to a rebuilt table does not stop the rebuild, and it keeps pointing at the rebuilt table (`PRAGMA legacy_alter_table` is turned on for the duration).
 A change that would leave a view unreadable is left out of the script beforehand (see below).
 If the sync still breaks a view, for example one that refers to a dropped column, it rolls back and names the view.
@@ -866,6 +870,17 @@ The copy keeps the primary key and unique constraints whose columns remain, but 
 A trigger whose `ON CONFLICT` target the same sync removes is therefore not caught when the script is built, and the check after the rebuild rolls the sync back and names the trigger.
 A trigger over a table that the copy cannot recreate (one that uses a collation or virtual table module registered outside the database) is not checked when the script is built.
 A trigger that uses a function registered by an application cannot be prepared outside that application, so QuickER does not check it.
+
+Some views and triggers read or write columns by position rather than by name: a `SELECT *` view with an explicit column list, a trigger that inserts without a column list, and a trigger that runs `INSERT … SELECT *`.
+A change that keeps the number of columns but moves the remaining ones (reordering columns, or renaming a column in the middle, which is a drop and an add) leaves them readable, but they then read or write another column.
+QuickER adds a column at the end of the table in the in-memory copy and treats the views and triggers that stop working as the ones that use positions.
+For such a table, dropping, adding, and reordering its columns are left out of the script, and the confirmation names the table and the views and triggers.
+A view that reads several tables can also read another column when one table loses a column and another gains one, even though the remaining columns of each table keep their positions.
+QuickER applies all the selected changes to the copy and compares, for each output column of each view, the table and column it reads before and after (output columns are matched by name and by their order among columns of the same name).
+For a view that starts reading another column, the changes to the tables it reads by position are left out and named.
+If it reads no table by position (a `SELECT *` view without a column list over two tables, where one table gains a column with the same name as a column of the other), the changes to every changed table it reads are left out.
+Triggers that write across tables this way are not checked, because a trigger shows which column it writes only when it fires.
+To apply such a change, first change or drop the view or trigger in the database, then import again.
 
 Indexes are not part of the diagram either, and the rebuild recreates the table's indexes from their `CREATE` statements.
 An index that reads a dropped column, whether in its column list, in an expression, or in the `WHERE` clause of a partial index, cannot be recreated, so the sync would fail at that statement and roll back.

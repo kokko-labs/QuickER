@@ -743,6 +743,12 @@ namespace QuickER.Db.UI.Resources {
             }
         }
 
+        public static string SchemaSync_ExecuteConfirmTableChangeShiftsPositionalDependent {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmTableChangeShiftsPositionalDependent", resourceCulture);
+            }
+        }
+
         public static string SchemaSync_ExecuteConfirmTableRebuildBlockedByExternalDefinition {
             get {
                 return ResourceManager.GetString("SchemaSync_ExecuteConfirmTableRebuildBlockedByExternalDefinition", resourceCulture);

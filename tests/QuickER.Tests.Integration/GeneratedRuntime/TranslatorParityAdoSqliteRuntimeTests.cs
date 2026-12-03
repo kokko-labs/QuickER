@@ -20,7 +20,44 @@ public sealed class TranslatorParityAdoSqliteRuntimeTests
     : TranslatorParityRuntimeTestsBase,
         IDisposable
 {
-    private readonly SqliteTempDatabase _db = SqliteTempDatabase.Create();
+    private readonly SqliteTempDatabase _db = CreateDatabase();
+
+    /// <summary>この派生が使う一時 DB を作る（スキーマ準備の接続も軽いジャーナルで開く）</summary>
+    /// <remarks>
+    /// <para>
+    /// xunit は Theory の行ごとにクラスを作り直すので、各行は新しい DB に DDL を当ててシードを入れる。DDL は CREATE TABLE
+    /// ごと、シードは 1 行ごとに自動コミットし、既定のジャーナルではそのたびに fsync するので、行の時間の大半がそこに掛かる。
+    /// スキーマ準備とリポジトリの接続はどちらも <see cref="SqliteLightJournal"/> で開く（<c>tests/QuickER.Tests/TestSupport/CLAUDE.md</c>
+    /// 「SQLite のテストの DB」）。
+    /// </para>
+    /// <para>
+    /// DB の作り方と下の 2 つの登録は、<see cref="SqliteLightJournalTests"/> の行も呼んで、開いた接続が軽いジャーナルであることを確かめる。
+    /// </para>
+    /// </remarks>
+    internal static SqliteTempDatabase CreateDatabase() =>
+        SqliteTempDatabase.Create(lightJournal: true);
+
+    /// <summary>QuickER 版 Repository を、軽いジャーナルの接続ファクトリで登録したコンテナを作る</summary>
+    /// <remarks>接続ファクトリは <c>AddSingleton</c> の後勝ちなので、生成の登録の後で差し替える。</remarks>
+    internal static ServiceProvider BuildRepositoryProvider(string connectionString) =>
+        new ServiceCollection()
+            .AddGeneratedSqliteRepositories(connectionString)
+            .AddSingleton<ISqlConnectionFactory>(
+                _ => new LightJournalTranslatorParityConnectionFactory(connectionString)
+            )
+            .BuildServiceProvider();
+
+    /// <summary>値オブジェクトの図の QuickER 版 Repository を、軽いジャーナルの接続ファクトリで登録したコンテナを作る</summary>
+    internal static ServiceProvider BuildValueObjectProvider(string connectionString) =>
+        QuickER
+            .Tests.GeneratedTranslatorParityVoFixture.Repositories.Sqlite.GeneratedSqliteRepositoryServiceCollectionExtensions.AddGeneratedSqliteRepositories(
+                new ServiceCollection(),
+                connectionString
+            )
+            .AddSingleton<QuickER.Tests.GeneratedTranslatorParityVoFixture.Repositories.Sqlite.ISqlConnectionFactory>(
+                _ => new LightJournalTranslatorParityVoConnectionFactory(connectionString)
+            )
+            .BuildServiceProvider();
 
     /// <inheritdoc />
     /// <remarks>
@@ -60,19 +97,12 @@ public sealed class TranslatorParityAdoSqliteRuntimeTests
         await _db.ResetSchemaAsync(Ct);
         await _db.ApplyDdlAsync(TranslatorParityFixtureDefinition.Build(), Ct);
 
-        return new ServiceCollection()
-            .AddGeneratedSqliteRepositories(_db.ReadWriteCreateConnectionString)
-            .BuildServiceProvider();
+        return BuildRepositoryProvider(_db.ReadWriteCreateConnectionString);
     }
 
     /// <inheritdoc />
     protected override ServiceProvider CreateValueObjectProvider() =>
-        QuickER
-            .Tests.GeneratedTranslatorParityVoFixture.Repositories.Sqlite.GeneratedSqliteRepositoryServiceCollectionExtensions.AddGeneratedSqliteRepositories(
-                new ServiceCollection(),
-                _db.ReadWriteCreateConnectionString
-            )
-            .BuildServiceProvider();
+        BuildValueObjectProvider(_db.ReadWriteCreateConnectionString);
 
     /// <summary>
     /// 値オブジェクトなしの SQLite で、格納値の文字列が型の形式に合わないとき（Guid の列に Guid でない文字列）、

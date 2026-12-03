@@ -403,6 +403,10 @@ Do you want to run this against {0}?</value>
     <value>Note: for the tables below, dropping columns is skipped; the other changes still run. Indexes in the database (listed after each table) read these columns, and the table rebuild could not recreate them, so the sync would be rolled back. To sync these changes, first drop or change the indexes in the database, then import again:
 {0}</value>
   </data>
+  <data name="SchemaSync_ExecuteConfirmTableChangeShiftsPositionalDependent" xml:space="preserve">
+    <value>Note: for the tables below, dropping, adding and reordering columns are skipped; the other changes still run. Views or triggers in the database (listed after each table) read or write these columns by position, so moving the remaining columns would make them use the wrong columns without an error. To sync these changes, first change the views or triggers in the database to name their columns, then import again:
+{0}</value>
+  </data>
   <data name="SchemaSync_ExecuteConfirmTableRebuildBlockedByExternalDefinition" xml:space="preserve">
     <value>Note: the changes to the tables below are skipped; changes that do not rebuild a table, such as adding a column, still run. This database applies them by rebuilding the table, but objects that use a collation or function registered outside the database, for example by an application (listed after each table), cannot be recreated or read over QuickER's connection, so the sync would be rolled back. An index that uses such a collation also blocks rebuilding every other table. To sync these tables, first drop those objects in the database or change them to use built-in collations and functions, then import again:
 {0}</value>

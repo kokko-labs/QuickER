@@ -369,12 +369,23 @@ internal static partial class SyncPlanExpectationRows
 
     /// <summary>
     /// PC1：列を pc1_a から pc1_b へ移す（計画全体では pc1_v1 は 5 列のまま読める）。無関係な pc1_c.w の削除が pc1_v2 を壊す。計画全体で
-    /// 壊れる物だけを原因に数え、pc1_a・pc1_b の変更は外さずに流す
+    /// 壊れる物だけを原因に数え、pc1_a・pc1_b の変更をビューの規則では名指ししない
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 列の並びを書いた <c>SELECT *</c> の pc1_v1 は、表をまたいで打ち消し合う変更の後も読めるまま、出力の列 c4・c5 が pc1_b の 1 つ後ろの
+    /// 列を読む（5PC1）。位置の規則がそのビューを位置で読む pc1_a・pc1_b を原因にして、pc1_a.y の削除と pc1_b.q の追加を外し、
+    /// <c>TableChangeShiftsPositionalDependent</c> で名指しする。pc1_c.w の削除はビューの規則が外したまま。
+    /// </para>
+    /// <para>
+    /// 判定器の表をまたぐ答え（<c>ViewsReadingOtherColumnsAfter</c>）をいつも空にすると、この行は同期の後のビューの元の列の照合
+    /// （汎用の表明 5f）と警告の期待で赤になる。
+    /// </para>
+    /// </remarks>
     private static ScenarioRow<SyncPlanExpectationInput> CompensatingViewChangeAcrossTablesRow() =>
         Row(
                 "realdb-view-compensating-change-across-tables-is-not-named-for-unrelated-break",
-                "[Integration] SQLite 同期: 表をまたいで打ち消し合う変更（計画全体では壊れないビュー）は、無関係な壊れるビューがあっても外さない",
+                "[Integration] SQLite 同期: 表をまたいで打ち消し合う変更（計画全体では壊れないビュー）は、無関係な壊れるビューの原因に数えず、位置で読むビューの列をずらすので位置の規則で外す",
                 DialectNames.Sqlite
             )
             .TargetFromLive(s =>
@@ -400,9 +411,15 @@ internal static partial class SyncPlanExpectationRows
                             "TableChangeBreaksDependentView(pc1_b)*"
                         );
                         e.Warnings.Single("TableChangeBreaksDependentView(pc1_c): pc1_v2");
+                        e.Warnings.Single("TableChangeShiftsPositionalDependent(pc1_a): pc1_v1");
+                        e.Warnings.Single("TableChangeShiftsPositionalDependent(pc1_b): pc1_v1");
+                        e.Excluded.Unordered(
+                            "DropColumn pc1_a.y",
+                            "AddColumn pc1_b.q",
+                            "DropColumn pc1_c.w"
+                        );
                         e.Outcome.Exact("committed");
-                        e.After.Absent("col pc1_a.y *");
-                        e.After.Contains("col pc1_b.q *", "col pc1_c.w *");
+                        e.Unchanged();
                         e.Probe("view").Exact("0");
                     })
             )

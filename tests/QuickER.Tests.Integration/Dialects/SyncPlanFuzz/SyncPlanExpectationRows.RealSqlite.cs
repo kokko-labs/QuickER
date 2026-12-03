@@ -25,6 +25,7 @@ internal static partial class SyncPlanExpectationRows
             .. RealSqliteNameRuleRows(),
             .. RealSqliteScriptRows(),
             .. RealSqliteImportDiscardedRows(),
+            .. RealSqliteExistingParentNotUniqueRows(),
             .. RealSqliteRowidAliasNullRows(),
             .. RealSqliteSelectionOrderRows(),
             .. RealSqliteProtectedTableDependentRows(),
@@ -766,42 +767,111 @@ internal static partial class SyncPlanExpectationRows
             });
 
     /// <summary>
-    /// 取込が捨てる表の中の物（前後の空白だけ違う列名の後着の列・ドット付きの表への外部キー・参照先の無い外部キー）× 表を作り直す項目
+    /// 取込が捨てる表の中の物（前後の空白だけ違う列名の後着の列・ドット付きの表への外部キー・参照先の無い外部キー・
+    /// 捨てた双子の表への外部キー・捨てた双子の列への外部キー・2 列目だけが捨てた双子の列の複合の外部キー・無い列への外部キー）× 表を作り直す項目
     /// （無関係な列の型の変更・外部キーの追加・列の削除）
     /// </summary>
     /// <remarks>
+    /// <para>
     /// 再構築は live の図から表を作り直すので、捨てた物は新しい表に無く、データごと黙って消える。計画はその表を作り直す項目を外して
     /// 名指しし、DB は変わらない（捨てた物も残る）。
+    /// </para>
+    /// <para>
+    /// 無い列への外部キーは、SQLite の外部キーの検査を「foreign key mismatch」で断らせるので、実行器を通すと表を作る準備そのものが
+    /// 断られる（同期で作った表の検査が断られる）。その水準の表 t は生の準備で置く。
+    /// </para>
     /// </remarks>
     private static IEnumerable<
         ScenarioRow<SyncPlanExpectationInput>
     > RealSqliteImportDiscardedRows()
     {
-        // 捨てる物：表 t の追加の列の定義（行の値つき）・探針・探針の期待
-        (string Id, string Columns, string Values, string Probe, string[] Expected)[] discards =
+        // 捨てる物：表 t の前に作る表・表 t の追加の列の定義（行の値つき）・探針・探針の期待・札（減るだけの写しに無い行だけ）
+        (
+            string Id,
+            string Prelude,
+            string Columns,
+            string Values,
+            string Probe,
+            string[] Expected,
+            RowTag? Tag
+        )[] discards =
         [
             (
                 "collided-column",
+                "",
                 "\"name\" TEXT NULL, \"name \" TEXT NULL",
                 "'kept', 'precious'",
                 "SELECT '[' || \"name\" || ']' AS c FROM pragma_table_info('t') ORDER BY cid;",
-                ["[id]", "[note]", "[legacy]", "[pid]", "[name]", "[name ]"]
+                ["[id]", "[note]", "[legacy]", "[pid]", "[name]", "[name ]"],
+                null
             ),
             (
                 "fk-to-dotted-table",
+                "",
                 "\"bid\" INTEGER NULL, CONSTRAINT \"FK_t_ab\" FOREIGN KEY (\"bid\") REFERENCES \"a.b\" (\"id\")",
                 "1",
                 "SELECT \"table\" AS c FROM pragma_foreign_key_list('t');",
-                ["a.b"]
+                ["a.b"],
+                null
             ),
             (
                 "fk-to-missing-table",
+                "",
                 "\"zid\" INTEGER NULL, CONSTRAINT \"FK_t_zz\" FOREIGN KEY (\"zid\") REFERENCES \"zz\" (\"id\")",
                 "NULL",
                 "SELECT \"table\" AS c FROM pragma_foreign_key_list('t');",
-                ["zz"]
+                ["zz"],
+                null
+            ),
+            // 大文字小文字（ASCII の外）だけ違う双子の表の、取込が捨てる後着の "äpfel" への外部キー
+            (
+                "fk-to-case-twin-table",
+                "CREATE TABLE \"Äpfel\" (\"id\" INTEGER NOT NULL PRIMARY KEY);"
+                    + "CREATE TABLE \"äpfel\" (\"id\" INTEGER NOT NULL PRIMARY KEY);"
+                    + "INSERT INTO \"äpfel\" (\"id\") VALUES (1);",
+                "\"aid\" INTEGER NULL, CONSTRAINT \"FK_t_ap\" FOREIGN KEY (\"aid\") REFERENCES \"äpfel\" (\"id\")",
+                "1",
+                "SELECT \"table\" AS c FROM pragma_foreign_key_list('t');",
+                ["äpfel"],
+                SqliteJudgementLedger("m5-xsb1")
+            ),
+            // 大文字小文字（ASCII の外）だけ違う双子の列の、取込が捨てる後着の q."ä" への外部キー
+            (
+                "fk-to-case-twin-column",
+                "CREATE TABLE \"q\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"Ä\" INTEGER NULL, \"ä\" INTEGER NULL UNIQUE);"
+                    + "INSERT INTO \"q\" (\"id\", \"Ä\", \"ä\") VALUES (1, 5, 7);",
+                "\"qa\" INTEGER NULL, CONSTRAINT \"FK_t_q\" FOREIGN KEY (\"qa\") REFERENCES \"q\" (\"ä\")",
+                "7",
+                "SELECT \"table\" || '.' || \"to\" AS c FROM pragma_foreign_key_list('t');",
+                ["q.ä"],
+                SqliteJudgementLedger("m5-xsb1")
+            ),
+            // 複合の外部キーの 2 列目だけが捨てた双子の列 q."ä"（1 列目 a は解ける＝解けた列だけのリレーションを図に入れない）
+            (
+                "fk-to-case-twin-column-composite",
+                "CREATE TABLE \"q\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"a\" INTEGER NULL, \"Ä\" INTEGER NULL, \"ä\" INTEGER NULL, UNIQUE (\"a\", \"ä\"));"
+                    + "INSERT INTO \"q\" (\"id\", \"a\", \"Ä\", \"ä\") VALUES (1, 5, 6, 7);",
+                "\"qa\" INTEGER NULL, \"qb\" INTEGER NULL, CONSTRAINT \"FK_t_q\" FOREIGN KEY (\"qa\", \"qb\") REFERENCES \"q\" (\"a\", \"ä\")",
+                "5, 7",
+                "SELECT \"table\" || '.' || \"from\" || '>' || \"to\" AS c FROM pragma_foreign_key_list('t');",
+                ["q.qa>a", "q.qb>ä"],
+                SqliteJudgementLedger("m5-xsb1")
+            ),
+            // 無い列 mq."nope" への外部キー（表 t は生の準備で置く）
+            (
+                "fk-to-missing-column",
+                "CREATE TABLE \"mq\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"a\" INTEGER NULL);"
+                    + "INSERT INTO \"mq\" (\"id\", \"a\") VALUES (1, 5);",
+                "\"ma\" INTEGER NULL, CONSTRAINT \"FK_t_mq\" FOREIGN KEY (\"ma\") REFERENCES \"mq\" (\"nope\")",
+                "5",
+                "SELECT \"table\" || '.' || \"to\" AS c FROM pragma_foreign_key_list('t');",
+                ["mq.nope"],
+                SqliteJudgementLedger("m5-xsb1")
             ),
         ];
+
+        // 表 t を実行器を通さずに置く水準（外部キーの検査が断られる表は、実行器の準備では作れない）
+        string[] rawTableDiscards = ["fk-to-missing-column"];
 
         // 表 t を作り直す項目
         (string Id, System.Action<ExpectationSchema> Target)[] triggers =
@@ -815,7 +885,7 @@ internal static partial class SyncPlanExpectationRows
         {
             foreach (var trigger in triggers)
             {
-                yield return Row(
+                var row = Row(
                         $"realdb-rebuild-skipped-when-import-discarded-{discard.Id}-{trigger.Id}",
                         $"[Integration] SQLite 同期: 取込が捨てた物（{discard.Id}）のある表は、作り直す項目（{trigger.Id}）を外して名指しし、捨てた物をデータごと消さない",
                         DialectNames.Sqlite
@@ -823,27 +893,42 @@ internal static partial class SyncPlanExpectationRows
                     .TargetFromLive(trigger.Target)
                     .Select(RealScenarios.SelectAll)
                     .OnRealDatabase(r =>
-                        r.LiveSql(
-                                "CREATE TABLE \"p\" (\"id\" INTEGER NOT NULL, CONSTRAINT \"PK_p\" PRIMARY KEY (\"id\"));"
-                                    + "CREATE TABLE \"a.b\" (\"id\" INTEGER NOT NULL PRIMARY KEY);"
-                                    + "INSERT INTO \"p\" (\"id\") VALUES (1);"
-                                    + "INSERT INTO \"a.b\" (\"id\") VALUES (1);"
-                                    + "CREATE TABLE \"t\" (\"id\" INTEGER NOT NULL, \"note\" TEXT NULL, \"legacy\" INTEGER NULL, \"pid\" INTEGER NULL, "
-                                    + discard.Columns
-                                    + ", CONSTRAINT \"PK_t\" PRIMARY KEY (\"id\"));"
-                                    + "INSERT INTO \"t\" VALUES (1, 'x', 9, 1, "
-                                    + discard.Values
-                                    + ");"
-                            )
+                    {
+                        var baseSql =
+                            "CREATE TABLE \"p\" (\"id\" INTEGER NOT NULL, CONSTRAINT \"PK_p\" PRIMARY KEY (\"id\"));"
+                            + "CREATE TABLE \"a.b\" (\"id\" INTEGER NOT NULL PRIMARY KEY);"
+                            + "INSERT INTO \"p\" (\"id\") VALUES (1);"
+                            + "INSERT INTO \"a.b\" (\"id\") VALUES (1);"
+                            + discard.Prelude;
+                        var tableSql =
+                            "CREATE TABLE \"t\" (\"id\" INTEGER NOT NULL, \"note\" TEXT NULL, \"legacy\" INTEGER NULL, \"pid\" INTEGER NULL, "
+                            + discard.Columns
+                            + ", CONSTRAINT \"PK_t\" PRIMARY KEY (\"id\"));"
+                            + "INSERT INTO \"t\" VALUES (1, 'x', 9, 1, "
+                            + discard.Values
+                            + ");";
+                        var stage = rawTableDiscards.Contains(discard.Id)
+                            ? r.LiveSql(baseSql)
+                                .RawSetup(
+                                    "PRAGMA foreign_keys = OFF;"
+                                        + tableSql
+                                        + "PRAGMA foreign_keys = ON;"
+                                )
+                            : r.LiveSql(baseSql + tableSql);
+
+                        stage
                             .Query("kept", discard.Probe)
                             .Expect(e =>
                             {
                                 e.Outcome.Exact("committed");
                                 e.Warnings.Single("TableRebuildLosesImportDiscardedContent(t): *");
+                                // 捨てた物を参照する外部キーは、解けた構成列だけのリレーションとしても図に入れない
+                                e.Before.Absent("fk t *");
                                 e.Unchanged();
                                 e.Probe("kept").Unordered(discard.Expected);
-                            })
-                    );
+                            });
+                    });
+                yield return discard.Tag is { } tag ? row.Tagged(tag) : row;
             }
         }
 
@@ -881,6 +966,224 @@ internal static partial class SyncPlanExpectationRows
                     })
             );
     }
+
+    /// <summary>
+    /// DB に前から在る、親の列が一意でない外部キー（SQLite の外部キーの検査を「foreign key mismatch」で断らせる子の表）× 同期
+    /// （無関係な表への列の追加・その子の表の作り直し・親の表の作り直し・ほかの表の新しい違反・同期が別の外部キーの親を一意でなくする）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 子の表 np_child は一意でない np_parent.code を参照する。実行器は外部キーを子の表ごとに検査し、同期の前から検査が断られる子の表を
+    /// 比べないので、無関係な同期もその子の表・親の表の作り直しもコミットする。ほかの子の表の検査は続けるので、ほかの表の新しい違反と、
+    /// 同期が親の主キーを動かして別の外部キーの親を一意でなくする形は巻き戻す（前から在る問題が新しい問題を隠さない）。
+    /// </para>
+    /// <para>
+    /// 一意でない親を持つ子の表は、実行器の準備では作れない（作った同期の後の検査が断られる）ので生の準備で置く。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<
+        ScenarioRow<SyncPlanExpectationInput>
+    > RealSqliteExistingParentNotUniqueRows()
+    {
+        const string tablesSql =
+            "CREATE TABLE \"np_parent\" (\"id\" INTEGER NOT NULL, \"code\" INTEGER NULL, \"label\" TEXT NULL, CONSTRAINT \"PK_np_parent\" PRIMARY KEY (\"id\"));"
+            + "CREATE TABLE \"np_other\" (\"id\" INTEGER NOT NULL, \"ref\" INTEGER NULL, CONSTRAINT \"PK_np_other\" PRIMARY KEY (\"id\"));"
+            + "CREATE TABLE \"np_target\" (\"id\" INTEGER NOT NULL, CONSTRAINT \"PK_np_target\" PRIMARY KEY (\"id\"));"
+            + "CREATE TABLE \"np_key\" (\"id\" INTEGER NOT NULL, \"code\" INTEGER NOT NULL, CONSTRAINT \"PK_np_key\" PRIMARY KEY (\"id\"));"
+            + "CREATE TABLE \"np_key_child\" (\"id\" INTEGER NOT NULL, \"key_id\" INTEGER NULL, CONSTRAINT \"PK_np_key_child\" PRIMARY KEY (\"id\"), "
+            + "CONSTRAINT \"FK_np_key_child_key\" FOREIGN KEY (\"key_id\") REFERENCES \"np_key\" (\"id\"));"
+            + "INSERT INTO \"np_parent\" (\"id\", \"code\") VALUES (1, 5), (2, 5);"
+            + "INSERT INTO \"np_other\" (\"id\", \"ref\") VALUES (1, 999);"
+            + "INSERT INTO \"np_target\" (\"id\") VALUES (1);"
+            + "INSERT INTO \"np_key\" (\"id\", \"code\") VALUES (1, 7), (2, 8);"
+            + "INSERT INTO \"np_key_child\" (\"id\", \"key_id\") VALUES (1, 1);";
+        const string childSql =
+            "PRAGMA foreign_keys = OFF;"
+            + "CREATE TABLE \"np_child\" (\"id\" INTEGER NOT NULL, \"code\" INTEGER NULL, \"note\" TEXT NULL, CONSTRAINT \"PK_np_child\" PRIMARY KEY (\"id\"), "
+            + "CONSTRAINT \"FK_np_child_parent\" FOREIGN KEY (\"code\") REFERENCES \"np_parent\" (\"code\"));"
+            + "INSERT INTO \"np_child\" (\"id\", \"code\", \"note\") VALUES (1, 5, 'x');"
+            + "PRAGMA foreign_keys = ON;";
+        const string childProbe =
+            "SELECT \"table\" || '.' || \"to\" AS c FROM pragma_foreign_key_list('np_child');";
+
+        RealStage Stage(RealStage r) =>
+            r.LiveSql(tablesSql).RawSetup(childSql).Query("child-fk", childProbe);
+
+        yield return Row(
+                "realdb-existing-fk-parent-not-unique-unrelated-add-column-succeeds",
+                "[Integration] SQLite 同期: 親の列が一意でない外部キーが前から在っても、無関係な表への列の追加はコミットする",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s =>
+                s["np_other"].Columns.Add(ExpectationSchema.Nullable("memo", "TEXT"))
+            )
+            .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AddColumn))
+            .OnRealDatabase(r =>
+                Stage(r)
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.After.Single("col np_other.memo *");
+                        e.Probe("child-fk").Exact("np_parent.code");
+                    })
+            )
+            .Tagged(SqliteExistingProblemLedger());
+
+        yield return Row(
+                "realdb-existing-fk-parent-not-unique-child-rebuild-succeeds",
+                "[Integration] SQLite 同期: 親の列が一意でない外部キーを持つ子の表の作り直しは、その外部キーを保ってコミットする",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s => s.Col("np_child", "note").DataType = "VARCHAR(20)")
+            .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterColumn))
+            .OnRealDatabase(r =>
+                Stage(r)
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.After.Single("col np_child.note VARCHAR(20) *");
+                        e.Probe("child-fk").Exact("np_parent.code");
+                    })
+            )
+            .Tagged(SqliteExistingProblemLedger());
+
+        yield return Row(
+                "realdb-existing-fk-parent-not-unique-parent-rebuild-succeeds",
+                "[Integration] SQLite 同期: 一意でない列を参照される親の表の作り直しはコミットする",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s => s.Col("np_parent", "label").DataType = "VARCHAR(20)")
+            .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterColumn))
+            .OnRealDatabase(r =>
+                Stage(r)
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.After.Single("col np_parent.label VARCHAR(20) *");
+                        e.Probe("child-fk").Exact("np_parent.code");
+                    })
+            )
+            .Tagged(SqliteExistingProblemLedger());
+
+        yield return Row(
+                "realdb-existing-fk-parent-not-unique-other-new-violation-fails",
+                "[Integration] SQLite 同期: 親の列が一意でない外部キーが前から在っても、ほかの表の新しい外部キー違反は巻き戻す",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s => s.Fk("np_target", "np_other", null, ("id", "ref")))
+            .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AddForeignKey))
+            .OnRealDatabase(r =>
+                Stage(r)
+                    .ExpectsUnwarnedFailure(
+                        "データの都合：親の無い行（np_other.ref=999）への外部キーの追加は、計画が予言できないデータの都合で外部キーの検査が断る"
+                    )
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("failed: *np_other*");
+                        e.Unchanged();
+                        e.Probe("child-fk").Exact("np_parent.code");
+                    })
+            )
+            .Tagged(SqliteExistingProblemLedger());
+
+        yield return Row(
+                "realdb-existing-fk-parent-not-unique-sync-making-other-parent-not-unique-fails",
+                "[Integration] SQLite 同期: 親の列が一意でない外部キーが前から在っても、同期が別の外部キーの親を一意でなくすると巻き戻す",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s =>
+            {
+                s.Col("np_key", "id").IsPrimaryKey = false;
+                s.Col("np_key", "code").IsPrimaryKey = true;
+            })
+            .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterPrimaryKey))
+            .OnRealDatabase(r =>
+                Stage(r)
+                    .Expect(e =>
+                    {
+                        e.Warnings.Single("ForeignKeyRebuildMayLoseCandidateKey(np_key_child): *");
+                        e.Outcome.Exact("failed: *foreign key mismatch*");
+                        e.Unchanged();
+                        e.Probe("child-fk").Exact("np_parent.code");
+                    })
+            )
+            .Tagged(SqliteExistingProblemLedger());
+
+        // 前から検査が断られる子の表は、大文字小文字（ASCII の外）だけ違う双子の表と取り違えない（SQLite の照合で引く）。取込は後着の
+        // "äpfel" を捨て、残した "Äpfel" への外部キーの追加が親の無い行で断られる
+        yield return Row(
+                "realdb-existing-fk-parent-not-unique-case-twin-other-new-violation-fails",
+                "[Integration] SQLite 同期: 前から検査が断られる子の表の、大文字小文字だけ違う双子の表の新しい外部キー違反も巻き戻す",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s => s.Fk("np_target", "Äpfel", null, ("id", "ref")))
+            .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AddForeignKey))
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        tablesSql
+                            + "CREATE TABLE \"Äpfel\" (\"id\" INTEGER NOT NULL, \"ref\" INTEGER NULL, CONSTRAINT \"PK_Äpfel\" PRIMARY KEY (\"id\"));"
+                            + "INSERT INTO \"Äpfel\" (\"id\", \"ref\") VALUES (1, 999);"
+                    )
+                    .RawSetup(
+                        "PRAGMA foreign_keys = OFF;"
+                            + "CREATE TABLE \"äpfel\" (\"id\" INTEGER NOT NULL, \"code\" INTEGER NULL, CONSTRAINT \"PK_äpfel\" PRIMARY KEY (\"id\"), "
+                            + "CONSTRAINT \"FK_äpfel_parent\" FOREIGN KEY (\"code\") REFERENCES \"np_parent\" (\"code\"));"
+                            + "INSERT INTO \"äpfel\" (\"id\", \"code\") VALUES (1, 5);"
+                            + "PRAGMA foreign_keys = ON;"
+                    )
+                    .ExpectsUnwarnedFailure(
+                        "データの都合：親の無い行（Äpfel.ref=999）への外部キーの追加は、計画が予言できないデータの都合で外部キーの検査が断る"
+                    )
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("failed: *Äpfel*");
+                        e.Unchanged();
+                    })
+            )
+            .Tagged(SqliteExistingProblemLedger());
+
+        // 同期で作った表は同期の前に検査していないので、その検査が断られたら巻き戻す（一意でない親の列を参照する新しい表）
+        yield return Row(
+                "realdb-existing-fk-parent-not-unique-new-table-referencing-non-unique-parent-fails",
+                "[Integration] SQLite 同期: 前から検査が断られる子の表があっても、同期で作る表の外部キーが一意でない親の列を参照すると巻き戻す",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s =>
+            {
+                s.Table(
+                    "np_new",
+                    ExpectationSchema.Pk("id", "INTEGER"),
+                    ExpectationSchema.Nullable("code", "INTEGER")
+                );
+                s.Fk("np_parent", "np_new", null, ("code", "code"));
+            })
+            .Select(RealScenarios.SelectAll)
+            .OnRealDatabase(r =>
+                Stage(r)
+                    .Expect(e =>
+                    {
+                        e.Warnings.Single(
+                            "ForeignKeyNotOnCandidateKey(np_new): FK_np_new_np_parent"
+                        );
+                        e.Outcome.Exact("failed: *foreign key mismatch*");
+                        e.Unchanged();
+                        e.Probe("child-fk").Exact("np_parent.code");
+                    })
+            )
+            .Tagged(SqliteExistingProblemLedger());
+    }
+
+    /// <summary>同期の実行器の、DB に前から在る問題の指摘を直した行の台帳の札（ほかの 4 方言は外す）</summary>
+    private static RowTag SqliteExistingProblemLedger() =>
+        RowTag
+            .Ledger("m5-xsb3")
+            .Except(DialectNames.SqlServer, SqliteExecutorOnly)
+            .Except(DialectNames.PostgreSql, SqliteExecutorOnly)
+            .Except(DialectNames.MySql, SqliteExecutorOnly)
+            .Except(DialectNames.Oracle, SqliteExecutorOnly);
+
+    private const string SqliteExecutorOnly =
+        "SQLite の同期の実行器が子の表ごとに外部キーを検査する枝だけ。ほかの方言は外部キーを文ごとに DB が検査し、実行器は検査しない";
 
     /// <summary>再構築で温存するもの・失うもの（行・補助オブジェクト・外部キー・列順・属性）</summary>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> RealSqliteRebuildRows() =>
@@ -1850,10 +2153,10 @@ internal static partial class SyncPlanExpectationRows
                             e.Unchanged();
                         })
                 ),
-            // 列の数が変わらない名前の変更（消す＋足す）は、列の並びを書いた SELECT * のビューを壊さない（表ごとの単独の変更の和で判定すると偽の警告になる形）
+            // 真ん中の列の名前の変更（消す＋足す）は列の数を変えないが、列の並びを書いた SELECT * のビューの読む位置を動かす（読めるまま別の列を読む）
             Row(
-                    "realdb-view-star-with-column-list-rename-column-is-not-named",
-                    "[Integration] SQLite 同期: 列の並びを書いた SELECT * のビューが読む表の列の名前の変更（消す＋足す）は名指しせずにコミットする",
+                    "realdb-view-star-with-column-list-rename-middle-column-is-excluded",
+                    "[Integration] SQLite 同期: 列の並びを書いた SELECT * のビューが読む表の真ん中の列の名前の変更（消す＋足す）は外してビューを名指しする",
                     DialectNames.Sqlite
                 )
                 .TargetFromLive(s =>
@@ -1864,16 +2167,50 @@ internal static partial class SyncPlanExpectationRows
                 .Select(RealScenarios.SelectAll)
                 .OnRealDatabase(r =>
                     r.LiveSql(ViewItemSql + ViewWithColumnListSql)
-                        .Query("view", "SELECT COUNT(*) FROM \"vw_listed\";")
+                        .Query("view", "SELECT * FROM \"vw_listed\";")
                         .Expect(e =>
                         {
                             e.Outcome.Exact("committed");
                             e.Warnings.Absent("TableChangeBreaksDependentView*");
-                            e.Excluded.Empty();
-                            e.After.Contains("col vw_item.note2 *");
-                            e.Probe("view").Exact("1");
+                            e.Warnings.Single(
+                                "TableChangeShiftsPositionalDependent(vw_item): vw_listed"
+                            );
+                            e.Excluded.Unordered(
+                                "DropColumn vw_item.note",
+                                "AddColumn vw_item.note2"
+                            );
+                            e.Unchanged();
+                            e.Probe("view").Exact("1 b=a c=7");
                         })
-                ),
+                )
+                .Tagged(PositionalDependentTag()),
+            // 末尾の列の名前の変更は位置を動かさないので、列の並びを書いた SELECT * のビューを名指ししない（数を変えない名前の変更を
+            // 単独の変更の和で判定すると偽の警告になる形）
+            Row(
+                    "realdb-view-star-with-column-list-rename-last-column-is-not-named",
+                    "[Integration] SQLite 同期: 列の並びを書いた SELECT * のビューが読む表の末尾の列の名前の変更（消す＋足す）は名指しせずにコミットする",
+                    DialectNames.Sqlite
+                )
+                .TargetFromLive(s =>
+                {
+                    s["vw_item"].Columns.RemoveAll(c => c.Name == "extra");
+                    s["vw_item"].Columns.Add(ExpectationSchema.Nullable("extra2", "TEXT"));
+                })
+                .Select(RealScenarios.SelectAll)
+                .OnRealDatabase(r =>
+                    r.LiveSql(ViewItemSql + ViewWithColumnListSql)
+                        .Query("view", "SELECT * FROM \"vw_listed\";")
+                        .Expect(e =>
+                        {
+                            e.Outcome.Exact("committed");
+                            e.Warnings.Absent("TableChangeBreaksDependentView*");
+                            e.Warnings.Absent("TableChangeShiftsPositionalDependent*");
+                            e.Excluded.Empty();
+                            e.After.Contains("col vw_item.extra2 *");
+                            e.Probe("view").Exact("1 b=a c=-");
+                        })
+                )
+                .Tagged(PositionalDependentTag()),
             // 表の削除は、その表を読むビューを（列を読まない count(*) でも）読めなくする
             Row(
                     "realdb-view-reading-dropped-table-excludes-drop-table",

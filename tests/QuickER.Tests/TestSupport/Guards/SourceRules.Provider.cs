@@ -159,7 +159,7 @@ internal static partial class SourceRules
                 new(SchemaCommandFiles[6], "DbCommands.Create", 11, "Oracle の取込"),
                 new(SchemaCommandFiles[7], "DbCommands.Create", 1, "Oracle の同期実行器"),
                 new(SchemaCommandFiles[8], "DbCommands.Create", 9, "SQLite の取込"),
-                new(SchemaCommandFiles[9], "DbCommands.Create", 5, "SQLite の同期実行器")
+                new(SchemaCommandFiles[9], "DbCommands.Create", 6, "SQLite の同期実行器")
             ) with
             {
                 MinimumFiles = SchemaCommandFiles.Length,

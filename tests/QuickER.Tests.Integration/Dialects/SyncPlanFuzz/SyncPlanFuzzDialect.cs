@@ -727,6 +727,15 @@ internal abstract partial class SyncPlanFuzzDialect
     /// <remarks>判定は製品の実行器の最後の守りと同じ部品を通す（写しを作らない）。</remarks>
     public virtual System.Collections.Generic.IReadOnlySet<string>? BrokenTriggers() => null;
 
+    /// <summary>
+    /// DB のビューの出力の列の名前と元の列（「表.列」・式の列は <see langword="null"/>・出力の列の順）。汎用の表明 5f が同期の前後で比べる。
+    /// 元の列を読めない方言は <see langword="null"/>（比べない）。読めないビューは載せない
+    /// </summary>
+    public virtual System.Collections.Generic.IReadOnlyDictionary<
+        string,
+        System.Collections.Generic.IReadOnlyList<(string Name, string? Origin)>
+    >? ViewColumnOrigins() => null;
+
     /// <summary>識別子を引用する</summary>
     public abstract string Quote(string identifier);
 
@@ -881,6 +890,78 @@ internal sealed class SqliteSyncPlanFuzzDialect : SyncPlanFuzzDialect, IDisposab
         connection.Open();
 
         return SqliteTriggers.CollectBroken(connection, null, DbCommands.DefaultTimeoutSeconds);
+    }
+
+    /// <summary>DB のビューの出力の列の名前と元の列（SQLite の列のメタデータ＝<c>GetSchemaTable</c> の ColumnName・BaseTableName・BaseColumnName）</summary>
+    public override System.Collections.Generic.IReadOnlyDictionary<
+        string,
+        System.Collections.Generic.IReadOnlyList<(string Name, string? Origin)>
+    >? ViewColumnOrigins()
+    {
+        using var connection = new SqliteConnection(NonPooled(_db.ReadWriteConnectionString));
+        connection.Open();
+
+        return ReadViewColumnOrigins(connection);
+    }
+
+    /// <summary>開いた接続の DB のビューの出力の列の名前と元の列（読めないビューは載せない）</summary>
+    /// <param name="connection">開いた SQLite の接続</param>
+    public static System.Collections.Generic.IReadOnlyDictionary<
+        string,
+        System.Collections.Generic.IReadOnlyList<(string Name, string? Origin)>
+    > ReadViewColumnOrigins(SqliteConnection connection)
+    {
+        var views = new System.Collections.Generic.List<string>();
+
+        using (var list = connection.CreateCommand())
+        {
+            list.CommandText = "SELECT name FROM sqlite_master WHERE type = 'view';";
+            using var reader = list.ExecuteReader();
+
+            while (reader.Read())
+            {
+                views.Add(reader.GetString(0));
+            }
+        }
+
+        var origins = new System.Collections.Generic.Dictionary<
+            string,
+            System.Collections.Generic.IReadOnlyList<(string Name, string? Origin)>
+        >(StringComparer.Ordinal);
+
+        foreach (var view in views)
+        {
+            try
+            {
+                using var probe = connection.CreateCommand();
+                probe.CommandText =
+                    $"SELECT * FROM {QuickER.Provider.Sqlite.SqliteIdentifier.QuoteSimple(view)} LIMIT 0;";
+                using var reader = probe.ExecuteReader();
+                var schema = reader.GetSchemaTable();
+                var columns = new System.Collections.Generic.List<(string Name, string? Origin)>();
+
+                foreach (System.Data.DataRow row in schema.Rows)
+                {
+                    columns.Add(
+                        (
+                            (string)row["ColumnName"],
+                            row["BaseTableName"] is string table
+                            && row["BaseColumnName"] is string column
+                                ? $"{table}.{column}"
+                                : null
+                        )
+                    );
+                }
+
+                origins[view] = columns;
+            }
+            catch (SqliteException)
+            {
+                // 読めないビューは載せない（読めなくなったビューは製品の実行器と表明 1 が見る）
+            }
+        }
+
+        return origins;
     }
 
     /// <summary>接続文字列にプールなしを立てる</summary>

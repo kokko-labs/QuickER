@@ -23,6 +23,7 @@ internal static class CollidedColumnImportAssertions
     /// <param name="kept">採用する列の名前（先に並ぶ）</param>
     /// <param name="dropped">捨てる列の名前（後に並ぶ）</param>
     /// <param name="other">捨てる親の列を参照する子の列の名前</param>
+    /// <param name="droppedParentReference">捨てる親の列を参照する外部キーを子の表に告げる警告の Subject（告げる方言だけ・SQLite）</param>
     public static void ShouldNotMoveConstraintsOfDroppedColumns(
         SchemaImportResult result,
         string parent,
@@ -30,7 +31,8 @@ internal static class CollidedColumnImportAssertions
         string id,
         string kept,
         string dropped,
-        string other
+        string other,
+        string? droppedParentReference = null
     )
     {
         var parentEntity = result.Entities.Single(e => e.TableName == parent);
@@ -56,12 +58,27 @@ internal static class CollidedColumnImportAssertions
                 "捨てた子の列の外部キーも、捨てた親の列を参照する外部キーも、採用した列のリレーションにしない"
             );
 
+        (SchemaImportWarningKind, string, string, string)[] expected = droppedParentReference
+            is null
+            ?
+            [
+                (SchemaImportWarningKind.ColumnNameCollision, parent, dropped, kept),
+                (SchemaImportWarningKind.ColumnNameCollision, child, dropped, kept),
+            ]
+            :
+            [
+                (SchemaImportWarningKind.ColumnNameCollision, parent, dropped, kept),
+                (SchemaImportWarningKind.ColumnNameCollision, child, dropped, kept),
+                (
+                    SchemaImportWarningKind.ForeignKeyToExcludedTable,
+                    child,
+                    droppedParentReference,
+                    $"{parent}.{dropped}"
+                ),
+            ];
         result
             .Warnings.Select(w => (w.Kind, w.TableName, w.Subject, w.Detail))
             .Should()
-            .BeEquivalentTo([
-                (SchemaImportWarningKind.ColumnNameCollision, parent, dropped, kept),
-                (SchemaImportWarningKind.ColumnNameCollision, child, dropped, kept),
-            ]);
+            .BeEquivalentTo(expected);
     }
 }
