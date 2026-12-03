@@ -124,6 +124,19 @@ internal static class SyncPlanFuzzDimensions
                                         )
                                     )
                                 ),
+                                // 一意制約の削除は、外部キーを外し直さない方言の前寄せで、残るキーが外部キーを支えるか（null の方言が
+                                // あり、方言の固定の水準にできない）を読む。外部キーを支える一意制約の削除の水準が、キーの削除の組を作る
+                                "drop unique" => new Level(
+                                    kind,
+                                    CapabilitySource(
+                                        nameof(
+                                            QuickER
+                                                .Provider
+                                                .SyncDialectCapabilities
+                                                .ForeignKeySupportAfterKeyDrop
+                                        )
+                                    )
+                                ),
                                 _ => new Level(kind),
                             }
                         )

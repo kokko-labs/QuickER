@@ -9,7 +9,11 @@
 
 - `SyncPlanStaticRules.Evaluate` は、逐次 DDL の 4 方言だけを対象に、実際の計画の文を順に DB 側の図へ当てて DB が断る最初の文を予言する。再構築の方言は判定しない。再構築の方言かの判定は規則が自分で持ち、製品の `TableRebuildDialects.Requires` を呼ばない（生成器の除外の連鎖の水準も同じ。製品の判定と独立していることが守りの意味）。
 - 規則は 14 個。
-  - R1：参照されているキー・表を、外部キーが残ったまま外す（MySQL は先頭の列の索引も）。
+  - R1：参照されているキー・表を、外部キーが残ったまま外す（MySQL は先頭の列の索引も）。ほかのキーが残れば外部キーが残るかは、2026-12-03 のコンテナでの実測の写し（`SyncPlanFuzzDialect` の方言ごとの事実。製品の宣言 `ForeignKeySupportAfterKeyDrop` を読まない）で決める。
+    - Oracle は外部キーが結んだキー 1 つを外せば、ほかのキーが残っても断る（ORA-02273）。結びは DB 側の事実（`foreignKeyBindings`）で読み、実 DB は取込の `ForeignKeyBindings`、網は DB 側の図から DB と同じ作った順（CREATE TABLE の主キー → 一意制約の宣言順で、列集合の同じ最初のキー）で合成する（`SyncPlanFuzzDialect.ForeignKeyBindings`）。
+    - MySQL は結ばず、8.4 の既定（`restrict_fk_on_non_standard_key=ON`）で参照する列と列も並びも同じキーが 1 つも残らないときだけ断る（1553）。列集合だけ同じで並びの違うキーと、参照する列を先頭に持つ長いキーは残る支えに数えない（外すキーは先頭に持つものも数える）。
+    - PostgreSQL・SQL Server も結んだキーの削除を断る（依存のエラー・Msg 3725）が、トランザクションの方言で前寄せを流さないので、残る支えの判定は列集合のまま（予言の失敗は巻き戻る）。
+    - 規則が列集合で数えていた間は、Oracle で結んだ主キーの解除・MySQL で並びの違うキーしか残らない削除を「通る」と予言し、製品が前寄せしない誤り（5 回目の効果測定の 5PE1・台帳の項目 `m5-pe1`）を網が捕まえられなかった。期待の行は `SyncPlanExpectationRows.KeyDropBinding.cs` の 6 行。
   - R2：SQL Server で、一意制約・主キー・外部キーが使う列の型を変える。外部キー（両端）は列の変更で外部キーを外し直す方言（SQL Server・MySQL）で数え、MySQL が外部キーを張ったまま受ける変更（可変長の型を長さの頭のバイト数を変えずに伸ばす＝測った事実 `SyncPlanFuzzDialect.AcceptsForeignKeyColumnChangeInPlace`。相手の端との型の組は R7 が見る）は数えない。数えていたため、MySQL が受ける子の端の長さだけの変更を製品が前寄せし、断られる親の変更を後ろに残す誤り（3 回目の効果測定の PE1）を、製品と同じ予言で M1 が通していた。測った事実は規則表 `SyncPlanFuzzOracleTests.AcceptsForeignKeyColumnChangeInPlace_FollowsMeasuredFacts` が固定する。
   - R3：MySQL で、外部キーの先頭の列を支える索引を外す。
   - R4：方言の名前の範囲で名前が衝突する。範囲は方言名で分けた DB の事実（`SyncPlanStaticRules.NameScopeCollides`。製品の宣言 `ConstraintNameScope` を読まない）で、どの方言もスキーマの中だけ（`SyncPlanStaticRules.SameSchema`＝最初の `.` で分けた成分。修飾の無い名前は SQL Server が `dbo`・PostgreSQL が `public`、既定のスキーマの名前を図が持たない Oracle・MySQL は修飾した名前どうしだけをスキーマの名前で比べ、修飾の無い名前はどのスキーマとも同じとみなす）。規則表 `SyncPlanFuzzOracleTests.NameScopeCollides_StaysInsideSchema` が固定する。
@@ -121,7 +125,7 @@
     - `ReferencingFks`：主キーの変更で参照する外部キーの数。
     - `ReferentialAction`：参照アクションの変更の行き先。
 - 因子の棚卸しの同期計画の能力の除外 17 件と、名前の DDL の往復の識別子の上限・`TruncatesLongIdentifiers` の除外は、この次元表の Source になっている。
-- 方言の固定の水準にできない宣言（関数・null を持つ値）は、それを読む変更の種類の水準の Source にする（`SyncPlanFuzzDimensions` の変更の種類）：`move pk` は `SingleColumnPrimaryKeyReplacesNull`、`alter type` は `RefusesIncompatibleForeignKeyTypes`（外部キーを外し直さない方言の前寄せの型の判定）、`add unique` は `UnqualifiedTableSchema`（名前の重なりの判定の修飾の無い表のスキーマ）。宣言を足して次元表にも除外にも載せないと、因子の棚卸し `FactorInventoryGuardTests.EveryMember_IsSourcedOrExcluded` が赤にする。
+- 方言の固定の水準にできない宣言（関数・null を持つ値）は、それを読む変更の種類の水準の Source にする（`SyncPlanFuzzDimensions` の変更の種類）：`move pk` は `SingleColumnPrimaryKeyReplacesNull`、`alter type` は `RefusesIncompatibleForeignKeyTypes`（外部キーを外し直さない方言の前寄せの型の判定）、`add unique` は `UnqualifiedTableSchema`（名前の重なりの判定の修飾の無い表のスキーマ）、`drop unique` は `ForeignKeySupportAfterKeyDrop`（前寄せのキーの削除で残るキーが外部キーを支えるか・SQLite は null）。宣言を足して次元表にも除外にも載せないと、因子の棚卸し `FactorInventoryGuardTests.EveryMember_IsSourcedOrExcluded` が赤にする。
 - ガード：`SyncPlan/CapabilityNet`（関係 N3・必須の形 `exclusion-chain-*`）。
 
 ## 実 DB の突き合わせ

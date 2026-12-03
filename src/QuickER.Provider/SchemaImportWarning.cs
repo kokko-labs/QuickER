@@ -462,3 +462,20 @@ public sealed record SchemaColumnByteLength(
     string? CharacterSet,
     long OctetLength
 );
+
+/// <summary>取り込んだ外部キーが結び付いた親のキーの事実（Oracle だけが埋める）</summary>
+/// <param name="ChildTableName">子のテーブル名（図での名前）</param>
+/// <param name="ForeignKeyName">外部キーの名前（DB が返す名前）</param>
+/// <param name="BoundToPrimaryKey">結び付いた親のキーが主キーか</param>
+/// <param name="UniqueConstraintName">結び付いた親の一意制約の名前（主キーのときは null）</param>
+/// <remarks>
+/// 外部キーは作ったときに列集合の同じキー 1 つへ結び付き、どれに結び付くかは作った順で決まる（Oracle の
+/// <c>R_CONSTRAINT_NAME</c>）。図は作った順を持たないので、同期の計画は親のキーを外す文が断られるかをこの事実で判定する
+/// （<see cref="ForeignKeySupportAfterKeyDrop.BoundKey"/>）。
+/// </remarks>
+public sealed record SchemaForeignKeyBinding(
+    string ChildTableName,
+    string ForeignKeyName,
+    bool BoundToPrimaryKey,
+    string? UniqueConstraintName
+);

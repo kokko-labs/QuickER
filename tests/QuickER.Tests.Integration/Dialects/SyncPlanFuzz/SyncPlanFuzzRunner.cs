@@ -361,7 +361,8 @@ internal static class SyncPlanFuzzRunner
             capabilities,
             liveSchema.DataFailures,
             before.ColumnDefaults,
-            before.ColumnByteLengths
+            before.ColumnByteLengths,
+            before.ForeignKeyBindings
         );
 
         // 静的な規則のうち DB に依らない規則（警告の正しさ W1・W2・名前の重なりの外しすぎ W3・残る一意制約の外しすぎ W4・前寄せ M1・新しい外部キーの追加と付け直しの並び）の違反は、実 DB の
@@ -1432,7 +1433,7 @@ internal static class SyncPlanFuzzRunner
     /// <para>制約ごとの規則（番号は違反の文に書く）：</para>
     /// <list type="number">
     ///   <item>その制約の削除（DropForeignKey・DropUniqueConstraint）を選んだ制約は、消えていてよい。</item>
-    ///   <item>作り直し（AlterForeignKey・AlterUniqueConstraint）を選んだ制約は、旧か新の形のどちらかで残っている。主キーが置き換える一意制約（計画の警告
+    ///   <item>作り直し（AlterForeignKey・AlterUniqueConstraint）を選んだ制約は、旧か新の形のどちらかで残っている。残っている制約 1 本は、旧の形か新の形のどちらか 1 つにだけ数える（同じ列集合の一意制約の双子の片方が残るとき、その 1 本で双子の旧の形と作り直しの新の形の両方を満たさない）。主キーが置き換える一意制約（計画の警告
     ///   <see cref="SyncPlanWarningKind.UniqueConstraintReplacedByPrimaryKey"/> が名指しした表・列集合）も作り直しとみなし、新しい形＝同じ列集合の
     ///   主キーが残っていればよい（警告の無い一意制約・列集合の違う主キーは数えない）。</item>
     ///   <item>主キーの変更を選んだ表の主キーは、旧か新の形のどちらかで残っている（目標が主キーなしなら、無いのも新の形）。</item>
@@ -1467,6 +1468,9 @@ internal static class SyncPlanFuzzRunner
         var violations = new List<string>();
         var notes = new List<string>();
         var remaining = ConstraintKeys(failedState, capabilities);
+
+        // 失敗の後に在る制約の全部（消費の前）。主キーの置き換えの規則 2 と規則 3 は「その形が失敗の後に在るか」を問い、主キーは
+        // 表に 1 つで双子を持たないので消費の後の残りと答えが変わらない。消費が要るのは一意制約の双子を数える規則 2 の新しい形だけ
         var remainingSet = remaining.ToHashSet(StringComparer.Ordinal);
         var warnedForeignKeys = plan
             .Warnings.Where(w =>
@@ -1520,14 +1524,21 @@ internal static class SyncPlanFuzzRunner
             SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange
         );
 
+        // 1 周目：残っている制約を消費する（同じキーの 2 本は 1 本ずつ）。残っていれば、どの規則でも違反にならない
+        var lost = new List<string>();
+
         foreach (var key in ConstraintKeys(before, capabilities))
         {
-            // 残っていれば、どの規則でも違反にならない（同じキーの 2 本は 1 本ずつ消費する）
-            if (remaining.Remove(key))
+            if (!remaining.Remove(key))
             {
-                continue;
+                lost.Add(key);
             }
+        }
 
+        // 2 周目：消えた制約に規則を当てる。作り直しの新しい形（規則 2）は、1 周目で残りに数えなかった制約からだけ 1 本ずつ消費する
+        // （同じ列集合の一意制約の双子の片方を名前の変わる作り直しで外すと、残った片方 1 本を旧の形と新の形の両方に数えない）
+        foreach (var key in lost)
+        {
             var rule = RuleFor(key, selected, capabilities, out var newForm);
 
             // 主キーが置き換える一意制約（計画の警告が名指しした表・列集合）は、作り直しと同じく新しい形＝同じ列集合の主キーで
@@ -1545,7 +1556,7 @@ internal static class SyncPlanFuzzRunner
                 2 when replacedByPrimaryKey => remainingSet.Any(k =>
                     IsPrimaryKeyOnSameColumns(k, key)
                 ),
-                2 => newForm is not null && remainingSet.Contains(newForm),
+                2 => newForm is not null && remaining.Remove(newForm),
                 3 => newForm is not null
                     ? remainingSet.Contains(newForm)
                     : !remainingSet.Any(k =>

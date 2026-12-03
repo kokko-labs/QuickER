@@ -13,6 +13,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **SQLite sync now names and leaves out a column addition that breaks a view or trigger on a STRICT table** — The planning check could not try the addition on a STRICT table, answered that nothing breaks, and the whole sync rolled back when it ran
 - **SQLite sync now names and leaves out changes that move the columns a view or trigger reads or writes by position** — Reordering columns or renaming a middle column committed while a `SELECT *` view with a column list, or a trigger with an `INSERT` without a column list, read or wrote a different column
 - **SQLite sync no longer rolls back unrelated changes when a foreign key references a non-unique parent column** — The database-wide foreign key check failed with "foreign key mismatch". Sync now checks each child table and skips child tables whose check already failed before the sync
+- **MySQL and Oracle DB sync no longer leaves foreign keys dropped before a refused key drop** — Sync now moves first the drop of a key that a foreign key is bound to (Oracle) or that leaves no key with the same columns in the same order (MySQL), so a refusal stops the sync with nothing changed.
 
 #### DB import & connections
 
