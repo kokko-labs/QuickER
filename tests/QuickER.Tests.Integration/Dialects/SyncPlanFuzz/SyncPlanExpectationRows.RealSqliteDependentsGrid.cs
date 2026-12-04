@@ -974,7 +974,7 @@ internal static partial class SyncPlanExpectationRows
     /// 列の追加の 2 行が赤になる（実行器が同期全体を巻き戻す）。
     /// </para>
     /// <para>
-    /// 列を名前で読むビューの列の追加は壊れない対照で、写しの文を型の無い文に戻すと、写しで断られた表を保守側に数える腕が偽に名指しして
+    /// 列を名前で読むビューの列の追加は壊れない対照で、写しの文を型の無い文に戻すと、写しで断られた表を保守側（除外）に数える腕が偽に名指しして
     /// 赤になる。読む列の削除は作り直しの置き換えの文で試す（写しの置き換えの表はオプションを持たない）。
     /// </para>
     /// </remarks>
@@ -1083,14 +1083,14 @@ internal static partial class SyncPlanExpectationRows
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 写しの一時表の名前が同期の作り直しと違うと、その名前の表がある DB で、同期が通る読まない列の削除まで保守側に名指しして外す。
+    /// 写しの一時表の名前が同期の作り直しと違うと、その名前の表がある DB で、同期が通る読まない列の削除まで保守側（除外）に名指しして外す。
     /// view-check の 4 形（<c>{表}_quicker_view_check</c> の表がある DB）はその対照で、読む列の削除だけを名指しする（写しの名前を
     /// <c>_quicker_view_check</c> にすると、読まない列の 2 行が赤になる）。
     /// </para>
     /// <para>
     /// 作り直しの一時表の名前（<c>{表}_quicker_rebuild</c>）の表がある DB では、同期の作り直しが表の作成で断られて巻き戻る。写しの置き換えも
     /// 断られるので、その表を読む・書くビュー・トリガーとその表のトリガーを全部壊れると数え、読まない列の削除（view-drop-other-column・
-    /// own-trigger-drop-other-column）も外して名指しする（保守側の腕の実在の形）。外すことは、実際の同期が巻き戻るのを避ける正しい答え。
+    /// own-trigger-drop-other-column）も外して名指しする（保守側（除外）の腕の実在の形）。外すことは、実際の同期が巻き戻るのを避ける正しい答え。
     /// 警告の文言（<c>TableChangeBreaksDependent*</c>＝ビュー・トリガーが読めなくなる）は本当の理由（一時表の名前のぶつかり）とずれる
     /// （計画は作り直しの一時表の名前のぶつかりをどこでも判定しないので、依存の物の無い表の作り直しも巻き戻る）。
     /// </para>
@@ -1148,7 +1148,7 @@ internal static partial class SyncPlanExpectationRows
 
             foreach (var (caseId, name, kind, dependentSql, dropped, breaks) in cases)
             {
-                // rebuild の形は作り直しが断られるので、読まない列の削除も外して名指しする（保守側）
+                // rebuild の形は作り直しが断られるので、読まない列の削除も外して名指しする（保守側（除外））
                 var named = breaks || collisionId == "rebuild";
 
                 yield return Row(
@@ -1199,7 +1199,7 @@ internal static partial class SyncPlanExpectationRows
     /// </para>
     /// <para>
     /// 位置を動かす変更の判定をやめると、位置で読み書きする物の 6 行が赤になる（ビューの値の探針が別の列の値を読む）。名前で読む物の
-    /// 名指しや末尾の名前の変更の名指しは、位置で読み書きする物の判定を保守側に広げると赤になる。
+    /// 名指しや末尾の名前の変更の名指しは、位置で読み書きする物の判定を保守側（除外）に広げると赤になる。
     /// </para>
     /// </remarks>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> PositionalDependentRows()
@@ -1406,7 +1406,7 @@ internal static partial class SyncPlanExpectationRows
     /// 列の並びを書いた <c>SELECT *</c> で 2 つの表を読むビューは、読めるまま後ろの表の列を 1 つずつずれて読むので、位置の規則が判定器の
     /// 表をまたぐ答え（<c>ViewsReadingOtherColumnsAfter</c>）で見つけ、そのビューを位置で読む 2 つの表の列の削除・追加を外して名指しする。
     /// 列の並びの無い <c>SELECT *</c> で 2 つの表を読むビューは、片方の表に同じ名前の列を足すと最初の同じ名前の出力の列が別の表の列を
-    /// 読む。位置で読む表が無いので、読む表のうち変わる表を原因にして（保守側）外して名指しする。
+    /// 読む。位置で読む表が無いので、読む表のうち変わる表を原因にして（保守側（除外））外して名指しする。
     /// </para>
     /// <para>
     /// 監査の表の対（<c>INSERT INTO log SELECT * FROM t</c> のトリガー・両方の表へ同じ列を足す）は、トリガーの書き込みが同じ列の位置に入るまま

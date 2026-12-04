@@ -83,7 +83,7 @@ internal static class BranchAxisLedgerEntries
     public const string SyncEngineSlice = "区切り「同期エンジンの直し残し」";
 
     /// <summary>後の修正の区切り：EF Core 版だけの空き（QuickER 版を先にする方針で、きっかけを待つ）</summary>
-    public const string EfCoreTriggerSlice = "きっかけ待ち（EF Core だけの空き）";
+    public const string EfCoreTriggerSlice = NotGeneratedPolicies.QuickErFirstSlice;
 
     /// <summary>
     /// Oracle の前寄せの型の判定の項目（ah-move-first・m4-pe2）が、外部キーの端の計算列を入れない理由（製品の事実と 2026-11-30 の実測）
@@ -123,6 +123,47 @@ internal static class BranchAxisLedgerEntries
     /// </summary>
     public const string MoneyColumnSlice = "区切り「money の列を値の束縛の項目の交差の相手と組む」";
 
+    /// <summary>領域：EF Core（グラフ保存・文脈と接続の貸し出し）</summary>
+    public const string EfCore = "ef-core";
+
+    /// <summary>領域：生成サーバーの OpenAPI の説明書</summary>
+    public const string OpenApi = "openapi";
+
+    /// <summary>領域：生成の EditModel（行の編集・受け入れ・組み立て）</summary>
+    public const string EditModel = "editmodel";
+
+    /// <summary>領域：生成のナビゲーションの形（関係の形ごとの生成と実行）</summary>
+    public const string Navigation = "navigation";
+
+    /// <summary>OpenAPI の領域の範囲の名前（説明書は生成サーバーが出すので、実装先の正本 RuntimeTarget のリモートの名前 1 つ）</summary>
+    public const string OpenApiTarget = "Remote";
+
+    /// <summary>EditModel の領域の範囲の名前（EditModel は実装先に依らずクライアントの側で動くので、名前は 1 つ）</summary>
+    public const string EditModelTarget = "EditModel";
+
+    /// <summary>修正の区切り：EF Core（後から足した軸の未点検と、作れていない水準を答える）</summary>
+    public const string FixEfCoreSlice = "修正の区切り「EF Core」";
+
+    /// <summary>修正の区切り：翻訳器（値の束縛の後から足した軸の未点検と、作れていない水準を答える）</summary>
+    public const string FixTranslatorSlice = "修正の区切り「翻訳器」";
+
+    /// <summary>修正の区切り：同期（同期の計画と同期のエンジンの後から足した軸の未点検と、作れていない水準を答える）</summary>
+    public const string FixSyncSlice = "修正の区切り「同期」";
+
+    /// <summary>修正の区切り：SQLite・EditModel・OpenAPI（その 3 つの領域の後から足した軸の未点検と、作れていない水準を答える）</summary>
+    public const string FixSqliteEditModelOpenApiSlice =
+        "修正の区切り「SQLite・EditModel・OpenAPI」";
+
+    /// <summary>EF Core の領域の範囲の名前（実装先の正本 RuntimeTarget のうち EF Core 版の 5 つ。Integration のテストが列挙と照らす）</summary>
+    private static readonly string[] EfCoreTargets =
+    [
+        "EfCoreSqlServer",
+        "EfCoreSqlite",
+        "EfCorePostgreSql",
+        "EfCoreMySql",
+        "EfCoreOracle",
+    ];
+
     /// <summary>同期のエンジンの領域の範囲の名前（同期のモデルの転送 SyncModelTransport の名前。Integration のテストが列挙と照らす）</summary>
     private static readonly string[] SyncTransports =
     [
@@ -155,6 +196,234 @@ internal static class BranchAxisLedgerEntries
         "InMemory",
         "Remote",
     ];
+
+    /// <summary>
+    /// 値の束縛の領域の範囲の全体（実装先 × 書き手 × 構成）。値は文字通りに全部を列挙する（範囲の名前の配列を使い回すと、配列に値を足した
+    /// とき古い主張が黙って新しい値まで覆う）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 構成は 4 つ：製品の既定・EF Core の版の既定・EF Core のプロバイダのオプション・ADO のドライバの接続のオプション（Microsoft.Data.Sqlite
+    /// の <c>Foreign Keys</c>・<c>Default Timeout</c>・<c>Pooling</c>、SqlClient の接続の設定）。リモートはサーバーが QuickER 版・EF Core 版の
+    /// どちらでもあるので、全部の構成が成り立つ。
+    /// </para>
+    /// </remarks>
+    private static readonly ScopeUniverse ValueBindingUniverse = new(
+        [
+            new(
+                "target",
+                "実装先",
+                [
+                    "AdoSqlServer",
+                    "AdoSqlite",
+                    "EfCoreSqlServer",
+                    "EfCoreSqlite",
+                    "EfCorePostgreSql",
+                    "EfCoreMySql",
+                    "EfCoreOracle",
+                    "InMemory",
+                    "Remote",
+                ]
+            )
+            {
+                Canonical = "RuntimeTarget",
+            },
+            new("writer", "書き手", ["generated", "user-code"])
+            {
+                NoCanonicalReason =
+                    "書き手は生成コードか利用者が書いたコードかのテストの区分で、製品に列挙は無い",
+            },
+            new(
+                "config",
+                "構成",
+                [
+                    "product-default",
+                    "ef-core-version-default",
+                    "ef-core-provider-option",
+                    "driver-connection-option",
+                ]
+            )
+            {
+                NoCanonicalReason =
+                    "構成は製品の既定・EF Core の版の既定・EF Core のプロバイダのオプション・ADO のドライバの接続のオプションのテストの区分で、製品に列挙は無い",
+            },
+        ],
+        [
+            new(
+                ScopeBox.Of(
+                    ("target", ["AdoSqlServer", "AdoSqlite", "InMemory"]),
+                    ("writer", ["generated", "user-code"]),
+                    ("config", ["ef-core-version-default", "ef-core-provider-option"])
+                ),
+                "QuickER 版（ADO）とインメモリの実装先は EF Core を使わないので、EF Core の版の既定と EF Core のプロバイダのオプションの構成を持たない"
+            ),
+            new(
+                ScopeBox.Of(
+                    ("target", ["InMemory"]),
+                    ("writer", ["generated", "user-code"]),
+                    ("config", ["driver-connection-option"])
+                ),
+                "インメモリの実装先は DB に接続しないので、ADO のドライバの接続のオプションの構成を持たない"
+            ),
+        ]
+    );
+
+    /// <summary>同期の計画の領域の範囲の全体（方言 × 型の系統 × 位置）</summary>
+    private static readonly ScopeUniverse SyncPlanUniverse = new(
+        [
+            new("dialect", "方言", ["sqlserver", "postgresql", "mysql", "oracle", "sqlite"])
+            {
+                Canonical = "DialectNames.All",
+            },
+            new("type-family", "型の系統", ["measured", "unmeasured"])
+            {
+                NoCanonicalReason =
+                    "型の系統は取込が事実（列の最大バイト数など）を測る型か測らない型かのテストの区分で、製品に列挙は無い",
+            },
+            new("position", "位置", ["parent", "child"])
+            {
+                NoCanonicalReason =
+                    "位置は外部キーの親の端か子の端かのテストの区分で、製品に列挙は無い",
+            },
+        ],
+        []
+    );
+
+    /// <summary>同期のエンジンの領域の範囲の全体（転送 × 行の出どころ）</summary>
+    private static readonly ScopeUniverse SyncEngineUniverse = new(
+        [
+            new("transport", "転送", ["Direct", "Http", "SqlServer", "SqlServerHttp"])
+            {
+                Canonical = "SyncModelTransport",
+            },
+            new(
+                "row-origin",
+                "行の出どころ",
+                ["downloaded", "discarded-read-by-key", "unsent", "engine-written"]
+            )
+            {
+                NoCanonicalReason =
+                    "行の出どころは端末の行がどの経路で書かれたかのテストの区分（エンジンの状態の表の印の組み合わせ）で、製品に列挙は無い",
+            },
+        ],
+        []
+    );
+
+    /// <summary>SQLite の判定の領域の範囲の全体（接続 × 文。取込の接続は計画の DDL を流さない）</summary>
+    private static readonly ScopeUniverse SqliteJudgmentUniverse = new(
+        [
+            new("connection", "接続", ["plan-copy", "executor", "import"])
+            {
+                NoCanonicalReason =
+                    "接続は QuickER が SQLite を開く経路（計画の写し・同期の実行器・取込）のテストの区分で、製品に列挙は無い",
+            },
+            new("statement", "文", ["plan-ddl", "catalog-text", "pragma"])
+            {
+                NoCanonicalReason =
+                    "文は流す文の出どころ（計画の DDL・DB の定義の原文・PRAGMA）のテストの区分で、製品に列挙は無い",
+            },
+        ],
+        [
+            new(
+                ScopeBox.Of(("connection", ["import"]), ("statement", ["plan-ddl"])),
+                "取込の接続はカタログを読むだけで、同期の計画の DDL を流さない"
+            ),
+        ]
+    );
+
+    /// <summary>EF Core の領域の範囲の全体（実装先 × 構成）</summary>
+    private static readonly ScopeUniverse EfCoreUniverse = new(
+        [
+            new(
+                "target",
+                "実装先",
+                [
+                    "EfCoreSqlServer",
+                    "EfCoreSqlite",
+                    "EfCorePostgreSql",
+                    "EfCoreMySql",
+                    "EfCoreOracle",
+                ]
+            )
+            {
+                Canonical = "RuntimeTarget.EfCore",
+            },
+            new(
+                "config",
+                "構成",
+                ["product-default", "ef-core-version-default", "ef-core-provider-option"]
+            )
+            {
+                NoCanonicalReason =
+                    "構成は生成の DbContext の既定・EF Core の版が決める既定・利用者がプロバイダに渡すオプションのテストの区分で、製品に列挙は無い",
+            },
+        ],
+        []
+    );
+
+    /// <summary>OpenAPI の領域の範囲の全体（説明書の作り方 × サーバーの裏の実装先）</summary>
+    private static readonly ScopeUniverse OpenApiUniverse = new(
+        [
+            new("document", "説明書", ["with-transform", "without-transform"])
+            {
+                NoCanonicalReason =
+                    "説明書は生成の変換（AddGeneratedRemoteOpenApi）を足したか足さないかのテストの区分で、製品に列挙は無い",
+            },
+            new("server", "サーバーの裏", ["quicker", "ef-core"])
+            {
+                NoCanonicalReason =
+                    "サーバーの裏は生成サーバーが QuickER 版・EF Core 版のどちらのリポジトリを使うかのテストの区分で、製品に列挙は無い",
+            },
+        ],
+        []
+    );
+
+    /// <summary>EditModel の領域の範囲の全体（組み立て × 呼び出し手）</summary>
+    private static readonly ScopeUniverse EditModelUniverse = new(
+        [
+            new("build", "組み立て", ["display-build", "save-build"])
+            {
+                NoCanonicalReason =
+                    "組み立ては Mapper が表示用・保存用のどちらで EditModel を組んだかのテストの区分で、製品に列挙は無い",
+            },
+            new("caller", "呼び出し手", ["data-binding", "code"])
+            {
+                NoCanonicalReason =
+                    "呼び出し手は WPF のデータバインディング（IEditableObject）か利用者のコードかのテストの区分で、製品に列挙は無い",
+            },
+        ],
+        []
+    );
+
+    /// <summary>ナビゲーションの形の領域の範囲の全体（実装先 × 操作）</summary>
+    private static readonly ScopeUniverse NavigationUniverse = new(
+        [
+            new(
+                "target",
+                "実装先",
+                [
+                    "AdoSqlServer",
+                    "AdoSqlite",
+                    "EfCoreSqlServer",
+                    "EfCoreSqlite",
+                    "EfCorePostgreSql",
+                    "EfCoreMySql",
+                    "EfCoreOracle",
+                    "InMemory",
+                    "Remote",
+                ]
+            )
+            {
+                Canonical = "RuntimeTarget",
+            },
+            new("operation", "操作", ["generate", "include", "graph-save"])
+            {
+                NoCanonicalReason =
+                    "操作は生成（コンパイル）・Include の取得・グラフ保存のテストの区分で、製品に列挙は無い",
+            },
+        ],
+        []
+    );
 
     /// <summary>領域の標準の軸の一覧</summary>
     public static IReadOnlyList<StandardAxisArea> Areas { get; } =
@@ -464,6 +733,153 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ]
                 ),
+                // 後から足した 4 軸（書き手・否定と短絡・構成の既定・ドライバ）。既存の項目の答えは未点検（UncheckedIn）で、
+                // 写し scope-baseline.json の種類 unchecked にだけ置く
+                new(
+                    "writer",
+                    "書き手",
+                    "比べる式の演算子・比べ方を誰が書いたか（生成の値オブジェクト・利用者の partial・基底の演算子・Equals の上書き・変換の演算子・比較子・StringComparison の引数）で、同じ分岐を通るか",
+                    [
+                        Level(
+                            "generated",
+                            "生成の値オブジェクトの演算子",
+                            Predicate("vo-ratio-negated-greater")
+                        ),
+                        Level(
+                            "user-partial",
+                            "利用者が partial に手で書いた演算子",
+                            Predicate("vo-name-user-less-operator"),
+                            Predicate("vo-is-active-user-not-operator")
+                        ),
+                        NotCreatedLevel(
+                            "base-operator",
+                            "基底の型が持つ演算子",
+                            TranslatorPending(
+                                "基底の型の演算子を、派生の値オブジェクトの列と比べる式"
+                            )
+                        ),
+                        NotCreatedLevel(
+                            "equals-override",
+                            "Equals を上書きした型",
+                            TranslatorPending("Equals を上書きした型の値を比べる式")
+                        ),
+                        NotCreatedLevel(
+                            "conversion-operator",
+                            "利用者が定義した変換の演算子",
+                            TranslatorPending("利用者が定義した implicit / explicit の変換を通す式")
+                        ),
+                        Level(
+                            "comparer",
+                            "比較子を渡す Contains",
+                            Predicate("comparer-set-not-contains"),
+                            Bind("ValueShape", "comparer-set")
+                        ),
+                        Level(
+                            "string-comparison-argument",
+                            "StringComparison を渡す Equals",
+                            Predicate("equals-method-string-columns-ignore-case")
+                        ),
+                    ]
+                )
+                {
+                    UncheckedIn = FixTranslatorSlice,
+                },
+                new(
+                    "negation",
+                    "否定と短絡",
+                    "直した分岐が、肯定・否定（NOT NULL の列と NULL 許容の列）・null の変数との短絡（v == null || … の左と右）のどれで同じ答えになるか",
+                    [
+                        Level("affirmative", "肯定", Predicate("value-equals")),
+                        Level(
+                            "negated",
+                            "否定（NOT NULL の列）",
+                            Predicate("relational-negated-greater-not-null-column")
+                        ),
+                        Level(
+                            "negated-nullable",
+                            "否定（NULL 許容の列）",
+                            Predicate("decimal-negated-greater-guarded"),
+                            Predicate("vo-ratio-negated-greater")
+                        ),
+                        NotCreatedLevel(
+                            "short-circuit-left",
+                            "null の変数との短絡の左（v == null || x.A == v）",
+                            TranslatorPending("null の変数の判定を || の左に置く式")
+                        ),
+                        NotCreatedLevel(
+                            "short-circuit-right",
+                            "null の変数との短絡の右（x.A == v || v == null）",
+                            TranslatorPending("null の変数の判定を || の右に置く式")
+                        ),
+                    ]
+                )
+                {
+                    UncheckedIn = FixTranslatorSlice,
+                },
+                new(
+                    "config-default",
+                    "構成の既定",
+                    "直した分岐が、EF Core とドライバの構成の既定（EF Core の版の既定・パラメータのコレクションの展開と JSON・プールした文脈の作り方・データソース）のどれで同じ答えになるか",
+                    [
+                        NotCreatedLevel(
+                            "ef-core-version-default",
+                            "EF Core の版の既定",
+                            ConfigPending("版ごとに既定の変わる EF Core の設定で同じクエリ")
+                        ),
+                        NotCreatedLevel(
+                            "collection-expand",
+                            "パラメータのコレクションを定数へ展開する構成",
+                            ConfigPending("パラメータのコレクションを定数へ展開する構成の IN")
+                        ),
+                        NotCreatedLevel(
+                            "collection-json",
+                            "パラメータのコレクションを JSON で送る構成",
+                            ConfigPending(
+                                "パラメータのコレクションを JSON の 1 つのパラメータで送る構成の IN"
+                            )
+                        ),
+                        NotCreatedLevel(
+                            "pooled-factory",
+                            "プールした文脈の作り方",
+                            ConfigPending("プールした文脈のファクトリで作った文脈のクエリ")
+                        ),
+                        NotCreatedLevel(
+                            "data-source",
+                            "データソースから作る接続",
+                            ConfigPending("ドライバのデータソースから作った接続の同じクエリ")
+                        ),
+                    ]
+                )
+                {
+                    UncheckedIn = FixEfCoreSlice,
+                },
+                new(
+                    "driver",
+                    "ドライバ",
+                    "直した分岐が読むドライバの性質（パラメータの型の推定・接続のイベントとプロパティ）が、SqlClient・Npgsql・Pomelo・ODP.NET・Microsoft.Data.Sqlite のどれで同じか",
+                    [
+                        NotCreatedLevel(
+                            "sqlclient",
+                            "Microsoft.Data.SqlClient",
+                            DriverPending("Microsoft.Data.SqlClient")
+                        ),
+                        NotCreatedLevel("npgsql", "Npgsql", DriverPending("Npgsql")),
+                        NotCreatedLevel(
+                            "pomelo",
+                            "Pomelo（MySqlConnector）",
+                            DriverPending("Pomelo（MySqlConnector）")
+                        ),
+                        NotCreatedLevel("odp-net", "ODP.NET", DriverPending("ODP.NET")),
+                        NotCreatedLevel(
+                            "microsoft-data-sqlite",
+                            "Microsoft.Data.Sqlite",
+                            DriverPending("Microsoft.Data.Sqlite")
+                        ),
+                    ]
+                )
+                {
+                    UncheckedIn = FixTranslatorSlice,
+                },
                 new(
                     "backend",
                     "実装先",
@@ -473,7 +889,10 @@ internal static class BranchAxisLedgerEntries
                 ),
             ],
             RuntimeTargets
-        ),
+        )
+        {
+            Universe = ValueBindingUniverse,
+        },
         new(
             SyncPlan,
             "同期の計画（差分・選択・組み立て・評価）",
@@ -793,9 +1212,46 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ]
                 ),
+                // 後から足した軸。既存の項目の答えは未点検（UncheckedIn）で、写し scope-baseline.json の種類 unchecked にだけ置く
+                new(
+                    "direction-position",
+                    "向きと位置",
+                    "直した分岐が、外部キーの親の側・子の側の変更と、キーの先頭の列・途中の列の変更のどれで同じ答えになるか",
+                    [
+                        Level(
+                            "parent-side",
+                            "外部キーの親の側の列の変更",
+                            Shape("TypeChange", "ParentOnly")
+                        ),
+                        Level(
+                            "child-side",
+                            "外部キーの子の側の列の変更",
+                            Shape("TypeChange", "ChildOnly")
+                        ),
+                        Level(
+                            "key-head",
+                            "キーの先頭の列",
+                            Expect("realdb-mysql-pk-reorder-with-fk-on-leading-column")
+                        ),
+                        NotCreatedLevel(
+                            "key-middle",
+                            "キーの途中の列",
+                            LevelReason.Pending(
+                                FixSyncSlice,
+                                "複合のキーの途中の列そのものを変える・動かす形を作る行・形の水準がまだ無い（索引の途中の列の削除の行はキーでなく索引の判定を見る）"
+                            )
+                        ),
+                    ]
+                )
+                {
+                    UncheckedIn = FixSyncSlice,
+                },
             ],
             Dialects
-        ),
+        )
+        {
+            Universe = SyncPlanUniverse,
+        },
         new(
             SyncEngine,
             "同期のエンジン（送信・適用・洗い替え・ローカルの変更の記録）",
@@ -1051,9 +1507,40 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ]
                 ),
+                // 後から足した軸。既存の項目の答えは未点検（UncheckedIn）で、写し scope-baseline.json の種類 unchecked にだけ置く
+                new(
+                    "row-origin",
+                    "行の出どころ",
+                    "直した分岐が、端末の行がどこから来たか（同期が降ろした行・捨てた変更をキーで読み直した行・未送信の行）のどれで同じ答えになるか",
+                    [
+                        Level(
+                            "downloaded",
+                            "同期が降ろした行",
+                            EngineFixed(
+                                "stale-entity-saved-after-download-collect-reports-modified-on-server"
+                            )
+                        ),
+                        Level(
+                            "discarded-read-by-key",
+                            "捨てた変更をキーで読み直した行",
+                            EngineFixed("pending-discard-row-unchanged-on-server-is-read-back-sync")
+                        ),
+                        Level(
+                            "unsent",
+                            "未送信の行",
+                            EngineFixed("pending-list-names-unsent-rows")
+                        ),
+                    ]
+                )
+                {
+                    UncheckedIn = FixSyncSlice,
+                },
             ],
             SyncTransports
-        ),
+        )
+        {
+            Universe = SyncEngineUniverse,
+        },
         new(
             SqliteJudgment,
             "SQLite の判定（取込と同期の原文・計画の段のビュー・トリガー・索引・DB の外の物）",
@@ -1520,9 +2007,300 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ]
                 ),
+                // 後から足した軸。既存の項目の答えは未点検（UncheckedIn）で、写し scope-baseline.json の種類 unchecked にだけ置く
+                new(
+                    "table-option-statement",
+                    "文ごとの表のオプション",
+                    "直した分岐が、表のオプション（STRICT・WITHOUT ROWID）の表を相手にする文（作り直し・列の追加・依存の物の判定）のどれで同じ答えになるか",
+                    [
+                        NotCreatedLevel(
+                            "strict-rebuild",
+                            "STRICT の表の作り直し",
+                            TableOptionPending("STRICT")
+                        ),
+                        Level(
+                            "strict-add-column",
+                            "STRICT の表の列の追加",
+                            Expect(
+                                "realdb-grid-table-option-strict-positional-view-add-column-is-named"
+                            ),
+                            Expect(
+                                "realdb-grid-table-option-strict-positional-trigger-add-column-is-named"
+                            )
+                        ),
+                        Level(
+                            "strict-dependents",
+                            "STRICT の表の上の依存の物の判定",
+                            Expect(
+                                "realdb-grid-table-option-strict-positional-view-drop-read-column-is-named"
+                            ),
+                            Expect(
+                                "realdb-grid-table-option-strict-read-view-add-column-is-not-named"
+                            )
+                        ),
+                        NotCreatedLevel(
+                            "without-rowid-rebuild",
+                            "WITHOUT ROWID の表の作り直し",
+                            TableOptionPending("WITHOUT ROWID")
+                        ),
+                        Level(
+                            "without-rowid-add-column",
+                            "WITHOUT ROWID の表の列の追加",
+                            Expect(
+                                "realdb-grid-table-option-without-rowid-positional-view-add-column-is-named"
+                            ),
+                            Expect(
+                                "realdb-grid-table-option-without-rowid-positional-trigger-add-column-is-named"
+                            )
+                        ),
+                        Level(
+                            "without-rowid-dependents",
+                            "WITHOUT ROWID の表の上の依存の物の判定",
+                            Expect(
+                                "realdb-grid-table-option-without-rowid-positional-view-drop-read-column-is-named"
+                            ),
+                            Expect(
+                                "realdb-grid-table-option-without-rowid-read-view-add-column-is-not-named"
+                            )
+                        ),
+                    ]
+                )
+                {
+                    UncheckedIn = FixSqliteEditModelOpenApiSlice,
+                },
             ],
             ["sqlite"]
-        ),
+        )
+        {
+            Universe = SqliteJudgmentUniverse,
+        },
+        // 後から足した 4 領域は骨組み（範囲の名前・範囲の全体・軸と水準）だけを持ち、項目は持たない。照らす先の無い水準は、その領域を直す
+        // 修正の区切りの Pending にする
+        new(
+            EfCore,
+            "EF Core（グラフ保存・文脈と接続の貸し出し）",
+            [
+                new(
+                    "graph-save",
+                    "グラフ保存の手",
+                    "直した分岐の隣の保存の手（挿入・更新・削除・ナビゲーションの付け替え・代替キーの変更・フックが決めるキー）は何か",
+                    [
+                        EfCorePending("insert", "新しい行の挿入", "グラフ保存の新しい行"),
+                        EfCorePending("update", "行の更新", "グラフ保存の変わった行"),
+                        EfCorePending(
+                            "delete",
+                            "行の削除（カスケード）",
+                            "グラフ保存の削除とカスケード"
+                        ),
+                        EfCorePending(
+                            "navigation-fixup",
+                            "外部キーとナビゲーションの付け替え（fix-up の形）",
+                            "EF Core の fix-up が外部キーを書き換える形"
+                        ),
+                        EfCorePending(
+                            "alternate-key-change",
+                            "変わった代替キー",
+                            "EF Core 版 Repository が自分で書く代替キー"
+                        ),
+                        EfCorePending(
+                            "hook-assigned-key",
+                            "Before のフックが決めるキー",
+                            "フックの後に登録する新しい行のキー"
+                        ),
+                    ]
+                ),
+                new(
+                    "context-lease",
+                    "文脈と接続の貸し出し",
+                    "直した分岐が文脈・接続をどう借りるか（プールするファクトリ・利用者の接続・実行戦略のやり直し・利用者のトランザクション）",
+                    [
+                        EfCorePending(
+                            "pooled-context-factory",
+                            "プールする DbContext のファクトリ",
+                            "プールから借りた文脈を戻す経路"
+                        ),
+                        EfCorePending(
+                            "user-connection",
+                            "利用者が渡した接続",
+                            "利用者の接続を破棄しない戻し方"
+                        ),
+                        EfCorePending(
+                            "execution-strategy-retry",
+                            "実行戦略のやり直し",
+                            "やり直しの試行ごとのトランザクションの張り直し"
+                        ),
+                        EfCorePending(
+                            "user-transaction",
+                            "利用者のトランザクションの中",
+                            "利用者が始めたトランザクションへの参加"
+                        ),
+                    ]
+                ),
+                new(
+                    "relationship-shape",
+                    "関係の形",
+                    "直した分岐の隣の関係の形（1:N・1:1・自己参照・同じ組の外部キー 2 本）は何か",
+                    [
+                        EfCorePending("one-to-many", "1:N", "1:N の関係のグラフ保存"),
+                        EfCorePending("one-to-one", "1:1", "1:1 の関係のグラフ保存"),
+                        EfCorePending("self-reference", "自己参照", "自己参照の関係のグラフ保存"),
+                        EfCorePending(
+                            "two-fks-same-pair",
+                            "同じ組の外部キー 2 本",
+                            "同じ親と子を結ぶ 2 本の外部キーのグラフ保存"
+                        ),
+                    ]
+                ),
+                new(
+                    "backend",
+                    "実装先",
+                    "EF Core 版の 5 方言のどれが同じ分岐を持つか",
+                    [],
+                    LevelsFromTargets: true
+                ),
+            ],
+            EfCoreTargets
+        )
+        {
+            Universe = EfCoreUniverse,
+        },
+        new(
+            OpenApi,
+            "生成サーバーの OpenAPI の説明書",
+            [
+                new(
+                    "scalar-type",
+                    "スカラーの型",
+                    "直した分岐の隣のスカラーの型（日時・時差つきの日時・decimal・Guid・列挙・バイナリ・値オブジェクト）は何か",
+                    [
+                        OpenApiPending("datetime", "DateTime", "DateTime のスカラーの format"),
+                        OpenApiPending(
+                            "datetimeoffset",
+                            "DateTimeOffset",
+                            "DateTimeOffset のスカラーの format"
+                        ),
+                        OpenApiPending("decimal", "decimal", "decimal のスカラーの型と format"),
+                        OpenApiPending("guid", "Guid", "Guid のスカラーの format"),
+                        OpenApiPending("enum", "列挙", "列挙の名前の一覧"),
+                        OpenApiPending("binary", "バイナリ", "バイナリの列の型と format"),
+                        OpenApiPending(
+                            "value-object",
+                            "値オブジェクト",
+                            "値オブジェクトの中身のスカラー"
+                        ),
+                    ]
+                ),
+                new(
+                    "operation-kind",
+                    "操作の種類",
+                    "直した分岐の隣の操作（主キーの操作・名前付きクエリ・保存・バイナリ転送）は何か",
+                    [
+                        OpenApiPending("crud", "主キーの操作", "主キーで読む・消す操作の説明"),
+                        OpenApiPending(
+                            "named-query",
+                            "名前付きクエリ",
+                            "名前付きクエリの引数と応答の説明"
+                        ),
+                        OpenApiPending("save", "保存", "保存の要求と応答の説明"),
+                        OpenApiPending(
+                            "binary-transfer",
+                            "バイナリ転送",
+                            "バイナリ転送のエンドポイントの説明"
+                        ),
+                    ]
+                ),
+            ],
+            [OpenApiTarget]
+        )
+        {
+            Universe = OpenApiUniverse,
+        },
+        new(
+            EditModel,
+            "生成の EditModel（行の編集・受け入れ・組み立て）",
+            [
+                new(
+                    "operation-sequence",
+                    "操作の並び",
+                    "直した分岐の前後の操作（読み込み・編集・取り消し・保存の受け入れ・取り外し・組み立て直し）は何か",
+                    [
+                        EditModelPending("load", "読み込み", "Mapper の読み込み"),
+                        EditModelPending("edit", "行の編集", "BeginEdit から EndEdit までの編集"),
+                        EditModelPending("cancel-edit", "取り消し", "CancelEdit の戻し"),
+                        EditModelPending(
+                            "accept-saved",
+                            "保存の受け入れ",
+                            "AcceptSaved の受け入れ"
+                        ),
+                        EditModelPending("remove", "取り外し", "コレクションからの取り外し"),
+                        EditModelPending("rebuild", "組み立て直し", "保存用の組み立て直し"),
+                    ]
+                ),
+                new(
+                    "crossing",
+                    "跨ぐもの",
+                    "直した分岐の操作が何を跨ぐか（同じ組み立ての中・組み立てを跨ぐ・戻しを跨ぐ）",
+                    [
+                        EditModelPending(
+                            "within-build",
+                            "同じ組み立ての中",
+                            "同じ組み立ての中の操作の並び"
+                        ),
+                        EditModelPending(
+                            "across-build",
+                            "組み立てを跨ぐ",
+                            "組み立てを跨ぐ取り消し"
+                        ),
+                        EditModelPending(
+                            "across-restore",
+                            "戻しを跨ぐ",
+                            "削除を保存した子を戻した後の操作"
+                        ),
+                    ]
+                ),
+            ],
+            [EditModelTarget]
+        )
+        {
+            Universe = EditModelUniverse,
+        },
+        new(
+            Navigation,
+            "生成のナビゲーションの形",
+            [
+                new(
+                    "relationship-shape",
+                    "関係の形",
+                    "直した分岐の隣の関係の形（1:N・1:1・自己参照・同じ組の外部キー 2 本）は何か",
+                    [
+                        NavigationPending("one-to-many", "1:N", "1:N の関係の図"),
+                        NavigationPending("one-to-one", "1:1", "1:1 の関係の図"),
+                        NavigationPending("self-reference", "自己参照", "自己参照の関係の図"),
+                        NavigationPending(
+                            "self-reference-one-to-one",
+                            "自己参照の 1:1",
+                            "自己参照の 1:1 の関係の図"
+                        ),
+                        NavigationPending(
+                            "two-fks-same-pair",
+                            "同じ組の外部キー 2 本",
+                            "同じ親と子を結ぶ 2 本の外部キーの図"
+                        ),
+                    ]
+                ),
+                new(
+                    "backend",
+                    "実装先",
+                    "QuickER 版・EF Core 版の 5 方言・インメモリ・リモートのどれが同じ分岐を持つか",
+                    [],
+                    LevelsFromTargets: true
+                ),
+            ],
+            RuntimeTargets
+        )
+        {
+            Universe = NavigationUniverse,
+        },
     ];
 
     /// <summary>台帳の項目</summary>
@@ -2425,7 +3203,8 @@ internal static class BranchAxisLedgerEntries
                 ),
                 Decl(
                     "SyncDialectCapabilities.RefusesIncompatibleForeignKeyTypes",
-                    "製品の前寄せの型の判定が読む新しい宣言（DB が必ず断る型の組）。Oracle・PostgreSQL は測った系統の組だけを断り（精度の違う NUMBER どうしは受ける）、SQL Server は並べられない組をどれも断り、MySQL は char・varchar どうしを受けてほかは断り（2026-11-30 の実測。精度の違う小数どうしは定義は作れるが親と同じ値の子の行を断るので、製品は保守側に断るとみなし、判定役は必ず断る組でないので予言しない）、SQLite はどれも断らない。判定役は製品の宣言を読まず、同じ事実の独立の写し（SyncPlanFuzzDialect.RefusesForeignKeyTypes）で予言する。宣言と事実の一致は SyncPlanFuzzOracleTests.ProductRefusesForeignKeyTypes_MatchesMeasuredFacts と ProductDeclaration_FollowsMeasurementsAndRefusesUnmeasured が照らす"
+                    "製品の前寄せの型の判定が読む新しい宣言（DB が必ず断る型の組）。Oracle・PostgreSQL は測った系統の組だけを断り（精度の違う NUMBER どうしは受ける）、SQL Server は並べられない組をどれも断り、MySQL は char・varchar どうしを受けてほかは断り（2026-11-30 の実測。精度の違う小数どうしは定義は作れるが親と同じ値の子の行を断るので、製品は保守側に断るとみなし、判定役は必ず断る組でないので予言しない）、SQLite はどれも断らない。判定役は製品の宣言を読まず、同じ事実の独立の写し（SyncPlanFuzzDialect.RefusesForeignKeyTypes）で予言する。宣言と事実の一致は SyncPlanFuzzOracleTests.ProductRefusesForeignKeyTypes_MatchesMeasuredFacts と ProductDeclaration_FollowsMeasurementsAndRefusesUnmeasured が照らす。"
+                        + "測っていない系統の組と MySQL の精度・スケールの違う小数どうしを断るとみなす向き（DB が受ける組を前寄せしうる）は、作らない形の Pending SyncPlanFuzzGenerator/unmeasured-fk-type-pair-moved-first が名指す（修正の区切り「同期」）"
                 ),
                 Reads(
                     "SyncDialectCapabilities.TransactionalDdl",
@@ -11563,6 +12342,78 @@ internal static class BranchAxisLedgerEntries
     /// <summary>入れる水準（項目の側で照らす先を足す）</summary>
     private static LevelInclusion InWith(string level, params LevelTarget[] extra) =>
         new(level, extra);
+
+    /// <summary>値の束縛の後から足した軸の照らす先の無い水準の理由（修正の区切り「翻訳器」が述語の表・生成の表で作る）</summary>
+    private static LevelReason TranslatorPending(string shape) =>
+        LevelReason.Pending(
+            FixTranslatorSlice,
+            $"後から足した軸の水準で、{shape}を流す述語の表の行・値の束縛の生成の表の水準がまだ無い"
+        );
+
+    /// <summary>構成の既定の軸の照らす先の無い水準の理由（修正の区切り「EF Core」が実装先の構成として作る）</summary>
+    private static LevelReason ConfigPending(string shape) =>
+        LevelReason.Pending(
+            FixEfCoreSlice,
+            $"後から足した軸の水準で、{shape}を流す実装先の構成・述語の表の行がまだ無い（翻訳の表は製品の既定の構成だけで流す）"
+        );
+
+    /// <summary>ドライバの軸の照らす先の無い水準の理由（ドライバを因子にした表がまだ無い）</summary>
+    private static LevelReason DriverPending(string driver) =>
+        LevelReason.Pending(
+            FixTranslatorSlice,
+            $"後から足した軸の水準で、{driver} の接続の性質を読む分岐を名指しする因子・行がまだ無い（翻訳の表の実装先はドライバを水準に持たない）"
+        );
+
+    /// <summary>文ごとの表のオプションの軸の作り直しの水準の理由（作り直しだけを単独で流す行がまだ無い）</summary>
+    private static LevelReason TableOptionPending(string option) =>
+        LevelReason.Pending(
+            FixSqliteEditModelOpenApiSlice,
+            $"{option} の表の作り直しだけを単独で流す行がまだ無い（realdb-rebuild-warns-table-options-and-constraint-clauses は STRICT と WITHOUT ROWID を同じ表に付けるので水準を分けられない）"
+        );
+
+    /// <summary>EF Core の領域の照らす先の無い水準（修正の区切り「EF Core」が生成の表の水準か決まった形の行で作る）</summary>
+    private static AxisLevel EfCorePending(string id, string name, string shape) =>
+        NotCreatedLevel(
+            id,
+            name,
+            LevelReason.Pending(
+                FixEfCoreSlice,
+                $"EF Core の領域は骨組みだけで、{shape}を作る生成の表の水準・決まった形の行がまだ無い"
+            )
+        );
+
+    /// <summary>OpenAPI の領域の照らす先の無い水準（修正の区切り「SQLite・EditModel・OpenAPI」が作る）</summary>
+    private static AxisLevel OpenApiPending(string id, string name, string shape) =>
+        NotCreatedLevel(
+            id,
+            name,
+            LevelReason.Pending(
+                FixSqliteEditModelOpenApiSlice,
+                $"OpenAPI の領域は骨組みだけで、{shape}を通信と照らす生成の表の水準・決まった形の行がまだ無い"
+            )
+        );
+
+    /// <summary>EditModel の領域の照らす先の無い水準（修正の区切り「SQLite・EditModel・OpenAPI」が作る）</summary>
+    private static AxisLevel EditModelPending(string id, string name, string shape) =>
+        NotCreatedLevel(
+            id,
+            name,
+            LevelReason.Pending(
+                FixSqliteEditModelOpenApiSlice,
+                $"EditModel の領域は骨組みだけで、{shape}を手の列に置く生成の表の水準・決まった形の行がまだ無い"
+            )
+        );
+
+    /// <summary>ナビゲーションの形の領域の照らす先の無い水準（修正の区切り「EF Core」が図の特徴として作る）</summary>
+    private static AxisLevel NavigationPending(string id, string name, string shape) =>
+        NotCreatedLevel(
+            id,
+            name,
+            LevelReason.Pending(
+                FixEfCoreSlice,
+                $"ナビゲーションの形の領域は骨組みだけで、{shape}を持つ生成の表の水準・決まった形の行がまだ無い"
+            )
+        );
 
     /// <summary>照らす先が無い水準</summary>
     private static AxisLevel NotCreatedLevel(string id, string name, LevelReason reason) =>

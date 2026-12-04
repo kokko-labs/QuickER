@@ -210,7 +210,7 @@ public class DslConditionFuzzTests
             );
 
             // 時差の混ざった DateTimeOffset の値はインメモリだけで流す（SQLite は TEXT で持ち、同じ時差の値どうしでだけ瞬間の比較と
-            // 一致する＝docs の既知の割り切り。オラクルの瞬間の比較を Docker なしで確かめる）
+            // 一致する＝docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り。オラクルの瞬間の比較を Docker なしで確かめる）
             coverageUnits.AddRange(
                 DslFuzzUnits
                     .SqliteMixedOffsetInMemoryCoverage()
@@ -376,7 +376,7 @@ public class DslConditionFuzzTests
     /// <remarks>
     /// EF Core の SQLite プロバイダは decimal・TimeSpan・DateTimeOffset のサーバー側の順序比較・並び替えを翻訳できず例外にする（プロバイダの
     /// 既知の制限＝CLAUDE.md の名前付きクエリの節「EF Core Sqlite は decimal のサーバーサイド比較・並び替え非対応」と、Microsoft Learn の
-    /// 「SQLite Database Provider - Limitations」の Query limitations。docs の TimeSpan・DateTimeOffset の既知の割り切り）。
+    /// 「SQLite Database Provider - Limitations」の Query limitations。docs/code-generation.ja.md「大文字小文字・空白・日付部品」の TimeSpan・DateTimeOffset の既知の割り切り）。
     /// QuickER の不具合ではないので、この 1 か所で EF Core（SQLite）の実行から外す（ほかの実装先では流す）。
     /// </remarks>
     private static bool ExcludedOnEfCoreSqlite(DslQuery query) =>

@@ -557,6 +557,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **簡易 DSL の総当たりの 5 本は単位を並べて流し、照合は全単位が終わった後の 1 か所（`DslFuzzRunner.RunSuiteAsync`）だけで掛ける**：照合を単位や行ごとに分けると、既知の失敗の「起きない」と網羅しない組が全単位の和で判定できず、単位を流し忘れても何も赤にならない。→ 同上「簡易 DSL の総当たり」
 - **src のすべての単位は、宣言から作る守りの範囲か、理由つきの守りの無い領域（`ImpactMapDeclarations`）のちょうど一方にあり、地図（`impact-map.md`）は宣言と一致する。決まった形の行の表は必ずどちらかの台帳に載せる**：新しいプロジェクト・フォルダ・表が守りの外に黙って増え、変異テストの結果を領域ごとにまとめられなくなる。→ `tests/QuickER.Tests/TestSupport/CLAUDE.md`「影響の地図」
 - **単発のテストの増減は、CI の build-and-test が Step Summary に報告するだけで、数では赤にしない**：数で赤にすると修正のたびに CI が止まり、写しで分類すると地図と食い違う。`continue-on-error` を付けると数えられない失敗まで緑に化ける。→ `tests/QuickER.Tests/TestSupport/CLAUDE.md`「単発のテストの報告」
+- **「関係ない」「入れない」「作らない」の否定の主張は根拠の範囲（確かめた箱と覆わない箱）を持ち、作らない形は機能 × 実装先の行列のセルに出し、テストが書く既知の乖離は docs の節か台帳の Accepted を名指し、保守側はどの判断の保守側かを書く**：範囲の無い主張は確かめていない実装先・構成まで覆って見え、名指しの無い既知の乖離は製品の誤りを正として固定し（6XTA1）、判断を書かない保守側は向きを読み違える（6PE1）。→ `tests/QuickER.Tests/TestSupport/CLAUDE.md`「根拠の範囲」「テストが書く既知の乖離と保守側の名指し」
 
 ### テストの土台（Integration）
 

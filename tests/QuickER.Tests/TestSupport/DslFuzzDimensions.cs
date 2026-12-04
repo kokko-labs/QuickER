@@ -430,7 +430,7 @@ public static class DslFuzzDimensions
                 CoverageGap.AcceptedMatching(
                     "sqlite:efcore",
                     "TS",
-                    "EF Core の SQLite プロバイダは TimeSpan の大小の比較を翻訳できず例外にする（Microsoft Learn の「SQLite Database Provider - Limitations」の Query limitations。docs の TimeSpan の既知の割り切り）ので、DslConditionFuzzTests の ExcludedOnEfCoreSqlite が TimeSpan の列の順序比較を含むクエリを EF Core（SQLite）で流さない",
+                    "EF Core の SQLite プロバイダは TimeSpan の大小の比較を翻訳できず例外にする（Microsoft Learn の「SQLite Database Provider - Limitations」の Query limitations。docs/code-generation.ja.md「大文字小文字・空白・日付部品」の TimeSpan の既知の割り切り）ので、DslConditionFuzzTests の ExcludedOnEfCoreSqlite が TimeSpan の列の順序比較を含むクエリを EF Core（SQLite）で流さない",
                     Clr,
                     Shape,
                     (clr, shape) =>
@@ -520,7 +520,7 @@ public static class DslFuzzDimensions
             );
 
     /// <summary>
-    /// TimeSpan の列と、列の型の範囲の外の値（<see cref="FitBeyondRange"/>）の組を作らない範囲（docs の TimeSpan の既知の割り切り。
+    /// TimeSpan の列と、列の型の範囲の外の値（<see cref="FitBeyondRange"/>）の組を作らない範囲（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の TimeSpan の既知の割り切り。
     /// 作るのは SQL Server の QuickER 版の網羅の単位 <c>coverage-sqlserver-timespan-out-of-day</c> と、PostgreSQL の time の列の比べる値のプール）
     /// </summary>
     private static IEnumerable<CoverageGapEntry> TimeSpanBeyondRangeGaps()
@@ -529,15 +529,15 @@ public static class DslFuzzDimensions
         [
             (
                 ["sqlite:ado", "sqlite:efcore", "sqlite:inmemory"],
-                "SQLite は TimeSpan を文字列で持ち、0〜24 時間未満の値どうしの順序比較だけが数の順と一致する（docs の TimeSpan の既知の割り切り）ので、SQLite の単位の値のプールは日の中だけにする"
+                "SQLite は TimeSpan を文字列で持ち、0〜24 時間未満の値どうしの順序比較だけが数の順と一致する（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の TimeSpan の既知の割り切り）ので、SQLite の単位の値のプールは日の中だけにする"
             ),
             (
                 ["mysql:inmemory", "mysql:efcore"],
-                "MySQL の time の列は ±838:59:59 の値とだけ比べられ、範囲の外の値は端の値へ丸めて比べる（docs の TimeSpan の既知の割り切り）ので、MySQL の単位の値のプールはその範囲の中だけにする"
+                "MySQL の time の列は ±838:59:59 の値とだけ比べられ、範囲の外の値は端の値へ丸めて比べる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の TimeSpan の既知の割り切り）ので、MySQL の単位の値のプールはその範囲の中だけにする"
             ),
             (
                 ["sqlserver:efcore"],
-                "SQL Server の EF Core 版 Repository は time の列と範囲の外の TimeSpan を送れず SqlClient が例外にする（docs の TimeSpan の既知の割り切り）ので、範囲の外の値の網羅の単位は QuickER 版だけで流す"
+                "SQL Server の EF Core 版 Repository は time の列と範囲の外の TimeSpan を送れず SqlClient が例外にする（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の TimeSpan の既知の割り切り）ので、範囲の外の値の網羅の単位は QuickER 版だけで流す"
             ),
         ];
 
@@ -587,7 +587,7 @@ public static class DslFuzzDimensions
                 "postgresql:efcore",
                 FitBeyondScale,
                 null,
-                "PostgreSQL の timestamp の列はマイクロ秒まで持ち、ドライバはそれより細かい部分を落として送る（docs の日時の既知の割り切り）ので、総当たりの DateTime の値のプールはマイクロ秒より粗い値だけにする"
+                "PostgreSQL の timestamp の列はマイクロ秒まで持ち、ドライバはそれより細かい部分を落として送る（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の日時の既知の割り切り）ので、総当たりの DateTime の値のプールはマイクロ秒より粗い値だけにする"
             ),
             (
                 "postgresql:efcore",
@@ -657,7 +657,7 @@ public static class DslFuzzDimensions
             CoverageGap.AcceptedMatching(
                 "sqlite:efcore",
                 "DO",
-                "EF Core の SQLite プロバイダは DateTimeOffset の大小の比較を翻訳できず例外にする（Microsoft Learn の「SQLite Database Provider - Limitations」の Query limitations。docs の DateTimeOffset の既知の割り切り）ので、DslConditionFuzzTests の ExcludedOnEfCoreSqlite が DateTimeOffset の列の順序比較を含むクエリを EF Core（SQLite）で流さない",
+                "EF Core の SQLite プロバイダは DateTimeOffset の大小の比較を翻訳できず例外にする（Microsoft Learn の「SQLite Database Provider - Limitations」の Query limitations。docs/code-generation.ja.md「大文字小文字・空白・日付部品」の DateTimeOffset の既知の割り切り）ので、DslConditionFuzzTests の ExcludedOnEfCoreSqlite が DateTimeOffset の列の順序比較を含むクエリを EF Core（SQLite）で流さない",
                 Clr,
                 Shape,
                 (clr, shape) =>
@@ -677,7 +677,7 @@ public static class DslFuzzDimensions
                 CoverageGap.AcceptedTuple(
                     scope,
                     "DO",
-                    "小数秒の桁を宣言する DateTimeOffset の列（datetimeoffset(n)）を持つのは SQL Server の単位だけ。SQLite は値を TEXT で持ち、PostgreSQL の timestamptz と Oracle の TIMESTAMP WITH TIME ZONE の値のプールはマイクロ秒の粒度にそろえる（マイクロ秒より細かい値の切り詰めは docs の日時の既知の割り切り）ので、列の桁より細かい値を作らない",
+                    "小数秒の桁を宣言する DateTimeOffset の列（datetimeoffset(n)）を持つのは SQL Server の単位だけ。SQLite は値を TEXT で持ち、PostgreSQL の timestamptz と Oracle の TIMESTAMP WITH TIME ZONE の値のプールはマイクロ秒の粒度にそろえる（マイクロ秒より細かい値の切り詰めは docs/code-generation.ja.md「大文字小文字・空白・日付部品」の日時の既知の割り切り）ので、列の桁より細かい値を作らない",
                     (Clr, nameof(DslClr.DateTimeOffset)),
                     (ValueFit, FitBeyondScale)
                 )

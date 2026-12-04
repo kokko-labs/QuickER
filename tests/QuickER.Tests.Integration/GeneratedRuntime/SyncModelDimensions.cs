@@ -421,7 +421,7 @@ internal static class SyncModelDimensions
         );
 
     private const string ServerSpellingReason =
-        "サーバーの他者はサーバーの DB へ直接書き、生成器は書き手の DB で成功する手だけを選ぶ。ほかの行と同じ値（Exact・Empty の 2 人目）はどの DB でも断られ、大文字小文字・末尾の空白だけの違い（AsciiCase・NonAsciiCase・TrailingSpace）は SQL Server の既定の照合順序が同じ値として断る（docs/code-generation.md の「Known limitations」の一意な値の照合順序の項）。サーバー役が SQLite か SQL Server かで手の成否が変わるので、サーバーの他者には書かせない（端末が書いた別表記をサーバーが断る形は端末の手が持つ）";
+        "サーバーの他者はサーバーの DB へ直接書き、生成器は書き手の DB で成功する手だけを選ぶ。ほかの行と同じ値（Exact・Empty の 2 人目）はどの DB でも断られ、大文字小文字・末尾の空白だけの違い（AsciiCase・NonAsciiCase・TrailingSpace）は SQL Server の既定の照合順序が同じ値として断る（docs/code-generation.ja.md「既知の割り切り」の一意な値の照合順序の項。英語版は docs/code-generation.md「Bidirectional sync support (--generate-sync-support)」の Known limitations）。サーバー役が SQLite か SQL Server かで手の成否が変わるので、サーバーの他者には書かせない（端末が書いた別表記をサーバーが断る形は端末の手が持つ）";
 
     /// <summary>サーバーでほかの行とぶつかり得る値の形（サーバーの他者が書かない形）</summary>
     private static bool IsCollidingSpelling(string spelling) =>

@@ -33,13 +33,17 @@
   - 割り切り（`Accepted`）：意図して検証しない。根拠（`リポジトリの相対パス「見出し」`）が必須で、docs か CLAUDE.md の見出しの実在を照合する。根拠の無い「代表させている」は空きにする。
   - 非該当（`NotApplicable`）：その組み合わせが原理的に成り立たない。
   - リモートの担当のうち、まだ流していないサーバーは `MissingServers`（理由・区切り）に書く（今は 1 件＝CrudParity の QuickER 版 SQL Server。CRUD の照合のシナリオの群は RemoteServiceFixture〔SQLite 方言だけ〕に固定のため）。担当のサーバーに現れたら赤になるので消す。
+- 担当のセルの中の作らない形：生成器の作らない形の宣言のうち、入力が行列の担当へ渡るもの（宣言の `Matrix` が `NotGeneratedMatrix.Runtime`）は、形ごとに守りを外すセル（`NotGeneratedShape.Cells`＝機能と `RuntimeTarget` の名前）を書く（書き方と、セルを外さない形の理由は `tests/QuickER.Tests/TestSupport/CLAUDE.md`「作らない形の宣言」）。
+  - 生成物は、そのセルを「担当（作らない形 n）」（そのうち Pending があれば「担当（作らない形 n・Pending m）」・リモートは「担当（サーバー：…／作らない形 n）」）と書き、詳細の節に形の名前（`生成器/Id`）と種類（Pending は直す区切り）を並べる。担当と書いたセルが、生成器が作らない形のぶんだけ守りの外にあることを、行列を読む人に見せるため。
+  - 末尾の節「方針で作らない形」は、方針（`NotGeneratedPolicies`）ごとに、方針で作らない形と、方針の区切りを持つ分岐の軸の台帳の Pending（`BranchAxisLedgerChecks.NamedReasons` の置き場所）を並べる。
 - 照合（`RuntimeTestMatrixTests`）：
   - どの機能 × どの実装先も、担当か宣言のちょうど一方（両方なら「埋まったので宣言を消す」、どちらも無ければ「担当も宣言も無い」で名指し）。実装先を足すと全機能のその列が赤になる。
   - 走査の規約（`RuntimeMatrix` の remarks・このフォルダの名前空間の全部と、`QuickER.Tests.Generated…` の `*RuntimeTests`）に合うクラスは、どれも属性を持つかエンジンの登録にある。担当の機能は行の表にある。リモートのサーバーの名乗り方。
   - 宣言の理由は具体的に書く（`FactorInventoryGuard.IsVagueReason`）。空きは区切り、割り切りは根拠を必ず持ち、ほかの種類は持たない。
+  - 作らない形の宣言が外すセルは担当のセル（`RuntimeMatrix.NotGeneratedProblems`）：機能が行の表にあり、実装先が `RuntimeTarget` の名前に序数で一致し（数字の綴りを受けない）、宣言のセルでなく担当がある。担当でないセルを指す形は、守りを外すと書いたのに守っていないセルを指して黙って意味を失うので、名指しして外させる。
   - 成り立つセル（担当・空き・割り切り）のうち担当が過半。非該当は分母に入れない（EF Core を方言ごとに分けると非該当の列が増え、網の質と関係なく割れるため）。
   - 行列の生成物は宣言から作り直した内容と同じ（`RuntimeTestMatrixTests.RuntimeMatrixDrift_MatchesRecord`・`GeneratedTextFile.Verify`）。書き直しは `QUICKER_REGEN_FIXTURES` を立てて `FullyQualifiedName~RuntimeMatrixDrift`（ルートの CLAUDE.md の書き直しの段のコマンドを Integration に向けても書き直される）。
-  - 照合の関数の自己検査は `RuntimeTestMatrixTests.Checks_NameEveryProblemShape`（合成の宣言で問題の形を 1 つずつ名指しする）。
+  - 照合の関数の自己検査は `RuntimeTestMatrixTests.Checks_NameEveryProblemShape`（合成の宣言で問題の形を 1 つずつ名指しする。作らない形のセルの 4 つの問題と行列の外の宣言を見ないこと、描画の「担当（作らない形 1・Pending 1）」・詳細の形の名前・方針の節の形と台帳の Pending も含む）。
 - 名前の規則（`RuntimeTestNaming`）：機能と実装先は属性の名前で書き、接尾辞は `*RuntimeTests`。
   - 実装先が 1 つ：機能の名前・実装先の名前の順に並べる（例 `SaveHookInMemoryRuntimeTests`・`TranslatorParityEfCoreSqlServerRuntimeTests`）。リモートは実装先の名前の代わりに Remote とサーバーの実装先の名前を並べ、リポジトリなしは Remote だけにする。
   - 同じ機能 × 実装先を担当するクラスが 2 本以上あるときは、実装先の名前と接尾辞の間に区別の語を挟む（例 `SaveHookAdoSqliteBinaryWriteRuntimeTests`・`RemoteTransportRemoteServerEngineRuntimeTests`）。区別の語は大文字で始め、実装先の名前（`RuntimeTarget` の値の名前）で始めない（リポジトリなしのクラスがサーバーを名乗る名前や、別の実装先を担当する名前に読めないようにする）。区別の語は名前がぶつかるときだけ使い、組の主（ほかの実装先に同じ基底の兄弟があるクラス）は区別なしにする。

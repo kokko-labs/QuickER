@@ -182,7 +182,7 @@ internal static partial class SyncPlanExpectationRows
     /// </summary>
     /// <remarks>
     /// 修飾の無い表名は、SQL Server では dbo、PostgreSQL では public のスキーマの表とみなす。Oracle・MySQL は既定のスキーマの名前が図から
-    /// 分からないので、修飾の無い名前と修飾した名前は同じスキーマとみなして外す（保守側）。修飾の違う 2 つ（sa と sb）はどの方言も外さない。
+    /// 分からないので、修飾の無い名前と修飾した名前は同じスキーマとみなして保守側（除外）に外す。修飾の違う 2 つ（sa と sb）はどの方言も外さない。
     /// 方言ごとの名前の範囲は <see cref="SyncDialectCapabilities.ConstraintNameScope"/>（MySQL の一意制約と PostgreSQL の外部キーは表の中の範囲、
     /// SQLite は範囲なし）。実 DB の段は SQL Server だけ（ほかの方言の取込は既定のスキーマだけを読む）＝実 DB の行
     /// <c>realdb-name-collision-*-in-other-schema-sqlserver</c>。

@@ -40,7 +40,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// </para>
 /// <para>
 /// EF Core 10 は ExecuteDelete のコマンドも出どころを <see cref="CommandSource.ExecuteUpdate"/> として渡す（実測）ので、time の枝は
-/// LinqQuery のコマンドだけを直し、ExecuteDelete の条件の範囲の外の値は DB が断る（docs の TimeSpan の既知の割り切り）。
+/// LinqQuery のコマンドだけを直し、ExecuteDelete の条件の範囲の外の値は DB が断る（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の TimeSpan の既知の割り切り）。
 /// </para>
 /// <para>
 /// Kind=Utc・Local の DateTime（HA1）は、timestamp で送る値の Kind を外す（同じ tick の Unspecified）。date の枝（単一の値と date[] のリスト＝HA2）は

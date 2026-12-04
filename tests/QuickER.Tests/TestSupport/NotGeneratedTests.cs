@@ -17,12 +17,45 @@ public sealed class NotGeneratedTests
         string guard = NotGenerated.Unguarded
     ) => NotGenerated.Accepted(id, "形の説明", Reason, guard);
 
+    /// <summary>行列の外の宣言の関係（行列の行で関係を指定しない宣言の既定）</summary>
+    private static NotGeneratedMatrix OutsideMatrix =>
+        NotGeneratedMatrix.Outside(
+            "自己検査の生成器は生成コードのランタイムのセルへ入力を渡さない"
+        );
+
     private static NotGeneratedDeclaration Declaration(
         IReadOnlyList<NotGeneratedShape>? shapes = null,
         string? emptyReason = null,
         IReadOnlyList<string>? parts = null,
-        string generator = "SampleGenerator"
-    ) => new(generator, parts ?? [Part], shapes ?? [Accepted()], emptyReason);
+        string generator = "SampleGenerator",
+        NotGeneratedMatrix? matrix = null,
+        bool withoutMatrix = false,
+        string? area = null,
+        string? noAreaReason = NoAreaReason
+    ) =>
+        new(generator, parts ?? [Part], shapes ?? [Accepted()], emptyReason)
+        {
+            Matrix = withoutMatrix ? null : matrix ?? OutsideMatrix,
+            Area = area,
+            NoAreaReason = noAreaReason,
+        };
+
+    /// <summary>台帳の領域を持たない理由（行で領域を指定しない宣言の既定）</summary>
+    private const string NoAreaReason =
+        "自己検査の生成器は台帳の領域の軸で答える形でない入力を作る";
+
+    /// <summary>行列へ渡す宣言（形の並びだけを指定する）</summary>
+    private static NotGeneratedDeclaration RuntimeDeclaration(params NotGeneratedShape[] shapes) =>
+        Declaration(shapes, matrix: NotGeneratedMatrix.Runtime);
+
+    private static NotGeneratedShape QuickErFirstPending() =>
+        NotGenerated.Pending(
+            "a",
+            "形",
+            NotGeneratedPolicies.QuickErFirstSlice,
+            Reason,
+            NotGenerated.Unguarded
+        );
 
     /// <summary>構造の行（ラベル → 宣言と、問題に含まれるべき断片。断片が null なら問題 0）</summary>
     private static readonly Dictionary<
@@ -85,6 +118,109 @@ public sealed class NotGeneratedTests
         ["duplicate-engine-part"] = ([Declaration(parts: [Part, Part])], "重複している"),
         ["empty-generator"] = ([Declaration(generator: " ")], "生成器の名前が空"),
         ["duplicate-generator"] = ([Declaration(), Declaration()], "同じ生成器の宣言が 2 つある"),
+        ["missing-matrix"] = ([Declaration(withoutMatrix: true)], "行列との関係（Matrix）が無い"),
+        ["outside-empty-reason"] = (
+            [Declaration(matrix: NotGeneratedMatrix.Outside(" "))],
+            "行列の外である理由が無い"
+        ),
+        ["outside-vague-reason"] = (
+            [Declaration(matrix: NotGeneratedMatrix.Outside("TBD"))],
+            "行列の外である理由が具体的でない"
+        ),
+        ["runtime-with-outside-reason"] = (
+            [Declaration(matrix: new NotGeneratedMatrix(NotGeneratedMatrixKind.Runtime, Reason))],
+            "行列へ渡す宣言なのに、行列の外である理由を持つ"
+        ),
+        ["outside-shape-with-cells"] = (
+            [Declaration([Accepted().InCells(["Feature"], "Target")])],
+            "行列の外の宣言の形なのに、セルかセルを外さない理由を持つ"
+        ),
+        ["outside-shape-with-no-cell-reason"] = (
+            [Declaration([Accepted().WithoutCell(Reason)])],
+            "行列の外の宣言の形なのに、セルかセルを外さない理由を持つ"
+        ),
+        ["runtime-shape-without-cells"] = (
+            [RuntimeDeclaration(Accepted())],
+            "守りを外すセル（InCells）も、セルを外さない理由（WithoutCell）も無い"
+        ),
+        ["runtime-shape-with-both"] = (
+            [RuntimeDeclaration(Accepted().InCells(["Feature"], "Target").WithoutCell(Reason))],
+            "守りを外すセルと、セルを外さない理由の両方を持つ"
+        ),
+        ["runtime-shape-vague-no-cell-reason"] = (
+            [RuntimeDeclaration(Accepted().WithoutCell("TBD"))],
+            "セルを外さない理由が具体的でない"
+        ),
+        ["runtime-shape-empty-cell-name"] = (
+            [RuntimeDeclaration(Accepted().InCells([" "], "Target"))],
+            "機能か実装先の名前が空のセルがある"
+        ),
+        ["runtime-shape-duplicate-cell"] = (
+            [RuntimeDeclaration(Accepted().InCells(["Feature"], "Target", "Target"))],
+            "セル Feature × Target が重複している"
+        ),
+        ["valid-runtime-cells"] = (
+            [RuntimeDeclaration(Accepted().InCells(["Feature", "Other"], "Target"))],
+            null
+        ),
+        ["valid-runtime-without-cell"] = (
+            [RuntimeDeclaration(Accepted().WithoutCell(Reason))],
+            null
+        ),
+        ["unknown-policy"] = (
+            [
+                Declaration([
+                    Accepted()
+                        .UnderPolicy(
+                            new NotGeneratedPolicy("no-such-policy", "方針", "区切り", "根拠")
+                        ),
+                ]),
+            ],
+            "知らない方針 no-such-policy"
+        ),
+        ["policy-on-accepted"] = (
+            [Declaration([Accepted().UnderPolicy(NotGeneratedPolicies.QuickErFirst)])],
+            "方針 quicker-first を持つのに、直す区切りが方針の区切り"
+        ),
+        ["policy-on-other-slice"] = (
+            [
+                Declaration([
+                    NotGenerated
+                        .Pending("a", "形", "G9", Reason, NotGenerated.Unguarded)
+                        .UnderPolicy(NotGeneratedPolicies.QuickErFirst),
+                ]),
+            ],
+            "方針 quicker-first を持つのに、直す区切りが方針の区切り"
+        ),
+        ["policy-slice-without-policy"] = (
+            [Declaration([QuickErFirstPending()])],
+            "方針 quicker-first を持たない（UnderPolicy）"
+        ),
+        ["valid-policy"] = (
+            [Declaration([QuickErFirstPending().UnderPolicy(NotGeneratedPolicies.QuickErFirst)])],
+            null
+        ),
+        ["missing-area"] = (
+            [Declaration(noAreaReason: null)],
+            "SampleGenerator: 台帳の領域（Area）と、領域を持たない理由（NoAreaReason）のちょうど一方を書く"
+        ),
+        ["area-and-no-area-reason"] = (
+            [Declaration(area: "sync-plan")],
+            "SampleGenerator: 台帳の領域（Area）と、領域を持たない理由（NoAreaReason）のちょうど一方を書く"
+        ),
+        ["vague-no-area-reason"] = (
+            [Declaration(noAreaReason: "TBD")],
+            "SampleGenerator: 領域を持たない理由が具体的でない（TBD）"
+        ),
+        ["scope-without-area"] = (
+            [
+                Declaration([
+                    Accepted().Within(EvidenceScope.All(ScopeBox.Of(("dimension", ["value"])))),
+                ]),
+            ],
+            "SampleGenerator/sample-shape: 領域を持たない宣言の形が根拠の範囲（Scope）を持つ"
+        ),
+        ["valid-area"] = ([Declaration(area: "sync-plan", noAreaReason: null)], null),
     };
 
     public static TheoryData<string> StructureLabels => [.. StructureRows.Keys];

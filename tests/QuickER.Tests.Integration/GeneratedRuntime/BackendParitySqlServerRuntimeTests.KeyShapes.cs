@@ -153,7 +153,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
 
     /// <summary>
     /// キーと表名の形のケースの QuickER 版の行（ほかの実装先は基準と比べる）。短い binary のキーは、SQL Server が 0x00 で詰めて
-    /// 保存した値で読み戻る（docs のインメモリの節「実 DB との既知の乖離」）
+    /// 保存した値で読み戻る（docs/code-generation.ja.md「実 DB との既知の乖離」）
     /// </summary>
     private static IReadOnlyList<string> KeyShapeExpectedLines(SqlServerKeyShapeCase keyShapeCase)
     {

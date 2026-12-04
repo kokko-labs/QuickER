@@ -889,7 +889,7 @@ public static class ValuePoolUseDeclarations
         ValueEdgeNotDrawn.Accepted(
             "dsl-mysql-time-range",
             ["ts-beyond-mysql-range"],
-            "範囲の外の TimeSpan は EF Core 版が送れず例外にするので（docs の TimeSpan の既知の割り切り）、MySQL の単位の値のプールは ±838:59:59 の中だけ。範囲の外の書き込みは方言の型の表の実 DB の段が持つ",
+            "範囲の外の TimeSpan は EF Core 版が送れず例外にするので（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の TimeSpan の既知の割り切り）、MySQL の単位の値のプールは ±838:59:59 の中だけ。範囲の外の書き込みは方言の型の表の実 DB の段が持つ",
             "`Dialect/TypesRealDb`"
         );
 

@@ -94,6 +94,16 @@ public sealed record LevelReason(
     public static LevelReason Pending(string slice, string reason) =>
         new(LevelReasonKind.Pending, reason, slice);
 
+    /// <summary>
+    /// 根拠の範囲（Accepted は確かめた箱だけで領域の範囲の全体を覆う・Pending は覆わない箱を持ってよい。範囲の無い Accepted は減るだけの写しに
+    /// 載っているときだけ通る＝<see cref="EvidenceScopes.UnscopedClaims"/>）
+    /// </summary>
+    public EvidenceScope? Scope { get; init; }
+
+    /// <summary>根拠の範囲を持つ理由</summary>
+    /// <param name="scope">根拠の範囲</param>
+    public LevelReason Within(EvidenceScope scope) => this with { Scope = scope };
+
     /// <summary>理由の形の問題（理由の空と曖昧・Pending の区切りの空・Accepted の区切り・Pending の作らない形の宣言）</summary>
     public IEnumerable<string> Problems()
     {
@@ -173,7 +183,20 @@ public sealed record StandardAxis(
     IReadOnlyList<AxisLevel> Levels,
     bool RequiresDeclarationCheck = false,
     bool LevelsFromTargets = false
-);
+)
+{
+    /// <summary>
+    /// 既存の項目の答えの無さを未点検として許す軸の、答える区切り（後から足した軸だけが持つ。null なら答えの無い項目は赤）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 未点検は台帳のファイルに書かず、減るだけの写し（<c>scope-baseline.json</c> の種類 <see cref="ScopeClaimKinds.Unchecked"/>）にだけ置く。
+    /// 写しは書き直しで行を足せないので、写しに無い（項目, 軸）の答えの無さ（新しい項目）は赤になる。答えると写しの行が当たらなくなり、
+    /// 書き直しで落とす。
+    /// </para>
+    /// </remarks>
+    public string? UncheckedIn { get; init; }
+}
 
 /// <summary>領域の標準の軸の一覧</summary>
 /// <param name="Id">領域の Id（台帳の項目の <see cref="BranchAxisItem.Area"/> が指す）</param>
@@ -188,7 +211,13 @@ public sealed record StandardAxisArea(
     string Name,
     IReadOnlyList<StandardAxis> Axes,
     IReadOnlyList<string> Targets
-);
+)
+{
+    /// <summary>
+    /// 否定の主張の根拠の範囲を照らす範囲の全体（既定値なし。書き忘れは <see cref="EvidenceScopes.ClaimProblems"/> が名指す）
+    /// </summary>
+    public ScopeUniverse? Universe { get; init; }
+}
 
 /// <summary>交差させる答えで入れる水準</summary>
 /// <param name="Level">軸の水準の Id</param>
@@ -273,6 +302,35 @@ public sealed record AxisAnswer(
     /// <param name="reason">関係ない理由</param>
     public static AxisAnswer Irrelevant(string axis, string reason) =>
         new(axis, false, reason, [], [], [], []);
+
+    /// <summary>根拠の範囲の全体で関係ない（確かめた箱だけで領域の範囲の全体を覆う）</summary>
+    /// <param name="axis">軸の Id</param>
+    /// <param name="reason">関係ない理由</param>
+    /// <param name="scope">根拠の範囲（覆わない箱を持たない）</param>
+    public static AxisAnswer Irrelevant(string axis, string reason, EvidenceScope scope) =>
+        Irrelevant(axis, reason) with
+        {
+            Scope = scope,
+        };
+
+    /// <summary>確かめた範囲では関係ない（残りは覆わない箱の Pending で、後の区切りで確かめる）</summary>
+    /// <param name="axis">軸の Id</param>
+    /// <param name="reason">確かめた範囲で関係ない理由</param>
+    /// <param name="scope">根拠の範囲（覆わない箱を 1 つ以上持つ）</param>
+    public static AxisAnswer IrrelevantWithin(string axis, string reason, EvidenceScope scope) =>
+        Irrelevant(axis, reason) with
+        {
+            Scope = scope,
+            Within = true,
+        };
+
+    /// <summary>
+    /// 関係ない答えの根拠の範囲（交差させる答えは持たない。範囲の無い関係ない答えは減るだけの写しに載っているときだけ通る）
+    /// </summary>
+    public EvidenceScope? Scope { get; init; }
+
+    /// <summary>部分だけ関係ない答えか（<see cref="IrrelevantWithin"/>。関係ない答えと同じく交差させない）</summary>
+    public bool Within { get; init; }
 
     /// <summary>
     /// 範囲の軸に交差させる（入れる・入れない水準は書かない。結び済みは結びの水準が出る方言・実装先と
@@ -412,6 +470,27 @@ public sealed record AxisLevelPending(
         $"{Item ?? "(軸の定義)"} {Area}/{Axis}/{Level} → {Slice}：{Reason}";
 }
 
+/// <summary>台帳より前の修正の隣の枝の候補（項目にするのは修正の区切り）</summary>
+/// <remarks>
+/// <para>
+/// 台帳を作る前の修正は、直した分岐の隣の枝（同じ判定のほかの方言・実装先・入口・否定や短絡のもう一方）を軸の答えで確かめていない。
+/// 候補は項目の手前の覚えで、標準の軸に答えず、照らす先も持たない。修正の区切りが項目にしたら候補を消す（同じ指摘が項目と候補の
+/// 両方にあると <see cref="BranchAxisLedgerChecks.CandidateProblems"/> が名指す）。
+/// </para>
+/// </remarks>
+/// <param name="Id">候補の Id（小文字・数字・ハイフン）</param>
+/// <param name="Commit">隣の枝を残した修正のコミット（16 進 7〜40 桁）</param>
+/// <param name="Area">領域の標準の軸の一覧の Id</param>
+/// <param name="Branch">隣の枝の文（どの分岐のどの場合が残っているか）</param>
+/// <param name="Finding">きっかけの指摘（指摘の番号か、修正の要約。項目の指摘の文にこの文字列が現れたら、その項目と重なるとみなす）</param>
+public sealed record BranchAxisCandidate(
+    string Id,
+    string Commit,
+    string Area,
+    string Branch,
+    string Finding
+);
+
 /// <summary>
 /// 分岐の軸の台帳の照合（構造・状態・標準の軸への答え・根拠の形）。宣言は純粋なデータで、生成の表に依る照合（証拠・セルの観測・
 /// 水準が出る方言）と判定役の実在は呼び出し側が行う
@@ -443,10 +522,94 @@ public static class BranchAxisLedgerChecks
         RegexOptions.CultureInvariant
     );
 
-    /// <summary>ファイルの名前が台帳の宣言のファイルか</summary>
+    /// <summary>ファイルの名前が台帳の宣言のファイルか（台帳の宣言と、台帳より前の修正の隣の枝の候補の宣言）</summary>
     /// <param name="fileName">ファイルの名前（パスを含まない）</param>
     public static bool IsDeclarationFileName(string fileName) =>
-        string.Equals(fileName, DeclarationFileName, StringComparison.Ordinal);
+        string.Equals(fileName, DeclarationFileName, StringComparison.Ordinal)
+        || string.Equals(fileName, CandidateFileName, StringComparison.Ordinal);
+
+    /// <summary>台帳より前の修正の隣の枝の候補の宣言のファイルの名前（台帳の宣言と同じく、行 Id の照合の本文から外す）</summary>
+    public const string CandidateFileName = "BranchAxisLedgerCandidates.cs";
+
+    private static readonly Regex CommitPattern = new(
+        "^[0-9a-f]{7,40}$",
+        RegexOptions.CultureInvariant
+    );
+
+    /// <summary>台帳より前の修正の隣の枝の候補の問題をすべて並べる</summary>
+    /// <remarks>
+    /// <para>
+    /// 見るのは、Id の形と重複・コミットの形・領域の実在・隣の枝の文の具体さ（<see cref="FactorInventoryGuard.IsVagueReason"/>）・
+    /// きっかけの指摘の空・同じ指摘が項目と候補の両方にあること（項目の指摘の文に候補の指摘の文字列が序数で現れる）。
+    /// </para>
+    /// </remarks>
+    /// <param name="candidates">候補</param>
+    /// <param name="items">台帳の項目</param>
+    /// <param name="areas">領域の標準の軸の一覧</param>
+    public static IReadOnlyList<string> CandidateProblems(
+        IReadOnlyList<BranchAxisCandidate> candidates,
+        IReadOnlyList<BranchAxisItem> items,
+        IReadOnlyList<StandardAxisArea> areas
+    )
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(areas);
+
+        var problems = new List<string>();
+        var areaIds = areas.Select(area => area.Id).ToHashSet(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var candidate in candidates)
+        {
+            if (!IdPattern.IsMatch(candidate.Id ?? ""))
+            {
+                problems.Add($"候補の Id の形でない {candidate.Id}");
+            }
+            else if (!seen.Add(candidate.Id!))
+            {
+                problems.Add($"候補 {candidate.Id} が重複している");
+            }
+
+            if (!CommitPattern.IsMatch(candidate.Commit ?? ""))
+            {
+                problems.Add($"候補 {candidate.Id} のコミットの形でない {candidate.Commit}");
+            }
+
+            if (!areaIds.Contains(candidate.Area ?? ""))
+            {
+                problems.Add($"候補 {candidate.Id} の領域 {candidate.Area} が無い");
+            }
+
+            if (
+                string.IsNullOrWhiteSpace(candidate.Branch)
+                || FactorInventoryGuard.IsVagueReason(candidate.Branch.Trim())
+            )
+            {
+                problems.Add($"候補 {candidate.Id} の隣の枝の文が空か具体的でない");
+            }
+
+            if (string.IsNullOrWhiteSpace(candidate.Finding))
+            {
+                problems.Add($"候補 {candidate.Id} のきっかけの指摘が空");
+                continue;
+            }
+
+            var finding = candidate.Finding.Trim();
+
+            problems.AddRange(
+                items
+                    .Where(item =>
+                        item.Finding?.Contains(finding, StringComparison.Ordinal) == true
+                    )
+                    .Select(item =>
+                        $"候補 {candidate.Id} の指摘 {finding} が項目 {item.Id} にもある（項目にしたら候補を消す）"
+                    )
+            );
+        }
+
+        return problems;
+    }
 
     /// <summary>台帳と標準の軸の一覧の構造の問題をすべて並べる</summary>
     /// <param name="items">台帳の項目</param>
@@ -498,6 +661,14 @@ public static class BranchAxisLedgerChecks
                     )
                     .Select(axis =>
                         $"領域 {area.Id} の軸 {axis.Id} の Id・名前・問いが整っていない"
+                    )
+            );
+            problems.AddRange(
+                area.Axes.Where(axis =>
+                        axis?.UncheckedIn is not null && string.IsNullOrWhiteSpace(axis.UncheckedIn)
+                    )
+                    .Select(axis =>
+                        $"領域 {area.Id} の軸 {axis.Id} の未点検を答える区切り（UncheckedIn）が空"
                     )
             );
 
@@ -650,7 +821,274 @@ public static class BranchAxisLedgerChecks
                     ))
             );
 
-        return [.. definitions, .. answers, .. ranges];
+        var unchecks = UncheckedAnswers(items, areas)
+            .Select(pair => new AxisLevelPending(
+                pair.Item.Id,
+                pair.Item.Area,
+                pair.Axis.Id,
+                UncheckedLevel,
+                pair.Axis.UncheckedIn!,
+                $"既存の項目の新しい軸 {pair.Axis.Name} への答え（未点検）"
+            ));
+
+        return
+        [
+            .. definitions,
+            .. answers,
+            .. ranges,
+            .. ScopeGapPendings(items, areas),
+            .. unchecks,
+        ];
+    }
+
+    /// <summary>未点検の Pending の水準の欄</summary>
+    public const string UncheckedLevel = "未点検";
+
+    /// <summary>
+    /// 未点検を許す軸（<see cref="StandardAxis.UncheckedIn"/>）に答えていない（項目, 軸）を並べる（Pending の一覧と、減るだけの写しの未点検の行が
+    /// 同じこの関数で決める）
+    /// </summary>
+    /// <param name="items">台帳の項目</param>
+    /// <param name="areas">領域の標準の軸の一覧</param>
+    public static IEnumerable<(BranchAxisItem Item, StandardAxis Axis)> UncheckedAnswers(
+        IReadOnlyList<BranchAxisItem> items,
+        IReadOnlyList<StandardAxisArea> areas
+    )
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(areas);
+
+        var areaById = areas
+            .Where(area => area?.Id is not null)
+            .GroupBy(area => area.Id, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+
+        foreach (var item in items.Where(item => item?.Area is not null))
+        {
+            if (!areaById.TryGetValue(item.Area, out var area))
+            {
+                continue;
+            }
+
+            foreach (
+                var axis in (area.Axes ?? []).Where(axis =>
+                    !string.IsNullOrWhiteSpace(axis?.UncheckedIn)
+                )
+            )
+            {
+                var answered = (item.Answers ?? []).Any(answer =>
+                    string.Equals(answer?.Axis, axis.Id, StringComparison.Ordinal)
+                );
+
+                if (!answered)
+                {
+                    yield return (item, axis);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 根拠の範囲の覆わない箱の Pending（水準の欄は <c>範囲 {箱}</c>。関係ない答え・入れない水準・照らす範囲に入れない名前・軸の水準の作らない理由の範囲）
+    /// </summary>
+    private static IEnumerable<AxisLevelPending> ScopeGapPendings(
+        IReadOnlyList<BranchAxisItem> items,
+        IReadOnlyList<StandardAxisArea> areas
+    )
+    {
+        static IEnumerable<AxisLevelPending> Gaps(
+            string? item,
+            string area,
+            string axis,
+            string where,
+            EvidenceScope? scope
+        ) =>
+            (scope?.Gaps ?? [])
+                .Where(gap => gap?.Box is not null)
+                .Select(gap => new AxisLevelPending(
+                    item,
+                    area,
+                    axis,
+                    $"{where}範囲 {gap.Box}",
+                    gap.Reason?.Slice ?? "",
+                    gap.Reason?.Reason ?? ""
+                ));
+
+        foreach (var area in areas.Where(area => area is not null))
+        {
+            foreach (var axis in (area.Axes ?? []).Where(axis => axis is not null))
+            {
+                foreach (var level in (axis.Levels ?? []).Where(level => level is not null))
+                {
+                    foreach (
+                        var gap in Gaps(
+                            null,
+                            area.Id,
+                            axis.Id,
+                            $"{level.Id} の",
+                            level.NotCreated?.Scope
+                        )
+                    )
+                    {
+                        yield return gap;
+                    }
+                }
+            }
+        }
+
+        foreach (var item in items.Where(item => item is not null))
+        {
+            foreach (var answer in (item.Answers ?? []).Where(answer => answer is not null))
+            {
+                foreach (var gap in Gaps(item.Id, item.Area, answer.Axis, "", answer.Scope))
+                {
+                    yield return gap;
+                }
+
+                foreach (
+                    var excluded in (answer.Excluded ?? []).Where(excluded => excluded is not null)
+                )
+                {
+                    foreach (
+                        var gap in Gaps(
+                            item.Id,
+                            item.Area,
+                            answer.Axis,
+                            $"{excluded.Level} の",
+                            excluded.Reason?.Scope
+                        )
+                    )
+                    {
+                        yield return gap;
+                    }
+                }
+            }
+
+            foreach (
+                var excluded in (item.RangeExclusions ?? []).Where(excluded => excluded is not null)
+            )
+            {
+                foreach (
+                    var gap in Gaps(
+                        item.Id,
+                        item.Area,
+                        "range",
+                        $"{excluded.Target} の",
+                        excluded.Reason?.Scope
+                    )
+                )
+                {
+                    yield return gap;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 台帳が名指す作らない形の宣言の名前（<see cref="LevelReason.NotGeneratedId"/>）のうち、宣言に無いものを並べる（軸の水準の作らない理由・
+    /// 項目の入れない水準・宣言の点検の Pending・照らす範囲に入れない名前の全部の理由を見る）
+    /// </summary>
+    /// <param name="items">台帳の項目</param>
+    /// <param name="areas">領域の標準の軸の一覧</param>
+    /// <param name="knownIds">作らない形の宣言の名前（<c>生成器/Id</c>）の全部</param>
+    public static IReadOnlyList<string> NotGeneratedIdProblems(
+        IReadOnlyList<BranchAxisItem> items,
+        IReadOnlyList<StandardAxisArea> areas,
+        IReadOnlySet<string> knownIds
+    )
+    {
+        ArgumentNullException.ThrowIfNull(knownIds);
+
+        return
+        [
+            .. NamedReasons(items, areas)
+                .Where(entry => entry.Reason.NotGeneratedId is { } id && !knownIds.Contains(id))
+                .Select(entry =>
+                    $"{entry.Where}: 作らない形の宣言 {entry.Reason.NotGeneratedId} が無い"
+                ),
+        ];
+    }
+
+    /// <summary>
+    /// 台帳の全部の理由を、置き場所の名前と並べる（軸の水準の作らない理由・項目の入れない水準・宣言の点検の Pending・照らす範囲に入れない名前）
+    /// </summary>
+    /// <param name="items">台帳の項目</param>
+    /// <param name="areas">領域の標準の軸の一覧</param>
+    /// <remarks>
+    /// <para>
+    /// 置き場所の名前は、軸の水準が <c>{領域}/{軸}/{水準}</c>、入れない水準が <c>{項目}/{軸}/{水準}</c>、宣言の点検が
+    /// <c>{項目}/{軸}/{メンバー}</c>、照らす範囲が <c>{項目}/range/{名前}</c>。理由の無い置き場所は並べない。
+    /// </para>
+    /// <para>
+    /// 作らない形の名指しの実在の照合（<see cref="NotGeneratedIdProblems"/>）と、行列の生成物の方針の一覧が同じ並べ方を通す。
+    /// </para>
+    /// </remarks>
+    public static IReadOnlyList<(string Where, LevelReason Reason)> NamedReasons(
+        IReadOnlyList<BranchAxisItem> items,
+        IReadOnlyList<StandardAxisArea> areas
+    )
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(areas);
+        var named = new List<(string Where, LevelReason? Reason)>();
+
+        foreach (var area in areas.Where(area => area is not null))
+        {
+            foreach (var axis in (area.Axes ?? []).Where(axis => axis is not null))
+            {
+                named.AddRange(
+                    (axis.Levels ?? [])
+                        .Where(level => level is not null)
+                        .Select(level =>
+                            ($"{area.Id}/{axis.Id}/{level.Id}", (LevelReason?)level.NotCreated)
+                        )
+                );
+            }
+        }
+
+        foreach (var item in items.Where(item => item is not null))
+        {
+            foreach (var answer in (item.Answers ?? []).Where(answer => answer is not null))
+            {
+                named.AddRange(
+                    (answer.Excluded ?? [])
+                        .Where(excluded => excluded is not null)
+                        .Select(excluded =>
+                            (
+                                $"{item.Id}/{answer.Axis}/{excluded.Level}",
+                                (LevelReason?)excluded.Reason
+                            )
+                        )
+                );
+                named.AddRange(
+                    (answer.Declarations ?? [])
+                        .Where(declaration => declaration is not null)
+                        .SelectMany(declaration =>
+                            (declaration.Pendings ?? []).Select(pending =>
+                                (
+                                    $"{item.Id}/{answer.Axis}/{declaration.Member}",
+                                    (LevelReason?)pending
+                                )
+                            )
+                        )
+                );
+            }
+
+            named.AddRange(
+                (item.RangeExclusions ?? [])
+                    .Where(excluded => excluded is not null)
+                    .Select(excluded =>
+                        ($"{item.Id}/range/{excluded.Target}", (LevelReason?)excluded.Reason)
+                    )
+            );
+        }
+
+        return
+        [
+            .. named
+                .Where(entry => entry.Reason is not null)
+                .Select(entry => (entry.Where, entry.Reason!)),
+        ];
     }
 
     /// <summary>領域の範囲の軸の Id を並べた名前（答えだけの項目の照らす範囲の Pending の軸の欄）</summary>
@@ -1202,7 +1640,12 @@ public static class BranchAxisLedgerChecks
 
             if (answer is null)
             {
-                yield return $"標準の軸 {axis.Id}（{axis.Name}）に答えていない（交差させるか、関係ない理由を書く）";
+                // 未点検を許す軸の答えの無さは、減るだけの写しの未点検の行が許す（写しに無ければ写しの照合が赤にする）
+                if (string.IsNullOrWhiteSpace(axis.UncheckedIn))
+                {
+                    yield return $"標準の軸 {axis.Id}（{axis.Name}）に答えていない（交差させるか、関係ない理由を書く）";
+                }
+
                 continue;
             }
 

@@ -2171,8 +2171,9 @@ internal sealed partial class SyncModelRun : IAsyncDisposable
     /// <summary>
     /// 打ち切った行 R から始まる一意な値の回転（R・H1・H2…の行のキー。当たらなければ null）：R のサーバーの値をローカルの
     /// 別の行 H1 が持ち、H1 のサーバーの値をローカルの別の行 H2 が持ち…と辿って R に戻る。2 行の厳密な入れ替え（H1 のサーバーの
-    /// 値を R がローカルで持つ）はその最短の形。docs の既知の割り切り（一意な値を回した行は、2 行でも 3 行以上でも適用できない）の
-    /// 形で、回転の途中の行が未送信の変更を持っていても、古い写しのままでも同じ。一意な値の同じさはサーバー役の比べ方
+    /// 値を R がローカルで持つ）はその最短の形。docs/code-generation.ja.md「競合」のとおり今のエンジンは回した行を 1 回の適用で
+    /// 降ろすので、この形の打ち切りは違反として名指しする。回転の途中の行が未送信の変更を持っていても、古い写しのままでも同じ形として
+    /// 数える。一意な値の同じさはサーバー役の比べ方
     /// （<see cref="ISyncModelServerRole.UniqueValues"/>）で見る
     /// </summary>
     internal static IReadOnlyList<string>? UniqueRotation(

@@ -328,7 +328,7 @@ public class SyncPlannerTests
         100L,
         true
     )]
-    // WithinLengthPrefix の保守側：事実の無い列・割り切れない事実・文字集合を変える変更・縮める変更は受けない
+    // WithinLengthPrefix の保守側（前寄せ）：事実の無い列・割り切れない事実・文字集合を変える変更・縮める変更は受けない
     [InlineData(
         ForeignKeyColumnWidening.WithinLengthPrefix,
         "varchar(20)",

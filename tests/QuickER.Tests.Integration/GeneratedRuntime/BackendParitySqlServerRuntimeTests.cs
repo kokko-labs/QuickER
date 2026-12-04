@@ -104,7 +104,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "KF-binary-padding",
             KnownKind.Accepted,
             null,
-            "SQL Server は binary(n) の列へ短い値を 0x00 で詰めて保存し、詰めた値で読み戻す（短いキーでも詰めたキーでも同じ行が見つかる）。インメモリは書いた値のまま持つ（docs のインメモリの節「実 DB との既知の乖離」。値は ExpectedLines が固定する）",
+            "SQL Server は binary(n) の列へ短い値を 0x00 で詰めて保存し、詰めた値で読み戻す（短いキーでも詰めたキーでも同じ行が見つかる）。インメモリは書いた値のまま持つ（docs/code-generation.ja.md「実 DB との既知の乖離」。値は ExpectedLines が固定する）",
             "key-shape-binary-short-key-full",
             KnownMatch.ExactSignature,
             "inmemory-differs"

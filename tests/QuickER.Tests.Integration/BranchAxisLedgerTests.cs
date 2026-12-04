@@ -62,6 +62,11 @@ public sealed class BranchAxisLedgerTests
             [BranchAxisLedgerEntries.ValueBinding] = Enum.GetNames<RuntimeTarget>(),
             [BranchAxisLedgerEntries.SyncEngine] = Enum.GetNames<SyncModelTransport>(),
             [BranchAxisLedgerEntries.SqliteJudgment] = [DialectNames.Sqlite],
+            [BranchAxisLedgerEntries.EfCore] = EfCoreTargetNames,
+            [BranchAxisLedgerEntries.OpenApi] = [nameof(RuntimeTarget.Remote)],
+            [BranchAxisLedgerEntries.Navigation] = Enum.GetNames<RuntimeTarget>(),
+            // EditModel は実装先に依らないので製品の列挙は無く、領域の名前の定数 1 つだけを持つことを照らす
+            [BranchAxisLedgerEntries.EditModel] = [BranchAxisLedgerEntries.EditModelTarget],
         };
         var problems = BranchAxisLedgerEntries
             .Areas.Where(area =>
@@ -79,6 +84,82 @@ public sealed class BranchAxisLedgerTests
             .ToList();
 
         NotGeneratedGuard.Verify("領域の範囲の名前が製品と合わない", problems);
+    }
+
+    /// <summary>範囲の全体の次元が名指す正本の名前 → 製品の値</summary>
+    private static readonly Dictionary<string, IReadOnlyList<string>> ScopeCanonicals = new(
+        StringComparer.Ordinal
+    )
+    {
+        ["RuntimeTarget"] = Enum.GetNames<RuntimeTarget>(),
+        ["SyncModelTransport"] = Enum.GetNames<SyncModelTransport>(),
+        ["DialectNames.All"] = DialectNames.All,
+        ["RuntimeTarget.EfCore"] = EfCoreTargetNames,
+    };
+
+    /// <summary>実装先の正本のうち EF Core 版のもの（RuntimeTargets の性質から引く）</summary>
+    private static string[] EfCoreTargetNames =>
+        [
+            .. RuntimeTargets
+                .All.Where(info => info.Engine == RuntimeEngineKind.EfCore)
+                .Select(info => info.Target.ToString()),
+        ];
+
+    /// <summary>範囲の全体の次元のうち正本を名指すものは、正本と同じ値の集合を持ち、知っている正本はどれもどこかの次元が名指す</summary>
+    /// <remarks>
+    /// <para>
+    /// 正本に値を足して範囲の全体を書き直し忘れると、新しい値を確かめていない否定の主張が全体を覆うとして通る。正本を持たない次元は
+    /// 次元の宣言に理由を書く（<see cref="ScopeDimension.NoCanonicalReason"/>。形は <see cref="EvidenceScopes.UniverseProblems"/> が照らす）。
+    /// </para>
+    /// </remarks>
+    [Fact(
+        DisplayName = "[範囲] 範囲の全体の次元が名指す正本（実装先・転送・方言）は製品の値と同じ集合で、知っている正本はどれも名指される"
+    )]
+    public void ScopeUniverses_MatchProductNames()
+    {
+        var problems = new List<string>();
+        var named = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var area in BranchAxisLedgerEntries.Areas)
+        {
+            foreach (var dimension in area.Universe?.Dimensions ?? [])
+            {
+                if (string.IsNullOrWhiteSpace(dimension.Canonical))
+                {
+                    continue;
+                }
+
+                named.Add(dimension.Canonical);
+
+                if (!ScopeCanonicals.TryGetValue(dimension.Canonical, out var values))
+                {
+                    problems.Add(
+                        $"領域 {area.Id} の範囲の次元 {dimension.Id} が知らない正本 {dimension.Canonical} を名指す（このテストの正本の表に足す）"
+                    );
+                    continue;
+                }
+
+                var missing = values.Except(dimension.Values, StringComparer.Ordinal).ToList();
+                var extra = dimension.Values.Except(values, StringComparer.Ordinal).ToList();
+
+                if (missing.Count > 0 || extra.Count > 0)
+                {
+                    problems.Add(
+                        $"領域 {area.Id} の範囲の次元 {dimension.Id} の値が正本 {dimension.Canonical} と一致しない（範囲に無い：{string.Join(", ", missing)}／正本に無い：{string.Join(", ", extra)}）"
+                    );
+                }
+            }
+        }
+
+        problems.AddRange(
+            ScopeCanonicals
+                .Keys.Where(canonical => !named.Contains(canonical))
+                .Select(canonical =>
+                    $"正本 {canonical} を名指す範囲の次元が無い（次元の Canonical に書くか、表から消す）"
+                )
+        );
+
+        NotGeneratedGuard.Verify("範囲の全体の次元が正本と合わない", problems);
     }
 
     [Fact(

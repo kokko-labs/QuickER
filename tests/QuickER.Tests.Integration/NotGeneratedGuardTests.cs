@@ -14,8 +14,10 @@ namespace QuickER.Tests.Integration;
 /// </remarks>
 public sealed class NotGeneratedGuardTests
 {
-    /// <summary>このアセンブリの宣言（QuickER.Tests の DslFuzz・NameFuzz の宣言をリンクで含む）</summary>
-    private static IReadOnlyList<NotGeneratedDeclaration> Declarations { get; } =
+    /// <summary>
+    /// このアセンブリの宣言（QuickER.Tests の DslFuzz・NameFuzz の宣言をリンクで含む。機能 × 実装先の行列の照合と描画も使う）
+    /// </summary>
+    internal static IReadOnlyList<NotGeneratedDeclaration> Declarations { get; } =
     [
         .. NotGeneratedGuard
             .InAssembly(typeof(NotGeneratedGuardTests).Assembly)

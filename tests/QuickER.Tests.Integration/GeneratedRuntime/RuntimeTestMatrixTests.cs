@@ -64,6 +64,13 @@ public sealed class RuntimeTestMatrixTests
         var problems = RuntimeMatrix
             .CellProblems(RuntimeMatrixRows.All, cells)
             .Concat(RuntimeMatrix.BasisProblems(RuntimeMatrixRows.All, EngineRepository.Root()))
+            .Concat(
+                RuntimeMatrix.NotGeneratedProblems(
+                    RuntimeMatrixRows.All,
+                    cells,
+                    NotGeneratedGuardTests.Declarations
+                )
+            )
             .ToList();
 
         problems
@@ -106,7 +113,15 @@ public sealed class RuntimeTestMatrixTests
 
         GeneratedTextFile.Verify(
             Path.Combine(EngineRepository.Root(), RuntimeMatrix.DocumentPath),
-            RuntimeMatrix.Render(RuntimeMatrixRows.All, cells),
+            RuntimeMatrix.Render(
+                RuntimeMatrixRows.All,
+                cells,
+                NotGeneratedGuardTests.Declarations,
+                BranchAxisLedgerChecks.NamedReasons(
+                    BranchAxisLedgerEntries.Items,
+                    BranchAxisLedgerEntries.Areas
+                )
+            ),
             "機能 × 実装先の行列",
             RuntimeMatrix.RegenerateSteps
         );
@@ -227,6 +242,129 @@ public sealed class RuntimeTestMatrixTests
             )
             .Should()
             .HaveCount(2);
+
+        // 作らない形のセル：担当のセルは通し、行に無い機能・RuntimeTarget の名前でない実装先（数字の綴りを含む）・宣言のセル・
+        // 担当の無いセルを名指す。行列の外の宣言のセルは見ない
+        NotGeneratedDeclaration Declare(
+            NotGeneratedMatrix matrix,
+            params NotGeneratedCell[] cells
+        ) =>
+            new(
+                "FeatureGenerator",
+                ["Part/Fuzz"],
+                [
+                    NotGenerated.Accepted(
+                        "shape",
+                        "作らない形の文",
+                        "作らない理由の文",
+                        NotGenerated.Unguarded
+                    ) with
+                    {
+                        Cells = cells,
+                    },
+                ]
+            )
+            {
+                Matrix = matrix,
+            };
+        RuntimeMatrix
+            .NotGeneratedProblems(
+                [Row(allButSqlite)],
+                [Cover(RuntimeTarget.AdoSqlite)],
+                [Declare(NotGeneratedMatrix.Runtime, new NotGeneratedCell("Feature", "AdoSqlite"))]
+            )
+            .Should()
+            .BeEmpty();
+        RuntimeMatrix
+            .NotGeneratedProblems(
+                [Row(allButSqlite)],
+                [Cover(RuntimeTarget.AdoSqlite)],
+                [
+                    Declare(
+                        NotGeneratedMatrix.Runtime,
+                        new NotGeneratedCell("Unknown", "AdoSqlite"),
+                        new NotGeneratedCell("Feature", "Sqlite"),
+                        new NotGeneratedCell("Feature", "0"),
+                        new NotGeneratedCell("Feature", "InMemory")
+                    ),
+                ]
+            )
+            .Should()
+            .SatisfyRespectively(
+                problem => problem.Should().Contain("[Unknown × AdoSqlite] の機能が行列の行に無い"),
+                problem => problem.Should().Contain("[Feature × Sqlite] の実装先が RuntimeTarget"),
+                problem => problem.Should().Contain("[Feature × 0] の実装先が RuntimeTarget"),
+                problem =>
+                    problem
+                        .Should()
+                        .Contain("[Feature × InMemory] は担当でない（空き（きっかけ待ち））")
+            );
+        RuntimeMatrix
+            .NotGeneratedProblems(
+                [Row(remoteCovered)],
+                [Cover(RuntimeTarget.AdoSqlite)],
+                [Declare(NotGeneratedMatrix.Runtime, new NotGeneratedCell("Feature", "Remote"))]
+            )
+            .Should()
+            .ContainSingle(problem => problem.Contains("[Feature × Remote] は担当が無い"));
+        RuntimeMatrix
+            .NotGeneratedProblems(
+                [Row(allButSqlite)],
+                [Cover(RuntimeTarget.AdoSqlite)],
+                [
+                    Declare(
+                        NotGeneratedMatrix.Outside("行列の外の理由の文"),
+                        new NotGeneratedCell("Unknown", "0")
+                    ),
+                ]
+            )
+            .Should()
+            .BeEmpty();
+
+        // 描画：作らない形の外すセルの数と名前・方針の節の形と台帳の Pending
+        var rendered = RuntimeMatrix.Render(
+            [Row(allButSqlite)],
+            [Cover(RuntimeTarget.AdoSqlite)],
+            [
+                Declare(
+                    NotGeneratedMatrix.Runtime,
+                    new NotGeneratedCell("Feature", "AdoSqlite")
+                ) with
+                {
+                    Shapes =
+                    [
+                        NotGenerated
+                            .Pending(
+                                "policy-shape",
+                                "作らない形の文",
+                                NotGeneratedPolicies.QuickErFirstSlice,
+                                "作らない理由の文",
+                                NotGenerated.Unguarded
+                            )
+                            .InCells(["Feature"], "AdoSqlite")
+                            .UnderPolicy(NotGeneratedPolicies.QuickErFirst),
+                    ],
+                },
+            ],
+            [
+                (
+                    "item/axis/level",
+                    LevelReason.Pending(NotGeneratedPolicies.QuickErFirstSlice, "後で作る理由の文")
+                ),
+                ("item/axis/other", LevelReason.Pending("ほかの区切り", "後で作る理由の文")),
+            ]
+        );
+        rendered.Should().Contain(" 担当（作らない形 1・Pending 1） |");
+        rendered
+            .Should()
+            .Contain(
+                $"担当＝`FeatureAdoSqliteRuntimeTests`。作らない形＝`FeatureGenerator/policy-shape`（Pending：{NotGeneratedPolicies.QuickErFirstSlice}）"
+            );
+        rendered
+            .Should()
+            .Contain("- 作らない形 `FeatureGenerator/policy-shape`（Feature × AdoSqlite）");
+        rendered.Should().Contain("- 台帳の Pending `item/axis/level`");
+        rendered.Should().NotContain("item/axis/other");
 
         // リモートのサーバー：名乗らない・両方・リモート以外が名乗る・リモートをサーバーに書く
         RuntimeMatrix

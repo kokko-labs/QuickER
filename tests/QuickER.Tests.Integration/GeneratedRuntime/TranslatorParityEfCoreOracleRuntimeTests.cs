@@ -23,7 +23,7 @@ public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixt
     /// <summary>EF Core（Oracle）の答えが C# と割れると分かっている行と、その理由</summary>
     /// <remarks>
     /// 整数の列と decimal の列の比較は、EF Core が整数の列を相手の列の型へ CAST し、その型に入らない行で桁あふれの例外になる
-    /// （docs のコード生成の EF Core の節「Known limitation」の割り切り）。
+    /// （docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）。
     /// </remarks>
     private static readonly IReadOnlyDictionary<string, string> KnownRows = new Dictionary<
         string,
@@ -38,10 +38,10 @@ public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixt
     };
 
     private const string NullsSortLast =
-        "Oracle は null を最大の値とみなし、昇順で末尾・降順で先頭に並べる。EF Core はつないだ DB の並べ方に従い、C# の OrderBy は null を最小に置く（docs/code-generation.md のインメモリの節「Known divergences from a real database」：Ordering treats null as the smallest value）";
+        "Oracle は null を最大の値とみなし、昇順で末尾・降順で先頭に並べる。EF Core はつないだ DB の並べ方に従い、C# の OrderBy は null を最小に置く（docs/code-generation.md「Known divergences from a real database」：Ordering treats null as the smallest value）";
 
     private const string ColumnCast =
-        "整数の列と decimal の列の比較は、EF Core が整数の列を相手の列の型（DECIMAL(10,2)）へ CAST し、整数部の桁が入らない行で ORA-01438 になる（docs の EF Core の節の既知の割り切り）";
+        "整数の列と decimal の列の比較は、EF Core が整数の列を相手の列の型（DECIMAL(10,2)）へ CAST し、整数部の桁が入らない行で ORA-01438 になる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）";
 
     /// <summary>生成物に列が無いので流せない行と、その理由</summary>
     private static readonly IReadOnlyDictionary<string, string> NotApplicableRows = new Dictionary<

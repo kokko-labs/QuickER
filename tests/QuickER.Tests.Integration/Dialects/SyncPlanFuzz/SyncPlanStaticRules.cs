@@ -50,7 +50,7 @@ internal sealed record SyncPlanStaticVerdict(
 ///   製品は同期後に列の残らない表の列の削除を計画から外す＝<see cref="SyncPlanWarningKind.TableLeftWithoutColumns"/>）。</item>
 ///   <item>R7：列の型の変更の後、残す外部キーのその列を含む組の両端を DB が必ず断る組にしない（PostgreSQL 42804・Oracle ORA-02267。外し直しの
 ///   方言は R2 が先に当たる）。断る組は測った事実（<see cref="SyncPlanFuzzDialect.RefusesForeignKeyTypes"/>）で判定する。製品の宣言
-///   （<see cref="SyncDialectCapabilities.AreForeignKeyCompatibleTypes"/>）は「真なら DB が必ず受け入れる」保守側なので、偽の組の一部
+///   （<see cref="SyncDialectCapabilities.AreForeignKeyCompatibleTypes"/>）は「真なら DB が必ず受け入れる」保守側（名指し・除外・外し直し）なので、偽の組の一部
 ///   （PostgreSQL の整数の子と小数の親・文字列どうし、Oracle の NUMBER どうし）を DB は受け入れる。その組は予言しない。</item>
 ///   <item>R8：外部キーを足すとき、組の両端のその時点の型を DB が必ず断る組にしない（MySQL 3780・SQL Server 1778 / 1753・PostgreSQL 42804・
 ///   Oracle ORA-02267）。DB 側の図の外部キーが同じ型のまま持っていた組（外して付け直す文）は、DB が受け入れたので数えない。断る組の判定は R7 と同じ。
@@ -349,7 +349,7 @@ internal static class SyncPlanStaticRules
     /// この宣言の方言では MySQL だけ）を最後に持つ前寄せだけを見る。
     /// 断られるかは測った事実（R7 の <see cref="SyncPlanFuzzDialect.RefusesForeignKeyTypes"/> など）で予言し、製品の宣言
     /// （<see cref="SyncDialectCapabilities.AreForeignKeyCompatibleTypes"/>）が偽でも DB が受ける型の変更の前寄せは免除しない。宣言は
-    /// 「真なら DB が必ず受け入れる」保守側で、宣言が偽の組を「必ず断られる」とみなして前寄せすると、DB が受ける変更が先頭で通り、断られる
+    /// 「真なら DB が必ず受け入れる」保守側（名指し・除外・外し直し）で、宣言が偽の組を「必ず断られる」とみなして前寄せすると、DB が受ける変更が先頭で通り、断られる
     /// 文が後ろに残る（4 回目の効果測定の 4PE2：Oracle が受ける子の小数の精度の変更を前寄せし、断られる親の変更が後ろに残った）。
     /// </remarks>
     private static IEnumerable<string> MovedFirstNotFailing(
@@ -1933,7 +1933,7 @@ internal static class SyncPlanStaticRules
     /// <param name="liveTable">DB の制約の表（外部キーは子の表）</param>
     /// <param name="foreignKeyIndexCollides">
     /// MySQL の同じ表の外部キーと一意制約を重なるとみなすか（外部キーの列に索引が無いと、DB が外部キーと同じ名前の索引を作る。R4 は数えず、
-    /// W3 は製品の保守側の判定として数える）
+    /// W3 は製品の保守側（除外）の判定として数える）
     /// </param>
     /// <remarks>
     /// <list type="bullet">

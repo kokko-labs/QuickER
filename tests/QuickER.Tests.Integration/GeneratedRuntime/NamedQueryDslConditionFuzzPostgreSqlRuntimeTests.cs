@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// </summary>
 /// <remarks>
 /// 文字列の大文字小文字・空白は <see cref="DslCaseRule.PostgreSql"/>（docs の表の EF Core（PostgreSQL）の行と固定長の列の段落）、
-/// NULL の並ぶ位置は昇順で末尾（docs のインメモリの節「実 DB との既知の乖離」）。失敗のキーの入口は <c>dsl-postgresql-</c>。
+/// NULL の並ぶ位置は昇順で末尾（docs/code-generation.ja.md「実 DB との既知の乖離」）。失敗のキーの入口は <c>dsl-postgresql-</c>。
 /// </remarks>
 [Collection(PostgreSqlContainerCollection.Name)]
 [Trait("RequiresDocker", "true")]

@@ -64,7 +64,7 @@ internal abstract partial class SyncPlanFuzzDialect
     /// <param name="parentType">親の列の型</param>
     /// <remarks>
     /// <para>
-    /// 製品の宣言（<see cref="SyncDialectCapabilities.AreForeignKeyCompatibleTypes"/>）は「真なら DB が必ず受け入れる」保守側なので、
+    /// 製品の宣言（<see cref="SyncDialectCapabilities.AreForeignKeyCompatibleTypes"/>）は「真なら DB が必ず受け入れる」保守側（名指し・除外・外し直し）なので、
     /// 偽の組の一部を DB は受け入れる。宣言が偽で、ここに書いた測った事実が「断る」とする組だけを断ると答える。測っていない型の組は
     /// 断るとは言わない（予言しない側に倒す）。宣言が真の組は断らない。
     /// </para>

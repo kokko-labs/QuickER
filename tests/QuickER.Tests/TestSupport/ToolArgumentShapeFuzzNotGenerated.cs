@@ -21,5 +21,12 @@ internal static class ToolArgumentShapeFuzzNotGenerated
                     "`DiagramEdit/ToolArgument`"
                 ),
             ]
-        );
+        )
+        {
+            NoAreaReason =
+                "MCP のツールの引数の形の総当たりで、台帳の領域（値の束縛・同期の計画・同期のエンジン・SQLite の判定）の軸で答える形でない",
+            Matrix = NotGeneratedMatrix.Outside(
+                "MCP のツールの引数の形の総当たりで、生成コードのランタイムの機能 × 実装先と関係が無い"
+            ),
+        };
 }

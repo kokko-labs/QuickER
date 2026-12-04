@@ -97,7 +97,7 @@ public sealed record TranslatorParityBinding(IReadOnlyDictionary<string, string>
         TranslatorParityBindingRows.BuildPredicate(this, null, null);
 
     /// <summary>
-    /// 比べる値を変えた述語（既知の割り切りの写しが、DB が値を受け取った形を C# で評価するのに使う）
+    /// 比べる値を変えた述語（既知の割り切りの写し〔docs/code-generation.ja.md「大文字小文字・空白・日付部品」〕が、DB が値を受け取った形を C# で評価するのに使う）
     /// </summary>
     /// <param name="single">単一の値の変え方（null なら変えない）</param>
     /// <param name="element">リスト・配列の要素の変え方（null なら変えない）</param>

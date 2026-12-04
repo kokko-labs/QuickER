@@ -20,9 +20,11 @@ namespace QuickER.Tests.GeneratedFixture;
 /// 値オブジェクトの列は実装先の一致（<c>BackendParityRuntimeTests</c> のシナリオ <c>query-null-comparison-and-ordering</c>）が守る。
 /// </para>
 /// <para>
-/// 射程（既知の乖離）: 補償が効くのは「否定が比較に直接乗っている」場合だけで、論理演算子を挟んだ複合否定
-/// （<c>!(a == b &amp;&amp; c)</c> など）は De Morgan 展開されず <c>NOT (...)</c> で包まれる。NULL 許容の列の関係演算の否定も
-/// 同じく <c>NOT (UNKNOWN)</c> で NULL の行が落ち、C# とは割れるので、結果の比較では固定できない。ここではその形を固定する。
+/// 射程: 補償が効くのは「否定が比較に直接乗っている」場合だけで、論理演算子を挟んだ複合否定
+/// （<c>!(a == b &amp;&amp; c)</c> など）は De Morgan 展開されず <c>NOT (...)</c> で包まれる（docs/code-generation.ja.md「NULL の補償」の既知の割り切り）。
+/// NULL 許容の列の順序比較を直接否定した形（<c>!(p.A &gt; 1)</c>）は、翻訳器が反転せずに <c>NOT (...)</c> で包んで NULL の行を落とす。
+/// docs は直接の否定を反転すると書くので誤りで、修正の区切り「翻訳器」で直す（値の束縛の生成の表の作らない形の Pending
+/// <c>nullable-column-negated-ordering</c>）。誤りの形を固定する表明は置かない。
 /// </para>
 /// </remarks>
 public sealed class SqlExpressionTranslatorNullComparisonTests
@@ -66,12 +68,5 @@ public sealed class SqlExpressionTranslatorNullComparisonTests
         var sqlServer = RunSqlServer(p => p.Name1 != name);
         sqlServer.Parameters.Should().ContainSingle("補償しても値は 1 回だけバインドする");
         sqlServer.Parameters[0].ColumnName.Should().Be("Name1", "対辺の列名は明示型付けに使う");
-    }
-
-    // 残す理由（P3-6）：等値以外の否定を NOT (...) で包む形は、NULL 許容の列では C# と割れる既知の乖離のため結果では固定できない（移した先：TranslatorParityPredicateRows の行 relational-negated-greater-not-null-column）
-    [Fact(DisplayName = "対照: 等値以外の否定は NOT (...) で包まれる")]
-    public void NegatedNonEqualityComparison_StillWrapsInNot()
-    {
-        RunSqlServer(p => !(p.A > 1)).Sql.Should().Be("NOT ([A] > @p0)");
     }
 }

@@ -32,5 +32,12 @@ internal static class CanvasInputNotGenerated
                     NotGenerated.Unguarded
                 ),
             ]
-        );
+        )
+        {
+            NoAreaReason =
+                "GUI のキャンバスの入力の列で、台帳の領域（値の束縛・同期の計画・同期のエンジン・SQLite の判定）の軸で答える形でない",
+            Matrix = NotGeneratedMatrix.Outside(
+                "GUI のキャンバスのビヘイビアへの入力の列で、生成コードのランタイムの機能 × 実装先と関係が無い"
+            ),
+        };
 }

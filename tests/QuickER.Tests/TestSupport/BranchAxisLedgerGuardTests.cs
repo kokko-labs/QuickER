@@ -33,6 +33,60 @@ public sealed class BranchAxisLedgerGuardTests
             BoundItemProblems(BranchAxisLedgerEntries.Items, NotGeneratedGuardTests.GuardChecker())
         );
 
+    [Fact(DisplayName = "[台帳] 台帳が名指す作らない形の宣言の名前（生成器/Id）は宣言にある")]
+    public void NotGeneratedIds_Exist() =>
+        NotGeneratedGuard.Verify(
+            "分岐の軸の台帳が無い作らない形の宣言を名指す",
+            BranchAxisLedgerChecks.NotGeneratedIdProblems(
+                BranchAxisLedgerEntries.Items,
+                BranchAxisLedgerEntries.Areas,
+                NotGeneratedGuard.ShapeNames([
+                    .. NotGeneratedGuardTests.Found.Select(found => found.Declaration),
+                ])
+            )
+        );
+
+    [Fact(
+        DisplayName = "[台帳] 領域の範囲の全体は整い、範囲を書いた否定の主張（台帳と作らない形）は範囲の全体を規則どおりに覆う"
+    )]
+    public void EvidenceScopes_AreWellFormed() =>
+        NotGeneratedGuard.Verify(
+            "否定の主張の根拠の範囲に問題がある",
+            EvidenceScopes.ClaimProblems(
+                BranchAxisLedgerEntries.Items,
+                BranchAxisLedgerEntries.Areas,
+                [.. NotGeneratedGuardTests.Found.Select(found => found.Declaration)]
+            )
+        );
+
+    [Fact(
+        DisplayName = "[台帳] 台帳より前の修正の隣の枝の候補は、実在する領域と具体的な隣の枝を持ち、項目と同じ指摘を持たない"
+    )]
+    public void Candidates_AreWellFormed()
+    {
+        var output = TestContext.Current.TestOutputHelper;
+        var candidates = BranchAxisLedgerCandidates.All;
+
+        // 候補は項目の手前の覚えなので、照合の成否に依らず毎回並べる（修正の区切りが項目にするときの入口）
+        output?.WriteLine($"台帳より前の修正の隣の枝の候補 {candidates.Count} 件");
+
+        foreach (var candidate in candidates)
+        {
+            output?.WriteLine(
+                $"  {candidate.Id} [{candidate.Area}] {candidate.Commit}（{candidate.Finding}）：{candidate.Branch}"
+            );
+        }
+
+        NotGeneratedGuard.Verify(
+            "台帳より前の修正の隣の枝の候補が整っていない",
+            BranchAxisLedgerChecks.CandidateProblems(
+                candidates,
+                BranchAxisLedgerEntries.Items,
+                BranchAxisLedgerEntries.Areas
+            )
+        );
+    }
+
     /// <summary>結び済みの項目の判定役と生成の表の問題</summary>
     /// <param name="items">台帳の項目</param>
     /// <param name="guardProblems">判定役の本文 → 照合の問題</param>

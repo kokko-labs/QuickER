@@ -380,16 +380,119 @@ public static class RuntimeMatrix
         return problems;
     }
 
+    /// <summary>
+    /// 行列のセルへ入力を渡す作らない形の宣言（<see cref="NotGeneratedMatrix.Runtime"/>）が外すセルの問題：機能が行に無い・実装先が
+    /// <see cref="RuntimeTarget"/> の名前でない・セルが担当でない（宣言のセルか担当が無い）
+    /// </summary>
+    /// <param name="rows">行の表</param>
+    /// <param name="cells">担当のセル</param>
+    /// <param name="declarations">作らない形の宣言</param>
+    /// <remarks>
+    /// <para>
+    /// 実装先は名前の序数一致で読む（<see cref="Enum.TryParse{TEnum}(string, out TEnum)"/> は数字の綴りも受けるので使わない）。
+    /// 担当でないセルを名指すのは、守りを外すと書いた形が、守っていないセルを指して黙って意味を失わないため。
+    /// </para>
+    /// </remarks>
+    public static IReadOnlyList<string> NotGeneratedProblems(
+        IReadOnlyList<RuntimeFeatureRow> rows,
+        IReadOnlyList<RuntimeCoverage> cells,
+        IReadOnlyList<NotGeneratedDeclaration> declarations
+    )
+    {
+        var problems = new List<string>();
+        var targets = Enum.GetValues<RuntimeTarget>()
+            .ToDictionary(target => target.ToString(), StringComparer.Ordinal);
+
+        foreach (var (name, _, cell) in RuntimeShapeCells(declarations))
+        {
+            var where = $"作らない形 {name} のセル [{cell.Feature} × {cell.Target}]";
+            var row = rows.FirstOrDefault(row =>
+                string.Equals(row.Feature, cell.Feature, StringComparison.Ordinal)
+            );
+
+            if (row is null)
+            {
+                problems.Add($"{where} の機能が行列の行に無い");
+                continue;
+            }
+
+            if (!targets.TryGetValue(cell.Target, out var target))
+            {
+                problems.Add($"{where} の実装先が RuntimeTarget の名前でない");
+                continue;
+            }
+
+            if (row.Declared.TryGetValue(target, out var declared))
+            {
+                problems.Add(
+                    $"{where} は担当でない（{KindLabel(declared)}）。担当でないセルを外す"
+                );
+                continue;
+            }
+
+            if (OwnersOf(row, target, cells).Count == 0)
+            {
+                problems.Add($"{where} は担当が無い。担当でないセルを外す");
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>行列のセルへ入力を渡す宣言の形と、その形が外すセルの並び（形の名前は <c>生成器/Id</c>）</summary>
+    private static IEnumerable<(
+        string Name,
+        NotGeneratedShape Shape,
+        NotGeneratedCell Cell
+    )> RuntimeShapeCells(IReadOnlyList<NotGeneratedDeclaration> declarations) =>
+        declarations
+            .Where(declaration => declaration.Matrix?.Kind == NotGeneratedMatrixKind.Runtime)
+            .SelectMany(declaration =>
+                declaration.Shapes.SelectMany(shape =>
+                    shape.Cells.Select(cell => ($"{declaration.Generator}/{shape.Id}", shape, cell))
+                )
+            );
+
     /// <summary>行列の生成物を描く（改行は LF）</summary>
     /// <param name="rows">行の表</param>
     /// <param name="cells">担当のセル</param>
+    /// <param name="declarations">作らない形の宣言</param>
+    /// <param name="ledgerReasons">分岐の軸の台帳の理由と置き場所（<see cref="BranchAxisLedgerChecks.NamedReasons"/>）</param>
+    /// <remarks>
+    /// <para>
+    /// 担当のセルは、そのセルを外す作らない形の数と、そのうちの Pending の数を添える（「担当（作らない形 n・Pending m）」。Accepted の多い
+    /// セルで、直す対象の形を埋もれさせない）。詳細の節はその形を名前の序数順に並べる。
+    /// 末尾の節は方針（<see cref="NotGeneratedPolicies"/>）ごとに、方針で作らない形と、方針の区切りを持つ台帳の Pending を並べる。
+    /// </para>
+    /// </remarks>
     public static string Render(
         IReadOnlyList<RuntimeFeatureRow> rows,
-        IReadOnlyList<RuntimeCoverage> cells
+        IReadOnlyList<RuntimeCoverage> cells,
+        IReadOnlyList<NotGeneratedDeclaration> declarations,
+        IReadOnlyList<(string Where, LevelReason Reason)> ledgerReasons
     )
     {
         var text = new StringBuilder();
         var targets = RuntimeTargets.All;
+        var shapesByCell = RuntimeShapeCells(declarations)
+            .GroupBy(entry => (entry.Cell.Feature, entry.Cell.Target))
+            .ToDictionary(
+                group => group.Key,
+                group =>
+                    (IReadOnlyList<(string Name, NotGeneratedShape Shape)>)
+                        group
+                            .DistinctBy(entry => entry.Name, StringComparer.Ordinal)
+                            .OrderBy(entry => entry.Name, StringComparer.Ordinal)
+                            .Select(entry => (entry.Name, entry.Shape))
+                            .ToList()
+            );
+        IReadOnlyList<(string Name, NotGeneratedShape Shape)> ShapesOf(
+            RuntimeFeatureRow row,
+            RuntimeTarget target
+        ) =>
+            shapesByCell.TryGetValue((row.Feature, target.ToString()), out var shapes)
+                ? shapes
+                : [];
 
         text.Append("# 生成コードのランタイムの機能 × 実装先の行列\n\n");
         text.Append(
@@ -420,6 +523,9 @@ public static class RuntimeMatrix
             "| 担当（サーバー：…） | リモートの担当。HTTP クライアントの裏のサーバーの実装先を並べる（リポジトリなし＝転送だけのスタブ・HTTP を使わない検査） |\n"
         );
         text.Append(
+            "| 担当（作らない形 n） | 担当だが、生成器が作らないと宣言した形（作らない形の宣言）が n 個このセルの守りを外す。直す区切りのある形があれば「作らない形 n・Pending m」と数を分ける。詳細の節で形を名指す |\n"
+        );
+        text.Append(
             "| 空き（区切り） | まだ検証していない。括弧は直す区切り（決まっていなければきっかけ待ち） |\n"
         );
         text.Append(
@@ -444,7 +550,7 @@ public static class RuntimeMatrix
 
             foreach (var info in targets)
             {
-                text.Append($" {ShortCell(row, info.Target, cells)} |");
+                text.Append($" {ShortCell(row, info.Target, cells, ShapesOf(row, info.Target))} |");
             }
 
             text.Append('\n');
@@ -458,7 +564,9 @@ public static class RuntimeMatrix
 
             foreach (var info in targets)
             {
-                text.Append($"- {info.Label}：{LongCell(row, info.Target, cells)}\n");
+                text.Append(
+                    $"- {info.Label}：{LongCell(row, info.Target, cells, [.. ShapesOf(row, info.Target).Select(shape => ShapeLabel(shape.Name, shape.Shape))])}\n"
+                );
             }
 
             foreach (var missing in row.MissingServers)
@@ -469,14 +577,76 @@ public static class RuntimeMatrix
             }
         }
 
+        text.Append("\n## 方針で作らない形\n");
+
+        foreach (var policy in NotGeneratedPolicies.All)
+        {
+            text.Append(
+                $"\n### {policy.Name}（`{policy.Id}`）\n\n根拠：{policy.Basis}。区切り：{policy.Slice}。\n\n"
+            );
+
+            var shapes = declarations
+                .SelectMany(declaration =>
+                    declaration
+                        .Shapes.Where(shape =>
+                            string.Equals(shape.Policy, policy.Id, StringComparison.Ordinal)
+                        )
+                        .Select(shape =>
+                            (Name: $"{declaration.Generator}/{shape.Id}", Shape: shape)
+                        )
+                )
+                .OrderBy(entry => entry.Name, StringComparer.Ordinal)
+                .ToList();
+
+            foreach (var (name, shape) in shapes)
+            {
+                var where =
+                    shape.Cells.Count == 0
+                        ? "セルなし"
+                        : string.Join(
+                            "・",
+                            shape.Cells.Select(cell => $"{cell.Feature} × {cell.Target}")
+                        );
+
+                text.Append($"- 作らない形 `{name}`（{where}）\n");
+            }
+
+            var ledger = ledgerReasons
+                .Where(entry =>
+                    entry.Reason.Kind == LevelReasonKind.Pending
+                    && string.Equals(entry.Reason.Slice, policy.Slice, StringComparison.Ordinal)
+                )
+                .Select(entry => entry.Where)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(where => where, StringComparer.Ordinal)
+                .ToList();
+
+            foreach (var where in ledger)
+            {
+                text.Append($"- 台帳の Pending `{where}`\n");
+            }
+
+            if (shapes.Count == 0 && ledger.Count == 0)
+            {
+                text.Append("- （なし）\n");
+            }
+        }
+
         return text.ToString();
     }
+
+    /// <summary>作らない形の名前と種類（Pending は直す区切りを添える）</summary>
+    private static string ShapeLabel(string name, NotGeneratedShape shape) =>
+        shape.Kind == KnownKind.Pending
+            ? $"`{name}`（Pending：{shape.FixedIn}）"
+            : $"`{name}`（{shape.Kind}）";
 
     /// <summary>行列のセルの短い語</summary>
     private static string ShortCell(
         RuntimeFeatureRow row,
         RuntimeTarget target,
-        IReadOnlyList<RuntimeCoverage> cells
+        IReadOnlyList<RuntimeCoverage> cells,
+        IReadOnlyList<(string Name, NotGeneratedShape Shape)> shapes
     )
     {
         if (row.Declared.TryGetValue(target, out var declaration))
@@ -491,14 +661,33 @@ public static class RuntimeMatrix
             return "（宣言なし）";
         }
 
-        return target == RuntimeTarget.Remote ? $"担当（サーバー：{ServersOf(owners)}）" : "担当";
+        var notes = new List<string>();
+
+        if (target == RuntimeTarget.Remote)
+        {
+            notes.Add($"サーバー：{ServersOf(owners)}");
+        }
+
+        if (shapes.Count > 0)
+        {
+            var pending = shapes.Count(shape => shape.Shape.Kind == KnownKind.Pending);
+
+            notes.Add(
+                pending == 0
+                    ? $"作らない形 {shapes.Count}"
+                    : $"作らない形 {shapes.Count}・Pending {pending}"
+            );
+        }
+
+        return notes.Count == 0 ? "担当" : $"担当（{string.Join("／", notes)}）";
     }
 
     /// <summary>詳細の節のセル</summary>
     private static string LongCell(
         RuntimeFeatureRow row,
         RuntimeTarget target,
-        IReadOnlyList<RuntimeCoverage> cells
+        IReadOnlyList<RuntimeCoverage> cells,
+        IReadOnlyList<string> shapes
     )
     {
         if (row.Declared.TryGetValue(target, out var declaration))
@@ -540,7 +729,9 @@ public static class RuntimeMatrix
                     : $"`{group.Key}`（{string.Join("／", notes)}）";
             });
 
-        return "担当＝" + string.Join("・", listed);
+        var owned = "担当＝" + string.Join("・", listed);
+
+        return shapes.Count == 0 ? owned : $"{owned}。作らない形＝{string.Join("・", shapes)}";
     }
 
     private static List<RuntimeCoverage> OwnersOf(

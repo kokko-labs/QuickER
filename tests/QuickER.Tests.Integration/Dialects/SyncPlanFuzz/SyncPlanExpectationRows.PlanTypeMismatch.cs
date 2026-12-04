@@ -985,7 +985,7 @@ internal static partial class SyncPlanExpectationRows
 
                     // 両端を同じ型へ変える FK_invoice_customer は、どの方言でも外して付け直す（列の変更で外し直す方言は
                     // 列の変更のため、外し直さない方言は片側だけ変えた途中の状態＝整数と小数が宣言で並べられないため。
-                    // 宣言は保守側＝DB が受け入れる組でも付け直す）。食い違う外部キーがほかの外部キーの外し直しを止めることは無い
+                    // 宣言は保守側（外し直し）＝DB が受け入れる組でも付け直す）。食い違う外部キーがほかの外部キーの外し直しを止めることは無い
                     x.Sections.Contains(
                         "DropForeignKey: DropForeignKey invoice fk=FK_invoice_customer",
                         "AddForeignKey: AddForeignKey invoice.customer_id fk=FK_invoice_customer"

@@ -495,7 +495,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     // ===== 述語の表 =====
 
     /// <summary>
-    /// 実装先の答えが C# と割れると分かっている probes の行と、その理由（docs の既知の割り切りを出典にする。宣言した行が一致したら赤）
+    /// 実装先の答えが C# と割れると分かっている probes の行と、その理由（docs/code-generation.ja.md「大文字小文字・空白・日付部品」ほかの既知の割り切りを出典にする。宣言した行が一致したら赤）
     /// </summary>
     protected virtual IReadOnlyDictionary<string, string> Known { get; } =
         new Dictionary<string, string>(StringComparer.Ordinal);
@@ -517,7 +517,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     }
 
     /// <summary>
-    /// 実装先の翻訳器が NotSupportedException で断ると分かっている行と、その理由（docs の既知の割り切りを出典にする。
+    /// 実装先の翻訳器が NotSupportedException で断ると分かっている行と、その理由（docs/code-generation.ja.md「大文字小文字・空白・日付部品」ほかの既知の割り切りを出典にする。
     /// 断らずに流れたら赤）。既定は無し
     /// </summary>
     protected virtual IReadOnlyDictionary<string, KnownRefusal> KnownRefusals { get; } =
@@ -525,7 +525,7 @@ public abstract class TranslatorParityRuntimeTestsBase
 
     /// <summary>NULL 許容の列の Equals(null) の割り切りの理由（QuickER 版の SQL Server・SQLite）</summary>
     protected const string EqualsNullValue =
-        "QuickER 版の翻訳器は Equals(null) の null を普通のパラメータで束縛し、NULL の行に当たらない。C# の Nullable の Equals(null) は NULL の行で真（docs/code-generation.md の Known limitation：x.Amount.Equals(null) is bound as an ordinary parameter and matches no row）";
+        "QuickER 版の翻訳器は Equals(null) の null を普通のパラメータで束縛し、NULL の行に当たらない。C# の Nullable の Equals(null) は NULL の行で真（docs/code-generation.md「Null compensation」の Known limitation：x.Amount.Equals(null) is bound as an ordinary parameter and matches no row）";
 
     /// <summary>翻訳器が断ると分かっている行の宣言（理由と、例外の文に含まれるべき断片）</summary>
     /// <param name="Reason">断る理由（出典つき）</param>

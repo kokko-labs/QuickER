@@ -662,6 +662,93 @@ public sealed class BranchAxisLedgerChecksTests
             .Equal((null, "data", "c", Slice), ("item", "data", "c", Slice));
     }
 
+    /// <summary>自己検査の領域に、後から足した軸（未点検を許すかは引数）を足したもの</summary>
+    private static StandardAxisArea AreaWithLateAxis(string? uncheckedIn) =>
+        AreaWith() with
+        {
+            Axes =
+            [
+                .. AreaWith().Axes,
+                new StandardAxis("late", "後の軸", "後から足した問いで答えが変わるか", DataLevels)
+                {
+                    UncheckedIn = uncheckedIn,
+                },
+            ],
+        };
+
+    [Fact(
+        DisplayName = "[台帳] 未点検を許す軸だけが答えの無さを許し、Pending の一覧と写しの未点検の行に並べ、写しは両方向に照らして行を足さない"
+    )]
+    public void UncheckedAxis_ToleratesMissingAnswersOnlyThroughBaseline()
+    {
+        var late = AreaWithLateAxis(Slice);
+
+        // 未点検を許す軸の答えの無さは構造の検査を通る
+        BranchAxisLedgerChecks.Problems([Fixed()], [late]).Should().BeEmpty();
+
+        // 未点検を許さない軸・区切りが空白の軸の答えの無さは赤
+        BranchAxisLedgerChecks
+            .Problems([Fixed()], [AreaWithLateAxis(null)])
+            .Should()
+            .Contain(problem =>
+                problem.Contains("標準の軸 late（後の軸）に答えていない", StringComparison.Ordinal)
+            );
+        BranchAxisLedgerChecks
+            .Problems([Fixed()], [AreaWithLateAxis(" ")])
+            .Should()
+            .Contain(problem => problem.Contains("UncheckedIn）が空", StringComparison.Ordinal))
+            .And.Contain(problem =>
+                problem.Contains("標準の軸 late（後の軸）に答えていない", StringComparison.Ordinal)
+            );
+
+        // 答えの無い（項目, 軸）は Pending の一覧に、水準の欄を未点検にして並ぶ
+        BranchAxisLedgerChecks
+            .Pendings([Fixed()], [late])
+            .Where(pending => pending.Level == BranchAxisLedgerChecks.UncheckedLevel)
+            .Select(pending => (pending.Item, pending.Axis, pending.Slice))
+            .Should()
+            .Equal(("item", "late", Slice));
+
+        // 答えた項目は未点検に数えない
+        var answered = Fixed(
+            answers:
+            [
+                Decl(),
+                AxisAnswer.Irrelevant("data", Reason),
+                AxisAnswer.Irrelevant("late", Reason),
+            ]
+        );
+        BranchAxisLedgerChecks.UncheckedAnswers([answered], [late]).Should().BeEmpty();
+
+        // 写しの行は指紋の無い Id で、写しに無ければ赤・書き直しは足さない
+        var claims = EvidenceScopes
+            .UnscopedClaims([Fixed()], [late], [])
+            .Where(claim => claim.Kind == ScopeClaimKinds.Unchecked)
+            .ToList();
+        claims.Select(claim => claim.Key).Should().Equal("unchecked/item/late");
+        var missing = EvidenceScopes.CheckBaseline(
+            claims,
+            new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        );
+        missing.Problems.Should().ContainSingle();
+        missing.Kept.Values.SelectMany(lines => lines).Should().BeEmpty();
+
+        // 答えた後に写しに残った未点検の行は赤で、書き直しで落ちる
+        var stale = EvidenceScopes.CheckBaseline(
+            [],
+            new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+            {
+                [ScopeClaimKinds.Unchecked] = ["unchecked/item/late"],
+            }
+        );
+        stale
+            .Problems.Should()
+            .ContainSingle(problem =>
+                problem.Contains("unchecked/item/late", StringComparison.Ordinal)
+            );
+        stale.Kept.Values.SelectMany(lines => lines).Should().BeEmpty();
+    }
+
     [Fact(
         DisplayName = "[台帳] Pending の一覧は宣言の点検の Pending も、水準の欄を宣言のメンバーにして区切りの名前つきで並べる"
     )]
@@ -738,6 +825,92 @@ public sealed class BranchAxisLedgerChecksTests
         BranchAxisLedgerChecks.Problems([AnswerOnly()], Areas).Should().BeEmpty();
     }
 
+    /// <summary>実在する作らない形の宣言の名前（自己検査）</summary>
+    private const string KnownShape = "SampleGenerator/known-shape";
+
+    /// <summary>作らない形の宣言の名前を持つ入れない理由</summary>
+    private static LevelReason NamedAccepted(string id) =>
+        LevelReason.Accepted("製品の事実で作らない形を名指す（自己検査）", id);
+
+    /// <summary>
+    /// 作らない形の名指しの行（ラベル → 項目・領域と、問題に含まれるべき断片。断片が null なら問題 0）。
+    /// 名指しの置き場（項目の入れない水準・軸の水準の作らない理由・照らす範囲に入れない名前）ごとに、無い名前と在る名前を並べる
+    /// </summary>
+    private static readonly Dictionary<
+        string,
+        (
+            IReadOnlyList<BranchAxisItem> Items,
+            IReadOnlyList<StandardAxisArea> Areas,
+            string? Expected
+        )
+    > NotGeneratedIdRows = new(StringComparer.Ordinal)
+    {
+        ["not-generated-id-exists"] = (
+            [Fixed(answers: [Decl(), DataCross(excluded: [Out("c", NamedAccepted(KnownShape))])])],
+            Areas,
+            null
+        ),
+        ["not-generated-id-missing"] = (
+            [
+                Fixed(
+                    answers:
+                    [
+                        Decl(),
+                        DataCross(excluded: [Out("c", NamedAccepted("SampleGenerator/no-such"))]),
+                    ]
+                ),
+            ],
+            Areas,
+            "item/data/c: 作らない形の宣言 SampleGenerator/no-such が無い"
+        ),
+        ["not-generated-id-level-missing"] = (
+            [],
+            [
+                AreaWith(
+                    dataLevels:
+                    [
+                        new("a", "水準 a", [], NamedAccepted("SampleGenerator/no-such-level")),
+                    ]
+                ),
+            ],
+            "area/data/a: 作らない形の宣言 SampleGenerator/no-such-level が無い"
+        ),
+        ["not-generated-id-range-missing"] = (
+            [
+                AnswerOnly(
+                    exclusions: [new("mysql", NamedAccepted("SampleGenerator/no-such-range"))]
+                ),
+            ],
+            Areas,
+            "answer-only/range/mysql: 作らない形の宣言 SampleGenerator/no-such-range が無い"
+        ),
+    };
+
+    public static TheoryData<string> NotGeneratedIdLabels => [.. NotGeneratedIdRows.Keys];
+
+    [Theory(
+        DisplayName = "[台帳] 作らない形の名指しの照合は、宣言に無い名前を置き場ごとに名指しし、在る名前を通す"
+    )]
+    [MemberData(nameof(NotGeneratedIdLabels))]
+    public void NotGeneratedIds_ReportMissingDeclarations(string label)
+    {
+        var (items, areas, expected) = NotGeneratedIdRows[label];
+        var problems = BranchAxisLedgerChecks.NotGeneratedIdProblems(
+            items,
+            areas,
+            new HashSet<string>([KnownShape], StringComparer.Ordinal)
+        );
+
+        if (expected is null)
+        {
+            problems.Should().BeEmpty();
+        }
+        else
+        {
+            problems.Should().Equal(expected);
+        }
+    }
+
     [Fact(DisplayName = "[台帳] 根拠の照合は実在しない根拠だけを名指しし、根拠の形を読み分ける")]
     public void Basis_ReportsMissingBasis()
     {
@@ -803,6 +976,555 @@ public sealed class BranchAxisLedgerChecksTests
             [item],
             NotGeneratedGuardTests.GuardChecker()
         );
+
+        if (expected is null)
+        {
+            problems.Should().BeEmpty();
+        }
+        else
+        {
+            problems
+                .Should()
+                .Contain(problem => problem.Contains(expected, StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>自己検査の領域の範囲の全体（target × kind。mysql × y は成り立たない）</summary>
+    private static readonly ScopeUniverse SampleUniverse = new(
+        [
+            new("target", "方言", ["oracle", "mysql"]) { Canonical = "SampleDialects" },
+            new("kind", "種類", ["x", "y"]) { NoCanonicalReason = KindNoCanonicalReason },
+        ],
+        [
+            new(
+                ScopeBox.Of(("target", ["mysql"]), ("kind", ["y"])),
+                "MySQL は種類 y を作らない（自己検査）"
+            ),
+        ]
+    );
+
+    private const string KindNoCanonicalReason =
+        "自己検査の種類はこのテストの区分で、製品に列挙は無い";
+
+    private static readonly IReadOnlyList<StandardAxisArea> ScopedAreas =
+    [
+        AreaWith() with
+        {
+            Universe = SampleUniverse,
+        },
+    ];
+
+    /// <summary>種類の次元の正本の書き方だけを変えた領域</summary>
+    private static IReadOnlyList<StandardAxisArea> AreasWithKind(
+        string? canonical,
+        string? noCanonicalReason
+    ) =>
+        [
+            AreaWith() with
+            {
+                Universe = SampleUniverse with
+                {
+                    Dimensions =
+                    [
+                        SampleUniverse.Dimensions[0],
+                        SampleUniverse.Dimensions[1] with
+                        {
+                            Canonical = canonical,
+                            NoCanonicalReason = noCanonicalReason,
+                        },
+                    ],
+                },
+            },
+        ];
+
+    /// <summary>範囲の全体の成り立つ点を全部確かめた範囲</summary>
+    private static EvidenceScope FullScope() =>
+        EvidenceScope.All(
+            ScopeBox.Of(("target", ["oracle", "mysql"]), ("kind", ["x"])),
+            ScopeBox.Of(("target", ["oracle"]), ("kind", ["y"]))
+        );
+
+    /// <summary>oracle × y を覆わない箱にした範囲</summary>
+    private static EvidenceScope PartialScope(LevelReason? gapReason = null) =>
+        new(
+            [ScopeBox.Of(("target", ["oracle", "mysql"]), ("kind", ["x"]))],
+            [
+                new(
+                    ScopeBox.Of(("target", ["oracle"]), ("kind", ["y"])),
+                    gapReason
+                        ?? LevelReason.Pending(
+                            Slice,
+                            "oracle の種類 y は後の区切りで確かめる（自己検査）"
+                        )
+                ),
+            ]
+        );
+
+    private static BranchAxisItem WithData(AxisAnswer data) => Fixed(answers: [Decl(), data]);
+
+    private static NotGeneratedDeclaration ScopedDeclaration(
+        NotGeneratedShape shape,
+        string area = Area
+    ) =>
+        new("SampleGenerator", ["SyncPlan/Fuzz"], [shape])
+        {
+            Matrix = NotGeneratedMatrix.Outside("自己検査の生成器は行列のセルへ入力を渡さない"),
+            Area = area,
+        };
+
+    private static NotGeneratedShape SampleShape(EvidenceScope? scope) =>
+        NotGenerated.Accepted(
+            "sample",
+            "形の説明",
+            "製品の事実で作らない形（自己検査）",
+            NotGenerated.Unguarded
+        ) with
+        {
+            Scope = scope,
+        };
+
+    /// <summary>
+    /// 根拠の範囲の行（ラベル → 項目・領域・作らない形の宣言と、問題に含まれるべき断片。断片が null なら問題 0）
+    /// </summary>
+    private static readonly Dictionary<
+        string,
+        (
+            IReadOnlyList<BranchAxisItem> Items,
+            IReadOnlyList<StandardAxisArea> Areas,
+            IReadOnlyList<NotGeneratedDeclaration> Declarations,
+            string? Expected
+        )
+    > ScopeRows = new(StringComparer.Ordinal)
+    {
+        ["scope-irrelevant-covers"] = (
+            [WithData(AxisAnswer.Irrelevant("data", Reason, FullScope()))],
+            ScopedAreas,
+            [],
+            null
+        ),
+        ["scope-irrelevant-value-removed"] = (
+            [
+                WithData(
+                    AxisAnswer.Irrelevant(
+                        "data",
+                        Reason,
+                        EvidenceScope.All(
+                            ScopeBox.Of(("target", ["oracle"]), ("kind", ["x"])),
+                            ScopeBox.Of(("target", ["oracle"]), ("kind", ["y"]))
+                        )
+                    )
+                ),
+            ],
+            ScopedAreas,
+            [],
+            "item/data: 範囲が target=mysql・kind=x を覆わない"
+        ),
+        ["scope-dimension-omitted"] = (
+            [
+                WithData(
+                    AxisAnswer.Irrelevant(
+                        "data",
+                        Reason,
+                        EvidenceScope.All(ScopeBox.Of(("target", ["oracle", "mysql"])))
+                    )
+                ),
+            ],
+            ScopedAreas,
+            [],
+            "次元 kind の値を列挙していない（省略で「全部」にしない）"
+        ),
+        ["scope-unknown-value"] = (
+            [
+                WithData(
+                    AxisAnswer.Irrelevant(
+                        "data",
+                        Reason,
+                        EvidenceScope.All(
+                            ScopeBox.Of(("target", ["oracle", "sqlite"]), ("kind", ["x", "y"]))
+                        )
+                    )
+                ),
+            ],
+            ScopedAreas,
+            [],
+            "次元 target に値 sqlite が無い"
+        ),
+        ["scope-impossible-point"] = (
+            [
+                WithData(
+                    AxisAnswer.Irrelevant(
+                        "data",
+                        Reason,
+                        EvidenceScope.All(
+                            ScopeBox.Of(("target", ["oracle", "mysql"]), ("kind", ["x", "y"]))
+                        )
+                    )
+                ),
+            ],
+            ScopedAreas,
+            [],
+            "成り立たない組の点 target=mysql・kind=y を含む"
+        ),
+        ["scope-irrelevant-with-gap"] = (
+            [WithData(AxisAnswer.Irrelevant("data", Reason, PartialScope()))],
+            ScopedAreas,
+            [],
+            "item/data: 関係ない答え・Accepted は覆わない箱を持てない"
+        ),
+        ["scope-within-without-gap"] = (
+            [WithData(AxisAnswer.IrrelevantWithin("data", Reason, FullScope()))],
+            ScopedAreas,
+            [],
+            "item/data: 部分だけ関係ない答え（IrrelevantWithin）に覆わない箱が無い"
+        ),
+        ["scope-within-without-scope"] = (
+            [WithData(AxisAnswer.Irrelevant("data", Reason) with { Within = true })],
+            ScopedAreas,
+            [],
+            "item/data: 部分だけ関係ない答え（IrrelevantWithin）に範囲が無い"
+        ),
+        ["scope-within-with-gap"] = (
+            [WithData(AxisAnswer.IrrelevantWithin("data", Reason, PartialScope()))],
+            ScopedAreas,
+            [],
+            null
+        ),
+        ["scope-gap-accepted"] = (
+            [
+                WithData(
+                    AxisAnswer.IrrelevantWithin(
+                        "data",
+                        Reason,
+                        PartialScope(LevelReason.Accepted("製品の事実で覆わない（自己検査）"))
+                    )
+                ),
+            ],
+            ScopedAreas,
+            [],
+            "の理由が Pending でない（覆わない箱は後の区切りで確かめる）"
+        ),
+        ["scope-overlap"] = (
+            [
+                WithData(
+                    AxisAnswer.IrrelevantWithin(
+                        "data",
+                        Reason,
+                        new(
+                            [
+                                ScopeBox.Of(("target", ["oracle", "mysql"]), ("kind", ["x"])),
+                                ScopeBox.Of(("target", ["oracle"]), ("kind", ["y"])),
+                            ],
+                            PartialScope().Gaps
+                        )
+                    )
+                ),
+            ],
+            ScopedAreas,
+            [],
+            "確かめた箱と覆わない箱が target=oracle・kind=y で重なる"
+        ),
+        ["scope-accepted-exclusion-with-gap"] = (
+            [
+                WithData(
+                    DataCross(
+                        excluded:
+                        [
+                            Out(
+                                "c",
+                                LevelReason
+                                    .Accepted("製品の事実で関係しない（自己検査）")
+                                    .Within(PartialScope())
+                            ),
+                        ]
+                    )
+                ),
+            ],
+            ScopedAreas,
+            [],
+            "item/data/c: 関係ない答え・Accepted は覆わない箱を持てない"
+        ),
+        ["scope-pending-exclusion-with-gap"] = (
+            [
+                WithData(
+                    DataCross(
+                        excluded:
+                        [
+                            Out(
+                                "c",
+                                LevelReason
+                                    .Pending(Slice, "後の区切りで生成器に足す水準（自己検査）")
+                                    .Within(PartialScope())
+                            ),
+                        ]
+                    )
+                ),
+            ],
+            ScopedAreas,
+            [],
+            null
+        ),
+        ["scope-crossing-answer"] = (
+            [WithData(DataCross() with { Scope = FullScope() })],
+            ScopedAreas,
+            [],
+            "item/data: 交差させる答えは範囲を持たない"
+        ),
+        ["scope-range-exclusion-covers"] = (
+            [
+                AnswerOnly(
+                    exclusions:
+                    [
+                        new(
+                            "mysql",
+                            LevelReason
+                                .Accepted("MySQL は前寄せの形を作らない（自己検査）")
+                                .Within(FullScope())
+                        ),
+                    ]
+                ),
+            ],
+            ScopedAreas,
+            [],
+            null
+        ),
+        ["universe-missing"] = (
+            [WithData(AxisAnswer.Irrelevant("data", Reason, FullScope()))],
+            Areas,
+            [],
+            "area: 範囲の全体（Universe）が無い"
+        ),
+        ["universe-dimension-canonical-and-reason"] = (
+            [],
+            AreasWithKind("SampleKinds", KindNoCanonicalReason),
+            [],
+            "area: 範囲の次元 kind は、値の正本（Canonical）と正本を持たない理由（NoCanonicalReason）のちょうど一方を書く"
+        ),
+        ["universe-dimension-neither"] = (
+            [],
+            AreasWithKind(null, null),
+            [],
+            "area: 範囲の次元 kind は、値の正本（Canonical）と正本を持たない理由（NoCanonicalReason）のちょうど一方を書く"
+        ),
+        ["universe-dimension-vague-reason"] = (
+            [],
+            AreasWithKind(null, "未定"),
+            [],
+            "area: 範囲の次元 kind の正本を持たない理由が具体的でない"
+        ),
+        ["universe-dimension-canonical-only"] = ([], AreasWithKind("SampleKinds", null), [], null),
+        ["shape-area-missing"] = (
+            [],
+            ScopedAreas,
+            [ScopedDeclaration(SampleShape(FullScope()), area: "no-such-area")],
+            "作らない形の宣言 SampleGenerator の領域 no-such-area が台帳に無い"
+        ),
+        ["shape-accepted-with-gap"] = (
+            [],
+            ScopedAreas,
+            [ScopedDeclaration(SampleShape(PartialScope()))],
+            "SampleGenerator/sample: 関係ない答え・Accepted は覆わない箱を持てない"
+        ),
+        ["shape-accepted-covers"] = (
+            [],
+            ScopedAreas,
+            [ScopedDeclaration(SampleShape(FullScope()))],
+            null
+        ),
+    };
+
+    public static TheoryData<string> ScopeLabels => [.. ScopeRows.Keys];
+
+    [Theory(
+        DisplayName = "[範囲] 根拠の範囲の照合は、箱の形・被覆・重なり・覆わない箱の持ち方・範囲の全体の欠けを名指しし、整った範囲を通す"
+    )]
+    [MemberData(nameof(ScopeLabels))]
+    public void EvidenceScopes_ReportBrokenClaims(string label)
+    {
+        var (items, areas, declarations, expected) = ScopeRows[label];
+        var problems = EvidenceScopes.ClaimProblems(items, areas, declarations);
+
+        if (expected is null)
+        {
+            problems.Should().BeEmpty();
+        }
+        else
+        {
+            problems
+                .Should()
+                .Contain(problem => problem.Contains(expected, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact(DisplayName = "[範囲] 覆わない箱は Pending の一覧に、範囲の箱を水準の欄にして並ぶ")]
+    public void Pendings_ListScopeGaps() =>
+        BranchAxisLedgerChecks
+            .Pendings(
+                [WithData(AxisAnswer.IrrelevantWithin("data", Reason, PartialScope()))],
+                ScopedAreas
+            )
+            .Should()
+            .ContainSingle(pending =>
+                pending.Item == "item"
+                && pending.Axis == "data"
+                && pending.Level == "範囲 target={oracle} × kind={y}"
+                && pending.Slice == Slice
+            );
+
+    [Fact(
+        DisplayName = "[範囲] 範囲の要る主張の集め方は、範囲の無い Accepted と関係ない答えだけを数え、写しは両方向に照らして行を足さない"
+    )]
+    public void ScopeBaseline_ChecksBothWaysAndNeverAdds()
+    {
+        var item = WithData(AxisAnswer.Irrelevant("data", Reason));
+        var unscopedShape = ScopedDeclaration(SampleShape(null));
+        var claims = EvidenceScopes.UnscopedClaims([item], ScopedAreas, [unscopedShape]);
+        var irrelevantKey = $"ledger/item/data#{EvidenceScopes.Fingerprint(Reason)}";
+        var shapeKey =
+            $"ng/SampleGenerator/sample#{EvidenceScopes.Fingerprint("製品の事実で作らない形（自己検査）")}";
+
+        // 数えるもの：範囲の無い関係ない答え・領域を持つ宣言の範囲の無い Accepted の形
+        claims.Select(claim => claim.Key).Should().Equal(irrelevantKey, shapeKey);
+
+        // 数えないもの：範囲を書いた主張・部分だけ関係ない答え・Pending・範囲の無い Accepted を持たない領域の無い宣言
+        EvidenceScopes
+            .UnscopedClaims(
+                [
+                    WithData(AxisAnswer.Irrelevant("data", Reason, FullScope())),
+                    WithData(AxisAnswer.IrrelevantWithin("data", Reason, PartialScope())),
+                    WithData(DataCross()),
+                    AnswerOnly(
+                        exclusions:
+                        [
+                            new(
+                                "mysql",
+                                LevelReason
+                                    .Accepted("MySQL は前寄せの形を作らない（自己検査）")
+                                    .Within(FullScope())
+                            ),
+                        ]
+                    ),
+                ],
+                ScopedAreas,
+                [
+                    ScopedDeclaration(SampleShape(FullScope())),
+                    unscopedShape with
+                    {
+                        Area = null,
+                        NoAreaReason = "自己検査の生成器は台帳の領域の軸で答える形でない入力を作る",
+                    },
+                ]
+            )
+            .Should()
+            .BeEmpty();
+
+        // 写しに当たる主張は通り、写しはそのまま残る
+        var baseline = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        {
+            [ScopeClaimKinds.Irrelevant] = [irrelevantKey],
+            [ScopeClaimKinds.NotGenerated] = [shapeKey],
+        };
+        var ok = EvidenceScopes.CheckBaseline(claims, baseline);
+        ok.Problems.Should().BeEmpty();
+        EvidenceScopes
+            .ParseBaseline(EvidenceScopes.RenderBaseline(ok.Kept))[ScopeClaimKinds.Irrelevant]
+            .Should()
+            .Equal(irrelevantKey);
+
+        // 写しに無い主張（新しい主張）は赤で、書き直しは行を足さない
+        var added = EvidenceScopes.CheckBaseline(
+            claims,
+            new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        );
+        added.Problems.Should().HaveCount(2);
+        added.Kept.Values.SelectMany(lines => lines).Should().BeEmpty();
+
+        // 理由を 1 文字書き直した主張は指紋が変わって写しに当たらない
+        var rewritten = EvidenceScopes.UnscopedClaims(
+            [WithData(AxisAnswer.Irrelevant("data", Reason + "。"))],
+            ScopedAreas,
+            []
+        );
+        EvidenceScopes
+            .CheckBaseline(rewritten, baseline)
+            .Problems.Should()
+            .Contain(problem => problem.Contains("が写しに無い", StringComparison.Ordinal))
+            .And.Contain(problem =>
+                problem.Contains(
+                    $"写しの行 {irrelevantKey} に当たる範囲の無い主張が無い",
+                    StringComparison.Ordinal
+                )
+            );
+
+        // 写しに手で足した行・知らない種類は赤で、書き直しで落ちる
+        var forged = EvidenceScopes.CheckBaseline(
+            claims,
+            new Dictionary<string, IReadOnlyList<string>>(baseline, StringComparer.Ordinal)
+            {
+                [ScopeClaimKinds.Irrelevant] = [irrelevantKey, "ledger/ghost/data#00000000"],
+                ["unknown-kind"] = ["x#00000000"],
+            }
+        );
+        forged
+            .Problems.Should()
+            .Contain(problem =>
+                problem.Contains("写しの行 ledger/ghost/data#00000000", StringComparison.Ordinal)
+            )
+            .And.Contain(problem =>
+                problem.Contains("知らない種類 unknown-kind", StringComparison.Ordinal)
+            );
+        forged.Kept[ScopeClaimKinds.Irrelevant].Should().Equal(irrelevantKey);
+        forged.Kept.Should().NotContainKey("unknown-kind");
+    }
+
+    private static BranchAxisCandidate Candidate(
+        string id = "candidate",
+        string commit = "0123abc",
+        string area = Area,
+        string branch = "同じ判定の否定の腕を、まだ値の束縛の表で流していない（自己検査）",
+        string finding = "候補の指摘 9"
+    ) => new(id, commit, area, branch, finding);
+
+    /// <summary>候補の行（ラベル → 候補と、問題に含まれるべき断片。断片が null なら問題 0。項目は指摘「指摘」の結び済みの 1 つ）</summary>
+    private static readonly Dictionary<
+        string,
+        (IReadOnlyList<BranchAxisCandidate> Candidates, string? Expected)
+    > CandidateRows = new(StringComparer.Ordinal)
+    {
+        ["candidate-valid"] = (
+            [Candidate(), Candidate(id: "other", finding: "候補の指摘 10")],
+            null
+        ),
+        ["candidate-bad-id"] = ([Candidate(id: "Bad Id")], "候補の Id の形でない Bad Id"),
+        ["candidate-duplicate"] = (
+            [Candidate(), Candidate(finding: "候補の指摘 10")],
+            "候補 candidate が重複している"
+        ),
+        ["candidate-bad-commit"] = ([Candidate(commit: "HEAD~1")], "コミットの形でない HEAD~1"),
+        ["candidate-unknown-area"] = (
+            [Candidate(area: "no-such-area")],
+            "領域 no-such-area が無い"
+        ),
+        ["candidate-vague-branch"] = (
+            [Candidate(branch: "あとで")],
+            "隣の枝の文が空か具体的でない"
+        ),
+        ["candidate-empty-finding"] = ([Candidate(finding: " ")], "きっかけの指摘が空"),
+        ["candidate-overlaps-item"] = (
+            [Candidate(finding: "指摘")],
+            "候補 candidate の指摘 指摘 が項目 item にもある"
+        ),
+    };
+
+    public static TheoryData<string> CandidateLabels => [.. CandidateRows.Keys];
+
+    [Theory(
+        DisplayName = "[台帳] 候補の検査は壊した候補と項目と重なる候補を名指しし、整った候補を通す"
+    )]
+    [MemberData(nameof(CandidateLabels))]
+    public void Candidates_ReportBrokenCandidates(string label)
+    {
+        var (candidates, expected) = CandidateRows[label];
+        var problems = BranchAxisLedgerChecks.CandidateProblems(candidates, [Fixed()], Areas);
 
         if (expected is null)
         {
