@@ -116,5 +116,12 @@ internal static class EditModelOpSequenceNotGenerated
                     NotGenerated.Unguarded
                 ),
             ]
-        );
+        )
+        {
+            NoAreaReason =
+                "EditModel の操作の列のエンジンで、今の台帳の領域（値の束縛・同期の計画・同期のエンジン・SQLite の判定）の軸で答える形でない",
+            Matrix = NotGeneratedMatrix.Outside(
+                "EditModel の操作の列の総当たりは QuickER.Tests の生成フィクスチャを DB なしで流し、行列のセル（Integration のランタイムのテストのクラスの担当）を受け持たない"
+            ),
+        };
 }

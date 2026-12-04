@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// </summary>
 /// <remarks>
 /// 文字列の大文字小文字と空文字列は <see cref="DslCaseRule.Oracle"/>（docs の表の EF Core（Oracle）の行と空文字列の段落）、NULL の
-/// 並ぶ位置は昇順で末尾（docs のインメモリの節「実 DB との既知の乖離」）。失敗のキーの入口は <c>dsl-oracle-</c>。
+/// 並ぶ位置は昇順で末尾（docs/code-generation.ja.md「実 DB との既知の乖離」）。失敗のキーの入口は <c>dsl-oracle-</c>。
 /// </remarks>
 [Collection(OracleContainerCollection.Name)]
 [Trait("RequiresDocker", "true")]

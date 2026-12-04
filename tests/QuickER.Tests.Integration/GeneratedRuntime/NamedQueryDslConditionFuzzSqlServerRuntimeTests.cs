@@ -85,7 +85,7 @@ public sealed class NamedQueryDslConditionFuzzSqlServerRuntimeTests(
         // 網羅の単位（DslFuzzUnits.Coverage）を種の前に流して数える（種を 1 つだけ流すときは流さない）。単位のクエリは
         // どの実装先でも照合したクエリにならなければ名指しで赤にする
         // time の列と範囲の外の値の単位は QuickER 版だけで流す（EF Core 版は範囲の外の値を送れず例外にする＝docs の TimeSpan の
-        // 既知の割り切り）
+        // 既知の割り切り。docs/code-generation.ja.md「大文字小文字・空白・日付部品」）
         var adoTarget = target with
         {
             Backends = [.. target.Backends.Where(backend => backend.Name == DslFuzzBackends.Ado)],
@@ -158,7 +158,7 @@ public sealed class NamedQueryDslConditionFuzzSqlServerRuntimeTests(
                         )
                 ) with
                 {
-                    // EF Core 版は SQL Server の比べ方のまま（末尾の 0x00 だけが違う値を等しいとみなす＝docs のバイナリの段落の既知の割り切り）
+                    // EF Core 版は SQL Server の比べ方のまま（末尾の 0x00 だけが違う値を等しいとみなす＝docs のバイナリの段落の既知の割り切り。docs/code-generation.ja.md「大文字小文字・空白・日付部品」）
                     BinaryRule = DslBinaryRule.TrailingZerosIgnored,
                 },
             ],

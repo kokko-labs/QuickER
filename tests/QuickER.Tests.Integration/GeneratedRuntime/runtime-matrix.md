@@ -25,6 +25,7 @@
 |---|---|
 | 担当 | 担当のテストのクラスかエンジンがある |
 | 担当（サーバー：…） | リモートの担当。HTTP クライアントの裏のサーバーの実装先を並べる（リポジトリなし＝転送だけのスタブ・HTTP を使わない検査） |
+| 担当（作らない形 n） | 担当だが、生成器が作らないと宣言した形（作らない形の宣言）が n 個このセルの守りを外す。直す区切りのある形があれば「作らない形 n・Pending m」と数を分ける。詳細の節で形を名指す |
 | 空き（区切り） | まだ検証していない。括弧は直す区切り（決まっていなければきっかけ待ち） |
 | 割り切り | 意図して検証しない（根拠の docs か CLAUDE.md の見出しを添える） |
 | 非該当 | その組み合わせが原理的に成り立たない |
@@ -44,23 +45,23 @@
 | `UniquenessEnforcement` | 非該当 | 担当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
 | `IncludeGraph` | 担当 | 担当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 非該当 |
 | `GraphSave` | 担当 | 担当 | 担当 | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQL Server・QuickER 版 SQLite・EF Core SQLite） |
-| `BackendParity` | 担当 | 担当 | 担当 | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQL Server・QuickER 版 SQLite・EF Core SQL Server・EF Core SQLite） |
+| `BackendParity` | 担当（作らない形 13・Pending 2） | 担当（作らない形 10・Pending 1） | 担当（作らない形 13・Pending 2） | 担当（作らない形 10・Pending 1） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当（作らない形 10・Pending 1） | 担当（サーバー：QuickER 版 SQL Server・QuickER 版 SQLite・EF Core SQL Server・EF Core SQLite／作らない形 20・Pending 2） |
 | `EfCoreExecutionStrategy` | 非該当 | 非該当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 非該当 | 非該当 |
 | `IgnoredWrite` | 非該当 | 担当 | 非該当 | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 非該当 | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
 | `IncludeGraphSelfReference` | 担当 | 担当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 非該当 |
-| `NamedQuery` | 担当 | 担当 | 担当 | 担当 | 担当 | 担当 | 担当 | 担当 | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
+| `NamedQuery` | 担当（作らない形 6・Pending 1） | 担当（作らない形 7） | 担当（作らない形 7・Pending 1） | 担当（作らない形 9） | 担当（作らない形 9） | 担当（作らない形 7） | 担当（作らない形 6） | 担当（作らない形 6） | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
 | `NamedQueryInclude` | 担当 | 担当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
 | `NamedQueryRawSql` | 担当 | 担当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 非該当 | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
 | `TranslatorOperator` | 担当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 |
 | `ValueObjectStringMatch` | 担当 | 担当 | 空き（きっかけ待ち） | 担当 | 担当 | 担当 | 担当 | 担当 | 非該当 |
-| `TranslatorParity` | 担当 | 担当 | 担当 | 担当 | 担当 | 担当 | 担当 | 担当 | 非該当 |
+| `TranslatorParity` | 担当（作らない形 10・Pending 6） | 担当（作らない形 9・Pending 5） | 担当（作らない形 10・Pending 6） | 担当（作らない形 9・Pending 5） | 担当（作らない形 9・Pending 5） | 担当（作らない形 9・Pending 5） | 担当（作らない形 9・Pending 5） | 担当（作らない形 9・Pending 5） | 非該当 |
 | `SchemaBootstrap` | 担当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 |
 | `MultiTarget` | 担当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） |
 | `MultiTargetRowVersion` | 担当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） |
 | `ComputedColumn` | 担当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 空き（きっかけ待ち） |
 | `IdentityColumn` | 担当 | 非該当 | 担当 | 非該当 | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 非該当 | 担当（サーバー：EF Core SQL Server） |
-| `SyncSupport` | 担当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 担当（サーバー：QuickER 版 SQL Server・QuickER 版 SQLite・リポジトリなし） |
-| `SyncRefresh` | 担当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 担当（サーバー：QuickER 版 SQLite） |
+| `SyncSupport` | 担当（作らない形 19・Pending 2） | 担当（作らない形 18・Pending 2） | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 担当（サーバー：QuickER 版 SQL Server・QuickER 版 SQLite・リポジトリなし／作らない形 19・Pending 2） |
+| `SyncRefresh` | 担当（作らない形 2） | 担当（作らない形 2） | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 担当（サーバー：QuickER 版 SQLite／作らない形 2） |
 | `DialectPortability` | 非該当 | 非該当 | 空き（きっかけ待ち） | 担当 | 担当 | 担当 | 担当 | 非該当 | 非該当 |
 | `EditModelValidateUnique` | 担当 | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQLite） |
 | `RemoteContract` | 割り切り | 担当 | 割り切り | 担当 | 割り切り | 割り切り | 割り切り | 割り切り | 非該当 |
@@ -95,9 +96,9 @@ rowversion による楽観排他（版ガード・SaveConflictException の分�
 - QuickER 版 SQLite：非該当＝SQLite 単独の図に rowversion 列は生まれない（timestamp は日時の別名へ解決される）ため、版ガードの対象そのものが存在しない。マルチターゲットでの非対称は MultiTargetRowVersion 行が持つ
 - EF Core SQL Server：担当＝`ConcurrencyEfCoreSqlServerRuntimeTests`
 - EF Core SQLite：非該当＝SQLite 単独の図に rowversion 列は生まれない（timestamp は日時の別名へ解決される）ため、版ガードの対象そのものが存在しない。マルチターゲットでの非対称は MultiTargetRowVersion 行が持つ
-- EF Core PostgreSQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
-- EF Core MySQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
-- EF Core Oracle：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core PostgreSQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core MySQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core Oracle：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
 - インメモリ：担当＝`ConcurrencyInMemoryRuntimeTests`・`ConcurrencySaveConflictDetailsRuntimeTests`
 - リモート：担当＝`ConcurrencyRemoteAdoSqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`ConcurrencyRemoteInMemoryRuntimeTests`（サーバー：インメモリ）・`ConcurrencySaveConflictDetailsRuntimeTests`（サーバー：リポジトリなし）
 
@@ -109,9 +110,9 @@ EditModel の保存の受け入れ（AcceptSaved＝版・DB とフックが書�
 - QuickER 版 SQLite：非該当＝シナリオは rowversion 列の版を読み戻す形で、SQLite 単独の図に rowversion 列は生まれない。読み戻しの処理は実装先に依らない（マッパーの共通部）
 - EF Core SQL Server：担当＝`EditModelSaveEfCoreSqlServerRuntimeTests`
 - EF Core SQLite：非該当＝シナリオは rowversion 列の版を読み戻す形で、SQLite 単独の図に rowversion 列は生まれない。読み戻しの処理は実装先に依らない（マッパーの共通部）
-- EF Core PostgreSQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
-- EF Core MySQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
-- EF Core Oracle：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core PostgreSQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core MySQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core Oracle：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
 - インメモリ：担当＝`EditModelSaveInMemoryRuntimeTests`
 - リモート：担当＝`EditModelSaveRemoteAdoSqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`EditModelSaveRemoteInMemoryRuntimeTests`（サーバー：インメモリ）
 
@@ -123,9 +124,9 @@ EditModel の保存の受け入れ（AcceptSaved＝版・DB とフックが書�
 - QuickER 版 SQLite：非該当＝Concurrency 行と同じ理由（SQLite 単独図に rowversion 列が無い）
 - EF Core SQL Server：担当＝`ConcurrencyVoEfCoreSqlServerRuntimeTests`
 - EF Core SQLite：非該当＝Concurrency 行と同じ理由（SQLite 単独図に rowversion 列が無い）
-- EF Core PostgreSQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
-- EF Core MySQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
-- EF Core Oracle：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core PostgreSQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core MySQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core Oracle：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
 - インメモリ：担当＝`ConcurrencyVoInMemoryRuntimeTests`
 - リモート：担当＝`ConcurrencyVoRemoteAdoSqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`ConcurrencyVoRemoteEfCoreSqlServerRuntimeTests`（サーバー：EF Core SQL Server）・`ConcurrencyVoRemoteInMemoryRuntimeTests`（サーバー：インメモリ）
 
@@ -231,15 +232,15 @@ UNIQUE 制約の事前チェック（重複検出・自分自身の除外）
 
 実装先どうしの一致（同じ操作の列を流し、戻り値・保存先・呼び出し側のグラフ・Save フックを QuickER 版と比べる）
 
-- QuickER 版 SQL Server：担当＝`BackendParitySqlServerRuntimeTests`・`BackendParitySqlServerValueRuntimeTests`
-- QuickER 版 SQLite：担当＝`BackendParityRuntimeTests`（全シナリオ）
-- EF Core SQL Server：担当＝`BackendParitySqlServerRuntimeTests`・`BackendParitySqlServerValueRuntimeTests`
-- EF Core SQLite：担当＝`BackendParityRuntimeTests`（全シナリオ）
+- QuickER 版 SQL Server：担当＝`BackendParitySqlServerRuntimeTests`・`BackendParitySqlServerValueRuntimeTests`。作らない形＝`BackendParityGenerator/other-dialects`（Pending：きっかけ待ち（実装先の一致の SQL Server の乱数の列））・`BackendParitySqlServerSaveGenerator/delete-gone-row`（Accepted）・`BackendParitySqlServerSaveGenerator/first-stage-releaser-parts`（Accepted）・`BackendParitySqlServerSaveGenerator/force-overwrite-delete-of-row-whose-alternate-key-changed`（Pending：きっかけ待ち（EF Core だけの空き））・`BackendParitySqlServerSaveGenerator/gone-part-delete`（Accepted）・`BackendParitySqlServerSaveGenerator/gone-part-in-refused-save`（Accepted）・`BackendParitySqlServerSaveGenerator/inserted-taker-before-releaser`（Accepted）・`BackendParitySqlServerSaveGenerator/part-stale`（Accepted）・`BackendParitySqlServerSaveGenerator/part-to-taker-of-its-code`（Accepted）・`BackendParitySqlServerSaveGenerator/referenced-code-change`（Accepted）・`BackendParitySqlServerSaveGenerator/skipped-kitless-target`（Accepted）・`BackendParitySqlServerValueGenerator/utf8-collation-varchar`（Accepted）・`BackendParitySqlServerValueGenerator/varchar-excess-mapped-to-space`（Accepted）
+- QuickER 版 SQLite：担当＝`BackendParityRuntimeTests`（全シナリオ）。作らない形＝`BackendParityGenerator/cascade-options`（Accepted）・`BackendParityGenerator/delete-missing-or-added-row`（Accepted）・`BackendParityGenerator/fixed-shape-surfaces`（Accepted）・`BackendParityGenerator/foreign-key-navigation-mismatch`（Accepted）・`BackendParityGenerator/mid-sequence-deviations`（Accepted）・`BackendParityGenerator/rebuilt-row-update`（Accepted）・`BackendParityGenerator/row-version-guard`（Accepted）・`BackendParityGenerator/update-takes-unique-value-released-by-earlier-update`（Pending：きっかけ待ち（EF Core だけの空き））・`BackendParityHookAssignedKeys/contacts`（Accepted）・`BackendParityHookAssignedKeys/new-customers-as-referred-children`（Accepted）
+- EF Core SQL Server：担当＝`BackendParitySqlServerRuntimeTests`・`BackendParitySqlServerValueRuntimeTests`。作らない形＝`BackendParityGenerator/other-dialects`（Pending：きっかけ待ち（実装先の一致の SQL Server の乱数の列））・`BackendParitySqlServerSaveGenerator/delete-gone-row`（Accepted）・`BackendParitySqlServerSaveGenerator/first-stage-releaser-parts`（Accepted）・`BackendParitySqlServerSaveGenerator/force-overwrite-delete-of-row-whose-alternate-key-changed`（Pending：きっかけ待ち（EF Core だけの空き））・`BackendParitySqlServerSaveGenerator/gone-part-delete`（Accepted）・`BackendParitySqlServerSaveGenerator/gone-part-in-refused-save`（Accepted）・`BackendParitySqlServerSaveGenerator/inserted-taker-before-releaser`（Accepted）・`BackendParitySqlServerSaveGenerator/part-stale`（Accepted）・`BackendParitySqlServerSaveGenerator/part-to-taker-of-its-code`（Accepted）・`BackendParitySqlServerSaveGenerator/referenced-code-change`（Accepted）・`BackendParitySqlServerSaveGenerator/skipped-kitless-target`（Accepted）・`BackendParitySqlServerValueGenerator/utf8-collation-varchar`（Accepted）・`BackendParitySqlServerValueGenerator/varchar-excess-mapped-to-space`（Accepted）
+- EF Core SQLite：担当＝`BackendParityRuntimeTests`（全シナリオ）。作らない形＝`BackendParityGenerator/cascade-options`（Accepted）・`BackendParityGenerator/delete-missing-or-added-row`（Accepted）・`BackendParityGenerator/fixed-shape-surfaces`（Accepted）・`BackendParityGenerator/foreign-key-navigation-mismatch`（Accepted）・`BackendParityGenerator/mid-sequence-deviations`（Accepted）・`BackendParityGenerator/rebuilt-row-update`（Accepted）・`BackendParityGenerator/row-version-guard`（Accepted）・`BackendParityGenerator/update-takes-unique-value-released-by-earlier-update`（Pending：きっかけ待ち（EF Core だけの空き））・`BackendParityHookAssignedKeys/contacts`（Accepted）・`BackendParityHookAssignedKeys/new-customers-as-referred-children`（Accepted）
 - EF Core PostgreSQL：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
 - EF Core MySQL：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
 - EF Core Oracle：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
-- インメモリ：担当＝`BackendParityRuntimeTests`（全シナリオ）
-- リモート：担当＝`BackendParityRuntimeTests`（サーバー：QuickER 版 SQLite・EF Core SQLite／全シナリオ）・`BackendParitySqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server・EF Core SQL Server）
+- インメモリ：担当＝`BackendParityRuntimeTests`（全シナリオ）。作らない形＝`BackendParityGenerator/cascade-options`（Accepted）・`BackendParityGenerator/delete-missing-or-added-row`（Accepted）・`BackendParityGenerator/fixed-shape-surfaces`（Accepted）・`BackendParityGenerator/foreign-key-navigation-mismatch`（Accepted）・`BackendParityGenerator/mid-sequence-deviations`（Accepted）・`BackendParityGenerator/rebuilt-row-update`（Accepted）・`BackendParityGenerator/row-version-guard`（Accepted）・`BackendParityGenerator/update-takes-unique-value-released-by-earlier-update`（Pending：きっかけ待ち（EF Core だけの空き））・`BackendParityHookAssignedKeys/contacts`（Accepted）・`BackendParityHookAssignedKeys/new-customers-as-referred-children`（Accepted）
+- リモート：担当＝`BackendParityRuntimeTests`（サーバー：QuickER 版 SQLite・EF Core SQLite／全シナリオ）・`BackendParitySqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server・EF Core SQL Server）。作らない形＝`BackendParityGenerator/cascade-options`（Accepted）・`BackendParityGenerator/delete-missing-or-added-row`（Accepted）・`BackendParityGenerator/fixed-shape-surfaces`（Accepted）・`BackendParityGenerator/foreign-key-navigation-mismatch`（Accepted）・`BackendParityGenerator/mid-sequence-deviations`（Accepted）・`BackendParityGenerator/rebuilt-row-update`（Accepted）・`BackendParityGenerator/row-version-guard`（Accepted）・`BackendParityGenerator/update-takes-unique-value-released-by-earlier-update`（Pending：きっかけ待ち（EF Core だけの空き））・`BackendParityHookAssignedKeys/contacts`（Accepted）・`BackendParityHookAssignedKeys/new-customers-as-referred-children`（Accepted）・`BackendParitySqlServerSaveGenerator/delete-gone-row`（Accepted）・`BackendParitySqlServerSaveGenerator/first-stage-releaser-parts`（Accepted）・`BackendParitySqlServerSaveGenerator/force-overwrite-delete-of-row-whose-alternate-key-changed`（Pending：きっかけ待ち（EF Core だけの空き））・`BackendParitySqlServerSaveGenerator/gone-part-delete`（Accepted）・`BackendParitySqlServerSaveGenerator/gone-part-in-refused-save`（Accepted）・`BackendParitySqlServerSaveGenerator/inserted-taker-before-releaser`（Accepted）・`BackendParitySqlServerSaveGenerator/part-stale`（Accepted）・`BackendParitySqlServerSaveGenerator/part-to-taker-of-its-code`（Accepted）・`BackendParitySqlServerSaveGenerator/referenced-code-change`（Accepted）・`BackendParitySqlServerSaveGenerator/skipped-kitless-target`（Accepted）
 
 ### `EfCoreExecutionStrategy`
 
@@ -287,14 +288,14 @@ IncludeGraph の edge-skip（自己参照ナビを展開しない）
 
 名前付きクエリ（簡易 DSL・射影・手動実装）
 
-- QuickER 版 SQL Server：担当＝`NamedQueryDslConditionFuzzSqlServerRuntimeTests`（実装先の軸 ado・efcore（方言 sqlserver））
-- QuickER 版 SQLite：担当＝`NamedQueryAdoSqliteRuntimeTests`・`NamedQueryRawSqlAdoSqliteRuntimeTests`
-- EF Core SQL Server：担当＝`NamedQueryDslConditionFuzzSqlServerRuntimeTests`（実装先の軸 ado・efcore（方言 sqlserver））
-- EF Core SQLite：担当＝`NamedQueryRawSqlEfCoreSqliteRuntimeTests`
-- EF Core PostgreSQL：担当＝`NamedQueryDslConditionFuzzPostgreSqlRuntimeTests`（実装先の軸 efcore（方言 postgresql））
-- EF Core MySQL：担当＝`NamedQueryDslConditionFuzzMySqlRuntimeTests`（実装先の軸 efcore（方言 mysql））
-- EF Core Oracle：担当＝`NamedQueryDslConditionFuzzOracleRuntimeTests`（実装先の軸 efcore（方言 oracle））
-- インメモリ：担当＝`NamedQueryInMemoryRuntimeTests`
+- QuickER 版 SQL Server：担当＝`NamedQueryDslConditionFuzzSqlServerRuntimeTests`（実装先の軸 ado・efcore（方言 sqlserver））。作らない形＝`DslFuzzGenerator/binary-ordering-columns`（Accepted）・`DslFuzzGenerator/floating-nan-infinity`（Accepted）・`DslFuzzGenerator/legacy-datetime-value-objects`（Pending：きっかけ待ち（SQL Server の datetime・smalldatetime の値オブジェクトの単位））・`DslFuzzGenerator/name-variety`（Accepted）・`DslFuzzGenerator/rejected-integer-literal-in-composite`（Accepted）・`DslFuzzGenerator/string-order-columns`（Accepted）
+- QuickER 版 SQLite：担当＝`NamedQueryAdoSqliteRuntimeTests`・`NamedQueryRawSqlAdoSqliteRuntimeTests`。作らない形＝`DslFuzzGenerator/binary-ordering-columns`（Accepted）・`DslFuzzGenerator/datetimeoffset-offsets-beyond-dialect`（Accepted）・`DslFuzzGenerator/floating-nan-infinity`（Accepted）・`DslFuzzGenerator/name-variety`（Accepted）・`DslFuzzGenerator/rejected-integer-literal-in-composite`（Accepted）・`DslFuzzGenerator/string-order-columns`（Accepted）・`DslFuzzGenerator/timespan-beyond-column-range`（Accepted）
+- EF Core SQL Server：担当＝`NamedQueryDslConditionFuzzSqlServerRuntimeTests`（実装先の軸 ado・efcore（方言 sqlserver））。作らない形＝`DslFuzzGenerator/binary-ordering-columns`（Accepted）・`DslFuzzGenerator/floating-nan-infinity`（Accepted）・`DslFuzzGenerator/legacy-datetime-value-objects`（Pending：きっかけ待ち（SQL Server の datetime・smalldatetime の値オブジェクトの単位））・`DslFuzzGenerator/name-variety`（Accepted）・`DslFuzzGenerator/rejected-integer-literal-in-composite`（Accepted）・`DslFuzzGenerator/string-order-columns`（Accepted）・`DslFuzzGenerator/timespan-beyond-column-range`（Accepted）
+- EF Core SQLite：担当＝`NamedQueryRawSqlEfCoreSqliteRuntimeTests`。作らない形＝`DslFuzzGenerator/binary-ordering-columns`（Accepted）・`DslFuzzGenerator/datetimeoffset-offsets-beyond-dialect`（Accepted）・`DslFuzzGenerator/efcore-sqlite-datetimeoffset-ordering`（Accepted）・`DslFuzzGenerator/efcore-sqlite-timespan-ordering`（Accepted）・`DslFuzzGenerator/floating-nan-infinity`（Accepted）・`DslFuzzGenerator/name-variety`（Accepted）・`DslFuzzGenerator/rejected-integer-literal-in-composite`（Accepted）・`DslFuzzGenerator/string-order-columns`（Accepted）・`DslFuzzGenerator/timespan-beyond-column-range`（Accepted）
+- EF Core PostgreSQL：担当＝`NamedQueryDslConditionFuzzPostgreSqlRuntimeTests`（実装先の軸 efcore（方言 postgresql））。作らない形＝`DslFuzzGenerator/binary-ordering-columns`（Accepted）・`DslFuzzGenerator/datetimeoffset-offsets-beyond-dialect`（Accepted）・`DslFuzzGenerator/floating-nan-infinity`（Accepted）・`DslFuzzGenerator/name-variety`（Accepted）・`DslFuzzGenerator/postgresql-money-negative-literal`（Accepted）・`DslFuzzGenerator/postgresql-timetz-columns`（Accepted）・`DslFuzzGenerator/rejected-integer-literal-in-composite`（Accepted）・`DslFuzzGenerator/string-order-columns`（Accepted）・`DslFuzzGenerator/timespan-beyond-column-range`（Accepted）
+- EF Core MySQL：担当＝`NamedQueryDslConditionFuzzMySqlRuntimeTests`（実装先の軸 efcore（方言 mysql））。作らない形＝`DslFuzzGenerator/binary-ordering-columns`（Accepted）・`DslFuzzGenerator/floating-nan-infinity`（Accepted）・`DslFuzzGenerator/mysql-float-inexact-values`（Accepted）・`DslFuzzGenerator/name-variety`（Accepted）・`DslFuzzGenerator/rejected-integer-literal-in-composite`（Accepted）・`DslFuzzGenerator/string-order-columns`（Accepted）・`DslFuzzGenerator/timespan-beyond-column-range`（Accepted）
+- EF Core Oracle：担当＝`NamedQueryDslConditionFuzzOracleRuntimeTests`（実装先の軸 efcore（方言 oracle））。作らない形＝`DslFuzzGenerator/binary-ordering-columns`（Accepted）・`DslFuzzGenerator/floating-nan-infinity`（Accepted）・`DslFuzzGenerator/name-variety`（Accepted）・`DslFuzzGenerator/oracle-number-float-columns`（Accepted）・`DslFuzzGenerator/rejected-integer-literal-in-composite`（Accepted）・`DslFuzzGenerator/string-order-columns`（Accepted）
+- インメモリ：担当＝`NamedQueryInMemoryRuntimeTests`。作らない形＝`DslFuzzGenerator/binary-ordering-columns`（Accepted）・`DslFuzzGenerator/floating-nan-infinity`（Accepted）・`DslFuzzGenerator/name-variety`（Accepted）・`DslFuzzGenerator/rejected-integer-literal-in-composite`（Accepted）・`DslFuzzGenerator/string-order-columns`（Accepted）・`DslFuzzGenerator/timespan-beyond-column-range`（Accepted）
 - リモート：担当＝`CrudParityRemoteAdoSqliteRuntimeTests`（サーバー：QuickER 版 SQLite）・`CrudParityRemoteEfCoreSqliteRuntimeTests`（サーバー：EF Core SQLite）
 
 ### `NamedQueryInclude`
@@ -357,14 +358,14 @@ IncludeGraph の edge-skip（自己参照ナビを展開しない）
 
 式木の翻訳・識別子の引用・Include の照合・UPDATE 文の組み立てを C# の意味論と突き合わせる共通シナリオ
 
-- QuickER 版 SQL Server：担当＝`TranslatorParityAdoSqlServerRuntimeTests`
-- QuickER 版 SQLite：担当＝`TranslatorParityAdoSqliteRuntimeTests`
-- EF Core SQL Server：担当＝`TranslatorParityEfCoreSqlServerRuntimeTests`
-- EF Core SQLite：担当＝`TranslatorParityEfCoreSqliteRuntimeTests`
-- EF Core PostgreSQL：担当＝`TranslatorParityEfCorePostgreSqlRuntimeTests`
-- EF Core MySQL：担当＝`TranslatorParityEfCoreMySqlRuntimeTests`
-- EF Core Oracle：担当＝`TranslatorParityEfCoreOracleRuntimeTests`
-- インメモリ：担当＝`TranslatorParityInMemoryRuntimeTests`
+- QuickER 版 SQL Server：担当＝`TranslatorParityAdoSqlServerRuntimeTests`。作らない形＝`TranslatorParityBindingRows/boxed-datetime-other-type`（Accepted）・`TranslatorParityBindingRows/column-types-outside-binding-table`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/date-part-other-than-date`（Accepted）・`TranslatorParityBindingRows/datetime2-finer-than-column-scale`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/integer-column-compared-with-double`（Pending：区切り「値の束縛と翻訳器の直し残し（4 回目の効果測定）」）・`TranslatorParityBindingRows/lambda-aggregate-over-captured-collection`（Accepted）・`TranslatorParityBindingRows/nullable-column-negated-ordering`（Pending：修正の区切り「翻訳器」）・`TranslatorParityBindingRows/sign-only-cast-over-narrow-integer-column`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/sign-only-cast-with-decimal-beyond-int`（Accepted）・`TranslatorParityBindingRows/value-object-value-on-left`（Pending：区切り「値の束縛と翻訳器の直し残し（4 回目の効果測定）」）
+- QuickER 版 SQLite：担当＝`TranslatorParityAdoSqliteRuntimeTests`。作らない形＝`TranslatorParityBindingRows/boxed-datetime-other-type`（Accepted）・`TranslatorParityBindingRows/column-types-outside-binding-table`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/date-part-other-than-date`（Accepted）・`TranslatorParityBindingRows/integer-column-compared-with-double`（Pending：区切り「値の束縛と翻訳器の直し残し（4 回目の効果測定）」）・`TranslatorParityBindingRows/lambda-aggregate-over-captured-collection`（Accepted）・`TranslatorParityBindingRows/nullable-column-negated-ordering`（Pending：修正の区切り「翻訳器」）・`TranslatorParityBindingRows/sign-only-cast-over-narrow-integer-column`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/sign-only-cast-with-decimal-beyond-int`（Accepted）・`TranslatorParityBindingRows/value-object-value-on-left`（Pending：区切り「値の束縛と翻訳器の直し残し（4 回目の効果測定）」）
+- EF Core SQL Server：担当＝`TranslatorParityEfCoreSqlServerRuntimeTests`。作らない形＝`TranslatorParityBindingRows/boxed-datetime-other-type`（Accepted）・`TranslatorParityBindingRows/column-types-outside-binding-table`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/date-part-other-than-date`（Accepted）・`TranslatorParityBindingRows/datetime2-finer-than-column-scale`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/efcore-value-object-columns`（Pending：きっかけ待ち（EF Core だけの空き））・`TranslatorParityBindingRows/integer-column-compared-with-double`（Pending：区切り「値の束縛と翻訳器の直し残し（4 回目の効果測定）」）・`TranslatorParityBindingRows/lambda-aggregate-over-captured-collection`（Accepted）・`TranslatorParityBindingRows/nullable-column-negated-ordering`（Pending：修正の区切り「翻訳器」）・`TranslatorParityBindingRows/sign-only-cast-over-narrow-integer-column`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/sign-only-cast-with-decimal-beyond-int`（Accepted）
+- EF Core SQLite：担当＝`TranslatorParityEfCoreSqliteRuntimeTests`。作らない形＝`TranslatorParityBindingRows/boxed-datetime-other-type`（Accepted）・`TranslatorParityBindingRows/column-types-outside-binding-table`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/date-part-other-than-date`（Accepted）・`TranslatorParityBindingRows/efcore-value-object-columns`（Pending：きっかけ待ち（EF Core だけの空き））・`TranslatorParityBindingRows/integer-column-compared-with-double`（Pending：区切り「値の束縛と翻訳器の直し残し（4 回目の効果測定）」）・`TranslatorParityBindingRows/lambda-aggregate-over-captured-collection`（Accepted）・`TranslatorParityBindingRows/nullable-column-negated-ordering`（Pending：修正の区切り「翻訳器」）・`TranslatorParityBindingRows/sign-only-cast-over-narrow-integer-column`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/sign-only-cast-with-decimal-beyond-int`（Accepted）
+- EF Core PostgreSQL：担当＝`TranslatorParityEfCorePostgreSqlRuntimeTests`。作らない形＝`TranslatorParityBindingRows/boxed-datetime-other-type`（Accepted）・`TranslatorParityBindingRows/column-types-outside-binding-table`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/date-part-other-than-date`（Accepted）・`TranslatorParityBindingRows/efcore-value-object-columns`（Pending：きっかけ待ち（EF Core だけの空き））・`TranslatorParityBindingRows/integer-column-compared-with-double`（Pending：区切り「値の束縛と翻訳器の直し残し（4 回目の効果測定）」）・`TranslatorParityBindingRows/lambda-aggregate-over-captured-collection`（Accepted）・`TranslatorParityBindingRows/nullable-column-negated-ordering`（Pending：修正の区切り「翻訳器」）・`TranslatorParityBindingRows/sign-only-cast-over-narrow-integer-column`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/sign-only-cast-with-decimal-beyond-int`（Accepted）
+- EF Core MySQL：担当＝`TranslatorParityEfCoreMySqlRuntimeTests`。作らない形＝`TranslatorParityBindingRows/boxed-datetime-other-type`（Accepted）・`TranslatorParityBindingRows/column-types-outside-binding-table`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/date-part-other-than-date`（Accepted）・`TranslatorParityBindingRows/efcore-value-object-columns`（Pending：きっかけ待ち（EF Core だけの空き））・`TranslatorParityBindingRows/integer-column-compared-with-double`（Pending：区切り「値の束縛と翻訳器の直し残し（4 回目の効果測定）」）・`TranslatorParityBindingRows/lambda-aggregate-over-captured-collection`（Accepted）・`TranslatorParityBindingRows/nullable-column-negated-ordering`（Pending：修正の区切り「翻訳器」）・`TranslatorParityBindingRows/sign-only-cast-over-narrow-integer-column`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/sign-only-cast-with-decimal-beyond-int`（Accepted）
+- EF Core Oracle：担当＝`TranslatorParityEfCoreOracleRuntimeTests`。作らない形＝`TranslatorParityBindingRows/boxed-datetime-other-type`（Accepted）・`TranslatorParityBindingRows/column-types-outside-binding-table`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/date-part-other-than-date`（Accepted）・`TranslatorParityBindingRows/efcore-value-object-columns`（Pending：きっかけ待ち（EF Core だけの空き））・`TranslatorParityBindingRows/integer-column-compared-with-double`（Pending：区切り「値の束縛と翻訳器の直し残し（4 回目の効果測定）」）・`TranslatorParityBindingRows/lambda-aggregate-over-captured-collection`（Accepted）・`TranslatorParityBindingRows/nullable-column-negated-ordering`（Pending：修正の区切り「翻訳器」）・`TranslatorParityBindingRows/sign-only-cast-over-narrow-integer-column`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/sign-only-cast-with-decimal-beyond-int`（Accepted）
+- インメモリ：担当＝`TranslatorParityInMemoryRuntimeTests`。作らない形＝`TranslatorParityBindingRows/boxed-datetime-other-type`（Accepted）・`TranslatorParityBindingRows/column-types-outside-binding-table`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/date-part-other-than-date`（Accepted）・`TranslatorParityBindingRows/integer-column-compared-with-double`（Pending：区切り「値の束縛と翻訳器の直し残し（4 回目の効果測定）」）・`TranslatorParityBindingRows/lambda-aggregate-over-captured-collection`（Accepted）・`TranslatorParityBindingRows/nullable-column-negated-ordering`（Pending：修正の区切り「翻訳器」）・`TranslatorParityBindingRows/sign-only-cast-over-narrow-integer-column`（Pending：値の束縛の列の型の拡張（未起動））・`TranslatorParityBindingRows/sign-only-cast-with-decimal-beyond-int`（Accepted）・`TranslatorParityBindingRows/value-object-value-on-left`（Pending：区切り「値の束縛と翻訳器の直し残し（4 回目の効果測定）」）
 - リモート：非該当＝Query() はリモート面に無く、式木は転送されない
 
 ### `SchemaBootstrap`
@@ -441,29 +442,29 @@ IncludeGraph の edge-skip（自己参照ナビを展開しない）
 
 双方向同期支援（差分ダウンロード・トリガーの記録・削除伝搬・競合収集・適用中の印）
 
-- QuickER 版 SQL Server：担当＝`SyncModelSqlServerRuntimeTests`・`SyncSupportAdoSqlServerFixtureRuntimeTests`・`SyncSupportAdoSqlServerKeyPagingRuntimeTests`・`SyncSupportAdoSqlServerScenarioPart2RuntimeTests`・`SyncSupportAdoSqlServerSmallChunkRuntimeTests`・`SyncSupportConfigMatrixRuntimeTests`
-- QuickER 版 SQLite：担当＝`SyncModelRuntimeTests`・`SyncSupportAdoSqliteEngineRuntimeTests`・`SyncSupportAdoSqliteKeyTextRuntimeTests`・`SyncSupportAdoSqliteScenarioPart2RuntimeTests`・`SyncSupportAdoSqliteTriggerRuntimeTests`
+- QuickER 版 SQL Server：担当＝`SyncModelSqlServerRuntimeTests`・`SyncSupportAdoSqlServerFixtureRuntimeTests`・`SyncSupportAdoSqlServerKeyPagingRuntimeTests`・`SyncSupportAdoSqlServerScenarioPart2RuntimeTests`・`SyncSupportAdoSqlServerSmallChunkRuntimeTests`・`SyncSupportConfigMatrixRuntimeTests`。作らない形＝`SyncModelGenerator/delete-all-rows-of-items-folders-labels`（Accepted）・`SyncModelGenerator/empty-blobs`（Accepted）・`SyncModelGenerator/failing-writes`（Accepted）・`SyncModelGenerator/four-or-more-devices`（Accepted）・`SyncModelGenerator/mirror-import-events`（Accepted）・`SyncModelGenerator/mode-policy-switch-within-seed`（Accepted）・`SyncModelGenerator/multiple-unbounded-binary-columns-per-table`（Pending：きっかけ待ち（除外した無制限バイナリ列を 2 本以上持つ表の同期））・`SyncModelGenerator/null-unique-values`（Accepted）・`SyncModelGenerator/pending-discard`（Accepted）・`SyncModelGenerator/refresh-interrupt-apply-skip`（Accepted）・`SyncModelGenerator/rekey-onto-key-during-pre-upload-copy`（Pending：（未起動））・`SyncModelGenerator/rekey-owed-rows-moved-with-runs-not-carrying-blobs`（Accepted）・`SyncModelGenerator/rekey-rows-with-children`（Accepted）・`SyncModelGenerator/rekey-rows-with-owed-blobs`（Accepted）・`SyncModelGenerator/reused-event-keys`（Accepted）・`SyncModelGenerator/server-extras`（Accepted）・`SyncModelGenerator/small-download-row-limit`（Accepted）・`SyncModelGenerator/stale-entity-saves`（Accepted）・`SyncModelGenerator/transport-wide-seed-mode-policy`（Accepted）
+- QuickER 版 SQLite：担当＝`SyncModelRuntimeTests`・`SyncSupportAdoSqliteEngineRuntimeTests`・`SyncSupportAdoSqliteKeyTextRuntimeTests`・`SyncSupportAdoSqliteScenarioPart2RuntimeTests`・`SyncSupportAdoSqliteTriggerRuntimeTests`。作らない形＝`SyncModelGenerator/delete-all-rows-of-items-folders-labels`（Accepted）・`SyncModelGenerator/empty-blobs`（Accepted）・`SyncModelGenerator/failing-writes`（Accepted）・`SyncModelGenerator/four-or-more-devices`（Accepted）・`SyncModelGenerator/mirror-import-events`（Accepted）・`SyncModelGenerator/mode-policy-switch-within-seed`（Accepted）・`SyncModelGenerator/multiple-unbounded-binary-columns-per-table`（Pending：きっかけ待ち（除外した無制限バイナリ列を 2 本以上持つ表の同期））・`SyncModelGenerator/null-unique-values`（Accepted）・`SyncModelGenerator/pending-discard`（Accepted）・`SyncModelGenerator/refresh-interrupt-apply-skip`（Accepted）・`SyncModelGenerator/rekey-onto-key-during-pre-upload-copy`（Pending：（未起動））・`SyncModelGenerator/rekey-owed-rows-moved-with-runs-not-carrying-blobs`（Accepted）・`SyncModelGenerator/rekey-rows-with-children`（Accepted）・`SyncModelGenerator/rekey-rows-with-owed-blobs`（Accepted）・`SyncModelGenerator/reused-event-keys`（Accepted）・`SyncModelGenerator/server-extras`（Accepted）・`SyncModelGenerator/small-download-row-limit`（Accepted）・`SyncModelGenerator/stale-entity-saves`（Accepted）
 - EF Core SQL Server：非該当＝同期支援はマルチターゲット前提で、EF Core とは生成時に排他
 - EF Core SQLite：非該当＝同期支援はマルチターゲット前提で、EF Core とは生成時に排他
 - EF Core PostgreSQL：非該当＝同期支援はマルチターゲット前提で、EF Core とは生成時に排他
 - EF Core MySQL：非該当＝同期支援はマルチターゲット前提で、EF Core とは生成時に排他
 - EF Core Oracle：非該当＝同期支援はマルチターゲット前提で、EF Core とは生成時に排他
 - インメモリ：非該当＝同期はサーバー DB とローカル DB の 2 つの実 DB の間の話で、インメモリにはミラーすべきサーバー版を採番する主体が居ない
-- リモート：担当＝`SyncModelHttpRuntimeTests`（サーバー：QuickER 版 SQLite）・`SyncSupportConfigMatrixRuntimeTests`（サーバー：QuickER 版 SQL Server）・`SyncSupportRemoteAdoSqlServerFixtureRuntimeTests`（サーバー：QuickER 版 SQL Server）・`SyncSupportRemoteAdoSqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`SyncSupportRemoteAdoSqliteHttpSourceRuntimeTests`（サーバー：QuickER 版 SQLite）・`SyncSupportRemoteAdoSqliteScenarioPart2RuntimeTests`（サーバー：QuickER 版 SQLite）・`SyncSupportRemoteAdoSqliteScenarioPart3RuntimeTests`（サーバー：QuickER 版 SQLite）・`SyncSupportRemoteAdoSqliteScenarioPart4RuntimeTests`（サーバー：QuickER 版 SQLite）・`SyncSupportRemoteAdoSqliteSmallChunkRuntimeTests`（サーバー：QuickER 版 SQLite）・`SyncSupportRemoteBinaryTransferResponseRuntimeTests`（サーバー：リポジトリなし）・`SyncSupportRemoteEndpointRegistrationRuntimeTests`（サーバー：リポジトリなし）
+- リモート：担当＝`SyncModelHttpRuntimeTests`（サーバー：QuickER 版 SQLite）・`SyncSupportConfigMatrixRuntimeTests`（サーバー：QuickER 版 SQL Server）・`SyncSupportRemoteAdoSqlServerFixtureRuntimeTests`（サーバー：QuickER 版 SQL Server）・`SyncSupportRemoteAdoSqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`SyncSupportRemoteAdoSqliteHttpSourceRuntimeTests`（サーバー：QuickER 版 SQLite）・`SyncSupportRemoteAdoSqliteScenarioPart2RuntimeTests`（サーバー：QuickER 版 SQLite）・`SyncSupportRemoteAdoSqliteScenarioPart3RuntimeTests`（サーバー：QuickER 版 SQLite）・`SyncSupportRemoteAdoSqliteScenarioPart4RuntimeTests`（サーバー：QuickER 版 SQLite）・`SyncSupportRemoteAdoSqliteSmallChunkRuntimeTests`（サーバー：QuickER 版 SQLite）・`SyncSupportRemoteBinaryTransferResponseRuntimeTests`（サーバー：リポジトリなし）・`SyncSupportRemoteEndpointRegistrationRuntimeTests`（サーバー：リポジトリなし）。作らない形＝`SyncModelGenerator/delete-all-rows-of-items-folders-labels`（Accepted）・`SyncModelGenerator/empty-blobs`（Accepted）・`SyncModelGenerator/failing-writes`（Accepted）・`SyncModelGenerator/four-or-more-devices`（Accepted）・`SyncModelGenerator/mirror-import-events`（Accepted）・`SyncModelGenerator/mode-policy-switch-within-seed`（Accepted）・`SyncModelGenerator/multiple-unbounded-binary-columns-per-table`（Pending：きっかけ待ち（除外した無制限バイナリ列を 2 本以上持つ表の同期））・`SyncModelGenerator/null-unique-values`（Accepted）・`SyncModelGenerator/pending-discard`（Accepted）・`SyncModelGenerator/refresh-interrupt-apply-skip`（Accepted）・`SyncModelGenerator/rekey-onto-key-during-pre-upload-copy`（Pending：（未起動））・`SyncModelGenerator/rekey-owed-rows-moved-with-runs-not-carrying-blobs`（Accepted）・`SyncModelGenerator/rekey-rows-with-children`（Accepted）・`SyncModelGenerator/rekey-rows-with-owed-blobs`（Accepted）・`SyncModelGenerator/reused-event-keys`（Accepted）・`SyncModelGenerator/server-extras`（Accepted）・`SyncModelGenerator/small-download-row-limit`（Accepted）・`SyncModelGenerator/stale-entity-saves`（Accepted）・`SyncModelGenerator/transport-wide-seed-mode-policy`（Accepted）
 
 ### `SyncRefresh`
 
 洗い替え（全消し＋サーバー全行の流し込み・未送信変更の拒否と force・FK 順・アンカーの継続）
 
-- QuickER 版 SQL Server：担当＝`SyncModelSqlServerRuntimeTests`・`SyncSupportAdoSqlServerSmallChunkRuntimeTests`
-- QuickER 版 SQLite：担当＝`SyncModelRuntimeTests`・`SyncSupportAdoSqliteEngineRuntimeTests`
+- QuickER 版 SQL Server：担当＝`SyncModelSqlServerRuntimeTests`・`SyncSupportAdoSqlServerSmallChunkRuntimeTests`。作らない形＝`SyncModelGenerator/refresh-interrupt-apply-skip`（Accepted）・`SyncModelGenerator/small-download-row-limit`（Accepted）
+- QuickER 版 SQLite：担当＝`SyncModelRuntimeTests`・`SyncSupportAdoSqliteEngineRuntimeTests`。作らない形＝`SyncModelGenerator/refresh-interrupt-apply-skip`（Accepted）・`SyncModelGenerator/small-download-row-limit`（Accepted）
 - EF Core SQL Server：非該当＝同期支援はマルチターゲット前提で、EF Core とは生成時に排他
 - EF Core SQLite：非該当＝同期支援はマルチターゲット前提で、EF Core とは生成時に排他
 - EF Core PostgreSQL：非該当＝同期支援はマルチターゲット前提で、EF Core とは生成時に排他
 - EF Core MySQL：非該当＝同期支援はマルチターゲット前提で、EF Core とは生成時に排他
 - EF Core Oracle：非該当＝同期支援はマルチターゲット前提で、EF Core とは生成時に排他
 - インメモリ：非該当＝洗い替えはサーバー DB の全行でローカル DB を作り直す操作で、インメモリには作り直す先の実 DB が無い
-- リモート：担当＝`SyncModelHttpRuntimeTests`（サーバー：QuickER 版 SQLite）・`SyncSupportRemoteAdoSqliteSmallChunkRuntimeTests`（サーバー：QuickER 版 SQLite）
+- リモート：担当＝`SyncModelHttpRuntimeTests`（サーバー：QuickER 版 SQLite）・`SyncSupportRemoteAdoSqliteSmallChunkRuntimeTests`（サーバー：QuickER 版 SQLite）。作らない形＝`SyncModelGenerator/refresh-interrupt-apply-skip`（Accepted）・`SyncModelGenerator/small-download-row-limit`（Accepted）
 
 ### `DialectPortability`
 
@@ -576,3 +577,62 @@ SQLite の TEXT 値から IConvertible でない CLR 型（TimeSpan 等）への
 - EF Core Oracle：非該当＝値変換は EF Core の ValueConverter の責務
 - インメモリ：非該当＝インメモリは CLR 値をそのまま保持する
 - リモート：非該当＝転送は JSON で、SQLite の格納表現に依らない
+
+## 方針で作らない形
+
+### QuickER 版を先にする（`quicker-first`）
+
+根拠：tests/QuickER.Tests/TestSupport/CLAUDE.md「作らない形の宣言」。区切り：きっかけ待ち（EF Core だけの空き）。
+
+- 作らない形 `BackendParityGenerator/update-takes-unique-value-released-by-earlier-update`（BackendParity × AdoSqlite・BackendParity × EfCoreSqlite・BackendParity × InMemory・BackendParity × Remote）
+- 作らない形 `BackendParitySqlServerSaveGenerator/force-overwrite-delete-of-row-whose-alternate-key-changed`（BackendParity × AdoSqlServer・BackendParity × EfCoreSqlServer・BackendParity × Remote）
+- 作らない形 `TranslatorParityBindingRows/efcore-value-object-columns`（TranslatorParity × EfCoreSqlServer・TranslatorParity × EfCoreSqlite・TranslatorParity × EfCorePostgreSql・TranslatorParity × EfCoreMySql・TranslatorParity × EfCoreOracle）
+- 台帳の Pending `fix-0924/column-shape/value-object`
+- 台帳の Pending `fix-ct/column-shape/narrowing-cast`
+- 台帳の Pending `fix-ct/column-shape/sign-cast`
+- 台帳の Pending `fix-ct/column-shape/value-object`
+- 台帳の Pending `fix-ct/comparison/equals-method`
+- 台帳の Pending `fix-ct/comparison/equals-object`
+- 台帳の Pending `fix-ct/value-pool/null-value`
+- 台帳の Pending `fix-ct/value-shape/boxed`
+- 台帳の Pending `fix-ct/value-shape/comparer-set`
+- 台帳の Pending `fix-d3/column-shape/value-object`
+- 台帳の Pending `fix-d3/query-path/execute-update`
+- 台帳の Pending `fix-d3/value-shape/boxed`
+- 台帳の Pending `fix-d3/value-shape/comparer-set`
+- 台帳の Pending `fix-d3/value-shape/immutable-array`
+- 台帳の Pending `fix-d3/value-shape/method-call`
+- 台帳の Pending `ha1/comparison/equals-method`
+- 台帳の Pending `ha1/comparison/equals-object`
+- 台帳の Pending `ha1/value-shape/boxed`
+- 台帳の Pending `ha1/value-shape/comparer-set`
+- 台帳の Pending `ha2/comparison/equals-method`
+- 台帳の Pending `ha2/comparison/equals-object`
+- 台帳の Pending `ha2/value-shape/boxed`
+- 台帳の Pending `ha2/value-shape/comparer-set`
+- 台帳の Pending `ha3/column-shape/value-object`
+- 台帳の Pending `ha3/value-pool/null-value`
+- 台帳の Pending `ha3/value-shape/boxed`
+- 台帳の Pending `ha3/value-shape/comparer-set`
+- 台帳の Pending `ha4/comparison/equals-method`
+- 台帳の Pending `ha4/comparison/equals-object`
+- 台帳の Pending `ha4/value-pool/null-value`
+- 台帳の Pending `ha4/value-shape/boxed`
+- 台帳の Pending `ha4/value-shape/comparer-set`
+- 台帳の Pending `old-758cbbf/column-shape/value-object`
+- 台帳の Pending `old-758cbbf/value-pool/null-value`
+- 台帳の Pending `old-758cbbf/value-shape/boxed`
+- 台帳の Pending `old-758cbbf/value-shape/comparer-set`
+- 台帳の Pending `old-ac0aecc/column-shape/value-object`
+- 台帳の Pending `old-ac0aecc/value-pool/null-value`
+- 台帳の Pending `old-ac0aecc/value-shape/boxed`
+- 台帳の Pending `old-ac0aecc/value-shape/comparer-set`
+- 台帳の Pending `old-ac0aecc/value-shape/constant`
+- 台帳の Pending `p1/value-pool/null-value`
+- 台帳の Pending `p1/value-shape/boxed`
+- 台帳の Pending `p1/value-shape/comparer-set`
+- 台帳の Pending `xb3/column-type/floating`
+- 台帳の Pending `xb4/value-shape/boxed`
+- 台帳の Pending `xb4/value-shape/comparer-set`
+- 台帳の Pending `xt2/column-shape/value-object`
+- 台帳の Pending `xt5/column-shape/value-object`

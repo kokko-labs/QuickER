@@ -98,9 +98,10 @@ public sealed record ValueObjectProbePredicate(Expression<Func<Vo.ProbeEntity, b
 /// NULL 許容の decimal、値引数の文字列一致、bool 列。
 /// </para>
 /// <para>
-/// NULL 許容の列の順序比較の否定（ガードなしの <c>!(x.Amount &gt; v)</c>）は行にしない。翻訳器はド・モルガン展開せず
-/// <c>NOT (...)</c> で包むので、NULL の行が C# と割れる既知の乖離（docs と <c>src/QuickER.Runtime/CLAUDE.md</c>
-/// 「式の翻訳と NULL 補償」）。順序比較の否定は NOT NULL の列か、<c>!= null</c> のガードを付けた形で書く。
+/// NULL 許容の列の順序比較の否定（ガードなしの <c>!(x.Amount &gt; v)</c>）は行にしない。翻訳器は直接の否定を反転せず
+/// <c>NOT (...)</c> で包むので NULL の行が C# と割れる。docs の「NULL の補償」に反する誤りで、修正の区切り「翻訳器」で直す
+/// （値の束縛の生成の表の作らない形の Pending <c>nullable-column-negated-ordering</c>）。順序比較の否定は NOT NULL の列か、
+/// <c>!= null</c> のガードを付けた形で書く。
 /// </para>
 /// <para>
 /// 列どうしの比較（name と group）は、NULL の 4 つの組（両方 NULL・片側だけ NULL の 2 通り・両方非 NULL の同値と異値）を
@@ -135,7 +136,7 @@ public static class TranslatorParityPredicateRows
     /// <summary>値オブジェクトの列に手書きした operator ! の行（QuickER 版の翻訳器が名指しして断る＝4XT7）</summary>
     public const string ValueObjectUserNotOperator = "vo-is-active-user-not-operator";
 
-    /// <summary>NULL 許容の列の Equals(null) の行（QuickER 版は docs の既知の割り切りで割れる）</summary>
+    /// <summary>NULL 許容の列の Equals(null) の行（QuickER 版は docs/code-generation.ja.md「NULL の補償」の既知の割り切りで割れる）</summary>
     public const string EqualsMethodNullableNull = "equals-method-nullable-null";
 
     /// <summary>既定でない比較器でつながる Contains の行（QuickER 版の翻訳器が比較器の型を名指しして断る＝4XT3）</summary>
@@ -1678,11 +1679,11 @@ public static class TranslatorParityPredicateRows
                 "4xt7"
             ),
             // ---- 4XT4 の隣の腕：Equals のメソッドの形を == として翻訳する腕の、否定・値オブジェクト・SQLite の小数の decimal と、null の値の
-            //      Equals（null は今の振る舞い＝普通のパラメータで束縛してどの行にも当たらない docs の既知の割り切り）----
+            //      Equals（null は今の振る舞い＝普通のパラメータで束縛してどの行にも当たらない docs/code-generation.ja.md「NULL の補償」の既知の割り切り）----
             Ledgered(
                 Probe(
                     EqualsMethodNullableNull,
-                    "NULL 許容の列の Equals(null) は、C# では NULL の行で真（QuickER 版は docs の既知の割り切りでどの行にも当たらない）",
+                    "NULL 許容の列の Equals(null) は、C# では NULL の行で真（QuickER 版は docs/code-generation.ja.md「NULL の補償」の既知の割り切りでどの行にも当たらない）",
                     x => x.Amount.Equals(null)
                 ),
                 "4xt4"

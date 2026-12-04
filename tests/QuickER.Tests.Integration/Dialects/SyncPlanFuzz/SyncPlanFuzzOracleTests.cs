@@ -1235,7 +1235,7 @@ public sealed class SyncPlanFuzzOracleTests
     /// <para>
     /// 列の並びの無い <c>SELECT *</c> で 2 つの表を読むビューは、同じ名前の 2 つ目の出力の列を SQLite が <c>id:1</c> の形の名前にする
     /// （出力の列の名前と同じ名前の中の何番目かで組む照合は、この名前をそのまま 1 つ目として扱う）。その行は、片方の表に同じ名前の列を足すと
-    /// 最初の同じ名前の出力の列が別の表の列を読むことを、判定器が答えることを見る（位置で読む表の無いビュー＝規則の保守側の腕の入力）。
+    /// 最初の同じ名前の出力の列が別の表の列を読むことを、判定器が答えることを見る（位置で読む表の無いビュー＝規則の保守側（除外）の腕の入力）。
     /// </para>
     /// </remarks>
     [Theory(
@@ -1757,8 +1757,8 @@ public sealed class SyncPlanFuzzOracleTests
     /// <summary>
     /// 製品の宣言（<see cref="SyncDialectCapabilities.RefusesForeignKeyTypes"/>）が、測った事実の行と同じ答えを返す。照らすのは測った組（名前に
     /// unmeasured を持たない行）だけ（測っていない組は、製品は断るとみなし＝前寄せする側、判定役は予言しない）。MySQL の列ごとの文字集合の行は
-    /// 判定役だけの前処理（文字集合の指定を比べない）を照らす行なので外す。MySQL の精度・スケールの違う小数どうしの行は、製品が保守側に
-    /// 断るとみなすことを照らす（<see cref="ProductConservativelyRefusedFacts"/>）。外部キーの型を検査しない SQLite は、どの行の型の組も断らない
+    /// 判定役だけの前処理（文字集合の指定を比べない）を照らす行なので外す。MySQL の精度・スケールの違う小数どうしの行は、製品の宣言が前寄せの判定で
+    /// 断るとみなすこと（値で断るかが決まる組）を照らす（<see cref="ProductConservativelyRefusedFacts"/>）。外部キーの型を検査しない SQLite は、どの行の型の組も断らない
     /// </summary>
     [Theory(
         DisplayName = "[Integration] 製品の宣言 RefusesIncompatibleForeignKeyTypes が、外部キーの両端の型の測った事実と同じ答えを返す（SQLite はどの組も断らない）"
@@ -1781,7 +1781,7 @@ public sealed class SyncPlanFuzzOracleTests
         }
 
         // MySQL の精度・スケールの違う小数どうしは、定義は作れるが親と同じ値の子の行を断るので、判定役は予言せず（必ず断る組でない）、
-        // 製品の宣言は保守側に断るとみなす
+        // 製品の宣言は前寄せの判定で断るとみなす（値で断るかが決まる組）
         var productRefuses = ProductConservativelyRefusedFacts.Contains(c.Name) || c.Refused;
 
         SyncPlanExpectationCapabilities
@@ -1792,7 +1792,7 @@ public sealed class SyncPlanFuzzOracleTests
     }
 
     /// <summary>
-    /// 判定役の事実（<see cref="ForeignKeyTypeFactCases"/>）では断らない組のうち、製品の宣言が保守側に断るとみなす行の名前
+    /// 判定役の事実（<see cref="ForeignKeyTypeFactCases"/>）では断らない組のうち、製品の宣言が前寄せの判定で断るとみなす行の名前
     /// （MySQL の精度・スケールの違う小数どうし＝値で断るかが決まる）
     /// </summary>
     private static readonly HashSet<string> ProductConservativelyRefusedFacts = new(
@@ -1806,11 +1806,12 @@ public sealed class SyncPlanFuzzOracleTests
     /// <summary>
     /// 製品の宣言（<see cref="SyncDialectCapabilities.RefusesIncompatibleForeignKeyTypes"/>）だけを照らす行。2026-11-30 のコンテナでの実測
     /// （MySQL・Oracle）と、宣言が測っていない系統を断るとみなすこと（配列・BINARY_DOUBLE・日時・unsigned）。判定役の事実の写しとは独立
-    /// （判定役は製品の宣言を読まずに、同じ測った事実を <see cref="ForeignKeyTypeFactCases"/> の行で照らす）
+    /// （判定役は製品の宣言を読まずに、同じ測った事実を <see cref="ForeignKeyTypeFactCases"/> の行で照らす）。測っていない系統を断るとみなす行は
+    /// 今の宣言を写すだけで、DB が受ける組を前寄せしうる向きは作らない形の Pending <c>SyncPlanFuzzGenerator/unmeasured-fk-type-pair-moved-first</c> が名指す
     /// </summary>
     public static TheoryData<ForeignKeyTypeFactCase> ProductDeclarationCases() =>
         new(
-            // 精度・スケールの違う小数どうしは定義は作れるが、親と同じ値の子の行を断る（作る文も作った後の挿入も）ので、保守側に断る
+            // 精度・スケールの違う小数どうしは定義は作れるが、親と同じ値の子の行を断る（作る文も作った後の挿入も）ので、前寄せの判定で断るとみなす
             new ForeignKeyTypeFactCase(
                 "mysql-decimal-precision-more-is-refused-for-matching-child-rows",
                 DialectNames.MySql,

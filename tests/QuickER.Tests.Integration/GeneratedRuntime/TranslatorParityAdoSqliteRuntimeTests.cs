@@ -62,7 +62,7 @@ public sealed class TranslatorParityAdoSqliteRuntimeTests
     /// <inheritdoc />
     /// <remarks>
     /// SQLite は TimeSpan を文字列（<c>hh:mm:ss.fffffff</c>・1 日以上は <c>d.hh:mm:ss</c>）で持ち、順序比較は文字列の順で比べる。
-    /// 0〜24 時間未満の値どうしなら数の順と一致するが、1 日の値との比較は文字列の順で割れる（docs の TimeSpan の既知の割り切り）。
+    /// 0〜24 時間未満の値どうしなら数の順と一致するが、1 日の値との比較は文字列の順で割れる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の TimeSpan の既知の割り切り）。
     /// </remarks>
     protected override IReadOnlyDictionary<string, string> Known { get; } =
         new Dictionary<string, string>(StringComparer.Ordinal)
@@ -82,11 +82,11 @@ public sealed class TranslatorParityAdoSqliteRuntimeTests
 
     /// <summary>時差の違う DateTimeOffset との比較の割り切りの理由</summary>
     private const string OffsetText =
-        "SQLite は DateTimeOffset を TEXT（yyyy-MM-dd HH:mm:ss.FFFFFFF+hh:mm）で持ち、等値・IN・順序比較を TEXT の比較にするので、時差の違う値どうしは瞬間の比較と割れる（docs の DateTimeOffset の既知の割り切り。同じ時差の値どうしは C# と同じ）";
+        "SQLite は DateTimeOffset を TEXT（yyyy-MM-dd HH:mm:ss.FFFFFFF+hh:mm）で持ち、等値・IN・順序比較を TEXT の比較にするので、時差の違う値どうしは瞬間の比較と割れる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の DateTimeOffset の既知の割り切り。同じ時差の値どうしは C# と同じ）";
 
     /// <summary>1 日の値との順序比較の割り切りの理由</summary>
     private const string OutOfDayOrdering =
-        "SQLite は TimeSpan を文字列で持ち、0〜24 時間未満の値どうしの順序比較だけが数の順と一致する。1 日の値（'1.00:00:00'）とは文字列の順で比べて割れる（docs の TimeSpan の既知の割り切り）";
+        "SQLite は TimeSpan を文字列で持ち、0〜24 時間未満の値どうしの順序比較だけが数の順と一致する。1 日の値（'1.00:00:00'）とは文字列の順で比べて割れる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の TimeSpan の既知の割り切り）";
 
     /// <inheritdoc />
     protected override IReadOnlyDictionary<string, KnownRefusal> KnownRefusals =>

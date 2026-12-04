@@ -19,6 +19,7 @@ internal static partial class SourceRules
             .. Gui(),
             .. Mcp(),
             .. Comments(),
+            .. Claims(),
         ]
     );
 

@@ -78,7 +78,7 @@ public sealed class PostgreSqlColumnClrTypeIntegrationTests(PostgreSqlContainerF
     }
 
     /// <summary>
-    /// 非 UTC のオフセットで書くには <c>HasColumnType</c> の明示が要る（既知の制限の裏づけ・TM4）
+    /// 非 UTC のオフセットで書くには <c>HasColumnType</c> の明示が要る（既知の制限の裏づけ・TM4。docs/code-generation.ja.md「大文字小文字・空白・日付部品」）
     /// </summary>
     /// <remarks>
     /// QuickER の生成コードは <c>HasColumnType</c> を出さない方針（EF Core は既存スキーマへの接続専用）のため、

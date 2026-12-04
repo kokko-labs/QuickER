@@ -97,6 +97,14 @@
       Include="..\QuickER.Tests.Integration\BranchAxisLedgerEntries.cs"
       LinkBase="IntegrationDeclarations"
     />
+    <!--
+      台帳より前の修正の隣の枝の候補（実体は Integration の直下・純粋なデータ）。台帳と同じ向きでリンクし、領域の実在と、同じ指摘が
+      項目と候補の両方に無いことをこのプロジェクトで照合する
+    -->
+    <Compile
+      Include="..\QuickER.Tests.Integration\BranchAxisLedgerCandidates.cs"
+      LinkBase="IntegrationDeclarations"
+    />
   </ItemGroup>
 
   <!--

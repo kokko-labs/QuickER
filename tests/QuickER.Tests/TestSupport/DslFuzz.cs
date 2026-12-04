@@ -150,7 +150,7 @@ public sealed record DslColumn(
 
     /// <summary>
     /// SQL Server の money・smallmoney の列の値の範囲（null ならそうでない列。PostgreSQL の money は立てない＝比べる値は money で送られて
-    /// 丸められる docs の既知の割り切りで、列の型に入らない値の原子を作らない）
+    /// 丸められる docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切りで、列の型に入らない値の原子を作らない）
     /// </summary>
     public DslMoneyType? Money { get; init; }
 
@@ -490,7 +490,7 @@ public sealed record DslOr(IReadOnlyList<DslNode> Items) : DslNode;
 /// <param name="Descending">降順か</param>
 public sealed record DslOrdering(DslColumn Column, bool Descending);
 
-/// <summary>並び替えで NULL を置く位置（docs のインメモリの節「実 DB との既知の乖離」の写し）</summary>
+/// <summary>並び替えで NULL を置く位置（docs/code-generation.ja.md「実 DB との既知の乖離」の写し）</summary>
 /// <remarks>
 /// SQLite・SQL Server・MySQL とインメモリは NULL を最小の値として並べる（昇順で先頭・降順で末尾）。PostgreSQL・Oracle は最大の値として
 /// 並べる（昇順で末尾・降順で先頭）。EF Core は接続先の DB に従う。
@@ -1623,7 +1623,7 @@ public static class DslFuzz
         };
 
     /// <summary>
-    /// double の値のプール（NaN・無限大は入れない＝docs の既知の割り切り）：負・-0.0・0・2 進で正確でない値（0.1・0.30000000000000004）・
+    /// double の値のプール（NaN・無限大は入れない＝docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）：負・-0.0・0・2 進で正確でない値（0.1・0.30000000000000004）・
     /// 2^53・最小の正規化数・非正規化数（double.Epsilon・1e-310）・最大・最小・1e20
     /// </summary>
     public static IReadOnlyList<object> DoublePool { get; } =
@@ -1666,7 +1666,7 @@ public static class DslFuzz
 
     /// <summary>
     /// MySQL の float の列の値のプール（2 進で正確で 6 桁以内の値だけ）。MySQL の float の列は値を 6 桁に丸めて読み戻し、最大・最小を書けず、
-    /// 単精度で丸まる値の等値と IN が一致しない（docs の既知の割り切り）
+    /// 単精度で丸まる値の等値と IN が一致しない（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）
     /// </summary>
     public static IReadOnlyList<object> MySqlFloatPool { get; } =
     [-2.5f, FloatingEdges.NegativeZeroSingle, 0.0f, 0.25f, 0.5f, 1.5f, 100f, 1024f];
@@ -1769,7 +1769,7 @@ public static class DslFuzz
 
     /// <summary>
     /// MySQL の浮動小数点の列の相方の整数の列の値のプール（2^24 の内側だけ）。MySQL の EF Core 版は整数の列と浮動小数点の値を丸めずに比べる
-    /// （docs の既知の割り切り）
+    /// （docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）
     /// </summary>
     public static IReadOnlyList<object> MySqlFloatingPartnerInt32Pool { get; } =
     [0, -1, 1, 1000, 16777215, -16777215];
@@ -1824,7 +1824,7 @@ public static class DslFuzz
 
     /// <summary>
     /// 時差をそろえた DateTimeOffset の値のプール（時差の混ざったプールの局所の時刻を +09:00 にしたもの＝上の端を除く）。SQLite は値を TEXT で持ち、
-    /// 同じ時差の値どうしでだけ TEXT の順が瞬間の順と一致する（docs の DateTimeOffset の既知の割り切り）
+    /// 同じ時差の値どうしでだけ TEXT の順が瞬間の順と一致する（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の DateTimeOffset の既知の割り切り）
     /// </summary>
     public static IReadOnlyList<object> SameOffsetPool { get; } =
     [
@@ -1838,7 +1838,7 @@ public static class DslFuzz
 
     /// <summary>
     /// 時差 0（UTC）の DateTimeOffset の値のプール（時差の混ざったプールを UTC にしたもの・マイクロ秒の粒度）。PostgreSQL の timestamptz は時差 0 の値
-    /// だけを書け、比べられる（docs の DateTimeOffset の既知の割り切り）
+    /// だけを書け、比べられる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の DateTimeOffset の既知の割り切り）
     /// </summary>
     public static IReadOnlyList<object> UtcOffsetPool { get; } =
     [
@@ -1850,7 +1850,7 @@ public static class DslFuzz
 
     /// <summary>
     /// 日の中（0〜24 時間未満）の TimeSpan の値のプール（マイクロ秒の粒度＝PostgreSQL・MySQL が端数を落とさない値。docs の
-    /// マイクロ秒の既知の割り切りに当たらない）
+    /// マイクロ秒の既知の割り切り（docs/code-generation.ja.md「大文字小文字・空白・日付部品」）に当たらない）
     /// </summary>
     public static IReadOnlyList<object> TimeOfDayPool { get; } =
     [

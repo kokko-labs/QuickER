@@ -24,7 +24,7 @@ public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixtur
     /// <summary>EF Core（MySQL）の答えが C# と割れると分かっている行と、その理由</summary>
     /// <remarks>
     /// MySQL の <c>datetime</c>・<c>time</c> はマイクロ秒までしか持たず、ドライバはそれより細かい値をマイクロ秒へ切り詰めて送る
-    /// （docs のコード生成の EF Core の節「Known limitation」の割り切り）。
+    /// （docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）。
     /// </remarks>
     private static readonly IReadOnlyDictionary<string, string> KnownRows = new Dictionary<
         string,
@@ -39,7 +39,7 @@ public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixtur
     };
 
     private const string SubMicrosecond =
-        "MySQL の datetime・time はマイクロ秒までしか持たず、ドライバが 1 マイクロ秒より細かい値を切り詰めて比べる（docs の EF Core の節の既知の割り切り）";
+        "MySQL の datetime・time はマイクロ秒までしか持たず、ドライバが 1 マイクロ秒より細かい値を切り詰めて比べる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）";
 
     /// <summary>生成物の列の型が違うので流せない行と、その理由</summary>
     private static readonly IReadOnlyDictionary<string, string> NotApplicableRows = new[]

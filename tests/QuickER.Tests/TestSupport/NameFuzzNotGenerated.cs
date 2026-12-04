@@ -26,5 +26,12 @@ internal static class NameFuzzNotGenerated
                     "`SqlNameTextTests`・`IdentifierLimitEntryTests`"
                 ),
             ]
-        );
+        )
+        {
+            NoAreaReason =
+                "名前の同一性の総当たりで、台帳の領域（値の束縛・同期の計画・同期のエンジン・SQLite の判定）の軸で答える形でない",
+            Matrix = NotGeneratedMatrix.Outside(
+                "名前の総当たりは図の名前の同一性・DDL・生成の入口を照らし、生成コードのランタイムの機能 × 実装先のセルを流さない"
+            ),
+        };
 }

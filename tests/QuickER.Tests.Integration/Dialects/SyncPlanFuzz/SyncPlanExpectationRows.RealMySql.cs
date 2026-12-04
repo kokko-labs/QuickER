@@ -103,7 +103,7 @@ internal static partial class SyncPlanExpectationRows
                             e.After.Single("fk md_child fk_md *");
                         })
                 ),
-            // 子の列だけの文字集合を変える変更は、外部キーを張ったまま MySQL が断る（伸ばす変更でも受けると数えない＝保守側）ので、
+            // 子の列だけの文字集合を変える変更は、外部キーを張ったまま MySQL が断る（伸ばす変更でも受けると数えない＝保守側（前寄せ））ので、
             // 作り直す別の外部キーより前へ移して何も変えずに失敗させる（台帳の項目 pe1 の文字集合の腕）
             Row(
                     "realdb-mysql-fk-child-charset-change-moves-first-and-changes-nothing",

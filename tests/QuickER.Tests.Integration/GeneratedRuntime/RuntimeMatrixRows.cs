@@ -103,7 +103,7 @@ public static class RuntimeMatrixRows
         "この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）";
 
     private const string RowVersionOnlyOnSqlServer =
-        "rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限）、"
+        "rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、"
         + "PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない";
 
     private const string QueryNotRemote = "Query() はリモート面に無く、式木は転送されない";

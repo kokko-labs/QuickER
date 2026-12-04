@@ -50,7 +50,7 @@ internal static class DslConditionFuzzEfCore
     /// </summary>
     /// <param name="dbms">図の対象 DBMS</param>
     /// <param name="rule">文字列の大文字小文字・空白の扱い（docs の表の方言の行）</param>
-    /// <param name="nullOrder">並び替えで NULL を置く位置（docs のインメモリの節「実 DB との既知の乖離」）</param>
+    /// <param name="nullOrder">並び替えで NULL を置く位置（docs/code-generation.ja.md「実 DB との既知の乖離」）</param>
     /// <param name="resetAndApplyDdl">スキーマを空にして DDL を当てる</param>
     /// <param name="configure">EF Core のプロバイダの指定</param>
     public static MatrixAxis<DslFuzzBackend> BackendAxis(

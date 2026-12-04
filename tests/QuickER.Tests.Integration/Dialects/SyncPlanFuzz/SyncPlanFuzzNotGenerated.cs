@@ -13,6 +13,50 @@ internal static class SyncPlanFuzzNotGenerated
 {
     private const string Expectations = "`table:SyncPlanExpectations`";
 
+    /// <summary>
+    /// 測っていない型の組を断るとみなす前寄せの判定の根拠の範囲（確かめたのは SQLite のどの組も断らないことと、3 方言の測った組の答えだけ）
+    /// </summary>
+    private static readonly EvidenceScope UnmeasuredForeignKeyTypeScope = new(
+        [
+            ScopeBox.Of(
+                ("dialect", ["sqlite"]),
+                ("type-family", ["measured", "unmeasured"]),
+                ("position", ["parent", "child"])
+            ),
+            ScopeBox.Of(
+                ("dialect", ["sqlserver", "postgresql", "oracle"]),
+                ("type-family", ["measured"]),
+                ("position", ["parent", "child"])
+            ),
+        ],
+        [
+            UnmeasuredForeignKeyTypeGap(
+                ScopeBox.Of(
+                    ("dialect", ["sqlserver", "postgresql", "mysql", "oracle"]),
+                    ("type-family", ["unmeasured"]),
+                    ("position", ["parent", "child"])
+                )
+            ),
+            UnmeasuredForeignKeyTypeGap(
+                ScopeBox.Of(
+                    ("dialect", ["mysql"]),
+                    ("type-family", ["measured"]),
+                    ("position", ["parent", "child"])
+                )
+            ),
+        ]
+    );
+
+    /// <summary>測っていない型の組の前寄せの覆わない箱（修正の区切り「同期」で測るか、測っていない組を断るとみなさない判定にして確かめる）</summary>
+    private static ScopeGap UnmeasuredForeignKeyTypeGap(ScopeBox box) =>
+        new(
+            box,
+            LevelReason.Pending(
+                "修正の区切り「同期」",
+                "外部キーの両端の型の組を DB で測り、DB が受ける組の変更を前寄せしないか（前寄せした文が先頭で通り、断られる文が後ろに残らないか）を確かめる"
+            )
+        );
+
     /// <summary>宣言</summary>
     public static NotGeneratedDeclaration Declaration { get; } =
         new(
@@ -119,6 +163,19 @@ internal static class SyncPlanFuzzNotGenerated
                     Expectations
                         + " の行 `realdb-grid-upsert-key-*-type-change-other-column-*` / `realdb-grid-vanishing-fk-rebuild-add-column-target-with-collate-rolls-back`"
                 ),
+                NotGenerated
+                    .Pending(
+                        "unmeasured-fk-type-pair-moved-first",
+                        "残す外部キーの相手の端と測っていない系統の型の組になる列の変更（両端の型を別々に変える DivergentEnds の測っていない系統。MySQL の精度・スケールの違う小数どうしを含む）",
+                        "修正の区切り「同期」",
+                        "製品の宣言 RefusesIncompatibleForeignKeyTypes は測っていない系統の組（配列・BINARY_DOUBLE・日時・unsigned）と MySQL の精度・スケールの違う小数どうしを断るとみなし、"
+                            + "前寄せの判定はその変更を必ず断られる文として先頭へ移す。DB がその組を受けるなら、前寄せした文が先頭で通り、断られる文が後ろに残って、その間に外した制約が消えたまま残る"
+                            + "（4 回目の効果測定の 4PE2 と同じ向きの誤りの候補＝6 回目の効果測定の 6PE1）。判定役 R7 は測った事実だけを予言するので網の M1 はこの形を予言せず、"
+                            + "生成器も測っていない系統の DivergentEnds を作らない。直す区切りで組を測るか判定を変え、形の行の水準に足す。"
+                            + "台帳 m4-pe2 の宣言 RefusesIncompatibleForeignKeyTypes が名指す",
+                        "`SyncPlanFuzzOracleTests.ProductDeclaration_FollowsMeasurementsAndRefusesUnmeasured`"
+                    )
+                    .Within(UnmeasuredForeignKeyTypeScope),
                 NotGenerated.Accepted(
                     "duplicate-unique-column-sets",
                     "Oracle の同じ列の並びの一意制約 2 つ（ORA-02261）・SQLite の同じ列の並びの一意制約 2 つ（DB が 1 つの索引にまとめる）",
@@ -166,5 +223,11 @@ internal static class SyncPlanFuzzNotGenerated
                     NotGenerated.Unguarded
                 ),
             ]
-        );
+        )
+        {
+            Area = "sync-plan",
+            Matrix = NotGeneratedMatrix.Outside(
+                "同期計画の総当たりはスキーマ同期の計画と同期スクリプトを照らし、生成コードのランタイムの機能 × 実装先（双方向同期のランタイムを含む）のセルを流さない"
+            ),
+        };
 }

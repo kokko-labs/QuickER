@@ -28,5 +28,12 @@ internal static class NameFuzzDdlRoundTripNotGenerated
                     NotGenerated.Unguarded
                 ),
             ]
-        );
+        )
+        {
+            NoAreaReason =
+                "名前の DDL の往復の総当たりで、台帳の領域（値の束縛・同期の計画・同期のエンジン・SQLite の判定）の軸で答える形でない",
+            Matrix = NotGeneratedMatrix.Outside(
+                "名前の DDL の往復は方言の DDL と取込を実 DB で照らし、生成コードのランタイムの機能 × 実装先のセルを流さない"
+            ),
+        };
 }

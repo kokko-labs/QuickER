@@ -127,7 +127,7 @@ internal static partial class SyncPlanExpectationRows
                         .Warnings.Contains("ForeignKeyColumnTypeMismatch(kb_ch): fk_c")
                 )
                 .Tagged(KeyDropBindingTag(DialectNames.Oracle)),
-            // 結びの事実が無い（取込が持ち帰らなかった）ときは、外部キーが外すキーに結んでいるとみなして主キーの解除を前寄せする（保守側）。
+            // 結びの事実が無い（取込が持ち帰らなかった）ときは、外部キーが外すキーに結んでいるとみなして主キーの解除を前寄せする（保守側（前寄せ））。
             // 一意制約へ結ぶ形でも、事実が無ければ前寄せして何も変えずに失敗させる（前寄せしないと、主キーに結んでいた場合に fk_d が
             // 消えたまま残る）
             Row(
@@ -192,7 +192,7 @@ internal static partial class SyncPlanExpectationRows
                 .Tagged(KeyDropBindingTag(DialectNames.MySql)),
             // 前の行に、取込が持ち帰らない一意でない索引 ix_p_ab (a, b) を足す。計画は図だけを見るので同じく削除を先頭へ移し、MySQL 8.4 の
             // 既定（restrict_fk_on_non_standard_key=ON）は一意でない索引を外部キーの支えに数えないので、先頭の削除が 1553 で断られて何も
-            // 変わらない（OFF なら先頭の削除が通り、後ろの fk_e の作り直しまでコミットする＝保守側の前寄せで失うものは無い）
+            // 変わらない（OFF なら先頭の削除が通り、後ろの fk_e の作り直しまでコミットする＝前寄せを保守側（前寄せ）に倒しても失うものは無い）
             Row(
                     "plan-move-first-key-drop-under-unimported-non-unique-index-mysql",
                     "[Integration] 前寄せ: MySQL で取込が持ち帰らない一意でない索引が同じ並びで残るキーの削除も、先頭へ移す",

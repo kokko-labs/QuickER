@@ -1002,6 +1002,8 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `rule:comment-test-names-scripts` | scripts/**/*.ps1 |
 | `rule:doc-comment-trailing-period-src` | src/**/*.cs（除外 20 件） |
 | `rule:doc-comment-trailing-period-tests` | tests/**/*.cs（除外 39 件） |
+| `rule:known-divergence-named` | tests/**/*.cs（除外 59 件） |
+| `rule:conservative-side-names-decision` | tests/**/*.cs（除外 59 件） |
 | `parity:licensing-mit-row` | 正本と写しの照合 |
 | `parity:licensing-ja-mit-row` | 正本と写しの照合 |
 | `parity:license-nc-scope-holds-nc-packages` | 正本と写しの照合 |

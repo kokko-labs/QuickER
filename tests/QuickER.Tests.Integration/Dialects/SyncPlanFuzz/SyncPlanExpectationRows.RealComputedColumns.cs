@@ -460,7 +460,7 @@ internal static partial class SyncPlanExpectationRows
     }
 
     /// <summary>
-    /// 計算列を新しい主キーへ入れる主キーの変更を DB が断る方言（形ごと）。MySQL は図が仮想と永続を見分けないので、どの形も保守側に外す
+    /// 計算列を新しい主キーへ入れる主キーの変更を DB が断る方言（形ごと）。MySQL は図が仮想と永続を見分けないので、どの形も保守側（除外）に外す
     /// </summary>
     private static Dictionary<string, string[]> ComputedPrimaryKeyRefusing =>
         new(StringComparer.Ordinal)
@@ -892,7 +892,7 @@ internal static partial class SyncPlanExpectationRows
     /// 逐次 DDL の 4 方言は、計算列が読む列の削除を DB が断る（SQL Server 5074・PostgreSQL 2BP01・MySQL 3108・Oracle ORA-54031）。SQLite の
     /// ALTER TABLE DROP COLUMN も断るが、製品の再構築は生成列を普通の列として作り直す（式を落とす警告）ので断られずにコミットする。暗黙コミットの方言（MySQL・Oracle）では、削除の前で外して後ろで付け直す fk_gt を計画が名指しし、fk_gt だけが外れたまま残る。
     /// トランザクションの方言は巻き戻る（計画は式の依存を見ないので、警告の無い失敗）。図は式を持たないので、式が読まない列の削除でも
-    /// 暗黙コミットの方言は保守側に名指ししてよい（対照は結果だけを書く）。
+    /// 暗黙コミットの方言は保守側（名指し）に倒して名指ししてよい（対照は結果だけを書く）。
     /// </remarks>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> ComputedSourceDropRows()
     {
@@ -1080,7 +1080,7 @@ internal static partial class SyncPlanExpectationRows
     /// fk_gt を、既存の行で断られうる文の前後の制約として名指しする。トランザクションの方言と SQLite（再構築）は名指ししない
     /// </summary>
     /// <remarks>
-    /// 図は計算列の式がどの列を読むかを持たないので、計算列のある表の普通の列の削除は、表の単位で断られうる文に数える（保守側。
+    /// 図は計算列の式がどの列を読むかを持たないので、計算列のある表の普通の列の削除は、表の単位で断られうる文に数える（保守側（名指し）。
     /// <c>src/QuickER.Provider/CLAUDE.md</c>「既存の行で断られうる文の名指し」）。式が読まない列の削除は DB が受けて同期はコミットするが、
     /// 名指しは出る。計算列の式の依存を取り込んで判定を列の単位へ絞るときは、この表明を意図して変える。
     /// </remarks>

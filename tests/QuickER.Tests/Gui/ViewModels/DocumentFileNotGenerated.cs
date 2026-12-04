@@ -38,5 +38,12 @@ internal static class DocumentFileNotGenerated
                     NotGenerated.Unguarded
                 ),
             ]
-        );
+        )
+        {
+            NoAreaReason =
+                "GUI の文書と外部変更の操作の列で、台帳の領域（値の束縛・同期の計画・同期のエンジン・SQLite の判定）の軸で答える形でない",
+            Matrix = NotGeneratedMatrix.Outside(
+                "図ファイルの読み書きと外部変更の総当たりで、生成コードのランタイムの機能 × 実装先と関係が無い"
+            ),
+        };
 }

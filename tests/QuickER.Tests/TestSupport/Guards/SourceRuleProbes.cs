@@ -13,6 +13,7 @@ internal static partial class SourceRuleProbes
             .. Gui(),
             .. Mcp(),
             .. Comments(),
+            .. Claims(),
         ]
     );
 

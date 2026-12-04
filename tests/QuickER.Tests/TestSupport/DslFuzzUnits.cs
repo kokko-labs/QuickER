@@ -978,7 +978,7 @@ public static class DslFuzzUnits
     /// <c>coverage-sqlite-datetimeoffset-mixed-ordered</c> と <c>-mixed-ordered-plain</c>）
     /// </summary>
     /// <remarks>
-    /// SQLite の単位の値のプールは時差をそろえた値（docs の既知の割り切り）なので、局所の時刻で比べても瞬間で比べても答えが変わらない。
+    /// SQLite の単位の値のプールは時差をそろえた値（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）なので、局所の時刻で比べても瞬間で比べても答えが変わらない。
     /// インメモリは C# の比較なので時差の混ざった値でも割り切りが無く、Docker の要らない QuickER.Tests でもオラクルの瞬間の比較と
     /// 並び替えを確かめられる（列の型は SQLite の宣言型のまま。QuickER 版と EF Core〔SQLite〕では流さない）。混在を断る形は作らない
     /// （生成の段の形で、ほかの単位が作る）。
@@ -1017,7 +1017,7 @@ public static class DslFuzzUnits
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 行と比べる値のプールは docs の DateTimeOffset の既知の割り切りの写し：SQL Server・Oracle は時差の混ざった値（SQL Server は 100 ナノ秒の端数も。
+    /// 行と比べる値のプールは docs/code-generation.ja.md「大文字小文字・空白・日付部品」の DateTimeOffset の既知の割り切りの写し：SQL Server・Oracle は時差の混ざった値（SQL Server は 100 ナノ秒の端数も。
     /// Oracle はマイクロ秒の粒度）、SQLite は時差をそろえた値（TEXT で持ち、同じ時差の値どうしでだけ TEXT の順が瞬間の順と一致する）、
     /// PostgreSQL は時差 0 の値（timestamptz は Npgsql が時差 0 でない値を断る）。PostgreSQL の timetz は作らない（作らない形の宣言）。
     /// </para>
@@ -1099,7 +1099,7 @@ public static class DslFuzzUnits
     /// <c>KX*</c>
     /// </summary>
     /// <remarks>
-    /// QuickER 版 Repository だけで流す。EF Core 版 Repository は範囲の外の値を送れず例外にする（docs の TimeSpan の既知の割り切り。
+    /// QuickER 版 Repository だけで流す。EF Core 版 Repository は範囲の外の値を送れず例外にする（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の TimeSpan の既知の割り切り。
     /// 作らない形の宣言）。行は範囲の中の値だけ。
     /// </remarks>
     public static DslFuzzUnit SqlServerOutOfDayCoverage()
@@ -1151,7 +1151,7 @@ public static class DslFuzzUnits
     /// 可変長のバイナリ・並び替えと合成の相方の整数の列
     /// </summary>
     /// <remarks>
-    /// 行と比べる値のプールは docs の TimeSpan の既知の割り切りの写し：SQLite（文字列で持つ）と SQL Server（time は 0〜24 時間未満）は日の中だけ、
+    /// 行と比べる値のプールは docs/code-generation.ja.md「大文字小文字・空白・日付部品」の TimeSpan の既知の割り切りの写し：SQLite（文字列で持つ）と SQL Server（time は 0〜24 時間未満）は日の中だけ、
     /// PostgreSQL の time の列は行の値が日の中だけで比べる値に範囲の外の値も持つ（time は 0〜24:00:00 しか持たず、EF Core 版は範囲の外の値の書き込みを断る）、
     /// PostgreSQL の interval の列は負の値と 1 日超の値と範囲の外の値、MySQL の time は ±838:59:59 の中の負の値と 1 日超の値（範囲の外の値は
     /// 端へ丸めて比べられるので作らない）。PostgreSQL・MySQL の値はマイクロ秒の粒度（端数の切り詰めは docs の既存の割り切り）。
@@ -1356,8 +1356,8 @@ public static class DslFuzzUnits
     /// <c>BINARY_FLOAT</c>・<c>BINARY_DOUBLE</c>（NUMBER 系の <c>FLOAT</c> は作らない形の宣言）。
     /// </para>
     /// <para>
-    /// 値のプールは NaN・無限大を持たない（docs の既知の割り切り）。float の列の比べる値は double の値（<see cref="DslFuzz.FloatOperandDoubles"/>）も
-    /// 持つ。MySQL の float の列は 2 進で正確で 6 桁以内の値だけ、相方の整数の列は 2^24 の内側の値だけにする（docs の MySQL の既知の割り切りを
+    /// 値のプールは NaN・無限大を持たない（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）。float の列の比べる値は double の値（<see cref="DslFuzz.FloatOperandDoubles"/>）も
+    /// 持つ。MySQL の float の列は 2 進で正確で 6 桁以内の値だけ、相方の整数の列は 2^24 の内側の値だけにする（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の MySQL の既知の割り切りを
     /// 値のプールで表す）。
     /// </para>
     /// </remarks>
@@ -1652,7 +1652,7 @@ public static class DslFuzzUnits
     /// <c>money</c> の列 <c>m</c> は、型マッパーが精度なしの decimal に写す型で、EF Core が比べる値をどの型で束縛するかを試す
     /// （値のプールの decimal は小数 2 桁までなので、money の列に丸めずに入る）。
     /// <c>m</c> と比べる数のリテラルは負の値を作らない（行の値・パラメータは負の値も持つ）。Npgsql の EF Core のプロバイダは負の定数を
-    /// <c>-99999999.99::money</c> と書き、PostgreSQL は money の単項の負号を持たないので断る（42883。docs の「大文字小文字・空白・日付部品」の
+    /// <c>-99999999.99::money</c> と書き、PostgreSQL は money の単項の負号を持たないので断る（42883。docs/code-generation.ja.md「大文字小文字・空白・日付部品」の
     /// 節の既知の割り切り）。
     /// </remarks>
     private static DslColumn[] PostgreSqlColumns() =>

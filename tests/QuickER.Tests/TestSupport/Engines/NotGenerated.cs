@@ -21,6 +21,15 @@ namespace QuickER.Tests.TestSupport.Engines;
 /// 受け持つ守り（CLAUDE.md の「ガード：」と同じ書き方。地図の名前・テストのクラスとメソッド・名前に続けた行 Id）。
 /// どこでも見ていない形は <see cref="NotGenerated.Unguarded"/>
 /// </param>
+/// <remarks>
+/// <para>
+/// 行列のセルへ入力を渡す宣言（<see cref="NotGeneratedMatrix.Runtime"/>）の形は、守りを外すセル（<see cref="Cells"/>）か、
+/// セルを外さない理由（<see cref="NoCellReason"/>）のちょうど一方を持つ。外したセルは機能 × 実装先の行列に「担当（作らない形 n）」と出る。
+/// </para>
+/// <para>
+/// 方針（<see cref="Policy"/>）を持つ形は、方針の名前で束ねて行列の生成物の一覧に出る。
+/// </para>
+/// </remarks>
 public sealed record NotGeneratedShape(
     string Id,
     string Shape,
@@ -28,7 +37,53 @@ public sealed record NotGeneratedShape(
     string? FixedIn,
     string Reason,
     string Guard
-);
+)
+{
+    /// <summary>守りを外す機能 × 実装先の行列のセル（無ければ空）</summary>
+    public IReadOnlyList<NotGeneratedCell> Cells { get; init; } = [];
+
+    /// <summary>行列のセルを外さない理由（セルの担当の中で守りを外さない形だけ）</summary>
+    public string? NoCellReason { get; init; }
+
+    /// <summary>形を束ねる方針の Id（<see cref="NotGeneratedPolicies"/> のどれか。無ければ null）</summary>
+    public string? Policy { get; init; }
+
+    /// <summary>守りを外すセルを足した形（機能ごとに実装先の全部を足す）</summary>
+    /// <param name="features">機能の名前</param>
+    /// <param name="targets">実装先の名前</param>
+    public NotGeneratedShape InCells(IReadOnlyList<string> features, params string[] targets) =>
+        this with
+        {
+            Cells =
+            [
+                .. Cells,
+                .. features.SelectMany(feature =>
+                    targets.Select(target => new NotGeneratedCell(feature, target))
+                ),
+            ],
+        };
+
+    /// <summary>行列のセルを外さない形</summary>
+    /// <param name="reason">セルを外さない理由</param>
+    public NotGeneratedShape WithoutCell(string reason) => this with { NoCellReason = reason };
+
+    /// <summary>
+    /// 根拠の範囲（領域を持つ宣言の形だけ。Accepted は確かめた箱だけで領域の範囲の全体を覆う。範囲の無い Accepted は減るだけの写しに載っているときだけ通る）
+    /// </summary>
+    public EvidenceScope? Scope { get; init; }
+
+    /// <summary>根拠の範囲を持つ形</summary>
+    /// <param name="scope">根拠の範囲</param>
+    public NotGeneratedShape Within(EvidenceScope scope) => this with { Scope = scope };
+
+    /// <summary>方針で作らない形</summary>
+    /// <param name="policy">方針</param>
+    public NotGeneratedShape UnderPolicy(NotGeneratedPolicy policy) =>
+        this with
+        {
+            Policy = policy.Id,
+        };
+}
 
 /// <summary>生成器 1 つの作らない形の宣言</summary>
 /// <param name="Generator">生成器の名前（型の名前）</param>
@@ -37,12 +92,90 @@ public sealed record NotGeneratedShape(
 /// </param>
 /// <param name="Shapes">作らない形</param>
 /// <param name="EmptyReason">作らない形が無い理由（<paramref name="Shapes"/> が空のときだけ書く）</param>
+/// <remarks>
+/// <para>
+/// 機能 × 実装先の行列との関係（<see cref="Matrix"/>）は既定値を持たない。書き忘れた宣言は <see cref="NotGeneratedGuard.Problems"/> が名指しする。
+/// </para>
+/// </remarks>
 public sealed record NotGeneratedDeclaration(
     string Generator,
     IReadOnlyList<string> EngineParts,
     IReadOnlyList<NotGeneratedShape> Shapes,
     string? EmptyReason = null
-);
+)
+{
+    /// <summary>機能 × 実装先の行列との関係（行列のセルへ入力を渡すか、行列の外か）</summary>
+    public NotGeneratedMatrix? Matrix { get; init; }
+
+    /// <summary>
+    /// 分岐の軸の台帳の領域の Id（形の根拠の範囲を照らす範囲の全体の持ち主。<see cref="NoAreaReason"/> とちょうど一方）
+    /// </summary>
+    public string? Area { get; init; }
+
+    /// <summary>
+    /// 台帳の領域を持たない理由（GUI・名前・ツールの引数など、台帳の領域の軸で答える形でない生成器。形の根拠の範囲を求めない）
+    /// </summary>
+    public string? NoAreaReason { get; init; }
+}
+
+/// <summary>作らない形の宣言と、機能 × 実装先の行列の関係の種類</summary>
+public enum NotGeneratedMatrixKind
+{
+    /// <summary>生成器の入力が行列の担当のセルへ渡る（形はどのセルを外すかを書く）</summary>
+    Runtime,
+
+    /// <summary>生成器は行列の外のエンジンへ入力を渡す（同期計画・名前・GUI など）</summary>
+    Outside,
+}
+
+/// <summary>作らない形の宣言と、機能 × 実装先の行列の関係</summary>
+/// <param name="Kind">種類</param>
+/// <param name="Reason">行列の外である理由（<see cref="NotGeneratedMatrixKind.Outside"/> のときだけ）</param>
+public sealed record NotGeneratedMatrix(NotGeneratedMatrixKind Kind, string? Reason)
+{
+    /// <summary>生成器の入力が行列の担当のセルへ渡る</summary>
+    public static NotGeneratedMatrix Runtime { get; } = new(NotGeneratedMatrixKind.Runtime, null);
+
+    /// <summary>生成器は行列の外のエンジンへ入力を渡す</summary>
+    /// <param name="reason">行列の外である理由</param>
+    public static NotGeneratedMatrix Outside(string reason) =>
+        new(NotGeneratedMatrixKind.Outside, reason);
+}
+
+/// <summary>作らない形が守りを外す、機能 × 実装先の行列のセル 1 つ</summary>
+/// <param name="Feature">機能の名前（行列の行の表の機能）</param>
+/// <param name="Target">
+/// 実装先の名前（<c>RuntimeTarget</c> の名前。宣言のファイルは Engines と BCL だけを参照するので文字列で書く）
+/// </param>
+public sealed record NotGeneratedCell(string Feature, string Target);
+
+/// <summary>作らない形を束ねる方針（方針の名前で一覧に出す）</summary>
+/// <param name="Id">方針の Id</param>
+/// <param name="Name">方針の名前</param>
+/// <param name="Slice">方針で作らない形の直す区切り（この区切りの Pending の形は方針を持ち、方針を持つ形はこの区切りの Pending）</param>
+/// <param name="Basis">方針の根拠（CLAUDE.md の相対パスと見出し）</param>
+public sealed record NotGeneratedPolicy(string Id, string Name, string Slice, string Basis);
+
+/// <summary>作らない形の方針の正本</summary>
+public static class NotGeneratedPolicies
+{
+    /// <summary>「QuickER 版を先にする」方針の直す区切り（台帳の入れない水準の区切りもこの値を使う）</summary>
+    public const string QuickErFirstSlice = "きっかけ待ち（EF Core だけの空き）";
+
+    /// <summary>
+    /// 空き・不具合・改善は QuickER 版（ADO・インメモリ・リモート）を先にし、EF Core 版だけの空きはきっかけを待つ方針
+    /// </summary>
+    public static NotGeneratedPolicy QuickErFirst { get; } =
+        new(
+            "quicker-first",
+            "QuickER 版を先にする",
+            QuickErFirstSlice,
+            "tests/QuickER.Tests/TestSupport/CLAUDE.md「作らない形の宣言」"
+        );
+
+    /// <summary>すべての方針</summary>
+    public static IReadOnlyList<NotGeneratedPolicy> All { get; } = [QuickErFirst];
+}
 
 /// <summary>作らない形の行を作る</summary>
 public static class NotGenerated
@@ -298,6 +431,24 @@ public static class NotGeneratedGuard
         ];
     }
 
+    /// <summary>宣言の形の名前（<c>生成器/Id</c>）の集合（台帳の <c>NotGeneratedId</c> の実在の照合に使う）</summary>
+    /// <param name="declarations">宣言</param>
+    public static IReadOnlySet<string> ShapeNames(
+        IReadOnlyList<NotGeneratedDeclaration> declarations
+    )
+    {
+        ArgumentNullException.ThrowIfNull(declarations);
+
+        return declarations
+            .Where(declaration => declaration?.Shapes is not null)
+            .SelectMany(declaration =>
+                declaration
+                    .Shapes.Where(shape => shape is not null)
+                    .Select(shape => $"{declaration.Generator}/{shape.Id}")
+            )
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
     /// <summary>問題があれば、すべて並べて赤にする</summary>
     /// <param name="title">見出し</param>
     /// <param name="problems">問題</param>
@@ -370,6 +521,199 @@ public static class NotGeneratedGuard
         }
 
         problems.AddRange(ShapeProblems(generator, shapes));
+        CheckMatrix(generator, declaration.Matrix, shapes, problems);
+        CheckPolicies(generator, shapes, problems);
+        CheckArea(generator, declaration, shapes, problems);
+    }
+
+    /// <summary>
+    /// 台帳の領域との関係の問題（領域と領域を持たない理由のちょうど一方・理由が具体的・領域を持たない宣言の形は根拠の範囲を持たない）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 領域の実在と形の根拠の範囲は、台帳の見える QuickER.Tests が <see cref="EvidenceScopes.ClaimProblems"/> で照らす。
+    /// </para>
+    /// </remarks>
+    private static void CheckArea(
+        string generator,
+        NotGeneratedDeclaration declaration,
+        IReadOnlyList<NotGeneratedShape?> shapes,
+        List<string> problems
+    )
+    {
+        var hasArea = !string.IsNullOrWhiteSpace(declaration.Area);
+        var hasReason = !string.IsNullOrWhiteSpace(declaration.NoAreaReason);
+
+        if (hasArea == hasReason)
+        {
+            problems.Add(
+                $"{generator}: 台帳の領域（Area）と、領域を持たない理由（NoAreaReason）のちょうど一方を書く"
+            );
+        }
+
+        if (hasReason && FactorInventoryGuard.IsVagueReason(declaration.NoAreaReason!.Trim()))
+        {
+            problems.Add(
+                $"{generator}: 領域を持たない理由が具体的でない（{declaration.NoAreaReason}）"
+            );
+        }
+
+        if (!hasArea)
+        {
+            foreach (var shape in shapes.Where(shape => shape?.Scope is not null))
+            {
+                problems.Add(
+                    $"{generator}/{shape!.Id}: 領域を持たない宣言の形が根拠の範囲（Scope）を持つ（範囲は領域の範囲の全体で照らす）"
+                );
+            }
+        }
+    }
+
+    /// <summary>
+    /// 行列との関係の問題（関係の欠け・行列の外の理由・行列の外の宣言のセル・行列へ渡す宣言の形のセルとセルを外さない理由のちょうど一方）
+    /// </summary>
+    private static void CheckMatrix(
+        string generator,
+        NotGeneratedMatrix? matrix,
+        IReadOnlyList<NotGeneratedShape?> shapes,
+        List<string> problems
+    )
+    {
+        if (matrix is null)
+        {
+            problems.Add(
+                $"{generator}: 行列との関係（Matrix）が無い（NotGeneratedMatrix.Runtime か NotGeneratedMatrix.Outside(理由) を書く）"
+            );
+            return;
+        }
+
+        if (matrix.Kind == NotGeneratedMatrixKind.Outside)
+        {
+            if (string.IsNullOrWhiteSpace(matrix.Reason))
+            {
+                problems.Add($"{generator}: 行列の外である理由が無い");
+            }
+            else if (FactorInventoryGuard.IsVagueReason(matrix.Reason.Trim()))
+            {
+                problems.Add($"{generator}: 行列の外である理由が具体的でない（{matrix.Reason}）");
+            }
+        }
+        else if (matrix.Reason is not null)
+        {
+            problems.Add($"{generator}: 行列へ渡す宣言なのに、行列の外である理由を持つ");
+        }
+
+        foreach (var shape in shapes)
+        {
+            if (shape is null)
+            {
+                continue;
+            }
+
+            var name = $"{generator}/{shape.Id}";
+            var cells = shape.Cells ?? [];
+
+            if (matrix.Kind == NotGeneratedMatrixKind.Outside)
+            {
+                if (cells.Count > 0 || shape.NoCellReason is not null)
+                {
+                    problems.Add(
+                        $"{name}: 行列の外の宣言の形なのに、セルかセルを外さない理由を持つ"
+                    );
+                }
+
+                continue;
+            }
+
+            if (cells.Count == 0 && shape.NoCellReason is null)
+            {
+                problems.Add(
+                    $"{name}: 守りを外すセル（InCells）も、セルを外さない理由（WithoutCell）も無い"
+                );
+            }
+            else if (cells.Count > 0 && shape.NoCellReason is not null)
+            {
+                problems.Add($"{name}: 守りを外すセルと、セルを外さない理由の両方を持つ");
+            }
+            else if (shape.NoCellReason is not null)
+            {
+                if (
+                    string.IsNullOrWhiteSpace(shape.NoCellReason)
+                    || FactorInventoryGuard.IsVagueReason(shape.NoCellReason.Trim())
+                )
+                {
+                    problems.Add(
+                        $"{name}: セルを外さない理由が具体的でない（{shape.NoCellReason}）"
+                    );
+                }
+            }
+
+            var seen = new HashSet<NotGeneratedCell>();
+
+            foreach (var cell in cells)
+            {
+                if (
+                    cell is null
+                    || string.IsNullOrWhiteSpace(cell.Feature)
+                    || string.IsNullOrWhiteSpace(cell.Target)
+                )
+                {
+                    problems.Add($"{name}: 機能か実装先の名前が空のセルがある");
+                }
+                else if (!seen.Add(cell))
+                {
+                    problems.Add($"{name}: セル {cell.Feature} × {cell.Target} が重複している");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 方針の問題（知らない方針・方針を持つ形が方針の区切りの Pending でない・方針の区切りの Pending の形が方針を持たない）
+    /// </summary>
+    private static void CheckPolicies(
+        string generator,
+        IReadOnlyList<NotGeneratedShape?> shapes,
+        List<string> problems
+    )
+    {
+        foreach (var shape in shapes)
+        {
+            if (shape is null)
+            {
+                continue;
+            }
+
+            var name = $"{generator}/{shape.Id}";
+            var policy = NotGeneratedPolicies.All.FirstOrDefault(candidate =>
+                candidate.Id == shape.Policy
+            );
+
+            if (shape.Policy is not null && policy is null)
+            {
+                problems.Add($"{name}: 知らない方針 {shape.Policy}");
+            }
+            else if (
+                policy is not null
+                && (shape.Kind != KnownKind.Pending || shape.FixedIn != policy.Slice)
+            )
+            {
+                problems.Add(
+                    $"{name}: 方針 {policy.Id} を持つのに、直す区切りが方針の区切り（{policy.Slice}）の Pending でない"
+                );
+            }
+
+            var slicePolicy = NotGeneratedPolicies.All.FirstOrDefault(candidate =>
+                shape.Kind == KnownKind.Pending && candidate.Slice == shape.FixedIn
+            );
+
+            if (slicePolicy is not null && shape.Policy != slicePolicy.Id)
+            {
+                problems.Add(
+                    $"{name}: 直す区切りが方針の区切り（{slicePolicy.Slice}）なのに、方針 {slicePolicy.Id} を持たない（UnderPolicy）"
+                );
+            }
+        }
     }
 
     /// <summary>

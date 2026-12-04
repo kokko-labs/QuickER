@@ -134,6 +134,12 @@
   - `NotGeneratedShape`：1 行（Id・形・種類・直す区切り・理由・受け持つ守り）。作る入口は `NotGenerated.Accepted` / `NotGenerated.Pending`。
   - 種類は既知の失敗と同じ `KnownKind`。Accepted は製品・DB・docs の事実で作らない形、Pending は水準を足す区切りがある形。Pending は直す区切りを持ち、Accepted は持たない（判定は `KnownFailureSet.KindProblem` を共有）。理由は因子の棚卸しと同じ `FactorInventoryGuard.IsVagueReason` で断る。
   - 受け持つ守りは CLAUDE.md の「ガード：」と同じ書き方（地図の名前・テストのクラスとメソッド・名前に続けた行 Id）。どこでも見ていない形は印 `NotGenerated.Unguarded` を書く。印の無い空は赤。
+- 機能 × 実装先の行列との関係：宣言は `Matrix` を既定値なしで持つ。`NotGeneratedMatrix.Runtime`（生成器の入力が行列の担当のセルへ渡る）か、`NotGeneratedMatrix.Outside(理由)`（同期計画・名前・GUI・生成の構成など行列の外のエンジン）のどちらか。
+  - Runtime の宣言の形は、守りを外すセル（`InCells(機能, 実装先…)`＝機能の名前と `RuntimeTarget` の名前）か、セルを外さない理由（`WithoutCell(理由)`＝docs の契約の外の形・原理的に起こらない形・セルの担当の中で守りを外さない形）のちょうど一方を持つ。Outside の宣言の形はセルを持たない。外したセルは行列の生成物に「担当（作らない形 n）」（Pending があれば「担当（作らない形 n・Pending m）」）と出る（`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.md`「機能 × 実装先の行列」）。
+  - 方針（`NotGeneratedPolicies`）で作らない形は `UnderPolicy(方針)` を付け、方針の区切りの Pending にする（方針を持つことと、方針の区切りの Pending であることは同値）。方針は Id・名前・区切り・根拠を持ち、行列の生成物の「方針で作らない形」の節が、方針ごとに形と、同じ区切りの分岐の軸の台帳の Pending を並べる。
+  - 今の方針は「QuickER 版を先にする」（`quicker-first`）の 1 つ。QuickER 版（ADO・インメモリ・リモート）の空き・不具合・改善を先にし、EF Core 版だけの空きはきっかけ待ちにする。区切りは「きっかけ待ち（EF Core だけの空き）」で、台帳の `BranchAxisLedgerEntries.EfCoreTriggerSlice` も同じ値を使う（写しを置かない）。
+  - 分岐の軸の台帳が理由に名指す作らない形（`LevelReason` の `NotGeneratedId`＝`生成器/Id`）は宣言に実在する（`BranchAxisLedgerChecks.NotGeneratedIdProblems`。軸の水準の作らない理由・項目の入れない水準・宣言の点検の Pending・照らす範囲に入れない名前の全部を見る。並べ方は `BranchAxisLedgerChecks.NamedReasons` の 1 か所で、行列の方針の節と共有する）。
+- 台帳の領域：宣言は、分岐の軸の台帳の領域（`Area`＝`BranchAxisLedgerEntries.Areas` の Id）と、領域を持たない理由（`NoAreaReason`）のちょうど一方を持つ（`NotGeneratedGuard.CheckArea`）。領域を持つ宣言の形は、範囲を書けばその領域の範囲の全体で照合する（「根拠の範囲」）。領域を持たない宣言の形は範囲を持てない。今は簡易 DSL と値の束縛の生成の表が `value-binding`・同期のモデルが `sync-engine`・同期計画が `sync-plan` で、ほかは理由を書く。
 - 置き場所：生成器の隣の `{生成器}NotGenerated.cs` の `internal static class {生成器}NotGenerated` に、静的なプロパティ `Declaration` で置く。既存の `*Dimensions.cs` には置かない。
   - 今の宣言：Integration の `SyncPlanFuzzNotGenerated`（同期計画の総当たりと能力の組の網）・`SyncModelNotGenerated`・`BackendParityNotGenerated`・`BackendParitySqlServerSaveNotGenerated`・`BackendParitySqlServerValueNotGenerated`・`BackendParityHookAssignedKeysNotGenerated`（Before のフックが新しい行のキーを決める保存の軸のシナリオ）・`TranslatorParityBindingRowsNotGenerated`（値の束縛の生成の表）・`NameFuzzDdlRoundTripNotGenerated`、QuickER.Tests の `DslFuzzNotGenerated`（SQLite・MySQL と SQL Server）・`NameFuzzNotGenerated`・`CanvasInputNotGenerated`・`DocumentFileNotGenerated`・`ToolArgumentShapeFuzzNotGenerated`（網羅型）・`CodegenConfigNotGenerated`（網羅の配列の行の番号を種にするだけなので空の宣言）。
   - Pending の直す区切りは、決まっている区切りの名前か「（未起動）」を添えた区切りの仮の名前を書く。区切りの一覧では照合しない（区切りは増えるので）。
@@ -147,7 +153,7 @@
   - tests/ のすべての宣言のファイルの宣言が QuickER.Tests に入っている（逆向きのリンクが外れると、Integration の宣言が黙って照合の外に出るため）。宣言のファイルは CLAUDE.md の照合の行 Id の本文に入っていない。
   - 受け持つ守りは、CLAUDE.md の照合と同じ関数（`ClaudeMdReferenceTests` の `ReferencesIn`・`FindMissingTestNames`・`FindMissingMapNames`・`FindForeignRowIds`・`FindMissingRowIds`）で読む。地図の名前かテストの名前を 1 つ以上持ち、バッククォートの語はどれも名前か行 Id として読め、名前に続けた行 Id はその持ち主のソースにある。
 - 運用：水準を足して作るようになった形は、宣言の行を消す。宣言に無い「作らない」を見つけたら行を足す。
-- ガード：QuickER.Tests の `NotGeneratedGuardTests`（構造・網羅・部分の実在・宣言のファイル・受け持つ守り）と Integration の `NotGeneratedGuardTests`（構造・網羅）。自己検査は `NotGeneratedTests`（壊した宣言・架空の名前と行 Id・宣言の無い種を使う部分・印の無い空の守りを名指しし、整った宣言と印つきの空を通す）。
+- ガード：QuickER.Tests の `NotGeneratedGuardTests`（構造・網羅・部分の実在・宣言のファイル・受け持つ守り）と Integration の `NotGeneratedGuardTests`（構造・網羅）。構造の照合は、行列との関係の欠け・Outside の理由の空と曖昧・Outside の形のセル・Runtime の形のセルと理由の両方か無し・空か重複したセル・知らない方針・方針と方針の区切りの Pending の食い違いも名指す。台帳の名指す作らない形の実在は `BranchAxisLedgerGuardTests.NotGeneratedIds_Exist`、行列のセルの照合は `RuntimeTestMatrixTests.EveryMatrixCell_ShouldBeCoveredOrDeclaredAsGap`。自己検査は `NotGeneratedTests`（壊した宣言・架空の名前と行 Id・宣言の無い種を使う部分・印の無い空の守り・行列との関係と方針の壊し方を名指しし、整った宣言と印つきの空を通す）と `BranchAxisLedgerChecksTests.NotGeneratedIds_ReportMissingDeclarations`。
 
 ### 分岐の軸の台帳と新しい行の札
 
@@ -181,7 +187,7 @@
   - 証拠は名前だけを持ち、判定の関数は生成の表の側に置く（形の行は `SyncPlanBranchEvidence.ByName`。網の方言の派生が決定的な行の結果へ掛ける）。
 - 照合：
   - 構造（`BranchAxisLedgerChecks.Problems`）：状態と結び・照らす範囲の組・判定役・直す区切り・領域の全部の軸にちょうど 1 つの答え・水準つきの答え（「領域の標準の軸と水準」）・方言の宣言の軸の点検・水準が出ない方言と照らす範囲に入れない名前の理由と根拠の形。両アセンブリで流す。軸の定義の問題（水準の Id の重複・照らす先も作らない理由も無い水準・両方を持つ水準）も同じ関数が見る（自己検査は `BranchAxisLedgerChecksTests.Areas_ReportBrokenLevels`）。
-  - 結びと照らす先（Integration の `BranchAxisLedgerTests`）：領域の範囲の名前が製品の名前と一致すること（`AreaTargets_MatchProductNames`＝同期の計画は `DialectNames.All`・値の束縛は `RuntimeTarget` の名前・同期のエンジンは `SyncModelTransport` の名前・SQLite の判定は sqlite）・結び済みの部分が登録簿にあり台帳に結べる表であること・水準が次元表にあること・指摘のセルが必ず含む行にあること・証拠の名前があること・**項目の水準が出る方言を出力に書き、出ない方言は水準が出ない方言に理由と根拠を書く**・根拠の実在（見出しはファイルの見出しの行、メンバー名は反射）・入れる水準の照らす先（`IncludedLevels_AreCreatedOnRange`。「入れる水準の照らし方」）。
+  - 結びと照らす先（Integration の `BranchAxisLedgerTests`）：領域の範囲の名前が製品の名前と一致すること（`AreaTargets_MatchProductNames`＝同期の計画は `DialectNames.All`・値の束縛は `RuntimeTarget` の名前・同期のエンジンは `SyncModelTransport` の名前・SQLite の判定は sqlite・EF Core は EF Core 版の `RuntimeTarget` の名前・ナビゲーションの形は `RuntimeTarget` の名前・OpenAPI は Remote・EditModel は実装先に依らないので領域の名前の定数 1 つ）・結び済みの部分が登録簿にあり台帳に結べる表であること・水準が次元表にあること・指摘のセルが必ず含む行にあること・証拠の名前があること・**項目の水準が出る方言を出力に書き、出ない方言は水準が出ない方言に理由と根拠を書く**・根拠の実在（見出しはファイルの見出しの行、メンバー名は反射）・入れる水準の照らす先（`IncludedLevels_AreCreatedOnRange`。「入れる水準の照らし方」）。
   - 判定役と地図（QuickER.Tests の `BranchAxisLedgerGuardTests`）：結び済みの判定役の実在・生成の表が影響の地図の守りにあること。
   - 指摘のセル（能力の組の網の方言の派生・`SyncPlanBranchEvidence.NetProblems`）：指摘のセルの行は範囲の方言で流れる（流れなければ赤）。修正済みなら証拠が出る。結び済み・未修正なら、その行は違反を持ち、違反はその項目の Id を指摘の名前に持つ既知の失敗の一覧の Pending（直す区切りが項目の直す区切りと同じ）に当たる。違反なしで流れたら赤（直ったのに状態を切り替えていない）。違反は DB なしの網で出る形にする（実 DB でしか出ない違反に頼ると、普段の CI で状態の切り替え忘れが見えない）。自己検査は `BranchAxisLedgerTests.NetProblems_FollowStatus`。網羅しない組は既存の一覧（網羅しない組・作らない形の宣言）で扱う。
   - 修正 AH の項目（`ah-move-first`）で配線を確かめた：製品の前寄せを外す mutation で、指摘のセル（Oracle の形の行）は静的な規則の違反 0 のまま、台帳の証拠だけが赤にした。
@@ -206,10 +212,16 @@
 
 | 領域 | 範囲の名前 | 軸（水準の例） |
 |---|---|---|
-| 値の束縛（value-binding） | `RuntimeTarget` の名前 | 列の型・値のプール（Kind・端数・刻みの外・範囲の端・null の値）・値の数（単一・リスト・配列）・値の形（定数・捕捉・メソッドの呼び出し・ラムダ・縮める変換）・列の側の形（素の列・日付部品・型変換・値オブジェクト・列どうし）・比べ方・クエリの経路（LinqQuery・ExecuteDelete・ExecuteUpdate・SaveChanges）・条件の出どころ（簡易 DSL のエミッタ・手書きの LINQ）・実装先（範囲の軸） |
-| 同期の計画（sync-plan） | `DialectNames.All` | 方言の宣言（範囲の軸）・文の由来（選んだ・暗黙・再構築・外部キーの作り直しの定義の違い）・データ（行なし・一部が NULL の重複・孤児）・参照アクション・キーの種類（主キー・一意制約・rowid の別名・DESC・WITHOUT ROWID・名前の無い双子・計算列を含むキー）・列の変更の種類（型の種類・整数の幅・文字列の長さ・精度とスケール・NULL 許容・列の削除・生成列が読む列の削除・型の綴りだけ）・名前の範囲（同じ表・別の表・別のスキーマ・方言の名前の範囲・区切った名前） |
-| 同期のエンジン（sync-engine） | `SyncModelTransport` の名前 | 文の組み立て方（リポジトリの行・グラフ保存・一括挿入・生 SQL・キーと blob を 1 つの文・Save フックの中）・操作の時点・途中の状態（未送信・写し待ちの blob・捨てた・保留・失敗した実行の後）・転送（範囲の軸）・ポリシーとモード・表の形・端末の DB のエンジンの外の物（同期しない表の参照・外部キーを検査できない無関係な表・同期する表に関わる表） |
-| SQLite の判定（sqlite-judgment） | sqlite | 物の種類・写せるか・名前の形（大文字小文字の双子・ASCII の外）・変更の種類・操作の時点・後ろに続く文（ATTACH・VACUUM INTO など）・キーの照合順序と種類 |
+| 値の束縛（value-binding） | `RuntimeTarget` の名前 | 列の型・値のプール（Kind・端数・刻みの外・範囲の端・null の値）・値の数（単一・リスト・配列）・値の形（定数・捕捉・メソッドの呼び出し・ラムダ・縮める変換）・列の側の形（素の列・日付部品・型変換・値オブジェクト・列どうし）・比べ方・クエリの経路（LinqQuery・ExecuteDelete・ExecuteUpdate・SaveChanges）・条件の出どころ（簡易 DSL のエミッタ・手書きの LINQ）・書き手（生成・利用者の partial・比較器・StringComparison の引数）・否定と短絡・構成の既定・ドライバ・実装先（範囲の軸） |
+| 同期の計画（sync-plan） | `DialectNames.All` | 方言の宣言（範囲の軸）・文の由来（選んだ・暗黙・再構築・外部キーの作り直しの定義の違い）・データ（行なし・一部が NULL の重複・孤児）・参照アクション・キーの種類（主キー・一意制約・rowid の別名・DESC・WITHOUT ROWID・名前の無い双子・計算列を含むキー）・列の変更の種類（型の種類・整数の幅・文字列の長さ・精度とスケール・NULL 許容・列の削除・生成列が読む列の削除・型の綴りだけ）・名前の範囲（同じ表・別の表・別のスキーマ・方言の名前の範囲・区切った名前）・向きと位置（親の側・子の側・キーの先頭・キーの真ん中） |
+| 同期のエンジン（sync-engine） | `SyncModelTransport` の名前 | 文の組み立て方（リポジトリの行・グラフ保存・一括挿入・生 SQL・キーと blob を 1 つの文・Save フックの中）・操作の時点・途中の状態（未送信・写し待ちの blob・捨てた・保留・失敗した実行の後）・転送（範囲の軸）・ポリシーとモード・表の形・端末の DB のエンジンの外の物（同期しない表の参照・外部キーを検査できない無関係な表・同期する表に関わる表）・行の出どころ（降ろした・捨ててキーで読んだ・未送信） |
+| SQLite の判定（sqlite-judgment） | sqlite | 物の種類・写せるか・名前の形（大文字小文字の双子・ASCII の外）・変更の種類・操作の時点・後ろに続く文（ATTACH・VACUUM INTO など）・キーの照合順序と種類・文ごとの表のオプション（STRICT・WITHOUT ROWID × 作り直し・列の追加・上の物） |
+| EF Core（ef-core） | EF Core 版の `RuntimeTarget` の名前 | グラフ保存の手・文脈と接続の貸し出し・関係の形・実装先（範囲の軸） |
+| OpenAPI（openapi） | Remote | スカラーの型・操作の種類 |
+| EditModel（editmodel） | 領域の名前の定数 | 操作の並び・跨ぐもの |
+| ナビゲーションの形（navigation） | `RuntimeTarget` の名前 | 関係の形・実装先（範囲の軸） |
+
+- EF Core・OpenAPI・EditModel・ナビゲーションの形の 4 領域は骨組み（軸と水準と範囲の全体）だけで、項目はまだ無い。項目を足すのは、その領域の修正の区切り。
 
 - 水準の全部の一覧は宣言（`BranchAxisLedgerEntries.Areas`）が正本で、ここには写さない。
 
@@ -247,9 +259,50 @@
   - 札の外の表（簡易 DSL の総当たりの単位・`QueryConditionCSharpEmitterTests`・`CodegenCaseTests`）と単発の Fact での受け入れ。指示書の台帳の Id の欄とレビューの点検で受ける。
   - 判定役が読む宣言（`JudgeReads`）の正しさ。レビューが判定役のコードを読んで確かめる。
   - 照らす先の単位の引き換え（「入れる水準の照らし方」）。
-  - 台帳に領域の無い候補（EF Core のグラフ保存・MCP のツールの入口）。答えだけの項目は領域の全部の軸に答える形なので、領域なしには作れない。受け入れは札の外の行（実装先どうしの一致の決まった形・SQL Server の系統のケース・`DiagramEdit/Tools`）で受け、指示書とレビューで考えた隣の場合（軸の組）を残す。領域と標準の軸を足すのは、その領域の直し残しが続いたときの区切り。
+  - 台帳に領域の無い候補（MCP のツールの入口）。答えだけの項目は領域の全部の軸に答える形なので、領域なしには作れない。受け入れは札の外の行（実装先どうしの一致の決まった形・SQL Server の系統のケース・`DiagramEdit/Tools`）で受け、指示書とレビューで考えた隣の場合（軸の組）を残す。領域と標準の軸を足すのは、その領域の直し残しが続いたときの区切り。
 - 次の効果測定の目標：台帳に載せた項目の隣の枝の中以上が 1 件以下、2 領域（値の束縛・同期の計画）の直し残しの中以上が 4 回目の 7 件から減ること。
 - ガード：両アセンブリの `RowBaselineDriftTests`・QuickER.Tests の `BranchAxisLedgerGuardTests`・Integration の `BranchAxisLedgerTests`・能力の組の網の決定的な行の照合（`SyncPlanBranchEvidence.NetProblems`）。自己検査は `ScenarioRowBaselineTests`（札の無い新しい行・壊れた札・新しい行のレビューの指摘・対照の札の照らす行・写しに無い表を名指しし、書き直しが Id も表も足さないことを確かめる）と `BranchAxisLedgerChecksTests`（壊した項目・壊した軸の水準・架空の判定役・地図に無い生成の表を名指しし、整った台帳を通す）と `BranchAxisLedgerTests.LevelTargetProblems_NameEveryShape`。mutation 実証済み（札なしの行・種別なし・行の削除と書き直し・表の項目の削除と書き直し・必ず含む行の削除・製品の前寄せの除去・状態と判定役の 4 通り・水準が出ない方言・根拠・軸の答え・水準の答え漏れと二重・入れない理由の空と区切りなし・照らす先の作らない形と無い形・軸への水準の追加・判定役の読む宣言の名指しなしと実 DB でない行・答えだけの照らす範囲の欠け・新しい行のレビューの指摘・対照の札の照らす行の欠けと架空の行）。
+
+#### 後から足した軸の未点検と台帳より前の候補
+
+- 軸を後から足すと、既存の項目は答えが無くて赤になる。後から足した軸は答える区切りの名前（`StandardAxis.UncheckedIn`）を持ち、答えの無い（項目, 軸）を未点検として許す。許すのは、減るだけの写し `scope-baseline.json` の種類 unchecked の行（`unchecked/{項目}/{軸}`・理由を持たないので指紋なし）にあるものだけ。新しい項目は写しに行を足せないので、足した軸にも答える。既存の項目が答えると写しの行が当たらなくなって赤になり、書き直しで落とす。
+  - 答えの無い組を集めるのは `BranchAxisLedgerChecks.UncheckedAnswers` の 1 か所で、Pending の一覧（水準の欄は「未点検」・区切りは `UncheckedIn`）と写しの行が共有する。`UncheckedIn` が空白の軸は赤（答えの無い項目も赤）。
+  - 未点検の行は写しを最初に作るときだけ足した（テストの出力の「写しに無い主張: unchecked …」の行をまとめ、書き直しの手順で書式を正規化）。以後は書き直しも手でも足さない。
+  - 今の未点検の軸は、値の束縛の書き手・否定と短絡・構成の既定・ドライバ、同期の計画の向きと位置、同期のエンジンの行の出どころ、SQLite の判定の文ごとの表のオプション（答える区切りは宣言の `UncheckedIn`）。
+  - 値の束縛のドライバの軸が問うのは、直した分岐が読むドライバの性質（パラメータの型の推定・接続のイベントなど）。実装先の軸（範囲の軸）の答えはこの軸の答えにならない（実装先を全部入れても、ドライバの性質の水準を 1 つも照らさない）。答える区切りは、直した分岐が読むドライバの性質を水準として選ぶ。
+- 台帳より前の修正の隣の枝は、候補（`BranchAxisLedgerCandidates.All`・`BranchAxisCandidate`＝Id・コミット・領域・隣の枝の文・きっかけの指摘）に覚える。候補は標準の軸に答えず、照らす先も持たない。修正の区切りが台帳の項目にしたら候補を消す。
+  - 置き場所は Integration の直下の `BranchAxisLedgerCandidates.cs`（純粋なデータ）。台帳の宣言と同じく QuickER.Tests へ逆向きにリンクし、CLAUDE.md の照合の行 Id の本文から名前で外す（`BranchAxisLedgerChecks.IsDeclarationFileName`）。
+  - 照合は `BranchAxisLedgerChecks.CandidateProblems`：Id の形と重複・コミットの形（16 進 7〜40 桁）・領域の実在・隣の枝の文の空と曖昧・きっかけの指摘の空・同じ指摘が項目にもあること（項目の指摘の文に候補の指摘の文字列が序数で現れる）。
+- ガード：`BranchAxisLedgerGuardTests.Candidates_AreWellFormed`（出力に候補の一覧を書く）・`RowBaselineDriftTests.ScopeBaselineDrift_ListsOnlyUnscopedClaims`・両アセンブリの `Ledger_IsWellFormed`（未点検を許す軸の答えの無さ）。自己検査は `BranchAxisLedgerChecksTests.UncheckedAxis_ToleratesMissingAnswersOnlyThroughBaseline`（未点検を許す軸だけが答えの無さを許し、許さない軸と区切りが空白の軸は赤・Pending の一覧と写しの行に並べ・写しに無い行は赤で書き直しが足さず・答えた後に残った行は赤で書き直しが落とす）・`BranchAxisLedgerChecksTests.Candidates_ReportBrokenCandidates`（行 `candidate-valid`・`candidate-bad-id`・`candidate-duplicate`・`candidate-bad-commit`・`candidate-unknown-area`・`candidate-vague-branch`・`candidate-empty-finding`・`candidate-overlaps-item`）。
+
+#### 根拠の範囲
+
+「関係ない」「入れない」「作らない」の否定の主張は、確かめた範囲（`EvidenceScope`）を箱の並びで書く。型は `Engines/EvidenceScope.cs`。
+
+- 範囲の全体（`ScopeUniverse`）は台帳の領域ごとに 1 つ（`StandardAxisArea.Universe`）。次元（`ScopeDimension`）ごとに値を全部列挙し、「全部」を表す値を持たない。成り立たない組（`ScopeImpossible`）は箱と理由で書く。今の全体は `BranchAxisLedgerEntries` の 8 つ（値の束縛＝実装先 × 書き手 × 構成・同期の計画＝方言 × 型の系統 × 位置・同期のエンジン＝転送 × 行の出どころ・SQLite の判定＝接続 × 文・EF Core＝EF Core 版の実装先 × 構成・OpenAPI＝説明書 × サーバーの裏・EditModel＝組み立て × 呼び出し手・ナビゲーションの形＝実装先 × 操作）。
+  - 値の束縛の構成は 4 つ（製品の既定・EF Core の版の既定・EF Core のプロバイダのオプション・ADO のドライバの接続のオプション）。成り立たない組は QuickER 版（ADO）・インメモリ × EF Core の構成 2 つと、インメモリ × ドライバの接続のオプションだけで、リモートはサーバーが QuickER 版・EF Core 版のどちらでもあるので全部の構成が成り立つ。
+  - 次元は、値の正本（`ScopeDimension.Canonical`＝製品の列挙・名前の一覧の名前）と、正本を持たない理由（`ScopeDimension.NoCanonicalReason`）のちょうど一方を持つ（形は `EvidenceScopes.UniverseProblems`）。正本を持つ次元（実装先＝`RuntimeTarget`〔EF Core の領域は EF Core 版の実装先だけ＝`RuntimeTarget.EfCore`〕・転送＝`SyncModelTransport`・方言＝`DialectNames.All`）は、Integration の `BranchAxisLedgerTests.ScopeUniverses_MatchProductNames` が正本と同じ集合であることと、知っている正本がどれも名指されることを照らす（正本に値を足して全体を書き忘れると、新しい値を確かめていない主張が全体を覆うとして通るため）。
+- 範囲は、確かめた箱（`Checked`）と覆わない箱（`Gaps`＝`ScopeGap`）を持つ。箱（`ScopeBox`）はどの次元の値も列挙する（次元を省くと赤）。照合は、範囲の全体の成り立つ点を全部数える総当たり（`EvidenceScopes.ScopeProblems`）：成り立つ点は確かめた箱か覆わない箱のどちらかちょうど一方にあり、成り立たない点を箱に含めない。
+  - 覆わない箱の理由は Pending だけ（後の区切りで確かめる）。関係ない答え（`AxisAnswer.Irrelevant`）と Accepted の理由は覆わない箱を持てない。部分だけ関係ない答え（`AxisAnswer.IrrelevantWithin`）は覆わない箱を 1 つ以上持つ。交差させる答えは範囲を持たない。
+  - 範囲を書ける主張：関係ない答え・入れない水準の理由・照らす範囲に入れない名前の理由・軸の水準の作らない理由（`LevelReason.Within`）・作らない形（`NotGeneratedShape.Within`。宣言が領域を持つときだけ）。
+  - 覆わない箱は Pending の一覧（`BranchAxisLedgerChecks.Pendings`）に、水準の欄を「範囲 箱」にして並ぶ。
+- 範囲を書いていない主張は、減るだけの写し `tests/QuickER.Tests/scope-baseline.json`（eol=lf）にだけ置ける。行は種類（irrelevant・excluded・range・level-def・not-generated・unchecked）ごとに `Id#指紋`（指紋は理由の SHA-256 の先頭 8 桁。unchecked は理由を持たないので Id だけ＝「後から足した軸の未点検と台帳より前の候補」）。照合は両方向に厳しい：写しに無い範囲の無い主張（新しい主張・理由を書き直した主張）は赤、写しの行に当たる主張が無ければ赤。
+  - 書き直し（`QUICKER_REGEN_FIXTURES`）は今も当たる行だけを残して書き、行を足さない。写しのファイルが無ければ書かない（範囲の無い主張の全部をテストの出力に `写しに無い主張: 種類 Id#指紋` の形で書く）。
+  - 修正の区切りの使い方：主張に範囲を書くと写しの行が当たらなくなって赤になるので、書き直しで落とす。落とした行の数を報告に書く。既存の主張の理由を書き直すときも範囲を書く（指紋が変わり、写しに戻せない）。
+- ガード：`BranchAxisLedgerGuardTests.EvidenceScopes_AreWellFormed`（台帳と作らない形の宣言の範囲の全部）・`RowBaselineDriftTests.ScopeBaselineDrift_ListsOnlyUnscopedClaims`。自己検査は `BranchAxisLedgerChecksTests.EvidenceScopes_ReportBrokenClaims`（行 `scope-irrelevant-value-removed`・`scope-dimension-omitted`・`scope-impossible-point`・`scope-irrelevant-with-gap`・`scope-within-without-gap`・`scope-gap-accepted`・`scope-overlap`・`scope-crossing-answer`・`universe-missing`・`universe-dimension-canonical-and-reason`・`universe-dimension-neither`・`universe-dimension-vague-reason`・`shape-accepted-with-gap` ほか）・`BranchAxisLedgerChecksTests.ScopeBaseline_ChecksBothWaysAndNeverAdds`・`BranchAxisLedgerChecksTests.Pendings_ListScopeGaps`・`NotGeneratedTests`（行 `missing-area`・`area-and-no-area-reason`・`vague-no-area-reason`・`scope-without-area`・`valid-area`）。
+
+#### テストが書く既知の乖離と保守側の名指し
+
+台帳と作らない形の宣言の外（テストのコメント・XmlDoc・文字列）に書く否定の主張も名指しする。製品の誤りを「既知の乖離」と書いて SQL の文で固定すると、修正の区切りがそれを正しい振る舞いと読んで見落とす（6 回目の効果測定の 6XTA1）。「保守側」は判断によって向きが逆になる（同じ「断られるとみなす」が、前寄せでは文を先頭へ移す側、除外では項目を外す側に倒れる）ので、どの判断の保守側かを書かないと読み違える（6PE1）。規則は `SourceRules.Claims.cs`。
+
+- 既知の乖離（`rule:known-divergence-named`）：「既知の乖離」「既知の割り切り」「既知の制限」（英語は known divergence・known limitation を大文字小文字を無視して）と書く塊は、同じ塊に正しい名指しを 1 つ以上持つ。
+  - 塊は、続いたコメントの行（空の行で切る・1 つのドキュメントコメント）か 1 つの文字列（`+` の連結と括弧と補間の文字の部分をつないだもの）。`<c>`・バッククォートは外して読む。条件コンパイルのどの分岐も読む。
+  - docs の名指し：`docs/{ファイル}.md「見出し」`。見出しがファイルにちょうど 1 つあり、その節（下の段の見出しを含む）が既知の乖離の見出しか、`**既知の割り切り**`・`**Known limitation` の段落を持つ。「既知の制限」のように同じ見出しが何度も出る節は、上の段の見出しを名指す。
+  - 台帳の名指し：`ledger:{項目}/{軸}/{水準}`（入れない水準）か `ledger:{項目}/range/{名前}`（照らす範囲に入れない名前）で、理由が Accepted のもの。Pending は直す予定の誤りなので名指しにならない（作らない形の宣言の Pending に書く）。
+  - 製品の誤りは既知の乖離と書かない：作らない形の宣言の Pending（直す区切りつき）に書き、誤りの形を固定する表明は置かない。
+- 保守側（`rule:conservative-side-names-decision`）：「保守側」は必ず「保守側（判断）」の形にし、判断の語は正本の一覧 `SourceRules.ConservativeDecisions`（前寄せ・除外・警告・名指し・取込・断り・外し直し）から書く（2 つ以上は `・` で並べる）。語を足すときは一覧に足す。
+- 範囲：tests/ の C#（生成物・規則と自己検査のファイルを除く）。台帳の宣言と作らない形の宣言のファイルは外す（理由の文の指紋が減るだけの写しに載り、書き換えると写しを失う。宣言の否定の主張は「根拠の範囲」の照合が受ける）。今の既知の一覧は 3 件（実 DB の型の表が docs の見出しを英語と日本語の引数で名指す形の 2 件と、行の説明が src の CLAUDE.md の節を名指し、その見出しそのものが語である 1 件）。
+- ガード：`SourceRuleTests`（`rule:known-divergence-named`・`rule:conservative-side-names-decision`。空振りの検知は候補の数の下限）。自己検査は `SourceRuleTests` の行 `known-divergence-named-forms`・`known-divergence-named-inactive-branch`・`conservative-side-names-decision-forms`・`conservative-side-names-decision-inactive-branch`。
 
 ## 共有の土台
 

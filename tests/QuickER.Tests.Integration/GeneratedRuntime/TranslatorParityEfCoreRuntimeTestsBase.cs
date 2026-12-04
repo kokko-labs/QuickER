@@ -56,7 +56,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     protected const string SignOnlyCastDecimalValue =
         "EF Core 版は列の側の (uint) を負の値を折り返さない変換に書き、C# が折り返して当てる int.MinValue の行に当たらない（指摘 "
         + TranslatorParityBindingKnownFailures.EfCoreNarrowingColumnCastFinding
-        + "・Pending・きっかけ待ち。docs の EF Core 版の Known limitation に、列は変換せずに値の側を変換する回避を書いた）";
+        + "・Pending・きっかけ待ち。docs/code-generation.md「Letter case, whitespace, and date parts」の EF Core 版の Known limitation に、列は変換せずに値の側を変換する回避を書いた）";
 
     /// <summary>
     /// EF Core の答えが C# と割れると分かっている行と、その理由。宣言した行は C# と割れることを表明する（一致したら赤）
