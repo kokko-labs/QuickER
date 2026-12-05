@@ -25,7 +25,9 @@
          OSMF EULA（保守料の EULA）に変わったので上げない（NuGet は Dependabot の監視の外なので勝手には上がらない） -->
     <PackageVersion Include="JsonSchema.Net" Version="8.0.5" />
     <PackageVersion Include="Markdig" Version="1.6.0" />
-    <!-- OpenAPI の説明書の生成器（テストだけ：生成フィクスチャの OpenApi.g.cs のコンパイルと説明書の承認・照合。製品とランタイムパッケージは参照しない） -->
+    <!-- OpenAPI の説明書の生成器（テストだけ：生成フィクスチャの OpenApi.g.cs のコンパイルと説明書の承認・照合。製品とランタイムパッケージは参照しない）。
+         Microsoft.OpenApi 3.x（AspNetCore.OpenApi 11）でのコンパイルの確認に使う版は、tests/QuickER.Tests/QuickER.Tests.csproj の
+         QuickEROpenApi3FrameworkVersion・QuickEROpenApi3OpenApiVersion に置き、PackageDownload で別に取る（ここでは管理しない） -->
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
     <PackageVersion Include="Microsoft.Copilot.SDK" Version="2.0.4" />

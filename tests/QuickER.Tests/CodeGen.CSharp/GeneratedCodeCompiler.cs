@@ -239,10 +239,20 @@ internal static class GeneratedCodeCompiler
             .Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
             .ToArray();
 
+        // CS1701/CS1702 は参照の版の統一の情報（ほかの入口と同じく数えない）
+        var warnings = emitResult
+            .Diagnostics.Where(diagnostic =>
+                diagnostic.Severity == DiagnosticSeverity.Warning
+                && diagnostic.Id != "CS1701"
+                && diagnostic.Id != "CS1702"
+            )
+            .ToArray();
+
         return new GeneratedCodeEmitResult
         {
             Success = emitResult.Success && errors.Length == 0,
             Errors = errors,
+            Warnings = warnings,
             Image = emitResult.Success ? peStream.ToArray() : null,
         };
     }
@@ -361,12 +371,19 @@ internal sealed class GeneratedCodeEmitResult
     /// <summary>コンパイルエラー診断の一覧</summary>
     public required IReadOnlyList<Diagnostic> Errors { get; init; }
 
+    /// <summary>警告診断の一覧（CS1701/CS1702 は除外済み）</summary>
+    public IReadOnlyList<Diagnostic> Warnings { get; init; } = [];
+
     /// <summary>成功時の PE イメージ（失敗時は null）</summary>
     public required byte[]? Image { get; init; }
 
     /// <summary>エラー診断を改行区切りの読みやすい文字列にまとめる（テスト失敗メッセージ用）</summary>
     public string DescribeErrors() =>
         string.Join(Environment.NewLine, Errors.Select(GeneratedCodeDiagnostics.Describe));
+
+    /// <summary>警告診断を改行区切りの読みやすい文字列にまとめる（テスト失敗メッセージ用）</summary>
+    public string DescribeWarnings() =>
+        string.Join(Environment.NewLine, Warnings.Select(GeneratedCodeDiagnostics.Describe));
 }
 
 /// <summary>診断の表記（<c>[ID] パス:行 メッセージ</c>）</summary>

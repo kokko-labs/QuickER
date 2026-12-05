@@ -271,7 +271,8 @@ internal static partial class CodegenCases
                     GenerateRemoteServices = true,
                     GenerateOpenApi = true,
                     GenerateValueObjects = true,
-                }
+                },
+                openApi3: true
             ),
             // ===== リモート：Include のクエリだけが設定を渡す =====
             new ScenarioRow<CodegenCase>(
@@ -528,7 +529,8 @@ internal static partial class CodegenCases
     /// <summary>コンパイルの行（形の図で、診断なしにコンパイルできる）</summary>
     private static ScenarioRow<CodegenCase> QueryIncludeCompileRow(
         string id,
-        CodeGenerationOptions options
+        CodeGenerationOptions options,
+        bool openApi3 = false
     ) =>
         new(
             id,
@@ -539,7 +541,8 @@ internal static partial class CodegenCases
                 options,
                 DialectNames.SqlServer,
                 DiagnosticExpectation.Exact(QueryInclude_Baseline(options.GenerateValueObjects)),
-                Compile: true
+                Compile: true,
+                CompileWithOpenApi3: openApi3
             )
         );
 

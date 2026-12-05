@@ -122,6 +122,10 @@ internal sealed record FileRule(
 /// <param name="Exec">生成物を読み込んで動かす期待（<see cref="ExecCheck"/>。null なら無し）</param>
 /// <param name="Parsed">生成結果を製品の解析器に通す期待（<see cref="ParsedCheck"/>。null なら無し）</param>
 /// <param name="Markdown">API リファレンスの Markdown の構文木の期待（<see cref="MarkdownRule"/>。null なら無し）</param>
+/// <param name="CompileWithOpenApi3">
+/// Microsoft.OpenApi 3.x の参照でもコンパイルする（<see cref="OpenApi3Compile"/>。OpenAPI を出すインライン・層別でないコンパイルの行は必ず立てる＝
+/// <c>CodegenCaseTests.OpenApiCompileRows_CarryOpenApi3Stage</c>）
+/// </param>
 /// <param name="MapperDialects">
 /// 型マッパーを渡す方言（null なら実効方言の全部＝本番と同じ。絞るのは direct の入口で関係を掛けない行だけ。
 /// 関係と他の入口は全部の方言のマッパーで生成し直すので、絞った入力と比べられない）
@@ -149,7 +153,8 @@ internal sealed record CodegenCase(
     IReadOnlyList<ExecCheck>? Exec = null,
     IReadOnlyList<ParsedCheck>? Parsed = null,
     IReadOnlyList<MarkdownRule>? Markdown = null,
-    IReadOnlyList<string>? MapperDialects = null
+    IReadOnlyList<string>? MapperDialects = null,
+    bool CompileWithOpenApi3 = false
 )
 {
     /// <summary>期待を作る</summary>
@@ -177,7 +182,8 @@ internal sealed record CodegenCase(
             CompileWithout,
             Exec ?? [],
             Parsed ?? [],
-            Markdown ?? []
+            Markdown ?? [],
+            CompileWithOpenApi3
         );
 
     /// <summary>ファイルが宣言する名前空間が <see cref="FileNamespaces"/> と完全に一致するか（問題を返す）</summary>

@@ -4412,6 +4412,7 @@ internal static class BranchAxisLedgerEntries
             .. M5SyncEngineItems,
             .. M6EditModelItems,
             .. M6OpenApiItems,
+            .. OpenApiDualVersionItems,
             .. M6IncludeItems,
             .. M6SyncEngineItems,
         ];
@@ -4532,6 +4533,71 @@ internal static class BranchAxisLedgerEntries
                                 CodegenRowsTargetSlice,
                                 "変換は生成の操作のどの応答の型も走査し、根が DateTime でなければ変えない枝を通る。説明書の全体に DateTimeOffset の位置の外の date-time が無いことを生成テキストの行が照らすが、台帳の照らす表に無い"
                             ),
+                            "crud",
+                            "save",
+                            "binary-transfer"
+                        ),
+                    ]
+                )
+            ),
+        ];
+
+    /// <summary>OpenAPI の変換を Microsoft.OpenApi 2.x と 3.x の両方で動かす項目（区切り「OpenAPI の 2.x・3.x 両対応」）</summary>
+    private static IEnumerable<BranchAxisItem> OpenApiDualVersionItems =>
+        [
+            AnswerOnly(
+                "openapi-v3-compile",
+                "OpenAPI の変換（OpenApi.g.cs）が Microsoft.OpenApi 2.x（AspNetCore.OpenApi 10.0.x）でしかコンパイルできず、.NET 11 の 3.x では媒体型の値が読み取り専用のインターフェイス（IOpenApiMediaType）になって 4 件のエラーで止まっていた。媒体型の列挙を型推論のヘルパーにし、書き込む経路はインラインの媒体型だけを扱い（3.x の参照の媒体型は書き換えない）、ASP.NET Core 11 が NULL 許容のスカラーの結果を null と値の oneOf で書くので DateTime の date-time を値の選択肢からも外す（腕：応答と要求の本文の列挙 3 か所・200 の本文の取り方 2 つ・oneOf の値の選択肢の format。3.x のホストが作る説明書の中身は CI で確かめられない）",
+                OpenApi,
+                [OpenApiTarget],
+                [],
+                AxisAnswer.Cross(
+                    "scalar-type",
+                    In(),
+                    [
+                        Out(
+                            "datetime",
+                            LevelReason.Pending(
+                                CodegenRowsTargetSlice,
+                                "直した oneOf の腕（DateTime? の結果の date-time を値の選択肢からも外す）で、照らすのは OpenApiDocumentDriftTests の関係（ホストの形の書き換え）と生成の構成の行の 3.x のコンパイルの段で、どちらも台帳の照らす表に無い"
+                            )
+                        ),
+                        Out(
+                            "datetimeoffset",
+                            LevelReason.Pending(
+                                CodegenRowsTargetSlice,
+                                "隣の枝（DateTimeOffset は oneOf の値の選択肢でも date-time を保つ＝format を外すかの判定は型の 1 か所）で、照らすのは同じ承認テストの関係で、台帳の照らす表に無い"
+                            )
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "直したのは媒体型の列挙・200 の本文の取り方と、DateTime の format を外す枝だけで、ほかのスカラーの型で分かれる書き方が無い（3.x のコンパイルの段の 2 行がスカラーの型に依らず全部の書き方を通る）。変換なしの説明書は OpenApi.g.cs を使わない"
+                                )
+                                .Within(OpenApiWholeScope),
+                            "decimal",
+                            "guid",
+                            "enum",
+                            "binary",
+                            "value-object"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "operation-kind",
+                    In(),
+                    [
+                        Out(
+                            "named-query",
+                            LevelReason.Pending(
+                                CodegenRowsTargetSlice,
+                                "oneOf の腕が当たる NULL 許容のスカラーの結果は名前付きクエリの Scalar で、照らすのは OpenApiDocumentDriftTests の関係と生成の構成の行の 3.x のコンパイルの段で、台帳の照らす表に無い"
+                            )
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "媒体型の列挙と 200 の本文の取り方は操作の種類で分かれず、OpenApi.g.cs の固定のコードはテンプレートの分岐を持たないので、3.x のコンパイルの段の 1 回のコンパイルが全部の操作の書き方を通る。oneOf の腕はスカラーの結果だけに当たる。変換なしの説明書は OpenApi.g.cs を使わない"
+                                )
+                                .Within(OpenApiWholeScope),
                             "crud",
                             "save",
                             "binary-transfer"

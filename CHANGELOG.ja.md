@@ -19,6 +19,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **名前付きクエリは、辿った先の表の主キーが 1 列でないナビゲーションを断る** — 生成器・クエリ定義ダイアログ・`set_query` が名指しします。QuickER 版とインメモリの Repository はこの読み込みに必ず失敗していました
 - **OpenAPI の説明書は、名前が数字で始まる表の操作も直す** — 変換は生成の操作を operationId の解析でなく、操作の印で見つけます
 - **OpenAPI の説明書は、名前付きクエリの `DateTime` の結果に `date-time` の format を付けない** — 生成サーバーはその結果を時差なしで書くので、format を検証するクライアントが応答を断っていました
+- **生成の OpenAPI の変換が、.NET 10（Microsoft.OpenApi 2.x）に加えて .NET 11（3.x）でもコンパイルできる** — `Microsoft.AspNetCore.OpenApi` 11 を参照すると、媒体型の 4 件のエラーでビルドが止まっていました。同じファイルがどちらでもビルドでき、ASP.NET Core 11 が NULL 許容の `DateTime` の結果に書く `oneOf` の値の選択肢からも `date-time` を外します
 - **クエリの表から辿れない端の Include の警告は、辿れないことを書く** — 読み込む端に表が無いように読め、日本語の警告は端を `Parent`・`Child` のまま出していました
 - **`AcceptSaved` は、削除を取り消したのに保存が消した行を Unchanged で残さない** — 組み立ての後にコレクションへ戻した行と、`MarkRemoved()` を `CancelEdit` で取り消した行は、その下の行と一緒に `Added` になり、次の保存がもう一度挿入します。ルートとルートのコレクションの `AcceptSaved` は、フックが飛ばした削除を伝える省略できる引数 `deletionSkipped` を持ちます
 - **EditModel をコレクションから取り外すと行の編集が終わり、足して削除の印を付けた行は捨てたままになる** — `Remove`・置き換え・`Clear` の後に `DataGrid` が呼ぶ `CancelEdit` が取り外しを戻し、印を付けた新しい行を `AcceptSaved` の後に戻すと挿入していました

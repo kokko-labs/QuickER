@@ -54,6 +54,7 @@ internal sealed record CodegenInput(
 /// <param name="Exec">生成物を読み込んで動かす期待（決まった行だけ。<see cref="ExecCheck"/>）</param>
 /// <param name="Parsed">生成結果を製品の解析器に通す期待（決まった行だけ。<see cref="ParsedCheck"/>）</param>
 /// <param name="Markdown">API リファレンスの Markdown の期待（決まった行だけ。<see cref="MarkdownRule"/>）</param>
+/// <param name="CompileWithOpenApi3">Microsoft.OpenApi 3.x の参照でもコンパイルする（決まった行だけ。<see cref="OpenApi3Compile"/>）</param>
 internal sealed record CodegenExpectation(
     DiagnosticExpectation Diagnostics,
     Func<CodeGenerationOptions, CodeGenerationResult, IReadOnlyList<string>>? Files,
@@ -70,7 +71,8 @@ internal sealed record CodegenExpectation(
     ReducedReferences? CompileWithout = null,
     IReadOnlyList<ExecCheck>? Exec = null,
     IReadOnlyList<ParsedCheck>? Parsed = null,
-    IReadOnlyList<MarkdownRule>? Markdown = null
+    IReadOnlyList<MarkdownRule>? Markdown = null,
+    bool CompileWithOpenApi3 = false
 )
 {
     /// <summary>生成が成功する（エラーを期待しない）か</summary>
@@ -109,6 +111,9 @@ internal static class CodegenRunner
 
     /// <summary>参照を絞ったコンパイルの段（<see cref="ReducedReferences"/>）</summary>
     public const string ReducedCompileStage = "compile:reduced";
+
+    /// <summary>Microsoft.OpenApi 3.x の参照でのコンパイルの段（<see cref="OpenApi3Compile"/>）</summary>
+    public const string OpenApi3CompileStage = "compile:openapi3";
 
     /// <summary>Markdown の段（<see cref="MarkdownRule"/>）</summary>
     public const string MarkdownStage = "markdown";
@@ -397,6 +402,11 @@ internal static class CodegenRunner
                 Stage(ReducedCompileStage, () => reduced.Check(result, manual));
             }
 
+            if (expectation.CompileWithOpenApi3)
+            {
+                Stage(OpenApi3CompileStage, () => OpenApi3Compile.Check(result, manual));
+            }
+
             // 宣言の期待と探針は、行の生成物のコンパイルを 1 つだけ作って共有する（探針はそこから emit して読み込む）
             var compilation = new Lazy<Microsoft.CodeAnalysis.CSharp.CSharpCompilation>(() =>
                 Judges.Probes.CreateCompilation(result, manual)
@@ -595,6 +605,11 @@ internal static class CodegenRunner
             if (expectation.CompileWithout is not null)
             {
                 stages.Add(ReducedCompileStage);
+            }
+
+            if (expectation.CompileWithOpenApi3)
+            {
+                stages.Add(OpenApi3CompileStage);
             }
 
             if (expectation.Code is { Count: > 0 })
