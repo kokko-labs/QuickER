@@ -147,9 +147,6 @@ internal static class BranchAxisLedgerEntries
     /// <summary>修正の区切り：翻訳器（値の束縛の後から足した軸の未点検と、作れていない水準を答える）</summary>
     public const string FixTranslatorSlice = "修正の区切り「翻訳器」";
 
-    /// <summary>修正の区切り：同期（同期の計画と同期のエンジンの後から足した軸の未点検と、作れていない水準を答える）</summary>
-    public const string FixSyncSlice = "修正の区切り「同期」";
-
     /// <summary>修正の区切り：SQLite・EditModel・OpenAPI（その 3 つの領域の後から足した軸の未点検と、作れていない水準を答える）</summary>
     public const string FixSqliteEditModelOpenApiSlice =
         "修正の区切り「SQLite・EditModel・OpenAPI」";
@@ -268,7 +265,7 @@ internal static class BranchAxisLedgerEntries
         ]
     );
 
-    /// <summary>同期の計画の領域の範囲の全体（方言 × 型の系統 × 位置）</summary>
+    /// <summary>同期の計画の領域の範囲の全体（方言 × 型の系統 × 位置 × 断られるとみなす文の数）</summary>
     private static readonly ScopeUniverse SyncPlanUniverse = new(
         [
             new("dialect", "方言", ["sqlserver", "postgresql", "mysql", "oracle", "sqlite"])
@@ -284,6 +281,11 @@ internal static class BranchAxisLedgerEntries
             {
                 NoCanonicalReason =
                     "位置は外部キーの親の端か子の端かのテストの区分で、製品に列挙は無い",
+            },
+            new("presumed", "断られるとみなす文の数", ["at-most-one", "two-or-more"])
+            {
+                NoCanonicalReason =
+                    "前寄せの判定が断られるとみなす文（等級 Presumed）を計画に幾つ持つかのテストの区分で、製品に列挙は無い",
             },
         ],
         []
@@ -1212,7 +1214,7 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ]
                 ),
-                // 後から足した軸。既存の項目の答えは未点検（UncheckedIn）で、写し scope-baseline.json の種類 unchecked にだけ置く
+                // 後から足した軸。項目の答えは DirectionPositionAnswers が 1 つの表に持つ
                 new(
                     "direction-position",
                     "向きと位置",
@@ -1233,19 +1235,15 @@ internal static class BranchAxisLedgerEntries
                             "キーの先頭の列",
                             Expect("realdb-mysql-pk-reorder-with-fk-on-leading-column")
                         ),
-                        NotCreatedLevel(
+                        Level(
                             "key-middle",
                             "キーの途中の列",
-                            LevelReason.Pending(
-                                FixSyncSlice,
-                                "複合のキーの途中の列そのものを変える・動かす形を作る行・形の水準がまだ無い（索引の途中の列の削除の行はキーでなく索引の判定を見る）"
+                            Expect(
+                                "plan-move-first-child-side-unique-fk-column-in-middle-unreaddable-mysql"
                             )
                         ),
                     ]
-                )
-                {
-                    UncheckedIn = FixSyncSlice,
-                },
+                ),
             ],
             Dialects
         )
@@ -1507,7 +1505,7 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ]
                 ),
-                // 後から足した軸。既存の項目の答えは未点検（UncheckedIn）で、写し scope-baseline.json の種類 unchecked にだけ置く
+                // 後から足した軸。項目の答えは RowOriginAnswers が 1 つの表に持つ
                 new(
                     "row-origin",
                     "行の出どころ",
@@ -1531,10 +1529,7 @@ internal static class BranchAxisLedgerEntries
                             EngineFixed("pending-list-names-unsent-rows")
                         ),
                     ]
-                )
-                {
-                    UncheckedIn = FixSyncSlice,
-                },
+                ),
             ],
             SyncTransports
         )
@@ -2303,8 +2298,8 @@ internal static class BranchAxisLedgerEntries
         },
     ];
 
-    /// <summary>台帳の項目</summary>
-    public static IReadOnlyList<BranchAxisItem> Items { get; } =
+    /// <summary>台帳の項目（後から足した軸の答えを当てる前。答えは <see cref="DirectionPositionAnswers"/> が持つ）</summary>
+    private static IReadOnlyList<BranchAxisItem> ItemsBeforeLaterAxisAnswers { get; } =
     [
         // 修正 AH（f6fa8c66）の前寄せ：外部キーの両端を別々の型へ変え（子は互換の範囲で広げ、親は互換でない型へ）、表 d の外部キーを
         // 作り直す。同期後の両端で「必ず断られる」と判定して、先頭の位置では通る子の変更を前寄せしていた（P5-2 の本番 PA1・Oracle）。
@@ -2863,7 +2858,7 @@ internal static class BranchAxisLedgerEntries
         ),
         BoundFixed(
             "pe3",
-            "SQL Server で、live の SET DEFAULT の外部キーの子の列（NULL 許容・DEFAULT なし）を NOT NULL にすると、暗黙の付け直しが Msg 1760 で断られるのに警告が出ない（区切り EL の直し残し＝規則は選んだ外部キーの追加だけを見る・再現は v5-plan-cde-repro.patch）",
+            "SQL Server で、live の SET DEFAULT の外部キーの子の列（NULL 許容・DEFAULT なし）を NOT NULL にすると、暗黙の付け直しが Msg 1762 で断られるのに警告が出ない（区切り EL の直し残し＝規則は選んだ外部キーの追加だけを見る・再現は v5-plan-cde-repro.patch）",
             new BranchBinding(
                 ShapeTable,
                 [new("TypeChange", "ChildNotNull"), new("ChildOnDelete", "SetDefault")],
@@ -2888,7 +2883,7 @@ internal static class BranchAxisLedgerEntries
                 "dialect-declaration",
                 Decl(
                     "SyncDialectCapabilities.SetDefaultRequiresColumnDefault",
-                    "真の SQL Server だけが付け直しを Msg 1760 で断り（2026-11-26 の実測。列に DEFAULT 制約があれば受ける）、偽の PostgreSQL・SQLite は作る。判定役 R13 は測った事実 SyncPlanFuzzDialect.RefusesSetDefaultOnNotNullColumnWithoutDefault を読む"
+                    "真の SQL Server だけが付け直しを Msg 1762 で断り（2026-11-26 の実測。列に DEFAULT 制約があれば受ける）、偽の PostgreSQL・SQLite は作る。判定役 R13 は測った事実 SyncPlanFuzzDialect.RefusesSetDefaultOnNotNullColumnWithoutDefault を読む"
                 ),
                 Reads(
                     "SyncDialectCapabilities.SupportsSetDefaultAction",
@@ -2944,7 +2939,8 @@ internal static class BranchAxisLedgerEntries
             ),
             AxisAnswer.Irrelevant(
                 "data",
-                "Msg 1760 は外部キーを作る時点の宣言の検査で、行の値に依らずに断られる（実測でも行の有無で結果は変わらなかった）"
+                "Msg 1762 は外部キーを作る時点の宣言の検査で、行の値に依らずに断られる（実測でも行の有無で結果は変わらなかった）",
+                SyncPlanWholeScope
             ),
             AxisAnswer.Cross(
                 "referential-action",
@@ -2999,37 +2995,43 @@ internal static class BranchAxisLedgerEntries
                 [
                     Out(
                         "type-spelling-only",
-                        Accept("綴りだけの変更は NOT NULL 化を伴わず、Msg 1760 の検査に掛からない")
+                        Accept("綴りだけの変更は NOT NULL 化を伴わず、Msg 1762 の検査に掛からない")
+                            .Within(SyncPlanWholeScope)
                     ),
                     Out(
                         "type-kind",
                         Accept(
-                            "子の列の型の変更は NOT NULL 化を伴わない限り Msg 1760 の検査に掛からない"
-                        )
+                                "子の列の型の変更は NOT NULL 化を伴わない限り Msg 1762 の検査に掛からない"
+                            )
+                            .Within(SyncPlanWholeScope)
                     ),
                     Out(
                         "integer-width",
                         Accept(
-                            "子の列の幅の変更は NOT NULL 化を伴わない限り Msg 1760 の検査に掛からない"
-                        )
+                                "子の列の幅の変更は NOT NULL 化を伴わない限り Msg 1762 の検査に掛からない"
+                            )
+                            .Within(SyncPlanWholeScope)
                     ),
                     Out(
                         "string-length",
                         Accept(
-                            "子の列の長さの変更は NOT NULL 化を伴わない限り Msg 1760 の検査に掛からない"
-                        )
+                                "子の列の長さの変更は NOT NULL 化を伴わない限り Msg 1762 の検査に掛からない"
+                            )
+                            .Within(SyncPlanWholeScope)
                     ),
                     Out(
                         "fixed-variable-swap",
                         Accept(
-                            "固定長と可変長の入れ替えは NOT NULL 化を伴わない限り Msg 1760 の検査に掛からない"
-                        )
+                                "固定長と可変長の入れ替えは NOT NULL 化を伴わない限り Msg 1762 の検査に掛からない"
+                            )
+                            .Within(SyncPlanWholeScope)
                     ),
                     Out(
                         "precision-scale",
                         Accept(
-                            "精度とスケールの変更は NOT NULL 化を伴わない限り Msg 1760 の検査に掛からない"
-                        )
+                                "精度とスケールの変更は NOT NULL 化を伴わない限り Msg 1762 の検査に掛からない"
+                            )
+                            .Within(SyncPlanWholeScope)
                     ),
                     Out(
                         "drop-column",
@@ -3202,9 +3204,10 @@ internal static class BranchAxisLedgerEntries
                     ShapeRequired("m4-pe2-divergent-ends-decimal-precision")
                 ),
                 Decl(
-                    "SyncDialectCapabilities.RefusesIncompatibleForeignKeyTypes",
-                    "製品の前寄せの型の判定が読む新しい宣言（DB が必ず断る型の組）。Oracle・PostgreSQL は測った系統の組だけを断り（精度の違う NUMBER どうしは受ける）、SQL Server は並べられない組をどれも断り、MySQL は char・varchar どうしを受けてほかは断り（2026-11-30 の実測。精度の違う小数どうしは定義は作れるが親と同じ値の子の行を断るので、製品は保守側に断るとみなし、判定役は必ず断る組でないので予言しない）、SQLite はどれも断らない。判定役は製品の宣言を読まず、同じ事実の独立の写し（SyncPlanFuzzDialect.RefusesForeignKeyTypes）で予言する。宣言と事実の一致は SyncPlanFuzzOracleTests.ProductRefusesForeignKeyTypes_MatchesMeasuredFacts と ProductDeclaration_FollowsMeasurementsAndRefusesUnmeasured が照らす。"
-                        + "測っていない系統の組と MySQL の精度・スケールの違う小数どうしを断るとみなす向き（DB が受ける組を前寄せしうる）は、作らない形の Pending SyncPlanFuzzGenerator/unmeasured-fk-type-pair-moved-first が名指す（修正の区切り「同期」）"
+                    "SyncDialectCapabilities.IncompatibleForeignKeyTypeVerdict",
+                    "製品の前寄せの型の判定が読む 3 値の宣言（断る・受ける・分からない）。Oracle は測った組だけを断る・受けると答え（精度の違う NUMBER どうしは受ける・ほかは分からない）、PostgreSQL は測った系統の組を断る・受けると答えて測っていない系統は分からない、SQL Server は並べられない組をどれも断り、MySQL は char・varchar どうしを受け、測った組（int と decimal の両向き・varchar と int・double と decimal・int unsigned と int）を断り、小数どうしとほかは分からない（2026-11-30 の実測）、SQLite はどれも受ける。"
+                        + "分からない組は前寄せの等級 Presumed で、必ず断られる文（Certain）が無いときだけ前寄せする。判定役は製品の宣言を読まず、同じ事実の独立の写し（SyncPlanFuzzDialect.RefusesForeignKeyTypes）で予言する。宣言と事実の一致は SyncPlanFuzzOracleTests.ProductRefusesForeignKeyTypes_MatchesMeasuredFacts と ProductDeclaration_FollowsMeasurementsAndLeavesUnmeasuredUnknown が、Oracle の測った組は ProductOracleDeclaration_ClaimsOnlyPairsOfMeasuredRows と実 DB の ForeignKeyTypeVerdicts_HoldOnRealDatabase が照らす。"
+                        + "断られるとみなす文が 2 つ以上あり必ず断られる文が無い計画の前寄せは、作らない形の Pending SyncPlanFuzzGenerator/unmeasured-fk-type-pair-moved-first が名指す（区切り「（未起動）前寄せの推定の名指し」）"
                 ),
                 Reads(
                     "SyncDialectCapabilities.TransactionalDdl",
@@ -4062,6 +4065,280 @@ internal static class BranchAxisLedgerEntries
         .. AnswerOnlyItems,
     ];
 
+    /// <summary>台帳の項目（後から足した軸の答えを当てたもの）</summary>
+    public static IReadOnlyList<BranchAxisItem> Items { get; } =
+        WithLaterAxisAnswers(
+            WithLaterAxisAnswers(ItemsBeforeLaterAxisAnswers, DirectionPositionAnswers),
+            RowOriginAnswers
+        );
+
+    /// <summary>同期のエンジンの領域の軸 row-origin（行の出どころ）の答え（修正の区切り「同期」が答えた）</summary>
+    private static IReadOnlyDictionary<string, AxisAnswer> RowOriginAnswers =>
+        new Dictionary<string, AxisAnswer>(StringComparer.Ordinal)
+        {
+            ["4a8"] = AxisAnswer.Irrelevant(
+                "row-origin",
+                "開くたびの確認は状態の表の印と DB の定義だけを読み、同期する表の行を読まない",
+                SyncEngineWholeScope
+            ),
+            ["4b8"] = AxisAnswer.Cross(
+                "row-origin",
+                In("unsent"),
+                [
+                    .. new[] { "downloaded", "discarded-read-by-key" }.Select(level =>
+                        Out(
+                            level,
+                            Accept(
+                                    "送信の失敗の分類は送る行（未送信の行）の書き込みの catch で、降ろした行と捨てる行をサーバーへ書かない"
+                                )
+                                .Within(SyncEngineWholeScope)
+                        )
+                    ),
+                ]
+            ),
+            ["4c8"] = AxisAnswer.Cross(
+                "row-origin",
+                In(),
+                [
+                    Out(
+                        "unsent",
+                        LevelReason.Pending(
+                            MultiBlobColumnsSlice,
+                            "仮の記録の 2 段目は、除外した無制限バイナリ列を 2 本以上持つ表の上書きの送信でしか走らず、届く表の形が無い"
+                        )
+                    ),
+                    .. new[] { "downloaded", "discarded-read-by-key" }.Select(level =>
+                        Out(
+                            level,
+                            Accept("仮の記録は送る行にだけ書き、降ろした行と捨てる行には書かない")
+                                .Within(SyncEngineWholeScope)
+                        )
+                    ),
+                ]
+            ),
+            ["4c9"] = AxisAnswer.Cross(
+                "row-origin",
+                [
+                    InWith(
+                        "discarded-read-by-key",
+                        EngineFixed(
+                            "discard-update-by-serverwins-upload-only-gone-on-server-keeps-row-until-next-download"
+                        )
+                    ),
+                ],
+                [
+                    Out(
+                        "downloaded",
+                        Accept(
+                                "降ろした行はサーバーに行があるので、サーバーに無い捨てる行の決着の対象にならない"
+                            )
+                            .Within(SyncEngineWholeScope)
+                    ),
+                    Out(
+                        "unsent",
+                        Accept("決着は捨てる行だけを相手にし、未送信のまま残る行を読まない")
+                            .Within(SyncEngineWholeScope)
+                    ),
+                ]
+            ),
+            ["m5-sync-fk-check"] = AxisAnswer.Irrelevant(
+                "row-origin",
+                "検査は main の表の外部キーを子の表ごとに読み、違反の行がどこから来たかを読まない（出どころで分けるのは検査の後の SpareParent）",
+                SyncEngineWholeScope
+            ),
+            ["old-07e46b1"] = AxisAnswer.Cross(
+                "row-origin",
+                In("unsent"),
+                [
+                    .. new[] { "downloaded", "discarded-read-by-key" }.Select(level =>
+                        Out(
+                            level,
+                            Accept(
+                                    "Save フックの blob の書き込みを記録するのは端末の書き込みのトリガーで、適用が書く行（降ろした行・捨てる行）は適用中の印で記録しない"
+                                )
+                                .Within(SyncEngineWholeScope)
+                        )
+                    ),
+                ]
+            ),
+        };
+
+    /// <summary>項目に、後から足した軸の答えを足す（答えの表の項目が一覧に無ければ例外）</summary>
+    /// <param name="items">後から足した軸の答えを当てる前の項目</param>
+    /// <param name="answers">項目の Id → 足す答え</param>
+    /// <remarks>
+    /// <para>
+    /// 後から足した軸の答えは、軸ごとに 1 つの表に並べる。項目の側へ散らすと、どの項目の答えが残っているかを軸の単位で読めない。
+    /// 答えの表の Id が一覧に無いときは、答えを黙って捨てずに名指しで止める（項目の改名で答えが未点検へ戻るのを防ぐ）。
+    /// </para>
+    /// </remarks>
+    private static IReadOnlyList<BranchAxisItem> WithLaterAxisAnswers(
+        IReadOnlyList<BranchAxisItem> items,
+        IReadOnlyDictionary<string, AxisAnswer> answers
+    )
+    {
+        var missing = answers.Keys.Where(id => items.All(item => item.Id != id)).ToList();
+
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"後から足した軸の答えの項目が台帳に無い: {string.Join(", ", missing)}"
+            );
+        }
+
+        return
+        [
+            .. items.Select(item =>
+                answers.TryGetValue(item.Id, out var answer)
+                    ? item with
+                    {
+                        Answers = [.. item.Answers, answer],
+                    }
+                    : item
+            ),
+        ];
+    }
+
+    /// <summary>同期の計画の領域の範囲の全体を確かめた範囲（方言 × 型の系統 × 位置 × 断られるとみなす文の数の全部）</summary>
+    private static EvidenceScope SyncPlanWholeScope =>
+        EvidenceScope.All(
+            ScopeBox.Of(
+                ("dialect", ["sqlserver", "postgresql", "mysql", "oracle", "sqlite"]),
+                ("type-family", ["measured", "unmeasured"]),
+                ("position", ["parent", "child"]),
+                ("presumed", ["at-most-one", "two-or-more"])
+            )
+        );
+
+    /// <summary>同期の計画の領域の軸 direction-position（向きと位置）の答え（修正の区切り「同期」が答えた）</summary>
+    private static IReadOnlyDictionary<string, AxisAnswer> DirectionPositionAnswers =>
+        new Dictionary<string, AxisAnswer>(StringComparer.Ordinal)
+        {
+            ["ah-move-first"] = TypeRefusalDirectionPosition(),
+            ["pe1"] = TypeRefusalDirectionPosition(),
+            ["m4-pe2"] = TypeRefusalDirectionPosition(),
+            ["m5-pe1"] = KeyDropDirectionPosition(),
+            ["m5-key-drop-group"] = KeyDropDirectionPosition(
+                Expect("plan-move-first-child-side-two-readded-keeps-one-rebuild-mysql")
+            ),
+            ["pa1"] = DirectionPositionIrrelevant(
+                "既存の行で断られない証明（HoldsInLiveRows）は一意制約の列集合と構成列の NULL 許容だけを読み、外部キーの親の側・子の側の変更と、キーの中の列の位置で分岐しない"
+            ),
+            ["pe3"] = DirectionPositionIrrelevant(
+                "判定は SET DEFAULT の外部キーの子の列の同期後の NULL 許容と DB の既定値だけを読む子の側だけの規則で、親の側の列の変更とキーの中の列の位置で分岐しない"
+            ),
+            ["m4-pd1"] = DirectionPositionIrrelevant(
+                "外部キーの追加の順位は外す文と付ける文の身元（子の表・実効名）と定義（親の表・列の組の集合・参照アクション）で決め、どちらの端の列を変えたかとキーの中の列の位置を読まない"
+            ),
+            ["fix-a"] = DirectionPositionIrrelevant(
+                "一意制約の照合キーは表・DB の名前・列集合で、外部キーの向きもキーの中の列の位置も読まない"
+            ),
+            ["fix-ah"] = DirectionPositionIrrelevant(
+                "外部キーの追加の並びは外す文と付ける文の身元と定義の比べで段を決め、どちらの端の列を変えたかとキーの中の列の位置を読まない（前寄せの型の判定は項目 ah-move-first・pe1 が答える）"
+            ),
+            ["fix-g1a"] = DirectionPositionIrrelevant(
+                "前後の名指しは文の並びを歩いた制約の身元で外す文と付ける文を組み、外部キーのどちらの端の変更か・キーの中の列の位置で分岐しない"
+            ),
+            ["fix-el"] = DirectionPositionIrrelevant(
+                "除外の周は規則の表を順に回して取り下げを当てるだけで、外部キーの向きとキーの中の列の位置を読まない"
+            ),
+            ["fix-sq"] = DirectionPositionIrrelevant(
+                "rowid の別名の判定は同期後の主キーが宣言の型 INTEGER の単一列かだけを読み、外部キーの向きを読まない。複合の主キーは別名を持たないので、キーの途中の列の形は無い"
+            ),
+            ["old-da03e75"] = DirectionPositionIrrelevant(
+                "警告を重ねるかは警告の種別と値で決め、外部キーの向きとキーの中の列の位置を読まない"
+            ),
+            ["pb1"] = DirectionPositionIrrelevant(
+                "主キーが置き換える一意制約の判定は一意制約と新しい主キーの列の並びの全体を比べ、外部キーの向きとキーの中の列の位置で分岐しない"
+            ),
+            ["pd1"] = DirectionPositionIrrelevant(
+                "列の組の集合のキーは列の組を並べ替えて組むので、どちらの端の列を変えたかとキーの中の列の位置を読まない"
+            ),
+            ["pe4"] = DirectionPositionIrrelevant(
+                "警告の Detail は子の表と外部キーの名前で組み、外部キーの向きとキーの中の列の位置を読まない"
+            ),
+            ["nt1-computed-type-pk-nullability"] = DirectionPositionIrrelevant(
+                "計算列の型の変更の項目は列が主キーに入るかと DB の NULL 許容だけを読み、外部キーの向きとキーの中の列の位置で分岐しない"
+            ),
+            ["m4-pa1"] = DirectionPositionIrrelevant(
+                "一意制約の身元は表と実効名（名前の無いものは列の並びの合成名）で、外部キーの向きを読まず、列の並びは全体で比べる（先頭か途中かで分岐しない）"
+            ),
+            ["m4-pc5"] = DirectionPositionIrrelevant(
+                "rowid の別名の判定は live の列の制約の宣言（INTEGER PRIMARY KEY と DESC）だけを読み、外部キーの向きを読まない。別名は単一列の主キーだけなので、キーの途中の列の形は無い"
+            ),
+            ["m4-pb2"] = DirectionPositionIrrelevant(
+                "名前の重なりの範囲は制約の名前と表のスキーマだけで決め、外部キーの向きとキーの中の列の位置を読まない"
+            ),
+            ["m4-pb1"] = DirectionPositionIrrelevant(
+                "主キーへ入れる列の判定は列が計算列か・NULL 許容かだけを読み、外部キーの向きとキーの中の列の位置で分岐しない"
+            ),
+            ["m4-pe3"] = DirectionPositionIrrelevant(
+                "計算列が読む列の削除は列と計算列の式の依存だけで判定し、外部キーの向きとキーの中の列の位置を読まない"
+            ),
+            ["m4-pc1"] = DirectionPositionIrrelevant(
+                "ビュー・トリガー・索引の判定は作り直す表の集合と取込の判定器だけを読み、外部キーの向きとキーの中の列の位置で分岐しない"
+            ),
+            ["m4-pe5"] = DirectionPositionIrrelevant(
+                "警告を重ねるかは警告の種別と値の組で決め、外部キーの向きとキーの中の列の位置を読まない"
+            ),
+        };
+
+    /// <summary>direction-position に関係ない答え（範囲の全体を確かめた）</summary>
+    /// <param name="reason">関係ない理由</param>
+    private static AxisAnswer DirectionPositionIrrelevant(string reason) =>
+        AxisAnswer.Irrelevant("direction-position", reason, SyncPlanWholeScope);
+
+    /// <summary>
+    /// 前寄せの型の判定（Refusals.AlterColumnRefusal）の direction-position の答え：親の側・子の側の変更を入れ、キーの先頭・途中は入れない
+    /// </summary>
+    private static AxisAnswer TypeRefusalDirectionPosition() =>
+        AxisAnswer.Cross(
+            "direction-position",
+            In("parent-side", "child-side"),
+            [
+                .. new[] { "key-head", "key-middle" }.Select(level =>
+                    Out(
+                        level,
+                        Accept(
+                                "型の判定は残す外部キーの列の型の組だけを読み、列がキーの先頭か途中かを読まない（キーの削除の判定は項目 m5-pe1 が答える）"
+                            )
+                            .Within(SyncPlanWholeScope)
+                    )
+                ),
+            ]
+        );
+
+    /// <summary>
+    /// 前寄せのキーの削除の判定（Refusals.KeyDropRefusal）の direction-position の答え：親の端のキー・子の端のキー・外部キーの列を先頭と途中に持つ
+    /// キーを全部入れる（MySQL と Oracle の両方で流す行を足す）
+    /// </summary>
+    /// <param name="childSide">子の側の水準に足す照らす先</param>
+    private static AxisAnswer KeyDropDirectionPosition(params LevelTarget[] childSide) =>
+        AxisAnswer.Cross(
+            "direction-position",
+            [
+                InWith(
+                    "parent-side",
+                    Expect("plan-move-first-key-drop-bound-pk-under-remaining-unique-oracle"),
+                    Expect("plan-move-first-key-drop-leading-index-out-of-order-mysql")
+                ),
+                InWith(
+                    "child-side",
+                    [
+                        Expect("plan-move-first-child-side-unique-alone-unreaddable-mysql"),
+                        Expect("plan-child-side-key-drop-unique-alone-oracle"),
+                        .. childSide,
+                    ]
+                ),
+                InWith("key-head", Expect("plan-child-side-key-drop-unique-alone-oracle")),
+                InWith(
+                    "key-middle",
+                    Expect("plan-child-side-key-drop-unique-fk-column-in-middle-oracle")
+                ),
+            ],
+            []
+        );
+
     // ---- 答えだけの項目：レビューの指摘の札（ReviewFinding）を持っていた行を台帳へ移したもの（3 回目の効果測定
     // reviews/review-measure3-2026-11-26.md・4 回目の効果測定 reviews/review-measure4-2026-11-28.md・値のプールの正本の区切りの P1）。
     // 直した行は台帳の札（RowTag.Ledger）で項目を名指しし、交差させなかった隣の水準は Pending の区切りに残す ----
@@ -4078,6 +4355,192 @@ internal static class BranchAxisLedgerEntries
             .. M4SyncEngineLowItems,
             .. M4SqliteLowItems,
             .. M5SyncEngineItems,
+            .. M6SyncEngineItems,
+        ];
+
+    /// <summary>同期のエンジンの領域の範囲の全体を確かめた範囲（転送 × 行の出どころの全部）</summary>
+    private static EvidenceScope SyncEngineWholeScope =>
+        EvidenceScope.All(
+            ScopeBox.Of(
+                ("transport", ["Direct", "Http", "SqlServer", "SqlServerHttp"]),
+                ("row-origin", ["downloaded", "discarded-read-by-key", "unsent", "engine-written"])
+            )
+        );
+
+    /// <summary>6 回目の効果測定の同期のエンジンの項目（修正の区切り「同期」）</summary>
+    private static IEnumerable<BranchAxisItem> M6SyncEngineItems =>
+        [
+            AnswerOnly(
+                "m6-d5",
+                "6 回目の効果測定の 6D5：保留した行を参照する行の推移的な保留（HoldRowsReferringToHeldAsync）が取得した行だけを歩き、ServerWins で捨てる行のうちサーバーから主キーで読んだ行（WriteRowsAsync の捨てる行の枝が書く）を子の索引にも親の候補にも入れていなかった。捨てる行の鎖は試行ごとに 1 段しか保留されず、深さ 200 を超える鎖は試行の上限で毎回止まった。主キーで読む捨てる行の集め方を 1 つの関数（DiscardsReadByKey）にし、書く側と歩く側が同じ関数を通す（腕：子の索引に入れる・親の候補に入れる・取得した行と混ざった鎖）",
+                SyncEngine,
+                ["Direct"],
+                [
+                    .. new[] { "Http", "SqlServer", "SqlServerHttp" }.Select(
+                        target => new RangeExclusion(
+                            target,
+                            Accept(
+                                    "保留の歩きは端末の SQLite の適用の中で、試行が書いた行とその外部キー（ParentsOf）だけを読み、転送に依らない（捨てる行のサーバーの行は差分ソースの主キーの読み取りで来るが、歩きは来た行の値だけを読む。直結が代表）"
+                                )
+                                .Within(SyncEngineWholeScope)
+                        )
+                    ),
+                ],
+                AxisAnswer.Irrelevant(
+                    "statement",
+                    "保留の歩きは適用が書いた行の外部キーだけを読み、捨てる前の端末の書き込みの組み立て方を読まない",
+                    SyncEngineWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "timing",
+                    "保留の歩きは適用のトランザクションを巻き戻した後の 1 か所で走り、実行の途中の書き込みの時点を読まない",
+                    SyncEngineWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "intermediate-state",
+                    [
+                        InWith(
+                            "discarded",
+                            EngineFixed(
+                                "apply-attempts-discard-chain-root-held-depth-250-stay-constant"
+                            )
+                        ),
+                        InWith(
+                            "held",
+                            EngineFixed(
+                                "apply-attempts-discard-chain-with-fetched-tail-depth-50-stay-constant"
+                            )
+                        ),
+                    ],
+                    [
+                        Out(
+                            "unsent",
+                            Accept(
+                                    "未送信の行は適用が書かずに残すので、試行が書いた行に入らず鎖を作らない"
+                                )
+                                .Within(SyncEngineWholeScope)
+                        ),
+                        Out(
+                            "owed-blob",
+                            Accept("歩きは外部キーの値だけを読み、写し待ちの blob の列を読まない")
+                                .Within(SyncEngineWholeScope)
+                        ),
+                        Out(
+                            "after-failed-run",
+                            Accept(
+                                    "歩きはその試行で書いた行（ApplyAttempt.Written）だけを読み、前の実行の結果を読まない"
+                                )
+                                .Within(SyncEngineWholeScope)
+                        ),
+                        Out(
+                            "applying-flag-left",
+                            Accept("残った適用中の印は開くたびの確認が戻し、歩きは読まない")
+                                .Within(SyncEngineWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("transport"),
+                AxisAnswer.Cross(
+                    "policy-mode",
+                    In("collect"),
+                    [
+                        .. new[] { "server-wins", "last-write-wins" }.Select(level =>
+                            Out(
+                                level,
+                                Accept(
+                                        "ServerWins が送信で捨てると決めた行も、捨てる口が印を立てた行と同じ捨てる行の一覧（sw_seq）に入り、同じ DownloadOnceAsync が主キーで読んで同じ ApplyAsync の歩きへ渡す"
+                                    )
+                                    .Within(SyncEngineWholeScope)
+                            )
+                        ),
+                        Out(
+                            "local-wins",
+                            Accept(
+                                    "LocalWins は変更を捨てない（捨てる口が立てた印の行だけが捨てる行になり、Collect と同じ道）"
+                                )
+                                .Within(SyncEngineWholeScope)
+                        ),
+                        Out(
+                            "refresh",
+                            Accept(
+                                    "洗い替えは捨てる行を主キーで読まない（DownloadOnceAsync はサーバーの行を null にし、塊の経路は取得した行を使う）。取得した行の鎖は変える前と同じ歩きが受ける"
+                                )
+                                .Within(SyncEngineWholeScope)
+                        ),
+                        Out(
+                            "one-way",
+                            Accept(
+                                    "受信だけの実行も同じ DownloadOnceAsync と ApplyAsync を通る（送信だけの実行は適用しない）"
+                                )
+                                .Within(SyncEngineWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "table-shape",
+                    In("self-reference"),
+                    [
+                        .. new[]
+                        {
+                            "int-key",
+                            "text-key",
+                            "datetime-key",
+                            "value-object-key",
+                            "blob-columns",
+                            "versionless",
+                        }.Select(level =>
+                            Out(
+                                level,
+                                Accept(
+                                        "歩きはキーのテキストと外部キーの値（ParentsOf）だけを読み、キーの型・blob の列・版の有無で分岐しない"
+                                    )
+                                    .Within(SyncEngineWholeScope)
+                            )
+                        ),
+                        Out(
+                            "cross-table-cycle",
+                            Accept(
+                                    "表をまたぐ参照も同じ ParentsOf で同じ子の索引に入り、表を区別せずに歩く（表をまたぐ深い鎖は同期のモデルの deep-* の行が同じ歩きで流す）"
+                                )
+                                .Within(SyncEngineWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "local-schema",
+                    "歩きはエンジンの記述子の外部キーだけを読み、端末の DB のエンジンの外の表を読まない（外の表の参照で名指された親は SpareParent が保留にする）",
+                    SyncEngineWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "row-origin",
+                    [
+                        InWith(
+                            "downloaded",
+                            EngineFixed(
+                                "apply-attempts-discard-chain-with-fetched-tail-depth-50-stay-constant"
+                            )
+                        ),
+                        InWith(
+                            "discarded-read-by-key",
+                            EngineFixed(
+                                "apply-attempts-discard-chain-root-held-depth-50-stay-constant"
+                            ),
+                            EngineFixed(
+                                "apply-attempts-discard-chain-root-held-depth-250-stay-constant"
+                            )
+                        ),
+                    ],
+                    [
+                        Out(
+                            "unsent",
+                            Accept(
+                                    "鎖になるのは適用が書く行（降ろした行と、捨てる行をキーで読んだ行）だけ。未送信の行は適用が書かずに残し、エンジンが送信で書いた行は適用の前に決着して試行が書いた行に入らない"
+                                )
+                                .Within(SyncEngineWholeScope)
+                        ),
+                    ]
+                )
+            ),
         ];
 
     /// <summary>5 回目の効果測定の同期のエンジンの項目（区切り「同期エンジンの外部キーの検査を子の表ごとに」）</summary>

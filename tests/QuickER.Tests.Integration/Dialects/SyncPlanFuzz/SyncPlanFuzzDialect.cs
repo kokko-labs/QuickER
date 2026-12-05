@@ -71,9 +71,10 @@ internal abstract partial class SyncPlanFuzzDialect
     /// <list type="bullet">
     ///   <item>PostgreSQL（42804）：数値と文字列の組・子が小数（numeric / decimal）で親が整数・子が浮動小数点数で親が整数か小数。文字列どうし
     ///   （char・varchar・text）と、子が整数か小数で親が小数か浮動小数点数の組は、両方向とも外部キーの追加も張ったままの列の変更も受け入れる。</item>
-    ///   <item>Oracle（ORA-02267）：NUMBER と文字列の組・固定長（CHAR / NCHAR）と可変長（VARCHAR2 / NVARCHAR2）の組。NUMBER どうしは精度・
-    ///   スケールを問わず受け入れ、CHAR の単位語の違いも受け入れる。CHAR と NCHAR・VARCHAR2 と NVARCHAR2 は、外部キーの追加は断るが張った
-    ///   ままの親の列の変更は通すので、断るとは言わない。</item>
+    ///   <item>Oracle（ORA-02267）：測った違う系統の組（<c>OracleRefusedFamilyPairs</c>＝NUMBER と文字列・固定長と可変長の文字列・日時の系統どうし・
+    ///   区間・BINARY_FLOAT / BINARY_DOUBLE・RAW・ROWID / UROWID の組。行は <c>SyncPlanFuzzOracleTests.OracleVerdictCases</c> で、実 Oracle が毎回
+    ///   確かめ直す）。同じ系統の組（NUMBER どうしの精度・スケール、CHAR の単位語、CHAR と NCHAR・VARCHAR2 と NVARCHAR2）は断るとは言わない
+    ///   （N 付きの型と N の無い型の組は、外部キーの追加は断るが張ったままの列の変更は通す）。</item>
     ///   <item>MySQL（3780）：小数（decimal / numeric）どうしは精度・スケールを問わず受け入れ（decimal(12,2) と decimal(10,2)・decimal(10,3) と
     ///   decimal(10,2)）、char と varchar のどの組も受け入れる。ほかの組は断る（測った断る組は int と decimal・decimal(10,0) と int・varchar と int・
     ///   double と decimal・int unsigned と int。測っていない組も、宣言の否定と同じく断る側に置く＝予言を受ける組だけ減らす）。精度の違う小数の
@@ -84,7 +85,7 @@ internal abstract partial class SyncPlanFuzzDialect
     /// </list>
     /// <para>
     /// 出典はコンテナでの実測（外部キーの追加と、外部キーを張ったまま片方の端の型を変える文。行を 1 つずつ入れた。MySQL は 2026-11-30 の
-    /// mysql:8.4 での外部キーの追加）。製品の宣言（<see cref="SyncDialectCapabilities.RefusesIncompatibleForeignKeyTypes"/>）は読まない。
+    /// mysql:8.4 での外部キーの追加）。製品の宣言（<see cref="SyncDialectCapabilities.IncompatibleForeignKeyTypeVerdict"/>）は読まない。
     /// </para>
     /// </remarks>
     public static bool RefusesForeignKeyTypes(
@@ -124,14 +125,7 @@ internal abstract partial class SyncPlanFuzzDialect
                 ) => true,
                 _ => false,
             },
-            DialectNames.Oracle => (child, parent) switch
-            {
-                (ForeignKeyTypeFamily.Unknown, _) or (_, ForeignKeyTypeFamily.Unknown) => false,
-                _ when IsString(child) != IsString(parent) => true,
-                (ForeignKeyTypeFamily.FixedString, ForeignKeyTypeFamily.VariableString)
-                or (ForeignKeyTypeFamily.VariableString, ForeignKeyTypeFamily.FixedString) => true,
-                _ => false,
-            },
+            DialectNames.Oracle => OracleRefusedFamilyPairs.Contains((child, parent)),
             DialectNames.MySql => (child, parent) switch
             {
                 (ForeignKeyTypeFamily.Decimal, ForeignKeyTypeFamily.Decimal) => false,
@@ -147,6 +141,45 @@ internal abstract partial class SyncPlanFuzzDialect
                     or ForeignKeyTypeFamily.FixedString
                     or ForeignKeyTypeFamily.VariableString;
     }
+
+    /// <summary>Oracle が外部キーを張ったまま片方の端の列を変える文を ORA-02267 で断ると測った、違う系統の組（子の系統・親の系統の向き）</summary>
+    private static readonly HashSet<(
+        ForeignKeyTypeFamily Child,
+        ForeignKeyTypeFamily Parent
+    )> OracleRefusedFamilyPairs =
+    [
+        (ForeignKeyTypeFamily.FixedString, ForeignKeyTypeFamily.VariableString),
+        (ForeignKeyTypeFamily.VariableString, ForeignKeyTypeFamily.FixedString),
+        (ForeignKeyTypeFamily.Decimal, ForeignKeyTypeFamily.FixedString),
+        (ForeignKeyTypeFamily.FixedString, ForeignKeyTypeFamily.Decimal),
+        (ForeignKeyTypeFamily.Decimal, ForeignKeyTypeFamily.VariableString),
+        (ForeignKeyTypeFamily.VariableString, ForeignKeyTypeFamily.Decimal),
+        (ForeignKeyTypeFamily.BinaryDouble, ForeignKeyTypeFamily.Decimal),
+        (ForeignKeyTypeFamily.Decimal, ForeignKeyTypeFamily.BinaryDouble),
+        (ForeignKeyTypeFamily.BinaryFloat, ForeignKeyTypeFamily.Decimal),
+        (ForeignKeyTypeFamily.BinaryFloat, ForeignKeyTypeFamily.BinaryDouble),
+        (ForeignKeyTypeFamily.BinaryDouble, ForeignKeyTypeFamily.BinaryFloat),
+        (ForeignKeyTypeFamily.Date, ForeignKeyTypeFamily.Timestamp),
+        (ForeignKeyTypeFamily.Timestamp, ForeignKeyTypeFamily.Date),
+        (ForeignKeyTypeFamily.TimestampLtz, ForeignKeyTypeFamily.Timestamp),
+        (ForeignKeyTypeFamily.Timestamp, ForeignKeyTypeFamily.TimestampLtz),
+        (ForeignKeyTypeFamily.TimestampTz, ForeignKeyTypeFamily.Timestamp),
+        (ForeignKeyTypeFamily.TimestampTz, ForeignKeyTypeFamily.Date),
+        (ForeignKeyTypeFamily.Date, ForeignKeyTypeFamily.TimestampLtz),
+        (ForeignKeyTypeFamily.Timestamp, ForeignKeyTypeFamily.VariableString),
+        (ForeignKeyTypeFamily.VariableString, ForeignKeyTypeFamily.Timestamp),
+        (ForeignKeyTypeFamily.IntervalYearToMonth, ForeignKeyTypeFamily.IntervalDayToSecond),
+        (ForeignKeyTypeFamily.IntervalDayToSecond, ForeignKeyTypeFamily.Decimal),
+        (ForeignKeyTypeFamily.Raw, ForeignKeyTypeFamily.VariableString),
+        (ForeignKeyTypeFamily.VariableString, ForeignKeyTypeFamily.Raw),
+        (ForeignKeyTypeFamily.FixedString, ForeignKeyTypeFamily.Raw),
+        (ForeignKeyTypeFamily.Date, ForeignKeyTypeFamily.VariableString),
+        (ForeignKeyTypeFamily.Decimal, ForeignKeyTypeFamily.Date),
+        (ForeignKeyTypeFamily.Date, ForeignKeyTypeFamily.Decimal),
+        (ForeignKeyTypeFamily.Rowid, ForeignKeyTypeFamily.Urowid),
+        (ForeignKeyTypeFamily.Urowid, ForeignKeyTypeFamily.Rowid),
+        (ForeignKeyTypeFamily.Rowid, ForeignKeyTypeFamily.VariableString),
+    ];
 
     /// <summary>
     /// 外部キーを張ったままの列の型の変更を、外部キーを外し直す方言（<see cref="SyncDialectCapabilities.AlterColumnRequiresForeignKeyRebuild"/>）の
@@ -389,7 +422,7 @@ internal abstract partial class SyncPlanFuzzDialect
     /// </summary>
     /// <param name="dialect">方言名（<see cref="DialectNames"/> の値）</param>
     /// <remarks>
-    /// 出典は 2026-11-26 のコンテナでの実測。SQL Server は Msg 1760 で断る（ON DELETE・ON UPDATE のどちらも。NULL 許容で既定値の無い列を
+    /// 出典は 2026-11-26 のコンテナでの実測。SQL Server は Msg 1762 で断る（ON DELETE・ON UPDATE のどちらも。NULL 許容で既定値の無い列を
     /// NOT NULL にしてから付け直しても断り、列に DEFAULT 制約があれば受ける。外部キーを張ったままの NOT NULL 化は受ける）。
     /// PostgreSQL・SQLite は作る（削除のときに断られるだけ）。MySQL・Oracle は SET DEFAULT を作らない（製品が実効値へ畳む）。
     /// </remarks>
@@ -524,6 +557,39 @@ internal abstract partial class SyncPlanFuzzDialect
 
         /// <summary>可変長の文字列（Oracle）</summary>
         VariableString,
+
+        /// <summary>DATE（Oracle）</summary>
+        Date,
+
+        /// <summary>TIMESTAMP（Oracle）</summary>
+        Timestamp,
+
+        /// <summary>TIMESTAMP WITH TIME ZONE（Oracle）</summary>
+        TimestampTz,
+
+        /// <summary>TIMESTAMP WITH LOCAL TIME ZONE（Oracle）</summary>
+        TimestampLtz,
+
+        /// <summary>INTERVAL YEAR TO MONTH（Oracle）</summary>
+        IntervalYearToMonth,
+
+        /// <summary>INTERVAL DAY TO SECOND（Oracle）</summary>
+        IntervalDayToSecond,
+
+        /// <summary>BINARY_FLOAT（Oracle）</summary>
+        BinaryFloat,
+
+        /// <summary>BINARY_DOUBLE（Oracle）</summary>
+        BinaryDouble,
+
+        /// <summary>RAW（Oracle）</summary>
+        Raw,
+
+        /// <summary>ROWID（Oracle）</summary>
+        Rowid,
+
+        /// <summary>UROWID（Oracle）</summary>
+        Urowid,
     }
 
     /// <summary>型の表記の系統（括弧より前の基本の名前で見分ける）</summary>
@@ -545,13 +611,7 @@ internal abstract partial class SyncPlanFuzzDialect
                     ForeignKeyTypeFamily.String,
                 _ => ForeignKeyTypeFamily.Unknown,
             },
-            DialectNames.Oracle => name switch
-            {
-                "number" => ForeignKeyTypeFamily.Decimal,
-                "char" or "nchar" => ForeignKeyTypeFamily.FixedString,
-                "varchar2" or "nvarchar2" => ForeignKeyTypeFamily.VariableString,
-                _ => ForeignKeyTypeFamily.Unknown,
-            },
+            DialectNames.Oracle => OracleTypeFamilyOf(type, name),
             DialectNames.MySql => name switch
             {
                 "tinyint" or "smallint" or "mediumint" or "int" or "integer" or "bigint" =>
@@ -561,6 +621,54 @@ internal abstract partial class SyncPlanFuzzDialect
                 "char" or "varchar" => ForeignKeyTypeFamily.String,
                 _ => ForeignKeyTypeFamily.Unknown,
             },
+            _ => ForeignKeyTypeFamily.Unknown,
+        };
+    }
+
+    /// <summary>Oracle の型の表記の系統（日時と区間は括弧の後ろの語まで、ほかは括弧より前の基本の名前で見分ける）</summary>
+    /// <param name="type">型の表記</param>
+    /// <param name="name">括弧より前の基本の名前（小文字）</param>
+    private static ForeignKeyTypeFamily OracleTypeFamilyOf(string type, string name)
+    {
+        var text = string.Join(' ', type.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .ToLowerInvariant();
+
+        if (name == "timestamp")
+        {
+            return text.EndsWith(" with local time zone", StringComparison.Ordinal)
+                    ? ForeignKeyTypeFamily.TimestampLtz
+                : text.EndsWith(" with time zone", StringComparison.Ordinal)
+                    ? ForeignKeyTypeFamily.TimestampTz
+                : ForeignKeyTypeFamily.Timestamp;
+        }
+
+        if (text.StartsWith("interval year", StringComparison.Ordinal))
+        {
+            return ForeignKeyTypeFamily.IntervalYearToMonth;
+        }
+
+        if (text.StartsWith("interval day", StringComparison.Ordinal))
+        {
+            return ForeignKeyTypeFamily.IntervalDayToSecond;
+        }
+
+        return name switch
+        {
+            "number"
+            or "decimal"
+            or "numeric"
+            or "dec"
+            or "float"
+            or "real"
+            or "double precision" => ForeignKeyTypeFamily.Decimal,
+            "char" or "nchar" => ForeignKeyTypeFamily.FixedString,
+            "varchar" or "varchar2" or "nvarchar2" => ForeignKeyTypeFamily.VariableString,
+            "date" => ForeignKeyTypeFamily.Date,
+            "binary_float" => ForeignKeyTypeFamily.BinaryFloat,
+            "binary_double" => ForeignKeyTypeFamily.BinaryDouble,
+            "raw" => ForeignKeyTypeFamily.Raw,
+            "rowid" => ForeignKeyTypeFamily.Rowid,
+            "urowid" => ForeignKeyTypeFamily.Urowid,
             _ => ForeignKeyTypeFamily.Unknown,
         };
     }

@@ -114,11 +114,21 @@ internal static class SyncPlanExpectationCapabilities
 
     /// <summary>
     /// <see cref="NeutralNonTransactional"/> で、外部キーの両端の型の組を向きつきで断るもの（子が decimal で親が bigint の組だけを DB が必ず断る＝
-    /// <see cref="SyncDialectCapabilities.RefusesIncompatibleForeignKeyTypes"/>）。近い実方言は Oracle（実方言の宣言は向きを持たない＝PostgreSQL は向きを
+    /// <see cref="SyncDialectCapabilities.IncompatibleForeignKeyTypeVerdict"/>）。近い実方言は Oracle（実方言の宣言は向きを持たない＝PostgreSQL は向きを
     /// 持つがトランザクションの方言なので前寄せしない）。前寄せの型の判定が子の型と親の型の向きで宣言を読むことを見る行が使う
     /// </summary>
     public const string NeutralNonTransactionalDirectedForeignKeyTypes =
         "Neutral-NonTransactional-DirectedFkTypes";
+
+    /// <summary>
+    /// <see cref="NeutralNonTransactionalDirectedForeignKeyTypes"/> に、DB が受けるか分からない組を足したもの（子が varchar で親が bigint の組は
+    /// <see cref="ForeignKeyTypeVerdict.Unknown"/>＝前寄せの判定は断られるとみなす文に数える）と、SET NULL の子の列を NOT NULL にできない宣言
+    /// （<see cref="SyncDialectCapabilities.SetNullRequiresNullableChildColumn"/>＝実方言は MySQL だけで、MySQL は型の判定で断られるとみなす文を
+    /// 作らないので、同じ文が両方に当たる形は合成の能力でしか作れない）を足したもの。近い実方言は Oracle（測っていない系統の組を Unknown と答える）。
+    /// 前寄せが必ず断られる文を、断られるとみなす文より先に選ぶことを見る行が使う
+    /// </summary>
+    public const string NeutralNonTransactionalPresumedForeignKeyTypes =
+        "Neutral-NonTransactional-PresumedFkTypes";
 
     /// <summary>
     /// ON UPDATE と ON DELETE SET DEFAULT を持たない <see cref="Neutral"/>（Oracle の参照アクションの宣言を模したもの）。
@@ -210,9 +220,24 @@ internal static class SyncPlanExpectationCapabilities
         [NeutralNonTransactionalDirectedForeignKeyTypes] = TestDialectCapabilities.Neutral with
         {
             TransactionalDdl = false,
-            RefusesIncompatibleForeignKeyTypes = static (child, parent) =>
+            IncompatibleForeignKeyTypeVerdict = static (child, parent) =>
                 child.StartsWith("decimal", StringComparison.OrdinalIgnoreCase)
-                && parent.StartsWith("bigint", StringComparison.OrdinalIgnoreCase),
+                && parent.StartsWith("bigint", StringComparison.OrdinalIgnoreCase)
+                    ? ForeignKeyTypeVerdict.Refuses
+                    : ForeignKeyTypeVerdict.Accepts,
+        },
+        [NeutralNonTransactionalPresumedForeignKeyTypes] = TestDialectCapabilities.Neutral with
+        {
+            TransactionalDdl = false,
+            SetNullRequiresNullableChildColumn = true,
+            IncompatibleForeignKeyTypeVerdict = static (child, parent) =>
+                !parent.StartsWith("bigint", StringComparison.OrdinalIgnoreCase)
+                    ? ForeignKeyTypeVerdict.Accepts
+                : child.StartsWith("decimal", StringComparison.OrdinalIgnoreCase)
+                    ? ForeignKeyTypeVerdict.Refuses
+                : child.StartsWith("varchar", StringComparison.OrdinalIgnoreCase)
+                    ? ForeignKeyTypeVerdict.Unknown
+                : ForeignKeyTypeVerdict.Accepts,
         },
         [NeutralWithoutOnUpdateAndSetDefault] = TestDialectCapabilities.Neutral with
         {

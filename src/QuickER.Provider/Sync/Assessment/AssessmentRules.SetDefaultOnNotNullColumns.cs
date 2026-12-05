@@ -24,7 +24,7 @@ internal static partial class AssessmentRules
     /// 見る文は 2 つの腕：選んだ外部キーの追加（作り直しは展開後の追加。名前は <see cref="PlanIdentity.SelectedForeignKeyName"/>）と、
     /// 組み立てが足した外部キーの付け直し（<see cref="ImplicitOrigin"/> の <see cref="AddForeignKeyStep"/>。名前は文の名前か既定名＝
     /// <see cref="ForeignKeyStepNames.Added"/>）。付け直しは DB に既にある外部キーだが、子の列を同じ計画で NOT NULL にすると、DB は付け直しを
-    /// 列の既定値が無いことで断る（SQL Server の Msg 1760）。
+    /// 列の既定値が無いことで断る（SQL Server の Msg 1762）。
     /// </para>
     /// <para>
     /// 子の列の NULL 許容は同期後の値で見る（<see cref="PostSyncSchema.AllowsNull"/>＝選んだ主キーの変更で主キーに入る列は NOT NULL、

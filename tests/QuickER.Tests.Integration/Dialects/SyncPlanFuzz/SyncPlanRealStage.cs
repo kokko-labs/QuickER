@@ -259,6 +259,7 @@ internal sealed class ExpectationRealCase(
 
         live.Diagram.Entities.AddRange(world.Live.Entities);
         live.Diagram.Relationships.AddRange(world.Live.Relationships);
+        live.UnimportedIndexes.AddRange(world.Live.UnimportedIndexes);
         live.AdminStatements.AddRange(RealStageInput.For(_real.AdminSetup, dialect.Name));
         live.PrepareStatements.AddRange(RealStageInput.For(_real.Prepare, dialect.Name));
         live.InsertStatements.AddRange(RealStageInput.For(_real.LiveSql, dialect.Name));
@@ -271,6 +272,14 @@ internal sealed class ExpectationRealCase(
                         ? sql
                         : sql.Replace("{outside}", OutsidePath, StringComparison.Ordinal)
                 )
+        );
+
+        // 取込が持ち帰らない索引は、DDL の後に生の文で作る（名前は表と列から）
+        live.RawStatements.AddRange(
+            world.Live.UnimportedIndexes.Select(index =>
+                $"CREATE INDEX {dialect.Quote($"ix_{index.Table}_{string.Join("_", index.Columns)}")} "
+                + $"ON {dialect.Quote(index.Table)} ({string.Join(", ", index.Columns.Select(dialect.Quote))});"
+            )
         );
         return live;
     }

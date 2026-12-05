@@ -71,7 +71,7 @@ public sealed class SqliteProvider : IDatabaseProvider
             ForeignKeyAllowsStringLengthDifference = true,
             ForeignKeyAllowsIntegerWidthDifference = true,
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.Accepted,
-            RefusesIncompatibleForeignKeyTypes = static (_, _) => false,
+            IncompatibleForeignKeyTypeVerdict = static (_, _) => ForeignKeyTypeVerdict.Accepts,
             UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.None,
             UnqualifiedTableSchema = null,

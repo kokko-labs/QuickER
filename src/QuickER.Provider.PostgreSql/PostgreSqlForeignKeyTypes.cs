@@ -1,7 +1,7 @@
 namespace QuickER.Provider.PostgreSql;
 
 /// <summary>
-/// PostgreSQL が外部キーの両端に並べるのを断る型の組（<see cref="SyncDialectCapabilities.RefusesIncompatibleForeignKeyTypes"/> の宣言）
+/// PostgreSQL が外部キーの両端に並べる型の組を受けるかの答え（<see cref="SyncDialectCapabilities.IncompatibleForeignKeyTypeVerdict"/> の宣言）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -9,25 +9,29 @@ namespace QuickER.Provider.PostgreSql;
 /// （numeric / decimal）で親が整数・子が浮動小数点数で親が整数か小数の組。文字列どうし（char・varchar・text）と、子が整数か小数で親が小数か
 /// 浮動小数点数の組は、外部キーの追加も張ったままの列の変更も受ける。
 /// </para>
-/// <para>測っていない型の系統（日時・バイト列・配列など。配列は <c>[]</c> を含む型）を含む組は、断るとみなす（前寄せする側）。</para>
+/// <para>
+/// 測っていない型の系統（日時・バイト列・配列など。配列は <c>[]</c> を含む型）を含む組は <see cref="ForeignKeyTypeVerdict.Unknown"/> とする。
+/// PostgreSQL は DDL をトランザクションで流すので、製品の計画ではこの宣言は読まれない。
+/// </para>
 /// </remarks>
 internal static class PostgreSqlForeignKeyTypes
 {
-    /// <summary>子の型と親の型の組を DB が断るか</summary>
+    /// <summary>子の型と親の型の組を DB が受けるかの答え</summary>
     /// <param name="childType">子の列の型（<see cref="PostgreSqlTypeNotation.Normalize"/> を通した表記）</param>
     /// <param name="parentType">親の列の型（同上）</param>
-    public static bool Refuses(string childType, string parentType)
+    public static ForeignKeyTypeVerdict Verdict(string childType, string parentType)
     {
         var child = FamilyOf(childType);
         var parent = FamilyOf(parentType);
 
         return (child, parent) switch
         {
-            (Family.Unknown, _) or (_, Family.Unknown) => true,
-            _ when (child == Family.String) != (parent == Family.String) => true,
-            (Family.Decimal, Family.Integer) => true,
-            (Family.Float, Family.Integer or Family.Decimal) => true,
-            _ => false,
+            (Family.Unknown, _) or (_, Family.Unknown) => ForeignKeyTypeVerdict.Unknown,
+            _ when (child == Family.String) != (parent == Family.String) =>
+                ForeignKeyTypeVerdict.Refuses,
+            (Family.Decimal, Family.Integer) => ForeignKeyTypeVerdict.Refuses,
+            (Family.Float, Family.Integer or Family.Decimal) => ForeignKeyTypeVerdict.Refuses,
+            _ => ForeignKeyTypeVerdict.Accepts,
         };
     }
 

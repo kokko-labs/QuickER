@@ -80,6 +80,26 @@ public enum ForeignKeyColumnWidening
 }
 
 /// <summary>
+/// 外部キーを張ったまま片方の端の列の型を変える文で、両端の型の組（子の型・親の型）を DB が受けるかの答え
+/// </summary>
+/// <remarks>
+/// 必ず断られる文の判定（<see cref="Sync.Assessment.Refusals.FindCertain"/>）が、列の変更で外部キーを外し直さない方言で読む。
+/// 断ると言い切れる組（<see cref="Refuses"/>）の文は必ず断られる文に数え、言い切れない組（<see cref="Unknown"/>）の文は断られるとみなす文に数える
+/// （必ず断られる文が無いときだけ先頭へ移す）。
+/// </remarks>
+public enum ForeignKeyTypeVerdict
+{
+    /// <summary>DB が受ける（コンテナでの実測）</summary>
+    Accepts,
+
+    /// <summary>DB が必ず断る（コンテナでの実測）</summary>
+    Refuses,
+
+    /// <summary>言い切れない（測っていない型の系統か、行の値で答えが変わる組）</summary>
+    Unknown,
+}
+
+/// <summary>
 /// 外部キーを支える親のキーを外したとき、ほかのキーが残れば外部キーが残るかの区分（2026-12-03 のコンテナでの実測）
 /// </summary>
 /// <remarks>
@@ -457,15 +477,17 @@ public sealed partial record SyncDialectCapabilities
 
     /// <summary>
     /// 外部キーの両端の型の組（子の型・親の型。どちらも <see cref="NormalizeTypeNotation"/> を通した表記）のうち、
-    /// <see cref="AreForeignKeyCompatibleTypes"/> が並べられないとする組を、DB が必ず断るか（外部キーを張ったまま片方の端の列を変える文。
-    /// 外部キーの追加の判定には読まない）
+    /// <see cref="AreForeignKeyCompatibleTypes"/> が並べられないとする組を、外部キーを張ったまま片方の端の列を変える文で DB が受けるかの答え
+    /// （外部キーの追加の判定には読まない）
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <see cref="AreForeignKeyCompatibleTypes"/> は「真なら DB が必ず受け入れる」保守側なので、偽の組の一部を DB は受け入れる。この宣言は反対側の
-    /// 事実で、「真なら DB が必ず断る」。必ず断られる文の判定（<see cref="Sync.Assessment.Refusals.FindCertain"/>）の、列の変更で外部キーを外し直さない
-    /// 方言の型の判定が読む（判定は <see cref="RefusesForeignKeyTypes"/>）。偽の組を前寄せすると、DB が受ける列の変更が先頭で通り、断られる文が後ろに
-    /// 残る。
+    /// <see cref="AreForeignKeyCompatibleTypes"/> は「真なら DB が必ず受け入れる」保守側なので、偽の組の一部を DB は受け入れる。この宣言は組ごとの
+    /// 実測の答えで、断ると測った組は <see cref="ForeignKeyTypeVerdict.Refuses"/>、受けると測った組は <see cref="ForeignKeyTypeVerdict.Accepts"/>、
+    /// 測っていない系統を含む組と行の値で答えが変わる組は <see cref="ForeignKeyTypeVerdict.Unknown"/> を返す。必ず断られる文の判定
+    /// （<see cref="Sync.Assessment.Refusals.FindCertain"/>）の、列の変更で外部キーを外し直さない方言の型の判定が読む（判定は
+    /// <see cref="ForeignKeyTypeVerdictOf"/>）。Refuses の文は必ず断られる文に、Unknown の文は断られるとみなす文に数える（必ず断られる文が無いときだけ
+    /// 先頭へ移す）。受ける組を前寄せすると、DB が受ける列の変更が先頭で通り、断られる文が後ろに残る。
     /// </para>
     /// <para>出典はコンテナでの実測（外部キーの追加と、外部キーを張ったまま片方の端の型を変える文）。</para>
     /// <list type="bullet">
@@ -473,23 +495,25 @@ public sealed partial record SyncDialectCapabilities
     /// <item>
     /// MySQL（3780）：両端が char・varchar どうし（固定長と可変長の入れ替えを含む）の組は受ける。整数と小数・小数と整数・文字列と整数・
     /// 浮動小数点数と小数・符号だけが違う整数は断る。精度・スケールの違う小数どうしは定義は作れるが、親と同じ値の子の行を断る（作る文も、
-    /// 作った後の挿入も）ので、断るとみなす（保守側）。測っていない系統は断るとみなす。
+    /// 作った後の挿入も）ので、行の値で答えが変わる組として Unknown を返す。測っていない系統は Unknown。
     /// 列の変更で外部キーを外し直す方言なので、製品の計画ではこの宣言は読まれない。
     /// </item>
     /// <item>
     /// PostgreSQL（42804）：数値と文字列の組・子が小数で親が整数・子が浮動小数点数で親が整数か小数を断る。文字列どうし（char・varchar・text）と、
-    /// 子が整数か小数で親が小数か浮動小数点数の組は受ける。配列の型は測っていないので断るとみなす。
+    /// 子が整数か小数で親が小数か浮動小数点数の組は受ける。測っていない系統（配列の型など）は Unknown。
     /// </item>
     /// <item>
-    /// Oracle（ORA-02267）：NUMBER の系統（FLOAT・REAL・DOUBLE PRECISION を含む）と文字列の組・固定長（CHAR / NCHAR）と可変長（VARCHAR / VARCHAR2 /
-    /// NVARCHAR2）の組を断る。NUMBER の系統どうしは精度・スケールを問わず受け、同じ系統の文字列（単位語の違い・CHAR と NCHAR・VARCHAR と VARCHAR2）も受ける。
-    /// N 付きと N の無い型の組は外部キーの追加では断るが、張ったまま列を変える文は受ける（この宣言は後者の事実なので断るとみなさない）。
+    /// Oracle（ORA-02267）：測った系統と答えは <c>OracleForeignKeyTypes</c> の remarks と、実 DB で毎回確かめる表
+    /// （<c>SyncPlanFuzzOracleTests.OracleVerdictCases</c>）。測っていない系統は Unknown。
     /// </item>
-    /// <item>SQLite：外部キーの型を検査しないので、どの組も断らない。</item>
+    /// <item>SQLite：外部キーの型を検査しないので、どの組も受ける。</item>
     /// </list>
-    /// <para>測っていない型の系統の組（日時・バイト列など）は、断るとみなす（前寄せする側＝外した制約を残さない側）。</para>
     /// </remarks>
-    public required Func<string, string, bool> RefusesIncompatibleForeignKeyTypes { get; init; }
+    public required Func<
+        string,
+        string,
+        ForeignKeyTypeVerdict
+    > IncompatibleForeignKeyTypeVerdict { get; init; }
 
     /// <summary>
     /// 一意制約が、構成列の全部が NULL の行だけを検査の外に置き、一部が NULL の行は残りの列で比べるか（Oracle）
@@ -620,17 +644,18 @@ public sealed partial record SyncDialectCapabilities
                 && DiffersOnlyInIntegerWidth(normalizedLeft, normalizedRight);
     }
 
-    /// <summary>外部キーの両端の型の組（子の型・親の型）を、DB が必ず断るか</summary>
+    /// <summary>外部キーを張ったまま片方の端の列を変える文で、両端の型の組（子の型・親の型）を DB が受けるかの答え</summary>
     /// <remarks>
-    /// <see cref="AreForeignKeyCompatibleTypes"/> が並べられるとする組は断らない。並べられないとする組は、両側を <see cref="NormalizeTypeNotation"/>
-    /// に通して <see cref="RefusesIncompatibleForeignKeyTypes"/> で決める。
+    /// <see cref="AreForeignKeyCompatibleTypes"/> が並べられるとする組は <see cref="ForeignKeyTypeVerdict.Accepts"/>。並べられないとする組は、両側を
+    /// <see cref="NormalizeTypeNotation"/> に通して <see cref="IncompatibleForeignKeyTypeVerdict"/> で決める。
     /// </remarks>
-    public bool RefusesForeignKeyTypes(string? childType, string? parentType) =>
-        !AreForeignKeyCompatibleTypes(childType, parentType)
-        && RefusesIncompatibleForeignKeyTypes(
-            NormalizeTypeNotation(childType ?? string.Empty),
-            NormalizeTypeNotation(parentType ?? string.Empty)
-        );
+    public ForeignKeyTypeVerdict ForeignKeyTypeVerdictOf(string? childType, string? parentType) =>
+        AreForeignKeyCompatibleTypes(childType, parentType)
+            ? ForeignKeyTypeVerdict.Accepts
+            : IncompatibleForeignKeyTypeVerdict(
+                NormalizeTypeNotation(childType ?? string.Empty),
+                NormalizeTypeNotation(parentType ?? string.Empty)
+            );
 
     /// <summary>2 つの型表記が、どちらも整数型か（幅が同じでも真）</summary>
     /// <remarks>

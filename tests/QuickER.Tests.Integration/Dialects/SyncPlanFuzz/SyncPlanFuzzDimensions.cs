@@ -107,7 +107,7 @@ internal static class SyncPlanFuzzDimensions
                                             QuickER
                                                 .Provider
                                                 .SyncDialectCapabilities
-                                                .RefusesIncompatibleForeignKeyTypes
+                                                .IncompatibleForeignKeyTypeVerdict
                                         )
                                     )
                                 ),

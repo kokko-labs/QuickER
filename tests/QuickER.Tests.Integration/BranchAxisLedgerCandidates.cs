@@ -59,13 +59,6 @@ internal static class BranchAxisLedgerCandidates
         ),
         // 同期のエンジン
         new(
-            "cand-726d264a-discard-server-chain",
-            "726d264a",
-            BranchAxisLedgerEntries.SyncEngine,
-            "保留した行を参照する行の推移的な保留は取得した行だけを歩くので、ServerWins で捨てる行（主キーで読んだサーバーの行）の親の鎖は試行ごとに 1 段しか保留されず、深い鎖で試行の上限に当たりうる",
-            "違反で保留した子を推移的に保留し、残した親が参照する消した親も残すようにした（同期エンジンの D1 の退行）"
-        ),
-        new(
             "cand-726d264a-held-parent-exists-locally",
             "726d264a",
             BranchAxisLedgerEntries.SyncEngine,

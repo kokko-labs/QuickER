@@ -66,8 +66,8 @@ internal sealed class SelectionState
         );
 
     /// <summary>
-    /// 先回りの並びの作り直す表の集合（<see cref="PlanSelection.RebuiltTablesAfterMonotoneRules"/>＝この並びにビューの規則を除いた周の規則を
-    /// 何も外れなくなるまで当てた並びの作り直す表）。ビューの規則だけが読む
+    /// 先回りの並びの作り直す表の集合（<see cref="PlanSelection.RebuiltTablesAfterMonotoneRules"/>＝この並びにビューの規則と位置の規則を除いた周の規則を
+    /// 何も外れなくなるまで当てた並びの作り直す表）。ビューの規則と位置の規則が読む
     /// </summary>
     /// <exception cref="InvalidOperationException">live の図が無い（作り直す表は live の図からしか求められない）</exception>
     public IReadOnlySet<string> ProjectedRebuiltTables =>

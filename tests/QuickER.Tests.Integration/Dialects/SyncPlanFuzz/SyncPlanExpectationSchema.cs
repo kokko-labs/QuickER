@@ -22,6 +22,16 @@ internal sealed class ExpectationSchema
     /// <summary>外部キー（リレーション）</summary>
     public List<Relationship> Relationships { get; } = [];
 
+    /// <summary>
+    /// 取込が持ち帰らない一意でない索引（表と列の並び。実 DB の段は DDL の後に生の文で作り、静的な規則へ DB の事実として渡す。製品の計画は
+    /// 知らない）
+    /// </summary>
+    public List<(string Table, IReadOnlyList<string> Columns)> UnimportedIndexes { get; } = [];
+
+    /// <summary>取込が持ち帰らない一意でない索引を宣言する（<see cref="UnimportedIndexes"/>）</summary>
+    public void UnimportedIndex(string table, params string[] columns) =>
+        UnimportedIndexes.Add((table, columns));
+
     /// <summary>取り込んだ図の表・リレーションをそのまま自分の中身にする（オブジェクトを写さない）</summary>
     public void Adopt(IEnumerable<Entity> entities, IEnumerable<Relationship> relationships)
     {

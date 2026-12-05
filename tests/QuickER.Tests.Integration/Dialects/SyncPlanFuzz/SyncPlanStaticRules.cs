@@ -69,7 +69,7 @@ internal sealed record SyncPlanStaticVerdict(
 ///   <item>R12：同じ定義の外部キー（子の表・親の表・列の組の集合）を 2 本持てない Oracle（ORA-02275）で、外部キーを足すとき、その時点で残る
 ///   外部キーと定義が同じでない。名前だけを変えた外部キーの追加を、元の外部キーの削除を選ばずに流す形。</item>
 ///   <item>R13：SQL Server（測った事実 <see cref="SyncPlanFuzzDialect.RefusesSetDefaultOnNotNullColumnWithoutDefault"/>）で、参照アクション
-///   SET DEFAULT の外部キーを足すとき、子の列がその時点で NOT NULL で既定値（DB 側の図の取込の既定値）を持たないことはない（Msg 1760）。
+///   SET DEFAULT の外部キーを足すとき、子の列がその時点で NOT NULL で既定値（DB 側の図の取込の既定値）を持たないことはない（Msg 1762）。
 ///   選んだ追加と、計画が外して付け直す外部キーの両方に掛かる。</item>
 ///   <item>R14：DB 側の計算列について、SQL Server は ALTER COLUMN を断り（Msg 4928）、NULL 許容の計算列を含む主キーの付与を断り（Msg 8111）、
 ///   MySQL は計算列（総当たりの計算列は仮想の生成列）を含む主キーの付与を断る（3106）。測った事実は
@@ -151,6 +151,9 @@ internal static class SyncPlanStaticRules
     /// <param name="columnDefaults">DB 側の図の列の既定値（取込の既定値。規則 R13 が既定値のある子の列を数えない。無ければ既定値なし）</param>
     /// <param name="columnByteLengths">DB 側の図の MySQL の文字列の列の最大バイト数と文字集合（規則 R2 の MySQL の枝が読む。無ければ型の表記とコンテナの既定 utf8mb4 から求める）</param>
     /// <param name="foreignKeyBindings">DB 側の図の Oracle の外部キーが結び付いた親のキー（規則 R1 の Oracle の枝が読む。無い外部キーは作った順＝主キーが先・一意制約は宣言順で、列集合の同じ最初のキーとみなす）</param>
+    /// <param name="unimportedIndexes">
+    /// DB 側の、取込が持ち帰らない一意でない索引（表と列の並び。規則 R3 が支えに数え、M1 がその表のキーの削除の前寄せを判定しない。無ければ無し）
+    /// </param>
     public static SyncPlanStaticVerdict Evaluate(
         string dialect,
         IReadOnlyList<Entity> liveEntities,
@@ -161,7 +164,8 @@ internal static class SyncPlanStaticRules
         IReadOnlyCollection<FuzzDataFailure>? dataFailures = null,
         IReadOnlyCollection<SchemaColumnDefault>? columnDefaults = null,
         IReadOnlyCollection<SchemaColumnByteLength>? columnByteLengths = null,
-        IReadOnlyCollection<SchemaForeignKeyBinding>? foreignKeyBindings = null
+        IReadOnlyCollection<SchemaForeignKeyBinding>? foreignKeyBindings = null,
+        IReadOnlyCollection<(string Table, IReadOnlyList<string> Columns)>? unimportedIndexes = null
     )
     {
         if (!capabilities.SupportsAlterColumn || !capabilities.SupportsForeignKeyAlter)
@@ -187,7 +191,8 @@ internal static class SyncPlanStaticRules
             liveRelationships,
             columnDefaults ?? [],
             columnByteLengths ?? [],
-            foreignKeyBindings ?? []
+            foreignKeyBindings ?? [],
+            unimportedIndexes ?? []
         );
         var doomedAt = -1;
         string? reason = null;
@@ -220,7 +225,13 @@ internal static class SyncPlanStaticRules
 
         // M1・D9 の並び（失敗の予言の有無に依らない、暗黙コミットの方言の並びの規則）
         warningViolations.AddRange(
-            MovedFirstNotFailing(steps, doomedAt, liveEntities, capabilities)
+            MovedFirstNotFailing(
+                steps,
+                doomedAt,
+                liveEntities,
+                capabilities,
+                unimportedIndexes ?? []
+            )
         );
 
         if (!capabilities.TransactionalDdl)
@@ -356,7 +367,8 @@ internal static class SyncPlanStaticRules
         List<Step> steps,
         int doomedAt,
         IReadOnlyList<Entity> liveEntities,
-        SyncDialectCapabilities capabilities
+        SyncDialectCapabilities capabilities,
+        IReadOnlyCollection<(string Table, IReadOnlyList<string> Columns)> unimportedIndexes
     )
     {
         var movedCount = steps.TakeWhile(s => s.Section.IsMovedFirst).Count();
@@ -367,9 +379,19 @@ internal static class SyncPlanStaticRules
         }
 
         var last = steps[movedCount - 1];
+
+        // 取込が持ち帰らない索引のある表のキーの削除は判定しない（計画はその索引を知らないので、索引が外部キーを支えうるキーの削除を
+        // 断られるとみなして移す。通っても前に外れる制約は無く、失う物は表明 1b と D9 が見る）
+        var keyDropOnUnimportedIndexTable =
+            unimportedIndexes.Any(i => Lower(i.Table) == last.Table)
+            && (
+                last.Kind == SchemaDiffKind.DropUniqueConstraint
+                || last.Kind == SchemaDiffKind.AlterPrimaryKey
+            );
         var judged =
-            last.Kind == SchemaDiffKind.DropUniqueConstraint
-            || last.Kind == SchemaDiffKind.AlterPrimaryKey
+            !keyDropOnUnimportedIndexTable && last.Kind == SchemaDiffKind.DropUniqueConstraint
+            || !keyDropOnUnimportedIndexTable
+                && last.Kind == SchemaDiffKind.AlterPrimaryKey
                 && last.Section.PrimaryKeyPhase == PrimaryKeyPhase.Drop
             || last.Kind == SchemaDiffKind.AlterColumn
                 && last.Item.Column is { } column
@@ -1059,7 +1081,7 @@ internal static class SyncPlanStaticRules
             ReferenceEqualityComparer.Instance
         );
 
-        /// <summary>外部キーが作った索引（MySQL・子の表と列）</summary>
+        /// <summary>外部キーが作った索引と、取込が持ち帰らない索引（MySQL・表と列）</summary>
         private readonly List<(string Table, IReadOnlyList<string> Columns)> _foreignKeyIndexes =
         [];
         private readonly Dictionary<string, string> _types = new(StringComparer.Ordinal);
@@ -1106,9 +1128,16 @@ internal static class SyncPlanStaticRules
             IReadOnlyList<Relationship> relationships,
             IReadOnlyCollection<SchemaColumnDefault> columnDefaults,
             IReadOnlyCollection<SchemaColumnByteLength> columnByteLengths,
-            IReadOnlyCollection<SchemaForeignKeyBinding> foreignKeyBindings
+            IReadOnlyCollection<SchemaForeignKeyBinding> foreignKeyBindings,
+            IReadOnlyCollection<(string Table, IReadOnlyList<string> Columns)> unimportedIndexes
         )
         {
+            // 取込が持ち帰らない索引も、子の列を先頭に持つ索引として外部キーを支える（R3）
+            foreach (var (table, columns) in unimportedIndexes)
+            {
+                _foreignKeyIndexes.Add((Lower(table), [.. columns.Select(Lower)]));
+            }
+
             foreach (var byteLength in columnByteLengths)
             {
                 _byteLengths[ColumnKey(Lower(byteLength.TableName), byteLength.ColumnName)] =
@@ -1693,7 +1722,7 @@ internal static class SyncPlanStaticRules
             }
 
             // R13：参照アクション SET DEFAULT の外部キーを、子の列がその時点で NOT NULL で既定値を持たないのに足す（SQL Server の
-            // Msg 1760。測った事実＝SyncPlanFuzzDialect.RefusesSetDefaultOnNotNullColumnWithoutDefault）。選んだ追加と付け直しの両方
+            // Msg 1762。測った事実＝SyncPlanFuzzDialect.RefusesSetDefaultOnNotNullColumnWithoutDefault）。選んだ追加と付け直しの両方
             if (
                 SyncPlanFuzzDialect.RefusesSetDefaultOnNotNullColumnWithoutDefault(dialect)
                 && item.Relationship is { } relationship

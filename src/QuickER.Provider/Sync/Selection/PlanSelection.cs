@@ -41,7 +41,7 @@ internal static class PlanSelection
         List<SchemaDiffItem> excluded
     )
     {
-        // ALTER COLUMN も FK の後付けもできない方言はテーブル再構築が必要になる
+        // ALTER COLUMN か FK の後付けのどちらかができない方言はテーブル再構築が必要になる
         var isRebuildDialect = TableRebuildDialects.Requires(capabilities);
 
         // 選んだ項目を外す規則が読む文脈（選んだ項目に依らないので、除外の周の前に 1 回だけ作る）。テーブル再構築の方言では、
@@ -254,14 +254,16 @@ internal static class PlanSelection
     /// 変わるたびに作り直す（周ごとに 1 つにしない＝同じ周の後ろの規則が、前の規則が外す前の事実を読むと、外す項目が変わる）。
     /// </para>
     /// <para>
-    /// 列の無い表の追加（<see cref="SelectionRules.ExcludeTablesWithoutColumns"/>）は項目そのものだけで決まるので 1 回だけ外す。外した表の追加は
-    /// 選ばなかった項目と同じに扱い、続く段がそれを前提にする項目を外す。
+    /// 列の無い表の追加（<see cref="SelectionRules.ExcludeTablesWithoutColumns"/>）と、DB が主キーへ入れられない計算列を入れる主キーの変更
+    /// （<see cref="SelectionRules.ExcludePrimaryKeyChangesOntoComputedColumns"/>）は、項目そのもの（と DB の今の図）だけで決まるので、周の前に
+    /// この順に 1 回だけ外す。外した項目は選ばなかった項目と同じに扱い、続く段がそれを前提にする項目を外す。
     /// </para>
     /// <para>
     /// 残りの除外は、この順で何も外れなくなるまで繰り返す：名前の重なる表の追加
     /// （<see cref="SelectionRules.ExcludeTablesWithCollidingConstraintNames"/>）・選んでいない変更を前提にする項目
     /// （<see cref="SelectionRules.ExcludeItemsRequiringUnselected"/>）・DB のビュー・トリガー・索引を壊す変更
-    /// （<see cref="SelectionRules.ExcludeChangesBreakingLiveDependents"/>）・同期後に列が 1 本も残らない表の列の削除
+    /// （<see cref="SelectionRules.ExcludeChangesBreakingLiveDependents"/>）・位置で読み書きするビュー・トリガーの列の位置を動かす変更
+    /// （<see cref="SelectionRules.ExcludeChangesShiftingPositionalDependents"/>。判定器のある方言だけ）・同期後に列が 1 本も残らない表の列の削除
     /// （<see cref="SelectionRules.ExcludeDropsLeavingNoColumns"/>。依存の除外の後の項目で数えるので、外れた項目は列の追加にも削除にも数えない）・
     /// 作り直さない表を作り直す項目（取込が捨てた物のある表＝<see cref="SelectionRules.ExcludeRebuildsLosingImportDiscardedContent"/>、
     /// DB の外の物で作り直せない表＝<see cref="SelectionRules.ExcludeRebuildsBlockedByExternalDefinition"/>。再構築の方言だけ）・同期後に両端の型が
@@ -312,7 +314,7 @@ internal static class PlanSelection
 
         var settled = rounds.RunUntilStable(SelectionRules.EachRound);
 
-        // ビューの規則が先回りの並びを求めた状態の、作り直す表の集合（計画には使わず、事実として渡す）
+        // ビューの規則か位置の規則が先回りの並びを求めた状態の、作り直す表の集合（計画には使わず、事実として渡す）
         return (
             settled,
             [
@@ -324,7 +326,7 @@ internal static class PlanSelection
     }
 
     /// <summary>
-    /// 先回りの並び：いま選んでいる項目に、ビューの規則を除いた周の規則（<see cref="SelectionRules.EachRoundExceptLiveDependents"/>）を
+    /// 先回りの並び：いま選んでいる項目に、ビューの規則と位置の規則を除いた周の規則（<see cref="SelectionRules.EachRoundExceptLiveDependents"/>）を
     /// 何も外れなくなるまで当てた並びの、作り直す表の集合（<see cref="TableRebuildSynthesis.RebuiltTables"/>）
     /// </summary>
     /// <param name="items">いま選んでいる項目の並び（作り直しは展開前）</param>
@@ -332,7 +334,8 @@ internal static class PlanSelection
     /// <param name="liveSchema">DB の今の図</param>
     /// <remarks>
     /// <para>
-    /// ビューの規則（<see cref="SelectionRules.ExcludeChangesBreakingLiveDependents"/>）が判定器へ渡す作り直す表を決める。ほかの規則は選んだ項目が減るほど外す
+    /// ビューの規則（<see cref="SelectionRules.ExcludeChangesBreakingLiveDependents"/>）と位置の規則
+    /// （<see cref="SelectionRules.ExcludeChangesShiftingPositionalDependents"/>）が判定器へ渡す作り直す表を決める。ほかの規則は選んだ項目が減るほど外す
     /// 項目が増えるだけ（単調）なので、この並びは最終の計画の並びを含み、作り直す表の集合も最終の計画の作り直す表を含む。今の並びのまま
     /// 決めると、同じ周の後ろの規則か後の周の規則が外す項目（守る表の主キーの変更を前提にする別の表の外部キーなど）を作り直しの理由に
     /// 数え、最終の計画が作り直さない表を作り直しの形で試して、列の追加を偽の警告つきで外したまま残す。
