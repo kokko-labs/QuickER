@@ -19,6 +19,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **QuickER 版 Repository は、`Equals(object)` を上書きした型の要素を持つ `object` のリストの `Contains` を断ります** — `List<object>.Contains` は要素の `Equals` を呼ぶので、列と型の違うその要素をどの行にも当たらないとみなさず、上書きを名指しした `NotSupportedException` を投げます。列の型の値を渡してください
 - **QuickER 版 Repository は、静的な型が `object` の辺を持つ `==`・`!=` を断ります** — C# はそうした辺を参照で比べるので、`(object)x.Id == (object)value`・`x.Name == (object)value` は値で行に当てずに `NotSupportedException` を投げます（`null` の定数との比較は翻訳します）。キャストを外して値どうしを比べるか、`Equals` を使ってください
 - **SQLite の QuickER 版 Repository は、手書きの `ulong` の列の大小の比較を断ります** — SQLite は `[Column]` を付けた `ulong` のプロパティを同じビットの `long` で保存するので、`x.Huge > value` は `long` を超える値を 0 より小さく並べずに `NotSupportedException` を投げます。等値は保存した値のまま比べます
+- **SQLite の EF Core 版 Repository は、利用者の型の `Contains` と比べる整数の列を値の一致の IN へ書き換えません** — 自前の `Contains`（許容差で比べる型など）を持つ decimal の並びとの比較は、完全一致の IN にして C# と違う行を返さず、EF Core が翻訳できずに `InvalidOperationException` を投げます。比べたい値を配列か `List<T>` にして渡すか、条件を比較の式で書いてください
 
 ### Fixed
 
@@ -40,6 +41,16 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **QuickER 版 Repository は、箱詰めした値と変換で得たリストで C# と同じ行を返す** — `x.Id.Equals((ValueType)x.Id)`、型の違う箱詰めの値のリスト、利用者の変換や `object` からのダウンキャストで得たリストは、違う行を返すか断られていました
 - **QuickER 版 Repository は、float へ変換した整数の列を C# と同じに丸める** — SQL Server は `CAST(col AS real)` と書き、`(float)x.Id` が 2^24 を超える桁を C# と同じに落とします。単精度の型を持たない SQLite は、丸めない値で比べずに `(double)(float)x.Id` を `NotSupportedException` で断ります
 - **生成の同期のエンジンは、捨てた未送信の変更の鎖を、深さに依らず 1 回の同期で降ろす** — 捨てる行をキーで読んだサーバーの行は、保留した親を参照していても同じ試行で保留されず、鎖を 1 段ずつ保留して試行の上限に当たり、深さ 200 を超える鎖で同期が毎回止まっていました
+- **EF Core 版 Repository は、削除の後に行を書く保存の後も、使い回す文脈に自分の接続を戻す** — `AddGeneratedEfCoreRepositories` が足す `HeldBackConnectionInterceptor` が、2 つめの文脈が接続を共有する間の破棄を止めます（オプションを自分で組むときは自分で足します）。Npgsql・ODP.NET・`contextOwnsConnection: true` では次の保存が破棄済みの接続を使っていました
+- **EF Core 版 Repository は、並び替えのキーに書いた列の変換を落とさない** — `OrderBy(x => (int)x.Ratio)` などの変換をはがして元の列の値で並べていました。今は object への箱詰めだけをはがし、変換は EF Core が DB の変換として訳します
+- **SQLite の EF Core 版 Repository は、条件式の中の整数と decimal の等値も整数で比べる** — `(x.Id == 3m ? 1 : 0) == 1m` は外側だけを書き換え、中の等値を文字列で比べて C# と違う行を返していました
+- **SQLite の EF Core 版 Repository は、decimal と日時の値オブジェクトの `.Value` を素の列と同じに比べる** — `CAST` が式に TEXT・NUMERIC の型を与え、整数で保存した 10 に `x.Price.Value == 10m` が当たらないなど、C# と違う行を返していました
+- **SQL Server の EF Core 版 Repository は、1 本の JSON のパラメータで送る値の並びを C# と同じに比べる** — `EF.Parameter(list).Contains(x.Price)` と `UseParameterizedCollectionMode` の並びは、列が持てない要素が丸められて別の行に当たり、ASCII の外の文字が化けていました。`null` を含む並びも書き換えます
+- **EF Core 版 Repository は、代替キーと除外した無制限バイナリ列だけを変えた行の代替キーを書く** — 保存が行を Unchanged に戻し、代替キーの変更を例外なしに捨てていました（リモートの EF Core のサーバーも同じ）
+- **EF Core 版のグラフ保存は、登録の前の子の並びでグラフをたどる** — 登録で EF Core がナビゲーションを書き換えると、同じ子に 2 回届いて Save フックが 2 回鳴るか、自己参照の 2 本の外部キーで列挙中の変更の例外になっていました
+- **EF Core 版の生成 DbContext は、自己参照の 1 対 1 の向きを正しく構成する** — 主と依存を取り違えてナビゲーションが逆を向き、保存が循環の依存の例外になっていました
+- **EF Core 版のグラフ保存は、前に渡した更新する行が手放す一意な値を取る更新を通す** — EF Core が 2 つの更新をキーの順に並べ、DB が保存を断っていました。2 行の値の入れ替えは、QuickER 版 Repository と同じく DB が断ります
+- **EF Core 版のグラフ保存は、読んだ後に他者が代替キーを変えた行を `ForceOverwrite` で削除する** — `InvalidOperationException` を投げていました（QuickER 版 Repository は削除していました）
 - **QuickER 版 Repository は、NULL 許容の列の順序の比較の否定で、C# と同じく NULL の行を残す** — `!(x.Price > p)` は `(NOT ([Price] > @p) OR [Price] IS NULL)` と書き、null の値との比較の否定は全行に一致します。列が NULL の行を落としていました
 - **QuickER 版 Repository は、大文字小文字を区別しない `Equals` の否定で C# と同じ行を返す** — `!x.Name.Equals(v, StringComparison.OrdinalIgnoreCase)` は `!=` と同じ NULL の補償を受けます。列が NULL の行を落としていました
 - **生成の Repository は、文字列一致の null のパターンを C# が評価する所だけで断る** — `&&`・`||` の左辺で短絡して評価しない右辺と、列を読まない条件の `test ? a : b` が選ばない枝の null のパターンを断らず、C# が評価する null のパターンはどの実装先でも `ArgumentNullException` を投げます

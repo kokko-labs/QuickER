@@ -71,6 +71,11 @@ public sealed class QuickER.Runtime.EntityFrameworkCore.EntitySaveMetadata.RawSq
     public System.ValueTuple<System.Reflection.PropertyInfo, int>[] ExcludedOrdinals { get; init; }
     public int[] SelectOrdinals { get; init; }
 
+public sealed class QuickER.Runtime.EntityFrameworkCore.HeldBackConnectionInterceptor : Microsoft.EntityFrameworkCore.Diagnostics.DbConnectionInterceptor, Microsoft.EntityFrameworkCore.Diagnostics.IDbConnectionInterceptor, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor
+    public override Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult ConnectionDisposing(System.Data.Common.DbConnection connection, Microsoft.EntityFrameworkCore.Diagnostics.ConnectionEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult result)
+    public override System.Threading.Tasks.ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult> ConnectionDisposingAsync(System.Data.Common.DbConnection connection, Microsoft.EntityFrameworkCore.Diagnostics.ConnectionEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult result)
+    public static QuickER.Runtime.EntityFrameworkCore.HeldBackConnectionInterceptor Instance { get; }
+
 public struct QuickER.Runtime.EntityFrameworkCore.LikeEscapeBehavior : System.IEquatable<QuickER.Runtime.EntityFrameworkCore.LikeEscapeBehavior>
     public .ctor(string EscapeChar, bool EscapeBracket, bool EmitEscapeClause)
     public bool ConcatenationSkipsNull { get; init; }
@@ -126,6 +131,6 @@ public sealed class QuickER.Runtime.EntityFrameworkCore.ValueObjectTranslatorPlu
     public System.Collections.Generic.IEnumerable<Microsoft.EntityFrameworkCore.Query.IMethodCallTranslator> Translators { get; }
 
 public sealed class QuickER.Runtime.EntityFrameworkCore.ValueObjectValueMemberTranslator : Microsoft.EntityFrameworkCore.Query.IMemberTranslator
-    public .ctor(Microsoft.EntityFrameworkCore.Query.ISqlExpressionFactory sqlExpressionFactory, Microsoft.EntityFrameworkCore.Storage.IRelationalTypeMappingSource typeMappingSource)
+    public .ctor(Microsoft.EntityFrameworkCore.Query.ISqlExpressionFactory sqlExpressionFactory, Microsoft.EntityFrameworkCore.Storage.IRelationalTypeMappingSource typeMappingSource, bool rereadsColumnWithoutCast)
     public Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Translate(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression instance, System.Reflection.MemberInfo member, System.Type returnType, Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> logger)
 

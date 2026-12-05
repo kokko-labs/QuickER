@@ -12,8 +12,13 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <remarks>
 /// <para>
 /// 顧客のスロット（<see cref="CustomerSlotNames"/>）のグラフは、顧客の根と、根を指す外部キーで持つ連絡先・紹介先だけを持つ。
-/// どの行も、同じ保存の中で持っている行を指す外部キーは、持っている関係の 1 本だけにする（<see cref="Consistent"/>）。
-/// 外部キーとナビゲーションが食い違うグラフは作らない（<see cref="BackendParityNotGenerated"/>）。
+/// 持っている行のほかの外部キー（連絡先の残りの関係・根の紹介者）は、同じ保存の別の顧客・同じ根を指してよい（製品の
+/// <c>GraphConsistency</c> が受ける外部キーだけの参照。形は <see cref="CustomerShape"/>）。持っている関係の外部キーは書き換えない
+/// （外部キーとナビゲーションが食い違うグラフは作らない＝<see cref="BackendParityNotGenerated"/>）。
+/// </para>
+/// <para>
+/// 根と紹介先の名前（一意制約 <c>UQ_customers_name</c>）は、新しい値か、同じ保存で書く順が前の顧客が手放す名前へ変える
+/// （<see cref="EditCustomerName"/>）。名前を取る保存は、手放す顧客を同じ保存に持つときだけ作る（<see cref="Consistent"/>）。
 /// </para>
 /// <para>
 /// 実装先の手の差を宣言する手（<see cref="ParityDeviation"/>＝参照されている顧客の削除・代替キーの更新・Save フックの規則）は
@@ -83,10 +88,13 @@ public sealed partial class BackendParityGenerator
         if (usable.Count > 0)
         {
             candidates.Add((3, AttachContact));
-            candidates.Add((2, AttachReferral));
+            candidates.Add((3, AttachReferral));
+            candidates.Add((2, TakeReleasedName));
+            candidates.Add((3, LinkCustomers));
             candidates.Add((3, EditCustomerNote));
+            candidates.Add((2, EditCustomerName));
             candidates.Add((2, EditReferrer));
-            candidates.Add((3, EditContact));
+            candidates.Add((4, EditContact));
             candidates.Add((2, RemoveContact));
             candidates.Add((1, RemoveCustomerRoot));
             candidates.Add((4, SaveCustomer));
@@ -150,13 +158,13 @@ public sealed partial class BackendParityGenerator
         _ops.Add(new LoadCustomerWithContactsOp(ReadSlot, PickFrom([.. _customers.Keys])));
     }
 
-    /// <summary>根を指す外部キーがちょうど 1 本の連絡先を、その関係のコレクションへ足す</summary>
+    /// <summary>根を指す連絡先を、根を指す関係のどれか 1 つのコレクションへ足す（2 本以上で根を指す連絡先も、1 つのコレクションだけに置く）</summary>
     private void AttachContact()
     {
         var (name, slot) = UsableCustomerSlot();
         var candidates = _contacts
             .Where(c =>
-                !slot.Contacts.ContainsKey(c.Key) && c.Value.RelationsTo(slot.Id, _codes).Count == 1
+                !slot.Contacts.ContainsKey(c.Key) && c.Value.RelationsTo(slot.Id, _codes).Count > 0
             )
             .Select(c => c.Key)
             .ToList();
@@ -167,7 +175,7 @@ public sealed partial class BackendParityGenerator
         }
 
         var id = PickFrom(candidates);
-        var relation = _contacts[id].RelationsTo(slot.Id, _codes)[0];
+        var relation = PickFrom([.. _contacts[id].RelationsTo(slot.Id, _codes)]);
         slot.Contacts[id] = new HeldContact(relation, _contacts[id].Copy());
         _ops.Add(new AttachContactOp(name, $"customers/{slot.Id}", id, relation));
     }
@@ -219,7 +227,320 @@ public sealed partial class BackendParityGenerator
         _ops.Add(new EditCustomerOp(name, target, Note: WidenText($"n{_step}")));
     }
 
-    /// <summary>根の紹介者を、ほかの顧客へ付け替えるか外す（グラフに持っている顧客と自分は指さない）</summary>
+    /// <summary>
+    /// 根か紹介先の名前を、新しい値か、同じ保存で書く順が前の顧客が手放す名前へ変える（TakeReleasedName。名前を変えるのは
+    /// 1 行に 1 回まで）
+    /// </summary>
+    /// <remarks>
+    /// 手放す名前を取るのは、書く順（<see cref="WriteOrder"/>）で後ろの行だけにする。前の行が後ろの行の名前を取る保存と、名前の
+    /// 入れ替えは、QuickER 版が書く順のまま一意制約に断られる（docs のグラフ保存の書く順）。
+    /// </remarks>
+    private void EditCustomerName()
+    {
+        var (name, slot) = UsableCustomerSlot();
+
+        if (slot.Root == RowState.Removed)
+        {
+            return;
+        }
+
+        var targets = slot
+            .Referrals.Keys.Prepend(slot.Id)
+            .Where(id => !slot.PendingNames.ContainsKey(id))
+            .ToList();
+
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        var target = PickFrom(targets);
+        var order = WriteOrder(
+            CustomerSlotNames
+                .Where(n => _customerSlots.TryGetValue(n, out var s) && !s.Stale)
+                .Select(n => _customerSlots[n])
+                .ToList()
+        );
+        var pending = order
+            .SelectMany(e => e.Slot.PendingNames.Values)
+            .ToHashSet(StringComparer.Ordinal);
+        var released = order
+            .TakeWhile(e => e.Slot != slot || e.Id != target)
+            .Where(e =>
+                e.Slot.PendingNames.ContainsKey(e.Id)
+                && _customers.TryGetValue(e.Id, out var stored)
+                && !pending.Contains(stored)
+            )
+            .Select(e => _customers[e.Id])
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var newName = released.Count > 0 && _random.Next(3) != 0 ? PickFrom(released) : $"R{_step}";
+        slot.PendingNames[target] = newName;
+
+        if (target == slot.Id)
+        {
+            slot.Root = RowState.Updated;
+        }
+        else
+        {
+            slot.Referrals[target] = RowState.Updated;
+        }
+
+        _ops.Add(new EditCustomerOp(name, target, NewName: newName));
+    }
+
+    /// <summary>
+    /// 同じ保存の顧客の名前を、書く順に 2〜3 行の連鎖で受け渡してグラフ保存する（TakeReleasedName：連鎖の先頭の行は新しい名前へ
+    /// 変え、後ろの行はそれぞれ 1 つ前の行が手放す名前を取る）。2 つのスロットを使えるときは、3 回に 2 回、複数形の SaveAsync で
+    /// 2 つの根を 1 回に保存する
+    /// </summary>
+    private void TakeReleasedName()
+    {
+        var usable = CustomerSlotNames
+            .Where(n =>
+                _customerSlots.TryGetValue(n, out var s) && !s.Stale && s.Root != RowState.Removed
+            )
+            .ToList();
+
+        if (usable.Count == 0)
+        {
+            return;
+        }
+
+        var many = usable.Count == 2 && _random.Next(3) != 0;
+        List<string> names = many ? usable : [PickFrom(usable)];
+        var slots = names.Select(n => _customerSlots[n]).ToList();
+        var rows = WriteOrder(slots).Where(e => !e.Slot.PendingNames.ContainsKey(e.Id)).ToList();
+
+        if (rows.Count < 2)
+        {
+            return;
+        }
+
+        // 連鎖に使う行（書く順のまま、2〜3 行を選ぶ）
+        var length = Math.Min(rows.Count, _random.Next(2, 4));
+        var picked = new SortedSet<int>();
+
+        while (picked.Count < length)
+        {
+            picked.Add(_random.Next(rows.Count));
+        }
+
+        string? released = null;
+
+        foreach (var (slot, id) in picked.Select(i => rows[i]))
+        {
+            var newName = released ?? $"R{_step}";
+            released = _customers[id];
+            slot.PendingNames[id] = newName;
+
+            if (id == slot.Id)
+            {
+                slot.Root = RowState.Updated;
+            }
+            else
+            {
+                slot.Referrals[id] = RowState.Updated;
+            }
+
+            _ops.Add(
+                new EditCustomerOp(
+                    _customerSlots.First(s => s.Value == slot).Key,
+                    id,
+                    NewName: newName
+                )
+            );
+        }
+
+        if (!Consistent(slots))
+        {
+            return;
+        }
+
+        var shape = CustomerShape(slots);
+
+        if (many)
+        {
+            _ops.Add(new SaveManyCustomersOp(CustomerSlotNames) { Shape = shape });
+        }
+        else
+        {
+            _ops.Add(
+                new SaveOp(
+                    names[0],
+                    new(Mode: Pick(ConcurrencyMode.Optimistic, ConcurrencyMode.ForceOverwrite))
+                )
+                {
+                    Shape = shape,
+                }
+            );
+        }
+
+        foreach (var name in names)
+        {
+            ApplyCustomerSave(name, _customerSlots[name]);
+        }
+    }
+
+    /// <summary>
+    /// 持っている行のほかの外部キー（根の紹介者・連絡先の任意の関係）を、同じ保存の別の顧客か同じ根へ付け替えてグラフ保存する
+    /// （連絡先を持っていなければ先に 1 つ置く。2 つのスロットを使えるときは、3 回に 2 回、複数形の SaveAsync で 2 つの根を 1 回に
+    /// 保存する）
+    /// </summary>
+    private void LinkCustomers()
+    {
+        var usable = CustomerSlotNames
+            .Where(n =>
+                _customerSlots.TryGetValue(n, out var s) && !s.Stale && s.Root != RowState.Removed
+            )
+            .ToList();
+
+        if (usable.Count == 0)
+        {
+            return;
+        }
+
+        var many = usable.Count == 2 && _random.Next(3) != 0;
+        List<string> names = many ? usable : [PickFrom(usable)];
+        var slots = names.Select(n => _customerSlots[n]).ToList();
+        var live = LiveCustomers();
+        var held = slots
+            .SelectMany(s => s.Referrals.Keys.Prepend(s.Id))
+            .Where(live.Contains)
+            .ToList();
+        var name = PickFrom(names);
+        var slot = _customerSlots[name];
+        var others = held.Where(c => c != slot.Id).ToList();
+
+        if (_random.Next(2) == 0 && others.Count > 0)
+        {
+            var target = PickFrom(others);
+            slot.Referrer = target;
+            slot.Root = RowState.Updated;
+            _ops.Add(new EditCustomerOp(name, slot.Id, Referrer: target));
+        }
+        else if (!LinkContact(name, slot, slots, held))
+        {
+            return;
+        }
+
+        if (!Consistent(slots))
+        {
+            return;
+        }
+
+        var shape = CustomerShape(slots);
+
+        if (many)
+        {
+            _ops.Add(new SaveManyCustomersOp(CustomerSlotNames) { Shape = shape });
+        }
+        else
+        {
+            _ops.Add(
+                new SaveOp(
+                    name,
+                    new(Mode: Pick(ConcurrencyMode.Optimistic, ConcurrencyMode.ForceOverwrite))
+                )
+                {
+                    Shape = shape,
+                }
+            );
+        }
+
+        foreach (var saved in names)
+        {
+            ApplyCustomerSave(saved, _customerSlots[saved]);
+        }
+    }
+
+    /// <summary>
+    /// スロットが持つ連絡先の、持っている関係でない任意の外部キーを、同じ保存の顧客（根を含む）へ付け替える（連絡先を持っていなければ、
+    /// 根を指し、同じ保存のどのスロットも持っていない連絡先を先に 1 つ置く。付け替えられなければ偽）
+    /// </summary>
+    private bool LinkContact(
+        string name,
+        CustomerSlotModel slot,
+        IReadOnlyList<CustomerSlotModel> slots,
+        List<int> held
+    )
+    {
+        var contacts = slot
+            .Contacts.Where(c => c.Value.State is RowState.Unchanged or RowState.Updated)
+            .Select(c => c.Key)
+            .ToList();
+
+        if (contacts.Count == 0)
+        {
+            var candidates = _contacts
+                .Where(c =>
+                    slots.All(s => !s.Contacts.ContainsKey(c.Key))
+                    && c.Value.RelationsTo(slot.Id, _codes).Count > 0
+                )
+                .Select(c => c.Key)
+                .ToList();
+
+            if (candidates.Count == 0)
+            {
+                return false;
+            }
+
+            var attached = PickFrom(candidates);
+            var attachedRelation = PickFrom([.. _contacts[attached].RelationsTo(slot.Id, _codes)]);
+            slot.Contacts[attached] = new HeldContact(attachedRelation, _contacts[attached].Copy());
+            _ops.Add(new AttachContactOp(name, $"customers/{slot.Id}", attached, attachedRelation));
+            contacts.Add(attached);
+        }
+
+        var id = PickFrom(contacts);
+        var contact = slot.Contacts[id];
+        var relations = new List<ParityContactRelation>
+        {
+            ParityContactRelation.Watcher,
+            ParityContactRelation.Backup,
+            ParityContactRelation.Fallback,
+            ParityContactRelation.CustomerCode,
+        }
+            .Where(r => r != contact.Relation)
+            .ToList();
+        var relation = PickFrom(relations);
+        // 3 回に 2 回は、連絡先を持つ根でない顧客を指す
+        var others = held.Where(c => c != slot.Id).ToList();
+        var target = others.Count > 0 && _random.Next(3) != 0 ? PickFrom(others) : PickFrom(held);
+
+        if (relation == ParityContactRelation.CustomerCode)
+        {
+            contact.Values.Code = _codes[target];
+            _ops.Add(
+                new EditContactOp(
+                    name,
+                    id,
+                    Target: new ParityContactTarget(relation, null, _codes[target])
+                )
+            );
+        }
+        else
+        {
+            contact.Values.Set(relation, target);
+            _ops.Add(
+                new EditContactOp(name, id, Target: new ParityContactTarget(relation, target))
+            );
+        }
+
+        if (contact.State == RowState.Unchanged)
+        {
+            slot.Contacts[id] = contact with { State = RowState.Updated };
+        }
+
+        return true;
+    }
+
+    /// <summary>保存が顧客を書く順（渡した根の順に、根・紹介先を一覧に足した順）</summary>
+    private static List<(CustomerSlotModel Slot, int Id)> WriteOrder(
+        IReadOnlyList<CustomerSlotModel> slots
+    ) => [.. slots.SelectMany(s => s.Referrals.Keys.Prepend(s.Id).Select(id => (Slot: s, Id: id)))];
+
+    /// <summary>根の紹介者を、ほかの顧客へ付け替えるか外す（自分は指さない。グラフに持っている顧客は指してよい）</summary>
     private void EditReferrer()
     {
         var (name, slot) = UsableCustomerSlot();
@@ -229,9 +550,7 @@ public sealed partial class BackendParityGenerator
             return;
         }
 
-        var targets = LiveCustomers()
-            .Where(c => c != slot.Id && !slot.Referrals.ContainsKey(c))
-            .ToList();
+        var targets = HeldOrLiveCustomers().Where(c => c != slot.Id).ToList();
 
         if (_random.Next(3) == 0 || targets.Count == 0)
         {
@@ -248,7 +567,10 @@ public sealed partial class BackendParityGenerator
         slot.Root = RowState.Updated;
     }
 
-    /// <summary>連絡先のラベルか、持っている関係以外の外部キーを書き換える（根を指すようにはしない）</summary>
+    /// <summary>
+    /// 連絡先のラベルか、持っている関係以外の外部キーを書き換える（付け替え先の半分は、スロットに持っている顧客＝同じ根か、同じ保存に
+    /// 載り得る顧客）
+    /// </summary>
     private void EditContact()
     {
         var (name, slot) = UsableCustomerSlot();
@@ -271,7 +593,7 @@ public sealed partial class BackendParityGenerator
         else
         {
             var relation = PickFrom(others);
-            var targets = LiveCustomers().Where(c => c != slot.Id).ToList();
+            var targets = HeldOrLiveCustomers();
 
             if (relation == ParityContactRelation.CustomerCode)
             {
@@ -344,6 +666,7 @@ public sealed partial class BackendParityGenerator
             slot.Root == RowState.Removed
             || slot.Contacts.Count > 0
             || slot.Referrals.Count > 0
+            || slot.PendingNames.Count > 0
             || IsReferenced(slot.Id)
             || PendingTargets().Contains(slot.Id)
         )
@@ -369,6 +692,9 @@ public sealed partial class BackendParityGenerator
                 name,
                 new(Mode: Pick(ConcurrencyMode.Optimistic, ConcurrencyMode.ForceOverwrite))
             )
+            {
+                Shape = CustomerShape([slot]),
+            }
         );
         ApplyCustomerSave(name, slot);
     }
@@ -382,7 +708,7 @@ public sealed partial class BackendParityGenerator
             return;
         }
 
-        _ops.Add(new SaveManyCustomersOp(CustomerSlotNames));
+        _ops.Add(new SaveManyCustomersOp(CustomerSlotNames) { Shape = CustomerShape(slots) });
 
         foreach (var name in CustomerSlotNames)
         {
@@ -395,7 +721,11 @@ public sealed partial class BackendParityGenerator
     {
         var (name, slot) = UsableCustomerSlot();
 
-        if (slot.Root == RowState.Removed || (slot.Referrer is { } r && !_customers.ContainsKey(r)))
+        if (
+            slot.Root == RowState.Removed
+            || slot.PendingNames.ContainsKey(slot.Id)
+            || (slot.Referrer is { } r && !_customers.ContainsKey(r))
+        )
         {
             return;
         }
@@ -413,9 +743,20 @@ public sealed partial class BackendParityGenerator
     // ---- 保存の後のモデル ----
 
     /// <summary>
-    /// 1 回の保存に載るグラフが、EF Core の fix-up でメモリを書き換えない形か：持っている行の外部キーが同じ保存の顧客を指すのは、
-    /// 持っている関係の 1 本だけ。スロットどうしは行を共有しない
+    /// 1 回の保存に載るグラフを作るか（スロットを読み直していない・スロットどうしが行を共有しない・外部キーが消えた顧客を指さない・
+    /// 変える名前を書ける）
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 持っている行のほかの外部キーが同じ保存の顧客を指す形（<see cref="CustomerShape"/>）は作る。製品の <c>GraphConsistency</c>
+    /// が受ける外部キーだけの参照で、EF Core の登録の fix-up がナビゲーションのコレクションを書き換えても、保存はグラフが持っていた
+    /// 子をたどる。
+    /// </para>
+    /// <para>
+    /// 変える名前は互いに違い、保存の前にその名前を持つ顧客は、同じ保存で書く順（<see cref="WriteOrder"/>）が前の、名前を変える
+    /// 顧客だけ（手放す顧客を持たない保存と入れ替えは、どの実装先も一意制約に断られる）。
+    /// </para>
+    /// </remarks>
     private bool Consistent(IReadOnlyList<CustomerSlotModel> slots)
     {
         if (slots.Any(s => s.Stale))
@@ -434,29 +775,8 @@ public sealed partial class BackendParityGenerator
             return false;
         }
 
-        var held = customers.ToHashSet();
-        var heldCodes = held.Select(c => _codes[c]).ToHashSet(StringComparer.Ordinal);
-
         foreach (var slot in slots)
         {
-            // 根の紹介者・紹介先の紹介者（紹介先は根を指す 1 本だけ）
-            if (slot.Referrer is { } r && held.Contains(r))
-            {
-                return false;
-            }
-
-            foreach (var contact in slot.Contacts.Values)
-            {
-                var pointsToHeld =
-                    contact.Values.CustomerReferences().Count(held.Contains)
-                    + (contact.Values.Code is { } code && heldCodes.Contains(code) ? 1 : 0);
-
-                if (pointsToHeld != 1)
-                {
-                    return false;
-                }
-            }
-
             // 外部キーが消えた顧客を指していない
             if (slot.Referrer is { } referrer && !_customers.ContainsKey(referrer))
             {
@@ -474,12 +794,98 @@ public sealed partial class BackendParityGenerator
             }
         }
 
+        return NamesWritable(slots);
+    }
+
+    /// <summary>
+    /// 保存が変える名前を、書く順のまま一意制約に断られずに書けるか（変える名前は互いに違い、その名前を今持つ顧客は、書く順が前で
+    /// 名前を変える顧客）
+    /// </summary>
+    private bool NamesWritable(IReadOnlyList<CustomerSlotModel> slots)
+    {
+        var order = WriteOrder(slots);
+        var renamed = order
+            .Select((entry, position) => (entry.Id, Position: position, entry.Slot))
+            .Where(e => e.Slot.PendingNames.ContainsKey(e.Id))
+            .ToDictionary(e => e.Id, e => e.Position);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var (slot, id) in order)
+        {
+            if (!slot.PendingNames.TryGetValue(id, out var newName))
+            {
+                continue;
+            }
+
+            if (!names.Add(newName))
+            {
+                return false;
+            }
+
+            foreach (var holder in _customers.Where(c => c.Value == newName).Select(c => c.Key))
+            {
+                if (
+                    holder == id
+                    || !renamed.TryGetValue(holder, out var position)
+                    || position >= renamed[id]
+                )
+                {
+                    return false;
+                }
+            }
+        }
+
         return true;
+    }
+
+    /// <summary>
+    /// 顧客のグラフ保存の形：連絡先が持たれている顧客のほかに同じ保存の顧客も指す・持たれている顧客を 2 本以上で指す・根の紹介者が
+    /// 同じ保存の顧客・名前を変える顧客が同じ保存の顧客の手放す名前を取る
+    /// </summary>
+    private ParityGraphShape CustomerShape(IReadOnlyList<CustomerSlotModel> slots)
+    {
+        var held = slots.SelectMany(s => s.Referrals.Keys.Prepend(s.Id)).ToHashSet();
+        var shape = ParityGraphShape.None;
+
+        foreach (var slot in slots)
+        {
+            if (slot.Referrer is { } referrer && held.Contains(referrer))
+            {
+                shape |= ParityGraphShape.ReferrerHeld;
+            }
+
+            foreach (var contact in slot.Contacts.Values.Where(c => c.State != RowState.Removed))
+            {
+                if (contact.Values.RelationsTo(slot.Id, _codes).Count >= 2)
+                {
+                    shape |= ParityGraphShape.ContactSameParentTwice;
+                }
+
+                if (held.Any(c => c != slot.Id && contact.Values.RelationsTo(c, _codes).Count > 0))
+                {
+                    shape |= ParityGraphShape.ContactOtherParent;
+                }
+            }
+
+            if (slot.PendingNames.Values.Any(_customers.ContainsValue))
+            {
+                shape |= ParityGraphShape.TakesReleasedName;
+            }
+        }
+
+        return shape;
     }
 
     /// <summary>顧客のグラフ保存が成功した後のモデル（列の途中の保存は、参照されていない根しか消さないので必ず成功する）</summary>
     private void ApplyCustomerSave(string name, CustomerSlotModel slot)
     {
+        foreach (var (id, newName) in slot.PendingNames)
+        {
+            _customers[id] = newName;
+        }
+
+        slot.PendingNames.Clear();
+
         foreach (var (id, contact) in slot.Contacts.ToList())
         {
             switch (contact.State)
@@ -726,7 +1132,7 @@ public sealed partial class BackendParityGenerator
     {
         var t = Fresh(1, 9, _customers.ContainsKey);
 
-        if (t is null)
+        if (t is null || _customers.ContainsValue($"C{t}"))
         {
             return false;
         }
@@ -863,6 +1269,20 @@ public sealed partial class BackendParityGenerator
         }
 
         return targets;
+    }
+
+    /// <summary>付け替え先の候補（半分は、読み直していないスロットに持っている顧客。残りは新しく指してよい顧客）</summary>
+    private List<int> HeldOrLiveCustomers()
+    {
+        var live = LiveCustomers();
+        var held = _customerSlots
+            .Values.Where(s => !s.Stale)
+            .SelectMany(s => s.Referrals.Keys.Prepend(s.Id))
+            .Where(live.Contains)
+            .Distinct()
+            .ToList();
+
+        return held.Count > 0 && _random.Next(2) == 0 ? held : live;
     }
 
     private int? MaybeCustomer()
@@ -1042,6 +1462,9 @@ public sealed partial class BackendParityGenerator
         public Dictionary<int, HeldContact> Contacts { get; } = new();
 
         public Dictionary<int, RowState> Referrals { get; } = new();
+
+        /// <summary>スロットの中で名前を変えた顧客（根か紹介先）と新しい名前</summary>
+        public Dictionary<int, string> PendingNames { get; } = new();
 
         /// <summary>持っている行が消された・ほかのスロットに書かれた（読み直すまで使わない）</summary>
         public bool Stale { get; set; }

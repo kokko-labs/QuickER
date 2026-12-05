@@ -51,21 +51,6 @@ internal static class BranchAxisLedgerCandidates
             "datetime2・date の主キーのページングはキーのテキストで束縛して CAST するようにしたが、主キーが値オブジェクトの表のキーの書式の経路を行で流しているかを確かめていない",
             "版なしの表の datetime2・date の主キーのページングで行を読み飛ばす不具合を直した（B1）"
         ),
-        // EF Core
-        new(
-            "cand-49675dbb-held-back-npgsql",
-            "49675dbb",
-            BranchAxisLedgerEntries.EfCore,
-            "後回しの行を書く 2 つ目の文脈の接続の戻し方は接続の出どころで 3 つに分かれ、Npgsql は破棄で Disposed を鳴らさないので、データソースとプールの形で戻した後の貸し出しが ObjectDisposedException になる疑いがある（SQL Server のドライバだけで確かめた）",
-            "EF Core 版 Repository の代替キーのやり直しの偽の競合・書く列の無い行・2 つ目の文脈の接続を直した（修正 AI の K3・K4・K17）"
-        ),
-        new(
-            "cand-acbbbba5-alternate-key-with-excluded-blob",
-            "acbbbba5",
-            BranchAxisLedgerEntries.EfCore,
-            "リモートの要求で除外した無制限バイナリ列を書かないようにしたが、書く列を代替キーだけが持つ行を自分で書く経路と同時に起きる形は別の枝で、代替キーと除外した blob を両方持つ表はどのフィクスチャの図にも無い",
-            "リモートの通信で、除外した無制限バイナリ列を値として運ばないようにした（区切り 43-1）"
-        ),
         // EditModel
         new(
             "cand-bb5c77c5-editmodel-parent-key-without-single-pk",
@@ -81,13 +66,6 @@ internal static class BranchAxisLedgerCandidates
             BranchAxisLedgerEntries.Navigation,
             "ナビゲーションの写しの Clear と Restore は IList と閉じた ICollection<T> だけを直したので、読み取り専用のコレクション・配列・ほかのコレクション型のナビゲーションを写して戻す枝を確かめていない",
             "リストでないコレクションのナビゲーションの Clear と Restore を直した（修正 AI の K8）"
-        ),
-        new(
-            "cand-d3449f4b-fixup-consistent-graph",
-            "d3449f4b",
-            BranchAxisLedgerEntries.Navigation,
-            "グラフの整合の検査は外部キーとナビゲーションが食い違うグラフだけを断るので、片方のコレクションを読んでいないグラフ・自己参照の外部キーが 2 本あるグラフは通り、EF Core の fix-up がナビゲーションを書き足して Save フックの回数と順が QuickER 版と割れうる",
-            "持っている親と外部キーが食い違うグラフ・同じ行の別インスタンスを書く前に断る検査を足した（P3 の N2・N3）"
         ),
         new(
             "cand-bb5c77c5-include-reference-to-nonpk-column",

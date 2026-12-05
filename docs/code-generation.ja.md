@@ -1006,6 +1006,8 @@ PostgreSQL の EF Core 版 Repository も、`date` の列と比べる時刻つ�
 > EF Core 版 Repository では、列の側に書いた縮める変換（`Query().Where(x => (short)x.Id == -1)`）が C# のように折り返さないので（SQL Server・PostgreSQL・Oracle は変換先の型に入らない値の行で失敗することがあり、SQLite と MySQL は変換が無いものとして列を比べます）、列は変換せずに比べ、値の側を広げてください。
 > 符号だけを変える変換（`(uint)x.Id`・`(ulong)x.Id`）も C# のように負の値を折り返さないので、負の値を持つ列では、プロバイダーによって答えが変わるかクエリが失敗します。
 > 列は変換せずに比べ、値の側を変換してください。
+> 並び替えのキーに書いたこうした変換（`OrderBy(x => (uint)x.Id)`・`OrderBy(x => (int)x.Ratio)`）も C# のようには並ばず、行は DB 自身の変換の値で並び（MySQL は変換の前の値で並びます）、EF Core の SQLite のプロバイダーは `ulong` へ変換したキーの並び替えを断ります。
+> 並び替えは、列を変換せずにキーにしてください。
 > 簡易 DSL の条件は列と値だけを比べるので、名前付きクエリはこの形になりません。
 
 > **既知の割り切り**：EF Core 版 Repository は、`int` の列と比べる `char` の値（`letter` が `char` のときの `Query().Where(x => x.Id > letter)`）を、C# が比べる数でなく文字列として送ります。
@@ -1175,8 +1177,6 @@ EF Core のグラフ保存はこの置き換えを 1 行と数えます。
 Save フックはどの実装先でもこの順に走り、QuickER 版とインメモリはこの順で行を書きます。
 EF Core は 1 回の `SaveChanges` の中で文の順を自分で決めます。
 同じ規則に従う仕組みは [EF Core モード](#ef-core-モードgenerateefcorerepositories) に書きました。
-ただし、更新する行が、前に渡した更新する行の手放す一意な値（代替キーでないもの）を取るとき、EF Core は 2 つの更新をキーの順に並べることがあり、DB が保存を断ります。
-そうした保存は 2 回に分け、1 回目で値を手放してください。
 2 行の一意な値を 1 回の保存で入れ替えると、DB が最初の更新で断ります。
 インメモリ Repository は受け付けます。
 保存が挿入する行（新しい行、または他者が削除した行の代わりに `insertWhenUpdateMissing` が挿入する行）が、同じ保存の更新する行が手放す代替キー（外部キーが参照する一意な列）を取るとき、挿入する行が先に並ぶと実装先で結果が割れます。
@@ -1184,6 +1184,7 @@ QuickER 版 Repository はグラフの順に書くので、更新する行がま
 EF Core 版 Repository は変わった代替キーを保存のほかの文より先に書くので（[EF Core モード](#ef-core-モードgenerateefcorerepositories)を参照）同じ保存が通り、インメモリ Repository も受け付けます。
 リモートサービスは後ろの Repository に従います。
 値を手放す行を、値を取る行より前に渡せば、どの実装先でも通ります。
+代替キーでない一意な値を更新する行どうしで、値を取る行を手放す行より前に渡すと、EF Core 版 Repository は手放しを先に流して通しますが、QuickER 版 Repository では DB が断ります。
 その値を参照する行では向きが逆になります。
 代替キーを変え、同じ保存で古い値を参照する行を別の行へ向け直すと、実装先で結果が割れます。
 QuickER 版 Repository はグラフの順に書くので、外部キーを変える行を代替キーを変える行より前に渡せば通り、後に渡せば外部キーに断られます。
@@ -1662,6 +1663,8 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   書き換えは C# の条件の意味を保ちます。
   小数と `long` の範囲の外の値はどの行にも一致せず、`null` は `NULL` の行に一致します。
   対象は `Query()` の条件（名前付きクエリ・手書きの LINQ・`ExecuteDeleteAsync`）です。
+  `Contains` は、EF Core が自分で IN にするもの（`Enumerable.Contains`・`MemoryExtensions.Contains` と、配列か `decimal` のコレクションの `Contains`）だけを書き換えます。
+  自前の `Contains` を持つ利用者の型は、その `Contains` が答えるので書き換えず、EF Core が翻訳できずに断ります。
   順序比較と、`decimal` の列の比較は書き換えず、今までどおり EF Core が翻訳します
 - SQL Server では、EF Core がパラメータに付けた型に入らない比べる値を、QuickER 版 Repository と同じく値の型で送ります（[クエリ](#クエリ式木--sql-変換)を参照）。
   EF Core はパラメータに比べる相手の列の型を付け、SqlClient は値をその型へ変換してから送ります。
@@ -1675,6 +1678,11 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   `AddGeneratedEfCoreRepositories` は、渡した構成の後にこのインターセプターを DbContext のオプションへ足します。
   `DbContextOptions` を自分で組むときは、`AddInterceptors` で `SqlServerQueryParameterInterceptor.Instance` を足してください。
   ほかのプロバイダの接続には触れません
+- SQL Server では、1 本のパラメータで送る値の並び（`EF.Parameter(list).Contains(x.Price)` と、`UseParameterizedCollectionMode` を構成したときのすべての並び）を、C# と同じに比べます。
+  EF Core は値を 1 本の JSON のパラメータで送り、`OPENJSON` の `WITH` に列の型を書いて読むので、SQL Server は要素ごとに列の型へ変換します：列が持てない要素は丸められて別の行に当たるか変換で失敗し、`DateTimeKind.Local`・`DateTimeKind.Utc` の `DateTime` は、`datetime`・`smalldatetime` の列が読めない時差つきで書かれます。
+  `SqlServerQueryParameterInterceptor` は、列が持てない要素を JSON から外し（C# ではどの行にも当たりません）、`DateTime` の要素を時差を外して書き、Unicode でない列と比べる並びが ASCII の外の文字を持つときは同じ長さの Unicode の型で読みます。
+  そうした並びが `null` を含むと、EF Core は `OPENJSON` に列の型を書かず、SQL Server は要素を文字列から変換するので、`Query()` の条件（名前付きクエリ・手書きの LINQ・`ExecuteDeleteAsync`）を EF Core が翻訳する前に書き換えます：`null` を除いた値を送り、値に `null` があれば `x.Price == null` を足します（C# の条件の意味と同じ）。
+  `QuickErDbContext` へ直接書いたクエリは書き換えず、`ExecuteUpdate` の `WHERE` は下の既知の割り切りのとおりです
 - PostgreSQL では、`date` の列と比べる時刻つきの `DateTime` の時刻を落としません。
   EF Core はパラメータに列の型 `date` を付け、Npgsql は時刻を落としてから送るので、`x.Day < noon` はその日の行を落とし、`x.Day == noon` はその日の行に一致します。
   `PostgreSqlQueryParameterInterceptor` はこうした値を `timestamp` で送るので、PostgreSQL は C# と同じく日付を値の全体と比べます。
@@ -1740,15 +1748,23 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   後回しの行（とその下の行）は、接続とトランザクションを共有する 2 つめの文脈が、キーを書いた後の 2 回目の `SaveChanges` で保存します。
   変わった代替キーを先に書くので、保存が挿入する行は、後ろに渡した更新する行が手放す代替キーを取れます（QuickER 版 Repository は断ります。[グラフ保存](#グラフ保存親子まとめて-1-回で保存)を参照）。
   同じ理由で、どの実装先でも DB に断られる保存は、前に渡した行を他者が削除していても DB の断りを報告します（QuickER 版 Repository はその行の `SaveConflictException` を報告します）。
-  ほかの一意な値は `SaveChanges` が並べるので、前に渡した更新する行が手放す一意な値を取る更新する行は断られることがあります（[グラフ保存](#グラフ保存親子まとめて-1-回で保存)を参照）。
+  ほかの一意な値は `SaveChanges` が並べます：前に渡した更新する行が手放す一意な値を取る更新する行は、そうした行が鎖になっていても手放す行の後に書き、2 行の値の入れ替えは QuickER 版 Repository と同じく DB が最初の更新で断ります（[グラフ保存](#グラフ保存親子まとめて-1-回で保存)を参照）。
   2 つめの文脈は保存の後に自分の接続を戻すので、プールの文脈は元のまま次の保存へ貸し出されます。
-  接続文字列で構成した文脈には、その文脈が持っていた接続文字列を戻します（ファクトリが `SetConnectionString` で変えた値も含みます。EF Core は別の接続を付けた時点で自分が作った接続を破棄し、次に使うときに作り直します）。
-  オプションで渡した接続（`UseSqlServer(connection)`）はオプションのとおりの持ち主で戻し、ファクトリが実行時に `SetDbConnection` で付けた接続は持ち主でないものとして戻すので、文脈がその接続を破棄することはありません。
-  `contextOwnsConnection: true` で渡した接続は、2 つめの文脈が接続を切り替えた時点で EF Core が破棄するので、そうした文脈はプールや使い回しをしないでください。
+  `AddGeneratedEfCoreRepositories` は、利用者の構成の後で DbContext のオプションに `HeldBackConnectionInterceptor` を足します。
+  2 つめの文脈が共有の接続へ切り替える間、EF Core が文脈自身の接続を破棄しないようにし、文脈には同じ接続を元の持ち主のまま戻します（パスワードを含む接続文字列・データソースの設定・`contextOwnsConnection: true` で渡した接続も、そのまま残ります）。
+  `DbContextOptions` を自分で組むときは、`AddInterceptors` で `HeldBackConnectionInterceptor.Instance` を足してください。
+  ほかの文脈の破棄と、同じ文脈のほかの時点の破棄には触りません。
+
+> **既知の割り切り**：`HeldBackConnectionInterceptor` が無いと、2 つめの文脈は、接続を切り替えた時点で EF Core が破棄したものを作り直して戻します。
+> 接続文字列で構成した文脈には、その文脈が持っていた接続文字列を戻し（ファクトリが `SetConnectionString` で変えた値も含みます）、次に使うときに接続を作り直します。接続文字列が運ばない設定は失われます。
+> オプションで渡した接続（`UseSqlServer(connection)`）はオプションのとおりの持ち主で戻し、ファクトリが実行時に `SetDbConnection` で付けた接続は持ち主でないものとして戻すので、文脈がその接続を破棄することはありません。
+> `contextOwnsConnection: true` で渡した接続は、2 つめの文脈が接続を切り替えた時点で EF Core が破棄するので、そうした文脈はプールや使い回しをしないでください。
+> Npgsql と ODP.NET は、文脈が実行時に作った接続（データソースから作った接続・`SetConnectionString` で付けた接続文字列から作った接続）と持ち主として付けた接続の破棄を知らせないので、プールの文脈には破棄済みの接続が戻ります。
 
 > **既知の割り切り**：SQL Server で、`QuickErDbContext` へ自分で書く `ExecuteUpdate` の `WHERE` は、列が持てない `datetime`・`smalldatetime` の値を列の型で送るので、比べる前に丸められます。
 > そうした列の日付部品と比べる値（`x.At.Value.Date == value`）も同じです（EF Core は値を列と同じ型にするので、列が持てない値は丸められるか断られます）。
-> `SqlServerQueryParameterInterceptor` は `UPDATE` のコマンドのパラメータを変えません。
+> その `WHERE` と `QuickErDbContext` へ直接書いたクエリの、`null` を含む並びは列の型を付けずに読まれ、SQL Server は要素を文字列から変換してから比べます。
+> `SqlServerQueryParameterInterceptor` は `UPDATE` のコマンドの `datetime`・`smalldatetime` のパラメータを変えません。
 > `SET` の値と `WHERE` の値を見分けられず、`SET` の値の型を変えると保存される値が変わるためです。
 > 生成した Repository は `ExecuteUpdate` を出さないので、生成コードには当たりません。
 
@@ -1993,9 +2009,6 @@ catch (SaveConflictException ex) when (ex.Reason == SaveConflictReason.Modified)
   QuickER の DDL 生成はトリガーを出力しないため、QuickER 外でトリガーを足したテーブルにのみ関係します。
 - 既に消えている行の削除はバックエンド間で非対称です。
   QuickER 版 Repository は何も知らせずに許容し、EF Core のグラフ保存は `SaveConflictException` として報告します。
-- EF Core のグラフ保存が `ConcurrencyMode.ForceOverwrite` で行を削除するとき、読んだ後に他者がその行の代替キー（外部キーが参照する一意な列）を変えていると `InvalidOperationException` を投げます。
-  QuickER 版 Repository は行を削除します。
-  削除の前に行を読み直すか、`DeleteAsync` でキーを指定して削除してください。
 - rowversion 列には `[DbColumnMeta]` のトークンが付かないため、C# リバースでは復元されません（図の側で宣言してください）。
 - **キー指定の削除は版で守られません。**
   `DeleteAsync(id)` はエンティティではなくキーを受け取るため比較すべき版がなく、現在の版が何であれ行は削除されます。

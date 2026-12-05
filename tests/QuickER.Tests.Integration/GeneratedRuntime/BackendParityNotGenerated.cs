@@ -59,8 +59,8 @@ internal static class BackendParityNotGenerated
                 NotGenerated
                     .Accepted(
                         "foreign-key-navigation-mismatch",
-                        "外部キーとナビゲーションが食い違うグラフの保存",
-                        "どの実装先も保存の前に断るので、作ると保存の手が断られるだけで後の列が何も比べなくなる。決まった形のシナリオが受け持つ",
+                        "外部キーとナビゲーションが食い違うグラフの保存（製品が断る形：ナビゲーションで置いた親と外部キーの値が違う行・同じ行を 2 回書くグラフ）",
+                        "製品が書く前に断る形で、どの実装先も同じ例外になるので、作ると保存の手が断られるだけで後の列が何も比べなくなる。製品が受ける形（外部キーだけで同じ保存の別の行や同じ親を指す行）は乱数の列が作る（印 ContactOtherParent・ContactSameParentTwice・ReferrerHeld・EmployeeOtherParent・EmployeeSameParentTwice）。断る形は決まった形のシナリオが受け持つ",
                         Parity + "（行 `n2-navigation-overrides-foreign-key`）"
                     )
                     .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
@@ -92,15 +92,13 @@ internal static class BackendParityNotGenerated
                     .InCells(Feature, "AdoSqlServer", "EfCoreSqlServer"),
                 NotGenerated
                     .Pending(
-                        "update-takes-unique-value-released-by-earlier-update",
-                        "同じ保存の更新する行が、先に渡した更新する行の手放す一意な値（代替キーでない）を取る形（乱数の列の SaveMany は orders だけで、customers の一意な name を受け渡す手が無い）",
-                        "きっかけ待ち（EF Core だけの空き）",
-                        "4 回目の効果測定の 4HB4。EF Core は同じ段の更新をキーの順に並べうるので、手放す行のキーが大きいと一意制約に断られる（docs のグラフ保存の書く順に既知の制限として書いた）。QuickER 版・インメモリは通る。手 TakeReleasedName を足すと EF Core と RemoteEfCoreOnly だけ赤になるので、直す区切りで既知の失敗の一覧と一緒に足す",
-                        Parity
-                            + "（シナリオ `graph-updated-row-takes-unique-value-of-deleted-row-with-children-*`＝削除する行から取る形だけを受け持つ）"
+                        "update-takes-unique-value-before-releaser",
+                        "同じ保存の更新する行が手放す一意な値（代替キーでないもの）を、手放す行より前に渡した更新する行が取る順",
+                        "区切り「一意な値を手放す行と取る行の渡し順」",
+                        "EF Core 版は一意の索引の元の値で文を並べる（AdoptReleasedUniqueValuesAsync）ので、渡した順に依らず手放しを先に流して通す。QuickER 版はグラフの順に書くので、取る行が先に DB に届いて一意制約に断られる。乱数の列の手 TakeReleasedName は後ろの行が取る順だけを作る。QuickER 版を先にする方針なので、その区切りで QuickER 版も手放す行を先に並べるか、既知の違いとして docs と決まった形のシナリオで固定するかを決める",
+                        NotGenerated.Unguarded
                     )
-                    .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote")
-                    .UnderPolicy(NotGeneratedPolicies.QuickErFirst),
+                    .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
             ]
         )
         {

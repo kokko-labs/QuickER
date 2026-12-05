@@ -224,6 +224,11 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "alternate-key-stale-optimistic-graph-save",
             "alternate-key-stale-force-overwrite-update",
             "alternate-key-stale-force-overwrite-graph-save",
+            "alternate-key-stale-force-overwrite-graph-delete",
+            "alternate-key-code-stale-force-overwrite-update",
+            "alternate-key-code-stale-force-overwrite-graph-save",
+            "alternate-key-code-stale-force-overwrite-graph-delete",
+            "alternate-key-code-stale-optimistic-graph-delete",
             "alternate-key-taken-from-deleted-kit-with-parts",
             "alternate-key-taken-from-deleted-kit-stale-optimistic",
             "alternate-key-taken-from-deleted-kit-stale-force-overwrite",
@@ -315,6 +320,28 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "again rows=1",
             "kits/2 code=K1 name=again",
         ],
+        // 読んだ後に他者が名前か code を変えた kit を ForceOverwrite のグラフ保存で消すと、版を見ずに行が消える（EF Core 版は
+        // 保存先の版を採ってやり直す。代替キーの元の値は変えない＝4 回目の効果測定の 4HB2）
+        ["alternate-key-stale-force-overwrite-graph-delete"] =
+        [
+            "rows=1",
+            "version-matches-store=False",
+        ],
+        ["alternate-key-code-stale-force-overwrite-graph-delete"] =
+        [
+            "rows=1",
+            "version-matches-store=False",
+        ],
+        // Optimistic は同じ削除を競合で断り、他者の code が残る
+        ["alternate-key-code-stale-optimistic-graph-delete"] =
+        [
+            "throws SaveConflictException reason=Modified",
+            "version-matches-store=False",
+            "kits/1 code=K3 name=k1",
+        ],
+        // 他者が code を変えた kit の code を ForceOverwrite で書くと、手元の code が他者の code を上書きする
+        ["alternate-key-code-stale-force-overwrite-update"] = AlternateKeyCodeStaleOverwritten,
+        ["alternate-key-code-stale-force-overwrite-graph-save"] = AlternateKeyCodeStaleOverwritten,
         // 代替キーを書いた後に、同じ保存の消えた行を insertWhenUpdateMissing で挿入へ切り替えてやり直しても、代替キーと
         // 名前が入り、消えた行が挿入され、手元の版は保存先と同じ（もう一度 Optimistic で保存しても競合にならない）
         ["alternate-key-plain-with-gone-insert-when-missing-optimistic"] =
@@ -394,6 +421,8 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "n/a",
             id => $"markers/{id}"
         ),
+        ["own-write-alternate-key-and-excluded-blob-gone-graph-save-insert-when-missing-11-rows"] =
+            ManyGoneRowsSaved("n/a", id => $"manuals/{id} code={(id == 1 ? "M9" : $"M9-{id}")}"),
         // 新しい親の挿入を Before が飛ばし、新しい子を保存すると、外部キーに断られて全体が巻き戻る
         ["hook-skip-parent-child-fk"] =
         [
@@ -911,6 +940,48 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
                 stale: true,
                 ConcurrencyMode.ForceOverwrite
             ),
+            "alternate-key-stale-force-overwrite-graph-delete" => await AlternateKeyAsync(
+                efCore,
+                graphSave: true,
+                referenced: false,
+                stale: true,
+                ConcurrencyMode.ForceOverwrite,
+                delete: true
+            ),
+            "alternate-key-code-stale-force-overwrite-update" => await AlternateKeyAsync(
+                efCore,
+                graphSave: false,
+                referenced: false,
+                stale: true,
+                ConcurrencyMode.ForceOverwrite,
+                staleCode: true
+            ),
+            "alternate-key-code-stale-force-overwrite-graph-save" => await AlternateKeyAsync(
+                efCore,
+                graphSave: true,
+                referenced: false,
+                stale: true,
+                ConcurrencyMode.ForceOverwrite,
+                staleCode: true
+            ),
+            "alternate-key-code-stale-force-overwrite-graph-delete" => await AlternateKeyAsync(
+                efCore,
+                graphSave: true,
+                referenced: false,
+                stale: true,
+                ConcurrencyMode.ForceOverwrite,
+                staleCode: true,
+                delete: true
+            ),
+            "alternate-key-code-stale-optimistic-graph-delete" => await AlternateKeyAsync(
+                efCore,
+                graphSave: true,
+                referenced: false,
+                stale: true,
+                ConcurrencyMode.Optimistic,
+                staleCode: true,
+                delete: true
+            ),
             "alternate-key-taken-from-deleted-kit-with-parts" =>
                 await AlternateKeyTakenFromDeletedKitAsync(
                     efCore,
@@ -1237,17 +1308,39 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
     }
 
     /// <summary>
+    /// 読んだ後に他者が code を K3 へ変えた kit 1 の code を K2 にする ForceOverwrite の保存の基準の行（手元の code が上書きし、
+    /// 続く保存も通る。式の本体で返す＝静的な初期化の順に依らない）
+    /// </summary>
+    private static string[] AlternateKeyCodeStaleOverwritten =>
+        [
+            "rows=1",
+            "version-matches-store=True",
+            "kits/1 code=K2 name=k1",
+            "again rows=1",
+            "kits/1 code=K2 name=again",
+        ];
+
+    /// <summary>
     /// H1（代替キーの書き込み）：行バージョンを持つ kits の一意なコード（kit_parts.kit_code が参照する）を変えて、UpdateAsync か
     /// グラフ保存 1 回で保存する。<paramref name="referenced"/> なら kit_parts の行がそのコードを参照しており、DB が断る。
     /// <paramref name="stale"/> なら読んだ後に他者が名前を変えて版を進めている（Optimistic は競合・ForceOverwrite は書く）。
     /// 書いたら、手元の版が保存先の版と同じになり、同じインスタンスをもう一度 Optimistic で保存しても競合にならないことを見る
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <paramref name="staleCode"/> なら、他者は名前でなく code を K3 へ変えて版を進める（代替キーの保存先の値が手元の元の値と
+    /// 違う）。<paramref name="delete"/> なら、code を変えずに kit をグラフ保存で消す（ForceOverwrite の削除のやり直しが
+    /// 保存先の値を元の値に採る経路＝4 回目の効果測定の 4HB2。QuickER 版は版を見ずに行を消す）。消したら保存し直さない。
+    /// </para>
+    /// </remarks>
     private async Task<IReadOnlyList<string>> AlternateKeyAsync(
         bool efCore,
         bool graphSave,
         bool referenced,
         bool stale,
-        ConcurrencyMode mode
+        ConcurrencyMode mode,
+        bool staleCode = false,
+        bool delete = false
     )
     {
         await using var provider = Build(efCore, withHooks: false);
@@ -1280,11 +1373,23 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
 
         if (stale)
         {
-            await _fixture.ExecuteAsync("UPDATE kits SET name = N'other' WHERE kit_id = 1", Ct);
+            await _fixture.ExecuteAsync(
+                staleCode
+                    ? "UPDATE kits SET code = N'K3' WHERE kit_id = 1"
+                    : "UPDATE kits SET name = N'other' WHERE kit_id = 1",
+                Ct
+            );
         }
 
-        kit.Code = CodeValue.Create("K2");
-        kit.MarkUpdated();
+        if (delete)
+        {
+            kit.MarkRemoved();
+        }
+        else
+        {
+            kit.Code = CodeValue.Create("K2");
+            kit.MarkUpdated();
+        }
 
         Task<int> Save() =>
             graphSave
@@ -1299,7 +1404,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             .. await KitsStateAsync(),
         ];
 
-        if (outcome == "rows=1")
+        if (outcome == "rows=1" && !delete)
         {
             kit.Name = NameValue.Create("again");
             kit.MarkUpdated();

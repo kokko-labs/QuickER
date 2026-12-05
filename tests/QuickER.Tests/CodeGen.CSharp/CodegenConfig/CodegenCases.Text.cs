@@ -5206,11 +5206,30 @@ internal static partial class CodegenCases
                 efCore,
                 code:
                 [
+                    // 閉包は登録の fix-up より前の子の並び（NavigationSnapshot が保存の前に写した並び）をたどる
                     Calls(
                         "EfCoreRepositoryCore<TEntity, TKey, TContext>",
                         "TrackNode",
-                        "EnumerateCascadeChildren"
+                        "ChildrenOf"
                     ),
+                    Calls(
+                        "EfCoreRepositoryCore<TEntity, TKey, TContext>",
+                        "TrackDeletedNode",
+                        "ChildrenOf"
+                    ),
+                    Calls(
+                        "EfCoreRepositoryCore<TEntity, TKey, TContext>",
+                        "TrackNode",
+                        "EnumerateCascadeChildren",
+                        count: 0
+                    ),
+                    Calls(
+                        "EfCoreRepositoryCore<TEntity, TKey, TContext>",
+                        "TrackDeletedNode",
+                        "EnumerateCascadeChildren",
+                        count: 0
+                    ),
+                    Calls("NavigationSnapshot", "Take", "EnumerateCascadeChildren"),
                     NoCalls("ChangeTracker.TrackGraph"),
                     CallArguments(
                         "EfCoreRepositoryCore<TEntity, TKey, TContext>",

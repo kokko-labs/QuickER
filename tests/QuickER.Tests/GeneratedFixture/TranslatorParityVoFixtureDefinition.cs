@@ -16,7 +16,8 @@ namespace QuickER.Tests.GeneratedTranslatorParityVoFixture;
 /// QuickER 版の派生は同じ接続に、このフィクスチャのリポジトリをもう 1 つ作るだけで同じシードの行を値オブジェクトの列として読む。
 /// </para>
 /// <para>
-/// EF Core は含めない（マルチターゲットと生成時エラーで排他・値オブジェクトの列の EF Core 版は QuickER 版を先にする方針で後に回す）。
+/// EF Core は含めない（マルチターゲットと生成時エラーで排他）。EF Core 版は同じ図を EF Core 単独で生成する
+/// <see cref="GeneratedTranslatorParityEfCoreVoFixture.TranslatorParityEfCoreVoFixtureDefinition"/> が持つ。
 /// </para>
 /// </remarks>
 public static class TranslatorParityVoFixtureDefinition

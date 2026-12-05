@@ -44,6 +44,8 @@ public sealed class ValuePoolTests
 
     private static readonly ValueColumn Varchar4 = ValueColumn.FromSqlType("varchar(4)");
 
+    private static readonly ValueColumn Varchar20 = ValueColumn.FromSqlType("varchar(20)");
+
     private static readonly ValueColumn Binary4 = ValueColumn.FromSqlType("binary(4)");
 
     private static readonly ValueColumn ToInt = new() { CastTarget = typeof(int) };
@@ -445,6 +447,14 @@ public sealed class ValuePoolTests
                     value.Why,
                     new(value.Value, null, [value.Name])
                 )),
+                .. TextPool
+                    .Around("abc", 20)
+                    .Select(value => new ScenarioRow<PoolValueClassification>(
+                        $"text-{value.Name}",
+                        null,
+                        value.Why,
+                        new(value.Value, Varchar20, TextExpected[value.Name])
+                    )),
             ]
         );
 
@@ -844,6 +854,16 @@ public sealed class ValuePoolTests
             [NarrowingPool.KeptByCast] = ["cast-keeps"],
             [NarrowingPool.FractionCutByCast] = ["dec-fraction", "cast-cuts-fraction"],
             [NarrowingPool.BeyondCastRange] = ["cast-beyond-range"],
+        };
+
+    /// <summary>文字列の値のプールの値（varchar(20) の列と比べる値）が当たる水準</summary>
+    private static Dictionary<string, string[]> TextExpected =>
+        new(StringComparer.Ordinal)
+        {
+            [TextPool.AsciiHit] = [],
+            [TextPool.ExactLength] = ["str-exact-column-length"],
+            [TextPool.BeyondLength] = ["str-beyond-column-length"],
+            [TextPool.NonAscii] = ["str-non-ascii", "str-non-latin1"],
         };
 
     public static TheoryData<string> BoundaryIds() => Boundaries.Ids();

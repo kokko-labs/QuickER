@@ -19,6 +19,10 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContainerFixture fixture)
     : TranslatorParityEfCoreRuntimeTestsBase
 {
+    /// <summary>この派生の値の束縛の Theory が流す行（基底の <see cref="TranslatorParityEfCoreRuntimeTestsBase.Binding_MatchesCSharp"/> の出どころ）</summary>
+    public static TheoryData<string> BindingIds() =>
+        BindingIdsOf<TranslatorParityEfCoreSqlServerRuntimeTests>();
+
     /// <summary>EF Core（SQL Server）の答えが C# と割れると分かっている行と、その理由</summary>
     /// <remarks>
     /// Unicode でない列と ASCII の外の文字の定数の比較は、EF Core が定数を列の型の非 Unicode のリテラル（<c>N</c> の無い
@@ -33,6 +37,9 @@ public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContain
         string
     >(StringComparer.Ordinal)
     {
+        // 手書きの序数の operator < を、EF Core は列の照合順序（大文字小文字を区別しない既定の照合順序）の < で比べる
+        [TranslatorParityPredicateRows.ValueObjectUserLessOperator] =
+            ValueObjectHandWrittenOperator,
         ["boxed-decimal-bigint-equals-boxed-value"] = ObjectReferenceEquality,
         ["boxed-decimal-bigint-not-equals-boxed-value"] = ObjectReferenceEquality,
         ["boxed-decimal-bigint-equals-method-boxed-value"] = BoxedReceiverEqualsObject,
@@ -40,10 +47,8 @@ public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContain
             "手書きの LINQ の定数は非 Unicode のリテラルになり、ASCII の外の文字が化ける（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）",
         ["varchar-not-equals-non-ascii"] =
             "手書きの LINQ の定数は非 Unicode のリテラルになり、ASCII の外の文字が化ける（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）",
-        ["int-column-greater-decimal-column"] =
-            "整数の列と decimal の列の比較は、EF Core が整数の列を相手の列の型（decimal(10,2)）へ CAST し、整数部の桁が入らない行で桁あふれの例外になる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）",
-        ["int-column-equals-decimal-column"] =
-            "整数の列と decimal の列の比較は、EF Core が整数の列を相手の列の型（decimal(10,2)）へ CAST し、整数部の桁が入らない行で桁あふれの例外になる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）",
+        ["int-column-greater-decimal-column"] = ColumnCast,
+        ["int-column-equals-decimal-column"] = ColumnCast,
         ["binary-equals-value"] = BinaryPadding,
         ["binary-not-equals-value"] = BinaryPadding,
         ["binary-equals-trailing-zero-value"] = BinaryPadding,
@@ -56,6 +61,8 @@ public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContain
         ["binary-not-equals-zero-excess-value"] = BinaryPadding,
         ["binary-in-zero-excess-values"] = BinaryPadding,
         ["binary-in-array-zero-excess-values"] = BinaryPadding,
+        ["vo-bin-generated-equals-value"] = BinaryPadding,
+        ["vo-bin-generated-list-contains"] = BinaryPadding,
         ["time-out-of-day-equals"] = TimeOutOfDay,
         ["time-out-of-day-equals-method"] = TimeOutOfDay,
         ["time-out-of-day-not-equals-negative"] = TimeOutOfDay,
@@ -68,6 +75,7 @@ public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContain
         ["time-out-of-day-in-mixed"] = TimeOutOfDay,
         ["time-out-of-day-not-in-only"] = TimeOutOfDay,
         ["int-key-sign-cast-equals-decimal-sign-boundary"] = SignOnlyCastDecimalValue,
+        ["ordering-cast-only-key"] = OrderingSignOnlyCast,
         ["comparer-contravariant-object-comparer-contains"] = TranslatorFixGap,
         ["comparer-sorted-object-set-contains"] = TranslatorFixGap,
         ["column-datetime-to-offset-greater-or-equal"] = TranslatorFixColumnOffsetConversion,
@@ -81,19 +89,32 @@ public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContain
     /// （SqlClient が利用者の型を <see cref="IConvertible"/> でないとして断る）
     /// </remarks>
     protected override IReadOnlyDictionary<string, Type> KnownParameterRefusals { get; } =
-        new Dictionary<string, Type>(
-            KnownRows
-                .Where(pair => pair.Value == TimeOutOfDay)
-                .ToDictionary(
-                    pair => pair.Key,
-                    _ => typeof(OverflowException),
-                    StringComparer.Ordinal
-                ),
-            StringComparer.Ordinal
-        )
-        {
-            [UserEqualsElementRowId] = typeof(InvalidCastException),
-        };
+        KnownRows
+            .Where(pair => pair.Value == TimeOutOfDay)
+            .Select(pair => KeyValuePair.Create(pair.Key, typeof(OverflowException)))
+            // 手書きの operator ! は、EF Core の SQL Server プロバイダが bool の定数を値オブジェクトの変換に通してリテラルを書こうとし、
+            // InvalidCastException で断る（理由は基底の CommonKnown の同じ行）
+            .Append(
+                KeyValuePair.Create(
+                    TranslatorParityPredicateRows.ValueObjectUserNotOperator,
+                    typeof(InvalidCastException)
+                )
+            )
+            // 要素の型が object の並びの、利用者の Equals(object) を持つ要素は、ドライバが値を束縛できずに断る（理由は基底の CommonKnown の同じ行）
+            .Append(KeyValuePair.Create(UserEqualsElementRowId, typeof(InvalidCastException)))
+            .ToDictionary(StringComparer.Ordinal);
+
+    /// <inheritdoc />
+    /// <remarks>理由が <see cref="TimeOutOfDay"/>（SqlClient が断る）・<see cref="ColumnCast"/>（DB が桁あふれで断る）の行を、理由から機械的に選ぶ</remarks>
+    protected override IReadOnlySet<string> KnownRefusalsOnly { get; } =
+        KnownRows
+            .Where(pair => pair.Value is TimeOutOfDay or ColumnCast)
+            .Select(pair => pair.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>整数の列と decimal の列の比較の割り切りの理由</summary>
+    private const string ColumnCast =
+        "整数の列と decimal の列の比較は、EF Core が整数の列を相手の列の型（decimal(10,2)）へ CAST し、整数部の桁が入らない行で桁あふれの例外になる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）";
 
     /// <summary>time の列と範囲の外の TimeSpan の割り切りの理由</summary>
     private const string TimeOutOfDay =
@@ -105,6 +126,10 @@ public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContain
 
     /// <inheritdoc />
     protected override IReadOnlyDictionary<string, string> Known => KnownRows;
+
+    /// <inheritdoc />
+    /// <remarks>コンテナの既定の照合順序は大文字小文字を無視する</remarks>
+    protected override bool ComparesTextIgnoringCase => true;
 
     /// <inheritdoc />
     protected override IReadOnlyDictionary<string, BinaryColumnLength>? BinaryColumnLengths =>
@@ -126,4 +151,13 @@ public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContain
             )
             .BuildServiceProvider();
     }
+
+    /// <inheritdoc />
+    protected override ServiceProvider CreateValueObjectProvider() =>
+        ValueObjectBinding.CreateProvider(options =>
+            options
+                .UseSqlServer(fixture.ConnectionString)
+                .IgnoreServiceProviderCacheLimit()
+                .AddInterceptors(BindingParameterCapture.EfCoreInterceptor)
+        );
 }

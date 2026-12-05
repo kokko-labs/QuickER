@@ -48,6 +48,9 @@ internal static class BackendParityDimensions
     /// <summary>因子：その保存に当たる Save フックの規則の振る舞い</summary>
     public const string HookRule = "HookRule";
 
+    /// <summary>因子：グラフ保存の形（<see cref="ParityGraphShape"/>。形を 2 つ持つ保存は、形ごとに 1 つ数える）</summary>
+    public const string GraphShape = "GraphShape";
+
     /// <summary>規則が当たらない保存・連絡先の関係を持たない手の水準</summary>
     private const string NoneLevel = "None";
 
@@ -59,6 +62,7 @@ internal static class BackendParityDimensions
         "UpdateOrder",
         "SaveCustomer",
         "UpdateCustomer",
+        "SaveEmployee",
     ];
 
     /// <summary>リモート面に無い操作（Include の取得・列の条件の一括削除・除外 blob の Stream アクセサ）</summary>
@@ -81,6 +85,15 @@ internal static class BackendParityDimensions
 
     /// <summary>顧客のグラフ保存（Save フックの規則が当たり得る手）</summary>
     private static readonly string[] CustomerSaveKinds = ["SaveCustomer", "SaveManyCustomers"];
+
+    /// <summary>顧客のグラフ保存の形</summary>
+    private static readonly string[] CustomerShapes =
+    [
+        nameof(ParityGraphShape.ContactOtherParent),
+        nameof(ParityGraphShape.ContactSameParentTwice),
+        nameof(ParityGraphShape.ReferrerHeld),
+        nameof(ParityGraphShape.TakesReleasedName),
+    ];
 
     /// <summary>顧客のスロット（それ以外は注文のスロット）</summary>
     private static readonly string[] CustomerSlots =
@@ -133,6 +146,7 @@ internal static class BackendParityDimensions
                         new Level("AttachContact"),
                         new Level("AttachReferral"),
                         new Level("EditCustomerNote"),
+                        new Level("EditCustomerName"),
                         new Level("EditCustomerCode"),
                         new Level("SetReferrer"),
                         new Level("ClearReferrer"),
@@ -145,6 +159,11 @@ internal static class BackendParityDimensions
                         new Level("SaveManyCustomers"),
                         new Level("UpdateCustomer"),
                         new Level("NewCustomerRoot"),
+                        new Level("InsertEmployee"),
+                        new Level("LoadEmployee"),
+                        new Level("AttachEmployee"),
+                        new Level("RetargetEmployee"),
+                        new Level("SaveEmployee"),
                     ],
                     "操作の記録の型（挿入は行の表で、削除の印は行の表で、顧客の編集は列で、連絡先の編集は付け替えか外すかで分ける。グラフ保存は根の表で分ける）"
                 ),
@@ -204,6 +223,16 @@ internal static class BackendParityDimensions
                     ],
                     "受け入れた手の差を持つ手か（BackendParityKnownDifferences.AcceptedDeviations・列の末尾にだけ置く。宣言した実装先はその手から後を比べない）"
                 ),
+                new Factor(
+                    GraphShape,
+                    [
+                        new Level(NoneLevel),
+                        .. Enum.GetValues<ParityGraphShape>()
+                            .Where(value => value != ParityGraphShape.None)
+                            .Select(value => new Level(value.ToString())),
+                    ],
+                    "列の途中のグラフ保存の形（外部キーが同じ保存のほかの行も指すのにナビゲーションは 1 本だけ＝EF Core の登録の fix-up がコレクションを書き換える形・同じ保存の行が手放す一意な名前を取る形。形を持たない手は None）"
+                ),
             ],
             isValid: IsValid
         );
@@ -251,9 +280,11 @@ internal static class BackendParityDimensions
                 "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityDimensions.cs",
                 "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityGenerator.cs",
                 "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityGenerator.Customers.cs",
+                "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityGenerator.Employees.cs",
                 "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityGenerator.Values.cs",
                 "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityKnownDifferences.cs",
                 "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityOperations.cs",
+                "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityOperations.SelfReference.cs",
                 "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityRunner.cs",
                 "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityRuntimeTests.cs",
                 "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityScenarios.cs",
@@ -291,19 +322,51 @@ internal static class BackendParityDimensions
 
         foreach (var op in scenario.Ops)
         {
-            yield return new Dictionary<string, string>(StringComparer.Ordinal)
+            foreach (var shape in ShapesOf(op))
             {
-                [Mode] = mode,
-                [OpKind] = KindOf(op),
-                [Concurrency] = ConcurrencyOf(op),
-                [Deviation] = op is DeviatingOp deviating
-                    ? deviating.Deviation.ToString()
-                    : NoDeviation,
-                [ContactRelation] = ContactRelationOf(op),
-                [HookRule] =
-                    rule is not null && HoldsHookSlot(op) ? rule.Behavior.ToString() : NoneLevel,
-            };
+                yield return new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [Mode] = mode,
+                    [OpKind] = KindOf(op),
+                    [Concurrency] = ConcurrencyOf(op),
+                    [Deviation] = op is DeviatingOp deviating
+                        ? deviating.Deviation.ToString()
+                        : NoDeviation,
+                    [ContactRelation] = ContactRelationOf(op),
+                    [HookRule] =
+                        rule is not null && HoldsHookSlot(op)
+                            ? rule.Behavior.ToString()
+                            : NoneLevel,
+                    [GraphShape] = shape,
+                };
+            }
         }
+    }
+
+    /// <summary>保存の手が書いたグラフの形（形ごとに 1 つ。形を持たない手は <c>None</c> の 1 つ）</summary>
+    private static IEnumerable<string> ShapesOf(ParityOp op)
+    {
+        var shape = op switch
+        {
+            DeviatingOp deviating => deviating.Inner switch
+            {
+                SaveOp save => save.Shape,
+                SaveManyCustomersOp many => many.Shape,
+                _ => ParityGraphShape.None,
+            },
+            SaveOp save => save.Shape,
+            SaveManyCustomersOp many => many.Shape,
+            _ => ParityGraphShape.None,
+        };
+
+        if (shape == ParityGraphShape.None)
+        {
+            return [NoneLevel];
+        }
+
+        return Enum.GetValues<ParityGraphShape>()
+            .Where(value => value != ParityGraphShape.None && shape.HasFlag(value))
+            .Select(value => value.ToString());
     }
 
     /// <summary>操作の種類（知らない型は型の名前を返す＝宣言していない水準として観測が断る）</summary>
@@ -316,11 +379,17 @@ internal static class BackendParityDimensions
             InsertOp { Row: NullColumnOrderRow } => "InsertOrder",
             InsertOp { Row: LineRow } => "InsertLine",
             InsertOp { Row: ContactRow } => "InsertContact",
+            InsertOp { Row: EmployeeRow } => "InsertEmployee",
             LoadOp { Table: "customers" } => "LoadCustomer",
+            LoadOp { Table: "employees" } => "LoadEmployee",
+            AttachEmployeeOp => "AttachEmployee",
+            EditEmployeeOp => "RetargetEmployee",
+            SaveOp { Slot: "E" } => "SaveEmployee",
             LoadOp => "Load",
             LoadCustomerWithContactsOp => "LoadCustomerWithContacts",
             AttachContactOp => "AttachContact",
             AttachChildCustomerOp => "AttachReferral",
+            EditCustomerOp { NewName: not null } => "EditCustomerName",
             EditCustomerOp { Code: not null } => "EditCustomerCode",
             EditCustomerOp { Referrer: not null } => "SetReferrer",
             EditCustomerOp { ClearReferrer: true } => "ClearReferrer",
@@ -402,6 +471,7 @@ internal static class BackendParityDimensions
         assignment.TryGetValue(Deviation, out var deviation);
         assignment.TryGetValue(ContactRelation, out var relation);
         assignment.TryGetValue(HookRule, out var hook);
+        assignment.TryGetValue(GraphShape, out var shape);
 
         // 手の差の印は、その差を持つ手の種類にだけ付く（生成器が末尾に置く手と同じ対応）
         if (deviation is not null && deviation != NoDeviation && kind is not null)
@@ -508,6 +578,27 @@ internal static class BackendParityDimensions
                     deviation == nameof(ParityDeviation.HookEditsDeletedRow)
                     && hook != nameof(ParityHookBehavior.EditThenContinue)
                 )
+            )
+            {
+                return false;
+            }
+        }
+
+        // グラフの形は列の途中のグラフ保存にだけ書く（顧客の形は顧客の保存・社員の形は社員の保存）。末尾の手の保存（手の差の印・
+        // Save フックの規則）と保存でない手は形を持たず、社員の保存は単数形（並行性の扱いを渡す）
+        if (shape is not null && shape != NoneLevel)
+        {
+            var employeeShape = !CustomerShapes.Contains(shape);
+
+            if (
+                (
+                    kind is not null
+                    && (employeeShape ? kind != "SaveEmployee" : !CustomerSaveKinds.Contains(kind))
+                )
+                || (deviation is not null && deviation != NoDeviation)
+                || (hook is not null && hook != NoneLevel)
+                || (relation is not null && relation != NotApplicable)
+                || (employeeShape && concurrency == NotApplicable)
             )
             {
                 return false;

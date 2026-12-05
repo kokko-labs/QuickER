@@ -11,6 +11,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using QuickER.Tests.TestSupport;
 using Xunit;
+using Vo = QuickER.Tests.GeneratedTranslatorParityVoFixture;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
@@ -31,6 +32,11 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// 生成物は 2 通り。SQL Server・SQLite の派生はチェックイン済みのフィクスチャ（SQL Server 方言で生成。SQLite の型マッパーの
 /// 生成物と Fluent が同じ）を流し、PostgreSQL・MySQL・Oracle の派生は方言切替で写した図を実行時に生成した物
 /// （<see cref="TranslatorParityEfCoreGenerated"/>）を流す。
+/// </para>
+/// <para>
+/// 値オブジェクトの列の行（述語の表の <see cref="ValueObjectProbePredicate"/>・値の束縛の生成の表の列の形 <c>value-object</c>）は、同じ図の
+/// probes と probe_notes を値オブジェクトありで生成した物（<see cref="ValueObjectBinding"/>）へ、式の中の型・メソッド・捕捉した値ごと付け替えて
+/// 流す（<see cref="TranslatorParityValueObjectRetarget"/>）。シードは列ごとに値オブジェクトの <c>Create</c> で包む。
 /// </para>
 /// <para>
 /// 表の行のうち EF Core の答えが C# と割れるものは、派生の <see cref="Known"/> に理由つきで宣言する（宣言した行が一致したら赤）。
@@ -104,6 +110,21 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
         ["contains-receiver-collection-over-user-list"] = UserContains,
         ["contains-receiver-keyed-collection-same-types"] = UserContains,
         ["contains-receiver-user-contains-method"] = UntranslatableUserContainsMethod,
+        ["ordering-sign-cast-negative-key"] = OrderingSignOnlyCast,
+        ["user-decimal-tolerance-contains-int-column"] = UntranslatableUserContainsMethod,
+        [TranslatorParityPredicateRows.ValueObjectUserNotOperator] = ValueObjectHandWrittenOperator,
+        ["vo-xy-user-equals-string"] = ValueObjectUserCode,
+        ["vo-xy-user-equals-string-negated"] = ValueObjectUserCode,
+        ["vo-xy-user-conversion-to-string"] = ValueObjectUserCode,
+        ["vo-xy-user-conversion-to-string-like"] = ValueObjectUserCode,
+        ["vo-name-user-bool"] = ValueObjectUserCode,
+        ["vo-name-user-bool-not"] = ValueObjectUserCode,
+        ["vo-name-user-bool-double-not"] = ValueObjectUserCode,
+        ["vo-ratio-user-ordered-raw-less"] = ValueObjectRawParameter,
+        ["vo-ratio-user-ordered-raw-greater"] = ValueObjectRawParameter,
+        ["vo-ratio-user-ordered-raw-less-negated"] = ValueObjectRawParameter,
+        ["vo-ratio-user-ordered-raw-greater-negated"] = ValueObjectRawParameter,
+        ["vo-boxed-list-contains-generated-other-type"] = ValueObjectRawParameter,
         ["contains-receiver-linq-comparer-append"] = TranslatorFixGap,
         ["contains-receiver-linq-comparer-cast"] = TranslatorFixGap,
         ["contains-receiver-linq-comparer-concat"] = TranslatorFixGap,
@@ -201,6 +222,114 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     private const string TranslatorFixArrayList =
         "EF Core は ArrayList を継いだ型のパラメータに型の対応を付けられず（\"does not have a type mapping assigned\" の InvalidOperationException）断る。黙って違う行を返す形ではない（修正の区切り「翻訳器」の指摘 5XTB2 の行で見た）";
 
+    /// <summary>値オブジェクトに手書きした演算子の割れの理由（派生の <see cref="Known"/> も使う）</summary>
+    protected const string ValueObjectHandWrittenOperator =
+        TranslatorParityBindingKnownFailures.EfCoreValueObjectHandWrittenOperatorReason
+        + "（指摘 "
+        + TranslatorParityBindingKnownFailures.EfCoreValueObjectHandWrittenOperatorFinding
+        + "・Pending・"
+        + TranslatorParityBindingKnownFailures.EfCoreLedgerReleaseSlice
+        + "）";
+
+    /// <summary>値オブジェクトの型に利用者が書いた等値・Equals・明示の変換を EF Core が見ずに中の値で比べる割れの理由</summary>
+    private const string ValueObjectUserCode =
+        TranslatorParityBindingKnownFailures.EfCoreValueObjectUserCodeReason
+        + "（指摘 "
+        + TranslatorParityBindingKnownFailures.EfCoreValueObjectUserCodeFinding
+        + "・Pending・"
+        + TranslatorParityBindingKnownFailures.EfCoreLedgerReleaseSlice
+        + "）";
+
+    /// <summary>
+    /// 値オブジェクトの型に利用者が書いた大文字小文字を無視する等値（手書きの ==・上書きした型つきの Equals）の行で、DB が文字列を大文字小文字を
+    /// 区別して比べる方言でだけ割れる行（<see cref="ComparesTextIgnoringCase"/> が偽の派生だけが数える）
+    /// </summary>
+    /// <remarks>
+    /// EF Core は利用者の比べ方を見ずに中の値の等値を SQL に書き、答えは DB の照合順序で決まる。SQL Server・MySQL の既定の照合順序は大文字小文字を
+    /// 無視するので、利用者の比べ方と同じ行を返す。SQLite・PostgreSQL・Oracle は区別するので、大文字だけ違う行を落とす。
+    /// </remarks>
+    private static readonly IReadOnlyDictionary<
+        string,
+        string
+    > CaseSensitiveValueObjectUserCodeKnown = new[]
+    {
+        "vo-xy-user-equality-value",
+        "vo-xy-user-equality-not-equals-value",
+        "vo-xy-user-equality-negated-value",
+        "vo-group-user-equals-operator",
+        "vo-group-user-equals-object",
+        "vo-group-user-equals-method",
+        "vo-group-user-equals-list-contains",
+        "vo-group-user-equals-hash-set-contains",
+    }.ToDictionary(id => id, _ => ValueObjectUserCode, StringComparer.Ordinal);
+
+    /// <summary>
+    /// DB の既定の照合順序が文字列を大文字小文字を無視して比べるか（SQL Server・MySQL の派生が真にする。既定は偽）
+    /// </summary>
+    protected virtual bool ComparesTextIgnoringCase => false;
+
+    /// <summary>値オブジェクトの列と比べる値を EF Core が値オブジェクトの変換に通せずに断る割れの理由</summary>
+    private const string ValueObjectRawParameter =
+        TranslatorParityBindingKnownFailures.EfCoreValueObjectRawParameterReason
+        + "（指摘 "
+        + TranslatorParityBindingKnownFailures.EfCoreValueObjectRawParameterFinding
+        + "・Pending・"
+        + TranslatorParityBindingKnownFailures.EfCoreLedgerReleaseSlice
+        + "）";
+
+    /// <summary>
+    /// 5 方言とも、生成の値オブジェクトの順序の演算子を SQL の比較で書いて割れる述語の表の行（値の束縛の生成の表の規則と同じ写し
+    /// <see cref="EfCoreValueObjectOperators.AsSqlComparison"/> で、値オブジェクトのシードへ当てた答えが C# と違う行を選ぶ）。
+    /// <see cref="CommonKnown"/>・派生の <see cref="Known"/> と重ねない
+    /// </summary>
+    private static readonly Lazy<IReadOnlyDictionary<string, string>> ValueObjectOrderingKnown =
+        new(() =>
+        {
+            var seeds = TranslatorParityRuntimeTestsBase.SeedValueObjectProbes().ToList();
+            var reason =
+                TranslatorParityBindingKnownFailures.EfCoreValueObjectOrderingNullsReason
+                + "（指摘 "
+                + TranslatorParityBindingKnownFailures.EfCoreValueObjectOrderingNullsFinding
+                + "・Pending・"
+                + TranslatorParityBindingKnownFailures.EfCoreLedgerReleaseSlice
+                + "）";
+
+            return TranslatorParityPredicateRows
+                .Table.Where(row =>
+                    row.Input is ValueObjectProbePredicate input
+                    && EfCoreValueObjectOperators.HasGeneratedOrdering(input.Predicate)
+                    && HitsOf(input.Predicate, seeds)
+                        != HitsOf(
+                            EfCoreValueObjectOperators.AsSqlComparison(input.Predicate),
+                            seeds
+                        )
+                )
+                .ToDictionary(row => row.Id, _ => reason, StringComparer.Ordinal);
+        });
+
+    /// <summary>述語が当たる値オブジェクトのシードの主キー（昇順・コンマ区切り）</summary>
+    private static string HitsOf(LambdaExpression predicate, IReadOnlyList<Vo.ProbeEntity> seeds)
+    {
+        var compiled = predicate.Compile();
+
+        return string.Join(
+            ",",
+            seeds
+                .Where(seed => (bool)compiled.DynamicInvoke(seed)!)
+                .Select(seed => seed.ProbeId.Value)
+                .Order()
+        );
+    }
+
+    /// <summary>
+    /// 並びのキーの列の側の符号だけの変換（(uint)・(ulong)）の割れの理由。並びの組み立ては変換を残すが、EF Core 版は 5 方言とも負の値を
+    /// 折り返さない変換に書くので、C# が折り返して後ろへ回す負の値の行が前に並ぶ（生成の表の既知の失敗の規則 SignOnlyColumnCast と同じ振る舞い）
+    /// </summary>
+    protected const string OrderingSignOnlyCast =
+        "EF Core 版は並びのキーの列の側の符号だけの変換を負の値を折り返さない変換に書き、C# が折り返して後ろへ回す負の値の行を前に並べる（指摘 "
+        + TranslatorParityBindingKnownFailures.EfCoreNarrowingColumnCastFinding
+        + "・Pending・きっかけ待ち。docs/code-generation.md「Letter case, whitespace, and date parts」の EF Core 版の Known limitation に、列は変換せずに値の側を変換する回避を書いた）";
+
     private const string UserContains =
         "EF Core は、答える Contains が利用者の型（IList の実装・new で隠した Contains・利用者の IList を包む Collection・キーで答える KeyedCollection<int, int>）でも、Contains を呼ばずに要素を列挙して値の IN にする（Contains が既定の等値でなければ、黙って違う行を返す）。QuickER 版は答える型を名指しして断る（EF Core 版だけの空き・QuickER 版を先にする方針のきっかけ待ち。区切り「QuickER 版の翻訳の取り残し」のフェーズ 3 で見つけた）";
 
@@ -242,6 +371,8 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     /// </remarks>
     private IReadOnlyDictionary<string, string> AllKnown =>
         CommonKnown
+            .Concat(ValueObjectOrderingKnown.Value)
+            .Concat(ComparesTextIgnoringCase ? None : CaseSensitiveValueObjectUserCodeKnown)
             .Concat(Known)
             .Where(entry =>
                 entry.Value != TranslatorFixColumnOffsetConversion
@@ -282,28 +413,56 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     /// </summary>
     protected virtual IReadOnlyDictionary<string, string> NotApplicable => None;
 
-    /// <summary>
-    /// 流せない行の全部：派生の <see cref="NotApplicable"/> と、値オブジェクトの列の行（<see cref="ValueObjectProbePredicate"/>。EF Core 版の生成物は
-    /// 値オブジェクトを持たず、列の型が違うので付け替えられない）
-    /// </summary>
-    private IReadOnlyDictionary<string, string> NotRunnable =>
-        NotApplicable
-            .Concat(
-                TranslatorParityPredicateRows
-                    .Table.Where(row => row.Input is ValueObjectProbePredicate)
-                    .Select(row => KeyValuePair.Create(row.Id, ValueObjectRowReason))
-            )
-            .ToDictionary(StringComparer.Ordinal);
-
-    private const string ValueObjectRowReason =
-        "EF Core 版の生成物（TranslatorParityEfCoreFixture・方言切替の実行時の生成）は値オブジェクトを持たず、値オブジェクトの列の型が違う";
-
     /// <summary>流す生成物（既定はチェックイン済みのフィクスチャ）</summary>
     protected virtual TranslatorParityEfCoreBinding Binding =>
         TranslatorParityEfCoreBinding.CheckedIn;
 
+    /// <summary>値オブジェクトの列の行を流す生成物（既定はチェックイン済みの値オブジェクトのフィクスチャ）</summary>
+    protected virtual TranslatorParityEfCoreBinding ValueObjectBinding =>
+        TranslatorParityEfCoreBinding.CheckedInValueObjects;
+
     /// <summary>スキーマを作り直し、生成の EF Core 版 Repository を登録した DI コンテナを返す</summary>
     protected abstract Task<ServiceProvider> CreateProviderAsync();
+
+    /// <summary>
+    /// <see cref="CreateProviderAsync"/> が作り直した同じ DB へ、<see cref="ValueObjectBinding"/> の EF Core 版 Repository を登録した DI コンテナを返す
+    /// （スキーマは作り直さない）
+    /// </summary>
+    protected abstract ServiceProvider CreateValueObjectProvider();
+
+    /// <summary>スキーマを作り直し、行が使う生成物（値オブジェクトの列の行なら <see cref="ValueObjectBinding"/>）の DI コンテナを返す</summary>
+    /// <param name="valueObject">値オブジェクトの列の行か</param>
+    private async Task<ServiceProvider> CreateProviderAsync(bool valueObject)
+    {
+        var provider = await CreateProviderAsync();
+
+        if (!valueObject)
+        {
+            return provider;
+        }
+
+        await provider.DisposeAsync();
+
+        return CreateValueObjectProvider();
+    }
+
+    /// <summary>行が使う生成物（値オブジェクトの列の行なら <see cref="ValueObjectBinding"/>）</summary>
+    /// <param name="valueObject">値オブジェクトの列の行か</param>
+    private TranslatorParityEfCoreBinding BindingFor(bool valueObject) =>
+        valueObject ? ValueObjectBinding : Binding;
+
+    /// <summary>述語を行が使う生成物のエンティティへ付け替える（値オブジェクトの列の行は式の中の型・捕捉した値ごと写す）</summary>
+    /// <param name="source">述語の表・値の束縛の生成の表の述語</param>
+    /// <param name="valueObject">値オブジェクトの列の行か</param>
+    /// <param name="entityName">生成物のエンティティの型名</param>
+    private (LambdaExpression? Lambda, string? Problem) RetargetRow(
+        LambdaExpression source,
+        bool valueObject,
+        string entityName
+    ) =>
+        valueObject
+            ? TranslatorParityValueObjectRetarget.Retarget(source, ValueObjectBinding)
+            : Retarget(source, Binding.Type(entityName));
 
     /// <summary>
     /// シードの値を、生成物のプロパティへ入れる値へ直す（既定はそのまま）。方言のプロバイダの規則に合わせるときだけ差し込む
@@ -324,11 +483,54 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     {
         var ids = TranslatorParityPredicateRows.Table.Select(row => row.Id).ToHashSet();
         Known.Keys.Intersect(CommonKnown.Keys).Should().BeEmpty();
+        Known.Keys.Intersect(ValueObjectOrderingKnown.Value.Keys).Should().BeEmpty();
+        CommonKnown.Keys.Intersect(ValueObjectOrderingKnown.Value.Keys).Should().BeEmpty();
         AllKnown.Keys.Concat(NotApplicable.Keys).Where(id => !ids.Contains(id)).Should().BeEmpty();
-        AllKnown.Keys.Intersect(NotRunnable.Keys).Should().BeEmpty();
+        AllKnown.Keys.Intersect(NotApplicable.Keys).Should().BeEmpty();
         KnownParameterRefusals.Keys.Where(id => !AllKnown.ContainsKey(id)).Should().BeEmpty();
         CommonParameterRefusals.Keys.Where(id => !CommonKnown.ContainsKey(id)).Should().BeEmpty();
+        KnownRefusalsOnly.Where(id => !AllKnown.ContainsKey(id)).Should().BeEmpty();
+        CommonRefusalsOnly.Where(id => !CommonKnown.ContainsKey(id)).Should().BeEmpty();
     }
+
+    /// <summary>
+    /// <see cref="Known"/> のうち、割れ方を断ること（翻訳の失敗・DB の例外・<see cref="KnownParameterRefusals"/> に載せた型の例外）に限る行
+    /// （既定は無し。載せた行が例外にならずに答えを返したら、C# と割れていても赤）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 理由がプロバイダの断りを言い切る行に載せる。ほかの Known の行は割れ方を問わないので、断るはずの式を生成の書き換えが別の式に変えて
+    /// 黙って違う答えを返しても、同じ割れとして通ってしまう。
+    /// </para>
+    /// </remarks>
+    protected virtual IReadOnlySet<string> KnownRefusalsOnly { get; } =
+        new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>5 方言に共通の、割れ方を断ることに限る <see cref="CommonKnown"/> の行（理由が翻訳の失敗だけを言う行）</summary>
+    /// <remarks>
+    /// <para>
+    /// 理由が <see cref="UntranslatableContains"/>・<see cref="UntranslatableArrayList"/>・<see cref="UntranslatableIgnoreCaseEquals"/>・
+    /// <see cref="UntranslatableUserContainsMethod"/>・<see cref="SpanContainsWithComparer"/>・<see cref="ValueObjectRawParameter"/> の行を、理由から機械的に選ぶ。比較器を見ずに IN にする
+    /// こともある <see cref="ComparerSet"/> と、黙って違う答えを返す理由の行は選ばない。
+    /// </para>
+    /// <para>
+    /// 利用者の型の自前の Contains と比べる int の列（<c>user-decimal-tolerance-contains-int-column</c>）は、5 方言とも EF Core が LINQ の式を
+    /// 翻訳できずに断る。SQLite の整数と decimal の等値の書き換えが、この Contains を値の IN に変えると、利用者の Contains の ±0.5 の幅を落とした
+    /// 答えを黙って返す（書き換えは IN に訳される受け手だけに掛ける）。
+    /// </para>
+    /// </remarks>
+    private static readonly IReadOnlySet<string> CommonRefusalsOnly = CommonKnown
+        .Where(pair =>
+            pair.Value
+                is UntranslatableContains
+                    or UntranslatableArrayList
+                    or UntranslatableIgnoreCaseEquals
+                    or UntranslatableUserContainsMethod
+                    or SpanContainsWithComparer
+                    or ValueObjectRawParameter
+        )
+        .Select(pair => pair.Key)
+        .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// 列の側の DateTime から DateTimeOffset への変換の行が割れるかの判定（<see cref="ColumnOffsetConversionSplits"/>）が、時間帯の時差で
@@ -365,12 +567,17 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
 
     /// <summary>
     /// 5 方言に共通の、翻訳の失敗でなく引数の誤りの例外で割れる <see cref="CommonKnown"/> の行と例外の型：KeyedCollection の受け手は、EF Core が
-    /// 値の並びを AsQueryable に渡そうとして <see cref="ArgumentException"/> で断る
+    /// 値の並びを AsQueryable に渡そうとして <see cref="ArgumentException"/> で断り、値オブジェクトの列と比べる値オブジェクトでない値は、EF Core がパラメータを列の値の変換に通そうとして <see cref="InvalidCastException"/> で断る（<see cref="ValueObjectRawParameter"/>）
     /// </summary>
     private static readonly IReadOnlyDictionary<string, Type> CommonParameterRefusals =
         new Dictionary<string, Type>(StringComparer.Ordinal)
         {
             ["contains-receiver-keyed-collection"] = typeof(ArgumentException),
+            ["vo-ratio-user-ordered-raw-less"] = typeof(InvalidCastException),
+            ["vo-ratio-user-ordered-raw-greater"] = typeof(InvalidCastException),
+            ["vo-ratio-user-ordered-raw-less-negated"] = typeof(InvalidCastException),
+            ["vo-ratio-user-ordered-raw-greater-negated"] = typeof(InvalidCastException),
+            ["vo-boxed-list-contains-generated-other-type"] = typeof(InvalidCastException),
         };
 
     /// <summary>流せないと宣言した行が、生成物へ付け替えられない行とちょうど同じことを表明する</summary>
@@ -381,12 +588,16 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     {
         var unretargetable = TranslatorParityPredicateRows
             .Table.Where(row =>
-                Retarget(Input(row.Id).Predicate, Binding.Type(Input(row.Id).Entity)).Problem
+                RetargetRow(
+                    Input(row.Id).Predicate,
+                    row.Input is ValueObjectProbePredicate,
+                    Input(row.Id).Entity
+                ).Problem
                     is not null
             )
             .Select(row => row.Id);
 
-        unretargetable.Should().BeEquivalentTo(NotRunnable.Keys);
+        unretargetable.Should().BeEquivalentTo(NotApplicable.Keys);
     }
 
     /// <summary>
@@ -399,7 +610,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     )]
     public async Task Predicate_MatchesCSharp(string id)
     {
-        if (NotRunnable.TryGetValue(id, out var notApplicable))
+        if (NotApplicable.TryGetValue(id, out var notApplicable))
         {
             // 流せないことは NotApplicable_IsExactlyTheRowsThatCannotBeRetargeted が表明する
             TestContext.Current.TestOutputHelper?.WriteLine($"行 {id} は流せない: {notApplicable}");
@@ -407,7 +618,9 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
             return;
         }
 
-        await using var provider = await CreateProviderAsync();
+        await using var provider = await CreateProviderAsync(
+            TranslatorParityPredicateRows.Table[id].Input is ValueObjectProbePredicate
+        );
 
         List<long> expected;
         List<long> actual;
@@ -437,6 +650,14 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
             );
 
             return;
+        }
+
+        // 断って割れると宣言した行は、例外にならずに答えを返したら（C# と割れていても）赤
+        if (KnownRefusalsOnly.Contains(id) || CommonRefusalsOnly.Contains(id))
+        {
+            Assert.Fail(
+                $"行 {id} は断って割れると宣言している（{AllKnown[id]}）のに、例外にならずに答えを返した（実際 [{string.Join(", ", actual)}]・C# [{string.Join(", ", expected)}]）"
+            );
         }
 
         // 並び替えの行は並びで割れる（同じ行の集まりで並びだけが違う）ので、並びまで比べて違うことを表明する
@@ -486,11 +707,24 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     // ===== 値の束縛の生成の表 =====
 
     /// <summary>派生が担う実装先（属性 <see cref="RuntimeCellAttribute"/> の述語の一致の実装先）</summary>
-    private RuntimeTarget BindingTarget =>
-        GetType()
+    private RuntimeTarget BindingTarget => TargetOf(GetType());
+
+    /// <summary>派生の型が担う実装先（属性 <see cref="RuntimeCellAttribute"/> の述語の一致の実装先）</summary>
+    /// <param name="testClass">派生の型</param>
+    private static RuntimeTarget TargetOf(Type testClass) =>
+        testClass
             .GetCustomAttributes<RuntimeCellAttribute>(inherit: false)
             .Single(cell => cell.Feature == RuntimeFeatures.TranslatorParity)
             .Target;
+
+    /// <summary>
+    /// 派生の値の束縛の Theory が流す行（派生が担う実装先で <see cref="TranslatorParityBindingRows.RunsOn"/> が真の行。派生は
+    /// <c>BindingIds</c> をこの関数で返す）
+    /// </summary>
+    /// <typeparam name="TSelf">派生の型</typeparam>
+    protected static TheoryData<string> BindingIdsOf<TSelf>()
+        where TSelf : TranslatorParityEfCoreRuntimeTestsBase =>
+        TranslatorParityBindingRows.IdsFor(TargetOf(typeof(TSelf)));
 
     /// <summary>
     /// 値の束縛の生成の表（<see cref="TranslatorParityBindingRows"/>）の 1 行が、EF Core 版でも C# の評価と同じ答えを返すことを検証する
@@ -502,13 +736,10 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     /// 経路の操作のコマンドのパラメータを結果に残す。
     /// </remarks>
     [Theory(DisplayName = "[翻訳パリティ/EF Core] 値の束縛の生成の表の行が C# と同じ答えを返す")]
-    [MemberData(
-        nameof(TranslatorParityBindingRows.EfCoreIds),
-        MemberType = typeof(TranslatorParityBindingRows)
-    )]
+    [MemberData("BindingIds")]
     public async Task Binding_MatchesCSharp(string id)
     {
-        await using var provider = await CreateProviderAsync();
+        await using var provider = await CreateProviderAsync(IsValueObjectBindingRow(id));
         var outcome = await RunBindingRowAsync(provider, id);
 
         TranslatorParityBindingKnownFailures.AssertRow(BindingTarget, id, outcome);
@@ -527,7 +758,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
 
         foreach (var id in TranslatorParityBindingEvidence.CellRowIdsFor(BindingTarget))
         {
-            await using var provider = await CreateProviderAsync();
+            await using var provider = await CreateProviderAsync(IsValueObjectBindingRow(id));
             outcomes[id] = await RunBindingRowAsync(provider, id);
         }
 
@@ -541,13 +772,18 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     public void BindingKnown_NamesRowsTheTargetRuns() =>
         TranslatorParityBindingKnownFailures.Problems(BindingTarget).Should().BeEmpty();
 
+    /// <summary>値の束縛の生成の表の行が値オブジェクトの列の行か（列の形 <c>value-object</c>）</summary>
+    /// <param name="id">行の Id</param>
+    private static bool IsValueObjectBindingRow(string id) =>
+        TranslatorParityBindingRows.Rows[id].Input.Entity == BindingEntity.ValueObjectProbe;
+
     /// <summary>値の束縛の生成の表の 1 行のシードを写して入れ、経路を流して C# の評価と比べた結果を返す</summary>
     private async Task<BindingRunOutcome> RunBindingRowAsync(ServiceProvider provider, string id)
     {
         var row = TranslatorParityBindingRows.Rows[id].Input;
         var (entityName, repositoryName, seeds, setColumn) = row.Entity switch
         {
-            BindingEntity.Probe => (
+            BindingEntity.Probe or BindingEntity.ValueObjectProbe => (
                 "ProbeEntity",
                 "IProbeRepository",
                 (IEnumerable)TranslatorParityRuntimeTestsBase.SeedProbes(),
@@ -566,8 +802,10 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
                 "Label"
             ),
         };
-        var entityType = Binding.Type(entityName);
-        var (predicate, problem) = Retarget(row.Predicate, entityType);
+        var valueObject = row.Entity == BindingEntity.ValueObjectProbe;
+        var binding = BindingFor(valueObject);
+        var entityType = binding.Type(entityName);
+        var (predicate, problem) = RetargetRow(row.Predicate, valueObject, entityName);
 
         if (predicate is null)
         {
@@ -589,7 +827,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
             }
         }
 
-        var repository = provider.GetRequiredService(Binding.Type(repositoryName));
+        var repository = provider.GetRequiredService(binding.Type(repositoryName));
 
         foreach (var seed in seeds)
         {
@@ -597,7 +835,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
         }
 
         var stored = await TranslatorParityEfCoreBinding.QueryAsync(repository, null, Ct);
-        var compiled = predicate.Compile();
+        var compiled = TranslatorParityBindingRows.ForCSharp(predicate).Compile();
         var hits = stored.Where(e => (bool)compiled.DynamicInvoke(e)!).Select(KeyOf).ToList();
         var path = row.QueryPath;
         var expected = path switch
@@ -620,7 +858,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
                     TranslatorParityBindingRows.ExecuteDelete =>
                         $"deleted={await TranslatorParityEfCoreBinding.ExecuteDeleteAsync(repository, predicate, Ct)}",
                     TranslatorParityBindingRows.ExecuteUpdate =>
-                        $"rows={await Binding.ExecuteUpdateAsync(provider, entityType, predicate, setColumn, Ct)}",
+                        $"rows={await binding.ExecuteUpdateAsync(provider, entityType, predicate, setColumn, Ct)}",
                     _ => BindingRunOutcome.Keys(
                         (
                             await TranslatorParityEfCoreBinding.QueryAsync(
@@ -727,8 +965,11 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     )
     {
         var (entityName, repositoryName, seeds, source) = Input(id);
-        var entityType = Binding.Type(entityName);
-        var (predicate, problem) = Retarget(source, entityType);
+        var valueObject =
+            TranslatorParityPredicateRows.Table[id].Input is ValueObjectProbePredicate;
+        var binding = BindingFor(valueObject);
+        var entityType = binding.Type(entityName);
+        var (predicate, problem) = RetargetRow(source, valueObject, entityName);
 
         if (predicate is null)
         {
@@ -750,7 +991,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
             }
         }
 
-        var repository = provider.GetRequiredService(Binding.Type(repositoryName));
+        var repository = provider.GetRequiredService(binding.Type(repositoryName));
         var count = 0;
 
         foreach (var seed in seeds)
@@ -872,17 +1113,26 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
         return (expected, actual, predicate);
     }
 
-    /// <summary>行のキー（probes は probe_id・ほかは id）</summary>
-    private static long KeyOf(object entity) =>
-        Convert.ToInt64(
-            (
-                entity.GetType().GetProperty("ProbeId") ?? entity.GetType().GetProperty("Id")
-            )!.GetValue(entity),
+    /// <summary>行のキー（probes は probe_id・ほかは id。値オブジェクトのキーは中の値）</summary>
+    private static long KeyOf(object entity)
+    {
+        var key = (
+            entity.GetType().GetProperty("ProbeId") ?? entity.GetType().GetProperty("Id")
+        )!.GetValue(entity);
+
+        return Convert.ToInt64(
+            TranslatorParityValueObjectRetarget.TryUnderlying(key, out var underlying)
+                ? underlying
+                : key,
             System.Globalization.CultureInfo.InvariantCulture
         );
+    }
 
     /// <summary>翻訳器の一致のフィクスチャのエンティティを、同じ名前の列のプロパティへ写して生成物のエンティティにする</summary>
-    /// <remarks>生成物に無い列（方言切替が写せず外した列）は写さない。その列を参照する行は流さない（<see cref="NotApplicable"/>）。</remarks>
+    /// <remarks>
+    /// <para>生成物に無い列（方言切替が写せず外した列）は写さない。その列を参照する行は流さない（<see cref="NotApplicable"/>）。</para>
+    /// <para>値オブジェクトの列へは、<see cref="SeedValue"/> で直した値を値オブジェクトの <c>Create</c> で包んで入れる（null は null）。</para>
+    /// </remarks>
     private object Copy(object source, Type targetType)
     {
         var target = Activator.CreateInstance(targetType)!;
@@ -891,7 +1141,16 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
         {
             if (targetType.GetProperty(property.Name) is { } destination)
             {
-                destination.SetValue(target, SeedValue(destination, property.GetValue(source)));
+                var value = SeedValue(destination, property.GetValue(source));
+                destination.SetValue(
+                    target,
+                    TranslatorParityValueObjectRetarget.IsValueObject(destination.PropertyType)
+                        ? TranslatorParityValueObjectRetarget.Create(
+                            destination.PropertyType,
+                            value
+                        )
+                        : value
+                );
             }
         }
 

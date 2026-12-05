@@ -963,6 +963,8 @@ A date part (`x.At.Value.Date == day`) has no column type to take, so the QuickE
 > On the EF Core Repository, a narrowing cast written on a column (`Query().Where(x => (short)x.Id == -1)`) does not wrap around as it does in C# (SQL Server, PostgreSQL, and Oracle can fail on a row whose value lies outside the target type, and SQLite and MySQL compare the column as if there were no cast), so compare the column without the cast and widen the value side instead.
 > A cast that only changes the sign (`(uint)x.Id`, `(ulong)x.Id`) does not wrap a negative value around as C# does either, so on a column with negative values the answer differs or the query fails, depending on the provider.
 > Compare the column without the cast and convert the value side instead.
+> Such a cast in a sort key (`OrderBy(x => (uint)x.Id)`, `OrderBy(x => (int)x.Ratio)`) does not order as C# does either: the rows follow the database's own conversion (MySQL orders by the value before the cast), and the EF Core SQLite provider refuses a sort key cast to `ulong`.
+> Sort by the column without the cast instead.
 > A mini DSL condition compares a column with a value only, so a named query does not meet this.
 
 > **Known limitation**: the EF Core Repository sends a `char` value compared with an `int` column (`Query().Where(x => x.Id > letter)` with `letter` a `char`) as text instead of the number C# compares.
@@ -1123,15 +1125,13 @@ An EF Core graph save counts the replacement as one row, where the other backend
 Within a stage, rows keep graph order, so a row that refers to a new row is written after it.
 Every backend fires the save hooks in this order, and the QuickER and in-memory repositories also write the rows in it.
 EF Core orders the statements of its single `SaveChanges` itself; how it follows the same rules is described in [EF Core mode](#ef-core-mode-generateefcorerepositories).
-One shape differs.
-When an updated row takes a unique value (other than an alternate key) that an updated row passed before it gives up, EF Core may order the two updates by key and the database refuses the save.
-Split such a save into two, giving the value up in the first.
 Swapping unique values between two rows in one save is refused by the database at the first update; the in-memory repository accepts it.
 A row the save inserts (a new row, or a row `insertWhenUpdateMissing` inserts in place of one another writer deleted) can take the alternate key (a unique column a foreign key references) that an updated row of the same save gives up, and here the backends differ when the inserted row comes first.
 The QuickER repositories write in graph order, so the insert reaches the database while the updated row still holds the value, and the database refuses it.
 The EF Core repositories write the changed alternate keys before the other statements of the save (see [EF Core mode](#ef-core-mode-generateefcorerepositories)), so the same save succeeds, and the in-memory repository accepts it as well.
 The remote services follow the repository behind them.
 Pass the row that gives the value up before the row that takes it, and the save succeeds on every backend.
+Between updated rows with a unique value other than an alternate key, when the row that takes the value is passed before the row that gives it up, the EF Core repository runs the release first and the save succeeds, but on the QuickER repository the database refuses it.
 The order is the other way round for a row that refers to such a value.
 When a save changes an alternate key and, in the same save, points the rows that refer to its old value at another row, the backends differ.
 The QuickER repositories write in graph order, so the save succeeds when the rows that change their foreign key are passed before the row that changes its alternate key, and is refused by the foreign key otherwise.
@@ -1573,6 +1573,8 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   EF Core's SQLite provider stores a `decimal` as text and writes such an equality as a comparison of text (`CAST("qty" AS TEXT) = '10.0'`), so an integer value would never match.
   The rewrite keeps the meaning C# gives the condition: a fraction or a value outside `long` matches no row, and `null` matches a `NULL` row.
   It applies to the conditions of `Query()` (a named query, hand-written LINQ, `ExecuteDeleteAsync`).
+  A `Contains` is rewritten only when EF Core turns it into an IN itself (`Enumerable.Contains`, `MemoryExtensions.Contains`, and the `Contains` of an array or a collection of `decimal`).
+  A user type with a `Contains` of its own answers with that method, so it is not rewritten, and EF Core cannot translate it and refuses it.
   Ordering comparisons, and comparisons of a `decimal` column, are not rewritten and are translated by EF Core as they were.
 - On SQL Server, a compared value that does not fit the type EF Core gave its parameter is sent with its own type, as the QuickER Repository sends it (see [Queries](#queries-expression-tree--sql)).
   EF Core gives a parameter the type of the column it is compared with, and SqlClient converts the value to that type before sending it: `1.234` against a `decimal(10,2)` column becomes `1.23`, a value beyond the precision throws `ArgumentException`, a `money` or `smallmoney` column rounds a value to four fractional digits and throws `OverflowException` for a value outside its range, and a character outside ASCII against a non-Unicode column becomes `?`.
@@ -1583,6 +1585,11 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   `AddGeneratedEfCoreRepositories` adds it to the DbContext options after your configuration.
   When you build `DbContextOptions` yourself, add `SqlServerQueryParameterInterceptor.Instance` with `AddInterceptors`.
   Connections of other providers are left untouched.
+- On SQL Server, a list sent as one parameter (`EF.Parameter(list).Contains(x.Price)`, or every list when you configure `UseParameterizedCollectionMode`) is compared as C# compares it.
+  EF Core sends the values as one JSON parameter and reads them with `OPENJSON` `WITH` the column's type, so SQL Server converts each element to that type: an element the column cannot hold is rounded onto another row or fails to convert, and EF Core writes a `DateTime` of `DateTimeKind.Local` or `DateTimeKind.Utc` with an offset that a `datetime` or `smalldatetime` column cannot read.
+  `SqlServerQueryParameterInterceptor` drops from the JSON the elements the column cannot hold (they match no row in C#), writes a `DateTime` element without its offset, and reads a list compared with a non-Unicode column as the Unicode type of the same length when the list holds a character outside ASCII.
+  When such a list holds `null`, EF Core leaves the column's type out of `OPENJSON` and SQL Server converts the elements from text, so the condition of `Query()` (a named query, hand-written LINQ, `ExecuteDeleteAsync`) is rewritten before EF Core translates it: the values are sent without `null`, and `x.Price == null` is added when the values held one, which is the meaning C# gives the condition.
+  A query written on `QuickErDbContext` directly is not rewritten, and the `WHERE` of an `ExecuteUpdate` is left as described in the known limitation below.
 - On PostgreSQL, a `DateTime` with a time of day compared with a `date` column keeps its time of day.
   EF Core gives the parameter the column's type `date`, and Npgsql drops the time of day before sending it, so `x.Day < noon` misses the rows of that day and `x.Day == noon` matches them.
   `PostgreSqlQueryParameterInterceptor` sends such a value as `timestamp`, so PostgreSQL compares the date with the whole value, as C# does; a value at midnight keeps the type `date`.
@@ -1638,15 +1645,23 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   A row that takes the alternate key of a row the same save deletes is written after the deletion, as in the QuickER repositories: the held-back rows (and the rows below them) are saved by a second `SaveChanges` on a second context that shares the connection and the transaction, after their keys are written.
   Because the changed alternate keys are written first, a row the save inserts can take the alternate key that an updated row passed after it gives up, which the QuickER repositories refuse (see [Graph save](#graph-save-save-parent-and-children-in-one-call)).
   For the same reason, a save that the database refuses on every backend reports that refusal even when a row passed earlier was deleted by another writer, where the QuickER repositories report a `SaveConflictException` for that row.
-  The other unique values are ordered by `SaveChanges`, which may refuse an updated row that takes a unique value an updated row passed before it gives up (see [Graph save](#graph-save-save-parent-and-children-in-one-call)).
+  The other unique values are ordered by `SaveChanges`: an updated row that takes a unique value an updated row passed before it gives up is written after that row, along a chain of such rows too, and two rows swapping their values are refused by the database at the first update, as on the QuickER repositories (see [Graph save](#graph-save-save-parent-and-children-in-one-call)).
   The second context gives its own connection back afterwards, so a pooled context leases the next save as it was.
-  A context built from a connection string gets back the connection string it held, including one the factory set with `SetConnectionString` (EF Core disposes the connection it created as soon as another connection is set, and creates a new one when the context is next used).
-  A connection passed in the options (`UseSqlServer(connection)`) is given back owned as the options say, and a connection the factory attached at run time with `SetDbConnection` is given back as not owned, so the context never disposes it.
-  A connection passed with `contextOwnsConnection: true` is disposed by EF Core when the second context switches connections, so do not pool or reuse such a context.
+  `AddGeneratedEfCoreRepositories` adds `HeldBackConnectionInterceptor` to the DbContext options after your configuration.
+  While the second context switches to the shared connection, it keeps EF Core from disposing the context's own connection, and the context gets that same connection back, owned as before: a connection string with its password, a data source's settings, and a connection passed with `contextOwnsConnection: true` all survive.
+  When you build `DbContextOptions` yourself, add `HeldBackConnectionInterceptor.Instance` with `AddInterceptors`.
+  It leaves the disposals of other contexts, and of the same context at any other time, as they are.
+
+> **Known limitation**: without `HeldBackConnectionInterceptor`, the second context rebuilds what EF Core disposed when it switched connections.
+> A context built from a connection string gets back the connection string it held, including one the factory set with `SetConnectionString`, and creates a new connection when it is next used; a setting the connection string does not carry is lost.
+> A connection passed in the options (`UseSqlServer(connection)`) is given back owned as the options say, and a connection the factory attached at run time with `SetDbConnection` is given back as not owned, so the context never disposes it.
+> A connection passed with `contextOwnsConnection: true` is disposed by EF Core when the second context switches connections, so do not pool or reuse such a context.
+> Npgsql and ODP.NET do not report the disposal of a connection the context created at run time (from a data source, or from a connection string set with `SetConnectionString`) or attached as owned, so a pooled context gets that disposed connection back.
 
 > **Known limitation**: on SQL Server, the `WHERE` of an `ExecuteUpdate` you write on `QuickErDbContext` yourself sends a `datetime` or `smalldatetime` value the column cannot hold with the column's type, so it is rounded before the comparison.
 > The same holds for a value compared with the date part of such a column (`x.At.Value.Date == value`): EF Core types the value like the column, so a value the column cannot hold is rounded or refused.
-> `SqlServerQueryParameterInterceptor` leaves the parameters of an `UPDATE` command as they are, because it cannot tell its `SET` values from its `WHERE` values, and retyping a `SET` value would change what is stored.
+> A list holding `null` in that `WHERE`, or in a query you write on `QuickErDbContext` directly, is read without the column's type, and SQL Server compares each element after converting it from text.
+> `SqlServerQueryParameterInterceptor` leaves the `datetime` and `smalldatetime` parameters of an `UPDATE` command as they are, because it cannot tell its `SET` values from its `WHERE` values, and retyping a `SET` value would change what is stored.
 > The generated repositories do not expose `ExecuteUpdate`, so generated code is not affected.
 
 **Raw SQL**
@@ -1880,9 +1895,6 @@ Reload-and-reapply is the honest answer when the two edits can be merged.
   QuickER's DDL generation never emits triggers, so this only affects tables whose triggers were added outside QuickER.
 - Deleting a row that is already gone is asymmetric between the backends.
   The QuickER Repository tolerates it silently, while a graph save on EF Core reports it as `SaveConflictException`.
-- A graph save on EF Core that deletes a row with `ConcurrencyMode.ForceOverwrite` throws `InvalidOperationException` when another writer changed the row's alternate key (a unique column a foreign key references) after it was read.
-  The QuickER Repository deletes the row.
-  Re-read the row before deleting it, or delete it by key with `DeleteAsync`.
 - A rowversion column carries no `[DbColumnMeta]` token, so C# reverse engineering does not restore it; declare it in the diagram.
 - **Deleting by key is not guarded.**
   `DeleteAsync(id)` takes a key rather than an entity, so there is no version to compare it against and the row goes whatever its current version is.

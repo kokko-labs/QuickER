@@ -24,6 +24,10 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <item>EF Core 版の SQL Server（Accepted）：datetime・smalldatetime の列と比べる DateTime の定数（EF Core は行に依らないメソッド呼び出しの値も
 /// 定数として書く）はその列の型のリテラルになり、QuickErDbContext の ExecuteUpdate の WHERE はその列の型のパラメータのまま送られる。どちらも列の
 /// 刻み（1/300 秒・分）へ丸めて比べ、範囲の外は断られる（docs/code-generation.md「Letter case, whitespace, and date parts」と docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の Known limitation 2 つ）。</item>
+/// <item>EF Core 版の SQL Server（Accepted）：<see cref="SqlServerNonUnicodeConstantFinding"/>。Unicode でない列と比べる文字列の定数は Unicode でない
+/// リテラルになり、表せない文字が ? に化ける（docs/code-generation.md「Letter case, whitespace, and date parts」の同じ Known limitation）。
+/// <see cref="SqlServerExecuteUpdateListNullsFinding"/>。QuickErDbContext の ExecuteUpdate の WHERE の null を含む 1 本のパラメータの並びは列の型の
+/// WITH なしで読まれ、要素を文字列から列の型へ変換して比べる（docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の Known limitation）。</item>
 /// <item>EF Core 版の SQLite（Accepted）：QuickErDbContext の ExecuteUpdate の WHERE の整数と decimal の等値・IN は書き換えられず、文字列で比べる
 /// （docs/code-generation.md の EF Core モードの SQLite の書き換えは Query() の条件だけ）。</item>
 /// <item>EF Core 版の 5 方言（Pending・きっかけ待ち）：<see cref="EfCoreCharValueFinding"/>。整数の列と比べる捕捉した char の値を、EF Core が
@@ -60,11 +64,18 @@ internal static class TranslatorParityBindingKnownFailures
         "efcore-sqlserver-execute-update-legacy-datetime";
 
     private const string SqlServerConstantReason =
-        "EF Core 版は SQL Server の datetime・smalldatetime の列と比べる DateTime の定数（行に依らないメソッド呼び出しの値も EF Core は定数として書く）をその列の型のリテラルとして SQL に書くので、列が持てない値は比べる前に列の刻みへ丸められ、範囲の外は変換のエラーになる（docs/code-generation.md「Letter case, whitespace, and date parts」の Known limitation：a constant written in hand-written LINQ is not a parameter）";
+        "EF Core 版は SQL Server の datetime・smalldatetime の列と比べる DateTime の定数（行に依らないメソッド呼び出しの値も EF Core は定数として書く）をその列の型のリテラルとして SQL に書くので、列が持てない値は比べる前に列の刻みへ丸められ、範囲の外は変換のエラーになる。リテラルの書式は smalldatetime が秒まで・datetime がミリ秒までで残りの桁を切り捨て、サーバーはそのリテラルを丸める（実測：10:00:29.998 の定数を WHERE [p].[small_at] >= '2024-01-01T10:00:29' と書き、サーバーは 10:00 へ切り下げる。値のまま丸めた 10:01 とは答えが違う）（docs/code-generation.md「Letter case, whitespace, and date parts」の Known limitation：a constant written in hand-written LINQ is not a parameter）";
 
     /// <summary>EF Core 版の SQLite の ExecuteUpdate の整数と decimal の等値の割り切りの指摘の名前</summary>
     public const string SqliteExecuteUpdateFinding =
         "efcore-sqlite-execute-update-integer-decimal-equality";
+
+    /// <summary>EF Core 版の PostgreSQL の ExecuteUpdate の値オブジェクトの IN の null の割り切りの指摘の名前</summary>
+    public const string PostgreSqlExecuteUpdateValueObjectNullsFinding =
+        "efcore-postgresql-execute-update-value-object-list-nulls";
+
+    private const string PostgreSqlExecuteUpdateValueObjectNullsReason =
+        "値オブジェクトの IN の null を null を除いた並びと HasNull の OR へ書き換える NpgsqlValueObjectListNulls は、実行器の ApplyPredicates（_08_EfCore.scriban の定義 2354 行）だけが当て、生成のリポジトリの入口の Query()・名前付きクエリ（ToListAsync など 1988〜2087 行）と ExecuteDeleteAsync（2107 行）はどれもそこを通る。生成のリポジトリに ExecuteUpdate の入口は無く、QuickErDbContext へ書く ExecuteUpdate の WHERE は書き換えられないので、Npgsql が配列のパラメータの要素ごとに値オブジェクトの変換を当て、null の要素で NullReferenceException になる（docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の PostgreSQL の書き換えの段落：a query written on QuickErDbContext directly is not rewritten）";
 
     /// <summary>EF Core 版の整数の列と比べる char の値の指摘の名前（きっかけ待ち）</summary>
     public const string EfCoreCharValueFinding = "efcore-char-value-sent-as-text";
@@ -74,6 +85,20 @@ internal static class TranslatorParityBindingKnownFailures
 
     private const string SqlServerExecuteUpdateReason =
         "QuickErDbContext へ書く ExecuteUpdate の WHERE は、SqlServerQueryParameterInterceptor が SET と見分けられないので datetime・smalldatetime の値を列の型のパラメータのまま送り、列の刻みへ丸めて比べる（範囲の外は SqlClient が断る。docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の Known limitation：the WHERE of an ExecuteUpdate you write on QuickErDbContext yourself）";
+
+    /// <summary>EF Core 版の SQL Server の ExecuteUpdate の null を含む 1 本のパラメータの並びの割り切りの指摘の名前</summary>
+    public const string SqlServerExecuteUpdateListNullsFinding =
+        "efcore-sqlserver-execute-update-list-nulls";
+
+    private const string SqlServerExecuteUpdateListNullsReason =
+        "null の要素を含む 1 本のパラメータの並び（EF.Parameter(list)）を null を除いた並びと x == null の OR へ書き換える SqlServerParameterListNulls は実行器の ApplyPredicates だけが当て、QuickErDbContext へ書く ExecuteUpdate の WHERE は書き換えられない。EF Core はその並びを OPENJSON(@Value_without_nulls) と列の型の WITH を書かずに読み、SQL Server が要素を JSON の文字列から列の型へ変換して比べる（2026-12-05 の Docker の実行：decimal(10,2) の列と精度の外の要素 '[123456789.5,123456790.5]' は Arithmetic overflow error converting nvarchar to data type numeric、date の列と時刻つきの要素は時刻を落として 11 行に当たり C# は 9 行）（docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の Known limitation：A list holding null in that WHERE ... is read without the column's type）";
+
+    /// <summary>EF Core 版の SQL Server の Unicode でない列と比べる文字列の定数の割り切りの指摘の名前</summary>
+    public const string SqlServerNonUnicodeConstantFinding =
+        "efcore-sqlserver-non-unicode-constant";
+
+    private const string SqlServerNonUnicodeConstantReason =
+        "EF Core 版は SQL Server の Unicode でない列（varchar）と比べる文字列の定数（行に依らないメソッド呼び出しの値も EF Core は定数として書く）を Unicode でないリテラルとして SQL に書くので、列のコードページ（既定の照合順序は 1252）で表せない文字は比べる前に ? に化け、化けた値を持つ行に当たる（2026-12-05 の Docker の実行：x.Ansi.Equals(\"日本\") を WHERE [p].[ansi] = '日本' と書き、'??' の行に当たった。Query() と ExecuteUpdate の両方）（docs/code-generation.md「Letter case, whitespace, and date parts」の Known limitation：a constant written in hand-written LINQ is not a parameter）";
 
     /// <summary>EF Core 版の date の列の定数の割り切りの指摘の名前</summary>
     public const string DateConstantFinding = "efcore-date-constant-literal";
@@ -109,6 +134,77 @@ internal static class TranslatorParityBindingKnownFailures
 
     /// <summary>直す区切りの決まっていない Pending の直す区切り（<c>RuntimeMatrixRows.Trigger</c> と同じ綴り）</summary>
     public const string TriggerSlice = RuntimeMatrixRows.Trigger;
+
+    /// <summary>台帳の EF Core 版の Pending を解く後の区切り（値オブジェクトの列の EF Core 版の割れを直すか Accepted にするかを実測で決める）</summary>
+    public const string EfCoreLedgerReleaseSlice = "区切り「台帳の EF Core の Pending の解除」";
+
+    /// <summary>EF Core 版が値オブジェクトの順序の演算子を SQL の比較で書き、NULL の行を落とす指摘の名前（台帳 4xt2 の EF Core の枝）</summary>
+    public const string EfCoreValueObjectOrderingNullsFinding =
+        "efcore-value-object-ordering-nulls";
+
+    /// <summary>EF Core 版が値オブジェクトと中の値を混ぜた object の並びの Contains を断る指摘の名前</summary>
+    public const string EfCoreValueObjectMixedBoxedFinding =
+        "efcore-value-object-mixed-boxed-elements";
+
+    /// <summary>EF Core 版が値オブジェクトに手書きした演算子の意味を見ずに SQL の演算子にする指摘の名前（台帳 4xt2 の EF Core の枝）</summary>
+    public const string EfCoreValueObjectHandWrittenOperatorFinding =
+        "efcore-value-object-hand-written-operator";
+
+    /// <summary>値オブジェクトの順序の演算子の割れの理由（値の束縛の生成の表と述語の表が共有する）</summary>
+    public const string EfCoreValueObjectOrderingNullsReason =
+        "EF Core は値オブジェクトの列を値の変換で中の値の列へ写し、生成の値オブジェクトの順序の演算子（< <= > >=）を呼ばずに SQL の比較で書く。C# の演算子は null を最小とみなすが、EF Core は NULL の項を持つ比較を偽とし、その否定を真とする（2026-12-05 の実測：SQLite で !(x.Ratio < v) が NULL の行に当たり、x.Ratio < v は NULL の行に当たらない）。QuickER 版は null を最小とみなす順で訳す（台帳 4xt2 の EF Core の枝）";
+
+    /// <summary>値オブジェクトに手書きした演算子の割れの理由（述語の表の行が使う）</summary>
+    public const string EfCoreValueObjectHandWrittenOperatorReason =
+        "EF Core は値オブジェクトの型に利用者が手書きした演算子（operator !・序数で比べる operator <）のメソッドの意味を見ずに、列の SQL の演算子にする（operator ! は値そのものを返す意味を無視し、operator < は列の照合順序で比べる）。QuickER 版は手書きの演算子を名指しして断る（台帳 4xt2 の EF Core の枝）";
+
+    /// <summary>EF Core 版が値オブジェクトの型に利用者が書いた等値・Equals・明示の変換の意味を見ずに中の値で比べる指摘の名前</summary>
+    public const string EfCoreValueObjectUserCodeFinding = "efcore-value-object-user-code";
+
+    /// <summary>値オブジェクトの型に利用者が書いた等値・Equals・明示の変換の割れの理由（述語の表の行が使う）</summary>
+    public const string EfCoreValueObjectUserCodeReason =
+        "EF Core は値オブジェクトの型に利用者が書いた == と !=・Equals（型つきの上書き・Equals(string)）・string と bool への明示の変換のメソッドの意味を見ずに、値の変換で写した中の値の比較にし、C# と違う行を返す（大文字小文字を無視する等値を中の値の等値に、値の後ろに ! を足す変換と値が Alice のときだけ真にする変換を列の値そのものに書く。上書きした Equals を呼ぶ List・HashSet の Contains も中の値の IN にする。5 方言の EF Core 版で見た。大文字小文字を無視する等値の行は、既定の照合順序が大文字小文字を無視する SQL Server・MySQL では C# と同じ行を返す）。QuickER 版は利用者のコードを名指しして断る（修正の区切り「翻訳器」）";
+
+    /// <summary>EF Core 版が値オブジェクトの列と比べる値を値オブジェクトの変換に通せずに断る指摘の名前</summary>
+    public const string EfCoreValueObjectRawParameterFinding = "efcore-value-object-raw-parameter";
+
+    /// <summary>値オブジェクトの列と比べる値を EF Core が値オブジェクトの変換に通せずに断る理由（述語の表の行が使う）</summary>
+    public const string EfCoreValueObjectRawParameterReason =
+        "EF Core は値オブジェクトの列と比べるパラメータを列の値の変換（ValueConverter）に通し、列の値の型でない値（基底に手書きした operator <(基底, double) の double・object の並びの、列と別の型の値オブジェクト）を Convert.ChangeType で写せずに InvalidCastException で断る（ドライバに渡る前の EF Core のパラメータの組み立てで出る。5 方言の EF Core 版で見た）。黙って違う行を返す形ではない";
+
+    /// <summary>
+    /// 値オブジェクトの順序の演算子の規則（Pending・EF Core 版の 5 方言）：生成の値オブジェクトの順序の演算子を、どちらかの項が null なら偽の
+    /// SQL の比較として読んだ答え（<see cref="EfCoreValueObjectOperators.AsSqlComparison"/>）が C# と違う行
+    /// </summary>
+    private static readonly Rule EfCoreValueObjectOrderingNulls = new(
+        row =>
+            row.Levels[TranslatorParityBindingRows.ColumnShape]
+                == TranslatorParityBindingRows.ValueObjectShape
+            && EfCoreValueObjectOperators.HasGeneratedOrdering(row.Predicate)
+            && DivergesFrom(row, EfCoreValueObjectOperators.AsSqlComparison(row.Predicate)),
+        EfCoreValueObjectOrderingNullsFinding,
+        KnownKind.Pending,
+        EfCoreLedgerReleaseSlice,
+        EfCoreValueObjectOrderingNullsReason
+    );
+
+    /// <summary>
+    /// 値オブジェクトと中の値を混ぜた object の並びの規則（Pending・EF Core 版の 5 方言）：値オブジェクトの列の object の並びは、2 つ目の要素が
+    /// 中の値（値オブジェクトでない）で、EF Core は要素ごとに値オブジェクトの変換を当てて <see cref="InvalidCastException"/> で断る（値のプールが
+    /// null の行は要素が null だけで、型の違う要素が無い）
+    /// </summary>
+    private static readonly Rule EfCoreValueObjectMixedBoxed = new(
+        row =>
+            row.Levels[TranslatorParityBindingRows.ColumnShape]
+                == TranslatorParityBindingRows.ValueObjectShape
+            && row.Levels[TranslatorParityBindingRows.ValueShape]
+                == TranslatorParityBindingRows.Boxed
+            && row.Levels[TranslatorParityBindingRows.ValuePool] != NullPool.NullValueObject,
+        EfCoreValueObjectMixedBoxedFinding,
+        KnownKind.Pending,
+        EfCoreLedgerReleaseSlice,
+        "EF Core は値オブジェクトの列と比べる object の並びの Contains で、要素ごとに値オブジェクトの値の変換を当てるので、値オブジェクトでない要素（中の値）を値オブジェクトへ変換できずに InvalidCastException で断る（C# は値オブジェクトと中の値を等しいとみなさず、型の違う要素に当てない）。直すか Accepted にするかは後の区切りが実測で決める"
+    );
 
     /// <summary>実装先の範囲</summary>
     /// <param name="target">実装先</param>
@@ -196,6 +292,25 @@ internal static class TranslatorParityBindingKnownFailures
             ],
             RuntimeTarget.EfCoreSqlite =>
             [
+                EfCoreValueObjectOrderingNulls,
+                EfCoreValueObjectMixedBoxed,
+                // 1 本のパラメータで送る ulong の値の並び（null の要素を含む形を含む）は、long の範囲の外の値を JSON の符号なしの数で送り、
+                // json_each が REAL として返すので、列の側の (ulong) を外した整数の列とどの行も等しくならない（捕捉した並びは ulong の値を long へ
+                // 写して送り、C# と一致する。null の要素を含む形も、2026-12-05 の Docker の実行で同じく割れた）
+                new(
+                    row =>
+                        TranslatorParityBindingRows.IsJsonCollectionShape(
+                            row.Levels[TranslatorParityBindingRows.ValueShape]
+                        )
+                        && row.Levels[TranslatorParityBindingRows.ColumnShape]
+                            == TranslatorParityBindingRows.ULongCast
+                        && row.ComparedType == typeof(ulong)
+                        && DivergesFrom(row, row.PredicateWithout(NarrowingDrop.Column)),
+                    SqliteUlongJsonCollectionFinding,
+                    KnownKind.Pending,
+                    EfCoreLedgerReleaseSlice,
+                    SqliteJsonCollectionUlongReason
+                ),
                 EfCoreSqliteEqualsDecimalText,
                 new(
                     row =>
@@ -221,8 +336,9 @@ internal static class TranslatorParityBindingKnownFailures
                     null,
                     SqliteUlongOrderingReason
                 ),
-                // 符号だけの変換の列と decimal の値の等値・IN は、Query() の条件の書き換え（SqliteIntegralDecimalEquality）が変換のある列を
-                // 書き換えず、EF Core の SQLite プロバイダが文字列で比べる（整数の値の decimal はどの行とも等しくない）
+                // 符号だけの変換の列と decimal の値の等値・IN は、Query() の条件の書き換え（SqliteIntegralDecimalEquality）が ulong への変換の列を
+                // 書き換えず、uint への変換の列は書き換えを通らない ExecuteUpdate の WHERE で、EF Core の SQLite プロバイダが文字列で比べる（整数の
+                // 値の decimal はどの行とも等しくない）
                 new(
                     row =>
                         TranslatorParityBindingRows.IsSignCastShape(
@@ -249,6 +365,8 @@ internal static class TranslatorParityBindingKnownFailures
             ],
             RuntimeTarget.EfCoreSqlServer =>
             [
+                EfCoreValueObjectOrderingNulls,
+                EfCoreValueObjectMixedBoxed,
                 new(
                     row =>
                         row.Levels[TranslatorParityBindingRows.ColumnShape]
@@ -257,21 +375,25 @@ internal static class TranslatorParityBindingKnownFailures
                             is TranslatorParityBindingRows.LegacyDateTime
                                 or TranslatorParityBindingRows.SmallDateTime
                         && IsLiteralOnEfCore(row)
-                        && Diverges(row, SqlServerRounding(row), SqlServerRounding(row)),
+                        && Diverges(
+                            row,
+                            SqlServerLiteralRounding(row),
+                            SqlServerLiteralRounding(row)
+                        ),
                     SqlServerConstantFinding,
                     KnownKind.Accepted,
                     null,
                     SqlServerConstantReason
                 ),
-                // ExecuteUpdate の WHERE は列の型のパラメータのまま送る（日付部品と比べるパラメータも、元の列の型で送られる。日付部品と比べる
-                // 定数は date のリテラルになるので、後ろの date の定数の規則が取る）
+                // ExecuteUpdate の WHERE は列の型のパラメータのまま送る（日付部品と比べるパラメータも、元の列の型で送られる。EF Core がリテラル
+                // として書く値〔定数・行に依らないメソッド呼び出し〕はパラメータでないので入れない：日時の列と比べるリテラルは前の定数の規則、日付
+                // 部品と比べるリテラルは後ろの date の定数の規則が取る。1 本の JSON のパラメータで送る値の並びは、パラメータが nvarchar の JSON で
+                // 列の型のパラメータでないので入れない）
                 new(
                     row =>
-                        (
-                            row.Levels[TranslatorParityBindingRows.ColumnShape]
-                                != TranslatorParityBindingRows.DatePart
-                            || !IsLiteralOnEfCore(row)
-                        )
+                        row.Levels[TranslatorParityBindingRows.ValueShape]
+                            != TranslatorParityBindingRows.JsonCollection
+                        && !IsLiteralOnEfCore(row)
                         && row.ColumnType
                             is TranslatorParityBindingRows.LegacyDateTime
                                 or TranslatorParityBindingRows.SmallDateTime
@@ -282,7 +404,35 @@ internal static class TranslatorParityBindingKnownFailures
                     null,
                     SqlServerExecuteUpdateReason
                 ),
-                DateConstant(datePartIsDate: true),
+                // ExecuteUpdate の WHERE の、null の要素を含む 1 本のパラメータの並びは、EF Core が OPENJSON に列の型の WITH を書かず、SQL Server が
+                // 要素を JSON の文字列から列の型へ変換して比べる（実行器の ApplyPredicates の書き換え SqlServerParameterListNulls を通らない直接の入口）
+                new(
+                    row =>
+                        row.QueryPath == TranslatorParityBindingRows.ExecuteUpdate
+                        && row.Levels[TranslatorParityBindingRows.ValueShape]
+                            == TranslatorParityBindingRows.JsonCollectionNull
+                        && row.Levels[TranslatorParityBindingRows.ColumnShape]
+                            == TranslatorParityBindingRows.Plain
+                        && SqlServerJsonTextConversion(row) is { } conversion
+                        && Diverges(row, null, conversion),
+                    SqlServerExecuteUpdateListNullsFinding,
+                    KnownKind.Accepted,
+                    null,
+                    SqlServerExecuteUpdateListNullsReason
+                ),
+                DateConstant(datePartIsDate: true, valueObjectValueReadsAsDateTime: true),
+                // Unicode でない列（probes.ansi）と比べる文字列の定数・行に依らないメソッド呼び出しの値は、EF Core が Unicode でないリテラル
+                // （'日本'）で書き、SQL Server がコードページ 1252 で表せない文字を ? に変えて比べる
+                new(
+                    row =>
+                        row.ColumnType == TranslatorParityBindingRows.Ansi
+                        && IsLiteralOnEfCore(row)
+                        && Diverges(row, SqlServerNonUnicodeText, SqlServerNonUnicodeText),
+                    SqlServerNonUnicodeConstantFinding,
+                    KnownKind.Accepted,
+                    null,
+                    SqlServerNonUnicodeConstantReason
+                ),
                 CharValueSentAsText(RuntimeTarget.EfCoreSqlServer),
                 SignOnlyColumnCast(SignOnlySqlServerReason),
                 // int の列の (byte) は tinyint への CAST で -1 の行が、bigint の列の (short) は smallint への CAST で long の上限・下限の行が
@@ -303,17 +453,48 @@ internal static class TranslatorParityBindingKnownFailures
             ],
             RuntimeTarget.EfCorePostgreSql =>
             [
+                EfCoreValueObjectOrderingNulls,
+                EfCoreValueObjectMixedBoxed,
                 EfCorePostgreSqlNegativeMoneyLiteral,
-                DateConstant(datePartIsDate: false),
+                EfCorePostgreSqlNegativeValueObjectMoneyLiteral,
+                // 値オブジェクトの列の ExecuteUpdate の WHERE の、null を含む並びをパラメータで送る形（値のプールが null-value-object の並びと、
+                // EF.Parameter(list) の後ろに null の要素を足した並び。定数・メソッド呼び出しのリテラルと、要素が null だけの boxed の並びは割れない。
+                // EF.Parameter の並びも 2026-12-05 の Docker の実行で同じ NullReferenceException になった）
+                new(
+                    row =>
+                        row.QueryPath == TranslatorParityBindingRows.ExecuteUpdate
+                        && row.Levels[TranslatorParityBindingRows.ColumnShape]
+                            == TranslatorParityBindingRows.ValueObjectShape
+                        && (
+                            row.Levels[TranslatorParityBindingRows.ValuePool]
+                                == NullPool.NullValueObject
+                            || row.Levels[TranslatorParityBindingRows.ValueShape]
+                                == TranslatorParityBindingRows.JsonCollectionNull
+                        )
+                        && row.Levels[TranslatorParityBindingRows.ValueCount]
+                            != TranslatorParityBindingRows.Single
+                        && row.Levels[TranslatorParityBindingRows.ValueShape]
+                            != TranslatorParityBindingRows.Boxed
+                        && !IsLiteralOnEfCore(row),
+                    PostgreSqlExecuteUpdateValueObjectNullsFinding,
+                    KnownKind.Accepted,
+                    null,
+                    PostgreSqlExecuteUpdateValueObjectNullsReason
+                ),
+                DateConstant(datePartIsDate: false, valueObjectValueReadsAsDateTime: false),
                 // PostgreSQL の timestamp の列（datetime・datetime2・smalldatetime を写した列）と比べる DateTime の定数・メソッド呼び出しの
                 // リスト・配列は、EF Core の Npgsql の翻訳が timestamptz の配列とみなして NotSupportedException で断る（値に依らず必ず割れる。
-                // 捕まえた変数のリストはパラメータになって通る）。新しい指摘・きっかけ待ち
+                // 捕まえた変数のリストはパラメータになって通る）。新しい指摘・きっかけ待ち。値オブジェクトの列は、EF Core が列の値の変換から
+                // timestamp のリテラル（TIMESTAMP '…'）を書き、null の要素を IS NULL へ畳むので割れない（2026-12-05 の Docker の実行で読んだ。
+                // Kind=Utc の値は後ろの Utc の規則が取る）
                 new(
                     row =>
                         IsTimestampColumn(row)
                         && row.Levels[TranslatorParityBindingRows.ValueCount]
                             != TranslatorParityBindingRows.Single
-                        && IsLiteralOnEfCore(row),
+                        && IsLiteralOnEfCore(row)
+                        && row.Levels[TranslatorParityBindingRows.ColumnShape]
+                            != TranslatorParityBindingRows.ValueObjectShape,
                     PostgreSqlConstantListFinding,
                     KnownKind.Pending,
                     TriggerSlice,
@@ -346,6 +527,20 @@ internal static class TranslatorParityBindingKnownFailures
                 ),
                 CharValueSentAsText(RuntimeTarget.EfCorePostgreSql),
                 SignOnlyColumnCast(SignOnlyPostgreSqlReason),
+                // money の列の (int) と Equals(object)：値の実行時の型が int（受け手と同じ型）なら EF Core は列の変換をそのまま書き、PostgreSQL が
+                // money を integer へ CAST できずに断る（値に依らず必ず例外なので形だけで決める。型の違う値は偽の定数に畳み、CAST を書かない）
+                new(
+                    row =>
+                        row.Levels[TranslatorParityBindingRows.ColumnShape]
+                            == TranslatorParityBindingRows.NarrowingCast
+                        && IsEqualsObject(row)
+                        && row.ColumnType == TranslatorParityBindingRows.Money
+                        && row.ComparedType == typeof(int),
+                    EfCoreNarrowingColumnCastFinding,
+                    KnownKind.Pending,
+                    TriggerSlice,
+                    NarrowingPostgreSqlReason
+                ),
                 // bigint の列の (short) は smallint に入らない行で断り、int の列の (byte) は smallint への CAST で -1 の行を折り返さない
                 NarrowingColumnCast(
                     row =>
@@ -361,6 +556,9 @@ internal static class TranslatorParityBindingKnownFailures
             ],
             RuntimeTarget.EfCoreMySql =>
             [
+                EfCoreJsonCollectionNotTranslated("MySql.EntityFrameworkCore 10.0.12"),
+                EfCoreValueObjectOrderingNulls,
+                EfCoreValueObjectMixedBoxed,
                 CharValueSentAsText(RuntimeTarget.EfCoreMySql),
                 SignOnlyColumnCast(SignOnlyMySqlReason),
                 NarrowingColumnCast(
@@ -373,6 +571,9 @@ internal static class TranslatorParityBindingKnownFailures
             ],
             RuntimeTarget.EfCoreOracle =>
             [
+                EfCoreJsonCollectionNotTranslated("Oracle.EntityFrameworkCore 10.23.26400"),
+                EfCoreValueObjectOrderingNulls,
+                EfCoreValueObjectMixedBoxed,
                 CharValueSentAsText(RuntimeTarget.EfCoreOracle),
                 SignOnlyColumnCast(SignOnlyOracleReason),
                 // bigint の列の (short) は NUMBER(5) に入らない行で断り、int の列の (byte) は TO_NUMBER(列, 'xx') で列の 10 進の綴りを
@@ -394,7 +595,7 @@ internal static class TranslatorParityBindingKnownFailures
         };
 
     /// <summary>
-    /// EF Core 版の整数の列と比べる捕捉した char の値（Pending・きっかけ待ち）：EF Core は char を整数へ広げる変換を外し、値を char のまま
+    /// EF Core 版の数の列と比べる捕捉した char の値（Pending・きっかけ待ち）：EF Core は char を数へ広げる変換を外し、値を char のまま
     /// （文字列として）送る。どの行が割れるかは方言の扱いで決める（Docker の実行で読んだもの）
     /// </summary>
     /// <remarks>
@@ -409,7 +610,11 @@ internal static class TranslatorParityBindingKnownFailures
     /// <item>PostgreSQL：ExecuteUpdate の WHERE は integer のパラメータに char を書けず InvalidCastException、列の側に値を保つ変換を書いた形は
     /// 文字列のパラメータを integer へ変換して 22P02（どちらも値に依らず必ず例外なので形だけで決める）。</item>
     /// <item>SQL Server・Oracle：列の側に値を保つ変換を書いた形は文字列のパラメータを int・NUMBER へ変換して断る（変換のエラー・ORA-01722。
-    /// 形だけで決める）。変換の無い列の ExecuteUpdate は C# と一致する。</item>
+    /// 形だけで決める）。変換の無い列の ExecuteUpdate は C# と一致する。SQL Server の float の素の列は、C# の char から double への変換を
+    /// <c>CAST(CAST(@Value AS int) AS float)</c> と訳し、文字列のパラメータを int へ変換して断る（比べ方・経路に依らず必ず例外なので形だけで
+    /// 決める）。</item>
+    /// <item>float の素の列（SQLite のほかの 4 方言）：EF Core は C# の char から double への変換を、char のまま送った値を整数へ変換する
+    /// CAST と訳す。SQL Server・PostgreSQL・Oracle は断り、MySQL は書き込みの文で断って Query() の条件では値を 0 と読む。</item>
     /// <item>MySQL：列の側に値を保つ変換を書いた形は、文字列のパラメータを数へ変換する。書き込みの文（ExecuteDelete・ExecuteUpdate）は厳格の
     /// モードで Truncated incorrect DOUBLE value の例外、Query() は警告だけで値を 0 として比べ黙って割れうる（値を 0 へ置き換えた C# の答えに
     /// なる行。今のシードでは 0 を持つ行が無く一致する）。</item>
@@ -429,6 +634,14 @@ internal static class TranslatorParityBindingKnownFailures
                     return false;
                 }
 
+                // char のまま object へ箱詰めして渡す Equals(object) は、EF Core が受け手の型と違う型の Equals(object) を偽の定数に畳み
+                // （ComparedLikeColumnCast の remarks）、C# の Equals(object) も型の違いで偽なので割れない（2026-12-05 の Docker の実行で、
+                // PostgreSQL の行 vb-int-ulong-cast-equals-object-single-integral-none-implicit-char-execute-update が C# と一致した）
+                if (IsEqualsObject(row) && EqualsObjectValueType(row) == typeof(char))
+                {
+                    return false;
+                }
+
                 // bigint の列は、C# が char を long（値を保つ変換なら decimal）へ広げた値を EF Core がそのまま Int64・decimal のパラメータで
                 // 送るので割れない（2026-11-27 の Docker の実行で 5 方言とも C# と一致した：@p Int64/Bigint 1・@p Decimal/Numeric 1 ほか）
                 var update = row.QueryPath == TranslatorParityBindingRows.ExecuteUpdate;
@@ -440,6 +653,33 @@ internal static class TranslatorParityBindingKnownFailures
                 // 列の型へ広げた値を、EF Core は値を保つ変換の形と同じく char のまま（文字列として）送り、列の型へ変換させる（2026-11-29 の Docker の
                 // 実行：SQL Server の変換のエラー・Oracle の ORA-01722・PostgreSQL の 22P02・MySQL の書き込みの文の Truncated incorrect DOUBLE value。
                 // SQLite は C# と一致した）
+                // SQL Server の float の素の列は、C# が char を double へ広げる変換を EF Core が CAST(CAST(@Value AS int) AS float) と訳し、char の
+                // まま（nvarchar で）送った値を int へ変換できずに断る（2026-12-04 の Docker の実行：行
+                // vb-float-plain-greater-single-integral-none-implicit-char-execute-update の Conversion failed when converting the nvarchar
+                // value 'd' to data type int。比べ方と経路に依らない訳し方なので、比べ方・経路で絞らない。decimal・money の列は C# の
+                // op_Implicit を EF Core が評価した decimal のパラメータで送り、同じ実行の行が一致した）。PostgreSQL・Oracle・MySQL も同じ訳し方で、
+                // 同じ行が char のまま送った値を整数へ変換できずに断る（2026-12-05 の Docker の実行：PostgreSQL の 22P02 invalid input syntax for
+                // type integer: "d"・Oracle の ORA-01722・MySQL の書き込みの文の Truncated incorrect DOUBLE value: 'd'。表の float の素の列の
+                // char の行はこの ExecuteUpdate の 1 行だけで、Query() の条件は確かめていない。MySQL の SELECT は変換できない文字列を 0 と読むので、
+                // Query() の条件は値を 0 と読んで答えが変わる行だけにする）。値オブジェクトの中の値（x.Ratio.Value）と比べる形も同じ訳し方で、
+                // 2026-12-05 の Docker の実行の行 vb-float-value-object-value-greater-or-equal-single-integral-none-implicit-char-query で、
+                // SQL Server が Conversion failed when converting the nvarchar value 'd' to data type int・PostgreSQL が 22P02・Oracle が
+                // ORA-01722 で断り、MySQL の Query() が値を 0 と読んで黙って割れた
+                if (
+                    target != RuntimeTarget.EfCoreSqlite
+                    && row.ColumnType == TranslatorParityBindingRows.Float
+                    && (
+                        plain
+                        || row.Levels[TranslatorParityBindingRows.ColumnShape]
+                            == TranslatorParityBindingRows.ValueObjectValueShape
+                    )
+                )
+                {
+                    return target != RuntimeTarget.EfCoreMySql
+                        || row.QueryPath != TranslatorParityBindingRows.Query
+                        || Diverges(row, _ => 0, null);
+                }
+
                 if (row.ColumnType != TranslatorParityBindingRows.Int)
                 {
                     return row.ColumnType != TranslatorParityBindingRows.BigInt
@@ -673,10 +913,16 @@ internal static class TranslatorParityBindingKnownFailures
     /// 符号だけの変換の列は、MySQL と同じく要素を変換の型へ変換して変換を外した列と比べる。</item>
     /// <item>MySQL：要素を外す前の列の側の変換の型へ変換し（入らなければ例外）、変換を外した列と比べる。</item>
     /// <item>PostgreSQL：浮動小数点・money の列（縮める変換の無い形）と符号だけの変換の列は、Npgsql が違う型の要素を列の型のパラメータに書けずに
-    /// 断る（形だけで決める）。浮動小数点の列の (int) は DB が CAST して C# と一致した。</item>
+    /// 断る（形だけで決める）。浮動小数点の列の (int) は DB が CAST して C# と一致した。値のプールが null-value-object の並びは要素が null
+    /// だけで、書けない要素が無く C# と一致する（2026-12-05 の Docker の実行で読んだ）。整数の列へ変換する小数の要素は、Npgsql が小数部を 0 の
+    /// 向きへ切り捨てて書く（2026-12-05 の Docker の実行：bigint の列と要素 [1.5, 2.5] の NOT IN が id 1 の行を残した。偶数への四捨五入なら
+    /// [2, 2] でどの行も残らない）。</item>
     /// <item>SQL Server：money の列と money の範囲の外の要素は算術の桁あふれで断る（形だけで決める）。</item>
     /// <item>SQLite：素の列は要素を比べる型へそろえた並び、縮める変換の列は要素を比べる列の型へ変換した並び、符号だけの変換の列は要素を double で
-    /// 比べた等値（ulong の要素は long として読む）。値を保つ変換の列は C# と一致した。</item>
+    /// 比べた等値（ulong の要素は long として読む）。値を保つ変換の列は要素を比べる型へそろえた並びで、decimal へ広げた列（bigint の列）は
+    /// 整数の値の decimal の要素を文字列で比べてどの行とも等しくない（2026-12-04 に、網羅の配列の組み替えで出た 3 行で読んだもの）。long へ
+    /// 広げた列（int の列）は CAST(列 AS INTEGER) が INTEGER のアフィニティを持ち、TEXT で送った decimal の要素も数として比べる（2026-12-05
+    /// に読んだもの）。</item>
     /// </list>
     /// </summary>
     private static bool BoxedDiverges(TranslatorParityBinding row, RuntimeTarget target)
@@ -688,7 +934,14 @@ internal static class TranslatorParityBindingKnownFailures
         {
             RuntimeTarget.EfCoreSqlite => shape switch
             {
-                TranslatorParityBindingRows.PreservingConversion => false,
+                TranslatorParityBindingRows.PreservingConversion => DivergesFrom(
+                    row,
+                    row.PredicateAs(
+                        row.ColumnType == TranslatorParityBindingRows.BigInt
+                            ? BindingVariant.UnboxedDecimalAsText
+                            : BindingVariant.Unboxed
+                    )
+                ),
                 TranslatorParityBindingRows.NarrowingCast => DivergesOrThrows(
                     row,
                     BindingVariant.UnboxedToColumn,
@@ -705,8 +958,9 @@ internal static class TranslatorParityBindingKnownFailures
                 is TranslatorParityBindingRows.Float
                     or TranslatorParityBindingRows.Money
                 ? shape != TranslatorParityBindingRows.NarrowingCast
+                    && row.Levels[TranslatorParityBindingRows.ValuePool] != NullPool.NullValueObject
                 : TranslatorParityBindingRows.IsSignCastShape(shape)
-                    || DivergesOrThrows(row, BindingVariant.UnboxedToColumn, drop),
+                    || DivergesOrThrows(row, BindingVariant.UnboxedToColumnTruncating, drop),
             RuntimeTarget.EfCoreSqlServer => (
                 row.ColumnType == TranslatorParityBindingRows.Money
                 && row.Levels[TranslatorParityBindingRows.ValuePool] == DecimalPool.BeyondPrecision
@@ -715,6 +969,17 @@ internal static class TranslatorParityBindingKnownFailures
                 row,
                 BindingVariant.UnboxedToCastType,
                 drop
+            ),
+            // int の素の列と型の最小の 1 つ下の要素：EF Core（Oracle）は要素 -2147483649 を変換せずに Int32 の型のパラメータで送り、例外に
+            // ならずに数として比べた（2026-12-05 の Docker の実行で読んだ）。ODP.NET が範囲を検査しない理由と、ほかの範囲の外の整数の要素も
+            // 同じかは、原因を確かめていない（この 1 つの形だけを外す）
+            RuntimeTarget.EfCoreOracle
+                when shape == TranslatorParityBindingRows.Plain
+                    && row.ColumnType == TranslatorParityBindingRows.Int
+                    && row.Levels[TranslatorParityBindingRows.ValuePool]
+                        == IntegerPool.BelowTypeMin => DivergesFrom(
+                row,
+                row.PredicateAs(BindingVariant.Unboxed)
             ),
             _ => DivergesOrThrows(row, ToColumnOrCastType(shape), drop),
         };
@@ -788,17 +1053,110 @@ internal static class TranslatorParityBindingKnownFailures
     );
 
     /// <summary>
-    /// 比べ方が Equals(object) か（EF Core は受け手と実行時の型の違う値を偽の定数に畳み、同じ型なら列の変換をそのまま書く。列の側の変換を
-    /// 外した写しは受け手の型が変わって畳み方が変わるので、列の側の変換の規則に当てない＝2026-11-29 の Docker の実行で 5 方言とも C# と一致した）
+    /// 値オブジェクトの money の列と比べる負の値の定数（Pending・EF Core 版の PostgreSQL）：素の列の <see cref="EfCorePostgreSqlNegativeMoneyLiteral"/>
+    /// と同じ原因で、値オブジェクトの列と、その <c>.Value</c> と比べる値も、EF Core が値の変換を通した money のリテラルを単項のマイナスつきで書く
+    /// （2026-12-05 の Docker の実行で、値オブジェクトの列の 2 行と <c>.Value</c> の 1 行を読んだ）
     /// </summary>
+    private static readonly Rule EfCorePostgreSqlNegativeValueObjectMoneyLiteral = new(
+        row =>
+            row.ColumnType == TranslatorParityBindingRows.Money
+            && IsLiteralOnEfCore(row)
+            && row.Levels[TranslatorParityBindingRows.ColumnShape]
+                is TranslatorParityBindingRows.ValueObjectShape
+                    or TranslatorParityBindingRows.ValueObjectValueShape
+            && row.Levels[TranslatorParityBindingRows.ValuePool] == DecimalPool.Negative,
+        PostgreSqlNegativeMoneyLiteralFinding,
+        KnownKind.Pending,
+        EfCoreLedgerReleaseSlice,
+        "EF Core の Npgsql は値オブジェクトの money の列と比べる負の定数を、値の変換を通した money のリテラルに単項のマイナスを付けて書き（WHERE p.price >= -1000.0::money・IN (-1000.0::money, -999.0::money)）、PostgreSQL が money の単項のマイナスを持たずに断る（42883: operator does not exist: - money）。直すか Accepted にするかは後の区切りが決める"
+    );
+
+    /// <summary>比べ方が Equals(object) か</summary>
     private static bool IsEqualsObject(TranslatorParityBinding row) =>
         row.Levels[TranslatorParityBindingRows.Comparison]
         == TranslatorParityBindingRows.EqualsObject;
 
     /// <summary>
-    /// EF Core の SQLite プロバイダが符号だけの変換の列と decimal の値の等値・IN を文字列で比べる形：値をパラメータで送る形（定数・メソッド
-    /// 呼び出しは EF Core が数のリテラルで書き、捕捉した ImmutableArray は C# と一致した。ulong への変換の列はどの値の形も文字列で比べる＝
-    /// 2026-11-29 の Docker の実行）
+    /// 列の側の値を変える変換の規則で答えを予測する行（Equals(object) は、値の型が変換先の型と同じなら同じ水準の == の行、違えば null）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// EF Core は Equals(object) の値の型が受け手（変換した列）の型と同じなら列の変換をそのまま書いて == と同じ SQL にし、違えば偽の定数
+    /// （<c>WHERE 0 = 1</c>）に畳む（2026-12-05 の Docker の実行で 5 方言とも読んだ）。畳んだ形は C# の Equals(object) も型の違いで偽になるので、
+    /// 答えが割れない。
+    /// </para>
+    /// <para>
+    /// 列の側の変換を外した写しは受け手の型が変わって畳み方が変わるので、Equals(object) の行のまま写しを作らず、== の行で予測する
+    /// （money の列の (int) と int の値の Equals(object) は、SQL Server・Oracle が四捨五入の CAST で、MySQL が変換を書かずに割れる）。
+    /// </para>
+    /// </remarks>
+    private static TranslatorParityBinding? ComparedLikeColumnCast(TranslatorParityBinding row)
+    {
+        if (!IsEqualsObject(row))
+        {
+            return row;
+        }
+
+        if (EqualsObjectValueType(row) != TranslatorParityBindingRows.ColumnCastTypeOf(row))
+        {
+            return null;
+        }
+
+        return row with
+        {
+            Levels = new Dictionary<string, string>(row.Levels, StringComparer.Ordinal)
+            {
+                [TranslatorParityBindingRows.Comparison] = "equal",
+            },
+        };
+    }
+
+    /// <summary>述語の Equals(object) に渡す値の、object へ箱詰めする前の型</summary>
+    private static Type EqualsObjectValueType(TranslatorParityBinding row)
+    {
+        var finder = new ObjectEqualsFinder();
+        finder.Visit(row.Predicate.Body);
+
+        return
+            finder.Found?.Arguments[0]
+                is UnaryExpression { NodeType: ExpressionType.Convert } boxing
+            ? boxing.Operand.Type
+            : throw new InvalidOperationException(
+                $"Equals(object) の行の述語に、object へ箱詰めした値を渡す Equals(object) の呼び出しが無い：{row.Predicate}"
+            );
+    }
+
+    /// <summary>式の中の最初の Equals(object) の呼び出しを探す訪問者</summary>
+    private sealed class ObjectEqualsFinder : ExpressionVisitor
+    {
+        /// <summary>見つけた呼び出し（無ければ null）</summary>
+        public MethodCallExpression? Found { get; private set; }
+
+        /// <inheritdoc />
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            if (
+                Found is null
+                && node.Method.Name == nameof(Equals)
+                && node.Arguments.Count == 1
+                && node.Arguments[0].Type == typeof(object)
+            )
+            {
+                Found = node;
+
+                return node;
+            }
+
+            return base.VisitMethodCall(node);
+        }
+    }
+
+    /// <summary>
+    /// EF Core の SQLite プロバイダが符号だけの変換の列と decimal の値の等値・IN を文字列で比べる形：ulong への変換の列はどの値の形も文字列で
+    /// 比べる。uint への変換の列は、Query() の条件の書き換え（SqliteIntegralDecimalEquality が uint から decimal への広げを整数の比較にする＝
+    /// Query() と ExecuteDelete）を通らない ExecuteUpdate の WHERE で、値をパラメータで送る形だけ（定数・メソッド呼び出しは EF Core が数の
+    /// リテラルで書き、捕捉した ImmutableArray は C# と一致した＝2026-11-29 の Docker の実行。Query() の uint への変換の列は 2026-12-05 の
+    /// Docker の実行で C# と一致した）
     /// </summary>
     private static bool IsSqliteSignCastDecimalText(TranslatorParityBinding row) =>
         row.ComparedType == typeof(decimal)
@@ -807,7 +1165,8 @@ internal static class TranslatorParityBindingKnownFailures
             row.Levels[TranslatorParityBindingRows.ColumnShape]
                 == TranslatorParityBindingRows.ULongCast
             || (
-                !IsLiteralOnEfCore(row)
+                row.QueryPath == TranslatorParityBindingRows.ExecuteUpdate
+                && !IsLiteralOnEfCore(row)
                 && row.Levels[TranslatorParityBindingRows.ValueShape]
                     != TranslatorParityBindingRows.ImmutableArrayShape
             )
@@ -844,7 +1203,9 @@ internal static class TranslatorParityBindingKnownFailures
             return false;
         }
 
-        var compiled = row.PredicateWithout(NarrowingDrop.Column).Compile();
+        var compiled = TranslatorParityBindingRows
+            .ForCSharp(row.PredicateWithout(NarrowingDrop.Column))
+            .Compile();
         var hits = TranslatorParityRuntimeTestsBase
             .SeedProbes()
             .Select(seed =>
@@ -884,7 +1245,8 @@ internal static class TranslatorParityBindingKnownFailures
     /// <param name="reason">実装先の振る舞い（2026-11-27 の Docker の実行で読んだもの）</param>
     /// <param name="sqlite">
     /// EF Core の SQLite の形か：ulong どうしの等値・IN は ulong の値を long へ写して送るので負の値の行と当たって C# と一致し（大小の比較は
-    /// 前の規則が断る）、decimal の値との等値・IN は前の規則の文字列の比較になるので、どちらもこの規則に当てない
+    /// 前の規則が断る）、decimal の値との等値・IN と Equals（decimal）は文字列の比較になる（変換の列を TEXT へ CAST した値と decimal の
+    /// 綴りを比べ、整数の値の decimal がどの行とも等しくない）ので、どれもこの規則に当てない
     /// </param>
     private static Rule SignOnlyColumnCast(string reason, bool sqlite = false) =>
         new(
@@ -901,6 +1263,7 @@ internal static class TranslatorParityBindingKnownFailures
                             && row.ComparedType == typeof(ulong)
                         )
                         || (row.ComparedType == typeof(decimal) && IsSqliteSignCastDecimalText(row))
+                        || (IsEqualsMethodForm(row) && row.ComparedType == typeof(decimal))
                     )
                 )
                 && WithoutColumnCast(row),
@@ -916,12 +1279,40 @@ internal static class TranslatorParityBindingKnownFailures
     private const string SqliteUlongOrderingReason =
         "EF Core の SQLite プロバイダは UInt64 の大小の比較を翻訳できず、InvalidOperationException で断る（プロバイダの文書の Query limitations：SQLite が持たない型の比較と並び替えはクライアントの評価が要る）";
 
+    /// <summary>EF Core 版の SQLite で EF.Parameter の ulong の値の並びが列の側の (ulong) を外した整数の列と等しくならない指摘の名前（きっかけ待ち）</summary>
+    public const string SqliteUlongJsonCollectionFinding = "efcore-sqlite-ulong-json-collection";
+
+    /// <summary>EF Core 版の MySQL・Oracle で EF.Parameter の値の並びの Contains をプロバイダが翻訳できずに断る指摘の名前（Accepted）</summary>
+    public const string JsonCollectionNotTranslatedFinding =
+        "efcore-json-collection-not-translated";
+
+    /// <summary>
+    /// 値の形 json-collection・json-collection-null の規則（Accepted・EF Core 版の MySQL・Oracle）：EF.Parameter(list) の値の並びの Contains は、
+    /// プロバイダが 1 本のコレクションのパラメータを翻訳できず、値・null の要素の有無・列の形・経路に依らず InvalidOperationException
+    /// （could not be translated）で断る（形だけで決める）
+    /// </summary>
+    /// <param name="provider">プロバイダのパッケージの名前と版</param>
+    private static Rule EfCoreJsonCollectionNotTranslated(string provider) =>
+        new(
+            row =>
+                TranslatorParityBindingRows.IsJsonCollectionShape(
+                    row.Levels[TranslatorParityBindingRows.ValueShape]
+                ),
+            JsonCollectionNotTranslatedFinding,
+            KnownKind.Accepted,
+            null,
+            $"{provider} は、EF.Parameter(list) で渡した値の並びを 1 本のコレクションのパラメータとして SQL に書けず、その Contains の述語を翻訳できないので、EF Core が InvalidOperationException（The LINQ expression ... could not be translated）で断る（2026-12-05 の Docker の実行で、値オブジェクトの列と素の列の json-collection の 100 行すべてと、並びの後ろに null の要素を足した json-collection-null の行すべてで読んだ）。捕捉した並び・定数の並びは IN へ展開されて通るので、EF.Parameter で包まずに渡す"
+        );
+
+    private const string SqliteJsonCollectionUlongReason =
+        "EF Core の SQLite プロバイダは、EF.Parameter(list) の ulong の値を JSON の配列の符号なしの数で送り（long の範囲の外は 9223372036854775808 など）、json_each が REAL として返すので、列の側の (ulong) を CAST(列 AS INTEGER) に書いた整数の列と等しくならず、C# が折り返して当てる負の値の行が割れる（捕捉した並びは ulong の値を long へ写して送るので C# と一致する）。並びの後ろに null の要素を足した形は、null を除いた並び（@Value_without_nulls）を同じ JSON で送り、同じく割れる（2026-12-05 の Docker の実行）。EF Core 版だけの割れで、QuickER 版（ADO の SQLite）は EF.Parameter を持たないので当たらない。同じ ulong の割れの残り（大小の比較）と同じく、台帳の EF Core の Pending を解く区切りが、ulong の並びを long へ写して送る書き換えで直すかを決める";
+
     /// <summary>EF Core 版の SQLite の符号だけの変換の列と decimal の値の等値・IN の指摘の名前（きっかけ待ち）</summary>
     public const string SqliteSignCastDecimalEqualityFinding =
         "efcore-sqlite-sign-cast-decimal-equality";
 
     private const string SqliteSignCastDecimalEqualityReason =
-        "EF Core の SQLite プロバイダは、列の側に (uint)・(ulong) を書いた整数の列と decimal の値の等値・IN を CAST(CAST(列 AS INTEGER) AS TEXT) IN (@Value1, @Value2) と書き、decimal のパラメータを TEXT（Decimal/Text の 1・2、-1・0 ほか）で送るので文字列で比べ、整数の値の decimal がどの行とも等しくならない（2026-11-27 の Docker の実行で Query() と ExecuteDelete の 6 行。Query() の条件の整数と decimal の等値の書き換えは変換のある列を書き換えない）";
+        "EF Core の SQLite プロバイダは、列の側に (uint)・(ulong) を書いた整数の列と decimal の値の等値・IN を CAST(CAST(列 AS INTEGER) AS TEXT) IN (@Value1, @Value2) と書き、decimal のパラメータを TEXT（Decimal/Text の 1・2、-1・0 ほか）で送るので文字列で比べ、整数の値の decimal がどの行とも等しくならない（2026-11-27 の Docker の実行で Query() と ExecuteDelete の 6 行）。Query() と ExecuteDelete の条件の整数と decimal の等値の書き換え（SqliteIntegralDecimalEquality）は uint への変換の列を整数の比較にするので、uint への変換の列が文字列で比べるのは書き換えを通らない ExecuteUpdate の WHERE だけで、ulong への変換の列は書き換えず、どの経路も文字列で比べる（2026-12-05 の Docker の実行で、Query() の uint への変換の列は C# と一致した）";
 
     private const string SignOnlySqliteReason =
         "EF Core の SQLite プロバイダは列の側の (uint) などを値を変えない変換に書き、負の値を折り返さないので、C# が折り返して当てる行と黙って答えが割れる（例外にならない）";
@@ -956,8 +1347,8 @@ internal static class TranslatorParityBindingKnownFailures
             row =>
                 row.Levels[TranslatorParityBindingRows.ColumnShape]
                     == TranslatorParityBindingRows.NarrowingCast
-                && !IsEqualsObject(row)
-                && (refuses(row) || diverges(row)),
+                && ComparedLikeColumnCast(row) is { } compared
+                && (refuses(compared) || diverges(compared)),
             EfCoreNarrowingColumnCastFinding,
             KnownKind.Pending,
             TriggerSlice,
@@ -999,7 +1390,9 @@ internal static class TranslatorParityBindingKnownFailures
                 BigParentId = seed.BigParentId is { } value ? image(value) : null,
             })
             .ToList<object>();
-        var compiled = row.PredicateWithout(NarrowingDrop.Column).Compile();
+        var compiled = TranslatorParityBindingRows
+            .ForCSharp(row.PredicateWithout(NarrowingDrop.Column))
+            .Compile();
         var hits = imaged
             .Where(seed => (bool)compiled.DynamicInvoke(seed)!)
             .Select(seed => (long)((SmallChildEntity)seed).Id)
@@ -1041,11 +1434,11 @@ internal static class TranslatorParityBindingKnownFailures
         "。符号だけの変換の (uint)・(ulong) も負の値を折り返さず、例外にならずに黙って割れる（符号だけの変換の水準の行・規則 SignOnlyColumnCast）";
 
     private const string NarrowingSqlServerReason =
-        "EF Core の SQL Server プロバイダは列の側の (byte)・(short) を CAST(列 AS tinyint)・CAST(列 AS smallint) と書き、変換先の型に入らない行（int の列の -1 の行・bigint の列の long の上限と下限の行）があると Arithmetic overflow の例外で失敗する（2026-11-27 の Docker の実行：Arithmetic overflow error for data type tinyint, value = -1。例外にならない実行計画〔捕まえた値との等値で観測〕でも、C# が折り返して当てる行を当てない）。decimal の列の (int) は小数部を切り捨て、C# と同じ値になる"
+        "EF Core の SQL Server プロバイダは列の側の (byte)・(short) を CAST(列 AS tinyint)・CAST(列 AS smallint) と書き、変換先の型に入らない行（int の列の -1 の行・bigint の列の long の上限と下限の行）があると Arithmetic overflow の例外で失敗する（2026-11-27 の Docker の実行：Arithmetic overflow error for data type tinyint, value = -1。例外にならない実行計画〔捕まえた値との等値で観測〕でも、C# が折り返して当てる行を当てない）。等値の単一の値は、主キーの seek に書き換わる実行計画では範囲の外の行を評価せずに断られないことがあり、結果が決まらない（SQL Server 2022 RTM-CU25 で確かめた：主キーの表の CAST(id AS smallint) = 値 は Clustered Index Seek で 1 行を返し、索引の無い表と FORCESCAN では断られる）。decimal の列の (int) は小数部を切り捨て、C# と同じ値になる"
         + SignOnlyCastSilent;
 
     private const string NarrowingPostgreSqlReason =
-        "EF Core の PostgreSQL プロバイダは列の側の (byte)・(short) を ::smallint と書く。smallint に入らない行（bigint の列の long の上限・下限）がある表では 22003: smallint out of range の例外で必ず失敗し、int の列の (byte) は -1 の行を 255 へ折り返さず -1 のまま比べて黙って割れる（2026-11-27 の Docker の実行：DELETE … WHERE s.big_parent_id::smallint < 1 が -1 の行を消す）"
+        "EF Core の PostgreSQL プロバイダは列の側の (byte)・(short) を ::smallint と書く。smallint に入らない行（bigint の列の long の上限・下限）がある表では 22003: smallint out of range の例外で必ず失敗し、int の列の (byte) は -1 の行を 255 へ折り返さず -1 のまま比べて黙って割れる（2026-11-27 の Docker の実行：DELETE … WHERE s.big_parent_id::smallint < 1 が -1 の行を消す）。money の列の (int) は ::integer と書き、PostgreSQL が money を integer へ CAST できずに必ず断る（2026-12-05 の Docker の実行：42846: cannot cast type money to integer。Equals(object) も、値の実行時の型が int なら同じ CAST を書いて断る）"
         + SignOnlyCastSilent;
 
     private const string NarrowingOracleReason =
@@ -1072,11 +1465,23 @@ internal static class TranslatorParityBindingKnownFailures
     /// date の列（SQL Server は日付部品も）と比べる定数・メソッド呼び出しの値で、値の時刻を落とすと C# の答えが変わる行（EF Core が date の
     /// リテラルで書く）
     /// </summary>
-    private static Rule DateConstant(bool datePartIsDate) =>
+    /// <param name="datePartIsDate">日付部品も date のリテラルと比べる方言か</param>
+    /// <param name="valueObjectValueReadsAsDateTime">
+    /// 値オブジェクトの <c>.Value</c> の date の列を日時の型へ CAST して読む方言か（SQL Server は <c>CAST([day] AS datetime2)</c> で、値も
+    /// datetime2 のリテラルになり時刻が落ちない。PostgreSQL は <c>day::date</c> のまま date のリテラルと比べる。2026-12-05 の Docker の実行で読んだ）
+    /// </param>
+    private static Rule DateConstant(bool datePartIsDate, bool valueObjectValueReadsAsDateTime) =>
         new(
             row =>
                 (
-                    row.ColumnType == TranslatorParityBindingRows.Date
+                    (
+                        row.ColumnType == TranslatorParityBindingRows.Date
+                        && !(
+                            valueObjectValueReadsAsDateTime
+                            && row.Levels[TranslatorParityBindingRows.ColumnShape]
+                                == TranslatorParityBindingRows.ValueObjectValueShape
+                        )
+                    )
                     || (
                         datePartIsDate
                         && row.Levels[TranslatorParityBindingRows.ColumnShape]
@@ -1164,8 +1569,79 @@ internal static class TranslatorParityBindingKnownFailures
             ? value => SqlServerDateTimes.ToDateTime((DateTime)value)
             : value => SqlServerDateTimes.ToSmallDateTime((DateTime)value);
 
+    /// <summary>
+    /// SQL Server の EF Core 版が datetime・smalldatetime の列と比べる DateTime の定数を書いたリテラルを、サーバーが受け取った形（リテラルの書式で
+    /// 小数秒を切り、列の刻みへ丸める）
+    /// </summary>
+    /// <remarks>
+    /// EF Core の SQL Server プロバイダは、smalldatetime のリテラルを秒まで（<c>'2024-01-01T10:00:29'</c>）、datetime のリテラルをミリ秒まで
+    /// （<c>'2024-01-01T10:00:00.003'</c>）の書式で書き、書式は残りの桁を切り捨てる。サーバーはそのリテラルを列の刻み（分・1/300 秒）へ丸める。
+    /// </remarks>
+    private static Func<object, object> SqlServerLiteralRounding(TranslatorParityBinding row) =>
+        row.ColumnType == TranslatorParityBindingRows.LegacyDateTime
+            ? value =>
+                SqlServerDateTimes.ToDateTime(
+                    TruncateTicks((DateTime)value, TimeSpan.TicksPerMillisecond)
+                )
+            : value =>
+                SqlServerDateTimes.ToSmallDateTime(
+                    TruncateTicks((DateTime)value, TimeSpan.TicksPerSecond)
+                );
+
+    /// <summary>日時の tick を単位の倍数へ切り捨てた値（Kind は保つ）</summary>
+    private static DateTime TruncateTicks(DateTime value, long unit) =>
+        new(value.Ticks - value.Ticks % unit, value.Kind);
+
     /// <summary>date のリテラルが落とす時刻</summary>
     private static object DropTime(object value) => ((DateTime)value).Date;
+
+    /// <summary>
+    /// SQL Server が Unicode でないリテラルを列のコードページ（1252）で読んだ形（表せない文字は ?。近い文字への置き換え〔Ā → A〕は写さない＝
+    /// 表の値のプールの ASCII の外の値は日本で、近い文字が無い）
+    /// </summary>
+    private static object SqlServerNonUnicodeText(object value) =>
+        NonUnicodeCodePage.GetString(NonUnicodeCodePage.GetBytes((string)value));
+
+    /// <summary>コードページ 1252（表せない文字は ?）</summary>
+    private static readonly System.Text.Encoding NonUnicodeCodePage =
+        System.Text.CodePagesEncodingProvider.Instance.GetEncoding(
+            1252,
+            new System.Text.EncoderReplacementFallback("?"),
+            System.Text.DecoderFallback.ReplacementFallback
+        )!;
+
+    /// <summary>
+    /// SQL Server が列の型の WITH の無い OPENJSON の要素（JSON の文字列）を素の列の型へ変換した形（確かめた列の型だけ。ほかの列の型は null）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// decimal(10,2) の列（probes.amount）は、整数部が 8 桁に入らない要素を桁あふれの例外（Arithmetic overflow error converting nvarchar to data
+    /// type numeric）で断り、入る要素を小数 2 桁へ四捨五入する。date の列は要素の時刻を落とす。どちらも 2026-12-05 の Docker の実行で読んだ。
+    /// </para>
+    /// <para>
+    /// ほかの列の型（datetime・smalldatetime の小数秒の桁・時差つきの文字列、整数の列と小数の要素など）は変換の答えを確かめていないので
+    /// 予測しない（割れれば新しい失敗として名指しされる）。
+    /// </para>
+    /// </remarks>
+    private static Func<object, object>? SqlServerJsonTextConversion(TranslatorParityBinding row) =>
+        row.ColumnType switch
+        {
+            TranslatorParityBindingRows.Decimal => value =>
+            {
+                var number = Convert.ToDecimal(
+                    value,
+                    System.Globalization.CultureInfo.InvariantCulture
+                );
+
+                return Math.Abs(decimal.Truncate(number)) >= 100_000_000m
+                    ? throw new OverflowException(
+                        "decimal(10,2) の列に入らない要素は、SQL Server が文字列からの変換で断る"
+                    )
+                    : Math.Round(number, 2, MidpointRounding.AwayFromZero);
+            },
+            TranslatorParityBindingRows.Date => DropTime,
+            _ => null,
+        };
 
     /// <summary>
     /// EF Core の SQLite プロバイダが整数と decimal の等値を文字列で比べた形：整数の値の decimal はどの整数の行とも等しくない
@@ -1213,7 +1689,7 @@ internal static class TranslatorParityBindingKnownFailures
             : parameterType == typeof(ProbeEntity) ? BindingEntity.Probe
             : row.Entity
         );
-        var compiled = predicate.Compile();
+        var compiled = TranslatorParityBindingRows.ForCSharp(predicate).Compile();
         var hits = seeds.Where(seed => (bool)compiled.DynamicInvoke(seed)!).Select(key).ToList();
 
         return row.QueryPath == TranslatorParityBindingRows.ExecuteUpdate

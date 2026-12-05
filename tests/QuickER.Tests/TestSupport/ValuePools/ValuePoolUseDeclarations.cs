@@ -205,7 +205,7 @@ public static class ValuePoolUseDeclarations
         // ---- 値を受ける部分：生成コードのランタイム ----
         ValuePoolSubject.Receives(
             "GeneratedRuntime/TranslatorParityBindings",
-            [F.DateTime, F.Decimal, F.Integer, F.Floating, F.Boolean, F.Narrowing],
+            [F.DateTime, F.Decimal, F.Integer, F.Floating, F.String, F.Boolean, F.Narrowing],
             DecimalTypeEnd(),
             ValueEdgeNotDrawn.Pending(
                 "binding-datetime2-finer-than-column-scale",
@@ -224,6 +224,25 @@ public static class ValuePoolUseDeclarations
                 "binding-floating-source-only",
                 ["fp-negative-zero", "fp-subnormal", "fp-type-end", "fp-integer-beyond-2pow24"],
                 "浮動小数点の値は値の側の縮める変換の元の値（double）だけで、表の列の型に浮動小数点の列は無い（元の値の 2^53 を超える整数は bigint の列の範囲の外の元の値で出る）。浮動小数点の列と値の端は簡易 DSL の総当たりの浮動小数点の単位が受ける",
+                "`Dsl/SqlServer`"
+            ),
+            ValueEdgeNotDrawn.Accepted(
+                "binding-text-surrogate-is-non-ascii",
+                ["str-surrogate"],
+                "Unicode でない列（ansi）と比べる文字列の束縛は、ASCII の外の文字を含むか（SQL Server の EF Core 版のインターセプターが Unicode の型へ束縛し直す）と列の長さだけを読み、サロゲートペアは ASCII の外の文字の水準 non-ascii と同じ腕を通る",
+                "`GeneratedRuntime/TranslatorParityBindings`"
+            ),
+            ValueEdgeNotDrawn.Accepted(
+                "binding-text-whitespace-and-pattern-in-dsl",
+                [
+                    "str-empty",
+                    "str-leading-space",
+                    "str-trailing-space",
+                    "str-other-whitespace",
+                    "str-like-wildcard",
+                    "str-quote",
+                ],
+                "Unicode でない列（ansi）と比べる文字列の束縛は ASCII の外の文字と列の長さだけを読み、空・空白・LIKE のワイルドカード・引用符で束縛の型が変わらない（値はパラメータで送り、LIKE の形を作らない）。末尾の空白の比べ方は方言の照合順序の割り切り（docs の Letter case, whitespace, and date parts）で、簡易 DSL の総当たりが方言の規則（DslCaseRule）と照合する",
                 "`Dsl/SqlServer`"
             )
         ),
@@ -316,7 +335,6 @@ public static class ValuePoolUseDeclarations
                     "ts-day-end",
                     "ts-beyond-day",
                     "str-beyond-column-length",
-                    "str-exact-column-length",
                     "bin-empty",
                     "bin-leading-zero",
                 ],
@@ -794,6 +812,10 @@ public static class ValuePoolUseDeclarations
         ValuePoolSubject.Deferred("table:SyncTriggerGuard", SyncModelOutOfScope, SyncModelValues),
         ValuePoolSubject.Deferred("table:SyncEngineFixed", SyncModelOutOfScope, SyncModelValues),
         ValuePoolSubject.NotReceiving("table:SyncPlanExpectations", SyncPlanShapes),
+        ValuePoolSubject.NotReceiving(
+            "table:HeldBackOwnership",
+            "ドライバ・文脈の作り方・貸し出しの形を受け、DB に接続しないので列の値を 1 つも書かない"
+        ),
     ];
 
     /// <summary>QuickER.Tests で観測する部分（<c>ValuePoolUseTests</c> が流す）</summary>

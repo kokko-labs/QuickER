@@ -425,9 +425,166 @@ public static class BackendParityFixtureDefinition
 
         AddKeyShapeTables(diagram);
         AddIncludeQueries(diagram);
+        AddSelfReferenceTable(diagram);
 
         return diagram;
     }
+
+    private static readonly Guid EmployeeId = new("ba400000-0000-0000-0000-000000000001");
+    private static readonly Guid EmployeePkColId = new("ba400000-0000-0000-0000-000000000002");
+    private static readonly Guid EmployeeNameColId = new("ba400000-0000-0000-0000-000000000003");
+    private static readonly Guid EmployeeManagerColId = new("ba400000-0000-0000-0000-000000000004");
+    private static readonly Guid EmployeeMentorColId = new("ba400000-0000-0000-0000-000000000005");
+    private static readonly Guid EmployeeSuccessorColId = new(
+        "ba400000-0000-0000-0000-000000000006"
+    );
+    private static readonly Guid EmployeeSuccessorUniqueId = new(
+        "ba400000-0000-0000-0000-000000000007"
+    );
+    private static readonly Guid RelEmployeeManager = new("ba400000-0000-0000-0000-000000000101");
+    private static readonly Guid RelEmployeeMentor = new("ba400000-0000-0000-0000-000000000102");
+    private static readonly Guid RelEmployeeSuccessor = new("ba400000-0000-0000-0000-000000000103");
+    private static readonly Guid QueryEmployeesWithReports = new(
+        "ba400000-0000-0000-0000-000000000201"
+    );
+
+    /// <summary>
+    /// 自己参照の表 <c>employees</c> と、その子の一覧と 1 対 1 の子を一緒に取る名前付きクエリを足す
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>manager_id</c>・<c>mentor_id</c> は employees を参照する自己参照の 1 対多（NULL 許容）、<c>successor_id</c> は一意制約を持つ
+    /// 自己参照の 1 対 1（NULL 許容）。どれも NO ACTION。同じ表への外部キーが 3 本あるので、ナビゲーションは役割名で名付く
+    /// （<c>EmployeesByManager</c>・<c>EmployeesByMentor</c>・<c>EmployeeBySuccessor</c>＝後継に自分を指名した社員）。自己参照なので子の側の
+    /// 親参照は作られない。
+    /// </para>
+    /// <para>
+    /// 1 対 1 の自己参照は、EF Core の Fluent 構成で関係の向きを明示しないと主と依存を取り違える形（決まった形のシナリオ
+    /// <c>self-reference-*</c>）。列名はほかの表と重ねない（値オブジェクトの型は列名で決まる）。
+    /// </para>
+    /// </remarks>
+    private static void AddSelfReferenceTable(ErDiagram diagram)
+    {
+        diagram.Entities.Add(
+            new Entity
+            {
+                Id = EmployeeId,
+                TableName = "employees",
+                Columns =
+                {
+                    new Column
+                    {
+                        Id = EmployeePkColId,
+                        Name = "id",
+                        DataType = "int",
+                        IsPrimaryKey = true,
+                        IsNullable = false,
+                    },
+                    new Column
+                    {
+                        Id = EmployeeNameColId,
+                        Name = "employee_name",
+                        DataType = "nvarchar(50)",
+                        IsNullable = false,
+                    },
+                    SelfForeignKey(EmployeeManagerColId, "manager_id"),
+                    SelfForeignKey(EmployeeMentorColId, "mentor_id"),
+                    SelfForeignKey(EmployeeSuccessorColId, "successor_id"),
+                },
+                UniqueConstraints =
+                {
+                    new UniqueConstraint
+                    {
+                        Id = EmployeeSuccessorUniqueId,
+                        Name = "UQ_employees_successor",
+                        ColumnIds = [EmployeeSuccessorColId],
+                    },
+                },
+            }
+        );
+        diagram.Relationships.Add(
+            SelfRelationship(
+                RelEmployeeManager,
+                RelationshipType.OneToMany,
+                EmployeeManagerColId,
+                "FK_employees_manager"
+            )
+        );
+        diagram.Relationships.Add(
+            SelfRelationship(
+                RelEmployeeMentor,
+                RelationshipType.OneToMany,
+                EmployeeMentorColId,
+                "FK_employees_mentor"
+            )
+        );
+        diagram.Relationships.Add(
+            SelfRelationship(
+                RelEmployeeSuccessor,
+                RelationshipType.OneToOne,
+                EmployeeSuccessorColId,
+                "FK_employees_successor"
+            )
+        );
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryEmployeesWithReports,
+                EntityId = EmployeeId,
+                Name = "ListWithReportsAndPredecessor",
+                Returns = QueryReturnShape.List,
+                Parameters =
+                {
+                    new QueryParameter { Name = "minId", Type = "int32" },
+                },
+                Condition = "id >= @minId",
+                OrderBy = { new QueryOrdering { ColumnId = EmployeePkColId } },
+                Includes =
+                {
+                    new QueryInclude
+                    {
+                        RelationshipId = RelEmployeeManager,
+                        End = QueryIncludeEnd.Child,
+                    },
+                    new QueryInclude
+                    {
+                        RelationshipId = RelEmployeeSuccessor,
+                        End = QueryIncludeEnd.Child,
+                    },
+                },
+            }
+        );
+    }
+
+    /// <summary>employees から自分自身の主キーへの外部キーの列（int・NULL 許容）</summary>
+    private static Column SelfForeignKey(Guid id, string name) =>
+        new()
+        {
+            Id = id,
+            Name = name,
+            DataType = "int",
+            IsForeignKey = true,
+            IsNullable = true,
+        };
+
+    /// <summary>employees から自分自身への関係（ON DELETE・ON UPDATE とも NO ACTION）</summary>
+    private static Relationship SelfRelationship(
+        Guid id,
+        RelationshipType type,
+        Guid childColumn,
+        string name
+    ) =>
+        new()
+        {
+            Id = id,
+            Type = type,
+            SourceEntityId = EmployeeId,
+            TargetEntityId = EmployeeId,
+            ColumnPairs = [new(EmployeePkColId, childColumn)],
+            ConstraintName = name,
+            OnDelete = ForeignKeyReferentialAction.NoAction,
+            OnUpdate = ForeignKeyReferentialAction.NoAction,
+        };
 
     private static readonly Guid QueryOrdersWithCustomer = new(
         "b9500000-0000-0000-0000-000000000001"

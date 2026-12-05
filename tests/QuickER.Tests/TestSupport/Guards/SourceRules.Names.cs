@@ -49,7 +49,7 @@ internal static partial class SourceRules
 
     /// <summary>生成ランタイム</summary>
     private const string DialectGeneratedRuntime =
-        "依存ゼロの生成ランタイムは QuickER.Dialects を参照できない（EF Core のプロバイダ名の部分を見て LIKE のエスケープを決める）";
+        "依存ゼロの生成ランタイムは QuickER.Dialects を参照できない（EF Core のプロバイダ名の部分を見て、LIKE のエスケープと、SQLite で値オブジェクトの .Value の列を CAST せずに読み直すかを決める）";
 
     /// <summary>名前の照合の例外 3：生成する C# の識別子</summary>
     private const string SchemaNameCSharpIdentifier =
@@ -664,7 +664,7 @@ internal static partial class SourceRules
                 new(
                     "src/QuickER.Runtime.EntityFrameworkCore/Runtime.EntityFrameworkCore.g.cs",
                     "Sqlite",
-                    1,
+                    2,
                     DialectGeneratedRuntime
                 )
             ),

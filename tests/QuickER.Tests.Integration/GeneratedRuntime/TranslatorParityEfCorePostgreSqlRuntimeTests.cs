@@ -21,6 +21,10 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlContainerFixture fixture)
     : TranslatorParityEfCoreRuntimeTestsBase
 {
+    /// <summary>この派生の値の束縛の Theory が流す行（基底の <see cref="TranslatorParityEfCoreRuntimeTestsBase.Binding_MatchesCSharp"/> の出どころ）</summary>
+    public static TheoryData<string> BindingIds() =>
+        BindingIdsOf<TranslatorParityEfCorePostgreSqlRuntimeTests>();
+
     /// <summary>EF Core（PostgreSQL）の答えが C# と割れると分かっている行と、その理由</summary>
     /// <remarks>
     /// どれも docs/code-generation.ja.md「大文字小文字・空白・日付部品」に書いた割り切り。PostgreSQL の <c>timestamp</c>・<c>time</c> は
@@ -46,6 +50,7 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
         ["offset-in-mixed-offsets"] = NonUtcOffset,
         ["comparer-default-offset-comparer-contains"] = NonUtcOffset,
         ["int-key-sign-cast-equals-decimal-sign-boundary"] = SignOnlyCastDecimalValue,
+        ["ordering-cast-only-key"] = OrderingSignOnlyCast,
         ["ordering-ratio-with-nulls-include"] = NullsSortLast,
         ["ordering-ratio-with-nulls-include-descending"] = NullsSortLast,
         ["comparer-contravariant-object-comparer-contains"] = TranslatorFixGap,
@@ -85,6 +90,14 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
             [UserEqualsElementRowId] = typeof(NotSupportedException),
         };
 
+    /// <inheritdoc />
+    /// <remarks>理由が <see cref="NonUtcOffset"/>（Npgsql が断る）・<see cref="ColumnCast"/>（DB が桁あふれで断る）の行を、理由から機械的に選ぶ</remarks>
+    protected override IReadOnlySet<string> KnownRefusalsOnly { get; } =
+        KnownRows
+            .Where(pair => pair.Value is NonUtcOffset or ColumnCast)
+            .Select(pair => pair.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
     private const string SubMicrosecond =
         "PostgreSQL の timestamp・time はマイクロ秒までしか持たず、Npgsql が 1 マイクロ秒より細かい値を切り詰めて比べる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）";
 
@@ -99,6 +112,9 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
 
     /// <inheritdoc />
     protected override TranslatorParityEfCoreBinding Binding => Generated.Binding;
+
+    /// <inheritdoc />
+    protected override TranslatorParityEfCoreBinding ValueObjectBinding => Generated.ValueObjects;
 
     /// <summary>
     /// Npgsql は <c>timestamp with time zone</c> の列へ UTC 以外のオフセットの DateTimeOffset を書けない（docs のコード生成の
@@ -121,4 +137,13 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
                 .AddInterceptors(BindingParameterCapture.EfCoreInterceptor)
         );
     }
+
+    /// <inheritdoc />
+    protected override ServiceProvider CreateValueObjectProvider() =>
+        ValueObjectBinding.CreateProvider(options =>
+            options
+                .UseNpgsql(fixture.ConnectionString)
+                .IgnoreServiceProviderCacheLimit()
+                .AddInterceptors(BindingParameterCapture.EfCoreInterceptor)
+        );
 }

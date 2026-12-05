@@ -82,6 +82,7 @@ public static class RuntimeMatrixEngines
                 "named-query-include-single-parent-and-children",
                 "named-query-include-children-and-self-reference",
                 "named-query-include-role-named-parents",
+                "self-reference-include-children-and-one-to-one",
             ],
             // リモート面の CRUD・グラフ保存・保存の競合・null の引数
             ["CrudParityRemote"] =
@@ -142,6 +143,7 @@ public static class RuntimeMatrixEngines
                 "graph-move-order-and-delete-old-customer-kept-first",
                 "graph-updated-row-takes-unique-value-of-deleted-row-with-children-updated-first",
                 "graph-updated-row-takes-unique-value-of-deleted-row-with-children-removed-first",
+                "self-reference-one-to-one-graph-save",
             ],
             // EF Core の再試行する実行戦略
             ["EfCoreExecutionStrategy"] =

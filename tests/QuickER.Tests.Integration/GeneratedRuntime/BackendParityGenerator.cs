@@ -107,6 +107,7 @@ public sealed partial class BackendParityGenerator
             new SeedOp(new LineRow(101, 10, "ink", 5)),
             new SeedOp(new LineRow(102, 12, "mug", 1)),
             .. SeedCustomerData(),
+            .. SeedEmployeeData(),
         ];
     }
 
@@ -145,6 +146,7 @@ public sealed partial class BackendParityGenerator
         }
 
         AddCustomerCandidates(candidates);
+        AddEmployeeCandidates(candidates);
 
         if (_mode == ParityGeneratorMode.Full)
         {
@@ -328,7 +330,19 @@ public sealed partial class BackendParityGenerator
         }
 
         var name = $"C{id}";
-        var referrer = MaybeCustomer();
+
+        // 名前を手放した顧客の名前は、ほかの顧客が取っていることがある（一意制約）
+        if (_customers.ContainsValue(name))
+        {
+            return;
+        }
+
+        // 半分はスロットの根を紹介者にする（紹介先のコレクションへ置ける顧客を作る）
+        var roots = _customerSlots
+            .Values.Where(s => !s.Stale && s.Root != RowState.Removed)
+            .Select(s => s.Id)
+            .ToList();
+        var referrer = roots.Count > 0 && _random.Next(2) == 0 ? PickFrom(roots) : MaybeCustomer();
         _customers[id.Value] = name;
         _codes[id.Value] = CustomerRow.DefaultCode(id.Value);
         _referrers[id.Value] = referrer;

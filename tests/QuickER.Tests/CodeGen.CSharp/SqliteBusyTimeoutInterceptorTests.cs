@@ -195,7 +195,8 @@ public class SqliteBusyTimeoutInterceptorTests
                             options.AddInterceptors(
                                 SqliteBusyTimeoutInterceptor.Instance,
                                 SqlServerQueryParameterInterceptor.Instance,
-                                PostgreSqlQueryParameterInterceptor.Instance
+                                PostgreSqlQueryParameterInterceptor.Instance,
+                                HeldBackConnectionInterceptor.Instance
                             );
                         });
                 """.ReplaceLineEndings("\n")
@@ -215,6 +216,9 @@ public class SqliteBusyTimeoutInterceptorTests
                 "public sealed class PostgreSqlQueryParameterInterceptor",
                 StringComparison.Ordinal
             )
+            .Should()
+            .Be(!useRuntimePackages);
+        code.Contains("public sealed class HeldBackConnectionInterceptor", StringComparison.Ordinal)
             .Should()
             .Be(!useRuntimePackages);
     }

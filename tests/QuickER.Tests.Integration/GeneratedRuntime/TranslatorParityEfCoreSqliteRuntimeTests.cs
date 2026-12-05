@@ -23,6 +23,10 @@ public sealed class TranslatorParityEfCoreSqliteRuntimeTests
     : TranslatorParityEfCoreRuntimeTestsBase,
         IDisposable
 {
+    /// <summary>この派生の値の束縛の Theory が流す行（基底の <see cref="TranslatorParityEfCoreRuntimeTestsBase.Binding_MatchesCSharp"/> の出どころ）</summary>
+    public static TheoryData<string> BindingIds() =>
+        BindingIdsOf<TranslatorParityEfCoreSqliteRuntimeTests>();
+
     private readonly SqliteTempDatabase _db = CreateDatabase();
 
     /// <summary>この派生が使う一時 DB を作る（スキーマ準備の接続も軽いジャーナルで開く）</summary>
@@ -74,6 +78,7 @@ public sealed class TranslatorParityEfCoreSqliteRuntimeTests
         ["offset-negated-equals"] = OffsetText,
         ["offset-in-mixed-offsets"] = OffsetText,
         ["int-key-sign-cast-equals-decimal-sign-boundary"] = SignOnlyCastDecimalValue,
+        ["ordering-cast-only-key"] = UlongOrdering,
         ["comparer-contravariant-object-comparer-contains"] = TranslatorFixGap,
         ["comparer-sorted-object-set-contains"] = TranslatorFixGap,
         ["bigint-column-double-of-float-equals"] = TranslatorFixFloatColumnCast,
@@ -86,6 +91,35 @@ public sealed class TranslatorParityEfCoreSqliteRuntimeTests
         [OrdinalColumnEqualsRowId] = TranslatorFixUntranslatable,
         [OrdinalContainsValueRowId] = TranslatorFixUntranslatable,
     };
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// UInt64 のキーの並び替えの行：EF Core の SQLite プロバイダが ORDER BY の UInt64 の式を
+    /// <see cref="NotSupportedException"/> で断る（理由は <see cref="UlongOrdering"/>）
+    /// </remarks>
+    protected override IReadOnlyDictionary<string, Type> KnownParameterRefusals { get; } =
+        new Dictionary<string, Type>(StringComparer.Ordinal)
+        {
+            ["ordering-cast-only-key"] = typeof(NotSupportedException),
+        };
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// 理由が <see cref="UlongOrdering"/>・<see cref="TimeSpanOrdering"/>・<see cref="OffsetOrdering"/>（プロバイダが断る）の行を、理由から機械的に
+    /// 選ぶ。UInt64 のキーの並び替えの行は、並び替えのキーの値を変える変換を残す形でプロバイダが ulong の ORDER BY を断る。変換をはがして素の列で
+    /// 並べると、例外にならずに C# と違う並びを返す
+    /// </remarks>
+    protected override IReadOnlySet<string> KnownRefusalsOnly { get; } =
+        KnownRows
+            .Where(pair => pair.Value is UlongOrdering or TimeSpanOrdering or OffsetOrdering)
+            .Select(pair => pair.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>UInt64 のキーの並び替えの割り切りの理由</summary>
+    private const string UlongOrdering =
+        "EF Core の SQLite プロバイダは UInt64 の式で並べられず、NotSupportedException で断る（プロバイダの文書の Query limitations：SQLite が持たない型の比較と並び替えはクライアントの評価が要る。値の束縛の生成の表の既知の失敗の項目 "
+        + TranslatorParityBindingKnownFailures.SqliteUlongOrderingFinding
+        + "〔Accepted・範囲 EfCoreSqlite/binding〕と同じ型の制限）";
 
     /// <summary>整数の列を decimal へ広げた Equals を EF Core の SQLite プロバイダが文字列で比べる理由（4XT4 と同じ形の、箱に入れた受け手の Equals の腕）</summary>
     private const string EqualsDecimalText =
@@ -124,6 +158,12 @@ public sealed class TranslatorParityEfCoreSqliteRuntimeTests
             )
             .BuildServiceProvider();
     }
+
+    /// <inheritdoc />
+    protected override ServiceProvider CreateValueObjectProvider() =>
+        ValueObjectBinding.CreateProvider(options =>
+            ConfigureContext(options, _db.ReadWriteCreateConnectionString)
+        );
 
     /// <summary>一時のデータベースを片付ける</summary>
     public void Dispose() => _db.Dispose();

@@ -21,6 +21,8 @@ EF Core モード（`GenerateEfCoreRepositories`）の固定ランタイムと�
   - `TrackGraph` は親への逆参照を含む全ナビゲーションを辿るため、親と一緒に読んだ子を 1 件削除すると親と兄弟まで Deleted になる。別インスタンスの同じ親を 2 つ持つグラフは追跡の衝突で失敗し、保存を頼んでいない親を書いて RowState も戻さない。
   - 登録は `EntityBaseCore.EnumerateCascadeChildren` の閉包を `Entry(...).State` で 1 件ずつ行う（QuickER 版の `EntityGraphSaver` と同じ走査）。`Entry(...).State` はナビゲーションの先を追跡せず、追跡外の親は SaveChanges の変更検出でも拾われないことを実 DB で確認済み。
   - 削除の根の子孫は、`cascadeDelete` のとき `cascadeSave` に依らず削除対象とする（ADO と同じ）。
+  - 歩き（`TrackNode`・`TrackDeletedNode`）が辿る子は、登録の前のグラフの子（`NavigationSnapshot.ChildrenOf`＝保存の前に写した各エンティティの子の配列）で、生きたコレクションを辿らない。登録の fix-up は、外部キーだけで同じ保存の別の親を指す子をその親のコレクションへ足し、同じ親を 2 本の外部キーで指す子をもう 1 本のコレクションへ足すので、生きたコレクションを辿ると子に 2 回届いてフックが 2 回鳴り、外部キーの循環では歩きが終わらない。登録の後で読む・訪ねた集合で止めるだけでは、同じインスタンスに 2 本目の道で届いたときに fix-up の後の一覧を読む。
+  - ガード：`GeneratedRuntime/Parity`（形の印 `ContactOtherParent`・`ContactSameParentTwice`・`ReferrerHeld`・`EmployeeOtherParent`・`EmployeeSameParentTwice` を次元表が必須の組として数える）。
 - 新しい行（Added）は、歩きで記録だけを取り（`TrackNode`。エントリは取るが状態は付けない＝Detached のまま）、Before のフックの後に `TrackedOperation.RegisterInsert` が Added にする。フックの無い保存は、外部キーを埋めた（`FillAll`）直後にまとめて登録する。Before が false を返した新しい行は登録しない（追跡に入らないので書かれない）。ほかの操作（更新・削除・変更なし）は歩きで登録する。
   - 理由：Before のフックが新しい行のキーを決める保存で、キーが未設定（既定値）の同じ型の新しい行が 2 つ以上あると、フックより前に Added で登録した時点で EF Core の追跡がキーの重複で `InvalidOperationException` を出す（QuickER 版・インメモリは通る）。
   - フックの順（記録の順）・飛ばし・例外・外部キーを親の今のキーで埋める順（`consistency.Fill` → Before → 登録）は変えない。登録の順だけが変わり、fix-up の差は `NavigationSnapshot` が戻す。
@@ -62,12 +64,17 @@ EF Core モード（`GenerateEfCoreRepositories`）の固定ランタイムと�
 ## 書く順への対応
 
 書く順の規則本体（`GraphSaveOrder`）は `src/QuickER.Runtime/CLAUDE.md`「書く順」を参照する。
-EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、文の順は 1 回の SaveChanges の中で EF Core が決める。次の 2 つで補う（削除する行の値を代替キーで取る行だけは、3 段目を 2 つめの SaveChanges に分ける＝「変わった代替キーを自分で書く」）。
+EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、文の順は 1 回の SaveChanges の中で EF Core が決める。次の 3 つで補う（削除する行の値を代替キーで取る行だけは、3 段目を 2 つめの SaveChanges に分ける＝「変わった代替キーを自分で書く」）。
 
 - 外部キーの保存先の値を読む（`AdoptStoredForeignKeysAsync`）。
   - 削除を含む保存は、試行ごとに SaveChanges の直前・同じトランザクションの中で、Modified のエントリの外部キー（`entry.Metadata.GetForeignKeys()` から一般に求める。自己参照・複数の外部キーを含む）の保存先の値を射影 1 クエリ（除外 blob は読まない）で読み、`OriginalValue` へ入れる。
   - コンテキストの外で組み立てたエンティティは元の値が今の値なので、EF Core は付け替えを知らず元の親を先に消すため。実行戦略のやり直しは変更追跡を空にして登録し直すので、読むのは試行ごと。
   - 削除と更新を両方含む保存は、フックが無くても明示のトランザクションの経路を通る。
+- 更新する行が手放す一意な値を読む（`AdoptReleasedUniqueValuesAsync`）。
+  - 主キー・代替キーの列を含まない一意の索引（`ReleasableUniqueIndexes`）を持つ表の行を更新し、その表のほかの行も書く保存（`UpdatesUniqueValues`）は、試行ごとに SaveChanges の直前・同じトランザクションの中で（代替キーを書いた後）、更新する行のその索引の列の保存先の値を読む。保存先の値を今の値が持たず、同じ保存のほかの行（更新・挿入）の今の値が持つなら、手放す行のその索引の列の `OriginalValue` へ保存先の値を入れる。EF Core は一意の索引の元の値で手放す文を取る文より先に流すので、グラフの順に依らず手放しが先に走る。
+  - 連鎖（値を取って別の値を手放す行）はどの段も入れ、EF Core の並べ替えが段の順に流す。互いの値を取り合う循環（2 行の入れ替え）は入れない（入れると EF Core が書く前に循環の例外で断る。入れなければ DB が最初の更新で断り、ほかの実装先と同じ）。NULL を含む値は手放しに数えない。
+  - 2 つめの文脈（削除する行の値を取る行）に分けず、1 回の SaveChanges の並べ替えで解く。2 つめの文脈に回すと、連鎖の後ろの段どうしを EF Core がキーの順に並べて断られ、`GraphSaveOrder` を広げるとほかの実装先のフックの順まで変わるため。
+  - ガード：`GeneratedRuntime/Parity`（乱数の列の手 `TakeReleasedName`＝形の印 `TakesReleasedName` を次元表が必須の組として数える）・`BackendParityRuntimeTests` の `graph-updated-rows-take-unique-values-released-in-chain-against-keys`（連鎖の 2 段目が手放す行よりキーの小さい行で取る形。乱数の列ではまれ）。
 - 一意制約ごとの `HasIndex(…).IsUnique()`。Fluent が出す。EF Core はモデルの一意インデックスを見て、一意な値を手放す削除を、その値を取る更新・挿入より先に流す（無いと、削除する行が子を持つときなどに更新が先に走り、一意制約に断られる）。DB には何も作らない（スキーマは DDL 生成が作り、Migrations / EnsureCreated を使わない前提）。
   - 名前（`HasDatabaseName`）は付けない（文の並べ方に名前は関係しない）。構成列は制約の列の並び。構成列を引き当てられない制約は出さない
   - NULL の値どうしは並べ方に影響しない（EF Core は NULL を同じ値とみなさない）。2 行の一意な値の入れ替えは DB が断る（EF Core の循環の例外にはならない）
@@ -92,22 +99,40 @@ EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、
   - 分類の前に戻すのは、ForceOverwrite の保存先の値の採用（`OriginalValues.SetValues`）を後勝ちにするため。記録に入るのは、その試行で代替キーの UPDATE が通った（行のロックを持つ）行だけなので、同じ試行でその行が採用に回る組は作れず、順序の違いは観測できない（設計の理由で、守りは置かない）。
   - 代替キーの元の値（今の値にした印）は戻さない。次の試行の書き込みは、書くかどうかを保存先の値（ロールバックで戻った値）と今の値で決めて書き直し、変更検出の前に印を今の値にし直すので、戻しても上書きされて意味が無い。
   - 実行戦略の再試行は `ChangeTracker.Clear()` から登録し直すので、記録の外で元に戻る。
+- 自分で書く行は、エントリの今の状態（`State == Modified`）でなく、保存が更新として登録した行（`WritesOwnColumns(TrackedOperation)`＝操作が Update で、表が自分で書く表）で選ぶ。
+  - 理由：リモートの要求では `KeepStoredUnboundedBinaries` が除外した無制限バイナリ列を未変更へ戻すので、代替キーと除外した列だけを変えた行は試行の途中で Unchanged に見える。状態で選ぶと、その行の代替キーを例外なしに書かず、保存が成功を返す（リモートの EF Core のサーバーだけ。QuickER 版は書く）。
+  - ガード：`BackendParitySqlServerRuntimeTests` の `own-write-alternate-key-and-excluded-blob-*`（ConcurrencyFixture の `manuals`＝代替キー `code` と除外した blob `body`・子 `manual_pages`。own-write の軸の水準 AlternateKeyAndExcludedBlob × ChildGone を含む）。mutation 実証済み（選び方を状態へ戻すと `manuals` のケースだけが赤）。
+- `ForceOverwrite` の削除の 0 行のやり直し（`IsRowGoneAsync`）は、削除の行に保存先の値をキーの列（主キー・代替キー）を除いて元の値に採る（`AdoptStoredValuesOfDeletion`）。更新の行は全部の値を採る（次の試行が代替キーを自分で書き直す）。
+  - 理由：削除の行のキーの値が変わると、やり直しの変更検出が、読んだ後に他者が変えた代替キーを「part of a key」で断る（QuickER 版は削除する）。DELETE は主キーと採った版で行に当たる。
+  - ガード：`BackendParitySqlServerRuntimeTests` の `alternate-key-code-stale-force-overwrite-*`（他者が code を変える Stale の水準）。mutation 実証済み（削除の腕を通さない・版の列も採らない、のどちらでも赤。削除の腕をいつも通す変異は、更新の行のキーの列が元から保存先と同じなので答えが変わらない同値の変異）。
 - 呼ぶ位置：グラフ保存では Before のフックの後・明示のトランザクションの試行ごとの最初（`KeepStoredUnboundedBinaries` と `AdoptStoredForeignKeysAsync` は変更検出を走らせるので、その前）。`UpdateAsync` では、自分で書く行の表（`WritesOwnColumns` が真＝代替キーを持つ、または `SaveChanges` が書く列を持たない表）のときだけ、実行戦略の中の試行ごとのトランザクション（`UpdateWritingOwnColumnsAsync`）。
 - 同じ保存で消す行がまだ持つ値を代替キーで取る更新は、削除の後に書く（`HeldBackContextAsync`）。
   - SaveChanges の前に書くと、消す前の行とぶつかって一意制約に断られる。1 回の SaveChanges の中では文の間に何も挟めず、一意インデックスの並べ替えはキーの列に効かない。
   - そのため、3 段目（`GraphSaveOrder.HeldBack` から歩く行）を、接続とトランザクションを共有する 2 つめの文脈（`SetDbConnection`＋試行のトランザクションごとの `UseTransaction`）で追跡し、1 つめの SaveChanges の後に、代替キー → SaveChanges の順で書く。3 段目の新しい子が新しい値を参照しても通る。
-  - 2 つめの文脈（`HeldBackContext`）は、破棄の前にトランザクションから外し、自分の接続を戻す。戻し方は接続の出どころ（オプションの `RelationalOptionsExtension`）で 3 つに分ける。ファクトリが両方の文脈に同じ接続を渡すなら差し替えない。
-    - 接続文字列で構成した文脈（`Connection` が null で `ConnectionString` がある）：`SetDbConnection(null, true)` を挟んでから `SetConnectionString` で接続文字列を戻す。戻す値はオプションの値でなく、切り替える前に文脈が持っていた値（`GetConnectionString()`。ファクトリが `SetConnectionString` で変えた値を含む）。オプションの値を戻すと、変えた値が 2 つめの文脈の後に元へ戻る（4 回目の効果測定の 4HB6・ケース `alternate-key-taken-from-deleted-twice-connection-string-changed-reused`）。EF Core は別の接続を付けた時点で自分が作った接続を破棄し接続文字列も消すので（SQL Server の `SqlConnection` は破棄で接続文字列を失う。EF Core 10 で実測）、自分の接続を付け直すとプールの文脈が次の貸し出しで開けない。`SetConnectionString` だけを呼ぶと、その時点の接続＝共有の接続の文字列を書き換えようとする（開いていれば例外、閉じていれば利用者の接続を書き換える）。
-    - オプションで渡した接続（`Connection` がある）：`IsConnectionOwned` のとおりの所有で戻す。`contextOwnsConnection: true` で渡した接続は差し替えた時点で EF Core が破棄するので戻す側では救えない（この保存の後に文脈ごと破棄されるので、使い回さない限り観測できない。XmlDoc に書く）。
-    - どちらも無い（ファクトリが実行時に `SetDbConnection` で付けた接続か、実行時の `SetConnectionString`・プロバイダのオプション〔`UseNpgsql(dataSource)`〕から文脈が作った接続）：持ち主かは公開の API で読めないので、共有の接続へ差し替えたときに EF Core がその接続を破棄したか（`Component.Disposed`）で読む。破棄されなければ利用者の接続として持ち主でないものとして戻す（持ち主として戻すと、文脈の破棄が利用者の接続を破棄し、その接続を渡された次の文脈が開けない）。破棄されたら `SetDbConnection(null, true)` を挟み、差し替える前（接続を作る前）に読んだ接続文字列があれば `SetConnectionString` で戻し、文脈が次に使うときに接続を作り直させる。破棄された接続を戻すと、`UseSqlServer()`＋実行時の接続文字列の文脈は接続文字列を失った接続で次の貸し出しに開けない（3 回目の効果測定の HB2）。データソースから作る文脈で接続文字列を戻すかは確かめていない（作らない形の宣言 `BackendParitySqlServerSaveNotGenerated` の Pending）。
+  - 2 つめの文脈（`HeldBackContext`）は、破棄の前にトランザクションから外し、自分の接続を戻す（→ 下の「2 つめの文脈の接続の戻し方」）。
     - 作った文脈をコンストラクタが投げたら、破棄して投げ直す（プールへ戻らなくなる）。
-    - ガード：`BackendParityRuntimeTests` の `graph-updated-row-takes-alternate-key-of-deleted-row-user-connections`（`ParityScenario.EfCoreUserConnections`＝利用者が持つ 2 本の接続を交互に渡すファクトリ）と、`BackendParitySqlServerRuntimeTests` の `alternate-key-taken-from-deleted-twice-*`（接続文字列の文脈を使い回すファクトリ＝プールの形・実行時の接続文字列の文脈を使い回すファクトリ・実行時に付けた接続・オプションで渡した接続の対照。値オブジェクトありの生成コードは本物のプールを断るので、破棄を飛ばして同じインスタンスを貸し出し直す派生で作る）。mutation 実証済み（接続文字列の文脈を今の戻し方へ戻すと接続文字列の値だけが、実行時に付けた接続を持ち主として戻すと実行時に付けた接続の値だけが赤）。
   - 分けるかの判定は `GraphSaveOrder.TakesDeletedValue`（後回しの判定と同じ本体を、モデルの代替キーの列だけに絞る）。代替キーでない一意な値の後回しは分けず、1 回の SaveChanges の中で `HasIndex` が並べる（分けると下の `HasIndex` のガードが効かなくなる）。
   - 両方の文脈のエントリはコミットまで保留のまま（`acceptAllChangesOnSuccess: false`）。そのため、0 行の文の分類とやり直し（`IsRowGoneAsync`）・実行戦略の試行の組み直し・採番値のコミット後の反映は、1 つの文脈のときと同じに効く。競合のロールバックの後は、2 つめの文脈をトランザクションから外してから保存先を読む。
 - 代替キーを `SaveChanges` の前に書くので、保存が挿入する行（新しい行・insertWhenUpdateMissing の挿入）は、後ろに渡した更新する行が手放す代替キーを取れる。グラフの順に書く QuickER 版は断る。docs に受け入れた差として書き、実装先の一致の乱数の保存はこの順を作らず、決まった形のケース `alternate-key-new-takes-released-taker-first`・`alternate-key-gone-insert-takes-released-taker-first` が両方の値を固定する（既知の違いの一覧の Accepted・G3-B）。
 - ほかの行が参照している値は DB が断る（`NO ACTION`。QuickER 版と同じ）。同じ保存で参照する行を別の行へ向け直しても、代替キーの書き込みがその行より先に走るので断られる。QuickER 版はグラフの順に書くので、向け直す行を先に渡せば通る。docs に受け入れた差として書き、決まった形のケース `alternate-key-part-moved-off-released-taker-first`・`alternate-key-part-moved-off-released-releaser-first` が両方の値を固定する（既知の違いの一覧 `Known` の Accepted・H2-D1）。実装先の一致の乱数の保存は、1 段目で code を手放す kit に部品を持たせない。
 - 値が同じなら書かない判定は、外しても緑のまま（同じ値の書き込みは DB が断らず、版を読み直すので観測できない）。
 - ガード：`BackendParityRuntimeTests` の `h1-*` の 10 シナリオ（参照あり・なし × `UpdateAsync`・グラフ保存・Before のフックの書き換え〔`ParityHookBehavior.EditKeyThenContinue`＝決まった形のシナリオだけが使う〕・同じ保存に古いコードを参照する依存行を持つ形・同じ保存の紹介先の顧客〔消えた・消えた＋insertWhenUpdateMissing・Before が飛ばす〕）、`BackendParitySqlServerRuntimeTests` の `alternate-key-*`（ConcurrencyFixture の kits / kit_parts、実 SQL Server）と `alternate-key-*-with-*`（代替キーの行の形 × 同じ保存のほかの行 × 並行性の扱いの全積。リモートの EF Core のサーバーでも流す）、夜間の `GeneratedRuntime/ParitySqlServerSaves`（乱数の保存）・`BackendParityRuntimeTests`（`h1-*`・`graph-updated-row-takes-alternate-key-of-deleted-row-*`）・`BackendParitySqlServerRuntimeTests`（`alternate-key-*`・`alternate-key-*-with-*`＝代替キーの行の形〔手放す行の code を取る形を含む〕 × 同じ保存のほかの行 × 並行性の扱いをリモートの EF Core のサーバーでも流す・`own-write-*-11-rows`＝消えた 11 行を 1 試行 1 行ずつ挿入へ切り替える・`alternate-key-taken-from-deleted-twice-*`＝ファクトリの作り方）。mutation 実証済み（試行の記録の復元を外すと、Optimistic × insertWhenUpdateMissing の 4 ケースが EF Core とリモートで赤。2 つめの文脈の記録を捨てると taken-from-deleted の 2 ケースだけが赤）。
+
+## 2 つめの文脈の接続の戻し方
+
+- 削除する行の代替キーを取る保存の 2 つめの文脈（`HeldBackContext`）は、文脈のオプションに `HeldBackConnectionInterceptor` があれば（`CoreOptionsExtension.Interceptors` で見る＝`HeldBackConnectionInterceptor.IsAddedTo`）、共有の接続への差し替えをインターセプター越しに行い（`HeldBackConnectionInterceptor.ReplaceConnection`）、戻すときは元の接続そのものを `SetDbConnection(own, 破棄を頼まれたか)` で返す。接続の出どころで腕を分けない。
+  - EF Core は文脈が持ち主の接続だけを、別の接続を付けた時点で破棄しようとし（`ConnectionDisposing`。EF Core 10 で実測）、持ち主かは公開の API で読めない。インターセプターは差し替えの間だけ、その文脈の接続の破棄を `InterceptionResult.Suppress()` で止め、頼まれたこと（＝持ち主）を返す。戻した文脈は元の持ち主なので、普通に破棄すれば接続も破棄する（接続が漏れない）。
+  - 差し替えの最中という状態は文脈ごと（`ConditionalWeakTable<DbContext, …>`）で、差し替えの呼び出しの間だけ置く。static の 1 つの値にすると、差し替えの最中にほかの文脈を破棄したとき、その破棄まで止めて接続が漏れ、同時に差し替えた別の文脈が持ち主の値を取り違える。
+  - 接続を作り直さないので、接続文字列が運ばない設定（ログインの後に接続文字列から消えるパスワード・データソースの設定）も、`contextOwnsConnection: true` で渡した接続も、そのまま戻る。
+  - EF Core の private の持ち主の印を反射で書き換える形は採らない：利用者は EF Core を上げられ、内部の名前の変化を CI が拾えない。同じ参照で付け直す `SetDbConnection(own, false)` は、EF Core が同じ参照なら何もしないので効かない。
+  - `AddGeneratedEfCoreRepositories` がほかの 3 つのインターセプターと一緒に足す。利用者が自分で組むオプションは docs のとおり `AddInterceptors` で足す。
+- インターセプターが無い文脈は、接続の出どころ（オプションの `RelationalOptionsExtension`）で 3 つに分けて戻す（docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の既知の割り切り）。ファクトリが両方の文脈に同じ接続を渡すなら、どちらの構成でも差し替えない。
+  - 接続文字列で構成した文脈（`Connection` が null で `ConnectionString` がある）：`SetDbConnection(null, true)` を挟んでから `SetConnectionString` で接続文字列を戻す。戻す値はオプションの値でなく、切り替える前に文脈が持っていた値（`GetConnectionString()`。ファクトリが `SetConnectionString` で変えた値を含む）。オプションの値を戻すと、変えた値が 2 つめの文脈の後に元へ戻る（4 回目の効果測定の 4HB6・ケース `alternate-key-taken-from-deleted-twice-connection-string-changed-reused`）。EF Core は別の接続を付けた時点で自分が作った接続を破棄し接続文字列も消すので（SQL Server の `SqlConnection` は破棄で接続文字列を失う。EF Core 10 で実測）、自分の接続を付け直すとプールの文脈が次の貸し出しで開けない。`SetConnectionString` だけを呼ぶと、その時点の接続＝共有の接続の文字列を書き換えようとする（開いていれば例外、閉じていれば利用者の接続を書き換える）。
+  - オプションで渡した接続（`Connection` がある）：`IsConnectionOwned` のとおりの所有で戻す。`contextOwnsConnection: true` で渡した接続は差し替えた時点で EF Core が破棄するので戻す側では救えない（この保存の後に文脈ごと破棄されるので、使い回さない限り観測できない。XmlDoc に書く）。
+  - どちらも無い（ファクトリが実行時に `SetDbConnection` で付けた接続か、実行時の `SetConnectionString`・プロバイダのオプション〔`UseNpgsql(dataSource)`〕から文脈が作った接続）：持ち主かは公開の API で読めないので、共有の接続へ差し替えたときに EF Core がその接続を破棄したか（`Component.Disposed`）で読む。破棄されなければ利用者の接続として持ち主でないものとして戻す（持ち主として戻すと、文脈の破棄が利用者の接続を破棄し、その接続を渡された次の文脈が開けない）。破棄されたら `SetDbConnection(null, true)` を挟み、差し替える前（接続を作る前）に読んだ接続文字列があれば `SetConnectionString` で戻し、文脈が次に使うときに接続を作り直させる。破棄された接続を戻すと、`UseSqlServer()`＋実行時の接続文字列の文脈は接続文字列を失った接続で次の貸し出しに開けない（3 回目の効果測定の HB2）。データソースから作る文脈で接続文字列を戻すかは確かめていない（作らない形の宣言 `BackendParitySqlServerSaveNotGenerated` の Pending）。
+  - Npgsql と ODP.NET は破棄で `Component.Disposed` を鳴らさないので、3 つめの腕はプールの文脈に破棄済みの接続を戻す。`contextOwnsConnection: true` で渡した接続はどのドライバでも破棄されたまま戻る。どちらも HeldBack の表の既知の失敗（`HeldBackOwnershipRows.Known`）で、理由は docs の同じ既知の割り切りを名指す。
+- ガード（インターセプター）：`table:HeldBackOwnership`（`HeldBackOwnershipRuntimeTests`・DB に接続しない）。行はドライバ 5 × 作り方 7 × 貸し出しの形 2 × インターセプターの有無 × 流れ（1 回・続けて 2 回の保存＝プールでは同じ文脈をもう一度差し替える・入れ子＝差し替えの最中にほかの文脈を普通に破棄し、別の文脈も差し替える）から、作らない組と流さない流れを除いた 226 行。表明は、次に借りた文脈の接続が開けて接続文字列が同じ・利用者の接続を破棄しない・インターセプターがあれば差し替えで文脈の接続を破棄せず、プールしないファクトリで普通に破棄した文脈は自分の接続を破棄する（持ち主でなければ破棄しない）。破棄したかはドライバの見え方でなく、EF Core が破棄を頼んで止められなかったかを記録するテストのインターセプターで見る（MySql.Data は `DisposeAsync` で接続を破棄しない）。mutation 実証済み（破棄を止めないと 120 行・差し替えの最中の印を static の 1 つの値にすると入れ子の 40 行・持ち主かをいつも偽で返すとプールしない 60 行・いつも真で返すとプールしない持ち主でない 20 行が赤）。
+- ガード（どちらの構成も）：`BackendParityRuntimeTests` の `graph-updated-row-takes-alternate-key-of-deleted-row-user-connections`（`ParityScenario.EfCoreUserConnections`＝利用者が持つ 2 本の接続を交互に渡すファクトリ）と、`BackendParitySqlServerRuntimeTests` の `alternate-key-taken-from-deleted-twice-*`（接続文字列の文脈を使い回すファクトリ＝プールの形・実行時の接続文字列の文脈を使い回すファクトリ・実行時に付けた接続・オプションで渡した接続の対照。値オブジェクトありの生成コードは本物のプールを断るので、破棄を飛ばして同じインスタンスを貸し出し直す派生で作る）。mutation 実証済み（接続文字列の文脈を今の戻し方へ戻すと接続文字列の値だけが、実行時に付けた接続を持ち主として戻すと実行時に付けた接続の値だけが赤）。
 
 ## SaveChanges が書く列を持たない行
 
@@ -155,6 +180,7 @@ EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、
 - 行バージョンの列が値オブジェクト型のときも、EF Core は反射代入を通らず、Fluent の `.IsRowVersion().HasConversion(...)` の併記のまま動く。
 - 値オブジェクトの列にも Fluent の `HasMaxLength` / `HasPrecision` を出す。検証は VO の `Create` が行うが、列のストア型は EF Core がパラメータと `.Value` の CAST に使うため。出さないと既定の `nvarchar(max)`・`decimal(18,2)` になる。
 - `.Value` の翻訳（`ValueObjectValueMemberTranslator`）は、列自身のストア型へ CAST する。ガード：`QueryFixtureEfCoreValueCastTests`（SQL Server プロバイダの `ToQueryString`）。mutation 実証済み。
+  - SQLite だけは CAST せず、同じ列を生の値の型の対応で読み直す（`rereadsColumnWithoutCast`）。SQLite の CAST は式に型名の親和性（decimal は TEXT・日時は NUMERIC）を与えるので、CAST すると整数で保存した 10 と `10m` を違う文字列として比べるなど、素の列の同じ比較と答えが割れる。ガード：`GeneratedRuntime/TranslatorParityBindings`（EF Core の値オブジェクトのフィクスチャ `TranslatorParityEfCoreVoFixture` の行。列の形 value-object-value）。mutation 実証済み（読み直しを外すと SQLite の値オブジェクトの `.Value` の 22 行が赤、SQL Server でも読み直すと date の値オブジェクトの 2 行が赤）。
 
 ### Unicode でない文字列の列
 
@@ -176,7 +202,13 @@ EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、
     - 掛けるのは LinqQuery と ExecuteDelete のコマンドだけ。EF Core 10 は ExecuteDelete も ExecuteUpdate と同じ出どころ（`BulkUpdate`）で渡す（実測）ので、本文が先頭の空行と `--` の行（`TagWith` のタグ）を飛ばして DELETE で始まるかで見分ける（`IsDeleteCommand`）。
     - UPDATE の本文には掛けない：SET の値と WHERE の値を見分けられず、SET の値の型・値を変えると、置き直した値を書くか、サーバーの変換（smalldatetime の 29.999 秒を切り下げ・datetime の範囲の外を .997 にする）で保存して、SaveChanges と違う値になる。生成の Repository は ExecuteUpdate を外へ出さない（内部で使う ExecuteUpdate はキーの条件と SET だけで、キーは読み戻した値なので入る）。利用者が `QuickErDbContext` へ自分で書く ExecuteUpdate の WHERE は列の型で丸まる（docs の既知の割り切り）。
     - 外すと、列の型を教えた datetime・smalldatetime の列と比べる値を SqlClient が丸め（`smalldatetime == 03:04:10` が 03:04 の行に当たる）、範囲の外の値は `SqlTypeException`／`OverflowException` になる。教えなかった頃（datetime2 で送る）は、互換レベル 130 以上で読み戻した値との等値が外れていた。
-  - 判定は QuickER 版の `QueryValueFits`（`src/QuickER.Runtime.SqlServer/CLAUDE.md`「SqlParameter の明示型」）と同じ規則。パッケージが別なので `FitsDecimal`・`FitsMoney`・`TryExactDecimal`・`FitsDateTime`・`FitsSmallDateTime`・`BetweenDateTimeReadBacks` は写しで持つ（片方だけ変えない）。
+  - 値の並びを 1 本の JSON のパラメータで送るコマンド（`EF.Parameter(list)` か構成の `UseParameterizedCollectionMode(Parameter)`。EF Core 10 は `[列] IN (SELECT [v].[value] FROM OPENJSON(@名前) WITH ([value] 列の型 '$') AS [v])` を書き、パラメータは nvarchar(4000) の JSON の文字列）は、OPENJSON が要素を列の型へ変換する（丸める・切り詰める・断る）。インターセプターは JSON の要素ごとに 1 つのパラメータと同じ判定（`Fits`）を通し、入らない要素（decimal・money・smallmoney・datetime・smalldatetime）と型の長さより長い文字列を JSON から外す（`RetypeJsonList`・`EqualsNoValue`）。datetime・smalldatetime の列の並びの要素で入るものは、EF Core が Local・Utc の値に書く時差（`+09:00`・`Z`）を外した時刻へ書き直す（`WithoutOffset`。OPENJSON は時差つきの文字列を datetime・smalldatetime へ変換できず、C# は時刻だけを比べる）。Unicode でない列の並びが ASCII の外の文字を持つときだけ、WITH の型を同じ長さの Unicode の型（`nvarchar(n)`・`nchar(n)`）へ書き直す。
+    - null を含む並びは、EF Core が null を外した並びを WITH の無い OPENJSON（nvarchar から列の型への暗黙の変換）で送るので、インターセプターは列の型を読めず要素を変えない。`Query()` の条件は実行器が先に null を外す（下の「SQL Server の 1 本のパラメータで送る並びの null」）。
+    - 外した要素は列の型のどの値とも等しくないので C# でもどの行とも等しくなく、IN・NOT IN の答えは変わらない（全部外れた並びは IN が偽・NOT IN が真）。WITH の型と索引は変えず、互換レベルにも依らない（WITH を datetime2 へ書き直すと、互換レベル 130 以上で読み戻す値の .003 が列の .00333 と等しくならない）。
+    - 並びは含まれるかだけを読むので、UPDATE のコマンドの並びにも掛ける。2 つの OPENJSON が違う型で読む同じパラメータは変えない。JSON として読めない値と、型が読まない種類の要素（decimal の型の文字列など）は変えない。
+    - 1 つのパラメータに長さの腕は要らない：EF Core は列より長い値を長さ 8000（varchar の上限）で送るので、SqlClient が切り詰めない（行 `varchar-longer-than-column-is-sent-whole`）。
+    - 外すと、datetime の列と比べる .0031 が .003 の行に当たり、decimal(38,19) に入らない 1e20 で OPENJSON が桁あふれで断り、varchar(20) の列と比べる 21 文字の文字列が切り詰められて 20 文字の行に当たる。
+  - 判定は QuickER 版の `QueryValueFits`（`src/QuickER.Runtime.SqlServer/CLAUDE.md`「SqlParameter の明示型」）と同じ規則。1 つのパラメータと JSON の要素は同じ `Fits`（型の種類は `ComparedKind`）を通す。パッケージが別なので `FitsDecimal`・`FitsMoney`・`TryExactDecimal`・`FitsDateTime`・`FitsSmallDateTime`・`BetweenDateTimeReadBacks` は写しで持つ（片方だけ変えない）。
   - date・整数・浮動小数点の DbType は入れない。生成の DbContext は SQL Server の date に列の型を教えないので DateTime は datetime2 で送られ、整数の列と比べる long・double・decimal はそれぞれ bigint・float・decimal で束縛される（実測）。real の列と比べる double は、EF Core が列を `CAST(… AS float)` で広げて float のパラメータで比べる（総当たりの実測。QuickER 版の `QueryValueFits` の整数の列 × float・double と real の列の 2 つの枝は、列の型で束縛する QuickER 版だけに要るもので、EF Core 版はもとから C# と同じ答え）。赤にできない枝を持たない。
 - 入る値は EF Core が付けた型のまま（SQL・計画・索引の使われ方を変えない）。入らない値だけ、サーバーが列の側を変換する（QuickER 版と同じ割り切り）。
 - SaveChanges のコマンドは変えない。保存される値は同じだが、精度を超える値の INSERT の例外が ArgumentException から SqlException（Arithmetic overflow）に変わる（実測）。書き込みの意味は変えない。
@@ -223,6 +255,8 @@ EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、
   - 「sbyte・byte・short・ushort・int・uint・long（と null 許容）を decimal へ広げた `Convert`」と「ラムダの引数を読まない式」の `==` を `Matches(v) && (long?)x == KeyOf(v)` に、`!=` をその否定に、`Contains`（インスタンス・静的のどちらも、値の型が `IEnumerable`。C# 14 は式の木の中の配列の `Contains` を `MemoryExtensions.Contains(ReadOnlySpan<T>, T, null)` に結び付けるので、第 1 引数の `op_Implicit` を剥がした元の配列を値にする。既定でない比較器を渡した呼び出しは書き換えない）を `KeysOf(values).Contains((long?)x)` に書き換える。ulong は long に入らないので書き換えない。
   - `Matches`・`KeyOf`・`KeysOf` は値だけを見る（null は null・long の範囲の整数の値はその整数・それ以外はどの行にも一致しない）ので、EF Core はクライアントで評価してパラメータにする。書き換えた条件は null を含めて C# の条件と同じ意味（`!=` の NULL の行は EF Core の C# の null の意味論が補う）。
   - 順序比較と decimal の列の比較は書き換えない（今の翻訳が正しいので変えない）。小数との等値は書き換え、`Matches` が偽になってどの行にも一致しない（C# と同じ）。
+  - `Contains` を書き換えるのは、EF Core が自分で IN にする受け手（`IsTranslatedAsIn`＝静的な `Enumerable.Contains`・`MemoryExtensions.Contains` と、配列か `ICollection<decimal>`・`ICollection<decimal?>` のインスタンスの `Contains`）だけ。ほかの受け手（自前の `Contains` を持つ利用者の型）は、その `Contains` が答えるので値を並べると意味が変わる。書き換えずに EF Core に断らせる。ガード：`table:TranslatorParityPredicates`（行 `user-decimal-tolerance-contains-int-column`。基底の `CommonRefusalsOnly` が断ることを表明する）。mutation 実証済み（判定を常に真にすると許容差の行が赤）。
+  - 置き換えに使う整数の側は `Visit` してから組む（整数の側の中の同じ形の等値＝条件式の条件も書き換える）。外すと外側だけを書き換え、中の等値を文字列で比べる。ガード：`table:TranslatorParityPredicates`（行 `int-conditional-with-decimal-equality-equals-decimal`・`decimal-list-contains-int-conditional-with-decimal-equality`）。mutation 実証済み（`Visit` を外すと 2 行が赤）。
   - 値の並びは `KeysOf` へ `IEnumerable` への明示の `Convert` を通して渡す（値型のコレクション＝`ImmutableArray<decimal?>` は `Expression.Call` が自分でボックス化しない）。外すと値型のコレクションの `Contains` が書き換えの組み立てで `ArgumentException` になる（3 回目の効果測定の HA3。Npgsql の書き換えも同じく `Convert` を通す）。ガード：`GeneratedRuntime/TranslatorParityBindings`（値の形 `immutable-array`＝整数の列と整数の値の decimal の `ImmutableArray` の IN）。
 - 型は internal（公開 API 面を変えない）。式の木から呼ぶ補助のメソッドも private で、EF Core のクライアントの評価は呼べる（実測）。パッケージ用ソースは `System.Collections` を using しないので、非総称の `IEnumerable` は完全修飾で書く。
 - ほかのプロバイダには掛けない（ユーザーの決定）。書き換えた形は C# と同じ意味なので掛けても答えは変わらないが、PostgreSQL・MySQL・Oracle の EF Core は整数と decimal の等値をそのまま正しく翻訳する（区切り D3 の実 DB の述語の表と総当たりで測った）ので、SQL を変える理由が無い。
@@ -237,12 +271,22 @@ EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、
 
 - Npgsql は `list.Contains(x.Code)` を 1 つの配列のパラメータ（`= ANY(@p)`）で送り、要素ごとに値オブジェクトの値変換を当てる。生成の変換は null を受けないので、値に null を含む IN が `NullReferenceException` になる（スタックは `ValueConverter.SanitizeConverter` → `NpgsqlArrayTypeMapping.CreateParameter`）。値オブジェクトでない列は通る。
 - 実行器の `ApplyPredicates` が、PostgreSQL の接続（`Database.ProviderName` が `Npgsql.EntityFrameworkCore.PostgreSQL`）のときだけ、条件を `NpgsqlValueObjectListNulls.Rewrite` に通してから `Where` へ渡す（SQLite の書き換えと同じ 1 か所）。
-  - 項目が値オブジェクトで、値がラムダの引数を読まない `Contains` を、`WithoutNulls(values).Contains(x) || (HasNull(values) && x == null)` に書き換える。`WithoutNulls`・`HasNull` は値だけを見るので EF Core がクライアントで評価してパラメータにし、書き換えた条件は C# の IN の意味（null を含むリストは NULL の行に一致する）と同じ。
+  - 項目が値オブジェクトで、値がラムダの引数を読まない `Contains` を、`WithoutNulls(values).Contains(x) || (HasNull(values) && x == null)` に書き換える。書き換えの核は SQL Server の書き換え（下の節）と共有の `ListNullsRewrite` で、方言の側は「どの `Contains` を書き換えるか」の規則だけを持つ（PostgreSQL は項目が値オブジェクト）。`WithoutNulls`・`HasNull` は値だけを見るので EF Core がクライアントで評価してパラメータにし、書き換えた条件は C# の IN の意味（null を含むリストは NULL の行に一致する）と同じ。
   - 値オブジェクトかは、型がインターフェイス `IValueObjectCore` を名前で持つかで決める。値オブジェクトを生成しない構成ではこの型が無く、名指しするとコンパイルできない（CS0246）。
 - 型は internal（公開 API 面を変えない）。
 - 値変換の provider の型を null 許容にする案は採らない：全部の値オブジェクトの列（主キー・外部キーを含む）の EF Core のモデルが全方言で変わる。null を既定値へ写す案は、配列の要素が 0 などになって意味が変わる。
 - 届かないもの：利用者が DbContext を直接使う LINQ（docs）。
 - ガード：`Dsl/PostgreSql`（値オブジェクトの単位の IN の形 in-with-null・in-all-null を、int16・int32・int64・decimal・datetime・guid の列で実 PostgreSQL の EF Core 版と C# で比べる）・`CodegenCaseTests` の行 `exec-efcore-npgsql-value-object-list-nulls-rewrite-values-with-own-lambda`（ラムダを含む値の式）。mutation 実証済み（書き換えを止めると総当たりの 64 件が赤）
+
+### SQL Server の 1 本のパラメータで送る並びの null
+
+- EF Core は `EF.Parameter(list).Contains(x.Col)` の並びが null を含むと、null を外した並びを WITH の無い `OPENJSON(@名前)` で送り、`OR [列] IS NULL` を足す。WITH が無いので SQL Server は要素を nvarchar から列の型へ暗黙に変換して比べ、列が持てない要素は丸められて別の行に当たるか変換で失敗する（decimal(10,2) の列と 1.005）。インターセプター（上の「SQL Server のクエリのパラメータの型」）は列の型を読めないので直せない。
+- 実行器の `ApplyPredicates` が、SQL Server の接続（`Database.ProviderName` が `Microsoft.EntityFrameworkCore.SqlServer`）のときだけ、条件を `SqlServerParameterListNulls.Rewrite` に通す。規則は「受け手が `EF.Parameter` の並び」だけ（`PredicateExpressionParts.IsEfParameter`）で、核は PostgreSQL と共有の `ListNullsRewrite`。書き換えた条件は `EF.Parameter(WithoutNulls(values)).Contains(x) || (HasNull(values) && x == null)` で、null の無い並びを EF Core は WITH の型つきの OPENJSON で送り、インターセプターが入らない要素を外す。
+  - 受け手が `EF.Parameter` でない並びは書き換えない：EF Core は要素ごとのパラメータで送り、インターセプターが値の型で束縛する。
+  - `EF.Parameter` は包み直す（`PredicateExpressionParts.SendAsParameter`）：EF Core は `EF.Parameter` が `Contains` の受け手そのもののときだけ 1 本のパラメータとして訳す。外すと要素ごとのパラメータになり、包まずに `WithoutNulls(EF.Parameter(…))` にすると翻訳できない。
+- 届かないもの：`QuickErDbContext` へ直接書く LINQ と `ExecuteUpdate` の `WHERE`（docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の既知の割り切り）。生成の Repository は `ExecuteUpdate` を外へ出さない。
+- 型は internal（公開 API 面を変えない）。
+- ガード：`GeneratedRuntime/TranslatorParityBindings`（値の側の形 json-collection-null。必ず含む行 `m6-json-decimal-in-json-list-with-null-beyond-precision` ほか）・`SqlServerQueryParameterInterceptorTests`（行 `json-money-not-in-with-null-on-dbcontext-left-unchanged`・`json-datetime-in-with-null-on-dbcontext-left-unchanged`＝直接の入口では要素を変えない）
 
 ### 値オブジェクトの文字列一致の LIKE
 
