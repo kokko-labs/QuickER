@@ -3455,6 +3455,19 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         bool variableLength
     )
     {
+{{~ if repository_dialect != "sqlserver" ~}}
+        // Microsoft.Data.Sqlite binds a ulong as the long of the same bits, so a value beyond long's range would be compared as a
+        // negative number; the translator binds every integer it compares with a column as the long it means (see
+        // BoundIntegerOfRange in the query translator), so such a value reaching here is refused rather than wrapped around
+        if (rawValue is ulong unsigned && unsigned > long.MaxValue)
+        {
+            throw new NotSupportedException(
+                $"The query parameter {name} holds the ulong value {unsigned.ToString(CultureInfo.InvariantCulture)}, which is beyond long's range: "
+                    + "SQLite would bind it as a negative number, so the comparison would not answer as C# does"
+            );
+        }
+
+{{~ end ~}}
         if (columnName is not null && PropertyByColumn.TryGetValue(columnName, out var property))
         {
             AddQueryColumnParameter(command, name, property, rawValue, variableLength);

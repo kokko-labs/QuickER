@@ -30,11 +30,18 @@ public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixt
         string
     >(StringComparer.Ordinal)
     {
+        ["boxed-decimal-bigint-equals-boxed-value"] = ObjectReferenceEquality,
+        ["boxed-decimal-bigint-not-equals-boxed-value"] = ObjectReferenceEquality,
+        ["boxed-decimal-bigint-equals-method-boxed-value"] = BoxedReceiverEqualsObject,
         ["int-column-greater-decimal-column"] = ColumnCast,
         ["int-column-equals-decimal-column"] = ColumnCast,
         ["int-key-sign-cast-equals-decimal-sign-boundary"] = SignOnlyCastDecimalValue,
         ["ordering-ratio-with-nulls-include"] = NullsSortLast,
         ["ordering-ratio-with-nulls-include-descending"] = NullsSortLast,
+        ["comparer-contravariant-object-comparer-contains"] = TranslatorFixGap,
+        ["comparer-sorted-object-set-contains"] = TranslatorFixGap,
+        [OrdinalColumnEqualsRowId] = TranslatorFixUntranslatable,
+        [OrdinalContainsValueRowId] = TranslatorFixUntranslatable,
     };
 
     private const string NullsSortLast =
@@ -51,6 +58,7 @@ public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixt
     {
         ["time-scaled-equals-finer"] = NoTimeSpanType,
         ["time-scaled-less-finer"] = NoTimeSpanType,
+        ["comparer-default-clock-comparer-contains"] = NoTimeSpanType,
         ["time-out-of-day-equals"] = NoTimeSpanType,
         ["time-out-of-day-equals-method"] = NoTimeSpanType,
         ["time-out-of-day-boxed-receiver-equals-method"] = NoTimeSpanType,
@@ -73,6 +81,14 @@ public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixt
 
     /// <inheritdoc />
     protected override IReadOnlyDictionary<string, string> Known => KnownRows;
+
+    /// <inheritdoc />
+    /// <remarks>利用者の Equals(object) を持つ要素の行（ODP.NET が利用者の型の値を範囲の外として断る）</remarks>
+    protected override IReadOnlyDictionary<string, Type> KnownParameterRefusals { get; } =
+        new Dictionary<string, Type>(StringComparer.Ordinal)
+        {
+            [UserEqualsElementRowId] = typeof(ArgumentException),
+        };
 
     /// <inheritdoc />
     protected override IReadOnlyDictionary<string, string> NotApplicable => NotApplicableRows;

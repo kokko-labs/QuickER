@@ -78,7 +78,18 @@ public sealed class TranslatorParityAdoSqliteRuntimeTests
             ["offset-negated-equals"] = OffsetText,
             ["offset-in-mixed-offsets"] = OffsetText,
             [TranslatorParityPredicateRows.EqualsMethodNullableNull] = EqualsNullValue,
-        };
+            ["wide-column-float-equals"] = SingleFloatColumnCast,
+        }
+            .Concat(QuickErNegatedCompositeKnown)
+            .ToDictionary(StringComparer.Ordinal);
+
+    /// <summary>整数の列の側の (float) の行が割れる理由（SQLite に単精度の型が無い）</summary>
+    private const string SingleFloatColumnCast =
+        "SQLite には単精度の型が無いので、整数の列の側の (float) は REAL（倍精度）で比べ、C# が単精度へ丸める 2^24 を超える整数の行で割れる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の浮動小数点の既知の割り切り。断らないのは、名前付きクエリの float32 も SQLite では double で比べるのと同じ扱いにするため）";
+
+    /// <summary>整数の列の側の (double)(float) の 2 段の変換の行を断る理由（5XTB4）</summary>
+    private const string DoubleOfFloatColumnCast =
+        "SQLite には単精度の型が無く、整数の列の側の (float) の丸めを double へ広げる比較で写せないので、QuickER 版の翻訳器が 2 段の変換を名指しして断る（修正の区切り「翻訳器」・指摘 5XTB4。docs/code-generation.md「Letter case, whitespace, and date parts」の浮動小数点の既知の割り切り）";
 
     /// <summary>時差の違う DateTimeOffset との比較の割り切りの理由</summary>
     private const string OffsetText =
@@ -89,8 +100,20 @@ public sealed class TranslatorParityAdoSqliteRuntimeTests
         "SQLite は TimeSpan を文字列で持ち、0〜24 時間未満の値どうしの順序比較だけが数の順と一致する。1 日の値（'1.00:00:00'）とは文字列の順で比べて割れる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の TimeSpan の既知の割り切り）";
 
     /// <inheritdoc />
-    protected override IReadOnlyDictionary<string, KnownRefusal> KnownRefusals =>
-        QuickErTranslatorRefusals;
+    protected override IReadOnlyDictionary<string, KnownRefusal> KnownRefusals { get; } =
+        QuickErTranslatorRefusals
+            .Concat(
+                TranslatorParityPredicateRows.DoubleOfFloatColumnCastRowIds.Select(id =>
+                    KeyValuePair.Create(
+                        id,
+                        new KnownRefusal(
+                            DoubleOfFloatColumnCast,
+                            "SQLite has no single-precision type"
+                        )
+                    )
+                )
+            )
+            .ToDictionary(StringComparer.Ordinal);
 
     protected override async Task<ServiceProvider> CreateProviderAsync()
     {

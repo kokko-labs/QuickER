@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Linq;
+
 namespace QuickER.Tests.TestSupport.ValuePools;
 
 /// <summary>
@@ -78,4 +81,61 @@ public static class TextEdges
 
     /// <summary>𠀋（U+2000B）。基本多言語面の外の漢字（サロゲートペア）</summary>
     public const string CjkExtensionBCharacter = "\U0002000B";
+
+    /// <summary>結合用アキュート（U+0301）。前の文字と合わせて 1 つの字になる結合文字</summary>
+    public const string CombiningAcuteAccent = "\u0301";
+
+    /// <summary>分解した é（e と U+0301）。合成済みの <see cref="LatinSmallEAcute"/> と正規化で同じ字になり、序数比較では別の値</summary>
+    public const string LatinSmallEDecomposedAcute = "e" + CombiningAcuteAccent;
+
+    /// <summary>ルーブルの記号（U+20BD）。SQL Server の照合順序が重みを持たない文字（空文字列と等しく比べる）</summary>
+    public const string RubleSign = "\u20BD";
+
+    /// <summary>白い中くらいの星（U+2B50）。SQL Server の照合順序が重みを持たない文字</summary>
+    public const string WhiteMediumStar = "\u2B50";
+
+    /// <summary>マラヤーラム文字のドット・レーフ（U+0D4E）。SQL Server の照合順序が重みを持たない文字</summary>
+    public const string MalayalamLetterDotReph = "\u0D4E";
+
+    /// <summary>オガム文字の空白（U+1680）。<c>char.IsWhiteSpace</c> が空白とみなす BMP の文字</summary>
+    public const string OghamSpaceMark = "\u1680";
+
+    /// <summary>次の行（U+0085）。<c>char.IsWhiteSpace</c> が空白とみなす制御文字</summary>
+    public const string NextLine = "\u0085";
+
+    /// <summary>行の区切り（U+2028）。<c>char.IsWhiteSpace</c> が空白とみなす区切り文字</summary>
+    public const string LineSeparator = "\u2028";
+
+    /// <summary>段落の区切り（U+2029）。<c>char.IsWhiteSpace</c> が空白とみなす区切り文字</summary>
+    public const string ParagraphSeparator = "\u2029";
+
+    /// <summary>狭い改行しない空白（U+202F）。<c>char.IsWhiteSpace</c> が空白とみなす BMP の文字</summary>
+    public const string NarrowNoBreakSpace = "\u202F";
+
+    /// <summary>数式の中くらいの空白（U+205F）。<c>char.IsWhiteSpace</c> が空白とみなす BMP の文字</summary>
+    public const string MediumMathematicalSpace = "\u205F";
+
+    /// <summary>
+    /// SQL Server の照合順序が重みを持たない文字の一覧（サロゲートペアの 😀・U+20BD・U+2B50・U+0D4E・ソフトハイフン）。
+    /// これらだけの値は照合順序の比較で空文字列と等しくなる
+    /// </summary>
+    public static IReadOnlyList<string> CollationWeightlessCharacters { get; } =
+    [GrinningFace, RubleSign, WhiteMediumStar, MalayalamLetterDotReph, SoftHyphen];
+
+    /// <summary>
+    /// <c>char.IsWhiteSpace</c> が空白とみなす、半角の空白（U+0020）と ASCII の制御文字の外の BMP の文字の一覧
+    /// （U+0085・U+00A0・U+1680・U+2000〜U+200A・U+2028・U+2029・U+202F・U+205F・U+3000）
+    /// </summary>
+    public static IReadOnlyList<string> NonAsciiWhiteSpaceCharacters { get; } =
+    [
+        NextLine,
+        NoBreakSpace,
+        OghamSpaceMark,
+        .. Enumerable.Range(0x2000, 11).Select(code => ((char)code).ToString()),
+        LineSeparator,
+        ParagraphSeparator,
+        NarrowNoBreakSpace,
+        MediumMathematicalSpace,
+        IdeographicSpace,
+    ];
 }

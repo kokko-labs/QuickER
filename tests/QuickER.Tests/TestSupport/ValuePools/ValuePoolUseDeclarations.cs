@@ -244,14 +244,8 @@ public static class ValuePoolUseDeclarations
             DecimalTypeEnd(),
             ValueEdgeNotDrawn.Accepted(
                 "predicates-binding-table-levels",
-                [
-                    "dt-kind-utc",
-                    "dt-kind-local",
-                    "dt-tick-before-midnight",
-                    "cast-cuts-fraction",
-                    "cast-beyond-range",
-                ],
-                "Kind・翌日の 1 tick 前・値を変える明示の変換の元の値（小数・範囲の外）は、値の束縛の生成の表の水準（値のプールの Kind と tick-before-midnight と縮める変換の元の値）が全実装先で受ける。手書きの述語の表へ同じ値を足さない",
+                ["dt-kind-utc", "dt-kind-local", "dt-tick-before-midnight", "cast-cuts-fraction"],
+                "Kind・翌日の 1 tick 前・値を変える明示の変換の元の値の小数は、値の束縛の生成の表の水準（値のプールの Kind と tick-before-midnight と縮める変換の元の値）が全実装先で受ける。手書きの述語の表へ同じ値を足さない",
                 "`GeneratedRuntime/TranslatorParityBindings`"
             ),
             ValueEdgeNotDrawn.Accepted(
@@ -279,11 +273,9 @@ public static class ValuePoolUseDeclarations
                     "fp-subnormal",
                     "fp-type-end",
                     "fp-non-dyadic",
-                    "fp-integer-beyond-2pow24",
-                    "fp-integer-beyond-2pow53",
                     "fp-beyond-float",
                 ],
-                "述語の表の図に浮動小数点の列は無い（浮動小数点の値は整数・decimal の列と比べる値の側の式だけ）。浮動小数点の列と値の端は簡易 DSL の総当たりの浮動小数点の単位が受ける",
+                "述語の表の図に浮動小数点の列は無い（浮動小数点の値は整数・decimal の列と比べる値の側の式と、整数の列の側の (float)・(double)(float) の変換の行だけで、その行が 2^24・2^53 を超える整数を受ける）。浮動小数点の列と値の端は簡易 DSL の総当たりの浮動小数点の単位が受ける",
                 "`Dsl/SqlServer`"
             ),
             ValueEdgeNotDrawn.Accepted(
@@ -323,7 +315,6 @@ public static class ValuePoolUseDeclarations
                     "ts-zero",
                     "ts-day-end",
                     "ts-beyond-day",
-                    "str-surrogate",
                     "str-beyond-column-length",
                     "str-exact-column-length",
                     "bin-empty",
@@ -609,7 +600,7 @@ public static class ValuePoolUseDeclarations
         ),
         ValuePoolSubject.Receives(
             "table:TranslatorConversions",
-            [F.DateTime, F.Decimal, F.Integer, F.Floating, F.Narrowing],
+            [F.DateTime, F.Decimal, F.Integer, F.Floating, F.Guid, F.Narrowing],
             DecimalTypeEnd(),
             ValueEdgeNotDrawn.Accepted(
                 "conversions-translation-shape",
@@ -640,15 +631,16 @@ public static class ValuePoolUseDeclarations
                     "int-zero",
                     "int-type-min",
                     "int-beyond-column-range",
-                    "int-beyond-double-precision",
                     "fp-negative-zero",
                     "fp-subnormal",
                     "fp-type-end",
                     "fp-non-dyadic",
                     "fp-beyond-float",
                     "cast-beyond-range",
+                    "guid-empty",
+                    "guid-max",
                 ],
-                "翻訳器の変換の表は、比べる 2 つの側に書いた変換の種類（縮める・符号だけ・列挙・char・Nullable を外す・丸めうる暗黙の変換）を翻訳器がどう扱うか（SQL の形・束縛の型・断る例外）を見る表で、値は変換の腕ごとの代表 1 つ。プローブの列は CLR の型だけで宣言の型を持たない。値の端は値の束縛の生成の表と述語の表が受ける",
+                "翻訳器の変換の表は、比べる 2 つの側に書いた変換の種類（縮める・符号だけ・列挙・char・Nullable を外す・丸めうる暗黙の変換）と既定の順序の比較器の受け手の型（DateOnly・TimeOnly・Guid・列挙）を翻訳器がどう扱うか（SQL の形・束縛の型・断る例外）を見る表で、値は腕ごとの代表 1 つ。プローブの列は CLR の型だけで宣言の型を持たない。値の端は値の束縛の生成の表と述語の表が受ける",
                 "`GeneratedRuntime/TranslatorParityBindings`"
             ),
             ValueEdgeNotDrawn.Accepted(
@@ -764,6 +756,10 @@ public static class ValuePoolUseDeclarations
         ValuePoolSubject.NotReceiving("table:ForeignKeyReferentialActions", NamesAndText),
         ValuePoolSubject.NotReceiving("table:Converters", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("table:QueryToolFormatter", NamesAndText),
+        ValuePoolSubject.NotReceiving(
+            "table:StringMatchGuard",
+            "述語の形（短絡・条件演算子・多重定義）とパターンが null かどうかを受け、ガードが投げるかを C# と比べるだけで、DB の比較・束縛の分岐へ値の端を渡さない"
+        ),
         // ---- 値を受けない部分（Integration の台帳） ----
         ValuePoolSubject.Deferred("SyncModel/Random", SyncModelOutOfScope, SyncModelValues),
         ValuePoolSubject.Deferred("SyncModel/Outcomes", SyncModelOutOfScope, SyncModelValues),

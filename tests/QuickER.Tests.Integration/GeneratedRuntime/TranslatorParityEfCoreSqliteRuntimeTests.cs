@@ -68,12 +68,34 @@ public sealed class TranslatorParityEfCoreSqliteRuntimeTests
         ["offset-less-instant-order-differs-from-local"] = OffsetOrdering,
         ["offset-greater-or-equal-instant"] = OffsetOrdering,
         ["offset-value-on-left"] = OffsetOrdering,
+        ["column-datetime-to-offset-greater-or-equal"] = OffsetOrdering,
         ["offset-equals-same-instant-other-offset"] = OffsetText,
         ["offset-not-equals-same-instant-other-offset"] = OffsetText,
         ["offset-negated-equals"] = OffsetText,
         ["offset-in-mixed-offsets"] = OffsetText,
         ["int-key-sign-cast-equals-decimal-sign-boundary"] = SignOnlyCastDecimalValue,
+        ["comparer-contravariant-object-comparer-contains"] = TranslatorFixGap,
+        ["comparer-sorted-object-set-contains"] = TranslatorFixGap,
+        ["bigint-column-double-of-float-equals"] = TranslatorFixFloatColumnCast,
+        ["wide-column-double-of-float-equals"] = TranslatorFixFloatColumnCast,
+        ["wide-column-float-equals"] = TranslatorFixFloatColumnCast,
+        ["boxed-decimal-bigint-equals-method-boxed-value"] = EqualsDecimalText,
+        ["ulong-beyond-long-sign-cast-less"] = UInt64Ordering,
+        ["ulong-value-sign-cast-greater-beyond-long"] = UInt64Ordering,
+        ["ulong-value-sign-cast-less-or-equal-in-uint"] = UInt64Ordering,
+        [OrdinalColumnEqualsRowId] = TranslatorFixUntranslatable,
+        [OrdinalContainsValueRowId] = TranslatorFixUntranslatable,
     };
+
+    /// <summary>整数の列を decimal へ広げた Equals を EF Core の SQLite プロバイダが文字列で比べる理由（4XT4 と同じ形の、箱に入れた受け手の Equals の腕）</summary>
+    private const string EqualsDecimalText =
+        "EF Core の SQLite プロバイダは整数の列を decimal へ広げた Equals を文字列の比較にし（Query() の条件の書き換えは == と Contains だけ）、整数の値の decimal がどの行とも等しくならない（値の束縛の生成の表の既知の失敗の指摘 "
+        + TranslatorParityBindingKnownFailures.EfCoreSqliteEqualsDecimalTextFinding
+        + " と同じ形。その規則は値の束縛の表の行を形で拾い、述語の表のこの行は Id で宣言する）";
+
+    /// <summary>UInt64 の値の大小の比較を EF Core の SQLite プロバイダが断る理由（修正の区切り「翻訳器」の指摘 5XB4 の行）</summary>
+    private const string UInt64Ordering =
+        "EF Core の SQLite プロバイダは UInt64 の大小の比較を翻訳できず、InvalidOperationException で断る（プロバイダの文書の Query limitations。値の束縛の生成の表の既知の失敗の規則 efcore-sqlite-ulong-ordering と同じ形）。黙って違う行を返す形ではない（修正の区切り「翻訳器」の指摘 5XB4 の行で見た）";
 
     /// <summary>DateTimeOffset の列の大小の比較の割り切りの理由</summary>
     private const string OffsetOrdering =

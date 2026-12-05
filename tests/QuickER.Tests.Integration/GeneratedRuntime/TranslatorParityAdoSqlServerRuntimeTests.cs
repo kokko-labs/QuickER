@@ -34,7 +34,18 @@ public sealed class TranslatorParityAdoSqlServerRuntimeTests(SqlServerContainerF
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [TranslatorParityPredicateRows.EqualsMethodNullableNull] = EqualsNullValue,
-        };
+            ["string-equals-ordinal-upper-case"] = OrdinalEqualsCollation,
+            ["string-equals-ordinal-decomposed"] = OrdinalEqualsCollation,
+            ["string-equals-ordinal-ignore-case-decomposed"] = OrdinalEqualsCollation,
+            ["string-equals-ordinal-column"] = OrdinalEqualsCollation,
+            ["string-equals-ordinal-ignore-case-column"] = OrdinalEqualsCollation,
+        }
+            .Concat(QuickErNegatedCompositeKnown)
+            .ToDictionary(StringComparer.Ordinal);
+
+    /// <summary>序数の StringComparison の Equals の行が割れる理由（SQL Server の照合順序）</summary>
+    private const string OrdinalEqualsCollation =
+        "StringComparison.Ordinal・OrdinalIgnoreCase の Equals は、SQL Server では列の照合順序（既定の ..._CI_AS は大文字小文字を区別せず、合成済みの文字と分解形を同じとみなす）で比べるので、大文字だけの違い・合成と分解の違いで序数の C# と割れる（docs/code-generation.md「Letter case, whitespace, and date parts」の SQL Server の照合順序の既知の割り切り。== と同じ比べ方）";
 
     /// <inheritdoc />
     protected override IReadOnlyDictionary<string, KnownRefusal> KnownRefusals =>

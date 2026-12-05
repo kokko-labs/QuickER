@@ -547,6 +547,9 @@ A nullable column can be read through `.Value` (`x.ShippedAt != null && x.Shippe
 That includes a nullable `bool` column written as a bare condition (`x.IsShipped != null && x.IsShipped.Value`) and an ordering key (`OrderBy(x => x.IsShipped!.Value)`), where a `NULL` row sorts as SQL sorts `NULL` while C# would throw on it.
 A part of the predicate that reads no column, such as a closure variable, a constant, or a comparison between them, is evaluated before translation and becomes a constant condition.
 `&&` and `||` stop at the left operand when it settles the result, as C# does, so `filter == null || x.Name == filter` filters nothing when `filter` is null.
+The pattern of a string match follows the same rule: `filter == null || x.Name.Contains(filter)` filters nothing and `filter != null && x.Name.Contains(filter)` matches no row when `filter` is null.
+In `test ? a : b` whose test reads no column, only the branch that C# picks is checked, so `filter == null ? true : x.Name.Contains(filter)` filters nothing on EF Core and the in-memory store (the QuickER Repository does not translate the conditional operator).
+A `null` pattern that C# would evaluate throws `ArgumentNullException` on every backend.
 Projection (Select), GroupBy, Join, and arithmetic expressions are not supported and throw at runtime; work around them with raw SQL or EF Core.
 
 **Navigation properties cannot appear in a predicate or an ordering key.**
@@ -608,32 +611,47 @@ A `Contains` whose collection compares with a comparer other than the default on
 That covers a `HashSet` built with a comparer, the keys of a dictionary built with one, and `Contains` given a comparer.
 Every comparer other than the default instance is refused, including one that compares as the default does (`StringComparer.Ordinal`), because the database compares by its collation and nothing guarantees that it agrees with the comparer.
 In C# the comparer decides which values are equal, while `IN` compares the values themselves by the database's rules.
-A `null` comparer, `EqualityComparer<T>.Default`, and `Comparer<T>.Default` of a type other than `string` are translated as a plain `IN`.
-`Comparer<string>.Default` (the comparer of a `SortedSet<string>` built without one) compares by the current culture, so it is refused too.
+A `null` comparer and `EqualityComparer<T>.Default` are translated as a plain `IN`.
+`Comparer<T>.Default` is translated as a plain `IN` only when it orders by the value itself: the numeric types, `char`, `bool`, enums, `DateTime`, `DateTimeOffset`, `TimeSpan`, `DateOnly`, `TimeOnly`, and `Guid`.
+`Comparer<T>.Default` of any other type is refused, nullable forms included, because it runs the type's own `CompareTo`.
+That covers `Comparer<string>.Default` (the comparer of a `SortedSet<string>` built without one), which compares by the current culture, `Comparer<object>.Default`, which runs the `CompareTo` of each element, and the default comparer of a value object or a type of your own.
+A `Contains` over value objects whose type overrides `Equals` is refused for the same reason, because the default equality runs that override.
 A `Contains` whose receiver answers by key but does not enumerate those keys (an `ILookup`, a `KeyedCollection`, or a non-generic dictionary such as `Hashtable`) cannot be read as a list of values and is refused.
 
 A `Contains` becomes an `IN` only when the collection's own `Contains` is known to compare by the default equality or by a comparer that can be read.
 Arrays, `List<T>`, `LinkedList<T>`, `Queue<T>`, `Stack<T>`, `ArraySegment<T>`, `ImmutableArray<T>`, `ImmutableList<T>`, the values of a dictionary, and `ArrayList` compare by the default equality.
-So does a sequence that is not an `ICollection<T>`, such as the result of a LINQ operator, which `Contains` enumerates.
+A `Contains` over the result of a LINQ operator (`Select`, `Where`, `Distinct`, `Concat`, and the others) is refused with a `NotSupportedException` that names the type of the result.
+How such a `Contains` compares is decided by .NET, which may hand the call to the comparer of the source collection or enumerate with the default equality, and the answer can change between .NET versions.
 Sets and the keys of dictionaries (`HashSet<T>`, `SortedSet<T>`, `FrozenSet<T>`, the immutable sets, and the keys of `Dictionary`, `SortedDictionary` and `SortedList`) are judged by their comparer, as above.
 A wrapper (`Collection<T>`, `ObservableCollection<T>`, `ReadOnlyCollection<T>`, `ReadOnlySet<T>`, and the keys and values of `ReadOnlyDictionary`) is judged by the collection it wraps.
 Any other `Contains`, such as one of a collection type of your own, is refused with a `NotSupportedException` that names the type, because it may compare by anything.
+A type is judged by the `Contains` it actually runs, so a subclass of a listed type that overrides or re-implements `Contains` is refused too.
+A static `Contains` becomes an `IN` only when it is `Enumerable.Contains` or `MemoryExtensions.Contains`.
+An extension method of your own named `Contains` and `Queryable.Contains` are refused with a `NotSupportedException` that names the method or its declaring type.
 Pass the values as a list instead (`.ToList()` or `.ToArray()`).
 
 Negation flips the operator instead of wrapping the comparison in `NOT (...)`.
 `!(a == b)` and `!(a != b)` therefore get exactly the compensation the opposite operator gets on its own.
 A negated `Contains` is folded into the IN clause the same way, emitting the `NOT IN` forms above.
 A negated ordering of value objects is flipped to its complement in their order (`!(col > v)` becomes `col <= v`).
+A negated ordering of other values keeps the rows where a side is `NULL`, because C# reads the comparison as false there and its negation as true.
+`!(col > v)` becomes `(NOT (col > @p) OR col IS NULL)`, two columns get the disjunct for each, and against a `null` value the negation matches every row.
 A negated negation cancels out, so `!(!(a != b))` is translated as `a != b` with its compensation intact, and any deeper stack of negations collapses the same way.
-Negating anything other than an equality, an ordering of value objects, or an IN search produces `NOT (...)`.
+Negating anything other than an equality, an ordering, or an IN search produces `NOT (...)`.
 A user-defined `operator !` (one a hand-written value object declares) is refused with a `NotSupportedException` that names the type, because SQL cannot run it; write the negation on the value instead (`!x.IsActive.Value`).
+A user-defined `==`, `!=` or `Equals` overload or override (one a hand-written value object or a partial class of a generated one declares) is refused with a `NotSupportedException` that names the member, for the same reason.
+Compare the values instead (`x.Code.Value == code`).
 A substring match between two columns (`!x.Name.Contains(x.Other)`) is one of them: it becomes `NOT (... LIKE ...)`, and a row where either column is `NULL` matches neither the match nor its negation (C# throws on such a row, so guard it with `!= null`).
 
 `col.Equals(value)` with the `object` overload is false in C# when the value's runtime type differs from the column's (`x.Id.Equals(10L)` on an `int` column), so it is translated as a condition that matches no row, and its negation as one that matches every row.
 `col.Equals(value)` with a non-null value of the column's own type is translated as `col == value`, so it takes every compensation `==` takes, its negation included.
+On a value object whose type overrides `Equals` (a partial class of a generated value object that overrides `Equals(object)` or the typed `Equals`, even one that only calls the base), `==`, `!=`, `Equals` and `IN` are refused with a `NotSupportedException` that names the override, because the comparison runs that code.
 A date part can be the receiver or the argument (`x.At.Value.Date.Equals(day)`, `x.Day.Equals(x.At.Value.Date)`).
 `col.Equals(other)` with another column or date part of the same type is translated as `col == other`, so a row where both are `NULL` matches, and its negation takes the compensation `!=` takes.
-A `Contains` over a list of `object` skips the elements whose runtime type is not the column's type, since C# matches none of them.
+A negated `Equals` with `StringComparison.OrdinalIgnoreCase` takes the same compensation as `!=`: against a value it keeps the rows whose column is `NULL`, against `null` it becomes `col IS NOT NULL`, and between two columns it keeps a row where only one side is `NULL`.
+A `Contains` over a list of `object` skips the elements whose runtime type is not the column's type, since the `Equals(object)` of .NET and of the generated code makes such an element equal to no row.
+An element whose type overrides `Equals(object)` in your own code is refused with a `NotSupportedException` that names the override, because C# calls that override to decide whether the list contains the row's value.
+An `==` or `!=` with an operand of static type `object` (`(object)x.Id == (object)value`, `x.Name == (object)value`) is a reference comparison in C#, so it is refused with a `NotSupportedException` unless the other side is the `null` constant (the EF Core Repository compares the values instead).
 
 > **Known limitation**: the null compensation applies to the operators only.
 > `x.Amount.Equals(null)` (or `Equals` with a variable holding `null`) is bound as an ordinary parameter and matches no row, where C# matches the rows whose column is `NULL`.
@@ -786,7 +804,9 @@ And the stores disagree.
 | EF Core on Oracle | Case matters under the default binary comparison (`NLS_COMP=BINARY`) |
 | In-memory | Compiles the expression and evaluates it in C#, so the comparison is ordinal and case matters, on a plain string column and on a value object alike |
 
-`Equals(..., StringComparison.*IgnoreCase)` is translated as `LOWER(col) = LOWER(@p)` and folds by the engine's own rules, ASCII-only on SQLite included.
+On the QuickER Repository, `Equals(..., StringComparison.OrdinalIgnoreCase)` is translated as `LOWER(col) = LOWER(@p)` and folds by the engine's own rules, ASCII-only on SQLite included.
+`Equals(..., StringComparison.Ordinal)` is translated as `==` is, so it compares under the column's collation.
+The culture values (`CurrentCulture`, `CurrentCultureIgnoreCase`, `InvariantCulture`, and `InvariantCultureIgnoreCase`) are refused with a `NotSupportedException` that names the value, because the culture's rules decide which strings are equal (an ignorable character such as a soft hyphen, a precomposed letter and its decomposed form), and the database's collation does not follow them.
 
 This is worth knowing wherever one predicate has to hold across backends.
 A hybrid build runs the identical predicate on two engines, so a search that is case-insensitive on the server can be case-sensitive on the local side.
@@ -802,6 +822,8 @@ PostgreSQL and Oracle compare equality ordinally under their defaults.
 In a `Query()` predicate, `string.IsNullOrEmpty` and `string.IsNullOrWhiteSpace` hold for `NULL` too and give the C# answer on both SQL engines.
 SQL Server measures emptiness with `DATALENGTH`, because `= ''` ignores trailing blanks and would call a value of blanks empty.
 `IsNullOrWhiteSpace` counts every character `char.IsWhiteSpace` accepts, including the tab, the newline, and the non-breaking and full-width spaces.
+On SQL Server the test does not depend on the column's collation, because it compares under a binary collation.
+A value made only of characters a collation gives no weight to (an emoji, say) is therefore not blank, as in C#.
 
 A fixed-length column (`nchar(n)`, `char(n)`) on SQL Server holds its value padded with blanks and returns it padded.
 On an `nchar(n)` column, `EndsWith` therefore compares against the padded value, which is also what C# gives on the value the repository reads back.
@@ -881,10 +903,15 @@ Two values with different offsets that mark the same instant are equal (`2024-01
 > **Known limitation**: hand-written LINQ that compares a `DateTimeOffset` column with a `DateTime` (`Query().Where(x => x.At == dateTime)`) compiles, because C# converts the `DateTime` with the time zone of the machine running the code.
 > The mini DSL refuses this comparison, but QuickER does not check hand-written LINQ, so pass a `DateTimeOffset`.
 
+Comparing a `DateTime` column with a `DateTimeOffset` value makes C# convert the column's value with the time zone of the machine, which SQL cannot repeat, so the QuickER Repository refuses it with a `NotSupportedException` that names the conversion.
+The same holds for any other conversion on the column side that is not a numeric conversion, such as a conversion operator of your own (`(string)x.Code`).
+Compare the column without the conversion and convert the value side instead.
+
 A comparison on a floating-point column compares binary floating-point values, as C# does.
 Comparing a `float` column with a `double` value widens the column's value to `double`, as C# does, so a row holding `0.1f` does not equal `0.1`.
 Comparing an integer column with a floating-point value converts the column's value to that type, as C# does: a `float` rounds an integer beyond 2^24, and a `double` one beyond 2^53 (`x.Qty == 16777216f` holds for a row holding 16777217).
 The SQLite QuickER Repository makes this comparison as a `REAL` (`CAST(col AS REAL)`), as the EF Core Repository does.
+The SQL Server QuickER Repository writes a cast of an integer column to `float` as `CAST(col AS real)`, so the column's value is rounded to single precision as C# rounds it.
 `-0.0` and `0.0` are equal, and SQLite, MySQL, and Oracle read `-0.0` back as `0.0`.
 
 > **Known limitation**: QuickER does not handle NaN or infinity.
@@ -901,6 +928,8 @@ The SQLite QuickER Repository makes this comparison as a `REAL` (`CAST(col AS RE
 
 > **Known limitation**: SQLite has no single-precision type, so hand-written LINQ that compares an integer column with a `float` does not round the column as C# does.
 > A named query cannot make this comparison on SQLite, where the `float32` type token is a `double` too.
+> The SQLite QuickER Repository refuses a cast to `double` of that cast to `float` (`(double)(float)x.Qty`) with a `NotSupportedException`, because SQLite cannot round the column's value to `float` before widening it.
+> Compare the column without the cast to `float`, or convert the value side instead.
 
 Date parts (`Year`, `Month`, …) are translated only when the member is read from a `DateTime`, `DateOnly`, or `DateTimeOffset` column, nullable forms included.
 A property of the same name on any other type is not a date part, such as one added to a value object through a partial declaration.
@@ -951,6 +980,7 @@ A date part (`x.At.Value.Date == day`) has no column type to take, so the QuickE
 A cast on a column that only changes the sign of a signed integer of 32 bits or less to an unsigned type that holds it (`(uint)x.Id`, `(ushort)x.Small`, `(byte)x.Tiny`) is translated and answers as C# does.
 A negative value is wrapped around by adding 2^n of the target type (`CASE WHEN [Id] < 0 THEN CAST([Id] AS bigint) + 4294967296 ELSE [Id] END`), and a NULL column stays NULL.
 On SQL Server, an unsigned value compared with such a column is sent as a `bigint`.
+On SQLite, which stores a hand-written `ulong` property marked `[Column]` as the `long` of the same bits, the QuickER Repository compares such a column for equality only and refuses an ordering (`x.Huge > value`) with a `NotSupportedException`.
 
 > **Known limitation**: PostgreSQL and MySQL keep a date and time to the microsecond, and their drivers drop the part of a compared value finer than that before sending it.
 > A `DateTime`, `DateTimeOffset`, or `TimeSpan` with a fraction finer than a microsecond (a tick is 100 nanoseconds) therefore compares as the value cut to the microsecond, so `x.At == value` can hold where C# says no.

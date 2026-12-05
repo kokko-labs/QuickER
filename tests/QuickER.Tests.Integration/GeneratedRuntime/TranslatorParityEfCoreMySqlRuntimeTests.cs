@@ -31,11 +31,18 @@ public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixtur
         string
     >(StringComparer.Ordinal)
     {
+        ["boxed-decimal-bigint-equals-boxed-value"] = ObjectReferenceEquality,
+        ["boxed-decimal-bigint-not-equals-boxed-value"] = ObjectReferenceEquality,
+        ["boxed-decimal-bigint-equals-method-boxed-value"] = BoxedReceiverEqualsObject,
         ["datetime2-scaled-equals-finer"] = SubMicrosecond,
         ["datetime2-scaled-less-finer"] = SubMicrosecond,
         ["time-scaled-equals-finer"] = SubMicrosecond,
         ["time-scaled-less-finer"] = SubMicrosecond,
         ["int-key-sign-cast-equals-decimal-sign-boundary"] = SignOnlyCastDecimalValue,
+        ["bigint-column-double-of-float-equals"] = TranslatorFixFloatColumnCast,
+        ["wide-column-double-of-float-equals"] = TranslatorFixFloatColumnCast,
+        ["wide-column-float-equals"] = TranslatorFixFloatColumnCast,
+        ["column-datetime-to-offset-greater-or-equal"] = TranslatorFixColumnOffsetConversion,
     };
 
     private const string SubMicrosecond =
@@ -52,6 +59,7 @@ public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixtur
         "offset-negated-equals",
         "offset-in-mixed-offsets",
         "offset-not-in-with-null",
+        "comparer-default-offset-comparer-contains",
     }.ToDictionary(id => id, _ => NoDateTimeOffsetType, StringComparer.Ordinal);
 
     private const string NoDateTimeOffsetType =
@@ -65,6 +73,14 @@ public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixtur
 
     /// <inheritdoc />
     protected override IReadOnlyDictionary<string, string> Known => KnownRows;
+
+    /// <inheritdoc />
+    /// <remarks>利用者の Equals(object) を持つ要素の行（MySqlConnector が利用者の型を <see cref="IConvertible"/> でないとして断る）</remarks>
+    protected override IReadOnlyDictionary<string, Type> KnownParameterRefusals { get; } =
+        new Dictionary<string, Type>(StringComparer.Ordinal)
+        {
+            [UserEqualsElementRowId] = typeof(InvalidCastException),
+        };
 
     /// <inheritdoc />
     protected override TranslatorParityEfCoreBinding Binding => Generated.Binding;

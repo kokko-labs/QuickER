@@ -33,6 +33,9 @@ public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContain
         string
     >(StringComparer.Ordinal)
     {
+        ["boxed-decimal-bigint-equals-boxed-value"] = ObjectReferenceEquality,
+        ["boxed-decimal-bigint-not-equals-boxed-value"] = ObjectReferenceEquality,
+        ["boxed-decimal-bigint-equals-method-boxed-value"] = BoxedReceiverEqualsObject,
         ["varchar-equals-non-ascii"] =
             "手書きの LINQ の定数は非 Unicode のリテラルになり、ASCII の外の文字が化ける（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）",
         ["varchar-not-equals-non-ascii"] =
@@ -65,14 +68,32 @@ public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContain
         ["time-out-of-day-in-mixed"] = TimeOutOfDay,
         ["time-out-of-day-not-in-only"] = TimeOutOfDay,
         ["int-key-sign-cast-equals-decimal-sign-boundary"] = SignOnlyCastDecimalValue,
+        ["comparer-contravariant-object-comparer-contains"] = TranslatorFixGap,
+        ["comparer-sorted-object-set-contains"] = TranslatorFixGap,
+        ["column-datetime-to-offset-greater-or-equal"] = TranslatorFixColumnOffsetConversion,
+        [OrdinalColumnEqualsRowId] = TranslatorFixUntranslatable,
+        [OrdinalContainsValueRowId] = TranslatorFixUntranslatable,
     };
 
     /// <inheritdoc />
-    /// <remarks>time の列と範囲の外の TimeSpan の行（SqlClient が SqlDbType.Time の範囲の外として断る）</remarks>
+    /// <remarks>
+    /// time の列と範囲の外の TimeSpan の行（SqlClient が SqlDbType.Time の範囲の外として断る）と、利用者の Equals(object) を持つ要素の行
+    /// （SqlClient が利用者の型を <see cref="IConvertible"/> でないとして断る）
+    /// </remarks>
     protected override IReadOnlyDictionary<string, Type> KnownParameterRefusals { get; } =
-        KnownRows
-            .Where(pair => pair.Value == TimeOutOfDay)
-            .ToDictionary(pair => pair.Key, _ => typeof(OverflowException), StringComparer.Ordinal);
+        new Dictionary<string, Type>(
+            KnownRows
+                .Where(pair => pair.Value == TimeOutOfDay)
+                .ToDictionary(
+                    pair => pair.Key,
+                    _ => typeof(OverflowException),
+                    StringComparer.Ordinal
+                ),
+            StringComparer.Ordinal
+        )
+        {
+            [UserEqualsElementRowId] = typeof(InvalidCastException),
+        };
 
     /// <summary>time の列と範囲の外の TimeSpan の割り切りの理由</summary>
     private const string TimeOutOfDay =

@@ -22,9 +22,8 @@ namespace QuickER.Tests.GeneratedFixture;
 /// <para>
 /// 射程: 補償が効くのは「否定が比較に直接乗っている」場合だけで、論理演算子を挟んだ複合否定
 /// （<c>!(a == b &amp;&amp; c)</c> など）は De Morgan 展開されず <c>NOT (...)</c> で包まれる（docs/code-generation.ja.md「NULL の補償」の既知の割り切り）。
-/// NULL 許容の列の順序比較を直接否定した形（<c>!(p.A &gt; 1)</c>）は、翻訳器が反転せずに <c>NOT (...)</c> で包んで NULL の行を落とす。
-/// docs は直接の否定を反転すると書くので誤りで、修正の区切り「翻訳器」で直す（値の束縛の生成の表の作らない形の Pending
-/// <c>nullable-column-negated-ordering</c>）。誤りの形を固定する表明は置かない。
+/// NULL 許容の列の順序比較を直接否定した形（<c>!(p.A &gt; 1)</c>）は、C# の持ち上げた比較の否定が NULL の側で真なので、
+/// 翻訳器が <c>(NOT (...) OR 列 IS NULL)</c> の形で NULL の行を含める。答えは述語の表の札 <c>m6-negated-ordering</c> の行が守る。
 /// </para>
 /// </remarks>
 public sealed class SqlExpressionTranslatorNullComparisonTests

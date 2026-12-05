@@ -3457,11 +3457,17 @@ public static class TranslatorParityBindingRows
                 )!
                 .Invoke(null, [raw]);
 
-    /// <summary>値オブジェクトの基底の型が宣言する演算子のメソッド</summary>
+    /// <summary>値オブジェクトの基底の型が宣言する、値オブジェクトどうしの演算子のメソッド（利用者が足した内包型の値との演算子を選ばない）</summary>
     private static MethodInfo ValueObjectOperator(Type valueObjectType, string name) =>
         valueObjectType
             .GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
-            .Single(method => method.Name == name);
+            .Single(method =>
+                method.Name == name
+                && method.DeclaringType != valueObjectType
+                && method
+                    .GetParameters()
+                    .All(parameter => parameter.ParameterType.IsAssignableFrom(valueObjectType))
+            );
 
     /// <summary>値オブジェクトの列が null でない条件（<c>x.Col != null</c>。C# が書く値オブジェクトの演算子のまま）</summary>
     private static Expression ValueObjectNotNull(MemberExpression column) =>

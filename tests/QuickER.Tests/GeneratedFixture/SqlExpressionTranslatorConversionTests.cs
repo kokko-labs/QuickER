@@ -11,6 +11,10 @@ using QuickER.Tests.TestSupport.Engines;
 using QuickER.Tests.TestSupport.ValuePools;
 using Xunit;
 using Evaluator = QuickER.Tests.GeneratedTranslatorParityFixture.QueryValueEvaluator;
+using PackageSqliteParam = QuickER.Runtime.Sqlite.SqlQueryParameter;
+using PackageSqliteTranslator = QuickER.Runtime.Sqlite.SqlExpressionTranslator;
+using PackageSqlServerParam = QuickER.Runtime.SqlServer.SqlQueryParameter;
+using PackageSqlServerTranslator = QuickER.Runtime.SqlServer.SqlExpressionTranslator;
 using SqliteMetadata = QuickER.Tests.GeneratedTranslatorParityFixture.Repositories.Sqlite.EntitySaveMetadata;
 using SqliteParam = QuickER.Tests.GeneratedTranslatorParityFixture.Repositories.Sqlite.SqlQueryParameter;
 using SqliteTranslator = QuickER.Tests.GeneratedTranslatorParityFixture.Repositories.Sqlite.SqlExpressionTranslator;
@@ -55,9 +59,63 @@ public sealed class SqlExpressionTranslatorConversionTests
         public uint Count { get; set; }
 
         /// <summary>
+        /// ulong の列（生成のエンティティは ulong の列を持たず、手書きのプロパティだけがこの形を持てる。SQLite は同じビットの long で保存する）
+        /// </summary>
+        public ulong Huge { get; set; }
+
+        /// <summary>DateOnly の列（既定の順序の比較器の値の順の型の一覧の行）</summary>
+        public DateOnly Day { get; set; }
+
+        /// <summary>TimeOnly の列（既定の順序の比較器の値の順の型の一覧の行）</summary>
+        public TimeOnly Clock { get; set; }
+
+        /// <summary>Guid の列（既定の順序の比較器の値の順の型の一覧の行）</summary>
+        public Guid Token { get; set; }
+
+        /// <summary>
         /// 封印されていない参照型の列（生成のエンティティの列は値型か封印された型だけで、手書きの <c>[Column]</c> のプロパティだけがこの形を持てる）
         /// </summary>
         public object? Loose { get; set; }
+
+        /// <summary>基底がランタイムパッケージ（<c>QuickER.Runtime</c>）の <c>ValueObjectBaseCore</c> の値オブジェクトの列</summary>
+        public PackageCode? Code { get; set; }
+
+        /// <summary>基底がランタイムパッケージの値オブジェクトで、<c>Equals(object)</c> を利用者が上書きした型の列</summary>
+        public PackageOverridingCode? OverridingCode { get; set; }
+    }
+
+    /// <summary>
+    /// パッケージ参照の形の値オブジェクト（基底はランタイムパッケージの <c>QuickER.Runtime.ValueObjectBaseCore</c>）
+    /// </summary>
+    internal sealed class PackageCode
+        : QuickER.Runtime.ValueObjectBaseCore<PackageCode, string>,
+            QuickER.Runtime.IValueObject<PackageCode, string>
+    {
+        private PackageCode(string value)
+            : base(value) { }
+
+        static PackageCode QuickER.Runtime.IValueObject<PackageCode, string>.New(string value) =>
+            new(value);
+    }
+
+    /// <summary>
+    /// パッケージ参照の形の値オブジェクトで、<c>Equals(object)</c> を利用者が上書きした型（基底を呼ぶだけでも利用者のコードとして断る）
+    /// </summary>
+    internal sealed class PackageOverridingCode
+        : QuickER.Runtime.ValueObjectBaseCore<PackageOverridingCode, string>,
+            QuickER.Runtime.IValueObject<PackageOverridingCode, string>
+    {
+        private PackageOverridingCode(string value)
+            : base(value) { }
+
+        static PackageOverridingCode QuickER.Runtime.IValueObject<
+            PackageOverridingCode,
+            string
+        >.New(string value) => new(value);
+
+        public override bool Equals(object? obj) => base.Equals(obj);
+
+        public override int GetHashCode() => base.GetHashCode();
     }
 
     /// <summary>列挙から数への変換の行の列挙</summary>
@@ -73,12 +131,14 @@ public sealed class SqlExpressionTranslatorConversionTests
     /// <param name="SqlServerType">SQL Server の SqlParameter の型</param>
     /// <param name="SqliteType">SQLite の SqliteParameter の型</param>
     /// <param name="SqlServerValue">SQL Server の SqlParameter の値（型も比べる。null なら <paramref name="Value"/> のまま）</param>
+    /// <param name="SqliteRefusal">SQLite の束縛が断る行の、例外の文が名指す断片（束縛する行は null）</param>
     internal sealed record BindingCase(
         string? ColumnName,
         object Value,
         SqlDbType SqlServerType,
         SqliteType SqliteType,
-        object? SqlServerValue = null
+        object? SqlServerValue = null,
+        string? SqliteRefusal = null
     );
 
     /// <summary>1 行の入力（翻訳の行は述語と SQL か断る例外・束縛した値・コンパイルの回数、束縛の行は束縛の期待）</summary>
@@ -91,6 +151,8 @@ public sealed class SqlExpressionTranslatorConversionTests
     /// <param name="Compiles">翻訳が式木をコンパイルした回数（コンパイルの回数を見ない行は null）</param>
     /// <param name="Binding">束縛の期待（翻訳の行は null）</param>
     /// <param name="SqliteBound">SQLite だけ束縛する値が違う行の、SQLite の束縛した値（null なら <paramref name="Bound"/>）</param>
+    /// <param name="Package">ランタイムパッケージの翻訳器（<c>QuickER.Runtime.SqlServer</c> と <c>QuickER.Runtime.Sqlite</c>）で翻訳する行か</param>
+    /// <param name="SqliteRefusal">SQLite だけが断る行の、SQLite の断る例外の型（文の断片は <paramref name="RefusalNames"/>。SQL Server は <paramref name="SqlServer"/> と <paramref name="Bound"/> で翻訳する。両方言が翻訳するか両方言が断る行は null）</param>
     internal sealed record ConversionCase(
         Expression<Func<Shapes, bool>>? Predicate,
         string? SqlServer,
@@ -100,7 +162,9 @@ public sealed class SqlExpressionTranslatorConversionTests
         object[] Bound,
         int? Compiles,
         BindingCase? Binding,
-        object[]? SqliteBound = null
+        object[]? SqliteBound = null,
+        bool Package = false,
+        Type? SqliteRefusal = null
     );
 
     private static ScenarioRow<ConversionCase> Translated(
@@ -128,6 +192,33 @@ public sealed class SqlExpressionTranslatorConversionTests
         params string[] names
     ) => new(id, null, arm, new(predicate, null, null, refusal, names, [], null, null));
 
+    /// <summary>SQL Server は翻訳し、SQLite だけが断る行</summary>
+    private static ScenarioRow<ConversionCase> RefusedOnSqlite(
+        string id,
+        string arm,
+        Expression<Func<Shapes, bool>> predicate,
+        string sqlServer,
+        object[] bound,
+        Type sqliteRefusal,
+        params string[] names
+    ) =>
+        new(
+            id,
+            null,
+            arm,
+            new(
+                predicate,
+                sqlServer,
+                null,
+                null,
+                names,
+                bound,
+                null,
+                null,
+                SqliteRefusal: sqliteRefusal
+            )
+        );
+
     private static ScenarioRow<ConversionCase> Bound(
         string id,
         string arm,
@@ -135,7 +226,8 @@ public sealed class SqlExpressionTranslatorConversionTests
         object value,
         SqlDbType sqlServerType,
         SqliteType sqliteType,
-        object? sqlServerValue = null
+        object? sqlServerValue = null,
+        string? sqliteRefusal = null
     ) =>
         new(
             id,
@@ -149,7 +241,7 @@ public sealed class SqlExpressionTranslatorConversionTests
                 [],
                 [],
                 null,
-                new(columnName, value, sqlServerType, sqliteType, sqlServerValue)
+                new(columnName, value, sqlServerType, sqliteType, sqlServerValue, sqliteRefusal)
             )
         );
 
@@ -165,6 +257,23 @@ public sealed class SqlExpressionTranslatorConversionTests
         row with
         {
             Tag = RowTag.Ledger("xt2"),
+        };
+
+    /// <summary>既定の順序の比較器（<c>Comparer&lt;T&gt;.Default</c>）の受け手の行の札（4 回目の効果測定の 4XT3 の台帳の項目 4xt3）</summary>
+    private static ScenarioRow<ConversionCase> Xt3(ScenarioRow<ConversionCase> row) =>
+        row with
+        {
+            Tag = RowTag.Ledger("4xt3"),
+        };
+
+    /// <summary>
+    /// パッケージ参照の形の行（ランタイムパッケージの翻訳器で翻訳する）の札（メンバーを書いた者の手がかりの台帳の項目 4xt2）
+    /// </summary>
+    private static ScenarioRow<ConversionCase> Package(ScenarioRow<ConversionCase> row) =>
+        row with
+        {
+            Tag = RowTag.Ledger("4xt2"),
+            Input = row.Input with { Package = true },
         };
 
     /// <summary>符号だけの変換の折り返しの SQL（SQL Server と SQLite で同じ形）</summary>
@@ -222,6 +331,23 @@ public sealed class SqlExpressionTranslatorConversionTests
         var dayArray = days.ToArray();
         var legacyReadBack = new DateTime(2024, 1, 15, 23, 59, 59, 997);
         var uints = new List<uint> { 10u, 4294967295u };
+        var dayComparerSet = new SortedSet<DateOnly>(Comparer<DateOnly>.Default)
+        {
+            new(2024, 1, 15),
+        };
+        var clockComparerSet = new SortedSet<TimeOnly>(Comparer<TimeOnly>.Default) { new(10, 30) };
+        var tokenComparerSet = new SortedSet<Guid>(Comparer<Guid>.Default)
+        {
+            new("00000000-0000-0000-0000-000000000001"),
+        };
+        var kindComparerSet = new SortedSet<Kind>(Comparer<Kind>.Default) { Kind.B };
+        var objectComparerSet = new SortedSet<object>(Comparer<object>.Default) { 10 };
+
+        // long を超える ulong の値（SQLite の束縛の守りの行）
+        var ulongMax = IntegerPool.UnsignedMaxOf(typeof(ulong)).Value;
+
+        // ulong の最上位ビットの値（long の上限の 1 つ上。ulong の列の順序比較の行）
+        var ulongSignBoundary = IntegerPool.SignBoundaryOf(typeof(ulong)).Value;
 
         return
         [
@@ -301,11 +427,12 @@ public sealed class SqlExpressionTranslatorConversionTests
             // ---- 列の側：列の値を保つ変換は外して列のまま比べる ----
             Translated(
                 "column-implicit-widening",
-                "列の側の確かめ：C# の暗黙の数値の変換（int から long）は外して列のまま比べる",
+                "列の側の確かめ：C# の暗黙の数値の変換（int から long）は外して列のまま比べる。SQLite は int の範囲の外の値をどの行とも等しくない C# の答え（偽）へ畳む（IntegralDecimalComparison）",
                 x => (long)x.Id == 3_000_000_000L,
                 "[Id] = @p0",
-                "\"Id\" = @p0",
-                [3_000_000_000L]
+                "1 = 0",
+                [3_000_000_000L],
+                sqliteBound: []
             ),
             Translated(
                 "column-sign-only-cast",
@@ -572,6 +699,52 @@ public sealed class SqlExpressionTranslatorConversionTests
                     sqlServerValue: 3_000_000_000L
                 )
             ),
+            Xt4(
+                Bound(
+                    "bind-ulong-beyond-long-refused-sqlite",
+                    "AddQueryParameter の SQLite の守り：long を超える ulong は Microsoft.Data.Sqlite が負の long へ折り返して束縛するので、黙って折り返さず名指しで断る（翻訳器は比べる整数を long で渡すので製品の経路では届かない）。SQL Server は decimal で束縛する",
+                    null,
+                    ulongMax,
+                    SqlDbType.Decimal,
+                    SqliteType.Integer,
+                    sqlServerValue: (decimal)ulongMax,
+                    sqliteRefusal: "beyond long's range"
+                )
+            ),
+            // ---- ulong の列：SQLite は同じビットの long で保存するので、順序比較を断り、等値は同じビットで比べる ----
+            Xt4(
+                RefusedOnSqlite(
+                    "ulong-column-ordering-refused-sqlite",
+                    "IntegralDecimalComparison の ulong の列の順序比較の腕（列が左）：SQLite は long の上限を超える値を負の数として並べるので名指しで断る。SQL Server は列のまま比べる",
+                    x => x.Huge > ulongSignBoundary,
+                    "[Huge] > @p0",
+                    [ulongSignBoundary],
+                    typeof(NotSupportedException),
+                    "ordering comparison of a ulong column"
+                )
+            ),
+            Xt4(
+                RefusedOnSqlite(
+                    "ulong-column-ordering-value-left-refused-sqlite",
+                    "IntegralDecimalComparison の ulong の列の順序比較の腕（列が右）：値を左に置いても SQLite は断る",
+                    x => ulongSignBoundary <= x.Huge,
+                    "@p0 <= [Huge]",
+                    [ulongSignBoundary],
+                    typeof(NotSupportedException),
+                    "ordering comparison of a ulong column"
+                )
+            ),
+            Xt4(
+                Translated(
+                    "ulong-column-equals-same-bits-sqlite",
+                    "BoundIntegerOfRange の ulong の値の腕：ulong の列と long の上限を超える ulong の値の等値は、SQLite が列に保存する同じビットの long（ulong の最大は -1）で束縛する。SQL Server は ulong のまま渡す",
+                    x => x.Huge == ulongMax,
+                    "[Huge] = @p0",
+                    "\"Huge\" = @p0",
+                    [ulongMax],
+                    sqliteBound: [-1L]
+                )
+            ),
             // ---- Equals(object)：型の違う値は C# でどの行とも等しくないので常に偽へ畳む ----
             // 値型の受け手の腕。両方言の翻訳器の形を固定する
             Xt2(
@@ -617,6 +790,91 @@ public sealed class SqlExpressionTranslatorConversionTests
                     [10L]
                 )
             ),
+            // ---- 既定の順序の比較器：値そのものの順で比べる型（IsValueOrdered の一覧）だけを既定の等値とみなして IN にする ----
+            // 述語の表の図に列の無い型（DateOnly・TimeOnly・Guid）と列挙の腕をこの表で持つ
+            Xt3(
+                Translated(
+                    "comparer-default-dateonly-sorted-set-contains",
+                    "IsValueOrdered の DateOnly の腕：Comparer<DateOnly>.Default の SortedSet の Contains は IN へ翻訳する",
+                    x => dayComparerSet.Contains(x.Day),
+                    "[Day] IN (@p0)",
+                    "\"Day\" IN (@p0)",
+                    [new DateOnly(2024, 1, 15)]
+                )
+            ),
+            Xt3(
+                Translated(
+                    "comparer-default-timeonly-sorted-set-contains",
+                    "IsValueOrdered の TimeOnly の腕：Comparer<TimeOnly>.Default の SortedSet の Contains は IN へ翻訳する",
+                    x => clockComparerSet.Contains(x.Clock),
+                    "[Clock] IN (@p0)",
+                    "\"Clock\" IN (@p0)",
+                    [new TimeOnly(10, 30)]
+                )
+            ),
+            Xt3(
+                Translated(
+                    "comparer-default-guid-sorted-set-contains",
+                    "IsValueOrdered の Guid の腕：Comparer<Guid>.Default の SortedSet の Contains は IN へ翻訳する",
+                    x => tokenComparerSet.Contains(x.Token),
+                    "[Token] IN (@p0)",
+                    "\"Token\" IN (@p0)",
+                    [new Guid("00000000-0000-0000-0000-000000000001")]
+                )
+            ),
+            Xt3(
+                Translated(
+                    "comparer-default-enum-sorted-set-contains",
+                    "IsValueOrdered の型コードの腕（列挙は元の整数の型の型コードを返す）：Comparer<Kind>.Default の SortedSet の Contains は IN へ翻訳する",
+                    x => kindComparerSet.Contains(x.Level),
+                    "[Level] IN (@p0)",
+                    "\"Level\" IN (@p0)",
+                    [Kind.B]
+                )
+            ),
+            Xt3(
+                Refused(
+                    "comparer-default-object-sorted-set-refused",
+                    "IsValueOrdered の一覧の外：Comparer<object>.Default（値の型で比べ方が変わる）の SortedSet の Contains は比較器を名指しして断る",
+                    x => objectComparerSet.Contains(x.Loose!),
+                    typeof(NotSupportedException),
+                    "A Contains that compares with ObjectComparer"
+                )
+            ),
+            // ---- パッケージ参照の形：値オブジェクトの基底がランタイムパッケージ（QuickER.Runtime）の ValueObjectBaseCore ----
+            // メンバーを書いた者の手がかり②（ValueObjectBaseCore が宣言したメンバーは生成）を、パッケージの翻訳器で通す
+            Package(
+                Translated(
+                    "package-vo-equality-translates",
+                    "QueryMemberOrigin の手がかり②（パッケージ参照の形）：基底がパッケージの ValueObjectBaseCore の == と既定の等値は生成のメンバーなので等値へ翻訳する",
+                    x => x.Code == PackageCode.Create("a"),
+                    "[Code] = @p0",
+                    "\"Code\" = @p0",
+                    [PackageCode.Create("a")]
+                )
+            ),
+            Package(
+                Translated(
+                    "package-vo-list-contains-translates",
+                    "QueryMemberOrigin の手がかり②（パッケージ参照の形）：基底がパッケージの ValueObjectBaseCore の Equals(object)・IEquatable の Equals が答える Contains は IN へ翻訳する",
+                    x =>
+                        new[] { PackageCode.Create("a"), PackageCode.Create("b") }.Contains(
+                            x.Code!
+                        ),
+                    "[Code] IN (@p0, @p1)",
+                    "\"Code\" IN (@p0, @p1)",
+                    [PackageCode.Create("a"), PackageCode.Create("b")]
+                )
+            ),
+            Package(
+                Refused(
+                    "package-vo-overriding-equals-refused",
+                    "QueryMemberOrigin の Resolve（パッケージ参照の形）：基底がパッケージでも、利用者が上書きした Equals(object) は利用者のコードとして名指しで断る",
+                    x => x.OverridingCode == PackageOverridingCode.Create("a"),
+                    typeof(NotSupportedException),
+                    "A user-defined Equals of SqlExpressionTranslatorConversionTests.PackageOverridingCode"
+                )
+            ),
         ];
     }
 
@@ -635,18 +893,18 @@ public sealed class SqlExpressionTranslatorConversionTests
         }
 
         var predicate = row.Predicate!;
-        var sqlServerParameters = new List<SqlServerParam>();
-        var sqliteParameters = new List<SqliteParam>();
+        var sqlServerParameters = new List<object?>();
+        var sqliteParameters = new List<object?>();
         string? sqlServerSql = null;
         string? sqliteSql = null;
         var before = Evaluator.FallbackCompileCount;
         var sqlServer = Record.Exception(() =>
-            sqlServerSql = SqlServerTranslator.ToCondition(predicate.Body, sqlServerParameters)
+            sqlServerSql = TranslateSqlServer(row.Package, predicate.Body, sqlServerParameters)
         );
         var sqlServerCompiles = Evaluator.FallbackCompileCount - before;
         before = Evaluator.FallbackCompileCount;
         var sqlite = Record.Exception(() =>
-            sqliteSql = SqliteTranslator.ToCondition(predicate.Body, sqliteParameters)
+            sqliteSql = TranslateSqlite(row.Package, predicate.Body, sqliteParameters)
         );
         var sqliteCompiles = Evaluator.FallbackCompileCount - before;
 
@@ -666,16 +924,32 @@ public sealed class SqlExpressionTranslatorConversionTests
             return;
         }
 
+        if (row.SqliteRefusal is { } sqliteRefusal)
+        {
+            sqlite.Should().NotBeNull($"{id} は SQLite が断る");
+            sqlite!.GetType().Should().Be(sqliteRefusal, $"{id}（SQLite）");
+
+            foreach (var name in row.RefusalNames)
+            {
+                sqlite.Message.Should().Contain(name, $"{id} の文は断る理由を名指す");
+            }
+
+            sqlServer.Should().BeNull($"{id}（SQL Server は翻訳する）");
+            sqlServerSql.Should().Be(row.SqlServer, $"{id}（SQL Server）");
+            sqlServerParameters
+                .Should()
+                .Equal(row.Bound, (actual, expected) => Equals(actual, expected), id);
+            return;
+        }
+
         sqlServer.Should().BeNull(id);
         sqlite.Should().BeNull(id);
         sqlServerSql.Should().Be(row.SqlServer, id);
         sqliteSql.Should().Be(row.Sqlite, id);
         sqlServerParameters
-            .Select(parameter => parameter.Value)
             .Should()
             .Equal(row.Bound, (actual, expected) => Equals(actual, expected), id);
         sqliteParameters
-            .Select(parameter => parameter.Value)
             .Should()
             .Equal(
                 row.SqliteBound ?? row.Bound,
@@ -688,6 +962,40 @@ public sealed class SqlExpressionTranslatorConversionTests
             sqlServerCompiles.Should().Be(compiles, $"{id}（SQL Server）");
             sqliteCompiles.Should().Be(compiles, $"{id}（SQLite）");
         }
+    }
+
+    /// <summary>SQL Server の翻訳器（フィクスチャのものかランタイムパッケージのもの）で条件を作り、束縛した値を <paramref name="values"/> へ足す</summary>
+    private static string TranslateSqlServer(bool package, Expression body, List<object?> values)
+    {
+        if (package)
+        {
+            var packageParameters = new List<PackageSqlServerParam>();
+            var packageSql = PackageSqlServerTranslator.ToCondition(body, packageParameters);
+            values.AddRange(packageParameters.Select(parameter => parameter.Value));
+            return packageSql;
+        }
+
+        var parameters = new List<SqlServerParam>();
+        var sql = SqlServerTranslator.ToCondition(body, parameters);
+        values.AddRange(parameters.Select(parameter => parameter.Value));
+        return sql;
+    }
+
+    /// <summary>SQLite の翻訳器（フィクスチャのものかランタイムパッケージのもの）で条件を作り、束縛した値を <paramref name="values"/> へ足す</summary>
+    private static string TranslateSqlite(bool package, Expression body, List<object?> values)
+    {
+        if (package)
+        {
+            var packageParameters = new List<PackageSqliteParam>();
+            var packageSql = PackageSqliteTranslator.ToCondition(body, packageParameters);
+            values.AddRange(packageParameters.Select(parameter => parameter.Value));
+            return packageSql;
+        }
+
+        var parameters = new List<SqliteParam>();
+        var sql = SqliteTranslator.ToCondition(body, parameters);
+        values.AddRange(parameters.Select(parameter => parameter.Value));
+        return sql;
     }
 
     /// <summary>束縛の行：probes の EntitySaveMetadata の AddQueryParameter へ渡し、両方言のパラメータの型と値を比べる</summary>
@@ -709,6 +1017,21 @@ public sealed class SqlExpressionTranslatorConversionTests
             .Be(expectedSqlServerValue.GetType(), $"{id}（SQL Server の値の型）");
 
         var sqlite = new SqliteCommand();
+
+        if (binding.SqliteRefusal is { } refusal)
+        {
+            var thrown = Record.Exception(() =>
+                SqliteMetadata
+                    .For(typeof(ProbeEntity))
+                    .AddQueryParameter(sqlite, "@p0", binding.ColumnName, binding.Value)
+            );
+
+            thrown.Should().BeOfType<NotSupportedException>($"{id}（SQLite は断る）");
+            thrown!.Message.Should().Contain(refusal, $"{id}（SQLite の文）");
+            sqlite.Parameters.Count.Should().Be(0, $"{id}（SQLite は束縛しない）");
+            return;
+        }
+
         SqliteMetadata
             .For(typeof(ProbeEntity))
             .AddQueryParameter(sqlite, "@p0", binding.ColumnName, binding.Value);

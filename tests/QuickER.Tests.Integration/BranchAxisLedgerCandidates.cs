@@ -23,32 +23,11 @@ internal static class BranchAxisLedgerCandidates
     [
         // 値の束縛
         new(
-            "cand-f0688cdd-handwritten-negation",
-            "f0688cdd",
-            BranchAxisLedgerEntries.ValueBinding,
-            "簡易 DSL の NOT の押し下げは NULL 許容列の順序比較の否定を `col == null || !(col < x)` で書くが、手書きの LINQ の `!(x.Amount > v)` は翻訳器が `NOT (...)` を出し、NULL の行の答えが C# と割れたまま残る",
-            "簡易 DSL の NOT をド・モルガンで原子まで押し下げ、NULL の行の答えを C# の否定に合わせた（3-3 #4）"
-        ),
-        new(
             "cand-f0688cdd-negated-null-vo-parameter",
             "f0688cdd",
             BranchAxisLedgerEntries.ValueBinding,
             "否定を出す枝のうち、値オブジェクト型のパラメータへ null を渡す形は docs の既知の制限に回しただけで、肯定と否定のどちらで C# と答えが割れるかを行で固定していない",
             "簡易 DSL の NOT の押し下げの docs に、値オブジェクト型のパラメータへの null の既知の制限を書き足した（3-3 #4）"
-        ),
-        new(
-            "cand-757f9dc5-short-circuit",
-            "757f9dc5",
-            BranchAxisLedgerEntries.ValueBinding,
-            "文字列一致の null 引数のガードは述語の木の全部の文字列一致を評価するので、`p != null && x.Name.Contains(p)` のように短絡の左で決まり右が評価されない形でも投げる。短絡の左右のどちらも行で流していない",
-            "文字列一致の null 引数を全実装で ArgumentNullException にそろえ、強制点を SqlQuery.Where の 1 か所のガードにした"
-        ),
-        new(
-            "cand-757f9dc5-two-arg-overload",
-            "757f9dc5",
-            BranchAxisLedgerEntries.ValueBinding,
-            "文字列一致の判定は引数 1 つの呼び出しに限るので、`Contains(value, StringComparison)` のような引数 2 つの多重定義へ null を渡す形はガードの外にあり、翻訳器の扱いも確かめていない",
-            "文字列一致の null 引数のガードを、引数 1 つの Contains・StartsWith・EndsWith の呼び出しで判定した"
         ),
         new(
             "cand-5ce508cd-json-collection",

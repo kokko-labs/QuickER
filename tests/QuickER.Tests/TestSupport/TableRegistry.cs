@@ -109,5 +109,11 @@ internal static class TableRegistry
                 Templates + "_06_RemoteSaveInfraAndDI.scriban",
             ]
         ),
+        new(
+            "StringMatchGuard",
+            "文字列一致のガードの表（共有ガードが C# の評価する位置の null のパターンだけを断るか＝短絡の右の項・条件演算子の枝・短絡の無い形・左が列を読む形・ガードの外の 2 引数の多重定義・DSL の生成メソッドを、投げるかどうかで C# と突き合わせる）",
+            [Fixture + "QueryStringMatchGuardTests.cs"],
+            [Templates + "_05_QueryPipeline.scriban"]
+        ),
     ];
 }
