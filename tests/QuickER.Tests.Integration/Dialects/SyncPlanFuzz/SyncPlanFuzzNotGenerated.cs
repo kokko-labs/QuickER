@@ -14,46 +14,76 @@ internal static class SyncPlanFuzzNotGenerated
     private const string Expectations = "`table:SyncPlanExpectations`";
 
     /// <summary>
-    /// 測っていない型の組を断るとみなす前寄せの判定の根拠の範囲（確かめたのは SQLite のどの組も断らないことと、3 方言の測った組の答えだけ）
+    /// 断られるとみなす文（等級 Presumed）を前寄せする判定の根拠の範囲（確かめたのは、SQLite のどの組も断らないこと・3 方言の測った組の答え・
+    /// 断られるとみなす文が 1 つ以下なら、必ず断られる文を先に選び、前寄せした文が先頭で通っても判定の知る断られる文が後ろに残らないこと）
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 製品は分からない型の組（<c>ForeignKeyTypeVerdict.Unknown</c>）を断られるとみなす文に数え、必ず断られる文が無いときだけ前寄せする。
+    /// 断られるとみなす文が 1 つ以下なら、その文が先頭で通っても、判定の知るほかの断られる文は無い（あれば必ず断られる文として先に選ばれる）。
+    /// 確かめたのは期待の行 <c>plan-move-first-measured-refusal-behind-*-oracle</c>（実 Oracle）・<c>plan-move-first-grade-*</c>（網）と、
+    /// MySQL の子の端の行 <c>plan-move-first-child-side-*-mysql</c>（実 MySQL。DB が受ける形で前寄せしても何も消えない）。
+    /// MySQL は列の変更で外部キーを外し直す方言なので、型の組の答えは製品の計画で読まれない（測った組の答えは測った事実と一致する）。
+    /// </para>
+    /// <para>
+    /// 断られるとみなす文が 2 つ以上あり、必ず断られる文が無い計画では、最初の 1 つを前寄せし、それが通ると別の断られるとみなす文が後ろで
+    /// 断られうる。その間に外した制約の名指しは確かめていない（覆わない箱）。
+    /// </para>
+    /// </remarks>
     private static readonly EvidenceScope UnmeasuredForeignKeyTypeScope = new(
         [
             ScopeBox.Of(
                 ("dialect", ["sqlite"]),
                 ("type-family", ["measured", "unmeasured"]),
-                ("position", ["parent", "child"])
+                ("position", ["parent", "child"]),
+                ("presumed", ["at-most-one", "two-or-more"])
             ),
             ScopeBox.Of(
                 ("dialect", ["sqlserver", "postgresql", "oracle"]),
                 ("type-family", ["measured"]),
-                ("position", ["parent", "child"])
+                ("position", ["parent", "child"]),
+                ("presumed", ["at-most-one", "two-or-more"])
+            ),
+            ScopeBox.Of(
+                ("dialect", ["sqlserver", "postgresql", "oracle"]),
+                ("type-family", ["unmeasured"]),
+                ("position", ["parent", "child"]),
+                ("presumed", ["at-most-one"])
+            ),
+            ScopeBox.Of(
+                ("dialect", ["mysql"]),
+                ("type-family", ["measured", "unmeasured"]),
+                ("position", ["parent", "child"]),
+                ("presumed", ["at-most-one"])
             ),
         ],
         [
-            UnmeasuredForeignKeyTypeGap(
+            PresumedRefusalsGap(
                 ScopeBox.Of(
-                    ("dialect", ["sqlserver", "postgresql", "mysql", "oracle"]),
+                    ("dialect", ["sqlserver", "postgresql", "oracle"]),
                     ("type-family", ["unmeasured"]),
-                    ("position", ["parent", "child"])
+                    ("position", ["parent", "child"]),
+                    ("presumed", ["two-or-more"])
                 )
             ),
-            UnmeasuredForeignKeyTypeGap(
+            PresumedRefusalsGap(
                 ScopeBox.Of(
                     ("dialect", ["mysql"]),
-                    ("type-family", ["measured"]),
-                    ("position", ["parent", "child"])
+                    ("type-family", ["measured", "unmeasured"]),
+                    ("position", ["parent", "child"]),
+                    ("presumed", ["two-or-more"])
                 )
             ),
         ]
     );
 
-    /// <summary>測っていない型の組の前寄せの覆わない箱（修正の区切り「同期」で測るか、測っていない組を断るとみなさない判定にして確かめる）</summary>
-    private static ScopeGap UnmeasuredForeignKeyTypeGap(ScopeBox box) =>
+    /// <summary>断られるとみなす文が 2 つ以上ある計画の前寄せの覆わない箱（区切り「前寄せの推定の名指し」で確かめる）</summary>
+    private static ScopeGap PresumedRefusalsGap(ScopeBox box) =>
         new(
             box,
             LevelReason.Pending(
-                "修正の区切り「同期」",
-                "外部キーの両端の型の組を DB で測り、DB が受ける組の変更を前寄せしないか（前寄せした文が先頭で通り、断られる文が後ろに残らないか）を確かめる"
+                "（未起動）前寄せの推定の名指し",
+                "断られるとみなす文が 2 つ以上あり必ず断られる文が無い計画で、前寄せした文が先頭で通り、別の断られるとみなす文が後ろで断られたとき、その間に外した制約を名指しするかを確かめる"
             )
         );
 
@@ -166,14 +196,14 @@ internal static class SyncPlanFuzzNotGenerated
                 NotGenerated
                     .Pending(
                         "unmeasured-fk-type-pair-moved-first",
-                        "残す外部キーの相手の端と測っていない系統の型の組になる列の変更（両端の型を別々に変える DivergentEnds の測っていない系統。MySQL の精度・スケールの違う小数どうしを含む）",
-                        "修正の区切り「同期」",
-                        "製品の宣言 RefusesIncompatibleForeignKeyTypes は測っていない系統の組（配列・BINARY_DOUBLE・日時・unsigned）と MySQL の精度・スケールの違う小数どうしを断るとみなし、"
-                            + "前寄せの判定はその変更を必ず断られる文として先頭へ移す。DB がその組を受けるなら、前寄せした文が先頭で通り、断られる文が後ろに残って、その間に外した制約が消えたまま残る"
-                            + "（4 回目の効果測定の 4PE2 と同じ向きの誤りの候補＝6 回目の効果測定の 6PE1）。判定役 R7 は測った事実だけを予言するので網の M1 はこの形を予言せず、"
-                            + "生成器も測っていない系統の DivergentEnds を作らない。直す区切りで組を測るか判定を変え、形の行の水準に足す。"
-                            + "台帳 m4-pe2 の宣言 RefusesIncompatibleForeignKeyTypes が名指す",
-                        "`SyncPlanFuzzOracleTests.ProductDeclaration_FollowsMeasurementsAndRefusesUnmeasured`"
+                        "断られるとみなす文（測っていない系統の型の組の列の変更・結びの事実の無いキーの削除・MySQL の子の端のキーの削除）が 2 つ以上あり、必ず断られる文が無い計画",
+                        "（未起動）前寄せの推定の名指し",
+                        "製品の宣言 IncompatibleForeignKeyTypeVerdict は測っていない系統の組を分からない（Unknown）と答え、前寄せの判定はその変更を断られるとみなす文に数えて、"
+                            + "必ず断られる文が無いときだけ文の並びの順に最初の 1 つを先頭へ移す。断られるとみなす文が 2 つ以上あると、前寄せした文が先頭で通り、別の断られるとみなす文が後ろで断られて、"
+                            + "その間に外した制約が名指しされずに消えたまま残りうる（6 回目の効果測定の 6PE1 の残り）。判定役 R7 は測った事実だけを予言するので網の M1 はこの形を予言せず、"
+                            + "生成器も測っていない系統の DivergentEnds を作らない。直す区切りで、断られるとみなす文の前後で外す制約を名指しし、形の行の水準に足す。"
+                            + "台帳 m4-pe2 の宣言 IncompatibleForeignKeyTypeVerdict が名指す",
+                        "`SyncPlanFuzzOracleTests.ProductDeclaration_FollowsMeasurementsAndLeavesUnmeasuredUnknown`"
                     )
                     .Within(UnmeasuredForeignKeyTypeScope),
                 NotGenerated.Accepted(

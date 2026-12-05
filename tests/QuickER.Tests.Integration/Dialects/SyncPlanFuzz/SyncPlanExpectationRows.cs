@@ -401,6 +401,7 @@ internal static partial class SyncPlanExpectationRows
             .. RealCrossDialectRows(),
             .. RealViewRows(),
             .. KeyDropBindingRows(),
+            .. MoveFirstGradeRows(),
         ];
 
     /// <summary>行を書き始める</summary>

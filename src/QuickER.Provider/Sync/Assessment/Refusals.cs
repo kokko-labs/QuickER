@@ -18,50 +18,60 @@ namespace QuickER.Provider.Sync.Assessment;
 /// から読む。どちらの判定も文の並び・状態・事実を書き換えない。
 /// </para>
 /// <para>
-/// 制約 1 つと事実で決まる述語は、選択と評価の規則と共有する（<see cref="PlanFacts.CanSupportForeignKey"/>・
-/// <see cref="PlanFacts.HasPostSyncTypeMismatch"/>・<see cref="PlanFacts.UsesSetNull"/>・<see cref="PlanFacts.ColumnTypeOf"/>・
-/// <see cref="PlanFacts.HoldsInLiveRows"/>・<see cref="PlanFacts.PrimaryKeyHoldsInLiveRows"/>）。
+/// 制約 1 つと事実で決まる述語は、選択と評価の規則と共有する（<see cref="PlanFacts.HasPostSyncTypeMismatch"/>・
+/// <see cref="PlanFacts.UsesSetNull"/>・<see cref="PlanFacts.ColumnTypeOf"/>・<see cref="PlanFacts.HoldsInLiveRows"/>・
+/// <see cref="PlanFacts.PrimaryKeyHoldsInLiveRows"/>）。キーの削除の判定は、支えうるかの判定（<see cref="PlanFacts.CanSupportForeignKey"/>）を
+/// 通さず、方言の区分 <see cref="SyncDialectCapabilities.ForeignKeySupportAfterKeyDrop"/> で読む <c>SupportsAfterKeyDrop</c> だけで決める。
 /// </para>
 /// </remarks>
 internal static class Refusals
 {
     /// <summary>
-    /// 計画が残す外部キーに阻まれて必ず断られる文のうち、文の並びの順で最初のもの（キーの削除は、同じ外部キーを支えうるキーの削除の組）
+    /// 計画が残す外部キーに阻まれて断られる文のうち、必ず断られるものを先に、文の並びの順で最初のもの（キーの削除は、同じ外部キーを支えうるキーの削除の組）
     /// </summary>
     /// <param name="walk">文の並びを DB の今の図から歩いた結果</param>
     /// <param name="facts">計画の事実（DB の今の図があること）</param>
-    /// <returns>先頭へ移す文と、その判定（必ず断られる文が無ければ <c>null</c>）</returns>
+    /// <returns>先頭へ移す文と、その判定（断られる文が無ければ <c>null</c>）</returns>
     /// <remarks>
     /// <para>
     /// 残す外部キー：DB の今の外部キーのうち、文の並びのどの外部キーを外す文も外さないもの（外す文が外す外部キーは、その位置の状態から引く
     /// ＝<see cref="ConstraintState.FindDropped"/>）。残す外部キーが無ければ何も移さない。
     /// </para>
-    /// <para>必ず断られる文（文の並びの順に見て、最初の 1 件で止める）：</para>
+    /// <para>
+    /// 判定は確かさ（<see cref="RefusalGrade"/>）を持つ。DB が必ず断ると分かる文は <see cref="RefusalGrade.Certain"/>、測っていない事実のために
+    /// 断られるとみなす文は <see cref="RefusalGrade.Presumed"/>。選ぶ順は、必ず断られる 1 文（下の 1〜3 を並びの順）→ 必ず断られる両端の変更の組（4）→
+    /// 断られるとみなす 1 文 → 断られるとみなす組。断られるとみなす文を先に移すと、それが DB で通ったときに、後ろの必ず断られる文の前で外した
+    /// 制約が消えたまま残るため。
+    /// </para>
+    /// <para>断られる文：</para>
     /// <list type="number">
     /// <item>
     /// キーの削除（一意制約を外す文・主キーを外す文）：残す外部キーのうち、その表を親に持ち、支えるキー（DB の今の主キーと一意制約の
     /// うち、方言の区分 <see cref="SyncDialectCapabilities.ForeignKeySupportAfterKeyDrop"/> で支えるもの＝結び付いたキー 1 つの方言は
     /// 列集合が同じキー、索引が支える方言は参照する列を同じ並びで先頭に持つキー）にこの文のキーが入るもの。支えるキー（索引が支える方言の
-    /// 残るキーは、参照する列と列も並びも同じキーだけを数える）が文の並びで全部外れるなら、移すのはその外部キーを支えるキーを外す文の全部（並びの順）を、後ろで付け直すキーの削除が最後に来るように安定に並べた
-    /// もの。ほかの支えるキーが残るなら、結び付いたキー 1 つの方言（<see cref="ForeignKeySupportAfterKeyDrop.BoundKey"/>）で外部キーが
-    /// この文のキーに結び付いているとき（取込の事実 <see cref="SyncPlanContext.ForeignKeyBindings"/>。事実が無ければ結び付いているとみなす
-    /// ＝保守側）だけ、この文 1 つを移す。
+    /// 残るキーは、参照する列と列も並びも同じキーだけを数える）が文の並びで全部外れるなら、移すのはその外部キーを支えるキーを外す文の全部
+    /// （並びの順）を、後ろで付け直すキーの削除が最後に来るように安定に並べたもの（必ず断られる）。ほかの支えるキーが残るなら、結び付いたキー
+    /// 1 つの方言（<see cref="ForeignKeySupportAfterKeyDrop.BoundKey"/>）で外部キーがこの文のキーに結び付いているとき（取込の事実
+    /// <see cref="SyncPlanContext.ForeignKeyBindings"/>）だけ、この文 1 つを移す（必ず断られる。事実が無ければ結び付いているとみなす＝断られるとみなす）。
+    /// 外部キーの列に先頭の索引が要る方言（<see cref="SyncDialectCapabilities.ForeignKeyRequiresLeadingIndex"/>）では、残す外部キーのうち
+    /// その表を子に持ち、子の列（列の組の並び）をこの文のキーが同じ並びで先頭に持ち、それを先頭に持つキーがほかに残らないものも数え、
+    /// 子の列を先頭に持つその表のキーを外す文の全部を同じく並べて移す（取込が持ち帰らない一意でない索引が支えうるので、断られるとみなす）。
     /// </item>
     /// <item>
     /// 列の型の変更（この同期で型が決まる列の、列を変える文）：列の変更で外部キーを外し直す方言
     /// （<see cref="SyncDialectCapabilities.AlterColumnRequiresForeignKeyRebuild"/>）は、その列を端に持つ残す外部キーの両端が同期後に
-    /// 食い違う。ほかの方言は、その列を含む組の相手の端の DB の今の型と、その列の新しい型の組を DB が必ず断る
-    /// （<see cref="SyncDialectCapabilities.RefusesForeignKeyTypes"/>。並べられないと宣言する組でも DB が受けるもの＝Oracle・PostgreSQL の小数の精度の
-    /// 違いなどは数えない）。
+    /// 食い違う（必ず断られる）。ほかの方言は、その列を含む組の相手の端の DB の今の型と、その列の新しい型の組の宣言の答え
+    /// （<see cref="SyncDialectCapabilities.ForeignKeyTypeVerdictOf"/>）で、断る組があれば必ず断られ、分からない組だけなら断られるとみなす
+    /// （受ける組＝Oracle・PostgreSQL の小数の精度の違いなどは数えない）。
     /// </item>
     /// <item>
-    /// 2 が当たらない列を変える文で、SET NULL の子の列を NOT NULL にできない方言
+    /// 列を変える文で、SET NULL の子の列を NOT NULL にできない方言
     /// （<see cref="SyncDialectCapabilities.SetNullRequiresNullableChildColumn"/>）の、DB の今は NULL を許し変更後は NOT NULL の列を、
-    /// 残す SET NULL の外部キーが子の列に持つ。
+    /// 残す SET NULL の外部キーが子の列に持つ（必ず断られる。同じ文の型の変更が断られるとみなす文なら、こちらを採る）。
     /// </item>
     /// <item>
-    /// 上のどれも無く、列の変更で外部キーを外し直さない方言のときだけ：両端の変更の組（どちらも型が決まる列を変える 2 つの文で、新しい型
-    /// どうしの組を DB が必ず断り、残す外部キーの組の両端がその 2 列。並びの順で最初の組）。移すのはその 2 文を並びの順。
+    /// 列の変更で外部キーを外し直さない方言だけ：両端の変更の組（どちらも型が決まる列を変える 2 つの文で、残す外部キーの組の両端がその 2 列。
+    /// 新しい型どうしの組の宣言の答えで、2 と同じく確かさを決める）。移すのはその 2 文を並びの順。
     /// </item>
     /// </list>
     /// <para>
@@ -119,6 +129,10 @@ internal static class Refusals
             .Select(s => SchemaNames.ToStoredForm(s.TableName))
             .ToHashSet(SchemaNames.Comparer);
 
+        // 必ず断られる 1 文があればそれを、無ければ必ず断られる両端の変更の組、断られるとみなす 1 文、断られるとみなす組の順に選ぶ
+        // （断られるとみなす文を先に移すと、それが DB で通ったときに後ろの必ず断られる文の前で外した制約が消えたまま残る）
+        CertainRefusal? presumed = null;
+
         foreach (var position in positions)
         {
             var moved = position.Step switch
@@ -128,13 +142,22 @@ internal static class Refusals
                 _ => null,
             };
 
-            if (moved is not null)
+            if (moved?.Grade == RefusalGrade.Certain)
             {
                 return moved;
             }
+
+            presumed ??= moved;
         }
 
-        return capabilities.AlterColumnRequiresForeignKeyRebuild ? null : PairChangeRefusal();
+        if (capabilities.AlterColumnRequiresForeignKeyRebuild)
+        {
+            return presumed;
+        }
+
+        var (certainPair, presumedPair) = PairChangeRefusals();
+
+        return certainPair ?? presumed ?? presumedPair;
 
         // キーの削除が、残す外部キーを支えうるキーを最後まで外す組に入るなら、その組
         CertainRefusal? KeyDropRefusal(WalkPosition position)
@@ -165,6 +188,9 @@ internal static class Refusals
             {
                 return null;
             }
+
+            // 外部キーごとの答えのうち、必ず断られるものを先に選ぶ（無ければ断られるとみなす最初のもの）
+            CertainRefusal? presumedDrop = null;
 
             foreach (var fk in retained.Where(fk => SchemaNames.AreSame(fk.Parent, ownerTable)))
             {
@@ -198,26 +224,42 @@ internal static class Refusals
                 if (remains)
                 {
                     // ほかの支えうるキーが残る：結び付いたキー 1 つが外部キーを支える方言では、この文のキーに結び付いていれば
-                    // （事実が無ければ保守側に結び付いているとみなして）この文だけが断られる
-                    if (
-                        support != ForeignKeySupportAfterKeyDrop.BoundKey
-                        || BoundKeyOf(fk, keys) is { } bound && bound != droppedKey
-                    )
+                    // この文だけが断られる。結びの事実が無ければ結び付いているとみなす（断られるとみなす文）
+                    if (support != ForeignKeySupportAfterKeyDrop.BoundKey)
                     {
                         continue;
                     }
 
-                    return new CertainRefusal(
+                    var bound = BoundKeyOf(fk, keys);
+
+                    if (bound is not null && bound != droppedKey)
+                    {
+                        continue;
+                    }
+
+                    var single = new CertainRefusal(
                         [position.Index],
                         fk.Relationship,
                         IsReadded(position.Step) ? 1 : 0,
                         position.Step is DropUniqueConstraintStep && IsReadded(position.Step)
                             ? position.Index
-                            : null
+                            : null,
+                        bound is null ? RefusalGrade.Presumed : RefusalGrade.Certain
                     );
+
+                    if (single.Grade == RefusalGrade.Certain)
+                    {
+                        return single;
+                    }
+
+                    presumedDrop ??= single;
+                    continue;
                 }
 
-                // 組：文の並びのうち、支えうるキーを外す文（一意制約を外す文と主キーを外す文）
+                // 組：文の並びのうち、支えうるキーを外す文（一意制約を外す文と主キーを外す文）。結び付いたキー 1 つが外部キーを支える
+                // 方言でも結びの事実は読まず、全部を組にする（保守側（前寄せ）。DB が断るのは結んだキーの削除だけなので、組から一意制約の
+                // 作り直しを取り下げても、結んだキーが主キーなら次の周でその解除が単独で先頭へ移り、同期は何も変えずに断られる。取り下げの
+                // 名指しの文面はこの場合を書く）
                 var group = positions
                     .Where(p =>
                         p.Step switch
@@ -236,22 +278,87 @@ internal static class Refusals
                     .Select(p => p.Index)
                     .ToList();
 
-                // 後ろで付け直すキーの削除を最後へ（安定）
-                var ordered = group.OrderBy(i => IsReadded(positions[i].Step) ? 1 : 0).ToList();
+                return GroupRefusal(group, fk, RefusalGrade.Certain);
+            }
 
-                var firstReaddedUnique = ordered.FindIndex(i =>
-                    positions[i].Step is DropUniqueConstraintStep && IsReadded(positions[i].Step)
+            if (presumedDrop is not null || !capabilities.ForeignKeyRequiresLeadingIndex)
+            {
+                return presumedDrop;
+            }
+
+            // 子の端：外部キーの列に先頭の索引が要る方言で、外すキーを子の表に持つ残す外部キーの子の列（列の組の並び）を、外すキーが同じ
+            // 並びで先頭に持ち、それを先頭に持つキーがほかに残らない。取込が持ち帰らない一意でない索引が支えうるので、断られるとみなす
+            foreach (var fk in retained.Where(fk => SchemaNames.AreSame(fk.Child, ownerTable)))
+            {
+                var childColumns = fk.Relationship.ColumnPairs.Select(p => p.ChildColumn).ToList();
+
+                if (!LeadsWith(keys[droppedKey].Columns, childColumns))
+                {
+                    continue;
+                }
+
+                var remains = keys.Any(k =>
+                    LeadsWith(k.Columns, childColumns)
+                    && (
+                        k.Primary
+                            ? !droppedPrimaryKeys.Contains(ownerTable)
+                            : !droppedUniques.Contains(k.UniqueKey!)
+                    )
                 );
 
-                return new CertainRefusal(
-                    ordered,
-                    fk.Relationship,
-                    ordered.Count(i => IsReadded(positions[i].Step)),
-                    firstReaddedUnique < 0 ? null : ordered[firstReaddedUnique]
-                );
+                if (remains)
+                {
+                    continue;
+                }
+
+                // 組：文の並びのうち、子の列を先頭に持つその表のキーを外す文
+                var group = positions
+                    .Where(p =>
+                        p.Step switch
+                        {
+                            DropPrimaryKeyStep drop => SchemaNames.AreSame(
+                                SchemaNames.ToStoredForm(drop.TableName),
+                                ownerTable
+                            ) && keys.Any(k => k.Primary && LeadsWith(k.Columns, childColumns)),
+                            DropUniqueConstraintStep drop => SchemaNames.AreSame(
+                                SchemaNames.ToStoredForm(drop.TableName),
+                                ownerTable
+                            )
+                                && keys.Any(k =>
+                                    k.UniqueKey == UniqueIdOf(drop)
+                                    && LeadsWith(k.Columns, childColumns)
+                                ),
+                            _ => false,
+                        }
+                    )
+                    .Select(p => p.Index)
+                    .ToList();
+
+                return GroupRefusal(group, fk, RefusalGrade.Presumed);
             }
 
             return null;
+        }
+
+        // キーの削除の組の判定（後ろで付け直すキーの削除を最後へ安定に並べる）
+        CertainRefusal GroupRefusal(
+            List<int> group,
+            RetainedForeignKey blocking,
+            RefusalGrade grade
+        )
+        {
+            var ordered = group.OrderBy(i => IsReadded(positions[i].Step) ? 1 : 0).ToList();
+            var firstReaddedUnique = ordered.FindIndex(i =>
+                positions[i].Step is DropUniqueConstraintStep && IsReadded(positions[i].Step)
+            );
+
+            return new CertainRefusal(
+                ordered,
+                blocking.Relationship,
+                ordered.Count(i => IsReadded(positions[i].Step)),
+                firstReaddedUnique < 0 ? null : ordered[firstReaddedUnique],
+                grade
+            );
         }
 
         // 外部キーが結び付いた親のキーの位置（取込の事実で引く。事実が無いか候補に無ければ null）
@@ -304,47 +411,62 @@ internal static class Refusals
 
             // 残す外部キーの列の型を変える文（外し直しの方言は外部キー単位で同期後の両端、ほかの方言はその列を含む組の相手の端の今の型）。
             // 外し直しの方言でも、外部キーを張ったまま DB が受ける変更（宣言 ForeignKeyColumnWidening・取込の列の最大バイト数）は断られない
-            if (
-                typeDecidingColumns.TryGetValue(column, out var newType)
-                && (
-                    capabilities.AlterColumnRequiresForeignKeyRebuild
-                        ? !capabilities.WidensForeignKeyColumnInPlace(
+            // 外し直さない方言は組ごとの宣言の答えで、断る組があれば必ず断られ、分からない組だけなら断られるとみなす
+            RefusalGrade? typeGrade = null;
+
+            if (typeDecidingColumns.TryGetValue(column, out var newType))
+            {
+                if (capabilities.AlterColumnRequiresForeignKeyRebuild)
+                {
+                    if (
+                        !capabilities.WidensForeignKeyColumnInPlace(
                             liveColumn.DataType,
                             newType,
                             OctetLengthOf(table, liveColumn.Name)
                         )
-                            && retained.Any(fk =>
-                                Touches(fk, column)
-                                && PlanFacts.HasPostSyncTypeMismatch(
-                                    fk.Relationship,
-                                    fk.Child,
-                                    fk.Parent,
-                                    typeDecidingColumns,
-                                    capabilities
-                                )
+                        && retained.Any(fk =>
+                            Touches(fk, column)
+                            && PlanFacts.HasPostSyncTypeMismatch(
+                                fk.Relationship,
+                                fk.Child,
+                                fk.Parent,
+                                typeDecidingColumns,
+                                capabilities
                             )
-                        : retained.Any(fk =>
+                        )
+                    )
+                    {
+                        typeGrade = RefusalGrade.Certain;
+                    }
+                }
+                else
+                {
+                    typeGrade = GradeOf(
+                        retained.SelectMany(fk =>
                             OtherEnds(fk, column)
-                                .Any(other =>
+                                .Select(other =>
                                     other.IsParent
-                                        ? capabilities.RefusesForeignKeyTypes(
+                                        ? capabilities.ForeignKeyTypeVerdictOf(
                                             newType,
                                             other.LiveType
                                         )
-                                        : capabilities.RefusesForeignKeyTypes(
+                                        : capabilities.ForeignKeyTypeVerdictOf(
                                             other.LiveType,
                                             newType
                                         )
                                 )
                         )
-                )
-            )
+                    );
+                }
+            }
+
+            if (typeGrade == RefusalGrade.Certain)
             {
                 return new CertainRefusal([index], null, 0);
             }
 
-            // 残す SET NULL の外部キーの子の列を NOT NULL にする
-            return
+            // 残す SET NULL の外部キーの子の列を NOT NULL にする（必ず断られるので、断られるとみなす型の変更より先に数える）
+            if (
                 capabilities.SetNullRequiresNullableChildColumn
                 && ColumnNullability.AllowsNull(liveColumn)
                 && !ColumnNullability.AllowsNull(alter.Column)
@@ -354,8 +476,35 @@ internal static class Refusals
                         ColumnId.Of(fk.Child, p.ChildColumn) == column
                     )
                 )
-                ? new CertainRefusal([index], null, 0)
-                : null;
+            )
+            {
+                return new CertainRefusal([index], null, 0);
+            }
+
+            return typeGrade is null
+                ? null
+                : new CertainRefusal([index], null, 0, Grade: RefusalGrade.Presumed);
+        }
+
+        // 宣言の答えの並びの確かさ（断る答えがあれば必ず断られ、分からない答えだけなら断られるとみなし、どちらも無ければ断られない）
+        static RefusalGrade? GradeOf(IEnumerable<ForeignKeyTypeVerdict> verdicts)
+        {
+            RefusalGrade? grade = null;
+
+            foreach (var verdict in verdicts)
+            {
+                if (verdict == ForeignKeyTypeVerdict.Refuses)
+                {
+                    return RefusalGrade.Certain;
+                }
+
+                if (verdict == ForeignKeyTypeVerdict.Unknown)
+                {
+                    grade = RefusalGrade.Presumed;
+                }
+            }
+
+            return grade;
         }
 
         // DB の今の列の最大バイト数（取込の事実。無ければ null）
@@ -367,9 +516,11 @@ internal static class Refusals
                 )
                 ?.OctetLength;
 
-        // 外部キーの組の両端を変える列の変更の組（並びの順で最初のもの）
-        CertainRefusal? PairChangeRefusal()
+        // 外部キーの組の両端を変える列の変更の組（必ず断られる組と、断られるとみなす組のそれぞれ並びの順で最初のもの）
+        (CertainRefusal? Certain, CertainRefusal? Presumed) PairChangeRefusals()
         {
+            CertainRefusal? presumedPair = null;
+
             var alters = positions
                 .Where(p => p.Step is AlterColumnStep)
                 .Select(p =>
@@ -392,37 +543,54 @@ internal static class Refusals
 
                 for (var second = first + 1; second < alters.Count; second++)
                 {
-                    if (
-                        typeDecidingColumns.TryGetValue(alters[second].Column, out var secondType)
-                        && retained.Any(fk =>
+                    if (!typeDecidingColumns.TryGetValue(alters[second].Column, out var secondType))
+                    {
+                        continue;
+                    }
+
+                    var grade = GradeOf(
+                        retained.SelectMany(fk =>
                             OtherEnds(fk, alters[first].Column)
-                                .Any(other =>
-                                    other.Column == alters[second].Column
-                                    && (
-                                        other.IsParent
-                                            ? capabilities.RefusesForeignKeyTypes(
-                                                firstType,
-                                                secondType
-                                            )
-                                            : capabilities.RefusesForeignKeyTypes(
-                                                secondType,
-                                                firstType
-                                            )
-                                    )
+                                .Where(other => other.Column == alters[second].Column)
+                                .Select(other =>
+                                    other.IsParent
+                                        ? capabilities.ForeignKeyTypeVerdictOf(
+                                            firstType,
+                                            secondType
+                                        )
+                                        : capabilities.ForeignKeyTypeVerdictOf(
+                                            secondType,
+                                            firstType
+                                        )
                                 )
                         )
-                    )
+                    );
+
+                    if (grade == RefusalGrade.Certain)
                     {
-                        return new CertainRefusal(
+                        return (
+                            new CertainRefusal(
+                                [alters[first].Index, alters[second].Index],
+                                null,
+                                0
+                            ),
+                            null
+                        );
+                    }
+
+                    if (grade == RefusalGrade.Presumed)
+                    {
+                        presumedPair ??= new CertainRefusal(
                             [alters[first].Index, alters[second].Index],
                             null,
-                            0
+                            0,
+                            Grade: RefusalGrade.Presumed
                         );
                     }
                 }
             }
 
-            return null;
+            return (null, presumedPair);
         }
 
         // このキーの削除を、同じ対を持つ付ける文が並びのどこかで付け直すか（名前は見ない＝名前の変わる作り直しも付け直す）
@@ -643,7 +811,7 @@ internal static class Refusals
     private static UniqueConstraintId UniqueIdOf(DropUniqueConstraintStep drop) =>
         UniqueConstraintId.Of(SchemaNames.ToStoredForm(drop.TableName), drop.Name, drop.Columns);
 
-    /// <summary>文の表（外部キーの文は子の表。表を持たない文は空文字列）</summary>
+    /// <summary>表の行で判定する文の表（主キー・一意制約の付与と列の追加・変更・削除。ほかの文〔外部キーの文を含む〕は空文字列）</summary>
     private static string TableOf(SyncStep step) =>
         step switch
         {
@@ -687,6 +855,14 @@ internal static class Refusals
 
         return keys;
     }
+
+    /// <summary>キーの構成列が、列の並びを同じ並びで先頭に持つか</summary>
+    private static bool LeadsWith(
+        IReadOnlyList<string> keyColumns,
+        IReadOnlyList<string> leading
+    ) =>
+        keyColumns.Count >= leading.Count
+        && keyColumns.Take(leading.Count).SequenceEqual(leading, SchemaNames.Comparer);
 
     /// <summary>外部キーがこの列を端に持つか</summary>
     private static bool Touches(RetainedForeignKey fk, ColumnId column) =>
@@ -791,12 +967,27 @@ internal static class Refusals
 /// <param name="FirstReaddedUniqueDrop">
 /// 組（付け直すキーの削除を最後へ並べた後）の最初の、後ろで付け直す一意制約を外す文の位置（無ければ <c>null</c>）
 /// </param>
+/// <param name="Grade">判定の確かさ（DB が必ず断ると分かっているか、分からない事実のために断られるとみなすか）</param>
 internal sealed record CertainRefusal(
     IReadOnlyList<int> Moved,
     ResolvedForeignKeyRelationship? BlockingForeignKey,
     int ReaddedDrops,
-    int? FirstReaddedUniqueDrop = null
+    int? FirstReaddedUniqueDrop = null,
+    RefusalGrade Grade = RefusalGrade.Certain
 );
+
+/// <summary>前寄せの判定の確かさ</summary>
+internal enum RefusalGrade
+{
+    /// <summary>DB が必ず断る（測った事実か、取込の事実で分かる）</summary>
+    Certain,
+
+    /// <summary>
+    /// 断られるとみなす（測っていない型の組・結びの事実の無い外部キー・取込が持ち帰らない索引が支えうる子の端のキー。前寄せした文が DB で
+    /// 通っても、その前に外れる制約は無い）
+    /// </summary>
+    Presumed,
+}
 
 /// <summary>既存の行で断られうる文 1 つ</summary>
 /// <param name="Index">文の位置</param>

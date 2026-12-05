@@ -67,7 +67,7 @@ public sealed class OracleProvider : IDatabaseProvider
             ForeignKeyAllowsStringLengthDifference = true,
             ForeignKeyAllowsIntegerWidthDifference = true,
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.Accepted,
-            RefusesIncompatibleForeignKeyTypes = OracleForeignKeyTypes.Refuses,
+            IncompatibleForeignKeyTypeVerdict = OracleForeignKeyTypes.Verdict,
             UniqueConstraintComparesPartiallyNullKeys = true,
             ConstraintNameScope = ConstraintNameScope.Schema,
             UnqualifiedTableSchema = null,

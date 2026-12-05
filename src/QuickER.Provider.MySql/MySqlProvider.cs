@@ -69,7 +69,7 @@ public sealed class MySqlProvider : IDatabaseProvider
             ForeignKeyAllowsStringLengthDifference = true,
             ForeignKeyAllowsIntegerWidthDifference = false,
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.WithinLengthPrefix,
-            RefusesIncompatibleForeignKeyTypes = MySqlForeignKeyTypes.Refuses,
+            IncompatibleForeignKeyTypeVerdict = MySqlForeignKeyTypes.Verdict,
             UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.ForeignKeysInSchemaAnyInTable,
             UnqualifiedTableSchema = null,

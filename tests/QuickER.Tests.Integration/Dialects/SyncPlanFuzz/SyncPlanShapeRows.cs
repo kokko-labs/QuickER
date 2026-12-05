@@ -128,8 +128,12 @@ internal static class SyncPlanShapeRows
                         {
                             Tag = RowTag.Ledger("m4-pe2"),
                         },
+                        new Level("DivergentEndsDateTimePrecision")
+                        {
+                            Tag = RowTag.Ledger("m4-pe2"),
+                        },
                     ],
-                    "型の変更（子の列だけ・親の列だけ・親と最初の子だけ・親と全部の子・一意制約の列）と最初の子の NULL 許容だけの変更・最初の子の型の種類の変更・参照される親の列と全部の子の型の種類の変更・両端を別々の型へ（最初の子は互換の範囲で広げ、参照される親の列は互換でない型へ。子の広げ方は整数の幅・可変長の文字列の長さ〔MySQL が外部キーを張ったまま受ける範囲〕・可変長の文字列の長さ〔長さの頭のバイト数が変わる＝MySQL が断る〕）・最初の子の NOT NULL 化（DB 側では NULL 許容）・両端を別々の型へ（最初の子は小数の精度を伸ばし、参照される親の列は文字列へ）"
+                    "型の変更（子の列だけ・親の列だけ・親と最初の子だけ・親と全部の子・一意制約の列）と最初の子の NULL 許容だけの変更・最初の子の型の種類の変更・参照される親の列と全部の子の型の種類の変更・両端を別々の型へ（最初の子は互換の範囲で広げ、参照される親の列は互換でない型へ。子の広げ方は整数の幅・可変長の文字列の長さ〔MySQL が外部キーを張ったまま受ける範囲〕・可変長の文字列の長さ〔長さの頭のバイト数が変わる＝MySQL が断る〕）・最初の子の NOT NULL 化（DB 側では NULL 許容）・両端を別々の型へ（最初の子は小数の精度を伸ばし、参照される親の列は文字列へ）・両端を別々の型へ（最初の子は日時の小数秒の精度を伸ばし、参照される親の列は文字列へ）"
                 ),
                 new Factor(
                     ExplicitOp,
@@ -599,7 +603,7 @@ internal static class SyncPlanShapeRows
             Tag = RowTag.Ledger("pe1"),
         },
         // 暗黙の付け直しの SET DEFAULT（3 回目の効果測定の PE3・SQL Server）：DB の SET DEFAULT の外部キーの子の列（NULL 許容・
-        // 既定値なし）を NOT NULL にする。計画は外部キーを外して列を変えて付け直すが、付け直しが Msg 1760 で断られるのに警告が無かった
+        // 既定値なし）を NOT NULL にする。計画は外部キーを外して列を変えて付け直すが、付け直しが Msg 1762 で断られるのに警告が無かった
         new RequiredRow(
             "pe3-live-set-default-child-not-null",
             new Dictionary<string, string>
@@ -658,6 +662,31 @@ internal static class SyncPlanShapeRows
                 [PkChange] = "None",
                 [ReferencingFks] = "1",
                 [TypeChange] = "DivergentEndsDecimalPrecision",
+                [ExplicitOp] = "None",
+                [UniqueMultiplicity] = "0",
+                [ReferencedKey] = "PrimaryKey",
+                [ForeignKeyTypes] = "Same",
+                [CollateralFk] = "AlterOtherForeignKey",
+                [PrimaryKeyTwin] = "0",
+                [AddedForeignKey] = "None",
+                [UniqueColumnData] = "Distinct",
+                [ChildOnDelete] = "NoAction",
+            }
+        )
+        {
+            Tag = RowTag.Ledger("m4-pe2"),
+        },
+        // 外し直さない方言の前寄せの日時の小数秒（6 回目の効果測定の 6PE1・Oracle）：外部キーの両端を別々の型へ変え（子は小数秒を 3 桁から
+        // 6 桁へ伸ばし、親は文字列へ）、表 d の外部キーを作り直す。製品の宣言が日時の系統を測っていない組として断るとみなすと、Oracle が
+        // 外部キーを張ったまま受ける子の変更を前寄せし、断られる親の変更が後ろに残って子の列の型だけが変わったまま残る（静的な規則 M1 と
+        // 実 DB の表明 1c が見る）
+        new RequiredRow(
+            "m6-pe1-divergent-ends-datetime-precision",
+            new Dictionary<string, string>
+            {
+                [PkChange] = "None",
+                [ReferencingFks] = "1",
+                [TypeChange] = "DivergentEndsDateTimePrecision",
                 [ExplicitOp] = "None",
                 [UniqueMultiplicity] = "0",
                 [ReferencedKey] = "PrimaryKey",
@@ -915,6 +944,9 @@ internal static class SyncPlanShapeRows
 
         // 小数の精度を変える水準は、参照される親の列を decimal(10,2) で作る（子の列は親の列の型を写す）
         var decimalEnds = row[TypeChange] == "DivergentEndsDecimalPrecision";
+
+        // 日時の小数秒の精度を変える水準は、参照される親の列を小数秒 3 桁の日時で作る（子の列は親の列の型を写す）
+        var dateTimeEnds = row[TypeChange] == "DivergentEndsDateTimePrecision";
         var id =
             stringEnds is { } idEnds && !referencesUnique
                 ? live.VarChar(p, "id", idEnds.Length, pk: true, characterSet: idEnds.CharacterSet)
@@ -924,6 +956,12 @@ internal static class SyncPlanShapeRows
         {
             live.SetKind(p, id, FuzzTypeKind.Decimal, DecimalEndsPrecision);
         }
+
+        if (dateTimeEnds && !referencesUnique)
+        {
+            live.SetKind(p, id, FuzzTypeKind.DateTime, DateTimeEndsPrecision);
+        }
+
         var k = live.Int(p, "k", pk: true);
 
         // NULL の重複の水準は、u を NULL 許容で作って最初の 2 行を NULL にする（x と組むと一部が NULL の重複）。複合のキーの水準は
@@ -947,6 +985,11 @@ internal static class SyncPlanShapeRows
         if (decimalEnds && referencesUnique)
         {
             live.SetKind(p, u, FuzzTypeKind.Decimal, DecimalEndsPrecision);
+        }
+
+        if (dateTimeEnds && referencesUnique)
+        {
+            live.SetKind(p, u, FuzzTypeKind.DateTime, DateTimeEndsPrecision);
         }
 
         live.Int(p, "w", value: r => (r * 100).ToString(CultureInfo.InvariantCulture));
@@ -991,7 +1034,7 @@ internal static class SyncPlanShapeRows
             live.Int(child, "id", pk: true);
 
             // 最初の子の外部キーの ON DELETE。SET DEFAULT・SET NULL と NOT NULL 化の水準は子の列を NULL 許容で作る（SQL Server は
-            // NOT NULL で既定値の無い列に SET DEFAULT を作れず＝Msg 1760、SET NULL は NULL 許容の列が要る）
+            // NOT NULL で既定値の無い列に SET DEFAULT を作れず＝Msg 1762、SET NULL は NULL 許容の列が要る）
             var onDelete =
                 i == 1
                     ? row[ChildOnDelete] switch
@@ -1216,6 +1259,19 @@ internal static class SyncPlanShapeRows
                     10
                 );
                 break;
+            case "DivergentEndsDateTimePrecision":
+                // 外部キーの両端を別々の型へ：最初の子は日時の小数秒の精度を伸ばし（3 桁 → 6 桁。Oracle は TIMESTAMP どうしを外部キーを
+                // 張ったまま受ける＝実 Oracle で毎回確かめ直す行 oracle-timestamp-precision-*）、参照される親の列は文字列へ（どの方言も断る）。
+                // 子の表を先頭へ移す（DivergentEnds と同じ）
+                target.MoveTableFirst("c1");
+                target.SetType("c1", childColumn, FuzzTypeKind.DateTime, DateTimeEndsNewPrecision);
+                target.SetType(
+                    "p",
+                    row[ReferencedKey] == "Unique" ? "u" : "id",
+                    FuzzTypeKind.VarChar,
+                    10
+                );
+                break;
         }
 
         switch (row[PkChange])
@@ -1349,7 +1405,8 @@ internal static class SyncPlanShapeRows
                     "DivergentEndsStringLengthInBand",
                     "DivergentEndsStringLengthLatin1",
                     "ChildNotNull",
-                    "DivergentEndsDecimalPrecision"
+                    "DivergentEndsDecimalPrecision",
+                    "DivergentEndsDateTimePrecision"
                 )
                 || Has(ExplicitOp, "DropForeignKey")
                 || Has(ForeignKeyTypes, "Wider", "DecimalOtherKeyColumn")
@@ -1406,7 +1463,8 @@ internal static class SyncPlanShapeRows
                 "DivergentEndsStringLengthAcrossPrefix",
                 "DivergentEndsStringLengthInBand",
                 "DivergentEndsStringLengthLatin1",
-                "DivergentEndsDecimalPrecision"
+                "DivergentEndsDecimalPrecision",
+                "DivergentEndsDateTimePrecision"
             )
             && (
                 Has(ForeignKeyTypes, "Wider")
@@ -1429,7 +1487,8 @@ internal static class SyncPlanShapeRows
                 "DivergentEndsStringLengthAcrossPrefix",
                 "DivergentEndsStringLengthInBand",
                 "DivergentEndsStringLengthLatin1",
-                "DivergentEndsDecimalPrecision"
+                "DivergentEndsDecimalPrecision",
+                "DivergentEndsDateTimePrecision"
             )
         )
         {
@@ -1626,6 +1685,12 @@ internal static class SyncPlanShapeRows
     /// <summary>小数の精度を変える水準の、最初の子の変えた後の精度（decimal(12,2)）</summary>
     private const int DecimalEndsNewPrecision = 12;
 
+    /// <summary>日時の小数秒の精度を変える水準の、参照される親の列と子の列の小数秒の桁（3）</summary>
+    private const int DateTimeEndsPrecision = 3;
+
+    /// <summary>日時の小数秒の精度を変える水準の、最初の子の変えた後の小数秒の桁（6）</summary>
+    private const int DateTimeEndsNewPrecision = 6;
+
     /// <summary>
     /// 参照される親の列と子の列の型を変える水準か（親・子・d を行 0 で作る。Oracle は行のある列の型の種類を変えられない＝ORA-01439）
     /// </summary>
@@ -1634,6 +1699,7 @@ internal static class SyncPlanShapeRows
             is "BothEndsKindChange"
                 or "DivergentEnds"
                 or "DivergentEndsDecimalPrecision"
+                or "DivergentEndsDateTimePrecision"
         || StringEndsOf(row) is not null;
 
     /// <summary>親の列 u のデータが複合のキー（u と y の一意制約）の水準か</summary>

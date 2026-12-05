@@ -3119,6 +3119,8 @@ To stop them, drop them with `DROP TRIGGER`; their names start with `quicker_syn
 
 **Renaming a synced table calls for a refresh.**
 The triggers move to the table under its new name, but what was recorded stays under the old name.
+This holds for a rename that changes only the letter case too.
+The unsent changes recorded under the old name are neither listed nor sent, and until the refresh, each sync writes the server's rows over those rows and its delete propagation removes the unsent inserts, without reporting a conflict.
 After renaming a synced table, run a [refresh](#rebuilding-the-local-database-refreshasync) once.
 
 ### Writing without recording it

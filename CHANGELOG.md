@@ -22,6 +22,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **`AcceptSaved` follows the last graph built for saving, and parent edit models are shared by primary key** — A build with `includeRemoved: false` left saved changes unaccepted, and two parents whose different key columns held the same value shared one parent edit model
 - **`AcceptSaved` keeps edits, deletion marks and `Remove()` made after the build, and a restored child with a deleted save no longer inserts its marked descendants** — Edits made during the save were lost to the read-back, and the next save inserted a duplicate key or raised a false conflict. A new row removed after the build stays in `RemovedItems` and `HasChanges` until the acceptance, and a rebuild after a save that throws leaves it out
 - **The generated sync engine no longer stops downloads for an unrelated local table whose foreign keys SQLite cannot check** — The apply ran a database-wide foreign key check that failed with "foreign key mismatch". It now checks each table and stops, naming the table, only when that table is a synchronized table or refers to one
+- **The generated sync engine now brings down a chain of discarded unsent changes in one sync, whatever its depth** — A server row read by key for a discarded row was not held in the same attempt when it referred to a held parent, so the apply held the chain one level per attempt and stopped every sync on a chain deeper than 200 at the attempt limit
 
 #### DB sync & DDL
 
@@ -29,6 +30,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **SQLite sync now names and leaves out changes that move the columns a view or trigger reads or writes by position** — Reordering columns or renaming a middle column committed while a `SELECT *` view with a column list, or a trigger with an `INSERT` without a column list, read or wrote a different column
 - **SQLite sync no longer rolls back unrelated changes when a foreign key references a non-unique parent column** — The database-wide foreign key check failed with "foreign key mismatch". Sync now checks each child table and skips child tables whose check already failed before the sync
 - **MySQL and Oracle DB sync no longer leaves foreign keys dropped before a refused key drop** — Sync now moves first the drop of a key that a foreign key is bound to (Oracle) or that leaves no key with the same columns in the same order (MySQL), so a refusal stops the sync with nothing changed.
+- **Oracle and MySQL DB sync now moves a statement the database is sure to refuse to the front ahead of one it might accept** — Moving first a column change with an unmeasured type pair, or a key drop that an index the import does not read may support, left foreign keys dropped before a later refused statement whenever the database accepted it.
 
 #### DB import & connections
 

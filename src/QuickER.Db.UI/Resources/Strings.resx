@@ -388,7 +388,7 @@ Do you want to run this against {0}?</value>
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmUniqueConstraintRebuildKeptForForeignKey" xml:space="preserve">
-    <value>Note: the column changes of the unique constraints below are skipped, and each stays in its old form. The sync drops every key that the foreign key shown after the constraint relies on, and re-creates two or more of them, so whatever the order, the database would refuse the last drop after the earlier re-created key was gone, leaving that key dropped. The unique constraint kept in its old form keeps supporting the foreign key, so the other changes still run. To change its columns, run the sync again after this one (table / constraint (foreign key)):
+    <value>Note: the column changes of the unique constraints below are skipped, and each stays in its old form. The sync drops every key that the foreign key shown after the constraint relies on, and re-creates two or more of them, so whatever the order, the database would refuse the last drop after the earlier re-created key was gone, leaving that key dropped. The unique constraint kept in its old form keeps supporting the foreign key, so the other changes still run (on a database that ties the foreign key to one key, such as Oracle, the drop of that key is refused first when it is one of the keys, and the sync stops without changing anything). To change its columns, run the sync again after this one (table / constraint (foreign key)):
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmTableChangeBreaksDependentView" xml:space="preserve">

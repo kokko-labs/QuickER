@@ -444,10 +444,11 @@ internal static class PlanFacts
     /// 削除がエラー 1553 になる）。
     /// </para>
     /// <para>
-    /// 判定はここの 1 か所で、前寄せ（<see cref="Assessment.Refusals.FindCertain"/>）・一意制約の削除の警告
-    /// （<see cref="Assessment.AssessmentRules.WarnUniqueConstraintDropsBreakingForeignKeys"/>）・主キーの変更の外し直し（<see cref="DependsOnOldPrimaryKey"/> と、
-    /// 新しい主キーへ付け直す一意制約の枝）が通す。写しが割れると、前寄せした削除を警告が名指しせず、警告を飛ばした外部キーを
-    /// 外し直しも付け直さない。付け直せるか（候補キーの証明＝<see cref="StaysCandidateKey"/>）は
+    /// 判定はここの 1 か所で、一意制約の削除の警告（<see cref="Assessment.AssessmentRules.WarnUniqueConstraintDropsBreakingForeignKeys"/>）・
+    /// 主キーの変更の外し直し（<see cref="DependsOnOldPrimaryKey"/> と、新しい主キーへ付け直す一意制約の枝）が通す。写しが割れると、警告を
+    /// 飛ばした外部キーを外し直しも付け直さない。前寄せ（<see cref="Assessment.Refusals.FindCertain"/>）のキーの削除の判定はこれを通さず、
+    /// 方言の区分 <see cref="SyncDialectCapabilities.ForeignKeySupportAfterKeyDrop"/> だけで決める（MySQL では、参照する列 (a, b) の外部キーに
+    /// 並びの違う (b, a) の削除は前寄せせず、警告だけが出る）。付け直せるか（候補キーの証明＝<see cref="StaysCandidateKey"/>）は
     /// 別の判定で、列の集合の完全一致のまま（非標準キーへの付け直しは証明しない）。
     /// </para>
     /// </remarks>

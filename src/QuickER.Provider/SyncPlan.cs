@@ -244,7 +244,8 @@ public enum SyncPlanWarningKind
     /// <remarks>
     /// 支えうるキーの削除の組は最後の 1 文だけが断られ、前の文は通る。付け直すキーが 2 つ以上あると、どう並べても前の方の付け直すキーが
     /// 外れた後に断られ、付け直されずに消える。作り直しを 1 つ外せば、残した一意制約が外部キーを支え続け、ほかの削除は通る。
-    /// 外した作り直しごとに 1 件。
+    /// 外部キーを 1 つのキーに結ぶ方言（<see cref="ForeignKeySupportAfterKeyDrop.BoundKey"/>）で結んだキーが組の中にあるときは、残した一意制約は
+    /// 支えにならず、そのキーの削除が次の周で先頭へ移って何も変えずに断られる（文面はこの場合も書く）。外した作り直しごとに 1 件。
     /// </remarks>
     UniqueConstraintRebuildKeptForForeignKey,
 

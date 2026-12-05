@@ -362,7 +362,8 @@ internal static class SyncPlanFuzzRunner
             liveSchema.DataFailures,
             before.ColumnDefaults,
             before.ColumnByteLengths,
-            before.ForeignKeyBindings
+            before.ForeignKeyBindings,
+            liveSchema.UnimportedIndexes
         );
 
         // 静的な規則のうち DB に依らない規則（警告の正しさ W1・W2・名前の重なりの外しすぎ W3・残る一意制約の外しすぎ W4・前寄せ M1・新しい外部キーの追加と付け直しの並び）の違反は、実 DB の

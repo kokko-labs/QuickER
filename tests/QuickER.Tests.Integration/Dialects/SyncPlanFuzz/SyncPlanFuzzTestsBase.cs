@@ -886,4 +886,127 @@ public sealed class OracleSyncPlanFuzzTests(OracleContainerFixture fixture) : Sy
         fixture.IsAvailable ? null : fixture.UnavailableReason;
 
     internal override SyncPlanFuzzDialect CreateDialect() => new OracleSyncPlanFuzzDialect(fixture);
+
+    /// <summary>
+    /// 製品の宣言（<see cref="SyncDialectCapabilities.IncompatibleForeignKeyTypeVerdict"/>）の Oracle の答えを言い切る行
+    /// （<see cref="SyncPlanFuzzOracleTests.OracleVerdictCases"/>）を、実 Oracle で毎回確かめ直す
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 行ごとに、外部キーを張ったまま子の列を子の型へ変える文（親の型で作った両端から）と、親の列を親の型へ変える文（子の型で作った両端から）
+    /// の 2 つの向きを流し、成功を受ける・ORA-02267 を断ると読む。外部キーの無い同じ表で同じ文が通らない向き（両端を作れない型・列の変更が
+    /// 型だけで断られる組）は測れない向きとして数えず、どの行も測れる向きを 1 つ以上持つことを表明する。
+    /// </para>
+    /// <para>
+    /// 製品の計画でこの宣言を読むのは Oracle だけ（前寄せは DDL を暗黙コミットする方言だけで流れ、型の判定は列の変更で外部キーを外し直さない
+    /// 方言だけが読む）なので、Oracle の版で答えが変わったら、宣言と判定役の写しを行と一緒に直す。
+    /// </para>
+    /// </remarks>
+    [Fact(
+        DisplayName = "[Integration] 製品の宣言 IncompatibleForeignKeyTypeVerdict の Oracle の答えを言い切る行が、実 Oracle の外部キーを張ったままの列の変更と一致する"
+    )]
+    public async Task ForeignKeyTypeVerdicts_HoldOnRealDatabase()
+    {
+        Assert.SkipWhen(UnavailableReason is not null, UnavailableReason ?? string.Empty);
+
+        var ct = TestContext.Current.CancellationToken;
+        var problems = new List<string>();
+        var output = TestContext.Current.TestOutputHelper;
+        await using var connection = await fixture.OpenConnectionAsync(ct);
+
+        foreach (var row in SyncPlanFuzzOracleTests.OracleVerdictCases)
+        {
+            if (row.Verdict == ForeignKeyTypeVerdict.Unknown)
+            {
+                continue;
+            }
+
+            var measured = 0;
+
+            // 子の列を変える向き：親の型で作った両端の子を子の型へ。親の列を変える向き：子の型で作った両端の親を親の型へ
+            foreach (
+                var (direction, created, target, altered) in new[]
+                {
+                    ("child", row.Parent, row.Child, "FKT_C"),
+                    ("parent", row.Child, row.Parent, "FKT_P"),
+                }
+            )
+            {
+                await DropAsync();
+
+                var controlTable =
+                    altered == "FKT_P"
+                        ? $"CREATE TABLE FKT_X (K {created} PRIMARY KEY)"
+                        : $"CREATE TABLE FKT_X (K {created})";
+
+                if (
+                    await RunAsync(controlTable) is not null
+                    || await RunAsync($"ALTER TABLE FKT_X MODIFY (K {target})") is not null
+                    || await RunAsync($"CREATE TABLE FKT_P (K {created} PRIMARY KEY)") is not null
+                    || await RunAsync(
+                        $"CREATE TABLE FKT_C (K {created} CONSTRAINT FKT_FK REFERENCES FKT_P (K))"
+                    )
+                        is not null
+                )
+                {
+                    output?.WriteLine($"{row.Name} ({direction}): not measurable");
+                    continue;
+                }
+
+                measured++;
+                var error = await RunAsync($"ALTER TABLE {altered} MODIFY (K {target})");
+                var actual = error switch
+                {
+                    null => ForeignKeyTypeVerdict.Accepts,
+                    2267 => ForeignKeyTypeVerdict.Refuses,
+                    _ => (ForeignKeyTypeVerdict?)null,
+                };
+                output?.WriteLine(
+                    $"{row.Name} ({direction}): " + (actual?.ToString() ?? $"ORA-{error:D5}")
+                );
+
+                if (actual != row.Verdict)
+                {
+                    problems.Add(
+                        $"{row.Name} ({direction}): declared {row.Verdict}, database "
+                            + (actual?.ToString() ?? $"ORA-{error:D5}")
+                    );
+                }
+            }
+
+            if (measured == 0)
+            {
+                problems.Add($"{row.Name}: no direction could be measured");
+            }
+        }
+
+        await DropAsync();
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+
+        // 文を 1 つ流し、成功なら null、断られたら ORA の番号
+        async Task<int?> RunAsync(string sql)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+
+            try
+            {
+                await command.ExecuteNonQueryAsync(ct);
+                return null;
+            }
+            catch (Oracle.ManagedDataAccess.Client.OracleException e)
+            {
+                return e.Number;
+            }
+        }
+
+        // 測るたびに作る表を消す（無い表の ORA-00942 は読み捨てる）
+        async Task DropAsync()
+        {
+            foreach (var table in new[] { "FKT_C", "FKT_P", "FKT_X" })
+            {
+                await RunAsync($"DROP TABLE {table} CASCADE CONSTRAINTS PURGE");
+            }
+        }
+    }
 }

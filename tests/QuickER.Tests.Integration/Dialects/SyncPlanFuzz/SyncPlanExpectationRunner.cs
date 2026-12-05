@@ -225,7 +225,8 @@ internal static class SyncPlanExpectationRunner
                     world.Capabilities,
                     columnDefaults: context?.ColumnDefaults,
                     columnByteLengths: context?.ColumnByteLengths,
-                    foreignKeyBindings: context?.ForeignKeyBindings
+                    foreignKeyBindings: context?.ForeignKeyBindings,
+                    unimportedIndexes: world.Live.UnimportedIndexes
                 );
                 // 静的な規則 U1（選んでいない列の変更）は差分から作った項目の行にだけ掛ける（関係 N3 と同じ。手で組んだ項目は、差分が必ず
                 // 持たせる変更前の列〔OldColumn〕を持たないか、DB 側の図と違う列を持ちうるので、項目が述べる変更を読めない）

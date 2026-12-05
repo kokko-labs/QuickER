@@ -47,7 +47,7 @@ public static class TestDialectCapabilities
             ForeignKeyAllowsStringLengthDifference = false,
             ForeignKeyAllowsIntegerWidthDifference = false,
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.Accepted,
-            RefusesIncompatibleForeignKeyTypes = static (_, _) => true,
+            IncompatibleForeignKeyTypeVerdict = static (_, _) => ForeignKeyTypeVerdict.Refuses,
             UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.None,
             UnqualifiedTableSchema = null,

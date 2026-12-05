@@ -65,7 +65,7 @@ public sealed class PostgreSqlProvider : IDatabaseProvider
             ForeignKeyAllowsStringLengthDifference = true,
             ForeignKeyAllowsIntegerWidthDifference = true,
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.Accepted,
-            RefusesIncompatibleForeignKeyTypes = PostgreSqlForeignKeyTypes.Refuses,
+            IncompatibleForeignKeyTypeVerdict = PostgreSqlForeignKeyTypes.Verdict,
             UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.KeysInSchemaForeignKeysInTable,
             UnqualifiedTableSchema = "public",

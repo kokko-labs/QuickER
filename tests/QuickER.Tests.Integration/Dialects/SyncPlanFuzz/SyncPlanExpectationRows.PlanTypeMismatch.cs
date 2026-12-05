@@ -741,7 +741,7 @@ internal static partial class SyncPlanExpectationRows
                         )
                         .Warnings.Single("ForeignKeyColumnTypeMismatch(c): FK_c_p")
                 ),
-            // 4PE2：前寄せの型の判定は、宣言（RefusesIncompatibleForeignKeyTypes）を子の型・親の型の向きで読む。合成の能力は子が decimal で親が
+            // 4PE2：前寄せの型の判定は、宣言（IncompatibleForeignKeyTypeVerdict）を子の型・親の型の向きで読む。合成の能力は子が decimal で親が
             // bigint の組だけを断るので、子の列の変更（decimal へ）は先頭へ移し、親の列の変更（decimal へ）は移さず、両端の変更の組は組の新しい
             // 型どうしで断られるときだけ移す。一意制約の削除（種類の順で列の変更より前）が前寄せの有無を見せる
             .. DirectedForeignKeyTypeRows(),

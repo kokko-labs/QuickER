@@ -26,7 +26,7 @@ internal static partial class AssessmentRules
         );
 
     /// <summary>
-    /// 新しい主キーと同じ列集合なので暗黙に外す一意制約（主キーと同じ列集合の一意制約を持てない方言）を、
+    /// 新しい主キーと同じ列の並びなので暗黙に外す一意制約（主キーと同じ列の並びの一意制約を持てない方言）を、
     /// <see cref="SyncPlanWarningKind.UniqueConstraintReplacedByPrimaryKey"/> で名指しする
     /// </summary>
     /// <param name="assessment">計画の事実と、組み立ての結果（選んだ項目の最終形の一意制約を外す文）</param>

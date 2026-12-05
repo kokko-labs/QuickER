@@ -17,7 +17,8 @@ internal static partial class SelectionRules
     /// 表の名前を変えて古い表の一意制約の名前を新しい表が引き継ぐ図を、既定の選び方（表の追加を選び、古い表の削除を選ばない）で流すと、
     /// 新しい表の作成が名前の重なりで断られる。主キーと同じ列の一意制約を持てない方言で、表の作成が省く一意制約は数えない。主キーの名前は
     /// 取り込まないので数えない。依存の除外（<see cref="ExcludeItemsRequiringUnselected"/>）より前に置き、外した表の追加を前提にする項目
-    /// （その表の外部キー・説明）はそこで外す（列の無い表の追加の除外と同じ位置）。Detail は「一意制約の名前 (残る制約の表.名前)」。
+    /// （その表の外部キー・説明）はそこで外す（周ごとに流す規則の表 <see cref="EachRound"/> の先頭。列の無い表の追加の除外は周の前に 1 回だけ流す）。
+    /// Detail は「一意制約の名前 (残る制約の表.名前)」。
     /// </remarks>
     private static IReadOnlyList<Withdrawal> ExcludeTablesWithCollidingConstraintNames(
         SelectionState state,

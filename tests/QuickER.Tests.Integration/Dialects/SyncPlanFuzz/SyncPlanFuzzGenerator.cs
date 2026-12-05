@@ -646,6 +646,12 @@ internal sealed class FuzzLiveSchema
     /// </summary>
     public List<string> RawStatements { get; } = [];
 
+    /// <summary>
+    /// 取込が持ち帰らない一意でない索引（表と列の並び。生の文で作り、静的な規則 R3・M1 へ DB の事実として渡す。生成器は使わない＝期待の行の
+    /// 実 DB の段が使う）
+    /// </summary>
+    public List<(string Table, IReadOnlyList<string> Columns)> UnimportedIndexes { get; } = [];
+
     /// <summary>この種に出た図の形（<see cref="FuzzShape"/>）</summary>
     public HashSet<string> Shapes { get; } = [];
 

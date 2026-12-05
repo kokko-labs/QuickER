@@ -68,7 +68,7 @@ public sealed class SqlServerProvider : IDatabaseProvider
             ForeignKeyAllowsStringLengthDifference = false,
             ForeignKeyAllowsIntegerWidthDifference = false,
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.Refused,
-            RefusesIncompatibleForeignKeyTypes = static (_, _) => true,
+            IncompatibleForeignKeyTypeVerdict = static (_, _) => ForeignKeyTypeVerdict.Refuses,
             UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.Schema,
             UnqualifiedTableSchema = "dbo",

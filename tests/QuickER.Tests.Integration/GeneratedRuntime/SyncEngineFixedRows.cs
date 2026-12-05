@@ -192,6 +192,7 @@ internal static partial class SyncEngineFixedRows
                     (h, ct) => KeptChainAttemptsAsync(h, depth, ct)
                 )
             ),
+            .. DiscardChainRows(),
             Row(
                 "chunk-failure-between-chunks-keeps-first-chunk-and-next-sync-resumes",
                 "塊ごとに確定する経路で 2 ページ目の取得が失敗すると、失敗の時点で最初の塊の行だけが端末に書かれ、表の再開点は"

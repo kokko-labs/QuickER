@@ -1533,7 +1533,7 @@ public sealed class SyncPlanFuzzOracleTests
     /// 受け入れる組（コンテナでの実測）と、測っていない組は断らない
     /// </summary>
     public static TheoryData<ForeignKeyTypeFactCase> ForeignKeyTypeFactCases() =>
-        new(
+        new([
             // PostgreSQL：子が整数か小数で親が小数なら受け入れ、子が小数で親が整数なら 42804
             new ForeignKeyTypeFactCase(
                 "pg-integer-child-decimal-parent-is-accepted",
@@ -1592,54 +1592,21 @@ public sealed class SyncPlanFuzzOracleTests
                 "timestamp",
                 false
             ),
-            // Oracle：NUMBER どうし・CHAR の単位語の違いは受け入れ、固定長と可変長・NUMBER と文字列は ORA-02267
+            // Oracle：実 Oracle で毎回確かめ直す答えの行（言い切らない行は除く）と、測っていない系統の組（断るとは言わない）
+            .. OracleVerdictCases
+                .Where(c => c.Verdict != ForeignKeyTypeVerdict.Unknown)
+                .Select(c => new ForeignKeyTypeFactCase(
+                    c.Name,
+                    DialectNames.Oracle,
+                    c.Child,
+                    c.Parent,
+                    c.Verdict == ForeignKeyTypeVerdict.Refuses
+                )),
             new ForeignKeyTypeFactCase(
-                "oracle-number-precision-scale-difference-is-accepted",
+                "oracle-unmeasured-clob-and-varchar2-are-not-claimed",
                 DialectNames.Oracle,
-                "NUMBER(12,2)",
-                "NUMBER(10)",
-                false
-            ),
-            new ForeignKeyTypeFactCase(
-                "oracle-char-length-unit-difference-is-accepted",
-                DialectNames.Oracle,
-                "CHAR(20 BYTE)",
-                "CHAR(20 CHAR)",
-                false
-            ),
-            new ForeignKeyTypeFactCase(
-                "oracle-fixed-child-variable-parent-is-refused",
-                DialectNames.Oracle,
-                "CHAR(20 CHAR)",
-                "VARCHAR2(20 CHAR)",
-                true
-            ),
-            new ForeignKeyTypeFactCase(
-                "oracle-variable-national-child-fixed-national-parent-is-refused",
-                DialectNames.Oracle,
-                "NVARCHAR2(20)",
-                "NCHAR(20)",
-                true
-            ),
-            new ForeignKeyTypeFactCase(
-                "oracle-number-child-string-parent-is-refused",
-                DialectNames.Oracle,
-                "NUMBER(10)",
-                "NVARCHAR2(20)",
-                true
-            ),
-            new ForeignKeyTypeFactCase(
-                "oracle-char-and-nchar-are-not-claimed",
-                DialectNames.Oracle,
-                "NCHAR(20)",
-                "CHAR(20 CHAR)",
-                false
-            ),
-            new ForeignKeyTypeFactCase(
-                "oracle-unmeasured-date-and-timestamp-are-not-claimed",
-                DialectNames.Oracle,
-                "DATE",
-                "TIMESTAMP(6)",
+                "CLOB",
+                "VARCHAR2(10)",
                 false
             ),
             // MySQL（2026-11-30 の mysql:8.4 での外部キーの追加）：小数どうしは精度・スケールを問わず、char と varchar はどの組も受け入れ、
@@ -1736,8 +1703,8 @@ public sealed class SyncPlanFuzzOracleTests
                 "varchar(70)",
                 "varchar(40) CHARACTER SET latin1",
                 false
-            )
-        );
+            ),
+        ]);
 
     [Theory(
         DisplayName = "[Integration] 同期計画の静的な規則 R7・R8: DB が必ず断る外部キーの型の組だけを予言する（測った事実）"
@@ -1755,22 +1722,23 @@ public sealed class SyncPlanFuzzOracleTests
             .Be(c.Refused, c.Name);
 
     /// <summary>
-    /// 製品の宣言（<see cref="SyncDialectCapabilities.RefusesForeignKeyTypes"/>）が、測った事実の行と同じ答えを返す。照らすのは測った組（名前に
-    /// unmeasured を持たない行）だけ（測っていない組は、製品は断るとみなし＝前寄せする側、判定役は予言しない）。MySQL の列ごとの文字集合の行は
-    /// 判定役だけの前処理（文字集合の指定を比べない）を照らす行なので外す。MySQL の精度・スケールの違う小数どうしの行は、製品の宣言が前寄せの判定で
-    /// 断るとみなすこと（値で断るかが決まる組）を照らす（<see cref="ProductConservativelyRefusedFacts"/>）。外部キーの型を検査しない SQLite は、どの行の型の組も断らない
+    /// 製品の宣言（<see cref="SyncDialectCapabilities.ForeignKeyTypeVerdictOf"/>）が、測った事実の行と同じ答えを返す。照らすのは測った組（名前に
+    /// unmeasured を持たない行）だけ。MySQL の列ごとの文字集合の行は判定役だけの前処理（文字集合の指定を比べない）を照らす行なので外す。
+    /// 判定役が断ると予言する組は製品も断ると言い切り（<see cref="ForeignKeyTypeVerdict.Refuses"/>）、予言しない組は製品も受けると言い切る
+    /// （<see cref="ForeignKeyTypeVerdict.Accepts"/>）。ただし MySQL の精度・スケールの違う小数どうしは行の値で答えが変わるので、製品は言い切らない
+    /// （<see cref="ProductUnknownFacts"/>）。外部キーの型を検査しない SQLite は、どの行の型の組も受ける
     /// </summary>
     [Theory(
-        DisplayName = "[Integration] 製品の宣言 RefusesIncompatibleForeignKeyTypes が、外部キーの両端の型の測った事実と同じ答えを返す（SQLite はどの組も断らない）"
+        DisplayName = "[Integration] 製品の宣言 IncompatibleForeignKeyTypeVerdict が、外部キーの両端の型の測った事実と同じ答えを返す（SQLite はどの組も受ける）"
     )]
     [MemberData(nameof(ForeignKeyTypeFactCases))]
     public void ProductRefusesForeignKeyTypes_MatchesMeasuredFacts(ForeignKeyTypeFactCase c)
     {
         SyncPlanExpectationCapabilities
             .Get(DialectNames.Sqlite)
-            .RefusesForeignKeyTypes(c.Child, c.Parent)
+            .ForeignKeyTypeVerdictOf(c.Child, c.Parent)
             .Should()
-            .BeFalse($"{c.Name}（SQLite）");
+            .Be(ForeignKeyTypeVerdict.Accepts, $"{c.Name}（SQLite）");
 
         if (
             c.Name.Contains("-unmeasured-", StringComparison.Ordinal)
@@ -1780,202 +1748,594 @@ public sealed class SyncPlanFuzzOracleTests
             return;
         }
 
-        // MySQL の精度・スケールの違う小数どうしは、定義は作れるが親と同じ値の子の行を断るので、判定役は予言せず（必ず断る組でない）、
-        // 製品の宣言は前寄せの判定で断るとみなす（値で断るかが決まる組）
-        var productRefuses = ProductConservativelyRefusedFacts.Contains(c.Name) || c.Refused;
+        var expected =
+            c.Refused ? ForeignKeyTypeVerdict.Refuses
+            : ProductUnknownFacts.Contains(c.Name) ? ForeignKeyTypeVerdict.Unknown
+            : ForeignKeyTypeVerdict.Accepts;
 
         SyncPlanExpectationCapabilities
             .Get(c.Dialect)
-            .RefusesForeignKeyTypes(c.Child, c.Parent)
+            .ForeignKeyTypeVerdictOf(c.Child, c.Parent)
             .Should()
-            .Be(productRefuses, c.Name);
+            .Be(expected, c.Name);
     }
 
     /// <summary>
-    /// 判定役の事実（<see cref="ForeignKeyTypeFactCases"/>）では断らない組のうち、製品の宣言が前寄せの判定で断るとみなす行の名前
-    /// （MySQL の精度・スケールの違う小数どうし＝値で断るかが決まる）
+    /// 判定役の事実（<see cref="ForeignKeyTypeFactCases"/>）では断らない組のうち、製品の宣言が言い切らない行の名前（MySQL の精度・スケールの
+    /// 違う小数どうし＝定義は作れるが、親と同じ値の子の行を断るので、行の値で答えが変わる）
     /// </summary>
-    private static readonly HashSet<string> ProductConservativelyRefusedFacts = new(
-        StringComparer.Ordinal
-    )
+    private static readonly HashSet<string> ProductUnknownFacts = new(StringComparer.Ordinal)
     {
         "mysql-decimal-precision-difference-is-accepted",
         "mysql-decimal-scale-difference-is-accepted",
     };
 
+    /// <summary>製品の宣言の答えの 1 行（方言・子の型・親の型・宣言の答え）</summary>
+    public sealed record ForeignKeyTypeVerdictCase(
+        string Name,
+        string Dialect,
+        string Child,
+        string Parent,
+        ForeignKeyTypeVerdict Verdict
+    )
+    {
+        /// <inheritdoc />
+        public override string ToString() => Name;
+    }
+
     /// <summary>
-    /// 製品の宣言（<see cref="SyncDialectCapabilities.RefusesIncompatibleForeignKeyTypes"/>）だけを照らす行。2026-11-30 のコンテナでの実測
-    /// （MySQL・Oracle）と、宣言が測っていない系統を断るとみなすこと（配列・BINARY_DOUBLE・日時・unsigned）。判定役の事実の写しとは独立
-    /// （判定役は製品の宣言を読まずに、同じ測った事実を <see cref="ForeignKeyTypeFactCases"/> の行で照らす）。測っていない系統を断るとみなす行は
-    /// 今の宣言を写すだけで、DB が受ける組を前寄せしうる向きは作らない形の Pending <c>SyncPlanFuzzGenerator/unmeasured-fk-type-pair-moved-first</c> が名指す
+    /// 製品の宣言（<see cref="SyncDialectCapabilities.IncompatibleForeignKeyTypeVerdict"/>）だけを照らす行。判定役の事実の写しとは独立
+    /// （判定役は製品の宣言を読まずに、測った事実を <see cref="ForeignKeyTypeFactCases"/> の行で照らす）
     /// </summary>
-    public static TheoryData<ForeignKeyTypeFactCase> ProductDeclarationCases() =>
-        new(
-            // 精度・スケールの違う小数どうしは定義は作れるが、親と同じ値の子の行を断る（作る文も作った後の挿入も）ので、前寄せの判定で断るとみなす
-            new ForeignKeyTypeFactCase(
-                "mysql-decimal-precision-more-is-refused-for-matching-child-rows",
+    /// <remarks>
+    /// <para>
+    /// Oracle の行のうち答えを言い切る行（<see cref="ForeignKeyTypeVerdict.Accepts"/>・<see cref="ForeignKeyTypeVerdict.Refuses"/>）は、Oracle の
+    /// 実 DB で毎回確かめ直す（<c>OracleSyncPlanFuzzTests.ForeignKeyTypeVerdicts_HoldOnRealDatabase</c>）。製品の計画でこの宣言を読むのは
+    /// Oracle だけ（前寄せは DDL を暗黙コミットする方言だけで流れ、型の判定は列の変更で外部キーを外し直さない方言だけが読む）なので、Oracle の
+    /// 答えが版で変わったら、その Fact が赤にする。
+    /// </para>
+    /// <para>
+    /// ほかの方言の行は、2026-11-30 のコンテナでの実測（MySQL・PostgreSQL）を写し、測っていない系統と行の値で答えが変わる組を
+    /// <see cref="ForeignKeyTypeVerdict.Unknown"/> とすることを固定する（製品の計画では読まれない）。
+    /// </para>
+    /// </remarks>
+    public static TheoryData<ForeignKeyTypeVerdictCase> ProductDeclarationCases() =>
+        new([
+            // MySQL：精度・スケールの違う小数どうしは定義は作れるが、親と同じ値の子の行を断る（行の値で答えが変わる）
+            new ForeignKeyTypeVerdictCase(
+                "mysql-decimal-precision-more-is-unknown-for-matching-child-rows",
                 DialectNames.MySql,
                 "decimal(12,2)",
                 "decimal(10,2)",
-                true
+                ForeignKeyTypeVerdict.Unknown
             ),
-            new ForeignKeyTypeFactCase(
-                "mysql-decimal-scale-more-is-refused-for-matching-child-rows",
+            new ForeignKeyTypeVerdictCase(
+                "mysql-decimal-scale-more-is-unknown-for-matching-child-rows",
                 DialectNames.MySql,
                 "decimal(10,3)",
                 "decimal(10,2)",
-                true
+                ForeignKeyTypeVerdict.Unknown
             ),
-            new ForeignKeyTypeFactCase(
-                "mysql-numeric-child-decimal-parent-other-precision-is-refused",
+            new ForeignKeyTypeVerdictCase(
+                "mysql-numeric-child-decimal-parent-other-precision-is-unknown",
                 DialectNames.MySql,
                 "numeric(12,2)",
                 "decimal(10,2)",
-                true
+                ForeignKeyTypeVerdict.Unknown
             ),
-            new ForeignKeyTypeFactCase(
+            new ForeignKeyTypeVerdictCase(
                 "mysql-char-child-varchar-parent-is-accepted",
                 DialectNames.MySql,
                 "char(10)",
                 "varchar(10)",
-                false
+                ForeignKeyTypeVerdict.Accepts
             ),
-            new ForeignKeyTypeFactCase(
+            new ForeignKeyTypeVerdictCase(
                 "mysql-varchar-child-char-parent-is-accepted",
                 DialectNames.MySql,
                 "varchar(10)",
                 "char(10)",
-                false
+                ForeignKeyTypeVerdict.Accepts
             ),
-            new ForeignKeyTypeFactCase(
+            new ForeignKeyTypeVerdictCase(
                 "mysql-int-child-decimal-parent-is-refused",
                 DialectNames.MySql,
                 "int",
                 "decimal(10,2)",
-                true
+                ForeignKeyTypeVerdict.Refuses
             ),
-            new ForeignKeyTypeFactCase(
+            new ForeignKeyTypeVerdictCase(
                 "mysql-decimal-child-int-parent-is-refused",
                 DialectNames.MySql,
                 "decimal(10,0)",
                 "int",
-                true
+                ForeignKeyTypeVerdict.Refuses
             ),
-            new ForeignKeyTypeFactCase(
+            new ForeignKeyTypeVerdictCase(
                 "mysql-varchar-child-int-parent-is-refused",
                 DialectNames.MySql,
                 "varchar(10)",
                 "int",
-                true
+                ForeignKeyTypeVerdict.Refuses
             ),
-            new ForeignKeyTypeFactCase(
+            new ForeignKeyTypeVerdictCase(
                 "mysql-double-child-decimal-parent-is-refused",
                 DialectNames.MySql,
                 "double",
                 "decimal(10,2)",
-                true
+                ForeignKeyTypeVerdict.Refuses
             ),
-            new ForeignKeyTypeFactCase(
+            new ForeignKeyTypeVerdictCase(
                 "mysql-unsigned-int-child-int-parent-is-refused",
                 DialectNames.MySql,
                 "int unsigned",
                 "int",
-                true
+                ForeignKeyTypeVerdict.Refuses
             ),
-            new ForeignKeyTypeFactCase(
-                "mysql-unmeasured-unsigned-decimal-is-refused",
+            new ForeignKeyTypeVerdictCase(
+                "mysql-unmeasured-unsigned-decimal-is-unknown",
                 DialectNames.MySql,
                 "decimal(10,2) unsigned",
                 "decimal(10,2)",
-                true
+                ForeignKeyTypeVerdict.Unknown
             ),
-            new ForeignKeyTypeFactCase(
-                "oracle-float-child-number-parent-is-accepted",
-                DialectNames.Oracle,
-                "FLOAT",
-                "NUMBER(10)",
-                false
+            new ForeignKeyTypeVerdictCase(
+                "mysql-unmeasured-datetime-is-unknown",
+                DialectNames.MySql,
+                "datetime(6)",
+                "datetime(3)",
+                ForeignKeyTypeVerdict.Unknown
             ),
-            new ForeignKeyTypeFactCase(
-                "oracle-number-child-float-parent-is-accepted",
-                DialectNames.Oracle,
-                "NUMBER(10)",
-                "FLOAT",
-                false
-            ),
-            new ForeignKeyTypeFactCase(
-                "oracle-real-child-number-parent-is-accepted",
-                DialectNames.Oracle,
-                "REAL",
-                "NUMBER(10)",
-                false
-            ),
-            new ForeignKeyTypeFactCase(
-                "oracle-double-precision-child-number-parent-is-accepted",
-                DialectNames.Oracle,
-                "DOUBLE PRECISION",
-                "NUMBER(10,2)",
-                false
-            ),
-            new ForeignKeyTypeFactCase(
-                "oracle-binary-double-child-number-parent-is-refused",
-                DialectNames.Oracle,
-                "BINARY_DOUBLE",
-                "NUMBER(10)",
-                true
-            ),
-            new ForeignKeyTypeFactCase(
-                "oracle-varchar-child-varchar2-parent-is-accepted",
-                DialectNames.Oracle,
-                "VARCHAR(10)",
-                "VARCHAR2(10)",
-                false
-            ),
-            new ForeignKeyTypeFactCase(
-                "oracle-nvarchar2-child-varchar2-parent-is-not-claimed",
-                DialectNames.Oracle,
-                "NVARCHAR2(10)",
-                "VARCHAR2(10)",
-                false
-            ),
-            new ForeignKeyTypeFactCase(
-                "oracle-unmeasured-timestamp-is-refused",
-                DialectNames.Oracle,
-                "TIMESTAMP(3)",
-                "TIMESTAMP(6)",
-                true
-            ),
-            new ForeignKeyTypeFactCase(
-                "postgresql-array-child-scalar-parent-is-refused",
+            // PostgreSQL：配列の型は測っていない
+            new ForeignKeyTypeVerdictCase(
+                "postgresql-array-child-scalar-parent-is-unknown",
                 DialectNames.PostgreSql,
                 "varchar(10)[]",
                 "varchar(10)",
-                true
+                ForeignKeyTypeVerdict.Unknown
             ),
-            new ForeignKeyTypeFactCase(
-                "postgresql-array-child-array-parent-is-refused",
+            new ForeignKeyTypeVerdictCase(
+                "postgresql-array-child-array-parent-is-unknown",
                 DialectNames.PostgreSql,
                 "varchar(10)[]",
                 "varchar(10)[]",
-                true
-            )
-        );
+                ForeignKeyTypeVerdict.Unknown
+            ),
+            new ForeignKeyTypeVerdictCase(
+                "postgresql-unmeasured-timestamp-is-unknown",
+                DialectNames.PostgreSql,
+                "timestamp(6)",
+                "timestamp(3)",
+                ForeignKeyTypeVerdict.Unknown
+            ),
+            // SQL Server：並べられない組をどれも断る
+            new ForeignKeyTypeVerdictCase(
+                "sqlserver-int-child-decimal-parent-is-refused",
+                DialectNames.SqlServer,
+                "int",
+                "decimal(10,2)",
+                ForeignKeyTypeVerdict.Refuses
+            ),
+            // Oracle：実 DB で毎回確かめ直す行（ForeignKeyTypeVerdicts_HoldOnRealDatabase）
+            .. OracleVerdictCases.Select(c => new ForeignKeyTypeVerdictCase(
+                c.Name,
+                DialectNames.Oracle,
+                c.Child,
+                c.Parent,
+                c.Verdict
+            )),
+            // Oracle：外部キーのキーにできない型（LOB）は宣言の型の系統の外
+            new ForeignKeyTypeVerdictCase(
+                "oracle-unmeasured-clob-is-unknown",
+                DialectNames.Oracle,
+                "CLOB",
+                "VARCHAR2(10)",
+                ForeignKeyTypeVerdict.Unknown
+            ),
+        ]);
+
+    /// <summary>
+    /// Oracle の宣言の答えを言い切る行（子の型・親の型は Oracle の型の表記。実 DB の確かめ直しは、子の列を変える文と親の列を変える文の
+    /// 作れる方を流す）
+    /// </summary>
+    internal static IReadOnlyList<(
+        string Name,
+        string Child,
+        string Parent,
+        ForeignKeyTypeVerdict Verdict
+    )> OracleVerdictCases { get; } =
+    [
+        (
+            "oracle-number-precision-scale-difference-is-accepted",
+            "NUMBER(12,2)",
+            "NUMBER(10)",
+            ForeignKeyTypeVerdict.Accepts
+        ),
+        (
+            "oracle-float-child-number-parent-is-accepted",
+            "FLOAT",
+            "NUMBER(10)",
+            ForeignKeyTypeVerdict.Accepts
+        ),
+        (
+            "oracle-number-child-float-parent-is-accepted",
+            "NUMBER(10)",
+            "FLOAT",
+            ForeignKeyTypeVerdict.Accepts
+        ),
+        (
+            "oracle-real-child-number-parent-is-accepted",
+            "REAL",
+            "NUMBER(10)",
+            ForeignKeyTypeVerdict.Accepts
+        ),
+        (
+            "oracle-double-precision-child-number-parent-is-accepted",
+            "DOUBLE PRECISION",
+            "NUMBER(10,2)",
+            ForeignKeyTypeVerdict.Accepts
+        ),
+        (
+            "oracle-char-length-unit-difference-is-accepted",
+            "CHAR(20 BYTE)",
+            "CHAR(20 CHAR)",
+            ForeignKeyTypeVerdict.Accepts
+        ),
+        (
+            "oracle-nchar-child-char-parent-is-accepted",
+            "NCHAR(20)",
+            "CHAR(20 CHAR)",
+            ForeignKeyTypeVerdict.Accepts
+        ),
+        (
+            "oracle-varchar-child-varchar2-parent-is-accepted",
+            "VARCHAR(10)",
+            "VARCHAR2(10)",
+            ForeignKeyTypeVerdict.Accepts
+        ),
+        (
+            "oracle-nvarchar2-child-varchar2-parent-is-accepted",
+            "NVARCHAR2(10)",
+            "VARCHAR2(10)",
+            ForeignKeyTypeVerdict.Accepts
+        ),
+        (
+            "oracle-fixed-child-variable-parent-is-refused",
+            "CHAR(20 CHAR)",
+            "VARCHAR2(20 CHAR)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-variable-national-child-fixed-national-parent-is-refused",
+            "NVARCHAR2(20)",
+            "NCHAR(20)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-number-child-string-parent-is-refused",
+            "NUMBER(10)",
+            "NVARCHAR2(20)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-number-child-char-parent-is-refused",
+            "NUMBER(10)",
+            "CHAR(10 CHAR)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-char-child-number-parent-is-refused",
+            "CHAR(10 CHAR)",
+            "NUMBER(10)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-varchar2-child-number-parent-is-refused",
+            "VARCHAR2(20)",
+            "NUMBER(10)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-binary-double-child-number-parent-is-refused",
+            "BINARY_DOUBLE",
+            "NUMBER(10)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-timestamp-precision-more-is-accepted",
+            "TIMESTAMP(9)",
+            "TIMESTAMP(6)",
+            ForeignKeyTypeVerdict.Accepts
+        ),
+        (
+            "oracle-timestamp-precision-less-is-accepted",
+            "TIMESTAMP(3)",
+            "TIMESTAMP(6)",
+            ForeignKeyTypeVerdict.Accepts
+        ),
+        (
+            "oracle-date-child-timestamp-parent-is-refused",
+            "DATE",
+            "TIMESTAMP(6)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-timestamp-child-date-parent-is-refused",
+            "TIMESTAMP(6)",
+            "DATE",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-local-time-zone-child-timestamp-parent-is-refused",
+            "TIMESTAMP(6) WITH LOCAL TIME ZONE",
+            "TIMESTAMP(6)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-timestamp-child-local-time-zone-parent-is-refused",
+            "TIMESTAMP(6)",
+            "TIMESTAMP(6) WITH LOCAL TIME ZONE",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-timestamp-child-varchar2-parent-is-refused",
+            "TIMESTAMP(3)",
+            "VARCHAR2(10)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-varchar2-child-timestamp-parent-is-refused",
+            "VARCHAR2(10)",
+            "TIMESTAMP(6)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-local-time-zone-precision-more-is-accepted",
+            "TIMESTAMP(9) WITH LOCAL TIME ZONE",
+            "TIMESTAMP(6) WITH LOCAL TIME ZONE",
+            ForeignKeyTypeVerdict.Accepts
+        ),
+        (
+            "oracle-time-zone-child-timestamp-parent-is-refused",
+            "TIMESTAMP(6) WITH TIME ZONE",
+            "TIMESTAMP(6)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-time-zone-child-date-parent-is-refused",
+            "TIMESTAMP(6) WITH TIME ZONE",
+            "DATE",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-date-child-local-time-zone-parent-is-refused",
+            "DATE",
+            "TIMESTAMP(6) WITH LOCAL TIME ZONE",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-interval-day-precision-more-is-accepted",
+            "INTERVAL DAY(3) TO SECOND(6)",
+            "INTERVAL DAY(2) TO SECOND(6)",
+            ForeignKeyTypeVerdict.Accepts
+        ),
+        (
+            "oracle-interval-year-precision-more-is-accepted",
+            "INTERVAL YEAR(4) TO MONTH",
+            "INTERVAL YEAR(2) TO MONTH",
+            ForeignKeyTypeVerdict.Accepts
+        ),
+        (
+            "oracle-interval-year-child-interval-day-parent-is-refused",
+            "INTERVAL YEAR(2) TO MONTH",
+            "INTERVAL DAY(2) TO SECOND(6)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-interval-day-child-number-parent-is-refused",
+            "INTERVAL DAY(2) TO SECOND(6)",
+            "NUMBER(10)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-binary-float-child-binary-double-parent-is-refused",
+            "BINARY_FLOAT",
+            "BINARY_DOUBLE",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-binary-double-child-binary-float-parent-is-refused",
+            "BINARY_DOUBLE",
+            "BINARY_FLOAT",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-binary-float-child-number-parent-is-refused",
+            "BINARY_FLOAT",
+            "NUMBER(10)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-number-child-binary-double-parent-is-refused",
+            "NUMBER(10)",
+            "BINARY_DOUBLE",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        ("oracle-raw-length-more-is-accepted", "RAW(20)", "RAW(10)", ForeignKeyTypeVerdict.Accepts),
+        (
+            "oracle-raw-child-varchar2-parent-is-refused",
+            "RAW(10)",
+            "VARCHAR2(10)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-varchar2-child-raw-parent-is-refused",
+            "VARCHAR2(10)",
+            "RAW(10)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-char-child-raw-parent-is-refused",
+            "CHAR(10 CHAR)",
+            "RAW(10)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-date-child-varchar2-parent-is-refused",
+            "DATE",
+            "VARCHAR2(20)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-number-child-date-parent-is-refused",
+            "NUMBER(10)",
+            "DATE",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-date-child-number-parent-is-refused",
+            "DATE",
+            "NUMBER(10)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-rowid-child-urowid-parent-is-refused",
+            "ROWID",
+            "UROWID(4000)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-urowid-child-rowid-parent-is-refused",
+            "UROWID(4000)",
+            "ROWID",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+        (
+            "oracle-rowid-child-varchar2-parent-is-refused",
+            "ROWID",
+            "VARCHAR2(18)",
+            ForeignKeyTypeVerdict.Refuses
+        ),
+    ];
 
     [Theory(
-        DisplayName = "[Integration] 製品の宣言 RefusesIncompatibleForeignKeyTypes が、2026-11-30 の実測と測っていない系統の扱いを守る"
+        DisplayName = "[Integration] 製品の宣言 IncompatibleForeignKeyTypeVerdict が、実測の答えを言い切り、測っていない系統と行の値で答えが変わる組を言い切らない"
     )]
     [MemberData(nameof(ProductDeclarationCases))]
-    public void ProductDeclaration_FollowsMeasurementsAndRefusesUnmeasured(ForeignKeyTypeFactCase c)
+    public void ProductDeclaration_FollowsMeasurementsAndLeavesUnmeasuredUnknown(
+        ForeignKeyTypeVerdictCase c
+    )
     {
         var capabilities = SyncPlanExpectationCapabilities.Get(c.Dialect);
 
         capabilities
-            .RefusesIncompatibleForeignKeyTypes(
+            .IncompatibleForeignKeyTypeVerdict(
                 capabilities.NormalizeTypeNotation(c.Child),
                 capabilities.NormalizeTypeNotation(c.Parent)
             )
             .Should()
-            .Be(c.Refused, c.Name);
+            .Be(c.Verdict, c.Name);
+    }
+
+    /// <summary>
+    /// <see cref="OracleVerdictCases"/> の行が使う Oracle の型の、宣言を確かめる系統（系統の名前 → 型の並び。並びの先頭が系統の代表）
+    /// </summary>
+    private static readonly IReadOnlyList<(string Family, string[] Types)> OracleVerdictFamilies =
+    [
+        (
+            "number",
+            ["NUMBER(10)", "NUMBER(12,2)", "NUMBER(10,2)", "FLOAT", "REAL", "DOUBLE PRECISION"]
+        ),
+        ("fixed-string", ["CHAR(10 CHAR)", "CHAR(20 BYTE)", "CHAR(20 CHAR)", "NCHAR(20)"]),
+        (
+            "variable-string",
+            [
+                "VARCHAR2(20)",
+                "VARCHAR(10)",
+                "VARCHAR2(10)",
+                "VARCHAR2(18)",
+                "VARCHAR2(20 CHAR)",
+                "NVARCHAR2(10)",
+                "NVARCHAR2(20)",
+            ]
+        ),
+        ("date", ["DATE"]),
+        ("timestamp", ["TIMESTAMP(6)", "TIMESTAMP(3)", "TIMESTAMP(9)"]),
+        ("timestamp-tz", ["TIMESTAMP(6) WITH TIME ZONE"]),
+        (
+            "timestamp-ltz",
+            ["TIMESTAMP(6) WITH LOCAL TIME ZONE", "TIMESTAMP(9) WITH LOCAL TIME ZONE"]
+        ),
+        ("interval-ym", ["INTERVAL YEAR(2) TO MONTH", "INTERVAL YEAR(4) TO MONTH"]),
+        ("interval-ds", ["INTERVAL DAY(2) TO SECOND(6)", "INTERVAL DAY(3) TO SECOND(6)"]),
+        ("binary-float", ["BINARY_FLOAT"]),
+        ("binary-double", ["BINARY_DOUBLE"]),
+        ("raw", ["RAW(10)", "RAW(20)"]),
+        ("rowid", ["ROWID"]),
+        ("urowid", ["UROWID(4000)"]),
+    ];
+
+    /// <summary>
+    /// 製品の Oracle の宣言が言い切る系統の組（代表の型どうしで <see cref="ForeignKeyTypeVerdict.Unknown"/> でない答え）が、どれも
+    /// 同じ系統の組・同じ答えの <see cref="OracleVerdictCases"/> の行（実 Oracle で毎回確かめ直す行）を持つことの表明
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 行から宣言への向きは <see cref="ProductDeclaration_FollowsMeasurementsAndLeavesUnmeasuredUnknown"/> が見る。この表明は宣言から行への向きで、
+    /// 行の無い組を宣言が言い切ると赤になる（宣言の測った組の集合に、測っていない向きの組を足すと名指しされる）。
+    /// </para>
+    /// <para>
+    /// 行が使う型が系統の表に無ければ赤にする（系統の表を行と一緒に直す）。
+    /// </para>
+    /// </remarks>
+    [Fact(
+        DisplayName = "[Integration] 製品の Oracle の宣言 IncompatibleForeignKeyTypeVerdict が言い切る系統の組は、どれも実 Oracle で確かめ直す行を持つ"
+    )]
+    public void ProductOracleDeclaration_ClaimsOnlyPairsOfMeasuredRows()
+    {
+        var capabilities = SyncPlanExpectationCapabilities.Get(DialectNames.Oracle);
+        var familyOf = OracleVerdictFamilies
+            .SelectMany(f => f.Types.Select(t => (Type: t, f.Family)))
+            .ToDictionary(x => x.Type, x => x.Family, StringComparer.Ordinal);
+        var problems = new List<string>();
+        var measured = new HashSet<(string Child, string Parent, ForeignKeyTypeVerdict Verdict)>();
+
+        foreach (var row in OracleVerdictCases)
+        {
+            if (
+                !familyOf.TryGetValue(row.Child, out var child)
+                || !familyOf.TryGetValue(row.Parent, out var parent)
+            )
+            {
+                problems.Add($"{row.Name}: type missing from OracleVerdictFamilies");
+                continue;
+            }
+
+            measured.Add((child, parent, row.Verdict));
+        }
+
+        foreach (var (childFamily, childTypes) in OracleVerdictFamilies)
+        {
+            foreach (var (parentFamily, parentTypes) in OracleVerdictFamilies)
+            {
+                var verdict = capabilities.IncompatibleForeignKeyTypeVerdict(
+                    capabilities.NormalizeTypeNotation(childTypes[0]),
+                    capabilities.NormalizeTypeNotation(parentTypes[0])
+                );
+
+                if (
+                    verdict != ForeignKeyTypeVerdict.Unknown
+                    && !measured.Contains((childFamily, parentFamily, verdict))
+                )
+                {
+                    problems.Add(
+                        $"{childFamily} -> {parentFamily}: declared {verdict} without a measured row"
+                    );
+                }
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 
     /// <summary>D9 の並びの自己検査の 1 行（方言・付け直しの段の並び・違反の有無）</summary>
