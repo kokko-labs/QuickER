@@ -319,6 +319,16 @@ public enum SyncPlanWarningKind
     /// 主キーの変更を外すので、その新しい主キーを前提にする項目も外れる。主キーの変更ごとに 1 件。
     /// </remarks>
     PrimaryKeyOnComputedColumn,
+
+    /// <summary>
+    /// 選んだ列の追加の型を、足す先の DB の表が断るので、その列の追加を計画から外した（<see cref="SyncPlanContext.ColumnTypeRestrictions"/>＝
+    /// SQLite の STRICT の表）
+    /// </summary>
+    /// <remarks>
+    /// STRICT の表は、決まった型の名前（INT・INTEGER・REAL・TEXT・BLOB・ANY）のほかの型の列を <c>ALTER TABLE … ADD COLUMN</c> で足す文を
+    /// 断り、同期全体が巻き戻る。作り直す表（作り直しは STRICT を落とす）の列の追加は外さない。列の追加ごとに 1 件。
+    /// </remarks>
+    AddColumnTypeRefusedByTable,
 }
 
 /// <summary>
@@ -353,7 +363,8 @@ public enum SyncPlanWarningKind
 /// <see cref="SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition"/> では作り直しを外した表（Detail は作り直しを止める物の名指し
 /// ＝<see cref="TableRebuildBlocker.Detail"/> をカンマ区切りで並べたもの）、
 /// <see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/> では主キーの変更を外した表（Detail は DB が主キーへ入れられない計算列の名前を
-/// カンマ区切りで並べたもの）
+/// カンマ区切りで並べたもの）、
+/// <see cref="SyncPlanWarningKind.AddColumnTypeRefusedByTable"/> では列の追加を外した表（Detail は「列名 (表が断る型)」）
 /// </param>
 /// <param name="Detail">
 /// 補足（外部キー制約名など。無ければ空文字）。
@@ -448,6 +459,7 @@ public sealed class SyncPlan
     /// （<see cref="SyncPlanWarningKind.UniqueConstraintRebuildKeptForForeignKey"/>）。</item>
     /// <item>DB が主キーへ入れられない計算列を新しい主キーへ入れる主キーの変更
     /// （<see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/>）。</item>
+    /// <item>作り直さない表へ、その表が断る型の列を足す項目（<see cref="SyncPlanWarningKind.AddColumnTypeRefusedByTable"/>）。</item>
     /// </list>
     /// 型の変更も含む列の変更で NULL 許容化だけを外した項目もここに入る（型の変更は計画に残る）。警告と一覧は同じ箇所で必ず一緒に積む。
     /// </remarks>

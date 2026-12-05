@@ -1241,6 +1241,50 @@
         }
       }
     },
+    "/quicker/Order/LatestPlacedAt": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_LatestPlacedAt",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": [
+                    "null",
+                    "string"
+                  ],
+                  "description": "A date and time without an offset (the transport does not carry DateTimeKind)."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/quicker/Order/GetByIdsRaw": {
       "post": {
         "tags": [
@@ -2972,6 +3016,16 @@
           "Amount": {
             "$ref": "#/components/schemas/AmountValue"
           },
+          "PlacedAt": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlacedAtValue"
+              }
+            ]
+          },
           "OrderLines": {
             "type": "array",
             "items": {
@@ -3078,6 +3132,16 @@
           },
           "Amount": {
             "$ref": "#/components/schemas/AmountValue"
+          },
+          "PlacedAt": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlacedAtValue"
+              }
+            ]
           },
           "OrderLines": {
             "type": "array",
@@ -3234,6 +3298,16 @@
           "Amount": {
             "$ref": "#/components/schemas/AmountValue"
           },
+          "PlacedAt": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlacedAtValue"
+              }
+            ]
+          },
           "OrderLines": {
             "type": "array",
             "items": {
@@ -3348,7 +3422,8 @@
           "OrderId",
           "CustomerId",
           "Memo",
-          "Amount"
+          "Amount",
+          "PlacedAt"
         ],
         "type": "object",
         "properties": {
@@ -3370,6 +3445,16 @@
           },
           "Amount": {
             "$ref": "#/components/schemas/AmountValue"
+          },
+          "PlacedAt": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlacedAtValue"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -3550,6 +3635,9 @@
           }
         },
         "additionalProperties": false
+      },
+      "PlacedAtValue": {
+        "type": "string"
       },
       "QuantityValue": {
         "type": "integer",

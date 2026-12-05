@@ -996,56 +996,72 @@ public sealed class BranchAxisLedgerTests
             ),
         };
 
-    /// <summary>軸の水準の照らす先の実在と、入れる水準の照合と、判定役が読む宣言の行の照合</summary>
+    /// <summary>このアセンブリの照らす先の出どころ（QuickER.Tests で照らす名前のほか全部と、出どころを持たない照合）</summary>
+    internal static LevelTargetSources Sources { get; } =
+        new(
+            BoundTables.ToDictionary(
+                pair => pair.Key,
+                pair => new LedgerBoundTable(
+                    pair.Value.Dimensions,
+                    pair.Value.Targets,
+                    pair.Value.CreatesLevels
+                ),
+                StringComparer.Ordinal
+            ),
+            RowTables,
+            source =>
+                !BranchAxisLedgerEntries.QuickErTestsTargetTables.Contains(
+                    source,
+                    StringComparer.Ordinal
+                ),
+            typeof(FuzzShape)
+                .GetFields(BindingFlags.Public | BindingFlags.Static)
+                .Where(field => field.IsLiteral && field.FieldType == typeof(string))
+                .Select(field => (string)field.GetRawConstantValue()!)
+                .ToHashSet(StringComparer.Ordinal)
+                .Contains,
+            FuzzShapeRequired,
+            BranchAxisLedgerEntries.FuzzPart
+        );
+
+    [Fact(
+        DisplayName = "[台帳] QuickER.Tests で照らす出どころの名前は Integration の出どころに無い"
+    )]
+    public void QuickErTestsTargetTables_AreNotIntegrationSources()
+    {
+        var problems = BranchAxisLedgerEntries
+            .QuickErTestsTargetTables.Where(name =>
+                BoundTables.ContainsKey(name) || RowTables.ContainsKey(name)
+            )
+            .Select(name =>
+                $"{name} は QuickER.Tests で照らす名前なのに Integration の出どころにもある（どちらで照らすかが割れる）"
+            )
+            .ToList();
+
+        NotGeneratedGuard.Verify("照らす先の出どころが 2 つのアセンブリにまたがる", problems);
+    }
+
+    /// <summary>軸の水準の照らす先の実在と、入れる水準の照合（共有の関数）と、判定役が読む宣言の行の照合</summary>
     internal static IEnumerable<string> LevelTargetProblems(
+        IReadOnlyList<BranchAxisItem> items,
+        IReadOnlyList<StandardAxisArea> areas
+    ) =>
+        BranchAxisLedgerChecks
+            .LevelTargetProblems(items, areas, Sources)
+            .Concat(WitnessProblems(items, areas));
+
+    /// <summary>判定役が読む宣言の点検が名指す行が、実 DB の行か独立の写しの行か</summary>
+    private static IEnumerable<string> WitnessProblems(
         IReadOnlyList<BranchAxisItem> items,
         IReadOnlyList<StandardAxisArea> areas
     )
     {
-        var fuzzShapes = typeof(FuzzShape)
-            .GetFields(BindingFlags.Public | BindingFlags.Static)
-            .Where(field => field.IsLiteral && field.FieldType == typeof(string))
-            .Select(field => (string)field.GetRawConstantValue()!)
-            .ToHashSet(StringComparer.Ordinal);
+        var areaIds = areas.Select(area => area.Id).ToHashSet(StringComparer.Ordinal);
 
-        foreach (var area in areas)
+        foreach (var item in items.Where(item => areaIds.Contains(item.Area)))
         {
-            foreach (var axis in area.Axes)
-            {
-                foreach (var level in BranchAxisLedgerChecks.LevelsOf(axis, area))
-                {
-                    foreach (var target in level.Targets)
-                    {
-                        if (TargetExistenceProblem(target, fuzzShapes) is { } problem)
-                        {
-                            yield return $"領域 {area.Id} の軸 {axis.Id} の水準 {level.Id}: {problem}";
-                        }
-                    }
-                }
-            }
-        }
-
-        var areaById = areas.ToDictionary(area => area.Id, StringComparer.Ordinal);
-
-        foreach (var item in items.Where(item => areaById.ContainsKey(item.Area)))
-        {
-            var area = areaById[item.Area];
-            var range = item.CheckedTargets;
-
             foreach (var answer in item.Answers.Where(answer => answer.Crosses))
             {
-                foreach (var with in answer.With)
-                {
-                    if (
-                        !BoundTables.Values.Any(table =>
-                            HasLevel(table.Dimensions, with.Factor, with.Level)
-                        )
-                    )
-                    {
-                        yield return $"項目 {item.Id}: 軸 {answer.Axis} の交差の相手 {with.Factor}={with.Level} がどの生成の表の次元表にも無い";
-                    }
-                }
-
                 foreach (var declaration in answer.Declarations.Where(d => d.Witness is not null))
                 {
                     var witness = declaration.Witness!;
@@ -1060,131 +1076,16 @@ public sealed class BranchAxisLedgerTests
                     }
                 }
             }
-
-            foreach (
-                var (answer, level, targets) in BranchAxisLedgerChecks.IncludedLevels(item, area)
-            )
-            {
-                var axis = area.Axes.Single(axis => axis.Id == answer.Axis);
-                var name = $"項目 {item.Id}: 軸 {axis.Id} の水準 {level.Id}";
-
-                if (targets.Count == 0)
-                {
-                    yield return $"{name} を入れると答えたのに照らす先が無い（後で入れるなら Pending、関係しないなら Accepted で入れない理由を書く）";
-                    continue;
-                }
-
-                foreach (
-                    var problem in targets
-                        .Select(target => TargetExistenceProblem(target, fuzzShapes))
-                        .OfType<string>()
-                )
-                {
-                    yield return $"{name}: {problem}";
-                }
-
-                foreach (
-                    var rangeTarget in range.Where(rangeTarget =>
-                        !targets.Any(target => Creates(target, rangeTarget, answer.With))
-                    )
-                )
-                {
-                    yield return $"{name} を範囲の {rangeTarget} で作る・流す照らす先が無い（照らす先 {string.Join("・", targets)}。入れないなら理由を書く）";
-                }
-            }
         }
     }
 
-    /// <summary>照らす先が出どころに実在しない問題（無ければ null）</summary>
-    private static string? TargetExistenceProblem(
-        LevelTarget target,
-        IReadOnlySet<string> fuzzShapes
-    ) =>
-        target.Kind switch
-        {
-            LevelTargetKind.Generated when !BoundTables.TryGetValue(target.Source, out var table) =>
-                $"照らす先 {target} の生成の表は台帳に結べる表でない（{nameof(BoundTables)}）",
-            LevelTargetKind.Generated
-                when !HasLevel(BoundTables[target.Source].Dimensions, target.Name, target.Level!) =>
-                $"照らす先 {target} の水準が次元表に無い",
-            LevelTargetKind.Fuzz when target.Source != BranchAxisLedgerEntries.FuzzPart =>
-                $"照らす先 {target} の生成器は形を照らせる生成器でない",
-            LevelTargetKind.Fuzz when !fuzzShapes.Contains(target.Name) =>
-                $"照らす先 {target} の形が {nameof(FuzzShape)} に無い",
-            LevelTargetKind.Row when !RowTables.TryGetValue(target.Source, out var rows) =>
-                $"照らす先 {target} の表は照らす先に使える決まった形の行の表でない（{nameof(RowTables)}）",
-            LevelTargetKind.Row when !RowTables[target.Source].ContainsKey(target.Name) =>
-                $"照らす先 {target} の行が表に無い",
-            _ => null,
-        };
-
-    /// <summary>照らす先が範囲の名前でその水準を作る・流すか</summary>
-    private static bool Creates(
-        LevelTarget target,
-        string rangeTarget,
-        IReadOnlyList<LevelRef> with
-    )
+    /// <summary>総当たりの形が範囲の方言で必須か（網の方言の部品で決める）</summary>
+    private static bool FuzzShapeRequired(string shape, string dialect)
     {
-        switch (target.Kind)
-        {
-            case LevelTargetKind.Generated:
-            {
-                if (
-                    !BoundTables.TryGetValue(target.Source, out var table)
-                    || !table.Targets.Contains(rangeTarget)
-                )
-                {
-                    return false;
-                }
+        using var owned = FuzzDialect(dialect);
 
-                var levels = new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    [target.Name] = target.Level!,
-                };
-
-                // 交差の相手は全部をこの表で掛けられるときだけ照らす（掛けられない表では、相手を名指しした組を照らしたことにならない）
-                foreach (var pair in with)
-                {
-                    if (!HasLevel(table.Dimensions, pair.Factor, pair.Level))
-                    {
-                        return false;
-                    }
-
-                    if (pair.Factor != target.Name)
-                    {
-                        levels[pair.Factor] = pair.Level;
-                    }
-                }
-
-                return table.CreatesLevels(rangeTarget, levels);
-            }
-
-            case LevelTargetKind.Fuzz:
-            {
-                // 総当たりの形は交差の相手を掛けて照らせないので、相手を名指しした答えでは通さない
-                if (with.Count > 0)
-                {
-                    return false;
-                }
-
-                using var dialect = FuzzDialect(rangeTarget);
-
-                return dialect is { } owned
-                    && FuzzShape
-                        .RequiredFor(owned.Value, realDatabase: false)
-                        .Contains(target.Name);
-            }
-
-            case LevelTargetKind.Row:
-                // 決まった形の行も交差の相手を掛けて照らせないので、相手を名指しした答えでは通さない
-                return with.Count == 0
-                    && RowTables.TryGetValue(target.Source, out var rows)
-                    && rows.TryGetValue(target.Name, out var targets)
-                    && targets.Contains(rangeTarget);
-
-            default:
-                return false;
-        }
+        return owned is { } value
+            && FuzzShape.RequiredFor(value.Value, realDatabase: false).Contains(shape);
     }
 
     /// <summary>網の方言の部品（コンテナを使わない。SQLite は破棄する）</summary>
@@ -1204,11 +1105,6 @@ public sealed class BranchAxisLedgerTests
     {
         public void Dispose() => (Value as IDisposable)?.Dispose();
     }
-
-    /// <summary>次元表に因子と水準があるか</summary>
-    private static bool HasLevel(DimensionTable table, string factor, string level) =>
-        table.IndexOf(factor) >= 0
-        && table.Factor(factor).Levels.Any(candidate => candidate.Name == level);
 
     /// <summary>根拠の実在（相対パスと「見出し」はファイルの見出しの行、型.メンバーは製品と Integration の型のメンバー）</summary>
     internal static bool BasisExists(string basis)

@@ -175,6 +175,16 @@ internal static class SyncPlanFuzzNotGenerated
                     Expectations + " の行 `realdb-external-*` / `realdb-grid-uncopyable-*`"
                 ),
                 NotGenerated.Pending(
+                    "sqlite-fk-added-to-external-collation-parent",
+                    "SQLite で、同期の前に外部キーを検査できた子の表へ、親のキー（主キー・一意制約・一意の索引）が DB の外の照合順序を使う外部キーを足す同期",
+                    "（未起動）SQLite の外の照合順序の親への外部キー",
+                    "範囲は SQLite の同期の実行器の後の検査だけ（ほかの 4 方言は DB の外の照合順序を持たず、計画の写しと取込の接続は外部キーを検査しない）。"
+                        + "実行器は同期の前から検査が断られる子の表だけを比べる対象から外すので、同期が足した外部キーで後の検査が no such collation sequence で断られると、"
+                        + "計画の名指しなしに同期全体が巻き戻る（データは壊れない）。取込は親のキーの照合順序を事実として持ち帰らないので、計画の段で外して名指しするには取込の事実から作る。"
+                        + "生成器は DB の外の照合順序を作れないので水準では埋まらない",
+                    Expectations + " の行 `realdb-existing-fk-parent-external-collation-*`"
+                ),
+                NotGenerated.Pending(
                     "sqlite-trigger-writing-generated-function-table",
                     "DB の外の関数の生成列を持つ表へ書くトリガーと、そのトリガーが使う列の削除",
                     "（未起動）",

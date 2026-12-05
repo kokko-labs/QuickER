@@ -26,6 +26,7 @@ internal static partial class SyncPlanExpectationRows
             .. RealSqliteScriptRows(),
             .. RealSqliteImportDiscardedRows(),
             .. RealSqliteExistingParentNotUniqueRows(),
+            .. RealSqliteExistingParentExternalCollationRows(),
             .. RealSqliteRowidAliasNullRows(),
             .. RealSqliteSelectionOrderRows(),
             .. RealSqliteProtectedTableDependentRows(),
@@ -1171,6 +1172,172 @@ internal static partial class SyncPlanExpectationRows
                     })
             )
             .Tagged(SqliteExistingProblemLedger());
+    }
+
+    /// <summary>
+    /// DB に前から在る、親のキーが DB の外の照合順序を使う外部キー（SQLite の外部キーの検査を「no such collation sequence」で断らせる
+    /// 子の表）× 親のキーの種類（主キー・列のインラインの UNIQUE・明示の一意の索引）× 同期（無関係な表への列の追加・子の表の作り直し・
+    /// 親の表の作り直し）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 親の表 ec_parent の列 code は照合順序 <see cref="SqliteSyncPlanFuzzDialect.TestCollation"/> を持ち、子の表 ec_child がその列を参照する。
+    /// 照合順序はテストの側の接続（生の準備・問い合わせ）にだけ登録し、製品の取込・計画・実行器の接続には無いので、実行器の
+    /// <c>PRAGMA foreign_key_check(ec_child)</c> は SQLITE_ERROR_MISSING_COLLSEQ（拡張のエラーコード 257）で断られる。実行器は同期の前から
+    /// 検査が断られる子の表を比べないので、無関係な同期・子の表・親の表の作り直しはコミットする。
+    /// </para>
+    /// <para>
+    /// 明示の一意の索引は列の照合順序を継ぐので、ほかの表の作り直し（子の表の作り直し）を止めて名指しする
+    /// （src/QuickER.Provider.Sqlite/CLAUDE.md「DB の外の照合順序・関数」）。主キーと列の UNIQUE の自動の索引は止めない。
+    /// 親の表自身の作り直しは列の COLLATE を落とすので、どのキーの種類でも COLLATE を落とす警告だけでコミットする。
+    /// </para>
+    /// <para>
+    /// 同期の前に検査できた子の表へ、同期がこうした外部キーを足す形は行に持たない（後の検査が断られて名指しなしに巻き戻る。
+    /// 作らない形の宣言の Pending <c>sqlite-fk-added-to-external-collation-parent</c>）。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<
+        ScenarioRow<SyncPlanExpectationInput>
+    > RealSqliteExistingParentExternalCollationRows()
+    {
+        var collation = SqliteSyncPlanFuzzDialect.TestCollation;
+        (string Kind, string Description, string ParentSql)[] keys =
+        [
+            (
+                "pk",
+                "親の主キー",
+                "CREATE TABLE \"ec_parent\" (\"code\" TEXT COLLATE "
+                    + collation
+                    + " NOT NULL, \"label\" TEXT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"code\"));"
+            ),
+            (
+                "inline-unique",
+                "親の列のインラインの UNIQUE",
+                "CREATE TABLE \"ec_parent\" (\"id\" INTEGER NOT NULL, \"code\" TEXT COLLATE "
+                    + collation
+                    + " NULL UNIQUE, \"label\" TEXT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"id\"));"
+            ),
+            (
+                "unique-index",
+                "親の列の明示の一意の索引",
+                "CREATE TABLE \"ec_parent\" (\"id\" INTEGER NOT NULL, \"code\" TEXT COLLATE "
+                    + collation
+                    + " NULL, \"label\" TEXT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"id\"));"
+                    + "CREATE UNIQUE INDEX \"ux_ec_parent_code\" ON \"ec_parent\" (\"code\");"
+            ),
+        ];
+        const string otherSql =
+            "CREATE TABLE \"ec_other\" (\"id\" INTEGER NOT NULL, CONSTRAINT \"PK_ec_other\" PRIMARY KEY (\"id\"));"
+            + "INSERT INTO \"ec_other\" (\"id\") VALUES (1);";
+        const string childSql =
+            "CREATE TABLE \"ec_child\" (\"id\" INTEGER NOT NULL, \"code\" TEXT NULL, \"note\" TEXT NULL, CONSTRAINT \"PK_ec_child\" PRIMARY KEY (\"id\"), "
+            + "CONSTRAINT \"FK_ec_child_parent\" FOREIGN KEY (\"code\") REFERENCES \"ec_parent\" (\"code\"));"
+            + "INSERT INTO \"ec_child\" (\"id\", \"code\", \"note\") VALUES (1, 'a', 'x');";
+        const string childProbe =
+            "SELECT \"table\" || '.' || \"to\" AS c FROM pragma_foreign_key_list('ec_child');";
+
+        foreach (var key in keys)
+        {
+            var parentSql =
+                key.ParentSql
+                + (
+                    key.Kind == "pk"
+                        ? "INSERT INTO \"ec_parent\" (\"code\") VALUES ('a'), ('b');"
+                        : "INSERT INTO \"ec_parent\" (\"id\", \"code\") VALUES (1, 'a'), (2, 'b');"
+                );
+
+            RealStage Stage(RealStage r) =>
+                r.LiveSql(otherSql).RawSetup(parentSql + childSql).Query("child-fk", childProbe);
+
+            yield return Row(
+                    $"realdb-existing-fk-parent-external-collation-{key.Kind}-unrelated-add-column-succeeds",
+                    $"[Integration] SQLite 同期: {key.Description}が DB の外の照合順序を使う外部キーが前から在っても、無関係な表への列の追加はコミットする",
+                    DialectNames.Sqlite
+                )
+                .TargetFromLive(s =>
+                    s["ec_other"].Columns.Add(ExpectationSchema.Nullable("memo", "TEXT"))
+                )
+                .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AddColumn))
+                .OnRealDatabase(r =>
+                    Stage(r)
+                        .Expect(e =>
+                        {
+                            e.Outcome.Exact("committed");
+                            e.After.Single("col ec_other.memo *");
+                            e.Probe("child-fk").Exact("ec_parent.code");
+                        })
+                )
+                .Tagged(SqliteExistingProblemLedger());
+
+            // 明示の一意の索引は列の照合順序を継ぐ索引なので、子の表の作り直しを止めて名指しする（ほかのキーの種類は止めない）
+            if (key.Kind == "unique-index")
+            {
+                yield return Row(
+                        $"realdb-existing-fk-parent-external-collation-{key.Kind}-child-rebuild-is-excluded",
+                        $"[Integration] SQLite 同期: {key.Description}が DB の外の照合順序を使う外部キーの子の表の作り直しは、その索引を名指しして外す",
+                        DialectNames.Sqlite
+                    )
+                    .TargetFromLive(s => s.Col("ec_child", "note").DataType = "VARCHAR(20)")
+                    .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterColumn))
+                    .OnRealDatabase(r =>
+                        Stage(r)
+                            .Expect(e =>
+                            {
+                                e.Outcome.Exact("committed");
+                                e.Warnings.Single(
+                                    "TableRebuildBlockedByExternalDefinition(ec_child): INDEX ux_ec_parent_code ON ec_parent COLLATE "
+                                        + collation
+                                );
+                                e.Excluded.Exact("AlterColumn ec_child.note");
+                                e.Unchanged();
+                            })
+                    )
+                    .Tagged(SqliteExistingProblemLedger());
+            }
+            else
+            {
+                yield return Row(
+                        $"realdb-existing-fk-parent-external-collation-{key.Kind}-child-rebuild-succeeds",
+                        $"[Integration] SQLite 同期: {key.Description}が DB の外の照合順序を使う外部キーが前から在っても、その子の表の作り直しはコミットする",
+                        DialectNames.Sqlite
+                    )
+                    .TargetFromLive(s => s.Col("ec_child", "note").DataType = "VARCHAR(20)")
+                    .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterColumn))
+                    .OnRealDatabase(r =>
+                        Stage(r)
+                            .Expect(e =>
+                            {
+                                e.Outcome.Exact("committed");
+                                e.Warnings.Absent("TableRebuildBlockedByExternalDefinition*");
+                                e.After.Contains("col ec_child.note VARCHAR(20) *");
+                                e.Probe("child-fk").Exact("ec_parent.code");
+                            })
+                    )
+                    .Tagged(SqliteExistingProblemLedger());
+            }
+
+            yield return Row(
+                    $"realdb-existing-fk-parent-external-collation-{key.Kind}-parent-rebuild-succeeds",
+                    $"[Integration] SQLite 同期: {key.Description}が DB の外の照合順序を使う外部キーが前から在っても、親の表の作り直しは COLLATE を落とす警告だけでコミットする",
+                    DialectNames.Sqlite
+                )
+                .TargetFromLive(s => s.Col("ec_parent", "label").DataType = "VARCHAR(20)")
+                .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterColumn))
+                .OnRealDatabase(r =>
+                    Stage(r)
+                        .Expect(e =>
+                        {
+                            e.Outcome.Exact("committed");
+                            e.Warnings.Absent("TableRebuildBlockedByExternalDefinition*");
+                            e.Warnings.Contains(
+                                "TableRebuildDropsColumnAttribute(ec_parent): COLLATE*"
+                            );
+                            e.After.Contains("col ec_parent.label VARCHAR(20) *");
+                            e.Probe("child-fk").Exact("ec_parent.code");
+                        })
+                )
+                .Tagged(SqliteExistingProblemLedger());
+        }
     }
 
     /// <summary>同期の実行器の、DB に前から在る問題の指摘を直した行の台帳の札（ほかの 4 方言は外す）</summary>

@@ -717,6 +717,18 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Query_IncludeEndParent {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_IncludeEndParent", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Query_IncludeEndChild {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_IncludeEndChild", resourceCulture);
+            }
+        }
+
         public static string CodeGen_Query_ConditionOrderedOperatorUnsupported {
             get {
                 return ResourceManager.GetString("CodeGen_Query_ConditionOrderedOperatorUnsupported", resourceCulture);

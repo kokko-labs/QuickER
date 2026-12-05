@@ -27,6 +27,13 @@ namespace QuickER.Tests.Integration;
 /// 生成クライアントの普段の要求・応答がスキーマに合わずに赤になる。
 /// </para>
 /// <para>
+/// <c>format</c> は検証として読む（JsonSchema.Net の <c>RequireFormatValidation</c>）。<c>date-time</c>・<c>date</c>・<c>time</c>・<c>uuid</c> など
+/// JsonSchema.Net が知る形式は値の形まで照らし、<c>int32</c>・<c>double</c>・<c>byte</c> など知らない形式は通す。時差を運ばない
+/// <c>DateTime</c> の位置に <c>date-time</c> が残ると、時差の無い値がその形式に合わずに赤になる。
+/// 説明書のスキーマは <c>$schema</c> を持たず、JsonSchema.Net は今でも既定で知る形式を検証する。
+/// 2020-12 の方言を宣言したスキーマでは既定が注釈だけになるので、方言の宣言に依らず検証させるために明示する。
+/// </para>
+/// <para>
 /// 生存確認の路（<c>health</c>）は説明書から外してあるので照らさない。それ以外で説明書に無い路は違反にする。
 /// 照らすのは生成クライアントが送ったものだけ（素の <see cref="HttpClient"/> でわざと壊した要求を送るテストは記録しない）。
 /// バイナリ転送の本文（<c>application/octet-stream</c>）は流しっぱなしで読むので、種類と状態コードだけを照らす。
@@ -362,7 +369,12 @@ internal sealed class OpenApiWireCheck : IDisposable
             using var instance = JsonDocument.Parse(json);
             var results = schema.Evaluate(
                 instance.RootElement,
-                new EvaluationOptions { OutputFormat = OutputFormat.List }
+                new EvaluationOptions
+                {
+                    OutputFormat = OutputFormat.List,
+                    // format は方言の宣言に依らず検証として読む（時差の無い日時に date-time が残ると赤にする）
+                    RequireFormatValidation = true,
+                }
             );
 
             if (results.IsValid)

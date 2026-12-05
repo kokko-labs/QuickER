@@ -5,7 +5,8 @@ namespace QuickER.Tests.GeneratedFixture;
 /// <summary>EditModel の操作の列の群（世界 × 対象 × 行の出どころ）と、判定役の最初の行</summary>
 /// <remarks>
 /// <para>
-/// 世界は 3 つ：3 階層（<c>QueryFixture.g.cs</c> の customers → orders → order_lines。対象は注文と明細）・版つき
+/// 世界は 3 つ：3 階層（<c>QueryFixture.g.cs</c> の customers → orders → order_lines。対象は注文・明細と根の顧客と、根のコレクション
+/// の要素の顧客＝Mapper のコレクションの組み立てと受け入れで扱う）・版つき
 /// （<c>ConcurrencyFixture.g.cs</c> の gadgets → gadget_notes。インメモリのストアが版を照合する）・単一の子
 /// （<c>InMemoryFixture.g.cs</c> の customers → customer_profiles）。どれもインメモリの Repository で保存する。
 /// </para>
@@ -17,6 +18,12 @@ namespace QuickER.Tests.GeneratedFixture;
 /// </remarks>
 internal static class EditModelOpGroups
 {
+    /// <summary>顧客の表（3 階層の世界と単一の子の世界の根）</summary>
+    public const string Customers = "customers";
+
+    /// <summary>ガジェットの表（版つきの世界の根）</summary>
+    public const string Gadgets = "gadgets";
+
     /// <summary>注文の表</summary>
     public const string Orders = "orders";
 
@@ -28,6 +35,9 @@ internal static class EditModelOpGroups
 
     /// <summary>プロフィールの表</summary>
     public const string Profiles = "customer_profiles";
+
+    /// <summary>根のコレクション（判定役の画面の一覧。店の表でない）</summary>
+    public const string CustomerList = "customer-list";
 
     /// <summary>新しい対象のキー</summary>
     public const int NewKey = 900;
@@ -41,26 +51,29 @@ internal static class EditModelOpGroups
             NewOrigin: false,
             HasParentMove: false,
             QueryLayout(targetTable: Orders, newTarget: false),
-            () =>
-                new GeneratedQueryFixture.EditModelOpQueryWorld(lineTarget: false, newTarget: false)
-        ),
+            () => new GeneratedQueryFixture.EditModelOpQueryWorld(Orders, newTarget: false)
+        )
+        {
+            HasUnpromotedColumn = true,
+        },
         new(
             "order-new",
             EmTargetKind.Element,
             NewOrigin: true,
             HasParentMove: false,
             QueryLayout(targetTable: Orders, newTarget: true),
-            () =>
-                new GeneratedQueryFixture.EditModelOpQueryWorld(lineTarget: false, newTarget: true)
-        ),
+            () => new GeneratedQueryFixture.EditModelOpQueryWorld(Orders, newTarget: true)
+        )
+        {
+            HasUnpromotedColumn = true,
+        },
         new(
             "line-saved",
             EmTargetKind.Element,
             NewOrigin: false,
             HasParentMove: true,
             QueryLayout(targetTable: Lines, newTarget: false),
-            () =>
-                new GeneratedQueryFixture.EditModelOpQueryWorld(lineTarget: true, newTarget: false)
+            () => new GeneratedQueryFixture.EditModelOpQueryWorld(Lines, newTarget: false)
         ),
         new(
             "line-new",
@@ -68,7 +81,7 @@ internal static class EditModelOpGroups
             NewOrigin: true,
             HasParentMove: true,
             QueryLayout(targetTable: Lines, newTarget: true),
-            () => new GeneratedQueryFixture.EditModelOpQueryWorld(lineTarget: true, newTarget: true)
+            () => new GeneratedQueryFixture.EditModelOpQueryWorld(Lines, newTarget: true)
         ),
         new(
             "note-saved",
@@ -102,16 +115,92 @@ internal static class EditModelOpGroups
             ProfileLayout(newTarget: true),
             () => new GeneratedInMemoryFixture.EditModelOpProfileWorld(newTarget: true)
         ),
+        new(
+            "root-saved",
+            EmTargetKind.Root,
+            NewOrigin: false,
+            HasParentMove: false,
+            QueryLayout(targetTable: Customers, newTarget: false),
+            () => new GeneratedQueryFixture.EditModelOpQueryWorld(Customers, newTarget: false)
+        ),
+        new(
+            "customer-collection-saved",
+            EmTargetKind.Element,
+            NewOrigin: false,
+            HasParentMove: false,
+            CustomerListLayout(),
+            () => new GeneratedQueryFixture.EditModelOpCustomerListWorld()
+        )
+        {
+            HasDescendantMoves = true,
+
+            // 削除を保存した顧客を戻した部分木の 2 回目の保存：印の注文を MarkAdded せずに・MarkAdded して・印の注文の下に印の明細・
+            // 印の無い子孫だけ、と戻した子の取り外し
+            RequiredRunIds =
+            [
+                "customer-collection-saved/MC,RM/none/AcceptSaved/Target",
+                "customer-collection-saved/MC,RM/none/AcceptSaved/Target,MA",
+                "customer-collection-saved/MS,RM/none/AcceptSaved/Target,MA",
+                "customer-collection-saved/RM/none/AcceptSaved/Target",
+                "customer-collection-saved/RM/none/AcceptSaved/Target,RC",
+            ],
+        },
     ];
+
+    /// <summary>
+    /// 3 階層の世界を根のコレクションで読んだ最初の行（一覧の顧客 1・注文 100〔明細 1000・1001〕と 101。対象は顧客 1、子孫への手は
+    /// 注文 100 と明細 1000 に当たる）
+    /// </summary>
+    private static EmLayout CustomerListLayout()
+    {
+        var list = EmLayout.IdOf(CustomerList, 0);
+        var customer = EmLayout.IdOf(Customers, 1);
+        var order = EmLayout.IdOf(Orders, 100);
+        var line = EmLayout.IdOf(Lines, 1000);
+        var rows = new List<EmSeedRow>
+        {
+            new(list, CustomerList, 0, null, EmRowKind.List, "", Stored: false),
+            new(customer, Customers, 1, list, EmRowKind.Element, "s1", Stored: true),
+            new(order, Orders, 100, customer, EmRowKind.Element, "s100", Stored: true),
+            new(
+                EmLayout.IdOf(Orders, 101),
+                Orders,
+                101,
+                customer,
+                EmRowKind.Element,
+                "s101",
+                Stored: true
+            ),
+            new(line, Lines, 1000, order, EmRowKind.Element, "s1000", Stored: true),
+            new(
+                EmLayout.IdOf(Lines, 1001),
+                Lines,
+                1001,
+                order,
+                EmRowKind.Element,
+                "s1001",
+                Stored: true
+            ),
+        };
+
+        return new EmLayout(
+            rows,
+            customer,
+            Customers,
+            [Customers, Orders, Lines],
+            ChildId: order,
+            GrandchildId: line
+        );
+    }
 
     /// <summary>3 階層の世界の最初の行（顧客 1・注文 100〔明細 1000・1001〕と 101）</summary>
     private static EmLayout QueryLayout(string targetTable, bool newTarget)
     {
-        var customer = EmLayout.IdOf("customers", 1);
+        var customer = EmLayout.IdOf(Customers, 1);
         var order = EmLayout.IdOf(Orders, 100);
         var rows = new List<EmSeedRow>
         {
-            new(customer, "customers", 1, null, EmRowKind.Root, "s1", Stored: true),
+            new(customer, Customers, 1, null, EmRowKind.Root, "s1", Stored: true),
             new(order, Orders, 100, customer, EmRowKind.Element, "s100", Stored: true),
             new(
                 EmLayout.IdOf(Orders, 101),
@@ -157,19 +246,27 @@ internal static class EditModelOpGroups
             );
         }
 
-        var target = newTarget
-            ? EmLayout.IdOf(targetTable, NewKey)
+        var target =
+            newTarget ? EmLayout.IdOf(targetTable, NewKey)
+            : targetTable == Customers ? customer
             : EmLayout.IdOf(targetTable, targetTable == Orders ? 100 : 1000);
-        return new EmLayout(rows, target, targetTable, [Orders, Lines]);
+
+        // 根が対象の群は根の行も店と比べる（根の削除・編集が店に出る）
+        return new EmLayout(
+            rows,
+            target,
+            targetTable,
+            targetTable == Customers ? [Customers, Orders, Lines] : [Orders, Lines]
+        );
     }
 
     /// <summary>版つきの世界の最初の行（ガジェット 1・ノート 10 と 11）</summary>
     private static EmLayout NoteLayout(bool newTarget)
     {
-        var gadget = EmLayout.IdOf("gadgets", 1);
+        var gadget = EmLayout.IdOf(Gadgets, 1);
         var rows = new List<EmSeedRow>
         {
-            new(gadget, "gadgets", 1, null, EmRowKind.Root, "s1", Stored: true),
+            new(gadget, Gadgets, 1, null, EmRowKind.Root, "s1", Stored: true),
             new(
                 EmLayout.IdOf(Notes, 10),
                 Notes,
@@ -211,11 +308,11 @@ internal static class EditModelOpGroups
     /// <summary>単一の子の世界の最初の行（顧客 1・プロフィール 10。新しい対象の群はプロフィールを持たない顧客に 900 を付ける）</summary>
     private static EmLayout ProfileLayout(bool newTarget)
     {
-        var customer = EmLayout.IdOf("customers", 1);
+        var customer = EmLayout.IdOf(Customers, 1);
         var key = newTarget ? NewKey : 10;
         var rows = new List<EmSeedRow>
         {
-            new(customer, "customers", 1, null, EmRowKind.Root, "s1", Stored: true),
+            new(customer, Customers, 1, null, EmRowKind.Root, "s1", Stored: true),
             new(
                 EmLayout.IdOf(Profiles, key),
                 Profiles,

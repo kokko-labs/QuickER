@@ -34,6 +34,9 @@ internal static class EditModelOpDimensions
     /// <summary>段 3 の因子</summary>
     public const string AcceptFactor = "Accept";
 
+    /// <summary>段 4 の因子（台帳の照らす先の表 <see cref="BuildLedgerTable"/> だけが持つ）</summary>
+    public const string Stage4Factor = "Stage4";
+
     /// <summary>エンジンの部分の名前</summary>
     public const string Part = "EditModelOps";
 
@@ -46,22 +49,77 @@ internal static class EditModelOpDimensions
         "BR",
     };
 
-    /// <summary>段 2 の行を変える手の水準</summary>
-    private static readonly HashSet<string> MutatingStage2 = new(StringComparer.Ordinal)
-    {
-        "A-ED",
-        "A-MR",
-        "A-RM",
-        "B-ED",
-        "B-MR",
-        "B-RM",
-    };
+    /// <summary>段 2 の行を変える手の水準（保存用の組み立ての後に置く位置 A・B だけ。位置 F の手は組み立て直しの前に置く）</summary>
+    private static readonly HashSet<string> MutatingStage2 = EditModelOpSequence
+        .Stage2Options.Where(option =>
+            option.Point is EmPoint.BeforeSave or EmPoint.BeforeAccept
+            && EditModelOpVocabulary.Mutates(option.Move)
+        )
+        .Select(option => EditModelOpVocabulary.Stage2LevelOf(option.Point, option.Move))
+        .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>段 2 の水準の名前 → 位置と手</summary>
+    private static readonly Dictionary<string, (EmPoint Point, EmMove Move)> Stage2ByLevel =
+        EditModelOpSequence.Stage2Options.ToDictionary(
+            option => EditModelOpVocabulary.Stage2LevelOf(option.Point, option.Move),
+            StringComparer.Ordinal
+        );
+
+    /// <summary>型として呼べる割り当ての因子（段 3 は呼べるかに関わらない）</summary>
+    private static readonly string[] CallableFactors =
+    [
+        GroupFactor,
+        Move1Factor,
+        Move2Factor,
+        Stage2Factor,
+    ];
+
+    /// <summary>型として呼べる完成した割り当て（群・段 1・段 2）の、因子の部分集合ごとの射影（部分の割り当ての判定に使う）</summary>
+    private static readonly Lazy<HashSet<string>> CallableProjections = new(
+        BuildCallableProjections
+    );
 
     /// <summary>群（次元表の水準の順）</summary>
     public static IReadOnlyList<EmGroup> Groups => EditModelOpGroups.All;
 
     /// <summary>次元表</summary>
     public static DimensionTable Table { get; } = BuildTable();
+
+    /// <summary>台帳の照らす先の表（次元表に段 4 の因子を足したもの）</summary>
+    /// <remarks>
+    /// <para>
+    /// 段 4（受け入れの後の戻しとその後の手）は判定役が受け入れの後の形から決めるので、網羅の計数の次元表 <see cref="Table"/> には入れない。
+    /// 分岐の軸の台帳の水準（戻しを跨ぐ）が段 4 の手を生成の表の水準として照らせるように、QuickER.Tests の照らす先の出どころだけがこの表を読む。
+    /// </para>
+    /// <para>段 4 の水準は、戻し全部と、子孫への手を持つ群が戻した対象の子へ当てる手（MarkAdded・Remove）の組。</para>
+    /// </remarks>
+    public static DimensionTable BuildLedgerTable()
+    {
+        var restores = Enum.GetValues<EmRestore>();
+        var levels = restores
+            .Select(restore => EditModelOpVocabulary.Stage4LevelOf(restore, EmMove.None))
+            .Concat(
+                new[] { EmMove.MarkChildAdded, EmMove.RemoveChild }.Select(move =>
+                    EditModelOpVocabulary.Stage4LevelOf(EmRestore.Target, move)
+                )
+            )
+            .Select(name => new Level(name))
+            .ToList();
+
+        return new DimensionTable(
+            Table.EngineId,
+            [
+                .. Table.Factors,
+                new Factor(
+                    Stage4Factor,
+                    levels,
+                    "段 4（受け入れの後の戻しとその後の手。台帳の照らす先だけが読む）"
+                ),
+            ],
+            Table.Strength3Groups,
+            IsCallable
+        );
+    }
 
     /// <summary>台帳の行</summary>
     public static EngineDescriptor Descriptor { get; } =
@@ -106,10 +164,27 @@ internal static class EditModelOpDimensions
             return "restore-while-in-collection";
         }
 
+        // 段 2 の戻しも、段 1 の後に対象がコレクションの外にあるときだけ作る
         if (
-            group.HasParentMove
-            && ((move1 == "CL" && move2 == "PR") || (move1 == "PR" && move2 == "CL"))
+            group.TargetKind == EmTargetKind.Element
+            && Stage2ByLevel[assignment[Stage2Factor]].Move == EmMove.Restore
+            && !TargetOffAfter(move1, move2)
         )
+        {
+            return "restore-while-in-collection";
+        }
+
+        var (point, stage2Move) = Stage2ByLevel[assignment[Stage2Factor]];
+
+        // 保存に入る組み立ての前の手（段 1 の 2 手と位置 F の手）
+        string[] beforeSave =
+        [
+            move1,
+            move2,
+            point == EmPoint.AfterFailedSave ? EditModelOpVocabulary.LevelOf(stage2Move) : "none",
+        ];
+
+        if (group.HasParentMove && beforeSave.Contains("CL") && beforeSave.Contains("PR"))
         {
             return "deleted-parent-with-released-children";
         }
@@ -122,7 +197,53 @@ internal static class EditModelOpDimensions
             return "accept-changes-after-later-change";
         }
 
+        if (
+            group.TargetKind == EmTargetKind.Root
+            && assignment[AcceptFactor] == nameof(EmAccept.AcceptChanges)
+            && RootMarkedAtSave(beforeSave[0], beforeSave[1], beforeSave[2])
+        )
+        {
+            return "accept-changes-on-deleted-root";
+        }
+
         return null;
+    }
+
+    /// <summary>根の削除の印が保存の組み立てで立っているか（段 1 の 2 手と位置 F の手を当てた後）</summary>
+    private static bool RootMarkedAtSave(string move1, string move2, string failedSaveMove)
+    {
+        var marked = false;
+        var open = false;
+        var snapshot = false;
+
+        foreach (var move in new[] { move1, move2, failedSaveMove })
+        {
+            switch (move)
+            {
+                case "MR":
+                    marked = true;
+                    break;
+                case "BM":
+                    if (!open)
+                    {
+                        open = true;
+                        snapshot = marked;
+                    }
+
+                    marked = true;
+                    break;
+                case "BE" or "CE":
+                    if (open)
+                    {
+                        marked = snapshot;
+                        open = false;
+                    }
+
+                    break;
+            }
+        }
+
+        return marked;
     }
 
     /// <summary>
@@ -247,6 +368,9 @@ internal static class EditModelOpDimensions
             EmMove.RemoveParent,
             EmMove.Detach,
             EmMove.BeginDetachCancel,
+            EmMove.BeginMark,
+            EmMove.MarkChildRemoved,
+            EmMove.MarkChildAndGrandchildRemoved,
         }
             .Select(move => new Level(EditModelOpVocabulary.LevelOf(move)))
             .ToList();
@@ -276,7 +400,7 @@ internal static class EditModelOpDimensions
                     Enum.GetValues<EmAccept>()
                         .Select(accept => new Level(accept.ToString()))
                         .ToList(),
-                    "段 3 の受け入れ"
+                    "段 3（保存のフックと受け入れ）"
                 ),
             ],
             [new FactorGroup(GroupFactor, Move1Factor, Move2Factor)],
@@ -284,47 +408,158 @@ internal static class EditModelOpDimensions
         );
     }
 
-    /// <summary>型として呼べる割り当てか（原理的に起こり得ない組だけを偽にする）</summary>
-    private static bool IsCallable(IReadOnlyDictionary<string, string> assignment)
-    {
-        assignment.TryGetValue(GroupFactor, out var groupId);
-        assignment.TryGetValue(Move1Factor, out var move1);
-        assignment.TryGetValue(Move2Factor, out var move2);
+    /// <summary>型として呼べる割り当てか（原理的に起こり得ない組だけを偽にする。部分の割り当ては、呼べる完成した割り当てに含まれるか）</summary>
+    private static bool IsCallable(IReadOnlyDictionary<string, string> assignment) =>
+        CallableProjections.Value.Contains(
+            ProjectionKey(
+                CallableFactors
+                    .Select(factor => assignment.TryGetValue(factor, out var level) ? level : null)
+                    .ToArray()
+            )
+        );
 
+    /// <summary>完成した割り当て（群・段 1 の 2 手・段 2）が型として呼べるか</summary>
+    private static bool IsCallableFull(EmGroup group, string move1, string move2, string stage2)
+    {
         // 表現：手が 1 つの列は 2 手目を none にする（1 手目が none で 2 手目がある割り当ては列を表さない）
-        if (move1 == "none" && move2 is not null && move2 != "none")
+        if (move1 == "none" && move2 != "none")
         {
             return false;
         }
 
-        var group = groupId is null ? null : Groups.Single(group => group.Id == groupId);
+        // 群の対象の形に無い手は呼べない（インデクサ・Clear・Remove はコレクションだけ、null の代入は単一の子だけ、親を外すのは孫だけ、
+        // 子孫の削除の印は子孫への手を持つ群だけ）
+        if (!HasMove(group, move1) || !HasMove(group, move2))
+        {
+            return false;
+        }
 
-        // 群の対象の形に無い手は呼べない（インデクサ・Clear・Remove はコレクションだけ、null の代入は単一の子だけ、親を外すのは孫だけ）
-        var candidates = group is null ? Groups : [group];
-
+        // 置き換え（インデクサ）は対象がコレクションにあるときだけ呼べる（位置が要る）
         if (
-            !candidates.Any(candidate =>
-                HasMove(candidate, move1)
-                && HasMove(candidate, move2)
-                && !(
-                    candidate.TargetKind == EmTargetKind.Element
-                    && move2 == "RP"
-                    && move1 is not null
-                    && TakesTargetOff.Contains(move1)
-                )
-            )
+            group.TargetKind == EmTargetKind.Element
+            && move2 == "RP"
+            && TakesTargetOff.Contains(move1)
         )
         {
-            // 置き換え（インデクサ）は対象がコレクションにあるときだけ呼べる（位置が要る）
             return false;
         }
 
-        return true;
+        var (_, stage2Move) = Stage2ByLevel[stage2];
+
+        // 根は外すコレクションも付け直すナビゲーションも持たない（外す手・戻す手が無い）
+        if (group.TargetKind == EmTargetKind.Root && stage2Move is EmMove.Remove or EmMove.Restore)
+        {
+            return false;
+        }
+
+        // 昇格させない列の編集は、その列を持つ型の対象だけ（手書きの partial が ShouldMarkUpdated を偽にする列）
+        if (stage2Move == EmMove.EditUnpromoted && !group.HasUnpromotedColumn)
+        {
+            return false;
+        }
+
+        // 位置 F の Clear はコレクションの群だけ（段 1 の Clear と同じ）
+        if (stage2Move == EmMove.Clear && group.TargetKind != EmTargetKind.Element)
+        {
+            return false;
+        }
+
+        // 段 2 の取り消しの水準は、段 1 が開いたまま残した行の編集を取り消す手（開いた行の編集が無ければ取り消す手が無い）
+        return stage2Move != EmMove.CancelEdit || EditOpenAfter(group, move1, move2);
     }
 
-    /// <summary>群の段 1 の語彙に手があるか（none と、割り当てに無い因子は真）</summary>
-    private static bool HasMove(EmGroup group, string? level) =>
-        level is null
-        || level == "none"
+    /// <summary>段 1 の 2 手の後に対象がコレクションの外にあるか（コレクションの要素の群）</summary>
+    private static bool TargetOffAfter(string move1, string move2) =>
+        TakesTargetOff.Contains(move2) || (TakesTargetOff.Contains(move1) && move2 != "RS");
+
+    /// <summary>段 1 の 2 手の後に対象の行の編集が開いているか</summary>
+    /// <remarks>
+    /// 開くのは BeginMark だけ。閉じるのは、行の編集を取り消す手（BeginEdit…CancelEdit の手は開いた編集を取り消して閉じる）と、
+    /// コレクションにある要素を外す手（Remove・置き換え・Clear は外す要素の行の編集を手放す）。単一の子の null の代入と親を外す手は、
+    /// 対象の行の編集に触らない。
+    /// </remarks>
+    private static bool EditOpenAfter(EmGroup group, string move1, string move2)
+    {
+        var open = false;
+        var inCollection = group.TargetKind == EmTargetKind.Element;
+
+        foreach (var move in new[] { move1, move2 })
+        {
+            switch (move)
+            {
+                case "BM":
+                    open = true;
+                    break;
+                case "BE":
+                case "BN":
+                    open = false;
+                    break;
+                case "BR":
+                    open = false;
+                    inCollection = false;
+                    break;
+                case "RM" or "RP" or "CL" when group.TargetKind == EmTargetKind.Element:
+                    if (inCollection)
+                    {
+                        open = false;
+                        inCollection = false;
+                    }
+
+                    break;
+                case "RS" when group.TargetKind == EmTargetKind.Element:
+                    inCollection = true;
+                    break;
+            }
+        }
+
+        return open;
+    }
+
+    /// <summary>呼べる完成した割り当ての射影を作る</summary>
+    private static HashSet<string> BuildCallableProjections()
+    {
+        var moves = Table.Factor(Move1Factor).Levels.Select(level => level.Name).ToList();
+        var projections = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var group in Groups)
+        {
+            foreach (var move1 in moves)
+            {
+                foreach (var move2 in moves)
+                {
+                    foreach (var stage2 in Stage2ByLevel.Keys)
+                    {
+                        if (!IsCallableFull(group, move1, move2, stage2))
+                        {
+                            continue;
+                        }
+
+                        string[] levels = [group.Id, move1, move2, stage2];
+
+                        for (var mask = 0; mask < 1 << levels.Length; mask++)
+                        {
+                            projections.Add(
+                                ProjectionKey(
+                                    levels
+                                        .Select((level, i) => (mask & (1 << i)) != 0 ? level : null)
+                                        .ToArray()
+                                )
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        return projections;
+    }
+
+    /// <summary>射影の鍵（割り当てに無い因子は *）</summary>
+    private static string ProjectionKey(string?[] levels) =>
+        string.Join("|", levels.Select(level => level ?? "*"));
+
+    /// <summary>群の段 1 の語彙に手があるか（none は真）</summary>
+    private static bool HasMove(EmGroup group, string level) =>
+        level == "none"
         || group.Stage1Vocabulary.Any(move => EditModelOpVocabulary.LevelOf(move) == level);
 }

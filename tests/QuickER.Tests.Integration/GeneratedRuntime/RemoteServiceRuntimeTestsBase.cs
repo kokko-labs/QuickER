@@ -89,13 +89,34 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
     private IOrderRemoteRepository Orders =>
         _clientProvider!.GetRequiredService<IOrderRemoteRepository>();
 
-    /// <summary>共通のシードデータ（customers: 1=Alice, 2=Bob / orders: 4 件）を HTTP 経由で投入する</summary>
+    /// <summary>注文日時の最大（シードの注文 11 の placed_at。小数秒を持つ素の DateTime）</summary>
+    private static readonly DateTime LatestPlacedAt = new(
+        2026,
+        3,
+        4,
+        5,
+        6,
+        7,
+        890,
+        DateTimeKind.Unspecified
+    );
+
+    /// <summary>共通のシードデータ（customers: 1=Alice, 2=Bob / orders: 4 件・placed_at は 2 件）を HTTP 経由で投入する</summary>
     private async Task SeedAsync()
     {
         await Customers.InsertAsync(NewCustomer(1, "Alice"), Ct);
         await Customers.InsertAsync(NewCustomer(2, "Bob"), Ct);
-        await Orders.InsertAsync(NewOrder(10, 1, 100m, "apple pie"), Ct);
-        await Orders.InsertAsync(NewOrder(11, 1, 50m, "banana"), Ct);
+        await Orders.InsertAsync(
+            NewOrder(
+                10,
+                1,
+                100m,
+                "apple pie",
+                new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Unspecified)
+            ),
+            Ct
+        );
+        await Orders.InsertAsync(NewOrder(11, 1, 50m, "banana", LatestPlacedAt), Ct);
         await Orders.InsertAsync(NewOrder(12, 2, 200m, "apple juice"), Ct);
         await Orders.InsertAsync(NewOrder(13, 1, 75m, null), Ct);
     }
@@ -109,7 +130,8 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
         int orderId,
         int customerId,
         decimal amount,
-        string? memo
+        string? memo,
+        DateTime? placedAt = null
     ) =>
         new()
         {
@@ -117,6 +139,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
             CustomerId = CustomerIdValue.Create(customerId),
             Amount = AmountValue.Create(amount),
             Memo = memo is null ? null : MemoValue.Create(memo),
+            PlacedAt = placedAt is { } placed ? PlacedAtValue.Create(placed) : null,
         };
 
     /// <summary>3. 名前付きクエリ（DSL 一覧＋ページング・件数・単一）が HTTP 越しに同じ結果を返す</summary>
@@ -246,7 +269,12 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
         apples.Select(o => o.OrderId.Value).Should().BeEquivalentTo([10, 12]);
     }
 
-    /// <summary>5. 射影・スカラー・自由 SQL・manual クエリが HTTP 越しに機能する</summary>
+    /// <summary>5. 射影・スカラー（数・日時）・自由 SQL・manual クエリが HTTP 越しに機能する</summary>
+    /// <remarks>
+    /// <para>
+    /// 日時のスカラーの応答の説明書の照合は分岐の軸の台帳の項目 m6-no2 の照らす先。
+    /// </para>
+    /// </remarks>
     [Fact(
         DisplayName = "[RemoteService] 5: 射影・スカラー・自由 SQL・manual が HTTP 越しに機能する"
     )]
@@ -264,6 +292,11 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
             .Should()
             .Be(225m);
         (await Orders.SumAmountsAsync(999, Ct)).Should().BeNull();
+
+        // スカラーの日時（応答の根が素の DateTime?。説明書の照合は時差の無い値を format なしの文字列と照らす）
+        (await Orders.LatestPlacedAtAsync(Ct))
+            .Should()
+            .Be(LatestPlacedAt);
 
         // 自由 SQL の IN 展開
         var raw = await Orders.GetByIdsRawAsync([12, 10], Ct);

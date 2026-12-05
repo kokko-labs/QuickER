@@ -322,17 +322,28 @@ It looks at each entity the mapper built, and at its state after the save:
 - A child deletion a hook skipped stays pending: a `Remove()` row stays in the deletion tracking, and a `MarkRemoved()` row stays in the collection.
 - A deleted row is cleaned up as described in [Removing rows](#removing-rows-remove-versus-markremoved).
   A deleted root stays `Removed`, and so does a deleted single cascade child.
+- The entity of a root does not show whether a hook skipped its deletion.
+  Pass `deletionSkipped: true` to `AcceptSaved(editModel, entity, deletionSkipped)` when it did, and a predicate to `AcceptSaved(editModels, entities, deletionSkipped)` for the elements of a root collection whose deletion it skipped.
+  Without the argument, every deletion counts as done.
 
 **Changes made while the save runs stay pending.**
 An edit, a `MarkRemoved()` or a `Remove()` made after the graph was built and before `AcceptSaved` is not part of that save.
 Accepting the save keeps it, and the next save writes it.
-An edited value survives the read-back and its row becomes Updated.
+An edited value survives the read-back and its row becomes Updated, unless `ShouldMarkUpdated` leaves every edited column out, as it does for an edit outside a save.
+An input typed afterwards survives too, and one that cannot be converted keeps its conversion error.
 A row marked afterwards stays `Removed`, and a row removed afterwards stays in the deletion tracking.
 A value counts as edited when it differs from the value at the build, compared the way the property setter compares.
 A single cascade child that was swapped out after the build is accepted too, since the save wrote it.
+A deletion undone after the build is the exception, since the save still deleted the row.
+A row added back to its collection, or one whose `MarkRemoved()` a `CancelEdit` undid, becomes `Added` with the rows below it, and the next save inserts them again.
+This holds for a root, a root collection, a child collection and a single cascade child alike, unless a hook skipped the deletion.
+
+> **Known limitation**: a single cascade child whose deletion a hook skipped is accepted as deleted, since its parent's entity does not show the skip.
+> When that deletion was undone after the build, the child becomes `Added`, and the next save tries to insert a row that is still stored and fails on the primary key.
 
 The edit model's own `AcceptChanges()` accepts the edit model without looking at the save.
 It marks every row Unchanged, rows a hook skipped included, and reads nothing back.
+A root whose deletion was saved becomes Unchanged too, although its row is gone, since a root has no collection to leave.
 Use `AcceptSaved` after a save.
 
 **Loading, accepting or removing an edit model ends a row edit in progress.**
@@ -372,6 +383,7 @@ Deleting a child row takes one of two forms, which differ only in where the row 
 
 Either way the row is deleted on save, as long as you passed `includeRemoved: true`, and either way only its key takes part in the delete.
 Adding the very same instance back cancels the deletion tracking and restores the state the row had before it was removed.
+An edit made while the row was out counts as it would on screen, here and in `Clear()`: a row that comes back `Unchanged` comes back `Updated` instead, so the next save writes the edit.
 
 `Clear()` is the exception: it is a wipe of the display, not a delete, so it also **drops the deletions that were pending**.
 Rows set aside by an earlier `Remove()` no longer reach the save.
@@ -389,6 +401,7 @@ The cleanup after a confirmed save (`mapper.AcceptSaved` or `AcceptChanges()`) i
 - Rows set aside by `Remove()` leave the tracking list and become Added again, subtree and all.
   Their stored rows are gone together with their cascade descendants, so adding the same instance back means inserting the whole graph as new rows.
   Descendants marked with `MarkRemoved()` stay out of that graph: they are dropped like a new row removed before it was saved.
+  The rows below such a descendant become Added the same way, so marking it with `MarkAdded()` afterwards inserts it together with them.
 - Rows left in the collection by `MarkRemoved()` leave the collection.
   A deleted row must not come back as an ordinary one.
   The departed row stays `Removed` and is not a deletion target for the next save either.
@@ -404,6 +417,7 @@ It has no stored row to delete, so the mapper leaves it out of the entity graph,
 Accepting the save takes it out of its collection.
 A new row removed after it was built for a save, and before that save is accepted, is tracked for deletion until the acceptance, since the save may insert it.
 If the save inserted it, it stays tracked and the next save deletes it; otherwise accepting drops it.
+Under a row whose deletion was part of the save, nothing was inserted, so accepting drops it, even when a hook skipped that deletion.
 If that save throws instead, the row stays in `RemovedItems` and keeps `HasChanges` true.
 The next build for saving leaves it out, and accepting that save drops it.
 A single cascade child of this kind stays on its navigation, still `Removed`, as above.
@@ -723,7 +737,7 @@ The generated method calls `.Include(x => x.Navigation)` right after `Query()`, 
 The SQL Server repository still reads them in one statement.
 
 A navigation the generator cannot use is left out with a warning that names the query and the relationship, and the rest of the query is generated.
-That covers a relationship no longer in the diagram, an end without a navigation (many-to-many, a composite key, unresolved columns, or the parent end of a self-reference), a relationship the query's table is not on at that end, and the same navigation given twice.
+That covers a relationship no longer in the diagram, an end without a navigation (many-to-many, a composite key, unresolved columns, or the parent end of a self-reference), an end that cannot be reached because the query's table is not at the other end of the relationship, and the same navigation given twice.
 It also covers an end whose table (the child table of a child end, the parent table of a parent end) does not have a single-column primary key: the generated repositories and the in-memory store read the rows a navigation reaches by a single key.
 A query of another shape (a count, a projection, raw SQL, and so on) gets one warning and none of its navigations.
 The dialog and `set_query` refuse these before saving, so the warnings come from a diagram that changed later or a file edited by hand.
@@ -1184,7 +1198,7 @@ A value Before wrote to the entity stays on it when the row is skipped, and when
 The mapper's `AcceptSaved` therefore keeps the edit model of a skipped insert or update as it was, and the next save tries it again (see [Edit model save workflow](#edit-model-save-workflow)).
 A skipped deletion of a child in a collection also stays pending, because the child stays in its parent's collection.
 A skipped deletion of a root or of a single cascade child cannot be told apart from a deletion that ran: both leave the entity `Removed`.
-`AcceptSaved` treats it as deleted and leaves the edit model `Removed`.
+`AcceptSaved` treats it as deleted and leaves the edit model `Removed`, unless you pass `deletionSkipped` for a root or a root collection.
 
 Because a skip is isolated, consistency is the hook author's responsibility.
 In particular, deletes run children-first, so **returning `false` for only the root of a subtree delete leaves the children deleted and the root behind**.

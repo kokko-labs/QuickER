@@ -81,6 +81,13 @@ public sealed class SchemaImportResult
     /// 同期の画面が <see cref="SyncPlanContext.RebuildBlockers"/> へ渡し、計画がその作り直しを外す。
     /// </remarks>
     public IReadOnlyList<TableRebuildBlocker> RebuildBlockers { get; init; } = [];
+
+    /// <summary>足す列の宣言の型を限る DB の表（図の外の情報）</summary>
+    /// <remarks>
+    /// 現状は SQLite だけが埋める（STRICT の表）。ほかの方言と、そうした表の無い DB では空。同期の画面が
+    /// <see cref="SyncPlanContext.ColumnTypeRestrictions"/> へ渡し、計画がその表が断る型の列の追加を外す。
+    /// </remarks>
+    public IReadOnlyList<ITableColumnTypeRestriction> ColumnTypeRestrictions { get; init; } = [];
 }
 
 /// <summary>接続文字列から DB スキーマを取得して意味モデルへ変換するインポーター（DB 方言ごとに実装）</summary>

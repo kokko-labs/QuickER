@@ -21,6 +21,7 @@ internal static class RowBaselineTables
     /// <summary>札の対象の表（今の Id と札）</summary>
     public static IReadOnlyList<BaselineTable> All() =>
         [
+            new(EditModelScenarioTables.Name, EditModelScenarioTables.Entries()),
             new(
                 nameof(PostgreSqlQueryParameterInterceptorTests),
                 PostgreSqlQueryParameterInterceptorTests.BaselineEntries

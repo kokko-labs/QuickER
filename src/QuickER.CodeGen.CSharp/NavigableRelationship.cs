@@ -33,12 +33,14 @@ internal sealed record NavigableRelationshipEnds(
 /// リレーションが生成コードのナビゲーションを作れるかの判定の正本
 /// </summary>
 /// <remarks>
+/// <para>
 /// ナビゲーションの解決（<c>CSharpGenerationModelBuilder.ResolveAllNavigations</c>）・名前付け
 /// （<c>ResolveNavigationNames</c>）・名前付きクエリの Include の判定（<see cref="Queries.QueryIncludeRules"/>）が
 /// 同じ規則を通す（写しを作ると、Include が指せるナビゲーションと生成されるナビゲーションが食い違う）。
 /// 判定の順は多対多 → 両端の表 → 複合 → 列の解決で、生成の警告の種類を決める。
 /// 自己参照（親と子が同じ表）は子の一覧のナビゲーションだけを作る（親参照を作らない）。それは
 /// <see cref="HasParentReference"/> が答える。
+/// </para>
 /// </remarks>
 internal static class NavigableRelationship
 {

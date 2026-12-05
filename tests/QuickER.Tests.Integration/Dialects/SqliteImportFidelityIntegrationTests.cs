@@ -346,6 +346,100 @@ CREATE TABLE child (
     }
 
     /// <summary>
+    /// 取り込まなかった親への外部キーを、親が DB にあって取込が外した表か範囲の外かで告げ分けることを検証する
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// DB にあるかは SQLite と同じ名前の規則（ASCII だけ大文字小文字を無視し、前後の空白を除かない）で引く。取り込んだ表と
+    /// ASCII の外の大文字小文字・前後の空白だけ違う DB に無い親は範囲の外（<see cref="SchemaImportWarningKind.ForeignKeyOutsideScope"/>）、
+    /// 名前の衝突で捨てた双子とその ASCII の大文字小文字違いは外した表（<see cref="SchemaImportWarningKind.ForeignKeyToExcludedTable"/>）。
+    /// 図の名前の規則（<c>SchemaNames</c>）で引くと、行 non-ascii-case-of-imported・padded-of-imported が外した表と告げて赤になる
+    /// （6 回目の効果測定の 6XSB7・台帳の項目 m6-xsb7）。
+    /// </para>
+    /// </remarks>
+    [Theory(
+        DisplayName = "[Integration] SQLite: 取り込まなかった親への外部キーは、親が DB にあって外した表か範囲の外かを SQLite の名前の規則で告げ分ける"
+    )]
+    [InlineData(
+        "missing",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY);"
+            + "CREATE TABLE child (id INTEGER PRIMARY KEY, r INTEGER REFERENCES ghost (id));",
+        "ghost",
+        false
+    )]
+    [InlineData(
+        "non-ascii-case-of-imported",
+        "CREATE TABLE \"Äb\" (id INTEGER PRIMARY KEY);"
+            + "CREATE TABLE child (id INTEGER PRIMARY KEY, r INTEGER REFERENCES \"äb\" (id));",
+        "äb",
+        false
+    )]
+    [InlineData(
+        "padded-of-imported",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY);"
+            + "CREATE TABLE child (id INTEGER PRIMARY KEY, r INTEGER REFERENCES \" p\" (id));",
+        " p",
+        false
+    )]
+    [InlineData(
+        "discarded-case-twin",
+        "CREATE TABLE \"Äb\" (id INTEGER PRIMARY KEY);CREATE TABLE \"äb\" (id INTEGER PRIMARY KEY);"
+            + "CREATE TABLE child (id INTEGER PRIMARY KEY, r INTEGER REFERENCES \"äb\" (id));",
+        "äb",
+        true
+    )]
+    [InlineData(
+        "discarded-case-twin-ascii-variant",
+        "CREATE TABLE \"Äb\" (id INTEGER PRIMARY KEY);CREATE TABLE \"äb\" (id INTEGER PRIMARY KEY);"
+            + "CREATE TABLE child (id INTEGER PRIMARY KEY, r INTEGER REFERENCES \"äB\" (id));",
+        "äB",
+        true
+    )]
+    [InlineData(
+        "discarded-padded-twin",
+        "CREATE TABLE \" p\" (id INTEGER PRIMARY KEY);CREATE TABLE p (id INTEGER PRIMARY KEY);"
+            + "CREATE TABLE child (id INTEGER PRIMARY KEY, r INTEGER REFERENCES p (id));",
+        "p",
+        true
+    )]
+    public async Task Import_ForeignKeyToParentNotImported_IsClassifiedBySqliteNameRules(
+        string form,
+        string ddl,
+        string detail,
+        bool parentExcluded
+    )
+    {
+        using var db = SqliteTempDatabase.Create();
+
+        await db.ApplyDdlAsync(ddl, Ct);
+
+        await using var conn = await db.OpenReadOnlyConnectionAsync(Ct);
+        var result = await new SqliteSchemaImporter().ImportAsync(conn, Ct);
+
+        result.Relationships.Should().BeEmpty(because: form);
+        result
+            .Warnings.Where(w =>
+                w.Kind
+                    is SchemaImportWarningKind.ForeignKeyToExcludedTable
+                        or SchemaImportWarningKind.ForeignKeyOutsideScope
+            )
+            .Select(w => (w.Kind, w.TableName, w.Detail))
+            .Should()
+            .Equal(
+                [
+                    (
+                        parentExcluded
+                            ? SchemaImportWarningKind.ForeignKeyToExcludedTable
+                            : SchemaImportWarningKind.ForeignKeyOutsideScope,
+                        "child",
+                        detail
+                    ),
+                ],
+                because: form
+            );
+    }
+
+    /// <summary>
     /// 親の列を 1 列でも解決できない外部キーは、解けた構成列もリレーションにせず、子の表に 1 件だけ告げる（5 回目の効果測定の 5XSB1）
     /// </summary>
     /// <remarks>
@@ -618,6 +712,66 @@ CREATE TABLE widgets (
         {
             warnings.Should().BeEmpty(because: form);
         }
+    }
+
+    /// <summary>
+    /// 取込が、取り込んだ表のうち STRICT の表だけを足す列の型を限る事実（<see cref="SchemaImportResult.ColumnTypeRestrictions"/>）として
+    /// DB の綴りで持ち帰ることを検証するテスト（6 回目の効果測定の 6XSB6・台帳の項目 m6-xsb6）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 判定は <c>PRAGMA table_list</c> の <c>strict</c> の列で行い、原文を読まない（小文字の <c>strict</c> と WITHOUT ROWID との併記も同じ）。
+    /// 取り込まない表（名前の衝突で捨てた双子・ドットを含む表）は同期が触れないので事実に入れない。捨てた双子を入れると、計画は
+    /// SchemaNames の規則で同じ名前とみなす取り込んだ表の列の追加を外す。
+    /// </para>
+    /// <para>
+    /// 足す列の型の判定（大文字小文字・引数のある表記）は、実 SQLite の期待の行 realdb-grid-table-option-strict-add-* が型の水準で照らす。
+    /// </para>
+    /// </remarks>
+    [Theory(
+        DisplayName = "[Integration] SQLite: 取り込んだ STRICT の表だけを足す列の型を限る事実として持ち帰る"
+    )]
+    [InlineData("strict", "CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT) STRICT;", "t")]
+    [InlineData("lowercase-strict", "CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT) strict;", "t")]
+    [InlineData(
+        "strict-and-without-rowid",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT) STRICT, WITHOUT ROWID;",
+        "t"
+    )]
+    [InlineData(
+        "without-rowid-only",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT) WITHOUT ROWID;",
+        ""
+    )]
+    [InlineData("none", "CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT);", "")]
+    [InlineData(
+        "strict-case-twin-kept",
+        "CREATE TABLE \"Äb\" (id INTEGER PRIMARY KEY) STRICT; CREATE TABLE \"äb\" (id INTEGER PRIMARY KEY);",
+        "Äb"
+    )]
+    [InlineData(
+        "strict-case-twin-discarded",
+        "CREATE TABLE \"Äb\" (id INTEGER PRIMARY KEY); CREATE TABLE \"äb\" (id INTEGER PRIMARY KEY) STRICT;",
+        ""
+    )]
+    [InlineData("strict-dotted-name", "CREATE TABLE \"a.b\" (id INTEGER PRIMARY KEY) STRICT;", "")]
+    public async Task Import_StrictTables_AreReportedAsColumnTypeRestrictions(
+        string form,
+        string ddl,
+        string restrictedTables
+    )
+    {
+        using var db = SqliteTempDatabase.Create();
+
+        await db.ApplyDdlAsync(ddl, Ct);
+
+        await using var conn = await db.OpenReadOnlyConnectionAsync(Ct);
+        var result = await new SqliteSchemaImporter().ImportAsync(conn, Ct);
+
+        result
+            .ColumnTypeRestrictions.Select(r => r.TableName)
+            .Should()
+            .Equal(restrictedTables.Length == 0 ? [] : restrictedTables.Split(','), because: form);
     }
 
     /// <summary>
@@ -1008,6 +1162,55 @@ CREATE UNIQUE INDEX ux_users_live_email ON users (email) WHERE deleted = 0;
             .Should()
             .BeEquivalentTo(["ux_users_email", "ux_users_email_lower", "ux_users_live_email"]);
         result.Warnings.Should().BeEmpty();
+    }
+
+    /// <summary>補助オブジェクト（索引・トリガー）を名前の順でなく作られた順に取り込むことを検証する</summary>
+    /// <remarks>
+    /// <para>
+    /// 作り直しは補助オブジェクトを取込の順で作り直し、SQLite は同じ表・同じ時点のトリガーを後に作ったものから発火させる。
+    /// 名前の順で読むと、作った順と名前の順が逆の 2 つのトリガーの発火の順が作り直しで入れ替わる。行はどれも名前の順と
+    /// 作った順が逆で、名前の順で読むと赤になる（6 回目の効果測定の 6XSB4・台帳の項目 m6-xsb4）。
+    /// </para>
+    /// </remarks>
+    [Theory(DisplayName = "[Integration] SQLite: 補助オブジェクトは作られた順に取り込む")]
+    [InlineData(
+        "triggers-same-event",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT);CREATE TABLE log (seq INTEGER PRIMARY KEY, who TEXT);"
+            + "CREATE TRIGGER z_first AFTER INSERT ON t BEGIN INSERT INTO log (who) VALUES ('z'); END;"
+            + "CREATE TRIGGER a_second AFTER INSERT ON t BEGIN INSERT INTO log (who) VALUES ('a'); END;",
+        "z_first,a_second"
+    )]
+    [InlineData(
+        "indexes",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT, b TEXT);"
+            + "CREATE INDEX z_ix ON t (a);CREATE INDEX a_ix ON t (b);",
+        "z_ix,a_ix"
+    )]
+    [InlineData(
+        "index-and-trigger-across-tables",
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT);CREATE TABLE u (id INTEGER PRIMARY KEY, b TEXT);"
+            + "CREATE TRIGGER z_trg AFTER UPDATE ON u BEGIN SELECT 1; END;"
+            + "CREATE INDEX m_ix ON t (a);"
+            + "CREATE TRIGGER a_trg AFTER DELETE ON t BEGIN SELECT 1; END;",
+        "z_trg,m_ix,a_trg"
+    )]
+    public async Task Import_AuxiliaryObjects_AreReadInCreationOrder(
+        string form,
+        string ddl,
+        string expectedNames
+    )
+    {
+        using var db = SqliteTempDatabase.Create();
+
+        await db.ApplyDdlAsync(ddl, Ct);
+
+        await using var conn = await db.OpenReadOnlyConnectionAsync(Ct);
+        var result = await new SqliteSchemaImporter().ImportAsync(conn, Ct);
+
+        result
+            .AuxiliaryObjects.Select(a => a.Name)
+            .Should()
+            .Equal(expectedNames.Split(','), because: form);
     }
 
     /// <summary>ビューは取り込まず、ビューごとに ViewExcluded で名指しする（表示は種別ごとにまとめる）</summary>

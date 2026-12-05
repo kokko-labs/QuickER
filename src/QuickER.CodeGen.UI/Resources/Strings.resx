@@ -486,7 +486,7 @@ You can pass this file directly to the CLI as --config.</value>
     <value>{0} (relationship without a navigation)</value>
   </data>
   <data name="QueryDialog_IncludeEndMismatch" xml:space="preserve">
-    <value>{0} (the query's table is not on this end)</value>
+    <value>{0} (cannot be reached: the query's table is not at the other end)</value>
   </data>
   <data name="QueryDialog_IncludeRelatedKeyNotSingle" xml:space="preserve">
     <value>{0} (the table at that end does not have a single-column primary key)</value>

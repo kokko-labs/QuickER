@@ -761,6 +761,12 @@ namespace QuickER.Db.UI.Resources {
             }
         }
 
+        public static string SchemaSync_ExecuteConfirmAddColumnTypeRefusedByTable {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmAddColumnTypeRefusedByTable", resourceCulture);
+            }
+        }
+
         public static string SchemaSync_ExecuteConfirmDescriptionCharactersReplaced {
             get {
                 return ResourceManager.GetString("SchemaSync_ExecuteConfirmDescriptionCharactersReplaced", resourceCulture);

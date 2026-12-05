@@ -77,6 +77,7 @@ public class SqliteSchemaImporter : ISchemaImporter
             tables,
             tableCreateSql,
             withoutRowidByTable,
+            strictTables,
             tableWarnings,
             excludedNames,
             replayTableSql
@@ -175,6 +176,9 @@ public class SqliteSchemaImporter : ISchemaImporter
             ColumnDefaults = defaults,
             LiveDependentCheck = liveDependentCheck,
             RebuildBlockers = rebuildBlockers,
+            ColumnTypeRestrictions = strictTables
+                .Select(table => (ITableColumnTypeRestriction)new SqliteStrictTable(table))
+                .ToList(),
         };
     }
 
@@ -217,6 +221,7 @@ ORDER BY name;";
         Dictionary<string, SchemaTableEntry> Tables,
         Dictionary<string, string> CreateSql,
         Dictionary<string, bool> WithoutRowidByTable,
+        List<string> StrictTables,
         List<SchemaImportWarning> Warnings,
         List<string> ExcludedNames,
         List<(string Name, string? Sql)> ReplayTableSql
@@ -228,6 +233,9 @@ ORDER BY name;";
         var dict = new Dictionary<string, SchemaTableEntry>(SchemaTableEntry.KeyComparer);
         var createSql = new Dictionary<string, string>(SchemaNames.Comparer);
         var withoutRowidByTable = new Dictionary<string, bool>(StringComparer.Ordinal);
+
+        // 取り込んだ表のうち STRICT の表（足す列の型を限る＝計画が断られる型の列の追加を外す）。取り込まない表は同期が触れないので入れない
+        var strictTables = new List<string>();
         var warnings = new List<SchemaImportWarning>();
 
         // 取り込まない表・ビューの名前（外部キーの参照先が「DB にあるが外した表」かを見分けるため）
@@ -316,6 +324,9 @@ ORDER BY name;";
                         existing.Entity.TableName
                     )
                 );
+
+                // 捨てた双子も外した表の一覧へ入れる（参照する外部キーを、SQLite の名前の規則で外した表への外部キーとして名指しする）
+                excludedNames.Add(name);
                 continue;
             }
 
@@ -327,6 +338,11 @@ ORDER BY name;";
 
             dict[entry.Key] = entry;
             withoutRowidByTable[entry.Key] = hasTableListEntry && tableListEntry.WithoutRowid;
+
+            if (hasTableListEntry && tableListEntry.Strict)
+            {
+                strictTables.Add(entry.Key);
+            }
 
             if (sql is not null)
             {
@@ -348,7 +364,15 @@ ORDER BY name;";
             excludedNames.Add(view);
         }
 
-        return (dict, createSql, withoutRowidByTable, warnings, excludedNames, replayTableSql);
+        return (
+            dict,
+            createSql,
+            withoutRowidByTable,
+            strictTables,
+            warnings,
+            excludedNames,
+            replayTableSql
+        );
     }
 
     /// <summary>
@@ -489,6 +513,7 @@ ORDER BY rowid;";
         var nameOrdinal = reader.GetOrdinal("name");
         var typeOrdinal = reader.GetOrdinal("type");
         var withoutRowidOrdinal = reader.GetOrdinal("wr");
+        var strictOrdinal = reader.GetOrdinal("strict");
 
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
@@ -502,14 +527,19 @@ ORDER BY rowid;";
             var name = reader.GetString(nameOrdinal);
             var type = reader.GetString(typeOrdinal);
             var withoutRowid = reader.GetInt64(withoutRowidOrdinal) != 0;
-            result[name] = new SqliteTableListEntry(type, withoutRowid);
+            var strict = reader.GetInt64(strictOrdinal) != 0;
+            result[name] = new SqliteTableListEntry(type, withoutRowid, strict);
         }
 
         return result;
     }
 
-    /// <summary><c>PRAGMA table_list</c> の 1 行分（種別と WITHOUT ROWID かどうか）</summary>
-    private readonly record struct SqliteTableListEntry(string Type, bool WithoutRowid);
+    /// <summary><c>PRAGMA table_list</c> の 1 行分（種別・WITHOUT ROWID か・STRICT か）</summary>
+    private readonly record struct SqliteTableListEntry(
+        string Type,
+        bool WithoutRowid,
+        bool Strict
+    );
 
     /// <summary>1 テーブルの列定義と主キーを PRAGMA table_xinfo から読み込む</summary>
     /// <remarks>
@@ -688,7 +718,7 @@ ORDER BY rowid;";
     }
 
     /// <summary>
-    /// rowid 表の主キーが SQLite の rowid 別名（暗黙の自動採番）になっているかを判定する
+    /// rowid 表の主キーが SQLite の rowid の別名か（単一列で、宣言の型がちょうど <c>INTEGER</c> で、主キーの索引が無い）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -907,13 +937,12 @@ ORDER BY rowid;";
                 // SQLite と同じく ASCII だけ大文字小文字を無視して引く）
                 if (!TryGetTable(tables, refTable, out var refEntry))
                 {
-                    // 参照先が DB にあって取込が外した表（仮想テーブル・付属表・ビュー・大文字小文字の衝突で捨てた双子
-                    // ＝辞書の照合でだけ一致する表）なら、範囲の外ではなく「外した表への参照」として告げる
-                    var kind =
-                        tables.ContainsKey(refTable)
-                        || excludedNames.Any(name => SqliteNameEquals(name, refTable))
-                            ? SchemaImportWarningKind.ForeignKeyToExcludedTable
-                            : SchemaImportWarningKind.ForeignKeyOutsideScope;
+                    // 参照先が DB にあって取込が外した表（仮想テーブル・付属表・ビュー・ドットを含む表・補助の表・名前の衝突で
+                    // 捨てた双子）なら、範囲の外ではなく「外した表への参照」として告げる。DB にあるかは SQLite と同じ規則（ASCII だけ
+                    // 大文字小文字を無視する）で引き、取り込んだ表と ASCII の外の大文字小文字・前後の空白だけ違う DB に無い親は範囲の外
+                    var kind = excludedNames.Any(name => SqliteNameEquals(name, refTable))
+                        ? SchemaImportWarningKind.ForeignKeyToExcludedTable
+                        : SchemaImportWarningKind.ForeignKeyOutsideScope;
                     warnings.Add(
                         new SchemaImportWarning(kind, entry.Entity.TableName, fkName, refTable)
                     );
@@ -956,13 +985,19 @@ ORDER BY rowid;";
         return builder.Build(tables);
     }
 
-    /// <summary>インデックス・トリガーの CREATE SQL 全文を取得するクエリ</summary>
+    /// <summary>インデックス・トリガーの CREATE SQL 全文を取得するクエリ（作られた順）</summary>
+    /// <remarks>
+    /// <para>
+    /// 作り直しは補助オブジェクトをこの順で作り直す。SQLite は同じ表・同じ時点のトリガーを後に作ったものから発火させるので、
+    /// 名前の順で作り直すと発火の順が入れ替わる。作られた順（<c>rowid</c> の順）で読み、<see cref="DependentObjectsSql"/> と順をそろえる。
+    /// </para>
+    /// </remarks>
     private const string AuxiliaryObjectsSql =
         @"
 SELECT type, name, tbl_name, sql
 FROM sqlite_master
 WHERE type IN ('index','trigger') AND sql IS NOT NULL AND name NOT LIKE 'sqlite\_%' ESCAPE '\'
-ORDER BY name;";
+ORDER BY rowid;";
 
     /// <summary>
     /// テーブルに付随する補助オブジェクト（インデックス・トリガー）を収集する

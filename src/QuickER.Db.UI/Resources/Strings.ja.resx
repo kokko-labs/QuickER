@@ -415,6 +415,10 @@
     <value>注意: 以下の表の主キーの変更は実行しません。新しい主キーに、このデータベースが主キーへ入れられない計算列（生成列。表ごとに後ろへ示します）が入るためです。SQL Server は NULL 許容の計算列を、MySQL は仮想の生成列を断ります（図は仮想と永続を見分けないので、永続の生成列も外します）。新しい主キーを前提にする変更も実行しません。主キーを変えるには、先に DB 側でその列を直してから、もう一度取り込んでください:
 {0}</value>
   </data>
+  <data name="SchemaSync_ExecuteConfirmAddColumnTypeRefusedByTable" xml:space="preserve">
+    <value>注意: 以下の列は追加しません。表が受ける列の型が決まっていて（SQLite の STRICT の表は INT・INTEGER・REAL・TEXT・BLOB・ANY だけを受けます）、列に書く型（列ごとに後ろへ示します）を断るため、同期が巻き戻されます。これらの列を追加するには、図で列の型を表が受ける型に変えてください:
+{0}</value>
+  </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyNotOnCandidateKey" xml:space="preserve">
     <value>注意: 以下の外部キーは、同期後の参照先の列が主キーにも一意制約にもちょうど一致しません。追加は失敗する可能性が高く、既存の外部キーの作り直しでは、MySQL / Oracle で外部キーが外れたまま残り得ます:
 {0}</value>

@@ -9,13 +9,16 @@ using QuickER.Tests.GeneratedFixture;
 namespace QuickER.Tests.GeneratedQueryFixture;
 
 /// <summary>
-/// EditModel の操作の列の 3 階層の世界（<c>QueryFixture.g.cs</c> の customers → orders → order_lines・インメモリ）。対象は注文か明細
+/// EditModel の操作の列の 3 階層の世界（<c>QueryFixture.g.cs</c> の customers → orders → order_lines・インメモリ）。対象は注文か明細か根の顧客
 /// </summary>
 /// <remarks>
 /// 最初の行は顧客 1・注文 100（明細 1000・1001）と 101。新しい対象は段 1 の前に足す（注文は顧客の、明細は注文 100 の子）。
 /// </remarks>
 internal sealed class EditModelOpQueryWorld : IEditModelOpWorld
 {
+    /// <summary>BeginEdit と CancelEdit の間に入れる値（取り消されるので保存に出ない）</summary>
+    private const string CancelledValue = "cancelled";
+
     private readonly InMemoryDataStore _store = new();
     private readonly CustomerMapper _mapper = new();
     private readonly CustomerEditModel _root;
@@ -24,15 +27,22 @@ internal sealed class EditModelOpQueryWorld : IEditModelOpWorld
     private readonly OrderLineEditModel? _targetLine;
 
     /// <summary>世界を作る</summary>
-    /// <param name="lineTarget">対象が明細か（偽は注文）</param>
-    /// <param name="newTarget">対象が新しい行か</param>
-    public EditModelOpQueryWorld(bool lineTarget, bool newTarget)
+    /// <param name="targetTable">対象の表（注文・明細・顧客＝根）</param>
+    /// <param name="newTarget">対象が新しい行か（根の対象は保存済みだけ）</param>
+    public EditModelOpQueryWorld(string targetTable, bool newTarget)
     {
-        Seed();
-        _root = _mapper.CreateEditModel(Load());
+        EditModelOpQueryStore.Seed(_store);
+        _root = _mapper.CreateEditModel(EditModelOpQueryStore.Load(_store));
         _order = _root.Orders.Single(order => order.OrderId!.Value == 100);
 
-        if (lineTarget)
+        if (targetTable == EditModelOpGroups.Customers)
+        {
+            if (newTarget)
+            {
+                throw new ArgumentException("根の対象は保存済みの行だけ", nameof(newTarget));
+            }
+        }
+        else if (targetTable == EditModelOpGroups.Lines)
         {
             _targetLine = newTarget
                 ? NewLine(EditModelOpGroups.NewKey, "n900")
@@ -51,6 +61,9 @@ internal sealed class EditModelOpQueryWorld : IEditModelOpWorld
             {
                 _root.Orders.Add(_targetOrder);
             }
+
+            // 対象の注文の金額は行を昇格させない列（段 2 の昇格させない列の編集だけが確定値を変える）
+            _targetOrder.UnpromotedProperties = [nameof(OrderEditModel.Amount)];
         }
     }
 
@@ -63,13 +76,18 @@ internal sealed class EditModelOpQueryWorld : IEditModelOpWorld
             return;
         }
 
-        if (_targetLine is not null)
+        if (_targetLine is null && _targetOrder is null)
+        {
+            ApplyToRoot(step);
+        }
+        else if (_targetLine is not null)
         {
             EditModelOpCollection.Apply(
                 _order.OrderLines,
                 _targetLine,
                 step,
                 (line, value) => line.BindingItemName = value,
+                (line, value) => line.BindingQuantity = value,
                 key => NewLine(key, "f" + key.ToString(CultureInfo.InvariantCulture))
             );
         }
@@ -80,8 +98,75 @@ internal sealed class EditModelOpQueryWorld : IEditModelOpWorld
                 _targetOrder!,
                 step,
                 (order, value) => order.BindingMemo = value,
+                (order, value) => order.BindingAmount = value,
                 key => NewOrder(key, "f" + key.ToString(CultureInfo.InvariantCulture))
             );
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>入力の列は、注文が金額・明細が数量・根の顧客が残高。</remarks>
+    public EmInputObservation ObserveInput()
+    {
+        if (_targetLine is not null)
+        {
+            return EmInputObservation.Of(
+                _targetLine,
+                nameof(OrderLineEditModel.BindingQuantity),
+                _targetLine.BindingQuantity,
+                _targetLine.Quantity?.Value,
+                _targetLine.RowState
+            );
+        }
+
+        if (_targetOrder is not null)
+        {
+            return EmInputObservation.Of(
+                _targetOrder,
+                nameof(OrderEditModel.BindingAmount),
+                _targetOrder.BindingAmount,
+                _targetOrder.Amount?.Value,
+                _targetOrder.RowState
+            );
+        }
+
+        return EmInputObservation.Of(
+            _root,
+            nameof(CustomerEditModel.BindingBalance),
+            _root.BindingBalance,
+            _root.Balance?.Value,
+            _root.RowState
+        );
+    }
+
+    /// <summary>根の顧客へ手を当てる（根の語彙：編集・削除の印・行の編集）</summary>
+    private void ApplyToRoot(EmStep step)
+    {
+        switch (step.Move)
+        {
+            case EmMove.Edit:
+                _root.BindingName = step.Value!;
+                return;
+            case EmMove.EditUnconvertible:
+                _root.BindingBalance = step.Value!;
+                return;
+            case EmMove.MarkRemoved:
+                _root.MarkRemoved();
+                return;
+            case EmMove.BeginEditCancel:
+                _root.BeginEdit();
+                _root.BindingName = CancelledValue;
+                _root.CancelEdit();
+                return;
+            case EmMove.BeginMark:
+                _root.BeginEdit();
+                _root.MarkRemoved();
+                return;
+            case EmMove.CancelEdit:
+                _root.CancelEdit();
+                return;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(step), step.Move, null);
         }
     }
 
@@ -106,11 +191,27 @@ internal sealed class EditModelOpQueryWorld : IEditModelOpWorld
         ).SaveAsync((CustomerEntity)graph);
 
     /// <inheritdoc/>
+    public Task SaveSkippingDeletesAsync(object graph) =>
+        new InMemoryCustomerRepository(
+            _store,
+            new SaveHookRegistry()
+                .Add(new SkippingDeleteHook<CustomerEntity>())
+                .Add(new SkippingDeleteHook<OrderEntity>())
+                .Add(new SkippingDeleteHook<OrderLineEntity>())
+        ).SaveAsync((CustomerEntity)graph);
+
+    /// <inheritdoc/>
     public IReadOnlyList<(string Table, int Key)> DeletionsIn(object graph)
     {
+        var customer = (CustomerEntity)graph;
         var deletions = new List<(string Table, int Key)>();
 
-        foreach (var order in ((CustomerEntity)graph).Orders)
+        if (customer.IsRemoved)
+        {
+            deletions.Add((EditModelOpGroups.Customers, customer.CustomerId.Value));
+        }
+
+        foreach (var order in customer.Orders)
         {
             if (order.IsRemoved)
             {
@@ -128,7 +229,8 @@ internal sealed class EditModelOpQueryWorld : IEditModelOpWorld
     }
 
     /// <inheritdoc/>
-    public void AcceptSaved(object graph) => _mapper.AcceptSaved(_root, (CustomerEntity)graph);
+    public void AcceptSaved(object graph, bool deletionsSkipped) =>
+        _mapper.AcceptSaved(_root, (CustomerEntity)graph, deletionsSkipped);
 
     /// <inheritdoc/>
     public void AcceptChanges() => _root.AcceptChanges();
@@ -155,24 +257,8 @@ internal sealed class EditModelOpQueryWorld : IEditModelOpWorld
     }
 
     /// <inheritdoc/>
-    public async Task<
-        IReadOnlyDictionary<string, IReadOnlyDictionary<int, string>>
-    > ReadStoreAsync()
-    {
-        var orders = await new InMemoryOrderRepository(_store).GetAllAsync();
-        var lines = await new InMemoryOrderLineRepository(_store).GetAllAsync();
-        return new Dictionary<string, IReadOnlyDictionary<int, string>>(StringComparer.Ordinal)
-        {
-            [EditModelOpGroups.Orders] = orders.ToDictionary(
-                order => order.OrderId.Value,
-                order => order.Memo?.Value ?? "(null)"
-            ),
-            [EditModelOpGroups.Lines] = lines.ToDictionary(
-                line => line.LineId.Value,
-                line => line.ItemName.Value
-            ),
-        };
-    }
+    public Task<IReadOnlyDictionary<string, IReadOnlyDictionary<int, string>>> ReadStoreAsync() =>
+        EditModelOpQueryStore.ReadAsync(_store);
 
     /// <inheritdoc/>
     public bool HasGraphChanges() => _root.HasGraphChanges();
@@ -203,77 +289,29 @@ internal sealed class EditModelOpQueryWorld : IEditModelOpWorld
         return result;
     }
 
-    /// <summary>最初の行をストアへ書く</summary>
-    private void Seed()
+    /// <inheritdoc/>
+    public IReadOnlyList<(string Table, int Key, bool Unchanged)> LiveRows()
     {
-        Put(
-            new CustomerEntity
-            {
-                CustomerId = CustomerIdValue.Create(1),
-                Name = NameValue.Create("s1"),
-            }
-        );
+        var result = new List<(string Table, int Key, bool Unchanged)>();
 
-        foreach (var key in new[] { 100, 101 })
+        if (_root.IsRemoved)
         {
-            Put(
-                new OrderEntity
-                {
-                    OrderId = OrderIdValue.Create(key),
-                    CustomerId = CustomerIdValue.Create(1),
-                    Memo = MemoValue.Create("s" + key.ToString(CultureInfo.InvariantCulture)),
-                    Amount = AmountValue.Create(key),
-                }
+            return result;
+        }
+
+        result.Add((EditModelOpGroups.Customers, _root.CustomerId!.Value, !_root.HasChanges));
+
+        foreach (var order in _root.Orders.Where(order => !order.IsRemoved))
+        {
+            result.Add((EditModelOpGroups.Orders, order.OrderId!.Value, !order.HasChanges));
+            result.AddRange(
+                order
+                    .OrderLines.Where(line => !line.IsRemoved)
+                    .Select(line => (EditModelOpGroups.Lines, line.LineId!.Value, !line.HasChanges))
             );
         }
 
-        foreach (var key in new[] { 1000, 1001 })
-        {
-            Put(
-                new OrderLineEntity
-                {
-                    LineId = LineIdValue.Create(key),
-                    OrderId = OrderIdValue.Create(100),
-                    ItemName = ItemNameValue.Create(
-                        "s" + key.ToString(CultureInfo.InvariantCulture)
-                    ),
-                    Quantity = QuantityValue.Create(1),
-                }
-            );
-        }
-    }
-
-    /// <summary>行を新しい行としてストアへ書く（読み込みのシードと同じ形）</summary>
-    private void Put(EntityBaseCore entity)
-    {
-        entity.MarkAdded();
-        _store.Put(entity);
-    }
-
-    /// <summary>ストアから顧客のグラフを読み、全部を Unchanged にする</summary>
-    private CustomerEntity Load()
-    {
-        var customer = _store.Snapshot<CustomerEntity>().Single();
-        var lines = _store.Snapshot<OrderLineEntity>();
-
-        foreach (var order in _store.Snapshot<OrderEntity>().OrderBy(order => order.OrderId.Value))
-        {
-            foreach (
-                var line in lines
-                    .Where(line => line.OrderId.Value == order.OrderId.Value)
-                    .OrderBy(line => line.LineId.Value)
-            )
-            {
-                order.OrderLines.Add(line);
-                line.MarkUnchanged();
-            }
-
-            customer.Orders.Add(order);
-            order.MarkUnchanged();
-        }
-
-        customer.MarkUnchanged();
-        return customer;
+        return result;
     }
 
     /// <summary>新しい注文の EditModel（金額はキーと同じ＝顧客と金額の一意制約が重ならない）</summary>
@@ -300,6 +338,360 @@ internal sealed class EditModelOpQueryWorld : IEditModelOpWorld
     }
 }
 
+/// <summary>
+/// EditModel の操作の列の、根のコレクションの 3 階層の世界（<c>QueryFixture.g.cs</c> の customers → orders → order_lines・インメモリ）。
+/// 対象は根のコレクションの要素の顧客で、Mapper の <c>CreateEditModels</c>・<c>CreateEntities</c>・コレクションの <c>AcceptSaved</c> で扱う
+/// </summary>
+/// <remarks>
+/// 最初の行は 3 階層の世界と同じ（顧客 1・注文 100〔明細 1000・1001〕と 101）。子孫への手は注文 100 と明細 1000 に当てる。
+/// </remarks>
+internal sealed class EditModelOpCustomerListWorld : IEditModelOpWorld
+{
+    private readonly InMemoryDataStore _store = new();
+    private readonly CustomerMapper _mapper = new();
+    private readonly EditModelCollection<CustomerEditModel> _customers;
+    private readonly CustomerEditModel _customer;
+    private readonly OrderEditModel _order;
+    private readonly OrderLineEditModel _line;
+
+    /// <summary>世界を作る</summary>
+    public EditModelOpCustomerListWorld()
+    {
+        EditModelOpQueryStore.Seed(_store);
+        _customers = _mapper.CreateEditModels([EditModelOpQueryStore.Load(_store)]);
+        _customer = _customers.Single();
+        _order = _customer.Orders.Single(order => order.OrderId!.Value == 100);
+        _line = _order.OrderLines.Single(line => line.LineId!.Value == 1000);
+    }
+
+    /// <inheritdoc/>
+    public bool RefusesStaleAccept => false;
+
+    /// <inheritdoc/>
+    public void Apply(EmStep step)
+    {
+        switch (step.Move)
+        {
+            case EmMove.MarkChildRemoved:
+                _order.MarkRemoved();
+                return;
+            case EmMove.MarkChildAndGrandchildRemoved:
+                _order.MarkRemoved();
+                _line.MarkRemoved();
+                return;
+            case EmMove.MarkChildAdded:
+                _order.MarkAdded();
+                return;
+            case EmMove.RemoveChild:
+                _customer.Orders.Remove(_order);
+                return;
+            default:
+                EditModelOpCollection.Apply(
+                    _customers,
+                    _customer,
+                    step,
+                    (customer, value) => customer.BindingName = value,
+                    (customer, value) => customer.BindingBalance = value,
+                    NewCustomer
+                );
+                return;
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>入力の列は顧客の残高。</remarks>
+    public EmInputObservation ObserveInput() =>
+        EmInputObservation.Of(
+            _customer,
+            nameof(CustomerEditModel.BindingBalance),
+            _customer.BindingBalance,
+            _customer.Balance?.Value,
+            _customer.RowState
+        );
+
+    /// <inheritdoc/>
+    public object BuildForSave() => _mapper.CreateEntities(_customers, includeRemoved: true);
+
+    /// <inheritdoc/>
+    public void BuildForDisplay() => _mapper.CreateEntities(_customers, includeRemoved: false);
+
+    /// <inheritdoc/>
+    public Task SaveAsync(object graph) =>
+        new InMemoryCustomerRepository(_store).SaveAsync((List<CustomerEntity>)graph);
+
+    /// <inheritdoc/>
+    public Task SaveFailingAsync(object graph) =>
+        new InMemoryCustomerRepository(
+            _store,
+            new SaveHookRegistry()
+                .Add(new ThrowingHook<CustomerEntity>())
+                .Add(new ThrowingHook<OrderEntity>())
+                .Add(new ThrowingHook<OrderLineEntity>())
+        ).SaveAsync((List<CustomerEntity>)graph);
+
+    /// <inheritdoc/>
+    public Task SaveSkippingDeletesAsync(object graph) =>
+        new InMemoryCustomerRepository(
+            _store,
+            new SaveHookRegistry()
+                .Add(new SkippingDeleteHook<CustomerEntity>())
+                .Add(new SkippingDeleteHook<OrderEntity>())
+                .Add(new SkippingDeleteHook<OrderLineEntity>())
+        ).SaveAsync((List<CustomerEntity>)graph);
+
+    /// <inheritdoc/>
+    public IReadOnlyList<(string Table, int Key)> DeletionsIn(object graph)
+    {
+        var deletions = new List<(string Table, int Key)>();
+
+        foreach (var customer in (List<CustomerEntity>)graph)
+        {
+            if (customer.IsRemoved)
+            {
+                deletions.Add((EditModelOpGroups.Customers, customer.CustomerId.Value));
+            }
+
+            foreach (var order in customer.Orders)
+            {
+                if (order.IsRemoved)
+                {
+                    deletions.Add((EditModelOpGroups.Orders, order.OrderId.Value));
+                }
+
+                deletions.AddRange(
+                    order
+                        .OrderLines.Where(line => line.IsRemoved)
+                        .Select(line => (EditModelOpGroups.Lines, line.LineId.Value))
+                );
+            }
+        }
+
+        return deletions;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>削除を飛ばす保存のフックはどの削除も飛ばすので、削除を飛ばした保存の受け入れはどの実体の削除も飛ばしたと渡す。</remarks>
+    public void AcceptSaved(object graph, bool deletionsSkipped) =>
+        _mapper.AcceptSaved(
+            _customers,
+            (List<CustomerEntity>)graph,
+            deletionsSkipped ? static _ => true : null
+        );
+
+    /// <inheritdoc/>
+    public void AcceptChanges() => _customers.AcceptChanges();
+
+    /// <inheritdoc/>
+    public void Restore(EmRestore restore)
+    {
+        switch (restore)
+        {
+            case EmRestore.None:
+                return;
+            case EmRestore.Target:
+                _customers.Add(_customer);
+                return;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(restore), restore, null);
+        }
+    }
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyDictionary<string, IReadOnlyDictionary<int, string>>> ReadStoreAsync() =>
+        EditModelOpQueryStore.ReadAsync(_store);
+
+    /// <inheritdoc/>
+    /// <remarks>根のコレクションの <c>HasChanges</c>（削除の追跡か、要素の HasGraphChanges）。</remarks>
+    public bool HasGraphChanges() => _customers.HasChanges;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<(string Table, int Key, bool IsRemoved)> RemovedItems()
+    {
+        var result = _customers
+            .RemovedItems.Select(customer =>
+                (EditModelOpGroups.Customers, customer.CustomerId!.Value, customer.IsRemoved)
+            )
+            .ToList();
+        var customers = _customers
+            .Concat(_customers.RemovedItems)
+            .Append(_customer)
+            .Distinct(ReferenceEqualityComparer.Instance)
+            .Cast<CustomerEditModel>()
+            .ToList();
+
+        foreach (var customer in customers)
+        {
+            result.AddRange(
+                customer.Orders.RemovedItems.Select(order =>
+                    (EditModelOpGroups.Orders, order.OrderId!.Value, order.IsRemoved)
+                )
+            );
+        }
+
+        var orders = customers
+            .SelectMany(customer => customer.Orders.Concat(customer.Orders.RemovedItems))
+            .Append(_order)
+            .Distinct(ReferenceEqualityComparer.Instance)
+            .Cast<OrderEditModel>();
+
+        foreach (var order in orders)
+        {
+            result.AddRange(
+                order.OrderLines.RemovedItems.Select(line =>
+                    (EditModelOpGroups.Lines, line.LineId!.Value, line.IsRemoved)
+                )
+            );
+        }
+
+        return result;
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<(string Table, int Key, bool Unchanged)> LiveRows()
+    {
+        var result = new List<(string Table, int Key, bool Unchanged)>();
+
+        foreach (var customer in _customers.Where(customer => !customer.IsRemoved))
+        {
+            result.Add(
+                (EditModelOpGroups.Customers, customer.CustomerId!.Value, !customer.HasChanges)
+            );
+
+            foreach (var order in customer.Orders.Where(order => !order.IsRemoved))
+            {
+                result.Add((EditModelOpGroups.Orders, order.OrderId!.Value, !order.HasChanges));
+                result.AddRange(
+                    order
+                        .OrderLines.Where(line => !line.IsRemoved)
+                        .Select(line =>
+                            (EditModelOpGroups.Lines, line.LineId!.Value, !line.HasChanges)
+                        )
+                );
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>置き換えの新しい顧客の EditModel</summary>
+    private static CustomerEditModel NewCustomer(int key)
+    {
+        var customer = new CustomerMapper().CreateEditModel();
+        var text = key.ToString(CultureInfo.InvariantCulture);
+        customer.BindingCustomerId = text;
+        customer.BindingName = "f" + text;
+        return customer;
+    }
+}
+
+/// <summary>EditModel の操作の列の 3 階層の世界のストア（最初の行の書き込み・読み込み・読み直し。2 つの世界で共有する）</summary>
+internal static class EditModelOpQueryStore
+{
+    /// <summary>最初の行をストアへ書く（顧客 1・注文 100〔明細 1000・1001〕と 101）</summary>
+    /// <param name="store">ストア</param>
+    public static void Seed(InMemoryDataStore store)
+    {
+        Put(
+            store,
+            new CustomerEntity
+            {
+                CustomerId = CustomerIdValue.Create(1),
+                Name = NameValue.Create("s1"),
+            }
+        );
+
+        foreach (var key in new[] { 100, 101 })
+        {
+            Put(
+                store,
+                new OrderEntity
+                {
+                    OrderId = OrderIdValue.Create(key),
+                    CustomerId = CustomerIdValue.Create(1),
+                    Memo = MemoValue.Create("s" + key.ToString(CultureInfo.InvariantCulture)),
+                    Amount = AmountValue.Create(key),
+                }
+            );
+        }
+
+        foreach (var key in new[] { 1000, 1001 })
+        {
+            Put(
+                store,
+                new OrderLineEntity
+                {
+                    LineId = LineIdValue.Create(key),
+                    OrderId = OrderIdValue.Create(100),
+                    ItemName = ItemNameValue.Create(
+                        "s" + key.ToString(CultureInfo.InvariantCulture)
+                    ),
+                    Quantity = QuantityValue.Create(1),
+                }
+            );
+        }
+    }
+
+    /// <summary>ストアから顧客のグラフを読み、全部を Unchanged にする</summary>
+    /// <param name="store">ストア</param>
+    public static CustomerEntity Load(InMemoryDataStore store)
+    {
+        var customer = store.Snapshot<CustomerEntity>().Single();
+        var lines = store.Snapshot<OrderLineEntity>();
+
+        foreach (var order in store.Snapshot<OrderEntity>().OrderBy(order => order.OrderId.Value))
+        {
+            foreach (
+                var line in lines
+                    .Where(line => line.OrderId.Value == order.OrderId.Value)
+                    .OrderBy(line => line.LineId.Value)
+            )
+            {
+                order.OrderLines.Add(line);
+                line.MarkUnchanged();
+            }
+
+            customer.Orders.Add(order);
+            order.MarkUnchanged();
+        }
+
+        customer.MarkUnchanged();
+        return customer;
+    }
+
+    /// <summary>世界の全部の表を Repository の GetAll で読む（表 → キー → 値）</summary>
+    /// <param name="store">ストア</param>
+    public static async Task<
+        IReadOnlyDictionary<string, IReadOnlyDictionary<int, string>>
+    > ReadAsync(InMemoryDataStore store)
+    {
+        var customers = await new InMemoryCustomerRepository(store).GetAllAsync();
+        var orders = await new InMemoryOrderRepository(store).GetAllAsync();
+        var lines = await new InMemoryOrderLineRepository(store).GetAllAsync();
+        return new Dictionary<string, IReadOnlyDictionary<int, string>>(StringComparer.Ordinal)
+        {
+            [EditModelOpGroups.Customers] = customers.ToDictionary(
+                customer => customer.CustomerId.Value,
+                customer => customer.Name.Value
+            ),
+            [EditModelOpGroups.Orders] = orders.ToDictionary(
+                order => order.OrderId.Value,
+                order => order.Memo?.Value ?? "(null)"
+            ),
+            [EditModelOpGroups.Lines] = lines.ToDictionary(
+                line => line.LineId.Value,
+                line => line.ItemName.Value
+            ),
+        };
+    }
+
+    /// <summary>行を新しい行としてストアへ書く（読み込みのシードと同じ形）</summary>
+    private static void Put(InMemoryDataStore store, EntityBaseCore entity)
+    {
+        entity.MarkAdded();
+        store.Put(entity);
+    }
+}
+
 /// <summary>EditModel の操作の列の、コレクションの要素への手（3 階層の世界のフィクスチャの型で当てる）</summary>
 internal static class EditModelOpCollection
 {
@@ -311,12 +703,14 @@ internal static class EditModelOpCollection
     /// <param name="target">対象</param>
     /// <param name="step">手</param>
     /// <param name="edit">比べる列へ値を入力する</param>
+    /// <param name="input">入力の列（入力の手が書く文字列でない列）へ値を入力する</param>
     /// <param name="fresh">置き換えの新しい行を作る（キー）</param>
     public static void Apply<T>(
         EditModelCollection<T> collection,
         T target,
         EmStep step,
         Action<T, string> edit,
+        Action<T, string> input,
         Func<int, T> fresh
     )
         where T : EditModelBaseCore
@@ -325,6 +719,10 @@ internal static class EditModelOpCollection
         {
             case EmMove.Edit:
                 edit(target, step.Value!);
+                return;
+            case EmMove.EditUnconvertible:
+            case EmMove.EditUnpromoted:
+                input(target, step.Value!);
                 return;
             case EmMove.MarkRemoved:
                 target.MarkRemoved();
@@ -360,6 +758,13 @@ internal static class EditModelOpCollection
                 collection.Remove(target);
                 target.CancelEdit();
                 return;
+            case EmMove.BeginMark:
+                target.BeginEdit();
+                target.MarkRemoved();
+                return;
+            case EmMove.CancelEdit:
+                target.CancelEdit();
+                return;
             default:
                 throw new ArgumentOutOfRangeException(nameof(step), step.Move, null);
         }
@@ -377,4 +782,31 @@ internal sealed class ThrowingHook<TEntity> : ISaveHook<TEntity>
         SaveOperation operation,
         CancellationToken cancellationToken = default
     ) => throw new EmInjectedSaveFailure();
+}
+
+/// <summary>削除の行を飛ばし（false を返す）、書き込みは通す Before フック（段 3 の削除を飛ばす保存を作る）</summary>
+/// <typeparam name="TEntity">実体の型</typeparam>
+internal sealed class SkippingDeleteHook<TEntity> : ISaveHook<TEntity>
+    where TEntity : EntityBaseCore
+{
+    /// <inheritdoc/>
+    public Task<bool> BeforeSaveAsync(
+        TEntity entity,
+        SaveOperation operation,
+        CancellationToken cancellationToken = default
+    ) => Task.FromResult(operation != SaveOperation.Delete);
+}
+
+/// <summary>
+/// <see cref="OrderEditModel"/> のテスト用の、行を昇格させない列（EditModel の操作の列の段 2 の昇格させない列の編集）。列はインスタンスに
+/// 持ち（列は並列に流れる）、既定の空の集合では基底へ任せるので、ほかのテストの振る舞いは変わらない
+/// </summary>
+public sealed partial class OrderEditModel
+{
+    /// <summary>確定値の変更で行を昇格させない確定値のプロパティ名（既定は空）</summary>
+    internal IReadOnlyCollection<string> UnpromotedProperties { get; set; } = [];
+
+    /// <inheritdoc />
+    protected override bool ShouldMarkUpdated(string propertyName) =>
+        !UnpromotedProperties.Contains(propertyName) && base.ShouldMarkUpdated(propertyName);
 }

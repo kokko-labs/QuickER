@@ -389,13 +389,19 @@
     <value>Named query '{0}': the Include of relationship {1} was ignored because the relationship has no navigation property on that end (many-to-many, composite key, unresolved columns, or the parent end of a self-reference).</value>
   </data>
   <data name="CodeGen_Query_IncludeEndMismatch" xml:space="preserve">
-    <value>Named query '{0}': the Include of the {2} end of relationship {1} was ignored because table '{3}' is not at that end of the relationship.</value>
+    <value>Named query '{0}': the Include of the {2} end of relationship {1} was ignored because the query's table '{3}' is not at the other end of the relationship, so that end cannot be reached.</value>
   </data>
   <data name="CodeGen_Query_IncludeRelatedKeyNotSingle" xml:space="preserve">
     <value>Named query '{0}': the Include of the {2} end of relationship {1} was ignored because the table at that end does not have a single-column primary key (the generated repositories and the in-memory store read related rows by a single key).</value>
   </data>
   <data name="CodeGen_Query_IncludeDuplicate" xml:space="preserve">
     <value>Named query '{0}': the Include of the {2} end of relationship {1} was ignored because it is specified more than once.</value>
+  </data>
+  <data name="CodeGen_Query_IncludeEndParent" xml:space="preserve">
+    <value>parent</value>
+  </data>
+  <data name="CodeGen_Query_IncludeEndChild" xml:space="preserve">
+    <value>child</value>
   </data>
   <data name="CodeGen_Query_ConditionOrderedOperatorUnsupported" xml:space="preserve">
     <value>Named query '{0}' (table '{4}'): the condition applies '{3}' to column '{1}', but its generated type ({2}) has no ordering comparison, so the query was skipped. Use = / &lt;&gt; or a different column.</value>

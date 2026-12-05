@@ -22,7 +22,7 @@
 
 ### 外部キーと名前の照合
 
-- 参照先が無い外部キーは `ForeignKeyOutsideScope` で告げる（複合 FK は `id` 単位で 1 件）。
+- 参照先が無い外部キーは `ForeignKeyOutsideScope` で告げる（複合 FK は `id` 単位で 1 件）。親が DB にあるか（外した表の一覧 `excludedNames` に当たるか）は SQLite と同じ照合（ASCII だけ畳み、前後の空白を除かない）で引き、取り込んだ表と ASCII の外の大文字小文字・前後の空白だけ違う DB に無い親も範囲の外。名前の衝突で捨てた双子は外した表の一覧に入れる。図の名前の規則（`SchemaNames`）の辞書で引くと、DB に無い親を外した表への参照と告げる（6 回目の効果測定の 6XSB7）。ガード：`SqliteImportFidelityIntegrationTests.Import_ForeignKeyToParentNotImported_IsClassifiedBySqliteNameRules`（親の形 6＝無い・取り込んだ表の ASCII の外の大文字小文字違い・前後の空白違い・捨てた双子・捨てた双子の ASCII の大文字小文字違い・捨てた前後の空白の双子）・台帳の項目 `m6-xsb7`。mutation 実証済み（辞書の照合を戻す・捨てた双子を一覧に入れない・大文字小文字を区別する、のどれも該当の行が赤）。
 - 取込が捨てた物を参照する外部キーは、子の表に `ForeignKeyToExcludedTable` を積む（`id` 単位で 1 件）。捨てた物は、取込が外した表（仮想表・ビュー・ドットを含む表・大文字小文字の衝突で捨てた双子の表）と、親の列を解決できない参照（衝突で捨てた双子の列・無い列・暗黙の参照で主キーの列数と食い違う）。Detail は参照先の表、列を解決できないときは `表.列`（暗黙の参照は表）。
   - この警告は `RebuildLosesTableContent` が真なので、計画は子の表の作り直しを止めて `TableRebuildLosesImportDiscardedContent` で名指しする（`src/QuickER.Provider/CLAUDE.md`「テーブル再構築の合成」）。
   - 外部キー 1 つ（`id`）の構成列は全部を読んでから決め、1 列でも親の列を解けなければ、解けた構成列もリレーションにしない（`SqliteSchemaImporter.TryResolveParentColumns`）。
@@ -72,6 +72,7 @@
 ### 再構築の同期スクリプト
 
 - 同期は再構築で行う（合成は `TableRebuildSynthesis`＝`src/QuickER.Provider/CLAUDE.md`「テーブル再構築の合成」）。再構築は新しい表を作り→データを移し→DROP→RENAME→補助オブジェクト（インデックス・トリガーを `SchemaAuxiliaryObject` の CREATE 文全文で）を作り直す。暗黙の rowid 別名（`INTEGER` 主キー）は保たれる。
+- 補助オブジェクトは取込が作られた順（`sqlite_master` の `rowid` の順）で読み、作り直しはその順で作る。SQLite は同じ表・同じ時点のトリガーを後に作ったものから発火させるので、名前の順で読むと作り直しで発火の順が入れ替わる（6 回目の効果測定の 6XSB4）。ガード：`SqliteImportFidelityIntegrationTests.Import_AuxiliaryObjects_AreReadInCreationOrder`（同じ時点のトリガー・索引・表をまたぐ索引とトリガー。どの行も名前の順と作った順が逆）・台帳の項目 `m6-xsb4`。mutation 実証済み（名前の順へ戻すと 3 行が赤）。
 - 列・制約の句・テーブルオプションのうち意味モデルに無いもの（`AUTOINCREMENT`・`DEFAULT`・`CHECK`・`COLLATE`・生成列・`ON CONFLICT`・`DEFERRABLE INITIALLY DEFERRED`・`WITHOUT ROWID`・`STRICT`）は再構築で落ち、計画が警告する。固定は実 SQLite の行 `realdb-rebuild-warns-and-drops-column-attributes`／`realdb-rebuild-warns-table-options-and-constraint-clauses`。
 - 写す列が無くても行の数を保つ。`SqliteSyncScriptBuilder` は `CopyColumns` が空のとき新しい定義の最初の列へ NULL を入れる `INSERT … SELECT NULL FROM …` を出す（逐次 DDL と同じく新しい列は NULL・NOT NULL の新しい列は行があれば SQLite が断って巻き戻る・新しい INTEGER PRIMARY KEY は採番で埋まる）。出さないと、元の列をすべて消して列を足す同期が警告なしに全行を消す。
   - 固定は実 SQLite の行 `realdb-sqlite-script-rebuild-without-copy-columns-keeps-rows-with-nulls`／`-not-null-first-column-fails`・同期計画の総当たりの行 `sqlite-795-replace-all-columns`。mutation 実証済み。
@@ -89,14 +90,25 @@
 - 壊すと：NULL が採番の値に変わってコミットし、その列の外部キーが無関係な親を指す（実行器の外部キーの前後の比べ方は、採番の値が既存の親に当たると気づかない）。ほかの方言は NOT NULL で断る。
 - ガード：期待の行 `plan-row-dependent-change-pk-onto-null-names-primary-key`（5 方言）・`realdb-sqlite-rowid-alias-type-change-of-key-with-null-fails`・`realdb-sqlite-rowid-alias-composite-key-shrink-onto-null-fails`・`realdb-sqlite-rowid-alias-fk-child-onto-null-fails`・`realdb-sqlite-rowid-alias-key-move-without-null-commits`・`realdb-rebuild-keeps-data-and-auxiliary-objects`（live で別名の表はガードを出さない）・同期計画の総当たりの表明 5b と行の水準 `null-data` の主キーの移動（形 `null-data-key-move`）・`SyncPlanFuzzOracleTests`（行 `sqlite-rowid-alias-guard-*`）・`DialectDocsTableTests.SyncCapabilitiesTable_MatchesDeclarations`・`realdb-sqlite-rowid-alias-*`（宣言の形の `realdb-sqlite-rowid-alias-desc-*` を含む）。
 
+### STRICT の表への列の追加
+
+- STRICT の表は、列の宣言の型が INT・INTEGER・REAL・TEXT・BLOB・ANY（大文字小文字は問わない・引数なし）でない列の `ALTER TABLE … ADD COLUMN` を断る。列の追加は作り直さずに `ADD COLUMN` で流すので、断られる型の列を足すと同期全体が巻き戻る。
+- 取込は、取り込んだ表のうち STRICT の表（`PRAGMA table_list` の `strict` の列。原文を読まない）を、足す列の型を限る事実（`SqliteStrictTable`＝`ITableColumnTypeRestriction`）として `SchemaImportResult.ColumnTypeRestrictions` に持ち帰る。取り込まない表（名前の衝突で捨てた双子・ドットを含む表・仮想表・補助の表）は入れない。
+- 型を受けるかの判定は `SqliteStrictTypes.Accepts` の 1 か所（図の型の表記を大文字小文字を無視して 6 つの名前と比べる。前後に空白のある表記は DDL・同期の入口が先に断るので、空白を除かない）。
+- 計画は除外の周の最後の規則 `ExcludeAddColumnsRefusedByTableTypes`（`src/QuickER.Provider/CLAUDE.md`「除外の周」）で、作り直さない表への断られる型の列の追加を外し、`SyncPlanWarningKind.AddColumnTypeRefusedByTable`（Detail「列名 (表が断る型)」）で名指しする。作り直す表（`TableRebuildSynthesis.RebuiltTables`）の列の追加は、作り直しが STRICT を付けずに表を作る（`TableRebuildDropsColumnAttribute` が告げる）ので外さない。周の後に足す暗黙の外部キーの削除だけで作り直す表は作り直す表に数えないので、その表の列の追加は外して名指しする（保守側（除外））。
+- 位置で読み書きするビュー・トリガーのある STRICT の表への列の追加は、規則の表で前の依存の物の規則が先に名指しする（写しは型 ANY の列で試す）。
+- 壊すと：断られる型の列を足す同期が、無関係な変更ごと巻き戻る。作り直す表の列の追加まで外すと、作り直しで足せる列を偽の警告で外す。判定を大文字小文字の区別か引数の無視に変えると、`integer` の列を外すか `INT(10)` の列で巻き戻る。
+- ガード：期待の行 `realdb-grid-table-option-none-add-*`・`realdb-grid-table-option-strict-add-*`・`realdb-grid-table-option-without-rowid-add-*`（表のオプション 3 × 足す型 9＝受ける TEXT・INT・REAL・BLOB・小文字の integer、断る DATETIME・NVARCHAR(50)・DECIMAL(10,2)・INT(10)）・`realdb-grid-table-option-none-rebuild-with-add-datetime-column-is-not-named`・`realdb-grid-table-option-strict-rebuild-with-add-datetime-column-is-not-named`・`realdb-grid-table-option-without-rowid-rebuild-with-add-datetime-column-is-not-named`（実 SQLite）・`SqliteImportFidelityIntegrationTests.Import_StrictTables_AreReportedAsColumnTypeRestrictions`（小文字の strict・WITHOUT ROWID との併記・捨てた双子・ドットを含む表）。台帳の項目 `m6-xsb6`。mutation 実証済み（規則を外す・大文字小文字を区別する・引数を無視する・作り直す表を除かない・取込が STRICT の表を持ち帰らない・捨てた双子も持ち帰る・`SyncPlanContext.FromImport` が事実を写さない、のどれも該当の行が赤）。
+
 ### 同期実行器
 
 - 外部キー違反とビューの破損と発火できないトリガーを同期の前後で比べ、増えたときだけ失敗にする。DB 全体の結果で判定すると、既存の孤児行や壊れたビュー・トリガー（CREATE VIEW も CREATE TRIGGER も参照先を検証しない）で無関係な同期まで失敗する。
   - 比べる単位は、外部キー違反が（子表, 親表）ごとの件数、ビュー・トリガーが名前。外部キーの検査は実行側で行い、`foreign_keys` の PRAGMA はトランザクションの外で流す。
-  - 外部キーの検査は子の表ごと（main の普通の表ごとの `PRAGMA foreign_key_check(表)`）に流す。DB 全体の `PRAGMA foreign_key_check;` は、親の列が一意でない・無い外部キー（「foreign key mismatch」）が 1 つでもあると DB 全体で断られる。同期の前に「foreign key mismatch」で検査が断られた子の表は比べる対象から外し（同期の後も流さない。ほかの理由〔ロック待ち・取り消し〕の失敗は投げ直して巻き戻す＝外すと、その表に同期が作った新しい違反を見逃してコミットする）、同期の前に検査できた子の表（同期で作った表を含む）の検査が同期の後に断られたら、その例外のまま巻き戻す（同期が親のキーを動かして別の外部キーの親を一意でなくした形）。前から断られる子の表のほかの外部キーの新しい違反は拾わない（docs の割り切り）。
+  - 外部キーの検査は子の表ごと（main の普通の表ごとの `PRAGMA foreign_key_check(表)`）に流す。DB 全体の `PRAGMA foreign_key_check;` は、親の列が一意でない・無い外部キー（「foreign key mismatch」）が 1 つでもあると DB 全体で断られる。同期の前に「foreign key mismatch」か「no such collation sequence」（親のキー〔主キー・一意制約・一意の索引〕が DB の外で登録した照合順序を使う外部キー。実行器の接続はその照合順序を持たない＝拡張のエラーコード SQLITE_ERROR_MISSING_COLLSEQ・`SqliteSchemaSyncExecutor.IsUncheckableBeforeSync`）で検査が断られた子の表は比べる対象から外し（同期の後も流さない。ほかの理由〔ロック待ち・取り消し〕の失敗は投げ直して巻き戻す＝外すと、その表に同期が作った新しい違反を見逃してコミットする）、同期の前に検査できた子の表（同期で作った表を含む）の検査が同期の後に断られたら、その例外のまま巻き戻す（同期が親のキーを動かして別の外部キーの親を一意でなくした形）。前から断られる子の表のほかの外部キーの新しい違反は拾わない（docs の割り切り）。
   - 同期スクリプトは外部キーの検査の文を持たない（`SqliteSyncScriptBuilder` は、その位置に表ごとの検査を勧める英語の注釈の行を出す）。実行器はスクリプトを読み切る（下の `SqliteScripts`）ので、DB 全体の検査の文が残ると、一意でない親を持つ外部キーが 1 つある DB でスクリプトの中で断られる。
   - 壊すと：親の列が一意でない・無い外部キーが DB に 1 つあるだけで、無関係な同期まで「foreign key mismatch」で巻き戻る（5 回目の効果測定の 5XSB3）。後の検査でも断られた子の表を飛ばすと、同期が別の外部キーの親を一意でなくしてもコミットする。断られた表の集まりを SQLite の表名の比べ方（`SqliteIdentifier.NameComparer`）で引かないと、大文字小文字（ASCII の外）だけ違う双子の表の新しい違反を拾わずにコミットする。
-  - ガード：期待の行 `realdb-existing-fk-parent-not-unique-*`（無関係な列の追加・子の表の作り直し・親の表の作り直し・ほかの表の新しい違反・大文字小文字〔ASCII の外〕だけ違う双子の表の新しい違反・同期で作る表が一意でない親の列を参照する・同期が別の外部キーの親を一意でなくする）・`realdb-existing-fk-violations-*`・`SqliteSyncScriptBuilderTests.Script_IsWrappedWithPragmas`。台帳の項目 `m5-xsb3`（軸 `existing-problem`）。mutation 実証済み（前の検査の断りを飛ばさない・後の検査の断りも飛ばす・前から断られる表を後の検査で流す・スクリプトに DB 全体の検査の文を戻す・断られた表の集まりを大文字小文字を区別しない序数で比べる）。
+  - 同期が、前に検査できた子の表へ DB の外の照合順序の親への外部キーを足すと、後の検査が断られて名指しなしに巻き戻る（作らない形の宣言の Pending `sqlite-fk-added-to-external-collation-parent`・直す区切りは未起動）。
+  - ガード：期待の行 `realdb-existing-fk-parent-external-collation-*`（親のキーの種類 3〔主キー・列の UNIQUE の自動索引・明示の一意索引〕× 無関係な列の追加・子の表の作り直し・親の表の作り直し。明示の一意索引は子の表の作り直しを作り直しを止める物が外して名指しし、親の表の作り直しは COLLATE を落とすと告げてコミットする）・`realdb-existing-fk-parent-not-unique-*`（無関係な列の追加・子の表の作り直し・親の表の作り直し・ほかの表の新しい違反・大文字小文字〔ASCII の外〕だけ違う双子の表の新しい違反・同期で作る表が一意でない親の列を参照する・同期が別の外部キーの親を一意でなくする）・`realdb-existing-fk-violations-*`・`SqliteSyncScriptBuilderTests.Script_IsWrappedWithPragmas`。台帳の項目 `m5-xsb3`（軸 `existing-problem`）。mutation 実証済み（前の検査の断りを飛ばさない・後の検査の断りも飛ばす・前から断られる表を後の検査で流す・スクリプトに DB 全体の検査の文を戻す・断られた表の集まりを大文字小文字を区別しない序数で比べる）。
   - トリガーの判定は `SqliteTriggers.CollectBroken`（下の「計画の段のビュー・トリガー・索引の判定」と同じ部品）。作り直しはトリガーの本文を検証しないので、比べないと消した列・表を参照するトリガーを残してコミットし、発火したときに初めて断られる。計画の段の写しが見ない形（同じ同期のキーの変更で `ON CONFLICT` の的が消える）は、ここが巻き戻して `Sync_Error_SqliteBrokenTrigger` で名指しする。ガード：期待の行 `realdb-trigger-upsert-target-dropped-by-same-sync-rolls-back`・同期計画の総当たりの汎用の表明 5d（`SyncPlanFuzzOracleTests.NewlyBrokenTriggers_CountsOnlyTriggersBrokenBySync`）。mutation 実証済み（検査を外すと期待の行が赤・表明 5d がトリガーを名指し）。
 - 実行器はトランザクションの前に `foreign_keys=OFF` と `legacy_alter_table=ON` を流し、元へ戻さない。接続はプールしない（「ファイルを掴まない接続」）ので、切り替えた PRAGMA は接続を閉じると一緒に消え、後から開いた接続へ残らない。
 - 実行器はスクリプトを 1 回のコマンドで流し、結果を最後まで読み切る（`SqliteScripts.RunToEndAsync`＝`ExecuteReaderAsync` の後に `NextResultAsync` を最後まで）。QuickER 自身が SQLite で結果を読まない文（DDL・PRAGMA）を実行するのは `SqliteScripts` だけ（取込などの問い合わせは `ExecuteReader` で読む）。同期版の `RunToEnd` は、計画の段のビュー・トリガー・索引の判定（下の「計画の段のビュー・トリガー・索引の判定」）がメモリの DB で使う。

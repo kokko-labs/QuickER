@@ -582,6 +582,32 @@ internal static class EditModelScenarioRows
             return ErrorsOf(model, binding).Single();
         });
 
+    /// <summary>6 回目の効果測定の 6NEB4（RevertInput が列でない名前のフックの枠を残した）で足した行の札（台帳の項目 m6-neb4）</summary>
+    private static readonly RowTag Neb4 = RowTag.Ledger("m6-neb4");
+
+    /// <summary>OnValidate が列でない名前（複数の列にまたがる名前）に置くエラーの名前</summary>
+    private const string CrossColumnField = NameField + "," + BalanceField;
+
+    /// <summary>OnValidate が列でない 2 つの名前（空の名前と複数の列にまたがる名前）にフックの枠を付ける規則</summary>
+    private static Action<CustomerEditModel> NonColumnHooks() =>
+        Hooks(
+            ValidationHookRule.Set(string.Empty, Hook),
+            ValidationHookRule.Set(CrossColumnField, Hook)
+        );
+
+    /// <summary>列でない名前のエラーの期待（空の名前の GetErrors は全部の名前のエラーを返すので、全部が空であることも見る）</summary>
+    private static readonly IReadOnlyList<(
+        string Binding,
+        IReadOnlyList<ExpectedInputError> Messages
+    )> NoNonColumnErrors = [(string.Empty, []), (CrossColumnField, [])];
+
+    /// <summary>今の確定値から作った Entity を同じ EditModel へ読み込む手（読み込みは入力文字列を確定値から作り直す）</summary>
+    private static void LoadAgain(CustomerEditModel model)
+    {
+        var mapper = new CustomerMapper();
+        mapper.ApplyToEditModel(mapper.CreateEntity(model, includeRemoved: false), model);
+    }
+
     private static void BadBalance(CustomerEditModel model) => model.BindingBalance = "abc";
 
     private static void BadCustomerId(CustomerEditModel model) => model.BindingCustomerId = "x";
@@ -859,6 +885,62 @@ internal static class EditModelScenarioRows
                     null
                 )
             ),
+            new(
+                "revert-clears-non-column-hook-slots",
+                "6NEB4",
+                "RevertInput は OnValidate が列でない名前（空の名前・複数の列にまたがる名前）に置いたフックの枠も空にし、HasErrors は偽",
+                new(
+                    LoadedCustomer,
+                    [NonColumnHooks(), Validate, model => model.RevertInput()],
+                    false,
+                    NoNonColumnErrors,
+                    false,
+                    null,
+                    null
+                )
+            )
+            {
+                Tag = Neb4,
+            },
+            new(
+                "load-clears-non-column-hook-slots",
+                "6NEB4",
+                "読み込み（ApplyToEditModel）は OnValidate が列でない名前に置いたフックの枠も空にし、HasErrors は偽",
+                new(
+                    LoadedCustomer,
+                    [NonColumnHooks(), Validate, LoadAgain],
+                    false,
+                    NoNonColumnErrors,
+                    false,
+                    null,
+                    null
+                )
+            )
+            {
+                Tag = Neb4,
+            },
+            new(
+                "cancel-edit-clears-non-column-hook-slots",
+                "6NEB4",
+                "行の編集の CancelEdit は、編集の間に OnValidate が列でない名前に置いたフックの枠も空にし、HasErrors は偽",
+                new(
+                    LoadedCustomer,
+                    [
+                        model => model.BeginEdit(),
+                        NonColumnHooks(),
+                        Validate,
+                        model => model.CancelEdit(),
+                    ],
+                    false,
+                    NoNonColumnErrors,
+                    false,
+                    null,
+                    null
+                )
+            )
+            {
+                Tag = Neb4,
+            },
             new(
                 "same-hook-message-raises-no-errors-changed",
                 null,

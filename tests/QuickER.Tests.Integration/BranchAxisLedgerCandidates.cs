@@ -89,13 +89,6 @@ internal static class BranchAxisLedgerCandidates
         ),
         // EditModel
         new(
-            "cand-bb5c77c5-editmodel-below-removed-descendant",
-            "bb5c77c5",
-            BranchAxisLedgerEntries.EditModel,
-            "削除を保存した親を戻すとき、印の付いた子孫は足して消した行と同じ状態にし、その下の部分木をたどらない。孫の下に残る分岐は深さ 2 の世界では作れず、新旧どちらの振る舞いでも見ていない",
-            "削除を保存した親を戻すと、削除の印の子まで Added にして挿入し直していた（5NEA6）"
-        ),
-        new(
             "cand-bb5c77c5-editmodel-parent-key-without-single-pk",
             "bb5c77c5",
             BranchAxisLedgerEntries.EditModel,

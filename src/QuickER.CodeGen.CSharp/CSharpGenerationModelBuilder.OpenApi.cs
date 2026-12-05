@@ -96,8 +96,10 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// C# の文字列リテラルにする（範囲を持たない値オブジェクトは <c>null</c>）
     /// </summary>
     /// <remarks>
+    /// <para>
     /// 値オブジェクトの検証（<c>ValueObjectDecimalRules</c>）は整数部の桁を精度−スケールまで、小数部の桁をスケールまで許すので、
     /// 端は整数部・小数部とも 9 を並べた値になる。説明書の <c>minimum</c> / <c>maximum</c> は文字列で持つ（Microsoft.OpenApi の型）。
+    /// </para>
     /// </remarks>
     private static string DecimalBound(CSharpValueObjectModel valueObject, bool negative)
     {

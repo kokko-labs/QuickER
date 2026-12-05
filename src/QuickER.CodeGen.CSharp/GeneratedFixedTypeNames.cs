@@ -291,6 +291,7 @@ public static class GeneratedFixedTypeNames
             "Activator",
             "ActivatorUtilities",
             "AggregateException",
+            "ApiResponseType",
             "ArgumentException",
             "ArgumentNullException",
             "ArgumentOutOfRangeException",

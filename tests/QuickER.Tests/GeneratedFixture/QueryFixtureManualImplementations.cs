@@ -63,7 +63,7 @@ public sealed partial class OrderRepository
             .FirstOrDefaultAsync(cancellationToken);
 }
 
-/// <summary>EF Core 実装で生成されないメンバー（自由 SQL 5 件＋manual 1 件）の partial 実装</summary>
+/// <summary>EF Core 実装で生成されないメンバー（自由 SQL 6 件＋manual 1 件）の partial 実装</summary>
 public sealed partial class EfCoreOrderRepository
 {
     /// <summary>ユーザー定義の重複チェックを登録する（QuickER 版と同一のデリゲートを共有する）</summary>
@@ -112,6 +112,17 @@ public sealed partial class EfCoreOrderRepository
         return items.Count == 0 ? null : items.Sum(e => e.Amount!.Value);
     }
 
+    /// <summary>注文日時の最大（該当なしは null。QuickER 側の MAX と同じ意味論）</summary>
+    public async Task<DateTime?> LatestPlacedAtAsync(CancellationToken cancellationToken = default)
+    {
+        var items = await Query().ToListAsync(cancellationToken);
+        var placed = items
+            .Where(e => e.PlacedAt is not null)
+            .Select(e => e.PlacedAt!.Value)
+            .ToList();
+        return placed.Count == 0 ? null : placed.Max();
+    }
+
     /// <summary>注文IDの一覧で注文を取得する（QuickER 側の自由 SQL と同じ意味論）</summary>
     public Task<IReadOnlyList<OrderEntity>> GetByIdsRawAsync(
         IReadOnlyList<int> ids,
@@ -136,7 +147,7 @@ public sealed partial class EfCoreOrderRepository
             .FirstOrDefaultAsync(cancellationToken);
 }
 
-/// <summary>インメモリ実装で生成されないメンバー（自由 SQL 5 件＋manual 1 件）の partial 実装</summary>
+/// <summary>インメモリ実装で生成されないメンバー（自由 SQL 6 件＋manual 1 件）の partial 実装</summary>
 /// <remarks>
 /// インメモリは方言ではないため自由 SQL のクエリも manual 扱い（契約宣言のみ生成）になる＝統一規則
 /// 「SQL（または DSL 共有本体）が与えられていない実装先は手動実装」の実証。意味論は EF Core 側の partial 実装と
@@ -189,6 +200,17 @@ public sealed partial class InMemoryOrderRepository
             .Where(e => e.CustomerId == CustomerIdValue.Create(customerId))
             .ToListAsync(cancellationToken);
         return items.Count == 0 ? null : items.Sum(e => e.Amount!.Value);
+    }
+
+    /// <summary>注文日時の最大（該当なしは null。QuickER 側の MAX と同じ意味論）</summary>
+    public async Task<DateTime?> LatestPlacedAtAsync(CancellationToken cancellationToken = default)
+    {
+        var items = await Query().ToListAsync(cancellationToken);
+        var placed = items
+            .Where(e => e.PlacedAt is not null)
+            .Select(e => e.PlacedAt!.Value)
+            .ToList();
+        return placed.Count == 0 ? null : placed.Max();
     }
 
     /// <summary>注文IDの一覧で注文を取得する（QuickER 側の自由 SQL と同じ意味論）</summary>

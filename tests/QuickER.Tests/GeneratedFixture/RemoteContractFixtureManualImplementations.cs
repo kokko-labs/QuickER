@@ -23,7 +23,7 @@ public sealed partial class OrderRepository
             .FirstOrDefaultAsync(cancellationToken);
 }
 
-/// <summary>EF Core 実装で生成されないメンバー（自由 SQL 5 件＋manual 1 件）の partial 実装</summary>
+/// <summary>EF Core 実装で生成されないメンバー（自由 SQL 6 件＋manual 1 件）の partial 実装</summary>
 public sealed partial class EfCoreOrderRepository
 {
     /// <summary>最新（注文IDが最大）の注文を 1 件取得する（QuickER 側の自由 SQL と同じ意味論）</summary>
@@ -64,6 +64,17 @@ public sealed partial class EfCoreOrderRepository
             .Where(e => e.CustomerId == CustomerIdValue.Create(customerId))
             .ToListAsync(cancellationToken);
         return items.Count == 0 ? null : items.Sum(e => e.Amount!.Value);
+    }
+
+    /// <summary>注文日時の最大（該当なしは null。QuickER 側の MAX と同じ意味論）</summary>
+    public async Task<DateTime?> LatestPlacedAtAsync(CancellationToken cancellationToken = default)
+    {
+        var items = await Query().ToListAsync(cancellationToken);
+        var placed = items
+            .Where(e => e.PlacedAt is not null)
+            .Select(e => e.PlacedAt!.Value)
+            .ToList();
+        return placed.Count == 0 ? null : placed.Max();
     }
 
     /// <summary>注文IDの一覧で注文を取得する（QuickER 側の自由 SQL と同じ意味論）</summary>

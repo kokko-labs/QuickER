@@ -201,8 +201,10 @@ internal sealed partial class CSharpGenerationModelBuilder
 
     /// <summary>全リレーションを走査し、principal（親）エンティティ ID ごとの EF Core リレーション構成を解決する</summary>
     /// <remarks>
+    /// <para>
     /// 多対多・参照先/キー不明のリレーションは <see cref="ResolveAllNavigations"/> と同様にスキップする
-    /// （そこで警告は既に追加済みのため、ここでは診断を重複させない）。1 対多・1 対 1 のみを構成する
+    /// （そこで警告は既に追加済みのため、ここでは診断を重複させない）。1 対多・1 対 1 のみを構成する。
+    /// </para>
     /// </remarks>
     private Dictionary<Guid, List<CSharpEfCoreRelationshipConfigModel>> BuildEfCoreRelationships(
         ErDiagram diagram,

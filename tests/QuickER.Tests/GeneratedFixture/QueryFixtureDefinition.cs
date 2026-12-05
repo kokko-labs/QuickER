@@ -104,6 +104,10 @@ public static class QueryFixtureDefinition
         "eeeeeeee-0000-0000-0000-000000000002"
     );
 
+    // 日時の列と、それを返す戻り形 Scalar のクエリの固定 GUID（説明書の通信の照合が素の DateTime の応答を見る）
+    private static readonly Guid OrderPlacedAtColId = new("f1000000-0000-0000-0000-000000000006");
+    private static readonly Guid QueryLatestPlacedAt = new("dddddddd-0000-0000-0000-000000000016");
+
     /// <summary>可搬フィクスチャの図（SQL Server 型表記）に名前付きクエリ定義を追加して返す</summary>
     public static ErDiagram Build()
     {
@@ -113,6 +117,17 @@ public static class QueryFixtureDefinition
         var orderCustomerFk = orders.Columns.First(column => column.Name == "customer_id");
         var orderMemo = orders.Columns.First(column => column.Name == "memo");
         var orderAmount = orders.Columns.First(column => column.Name == "amount");
+
+        // 日時の列（NULL 許容）：戻り形 Scalar のクエリ LatestPlacedAt が返す。応答の根が素の DateTime? になる
+        orders.Columns.Add(
+            new Column
+            {
+                Id = OrderPlacedAtColId,
+                Name = "placed_at",
+                DataType = "datetime2",
+                IsNullable = true,
+            }
+        );
 
         // UNIQUE 制約（重複事前チェックの生成・実 DB 検証用）。単一列は NULL 許容列（memo）を使って
         // 「NULL を含む組はスキップ」の枝を、複合は非 NULL 列 2 本（customer_id・amount）で名前なし＝合成名の枝を通す。
@@ -281,6 +296,20 @@ public static class QueryFixtureDefinition
                 {
                     new QueryParameter { Name = "customerId", Type = "int32" },
                 },
+            }
+        );
+
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryLatestPlacedAt,
+                EntityId = orders.Id,
+                Name = "LatestPlacedAt",
+                Description = "注文日時の最大を取得する（自由 SQL・SQLite・該当なしは null）",
+                Returns = QueryReturnShape.Scalar,
+                ScalarType = "datetime",
+                Implementation = QueryImplementationKind.Sql,
+                Sql = { ["sqlite"] = "SELECT MAX(\"placed_at\") FROM \"orders\"" },
             }
         );
 

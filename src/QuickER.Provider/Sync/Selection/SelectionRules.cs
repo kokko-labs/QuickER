@@ -50,6 +50,7 @@ internal static partial class SelectionRules
         ExcludeRebuildsBlockedByExternalDefinition,
         ExcludeForeignKeysWithPostSyncTypeMismatch,
         ExcludeSetNullForeignKeysOnNotNullColumns,
+        ExcludeAddColumnsRefusedByTableTypes,
     ];
 
     /// <summary>
