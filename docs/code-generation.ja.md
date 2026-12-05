@@ -4348,6 +4348,9 @@ JSON エンベロープ（`POST` + Base64）では巨大 blob のメモリ膨張
 HTTP サーバーの生成が要り、無ければ生成時エラーで止まります。
 サーバーのファイルの隣に `{ベース名}.OpenApi.g.cs`（分割・層別の出力ではサーバー層の `OpenApi.g.cs`）を出し、拡張メソッド `AddGeneratedRemoteOpenApi` を持ちます。
 サーバーを載せるプロジェクトは `Microsoft.AspNetCore.OpenApi` を自分で参照します。
+版はターゲットフレームワークと同じ主版（`net10.0` なら 10.0.x、`net11.0` なら 11.0.x）にし、`Microsoft.OpenApi` は直接参照しません：10.0.x は Microsoft.OpenApi 2.x を、11.0.x は 3.x を連れてきます。
+同じ生成ファイルがどちらの版でもコンパイルでき、同じ形を説明します。
+QuickER のテストが説明書を作って確かめるのは 2.x だけで、3.x ではファイルがコンパイルできることを確かめ、ホストが書く説明書は確かめません。
 
 ```csharp
 builder.Services.AddOpenApi(options => options.AddGeneratedRemoteOpenApi());

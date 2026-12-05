@@ -106,6 +106,53 @@ public sealed class CodegenCaseTests
                 "NULL 許容の主キーを意図しない行は主キーの列に IsNullable = false を書き、意図する行は関係 PrimaryKeyNotNull を掛ける"
             );
     }
+
+    /// <summary>
+    /// 表の不変条件：OpenAPI の変換を出すインライン・層別でないコンパイルの行は、Microsoft.OpenApi 3.x の参照でのコンパイルの段を持ち、
+    /// 段を持つ行はどれも OpenAPI の変換を出す
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 理由：生成の OpenApi.g.cs は 2.x と 3.x の両方でコンパイルできなければならず、3.x の側を見るのはこの段だけ
+    /// （<see cref="OpenApi3Compile"/>）。OpenAPI を出す行を足したときに段を書き忘れると 3.x の側が見られないまま増え、
+    /// OpenAPI を出さない行に段を立てると、段は OpenApi.g.cs の無い生成物をコンパイルするだけで何も確かめない。
+    /// </para>
+    /// <para>
+    /// パッケージ参照モードと層別の行は段の判定（1 アセンブリへまとめる）の外なので数えない（同じテンプレートの同じ固定のコード）。
+    /// </para>
+    /// </remarks>
+    [Fact(
+        DisplayName = "[生成の構成/決まった行] OpenAPI の変換を出すインライン・層別でないコンパイルの行は、ちょうどそれだけが Microsoft.OpenApi 3.x のコンパイルの段を持つ"
+    )]
+    public void OpenApiCompileRows_CarryOpenApi3Stage()
+    {
+        var mismatched = CodegenCases
+            .Table.Where(row =>
+                row.Input.CompileWithOpenApi3
+                != (
+                    row.Input.Compile
+                    && row.Input.Options
+                        is {
+                            GenerateOpenApi: true,
+                            GenerateRemoteServices: true,
+                            LayeredOutput: false,
+                            UseRuntimePackages: false,
+                        }
+                )
+            )
+            .Select(row => row.Id)
+            .ToList();
+
+        CodegenCases
+            .Table.Where(row => row.Input.CompileWithOpenApi3)
+            .Should()
+            .NotBeEmpty("3.x のコンパイルの段を持つ行が 1 つも無いと、この照合が空振りする");
+        mismatched
+            .Should()
+            .BeEmpty(
+                "OpenAPI の変換を出すインライン・層別でないコンパイルの行は CompileWithOpenApi3 を立て、ほかの行は立てない"
+            );
+    }
 }
 
 /// <summary>決まった行の 2 つ目の分（<see cref="CodegenCaseParts"/>）</summary>

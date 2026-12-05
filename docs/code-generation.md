@@ -4136,6 +4136,9 @@ Without the transforms, the operations have no `operationId` either.
 It needs the HTTP server to be generated, and without it generation stops with an error.
 It writes `{base name}.OpenApi.g.cs` next to the server file (`OpenApi.g.cs` in the server layer with split or layered output), which holds the extension method `AddGeneratedRemoteOpenApi`.
 The project that hosts the server references `Microsoft.AspNetCore.OpenApi` itself.
+Reference the version with the same major as the target framework (10.0.x on `net10.0`, 11.0.x on `net11.0`) and do not reference `Microsoft.OpenApi` directly: 10.0.x brings Microsoft.OpenApi 2.x, and 11.0.x brings 3.x.
+The same generated file compiles with either, and describes the same shapes.
+QuickER's tests build and check the description only with 2.x; with 3.x they check only that the file compiles, not the description the host writes.
 
 ```csharp
 builder.Services.AddOpenApi(options => options.AddGeneratedRemoteOpenApi());

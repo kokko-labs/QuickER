@@ -248,7 +248,8 @@ internal static partial class CodegenCases
         IReadOnlyList<FileRule>? fileRules = null,
         bool fileLayout = false,
         bool oneAssembly = false,
-        CodeGenerationOptions? comparisonOptions = null
+        CodeGenerationOptions? comparisonOptions = null,
+        bool openApi3 = false
     ) =>
         new(
             id,
@@ -264,7 +265,8 @@ internal static partial class CodegenCases
                 Compile: true,
                 Relations: comparisonOptions is null ? null : [CodegenRelation.OptionEffect],
                 ComparisonOptions: comparisonOptions,
-                CompileAsOneAssembly: oneAssembly
+                CompileAsOneAssembly: oneAssembly,
+                CompileWithOpenApi3: openApi3
             )
         );
 
@@ -789,7 +791,8 @@ internal static partial class CodegenCases
                     GenerateValueObjects = true,
                     GenerateRepositories = true,
                     GenerateRemoteServices = true,
-                }
+                },
+                openApi3: true
             ),
             CompileRow(
                 "compile-single-option-root-namespace-inline",

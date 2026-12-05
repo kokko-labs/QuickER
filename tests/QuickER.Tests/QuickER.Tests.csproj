@@ -22,6 +22,33 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
 
+  <!--
+    生成の OpenApi.g.cs を Microsoft.OpenApi 3.x でもコンパイルする段（CodegenCaseTests の CompileWithOpenApi3）の参照の版。
+    版を書くのはここだけで、下の PackageDownload と AssemblyMetadata（OpenApi3ReferenceSet が読む）がこの値を使う。
+    AspNetCore.OpenApi 11.0.0 は Microsoft.OpenApi [3.11.0, 4.0.0) に依存するので、利用者が明示せずに得る最小の 3.11.0 を採る。
+    PackageDownload は lock ファイルに載らず、コンパイルの参照にもならない（パッケージの置き場に取ってくるだけ）。
+  -->
+  <PropertyGroup>
+    <QuickEROpenApi3FrameworkVersion>11.0.0</QuickEROpenApi3FrameworkVersion>
+    <QuickEROpenApi3OpenApiVersion>3.11.0</QuickEROpenApi3OpenApiVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageDownload
+      Include="Microsoft.NETCore.App.Ref"
+      Version="[$(QuickEROpenApi3FrameworkVersion)]"
+    />
+    <PackageDownload
+      Include="Microsoft.AspNetCore.App.Ref"
+      Version="[$(QuickEROpenApi3FrameworkVersion)]"
+    />
+    <PackageDownload
+      Include="Microsoft.AspNetCore.OpenApi"
+      Version="[$(QuickEROpenApi3FrameworkVersion)]"
+    />
+    <PackageDownload Include="Microsoft.OpenApi" Version="[$(QuickEROpenApi3OpenApiVersion)]" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\QuickER.Cli\QuickER.Cli.csproj" />
     <ProjectReference Include="..\..\src\QuickER.Document\QuickER.Document.csproj" />
@@ -120,6 +147,24 @@
       <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
         <_Parameter1>QuickER.NetAnalyzers</_Parameter1>
         <_Parameter2>@(_QuickERNetAnalyzer->'%(FullPath)')</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+  <!-- Microsoft.OpenApi 3.x の参照の組（OpenApi3ReferenceSet）が読む、パッケージの置き場と版 -->
+  <Target Name="EmbedOpenApi3Packages" BeforeTargets="GetAssemblyAttributes">
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>QuickER.NuGetPackageRoot</_Parameter1>
+        <_Parameter2>$(NuGetPackageRoot)</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>QuickER.OpenApi3.FrameworkVersion</_Parameter1>
+        <_Parameter2>$(QuickEROpenApi3FrameworkVersion)</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>QuickER.OpenApi3.OpenApiVersion</_Parameter1>
+        <_Parameter2>$(QuickEROpenApi3OpenApiVersion)</_Parameter2>
       </AssemblyAttribute>
     </ItemGroup>
   </Target>
