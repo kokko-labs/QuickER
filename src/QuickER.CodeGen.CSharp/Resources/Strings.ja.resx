@@ -389,13 +389,19 @@
     <value>名前付きクエリ '{0}': リレーション {1} はその端にナビゲーションを作らないため（多対多・複合キー・列を解決できない・自己参照の親の端）、その Include を外しました。</value>
   </data>
   <data name="CodeGen_Query_IncludeEndMismatch" xml:space="preserve">
-    <value>名前付きクエリ '{0}': テーブル '{3}' はリレーション {1} の {2} の端に無いため、その Include を外しました。</value>
+    <value>名前付きクエリ '{0}': クエリの表 '{3}' がリレーション {1} の相手の端に無く、{2}の端を辿れないため、その Include を外しました。</value>
   </data>
   <data name="CodeGen_Query_IncludeRelatedKeyNotSingle" xml:space="preserve">
-    <value>名前付きクエリ '{0}': リレーション {1} の {2} の端の表は主キーが 1 列でないため、その Include を外しました（生成 Repository とインメモリは辿った先の行を 1 列のキーで読みます）。</value>
+    <value>名前付きクエリ '{0}': リレーション {1} の{2}の端の表は主キーが 1 列でないため、その Include を外しました（生成 Repository とインメモリは辿った先の行を 1 列のキーで読みます）。</value>
   </data>
   <data name="CodeGen_Query_IncludeDuplicate" xml:space="preserve">
-    <value>名前付きクエリ '{0}': リレーション {1}（{2} の端）の Include を 2 回以上指定しているため、2 件目以降を外しました。</value>
+    <value>名前付きクエリ '{0}': リレーション {1}（{2}の端）の Include を 2 回以上指定しているため、2 件目以降を外しました。</value>
+  </data>
+  <data name="CodeGen_Query_IncludeEndParent" xml:space="preserve">
+    <value>親</value>
+  </data>
+  <data name="CodeGen_Query_IncludeEndChild" xml:space="preserve">
+    <value>子</value>
   </data>
   <data name="CodeGen_Query_ConditionOrderedOperatorUnsupported" xml:space="preserve">
     <value>名前付きクエリ '{0}'（テーブル '{4}'）: 条件式が列 '{1}' へ '{3}' を適用していますが、生成型（{2}）は順序比較を持たないため、このクエリをスキップしました。= / &lt;&gt; を使うか別の列にしてください。</value>

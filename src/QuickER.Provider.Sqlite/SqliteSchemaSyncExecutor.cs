@@ -31,7 +31,8 @@ namespace QuickER.Provider.Sqlite;
 ///     Executor 自身が子の表ごとに <c>PRAGMA foreign_key_check(表)</c> を <c>ExecuteReader</c> で実行し、同期前より違反が増えた
 ///     (子表, 親表) があれば ROLLBACK して子表名を <see cref="SchemaSyncResult.Error"/> に列挙する（<c>Committed=false</c>）。
 ///     同期前から在る違反（SQLite は既定で外部キーを検査しないので親の無い子行は珍しくない）では失敗にしない。
-///     同期前から検査が断られる子の表（親の列が一意でない・無い外部キーを持つ＝「foreign key mismatch」）は比べない。
+///     同期前から検査が断られる子の表（親の列が一意でない・無い外部キーを持つ＝「foreign key mismatch」と、親のキーが DB の外で
+///     登録した照合順序を使う外部キーを持つ＝「no such collation sequence」）は比べない。
 ///     同期前に検査できた子の表の検査が同期後に断られたら、同期が作った問題としてその例外で ROLLBACK する。
 ///   </item>
 ///   <item>
@@ -301,13 +302,14 @@ public sealed class SqliteSchemaSyncExecutor : ISchemaSyncExecutor
     /// <remarks>
     /// <para>
     /// 子の表は main の普通の表（<c>pragma_table_list</c> の <c>table</c>。仮想表・付属表は外部キーを持たない）。同期前の検査
-    /// （<paramref name="uncheckableBefore"/> が <see langword="null"/>）は、親の列の食い違いで断られた子の表を数えずに返し
-    /// （<see cref="IsForeignKeyMismatch"/>）、ほかの理由の <see cref="SqliteException"/> は投げる。同期後の検査は、同期前に
+    /// （<paramref name="uncheckableBefore"/> が <see langword="null"/>）は、DB に前から在る問題で断られた子の表を数えずに返し
+    /// （<see cref="IsUncheckableBeforeSync"/>）、ほかの理由の <see cref="SqliteException"/> は投げる。同期後の検査は、同期前に
     /// 断られた子の表を流さず、それ以外の子の表（同期で作った表を含む）の検査が断られたら、その <see cref="SqliteException"/> を投げる。
     /// </para>
     /// <para>
-    /// 比べる対象から外す断りは、親の列が一意でない・無い外部キー（SQLite の「foreign key mismatch」）を子の表が持つときのもの。断られた文は
-    /// トランザクションを終わらせないので、同期前の検査の後もスクリプトを流せる。
+    /// 比べる対象から外す断りは、子の表が親の列が一意でない・無い外部キー（SQLite の「foreign key mismatch」）を持つときと、親のキーが
+    /// DB の外で登録した照合順序を使う外部キー（実行器の接続はその照合順序を持たない＝「no such collation sequence」）を持つときのもの。
+    /// 断られた文はトランザクションを終わらせないので、同期前の検査の後もスクリプトを流せる。
     /// </para>
     /// </remarks>
     private static async Task<(
@@ -362,7 +364,8 @@ public sealed class SqliteSchemaSyncExecutor : ISchemaSyncExecutor
                     )
                     .ConfigureAwait(false);
             }
-            catch (SqliteException ex) when (uncheckableBefore is null && IsForeignKeyMismatch(ex))
+            catch (SqliteException ex)
+                when (uncheckableBefore is null && IsUncheckableBeforeSync(ex))
             {
                 uncheckable.Add(table);
             }
@@ -372,16 +375,28 @@ public sealed class SqliteSchemaSyncExecutor : ISchemaSyncExecutor
     }
 
     /// <summary>
-    /// 外部キーの検査が親の列の食い違いで断られたか（SQLite のエラーコードが SQLITE_ERROR で、エラー文が「foreign key mismatch」を含む）
+    /// 外部キーの検査が DB に前から在る問題で断られたか（親の列の食い違い <see cref="IsForeignKeyMismatch"/> か、親のキーの照合順序が
+    /// 接続に無い＝拡張のエラーコードが SQLITE_ERROR_MISSING_COLLSEQ）
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 同期前の検査で比べる対象から外すのは、この理由で断られた子の表だけ。ロック待ち（busy）・取り消し（interrupt）など、ほかの理由で
-    /// 一度だけ失敗した表を外すと、その表に同期が作った新しい違反を見逃してコミットするので、ほかの理由の例外は投げ直して巻き戻す。
+    /// 同期前の検査で比べる対象から外すのは、この 2 つの理由で断られた子の表だけ。どちらも DB の定義と接続で決まり、同期の前に断られた
+    /// 子の表は同期の後も同じ理由で断られる。ロック待ち（busy）・取り消し（interrupt）など、ほかの理由で一度だけ失敗した表を外すと、
+    /// その表に同期が作った新しい違反を見逃してコミットするので、ほかの理由の例外は投げ直して巻き戻す。
     /// </para>
     /// <para>
-    /// SQLite はこの断りに専用のエラーコードを持たない（SQLITE_ERROR と文だけ）ので、文の語で見分ける。
+    /// アプリが登録した照合順序は DB のファイルに無く、実行器の接続は持たない。親のキー（主キー・一意制約・一意の索引）がその照合順序を
+    /// 使う外部キーの子の表を検査すると、SQLite は親のキーの索引を引く段で断る。照合順序の断りは専用の拡張のエラーコードで見分ける。
     /// </para>
+    /// </remarks>
+    private static bool IsUncheckableBeforeSync(SqliteException ex) =>
+        IsForeignKeyMismatch(ex) || ex.SqliteExtendedErrorCode == SqliteErrorMissingCollSeq;
+
+    /// <summary>
+    /// 外部キーの検査が親の列の食い違いで断られたか（SQLite のエラーコードが SQLITE_ERROR で、エラー文が「foreign key mismatch」を含む）
+    /// </summary>
+    /// <remarks>
+    /// SQLite はこの断りに専用のエラーコードを持たない（SQLITE_ERROR と文だけ）ので、文の語で見分ける。
     /// </remarks>
     private static bool IsForeignKeyMismatch(SqliteException ex) =>
         ex.SqliteErrorCode == SqliteErrorCodeError
@@ -389,6 +404,9 @@ public sealed class SqliteSchemaSyncExecutor : ISchemaSyncExecutor
 
     /// <summary>SQLite の一般のエラーのコード（SQLITE_ERROR）</summary>
     private const int SqliteErrorCodeError = 1;
+
+    /// <summary>照合順序が接続に無いときの拡張のエラーコード（SQLITE_ERROR_MISSING_COLLSEQ＝SQLITE_ERROR | (1 &lt;&lt; 8)）</summary>
+    private const int SqliteErrorMissingCollSeq = 257;
 
     /// <summary>1 つの子の表の <c>PRAGMA foreign_key_check(表)</c> の違反を (子表, 親表) ごとに足す</summary>
     private static async Task CountTableViolationsAsync(

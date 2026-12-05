@@ -168,6 +168,8 @@ public abstract class EditModelBaseCore
 
             // A new row marked for deletion has no stored row to delete, so the save leaves it out (see IsDiscardedNewRow)
             _removedWhileAdded = value == RowState.Removed && _rowState == RowState.Added;
+            // An edit made while Removed is counted only until the state moves on (see RestoreSetAside)
+            _editedWhileRemoved = false;
             _rowState = value;
             OnPropertyChanged(nameof(RowState));
             OnPropertyChanged(nameof(IsAdded));
@@ -188,6 +190,9 @@ public abstract class EditModelBaseCore
     /// mapper leaves it out of the entity graph and accepting a save takes it out of its collection.
     /// </summary>
     internal bool IsDiscardedNewRow => _removedWhileAdded;
+
+    /// <summary>Whether a confirmed value changed while this model was Removed (cleared when the state changes and when a save of its row is accepted)</summary>
+    private bool _editedWhileRemoved;
 
     /// <summary>The entity the mapper last built from this model, and how to read that entity back into it (see the mapper's <c>AcceptSaved</c>).</summary>
     private EntityBaseCore? _appliedEntity;
@@ -228,18 +233,23 @@ public abstract class EditModelBaseCore
     /// <remarks>A save writes a row it inserts or updates and leaves the entity Unchanged; one a save hook skipped keeps its state, and a deleted one stays Removed.</remarks>
     internal bool AppliedRowWritten => _appliedEntity is { IsRemoved: false, HasChanges: false };
 
-    /// <summary>Takes the snapshot of the confirmed values the mapper has just built an entity from (<see cref="EditModelBaseCore{TSelf}"/> walks its column table; a model without one takes none)</summary>
+    /// <summary>Takes the snapshot of the confirmed values and the input strings the mapper has just built an entity from (<see cref="EditModelBaseCore{TSelf}"/> walks its column table; a model without one takes none)</summary>
     private protected virtual void SnapshotAppliedValues() { }
 
-    /// <summary>Returns the confirmed values that differ from the snapshot of the last save build, in column order, with <see cref="NotEditedSinceApplied"/> for the others (null when none differs)</summary>
-    private protected virtual object?[]? ValuesEditedSinceApplied() => null;
+    /// <summary>Returns the confirmed values and the input strings that differ from the snapshot of the last save build (null when none differs)</summary>
+    private protected virtual EditsSinceApplied? EditsMadeSinceApplied() => null;
 
-    /// <summary>Puts back confirmed values <see cref="ValuesEditedSinceApplied"/> returned, in the loading state, and derives the input strings again</summary>
-    /// <param name="edited">The values, with <see cref="NotEditedSinceApplied"/> for a column to leave as it is.</param>
-    private protected virtual void RestoreValuesEditedSinceApplied(object?[] edited) { }
+    /// <summary>Puts back the edits <see cref="EditsMadeSinceApplied"/> returned, in the loading state, and returns whether a put-back confirmed value promotes the row to Updated (<see cref="ShouldMarkUpdated"/>)</summary>
+    /// <param name="edits">The edits.</param>
+    private protected virtual bool RestoreEditsMadeSinceApplied(EditsSinceApplied edits) => false;
 
     /// <summary>The marker of a column whose confirmed value has not changed since the last save build</summary>
     private protected static readonly object NotEditedSinceApplied = new();
+
+    /// <summary>The edits made to a model after its last save build, in column order</summary>
+    /// <param name="Values">The confirmed values that changed, with <see cref="NotEditedSinceApplied"/> for the others.</param>
+    /// <param name="Inputs">The input strings that changed, with null for the others.</param>
+    private protected sealed record EditsSinceApplied(object?[] Values, string?[] Inputs);
 
     /// <summary>Accepts the outcome of saving <paramref name="entity"/>, the entity built from this model, for this model and its cascade children.</summary>
     /// <remarks>
@@ -247,32 +257,52 @@ public abstract class EditModelBaseCore
     /// The entity's state after the save tells what happened to it: Unchanged means the row was written, so its values (a new
     /// version, values the database or a save hook set) are read back. Added or Updated means a save hook skipped it, so the
     /// model keeps its state and the next save tries it again. Removed means the row was deleted, so the model stays Removed
-    /// and nothing below it is touched (the deletion took the subtree with it); a deletion a hook skipped cannot be told apart
-    /// from it at this level.
+    /// and nothing below it is touched (the deletion took the subtree with it), except the unsaved new rows set aside below it:
+    /// nothing was inserted under a row the save deleted, so they are released (see <see cref="ReleaseUnwrittenNewRows"/>). A
+    /// deletion a hook skipped cannot be told apart from it at this level, so the caller says which it was
+    /// (<paramref name="deletionSkipped"/>); the new rows set aside below it are released either way.
+    /// </para>
+    /// <para>
+    /// When the model is no longer marked for deletion although its entity was saved as one (the deletion was undone after
+    /// the build: the instance was added back to its collection, or a row edit that marked it was cancelled), the stored row
+    /// and the rows below it are gone, so the model and its subtree are marked for insertion and the next save inserts them
+    /// again (see <see cref="MarkSubtreeAdded"/>). A deletion a hook skipped left the row in place, so the model keeps its
+    /// state then.
     /// </para>
     /// <para>
     /// For a written row the read-back runs first - it abandons a row edit in progress without restoring it - and the
-    /// confirmed values edited after the build, which the save did not write, are then put back over the read-back. The
-    /// model becomes Removed when it was marked for deletion after the build (a new row marked so is no longer a discarded
-    /// one: its row now exists, and the next save deletes it), Updated when an edit was put back, and Unchanged otherwise.
-    /// An edit is a value that differs from the snapshot taken at the build by the comparison the confirmed-value setter
-    /// uses to decide that a value changed.
+    /// confirmed values edited after the build, which the save did not write, are then put back over the read-back, followed
+    /// by the input strings typed after the build (an input that could not be converted comes back with its conversion
+    /// error). The model becomes Removed when it was marked for deletion after the build (a new row marked so is no longer
+    /// a discarded one: its row now exists, and the next save deletes it), Updated when a put-back value is one whose edit
+    /// promotes the row (<see cref="ShouldMarkUpdated"/>, as an edit outside a save does), and Unchanged otherwise. An edit
+    /// is a value that differs from the snapshot taken at the build by the comparison the confirmed-value setter uses to
+    /// decide that a value changed, or an input string that differs from the one at the build.
     /// </para>
     /// </remarks>
     /// <param name="entity">The entity that was saved.</param>
     /// <param name="readBack">Reads the entity back into this model (null reads nothing).</param>
+    /// <param name="deletionSkipped">Whether a save hook skipped the deletion of <paramref name="entity"/>.</param>
     /// <returns>For a written row, the state it settles to apart from a deletion mark (Updated or Unchanged); otherwise null</returns>
-    internal RowState? AcceptSaved(EntityBaseCore entity, Action? readBack)
+    internal RowState? AcceptSaved(EntityBaseCore entity, Action? readBack, bool deletionSkipped = false)
     {
         // The snapshot belongs to the record, so the edits are taken before the record is forgotten
-        var edited =
+        var edits =
             !entity.IsRemoved && !entity.HasChanges && ReferenceEquals(entity, _appliedEntity)
-                ? ValuesEditedSinceApplied()
+                ? EditsMadeSinceApplied()
                 : null;
         ForgetApplied();
 
         if (entity.IsRemoved)
         {
+            ReleaseUnwrittenNewRows();
+
+            // The deletion was undone after the build, but the save deleted the row: the subtree is inserted again
+            if (!IsRemoved && !deletionSkipped)
+            {
+                MarkSubtreeAdded();
+            }
+
             return null;
         }
 
@@ -280,18 +310,17 @@ public abstract class EditModelBaseCore
 
         if (!entity.HasChanges)
         {
-            settled = edited is not null ? RowState.Updated : RowState.Unchanged;
             readBack?.Invoke();
-
-            if (edited is not null)
-            {
-                RestoreValuesEditedSinceApplied(edited);
-            }
+            var promotes = edits is not null && RestoreEditsMadeSinceApplied(edits);
+            settled = promotes ? RowState.Updated : RowState.Unchanged;
 
             if (IsRemoved)
             {
                 // Marked after the build: the row exists now, so the next save deletes it
                 _removedWhileAdded = false;
+
+                // The settled state already counts the edits made since the build, and the save wrote the ones made before it
+                _editedWhileRemoved = false;
             }
             else
             {
@@ -308,9 +337,19 @@ public abstract class EditModelBaseCore
     }
 
     /// <summary>Accepts the save of the entity recorded for this model, when one is recorded (a model added after the entities were built is left as it is).</summary>
+    /// <param name="deletionSkipped">Whether a save hook skipped the deletion of the recorded entity.</param>
     /// <returns>What <see cref="AcceptSaved"/> returns (null when nothing is recorded)</returns>
-    internal RowState? AcceptSavedApplied() =>
-        _appliedEntity is { } entity ? AcceptSaved(entity, _readBackApplied) : null;
+    internal RowState? AcceptSavedApplied(bool deletionSkipped = false) =>
+        _appliedEntity is { } entity ? AcceptSaved(entity, _readBackApplied, deletionSkipped) : null;
+
+    /// <summary>Releases the unsaved new rows set aside in the child collections below this model, whose rows no save wrote (see <see cref="EditModelCollection{T}.ReleaseUnwrittenNewRows"/>)</summary>
+    internal void ReleaseUnwrittenNewRows()
+    {
+        foreach (var link in ChildLinks)
+        {
+            link.ReleaseUnwrittenNewRows();
+        }
+    }
 
     /// <summary>Gets a value indicating whether this model is marked for insertion.</summary>
     public bool IsAdded => RowState == RowState.Added;
@@ -347,11 +386,18 @@ public abstract class EditModelBaseCore
         }
     }
 
-    /// <summary>Marks a descendant of a subtree being marked for insertion: a descendant marked for deletion becomes a discarded new row, subtree untouched, and any other is marked with its subtree (see <see cref="MarkSubtreeAdded"/>)</summary>
+    /// <summary>Marks a descendant of a subtree being marked for insertion: a descendant marked for deletion becomes a discarded new row, and any other is marked Added; the rows below either are marked the same way (see <see cref="MarkSubtreeAdded"/>)</summary>
     /// <remarks>
+    /// <para>
     /// The deletion of the parent took the stored rows below it, so a descendant still marked for deletion describes no stored
     /// row and the mark means it is not wanted either: it is left out of the next save the way a new row marked for deletion
     /// is (<see cref="IsDiscardedNewRow"/>), and what lies below it goes with it.
+    /// </para>
+    /// <para>
+    /// The rows below a discarded descendant are gone from the store too, so they are marked the same way: when the
+    /// descendant is marked Added again (<see cref="MarkAdded"/>), the next save inserts it together with them instead of
+    /// leaving them Unchanged with no stored row behind them.
+    /// </para>
     /// </remarks>
     internal void MarkDescendantAdded()
     {
@@ -364,6 +410,11 @@ public abstract class EditModelBaseCore
         // Already Removed, so the setter would not raise the flag: a deletion mark under a deleted parent is a discard
         ForgetApplied();
         _removedWhileAdded = true;
+
+        foreach (var link in ChildLinks)
+        {
+            link.MarkSubtreeAdded();
+        }
     }
 
     /// <summary>Marks this model for deletion (it stays in the collection and is deleted on save).</summary>
@@ -384,17 +435,48 @@ public abstract class EditModelBaseCore
     /// <summary>Sets the state to unchanged (saved).</summary>
     public void MarkUnchanged() => RowState = RowState.Unchanged;
 
-    /// <summary>Marks this model for update only when it is currently unchanged (called when a confirmed value changes).</summary>
+    /// <summary>Marks this model for update when it is unchanged, and remembers the edit when it is marked for deletion (called when a confirmed value changes)</summary>
+    /// <remarks>
+    /// A model marked for deletion has no state to promote, but an element taken out of its collection by Remove is Removed
+    /// too and may be added back: <see cref="RestoreSetAside"/> brings it back Updated instead of Unchanged when it was edited
+    /// meanwhile, so the next save writes the edit.
+    /// </remarks>
     public void MarkUpdated()
     {
         if (RowState == RowState.Unchanged)
         {
             RowState = RowState.Updated;
         }
+        else if (RowState == RowState.Removed)
+        {
+            _editedWhileRemoved = true;
+        }
     }
 
+    /// <summary>Restores the state this model had before its collection set it aside, counting an edit made while it was out as an edit on screen (see <see cref="MarkUpdated"/>)</summary>
+    /// <remarks>
+    /// <see cref="EditModelCollection{T}"/> uses this when the very same instance is added back and when <c>Clear()</c>
+    /// releases the set-aside elements. Only a row that comes back Unchanged changes: an Added or Updated row is written in
+    /// full anyway, and a row marked for deletion before it was taken out stays marked.
+    /// </remarks>
+    /// <param name="priorState">The state before the removal.</param>
+    internal void RestoreSetAside(RowState priorState) =>
+        RowState =
+            priorState == RowState.Unchanged && _editedWhileRemoved ? RowState.Updated : priorState;
+
     /// <summary>Cross-cutting hook invoked after a confirmed-value property changes (only on user edits; not called during load). Use it for stamping UpdatedAt and similar.</summary>
-    /// <remarks>When updating another confirmed-value property inside this hook, check <paramref name="propertyName"/> to avoid infinite recursion.</remarks>
+    /// <remarks>
+    /// <para>
+    /// When updating another confirmed-value property inside this hook, check <paramref name="propertyName"/> to avoid infinite
+    /// recursion.
+    /// </para>
+    /// <para>
+    /// Setting a confirmed-value property does not write its input string, so a value set here leaves that column's binding
+    /// property showing the previous input until the input is rebuilt from the confirmed values (<see cref="RevertInput"/>, or
+    /// a mapper load). Set the binding property instead when the screen has to show the new value at once.
+    /// </para>
+    /// </remarks>
+    /// <param name="propertyName">The confirmed-value property that changed (for example <c>Amount</c>, not <c>BindingAmount</c>).</param>
     protected virtual void OnConfirmedValueChanged(string propertyName) { }
 
     /// <summary>Gets a value indicating whether a confirmed-value change should promote <see cref="RowState"/> to Updated (default true; override to exclude specific properties such as metadata).</summary>
@@ -416,6 +498,9 @@ public abstract class EditModelBaseCore
     }
 
     /// <summary>Adjusts input normalization per column (for example, restore <paramref name="rawValue"/> into <paramref name="normalizedValue"/> for a column where trimming should be disabled; override to add processing).</summary>
+    /// <param name="propertyName">The binding property the input was written to (for example <c>BindingAmount</c>, not the confirmed-value property <c>Amount</c> that <see cref="OnConfirmedValueChanged"/> and <see cref="ShouldMarkUpdated"/> receive).</param>
+    /// <param name="rawValue">The input as written to the binding property.</param>
+    /// <param name="normalizedValue">The normalized input (trimmed by default), which the conversion reads.</param>
     protected virtual void CustomizeInputNormalization(
         string propertyName,
         string rawValue,
@@ -755,6 +840,7 @@ public abstract class EditModelBaseCore
         }
 
         var oldIndex = Owner.IndexOf(this);
+
         if (oldIndex < 0 || oldIndex == newIndex)
         {
             return false;
@@ -1097,6 +1183,7 @@ public abstract class EditModelBaseCore
         private readonly Action<bool> _acceptChanges;
         private readonly Action _markSubtreeAdded;
         private readonly Action<EntityBaseCore> _acceptSaved;
+        private readonly Action _releaseUnwrittenNewRows;
 
         private ChildLink(
             string name,
@@ -1106,7 +1193,8 @@ public abstract class EditModelBaseCore
             Func<bool, bool> hasChanges,
             Action<bool> acceptChanges,
             Action markSubtreeAdded,
-            Action<EntityBaseCore> acceptSaved
+            Action<EntityBaseCore> acceptSaved,
+            Action releaseUnwrittenNewRows
         )
         {
             _name = name;
@@ -1117,6 +1205,7 @@ public abstract class EditModelBaseCore
             _acceptChanges = acceptChanges;
             _markSubtreeAdded = markSubtreeAdded;
             _acceptSaved = acceptSaved;
+            _releaseUnwrittenNewRows = releaseUnwrittenNewRows;
         }
 
         /// <summary>Creates a link that registers a single child reference.</summary>
@@ -1153,7 +1242,8 @@ public abstract class EditModelBaseCore
                     {
                         child.AcceptSavedApplied();
                     }
-                }
+                },
+                () => accessor()?.ReleaseUnwrittenNewRows()
             );
 
         /// <summary>Creates a link that registers a child collection.</summary>
@@ -1173,7 +1263,8 @@ public abstract class EditModelBaseCore
                 _ => accessor() is { HasChanges: true },
                 includeChildren => accessor()?.AcceptChanges(includeChildren),
                 () => accessor()?.MarkSubtreeAdded(),
-                parentEntity => accessor()?.AcceptSaved(parentEntity)
+                parentEntity => accessor()?.AcceptSaved(parentEntity),
+                () => accessor()?.ReleaseUnwrittenNewRows()
             );
 
         /// <summary>Validates the registered children and returns true when they are all valid.</summary>
@@ -1201,6 +1292,9 @@ public abstract class EditModelBaseCore
 
         /// <summary>Marks the registered children's subtrees for insertion, leaving out the children marked for deletion (building block of <see cref="EditModelBaseCore.MarkSubtreeAdded"/>; see <see cref="EditModelBaseCore.MarkDescendantAdded"/>).</summary>
         public void MarkSubtreeAdded() => _markSubtreeAdded();
+
+        /// <summary>Releases the unsaved new rows set aside below the registered children (building block of <see cref="EditModelBaseCore.ReleaseUnwrittenNewRows"/>)</summary>
+        public void ReleaseUnwrittenNewRows() => _releaseUnwrittenNewRows();
 
         /// <summary>The single child attached when the parent was last built for saving (null for a collection, or when none was attached)</summary>
         private EditModelBaseCore? _builtChild;
@@ -1327,6 +1421,16 @@ public abstract class EditModelBaseCore
     /// <summary>Clears every input-error slot of the specified property (called when the input strings are rebuilt from the confirmed values). Duplicate-value errors live in their own store and are not affected.</summary>
     protected void ClearInputErrors(string propertyName) =>
         ReplaceInputErrors(propertyName, _errors.GetValueOrDefault(propertyName), default);
+
+    /// <summary>Clears the input-error slots of every name that still holds one (the names that are not columns: OnValidate may register an error under any name)</summary>
+    private protected void ClearRemainingInputErrors()
+    {
+        // The names are taken first: clearing a name removes it from the store being walked
+        foreach (var propertyName in _errors.Keys.ToList())
+        {
+            ClearInputErrors(propertyName);
+        }
+    }
 
     /// <summary>Stores the new slots of a property and raises the change notification when anything actually changed.</summary>
     /// <remarks>
@@ -1688,6 +1792,9 @@ public abstract class EditModelBaseCore
     /// </remarks>
     public bool IsEditing => _editing;
 
+    /// <summary>Whether a confirmed value had changed while Removed when <see cref="BeginEdit"/> ran (restored by <see cref="CancelEdit"/>)</summary>
+    private bool _editedWhileRemovedSnapshot;
+
     /// <summary>Raises the change notification of <see cref="IsEditing"/>.</summary>
     private void RaiseEditingChanged() => OnPropertyChanged(nameof(IsEditing));
 
@@ -1702,6 +1809,7 @@ public abstract class EditModelBaseCore
         // The flag goes up before the snapshot, so a BeginEdit from inside the begin hook is a no-op; the notification
         // waits until the snapshot is taken, so a handler that changes a value cannot slip it into the snapshot.
         _editing = true;
+        _editedWhileRemovedSnapshot = _editedWhileRemoved;
 
         try
         {
@@ -1764,6 +1872,9 @@ public abstract class EditModelBaseCore
         try
         {
             CancelEditCore();
+
+            // Restoring the RowState snapshot may not change the state, so the edit-while-removed mark is put back on its own
+            _editedWhileRemoved = _editedWhileRemovedSnapshot;
         }
         finally
         {
@@ -2329,6 +2440,7 @@ public static class EditModelInputFormat
 /// <param name="SetValue">Writes the confirmed value through its internal setter.</param>
 /// <param name="ToInput">Derives the on-screen input string from the confirmed value.</param>
 /// <param name="SetInput">Writes the derived input string to the binding property.</param>
+/// <param name="GetInput">Reads the input string the binding property holds.</param>
 public sealed record EditModelColumn<TModel>(
     string PropertyName,
     string BindingPropertyName,
@@ -2338,7 +2450,8 @@ public sealed record EditModelColumn<TModel>(
     Func<TModel, object?> GetValue,
     Action<TModel, object?> SetValue,
     Func<TModel, string> ToInput,
-    Action<TModel, string> SetInput
+    Action<TModel, string> SetInput,
+    Func<TModel, string> GetInput
 )
     where TModel : EditModelBaseCore;
 
@@ -2421,7 +2534,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
         }
     }
 
-    /// <summary>Writes the confirmed values back to the binding properties and clears every input-error slot (called from RevertInput; duplicate-value errors belong to the uniqueness checks).</summary>
+    /// <summary>Writes the confirmed values back to the binding properties and clears every input-error slot, including the ones OnValidate registered under names that are not columns (called from RevertInput; duplicate-value errors belong to the uniqueness checks)</summary>
     protected override void RevertCore()
     {
         var model = Self;
@@ -2431,90 +2544,138 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
             column.SetInput(model, column.ToInput(model));
             ClearInputErrors(column.BindingPropertyName);
         }
+
+        ClearRemainingInputErrors();
     }
 
     /// <summary>Snapshot of the confirmed values at the last save build, in column order (kept apart from the row-edit snapshot)</summary>
     private object?[]? _appliedValues;
+
+    /// <summary>Snapshot of the input strings at the last save build, in column order</summary>
+    private string?[]? _appliedInputs;
 
     /// <inheritdoc />
     private protected override void SnapshotAppliedValues()
     {
         var model = Self;
         var columns = EditModelColumns;
-        var snapshot = new object?[columns.Count];
+        var values = new object?[columns.Count];
+        var inputs = new string?[columns.Count];
 
         for (var i = 0; i < columns.Count; i++)
         {
-            snapshot[i] = columns[i].GetValue(model);
+            values[i] = columns[i].GetValue(model);
+            inputs[i] = columns[i].GetInput(model);
         }
 
-        _appliedValues = snapshot;
+        _appliedValues = values;
+        _appliedInputs = inputs;
     }
 
     /// <inheritdoc />
     /// <remarks>
     /// A value is edited when it is not equal to the snapshot by <see cref="object.Equals(object?, object?)"/> on the boxed
     /// values, which is the comparison the confirmed-value setter makes with the default equality comparer of the column type
-    /// (a value object by its value, an array by reference).
+    /// (a value object by its value, an array by reference). An input string is edited when it is not equal to the one at
+    /// the build by ordinal comparison; an input that could not be converted changed only the input string, so it is found
+    /// here and not among the values.
     /// </remarks>
-    private protected override object?[]? ValuesEditedSinceApplied()
+    private protected override EditsSinceApplied? EditsMadeSinceApplied()
     {
         var model = Self;
         var columns = EditModelColumns;
-        var snapshot = _appliedValues;
+        var values = _appliedValues;
+        var inputs = _appliedInputs;
 
-        if (snapshot is null || snapshot.Length != columns.Count)
+        if (
+            values is null
+            || inputs is null
+            || values.Length != columns.Count
+            || inputs.Length != columns.Count
+        )
         {
             return null;
         }
 
-        object?[]? edited = null;
+        EditsSinceApplied? edits = null;
 
         for (var i = 0; i < columns.Count; i++)
         {
-            var current = columns[i].GetValue(model);
+            var value = columns[i].GetValue(model);
+            var input = columns[i].GetInput(model);
+            var valueEdited = !object.Equals(values[i], value);
+            var inputEdited = !string.Equals(inputs[i], input, StringComparison.Ordinal);
 
-            if (object.Equals(snapshot[i], current))
+            if (!valueEdited && !inputEdited)
             {
                 continue;
             }
 
-            if (edited is null)
+            if (edits is null)
             {
-                edited = new object?[columns.Count];
-                Array.Fill(edited, NotEditedSinceApplied);
+                edits = new EditsSinceApplied(new object?[columns.Count], new string?[columns.Count]);
+                Array.Fill(edits.Values, NotEditedSinceApplied);
             }
 
-            edited[i] = current;
+            if (valueEdited)
+            {
+                edits.Values[i] = value;
+            }
+
+            if (inputEdited)
+            {
+                edits.Inputs[i] = input;
+            }
         }
 
-        return edited;
+        return edits;
     }
 
     /// <inheritdoc />
-    private protected override void RestoreValuesEditedSinceApplied(object?[] edited)
+    /// <remarks>
+    /// The values go back first and the input strings are derived from them, so every column shows its confirmed value; then
+    /// each input string typed after the build goes back through the binding property, which converts it again: an input
+    /// that converts to the put-back value only changes what is shown, and one that cannot be converted registers its
+    /// conversion error again and leaves the value as it is.
+    /// </remarks>
+    private protected override bool RestoreEditsMadeSinceApplied(EditsSinceApplied edits)
     {
         var model = Self;
         var columns = EditModelColumns;
+        var promotes = false;
 
         BeginLoad();
 
         try
         {
-            for (var i = 0; i < columns.Count && i < edited.Length; i++)
+            for (var i = 0; i < columns.Count && i < edits.Values.Length; i++)
             {
-                if (!ReferenceEquals(edited[i], NotEditedSinceApplied))
+                if (!ReferenceEquals(edits.Values[i], NotEditedSinceApplied))
                 {
-                    columns[i].SetValue(model, edited[i]);
+                    columns[i].SetValue(model, edits.Values[i]);
+                    promotes |= ShouldMarkUpdated(columns[i].PropertyName);
                 }
             }
 
             RevertInput();
+
+            for (var i = 0; i < columns.Count && i < edits.Inputs.Length; i++)
+            {
+                if (
+                    edits.Inputs[i] is { } input
+                    && !string.Equals(columns[i].GetInput(model), input, StringComparison.Ordinal)
+                )
+                {
+                    columns[i].SetInput(model, input);
+                }
+            }
         }
         finally
         {
             EndLoad();
         }
+
+        return promotes;
     }
 
     /// <summary>Pre-edit snapshot of the confirmed values, in column order (the array is reused across edits).</summary>
@@ -2690,6 +2851,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>
         set
         {
             _ownerModel = value;
+
             foreach (var item in this)
             {
                 item.SetParentModel(value);
@@ -2783,7 +2945,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>
         NotifyPositionsChanged();
     }
 
-    /// <summary>Full on-screen wipe. No deletion tracking; set-aside deletion targets are restored to their pre-removal state and released.</summary>
+    /// <summary>Full on-screen wipe. No deletion tracking; set-aside deletion targets are restored to their pre-removal state (an edit made while out counts, see <see cref="EditModelBaseCore.RestoreSetAside"/>) and released.</summary>
     /// <remarks>
     /// Releasing the tracking list alone would leave the set-aside elements marked Removed with nothing left to undo it:
     /// adding such an instance back afterwards can no longer be matched by the tracking list, so it would sit in the
@@ -2804,7 +2966,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>
         // Restore before releasing the tracking list, the same way cancelling a single removal does.
         foreach (var entry in _removed)
         {
-            entry.Item.RowState = entry.PriorState;
+            entry.Item.RestoreSetAside(entry.PriorState);
         }
 
         _removed.Clear();
@@ -2845,6 +3007,36 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>
         }
 
         AcceptRemoved();
+    }
+
+    /// <summary>Releases the set-aside new rows whose rows no save wrote, here and below, the way accepting a save releases them (building block of <see cref="EditModelBaseCore.ReleaseUnwrittenNewRows"/>)</summary>
+    /// <remarks>
+    /// Accepting a save uses this under a model whose deletion was part of that save: nothing was inserted below it (a new row
+    /// built there went into the deleted subtree, and one added after the build has no record), so a new row set aside there
+    /// has no stored row for a later save to delete, even when a save hook skipped the parent's deletion. A released row
+    /// becomes an insertion target, as <see cref="AcceptRemoved"/> leaves the set-aside elements.
+    /// </remarks>
+    internal void ReleaseUnwrittenNewRows()
+    {
+        for (var i = _removed.Count - 1; i >= 0; i--)
+        {
+            var item = _removed[i].Item;
+
+            if (item.IsDiscardedNewRow)
+            {
+                item.MarkSubtreeAdded();
+                _removed.RemoveAt(i);
+            }
+            else
+            {
+                item.ReleaseUnwrittenNewRows();
+            }
+        }
+
+        foreach (var item in this)
+        {
+            item.ReleaseUnwrittenNewRows();
+        }
     }
 
     /// <summary>Resets all elements (and cascade children) to the unchanged state after a save is confirmed, and also clears deletion tracking.</summary>
@@ -2890,9 +3082,12 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>
     /// for deletion leaves the collection, unless the mark came after the build and the save wrote its row. A removed element
     /// whose entity was saved as a deletion leaves it too (an element set aside by Remove becomes an insertion target, as
     /// <see cref="AcceptRemoved"/> describes), while one whose deletion a save hook skipped (<paramref name="deletionSkipped"/>)
-    /// stays pending. Every other saved element accepts its own outcome, including an element marked or set aside after the
-    /// build: its row was written, not deleted, so it reads the save back and stays a deletion target for the next save. A new
-    /// row set aside after the build is released when the save did not write its row.
+    /// stays pending; a set-aside one stays tracked and accepts the skip, which releases the unsaved new rows set aside below
+    /// it. Every other saved element accepts its own outcome, including an element marked or set aside after the build: its
+    /// row was written, not deleted, so it reads the save back and stays a deletion target for the next save. A new row set
+    /// aside after the build is released when the save did not write its row. An element whose deletion was undone
+    /// after the build (added back, or a cancelled row edit) while its entity was saved as a deletion lost its stored row, so
+    /// it and its subtree become insertion targets, unless a save hook skipped that deletion.
     /// </para>
     /// <para>
     /// Every decision is made before any is applied: accepting an element forgets the entity recorded for it, which the
@@ -2922,6 +3117,9 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>
         var leaving = this.Where(item => Discarded(item) || (item.IsRemoved && DeletionSaved(item)))
             .ToHashSet(ReferenceEqualityComparer.Instance);
         var accepting = this.Where(item => !leaving.Contains(item) && Accepts(item)).ToList();
+        var skippedDeletions = accepting
+            .Where(item => item.AppliedEntity!.IsRemoved && deletionSkipped(item.AppliedEntity))
+            .ToHashSet(ReferenceEqualityComparer.Instance);
         var untracked = _removed
             .Select(entry => entry.Item)
             .Where(item => DeletionSaved(item) || Discarded(item))
@@ -2929,6 +3127,10 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>
         var acceptingTracked = _removed
             .Select(entry => entry.Item)
             .Where(item => !untracked.Contains(item) && Saved(item) && !item.AppliedEntity!.IsRemoved)
+            .ToList();
+        var skippedTracked = _removed
+            .Select(entry => entry.Item)
+            .Where(item => !untracked.Contains(item) && Saved(item) && item.AppliedEntity!.IsRemoved)
             .ToList();
         var changed = false;
 
@@ -2962,7 +3164,13 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>
 
         foreach (var item in accepting)
         {
-            item.AcceptSavedApplied();
+            item.AcceptSavedApplied(skippedDeletions.Contains(item));
+        }
+
+        foreach (var item in skippedTracked)
+        {
+            // A set-aside element whose deletion a hook skipped stays tracked; accepting the skip releases the new rows set aside below it
+            item.AcceptSavedApplied(deletionSkipped: true);
         }
 
         for (var i = _removed.Count - 1; i >= 0; i--)
@@ -3101,6 +3309,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>
     public bool MoveTo(T item, int newIndex)
     {
         var oldIndex = IndexOf(item);
+
         if (oldIndex < 0 || oldIndex == newIndex)
         {
             return false;
@@ -3281,7 +3490,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>
         }
     }
 
-    /// <summary>Cancels the deletion tracking of an element that is being put back into the collection and restores the state it had before the removal.</summary>
+    /// <summary>Cancels the deletion tracking of an element that is being put back into the collection and restores the state it had before the removal, counting an edit made while it was out (see <see cref="EditModelBaseCore.RestoreSetAside"/>).</summary>
     private void UntrackRemoval(T item)
     {
         var tracked = _removed.FindIndex(entry => ReferenceEquals(entry.Item, item));
@@ -3291,7 +3500,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>
             return;
         }
 
-        item.RowState = _removed[tracked].PriorState;
+        item.RestoreSetAside(_removed[tracked].PriorState);
         _removed.RemoveAt(tracked);
     }
 }
@@ -3495,7 +3704,7 @@ public abstract class MapperBaseCore<TEntity, TEditModel>
     /// <param name="editModel">The edit model to load the values into.</param>
     protected abstract void LoadColumns(TEntity entity, TEditModel editModel);
 
-    /// <summary>Copies a saved entity's column values into the edit model (the read-back of <see cref="AcceptSaved(TEditModel, TEntity)"/>; the default is <see cref="LoadColumns"/>).</summary>
+    /// <summary>Copies a saved entity's column values into the edit model (the read-back of <see cref="AcceptSaved(TEditModel, TEntity, bool)"/>; the default is <see cref="LoadColumns"/>).</summary>
     /// <param name="entity">The entity that was saved.</param>
     /// <param name="editModel">The edit model to read the values into.</param>
     protected virtual void LoadSavedColumns(TEntity entity, TEditModel editModel) =>
@@ -3508,13 +3717,22 @@ public abstract class MapperBaseCore<TEntity, TEditModel>
     /// back into its edit model, which becomes Unchanged: the new version the database assigned, the values it computed, and
     /// the values a save hook set (a key, an audit column) reach the edit model, so the next save updates the right row with
     /// the right version. A row a save hook skipped keeps its state, so the next save tries it again. A deleted child leaves
-    /// its collection, and a child whose deletion a hook skipped stays pending. A deleted root stays Removed; a deletion of the
-    /// root that a hook skipped cannot be told apart from a deleted one.
+    /// its collection, and a child whose deletion a hook skipped stays pending. A deleted root stays Removed. The entity alone
+    /// cannot tell a deletion of the root that a hook skipped from a deleted one, so the caller says which it was
+    /// (<paramref name="deletionSkipped"/>, false by default: the deletion went through).
+    /// </para>
+    /// <para>
+    /// A row whose deletion was undone after the build (marked Removed for the save, then restored by a cancelled row edit or
+    /// by adding the instance back to its collection) while the save deleted it has no stored row any more: it and the rows
+    /// below it become Added, so the next save inserts them again. A single cascade child whose deletion a hook skipped is
+    /// still taken as deleted, since the parent's entity does not show it; its next save then tries to insert a row that is
+    /// still stored and fails on the primary key.
     /// </para>
     /// <para>
     /// Changes made after the build and before this call were not part of the save, and they stay for the next save. A value
     /// edited since the build (compared the way the property setter compares) is put back after the read-back, and its row
-    /// becomes Updated. A row marked Removed since the build stays Removed, and a row removed from its collection since the
+    /// becomes Updated unless <c>ShouldMarkUpdated</c> leaves that column out. An input typed since the build is put back
+    /// too, with its conversion error when it could not be converted. A row marked Removed since the build stays Removed, and a row removed from its collection since the
     /// build stays in the deletion tracking. A single cascade child swapped out after the build is accepted as well.
     /// </para>
     /// <para>
@@ -3532,8 +3750,9 @@ public abstract class MapperBaseCore<TEntity, TEditModel>
     /// </remarks>
     /// <param name="editModel">The edit model the entity was built from.</param>
     /// <param name="entity">The entity that was saved.</param>
+    /// <param name="deletionSkipped">Whether a save hook skipped the deletion of <paramref name="entity"/> (false: the save deleted the row when the entity was a deletion).</param>
     /// <exception cref="InvalidOperationException"><paramref name="entity"/> is not the entity last built for saving from <paramref name="editModel"/></exception>
-    public void AcceptSaved(TEditModel editModel, TEntity entity)
+    public void AcceptSaved(TEditModel editModel, TEntity entity, bool deletionSkipped = false)
     {
         ArgumentNullException.ThrowIfNull(editModel);
         ArgumentNullException.ThrowIfNull(entity);
@@ -3545,27 +3764,39 @@ public abstract class MapperBaseCore<TEntity, TEditModel>
             );
         }
 
-        editModel.AcceptSaved(entity, () => ReadBackSaved(entity, editModel));
+        editModel.AcceptSaved(entity, () => ReadBackSaved(entity, editModel), deletionSkipped);
     }
 
     /// <summary>Accepts the outcome of saving <paramref name="entities"/>, built from <paramref name="editModels"/> by <see cref="CreateEntities"/>, into the collection.</summary>
     /// <remarks>
     /// Each element is matched with the entity this mapper built for it, and accepted as
-    /// <see cref="AcceptSaved(TEditModel, TEntity)"/> does. An element whose entity is not among <paramref name="entities"/> is
-    /// left as it is. A removed element whose entity was saved is taken as deleted, the same way a deleted root is.
+    /// <see cref="AcceptSaved(TEditModel, TEntity, bool)"/> does. An element whose entity is not among <paramref name="entities"/> is
+    /// left as it is. An element whose entity was saved as a deletion is taken as deleted, the same way a root is: it leaves
+    /// the collection when it is still removed, and becomes Added with its subtree when its deletion was undone after the
+    /// build. The entities alone cannot tell a deletion a hook skipped from a deleted one, so the caller says which ones were
+    /// skipped (<paramref name="deletionSkipped"/>, null by default: every deletion went through); an element whose deletion
+    /// was skipped stays pending.
     /// </remarks>
     /// <param name="editModels">The collection the entities were built from.</param>
     /// <param name="entities">The entities that were saved.</param>
-    public void AcceptSaved(EditModelCollection<TEditModel> editModels, IEnumerable<TEntity> entities)
+    /// <param name="deletionSkipped">Whether a save hook skipped the deletion of an entity (null: the save deleted every row whose entity was a deletion).</param>
+    public void AcceptSaved(
+        EditModelCollection<TEditModel> editModels,
+        IEnumerable<TEntity> entities,
+        Func<TEntity, bool>? deletionSkipped = null
+    )
     {
         ArgumentNullException.ThrowIfNull(editModels);
         ArgumentNullException.ThrowIfNull(entities);
 
         var saved = new HashSet<EntityBaseCore>(entities, ReferenceEqualityComparer.Instance);
-        editModels.AcceptSaved(saved.Contains, static _ => false);
+        editModels.AcceptSaved(
+            saved.Contains,
+            deletionSkipped is null ? static _ => false : entity => deletionSkipped((TEntity)entity)
+        );
     }
 
-    /// <summary>Records <paramref name="entity"/> as the entity built from <paramref name="editModel"/> when it was built for saving (the generated <see cref="ApplyToEntity"/> calls it, so <see cref="AcceptSaved(TEditModel, TEntity)"/> can find the children's entities).</summary>
+    /// <summary>Records <paramref name="entity"/> as the entity built from <paramref name="editModel"/> when it was built for saving (the generated <see cref="ApplyToEntity"/> calls it, so <see cref="AcceptSaved(TEditModel, TEntity, bool)"/> can find the children's entities).</summary>
     /// <remarks>
     /// Only a build for saving (<paramref name="includeRemoved"/> true) is recorded, and the latest one replaces the record: a
     /// build for display between the save build and the save leaves the record of the saved graph in place, so accepting the
@@ -3895,7 +4126,8 @@ public sealed partial class {{ item.class_name }} : EditModelBase<{{ item.class_
                 static model => model.{{ p.property_name }},
                 static (model, value) => model.{{ p.property_name }} = ({{ p.type_name }})value,
                 static model => {{ p.to_input_expression }},
-                static (model, input) => model.{{ p.binding_property_name }} = input
+                static (model, input) => model.{{ p.binding_property_name }} = input,
+                static model => model.{{ p.binding_property_name }}
             ),
 {{ end }}        };
 

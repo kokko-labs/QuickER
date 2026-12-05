@@ -47,6 +47,9 @@ internal sealed class EditModelOpProfileWorld : IEditModelOpWorld
             case EmMove.Edit:
                 _target.BindingBio = step.Value!;
                 return;
+            case EmMove.EditUnconvertible:
+                _target.BindingCustomerId = step.Value!;
+                return;
             case EmMove.MarkRemoved:
                 _target.MarkRemoved();
                 return;
@@ -73,10 +76,28 @@ internal sealed class EditModelOpProfileWorld : IEditModelOpWorld
                 _root.CustomerProfile = null;
                 _target.CancelEdit();
                 return;
+            case EmMove.BeginMark:
+                _target.BeginEdit();
+                _target.MarkRemoved();
+                return;
+            case EmMove.CancelEdit:
+                _target.CancelEdit();
+                return;
             default:
                 throw new ArgumentOutOfRangeException(nameof(step), step.Move, null);
         }
     }
+
+    /// <inheritdoc/>
+    /// <remarks>入力の列はプロフィールの顧客（外部キー。変換できない入力は確定値を変えないので親を付け替えない）。</remarks>
+    public EmInputObservation ObserveInput() =>
+        EmInputObservation.Of(
+            _target,
+            nameof(CustomerProfileEditModel.BindingCustomerId),
+            _target.BindingCustomerId,
+            _target.CustomerId,
+            _target.RowState
+        );
 
     /// <inheritdoc/>
     public object BuildForSave() => _mapper.CreateEntity(_root, includeRemoved: true);
@@ -98,13 +119,23 @@ internal sealed class EditModelOpProfileWorld : IEditModelOpWorld
         ).SaveAsync((CustomerEntity)graph);
 
     /// <inheritdoc/>
+    public Task SaveSkippingDeletesAsync(object graph) =>
+        new InMemoryCustomerRepository(
+            _store,
+            new SaveHookRegistry()
+                .Add(new SkippingDeleteHook<CustomerEntity>())
+                .Add(new SkippingDeleteHook<CustomerProfileEntity>())
+        ).SaveAsync((CustomerEntity)graph);
+
+    /// <inheritdoc/>
     public IReadOnlyList<(string Table, int Key)> DeletionsIn(object graph) =>
         ((CustomerEntity)graph).CustomerProfile is { IsRemoved: true } profile
             ? [(EditModelOpGroups.Profiles, profile.ProfileId)]
             : [];
 
     /// <inheritdoc/>
-    public void AcceptSaved(object graph) => _mapper.AcceptSaved(_root, (CustomerEntity)graph);
+    public void AcceptSaved(object graph, bool deletionsSkipped) =>
+        _mapper.AcceptSaved(_root, (CustomerEntity)graph, deletionsSkipped);
 
     /// <inheritdoc/>
     public void AcceptChanges() => _root.AcceptChanges();
@@ -129,9 +160,14 @@ internal sealed class EditModelOpProfileWorld : IEditModelOpWorld
         IReadOnlyDictionary<string, IReadOnlyDictionary<int, string>>
     > ReadStoreAsync()
     {
+        var customers = await new InMemoryCustomerRepository(_store).GetAllAsync();
         var profiles = await new InMemoryCustomerProfileRepository(_store).GetAllAsync();
         return new Dictionary<string, IReadOnlyDictionary<int, string>>(StringComparer.Ordinal)
         {
+            [EditModelOpGroups.Customers] = customers.ToDictionary(
+                customer => customer.CustomerId,
+                customer => customer.Name ?? "(null)"
+            ),
             [EditModelOpGroups.Profiles] = profiles.ToDictionary(
                 profile => profile.ProfileId,
                 profile => profile.Bio ?? "(null)"
@@ -144,6 +180,26 @@ internal sealed class EditModelOpProfileWorld : IEditModelOpWorld
 
     /// <inheritdoc/>
     public IReadOnlyList<(string Table, int Key, bool IsRemoved)> RemovedItems() => [];
+
+    /// <inheritdoc/>
+    public IReadOnlyList<(string Table, int Key, bool Unchanged)> LiveRows()
+    {
+        var result = new List<(string Table, int Key, bool Unchanged)>();
+
+        if (_root.IsRemoved)
+        {
+            return result;
+        }
+
+        result.Add((EditModelOpGroups.Customers, _root.CustomerId!.Value, !_root.HasChanges));
+
+        if (_root.CustomerProfile is { IsRemoved: false } profile)
+        {
+            result.Add((EditModelOpGroups.Profiles, profile.ProfileId!.Value, !profile.HasChanges));
+        }
+
+        return result;
+    }
 
     /// <summary>最初の行をストアへ書く</summary>
     private void Seed(bool withProfile)
@@ -202,4 +258,17 @@ internal sealed class ThrowingHook<TEntity> : ISaveHook<TEntity>
         SaveOperation operation,
         CancellationToken cancellationToken = default
     ) => throw new EmInjectedSaveFailure();
+}
+
+/// <summary>削除の行を飛ばし（false を返す）、書き込みは通す Before フック（段 3 の削除を飛ばす保存を作る）</summary>
+/// <typeparam name="TEntity">実体の型</typeparam>
+internal sealed class SkippingDeleteHook<TEntity> : ISaveHook<TEntity>
+    where TEntity : EntityBaseCore
+{
+    /// <inheritdoc/>
+    public Task<bool> BeforeSaveAsync(
+        TEntity entity,
+        SaveOperation operation,
+        CancellationToken cancellationToken = default
+    ) => Task.FromResult(operation != SaveOperation.Delete);
 }

@@ -13,7 +13,7 @@ public sealed class SyncPlanContext
 {
     /// <summary>取込の結果から、計画の入力（live のスキーマと図の外の情報）を作る</summary>
     /// <remarks>
-    /// 取込の結果から計画へ渡す項目（表・リレーション・補助オブジェクト・<c>CREATE TABLE</c> の原文・列の既定値・列の最大バイト数・取込の警告・ビューの判定）は
+    /// 取込の結果から計画へ渡す項目（表・リレーション・補助オブジェクト・<c>CREATE TABLE</c> の原文・列の既定値・列の最大バイト数・取込の警告・ビューの判定・作り直しを止める物・列の型を限る表）は
     /// ここで 1 回だけ写す。呼び出し側（同期の画面・同期計画の総当たり）ごとに写すと、項目を足したときに写し忘れた側だけが
     /// 黙ってその入力の無い計画を作る（警告・除外が画面とテストで割れる）。
     /// </remarks>
@@ -34,6 +34,7 @@ public sealed class SyncPlanContext
             ImportWarnings = live.Warnings,
             LiveDependentCheck = live.LiveDependentCheck,
             RebuildBlockers = live.RebuildBlockers,
+            ColumnTypeRestrictions = live.ColumnTypeRestrictions,
         };
     }
 
@@ -109,4 +110,11 @@ public sealed class SyncPlanContext
     /// （<see cref="SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition"/>）。空なら何もしない。
     /// </remarks>
     public IReadOnlyList<TableRebuildBlocker> RebuildBlockers { get; init; } = [];
+
+    /// <summary>足す列の宣言の型を限る DB の表（取込の結果＝<see cref="SchemaImportResult.ColumnTypeRestrictions"/>）</summary>
+    /// <remarks>
+    /// 合成には使わない。作り直さない表へ、その表が断る型の列を足す項目を外すためだけに参照する
+    /// （<see cref="SyncPlanWarningKind.AddColumnTypeRefusedByTable"/>）。空なら何もしない。
+    /// </remarks>
+    public IReadOnlyList<ITableColumnTypeRestriction> ColumnTypeRestrictions { get; init; } = [];
 }

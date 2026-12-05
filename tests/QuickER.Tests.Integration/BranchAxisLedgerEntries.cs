@@ -141,6 +141,23 @@ internal static class BranchAxisLedgerEntries
     /// <summary>EditModel の領域の範囲の名前（EditModel は実装先に依らずクライアントの側で動くので、名前は 1 つ）</summary>
     public const string EditModelTarget = "EditModel";
 
+    /// <summary>照らす先の生成の表：EditModel の操作の列のエンジン（QuickER.Tests の台帳の部分の名前）</summary>
+    public const string EditModelOpsTable = "GeneratedRuntime/EditModelOps";
+
+    /// <summary>照らす先の決まった形の行の表：EditModel のシナリオの表（QuickER.Tests の札の対象の表の名前）</summary>
+    public const string EditModelScenarioRows = "EditModelScenarios";
+
+    /// <summary>
+    /// QuickER.Tests で照らす照らす先の出どころ（生成の表の部分と決まった形の行の表の名前）。ほかの出どころは Integration で照らす
+    /// </summary>
+    /// <remarks>
+    /// QuickER.Tests は Integration の表を参照できず、Integration は QuickER.Tests の表を参照できないので、照らす先を出どころの名前で
+    /// 2 つのアセンブリに分ける（照合は両方とも <see cref="BranchAxisLedgerChecks.LevelTargetProblems"/>）。ここに書いた名前は
+    /// QuickER.Tests の出どころに実在し、Integration の出どころに無い。
+    /// </remarks>
+    public static IReadOnlyList<string> QuickErTestsTargetTables { get; } =
+    [EditModelOpsTable, EditModelScenarioRows];
+
     /// <summary>修正の区切り：EF Core（後から足した軸の未点検と、作れていない水準を答える）</summary>
     public const string FixEfCoreSlice = "修正の区切り「EF Core」";
 
@@ -150,6 +167,11 @@ internal static class BranchAxisLedgerEntries
     /// <summary>修正の区切り：SQLite・EditModel・OpenAPI（その 3 つの領域の後から足した軸の未点検と、作れていない水準を答える）</summary>
     public const string FixSqliteEditModelOpenApiSlice =
         "修正の区切り「SQLite・EditModel・OpenAPI」";
+
+    /// <summary>
+    /// 区切り：生成の構成の行を台帳の照らす先にする（生成の構成の行〔CodegenCaseTests〕と生成コードの通信の照合を台帳が照らす表に載せ、OpenAPI と生成の診断の水準を作る・未起動）
+    /// </summary>
+    public const string CodegenRowsTargetSlice = "区切り「生成の構成の行を台帳の照らす先にする」";
 
     /// <summary>EF Core の領域の範囲の名前（実装先の正本 RuntimeTarget のうち EF Core 版の 5 つ。Integration のテストが列挙と照らす）</summary>
     private static readonly string[] EfCoreTargets =
@@ -1913,7 +1935,7 @@ internal static class BranchAxisLedgerEntries
                 new(
                     "table-option",
                     "表のオプション",
-                    "依存の物の判定が、表のオプション（無い・STRICT・WITHOUT ROWID）のどれの表を相手にするときに同じ答えになるか",
+                    "直した分岐が、表のオプション（無い・STRICT・WITHOUT ROWID）のどれの表を相手にするときに同じ答えになるか（文ごとの扱いは軸 table-option-statement、STRICT の表へ足す列の型は行 realdb-grid-table-option-*-add-*-column-* の型の水準が照らす）",
                     [
                         Level(
                             "none",
@@ -1975,7 +1997,7 @@ internal static class BranchAxisLedgerEntries
                 new(
                     "existing-problem",
                     "DB に前から在る問題",
-                    "同期の前から DB に在る問題（無い・外部キーの違反の行・親の列が一意でない外部キー・読めないビュー・発火できないトリガー）のどれがあるときに同じ答えになるか",
+                    "同期の前から DB に在る問題（無い・外部キーの違反の行・親の列が一意でない外部キー・親のキーが DB の外の照合順序を使う外部キー・読めないビュー・発火できないトリガー）のどれがあるときに同じ答えになるか",
                     [
                         Level("none", "無い", Expect("realdb-rebuild-alter-fk-replaces-fk")),
                         Level(
@@ -1988,6 +2010,13 @@ internal static class BranchAxisLedgerEntries
                             "親の列が一意でない外部キー（その子の表の外部キーの検査が断られる）",
                             Expect(
                                 "realdb-existing-fk-parent-not-unique-unrelated-add-column-succeeds"
+                            )
+                        ),
+                        Level(
+                            "fk-check-needs-external-collation",
+                            "親のキーが DB の外の照合順序を使う外部キー（その子の表の外部キーの検査が断られる）",
+                            Expect(
+                                "realdb-existing-fk-parent-external-collation-pk-unrelated-add-column-succeeds"
                             )
                         ),
                         Level(
@@ -2008,10 +2037,12 @@ internal static class BranchAxisLedgerEntries
                     "文ごとの表のオプション",
                     "直した分岐が、表のオプション（STRICT・WITHOUT ROWID）の表を相手にする文（作り直し・列の追加・依存の物の判定）のどれで同じ答えになるか",
                     [
-                        NotCreatedLevel(
+                        Level(
                             "strict-rebuild",
                             "STRICT の表の作り直し",
-                            TableOptionPending("STRICT")
+                            Expect(
+                                "realdb-grid-table-option-strict-rebuild-with-add-datetime-column-is-not-named"
+                            )
                         ),
                         Level(
                             "strict-add-column",
@@ -2033,10 +2064,12 @@ internal static class BranchAxisLedgerEntries
                                 "realdb-grid-table-option-strict-read-view-add-column-is-not-named"
                             )
                         ),
-                        NotCreatedLevel(
+                        Level(
                             "without-rowid-rebuild",
                             "WITHOUT ROWID の表の作り直し",
-                            TableOptionPending("WITHOUT ROWID")
+                            Expect(
+                                "realdb-grid-table-option-without-rowid-rebuild-with-add-datetime-column-is-not-named"
+                            )
                         ),
                         Level(
                             "without-rowid-add-column",
@@ -2069,8 +2102,8 @@ internal static class BranchAxisLedgerEntries
         {
             Universe = SqliteJudgmentUniverse,
         },
-        // 後から足した 4 領域は骨組み（範囲の名前・範囲の全体・軸と水準）だけを持ち、項目は持たない。照らす先の無い水準は、その領域を直す
-        // 修正の区切りの Pending にする
+        // 後から足した 4 領域は骨組み（範囲の名前・範囲の全体・軸と水準）から始める。照らす先の無い水準は、その水準を作る区切りの Pending にする
+        // （OpenAPI は照らす行が台帳の照らす表に無いので、生成の構成の行を照らす先にする区切り）
         new(
             EfCore,
             "EF Core（グラフ保存・文脈と接続の貸し出し）",
@@ -2219,16 +2252,36 @@ internal static class BranchAxisLedgerEntries
                     "操作の並び",
                     "直した分岐の前後の操作（読み込み・編集・取り消し・保存の受け入れ・取り外し・組み立て直し）は何か",
                     [
-                        EditModelPending("load", "読み込み", "Mapper の読み込み"),
-                        EditModelPending("edit", "行の編集", "BeginEdit から EndEdit までの編集"),
-                        EditModelPending("cancel-edit", "取り消し", "CancelEdit の戻し"),
-                        EditModelPending(
+                        Level(
+                            "load",
+                            "読み込み",
+                            LevelTarget.Row(EditModelScenarioRows, "load-abandons")
+                        ),
+                        Level(
+                            "edit",
+                            "行の編集",
+                            LevelTarget.Generated(EditModelOpsTable, "Move1", "ED")
+                        ),
+                        Level(
+                            "cancel-edit",
+                            "取り消し",
+                            LevelTarget.Generated(EditModelOpsTable, "Stage2", "A-CE")
+                        ),
+                        Level(
                             "accept-saved",
                             "保存の受け入れ",
-                            "AcceptSaved の受け入れ"
+                            LevelTarget.Generated(EditModelOpsTable, "Accept", "AcceptSaved")
                         ),
-                        EditModelPending("remove", "取り外し", "コレクションからの取り外し"),
-                        EditModelPending("rebuild", "組み立て直し", "保存用の組み立て直し"),
+                        Level(
+                            "remove",
+                            "取り外し",
+                            LevelTarget.Generated(EditModelOpsTable, "Move1", "RM")
+                        ),
+                        Level(
+                            "rebuild",
+                            "組み立て直し",
+                            LevelTarget.Generated(EditModelOpsTable, "Stage2", "F-none")
+                        ),
                     ]
                 ),
                 new(
@@ -2236,20 +2289,22 @@ internal static class BranchAxisLedgerEntries
                     "跨ぐもの",
                     "直した分岐の操作が何を跨ぐか（同じ組み立ての中・組み立てを跨ぐ・戻しを跨ぐ）",
                     [
-                        EditModelPending(
+                        Level(
                             "within-build",
                             "同じ組み立ての中",
-                            "同じ組み立ての中の操作の並び"
+                            LevelTarget.Generated(EditModelOpsTable, "Stage2", "none")
                         ),
-                        EditModelPending(
+                        Level(
                             "across-build",
                             "組み立てを跨ぐ",
-                            "組み立てを跨ぐ取り消し"
+                            LevelTarget.Generated(EditModelOpsTable, "Stage2", "A-CE"),
+                            LevelTarget.Generated(EditModelOpsTable, "Stage2", "A-RS")
                         ),
-                        EditModelPending(
+                        Level(
                             "across-restore",
                             "戻しを跨ぐ",
-                            "削除を保存した子を戻した後の操作"
+                            LevelTarget.Generated(EditModelOpsTable, "Stage4", "Target,MA"),
+                            LevelTarget.Generated(EditModelOpsTable, "Stage4", "Target,RC")
                         ),
                     ]
                 ),
@@ -4355,7 +4410,367 @@ internal static class BranchAxisLedgerEntries
             .. M4SyncEngineLowItems,
             .. M4SqliteLowItems,
             .. M5SyncEngineItems,
+            .. M6EditModelItems,
+            .. M6OpenApiItems,
+            .. M6IncludeItems,
             .. M6SyncEngineItems,
+        ];
+
+    /// <summary>6 回目の効果測定の名前付きクエリの Include の項目（区切り「SQLite・EditModel・OpenAPI」）</summary>
+    private static IEnumerable<BranchAxisItem> M6IncludeItems =>
+        [
+            AnswerOnly(
+                "m6-ni2",
+                "6 回目の効果測定 6NI2（と 5NI4）：名前付きクエリの Include の端が合わない警告が「表はその端に無い」と書き、辿る端とクエリの表のいる端を取り違えて読めた（orders のクエリで customers → orders の子の端を指すと、orders は子の端にいる）。ダイアログ・docs も同じ言い回しで、日本語の警告には列挙の名前 Parent・Child がそのまま出ていた。警告・ダイアログ・docs を「クエリの表が相手の端に無いので辿れない」へ直し、端を UI の言語の語で書く（腕：生成の Include の警告 3 種〔端が合わない・辿った先の主キーが 1 列でない・重複〕の端の語と、端が合わない警告・ダイアログの文言）",
+                Navigation,
+                RuntimeTargets,
+                [],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        .. OutEach(
+                            LevelReason.Pending(
+                                CodegenRowsTargetSlice,
+                                "端が合わない・辿った先の主キーが 1 列でない・重複の警告は、親と子の端を持つ関係の形で出る。照らすのは生成の構成の行 diag-query-include-end-mismatch・diag-query-include-duplicate・diag-query-include-related-key-not-single で、台帳の照らす表に無い"
+                            ),
+                            "one-to-many",
+                            "one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                        .. OutEach(
+                            LevelReason.Pending(
+                                CodegenRowsTargetSlice,
+                                "自己参照は子の端だけを持ち、クエリの表がいつも両端にいるので端が合わない警告に当たらないが、子の端の重複と辿った先の主キーの警告は端の語を通る。自己参照の Include の警告を流す生成の構成の行がまだ無い"
+                            ),
+                            "self-reference",
+                            "self-reference-one-to-one"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+        ];
+
+    /// <summary>6 回目の効果測定の OpenAPI の項目（区切り「SQLite・EditModel・OpenAPI」）</summary>
+    private static IEnumerable<BranchAxisItem> M6OpenApiItems =>
+        [
+            AnswerOnly(
+                "m6-no2",
+                "6 回目の効果測定 6NO2：名前付きクエリの Scalar が DateTime を返す操作の応答の説明が date-time の format のまま残り、生成の通信は時差の無い日時を書くので、説明書から作ったクライアントの format の検証が応答を断っていた（通信の照合の図に DateTime の Scalar が無く見逃していた）。生成の操作の応答の根が生成の型でないとき、操作の変換が結果の型で DateTime の format を外す（腕：操作の変換の応答の型の走査・根が DateTime の枝と、それ以外の型を変えない枝）",
+                OpenApi,
+                [OpenApiTarget],
+                [],
+                AxisAnswer.Cross(
+                    "scalar-type",
+                    In(),
+                    [
+                        Out(
+                            "datetime",
+                            LevelReason.Pending(
+                                CodegenRowsTargetSlice,
+                                "直した枝（根が DateTime の応答の format を外す）で、照らすのは生成テキストの行 exec-remote-json-wire-shape・exec-remote-json-wire-shape-value-objects と RemoteServiceRuntimeTestsBase の通信の照合（LatestPlacedAt）で、どちらも台帳の照らす表に無い"
+                            )
+                        ),
+                        Out(
+                            "datetimeoffset",
+                            LevelReason.Pending(
+                                CodegenRowsTargetSlice,
+                                "隣の枝（根が DateTimeOffset の応答は date-time を保つ）で、照らすのは同じ生成テキストの行（LatestPromisedAt）で、台帳の照らす表に無い"
+                            )
+                        ),
+                        Out(
+                            "decimal",
+                            LevelReason.Pending(
+                                CodegenRowsTargetSlice,
+                                "根が decimal の応答（SumAmounts）は変換が型を変えない枝を通り、照らすのは通信の照合で、台帳の照らす表に無い"
+                            )
+                        ),
+                        Out(
+                            "guid",
+                            LevelReason.Pending(
+                                CodegenRowsTargetSlice,
+                                "根が Guid の応答は変換が型を変えない枝を通る（ホストの uuid の format は通信の文字列で通る）が、Guid を返す Scalar を流す図がまだ無い"
+                            )
+                        ),
+                        Out(
+                            "binary",
+                            LevelReason.Pending(
+                                CodegenRowsTargetSlice,
+                                "根がバイト配列の応答は変換が型を変えない枝を通る（ホストの byte の format は検証の知らない形式）が、バイナリを返す Scalar を流す図がまだ無い"
+                            )
+                        ),
+                        Out(
+                            "enum",
+                            Accept(
+                                    "Scalar の戻りは型の名前（ScalarType）が決める素の C# の型で、列挙を返す名前付きクエリの操作は無い"
+                                )
+                                .Within(OpenApiWholeScope)
+                        ),
+                        Out(
+                            "value-object",
+                            Accept(
+                                    "Scalar の戻りは型の名前（ScalarType）が決める素の C# の型で、値オブジェクトで包まない（値オブジェクトの列の応答の根はエンティティで、生成の型の変換が受け持つ）"
+                                )
+                                .Within(OpenApiWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "operation-kind",
+                    In(),
+                    [
+                        Out(
+                            "named-query",
+                            LevelReason.Pending(
+                                CodegenRowsTargetSlice,
+                                "直した枝は名前付きクエリの Scalar の応答で、照らすのは生成テキストの行と通信の照合で、台帳の照らす表に無い"
+                            )
+                        ),
+                        .. OutEach(
+                            LevelReason.Pending(
+                                CodegenRowsTargetSlice,
+                                "変換は生成の操作のどの応答の型も走査し、根が DateTime でなければ変えない枝を通る。説明書の全体に DateTimeOffset の位置の外の date-time が無いことを生成テキストの行が照らすが、台帳の照らす表に無い"
+                            ),
+                            "crud",
+                            "save",
+                            "binary-transfer"
+                        ),
+                    ]
+                )
+            ),
+        ];
+
+    /// <summary>6 回目の効果測定の EditModel の項目（区切り「SQLite・EditModel・OpenAPI」）</summary>
+    private static IEnumerable<BranchAxisItem> M6EditModelItems =>
+        [
+            EditModelAnswerOnly(
+                "m6-nea1",
+                "6 回目の効果測定 6NEA1：保存用の組み立ての後に削除を取り消す（取り外した同じインスタンスを Add し直す・BeginEdit を跨いだ CancelEdit。根でも）と、保存は行を消すのに受け入れ（AcceptSaved）が Entity の削除の印だけを見て何もせず、行が店に無いまま Unchanged で画面に残っていた。組み立ての後に削除を取り消した EditModel は記録を捨てて Added（次の保存で挿入し直す）にし、Save フックが削除を飛ばした行は利用者が deletionSkipped で伝えて Unchanged に残す（腕：子のコレクション・根・根のコレクションの既定と引数つき。単独の子は削除を保存したとみなす既知の制限）",
+                AxisAnswer.Cross(
+                    "operation-sequence",
+                    In("edit", "cancel-edit", "accept-saved", "remove", "rebuild"),
+                    [
+                        Out(
+                            "load",
+                            Accept(
+                                    "読み込みは Entity の値で EditModel を作り直す入口で、受け入れが読む組み立ての記録と削除の取り消しの枝を通らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "crossing",
+                    In("within-build", "across-build"),
+                    [
+                        Out(
+                            "across-restore",
+                            Accept(
+                                    "6NEA1 の腕は受け入れの前に削除を取り消す枝で、削除を保存して受け入れた後に戻す枝（削除を保存した行を足して消した行と同じ状態にする）は通らない（その枝は項目 m6-nea7）"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                )
+            ),
+            EditModelAnswerOnly(
+                "m6-nea7",
+                "6 回目の効果測定 6NEA7（bb5c77c5 の直し残し）：削除を保存した顧客を戻すと、削除の印の注文は足して消した行と同じ状態になるが、その下の明細は前の状態のまま残り、注文を MarkAdded して保存すると明細は店に無いのに Unchanged で画面に残っていた。削除を保存した行を戻すとき、印の付いた子孫の下の部分木も同じ状態にし、印の子孫を MarkAdded すると下の印の無い行も挿入する（腕：MarkDescendantAdded の削除の印の枝。台帳より前の候補 cand-bb5c77c5-editmodel-below-removed-descendant を項目にした）",
+                AxisAnswer.Cross(
+                    "operation-sequence",
+                    In("accept-saved", "remove"),
+                    [
+                        Out(
+                            "load",
+                            Accept(
+                                    "読み込みは Entity の値で EditModel を作り直す入口で、受け入れの後に戻す子孫の枝を通らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "edit",
+                            Accept(
+                                    "戻すときの子孫の枝は行の状態と削除の印と組み立ての記録だけを読み、列の値を読まない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "cancel-edit",
+                            Accept(
+                                    "戻すときの子孫の枝は受け入れの後の手で、行の編集の写しを読まない（取り消しは受け入れの前の手）"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "rebuild",
+                            Accept(
+                                    "保存が投げた後は受け入れが走らず削除を保存しないので、削除を保存した行を戻す枝に入らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "crossing",
+                    In("within-build", "across-restore"),
+                    [
+                        Out(
+                            "across-build",
+                            Accept(
+                                    "組み立てと保存の間の手は受け入れの前に削除を取り消す枝（項目 m6-nea1）で、削除を保存して受け入れた後の戻しを通らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                )
+            ),
+            EditModelAnswerOnly(
+                "m6-nea3",
+                "6 回目の効果測定 6NEA3（低）：保存用の組み立ての後に打った変換できない入力（確定値は据え置き・変換のエラーが付く）は、受け入れの読み戻し（RevertInput）で入力文字列も変換のエラーも黙って消えていた。組み立ての写しに入力文字列も取り、受け入れは組み立ての後に変わった入力文字列をバインディングのプロパティへ書き直す（変換のエラーを付け直す。行の状態は確定値の編集だけで決まる）（腕：Mapper の AcceptSaved の書いた行の戻し）",
+                AxisAnswer.Cross(
+                    "operation-sequence",
+                    In("edit", "accept-saved", "remove"),
+                    [
+                        Out(
+                            "load",
+                            Accept(
+                                    "読み込みは Entity の値で入力を作り直す入口で、受け入れが組み立ての後の入力を書き直す枝を通らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "cancel-edit",
+                            Accept(
+                                    "行の編集の取り消しは入力を確定値から作り直す入口で、受け入れが組み立ての写しと比べる枝を通らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "rebuild",
+                            LevelReason.Pending(
+                                "（未起動）組み立ての前の変換できない入力の受け入れ",
+                                "組み立ての前（保存が投げた後の組み立て直しの前を含む）に打った変換できない入力は組み立ての写しが持つので、受け入れの読み戻しが入力と変換のエラーを消す。保存の外の振る舞いとどう揃えるかは docs に無く、6NEA3 の腕（組み立ての後の入力）と別の枝"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "crossing",
+                    In("across-build"),
+                    [
+                        Out(
+                            "within-build",
+                            LevelReason.Pending(
+                                "（未起動）組み立ての前の変換できない入力の受け入れ",
+                                "同じ組み立ての中（組み立ての前）に打った変換できない入力は、組み立ての写しが持つので受け入れの読み戻しが消す（6NEA3 の腕の外の枝）"
+                            )
+                        ),
+                        Out(
+                            "across-restore",
+                            Accept(
+                                    "入力の書き直しは受け入れの中の手で、受け入れの後の戻しとその後の手を通らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                )
+            ),
+            EditModelAnswerOnly(
+                "m6-nea4",
+                "6 回目の効果測定 6NEA4（低）：受け入れが組み立ての後の編集を戻した行を、ShouldMarkUpdated を見ずに Updated にしていた（偽を返す列だけを編集した行も Updated）。戻した列のどれかで ShouldMarkUpdated が真のときだけ Updated にする（保存の外の編集と同じ）（腕：Mapper の AcceptSaved の書いた行の戻し）",
+                AxisAnswer.Cross(
+                    "operation-sequence",
+                    In("edit", "accept-saved"),
+                    [
+                        Out(
+                            "load",
+                            Accept(
+                                    "読み込みは行の状態を Entity から写す入口で、受け入れが戻した編集で行を上げる枝を通らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "cancel-edit",
+                            Accept(
+                                    "行の編集の取り消しは確定値を写しへ戻すので、受け入れが戻す編集が残らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "remove",
+                            Accept(
+                                    "Removed のまま書いた行は戻した編集に依らず Removed に残り、ShouldMarkUpdated の判定を読まない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "rebuild",
+                            Accept(
+                                    "保存が投げた後の編集は組み立て直しの写しに入り、受け入れが戻す編集にならない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "crossing",
+                    In("across-build"),
+                    [
+                        Out(
+                            "within-build",
+                            Accept("組み立ての前の編集は保存が書き、受け入れが戻す編集にならない")
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "across-restore",
+                            Accept(
+                                    "戻した編集で行を上げる判定は受け入れの中の手で、受け入れの後の戻しを通らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                )
+            ),
+            EditModelAnswerOnly(
+                "m6-neb4",
+                "6 回目の効果測定 6NEB4（低）：RevertInput（読み込み・CancelEdit・受け入れの読み戻しが通る）は列のバインディングの名前の枠だけを消し、OnValidate のフックが列でない名前に置いたエラーが残って HasErrors が真のままだった。RevertInput は列でない名前の枠も消す（腕：RevertCore の後の ClearRemainingInputErrors）",
+                AxisAnswer.Cross(
+                    "operation-sequence",
+                    In("load", "cancel-edit"),
+                    [
+                        Out(
+                            "accept-saved",
+                            Accept(
+                                    "受け入れの読み戻しは読み込みと同じ RevertInput（RevertCore）を通り、枠を消すのは RevertCore の後の 1 か所"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "edit",
+                            Accept(
+                                    "列でない名前の枠を消すのは RevertInput の入口だけで、編集は RevertInput を通らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "remove",
+                            Accept("取り外しは RevertInput を通らず、エラーの枠に触らない")
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "rebuild",
+                            Accept("組み立て直しは RevertInput を通らず、エラーの枠に触らない")
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "crossing",
+                    "枠を消すのは 1 つのモデルの RevertInput の中で、組み立て・受け入れ・戻しを跨ぐかを読まない",
+                    EditModelWholeScope
+                )
+            ),
         ];
 
     /// <summary>同期のエンジンの領域の範囲の全体を確かめた範囲（転送 × 行の出どころの全部）</summary>
@@ -9100,8 +9515,9 @@ internal static class BranchAxisLedgerEntries
                     [
                         .. OutEach(
                             Accept(
-                                "写しで足す列の型は ANY で、表のオプションで断られない（表のオプションで足す文が断られる腕は項目 m5-xs1 の水準が照らす）"
-                            ),
+                                    "位置の判定は写しで型 ANY の列を足して試すので、表のオプションで写しの文が断られない（写しの文が断られる腕は項目 m5-xs1 の水準が照らす）。STRICT の表へ断られる型の列を足す同期の文は、規則の表で後ろの規則が外して名指しする（項目 m6-xsb6）ので、位置の規則の答えは表のオプションで変わらない"
+                                )
+                                .Within(SqliteWholeScope),
                             "strict",
                             "without-rowid"
                         ),
@@ -9111,7 +9527,7 @@ internal static class BranchAxisLedgerEntries
             ),
             SqliteAnswerOnly(
                 "m5-xsb3",
-                "5 回目の効果測定の 5XSB3：SQLite の同期の実行器とスクリプトが外部キーの違反を DB 全体の PRAGMA foreign_key_check で数え、親の列が一意でない外部キーが 1 つある DB で、その検査が foreign key mismatch で断られて無関係な同期まで巻き戻った。実行器は子の表ごとに検査し、同期の前から検査が断られる子の表を前後の比較から外し、同期の前に検査できて後で断られる表（同期で作った表を含む）は SQLite の例外で巻き戻す。スクリプトは DB 全体の検査の文を出さず、表ごとの検査を注釈で勧める",
+                "5 回目の効果測定の 5XSB3：SQLite の同期の実行器とスクリプトが外部キーの違反を DB 全体の PRAGMA foreign_key_check で数え、親の列が一意でない外部キーが 1 つある DB で、その検査が foreign key mismatch で断られて無関係な同期まで巻き戻った。実行器は子の表ごとに検査し、同期の前から検査が断られる子の表を前後の比較から外し、同期の前に検査できて後で断られる表（同期で作った表を含む）は SQLite の例外で巻き戻す。スクリプトは DB 全体の検査の文を出さず、表ごとの検査を注釈で勧める。6 回目の効果測定の 6XSB1：親のキー（主キー・一意制約・一意の索引）が DB の外で登録した照合順序を使う外部キーの子の表は、実行器の接続でも検査が no such collation sequence（SQLITE_ERROR_MISSING_COLLSEQ）で断られ、無関係な同期まで巻き戻った。実行器はこの断りも同期の前から断られる子の表として前後の比較から外す",
                 AxisAnswer.Cross(
                     "object-kind",
                     In("table"),
@@ -9132,7 +9548,8 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Irrelevant(
                     "copyability",
-                    "実行器は利用者の DB の接続で検査し、計画の段の写しの DB を使わない"
+                    "実行器は利用者の DB の接続で検査し、計画の段の写しの DB を使わない。原文で写せない表（DB の外の照合順序・関数）の外部キーは、実行器の接続でも照合順序を持たないので検査が断られ、前から在る問題の水準 fk-check-needs-external-collation の腕を通る",
+                    SqliteExecutorCheckScope
                 ),
                 AxisAnswer.Cross(
                     "name-form",
@@ -9184,7 +9601,8 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Irrelevant(
                     "key-collation",
-                    "外部キーの検査は UPSERT の的のキーを読まない"
+                    "軸の水準は UPSERT の的のキーの照合順序で、外部キーの検査は UPSERT の的を読まない。外部キーの親のキーの照合順序（主キー・一意制約・一意の索引 × DB の外の照合順序）は前から在る問題の水準 fk-check-needs-external-collation の行が照らす",
+                    SqliteExecutorCheckScope
                 ),
                 AxisAnswer.Irrelevant(
                     "import-discard",
@@ -9196,7 +9614,12 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "existing-problem",
-                    In("none", "fk-violation", "fk-parent-not-unique"),
+                    In(
+                        "none",
+                        "fk-violation",
+                        "fk-parent-not-unique",
+                        "fk-check-needs-external-collation"
+                    ),
                     [
                         .. OutEach(
                             Accept(
@@ -9206,6 +9629,388 @@ internal static class BranchAxisLedgerEntries
                             "broken-trigger"
                         ),
                     ]
+                )
+            ),
+            SqliteAnswerOnly(
+                "m6-xsb6",
+                "6 回目の効果測定の 6XSB6：STRICT の表は列の宣言の型が INT・INTEGER・REAL・TEXT・BLOB・ANY でない列の ALTER TABLE … ADD COLUMN を断るのに、計画は図の型の表記のまま列の追加を流し、同期全体が巻き戻った（DATETIME・NVARCHAR(50)・DECIMAL(10,2)・INT(10) など）。取込が STRICT の表を事実（ITableColumnTypeRestriction）として持ち帰り、計画の除外の周の規則 ExcludeAddColumnsRefusedByTableTypes が、作り直さない表への断られる型の列の追加を外して AddColumnTypeRefusedByTable で名指しする（作り直しは STRICT を落として表を作るので外さない）",
+                AxisAnswer.Cross(
+                    "object-kind",
+                    In("table"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "規則は表の STRICT の事実と、選んだ列の追加の項目の図の型の表記だけを読み、ビュー・トリガー・索引・生成列・UPSERT の的を読まない（依存の物が列の追加で壊れる腕は依存の物の規則の項目 m5-xs1・m5-pc1）"
+                                )
+                                .Within(SqliteWholeScope),
+                            "view",
+                            "trigger",
+                            "index",
+                            "expression-index",
+                            "partial-index",
+                            "generated-column",
+                            "upsert-target"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "copyability",
+                    "規則は計画の段の写しの DB を使わず、取込が PRAGMA table_list の strict の列から持ち帰る事実だけを読む。原文で写せない表（DB の外の照合順序・関数）も PRAGMA table_list は STRICT を返すので、同じ事実になる",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "name-form",
+                    In("plain"),
+                    [
+                        Out(
+                            "padded",
+                            Accept(
+                                    "前後に空白のある表名の表は DDL・同期の入口が断り、計画の規則へ届かない。前後に空白のある型の表記も同じ入口（SqlTypeText）が断るので、判定は空白を除かない"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        Out(
+                            "case-twin",
+                            Accept(
+                                    "規則は足す列の名前を比べず、列の追加の項目の型の表記だけを判定に使う（大文字小文字だけ違う双子の列は判定に効かない）"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        Out(
+                            "non-ascii",
+                            Accept(
+                                    "事実の表名は DB の綴りで、項目の表名は取り込んだ図の同じ綴りなので、ASCII の外の表名も SchemaNames の規則で同じ表に当たる（比べ方に食い違う相手が無い）"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        Out(
+                            "non-ascii-case-twin-object-name",
+                            Accept(
+                                    "取込は名前の衝突で捨てた双子の表を事実に入れない（SqliteSchemaImporter が取り込んだ表だけを STRICT の表に積む）ので、捨てた双子の STRICT が取り込んだ表の列の追加を外さない"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "reference-form",
+                    "規則は依存の物を読まず、依存の物が列を名前で読むか位置で読み書きするかで分岐しない。位置で読み書きする物のある表の列の追加は、規則の表で前の位置の規則が先に外す",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "change",
+                    In("add-column"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "列の削除・型の変更・列順と名前の変更は表を作り直し、作り直しは STRICT を落として新しい表を作る（TableRebuildDropsColumnAttribute が告げる）ので、規則は作り直す表の列の追加を外さない（行 realdb-grid-table-option-strict-rebuild-with-add-datetime-column-is-not-named）"
+                                )
+                                .Within(SqliteWholeScope),
+                            "drop-read-column",
+                            "drop-other-column",
+                            "type-change-other-column",
+                            "reorder-columns",
+                            "rename-middle-column",
+                            "rename-last-column"
+                        ),
+                        Out(
+                            "drop-table",
+                            Accept(
+                                    "表の削除は列を足さない。同じ同期で消す表へ列を足す項目は差分が作らない"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        Out(
+                            "compensating-across-tables",
+                            Accept(
+                                    "規則は表ごとに列の追加の項目を判定し、ほかの表の変更を読まない。表をまたぐ打ち消しの列の追加の側は水準 add-column と同じ腕を通る"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "timing",
+                    In("existing-before-sync"),
+                    [
+                        Out(
+                            "made-by-same-sync",
+                            Accept(
+                                    "同じ同期で作る表は図から作り、DDL は STRICT を書かないので型を限らない（取込の事実にも無い）"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        Out(
+                            "dropped-in-same-sync",
+                            Accept(
+                                    "同じ同期で消す表は列の追加の項目を持たない（差分は消す表の列を足さない）"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "trailing-statement",
+                    "規則は DB の定義の原文を読まず、PRAGMA table_list の strict の列から持ち帰る事実だけを読む。原文が 1 つの CREATE 文でない表も、PRAGMA が STRICT を返せば同じ事実になる",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "key-collation",
+                    "規則は UPSERT の的のキーを読まず、足す列の型の表記と表の STRICT の事実だけで決まる",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "import-discard",
+                    "規則は取込警告を読まない。取込が物を捨てた表は作り直しを守る規則が作り直しの項目を外すが、列の追加は作り直さずに流れるので、STRICT の表なら同じく規則が判定する",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "table-option",
+                    [
+                        InWith(
+                            "none",
+                            Expect("realdb-grid-table-option-none-add-datetime-column-is-not-named")
+                        ),
+                        InWith(
+                            "strict",
+                            Expect("realdb-grid-table-option-strict-add-datetime-column-is-named")
+                        ),
+                        InWith(
+                            "without-rowid",
+                            Expect(
+                                "realdb-grid-table-option-without-rowid-add-datetime-column-is-not-named"
+                            )
+                        ),
+                    ],
+                    []
+                ),
+                AxisAnswer.Irrelevant(
+                    "existing-problem",
+                    "規則は行のデータ・外部キーの違反・ビューとトリガーの状態を読まず、取込の STRICT の事実と足す列の型の表記だけで決まる",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "table-option-statement",
+                    [
+                        InWith(
+                            "strict-add-column",
+                            Expect(
+                                "realdb-grid-table-option-strict-add-int-with-argument-column-is-named"
+                            )
+                        ),
+                        InWith(
+                            "without-rowid-add-column",
+                            Expect(
+                                "realdb-grid-table-option-without-rowid-add-int-with-argument-column-is-not-named"
+                            )
+                        ),
+                        .. In("strict-rebuild", "without-rowid-rebuild"),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "依存の物の判定は写しの DB で型 ANY の列を足して試すので足す列の型を見ず、規則の表で前の依存の物の規則が外した列の追加はこの規則に届かない"
+                                )
+                                .Within(SqliteWholeScope),
+                            "strict-dependents",
+                            "without-rowid-dependents"
+                        ),
+                    ]
+                )
+            ),
+            SqliteAnswerOnly(
+                "m6-xsb4",
+                "6 回目の効果測定の 6XSB4：SQLite の取込が補助オブジェクト（索引・トリガー）を名前の順で読み、作り直しがその順で作り直したので、同じ表・同じ時点のトリガーの発火の順（SQLite は後に作ったものから発火させる）が、作った順と名前の順が逆の 2 つで入れ替わった。取込を作られた順（sqlite_master の rowid の順。計画の段の写しの DependentObjectsSql と同じ）で読む",
+                AxisAnswer.Cross(
+                    "object-kind",
+                    In("trigger", "index", "expression-index", "partial-index"),
+                    [
+                        Out(
+                            "table",
+                            Accept(
+                                    "表は補助オブジェクトに入らず、作り直しが図と live の列から作る（表を作る順は作り直しの組み立てが決める）"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        Out(
+                            "view",
+                            Accept(
+                                    "ビューは取り込まず補助オブジェクトに入らない。作り直しはビューを作り直さず、計画の段の写しはビューを作られた順の DependentObjectsSql で読む"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "生成列は表の列の定義で、UPSERT の的は索引・制約のキーを読む判定で、どちらも補助オブジェクトを作り直す順を読まない"
+                                )
+                                .Within(SqliteWholeScope),
+                            "generated-column",
+                            "upsert-target"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "copyability",
+                    "順は sqlite_master の rowid だけで決まり、計画の段の写しの DB へ写せるかを読まない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "name-form",
+                    "順は名前を比べずに作られた順（rowid）で決まるので、前後の空白・大文字小文字だけ違う双子・ASCII の外の名前のどれでも同じ答えになる",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "reference-form",
+                    "順は補助オブジェクトが列を名前で読むか位置で読み書きするかを読まない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "change",
+                    "順は取込が決め、作り直す変更（列の削除・型の変更・列順と名前の変更）はどれも同じ取込の順で補助オブジェクトを作り直す。作り直さない変更は補助オブジェクトを作り直さない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "timing",
+                    "順は同期の前の DB の sqlite_master から決まる。同じ同期で作る表・消す表の補助オブジェクトは取込に無い",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "trailing-statement",
+                    "1 つの CREATE 文でない原文は順に依らず補助オブジェクトから外し（SqliteSchemaText）、残る物の相対の順は変わらない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "key-collation",
+                    "順は索引のキーの照合順序を読まない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "import-discard",
+                    "捨てた表の補助オブジェクトは順に依らず外し、残る物の相対の順は変わらない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "table-option",
+                    "順は表のオプションを読まない。STRICT・WITHOUT ROWID の表の作り直しも同じ取込の順で補助オブジェクトを作り直す",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "existing-problem",
+                    "順は行のデータ・外部キーの違反・ビューとトリガーの状態を読まない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "table-option-statement",
+                    "順は表のオプションとその文を読まない",
+                    SqliteWholeScope
+                )
+            ),
+            SqliteAnswerOnly(
+                "m6-xsb7",
+                "6 回目の効果測定の 6XSB7：SQLite の取込が、取り込まなかった親への外部キーを告げ分けるとき、図の名前の規則（Unicode の大文字小文字を畳み、前後の空白を除く）で取り込んだ表の辞書を引き、取り込んだ表と ASCII の外の大文字小文字・前後の空白だけ違う DB に無い親を「外した表への参照」（ForeignKeyToExcludedTable）と告げた。名前の衝突で捨てた双子を外した表の一覧へ入れ、DB にあるかを SQLite と同じ規則（ASCII だけ畳む）で引き、DB に無い親は範囲の外（ForeignKeyOutsideScope）と告げる",
+                AxisAnswer.Cross(
+                    "object-kind",
+                    In("table"),
+                    [
+                        Out(
+                            "view",
+                            Accept(
+                                    "ビューを親にする外部キーも外した表の一覧を同じ比べ方（SqliteNameEquals）で引く腕を通り、腕は捨てた双子の表の水準が照らす"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "告げ分けは表の外部キーの一覧（pragma_foreign_key_list）の親の表名だけを読み、トリガー・索引・生成列・UPSERT の的を読まない"
+                                )
+                                .Within(SqliteWholeScope),
+                            "trigger",
+                            "index",
+                            "expression-index",
+                            "partial-index",
+                            "generated-column",
+                            "upsert-target"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "copyability",
+                    "告げ分けはカタログの外部キーの一覧と取込の結果から決まり、表を写しの DB へ写さない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "name-form",
+                    In(
+                        "plain",
+                        "padded",
+                        "case-twin",
+                        "non-ascii",
+                        "non-ascii-case-twin-object-name"
+                    ),
+                    []
+                ),
+                AxisAnswer.Irrelevant(
+                    "reference-form",
+                    "告げ分けは依存の物を読まない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "change",
+                    "告げ分けは取込の結果から決まり、同期の変更の種類で分岐しない（どちらの告知も子の表を守る表にする）",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "timing",
+                    "告げ分けは同期の前の DB の取込で決まり、依存の物を作る時点で分岐しない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "trailing-statement",
+                    "後ろに続く文は原文の判定（項目 4xs1）の軸で、外部キーの一覧の親の表名の引き方に関係しない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "key-collation",
+                    "告げ分けは UPSERT の的のキーを読まない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "import-discard",
+                    In("fk-to-missing-table", "fk-to-case-twin-table", "fk-to-dotted-table"),
+                    [
+                        Out(
+                            "none",
+                            Accept(
+                                    "取り込んだ親への外部キーはリレーションになり、告げ分けの腕を通らない"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "親の表を引けた後の列の解決の腕（TryResolveParentColumns）と列の衝突の告知で、親の表の告げ分けの腕を通らない"
+                                )
+                                .Within(SqliteWholeScope),
+                            "collided-column",
+                            "fk-to-missing-column",
+                            "fk-to-case-twin-column",
+                            "fk-to-case-twin-column-composite"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "table-option",
+                    "告げ分けは外部キーの一覧の親の表名と外した表の一覧から決まり、表のオプションを読まない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "existing-problem",
+                    "告げ分けは行のデータ・外部キーの違反を読まず、カタログの外部キーの一覧だけを読む",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "table-option-statement",
+                    "告げ分けは表のオプションとその文を読まない",
+                    SqliteWholeScope
                 )
             ),
         ];
@@ -12663,12 +13468,55 @@ internal static class BranchAxisLedgerEntries
             "この項目の腕は取込・原文・計画の段の判定で、行のデータを読まず外部キーの違反を数えない（計画の段の写しは行を持たない）。前から読めないビュー・発火できないトリガーは判定器と実行器が同期の前後で比べて数えないので、腕の答えは前から在る問題で分岐しない（実行器の外部キーの検査の扱いは項目 m5-xsb3）"
         );
 
+    /// <summary>
+    /// 実行器の外部キーの検査の「関係ない」の根拠の範囲（SQLite の判定の領域の起こり得る点の全部＝計画の写し・実行器・取込の接続 × 流す文）
+    /// </summary>
+    /// <remarks>
+    /// 外部キーの検査は実行器の接続でだけ流れ、計画の写しと取込の接続は検査を流さないので、どの点でも検査の腕が軸の水準で分岐しない。
+    /// 取込の接続は計画の DDL を流さない（範囲の全体の起こり得ない箱）。
+    /// </remarks>
+    private static EvidenceScope SqliteExecutorCheckScope => SqliteWholeScope;
+
+    /// <summary>計画の規則の「関係ない」「入れない」の根拠の範囲（SQLite の判定の領域の起こり得る点の全部）</summary>
+    /// <remarks>
+    /// 計画の規則は取込の事実と選んだ項目だけを読み、どの接続のどの文でも軸の水準で分岐しない。取込の接続は計画の DDL を流さない
+    /// （範囲の全体の起こり得ない箱）。
+    /// </remarks>
+    private static EvidenceScope SqliteWholeScope =>
+        EvidenceScope.All(
+            ScopeBox.Of(
+                ("connection", ["plan-copy", "executor"]),
+                ("statement", ["plan-ddl", "catalog-text", "pragma"])
+            ),
+            ScopeBox.Of(("connection", ["import"]), ("statement", ["catalog-text", "pragma"]))
+        );
+
     /// <summary>SQLite の判定の領域の答えだけの項目（照らす範囲は SQLite だけで、領域の範囲の名前に入れない名前は無い）</summary>
     private static BranchAxisItem SqliteAnswerOnly(
         string id,
         string finding,
         params AxisAnswer[] answers
     ) => AnswerOnly(id, finding, SqliteJudgment, ["sqlite"], [], answers);
+
+    /// <summary>EditModel の領域の「入れない」の根拠の範囲（組み立て × 呼び出し手の全部）</summary>
+    /// <remarks>
+    /// 受け入れと行の編集の分岐は EditModel の状態と組み立ての記録だけを読み、表示用・保存用のどちらの組み立てか、
+    /// データバインディングか利用者のコードかで分岐しない。
+    /// </remarks>
+    private static EvidenceScope EditModelWholeScope =>
+        EvidenceScope.All(
+            ScopeBox.Of(
+                ("build", ["display-build", "save-build"]),
+                ("caller", ["data-binding", "code"])
+            )
+        );
+
+    /// <summary>EditModel の領域の答えだけの項目（照らす範囲は領域の名前の定数 1 つで、入れない名前は無い）</summary>
+    private static BranchAxisItem EditModelAnswerOnly(
+        string id,
+        string finding,
+        params AxisAnswer[] answers
+    ) => AnswerOnly(id, finding, EditModel, [EditModelTarget], [], answers);
 
     /// <summary>
     /// 値の束縛の領域の答えだけの項目（照らす範囲は述語の表と値の束縛の生成の表が流す 8 つの実装先。リモートは式木を転送しないので入れない）
@@ -12827,13 +13675,6 @@ internal static class BranchAxisLedgerEntries
             $"後から足した軸の水準で、{driver} の接続の性質を読む分岐を名指しする因子・行がまだ無い（翻訳の表の実装先はドライバを水準に持たない）"
         );
 
-    /// <summary>文ごとの表のオプションの軸の作り直しの水準の理由（作り直しだけを単独で流す行がまだ無い）</summary>
-    private static LevelReason TableOptionPending(string option) =>
-        LevelReason.Pending(
-            FixSqliteEditModelOpenApiSlice,
-            $"{option} の表の作り直しだけを単独で流す行がまだ無い（realdb-rebuild-warns-table-options-and-constraint-clauses は STRICT と WITHOUT ROWID を同じ表に付けるので水準を分けられない）"
-        );
-
     /// <summary>EF Core の領域の照らす先の無い水準（修正の区切り「EF Core」が生成の表の水準か決まった形の行で作る）</summary>
     private static AxisLevel EfCorePending(string id, string name, string shape) =>
         NotCreatedLevel(
@@ -12845,25 +13686,35 @@ internal static class BranchAxisLedgerEntries
             )
         );
 
-    /// <summary>OpenAPI の領域の照らす先の無い水準（修正の区切り「SQLite・EditModel・OpenAPI」が作る）</summary>
+    /// <summary>OpenAPI の領域の照らす先の無い水準（区切り「生成の構成の行を台帳の照らす先にする」が作る）</summary>
+    /// <remarks>
+    /// <para>
+    /// 説明書を通信と照らすのは、生成テキストの行（<c>CodegenCaseTests</c>）と生成コードのランタイムの通信の照合（<c>OpenApiWireCheck</c>）で、
+    /// どちらも台帳が照らす表（<c>BoundTables</c>・<c>RowTables</c>）に無い。表に載せると札の対象になり、ほかの区切りの生成テキストの新しい行が
+    /// 札を求められるので、載せるかは受け口の区切りで決める。
+    /// </para>
+    /// </remarks>
     private static AxisLevel OpenApiPending(string id, string name, string shape) =>
         NotCreatedLevel(
             id,
             name,
             LevelReason.Pending(
-                FixSqliteEditModelOpenApiSlice,
-                $"OpenAPI の領域は骨組みだけで、{shape}を通信と照らす生成の表の水準・決まった形の行がまだ無い"
+                CodegenRowsTargetSlice,
+                $"OpenAPI の領域は骨組みだけで、{shape}を通信と照らす行（生成テキストの行と通信の照合）が台帳の照らす表に無い"
             )
         );
 
-    /// <summary>EditModel の領域の照らす先の無い水準（修正の区切り「SQLite・EditModel・OpenAPI」が作る）</summary>
-    private static AxisLevel EditModelPending(string id, string name, string shape) =>
-        NotCreatedLevel(
-            id,
-            name,
-            LevelReason.Pending(
-                FixSqliteEditModelOpenApiSlice,
-                $"EditModel の領域は骨組みだけで、{shape}を手の列に置く生成の表の水準・決まった形の行がまだ無い"
+    /// <summary>OpenAPI の領域の「入れない」の根拠の範囲（説明書の作り方 × サーバーの裏の全部）</summary>
+    /// <remarks>
+    /// <para>
+    /// 名前付きクエリの Scalar の戻りの型は型の名前（<c>ScalarType</c>）が決める素の C# の型で、説明書の作り方とサーバーの裏で変わらない。
+    /// </para>
+    /// </remarks>
+    private static EvidenceScope OpenApiWholeScope =>
+        EvidenceScope.All(
+            ScopeBox.Of(
+                ("document", ["with-transform", "without-transform"]),
+                ("server", ["quicker", "ef-core"])
             )
         );
 

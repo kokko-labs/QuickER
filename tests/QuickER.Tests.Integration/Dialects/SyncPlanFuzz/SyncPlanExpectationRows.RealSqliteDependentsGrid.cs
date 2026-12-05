@@ -21,7 +21,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// <item>表 D（XS4）：キーの照合順序 × キーの種類 × UPSERT の的に COLLATE を書くか × 変更（列の追加・作り直し）</item>
 /// <item>表 E（XS5）：大文字小文字だけ違う表名のトリガー × 表の削除</item>
 /// <item>表 H（4XS2）：UPSERT のトリガーの的のキーを作る時点（一意制約・一意索引・部分索引・式の索引）× 変更（読む列の削除・ほかの列の削除・キーの表の作り直し・列の追加）。表 D のキーの種類にも一意索引・部分索引を足した</item>
-/// <item>表 I（5XS1）：表のオプション（無い・STRICT・WITHOUT ROWID）× 依存の物（列の並びを書いた <c>SELECT *</c> のビュー・列の並びの無い <c>INSERT</c> のトリガー・列を名前で読むビュー）× 変更（列の追加・読む列の削除）と、写しの置き換えの一時表の名前の表がある表の行</item>
+/// <item>表 I（5XS1）：表のオプション（無い・STRICT・WITHOUT ROWID）× 依存の物（列の並びを書いた <c>SELECT *</c> のビュー・列の並びの無い <c>INSERT</c> のトリガー・列を名前で読むビュー）× 変更（列の追加・読む列の削除）と、写しの置き換えの一時表の名前の表がある表の行と、表のオプション × 足す列の型（STRICT が受ける型 5・断る型 4）の列の追加と表のオプションごとの作り直しの行（6XSB6）</item>
 /// <item>表 J（5PC1）：読み方（名前で読むか位置で読み書きするか）× 変更（並べ替え・真ん中の列の名前の変更・末尾の列の名前の変更・並べ替えと型の変更）</item>
 /// </list>
 /// 照合順序 <see cref="SqliteSyncPlanFuzzDialect.TestCollation"/> と関数 <see cref="SqliteSyncPlanFuzzDialect.TestFunction"/> を使う物は、
@@ -52,6 +52,7 @@ internal static partial class SyncPlanExpectationRows
             .. VanishingForeignKeyRebuildRows(),
             VanishingForeignKeyParentDropOnlyRow(),
             .. TableOptionRows(),
+            .. TableOptionAddedTypeRows(),
             .. TempNameCollisionRows(),
             .. PositionalDependentRows(),
             .. CrossTablePositionalRows(),
@@ -1076,6 +1077,126 @@ internal static partial class SyncPlanExpectationRows
             }
         }
     }
+
+    /// <summary>
+    /// 表 I の因子「足す列の型」（6XSB6）：表のオプション（無い・STRICT・WITHOUT ROWID）× 足す列の型（STRICT が受ける 4 つ・受ける型の
+    /// 小文字・受けない 3 つ・受ける型の引数つき）と、同じ表をほかの変更で作り直す行
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// STRICT の表は INT・INTEGER・REAL・TEXT・BLOB・ANY（大文字小文字を問わず・引数なし）のほかの型の列を <c>ALTER TABLE … ADD COLUMN</c>
+    /// で断る。計画はその列の追加を外して <c>AddColumnTypeRefusedByTable</c> で名指しし、ほかの表のオプションの表と受ける型は名指しせずに
+    /// 列を足す。判定を外すと STRICT の受けない型の 4 行が巻き戻りで赤になり、大文字小文字を区別すると小文字の行が、引数を許すと
+    /// <c>INT(10)</c> の行が赤になる。
+    /// </para>
+    /// <para>
+    /// 作り直しの行は、受けない型の列の追加と別の列の型の変更を選ぶ。作り直しは STRICT を落とすので列の追加も通り、計画は名指ししない
+    /// （作り直す表を見ずに外すと赤）。表のオプションの表の作り直しを単独で流す行も兼ねる（作り直しが落とす表のオプションの警告）。
+    /// 前後に空白のある型の表記は、DDL・同期の入口（<c>SqlTypeText</c>）が先に断ってこの判定に届かないので水準にしない。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> TableOptionAddedTypeRows()
+    {
+        (string Id, string Clause, string? DroppedOption)[] options =
+        [
+            ("none", "", null),
+            ("strict", " STRICT", "STRICT"),
+            ("without-rowid", " WITHOUT ROWID", "WITHOUT ROWID"),
+        ];
+        (string Id, string Type, bool StrictAccepts)[] types =
+        [
+            ("text", "TEXT", true),
+            ("int", "INT", true),
+            ("real", "REAL", true),
+            ("blob", "BLOB", true),
+            ("lowercase-integer", "integer", true),
+            ("datetime", "DATETIME", false),
+            ("nvarchar", "NVARCHAR(50)", false),
+            ("decimal", "DECIMAL(10,2)", false),
+            ("int-with-argument", "INT(10)", false),
+        ];
+
+        foreach (var (optionId, clause, droppedOption) in options)
+        {
+            var tableSql =
+                $"CREATE TABLE \"ti\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"a\" TEXT NULL, \"b\" TEXT NULL){clause};"
+                + "INSERT INTO \"ti\" (\"id\", \"a\", \"b\") VALUES (1, 'a', 'b');";
+
+            foreach (var (typeId, type, strictAccepts) in types)
+            {
+                var refused = optionId == "strict" && !strictAccepts;
+
+                yield return Row(
+                        $"realdb-grid-table-option-{optionId}-add-{typeId}-column-is-{(refused ? "named" : "not-named")}",
+                        refused
+                            ? $"[Integration] SQLite 同期: 表のオプション {optionId} の表へ {type} の列を足すと断られるので、外して名指しする"
+                            : $"[Integration] SQLite 同期: 表のオプション {optionId} の表へ {type} の列を足すのは通るので、名指しせずに足す",
+                        DialectNames.Sqlite
+                    )
+                    .TargetFromLive(s => s["ti"].Columns.Add(S.Nullable("c", type)))
+                    .Select(RealScenarios.SelectAll)
+                    .OnRealDatabase(r =>
+                        r.LiveSql(tableSql)
+                            .Expect(e =>
+                            {
+                                e.Outcome.Exact("committed");
+
+                                if (refused)
+                                {
+                                    e.Warnings.Single(
+                                        $"AddColumnTypeRefusedByTable(ti): c ({type})"
+                                    );
+                                    e.Excluded.Exact("AddColumn ti.c");
+                                    e.Unchanged();
+                                }
+                                else
+                                {
+                                    e.Warnings.Absent("AddColumnTypeRefusedByTable*");
+                                    e.Excluded.Empty();
+                                    e.After.Contains("col ti.c *");
+                                }
+                            })
+                    )
+                    .Tagged(TableOptionAddedTypeTag());
+            }
+
+            yield return Row(
+                    $"realdb-grid-table-option-{optionId}-rebuild-with-add-datetime-column-is-not-named",
+                    $"[Integration] SQLite 同期: 表のオプション {optionId} の表を作り直す同期では、DATETIME の列の追加も作り直しが受けるので名指ししない",
+                    DialectNames.Sqlite
+                )
+                .TargetFromLive(s =>
+                {
+                    s["ti"].Columns.Add(S.Nullable("c", "DATETIME"));
+                    s.Col("ti", "b").DataType = "INTEGER";
+                })
+                .Select(RealScenarios.SelectAll)
+                .OnRealDatabase(r =>
+                    r.LiveSql(tableSql)
+                        .Expect(e =>
+                        {
+                            e.Outcome.Exact("committed");
+                            e.Warnings.Absent("AddColumnTypeRefusedByTable*");
+                            e.Excluded.Empty();
+                            e.After.Contains("col ti.c *");
+
+                            if (droppedOption is null)
+                            {
+                                e.Warnings.Absent("TableRebuildDropsColumnAttribute*");
+                            }
+                            else
+                            {
+                                e.Warnings.Single(
+                                    $"TableRebuildDropsColumnAttribute(ti): {droppedOption}"
+                                );
+                            }
+                        })
+                )
+                .Tagged(TableOptionAddedTypeTag());
+        }
+    }
+
+    private static RowTag TableOptionAddedTypeTag() => SqliteJudgementLedger("m6-xsb6");
 
     /// <summary>
     /// 表 I の隣（5XS1）：作り直しの一時表の名前の表が DB にある表の、読む列・読まない列の削除。写しは同期スクリプトの作り直しと同じ

@@ -51,9 +51,11 @@ public static class QueryIncludeRules
     /// <param name="relationships">図のリレーション</param>
     /// <param name="entity">クエリの表</param>
     /// <remarks>
+    /// <para>
     /// 指定をリレーションと端へ読み替える入口（<c>set_query</c>）が使う。候補から引くと、主キーが 1 列でない表への
     /// 指定が「リレーションが無い」と読まれ、<see cref="Resolve"/> の違反
     /// <see cref="QueryIncludeViolationKind.RelatedKeyNotSingle"/> で名指しできない。
+    /// </para>
     /// </remarks>
     public static IReadOnlyList<QueryIncludeTarget> Navigations(
         IReadOnlyList<Entity> entities,
@@ -105,9 +107,11 @@ public static class QueryIncludeRules
     /// <param name="entity">クエリの表</param>
     /// <param name="query">判定するクエリ</param>
     /// <remarks>
+    /// <para>
     /// 形が使えないクエリは、全部の Include を <see cref="QueryIncludeViolationKind.UnsupportedShape"/> の違反にする。
     /// 使える形のクエリは Include を 1 件ずつ、図に無いリレーション → ナビゲーションを作らないリレーション →
     /// 端が合わない → 辿った先の表の主キーが 1 列でない → 先に出た同じ組の重複、の順に判定する。
+    /// </para>
     /// </remarks>
     public static QueryIncludeResolution Resolve(
         IReadOnlyList<Entity> entities,

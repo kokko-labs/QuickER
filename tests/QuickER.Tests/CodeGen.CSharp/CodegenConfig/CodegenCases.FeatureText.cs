@@ -2583,17 +2583,49 @@ internal static partial class CodegenCases
             }
         );
 
-        return new ErDiagram { Entities = { order, label, model } };
+        var diagram = new ErDiagram { Entities = { order, label, model } };
+
+        // 戻り形 Scalar の日時：応答の根が素の DateTime? / DateTimeOffset?（生成の型でない）でも、通信の形で説明する
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                EntityId = order.Id,
+                Name = "LatestPlacedAt",
+                Returns = QueryReturnShape.Scalar,
+                ScalarType = "datetime",
+                Implementation = QueryImplementationKind.Sql,
+                Sql = { ["sqlserver"] = "SELECT MAX([PlacedAt]) FROM [Order]" },
+            }
+        );
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                EntityId = order.Id,
+                Name = "LatestPromisedAt",
+                Returns = QueryReturnShape.Scalar,
+                ScalarType = "datetimeoffset",
+                Implementation = QueryImplementationKind.Sql,
+                Sql = { ["sqlserver"] = "SELECT MAX([PromisedAt]) FROM [Order]" },
+            }
+        );
+
+        return diagram;
     }
 
     /// <summary>
-    /// 生成した OpenAPI の変換（<c>AddGeneratedRemoteOpenApi</c>）を足した説明書で、<c>DateTime</c> の列は format を持たず
-    /// （通信は時差なしで、<c>date-time</c> は時差を要る）、<c>DateTimeOffset</c> の列は <c>date-time</c> を持つ
+    /// 生成した OpenAPI の変換（<c>AddGeneratedRemoteOpenApi</c>）を足した説明書で、<c>date-time</c> はどれも
+    /// <c>DateTimeOffset</c> の位置（列 PromisedAt と、戻り形 Scalar のクエリ LatestPromisedAt の応答）にだけあり、<c>DateTime</c> の
+    /// 位置（列 PlacedAt と、クエリ LatestPlacedAt の応答）は format を持たない（通信は時差なしで、<c>date-time</c> は時差を要る）
     /// </summary>
     /// <remarks>
-    /// 通信の照合（Integration）のフィクスチャには値オブジェクトでない日時の列が無いので、素の <c>DateTime</c> の枝はここで見る。
+    /// <para>
+    /// 説明書の全体（components と paths の要求・応答）から <c>date-time</c> を探し、<c>DateTimeOffset</c> の位置から辿れないものを名指しする。
+    /// 位置の名前で許す集合を書くのでなく全体を見るので、応答の根・値の一覧・結果の型のどこに残った <c>date-time</c> も拾う。
+    /// </para>
+    /// <para>
     /// 説明書は生成物の <c>MapGeneratedRemoteEndpoints</c> を張った Kestrel（127.0.0.1 の空きポート）から作る（路を集めるのは起動した
     /// アプリだけ）。リポジトリは登録しない（説明書の作成は要求を処理しない）。
+    /// </para>
     /// </remarks>
     /// <param name="valueObjects">値オブジェクトを生成した生成物か（日時の列が値オブジェクトのコンポーネントを指す）</param>
     private static ExecCheck FeatureText_OpenApiDateFormats(bool valueObjects) =>
@@ -2640,6 +2672,160 @@ internal static partial class CodegenCases
                         $"DateTimeOffset の列 PromisedAt の format が date-time でない（{FormatOf(order.GetProperty("PromisedAt")) ?? "なし"}）"
                     );
                 }
+
+                var (_, placedResponse) = FeatureText_OpenApiJsonResponse(
+                    document,
+                    "Order_LatestPlacedAt"
+                );
+                var (promisedPath, promisedResponse) = FeatureText_OpenApiJsonResponse(
+                    document,
+                    "Order_LatestPromisedAt"
+                );
+
+                if (placedResponse is not { } placedRoot)
+                {
+                    problems.Add("クエリ LatestPlacedAt の 200 の JSON の応答が説明書に無い");
+                }
+                else if (FormatOf(placedRoot) is { } placedFormat)
+                {
+                    problems.Add(
+                        $"戻り形 Scalar（DateTime）のクエリ LatestPlacedAt の応答に format \"{placedFormat}\" が付いた（時差なしで運ぶので付けない）"
+                    );
+                }
+
+                if (promisedResponse is not { } promisedRoot)
+                {
+                    problems.Add("クエリ LatestPromisedAt の 200 の JSON の応答が説明書に無い");
+                }
+                else if (FormatOf(promisedRoot) != "date-time")
+                {
+                    problems.Add(
+                        $"戻り形 Scalar（DateTimeOffset）のクエリ LatestPromisedAt の応答の format が date-time でない（{FormatOf(promisedRoot) ?? "なし"}）"
+                    );
+                }
+
+                // 全体の date-time は、DateTimeOffset の位置（PromisedAt の列・LatestPromisedAt の応答）から辿れるものだけ
+                var allowedComponents = new HashSet<string>(StringComparer.Ordinal);
+
+                void CollectReferences(System.Text.Json.JsonElement node)
+                {
+                    switch (node.ValueKind)
+                    {
+                        case System.Text.Json.JsonValueKind.Object:
+                            foreach (var member in node.EnumerateObject())
+                            {
+                                if (
+                                    member.Name == "$ref"
+                                    && member.Value.GetString()!.Split('/')[^1] is var target
+                                    && allowedComponents.Add(target)
+                                )
+                                {
+                                    CollectReferences(schemas.GetProperty(target));
+                                }
+                                else
+                                {
+                                    CollectReferences(member.Value);
+                                }
+                            }
+
+                            break;
+
+                        case System.Text.Json.JsonValueKind.Array:
+                            foreach (var item in node.EnumerateArray())
+                            {
+                                CollectReferences(item);
+                            }
+
+                            break;
+                    }
+                }
+
+                void CollectPromised(System.Text.Json.JsonElement node)
+                {
+                    switch (node.ValueKind)
+                    {
+                        case System.Text.Json.JsonValueKind.Object:
+                            foreach (var member in node.EnumerateObject())
+                            {
+                                if (
+                                    member.Name == "properties"
+                                    && member.Value.ValueKind
+                                        == System.Text.Json.JsonValueKind.Object
+                                    && member.Value.TryGetProperty("PromisedAt", out var promised)
+                                )
+                                {
+                                    CollectReferences(promised);
+                                }
+
+                                CollectPromised(member.Value);
+                            }
+
+                            break;
+
+                        case System.Text.Json.JsonValueKind.Array:
+                            foreach (var item in node.EnumerateArray())
+                            {
+                                CollectPromised(item);
+                            }
+
+                            break;
+                    }
+                }
+
+                CollectPromised(document.RootElement);
+
+                if (promisedResponse is { } promisedTree)
+                {
+                    CollectReferences(promisedTree);
+                }
+
+                void FindDateTime(System.Text.Json.JsonElement node, string path, bool allowed)
+                {
+                    switch (node.ValueKind)
+                    {
+                        case System.Text.Json.JsonValueKind.Object:
+                            foreach (var member in node.EnumerateObject())
+                            {
+                                var childPath = $"{path}/{member.Name}";
+                                var childAllowed =
+                                    allowed
+                                    || path == "/components/schemas"
+                                        && allowedComponents.Contains(member.Name)
+                                    || path.EndsWith("/properties", StringComparison.Ordinal)
+                                        && member.Name == "PromisedAt"
+                                    || childPath == promisedPath;
+
+                                if (
+                                    member.Name == "format"
+                                    && member.Value.ValueKind
+                                        == System.Text.Json.JsonValueKind.String
+                                    && member.Value.GetString() == "date-time"
+                                    && !allowed
+                                )
+                                {
+                                    problems.Add(
+                                        $"DateTimeOffset の位置から辿れない date-time が残った（{path}）"
+                                    );
+                                }
+
+                                FindDateTime(member.Value, childPath, childAllowed);
+                            }
+
+                            break;
+
+                        case System.Text.Json.JsonValueKind.Array:
+                            var index = 0;
+
+                            foreach (var item in node.EnumerateArray())
+                            {
+                                FindDateTime(item, $"{path}/{index++}", allowed);
+                            }
+
+                            break;
+                    }
+                }
+
+                FindDateTime(document.RootElement, "", allowed: false);
 
                 return problems;
             }
@@ -2759,6 +2945,40 @@ internal static partial class CodegenCases
                 return problems;
             }
         );
+
+    /// <summary>説明書の操作 ID の操作の 200 の JSON の応答のスキーマと、その JSON の位置（操作が無ければどちらも null）</summary>
+    /// <param name="document">説明書</param>
+    /// <param name="operationId">操作 ID</param>
+    private static (
+        string? Path,
+        System.Text.Json.JsonElement? Schema
+    ) FeatureText_OpenApiJsonResponse(System.Text.Json.JsonDocument document, string operationId)
+    {
+        foreach (var path in document.RootElement.GetProperty("paths").EnumerateObject())
+        {
+            foreach (var operation in path.Value.EnumerateObject())
+            {
+                if (
+                    operation.Value.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && operation.Value.TryGetProperty("operationId", out var id)
+                    && id.GetString() == operationId
+                    && operation.Value.TryGetProperty("responses", out var responses)
+                    && responses.TryGetProperty("200", out var ok)
+                    && ok.TryGetProperty("content", out var content)
+                    && content.TryGetProperty("application/json", out var media)
+                    && media.TryGetProperty("schema", out var schema)
+                )
+                {
+                    return (
+                        $"/paths/{path.Name}/{operation.Name}/responses/200/content/application/json/schema",
+                        schema
+                    );
+                }
+            }
+        }
+
+        return (null, null);
+    }
 
     /// <summary>生成物のエンドポイントと OpenAPI の変換で説明書（OpenAPI 3.1 の JSON）を作る</summary>
     private static string FeatureText_OpenApiDocument(Assembly assembly)

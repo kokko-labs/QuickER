@@ -168,10 +168,11 @@ public sealed class QuickER.Runtime.EditModelCollection<T> : System.Collections.
     public void RemoveRange(int index, int count)
 
 public sealed class QuickER.Runtime.EditModelColumn<TModel> : System.IEquatable<QuickER.Runtime.EditModelColumn<TModel>>
-    public .ctor(string PropertyName, string BindingPropertyName, bool IsRequired, bool IsRequiredWhenAdded, System.Func<string> DisplayName, System.Func<TModel, object> GetValue, System.Action<TModel, object> SetValue, System.Func<TModel, string> ToInput, System.Action<TModel, string> SetInput)
+    public .ctor(string PropertyName, string BindingPropertyName, bool IsRequired, bool IsRequiredWhenAdded, System.Func<string> DisplayName, System.Func<TModel, object> GetValue, System.Action<TModel, object> SetValue, System.Func<TModel, string> ToInput, System.Action<TModel, string> SetInput, System.Func<TModel, string> GetInput)
     public System.Action<TModel, object> SetValue { get; init; }
     public System.Action<TModel, string> SetInput { get; init; }
     public System.Func<TModel, object> GetValue { get; init; }
+    public System.Func<TModel, string> GetInput { get; init; }
     public System.Func<TModel, string> ToInput { get; init; }
     public System.Func<string> DisplayName { get; init; }
     public bool IsRequired { get; init; }
@@ -408,8 +409,8 @@ public abstract class QuickER.Runtime.MapperBaseCore<TEntity, TEditModel>
     public TEntity CreateEntity()
     public TEntity CreateEntity(TEditModel editModel, bool includeRemoved)
     public abstract void ApplyToEntity(TEditModel editModel, TEntity entity, bool includeRemoved)
-    public void AcceptSaved(QuickER.Runtime.EditModelCollection<TEditModel> editModels, System.Collections.Generic.IEnumerable<TEntity> entities)
-    public void AcceptSaved(TEditModel editModel, TEntity entity)
+    public void AcceptSaved(QuickER.Runtime.EditModelCollection<TEditModel> editModels, System.Collections.Generic.IEnumerable<TEntity> entities, System.Func<TEntity, bool> deletionSkipped = null)
+    public void AcceptSaved(TEditModel editModel, TEntity entity, bool deletionSkipped = false)
     public void ApplyToEditModel(TEntity entity, TEditModel editModel)
     public void ApplyToEditModel(TEntity entity, TEditModel editModel, QuickER.Runtime.EditModelLoadContext context)
 

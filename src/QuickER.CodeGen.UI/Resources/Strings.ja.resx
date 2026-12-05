@@ -486,7 +486,7 @@
     <value>{0}（ナビゲーションを作らないリレーション）</value>
   </data>
   <data name="QueryDialog_IncludeEndMismatch" xml:space="preserve">
-    <value>{0}（クエリの表がこの端に無い）</value>
+    <value>{0}（クエリの表が相手の端に無いので辿れない）</value>
   </data>
   <data name="QueryDialog_IncludeRelatedKeyNotSingle" xml:space="preserve">
     <value>{0}（その端の表は主キーが 1 列でない）</value>

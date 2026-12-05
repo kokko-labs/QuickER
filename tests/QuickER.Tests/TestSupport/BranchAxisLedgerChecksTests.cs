@@ -911,6 +911,97 @@ public sealed class BranchAxisLedgerChecksTests
         }
     }
 
+    /// <summary>
+    /// 照らす先の照合の出どころ（<c>SyncPlan/ShapeRows</c> を自分の側とするか、それ以外と空の名前を自分の側とするか）
+    /// </summary>
+    private static LevelTargetSources SplitSources(bool ownsShapeRows) =>
+        new(
+            new Dictionary<string, LedgerBoundTable>(StringComparer.Ordinal)
+            {
+                ["SyncPlan/ShapeRows"] = new(
+                    new DimensionTable(
+                        "E",
+                        [new Factor("F", [new Level("A")]), new Factor("G", [new Level("B")])]
+                    ),
+                    ["oracle"],
+                    (_, _) => true
+                ),
+            },
+            new Dictionary<string, IReadOnlyDictionary<string, IReadOnlySet<string>>>(
+                StringComparer.Ordinal
+            ),
+            source => (source == "SyncPlan/ShapeRows") == ownsShapeRows,
+            shape => shape == "shape-b",
+            (_, _) => true,
+            "SyncPlan/Fuzz"
+        );
+
+    [Fact(
+        DisplayName = "[台帳] 照らす先の照合は出どころの側の照らす先だけを照らし、両方の側にまたがる水準と照らす先の無い水準を受け持つ側で名指しする"
+    )]
+    public void LevelTargets_AreSplitBySourceBetweenAssemblies()
+    {
+        IReadOnlyList<string> ProblemsOf(BranchAxisItem item, bool ownsShapeRows) =>
+            [
+                .. BranchAxisLedgerChecks.LevelTargetProblems(
+                    [item],
+                    Areas,
+                    SplitSources(ownsShapeRows)
+                ),
+            ];
+
+        // 水準 a は生成の表（ShapeRows の側）、水準 b は総当たりの形（もう一方の側）。どちらの側も自分の照らす先だけを照らして通す
+        var split = AnswerOnly();
+
+        ProblemsOf(split, ownsShapeRows: true).Should().BeEmpty();
+        ProblemsOf(split, ownsShapeRows: false).Should().BeEmpty();
+
+        // 水準 a に総当たりの形を足すと照らす先が 2 つの側にまたがり、どちらの側も範囲の全部を照らせないので両方で名指しする
+        var mixed = AnswerOnly(
+            answers: Answers(
+                Decl(),
+                DataCross(
+                    included:
+                    [
+                        new LevelInclusion("a", [LevelTarget.Fuzz("SyncPlan/Fuzz", "shape-b")]),
+                    ],
+                    excluded: [Out("b"), Out("c")]
+                )
+            )
+        );
+
+        ProblemsOf(mixed, ownsShapeRows: true).Should().ContainSingle(p => p.Contains("またがる"));
+        ProblemsOf(mixed, ownsShapeRows: false).Should().ContainSingle(p => p.Contains("またがる"));
+
+        // 照らす先の無い入れる水準は、空の名前を自分の側とする側（ShapeRows の側でない方）だけが名指しする
+        var empty = AnswerOnly(
+            answers: Answers(Decl(), DataCross(included: In("c"), excluded: [Out("a"), Out("b")]))
+        );
+
+        ProblemsOf(empty, ownsShapeRows: true).Should().BeEmpty();
+        ProblemsOf(empty, ownsShapeRows: false)
+            .Should()
+            .ContainSingle(p => p.Contains("照らす先が無い"));
+
+        // 生成の表の照らす先を持つ答えの交差の相手は、その表の側が照らす（次元表に無い相手を名指しする）
+        var partner = AnswerOnly(
+            answers: Answers(
+                Decl(),
+                AxisAnswer.Cross(
+                    "data",
+                    In("a"),
+                    [Out("b"), Out("c")],
+                    [new LevelRef("G", "missing")]
+                )
+            )
+        );
+
+        ProblemsOf(partner, ownsShapeRows: true)
+            .Should()
+            .Contain(p => p.Contains("交差の相手 G=missing"));
+        ProblemsOf(partner, ownsShapeRows: false).Should().BeEmpty();
+    }
+
     [Fact(DisplayName = "[台帳] 根拠の照合は実在しない根拠だけを名指しし、根拠の形を読み分ける")]
     public void Basis_ReportsMissingBasis()
     {

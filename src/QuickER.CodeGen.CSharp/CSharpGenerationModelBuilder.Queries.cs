@@ -844,11 +844,13 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// その Include だけを外す（クエリは生成する）
     /// </summary>
     /// <remarks>
+    /// <para>
     /// 判定の正本は <see cref="QueryIncludeRules.Resolve"/>（GUI のクエリ定義ダイアログ・<c>set_query</c> と共有）。使えない形
     /// （一覧・単一でない・簡易 DSL でない）はクエリにつき 1 件、ほかの違反は Include ごとに 1 件。Warning でそのクエリの Include
     /// だけを外すのは「条件の検証の失敗はそのクエリだけ飛ばす」と同じ流儀（列やリレーションの削除 1 つで生成全体を止めない）。
     /// ナビゲーションのプロパティ名は生成した名前（<c>_navigationNames</c>）で引く：親参照は子の表の親参照の名前、子の一覧は
     /// 親の表の子の名前。
+    /// </para>
     /// </remarks>
     private (
         IReadOnlyList<string> Calls,
@@ -908,15 +910,15 @@ internal sealed partial class CSharpGenerationModelBuilder
                     ? DescribeRelationship(_diagram, related)
                     : $"{DescribeRelationship(_diagram, related)} ({related.ConstraintName})"
                 : violation.Include.RelationshipId.ToString();
+
+            // 端は列挙の名前でなく UI の言語の語で書く（判定の正本と同じく、親でない端は子の端として読む）
+            var end =
+                violation.Include.End == QueryIncludeEnd.Parent
+                    ? Strings.CodeGen_Query_IncludeEndParent
+                    : Strings.CodeGen_Query_IncludeEndChild;
             diagnostics.Add(
                 GenerationDiagnostic.Warning(
-                    string.Format(
-                        format,
-                        query.Name,
-                        relationship,
-                        violation.Include.End,
-                        entity.TableName
-                    )
+                    string.Format(format, query.Name, relationship, end, entity.TableName)
                 )
             );
         }

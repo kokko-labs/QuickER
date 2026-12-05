@@ -1,3 +1,4 @@
+using QuickER.Tests.GeneratedFixture;
 using QuickER.Tests.Integration;
 using QuickER.Tests.TestSupport.Engines;
 
@@ -84,6 +85,93 @@ public sealed class BranchAxisLedgerGuardTests
                 BranchAxisLedgerEntries.Items,
                 BranchAxisLedgerEntries.Areas
             )
+        );
+    }
+
+    [Fact(
+        DisplayName = "[台帳] QuickER.Tests で照らす照らす先（EditModel の操作の列のエンジンとシナリオの表）は実在し、入れる水準を範囲で作る・流す"
+    )]
+    public void LevelTargets_InQuickErTests_AreCreatedOnRange()
+    {
+        var sources = Sources();
+        var problems = BranchAxisLedgerEntries
+            .QuickErTestsTargetTables.Where(name =>
+                !sources.BoundTables.ContainsKey(name) && !sources.RowTables.ContainsKey(name)
+            )
+            .Select(name =>
+                $"{name} は QuickER.Tests で照らす名前なのに QuickER.Tests の出どころに無い（{nameof(Sources)} に足す）"
+            )
+            .Concat(
+                BranchAxisLedgerChecks.LevelTargetProblems(
+                    BranchAxisLedgerEntries.Items,
+                    BranchAxisLedgerEntries.Areas,
+                    sources
+                )
+            )
+            .ToList();
+
+        NotGeneratedGuard.Verify(
+            "分岐の軸の台帳の水準が QuickER.Tests の照らす先と合わない",
+            problems
+        );
+    }
+
+    /// <summary>
+    /// QuickER.Tests の照らす先の出どころ（<see cref="BranchAxisLedgerEntries.QuickErTestsTargetTables"/> の名前だけを照らす。
+    /// ほかの出どころと、出どころを持たない照合は Integration の <c>BranchAxisLedgerTests</c> が照らす）
+    /// </summary>
+    /// <remarks>
+    /// 生成の表の水準を作るかは、EditModel の操作の列の生成器が作る全部の列の割り当てで決める（作らない形の宣言と <c>isValid</c> で
+    /// 外した組は作らない）。表は次元表に段 4（戻しとその後の手）の因子を足した台帳の照らす先の表
+    /// （<see cref="EditModelOpDimensions.BuildLedgerTable"/>）で、割り当ても段 4 を持つ。シナリオの表の行は実装先に依らないので、
+    /// 範囲の名前は EditModel の領域の範囲の名前 1 つ。
+    /// 行を流すときに組む（型の静的な初期化で生成器と表を走らせない）。
+    /// </remarks>
+    internal static LevelTargetSources Sources()
+    {
+        var runs = new Lazy<IReadOnlyList<IReadOnlyDictionary<string, string>>>(() =>
+            [
+                .. EditModelOpGroups
+                    .All.SelectMany(EditModelOpSequence.Runs)
+                    .Select(run => run.LedgerAssignment),
+            ]
+        );
+        IReadOnlySet<string> editModel = new HashSet<string>(
+            [BranchAxisLedgerEntries.EditModelTarget],
+            StringComparer.Ordinal
+        );
+
+        return new(
+            new Dictionary<string, LedgerBoundTable>(StringComparer.Ordinal)
+            {
+                [BranchAxisLedgerEntries.EditModelOpsTable] = new(
+                    EditModelOpDimensions.BuildLedgerTable(),
+                    [BranchAxisLedgerEntries.EditModelTarget],
+                    (_, levels) =>
+                        runs.Value.Any(assignment =>
+                            levels.All(level =>
+                                assignment.TryGetValue(level.Key, out var value)
+                                && value == level.Value
+                            )
+                        )
+                ),
+            },
+            new Dictionary<string, IReadOnlyDictionary<string, IReadOnlySet<string>>>(
+                StringComparer.Ordinal
+            )
+            {
+                [BranchAxisLedgerEntries.EditModelScenarioRows] = EditModelScenarioTables
+                    .Entries()
+                    .ToDictionary(entry => entry.Id, _ => editModel, StringComparer.Ordinal),
+            },
+            source =>
+                BranchAxisLedgerEntries.QuickErTestsTargetTables.Contains(
+                    source,
+                    StringComparer.Ordinal
+                ),
+            _ => false,
+            (_, _) => false,
+            ""
         );
     }
 

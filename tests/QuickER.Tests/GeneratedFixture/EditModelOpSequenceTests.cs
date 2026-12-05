@@ -12,8 +12,9 @@ namespace QuickER.Tests.GeneratedFixture;
 /// <remarks>
 /// <para>
 /// 群（世界 × 対象 × 行の出どころ）ごとに、生成器（<see cref="EditModelOpSequence"/>）が作る全部の列を流し、各列の最初の違反を
-/// 既知の失敗の一覧（<see cref="EditModelOpKnownFailures"/>）と照合する。続けて（群, 段 1 の 1 手目, 2 手目）の 3 因子の組を含む
-/// 網羅を数え、網羅しない組の一覧（作らない形の宣言から作る）と照合する。
+/// 既知の失敗の一覧（<see cref="EditModelOpKnownFailures"/>）と照合する。群の必ず作る列（<see cref="EmGroup.RequiredRunIds"/>）が
+/// どれも作られたことを確かめ、続けて（群, 段 1 の 1 手目, 2 手目）の 3 因子の組を含む網羅を数え、網羅しない組の一覧（作らない形の
+/// 宣言から作る）と照合する。
 /// </para>
 /// <para>
 /// 判定役（<see cref="EmOracle"/>）は画面の意図のモデルで、EditModel の状態（RowState・行の編集・コレクションの中身）も組み立てた実体も
@@ -43,11 +44,15 @@ public sealed class EditModelOpSequenceTests(ITestOutputHelper output)
         var failures = new List<EngineFailure>();
         var report = new EngineReport(EngineIds.GeneratedRuntime);
         var runs = 0;
+        var afterRestoreRuns = 0;
+        var missingRequired = new HashSet<string>(group.RequiredRunIds, StringComparer.Ordinal);
 
         foreach (var run in EditModelOpSequence.Runs(group))
         {
             runs++;
+            afterRestoreRuns += run.AfterRestore == EmMove.None ? 0 : 1;
             counter.Observe(run.Assignment);
+            missingRequired.Remove(run.Id);
 
             if (await EditModelOpRunner.RunAsync(run) is { } violation)
             {
@@ -63,10 +68,14 @@ public sealed class EditModelOpSequenceTests(ITestOutputHelper output)
         output.WriteLine(
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"群 {group.Id}: 列 {runs} 本・違反 {failures.Count} 本"
+                $"群 {group.Id}: 列 {runs} 本（戻しの後の手の列 {afterRestoreRuns} 本）・違反 {failures.Count} 本"
             )
         );
         CoverageGuard.AtLeast($"群 {group.Id} の列", runs, 100);
+        Assert.True(
+            missingRequired.Count == 0,
+            $"群 {group.Id} の必ず作る列を生成器が作らなかった: {string.Join(", ", missingRequired.Order(StringComparer.Ordinal))}"
+        );
 
         var known = EditModelOpKnownFailures.Set.Classify(
             failures,

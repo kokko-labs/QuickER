@@ -688,6 +688,11 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
                 Strings.SchemaSync_ExecuteConfirmPrimaryKeyOnComputedColumn,
                 BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
+            // 表が断る型の列の追加は、ALTER TABLE が断られるので計画から外した（SQLite の STRICT の表。Detail は「列名 (表が断る型)」）
+            SyncPlanWarningKind.AddColumnTypeRefusedByTable => string.Format(
+                Strings.SchemaSync_ExecuteConfirmAddColumnTypeRefusedByTable,
+                BulletList(warnings.Select(w => $"{w.TableName}.{w.Detail}"))
+            ),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };
 

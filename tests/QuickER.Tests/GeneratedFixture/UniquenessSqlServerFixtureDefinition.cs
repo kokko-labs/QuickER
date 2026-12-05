@@ -68,6 +68,7 @@ public static class UniquenessSqlServerFixtureDefinition
     >(StringComparer.Ordinal)
     {
         ["SumAmounts"] = "SELECT SUM([amount]) FROM [orders] WHERE [customer_id] = @customerId",
+        ["LatestPlacedAt"] = "SELECT MAX([placed_at]) FROM [orders]",
         ["GetByIdsRaw"] = "SELECT * FROM [orders] WHERE [order_id] IN (@ids) ORDER BY [order_id]",
         ["FindTopRaw"] = "SELECT TOP (1) * FROM [orders] ORDER BY [order_id] DESC",
         ["CountByCustomerRaw"] = "SELECT COUNT(*) FROM [orders] WHERE [customer_id] = @customerId",

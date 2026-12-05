@@ -135,6 +135,7 @@ internal static class SyncPlanStaticRules
             SyncPlanWarningKind.TableChangeShiftsPositionalDependent,
             SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition,
             SyncPlanWarningKind.PrimaryKeyOnComputedColumn,
+            SyncPlanWarningKind.AddColumnTypeRefusedByTable,
         };
 
     /// <summary>計画を規則で判定する</summary>

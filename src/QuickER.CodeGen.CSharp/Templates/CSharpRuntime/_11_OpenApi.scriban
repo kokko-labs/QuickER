@@ -45,7 +45,9 @@ public static class GeneratedRemoteOpenApiExtensions
 /// type that is not on the generated wire, and running it twice over the same schema gives the same result.
 /// </para>
 /// <para>
-/// The operation transformer names each generated operation from its <see cref="RemoteOperationMetadata"/>. The document
+/// The operation transformer names each generated operation from its <see cref="RemoteOperationMetadata"/>, and describes a
+/// result that is not on the generated wire by its own type (a scalar named query answers with a bare <see cref="DateTime"/>,
+/// which the generated transport writes without an offset, so its <c>date-time</c> format is dropped). The document
 /// transformer runs last, when the shared schemas are in the components: it describes the column values a save answers
 /// with (<c>Values</c>, <c>Saved</c>, <c>Unsaved</c>) per entity, marks the results that may be null, requires the key
 /// parameter of the binary endpoints, and removes the string alternative from the inline number schemas of the generated
@@ -136,7 +138,7 @@ internal static class GeneratedRemoteOpenApi
         return Task.CompletedTask;
     }
 
-    /// <summary>Gives a generated operation the id <c>{entity}_{operation}</c>.</summary>
+    /// <summary>Gives a generated operation the id <c>{entity}_{operation}</c> and describes a bare <see cref="DateTime"/> result without the <c>date-time</c> format.</summary>
     public static Task TransformOperationAsync(
         OpenApiOperation operation,
         OpenApiOperationTransformerContext context,
@@ -155,6 +157,24 @@ internal static class GeneratedRemoteOpenApi
             // with or contain an underscore (a table whose name starts with a digit)
             operation.Metadata ??= new Dictionary<string, object>(StringComparer.Ordinal);
             operation.Metadata[OperationMarkKey] = new OperationMark(metadata.EntityRoute, metadata.Operation);
+
+            // The schema transformer leaves a body whose root is not a generated type as the host derived it; the result of a
+            // generated operation still travels with the generated transport, and the operation knows the result's type
+            foreach (var responseType in context.Description.SupportedResponseTypes)
+            {
+                var status = responseType.StatusCode.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+                if (responseType.Type is { } resultType && operation.Responses?.TryGetValue(status, out var response) == true)
+                {
+                    foreach (var media in response.Content?.Values ?? Enumerable.Empty<OpenApiMediaType>())
+                    {
+                        if (media.Schema is OpenApiSchema schema)
+                        {
+                            DropOffsetFormat(schema, Nullable.GetUnderlyingType(resultType) ?? resultType);
+                        }
+                    }
+                }
+            }
         }
 
         return Task.CompletedTask;

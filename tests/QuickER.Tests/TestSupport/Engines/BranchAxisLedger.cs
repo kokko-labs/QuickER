@@ -495,7 +495,7 @@ public sealed record BranchAxisCandidate(
 /// 分岐の軸の台帳の照合（構造・状態・標準の軸への答え・根拠の形）。宣言は純粋なデータで、生成の表に依る照合（証拠・セルの観測・
 /// 水準が出る方言）と判定役の実在は呼び出し側が行う
 /// </summary>
-public static class BranchAxisLedgerChecks
+public static partial class BranchAxisLedgerChecks
 {
     /// <summary>台帳の宣言のファイルの名前（CLAUDE.md の照合が、行 Id の照合の本文から外す）</summary>
     public const string DeclarationFileName = "BranchAxisLedgerEntries.cs";

@@ -807,12 +807,16 @@ A new `NOT NULL` column makes the rebuild fail on a table with rows, and the syn
 The rebuild runs inside a transaction, and before committing it checks foreign-key integrity (`PRAGMA foreign_key_check`); if the sync added violations it rolls back and reports the violating tables.
 SQLite does not check foreign keys by default, so databases that hold child rows without a parent are common, and violations that existed before the sync do not make it fail.
 The check runs per child table (`PRAGMA foreign_key_check(table)`), because the database-wide check fails as a whole when any foreign key references a parent column that is not unique or does not exist ("foreign key mismatch").
-A child table whose check already fails before the sync is left out of the comparison, so new violations of its other foreign keys are not caught; when the sync makes the check of another child table fail, for example by moving the parent's primary key off the referenced column, it rolls back.
+The check of a child table also fails when the parent's key (primary key, unique constraint or unique index) uses a collation the application registered outside the database, because QuickER's connection does not have that collation ("no such collation sequence").
+A child table whose check already fails before the sync is left out of the comparison, so new violations of its other foreign keys are not caught.
+A sync that adds such a foreign key to a child table that could be checked before makes the check fail afterwards, and the sync rolls back without a warning in the plan.
+When the sync makes the check of another child table fail, for example by moving the parent's primary key off the referenced column, it rolls back.
 The sync script does not contain the database-wide check; if you run the script by hand, check each child table with `PRAGMA foreign_key_check(table);` afterwards.
 A view that refers to a rebuilt table does not stop the rebuild, and it keeps pointing at the rebuilt table (`PRAGMA legacy_alter_table` is turned on for the duration).
 A change that would leave a view unreadable is left out of the script beforehand (see below).
 If the sync still breaks a view, for example one that refers to a dropped column, it rolls back and names the view.
 A trigger that refers to a rebuilt table also stays, and the rebuild recreates the table's own triggers from their `CREATE` statements.
+It recreates them in the order they were created, so triggers that fire on the same event keep their firing order.
 SQLite does not check a trigger's body during the rebuild, so a change that removes a column or table a trigger uses would otherwise commit and make the trigger fail the next time it fires.
 A change that would do that is left out of the script beforehand as well (see below).
 If the sync still leaves a trigger that can no longer fire, it rolls back and names the trigger.
@@ -841,6 +845,9 @@ A column that the sync turns into the rowid alias must not hold NULL; if it does
 To make the loss visible, QuickER reads the live `CREATE TABLE` statement of every table it is about to rebuild and lists the attributes it found in the execution-confirmation dialog.
 If the table needs those attributes, re-apply them yourself after the sync, or run the change as hand-written SQL.
 A table that depends on `WITHOUT ROWID` or `STRICT` comes back as an ordinary rowid, non-strict table, so do not sync it through a rebuild; apply the change as hand-written SQL instead.
+Adding a column to a `STRICT` table does not rebuild it, and SQLite refuses the column unless its declared type is `INT`, `INTEGER`, `REAL`, `TEXT`, `BLOB` or `ANY` (in any case, without arguments; `INT(10)` is refused).
+Such an addition is left out of the script, and the confirmation names the table, the column and its type; change the column's type in the diagram to one of those types to add it.
+When another selected change rebuilds the same table, the rebuild adds the column, because it creates the table without `STRICT`.
 `NOT DEFERRABLE` and `DEFERRABLE INITIALLY IMMEDIATE` check immediately, the same as the default, so losing them changes nothing and they are not listed.
 
 A table that holds something the import left out of the diagram (the second of two columns whose names differ only in case or surrounding spaces, a foreign key to a table that is not in the diagram or does not exist, a disabled constraint, and so on, each named by an import warning) is not rebuilt.

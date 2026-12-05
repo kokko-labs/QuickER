@@ -113,6 +113,7 @@ internal static partial class CodegenCases
                     ),
                 ]
             ),
+            // 端が合わない警告の文言と端の語は、分岐の軸の台帳の項目 m6-ni2 の照らす先
             QueryIncludeDiagRow(
                 "diag-query-include-end-mismatch",
                 "クエリの表がその端にいない Include（orders のクエリで customers → orders の子の端）は名指しして外す",
@@ -126,7 +127,7 @@ internal static partial class CodegenCases
                         nameof(Strings.CodeGen_Query_IncludeEndMismatch),
                         "ListWrongEnd",
                         "customers → orders (FK_orders_customers)",
-                        "Child",
+                        Strings.CodeGen_Query_IncludeEndChild,
                         "orders"
                     ),
                 ]
@@ -145,7 +146,7 @@ internal static partial class CodegenCases
                         nameof(Strings.CodeGen_Query_IncludeDuplicate),
                         "ListTwice",
                         "customers → orders (FK_orders_customers)",
-                        "Parent"
+                        Strings.CodeGen_Query_IncludeEndParent
                     ),
                 ],
                 violatingIncludes: 1
@@ -167,25 +168,25 @@ internal static partial class CodegenCases
                         nameof(Strings.CodeGen_Query_IncludeRelatedKeyNotSingle),
                         "ListWithKeylessRelated",
                         "orders → order_items (FK_order_items_orders)",
-                        "Child"
+                        Strings.CodeGen_Query_IncludeEndChild
                     ),
                     ExpectedDiagnostic.Warning(
                         nameof(Strings.CodeGen_Query_IncludeRelatedKeyNotSingle),
                         "ListWithKeylessRelated",
                         "orders → order_extras (FK_order_extras_orders)",
-                        "Child"
+                        Strings.CodeGen_Query_IncludeEndChild
                     ),
                     ExpectedDiagnostic.Warning(
                         nameof(Strings.CodeGen_Query_IncludeRelatedKeyNotSingle),
                         "ListWithKeylessRelated",
                         "orders → order_logs (FK_order_logs_orders)",
-                        "Child"
+                        Strings.CodeGen_Query_IncludeEndChild
                     ),
                     ExpectedDiagnostic.Warning(
                         nameof(Strings.CodeGen_Query_IncludeRelatedKeyNotSingle),
                         "ListWithKeylessRelated",
                         "regions → orders (FK_orders_regions)",
-                        "Parent"
+                        Strings.CodeGen_Query_IncludeEndParent
                     ),
                 ]
             ),

@@ -1671,7 +1671,7 @@ internal static partial class CodegenCases
                 var payload = new byte[] { 1, 2, 3 };
                 ProbeKit.Set(entity, "Payload", payload);
                 ProbeKit.Call(entity, "MarkUnchanged");
-                ProbeKit.Call(mapper, "AcceptSaved", model, entity);
+                ProbeKit.Call(mapper, "AcceptSaved", model, entity, false);
 
                 var after = ProbeKit.Get(entity, "Payload") as byte[];
 

@@ -45,7 +45,19 @@ internal sealed class EditModelOpNoteWorld : IEditModelOpWorld
             _target,
             step,
             (note, value) => note.BindingNote = value,
+            (note, value) => note.BindingGadgetId = value,
             key => NewNote(key, "f" + key.ToString(CultureInfo.InvariantCulture))
+        );
+
+    /// <inheritdoc/>
+    /// <remarks>入力の列はノートのガジェット（外部キー。変換できない入力は確定値を変えないので親を付け替えない）。</remarks>
+    public EmInputObservation ObserveInput() =>
+        EmInputObservation.Of(
+            _target,
+            nameof(GadgetNoteEditModel.BindingGadgetId),
+            _target.BindingGadgetId,
+            _target.GadgetId?.Value,
+            _target.RowState
         );
 
     /// <inheritdoc/>
@@ -68,6 +80,15 @@ internal sealed class EditModelOpNoteWorld : IEditModelOpWorld
         ).SaveAsync((GadgetEntity)graph);
 
     /// <inheritdoc/>
+    public Task SaveSkippingDeletesAsync(object graph) =>
+        new InMemoryGadgetRepository(
+            _store,
+            new SaveHookRegistry()
+                .Add(new SkippingDeleteHook<GadgetEntity>())
+                .Add(new SkippingDeleteHook<GadgetNoteEntity>())
+        ).SaveAsync((GadgetEntity)graph);
+
+    /// <inheritdoc/>
     public IReadOnlyList<(string Table, int Key)> DeletionsIn(object graph) =>
         ((GadgetEntity)graph)
             .GadgetNotes.Where(note => note.IsRemoved)
@@ -75,7 +96,8 @@ internal sealed class EditModelOpNoteWorld : IEditModelOpWorld
             .ToList();
 
     /// <inheritdoc/>
-    public void AcceptSaved(object graph) => _mapper.AcceptSaved(_root, (GadgetEntity)graph);
+    public void AcceptSaved(object graph, bool deletionsSkipped) =>
+        _mapper.AcceptSaved(_root, (GadgetEntity)graph, deletionsSkipped);
 
     /// <inheritdoc/>
     public void AcceptChanges() => _root.AcceptChanges();
@@ -100,9 +122,14 @@ internal sealed class EditModelOpNoteWorld : IEditModelOpWorld
         IReadOnlyDictionary<string, IReadOnlyDictionary<int, string>>
     > ReadStoreAsync()
     {
+        var gadgets = await new InMemoryGadgetRepository(_store).GetAllAsync();
         var notes = await new InMemoryGadgetNoteRepository(_store).GetAllAsync();
         return new Dictionary<string, IReadOnlyDictionary<int, string>>(StringComparer.Ordinal)
         {
+            [EditModelOpGroups.Gadgets] = gadgets.ToDictionary(
+                gadget => gadget.GadgetId.Value,
+                gadget => gadget.Name.Value
+            ),
             [EditModelOpGroups.Notes] = notes.ToDictionary(
                 note => note.NoteId.Value,
                 note => note.Note.Value
@@ -120,6 +147,20 @@ internal sealed class EditModelOpNoteWorld : IEditModelOpWorld
                 (EditModelOpGroups.Notes, note.NoteId!.Value, note.IsRemoved)
             )
             .ToList();
+
+    /// <inheritdoc/>
+    public IReadOnlyList<(string Table, int Key, bool Unchanged)> LiveRows() =>
+        _root.IsRemoved
+            ? []
+            :
+            [
+                (EditModelOpGroups.Gadgets, _root.GadgetId!.Value, !_root.HasChanges),
+                .. _root
+                    .GadgetNotes.Where(note => !note.IsRemoved)
+                    .Select(note =>
+                        (EditModelOpGroups.Notes, note.NoteId!.Value, !note.HasChanges)
+                    ),
+            ];
 
     /// <summary>最初の行をストアへ書く（版はストアが刻む）</summary>
     private void Seed()
@@ -191,12 +232,14 @@ internal static class EditModelOpCollection
     /// <param name="target">対象</param>
     /// <param name="step">手</param>
     /// <param name="edit">比べる列へ値を入力する</param>
+    /// <param name="input">入力の列（入力の手が書く文字列でない列）へ値を入力する</param>
     /// <param name="fresh">置き換えの新しい行を作る（キー）</param>
     public static void Apply<T>(
         EditModelCollection<T> collection,
         T target,
         EmStep step,
         Action<T, string> edit,
+        Action<T, string> input,
         Func<int, T> fresh
     )
         where T : EditModelBaseCore
@@ -205,6 +248,10 @@ internal static class EditModelOpCollection
         {
             case EmMove.Edit:
                 edit(target, step.Value!);
+                return;
+            case EmMove.EditUnconvertible:
+            case EmMove.EditUnpromoted:
+                input(target, step.Value!);
                 return;
             case EmMove.MarkRemoved:
                 target.MarkRemoved();
@@ -240,6 +287,13 @@ internal static class EditModelOpCollection
                 collection.Remove(target);
                 target.CancelEdit();
                 return;
+            case EmMove.BeginMark:
+                target.BeginEdit();
+                target.MarkRemoved();
+                return;
+            case EmMove.CancelEdit:
+                target.CancelEdit();
+                return;
             default:
                 throw new ArgumentOutOfRangeException(nameof(step), step.Move, null);
         }
@@ -257,4 +311,17 @@ internal sealed class ThrowingHook<TEntity> : ISaveHook<TEntity>
         SaveOperation operation,
         CancellationToken cancellationToken = default
     ) => throw new EmInjectedSaveFailure();
+}
+
+/// <summary>削除の行を飛ばし（false を返す）、書き込みは通す Before フック（段 3 の削除を飛ばす保存を作る）</summary>
+/// <typeparam name="TEntity">実体の型</typeparam>
+internal sealed class SkippingDeleteHook<TEntity> : ISaveHook<TEntity>
+    where TEntity : EntityBaseCore
+{
+    /// <inheritdoc/>
+    public Task<bool> BeforeSaveAsync(
+        TEntity entity,
+        SaveOperation operation,
+        CancellationToken cancellationToken = default
+    ) => Task.FromResult(operation != SaveOperation.Delete);
 }
