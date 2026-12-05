@@ -191,7 +191,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
 
     /// <summary>修正の区切り「翻訳器」で見る列の側の DateTime から DateTimeOffset への変換の行で、EF Core が C# と違う行を返す理由（5S2T11）</summary>
     protected const string TranslatorFixColumnOffsetConversion =
-        "EF Core は列の側の DateTime から DateTimeOffset への変換を DB の型変換に書き、C# が実行する機械の時間帯で変換するのを写さないので、時間帯の差の分だけ違う行を返す（SQL Server・PostgreSQL・MySQL で見た。Oracle は C# と一致。修正の区切り「翻訳器」の指摘 5S2T11 の行）。QuickER 版は名指しで断る。EF Core 版だけの空き・QuickER 版を先にする方針のきっかけ待ち。区切り「台帳の EF Core の Pending の解除」で見る";
+        "EF Core は列の側の DateTime から DateTimeOffset への変換を DB の型変換に書き、C# が実行する機械の時間帯で変換するのを写さないので、時間帯の差の分だけ違う行を返す（SQL Server・PostgreSQL・MySQL で見た。Oracle は C# と一致。時間帯の差が 0 の機械〔CI の Linux のランナーの UTC〕と、差があっても比べる値をまたぐ行が無い機械では C# と一致するので、宣言は ColumnOffsetConversionSplits が真の機械でだけ数える。修正の区切り「翻訳器」の指摘 5S2T11 の行）。QuickER 版は名指しで断る。EF Core 版だけの空き・QuickER 版を先にする方針のきっかけ待ち。区切り「台帳の EF Core の Pending の解除」で見る";
 
     /// <summary>修正の区切り「翻訳器」で見る行のうち、EF Core が翻訳できずに断る行の理由</summary>
     protected const string TranslatorFixUntranslatable =
@@ -236,8 +236,46 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
         "efcore-span-contains-with-comparer";
 
     /// <summary>割れると宣言した行の全部（5 方言に共通の行と派生の <see cref="Known"/>）</summary>
+    /// <remarks>
+    /// 理由が <see cref="TranslatorFixColumnOffsetConversion"/> の宣言は、実行する機械の時間帯で割れるとき
+    /// （<see cref="ColumnOffsetConversionSplits"/> が真）だけ数える。割れない機械では宣言を外し、その行は C# と同じ行を返すことを表明する。
+    /// </remarks>
     private IReadOnlyDictionary<string, string> AllKnown =>
-        CommonKnown.Concat(Known).ToDictionary(StringComparer.Ordinal);
+        CommonKnown
+            .Concat(Known)
+            .Where(entry =>
+                entry.Value != TranslatorFixColumnOffsetConversion
+                || ColumnOffsetConversionSplits(TimeZoneInfo.Local)
+            )
+            .ToDictionary(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 列の側の DateTime から DateTimeOffset への変換の行が、時間帯 <paramref name="zone"/> の機械で EF Core と割れるか（シードの at の値の
+    /// どれかで、その時間帯の時差で変換した値と時差 0 で変換した値が、比べる値 <see cref="TranslatorParityPredicateRows.ColumnOffsetInstantUtc"/>
+    /// の違う側に来る）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// C# は列の値をその時刻での <paramref name="zone"/> の時差で DateTimeOffset にして比べ、EF Core の SQL Server・PostgreSQL・MySQL は
+    /// 時差 0 で比べる（<see cref="TranslatorFixColumnOffsetConversion"/>）。時差が 0 の機械では両者は同じ行を返し、時差があっても
+    /// 比べる値をまたぐ行が無ければ同じ行を返す（時差 +1 時間はシードのどの行もまたがない）。
+    /// </para>
+    /// <para>
+    /// 判定はこの 1 か所だけで、<see cref="AllKnown"/> が実行する機械の時間帯（<see cref="TimeZoneInfo.Local"/>）を渡す。
+    /// </para>
+    /// </remarks>
+    /// <param name="zone">時間帯</param>
+    internal static bool ColumnOffsetConversionSplits(TimeZoneInfo zone) =>
+        TranslatorParityRuntimeTestsBase
+            .SeedProbes()
+            .Where(probe => probe.At is not null)
+            .Select(probe => probe.At!.Value)
+            .Any(at =>
+                new DateTimeOffset(at, zone.GetUtcOffset(at))
+                    >= TranslatorParityPredicateRows.ColumnOffsetInstantUtc
+                != new DateTimeOffset(at, TimeSpan.Zero)
+                    >= TranslatorParityPredicateRows.ColumnOffsetInstantUtc
+            );
 
     /// <summary>
     /// 生成物にその行の列が無いか型が違うので流せない行と、その理由（製品の事実）。付け替えられない行の集合と同じでなければ赤
@@ -290,6 +328,31 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
         AllKnown.Keys.Intersect(NotRunnable.Keys).Should().BeEmpty();
         KnownParameterRefusals.Keys.Where(id => !AllKnown.ContainsKey(id)).Should().BeEmpty();
         CommonParameterRefusals.Keys.Where(id => !CommonKnown.ContainsKey(id)).Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// 列の側の DateTime から DateTimeOffset への変換の行が割れるかの判定（<see cref="ColumnOffsetConversionSplits"/>）が、時間帯の時差で
+    /// 答えを変えることを表明する（時差 0 と +1 時間は割れない・+9 時間と -5 時間は割れる）
+    /// </summary>
+    /// <param name="offsetHours">時間帯の時差（時間）</param>
+    /// <param name="splits">割れるか</param>
+    [Theory(
+        DisplayName = "[翻訳パリティ/EF Core] 列の側の DateTimeOffset への変換の行は時差でシードの行がまたぐ機械でだけ割れる"
+    )]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(9, true)]
+    [InlineData(-5, true)]
+    public void ColumnOffsetConversionSplits_FollowsZoneOffset(int offsetHours, bool splits)
+    {
+        var zone = TimeZoneInfo.CreateCustomTimeZone(
+            $"quicker-test-{offsetHours}",
+            TimeSpan.FromHours(offsetHours),
+            $"quicker-test-{offsetHours}",
+            $"quicker-test-{offsetHours}"
+        );
+
+        ColumnOffsetConversionSplits(zone).Should().Be(splits);
     }
 
     /// <summary>
