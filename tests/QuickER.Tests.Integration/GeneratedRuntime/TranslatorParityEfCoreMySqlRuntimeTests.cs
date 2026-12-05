@@ -21,6 +21,10 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixture fixture)
     : TranslatorParityEfCoreRuntimeTestsBase
 {
+    /// <summary>この派生の値の束縛の Theory が流す行（基底の <see cref="TranslatorParityEfCoreRuntimeTestsBase.Binding_MatchesCSharp"/> の出どころ）</summary>
+    public static TheoryData<string> BindingIds() =>
+        BindingIdsOf<TranslatorParityEfCoreMySqlRuntimeTests>();
+
     /// <summary>EF Core（MySQL）の答えが C# と割れると分かっている行と、その理由</summary>
     /// <remarks>
     /// MySQL の <c>datetime</c>・<c>time</c> はマイクロ秒までしか持たず、ドライバはそれより細かい値をマイクロ秒へ切り詰めて送る
@@ -31,6 +35,9 @@ public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixtur
         string
     >(StringComparer.Ordinal)
     {
+        // 手書きの序数の operator < を、EF Core は列の照合順序（MySQL の既定の大文字小文字を区別しない照合順序）の < で比べる
+        [TranslatorParityPredicateRows.ValueObjectUserLessOperator] =
+            ValueObjectHandWrittenOperator,
         ["boxed-decimal-bigint-equals-boxed-value"] = ObjectReferenceEquality,
         ["boxed-decimal-bigint-not-equals-boxed-value"] = ObjectReferenceEquality,
         ["boxed-decimal-bigint-equals-method-boxed-value"] = BoxedReceiverEqualsObject,
@@ -39,11 +46,19 @@ public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixtur
         ["time-scaled-equals-finer"] = SubMicrosecond,
         ["time-scaled-less-finer"] = SubMicrosecond,
         ["int-key-sign-cast-equals-decimal-sign-boundary"] = SignOnlyCastDecimalValue,
+        ["ordering-cast-only-key"] = OrderingSignOnlyCast,
+        ["ordering-truncating-cast-then-id"] = OrderingValueChangingCast,
         ["bigint-column-double-of-float-equals"] = TranslatorFixFloatColumnCast,
         ["wide-column-double-of-float-equals"] = TranslatorFixFloatColumnCast,
         ["wide-column-float-equals"] = TranslatorFixFloatColumnCast,
         ["column-datetime-to-offset-greater-or-equal"] = TranslatorFixColumnOffsetConversion,
     };
+
+    /// <summary>並びのキーの列の側の値を変える変換の割り切りの理由</summary>
+    private const string OrderingValueChangingCast =
+        "EF Core の MySQL のプロバイダは並びのキーの列の側の値を変える変換（(int) の切り捨て）を SQL に書かず、変換の前の式で並べるので、C# の変換で同じキーになり ThenBy で並ぶ行の順が割れる（指摘 "
+        + TranslatorParityBindingKnownFailures.EfCoreNarrowingColumnCastFinding
+        + "・Pending・きっかけ待ち。docs/code-generation.md「Letter case, whitespace, and date parts」の EF Core 版の Known limitation に、列は変換せずに値の側を変換する回避を書いた）";
 
     private const string SubMicrosecond =
         "MySQL の datetime・time はマイクロ秒までしか持たず、ドライバが 1 マイクロ秒より細かい値を切り詰めて比べる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）";
@@ -75,6 +90,10 @@ public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixtur
     protected override IReadOnlyDictionary<string, string> Known => KnownRows;
 
     /// <inheritdoc />
+    /// <remarks>コンテナの既定の照合順序は大文字小文字を無視する</remarks>
+    protected override bool ComparesTextIgnoringCase => true;
+
+    /// <inheritdoc />
     /// <remarks>利用者の Equals(object) を持つ要素の行（MySqlConnector が利用者の型を <see cref="IConvertible"/> でないとして断る）</remarks>
     protected override IReadOnlyDictionary<string, Type> KnownParameterRefusals { get; } =
         new Dictionary<string, Type>(StringComparer.Ordinal)
@@ -84,6 +103,9 @@ public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixtur
 
     /// <inheritdoc />
     protected override TranslatorParityEfCoreBinding Binding => Generated.Binding;
+
+    /// <inheritdoc />
+    protected override TranslatorParityEfCoreBinding ValueObjectBinding => Generated.ValueObjects;
 
     /// <summary>
     /// MySQL はオフセットつき日時の型を持たず、方言切替が <c>at_offset</c> を <c>timestamp</c>（DateTime）へ写すので、
@@ -108,4 +130,13 @@ public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixtur
                 .AddInterceptors(BindingParameterCapture.EfCoreInterceptor)
         );
     }
+
+    /// <inheritdoc />
+    protected override ServiceProvider CreateValueObjectProvider() =>
+        ValueObjectBinding.CreateProvider(options =>
+            options
+                .UseMySQL(fixture.ConnectionString)
+                .IgnoreServiceProviderCacheLimit()
+                .AddInterceptors(BindingParameterCapture.EfCoreInterceptor)
+        );
 }

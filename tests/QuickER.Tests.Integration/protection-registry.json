@@ -158,9 +158,11 @@
         "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityDimensions.cs",
         "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityGenerator.cs",
         "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityGenerator.Customers.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityGenerator.Employees.cs",
         "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityGenerator.Values.cs",
         "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityKnownDifferences.cs",
         "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityOperations.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityOperations.SelfReference.cs",
         "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityRunner.cs",
         "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityRuntimeTests.cs",
         "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityScenarios.cs",
@@ -265,7 +267,8 @@
         "tests/QuickER.Tests/TestSupport/ValuePools/DateTimePool.cs",
         "tests/QuickER.Tests/TestSupport/ValuePools/IntegerPool.cs",
         "tests/QuickER.Tests/TestSupport/ValuePools/DecimalPool.cs",
-        "tests/QuickER.Tests/TestSupport/ValuePools/NarrowingPool.cs"
+        "tests/QuickER.Tests/TestSupport/ValuePools/NarrowingPool.cs",
+        "tests/QuickER.Tests/TestSupport/ValuePools/TextPool.cs"
       ],
       "covers": [
         "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_05_QueryPipeline.scriban",
@@ -534,6 +537,18 @@
         "src/QuickER.Provider/SyncPlanner.cs",
         "src/QuickER.Provider/SyncPlanContext.cs",
         "src/QuickER.Provider/Sync"
+      ]
+    },
+    {
+      "name": "HeldBackOwnership",
+      "title": "EF Core 版 Repository の 2 つめの文脈を戻した後の接続の持ち主の表（ドライバ × 文脈の作り方 × 貸し出しの形。DB に接続しない）",
+      "sourceFiles": [
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/HeldBackOwnershipRows.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/HeldBackOwnershipRuntimeTests.cs"
+      ],
+      "covers": [
+        "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_08_EfCore.scriban",
+        "src/QuickER.Runtime.EntityFrameworkCore"
       ]
     }
   ]

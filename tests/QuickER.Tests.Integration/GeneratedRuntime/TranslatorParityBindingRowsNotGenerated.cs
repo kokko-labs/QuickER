@@ -103,12 +103,97 @@ internal static class TranslatorParityBindingRowsNotGenerated
                     ("config", ["ef-core-version-default", "ef-core-provider-option"])
                 ),
                 LevelReason.Pending(
-                    "修正の区切り「EF Core」",
+                    EfCorePendingReleaseSlice,
                     "述語の表は EF Core の版の既定とプロバイダのオプションを変えた構成で流さないので、構成の既定の軸の水準として確かめる"
                 )
             ),
         ]
     );
+
+    /// <summary>
+    /// 値の束縛の全体の成り立つ点の全部を確かめた範囲（作らない形がどの実装先にも当てはまるか、当てはまらない実装先ではその行を流すと、
+    /// 形の理由に実装先ごとに書いた主張の範囲）
+    /// </summary>
+    private static readonly EvidenceScope WholeValueBindingScope = EvidenceScope.All(
+        ScopeBox.Of(
+            ("target", ["AdoSqlServer", "AdoSqlite"]),
+            ("writer", ["generated", "user-code"]),
+            ("config", ["product-default", "driver-connection-option"])
+        ),
+        ScopeBox.Of(
+            ("target", ["InMemory"]),
+            ("writer", ["generated", "user-code"]),
+            ("config", ["product-default"])
+        ),
+        ScopeBox.Of(
+            (
+                "target",
+                [
+                    "EfCoreSqlServer",
+                    "EfCoreSqlite",
+                    "EfCorePostgreSql",
+                    "EfCoreMySql",
+                    "EfCoreOracle",
+                    "Remote",
+                ]
+            ),
+            ("writer", ["generated", "user-code"]),
+            (
+                "config",
+                [
+                    "product-default",
+                    "ef-core-version-default",
+                    "ef-core-provider-option",
+                    "driver-connection-option",
+                ]
+            )
+        )
+    );
+
+    /// <summary>EF Core の SQL Server の bigint の列の縮める変換と単一の値の等値を結果で表明しない形の Id</summary>
+    public const string SqlServerNarrowingCastEqualityId =
+        "efcore-sqlserver-narrowing-cast-equality-plan-dependent";
+
+    /// <summary>
+    /// 一部の実装先の派生だけが流さない組の宣言（<c>TranslatorParityBindingRows.TargetExclusions</c> の対。宣言の Id で除外とつなぎ、どの宣言も
+    /// 除外の実装先のセルだけを外す）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 除外と宣言の対応は <c>NotGeneratedGuardTests</c>（Integration）が照合する（除外があって宣言が無い・宣言があって除外が無い、のどちらも赤）。
+    /// </para>
+    /// </remarks>
+    public static IReadOnlyList<NotGeneratedShape> TargetExclusionShapes { get; } =
+    [
+        NotGenerated
+            .Pending(
+                SqlServerNarrowingCastEqualityId,
+                "EF Core の SQL Server の bigint の列の縮める変換（(short)x.Id）と単一の値の等値（== と Equals のメソッド）",
+                "きっかけ待ち",
+                "答えが SQL Server の実行計画で決まるので、行は作り、EF Core の SQL Server の派生でだけ流さない（Pending efcore-narrowing-column-cast と同じく、EF Core の SQL Server プロバイダが CAST(id AS smallint) と書く形）。"
+                    + "主キーの表の CAST(id AS smallint) = 値 は、最適化器が主キーの seek に書き換え（Clustered Index Seek の SEEK:([b].[id]=CONVERT(smallint,[@1],0))、WHERE に残る CONVERT(smallint,[b].[id],0) は seek で当てた行にだけ評価する）、smallint に入らない行を評価せずに 1 行を返す。"
+                    + "同じ条件を FORCESCAN で流すと・主キーの無いヒープの表では、範囲の外の行で Arithmetic overflow の例外になる（SQL Server 2022 RTM-CU25 で確かめた）。"
+                    + "順序の比べ方・IN は今の予測（断られる）のまま流す：順序は GetRangeThroughConvert で id の範囲の seek になり、範囲の中に範囲の外の値があるので断られる。範囲の外の値が無い表では断られないことがある",
+                NotGenerated.Unguarded
+            )
+            .InCells(Feature, "EfCoreSqlServer"),
+        NotGenerated
+            .Accepted(
+                MoneyValueObjectBeyondDecimalId,
+                "EF Core の MySQL・Oracle の money の値オブジェクトの列と、decimal(19,4) に入らない値（整数部 16 桁の値・小数 5 桁の値）",
+                "方言を MySQL・Oracle へ切り替えた生成物は money の列を decimal(19,4) にし、その列の値オブジェクトの Create がその型に入らない値を断る"
+                    + "（整数部 16 桁の 1234567890123456.5 は「Enter at most 15 digits in the integer part」、小数 5 桁の行の値＋0.00004 は「Enter at most 4 digits after the decimal point」）。"
+                    + "利用者はその値の値オブジェクトを作れないので、この値と比べる形は原理的に起こらない（2026-12-05 の Docker の実行で、MySQL・Oracle の派生のこの 8 行がこの文の例外で終わることを確かめた）。"
+                    + "ほかの実装先は除外せずに行を流す（その実装先の Create がこの値を断れば、行が赤になる）",
+                NotGenerated.Unguarded
+            )
+            .InCells(Feature, "EfCoreMySql", "EfCoreOracle")
+            .Within(WholeValueBindingScope),
+    ];
+
+    /// <summary>EF Core の MySQL・Oracle の money の値オブジェクトの列と decimal(19,4) に入らない値の組を作らない形の Id</summary>
+    public const string MoneyValueObjectBeyondDecimalId =
+        "efcore-money-value-object-beyond-decimal-19-4";
 
     /// <summary>宣言</summary>
     public static NotGeneratedDeclaration Declaration { get; } =
@@ -116,6 +201,7 @@ internal static class TranslatorParityBindingRowsNotGenerated
             "TranslatorParityBindingRows",
             [ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "TranslatorParityBindings")],
             [
+                .. TargetExclusionShapes,
                 NotGenerated
                     .Accepted(
                         "quicker-execute-update",
@@ -126,6 +212,17 @@ internal static class TranslatorParityBindingRowsNotGenerated
                     .WithoutCell(
                         "QuickER 版とインメモリの Repository は ExecuteUpdate を持たないので、担当のセルにこの経路が無い"
                     ),
+                NotGenerated
+                    .Accepted(
+                        "json-collection-outside-efcore",
+                        "QuickER 版とインメモリ（とリモート）の値の形 json-collection（EF.Parameter(list) で 1 本のパラメータにした値の並びの Contains）",
+                        "EF.Parameter は EF Core の関数（Microsoft.EntityFrameworkCore.EF）で、生成の QuickER 版・インメモリのコードは EF Core を参照しないので、利用者がこの形を QuickER 版・インメモリのクエリに書くことは無い（書いても EF.Parameter をクライアントで呼ぶと EF Core が例外にする）。リモートのクライアントは式を送らない。EF Core 版の 5 方言の派生だけが流す（TranslatorParityBindingRows.RunsOn）",
+                        NotGenerated.Unguarded
+                    )
+                    .WithoutCell(
+                        "QuickER 版・インメモリの担当のセルが受ける式に EF Core の関数は現れないので、この形を外しても担当のセルの守りは減らない（原理的に起こらない形）"
+                    )
+                    .Within(WholeValueBindingScope),
                 NotGenerated
                     .Accepted(
                         "lambda-aggregate-over-captured-collection",
@@ -225,24 +322,17 @@ internal static class TranslatorParityBindingRowsNotGenerated
                         "値を左に書くと翻訳器は演算子を入れ替えて読むが、値オブジェクトの順序の演算子の null の扱い（null を最小とみなす）は向きで答えが変わる。生成の表に値の向きの因子が無く、足すと全部の列の側の形の行が倍になるので、直す区切りで値オブジェクトの列の行だけに足すかを決める",
                         NotGenerated.Unguarded
                     )
-                    .InCells(Feature, "AdoSqlServer", "AdoSqlite", "InMemory"),
-                NotGenerated
-                    .Pending(
-                        "efcore-value-object-columns",
-                        "EF Core 版の 5 方言の値オブジェクトの列（列の側の形 value-object の行を EF Core 版の派生で流す形）",
-                        "きっかけ待ち（EF Core だけの空き）",
-                        "値オブジェクトのフィクスチャは QuickER 版とインメモリだけで生成する（EF Core はマルチターゲットと生成時エラーで排他）。EF Core 版の値オブジェクトの列は QuickER 版を先にする方針で後に回し、生成の表は value-object の行を EF Core 版の派生で流さない（RunsOn）",
-                        NotGenerated.Unguarded
-                    )
                     .InCells(
                         Feature,
+                        "AdoSqlServer",
+                        "AdoSqlite",
+                        "InMemory",
                         "EfCoreSqlServer",
                         "EfCoreSqlite",
                         "EfCorePostgreSql",
                         "EfCoreMySql",
                         "EfCoreOracle"
-                    )
-                    .UnderPolicy(NotGeneratedPolicies.QuickErFirst),
+                    ),
                 NotGenerated
                     .Pending(
                         "integer-column-compared-with-double",

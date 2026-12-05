@@ -1,5 +1,6 @@
 {
   "tables": {
+    "HeldBackOwnershipRows": [],
     "SyncEngineFixedRows": [
       "apply-attempts-held-chain-in-chunk-depth-250-stay-constant",
       "apply-attempts-held-chain-in-chunk-depth-50-stay-constant",

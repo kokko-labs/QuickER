@@ -87,29 +87,6 @@ internal static class BackendParitySqlServerSaveNotGenerated
                     )
                     .InCells(Feature, "AdoSqlServer", "EfCoreSqlServer", "Remote"),
                 NotGenerated
-                    .Pending(
-                        "held-back-context-from-provider-data-source",
-                        "削除する行の代替キーを取る保存の 2 つめの文脈を、接続文字列でも接続でもなくプロバイダのオプション（PostgreSQL の UseNpgsql(dataSource)）から接続を作る文脈で使い回す形",
-                        "きっかけ待ち（EF Core 版の PostgreSQL の実装先どうしの一致）",
-                        "3 回目の効果測定の HB2。実装先どうしの一致と SQL Server の系統のケースは SQLite と SQL Server だけで、PostgreSQL の EF Core 版を流す置き場が無い。HeldBackContext は EF Core が破棄した接続を戻さず SetDbConnection(null) で作り直させるが、データソースから作る文脈で接続文字列を戻すか（Npgsql が作る前の接続文字列を返すか）は確かめていない。SQL Server の UseSqlServer()＋実行時の SetConnectionString の形はケース alternate-key-taken-from-deleted-twice-runtime-connection-string-reused が受け持つ",
-                        Cases
-                            + " の行 `alternate-key-taken-from-deleted-twice-runtime-connection-string-reused`"
-                    )
-                    .WithoutCell(
-                        "形は EF Core 版の PostgreSQL の文脈だけにあり、実装先どうしの一致の EF Core PostgreSQL のセルは担当でない（行列の空き）"
-                    ),
-                NotGenerated
-                    .Pending(
-                        "force-overwrite-delete-of-row-whose-alternate-key-changed",
-                        "ForceOverwrite の削除 × 読んだ後に他者が代替キーを変えた行（他者の変更の水準に code を変える Stale が無い）",
-                        "きっかけ待ち（EF Core だけの空き）",
-                        "4 回目の効果測定の 4HB2。MarkAlternateKeysUnchanged は Modified の行だけに掛かり、削除の行で保存先の値を元の値に採ると EF Core が KeyReadOnly の InvalidOperationException を投げる（docs の rowversion の既知の制限に書いた）。QuickER 版は行を削除する。他者の変更に code を変える水準を足すとこの形が EF Core だけ赤になるので、直す区切りで既知の失敗の一覧と一緒に足す",
-                        Cases
-                            + " の行 `alternate-key-stale-force-overwrite-*`（他者が name だけを変える形）"
-                    )
-                    .InCells(Feature, "AdoSqlServer", "EfCoreSqlServer", "Remote")
-                    .UnderPolicy(NotGeneratedPolicies.QuickErFirst),
-                NotGenerated
                     .Accepted(
                         "part-to-taker-of-its-code",
                         "消す kit か code を手放す kit の部品を、その code を取る kit へ外部キーの値のまま付け替える形",

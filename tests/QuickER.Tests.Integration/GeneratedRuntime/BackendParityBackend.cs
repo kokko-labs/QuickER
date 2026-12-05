@@ -313,7 +313,8 @@ public sealed class ParityBackend : IAsyncDisposable
                 new InMemoryBlobRepository(store),
                 new InMemoryBlobTagRepository(store),
                 new InMemoryMainRegionRepository(store),
-                new InMemoryMainRegionNoteRepository(store)
+                new InMemoryMainRegionNoteRepository(store),
+                new InMemoryEmployeeRepository(store)
             );
 
             return new ParityBackend(kind, provider, outside, hooks, null, null);
@@ -337,7 +338,8 @@ public sealed class ParityBackend : IAsyncDisposable
             outsideProvider.GetRequiredService<IBlobRepository>(),
             outsideProvider.GetRequiredService<IBlobTagRepository>(),
             outsideProvider.GetRequiredService<IMainRegionRepository>(),
-            outsideProvider.GetRequiredService<IMainRegionNoteRepository>()
+            outsideProvider.GetRequiredService<IMainRegionNoteRepository>(),
+            outsideProvider.GetRequiredService<IEmployeeRepository>()
         );
         var storage = new CompositeDisposable(outsideProvider, db);
 
@@ -544,6 +546,12 @@ public sealed class ParityBackend : IAsyncDisposable
 
         // キーと表名の形の表（GuidKey・binary(4) の主キー・ドットを含む表名）
         rows.AddRange(await KeyShapes.ReadStateAsync(Outside, ct));
+
+        // 自己参照の表（1 対多 2 本と 1 対 1 の後継）
+        foreach (var employee in (await Outside.Employees.GetAllAsync(ct)).OrderBy(e => e.Id.Value))
+        {
+            rows.Add(ParityFormat.Employee(employee));
+        }
 
         return rows;
     }
@@ -1256,7 +1264,8 @@ public sealed record ParityRepositories(
     IBlobRepository Blobs,
     IBlobTagRepository BlobTags,
     IMainRegionRepository Regions,
-    IMainRegionNoteRepository RegionNotes
+    IMainRegionNoteRepository RegionNotes,
+    IEmployeeRepository Employees
 );
 
 /// <summary>エンティティ・例外を、実装先に依らない文字列へ整える</summary>
@@ -1270,6 +1279,7 @@ public static class ParityFormat
             OrderEntity o => $"orders/{o.OrderId?.Value}",
             OrderLineEntity l => $"order_lines/{l.LineId?.Value}",
             ContactEntity c => $"contacts/{c.ContactId?.Value}",
+            EmployeeEntity e => $"employees/{e.Id?.Value}",
             _ => KeyShapes.KeyOf(entity)
                 ?? throw new ArgumentException(entity.GetType().Name, nameof(entity)),
         };
@@ -1284,6 +1294,11 @@ public static class ParityFormat
         $"{KeyOf(c)} label={Text(c.Label?.Value)} owner={Id(c.OwnerId?.Value)} "
         + $"watcher={Id(c.WatcherId?.Value)} backup={Id(c.BackupId?.Value)} "
         + $"fallback={Id(c.FallbackId?.Value)} customer_code={Text(c.CustomerCode?.Value)}";
+
+    /// <summary>社員の列</summary>
+    public static string Employee(EmployeeEntity e) =>
+        $"{KeyOf(e)} name={e.EmployeeName?.Value} manager={Id(e.ManagerId?.Value)} "
+        + $"mentor={Id(e.MentorId?.Value)} successor={Id(e.SuccessorId?.Value)}";
 
     /// <summary>注文の列（<paramref name="includeBlobs"/> のときだけ除外 blob を含める）</summary>
     public static string Order(OrderEntity o, bool includeBlobs)
@@ -1321,6 +1336,7 @@ public static class ParityFormat
                 OrderEntity o => Order(o, includeBlobs: false),
                 OrderLineEntity l => Line(l),
                 ContactEntity c => Contact(c),
+                EmployeeEntity e => Employee(e),
                 _ => entity.GetType().Name,
             };
             lines.Add($"{new string(' ', depth * 2)}{entity.RowState} {columns}");

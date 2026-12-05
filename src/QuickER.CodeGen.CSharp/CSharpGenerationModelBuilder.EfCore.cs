@@ -202,7 +202,8 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <summary>全リレーションを走査し、principal（親）エンティティ ID ごとの EF Core リレーション構成を解決する</summary>
     /// <remarks>
     /// <para>
-    /// 多対多・参照先/キー不明のリレーションは <see cref="ResolveAllNavigations"/> と同様にスキップする
+    /// ナビゲーションを作らないリレーション（多対多・参照先が無い・複合・列を解決できない）は、
+    /// <see cref="ResolveAllNavigations"/> と同じ判定 <see cref="NavigableRelationship.Classify"/> でスキップする
     /// （そこで警告は既に追加済みのため、ここでは診断を重複させない）。1 対多・1 対 1 のみを構成する。
     /// </para>
     /// </remarks>
@@ -212,50 +213,25 @@ internal sealed partial class CSharpGenerationModelBuilder
     )
     {
         var result = new Dictionary<Guid, List<CSharpEfCoreRelationshipConfigModel>>();
+        var entitiesById = diagram.Entities.ToDictionary(entity => entity.Id);
 
         foreach (var relationship in diagram.Relationships)
         {
-            if (relationship.Type == RelationshipType.ManyToMany)
+            // ナビゲーションを作るかの判定は、ナビゲーションの解決・名前付け・名前付きクエリの Include と共有する
+            // （診断はナビゲーションの解決の側が 1 度だけ出す）
+            if (
+                NavigableRelationship.Classify(relationship, entitiesById, out var ends)
+                != NavigableRelationshipKind.Navigable
+            )
             {
                 continue;
             }
 
-            var source = diagram.Entities.FirstOrDefault(item =>
-                item.Id == relationship.SourceEntityId
-            );
-            var target = diagram.Entities.FirstOrDefault(item =>
-                item.Id == relationship.TargetEntityId
-            );
-
-            if (source is null || target is null)
-            {
-                continue;
-            }
+            var (source, target, principalColumn, dependentColumn) = ends!;
 
             // 主キーの無いテーブルは DbContext から除外（Ignore）するため、そのテーブルが絡む
             // リレーションの Fluent 構成も出さない（Ignore された型を参照する構成はモデル構築で落ちる）
             if (!HasAnyPrimaryKey(source) || !HasAnyPrimaryKey(target))
-            {
-                continue;
-            }
-
-            // 複合外部キーは対象外（診断はナビゲーション解決側が 1 度だけ出す）
-            if (relationship.ColumnPairs.Count > 1)
-            {
-                continue;
-            }
-
-            // 列ペアが唯一の正本（主キー・IsForeignKey フラグによる推測フォールバックは行わない。
-            // ナビゲーション解決と同一規則）
-            var columnPair = relationship.ColumnPairs.FirstOrDefault();
-            var principalColumn = columnPair is null
-                ? null
-                : source.Columns.FirstOrDefault(column => column.Id == columnPair.SourceColumnId);
-            var dependentColumn = columnPair is null
-                ? null
-                : target.Columns.FirstOrDefault(column => column.Id == columnPair.TargetColumnId);
-
-            if (principalColumn is null || dependentColumn is null)
             {
                 continue;
             }
@@ -299,11 +275,13 @@ internal sealed partial class CSharpGenerationModelBuilder
                 // 親側ナビゲーション名（エンティティのナビゲーションと同じ正本＝ResolveNavigationNames）
                 PrincipalNavigationName = _navigationNames[relationship.Id].Principal,
                 // 子側ナビゲーション名: 親への単一参照。ただし自己参照では子（親参照）ナビゲーションを
-                // 生成しない（ResolveAllNavigations と同じ規則）ため空にし、テンプレートで WithOne() を無引数にする
+                // 生成しない（ResolveAllNavigations と同じ規則）ため空にする。1 対多はテンプレートで WithOne() を無引数にし、
+                // 1 対 1 は IsSelfReference で HasOne<子>().WithOne(親側ナビゲーション) と向きを明示する
                 DependentNavigationName = isSelfReference
                     ? string.Empty
                     : _navigationNames[relationship.Id].Dependent,
                 IsCollection = isCollection,
+                IsSelfReference = isSelfReference,
                 ForeignKeyPropertyNames = [_nameConverter.ToPropertyName(dependentColumn.Name)],
                 PrincipalKeyPropertyNames = referencesPrimaryKey
                     ? []

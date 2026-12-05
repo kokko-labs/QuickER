@@ -1097,6 +1097,8 @@ public static partial class BackendParityScenarios
         .. UnchangedTwiceDeletionScenarios(),
         // 名前付きクエリの Include（区切り「名前付きクエリの Include」）
         .. NamedQueryIncludeScenarios(),
+        // 自己参照の 1 対 1 の EF Core の構成（6S2H01）
+        .. SelfReferenceScenarios(),
     ];
 
     /// <summary>

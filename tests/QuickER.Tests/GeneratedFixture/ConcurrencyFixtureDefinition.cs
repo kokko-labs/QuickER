@@ -52,6 +52,10 @@ namespace QuickER.Tests.GeneratedConcurrencyFixture;
 /// あわせて、日時のオフセットを持つ代替キーの 2 表（<c>slots</c>・<c>slot_bookings</c>）を置く（<see cref="AddOffsetAlternateKeyTables"/>）。
 /// </para>
 /// <para>
+/// あわせて、代替キーと除外する無制限バイナリ列だけを書ける列に持つ親子の 2 表（<c>manuals</c>・<c>manual_pages</c>）を置く
+/// （<see cref="AddExcludedBlobAlternateKeyTables"/>）。
+/// </para>
+/// <para>
 /// あわせて「DB 採番列は EditModel の入力必須にしない」も本図で固定する。VO 有無に依らず rowversion 列は
 /// <c>IsRequired=false</c>／Mapper は「入力があるときだけ代入」になり、新規行の EditModel 保存が成立する。
 /// </para>
@@ -453,8 +457,119 @@ public static class ConcurrencyFixtureDefinition
 
         AddKeyShapeTables(diagram);
         AddOffsetAlternateKeyTables(diagram);
+        AddExcludedBlobAlternateKeyTables(diagram);
 
         return diagram;
+    }
+
+    private static readonly Guid ManualId = new("ad000000-0000-0000-0000-000000000001");
+    private static readonly Guid ManualPkColId = new("ad000000-0000-0000-0000-000000000002");
+    private static readonly Guid ManualCodeColId = new("ad000000-0000-0000-0000-000000000003");
+    private static readonly Guid ManualBodyColId = new("ad000000-0000-0000-0000-000000000004");
+    private static readonly Guid ManualCodeUniqueId = new("ad000000-0000-0000-0000-000000000005");
+    private static readonly Guid ManualPageId = new("ad000000-0000-0000-0000-000000000011");
+    private static readonly Guid ManualPagePkColId = new("ad000000-0000-0000-0000-000000000012");
+    private static readonly Guid ManualPageCodeColId = new("ad000000-0000-0000-0000-000000000013");
+    private static readonly Guid RelManualPages = new("ad000000-0000-0000-0000-000000000101");
+
+    /// <summary>
+    /// 代替キーと除外する無制限バイナリ列だけを書ける列に持つ親と、その代替キーを参照する子の 2 表を足す
+    /// （<c>BackendParitySqlServerRuntimeTests</c> のケース <c>own-write-alternate-key-and-excluded-blob-*</c>）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>manuals</c>: <c>manual_id</c>（int・PK）／<c>code</c>（nvarchar(20)・NOT NULL・一意制約＝<c>manual_pages.manual_code</c> が参照する
+    /// 代替キー）／<c>body</c>（varbinary(max)・NULL 許容・除外する無制限バイナリ列）。版の列は持たない。<c>manual_pages</c>: <c>page_id</c>
+    /// （int・PK）／<c>manual_code</c>（nvarchar(20)・NULL 許容・<c>manuals.code</c> への FK・NO ACTION）。
+    /// </para>
+    /// <para>
+    /// リモートの EF Core のサーバーは除外列を書かない（<c>KeepStoredUnboundedBinaries</c>）ので、更新する <c>manuals</c> の行は保存の前に
+    /// Unchanged へ落ちる。それでも保存のやり直しの試行が代替キーを書くことを確かめる。ローカルの EF Core は除外列も書くので、この
+    /// 表は SaveChanges が書く列を持つ表になる。
+    /// </para>
+    /// </remarks>
+    private static void AddExcludedBlobAlternateKeyTables(ErDiagram diagram)
+    {
+        var manual = new Entity
+        {
+            Id = ManualId,
+            TableName = "manuals",
+            Columns =
+            {
+                new Column
+                {
+                    Id = ManualPkColId,
+                    Name = "manual_id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                    IsNullable = false,
+                },
+                new Column
+                {
+                    Id = ManualCodeColId,
+                    Name = "code",
+                    DataType = "nvarchar(20)",
+                    IsNullable = false,
+                },
+                new Column
+                {
+                    Id = ManualBodyColId,
+                    Name = "body",
+                    DataType = "varbinary(max)",
+                    IsNullable = true,
+                },
+            },
+            UniqueConstraints =
+            {
+                new UniqueConstraint
+                {
+                    Id = ManualCodeUniqueId,
+                    Name = "UQ_manuals_code",
+                    ColumnIds = [ManualCodeColId],
+                },
+            },
+        };
+
+        var page = new Entity
+        {
+            Id = ManualPageId,
+            TableName = "manual_pages",
+            Columns =
+            {
+                new Column
+                {
+                    Id = ManualPagePkColId,
+                    Name = "page_id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                    IsNullable = false,
+                },
+                new Column
+                {
+                    Id = ManualPageCodeColId,
+                    Name = "manual_code",
+                    DataType = "nvarchar(20)",
+                    IsForeignKey = true,
+                    IsNullable = true,
+                },
+            },
+        };
+
+        diagram.Entities.Add(manual);
+        diagram.Entities.Add(page);
+        diagram.Relationships.Add(
+            new Relationship
+            {
+                Id = RelManualPages,
+                Type = RelationshipType.OneToMany,
+                SourceEntityId = ManualId,
+                TargetEntityId = ManualPageId,
+                ColumnPairs = [new(ManualCodeColId, ManualPageCodeColId)],
+                ConstraintName = "FK_manual_pages_manuals_code",
+                OnDelete = ForeignKeyReferentialAction.NoAction,
+                OnUpdate = ForeignKeyReferentialAction.NoAction,
+            }
+        );
     }
 
     private static readonly Guid SlotId = new("ac000000-0000-0000-0000-000000000001");

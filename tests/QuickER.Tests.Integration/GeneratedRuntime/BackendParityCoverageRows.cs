@@ -29,7 +29,7 @@ internal sealed record BackendParityCoverageInput(
 /// </para>
 /// <para>
 /// 行は 2 つの形。(1) <b>種の行</b>：夜間の範囲の種のシナリオをそのまま流す（生成器を変えずに組を作る）。種は生成器を種 1〜2000 で
-/// 走らせ、欠ける組を作る最小の種を選んだ（2026-11-02）。(2) <b>種の行＋引数の上書き</b>：種のシナリオの操作の引数だけを
+/// 走らせ、欠ける組を最も多く作る種から順に選んだ（同じ数なら小さい種）。(2) <b>種の行＋引数の上書き</b>：種のシナリオの操作の引数だけを
 /// 書き換えた行（生成器が作らない組）。生成器を変えて種の指紋が変わったら、指紋と一緒に種を選び直す（行が出すはずの組を
 /// 出さなくなると <see cref="MissingTupleProblems"/> が名指しして赤にする）。
 /// </para>
@@ -44,44 +44,85 @@ internal static class BackendParityCoverageRows
         new(
             EngineIds.GeneratedRuntime,
             [
-                // ---- 普段の 200 種で、列の末尾の手（全体の約 3 分の 2 の種に 1 つ）と範囲の組み合わせが足りない組 ----
+                // ---- 普段の 200 種で、列の末尾の手（全体の約 3 分の 2 の種に 1 つ）・まれな手と範囲の組み合わせが足りない組 ----
                 SeedRow(
-                    210,
-                    "参照されている代替キーの更新（ReferencedKeyUpdate）を、リモートを含む全実装先の範囲（Common）で流す",
-                    (BackendParityDimensions.Mode, nameof(ParityGeneratorMode.Common)),
-                    (BackendParityDimensions.Deviation, nameof(ParityDeviation.ReferencedKeyUpdate))
-                ),
-                SeedRow(
-                    218,
-                    "一意制約を参照する連絡先の外部キー（CustomerCode）を、除外 blob の Stream アクセサの範囲（Blob）で流す",
-                    (BackendParityDimensions.Mode, nameof(ParityGeneratorMode.Blob)),
-                    (
-                        BackendParityDimensions.ContactRelation,
-                        nameof(ParityContactRelation.CustomerCode)
+                    854,
+                    "連絡先の外部キーを外す手（ClearContactKey）を除外 blob の Stream アクセサの範囲（Blob）と見張りの外部キー（Watcher）で、"
+                        + "削除する顧客を書き換えて続ける Save フックの規則（HookEditsDeletedRow）を複数形の顧客のグラフ保存で流す",
+                    Tuple(
+                        (BackendParityDimensions.Mode, nameof(ParityGeneratorMode.Blob)),
+                        (BackendParityDimensions.OpKind, "ClearContactKey")
+                    ),
+                    Tuple(
+                        (BackendParityDimensions.OpKind, "ClearContactKey"),
+                        (
+                            BackendParityDimensions.ContactRelation,
+                            nameof(ParityContactRelation.Watcher)
+                        )
+                    ),
+                    Tuple(
+                        (BackendParityDimensions.OpKind, "SaveManyCustomers"),
+                        (
+                            BackendParityDimensions.Deviation,
+                            nameof(ParityDeviation.HookEditsDeletedRow)
+                        )
                     )
                 ),
                 SeedRow(
-                    286,
-                    "Before で投げる Save フックの規則（ThrowBefore）を、全機能面の範囲（Full）で流す",
-                    (BackendParityDimensions.Mode, nameof(ParityGeneratorMode.Full)),
-                    (BackendParityDimensions.HookRule, nameof(ParityHookBehavior.ThrowBefore))
+                    217,
+                    "同じ保存に依存行を持つ参照されている顧客のグラフ削除（DependentHeldParentDelete）を、全機能面の範囲（Full）で流す",
+                    Tuple(
+                        (BackendParityDimensions.Mode, nameof(ParityGeneratorMode.Full)),
+                        (
+                            BackendParityDimensions.Deviation,
+                            nameof(ParityDeviation.DependentHeldParentDelete)
+                        )
+                    )
+                ),
+                SeedRow(
+                    316,
+                    "参照されていない代替キーの更新（AlternateKeyUpdate）を、全機能面の範囲（Full）で流す",
+                    Tuple(
+                        (BackendParityDimensions.Mode, nameof(ParityGeneratorMode.Full)),
+                        (
+                            BackendParityDimensions.Deviation,
+                            nameof(ParityDeviation.AlternateKeyUpdate)
+                        )
+                    )
+                ),
+                SeedRow(
+                    334,
+                    "After で投げる Save フックの規則（ThrowAfter）を、Optimistic の保存で流す",
+                    Tuple(
+                        (BackendParityDimensions.HookRule, nameof(ParityHookBehavior.ThrowAfter)),
+                        (BackendParityDimensions.Concurrency, nameof(ConcurrencyMode.Optimistic))
+                    )
+                ),
+                SeedRow(
+                    231,
+                    "新しい顧客の挿入に当てた Before で投げる Save フックの規則（ThrowBefore）を、リモートを含む全実装先の範囲（Common）で流す"
+                        + "（結果の表の Before × Insert × ThrowBefore の組）",
+                    Tuple(
+                        (BackendParityDimensions.Mode, nameof(ParityGeneratorMode.Common)),
+                        (BackendParityDimensions.HookRule, nameof(ParityHookBehavior.ThrowBefore))
+                    )
                 ),
                 // ---- 生成器が作らない組：生成器の SaveMany は保存の引数を渡さない（既定の Optimistic）----
                 new(
-                    IdPrefix + "seed30-save-many-force-overwrite",
+                    IdPrefix + "seed8-save-many-force-overwrite",
                     null,
-                    "種 30 の列の複数形のグラフ保存（SaveManyOrders）に ForceOverwrite を渡す。BackendParityFixture の表は行バージョンを"
+                    "種 8 の列の複数形のグラフ保存（SaveManyOrders）に ForceOverwrite を渡す。BackendParityFixture の表は行バージョンを"
                         + "持たないので ForceOverwrite の効果は状態に出ず、この行が確かめるのは、SaveMany に ForceOverwrite を渡しても"
                         + " 5 つの実装先が同じに受け付ける（リモートはモードを転送し、インメモリは検証する）こと。版の後勝ちの意味は"
                         + " ConcurrencyFixture の系統（Concurrency*RuntimeTests）が見ている",
                     new BackendParityCoverageInput(
                         () =>
                         {
-                            var scenario = BackendParityGenerator.Create(30);
+                            var scenario = BackendParityGenerator.Create(8);
 
                             return scenario with
                             {
-                                Name = $"{IdPrefix}seed30-force-overwrite-{ModeOf(scenario)}",
+                                Name = $"{IdPrefix}seed8-force-overwrite-{ModeOf(scenario)}",
                                 Ops =
                                 [
                                     .. scenario.Ops.Select(op =>
@@ -143,7 +184,7 @@ internal static class BackendParityCoverageRows
     private static ScenarioRow<BackendParityCoverageInput> SeedRow(
         int seed,
         string description,
-        params (string Factor, string Level)[] expected
+        params IReadOnlyDictionary<string, string>[] expected
     ) =>
         new(
             $"{IdPrefix}seed{seed}",
@@ -159,7 +200,7 @@ internal static class BackendParityCoverageRows
                         Name = $"{IdPrefix}seed{seed}-{ModeOf(scenario)}",
                     };
                 },
-                [Tuple(expected)]
+                expected
             )
         );
 

@@ -64,6 +64,9 @@ internal static class BranchAxisLedgerEntries
     /// <summary>札の対象の表の名前：形の行の必ず含む行（どれも普段の実 DB でも流れる）</summary>
     public const string ShapeRequiredRows = "SyncPlanShapeRows.RequiredRows";
 
+    /// <summary>札の対象の表の名前：2 つめの文脈の接続の持ち主の表（DB に接続しない）</summary>
+    public const string HeldBackRows = "HeldBackOwnershipRows";
+
     /// <summary>札の対象の表の名前：述語の表</summary>
     public const string PredicateRows = "TranslatorParityPredicateRows";
 
@@ -158,9 +161,6 @@ internal static class BranchAxisLedgerEntries
     public static IReadOnlyList<string> QuickErTestsTargetTables { get; } =
     [EditModelOpsTable, EditModelScenarioRows];
 
-    /// <summary>修正の区切り：EF Core（後から足した軸の未点検と、作れていない水準を答える）</summary>
-    public const string FixEfCoreSlice = "修正の区切り「EF Core」";
-
     /// <summary>修正の区切り：翻訳器（値の束縛の後から足した軸の未点検と、作れていない水準を答える）</summary>
     public const string FixTranslatorSlice = "修正の区切り「翻訳器」";
 
@@ -175,6 +175,12 @@ internal static class BranchAxisLedgerEntries
     /// 区切り：生成の構成の行を台帳の照らす先にする（生成の構成の行〔CodegenCaseTests〕と生成コードの通信の照合を台帳が照らす表に載せ、OpenAPI と生成の診断の水準を作る・未起動）
     /// </summary>
     public const string CodegenRowsTargetSlice = "区切り「生成の構成の行を台帳の照らす先にする」";
+
+    /// <summary>
+    /// 区切り：BackendParity の表を台帳の照らす先にする（実装先どうしの一致のシナリオ・SQL Server の own-write のケースを台帳が照らす表に載せ、EF Core とナビゲーションの形の領域の水準を作る・未起動）
+    /// </summary>
+    public const string BackendParityTargetSlice =
+        "区切り「BackendParity の表を台帳の照らす先にする」";
 
     /// <summary>EF Core の領域の範囲の名前（実装先の正本 RuntimeTarget のうち EF Core 版の 5 つ。Integration のテストが列挙と照らす）</summary>
     private static readonly string[] EfCoreTargets =
@@ -363,7 +369,7 @@ internal static class BranchAxisLedgerEntries
                     ("config", ["ef-core-version-default", "ef-core-provider-option"])
                 ),
                 LevelReason.Pending(
-                    FixEfCoreSlice,
+                    EfCorePendingReleaseSlice,
                     "述語の表は EF Core の版の既定とプロバイダのオプションを変えた構成で流さないので、構成の既定の軸の水準として確かめる"
                 )
             ),
@@ -750,7 +756,13 @@ internal static class BranchAxisLedgerEntries
                             Predicate("user-extension-contains-static"),
                             Predicate("contains-receiver-array-list-overriding-contains"),
                             Predicate("contains-receiver-sorted-set-overriding-contains"),
-                            Predicate("contains-receiver-list-explicit-contains-static")
+                            Predicate("contains-receiver-list-explicit-contains-static"),
+                            Predicate("user-decimal-tolerance-contains-int-column")
+                        ),
+                        Level(
+                            "json-collection",
+                            "1 本のパラメータで送る値のリスト（EF.Parameter。SQL Server は OPENJSON の JSON）",
+                            Bind("ValueShape", "json-collection")
                         ),
                     ]
                 ),
@@ -779,8 +791,9 @@ internal static class BranchAxisLedgerEntries
                         ),
                         Level(
                             "value-object",
-                            "値オブジェクトの列（QuickER 版とインメモリだけが流す）",
-                            Bind("ColumnShape", "value-object")
+                            "値オブジェクトの列と、その中の値（.Value）",
+                            Bind("ColumnShape", "value-object"),
+                            Bind("ColumnShape", "value-object-value")
                         ),
                         NotCreatedLevel(
                             "navigation",
@@ -794,6 +807,12 @@ internal static class BranchAxisLedgerEntries
                             "列どうしの比べ（比べる相手が別の列）",
                             Predicate("int-column-greater-decimal-column"),
                             Predicate("string-column-not-contains-column")
+                        ),
+                        Level(
+                            "computed-integer",
+                            "条件式で作った整数の式（式の中に整数と decimal の比べを持つ）",
+                            Predicate("int-conditional-with-decimal-equality-equals-decimal"),
+                            Predicate("decimal-list-contains-int-conditional-with-decimal-equality")
                         ),
                         NotCreatedLevel(
                             "no-sql-column-type",
@@ -1041,7 +1060,7 @@ internal static class BranchAxisLedgerEntries
                     ]
                 )
                 {
-                    UncheckedIn = FixEfCoreSlice,
+                    UncheckedIn = EfCorePendingReleaseSlice,
                 },
                 new(
                     "driver",
@@ -1055,10 +1074,13 @@ internal static class BranchAxisLedgerEntries
                             Predicate("time-out-of-day-equals"),
                             Predicate("varchar-equals-non-ascii")
                         ),
-                        NotCreatedLevel(
+                        Level(
                             "npgsql",
                             "Npgsql",
-                            DriverPending(FixEfCoreSlice, "Npgsql")
+                            LevelTarget.Row(
+                                HeldBackRows,
+                                "npgsql-connection-string-pooled-added-once"
+                            )
                         ),
                         NotCreatedLevel(
                             "pomelo",
@@ -2291,27 +2313,35 @@ internal static class BranchAxisLedgerEntries
                     "グラフ保存の手",
                     "直した分岐の隣の保存の手（挿入・更新・削除・ナビゲーションの付け替え・代替キーの変更・フックが決めるキー）は何か",
                     [
-                        EfCorePending("insert", "新しい行の挿入", "グラフ保存の新しい行"),
-                        EfCorePending("update", "行の更新", "グラフ保存の変わった行"),
+                        EfCorePending(
+                            "insert",
+                            "新しい行の挿入",
+                            "グラフ保存の新しい行は、生成器の手 InsertOp・NewRootOp（Added）と決まった形のシナリオが流す"
+                        ),
+                        EfCorePending(
+                            "update",
+                            "行の更新",
+                            "グラフ保存の変わった行は、生成器の保存の手（グラフの形 TakesReleasedName を含む）と、シナリオ graph-updated-rows-take-unique-values-released-in-chain-against-keys・SQL Server の own-write-* のケースが流す"
+                        ),
                         EfCorePending(
                             "delete",
                             "行の削除（カスケード）",
-                            "グラフ保存の削除とカスケード"
+                            "グラフ保存の削除とカスケードは、生成器の手 DeleteOp と、シナリオ alternate-key-stale-force-overwrite-graph-delete・alternate-key-code-stale-force-overwrite-graph-delete が流す"
                         ),
                         EfCorePending(
                             "navigation-fixup",
                             "外部キーとナビゲーションの付け替え（fix-up の形）",
-                            "EF Core の fix-up が外部キーを書き換える形"
+                            "EF Core の fix-up が外部キーとナビゲーションを書き換えうる形は、生成器のグラフの形 ContactOtherParent・ContactSameParentTwice・ReferrerHeld と、employees の self-reference-* のシナリオが流す"
                         ),
                         EfCorePending(
                             "alternate-key-change",
                             "変わった代替キー",
-                            "EF Core 版 Repository が自分で書く代替キー"
+                            "EF Core 版 Repository が自分で書く代替キーは、alternate-key-* のシナリオと SQL Server の own-write-alternate-key-* のケース（読んだ後に子の行が消えた own-write-*-child-gone-* を含む）が流す"
                         ),
                         EfCorePending(
                             "hook-assigned-key",
                             "Before のフックが決めるキー",
-                            "フックの後に登録する新しい行のキー"
+                            "フックの後に登録する新しい行のキーは、表 BackendParityHookAssignedKeys の行（n2-hook-assigned-keys-reach-new-children ほか）が流す"
                         ),
                     ]
                 ),
@@ -2320,25 +2350,28 @@ internal static class BranchAxisLedgerEntries
                     "文脈と接続の貸し出し",
                     "直した分岐が文脈・接続をどう借りるか（プールするファクトリ・利用者の接続・実行戦略のやり直し・利用者のトランザクション）",
                     [
-                        EfCorePending(
+                        Level(
                             "pooled-context-factory",
                             "プールする DbContext のファクトリ",
-                            "プールから借りた文脈を戻す経路"
+                            LevelTarget.Row(HeldBackRows, "connection-string-pooled")
                         ),
-                        EfCorePending(
+                        Level(
                             "user-connection",
                             "利用者が渡した接続",
-                            "利用者の接続を破棄しない戻し方"
+                            LevelTarget.Row(HeldBackRows, "passed-not-owned-pooled")
                         ),
                         EfCorePending(
                             "execution-strategy-retry",
                             "実行戦略のやり直し",
-                            "やり直しの試行ごとのトランザクションの張り直し"
+                            "やり直しの試行ごとのトランザクションの張り直しは、BackendParity の EF Core の SQLite の実装先が差し込む実行戦略（BackendParityBackend の RetryingStrategy）の下の保存の手が流す"
                         ),
-                        EfCorePending(
+                        NotCreatedLevel(
                             "user-transaction",
                             "利用者のトランザクションの中",
-                            "利用者が始めたトランザクションへの参加"
+                            LevelReason.Pending(
+                                EfCorePendingReleaseSlice,
+                                "利用者が始めたトランザクションへ参加する EF Core 版の保存を流す行は、BackendParity・SQL Server の own-write のケース・接続の持ち主の表のどれにも無い（どれも Repository が自分でトランザクションを張る）"
+                            )
                         ),
                     ]
                 ),
@@ -2347,13 +2380,25 @@ internal static class BranchAxisLedgerEntries
                     "関係の形",
                     "直した分岐の隣の関係の形（1:N・1:1・自己参照・同じ組の外部キー 2 本）は何か",
                     [
-                        EfCorePending("one-to-many", "1:N", "1:N の関係のグラフ保存"),
-                        EfCorePending("one-to-one", "1:1", "1:1 の関係のグラフ保存"),
-                        EfCorePending("self-reference", "自己参照", "自己参照の関係のグラフ保存"),
+                        EfCorePending(
+                            "one-to-many",
+                            "1:N",
+                            "1:N の関係のグラフ保存は、customers・orders・order_lines の生成器の手とシナリオが流す"
+                        ),
+                        EfCorePending(
+                            "one-to-one",
+                            "1:1",
+                            "BackendParity の図の 1:1 は employees の自己参照の successor だけで、別の表どうしの 1:1 のグラフ保存を流す行は無い"
+                        ),
+                        EfCorePending(
+                            "self-reference",
+                            "自己参照",
+                            "自己参照の関係のグラフ保存は、customers の referrer の手（グラフの形 ReferrerHeld）と employees の self-reference-* のシナリオが流す"
+                        ),
                         EfCorePending(
                             "two-fks-same-pair",
                             "同じ組の外部キー 2 本",
-                            "同じ親と子を結ぶ 2 本の外部キーのグラフ保存"
+                            "同じ親と子を結ぶ 2 本の外部キーのグラフ保存は、contacts から customers への 3 本の外部キー（ParityContactRelation の Owner・Watcher・Backup）の手と employees の manager・mentor のシナリオが流す"
                         ),
                     ]
                 ),
@@ -2501,18 +2546,30 @@ internal static class BranchAxisLedgerEntries
                     "関係の形",
                     "直した分岐の隣の関係の形（1:N・1:1・自己参照・同じ組の外部キー 2 本）は何か",
                     [
-                        NavigationPending("one-to-many", "1:N", "1:N の関係の図"),
-                        NavigationPending("one-to-one", "1:1", "1:1 の関係の図"),
-                        NavigationPending("self-reference", "自己参照", "自己参照の関係の図"),
+                        NavigationPending(
+                            "one-to-many",
+                            "1:N",
+                            "1:N の関係の図は、customers・orders・order_lines の生成器の手とシナリオが流す"
+                        ),
+                        NavigationPending(
+                            "one-to-one",
+                            "1:1",
+                            "BackendParity の図の 1:1 は employees の自己参照の successor だけで、別の表どうしの 1:1 の図は無い"
+                        ),
+                        NavigationPending(
+                            "self-reference",
+                            "自己参照",
+                            "自己参照の関係の図は、customers の referrer と employees の manager・mentor のシナリオ（self-reference-include ほか）が流す"
+                        ),
                         NavigationPending(
                             "self-reference-one-to-one",
                             "自己参照の 1:1",
-                            "自己参照の 1:1 の関係の図"
+                            "自己参照の 1:1 の関係の図は、employees の successor のシナリオ self-reference-include-children-and-one-to-one・self-reference-one-to-one-graph-save が流す"
                         ),
                         NavigationPending(
                             "two-fks-same-pair",
                             "同じ組の外部キー 2 本",
-                            "同じ親と子を結ぶ 2 本の外部キーの図"
+                            "同じ親と子を結ぶ 2 本の外部キーの図は、contacts から customers への 3 本の外部キー（Owner・Watcher・Backup）と employees の manager・mentor のシナリオが流す"
                         ),
                     ]
                 ),
@@ -3631,9 +3688,9 @@ internal static class BranchAxisLedgerEntries
             AxisAnswer.Cross("value-count", In("single", "list", "array"), []),
             AxisAnswer.Cross(
                 "value-shape",
-                In("captured", "constant", "method-call"),
+                In("captured", "constant", "method-call", "json-collection"),
                 [
-                    UserContainsReceiverUnanswered(FixEfCoreSlice),
+                    UserContainsSameListArm("date のパラメータを送り直す判定"),
                     Out(
                         "lambda",
                         Accept(
@@ -3752,9 +3809,9 @@ internal static class BranchAxisLedgerEntries
             AxisAnswer.Cross("value-count", In("single", "list", "array"), []),
             AxisAnswer.Cross(
                 "value-shape",
-                In("captured", "constant"),
+                In("captured", "constant", "json-collection"),
                 [
-                    UserContainsReceiverUnanswered(FixEfCoreSlice),
+                    UserContainsSameListArm("date のパラメータを送り直す判定"),
                     Out(
                         "method-call",
                         Accept(
@@ -3921,9 +3978,16 @@ internal static class BranchAxisLedgerEntries
             AxisAnswer.Cross("value-count", In("single", "list", "array"), []),
             AxisAnswer.Cross(
                 "value-shape",
-                In("captured", "constant", "method-call", "lambda", "immutable-array"),
+                In(
+                    "captured",
+                    "constant",
+                    "method-call",
+                    "lambda",
+                    "immutable-array",
+                    "json-collection",
+                    "user-contains-receiver"
+                ),
                 [
-                    UserContainsReceiverUnanswered(FixEfCoreSlice),
                     Out(
                         "narrowing-cast",
                         Accept("値の側の明示の型変換は項目 xt4 の腕で、行に依るかの判定を変えない")
@@ -3936,9 +4000,37 @@ internal static class BranchAxisLedgerEntries
                     EfCoreBoxedPending("整数と decimal の等値の書き換え"),
                 ]
             ),
-            AxisAnswer.Irrelevant(
+            AxisAnswer.Cross(
                 "column-shape",
-                "書き換えは列の側を素の列としてだけ読み、列の側の式の形を読まない（列の側の形は項目 xt4）"
+                In(
+                    "plain",
+                    "preserving-conversion",
+                    "narrowing-cast",
+                    "sign-cast",
+                    "computed-integer",
+                    "value-object",
+                    "date-part"
+                ),
+                [
+                    Out(
+                        "navigation",
+                        AcceptAll(
+                            "ナビゲーションの値は整数でないので、項目の分岐の入口（整数を decimal へ広げた等値・IN）にならない"
+                        )
+                    ),
+                    Out(
+                        "column-to-column",
+                        AcceptAll(
+                            "項目の書き換え（SqliteIntegralDecimalEquality）は相手が行に依らない値の等値・IN だけを書き換え（PredicateExpressionParts.IsRowFree）、比べる相手が列の形は書き換えない。ほかの実装先は項目の分岐を通らない"
+                        )
+                    ),
+                    Out(
+                        "no-sql-column-type",
+                        AcceptAll(
+                            "項目の書き換えは EF Core のモデルの式の型（整数を decimal へ広げる変換）だけを読み、[SqlColumnType] を読まない。ほかの実装先は項目の分岐を通らない"
+                        )
+                    ),
+                ]
             ),
             AxisAnswer.Cross(
                 "comparison",
@@ -3988,6 +4080,224 @@ internal static class BranchAxisLedgerEntries
             AxisAnswer.Range("backend")
         ),
         BoundFixed(
+            "m6-json-collection",
+            "SQL Server の EF Core 版で、1 本の JSON のパラメータで送る値の並び（EF.Parameter・パラメータのコレクションを JSON で送る構成）は OPENJSON の WITH の列の型で要素を変換するので、列の型に入らない要素（桁の外の decimal・money の範囲と小数 4 桁の外・datetime の刻みの外・非 Unicode の列と比べる ASCII の外の文字）が丸められるか化けて C# と違う行を返す。スカラーのパラメータを値の型で束縛し直すインターセプターは JSON のパラメータを扱わない（6S2H04）",
+            ValueBinding,
+            new BranchBinding(
+                BindingTable,
+                [new("ValueShape", "json-collection")],
+                "m6-json-decimal-in-json-list-beyond-precision",
+                ["EfCoreSqlServer"],
+                "json-collection-column-type-honoured",
+                [
+                    .. new[] { "AdoSqlServer", "AdoSqlite", "InMemory" }.Select(
+                        target => new AbsentTarget(
+                            target,
+                            "EF.Parameter は EF Core の関数で、生成の QuickER 版・インメモリのコードは EF Core を参照しないので、1 本の JSON のパラメータで送る値の並びを書けない（作らない形 json-collection-outside-efcore）",
+                            "TranslatorParityBindingRows.RunsOn"
+                        )
+                    ),
+                ]
+            ),
+            EfCoreBindingJudge,
+            AxisAnswer.Cross(
+                "column-type",
+                In(
+                    "date",
+                    "datetime2",
+                    "datetime",
+                    "smalldatetime",
+                    "time",
+                    "int",
+                    "bigint",
+                    "decimal",
+                    "money",
+                    "bit",
+                    "string",
+                    "binary",
+                    "floating"
+                ),
+                []
+            ),
+            AxisAnswer.Cross(
+                "value-pool",
+                In(
+                    "datetime-kind",
+                    "time-of-day",
+                    "off-step",
+                    "range-edge",
+                    "fraction",
+                    "integral-decimal",
+                    "changed-by-cast",
+                    "non-ascii",
+                    "bool",
+                    "null-value"
+                ),
+                [
+                    Out(
+                        "beyond-single-precision",
+                        LevelReason.Pending(
+                            DslUnitSlice,
+                            "WITH の型が real になる並び（real の列と比べる単精度で正確でない double）は、値の束縛の生成の表と述語の表の図に real の列が無いので作れない（マルチターゲットの図は real を持てない＝CodeGen_Error_TypeMismatch。簡易 DSL の総当たりの因子 ValueFit の beyond-precision だけが持ち、その単位は値の並びを JSON で送らない）"
+                        )
+                    ),
+                ]
+            ),
+            AxisAnswer.Cross(
+                "value-count",
+                In("list", "array"),
+                [
+                    Out(
+                        "single",
+                        AcceptAll(
+                            "1 本の JSON のパラメータは並び（List・配列）の Contains でしか書けず、単一の値には並びが無い（生成の表の isValid）"
+                        )
+                    ),
+                ]
+            ),
+            AxisAnswer.Cross(
+                "value-shape",
+                In("json-collection"),
+                [
+                    .. OutEach(
+                        AcceptAll(
+                            "項目の分岐は SQL Server の EF Core 版（リモートの EF Core のサーバーを含む）が送る 1 本の JSON のパラメータの要素と OPENJSON の WITH の型だけを読み、並びをどの値の形で書いたかを読まない。製品の既定の構成（EF Core 10）は捕捉した変数・メソッド呼び出し・ラムダを含む式・ImmutableArray・比較器の集合・object の並び・利用者の型の受け手の要素を要素ごとのパラメータで送り、定数を SQL のリテラルに書き、単一の値（値の側の変換・char の暗黙の変換）は並びを持たない。JSON で送る構成（EF Core 8・9 の既定・UseParameterizedCollectionMode）でこれらの並びが通る腕は、構成の既定の水準 collection-json と同じ腕で、その水準が照らす。QuickER 版・インメモリとほかの方言の EF Core 版はこの分岐を通らない"
+                        ),
+                        "captured",
+                        "constant",
+                        "method-call",
+                        "lambda",
+                        "narrowing-cast",
+                        "implicit-char",
+                        "immutable-array",
+                        "comparer-set",
+                        "boxed",
+                        "user-contains-receiver"
+                    ),
+                ]
+            ),
+            AxisAnswer.Cross(
+                "column-shape",
+                In(
+                    "plain",
+                    "preserving-conversion",
+                    "date-part",
+                    "narrowing-cast",
+                    "sign-cast",
+                    "computed-integer"
+                ),
+                [
+                    EfCoreValueObjectPending(
+                        "OPENJSON の WITH の型は値オブジェクトの列でも EF Core のモデルの列の型で決まる"
+                    ),
+                    Out(
+                        "navigation",
+                        AcceptAll(
+                            "ナビゲーションは列でないので、JSON のパラメータの要素を変換する WITH の型を持たない（EF Core の翻訳はナビゲーションと値の並びの Contains を値の束縛にしない）"
+                        )
+                    ),
+                    Out(
+                        "column-to-column",
+                        AcceptAll(
+                            "列どうしの比べは比べる値の並びを持たず、JSON のパラメータを作らない"
+                        )
+                    ),
+                    Out(
+                        "no-sql-column-type",
+                        AcceptAll(
+                            "[SqlColumnType] の有無は QuickER 版の束縛の型の決め方で、EF Core 版の WITH の型は属性を読まずに EF Core のモデルの列の型（生成 DbContext の Fluent と規約）で決まるので、項目の分岐（SQL Server の EF Core 版の JSON のパラメータ）は素の列と同じ腕。QuickER 版・インメモリはこの分岐を通らない"
+                        )
+                    ),
+                ]
+            ),
+            AxisAnswer.Cross(
+                "comparison",
+                In("in", "not-in"),
+                [
+                    .. OutEach(
+                        AcceptAll(
+                            "1 本の JSON のパラメータは並びの Contains（IN・NOT IN）でしか書けず、比べ方の演算子・Equals・文字列一致には並びが無い（生成の表の isValid）"
+                        ),
+                        "equal",
+                        "not-equal",
+                        "ordering",
+                        "string-match",
+                        "equals-method",
+                        "equals-object"
+                    ),
+                ]
+            ),
+            AxisAnswer.Cross(
+                "query-path",
+                In("query", "execute-delete", "execute-update"),
+                [
+                    Out(
+                        "save-changes",
+                        AcceptAll(
+                            "SaveChanges は比べる値を束縛しない（インターセプターも変えない）"
+                        )
+                    ),
+                    Out("query-include", AcceptAll(IncludeKeepsWhereReason)),
+                ]
+            ),
+            BothConditionSources(
+                "SQL Server の EF Core 版の JSON のパラメータの WITH の型（構成の既定 collection-json の名前付きクエリのリストも）"
+            ),
+            AxisAnswer.Irrelevant(
+                "writer",
+                "直す分岐は SQL Server の EF Core 版（リモートの EF Core のサーバーを含む）が送る JSON のパラメータの要素とコマンドの文の OPENJSON の WITH の型だけを読み、比べる式の演算子・比べ方を誰が書いたか（生成のコード・利用者のコード）を読まない。QuickER 版・インメモリとほかの方言の EF Core 版はこの分岐を通らない",
+                ValueBindingAll
+            ),
+            AxisAnswer.Irrelevant(
+                "negation",
+                "直す分岐（SQL Server の EF Core 版の JSON のパラメータ）はパラメータの要素と WITH の型を読み、条件の否定・短絡を読まない（NOT IN も同じ OPENJSON のパラメータを送る）。QuickER 版・インメモリとほかの方言の EF Core 版はこの分岐を通らない",
+                ValueBindingAll
+            ),
+            AxisAnswer.Cross(
+                "config-default",
+                [],
+                [
+                    Out(
+                        "collection-json",
+                        LevelReason.Pending(
+                            EfCorePendingReleaseSlice,
+                            "パラメータのコレクションを JSON で送る構成（UseParameterizedCollectionMode）の IN も同じ OPENJSON の WITH の型を同じインターセプターの腕で通る（インターセプターの表の JSON の行は、送り方の構成に依らずコマンドの形で確かめる）が、軸の水準 collection-json は構成を流す実装先を持たず照らす先が無い（水準の定義の Pending と同じ区切り）"
+                        )
+                    ),
+                    Out(
+                        "ef-core-version-default",
+                        AcceptAll(
+                            "版の既定でパラメータのコレクションを JSON で送る EF Core（8・9）の IN は、水準 collection-json と同じ OPENJSON の WITH の型を同じインターセプターが見る腕で、その水準が照らす。製品の既定の EF Core 10（Directory.Packages.props）は要素ごとのパラメータで送り、項目の分岐に入らない。QuickER 版・インメモリとほかの方言の EF Core 版はこの分岐を通らない"
+                        )
+                    ),
+                    Out(
+                        "collection-expand",
+                        AcceptAll(
+                            "定数へ展開する構成は値を SQL のリテラルに書き、JSON のパラメータを作らない（定数の値は値の形 constant）"
+                        )
+                    ),
+                    Out(
+                        "pooled-factory",
+                        AcceptAll(
+                            "インターセプターは AddGeneratedEfCoreRepositories が文脈のオプションへ足し（_08_EfCore.scriban）、プールした文脈もオプションごと使い回すので、コマンドごとに文脈の作り方を読まずに同じインターセプターが走る。QuickER 版・インメモリは文脈を持たず、この分岐を通らない"
+                        )
+                    ),
+                    Out(
+                        "data-source",
+                        AcceptAll(
+                            "データソースから作る接続は Npgsql の構成（NpgsqlDataSource）で、項目の分岐を持つ SQL Server の EF Core 版（Microsoft.Data.SqlClient）に無い。ほかの実装先はこの分岐を通らない"
+                        )
+                    ),
+                ]
+            ),
+            AxisAnswer.Irrelevant(
+                "driver",
+                "項目の分岐は SQL Server の EF Core 版（リモートの EF Core のサーバーを含む）のインターセプターだけにあり、そこでドライバは Microsoft.Data.SqlClient の 1 つに決まる。QuickER 版・インメモリとほかの方言の EF Core 版はこの分岐を通らない",
+                ValueBindingAll
+            ),
+            AxisAnswer.Range("backend")
+        ),
+        BoundFixed(
             "xb1",
             "SQL Server の QuickER 版で、日付部品（.Date）との比較は列名が取れないので値が AddWithValue に落ち、DateTime が datetime で束縛されて 1/300 秒へ丸められる（1753 年より前は例外）（修正 G2 の直し残し・再現は v10-xbind-xtranslator-repro.patch）",
             ValueBinding,
@@ -4033,6 +4343,7 @@ internal static class BranchAxisLedgerEntries
                 "value-shape",
                 In("captured", "constant", "method-call"),
                 [
+                    QuickErArmJsonCollection,
                     Out(
                         "lambda",
                         Accept(
@@ -4069,6 +4380,7 @@ internal static class BranchAxisLedgerEntries
                 "column-shape",
                 In("plain", "date-part", "preserving-conversion"),
                 [
+                    QuickErArmComputedInteger,
                     Out(
                         "no-sql-column-type",
                         LevelReason.Pending(
@@ -4241,6 +4553,7 @@ internal static class BranchAxisLedgerEntries
                 "value-shape",
                 In("narrowing-cast", "captured"),
                 [
+                    QuickErArmJsonCollection,
                     Out(
                         "constant",
                         Accept("定数の型変換はコンパイラが畳み、式の木に変換が残らない")
@@ -4301,6 +4614,7 @@ internal static class BranchAxisLedgerEntries
                     InRows("date-part", "user-conversion-date-part-fiscal-year"),
                 ],
                 [
+                    QuickErArmComputedInteger,
                     Out(
                         "no-sql-column-type",
                         LevelReason.Pending(
@@ -4707,7 +5021,325 @@ internal static class BranchAxisLedgerEntries
             .. OpenApiDualVersionItems,
             .. M6IncludeItems,
             .. M6SyncEngineItems,
+            .. M6EfCoreItems,
         ];
+
+    // ---- 答えだけの項目：6 回目の効果測定の EF Core（区切り「6 回目の修正：EF Core」）。照らす先は DB に接続しない
+    // HeldBackOwnershipRows（ドライバ × 作り方 × 貸し出しの形）----
+
+    /// <summary>6 回目の効果測定の EF Core の項目</summary>
+    private static IEnumerable<BranchAxisItem> M6EfCoreItems =>
+        [
+            AnswerOnly(
+                "m6-held-back-own-connection",
+                "6 回目の効果測定の 6HB2：削除する行の代替キーを取る保存の 2 つめの文脈（HeldBackContext）は、戻すときに元の接続の出どころで腕を分け、文脈が持つ接続を EF Core が破棄したかを Component.Disposed で見ていた。Npgsql と ODP.NET は破棄で Disposed を鳴らさないので、プールするファクトリの次の貸し出しが破棄済みの接続で ObjectDisposedException になり、渡した接続を文脈に持たせる形（contextOwnsConnection: true）は 5 つのドライバとも破棄されたまま戻っていた。接続のインターセプター HeldBackConnectionInterceptor（AddGeneratedEfCoreRepositories が足す）が、差し替えの間だけその文脈の接続の破棄を止めて EF Core が破棄を頼んだか（＝持ち主か）を返し、元の接続そのものを元の持ち主で戻す。インターセプターが無い構成は今の腕のまま（docs の既知の制限。腕：インターセプターがある文脈・無い文脈・同じ接続を渡すファクトリ）",
+                EfCore,
+                [.. EfCoreTargets],
+                [],
+                AxisAnswer.Irrelevant(
+                    "graph-save",
+                    "接続の戻し方は 2 つめの文脈を作るときと戻すときの 1 か所で、その文脈が書く保存の手（挿入・更新・削除・付け替え・代替キー・フックのキー）を読まない",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "context-lease",
+                    In("pooled-context-factory", "user-connection"),
+                    [
+                        Out(
+                            "execution-strategy-retry",
+                            Accept(
+                                    "やり直しの試行は試行ごとに 2 つめの文脈を借りて戻す（HeldBackContextAsync は実行戦略の ExecuteAsync の中で呼ぶ）ので、戻した後に同じファクトリから借り直す形は、プールの行の次の貸し出しと続けて 2 回の保存の行（同じ文脈をもう一度差し替える）と同じ腕を通る"
+                                )
+                                .Within(EfCoreWholeScope)
+                        ),
+                        Out(
+                            "user-transaction",
+                            Accept(
+                                    "戻し方はトランザクションを UseTransaction(null) で外してから接続の持ち主だけを読み、どのトランザクションに参加していたかで分岐しない"
+                                )
+                                .Within(EfCoreWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "relationship-shape",
+                    "接続の戻し方は文脈と接続だけを読み、保存する行の関係の形を読まない",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m6-own-write-excluded-blob",
+                "6 回目の効果測定の 6S2H15：EF Core 版 Repository の変わった代替キーを自分で書く段（WriteOwnColumnsAsync）は、書く行を今の State == Modified で選んでいた。リモートのサーバーでは除外した無制限バイナリ列を持つ行が KeepStoredUnboundedBinaries で Unchanged へ落ちるので、保存のやり直し（同じ保存のほかの行が消えていて insertWhenUpdateMissing で挿入へ切り替える試行）でその行の代替キーを書かず、子の行が新しい代替キーを参照できずに保存が断られた。書く行を登録（TrackedOperation の Update）で選ぶ（WritesOwnColumns(TrackedOperation)。腕：登録が Update の行・それ以外の登録・リモートの要求の中と外）",
+                EfCore,
+                [.. EfCoreTargets],
+                [],
+                AxisAnswer.Cross(
+                    "graph-save",
+                    In(),
+                    [
+                        Out(
+                            "alternate-key-change",
+                            BackendParityPending(
+                                "直した腕は、ConcurrencyFixture の表 manuals（代替キー code と除外した無制限バイナリ列 body を持ち、子 manual_pages が code を参照する）の SQL Server の own-write-alternate-key-and-excluded-blob-* のケース（子の行が消えた own-write-alternate-key-and-excluded-blob-child-gone-* を含む）が、リモートの EF Core と QuickER 版のサーバーで流す"
+                            )
+                        ),
+                        Out(
+                            "update",
+                            BackendParityPending(
+                                "登録が Update の行を書く腕は、SQL Server の own-write-* のケースが単発の更新とグラフ保存の経路で流す"
+                            )
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "自分で書く行は登録が Update の行だけで（WritesOwnColumns(TrackedOperation) が Operation を見る）、挿入・削除の登録、フックが決めたキーの新しい行の登録は選ばない。fix-up は登録の種類を変えない"
+                                )
+                                .Within(EfCoreWholeScope),
+                            "insert",
+                            "delete",
+                            "navigation-fixup",
+                            "hook-assigned-key"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "context-lease",
+                    "書く行の選び方は保存の文脈の登録の一覧だけを読み、文脈・接続をどう借りたかを読まない",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "relationship-shape",
+                    "書く行の選び方は行の登録と表の代替キー・書く列だけを読み、表どうしの関係の形を読まない",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m6-fixup-consistent-graph",
+                "6 回目の効果測定の 6S2H20：EF Core 版のグラフ保存の登録（TrackNode・TrackDeletedNode）は、子を親のコレクションから登録のたびにたどっていた。外部キーとナビゲーションが食い違わないグラフでも、片方の親のコレクションだけに置いた子や自己参照の外部キーが 2 本ある子では、先の登録の fix-up が別の親のコレクションへ子を書き足し、Save フックの回数と順が QuickER 版と割れた。子の並びを登録の前に写し（NavigationSnapshot.ChildrenOf）、登録の fix-up より前の並びでたどる（腕：保存する子・削除する子・写しの無い親）",
+                EfCore,
+                [.. EfCoreTargets],
+                [],
+                AxisAnswer.Cross(
+                    "graph-save",
+                    In(),
+                    [
+                        Out(
+                            "navigation-fixup",
+                            BackendParityPending(
+                                "直した腕は、生成器のグラフの形 ContactOtherParent・ContactSameParentTwice・ReferrerHeld（網羅の行で必須）と employees の self-reference-* のシナリオが流す"
+                            )
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "子の並びの写しは保存の手に依らずどの行の登録でも先に取るので、挿入・更新・削除・代替キー・フックのキーの行も同じ腕を通る。その行は生成器の保存の手とシナリオが流す"
+                            ),
+                            "insert",
+                            "update",
+                            "delete",
+                            "alternate-key-change",
+                            "hook-assigned-key"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "context-lease",
+                    "子の並びの写しは登録の前にメモリのグラフから取り、文脈・接続をどう借りたかを読まない",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        Out(
+                            "two-fks-same-pair",
+                            BackendParityPending(
+                                "同じ親と子を結ぶ複数の外部キーは、contacts から customers への 3 本の外部キー（グラフの形 ContactOtherParent・ContactSameParentTwice）と employees の manager・mentor のシナリオが流す"
+                            )
+                        ),
+                        Out(
+                            "self-reference",
+                            BackendParityPending(
+                                "自己参照は、customers の referrer（グラフの形 ReferrerHeld）と employees の self-reference-* のシナリオが流す"
+                            )
+                        ),
+                        Out(
+                            "one-to-many",
+                            BackendParityPending(
+                                "1:N は、customers・orders・order_lines の生成器の手とシナリオが流す"
+                            )
+                        ),
+                        Out(
+                            "one-to-one",
+                            BackendParityPending(
+                                "BackendParity の図の 1:1 は employees の自己参照の successor だけで、別の表どうしの 1:1 のグラフ保存を流す行は無い"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m6-update-takes-released-unique",
+                "4 回目の効果測定の 4HB4：EF Core 版のグラフ保存は、同じ保存の更新する行が、先に渡した更新する行の手放す一意な値（customers.name）を取る形を、EF Core の SaveChanges の並びのまま書き、一意制約に断られた（作らない形 update-takes-unique-value-released-by-earlier-update の Pending）。SaveChanges の前に、一意な値を取る更新の行を手放す行の後へ並べて書く（AdoptReleasedUniqueValuesAsync。腕：値を取る更新・削除する行の値を取る更新の既存の腕・取り合わない更新）",
+                EfCore,
+                [.. EfCoreTargets],
+                [],
+                AxisAnswer.Cross(
+                    "graph-save",
+                    In(),
+                    [
+                        Out(
+                            "update",
+                            BackendParityPending(
+                                "直した腕は、生成器のグラフの形 TakesReleasedName と、シナリオ graph-updated-rows-take-unique-values-released-in-chain-against-keys が流す"
+                            )
+                        ),
+                        Out(
+                            "delete",
+                            BackendParityPending(
+                                "削除する行の手放す値を取る更新（隣の既存の腕）は、alternate-key-taken-from-deleted-* のシナリオが流す"
+                            )
+                        ),
+                        Out(
+                            "alternate-key-change",
+                            BackendParityPending(
+                                "代替キーの値の受け渡しは、alternate-key-taken-by-update・alternate-key-swap-* のシナリオが流す"
+                            )
+                        ),
+                        Out(
+                            "insert",
+                            BackendParityPending(
+                                "更新する行の手放す値を新しい行が取る形は、alternate-key-new-takes-released-* のシナリオが流す"
+                            )
+                        ),
+                        Out(
+                            "hook-assigned-key",
+                            BackendParityPending(
+                                "Before のフックが書き換える一意な値は、h1-hook-rewrites-alternate-key・h1-hook-rewrites-referenced-alternate-key のシナリオが流す"
+                            )
+                        ),
+                        Out(
+                            "navigation-fixup",
+                            Accept(
+                                    "並べ替えは同じ表の更新する行の一意な値の今の値と DB の値だけを読み、ナビゲーションと外部キーの付け替えを読まない"
+                                )
+                                .Within(EfCoreWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "context-lease",
+                    "並べ替えは保存の文脈の SaveChanges の中で行い、文脈・接続をどう借りたかを読まない（実行戦略のやり直しでは試行ごとに並べ直す）",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "relationship-shape",
+                    "一意な値の受け渡しは同じ表の行どうしの並びで、表どうしの関係の形を読まない",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m6-force-delete-alternate-key-changed",
+                "4 回目の効果測定の 4HB2：EF Core 版の ForceOverwrite の保存は、行が消えたかを確かめた行（IsRowGoneAsync）の元の値を DB の値で置き換えていた。他者が代替キー code を変えた行を削除すると、元の値のキーの列まで DB の値になり、削除の文が別の行を指すか断られた（作らない形 force-overwrite-delete-of-row-whose-alternate-key-changed の Pending）。削除の行はキーの列を除いた値だけを DB の値に採る（AdoptStoredValuesOfDeletion。腕：削除の行・削除でない行・キーの列とキーでない列）",
+                EfCore,
+                [.. EfCoreTargets],
+                [],
+                AxisAnswer.Cross(
+                    "graph-save",
+                    In(),
+                    [
+                        .. OutEach(
+                            BackendParityPending(
+                                "直した腕は、シナリオ alternate-key-code-stale-force-overwrite-graph-delete・alternate-key-stale-force-overwrite-graph-delete と、他者が code を変える他者の変更の水準が流す"
+                            ),
+                            "delete",
+                            "alternate-key-change"
+                        ),
+                        Out(
+                            "update",
+                            BackendParityPending(
+                                "削除でない行（今までどおり DB の値を全部採る腕）は、シナリオ alternate-key-code-stale-force-overwrite-update・alternate-key-stale-force-overwrite-graph-save が流す"
+                            )
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "行が消えたかの確かめは ForceOverwrite の更新・削除の登録の行だけを読み、挿入とフックが決めたキーの新しい行・fix-up の付け替えはこの腕を通らない"
+                                )
+                                .Within(EfCoreWholeScope),
+                            "insert",
+                            "navigation-fixup",
+                            "hook-assigned-key"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "context-lease",
+                    "元の値の採り方は行の登録と DB から読んだ値だけを読み、文脈・接続をどう借りたかを読まない",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "relationship-shape",
+                    "元の値の採り方は 1 つの行のキーの列とキーでない列を分けるだけで、表どうしの関係の形を読まない",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            // ナビゲーションの形の領域の最初の項目（同じ区切り「6 回目の修正：EF Core」の直し）
+            AnswerOnly(
+                "m6-self-one-to-one",
+                "6 回目の効果測定の 6S2H01：生成 DbContext の 1:1 の構成は、自己参照の 1:1 でも HasOne(親側のナビゲーション).WithOne(子側) と別の表の 1:1 の向きで書き、EF Core がどちらを依存側とみなすかが逆になって、Include の読み取りと保存のナビゲーションが QuickER 版と割れた。自己参照の 1:1 は HasOne<自分>().WithOne(生成したナビゲーション).HasForeignKey<自分>(外部キー) と向きを明示する（生成モデルの IsSelfReference。腕：自己参照の 1:1・別の表の 1:1・1:N）",
+                Navigation,
+                RuntimeTargets,
+                [],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        Out(
+                            "self-reference-one-to-one",
+                            BackendParityPending(
+                                "直した腕は、employees の successor のシナリオ self-reference-include-children-and-one-to-one・self-reference-one-to-one-graph-save が、QuickER 版・EF Core 版・インメモリ・リモートで流す"
+                            )
+                        ),
+                        Out(
+                            "self-reference",
+                            BackendParityPending(
+                                "自己参照の 1:N の腕は、employees の manager・mentor と customers の referrer のシナリオ（self-reference-include ほか）が流す"
+                            )
+                        ),
+                        Out(
+                            "two-fks-same-pair",
+                            BackendParityPending(
+                                "同じ組の外部キー 2 本は、employees の manager・mentor（自己参照）と contacts から customers への 3 本の外部キーのシナリオが流す"
+                            )
+                        ),
+                        .. OutEach(
+                            LevelReason.Pending(
+                                CodegenRowsTargetSlice,
+                                "別の表の 1:N・1:1 の腕の綴りは生成の構成の行 model-efcore-relationship-one-to-many-other-table・model-efcore-relationship-one-to-one-other-table が固定するが、生成の構成の行は台帳の照らす表に無い"
+                            ),
+                            "one-to-many",
+                            "one-to-one"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+        ];
+
+    /// <summary>EF Core の領域の範囲の全体を確かめた範囲（実装先 × 構成の全部）</summary>
+    private static EvidenceScope EfCoreWholeScope =>
+        EvidenceScope.All(
+            ScopeBox.Of(
+                ("target", [.. EfCoreTargets]),
+                (
+                    "config",
+                    ["product-default", "ef-core-version-default", "ef-core-provider-option"]
+                )
+            )
+        );
 
     /// <summary>6 回目の効果測定の名前付きクエリの Include の項目（区切り「SQLite・EditModel・OpenAPI」）</summary>
     private static IEnumerable<BranchAxisItem> M6IncludeItems =>
@@ -5954,7 +6586,7 @@ internal static class BranchAxisLedgerEntries
         [
             BoundFixed(
                 "4xt2",
-                "NULL 許容の値オブジェクトの列の順序比較（手書きの LINQ）を翻訳器が col < @p にし、C# の値オブジェクトの順序の演算子（null を最小とみなす）が当てる NULL の行を SQL の 3 値で外す（4XT2・修正 6595de86 が簡易 DSL の発行器の側だけ直した直し残し）",
+                "NULL 許容の値オブジェクトの列の順序比較（手書きの LINQ）を翻訳器が col < @p にし、C# の値オブジェクトの順序の演算子（null を最小とみなす）が当てる NULL の行を SQL の 3 値で外す（4XT2・修正 6595de86 が簡易 DSL の発行器の側だけ直した直し残し）。EF Core 版の 5 方言の同じ形は、生成の表の既知の失敗の Pending efcore-value-object-ordering-nulls と、述語の表の手書きの演算子の行の Pending efcore-value-object-hand-written-operator が受ける（直す区切りは区切り「台帳の EF Core の Pending の解除」）",
                 ValueBinding,
                 new BranchBinding(
                     BindingTable,
@@ -5962,20 +6594,7 @@ internal static class BranchAxisLedgerEntries
                     "4xt2-vo-ratio-less-value",
                     ["AdoSqlServer", "AdoSqlite"],
                     "vo-ordering-null-as-smallest",
-                    [
-                        .. new[]
-                        {
-                            "EfCoreSqlServer",
-                            "EfCoreSqlite",
-                            "EfCorePostgreSql",
-                            "EfCoreMySql",
-                            "EfCoreOracle",
-                        }.Select(target => new AbsentTarget(
-                            target,
-                            "EF Core 版の値オブジェクトの列は生成の表が流さない（QuickER 版を先にする方針のきっかけ待ち＝作らない形 efcore-value-object-columns）",
-                            "TranslatorParityBindingRows.RunsOn"
-                        )),
-                    ]
+                    []
                 ),
                 QuickErBindingJudge,
                 AxisAnswer.Cross(
@@ -6051,6 +6670,7 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("captured"),
                     [
+                        QuickErArmJsonCollection,
                         .. OutEach(
                             Accept(
                                 "値の側は Evaluate が評価してから比べ（_05_QueryPipeline.scriban の EvaluateValue）、null の扱いは評価した値が null かだけで決まるので、値の式の形を読まない"
@@ -6082,6 +6702,7 @@ internal static class BranchAxisLedgerEntries
                     "column-shape",
                     In("value-object"),
                     [
+                        QuickErArmComputedInteger,
                         Out(
                             "plain",
                             Accept(
@@ -6320,6 +6941,7 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ],
                     [
+                        QuickErArmJsonCollection,
                         ScopedOut(
                             "user-contains-receiver",
                             "答える Contains が利用者の型の受け手は、許可リストの外として受け手の判定（項目 tl2）が比較器を読む前に断る"
@@ -6345,6 +6967,7 @@ internal static class BranchAxisLedgerEntries
                     "column-shape",
                     In("plain", "preserving-conversion", "date-part", "sign-cast", "value-object"),
                     [
+                        QuickErArmComputedInteger,
                         Out(
                             "narrowing-cast",
                             Accept(
@@ -6568,6 +7191,7 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("captured", "constant", "method-call"),
                     [
+                        QuickErArmJsonCollection,
                         Out(
                             "lambda",
                             Accept(
@@ -6602,6 +7226,7 @@ internal static class BranchAxisLedgerEntries
                     "column-shape",
                     In("plain", "preserving-conversion", "date-part", "sign-cast", "value-object"),
                     [
+                        QuickErArmComputedInteger,
                         Out(
                             "narrowing-cast",
                             Accept(
@@ -6793,6 +7418,7 @@ internal static class BranchAxisLedgerEntries
                         InRows("user-contains-receiver", "contains-receiver-array-list-subclass"),
                     ],
                     [
+                        QuickErArmJsonCollection,
                         .. OutEach(
                             Accept(
                                 "要素の静的な型が列の型の並び・値は、コンパイラが要素を列の型へそろえるので実行時の型が違わない"
@@ -6821,6 +7447,7 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ],
                     [
+                        QuickErArmComputedInteger,
                         Out(
                             "date-part",
                             Accept(
@@ -7780,9 +8407,14 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "value-shape",
-                    In("captured", "constant", "lambda"),
+                    In(
+                        "captured",
+                        "constant",
+                        "lambda",
+                        "json-collection",
+                        "user-contains-receiver"
+                    ),
                     [
-                        UserContainsReceiverUnanswered(FixEfCoreSlice),
                         Out(
                             "method-call",
                             LevelReason.Pending(
@@ -7810,6 +8442,12 @@ internal static class BranchAxisLedgerEntries
                     "column-shape",
                     [],
                     [
+                        Out(
+                            "computed-integer",
+                            AcceptAll(
+                                "項目の分岐（PostgreSQL の EF Core 版の書き換え NpgsqlValueObjectListNulls）は列の側が値オブジェクトの列の Contains にだけ当たり、条件式で作った整数の式は値オブジェクトの列でないので書き換えに入らない。ほかの実装先（QuickER 版・インメモリ・ほかの EF Core 版・リモート）は項目の分岐を通らない"
+                            )
+                        ),
                         Out(
                             "no-sql-column-type",
                             Accept("EF Core 版は [SqlColumnType] を読まずモデルの列の型で束縛する")
@@ -7946,9 +8584,9 @@ internal static class BranchAxisLedgerEntries
                 AxisAnswer.Cross("value-count", In("single", "list", "array"), []),
                 AxisAnswer.Cross(
                     "value-shape",
-                    In("captured", "constant"),
+                    In("captured", "constant", "json-collection"),
                     [
-                        UserContainsReceiverUnanswered(FixEfCoreSlice),
+                        UserContainsSameListArm("decimal へ広げる比較の CAST の型"),
                         Out(
                             "method-call",
                             Accept(
@@ -7968,7 +8606,7 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "column-shape",
-                    In("plain", "preserving-conversion"),
+                    In("plain", "preserving-conversion", "computed-integer"),
                     [
                         Out(
                             "no-sql-column-type",
@@ -8073,6 +8711,10 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("captured", "constant"),
                     [
+                        DslEmitterNeverWrites(
+                            "json-collection",
+                            "EF.Parameter で 1 本のパラメータにしたリスト"
+                        ),
                         Out(
                             "method-call",
                             Accept("メソッド呼び出しの値は事前評価され captured と同じ")
@@ -8096,6 +8738,7 @@ internal static class BranchAxisLedgerEntries
                     "column-shape",
                     In("plain"),
                     [
+                        DslEmitterNeverWrites("computed-integer", "列を読む条件式"),
                         Out(
                             "no-sql-column-type",
                             Accept(
@@ -8290,6 +8933,10 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("captured"),
                     [
+                        JsonCollectionOutsideQuickEr(
+                            "SQL Server の EF Core 版の 1 本の JSON のパラメータ（OPENJSON の WITH の型）は項目 m6-json-collection が照らす"
+                        ),
+                        UserContainsSameListArm("datetime の列と比べる値の束縛"),
                         Out(
                             "constant",
                             LevelReason.Pending(
@@ -8318,16 +8965,18 @@ internal static class BranchAxisLedgerEntries
                         ),
                         EfCoreComparerSetPending("datetime・smalldatetime の列と比べる要素の束縛"),
                         EfCoreBoxedPending("datetime・smalldatetime の列と比べる要素の束縛"),
-                        ScopedOut(
-                            "user-contains-receiver",
-                            "自前の Contains を持つ利用者の型の受け手は、翻訳器が許可リストの外として名指しで断るか、要素を評価して同じ IN の組み立てへ回し（受け手の判定は項目 tl2・4xt5）、この枝は要素の束縛の後ろで受け手の型を読まない"
-                        ),
                     ]
                 ),
                 AxisAnswer.Cross(
                     "column-shape",
                     In("plain", "date-part"),
                     [
+                        Out(
+                            "computed-integer",
+                            AcceptAll(
+                                "項目の分岐（SQL Server の datetime・smalldatetime の列と比べる値の束縛）は datetime の列と比べる値にだけ当たり、条件式で作った整数の式は整数の値で datetime の列と比べない（値の束縛の生成の表の isValid と同じ）。QuickER 版の翻訳器は列を読む条件式を断り、インメモリは C# のまま評価し、ほかの実装先は項目の分岐を通らない"
+                            )
+                        ),
                         Out(
                             "no-sql-column-type",
                             LevelReason.Pending(
@@ -8517,6 +9166,12 @@ internal static class BranchAxisLedgerEntries
                             "user-contains-receiver",
                             "自前の Contains を持つ利用者の型の受け手は、翻訳器が許可リストの外として名指しで断るか、要素を評価して同じ IN の組み立てへ回し（受け手の判定は項目 tl2・4xt5）、この枝は要素の束縛の後ろで受け手の型を読まない"
                         ),
+                        .. OutEach(
+                            AcceptAll(
+                                "項目の QuickER 版の腕（SQL Server・SQLite の浮動小数点の束縛）は翻訳器の内側にあり、翻訳器は EF.Parameter の式と許可リストの外の受け手を断るので届かない。PostgreSQL の EF Core 版の腕は簡易 DSL の発行器の float のリテラルの持ち上げで、発行器は EF.Parameter も利用者の型の受け手も書かない。ほかの実装先（インメモリ・ほかの EF Core 版・リモート）は項目の分岐を通らない"
+                            ),
+                            "json-collection"
+                        ),
                     ]
                 ),
                 AxisAnswer.Cross(
@@ -8538,6 +9193,12 @@ internal static class BranchAxisLedgerEntries
                             Accept("列の側の値を変える変換は名指しで断る（項目 xt4）"),
                             "narrowing-cast",
                             "sign-cast"
+                        ),
+                        Out(
+                            "computed-integer",
+                            AcceptAll(
+                                "項目の QuickER 版の腕は翻訳器の内側にあり、翻訳器は列を読む条件式・算術を断るので届かない。PostgreSQL の EF Core 版の腕は簡易 DSL の発行器の float のリテラルの持ち上げで、発行器は条件式を書かない。ほかの実装先（インメモリ・ほかの EF Core 版・リモート）は項目の分岐を通らない"
+                            )
                         ),
                         EfCoreValueObjectPending(
                             "値オブジェクトの浮動小数点の列の束縛は、QuickER 版では生成の表の水準 value-object の列の型 float が照らす"
@@ -8679,6 +9340,7 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("captured", "constant"),
                     [
+                        QuickErArmJsonCollection,
                         Out(
                             "method-call",
                             Accept("メソッド呼び出しの値は事前評価され captured と同じ")
@@ -8706,6 +9368,7 @@ internal static class BranchAxisLedgerEntries
                     "column-shape",
                     In("plain"),
                     [
+                        QuickErArmComputedInteger,
                         Out(
                             "no-sql-column-type",
                             LevelReason.Pending(
@@ -12698,6 +13361,7 @@ internal static class BranchAxisLedgerEntries
                     "column-shape",
                     In("column-to-column", "plain"),
                     [
+                        QuickErArmComputedInteger,
                         Out(
                             "no-sql-column-type",
                             Accept("列どうしの文字列一致は値を束縛せず、列の型の宣言を読まない")
@@ -12820,6 +13484,7 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("constant", "captured", "method-call", "implicit-char", "boxed"),
                     [
+                        QuickErArmJsonCollection,
                         UserContainsReceiverRefusedBefore(
                             "Equals(object) の引数の実行時の型を列の型と比べて常に偽へ畳む腕"
                         ),
@@ -12865,6 +13530,7 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ],
                     [
+                        QuickErArmComputedInteger,
                         Out(
                             "no-sql-column-type",
                             LevelReason.Pending(
@@ -12972,6 +13638,7 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("captured", "constant", "method-call", "immutable-array"),
                     [
+                        QuickErArmJsonCollection,
                         UserContainsReceiverRefusedBefore(
                             "NULL 許容の bool の列の .Value を述語・並び替えのキーとして読む腕"
                         ),
@@ -13000,6 +13667,7 @@ internal static class BranchAxisLedgerEntries
                     "column-shape",
                     In("plain"),
                     [
+                        QuickErArmComputedInteger,
                         Out(
                             "no-sql-column-type",
                             Accept(".Value の述語は col = 1 へ訳し、値を束縛しない")
@@ -13108,6 +13776,7 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("implicit-char", "captured", "constant"),
                     [
+                        QuickErArmJsonCollection,
                         UserContainsReceiverRefusedBefore(
                             "整数の列と比べる char の値を整数へ広げて束縛する腕"
                         ),
@@ -13148,6 +13817,7 @@ internal static class BranchAxisLedgerEntries
                     "column-shape",
                     In("plain", "preserving-conversion", "sign-cast"),
                     [
+                        QuickErArmComputedInteger,
                         Out(
                             "no-sql-column-type",
                             LevelReason.Pending(
@@ -13256,6 +13926,7 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("captured"),
                     [
+                        QuickErArmJsonCollection,
                         UserContainsReceiverRefusedBefore(
                             "varbinary(n) の列と比べる値を保存の形へ切って束縛する腕"
                         ),
@@ -13294,6 +13965,7 @@ internal static class BranchAxisLedgerEntries
                     "column-shape",
                     In("plain"),
                     [
+                        QuickErArmComputedInteger,
                         Out(
                             "no-sql-column-type",
                             LevelReason.Pending(
@@ -13450,9 +14122,11 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "value-shape",
-                    In("immutable-array"),
+                    In("immutable-array", "user-contains-receiver"),
                     [
-                        UserContainsReceiverUnanswered(FixEfCoreSlice),
+                        JsonCollectionOutsideQuickEr(
+                            "SQLite の EF Core 版の 1 本の JSON のパラメータ（json_each）の整数と decimal の書き換えは、同じ書き換えの行に依るかの判定を照らす項目 ha4 が照らす"
+                        ),
                         .. OutEach(
                             Accept(
                                 "値型のコレクションの腕は ImmutableArray の Contains の形だけで、ほかの値の形は既存の水準が受ける"
@@ -13472,6 +14146,12 @@ internal static class BranchAxisLedgerEntries
                     "column-shape",
                     In("plain", "preserving-conversion", "sign-cast"),
                     [
+                        Out(
+                            "computed-integer",
+                            AcceptAll(
+                                "値型のコレクションの通し方は列の側の式の形を読まず、条件式で作った整数の式と decimal の値の書き換え（WidenedInteger）は項目 ha4 が照らす（述語の表の行は値の形 immutable-array と組めない）。項目の分岐は SQLite の EF Core 版の書き換えだけにあり、QuickER 版・インメモリとほかの方言の EF Core 版はこの分岐を通らない"
+                            )
+                        ),
                         Out(
                             "no-sql-column-type",
                             Accept("EF Core 版は [SqlColumnType] を読まずモデルの列の型で束縛する")
@@ -13601,6 +14281,7 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("captured", "constant", "method-call", "immutable-array"),
                     [
+                        QuickErArmJsonCollection,
                         UserContainsReceiverRefusedBefore(
                             "整数の列と比べる decimal の値を範囲で振り分けて束縛する腕（SQLite の IntegralDecimalComparison）"
                         ),
@@ -13625,6 +14306,7 @@ internal static class BranchAxisLedgerEntries
                     "column-shape",
                     In("plain", "preserving-conversion", "sign-cast"),
                     [
+                        QuickErArmComputedInteger,
                         Out(
                             "no-sql-column-type",
                             LevelReason.Pending(
@@ -13747,6 +14429,7 @@ internal static class BranchAxisLedgerEntries
                         InWith("sign-cast", Predicate("ordering-sign-cast-value-include")),
                     ],
                     [
+                        QuickErArmComputedInteger,
                         Out(
                             "preserving-conversion",
                             Accept(
@@ -13863,6 +14546,7 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ],
                     [
+                        QuickErArmComputedInteger,
                         .. ScopedOutEach(
                             "bool の列は日付部品と数の変換（値を変える変換・符号だけの変換）を持たない（Nullable<bool> から bool への変換は素の列の行 nullable-bool-cast-not、利用者の bool への変換は preserving-conversion の答え）。インメモリは C# の ! を評価し、EF Core 版は否定を EF Core が翻訳する",
                             "date-part",
@@ -14034,6 +14718,12 @@ internal static class BranchAxisLedgerEntries
                     ],
                     [
                         Out(
+                            "computed-integer",
+                            AcceptAll(
+                                "条件式で作った整数のキーは値を変える変換を外に持たないので、EF Core 版の並びの組み立て（ApplyOrderings）は外の object への箱詰めをはがすだけで式を変えず、項目の腕（値を変える変換の扱い）に当たらない。QuickER 版の翻訳器（リモートの QuickER 版のサーバーを含む）は列を読む条件式のキーを断り、インメモリは C# のまま並べる"
+                            )
+                        ),
+                        Out(
                             "value-object",
                             Accept(
                                 "値オブジェクトの .Value も ToColumn の TryColumnNameCore が素の列名に読み、重複の判定は翻訳した SQL の文字列だけで決まる（素の列と同じ腕）"
@@ -14130,6 +14820,9 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ],
                     [
+                        JsonCollectionOutsideQuickEr(
+                            "EF Core 版の受け手の判定は、EF.Parameter で包んだ受け手でも評価した受け手の実行時の型と答えるメソッドで決まり、値の形 user-contains-receiver・comparer-set の行が照らす"
+                        ),
                         .. OutEach(
                             Accept(
                                 "値の式の形は受け手を作る式で、判定は評価した受け手の実行時の型と答えるメソッドで決まり、式の形に依らない（_05_QueryPipeline.scriban の BuildInClause の Evaluate の後）"
@@ -14311,6 +15004,7 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ],
                     [
+                        QuickErArmJsonCollection,
                         .. ScopedOutEach(
                             "引数が列か日付部品の Equals は値の式を持たない。値の引数の IgnoreCase の Equals の否定は、値を Evaluate が評価してから比べ（_05_QueryPipeline.scriban の EvaluateValue）、否定の腕は評価した値が null かだけで分かれるので値の式の形を読まない（値の引数の形の全体は項目 4xt4）",
                             "constant",
@@ -14343,6 +15037,7 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ],
                     [
+                        QuickErArmComputedInteger,
                         Out(
                             "preserving-conversion",
                             Accept(
@@ -14568,6 +15263,7 @@ internal static class BranchAxisLedgerEntries
                         InRows("captured", "nullable-datetime-negated-less"),
                     ],
                     [
+                        QuickErArmJsonCollection,
                         .. ScopedOutEach(
                             "値の側の形は QuickER 版の EvaluateValue が束縛する値を決めるだけで、否定の書き方（NOT (…) と NULL の行）を変えない。インメモリは C# の式を評価し、EF Core 版は EF Core が値をパラメータへ評価する",
                             "method-call",
@@ -14595,6 +15291,7 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ],
                     [
+                        QuickErArmComputedInteger,
                         .. ScopedOutEach(
                             "列の側の形は QuickER 版の SQL Server・SQLite の翻訳器が否定を見る前に列の解決（OperandSql・ColumnConversionsSql。_05_QueryPipeline.scriban）で決め、値を保つ変換・符号だけの変換は CAST・折り返しの SQL、値を変えうる変換は変換を名指しした NotSupportedException、日付部品は列の部品の SQL にする。NegatedOrdering はその SQL の側の辺に IS NULL の項を足すだけで、列の側の形を読まない（日付部品の比較は int どうしで持ち上げないので、否定は NOT (…) のまま。NULL 許容の日時の列の .Value の日付部品は C# 自身が投げる）。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない",
                             "preserving-conversion",
@@ -14649,7 +15346,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "execute-update",
                             LevelReason.Pending(
-                                FixEfCoreSlice,
+                                EfCorePendingReleaseSlice,
                                 "ExecuteUpdate は EF Core 版だけの経路で、その WHERE の否定の NULL の扱いを流す行が無い"
                             )
                         ),
@@ -14792,6 +15489,7 @@ internal static class BranchAxisLedgerEntries
                     [
                         .. ScopedOutEach(
                             "数・日時の列の形で、文字列の列の string.IsNullOrWhiteSpace に当たらない",
+                            "computed-integer",
                             "preserving-conversion",
                             "date-part",
                             "narrowing-cast",
@@ -14833,7 +15531,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "execute-update",
                             LevelReason.Pending(
-                                FixEfCoreSlice,
+                                EfCorePendingReleaseSlice,
                                 "ExecuteUpdate は EF Core 版だけの経路で、その WHERE の string.IsNullOrWhiteSpace を流す行が無い"
                             )
                         ),
@@ -14964,6 +15662,7 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     [InRows("captured", StringMatchGuardRows)],
                     [
+                        QuickErArmJsonCollection,
                         .. ScopedOutEach(
                             "ガードは列を読まない引数（ReferencesFreeParameter が偽）を値の形に依らず QueryValueEvaluator.Evaluate で評価して null かを見て、短絡の左の項も同じ評価の畳み（TryFoldCondition）で決めるので、定数・メソッド呼び出し・ラムダを含む式の値も捕捉した変数と同じ判定になる",
                             "constant",
@@ -14990,6 +15689,7 @@ internal static class BranchAxisLedgerEntries
                     [
                         .. ScopedOutEach(
                             "数・日時の列の形で、文字列一致の受け手に当たらない",
+                            "computed-integer",
                             "preserving-conversion",
                             "date-part",
                             "narrowing-cast",
@@ -15039,7 +15739,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "execute-update",
                             LevelReason.Pending(
-                                FixEfCoreSlice,
+                                EfCorePendingReleaseSlice,
                                 "ExecuteUpdate は EF Core 版の QuickErDbContext を直接使う経路で SqlQuery.Where のガードを通らず、その WHERE の文字列一致の null のパターンを流す行が無い"
                             )
                         ),
@@ -15388,7 +16088,7 @@ internal static class BranchAxisLedgerEntries
             answers
         );
 
-    /// <summary>構成の既定の軸の答え：水準を全部作っていないので、修正の区切り「EF Core」で構成を作ってから照らす</summary>
+    /// <summary>構成の既定の軸の答え：水準を全部作っていないので、区切り「台帳の EF Core の Pending の解除」で構成を作ってから照らす</summary>
     /// <param name="why">EF Core 版で何を流す行が無いか</param>
     private static AxisAnswer ConfigDefaultsPending(string why) =>
         AxisAnswer.Cross(
@@ -15397,8 +16097,8 @@ internal static class BranchAxisLedgerEntries
             [
                 .. OutEach(
                     LevelReason.Pending(
-                        FixEfCoreSlice,
-                        $"{why}（構成の既定の水準を作るのは EF Core の区切り）"
+                        EfCorePendingReleaseSlice,
+                        $"{why}（構成の既定の水準は、EF Core の版の既定・パラメータのコレクションの送り方・プールしたファクトリ・データソースを変えた構成を流す実装先がまだ無い）"
                     ),
                     "ef-core-version-default",
                     "collection-expand",
@@ -15538,8 +16238,8 @@ internal static class BranchAxisLedgerEntries
             Out(
                 "npgsql",
                 LevelReason.Pending(
-                    FixEfCoreSlice,
-                    $"{why}（Npgsql の性質の水準を作るのは EF Core の区切り）"
+                    EfCorePendingReleaseSlice,
+                    $"{why}（Npgsql の水準が照らすのは 2 つめの文脈の接続の戻し方の行だけで、パラメータの型の推定の性質を流す行はまだ無い）"
                 )
             ),
             Out(
@@ -15581,10 +16281,10 @@ internal static class BranchAxisLedgerEntries
             $"自前の Contains を持つ利用者の型の受け手は、QuickER 版の SQL Server・SQLite の翻訳器が受け手の判定（項目 tl2・4xt5）で答える Contains の型か宣言した型を名指しして NotSupportedException で断り（行 contains-receiver-user-collection・user-extension-contains-static・contains-receiver-array-list-overriding-contains ほか）、要素の値を束縛しないので、{branch}に届かない。インメモリは利用者の Contains を C# のまま呼び、翻訳の分岐を持たない。EF Core 版の生成のコードは利用者の型の受け手を書かない"
         );
 
-    /// <summary>構成の既定の軸の照らす先の無い水準の理由（修正の区切り「EF Core」が実装先の構成として作る）</summary>
+    /// <summary>構成の既定の軸の照らす先の無い水準の理由（区切り「台帳の EF Core の Pending の解除」が実装先の構成として作る）</summary>
     private static LevelReason ConfigPending(string shape) =>
         LevelReason.Pending(
-            FixEfCoreSlice,
+            EfCorePendingReleaseSlice,
             $"後から足した軸の水準で、{shape}を流す実装先の構成・述語の表の行がまだ無い（翻訳の表は製品の既定の構成だけで流す）"
         );
 
@@ -15597,15 +16297,19 @@ internal static class BranchAxisLedgerEntries
             $"後から足した軸の水準で、{driver} の接続の性質を読む分岐を名指しする因子・行がまだ無い（翻訳の表の実装先はドライバを水準に持たない）"
         );
 
-    /// <summary>EF Core の領域の照らす先の無い水準（修正の区切り「EF Core」が生成の表の水準か決まった形の行で作る）</summary>
-    private static AxisLevel EfCorePending(string id, string name, string shape) =>
-        NotCreatedLevel(
-            id,
-            name,
-            LevelReason.Pending(
-                FixEfCoreSlice,
-                $"EF Core の領域は骨組みだけで、{shape}を作る生成の表の水準・決まった形の行がまだ無い"
-            )
+    /// <summary>EF Core の領域の照らす先の無い水準（区切り「BackendParity の表を台帳の照らす先にする」が作る）</summary>
+    /// <param name="id">水準の Id</param>
+    /// <param name="name">水準の名前</param>
+    /// <param name="rows">その形を流す BackendParity の行（無ければ無いという事実）</param>
+    private static AxisLevel EfCorePending(string id, string name, string rows) =>
+        NotCreatedLevel(id, name, BackendParityPending(rows));
+
+    /// <summary>BackendParity の表がまだ台帳の照らす先でないことの理由</summary>
+    /// <param name="rows">その形を流す BackendParity の行（無ければ無いという事実）</param>
+    private static LevelReason BackendParityPending(string rows) =>
+        LevelReason.Pending(
+            BackendParityTargetSlice,
+            $"実装先どうしの一致の表（BackendParity の生成器の網羅の行・決まった形のシナリオ・SQL Server の own-write のケース）はまだ台帳の照らす先でない。{rows}"
         );
 
     /// <summary>OpenAPI の領域の照らす先の無い水準（区切り「生成の構成の行を台帳の照らす先にする」が作る）</summary>
@@ -15640,16 +16344,12 @@ internal static class BranchAxisLedgerEntries
             )
         );
 
-    /// <summary>ナビゲーションの形の領域の照らす先の無い水準（修正の区切り「EF Core」が図の特徴として作る）</summary>
-    private static AxisLevel NavigationPending(string id, string name, string shape) =>
-        NotCreatedLevel(
-            id,
-            name,
-            LevelReason.Pending(
-                FixEfCoreSlice,
-                $"ナビゲーションの形の領域は骨組みだけで、{shape}を持つ生成の表の水準・決まった形の行がまだ無い"
-            )
-        );
+    /// <summary>ナビゲーションの形の領域の照らす先の無い水準（区切り「BackendParity の表を台帳の照らす先にする」が作る）</summary>
+    /// <param name="id">水準の Id</param>
+    /// <param name="name">水準の名前</param>
+    /// <param name="rows">その形を流す BackendParity の行（無ければ無いという事実）</param>
+    private static AxisLevel NavigationPending(string id, string name, string rows) =>
+        NotCreatedLevel(id, name, BackendParityPending(rows));
 
     /// <summary>照らす先が無い水準</summary>
     private static AxisLevel NotCreatedLevel(string id, string name, LevelReason reason) =>
@@ -15703,6 +16403,107 @@ internal static class BranchAxisLedgerEntries
 
     /// <summary>事実で関係しない理由</summary>
     private static LevelReason Accept(string reason) => LevelReason.Accepted(reason);
+
+    /// <summary>値の束縛の全体で確かめた、事実で関係しない理由</summary>
+    private static LevelReason AcceptAll(string reason) => Accept(reason).Within(ValueBindingAll);
+
+    /// <summary>値の束縛の全体の成り立つ点の全部（実装先 × 書き手 × 構成から成り立たない組を除く）</summary>
+    private static EvidenceScope ValueBindingAll =>
+        EvidenceScope.All(
+            ScopeBox.Of(
+                (
+                    "target",
+                    [
+                        "EfCoreSqlServer",
+                        "EfCoreSqlite",
+                        "EfCorePostgreSql",
+                        "EfCoreMySql",
+                        "EfCoreOracle",
+                        "Remote",
+                    ]
+                ),
+                ("writer", ["generated", "user-code"]),
+                (
+                    "config",
+                    [
+                        "product-default",
+                        "ef-core-version-default",
+                        "ef-core-provider-option",
+                        "driver-connection-option",
+                    ]
+                )
+            ),
+            ScopeBox.Of(
+                ("target", ["AdoSqlServer", "AdoSqlite"]),
+                ("writer", ["generated", "user-code"]),
+                ("config", ["product-default", "driver-connection-option"])
+            ),
+            ScopeBox.Of(
+                ("target", ["InMemory"]),
+                ("writer", ["generated", "user-code"]),
+                ("config", ["product-default"])
+            )
+        );
+
+    /// <summary>分岐が QuickER 版の翻訳器・束縛だけにある項目が入れない、1 本のパラメータで送る値のリスト</summary>
+    private static LevelExclusion QuickErArmJsonCollection =>
+        Out(
+            "json-collection",
+            AcceptAll(
+                "EF.Parameter で 1 本のパラメータにしたリストは EF Core のクエリの形で、生成の QuickER 版とインメモリは EF Core を参照せずその式を受けない。EF Core 版（リモートの EF Core のサーバーを含む）は項目の分岐（QuickER 版の翻訳器・束縛）を通らない"
+            )
+        );
+
+    /// <summary>分岐が QuickER 版の翻訳器・束縛だけにある項目が入れない、利用者の型の自前の Contains</summary>
+    private static LevelExclusion QuickErArmUserContainsReceiver =>
+        Out(
+            "user-contains-receiver",
+            AcceptAll(
+                "QuickER 版の翻訳器（リモートの QuickER 版のサーバーを含む）は許可リストの外の受け手の Contains を答える型を名指しして断る（項目 tl2）ので項目の分岐に届かず、インメモリは C# の Contains をそのまま呼び、EF Core 版（リモートの EF Core のサーバーを含む）は項目の分岐を通らない"
+            )
+        );
+
+    /// <summary>分岐が QuickER 版の翻訳器・束縛だけにある項目が入れない、条件式で作った整数の式</summary>
+    private static LevelExclusion QuickErArmComputedInteger =>
+        Out(
+            "computed-integer",
+            AcceptAll(
+                "QuickER 版の翻訳器（リモートの QuickER 版のサーバーを含む）は列を読む条件式・算術を翻訳できない式として断る（docs/code-generation.md「Queries (expression tree → SQL)」）ので項目の分岐に届かず、インメモリは C# のまま評価し、EF Core 版（リモートの EF Core のサーバーを含む）は項目の分岐を通らない"
+            )
+        );
+
+    /// <summary>簡易 DSL の発行器の枝の項目が入れない水準（発行器はその形を書かない）</summary>
+    /// <param name="level">水準の Id</param>
+    /// <param name="shape">発行器が書かない形</param>
+    private static LevelExclusion DslEmitterNeverWrites(string level, string shape) =>
+        Out(
+            level,
+            AcceptAll(
+                $"簡易 DSL の発行器は{shape}を書かない（条件は列・リテラル・パラメータと演算子だけを書き、手書きの LINQ は発行器を通らない）ので、項目の分岐（発行器の枝）に届かない"
+            )
+        );
+
+    /// <summary>利用者の型の受け手の値を list の水準と同じ腕で送る EF Core 版の項目が入れない、利用者の型の自前の Contains</summary>
+    /// <param name="branch">項目の分岐</param>
+    private static LevelExclusion UserContainsSameListArm(string branch) =>
+        Out(
+            "user-contains-receiver",
+            AcceptAll(
+                $"EF Core 版（リモートの EF Core のサーバーを含む）は利用者の型の受け手の値を、自前の Contains を呼ばずに要素を列挙した値のリストとして送るか翻訳できずに断り（述語の表の EF Core 版の CommonKnown）、{branch}は list の水準と同じ腕で決まる。QuickER 版の翻訳器は許可リストの外の受け手として断り（項目 tl2）、インメモリは C# の Contains をそのまま呼ぶ"
+            )
+        );
+
+    /// <summary>
+    /// 照らす範囲に QuickER 版かインメモリを持つ項目が入れない、1 本の JSON のパラメータで送る値の並び（EF Core 版の範囲の腕は別の項目が照らす）
+    /// </summary>
+    /// <param name="efCoreArm">範囲の EF Core 版の JSON のパラメータを照らす項目と腕</param>
+    private static LevelExclusion JsonCollectionOutsideQuickEr(string efCoreArm) =>
+        Out(
+            "json-collection",
+            AcceptAll(
+                $"EF.Parameter は EF Core の関数で、範囲の QuickER 版・インメモリのクエリに現れない（作らない形 json-collection-outside-efcore）。{efCoreArm}"
+            )
+        );
 
     /// <summary>判定役が読まない宣言の点検</summary>
     private static DeclarationCheck Decl(string member, string levels) =>
@@ -15817,4 +16618,26 @@ internal static class BranchAxisLedgerEntries
         string judge,
         params AxisAnswer[] answers
     ) => new(id, finding, area, BranchAxisStatus.BoundFixed, null, binding, judge, answers, null);
+
+    /// <summary>結び済み・未修正の項目（指摘のセルの割れを、項目の Id を指摘の名前にした Pending が受ける）</summary>
+    private static BranchAxisItem BoundUnfixed(
+        string id,
+        string finding,
+        string area,
+        BranchBinding binding,
+        string judge,
+        string fixedIn,
+        params AxisAnswer[] answers
+    ) =>
+        new(
+            id,
+            finding,
+            area,
+            BranchAxisStatus.BoundUnfixed,
+            null,
+            binding,
+            judge,
+            answers,
+            fixedIn
+        );
 }

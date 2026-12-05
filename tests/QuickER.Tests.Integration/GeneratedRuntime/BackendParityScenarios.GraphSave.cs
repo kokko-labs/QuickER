@@ -292,6 +292,31 @@ public static partial class BackendParityScenarios
             ["R", "U"]
         );
 
+        // 4HB4：同じ保存の更新が手放した一意な値（顧客の name）を、後ろの更新が取る連鎖。書く順は A(4)・B(6)・C(5) で、
+        // B は A の手放す Dan を、C は B の手放す Fay を取る。C のキーは B より小さいので、同じ表の更新をキーの順に並べる
+        // EF Core では、連鎖の 2 段目（C が B の値を取る）を手放す側より先に書かないことをこの形だけが確かめる
+        yield return new(
+            "graph-updated-rows-take-unique-values-released-in-chain-against-keys",
+            [
+                .. Basic,
+                new SeedOp(new CustomerRow(4, "Dan")),
+                new SeedOp(new CustomerRow(5, "Eve")),
+                new SeedOp(new CustomerRow(6, "Fay")),
+            ],
+            [
+                new NewRootOp("A", new CustomerRow(4, "Zed"), RowState.Updated),
+                new NewRootOp("B", new CustomerRow(6, "Dan"), RowState.Updated),
+                new NewRootOp("C", new CustomerRow(5, "Fay"), RowState.Updated),
+                new SaveManyCustomersOp(["A", "B", "C"]),
+                ParityExpect.Succeeds("released-chain-succeeds"),
+                ParityExpect.Outcome("released-chain-rows", "rows=3"),
+                ParityExpect.StateRow("released-chain-first", "customers/4", "name=Zed"),
+                ParityExpect.StateRow("released-chain-second", "customers/6", "name=Dan"),
+                ParityExpect.StateRow("released-chain-third", "customers/5", "name=Fay"),
+            ],
+            noHooks
+        );
+
         // 削除する行の代替キーの値（顧客の code＝連絡先の customer_code が参照する）を、別の行の更新が取る。どの実装先も削除の後に
         // 代替キーを書いて成立する（EF Core は代替キーを自分で書くので、後回しの行を 2 つめの文脈で削除の後に保存する）
         yield return new(

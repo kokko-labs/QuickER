@@ -128,5 +128,14 @@ internal static class TableRegistry
                 "src/QuickER.Provider/Sync",
             ]
         ),
+        new(
+            "HeldBackOwnership",
+            "EF Core 版 Repository の 2 つめの文脈を戻した後の接続の持ち主の表（ドライバ × 文脈の作り方 × 貸し出しの形。DB に接続しない）",
+            [Runtime + "HeldBackOwnershipRows.cs", Runtime + "HeldBackOwnershipRuntimeTests.cs"],
+            [
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_08_EfCore.scriban",
+                "src/QuickER.Runtime.EntityFrameworkCore",
+            ]
+        ),
     ];
 }

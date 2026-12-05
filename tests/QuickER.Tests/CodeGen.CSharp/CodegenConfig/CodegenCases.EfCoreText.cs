@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using QuickER.CodeGen.CSharp;
 using QuickER.CodeGen.CSharp.Resources;
@@ -427,9 +428,219 @@ internal static partial class CodegenCases
             typeDialect: DialectNames.Sqlite
         );
 
+    // ===== 関係の形（1 対多・1 対 1 × 別の表・自己参照） =====
+
+    /// <summary>
+    /// 関係の形の図（外部キー 1 本。別の表なら customers → 子の表、自己参照なら employees → employees）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 1 対 1 は子の外部キーの列に一意制約を持たせる。どの関係も NO ACTION で、外部キーの列は NULL 許容。自己参照では
+    /// 子の側の親参照のナビゲーションを作らないので、EF Core の Fluent 構成が関係の向きを明示する形かを見る。
+    /// </para>
+    /// </remarks>
+    private static ErDiagram EfCoreText_RelationshipShapeDiagram(
+        bool selfReference,
+        RelationshipType type
+    )
+    {
+        var parentKey = Service_Column(
+            selfReference ? "id" : "customer_id",
+            "int",
+            primaryKey: true
+        );
+        var foreignKeyName = (selfReference, type) switch
+        {
+            (true, RelationshipType.OneToOne) => "successor_id",
+            (true, _) => "manager_id",
+            _ => "customer_id",
+        };
+        var foreignKey = Service_Column(foreignKeyName, "int", nullable: true, foreignKey: true);
+        var parent = selfReference
+            ? Service_Entity("employees", parentKey, foreignKey)
+            : Service_Entity("customers", parentKey);
+        var child = selfReference
+            ? parent
+            : Service_Entity(
+                type == RelationshipType.OneToOne ? "profiles" : "orders",
+                Service_Column(
+                    type == RelationshipType.OneToOne ? "profile_id" : "order_id",
+                    "int",
+                    primaryKey: true
+                ),
+                foreignKey
+            );
+
+        if (type == RelationshipType.OneToOne)
+        {
+            child.UniqueConstraints.Add(
+                new UniqueConstraint { Id = Guid.NewGuid(), ColumnIds = [foreignKey.Id] }
+            );
+        }
+
+        return new ErDiagram
+        {
+            Entities = selfReference ? [parent] : [parent, child],
+            Relationships =
+            [
+                new Relationship
+                {
+                    Id = Guid.NewGuid(),
+                    Type = type,
+                    SourceEntityId = parent.Id,
+                    TargetEntityId = child.Id,
+                    ColumnPairs = [new(parentKey.Id, foreignKey.Id)],
+                },
+            ],
+        };
+    }
+
+    /// <summary>
+    /// 関係の形の行（Fluent 構成の起点・WithOne・HasForeignKey に渡すラムダの綴りと呼ぶ順、EF Core のモデルの主と依存とナビゲーション）
+    /// </summary>
+    /// <param name="id">行の Id</param>
+    /// <param name="description">説明</param>
+    /// <param name="selfReference">自己参照か</param>
+    /// <param name="type">関係の種類</param>
+    /// <param name="principalClass">親のエンティティの型名</param>
+    /// <param name="dependentClass">子のエンティティの型名</param>
+    /// <param name="foreignKeyProperty">外部キーのプロパティ名</param>
+    /// <param name="principalToDependent">親→子のナビゲーション名</param>
+    /// <param name="dependentToPrincipal">子→親のナビゲーション名（無ければ空）</param>
+    private static ScenarioRow<CodegenCase> EfCoreText_RelationshipShapeRow(
+        string id,
+        string description,
+        bool selfReference,
+        RelationshipType type,
+        string principalClass,
+        string dependentClass,
+        string foreignKeyProperty,
+        string principalToDependent,
+        string dependentToPrincipal
+    )
+    {
+        var within = $"Entity<{principalClass}>";
+        var start = type == RelationshipType.OneToMany ? "HasMany" : "HasOne";
+
+        // 自己参照の 1 対 1 は HasOne<Self>() を引数なしで起こし、親の側のナビゲーションを WithOne へ渡す
+        // （起点にナビゲーションを渡すと、そのナビゲーションを持つ側が依存の側になり、向きが逆になる）
+        var explicitDirection = selfReference && type == RelationshipType.OneToOne;
+        IReadOnlyList<string> startMembers = explicitDirection
+            ? []
+            : [$"{principalClass}.{principalToDependent}"];
+        IReadOnlyList<string> withOneMembers =
+            explicitDirection ? [$"{principalClass}.{principalToDependent}"]
+            : dependentToPrincipal == "" ? []
+            : [$"{dependentClass}.{dependentToPrincipal}"];
+
+        return EfCoreTextRow(
+            id,
+            "EfCoreRelationshipShape",
+            description,
+            () => EfCoreText_RelationshipShapeDiagram(selfReference, type),
+            new CodeGenerationOptions
+            {
+                RootNamespace = "Test.EfCoreRelationshipShape",
+                GenerateEfCoreRepositories = true,
+            },
+            code:
+            [
+                Calls("QuickErDbContext", "OnModelCreating", start, count: 1),
+                // 鎖の呼び出しは外側（最後に呼ぶもの）から出てくる
+                CallOrder(
+                    "QuickErDbContext",
+                    "OnModelCreating",
+                    ["OnDelete", "HasForeignKey", "WithOne", start]
+                ),
+                CallLambdaMembers(
+                    "QuickErDbContext",
+                    "OnModelCreating",
+                    start,
+                    startMembers,
+                    within
+                ),
+                CallLambdaMembers(
+                    "QuickErDbContext",
+                    "OnModelCreating",
+                    "WithOne",
+                    withOneMembers,
+                    within
+                ),
+                CallLambdaMembers(
+                    "QuickErDbContext",
+                    "OnModelCreating",
+                    "HasForeignKey",
+                    [$"{dependentClass}.{foreignKeyProperty}"],
+                    within
+                ),
+            ],
+            model:
+            [
+                EfCoreModelFact.SingleForeignKey(
+                    dependentClass,
+                    principalIsPrimaryKey: true,
+                    dependentProperties: [foreignKeyProperty],
+                    deleteBehavior: DeleteBehavior.ClientNoAction,
+                    dependentToPrincipal: dependentToPrincipal,
+                    principalToDependent: principalToDependent
+                ),
+            ]
+        );
+    }
+
+    /// <summary>関係の形の行（1 対多・1 対 1 × 別の表・自己参照の 4 行）</summary>
+    private static IEnumerable<ScenarioRow<CodegenCase>> EfCoreText_RelationshipShapeRows() =>
+        [
+            EfCoreText_RelationshipShapeRow(
+                "model-efcore-relationship-one-to-many-other-table",
+                "別の表の 1 対多は HasMany(親のナビゲーション).WithOne(子のナビゲーション)",
+                selfReference: false,
+                RelationshipType.OneToMany,
+                "CustomerEntity",
+                "OrderEntity",
+                "CustomerId",
+                principalToDependent: "Orders",
+                dependentToPrincipal: "Customer"
+            ),
+            EfCoreText_RelationshipShapeRow(
+                "model-efcore-relationship-one-to-one-other-table",
+                "別の表の 1 対 1 は HasOne(親のナビゲーション).WithOne(子のナビゲーション).HasForeignKey<子>",
+                selfReference: false,
+                RelationshipType.OneToOne,
+                "CustomerEntity",
+                "ProfileEntity",
+                "CustomerId",
+                principalToDependent: "Profile",
+                dependentToPrincipal: "Customer"
+            ),
+            EfCoreText_RelationshipShapeRow(
+                "model-efcore-relationship-one-to-many-self-reference",
+                "自己参照の 1 対多は HasMany(親のナビゲーション).WithOne()（子の側の親参照を作らない）",
+                selfReference: true,
+                RelationshipType.OneToMany,
+                "EmployeeEntity",
+                "EmployeeEntity",
+                "ManagerId",
+                principalToDependent: "Employees",
+                dependentToPrincipal: ""
+            ),
+            EfCoreText_RelationshipShapeRow(
+                "model-efcore-relationship-one-to-one-self-reference",
+                "自己参照の 1 対 1 は HasOne<自分>().WithOne(親のナビゲーション).HasForeignKey<自分> で向きを明示する",
+                selfReference: true,
+                RelationshipType.OneToOne,
+                "EmployeeEntity",
+                "EmployeeEntity",
+                "SuccessorId",
+                principalToDependent: "Employee",
+                dependentToPrincipal: ""
+            ),
+        ];
+
     private static IEnumerable<ScenarioRow<CodegenCase>> EfCoreTextRows() =>
         [
             .. EfCoreText_ColumnTypeRows(),
+            .. EfCoreText_RelationshipShapeRows(),
             // --- EfCoreNonUnicodeColumnTests ---
             EfCoreText_NonUnicodeRow(
                 "model-efcore-non-unicode-varchar-sqlserver",

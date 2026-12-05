@@ -197,6 +197,16 @@ public abstract record ParityOp
                 options.Mode,
                 ct
             ),
+            EmployeeEntity e => backend
+                .Remote<IEmployeeRemoteRepository>()
+                .SaveAsync(
+                    e,
+                    options.CascadeSave,
+                    options.CascadeDelete,
+                    options.InsertWhenUpdateMissing,
+                    options.Mode,
+                    ct
+                ),
             _ => throw new ArgumentException(root.GetType().Name, nameof(root)),
         };
     }
@@ -258,6 +268,9 @@ public sealed record SeedOp(ParityRow Row) : ParityOp
             case ContactEntity c:
                 await backend.Outside.Contacts.InsertAsync(c, ct);
                 break;
+            case EmployeeEntity e:
+                await backend.Outside.Employees.InsertAsync(e, ct);
+                break;
         }
 
         return "ok";
@@ -283,6 +296,9 @@ public sealed record InsertOp(ParityRow Row) : ParityOp
             case ContactEntity c:
                 await backend.Contacts.InsertAsync(c, ct);
                 return ParityFormat.Graph(c)[0];
+            case EmployeeEntity e:
+                await backend.Remote<IEmployeeRemoteRepository>().InsertAsync(e, ct);
+                return ParityFormat.Graph(e)[0];
             default:
                 throw new InvalidOperationException();
         }
@@ -300,6 +316,9 @@ public sealed record LoadOp(string Slot, string Table, int Id) : ParityOp
             "orders" => await backend.Orders.GetByIdAsync(OrderIdValue.Create(Id), ct),
             "order_lines" => await backend.Lines.GetByIdAsync(LineIdValue.Create(Id), ct),
             "contacts" => await backend.Contacts.GetByIdAsync(ContactIdValue.Create(Id), ct),
+            "employees" => await backend
+                .Remote<IEmployeeRemoteRepository>()
+                .GetByIdAsync(IdValue.Create(Id), ct),
             _ => throw new ArgumentException(Table),
         };
 
@@ -534,9 +553,41 @@ public sealed record MarkRemovedOp(string Slot, string Key) : ParityOp
     }
 }
 
+/// <summary>
+/// 乱数の列の途中のグラフ保存が持つ形（外部キーが同じ保存のほかの行も指すのにナビゲーションは 1 本だけ・同じ保存の行が手放す
+/// 一意な名前を取る。生成器がモデルから決めて保存の手に書く。網羅の計数が読むだけで、流し方は変えない）
+/// </summary>
+[Flags]
+public enum ParityGraphShape
+{
+    /// <summary>どの形も無い</summary>
+    None = 0,
+
+    /// <summary>連絡先が、持たれている顧客のほかに、同じ保存の別の顧客も外部キーで指す（ナビゲーションのコレクションには片方だけにある）</summary>
+    ContactOtherParent = 1,
+
+    /// <summary>連絡先が、持たれている顧客を 2 本以上の外部キーで指す（ナビゲーションのコレクションには 1 つだけにある）</summary>
+    ContactSameParentTwice = 2,
+
+    /// <summary>社員が、持たれている社員のほかに、同じ保存の別の社員をもう 1 本の自己参照の外部キーで指す</summary>
+    EmployeeOtherParent = 4,
+
+    /// <summary>社員の部下と指導の 2 本の自己参照の外部キーが、同じ持ち主の社員を指す（コレクションには片方だけにある）</summary>
+    EmployeeSameParentTwice = 8,
+
+    /// <summary>根の顧客の紹介者が、同じ保存の別の顧客を指す（その顧客の紹介先のコレクションには無い）</summary>
+    ReferrerHeld = 16,
+
+    /// <summary>名前を変える顧客が、同じ保存で書く順が前の顧客の手放す一意な名前を取る</summary>
+    TakesReleasedName = 32,
+}
+
 /// <summary>スロットの根を、根の型のリポジトリでグラフ保存する</summary>
 public sealed record SaveOp(string Slot, ParitySaveOptions? Options = null) : ParityOp
 {
+    /// <summary>保存するグラフの形（乱数の列の途中の保存だけが書く）</summary>
+    public ParityGraphShape Shape { get; init; }
+
     public override async Task<string> RunAsync(ParityBackend backend, CancellationToken ct) =>
         $"rows={await SaveRootAsync(backend, Root(backend, Slot), Options ?? new(), ct)}";
 }
@@ -578,6 +629,9 @@ public sealed record SaveManyOrdersOp(
 /// <summary>複数のスロットの根（すべて顧客）を、顧客のリポジトリの複数形のグラフ保存で 1 回に保存する</summary>
 public sealed record SaveManyCustomersOp(IReadOnlyList<string> SlotNames) : ParityOp
 {
+    /// <summary>保存するグラフの形（乱数の列の途中の保存だけが書く）</summary>
+    public ParityGraphShape Shape { get; init; }
+
     public override string Name => "SaveManyCustomers";
 
     public override async Task<string> RunAsync(ParityBackend backend, CancellationToken ct)
@@ -1058,12 +1112,18 @@ public sealed record EditCustomerOp(
     string? Note = null,
     string? Code = null,
     int? Referrer = null,
-    bool ClearReferrer = false
+    bool ClearReferrer = false,
+    string? NewName = null
 ) : ParityOp
 {
     public override Task<string> RunAsync(ParityBackend backend, CancellationToken ct)
     {
         var customer = (CustomerEntity)Find(backend, Slot, $"customers/{CustomerId}");
+
+        if (NewName is not null)
+        {
+            customer.Name = NameValue.Create(NewName);
+        }
 
         if (Note is not null)
         {

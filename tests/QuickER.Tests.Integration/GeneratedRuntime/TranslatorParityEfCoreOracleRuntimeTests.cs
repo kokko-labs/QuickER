@@ -20,6 +20,10 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixture fixture)
     : TranslatorParityEfCoreRuntimeTestsBase
 {
+    /// <summary>この派生の値の束縛の Theory が流す行（基底の <see cref="TranslatorParityEfCoreRuntimeTestsBase.Binding_MatchesCSharp"/> の出どころ）</summary>
+    public static TheoryData<string> BindingIds() =>
+        BindingIdsOf<TranslatorParityEfCoreOracleRuntimeTests>();
+
     /// <summary>EF Core（Oracle）の答えが C# と割れると分かっている行と、その理由</summary>
     /// <remarks>
     /// 整数の列と decimal の列の比較は、EF Core が整数の列を相手の列の型へ CAST し、その型に入らない行で桁あふれの例外になる
@@ -36,6 +40,7 @@ public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixt
         ["int-column-greater-decimal-column"] = ColumnCast,
         ["int-column-equals-decimal-column"] = ColumnCast,
         ["int-key-sign-cast-equals-decimal-sign-boundary"] = SignOnlyCastDecimalValue,
+        ["ordering-cast-only-key"] = OrderingSignOnlyCast,
         ["ordering-ratio-with-nulls-include"] = NullsSortLast,
         ["ordering-ratio-with-nulls-include-descending"] = NullsSortLast,
         ["comparer-contravariant-object-comparer-contains"] = TranslatorFixGap,
@@ -43,6 +48,28 @@ public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixt
         [OrdinalColumnEqualsRowId] = TranslatorFixUntranslatable,
         [OrdinalContainsValueRowId] = TranslatorFixUntranslatable,
     };
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// 手書きの operator ! の行：EF Core の Oracle プロバイダが bool の定数を値オブジェクトの変換に通してリテラルを書こうとし、
+    /// InvalidCastException で断る（理由は基底の CommonKnown の同じ行）。利用者の Equals(object) を持つ要素の行：ODP.NET が利用者の型の値を
+    /// 範囲の外として断る
+    /// </remarks>
+    protected override IReadOnlyDictionary<string, Type> KnownParameterRefusals { get; } =
+        new Dictionary<string, Type>(StringComparer.Ordinal)
+        {
+            [TranslatorParityPredicateRows.ValueObjectUserNotOperator] =
+                typeof(InvalidCastException),
+            [UserEqualsElementRowId] = typeof(ArgumentException),
+        };
+
+    /// <inheritdoc />
+    /// <remarks>理由が <see cref="ColumnCast"/>（DB が ORA-01438 で断る）の行を、理由から機械的に選ぶ</remarks>
+    protected override IReadOnlySet<string> KnownRefusalsOnly { get; } =
+        KnownRows
+            .Where(pair => pair.Value is ColumnCast)
+            .Select(pair => pair.Key)
+            .ToHashSet(StringComparer.Ordinal);
 
     private const string NullsSortLast =
         "Oracle は null を最大の値とみなし、昇順で末尾・降順で先頭に並べる。EF Core はつないだ DB の並べ方に従い、C# の OrderBy は null を最小に置く（docs/code-generation.md「Known divergences from a real database」：Ordering treats null as the smallest value）";
@@ -83,18 +110,13 @@ public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixt
     protected override IReadOnlyDictionary<string, string> Known => KnownRows;
 
     /// <inheritdoc />
-    /// <remarks>利用者の Equals(object) を持つ要素の行（ODP.NET が利用者の型の値を範囲の外として断る）</remarks>
-    protected override IReadOnlyDictionary<string, Type> KnownParameterRefusals { get; } =
-        new Dictionary<string, Type>(StringComparer.Ordinal)
-        {
-            [UserEqualsElementRowId] = typeof(ArgumentException),
-        };
-
-    /// <inheritdoc />
     protected override IReadOnlyDictionary<string, string> NotApplicable => NotApplicableRows;
 
     /// <inheritdoc />
     protected override TranslatorParityEfCoreBinding Binding => Generated.Binding;
+
+    /// <inheritdoc />
+    protected override TranslatorParityEfCoreBinding ValueObjectBinding => Generated.ValueObjects;
 
     /// <inheritdoc />
     protected override async Task<ServiceProvider> CreateProviderAsync()
@@ -110,4 +132,13 @@ public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixt
                 .AddInterceptors(BindingParameterCapture.EfCoreInterceptor)
         );
     }
+
+    /// <inheritdoc />
+    protected override ServiceProvider CreateValueObjectProvider() =>
+        ValueObjectBinding.CreateProvider(options =>
+            options
+                .UseOracle(fixture.ConnectionString)
+                .IgnoreServiceProviderCacheLimit()
+                .AddInterceptors(BindingParameterCapture.EfCoreInterceptor)
+        );
 }

@@ -9,6 +9,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using QuickER.Tests.GeneratedTranslatorParityFixture;
 using QuickER.Tests.TestSupport;
+using QuickER.Tests.TestSupport.ValuePools;
 using Xunit;
 using Vo = QuickER.Tests.GeneratedTranslatorParityVoFixture;
 
@@ -94,7 +95,8 @@ public abstract class TranslatorParityRuntimeTestsBase
     /// name と group は NULL の 4 つの組を持つ（id 1＝両方非 NULL の異値・id 10＝name だけ NULL・id 11＝両方非 NULL の同値・
     /// ほか＝group が NULL）。NULL 許容の decimal の amount は 100・200・300 と、境界の 250・重複の 100・NULL を散らす。
     /// 列の型より細かい値と比べる列は id 1・2 が値を持つ（day は日付だけ・at2 と clock は 1/100 秒まで）。Unicode でない ansi は、
-    /// 列が表せない文字が化けた形の '??'（id 2）と '?'（id 4）を持つ。datetime の legacy_at は列の型でちょうど表せる値だけを持つ
+    /// 列が表せない文字が化けた形の '??'（id 2）と '?'（id 4）と、列の長さ（20）ちょうどの値（id 3。列の長さより 1 文字長い値を長さで切ると
+    /// 当たる値＝<see cref="TextPool.ExactLengthOf"/>）を持つ。datetime の legacy_at は列の型でちょうど表せる値だけを持つ
     /// （id 1・2・3 が 1/300 秒の 0・1・2 単位〔読み戻すと .000・.003・.007〕・id 5 が翌日の 0 時）。範囲の最後の値
     /// 9999-12-31 23:59:59.997 は持たない（方言切替で写す MySQL の datetime は秒の端数を持たず、丸めると範囲を出て書けない）。
     /// NULL 許容の bool の flag は true（id 1・4）・false（id 2・8）・NULL（ほか）を持つ。
@@ -154,6 +156,7 @@ public abstract class TranslatorParityRuntimeTestsBase
                 new DateTimeOffset(2024, 6, 30, 23, 30, 0, TimeSpan.Zero),
                 true,
                 amount: 300m,
+                ansi: TextPool.ExactLengthOf(AnsiLength).Value,
                 bin: [0x01, 0x00, 0x00, 0x00],
                 binFixed: [0x01],
                 legacyAt: LegacyAtBase.AddMilliseconds(7),
@@ -247,6 +250,9 @@ public abstract class TranslatorParityRuntimeTestsBase
             SmallAt = smallAt,
             Flag = flag,
         };
+
+    /// <summary>Unicode でない列 ansi の長さ（図の <c>varchar(20)</c>）</summary>
+    internal const int AnsiLength = 20;
 
     /// <summary>datetime の列 legacy_at のシードの基準の値（id 1。id 2・3 はこれに .003・.007 を足した値）</summary>
     internal static readonly DateTime LegacyAtBase = new(2024, 1, 1, 10, 0, 0);
@@ -588,6 +594,7 @@ public abstract class TranslatorParityRuntimeTestsBase
                     )
                 )
             )
+            .Concat(ComputedKeyRefusals)
             .Concat(
                 TranslatorParityPredicateRows.TranslatorFixUntranslatedRowIds.Select(id =>
                     KeyValuePair.Create(
@@ -889,6 +896,68 @@ public abstract class TranslatorParityRuntimeTestsBase
     private const string NegatedCompositeCondition =
         "docs/code-generation.md「Null compensation」の Known limitation（否定を比較の中へ押し下げるのは、否定が比較の直上にあるときだけ）。"
         + "!(a > b && c) は個々の比較を補った上で NOT (...) で包むので、中の比較が NULL で UNKNOWN になった行を NOT (UNKNOWN) が落とす（C# の持ち上げた比較は偽で、その否定は真）";
+
+    /// <summary>
+    /// QuickER 版の翻訳器が断る、値を変える変換・算術・条件式を持つ並びのキーと述語の行（5HA1・5HA2・6HA2 の EF Core 版の行の隣。
+    /// QuickER 版は形を名指しして断るので、黙って違う行を返さない）
+    /// </summary>
+    private static IEnumerable<KeyValuePair<string, KnownRefusal>> ComputedKeyRefusals =>
+        [
+            KeyValuePair.Create(
+                "ordering-sign-cast-negative-key",
+                new KnownRefusal(
+                    OrderingExpressionKey,
+                    "Only entity properties can be specified as an ordering"
+                )
+            ),
+            KeyValuePair.Create(
+                "ordering-truncating-cast-then-id",
+                new KnownRefusal(
+                    OrderingExpressionKey,
+                    "Only entity properties can be specified as an ordering"
+                )
+            ),
+            KeyValuePair.Create(
+                "ordering-cast-only-key",
+                new KnownRefusal(
+                    "並びのキーの列の側の値を変える変換（double の列の long への変換）は、C# が小数を落とし SQL が落とさないので、QuickER 版の翻訳器が変換を名指しして断る（docs/code-generation.md「Letter case, whitespace, and date parts」の Known limitation・台帳 tl1）",
+                    "can change the column's value"
+                )
+            ),
+            KeyValuePair.Create(
+                "user-decimal-tolerance-contains-int-column",
+                new KnownRefusal(
+                    "答える Contains が許可リストの外の利用者の型（ICollection<T> でない・自前の Contains）は、既定の等値で比べると分からないので、QuickER 版の翻訳器が答える型を名指しして断る（台帳 tl2）",
+                    "cannot be translated to SQL: it is not known to compare by the default equality"
+                )
+            ),
+            KeyValuePair.Create(
+                "int-conditional-with-decimal-equality-equals-decimal",
+                new KnownRefusal(
+                    ConditionalValue,
+                    "entity columns cannot appear in a value position"
+                )
+            ),
+            KeyValuePair.Create(
+                "int-conditional-with-decimal-equality-equals-int",
+                new KnownRefusal(
+                    ConditionalValue,
+                    "entity columns cannot appear in a value position"
+                )
+            ),
+            KeyValuePair.Create(
+                "decimal-list-contains-int-conditional-with-decimal-equality",
+                new KnownRefusal(ConditionalValue, "This expression cannot be translated to SQL")
+            ),
+        ];
+
+    /// <summary>列どうしの算術・算術の後の変換を持つ並びのキーの断りの理由</summary>
+    private const string OrderingExpressionKey =
+        "並びのキーは列（値を保つ変換・符号だけの変換を含む）だけを読み、列の算術とその後の変換を持つキーは SQL の列として書けないので、QuickER 版の翻訳器がキーを名指しして断る（台帳 tl1）";
+
+    /// <summary>列を読む条件式を比べる値・Contains の項目に持つ述語の断りの理由</summary>
+    private const string ConditionalValue =
+        "列を読む条件式（probe_id == 3m ? 1 : 0）は QuickER 版の翻訳器が翻訳できない式で、比べる値・Contains の項目の位置に列を置けないので断る（docs/code-generation.md「Queries (expression tree → SQL)」・台帳 ha4）";
 
     /// <summary>
     /// 述語の表（<see cref="TranslatorParityPredicateRows"/>）の 1 行が、C# と同じ行を返すことを検証する

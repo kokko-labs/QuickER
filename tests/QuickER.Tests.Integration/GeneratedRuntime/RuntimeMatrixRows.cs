@@ -18,6 +18,7 @@ public static class RuntimeFeatures
     public const string GraphSave = nameof(GraphSave);
     public const string BackendParity = nameof(BackendParity);
     public const string EfCoreExecutionStrategy = nameof(EfCoreExecutionStrategy);
+    public const string HeldBackOwnership = nameof(HeldBackOwnership);
     public const string IgnoredWrite = nameof(IgnoredWrite);
     public const string IncludeGraphSelfReference = nameof(IncludeGraphSelfReference);
     public const string NamedQuery = nameof(NamedQuery);
@@ -259,6 +260,20 @@ public static class RuntimeMatrixRows
                 RuntimeTarget.Remote
             ),
             On(Gap(Trigger, EfCoreUntested), [RuntimeTarget.EfCoreSqlServer, .. EfCoreOthers])
+        ),
+        Row(
+            RuntimeFeatures.HeldBackOwnership,
+            "保存が後回しの行を書く 2 つめの文脈を共有の接続へ差し替えて戻した後に、同じファクトリが貸し出す文脈の接続が使え、利用者の接続を破棄しない（DB に接続しない）",
+            On(
+                NotApplicable(
+                    "2 つめの文脈は EF Core 版 Repository の部品で、QuickER 版・インメモリは DbContext のファクトリを持たない。"
+                        + "リモートのクライアントもファクトリを持たず、サーバーの裏が EF Core 版なら EF Core の列が受け持つ"
+                ),
+                RuntimeTarget.AdoSqlServer,
+                RuntimeTarget.AdoSqlite,
+                RuntimeTarget.InMemory,
+                RuntimeTarget.Remote
+            )
         ),
         Row(
             RuntimeFeatures.IgnoredWrite,

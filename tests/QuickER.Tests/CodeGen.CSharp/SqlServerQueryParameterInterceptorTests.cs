@@ -36,6 +36,12 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// SaveChanges を変えないこと。datetime・smalldatetime の値は、EF Core が出どころを同じに渡す ExecuteDelete と ExecuteUpdate を、
 /// EF Core が実際に作ったコマンドの本文（TagWith のコメントの行つきも）で見分けて、ExecuteDelete の条件だけを直し、UPDATE の値を変えないこと。
 /// </para>
+/// <para>
+/// 値の並びを 1 本の JSON のパラメータで送る行（<c>EF.Parameter(list)</c> と構成の <c>UseParameterizedCollectionMode(Parameter)</c>）は、
+/// EF Core 10 が <c>[列] IN (SELECT [v].[value] FROM OPENJSON(@名前) WITH ([value] 列の型 '$') AS [v])</c> を作り、パラメータは
+/// nvarchar(4000) の JSON の文字列になる。この行は、列の型に入らない要素と型の長さより長い文字列が JSON から外れ（null を含む並びは WITH が無く、要素を変えない）、WITH の型が
+/// 列の型のままか（Unicode でない列の並びが ASCII の外の文字を持つときだけ、同じ長さの Unicode の型へ書き直す）を見る。
+/// </para>
 /// </remarks>
 public class SqlServerQueryParameterInterceptorTests
 {
@@ -43,10 +49,14 @@ public class SqlServerQueryParameterInterceptorTests
     /// <param name="Act">DbContext への操作</param>
     /// <param name="Expected">値が null でないパラメータの「値 型 精度 スケール 長さ」（コマンドの並び順）。値の型で束縛したパラメータの精度・スケール・長さは、SqlClient が値から決めた数</param>
     /// <param name="Tag">新しい行の札（減るだけの写し row-baseline.json に無い行だけ。tests/QuickER.Tests/TestSupport/CLAUDE.md「分岐の軸の台帳と新しい行の札」）</param>
+    /// <param name="OpenJsonKeepsColumnType">JSON で送る値の並び（<c>OPENJSON(@名前) WITH (...)</c>）の WITH の型が、比べる列の型のままか（null は JSON の並びを送らない行）</param>
+    /// <param name="ParameterizedCollections">構成の既定で値の並びを 1 本のパラメータで送るか（<c>UseParameterizedCollectionMode(ParameterTranslationMode.Parameter)</c>）</param>
     private sealed record InterceptRow(
         Func<ProbeContext, CancellationToken, Task> Act,
         string[] Expected,
-        RowTag? Tag = null
+        RowTag? Tag = null,
+        bool? OpenJsonKeepsColumnType = null,
+        bool ParameterizedCollections = false
     );
 
     /// <summary>札の対象の表の Id と札（減るだけの写しと照合する＝<see cref="RowBaselineTables"/>）</summary>
@@ -368,6 +378,255 @@ public class SqlServerQueryParameterInterceptorTests
                     "特性の固定：FitsDecimal の Math.Abs の腕（decimal(10,2) の最小）。束縛し直しても SqlParameter が値から精度とスケールを決め直すので、束縛し直したかは出力に出ない（Math.Abs を外す mutation は赤にならない）"
                 )
             ),
+            // ---- m6-json-collection：1 本の JSON のパラメータで送る値の並び（OPENJSON の WITH の型）。列の型に入らない要素を JSON から外し、WITH の型は列の型のまま（Unicode でない列の ASCII の外の文字だけ nvarchar へ） ----
+            ["json-decimal-fitting-list-keeps-with-type"] = new(
+                Where(
+                    new List<decimal> { 1.23m, -99999999.99m },
+                    v => x => EF.Parameter(v.Value).Contains(x.Amount)
+                ),
+                [Json("[1.23,-99999999.99]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
+            ["json-decimal-beyond-scale-element-is-dropped"] = new(
+                Where(
+                    new List<decimal> { 1.23m, 1.234m },
+                    v => x => EF.Parameter(v.Value).Contains(x.Amount)
+                ),
+                [Json("[1.23]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
+            ["json-decimal-beyond-precision-leaves-empty-list"] = new(
+                Where(
+                    new List<decimal> { 123456789.5m },
+                    v => x => EF.Parameter(v.Value).Contains(x.Amount)
+                ),
+                [Json("[]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
+            ["json-money-fitting-list-keeps-with-type"] = new(
+                Where(
+                    new List<decimal?> { 1.2345m, 922337203685477.5807m },
+                    v => x => EF.Parameter(v.Value).Contains(x.Price)
+                ),
+                [Json("[1.2345,922337203685477.5807]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
+            ["json-money-beyond-scale-leaves-empty-list"] = new(
+                Where(
+                    new List<decimal?> { 1.23456m },
+                    v => x => EF.Parameter(v.Value).Contains(x.Price)
+                ),
+                [Json("[]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
+            ["json-money-beyond-range-leaves-empty-list"] = new(
+                Where(
+                    new List<decimal?> { 922337203685477.5808m },
+                    v => x => EF.Parameter(v.Value).Contains(x.Price)
+                ),
+                [Json("[]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
+            ["json-varchar-ascii-list-keeps-with-type"] = new(
+                Where(
+                    new List<string?> { "ABC", "x" },
+                    v => x => EF.Parameter(v.Value).Contains(x.Code)
+                ),
+                [Json("[\"ABC\",\"x\"]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
+            ["json-varchar-non-ascii-is-read-as-nvarchar"] = new(
+                Where(
+                    new List<string?> { "ABC", TextEdges.KanjiNihon },
+                    v => x => EF.Parameter(v.Value).Contains(x.Code)
+                ),
+                [Json("[\"ABC\",\"\\u65E5\\u672C\"]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: false
+            ),
+            ["json-datetime-read-backs-keep-with-type"] = new(
+                Where(
+                    new List<DateTime?>
+                    {
+                        LegacyBase.AddMilliseconds(3),
+                        LegacyBase.AddMilliseconds(7),
+                    },
+                    v => x => EF.Parameter(v.Value).Contains(x.Legacy)
+                ),
+                [Json("[\"2024-01-01T10:00:00.003\",\"2024-01-01T10:00:00.007\"]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
+            ["json-datetime-between-read-backs-element-is-dropped"] = new(
+                Where(
+                    new List<DateTime?>
+                    {
+                        LegacyBase.AddMilliseconds(3),
+                        LegacyBase.AddTicks(DateTimeEdges.LegacyWindowAfterReadBackTicks),
+                    },
+                    v => x => EF.Parameter(v.Value).Contains(x.Legacy)
+                ),
+                [Json("[\"2024-01-01T10:00:00.003\"]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
+            ["json-smalldatetime-seconds-leaves-empty-list"] = new(
+                Where(
+                    new List<DateTime?> { SmallBase.AddSeconds(10) },
+                    v => x => EF.Parameter(v.Value).Contains(x.Small)
+                ),
+                [Json("[]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
+            ["json-configured-parameter-mode-datetime-leaves-empty-list"] = new(
+                Where(
+                    new List<DateTime?>
+                    {
+                        LegacyBase.AddTicks(DateTimeEdges.LegacyWindowAfterReadBackTicks),
+                    },
+                    v => x => v.Value.Contains(x.Legacy)
+                ),
+                [Json("[]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true,
+                ParameterizedCollections: true
+            ),
+            ["json-configured-parameter-mode-decimal-fitting-keeps-with-type"] = new(
+                Where(new List<decimal> { 1.23m }, v => x => v.Value.Contains(x.Amount)),
+                [Json("[1.23]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true,
+                ParameterizedCollections: true
+            ),
+            ["json-decimal-not-in-all-elements-dropped-leaves-empty-list"] = new(
+                Where(
+                    new List<decimal> { 1.234m, 123456789.5m },
+                    v => x => !EF.Parameter(v.Value).Contains(x.Amount)
+                ),
+                [Json("[]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
+            // ---- null を含む並びを DbContext へ直接書いた形：EF Core は null を外した並びを WITH の無い OPENJSON で送り、インターセプターは
+            //      列の型を読めないので要素を変えない（Query() の条件は実行器の SqlServerParameterListNulls が先に null を外す。直接の入口の既知の割り切りは
+            //      docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」） ----
+            ["json-money-not-in-with-null-on-dbcontext-left-unchanged"] = new(
+                Where(
+                    new List<decimal?> { null, 1.23456m, 1.23m },
+                    v => x => !EF.Parameter(v.Value).Contains(x.Price)
+                ),
+                [Json("[1.23456,1.23]")],
+                JsonTag
+            ),
+            ["json-datetime-in-with-null-on-dbcontext-left-unchanged"] = new(
+                Where(
+                    new List<DateTime?>
+                    {
+                        null,
+                        LegacyBase.AddTicks(DateTimeEdges.LegacyWindowAfterReadBackTicks),
+                    },
+                    v => x => EF.Parameter(v.Value).Contains(x.Legacy)
+                ),
+                [Json("[\"2024-01-01T10:00:00.0031\"]")],
+                JsonTag
+            ),
+            // ---- 時差の腕：EF Core は Local の値を時差つき・Utc の値を Z つきで JSON に書き、OPENJSON は datetime・smalldatetime へ変換できない。
+            //      C# は時刻だけを比べるので、入る要素は時差を外した時刻へ書き直す ----
+            ["json-datetime-local-read-back-is-written-without-offset"] = new(
+                Where(
+                    new List<DateTime?>
+                    {
+                        DateTime.SpecifyKind(LegacyBase.AddMilliseconds(3), DateTimeKind.Local),
+                        DateTime.SpecifyKind(
+                            LegacyBase.AddTicks(DateTimeEdges.LegacyWindowAfterReadBackTicks),
+                            DateTimeKind.Local
+                        ),
+                    },
+                    v => x => EF.Parameter(v.Value).Contains(x.Legacy)
+                ),
+                [Json("[\"2024-01-01T10:00:00.003\"]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
+            ["json-smalldatetime-utc-whole-minute-is-written-without-z"] = new(
+                Where(
+                    new List<DateTime?> { DateTime.SpecifyKind(SmallBase, DateTimeKind.Utc) },
+                    v => x => EF.Parameter(v.Value).Contains(x.Small)
+                ),
+                [Json("[\"2024-01-01T10:00:00\"]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
+            // ---- 長さの腕：型の長さより長い文字列は、どの行とも等しくないので外す（Unicode でない列も Unicode の列も） ----
+            ["json-varchar-longer-than-column-element-is-dropped"] = new(
+                Where(
+                    new List<string?> { "ABC", LongerThan(20) },
+                    v => x => EF.Parameter(v.Value).Contains(x.Code)
+                ),
+                [Json("[\"ABC\"]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
+            ["json-char-longer-than-column-leaves-empty-list"] = new(
+                Where(
+                    new List<string?> { LongerThan(4) },
+                    v => x => EF.Parameter(v.Value).Contains(x.Fixed)
+                ),
+                [Json("[]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
+            ["json-nvarchar-longer-than-column-element-is-dropped"] = new(
+                Where(
+                    new List<string?> { TextEdges.KanjiNihon, LongerThan(10) },
+                    v => x => EF.Parameter(v.Value).Contains(x.Label)
+                ),
+                [Json("[\"\\u65E5\\u672C\"]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
+            ["json-varchar-non-ascii-kept-and-longer-dropped-is-read-as-nvarchar"] = new(
+                Where(
+                    new List<string?> { TextEdges.KanjiNihon, LongerThan(20) },
+                    v => x => EF.Parameter(v.Value).Contains(x.Code)
+                ),
+                [Json("[\"\\u65E5\\u672C\"]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: false
+            ),
+            // ---- 1 つの値の並びの長さの腕は要らない：EF Core は列より長い値の長さを型の上限（varchar は 8000）にして送るので、SqlClient が切り詰めない ----
+            ["varchar-longer-than-column-is-sent-whole"] = new(
+                Where(LongerThan(20), v => x => x.Code == v.Value),
+                [$"{LongerThan(20)} AnsiString 0 0 8000"],
+                JsonTag
+            ),
+            // ---- UPDATE のコマンドの値の並びも要素だけを判定する（並びは含まれるかだけを読む） ----
+            ["json-execute-update-datetime-list-drops-element"] = new(
+                (c, ct) =>
+                {
+                    var v = new Box<List<DateTime?>>([
+                        LegacyBase.AddMilliseconds(3),
+                        LegacyBase.AddTicks(DateTimeEdges.LegacyWindowAfterReadBackTicks),
+                    ]);
+                    return c
+                        .Rows.Where(x => EF.Parameter(v.Value).Contains(x.Legacy))
+                        .ExecuteUpdateAsync(
+                            s => s.SetProperty(x => x.Quantity, x => x.Quantity),
+                            ct
+                        );
+                },
+                [Json("[\"2024-01-01T10:00:00.003\"]")],
+                JsonTag,
+                OpenJsonKeepsColumnType: true
+            ),
             // ---- SaveChanges のコマンドは変えない（列に入らない値は今までどおり列の型で送る） ----
             ["save-changes-is-left-alone"] = new(
                 async (c, ct) =>
@@ -393,6 +652,17 @@ public class SqlServerQueryParameterInterceptorTests
                 ["1 Int64 0 0 0", "1.234 Decimal 10 2 0", "日本 AnsiString 0 0 20", "0 Int32 0 0 0"]
             ),
         };
+
+    /// <summary>JSON で送る値の並びの行の札（台帳の項目 m6-json-collection）</summary>
+    private static RowTag JsonTag => RowTag.Ledger("m6-json-collection");
+
+    /// <summary>JSON で送る値の並びのパラメータの期待（EF Core が nvarchar(4000) で送る JSON の文字列。WITH の型を変えても値と型は変えない）</summary>
+    /// <param name="json">JSON の文字列</param>
+    private static string Json(string json) => $"{json} String 0 0 4000";
+
+    /// <summary>長さ n の列に入らない、n + 1 文字の ASCII の文字列（長さの腕の値）</summary>
+    /// <param name="length">列の長さ</param>
+    private static string LongerThan(int length) => new('A', length + 1);
 
     /// <summary>値のプールの正本で足した行の札（種別は既存の水準の対照。どの判定の腕かを理由に書く）</summary>
     private static RowTag CanonTag(string controlOf, string arm) =>
@@ -434,16 +704,21 @@ public class SqlServerQueryParameterInterceptorTests
     {
         var row = Rows[id];
         var recorder = new CommandRecorder();
-        var options = new DbContextOptionsBuilder<ProbeContext>()
-            .UseSqlServer("Server=unused;Database=unused;Integrated Security=true")
-            .IgnoreServiceProviderCacheLimit()
-            .AddInterceptors(SqlServerQueryParameterInterceptor.Instance, recorder)
-            .Options;
-        await using var context = new ProbeContext(options);
+        await using var context = new ProbeContext(
+            OptionsFor(row, SqlServerQueryParameterInterceptor.Instance, recorder)
+        );
 
         await row.Act(context, TestContext.Current.CancellationToken);
 
         recorder.LastParameters.Should().Equal(row.Expected);
+        OpenJsonTypes(recorder.LastCommandText)
+            .Select(type => ColumnTypes(context).Contains(type))
+            .Should()
+            .Equal(
+                row.OpenJsonKeepsColumnType is { } keeps ? [keeps] : [],
+                "WITH の型は、Unicode でない列の並びが ASCII の外の文字を持つときだけ列の型から変える（{0}）",
+                recorder.LastCommandText
+            );
     }
 
     [Fact(DisplayName = "SQL Server でない接続のコマンドには触れない")]
@@ -461,6 +736,68 @@ public class SqlServerQueryParameterInterceptorTests
 
         Describe(parameter).Should().Be("日本 AnsiString 0 0 20");
     }
+
+    /// <summary>行の構成の DbContext のオプション（接続は開かない）</summary>
+    /// <param name="row">行</param>
+    /// <param name="interceptors">インターセプター（並びのとおり）</param>
+    /// <remarks>
+    /// <para>
+    /// 値の並びを 1 本のパラメータで送る構成の行は、クエリのキャッシュを行ごとに分ける。EF Core 10 は構成の違う DbContext でも
+    /// 内部のサービスとコンパイル済みのクエリのキャッシュを共有し、同じ形の式は先にコンパイルした構成の SQL を使い回す
+    /// （分けないと <c>datetime-in-list-judges-each-element</c> が JSON の 1 本で送られ、構成の行が既定の複数のパラメータで送られる）。
+    /// </para>
+    /// </remarks>
+    private static DbContextOptions<ProbeContext> OptionsFor(
+        InterceptRow row,
+        params IInterceptor[] interceptors
+    )
+    {
+        var builder = new DbContextOptionsBuilder<ProbeContext>()
+            .UseSqlServer(
+                "Server=unused;Database=unused;Integrated Security=true",
+                sql =>
+                {
+                    if (row.ParameterizedCollections)
+                    {
+                        sql.UseParameterizedCollectionMode(ParameterTranslationMode.Parameter);
+                    }
+                }
+            )
+            .IgnoreServiceProviderCacheLimit()
+            .AddInterceptors(interceptors);
+
+        if (row.ParameterizedCollections)
+        {
+            builder.UseMemoryCache(
+                new Microsoft.Extensions.Caching.Memory.MemoryCache(
+                    new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()
+                )
+            );
+        }
+
+        return builder.Options;
+    }
+
+    /// <summary>コマンドの本文の <c>OPENJSON(@名前) WITH ([value] 型 '$')</c> の型（現れる順）</summary>
+    /// <param name="commandText">コマンドの本文</param>
+    private static IEnumerable<string> OpenJsonTypes(string commandText) =>
+        OpenJsonWith.Matches(commandText).Select(match => match.Groups["type"].Value.Trim());
+
+    /// <summary>OPENJSON の WITH の値の列の型を読む正規表現</summary>
+    private static readonly System.Text.RegularExpressions.Regex OpenJsonWith = new(
+        @"OPENJSON\(@\w+\)\s+WITH\s+\(\[value\]\s+(?<type>[^']+?)\s+'\$'\)",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant
+    );
+
+    /// <summary>モデルの列の型の名前（WITH の型が列の型のままかを見る）</summary>
+    /// <param name="context">DbContext</param>
+    private static HashSet<string> ColumnTypes(ProbeContext context) =>
+        [
+            .. context
+                .Model.GetEntityTypes()
+                .SelectMany(entity => entity.GetProperties())
+                .Select(property => property.GetColumnType()),
+        ];
 
     /// <summary>パラメータを「値 型 精度 スケール 長さ」で書く</summary>
     private static string Describe(DbParameter parameter) =>
@@ -492,6 +829,10 @@ public class SqlServerQueryParameterInterceptorTests
         public DateTime? Legacy { get; set; }
 
         public DateTime? Small { get; set; }
+
+        public decimal? Price { get; set; }
+
+        public string? Label { get; set; }
     }
 
     /// <summary>生成の Fluent と同じ構成の DbContext</summary>
@@ -519,6 +860,8 @@ public class SqlServerQueryParameterInterceptorTests
                     .IsUnicode(false);
                 entity.Property(e => e.Legacy).HasColumnName("legacy").HasColumnType("datetime");
                 entity.Property(e => e.Small).HasColumnName("small").HasColumnType("smalldatetime");
+                entity.Property(e => e.Price).HasColumnName("price").HasColumnType("money");
+                entity.Property(e => e.Label).HasColumnName("label").HasMaxLength(10);
             });
     }
 
@@ -527,6 +870,9 @@ public class SqlServerQueryParameterInterceptorTests
     /// </summary>
     private sealed class CommandRecorder : DbCommandInterceptor, IDbConnectionInterceptor
     {
+        /// <summary>最後に止めたコマンドの本文</summary>
+        public string LastCommandText { get; private set; } = "";
+
         /// <summary>最後に止めたコマンドの、値が null でないパラメータ</summary>
         public IReadOnlyList<string> LastParameters { get; private set; } = [];
 
@@ -574,6 +920,7 @@ public class SqlServerQueryParameterInterceptorTests
 
         private void Record(DbCommand command)
         {
+            LastCommandText = command.CommandText;
             LastRaw =
             [
                 .. command
@@ -598,12 +945,7 @@ public class SqlServerQueryParameterInterceptorTests
         foreach (var (id, row) in Rows)
         {
             var recorder = new CommandRecorder();
-            var options = new DbContextOptionsBuilder<ProbeContext>()
-                .UseSqlServer("Server=unused;Database=unused;Integrated Security=true")
-                .IgnoreServiceProviderCacheLimit()
-                .AddInterceptors(recorder)
-                .Options;
-            await using var context = new ProbeContext(options);
+            await using var context = new ProbeContext(OptionsFor(row, recorder));
             await row.Act(context, ct);
 
             observations.AddRange(

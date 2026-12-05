@@ -351,6 +351,17 @@ internal sealed class CSharpEfCoreRelationshipConfigModel
     /// <summary>1 対多（親がコレクションを持つ）かどうか。false は 1 対 1</summary>
     public required bool IsCollection { get; init; }
 
+    /// <summary>自己参照のリレーションか（親と子が同じ表）</summary>
+    /// <remarks>
+    /// <para>
+    /// 自己参照の 1 対 1 は、テンプレートが <c>HasOne&lt;子&gt;().WithOne(e =&gt; e.親側ナビゲーション)</c> と向きを明示する。
+    /// 自己参照では子側の親参照ナビゲーションを作らないので、ほかの 1 対 1 と同じ <c>HasOne(e =&gt; e.親側ナビゲーション).WithOne()</c> と書くと、
+    /// EF Core はそのナビゲーションを持つ側を依存の側とみなし、親側ナビゲーションが子→親の向きになる（Include と保存が逆の行を指す）。
+    /// </para>
+    /// <para>1 対多（<see cref="IsCollection"/>）はコレクションで向きが決まるので、この印を読まない。</para>
+    /// </remarks>
+    public required bool IsSelfReference { get; init; }
+
     /// <summary>FK を構成する子側プロパティ名一覧（HasForeignKey 用）</summary>
     public required IReadOnlyList<string> ForeignKeyPropertyNames { get; init; }
 

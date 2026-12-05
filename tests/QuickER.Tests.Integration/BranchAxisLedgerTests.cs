@@ -945,6 +945,8 @@ public sealed class BranchAxisLedgerTests
                             TranslatorParityBindingRows.Targets.ToHashSet(StringComparer.Ordinal),
                     StringComparer.Ordinal
                 ),
+            // 2 つめの文脈の接続の持ち主の表は、行がドライバの実装先で流れ、ドライバに依らない形の Id がその形の行の実装先の和をまとめて名指す
+            [BranchAxisLedgerEntries.HeldBackRows] = HeldBackOwnershipRows.LedgerTargets,
         };
 
     /// <summary>直結の SQLite の端末だけで流れる行の表</summary>

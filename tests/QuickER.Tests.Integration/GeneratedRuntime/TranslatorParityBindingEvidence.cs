@@ -72,6 +72,14 @@ internal static class TranslatorParityBindingEvidence
                     parameter.Value.StartsWith('[') && parameter.ProviderType != DateArrayType
                 ),
 
+            // SQL Server の EF Core 版で、1 本の JSON のパラメータで送る値の並びが C# と同じ答えになり、コマンドの文は OPENJSON のまま
+            // （要素ごとのパラメータへ展開しない＝項目 m6-json-collection の分岐を通った）
+            ["json-collection-column-type-honoured"] = (_, outcome) =>
+                outcome.Matched
+                && outcome.CommandTexts.Any(text =>
+                    text.Contains("OPENJSON", StringComparison.OrdinalIgnoreCase)
+                ),
+
             // 値オブジェクトの列の順序の演算子が null を最小とみなして訳される（項目 4xt2）：C# と同じ答えで、コマンドの文を捕まえる実装先
             // （SQL Server）では文に NULL の行を当てる IS NULL がある
             ["vo-ordering-null-as-smallest"] = (_, outcome) =>

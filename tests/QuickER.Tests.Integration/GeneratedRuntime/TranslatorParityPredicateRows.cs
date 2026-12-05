@@ -1711,6 +1711,91 @@ public static class TranslatorParityPredicateRows
                 ),
                 "tl1"
             ),
+            // ---- 5HA1（台帳 tl1）：値を変える変換を外に持つ並びのキー（負の値を持つ式の符号だけの変換・小数を落とす変換・変換だけのキー）は、
+            //      C# の並び（負の値を折り返して後ろへ回す・同じ整数へ落ちた行を同じキーとみなす）で並べる。object への箱詰めだけのキーは対照 ----
+            Ledgered(
+                OrderedProbe(
+                    "ordering-sign-cast-negative-key",
+                    "probe_id - 5 を uint へ変換したキーで昇順に並べる（C# は負の値を折り返して後ろへ回す）",
+                    x => x.ProbeId > 0,
+                    x => (uint)(x.ProbeId - 5),
+                    descending: false
+                ),
+                "tl1"
+            ),
+            Ledgered(
+                OrderedProbe(
+                    "ordering-truncating-cast-then-id",
+                    "ratio の 1/10 を int へ落としたキーで並べ、同じ値の行を probe_id の降順に並べる（C# は -0.15・0.0125・0.925 を同じ 0 とみなす）",
+                    x => x.Ratio != null,
+                    x => (int)(x.Ratio!.Value * 0.1),
+                    descending: false,
+                    thenKey: x => -x.ProbeId
+                ),
+                "tl1"
+            ),
+            Ledgered(
+                OrderedProbe(
+                    "ordering-cast-only-key",
+                    "ratio を long へ落としてから ulong へ変換したキーで昇順に並べる（列どうしの式を持たない変換だけのキー。C# は -1 を ulong の上限へ折り返す）",
+                    x => x.Ratio != null,
+                    x => (ulong)(long)x.Ratio!.Value,
+                    descending: false
+                ),
+                "tl1"
+            ),
+            OrderedProbe(
+                "ordering-boxing-only-key",
+                "probe_id で降順に並べる（キーの外にあるのは object への箱詰めだけで、値を変える変換を持たない）",
+                x => x.ProbeId > 0,
+                x => x.ProbeId,
+                descending: true
+            ) with
+            {
+                Tag = RowTag.Control(
+                    "ordering-sign-cast-negative-key",
+                    "並びのキーの外の object への箱詰めだけをはがす形は、値を変える変換を外に持たないので素の列で並べた答えのまま（値を変える変換を残す直しが箱詰めまで残さないことを照らす）"
+                ),
+            },
+            // ---- 5HA2（台帳 tl2）：ICollection<T> でない利用者の型の自前の Contains（IEnumerable<decimal> を列挙でき、±0.5 の幅で比べる）× int の列。
+            //      C# は利用者の Contains で比べる ----
+            Ledgered(
+                Probe(
+                    "user-decimal-tolerance-contains-int-column",
+                    "IEnumerable<decimal> と ±0.5 で比べる自前の Contains を持つ利用者の型（ICollection<T> でない）× int の列",
+                    x => ToleranceSet.Contains(x.ProbeId)
+                ),
+                "tl2"
+            ),
+            // ---- 6HA2（台帳 ha4）：整数と decimal の等値・Contains の整数の側の中に、整数と decimal の等値（条件式の条件）を持つ形。
+            //      外が整数どうしの等値の形は対照 ----
+            Ledgered(
+                Probe(
+                    "int-conditional-with-decimal-equality-equals-decimal",
+                    "条件式の中の probe_id == 3m を整数の側に持つ、整数と decimal の等値（外も中も整数と decimal の等値）",
+                    x => (x.ProbeId == 3m ? 1 : 0) == 1m
+                ),
+                "ha4"
+            ),
+            Ledgered(
+                Probe(
+                    "decimal-list-contains-int-conditional-with-decimal-equality",
+                    "条件式の中の probe_id == 3m を項目に持つ、decimal のリストの Contains",
+                    x => OneDecimal.Contains(x.ProbeId == 3m ? 1 : 0)
+                ),
+                "ha4"
+            ),
+            Probe(
+                "int-conditional-with-decimal-equality-equals-int",
+                "条件式の中の probe_id == 3m を整数の側に持つ、整数どうしの等値",
+                x => (x.ProbeId == 3m ? 1 : 0) == 1
+            ) with
+            {
+                Tag = RowTag.Control(
+                    "int-conditional-with-decimal-equality-equals-decimal",
+                    "外の等値が整数どうしなら、中の整数と decimal の等値だけが整数と decimal の比べになる（外の書き換えが中の等値を書き換えずに残す形と見分ける）"
+                ),
+            },
             // ---- 4XB3：[ で始まる列名 [memo の子を BulkInsertAsync で入れ（SqlBulkCopy は宛先の列名の角括弧を外す）、Include で読み戻す ----
             Ledgered(
                 OrderedProbe(
@@ -4064,6 +4149,26 @@ public static class TranslatorParityPredicateRows
         public bool Contains(int item) => _values.Exists(value => value % 10 == item % 10);
 
         public IEnumerator<int> GetEnumerator() => _values.GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() =>
+            GetEnumerator();
+    }
+
+    /// <summary>行 user-decimal-tolerance-contains-int-column の利用者の型の値（2.4 と 5）</summary>
+    private static readonly ToleranceEnumerable ToleranceSet = new([2.4m, 5m]);
+
+    /// <summary>行 decimal-list-contains-int-conditional-with-decimal-equality の decimal のリスト（1 だけ）</summary>
+    private static readonly List<decimal> OneDecimal = [1m];
+
+    /// <summary>IEnumerable&lt;decimal&gt; を列挙でき、±0.5 の幅で比べる自前の Contains を持つ、ICollection でない利用者の型</summary>
+    private sealed class ToleranceEnumerable(IEnumerable<decimal> values) : IEnumerable<decimal>
+    {
+        private readonly List<decimal> _values = [.. values];
+
+        public bool Contains(decimal item) =>
+            _values.Exists(value => Math.Abs(value - item) <= 0.5m);
+
+        public IEnumerator<decimal> GetEnumerator() => _values.GetEnumerator();
 
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() =>
             GetEnumerator();
