@@ -495,17 +495,17 @@ public abstract class TranslatorParityRuntimeTestsBase
     // ===== 述語の表 =====
 
     /// <summary>
-    /// 実装先の答えが C# と割れると分かっている probes の行と、その理由（docs/code-generation.ja.md「大文字小文字・空白・日付部品」ほかの既知の割り切りを出典にする。宣言した行が一致したら赤）
+    /// 実装先の答えが C# と割れると分かっている、並び替えでない行（probes・small_child・big_parent・整数部の大きい probes・シードの組を足した probes・値オブジェクトの列）と、その理由（docs/code-generation.ja.md「大文字小文字・空白・日付部品」ほかの既知の割り切りを出典にする。宣言した行が一致したら赤）
     /// </summary>
     protected virtual IReadOnlyDictionary<string, string> Known { get; } =
         new Dictionary<string, string>(StringComparer.Ordinal);
 
-    /// <summary>割れると宣言した行が述語の表の probes の行に実在することを表明する（行の改名で宣言が黙って効かなくなるのを防ぐ）</summary>
-    [Fact(DisplayName = "[翻訳パリティ] 割れると宣言した行は述語の表の probes の行に実在する")]
+    /// <summary>割れると宣言した行が述語の表の並び替えでない行に実在することを表明する（行の改名で宣言が黙って効かなくなるのを防ぐ）</summary>
+    [Fact(DisplayName = "[翻訳パリティ] 割れると宣言した行は述語の表の並び替えでない行に実在する")]
     public void Known_NamesExistingProbeRows()
     {
         var probeIds = TranslatorParityPredicateRows
-            .Table.Where(row => row.Input is ProbePredicate)
+            .Table.Where(row => row.Input is not OrderedProbePredicate)
             .Select(row => row.Id)
             .ToHashSet();
 
@@ -567,19 +567,15 @@ public abstract class TranslatorParityRuntimeTestsBase
                 )
             )
             .Concat(
-                TranslatorParityPredicateRows
-                    .ContainsReceiverRefusedRowIds.Append(
-                        TranslatorParityPredicateRows.StaticContainsNonComparerThirdArgument
-                    )
-                    .Select(id =>
-                        KeyValuePair.Create(
-                            id,
-                            new KnownRefusal(
-                                "受け手を列挙しても比べる値が出ない Contains（ILookup・KeyedCollection・非ジェネリックの辞書）と、3 つめの引数が比較器でない静的な Contains は、IN にできないので QuickER 版の翻訳器が翻訳できない式として断る（区切り fix-binding-m4 のフェーズ 3）",
-                                "This expression cannot be translated to SQL"
-                            )
+                TranslatorParityPredicateRows.ContainsReceiverRefusedRowIds.Select(id =>
+                    KeyValuePair.Create(
+                        id,
+                        new KnownRefusal(
+                            "受け手を列挙しても比べる値が出ない Contains（ILookup・KeyedCollection・非ジェネリックの辞書）は、IN にできないので QuickER 版の翻訳器が翻訳できない式として断る（区切り fix-binding-m4 のフェーズ 3）",
+                            "This expression cannot be translated to SQL"
                         )
                     )
+                )
             )
             .Concat(
                 TranslatorParityPredicateRows.UnknownContainsRefusedRowIds.Select(id =>
@@ -592,7 +588,307 @@ public abstract class TranslatorParityRuntimeTestsBase
                     )
                 )
             )
+            .Concat(
+                TranslatorParityPredicateRows.TranslatorFixUntranslatedRowIds.Select(id =>
+                    KeyValuePair.Create(
+                        id,
+                        new KnownRefusal(
+                            "静的な string.Equals の 3 引数・利用者の IComparable の型の Contains は、QuickER 版の翻訳器が今は翻訳できない式として断る（修正の区切り「翻訳器」で見る。指摘 5S2T10・6XTA2・5XTB3）",
+                            "This expression cannot be translated to SQL"
+                        )
+                    )
+                )
+            )
+            .Concat(
+                TranslatorParityPredicateRows.ComparerLinqRefusedRowIds.Select(id =>
+                    KeyValuePair.Create(
+                        id,
+                        new KnownRefusal(
+                            "比較器つきの集合の上の Cast・Concat・OfType の結果の Contains は、QuickER 版の翻訳器が受け手の比較器を名指しして断る（修正の区切り「翻訳器」で見る。指摘 5S2T5）",
+                            "cannot be translated to SQL: the comparer decides"
+                        )
+                    )
+                )
+            )
+            .Append(
+                KeyValuePair.Create(
+                    TranslatorParityPredicateRows.StringMatchComparisonOverloadValue,
+                    new KnownRefusal(
+                        "StringComparison を渡す文字列一致（Contains(string, StringComparison)）は翻訳の対象の外で、QuickER 版の翻訳器が翻訳できない式として断る（今の振る舞い。null なら絞らない書き方の左で決まる形は右を翻訳しないので断らない。修正の区切り「翻訳器」の指摘 6S2T5 の隣の行）",
+                        "This expression cannot be translated to SQL"
+                    )
+                )
+            )
+            .Concat(
+                TranslatorParityPredicateRows.StringMatchConditionalRowIds.Select(id =>
+                    KeyValuePair.Create(
+                        id,
+                        new KnownRefusal(
+                            "条件演算子（test ? a : b）は翻訳の対象の外で、QuickER 版の翻訳器が翻訳できない式として断る（docs/code-generation.md「Queries (expression tree → SQL)」の Supported の一覧に無い形。文字列一致のガードは C# が評価しない枝の null のパターンを断らないので、断るのは翻訳器。修正の区切り「翻訳器」の指摘 6S2T5 の隣の行）",
+                            "This expression cannot be translated to SQL"
+                        )
+                    )
+                )
+            )
+            .Append(
+                KeyValuePair.Create(
+                    TranslatorParityPredicateRows.ExplicitContainsStatic,
+                    new KnownRefusal(
+                        "ICollection の Contains を明示で再実装した List の派生を受け手にした静的な Enumerable.Contains は、QuickER 版の翻訳器が答える型を名指しして断る（修正の区切り「翻訳器」で見る。指摘 5XTB2）",
+                        "cannot be translated to SQL: it is not known to compare by the default equality"
+                    )
+                )
+            )
+            .Concat(
+                TranslatorParityPredicateRows.LinqResultRefusedRowIds.Select(id =>
+                    KeyValuePair.Create(
+                        id,
+                        new KnownRefusal(
+                            "受け手が System.Linq の演算子の結果の Contains は、.NET が比べ方（元の集合の比較器か既定の等値）を演算子ごとに決め、版で変わりうるので、QuickER 版の翻訳器が中身に依らず名指しして断る（修正の区切り「翻訳器」・指摘 5S2T5。docs/code-generation.md の Contains の段落）",
+                            "the result of a LINQ operator"
+                        )
+                    )
+                )
+            )
+            .Concat(
+                TranslatorParityPredicateRows.ValueOrderedComparerRefusedRowIds.Select(id =>
+                    KeyValuePair.Create(
+                        id,
+                        new KnownRefusal(
+                            "値の順で比べる型でない既定の順序の比較器（Comparer<object>.Default・利用者と生成の値オブジェクトの CompareTo）は、比べ方が値の型の実装で決まり SQL で走らせられないので、QuickER 版の翻訳器が比較器を名指しして断る（修正の区切り「翻訳器」・指摘 5XTB3。docs/code-generation.md の比較器の段落）",
+                            "cannot be translated to SQL: the comparer decides"
+                        )
+                    )
+                )
+            )
+            .Concat(
+                TranslatorParityPredicateRows.CultureStringComparisonRowIds.Select(id =>
+                    KeyValuePair.Create(
+                        id,
+                        new KnownRefusal(
+                            "カルチャの StringComparison（CurrentCulture・InvariantCulture とその IgnoreCase）の Equals は、カルチャの規則（ソフトハイフンを無視・合成と分解を等しいとみなす）に DB の照合順序が従わないので、QuickER 版の翻訳器が比べ方を名指しして断る（修正の区切り「翻訳器」・指摘 5S2T10。docs/code-generation.md「Letter case, whitespace, and date parts」）",
+                            "the culture's rules decide"
+                        )
+                    )
+                )
+            )
+            .Concat(TranslatorFixRefusals)
             .ToDictionary(StringComparer.Ordinal);
+
+    /// <summary>値オブジェクトに手書きした演算子の行を断る理由（5XTA1・5XTA2・6S2T2）</summary>
+    private const string UserValueObjectOperator =
+        "値オブジェクトに手書きした演算子（== ・ != ・内包型との順序の演算子。Equals(string) のガードの != を含む）は SQL で走らせられない利用者のコードなので、QuickER 版の翻訳器が演算子を名指しして断る（修正の区切り「翻訳器」・指摘 5XTA1・5XTA2・6S2T2。docs/code-generation.md「Null compensation」の利用者の演算子）";
+
+    /// <summary>Equals を上書きした値オブジェクトの行を断る理由（6S2T8・Q7）</summary>
+    private const string UserValueObjectEquals =
+        "Equals を上書きした値オブジェクトの ==・Equals・IN は、基底を呼ぶだけの上書きでも翻訳器が上書きの中身を読めないので、QuickER 版の翻訳器が上書きした型を名指しして断る（修正の区切り「翻訳器」・指摘 6S2T8 と Q7）";
+
+    /// <summary>Enumerable・MemoryExtensions でない静的な Contains の行を断る理由（5XTA4）</summary>
+    private const string NonFrameworkStaticContains =
+        "利用者の拡張メソッドの Contains（3 つめの引数が比較器でないものを含む）と Queryable.Contains は、IN と読める Enumerable.Contains・MemoryExtensions.Contains でないので、QuickER 版の翻訳器が宣言した型を名指しして断る（修正の区切り「翻訳器」・指摘 5XTA4）";
+
+    /// <summary>Contains を override した集合の派生の行を断る理由（5XTB2）</summary>
+    private const string OverridingContains =
+        "Contains を override した ArrayList・SortedSet の派生は、実行時の型で引き直した答えるメソッドがフレームワークの外にあるので、QuickER 版の翻訳器が答える型を名指しして断る（修正の区切り「翻訳器」・指摘 5XTB2）";
+
+    /// <summary>要素の型が object の並びの、利用者の Equals(object) を持つ要素の行を断る理由（4XT5）</summary>
+    private const string UserEqualsObjectElement =
+        "要素の型が object の並びの Contains は要素の Equals(object) が答えるので、列の型と違う型の要素がその型を上書きした利用者の Equals(object) を持つと、QuickER 版の翻訳器が上書きした型を名指しして断る（修正の区切り「翻訳器」・指摘 4XT5。docs/code-generation.md「Null compensation」の要素の型が object の並び）";
+
+    /// <summary>静的な型が object の辺を持つ == / != の行を断る理由（4XT5 の隣）</summary>
+    private const string ObjectReferenceEquality =
+        "静的な型が object の辺を持つ == と != は、C# では参照の比較になる（箱に入れた値はどの行でも等しくなく、読み戻した文字列は比べる値と別のインスタンス）ので、null の定数との比較を除き、QuickER 版の翻訳器が型の種類を見ずに断る（修正の区切り「翻訳器」・指摘 4XT5 の隣。docs/code-generation.md「Null compensation」）";
+
+    /// <summary>静的な型が object の辺を持つ == / != を断る例外の文の断片</summary>
+    private const string ObjectReferenceEqualityFragment =
+        "An == or != with an operand of static type object is a reference comparison";
+
+    /// <summary>列の側の数でない変換の行を断る理由（5S2T11・6XTB7・6S2T3）</summary>
+    private const string ColumnNonNumericConversion =
+        "列の側の数でない変換（DateTime から DateTimeOffset・利用者の変換演算子）は SQL が列の値で繰り返せないので、QuickER 版の翻訳器が変換を名指しして断る（修正の区切り「翻訳器」・指摘 5S2T11・6XTB7・6S2T3。docs/code-generation.md「Letter case, whitespace, and date parts」の列の側の変換）";
+
+    /// <summary>
+    /// 修正の区切り「翻訳器」で直した行のうち、利用者のコードが答える比較・Equals・IN・Contains と列の側の数でない変換を、QuickER 版の
+    /// 翻訳器（SQL Server・SQLite）が名指しして断る行と、例外の文の断片
+    /// </summary>
+    private static IReadOnlyDictionary<string, KnownRefusal> TranslatorFixRefusals { get; } =
+        new Dictionary<string, KnownRefusal>(StringComparer.Ordinal)
+        {
+            ["vo-xy-user-equality-value"] = new(
+                UserValueObjectOperator,
+                "A user-defined operator op_Equality of XYValue"
+            ),
+            ["vo-xy-user-equality-negated-value"] = new(
+                UserValueObjectOperator,
+                "A user-defined operator op_Equality of XYValue"
+            ),
+            ["vo-xy-user-equality-null-variable"] = new(
+                UserValueObjectOperator,
+                "A user-defined operator op_Equality of XYValue"
+            ),
+            ["vo-xy-user-equality-negated-null-variable"] = new(
+                UserValueObjectOperator,
+                "A user-defined operator op_Equality of XYValue"
+            ),
+            ["vo-xy-user-equality-not-equals-value"] = new(
+                UserValueObjectOperator,
+                "A user-defined operator op_Inequality of XYValue"
+            ),
+            ["vo-xy-user-equality-not-equals-null-variable"] = new(
+                UserValueObjectOperator,
+                "A user-defined operator op_Inequality of XYValue"
+            ),
+            ["vo-xy-user-equals-string"] = new(
+                UserValueObjectOperator,
+                "A user-defined operator op_Inequality of XYValue"
+            ),
+            ["vo-xy-user-equals-string-negated"] = new(
+                UserValueObjectOperator,
+                "A user-defined operator op_Inequality of XYValue"
+            ),
+            ["vo-ratio-user-ordered-raw-less"] = new(
+                UserValueObjectOperator,
+                "A user-defined operator op_LessThan of ValueObjectOrderedBase"
+            ),
+            ["vo-ratio-user-ordered-raw-less-negated"] = new(
+                UserValueObjectOperator,
+                "A user-defined operator op_LessThan of ValueObjectOrderedBase"
+            ),
+            ["vo-ratio-user-ordered-raw-greater"] = new(
+                UserValueObjectOperator,
+                "A user-defined operator op_GreaterThan of ValueObjectOrderedBase"
+            ),
+            ["vo-ratio-user-ordered-raw-greater-negated"] = new(
+                UserValueObjectOperator,
+                "A user-defined operator op_GreaterThan of ValueObjectOrderedBase"
+            ),
+            ["vo-group-user-equals-operator"] = new(
+                UserValueObjectEquals,
+                "A user-defined Equals of GroupValue"
+            ),
+            ["vo-group-user-equals-method"] = new(
+                UserValueObjectEquals,
+                "A user-defined Equals of GroupValue"
+            ),
+            ["vo-group-user-equals-object"] = new(
+                UserValueObjectEquals,
+                "A user-defined Equals of GroupValue"
+            ),
+            ["vo-group-user-equals-list-contains"] = new(
+                UserValueObjectEquals,
+                "A user-defined Equals of GroupValue"
+            ),
+            ["vo-group-user-equals-hash-set-contains"] = new(
+                UserValueObjectEquals,
+                "A user-defined Equals of GroupValue"
+            ),
+            ["vo-ansi-base-only-equals-operator"] = new(
+                UserValueObjectEquals,
+                "A user-defined Equals of AnsiValue"
+            ),
+            ["vo-ansi-base-only-equals-method"] = new(
+                UserValueObjectEquals,
+                "A user-defined Equals of AnsiValue"
+            ),
+            ["vo-ansi-base-only-equals-list-contains"] = new(
+                UserValueObjectEquals,
+                "A user-defined Equals of AnsiValue"
+            ),
+            ["vo-ansi-base-only-equals-hash-set-contains"] = new(
+                UserValueObjectEquals,
+                "A user-defined Equals of AnsiValue"
+            ),
+            ["user-extension-contains-static"] = new(
+                NonFrameworkStaticContains,
+                "A user-defined Contains of IgnoreCaseStringArrayExtensions"
+            ),
+            ["user-extension-contains-static-negated"] = new(
+                NonFrameworkStaticContains,
+                "A user-defined Contains of IgnoreCaseStringArrayExtensions"
+            ),
+            [TranslatorParityPredicateRows.StaticContainsNonComparerThirdArgument] = new(
+                NonFrameworkStaticContains,
+                "A user-defined Contains of TranslatorParityContainsExtensions"
+            ),
+            ["queryable-contains-over-list"] = new(
+                NonFrameworkStaticContains,
+                "A Contains declared by Queryable"
+            ),
+            ["boxed-list-contains-user-equals-element"] = new(
+                UserEqualsObjectElement,
+                "A user-defined Equals of TranslatorParityPredicateRows.IntEqualKey"
+            ),
+            ["boxed-decimal-bigint-equals-boxed-value"] = new(
+                ObjectReferenceEquality,
+                ObjectReferenceEqualityFragment
+            ),
+            ["boxed-decimal-bigint-not-equals-boxed-value"] = new(
+                ObjectReferenceEquality,
+                ObjectReferenceEqualityFragment
+            ),
+            ["boxed-name-equals-boxed-name-value"] = new(
+                ObjectReferenceEquality,
+                ObjectReferenceEqualityFragment
+            ),
+            ["boxed-name-equals-boxed-same-column"] = new(
+                ObjectReferenceEquality,
+                ObjectReferenceEqualityFragment
+            ),
+            ["boxed-name-one-side-object-value"] = new(
+                ObjectReferenceEquality,
+                ObjectReferenceEqualityFragment
+            ),
+            ["contains-receiver-array-list-overriding-contains"] = new(
+                OverridingContains,
+                "A Contains answered by TranslatorParityPredicateRows.IgnoreCaseArrayList"
+            ),
+            ["contains-receiver-sorted-set-overriding-contains"] = new(
+                OverridingContains,
+                "A Contains answered by TranslatorParityPredicateRows.NeighborSortedSet"
+            ),
+            ["column-datetime-to-offset-greater-or-equal"] = new(
+                ColumnNonNumericConversion,
+                "The conversion from DateTime to DateTimeOffset"
+            ),
+            ["user-conversion-date-part-fiscal-year"] = new(
+                ColumnNonNumericConversion,
+                "The conversion from DateTime to FiscalDate"
+            ),
+            ["vo-name-user-bool"] = new(
+                ColumnNonNumericConversion,
+                "The conversion from NameValue to Boolean"
+            ),
+            ["vo-name-user-bool-not"] = new(
+                ColumnNonNumericConversion,
+                "The conversion from NameValue to Boolean"
+            ),
+            ["vo-name-user-bool-double-not"] = new(
+                ColumnNonNumericConversion,
+                "The conversion from NameValue to Boolean"
+            ),
+            ["vo-xy-user-conversion-to-string"] = new(
+                ColumnNonNumericConversion,
+                "The conversion from XYValue to String"
+            ),
+            ["vo-xy-user-conversion-to-string-like"] = new(
+                ColumnNonNumericConversion,
+                "The conversion from XYValue to String"
+            ),
+        };
+
+    /// <summary>
+    /// QuickER 版の SQL Server・SQLite の両方で C# と違う行を返す、組み立てた条件の全体の否定の行と、その理由。
+    /// 派生の <c>Known</c> が足す。インメモリは C# のまま評価するので載せない
+    /// </summary>
+    protected static IReadOnlyDictionary<string, string> QuickErNegatedCompositeKnown { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["nullable-decimal-negated-greater-inside-and"] = NegatedCompositeCondition,
+        };
+
+    private const string NegatedCompositeCondition =
+        "docs/code-generation.md「Null compensation」の Known limitation（否定を比較の中へ押し下げるのは、否定が比較の直上にあるときだけ）。"
+        + "!(a > b && c) は個々の比較を補った上で NOT (...) で包むので、中の比較が NULL で UNKNOWN になった行を NOT (UNKNOWN) が落とす（C# の持ち上げた比較は偽で、その否定は真）";
 
     /// <summary>
     /// 述語の表（<see cref="TranslatorParityPredicateRows"/>）の 1 行が、C# と同じ行を返すことを検証する
@@ -772,7 +1068,8 @@ public abstract class TranslatorParityRuntimeTestsBase
                     Repository<ISmallChildRepository>(),
                     child.Predicate,
                     c => c.Id,
-                    CrossTypeChildCount
+                    CrossTypeChildCount,
+                    known: Known.GetValueOrDefault(id)
                 );
                 break;
 
@@ -787,7 +1084,8 @@ public abstract class TranslatorParityRuntimeTestsBase
                     parents,
                     parent.Predicate,
                     p => p.Id,
-                    WideBigParents().Count
+                    WideBigParents().Count,
+                    known: Known.GetValueOrDefault(id)
                 );
                 break;
 
@@ -812,7 +1110,27 @@ public abstract class TranslatorParityRuntimeTestsBase
                     probes,
                     wide.Predicate,
                     p => p.ProbeId,
-                    SeedProbes().Count + WideProbes().Count
+                    SeedProbes().Count + WideProbes().Count,
+                    known: Known.GetValueOrDefault(id)
+                );
+                break;
+
+            case SeededProbePredicate seeded:
+                var seededProbes = Repository<IProbeRepository>();
+                var seedSet = TranslatorParityPredicateRows.SeedSet(seeded.Seed);
+
+                foreach (var seed in seedSet)
+                {
+                    await seededProbes.InsertAsync(seed, Ct);
+                }
+
+                await ShouldMatchCSharpAsync(
+                    seededProbes,
+                    seeded.Predicate,
+                    p => p.ProbeId,
+                    SeedProbes().Count + seedSet.Count,
+                    BinaryColumnLengths,
+                    Known.GetValueOrDefault(id)
                 );
                 break;
 
@@ -841,6 +1159,20 @@ public abstract class TranslatorParityRuntimeTestsBase
                     )
                         .Select(p => p.ProbeId.Value)
                         .ToList();
+
+                    if (Known.TryGetValue(id, out var valueObjectKnown))
+                    {
+                        actual
+                            .Should()
+                            .NotBeEquivalentTo(
+                                expected,
+                                "条件 {0} は C# と割れると宣言している（{1}）。一致するようになったら宣言を消す",
+                                valueObject.Predicate,
+                                valueObjectKnown
+                            );
+
+                        break;
+                    }
 
                     actual
                         .Should()

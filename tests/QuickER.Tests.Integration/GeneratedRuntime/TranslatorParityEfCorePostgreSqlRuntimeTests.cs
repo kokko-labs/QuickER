@@ -32,6 +32,9 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
         string
     >(StringComparer.Ordinal)
     {
+        ["boxed-decimal-bigint-equals-boxed-value"] = ObjectReferenceEquality,
+        ["boxed-decimal-bigint-not-equals-boxed-value"] = ObjectReferenceEquality,
+        ["boxed-decimal-bigint-equals-method-boxed-value"] = BoxedReceiverEqualsObject,
         ["datetime2-scaled-equals-finer"] = SubMicrosecond,
         ["datetime2-scaled-less-finer"] = SubMicrosecond,
         ["time-scaled-equals-finer"] = SubMicrosecond,
@@ -41,10 +44,20 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
         ["offset-greater-or-equal-instant"] = NonUtcOffset,
         ["offset-negated-equals"] = NonUtcOffset,
         ["offset-in-mixed-offsets"] = NonUtcOffset,
+        ["comparer-default-offset-comparer-contains"] = NonUtcOffset,
         ["int-key-sign-cast-equals-decimal-sign-boundary"] = SignOnlyCastDecimalValue,
         ["ordering-ratio-with-nulls-include"] = NullsSortLast,
         ["ordering-ratio-with-nulls-include-descending"] = NullsSortLast,
+        ["comparer-contravariant-object-comparer-contains"] = TranslatorFixGap,
+        ["comparer-sorted-object-set-contains"] = TranslatorFixGap,
+        ["column-datetime-to-offset-greater-or-equal"] = TranslatorFixColumnOffsetConversion,
+        [OrdinalColumnEqualsRowId] = TranslatorFixUntranslatable,
+        [OrdinalContainsValueRowId] = TranslatorFixUntranslatable,
+        ["nullable-decimal-columns-negated-greater"] = NumericMoneyColumns,
     };
+
+    private const string NumericMoneyColumns =
+        "decimal の列（numeric(10,2)）と money の列の比較は、PostgreSQL に numeric と money の比較の演算子が無いので、否定の有無に依らず operator does not exist（42883）で断る（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の money の既知の割り切り）";
 
     private const string NullsSortLast =
         "PostgreSQL は null を最大の値とみなし、昇順で末尾・降順で先頭に並べる。EF Core はつないだ DB の並べ方に従い、C# の OrderBy は null を最小に置く（docs/code-generation.md「Known divergences from a real database」：Ordering treats null as the smallest value）";
@@ -53,11 +66,24 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
         "PostgreSQL の timestamptz は時差 0（UTC）の値だけを扱い、Npgsql が時差 0 でない DateTimeOffset のパラメータを ArgumentException で断る（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の DateTimeOffset の既知の割り切り）";
 
     /// <inheritdoc />
-    /// <remarks>時差 0 でない DateTimeOffset と比べる行（Npgsql が timestamptz へ送れないとして断る）</remarks>
+    /// <remarks>
+    /// 時差 0 でない DateTimeOffset と比べる行（Npgsql が timestamptz へ送れないとして断る）と、利用者の Equals(object) を持つ要素の行
+    /// （Npgsql が利用者の型を integer として書けないとして断る）
+    /// </remarks>
     protected override IReadOnlyDictionary<string, Type> KnownParameterRefusals { get; } =
-        KnownRows
-            .Where(pair => pair.Value == NonUtcOffset)
-            .ToDictionary(pair => pair.Key, _ => typeof(ArgumentException), StringComparer.Ordinal);
+        new Dictionary<string, Type>(
+            KnownRows
+                .Where(pair => pair.Value == NonUtcOffset)
+                .ToDictionary(
+                    pair => pair.Key,
+                    _ => typeof(ArgumentException),
+                    StringComparer.Ordinal
+                ),
+            StringComparer.Ordinal
+        )
+        {
+            [UserEqualsElementRowId] = typeof(NotSupportedException),
+        };
 
     private const string SubMicrosecond =
         "PostgreSQL の timestamp・time はマイクロ秒までしか持たず、Npgsql が 1 マイクロ秒より細かい値を切り詰めて比べる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）";

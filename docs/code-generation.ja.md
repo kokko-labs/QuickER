@@ -565,6 +565,9 @@ NULL 許容の `bool` の列を素の条件に書く形（`x.IsShipped != null &
 並び替えでは、`NULL` の行は SQL が `NULL` を並べる位置に並びます（C# はその行で例外になります）。
 クロージャの変数・定数・それらどうしの比較のように列を読まない部分は、翻訳の前に評価して定数の条件にします。
 `&&` と `||` は C# と同じく左辺で結果が決まればそこで止まるため、`filter == null || x.Name == filter` は `filter` が null のとき何も絞りません。
+文字列一致のパターンも同じで、`filter` が null のとき、`filter == null || x.Name.Contains(filter)` は何も絞らず、`filter != null && x.Name.Contains(filter)` はどの行にも一致しません。
+列を読まない条件の `test ? a : b` も、C# が選ぶ枝だけを見るため、`filter == null ? true : x.Name.Contains(filter)` は EF Core とインメモリで何も絞りません（QuickER 版の Repository は条件演算子を翻訳しません）。
+C# が評価する位置の `null` のパターンは、どの実装先でも `ArgumentNullException` になります。
 射影（Select）・GroupBy・Join・算術式は未対応で、実行時例外になります（生 SQL か EF Core で回避してください）。
 
 **ナビゲーションプロパティは述語にも並び替えキーにも書けません。**
@@ -630,34 +633,49 @@ IN 検索には、表に収まらない場合がいくつかあります。
 既定と同じ比べ方の比較器（`StringComparer.Ordinal`）も、既定のインスタンスでなければ断ります。
 DB は照合順序で比べ、渡した比較器とそろう保証が無いためです。
 C# では比較器がどの値を等しいとみなすかを決めますが、`IN` は DB の規則で値そのものを比べるためです。
-`null` の比較器・`EqualityComparer<T>.Default`・`string` 以外の型の `Comparer<T>.Default` は素の `IN` になります。
-`Comparer<string>.Default`（比較器を渡さずに作った `SortedSet<string>` の比較器）は今のカルチャで比べるので、これも断ります。
+`null` の比較器と `EqualityComparer<T>.Default` は素の `IN` になります。
+`Comparer<T>.Default` が素の `IN` になるのは、値そのものの順で比べる型（数の型・`char`・`bool`・列挙・`DateTime`・`DateTimeOffset`・`TimeSpan`・`DateOnly`・`TimeOnly`・`Guid`）のときだけです。
+それ以外の型の `Comparer<T>.Default` は、型自身の `CompareTo` を走らせるので、nullable の形も含めて断ります。
+比較器を渡さずに作った `SortedSet<string>` の比較器 `Comparer<string>.Default`（今のカルチャで比べる）・要素ごとの `CompareTo` を走らせる `Comparer<object>.Default`・値オブジェクトや自分で定義した型の既定の比較器が当たります。
+`Equals` を上書きした型の値オブジェクトの `Contains` も、既定の等値がその上書きを走らせるので、同じ理由で断ります。
 キーで答えるのに、列挙してもそのキーが出ない受け手（`ILookup`・`KeyedCollection`・`Hashtable` などの非ジェネリックの辞書）の `Contains` は、値のリストとして読めないので断ります。
 
 `Contains` を `IN` にするのは、コレクション自身の `Contains` が既定の等値か、読める比較器で比べると分かるときだけです。
 配列・`List<T>`・`LinkedList<T>`・`Queue<T>`・`Stack<T>`・`ArraySegment<T>`・`ImmutableArray<T>`・`ImmutableList<T>`・辞書の値・`ArrayList` は既定の等値で比べます。
-LINQ の演算子の結果のような `ICollection<T>` でない列も、`Contains` が列挙して既定の等値で比べます。
+LINQ の演算子（`Select`・`Where`・`Distinct`・`Concat` など）の結果の `Contains` は、結果の型を名指しした `NotSupportedException` で断ります。
+こうした `Contains` の比べ方は .NET が決め、元のコレクションの比較器へ渡すことも、既定の等値で列挙することもあり、.NET の版で答えが変わりうるためです。
 集合と辞書のキー（`HashSet<T>`・`SortedSet<T>`・`FrozenSet<T>`・不変の集合・`Dictionary`・`SortedDictionary`・`SortedList` のキー）は、上のとおり比較器で判定します。
 包み（`Collection<T>`・`ObservableCollection<T>`・`ReadOnlyCollection<T>`・`ReadOnlySet<T>`・`ReadOnlyDictionary` のキーと値）は、包んだコレクションで判定します。
 それ以外の `Contains`（自分で定義したコレクション型のものなど）は何で比べるか分からないので、型を名指しした `NotSupportedException` で断ります。
+型は実際に走る `Contains` で判定するので、上の型を継いで `Contains` を上書き・実装し直した型も断ります。
+静的な `Contains` を `IN` にするのは、`Enumerable.Contains` か `MemoryExtensions.Contains` のときだけです。
+自分で定義した `Contains` という名前の拡張メソッドと `Queryable.Contains` は、メソッドかそれを宣言した型を名指しした `NotSupportedException` で断ります。
 値をリスト（`.ToList()` か `.ToArray()`）にして渡してください。
 
 否定は `NOT (...)` で包まずに演算子を反転します。
 `!(a == b)` / `!(a != b)` には、反対の演算子を直接書いたときとまったく同じ補償が掛かります。
 リストの `Contains` の否定も同様に、IN 句の組み立て側へ畳み込んで上記の `NOT IN` 形を出します。
 値オブジェクトの順序の否定は、その順での補数の演算子へ反転します（`!(col > v)` は `col <= v`）。
+ほかの値の順序の否定は、どちらかの側が `NULL` の行を残します（C# はその行の比較を偽と読み、否定を真と読みます）。
+`!(col > v)` は `(NOT (col > @p) OR col IS NULL)` になり、列どうしは両方の列にこの項を足し、`null` の値との否定は全行に一致します。
 否定の否定は打ち消し合い、`!(!(a != b))` は補償を保ったまま `a != b` として翻訳されます（三重以上も同じように畳み込まれます）。
-等値・値オブジェクトの順序・IN 以外の否定は `NOT (...)` になります。
+等値・順序・IN 以外の否定は `NOT (...)` になります。
 利用者が手書きした `operator !`（値オブジェクトに自前で宣言したもの）は SQL で走らせられないので、型を名指しした `NotSupportedException` で断ります。
 否定は値で書いてください（`!x.IsActive.Value`）。
+利用者が手書きした `==`・`!=`・`Equals` の多重定義・上書き（手書きの値オブジェクトや生成の値オブジェクトの部分クラスが宣言したもの）も、同じ理由でメンバーを名指しした `NotSupportedException` で断ります。
+値で比べてください（`x.Code.Value == code`）。
 列どうしの部分一致の否定（`!x.Name.Contains(x.Other)`）もその 1 つで、`NOT (... LIKE ...)` になり、どちらかの列が `NULL` の行は一致にも否定にも当たりません（C# はその行で例外になるので、`!= null` で外します）。
 
 `object` を受ける `col.Equals(value)` は、値の実行時の型が列の型と違うと C# では偽です（`int` の列の `x.Id.Equals(10L)`）。
 そのため、どの行にも一致しない条件へ翻訳し、その否定は全行に一致する条件へ翻訳します。
 列と同じ型の null でない値との `col.Equals(value)` は `col == value` として翻訳し、否定を含めて `==` と同じ補償が掛かります。
+`Equals` を上書きした型の値オブジェクト（生成の値オブジェクトの部分クラスが `Equals(object)` か型つきの `Equals` を上書きしたもの。基底を呼ぶだけの上書きも含む）では、比べるとその上書きが走るので、`==`・`!=`・`Equals`・`IN` を上書きを名指しした `NotSupportedException` で断ります。
 日付の部分を受け手か引数にした形（`x.At.Value.Date.Equals(day)`・`x.Day.Equals(x.At.Value.Date)`）も翻訳します。
 同じ型のほかの列や日付の部分との `col.Equals(other)` は `col == other` として翻訳するので、両方が `NULL` の行に一致し、否定には `!=` と同じ補償が掛かります。
-`object` のリストの `Contains` は、実行時の型が列の型と違う要素を飛ばします（C# はそうした要素と一致しません）。
+`StringComparison.OrdinalIgnoreCase` の `Equals` の否定にも `!=` と同じ補償が掛かります：値との否定は列が `NULL` の行を残し、`null` との否定は `col IS NOT NULL` になり、列どうしは片方だけが `NULL` の行を残します。
+`object` のリストの `Contains` は、実行時の型が列の型と違う要素を飛ばします（.NET と生成コードの `Equals(object)` は、そうした要素をどの行の値とも等しくしません）。
+利用者のコードで `Equals(object)` を上書きした型の要素は、C# がその上書きを呼んでリストが行の値を含むかを決めるので、上書きを名指しした `NotSupportedException` で断ります。
+静的な型が `object` の辺を持つ `==`・`!=`（`(object)x.Id == (object)value`・`x.Name == (object)value`）は C# では参照の比較なので、相手が `null` の定数のときを除いて `NotSupportedException` で断ります（EF Core 版 Repository は値どうしを比べます）。
 
 > **既知の割り切り**：NULL の補償は演算子にだけ掛かります。
 > `x.Amount.Equals(null)`（`null` を持つ変数の `Equals` も）は普通のパラメータとして束縛され、どの行にも一致しません。
@@ -824,7 +842,10 @@ EF Core 版 Repository では、モデルにもリレーションを構成する
 | EF Core（Oracle） | 既定のバイナリ比較（`NLS_COMP=BINARY`）で、大文字小文字を区別する |
 | インメモリ | 式木を C# として評価するため序数比較になり、素の string 列でも値オブジェクトでも区別する |
 
-`Equals(..., StringComparison.*IgnoreCase)` は `LOWER(col) = LOWER(@p)` へ変換されますが、畳み方はやはりエンジン任せです（SQLite では ASCII のみ）。
+QuickER 版では、`Equals(..., StringComparison.OrdinalIgnoreCase)` は `LOWER(col) = LOWER(@p)` へ変換されますが、畳み方はやはりエンジン任せです（SQLite では ASCII のみ）。
+`Equals(..., StringComparison.Ordinal)` は `==` と同じに変換するので、列の照合順序で比べます。
+カルチャの値（`CurrentCulture`・`CurrentCultureIgnoreCase`・`InvariantCulture`・`InvariantCultureIgnoreCase`）は、値を名指しした `NotSupportedException` で断ります。
+どの文字列を等しいとみなすかをカルチャの規則（ソフトハイフンのような無視する文字・合成済みの文字と分解形）が決め、DB の照合順序はその規則に従わないためです。
 
 影響が出るのはハイブリッド構成です。
 マルチターゲットや「サーバーへリモート・ローカルコピーへ直結」の構成は同じ述語を 2 つのエンジンで走らせるため、サーバー側では大文字小文字を区別しない検索が、ローカル側では区別する検索になり得ます。
@@ -839,6 +860,8 @@ PostgreSQL と Oracle は既定では等値を序数で比べます。
 `Query()` の述語の `string.IsNullOrEmpty` と `string.IsNullOrWhiteSpace` は `NULL` でも真になり、両 SQL エンジンで C# と同じ結果を返します。
 SQL Server の空の判定は `DATALENGTH` で行います（`= ''` は末尾の空白を無視するため、空白だけの値も空とみなしてしまいます）。
 `IsNullOrWhiteSpace` は `char.IsWhiteSpace` が空白とする文字（タブ・改行・ノーブレークスペース・全角空白など）をすべて数えます。
+SQL Server の判定はバイナリの照合順序で比べるので、列の照合順序に依りません。
+照合順序が重みを持たない文字（絵文字など）だけの値は、C# と同じく空白とみなしません。
 
 SQL Server の固定長の列（`nchar(n)`・`char(n)`）は値を空白で詰めて格納し、詰めたまま返します。
 そのため `nchar(n)` の列の `EndsWith` は詰めた値に対して比べ、これはリポジトリが読み戻した値へ C# で当てた結果と同じです。
@@ -919,10 +942,15 @@ PostgreSQL の EF Core 版 Repository は、クエリ（名前付きクエリ・
 > **既知の割り切り**：手書きの LINQ で `DateTimeOffset` の列を `DateTime` と比べる式（`Query().Where(x => x.At == dateTime)`）は、C# が `DateTime` を実行する機械の時間帯で変換するのでコンパイルできます。
 > 簡易 DSL はこの比較を断りますが、QuickER は手書きの LINQ を検査しないので、`DateTimeOffset` を渡してください。
 
+`DateTime` の列を `DateTimeOffset` の値と比べると、C# は列の値を実行する機械の時間帯で変換し、SQL はその変換を繰り返せないので、QuickER 版は変換を名指しした `NotSupportedException` で断ります。
+列の側の数でないほかの変換（利用者の変換演算子 `(string)x.Code` など）も同じです。
+列は変換せずに比べ、値の側を変換してください。
+
 浮動小数点の列の比較は C# と同じく 2 進の浮動小数点の値で比べます。
 `float` の列を `double` の値と比べると、C# と同じく列の値を `double` へ広げて比べるので、`0.1f` を持つ行は `0.1` と等しくありません。
 整数の列を浮動小数点の値と比べると、C# と同じく列の値をその型へ変換して比べます：`float` は 2^24 を超える整数を丸め、`double` は 2^53 を超える整数を丸めます（16777217 を持つ行に `x.Qty == 16777216f` が一致します）。
 SQLite の QuickER 版 Repository は、この比較を EF Core 版 Repository と同じく `REAL` で行います（`CAST(col AS REAL)`）。
+SQL Server の QuickER 版 Repository は、整数の列の `float` への変換を `CAST(col AS real)` で書くので、列の値を C# と同じく単精度へ丸めます。
 `-0.0` と `0.0` は等しく、SQLite・MySQL・Oracle は `-0.0` を `0.0` で読み戻します。
 
 > **既知の割り切り**：QuickER は NaN と無限大を扱いません。
@@ -939,6 +967,9 @@ SQLite の QuickER 版 Repository は、この比較を EF Core 版 Repository �
 
 > **既知の割り切り**：SQLite には単精度の型が無いので、手書きの LINQ で整数の列を `float` と比べる式は、C# と違って列を丸めません。
 > SQLite では型トークン `float32` も `double` なので、名前付きクエリはこの比較を作りません。
+> SQLite の QuickER 版 Repository は、その `float` への変換をさらに `double` へ変換する式（`(double)(float)x.Qty`）を `NotSupportedException` で断ります。
+> SQLite は広げる前に列の値を `float` へ丸められないためです。
+> 列は `float` へ変換せずに比べるか、値の側を変換してください。
 
 日付部品（`Year`・`Month` など）へ変換されるのは、読み出し元が `DateTime` / `DateOnly` / `DateTimeOffset`（いずれも nullable を含む）の列である場合だけです。
 同名のプロパティを別の型に持たせても、日付部品とは見なしません（値オブジェクトへ partial で足した場合など）。
@@ -992,6 +1023,7 @@ PostgreSQL の EF Core 版 Repository も、`date` の列と比べる時刻つ�
 32 ビット以下の符号付きの整数の列を、その値が入る符号なしの型へ符号だけを変える変換（`(uint)x.Id`・`(ushort)x.Small`・`(byte)x.Tiny`）は翻訳し、C# と同じ答えになります。
 負の値には変換先の型の 2^n を足して折り返し（`CASE WHEN [Id] < 0 THEN CAST([Id] AS bigint) + 4294967296 ELSE [Id] END`）、NULL の列は NULL のままです。
 SQL Server ではこの列と比べる符号なしの値を `bigint` で送ります。
+SQLite は `[Column]` を付けた手書きの `ulong` のプロパティを同じビットの `long` で保存するので、QuickER 版 Repository はこの列を等値だけで比べ、大小の比較（`x.Huge > value`）は `NotSupportedException` で断ります。
 
 > **既知の割り切り**：PostgreSQL と MySQL は日時をマイクロ秒までしか持たず、ドライバは比べる値のそれより細かい部分を落として送ります。
 > そのため 1 マイクロ秒より細かい端数を持つ `DateTime`・`DateTimeOffset`・`TimeSpan`（1 tick は 100 ナノ秒）は、マイクロ秒へ切り詰めた値として比べられ、C# では一致しない `x.At == value` が一致することがあります。

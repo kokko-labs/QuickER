@@ -164,6 +164,9 @@ internal static class BranchAxisLedgerEntries
     /// <summary>修正の区切り：翻訳器（値の束縛の後から足した軸の未点検と、作れていない水準を答える）</summary>
     public const string FixTranslatorSlice = "修正の区切り「翻訳器」";
 
+    /// <summary>区切り：台帳の EF Core の Pending の解除（EF Core 版だけの空きのうち、利用者のコードの形と EF Core の照らす先を確かめる）</summary>
+    public const string EfCorePendingReleaseSlice = "区切り「台帳の EF Core の Pending の解除」";
+
     /// <summary>修正の区切り：SQLite・EditModel・OpenAPI（その 3 つの領域の後から足した軸の未点検と、作れていない水準を答える）</summary>
     public const string FixSqliteEditModelOpenApiSlice =
         "修正の区切り「SQLite・EditModel・OpenAPI」";
@@ -285,6 +288,125 @@ internal static class BranchAxisLedgerEntries
                 "インメモリの実装先は DB に接続しないので、ADO のドライバの接続のオプションの構成を持たない"
             ),
         ]
+    );
+
+    /// <summary>
+    /// 翻訳器の主張（関係ない・入れない）の根拠の範囲（述語の表と値の束縛の生成の表が流す箱を確かめ、EF Core 版の利用者のコードと EF Core の構成は覆わない）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 確かめた箱：QuickER 版（ADO）の 2 つは生成と利用者のコード（値オブジェクトの手書きの部品・利用者の型の行）を製品の既定と同じ接続の文字列で流す。
+    /// インメモリは同じ行を C# の評価で流す。EF Core 版の 5 つは素の図の行（生成のコード）を同じ接続の文字列で流し、主張が EF Core 版に当たらない理由
+    /// （翻訳器を通らない）を同じ行の結果で照らす。全実装先が条件を入れる共通の入口（<c>SqlQuery.Where</c> の文字列一致の null のパターンのガード）の主張は、
+    /// EF Core 版の 5 つでもガードを通る同じ行の結果で照らす。リモートは照らす範囲に入れない名前の Accepted（Query() はリモート面に無い）で、分岐そのものを持たない。
+    /// </para>
+    /// <para>
+    /// 覆わない箱：EF Core 版の利用者のコードの形（値オブジェクトの列を EF Core 版で生成しない＝作らない形 efcore-value-object-columns）と、EF Core の版の
+    /// 既定・プロバイダのオプションの構成（構成の既定の軸の持ち分）。
+    /// </para>
+    /// </remarks>
+    private static readonly EvidenceScope TranslatorClaimScope = new(
+        [
+            ScopeBox.Of(
+                ("target", ["AdoSqlServer", "AdoSqlite"]),
+                ("writer", ["generated", "user-code"]),
+                ("config", ["product-default", "driver-connection-option"])
+            ),
+            ScopeBox.Of(
+                ("target", ["InMemory"]),
+                ("writer", ["generated", "user-code"]),
+                ("config", ["product-default"])
+            ),
+            ScopeBox.Of(
+                ("target", [.. EfCoreTargets]),
+                ("writer", ["generated"]),
+                ("config", ["product-default", "driver-connection-option"])
+            ),
+            ScopeBox.Of(
+                ("target", ["Remote"]),
+                ("writer", ["generated", "user-code"]),
+                (
+                    "config",
+                    [
+                        "product-default",
+                        "ef-core-version-default",
+                        "ef-core-provider-option",
+                        "driver-connection-option",
+                    ]
+                )
+            ),
+        ],
+        [
+            new(
+                ScopeBox.Of(
+                    ("target", [.. EfCoreTargets]),
+                    ("writer", ["user-code"]),
+                    (
+                        "config",
+                        [
+                            "product-default",
+                            "ef-core-version-default",
+                            "ef-core-provider-option",
+                            "driver-connection-option",
+                        ]
+                    )
+                ),
+                LevelReason.Pending(
+                    EfCorePendingReleaseSlice,
+                    "EF Core 版の利用者のコードの形（値オブジェクトの手書きの部品・利用者の型）を流す行が無いので、EF Core 版の同じ行の結果で確かめる"
+                )
+            ),
+            new(
+                ScopeBox.Of(
+                    ("target", [.. EfCoreTargets]),
+                    ("writer", ["generated"]),
+                    ("config", ["ef-core-version-default", "ef-core-provider-option"])
+                ),
+                LevelReason.Pending(
+                    FixEfCoreSlice,
+                    "述語の表は EF Core の版の既定とプロバイダのオプションを変えた構成で流さないので、構成の既定の軸の水準として確かめる"
+                )
+            ),
+        ]
+    );
+
+    /// <summary>
+    /// 値の束縛の領域の範囲の全体を確かめた範囲（照らす範囲に入れない名前のリモートの主張のように、実装先・書き手・構成のどれでも同じ答えの主張に使う）
+    /// </summary>
+    private static readonly EvidenceScope ValueBindingWholeScope = EvidenceScope.All(
+        ScopeBox.Of(
+            ("target", ["AdoSqlServer", "AdoSqlite"]),
+            ("writer", ["generated", "user-code"]),
+            ("config", ["product-default", "driver-connection-option"])
+        ),
+        ScopeBox.Of(
+            ("target", ["InMemory"]),
+            ("writer", ["generated", "user-code"]),
+            ("config", ["product-default"])
+        ),
+        ScopeBox.Of(
+            (
+                "target",
+                [
+                    "EfCoreSqlServer",
+                    "EfCoreSqlite",
+                    "EfCorePostgreSql",
+                    "EfCoreMySql",
+                    "EfCoreOracle",
+                    "Remote",
+                ]
+            ),
+            ("writer", ["generated", "user-code"]),
+            (
+                "config",
+                [
+                    "product-default",
+                    "ef-core-version-default",
+                    "ef-core-provider-option",
+                    "driver-connection-option",
+                ]
+            )
+        )
     );
 
     /// <summary>同期の計画の領域の範囲の全体（方言 × 型の系統 × 位置 × 断られるとみなす文の数）</summary>
@@ -554,7 +676,10 @@ internal static class BranchAxisLedgerEntries
                         Level(
                             "non-ascii",
                             "ASCII の外の文字",
-                            Predicate("varchar-equals-non-ascii")
+                            Predicate("varchar-equals-non-ascii"),
+                            Predicate("whitespace-collation-name"),
+                            Predicate("whitespace-collation-code"),
+                            Predicate("whitespace-collation-ansi")
                         ),
                         Level("bool", "bool の値", Bind("ValuePool", "bool-true")),
                         Level(
@@ -586,7 +711,7 @@ internal static class BranchAxisLedgerEntries
                 new(
                     "value-shape",
                     "値の形",
-                    "比べる値の式の形（定数・捕捉した変数・メソッド呼び出し・ラムダを含む式・型変換・値型のコレクション・比較器を持つ集合・要素の型が object の並び）で同じ分岐を通るか",
+                    "比べる値の式の形（定数・捕捉した変数・メソッド呼び出し・ラムダを含む式・型変換・値型のコレクション・比較器を持つ集合・要素の型が object の並び・自前の Contains を持つ利用者の型）で同じ分岐を通るか",
                     [
                         Level("captured", "捕捉した変数", Bind("ValueShape", "captured")),
                         Level("constant", "定数", Bind("ValueShape", "constant")),
@@ -616,6 +741,16 @@ internal static class BranchAxisLedgerEntries
                             "boxed",
                             "要素の静的な型が object の並び（配列・List<object>）の Contains",
                             Bind("ValueShape", "boxed")
+                        ),
+                        Level(
+                            "user-contains-receiver",
+                            "自前の Contains を持つ利用者の型",
+                            Predicate("contains-receiver-user-collection"),
+                            Predicate("contains-receiver-user-contains-method"),
+                            Predicate("user-extension-contains-static"),
+                            Predicate("contains-receiver-array-list-overriding-contains"),
+                            Predicate("contains-receiver-sorted-set-overriding-contains"),
+                            Predicate("contains-receiver-list-explicit-contains-static")
                         ),
                     ]
                 ),
@@ -773,35 +908,53 @@ internal static class BranchAxisLedgerEntries
                             "user-partial",
                             "利用者が partial に手で書いた演算子",
                             Predicate("vo-name-user-less-operator"),
-                            Predicate("vo-is-active-user-not-operator")
+                            Predicate("vo-is-active-user-not-operator"),
+                            Predicate("vo-xy-user-equality-value"),
+                            Predicate("vo-xy-user-equality-null-variable"),
+                            Predicate("vo-xy-user-equals-string")
                         ),
-                        NotCreatedLevel(
+                        Level(
                             "base-operator",
                             "基底の型が持つ演算子",
-                            TranslatorPending(
-                                "基底の型の演算子を、派生の値オブジェクトの列と比べる式"
-                            )
+                            Predicate("vo-ratio-user-ordered-raw-less"),
+                            Predicate("vo-ratio-user-ordered-raw-greater-negated")
                         ),
-                        NotCreatedLevel(
+                        Level(
                             "equals-override",
                             "Equals を上書きした型",
-                            TranslatorPending("Equals を上書きした型の値を比べる式")
+                            Predicate("vo-group-user-equals-operator"),
+                            Predicate("vo-group-user-equals-method"),
+                            Predicate("vo-group-user-equals-list-contains"),
+                            Predicate("vo-ansi-base-only-equals-method")
                         ),
-                        NotCreatedLevel(
+                        Level(
                             "conversion-operator",
                             "利用者が定義した変換の演算子",
-                            TranslatorPending("利用者が定義した implicit / explicit の変換を通す式")
+                            Predicate("vo-name-user-bool"),
+                            Predicate("vo-name-user-bool-double-not"),
+                            Predicate("contains-receiver-user-conversion-to-list"),
+                            Predicate("user-conversion-date-part-fiscal-year")
                         ),
                         Level(
                             "comparer",
                             "比較子を渡す Contains",
                             Predicate("comparer-set-not-contains"),
-                            Bind("ValueShape", "comparer-set")
+                            Bind("ValueShape", "comparer-set"),
+                            Predicate("comparer-contravariant-object-comparer-contains"),
+                            Predicate("comparer-sorted-object-set-contains"),
+                            Predicate("comparer-default-int-comparer-contains"),
+                            Predicate("comparer-user-comparable-default-contains")
                         ),
                         Level(
                             "string-comparison-argument",
-                            "StringComparison を渡す Equals",
-                            Predicate("equals-method-string-columns-ignore-case")
+                            "引数の StringComparison を読む書き手",
+                            Predicate("equals-method-string-columns-ignore-case"),
+                            Predicate("string-equals-ordinal-upper-case"),
+                            Predicate("string-equals-ordinal-ignore-case-upper-case"),
+                            Predicate("static-string-equals-ordinal-ignore-case-upper-case"),
+                            Predicate("equals-ignore-case-negated-value"),
+                            Predicate("equals-ignore-case-negated-null-variable"),
+                            Predicate("equals-ignore-case-negated-group-column")
                         ),
                     ]
                 )
@@ -823,17 +976,30 @@ internal static class BranchAxisLedgerEntries
                             "negated-nullable",
                             "否定（NULL 許容の列）",
                             Predicate("decimal-negated-greater-guarded"),
-                            Predicate("vo-ratio-negated-greater")
+                            Predicate("vo-ratio-negated-greater"),
+                            Predicate("nullable-decimal-negated-greater-value"),
+                            Predicate("nullable-int-negated-greater"),
+                            Predicate("nullable-double-negated-greater"),
+                            Predicate("nullable-datetime-negated-less"),
+                            Predicate("nullable-columns-negated-greater"),
+                            Predicate("nullable-decimal-negated-greater-value-on-left"),
+                            Predicate("nullable-decimal-columns-negated-greater")
                         ),
-                        NotCreatedLevel(
+                        Level(
                             "short-circuit-left",
                             "null の変数との短絡の左（v == null || x.A == v）",
-                            TranslatorPending("null の変数の判定を || の左に置く式")
+                            Predicate("string-match-guard-contains-or-null-left-null"),
+                            Predicate("string-match-guard-starts-with-or-null-left-null"),
+                            Predicate("string-match-guard-ends-with-or-null-left-null"),
+                            Predicate("string-match-guard-contains-or-null-left-value"),
+                            Predicate("string-match-guard-contains-is-null-or-empty-null"),
+                            Predicate("string-match-guard-contains-left-associative-or-null"),
+                            Predicate("string-match-guard-contains-left-associative-or-value")
                         ),
-                        NotCreatedLevel(
+                        Level(
                             "short-circuit-right",
                             "null の変数との短絡の右（x.A == v || v == null）",
-                            TranslatorPending("null の変数の判定を || の右に置く式")
+                            Predicate("string-match-guard-contains-or-null-right-value")
                         ),
                     ]
                 )
@@ -882,22 +1048,34 @@ internal static class BranchAxisLedgerEntries
                     "ドライバ",
                     "直した分岐が読むドライバの性質（パラメータの型の推定・接続のイベントとプロパティ）が、SqlClient・Npgsql・Pomelo・ODP.NET・Microsoft.Data.Sqlite のどれで同じか",
                     [
-                        NotCreatedLevel(
+                        // SqlClient の性質：time のパラメータが 0〜24 時間の外の TimeSpan を送れない・文字列のパラメータの型の推定（nvarchar）
+                        Level(
                             "sqlclient",
                             "Microsoft.Data.SqlClient",
-                            DriverPending("Microsoft.Data.SqlClient")
+                            Predicate("time-out-of-day-equals"),
+                            Predicate("varchar-equals-non-ascii")
                         ),
-                        NotCreatedLevel("npgsql", "Npgsql", DriverPending("Npgsql")),
+                        NotCreatedLevel(
+                            "npgsql",
+                            "Npgsql",
+                            DriverPending(FixEfCoreSlice, "Npgsql")
+                        ),
                         NotCreatedLevel(
                             "pomelo",
                             "Pomelo（MySqlConnector）",
-                            DriverPending("Pomelo（MySqlConnector）")
+                            DriverPending(EfCorePendingReleaseSlice, "Pomelo（MySqlConnector）")
                         ),
-                        NotCreatedLevel("odp-net", "ODP.NET", DriverPending("ODP.NET")),
                         NotCreatedLevel(
+                            "odp-net",
+                            "ODP.NET",
+                            DriverPending(EfCorePendingReleaseSlice, "ODP.NET")
+                        ),
+                        // Microsoft.Data.Sqlite の性質：decimal を TEXT で束縛する（整数の列と比べる decimal の値を long で束縛し直す腕）
+                        Level(
                             "microsoft-data-sqlite",
                             "Microsoft.Data.Sqlite",
-                            DriverPending("Microsoft.Data.Sqlite")
+                            Predicate("ulong-beyond-long-decimal-less"),
+                            Predicate("int-key-sign-cast-equals-decimal-sign-boundary")
                         ),
                     ]
                 )
@@ -3455,6 +3633,7 @@ internal static class BranchAxisLedgerEntries
                 "value-shape",
                 In("captured", "constant", "method-call"),
                 [
+                    UserContainsReceiverUnanswered(FixEfCoreSlice),
                     Out(
                         "lambda",
                         Accept(
@@ -3575,6 +3754,7 @@ internal static class BranchAxisLedgerEntries
                 "value-shape",
                 In("captured", "constant"),
                 [
+                    UserContainsReceiverUnanswered(FixEfCoreSlice),
                     Out(
                         "method-call",
                         Accept(
@@ -3743,6 +3923,7 @@ internal static class BranchAxisLedgerEntries
                 "value-shape",
                 In("captured", "constant", "method-call", "lambda", "immutable-array"),
                 [
+                    UserContainsReceiverUnanswered(FixEfCoreSlice),
                     Out(
                         "narrowing-cast",
                         Accept("値の側の明示の型変換は項目 xt4 の腕で、行に依るかの判定を変えない")
@@ -3878,6 +4059,10 @@ internal static class BranchAxisLedgerEntries
                     BoxedSameInArm(
                         "日付部品と比べる要素の束縛の型（BuildInClause の要素ごとの AddParameter）"
                     ),
+                    ScopedOut(
+                        "user-contains-receiver",
+                        "自前の Contains を持つ利用者の型の受け手は受け手の判定（項目 tl2）で決まり、許可リストの中の受け手の要素は BuildInClause の要素ごとの AddParameter で list の水準と同じ型で束縛する"
+                    ),
                 ]
             ),
             AxisAnswer.Cross(
@@ -3953,6 +4138,27 @@ internal static class BranchAxisLedgerEntries
             HandWrittenOnly(
                 "発行器は日付部品を書かない（src/QuickER.CodeGen.CSharp/Queries/QueryConditionCSharpEmitter.cs に日付部品のメンバーの出力が無い）"
             ),
+            ScopedIrrelevant(
+                "writer",
+                "QuickER 版の SQL Server の日付部品と比べる値の束縛の型は、比べる相手の宣言型（.Date の DateTime）と列の型（[SqlColumnType]）で決まり、比べる演算子の書き手を読まない（利用者の変換の演算子を通した日付部品は列の側の変換の腕＝項目 xt4）。インメモリは束縛を持たず、EF Core 版は EF Core が束縛する"
+            ),
+            ScopedIrrelevant(
+                "negation",
+                "QuickER 版の束縛の型は比べる値の側で決まり、否定と null の変数との短絡は比べた条件を包むだけで束縛を変えない（同じ AddParameter の口）。インメモリは束縛を持たず、EF Core 版は EF Core が束縛する"
+            ),
+            AxisAnswer.Cross(
+                "driver",
+                [InWith("sqlclient", Bind("ColumnShape", "date-part"))],
+                [
+                    ScopedOut(
+                        "microsoft-data-sqlite",
+                        "Microsoft.Data.Sqlite は DateTime を文字列で束縛し、AddWithValue の datetime の推定と 1/300 秒の丸めを持たない（照らす範囲は AdoSqlServer）"
+                    ),
+                    .. EfCoreDriversOut(
+                        "照らす範囲は AdoSqlServer で、EF Core 版の日付部品の束縛は EF Core のプロバイダが型を決める"
+                    ),
+                ]
+            ),
             AxisAnswer.Range("backend")
         ),
         BoundFixed(
@@ -3978,7 +4184,25 @@ internal static class BranchAxisLedgerEntries
             ),
             AxisAnswer.Cross(
                 "value-pool",
-                In("changed-by-cast", "fraction", "range-edge"),
+                [
+                    .. In("changed-by-cast", "fraction"),
+                    // 整数の列の型・long の範囲の外の値（int の上限の 1 つ上・long の上限の 1 つ上・ulong の最大）を、SQLite の QuickER 版は
+                    // 列の元の型の範囲で C# の答えへ畳み、範囲の中は long で束縛する
+                    InRows(
+                        "range-edge",
+                        "ulong-beyond-long-decimal-less",
+                        "ulong-beyond-long-decimal-in",
+                        "ulong-value-decimal-equals-beyond-long",
+                        "ulong-value-decimal-not-equals-max",
+                        "ulong-value-decimal-less-beyond-int",
+                        "ulong-value-decimal-greater-or-equal-beyond-long",
+                        "ulong-value-decimal-value-on-left",
+                        "long-value-int-column-equals-beyond-int",
+                        "long-value-int-column-not-equals-beyond-int",
+                        "long-value-int-column-less-beyond-int",
+                        "long-value-int-column-in"
+                    ),
+                ],
                 [
                     Out(
                         "beyond-single-precision",
@@ -4025,11 +4249,13 @@ internal static class BranchAxisLedgerEntries
                         "method-call",
                         Accept("メソッド呼び出しの値は事前評価され、値の側の変換の腕と同じ")
                     ),
-                    Out(
+                    ScopedOut(
                         "lambda",
-                        Accept(
-                            "ラムダを含む式は EF Core 版の書き換えの腕で、翻訳器の型変換を変えない"
-                        )
+                        "ラムダを含む値の式は QuickER 版の EvaluateValue が式ごと C# で評価してから束縛し、値を変える変換は評価の中で C# の意味のまま済む（メソッド呼び出しの腕と同じ）。インメモリは C# の式を評価し、EF Core 版は EF Core が値の式をパラメータへ評価する"
+                    ),
+                    ScopedOut(
+                        "user-contains-receiver",
+                        "自前の Contains を持つ利用者の型の受け手は TryGetIn の受け手の判定の腕（項目 tl2・4xt5）で、値を変える変換の腕（EvaluateValue・ColumnConversionsSql）に入らない"
                     ),
                     Out(
                         "implicit-char",
@@ -4050,7 +4276,30 @@ internal static class BranchAxisLedgerEntries
             ),
             AxisAnswer.Cross(
                 "column-shape",
-                In("narrowing-cast", "sign-cast", "plain", "preserving-conversion"),
+                [
+                    InRows("narrowing-cast", "column-datetime-to-offset-greater-or-equal"),
+                    InRows(
+                        "sign-cast",
+                        "ulong-beyond-long-sign-cast-less",
+                        "ulong-beyond-long-sign-cast-in",
+                        "ulong-value-sign-cast-equals-hit",
+                        "ulong-value-sign-cast-equals-max",
+                        "ulong-value-sign-cast-not-equals-beyond-long",
+                        "ulong-value-sign-cast-greater-beyond-long",
+                        "ulong-value-sign-cast-less-or-equal-in-uint"
+                    ),
+                    InRows("plain"),
+                    // 整数の列の側の (float) は値を保つ変換の腕を通り、SQL Server は CAST(列 AS real) で単精度へ丸め、SQLite は (double)(float) の
+                    // 2 段を名指しで断る。単独の (float) は SQLite で REAL で比べて割れる（docs/code-generation.md「Letter case, whitespace, and
+                    // date parts」の浮動小数点の既知の割り切り）
+                    InRows(
+                        "preserving-conversion",
+                        "wide-column-double-of-float-equals",
+                        "bigint-column-double-of-float-equals",
+                        "wide-column-float-equals"
+                    ),
+                    InRows("date-part", "user-conversion-date-part-fiscal-year"),
+                ],
                 [
                     Out(
                         "no-sql-column-type",
@@ -4065,12 +4314,9 @@ internal static class BranchAxisLedgerEntries
                             "列どうしの比べは値を束縛せず、値の側の変換に当たらない（列の側の変換は名指しで断る）"
                         )
                     ),
-                    Out("date-part", Accept("日付部品は日時の列の形で、数の型変換に当たらない")),
-                    Out(
+                    ScopedOut(
                         "value-object",
-                        Accept(
-                            "値オブジェクトの数の列は TryColumnNameCore の値オブジェクトの枝が .Value を外して列名を返し、列の側の変換（ColumnConversionsSql）は素の列と同じ腕を通る（_05_QueryPipeline.scriban の TryColumnNameCore）。値の側の変換は値オブジェクトへ暗黙に変換できず書けない（isValid）"
-                        )
+                        "QuickER 版は値オブジェクトの数の列の .Value を TryColumnNameCore の値オブジェクトの枝が外して列名を返し、列の側の変換（ColumnConversionsSql）は素の列と同じ腕を通る（_05_QueryPipeline.scriban の TryColumnNameCore）。値の側の変換は値オブジェクトへ暗黙に変換できず書けない（isValid）。インメモリは C# の式を評価し、EF Core 版は値オブジェクトの列を値の変換で写して EF Core が翻訳する"
                     ),
                     Out(
                         "navigation",
@@ -4113,6 +4359,52 @@ internal static class BranchAxisLedgerEntries
             ),
             HandWrittenOnly(
                 "発行器が書く変換は NULL 許容へ持ち上げる Cast<T?>() だけで、値を変える明示の型変換を書かない（src/QuickER.CodeGen.CSharp/Queries/QueryConditionCSharpEmitter.cs）"
+            ),
+            AxisAnswer.Cross(
+                "writer",
+                [
+                    InRows(
+                        "conversion-operator",
+                        "vo-xy-user-conversion-to-string",
+                        "vo-xy-user-conversion-to-string-like"
+                    ),
+                ],
+                [
+                    .. ScopedOutEach(
+                        "変換の腕（値の側の EvaluateValue・列の側の ColumnConversionsSql）は変換の種類（値と型を保つ・数の変換・それ以外）だけを見て、比べる演算子と Equals の書き手を読まない（値オブジェクトの列の .Value は column-shape の value-object の腕）",
+                        "generated",
+                        "user-partial",
+                        "base-operator",
+                        "equals-override",
+                        "comparer",
+                        "string-comparison-argument"
+                    ),
+                ]
+            ),
+            ScopedIrrelevant(
+                "negation",
+                "QuickER 版の値を変える変換は、比べる値（EvaluateValue）と列の SQL（ColumnConversionsSql）を作る段で決まり、否定と null の変数との短絡はできた比較を包むだけで変換を読まない。インメモリは C# の式を評価し、EF Core 版は EF Core が翻訳する"
+            ),
+            AxisAnswer.Cross(
+                "driver",
+                [
+                    InWith("sqlclient", Bind("ValueShape", "narrowing-cast")),
+                    InWith(
+                        "microsoft-data-sqlite",
+                        Bind("ValueShape", "narrowing-cast"),
+                        Predicate("int-key-sign-cast-equals-decimal-sign-boundary"),
+                        Predicate("ulong-value-decimal-equals-hit"),
+                        Predicate("ulong-value-decimal-equals-beyond-long"),
+                        Predicate("ulong-beyond-long-decimal-in"),
+                        Predicate("ulong-value-sign-cast-equals-max"),
+                        Predicate("ulong-beyond-long-sign-cast-in")
+                    ),
+                ],
+                [
+                    .. EfCoreDriversOut(
+                        "照らす範囲は QuickER 版の 2 つで、EF Core 版の型変換は EF Core のプロバイダが翻訳する"
+                    ),
+                ]
             ),
             AxisAnswer.Range("backend")
         ),
@@ -5780,6 +6072,10 @@ internal static class BranchAxisLedgerEntries
                             "comparer-set",
                             "boxed"
                         ),
+                        ScopedOut(
+                            "user-contains-receiver",
+                            "自前の Contains を持つ利用者の型の受け手は Contains の受け手の判定（項目 tl2）で、順序の演算子を通らない"
+                        ),
                     ]
                 ),
                 AxisAnswer.Cross(
@@ -5828,20 +6124,33 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "comparison",
-                    In("ordering"),
                     [
-                        .. OutEach(
-                            Accept(
-                                "等値は翻訳器が値の側の null を IS NULL へ補償し、C# の値オブジェクトの == と同じ答え（src/QuickER.Runtime/CLAUDE.md「式の翻訳と NULL 補償」）"
-                            ),
+                        .. In("ordering"),
+                        InRows(
                             "equal",
-                            "not-equal"
+                            "vo-bin-generated-equals-value",
+                            "vo-xy-user-equality-value",
+                            "vo-xy-user-equality-null-variable",
+                            "vo-group-user-equals-operator",
+                            "vo-ansi-base-only-equals-operator"
                         ),
-                        .. OutEach(
-                            Accept("Equals は等値で、null を最小とみなす順序の演算子を通らない"),
+                        InRows(
+                            "not-equal",
+                            "vo-xy-user-equality-not-equals-value",
+                            "vo-xy-user-equality-not-equals-null-variable"
+                        ),
+                        InRows(
                             "equals-method",
-                            "equals-object"
+                            "vo-group-user-equals-method",
+                            "vo-ansi-base-only-equals-method"
                         ),
+                        InRows(
+                            "equals-object",
+                            "vo-group-user-equals-object",
+                            "vo-ratio-equals-object"
+                        ),
+                    ],
+                    [
                         .. OutEach(Accept("IN・NOT IN は順序の比較でない"), "in", "not-in"),
                         Out("string-match", Accept("文字列一致は順序の比較でない")),
                     ]
@@ -5857,6 +6166,62 @@ internal static class BranchAxisLedgerEntries
                 ),
                 HandWrittenOnly(
                     "発行器は NULL 許容の値オブジェクトの列の順序比較に「列が NULL でない」を足す（修正 6595de86・項目 fix-0924）ので、null を最小とみなして NULL の行に当てる形を書かない"
+                ),
+                AxisAnswer.Cross(
+                    "writer",
+                    [
+                        InRows(
+                            "generated",
+                            "vo-bin-generated-equals-value",
+                            "vo-bin-generated-list-contains"
+                        ),
+                        InRows("user-partial"),
+                        InRows(
+                            "base-operator",
+                            "vo-ratio-user-ordered-raw-greater",
+                            "vo-ratio-user-ordered-raw-less-negated"
+                        ),
+                        InRows("equals-override"),
+                    ],
+                    [
+                        ScopedOut(
+                            "conversion-operator",
+                            "利用者の変換の演算子を値の側に置くと、QuickER 版の SQL Server・SQLite の翻訳器は VisitComparison で値を EvaluateValue に渡し、値を保たない変換（利用者の変換を含む）を書いたとおりに C# で評価してから、捕捉した値と同じ値オブジェクトの順序の腕（ValueObjectOrdering）で訳す。列の側に置くと ClassifyConversion が Opaque に分け、ColumnConversionsSql が変換を名指しして断る。値の側の変換を書いたとおりに評価する形は値の束縛の生成の表の行 xt4-value-narrowing-cast-equal・xt4-value-narrowing-cast-in-list、列の側の利用者の変換の断りは行 vo-xy-user-conversion-to-string・user-conversion-date-part-fiscal-year が固定する。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない"
+                        ),
+                        ScopedOut(
+                            "comparer",
+                            "比較子は Contains の受け手が持つもので、順序の演算子でない（項目 4xt3）"
+                        ),
+                        ScopedOut(
+                            "string-comparison-argument",
+                            "StringComparison は Equals のメソッドの引数で、順序の演算子でない（項目 4xt4）"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "negation",
+                    [
+                        InRows("affirmative"),
+                        InRows(
+                            "negated-nullable",
+                            "vo-ratio-user-ordered-raw-less-negated",
+                            "vo-ratio-user-ordered-raw-greater-negated"
+                        ),
+                    ],
+                    [
+                        ScopedOut(
+                            "negated",
+                            "NOT NULL の列の否定は NULL の行を持たず、null を最小とみなす扱いに当たらない（値オブジェクトの列の否定は negated-nullable）"
+                        ),
+                        .. ShortCircuitFoldOut(
+                            "値オブジェクトの列の順序比較",
+                            ShortCircuitNullValue
+                        ),
+                    ]
+                ),
+                ScopedIrrelevant(
+                    "driver",
+                    "QuickER 版の null の扱いは翻訳器が組む条件（IS NULL の補い）で決まり、ドライバの性質を読まない（比べる値は内包型の列の型で束縛する）。インメモリは C# の演算子を評価し、EF Core 版は値オブジェクトの列を流さない"
                 ),
                 AxisAnswer.Range("backend")
             ),
@@ -5892,32 +6257,75 @@ internal static class BranchAxisLedgerEntries
                     ),
                     []
                 ),
-                AxisAnswer.Irrelevant(
+                ScopedIrrelevant(
                     "value-pool",
-                    "比較器を見ないかは集合のインスタンスの Contains の形だけで決まり（TryGetIn）、要素の値の端を読まない"
+                    "QuickER 版の SQL Server・SQLite の翻訳器が IN にするか名指しで断るかは、受け手の型（System.Linq の演算子の結果は断る）と比較器の型（既定の等値と、値の順で比べる型の Comparer<T>.Default だけを既定とみなす）だけで決まり（_05_QueryPipeline.scriban の ContainsComparer・IsDefaultComparer）、要素の値の端を読まない。インメモリは C# の Contains を評価し、EF Core 版は受け手の比較器を見ずに値の IN にするか翻訳できない式として断り、どちらも要素の値の端で分かれない"
                 ),
                 AxisAnswer.Cross(
                     "value-count",
                     In("list"),
                     [
                         Out("single", Accept("単一の値は Contains を持たない")),
-                        Out(
+                        ScopedOut(
                             "array",
-                            Accept(
-                                "配列は比較器を持たない（静的な Contains の 3 引数の形は、比較器が null でなければ TryGetIn が断る＝_05_QueryPipeline.scriban の TryGetIn）"
-                            )
+                            "配列は比較器を持たない。静的な Contains の 3 引数の形に渡した比較器は、QuickER 版の SQL Server・SQLite の翻訳器が既定の比較器と認めるもの（null・既定の等値・値の順で比べる型の Comparer<T>.Default）のほかを名指しで断る（_05_QueryPipeline.scriban の RefuseComparer・IsDefaultComparer）ので、比較器の腕は集合のインスタンスの Contains と同じ（行 comparer-default-int-comparer-static-null-comparer-contains・comparer-sorted-object-set-static-null-comparer-contains）。インメモリは C# の Contains を評価し、EF Core 版の生成のコードは比較器が null の静的な 3 引数の Contains を翻訳できない式として断る（同じ 2 行）"
                         ),
                     ]
                 ),
                 AxisAnswer.Cross(
                     "value-shape",
-                    In("comparer-set"),
                     [
-                        .. OutEach(
-                            Accept(
-                                "比較器を持たない値と並びは既定の等値で比べ、IN と C# の答えが同じ（比較器を見ないのは集合のインスタンスの Contains の TryGetIn の腕だけ）"
-                            ),
+                        // 値の順で比べる型の Comparer<T>.Default は IN、そのほかの既定の順序の比較器は名指しで断る
+                        InRows(
+                            "comparer-set",
+                            "comparer-contravariant-object-comparer-contains",
+                            "comparer-sorted-object-set-contains",
+                            "comparer-default-int-comparer-contains",
+                            "comparer-user-comparable-default-contains",
+                            "comparer-default-date-comparer-contains",
+                            "comparer-default-enum-comparer-contains",
+                            "comparer-default-bool-comparer-contains",
+                            "comparer-default-offset-comparer-contains",
+                            "comparer-default-clock-comparer-contains",
+                            "comparer-default-string-sorted-set-contains",
+                            "vo-ratio-sorted-set-contains"
+                        ),
+                        // System.Linq の演算子の結果は名指しで断り、受け手そのものが返る演算子（Cast・Concat・OfType）は受け手で決まる
+                        InRows(
                             "captured",
+                            "contains-receiver-linq-comparer-order-by",
+                            "contains-receiver-linq-comparer-distinct",
+                            "contains-receiver-linq-comparer-where",
+                            "contains-receiver-linq-default-order-by",
+                            "contains-receiver-linq-default-reverse",
+                            "contains-receiver-linq-default-distinct",
+                            "contains-receiver-linq-comparer-union",
+                            "contains-receiver-linq-default-union",
+                            "contains-receiver-linq-comparer-append",
+                            "contains-receiver-linq-default-append",
+                            "contains-receiver-linq-comparer-prepend",
+                            "contains-receiver-linq-default-prepend",
+                            "contains-receiver-linq-comparer-default-if-empty",
+                            "contains-receiver-linq-default-default-if-empty",
+                            "contains-receiver-linq-default-cast",
+                            "contains-receiver-linq-default-concat",
+                            "contains-receiver-linq-default-where",
+                            "contains-receiver-linq-comparer-select",
+                            "contains-receiver-linq-default-select",
+                            "contains-receiver-linq-comparer-skip",
+                            "contains-receiver-linq-default-skip",
+                            "contains-receiver-linq-comparer-take",
+                            "contains-receiver-linq-default-take",
+                            "contains-receiver-linq-default-of-type"
+                        ),
+                    ],
+                    [
+                        ScopedOut(
+                            "user-contains-receiver",
+                            "答える Contains が利用者の型の受け手は、許可リストの外として受け手の判定（項目 tl2）が比較器を読む前に断る"
+                        ),
+                        .. ScopedOutEach(
+                            "比較器を持たない値と ImmutableArray は既定の等値で比べ、QuickER 版の SQL Server・SQLite の IN と C# の答えが同じ（比較器を読むのは受け手の判定 ContainsComparer で、受け手の比較器の型だけで決まる＝_05_QueryPipeline.scriban）。インメモリは C# の Contains を評価し、EF Core 版は QuickER 版の受け手の判定を通らず、EF Core が翻訳する",
                             "constant",
                             "method-call",
                             "lambda",
@@ -5991,6 +6399,57 @@ internal static class BranchAxisLedgerEntries
                 HandWrittenOnly(
                     "発行器は IN のリストを ToList() で List へ持ち上げ（src/QuickER.CodeGen.CSharp/Queries/QueryConditionCSharpEmitter.cs の LiftList）、比較器を持つ集合を書かない"
                 ),
+                AxisAnswer.Cross(
+                    "writer",
+                    [
+                        // 静的な 3 引数の null の比較器は集合の比較器で決まり、受け手そのものが返る LINQ の演算子は受け手の比較器で断る
+                        InRows(
+                            "comparer",
+                            "comparer-user-comparable-default-contains",
+                            "contains-receiver-linq-comparer-reverse",
+                            "comparer-sorted-object-set-static-null-comparer-contains",
+                            "comparer-default-int-comparer-static-null-comparer-contains",
+                            "contains-receiver-linq-comparer-cast",
+                            "contains-receiver-linq-comparer-concat",
+                            "contains-receiver-linq-comparer-of-type"
+                        ),
+                        InRows("equals-override", "vo-group-user-equals-hash-set-contains"),
+                    ],
+                    [
+                        .. ScopedOutEach(
+                            "比較器の腕は集合が持つ比較器（既定の比較器と認める型か、名指しで断るか）だけで決まり、要素の型の演算子を読まない（Equals の上書きは既定の比較器が呼ぶので水準 equals-override で照らす）",
+                            "generated",
+                            "user-partial",
+                            "base-operator"
+                        ),
+                        ScopedOut(
+                            "conversion-operator",
+                            "受け手を利用者の変換の演算子で集合にすると、QuickER 版の SQL Server・SQLite の翻訳器は UnwrapCollection で変換を外さず（外すのは透過の変換と .NET の span の変換だけ）、BuildInClause が受け手を書いたとおりに評価した集合の Contains を ContainsComparer で読み、既定でない比較器を RefuseComparer が名指しして断る。受け手の利用者の変換を評価する形は行 contains-receiver-user-conversion-to-list、評価した集合の比較器の断りは行 comparer-sorted-set-contains・comparer-set-not-contains が固定する。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない"
+                        ),
+                        ScopedOut(
+                            "string-comparison-argument",
+                            "StringComparison は Equals のメソッドの引数で、集合の比較器の腕に当たらない（項目 4xt4）"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "negation",
+                    [InRows("affirmative"), InRows("negated", "comparer-set-not-contains")],
+                    [
+                        ScopedOut(
+                            "negated-nullable",
+                            "比較器を持つ集合の Contains の否定は、QuickER 版の SQL Server・SQLite の翻訳器で、Not の腕が BuildInClause を negate つきで呼び、BuildInClause は否定と列の NULL 許容を読む前に、答える Contains の比較器（ContainsComparer）を RefuseComparer が名指しして断るので、NULL 許容の列でも NOT NULL の列の否定と同じ断りになる。否定の断りは行 comparer-set-not-contains が固定する。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない"
+                        ),
+                        .. ShortCircuitFoldOut(
+                            "比較器を持つ集合の Contains",
+                            ShortCircuitNullReceiver
+                        ),
+                    ]
+                ),
+                ScopedIrrelevant(
+                    "driver",
+                    "QuickER 版の比較器の腕は受け手の型と集合の比較器の型で決まり（System.Linq の演算子の結果と、既定の比較器と認めない比較器は名指しで断る）、ドライバの性質を読まない（IN の要素の束縛は列の型の腕）。インメモリは C# の Contains を評価し、EF Core 版は比較器を見ずに値の IN にするか翻訳できない式として断る"
+                ),
                 AxisAnswer.Range("backend")
             ),
             BoundFixed(
@@ -6036,7 +6495,30 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "value-pool",
-                    In("range-edge", "integral-decimal", "off-step", "time-of-day", "fraction"),
+                    [
+                        .. In(
+                            "range-edge",
+                            "integral-decimal",
+                            "off-step",
+                            "time-of-day",
+                            "fraction"
+                        ),
+                        // 序数の比べ方は訳し（SQL Server は列の照合順序で比べる＝docs/code-generation.md「Letter case, whitespace, and date parts」の
+                        // 照合順序の既知の割り切り）、カルチャの比べ方は名指しで断る
+                        InRows(
+                            "non-ascii",
+                            "string-equals-ordinal-ignore-case-soft-hyphen",
+                            "string-equals-ordinal-ignore-case-decomposed",
+                            "string-equals-current-culture-soft-hyphen",
+                            "string-equals-current-culture-decomposed",
+                            "string-equals-invariant-culture-soft-hyphen",
+                            "string-equals-invariant-culture-decomposed",
+                            "string-equals-current-culture-ignore-case-soft-hyphen",
+                            "string-equals-current-culture-ignore-case-decomposed",
+                            "string-equals-invariant-culture-ignore-case-soft-hyphen",
+                            "string-equals-invariant-culture-ignore-case-decomposed"
+                        ),
+                    ],
                     [
                         Out(
                             "datetime-kind",
@@ -6054,7 +6536,6 @@ internal static class BranchAxisLedgerEntries
                             Accept(
                                 "文字列・bool の値の束縛は AddParameter の 1 か所で、Equals も == も同じ口を通り、方言の補い（範囲の外の TimeSpan・浮動小数点・整数と decimal）を持たない"
                             ),
-                            "non-ascii",
                             "bool"
                         ),
                         Out(
@@ -6110,6 +6591,10 @@ internal static class BranchAxisLedgerEntries
                             "immutable-array",
                             "comparer-set",
                             "boxed"
+                        ),
+                        ScopedOut(
+                            "user-contains-receiver",
+                            "自前の Contains を持つ利用者の型の受け手は Contains の受け手の判定（項目 tl2）で、Equals のメソッドの形でない"
                         ),
                     ]
                 ),
@@ -6169,6 +6654,81 @@ internal static class BranchAxisLedgerEntries
                 HandWrittenOnly(
                     "発行器は等値を演算子で書き、Equals の呼び出しを書かない（src/QuickER.CodeGen.CSharp/Queries/QueryConditionCSharpEmitter.cs に Equals( の出力が無い）"
                 ),
+                AxisAnswer.Cross(
+                    "writer",
+                    [
+                        InRows("generated", "vo-ratio-equals-method"),
+                        // カルチャの StringComparison（CurrentCulture・InvariantCulture とその IgnoreCase）は名指しで断る
+                        InRows(
+                            "string-comparison-argument",
+                            "string-equals-ordinal-ignore-case-decomposed",
+                            "static-string-equals-ordinal-upper-case",
+                            "string-equals-current-culture-soft-hyphen",
+                            "string-equals-current-culture-decomposed",
+                            "string-equals-current-culture-upper-case",
+                            "string-equals-invariant-culture-soft-hyphen",
+                            "string-equals-invariant-culture-decomposed",
+                            "string-equals-invariant-culture-upper-case",
+                            "string-equals-current-culture-ignore-case-soft-hyphen",
+                            "string-equals-current-culture-ignore-case-decomposed",
+                            "string-equals-current-culture-ignore-case-upper-case",
+                            "string-equals-invariant-culture-ignore-case-soft-hyphen",
+                            "string-equals-invariant-culture-ignore-case-decomposed",
+                            "string-equals-invariant-culture-ignore-case-upper-case"
+                        ),
+                        InRows("user-partial", "vo-xy-user-equals-string-negated"),
+                        InRows(
+                            "equals-override",
+                            "vo-group-user-equals-method",
+                            "vo-ansi-base-only-equals-method"
+                        ),
+                    ],
+                    [
+                        ScopedOut(
+                            "base-operator",
+                            "Equals のメソッドの形は順序の演算子を通らない（基底の順序の演算子は項目 4xt2）"
+                        ),
+                        ScopedOut(
+                            "comparer",
+                            "比較子は Contains の受け手が持つもので、Equals のメソッドの形に当たらない（項目 4xt3）"
+                        ),
+                        ScopedOut(
+                            "conversion-operator",
+                            "利用者の変換の演算子を Equals の引数に置くと、QuickER 版の SQL Server・SQLite の翻訳器は EqualsComparison で引数を Evaluate に渡して書いたとおりに C# で評価し、捕捉した値と同じ Equals の腕で訳す。受け手に置くと、TryGetEquals が受け手を OperandSql で読み、ClassifyConversion の Opaque の変換を ColumnConversionsSql が名指しして断る。値の側の変換を書いたとおりに評価する形は値の束縛の生成の表の行 xt4-value-narrowing-cast-equal、列の側の利用者の変換の断りは行 vo-xy-user-conversion-to-string・user-conversion-date-part-fiscal-year が固定する。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "negation",
+                    [
+                        InRows("affirmative"),
+                        InRows("negated", "vo-xy-user-equals-string-negated"),
+                        // 否定の腕も同じ比べ方の判定を通る（NULL 許容の Name を != null で守った行。序数は訳し、カルチャは名指しで断る）
+                        InRows(
+                            "negated-nullable",
+                            "equals-method-nullable-columns-negated",
+                            "string-equals-ordinal-negated-soft-hyphen",
+                            "string-equals-ordinal-ignore-case-negated-soft-hyphen",
+                            "string-equals-current-culture-negated-soft-hyphen",
+                            "string-equals-invariant-culture-negated-soft-hyphen",
+                            "string-equals-current-culture-ignore-case-negated-soft-hyphen",
+                            "string-equals-invariant-culture-ignore-case-negated-soft-hyphen"
+                        ),
+                    ],
+                    [.. ShortCircuitFoldOut("Equals のメソッドの形", ShortCircuitNullValue)]
+                ),
+                AxisAnswer.Cross(
+                    "driver",
+                    [
+                        InRows("sqlclient", "time-out-of-day-equals-method"),
+                        InRows("microsoft-data-sqlite"),
+                    ],
+                    [
+                        .. EfCoreDriversOut(
+                            "照らす範囲は QuickER 版の 2 つで、EF Core 版の Equals は EF Core が翻訳して QuickER 版の方言の補いを通らない"
+                        ),
+                    ]
+                ),
                 AxisAnswer.Range("backend")
             ),
             BoundFixed(
@@ -6224,7 +6784,14 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "value-shape",
-                    In("boxed"),
+                    [
+                        InRows(
+                            "boxed",
+                            "boxed-value-type-equals-self",
+                            "boxed-value-type-list-contains-other-type"
+                        ),
+                        InRows("user-contains-receiver", "contains-receiver-array-list-subclass"),
+                    ],
                     [
                         .. OutEach(
                             Accept(
@@ -6311,6 +6878,58 @@ internal static class BranchAxisLedgerEntries
                 ),
                 HandWrittenOnly(
                     "発行器は IN のリストを要素の型つきの List へ持ち上げ（src/QuickER.CodeGen.CSharp/Queries/QueryConditionCSharpEmitter.cs の LiftList）、object の並びと Equals を書かない"
+                ),
+                AxisAnswer.Cross(
+                    "writer",
+                    [
+                        InRows(
+                            "generated",
+                            "boxed-value-type-equals-self",
+                            "vo-boxed-list-contains-generated-other-type"
+                        ),
+                        InRows("equals-override", "boxed-list-contains-user-equals-element"),
+                    ],
+                    [
+                        ScopedOut(
+                            "user-partial",
+                            "利用者が partial に書いた演算子は object の並びの Contains と Equals(object) が呼ばず（既定の等値は Equals）、要素の判定は要素の実行時の型と列の型で決まる"
+                        ),
+                        ScopedOut(
+                            "base-operator",
+                            "基底の型の順序の演算子は Contains と Equals(object) が呼ばない"
+                        ),
+                        ScopedOut(
+                            "conversion-operator",
+                            "並びの式は、要素を作る利用者の変換も受け手を変える利用者の変換も、QuickER 版の SQL Server・SQLite の翻訳器で UnwrapCollection が外さず、BuildInClause が Evaluate で書いたとおりに C# で評価してから、評価した要素を捕捉した並びの要素と同じく 1 つずつ実行時の型と null で読む（要素の型が Equals を上書きした形は水準 equals-override）。受け手の利用者の変換を評価する形は行 contains-receiver-user-conversion-to-list、評価した要素の読み方は行 boxed-list-contains-other-type・boxed-array-with-null-contains が固定する。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない"
+                        ),
+                        ScopedOut(
+                            "comparer",
+                            "比較器を持つ集合の Contains は項目 4xt3 の腕で、要素の型が object の並びの腕に当たらない"
+                        ),
+                        ScopedOut(
+                            "string-comparison-argument",
+                            "StringComparison を渡すのは Equals(string, StringComparison) で、Equals(object) の要素の型の腕に当たらない（項目 4xt4）"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "negation",
+                    [InRows("affirmative")],
+                    [
+                        .. ScopedOutEach(
+                            "要素の型が object の並びの Contains の否定は、QuickER 版の SQL Server・SQLite の翻訳器で、Not の腕が BuildInClause を negate つきで呼ぶ。BuildInClause は否定でない形と同じく、項目の型が sealed なら実行時の型の違う要素をパラメータにせずに飛ばし、null の要素を hasNull に畳んでから、残った要素と (hasNull, negate) の枝で NOT IN と列の IS NULL の補償・NOT IN と IS NOT NULL・IS NOT NULL 単独・1 = 1 を決める。要素が全部飛んだ並びは空の並びと同じ枝に入り、NOT IN の IS NULL の補償は NOT NULL の列では成り立たないだけ。要素の飛ばし方は行 boxed-list-contains-other-type・boxed-array-with-null-contains、否定の枝は行 not-in-list・not-in-list-with-null・not-in-list-only-null・not-in-list-empty が固定する。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない",
+                            "negated",
+                            "negated-nullable"
+                        ),
+                        .. ShortCircuitFoldOut(
+                            "要素の型が object の並びの Contains",
+                            ShortCircuitNullReceiver
+                        ),
+                    ]
+                ),
+                ScopedIrrelevant(
+                    "driver",
+                    "QuickER 版の要素の実行時の型の判定は束縛の前に決まり（型の違う要素を飛ばす＝_05_QueryPipeline.scriban の BuildInClause）、ドライバの性質を読まない。インメモリは C# の Contains を評価し、EF Core 版は EF Core が翻訳する"
                 ),
                 AxisAnswer.Range("backend")
             ),
@@ -7163,6 +7782,7 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("captured", "constant", "lambda"),
                     [
+                        UserContainsReceiverUnanswered(FixEfCoreSlice),
                         Out(
                             "method-call",
                             LevelReason.Pending(
@@ -7328,6 +7948,7 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("captured", "constant"),
                     [
+                        UserContainsReceiverUnanswered(FixEfCoreSlice),
                         Out(
                             "method-call",
                             Accept(
@@ -7465,6 +8086,10 @@ internal static class BranchAxisLedgerEntries
                             "comparer-set",
                             "boxed"
                         ),
+                        ScopedOut(
+                            "user-contains-receiver",
+                            "発行器は IN を宣言したパラメータのリストで書き、利用者の型の受け手の Contains を書かない（順序比較の前提の腕に入らない）"
+                        ),
                     ]
                 ),
                 AxisAnswer.Cross(
@@ -7547,6 +8172,51 @@ internal static class BranchAxisLedgerEntries
                             )
                         ),
                     ]
+                ),
+                AxisAnswer.Cross(
+                    "writer",
+                    [],
+                    [
+                        Out(
+                            "generated",
+                            LevelReason.Pending(
+                                DslUnitSlice,
+                                "発行器が前提を足す順序比較は生成の値オブジェクトの演算子を通るが、発行器の出力を流す簡易 DSL の総当たりの単位は札の対象の表でないので照らす先にできない"
+                            )
+                        ),
+                        .. ScopedOutEach(
+                            "発行器は生成した値オブジェクトの列の条件だけを書き（列名・演算子・値）、利用者が書いた演算子・Equals・変換の演算子・比較子・StringComparison を通す条件を発行しない（src/QuickER.CodeGen.CSharp/Queries/QueryConditionCSharpEmitter.cs）",
+                            "user-partial",
+                            "base-operator",
+                            "equals-override",
+                            "conversion-operator",
+                            "comparer",
+                            "string-comparison-argument"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "negation",
+                    [InRows("affirmative")],
+                    [
+                        .. OutEach(
+                            LevelReason.Pending(
+                                DslUnitSlice,
+                                "発行器は否定した順序比較の前提を NULL 許容の列で「列が NULL か否定」（access == null || !(…)）へ変えて書き、その出力を流す簡易 DSL の総当たりの単位は札の対象の表でないので照らす先にできない"
+                            ),
+                            "negated",
+                            "negated-nullable"
+                        ),
+                        .. ScopedOutEach(
+                            "発行器は列の NULL の判定（access == null || ・access != null &&）だけを書き、null の変数との短絡を書かない（QueryConditionCSharpEmitter.cs）",
+                            "short-circuit-left",
+                            "short-circuit-right"
+                        ),
+                    ]
+                ),
+                ScopedIrrelevant(
+                    "driver",
+                    "発行器の前提は C# のラムダの形で決まり、束縛とドライバの性質を読まない（束縛は QuickER 版の翻訳器と EF Core のプロバイダの腕）"
                 ),
                 AxisAnswer.Range("backend")
             ),
@@ -7637,7 +8307,10 @@ internal static class BranchAxisLedgerEntries
                                 "ImmutableArray の Contains は List の IN と同じ束縛の腕で、list の水準が受ける"
                             )
                         ),
-                        Out("lambda", Accept("ラムダを含む式は SQLite の書き換えの腕")),
+                        ScopedOut(
+                            "lambda",
+                            "ラムダを含む値の式（captured.Select(p => p).First() など）は行に依らないので、QuickER 版の SQL Server の翻訳器は EvaluateValue が式ごと C# で評価した値を captured と同じ QueryValueFits の枝で束縛し、EF Core 版の SQL Server は EF Core が評価した値をパラメータで送り（定数・メソッド呼び出しと違ってリテラルにしない）、SqlServerQueryParameterInterceptor が captured と同じ枝で読む。datetime・smalldatetime の束縛の枝は captured の水準が受ける。QuickER 版の SQLite・インメモリ・ほかの EF Core 版は datetime・smalldatetime の束縛の枝を持たない（インメモリは C# の式をそのまま評価し束縛を持たない）"
+                        ),
                         .. OutEach(
                             Accept("値を変える型変換と char の暗黙の変換は数の値の形"),
                             "narrowing-cast",
@@ -7645,6 +8318,10 @@ internal static class BranchAxisLedgerEntries
                         ),
                         EfCoreComparerSetPending("datetime・smalldatetime の列と比べる要素の束縛"),
                         EfCoreBoxedPending("datetime・smalldatetime の列と比べる要素の束縛"),
+                        ScopedOut(
+                            "user-contains-receiver",
+                            "自前の Contains を持つ利用者の型の受け手は、翻訳器が許可リストの外として名指しで断るか、要素を評価して同じ IN の組み立てへ回し（受け手の判定は項目 tl2・4xt5）、この枝は要素の束縛の後ろで受け手の型を読まない"
+                        ),
                     ]
                 ),
                 AxisAnswer.Cross(
@@ -7706,6 +8383,33 @@ internal static class BranchAxisLedgerEntries
                 ),
                 BothConditionSources(
                     "datetime・smalldatetime の列と比べる値の束縛（網羅の単位 coverage-sqlserver-legacy-datetime）"
+                ),
+                ScopedIrrelevant(
+                    "writer",
+                    "datetime・smalldatetime の束縛の型は、比べる値と列の型（QuickER 版の QueryValueFits・EF Core 版の SqlServerQueryParameterInterceptor）で決まり、比べる演算子の書き手を読まない（利用者の演算子は翻訳器の演算子の腕＝項目 4xt2）"
+                ),
+                ScopedIrrelevant(
+                    "negation",
+                    "datetime・smalldatetime の束縛の型は比べる値の側で決まり、否定と null の変数との短絡は比べた条件を包むだけで束縛を変えない"
+                ),
+                AxisAnswer.Cross(
+                    "driver",
+                    [
+                        InWith(
+                            "sqlclient",
+                            Bind("ColumnType", "datetime"),
+                            Bind("ColumnType", "smalldatetime")
+                        ),
+                    ],
+                    [
+                        ScopedOut(
+                            "microsoft-data-sqlite",
+                            "datetime・smalldatetime は SQL Server の型で、照らす範囲は SQL Server の 2 つ（SQLite の型マッパーは smalldatetime を string に写す）"
+                        ),
+                        .. EfCoreDriversOut(
+                            "照らす範囲は SQL Server の 2 つで、どちらも SqlClient が束縛する"
+                        ),
+                    ]
                 ),
                 AxisAnswer.Range("backend")
             ),
@@ -7798,7 +8502,10 @@ internal static class BranchAxisLedgerEntries
                             "method-call",
                             Accept("メソッド呼び出しの値は事前評価され captured と同じ")
                         ),
-                        Out("lambda", Accept("ラムダを含む式は EF Core の SQLite の書き換えの腕")),
+                        ScopedOut(
+                            "lambda",
+                            "ラムダを含む値の式（captured.Select(p => p).First() など）は行に依らないので、QuickER 版の SQL Server・SQLite の翻訳器は EvaluateValue が式ごと C# で評価した値を captured と同じ枝（SQL Server の QueryValueFits の real・整数の判定、SQLite の AsFloatingColumn と浮動小数点の列と比べる long）で束縛し、EF Core 版の PostgreSQL は EF Core が評価した値を値の型のパラメータで送る（float のリテラルの持ち上げは簡易 DSL の発行器が書く数のリテラルだけに掛かり、パラメータには掛からない）。浮動小数点の比較の枝は captured の水準が受ける。インメモリは C# の式をそのまま評価し束縛を持たず、ほかの EF Core 版はこの枝を持たない"
+                        ),
                         Out(
                             "implicit-char",
                             Accept("char は整数の値で、浮動小数点の束縛の腕に当たらない")
@@ -7806,6 +8513,10 @@ internal static class BranchAxisLedgerEntries
                         Out("immutable-array", Accept("ImmutableArray は配列と同じ IN の組み立て")),
                         EfCoreComparerSetPending("浮動小数点の値の束縛"),
                         EfCoreBoxedPending("浮動小数点の値の束縛"),
+                        ScopedOut(
+                            "user-contains-receiver",
+                            "自前の Contains を持つ利用者の型の受け手は、翻訳器が許可リストの外として名指しで断るか、要素を評価して同じ IN の組み立てへ回し（受け手の判定は項目 tl2・4xt5）、この枝は要素の束縛の後ろで受け手の型を読まない"
+                        ),
                     ]
                 ),
                 AxisAnswer.Cross(
@@ -7857,6 +8568,26 @@ internal static class BranchAxisLedgerEntries
                     ]
                 ),
                 BothConditionSources("浮動小数点の比べ（総当たりの浮動小数点の単位）"),
+                ScopedIrrelevant(
+                    "writer",
+                    "浮動小数点の比べ方の補い（QuickER 版の束縛の型と AsFloatingColumn、PostgreSQL の EF Core 版の float のリテラルの持ち上げ）は比べる値と列の型で決まり、比べる演算子の書き手を読まない（利用者の演算子は翻訳器の演算子の腕＝項目 4xt2、Equals のメソッドの形は項目 4xt4）。インメモリは C# の式を評価する"
+                ),
+                ScopedIrrelevant(
+                    "negation",
+                    "浮動小数点の補いは比べる値の束縛と列の SQL を作る段で決まり、否定と null の変数との短絡はできた比較を包むだけで補いを変えない。インメモリは C# の式を評価する"
+                ),
+                AxisAnswer.Cross(
+                    "driver",
+                    [
+                        InWith("sqlclient", Bind("ColumnType", "float")),
+                        InWith("microsoft-data-sqlite", Bind("ColumnType", "float")),
+                    ],
+                    [
+                        .. EfCoreDriversOut(
+                            "PostgreSQL の EF Core 版の float のリテラルの持ち上げは、Npgsql が float の局所変数を real で送る性質を読む"
+                        ),
+                    ]
+                ),
                 AxisAnswer.Range("backend")
             ),
             AnswerOnly(
@@ -7965,6 +8696,10 @@ internal static class BranchAxisLedgerEntries
                         BoxedSameInArm(
                             "範囲の外の TimeSpan の要素を飛ばす畳み（BuildInClause の OutOfDayTimeSpan）"
                         ),
+                        ScopedOut(
+                            "user-contains-receiver",
+                            "自前の Contains を持つ利用者の型の受け手は、翻訳器が許可リストの外として名指しで断るか、要素を評価して同じ IN の組み立てへ回し（受け手の判定は項目 tl2・4xt5）、この枝は要素の束縛の後ろで受け手の型を読まない"
+                        ),
                     ]
                 ),
                 AxisAnswer.Cross(
@@ -8027,6 +8762,44 @@ internal static class BranchAxisLedgerEntries
                 ),
                 BothConditionSources(
                     "time の列と範囲の外の TimeSpan の畳み（網羅の単位 coverage-sqlserver-timespan-out-of-day）"
+                ),
+                ScopedIrrelevant(
+                    "writer",
+                    "QuickER 版の time の畳みは比べる値（範囲の外の TimeSpan か）と列の宣言型（[SqlColumnType] の time）で決まり、比べる演算子の書き手を読まない（利用者の演算子は翻訳器の演算子の腕＝項目 4xt2、Equals のメソッドの形は項目 4xt4）。インメモリは C# の式を評価し、EF Core 版は EF Core が翻訳する"
+                ),
+                AxisAnswer.Cross(
+                    "negation",
+                    [
+                        InRows("affirmative"),
+                        InRows(
+                            "negated-nullable",
+                            "time-out-of-day-negated-equals",
+                            "time-out-of-day-not-in-only"
+                        ),
+                    ],
+                    [
+                        ScopedOut(
+                            "negated",
+                            "NOT NULL の time の列と範囲の外の TimeSpan の比較の否定は、QuickER 版の SQL Server の翻訳器で、等値なら VisitComparison が == と != を入れ替えてから OperatorComparison の畳み（FoldOutOfDayComparison）を通し、順序なら持ち上げない順序の否定として NegatedOrdering が NOT (OperatorComparison) で包む。畳みの答えは 1 = 0・1 = 1・col IS NOT NULL のどれかで、どの行でも真か偽になり UNKNOWN にならないので、NOT (...) は C# の否定と同じ行を返す。畳みの答えは行 time-out-of-day-equals・time-out-of-day-not-equals-negative・time-out-of-day-less・time-out-of-day-greater、持ち上げない順序の否定の NOT (...) は行 relational-negated-greater-not-null-column、否定と畳みの組は行 time-out-of-day-negated-equals が固定する。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない"
+                        ),
+                        .. ShortCircuitFoldOut(
+                            "time の列と範囲の外の TimeSpan の比較",
+                            ShortCircuitNullValue
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "driver",
+                    [InRows("sqlclient", "time-out-of-day-less", "time-out-of-day-in-mixed")],
+                    [
+                        ScopedOut(
+                            "microsoft-data-sqlite",
+                            "SQLite は TimeSpan を文字列で持ち（docs の既知の割り切り T1）、Microsoft.Data.Sqlite に time のパラメータの範囲は無い（照らす範囲は AdoSqlServer）"
+                        ),
+                        .. EfCoreDriversOut(
+                            "照らす範囲は AdoSqlServer で、EF Core 版の time の比べ方は各プロバイダとドライバが決める"
+                        ),
+                    ]
                 ),
                 AxisAnswer.Range("backend")
             ),
@@ -12047,6 +12820,9 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("constant", "captured", "method-call", "implicit-char", "boxed"),
                     [
+                        UserContainsReceiverRefusedBefore(
+                            "Equals(object) の引数の実行時の型を列の型と比べて常に偽へ畳む腕"
+                        ),
                         Out(
                             "comparer-set",
                             Accept(
@@ -12196,6 +12972,9 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("captured", "constant", "method-call", "immutable-array"),
                     [
+                        UserContainsReceiverRefusedBefore(
+                            "NULL 許容の bool の列の .Value を述語・並び替えのキーとして読む腕"
+                        ),
                         Out(
                             "lambda",
                             Accept(
@@ -12329,6 +13108,9 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("implicit-char", "captured", "constant"),
                     [
+                        UserContainsReceiverRefusedBefore(
+                            "整数の列と比べる char の値を整数へ広げて束縛する腕"
+                        ),
                         Out(
                             "method-call",
                             Accept(
@@ -12474,6 +13256,9 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("captured"),
                     [
+                        UserContainsReceiverRefusedBefore(
+                            "varbinary(n) の列と比べる値を保存の形へ切って束縛する腕"
+                        ),
                         Out(
                             "constant",
                             Accept("バイナリの値は C# の定数にならない（配列は定数にできない）")
@@ -12667,6 +13452,7 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("immutable-array"),
                     [
+                        UserContainsReceiverUnanswered(FixEfCoreSlice),
                         .. OutEach(
                             Accept(
                                 "値型のコレクションの腕は ImmutableArray の Contains の形だけで、ほかの値の形は既存の水準が受ける"
@@ -12815,6 +13601,9 @@ internal static class BranchAxisLedgerEntries
                     "value-shape",
                     In("captured", "constant", "method-call", "immutable-array"),
                     [
+                        UserContainsReceiverRefusedBefore(
+                            "整数の列と比べる decimal の値を範囲で振り分けて束縛する腕（SQLite の IntegralDecimalComparison）"
+                        ),
                         Out(
                             "lambda",
                             Accept(
@@ -13010,6 +13799,18 @@ internal static class BranchAxisLedgerEntries
                     "condition-source",
                     "並び替えのキーと選択リストの別名の結び付きで、条件の書き手に依らない"
                 ),
+                ScopedIrrelevant(
+                    "writer",
+                    "QuickER 版の ORDER BY の素の列名の修飾（根の表の別名）は翻訳した列の SQL の文字列だけで決まり、比べる演算子・比べ方を持たないので書き手の演算子を読まない。インメモリは C# の OrderBy で並べ、EF Core 版は EF Core が並び替えと選択リストを組む"
+                ),
+                ScopedIrrelevant(
+                    "negation",
+                    "並び替えのキーと選択リストの別名の結び付きは条件でなく、否定・null の変数との短絡を持たない（3 つの実装先とも）"
+                ),
+                ScopedIrrelevant(
+                    "driver",
+                    "QuickER 版の ORDER BY の修飾は SQL の文字列だけで決まり、値を束縛せずドライバの性質を読まない（別名に結び付くのはサーバーの名前の解決）。インメモリは DB に接続せず、EF Core 版は EF Core が SQL を組む"
+                ),
                 AxisAnswer.Range("backend")
             ),
             AnswerOnly(
@@ -13054,11 +13855,16 @@ internal static class BranchAxisLedgerEntries
                     [
                         InWith("plain", Predicate("nullable-bool-cast-not")),
                         InWith("value-object", Predicate("vo-is-active-user-not-operator")),
+                        InRows(
+                            "preserving-conversion",
+                            "vo-name-user-bool",
+                            "vo-name-user-bool-double-not",
+                            "vo-name-user-bool-not"
+                        ),
                     ],
                     [
-                        .. OutEach(
-                            Accept("bool の列は数の変換・日付部品を持たない"),
-                            "preserving-conversion",
+                        .. ScopedOutEach(
+                            "bool の列は日付部品と数の変換（値を変える変換・符号だけの変換）を持たない（Nullable<bool> から bool への変換は素の列の行 nullable-bool-cast-not、利用者の bool への変換は preserving-conversion の答え）。インメモリは C# の ! を評価し、EF Core 版は否定を EF Core が翻訳する",
                             "date-part",
                             "narrowing-cast",
                             "sign-cast"
@@ -13093,6 +13899,42 @@ internal static class BranchAxisLedgerEntries
                     ]
                 ),
                 HandWrittenOnly("発行器は bool の列をパラメータとの等値で書き、! を書かない"),
+                AxisAnswer.Cross(
+                    "writer",
+                    [
+                        InRows("user-partial"),
+                        InRows("conversion-operator", "vo-name-user-bool-not"),
+                    ],
+                    [
+                        ScopedOut(
+                            "generated",
+                            "生成の値オブジェクトは operator ! と bool への変換を持たず、否定の列の腕に入るのは bool の列と利用者の operator !・bool への変換だけ"
+                        ),
+                        ScopedOut(
+                            "base-operator",
+                            "QuickER 版の SQL Server・SQLite の翻訳器の Not の腕は、operator ! を持つ否定（unary.Method が null でない）を、宣言した型（値オブジェクトの部分クラスか基底の型か）を読まずに名指しして断るので、基底の型に置いた operator ! も同じ断りになる。断りは行 vo-is-active-user-not-operator が固定する。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない"
+                        ),
+                        .. ScopedOutEach(
+                            "否定の列は Equals・比較子・StringComparison を持たない単項の述語で、否定の腕（[col] = 0 か名指しの断り）はそれらを読まない",
+                            "equals-override",
+                            "comparer",
+                            "string-comparison-argument"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "negation",
+                    [
+                        InRows("affirmative", "vo-name-user-bool"),
+                        InRows("negated", "vo-name-user-bool-double-not", "vo-name-user-bool-not"),
+                        InRows("negated-nullable", "nullable-bool-cast-not"),
+                    ],
+                    [.. ShortCircuitFoldOut("否定の列", ShortCircuitNoOperand)]
+                ),
+                ScopedIrrelevant(
+                    "driver",
+                    "QuickER 版の否定の列は値を束縛せず（[col] = 0 か名指しの断り）、ドライバの性質を読まない。インメモリは C# の ! を評価し、EF Core 版は否定を EF Core が翻訳する"
+                ),
                 AxisAnswer.Range("backend")
             ),
             AnswerOnly(
@@ -13144,6 +13986,27 @@ internal static class BranchAxisLedgerEntries
                     "BulkInsert は書く経路で、クエリの経路の束縛に当たらない（受け入れの述語の表の行 ordering-probe-id-include-bulk-inserted-memo は Include で読み戻すだけ）"
                 ),
                 AxisAnswer.Irrelevant("condition-source", "BulkInsert は条件を持たない"),
+                ScopedIrrelevant(
+                    "writer",
+                    "BulkInsert は書く経路で、比べる演算子・比べ方を持たない（QuickER 版の SQL Server は SqlBulkCopy、SQLite は INSERT の文、インメモリはストアへ写し、EF Core 版は EF Core の保存）"
+                ),
+                ScopedIrrelevant(
+                    "negation",
+                    "BulkInsert は条件を持たず、否定・null の変数との短絡を持たない（どの実装先も）"
+                ),
+                AxisAnswer.Cross(
+                    "driver",
+                    [InRows("sqlclient", "ordering-probe-id-include-bulk-inserted-memo")],
+                    [
+                        ScopedOut(
+                            "microsoft-data-sqlite",
+                            "SQLite の BulkInsert は INSERT の文を流し、SqlBulkCopy の宛先の列名の扱い（角括弧を外す SqlClient の性質）に当たらない"
+                        ),
+                        .. EfCoreDriversOut(
+                            "EF Core 版の BulkInsert は EF Core の保存で、SqlBulkCopy の宛先の列名を使わない（照らす範囲は AdoSqlServer）"
+                        ),
+                    ]
+                ),
                 AxisAnswer.Range("backend")
             ),
             BindingAnswerOnly(
@@ -13215,18 +14078,30 @@ internal static class BranchAxisLedgerEntries
                     "condition-source",
                     "並び替えのキーの重複で、条件の書き手に依らない"
                 ),
+                ScopedIrrelevant(
+                    "writer",
+                    "QuickER 版の重複の判定は翻訳した列の SQL の文字列だけで決まり（_05_QueryPipeline.scriban の BuildOrderings）、比べる演算子・比べ方を持たないので書き手の演算子を読まない（値オブジェクトの .Value も素の列名に読む）。インメモリは C# の OrderBy で並べ、EF Core 版は EF Core が並び替えを組み、どちらも比べる演算子を持たない"
+                ),
+                ScopedIrrelevant(
+                    "negation",
+                    "並び替えのキーは条件でなく、否定・null の変数との短絡を持たない（3 つの実装先とも）"
+                ),
+                ScopedIrrelevant(
+                    "driver",
+                    "QuickER 版の重複の判定は翻訳した列の SQL の文字列だけで決まり、値を束縛せずドライバの性質を読まない（Msg 169 はサーバーの断り）。インメモリは DB に接続せず、EF Core 版は EF Core が並び替えを組む"
+                ),
                 AxisAnswer.Range("backend")
             ),
             BindingAnswerOnly(
                 "tl2",
                 "QuickER 版の翻訳器が、Contains の受け手の比較器を、公開の Comparer・KeyComparer と辞書のキーの非公開のフィールドだけで読み、読めない受け手を既定の等値とみなして IN にする（_05_QueryPipeline.scriban の CollectionComparer）。中身の比較器へ委ねる包み（ReadOnlySet<T>・ReadOnlyDictionary のキー）・SortedList のキーと、答える Contains が利用者の型（IList の実装・自前の Contains・new で隠した Contains・中が利用者の型の包み・キーで答える KeyedCollection<int, int>）の受け手で、エラーなしに C# と違う行を返す（docs の既知の割り切り）。区切り fix-binding-m4 のフェーズ 3 で見つけた。区切り「QuickER 版の翻訳の取り残し」のフェーズ 3 で、答えるメソッドを決めて宣言した型の許可リストで判定し（ContainsComparer＝既定の等値・比較器を読む・包みを辿る・それ以外は名指しで断る）、ユーザーの判断（案 (a)）で許可リストの外を断るようにして直した（利用者を壊す変更）",
-                AxisAnswer.Irrelevant(
+                ScopedIrrelevant(
                     "column-type",
-                    "判定は受け手のコレクションの実行時の型と答えるメソッドだけで決まり（_05_QueryPipeline.scriban の ContainsComparer）、要素の列の型を読まない"
+                    "QuickER 版の判定は受け手のコレクションの実行時の型と答えるメソッドだけで決まり（_05_QueryPipeline.scriban の ContainsComparer）、要素の列の型を読まない（利用者の型・LINQ の演算子の結果の受け手も同じ）。インメモリは同じ述語を C# で評価し、EF Core 版は受け手の比較器と自前の Contains を見ずに値の IN にするので、どちらも受け手の判定に列の型を使わない"
                 ),
-                AxisAnswer.Irrelevant(
+                ScopedIrrelevant(
                     "value-pool",
-                    "判定は受け手のコレクションの型で決まり、要素の値の端を読まない"
+                    "QuickER 版の判定は受け手のコレクションの型で決まり、要素の値の端を読まない。インメモリは C# の評価で、EF Core 版は受け手の型を見ずに値の IN にするので、どちらも受け手の判定に値の端を使わない"
                 ),
                 AxisAnswer.Cross(
                     "value-count",
@@ -13243,6 +14118,15 @@ internal static class BranchAxisLedgerEntries
                         InWith(
                             "immutable-array",
                             Predicate("contains-receiver-frozen-dictionary-keys")
+                        ),
+                        InRows(
+                            "user-contains-receiver",
+                            "user-extension-contains-static-negated",
+                            "queryable-contains-over-list",
+                            "contains-receiver-array-list-subclass",
+                            "contains-receiver-sorted-set-subclass",
+                            "contains-receiver-list-explicit-contains-instance",
+                            "contains-receiver-downcast-from-object"
                         ),
                     ],
                     [
@@ -13265,14 +14149,21 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ]
                 ),
-                AxisAnswer.Irrelevant(
+                ScopedIrrelevant(
                     "column-shape",
-                    "判定は受け手のコレクションだけで決まり、要素の列の側の形（素の列・日付部品・変換）に依らない（要素の読み方は TryGetIn・項目 4xt3・xb1）"
+                    "QuickER 版の判定は受け手のコレクションだけで決まり、要素の列の側の形（素の列・日付部品・変換・値オブジェクトの列）に依らない（要素の読み方は TryGetIn・項目 4xt3・xb1。値オブジェクトの列の List の Contains の行 vo-group-user-equals-list-contains も同じ受け手の判定を通る）。インメモリは C# の評価で、EF Core 版は受け手を見ずに値の IN にするので、どちらも受け手の判定に列の側の形を使わない"
                 ),
                 AxisAnswer.Cross(
                     "comparison",
                     [
-                        InWith("in", Predicate("contains-receiver-collection")),
+                        // System.Linq の演算子の結果の受け手は、QuickER 版の受け手の判定が名指しで断る
+                        InRows(
+                            "in",
+                            "contains-receiver-collection",
+                            "contains-receiver-linq-select",
+                            "contains-receiver-linq-skip",
+                            "contains-receiver-grouping"
+                        ),
                         InWith("not-in", Predicate("comparer-set-not-contains")),
                     ],
                     [
@@ -13305,6 +14196,51 @@ internal static class BranchAxisLedgerEntries
                 HandWrittenOnly(
                     "発行器は IN のリストを ToList() で List へ持ち上げ（src/QuickER.CodeGen.CSharp/Queries/QueryConditionCSharpEmitter.cs の LiftList）、包み・利用者の型の受け手を書かない"
                 ),
+                AxisAnswer.Cross(
+                    "writer",
+                    [
+                        InRows("generated", "vo-ansi-base-only-equals-list-contains"),
+                        InRows("comparer", "comparer-readonly-set-contains"),
+                        InRows(
+                            "equals-override",
+                            "vo-group-user-equals-hash-set-contains",
+                            "vo-ansi-base-only-equals-hash-set-contains"
+                        ),
+                        InRows("conversion-operator"),
+                    ],
+                    [
+                        ScopedOut(
+                            "user-partial",
+                            "利用者が partial に書いた == と Equals(string) は、Contains の既定の等値（EqualityComparer<T>.Default）が呼ばず、受け手の判定は受け手の型と答えるメソッドで決まる（Equals(T) を上書きした型は水準 equals-override）"
+                        ),
+                        ScopedOut(
+                            "base-operator",
+                            "基底の型の演算子は順序と等値の演算子で、Contains の受け手の判定は演算子を呼ばない"
+                        ),
+                        ScopedOut(
+                            "string-comparison-argument",
+                            "StringComparison を渡すのは Equals のメソッドの形（項目 4xt4・tl3）で、Contains の受け手の判定に当たらない"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "negation",
+                    [
+                        InRows("affirmative"),
+                        InRows("negated", "user-extension-contains-static-negated"),
+                    ],
+                    [
+                        ScopedOut(
+                            "negated-nullable",
+                            "受け手の Contains の否定は、QuickER 版の SQL Server・SQLite の翻訳器で、Not の腕が BuildInClause を negate つきで呼び、BuildInClause は否定と列の NULL 許容を読む前に、答える Contains を ContainsComparer で読んで、既定の等値で比べると分からない受け手（比較器を持つ集合・自前の Contains）を RefuseComparer が名指しして断るので、NULL 許容の列でも NOT NULL の列の否定と同じ断りになる。否定の断りは行 comparer-set-not-contains が固定する。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない"
+                        ),
+                        .. ShortCircuitFoldOut("受け手の Contains", ShortCircuitNullReceiver),
+                    ]
+                ),
+                ScopedIrrelevant(
+                    "driver",
+                    "QuickER 版の判定は受け手の型と答えるメソッドで決まり、ドライバの性質（パラメータの型の推定・接続のプロパティ）を読まない（IN の要素の束縛は列の型の腕）。インメモリは DB に接続せず、EF Core 版は受け手を見ずに値の IN にする"
+                ),
                 AxisAnswer.Range("backend")
             ),
             BindingAnswerOnly(
@@ -13323,10 +14259,8 @@ internal static class BranchAxisLedgerEntries
                         InWith("string", Predicate("equals-method-string-columns")),
                     ],
                     [
-                        .. OutEach(
-                            Accept(
-                                "引数が SQL の側に残る Equals は、型が同じかを箱詰めと Nullable を外して見るだけで == の列どうしの経路（VisitComparison）へ渡し、列の型ごとの腕を持たない（列どうしの == の補いは列の型に依らない＝src/QuickER.Runtime/CLAUDE.md「式の翻訳と NULL 補償」）"
-                            ),
+                        .. ScopedOutEach(
+                            "QuickER 版は、引数が SQL の側に残る Equals の型が同じかを箱詰めと Nullable を外して見るだけで == の列どうしの経路（VisitComparison）へ渡し、列の型ごとの腕を持たない（列どうしの == の補いは列の型に依らない＝src/QuickER.Runtime/CLAUDE.md「式の翻訳と NULL 補償」。列の型で分かれる StringComparison の IgnoreCase の LOWER は文字列の列だけ）。インメモリは C# の Equals を評価し、EF Core 版は Equals を EF Core が翻訳して QuickER 版の翻訳器の腕を通らない",
                             "smalldatetime",
                             "time",
                             "bigint",
@@ -13344,17 +14278,55 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ]
                 ),
-                AxisAnswer.Irrelevant(
+                AxisAnswer.Cross(
                     "value-pool",
-                    "引数が列か日付部品の Equals は比べる値を束縛せず、値のプールの値を持たない（値の引数の Equals は項目 4xt4）"
+                    [InRows("null-value", "equals-ignore-case-negated-null-variable")],
+                    [
+                        .. ScopedOutEach(
+                            "引数が列か日付部品の Equals は比べる値を束縛しない。値の引数を持つのは StringComparison の IgnoreCase の Equals の否定（行 equals-ignore-case-negated-value）で、否定の腕（LOWER と NOT の包み）は値が null かだけで分かれ、null でない値の端を読まない（大文字小文字を畳む値の端は項目 4xt4 の StringComparison の行）",
+                            "datetime-kind",
+                            "time-of-day",
+                            "off-step",
+                            "range-edge",
+                            "fraction",
+                            "integral-decimal",
+                            "changed-by-cast",
+                            "non-ascii",
+                            "bool",
+                            "beyond-single-precision"
+                        ),
+                    ]
                 ),
                 AxisAnswer.Irrelevant(
                     "value-count",
                     "Equals は単一の引数だけを受け、引数が列か日付部品の形は値の数を持たない"
                 ),
-                AxisAnswer.Irrelevant(
+                AxisAnswer.Cross(
                     "value-shape",
-                    "引数が列か日付部品の Equals は値の式を持たない（値の引数の形は項目 4xt4）"
+                    [
+                        InRows(
+                            "captured",
+                            "equals-ignore-case-negated-value",
+                            "static-equals-ignore-case-negated-value"
+                        ),
+                    ],
+                    [
+                        .. ScopedOutEach(
+                            "引数が列か日付部品の Equals は値の式を持たない。値の引数の IgnoreCase の Equals の否定は、値を Evaluate が評価してから比べ（_05_QueryPipeline.scriban の EvaluateValue）、否定の腕は評価した値が null かだけで分かれるので値の式の形を読まない（値の引数の形の全体は項目 4xt4）",
+                            "constant",
+                            "method-call",
+                            "lambda",
+                            "narrowing-cast",
+                            "implicit-char"
+                        ),
+                        .. ScopedOutEach(
+                            "コレクションの Contains は Equals のメソッドの形でない（受け手の判定は項目 tl2）",
+                            "immutable-array",
+                            "comparer-set",
+                            "boxed",
+                            "user-contains-receiver"
+                        ),
+                    ]
                 ),
                 AxisAnswer.Cross(
                     "column-shape",
@@ -13453,8 +14425,733 @@ internal static class BranchAxisLedgerEntries
                 HandWrittenOnly(
                     "発行器は列とパラメータの比べを演算子で書き（src/QuickER.CodeGen.CSharp/Queries/QueryConditionCSharpEmitter.cs）、Equals のメソッドの形と列どうしの比べを書かない"
                 ),
+                AxisAnswer.Cross(
+                    "writer",
+                    [
+                        InRows("generated", "vo-equals-method-other-value-object-column"),
+                        // 引数が列の Equals も同じ比べ方の判定を通る（序数は訳し＝SQL Server は列の照合順序で比べる docs/code-generation.md
+                        // 「Letter case, whitespace, and date parts」の照合順序の既知の割り切り、カルチャは名指しで断る）
+                        InRows(
+                            "string-comparison-argument",
+                            "static-equals-ignore-case-negated-null-variable",
+                            "string-equals-ordinal-column",
+                            "string-equals-ordinal-ignore-case-column",
+                            "string-equals-current-culture-column",
+                            "string-equals-invariant-culture-column",
+                            "string-equals-current-culture-ignore-case-column",
+                            "string-equals-invariant-culture-ignore-case-column"
+                        ),
+                        InRows("user-partial", "vo-xy-user-equals-string-negated"),
+                        InRows("equals-override"),
+                    ],
+                    [
+                        ScopedOut(
+                            "base-operator",
+                            "Equals のメソッドの形は順序の演算子を通らない（基底の順序の演算子は項目 4xt2）"
+                        ),
+                        ScopedOut(
+                            "comparer",
+                            "比較子は Contains の受け手が持つもので、Equals の引数の腕に当たらない（項目 4xt3・tl2）"
+                        ),
+                        ScopedOut(
+                            "conversion-operator",
+                            "利用者の変換の演算子を Equals の受け手に置くと、QuickER 版の SQL Server・SQLite の翻訳器は TryGetEquals が受け手を OperandSql で読み、ClassifyConversion の Opaque の変換を ColumnConversionsSql が名指しして断る。引数に置くと、EqualsComparison が引数を Evaluate に渡して書いたとおりに C# で評価し、捕捉した値と同じ Equals の腕で訳す。列の側の利用者の変換の断りは行 vo-xy-user-conversion-to-string・vo-xy-user-conversion-to-string-like、値の側の変換を書いたとおりに評価する形は値の束縛の生成の表の行 xt4-value-narrowing-cast-equal が固定する。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "negation",
+                    [
+                        InRows("affirmative"),
+                        InRows("negated", "equals-method-date-part-argument-negated"),
+                        InRows(
+                            "negated-nullable",
+                            "equals-method-nullable-columns-negated",
+                            "equals-ignore-case-negated-group-column"
+                        ),
+                    ],
+                    [.. ShortCircuitFoldOut("Equals のメソッドの形", ShortCircuitNullValue)]
+                ),
+                ScopedIrrelevant(
+                    "driver",
+                    "引数が SQL の側に残る Equals は列どうしの SQL の比べで値を束縛せず、値の引数の IgnoreCase の否定も LOWER と NOT の包みの SQL の文だけで、ドライバの性質（パラメータの型の推定・接続のプロパティ）を読まない。インメモリは DB に接続せず、EF Core 版は QuickER 版の翻訳器を通らない"
+                ),
                 AxisAnswer.Range("backend")
             ),
+            ScopedBindingAnswerOnly(
+                "m6-negated-ordering",
+                "手書きの LINQ の NULL 許容の列の順序比較の否定（!(x.Amount > v)）を QuickER 版の翻訳器が NOT (…) で書き、NULL の行で C# の否定（持ち上げた比較は NULL の行で偽なので否定は真）と答えが割れる（指摘 6XTA1。簡易 DSL の発行器は f0688cdd で NOT を原子まで押し下げ済み）",
+                AxisAnswer.Cross(
+                    "column-type",
+                    [
+                        InRows(
+                            "decimal",
+                            "nullable-decimal-negated-greater-value",
+                            "nullable-decimal-negated-less-or-equal-value"
+                        ),
+                        InRows(
+                            "floating",
+                            "nullable-double-negated-greater",
+                            "nullable-double-negated-less-or-equal"
+                        ),
+                        InRows(
+                            "int",
+                            "nullable-int-negated-greater",
+                            "nullable-int-negated-less-or-equal"
+                        ),
+                        InRows(
+                            "datetime2",
+                            "nullable-datetime-negated-less",
+                            "nullable-datetime-negated-greater-or-equal"
+                        ),
+                    ],
+                    [
+                        .. ScopedOutEach(
+                            "NULL 許容の列の順序比較の否定は、列の型に依らず QuickER 版の SQL Server・SQLite の翻訳器の NegatedOrdering（_05_QueryPipeline.scriban）が、OperatorComparison が書いた順序の SQL（列の型ごとの束縛と、SQL Server の time の列と範囲の外の TimeSpan の畳み・SQLite の整数の列と浮動小数点・decimal の比べ方を含む）を NOT で包んで SQL の側の辺の IS NULL を足し、null の値との比較を 1 = 1 にする。列の型が決めるのは中の順序の SQL だけで、その答えは値の束縛の生成の表の列の型の水準が肯定で照らし、否定の補いは札 m6-negated-ordering の行（列の型は decimal・float・int・datetime2）が固定する。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない",
+                            "date",
+                            "datetime",
+                            "smalldatetime",
+                            "time",
+                            "bigint",
+                            "money"
+                        ),
+                        .. ScopedOutEach(
+                            "C# の順序の演算子（< <= > >=）を持たない型（string は CompareTo、bool と byte[] は順序の演算子が無い）で、順序比較の否定に当たらない",
+                            "bit",
+                            "string",
+                            "binary"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "value-pool",
+                    [
+                        InRows(
+                            "null-value",
+                            "nullable-decimal-negated-greater-null-variable",
+                            "nullable-decimal-negated-greater-or-equal-null-variable",
+                            "nullable-decimal-negated-less-null-variable",
+                            "nullable-decimal-negated-less-or-equal-null-variable"
+                        ),
+                    ],
+                    [
+                        .. ScopedOutEach(
+                            "否定の答えが割れるのは列の NULL の行と値の null で、比べる値の端（日時の Kind・刻み・範囲の端・小数・型変換・文字・bool）は QuickER 版の束縛する値を決めるだけで NOT (…) の書き方を変えない。インメモリは C# の式を評価し、EF Core 版は EF Core が否定の NULL の扱いを書く",
+                            "datetime-kind",
+                            "time-of-day",
+                            "off-step",
+                            "range-edge",
+                            "fraction",
+                            "integral-decimal",
+                            "changed-by-cast",
+                            "non-ascii",
+                            "bool",
+                            "beyond-single-precision"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "value-count",
+                    In("single"),
+                    [
+                        .. ScopedOutEach(
+                            "値のリスト・配列は Contains の受け手で、否定は NOT IN の腕（src/QuickER.Runtime/CLAUDE.md「式の翻訳と NULL 補償」）になり、順序比較の否定に当たらない",
+                            "list",
+                            "array"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "value-shape",
+                    [
+                        InRows("constant", "nullable-decimal-negated-greater-value"),
+                        InRows("captured", "nullable-datetime-negated-less"),
+                    ],
+                    [
+                        .. ScopedOutEach(
+                            "値の側の形は QuickER 版の EvaluateValue が束縛する値を決めるだけで、否定の書き方（NOT (…) と NULL の行）を変えない。インメモリは C# の式を評価し、EF Core 版は EF Core が値をパラメータへ評価する",
+                            "method-call",
+                            "lambda",
+                            "narrowing-cast",
+                            "implicit-char"
+                        ),
+                        .. ScopedOutEach(
+                            "Contains の受け手の形（ImmutableArray・比較子を持つ集合・要素の型が object の並び・自前の Contains を持つ利用者の型）で、順序比較の否定に当たらない",
+                            "immutable-array",
+                            "comparer-set",
+                            "boxed",
+                            "user-contains-receiver"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "column-shape",
+                    [
+                        InRows("plain", "nullable-decimal-negated-greater-value"),
+                        InRows(
+                            "column-to-column",
+                            "nullable-columns-negated-greater",
+                            "nullable-columns-negated-less"
+                        ),
+                    ],
+                    [
+                        .. ScopedOutEach(
+                            "列の側の形は QuickER 版の SQL Server・SQLite の翻訳器が否定を見る前に列の解決（OperandSql・ColumnConversionsSql。_05_QueryPipeline.scriban）で決め、値を保つ変換・符号だけの変換は CAST・折り返しの SQL、値を変えうる変換は変換を名指しした NotSupportedException、日付部品は列の部品の SQL にする。NegatedOrdering はその SQL の側の辺に IS NULL の項を足すだけで、列の側の形を読まない（日付部品の比較は int どうしで持ち上げないので、否定は NOT (…) のまま。NULL 許容の日時の列の .Value の日付部品は C# 自身が投げる）。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない",
+                            "preserving-conversion",
+                            "date-part",
+                            "narrowing-cast",
+                            "sign-cast"
+                        ),
+                        ScopedOut(
+                            "value-object",
+                            "生成の値オブジェクトの順序の演算子は null を最小とみなす順で訳す腕（項目 4xt2・行 vo-ratio-negated-greater）で、素の NULL 許容の列の順序比較の否定と別の腕を通る"
+                        ),
+                        Out(
+                            "no-sql-column-type",
+                            LevelReason.Pending(
+                                NoSqlColumnTypeTriggerSlice,
+                                "手書きの [Column] の NULL 許容の列の順序比較の否定は行に無い"
+                            )
+                        ),
+                        ScopedOut(
+                            "navigation",
+                            "ナビゲーションは翻訳器が翻訳不能として断り、否定の腕に入らない"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "comparison",
+                    In("ordering"),
+                    [
+                        .. ScopedOutEach(
+                            "等値の否定（!(x.A == v)・!(x.A != v)）は QuickER 版の SQL Server・SQLite の翻訳器が == と != を入れ替える腕（Negated）で、入れ替えた等値は NULL の補償（!= の IS NULL の項・null の値の IS [NOT] NULL）を通り、順序比較の否定の NegatedOrdering を通らない。その NULL の行は述語の表の行 value-negated-equals・value-negated-not-equals・null-variable-negated-equals・column-negated-equals・column-negated-not-equals が全実装先で固定する。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない",
+                            "equal",
+                            "not-equal"
+                        ),
+                        .. ScopedOutEach(
+                            "IN・NOT IN は Contains の否定の腕、文字列一致の否定は NULL 許容の列で「列が NULL でない」を AND する別の腕、Equals のメソッドの形は等値の腕（項目 4xt4）で、順序比較の否定に当たらない",
+                            "in",
+                            "not-in",
+                            "string-match",
+                            "equals-method",
+                            "equals-object"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "query-path",
+                    In("query"),
+                    [
+                        ScopedOut(
+                            "execute-delete",
+                            "QuickER 版の SQL Server・SQLite の ExecuteDeleteAsync は Query() の WHERE と同じ BuildWhereClause（_05_QueryPipeline.scriban）で条件を訳すので、順序比較の否定は同じ NegatedOrdering を通り、経路で SQL が変わらない。インメモリは同じ述語を C# で評価して消し、EF Core 版は QuickER 版の翻訳器を通らない"
+                        ),
+                        Out(
+                            "execute-update",
+                            LevelReason.Pending(
+                                FixEfCoreSlice,
+                                "ExecuteUpdate は EF Core 版だけの経路で、その WHERE の否定の NULL の扱いを流す行が無い"
+                            )
+                        ),
+                        ScopedOut("query-include", IncludeKeepsWhereReason),
+                        ScopedOut(
+                            "save-changes",
+                            "SaveChanges は比べる値を束縛せず、否定した条件を書かない"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "condition-source",
+                    In("hand-written-linq"),
+                    [
+                        Out(
+                            "dsl-emitter",
+                            LevelReason.Pending(
+                                DslUnitSlice,
+                                "簡易 DSL の発行器は NOT を原子まで押し下げ、NULL 許容の列の順序比較の否定を「列が NULL か否定」で書く（f0688cdd）。その出力を流す簡易 DSL の総当たりの単位は札の対象の表でないので照らす先にできない"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "writer",
+                    [],
+                    [
+                        ScopedOut(
+                            "generated",
+                            "生成の値オブジェクトの順序の演算子の否定は null を最小とみなす順で訳す腕（項目 4xt2・行 vo-ratio-negated-greater）で、素の列の組込みの順序比較の否定と別の腕を通る"
+                        ),
+                        .. ScopedOutEach(
+                            "利用者の書いた演算子・Equals・変換の演算子・比較子・StringComparison は翻訳器が演算子の腕で断るか別の腕で訳し（項目 4xt2・4xt3・4xt4・4xt7）、素の列の組込みの順序比較の否定に当たらない",
+                            "user-partial",
+                            "base-operator",
+                            "equals-override",
+                            "conversion-operator",
+                            "comparer",
+                            "string-comparison-argument"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "negation",
+                    [
+                        InRows("affirmative", "nullable-decimal-negated-twice-greater-value"),
+                        InRows("negated"),
+                        InRows(
+                            "negated-nullable",
+                            "nullable-decimal-negated-greater-or-equal-value",
+                            "nullable-decimal-negated-less-value",
+                            "nullable-decimal-negated-less-or-equal-value",
+                            "nullable-double-negated-less-or-equal",
+                            "nullable-datetime-negated-greater-or-equal",
+                            "nullable-columns-negated-less",
+                            "nullable-int-negated-less-or-equal",
+                            "nullable-decimal-negated-greater-value-on-left",
+                            "nullable-decimal-columns-negated-greater"
+                        ),
+                    ],
+                    [.. ShortCircuitFoldOut("NULL 許容の列の順序比較", ShortCircuitNullValue)]
+                ),
+                ConfigDefaultsPending(
+                    "EF Core 版の否定の NULL の扱い（EF Core が SQL に書く）を構成の既定を変えて流す行が無い"
+                ),
+                ScopedIrrelevant(
+                    "driver",
+                    "否定の NULL の扱いは QuickER 版の翻訳器が SQL の形（NOT (…) と IS NULL）で書き、束縛するパラメータとドライバの性質を読まない。インメモリは C# の式を評価し、EF Core 版は EF Core が SQL の NULL の扱いを書く"
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            ScopedBindingAnswerOnly(
+                "m6-whitespace-collation",
+                "string.IsNullOrWhiteSpace を QuickER 版の SQL Server の翻訳器が照合順序で空白と比べ（DATALENGTH と NOT LIKE）、Unicode の列（nvarchar・nchar）の照合順序で重みの無い文字だけの値・ASCII の外の空白類だけの値で char.IsWhiteSpace と違う行を返す（指摘 5S2T13）。EF Core 版は 5 方言とも DB の空文字列・空白の比較に書いて同じ値で違う行を返す。UTF-8 の照合順序の varchar の列（nvarchar への CAST が要る列）は作らない形の宣言 TranslatorParityBindingRows/utf8-collation-varchar-column（Pending）が受ける",
+                AxisAnswer.Cross(
+                    "column-type",
+                    [
+                        InRows(
+                            "string",
+                            "whitespace-collation-name",
+                            "whitespace-collation-code",
+                            "whitespace-collation-ansi"
+                        ),
+                    ],
+                    [
+                        .. ScopedOutEach(
+                            "string.IsNullOrWhiteSpace は文字列の列だけを引数に取り、ほかの列の型に当たらない（C# でコンパイルできない）",
+                            "date",
+                            "datetime2",
+                            "datetime",
+                            "smalldatetime",
+                            "time",
+                            "int",
+                            "bigint",
+                            "decimal",
+                            "money",
+                            "bit",
+                            "binary",
+                            "floating"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "value-pool",
+                    In("non-ascii"),
+                    [
+                        .. ScopedOutEach(
+                            "string.IsNullOrWhiteSpace は列だけを引数に取って値を束縛せず、日時・数・bool・null の値の端を持たない（答えを分けるのは列の文字と照合順序）",
+                            "datetime-kind",
+                            "time-of-day",
+                            "off-step",
+                            "range-edge",
+                            "fraction",
+                            "integral-decimal",
+                            "changed-by-cast",
+                            "bool",
+                            "null-value",
+                            "beyond-single-precision"
+                        ),
+                    ]
+                ),
+                ScopedIrrelevant(
+                    "value-count",
+                    "string.IsNullOrWhiteSpace は列だけを引数に取り、値を束縛しない（値の個数を持たない）"
+                ),
+                ScopedIrrelevant(
+                    "value-shape",
+                    "string.IsNullOrWhiteSpace は列だけを引数に取り、値を束縛しない（値の形を持たない）"
+                ),
+                AxisAnswer.Cross(
+                    "column-shape",
+                    [
+                        InRows(
+                            "plain",
+                            "whitespace-collation-name",
+                            "whitespace-collation-code",
+                            "whitespace-collation-ansi"
+                        ),
+                    ],
+                    [
+                        .. ScopedOutEach(
+                            "数・日時の列の形で、文字列の列の string.IsNullOrWhiteSpace に当たらない",
+                            "preserving-conversion",
+                            "date-part",
+                            "narrowing-cast",
+                            "sign-cast"
+                        ),
+                        ScopedOut(
+                            "value-object",
+                            "QuickER 版の SQL Server・SQLite の翻訳器は string.IsNullOrWhiteSpace の引数の値オブジェクトの .Value を列の解決（TryGetNullOrEmpty の TryColumnName。_05_QueryPipeline.scriban）ではがし、素の列と同じ空白の判定の SQL（SQL Server は nvarchar へ読み直してバイナリの照合順序の NOT LIKE、SQLite は空白の集合を渡した trim）を書くので、値オブジェクトの列で SQL が変わらない。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない"
+                        ),
+                        ScopedOut(
+                            "column-to-column",
+                            "string.IsNullOrWhiteSpace は列 1 つを取り、列どうしの比べを持たない"
+                        ),
+                        Out(
+                            "no-sql-column-type",
+                            LevelReason.Pending(
+                                NoSqlColumnTypeTriggerSlice,
+                                "手書きの [Column] の文字列の列の string.IsNullOrWhiteSpace は行に無い"
+                            )
+                        ),
+                        ScopedOut(
+                            "navigation",
+                            "ナビゲーションは翻訳器が翻訳不能として断り、空白の判定の腕に入らない"
+                        ),
+                    ]
+                ),
+                ScopedIrrelevant(
+                    "comparison",
+                    "string.IsNullOrWhiteSpace は比べ方の水準（等値・順序・IN・文字列一致・Equals）のどれでもない列 1 つの判定で、QuickER 版の翻訳器の空白の判定の腕（SQL Server は nvarchar へ読み直してバイナリの照合順序 Latin1_General_100_BIN2 の NOT LIKE、SQLite は空白の集合を渡した trim）だけを通る。インメモリは C# の式を評価し、EF Core 版は EF Core が書き換える"
+                ),
+                AxisAnswer.Cross(
+                    "query-path",
+                    In("query"),
+                    [
+                        ScopedOut(
+                            "execute-delete",
+                            "QuickER 版の SQL Server・SQLite の ExecuteDeleteAsync は Query() の WHERE と同じ BuildWhereClause（_05_QueryPipeline.scriban）で条件を訳すので、string.IsNullOrWhiteSpace は同じ空白の判定の SQL になり、経路で SQL が変わらない。インメモリは同じ述語を C# で評価して消し、EF Core 版は QuickER 版の翻訳器を通らない"
+                        ),
+                        Out(
+                            "execute-update",
+                            LevelReason.Pending(
+                                FixEfCoreSlice,
+                                "ExecuteUpdate は EF Core 版だけの経路で、その WHERE の string.IsNullOrWhiteSpace を流す行が無い"
+                            )
+                        ),
+                        ScopedOut("query-include", IncludeKeepsWhereReason),
+                        ScopedOut(
+                            "save-changes",
+                            "SaveChanges は比べる値を束縛せず、空白の判定の条件を書かない"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "condition-source",
+                    In("hand-written-linq"),
+                    [
+                        ScopedOut(
+                            "dsl-emitter",
+                            "簡易 DSL の発行器は string.IsNullOrWhiteSpace を書かない（src/QuickER.CodeGen.CSharp/Queries/QueryConditionCSharpEmitter.cs）"
+                        ),
+                    ]
+                ),
+                ScopedIrrelevant(
+                    "writer",
+                    "string.IsNullOrWhiteSpace は BCL の静的メソッドで、比べる演算子・Equals・比較子の書き手を持たない（QuickER 版の翻訳器はメソッドの名前で判定する）。インメモリは C# の式を評価し、EF Core 版は EF Core が書き換える"
+                ),
+                AxisAnswer.Cross(
+                    "negation",
+                    [
+                        InRows(
+                            "affirmative",
+                            "whitespace-collation-name",
+                            "whitespace-collation-code",
+                            "whitespace-collation-ansi"
+                        ),
+                        InRows(
+                            "negated-nullable",
+                            "whitespace-collation-name-negated",
+                            "whitespace-collation-code-negated",
+                            "whitespace-collation-ansi-negated"
+                        ),
+                    ],
+                    [
+                        ScopedOut(
+                            "negated",
+                            "QuickER 版の SQL Server・SQLite の翻訳器は string.IsNullOrWhiteSpace の否定を空白の判定の SQL（(列 IS NULL OR …)）の NOT (…) の包みで書き、列の NULL 許容を読まない（NOT NULL の列では IS NULL の項が偽になるだけ）。否定の包みは NULL 許容の列の行 whitespace-collation-name-negated・whitespace-collation-code-negated・whitespace-collation-ansi-negated が固定する。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない"
+                        ),
+                        .. ShortCircuitFoldOut("string.IsNullOrWhiteSpace", ShortCircuitNoOperand),
+                    ]
+                ),
+                ConfigDefaultsPending(
+                    "EF Core 版の string.IsNullOrWhiteSpace の書き換えを構成の既定を変えて流す行が無い"
+                ),
+                ScopedIrrelevant(
+                    "driver",
+                    "空白の判定は QuickER 版の翻訳器が SQL の形（SQL Server は nvarchar へ読み直してバイナリの照合順序 Latin1_General_100_BIN2 の NOT LIKE、SQLite は空白の集合を渡した trim）で書いて値を束縛せず、ドライバの性質も列の照合順序も読まない。インメモリは C# の式を評価し、EF Core 版は EF Core が SQL を書く。列の照合順序で答えが変わる UTF-8 の照合順序の varchar の列は、作らない形の宣言 TranslatorParityBindingRows/utf8-collation-varchar-column（Pending）が受ける"
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            ScopedBindingAnswerOnly(
+                "m6-string-match-guard",
+                "文字列一致の null のパターンのガード（QueryStringMatchGuard。全実装先が条件を入れる共通の入口 SqlQuery.Where で調べる）が、短絡と条件演算子で C# が評価しない項・枝の Contains・StartsWith・EndsWith まで調べ、v == null || x.Name.Contains(v) の v が null の形で ArgumentNullException を投げて C# と違う答えになる（指摘 6S2T5）。ガードは翻訳器と同じ畳み（QueryValueEvaluator.TryFoldCondition）で C# が評価しない項・枝を飛ばす。引数 2 つの多重定義（Contains(v, StringComparison)）はガードの外で、QuickER 版の翻訳器は翻訳の対象外として断り、EF Core 版は MySQL だけが翻訳し、インメモリは C# の式を評価する。確かめた箱は QuickER 版の SQL Server・SQLite とインメモリと EF Core 版の 5 方言の述語の表の行（素の図）で、EF Core 版の利用者のコードの形と EF Core の構成の既定は覆わない（台帳より前の候補 cand-757f9dc5-short-circuit・cand-757f9dc5-two-arg-overload を項目にした）",
+                AxisAnswer.Cross(
+                    "column-type",
+                    [InRows("string", StringMatchGuardRows)],
+                    [
+                        .. ScopedOutEach(
+                            "ガードは文字列の列を受け手にした Contains・StartsWith・EndsWith（IsStringMatch＝宣言の型が string か文字列の値オブジェクト）だけを調べ、ほかの列の型の比べに当たらない",
+                            "date",
+                            "datetime2",
+                            "datetime",
+                            "smalldatetime",
+                            "time",
+                            "int",
+                            "bigint",
+                            "decimal",
+                            "money",
+                            "bit",
+                            "binary",
+                            "floating"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "value-pool",
+                    [
+                        InRows(
+                            "null-value",
+                            "string-match-guard-contains-or-null-left-null",
+                            "string-match-guard-starts-with-or-null-left-null",
+                            "string-match-guard-ends-with-or-null-left-null",
+                            "string-match-guard-contains-and-not-null-null",
+                            "string-match-guard-contains-left-associative-and-null",
+                            "string-match-guard-contains-is-null-or-empty-null",
+                            "string-match-guard-contains-left-associative-or-null",
+                            "string-match-guard-contains-negated-and-not-null-null",
+                            "string-match-guard-contains-ordinal-or-null-left-null",
+                            "string-match-guard-contains-conditional-false-branch-null",
+                            "string-match-guard-contains-conditional-true-branch-null"
+                        ),
+                    ],
+                    [
+                        .. ScopedOutEach(
+                            "ガードはパターンの値が null か（QueryValueEvaluator.Evaluate の結果）だけを読み、null でない値は値に依らず通して右の文字列一致の分岐へ渡す（null でない値の行 string-match-guard-contains-or-null-left-value・-or-null-right-value ほかが固定する）",
+                            "datetime-kind",
+                            "time-of-day",
+                            "off-step",
+                            "range-edge",
+                            "fraction",
+                            "integral-decimal",
+                            "changed-by-cast",
+                            "non-ascii",
+                            "bool",
+                            "beyond-single-precision"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "value-count",
+                    [InRows("single", StringMatchGuardRows)],
+                    [
+                        .. ScopedOutEach(
+                            "ガードが調べるのは文字列一致の呼び出しの引数 1 つで、値のリスト（IN・NOT IN・配列）を持たない",
+                            "list",
+                            "array"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "value-shape",
+                    [InRows("captured", StringMatchGuardRows)],
+                    [
+                        .. ScopedOutEach(
+                            "ガードは列を読まない引数（ReferencesFreeParameter が偽）を値の形に依らず QueryValueEvaluator.Evaluate で評価して null かを見て、短絡の左の項も同じ評価の畳み（TryFoldCondition）で決めるので、定数・メソッド呼び出し・ラムダを含む式の値も捕捉した変数と同じ判定になる",
+                            "constant",
+                            "method-call",
+                            "lambda"
+                        ),
+                        .. ScopedOutEach(
+                            "ガードは文字列の受け手の文字列一致の引数 1 つだけを調べ、数の値の型変換・char の暗黙の変換・集合の Contains・利用者の型の Contains（宣言の型が string でも文字列の値オブジェクトでもない）に当たらない",
+                            "narrowing-cast",
+                            "implicit-char",
+                            "immutable-array",
+                            "comparer-set",
+                            "boxed",
+                            "user-contains-receiver"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "column-shape",
+                    [
+                        InRows("plain", StringMatchGuardRows),
+                        InRows("value-object", ValueObjectStringMatchGuardRows),
+                    ],
+                    [
+                        .. ScopedOutEach(
+                            "数・日時の列の形で、文字列一致の受け手に当たらない",
+                            "preserving-conversion",
+                            "date-part",
+                            "narrowing-cast",
+                            "sign-cast"
+                        ),
+                        ScopedOut(
+                            "column-to-column",
+                            "ガードは引数が列を読む文字列一致（列どうし）を調べず（ReferencesFreeParameter が真の引数は外す）、列どうしの文字列一致は翻訳器の文字列一致の分岐（行 string-column-not-contains-column）が扱う"
+                        ),
+                        Out(
+                            "no-sql-column-type",
+                            LevelReason.Pending(
+                                NoSqlColumnTypeTriggerSlice,
+                                "手書きの [Column] の文字列の列の文字列一致の null のパターンは行に無い"
+                            )
+                        ),
+                        ScopedOut(
+                            "navigation",
+                            "ナビゲーションを辿る受け手もガードは列の側として同じに調べるが、その後の翻訳は翻訳器が翻訳不能として断り（インメモリもナビゲーションを辿る述語を断る）、C# と比べる行にならない"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "comparison",
+                    [InRows("string-match", StringMatchGuardRows)],
+                    [
+                        .. ScopedOutEach(
+                            "ガードは Contains・StartsWith・EndsWith の呼び出しだけを調べ、等値・順序・IN・Equals の比べに当たらない（それらの null の値は各分岐の NULL の補償が扱う）",
+                            "equal",
+                            "not-equal",
+                            "ordering",
+                            "in",
+                            "not-in",
+                            "equals-method",
+                            "equals-object"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "query-path",
+                    [InRows("query", StringMatchGuardRows)],
+                    [
+                        ScopedOut(
+                            "execute-delete",
+                            "ExecuteDeleteAsync は SqlQuery の終端のメソッドで、条件は Where が入れたときにガードを通っている（QuickER 版の翻訳は Query() と同じ BuildWhereClause〔_05_QueryPipeline.scriban〕）ので、経路でガードの答えが変わらない"
+                        ),
+                        Out(
+                            "execute-update",
+                            LevelReason.Pending(
+                                FixEfCoreSlice,
+                                "ExecuteUpdate は EF Core 版の QuickErDbContext を直接使う経路で SqlQuery.Where のガードを通らず、その WHERE の文字列一致の null のパターンを流す行が無い"
+                            )
+                        ),
+                        ScopedOut("query-include", IncludeKeepsWhereReason),
+                        ScopedOut(
+                            "save-changes",
+                            "SaveChanges は条件を持たず、文字列一致を書かない"
+                        ),
+                    ]
+                ),
+                BothConditionSources("SqlQuery.Where の文字列一致の null のパターンのガード"),
+                AxisAnswer.Cross(
+                    "writer",
+                    [
+                        InRows(
+                            "string-comparison-argument",
+                            "string-match-guard-contains-ordinal-or-null-left-null",
+                            "string-match-guard-contains-ordinal-or-null-left-value"
+                        ),
+                        InRows("generated", ValueObjectStringMatchGuardRows),
+                    ],
+                    [
+                        .. ScopedOutEach(
+                            "ガードは文字列一致を宣言の型（string か、IStringMatchValueObject を実装した型の写像の先）で判定し、利用者の演算子・Equals の上書き・変換の演算子・比較子の書き手を読まない（利用者が型に自分で宣言した Contains は文字列一致に数えない）",
+                            "user-partial",
+                            "base-operator",
+                            "equals-override",
+                            "conversion-operator",
+                            "comparer"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "negation",
+                    [
+                        InRows(
+                            "affirmative",
+                            "string-match-guard-contains-conditional-false-branch-null",
+                            "string-match-guard-contains-conditional-true-branch-null",
+                            "string-match-guard-contains-conditional-false-branch-value"
+                        ),
+                        InRows(
+                            "short-circuit-left",
+                            "string-match-guard-contains-or-null-left-null",
+                            "string-match-guard-starts-with-or-null-left-null",
+                            "string-match-guard-ends-with-or-null-left-null",
+                            "string-match-guard-contains-or-null-left-value",
+                            "string-match-guard-contains-and-not-null-null",
+                            "string-match-guard-contains-and-not-null-value",
+                            "string-match-guard-contains-left-associative-and-null",
+                            "string-match-guard-contains-left-associative-and-value",
+                            "string-match-guard-contains-is-null-or-empty-null",
+                            "string-match-guard-contains-left-associative-or-null",
+                            "string-match-guard-contains-left-associative-or-value",
+                            "string-match-guard-contains-negated-and-not-null-null",
+                            "string-match-guard-contains-negated-and-not-null-value",
+                            "string-match-guard-contains-ordinal-or-null-left-null",
+                            "string-match-guard-contains-ordinal-or-null-left-value"
+                        ),
+                        InRows(
+                            "short-circuit-right",
+                            "string-match-guard-contains-or-null-right-value"
+                        ),
+                    ],
+                    [
+                        .. ScopedOutEach(
+                            "否定した文字列一致（!x.Name.Contains(v)）もガードは同じ呼び出しとして調べ、列の NULL 許容を読まない。v が null なら C# 自身も投げるので、判定役が C# の例外を比べない述語の表の行にならない（短絡で決まる否定の左＝!(v != null && …) は畳みの腕で、行 string-match-guard-contains-negated-and-not-null-null・-value が固定する）",
+                            "negated",
+                            "negated-nullable"
+                        ),
+                    ]
+                ),
+                ConfigDefaultsPending(
+                    "EF Core 版の文字列一致の null のパターンの扱いを構成の既定を変えて流す行が無い"
+                ),
+                ScopedIrrelevant(
+                    "driver",
+                    "ガードは SqlQuery.Where で式木を読んで SQL を書く前に投げるか通すかを決め、束縛するパラメータとドライバの性質を読まない（通した後の文字列一致の翻訳は各実装先の分岐）"
+                ),
+                AxisAnswer.Range("backend")
+            ),
+        ];
+
+    /// <summary>項目 m6-string-match-guard が照らす述語の表の行（札 m6-string-match-guard の 19 行）</summary>
+    private static string[] StringMatchGuardRows =>
+        [
+            "string-match-guard-contains-or-null-left-null",
+            "string-match-guard-starts-with-or-null-left-null",
+            "string-match-guard-ends-with-or-null-left-null",
+            "string-match-guard-contains-or-null-left-value",
+            "string-match-guard-contains-or-null-right-value",
+            "string-match-guard-contains-and-not-null-null",
+            "string-match-guard-contains-and-not-null-value",
+            "string-match-guard-contains-left-associative-and-null",
+            "string-match-guard-contains-left-associative-and-value",
+            "string-match-guard-contains-is-null-or-empty-null",
+            "string-match-guard-contains-left-associative-or-null",
+            "string-match-guard-contains-left-associative-or-value",
+            "string-match-guard-contains-negated-and-not-null-null",
+            "string-match-guard-contains-negated-and-not-null-value",
+            "string-match-guard-contains-ordinal-or-null-left-null",
+            "string-match-guard-contains-ordinal-or-null-left-value",
+            "string-match-guard-contains-conditional-false-branch-null",
+            "string-match-guard-contains-conditional-true-branch-null",
+            "string-match-guard-contains-conditional-false-branch-value",
+        ];
+
+    /// <summary>文字列の値オブジェクトの列の生成の Contains（IStringMatchValueObject の写像の先）へ null なら絞らない書き方で値を渡す述語の表の行（札 m6-string-match-guard）</summary>
+    private static string[] ValueObjectStringMatchGuardRows =>
+        [
+            "vo-string-match-guard-contains-or-null-left-null",
+            "vo-string-match-guard-contains-or-null-left-value",
         ];
 
     /// <summary>値の束縛の領域の列の型の水準（答えだけの項目が入れない水準を並べる）</summary>
@@ -13656,11 +15353,60 @@ internal static class BranchAxisLedgerEntries
     /// 項目 4xt1）
     /// </summary>
     private static LevelExclusion IncludeKeepsWhere =>
-        Out(
-            "query-include",
-            Accept(
-                "Include のある取得も WHERE は同じ条件で組む（QuickER 版は同じ BuildWhereClause〔_05_QueryPipeline.scriban〕、EF Core 版は Include が結合と選択リストを足すだけで条件と束縛するパラメータを変えず、インメモリは同じ述語を当てる）。違うのは選択リスト（BuildProjection）と並び替え（項目 4xt1）で、比べる値の束縛に当たらない"
-            )
+        Out("query-include", Accept(IncludeKeepsWhereReason));
+
+    /// <summary>Include のある取得を入れない理由の文（<see cref="IncludeKeepsWhere"/> と、根拠の範囲を持つ答えが共有する）</summary>
+    private const string IncludeKeepsWhereReason =
+        "Include のある取得も WHERE は同じ条件で組む（QuickER 版は同じ BuildWhereClause〔_05_QueryPipeline.scriban〕、EF Core 版は Include が結合と選択リストを足すだけで条件と束縛するパラメータを変えず、インメモリは同じ述語を当てる）。違うのは選択リスト（BuildProjection）と並び替え（項目 4xt1）で、比べる値の束縛に当たらない";
+
+    /// <summary>
+    /// 根拠の範囲を持つ答えだけの値の束縛の項目（照らす範囲は Remote を除く実装先の全部。Remote を入れない理由は範囲の全体で確かめた主張）
+    /// </summary>
+    /// <param name="id">項目の Id</param>
+    /// <param name="finding">指摘の文</param>
+    /// <param name="answers">軸の答え</param>
+    private static BranchAxisItem ScopedBindingAnswerOnly(
+        string id,
+        string finding,
+        params AxisAnswer[] answers
+    ) =>
+        AnswerOnly(
+            id,
+            finding,
+            ValueBinding,
+            [.. RuntimeTargets.Where(target => target != "Remote")],
+            [
+                new(
+                    "Remote",
+                    Accept(
+                            "Query() はリモート面に無く式木はサーバーへ転送されないので、翻訳器とインターセプターの分岐をリモートの実装先が持たない"
+                        )
+                        .Within(ValueBindingWholeScope),
+                    "tests/QuickER.Tests.Integration/GeneratedRuntime/runtime-matrix.md「`TranslatorParity`」"
+                ),
+            ],
+            answers
+        );
+
+    /// <summary>構成の既定の軸の答え：水準を全部作っていないので、修正の区切り「EF Core」で構成を作ってから照らす</summary>
+    /// <param name="why">EF Core 版で何を流す行が無いか</param>
+    private static AxisAnswer ConfigDefaultsPending(string why) =>
+        AxisAnswer.Cross(
+            "config-default",
+            [],
+            [
+                .. OutEach(
+                    LevelReason.Pending(
+                        FixEfCoreSlice,
+                        $"{why}（構成の既定の水準を作るのは EF Core の区切り）"
+                    ),
+                    "ef-core-version-default",
+                    "collection-expand",
+                    "collection-json",
+                    "pooled-factory",
+                    "data-source"
+                ),
+            ]
         );
 
     /// <summary>既定でない比較器を持つ集合の Contains を入れない理由（QuickER 版は List の IN と同じ腕・比較器を見ない形は項目 4xt3）</summary>
@@ -13720,11 +15466,119 @@ internal static class BranchAxisLedgerEntries
     private static LevelInclusion InWith(string level, params LevelTarget[] extra) =>
         new(level, extra);
 
-    /// <summary>値の束縛の後から足した軸の照らす先の無い水準の理由（修正の区切り「翻訳器」が述語の表・生成の表で作る）</summary>
-    private static LevelReason TranslatorPending(string shape) =>
-        LevelReason.Pending(
-            FixTranslatorSlice,
-            $"後から足した軸の水準で、{shape}を流す述語の表の行・値の束縛の生成の表の水準がまだ無い"
+    /// <summary>入れる水準（項目の側で照らす先に述語の表の行を足す）</summary>
+    /// <param name="level">水準の Id</param>
+    /// <param name="rows">述語の表の行 Id</param>
+    private static LevelInclusion InRows(string level, params string[] rows) =>
+        new(level, [.. rows.Select(Predicate)]);
+
+    /// <summary>
+    /// 翻訳器の分岐に関係ない答え（範囲は <see cref="TranslatorClaimScope"/>。EF Core 版の利用者のコードと EF Core の構成は覆わない）
+    /// </summary>
+    /// <param name="axis">軸の Id</param>
+    /// <param name="reason">関係ない理由</param>
+    private static AxisAnswer ScopedIrrelevant(string axis, string reason) =>
+        AxisAnswer.IrrelevantWithin(axis, reason, TranslatorClaimScope);
+
+    /// <summary>
+    /// 翻訳器の分岐に入れない水準（確かめた箱は <see cref="TranslatorClaimScope"/> で、EF Core 版の利用者のコードを覆わないので Pending にする）
+    /// </summary>
+    /// <param name="level">水準の Id</param>
+    /// <param name="reason">確かめた箱で入れない理由</param>
+    private static LevelExclusion ScopedOut(string level, string reason) =>
+        Out(
+            level,
+            LevelReason.Pending(EfCorePendingReleaseSlice, reason).Within(TranslatorClaimScope)
+        );
+
+    /// <summary>同じ理由で入れない水準を並べる（<see cref="ScopedOut"/>）</summary>
+    /// <param name="reason">確かめた箱で入れない理由</param>
+    /// <param name="levels">水準の Id</param>
+    private static IEnumerable<LevelExclusion> ScopedOutEach(
+        string reason,
+        params string[] levels
+    ) => levels.Select(level => ScopedOut(level, reason));
+
+    /// <summary>
+    /// null の変数との短絡の左右を入れない（短絡は分岐に依らない共通の畳みで決まり、畳みは札 m6-string-match-guard の行と基底の Fact が固定する）
+    /// </summary>
+    /// <param name="branch">項目の分岐</param>
+    /// <param name="whenOperand">null の変数が分岐の比べる値か受け手のときの、短絡の右の左の項の形</param>
+    private static IEnumerable<LevelExclusion> ShortCircuitFoldOut(
+        string branch,
+        string whenOperand
+    ) =>
+        [
+            ScopedOut(
+                "short-circuit-left",
+                $"null の変数の判定を || の左に置くと、QuickER 版の SQL Server・SQLite の翻訳器は{branch}を訪ねる前に左の項を共通の畳み（QueryValueEvaluator.TryFoldCondition）で畳み、左で決まれば{branch}を訳さずに 1 = 1 を書き、決まらなければ短絡の無い{branch}と同じ SQL を書く。畳みは分岐に依らず、札 m6-string-match-guard の行（string-match-guard-contains-or-null-left-null・-left-value・-left-associative-or-null ほか）と基底の Fact「論理演算は C# と同じく左から短絡する」が固定する。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない"
+            ),
+            ScopedOut(
+                "short-circuit-right",
+                $"null の変数の判定を || の右に置くと、QuickER 版の SQL Server・SQLite の翻訳器は左の{branch}を先に訳してから右の項を同じ共通の畳み（QueryValueEvaluator.TryFoldCondition）で畳み、右が真なら全体を 1 = 1、偽なら短絡の無い{branch}と同じ SQL にする（畳んだ定数との OR。行 string-match-guard-contains-or-null-right-value）。{whenOperand}。インメモリは C# の式を評価し、EF Core 版は QuickER 版の翻訳器を通らない"
+            ),
+        ];
+
+    /// <summary>短絡の右で null の変数が分岐の比べる値のときの形（<see cref="ShortCircuitFoldOut"/>）</summary>
+    private const string ShortCircuitNullValue =
+        "null の変数が分岐の比べる値なら、左の項は null の値で訳される（その分岐の値のプールの水準 null-value の形）";
+
+    /// <summary>短絡の右で null の変数が Contains の受け手のときの形（<see cref="ShortCircuitFoldOut"/>）</summary>
+    private const string ShortCircuitNullReceiver =
+        "null の変数が Contains の受け手の集合なら、null の受け手の Contains は C# 自身が投げる（Enumerable.Contains の ArgumentNullException・インスタンスの Contains の NullReferenceException）ので、判定役が C# の例外を比べない述語の表の行にならない";
+
+    /// <summary>短絡の右で分岐が比べる値を持たないときの形（<see cref="ShortCircuitFoldOut"/>）</summary>
+    private const string ShortCircuitNoOperand =
+        "分岐は比べる値を持たないので、null の変数は分岐と別の変数で、右の項は畳んだ定数との OR だけになる";
+
+    /// <summary>EF Core 版だけのドライバ（Npgsql・Pomelo・ODP.NET）の水準を入れない</summary>
+    /// <param name="why">項目の分岐がそのドライバの性質に当たらないか、照らす範囲の外である理由</param>
+    private static IEnumerable<LevelExclusion> EfCoreDriversOut(string why) =>
+        [
+            Out(
+                "npgsql",
+                LevelReason.Pending(
+                    FixEfCoreSlice,
+                    $"{why}（Npgsql の性質の水準を作るのは EF Core の区切り）"
+                )
+            ),
+            Out(
+                "pomelo",
+                LevelReason.Pending(
+                    EfCorePendingReleaseSlice,
+                    $"{why}（Pomelo の性質の水準はまだ無い）"
+                )
+            ),
+            Out(
+                "odp-net",
+                LevelReason.Pending(
+                    EfCorePendingReleaseSlice,
+                    $"{why}（ODP.NET の性質の水準はまだ無い）"
+                )
+            ),
+        ];
+
+    /// <summary>
+    /// 後から足した値の形の水準 user-contains-receiver を、項目の持ち分の区切りがまだ答えていない（項目の分岐を自前の Contains の受け手で照らすか未点検）
+    /// </summary>
+    /// <param name="slice">答える区切り</param>
+    private static LevelExclusion UserContainsReceiverUnanswered(string slice) =>
+        Out(
+            "user-contains-receiver",
+            LevelReason.Pending(
+                slice,
+                "後から足した値の形の水準で、この項目の分岐を自前の Contains を持つ利用者の型の受け手で照らすかをまだ答えていない"
+            )
+        );
+
+    /// <summary>
+    /// 値の形の水準 user-contains-receiver を入れない（自前の Contains を持つ利用者の型の受け手は、項目の分岐へ届く前に受け手の判定で断られる）
+    /// </summary>
+    /// <param name="branch">項目の分岐（「…の腕」の形）</param>
+    private static LevelExclusion UserContainsReceiverRefusedBefore(string branch) =>
+        ScopedOut(
+            "user-contains-receiver",
+            $"自前の Contains を持つ利用者の型の受け手は、QuickER 版の SQL Server・SQLite の翻訳器が受け手の判定（項目 tl2・4xt5）で答える Contains の型か宣言した型を名指しして NotSupportedException で断り（行 contains-receiver-user-collection・user-extension-contains-static・contains-receiver-array-list-overriding-contains ほか）、要素の値を束縛しないので、{branch}に届かない。インメモリは利用者の Contains を C# のまま呼び、翻訳の分岐を持たない。EF Core 版の生成のコードは利用者の型の受け手を書かない"
         );
 
     /// <summary>構成の既定の軸の照らす先の無い水準の理由（修正の区切り「EF Core」が実装先の構成として作る）</summary>
@@ -13735,9 +15589,11 @@ internal static class BranchAxisLedgerEntries
         );
 
     /// <summary>ドライバの軸の照らす先の無い水準の理由（ドライバを因子にした表がまだ無い）</summary>
-    private static LevelReason DriverPending(string driver) =>
+    /// <param name="slice">水準を作る区切り</param>
+    /// <param name="driver">ドライバの名前</param>
+    private static LevelReason DriverPending(string slice, string driver) =>
         LevelReason.Pending(
-            FixTranslatorSlice,
+            slice,
             $"後から足した軸の水準で、{driver} の接続の性質を読む分岐を名指しする因子・行がまだ無い（翻訳の表の実装先はドライバを水準に持たない）"
         );
 

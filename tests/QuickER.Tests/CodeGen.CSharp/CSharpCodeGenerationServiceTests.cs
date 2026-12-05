@@ -683,16 +683,19 @@ public class CSharpCodeGenerationServiceTests
 
         result.HasErrors.Should().BeFalse();
         var content = result.Files[0].Content;
-        // SQL Server の空判定はバイト長（= '' は末尾の空白を無視する）・空白判定は char.IsWhiteSpace の全文字の否定クラス
+        // SQL Server の空判定はバイト長（= '' は末尾の空白を無視する）・空白判定は char.IsWhiteSpace の全文字の否定クラスを
+        // バイナリの照合順序で比べる（照合順序の重みの無い文字だけの値を空白とみなさない）
         content.Should().Contain("({neColumn} IS NULL OR DATALENGTH({neColumn}) = 0)");
         content
             .Should()
             .Contain(
-                "({neColumn} IS NULL OR {neColumn} NOT LIKE N'%[^' + {WhiteSpaceCharacters} + N']%')"
+                "({neColumn} IS NULL OR CAST({neColumn} AS nvarchar(max)) COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^' + {WhiteSpaceCharacters} + N']%')"
             );
         content.Should().Contain("\"Year\" => $\"YEAR({column})\"");
         content.Should().Contain("\"Date\" => $\"CAST({column} AS date)\"");
-        content.Should().Contain("$\"LOWER({eqColumn}) = LOWER({eqParameter})\"");
+        // 大文字小文字を区別しない Equals は両辺を LOWER で畳む
+        content.Should().Contain("var lowerParameter = $\"LOWER({parameter})\";");
+        content.Should().Contain(": $\"{lowerColumn} = {lowerParameter}\";");
         content
             .Should()
             .Contain("typeof(IValueObjectCore).IsAssignableFrom(member.Member.DeclaringType)");

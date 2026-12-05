@@ -11,6 +11,14 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 #### 生成コード
 
 - **Mapper の `LoadParentEditModel` と `RememberApplied` の引数が増え、`AcceptSaved` は最後の組み立てでない Entity を断ります** — `LoadParentEditModel` へ鍵の列の名前（`keyName`）を、`RememberApplied` へ `includeRemoved` を渡してください。`AcceptSaved` は最後に保存用に組み立てた Entity でなければ、何も受け入れずに `InvalidOperationException` を投げます
+- **QuickER 版 Repository は、System.Linq の演算子の結果の `Contains` を断ります** — `Where`・`Select`・`OrderBy`・`Distinct`・`Skip`・`Take` などで作った列は、どう比べるかを .NET が決めて版で変わりうるので、型を名指しした `NotSupportedException` を投げます。値をリスト（`.ToList()` か `.ToArray()`）にして渡してください
+- **QuickER 版 Repository は、値そのものの順で比べない型の `Comparer<T>.Default` で並べた集合の `Contains` を断ります** — `Comparer<object>.Default`・Nullable の形・値オブジェクトや利用者の型の既定の比較器は、型の `CompareTo` が等しい値を決めるので、`NotSupportedException` を投げます。比較器の無い集合か、値のリストにして渡してください
+- **QuickER 版 Repository は、カルチャの `StringComparison` を渡した `Equals` を断ります** — `CurrentCulture`・`InvariantCulture` とその `IgnoreCase` は、DB の照合順序がカルチャの規則に従わないので、`NotSupportedException` を投げます。`StringComparison.Ordinal` か `StringComparison.OrdinalIgnoreCase` を使ってください
+- **QuickER 版 Repository は、値オブジェクトに書いた比較の演算子と `Equals` の上書きを断ります** — `==`・`!=`・順序の演算子と `Equals` の上書き（基底を呼ぶだけのものも）は、SQL で走らせられないので、メンバーを名指しした `NotSupportedException` を投げます。値どうしを比べてください（`x.Code.Value == code`）
+- **QuickER 版 Repository は、利用者のコードが答える `Contains` と `Queryable.Contains` を断ります** — 利用者の拡張メソッドの `Contains`・コレクションの型の `Contains` の上書き・`Queryable.Contains` は、メンバーを名指しした `NotSupportedException` を投げます。値をリスト（`.ToList()` か `.ToArray()`）にして渡してください
+- **QuickER 版 Repository は、`Equals(object)` を上書きした型の要素を持つ `object` のリストの `Contains` を断ります** — `List<object>.Contains` は要素の `Equals` を呼ぶので、列と型の違うその要素をどの行にも当たらないとみなさず、上書きを名指しした `NotSupportedException` を投げます。列の型の値を渡してください
+- **QuickER 版 Repository は、静的な型が `object` の辺を持つ `==`・`!=` を断ります** — C# はそうした辺を参照で比べるので、`(object)x.Id == (object)value`・`x.Name == (object)value` は値で行に当てずに `NotSupportedException` を投げます（`null` の定数との比較は翻訳します）。キャストを外して値どうしを比べるか、`Equals` を使ってください
+- **SQLite の QuickER 版 Repository は、手書きの `ulong` の列の大小の比較を断ります** — SQLite は `[Column]` を付けた `ulong` のプロパティを同じビットの `long` で保存するので、`x.Huge > value` は `long` を超える値を 0 より小さく並べずに `NotSupportedException` を投げます。等値は保存した値のまま比べます
 
 ### Fixed
 
@@ -28,7 +36,15 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **`RevertInput()` は、`OnValidate` が列でない名前に置いたエラーも消す** — 読み込み・`CancelEdit`・`AcceptSaved` はこれで入力文字列を作り直しますが、そのエラーだけが残って `HasErrors` が真のままでした（docs は入力エラーの枠をすべて消すと書いています）。
 - **`Remove()` で外した行への編集が、行を戻しても残る** — 戻すと外す前の状態へ復元したので、Unchanged の行は Unchanged で戻り、次の保存が編集を書きませんでした。Updated で戻し、`Clear()` も同じく復元します
 - **生成の同期のエンジンは、SQLite が外部キーを検査できない無関係なローカルの表があってもダウンロードを止めない** — 適用の DB 全体の外部キーの検査が「foreign key mismatch」で断られていました。今は表ごとに検査し、同期するテーブルかそれを参照する表のときだけ、その表を名指しして止めます
+- **QuickER 版 Repository は、SQL で繰り返せない列の変換を落とさずに断る** — 列にかけた利用者の変換演算子と、`DateTimeOffset` の値と比べる `DateTime` の列は、変換が無いものとして比べるか、SQL Server で `InvalidCastException` になっていました。今は変換を名指しした `NotSupportedException` を投げます
+- **QuickER 版 Repository は、箱詰めした値と変換で得たリストで C# と同じ行を返す** — `x.Id.Equals((ValueType)x.Id)`、型の違う箱詰めの値のリスト、利用者の変換や `object` からのダウンキャストで得たリストは、違う行を返すか断られていました
+- **QuickER 版 Repository は、float へ変換した整数の列を C# と同じに丸める** — SQL Server は `CAST(col AS real)` と書き、`(float)x.Id` が 2^24 を超える桁を C# と同じに落とします。単精度の型を持たない SQLite は、丸めない値で比べずに `(double)(float)x.Id` を `NotSupportedException` で断ります
 - **生成の同期のエンジンは、捨てた未送信の変更の鎖を、深さに依らず 1 回の同期で降ろす** — 捨てる行をキーで読んだサーバーの行は、保留した親を参照していても同じ試行で保留されず、鎖を 1 段ずつ保留して試行の上限に当たり、深さ 200 を超える鎖で同期が毎回止まっていました
+- **QuickER 版 Repository は、NULL 許容の列の順序の比較の否定で、C# と同じく NULL の行を残す** — `!(x.Price > p)` は `(NOT ([Price] > @p) OR [Price] IS NULL)` と書き、null の値との比較の否定は全行に一致します。列が NULL の行を落としていました
+- **QuickER 版 Repository は、大文字小文字を区別しない `Equals` の否定で C# と同じ行を返す** — `!x.Name.Equals(v, StringComparison.OrdinalIgnoreCase)` は `!=` と同じ NULL の補償を受けます。列が NULL の行を落としていました
+- **生成の Repository は、文字列一致の null のパターンを C# が評価する所だけで断る** — `&&`・`||` の左辺で短絡して評価しない右辺と、列を読まない条件の `test ? a : b` が選ばない枝の null のパターンを断らず、C# が評価する null のパターンはどの実装先でも `ArgumentNullException` を投げます
+- **SQL Server の QuickER 版 Repository は、照合順序の重みの無い文字だけの値を `string.IsNullOrWhiteSpace` で空白とみなさない** — 判定はバイナリの照合順序で比べます。絵文字などの重みの無い文字だけの値が列の照合順序で空白に一致していました
+- **SQLite の QuickER 版 Repository は、`long` を超える `ulong` の値を C# と同じに比べる** — `x.Id < (decimal)ulong.MaxValue` と `(uint)x.Id < ulong.MaxValue` は値を負の数で束縛し、1 行も返しませんでした。整数の列の範囲の外の値は SQL へ渡す前に答えを決め、範囲の中の値は `long` で束縛します
 
 #### DB 同期・DDL
 

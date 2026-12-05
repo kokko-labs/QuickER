@@ -91,6 +91,15 @@ internal static class TranslatorParityPredicateValueObservations
                             .Concat(TranslatorParityRuntimeTestsBase.WideProbes())
                     )
                 ),
+                SeededProbePredicate seededRow => (
+                    seededRow.Predicate,
+                    (
+                        $"seeded-probes-{seededRow.Seed}",
+                        TranslatorParityRuntimeTestsBase
+                            .SeedProbes()
+                            .Concat(TranslatorParityPredicateRows.SeedSet(seededRow.Seed))
+                    )
+                ),
                 ValueObjectProbePredicate valueObject => (
                     valueObject.Predicate,
                     ("probes", TranslatorParityRuntimeTestsBase.SeedProbes())

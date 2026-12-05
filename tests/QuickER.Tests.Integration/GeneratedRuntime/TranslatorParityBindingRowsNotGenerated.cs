@@ -11,25 +11,55 @@ internal static class TranslatorParityBindingRowsNotGenerated
 {
     private static readonly string[] Feature = ["TranslatorParity"];
 
-    /// <summary>NULL 許容の列の順序比較の否定を作らない形の根拠の範囲（どこもまだ確かめていない＝範囲の全体を直す区切りの覆わない箱にする）</summary>
+    /// <summary>EF Core 版の Pending を解く区切り（分岐の軸の台帳の <c>EfCorePendingReleaseSlice</c> と同じ文字列）</summary>
+    private const string EfCorePendingReleaseSlice = "区切り「台帳の EF Core の Pending の解除」";
+
+    /// <summary>
+    /// NULL 許容の列の順序比較の否定を作らない形の根拠の範囲（述語の表の札 m6-negated-ordering の行が流れる箱を確かめ、EF Core 版の利用者のコードの形と
+    /// EF Core の版の既定・プロバイダのオプションの構成を覆わない箱にする）
+    /// </summary>
     private static readonly EvidenceScope NegatedOrderingScope = new(
-        [],
         [
-            NegatedOrderingGap(
-                ScopeBox.Of(
-                    ("target", ["AdoSqlServer", "AdoSqlite"]),
-                    ("writer", ["generated", "user-code"]),
-                    ("config", ["product-default", "driver-connection-option"])
+            ScopeBox.Of(
+                ("target", ["AdoSqlServer", "AdoSqlite"]),
+                ("writer", ["generated", "user-code"]),
+                ("config", ["product-default", "driver-connection-option"])
+            ),
+            ScopeBox.Of(
+                ("target", ["InMemory"]),
+                ("writer", ["generated", "user-code"]),
+                ("config", ["product-default"])
+            ),
+            ScopeBox.Of(
+                (
+                    "target",
+                    [
+                        "EfCoreSqlServer",
+                        "EfCoreSqlite",
+                        "EfCorePostgreSql",
+                        "EfCoreMySql",
+                        "EfCoreOracle",
+                    ]
+                ),
+                ("writer", ["generated"]),
+                ("config", ["product-default", "driver-connection-option"])
+            ),
+            ScopeBox.Of(
+                ("target", ["Remote"]),
+                ("writer", ["generated", "user-code"]),
+                (
+                    "config",
+                    [
+                        "product-default",
+                        "ef-core-version-default",
+                        "ef-core-provider-option",
+                        "driver-connection-option",
+                    ]
                 )
             ),
-            NegatedOrderingGap(
-                ScopeBox.Of(
-                    ("target", ["InMemory"]),
-                    ("writer", ["generated", "user-code"]),
-                    ("config", ["product-default"])
-                )
-            ),
-            NegatedOrderingGap(
+        ],
+        [
+            new(
                 ScopeBox.Of(
                     (
                         "target",
@@ -39,10 +69,9 @@ internal static class TranslatorParityBindingRowsNotGenerated
                             "EfCorePostgreSql",
                             "EfCoreMySql",
                             "EfCoreOracle",
-                            "Remote",
                         ]
                     ),
-                    ("writer", ["generated", "user-code"]),
+                    ("writer", ["user-code"]),
                     (
                         "config",
                         [
@@ -52,20 +81,34 @@ internal static class TranslatorParityBindingRowsNotGenerated
                             "driver-connection-option",
                         ]
                     )
+                ),
+                LevelReason.Pending(
+                    EfCorePendingReleaseSlice,
+                    "EF Core 版の利用者のコードの形で NULL 許容の列の順序比較の否定を流す行が無いので、EF Core 版の同じ行の結果で確かめる"
+                )
+            ),
+            new(
+                ScopeBox.Of(
+                    (
+                        "target",
+                        [
+                            "EfCoreSqlServer",
+                            "EfCoreSqlite",
+                            "EfCorePostgreSql",
+                            "EfCoreMySql",
+                            "EfCoreOracle",
+                        ]
+                    ),
+                    ("writer", ["generated"]),
+                    ("config", ["ef-core-version-default", "ef-core-provider-option"])
+                ),
+                LevelReason.Pending(
+                    "修正の区切り「EF Core」",
+                    "述語の表は EF Core の版の既定とプロバイダのオプションを変えた構成で流さないので、構成の既定の軸の水準として確かめる"
                 )
             ),
         ]
     );
-
-    /// <summary>NULL 許容の列の順序比較の否定の覆わない箱（修正の区切り「翻訳器」で生成の表の水準にして確かめる）</summary>
-    private static ScopeGap NegatedOrderingGap(ScopeBox box) =>
-        new(
-            box,
-            LevelReason.Pending(
-                "修正の区切り「翻訳器」",
-                "否定と短絡の軸の水準として生成の表に足し、どの実装先・書き手・構成でも C# と同じ行を返すかを確かめる"
-            )
-        );
 
     /// <summary>宣言</summary>
     public static NotGeneratedDeclaration Declaration { get; } =
@@ -167,6 +210,15 @@ internal static class TranslatorParityBindingRowsNotGenerated
                     .InCells(Feature, "AdoSqlServer", "EfCoreSqlServer"),
                 NotGenerated
                     .Pending(
+                        "utf8-collation-varchar-column",
+                        "UTF-8 の照合順序（Latin1_General_100_CI_AS_SC_UTF8 など）の varchar の列 × 空白の判定（string.IsNullOrWhiteSpace。生成の表と述語の表の varchar の列は既定の照合順序で、UTF-8 の照合順序の列を持たない）",
+                        "区切り「SQL Server の照合順序の列の水準」",
+                        "QuickER 版の SQL Server の翻訳器は空白の判定を CAST(col AS nvarchar(max)) COLLATE Latin1_General_100_BIN2 NOT LIKE で書く。CAST が要るのは UTF-8 の照合順序の varchar の列のためで、CAST なしで Latin1 のバイナリの照合順序を当てると値がコードページ 1252 へ変換され、char.IsWhiteSpace が空白とする U+0085・U+1680・U+200A・U+2028・U+2029・U+202F・U+205F が ? になる（実 SQL Server で空白の 16 値中 7 文字が C# と割れた）。コードページ 932 の列（Japanese_CI_AS）は最適の写しが U+3000 を空白へ写すので CAST の有無で答えが変わらない。今の種の行はどれも UTF-8 の照合順序の列を持たないので、CAST を外す変異は等価で照らす行が無い。列の照合順序を列の型の水準に足す区切りで、UTF-8 の照合順序の varchar の列と空白の値のプールの組を足す",
+                        NotGenerated.Unguarded
+                    )
+                    .InCells(Feature, "AdoSqlServer"),
+                NotGenerated
+                    .Pending(
                         "value-object-value-on-left",
                         "値オブジェクトの列の比べ方で値を左に書く形（RatioValue.Create(v) > x.Ratio など。生成の表はどの列の側の形も列を左に書く）",
                         "区切り「値の束縛と翻訳器の直し残し（4 回目の効果測定）」",
@@ -251,9 +303,9 @@ internal static class TranslatorParityBindingRowsNotGenerated
                     .Pending(
                         "nullable-column-negated-ordering",
                         "NULL 許容の素の列 × 順序比較の否定（ガードなしの !(x.Amount > v)。生成の表は比べ方に否定の水準を持たない）",
-                        "修正の区切り「翻訳器」",
-                        "QuickER 版の翻訳器は比較に直接乗った順序比較の否定を反転せずに NOT (...) で包み、NULL の行を C# と違って落とす。docs/code-generation.ja.md「NULL の補償」は直接の否定を反転すると書くので誤りで、作ると QuickER 版の SQL Server・SQLite の行が割れる。直す区切りで、否定と短絡の軸の水準として生成の表に足して直す。誤りの形を固定していた SQL の文の対照（SqlExpressionTranslatorNullComparisonTests の等値以外の否定を NOT で包む対照）は、この宣言を足したときに外した",
-                        NotGenerated.Unguarded
+                        EfCorePendingReleaseSlice,
+                        "作らない理由：NULL 許容の素の列の順序比較の否定は、述語の表の札 m6-negated-ordering の行（指摘 6XTA1・台帳の項目 m6-negated-ordering）が QuickER 版の SQL Server・SQLite、インメモリ、EF Core 版の 5 つの実装先ごとの答えを固定するので、生成の表には同じ形を作らない（QuickER 版の翻訳器は比較に直接乗った持ち上げた順序比較の否定を NegatedOrdering で (NOT (順序) OR SQL の側の辺 IS NULL) に書き、null の値は 1 = 1 にして C# と同じ行を返す。組み立てた条件の全体の否定は押し下げず、その行は既知の失敗の宣言 QuickErNegatedCompositeKnown が受ける）。残る箱：述語の表の行は EF Core 版を生成のコードと製品の既定・ドライバの接続のオプションの構成でだけ流すので、EF Core 版の利用者のコードの形と、EF Core の版の既定・プロバイダのオプションの構成は確かめていない",
+                        "`table:TranslatorParityPredicates`（行 `nullable-decimal-negated-greater-value`・`nullable-decimal-negated-greater-null-variable`・`nullable-columns-negated-greater`・`nullable-int-negated-greater`）"
                     )
                     .InCells(
                         Feature,

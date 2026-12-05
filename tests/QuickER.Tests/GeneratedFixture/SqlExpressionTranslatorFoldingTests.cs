@@ -150,7 +150,9 @@ public sealed class SqlExpressionTranslatorFoldingTests
             .Be("([Name] IS NULL OR DATALENGTH([Name]) = 0)");
         RunSqlServer(x => string.IsNullOrWhiteSpace(x.Name))
             .Should()
-            .StartWith("([Name] IS NULL OR [Name] NOT LIKE N'%[^' + NCHAR(9) + NCHAR(10) +")
+            .StartWith(
+                "([Name] IS NULL OR CAST([Name] AS nvarchar(max)) COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^' + NCHAR(9) + NCHAR(10) +"
+            )
             .And.Contain("NCHAR(12288)")
             .And.EndWith(" + N']%')");
 

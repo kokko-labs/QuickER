@@ -64,8 +64,8 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     protected abstract IReadOnlyDictionary<string, string> Known { get; }
 
     /// <summary>
-    /// 5 方言とも EF Core の答えが C# と割れる行（区切り fix-binding-m4 のフェーズ 2 で QuickER 版の直しの隣に足した行。どれも EF Core 版だけの空きで、
-    /// QuickER 版を先にする方針のきっかけ待ち）。派生の <see cref="Known"/> と重ねない
+    /// 5 方言とも EF Core の答えが C# と割れる行（C# と違う行を返す行と、翻訳できずに断る行。区切り fix-binding-m4 のフェーズ 2 と
+    /// 修正の区切り「翻訳器」で QuickER 版の直しの隣に足した行で、QuickER 版を先にする方針のきっかけ待ち）。派生の <see cref="Known"/> と重ねない
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> CommonKnown = new Dictionary<
         string,
@@ -81,6 +81,10 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
         ["comparer-default-static-contains"] = SpanContainsWithComparer,
         ["boxed-list-contains-other-type"] = BoxedElements,
         ["boxed-array-with-null-contains"] = BoxedElements,
+        ["bigint-column-boxed-decimal-array-contains-long-edges"] = BoxedElements,
+        [UserEqualsElementRowId] = UserEqualsObjectElement,
+        ["boxed-name-equals-boxed-name-value"] = ObjectReferenceEquality,
+        ["boxed-name-one-side-object-value"] = ObjectReferenceEquality,
         ["contains-receiver-lookup"] = UntranslatableContains,
         ["contains-receiver-keyed-collection"] = UntranslatableContains,
         ["contains-receiver-hashtable"] = UntranslatableContains,
@@ -100,7 +104,102 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
         ["contains-receiver-collection-over-user-list"] = UserContains,
         ["contains-receiver-keyed-collection-same-types"] = UserContains,
         ["contains-receiver-user-contains-method"] = UntranslatableUserContainsMethod,
-    };
+        ["contains-receiver-linq-comparer-append"] = TranslatorFixGap,
+        ["contains-receiver-linq-comparer-cast"] = TranslatorFixGap,
+        ["contains-receiver-linq-comparer-concat"] = TranslatorFixGap,
+        ["contains-receiver-linq-comparer-default-if-empty"] = TranslatorFixGap,
+        ["contains-receiver-linq-comparer-distinct"] = TranslatorFixGap,
+        ["contains-receiver-linq-comparer-of-type"] = TranslatorFixGap,
+        ["contains-receiver-linq-comparer-order-by"] = TranslatorFixGap,
+        ["contains-receiver-linq-comparer-prepend"] = TranslatorFixGap,
+        ["contains-receiver-linq-comparer-reverse"] = TranslatorFixGap,
+        ["contains-receiver-linq-comparer-union"] = TranslatorFixGap,
+        ["contains-receiver-list-explicit-contains-static"] = TranslatorFixGap,
+        ["contains-receiver-sorted-set-overriding-contains"] = TranslatorFixGap,
+        ["whitespace-collation-name"] = TranslatorFixWhiteSpace,
+        ["whitespace-collation-name-negated"] = TranslatorFixWhiteSpace,
+        ["whitespace-collation-code"] = TranslatorFixWhiteSpace,
+        ["whitespace-collation-code-negated"] = TranslatorFixWhiteSpace,
+        ["whitespace-collation-ansi"] = TranslatorFixWhiteSpace,
+        ["whitespace-collation-ansi-negated"] = TranslatorFixWhiteSpace,
+        ["boxed-value-type-equals-self"] = TranslatorFixUntranslatable,
+        ["boxed-value-type-list-contains-other-type"] = TranslatorFixUntranslatable,
+        ["comparer-user-comparable-default-contains"] = TranslatorFixUntranslatable,
+        ["comparer-sorted-object-set-static-null-comparer-contains"] = TranslatorFixUntranslatable,
+        ["comparer-default-int-comparer-static-null-comparer-contains"] =
+            TranslatorFixUntranslatable,
+        ["equals-ignore-case-negated-group-column"] = TranslatorFixUntranslatable,
+        ["equals-ignore-case-negated-null-variable"] = TranslatorFixUntranslatable,
+        ["equals-ignore-case-negated-value"] = TranslatorFixUntranslatable,
+        ["static-equals-ignore-case-negated-null-variable"] = TranslatorFixUntranslatable,
+        ["static-equals-ignore-case-negated-value"] = TranslatorFixUntranslatable,
+        ["user-conversion-date-part-fiscal-year"] = TranslatorFixUntranslatable,
+        ["user-extension-contains-static"] = TranslatorFixUntranslatable,
+        ["user-extension-contains-static-negated"] = TranslatorFixUntranslatable,
+        ["contains-receiver-array-list-overriding-contains"] = TranslatorFixArrayList,
+        ["contains-receiver-array-list-subclass"] = TranslatorFixArrayList,
+    }
+        .Concat(
+            TranslatorParityPredicateRows
+                .StringComparisonEqualsRowIds.Where(id => id != OrdinalColumnEqualsRowId)
+                .Select(id => KeyValuePair.Create(id, TranslatorFixUntranslatable))
+        )
+        .ToDictionary(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 列どうしの序数の string.Equals の行（MySQL の EF Core 版は C# と同じ行を返し、ほかの 4 方言は C# と割れるので、5 方言に共通の行に
+    /// 入れず、4 方言の派生の <see cref="Known"/> に <see cref="TranslatorFixUntranslatable"/> で載せる）
+    /// </summary>
+    protected const string OrdinalColumnEqualsRowId = "string-equals-ordinal-column";
+
+    /// <summary>
+    /// StringComparison を渡す Contains の、値が null でない行（MySQL の EF Core 版は翻訳して C# と同じ行を返し、ほかの 4 方言は翻訳できずに
+    /// 断るので、5 方言に共通の行に入れず、4 方言の派生の <see cref="Known"/> に <see cref="TranslatorFixUntranslatable"/> で載せる）
+    /// </summary>
+    protected const string OrdinalContainsValueRowId =
+        TranslatorParityPredicateRows.StringMatchComparisonOverloadValue;
+
+    /// <summary>修正の区切り「翻訳器」で見る行のうち、EF Core が C# と違う行を返す行の理由</summary>
+    protected const string TranslatorFixGap =
+        "EF Core は既定でない比較器（object の比較器・比較器つきの集合の上の LINQ の演算子の結果）と、利用者が上書き・再実装した Contains を見ずに値の IN にし、C# と違う行を返す（修正の区切り「翻訳器」の指摘 5XTB2・5XTB3・5S2T5 の行）。EF Core 版だけの空き・QuickER 版を先にする方針のきっかけ待ち。区切り「台帳の EF Core の Pending の解除」で見る";
+
+    /// <summary>静的な型が object の辺を持つ == と != を EF Core が値の等値に訳す理由（修正の区切り「翻訳器」の 4XT5 の隣）</summary>
+    protected const string ObjectReferenceEquality =
+        "静的な型が object の辺を持つ == と != は C# では参照の比較で、箱に入れた値と読み戻した文字列はどの行とも同じインスタンスにならないが、EF Core は値の等値に訳して C# と違う行を返す（docs/code-generation.md「Null compensation」。QuickER 版は断る。値型の箱どうしの行は、SQLite のプロバイダでは decimal を文字列で比べるので C# と同じ答えになり、ほかの 4 方言の派生にだけ載せる）。EF Core 版だけの空き・QuickER 版を先にする方針のきっかけ待ち。区切り「台帳の EF Core の Pending の解除」で見る";
+
+    /// <summary>
+    /// 要素の型が object の並びの、利用者の Equals(object) を持つ要素を含む Contains の行（5 方言に共通の <see cref="CommonKnown"/> に載せ、
+    /// ドライバが値を束縛できずに断る例外の型は方言ごとに違うので、SQLite のほかの 4 方言の派生の <see cref="KnownParameterRefusals"/> に載せる）
+    /// </summary>
+    protected const string UserEqualsElementRowId = "boxed-list-contains-user-equals-element";
+
+    /// <summary>要素の型が object の並びの、利用者の Equals(object) を持つ要素を EF Core のプロバイダが束縛できない理由（4XT5 の行）</summary>
+    private const string UserEqualsObjectElement =
+        "要素の型が object の並びの Contains は、C# では要素の Equals(object) が答える（docs/code-generation.md「Null compensation」の要素の型が object の並び。QuickER 版は上書きした型を名指しして断る）。EF Core は並びをパラメータとして送り、5 方言ともプロバイダが利用者の型の値を束縛できずに例外で断る（SQLite は InvalidOperationException、SQL Server と MySQL は InvalidCastException、PostgreSQL は NotSupportedException、Oracle は ArgumentException）。黙って違う行を返す形ではない（指摘 4XT5 の行で見た）";
+
+    /// <summary>箱に入れた受け手の Equals(object) を EF Core が偽に畳む理由（SQL Server・PostgreSQL・MySQL・Oracle。4XT5 の隣）</summary>
+    protected const string BoxedReceiverEqualsObject =
+        "decimal へ広げて object へ箱に入れた列の Equals(object) は、C# では decimal の値の等値で行に当たるが、EF Core は受け手と値の型が違うとみなして偽に畳み、どの行も返さない（値の束縛の生成の表の Equals(object) の畳み方と同じ形。SQLite のプロバイダは decimal を文字列で比べる別の理由で割れ、その派生が載せる）。EF Core 版だけの空き・QuickER 版を先にする方針のきっかけ待ち。区切り「台帳の EF Core の Pending の解除」で見る";
+
+    /// <summary>修正の区切り「翻訳器」で見る string.IsNullOrWhiteSpace の行で、EF Core が C# と違う行を返す理由（5S2T13）</summary>
+    private const string TranslatorFixWhiteSpace =
+        "EF Core は string.IsNullOrWhiteSpace を DB の空文字列・空白の比較に書き、照合順序で重みの無い文字だけの値・ASCII の外の空白類だけの値で char.IsWhiteSpace と違う行を返す（5 方言とも。修正の区切り「翻訳器」の指摘 5S2T13 の行）。EF Core 版だけの空き・QuickER 版を先にする方針のきっかけ待ち。区切り「台帳の EF Core の Pending の解除」で見る";
+
+    /// <summary>修正の区切り「翻訳器」で見る整数の列の側の (float)・(double)(float) の変換の行で、EF Core が C# と違う行を返す理由（5XTB4）</summary>
+    protected const string TranslatorFixFloatColumnCast =
+        "EF Core は整数の列の側の (float)・(double)(float) の変換を、C# の単精度への丸めを写さない SQL の型変換に書き、2^24・2^53 を超える整数の行で C# と違う行を返す（修正の区切り「翻訳器」の指摘 5XTB4 の行）。EF Core 版だけの空き・QuickER 版を先にする方針のきっかけ待ち。区切り「台帳の EF Core の Pending の解除」で見る";
+
+    /// <summary>修正の区切り「翻訳器」で見る列の側の DateTime から DateTimeOffset への変換の行で、EF Core が C# と違う行を返す理由（5S2T11）</summary>
+    protected const string TranslatorFixColumnOffsetConversion =
+        "EF Core は列の側の DateTime から DateTimeOffset への変換を DB の型変換に書き、C# が実行する機械の時間帯で変換するのを写さないので、時間帯の差の分だけ違う行を返す（SQL Server・PostgreSQL・MySQL で見た。Oracle は C# と一致。修正の区切り「翻訳器」の指摘 5S2T11 の行）。QuickER 版は名指しで断る。EF Core 版だけの空き・QuickER 版を先にする方針のきっかけ待ち。区切り「台帳の EF Core の Pending の解除」で見る";
+
+    /// <summary>修正の区切り「翻訳器」で見る行のうち、EF Core が翻訳できずに断る行の理由</summary>
+    protected const string TranslatorFixUntranslatable =
+        "EF Core はこの式（StringComparison を渡した string.Equals と Contains・大文字小文字を無視する Equals の否定・boxed の値型の Equals と Contains・利用者の IComparable の型の Contains・比較器に null を渡した SortedSet への静的な Enumerable.Contains の 3 引数・利用者の変換の日付部品・利用者の拡張メソッドの Contains）を翻訳できずに断る（\"could not be translated\" の InvalidOperationException。MySQL の string.Equals と Equals の否定は COLLATE の式に型の対応が無い InvalidOperationException）。黙って違う行を返す形ではない（修正の区切り「翻訳器」の指摘 5S2T10・6XTA2・6XTB10・5XTB3・6XTB7・5XTA4・6S2T5 の行で見た）";
+
+    /// <summary>修正の区切り「翻訳器」で見る行のうち、EF Core が ArrayList を継いだ型のパラメータを断る行の理由</summary>
+    private const string TranslatorFixArrayList =
+        "EF Core は ArrayList を継いだ型のパラメータに型の対応を付けられず（\"does not have a type mapping assigned\" の InvalidOperationException）断る。黙って違う行を返す形ではない（修正の区切り「翻訳器」の指摘 5XTB2 の行で見た）";
 
     private const string UserContains =
         "EF Core は、答える Contains が利用者の型（IList の実装・new で隠した Contains・利用者の IList を包む Collection・キーで答える KeyedCollection<int, int>）でも、Contains を呼ばずに要素を列挙して値の IN にする（Contains が既定の等値でなければ、黙って違う行を返す）。QuickER 版は答える型を名指しして断る（EF Core 版だけの空き・QuickER 版を先にする方針のきっかけ待ち。区切り「QuickER 版の翻訳の取り残し」のフェーズ 3 で見つけた）";
@@ -537,6 +636,15 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
                     .Concat(TranslatorParityRuntimeTestsBase.WideProbes())
                     .ToList(),
                 wide.Predicate
+            ),
+            SeededProbePredicate seeded => (
+                "ProbeEntity",
+                "IProbeRepository",
+                TranslatorParityRuntimeTestsBase
+                    .SeedProbes()
+                    .Concat(TranslatorParityPredicateRows.SeedSet(seeded.Seed))
+                    .ToList(),
+                seeded.Predicate
             ),
             ValueObjectProbePredicate valueObject => (
                 "ProbeEntity",

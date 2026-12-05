@@ -465,6 +465,8 @@ public static class QuickER.Runtime.QueryStringMatchGuard
     public static void Validate(System.Linq.Expressions.Expression predicateBody)
 
 public static class QuickER.Runtime.QueryValueEvaluator
+    public static bool ReferencesFreeParameter(System.Linq.Expressions.Expression expression)
+    public static bool TryFoldCondition(System.Linq.Expressions.Expression expression, out bool value)
     public static object Evaluate(System.Linq.Expressions.Expression expression)
 
 public static class QuickER.Runtime.RawSqlMapper
