@@ -127,6 +127,20 @@ public sealed record SeededProbePredicate(
 /// </remarks>
 public static class TranslatorParityPredicateRows
 {
+    /// <summary>
+    /// DateTime の列と比べる DateTimeOffset の値（行 <c>column-datetime-to-offset-greater-or-equal</c>。C# は列の値を実行する機械の時差の
+    /// DateTimeOffset にして比べる）
+    /// </summary>
+    public static readonly DateTimeOffset ColumnOffsetInstantUtc = new(
+        2024,
+        1,
+        15,
+        2,
+        0,
+        0,
+        TimeSpan.Zero
+    );
+
     /// <summary>述語の表</summary>
     public static ScenarioTable<TranslatorParityPredicate> Table { get; } = Build();
 
@@ -616,8 +630,6 @@ public static class TranslatorParityPredicateRows
         // NULL 許容の列の順序比較の否定と比べる値（amount は 100・200・300・100・250 と NULL、at は 2024-01-14〜2025-01-15 と NULL）
         decimal? missingAmount = null;
         var atCut = new DateTime(2024, 1, 15);
-        // DateTime の列と比べる DateTimeOffset の値（C# は列の値を実行する機械の時差の DateTimeOffset にして比べる）
-        var atInstantUtc = new DateTimeOffset(2024, 1, 15, 2, 0, 0, TimeSpan.Zero);
         // 大文字小文字を無視して比べる値（name のシードは Alice・label ほか。group は id 1・10・11 だけが値を持つ）
         var upperAlice = "ALICE";
 
@@ -2665,7 +2677,7 @@ public static class TranslatorParityPredicateRows
                 Probe(
                     "column-datetime-to-offset-greater-or-equal",
                     "DateTime の列と DateTimeOffset の値の >=（列の側の BCL の暗黙の変換）",
-                    x => x.At >= atInstantUtc
+                    x => x.At >= ColumnOffsetInstantUtc
                 ),
                 "xt4"
             ),
