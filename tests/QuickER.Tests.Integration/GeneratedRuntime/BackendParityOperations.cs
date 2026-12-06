@@ -271,6 +271,17 @@ public sealed record SeedOp(ParityRow Row) : ParityOp
             case EmployeeEntity e:
                 await backend.Outside.Employees.InsertAsync(e, ct);
                 break;
+            case DepotEntity d:
+                await backend.Outside.Depots.InsertAsync(d, ct);
+                break;
+            case DepotVisitEntity v:
+                await backend.Outside.DepotVisits.InsertAsync(v, ct);
+                break;
+            case var other:
+                throw new ArgumentException(
+                    $"No seed path for {other.GetType().Name}.",
+                    nameof(Row)
+                );
         }
 
         return "ok";

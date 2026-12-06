@@ -859,6 +859,15 @@ internal static partial class CodegenCases
                 nameof(Strings.CodeGen_Warning_EfCoreKeylessTableExcluded),
                 "order_logs"
             ),
+            // 主キーが 1 列でない子（複合主キー・主キーなし）は orders の参照の事前チェックが数えない
+            .. new[] { "order_items", "order_extras", "order_logs" }.Select(table =>
+                ExpectedDiagnostic.Warning(
+                    nameof(Strings.CodeGen_Warning_ReferenceCheckChildWithoutSingleKey),
+                    $"orders → {table} (FK_{table}_orders)",
+                    table,
+                    "orders"
+                )
+            ),
         ];
 
     private static Entity QueryInclude_Table(string name, string key)

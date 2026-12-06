@@ -153,6 +153,21 @@ internal static partial class SourceRules
                     "図全体の名前の解決そのもの（ぶつかる名前に番号を足す）"
                 )
             ),
+            // 生成の参照チェックが数える外部キーの集合は ReferenceCheckForeignKeys の 1 か所で決め、C# 生成器のほかの所で
+            // 外部キーの判定（ConstraintNames.DefinesForeignKey）を呼んで集合を組み直さない。組み直すと、記述子・警告・
+            // API リファレンスのどれかだけが違う外部キーを数える。呼び出しの形に依らず、含むメンバーの名前で数える
+            SourceRule.Forbid(
+                "reference-check-foreign-key-set-calls",
+                "C# 生成器が数える外部キーは ReferenceCheckForeignKeys.Resolve を通し、DefinesForeignKey を直接呼ばない",
+                SourceScope.Under("src/QuickER.CodeGen.CSharp"),
+                GuardFinder.Nodes(DescribeDefinesForeignKeyCall),
+                new GuardKnown(
+                    "src/QuickER.CodeGen.CSharp/ReferenceCheckForeignKeys.cs",
+                    "Resolve",
+                    1,
+                    "参照チェックが数える外部キーの集合の正本そのもの"
+                )
+            ),
             // 意味モデル（QuickER.Model）は方言名から識別子の上限を引かない（上限は呼び出し側が引数で渡す）。
             // 構文木で IdentifierLengthLimits という名前の参照を数える（コメント・XmlDoc の中の言及は数えない）
             SourceRule.Forbid(
@@ -904,13 +919,23 @@ internal static partial class SourceRules
 
     /// <summary>呼ばれる名前が <c>SynthesizeName</c> の呼び出しなら、含むメンバー（メソッド・プロパティ）の名前</summary>
     private static string? DescribeSynthesizeNameCall(SyntaxNode node) =>
+        DescribeCallOf(node, "SynthesizeName");
+
+    /// <summary>呼ばれる名前が <c>DefinesForeignKey</c> の呼び出しなら、含むメンバー（メソッド・プロパティ）の名前</summary>
+    private static string? DescribeDefinesForeignKeyCall(SyntaxNode node) =>
+        DescribeCallOf(node, "DefinesForeignKey");
+
+    /// <summary>呼ばれる名前が <paramref name="methodName"/> の呼び出しなら、含むメンバー（メソッド・プロパティ）の名前</summary>
+    /// <param name="node">構文の節</param>
+    /// <param name="methodName">呼ばれる名前</param>
+    private static string? DescribeCallOf(SyntaxNode node, string methodName) =>
         node is InvocationExpressionSyntax invocation
         && invocation.Expression switch
         {
             MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
             IdentifierNameSyntax identifier => identifier.Identifier.ValueText,
             _ => null,
-        } == "SynthesizeName"
+        } == methodName
             ? invocation
                 .Ancestors()
                 .OfType<MemberDeclarationSyntax>()

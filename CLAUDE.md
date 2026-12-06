@@ -254,6 +254,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **メンバー名の大文字小文字だけの違いは構成に依らず生成時エラー**：JSON の設定が大小無視のため実行時に型の情報が組めない。→ 同上「エンティティのメンバー名の大文字小文字」
 - **同期を生成するとき、表の記述子のプロパティ名（リポジトリ名）が `GeneratedSyncTables` の固定のメンバー（`All`）か object から継ぐメンバーと同じになる表は生成時エラーで名指しする**：診断 0 のまま、表 `all`・`alls` は CS0102 でコンパイルできず、`to_string` などは CS0108 の警告を出す。→ `src/QuickER.CodeGen.CSharp/CLAUDE.md`「同期の記述子の一覧のメンバー名」
 - **ナビゲーション名は重なるときだけ役割名へ付け直し、同じ列ペアの外部キー重複は生成前に止める**：→ 同上「ナビゲーション名と外部キーの重複」
+- **参照チェック（`CheckReferencesAsync`）が数える外部キーは `ReferenceCheckForeignKeys.Resolve` の 1 か所で決め、4 実装先で同じ答えを出せない外部キー（子の主キーが 1 列でない・列の C# の型が違う）は外して警告で名指しし、親の値に NULL を含む外部キーは照会しない**：写すと記述子と警告が数える集合と食い違い、NULL の子を数えると実装先ごとに答えが割れる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.md`「参照チェックが数える外部キー」
 - **文字列リテラルへ書く規則の正本は `GeneratedLiteralText`、XmlDoc の名前は専用の `*XmlDoc` フィールドで XML エスケープする**：リテラル・XmlDoc 経由でコード注入や行またぎが起きる。→ 同上「名前・型文字列の信頼境界（C# 生成側）」
 
 ### 名前付きクエリ

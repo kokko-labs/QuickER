@@ -135,6 +135,28 @@ internal static partial class SourceRuleProbes
             {
                 InactiveBranch = true,
             },
+            // 修飾した呼び出し・using static の呼び出しを含むメンバーの名前で拾い、名前の違う呼び出しと XmlDoc の言及は拾わない
+            new SourceRuleProbe(
+                "reference-check-foreign-key-set-calls-forms",
+                "reference-check-foreign-key-set-calls",
+                [
+                    new ProbeFile(
+                        "probe.cs",
+                        """
+                        using static QuickER.Model.ConstraintNames;
+                        class Probe
+                        {
+                            /// <see cref="QuickER.Model.ConstraintNames.DefinesForeignKey"/>
+                            bool Qualified() => QuickER.Model.ConstraintNames.DefinesForeignKey(r, p, c);
+                            bool Static => DefinesForeignKey(r, p, c);
+                            bool Other() => ConstraintNames.DefinesForeignKeyLater(r);
+                        }
+                        """,
+                        "Qualified",
+                        "Static"
+                    ),
+                ]
+            ),
             // 名前の参照（修飾の右端・単独）を拾い、コメント・XmlDoc・文字列の中の言及は拾わない
             new SourceRuleProbe(
                 "model-dialect-lookups-forms",

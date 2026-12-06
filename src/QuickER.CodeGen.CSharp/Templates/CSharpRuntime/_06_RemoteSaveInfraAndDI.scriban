@@ -901,7 +901,23 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
 
         return InvokeAsync<IReadOnlyList<UniquenessViolation>>(
             "CheckUniqueness",
-            new { entity },
+            new RemoteEntityRequest<TEntity>(entity),
+            cancellationToken
+        );
+    }
+
+    /// <inheritdoc />
+    /// <remarks>The check runs in the server-side repository, so the user-defined hooks that repository declares take part in it.</remarks>
+    public Task<IReadOnlyList<ForeignKeyReference>> CheckReferencesAsync(
+        TEntity entity,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+
+        return InvokeAsync<IReadOnlyList<ForeignKeyReference>>(
+            "CheckReferences",
+            new RemoteEntityRequest<TEntity>(entity),
             cancellationToken
         );
     }
@@ -4933,6 +4949,10 @@ public partial interface {{ repository.interface_name }} : IRepository<{{ reposi
 
 {{ repository.uniqueness_constraints_class_block }}
 {{~ end ~}}
+{{~ if repository.reference_checks_class_block != "" ~}}
+
+{{ repository.reference_checks_class_block }}
+{{~ end ~}}
 {{~ if repository.query_dto_block != "" ~}}
 
 {{ repository.query_dto_block }}
@@ -4945,6 +4965,7 @@ public partial interface {{ repository.interface_name }} : IRepository<{{ reposi
 {{~ if repositories && emit_schema_dependent ~}}
 {{~ ado_query_impl_block = repository.query_impl_blocks_by_dialect[repository_dialect] ~}}
 {{~ ado_impl_members = join_members ado_query_impl_block repository.uniqueness_binding_block ~}}
+{{~ ado_impl_members = join_members ado_impl_members repository.reference_binding_block ~}}
 {{~ ado_impl_members = join_members ado_impl_members repository.binary_stream_thin_impl_block ~}}
 
 /// <summary>Repository implementation for {{ repository.entity_class_name }}.</summary>

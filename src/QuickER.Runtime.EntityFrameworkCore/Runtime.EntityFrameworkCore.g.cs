@@ -5015,6 +5015,41 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         return violations;
     }
 
+    /// <summary>Gets the foreign keys the reference pre-check walks (the generated repository overrides this with its own table; empty here).</summary>
+    protected virtual IReadOnlyList<ReferenceConstraintCheck<TEntity>> ReferenceConstraints => [];
+
+    /// <summary>Collects the user-defined reference checks (the generated repository overrides this to reach its own partial hook).</summary>
+    /// <param name="checks">The list to add the checks to (null until the first one is added).</param>
+    protected virtual void CollectReferenceChecks(ref List<ReferenceCheck<TEntity>>? checks) { }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<ForeignKeyReference>> CheckReferencesAsync(
+        TEntity entity,
+        CancellationToken cancellationToken = default
+    )
+    {
+        List<ReferenceCheck<TEntity>>? customChecks = null;
+        CollectReferenceChecks(ref customChecks);
+        return ReferenceChecker.CheckAsync(
+            entity,
+            new ReferenceQuerySource(_contextFactory),
+            ReferenceConstraints,
+            customChecks,
+            cancellationToken
+        );
+    }
+
+    /// <summary>Creates the reference checks' child queries over the same context factory as <see cref="Query"/> (executed by EF Core).</summary>
+    /// <param name="contextFactory">The source that creates the DbContext.</param>
+    private sealed class ReferenceQuerySource(IDbContextFactory<TContext> contextFactory)
+        : IReferenceQuerySource
+    {
+        /// <inheritdoc />
+        public SqlQuery<TChild> Query<TChild>()
+            where TChild : EntityBaseCore, new() =>
+            new(new EfCoreSqlQueryExecutor<TChild, TContext>(contextFactory));
+    }
+
     /// <summary>Saves inserts, updates, and deletes according to RowState within a single transaction (children are cascaded by default).</summary>
     /// <remarks>
     /// Entities carrying a concurrency token (a rowversion column) take part in optimistic concurrency: unless

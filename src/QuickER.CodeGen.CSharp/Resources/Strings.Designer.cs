@@ -477,6 +477,18 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Warning_ReferenceCheckChildWithoutSingleKey {
+            get {
+                return ResourceManager.GetString("CodeGen_Warning_ReferenceCheckChildWithoutSingleKey", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Warning_ReferenceCheckColumnTypeMismatch {
+            get {
+                return ResourceManager.GetString("CodeGen_Warning_ReferenceCheckColumnTypeMismatch", resourceCulture);
+            }
+        }
+
         public static string CodeGen_Warning_ValueObjectDefinitionMismatch {
             get {
                 return ResourceManager.GetString("CodeGen_Warning_ValueObjectDefinitionMismatch", resourceCulture);

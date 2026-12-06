@@ -55,6 +55,8 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 [RuntimeCell(RuntimeFeatures.SaveHook, RuntimeTarget.EfCoreSqlServer)]
 [RuntimeCell(RuntimeFeatures.GraphSave, RuntimeTarget.EfCoreSqlServer)]
 [RuntimeCell(RuntimeFeatures.GraphSave, RuntimeTarget.AdoSqlServer)]
+[RuntimeCell(RuntimeFeatures.ReferenceCheck, RuntimeTarget.AdoSqlServer)]
+[RuntimeCell(RuntimeFeatures.ReferenceCheck, RuntimeTarget.EfCoreSqlServer)]
 public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContainerFixture fixture)
     : IAsyncLifetime
 {

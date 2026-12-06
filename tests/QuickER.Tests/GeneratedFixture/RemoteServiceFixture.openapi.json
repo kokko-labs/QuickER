@@ -441,6 +441,59 @@
         }
       }
     },
+    "/quicker/Customer/CheckReferences": {
+      "post": {
+        "tags": [
+          "Customer"
+        ],
+        "operationId": "Customer_CheckReferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfCustomerEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ForeignKeyReference"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/quicker/Order/GetById": {
       "post": {
         "tags": [
@@ -849,6 +902,59 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/UniquenessViolation"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/Order/CheckReferences": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_CheckReferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfOrderEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ForeignKeyReference"
                   }
                 }
               }
@@ -2145,6 +2251,59 @@
         }
       }
     },
+    "/quicker/OrderLine/CheckReferences": {
+      "post": {
+        "tags": [
+          "OrderLine"
+        ],
+        "operationId": "OrderLine_CheckReferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfOrderLineEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ForeignKeyReference"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/quicker/Node/GetById": {
       "post": {
         "tags": [
@@ -2580,6 +2739,59 @@
           }
         }
       }
+    },
+    "/quicker/Node/CheckReferences": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "Node_CheckReferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfNodeEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ForeignKeyReference"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2772,6 +2984,55 @@
       "CustomerIdValue": {
         "type": "integer",
         "format": "int32"
+      },
+      "ForeignKeyReference": {
+        "required": [
+          "ConstraintName",
+          "ChildTableName",
+          "ChildPropertyNames",
+          "PropertyNames"
+        ],
+        "type": "object",
+        "properties": {
+          "ConstraintName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ChildTableName": {
+            "type": "string"
+          },
+          "ChildPropertyNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "PropertyNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "OnDelete": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReferenceDeleteAction"
+              }
+            ]
+          },
+          "Message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "ItemNameValue": {
         "maxLength": 50,
@@ -3642,6 +3903,15 @@
       "QuantityValue": {
         "type": "integer",
         "format": "int32"
+      },
+      "ReferenceDeleteAction": {
+        "enum": [
+          "NoAction",
+          "Cascade",
+          "SetNull",
+          "SetDefault"
+        ],
+        "type": "string"
       },
       "RemoteEntityRef": {
         "required": [

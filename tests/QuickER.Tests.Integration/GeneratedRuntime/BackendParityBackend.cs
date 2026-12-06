@@ -314,7 +314,9 @@ public sealed class ParityBackend : IAsyncDisposable
                 new InMemoryBlobTagRepository(store),
                 new InMemoryMainRegionRepository(store),
                 new InMemoryMainRegionNoteRepository(store),
-                new InMemoryEmployeeRepository(store)
+                new InMemoryEmployeeRepository(store),
+                new InMemoryDepotRepository(store),
+                new InMemoryDepotVisitRepository(store)
             );
 
             return new ParityBackend(kind, provider, outside, hooks, null, null);
@@ -339,7 +341,9 @@ public sealed class ParityBackend : IAsyncDisposable
             outsideProvider.GetRequiredService<IBlobTagRepository>(),
             outsideProvider.GetRequiredService<IMainRegionRepository>(),
             outsideProvider.GetRequiredService<IMainRegionNoteRepository>(),
-            outsideProvider.GetRequiredService<IEmployeeRepository>()
+            outsideProvider.GetRequiredService<IEmployeeRepository>(),
+            outsideProvider.GetRequiredService<IDepotRepository>(),
+            outsideProvider.GetRequiredService<IDepotVisitRepository>()
         );
         var storage = new CompositeDisposable(outsideProvider, db);
 
@@ -551,6 +555,19 @@ public sealed class ParityBackend : IAsyncDisposable
         foreach (var employee in (await Outside.Employees.GetAllAsync(ct)).OrderBy(e => e.Id.Value))
         {
             rows.Add(ParityFormat.Employee(employee));
+        }
+
+        // 複合の外部キーの親子
+        foreach (var depot in (await Outside.Depots.GetAllAsync(ct)).OrderBy(d => d.DepotId.Value))
+        {
+            rows.Add(ParityFormat.Depot(depot));
+        }
+
+        foreach (
+            var visit in (await Outside.DepotVisits.GetAllAsync(ct)).OrderBy(v => v.VisitId.Value)
+        )
+        {
+            rows.Add(ParityFormat.DepotVisit(visit));
         }
 
         return rows;
@@ -1265,7 +1282,9 @@ public sealed record ParityRepositories(
     IBlobTagRepository BlobTags,
     IMainRegionRepository Regions,
     IMainRegionNoteRepository RegionNotes,
-    IEmployeeRepository Employees
+    IEmployeeRepository Employees,
+    IDepotRepository Depots,
+    IDepotVisitRepository DepotVisits
 );
 
 /// <summary>エンティティ・例外を、実装先に依らない文字列へ整える</summary>
@@ -1280,6 +1299,8 @@ public static class ParityFormat
             OrderLineEntity l => $"order_lines/{l.LineId?.Value}",
             ContactEntity c => $"contacts/{c.ContactId?.Value}",
             EmployeeEntity e => $"employees/{e.Id?.Value}",
+            DepotEntity d => $"depots/{d.DepotId?.Value}",
+            DepotVisitEntity v => $"depot_visits/{v.VisitId?.Value}",
             _ => KeyShapes.KeyOf(entity)
                 ?? throw new ArgumentException(entity.GetType().Name, nameof(entity)),
         };
@@ -1299,6 +1320,14 @@ public static class ParityFormat
     public static string Employee(EmployeeEntity e) =>
         $"{KeyOf(e)} name={e.EmployeeName?.Value} manager={Id(e.ManagerId?.Value)} "
         + $"mentor={Id(e.MentorId?.Value)} successor={Id(e.SuccessorId?.Value)}";
+
+    /// <summary>拠点の列（複合の外部キーの親）</summary>
+    public static string Depot(DepotEntity d) =>
+        $"{KeyOf(d)} country={d.DepotCountry?.Value} site={Id(d.DepotSite?.Value)}";
+
+    /// <summary>拠点の訪問の列（複合の外部キーの子）</summary>
+    public static string DepotVisit(DepotVisitEntity v) =>
+        $"{KeyOf(v)} country={Text(v.VisitCountry?.Value)} site={Id(v.VisitSite?.Value)}";
 
     /// <summary>注文の列（<paramref name="includeBlobs"/> のときだけ除外 blob を含める）</summary>
     public static string Order(OrderEntity o, bool includeBlobs)
@@ -1337,6 +1366,8 @@ public static class ParityFormat
                 OrderLineEntity l => Line(l),
                 ContactEntity c => Contact(c),
                 EmployeeEntity e => Employee(e),
+                DepotEntity d => Depot(d),
+                DepotVisitEntity v => DepotVisit(v),
                 _ => entity.GetType().Name,
             };
             lines.Add($"{new string(' ', depth * 2)}{entity.RowState} {columns}");

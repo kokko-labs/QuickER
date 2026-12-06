@@ -14,6 +14,7 @@ public static class RuntimeFeatures
     public const string BinaryColumnEditModel = nameof(BinaryColumnEditModel);
     public const string UniquenessCheck = nameof(UniquenessCheck);
     public const string UniquenessEnforcement = nameof(UniquenessEnforcement);
+    public const string ReferenceCheck = nameof(ReferenceCheck);
     public const string IncludeGraph = nameof(IncludeGraph);
     public const string GraphSave = nameof(GraphSave);
     public const string BackendParity = nameof(BackendParity);
@@ -232,6 +233,11 @@ public static class RuntimeMatrixRows
                 RuntimeTarget.AdoSqlServer
             ),
             On(Gap(Trigger, EfCoreUntested), [RuntimeTarget.EfCoreSqlServer, .. EfCoreOthers])
+        ),
+        Row(
+            RuntimeFeatures.ReferenceCheck,
+            "削除の前の参照の照会（CheckReferencesAsync＝図の外部キーの子の行の有無・削除の動作・複合の外部キーの全列一致・NULL を含む値の外部キーを照会しない・自己参照で自分の行を数えない・拡張点のフックの参照の合流）",
+            On(Gap(Trigger, EfCoreUntested), EfCoreOthers)
         ),
         Row(
             RuntimeFeatures.IncludeGraph,

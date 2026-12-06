@@ -20,6 +20,13 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **QuickER 版 Repository は、静的な型が `object` の辺を持つ `==`・`!=` を断ります** — C# はそうした辺を参照で比べるので、`(object)x.Id == (object)value`・`x.Name == (object)value` は値で行に当てずに `NotSupportedException` を投げます（`null` の定数との比較は翻訳します）。キャストを外して値どうしを比べるか、`Equals` を使ってください
 - **SQLite の QuickER 版 Repository は、手書きの `ulong` の列の大小の比較を断ります** — SQLite は `[Column]` を付けた `ulong` のプロパティを同じビットの `long` で保存するので、`x.Huge > value` は `long` を超える値を 0 より小さく並べずに `NotSupportedException` を投げます。等値は保存した値のまま比べます
 - **SQLite の EF Core 版 Repository は、利用者の型の `Contains` と比べる整数の列を値の一致の IN へ書き換えません** — 自前の `Contains`（許容差で比べる型など）を持つ decimal の並びとの比較は、完全一致の IN にして C# と違う行を返さず、EF Core が翻訳できずに `InvalidOperationException` を投げます。比べたい値を配列か `List<T>` にして渡すか、条件を比較の式で書いてください
+- **`IRemoteRepositoryCore` にメンバー `CheckReferencesAsync` が増えました** — このインターフェイスを自分で実装しているクラス（手書きの偽物や包みなど）は、`CheckReferencesAsync(entity, cancellationToken)` を実装してください。生成の Repository はすでに実装しています
+
+### Added
+
+#### 生成コード
+
+- **削除の前に、その行をまだ参照している外部キーを生成 Repository で調べられるようになりました** — `CheckReferencesAsync` は、子の行がその行の値を使っている図の外部キーを削除の動作つきで返し、リモートを含むどの実装先でも同じ答えになります。参照は部分メソッド `CollectCustomReferenceChecks` で足せ、実装先で同じ答えを出せない外部キーは警告して数えません
 
 ### Fixed
 
@@ -28,6 +35,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **名前付きクエリは、辿った先の表の主キーが 1 列でないナビゲーションを断る** — 生成器・クエリ定義ダイアログ・`set_query` が名指しします。QuickER 版とインメモリの Repository はこの読み込みに必ず失敗していました
 - **OpenAPI の説明書は、名前が数字で始まる表の操作も直す** — 変換は生成の操作を operationId の解析でなく、操作の印で見つけます
 - **OpenAPI の説明書は、名前付きクエリの `DateTime` の結果に `date-time` の format を付けない** — 生成サーバーはその結果を時差なしで書くので、format を検証するクライアントが応答を断っていました
+- **生成のリモートのクライアントは、`CheckUniquenessAsync` を OpenAPI の説明書どおりの形で送る** — エンティティを `Entity` でなく `entity` の鍵で送っていたので、要求を説明書と照らすクライアントやプロキシが断っていました。生成サーバーはどちらも受け、今も受けます
 - **生成の OpenAPI の変換が、.NET 10（Microsoft.OpenApi 2.x）に加えて .NET 11（3.x）でもコンパイルできる** — `Microsoft.AspNetCore.OpenApi` 11 を参照すると、媒体型の 4 件のエラーでビルドが止まっていました。同じファイルがどちらでもビルドでき、ASP.NET Core 11 が NULL 許容の `DateTime` の結果に書く `oneOf` の値の選択肢からも `date-time` を外します
 - **クエリの表から辿れない端の Include の警告は、辿れないことを書く** — 読み込む端に表が無いように読め、日本語の警告は端を `Parent`・`Child` のまま出していました
 - **`AcceptSaved` は、削除を取り消したのに保存が消した行を Unchanged で残さない** — 組み立ての後にコレクションへ戻した行と、`MarkRemoved()` を `CancelEdit` で取り消した行は、その下の行と一緒に `Added` になり、次の保存がもう一度挿入します。ルートとルートのコレクションの `AcceptSaved` は、フックが飛ばした削除を伝える省略できる引数 `deletionSkipped` を持ちます

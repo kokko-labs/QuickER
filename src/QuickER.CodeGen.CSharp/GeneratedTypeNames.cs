@@ -79,6 +79,7 @@ public static class GeneratedTypeNames
         yield return $"EfCore{repositoryName}Repository";
         yield return $"{repositoryName}RepositoryBinaryStreamExtensions";
         yield return $"{repositoryName}UniquenessConstraints";
+        yield return $"{repositoryName}ReferenceChecks";
     }
 
     /// <summary>

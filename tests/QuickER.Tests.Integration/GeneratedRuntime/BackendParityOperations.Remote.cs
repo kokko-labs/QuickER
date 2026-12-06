@@ -24,10 +24,13 @@ public enum ParityNullCall
 
     /// <summary><c>CheckUniquenessAsync(null)</c></summary>
     CheckUniqueness,
+
+    /// <summary><c>CheckReferencesAsync(null)</c></summary>
+    CheckReferences,
 }
 
 /// <summary>
-/// 顧客のリモート面の書き込みと重複の事前チェックに、エンティティの代わりに null を渡す（全実装先にある）。直結の実装は入口で
+/// 顧客のリモート面の書き込みと重複の事前チェックと参照の照会に、エンティティの代わりに null を渡す（全実装先にある）。直結の実装は入口で
 /// <c>ArgumentNullException</c> を投げ、リモートのクライアントも HTTP を投げる前に同じ型・同じ引数名で断る契約
 /// （<see cref="ParityFormat.Exception"/> が型と引数名を戻り値にする）
 /// </summary>
@@ -52,6 +55,8 @@ public sealed record NullArgumentOp(ParityNullCall Call) : ParityOp
                 return $"rows={await customers.SaveAsync((IEnumerable<CustomerEntity>)null!, cancellationToken: ct)}";
             case ParityNullCall.CheckUniqueness:
                 return $"violations={(await customers.CheckUniquenessAsync(null!, ct)).Count}";
+            case ParityNullCall.CheckReferences:
+                return $"references={(await customers.CheckReferencesAsync(null!, ct)).Count}";
             default:
                 throw new ArgumentOutOfRangeException(nameof(Call));
         }

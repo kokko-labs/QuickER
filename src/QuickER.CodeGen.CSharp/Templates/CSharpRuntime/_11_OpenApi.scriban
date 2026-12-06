@@ -88,6 +88,7 @@ internal static class GeneratedRemoteOpenApi
         typeof(RemoteEntityRef),
         typeof(RemoteError),
         typeof(UniquenessViolation),
+        typeof(ForeignKeyReference),
     ];
 
     /// <summary>Each value object's value type and the limits the generator knows (the rules written in OnValidate are not described).</summary>

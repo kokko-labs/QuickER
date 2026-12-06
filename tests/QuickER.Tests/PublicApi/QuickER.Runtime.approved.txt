@@ -233,6 +233,15 @@ public abstract class QuickER.Runtime.EntityBaseCore
     public void MarkUnchanged()
     public void MarkUpdated()
 
+public sealed class QuickER.Runtime.ForeignKeyReference : System.IEquatable<QuickER.Runtime.ForeignKeyReference>
+    public .ctor(string ConstraintName, string ChildTableName, System.Collections.Generic.IReadOnlyList<string> ChildPropertyNames, System.Collections.Generic.IReadOnlyList<string> PropertyNames, QuickER.Runtime.ReferenceDeleteAction? OnDelete = default, string Message = null)
+    public QuickER.Runtime.ReferenceDeleteAction? OnDelete { get; init; }
+    public System.Collections.Generic.IReadOnlyList<string> ChildPropertyNames { get; init; }
+    public System.Collections.Generic.IReadOnlyList<string> PropertyNames { get; init; }
+    public string ChildTableName { get; init; }
+    public string ConstraintName { get; init; }
+    public string Message { get; init; }
+
 public static class QuickER.Runtime.GeneratedDisplayNames
     public static System.Func<string, string, string> Resolve { get; set; }
 
@@ -260,6 +269,7 @@ public abstract class QuickER.Runtime.HttpRemoteRepositoryCore<TEntity, TKey> : 
     protected System.Threading.Tasks.Task<bool> UploadUnboundedBinaryColumnAsync(string columnRoute, TKey id, System.IO.Stream source, long? length, System.Threading.CancellationToken cancellationToken)
     protected string FormatKeyForQuery(TKey id)
     public System.Threading.Tasks.Task InsertAsync(TEntity entity, System.Threading.CancellationToken cancellationToken = default)
+    public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<QuickER.Runtime.ForeignKeyReference>> CheckReferencesAsync(TEntity entity, System.Threading.CancellationToken cancellationToken = default)
     public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<QuickER.Runtime.UniquenessViolation>> CheckUniquenessAsync(TEntity entity, System.Threading.CancellationToken cancellationToken = default)
     public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<TEntity>> GetAllAsync(System.Threading.CancellationToken cancellationToken = default)
     public System.Threading.Tasks.Task<TEntity> GetByIdAsync(TKey id, System.Threading.CancellationToken cancellationToken = default)
@@ -283,8 +293,12 @@ public interface QuickER.Runtime.ILocalRowStore
     public virtual bool IsUniqueViolation(System.Data.Common.DbException exception)
     public virtual object ConvertKey<TEntity>(object rawKey)
 
+public interface QuickER.Runtime.IReferenceQuerySource
+    public virtual QuickER.Runtime.SqlQuery<TChild> Query<TChild>()
+
 public interface QuickER.Runtime.IRemoteRepositoryCore<TEntity, TKey>
     public virtual System.Threading.Tasks.Task InsertAsync(TEntity entity, System.Threading.CancellationToken cancellationToken = default)
+    public virtual System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<QuickER.Runtime.ForeignKeyReference>> CheckReferencesAsync(TEntity entity, System.Threading.CancellationToken cancellationToken = default)
     public virtual System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<QuickER.Runtime.UniquenessViolation>> CheckUniquenessAsync(TEntity entity, System.Threading.CancellationToken cancellationToken = default)
     public virtual System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<TEntity>> GetAllAsync(System.Threading.CancellationToken cancellationToken = default)
     public virtual System.Threading.Tasks.Task<TEntity> GetByIdAsync(TKey id, System.Threading.CancellationToken cancellationToken = default)
@@ -480,6 +494,31 @@ public static class QuickER.Runtime.RawSqlMapper
 public static class QuickER.Runtime.RawValueConverter
     public static object ConvertInput(object raw, System.Type targetType, System.IFormatProvider provider)
     public static object ConvertRaw(object raw, System.Type targetType)
+
+public delegate QuickER.Runtime.ReferenceCheck<TEntity> : System.ICloneable, System.Runtime.Serialization.ISerializable
+    public .ctor(object object, System.IntPtr method)
+    public virtual System.IAsyncResult BeginInvoke(TEntity entity, System.Threading.CancellationToken cancellationToken, System.AsyncCallback callback, object object)
+    public virtual System.Threading.Tasks.Task<QuickER.Runtime.ForeignKeyReference> EndInvoke(System.IAsyncResult result)
+    public virtual System.Threading.Tasks.Task<QuickER.Runtime.ForeignKeyReference> Invoke(TEntity entity, System.Threading.CancellationToken cancellationToken)
+
+public static class QuickER.Runtime.ReferenceChecker
+    public static System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<QuickER.Runtime.ForeignKeyReference>> CheckAsync<TEntity>(TEntity entity, QuickER.Runtime.IReferenceQuerySource source, System.Collections.Generic.IReadOnlyList<QuickER.Runtime.ReferenceConstraintCheck<TEntity>> constraints, System.Collections.Generic.List<QuickER.Runtime.ReferenceCheck<TEntity>> customChecks, System.Threading.CancellationToken cancellationToken)
+
+public sealed class QuickER.Runtime.ReferenceConstraintCheck<TEntity> : System.IEquatable<QuickER.Runtime.ReferenceConstraintCheck<TEntity>>
+    public .ctor(string ConstraintName, string ChildTableName, System.Collections.Generic.IReadOnlyList<string> ChildPropertyNames, System.Collections.Generic.IReadOnlyList<string> PropertyNames, QuickER.Runtime.ReferenceDeleteAction OnDelete, System.Func<TEntity, bool> HasAllValues, System.Func<QuickER.Runtime.IReferenceQuerySource, TEntity, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>> IsReferencedAsync)
+    public QuickER.Runtime.ReferenceDeleteAction OnDelete { get; init; }
+    public System.Collections.Generic.IReadOnlyList<string> ChildPropertyNames { get; init; }
+    public System.Collections.Generic.IReadOnlyList<string> PropertyNames { get; init; }
+    public System.Func<QuickER.Runtime.IReferenceQuerySource, TEntity, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>> IsReferencedAsync { get; init; }
+    public System.Func<TEntity, bool> HasAllValues { get; init; }
+    public string ChildTableName { get; init; }
+    public string ConstraintName { get; init; }
+
+public enum QuickER.Runtime.ReferenceDeleteAction : int
+    Cascade = 1
+    NoAction = 0
+    SetDefault = 3
+    SetNull = 2
 
 public static class QuickER.Runtime.RemoteEntityGraph
     public static System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement> ReadColumnValues(QuickER.Runtime.EntityBaseCore entity)

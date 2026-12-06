@@ -426,6 +426,58 @@
         }
       }
     },
+    "/quicker/SyncOrder/CheckReferences": {
+      "post": {
+        "tags": [
+          "SyncOrder"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfSyncOrderEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ForeignKeyReference"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/quicker/SyncOrder/GetHeadlines": {
       "post": {
         "tags": [
@@ -1085,6 +1137,58 @@
         }
       }
     },
+    "/quicker/SyncOrderLine/CheckReferences": {
+      "post": {
+        "tags": [
+          "SyncOrderLine"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfSyncOrderLineEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ForeignKeyReference"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/quicker/SyncNote/GetById": {
       "post": {
         "tags": [
@@ -1478,6 +1582,58 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/UniquenessViolation"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncNote/CheckReferences": {
+      "post": {
+        "tags": [
+          "SyncNote"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfSyncNoteEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ForeignKeyReference"
                   }
                 }
               }
@@ -1926,6 +2082,58 @@
           }
         }
       }
+    },
+    "/quicker/SyncMarker/CheckReferences": {
+      "post": {
+        "tags": [
+          "SyncMarker"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfSyncMarkerEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ForeignKeyReference"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1933,6 +2141,57 @@
       "ConcurrencyMode": {
         "type": "integer",
         "default": 0
+      },
+      "ForeignKeyReference": {
+        "required": [
+          "constraintName",
+          "childTableName",
+          "childPropertyNames",
+          "propertyNames"
+        ],
+        "type": "object",
+        "properties": {
+          "constraintName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "childTableName": {
+            "type": "string"
+          },
+          "childPropertyNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "onDelete": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReferenceDeleteAction"
+              }
+            ]
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ReferenceDeleteAction": {
+        "type": "integer"
       },
       "RemoteEntityRef": {
         "required": [

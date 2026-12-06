@@ -51,7 +51,18 @@ public static partial class BackendParityScenarios
         );
     }
 
-    /// <summary>リモート面の手：挿入・取得・更新（読んでから・読まずに）・グラフ保存（新しい親子・編集）・削除・親の無い子の挿入</summary>
+    /// <summary>親を参照する外部キーの参照（参照の照会の戻り値の 1 行。子はどの形もカスケードの外部キーで親を指す）</summary>
+    private static string KeyShapeParentReference(KeyShape shape) =>
+        shape switch
+        {
+            KeyShape.GuidKey => "FK_token_uses_tokens:token_uses:(TokenId)->(TokenId):Cascade",
+            KeyShape.BinaryKey => "FK_blob_tags_blobs:blob_tags:(Hash)->(Hash):Cascade",
+            KeyShape.DottedTable =>
+                "FK_region_notes_regions:main.region_notes:(RegionId)->(RegionId):Cascade",
+            _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, null),
+        };
+
+    /// <summary>リモート面の手：挿入・参照の照会・取得・更新（読んでから・読まずに）・グラフ保存（新しい親子・編集）・削除・親の無い子の挿入</summary>
     private static ParityScenario KeyShapeRemoteScenario(KeyShape shape, string name)
     {
         var ops = new List<ParityOp>
@@ -59,6 +70,13 @@ public static partial class BackendParityScenarios
             new KeyShapeOp(shape, KeyShapeStep.InsertParent, 1, Text: "a"),
             new KeyShapeOp(shape, KeyShapeStep.InsertParent, 2, Text: "b"),
             new KeyShapeOp(shape, KeyShapeStep.InsertChild, 1, 10, "x"),
+            new KeyShapeOp(shape, KeyShapeStep.CheckParentReferences, 1),
+            ParityExpect.Outcome(
+                $"key-shape-{name}-check-references-referenced",
+                $"refs=[{KeyShapeParentReference(shape)}]"
+            ),
+            new KeyShapeOp(shape, KeyShapeStep.CheckParentReferences, 2),
+            ParityExpect.Outcome($"key-shape-{name}-check-references-unreferenced", "refs=[]"),
             new KeyShapeOp(shape, KeyShapeStep.GetParent, 1),
             ParityExpect.Outcome($"key-shape-{name}-get", $"{ParentKeyText(shape, 1)} text=a"),
             new KeyShapeOp(shape, KeyShapeStep.GetParent, 9),

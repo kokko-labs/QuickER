@@ -24,8 +24,9 @@ Value objects and the options that add capabilities or change the shape of the o
 7. [Save hooks (`ISaveHook`)](#save-hooks-isavehook)
 8. [Raw SQL escape hatch](#raw-sql-escape-hatch)
 9. [Uniqueness pre-check (`CheckUniquenessAsync`)](#uniqueness-pre-check-checkuniquenessasync)
-10. [EF Core mode (`GenerateEfCoreRepositories`)](#ef-core-mode-generateefcorerepositories)
-11. [In-memory repositories for tests (`GenerateInMemoryRepositories`)](#in-memory-repositories-for-tests-generateinmemoryrepositories)
+10. [Reference pre-check (`CheckReferencesAsync`)](#reference-pre-check-checkreferencesasync)
+11. [EF Core mode (`GenerateEfCoreRepositories`)](#ef-core-mode-generateefcorerepositories)
+12. [In-memory repositories for tests (`GenerateInMemoryRepositories`)](#in-memory-repositories-for-tests-generateinmemoryrepositories)
 
 **Handling each kind of column**
 
@@ -1499,7 +1500,8 @@ A `UniquenessViolation.Message` supplied by a user-defined check wins over it.
 
 ### Related pre-checks with the existing API
 
-Uniqueness is the only pre-check with generated support; the neighbouring validations are one-liners over the existing API.
+Uniqueness and references are the pre-checks with generated support (for references, see [Reference pre-check](#reference-pre-check-checkreferencesasync)).
+The neighbouring validations are one-liners over the existing API.
 
 ```csharp
 // Primary key already taken (before an insert)
@@ -1507,12 +1509,101 @@ var taken = await orders.GetByIdAsync(order.OrderId) is not null;
 
 // Foreign key target exists (before saving a child)
 var parentExists = await customers.GetByIdAsync(order.CustomerId) is not null;
-
-// Still referenced by children (before a delete)
-var referenced = await orders.Query().Where(o => o.CustomerId == customerId).AnyAsync();
 ```
 
 Like the uniqueness check these are advisory: the database's own constraints remain the final authority.
+
+## Reference pre-check (CheckReferencesAsync)
+
+Every repository contract also carries a check that tells whether child rows still use an entity's values, which is what a delete of that row runs into.
+It is declared on the common surface next to `CheckUniquenessAsync`, so every `I{Entity}Repository` (and `I{Entity}RemoteRepository`) provides it, whether or not any foreign key references the table.
+
+```csharp
+Task<IReadOnlyList<ForeignKeyReference>> CheckReferencesAsync(
+    TEntity entity, CancellationToken cancellationToken = default);
+```
+
+It takes the entity rather than its key, because a foreign key can reference a unique column other than the primary key, and a composite foreign key references several columns.
+A caller that holds only the key reads the row with `GetByIdAsync` first.
+The values come from the entity as passed, so an entity that has not been saved is checked by its values too.
+
+For each foreign key whose parent is this table, it asks whether a child row holds the entity's values.
+It returns one `ForeignKeyReference` per foreign key that has such rows, in diagram order, and an empty list when nothing references the entity.
+
+| Case | Rule |
+|---|---|
+| ON DELETE action | Every foreign key is checked, whatever its action. `OnDelete` reports the action the diagram declares (`NoAction`, `Cascade`, `SetNull`, `SetDefault`), as written in the diagram and not folded to what the dialect supports |
+| Composite foreign key | A child row counts only when it holds the entity's values in every column pair |
+| A child column holding NULL | The child row does not count, since it references nothing |
+| A referenced value that is null | The foreign key is not checked, since no child row can reference a value tuple that contains null |
+| Self-referencing foreign key | The entity's own row does not count, since deleting the row removes its reference to itself. A new row whose primary key is not set yet excludes nothing |
+
+Values are compared by the store, as `CheckUniquenessAsync` compares them.
+The QuickER Repository and EF Core use the database's `=` (its collation, and SQL Server ignoring trailing spaces), and the in-memory store compares ordinally.
+
+```csharp
+var references = await customers.CheckReferencesAsync(customer);
+
+foreach (var reference in references)
+{
+    // ConstraintName     = the foreign key's DDL name (null for a foreign key that has no name in the database)
+    // ChildTableName     = the child table that holds the referencing rows
+    // ChildPropertyNames = the child's foreign key properties; PropertyNames = this entity's referenced properties (column-pair order)
+    // OnDelete           = the ON DELETE action the diagram declares
+    Console.WriteLine($"{reference.ChildTableName} ({reference.ConstraintName}): {reference.OnDelete}");
+}
+```
+
+`ConstraintName` is the name DDL gives the foreign key, a default name when the diagram sets none.
+It is null for a foreign key that has no name in the database, so tell such a reference apart by `ChildTableName` and `ChildPropertyNames`.
+
+> **Note**: the result is advisory.
+> The definitive guarantee is the database's own foreign key: a child row inserted between the check and the delete still makes the delete fail (TOCTOU).
+> Keep handling the save exception.
+
+A reference does not always mean the delete fails.
+The database refuses the delete only for `NoAction`.
+With `Cascade` it deletes the child rows together with the row, and with `SetNull` or `SetDefault` it clears the child's foreign key columns.
+Read `OnDelete` to decide whether to refuse the delete, ask the user to confirm it, or let it go through.
+
+The save does not run this check: neither `DeleteAsync` nor a graph save with a removed row calls it.
+The database's foreign key already refuses a delete it cannot accept, and the check would add one query per foreign key for every deleted row.
+Call it yourself before `DeleteAsync`, or before marking the row with `MarkRemoved()` and calling `SaveAsync`.
+
+The implementation lives on each backend's repository base class and runs the same expression-tree query over each child table (the QuickER Repository for each dialect, EF Core, and in-memory).
+What a generated repository adds is its foreign-key table and the bridge to the hook below.
+With remote services the whole check runs in the server-side repository; the HTTP client only forwards the call.
+
+### User-defined reference checks
+
+References the diagram does not declare, such as a table in another database or a rule over several tables, are added through an optional partial method generated on every repository implementation.
+While it is unimplemented the call is erased at no cost.
+
+```csharp
+public sealed partial class CustomerRepository
+{
+    partial void CollectCustomReferenceChecks(ref List<ReferenceCheck<CustomerEntity>>? checks) =>
+        (checks ??= []).Add(static async (entity, cancellationToken) =>
+            await HasInvoicesAsync(entity, cancellationToken)
+                ? new ForeignKeyReference(
+                    null, "invoices", [], [nameof(CustomerEntity.CustomerId)],
+                    Message: "This customer has invoices.")
+                : null);
+}
+```
+
+The diagram's foreign keys are checked first, then the collected delegates in registration order, and every non-null result joins the returned list after the diagram's references.
+A reference a user-defined check returns leaves `OnDelete` null unless the check sets one, so a null `OnDelete` tells it apart from a diagram foreign key.
+
+### Foreign keys that are not counted
+
+A relationship that DDL does not create as a foreign key is not checked either: a many-to-many relationship, one without column pairs, and one whose columns are not in the diagram.
+Generation also leaves out two kinds of foreign key and reports each with a warning that names it, because the implementation targets could not give the same answer.
+
+- The child table does not have a single-column primary key (a composite key or none). The QuickER Repository and the in-memory store handle only rows with a single-column key.
+- A column pair whose child column and referenced column have different C# types. The comparison would need a type conversion, which the translator refuses when it lands on the column and which can match other rows when it narrows the value.
+
+Add such a reference through `CollectCustomReferenceChecks` when you need it.
 
 ## EF Core mode (GenerateEfCoreRepositories)
 

@@ -43,6 +43,7 @@
 | `BinaryColumnEditModel` | 空き（きっかけ待ち） | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 担当 | 非該当 |
 | `UniquenessCheck` | 担当 | 担当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQLite） |
 | `UniquenessEnforcement` | 非該当 | 担当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
+| `ReferenceCheck` | 担当 | 担当 | 担当 | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
 | `IncludeGraph` | 担当 | 担当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 非該当 |
 | `GraphSave` | 担当 | 担当 | 担当 | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQL Server・QuickER 版 SQLite・EF Core SQLite） |
 | `BackendParity` | 担当（作らない形 12・Pending 1） | 担当（作らない形 10・Pending 1） | 担当（作らない形 12・Pending 1） | 担当（作らない形 10・Pending 1） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当（作らない形 10・Pending 1） | 担当（サーバー：QuickER 版 SQL Server・QuickER 版 SQLite・EF Core SQL Server・EF Core SQLite／作らない形 19・Pending 1） |
@@ -200,6 +201,20 @@ UNIQUE 制約の事前チェック（重複検出・自分自身の除外）
 - EF Core Oracle：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
 - インメモリ：担当＝`BackendParityRuntimeTests`（シナリオの群 UniquenessEnforcement）・`UniquenessEnforcementInMemoryRuntimeTests`
 - リモート：担当＝`BackendParityRuntimeTests`（サーバー：QuickER 版 SQLite・EF Core SQLite／シナリオの群 UniquenessEnforcement）
+
+### `ReferenceCheck`
+
+削除の前の参照の照会（CheckReferencesAsync＝図の外部キーの子の行の有無・削除の動作・複合の外部キーの全列一致・NULL を含む値の外部キーを照会しない・自己参照で自分の行を数えない・拡張点のフックの参照の合流）
+
+- QuickER 版 SQL Server：担当＝`BackendParitySqlServerRuntimeTests`
+- QuickER 版 SQLite：担当＝`BackendParityRuntimeTests`（シナリオの群 ReferenceCheck）
+- EF Core SQL Server：担当＝`BackendParitySqlServerRuntimeTests`
+- EF Core SQLite：担当＝`BackendParityRuntimeTests`（シナリオの群 ReferenceCheck）
+- EF Core PostgreSQL：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
+- EF Core MySQL：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
+- EF Core Oracle：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
+- インメモリ：担当＝`BackendParityRuntimeTests`（シナリオの群 ReferenceCheck）
+- リモート：担当＝`BackendParityRuntimeTests`（サーバー：QuickER 版 SQLite・EF Core SQLite／シナリオの群 ReferenceCheck）
 
 ### `IncludeGraph`
 

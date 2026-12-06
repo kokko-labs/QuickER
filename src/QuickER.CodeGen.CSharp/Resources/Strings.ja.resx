@@ -268,6 +268,12 @@
   <data name="CodeGen_Warning_RelationshipCompositeSkipped" xml:space="preserve">
     <value>リレーション '{0}' は複合外部キー（列ペア 2 組以上）がコード生成の対象外のためスキップしました。</value>
   </data>
+  <data name="CodeGen_Warning_ReferenceCheckChildWithoutSingleKey" xml:space="preserve">
+    <value>外部キー '{0}' は、子のテーブル '{2}' の主キーが 1 列でないため、テーブル '{1}' の CheckReferencesAsync が数えません。必要なら CollectCustomReferenceChecks で足してください。</value>
+  </data>
+  <data name="CodeGen_Warning_ReferenceCheckColumnTypeMismatch" xml:space="preserve">
+    <value>外部キー '{0}' は、列 {2}（{3}）と列 {4}（{5}）の C# の型が違うため、テーブル '{1}' の CheckReferencesAsync が数えません。必要なら CollectCustomReferenceChecks で足してください。</value>
+  </data>
   <data name="CodeGen_Warning_ValueObjectDefinitionMismatch" xml:space="preserve">
     <value>値オブジェクト '{0}' に集約される同名列の定義が一致しません。PK 定義優先（無ければ最大定義）で生成しますが、ER 図の定義統一を推奨します: {1}</value>
   </data>

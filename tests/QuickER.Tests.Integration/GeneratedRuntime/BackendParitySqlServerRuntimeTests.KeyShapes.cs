@@ -182,10 +182,22 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         string Child(int id, int parent, string text) =>
             $"{childTable}/{id} parent={keyText(parent)} text={text}";
 
+        // 親 1 を参照する子の外部キー（どの形もカスケードの外部キーで親を指す）
+        var reference = keyShapeCase.Shape switch
+        {
+            SqlServerKeyShape.GuidKey =>
+                "FK_voucher_uses_vouchers:voucher_uses:(VoucherId)->(VoucherId):Cascade",
+            SqlServerKeyShape.BinaryKey or SqlServerKeyShape.BinaryShortKey =>
+                "FK_badge_marks_badges:badge_marks:(BadgeHash)->(BadgeHash):Cascade",
+            _ => "FK_zone_notes_zones:dbo.zone_notes:(ZoneId)->(ZoneId):Cascade",
+        };
+
         return keyShapeCase.Surface switch
         {
             SqlServerKeyShapeSurface.Remote =>
             [
+                $"check-references-referenced refs=[{reference}]",
+                "check-references-unreferenced refs=[]",
                 $"get {Parent(1, "a")}",
                 "get-missing null",
                 "update-loaded updated=True",
@@ -446,6 +458,20 @@ internal sealed class SqlServerKeyShapeBinding<
         $"{ChildKeyOf(child)} parent={(ParentOfChild(child) is { } key ? ParentKeyText(key) : "null")} "
         + $"text={TextOfChild(child)}";
 
+    /// <summary>参照の並びの行（<c>CheckReferencesOp.Format</c> と同じ書式。型はこのフィクスチャの名前空間の <c>ForeignKeyReference</c>）</summary>
+    private static string FormatReferences(IReadOnlyList<ForeignKeyReference> references) =>
+        "refs=["
+        + string.Join(
+            " | ",
+            references.Select(r =>
+                $"{r.ConstraintName ?? "(null)"}:{r.ChildTableName}:"
+                + $"({string.Join(",", r.ChildPropertyNames)})->({string.Join(",", r.PropertyNames)}):"
+                + (r.OnDelete?.ToString() ?? "(null)")
+                + (r.Message is null ? "" : $":{r.Message}")
+            )
+        )
+        + "]";
+
     /// <summary>面の手の並びを流して行を返す（手ごとの戻り値と、最後の保存先の全行）</summary>
     public async Task<IReadOnlyList<string>> RunAsync(
         SqlServerKeyShapeSurface surface,
@@ -477,6 +503,20 @@ internal sealed class SqlServerKeyShapeBinding<
         {
             case SqlServerKeyShapeSurface.Remote:
             {
+                await Step(
+                    "check-references-referenced",
+                    async () =>
+                        FormatReferences(
+                            await parents.CheckReferencesAsync(NewParent(ParentKey(1), "a"), Ct)
+                        )
+                );
+                await Step(
+                    "check-references-unreferenced",
+                    async () =>
+                        FormatReferences(
+                            await parents.CheckReferencesAsync(NewParent(ParentKey(2), "b"), Ct)
+                        )
+                );
                 await Step(
                     "get",
                     async () =>

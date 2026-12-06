@@ -112,6 +112,11 @@ internal abstract class SyncModelRemoteRepository<TEntity, TKey>(IRepository<TEn
         CancellationToken cancellationToken = default
     ) => inner.CheckUniquenessAsync(entity, cancellationToken);
 
+    public Task<IReadOnlyList<ForeignKeyReference>> CheckReferencesAsync(
+        TEntity entity,
+        CancellationToken cancellationToken = default
+    ) => inner.CheckReferencesAsync(entity, cancellationToken);
+
     public Task InsertAsync(TEntity entity, CancellationToken cancellationToken = default) =>
         inner.InsertAsync(entity, cancellationToken);
 
