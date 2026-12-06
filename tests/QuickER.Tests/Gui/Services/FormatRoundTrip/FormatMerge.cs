@@ -39,6 +39,7 @@ internal sealed class FormatMergeExpectation
     /// <summary>
     /// マージ後の図の写し（<see cref="FormatRoundTripRunner.Describe"/>）に、Id の出どころの行
     /// （<c>Id table {表} = current:{現在の図の表}|imported|new</c>・<c>Id column {表}.{列} = current:{表}.{列}|imported|new</c>）と、
+    /// 論理の印の行（<c>Logical relationship {鍵}</c>・<c>Logical unique {表}({列},…)</c>）と、
     /// クエリの行（<c>Surviving {名前}</c>・<c>Broken {名前}</c>）と、<c>DescriptionOverwriteCount = n</c> を足したものへの期待
     /// </summary>
     public FormatLineCheck Merged { get; } = new();
@@ -56,6 +57,7 @@ internal sealed class FormatMergeExpectation
 /// <param name="ImportedDiagram">取込の図を組む（Reconcile では取込の図そのもの、形式の経路では形式へ出力して取り込む図。null なら現在の図）</param>
 /// <param name="ImportedInput">形式の固有の入力（C# のソース・Excel のブック。形式の経路だけ）</param>
 /// <param name="PreserveMemo">Reconcile の経路で一致したエンティティのメモに現在の図の値を残すか</param>
+/// <param name="ImportCarriesLogicalFlags">Reconcile の経路で取込の図が論理の印を運ぶか（真なら取込の印を採り、偽なら現在の図の論理の制約を保つ）</param>
 /// <param name="TargetDbms">取込に渡す対象 DBMS</param>
 /// <param name="Settings">設定</param>
 /// <param name="Expectation">期待</param>
@@ -65,6 +67,7 @@ internal sealed record FormatMerge(
     Func<ErDiagram>? ImportedDiagram,
     Func<FormatAdapter, FormatArtifact>? ImportedInput,
     bool PreserveMemo,
+    bool ImportCarriesLogicalFlags,
     string TargetDbms,
     FormatSettings Settings,
     FormatMergeExpectation Expectation
@@ -85,6 +88,7 @@ internal sealed class FormatMergeBuilder
     private Func<ErDiagram>? _importedDiagram;
     private Func<FormatAdapter, FormatArtifact>? _importedInput;
     private bool _preserveMemo;
+    private bool _importCarriesLogicalFlags;
     private string _targetDbms = DialectNames.SqlServer;
     private FormatSettings _settings = FormatSettings.Default;
     private readonly FormatMergeExpectation _expectation = new();
@@ -132,6 +136,13 @@ internal sealed class FormatMergeBuilder
         return this;
     }
 
+    /// <summary>Reconcile の経路で取込の図が論理の印を運ぶ（Excel 定義書の取込と同じ。既定は運ばない＝DB 取込・C# リバース）</summary>
+    public FormatMergeBuilder ImportCarriesLogicalFlags()
+    {
+        _importCarriesLogicalFlags = true;
+        return this;
+    }
+
     /// <summary>取込に渡す対象 DBMS（既定 sqlserver）</summary>
     public FormatMergeBuilder TargetDbms(string dbms)
     {
@@ -165,6 +176,7 @@ internal sealed class FormatMergeBuilder
                 _importedDiagram,
                 _importedInput,
                 _preserveMemo,
+                _importCarriesLogicalFlags,
                 _targetDbms,
                 _settings,
                 _expectation
@@ -214,7 +226,8 @@ internal static class FormatMergeRunner
                 current,
                 importedDiagram.Entities,
                 importedDiagram.Relationships,
-                merge.PreserveMemo
+                merge.PreserveMemo,
+                merge.ImportCarriesLogicalFlags
             );
             outcome = new FormatMergeOutcome(
                 new ErDiagram
@@ -320,6 +333,24 @@ internal static class FormatMergeRunner
                         : "new"
                     )
             );
+        }
+
+        // 論理の印（DB に作らない制約）。リレーションはマージ後の図の鍵、一意制約は表と宣言順の構成列で書く
+        lines.AddRange(
+            outcome
+                .Merged.Relationships.Where(r => r.IsLogical)
+                .Select(r => $"Logical relationship {mergedKeys.Relationship(r.Id)}")
+        );
+
+        foreach (var entity in outcome.Merged.Entities)
+        {
+            foreach (var unique in entity.UniqueConstraints.Where(u => u.IsLogical))
+            {
+                var columns = unique.ColumnIds.Select(id =>
+                    entity.Columns.FirstOrDefault(c => c.Id == id)?.Name ?? "?"
+                );
+                lines.Add($"Logical unique {entity.TableName}({string.Join(",", columns)})");
+            }
         }
 
         lines.AddRange(outcome.Reconciled.SurvivingQueries.Select(q => $"Surviving {q.Name}"));

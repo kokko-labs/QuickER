@@ -141,6 +141,186 @@ internal static partial class DocumentFormatRows
             ),
         ];
 
+    /// <summary>
+    /// 論理の制約（<see cref="Relationship.IsLogical"/>・<see cref="UniqueConstraint.IsLogical"/>）の往復と、印のキーの無い JSON の読み込み
+    /// </summary>
+    /// <remarks>
+    /// <see cref="DiagramDocument.Version"/> は据え置き（1 のまま）。印は <c>true</c> のときだけ書き、キーの無い JSON は <c>false</c>
+    /// （DB に作る本物の制約）として読める。失われるのは「DB に作らない」指定だけ（関係・一意制約そのものは残る）。
+    /// <c>bool</c> なので明示的な <c>null</c> は System.Text.Json が型不一致として拒否する（計算列の印と同じ）。
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<FormatCase>> LogicalConstraintRows() =>
+        [
+            Row(
+                "roundtrip-logical-constraint-flags-preserved-and-false-omitted",
+                "Save → Load で論理の印が往復し、ファイルには true の印だけが書かれる（false は省く）",
+                new FormatCase
+                {
+                    Stage = FormatStage.RoundTrip,
+                    Result = FormatResult.Loaded,
+                    Document = () => LogicalConstraintDocument(),
+                    Expect = o =>
+                    {
+                        var shop = o.Loaded!.Schema.Entities.Single(e => e.TableName == "Shop");
+                        shop.UniqueConstraints.Select(c => c.IsLogical).Should().Equal(false, true);
+                        o.Loaded.Schema.Relationships.Select(r => r.IsLogical)
+                            .Should()
+                            .Equal(false, true);
+                        // 本物の制約（false）はキーを書かず、論理の制約だけが印を持つ
+                        o.FileText.Should().NotContain("\"IsLogical\": false");
+                        System
+                            .Text.RegularExpressions.Regex.Count(o.FileText!, "\"IsLogical\": true")
+                            .Should()
+                            .Be(2);
+                    },
+                }
+            ),
+            Row(
+                "load-json-without-is-logical-yields-false",
+                "IsLogical の無い JSON は、リレーション・一意制約とも false（DB に作る）として読める",
+                new FormatCase
+                {
+                    Stage = FormatStage.Load,
+                    Result = FormatResult.Loaded,
+                    Json = LogicalConstraintJson(relationshipFlag: null, uniqueFlag: null),
+                    Expect = o =>
+                    {
+                        // 関係・一意制約そのものは残り、落ちるのは「DB に作らない」指定だけ
+                        o.Loaded!.Schema.Relationships.Should()
+                            .ContainSingle()
+                            .Which.IsLogical.Should()
+                            .BeFalse();
+                        o.Loaded.Schema.Entities.SelectMany(e => e.UniqueConstraints)
+                            .Should()
+                            .ContainSingle()
+                            .Which.IsLogical.Should()
+                            .BeFalse();
+                    },
+                }
+            ),
+            Row(
+                "tryload-explicit-null-is-logical-on-relationship-rejected-as-invalid-json",
+                "リレーションの明示的な null の IsLogical は読込を拒否する",
+                new FormatCase
+                {
+                    Stage = FormatStage.TryLoad,
+                    Result = FormatResult.InvalidJson,
+                    Json = LogicalConstraintJson(relationshipFlag: "null", uniqueFlag: null),
+                    Expect = o => o.Error.Should().Be(DocumentLoadError.InvalidJson),
+                }
+            ),
+            Row(
+                "tryload-explicit-null-is-logical-on-unique-constraint-rejected-as-invalid-json",
+                "一意制約の明示的な null の IsLogical は読込を拒否する",
+                new FormatCase
+                {
+                    Stage = FormatStage.TryLoad,
+                    Result = FormatResult.InvalidJson,
+                    Json = LogicalConstraintJson(relationshipFlag: null, uniqueFlag: "null"),
+                    Expect = o => o.Error.Should().Be(DocumentLoadError.InvalidJson),
+                }
+            ),
+        ];
+
+    /// <summary>本物と論理の一意制約・リレーションを 1 つずつ持つ図（Owner → Shop の 2 本・Shop の一意制約 2 つ）</summary>
+    private static DiagramDocument LogicalConstraintDocument()
+    {
+        var ownerId = new Column
+        {
+            Name = "Id",
+            DataType = "int",
+            IsPrimaryKey = true,
+        };
+        var owner = new Entity { TableName = "Owner", Columns = { ownerId } };
+        var code = new Column { Name = "Code", DataType = "int" };
+        var ownerRef = new Column { Name = "OwnerId", DataType = "int" };
+        var managerRef = new Column { Name = "ManagerId", DataType = "int" };
+        var shop = new Entity
+        {
+            TableName = "Shop",
+            Columns = { code, ownerRef, managerRef },
+            UniqueConstraints =
+            {
+                new UniqueConstraint { ColumnIds = [code.Id] },
+                new UniqueConstraint { ColumnIds = [ownerRef.Id], IsLogical = true },
+            },
+        };
+
+        return new DiagramDocument
+        {
+            Schema = new ErDiagram
+            {
+                Entities = { owner, shop },
+                Relationships =
+                {
+                    new Relationship
+                    {
+                        SourceEntityId = owner.Id,
+                        TargetEntityId = shop.Id,
+                        ColumnPairs = [new(ownerId.Id, ownerRef.Id)],
+                    },
+                    new Relationship
+                    {
+                        SourceEntityId = owner.Id,
+                        TargetEntityId = shop.Id,
+                        ColumnPairs = [new(ownerId.Id, managerRef.Id)],
+                        IsLogical = true,
+                    },
+                },
+            },
+        };
+    }
+
+    /// <summary>
+    /// リレーション 1 本と一意制約 1 つを持つ JSON（<paramref name="relationshipFlag"/>・<paramref name="uniqueFlag"/> が null なら
+    /// IsLogical のキーを書かず、そうでなければその JSON の値を書く）
+    /// </summary>
+    private static string LogicalConstraintJson(string? relationshipFlag, string? uniqueFlag)
+    {
+        var relationshipProperty = relationshipFlag is null
+            ? ""
+            : $", \"IsLogical\": {relationshipFlag}";
+        var uniqueProperty = uniqueFlag is null ? "" : $", \"IsLogical\": {uniqueFlag}";
+
+        return $$"""
+            {
+              "Version": 1,
+              "Schema": {
+                "TargetDbms": "sqlserver",
+                "Entities": [
+                  {
+                    "Id": "11111111-1111-1111-1111-111111111111",
+                    "TableName": "Owner",
+                    "Columns": [
+                      { "Id": "22222222-2222-2222-2222-222222222222", "Name": "Id", "DataType": "int", "IsPrimaryKey": true }
+                    ]
+                  },
+                  {
+                    "Id": "33333333-3333-3333-3333-333333333333",
+                    "TableName": "Shop",
+                    "Columns": [
+                      { "Id": "44444444-4444-4444-4444-444444444444", "Name": "OwnerId", "DataType": "int" }
+                    ],
+                    "UniqueConstraints": [
+                      { "Id": "55555555-5555-5555-5555-555555555555", "ColumnIds": ["44444444-4444-4444-4444-444444444444"]{{uniqueProperty}} }
+                    ]
+                  }
+                ],
+                "Relationships": [
+                  {
+                    "Id": "66666666-6666-6666-6666-666666666666",
+                    "SourceEntityId": "11111111-1111-1111-1111-111111111111",
+                    "TargetEntityId": "33333333-3333-3333-3333-333333333333",
+                    "ColumnPairs": [
+                      { "SourceColumnId": "22222222-2222-2222-2222-222222222222", "TargetColumnId": "44444444-4444-4444-4444-444444444444" }
+                    ]{{relationshipProperty}}
+                  }
+                ]
+              }
+            }
+            """;
+    }
+
     /// <summary>Items テーブルに指定の列を持たせた図</summary>
     private static DiagramDocument FlagDocument(params Column[] columns)
     {

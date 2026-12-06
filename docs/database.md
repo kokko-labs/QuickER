@@ -397,6 +397,21 @@ SQLite neither rounds a value to the declared scale nor checks it against the de
 Every query that reads that row fails until the row is changed or deleted.
 Use another database for columns that need more than 15 significant digits.
 
+## Logical constraints
+
+A relationship (foreign key) or a unique constraint can be marked "Logical only (not created in the database)" in the properties panel.
+A logical constraint lives only in the diagram: it is drawn, it is generated into C# code like any other constraint, and it is never created in the database.
+Use it for a relationship the database does not enforce, such as one between tables in different databases or one the application keeps by itself.
+
+- **DDL generation** omits logical constraints in all five dialects.
+  The names of the real constraints do not change because a logical one exists
+- **Diff sync** never adds a logical constraint.
+  A database constraint on the same columns as a logical constraint is not dropped, because the logical one stands in for it.
+  A database constraint whose name matches but whose columns differ is handled as before
+- **Import** keeps the current diagram's logical constraints when the result is merged (see [Merging the import into the current diagram](#merging-the-import-into-the-current-diagram)).
+  An imported constraint that matches a logical one keeps the flag, and a logical constraint that the database lacks is added back when its tables and columns resolve
+- **Export and import formats**: the Excel definition document carries the flag, while DBML and Mermaid write a logical constraint as a real one (see [Import and export](import-export.md#information-each-format-carries))
+
 ## Diff sync (diagram → DB)
 
 The "DB Sync" button on the toolbar opens the "DB Schema Sync (Apply Diff)" dialog.

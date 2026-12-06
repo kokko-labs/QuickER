@@ -172,6 +172,7 @@ internal static class ToolArgumentFuzzSeed
                         ["target_columns"] = new JsonArray("BillingCustomerId"),
                         ["relationship_type"] = "OneToMany",
                         ["constraint_name"] = "FK_Order_Billing",
+                        ["is_logical"] = true,
                     }
                 ),
             ],
@@ -203,6 +204,7 @@ internal static class ToolArgumentFuzzSeed
                         ["table_name"] = "Customer",
                         ["columns"] = new JsonArray("Name"),
                         ["name"] = "UQ_Customer_Name",
+                        ["is_logical"] = true,
                     }
                 ),
             ],

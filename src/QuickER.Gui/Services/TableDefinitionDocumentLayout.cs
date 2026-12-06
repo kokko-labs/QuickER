@@ -29,6 +29,16 @@ internal static class TableDefinitionDocumentLayout
     /// <summary>リレーション一覧シートのデータ開始行</summary>
     public const int RelationshipDataStartRow = 4;
 
+    /// <summary>リレーション一覧シートの DB の制約の列（備考の後ろの最後の列）</summary>
+    /// <remarks>
+    /// 備考の後ろに置くのは、この列を持たない書式のブック（備考が最後の列）を書式バージョンを上げずに読むため。
+    /// 列が無いブックは空欄＝DB に作る制約として読む。
+    /// </remarks>
+    public const int RelationshipDbConstraintColumn = 11;
+
+    /// <summary>リレーション一覧シートの DB の制約の列に書く、DB に作らないリレーションの値（言語に依らない語）</summary>
+    public const string LogicalConstraintCellValue = "Logical";
+
     /// <summary>詳細シートのテーブル名タイトル行（A1）</summary>
     public const int DetailTitleRow = 1;
 

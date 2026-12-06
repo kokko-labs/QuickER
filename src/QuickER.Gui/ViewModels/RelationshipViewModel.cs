@@ -114,6 +114,33 @@ public partial class RelationshipViewModel : ObservableObject
     [ObservableProperty]
     private ForeignKeyReferentialAction _onUpdate;
 
+    /// <summary>DB に作らない論理の外部キーか（<see cref="Relationship.IsLogical"/> を往復する）</summary>
+    /// <remarks>
+    /// <para>
+    /// 変更は <c>DiagramChangeTracker</c> が単独の 1 履歴として追跡する（連動して変わる値は無い）。
+    /// </para>
+    /// <para>
+    /// 名前の無い論理のリレーションは既定名を取らないので、印の変更はほかの制約の解決名を変え得る。
+    /// 履歴が積まれて図の世代が進むと、<see cref="MainViewModel"/> が一意制約の解決名を捨てて表示し直す。
+    /// </para>
+    /// </remarks>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLineDashed))]
+    private bool _isLogical;
+
+    /// <summary>線を破線で描くか（DB に作らない論理のリレーション）</summary>
+    /// <remarks>
+    /// <para>
+    /// 破線にするかの判定はここだけが持つ。画面のキャンバス（MainWindow.xaml の線と自己参照のループ）・
+    /// 印刷（<see cref="QuickER.Services.DiagramVectorRenderer"/>）・SVG 出力（<see cref="QuickER.Services.ImageExportService.BuildSvg"/>）が
+    /// これを読み、破線の形は <see cref="QuickER.Services.RelationLineDash"/> が持つ。
+    /// </para>
+    /// <para>
+    /// 破線は線の形だけで、線の経路・位置・太さ・端点の印・ラベルは本物のリレーションと同じ。
+    /// </para>
+    /// </remarks>
+    public bool IsLineDashed => IsLogical;
+
     /// <summary>選択中かどうか</summary>
     [ObservableProperty]
     private bool _isSelected;
@@ -220,6 +247,7 @@ public partial class RelationshipViewModel : ObservableObject
         _constraintName = model.ConstraintName;
         _onDelete = model.OnDelete;
         _onUpdate = model.OnUpdate;
+        _isLogical = model.IsLogical;
         Source = source;
         Target = target;
 
@@ -852,6 +880,7 @@ public partial class RelationshipViewModel : ObservableObject
             ConstraintName = ConstraintName,
             OnDelete = OnDelete,
             OnUpdate = OnUpdate,
+            IsLogical = IsLogical,
         };
 
     /// <summary>両端エンティティ・カラムへの購読状態（<see cref="Attach"/> / <see cref="Detach"/> の多重実行ガード）</summary>

@@ -379,6 +379,82 @@ internal static partial class ToolScenarioRows
                         )
             );
 
+        // 論理のリレーションは DB に作らないので、参照先が候補キーでなくても注意を添えない
+        yield return Row(
+                "note-add-relationship-logical-non-candidate-key-has-no-note",
+                "add_relationship は論理のリレーションには、明示した親側の列が主キーでも一意制約でもなくても注意を添えない"
+            )
+            .Base(CustomerOrder)
+            .Call(
+                "add_relationship",
+                new
+                {
+                    source_table = "Customer",
+                    target_table = "Order",
+                    source_columns = new[] { "Name" },
+                    target_columns = new[] { "CustomerId" },
+                    relationship_type = "OneToMany",
+                    is_logical = true,
+                },
+                e =>
+                    e.Ok()
+                        .Result.Absent("source_columns")
+                        .Schema.Kind(
+                            "rel",
+                            "rel Customer->Order OneToMany name=- * pairs=(Name>CustomerId) logical"
+                        )
+            );
+
+        // 本物のリレーションの候補キーの判定は DB の形の親（論理の一意制約を除く）で行う。論理の一意制約だけで一意になる列は
+        // DB では一意でないので注意を添え、同じ列の本物の一意制約なら添えない（対照）
+        foreach (var (logical, suffix) in new[] { (true, "logical"), (false, "real") })
+        {
+            yield return Row(
+                    $"note-add-relationship-parent-unique-only-by-{suffix}-constraint",
+                    logical
+                        ? "add_relationship は参照先の列が論理の一意制約でしか一意にならないとき、注意を添える"
+                        : "add_relationship は参照先の列が本物の一意制約で一意なら、注意を添えない"
+                )
+                .Base(CustomerOrder)
+                .Arrange(
+                    "set_unique_constraint",
+                    new
+                    {
+                        table_name = "Customer",
+                        columns = new[] { "Name" },
+                        is_logical = logical,
+                    }
+                )
+                .Call(
+                    "add_relationship",
+                    new
+                    {
+                        source_table = "Customer",
+                        target_table = "Order",
+                        source_columns = new[] { "Name" },
+                        target_columns = new[] { "ShipToCustomerId" },
+                        relationship_type = "OneToMany",
+                    },
+                    e =>
+                    {
+                        e.Ok()
+                            .Schema.Kind(
+                                "rel",
+                                "rel Customer->Order OneToMany name=FK_Order_Customer * pairs=(Name>ShipToCustomerId)"
+                            );
+
+                        if (logical)
+                        {
+                            e.Result.Contains("'Customer'", "Name", "source_columns");
+                        }
+                        else
+                        {
+                            e.Result.Absent("source_columns");
+                        }
+                    }
+                );
+        }
+
         yield return Row(
                 "note-add-relationship-explicit-candidate-key-has-no-note",
                 "add_relationship は明示した親側の列が主キー全列か一意制約と一致すれば、並びを問わず注意を添えない"

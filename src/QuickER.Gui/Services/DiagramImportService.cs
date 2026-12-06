@@ -127,6 +127,36 @@ internal sealed class DiagramImportService(
         );
     }
 
+    /// <summary>Excel 定義書から復元した図を現在の図へマージした結果</summary>
+    /// <remarks>
+    /// <para>
+    /// 一致エンティティの Memo は取込値を正とし（<c>preserveExistingMemo: false</c>）、論理の制約の印も取込の印を採る
+    /// （定義書は論理の印を運ぶ＝<c>importCarriesLogicalFlags: true</c>）。
+    /// </para>
+    /// <para>
+    /// 続けて、定義書が運べない計算列の指定と一意制約の順序・名前と主キーの順序を現在の図から引き継ぐ（<see cref="TableDefinitionMergePostProcessor"/>）。
+    /// 置換の確認（構造の同一判定）より前に行うので、書き出して読み戻しただけの定義書で確認を出さない。
+    /// </para>
+    /// <para>
+    /// 製品のマージ取込と、形式の往復のエンジンの Excel のマージ（テストのアダプタ）が同じこの関数を通す（写しを置くと、引数を変えた製品の誤りをエンジンが見ない）。
+    /// </para>
+    /// </remarks>
+    /// <param name="current">現在の図</param>
+    /// <param name="imported">定義書から復元した図</param>
+    internal static DiagramMergeResult MergeTableDefinition(ErDiagram current, ErDiagram imported)
+    {
+        var merged = DiagramMergeReconciler.Reconcile(
+            current,
+            imported.Entities,
+            imported.Relationships,
+            preserveExistingMemo: false,
+            importCarriesLogicalFlags: true
+        );
+        TableDefinitionMergePostProcessor.Apply(current, merged.Entities);
+
+        return merged;
+    }
+
     /// <summary>Excel 定義書をマージ取込する（Guid 引継でクエリ定義・レイアウトを温存する）</summary>
     /// <remarks>
     /// 取込結果の Id を現在図へ寄せ、生存クエリ・レイアウト引継をホストのマージ置換
@@ -149,16 +179,7 @@ internal sealed class DiagramImportService(
     {
         var revision = host.DiagramRevision;
         var current = host.BuildModel();
-        var merged = DiagramMergeReconciler.Reconcile(
-            current,
-            diagram.Entities,
-            diagram.Relationships,
-            preserveExistingMemo: false
-        );
-
-        // 定義書が運べない計算列の指定と一意制約の順序・名前と主キーの順序を現在図から引き継ぐ。
-        // 置換確認（構造の同一判定）より前に行う＝書き出して読み戻しただけの定義書で確認を出さない
-        TableDefinitionMergePostProcessor.Apply(current, merged.Entities);
+        var merged = MergeTableDefinition(current, diagram);
 
         if (
             !ConfirmMergedReplacement(

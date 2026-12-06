@@ -162,6 +162,7 @@ internal sealed class DbmlAdapter : FormatAdapter
             ExportOmissionKind.ComputedColumn,
             ExportOmissionKind.IdentityColumn,
             ExportOmissionKind.RelationshipWithoutColumns,
+            ExportOmissionKind.LogicalConstraint,
         };
 
     /// <inheritdoc/>
@@ -386,16 +387,10 @@ internal sealed class ExcelAdapter : FormatAdapter
             Facet.Query,
         };
 
-    /// <summary>Excel のマージ取込（製品の <c>DiagramImportService.ImportExcelMerging</c> と同じ並び）</summary>
+    /// <summary>Excel のマージ取込（製品のマージ取込と同じ <see cref="DiagramImportService.MergeTableDefinition"/> を通す）</summary>
     private static FormatMergeOutcome MergeExcel(ErDiagram current, FormatImport imported)
     {
-        var merged = DiagramMergeReconciler.Reconcile(
-            current,
-            imported.Diagram.Entities,
-            imported.Diagram.Relationships,
-            preserveExistingMemo: false
-        );
-        TableDefinitionMergePostProcessor.Apply(current, merged.Entities);
+        var merged = DiagramImportService.MergeTableDefinition(current, imported.Diagram);
 
         return new FormatMergeOutcome(
             new ErDiagram
@@ -586,6 +581,14 @@ internal sealed class CSharpReverseAdapter : FormatAdapter
             Facet.TypeCase,
             "src/QuickER.CodeGen.CSharp/CLAUDE.md「同義の型表記の保存（verbatim 併記）」：綴り一致の判定は DbTypeText.AreEquivalent（Trim ＋大小無視）で、大小だけ違う列には NativeType を刻まない。リバースはトークンを方言の表記（SQLite は大文字）で書き戻し、マージ取込が現在図の綴りへ戻す"
         ),
+        new(
+            Facet.LogicalRelationship,
+            "src/QuickER.Provider/CLAUDE.md「論理の制約と差分」：C# リバースは論理の印を運ばない取込で、マージ取込が現在の図の論理の制約を保つ（生成コードは印を書かない・docs 未記載）"
+        ),
+        new(
+            Facet.LogicalUnique,
+            "src/QuickER.Provider/CLAUDE.md「論理の制約と差分」：C# リバースは論理の印を運ばない取込で、マージ取込が現在の図の論理の制約を保つ（生成コードは印を書かない・docs 未記載）"
+        ),
     ];
 
     /// <inheritdoc/>
@@ -593,7 +596,15 @@ internal sealed class CSharpReverseAdapter : FormatAdapter
 
     /// <inheritdoc/>
     public override IReadOnlySet<Facet> MergeRestores { get; } =
-        new HashSet<Facet> { Facet.Memo, Facet.ManyToMany, Facet.IdentityKey, Facet.TypeCase };
+        new HashSet<Facet>
+        {
+            Facet.Memo,
+            Facet.ManyToMany,
+            Facet.IdentityKey,
+            Facet.TypeCase,
+            Facet.LogicalRelationship,
+            Facet.LogicalUnique,
+        };
 
     /// <summary>C# リバースのマージ取込（製品の <c>CodeReverseCommandService</c> と同じ並び）</summary>
     private static FormatMergeOutcome MergeReverse(ErDiagram current, FormatImport imported)

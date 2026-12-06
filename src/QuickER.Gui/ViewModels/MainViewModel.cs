@@ -1252,6 +1252,69 @@ public partial class MainViewModel : ObservableObject, IDisposable
         UndoRedo.Execute(new ChangeUniqueConstraintColumnsCommand(constraint, before, after));
     }
 
+    /// <summary>一意制約の名前と論理の印を 1 回の履歴で差し替える</summary>
+    /// <param name="constraint">対象の一意制約</param>
+    /// <param name="name">新しい名前（空＝未設定）</param>
+    /// <param name="isLogical">新しい論理の印</param>
+    /// <remarks>
+    /// <para>
+    /// 内蔵チャットの <c>set_unique_constraint</c> の upsert が名前と印の両方を変えるときに呼ぶ（片方だけなら
+    /// 代入を <see cref="DiagramChangeTracker"/> が単独の 1 履歴で追跡する）。1 回のツールの呼び出しを、名前と印の
+    /// 組で 1 履歴にするため、<see cref="SnapshotChangeCommand"/> で追跡を止めて当てる。構成列の並びの変更は
+    /// 別の <see cref="ChangeUniqueConstraintColumnsCommand"/> が積む。
+    /// </para>
+    /// <para>
+    /// 名前は <see cref="UniqueConstraintViewModel.ApplyName"/> で当て、重複の検査を通さない（ツールが当てる前に
+    /// 同じ判定 <see cref="ConstraintNames.IsTaken"/> で断っている。Undo / Redo も検査の対象外）。
+    /// </para>
+    /// <para>
+    /// 名前が変わったら、名前の確定（<see cref="DiagramChangeTracker.NameEdited"/>）と同じ <see cref="OnNameEdited"/> を
+    /// 初回の実行でだけ通し、対象 DBMS が受け付けない名前をステータスバーで知らせる（Undo / Redo では知らせない）。
+    /// </para>
+    /// </remarks>
+    internal void ApplyUniqueConstraintNameAndLogical(
+        UniqueConstraintViewModel constraint,
+        string name,
+        bool isLogical
+    )
+    {
+        var before = new Dictionary<string, object?>
+        {
+            [nameof(UniqueConstraintViewModel.Name)] = constraint.Name,
+            [nameof(UniqueConstraintViewModel.IsLogical)] = constraint.IsLogical,
+        };
+        var after = new Dictionary<string, object?>
+        {
+            [nameof(UniqueConstraintViewModel.Name)] = name,
+            [nameof(UniqueConstraintViewModel.IsLogical)] = isLogical,
+        };
+
+        UndoRedo.Execute(
+            new SnapshotChangeCommand(
+                constraint,
+                before,
+                after,
+                applySnapshot: (target, snapshot) =>
+                    _changeTracker.RunWithoutTracking(() =>
+                    {
+                        var applied = (UniqueConstraintViewModel)target;
+                        applied.ApplyName(
+                            (string)snapshot[nameof(UniqueConstraintViewModel.Name)]!
+                        );
+                        applied.IsLogical = (bool)
+                            snapshot[nameof(UniqueConstraintViewModel.IsLogical)]!;
+                    })
+            )
+        );
+
+        // 追跡を止めて当てたので DiagramChangeTracker.NameEdited は発火しない。名前の確定と同じ通知を初回の実行でだけ通す
+        // （Undo / Redo はスナップショットを当てるだけで、ここを通らない）。値が変わったかは追跡と同じ Equals で見る
+        if (!Equals(before[nameof(UniqueConstraintViewModel.Name)], name))
+        {
+            OnNameEdited(constraint, name);
+        }
+    }
+
     /// <summary>テーブルの主キーを指定列（指定順）へ Undo 可能な置き換えとして適用する</summary>
     /// <param name="entity">対象のエンティティ</param>
     /// <param name="ordered">新しい主キー構成列（実効順・1 列以上）</param>

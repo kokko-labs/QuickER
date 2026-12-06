@@ -77,6 +77,27 @@ internal static class SyncPlanFuzzNotGenerated
         ]
     );
 
+    /// <summary>
+    /// 論理の制約を生成器で作らない判断の根拠の範囲（確かめたのは、5 方言の差分の入口で、論理の外部キー・一意制約が追加にならないこと、
+    /// DB に制約の無い列・同じ列・名前だけ合う別の列のそれぞれで削除の出方が決まること、作り直しは残ること）
+    /// </summary>
+    /// <remarks>
+    /// 計画器は論理の印を読まない（Provider の中で印を読むのは差分の入口・取込のマージ・構造の指紋だけ＝ソースの規則 <c>logical-constraint-reads</c>）。
+    /// 期待の行 <c>logical-constraint*</c> が網と 5 方言の実 DB で流す。型の系統・位置・断られるとみなす文の数は計画器の側の次元で、
+    /// 計画器は論理の制約を除いた図と同じ入力を受けるので、どの値でも主張は同じになる（覆わない箱は無い）。
+    /// </remarks>
+    private static readonly EvidenceScope LogicalConstraintScope = new(
+        [
+            ScopeBox.Of(
+                ("dialect", ["sqlite", "sqlserver", "postgresql", "mysql", "oracle"]),
+                ("type-family", ["measured", "unmeasured"]),
+                ("position", ["parent", "child"]),
+                ("presumed", ["at-most-one", "two-or-more"])
+            ),
+        ],
+        []
+    );
+
     /// <summary>断られるとみなす文が 2 つ以上ある計画の前寄せの覆わない箱（区切り「前寄せの推定の名指し」で確かめる）</summary>
     private static ScopeGap PresumedRefusalsGap(ScopeBox box) =>
         new(
@@ -232,6 +253,16 @@ internal static class SyncPlanFuzzNotGenerated
                     "名前の無い 2 つは同じ合成名になり、製品の入口（GUI・ツール）はこの図を作らない。同じ並びにもう一意制約があれば名前を付ける",
                     NotGenerated.Unguarded
                 ),
+                NotGenerated
+                    .Accepted(
+                        "logical-constraints",
+                        "DB に作らない論理の外部キー・一意制約（IsLogical）",
+                        "差分の入口（SchemaDiffService.Compute）が論理の制約を図から取り除き、同じ列の DB の制約の純粋な削除だけを外すので、"
+                            + "計画器（SyncPlanner 以降）は論理の印を読まず、論理の制約を除いた図と、その削除を選ばなかった計画と同じ入力を受ける。"
+                            + "生成器で作っても計画器の分岐は増えない（入口の取り除きと削除の抑止は 5 方言の期待の行が受け持つ）",
+                        Expectations + " の行 `logical-constraint*`"
+                    )
+                    .Within(LogicalConstraintScope),
                 NotGenerated.Accepted(
                     "live-computed-to-plain",
                     "DB の計算列を図で普通の列に戻す",

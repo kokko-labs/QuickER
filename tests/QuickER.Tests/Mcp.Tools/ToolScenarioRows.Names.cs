@@ -447,6 +447,57 @@ internal static partial class ToolScenarioRows
                             "rel Customer->Order OneToMany name=- *"
                         )
             );
+
+        // 名前の衝突の判定は論理の制約の名前も数える（図の上では同じ名前の制約を 2 つ持たない）
+        yield return Row(
+                "logical-constraint-names-are-counted-as-taken",
+                "add_relationship・set_unique_constraint は論理の制約の名前とぶつかる名前を断る"
+            )
+            .Base(CustomerOrder)
+            .Arrange(
+                "set_unique_constraint",
+                new
+                {
+                    table_name = "Customer",
+                    columns = new[] { "Name" },
+                    name = "UQ_Logical",
+                    is_logical = true,
+                }
+            )
+            .Arrange(
+                "add_relationship",
+                new
+                {
+                    source_table = "Customer",
+                    target_table = "Order",
+                    relationship_type = "OneToMany",
+                    constraint_name = "FK_Logical",
+                    is_logical = true,
+                }
+            )
+            .Call(
+                "add_relationship",
+                new
+                {
+                    source_table = "Customer",
+                    target_table = "Order",
+                    source_columns = new[] { "CustomerId" },
+                    target_columns = new[] { "ShipToCustomerId" },
+                    relationship_type = "OneToMany",
+                    constraint_name = "uq_logical",
+                },
+                e => e.Fails().Result.Contains("uq_logical").Unchanged()
+            )
+            .Call(
+                "set_unique_constraint",
+                new
+                {
+                    table_name = "Order",
+                    columns = new[] { "ShipToCustomerId" },
+                    name = "FK_LOGICAL",
+                },
+                e => e.Fails().Result.Contains("FK_LOGICAL").Unchanged()
+            );
     }
 
     /// <summary>Customer → Order に、CustomerId と ShipToCustomerId の 2 本の名前の無いリレーションを用意する</summary>

@@ -49,6 +49,7 @@ docs 不在の外部エージェントが config を自己発見的に書ける�
 ### set_unique_constraint と remove_unique_constraint
 
 - `set_unique_constraint` は (テーブル, 列集合) で照合する upsert。既存 Id を温存する。
+- 任意の `is_logical`（論理の一意制約）は、新しい制約では省けば false、再定義では省けば今の印を保ち、今と同じ値なら変更なし（MCP は図を書かず、GUI は履歴を積まない）。1 回の呼び出しは GUI の 1 履歴で、名前と印が同時に変わる再定義は `MainViewModel.ApplyUniqueConstraintNameAndLogical` が `SnapshotChangeCommand` 1 つに畳む（名前か印だけなら `PropertyChangeCommand` 1 つ。名前と列の並びが同時に変わる再定義は列の並びの `ChangeUniqueConstraintColumnsCommand` を別に積む 2 履歴）。ガード：`ToolScenarioTests`（行 `unique-constraint-set-logical-adds-logical-constraint-sqlite`・`unique-constraint-set-upsert-changes-logical-flag-sqlite`・`unique-constraint-set-upsert-omitted-logical-keeps-flag-sqlite`・`no-op-set-unique-constraint-same-logical-flag-does-not-write`）・`UndoOperationTests`（行 `tool-set-unique-constraint-upsert-name-and-logical-flag-push-one-snapshot`）
 - どちらも `get_diagram_summary` に反映される。一意制約のモデルは `src/QuickER.Model/CLAUDE.md`「一意制約」を参照する。
 
 ### add_relationship と remove_relationship
@@ -57,8 +58,9 @@ docs 不在の外部エージェントが config を自己発見的に書ける�
 - 明示した親側の列が `Entity.IsCandidateKey`（主キー全列か一意制約の列集合と一致）でなければ、拒否せず注意文を添える（MySQL は一意でない索引列を参照できるため）。ガード：`ToolScenarioTests`（行 `note-add-relationship-explicit-non-candidate-key-is-reported-*`）
 - 任意の `constraint_name` は、図の既存の FK・PK・一意制約の名前（`ConstraintNames.CollectExisting`＝DDL が付ける名前）と大文字小文字を無視して衝突すれば拒否する。
 - 省略時は `ConstraintNames.UniqueForeignKey` が既定名・子の列名・番号の順に衝突しない名前を付ける。
+- 任意の `is_logical`（論理のリレーション）が真で `constraint_name` を省くと、既定名を付けずに名前の無いまま作り、候補キーの注意文も付けない。本物のリレーションの注意文は、親から論理の一意制約を除いた `LogicalConstraints.WithoutLogicalUniqueConstraints` で判定する（両ホストがこの 1 つを呼ぶ。論理の一意制約は DB に作られず `FOREIGN KEY` を支えないため）。名前の衝突は論理の制約の名前も数える。ガード：`ToolScenarioTests`（行 `relationship-add-logical-without-name-stays-unnamed-sqlite`・`note-add-relationship-logical-non-candidate-key-has-no-note`・`note-add-relationship-parent-unique-only-by-*`・`logical-constraint-names-are-counted-as-taken`）
 - `remove_relationship` は複数一致時に `constraint_name` で特定し、無指定なら候補列挙エラーにする（先頭を黙って削除しない）。
-- `get_diagram_summary` に列ペアと制約名を表示する。
+- `get_diagram_summary` に列ペアと制約名を表示する。論理のリレーション・一意制約の行には両ホスト同じ英語の固定文の印 `logical` を付ける。ガード：`ToolScenarioTests`（行 `summary-marks-logical-relationship-and-unique-constraint-sqlite`）
 
 ### set_query
 

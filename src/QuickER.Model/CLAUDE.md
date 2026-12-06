@@ -148,6 +148,20 @@ QuickER が付ける既定の制約名は識別子の長さの上限に収め、
 - 列削除はその列を含む制約ごと削除する。縮めて別の意味の制約に変質させない（GUI は `RemoveColumnCommand` の 1 Undo 単位、MCP の remove_column も同カスケード）。
 - C# リバースは往復対応：`[UniqueConstraint]` をパーサーが読む（プロパティ名→`[Column]` 逆写像）。属性なしは制約なしでコードが正。旧生成コードと区別不能なのでフォールバックしない。FK の ConstraintName / OnDelete / OnUpdate も `[NavigationReference]` の任意名前付き引数として往復する（既定値は出力省略）。
 
+## 論理の制約（LogicalConstraints）
+
+`Relationship.IsLogical` / `UniqueConstraint.IsLogical` が真の制約は、DB に作らない論理の制約（図の上と生成コードでは本物と同じに扱う）。
+
+- DB に作る制約だけの図（DB の図）は `LogicalConstraints.ForDatabase` だけが作る。論理の制約が無ければ同じインスタンス（同じリスト）を返す。DDL・差分の入口がこれを通す（入口の一覧は `src/QuickER.Provider/CLAUDE.md`）。
+- 本物の制約の名前は論理の制約に左右されない。
+  - `ResolveForeignKeyNames` は、予約する表の制約名と名前つきの外部キー名を DB の図から集め、名前の無い論理のリレーションに既定名を付けない。論理の制約が既定名・合成名と同じ名前を持っていても、本物は DB の図で解いたのと同じ名前になる。
+  - `ResolveUniqueConstraintNames` は、主キーの既定名を予約した後、本物の一意制約の保存名と合成名を先に、論理の一意制約の保存名と合成名を後に決める。論理の一意制約の合成名は本物の名前を避けて番号を足す。
+  - 崩すと、論理の制約を足しただけで DDL・差分の本物の名前がずれ、DB にある同じ外部キー・一意制約が作り直しの差分になる。
+- ぶつかるかの判定（`CollectExisting`・`IsTaken`・`IsForeignKeyNameTaken`）は論理の制約の名前も数える（図の上では同じ名前の制約を 2 つ持たない）。名前の無い論理のリレーションは既定名を取らないので数えない。
+- 図ファイルには `true` のときだけ書く（`src/QuickER.Document/CLAUDE.md`「図ファイル形式の前方互換」）。複製（`UniqueConstraint.Clone`）は印を写す。
+- 図が論理の制約を持つかは `LogicalConstraints.HasAny`。印を書けない形式（DBML・Mermaid）の欠落の告知が使う（形式ごとの扱いは `src/QuickER.Gui/Services/CLAUDE.md`「論理の制約（Excel 定義書）」と「出力形式の情報欠落告知（Mermaid / DBML）」）。
+- ガード：`ConstraintNamesTests.ResolveNames_RealNamesIgnoreLogicalConstraints`（論理の制約が既定名・合成名と同じ名前を持つ形・名前の無い論理の一意制約が先に並ぶ形で、本物の名前が DB の図で解いた名前と同じ）・`ConstraintNamesTests` の `NonForeignKeyKinds` の `Logical`（名前の無い論理のリレーションが既定名を取らない）・`EntityCloneTests`（論理の印の複製）・`DocumentFormatTests`（行 `roundtrip-logical-constraint-flags-preserved-and-false-omitted` ほか）。mutation 実証済み（予約を図全体から取る・論理を飛ばさない・決める順を入れ替える・複製が印を落とす）。
+
 ## 主キーの実効順
 
 PK の順序の正本は `Entity.PrimaryKeyColumnIds`（列 Guid・宣言順）。読み手は `Entity.GetPrimaryKeyColumnsInOrder()` だけが決める。

@@ -38,4 +38,16 @@ public class ErDiagram
         copy.Entities = entities;
         return copy;
     }
+
+    /// <summary>リレーションの一覧だけを差し替えた浅い複製を返す（ほかのプロパティは同じ値・同じインスタンスを共有する）</summary>
+    /// <param name="relationships">複製に持たせるリレーションの一覧</param>
+    /// <remarks>作業用の図を作るためのもの（<see cref="WithEntities"/> と同じ。例：DDL・差分が論理の制約を除いた図）</remarks>
+    public ErDiagram WithRelationships(List<Relationship> relationships)
+    {
+        ArgumentNullException.ThrowIfNull(relationships);
+
+        var copy = (ErDiagram)MemberwiseClone();
+        copy.Relationships = relationships;
+        return copy;
+    }
 }

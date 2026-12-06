@@ -67,6 +67,7 @@ internal static class FormatShapeFeatures
                         && u.E.Columns.Any(c => c.Id == u.U.ColumnIds[0] && c.IsForeignKey)
                     )
         ),
+        new("uq:logical", d => Uniques(d).Any(u => u.U.IsLogical)),
         new(
             "rel:one-to-many",
             d => d.Relationships.Any(r => r.Type == RelationshipType.OneToMany),
@@ -102,6 +103,7 @@ internal static class FormatShapeFeatures
         new("rel:composite-pairs", d => d.Relationships.Any(r => r.ColumnPairs.Count > 1)),
         new("rel:named", d => d.Relationships.Any(r => r.ConstraintName is not null)),
         new("rel:unnamed", d => d.Relationships.Any(r => r.ConstraintName is null)),
+        new("rel:logical", d => d.Relationships.Any(r => r.IsLogical)),
         new(
             "rel:referential-action",
             d =>

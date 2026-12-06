@@ -23,6 +23,7 @@ internal static partial class FormatShapeRows
             .. TableDefinitionRows(),
             .. CSharpReverseRows(),
             .. InjectionRows(),
+            .. LogicalRows(),
         ];
 
     /// <summary>形の行を始める</summary>

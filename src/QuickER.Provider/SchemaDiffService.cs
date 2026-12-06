@@ -51,6 +51,14 @@ public class SchemaDiffService
         SyncDialectCapabilities capabilities
     )
     {
+        // DB に作らない論理の制約は比べない（DB の図を作るのは LogicalConstraints の 1 か所）。論理の制約と同じ列の DB の制約は、
+        // 図に無い制約として削除の項目になるので、論理の制約の照合のキーを取り除く前の図から集めておき、最後に純粋な削除だけを外す
+        var logicalDrops = LogicalConstraintDrops.Collect(targetEntities, targetRelationships);
+        (targetEntities, targetRelationships) = LogicalConstraints.ForDatabase(
+            targetEntities,
+            targetRelationships
+        );
+
         // 図の側の同じ名前の表・列は名前で DB の表と組めず、同じ表の追加を 2 つ出す（名指しして差分ごと止める）。
         // DB の側の同じ名前（引用識別子で共存する Dup と dup）は、表を組む NameLookup が綴りまで一致する 1 件を選ぶ。外部キーの署名は
         // 表を SchemaNames.Key で書くので、双子の表の外部キーは見分けない（製品の取込は大文字小文字だけ違う表の後着を捨てる
@@ -591,6 +599,9 @@ public class SchemaDiffService
                 );
             }
         }
+
+        // 論理の制約と同じ列の DB の制約の純粋な削除を外す（作り直しへ畳んだ項目は外さない＝畳んだ後に当てる）
+        diff.Items.RemoveAll(logicalDrops.Covers);
 
         return diff;
     }

@@ -370,6 +370,93 @@ internal static partial class ToolScenarioRows
                 new { table_name = "Customer" },
                 e => e.Fails().Schema.Kind("uq")
             );
+
+        // 論理の印：新しい制約は省略で false・指定でその値。同じ列集合の再定義は、指定ならその値・省略なら今の印を保つ
+        yield return CustomerUq(
+                Row(
+                    "unique-constraint-set-logical-adds-logical-constraint-sqlite",
+                    "set_unique_constraint は is_logical=true で論理の一意制約を追加し、省略なら本物の一意制約を追加する"
+                ),
+                "sqlite"
+            )
+            .Call(
+                "set_unique_constraint",
+                new
+                {
+                    table_name = "Customer",
+                    columns = new[] { "Email" },
+                    is_logical = true,
+                },
+                e => e.Ok().Schema.Kind("uq", "uq Customer.- (Email) logical")
+            )
+            .Call(
+                "set_unique_constraint",
+                new { table_name = "Customer", columns = new[] { "Code" } },
+                e =>
+                    e.Ok()
+                        .Schema.Kind("uq", "uq Customer.- (Email) logical", "uq Customer.- (Code)")
+            );
+
+        yield return CustomerUq(
+                Row(
+                    "unique-constraint-set-upsert-changes-logical-flag-sqlite",
+                    "set_unique_constraint は同じ列集合の再定義で is_logical を指定すると、その値へ印を変える"
+                ),
+                "sqlite"
+            )
+            .Arrange(
+                "set_unique_constraint",
+                new { table_name = "Customer", columns = new[] { "Email" } }
+            )
+            .Call(
+                "set_unique_constraint",
+                new
+                {
+                    table_name = "Customer",
+                    columns = new[] { "Email" },
+                    is_logical = true,
+                },
+                e => e.Ok().Wrote().Schema.Kind("uq", "uq Customer.- (Email) logical")
+            )
+            // 名前と印を一緒に変える
+            .Call(
+                "set_unique_constraint",
+                new
+                {
+                    table_name = "Customer",
+                    columns = new[] { "Email" },
+                    name = "UQ_Customer_Email",
+                    is_logical = false,
+                },
+                e => e.Ok().Wrote().Schema.Kind("uq", "uq Customer.UQ_Customer_Email (Email)")
+            );
+
+        yield return CustomerUq(
+                Row(
+                    "unique-constraint-set-upsert-omitted-logical-keeps-flag-sqlite",
+                    "set_unique_constraint は同じ列集合の再定義で is_logical を省くと、今の論理の印を保つ"
+                ),
+                "sqlite"
+            )
+            .Arrange(
+                "set_unique_constraint",
+                new
+                {
+                    table_name = "Customer",
+                    columns = new[] { "TenantId", "Code" },
+                    is_logical = true,
+                }
+            )
+            .Call(
+                "set_unique_constraint",
+                new
+                {
+                    table_name = "Customer",
+                    columns = new[] { "Code", "TenantId" },
+                    name = "UQ_Renamed",
+                },
+                e => e.Ok().Schema.Kind("uq", "uq Customer.UQ_Renamed (Code,TenantId) logical")
+            );
     }
 
     /// <summary>Customer(CustomerId PK / Email / TenantId / Code) の図（Email 以降は nvarchar(100)・NOT NULL）</summary>

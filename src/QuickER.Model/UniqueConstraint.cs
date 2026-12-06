@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using QuickER.Dialects;
 
 namespace QuickER.Model;
@@ -32,6 +33,20 @@ public class UniqueConstraint
 
     /// <summary>構成列の <see cref="Column.Id"/> 一覧（宣言順）</summary>
     public List<Guid> ColumnIds { get; set; } = new();
+
+    /// <summary>DB に作らない論理の一意制約か（既定は <c>false</c>＝DB に作る）</summary>
+    /// <remarks>
+    /// <para>
+    /// 論理の一意制約は図の上と生成コードでは本物の一意制約と同じに扱い、DDL・差分・同期には出さない
+    /// （DDL・差分の入口が <see cref="LogicalConstraints.ForDatabase(ErDiagram)"/> で取り除く）。
+    /// 名前の無い論理の一意制約の合成名は、本物の制約の名前を決めた後に決める（<see cref="ConstraintNames.ResolveUniqueConstraintNames"/>）。
+    /// </para>
+    /// <para>
+    /// 図ファイルには <c>true</c> のときだけ書く（キーが無ければ <c>false</c>。使っていない図のファイルは保存で変わらない）
+    /// </para>
+    /// </remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsLogical { get; set; }
 
     /// <summary>制約名が未設定（<see cref="Name"/> が <c>null</c>）のときに用いる合成名を組み立てる</summary>
     /// <param name="tableName">対象テーブル名</param>
@@ -104,6 +119,7 @@ public class UniqueConstraint
         {
             Id = preserveId ? Id : Guid.NewGuid(),
             Name = Name,
+            IsLogical = IsLogical,
             ColumnIds = ColumnIds
                 .Select(id =>
                     columnIdMap is not null && columnIdMap.TryGetValue(id, out var mapped)

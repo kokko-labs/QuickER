@@ -206,6 +206,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **構成列の削除は方言に依らず同じ形で扱い、列が 1 本も残らない表の列の削除は外す**：方言ごとに断られる・黙って消える・縮むと結果が割れる。→ `src/QuickER.Provider/CLAUDE.md`「構成列の削除と列が残らない表」
 - **列の無い表は `SqlTableShape` の 1 つの判定で、DDL は入口で図全体を止め、同期は計画が表の追加を外して名指しし、同期スクリプトの入口も断る（5 方言同じ）**：通すと 4 方言が `CREATE TABLE t ( );` の構文エラーで断り、PostgreSQL だけ取り込み直せない表ができる。→ `src/QuickER.Provider/CLAUDE.md`「列の無い表」
 - **同じ名前（`SchemaNames` の規則）の表・表の中で同じ名前の列を持つ図は、Model の `DiagramNameDuplicates` の 1 つの判定で、DDL 生成と差分同期の入口（`SchemaDiffService.Compute`）が名指しして図全体を断る（5 方言同じ・DB の側の同じ名前は断らない）**：通すと DDL が同じ表・列を 2 回作って DB に途中で断られ、差分は名前で表を組めずに同じ表の追加を 2 つ出す。→ `src/QuickER.Provider/CLAUDE.md`「同じ名前の表と列」
+- **DDL と差分は論理の制約（`IsLogical`）を除いた DB の図（`LogicalConstraints.ForDatabase`）を入口の 3 か所で作って下流へ渡し、論理の制約と同じ列の DB の制約の削除は作り直しへ畳んだ後に外す（`LogicalConstraintDrops`）。取込のマージは印を運ばない取込で現在の図の論理の制約を保つ**：下流で印を読むと経路ごとに写しができ、畳む前に外すと作り直しの追加だけが残って同じ名前で断られ、マージが保たないと取り込み直すたびに論理の制約が本物に戻って DB に作られる。→ `src/QuickER.Provider/CLAUDE.md`「論理の制約と差分」
 - **同期スクリプトのセクションは固定順で、表の削除を追加より前に置く**：追加が先だと引き継いだ一意制約の名前がぶつかる。→ `src/QuickER.Provider/CLAUDE.md`「セクションの順序」
 - **説明の空欄の判定は `DescriptionText` だけ、BMP の外の文字は方言の宣言で扱う**：経路ごとに判定すると適用直後に偽の差分が出る。→ `src/QuickER.Provider/CLAUDE.md`「説明の空欄と表せない文字」
 - **方言が表せない参照アクションは比べる前に実効値へ畳む**：取り込み直すたびに作り直しの差分が出る。→ `src/QuickER.Provider/CLAUDE.md`「参照アクションの畳み込み」

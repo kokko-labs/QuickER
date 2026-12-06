@@ -17,12 +17,14 @@ internal static partial class UndoOperationRows
     /// どのツールがどのコマンドを積むかは <c>ErDiagramDynamicTools.cs</c> の各メソッドの <c>vm.UndoRedo.Execute(new …Command(…))</c>
     /// （add_entity・remove_entity・add_column・remove_column・add_relationship・remove_relationship・set_unique_constraint・
     /// remove_unique_constraint）、<c>vm.ApplyPrimaryKey</c>（set_primary_key＝<c>MainViewModel.cs</c> の <c>SetPrimaryKeyCommand</c>）と、
-    /// 追跡対象のプロパティの代入（set_entity_property・set_column_property＝<c>DiagramChangeTracker</c> の <c>PropertyChangeCommand</c>）から読む。
+    /// 追跡対象のプロパティの代入（set_entity_property・set_column_property と、set_unique_constraint の再定義が名前・論理の印の
+    /// 片方だけを変えるとき＝<c>DiagramChangeTracker</c> の <c>PropertyChangeCommand</c>）から読む。
     /// 結果の文言は 2 ホストの表（<c>ToolScenarioTests</c>）が見るので、ここは成否と履歴だけを見る。
     /// </para>
     /// <para>
-    /// <see cref="SnapshotChangeCommand"/> はツールからは積まれない（積むのは主キーの切り替えと関係の種別の変更で、
-    /// set_primary_key は <c>SetPrimaryKeyCommand</c> が追跡を止めて適用し、種別を変えるツールは無い）ので、この入口の行は無い。
+    /// ツールが <see cref="SnapshotChangeCommand"/> を積むのは、set_unique_constraint の再定義が名前と論理の印を両方変えるとき
+    /// （<c>MainViewModel.ApplyUniqueConstraintNameAndLogical</c>）だけ（set_primary_key は <c>SetPrimaryKeyCommand</c> が
+    /// 追跡を止めて適用し、関係の種別を変えるツールは無い）。
     /// </para>
     /// </remarks>
     private static IEnumerable<UndoRow> ToolRows()
@@ -347,6 +349,130 @@ internal static partial class UndoOperationRows
                 vm => ConstraintColumnNames(vm).Should().Equal("Code", "Name")
             );
 
+        // 同じ列集合の再定義が名前・論理の印の片方だけを変えるなら、変更追跡の 1 履歴（PropertyChangeCommand）
+        foreach (
+            var (shape, name, logical) in new (string Shape, string? Name, bool Logical)[]
+            {
+                ("name", "UQ_Parent_Renamed", false),
+                ("logical-flag", null, true),
+            }
+        )
+        {
+            yield return Row(
+                    $"tool-set-unique-constraint-upsert-{shape}-only-pushes-one-property-change",
+                    $"ツール set_unique_constraint の同じ列集合の再定義が{(logical ? "論理の印" : "名前")}だけを変えるなら PropertyChangeCommand を 1 件積み、Undo / Redo で戻る"
+                )
+                .Diagram(ToolDiagram)
+                .Operate(
+                    UndoEntry.Tool,
+                    $"set_unique_constraint（Parent の Code, Name の{(logical ? "印を論理へ" : "名前を UQ_Parent_Renamed へ")}）",
+                    vm =>
+                        CallTool(
+                            vm,
+                            "set_unique_constraint",
+                            UniqueConstraintArgs(["Code", "Name"], name, logical ? true : null)
+                        )
+                )
+                .Commands(typeof(PropertyChangeCommand))
+                .Check(
+                    UndoStage.Operated,
+                    "名前と印が変わる",
+                    vm =>
+                    {
+                        var constraint = TableNamed(vm, "Parent").UniqueConstraints.Single();
+                        constraint.Name.Should().Be(name ?? string.Empty);
+                        constraint.IsLogical.Should().Be(logical);
+                    }
+                )
+                .Check(
+                    UndoStage.Undone,
+                    "名前の無い本物の制約へ戻る",
+                    vm =>
+                    {
+                        var constraint = TableNamed(vm, "Parent").UniqueConstraints.Single();
+                        constraint.Name.Should().BeEmpty();
+                        constraint.IsLogical.Should().BeFalse();
+                    }
+                );
+        }
+
+        yield return Row(
+                "tool-set-unique-constraint-upsert-name-and-logical-flag-push-one-snapshot",
+                "ツール set_unique_constraint の同じ列集合の再定義が名前と論理の印を両方変えるなら SnapshotChangeCommand を 1 件積み、Undo 1 回で両方が戻る"
+            )
+            .Diagram(ToolDiagram)
+            .Operate(
+                UndoEntry.Tool,
+                "set_unique_constraint（Parent の Code, Name の名前を UQ_Parent_Logical へ・印を論理へ）",
+                vm =>
+                    CallTool(
+                        vm,
+                        "set_unique_constraint",
+                        UniqueConstraintArgs(["Code", "Name"], "UQ_Parent_Logical", true)
+                    )
+            )
+            .Commands(typeof(SnapshotChangeCommand))
+            .Check(
+                UndoStage.Operated,
+                "名前と印が変わる",
+                vm =>
+                {
+                    var constraint = TableNamed(vm, "Parent").UniqueConstraints.Single();
+                    constraint.Name.Should().Be("UQ_Parent_Logical");
+                    constraint.IsLogical.Should().BeTrue();
+                }
+            )
+            .Check(
+                UndoStage.Undone,
+                "名前の無い本物の制約へ戻る",
+                vm =>
+                {
+                    var constraint = TableNamed(vm, "Parent").UniqueConstraints.Single();
+                    constraint.Name.Should().BeEmpty();
+                    constraint.IsLogical.Should().BeFalse();
+                }
+            );
+
+        yield return Row(
+                "tool-add-relationship-logical-pushes-add-relationship-command",
+                "ツール add_relationship の is_logical=true は名前の無い論理のリレーションの AddRelationshipCommand を 1 件積み、Undo / Redo で戻る"
+            )
+            .Diagram(ToolDiagram)
+            .Operate(
+                UndoEntry.Tool,
+                "add_relationship（Parent.Id → Child.AltParentId・論理）",
+                vm =>
+                    CallTool(
+                        vm,
+                        "add_relationship",
+                        new
+                        {
+                            source_table = "Parent",
+                            target_table = "Child",
+                            relationship_type = "OneToMany",
+                            source_columns = new[] { "Id" },
+                            target_columns = new[] { "AltParentId" },
+                            is_logical = true,
+                        }
+                    )
+            )
+            .Commands(typeof(AddRelationshipCommand))
+            .Check(
+                UndoStage.Operated,
+                "名前の無い論理のリレーションが増える",
+                vm =>
+                {
+                    RelationshipOrder(vm).Should().Equal("Parent->Child", "Parent->Child");
+                    vm.Relationships[1].IsLogical.Should().BeTrue();
+                    vm.Relationships[1].ConstraintName.Should().BeNullOrEmpty();
+                }
+            )
+            .Check(
+                UndoStage.Undone,
+                "リレーションが 1 本へ戻る",
+                vm => RelationshipOrder(vm).Should().Equal("Parent->Child")
+            );
+
         yield return Row(
                 "tool-remove-unique-constraint-pushes-remove-unique-constraint-command",
                 "ツール remove_unique_constraint は RemoveUniqueConstraintCommand を 1 件積み、Undo / Redo で制約が戻る"
@@ -385,6 +511,32 @@ internal static partial class UndoOperationRows
         );
 
         success.Should().BeTrue("ツール {0} が成功する（応答: {1}）", toolName, result);
+    }
+
+    /// <summary>Parent の set_unique_constraint の引数（名前と論理の印は null なら渡さない）</summary>
+    private static Dictionary<string, object> UniqueConstraintArgs(
+        string[] columns,
+        string? name,
+        bool? isLogical
+    )
+    {
+        var args = new Dictionary<string, object>
+        {
+            ["table_name"] = "Parent",
+            ["columns"] = columns,
+        };
+
+        if (name is not null)
+        {
+            args["name"] = name;
+        }
+
+        if (isLogical is { } logical)
+        {
+            args["is_logical"] = logical;
+        }
+
+        return args;
     }
 
     /// <summary>テーブルの列名を宣言順で返す</summary>

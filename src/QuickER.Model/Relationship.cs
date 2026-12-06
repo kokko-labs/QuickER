@@ -1,4 +1,6 @@
-﻿namespace QuickER.Model;
+﻿using System.Text.Json.Serialization;
+
+namespace QuickER.Model;
 
 /// <summary>
 /// リレーション（外部キー）を構成する列ペア 1 組を表すモデル
@@ -97,4 +99,18 @@ public class Relationship
     /// <summary>親キー更新時の参照アクション</summary>
     public ForeignKeyReferentialAction OnUpdate { get; set; } =
         ForeignKeyReferentialAction.NoAction;
+
+    /// <summary>DB に外部キーを作らない論理のリレーションか（既定は <c>false</c>＝DB に作る）</summary>
+    /// <remarks>
+    /// <para>
+    /// 論理のリレーションは図の上と生成コードでは本物のリレーションと同じに扱い、DDL・差分・同期には出さない
+    /// （DDL・差分の入口が <see cref="LogicalConstraints.ForDatabase(ErDiagram)"/> で取り除く）。
+    /// 名前の無い論理のリレーションは既定名を取らない（<see cref="ConstraintNames.ResolveForeignKeyNames"/>）。
+    /// </para>
+    /// <para>
+    /// 図ファイルには <c>true</c> のときだけ書く（キーが無ければ <c>false</c>。使っていない図のファイルは保存で変わらない）
+    /// </para>
+    /// </remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsLogical { get; set; }
 }

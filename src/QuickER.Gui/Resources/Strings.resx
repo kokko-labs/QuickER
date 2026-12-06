@@ -494,6 +494,12 @@
   <data name="Property_UniqueConstraintNameTooltip" xml:space="preserve">
     <value>Leave empty to generate UQ_{table}_{columns} when the DDL is written.</value>
   </data>
+  <data name="Property_UniqueConstraintIsLogical" xml:space="preserve">
+    <value>Logical only (not created in the database)</value>
+  </data>
+  <data name="Property_UniqueConstraintIsLogicalTooltip" xml:space="preserve">
+    <value>Keeps the constraint in the diagram; DDL and schema sync do not create it.</value>
+  </data>
   <data name="Property_UniqueConstraintsToggleTooltip" xml:space="preserve">
     <value>Expand or collapse the unique constraint list</value>
   </data>
@@ -532,6 +538,12 @@
   </data>
   <data name="Property_RelationshipColumnPairHint" xml:space="preserve">
     <value>Pair a referenced column with a foreign key column. Add rows with +; a row takes effect once both sides are chosen. Two or more rows make a composite foreign key.</value>
+  </data>
+  <data name="Property_RelationshipIsLogical" xml:space="preserve">
+    <value>Logical only (not created in the database)</value>
+  </data>
+  <data name="Property_RelationshipIsLogicalTooltip" xml:space="preserve">
+    <value>Keeps the relationship in the diagram as a dashed line; DDL and schema sync do not create the foreign key.</value>
   </data>
   <data name="Property_AddRelationshipColumnPairTooltip" xml:space="preserve">
     <value>Add a key column pair</value>
@@ -863,6 +875,9 @@
   <data name="ExportOmission_IdentityColumn" xml:space="preserve">
     <value>Settings of columns the database numbers (identity columns; the columns are imported as ordinary columns)</value>
   </data>
+  <data name="ExportOmission_LogicalConstraint" xml:space="preserve">
+    <value>Settings of foreign keys and unique constraints not created in the database (they are imported as constraints created in the database)</value>
+  </data>
   <data name="ExportOmission_TableNameNormalized" xml:space="preserve">
     <value>Table names that the format cannot spell even in quotes (", % and \ are folded to "_")</value>
   </data>
@@ -1053,6 +1068,12 @@
   <data name="TableDoc_RelUnknownRelation" xml:space="preserve">
     <value>Cannot parse the relationship '{1}' in row {0} of the Relationship List sheet.</value>
   </data>
+  <data name="TableDoc_RelUnknownConstraintKind" xml:space="preserve">
+    <value>Cannot parse the DB constraint '{1}' in row {0} of the Relationship List sheet (leave it empty for a constraint created in the database, or write Logical for one not created in the database).</value>
+  </data>
+  <data name="TableDoc_UniqueConstraintMixedLogical" xml:space="preserve">
+    <value>Unique constraint {1} in table '{0}' is written both as UQ{1} and LUQ{1} (write the same label in every column of the constraint).</value>
+  </data>
   <data name="TableDoc_NewerFormat" xml:space="preserve">
     <value>This workbook was written in a newer format ({0}) than this version of QuickER supports ({1}). Importing it would drop the information this version cannot read. Please update QuickER.</value>
   </data>
@@ -1088,6 +1109,9 @@
   </data>
   <data name="TableDoc_Header_Memo" xml:space="preserve">
     <value>Memo</value>
+  </data>
+  <data name="TableDoc_Header_DbConstraint" xml:space="preserve">
+    <value>DB constraint</value>
   </data>
   <data name="TableDoc_Header_ConstraintName" xml:space="preserve">
     <value>Constraint Name</value>

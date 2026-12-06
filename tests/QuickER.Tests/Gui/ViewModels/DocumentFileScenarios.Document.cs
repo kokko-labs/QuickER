@@ -5,6 +5,7 @@ using QuickER.Documents;
 using QuickER.Model;
 using QuickER.Resources;
 using QuickER.Tests.TestSupport.Engines;
+using QuickER.ViewModels;
 using static QuickER.Tests.Gui.ViewModels.DocFile;
 
 namespace QuickER.Tests.Gui.ViewModels;
@@ -712,6 +713,125 @@ internal static partial class DocumentFileScenarios
                 Doc.New().Expect(o => o.Queries.Should().Be(0))
             ),
         ];
+
+    /// <summary>論理の制約の印（<see cref="Relationship.IsLogical"/>・<see cref="UniqueConstraint.IsLogical"/>）の往復（開く → 自動再読込 → 保存）</summary>
+    private static IEnumerable<ScenarioRow<DocScenario>> LogicalConstraintRows() =>
+        [
+            Row(
+                "logical-constraints-open-reload-save-round-trip",
+                "Open・外部変更の自動再読込・SaveAs で、論理の外部キー・一意制約の印が ViewModel と保存したファイルへ往復する",
+                Doc.WriteDocument(A, "logical-first", () => LogicalConstraintDocument(true)),
+                Doc.Open(A)
+                    .Expect(o =>
+                        LogicalFlags(o.Vm)
+                            .Should()
+                            .Equal([true, false, true, false], "開いた図の印を ViewModel へ写す")
+                    ),
+                Doc.WriteDocument(A, "logical-second", () => LogicalConstraintDocument(false)),
+                Doc.Modified()
+                    .Expect(o =>
+                    {
+                        o.IsDirty.Should().BeFalse("クリーンなので自動再読込する");
+                        LogicalFlags(o.Vm)
+                            .Should()
+                            .Equal(
+                                [false, true, false, true],
+                                "再読込した図の印を ViewModel へ写す"
+                            );
+                    }),
+                Doc.SaveAs(B)
+                    .Expect(o =>
+                    {
+                        var schema = JsonStorageService.Load(o.PathOf(B)).Schema;
+                        schema
+                            .Entities.Single(e => e.TableName == "Shop")
+                            .UniqueConstraints.Select(c => c.IsLogical)
+                            .Concat(schema.Relationships.Select(r => r.IsLogical))
+                            .Should()
+                            .Equal([false, true, false, true], "保存したファイルが印を持つ");
+                    })
+            ),
+        ];
+
+    /// <summary>Shop の一意制約 2 本・Customer → Shop の外部キー 2 本の論理の印（一意制約の並び → 外部キーの並び）</summary>
+    private static IEnumerable<bool> LogicalFlags(MainViewModel vm) =>
+        vm
+            .Entities.Single(e => e.TableName == "Shop")
+            .UniqueConstraints.Select(c => c.IsLogical)
+            .Concat(vm.Relationships.Select(r => r.IsLogical));
+
+    /// <summary>
+    /// Customer(Id) と Shop(Id, Code, Name, CustomerId, OwnerId) に、一意制約 2 本（Code・Name）と Customer → Shop の外部キー 2 本
+    /// （CustomerId・OwnerId）を持つ図。どちらも 1 本目の論理の印が <paramref name="firstLogical"/>、2 本目がその逆
+    /// </summary>
+    private static DiagramDocument LogicalConstraintDocument(bool firstLogical)
+    {
+        var customerKey = new Column
+        {
+            Name = "Id",
+            DataType = "int",
+            IsPrimaryKey = true,
+            IsNullable = false,
+        };
+        var customer = new Entity { TableName = "Customer", Columns = { customerKey } };
+        var code = new Column { Name = "Code", DataType = "nvarchar(20)" };
+        var name = new Column { Name = "Name", DataType = "nvarchar(50)" };
+        var customerId = new Column { Name = "CustomerId", DataType = "int" };
+        var ownerId = new Column { Name = "OwnerId", DataType = "int" };
+        var shop = new Entity
+        {
+            TableName = "Shop",
+            Columns =
+            {
+                new Column
+                {
+                    Name = "Id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                    IsNullable = false,
+                },
+                code,
+                name,
+                customerId,
+                ownerId,
+            },
+            UniqueConstraints =
+            {
+                new UniqueConstraint { ColumnIds = { code.Id }, IsLogical = firstLogical },
+                new UniqueConstraint { ColumnIds = { name.Id }, IsLogical = !firstLogical },
+            },
+        };
+
+        Relationship ForeignKey(Column child, bool isLogical) =>
+            new()
+            {
+                SourceEntityId = customer.Id,
+                TargetEntityId = shop.Id,
+                ColumnPairs =
+                {
+                    new RelationshipColumnPair
+                    {
+                        SourceColumnId = customerKey.Id,
+                        TargetColumnId = child.Id,
+                    },
+                },
+                IsLogical = isLogical,
+            };
+
+        return new DiagramDocument
+        {
+            Schema = new ErDiagram
+            {
+                TargetDbms = "sqlserver",
+                Entities = { customer, shop },
+                Relationships =
+                {
+                    ForeignKey(customerId, firstLogical),
+                    ForeignKey(ownerId, !firstLogical),
+                },
+            },
+        };
+    }
 
     /// <summary>
     /// 配置つきの外部の図の読込（開く・自動再読込・起動時の照合の再読込）。配置を持つ表は保存した位置・幅のまま、

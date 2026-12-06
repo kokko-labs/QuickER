@@ -136,7 +136,8 @@ internal static class TableDefinitionContentBuilder
     /// <summary>テーブル内の一意制約に連番（UQ1, UQ2…）を振った列 ID ごとの表示ラベルを構築する</summary>
     /// <remarks>
     /// 連番はテーブルが持つ一意制約の登場順で、<b>同じ番号は同じ制約</b>を意味する（複合制約は構成列すべてに
-    /// 同じ <c>UQ{n}</c> が並ぶ＝1 列 1 セルの定義書でも制約の広がりが読み取れる）。1 列が複数の制約に
+    /// 同じ <c>UQ{n}</c> が並ぶ＝1 列 1 セルの定義書でも制約の広がりが読み取れる）。DB に作らない一意制約
+    /// （<see cref="UniqueConstraint.IsLogical"/>）は同じ連番で <c>LUQ{n}</c> と書く。1 列が複数の制約に
     /// 参加する場合は外部キーの連番と同じ流儀でカンマ連結する。構成列が空、または解決できないカラム ID を
     /// 含む制約は連番を消費せずに読み飛ばす（DDL 生成と同じ規則）
     /// </remarks>
@@ -153,6 +154,7 @@ internal static class TableDefinitionContentBuilder
             }
 
             number++;
+            var label = constraint.IsLogical ? $"LUQ{number}" : $"UQ{number}";
 
             foreach (var columnId in constraint.ColumnIds)
             {
@@ -162,7 +164,7 @@ internal static class TableDefinitionContentBuilder
                     labels[columnId] = columnLabels;
                 }
 
-                columnLabels.Add($"UQ{number}");
+                columnLabels.Add(label);
             }
         }
 

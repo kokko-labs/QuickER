@@ -27,6 +27,7 @@ public static class ErDiagramToolCatalog
         + "- Give each table exactly one primary key column, added first with add_column is_primary_key=true (composite primary keys are not supported by the code generator, though the diagram and the generated DDL are). When the user does want a composite key, declare its columns and their order with set_primary_key.\n"
         + "- Add foreign key columns with is_primary_key=false (usually is_nullable=false), then define the reference with add_relationship, giving source_columns and target_columns explicitly. The two arrays are parallel and must have the same length; a single entry each is the usual single-column foreign key, and two or more entries define a composite foreign key. Add foreign keys with different roles as separate relationships.\n"
         + "- Unique constraints: set_unique_constraint is an upsert keyed by (table_name, set of columns); the primary key already enforces uniqueness of its own columns, so add one only for other columns or column combinations that must be unique.\n"
+        + "- Logical constraints: is_logical=true on add_relationship or set_unique_constraint defines a foreign key or unique constraint that the diagram and the generated C# code treat as real, but that the generated DDL and schema sync never create in the database.\n"
         + "- Named queries: set_query is an upsert keyed by (table_name, query_name); definitions are validated before saving.\n"
         + "- Before writing a generation config for generate_csharp, call get_generation_config_schema to discover the available keys.\n"
         + "- When a tool returns an error, follow the message to correct the call and retry.";
@@ -223,7 +224,7 @@ public static class ErDiagramToolCatalog
             {
                 Name = ErDiagramToolNames.AddRelationship,
                 Description =
-                    "Adds a relationship (foreign key) between two tables. To specify the mapping reliably, also provide source_columns (the referenced column names of the parent table) and target_columns (the foreign key column names of the child table). The two arrays are parallel: entry i of source_columns is referenced by entry i of target_columns, they must have the same length, and their order is the declaration order of the foreign key. One entry each is the usual single-column foreign key; two or more entries define a composite foreign key. When both arrays are omitted, every primary key column of the parent table is paired with a child column inferred from the column names (a parent column whose counterpart cannot be inferred is left out of the mapping). Add foreign keys with different roles as separate relationships; a second relationship between the same parent and child over the same column pairs (in any order) is rejected, because it would be the same foreign key again. Each relationship gets a constraint name that no other constraint in the diagram uses: FK_{child}_{parent} by default, with the child's foreign key column names appended (and then a number) when that name is taken, so a second foreign key between the same two tables gets a distinct name. To choose the name yourself, give constraint_name; a name already used by a foreign key, primary key or unique constraint (ignoring case) is rejected. The result reports the name, which remove_relationship accepts.",
+                    "Adds a relationship (foreign key) between two tables. To specify the mapping reliably, also provide source_columns (the referenced column names of the parent table) and target_columns (the foreign key column names of the child table). The two arrays are parallel: entry i of source_columns is referenced by entry i of target_columns, they must have the same length, and their order is the declaration order of the foreign key. One entry each is the usual single-column foreign key; two or more entries define a composite foreign key. When both arrays are omitted, every primary key column of the parent table is paired with a child column inferred from the column names (a parent column whose counterpart cannot be inferred is left out of the mapping). Add foreign keys with different roles as separate relationships; a second relationship between the same parent and child over the same column pairs (in any order) is rejected, because it would be the same foreign key again. Each relationship gets a constraint name that no other constraint in the diagram uses: FK_{child}_{parent} by default, with the child's foreign key column names appended (and then a number) when that name is taken, so a second foreign key between the same two tables gets a distinct name. To choose the name yourself, give constraint_name; a name already used by a foreign key, primary key or unique constraint (ignoring case) is rejected. The result reports the name, which remove_relationship accepts. Set is_logical=true for a logical relationship: the diagram and the generated C# code treat it as a real foreign key, but the generated DDL and schema sync never create it in the database. A logical relationship without constraint_name stays unnamed (no default name is assigned), and the note about referenced columns that are not a key is not given for it. For a real relationship, logical unique constraints of the parent table do not count as keys in that note, because the database does not have them.",
                 DeferLoading = false,
                 InputSchema = new
                 {
@@ -261,7 +262,12 @@ public static class ErDiagramToolCatalog
                         constraint_name = new
                         {
                             type = "string",
-                            description = "Constraint name of the new foreign key (optional). Must not be used by any other foreign key, primary key or unique constraint in the diagram, ignoring case. Omit it to get FK_{child}_{parent}, made unique automatically when another constraint already has that name.",
+                            description = "Constraint name of the new foreign key (optional). Must not be used by any other foreign key, primary key or unique constraint in the diagram, ignoring case. Omit it to get FK_{child}_{parent}, made unique automatically when another constraint already has that name (a logical relationship stays unnamed instead).",
+                        },
+                        is_logical = new
+                        {
+                            type = "boolean",
+                            description = "Whether the relationship is logical (optional, default false): kept in the diagram and the generated C# code, but never created in the database by the generated DDL or schema sync.",
                         },
                     },
                     required = new[] { "source_table", "target_table", "relationship_type" },
@@ -327,7 +333,7 @@ public static class ErDiagramToolCatalog
             {
                 Name = ErDiagramToolNames.SetUniqueConstraint,
                 Description =
-                    "Defines or replaces (upsert) a UNIQUE constraint on a table. Matched by (table_name, set of columns): if a constraint over the same columns already exists it is redefined (its id is preserved, and the name and the column order are taken from this call), otherwise a new one is added. Column order does not affect matching or the meaning of the constraint. Omit name to let the DDL generator synthesize one (UQ_{table}_{columns}). A single-column constraint makes that column unique; several columns make the combination unique. The primary key already enforces uniqueness of its own columns, so a constraint over exactly the primary key columns is normally unnecessary.",
+                    "Defines or replaces (upsert) a UNIQUE constraint on a table. Matched by (table_name, set of columns): if a constraint over the same columns already exists it is redefined (its id is preserved, and the name and the column order are taken from this call), otherwise a new one is added. Column order does not affect matching or the meaning of the constraint. Omit name to let the DDL generator synthesize one (UQ_{table}_{columns}). A single-column constraint makes that column unique; several columns make the combination unique. The primary key already enforces uniqueness of its own columns, so a constraint over exactly the primary key columns is normally unnecessary. Set is_logical=true for a logical unique constraint: the diagram and the generated C# code treat it as real, but the generated DDL and schema sync never create it in the database. When the call redefines an existing constraint, omitting is_logical keeps its current setting.",
                 DeferLoading = false,
                 InputSchema = new
                 {
@@ -349,6 +355,11 @@ public static class ErDiagramToolCatalog
                         {
                             type = "string",
                             description = "Constraint name (optional; omit to synthesize it from the table and column names at generation time).",
+                        },
+                        is_logical = new
+                        {
+                            type = "boolean",
+                            description = "Whether the constraint is logical (optional): kept in the diagram and the generated C# code, but never created in the database by the generated DDL or schema sync. A new constraint defaults to false; when an existing constraint over the same columns is redefined, omitting it keeps the current setting.",
                         },
                     },
                     required = new[] { "table_name", "columns" },

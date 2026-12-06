@@ -110,7 +110,7 @@ public static class ConstraintNames
     /// <remarks>
     /// <para>
     /// 外部キーは保存された名前、無ければ <see cref="ForeignKey"/> の既定名（名前を持たず外部キーを作らない関係＝
-    /// <see cref="DefinesForeignKey"/> が偽のものは、DDL が名前を付けないので数えない）。主キーは主キー列を持つテーブルの
+    /// <see cref="DefinesForeignKey"/> が偽のものと、名前を持たない論理のリレーションは、DDL が名前を付けないので数えない）。主キーは主キー列を持つテーブルの
     /// <see cref="PrimaryKey"/>。一意制約は保存された名前、無ければ <see cref="ResolveUniqueConstraintNames"/> の名前
     /// （構成列を解決できない一意制約は DDL が出さないので数えない）。
     /// </para>
@@ -149,6 +149,12 @@ public static class ConstraintNames
             if (!string.IsNullOrWhiteSpace(relationship.ConstraintName))
             {
                 names.Add(relationship.ConstraintName);
+                continue;
+            }
+
+            // 名前の無い論理のリレーションは DB に外部キーを作らないので、既定名を取らない
+            if (relationship.IsLogical)
+            {
                 continue;
             }
 
@@ -314,6 +320,11 @@ public static class ConstraintNames
     /// 比較は <see cref="SchemaNames.Comparer"/>。
     /// </para>
     /// <para>
+    /// 論理の一意制約（<see cref="UniqueConstraint.IsLogical"/>）は、本物の制約の名前を本物の制約の名前だけを避けて決めた後で、
+    /// 論理の制約の保存された名前も含めた全部の名前を避けて決める。本物の制約の名前は、論理の制約を除いた図
+    /// （<see cref="LogicalConstraints.ForDatabase(ErDiagram)"/>）で求めた名前と同じになる（DDL・差分は DB の図で、ツールの要約・GUI・生成は図全体で求めるため）。
+    /// </para>
+    /// <para>
     /// 範囲を図全体にするのは、制約名がスキーマ単位で共有される方言（SQL Server・PostgreSQL・Oracle）と、外部キーの名前の
     /// 索引を持つ MySQL で、ほかの表の名前・外部キーの名前とぶつかると DDL・同期が失敗するため。ぶつからない図の名前は
     /// <see cref="UniqueConstraint.SynthesizeName"/> のまま変わらない。
@@ -333,6 +344,7 @@ public static class ConstraintNames
     )
     {
         var tables = entities.ToList();
+        var targets = relationships.ToList();
         var reserved = new HashSet<string>(SchemaNames.Comparer);
 
         foreach (var table in tables)
@@ -341,10 +353,60 @@ public static class ConstraintNames
             {
                 reserved.Add(PrimaryKey(table.TableName, limit));
             }
+        }
 
+        // UniqueConstraint は等値を上書きしないので、辞書は参照の同一性で引く
+        var names = new Dictionary<UniqueConstraint, string>();
+
+        // 本物の制約の名前を先に、本物の制約の名前だけを避けて決め（DB の図で決めた名前と同じになる）、
+        // 論理の一意制約の名前はその後で、論理の制約の名前も含めた全部の名前を避けて決める
+        foreach (var logical in (bool[])[false, true])
+        {
+            ReserveStoredNames(reserved, tables, targets, logical);
+
+            foreach (var table in tables)
+            {
+                foreach (var constraint in table.UniqueConstraints)
+                {
+                    if (constraint.IsLogical != logical)
+                    {
+                        continue;
+                    }
+
+                    if (!constraint.TryResolveColumnNames(table, out var columnNames))
+                    {
+                        continue;
+                    }
+
+                    names.TryAdd(
+                        constraint,
+                        string.IsNullOrWhiteSpace(constraint.Name)
+                            ? SynthesizeFreeName(table.TableName, columnNames, reserved, limit)
+                            : constraint.Name
+                    );
+                }
+            }
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// 一意制約・外部キーの保存された名前のうち、論理か否かが <paramref name="logical"/> のものを <paramref name="reserved"/> へ加える
+    /// （<see cref="ResolveUniqueConstraintNames"/> の段ごとの予約）
+    /// </summary>
+    private static void ReserveStoredNames(
+        HashSet<string> reserved,
+        List<Entity> tables,
+        List<Relationship> relationships,
+        bool logical
+    )
+    {
+        foreach (var table in tables)
+        {
             foreach (var constraint in table.UniqueConstraints)
             {
-                if (!string.IsNullOrWhiteSpace(constraint.Name))
+                if (constraint.IsLogical == logical && !string.IsNullOrWhiteSpace(constraint.Name))
                 {
                     reserved.Add(constraint.Name);
                 }
@@ -353,34 +415,14 @@ public static class ConstraintNames
 
         foreach (var relationship in relationships)
         {
-            if (!string.IsNullOrWhiteSpace(relationship.ConstraintName))
+            if (
+                relationship.IsLogical == logical
+                && !string.IsNullOrWhiteSpace(relationship.ConstraintName)
+            )
             {
                 reserved.Add(relationship.ConstraintName);
             }
         }
-
-        // UniqueConstraint は等値を上書きしないので、辞書は参照の同一性で引く
-        var names = new Dictionary<UniqueConstraint, string>();
-
-        foreach (var table in tables)
-        {
-            foreach (var constraint in table.UniqueConstraints)
-            {
-                if (!constraint.TryResolveColumnNames(table, out var columnNames))
-                {
-                    continue;
-                }
-
-                names.TryAdd(
-                    constraint,
-                    string.IsNullOrWhiteSpace(constraint.Name)
-                        ? SynthesizeFreeName(table.TableName, columnNames, reserved, limit)
-                        : constraint.Name
-                );
-            }
-        }
-
-        return names;
     }
 
     /// <summary>
@@ -445,12 +487,15 @@ public static class ConstraintNames
     /// <returns>
     /// リレーション（参照の同一性で引く）→ 名前。名前を持つリレーションは保存された名前、持たないリレーションは
     /// 既定名 <see cref="ForeignKey"/>、それがほかの制約とぶつかるときは <see cref="UniqueForeignKey"/> の名前。
-    /// 名前を持たず、親子を引けないか外部キーを作らない（<see cref="DefinesForeignKey"/> が偽）リレーションは含まない
+    /// 名前を持たず、親子を引けないか外部キーを作らない（<see cref="DefinesForeignKey"/> が偽か論理の）リレーションは含まない
     /// </returns>
     /// <remarks>
     /// <para>
     /// 予約済みの名前は、主キー・一意制約の名前（<see cref="CollectTableConstraints"/>）と、名前を持つリレーションの名前。
     /// 名前を持たないリレーションを渡された順に見て、決まった名前を予約へ加えていく。
+    /// 本物のリレーションの名前は、論理の制約を除いた図（<see cref="LogicalConstraints.ForDatabase(ErDiagram)"/>）で決める
+    /// （論理の制約の名前を予約に数えない＝論理の制約があってもなくても同じ名前になる）。名前を持つ論理のリレーションは
+    /// 保存された名前を返し、名前を持たない論理のリレーションは既定名を取らない（DB に外部キーを作らないので）。
     /// 名前を持たない多対多・列ペアの無い関係は既定名を取らない（DDL が外部キーを作らないので、取ると同じ組の
     /// 本物の外部キーが一意化した名前へずれる）。名前を持つ関係は外部キーを作らなくても予約する（保存された名前は
     /// 利用者に見える名前なので重ねない）。
@@ -595,7 +640,13 @@ public static class ConstraintNames
     {
         var tables = entities.ToList();
         var targets = relationships.ToList();
-        var reserved = CollectTableConstraints(tables, targets, limit);
+
+        // 本物の外部キーの名前は DB の図（論理の制約を除いた図）で決める（論理の制約があってもなくても同じ名前になる）
+        var (databaseTables, databaseRelationships) = LogicalConstraints.ForDatabase(
+            tables,
+            targets
+        );
+        var reserved = CollectTableConstraints(databaseTables, databaseRelationships, limit);
         var tablesById = new Dictionary<Guid, Entity>();
         var resolved = new List<KeyValuePair<Relationship, ResolvedForeignKeyName>>(targets.Count);
 
@@ -604,7 +655,7 @@ public static class ConstraintNames
             tablesById.TryAdd(table.Id, table);
         }
 
-        foreach (var relationship in targets)
+        foreach (var relationship in databaseRelationships)
         {
             if (!string.IsNullOrWhiteSpace(relationship.ConstraintName))
             {
@@ -622,6 +673,12 @@ public static class ConstraintNames
                         new ResolvedForeignKeyName(relationship.ConstraintName, IsDefault: false)
                     )
                 );
+                continue;
+            }
+
+            // 名前の無い論理のリレーションは DB に外部キーを作らないので、既定名を取らない
+            if (relationship.IsLogical)
+            {
                 continue;
             }
 

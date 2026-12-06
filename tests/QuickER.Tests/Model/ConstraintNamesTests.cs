@@ -443,7 +443,7 @@ public class ConstraintNamesTests
     }
 
     /// <summary>
-    /// 外部キーを作らない名前の無い関係の種類（多対多・列ペア無し・列を解決できない・列ペアを持つが親か子の表が図に無い）
+    /// 外部キーを作らない名前の無い関係の種類（多対多・列ペア無し・列を解決できない・列ペアを持つが親か子の表が図に無い・論理のリレーション）
     /// </summary>
     /// <remarks>
     /// 親か子の表が無い 2 つは列ペアを持たせ、表の引き当てを飛ばしたときに外部キーの判定と既定名の組み立てまで届く形にする
@@ -456,6 +456,7 @@ public class ConstraintNamesTests
         "UnresolvedColumn",
         "ParentMissing",
         "ChildMissing",
+        "Logical",
     ];
 
     /// <summary>外部キーを作らない関係の種類の行</summary>
@@ -495,6 +496,7 @@ public class ConstraintNamesTests
                 customers.Id,
                 Guid.NewGuid()
             ),
+            "Logical" => AsLogical(Link(customers, orders, "bill_customer_id")),
             "ManyToMany" => new Relationship
             {
                 SourceEntityId = customers.Id,
@@ -559,7 +561,7 @@ public class ConstraintNamesTests
     /// 既存の制約名の収集が、外部キーを作らない名前の無い関係・名前を持つ関係・親か子の表が図に無い関係の既定名を数えないことを検証する
     /// </summary>
     /// <param name="kind">
-    /// 関係の種類（外部キーを作らない ManyToMany / NoPairs / UnresolvedColumn、列ペアを解決できる名前つきの Named、
+    /// 関係の種類（外部キーを作らない ManyToMany / NoPairs / UnresolvedColumn と名前の無い論理の Logical、列ペアを解決できる名前つきの Named、
     /// 列ペアを持つが親・子の表が図に無い ParentMissing / ChildMissing）
     /// </param>
     /// <param name="extra">主キーの名前のほかに数える名前（無ければ null）</param>
@@ -592,6 +594,158 @@ public class ConstraintNamesTests
             .CollectExisting(diagram, IdentifierLengthLimits.ForDbms(diagram.TargetDbms))
             .Should()
             .BeEquivalentTo(expected);
+    }
+
+    /// <summary>
+    /// 論理の制約の置き方の種類（本物の制約の既定名・合成名と同じ名前や同じ構成列を、論理の制約が先に持つ形）
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item><c>LogicalFkNamedAsDefault</c>：論理の外部キーが本物の名前の無い外部キーの既定名 <c>FK_orders_customers</c> を名前に持つ</item>
+    /// <item><c>LogicalUniqueNamedAsSynthesized</c>：論理の一意制約が本物の名前の無い一意制約の合成名を名前に持つ</item>
+    /// <item><c>LogicalFkNamedAsSynthesized</c>：論理の外部キーが本物の名前の無い一意制約の合成名を名前に持つ</item>
+    /// <item><c>LogicalUniqueUnnamedFirst</c>：同じ構成列の名前の無い論理の一意制約が本物より先に並ぶ（合成名が同じ）</item>
+    /// <item><c>LogicalUniqueNamedAsDefaultFk</c>：論理の一意制約が本物の名前の無い外部キーの既定名 <c>FK_orders_customers</c> を名前に持つ</item>
+    /// </list>
+    /// </remarks>
+    private static readonly string[] LogicalPlacementKinds =
+    [
+        "LogicalFkNamedAsDefault",
+        "LogicalUniqueNamedAsSynthesized",
+        "LogicalFkNamedAsSynthesized",
+        "LogicalUniqueUnnamedFirst",
+        "LogicalUniqueNamedAsDefaultFk",
+    ];
+
+    /// <summary>論理の制約の置き方の種類の行</summary>
+    public static TheoryData<string> LogicalPlacementRows() => new(LogicalPlacementKinds);
+
+    /// <summary>
+    /// 論理の制約があっても、本物の制約の名前が論理の制約を除いた図（<see cref="LogicalConstraints.ForDatabase(ErDiagram)"/>）で
+    /// 求めた名前と同じで、論理の一意制約の合成名は本物の名前を避けることを検証する
+    /// </summary>
+    /// <param name="kind">論理の制約の置き方（<see cref="LogicalPlacementKinds"/>）</param>
+    /// <remarks>
+    /// DDL・差分は DB の図で、ツールの要約・GUI・生成は図全体で名前を求めるので、論理の制約を予約に数えると 2 つの名前が食い違う。
+    /// 本物の制約の名前を論理の制約の名前を避けて決めるか、論理の一意制約の合成名を本物より先に決めると、このテストが赤になる。
+    /// </remarks>
+    [Theory(
+        DisplayName = "本物の制約の名前は論理の制約に左右されず、論理の一意制約の合成名は本物の名前を避ける"
+    )]
+    [MemberData(nameof(LogicalPlacementRows))]
+    public void ResolveNames_RealNamesIgnoreLogicalConstraints(string kind)
+    {
+        var (customers, orders) = BuildCustomersAndOrders();
+        var bill = orders.Columns.Single(column => column.Name == "bill_customer_id");
+        var ship = orders.Columns.Single(column => column.Name == "ship_customer_id");
+        var realUnique = new UniqueConstraint { ColumnIds = [bill.Id] };
+        var realLink = Link(customers, orders, "bill_customer_id");
+        var (logicalUnique, logicalLink) = kind switch
+        {
+            "LogicalFkNamedAsDefault" => (
+                (UniqueConstraint?)null,
+                AsLogical(Link(customers, orders, "ship_customer_id", "FK_orders_customers"))
+            ),
+            "LogicalUniqueNamedAsSynthesized" => (
+                new UniqueConstraint
+                {
+                    Name = "UQ_orders_bill_customer_id",
+                    ColumnIds = [ship.Id],
+                    IsLogical = true,
+                },
+                (Relationship?)null
+            ),
+            "LogicalFkNamedAsSynthesized" => (
+                null,
+                AsLogical(Link(customers, orders, "ship_customer_id", "UQ_orders_bill_customer_id"))
+            ),
+            "LogicalUniqueUnnamedFirst" => (
+                new UniqueConstraint { ColumnIds = [bill.Id], IsLogical = true },
+                null
+            ),
+            "LogicalUniqueNamedAsDefaultFk" => (
+                new UniqueConstraint
+                {
+                    Name = "FK_orders_customers",
+                    ColumnIds = [ship.Id],
+                    IsLogical = true,
+                },
+                null
+            ),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+
+        if (logicalUnique is not null)
+        {
+            orders.UniqueConstraints.Add(logicalUnique);
+        }
+
+        orders.UniqueConstraints.Add(realUnique);
+        var relationships = new List<Relationship> { realLink };
+
+        if (logicalLink is not null)
+        {
+            relationships.Insert(0, logicalLink);
+        }
+
+        var diagram = new ErDiagram
+        {
+            Entities = { customers, orders },
+            Relationships = relationships,
+        };
+        var database = LogicalConstraints.ForDatabase(diagram);
+        var limit = IdentifierLengthLimit.Unlimited;
+
+        var uniqueNames = ConstraintNames.ResolveUniqueConstraintNames(
+            diagram.Entities,
+            diagram.Relationships,
+            limit
+        );
+        var foreignKeyNames = ConstraintNames.ResolveForeignKeyNames(
+            diagram.Entities,
+            diagram.Relationships,
+            limit
+        );
+
+        // DB の図は元の図を書き換えず、本物の制約だけを持つ
+        database.Relationships.Should().Equal(realLink);
+        database
+            .Entities.Single(entity => entity.TableName == "orders")
+            .UniqueConstraints.Should()
+            .Equal(realUnique);
+        uniqueNames[realUnique].Should().Be("UQ_orders_bill_customer_id");
+        foreignKeyNames[realLink].Should().Be("FK_orders_customers");
+        uniqueNames[realUnique]
+            .Should()
+            .Be(
+                ConstraintNames.ResolveUniqueConstraintNames(
+                    database.Entities,
+                    database.Relationships,
+                    limit
+                )[realUnique]
+            );
+        foreignKeyNames[realLink]
+            .Should()
+            .Be(
+                ConstraintNames.ResolveForeignKeyNames(
+                    database.Entities,
+                    database.Relationships,
+                    limit
+                )[realLink]
+            );
+
+        if (kind == "LogicalUniqueUnnamedFirst")
+        {
+            uniqueNames[logicalUnique!].Should().Be("UQ_orders_bill_customer_id_2");
+        }
+    }
+
+    /// <summary>リレーションを論理のリレーションにする（列ペアは解決できるまま＝論理の印だけで外部キーを作らない形）</summary>
+    private static Relationship AsLogical(Relationship relationship)
+    {
+        relationship.IsLogical = true;
+
+        return relationship;
     }
 
     /// <summary>リレーションの親・子の表の Id を差し替える（列ペアはそのまま）</summary>

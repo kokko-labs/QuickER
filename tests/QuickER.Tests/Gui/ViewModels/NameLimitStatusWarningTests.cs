@@ -160,6 +160,13 @@ public class NameLimitStatusWarningTests
 
     private static string? GetColumnName(MainViewModel vm) => vm.Entities[1].Columns[1].Name;
 
+    /// <summary>一意制約の名前と論理の印を、内蔵チャットの upsert と同じ入口で一度に変える</summary>
+    private static void SetUniqueConstraintNameAndLogical(MainViewModel vm, string name)
+    {
+        var constraint = vm.Entities[1].UniqueConstraints[0];
+        vm.ApplyUniqueConstraintNameAndLogical(constraint, name, !constraint.IsLogical);
+    }
+
     /// <summary>名前の確定の行（4 種類の名前の上限超え・上限ちょうど・上限なし・MySQL の表せない文字とファイル名）</summary>
     public static TheoryData<NameEditRow> NameEditRows =>
         new()
@@ -201,6 +208,27 @@ public class NameLimitStatusWarningTests
                 Over(PostgreSql),
                 StatusExpectation.Contains,
                 "63"
+            ),
+            // 内蔵チャットの set_unique_constraint の upsert が名前と論理の印を一度に変える経路
+            // （追跡を止めて 1 履歴で当てるので、NameEdited を通らない）でも同じ警告を出す
+            new NameEditRow(
+                "unique-constraint-name-and-logical-upsert-over-limit",
+                "postgresql",
+                SetUniqueConstraintNameAndLogical,
+                vm => vm.Entities[1].UniqueConstraints[0].Name,
+                Over(PostgreSql),
+                StatusExpectation.Contains,
+                Over(PostgreSql),
+                "63",
+                "postgresql"
+            ),
+            new NameEditRow(
+                "unique-constraint-name-and-logical-upsert-within-limit",
+                "postgresql",
+                SetUniqueConstraintNameAndLogical,
+                vm => vm.Entities[1].UniqueConstraints[0].Name,
+                new string('a', PostgreSql.Max),
+                StatusExpectation.Unchanged
             ),
             // 上限ちょうどの名前は警告しない
             new NameEditRow(
@@ -275,10 +303,30 @@ public class NameLimitStatusWarningTests
         }
     }
 
-    [Fact(DisplayName = "元に戻す・やり直すでは警告しない")]
-    public void UndoRedo_DoesNotWarn()
+    /// <summary>名前の確定の行のうち警告する行（確定の入口ごとに、Undo / Redo で警告しないことを見る）</summary>
+    public static TheoryData<NameEditRow> WarningNameEditRows
     {
-        var vm = CreateVm("postgresql");
+        get
+        {
+            var rows = new TheoryData<NameEditRow>();
+
+            foreach (var row in NameEditRows.Select(data => data.Data))
+            {
+                if (row.Expectation != StatusExpectation.Unchanged)
+                {
+                    rows.Add(row);
+                }
+            }
+
+            return rows;
+        }
+    }
+
+    [Theory(DisplayName = "元に戻す・やり直すでは警告しない")]
+    [MemberData(nameof(WarningNameEditRows))]
+    public void UndoRedo_DoesNotWarn(NameEditRow row)
+    {
+        var vm = CreateVm(row.Dbms);
         var notifications = 0;
         vm.PropertyChanged += (_, e) =>
         {
@@ -287,7 +335,7 @@ public class NameLimitStatusWarningTests
                 notifications++;
             }
         };
-        vm.Entities[1].TableName = Over(PostgreSql);
+        row.Edit(vm, row.Name);
         notifications.Should().BeGreaterThan(0, "名前を確定したときは警告する（対照）");
         notifications = 0;
 

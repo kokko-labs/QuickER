@@ -14,7 +14,8 @@
   - `Column.IsComputed` は欠落＝false で、失われるのは「書き込みから外す」指定だけ（列そのものは `Column` が運ぶ）。生成コードがその列を書きに行き実 DB がエラーを返す従来の挙動へ戻るだけで、図は壊れない（黙ったデータ喪失ではなくエラーとして表に出る）。`bool` なので明示 null はリストと違い修復せず読込を拒否する。ガード：`DocumentFormatTests`（行 `load-json-without-is-computed-yields-false`・`tryload-explicit-null-is-computed-rejected-as-invalid-json`）。
   - `Column.IsIdentity` は欠落＝false で、失われるのは書き込み除外だけ（計算列と同じ判定）。
   - `QueryDefinition.Includes`（名前付きクエリの一緒に取るナビゲーション）は欠落＝空の一覧＝Include なしで、失われるのは「一緒に取る」指定だけ。クエリ・メソッドの署名と DB の内容は残り、再生成の差分（`.Include` が消える）で見える。Include を当てにした呼び出し側では親・子が空になるが、後方互換を考えない方針（2026-12-01）と、Version を上げると古い版の利用者に全部の図で警告が出る費用を比べて無害とみなした。ガード：`DocumentFormatTests`（行 `load-json-without-query-includes-yields-empty-list`）。
-- 0.1.0 以降に v1 のまま足した公開プロパティは上の 4 つ。`Entity.UniqueConstraints`・`Relationship.ColumnPairs` は 0.1.0 以前（`git diff v0.1.0..HEAD -- src/QuickER.Model src/QuickER.Document` で確認済み）。
+  - `Relationship.IsLogical`・`UniqueConstraint.IsLogical`（DB に作らない論理の制約）は欠落＝false＝本物の制約で、失われるのは「DB に作らない」指定だけ（関係・一意制約そのものは残る）。古い版で DDL を作ると制約が出て、同期では外部キー・一意制約の追加の項目として同期の画面に出る（実行の前に見え、黙って DB が変わらない）。DB の行が制約を満たさなければ DB が断る（計算列と同じく、黙ったデータ喪失でなくエラーとして表に出る）。`true` のときだけ書く（`[JsonIgnore(Condition = WhenWritingDefault)]`＝使っていない図のファイルは保存で変わらない）。`bool` なので明示 null は読込を拒否する。ガード：`DocumentFormatTests`（行 `roundtrip-logical-constraint-flags-preserved-and-false-omitted`・`load-json-without-is-logical-yields-false`・`tryload-explicit-null-is-logical-on-relationship-rejected-as-invalid-json`・`tryload-explicit-null-is-logical-on-unique-constraint-rejected-as-invalid-json`）。
+- 0.1.0 以降に v1 のまま足した公開プロパティは上の 6 つ。`Entity.UniqueConstraints`・`Relationship.ColumnPairs` は 0.1.0 以前（`git diff v0.1.0..HEAD -- src/QuickER.Model src/QuickER.Document` で確認済み）。
 - 規則そのものは設計判断で機械検査できないため、ガードはない。
 
 ## 図ファイルの読込検査

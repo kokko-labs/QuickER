@@ -287,6 +287,7 @@ internal static partial class DocumentFormatRows
             .. ReferenceRows(),
             .. ColumnFlagRows(),
             .. KeyOrderAndUniqueRows(),
+            .. LogicalConstraintRows(),
         ];
 
     /// <summary>行を作る</summary>

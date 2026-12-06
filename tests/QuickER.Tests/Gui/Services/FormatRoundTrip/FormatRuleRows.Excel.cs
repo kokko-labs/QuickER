@@ -16,6 +16,7 @@ internal static partial class FormatRuleRows
             .. ExcelWorkbookStructureRules(),
             .. ExcelColumnRowRules(),
             .. ExcelRelationshipRowRules(),
+            .. ExcelLogicalRules(),
         ];
 
     /// <summary>TableDefinitionDocumentImporterTests の書式バージョン・カルチャ・対象 DBMS の規則</summary>

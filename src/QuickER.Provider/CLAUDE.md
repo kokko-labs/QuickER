@@ -821,6 +821,21 @@ SQLite の同期は `SyncPlan.Rebuilds`／`TableRebuildPlan` で表を作り直�
 - 再構築の合成で解決できない項目（同じ計画で消える列の一意制約など）は処理済みにせずセクションへ残してスキップのコメントを出す（`TableRebuildSynthesis` の `IsResolvableInRebuild`＝処理済みにすると何も変えずに成功扱いになる）。作り直す理由になる項目（`TableRebuildDialects.IsTriggerKind` の種類）が 1 つも解決できない表は作り直さず、その表の項目は全部セクションに残る（作り直すと、何も変えない再構築が走る）。
 - 固定は `TableRebuildAttributeDetectorTests`・期待の行 `plan-rebuild-*`（`plan-rebuild-alter-column-keeps-live-column-identity`・`plan-rebuild-column-changes-without-alter-pk-keep-live-pk`・`plan-rebuild-dropped-table-is-not-rebuilt`・`plan-rebuild-unresolvable-item-stays-in-section`・`plan-rebuild-no-resolvable-trigger-does-not-rebuild`）・実 SQLite の行 `realdb-rebuild-*`。mutation 実証済み。
 
+### 論理の制約と差分
+
+DB に作らない論理の外部キー・一意制約（`Relationship.IsLogical`・`UniqueConstraint.IsLogical`。Model の規則は `src/QuickER.Model/CLAUDE.md`「論理の制約（LogicalConstraints）」）を、DDL と差分は DB の図だけで扱う。
+
+- DB の図（`LogicalConstraints.ForDatabase`＝論理の制約を除いた図）を作る入口は 3 つ：DDL の 2 つ（基底 `DdlGeneratorBase.Build` と `SqliteDdlGenerator.Build` の冒頭）と差分の 1 つ（`SchemaDiffService.Compute` の冒頭）。下流（入口の検証・名前の解決・制約行・差分の照合・同期の計画・同期スクリプト）は DB の図だけを受け取り、元の図を読み直さない。同期の計画は差分の項目だけを受けるので、論理の制約の追加・削除の項目を持たない。
+  - 壊すと：DDL が論理の制約を作り、差分が論理の制約の追加を出す。下流で印を読むと、入口で除いた制約を経路ごとに別々に扱う写しができる。
+- 論理の制約と同じ列の DB の制約は、差分の削除にしない（`LogicalConstraintDrops`）。差分の入口で元の図の論理の制約から鍵を集め（`Collect`。外部キーは子の表・親の表・列ペアの集合、一意制約は表と列の集合。名前・参照アクション・一意制約の列の並びは見ない）、作り直しの畳み込みの後に、鍵の合う純粋な削除（`DropForeignKey`・`DropUniqueConstraint`）だけを外す（`Covers`）。
+  - 論理の制約は DB の制約を作らないが、DB にある同じ列の制約を消す理由にもしない（「DB と連動しない」）。名前だけ合う別の列の論理の制約は削除を止めない。
+  - 外すのは畳み込みの後：DB の制約の名前を引き継いだ本物の制約への作り直し（`AlterForeignKey`・`AlterUniqueConstraint`）は、同じ列の論理の制約があっても残す。畳み込みの前に外すと、作り直しの片方（削除）が消えて追加だけが残り、同じ名前の追加が DB で断られる。
+  - 名前の無い一意制約を列の並びで名前の段に組まない実 SQLite の取込では、同じ列の DB の一意制約の削除も論理の一意制約が止める（期待の行の実 SQLite の段）。
+- 取込のマージ（`DiagramMergeReconciler.Reconcile`）は、論理の印を運ばない取込（DB 取込・C# リバース）では現在の図の論理の制約を保つ：同じ列の並びの一意制約・Id を引き継いだ同じリレーションに印を付け、取込に無ければ、構成列・両端の表と列ペアの列がそろうときだけ足し戻す。印を運ぶ取込（Excel 定義書＝`importCarriesLogicalFlags: true`）は取込の印を採る。
+  - 壊すと：DB を取り込み直すたびに論理の制約が消えるか本物の制約に戻り、次の DDL・同期が DB に制約を作る。
+- 図の構造の指紋（`SchemaSignature.Compute`）は論理の印を数える（印だけを変えた取込でも置き換えの確認を出す）。
+- ガード：期待の行 `logical-constraints-are-not-added`・`logical-constraints-keep-live-constraints-on-same-columns`・`logical-constraint-named-like-live-on-other-columns-still-drops`・`logical-constraint-on-same-columns-keeps-alter-of-real-constraint`・`logical-unique-on-same-columns-keeps-alter-by-synthesized-name`（網と 5 方言の実 DB）・`DialectDdlTableTests`（行 `ddl-logical-constraints-omitted`・`sync-add-table-logical-constraints-omitted`・`ddl-logical-names-do-not-shift-real-names`）・`FormatMergeTests`（行 `merge-reconcile-logical-*`・`merge-excel-logical-flags-*`）・`rule:logical-constraint-reads`（`QuickER.Provider*` が論理の印を読むのは、差分の入口の鍵・取込のマージ・構造の指紋の 6 か所だけ。自己検査の行 `logical-constraint-reads-forms`）。
+
 ### 同期の総当たりと期待の行
 
 - 同期計画の単体テストと実 DB の同期の統合テストは、期待の行（`SyncPlanExpectationRows.*.cs`）と同期計画の総当たりへ寄せてある。行の書き方と照合の仕組みは `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「期待の行と実 DB の段」。

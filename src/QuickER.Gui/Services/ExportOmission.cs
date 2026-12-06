@@ -72,4 +72,7 @@ public enum ExportOmissionKind
 
     /// <summary>DB が採番する列（ID 列）の指定（取り込むと通常の列になる）</summary>
     IdentityColumn,
+
+    /// <summary>外部キー・一意制約を DB に作らない指定（論理の制約。本物の制約として書き出し、取り込むと DB に作る制約になる）</summary>
+    LogicalConstraint,
 }

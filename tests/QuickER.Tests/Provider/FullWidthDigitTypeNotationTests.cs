@@ -28,13 +28,14 @@ public sealed class FullWidthDigitTypeNotationTests
             .Should()
             .BeFalse();
         MermaidImporter.DenormalizeDataType($"varchar_{Fifty}").Should().Be($"varchar_{Fifty}");
-        TableDefinitionDocumentImporter.ParseUniqueConstraintNumbers("UQ１").Should().BeEmpty();
+        TableDefinitionDocumentImporter.ParseUniqueConstraintLabels("UQ１").Should().BeEmpty();
         TableDefinitionDocumentImporter
-            .ParseUniqueConstraintNumbers($"UQ1{Two}")
+            .ParseUniqueConstraintLabels($"UQ1{Two}")
             .Should()
             .BeEmpty("全角の数字が続くラベルを途中までの番号として読まない");
         TableDefinitionDocumentImporter
-            .ParseUniqueConstraintNumbers("PK/UQ1,UQ12")
+            .ParseUniqueConstraintLabels("PK/UQ1,UQ12")
+            .Select(label => label.Number)
             .Should()
             .Equal(1, 12);
     }

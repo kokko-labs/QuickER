@@ -35,12 +35,17 @@ public static class DiagramMergeReconciler
     /// <param name="importedEntities">取込結果のエンティティ（Id・Memo をその場で書き換える）</param>
     /// <param name="importedRelationships">取込結果のリレーション（参照 Id をその場で書き換える）</param>
     /// <param name="preserveExistingMemo">一致エンティティの Memo に現在図の値を温存するか（DB=true / Excel=false）</param>
+    /// <param name="importCarriesLogicalFlags">
+    /// 取込側が論理の制約の印（<see cref="Relationship.IsLogical"/>・<see cref="UniqueConstraint.IsLogical"/>）を運ぶか
+    /// （Excel 定義書=true。DB と C# リバース=false＝現在図の論理の制約を保つ）
+    /// </param>
     /// <returns>Id 書換え済みのエンティティ・リレーションと、生存クエリ・壊れクエリの一覧・説明上書き件数</returns>
     public static DiagramMergeResult Reconcile(
         ErDiagram current,
         IReadOnlyList<Entity> importedEntities,
         IReadOnlyList<Relationship> importedRelationships,
-        bool preserveExistingMemo
+        bool preserveExistingMemo,
+        bool importCarriesLogicalFlags = false
     )
     {
         // 取込結果 Id → 現在図 Id の対応表（エンティティ・列）と、Memo 温存用の現在図エンティティ参照
@@ -159,13 +164,27 @@ public static class DiagramMergeReconciler
         // 同じリレーションは現在図の Id を引き継ぐ（名前付きクエリの Include がリレーションの Id で指すため）
         var relationshipIdMap = MapRelationshipIds(current.Relationships, importedRelationships);
 
+        // 論理の制約は DB に作らないので、DB と C# リバースの取込には現れない。現在図の論理の制約を保つ
+        // （Excel 定義書は論理の制約も書くので、取込側の印をそのまま採る）
+        var mergedRelationships = importedRelationships;
+
+        if (!importCarriesLogicalFlags)
+        {
+            KeepLogicalUniqueConstraints(current, importedEntities);
+            mergedRelationships = KeepLogicalRelationships(
+                current,
+                importedEntities,
+                importedRelationships
+            );
+        }
+
         // 現在図のクエリを、マージ後の図で Guid 参照が解決できるかで生存/壊れに振り分ける
         var (surviving, broken) = ClassifyQueries(current.Queries, importedEntities);
 
         return new DiagramMergeResult
         {
             Entities = importedEntities,
-            Relationships = importedRelationships,
+            Relationships = mergedRelationships,
             RelationshipIdMap = relationshipIdMap,
             SurvivingQueries = surviving,
             BrokenQueries = broken,
@@ -278,6 +297,142 @@ public static class DiagramMergeReconciler
 
         return true;
     }
+
+    /// <summary>現在図の論理の一意制約を、Id を寄せた取込側の同じ表へ写す（同じ列の並びの取込の一意制約は論理にする）</summary>
+    /// <remarks>
+    /// <para>
+    /// 取込側に同じ列の並び（列 Id）の一意制約があれば、それを論理にする（差分は論理の一意制約と同じ列の DB の制約を
+    /// 消さないので、DB に残った制約が取込に現れる）。無ければ現在図の論理の一意制約の複製を足す。
+    /// </para>
+    /// <para>
+    /// 取込側に無い表の制約と、構成列のどれかが取込側に無い制約は落とす（取込が消した表・列を指す制約を残さない）
+    /// </para>
+    /// </remarks>
+    private static void KeepLogicalUniqueConstraints(
+        ErDiagram current,
+        IReadOnlyList<Entity> importedEntities
+    )
+    {
+        var importedById = new Dictionary<Guid, Entity>();
+
+        foreach (var entity in importedEntities)
+        {
+            importedById.TryAdd(entity.Id, entity);
+        }
+
+        foreach (var currentEntity in current.Entities)
+        {
+            if (!importedById.TryGetValue(currentEntity.Id, out var importedEntity))
+            {
+                continue;
+            }
+
+            var columnIds = importedEntity.Columns.Select(column => column.Id).ToHashSet();
+
+            foreach (var logical in currentEntity.UniqueConstraints.Where(u => u.IsLogical))
+            {
+                var same = importedEntity.UniqueConstraints.FirstOrDefault(u =>
+                    !u.IsLogical && u.ColumnIds.SequenceEqual(logical.ColumnIds)
+                );
+
+                if (same is not null)
+                {
+                    same.IsLogical = true;
+                    continue;
+                }
+
+                if (logical.ColumnIds.Count > 0 && logical.ColumnIds.All(columnIds.Contains))
+                {
+                    importedEntity.UniqueConstraints.Add(logical.Clone(preserveId: true));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 現在図の論理のリレーションを取込側へ保ち、保った後のリレーションの並びを返す（論理が無ければ取込の並びのまま）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 同じリレーションの判定は Id の引き継ぎ（<see cref="MapRelationshipIds"/>）と同じ規則で、現在図の論理の
+    /// リレーションの Id を引き継いだ取込のリレーションを論理にする（DB に同じ列の外部キーが残っていた形）。
+    /// 引き継がれなかった論理のリレーションは、複製を末尾に足す。
+    /// </para>
+    /// <para>
+    /// 両端の表か列ペアの列のどれかが取込側に無いリレーションは落とす（取込が消した表・列を指すリレーションを残さない）
+    /// </para>
+    /// </remarks>
+    private static IReadOnlyList<Relationship> KeepLogicalRelationships(
+        ErDiagram current,
+        IReadOnlyList<Entity> importedEntities,
+        IReadOnlyList<Relationship> importedRelationships
+    )
+    {
+        var logicalRelationships = current.Relationships.Where(r => r.IsLogical).ToList();
+
+        if (logicalRelationships.Count == 0)
+        {
+            return importedRelationships;
+        }
+
+        var logicalIds = logicalRelationships.Select(r => r.Id).ToHashSet();
+        var importedIds = new HashSet<Guid>();
+
+        foreach (var imported in importedRelationships)
+        {
+            importedIds.Add(imported.Id);
+
+            if (logicalIds.Contains(imported.Id))
+            {
+                imported.IsLogical = true;
+            }
+        }
+
+        var columnsByEntity = new Dictionary<Guid, HashSet<Guid>>();
+
+        foreach (var entity in importedEntities)
+        {
+            columnsByEntity.TryAdd(
+                entity.Id,
+                entity.Columns.Select(column => column.Id).ToHashSet()
+            );
+        }
+
+        var merged = importedRelationships.ToList();
+
+        foreach (var logical in logicalRelationships)
+        {
+            if (
+                !importedIds.Contains(logical.Id)
+                && columnsByEntity.TryGetValue(logical.SourceEntityId, out var sourceColumns)
+                && columnsByEntity.TryGetValue(logical.TargetEntityId, out var targetColumns)
+                && logical.ColumnPairs.All(pair =>
+                    sourceColumns.Contains(pair.SourceColumnId)
+                    && targetColumns.Contains(pair.TargetColumnId)
+                )
+            )
+            {
+                merged.Add(CopyRelationship(logical));
+            }
+        }
+
+        return merged;
+    }
+
+    /// <summary>リレーションの複製（同じ Id・列ペアは複製）</summary>
+    private static Relationship CopyRelationship(Relationship relationship) =>
+        new()
+        {
+            Id = relationship.Id,
+            SourceEntityId = relationship.SourceEntityId,
+            TargetEntityId = relationship.TargetEntityId,
+            Type = relationship.Type,
+            ColumnPairs = relationship.ColumnPairs.Select(pair => pair.Clone()).ToList(),
+            ConstraintName = relationship.ConstraintName,
+            OnDelete = relationship.OnDelete,
+            OnUpdate = relationship.OnUpdate,
+            IsLogical = relationship.IsLogical,
+        };
 
     /// <summary>
     /// 取込結果のリレーションのうち、現在図の同じリレーションに当たるものの Id を現在図の Id へ書き換え、

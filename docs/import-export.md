@@ -36,6 +36,7 @@ For C# code, see [C# code](#c-code-cs).
 | Foreign key column mappings | ✅ (a relationship without a column mapping is not written, with a notice) | Dropped with a notice (the import infers them from the parent's primary key) | ✅ | ✅ |
 | Referential actions | ✅ (`restrict` becomes `NO ACTION`) | Dropped with a notice | ✅ | ✅ |
 | Foreign key constraint names | ✅ | Kept only for labels that qualify (the rest with a notice) | ✅ | ✅ |
+| Logical-only flag of relationships and unique constraints | Dropped with a notice (written as real constraints) | Dropped with a notice (written as real constraints) | ✅ | ✅ |
 | Computed column setting | Dropped with a notice (becomes an ordinary column) | Dropped with a notice | Taken over by the merge import | ✅ |
 | Settings of columns the database numbers (identity columns) | Dropped with a notice (becomes an ordinary column) | Dropped with a notice | Taken over by the merge import | ✅ |
 | Named queries | Dropped with a notice | Dropped with a notice | Preserved by the merge import | ✅ |
@@ -161,6 +162,8 @@ In the key column, `UQ{n}` marks unique constraints and the same number means th
 The document carries neither the order of a constraint's columns, nor which columns are computed or numbered by the database, nor the order of a composite primary key, so the merge import takes them from the current diagram: a unique constraint over the same set of columns as one in the current diagram keeps that constraint's column order and, if it has one, its name, and a matching column keeps its computed setting and its setting as a column the database numbers.
 When the primary key has the same set of column names as in the current diagram, the key keeps the order the current diagram set explicitly (the same rule as the merge import of C# code).
 For a relationship whose constraint name cell is empty, see [Rules shared by the formats](#rules-shared-by-the-formats).
+A logical unique constraint is marked `LUQ{n}` instead of `UQ{n}`, and a logical relationship has `Logical` in the "DB constraint" column of the relationship sheet (real ones leave the cell empty).
+The import takes the flags the workbook carries, so a constraint missing from the workbook is treated as deleted, and a workbook without that column reads as having no logical relationship.
 Sheet roles are identified by hidden definition tags, so the sheets can be renamed or translated and still import.
 **Excel files created by other applications cannot be imported directly**, though: to migrate definition documents you already have, transcribe them into QuickER's document format once.
 The target DBMS is embedded in the document and restored, dialect and all, on import.
@@ -301,6 +304,7 @@ Mermaid has no syntax for a composite primary key's own column order, since each
 Information the chosen format cannot represent is listed in the completion dialog (once per format per session, so it does not become noise).
 Mermaid cannot express descriptions, memos, nullability (the import makes only primary key columns NOT NULL), composite unique constraints, unique constraint names, foreign key column mappings, referential actions, named queries, computed columns, settings of columns the database numbers (identity columns), a single-column unique constraint on a primary key or foreign key column (the column's one marker is `PK` or `FK`), or a composite primary key order that differs from the column order, so it reports whichever of those the diagram actually contains, along with column names, types and table names it had to rewrite, relationship constraint names the import would not read back, column mappings the import would infer for a relationship that had none, and primary key columns' foreign key markers the import would not infer back.
 For DBML only table memos, named queries, computed columns and settings of columns the database numbers (both come back as ordinary columns), foreign key markers on columns that are not the child side of any relationship, and relationships left out because their columns cannot be written are reported (`Note` is used for the description, so carrying a memo would need a non-standard extension, and interoperability with other tools was given priority).
+Both also report logical relationships and logical unique constraints, which neither format can mark: they are written as real constraints, and an import reads them as real ones.
 SQL DDL and the definition documents report nothing, because the only things they drop are the ones that format is not meant to carry.
 
 ### Excel definition documents (.xlsx)
@@ -309,6 +313,8 @@ Outputs a definition document consisting of a table list, a relationship list, a
 Besides `PK` and `FK{n}`, the key column shows unique constraints as `UQ{n}` (combined as in `PK/UQ1` or `FK1/UQ2`).
 `PK` carries no ordinal, so a composite primary key's own column order is not carried by the document either: a merge import keeps the current diagram's order when the key has the same set of columns, and any other import restores the key in column order.
 `n` follows the order the constraints appear in, and **the same number means the same constraint**, so a composite constraint puts the same number on every column it covers (a composite foreign key works the same way).
+A logical unique constraint is written `LUQ{n}` instead of `UQ{n}`.
+The relationship list has a "DB constraint" column that holds `Logical` for a logical relationship and stays empty otherwise.
 
 The relationship list keeps one row per relationship: a composite foreign key lists its columns comma-separated in the referencing and referenced column cells, in declaration order (`TenantRef, RegionRef` / `TenantId, RegionCode`).
 Re-importing splits them back into column pairs, and both sides must list the same number of columns.
@@ -347,6 +353,7 @@ Neither format is affected by the on-screen zoom level.
 | Size cap | 100 million pixels in total (see below) | None |
 
 Clear the selection before exporting a PNG.
+A logical relationship is drawn as a dashed line in both formats and in print.
 
 Very large diagrams are scaled down before they are rasterized.
 PNG is capped at 100 million pixels in total (width x height); above that the image is shrunk to fit, keeping its aspect ratio, and the completion dialog reports the full size and the size that was actually saved.

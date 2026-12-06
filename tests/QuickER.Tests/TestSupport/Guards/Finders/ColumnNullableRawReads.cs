@@ -46,7 +46,7 @@ internal static class ColumnNullableRawReads
     }
 
     /// <summary>名前が代入の左辺（<c>c.IsNullable = …</c>・初期化子と <c>with</c> の <c>IsNullable = …</c>）か</summary>
-    private static bool IsWriteTarget(IdentifierNameSyntax name)
+    internal static bool IsWriteTarget(IdentifierNameSyntax name)
     {
         SyntaxNode target =
             name.Parent is MemberAccessExpressionSyntax access && access.Name == name
@@ -57,7 +57,7 @@ internal static class ColumnNullableRawReads
     }
 
     /// <summary>名前が <c>nameof(...)</c> の中か</summary>
-    private static bool IsInsideNameOf(IdentifierNameSyntax name) =>
+    internal static bool IsInsideNameOf(IdentifierNameSyntax name) =>
         name.Ancestors()
             .OfType<InvocationExpressionSyntax>()
             .Any(invocation =>

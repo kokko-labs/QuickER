@@ -33,7 +33,7 @@
 - 提示は `ShowInformationDetails`（要約＝完了文＋導入文・詳細＝項目の箇条書き。型変換警告と同じ形式）で、**形式ごとにセッション 1 回**だけ。Mermaid は NOT NULL 列がある限りほぼ必ず立ち、毎回出すと通知が形骸化する（`_omissionNotifiedFormats`。未対応方言フォールバックの `_fallbackWarningShown` と同じ流儀）。
 - **SQL DDL・Excel/HTML 定義書・画像は告知しない**。落ちるものが「その形式の目的上、出さないのが正しいもの」ばかりで、告知すると本当に危険な欠落が埋もれる。
 
-### Mermaid の欠落（18 種）
+### Mermaid の欠落（19 種）
 - テーブル説明／メモ／列の説明／複合 UNIQUE 制約／UNIQUE 制約名／参照アクション／名前付きクエリ。
 - NULL 許可：主キーでない NOT NULL 列があるときだけ（取込は主キーの標識の列を NOT NULL に戻すので、主キーの NOT NULL だけでは落ちるものが無い）。ガード：`FormatRoundTripTests`（形の行の告知の期待と表明 (2)。Mermaid の `Reinferred` に NULL 許可を宣言しない）。
 - FK 列ペア：列ペアを持つリレーションがあるときと、列ペアの無いリレーションに取込が親の主キーからペアを推論するとき（推論したペアの子の列の印は、エンジンでは列ペアの違いの一部として数える）。ガード：`FormatRoundTripTests`（形の行 `excel-pairless-relationships`・`dbml-pairless-relationship-omitted-*`・`dbml-relationship-to-table-without-columns-onetomany`・`dbml-relationship-without-child-columns-carries-no-marker-pairless-one-to-many`・推論しない図は `mermaid-quoted-entity-name-*`）。
@@ -45,19 +45,21 @@
 - 主キー列・外部キー列の単一列 UNIQUE（`UniqueConstraintOnKeyColumn`）：キー標識は 1 つで PK > FK > UK。主キー列でも図の制約（名前・DDL の UNIQUE）は戻らない。判定は出力と `KeyMarker` を共有する。ガード：`FormatRoundTripTests`（形の行 `mermaid-unique-on-*`・`dbml-omissions-memo-and-named-query`）。
 - 主キー列の外部キーの印（`ForeignKeyMarkerOnPrimaryKeyColumn`）：キー標識は PK が優先で書けず、取込の列ペアの推論がその列を子に選んだときだけ戻る。ガード：`FormatRoundTripTests`（形の行 `dbml-primary-key-child-column-is-carried`・戻る図は `mermaid-identifying-relationship`）。
 - リレーションの制約名：素で書けない名前は関係行のラベルを引用して書き、取込は引用ラベルを採らない。ガード：`FormatRoundTripTests`（形の行 `mermaid-quoted-constraint-label-*`・`mermaid-plain-constraint-label-*`・`mermaid-plain-constraint-name-not-read-back-*`・`mermaid-unnamed-relationships-not-reported`）・`FormatRoundTripTests`（形の行の告知の期待＝`mermaid-quoted-constraint-label-*`・`mermaid-plain-constraint-name-not-read-back-*`・`mermaid-primary-key-order-*`・`mermaid-omissions-*`・`dbml-omissions-*`・`mermaid-unique-on-*`・`dbml-primary-key-child-column-is-carried`・`excel-pairless-relationships` ほか）。
+- 外部キー・一意制約を DB に作らない指定（`LogicalConstraint`）：DBML と同じ（下の「DBML の欠落」）。
 - 取込の規則で決まる 3 つ（制約名・推論される列ペア・主キー列の外部キーの印）は、出力を `MermaidImporter.Parse` で実際に取り込み直し、書いた順に表・列・リレーションを突き合わせて判定する（取込の規則を出力側へ写さない）。取り込み直しは `DetectOmissions` の 1 回の呼び出しにつき多くとも 1 回（`Lazy` で 3 判定が共有し、要る判定が無ければ取り込まない）。取込が失敗する図は、名前と印は戻らない側・推論されるペアは無い側へ倒す。
 
-### DBML の欠落（6 種）
+### DBML の欠落（7 種）
 - DBML はテーブル説明を標準 `Note:` 行、制約名を名前付き Ref（`Ref 名前: …`）、参照アクションを Ref 行の端点の後ろの設定ブロック（`delete` / `update`）で往復対応している。
   - 既定 NoAction は出力を省略し、DBML の `restrict` は取込で NoAction へ倒れる。
   - 出力は DBML 標準の記法だけ（`@dbml/core` が読める）。素の名前は ASCII の英数字・アンダースコアだけで、それ以外は日本語も引用する。
-- 欠落になるのは次の 6 種だけ。
+- 欠落になるのは次の 7 種だけ。
   - メモ：`Note` を説明に使うので、独自拡張なしには載せられない割り切り。
   - 名前付きクエリ。
   - どのリレーションの子側の列でもない列の外部キー印：DBML に列単独で印を付ける設定が無い。判定は `DbmlExporter.HasForeignKeyMarkerOutsideRelationships`。
   - 計算列。
   - DB が採番する列。
   - 端点の列を書けないため `Ref` 行を出さないリレーション：列ペアの無い 1 対 1・1 対多（先頭列で代用すると、取込が定義していない外部キーを作る）、列の無いテーブルにつながる多対多。出すかの判定は出力と告知が `DbmlExporter.ResolveEndpointColumns` を共有する。
+  - 外部キー・一意制約を DB に作らない指定（`LogicalConstraint`）：記法が無いので論理の制約は本物の制約として書き出し、取込は本物として読む。判定は Model の `LogicalConstraints.HasAny`（図に論理のリレーションか論理の一意制約がある）で、Mermaid と共有する。エンジンでは面 `LogicalRelationship`・`LogicalUnique` が告知に対応し、DBML・Mermaid は運ばない面として宣言しない（告知する形式の規則）。ガード：`FormatRoundTripTests`（形の行 `logical-relationship-carried-by-excel-reported-by-dbml-mermaid`・`logical-unique-carried-by-excel-reported-by-dbml-mermaid`＝リレーションだけ・一意制約だけの図の両方で告知する）。
 
 ## 一意制約・主キーの順序・列ペアの入出力
 モデルの規則は `src/QuickER.Model/CLAUDE.md`「一意制約」「主キーの順序の出力判定」「リレーションの列ペア」。ここでは各形式での扱いだけを置く。
@@ -66,6 +68,13 @@
 - DBML：単一列無名は列設定 `unique`、複合／名前付きは `Indexes { … [unique, name: …] }`。往復できる。
 - Mermaid：**単一列制約のみ** UK。複合は構文が無く非出力の割り切り。
 - Excel/HTML 定義書：キー列 `UQ{n}`、同番＝同一制約で複合を表現する。Excel 取込は制約名が落ちて合成名になり、構成列は列の並び順になる。マージ取込では、構成列の集合が同じ現在図の制約から順序と名前を引き継ぐ（`TableDefinitionMergePostProcessor`）。
+
+### 論理の制約（Excel 定義書）
+モデルの規則は `src/QuickER.Model/CLAUDE.md`「論理の制約（LogicalConstraints）」。Excel 定義書は論理の印を運び、書式バージョン（`FormatVersionValue`）は上げない。
+- リレーション一覧：備考の後ろの最後の列（`TableDefinitionDocumentLayout.RelationshipDbConstraintColumn`＝11 列目・見出しは resx の `TableDoc_Header_DbConstraint`）に、DB に作らないリレーションだけ言語に依らない語 `Logical` を書き、DB に作るものは空欄。取込は空欄を偽・`Logical`（大文字小文字を区別しない）を真で読み、ほかの値は行を名指しして断る（`TableDoc_RelUnknownConstraintKind`。読み捨てると DB に作らないつもりの外部キーを DB に作る）。この列を持たないブックは空欄＝DB に作る制約として読む（列を備考の後ろに置くのはこのため）。
+- 一意制約：キー欄に本物と同じ連番で `LUQ{n}` と書く（`TableDefinitionContentBuilder.BuildUniqueConstraintLabels`。HTML 定義書も同じ部品を通すので `LUQ{n}` になる。HTML のリレーション一覧には列を足さない）。取込は前に文字が続くラベルを読まない（`LUQ1` の中の `UQ1`・`XUQ1`）。同じ番号を `UQ{n}` と `LUQ{n}` の両方で書いたシートは断る（`TableDoc_UniqueConstraintMixedLogical`）。
+- マージ取込は印を運ぶ取込として取込の印を採る（`DiagramImportService.MergeTableDefinition`。`src/QuickER.Provider/CLAUDE.md`「論理の制約と差分」）。
+- ガード：`FormatRoundTripTests`（形の行 `logical-relationship-carried-by-excel-reported-by-dbml-mermaid`＝見出しの最後の列が定数と一致・`logical-unique-carried-by-excel-reported-by-dbml-mermaid`／規則の行 `excel-rule-logical-cell-is-read-ignoring-case`・`excel-rule-cleared-logical-cell-reads-real-relationship`・`excel-rule-workbook-without-db-constraint-column-reads-real-relationships`・`excel-rule-unknown-db-constraint-value-is-rejected`・`excel-rule-luq-label-reads-logical-unique`・`excel-rule-uq-after-other-letter-is-not-read`・`excel-rule-same-number-as-uq-and-luq-is-rejected`）・`FormatMergeTests`（行 `merge-excel-logical-flags-carried-by-workbook-are-kept`・`merge-excel-logical-flags-cleared-in-workbook-replace-current`・`merge-excel-logical-flags-set-in-workbook-are-taken`）。C# リバースは印を運ばず（運ばない面として宣言）、マージ取込が現在の図の印を戻す（`MergeRestores`）。
 
 ### 主キーの順序
 - DBML：順序が列の並びと食い違うテーブルだけ、主キーを列の `pk` でなく `Indexes` 先頭の `(列, …) [pk]` で書く。取込は `[pk]` 索引を構成列と順序として読む（一意制約は作らない・索引の名前は捨てる）。列の `pk` と集合が違う／`[pk]` 索引が 2 つ／索引内の同じ列の重複は、行を名指しして断る。

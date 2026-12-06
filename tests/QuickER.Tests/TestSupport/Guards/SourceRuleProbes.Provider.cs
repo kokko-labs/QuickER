@@ -576,6 +576,56 @@ internal static partial class SourceRuleProbes
                     ),
                 ]
             ),
+            // 論理の印の読み取り（リレーションと一意制約の素の・否定・?. ・プロパティパターン・代入の右辺・ラムダの中）を拾い、書き込み
+            // （代入の左辺・初期化子）・nameof・ほかの型の IsLogical は拾わない
+            new SourceRuleProbe(
+                "logical-constraint-reads-forms",
+                "logical-constraint-reads",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        """
+                        using System.Collections.Generic;
+                        using System.Linq;
+                        using QuickER.Model;
+
+                        internal sealed class OtherShape
+                        {
+                            public bool IsLogical { get; set; }
+                        }
+
+                        internal static class Probe
+                        {
+                            public static bool Plain(Relationship relationship) => relationship.IsLogical;
+
+                            public static bool Negated(UniqueConstraint constraint) => !constraint.IsLogical;
+
+                            public static bool? Conditional(Relationship? relationship) => relationship?.IsLogical;
+
+                            public static bool Pattern(UniqueConstraint constraint) => constraint is { IsLogical: true };
+
+                            public static void CopiedFrom(Relationship target, Relationship source) => target.IsLogical = source.IsLogical;
+
+                            public static bool InLambda(IEnumerable<UniqueConstraint> constraints) => constraints.Any(c => c.IsLogical);
+
+                            public static void Written(Relationship relationship) => relationship.IsLogical = false;
+
+                            public static UniqueConstraint Initialized() => new UniqueConstraint { IsLogical = true };
+
+                            public static string Named() => nameof(Relationship.IsLogical);
+
+                            public static bool Other(OtherShape shape) => shape.IsLogical;
+                        }
+                        """,
+                        "Plain",
+                        "Negated",
+                        "Conditional",
+                        "Pattern",
+                        "CopiedFrom",
+                        "InLambda"
+                    ),
+                ]
+            ),
             // 差分の項目の Column の DataType を、素の・! の・?. の読み取りで拾い（ラムダの中は外側のメソッドの名前）、OldColumn・
             // live の列・別の変数へ取った列は拾わない
             new SourceRuleProbe(

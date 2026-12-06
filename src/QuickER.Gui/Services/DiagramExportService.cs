@@ -305,6 +305,7 @@ internal sealed class DiagramExportService(
             ExportOmissionKind.RelationshipConstraintName =>
                 Strings.ExportOmission_RelationshipConstraintName,
             ExportOmissionKind.IdentityColumn => Strings.ExportOmission_IdentityColumn,
+            ExportOmissionKind.LogicalConstraint => Strings.ExportOmission_LogicalConstraint,
             _ => kind.ToString(),
         };
 }

@@ -84,7 +84,8 @@ public static partial class DbmlExporter
     /// 参照アクション（<c>delete</c> / <c>update</c>）をすべて表現できる。載せられないのは、<c>Note</c> を説明に
     /// 使うため独自拡張なしでは書けないテーブルのメモと、DBML がそもそも持たない名前付きクエリ定義・計算列の指定と、
     /// <c>Ref</c> 行の子側の列にならない列に付いた外部キーの印（<see cref="HasForeignKeyMarkerOutsideRelationships"/>）と、
-    /// 端点の列を書けないために <c>Ref</c> 行を出さないリレーション（<see cref="ResolveEndpointColumns"/>）。
+    /// 端点の列を書けないために <c>Ref</c> 行を出さないリレーション（<see cref="ResolveEndpointColumns"/>）と、
+    /// 外部キー・一意制約を DB に作らない指定（論理の制約は本物の制約として書き出す）。
     /// 中身が実際に入っているときだけ返す（空の説明では告知しない）
     /// </remarks>
     public static IReadOnlyList<ExportOmissionKind> DetectOmissions(ErDiagram diagram)
@@ -112,6 +113,8 @@ public static partial class DbmlExporter
                 diagram.Entities.Any(entity => entity.Columns.Any(column => column.IsIdentity)),
                 ExportOmissionKind.IdentityColumn
             ),
+            // DBML は DB に作らない指定を書けないので、論理の制約は本物の制約として書き出す
+            (LogicalConstraints.HasAny(diagram), ExportOmissionKind.LogicalConstraint),
         };
 
         return checks.Where(check => check.Detected).Select(check => check.Kind).ToList();

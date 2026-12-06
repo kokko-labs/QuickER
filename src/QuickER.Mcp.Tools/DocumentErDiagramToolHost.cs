@@ -402,7 +402,7 @@ public static partial class DocumentErDiagramToolHost
                 var targetName = target?.TableName ?? "(unknown)";
                 sb.Append(
                         ToolResponseText.ToSingleLine(
-                            $"  {sourceName} → {targetName} ({rel.Type}{DescribeColumnPairs(rel, source, target)}){DescribeConstraintName(rel, ddlNames)}"
+                            $"  {sourceName} → {targetName} ({rel.Type}{DescribeColumnPairs(rel, source, target)}{(rel.IsLogical ? ", logical" : string.Empty)}){DescribeConstraintName(rel, ddlNames)}"
                         )
                     )
                     .Append('\n');
@@ -857,24 +857,33 @@ public static partial class DocumentErDiagramToolHost
             );
         }
 
-        var childColumnNames = columnPairs!
-            .Select(pair => target.Columns.First(c => c.Id == pair.TargetColumnId).Name)
-            .ToList();
-        var (constraintName, nameError) = ResolveNewForeignKeyName(
-            args,
-            target.TableName,
-            source.TableName,
-            childColumnNames,
-            ConstraintNames.CollectExisting(
-                schema,
-                IdentifierLengthLimits.ForDiagramTarget(schema.TargetDbms)
-            ),
-            IdentifierLengthLimits.ForDiagramTarget(schema.TargetDbms)
-        );
+        var isLogical = GetBool(args, "is_logical") ?? false;
+        string? constraintName = null;
 
-        if (nameError is not null)
+        // 名前の無い論理のリレーションは既定名を取らない（Model の名前の解決と同じ規則）。名前を指定したら衝突を検査する
+        if (!isLogical || !string.IsNullOrWhiteSpace(GetString(args, "constraint_name")))
         {
-            return (nameError, false);
+            var childColumnNames = columnPairs!
+                .Select(pair => target.Columns.First(c => c.Id == pair.TargetColumnId).Name)
+                .ToList();
+            var (resolvedName, nameError) = ResolveNewForeignKeyName(
+                args,
+                target.TableName,
+                source.TableName,
+                childColumnNames,
+                ConstraintNames.CollectExisting(
+                    schema,
+                    IdentifierLengthLimits.ForDiagramTarget(schema.TargetDbms)
+                ),
+                IdentifierLengthLimits.ForDiagramTarget(schema.TargetDbms)
+            );
+
+            if (nameError is not null)
+            {
+                return (nameError, false);
+            }
+
+            constraintName = resolvedName;
         }
 
         schema.Relationships.Add(
@@ -885,6 +894,7 @@ public static partial class DocumentErDiagramToolHost
                 Type = relType,
                 ColumnPairs = columnPairs!,
                 ConstraintName = constraintName,
+                IsLogical = isLogical,
             }
         );
 
@@ -900,10 +910,10 @@ public static partial class DocumentErDiagramToolHost
         }
 
         var added =
-            $"Added relationship '{sourceTable}' → '{targetTable}' (constraint name: {constraintName}).";
+            $"Added relationship '{sourceTable}' → '{targetTable}' (constraint name: {ToolResponseText.DescribeRelationshipName(constraintName, null)}).";
         var note =
             DescribeIncompleteInferredPairs(args, relType, source, target, columnPairs.Count)
-            ?? DescribeNonCandidateKeyColumns(relType, source, columnPairs);
+            ?? (isLogical ? null : DescribeNonCandidateKeyColumns(relType, source, columnPairs));
 
         return (note is null ? added : $"{added} {note}", true);
     }
@@ -916,7 +926,9 @@ public static partial class DocumentErDiagramToolHost
     /// <remarks>
     /// 拒否はしない（MySQL は一意でない索引列を参照する外部キーを受け付け、DB 取込の図にもその形が入り得る）。
     /// 列を省略した推論は主キー全列から作るため、ここに来るのは列を明示したときだけ。
-    /// GUI 側 <c>ErDiagramDynamicTools.DescribeNonCandidateKeyColumns</c> と同じ判定（<see cref="Entity.IsCandidateKey"/>）
+    /// GUI 側 <c>ErDiagramDynamicTools.DescribeNonCandidateKeyColumns</c> と同じ判定（<see cref="Entity.IsCandidateKey"/>）を、
+    /// 論理の一意制約を除いた DB の形の親（<see cref="LogicalConstraints.WithoutLogicalUniqueConstraints"/>）で行う
+    /// （DB に無い一意制約は本物の外部キーの参照先にならない）。論理のリレーションは呼び出し側が対象にしない
     /// </remarks>
     private static string? DescribeNonCandidateKeyColumns(
         RelationshipType relationshipType,
@@ -931,7 +943,11 @@ public static partial class DocumentErDiagramToolHost
 
         var parentColumnIds = columnPairs.Select(pair => pair.SourceColumnId).ToList();
 
-        if (source.IsCandidateKey(parentColumnIds))
+        if (
+            LogicalConstraints
+                .WithoutLogicalUniqueConstraints(source)
+                .IsCandidateKey(parentColumnIds)
+        )
         {
             return null;
         }
@@ -1402,10 +1418,14 @@ public static partial class DocumentErDiagramToolHost
             );
         }
 
+        // 論理の印は、新しい制約では省略で false、既存の再定義では省略で今の印を保つ（GUI のツールと同じ）
+        var isLogical = GetBool(args, "is_logical");
+
         if (existing is not null)
         {
             existing.Name = normalizedName;
             existing.ColumnIds = columnIds;
+            existing.IsLogical = isLogical ?? existing.IsLogical;
 
             return (
                 $"Updated unique constraint on table '{entity.TableName}' (columns: {columnText}).",
@@ -1414,7 +1434,12 @@ public static partial class DocumentErDiagramToolHost
         }
 
         entity.UniqueConstraints.Add(
-            new UniqueConstraint { Name = normalizedName, ColumnIds = columnIds }
+            new UniqueConstraint
+            {
+                Name = normalizedName,
+                ColumnIds = columnIds,
+                IsLogical = isLogical ?? false,
+            }
         );
 
         return (
@@ -1577,7 +1602,7 @@ public static partial class DocumentErDiagramToolHost
 
             lines.Add(
                 ToolResponseText.ToSingleLine(
-                    $"    - {names[constraint]} ({string.Join(", ", columnNames)})"
+                    $"    - {names[constraint]} ({string.Join(", ", columnNames)}){(constraint.IsLogical ? " (logical)" : string.Empty)}"
                 )
             );
         }
