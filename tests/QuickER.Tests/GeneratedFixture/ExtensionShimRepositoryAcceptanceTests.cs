@@ -156,6 +156,11 @@ public sealed class ExtensionShimRepositoryAcceptanceTests
             CancellationToken cancellationToken = default
         ) => inner.CheckUniquenessAsync(entity, cancellationToken);
 
+        public Task<IReadOnlyList<ForeignKeyReference>> CheckReferencesAsync(
+            CustomerEntity entity,
+            CancellationToken cancellationToken = default
+        ) => inner.CheckReferencesAsync(entity, cancellationToken);
+
         public SqlQuery<CustomerEntity> Query() => inner.Query();
 
         public Task<int> BulkInsertAsync(

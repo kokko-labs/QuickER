@@ -136,9 +136,12 @@ public abstract class QuickER.Runtime.Sqlite.SqliteRepositoryCore<TEntity, TKey>
     protected System.Threading.Tasks.Task<bool> ReadUnboundedBinaryColumnAsync(string propertyName, TKey id, System.IO.Stream destination, System.Threading.CancellationToken cancellationToken = default)
     protected System.Threading.Tasks.Task<bool> WriteUnboundedBinaryColumnAsync(string propertyName, TKey id, System.IO.Stream source, long? length = default, System.Threading.CancellationToken cancellationToken = default)
     protected virtual QuickER.Runtime.UniquenessConstraintSet<TEntity> UniquenessConstraints { get; }
+    protected virtual System.Collections.Generic.IReadOnlyList<QuickER.Runtime.ReferenceConstraintCheck<TEntity>> ReferenceConstraints { get; }
+    protected virtual void CollectReferenceChecks(ref System.Collections.Generic.List<QuickER.Runtime.ReferenceCheck<TEntity>> checks)
     protected virtual void CollectUniquenessChecks(ref System.Collections.Generic.List<QuickER.Runtime.UniquenessCheck<TEntity>> checks)
     public QuickER.Runtime.SqlQuery<TEntity> Query()
     public System.Threading.Tasks.Task InsertAsync(TEntity entity, System.Threading.CancellationToken cancellationToken = default)
+    public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<QuickER.Runtime.ForeignKeyReference>> CheckReferencesAsync(TEntity entity, System.Threading.CancellationToken cancellationToken = default)
     public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<QuickER.Runtime.UniquenessViolation>> CheckUniquenessAsync(TEntity entity, System.Threading.CancellationToken cancellationToken = default)
     public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<TEntity>> GetAllAsync(System.Threading.CancellationToken cancellationToken = default)
     public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<TEntity>> QueryBySqlAsync(string sql, object parameters = null, System.Threading.CancellationToken cancellationToken = default)

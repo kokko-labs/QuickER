@@ -80,6 +80,16 @@ internal sealed class SyncModelServerRepository<TEntity, TKey>(
         return inner.CheckUniquenessAsync(entity, cancellationToken);
     }
 
+    public Task<IReadOnlyList<ForeignKeyReference>> CheckReferencesAsync(
+        TEntity entity,
+        CancellationToken cancellationToken = default
+    )
+    {
+        faults.ThrowOnServerRead();
+
+        return inner.CheckReferencesAsync(entity, cancellationToken);
+    }
+
     public async Task InsertAsync(TEntity entity, CancellationToken cancellationToken = default)
     {
         await faults
@@ -495,6 +505,16 @@ internal sealed class SyncModelFaultingRepository<TEntity, TKey>(
         faults.ThrowOnServerRead();
 
         return inner.CheckUniquenessAsync(entity, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<ForeignKeyReference>> CheckReferencesAsync(
+        TEntity entity,
+        CancellationToken cancellationToken = default
+    )
+    {
+        faults.ThrowOnServerRead();
+
+        return inner.CheckReferencesAsync(entity, cancellationToken);
     }
 
     public async Task InsertAsync(TEntity entity, CancellationToken cancellationToken = default)

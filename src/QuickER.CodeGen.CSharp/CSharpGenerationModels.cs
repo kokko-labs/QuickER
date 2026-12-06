@@ -927,6 +927,21 @@ internal sealed class CSharpRepositoryModel
     /// Repository 契約を生成するエンティティでは制約の有無に依らず常に非空（フックだけでも独自の重複判定を足せる）。
     /// </remarks>
     public string UniquenessBindingBlock { get; init; } = string.Empty;
+
+    /// <summary>
+    /// 参照の事前チェックの記述子クラス（<c>{Repository}ReferenceChecks</c>＝この表を参照する外部キーの表）。方言中立のため
+    /// 契約ファイルへ 1 回だけ挿入し、全実装先の基底実装が共有する（数える外部キーなしは空文字＝基底の既定の空の表で足りる）
+    /// </summary>
+    public string ReferenceChecksClassBlock { get; init; } = string.Empty;
+
+    /// <summary>
+    /// 参照の事前チェックを基底クラスの実装へ束縛するメンバー（記述子の override とユーザー定義フックの橋渡し・
+    /// 全実装先で同一テキスト）。QuickER 版 Repository 2 方言・インメモリ・EF Core の各実装クラスへ挿入する
+    /// </summary>
+    /// <remarks>
+    /// Repository 契約を生成するエンティティでは外部キーの有無に依らず常に非空（フックだけでも図に無い表からの参照を足せる）。
+    /// </remarks>
+    public string ReferenceBindingBlock { get; init; } = string.Empty;
 }
 
 // ---- EditModel 専用モデル ----

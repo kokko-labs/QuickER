@@ -128,6 +128,11 @@ public static partial class BackendParityScenarios
                     "null-argument-check-uniqueness",
                     "throws ArgumentNullException param=entity"
                 ),
+                new NullArgumentOp(ParityNullCall.CheckReferences),
+                ParityExpect.Outcome(
+                    "null-argument-check-references",
+                    "throws ArgumentNullException param=entity"
+                ),
                 ParityExpect.StateRows("null-argument-changes-nothing", 8),
             ]
         );

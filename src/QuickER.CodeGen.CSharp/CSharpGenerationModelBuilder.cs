@@ -34,6 +34,13 @@ internal sealed partial class CSharpGenerationModelBuilder
     private IReadOnlyDictionary<UniqueConstraint, string> _uniqueConstraintNames =
         new Dictionary<UniqueConstraint, string>();
 
+    /// <summary>
+    /// 外部キーの名前（図全体で 1 回だけ決める＝<see cref="ConstraintNames.ResolveForeignKeyNames"/>。DDL・同期と同じ名前。
+    /// 載っていないリレーションは名前を持たない）
+    /// </summary>
+    private IReadOnlyDictionary<Relationship, string> _foreignKeyNames =
+        new Dictionary<Relationship, string>();
+
     /// <summary>カラム ID → 解決済み C# 型情報。Build 呼び出し時に外部（SQL Server プロバイダ等）から受け取る。
     /// 生成器自体は DB 非依存で、SQL 型のマッピングは行わない</summary>
     private IReadOnlyDictionary<Guid, CSharpTypeInfo> _columnTypes =
@@ -62,6 +69,11 @@ internal sealed partial class CSharpGenerationModelBuilder
         _diagram = diagram;
         _identifierLimit = IdentifierLengthLimits.ForDiagramTarget(diagram.TargetDbms);
         _uniqueConstraintNames = ConstraintNames.ResolveUniqueConstraintNames(
+            diagram.Entities,
+            diagram.Relationships,
+            _identifierLimit
+        );
+        _foreignKeyNames = ConstraintNames.ResolveForeignKeyNames(
             diagram.Entities,
             diagram.Relationships,
             _identifierLimit
@@ -545,6 +557,13 @@ internal sealed partial class CSharpGenerationModelBuilder
             repositoryName,
             options
         );
+        var referenceBlocks = BuildReferenceBlocks(
+            entity,
+            entityClassName,
+            repositoryName,
+            options,
+            diagnostics
+        );
 
         return new CSharpRepositoryModel
         {
@@ -570,6 +589,8 @@ internal sealed partial class CSharpGenerationModelBuilder
             BinaryStreamRemoteServerBlock = binaryStreamBlocks.RemoteServerBlock,
             UniquenessConstraintsClassBlock = uniquenessBlocks.ConstraintsClassBlock,
             UniquenessBindingBlock = uniquenessBlocks.BindingBlock,
+            ReferenceChecksClassBlock = referenceBlocks.ChecksClassBlock,
+            ReferenceBindingBlock = referenceBlocks.BindingBlock,
         };
     }
 

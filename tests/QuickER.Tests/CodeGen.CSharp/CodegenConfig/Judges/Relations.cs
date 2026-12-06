@@ -200,12 +200,12 @@ internal static class Relations
 
     /// <summary>
     /// 層別を外して分割にした変種と比べる：ファイル名の並びが同じ。<c>.g.cs</c> は namespace 宣言・using 行・内容ハッシュの行と、
-    /// 名指しの型 <c>{Repository}UniquenessConstraints</c> の宣言の可視性を除けば同じで、Runtime 系はさらに可視性（<c>public</c> / <c>internal</c>）
+    /// 名指しの型 <c>{Repository}UniquenessConstraints</c>・<c>{Repository}ReferenceChecks</c> の宣言の可視性を除けば同じで、Runtime 系はさらに可視性（<c>public</c> / <c>internal</c>）
     /// だけが違ってよい（元の <c>LayeredOutputTests.Generate_Layered_KeepsContentIdenticalExceptNamespaces</c> の比較を Runtime 系・一意制約のある図まで広げたもの）
     /// </summary>
     /// <remarks>
-    /// スキーマ依存のファイルで public / internal の違いを許すのは、一意制約の事前チェックの型 <c>{Repository}UniquenessConstraints</c> の
-    /// 宣言の行だけ（固定 infra と同じ <c>infra_visibility</c> で切り替わる。ほかの型・メンバーの可視性の違いは許さない）。
+    /// スキーマ依存のファイルで public / internal の違いを許すのは、一意制約の事前チェックの型 <c>{Repository}UniquenessConstraints</c> と
+    /// 参照の事前チェックの型 <c>{Repository}ReferenceChecks</c> の宣言の行だけ（固定 infra と同じ <c>infra_visibility</c> で切り替わる。ほかの型・メンバーの可視性の違いは許さない）。
     /// </remarks>
     private static IReadOnlyList<string> LayeredVsSplit(RelationInput input)
     {
@@ -283,11 +283,11 @@ internal static class Relations
 
     /// <summary>
     /// namespace 宣言・using 行と、それらを含む本文から計算される内容ハッシュの行を取り除く（Runtime 系は可視性の語を、
-    /// スキーマ依存のファイルは <c>{Repository}UniquenessConstraints</c> の宣言の可視性だけをそろえる）
+    /// スキーマ依存のファイルは <c>{Repository}UniquenessConstraints</c>・<c>{Repository}ReferenceChecks</c> の宣言の可視性だけをそろえる）
     /// </summary>
     private static string StripNamespaceLines(string content, bool normalizeVisibility)
     {
-        content = UniquenessConstraintsDeclaration.Replace(content, "${indent}(visibility)${rest}");
+        content = PreCheckDescriptorDeclaration.Replace(content, "${indent}(visibility)${rest}");
 
         var stripped = string.Join(
             '\n',
@@ -307,10 +307,10 @@ internal static class Relations
     }
 
     /// <summary>
-    /// <c>{Repository}UniquenessConstraints</c> の宣言の行の可視性（固定 infra と同じ <c>infra_visibility</c> で層別のとき public になる）
+    /// <c>{Repository}UniquenessConstraints</c> と <c>{Repository}ReferenceChecks</c> の宣言の行の可視性（固定 infra と同じ <c>infra_visibility</c> で層別のとき public になる）
     /// </summary>
-    private static readonly Regex UniquenessConstraintsDeclaration = new(
-        @"^(?<indent>[ ]*)(?:public|internal)(?<rest> static class \w+UniquenessConstraints\b)",
+    private static readonly Regex PreCheckDescriptorDeclaration = new(
+        @"^(?<indent>[ ]*)(?:public|internal)(?<rest> static class \w+(?:UniquenessConstraints|ReferenceChecks)\b)",
         RegexOptions.Multiline | RegexOptions.CultureInvariant
     );
 

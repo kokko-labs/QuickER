@@ -1161,6 +1161,27 @@ public static class RemoteServerEngine
                     }
                 )
         );
+        MapJsonOperation(
+            group,
+            entityRoute,
+            "CheckReferences",
+            typeof(RemoteEntityRequest<TEntity>),
+            typeof(IReadOnlyList<ForeignKeyReference>),
+            context =>
+                ExecuteAsync(
+                    context,
+                    async () =>
+                    {
+                        var request = await ReadRequestAsync<RemoteEntityRequest<TEntity>>(context).ConfigureAwait(false);
+                        return (object?)
+                            await Repository<TRepository>(context)
+                                .CheckReferencesAsync(
+                                    Required(request.Entity, "Entity"),
+                                    context.RequestAborted
+                                ).ConfigureAwait(false);
+                    }
+                )
+        );
     }
 
     /// <summary>

@@ -252,7 +252,7 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
   - 多アセンブリ配置では `internal` な Owner / OwnerModel・IncludeNode・CascadeNavigation などを別層の生成物が参照できず、ビルドエラーになる
   - 既存の `infra_visibility` テンプレート変数を `LayeredOutput ? "public" : "internal"` で切り替える。パッケージ配布と同一規則（同じ型は QuickER.Runtime で既に public）
   - `InternalsVisibleTo` の生成は採らない（アセンブリ名を確実に知り得ない）。型の層移動も成立しない（IncludeNode / CascadeNavigation は domain 側の SqlQuery / EntityGraphSaver 自身が参照する）
-- 不変条件：層分けの ON / OFF で、スキーマ依存ファイルは namespace 宣言・using 行と、固定 infra と同じ規則で可視性を切り替える型（`{Repository}UniquenessConstraints`）の可視性以外が一致し、Runtime 系はさらに可視性だけが違う。非層別モードの出力はバイト不変
+- 不変条件：層分けの ON / OFF で、スキーマ依存ファイルは namespace 宣言・using 行と、固定 infra と同じ規則で可視性を切り替える型（`{Repository}UniquenessConstraints`・`{Repository}ReferenceChecks`）の可視性以外が一致し、Runtime 系はさらに可視性だけが違う。非層別モードの出力はバイト不変
   - ガード：`CodegenCaseTests` の行 `relation-layered-vs-split-order`・`CodegenSuccessMatrixTests`（層別の行の関係 LayeredVsSplit）・`LayeredOutputTests`。`.g.md` のファイル一覧表は導出後の実名前空間を載せる
 - 多アセンブリ検証：生成物を層ごとに別 Roslyn コンパイルし、参照グラフ（Infrastructure→Domain・Presentation→Domain・Server→Domain+Infrastructure）で組む 4 プロジェクト分割のコンパイル（`CodegenCaseTests` の行 `compile-layered-projects-*`）。mutation 実証済み
   - 単一コンパイルでは internal が見えて、境界越えを検出できない（1 アセンブリでしか出ない崩れは `CodegenCaseTests` の行 `compile-layered-one-assembly-*` が見る）
@@ -494,7 +494,7 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
 
 ### 型名のぶつかりを生成時に止める
 
-判定の本体は `GeneratedTypeNames.Analyze` の 1 つだけ。名簿は射影 DTO の検査と同じ（`ForTable`＝エンティティ・EditModel・Mapper・Repository 系の 11 名＋列ごとの値オブジェクトの名前、`GeneratedFixedTypeNames.IsReserved`）。サービスの `ValidateGeneratedTypeNames` は診断の文面を組み立てるだけ。
+判定の本体は `GeneratedTypeNames.Analyze` の 1 つだけ。名簿は射影 DTO の検査と同じ（`ForTable`＝エンティティ・EditModel・Mapper・Repository 系の 12 名＋列ごとの値オブジェクトの名前、`GeneratedFixedTypeNames.IsReserved`）。サービスの `ValidateGeneratedTypeNames` は診断の文面を組み立てるだけ。
 
 1. 同じ綴りの型名を 2 つ以上の出どころが作る組はエラー
    - 出どころはテーブルごとに 1 つ。値オブジェクトの名前は作る列が何本あっても 1 つ（同じ綴りの列は型を共有する設計）
@@ -543,6 +543,17 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
 - 同じ親・子・列ペアの外部キーが 2 本以上（単一列の列ペア・多対多でない＝ナビゲーションを作るもの）は、役割名でも区別できない
   - 生成前の検証 `ValidateDuplicateForeignKeys` が、DDL と同じ実効名（`ConstraintNames.ResolveForeignKeyNames`）で両方の制約名と列を名指しする `CodeGen_Error_DuplicateForeignKey` で止める（ビルダーへ届かないので、メンバー名の重複のエラーは出ない）
 - ガード：`NavigationNameCollisionTests`。mutation 実証済み
+
+## 参照チェックが数える外部キー
+
+生成 Repository の `CheckReferencesAsync`（共通面 `IRemoteRepositoryCore` に 1 回だけ宣言し、QuickER 版・EF Core・インメモリの基底が共有エンジン `ReferenceChecker` へ渡す・リモートは同じ答えを HTTP で運ぶ）が数える外部キーの集合は、`ReferenceCheckForeignKeys.Resolve` の 1 か所だけが決める。
+
+- 数えるのは DDL が作る外部キー（`ConstraintNames.DefinesForeignKey`＝多対多でなく、列ペアが 1 組以上で、両端の列を引ける）のうち、参照先がその表のものすべて。論理の外部キーかは読まない（DB に制約が無くても、子の行が親の値を使っていれば削除の判断に要る）。列ペア 0 件・図に無い列を指すリレーションは DDL と同じく黙って数えない。
+- 外部キーの形でも、4 つの実装先で同じ答えを出せないものは外し、警告で名指しする。子の表の主キーが 1 列でない（`CodeGen_Warning_ReferenceCheckChildWithoutSingleKey`＝QuickER 版のクエリの土台とインメモリのストアが主キー 1 列の行しか扱えない）と、子の列と親の列の C# の型が違う列ペアを持つ（`CodeGen_Warning_ReferenceCheckColumnTypeMismatch`＝等値の式に変換が入り、翻訳器が断るか縮める変換が別の行に当たる）。
+- per-entity の記述子（数える外部キーを持つ表だけ）と警告は同じ `Resolve` の結果から作る。C# 生成の中で `ConstraintNames.DefinesForeignKey` を呼ぶのはこのクラスだけで、写しを作ると記述子と警告が数える集合と食い違う（警告していない外部キーが黙って数えられないか、警告した外部キーを数える）。
+- エンジンは、親の値に NULL を含む外部キーを照会しない（記述子の `HasAllValues`。NULL を持つ子を数えると実装先ごとの NULL の意味論で答えが割れる）。自己参照は自分の行を数えない。拡張点 `CollectCustomReferenceChecks` が足した参照は、図の外部キーの参照の後ろに並ぶ。
+- 名前付きクエリは `CheckReferences` と名付けられない（生成メソッド名 `CheckReferencesAsync` が `QueryDefinitionRules.ReservedMethodNames` にある）。
+- ガード：`SourceRuleTests`（規則 `reference-check-foreign-key-set-calls`）・`CodegenCaseTests` の行 `code-reference-check-contract-and-descriptors`（数えない 2 本の警告を含む）・`code-reference-check-descriptors-public-when-layered`・`code-reference-check-inmemory-and-efcore-bases-share-engine`・`diag-reference-check-undefined-foreign-keys-not-counted-without-warning`・`diag-query-named-check-references-reserved-method-name`・`exec-reference-check-sqlite-answers`・`exec-reference-check-sqlite-custom-hook-follows-diagram-checks`・`BackendParityRuntimeTests`（シナリオ `reference-check-customer-foreign-keys`・`reference-check-composite-foreign-key`・`reference-check-self-reference-and-hook`・`key-shape-guidkey`・`key-shape-binary`・`key-shape-dotted`）・`BackendParitySqlServerRuntimeTests`（ケース `key-shape-*` のリモートの面）。mutation 実証済み（NULL の守りを外す・複合の 2 つ目の列の条件を消す・フックの参照を足さない・先頭へ置く、のそれぞれで 5 実装先とも赤）
 
 ## 名前・型文字列の信頼境界（C# 生成側）
 

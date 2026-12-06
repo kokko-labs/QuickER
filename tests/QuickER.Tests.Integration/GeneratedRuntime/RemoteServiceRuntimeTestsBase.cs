@@ -585,7 +585,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
     /// 欠落メンバは既定の null のまま通ってしまい、従来はリポジトリ奥の null 引数例外＝500 に化けていた経路の回帰防止
     /// </summary>
     /// <remarks>
-    /// CRUD のエンベロープだけでなく、重複事前チェック（CheckUniqueness）と参照型パラメータを持つ名前付きクエリも
+    /// CRUD のエンベロープだけでなく、重複事前チェック（CheckUniqueness）・参照の照会（CheckReferences）と参照型パラメータを持つ名前付きクエリも
     /// 同じ規則で 400 になる（これらは per-entity のマップを組み立てるモデルビルダー側が包む。以前は素通しで 500 だった）。
     /// </remarks>
     [Theory(DisplayName = "[RemoteService] 17: 必須フィールドを省いた {} のボディは 400 になる")]
@@ -594,6 +594,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
     [InlineData("Customer/Save")]
     [InlineData("Customer/SaveMany")]
     [InlineData("Customer/CheckUniqueness")]
+    [InlineData("Customer/CheckReferences")]
     [InlineData("Order/SearchMemo")]
     [InlineData("Order/GetByIds")]
     [InlineData("Order/GetByCustomerTyped")]

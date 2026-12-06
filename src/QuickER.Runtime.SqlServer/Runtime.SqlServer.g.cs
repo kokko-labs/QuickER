@@ -522,6 +522,40 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
         return violations;
     }
 
+    /// <summary>Gets the foreign keys the reference pre-check walks (the generated repository overrides this with its own table; empty here).</summary>
+    protected virtual IReadOnlyList<ReferenceConstraintCheck<TEntity>> ReferenceConstraints => [];
+
+    /// <summary>Collects the user-defined reference checks (the generated repository overrides this to reach its own partial hook).</summary>
+    /// <param name="checks">The list to add the checks to (null until the first one is added).</param>
+    protected virtual void CollectReferenceChecks(ref List<ReferenceCheck<TEntity>>? checks) { }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<ForeignKeyReference>> CheckReferencesAsync(
+        TEntity entity,
+        CancellationToken cancellationToken = default
+    )
+    {
+        List<ReferenceCheck<TEntity>>? customChecks = null;
+        CollectReferenceChecks(ref customChecks);
+        return ReferenceChecker.CheckAsync(
+            entity,
+            new ReferenceQuerySource(_connectionFactory),
+            ReferenceConstraints,
+            customChecks,
+            cancellationToken
+        );
+    }
+
+    /// <summary>Creates the reference checks' child queries over the same connection factory as <see cref="Query"/>.</summary>
+    /// <param name="connectionFactory">The source of SQL connections.</param>
+    private sealed class ReferenceQuerySource(ISqlConnectionFactory connectionFactory) : IReferenceQuerySource
+    {
+        /// <inheritdoc />
+        public SqlQuery<TChild> Query<TChild>()
+            where TChild : EntityBaseCore, new() =>
+            new(new SqlServerSqlQueryExecutor<TChild>(connectionFactory));
+    }
+
     /// <summary>
     /// Reads an unbounded binary (excluded) column, addressed by primary key, into the destination stream (O(chunk)
     /// streaming — the full blob is never loaded into memory). <paramref name="propertyName"/> is the C# property name of

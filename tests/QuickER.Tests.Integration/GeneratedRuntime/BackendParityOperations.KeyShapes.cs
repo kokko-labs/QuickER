@@ -82,6 +82,9 @@ public enum KeyShapeStep
 
     /// <summary>除外 blob の Stream で親の photo を読む（ドットを含む表名だけ）</summary>
     ReadBlob,
+
+    /// <summary>読まずに組み立てた親（新しいキーのインスタンス）で <c>CheckReferencesAsync</c> する（子の行の有無をキーの比較で引く）</summary>
+    CheckParentReferences,
 }
 
 /// <summary>
@@ -425,6 +428,11 @@ internal sealed class KeyShapeBinding<TParent, TParentKey, TChild, TChildKey>
                 await children.InsertAsync(child, ct);
                 return ChildRow(child);
             }
+
+            case KeyShapeStep.CheckParentReferences:
+                return CheckReferencesOp.Format(
+                    await parents.CheckReferencesAsync(NewParent(ParentKey(op.Key), op.Text), ct)
+                );
 
             case KeyShapeStep.GetParent:
                 return await parents.GetByIdAsync(ParentKey(op.Key), ct) is { } stored

@@ -61,6 +61,7 @@ public static class QueryDefinitionRules
             "ExecuteScalarSqlAsync",
             "QueryProjectionBySqlAsync",
             "CheckUniquenessAsync",
+            "CheckReferencesAsync",
         };
 
     /// <summary>

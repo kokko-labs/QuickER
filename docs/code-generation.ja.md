@@ -24,8 +24,9 @@ QuickER が生成する C# コードの構成と、その使い方をまとめ�
 7. [Save フック（`ISaveHook`）](#save-フックisavehook)
 8. [生 SQL の逃げ道](#生-sql-の逃げ道)
 9. [重複の事前チェック（`CheckUniquenessAsync`）](#重複の事前チェックcheckuniquenessasync)
-10. [EF Core モード（`GenerateEfCoreRepositories`）](#ef-core-モードgenerateefcorerepositories)
-11. [テスト用インメモリ Repository（`GenerateInMemoryRepositories`）](#テスト用インメモリ-repositorygenerateinmemoryrepositories)
+10. [参照の事前チェック（`CheckReferencesAsync`）](#参照の事前チェックcheckreferencesasync)
+11. [EF Core モード（`GenerateEfCoreRepositories`）](#ef-core-モードgenerateefcorerepositories)
+12. [テスト用インメモリ Repository（`GenerateInMemoryRepositories`）](#テスト用インメモリ-repositorygenerateinmemoryrepositories)
 
 **列の種類ごとの扱い**
 
@@ -1576,7 +1577,8 @@ WPF のバインディングエンジンは通知を UI スレッドへ自動で
 
 ### 既存 API で書ける近隣の事前チェック
 
-生成による支援があるのは重複チェックだけですが、隣接する検証は既存 API の 1 行で書けます。
+生成による支援があるのは重複と参照の事前チェックです（参照は[参照の事前チェック](#参照の事前チェックcheckreferencesasync)を参照）。
+隣接する検証は既存 API の 1 行で書けます。
 
 ```csharp
 // 主キーが既に使われているか（挿入前）
@@ -1584,13 +1586,105 @@ var taken = await orders.GetByIdAsync(order.OrderId) is not null;
 
 // 外部キーの参照先が存在するか（子の保存前）
 var parentExists = await customers.GetByIdAsync(order.CustomerId) is not null;
-
-// 子から参照されているか（削除前）
-var referenced = await orders.Query().Where(o => o.CustomerId == customerId).AnyAsync();
 ```
 
 重複チェックと同じく、これらも助言です。
 最終的な権威は DB 自身の制約にあります。
+
+## 参照の事前チェック（CheckReferencesAsync）
+
+Repository 契約には、子の行がまだエンティティの値を使っているか（その行を削除するときに突き当たること）を確かめるチェックも含まれます。
+宣言は共通面の `CheckUniquenessAsync` の隣にあり、`I{Entity}Repository`（および `I{Entity}RemoteRepository`）は継承で受け取ります（テーブルを参照する外部キーが 1 本も無くても同じです）。
+
+```csharp
+Task<IReadOnlyList<ForeignKeyReference>> CheckReferencesAsync(
+    TEntity entity, CancellationToken cancellationToken = default);
+```
+
+引数はキーでなくエンティティです。
+外部キーは主キーでない一意な列を参照でき、複合の外部キーは複数の列を参照するからです。
+キーしか持たない呼び出し側は、先に `GetByIdAsync` で行を読みます。
+値は渡したエンティティから取るので、保存していないエンティティもその値で確かめます。
+
+このテーブルを親とする外部キーごとに、エンティティの値を持つ子の行があるかを照会します。
+そのような行がある外部キーごとに `ForeignKeyReference` を 1 つ、図の並びで返し、どこからも参照されていなければ空のリストを返します。
+
+| 場合 | 規則 |
+|---|---|
+| ON DELETE の動作 | 動作に依らずすべての外部キーを確かめる。`OnDelete` は図が宣言した動作（`NoAction`・`Cascade`・`SetNull`・`SetDefault`）を、方言が表せる値へ畳まずにそのまま返す |
+| 複合の外部キー | すべての列ペアでエンティティの値を持つ子の行だけを数える |
+| NULL を持つ子の列 | その子の行は何も参照していないので数えない |
+| null を含む参照される値 | null を含む値の組を参照できる子の行は無いので、その外部キーを照会しない |
+| 自己参照の外部キー | エンティティ自身の行は数えない（行を削除すれば自分への参照も一緒に消える）。主キーが未設定の新しい行は何も除外しない |
+
+値の比べ方は保存先が決め、`CheckUniquenessAsync` と同じです。
+QuickER 版 Repository と EF Core は DB の `=`（照合順序・SQL Server の末尾の空白の無視）で比べ、インメモリは序数で比べます。
+
+```csharp
+var references = await customers.CheckReferencesAsync(customer);
+
+foreach (var reference in references)
+{
+    // ConstraintName     = 外部キーの DDL 上の名前（DB に名前の無い外部キーは null）
+    // ChildTableName     = 参照している行を持つ子のテーブル
+    // ChildPropertyNames = 子の外部キーのプロパティ、PropertyNames = このエンティティの参照される側のプロパティ（列ペアの順）
+    // OnDelete           = 図が宣言した ON DELETE の動作
+    Console.WriteLine($"{reference.ChildTableName} ({reference.ConstraintName}): {reference.OnDelete}");
+}
+```
+
+`ConstraintName` は DDL が外部キーに付ける名前で、図で未設定なら既定名です。
+DB に名前の無い外部キーでは null になるので、その参照は `ChildTableName` と `ChildPropertyNames` で見分けます。
+
+> **注意**：結果は助言です。
+> 最終的な保証は DB 自身の外部キーで、チェックと削除の間に子の行が挿入されれば削除はやはり失敗します（TOCTOU）。
+> 保存時の例外処理は残してください。
+
+参照があっても、削除が失敗するとは限りません。
+DB が削除を断るのは `NoAction` のときだけです。
+`Cascade` なら子の行も一緒に削除し、`SetNull`・`SetDefault` なら子の外部キーの列を書き換えます。
+`OnDelete` を見て、削除を断るか、利用者に確かめるか、そのまま通すかを決めます。
+
+保存はこのチェックを流しません。
+`DeleteAsync` も、削除の印を付けた行のグラフ保存も呼びません。
+DB の外部キーが受け付けられない削除をすでに断り、チェックを流すと削除する行ごとに外部キーの数だけ照会が増えるためです。
+`DeleteAsync` の前か、`MarkRemoved()` で印を付けて `SaveAsync` を呼ぶ前に、自分で呼びます。
+
+実装は各バックエンドの Repository 基底が持ち、子のテーブルごとに同じ式木クエリを走らせます（各方言の QuickER 版 Repository・EF Core・インメモリ）。
+生成される Repository が足すのは、外部キーのテーブルと後述のフックへの橋渡しだけです。
+リモートサービスでは、チェック全体をサーバー側の Repository が実行し、HTTP クライアントは呼び出しを転送するだけです。
+
+### ユーザー定義の参照チェック
+
+図が宣言しない参照（別の DB のテーブル・複数のテーブルにまたがる規則）は、各 Repository 実装に生成される省略可能な partial メソッドで足せます。
+未実装の間は呼び出しごと消えるため、コストはゼロです。
+
+```csharp
+public sealed partial class CustomerRepository
+{
+    partial void CollectCustomReferenceChecks(ref List<ReferenceCheck<CustomerEntity>>? checks) =>
+        (checks ??= []).Add(static async (entity, cancellationToken) =>
+            await HasInvoicesAsync(entity, cancellationToken)
+                ? new ForeignKeyReference(
+                    null, "invoices", [], [nameof(CustomerEntity.CustomerId)],
+                    Message: "この顧客には請求書があります。")
+                : null);
+}
+```
+
+図の外部キーを先に確かめ、続いて収集されたデリゲートを登録順に走らせます。
+null 以外の結果は、図の参照の後ろに戻り値のリストへ合流します。
+ユーザー定義チェックが返す参照は、チェックが設定しない限り `OnDelete` が null なので、null の `OnDelete` で図の外部キーと見分けられます。
+
+### 数えない外部キー
+
+DDL が外部キーとして作らないリレーションは、このチェックも確かめません（多対多・列ペアが無い・列が図に無い）。
+さらに生成は、実装先どうしで同じ答えを出せない 2 種類の外部キーを外し、それぞれを名指しする警告を出します。
+
+- 子のテーブルの主キーが 1 列でない（複合・主キーなし）。QuickER 版 Repository とインメモリのストアは、主キーが 1 列の行しか扱えません。
+- 子の列と参照される列の C# の型が違う列ペアがある。比べるのに型の変換が要り、変換が列の側に乗ると翻訳器が断り、値を縮める変換は別の行に当たりうるためです。
+
+必要なら、その参照は `CollectCustomReferenceChecks` で足します。
 
 ## EF Core モード（GenerateEfCoreRepositories）
 

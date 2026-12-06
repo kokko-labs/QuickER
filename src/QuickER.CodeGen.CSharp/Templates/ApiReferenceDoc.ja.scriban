@@ -60,6 +60,7 @@
 | `BulkInsertAsync(entities, ct)` | 複数件をまとめて追加します（追加件数を返します）。 |
 | `Query()` | 絞り込み・並べ替え・件数制限などのクエリを組み立てます。 |
 | `CheckUniquenessAsync(entity, ct)` | このテーブルの UNIQUE 制約を DB と照合して違反を返します（同一主キーの行は除外するため、挿入前・更新前のどちらでも同じ呼び方で使えます）。 |
+| `CheckReferencesAsync(entity, ct)` | 図の外部キーを通してこの行の値を使う子の行があるかを確かめ、そうした外部キーごとに 1 件を返します（削除の前の参考の事前チェック。自己参照では自分の行を数えません）。 |
 
 重複チェックは助言で、最終的な保証は DB 自身の UNIQUE 制約です。EditModel を生成する構成では、`EditModelCollection<T>.Validate()` が要素どうしの重複も検出し、`{EditModel}.ValidateUniqueAsync(repository)` が DB 側の違反をバインディングプロパティへ登録します。
 

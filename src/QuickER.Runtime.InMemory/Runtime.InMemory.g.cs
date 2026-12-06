@@ -2845,6 +2845,39 @@ public abstract class InMemoryRepositoryCore<TEntity, TKey>(
         return violations;
     }
 
+    /// <summary>Gets the foreign keys the reference pre-check walks (the generated repository overrides this with its own table; empty here).</summary>
+    protected virtual IReadOnlyList<ReferenceConstraintCheck<TEntity>> ReferenceConstraints => [];
+
+    /// <summary>Collects the user-defined reference checks (the generated repository overrides this to reach its own partial hook).</summary>
+    /// <param name="checks">The list to add the checks to (null until the first one is added).</param>
+    protected virtual void CollectReferenceChecks(ref List<ReferenceCheck<TEntity>>? checks) { }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<ForeignKeyReference>> CheckReferencesAsync(
+        TEntity entity,
+        CancellationToken cancellationToken = default
+    )
+    {
+        List<ReferenceCheck<TEntity>>? customChecks = null;
+        CollectReferenceChecks(ref customChecks);
+        return ReferenceChecker.CheckAsync(
+            entity,
+            new ReferenceQuerySource(Store),
+            ReferenceConstraints,
+            customChecks,
+            cancellationToken
+        );
+    }
+
+    /// <summary>Creates the reference checks' child queries over the same data store as <see cref="Query"/>.</summary>
+    /// <param name="store">The data store the queries read.</param>
+    private sealed class ReferenceQuerySource(InMemoryDataStore store) : IReferenceQuerySource
+    {
+        /// <inheritdoc />
+        public SqlQuery<TChild> Query<TChild>()
+            where TChild : EntityBaseCore, new() => new(new InMemoryQueryExecutor<TChild>(store));
+    }
+
     /// <summary>
     /// Reads an unbounded binary column (excluded column) by primary key into the destination stream (in-memory parity
     /// with the real database's streaming). Writes out the store's raw value (no strip) via a MemoryStream.

@@ -49,6 +49,12 @@ internal sealed class SyncVoTestServerWriter(ISyncvoOrderRepository inner)
         CancellationToken cancellationToken = default
     ) => inner.CheckUniquenessAsync(entity, cancellationToken);
 
+    /// <summary>参照の事前チェックは版採番と無関係なので素通しする</summary>
+    public Task<IReadOnlyList<ForeignKeyReference>> CheckReferencesAsync(
+        SyncvoOrderEntity entity,
+        CancellationToken cancellationToken = default
+    ) => inner.CheckReferencesAsync(entity, cancellationToken);
+
     public async Task InsertAsync(
         SyncvoOrderEntity entity,
         CancellationToken cancellationToken = default

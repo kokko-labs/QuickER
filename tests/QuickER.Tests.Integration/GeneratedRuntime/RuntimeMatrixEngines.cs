@@ -84,6 +84,16 @@ public static class RuntimeMatrixEngines
                 "named-query-include-role-named-parents",
                 "self-reference-include-children-and-one-to-one",
             ],
+            // 削除の前の参照の照会（図の外部キー・複合の外部キー・自己参照とフック・キーと表名の形）
+            ["ReferenceCheck"] =
+            [
+                "reference-check-customer-foreign-keys",
+                "reference-check-composite-foreign-key",
+                "reference-check-self-reference-and-hook",
+                "key-shape-guidkey",
+                "key-shape-binary",
+                "key-shape-dotted",
+            ],
             // リモート面の CRUD・グラフ保存・保存の競合・null の引数
             ["CrudParityRemote"] =
             [
@@ -187,6 +197,7 @@ public static class RuntimeMatrixEngines
             RuntimeFeatures.UniquenessEnforcement,
             ["UniquenessEnforcement"]
         ),
+        new(nameof(BackendParityRuntimeTests), RuntimeFeatures.ReferenceCheck, ["ReferenceCheck"]),
         new(
             nameof(BackendParityRuntimeTests),
             RuntimeFeatures.EfCoreExecutionStrategy,

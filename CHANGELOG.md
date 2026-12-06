@@ -20,6 +20,13 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **The QuickER repository refuses `==` and `!=` with an operand of static type `object`** — C# compares such operands by reference, so `(object)x.Id == (object)value` and `x.Name == (object)value` now throw `NotSupportedException` instead of matching rows by value; a comparison with the `null` constant is still translated. Compare the values without the cast, or use `Equals`
 - **The QuickER repository on SQLite refuses an ordering of a hand-written `ulong` column** — SQLite stores a `ulong` property marked `[Column]` as the `long` of the same bits, so `x.Huge > value` now throws `NotSupportedException` instead of ordering a value beyond `long`'s range below zero. An equality still compares the stored value
 - **The EF Core repository on SQLite no longer rewrites an integer column compared with a user type's `Contains` into an exact-match IN** — A comparison with a decimal sequence that has its own `Contains` (one that matches within a tolerance, for example) no longer returns rows that differ from C#; EF Core cannot translate it and throws `InvalidOperationException`. Pass the values to compare as an array or a `List<T>`, or write the condition as comparisons
+- **`IRemoteRepositoryCore` has a new member, `CheckReferencesAsync`** — A class of your own that implements the interface (a hand-written fake or wrapper, for example) must now implement `CheckReferencesAsync(entity, cancellationToken)`. The generated repositories already implement it
+
+### Added
+
+#### Generated code
+
+- **Generated repositories can report which foreign keys still reference a row before you delete it** — `CheckReferencesAsync` returns each foreign key of the diagram whose child rows use the row's values, with its delete action, and every backend including remote gives the same answer. Add your own checks in the partial method `CollectCustomReferenceChecks`; a foreign key the backends cannot answer alike is left out with a warning
 
 ### Fixed
 
@@ -28,6 +35,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **A named query refuses a navigation whose table lacks a single-column primary key** — The generator, the query definition dialog and `set_query` now name it, as the QuickER and in-memory repositories always failed to load it
 - **The OpenAPI description fixes the operations of a table whose name starts with a digit** — The transforms now find each generated operation by its metadata instead of by parsing its operationId
 - **The OpenAPI description no longer gives a named query's `DateTime` result the `date-time` format** — The generated server writes that result without an offset, so a client validating formats refused the response
+- **The generated remote client sends `CheckUniquenessAsync` in the shape the OpenAPI description declares** — It sent the entity under `entity` instead of `Entity`, which a client or proxy that validates requests against the description refused. The generated server accepted both and still does
 - **The generated OpenAPI transforms now compile on .NET 11 (Microsoft.OpenApi 3.x) as well as .NET 10 (2.x)** â Referencing `Microsoft.AspNetCore.OpenApi` 11 stopped the server build with four errors on the media types. The same file now builds against either major, and drops `date-time` from the non-null choice of the `oneOf` that ASP.NET Core 11 writes for a nullable `DateTime` result
 - **The warning for an Include whose end the query's table cannot reach now says so** — It read as if the table was not at the end being loaded, and the Japanese warnings showed the end as `Parent` or `Child`
 - **`AcceptSaved` no longer leaves a row Unchanged when the save deleted it after its deletion was undone** — A row added back to its collection, or whose `MarkRemoved()` a `CancelEdit` undid after the build, now becomes `Added` with the rows below it, so the next save inserts it again. `AcceptSaved` for a root and a root collection takes an optional `deletionSkipped` for deletions a hook skipped

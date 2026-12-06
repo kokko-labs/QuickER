@@ -33,6 +33,10 @@ namespace QuickER.Tests.GeneratedBackendParityFixture;
 /// （orders → order_lines と同じ）。SQL Server の値の往復の図（<c>BackendParitySqlServerFixtureDefinition</c>）はこの 6 表を外す
 /// （<see cref="KeyShapeTableNames"/>）。
 /// </para>
+/// <para>
+/// 自己参照の <c>employees</c>（<see cref="AddSelfReferenceTable"/>）と、複合の外部キーの親子 <c>depots</c>・<c>depot_visits</c>
+/// （<see cref="AddCompositeForeignKeyTables"/>）も持つ。
+/// </para>
 /// </remarks>
 public static class BackendParityFixtureDefinition
 {
@@ -426,8 +430,116 @@ public static class BackendParityFixtureDefinition
         AddKeyShapeTables(diagram);
         AddIncludeQueries(diagram);
         AddSelfReferenceTable(diagram);
+        AddCompositeForeignKeyTables(diagram);
 
         return diagram;
+    }
+
+    private static readonly Guid DepotId = new("ba500000-0000-0000-0000-000000000001");
+    private static readonly Guid DepotPkColId = new("ba500000-0000-0000-0000-000000000002");
+    private static readonly Guid DepotCountryColId = new("ba500000-0000-0000-0000-000000000003");
+    private static readonly Guid DepotSiteColId = new("ba500000-0000-0000-0000-000000000004");
+    private static readonly Guid DepotPlaceUniqueId = new("ba500000-0000-0000-0000-000000000005");
+    private static readonly Guid VisitId = new("ba500000-0000-0000-0000-000000000011");
+    private static readonly Guid VisitPkColId = new("ba500000-0000-0000-0000-000000000012");
+    private static readonly Guid VisitCountryColId = new("ba500000-0000-0000-0000-000000000013");
+    private static readonly Guid VisitSiteColId = new("ba500000-0000-0000-0000-000000000014");
+    private static readonly Guid RelDepotVisits = new("ba500000-0000-0000-0000-000000000101");
+
+    /// <summary>
+    /// 複合の外部キーの親子 <c>depots</c>・<c>depot_visits</c> を足す
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>depot_visits</c> は（<c>visit_country</c>, <c>visit_site</c>）で <c>depots</c> の一意制約（<c>depot_country</c>, <c>depot_site</c>）を
+    /// 参照する（NO ACTION）。子の 2 列と親の <c>depot_site</c> は NULL 許容で、どちらかが NULL の組は外部キーが参照を持たない
+    /// （参照の照会 <c>CheckReferencesAsync</c> の数えない形。親の組に NULL があれば、同じ列が NULL の子があっても数えない）。
+    /// 参照の照会は全列が一致する子だけを数える（決まった形のシナリオ <c>reference-check-*</c>）。
+    /// </para>
+    /// <para>
+    /// 列ペアが 2 組の外部キーはナビゲーションを作らないので、グラフ保存・Include の形は変えない。列名はほかの表と重ねない。
+    /// </para>
+    /// </remarks>
+    private static void AddCompositeForeignKeyTables(ErDiagram diagram)
+    {
+        diagram.Entities.Add(
+            new Entity
+            {
+                Id = DepotId,
+                TableName = "depots",
+                Columns =
+                {
+                    Key(DepotPkColId, "depot_id", "int"),
+                    new Column
+                    {
+                        Id = DepotCountryColId,
+                        Name = "depot_country",
+                        DataType = "nvarchar(10)",
+                        IsNullable = false,
+                    },
+                    new Column
+                    {
+                        Id = DepotSiteColId,
+                        Name = "depot_site",
+                        DataType = "int",
+                        IsNullable = true,
+                    },
+                },
+                UniqueConstraints =
+                {
+                    new UniqueConstraint
+                    {
+                        Id = DepotPlaceUniqueId,
+                        Name = "UQ_depots_place",
+                        ColumnIds = [DepotCountryColId, DepotSiteColId],
+                    },
+                },
+            }
+        );
+        diagram.Entities.Add(
+            new Entity
+            {
+                Id = VisitId,
+                TableName = "depot_visits",
+                Columns =
+                {
+                    Key(VisitPkColId, "visit_id", "int"),
+                    new Column
+                    {
+                        Id = VisitCountryColId,
+                        Name = "visit_country",
+                        DataType = "nvarchar(10)",
+                        IsForeignKey = true,
+                        IsNullable = true,
+                    },
+                    new Column
+                    {
+                        Id = VisitSiteColId,
+                        Name = "visit_site",
+                        DataType = "int",
+                        IsForeignKey = true,
+                        IsNullable = true,
+                    },
+                },
+            }
+        );
+        diagram.Relationships.Add(
+            new Relationship
+            {
+                Id = RelDepotVisits,
+                Type = RelationshipType.OneToMany,
+                SourceEntityId = DepotId,
+                TargetEntityId = VisitId,
+                ColumnPairs =
+                [
+                    new(DepotCountryColId, VisitCountryColId),
+                    new(DepotSiteColId, VisitSiteColId),
+                ],
+                ConstraintName = "FK_depot_visits_depots",
+                OnDelete = ForeignKeyReferentialAction.NoAction,
+                OnUpdate = ForeignKeyReferentialAction.NoAction,
+            }
+        );
     }
 
     private static readonly Guid EmployeeId = new("ba400000-0000-0000-0000-000000000001");
