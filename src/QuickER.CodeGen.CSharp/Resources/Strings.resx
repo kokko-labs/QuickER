@@ -343,6 +343,18 @@
   <data name="CodeGen_Query_ListParameterOnlyWithIn" xml:space="preserve">
     <value>List parameter '@{0}' can only be used with IN.</value>
   </data>
+  <data name="CodeGen_Query_OmittableParameterOutsideTopLevelAnd" xml:space="preserve">
+    <value>Parameter '@{0}' drops its condition when omitted, so it can only be used in a term of the outermost AND (not inside OR or NOT).</value>
+  </data>
+  <data name="CodeGen_Query_OmissionRequiresDsl" xml:space="preserve">
+    <value>Named query '{0}': parameter '{1}' can drop its condition only in a simple DSL query.</value>
+  </data>
+  <data name="CodeGen_Query_EmptyOmissionOnList" xml:space="preserve">
+    <value>Named query '{0}': list parameter '{1}' cannot drop its condition when empty, because an empty list matches no rows; drop it only when null.</value>
+  </data>
+  <data name="CodeGen_Query_EmptyOmissionRequiresString" xml:space="preserve">
+    <value>Named query '{0}' was skipped: parameter '{1}' of type '{2}' cannot drop its condition when empty, because only text has an empty value; drop it only when null.</value>
+  </data>
   <data name="CodeGen_Query_NullCheckOnNonNullableColumn" xml:space="preserve">
     <value>IS NULL / IS NOT NULL cannot be used on column '{0}' because it does not allow NULL.</value>
   </data>

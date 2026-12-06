@@ -24,6 +24,7 @@ public static class RuntimeFeatures
     public const string IncludeGraphSelfReference = nameof(IncludeGraphSelfReference);
     public const string NamedQuery = nameof(NamedQuery);
     public const string NamedQueryInclude = nameof(NamedQueryInclude);
+    public const string NamedQueryOptionalParameter = nameof(NamedQueryOptionalParameter);
     public const string NamedQueryRawSql = nameof(NamedQueryRawSql);
     public const string TranslatorOperator = nameof(TranslatorOperator);
     public const string ValueObjectStringMatch = nameof(ValueObjectStringMatch);
@@ -311,6 +312,10 @@ public static class RuntimeMatrixRows
             RuntimeFeatures.NamedQueryInclude,
             "名前付きクエリの一緒に取るナビゲーション（Include）の答えと、リモートの応答が親参照を運ぶこと",
             On(Gap(Trigger, EfCoreUntested), [RuntimeTarget.EfCoreSqlServer, .. EfCoreOthers])
+        ),
+        Row(
+            RuntimeFeatures.NamedQueryOptionalParameter,
+            "名前付きクエリの省略できるパラメータ（null・空なら項を外す）の答えと、リモートで省いた引数を null と同じに読むこと"
         ),
         Row(
             RuntimeFeatures.NamedQueryRawSql,

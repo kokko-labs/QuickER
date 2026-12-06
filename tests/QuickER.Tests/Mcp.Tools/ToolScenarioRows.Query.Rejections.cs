@@ -261,6 +261,71 @@ internal static partial class ToolScenarioRows
             e => e.Result.Contains("no_such_col")
         );
 
+        // 形の検査（ToolArgumentShape）は enum の値を見ないので、知らない値はツールが自分で断る
+        yield return QueryValidationRow(
+            "query-set-parameter-unknown-omit-when-fails-sqlite",
+            "set_query: パラメータの omit_when が null・null_or_empty のどちらでもなければ、値を名指しして保存拒否",
+            new
+            {
+                table_name = "orders",
+                query_name = "X",
+                returns = "list",
+                condition = "customer_id = @p",
+                parameters = new[]
+                {
+                    new
+                    {
+                        name = "p",
+                        type = "int32",
+                        omit_when = "empty",
+                    },
+                },
+            },
+            QueryToolDiagnosticCode.ParameterInvalidOmitWhen,
+            e =>
+                e.ResultContainsByHost(
+                    gui: string.Format(
+                        ChatStrings.QueryTool_Diag_ParameterInvalidOmitWhen,
+                        "p",
+                        "empty"
+                    ),
+                    file: "omit_when must be 'null' or 'null_or_empty' (got 'empty')"
+                )
+        );
+
+        // 条件を外す印のパラメータは最も外側の AND の項にだけ置ける（判定は生成器と共有の QueryConditionParser）
+        yield return Row(
+                "query-set-omittable-parameter-inside-or-fails-sqlite",
+                "set_query: 省略の印のパラメータを OR の中で使う条件は、条件の診断で保存拒否"
+            )
+            .Dialect("sqlite")
+            .Base(Orders)
+            .Call(
+                QueryToolCore.SetQueryToolName,
+                new
+                {
+                    table_name = "orders",
+                    query_name = "X",
+                    returns = "list",
+                    condition = "customer_id = @customerId OR amount >= @minAmount",
+                    parameters = new object[]
+                    {
+                        new { name = "customerId", type = "int32" },
+                        new
+                        {
+                            name = "minAmount",
+                            type = "decimal(10,2)",
+                            omit_when = "null",
+                        },
+                    },
+                },
+                e =>
+                    e.Fails()
+                        .Unchanged()
+                        .ConditionDiagnosticByHost()
+                        .ResultContainsByHost(gui: "@minAmount", file: "@minAmount")
+            );
+
         yield return QueryValidationRow(
             "query-set-order-by-on-count-fails-sqlite",
             "set_query: order_by を list/single/projection 以外に使うと保存拒否",

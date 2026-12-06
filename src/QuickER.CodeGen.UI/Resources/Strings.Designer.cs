@@ -696,6 +696,30 @@ namespace QuickER.CodeGen.UI.Resources {
             }
         }
 
+        public static string QueryDialog_ParamOmitNever {
+            get {
+                return ResourceManager.GetString("QueryDialog_ParamOmitNever", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_ParamOmitWhenNull {
+            get {
+                return ResourceManager.GetString("QueryDialog_ParamOmitWhenNull", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_ParamOmitWhenNullOrEmpty {
+            get {
+                return ResourceManager.GetString("QueryDialog_ParamOmitWhenNullOrEmpty", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_ParamOmitToolTip {
+            get {
+                return ResourceManager.GetString("QueryDialog_ParamOmitToolTip", resourceCulture);
+            }
+        }
+
         public static string QueryDialog_Condition {
             get {
                 return ResourceManager.GetString("QueryDialog_Condition", resourceCulture);

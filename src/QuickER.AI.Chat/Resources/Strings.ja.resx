@@ -324,6 +324,12 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
   <data name="QueryTool_ListSuffix" xml:space="preserve">
     <value> (リスト)</value>
   </data>
+  <data name="QueryTool_OmitWhenNullSuffix" xml:space="preserve">
+    <value> (null なら外す)</value>
+  </data>
+  <data name="QueryTool_OmitWhenNullOrEmptySuffix" xml:space="preserve">
+    <value> (null・空なら外す)</value>
+  </data>
   <data name="QueryTool_Unknown" xml:space="preserve">
     <value>(不明)</value>
   </data>
@@ -338,6 +344,9 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
   </data>
   <data name="QueryTool_Diag_ParameterSourceColumnNotFound" xml:space="preserve">
     <value>パラメータ '{0}': source_column '{1}' がテーブル '{2}' に見つかりません。</value>
+  </data>
+  <data name="QueryTool_Diag_ParameterInvalidOmitWhen" xml:space="preserve">
+    <value>パラメータ '{0}': omit_when は 'null' か 'null_or_empty' で指定してください（指定は '{1}'）。</value>
   </data>
   <data name="QueryTool_Diag_ScalarRequiresScalarType" xml:space="preserve">
     <value>returns=scalar には 'scalar_type' が必要です。</value>

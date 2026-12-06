@@ -842,6 +842,12 @@ public static class DslFuzzDimensions
             )
         )
         {
+            // 条件を外す印で外れた原子は SQL にも条件にも残らないので数えない（印の網羅は DslFuzzOmission が数える）
+            if (DslFuzz.ParameterOf(atom) is { IsOmitted: true })
+            {
+                continue;
+            }
+
             yield return new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 [Clr] = atom.Column.Clr.ToString(),
@@ -1617,11 +1623,18 @@ public sealed class DslFuzzCoverage(IReadOnlyList<string> scopes)
         StringComparer.Ordinal
     );
 
+    private readonly Dictionary<string, CoverageCounter> _omissionCounters = scopes.ToDictionary(
+        scope => scope,
+        _ => new CoverageCounter(DslFuzzOmission.Table),
+        StringComparer.Ordinal
+    );
+
     /// <summary>実装先が照合したクエリを数える</summary>
     /// <param name="dbms">図の対象 DBMS</param>
     /// <param name="backend">実装先の名前</param>
     /// <param name="query">照合したクエリ</param>
-    public void Observe(string dbms, string backend, DslQuery query)
+    /// <param name="valueObjects">単位の値オブジェクト（条件を外す印の網羅の因子）</param>
+    public void Observe(string dbms, string backend, DslQuery query, bool valueObjects)
     {
         var scope = DslFuzzDimensions.ScopeOf(dbms, backend);
 
@@ -1633,6 +1646,7 @@ public sealed class DslFuzzCoverage(IReadOnlyList<string> scopes)
         }
 
         DslFuzzDimensions.Observe(counter, query);
+        DslFuzzOmission.Observe(_omissionCounters[scope], query, valueObjects);
 
         lock (_checked)
         {
@@ -1681,24 +1695,36 @@ public sealed class DslFuzzCoverage(IReadOnlyList<string> scopes)
     public IReadOnlyList<(string Scope, CoverageReport Report)> Reports() =>
         scopes.Select(scope => (scope, _counters[scope].Report())).ToList();
 
+    /// <summary>範囲ごとの条件を外す印の網羅の結果（宣言の誤りがあれば、ここで宣言の誤りとして投げる）</summary>
+    public IReadOnlyList<(string Scope, CoverageReport Report)> OmissionReports() =>
+        scopes.Select(scope => (scope, _omissionCounters[scope].Report())).ToList();
+
     /// <summary>範囲ごとの要約と、網羅しない組の一覧の当たり方をテストの出力へ書く</summary>
-    /// <param name="reports"><see cref="Reports"/> の結果</param>
-    public static void WriteSummaries(IReadOnlyList<(string Scope, CoverageReport Report)> reports)
+    /// <param name="reports"><see cref="Reports"/> か <see cref="OmissionReports"/> の結果</param>
+    /// <param name="gaps">網羅しない組の一覧（null なら主の次元表の一覧 <see cref="DslFuzzDimensions.Gaps"/>）</param>
+    public static void WriteSummaries(
+        IReadOnlyList<(string Scope, CoverageReport Report)> reports,
+        CoverageGapSet? gaps = null
+    )
     {
         foreach (var (scope, report) in reports)
         {
-            TestContext.Current.TestOutputHelper?.WriteLine($"[Dsl] 範囲 {scope}");
+            TestContext.Current.TestOutputHelper?.WriteLine(
+                gaps is null ? $"[Dsl] 範囲 {scope}" : $"[Dsl] 範囲 {scope}（条件を外す印）"
+            );
             report.WriteSummary();
-            report.WriteGapUsage(DslFuzzDimensions.Gaps, scope);
+            report.WriteGapUsage(gaps ?? DslFuzzDimensions.Gaps, scope);
         }
     }
 
     /// <summary>範囲ごとに網羅しない組を照合する（表明の失敗はすべて並べ、宣言の誤りはそのまま投げる）</summary>
     /// <param name="reports"><see cref="Reports"/> の結果</param>
     /// <param name="plan">流した種（null なら常に照合する）</param>
+    /// <param name="gaps">網羅しない組の一覧（null なら主の次元表の一覧 <see cref="DslFuzzDimensions.Gaps"/>）</param>
     public static void AssertGaps(
         IReadOnlyList<(string Scope, CoverageReport Report)> reports,
-        SeedPlan? plan
+        SeedPlan? plan,
+        CoverageGapSet? gaps = null
     )
     {
         var problems = new List<string>();
@@ -1707,7 +1733,7 @@ public sealed class DslFuzzCoverage(IReadOnlyList<string> scopes)
         {
             try
             {
-                report.AssertGaps(DslFuzzDimensions.Gaps, scope, plan);
+                report.AssertGaps(gaps ?? DslFuzzDimensions.Gaps, scope, plan);
             }
             catch (XunitException ex)
             {

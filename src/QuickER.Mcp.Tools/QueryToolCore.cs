@@ -478,6 +478,19 @@ public static class QueryToolCore
         {
             if (ReadTypedItem(item, entity, tableName, codes, errors) is { } read)
             {
+                var omitWhenInput = GetString(item, "omit_when");
+
+                if (!TryParseOmitWhen(omitWhenInput, out var omitWhen))
+                {
+                    errors.Add(
+                        new QueryToolDiagnostic(
+                            QueryToolDiagnosticCode.ParameterInvalidOmitWhen,
+                            Name: read.Name,
+                            Detail: omitWhenInput
+                        )
+                    );
+                }
+
                 parameters.Add(
                     new QueryParameter
                     {
@@ -485,12 +498,36 @@ public static class QueryToolCore
                         Type = read.Type,
                         IsList = GetBool(item, "is_list") ?? false,
                         SourceColumnId = read.SourceColumnId,
+                        OmitWhen = omitWhen,
                     }
                 );
             }
         }
 
         return parameters;
+    }
+
+    /// <summary>パラメータの omit_when の入力（null / null_or_empty）を列挙値へ解釈する（未指定・空は外さない）</summary>
+    private static bool TryParseOmitWhen(string? value, out QueryParameterOmission omission)
+    {
+        omission = QueryParameterOmission.Never;
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        switch (value.Trim().ToLowerInvariant())
+        {
+            case "null":
+                omission = QueryParameterOmission.WhenNull;
+                return true;
+            case "null_or_empty":
+                omission = QueryParameterOmission.WhenNullOrEmpty;
+                return true;
+            default:
+                return false;
+        }
     }
 
     /// <summary>
@@ -968,7 +1005,8 @@ public static class QueryToolCore
                 parameter.SourceColumnId is { } columnId
                     ? ResolveColumnName(columnNames, columnId)
                     : null,
-                parameter.IsList
+                parameter.IsList,
+                parameter.OmitWhen
             ))
             .ToList();
 

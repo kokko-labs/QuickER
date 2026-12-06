@@ -527,6 +527,18 @@ namespace QuickER.AI.Chat.Resources {
             }
         }
 
+        public static string QueryTool_OmitWhenNullSuffix {
+            get {
+                return ResourceManager.GetString("QueryTool_OmitWhenNullSuffix", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_OmitWhenNullOrEmptySuffix {
+            get {
+                return ResourceManager.GetString("QueryTool_OmitWhenNullOrEmptySuffix", resourceCulture);
+            }
+        }
+
         public static string QueryTool_Unknown {
             get {
                 return ResourceManager.GetString("QueryTool_Unknown", resourceCulture);
@@ -554,6 +566,12 @@ namespace QuickER.AI.Chat.Resources {
         public static string QueryTool_Diag_ParameterSourceColumnNotFound {
             get {
                 return ResourceManager.GetString("QueryTool_Diag_ParameterSourceColumnNotFound", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_ParameterInvalidOmitWhen {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_ParameterInvalidOmitWhen", resourceCulture);
             }
         }
 

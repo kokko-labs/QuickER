@@ -158,6 +158,11 @@ public static class QueryToolLocalizedFormatter
                 d.Column,
                 d.Table
             ),
+            QueryToolDiagnosticCode.ParameterInvalidOmitWhen => string.Format(
+                Strings.QueryTool_Diag_ParameterInvalidOmitWhen,
+                d.Name,
+                d.Detail
+            ),
             QueryToolDiagnosticCode.ScalarRequiresScalarType =>
                 Strings.QueryTool_Diag_ScalarRequiresScalarType,
             QueryToolDiagnosticCode.ProjectionRequiresResultTypeName =>
@@ -372,8 +377,14 @@ public static class QueryToolLocalizedFormatter
             )
             : parameter.Type ?? Strings.QueryTool_Untyped;
         var list = parameter.IsList ? Strings.QueryTool_ListSuffix : string.Empty;
+        var omission = parameter.OmitWhen switch
+        {
+            QueryParameterOmission.WhenNull => Strings.QueryTool_OmitWhenNullSuffix,
+            QueryParameterOmission.WhenNullOrEmpty => Strings.QueryTool_OmitWhenNullOrEmptySuffix,
+            _ => string.Empty,
+        };
 
-        return $"{parameter.Name}: {typeText}{list}";
+        return $"{parameter.Name}: {typeText}{list}{omission}";
     }
 
     /// <summary>並び順 1 件を「列名 [desc]」に整形する</summary>

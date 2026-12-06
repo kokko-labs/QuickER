@@ -31,6 +31,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### Generated code
 
 - **Generated repositories can report which foreign keys still reference a row before you delete it** — `CheckReferencesAsync` returns each foreign key of the diagram whose child rows use the row's values, with its delete action, and every backend including remote gives the same answer. Add your own checks in the partial method `CollectCustomReferenceChecks`; a foreign key the backends cannot answer alike is left out with a warning
+- **A named query parameter can be optional** — Mark a simple DSL parameter with `omit_when` (`null` or `null_or_empty`), and when the argument is null (or an empty string) the query drops the terms of the outermost AND that use it. The generated method takes the argument as `T?`, and the query definition dialog, `set_query` and the remote OpenAPI description handle the same mark
 
 ### Fixed
 

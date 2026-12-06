@@ -574,6 +574,50 @@ public sealed class ParityBackend : IAsyncDisposable
     }
 
     /// <summary>
+    /// リモートの実装先のサーバーへ、生成クライアントを通さずに操作の要求の本文（JSON）をそのまま送り、成功の応答の本文を返す
+    /// （成功でなければ <see cref="HttpRequestException"/>）
+    /// </summary>
+    /// <remarks>
+    /// 生成クライアントは要求の本文に全部のプロパティを書くので、プロパティを省いた本文（省いた引数は null と同じに読む）は
+    /// ここからしか送れない。実装先 Remote は通信を記録するクライアントで送るので、省いた本文も説明書と照らされる。
+    /// </remarks>
+    /// <param name="entityRoute">エンティティの路（<c>Order</c>）</param>
+    /// <param name="operation">操作の名前（名前付きクエリの名前）</param>
+    /// <param name="json">要求の本文</param>
+    /// <param name="ct">キャンセルトークン</param>
+    public async Task<string> PostRemoteOperationAsync(
+        string entityRoute,
+        string operation,
+        string json,
+        CancellationToken ct
+    )
+    {
+        if (_server is null)
+        {
+            throw new InvalidOperationException("Only a remote backend has a server to post to.");
+        }
+
+        var uri = new Uri(
+            $"{_server.BaseAddress(RemotePaths.DefaultPrefix).TrimEnd('/')}/{entityRoute}/{operation}"
+        );
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
+        using var ownClient = _wireClient is null ? new HttpClient() : null;
+        using var response = await (_wireClient ?? ownClient!).PostAsync(uri, content, ct);
+        var body = await response.Content.ReadAsStringAsync(ct);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new HttpRequestException(
+                $"The server answered {(int)response.StatusCode}: {body}",
+                null,
+                response.StatusCode
+            );
+        }
+
+        return body;
+    }
+
+    /// <summary>
     /// 実装先 Remote の生成クライアントが送り受けした JSON を、サーバーの OpenAPI の説明書と照らす（食い違えば投げる）。
     /// 通信を記録しない実装先では何もしない
     /// </summary>

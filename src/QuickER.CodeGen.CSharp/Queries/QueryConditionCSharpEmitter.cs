@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using QuickER.Model;
 
 namespace QuickER.CodeGen.CSharp.Queries;
 
@@ -38,10 +39,34 @@ public sealed record QueryColumnBinding(
 /// </remarks>
 public static class QueryConditionCSharpEmitter
 {
-    /// <summary>エミット結果（ラムダ本体と、ラムダより前に置く前置文）</summary>
-    /// <param name="Lambda">ラムダ式のテキスト（例: <c>e =&gt; e.CustomerId == customerId</c>）</param>
+    /// <summary>エミット結果（ラムダ本体と、ラムダより前に置く前置文と、省略できるパラメータの項）</summary>
+    /// <param name="Lambda">
+    /// ラムダ式のテキスト（例: <c>e =&gt; e.CustomerId == customerId</c>）。省略できるパラメータの項を分けたときは残りの項だけの
+    /// ラムダで、全部の項を分けたときは null
+    /// </param>
     /// <param name="PreludeLines">メソッド本体の先頭へ置く文（VO リストの持ち上げ等。不要なら空）</param>
-    public sealed record EmitResult(string Lambda, IReadOnlyList<string> PreludeLines);
+    public sealed record EmitResult(string? Lambda, IReadOnlyList<string> PreludeLines)
+    {
+        /// <summary>省略できるパラメータの項（パラメータごと・最初に出てきた順。分けなかったときは空）</summary>
+        public IReadOnlyList<OptionalTermBlock> OptionalBlocks { get; init; } = [];
+
+        /// <summary>組み立て中のクエリを置く局所変数の名前（<see cref="OptionalBlocks"/> が空でないときに使う）</summary>
+        public string QueryVariable { get; init; } = "query";
+    }
+
+    /// <summary>省略できるパラメータ 1 つ分の項（値があるときだけ足す条件）</summary>
+    /// <param name="ParameterName">パラメータの名前</param>
+    /// <param name="OmitWhen">省略の印（<see cref="QueryParameterOmission.Never"/> は来ない）</param>
+    /// <param name="ValueVariable">null でない値を受けるパターンの変数の名前</param>
+    /// <param name="PreludeLines">if の中でラムダより前に置く文（リストの持ち上げ。不要なら空）</param>
+    /// <param name="Lambda">その項（同じパラメータの項が 2 つ以上なら AND で結んだもの）のラムダ式のテキスト</param>
+    public sealed record OptionalTermBlock(
+        string ParameterName,
+        QueryParameterOmission OmitWhen,
+        string ValueVariable,
+        IReadOnlyList<string> PreludeLines,
+        string Lambda
+    );
 
     /// <summary>検証済みの構文木からラムダ式テキストを生成する</summary>
     /// <param name="root">検証済み（列・パラメータ解決済み）の構文木</param>
@@ -56,12 +81,18 @@ public static class QueryConditionCSharpEmitter
     /// 持ち上げるとき、要素型が VO の内包型と違えば暗黙変換が効くラムダで包むのに使う。null は型情報なし
     /// （メソッドグループのまま出す）
     /// </param>
+    /// <param name="parameterOmissions">
+    /// 省略の印のあるパラメータの「名前 → 印」対応。最も外側の AND の項のうち、これらのパラメータを使う項はラムダから外し、
+    /// <see cref="EmitResult.OptionalBlocks"/> へパラメータごとに分ける。null か、印のあるパラメータを使う項が無ければ分けない
+    /// （出力は印の無いクエリと同じ）
+    /// </param>
     public static EmitResult Emit(
         ConditionNode root,
         IReadOnlyDictionary<Guid, QueryColumnBinding> columns,
         IReadOnlyCollection<string> parameterNames,
         IReadOnlyDictionary<string, string>? parameterValueObjects = null,
-        IReadOnlyDictionary<string, string>? parameterTypeNames = null
+        IReadOnlyDictionary<string, string>? parameterTypeNames = null,
+        IReadOnlyDictionary<string, QueryParameterOmission>? parameterOmissions = null
     )
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -69,21 +100,217 @@ public static class QueryConditionCSharpEmitter
         ArgumentNullException.ThrowIfNull(parameterNames);
 
         var lambdaVar = PickLambdaVariable(parameterNames);
-        var prelude = new List<string>();
-        var body = Visit(
-            root,
-            new Context(
-                lambdaVar,
-                columns,
-                prelude,
-                parameterValueObjects
-                    ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-                parameterTypeNames
-                    ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-                parameterNames
-            )
+        var valueObjects =
+            parameterValueObjects
+            ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var typeNames =
+            parameterTypeNames ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var (fixedTerms, optionalGroups) = SplitTopLevelTerms(root, parameterOmissions);
+
+        if (optionalGroups.Count == 0)
+        {
+            var prelude = new List<string>();
+            var body = Visit(
+                root,
+                new Context(lambdaVar, columns, prelude, valueObjects, typeNames, parameterNames)
+            );
+            return new EmitResult($"{lambdaVar} => {body}", prelude);
+        }
+
+        return EmitSplit(
+            fixedTerms,
+            optionalGroups,
+            lambdaVar,
+            columns,
+            parameterNames,
+            valueObjects,
+            typeNames
         );
-        return new EmitResult($"{lambdaVar} => {body}", prelude);
+    }
+
+    /// <summary>省略できるパラメータの項を分けたエミット結果を組み立てる</summary>
+    /// <remarks>
+    /// <para>
+    /// 局所変数の名前（クエリの変数・パラメータごとの値の変数）は、項をエミットする前に決めて、持ち上げの変数が避ける名前に入れる。
+    /// どれも引数名・ほかの局所変数とぶつかる限り <c>_</c> を後置する（持ち上げの変数と同じ規則。予約するパラメータ名は増やさない）。
+    /// </para>
+    /// <para>
+    /// 文字列のリテラルの持ち上げはメソッドの冒頭（定数なので値の有無に依らない）、リストの持ち上げは if の中に置く。リストの持ち上げを
+    /// 冒頭に置くと、null のリストを <c>Select</c> して例外になる。if の中のラムダは、パラメータの代わりにパターンの変数（null でない型）を
+    /// 捕まえるので、ラムダが捕まえる値の形は印の無いクエリと同じになる。
+    /// </para>
+    /// </remarks>
+    private static EmitResult EmitSplit(
+        IReadOnlyList<ConditionNode> fixedTerms,
+        IReadOnlyList<(
+            string Parameter,
+            QueryParameterOmission OmitWhen,
+            List<ConditionNode> Terms
+        )> optionalGroups,
+        string lambdaVar,
+        IReadOnlyDictionary<Guid, QueryColumnBinding> columns,
+        IReadOnlyCollection<string> parameterNames,
+        IReadOnlyDictionary<string, string> valueObjects,
+        IReadOnlyDictionary<string, string> typeNames
+    )
+    {
+        var taken = new HashSet<string>(parameterNames, StringComparer.Ordinal);
+        var queryVariable = ClaimLocalName("query", taken);
+        var valueVariables = optionalGroups
+            .Select(group => ClaimLocalName(group.Parameter + "Value", taken))
+            .ToList();
+
+        var prelude = new List<string>();
+        var context = new Context(lambdaVar, columns, prelude, valueObjects, typeNames, taken);
+        var fixedLambda =
+            fixedTerms.Count == 0
+                ? null
+                : $"{lambdaVar} => {Visit(CombineWithAnd(fixedTerms), context)}";
+
+        var blocks = new List<OptionalTermBlock>();
+
+        for (var i = 0; i < optionalGroups.Count; i++)
+        {
+            var (parameter, omitWhen, terms) = optionalGroups[i];
+            var blockPrelude = new List<string>();
+            var body = Visit(
+                CombineWithAnd(terms),
+                context with
+                {
+                    ListPreludeLines = blockPrelude,
+                    RenamedParameter = parameter,
+                    RenamedTo = valueVariables[i],
+                }
+            );
+            blocks.Add(
+                new OptionalTermBlock(
+                    parameter,
+                    omitWhen,
+                    valueVariables[i],
+                    blockPrelude,
+                    $"{lambdaVar} => {body}"
+                )
+            );
+        }
+
+        return new EmitResult(fixedLambda, prelude)
+        {
+            OptionalBlocks = blocks,
+            QueryVariable = queryVariable,
+        };
+    }
+
+    /// <summary>
+    /// 最も外側の AND の項を、印のあるパラメータを使わない項と、印のあるパラメータごとの項（最初に出てきた順）に分ける
+    /// </summary>
+    /// <remarks>
+    /// 印のあるパラメータが最も外側の AND の項にしか無いことは、検証（<see cref="QueryConditionParser"/> の配置の規則）が保証する。
+    /// 項は原子なので、右辺のパラメータ 1 つで振り分ける。
+    /// </remarks>
+    private static (
+        List<ConditionNode> Fixed,
+        List<(
+            string Parameter,
+            QueryParameterOmission OmitWhen,
+            List<ConditionNode> Terms
+        )> Optional
+    ) SplitTopLevelTerms(
+        ConditionNode root,
+        IReadOnlyDictionary<string, QueryParameterOmission>? omissions
+    )
+    {
+        var fixedTerms = new List<ConditionNode>();
+        var optional =
+            new List<(
+                string Parameter,
+                QueryParameterOmission OmitWhen,
+                List<ConditionNode> Terms
+            )>();
+
+        if (omissions is null || omissions.Count == 0)
+        {
+            return (fixedTerms, optional);
+        }
+
+        foreach (var term in FlattenAnd(root))
+        {
+            var parameter = term switch
+            {
+                ComparisonNode { Operand: ParameterOperand p } => p.ResolvedName,
+                StringMatchNode { Operand: ParameterOperand p } => p.ResolvedName,
+                InNode inNode => inNode.Parameter.ResolvedName,
+                _ => null,
+            };
+
+            // 印の無いパラメータは辞書に無いか Never（既定値）
+            if (
+                parameter is null
+                || omissions.GetValueOrDefault(parameter) == QueryParameterOmission.Never
+            )
+            {
+                fixedTerms.Add(term);
+                continue;
+            }
+
+            var omitWhen = omissions[parameter];
+
+            var index = optional.FindIndex(group => group.Parameter == parameter);
+
+            if (index < 0)
+            {
+                optional.Add((parameter, omitWhen, [term]));
+            }
+            else
+            {
+                optional[index].Terms.Add(term);
+            }
+        }
+
+        return (fixedTerms, optional);
+    }
+
+    /// <summary>AND の入れ子を平らにして項を左から並べる</summary>
+    private static IEnumerable<ConditionNode> FlattenAnd(ConditionNode node)
+    {
+        if (node is LogicalNode { Operator: LogicalOperator.And } logical)
+        {
+            foreach (var term in FlattenAnd(logical.Left).Concat(FlattenAnd(logical.Right)))
+            {
+                yield return term;
+            }
+
+            yield break;
+        }
+
+        yield return node;
+    }
+
+    /// <summary>項を左結合の AND で結ぶ（項が 1 つならその項）</summary>
+    private static ConditionNode CombineWithAnd(IReadOnlyList<ConditionNode> terms) =>
+        terms
+            .Skip(1)
+            .Aggregate(
+                terms[0],
+                (left, right) =>
+                    new LogicalNode
+                    {
+                        Operator = LogicalOperator.And,
+                        Left = left,
+                        Right = right,
+                    }
+            );
+
+    /// <summary>引数名・ほかの局所変数とぶつからない局所変数の名前を決めて、使用済みに足す</summary>
+    private static string ClaimLocalName(string baseName, HashSet<string> taken)
+    {
+        var candidate = baseName;
+
+        while (!taken.Add(candidate))
+        {
+            candidate += "_";
+        }
+
+        return candidate;
     }
 
     /// <summary>引数名と衝突しないラムダ変数名（e, e1, e2, ...）を選ぶ（並び順・射影の選択式でも同じ変数名を使うため公開）</summary>
@@ -115,6 +342,20 @@ public static class QueryConditionCSharpEmitter
         IReadOnlyCollection<string> TakenNames
     )
     {
+        /// <summary>リストの持ち上げを置く先（省略できるパラメータの if の中。null はメソッドの冒頭）</summary>
+        public List<string>? ListPreludeLines { get; init; }
+
+        /// <summary>別の名前で書くパラメータ（省略できるパラメータの if の中で、パターンの変数へ差し替える）</summary>
+        public string? RenamedParameter { get; init; }
+
+        /// <summary><see cref="RenamedParameter"/> の代わりに書く名前</summary>
+        public string? RenamedTo { get; init; }
+
+        /// <summary>パラメータを式に書くときの名前（差し替えの対象なら差し替えた名前）</summary>
+        /// <param name="parameterName">解決済みのパラメータ名</param>
+        public string Render(string parameterName) =>
+            parameterName == RenamedParameter ? RenamedTo! : parameterName;
+
         /// <summary>持ち上げ済みのリスト（初期化式 → ローカル変数名）</summary>
         private readonly Dictionary<string, string> _liftedLists = new(StringComparer.Ordinal);
 
@@ -146,7 +387,7 @@ public static class QueryConditionCSharpEmitter
             }
 
             _liftedLists.Add(initializer, candidate);
-            PreludeLines.Add($"var {candidate} = {initializer};");
+            (ListPreludeLines ?? PreludeLines).Add($"var {candidate} = {initializer};");
             return candidate;
         }
 
@@ -333,7 +574,7 @@ public static class QueryConditionCSharpEmitter
         // 文字列一致は VO でも string 引数のオーバーロードを使う（VO 包装は不要）
         var operand = node.Operand switch
         {
-            ParameterOperand parameter => ParameterName(parameter),
+            ParameterOperand parameter => context.Render(ParameterName(parameter)),
             StringOperand literal => context.LiftStringLiteral(literal.Value),
             _ => throw new InvalidOperationException(
                 "文字列一致の右辺はパラメータか文字列リテラルのみです。"
@@ -392,6 +633,7 @@ public static class QueryConditionCSharpEmitter
     {
         var column = Bind(node.Column, context);
         var parameter = ParameterName(node.Parameter);
+        var rendered = context.Render(parameter);
         string call;
 
         if (
@@ -407,7 +649,7 @@ public static class QueryConditionCSharpEmitter
                 && elementType != column.UnderlyingTypeName
                     ? $"{context.LambdaVar} => {voClass}.Create({context.LambdaVar})"
                     : $"{voClass}.Create";
-            var listVar = context.LiftList(parameter, $"{parameter}.Select({converter}).ToList()");
+            var listVar = context.LiftList(parameter, $"{rendered}.Select({converter}).ToList()");
 
             // NULL 許容の VO 列は、List<Vo>.Contains(Vo item) が NULL を受けない注釈のため CS8604 になる。
             // 抑止（!）は式木に節点を作らず、翻訳・実行の意味は変わらない（NULL の行は Contains が false）
@@ -426,7 +668,7 @@ public static class QueryConditionCSharpEmitter
             // false になり、SQL / EF Core の「NULL は非 null 値のリストに含まれない」と揃う
             var listVar = context.LiftList(
                 parameter,
-                $"{parameter}.Cast<{column.UnderlyingTypeName}?>().ToList()"
+                $"{rendered}.Cast<{column.UnderlyingTypeName}?>().ToList()"
             );
 
             call = $"{listVar}.Contains({context.LambdaVar}.{column.PropertyName})";
@@ -434,7 +676,7 @@ public static class QueryConditionCSharpEmitter
         else
         {
             // 素の列、または VO 型で型付けされたパラメータ（列参照）は変換なしでそのまま比較できる
-            call = $"{parameter}.Contains({context.LambdaVar}.{column.PropertyName})";
+            call = $"{rendered}.Contains({context.LambdaVar}.{column.PropertyName})";
         }
 
         return negated ? $"!({call})" : call;
@@ -454,12 +696,12 @@ public static class QueryConditionCSharpEmitter
             && context.IsParameterOfValueObject(ParameterName(typedParameter), columnVo)
         )
         {
-            return ParameterName(typedParameter);
+            return context.Render(ParameterName(typedParameter));
         }
 
         var raw = operand switch
         {
-            ParameterOperand parameter => ParameterName(parameter),
+            ParameterOperand parameter => context.Render(ParameterName(parameter)),
             NumberOperand number when column.UnderlyingTypeName == "float" =>
                 context.LiftFloatLiteral(
                     RenderNumberLiteral(number.Literal, column.UnderlyingTypeName)

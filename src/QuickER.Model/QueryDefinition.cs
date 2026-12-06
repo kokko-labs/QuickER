@@ -156,6 +156,33 @@ public class QueryParameter
     /// </remarks>
     [JsonPropertyName("SourceColumnId")]
     public Guid? SourceColumnId { get; set; }
+
+    /// <summary>引数の値によって条件の項ごと外すか（既定は外さない）</summary>
+    /// <remarks>
+    /// <para>
+    /// 外す値を受けたとき、このパラメータを使う項を条件から外す（生成メソッドは項を <c>if</c> で足すので SQL にも出ない）。
+    /// 置けるのは簡易 DSL の条件の最も外側の AND の項だけで、判定は条件の検証（<c>QueryConditionParser</c>）の 1 か所が持つ。
+    /// </para>
+    /// <para>
+    /// 既定の値（<see cref="QueryParameterOmission.Never"/>）は図ファイルに書かない（キーの無い図ファイルは既定の値として読む）。
+    /// </para>
+    /// </remarks>
+    [JsonPropertyName("OmitWhen")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public QueryParameterOmission OmitWhen { get; set; }
+}
+
+/// <summary>名前付きクエリのパラメータの値によって条件の項を外すか</summary>
+public enum QueryParameterOmission
+{
+    /// <summary>外さない（引数はいつも条件に使う）</summary>
+    Never = 0,
+
+    /// <summary>引数が null なら外す</summary>
+    WhenNull,
+
+    /// <summary>引数が null か空文字列なら外す（文字列の型だけ。値オブジェクトは中の値で見る）</summary>
+    WhenNullOrEmpty,
 }
 
 /// <summary>名前付きクエリの並び順 1 件（列 ID 参照でリネームに追従する）</summary>

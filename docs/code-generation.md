@@ -741,6 +741,57 @@ The GUI's query definition dialog and `set_query` run the same check before savi
 > The class names depend on the diagram and the generation options, so the parameter name check does not cover them.
 > Name parameters in camelCase.
 
+### Optional parameters
+
+A parameter of a simple DSL named query can drop the condition terms that use it when no argument is given.
+This lets one query filter by only the fields a user filled in, as on a search screen.
+Choose one of the following for each parameter: the choice on the parameter's row in the query definition dialog, or `omit_when` in the `parameters` of the MCP `set_query`.
+
+| Choice | `omit_when` | The terms are dropped when |
+| --- | --- | --- |
+| Always use (default) | not written | never |
+| Drop when null | `null` | the argument is `null` |
+| Drop when null or empty | `null_or_empty` | the argument is `null` or an empty string |
+
+The dropped terms are all the terms joined by the outermost `AND` that use the parameter.
+A term inside a parenthesized `AND` counts as a term of the outermost `AND`.
+When every term is dropped, the query matches every row, and only the ordering and paging apply.
+
+With the condition `order_id >= @minId AND customer_id IN @customerIds AND memo = @memo`, where `customerIds` is set to "Drop when null" and `memo` to "Drop when null or empty", the generator writes this method.
+
+```csharp
+Task<IReadOnlyList<OrderEntity>> SearchAsync(int minId, IReadOnlyList<int>? customerIds, string? memo, int take, int skip = 0, CancellationToken cancellationToken = default);
+
+// filters by order_id >= minId only
+var orders = await repository.SearchAsync(1, null, "", 20);
+```
+
+A parameter with a choice other than "Always use" takes a type that accepts `null` in the generated method (`int?` for a value type, `IReadOnlyList<int>?` for a list).
+The generated method filters by the other terms with `Where`, and adds each optional parameter's terms with `Where` only when its argument is given.
+Every implementation returns the same rows as a hand-written `if` that adds a `Where`.
+
+The choice follows these rules.
+
+- An optional parameter can be used only in a term of the outermost `AND`.
+  Dropping a term inside `OR` or `NOT` changes the meaning of the condition (dropping `b` from `a OR b` leaves `a` alone).
+- Only a simple DSL query can have optional parameters.
+  Raw SQL and manual queries cannot split their condition into terms.
+- "Drop when null or empty" can be chosen only for a string parameter that is not a list.
+  Only strings have an empty value.
+  A string of only spaces is not empty, so it does not drop the terms.
+- An empty list does not drop the terms.
+  An empty list given to `IN` matches no row.
+  Pass `null` to drop the list's condition.
+
+The query definition dialog and `set_query` refuse, before saving, a parameter used inside `OR` or `NOT`, an optional parameter in a raw SQL or manual query, and "Drop when null or empty" on a list.
+"Drop when null or empty" on a parameter that is not a string can be saved.
+The C# type of a parameter comes from the type mapping of the dialect being generated, so it is not known when the query is saved.
+Generation skips only that query with a warning that names it.
+When the diagram changes later, or the file is edited by hand, an optional parameter in a raw SQL or manual query and "Drop when null or empty" on a list are generation errors, and a parameter used inside `OR` or `NOT` skips only that query with a warning.
+
+With remote services, the request body can leave out the property of an optional parameter.
+The server reads a missing property as `null`, and the description ([OpenAPI description](#openapi-description---generate-openapi)) does not make the property required.
+
 ### Navigations loaded with a named query
 
 A named query can name navigations to load together with its rows: "Include (load together)" in the query definition dialog, or `includes` of the MCP `set_query`.

@@ -192,6 +192,16 @@ public sealed class EngineFingerprintDriftTests
                     {
                         text.Append("      token ").Append(parameter.TypeToken).Append('\n');
                     }
+
+                    // 条件を外す印の行は印のあるパラメータだけに書く（印の無いパラメータの要約は変えない）
+                    if (parameter.OmitWhen != QuickER.Model.QueryParameterOmission.Never)
+                    {
+                        text.Append("      omit ")
+                            .Append(parameter.OmitWhen)
+                            .Append(" null-list=")
+                            .Append(parameter.NullList)
+                            .Append('\n');
+                    }
                 }
             }
         }

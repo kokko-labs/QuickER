@@ -377,6 +377,149 @@ internal static partial class DocumentFormatRows
             """;
 
     /// <summary>
+    /// 名前付きクエリのパラメータの省略の印（<see cref="QueryParameter.OmitWhen"/>）の往復と、印のキーの無い JSON・知らない名前の読み込み
+    /// </summary>
+    /// <remarks>
+    /// <para><see cref="DiagramDocument.Version"/> は据え置き（1 のまま）。印は <see cref="QueryParameterOmission.Never"/> でないときだけ名前で書き、
+    /// キーの無い JSON は <see cref="QueryParameterOmission.Never"/>（条件の項を外さない）として読める。</para>
+    /// <para>知らない名前は列挙の変換器が型不一致として拒否する（ほかの列挙のプロパティと同じ）。</para>
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<FormatCase>> QueryParameterOmissionRows() =>
+        [
+            Row(
+                "roundtrip-query-parameter-omission-preserved-and-never-omitted",
+                "Save → Load で省略の印が往復し、ファイルには Never でない印だけが名前で書かれる",
+                new FormatCase
+                {
+                    Stage = FormatStage.RoundTrip,
+                    Result = FormatResult.Loaded,
+                    Document = () => QueryParameterOmissionDocument(),
+                    Expect = o =>
+                    {
+                        o.Loaded!.Schema.Queries.Should()
+                            .ContainSingle()
+                            .Which.Parameters.Select(p => p.OmitWhen)
+                            .Should()
+                            .Equal(
+                                QueryParameterOmission.Never,
+                                QueryParameterOmission.WhenNull,
+                                QueryParameterOmission.WhenNullOrEmpty
+                            );
+                        // Never はキーを書かず、ほかの 2 つは数でなく名前で書く
+                        o.FileText.Should().NotContain("\"Never\"");
+                        o.FileText.Should().Contain("\"OmitWhen\": \"WhenNull\"");
+                        o.FileText.Should().Contain("\"OmitWhen\": \"WhenNullOrEmpty\"");
+                        System
+                            .Text.RegularExpressions.Regex.Count(o.FileText!, "\"OmitWhen\"")
+                            .Should()
+                            .Be(2);
+                    },
+                }
+            ),
+            Row(
+                "load-json-without-omit-when-yields-never",
+                "OmitWhen の無い JSON のパラメータは Never（条件の項を外さない）として読める",
+                new FormatCase
+                {
+                    Stage = FormatStage.Load,
+                    Result = FormatResult.Loaded,
+                    Json = QueryParameterOmissionJson(omitWhen: null),
+                    Expect = o =>
+                        o.Loaded!.Schema.Queries.Should()
+                            .ContainSingle()
+                            .Which.Parameters.Should()
+                            .ContainSingle()
+                            .Which.OmitWhen.Should()
+                            .Be(QueryParameterOmission.Never),
+                }
+            ),
+            Row(
+                "tryload-unknown-omit-when-name-rejected-as-invalid-json",
+                "知らない名前の OmitWhen は読込を拒否する",
+                new FormatCase
+                {
+                    Stage = FormatStage.TryLoad,
+                    Result = FormatResult.InvalidJson,
+                    Json = QueryParameterOmissionJson(omitWhen: "\"WhenEmpty\""),
+                    Expect = o => o.Error.Should().Be(DocumentLoadError.InvalidJson),
+                }
+            ),
+        ];
+
+    /// <summary>省略の印の 3 つの値のパラメータを 1 つずつ持つクエリの図（Orders の FindOrders）</summary>
+    private static DiagramDocument QueryParameterOmissionDocument()
+    {
+        var orders = new Entity
+        {
+            TableName = "Orders",
+            Columns =
+            {
+                new Column
+                {
+                    Name = "Id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                },
+            },
+        };
+        var query = new QueryDefinition
+        {
+            EntityId = orders.Id,
+            Name = "FindOrders",
+            Condition = "Id = @id AND Id >= @minId AND Id <> @code",
+            Parameters =
+            {
+                new QueryParameter { Name = "id", Type = "int" },
+                new QueryParameter
+                {
+                    Name = "minId",
+                    Type = "int",
+                    OmitWhen = QueryParameterOmission.WhenNull,
+                },
+                new QueryParameter
+                {
+                    Name = "code",
+                    Type = "int",
+                    OmitWhen = QueryParameterOmission.WhenNullOrEmpty,
+                },
+            },
+        };
+
+        return SchemaOnly(new ErDiagram { Entities = { orders }, Queries = { query } });
+    }
+
+    /// <summary>パラメータ 1 つのクエリを持つ JSON（<paramref name="omitWhen"/> が null なら OmitWhen のキーを書かない）</summary>
+    /// <param name="omitWhen">OmitWhen の値の JSON の綴り</param>
+    private static string QueryParameterOmissionJson(string? omitWhen)
+    {
+        var member = omitWhen is null ? "" : $", \"OmitWhen\": {omitWhen}";
+
+        return $$"""
+            {
+              "Version": 1,
+              "Schema": {
+                "Entities": [
+                  {
+                    "Id": "11111111-0000-0000-0000-000000000001",
+                    "TableName": "Orders",
+                    "Columns": [
+                      { "Id": "11111111-0000-0000-0000-000000000002", "Name": "Id", "DataType": "int" }
+                    ]
+                  }
+                ],
+                "Queries": [
+                  {
+                    "EntityId": "11111111-0000-0000-0000-000000000001",
+                    "Name": "FindOrders",
+                    "Parameters": [ { "Name": "minId", "Type": "int"{{member}} } ]
+                  }
+                ]
+              }
+            }
+            """;
+    }
+
+    /// <summary>
     /// 主キーの順序と一意制約の往復と、そのキーの無い JSON の読み込み
     /// </summary>
     /// <remarks>

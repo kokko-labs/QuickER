@@ -255,6 +255,27 @@ public static class QueryDefinitionRules
         {
             yield return QueryRuleViolation.OrderByRequiresList(query.Name);
         }
+
+        // 条件を外す印：簡易 DSL だけが項を外せる。空のリストは 0 行の意味を持つので「空なら外す」と衝突する
+        foreach (var parameter in query.Parameters)
+        {
+            if (parameter.OmitWhen == QueryParameterOmission.Never)
+            {
+                continue;
+            }
+
+            if (query.Implementation != QueryImplementationKind.Dsl)
+            {
+                yield return QueryRuleViolation.OmissionRequiresDsl(query.Name, parameter.Name);
+            }
+            else if (
+                parameter.OmitWhen == QueryParameterOmission.WhenNullOrEmpty
+                && parameter.IsList
+            )
+            {
+                yield return QueryRuleViolation.EmptyOmissionOnList(query.Name, parameter.Name);
+            }
+        }
     }
 
     /// <summary>パラメータ名の重複を数える集合（生成メソッドが自分で持つ引数の名前を最初から含む）</summary>
@@ -572,6 +593,12 @@ public enum QueryRuleKind
 
     /// <summary>簡易 DSL の射影に列を参照しないフィールドがある</summary>
     ProjectionDslRequiresColumns,
+
+    /// <summary>簡易 DSL でないクエリのパラメータに条件を外す印がある</summary>
+    OmissionRequiresDsl,
+
+    /// <summary>リストのパラメータに「null・空なら外す」の印がある</summary>
+    EmptyOmissionOnList,
 }
 
 /// <summary>名前付きクエリの構造規則の違反 1 件</summary>
@@ -704,6 +731,24 @@ public sealed record QueryRuleViolation(QueryRuleKind Kind, QueryDiagnosticText 
         new(
             QueryRuleKind.ProjectionDslRequiresColumns,
             Of(nameof(Strings.CodeGen_Query_ProjectionDslRequiresColumns), queryName)
+        );
+
+    internal static QueryRuleViolation OmissionRequiresDsl(
+        string queryName,
+        string parameterName
+    ) =>
+        new(
+            QueryRuleKind.OmissionRequiresDsl,
+            Of(nameof(Strings.CodeGen_Query_OmissionRequiresDsl), queryName, parameterName)
+        );
+
+    internal static QueryRuleViolation EmptyOmissionOnList(
+        string queryName,
+        string parameterName
+    ) =>
+        new(
+            QueryRuleKind.EmptyOmissionOnList,
+            Of(nameof(Strings.CodeGen_Query_EmptyOmissionOnList), queryName, parameterName)
         );
 
     /// <summary>資源キーと書式引数から文言を作る</summary>

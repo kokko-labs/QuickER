@@ -98,6 +98,7 @@ public partial class QueryItemViewModel : ObservableObject
                             Name = parameter.Name,
                             Type = parameter.Type ?? string.Empty,
                             IsList = parameter.IsList,
+                            OmitWhen = parameter.OmitWhen,
                             SourceColumnId = parameter.SourceColumnId,
                         }
                     )
@@ -646,6 +647,7 @@ public partial class QueryItemViewModel : ObservableObject
                     // 列参照型付けは列由来で型が決まるため、表示用の型トークンは保存しない
                     Type = p.SourceColumnId is null ? p.Type.Trim() : null,
                     IsList = p.IsList,
+                    OmitWhen = p.OmitWhen,
                     SourceColumnId = p.SourceColumnId,
                 })
                 .ToList(),
@@ -889,6 +891,8 @@ public partial class QueryItemViewModel : ObservableObject
                 Name = p.Name,
                 Type = p.Type,
                 IsList = p.IsList,
+                // 印のあるパラメータの置き場所（最も外側の AND の項だけ）もパーサが見る
+                OmitWhen = p.OmitWhen,
             })
             .ToList();
         var result = QueryConditionParser.ParseAndValidate(Condition, entity, parameters);
@@ -1061,7 +1065,13 @@ public partial class QueryItemViewModel : ObservableObject
             var name = string.IsNullOrWhiteSpace(parameter.Name)
                 ? "arg"
                 : SchemaNames.ToStoredForm(parameter.Name);
-            arguments.Add(parameter.IsList ? $"IReadOnlyList<{type}> {name}" : $"{type} {name}");
+            // 省略できるパラメータは null 許容の型（値型は T?・参照型とリストは ?）
+            var nullable = parameter.OmitWhen == QueryParameterOmission.Never ? string.Empty : "?";
+            arguments.Add(
+                parameter.IsList
+                    ? $"IReadOnlyList<{type}>{nullable} {name}"
+                    : $"{type}{nullable} {name}"
+            );
         }
 
         if (HasPaging)

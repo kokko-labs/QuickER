@@ -98,7 +98,9 @@ internal static class DslFuzzExecution
             session.Services.GetRequiredService(repositoryType),
             repositoryType,
             shape,
-            coverage is null ? null : query => coverage.Observe(target.Dbms, backend.Name, query),
+            coverage is null
+                ? null
+                : query => coverage.Observe(target.Dbms, backend.Name, query, unit.ValueObjects),
             ct
         );
     }
@@ -266,9 +268,20 @@ internal static class DslFuzzExecution
     private static string Describe(DslQuery query) =>
         string.Concat(
             query.Parameters.Select(p =>
-                $" @{p.Name}=[{string.Join(",", p.Values.Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))}]"
+                p.IsList && p.NullList
+                    ? $" @{p.Name}=null"
+                    : $" @{p.Name}=[{string.Join(",", p.Values.Select(DescribeValue))}]"
             )
         );
+
+    // null と空文字列を書き分ける（どちらも空の綴りになると、条件を外す印の失敗の例で引数の形が読めない）
+    private static string DescribeValue(object? value) =>
+        value switch
+        {
+            null => "null",
+            "" => "''",
+            _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "",
+        };
 
     /// <summary>結果を、読み戻した行へオラクルを当てた期待値と比べる（一致すれば null）</summary>
     /// <remarks>
@@ -289,7 +302,7 @@ internal static class DslFuzzExecution
         var verdicts = rows.Select(row =>
                 (
                     Key: row[shape.KeyColumn],
-                    Verdict: DslFuzz.Evaluate(query.Condition, row, rule, binaryRule: binaryRule),
+                    Verdict: DslFuzz.EvaluateQuery(query, row, rule, binaryRule),
                     Row: row
                 )
             )
@@ -497,6 +510,11 @@ internal static class DslFuzzExecution
     /// <summary>パラメータの値を引数の型へ（リストは List&lt;要素&gt;・値オブジェクトは Create）</summary>
     private static object? ConvertArgument(DslParam param, Type type)
     {
+        if (param.IsList && param.NullList)
+        {
+            return null;
+        }
+
         if (!param.IsList)
         {
             return ValueConversion.To(param.Values[0], type);
