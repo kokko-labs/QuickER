@@ -343,6 +343,18 @@
   <data name="CodeGen_Query_ListParameterOnlyWithIn" xml:space="preserve">
     <value>リストパラメータ '@{0}' は IN でのみ使用できます。</value>
   </data>
+  <data name="CodeGen_Query_OmittableParameterOutsideTopLevelAnd" xml:space="preserve">
+    <value>パラメータ '@{0}' は値によって条件を外すので、最も外側の AND の項でだけ使えます（OR・NOT の中では使えません）。</value>
+  </data>
+  <data name="CodeGen_Query_OmissionRequiresDsl" xml:space="preserve">
+    <value>名前付きクエリ '{0}': パラメータ '{1}' の条件を外す設定は、簡易 DSL のクエリでだけ使えます。</value>
+  </data>
+  <data name="CodeGen_Query_EmptyOmissionOnList" xml:space="preserve">
+    <value>名前付きクエリ '{0}': リストパラメータ '{1}' には「null・空なら外す」を使えません（空のリストはどの行にも当たりません）。「null なら外す」を使ってください。</value>
+  </data>
+  <data name="CodeGen_Query_EmptyOmissionRequiresString" xml:space="preserve">
+    <value>名前付きクエリ '{0}' を生成しませんでした: パラメータ '{1}'（型 '{2}'）には「null・空なら外す」を使えません（空の値を持つのは文字列だけです）。「null なら外す」を使ってください。</value>
+  </data>
   <data name="CodeGen_Query_NullCheckOnNonNullableColumn" xml:space="preserve">
     <value>列 '{0}' は NULL を許容しないため、IS NULL / IS NOT NULL は使えません。</value>
   </data>

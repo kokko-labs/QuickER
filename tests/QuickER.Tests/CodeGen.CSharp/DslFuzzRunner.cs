@@ -286,6 +286,8 @@ internal static class DslFuzzRunner
         // 網羅の宣言の誤りは照合の結果より先に赤にする
         var coverageReports = coverage.Reports();
         DslFuzzCoverage.WriteSummaries(coverageReports);
+        var omissionReports = coverage.OmissionReports();
+        DslFuzzCoverage.WriteSummaries(omissionReports, DslFuzzOmission.Gaps);
 
         ledger.AssertMatchesKnown([.. entrancePrefixes]);
         coverageRuns
@@ -301,6 +303,7 @@ internal static class DslFuzzRunner
 
         // 網羅しない組は、照合の結果を表明してから照合する（既定の種の数のときだけ＝種の数で欠けが変わるため）
         DslFuzzCoverage.AssertGaps(coverageReports, plan);
+        DslFuzzCoverage.AssertGaps(omissionReports, plan, DslFuzzOmission.Gaps);
     }
 
     /// <summary>

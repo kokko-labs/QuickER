@@ -311,6 +311,27 @@ public sealed record DslParam(
     /// 列の型に入らない値を、列より広い型で渡すときに指定する
     /// </summary>
     public string? TypeToken { get; init; }
+
+    /// <summary>引数を省いたとき条件から外す印（既定は外さない＝<see cref="QueryParameterOmission.Never"/>）</summary>
+    public QueryParameterOmission OmitWhen { get; init; }
+
+    /// <summary>リストの引数そのものが null か（印のあるリストのパラメータだけ。<see cref="Values"/> は空）</summary>
+    public bool NullList { get; init; }
+
+    /// <summary>引数が null か（リストは <see cref="NullList"/>・リストでなければ値が null）</summary>
+    public bool ArgumentIsNull => IsList ? NullList : Values.Count > 0 && Values[0] is null;
+
+    /// <summary>
+    /// 印に従って、この引数を使う項が条件から外れるか（WhenNull は引数が null・WhenNullOrEmpty は null か空文字列。空のリストは外さない）
+    /// </summary>
+    public bool IsOmitted =>
+        OmitWhen switch
+        {
+            QueryParameterOmission.WhenNull => ArgumentIsNull,
+            QueryParameterOmission.WhenNullOrEmpty => ArgumentIsNull
+                || (!IsList && Values.Count > 0 && Values[0] is ""),
+            _ => false,
+        };
 }
 
 /// <summary>条件の構文木</summary>
@@ -925,6 +946,40 @@ public static class DslFuzz
     }
 
     // ---------------- オラクル ----------------
+
+    /// <summary>最も外側の AND の項（AND の入れ子は平らにする。根が AND でなければ根そのものが 1 つの項）</summary>
+    public static IEnumerable<DslNode> TopLevelTerms(DslNode node) =>
+        node is DslAnd and ? and.Items.SelectMany(TopLevelTerms) : [node];
+
+    /// <summary>
+    /// 行にクエリの条件を当てる（条件を外す印のある項を外してから <see cref="Evaluate"/> を当てる。true / false、判定しない行は null）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// docs の「名前付きクエリ」の省略できるパラメータの段落の写し：最も外側の AND の項のうち、印のあるパラメータを使う項は、
+    /// 引数が null のとき（「null か空文字列なら外す」は null か空文字列のとき）条件から外れる。空のリストは外さない。
+    /// 全部の項が外れたら全行に当たる。印の無いパラメータは今までどおり。
+    /// </para>
+    /// </remarks>
+    /// <param name="query">クエリ</param>
+    /// <param name="row">列名 → 実装先から読み戻した値</param>
+    /// <param name="caseRule">文字列一致の大文字小文字の扱い</param>
+    /// <param name="binaryRule">バイナリの列の比べ方</param>
+    public static bool? EvaluateQuery(
+        DslQuery query,
+        IReadOnlyDictionary<string, object?> row,
+        DslCaseRule caseRule,
+        DslBinaryRule binaryRule = DslBinaryRule.Bytes
+    )
+    {
+        var terms = TopLevelTerms(query.Condition)
+            .Where(term => !AtomsOf(term).Any(atom => ParameterOf(atom) is { IsOmitted: true }))
+            .ToList();
+
+        return terms.Count == 0
+            ? true
+            : All(terms.Select(term => Evaluate(term, row, caseRule, binaryRule: binaryRule)));
+    }
 
     /// <summary>行に条件を当てる（true / false、判定しない行は null）</summary>
     /// <param name="node">条件</param>

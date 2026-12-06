@@ -429,6 +429,7 @@ public static class BackendParityFixtureDefinition
 
         AddKeyShapeTables(diagram);
         AddIncludeQueries(diagram);
+        AddOptionalParameterQuery(diagram);
         AddSelfReferenceTable(diagram);
         AddCompositeForeignKeyTables(diagram);
 
@@ -825,6 +826,59 @@ public static class BackendParityFixtureDefinition
             }
         );
     }
+
+    private static readonly Guid QueryOrdersOptional = new("b9500000-0000-0000-0000-000000000005");
+
+    /// <summary>
+    /// 省略できるパラメータ（<see cref="QueryParameter.OmitWhen"/>）を持つ名前付きクエリを足す。印の無い項・null なら外す
+    /// 素の型のリスト（値オブジェクトの列へ持ち上げる）・null なら外す値型・null か空なら外す文字列を、Include（顧客の親参照）と並び順・
+    /// ページングと組む（named-query-optional-* のシナリオ）
+    /// </summary>
+    private static void AddOptionalParameterQuery(ErDiagram diagram) =>
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryOrdersOptional,
+                EntityId = OrderId,
+                Name = "ListOptional",
+                Returns = QueryReturnShape.List,
+                Parameters =
+                {
+                    new QueryParameter { Name = "minId", Type = "int32" },
+                    new QueryParameter
+                    {
+                        Name = "customerIds",
+                        Type = "int32",
+                        IsList = true,
+                        OmitWhen = QueryParameterOmission.WhenNull,
+                    },
+                    new QueryParameter
+                    {
+                        Name = "minAmount",
+                        Type = "decimal(10,2)",
+                        OmitWhen = QueryParameterOmission.WhenNull,
+                    },
+                    new QueryParameter
+                    {
+                        Name = "memo",
+                        Type = "string(100)",
+                        OmitWhen = QueryParameterOmission.WhenNullOrEmpty,
+                    },
+                },
+                Condition =
+                    "order_id >= @minId AND customer_id IN @customerIds AND amount >= @minAmount AND memo = @memo",
+                OrderBy = { new QueryOrdering { ColumnId = OrderPkColId } },
+                HasPaging = true,
+                Includes =
+                {
+                    new QueryInclude
+                    {
+                        RelationshipId = RelCustomerOrders,
+                        End = QueryIncludeEnd.Parent,
+                    },
+                },
+            }
+        );
 
     /// <summary>連絡先から顧客の主キーへの外部キーの列（int）</summary>
     private static Column ContactForeignKey(Guid id, string name, bool nullable) =>

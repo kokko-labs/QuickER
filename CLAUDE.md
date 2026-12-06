@@ -271,6 +271,8 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **列の削除は名前付きクエリを書き換えず、削除した列を参照するクエリを名指しする。判定は `QueryColumnReferences` だけで、条件の列名の読み方は名前の変更の追従と共有する**：消すと契約や条件の意味が黙って変わり、知らせないと切れた参照がダイアログ・生成で初めて見つかる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「列の削除とクエリの参照」
 - **簡易 DSL の条件の検証に失敗したクエリは Warning でそのクエリだけ飛ばす（Error にしない・`hasError` は必ず立てる）**：Error だと列 1 本の削除で生成全体が止まり、飛ばさずに続けると壊れた条件が全件取得のメソッドになる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「条件の検証の失敗はそのクエリだけ飛ばす」
 - **名前付きクエリの Include は判定の正本 `QueryIncludeRules` 1 つを生成器・クエリ定義ダイアログ・`set_query` が通し、生成は使えない Include（辿った先の表の主キーが 1 列でないものを含む）だけを警告で外す。マージ取込は見つけ直したリレーションの Id を保つ**：写しを作るとダイアログで選べるのに生成で外れる組ができ、Error にするとリレーション 1 本の削除で生成全体が止まり、主キーが 1 列でない表を通すと QuickER 版とインメモリが実行時に必ず投げ、Id を保たないと取り込み直すたびに Include が切れた参照になる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「一緒に取るナビゲーション（Include）」
+- **省略できるパラメータ（`QueryParameter.OmitWhen`）は一番外側の AND の項にだけ置け、判定は `QueryConditionParser.ValidateSemantics` の 1 か所で、ダイアログ・`set_query`・生成が通す**：OR・NOT の中で項を外すと条件の意味が変わり（`a OR b` の `b` を外すと `a` だけになる）、入口ごとに判定を写すと保存できて生成で飛ぶ形ができる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「省略できるパラメータ」
+- **生成は印のあるパラメータの項をパラメータごとの `if` で足し、値オブジェクトのリストの持ち上げを `if` の中に置き、印のあるパラメータが無いクエリの出力を変えない**：持ち上げを外へ出すと null のリストで例外になり、印を使わない利用者の生成物が変わる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「省略できるパラメータ」
 
 ### 生成ダイアログ
 

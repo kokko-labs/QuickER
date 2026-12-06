@@ -1,4 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using QuickER.CodeGen.UI.Resources;
+using QuickER.Model;
 
 namespace QuickER.CodeGen.UI;
 
@@ -100,7 +102,26 @@ public partial class QueryParameterViewModel : QueryFieldViewModelBase
     /// <summary>リスト型か（IN 条件用）</summary>
     [ObservableProperty]
     private bool _isList;
+
+    /// <summary>引数が null（「空」の印なら空文字列も）のとき、このパラメータを使う条件の項を外すか</summary>
+    [ObservableProperty]
+    private QueryParameterOmission _omitWhen;
+
+    /// <summary>印の選択肢（常に使う・null なら外す・null・空なら外す）</summary>
+    public IReadOnlyList<QueryParameterOmissionOption> OmissionOptions => AllOmissionOptions;
+
+    private static readonly IReadOnlyList<QueryParameterOmissionOption> AllOmissionOptions =
+    [
+        new(QueryParameterOmission.Never, Strings.QueryDialog_ParamOmitNever),
+        new(QueryParameterOmission.WhenNull, Strings.QueryDialog_ParamOmitWhenNull),
+        new(QueryParameterOmission.WhenNullOrEmpty, Strings.QueryDialog_ParamOmitWhenNullOrEmpty),
+    ];
 }
+
+/// <summary>省略できるパラメータの印の選択肢 1 件（値と表示名）</summary>
+/// <param name="Value">印</param>
+/// <param name="Label">表示名</param>
+public sealed record QueryParameterOmissionOption(QueryParameterOmission Value, string Label);
 
 /// <summary>並び順 1 件の編集用 ViewModel</summary>
 public partial class QueryOrderingViewModel : ObservableObject

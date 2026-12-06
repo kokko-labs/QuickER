@@ -801,6 +801,30 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Query_OmittableParameterOutsideTopLevelAnd {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_OmittableParameterOutsideTopLevelAnd", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Query_OmissionRequiresDsl {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_OmissionRequiresDsl", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Query_EmptyOmissionOnList {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_EmptyOmissionOnList", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Query_EmptyOmissionRequiresString {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_EmptyOmissionRequiresString", resourceCulture);
+            }
+        }
+
         public static string CodeGen_Query_OrderByRequiresList {
             get {
                 return ResourceManager.GetString("CodeGen_Query_OrderByRequiresList", resourceCulture);

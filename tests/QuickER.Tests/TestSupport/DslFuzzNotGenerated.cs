@@ -13,6 +13,46 @@ internal static class DslFuzzNotGenerated
 {
     private static readonly string[] Feature = ["NamedQuery"];
 
+    /// <summary>
+    /// 作らない形の受け入れの根拠の範囲（値の束縛の領域の範囲の全体＝実装先 × 書き手 × 構成）。条件を外す印の置き場所と型の規則は
+    /// 生成の段で決まり、実装先・書き手・構成に依らない
+    /// </summary>
+    private static readonly EvidenceScope WholeScope = EvidenceScope.All(
+        ScopeBox.Of(
+            ("target", ["AdoSqlServer", "AdoSqlite"]),
+            ("writer", ["generated", "user-code"]),
+            ("config", ["product-default", "driver-connection-option"])
+        ),
+        ScopeBox.Of(
+            ("target", ["InMemory"]),
+            ("writer", ["generated", "user-code"]),
+            ("config", ["product-default"])
+        ),
+        ScopeBox.Of(
+            (
+                "target",
+                [
+                    "EfCoreSqlServer",
+                    "EfCoreSqlite",
+                    "EfCorePostgreSql",
+                    "EfCoreMySql",
+                    "EfCoreOracle",
+                    "Remote",
+                ]
+            ),
+            ("writer", ["generated", "user-code"]),
+            (
+                "config",
+                [
+                    "product-default",
+                    "ef-core-version-default",
+                    "ef-core-provider-option",
+                    "driver-connection-option",
+                ]
+            )
+        )
+    );
+
     /// <summary>宣言</summary>
     public static NotGeneratedDeclaration Declaration { get; } =
         new(
@@ -286,6 +326,32 @@ internal static class DslFuzzNotGenerated
                         "`Dsl/PostgreSql`"
                     )
                     .InCells(Feature, "EfCorePostgreSql"),
+                NotGenerated
+                    .Accepted(
+                        "omission-outside-top-level-and",
+                        "条件を外す印のあるパラメータを、OR の中か NOT の下（NOT の付いた AND の中を含む）で使う条件",
+                        "docs の省略できるパラメータの段落：印のあるパラメータを置けるのは最も外側の AND の項だけ（入れ子の AND は平らにし、原子の否定は置ける）で、"
+                            + "OR の中・NOT の下では生成が警告してそのクエリだけを飛ばし、set_query が断る。比べる前に断られるので、生成器は"
+                            + "最も外側の AND の項にだけ出てくるパラメータにしか印を付けない",
+                        "`CodegenConfig/Cases`（行 `diag-query-optional-outside-top-level-and-warns-and-skips`）・`DiagramEdit/Tools`（行 `query-set-omittable-parameter-inside-or-fails-sqlite`）"
+                    )
+                    .WithoutCell(
+                        "生成がクエリを飛ばすので、OR・NOT の下の印のあるパラメータを持つ名前付きクエリはどのセルの生成物にも無い"
+                    )
+                    .Within(WholeScope),
+                NotGenerated
+                    .Accepted(
+                        "empty-omission-on-list-or-non-string",
+                        "「null か空文字列なら外す」の印を、リストのパラメータか、文字列でない（値オブジェクトの中身が文字列でないものを含む）スカラーのパラメータに付ける",
+                        "docs の省略できるパラメータの段落：リストへの「null か空文字列なら外す」は生成の規則のエラーで、文字列でないスカラーへの印は"
+                            + " CodeGen_Query_EmptyOmissionRequiresString の警告でそのクエリだけを飛ばす。比べる前に断られるので、生成器は文字列の列で型を決める"
+                            + "スカラーのパラメータにだけこの印を付ける",
+                        "`CodegenConfig/Cases`（行 `diag-query-optional-empty-on-non-string-column-warns-and-skips`）・`QueryToolGenerationRuleTests.Violation_IsRejectedByGeneratorAndSetQuery`"
+                    )
+                    .WithoutCell(
+                        "生成がエラーにするかクエリを飛ばすので、この印のパラメータを持つ名前付きクエリはどのセルの生成物にも無い"
+                    )
+                    .Within(WholeScope),
             ]
         )
         {

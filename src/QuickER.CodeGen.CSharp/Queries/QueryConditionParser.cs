@@ -130,29 +130,48 @@ public static class QueryConditionParser
             }
         }
 
-        // 意味検証（IN×リスト型の整合・NULL 非許容列への IS NULL 禁止）
-        ValidateSemantics(result.Root, entity, parameters, result.Diagnostics);
+        // 意味検証（IN×リスト型の整合・NULL 非許容列への IS NULL 禁止・条件を外すパラメータの置き場所）
+        ValidateSemantics(result.Root, entity, parameters, result.Diagnostics, nested: false);
 
         return result;
     }
 
-    /// <summary>構文木全体の意味検証（リストパラメータの用途整合・null 判定の列整合）を行う</summary>
+    /// <summary>
+    /// 構文木全体の意味検証（リストパラメータの用途整合・null 判定の列整合・条件を外すパラメータの置き場所）を行う
+    /// </summary>
+    /// <param name="node">検証する節</param>
+    /// <param name="entity">クエリが属するエンティティ</param>
+    /// <param name="parameters">クエリのパラメータ定義</param>
+    /// <param name="diagnostics">診断の積み先</param>
+    /// <param name="nested">祖先に OR か NOT があるか（最も外側の AND の項の外か）</param>
+    /// <remarks>
+    /// <para>
+    /// 条件を外す印（<see cref="QueryParameter.OmitWhen"/>）のパラメータは、最も外側の AND の項にだけ置ける。AND の入れ子は
+    /// 平らにして数え（祖先が AND だけなら項）、原子の否定（<c>NOT IN</c>・<c>NOT LIKE</c>・<c>&lt;&gt;</c>）は原子の形なので置ける。
+    /// OR・<c>NOT ( … )</c> の中の項を外すと条件の意味が変わる（<c>a OR b</c> の <c>b</c> を外すと <c>a</c> だけになる）ので断る。
+    /// </para>
+    /// <para>
+    /// ダイアログ・<c>set_query</c>・生成の 3 つの入口がこの判定を通す（生成は条件の検証の失敗として、そのクエリだけ飛ばす）。
+    /// </para>
+    /// </remarks>
     private static void ValidateSemantics(
         ConditionNode node,
         Entity entity,
         IReadOnlyList<QueryParameter> parameters,
-        List<ConditionDiagnostic> diagnostics
+        List<ConditionDiagnostic> diagnostics,
+        bool nested
     )
     {
         switch (node)
         {
             case LogicalNode logical:
-                ValidateSemantics(logical.Left, entity, parameters, diagnostics);
-                ValidateSemantics(logical.Right, entity, parameters, diagnostics);
+                var childNested = nested || logical.Operator == LogicalOperator.Or;
+                ValidateSemantics(logical.Left, entity, parameters, diagnostics, childNested);
+                ValidateSemantics(logical.Right, entity, parameters, diagnostics, childNested);
                 break;
 
             case NotNode not:
-                ValidateSemantics(not.Operand, entity, parameters, diagnostics);
+                ValidateSemantics(not.Operand, entity, parameters, diagnostics, nested: true);
                 break;
 
             case NullCheckNode nullCheck:
@@ -178,6 +197,7 @@ public static class QueryConditionParser
 
             case InNode inNode:
                 CheckListParameter(inNode.Parameter, parameters, expectList: true, diagnostics);
+                CheckOmittablePlacement(inNode.Parameter, parameters, nested, diagnostics);
                 break;
 
             case ComparisonNode comparison:
@@ -189,6 +209,7 @@ public static class QueryConditionParser
                         expectList: false,
                         diagnostics
                     );
+                    CheckOmittablePlacement(comparisonParameter, parameters, nested, diagnostics);
                 }
 
                 break;
@@ -197,9 +218,44 @@ public static class QueryConditionParser
                 if (match.Operand is ParameterOperand matchParameter)
                 {
                     CheckListParameter(matchParameter, parameters, expectList: false, diagnostics);
+                    CheckOmittablePlacement(matchParameter, parameters, nested, diagnostics);
                 }
 
                 break;
+        }
+    }
+
+    /// <summary>条件を外す印のパラメータが、最も外側の AND の項の外（OR・NOT の中）にあれば断る</summary>
+    private static void CheckOmittablePlacement(
+        ParameterOperand operand,
+        IReadOnlyList<QueryParameter> parameters,
+        bool nested,
+        List<ConditionDiagnostic> diagnostics
+    )
+    {
+        // 未定義（ResolvedName が null）は解決フェーズで報告済み
+        var resolvedName = operand.ResolvedName;
+
+        if (!nested || resolvedName is null)
+        {
+            return;
+        }
+
+        if (
+            parameters.FirstOrDefault(p => p.Name == resolvedName) is
+            { OmitWhen: not QueryParameterOmission.Never }
+        )
+        {
+            diagnostics.Add(
+                new ConditionDiagnostic(
+                    new QueryDiagnosticText(
+                        nameof(Strings.CodeGen_Query_OmittableParameterOutsideTopLevelAnd),
+                        operand.Text
+                    ),
+                    operand.Position,
+                    operand.Length
+                )
+            );
         }
     }
 

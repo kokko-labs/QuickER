@@ -553,7 +553,11 @@ public static class DslFuzzUnits
             TableName,
             withPartners,
             rows,
-            [.. queries, .. ReuseAndOrdering(withPartners, queries, valueObjects: true)],
+            [
+                .. queries,
+                .. ReuseAndOrdering(withPartners, queries, valueObjects: true),
+                .. OmissionCoverage(all, valueObjects: true),
+            ],
             ValueObjects: true,
             CoverageSeed,
             SelfReference: "parent"
@@ -610,6 +614,20 @@ public static class DslFuzzUnits
 
         return [.. columns, .. partners.Select(pair => pair.Partner)];
     }
+
+    /// <summary>
+    /// 網羅の単位の条件を外す印のクエリ（乱数を引かない別の生成器のインスタンス＝ほかのクエリの値の引き方と網羅の選び方を変えない。
+    /// 使い回しと並び替えのクエリの後に足す）
+    /// </summary>
+    private static List<DslQuery> OmissionCoverage(
+        IReadOnlyList<DslColumn> columns,
+        bool valueObjects
+    ) =>
+        new DslFuzzGenerator(
+            DslFuzzGenerator.OmissionSeed(CoverageSeed),
+            valueObjects,
+            DslFuzzGenerator.OmissionParameterPrefix
+        ).OmissionCoverageQueries(columns);
 
     /// <summary>網羅の単位のパラメータの使い回しと並び替えのクエリ（別の生成器のインスタンス＝ほかのクエリの値の引き方を変えない）</summary>
     private static List<DslQuery> ReuseAndOrdering(
@@ -682,7 +700,11 @@ public static class DslFuzzUnits
             TableName,
             withPartners,
             rows,
-            [.. queries, .. ReuseAndOrdering(withPartners, queries, valueObjects: false)],
+            [
+                .. queries,
+                .. ReuseAndOrdering(withPartners, queries, valueObjects: false),
+                .. OmissionCoverage(columns, valueObjects: false),
+            ],
             ValueObjects: false,
             CoverageSeed
         );
@@ -1504,17 +1526,24 @@ public static class DslFuzzUnits
             DslFuzzGenerator.BigintDecimalParameterPrefix
         );
 
+        // 条件を外す印と付け直す引数は、5 本目の乱数の列で、作り終えたクエリへ付ける（ほかの列の引き方を変えない）
+        var omission = new DslFuzzGenerator(
+            DslFuzzGenerator.OmissionSeed(seed),
+            valueObjects,
+            DslFuzzGenerator.OmissionParameterPrefix
+        );
+
         return new DslFuzzUnit(
             name,
             TableName,
             columns,
             rows,
-            [
+            omission.WithOmissions([
                 .. queries,
                 .. side.SideQueries(columns, SideReuseQueries, SideOrderingQueries),
                 .. outOfType.OutOfTypeQueries(columns),
                 .. bigintDecimal.BigintDecimalQueries(columns),
-            ],
+            ]),
             valueObjects,
             seed
         );

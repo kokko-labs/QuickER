@@ -762,6 +762,185 @@ public class QueryItemViewModelTests
         vm.SignaturePreview.Should().Contain("Task<IReadOnlyList<OrderRow>>");
     }
 
+    // ===== 条件を外す印 =====
+
+    /// <summary>条件を外す印の行（パラメータの形・条件・期待するプレビューの引数と条件の検証の結果）</summary>
+    /// <param name="OmitWhen">印</param>
+    /// <param name="Type">型トークン（列で型付けする行は無視）</param>
+    /// <param name="IsList">リスト型か</param>
+    /// <param name="FromColumn">Order の CustomerId 列で型付けするか</param>
+    /// <param name="Condition">条件式</param>
+    /// <param name="PreviewArgument">プレビューの引数</param>
+    /// <param name="ConditionValid">条件の検証が通るか</param>
+    private sealed record OmissionRow(
+        QueryParameterOmission OmitWhen,
+        string Type,
+        bool IsList,
+        bool FromColumn,
+        string Condition,
+        string PreviewArgument,
+        bool ConditionValid
+    );
+
+    /// <summary>条件を外す印の行の表（Id → 行）</summary>
+    private static readonly Dictionary<string, OmissionRow> OmissionRows = new()
+    {
+        ["never-int"] = new(
+            QueryParameterOmission.Never,
+            "int32",
+            false,
+            false,
+            "CustomerId = @p",
+            "int p",
+            true
+        ),
+        ["when-null-int"] = new(
+            QueryParameterOmission.WhenNull,
+            "int32",
+            false,
+            false,
+            "CustomerId = @p",
+            "int? p",
+            true
+        ),
+        ["when-null-list"] = new(
+            QueryParameterOmission.WhenNull,
+            "int32",
+            true,
+            false,
+            "CustomerId IN @p",
+            "IReadOnlyList<int>? p",
+            true
+        ),
+        ["when-null-or-empty-string"] = new(
+            QueryParameterOmission.WhenNullOrEmpty,
+            "string(20)",
+            false,
+            false,
+            "CustomerId > 0 AND CustomerId = @p",
+            "string? p",
+            true
+        ),
+        ["when-null-column-typed"] = new(
+            QueryParameterOmission.WhenNull,
+            "int32",
+            false,
+            true,
+            "CustomerId = @p",
+            "int? p",
+            true
+        ),
+        ["when-null-nested-and"] = new(
+            QueryParameterOmission.WhenNull,
+            "int32",
+            false,
+            false,
+            "(CustomerId > 0 AND (CustomerId = @p AND Amount > 1))",
+            "int? p",
+            true
+        ),
+        ["when-null-inside-or"] = new(
+            QueryParameterOmission.WhenNull,
+            "int32",
+            false,
+            false,
+            "CustomerId = 1 OR CustomerId = @p",
+            "int? p",
+            false
+        ),
+        ["when-null-inside-not"] = new(
+            QueryParameterOmission.WhenNull,
+            "int32",
+            false,
+            false,
+            "NOT (CustomerId = @p)",
+            "int? p",
+            false
+        ),
+        ["never-inside-or"] = new(
+            QueryParameterOmission.Never,
+            "int32",
+            false,
+            false,
+            "CustomerId = 1 OR CustomerId = @p",
+            "int p",
+            true
+        ),
+    };
+
+    /// <summary>条件を外す印の行の Id</summary>
+    public static TheoryData<string> OmissionRowIds => [.. OmissionRows.Keys];
+
+    /// <summary>
+    /// 条件を外す印が読込・ToModel で往復し、シグネチャプレビューを null 許容にし、置き場所（最も外側の AND の項だけ）を
+    /// 条件の検証で知らせることを検証する
+    /// </summary>
+    /// <remarks>
+    /// 印を戻すとプレビューが元の型へ戻ることも確かめる（プレビューが印の変更に追従する）。
+    /// 印を ToModel へ写し忘れると保存で印が消え、検証へ渡し忘れると OR の中の印をダイアログが通して生成で初めて飛ぶ。
+    /// </remarks>
+    [Theory(DisplayName = "条件を外す印の往復・プレビュー・置き場所")]
+    [MemberData(nameof(OmissionRowIds))]
+    public void OmitWhen_RoundTripPreviewAndPlacement(string id)
+    {
+        var row = OmissionRows[id];
+        var entities = CreateEntities(out var order, out var customerColumnId, out _, out _, out _);
+        var source = CreateQuery(order.Id);
+        source.Condition = row.Condition;
+        source.Parameters.Add(
+            new QueryParameter
+            {
+                Name = "p",
+                Type = row.FromColumn ? null : row.Type,
+                IsList = row.IsList,
+                SourceColumnId = row.FromColumn ? customerColumnId : null,
+                OmitWhen = row.OmitWhen,
+            }
+        );
+
+        var vm = new QueryItemViewModel(source, entities);
+
+        vm.Parameters.Should().ContainSingle().Which.OmitWhen.Should().Be(row.OmitWhen);
+        vm.SignaturePreview.Should().Contain(row.PreviewArgument);
+        vm.IsConditionValid.Should()
+            .Be(row.ConditionValid, string.Join(" / ", vm.ConditionDiagnostics));
+
+        if (!row.ConditionValid)
+        {
+            vm.ConditionDiagnostics.Should().Contain(d => d.Contains("@p"));
+        }
+
+        vm.ToModel().Parameters.Should().ContainSingle().Which.OmitWhen.Should().Be(row.OmitWhen);
+
+        // 印を戻すとプレビューは元の型・置き場所の診断は消える
+        vm.Parameters[0].OmitWhen = QueryParameterOmission.Never;
+        vm.SignaturePreview.Should().NotContain("? p");
+        vm.IsConditionValid.Should().BeTrue();
+        vm.ToModel().Parameters[0].OmitWhen.Should().Be(QueryParameterOmission.Never);
+    }
+
+    /// <summary>新しく足したパラメータの印は「常に使う」で、選択肢は 3 つの印をこの順に並べることを検証する</summary>
+    [Fact(DisplayName = "新しいパラメータの印は常に使う・選択肢は 3 つ")]
+    public void NewParameter_OmitWhenDefaultsToNever()
+    {
+        var entities = CreateEntities(out var order, out _, out _, out _, out _);
+        var vm = new QueryItemViewModel(CreateQuery(order.Id), entities);
+
+        vm.AddParameterCommand.Execute(null);
+
+        var parameter = vm.Parameters.Should().ContainSingle().Subject;
+        parameter.OmitWhen.Should().Be(QueryParameterOmission.Never);
+        parameter
+            .OmissionOptions.Select(o => o.Value)
+            .Should()
+            .Equal(
+                QueryParameterOmission.Never,
+                QueryParameterOmission.WhenNull,
+                QueryParameterOmission.WhenNullOrEmpty
+            );
+        parameter.OmissionOptions.Should().OnlyContain(o => !string.IsNullOrWhiteSpace(o.Label));
+    }
+
     // ===== 親通知 =====
 
     /// <summary>名前・エンティティ・戻り形などの変更で親コールバックが呼ばれることを検証する（OK 可否の再評価トリガ）</summary>

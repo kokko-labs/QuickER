@@ -4,9 +4,9 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:res="clr-namespace:QuickER.CodeGen.UI.Resources"
   Title="{x:Static res:Strings.QueryDialog_WindowTitle}"
-  Width="960"
+  Width="1120"
   Height="720"
-  MinWidth="820"
+  MinWidth="1020"
   MinHeight="560"
   ResizeMode="CanResizeWithGrip"
   WindowStartupLocation="CenterOwner"
@@ -434,6 +434,7 @@
                                 <ColumnDefinition Width="120" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                               </Grid.ColumnDefinitions>
                               <TextBox
                                 Grid.Column="0"
@@ -463,8 +464,19 @@
                                 Content="{x:Static res:Strings.QueryDialog_ParamIsList}"
                                 IsChecked="{Binding IsList}"
                               />
-                              <Button
+                              <!-- 省略できるパラメータの印（null・空の引数でこのパラメータの項を外す。簡易 DSL の最も外側の AND の項だけ） -->
+                              <ComboBox
                                 Grid.Column="4"
+                                Margin="0,0,6,0"
+                                Width="180"
+                                DisplayMemberPath="Label"
+                                SelectedValuePath="Value"
+                                SelectedValue="{Binding OmitWhen}"
+                                ItemsSource="{Binding OmissionOptions}"
+                                ToolTip="{x:Static res:Strings.QueryDialog_ParamOmitToolTip}"
+                              />
+                              <Button
+                                Grid.Column="5"
                                 Content="✕"
                                 Style="{StaticResource RowButton}"
                                 Command="{Binding DataContext.RemoveParameterCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"

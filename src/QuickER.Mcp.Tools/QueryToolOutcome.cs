@@ -119,6 +119,9 @@ public enum QueryToolDiagnosticCode
     /// <summary>パラメータの source_column が所属テーブルに無い</summary>
     ParameterSourceColumnNotFound,
 
+    /// <summary>パラメータの omit_when が受け付ける値（null・null_or_empty）でない</summary>
+    ParameterInvalidOmitWhen,
+
     /// <summary>returns=scalar なのに scalar_type が無い</summary>
     ScalarRequiresScalarType,
 
@@ -278,12 +281,14 @@ public sealed record QueryListingInclude(
 /// <param name="IsColumnReference">列参照型付けか（true なら <see cref="ColumnName"/> を使う）</param>
 /// <param name="ColumnName">参照列名（解決できなければ null）</param>
 /// <param name="IsList">リスト（IN）パラメータか</param>
+/// <param name="OmitWhen">省略できるパラメータの印</param>
 public sealed record QueryListingParameter(
     string Name,
     string? Type,
     bool IsColumnReference,
     string? ColumnName,
-    bool IsList
+    bool IsList,
+    QueryParameterOmission OmitWhen
 );
 
 /// <summary>list_queries の並び順要約</summary>

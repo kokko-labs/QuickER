@@ -84,6 +84,13 @@ public static class RuntimeMatrixEngines
                 "named-query-include-role-named-parents",
                 "self-reference-include-children-and-one-to-one",
             ],
+            // 省略できるパラメータを持つ名前付きクエリ（リモート面の名前付きクエリで組むので 5 つの実装先で流れる）
+            ["NamedQueryOptionalParameter"] =
+            [
+                "named-query-optional-null-omits-terms",
+                "named-query-optional-empty-values",
+                "named-query-optional-omitted-arguments",
+            ],
             // 削除の前の参照の照会（図の外部キー・複合の外部キー・自己参照とフック・キーと表名の形）
             ["ReferenceCheck"] =
             [
@@ -212,6 +219,11 @@ public static class RuntimeMatrixEngines
         ),
         new(
             nameof(BackendParityRuntimeTests),
+            RuntimeFeatures.NamedQueryOptionalParameter,
+            ["NamedQueryOptionalParameter"]
+        ),
+        new(
+            nameof(BackendParityRuntimeTests),
             RuntimeFeatures.GraphSave,
             ["GraphSaveOrder", "GraphSaveRuntime", "GraphSaveRuntimeRemote"]
         ),
@@ -233,8 +245,20 @@ public static class RuntimeMatrixEngines
             () => NamedQueryDslConditionFuzzSqlServerRuntimeTests.BackendAxis(null!).Adapters
         ),
         (
+            nameof(NamedQueryDslConditionFuzzSqlServerRuntimeTests),
+            RuntimeFeatures.NamedQueryOptionalParameter,
+            DialectNames.SqlServer,
+            () => NamedQueryDslConditionFuzzSqlServerRuntimeTests.BackendAxis(null!).Adapters
+        ),
+        (
             nameof(NamedQueryDslConditionFuzzPostgreSqlRuntimeTests),
             RuntimeFeatures.NamedQuery,
+            DialectNames.PostgreSql,
+            () => NamedQueryDslConditionFuzzPostgreSqlRuntimeTests.BackendAxis(null!).Adapters
+        ),
+        (
+            nameof(NamedQueryDslConditionFuzzPostgreSqlRuntimeTests),
+            RuntimeFeatures.NamedQueryOptionalParameter,
             DialectNames.PostgreSql,
             () => NamedQueryDslConditionFuzzPostgreSqlRuntimeTests.BackendAxis(null!).Adapters
         ),
@@ -245,8 +269,20 @@ public static class RuntimeMatrixEngines
             () => NamedQueryDslConditionFuzzMySqlRuntimeTests.BackendAxis(null!).Adapters
         ),
         (
+            nameof(NamedQueryDslConditionFuzzMySqlRuntimeTests),
+            RuntimeFeatures.NamedQueryOptionalParameter,
+            DialectNames.MySql,
+            () => NamedQueryDslConditionFuzzMySqlRuntimeTests.BackendAxis(null!).Adapters
+        ),
+        (
             nameof(NamedQueryDslConditionFuzzOracleRuntimeTests),
             RuntimeFeatures.NamedQuery,
+            DialectNames.Oracle,
+            () => NamedQueryDslConditionFuzzOracleRuntimeTests.BackendAxis(null!).Adapters
+        ),
+        (
+            nameof(NamedQueryDslConditionFuzzOracleRuntimeTests),
+            RuntimeFeatures.NamedQueryOptionalParameter,
             DialectNames.Oracle,
             () => NamedQueryDslConditionFuzzOracleRuntimeTests.BackendAxis(null!).Adapters
         ),

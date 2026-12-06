@@ -163,6 +163,105 @@ internal static partial class ToolScenarioRows
                         )
             );
 
+        // omit_when の 2 つの値は名前の綴りのまま図へ入り、省いたパラメータは印を持たない（大文字小文字・前後の空白は問わない）
+        yield return Row(
+                "query-set-parameter-omit-when-saves-sqlite",
+                "set_query: パラメータの omit_when（null・null_or_empty）を省略の印として保存し、省いたパラメータは印を持たない"
+            )
+            .Dialect("sqlite")
+            .Base(Orders)
+            .Call(
+                QueryToolCore.SetQueryToolName,
+                new
+                {
+                    table_name = "orders",
+                    query_name = "Search",
+                    returns = "list",
+                    condition = "customer_id = @customerId AND amount >= @minAmount AND memo CONTAINS @keyword",
+                    parameters = new object[]
+                    {
+                        new { name = "customerId", type = "int32" },
+                        new
+                        {
+                            name = "minAmount",
+                            type = "decimal(10,2)",
+                            omit_when = "null",
+                        },
+                        new
+                        {
+                            name = "keyword",
+                            type = "string(50)",
+                            omit_when = " Null_Or_Empty ",
+                        },
+                    },
+                },
+                e =>
+                    e.Ok()
+                        .Wrote()
+                        .Core.Errors()
+                        .Core.Warnings()
+                        .Schema.Kind(
+                            "qdef",
+                            "qdef orders.Search List id=* impl=Dsl scalar=- result=- cond=\"customer_id = @customerId AND amount >= @minAmount AND memo CONTAINS @keyword\" params=(customerId:int32,minAmount:decimal(10,2)?WhenNull,keyword:string(50)?WhenNullOrEmpty) order=() paging=False fields=() sql=() desc=\"\""
+                        )
+            );
+
+        // 一覧の要約は図の印をそのまま運ぶ（応答の文の添え書きは整形器の表 QueryToolFormatterRows が見る）
+        yield return Row(
+                "query-list-shows-omit-when-sqlite",
+                "list_queries: パラメータの省略の印（Never・WhenNull・WhenNullOrEmpty）を一覧の要約に出す"
+            )
+            .Dialect("sqlite")
+            .Base(Orders)
+            .Arrange(
+                QueryToolCore.SetQueryToolName,
+                new
+                {
+                    table_name = "orders",
+                    query_name = "Search",
+                    returns = "list",
+                    condition = "customer_id = @customerId AND amount >= @minAmount AND memo CONTAINS @keyword",
+                    parameters = new object[]
+                    {
+                        new { name = "customerId", type = "int32" },
+                        new
+                        {
+                            name = "minAmount",
+                            type = "decimal(10,2)",
+                            omit_when = "null",
+                        },
+                        new
+                        {
+                            name = "keyword",
+                            type = "string(50)",
+                            omit_when = "null_or_empty",
+                        },
+                    },
+                }
+            )
+            .Call(
+                QueryToolCore.ListQueriesToolName,
+                new { },
+                e =>
+                    e.Ok()
+                        .Core.Check(
+                            "Search のパラメータの印は Never・WhenNull・WhenNullOrEmpty の順",
+                            outcome =>
+                                outcome
+                                    .Listing?.Groups.SelectMany(g => g.Queries)
+                                    .Single()
+                                    .Parameters.Select(p => p.OmitWhen)
+                                    .SequenceEqual([
+                                        QueryParameterOmission.Never,
+                                        QueryParameterOmission.WhenNull,
+                                        QueryParameterOmission.WhenNullOrEmpty,
+                                    ])
+                                    is true
+                                    ? null
+                                    : "パラメータの印の要約が違う"
+                        )
+            );
+
         yield return Row(
                 "query-set-dsl-single-saves-sqlite",
                 "set_query: DSL 単一（条件なし）を保存する"

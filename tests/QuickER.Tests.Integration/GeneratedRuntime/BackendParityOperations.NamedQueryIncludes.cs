@@ -86,11 +86,11 @@ public sealed record NamedQueryIncludeOp(
     }
 
     /// <summary>行を並びのまま書く（0 件は <c>rows=[]</c>）</summary>
-    private static string Rows<T>(IReadOnlyList<T> rows, Func<T, string> describe) =>
+    internal static string Rows<T>(IReadOnlyList<T> rows, Func<T, string> describe) =>
         $"rows=[{string.Join(" | ", rows.Select(describe))}]";
 
     /// <summary>読んだ親の列と、その親の逆向きの子の一覧の数（読まなかった親は <c>none</c>）</summary>
-    private static string Parent(
+    internal static string Parent(
         string label,
         CustomerEntity? parent,
         Func<CustomerEntity, int> back

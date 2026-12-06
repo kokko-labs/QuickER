@@ -121,6 +121,8 @@ public static class QueryToolEnglishFormatter
                 $"Parameter '{d.Name}' must specify exactly one of 'type' or 'source_column'.",
             QueryToolDiagnosticCode.ParameterSourceColumnNotFound =>
                 $"Parameter '{d.Name}': source_column '{d.Column}' not found in table '{d.Table}'.",
+            QueryToolDiagnosticCode.ParameterInvalidOmitWhen =>
+                $"Parameter '{d.Name}': omit_when must be 'null' or 'null_or_empty' (got '{d.Detail}').",
             QueryToolDiagnosticCode.ScalarRequiresScalarType =>
                 "returns=scalar requires 'scalar_type'.",
             QueryToolDiagnosticCode.ProjectionRequiresResultTypeName =>
@@ -258,8 +260,15 @@ public static class QueryToolEnglishFormatter
             ? $"column {parameter.ColumnName ?? "(unknown)"}"
             : parameter.Type ?? "(untyped)";
         var list = parameter.IsList ? " (list)" : string.Empty;
+        // 印は set_query の引数 omit_when の値で書く（そのまま書き戻せる）
+        var omission = parameter.OmitWhen switch
+        {
+            QueryParameterOmission.WhenNull => " (omit_when: null)",
+            QueryParameterOmission.WhenNullOrEmpty => " (omit_when: null_or_empty)",
+            _ => string.Empty,
+        };
 
-        return $"{parameter.Name}: {typeText}{list}";
+        return $"{parameter.Name}: {typeText}{list}{omission}";
     }
 
     /// <summary>並び順 1 件を「列名 [desc]」に整形する</summary>

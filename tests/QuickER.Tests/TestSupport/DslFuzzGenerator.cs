@@ -92,6 +92,7 @@ public sealed record DslFuzzUnit(
                         ? null
                         : parameter.TypeToken ?? DslFuzz.TypeToken(parameter.Column.Clr),
                     SourceColumnId = parameter.ByColumn ? parameter.Column.Model.Id : null,
+                    OmitWhen = parameter.OmitWhen,
                 }
             );
         }

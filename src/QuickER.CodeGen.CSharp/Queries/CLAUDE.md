@@ -143,6 +143,22 @@ C# リテラルのエスケープの規則（`GeneratedLiteralText`）は `src/Q
 - 影響：CLI の `generate` / `scaffold` は警告を標準エラーへ出して終了コード 0、GUI の生成ダイアログは書き出して完了の詳細に警告を並べる、MCP の `generate_csharp` は警告つきで成功する
 - ガード：`CodegenCaseTests` の行 `diag-query-condition-invalid-warns-and-skips-only-that-query`（削除した列の名前・構文エラー・未宣言のパラメータ・条件の壊れた射影を名指しする Warning・メソッドが無い・対照のクエリと、飛ばした射影と同じ DTO 名の正当な射影はコンパイルできる）・`diag-query-null-check-on-non-nullable-column-warns-and-skips`（Warning がちょうど 1 件・飛ばしたメソッドが無い）・`diag-query-invalid-queries-are-errors`（規則の違反は Error のまま）。mutation 実証済み（Error に戻す・`hasError` を立てない＝全件取得のメソッドが出る・警告からクエリ名を外す・DTO の型名を返さない、の各回で赤）
 
+## 省略できるパラメータ
+
+- 簡易 DSL のパラメータの印 `QueryParameter.OmitWhen`（`QueryParameterOmission`：`Never`＝既定・`WhenNull`・`WhenNullOrEmpty`）は、引数が null（`WhenNullOrEmpty` は null か空文字列）のとき、条件の一番外側の AND の項のうちそのパラメータを使うものを外す。全部の項が外れたら全件に並び順・ページングだけを掛ける。空のリストは外さない（`IN` は 0 行・`NOT IN` は全行）。利用者向けの規則は `docs/code-generation.md`（.ja）の「省略できるパラメータ」
+- **置ける場所の判定は `QueryConditionParser.ValidateSemantics`（`CheckOmittablePlacement`）の 1 か所で、ダイアログ・`set_query`・生成が通す**。OR・NOT の祖先を持つ項で印のパラメータを使うと診断 `CodeGen_Query_OmittableParameterOutsideTopLevelAnd`。括弧で包んだ AND は外側の AND に平らに数える
+  - OR・NOT の中で項を外すと条件の意味が変わる（`a OR b` の `b` を外すと `a` だけになる）。入口ごとに判定を写すと、保存できて生成で飛ぶ形ができる
+  - 重さは「条件の検証の失敗はそのクエリだけ飛ばす」と同じ（ダイアログと `set_query` は保存の前に断り、生成は Warning でそのクエリだけ飛ばす）
+- 保存の前に断る規則は `QueryDefinitionRules` の `OmissionRequiresDsl`（生 SQL・手動実装の印）と `EmptyOmissionOnList`（リストの `WhenNullOrEmpty`）。生成では Error（ほかの規則の違反と同じ）
+  - 文字列でない型の `WhenNullOrEmpty` は生成器だけが見る（`CodeGen_Query_EmptyOmissionRequiresString`・Warning でそのクエリだけ飛ばす）。C# の型は方言の型マッパーで決まり、方言を知らない保存の前の検証では分からない
+- 生成の形（`QueryConditionCSharpEmitter` の `SplitTopLevelTerms`）：印の無い項を `var query = this.Query()` の `Where` へ、印のある項をパラメータごとに最初に出てきた順の 1 つの `if (p is {パターン} pValue) { query = query.Where(...); }` へ置き、Include・並び順・ページング・終端はその後ろにつなぐ。パターンは null が `{ }`、「空」の印の文字列が `{ Length: > 0 }`、文字列の値オブジェクトが `{ Value.Length: > 0 }`
+  - ラムダはパターンの変数（null でない型の局所変数）を捕まえる。捕まえる値の形が印の無いクエリと同じなので、QuickER 版の翻訳器・EF Core のパラメータ化・SQLite の整数と decimal の書き換えが今の経路のまま通る
+  - 値オブジェクトのリストの持ち上げ（`ListPreludeLines`）は `if` の中に置く。外へ出すと null のリストで例外になる
+  - 印のあるパラメータが 1 つも無いクエリの出力は変えない
+  - 生成メソッドの引数は `T?`（値型にも `?`）。リモートのサーバーの要求の record は印のあるパラメータを後ろへ `= null` で並べ、`Required(...)` で包まない。省いた JSON のプロパティは null と読み、OpenAPI の説明書は必須にしない
+- 図ファイルは `Never` のキーを書かない（`WhenWritingDefault`）。Version 1 のまま（→ `src/QuickER.Document/CLAUDE.md`「図ファイル形式の前方互換」）
+- ガード：`CodegenCaseTests` の行 `text-query-optional-*`（本体の形・Include の位置・局所変数の名前・印の無いクエリの不変）・`compile-query-optional-parameters*`（値オブジェクト・マルチターゲットと同期・リモートと OpenAPI。警告 0）・`code-query-optional-remote-server-does-not-require`・`exec-query-optional-sqlite-answers`・`exec-query-optional-openapi-nullable`・`diag-query-optional-outside-top-level-and-warns-and-skips`・`diag-query-optional-on-sql-and-manual-is-error`・`diag-query-optional-empty-on-non-string-column-warns-and-skips`・`QueryConditionParserTests.Validate_OmittableParameterPlacement`・`ToolScenarioTests`（行 `query-set-parameter-omit-when-saves-sqlite`・`query-list-shows-omit-when-sqlite`・`query-set-parameter-unknown-omit-when-fails-sqlite`・`query-set-omittable-parameter-inside-or-fails-sqlite`。両ホスト）・`QueryItemViewModelTests.OmitWhen_RoundTripPreviewAndPlacement`・`DocumentFormatTests`（行 `roundtrip-query-parameter-omission-preserved-and-never-omitted`・`load-json-without-omit-when-yields-never`・`tryload-unknown-omit-when-name-rejected-as-invalid-json`）・`DslConditionFuzzTests`（省略の水準＝別の乱数の列で印と値を決め、網羅の表 `DslFuzzOmission.Table` の組を網羅の単位で必須にする。作らない形の宣言 omission-outside-top-level-and・empty-omission-on-list-or-non-string は `DslFuzzNotGenerated`）・`BackendParityRuntimeTests`（シナリオ `named-query-optional-null-omits-terms`・`named-query-optional-empty-values`・`named-query-optional-omitted-arguments`）・`CodegenConfig/Cases`。mutation 実証済み（OR・NOT の祖先の判定を外す・印のある項を印の無い Where へ入れる・リストの持ち上げを if の外へ出す・「空」を null だけにする・空のリストも外す・サーバーで `Required` で包む・値型に `?` を付けない・`WhenWritingDefault` を外す・`set_query` とダイアログが印を写さない・オラクルの外す規則を外す、の各回で赤）
+
 ## 一緒に取るナビゲーション（Include）
 
 - 名前付きクエリの `Includes`（リレーションの Id と端＝親参照か子の一覧）は、その表から直接たどれるナビゲーション（深さ 1）を結果の行と一緒に読む。使えるのはエンティティを返す `list`・`single` で簡易 DSL の実装のクエリだけ（生 SQL は、SQL Server の Include が QuickER の組み立てる 1 本の SQL なので組み合わせられない）

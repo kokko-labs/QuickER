@@ -380,6 +380,18 @@ You can pass this file directly to the CLI as --config.</value>
   <data name="QueryDialog_ParamIsList" xml:space="preserve">
     <value>List</value>
   </data>
+  <data name="QueryDialog_ParamOmitNever" xml:space="preserve">
+    <value>Always use</value>
+  </data>
+  <data name="QueryDialog_ParamOmitWhenNull" xml:space="preserve">
+    <value>Drop when null</value>
+  </data>
+  <data name="QueryDialog_ParamOmitWhenNullOrEmpty" xml:space="preserve">
+    <value>Drop when null or empty</value>
+  </data>
+  <data name="QueryDialog_ParamOmitToolTip" xml:space="preserve">
+    <value>When the argument is null (or empty text with "Drop when null or empty"), every condition term that uses this parameter is dropped. Only for the simple DSL, in terms joined by the outermost AND.</value>
+  </data>
   <data name="QueryDialog_Condition" xml:space="preserve">
     <value>Condition</value>
   </data>

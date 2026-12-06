@@ -488,4 +488,58 @@ public class QueryConditionParserTests
         result.Success.Should().BeFalse();
         result.Diagnostics.Should().ContainSingle().Which.Message.Should().Contain("statuses");
     }
+
+    /// <summary>
+    /// 条件を外す印のパラメータの置き場所を検証する（最も外側の AND の項だけ。AND の入れ子は平らに数え、原子の否定は通し、
+    /// OR・<c>NOT ( … )</c> の中は断る）
+    /// </summary>
+    /// <remarks>
+    /// 印は <c>minAmount</c>（WhenNull）・<c>keyword</c>（WhenNullOrEmpty）・<c>statuses</c>（WhenNull のリスト）に付け、
+    /// <c>customerId</c> には付けない（印の無いパラメータは OR・NOT の中でも断らない対照）。
+    /// 期待は、断る出現の数（同じパラメータの出現ごとに 1 件）と、診断がその規則の文面であること。
+    /// </remarks>
+    [Theory(DisplayName = "条件を外すパラメータは最も外側の AND の項にだけ置ける")]
+    [InlineData("Amount >= @minAmount", 0)]
+    [InlineData("CustomerId = @customerId AND Amount >= @minAmount", 0)]
+    [InlineData(
+        "(CustomerId = @customerId AND Amount >= @minAmount) AND Memo CONTAINS @keyword",
+        0
+    )]
+    [InlineData(
+        "Memo NOT LIKE @keyword AND CustomerId NOT IN @statuses AND Amount <> @minAmount",
+        0
+    )]
+    [InlineData("Amount >= @minAmount AND Amount <= @minAmount", 0)]
+    [InlineData("CustomerId = @customerId OR CustomerId = @customerId", 0)]
+    [InlineData("NOT (CustomerId = @customerId)", 0)]
+    [InlineData("CustomerId = @customerId OR Amount >= @minAmount", 1)]
+    [InlineData("NOT (Amount >= @minAmount)", 1)]
+    [InlineData("NOT Memo CONTAINS @keyword", 1)]
+    [InlineData(
+        "CustomerId = @customerId AND (Amount >= @minAmount OR CustomerId IN @statuses)",
+        2
+    )]
+    [InlineData("NOT (CustomerId = @customerId AND Amount >= @minAmount)", 1)]
+    [InlineData("Amount >= @minAmount AND (Amount < @minAmount OR CustomerId = @customerId)", 1)]
+    public void Validate_OmittableParameterPlacement(string text, int expectedRejections)
+    {
+        var parameters = CreateParameters();
+        parameters.Single(p => p.Name == "minAmount").OmitWhen = QueryParameterOmission.WhenNull;
+        parameters.Single(p => p.Name == "keyword").OmitWhen =
+            QueryParameterOmission.WhenNullOrEmpty;
+        parameters.Single(p => p.Name == "statuses").OmitWhen = QueryParameterOmission.WhenNull;
+
+        var result = QueryConditionParser.ParseAndValidate(text, CreateOrderEntity(), parameters);
+
+        result.Root.Should().NotBeNull("the condition is syntactically valid");
+        result
+            .Diagnostics.Select(d => d.Text.ResourceKey)
+            .Should()
+            .Equal(
+                Enumerable.Repeat(
+                    "CodeGen_Query_OmittableParameterOutsideTopLevelAnd",
+                    expectedRejections
+                )
+            );
+    }
 }

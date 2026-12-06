@@ -1,4 +1,8 @@
+using System.Collections.Generic;
 using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using AwesomeAssertions;
 using QuickER.CodeGen.UI;
@@ -15,6 +19,8 @@ namespace QuickER.Tests.CodeGen.UI;
 /// このとき ListBox の選択が解除されて SelectedQuery が null になり「編集中のフォームが消える」不具合が
 /// あった（コードビハインドの選択復元で修正）。ライブグループと選択の相互作用は VM テスト・論理ツリーでは
 /// 実体化されないため、Window を Show（画面外・非アクティブ）して検証する。
+/// 同じ実体化した Window で、パラメータ行の印のコンボボックスが VM の印と両方向に結ばれていることも確かめる
+/// （XAML の束縛は VM テストでは守れない）。
 /// </remarks>
 public class QueryDefinitionDialogEntityChangeViewTests
 {
@@ -58,7 +64,12 @@ public class QueryDefinitionDialogEntityChangeViewTests
                         Condition = "CustomerId = @customerId",
                         Parameters =
                         {
-                            new QueryParameter { Name = "customerId", Type = "int32" },
+                            new QueryParameter
+                            {
+                                Name = "customerId",
+                                Type = "int32",
+                                OmitWhen = QueryParameterOmission.WhenNull,
+                            },
                         },
                         OrderBy =
                         {
@@ -91,6 +102,19 @@ public class QueryDefinitionDialogEntityChangeViewTests
                 var query = viewModel.SelectedQuery!;
                 query.Should().NotBeNull();
 
+                // パラメータ行の印の選択は、実 UI のコンボボックスと VM の印の両方向に結ばれている
+                var parameter = query.Parameters.Should().ContainSingle().Subject;
+                var omission = VisualDescendants<ComboBox>(dialog)
+                    .Should()
+                    .ContainSingle(c => ReferenceEquals(c.ItemsSource, parameter.OmissionOptions))
+                    .Subject;
+                omission.SelectedValue.Should().Be(QueryParameterOmission.WhenNull);
+                omission.SelectedIndex = 2;
+                parameter.OmitWhen.Should().Be(QueryParameterOmission.WhenNullOrEmpty);
+                parameter.OmitWhen = QueryParameterOmission.Never;
+                DoEvents();
+                omission.SelectedValue.Should().Be(QueryParameterOmission.Never);
+
                 // 実 UI（ライブグループ・バインディング実体化済み）の上でエンティティを変更する
                 query.EntityId = product.Id;
                 DoEvents();
@@ -111,6 +135,26 @@ public class QueryDefinitionDialogEntityChangeViewTests
                 DoEvents();
             }
         });
+    }
+
+    /// <summary>視覚ツリーの子孫から指定の型の要素を深さ優先で集める</summary>
+    private static IEnumerable<T> VisualDescendants<T>(DependencyObject root)
+        where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+
+            if (child is T match)
+            {
+                yield return match;
+            }
+
+            foreach (var descendant in VisualDescendants<T>(child))
+            {
+                yield return descendant;
+            }
+        }
     }
 
     /// <summary>ディスパッチャキューを Background 優先度まで排出する（ライブグループ再配置・選択復元の反映）</summary>

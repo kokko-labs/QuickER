@@ -77,11 +77,15 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <c>RemoteServerEngine.ValidatedPaging</c> へ通してからリポジトリへ渡す
     /// （クエリパイプラインが拒否する値＝クライアント側の不備を 500 でなく 400 として分類するため）
     /// </param>
+    /// <param name="IsOptional">
+    /// 省略の印のあるパラメータか。null（省略）が正当な値なので、サーバー側ハンドラは <c>RemoteServerEngine.Required</c> で包まない
+    /// </param>
     private sealed record QueryPayloadParameter(
         string TypeName,
         string Name,
         bool IsReferenceType,
-        bool IsPaging = false
+        bool IsPaging = false,
+        bool IsOptional = false
     );
 
     /// <summary>1 クエリ分のメソッド形状（リモート転送メソッド・サーバーハンドラの生成素材）</summary>
@@ -375,7 +379,8 @@ internal sealed partial class CSharpGenerationModelBuilder
         string? ProjectionSelector,
         string ResponseTypeName,
         IReadOnlyList<string> IncludeCalls,
-        IReadOnlyList<(string Navigation, string Parent)> IncludedParents
+        IReadOnlyList<(string Navigation, string Parent)> IncludedParents,
+        IReadOnlyDictionary<string, string> OmissionPatterns
     );
 
     /// <summary>1 クエリ定義から契約・実装・DTO のメンバーテキストを構築する（検証エラー時は null）</summary>
@@ -457,6 +462,12 @@ internal sealed partial class CSharpGenerationModelBuilder
             StringComparer.OrdinalIgnoreCase
         );
 
+        // 省略の印のあるパラメータの「名前 → 印」と「名前 → 値があるかの判定のパターン」（エミッタの項の振り分けと本体の if 用）
+        var parameterOmissions = new Dictionary<string, QueryParameterOmission>(
+            StringComparer.OrdinalIgnoreCase
+        );
+        var omissionPatterns = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var parameter in query.Parameters)
         {
             if (
@@ -476,6 +487,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
             string typeName;
             bool isReferenceType;
+            string underlyingTypeName;
 
             if (parameter.SourceColumnId is { } sourceColumnId)
             {
@@ -496,6 +508,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                 }
 
                 typeName = sourceBinding.ValueObjectClassName ?? sourceBinding.UnderlyingTypeName;
+                underlyingTypeName = sourceBinding.UnderlyingTypeName;
                 isReferenceType =
                     sourceBinding.ValueObjectClassName is not null
                     || sourceBinding.IsUnderlyingReferenceType;
@@ -514,6 +527,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                 }
 
                 typeName = tokenInfo.TypeName;
+                underlyingTypeName = tokenInfo.TypeName;
                 isReferenceType = tokenInfo.IsReferenceType;
             }
 
@@ -523,15 +537,56 @@ internal sealed partial class CSharpGenerationModelBuilder
                 parameter.IsList
             );
 
+            // 省略の印のあるパラメータは null 許容の型にし（値型は T?）、値があるときだけ項を足す if の判定の形を決める。
+            // 「空」の印は文字列（文字列の値オブジェクトは中身）にだけ意味がある。型は方言の型マッパーで決まり、
+            // 方言を知らない保存の前の検証では分からないので、ここで Warning でこのクエリだけ飛ばす（条件の検証の失敗と同じ流儀）
+            var isOptional = parameter.OmitWhen != QueryParameterOmission.Never;
+
+            if (isOptional)
+            {
+                var isValueObject = parameterValueObjects.ContainsKey(parameter.Name);
+
+                if (
+                    parameter.OmitWhen == QueryParameterOmission.WhenNullOrEmpty
+                    && !parameter.IsList
+                    && underlyingTypeName != "string"
+                )
+                {
+                    diagnostics.Add(
+                        GenerationDiagnostic.Warning(
+                            string.Format(
+                                Strings.CodeGen_Query_EmptyOmissionRequiresString,
+                                query.Name,
+                                parameter.Name,
+                                typeName
+                            )
+                        )
+                    );
+                    hasError = true;
+                }
+
+                omissionPatterns[parameter.Name] = parameter.OmitWhen switch
+                {
+                    QueryParameterOmission.WhenNullOrEmpty when isValueObject =>
+                        "{ Value.Length: > 0 }",
+                    QueryParameterOmission.WhenNullOrEmpty => "{ Length: > 0 }",
+                    _ => "{ }",
+                };
+                parameterOmissions[parameter.Name] = parameter.OmitWhen;
+            }
+
             // IN 展開のリストは IReadOnlyList<T>＝参照型（欠落すると転送先で null 参照になるため必須扱いの対象）
-            var declaredType = parameter.IsList ? $"IReadOnlyList<{typeName}>" : typeName;
+            var declaredType =
+                (parameter.IsList ? $"IReadOnlyList<{typeName}>" : typeName)
+                + (isOptional ? "?" : string.Empty);
             parameterDecls.Add($"{declaredType} {parameter.Name}");
             argumentNames.Add(parameter.Name);
             payloadParameters.Add(
                 new QueryPayloadParameter(
                     declaredType,
                     parameter.Name,
-                    parameter.IsList || isReferenceType
+                    parameter.IsList || isReferenceType,
+                    IsOptional: isOptional
                 )
             );
         }
@@ -673,7 +728,8 @@ internal sealed partial class CSharpGenerationModelBuilder
                             pair => pair.Key,
                             pair => pair.Value.TypeName,
                             StringComparer.OrdinalIgnoreCase
-                        )
+                        ),
+                    parameterOmissions
                 );
             }
         }
@@ -835,7 +891,8 @@ internal sealed partial class CSharpGenerationModelBuilder
             projectionSelector,
             ResponseTypeOf(query, returnTypeName),
             includeCalls,
-            includedParents
+            includedParents,
+            omissionPatterns
         );
     }
 
@@ -1261,8 +1318,17 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// </remarks>
     private static string BuildDslImplMember(QueryDefinition query, QueryMethodPlan plan)
     {
-        // 生成本体が呼ぶメンバーは this. で修飾する（同名のパラメータがメンバーを隠さないため。予約名を増やさずに済む）
-        var chain = new StringBuilder("this.Query()");
+        var optionalBlocks = plan.Condition?.OptionalBlocks ?? [];
+
+        // 省略できるパラメータの項があるクエリは、クエリを局所変数に置いて if で項を足してから、最後の鎖で Include・並び・ページング・終端を
+        // 書く（Include の戻りの IncludableSqlQuery へは代入できないので、Where を全部足した後に Include する。Include と Where は
+        // 組み立て役へ足すだけなので、呼ぶ順は答えを変えない）。印の無いクエリは Include を Query() の直後に置く今の 1 本の鎖のまま
+        var chain = new StringBuilder(
+            optionalBlocks.Count > 0
+                ? plan.Condition!.QueryVariable
+                // 生成本体が呼ぶメンバーは this. で修飾する（同名のパラメータがメンバーを隠さないため。予約名を増やさずに済む）
+                : "this.Query()"
+        );
 
         // 一緒に取るナビゲーションは Query() の直後に置く（Include の戻りも Where・OrderBy・Skip・Take と終端を持つ）
         foreach (var includeCall in plan.IncludeCalls)
@@ -1270,7 +1336,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             chain.Append(includeCall);
         }
 
-        if (plan.Condition is not null)
+        if (optionalBlocks.Count == 0 && plan.Condition is not null)
         {
             chain.Append(".Where(").Append(plan.Condition.Lambda).Append(')');
         }
@@ -1320,7 +1386,57 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         AppendDocSummary(builder, plan.Summary);
 
-        if (plan.Condition is { PreludeLines.Count: > 0 })
+        if (optionalBlocks.Count > 0)
+        {
+            var condition = plan.Condition!;
+            AppendMethodHeader(builder, "public ", plan).Append("\n    {\n");
+
+            foreach (var line in condition.PreludeLines)
+            {
+                builder.Append("        ").Append(line).Append('\n');
+            }
+
+            builder
+                .Append("        var ")
+                .Append(condition.QueryVariable)
+                .Append(" = this.Query()");
+
+            if (condition.Lambda is not null)
+            {
+                builder.Append(".Where(").Append(condition.Lambda).Append(')');
+            }
+
+            builder.Append(";\n");
+
+            foreach (var block in optionalBlocks)
+            {
+                builder
+                    .Append("\n        if (")
+                    .Append(block.ParameterName)
+                    .Append(" is ")
+                    .Append(plan.OmissionPatterns[block.ParameterName])
+                    .Append(' ')
+                    .Append(block.ValueVariable)
+                    .Append(")\n        {\n");
+
+                foreach (var line in block.PreludeLines)
+                {
+                    builder.Append("            ").Append(line).Append('\n');
+                }
+
+                builder
+                    .Append("            ")
+                    .Append(condition.QueryVariable)
+                    .Append(" = ")
+                    .Append(condition.QueryVariable)
+                    .Append(".Where(")
+                    .Append(block.Lambda)
+                    .Append(");\n        }\n");
+            }
+
+            builder.Append("\n        return ").Append(chain).Append(";\n    }");
+        }
+        else if (plan.Condition is { PreludeLines.Count: > 0 })
         {
             AppendMethodHeader(builder, "public ", plan).Append("\n    {\n");
 

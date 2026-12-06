@@ -362,7 +362,30 @@ internal static class QueryToolFormatterRows
                             SqlDialects: [],
                             Parameters:
                             [
-                                new QueryListingParameter("id", "int32", false, null, false),
+                                new QueryListingParameter(
+                                    "id",
+                                    "int32",
+                                    false,
+                                    null,
+                                    false,
+                                    QueryParameterOmission.Never
+                                ),
+                                new QueryListingParameter(
+                                    "since",
+                                    "date",
+                                    false,
+                                    null,
+                                    false,
+                                    QueryParameterOmission.WhenNull
+                                ),
+                                new QueryListingParameter(
+                                    "keyword",
+                                    "string(50)",
+                                    false,
+                                    null,
+                                    false,
+                                    QueryParameterOmission.WhenNullOrEmpty
+                                ),
                             ],
                             OrderBy: [],
                             HasPaging: false,
@@ -386,7 +409,7 @@ internal static class QueryToolFormatterRows
                 "[Order]",
                 "GetById",
                 "condition: OrderId == @id",
-                "parameters: id: int32"
+                "parameters: id: int32, since: date (omit when null), keyword: string(50) (omit when null or empty)"
             );
         yield return Row(
                 "formatter-listing-localized-ja",
@@ -399,7 +422,16 @@ internal static class QueryToolFormatterRows
                 "[Order]",
                 "GetById",
                 "条件: OrderId == @id",
-                "パラメータ: id: int32"
+                "パラメータ: id: int32, since: date (null なら外す), keyword: string(50) (null・空なら外す)"
+            );
+        yield return Row(
+                "formatter-listing-english-omit-when",
+                "list_queries の英語の一覧は、印のあるパラメータに set_query の引数 omit_when の値を添え、印の無いパラメータには何も添えない",
+                QueryToolFormatterKind.English,
+                f => f.Listing(listing)
+            )
+            .Contains(
+                "parameters: id: int32, since: date (omit_when: null), keyword: string(50) (omit_when: null_or_empty)"
             );
 
         yield return Row(

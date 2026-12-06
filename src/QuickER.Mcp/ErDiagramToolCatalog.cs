@@ -470,6 +470,12 @@ public static class ErDiagramToolCatalog
                                         type = "boolean",
                                         description = "Whether the parameter is a list (for IN conditions).",
                                     },
+                                    omit_when = new
+                                    {
+                                        type = "string",
+                                        @enum = new[] { "null", "null_or_empty" },
+                                        description = "Drop every condition term that uses this parameter when the argument is null (null) or null or an empty string (null_or_empty; not for lists). Omit to always use the parameter. Only for implementation=dsl, and only in terms of the outermost AND.",
+                                    },
                                 },
                                 required = new[] { "name" },
                             },

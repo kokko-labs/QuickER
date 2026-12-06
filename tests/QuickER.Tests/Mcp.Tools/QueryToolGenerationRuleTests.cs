@@ -318,6 +318,66 @@ public sealed class QueryToolGenerationRuleTests
                 },
             }
         ),
+        // 条件を外す印（要望 C）：項を外せるのは簡易 DSL だけ・空のリストは 0 行の意味なので「空なら外す」を断る
+        new RuleCase(
+            "omit flag on a raw SQL query parameter",
+            QueryRuleKind.OmissionRequiresDsl,
+            _ => new QueryDefinition
+            {
+                Name = "ByCustomer",
+                Returns = QueryReturnShape.List,
+                Implementation = QueryImplementationKind.Sql,
+                Sql = { ["sqlserver"] = "SELECT * FROM [Order] WHERE [CustomerId] = @customerId" },
+                Parameters =
+                {
+                    new QueryParameter
+                    {
+                        Name = "customerId",
+                        Type = "int32",
+                        OmitWhen = QueryParameterOmission.WhenNull,
+                    },
+                },
+            }
+        ),
+        new RuleCase(
+            "omit flag on a manual query parameter",
+            QueryRuleKind.OmissionRequiresDsl,
+            _ => new QueryDefinition
+            {
+                Name = "ByCustomer",
+                Returns = QueryReturnShape.List,
+                Implementation = QueryImplementationKind.Manual,
+                Parameters =
+                {
+                    new QueryParameter
+                    {
+                        Name = "customerId",
+                        Type = "int32",
+                        OmitWhen = QueryParameterOmission.WhenNullOrEmpty,
+                    },
+                },
+            }
+        ),
+        new RuleCase(
+            "omit when empty on a list parameter",
+            QueryRuleKind.EmptyOmissionOnList,
+            _ => new QueryDefinition
+            {
+                Name = "ByCustomers",
+                Returns = QueryReturnShape.List,
+                Condition = "CustomerId IN @customerIds",
+                Parameters =
+                {
+                    new QueryParameter
+                    {
+                        Name = "customerIds",
+                        Type = "int32",
+                        IsList = true,
+                        OmitWhen = QueryParameterOmission.WhenNullOrEmpty,
+                    },
+                },
+            }
+        ),
         // ツール自身の診断が同じ判定で先に報告する 3 規則（構造規則の側からは積まない）
         new RuleCase(
             "scalar without a type token",
@@ -501,6 +561,31 @@ public sealed class QueryToolGenerationRuleTests
             }
         ),
         (
+            "omit-when-null flags on simple DSL parameters in terms of the outermost AND (a list and a value)",
+            _ => new QueryDefinition
+            {
+                Name = "Filtered",
+                Returns = QueryReturnShape.List,
+                Condition = "CustomerId IN @customerIds AND Amount >= @minAmount",
+                Parameters =
+                {
+                    new QueryParameter
+                    {
+                        Name = "customerIds",
+                        Type = "int32",
+                        IsList = true,
+                        OmitWhen = QueryParameterOmission.WhenNull,
+                    },
+                    new QueryParameter
+                    {
+                        Name = "minAmount",
+                        Type = "decimal(12,2)",
+                        OmitWhen = QueryParameterOmission.WhenNull,
+                    },
+                },
+            }
+        ),
+        (
             "a scalar with raw SQL",
             _ => new QueryDefinition
             {
@@ -636,23 +721,7 @@ public sealed class QueryToolGenerationRuleTests
             ["returns"] = query.Returns.ToString().ToLowerInvariant(),
             ["implementation"] = query.Implementation.ToString().ToLowerInvariant(),
             ["paging"] = query.HasPaging,
-            ["parameters"] = query
-                .Parameters.Select(parameter =>
-                    parameter.SourceColumnId is { } columnId
-                        ? new Dictionary<string, object?>
-                        {
-                            ["name"] = parameter.Name,
-                            ["source_column"] = ColumnName(columnId),
-                            ["is_list"] = parameter.IsList,
-                        }
-                        : new Dictionary<string, object?>
-                        {
-                            ["name"] = parameter.Name,
-                            ["type"] = parameter.Type,
-                            ["is_list"] = parameter.IsList,
-                        }
-                )
-                .ToList(),
+            ["parameters"] = query.Parameters.Select(ToParameterArgument).ToList(),
             ["order_by"] = query
                 .OrderBy.Select(ordering => new Dictionary<string, object?>
                 {
@@ -698,5 +767,34 @@ public sealed class QueryToolGenerationRuleTests
         }
 
         return arguments;
+
+        Dictionary<string, object?> ToParameterArgument(QueryParameter parameter)
+        {
+            var argument = new Dictionary<string, object?> { ["name"] = parameter.Name };
+
+            if (parameter.SourceColumnId is { } columnId)
+            {
+                argument["source_column"] = ColumnName(columnId);
+            }
+            else
+            {
+                argument["type"] = parameter.Type;
+            }
+
+            argument["is_list"] = parameter.IsList;
+
+            // 条件を外す印は、既定（外さない）のときは引数を書かない（set_query の省略と同じ）
+            if (parameter.OmitWhen != QueryParameterOmission.Never)
+            {
+                argument["omit_when"] = parameter.OmitWhen switch
+                {
+                    QueryParameterOmission.WhenNull => "null",
+                    QueryParameterOmission.WhenNullOrEmpty => "null_or_empty",
+                    _ => throw new ArgumentOutOfRangeException(nameof(parameter)),
+                };
+            }
+
+            return argument;
+        }
     }
 }
