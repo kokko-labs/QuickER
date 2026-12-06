@@ -1000,6 +1000,18 @@ namespace QuickER.Resources {
             }
         }
 
+        public static string Property_UniqueConstraintIsLogical {
+            get {
+                return ResourceManager.GetString("Property_UniqueConstraintIsLogical", resourceCulture);
+            }
+        }
+
+        public static string Property_UniqueConstraintIsLogicalTooltip {
+            get {
+                return ResourceManager.GetString("Property_UniqueConstraintIsLogicalTooltip", resourceCulture);
+            }
+        }
+
         public static string Property_UniqueConstraintsToggleTooltip {
             get {
                 return ResourceManager.GetString("Property_UniqueConstraintsToggleTooltip", resourceCulture);
@@ -1075,6 +1087,18 @@ namespace QuickER.Resources {
         public static string Property_RelationshipColumnPairHint {
             get {
                 return ResourceManager.GetString("Property_RelationshipColumnPairHint", resourceCulture);
+            }
+        }
+
+        public static string Property_RelationshipIsLogical {
+            get {
+                return ResourceManager.GetString("Property_RelationshipIsLogical", resourceCulture);
+            }
+        }
+
+        public static string Property_RelationshipIsLogicalTooltip {
+            get {
+                return ResourceManager.GetString("Property_RelationshipIsLogicalTooltip", resourceCulture);
             }
         }
 
@@ -1735,6 +1759,12 @@ namespace QuickER.Resources {
             }
         }
 
+        public static string TableDoc_Header_DbConstraint {
+            get {
+                return ResourceManager.GetString("TableDoc_Header_DbConstraint", resourceCulture);
+            }
+        }
+
         public static string TableDoc_Header_ConstraintName {
             get {
                 return ResourceManager.GetString("TableDoc_Header_ConstraintName", resourceCulture);
@@ -1940,6 +1970,12 @@ namespace QuickER.Resources {
         public static string ExportOmission_IdentityColumn {
             get {
                 return ResourceManager.GetString("ExportOmission_IdentityColumn", resourceCulture);
+            }
+        }
+
+        public static string ExportOmission_LogicalConstraint {
+            get {
+                return ResourceManager.GetString("ExportOmission_LogicalConstraint", resourceCulture);
             }
         }
 
@@ -2324,6 +2360,18 @@ namespace QuickER.Resources {
         public static string TableDoc_RelUnknownRelation {
             get {
                 return ResourceManager.GetString("TableDoc_RelUnknownRelation", resourceCulture);
+            }
+        }
+
+        public static string TableDoc_RelUnknownConstraintKind {
+            get {
+                return ResourceManager.GetString("TableDoc_RelUnknownConstraintKind", resourceCulture);
+            }
+        }
+
+        public static string TableDoc_UniqueConstraintMixedLogical {
+            get {
+                return ResourceManager.GetString("TableDoc_UniqueConstraintMixedLogical", resourceCulture);
             }
         }
         public static string Tool_Unsupported {

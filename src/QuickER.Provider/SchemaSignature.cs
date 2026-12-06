@@ -66,6 +66,8 @@ public static class SchemaSignature
                     + x.OnDelete
                     + ":"
                     + x.OnUpdate
+                    // 論理の印は DB に作るかを変える図の構造なので、変われば置き換えの確認を省かない（立っているときだけ足す）
+                    + (x.IsLogical ? ":LOGICAL" : "")
                 )
                 .OrderBy(s => s, StringComparer.Ordinal)
         );
@@ -100,6 +102,7 @@ public static class SchemaSignature
                         )
                     )
                     + ")"
+                    + (u.IsLogical ? "*LOGICAL" : "")
                 )
                 .OrderBy(s => s, StringComparer.Ordinal)
         );

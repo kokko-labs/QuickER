@@ -87,20 +87,25 @@ public class DiagramVectorRendererTests
 
     /// <summary>
     /// 自己参照リレーションが（両端点が同一点で消えるゼロ長の線ではなく）
-    /// 画面と同じループ楕円として描かれることを検証する
+    /// 画面と同じループ楕円として描かれ、論理のリレーションは同じ楕円を破線で描くことを検証する
     /// </summary>
-    [Fact(DisplayName = "RenderDiagram は自己参照リレーションをループ楕円として描く")]
-    public void RenderDiagram_DrawsSelfLoopEllipse_ForSelfRelationship()
+    [Theory(
+        DisplayName = "RenderDiagram は自己参照リレーションをループ楕円として描く（論理のリレーションは破線）"
+    )]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RenderDiagram_DrawsSelfLoopEllipse_ForSelfRelationship(bool isLogical)
     {
         RunSta(() =>
         {
-            var vm = CreateViewModelWithSelfRelationship();
+            var vm = CreateViewModelWithSelfRelationship(isLogical);
             var relationship = vm.Relationships[0];
 
             var drawing = DiagramVectorRenderer.RenderDiagram(vm).Drawing;
 
             var ellipses = EnumerateGeometries(drawing).OfType<EllipseGeometry>().ToList();
             ellipses.Should().HaveCount(1, "自己参照 1 件ぶんのループ楕円が描かれること");
+            AssertRelationPen(drawing, ellipses[0], isLogical);
 
             // 画面（MainWindow.xaml）の Ellipse は配置枠（SelfLoopLeft/Top・SelfLoopWidth/Height）へ
             // 線幅ぶん食い込んで描かれるため、中心＝枠の中心・半径＝(枠サイズ − 線幅) / 2 と一致すること
@@ -129,13 +134,19 @@ public class DiagramVectorRendererTests
         });
     }
 
-    /// <summary>通常リレーションが端点間の線として描かれることを検証する</summary>
-    [Fact(DisplayName = "RenderDiagram は通常リレーションを線として描く")]
-    public void RenderDiagram_DrawsLine_ForNormalRelationship()
+    /// <summary>
+    /// 通常リレーションが端点間の線として描かれ、論理のリレーションは同じ線（経路・太さ・色）を破線で描くことを検証する
+    /// </summary>
+    [Theory(
+        DisplayName = "RenderDiagram は通常リレーションを線として描く（論理のリレーションは破線）"
+    )]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RenderDiagram_DrawsLine_ForNormalRelationship(bool isLogical)
     {
         RunSta(() =>
         {
-            var vm = CreateViewModelWithTwoEntitiesAndRelationship();
+            var vm = CreateViewModelWithTwoEntitiesAndRelationship(isLogical);
             var relationship = vm.Relationships[0];
 
             var drawing = DiagramVectorRenderer.RenderDiagram(vm).Drawing;
@@ -145,7 +156,35 @@ public class DiagramVectorRendererTests
             lines[0].StartPoint.Should().Be(new Point(relationship.X1, relationship.Y1));
             lines[0].EndPoint.Should().Be(new Point(relationship.X2, relationship.Y2));
             EnumerateGeometries(drawing).OfType<EllipseGeometry>().Should().BeEmpty();
+            AssertRelationPen(drawing, lines[0], isLogical);
         });
+    }
+
+    /// <summary>
+    /// リレーションの線のペンが、太さ・色は破線に依らず同じで、論理のリレーションだけ破線（端は平ら）であることを表明する
+    /// </summary>
+    private static void AssertRelationPen(Drawing drawing, Geometry geometry, bool isLogical)
+    {
+        var pen = EnumerateGeometryDrawings(drawing)
+            .Single(geometryDrawing => ReferenceEquals(geometryDrawing.Geometry, geometry))
+            .Pen;
+
+        pen.Should().NotBeNull();
+        pen!.Thickness.Should().Be(RelationStrokeThickness, "破線は太さを変えない");
+        ((SolidColorBrush)pen.Brush)
+            .Color.ToString()
+            .Should()
+            .Be("#FF5F6B7A", "破線は色を変えない");
+
+        if (isLogical)
+        {
+            pen.DashStyle.Dashes.Should().Equal(RelationLineDash.StrokeDashArray);
+            pen.DashCap.Should().Be(PenLineCap.Flat);
+        }
+        else
+        {
+            pen.DashStyle.Dashes.Should().BeEmpty("本物のリレーションは実線");
+        }
     }
 
     /// <summary>自己参照ループがページ端で欠けないよう、図の範囲がループ全体を含むことを検証する</summary>
@@ -177,7 +216,7 @@ public class DiagramVectorRendererTests
     private const double RelationStrokeThickness = 1.6;
 
     /// <summary>エンティティ 1 件と、それ自身を指す自己参照リレーション 1 件の VM を組み立てる</summary>
-    private static MainViewModel CreateViewModelWithSelfRelationship()
+    private static MainViewModel CreateViewModelWithSelfRelationship(bool isLogical = false)
     {
         var vm = new MainViewModel();
         var employee = new EntityViewModel(
@@ -212,6 +251,7 @@ public class DiagramVectorRendererTests
                     SourceEntityId = employee.Id,
                     TargetEntityId = employee.Id,
                     Type = RelationshipType.OneToMany,
+                    IsLogical = isLogical,
                 },
                 employee,
                 employee
@@ -222,7 +262,9 @@ public class DiagramVectorRendererTests
     }
 
     /// <summary>エンティティ 2 件＋リレーション 1 件の VM を組み立てる</summary>
-    private static MainViewModel CreateViewModelWithTwoEntitiesAndRelationship()
+    private static MainViewModel CreateViewModelWithTwoEntitiesAndRelationship(
+        bool isLogical = false
+    )
     {
         var vm = new MainViewModel();
         var customer = new EntityViewModel(
@@ -274,7 +316,12 @@ public class DiagramVectorRendererTests
         vm.Entities.Add(order);
         vm.Relationships.Add(
             new RelationshipViewModel(
-                new Relationship { SourceEntityId = customer.Id, TargetEntityId = order.Id },
+                new Relationship
+                {
+                    SourceEntityId = customer.Id,
+                    TargetEntityId = order.Id,
+                    IsLogical = isLogical,
+                },
                 customer,
                 order
             )
@@ -284,16 +331,20 @@ public class DiagramVectorRendererTests
     }
 
     /// <summary>Drawing ツリーを再帰走査し、含まれる図形ジオメトリを列挙する</summary>
-    private static IEnumerable<Geometry> EnumerateGeometries(Drawing? drawing)
+    private static IEnumerable<Geometry> EnumerateGeometries(Drawing? drawing) =>
+        EnumerateGeometryDrawings(drawing).Select(geometryDrawing => geometryDrawing.Geometry);
+
+    /// <summary>Drawing ツリーを再帰走査し、ジオメトリを持つ <see cref="GeometryDrawing"/> を列挙する</summary>
+    private static IEnumerable<GeometryDrawing> EnumerateGeometryDrawings(Drawing? drawing)
     {
         switch (drawing)
         {
             case GeometryDrawing geometryDrawing when geometryDrawing.Geometry is not null:
-                yield return geometryDrawing.Geometry;
+                yield return geometryDrawing;
                 break;
 
             case DrawingGroup group:
-                foreach (var child in group.Children.SelectMany(EnumerateGeometries))
+                foreach (var child in group.Children.SelectMany(EnumerateGeometryDrawings))
                 {
                     yield return child;
                 }

@@ -470,6 +470,26 @@ internal static partial class UndoOperationRows
             );
 
         yield return Row(
+                "entity-duplicate-and-paste-keep-logical-unique-constraint",
+                "論理の一意制約を持つ表を複製・貼り付けすると、写した一意制約も論理のまま（名前はぶつかるので外す）"
+            )
+            .Diagram(() => NamedConstraintsDiagram(logical: true))
+            .Prepare("Order をコピーする", vm => vm.CopySelectedEntityCommand.Execute(null))
+            .Operate(
+                UndoEntry.Screen,
+                "DuplicateSelectedEntityCommand の後に PasteCopiedEntityCommand（Order を選んだ状態）",
+                vm =>
+                {
+                    vm.SelectedEntity = TableNamed(vm, "Order");
+                    vm.DuplicateSelectedEntityCommand.Execute(null);
+                    vm.PasteCopiedEntityCommand.Execute(null);
+                }
+            )
+            .Commands(typeof(DuplicateEntityCommand), typeof(AddEntityCommand))
+            .Check(UndoStage.Operated, "写した一意制約は論理のまま", CopiesKeepLogical)
+            .Check(UndoStage.Redone, "Redo の後も写した一意制約は論理のまま", CopiesKeepLogical);
+
+        yield return Row(
                 "entity-duplicate-synthesized-name-taken-gets-number",
                 "複製の合成名がほかの表の明示の名前とぶつかると、番号つきの名前になる"
             )
@@ -537,5 +557,21 @@ internal static partial class UndoOperationRows
             .ContainSingle()
             .Which.Target.Should()
             .BeSameAs(TableNamed(vm, "Order"), "外部キーは複製しない");
+    }
+
+    /// <summary>
+    /// 元の Order の一意制約と外部キーは論理のまま、複製（Order_Copy）と貼り付け（Order_Copy2）の一意制約も論理で、名前を持たない
+    /// </summary>
+    private static void CopiesKeepLogical(MainViewModel vm)
+    {
+        TableNamed(vm, "Order").UniqueConstraints.Single().IsLogical.Should().BeTrue();
+        vm.Relationships.Should().ContainSingle().Which.IsLogical.Should().BeTrue();
+
+        foreach (var copy in new[] { "Order_Copy", "Order_Copy2" })
+        {
+            var constraint = TableNamed(vm, copy).UniqueConstraints.Single();
+            constraint.IsLogical.Should().BeTrue(copy + " の一意制約は論理のまま");
+            constraint.Name.Should().BeEmpty(copy + " の一意制約は名前を外す");
+        }
     }
 }

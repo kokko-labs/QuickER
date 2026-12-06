@@ -73,6 +73,13 @@ public static class DiagramVectorRenderer
     private static readonly Pen EntityBorderPen = CreateFrozenPen("#9DB7DD", 1);
     private static readonly Pen RelationPen = CreateFrozenPen("#5F6B7A", RelationStrokeThickness);
 
+    /// <summary>破線で描くリレーション（<see cref="RelationshipViewModel.IsLineDashed"/>）の線のペン（色・太さは <see cref="RelationPen"/> と同じ）</summary>
+    private static readonly Pen DashedRelationPen = CreateFrozenPen(
+        "#5F6B7A",
+        RelationStrokeThickness,
+        RelationLineDash.DashStyle
+    );
+
     /// <summary>全エンティティの外接矩形に周囲パディングを加えた図全体の範囲を求める</summary>
     /// <param name="vm">対象の <see cref="MainViewModel"/></param>
     /// <returns>図全体の範囲（エンティティ 0 件なら 800x600 の既定矩形）</returns>
@@ -132,6 +139,8 @@ public static class DiagramVectorRenderer
         // リレーション（線＋ラベル。カードの下に描くためエンティティより先）
         foreach (var relationship in vm.Relationships)
         {
+            var pen = relationship.IsLineDashed ? DashedRelationPen : RelationPen;
+
             // 自己参照は両端点が同一点になり線が消えてしまうため、画面・SVG と同じループ楕円を描く
             if (relationship.IsSelfRelationship)
             {
@@ -141,7 +150,7 @@ public static class DiagramVectorRenderer
                 );
                 dc.DrawEllipse(
                     null,
-                    RelationPen,
+                    pen,
                     new Point(loop.CenterX, loop.CenterY),
                     loop.RadiusX,
                     loop.RadiusY
@@ -150,7 +159,7 @@ public static class DiagramVectorRenderer
             else
             {
                 dc.DrawLine(
-                    RelationPen,
+                    pen,
                     new Point(relationship.X1, relationship.Y1),
                     new Point(relationship.X2, relationship.Y2)
                 );
@@ -378,9 +387,21 @@ public static class DiagramVectorRenderer
     }
 
     /// <summary>16 進カラーコードから凍結済みペンを生成する</summary>
-    private static Pen CreateFrozenPen(string hexColor, double thickness)
+    private static Pen CreateFrozenPen(
+        string hexColor,
+        double thickness,
+        DashStyle? dashStyle = null
+    )
     {
         var pen = new Pen(CreateFrozenBrush(hexColor), thickness);
+
+        // 破線の端は平らにする（画面の Shape の既定の StrokeDashCap・SVG の butt と同じ。Pen の既定は Square）
+        if (dashStyle is not null)
+        {
+            pen.DashStyle = dashStyle;
+            pen.DashCap = PenLineCap.Flat;
+        }
+
         pen.Freeze();
 
         return pen;

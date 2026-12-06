@@ -75,10 +75,10 @@ The values of an enumeration such as `relationship_type` are not checked at this
 | `remove_column` | `table_name` ✅, `column_name` ✅ | Remove a column from a table. A UNIQUE constraint that includes the column is removed together with it (a constraint is never silently narrowed to its remaining columns). A relationship that uses the column on either end loses all its column pairs, so it creates no foreign key until you recreate it: the response names each such relationship. Named queries that refer to the column are not changed: the response names each one with what refers to the column, so fix it with `set_query` or remove it with `remove_query` |
 | `set_entity_property` | `table_name` ✅, `new_table_name`, `memo`, `description` | Change a table's name, memo, or description (specify at least one). An empty `new_table_name`, or one that matches another table's name ignoring case, is an error; changing only the letter case of the table's own name is allowed. A call that fails changes none of the given properties |
 | `set_column_property` | `table_name` ✅, `column_name` ✅, `description`, `data_type`, `is_nullable` | Change a column's description, data type, or nullability (specify at least one). [Details](#set_column_property) |
-| `add_relationship` | `source_table` ✅, `target_table` ✅, `relationship_type` ✅ (`OneToOne` / `OneToMany` / `ManyToMany`), `source_columns`, `target_columns`, `constraint_name` | Add a foreign key between two tables. [Details](#add_relationship) |
+| `add_relationship` | `source_table` ✅, `target_table` ✅, `relationship_type` ✅ (`OneToOne` / `OneToMany` / `ManyToMany`), `source_columns`, `target_columns`, `constraint_name`, `is_logical` | Add a foreign key between two tables. [Details](#add_relationship) |
 | `remove_relationship` | `source_table` ✅, `target_table` ✅, `constraint_name` | Remove the relationship between two tables. [Details](#remove_relationship) |
 | `set_primary_key` | `table_name` ✅, `columns` ✅ (an array of column names, in key order) | Set the primary key of a table. [Details](#set_primary_key) |
-| `set_unique_constraint` | `table_name` ✅, `columns` ✅ (an array of column names, in declaration order), `name` | Define or replace (upsert) a UNIQUE constraint on a table. [Details](#set_unique_constraint) |
+| `set_unique_constraint` | `table_name` ✅, `columns` ✅ (an array of column names, in declaration order), `name`, `is_logical` | Define or replace (upsert) a UNIQUE constraint on a table. [Details](#set_unique_constraint) |
 | `remove_unique_constraint` | `table_name` ✅, `columns` ✅ | Remove a UNIQUE constraint, identified by its set of columns (order and letter case do not matter). Fails if the table has no constraint over exactly those columns |
 
 #### `get_diagram_summary`
@@ -107,6 +107,7 @@ One entry each is the usual single-column foreign key; two or more entries defin
 Giving only one of the two arrays, a length mismatch, an unknown column name, or the same column twice is an error.
 
 When the parent columns you name are neither the parent's primary key (all of its columns, in any order) nor the columns of one of its unique constraints, the relationship is still added, and the result adds a note: most databases reject such a `FOREIGN KEY` when the DDL is applied (MySQL accepts it on indexed columns).
+A logical unique constraint of the parent does not count here, because the database never has it.
 
 **When both arrays are omitted**, every primary key column of the parent is paired with a child column inferred from the column names (same defaulting as the GUI's relationship-creation flow, including a child primary key column named after the parent, as in an identifying relationship); a parent column whose counterpart cannot be inferred is simply left out, and the relationship can then be completed in the GUI.
 The call still succeeds then, and its result adds a note saying how many of the parent's key columns were paired (or that the parent has no primary key): the generated DDL has no `FOREIGN KEY` for a relationship without column pairs, and an incomplete one when only some key columns are paired.
@@ -118,6 +119,10 @@ A second relationship between the same parent and child over the same column pai
 The relationship gets a constraint name that no other constraint in the diagram uses: `FK_{child}_{parent}` by default, with the child's foreign key column names appended (and then a number) when that name is taken, so a second foreign key between the same two tables, such as a billing and a shipping customer, gets a distinct name.
 To choose the name yourself, give `constraint_name`; a name already used by a foreign key, primary key or unique constraint, ignoring case, is an error.
 The result reports the name, which `remove_relationship` accepts.
+
+Give `is_logical` = `true` to add a logical relationship: the diagram and the generated C# code treat it as a foreign key, but the generated DDL and schema sync never create it in the database (see [Logical constraints](database.md#logical-constraints)).
+A logical relationship without `constraint_name` stays unnamed, and its result adds no note about the parent's key.
+Names of logical constraints still count as taken, so another constraint cannot reuse them.
 
 #### `remove_relationship`
 
@@ -145,6 +150,10 @@ Matched by (`table_name`, set of columns): if a constraint over the same columns
 Column order and letter case affect neither the matching nor the meaning of the constraint.
 Omit `name` and the DDL generator synthesizes `UQ_{table}_{columns}`, adding a number (`_2` or the next free one) when another constraint in the diagram already has that name.
 The primary key already enforces uniqueness of its own columns, so a constraint over exactly those columns is normally unnecessary.
+
+Give `is_logical` = `true` for a logical unique constraint: the diagram and the generated C# code treat it as unique, but the generated DDL and schema sync never create it in the database.
+A new constraint is logical only when `is_logical` is `true`.
+When the call redefines a constraint, omitting `is_logical` keeps the constraint's current setting, and giving the setting it already has changes nothing.
 
 ### Named queries
 

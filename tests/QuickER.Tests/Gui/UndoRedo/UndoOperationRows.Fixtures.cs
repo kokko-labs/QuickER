@@ -615,9 +615,11 @@ internal static partial class UndoOperationRows
     /// </summary>
     /// <param name="orderTable">一意制約と外部キーを持つ表の名前（制約名は表名に依らず固定）</param>
     /// <param name="copyNameTaken">true なら、表 Other が複製の合成名 UQ_Order_Copy_Code を明示の名前で持つ</param>
+    /// <param name="logical">true なら、一意制約 UQ_Order_Code と外部キー FK_Order_Customer を論理の制約にする</param>
     private static MainViewModel NamedConstraintsDiagram(
         string orderTable = "Order",
-        bool copyNameTaken = false
+        bool copyNameTaken = false,
+        bool logical = false
     )
     {
         var vm = new MainViewModel(new StubDialogService());
@@ -657,7 +659,12 @@ internal static partial class UndoOperationRows
                 },
                 UniqueConstraints =
                 {
-                    new UniqueConstraint { Name = "UQ_Order_Code", ColumnIds = { code.Id } },
+                    new UniqueConstraint
+                    {
+                        Name = "UQ_Order_Code",
+                        ColumnIds = { code.Id },
+                        IsLogical = logical,
+                    },
                 },
             },
             new EntityLayout { X = 300 }
@@ -700,6 +707,7 @@ internal static partial class UndoOperationRows
                         new RelationshipColumnPair(customer.Columns[0].Id, customerId.Id),
                     },
                     ConstraintName = "FK_Order_Customer",
+                    IsLogical = logical,
                 },
                 customer,
                 order

@@ -105,6 +105,19 @@ public partial class UniqueConstraintViewModel : ObservableObject
     /// <summary>制約名の書き換えを、図の中のほかの制約名とぶつかるため受け付けなかったときに発火する</summary>
     internal event EventHandler<NameChangeRejectedEventArgs>? NameChangeRejected;
 
+    /// <summary>DB に作らない論理の一意制約か（<see cref="UniqueConstraint.IsLogical"/> を往復する）</summary>
+    /// <remarks>
+    /// <para>
+    /// 変更は <c>DiagramChangeTracker</c> が単独の 1 履歴として追跡する（連動して変わる値は無い）。
+    /// </para>
+    /// <para>
+    /// 論理の制約は本物の制約の名前の解決に加わらないので、印の変更はほかの制約の解決名（<see cref="ResolvedName"/>）を変え得る。
+    /// 履歴が積まれて図の世代が進むと、<see cref="MainViewModel"/> が解決名を捨てて表示し直す。
+    /// </para>
+    /// </remarks>
+    [ObservableProperty]
+    private bool _isLogical;
+
     /// <summary>構成列の編集行（宣言順。末尾に空スロットを 1 行だけ持てる）</summary>
     public ObservableCollection<UniqueConstraintMemberViewModel> Members { get; } = new();
 
@@ -129,6 +142,7 @@ public partial class UniqueConstraintViewModel : ObservableObject
         _owner = owner;
         Id = model.Id;
         _name = model.Name ?? string.Empty;
+        _isLogical = model.IsLogical;
         _columnIds = new List<Guid>(model.ColumnIds);
 
         SyncMembers();
@@ -344,6 +358,7 @@ public partial class UniqueConstraintViewModel : ObservableObject
             Id = Id,
             Name = string.IsNullOrWhiteSpace(Name) ? null : Name,
             ColumnIds = new List<Guid>(_columnIds),
+            IsLogical = IsLogical,
         };
 }
 

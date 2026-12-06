@@ -90,6 +90,55 @@ internal static partial class ToolScenarioRows
                 )
                 .Call("get_diagram_summary", new { }, e => PrimaryKeyOrderNote(e.Ok(), reversed));
         }
+
+        // 論理の制約は要約の行に印 logical を付ける（リレーションは種別の括弧の中・一意制約は行の末尾）。
+        // 本物の制約の行には付けない（対照）。名前の無い論理のリレーションは DDL が名前を付けないので名前を示さない
+        yield return SqliteParentChild(
+                Row(
+                    "summary-marks-logical-relationship-and-unique-constraint-sqlite",
+                    "get_diagram_summary は論理のリレーション・一意制約の行に logical の印を付ける"
+                )
+            )
+            .Arrange("add_column", ColumnArgs("Order", "BillingCustomerId", "int", nullable: false))
+            .Arrange(
+                "add_relationship",
+                new
+                {
+                    source_table = "Customer",
+                    target_table = "Order",
+                    relationship_type = "OneToMany",
+                    is_logical = true,
+                }
+            )
+            .Arrange(
+                "add_relationship",
+                RelationshipArgs("Customer", "Order", ["CustomerId"], ["BillingCustomerId"])
+            )
+            .Arrange(
+                "set_unique_constraint",
+                new
+                {
+                    table_name = "Order",
+                    columns = new[] { "CustomerId" },
+                    is_logical = true,
+                }
+            )
+            .Arrange(
+                "set_unique_constraint",
+                new { table_name = "Order", columns = new[] { "BillingCustomerId" } }
+            )
+            .Call(
+                "get_diagram_summary",
+                new { },
+                e =>
+                    e.Ok()
+                        .Result.Contains(
+                            "\n  Customer → Order (OneToMany, FK: (CustomerId → CustomerId), logical)\n",
+                            "\n  Customer → Order (OneToMany, FK: (CustomerId → BillingCustomerId)) [FK_Order_Customer]\n",
+                            "\n    - UQ_Order_CustomerId (CustomerId) (logical)\n",
+                            "\n    - UQ_Order_BillingCustomerId (BillingCustomerId)\n"
+                        )
+            );
     }
 
     /// <summary>

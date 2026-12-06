@@ -7,6 +7,7 @@
   xmlns:beh="clr-namespace:QuickER.Behaviors"
   xmlns:views="clr-namespace:QuickER.Views"
   xmlns:resources="clr-namespace:QuickER.Resources"
+  xmlns:services="clr-namespace:QuickER.Services"
   xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
   xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
   mc:Ignorable="d"
@@ -462,6 +463,13 @@
       <Setter Property="Stroke" Value="{StaticResource LineBrush}" />
       <Setter Property="StrokeThickness" Value="1.6" />
       <Style.Triggers>
+        <!-- 論理のリレーション（DB に作らない）は破線。判定は RelationshipViewModel.IsLineDashed、形は RelationLineDash -->
+        <DataTrigger Binding="{Binding IsLineDashed}" Value="True">
+          <Setter
+            Property="StrokeDashArray"
+            Value="{x:Static services:RelationLineDash.StrokeDashArray}"
+          />
+        </DataTrigger>
         <!-- 関連ハイライトの強調（選択エンティティに接続された線）: 既定より強く、選択の青より弱い -->
         <!-- IsSelected を後段に置き、選択リレーションの青 2.5 が後勝ちで優先されるようにする -->
         <DataTrigger Binding="{Binding IsEmphasized}" Value="True">
@@ -1499,6 +1507,13 @@
                               <Style.Triggers>
                                 <DataTrigger Binding="{Binding ShowSelfLoop}" Value="True">
                                   <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                                <!-- 論理のリレーションの自己ループも線本体と同じ破線にする -->
+                                <DataTrigger Binding="{Binding IsLineDashed}" Value="True">
+                                  <Setter
+                                    Property="StrokeDashArray"
+                                    Value="{x:Static services:RelationLineDash.StrokeDashArray}"
+                                  />
                                 </DataTrigger>
                                 <!-- 関連ハイライトの強調（自己ループ）: 線本体と同水準に揃える。IsSelected を後段に置き青が後勝ちで優先されるようにする -->
                                 <DataTrigger Binding="{Binding IsEmphasized}" Value="True">
@@ -2679,6 +2694,15 @@
                                   TextAlignment="Center"
                                 />
                               </Button>
+
+                              <!-- 論理の一意制約（DB に作らない）。変更は DiagramChangeTracker が単独の 1 履歴で追跡する -->
+                              <CheckBox
+                                Margin="0,8,0,0"
+                                Foreground="{StaticResource MutedText}"
+                                Content="{x:Static resources:Strings.Property_UniqueConstraintIsLogical}"
+                                ToolTip="{x:Static resources:Strings.Property_UniqueConstraintIsLogicalTooltip}"
+                                IsChecked="{Binding IsLogical, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                              />
                             </StackPanel>
                           </Border>
                         </DataTemplate>
@@ -2976,6 +3000,16 @@
                       IsEnabled="{Binding CanConfigureReferentialActions}"
                     />
                   </Grid>
+
+                  <!-- 論理の外部キー（DB に作らない）。変更は DiagramChangeTracker が単独の 1 履歴で追跡する -->
+                  <CheckBox
+                    x:Name="RelationshipIsLogicalCheckBox"
+                    Margin="0,12,0,0"
+                    Foreground="{StaticResource MutedText}"
+                    Content="{x:Static resources:Strings.Property_RelationshipIsLogical}"
+                    ToolTip="{x:Static resources:Strings.Property_RelationshipIsLogicalTooltip}"
+                    IsChecked="{Binding IsLogical, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                  />
 
                   <Button
                     Margin="0,14,0,0"

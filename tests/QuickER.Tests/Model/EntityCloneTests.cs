@@ -8,7 +8,8 @@ namespace QuickER.Tests.Model;
 /// </summary>
 public class EntityCloneTests
 {
-    /// <summary>2 列＋その 2 列を構成列とする一意制約 1 件を持つエンティティを組み立てる</summary>
+    /// <summary>2 列＋その 2 列を構成列とする一意制約 1 件（論理の一意制約）を持つエンティティを組み立てる</summary>
+    /// <remarks>制約を論理にして、複製が論理の印（<see cref="UniqueConstraint.IsLogical"/>）も運ぶことを同じ表明で確かめる</remarks>
     private static Entity BuildEntity()
     {
         var code = new Column { Name = "Code", DataType = "nvarchar(20)" };
@@ -17,7 +18,12 @@ public class EntityCloneTests
         var entity = new Entity { TableName = "Shop", Columns = { code, region } };
 
         entity.UniqueConstraints.Add(
-            new UniqueConstraint { Name = "UQ_Shop_Code_Region", ColumnIds = [code.Id, region.Id] }
+            new UniqueConstraint
+            {
+                Name = "UQ_Shop_Code_Region",
+                ColumnIds = [code.Id, region.Id],
+                IsLogical = true,
+            }
         );
 
         return entity;
@@ -37,6 +43,7 @@ public class EntityCloneTests
         var constraint = clone.UniqueConstraints.Should().ContainSingle().Which;
         constraint.Id.Should().Be(source.UniqueConstraints[0].Id);
         constraint.Name.Should().Be("UQ_Shop_Code_Region");
+        constraint.IsLogical.Should().BeTrue();
         constraint.ColumnIds.Should().Equal(source.Columns[0].Id, source.Columns[1].Id);
 
         // 複製はリスト実体を共有しない（片方の編集がもう片方へ波及しない）
@@ -60,6 +67,7 @@ public class EntityCloneTests
         var constraint = clone.UniqueConstraints.Should().ContainSingle().Which;
         constraint.Id.Should().NotBe(source.UniqueConstraints[0].Id);
         constraint.Name.Should().Be("UQ_Shop_Code_Region");
+        constraint.IsLogical.Should().BeTrue();
         // 元のカラム ID ではなく複製側のカラム ID を指す（宣言順も維持する）
         constraint.ColumnIds.Should().Equal(clone.Columns[0].Id, clone.Columns[1].Id);
     }

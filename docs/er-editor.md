@@ -73,6 +73,9 @@ A name imported from a database is kept as it is.
 Deleting a column deletes the constraints that include it, together with the column, so a constraint is never silently narrowed to its remaining columns.
 Every operation is undoable.
 
+The "Logical only (not created in the database)" checkbox on a constraint makes it a logical unique constraint: it stays in the diagram and in the generated C# code, but DDL generation and schema sync never create it in the database (see [Logical constraints](database.md#logical-constraints)).
+Toggling it is one undo step.
+
 On the canvas, a column that belongs to a constraint is marked `UQ` in the key column.
 One column can be a primary key, a foreign key, and part of a unique constraint at once, so the marker is folded to a single one in the order `PK` > `FK` > `UQ`.
 
@@ -115,6 +118,7 @@ Select a relationship and the properties panel lets you edit the following.
 | Constraint Name | The FK constraint name |
 | Key Columns | Rows of column pairs. Each row pairs a referenced column on the source side (primary key columns and unique-constraint columns are the candidates) with a foreign key column on the target side. "+" adds a row, "×" removes one, and a row takes effect once both sides are chosen. Two or more rows make a composite foreign key, and the row order is the column order of the constraint |
 | ON DELETE / ON UPDATE | Referential actions: NoAction / Cascade / SetNull / SetDefault |
+| Logical only (not created in the database) | Makes the relationship a logical foreign key: it is kept in the diagram only, and DDL generation and schema sync never create it in the database (see [Logical constraints](database.md#logical-constraints)). Toggling it is one undo step |
 
 - **Many-to-many does not auto-generate a junction table.**
   A many-to-many line represents the concept of "a design that goes through a junction table," and the FK column and referential-action settings are disabled for it.
@@ -122,6 +126,9 @@ Select a relationship and the properties panel lets you edit the following.
 - **A relationship holds an ordered list of column pairs.**
   Composite (multi-column) foreign keys are represented as they are and survive import, DDL generation, and schema sync.
   Note that C# code generation (navigation properties and EF Core) targets single-column foreign keys only; a composite one is skipped there with a warning
+- **A logical relationship is drawn as a dashed line.**
+  The self-reference loop is dashed too, and so are the line in print and the line in PNG / SVG export.
+  The minimap keeps solid lines
 
 ## Names
 

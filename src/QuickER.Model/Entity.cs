@@ -171,6 +171,21 @@ public class Entity
             || UniqueConstraints.Any(constraint => requested.SetEquals(constraint.ColumnIds));
     }
 
+    /// <summary>一意制約の一覧だけを差し替えた浅い複製を返す（列などほかのプロパティは同じ値・同じインスタンスを共有する）</summary>
+    /// <param name="uniqueConstraints">複製に持たせる一意制約の一覧</param>
+    /// <remarks>
+    /// 処理の途中だけで使う作業用の表を作るためのもの（例：DDL・差分が論理の一意制約を除いた表）。
+    /// <see cref="object.MemberwiseClone"/> で写すので、この型にプロパティを足しても複製から落ちない。
+    /// </remarks>
+    public Entity WithUniqueConstraints(List<UniqueConstraint> uniqueConstraints)
+    {
+        ArgumentNullException.ThrowIfNull(uniqueConstraints);
+
+        var copy = (Entity)MemberwiseClone();
+        copy.UniqueConstraints = uniqueConstraints;
+        return copy;
+    }
+
     /// <summary>カラム・一意制約も含めてエンティティを複製する</summary>
     /// <param name="preserveId"><c>true</c> の場合は同じ ID を維持し、<c>false</c> の場合は新しい ID を割り当てる（カラム・一意制約にも同様に適用される）</param>
     /// <returns>複製された <see cref="Entity"/></returns>

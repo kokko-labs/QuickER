@@ -123,6 +123,12 @@ internal enum Facet
 
     /// <summary>元の図で引けない列を指す列ペアを持っていたリレーションの違いだけ（列ペア・リレーション・子の列の印）</summary>
     BrokenColumnPairs,
+
+    /// <summary>DB に作らないリレーションの印（存在。鍵はリレーションの鍵）</summary>
+    LogicalRelationship,
+
+    /// <summary>DB に作らない一意制約の印（存在。鍵は一意制約の鍵）</summary>
+    LogicalUnique,
 }
 
 /// <summary>面の分類と、面と告知の種類の対応（1 か所）</summary>
@@ -154,7 +160,9 @@ internal static class FacetKinds
                 or Facet.Computed
                 or Facet.IdentityNonKey
                 or Facet.IdentityKey
-                or Facet.Query;
+                or Facet.Query
+                or Facet.LogicalRelationship
+                or Facet.LogicalUnique;
 
     /// <summary>写しの値が既定（空の説明・名前なし・空の列ペア・既定の参照アクション）か</summary>
     public static bool IsDefault(string value) =>
@@ -223,5 +231,10 @@ internal static class FacetKinds
             ],
             [ExportOmissionKind.RelationshipConstraintName] = [Facet.ConstraintName],
             [ExportOmissionKind.IdentityColumn] = [Facet.IdentityNonKey, Facet.IdentityKey],
+            [ExportOmissionKind.LogicalConstraint] =
+            [
+                Facet.LogicalRelationship,
+                Facet.LogicalUnique,
+            ],
         };
 }

@@ -76,10 +76,10 @@ stdio トランスポートに対応した MCP クライアントであれば利
 | `remove_column` | `table_name` ✅, `column_name` ✅ | テーブルからカラムを削除する。削除カラムを構成列に含む一意制約は制約ごと削除される（残りの列だけの制約へ黙って変質させない）。削除カラムを子・親のどちらかの端に含むリレーションは列ペアがすべて外れ、作り直すまで外部キーを作らない（応答がそのリレーションを名指しする）。削除カラムを参照する名前付きクエリは書き換えず、応答がクエリごとに何がその列を参照しているかを名指しする（`set_query` で直すか `remove_query` で消す） |
 | `set_entity_property` | `table_name` ✅, `new_table_name`, `memo`, `description` | テーブルの名前・メモ・説明を変更する（いずれか 1 つ以上を指定）。空の `new_table_name` と、ほかのテーブルと大文字小文字を区別せずに同じ名前はエラー。自分の名前の大文字小文字だけを変えるのはよい。失敗した呼び出しは、指定したどのプロパティも変えない |
 | `set_column_property` | `table_name` ✅, `column_name` ✅, `description`, `data_type`, `is_nullable` | カラムの説明・データ型・NULL 許容を変更する（いずれか 1 つ以上を指定）。[詳細](#set_column_property) |
-| `add_relationship` | `source_table` ✅, `target_table` ✅, `relationship_type` ✅（`OneToOne` / `OneToMany` / `ManyToMany`）, `source_columns`, `target_columns`, `constraint_name` | 2 テーブル間に外部キーを追加する。[詳細](#add_relationship) |
+| `add_relationship` | `source_table` ✅, `target_table` ✅, `relationship_type` ✅（`OneToOne` / `OneToMany` / `ManyToMany`）, `source_columns`, `target_columns`, `constraint_name`, `is_logical` | 2 テーブル間に外部キーを追加する。[詳細](#add_relationship) |
 | `remove_relationship` | `source_table` ✅, `target_table` ✅, `constraint_name` | 2 テーブル間のリレーションを削除する。[詳細](#remove_relationship) |
 | `set_primary_key` | `table_name` ✅, `columns` ✅（列名の配列・主キーの列順） | テーブルの主キーを設定する。[詳細](#set_primary_key) |
-| `set_unique_constraint` | `table_name` ✅, `columns` ✅（列名の配列・宣言順）, `name` | テーブルへ UNIQUE 制約を定義する（upsert）。[詳細](#set_unique_constraint) |
+| `set_unique_constraint` | `table_name` ✅, `columns` ✅（列名の配列・宣言順）, `name`, `is_logical` | テーブルへ UNIQUE 制約を定義する（upsert）。[詳細](#set_unique_constraint) |
 | `remove_unique_constraint` | `table_name` ✅, `columns` ✅ | UNIQUE 制約を削除する。対象は列集合で特定する（順序・大文字小文字は不問）。構成列が完全に一致する制約が無ければ失敗する |
 
 #### `get_diagram_summary`
@@ -110,6 +110,7 @@ stdio トランスポートに対応した MCP クライアントであれば利
 片方だけの指定・長さ不一致・存在しない列名・同じ列の重複はエラーです。
 
 指定した親側の列が、親の主キー（全列・並びは問わない）とも一意制約のどれかの列とも一致しないときは、リレーションは追加したうえで結果に注意が付きます（生成した DDL を適用すると、多くの DB がその `FOREIGN KEY` を拒否します。MySQL は索引のある列なら受け付けます）。
+親の論理の一意制約はここでは数えません（データベースに作られないため）。
 
 **両方を省略した場合**は、親の主キー列すべてに対して列名から子列を推論してペア化します（GUI のリレーション作成フローと同じ既定解決。識別関係のように親の名前を持つ子の主キー列も対象）。
 推論できなかった親列はペアに含まれないので、必要なら GUI で補えます。
@@ -126,6 +127,10 @@ stdio トランスポートに対応した MCP クライアントであれば利
 名前を自分で決めるときは `constraint_name` を渡します。
 外部キー・主キー・一意制約のどれかが既に使っている名前（大文字小文字は区別しない）はエラーです。
 結果には付いた名前が出るので、`remove_relationship` に渡せます。
+
+`is_logical` = `true` を渡すと論理のリレーションを追加します（図と生成する C# コードは外部キーとして扱い、生成する DDL とスキーマ同期はデータベースに作りません。[論理の制約](database.ja.md#論理の制約)を参照）。
+`constraint_name` を渡さない論理のリレーションは名前を持たないままで、結果に親のキーについての注意も付きません。
+論理の制約の名前も使用中に数えるので、ほかの制約は同じ名前を使えません。
 
 #### `remove_relationship`
 
@@ -158,6 +163,10 @@ stdio トランスポートに対応した MCP クライアントであれば利
 列の順序・大文字小文字は照合にも制約の意味にも影響しません。
 `name` を省略すると DDL 生成時に `UQ_{テーブル}_{列…}` が合成されます（図のほかの制約がその名前を使っていれば、`_2` か次の空いた番号を足します）。
 主キーは自身の列の一意性を既に保証するため、主キー列と同じ構成の制約は通常不要です。
+
+`is_logical` = `true` を渡すと論理の一意制約になります（図と生成する C# コードは一意として扱い、生成する DDL とスキーマ同期はデータベースに作りません）。
+新しい制約は、`is_logical` が `true` のときだけ論理になります。
+再定義では、`is_logical` を省くと今の設定を保ち、今と同じ設定を渡しても何も変わりません。
 
 ### 名前付きクエリ
 

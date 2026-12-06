@@ -65,5 +65,23 @@ internal static partial class ToolScenarioRows
             .Base(CustomerOrder)
             .Arrange("set_unique_constraint", uniqueName)
             .Call("set_unique_constraint", uniqueName, e => e.Ok().Unchanged());
+
+        var logicalUniqueName = new
+        {
+            table_name = "Customer",
+            columns = new[] { "Name" },
+            name = "UQ_Customer_Name",
+            is_logical = true,
+        };
+
+        // 論理の印も同じ値なら変更なし。印を省いた再定義も今の印を保つので変更なし
+        yield return Row(
+                "no-op-set-unique-constraint-same-logical-flag-does-not-write",
+                "set_unique_constraint で今と同じ論理の印を指定しても、印を省いても図を書かない"
+            )
+            .Base(CustomerOrder)
+            .Arrange("set_unique_constraint", logicalUniqueName)
+            .Call("set_unique_constraint", logicalUniqueName, e => e.Ok().Unchanged())
+            .Call("set_unique_constraint", uniqueName, e => e.Ok().Unchanged());
     }
 }

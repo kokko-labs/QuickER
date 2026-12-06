@@ -260,6 +260,11 @@ public static class ImageExportService
         // リレーション
         foreach (var r in vm.Relationships)
         {
+            // 破線は破線のリレーションの要素にだけ属性で足す（実線の要素の出力は変えない）
+            var dash = r.IsLineDashed
+                ? $" stroke-dasharray=\"{RelationLineDash.SvgDashArray(RelationStrokeThickness)}\""
+                : string.Empty;
+
             // 自己参照は両端点が同一点になり線が消えてしまうため、画面と同じループ楕円を描く
             if (r.IsSelfRelationship)
             {
@@ -268,13 +273,13 @@ public static class ImageExportService
                     RelationStrokeThickness
                 );
                 sb.AppendLine(
-                    $"  <ellipse class=\"rel\" cx=\"{F(loop.CenterX)}\" cy=\"{F(loop.CenterY)}\" rx=\"{F(loop.RadiusX)}\" ry=\"{F(loop.RadiusY)}\" />"
+                    $"  <ellipse class=\"rel\" cx=\"{F(loop.CenterX)}\" cy=\"{F(loop.CenterY)}\" rx=\"{F(loop.RadiusX)}\" ry=\"{F(loop.RadiusY)}\"{dash} />"
                 );
             }
             else
             {
                 sb.AppendLine(
-                    $"  <line class=\"rel\" x1=\"{F(r.X1)}\" y1=\"{F(r.Y1)}\" x2=\"{F(r.X2)}\" y2=\"{F(r.Y2)}\" />"
+                    $"  <line class=\"rel\" x1=\"{F(r.X1)}\" y1=\"{F(r.Y1)}\" x2=\"{F(r.X2)}\" y2=\"{F(r.Y2)}\"{dash} />"
                 );
             }
 

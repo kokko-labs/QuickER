@@ -567,6 +567,56 @@ internal static partial class SourceRules
                 // 範囲が 6 つのプロジェクトを読んでいること（いまは 118 ファイル。本体の QuickER.Provider だけなら 54）
                 MinimumFiles = 100,
             },
+            // DDL と差分は DB 側の図（LogicalConstraints.ForDatabase が論理の制約を除いた図）だけを見て、論理の印
+            // （Relationship.IsLogical・UniqueConstraint.IsLogical）を読まない。読むのは差分の入口が DB の制約の削除を止める
+            // LogicalConstraintDrops と、取込のマージ（現在の図の印を保つ）と、図の構造の指紋だけ。下流で印を読むと、入口で除いた
+            // はずの論理の制約を経路ごとに別々に扱う写しができる。書き込み（代入・初期化子の左辺）は数えない
+            SourceRule.Forbid(
+                "logical-constraint-reads",
+                "QuickER.Provider* は論理の制約の印（IsLogical）を、差分の入口の削除の抑止・取込のマージ・構造の指紋のほかで読まない",
+                Src.Within("QuickER.Provider"),
+                GuardFinder.Symbols(LogicalFlagReads.Describe),
+                new GuardKnown(
+                    "src/QuickER.Provider/LogicalConstraintDrops.cs",
+                    "Collect",
+                    2,
+                    "差分の入口で、論理の外部キー・一意制約と同じ列の DB の制約の削除を止める鍵を集める"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Provider/DiagramMergeReconciler.cs",
+                    "KeepLogicalUniqueConstraints",
+                    2,
+                    "取込のマージが現在の図の論理の一意制約を、同じ列の並びの取込の一意制約へ印を付けるか足し戻して保つ"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Provider/DiagramMergeReconciler.cs",
+                    "KeepLogicalRelationships",
+                    1,
+                    "取込のマージが現在の図の論理のリレーションを集めて保つ"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Provider/DiagramMergeReconciler.cs",
+                    "CopyRelationship",
+                    1,
+                    "足し戻すリレーションの写しが論理の印を写す"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Provider/SchemaSignature.cs",
+                    "Compute",
+                    1,
+                    "図の構造の指紋がリレーションの論理の印を記録する（印だけを変えた取込でも置き換えの確認を出す）"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Provider/SchemaSignature.cs",
+                    "UniqueConstraintPart",
+                    1,
+                    "図の構造の指紋が一意制約の論理の印を記録する"
+                )
+            ) with
+            {
+                // 範囲が 6 つのプロジェクトを読んでいること（規則 provider-column-nullability-raw-reads と同じ範囲）
+                MinimumFiles = 100,
+            },
             // 取込警告の文言は SchemaImportWarningText.Describe（QuickER.Provider）が持ち、表示側は種別で分岐しない。種別で分岐する形
             // （switch のアームの定数パターン・is のパターン・case ラベル・== / != の比較）のうち SchemaImportWarningKind. を含むものを
             // 数える（種別を作る式＝方言のインポータの「"view" => ViewExcluded」の右辺は分岐ではない）

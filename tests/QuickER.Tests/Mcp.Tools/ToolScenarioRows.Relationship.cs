@@ -653,5 +653,79 @@ internal static partial class ToolScenarioRows
                 RemoveRelationshipArgs("Customer", "Order"),
                 e => e.Ok().Schema.Kind("rel")
             );
+
+        // 名前の無い論理のリレーションは既定名を取らない（DDL が作らないので名前を予約しない＝Model の名前の解決と同じ規則）
+        yield return SqliteParentChild(
+                Row(
+                    "relationship-add-logical-without-name-stays-unnamed-sqlite",
+                    "add_relationship は is_logical=true で名前を省くと、既定名を付けずに論理のリレーションを作る"
+                )
+            )
+            .Call(
+                "add_relationship",
+                LogicalRelationshipArgs("Customer", "Order"),
+                e =>
+                    e.Ok()
+                        .Result.Contains("(unnamed)")
+                        .Result.Absent("FK_Order_Customer")
+                        .Schema.Kind(
+                            "rel",
+                            "rel Customer->Order OneToMany name=- * pairs=(CustomerId>CustomerId) logical"
+                        )
+            );
+
+        // 名前を指定した論理のリレーションはその名前を保存する。省略と false は本物（印なし）のまま既定名を付ける
+        yield return SqliteParentChild(
+                Row(
+                    "relationship-add-logical-with-name-keeps-name-and-false-is-real-sqlite",
+                    "add_relationship は is_logical=true の名前を保存し、is_logical=false は既定名つきの本物のリレーションを作る"
+                )
+            )
+            .Arrange("add_column", ColumnArgs("Order", "BillingCustomerId", "int", nullable: false))
+            .Call(
+                "add_relationship",
+                LogicalRelationshipArgs(
+                    "Customer",
+                    "Order",
+                    ["CustomerId"],
+                    ["BillingCustomerId"],
+                    "FK_Logical_Billing"
+                ),
+                e =>
+                    e.Ok()
+                        .Result.Contains("FK_Logical_Billing")
+                        .Schema.Kind(
+                            "rel",
+                            "rel Customer->Order OneToMany name=FK_Logical_Billing * pairs=(CustomerId>BillingCustomerId) logical"
+                        )
+            )
+            .Call(
+                "add_relationship",
+                LogicalRelationshipArgs("Customer", "Order", isLogical: false),
+                e =>
+                    e.Ok()
+                        .Result.Contains("FK_Order_Customer")
+                        .Schema.Kind(
+                            "rel",
+                            "rel Customer->Order OneToMany name=FK_Logical_Billing * logical",
+                            "rel Customer->Order OneToMany name=FK_Order_Customer * pairs=(CustomerId>CustomerId)"
+                        )
+            );
+    }
+
+    /// <summary>add_relationship の引数に is_logical を足す（列と制約名は null なら渡さない・種別は OneToMany）</summary>
+    private static Dictionary<string, object> LogicalRelationshipArgs(
+        string source,
+        string target,
+        string[]? sourceColumns = null,
+        string[]? targetColumns = null,
+        string? constraintName = null,
+        bool isLogical = true
+    )
+    {
+        var args = RelationshipArgs(source, target, sourceColumns, targetColumns, constraintName);
+        args["is_logical"] = isLogical;
+
+        return args;
     }
 }

@@ -132,6 +132,7 @@ public static class TableDefinitionDocumentExporter
         worksheet.Column(8).Width = 14;
         worksheet.Column(9).Width = 14;
         worksheet.Column(10).Width = 50;
+        worksheet.Column(TableDefinitionDocumentLayout.RelationshipDbConstraintColumn).Width = 14;
         ConfigureWorksheet(worksheet);
     }
 
@@ -447,6 +448,7 @@ public static class TableDefinitionDocumentExporter
                 "ON DELETE",
                 "ON UPDATE",
                 L(nameof(Strings.TableDoc_Header_Memo)),
+                L(nameof(Strings.TableDoc_Header_DbConstraint)),
             };
             WriteHeaderRow(worksheet, headerRow, headers);
 
@@ -480,6 +482,12 @@ public static class TableDefinitionDocumentExporter
                     TableDefinitionContentBuilder.GetRelationshipTypeLabel(relationship.Type);
                 worksheet.Cell(row, 8).Value = relationship.OnDelete.ToDisplayText();
                 worksheet.Cell(row, 9).Value = relationship.OnUpdate.ToDisplayText();
+                // DB に作らないリレーションだけ言語に依らない語を書き、DB に作るものは空欄
+                worksheet
+                    .Cell(row, TableDefinitionDocumentLayout.RelationshipDbConstraintColumn)
+                    .Value = relationship.IsLogical
+                    ? TableDefinitionDocumentLayout.LogicalConstraintCellValue
+                    : string.Empty;
 
                 // 参照元（列3＝TargetEntityId）・参照先（列5＝SourceEntityId）テーブル名を
                 // 該当詳細シートへリンク化する（左寄せ。対応シート未解決時はテキストのまま）
@@ -506,7 +514,7 @@ public static class TableDefinitionDocumentExporter
 
             worksheet.SheetView.FreezeRows(3);
             ApplyCommonPageSetup(worksheet, headerRow);
-            UpdatePrintArea(worksheet, $"A1:J{lastRow}");
+            UpdatePrintArea(worksheet, $"A1:K{lastRow}");
         }
 
         /// <summary>テーブル単位の定義書シートを生成する（上部の一覧戻りリンクとカラム一覧を含む）</summary>

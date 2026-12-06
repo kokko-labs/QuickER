@@ -122,7 +122,7 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
   - 専用のコマンドがある：X・Y（Move 系）・行の選択（`ChangeUniqueConstraintColumnsCommand` / `ChangeRelationshipColumnPairsCommand`）・対象 DBMS と採番の印（`ChangeTargetDbmsCommand`）。
   - 履歴の外：表示だけの状態・導出値・Width・選択・検索・ビューポート・文書の識別。
 - 既知の失敗の台帳 `UndoKnownFailures` は空で保つ（台帳に戻すときは期待する失敗の理由の断片も書く）。
-- XAML の束縛（列一覧の NULL のチェックボックス）は実ウィンドウの `ColumnGridUndoBindingTests` が固定する。mutation 実証済み。
+- XAML の束縛（列一覧の NULL のチェックボックス）は実ウィンドウの `PropertyPanelCheckBoxUndoTests` が固定する（行 `column-nullable`。リレーション・一意制約の論理の印のチェックボックスも同じ表の行）。mutation 実証済み。
 
 ### 連動変更は 1 履歴に畳む
 - 主キーの切り替え（NULL 許容が連動）と種別の変更（参照アクション・列ペアが連動）は、`IsPrimaryKeyChanging`〜`IsPrimaryKeyChangeCompleted` / `TypeChanging`〜`TypeChangeCompleted` の間だけ単発の記録を止める（`_columnsChangingPrimaryKey` / `_relationshipsChangingType`）。
@@ -175,7 +175,7 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
 - ツールの応答：`NameLimitNotes`（Model）が変更の前後の違反を比べ、**その呼び出しで新しく生じたもの**だけを英語の注意文にする。MCP のツールホストは `Mutate`、内蔵チャットのツールは `ErDiagramDynamicTools.Execute` が同じ関数を通す（`src/QuickER.Mcp/CLAUDE.md`「個別ツールの規則」を参照）。
 - 対象 DBMS の切替：`MainViewModel.CollectNamesRejectedBy` が切替先の上限で保存された名前を判定し、型の変換と同じ `ConfirmWarningDetails` に場所と理由つきで全件並べる（これだけでも確認のトリガーになる）。
 
-ガード：`NameLimitStatusWarningTests`（4 種類の名前・MySQL の表せない文字とファイル名・Undo / Redo と丸ごと置換で警告しない・切替の確認の一覧とキャンセル）・`ToolScenarioTests`（行 `name-limit-*`＝両ホストで 5 つのツールと、以前からの違反を繰り返さないこと）・`NameLimitNotesTests`。mutation 実証済み。
+ガード：`NameLimitStatusWarningTests`（4 種類の名前・名前と論理の印を一度に変える upsert・MySQL の表せない文字とファイル名・Undo / Redo と丸ごと置換で警告しない・切替の確認の一覧とキャンセル）・`ToolScenarioTests`（行 `name-limit-*`＝両ホストで 5 つのツールと、以前からの違反を繰り返さないこと）・`NameLimitNotesTests`。mutation 実証済み。
 
 ## 一意制約の GUI
 モデルと DDL の規則は `src/QuickER.Model/CLAUDE.md`「一意制約」。ここでは GUI の部分だけを置く。
@@ -188,6 +188,10 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
 - キー欄の UQ マーク：優先度は PK > FK > UQ。判定と配色は `ColumnKeyMarkPalette` へ 1 本化し、画面 XAML／ベクタ印刷／SVG／寸法実測の 4 箇所が共有する。コンパクト表示は PK/FK 行のみ。
 - 列削除はその列を含む制約ごと削除する（縮めて別の意味の制約に変質させない）。GUI は `RemoveColumnCommand` の 1 Undo 単位で、MCP の `remove_column` も同じカスケード。
 - 合成名の解決（`ConstraintNames.ResolveUniqueConstraintNames` の結果）は、`MainViewModel` が図の世代と方言の切替で捨てるキャッシュで 1 回の実行につき 1 回だけ解決する。ガード：`UniqueConstraintResolvedNameLimitTests`（方言の切替で表示し直す）。
+- 論理の印（`UniqueConstraintViewModel.IsLogical`・`RelationshipViewModel.IsLogical`＝`src/QuickER.Model/CLAUDE.md`「論理の制約（LogicalConstraints）」）は、モデルから ViewModel を作るコンストラクタで写し、`ToModel` で書く。開く・再読込・起動時の復元・表の複製・貼り付けはどれもコンストラクタを通るので、写す所はコンストラクタの 1 か所だけ。印の変更は `DiagramChangeTracker` が単独の 1 履歴で追跡する（連動する値は無い。名前の無い制約の解決名は図の世代が進むと表示し直す）。
+  - ガード：`DocumentFileTests`（行 `logical-constraints-open-reload-save-round-trip`＝開く・外部変更の自動再読込・保存）・`UndoOperationTests`（行 `entity-duplicate-and-paste-keep-logical-unique-constraint`）・`TrackedPropertyUndoExhaustiveTests`（追跡の宣言と Undo 1 回）。
+  - 画面の編集口は、リレーションの編集（ON UPDATE の欄の後ろ）と UNIQUE 制約カードのチェックボックス（`IsLogical` に双方向で結ぶ。新しいコマンドは無く、履歴は変更追跡の単独の 1 件）。論理のリレーションの線は破線で、破線にするかの判定は `RelationshipViewModel.IsLineDashed` の 1 か所、破線の形は `RelationLineDash` の 1 か所。読むのは画面のキャンバスの線と自己参照のループ（MainWindow.xaml の DataTrigger。PNG 出力はこれを描く）・印刷の `DiagramVectorRenderer`・SVG の `ImageExportService.BuildSvg` で、経路・太さ・色・端点の印・ラベルは変えない（ミニマップの細い線は破線にしない）。ガード：`PropertyPanelCheckBoxUndoTests`（行 `relationship-logical`・`relationship-logical-self-loop`＝キャンバスの線とループの `StrokeDashArray` も見る・`unique-constraint-logical`）・`DiagramVectorRendererTests` と `ImageExportServiceTests` の線とループの Theory（水準 `isLogical`）。mutation 実証済み。
+  - 内蔵チャットの `set_unique_constraint` が名前と印を一度に変える `MainViewModel.ApplyUniqueConstraintNameAndLogical` は追跡を止めて当てるので、名前が変わったら初回の実行でだけ `OnNameEdited` を呼んで名前の上限の警告を通す（判定を写さない。Undo / Redo では呼ばない）。ガード：`NameLimitStatusWarningTests`（行 `unique-constraint-name-and-logical-upsert-over-limit`・`unique-constraint-name-and-logical-upsert-within-limit`、Undo / Redo で警告しない Theory は警告する行の全部を回す）。mutation 実証済み。
 
 ### 制約名の重複
 - 名前の欄（`UniqueConstraintViewModel.Name`）は `EntityViewModel.TableName` と同じ形で、図の中のほかの制約名とぶつかる書き換えを受け付けない。

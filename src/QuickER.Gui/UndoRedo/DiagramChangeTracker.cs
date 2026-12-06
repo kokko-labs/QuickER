@@ -79,6 +79,11 @@ public sealed class DiagramChangeTracker
             x => x.OnUpdate,
             (x, v) => x.OnUpdate = (ForeignKeyReferentialAction)v!
         ),
+        new TrackedProperty<RelationshipViewModel>(
+            nameof(RelationshipViewModel.IsLogical),
+            x => x.IsLogical,
+            (x, v) => x.IsLogical = (bool)v!
+        ),
     ];
 
     /// <summary>追跡対象とするカラムのプロパティ群</summary>
@@ -119,7 +124,7 @@ public sealed class DiagramChangeTracker
     /// <summary>追跡対象とする一意制約のプロパティ群</summary>
     /// <remarks>
     /// 構成列（ColumnIds）は順序付きの一覧でプロパティ差分に馴染まないため、専用コマンド
-    /// （<see cref="ChangeUniqueConstraintColumnsCommand"/>）で履歴化する。ここでは制約名だけを追跡する
+    /// （<see cref="ChangeUniqueConstraintColumnsCommand"/>）で履歴化する。ここでは制約名と論理の印だけを追跡する
     /// </remarks>
     private static readonly ITrackedProperty[] TrackedUniqueConstraintProperties =
     [
@@ -127,6 +132,11 @@ public sealed class DiagramChangeTracker
             nameof(UniqueConstraintViewModel.Name),
             x => x.Name,
             (x, v) => x.ApplyName((string)v!)
+        ),
+        new TrackedProperty<UniqueConstraintViewModel>(
+            nameof(UniqueConstraintViewModel.IsLogical),
+            x => x.IsLogical,
+            (x, v) => x.IsLogical = (bool)v!
         ),
     ];
 

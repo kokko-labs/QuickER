@@ -139,6 +139,7 @@ Edit models are not read or written as JSON, so their members are compared with 
 ### Navigation property names
 
 A navigation property is named after the table at the other end.
+A logical relationship or unique constraint is generated like a real one, because it is left out only of the DDL and the schema sync (see [Logical constraints](database.md#logical-constraints)).
 The parent side gets the plural of the child table (`Orders`), or the singular for a one-to-one relationship, and the child side gets the singular of the parent table (`Customer`).
 
 When two or more relationships join the same parent table and child table, every relationship between them is named after its foreign-key column instead.

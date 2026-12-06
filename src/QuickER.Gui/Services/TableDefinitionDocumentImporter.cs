@@ -270,12 +270,15 @@ public static partial class TableDefinitionDocumentImporter
     /// <summary>詳細シートのカラム行を読み取り、キー表記から PK / FK / 一意制約を復元する</summary>
     /// <remarks>
     /// キー表記の <c>UQ{n}</c> は同じ番号が同じ制約を表すため、番号ごとに構成列をまとめて 1 つの
-    /// <see cref="UniqueConstraint"/> へ復元する（制約名は定義書に載らないため未設定＝合成名になる）
+    /// <see cref="UniqueConstraint"/> へ復元する（制約名は定義書に載らないため未設定＝合成名になる）。
+    /// <c>LUQ{n}</c> は DB に作らない一意制約（<see cref="UniqueConstraint.IsLogical"/>）として復元し、
+    /// 同じ番号を <c>UQ{n}</c> と <c>LUQ{n}</c> の両方で書いたシートは断る
     /// </remarks>
     private static void ReadColumns(IXLWorksheet worksheet, Entity entity)
     {
-        // 一意制約の番号 → 構成列 ID（列の出現順＝宣言順）
-        var uniqueConstraintColumns = new SortedDictionary<int, List<Guid>>();
+        // 一意制約の番号 → 構成列 ID（列の出現順＝宣言順）と DB に作らない制約か（LUQ{n}）
+        var uniqueConstraintColumns =
+            new SortedDictionary<int, (List<Guid> ColumnIds, bool IsLogical)>();
 
         for (var row = TableDefinitionDocumentLayout.DetailColumnDataStartRow; ; row++)
         {
@@ -322,15 +325,26 @@ public static partial class TableDefinitionDocumentImporter
 
             entity.Columns.Add(column);
 
-            foreach (var number in ParseUniqueConstraintNumbers(keyText))
+            foreach (var (number, isLogical) in ParseUniqueConstraintLabels(keyText))
             {
-                if (!uniqueConstraintColumns.TryGetValue(number, out var columnIds))
+                if (!uniqueConstraintColumns.TryGetValue(number, out var constraint))
                 {
-                    columnIds = [];
-                    uniqueConstraintColumns[number] = columnIds;
+                    constraint = ([], isLogical);
+                    uniqueConstraintColumns[number] = constraint;
+                }
+                else if (constraint.IsLogical != isLogical)
+                {
+                    // 同じ番号を UQ{n} と LUQ{n} の両方で書いた制約は、DB に作るかを決められないので断る
+                    throw new InvalidDataException(
+                        string.Format(
+                            Strings.TableDoc_UniqueConstraintMixedLogical,
+                            entity.TableName,
+                            number
+                        )
+                    );
                 }
 
-                columnIds.Add(column.Id);
+                constraint.ColumnIds.Add(column.Id);
             }
         }
 
@@ -338,9 +352,11 @@ public static partial class TableDefinitionDocumentImporter
         // 断ると自分が書いた定義書を読み戻せない）
 
         // 番号順に制約を復元する（出力時の連番＝登場順のため、往復で制約の並びが保たれる）
-        foreach (var columnIds in uniqueConstraintColumns.Values)
+        foreach (var (columnIds, isLogical) in uniqueConstraintColumns.Values)
         {
-            entity.UniqueConstraints.Add(new UniqueConstraint { ColumnIds = columnIds });
+            entity.UniqueConstraints.Add(
+                new UniqueConstraint { ColumnIds = columnIds, IsLogical = isLogical }
+            );
         }
     }
 
@@ -361,12 +377,20 @@ public static partial class TableDefinitionDocumentImporter
         return false;
     }
 
-    /// <summary>キー表記から一意制約の番号（<c>UQ{n}</c> の n）を抽出する</summary>
+    /// <summary>キー表記から一意制約のラベル（<c>UQ{n}</c> / <c>LUQ{n}</c> の n と、DB に作らない制約か）を抽出する</summary>
     /// <remarks>
-    /// 1 列が複数の制約に参加する場合はカンマ連結（例: <c>UQ1,UQ2</c>）で、他のキー表記とは
-    /// <c>/</c> 区切り（例: <c>PK/UQ1</c>）で並ぶ。番号なしの <c>UQ</c> は制約を特定できないため無視する
+    /// <para>
+    /// 1 列が複数の制約に参加する場合はカンマ連結（例: <c>UQ1,LUQ2</c>）で、他のキー表記とは
+    /// <c>/</c> 区切り（例: <c>PK/UQ1</c>）で並ぶ。番号なしの <c>UQ</c> は制約を特定できないため無視する。
+    /// </para>
+    /// <para>
+    /// <c>LUQ{n}</c> は DB に作らない一意制約で、番号は <c>UQ{n}</c> と同じ並び。<c>UQ</c> の前に文字が続くラベル
+    /// （<c>LUQ1</c> の中の <c>UQ1</c>・<c>XUQ1</c>）を <c>UQ{n}</c> として読まない。
+    /// </para>
     /// </remarks>
-    internal static IEnumerable<int> ParseUniqueConstraintNumbers(string keyText)
+    internal static IEnumerable<(int Number, bool IsLogical)> ParseUniqueConstraintLabels(
+        string keyText
+    )
     {
         foreach (Match match in UniqueConstraintLabelRegex.Matches(keyText))
         {
@@ -379,7 +403,7 @@ public static partial class TableDefinitionDocumentImporter
                 )
             )
             {
-                yield return number;
+                yield return (number, match.Groups["logical"].Success);
             }
         }
     }
@@ -444,6 +468,14 @@ public static partial class TableDefinitionDocumentImporter
                 ConstraintName = NullIfWhiteSpace(GetCellText(worksheet, row, 2)),
                 OnDelete = ForeignKeyReferentialActionHelper.Parse(GetCellText(worksheet, row, 8)),
                 OnUpdate = ForeignKeyReferentialActionHelper.Parse(GetCellText(worksheet, row, 9)),
+                IsLogical = ParseIsLogical(
+                    GetCellText(
+                        worksheet,
+                        row,
+                        TableDefinitionDocumentLayout.RelationshipDbConstraintColumn
+                    ),
+                    row
+                ),
             };
 
             // 多対多は列対応を持たない（ジャンクションテーブル前提）ため構成列は空のまま
@@ -543,6 +575,34 @@ public static partial class TableDefinitionDocumentImporter
         };
     }
 
+    /// <summary>リレーション一覧の DB の制約のセルが、DB に作らないリレーションを表すか（空欄は偽・<c>Logical</c> は真）</summary>
+    /// <remarks>
+    /// 語は大文字小文字を区別しない。この列を持たない書式のブックはセルが空なので、DB に作るリレーションとして読む。
+    /// ほかの値は関係の表記と同じく行を名指しして断る（読み捨てると、DB に作らないつもりの外部キーを DB に作る）
+    /// </remarks>
+    private static bool ParseIsLogical(string text, int row)
+    {
+        if (text.Length == 0)
+        {
+            return false;
+        }
+
+        if (
+            string.Equals(
+                text,
+                TableDefinitionDocumentLayout.LogicalConstraintCellValue,
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+        {
+            return true;
+        }
+
+        throw new InvalidDataException(
+            string.Format(Strings.TableDoc_RelUnknownConstraintKind, row, text)
+        );
+    }
+
     /// <summary>セル文字列を前後トリムして取得する</summary>
     private static string GetCellText(IXLWorksheet worksheet, int row, int column) =>
         worksheet.Cell(row, column).GetString().Trim();
@@ -576,10 +636,13 @@ public static partial class TableDefinitionDocumentImporter
     private static string? NullIfWhiteSpace(string value) =>
         string.IsNullOrWhiteSpace(value) ? null : value;
 
-    /// <summary>キー表記中の一意制約ラベル（<c>UQ{n}</c>）に一致する正規表現を生成する</summary>
-    /// <remarks>番号は ASCII の数字だけ。全角などの数字が続くラベル（<c>UQ1２</c>）は、途中までの番号として読まずに無視する</remarks>
+    /// <summary>キー表記中の一意制約ラベル（<c>UQ{n}</c> と、DB に作らない制約の <c>LUQ{n}</c>）に一致する正規表現を生成する</summary>
+    /// <remarks>
+    /// 番号は ASCII の数字だけ。全角などの数字が続くラベル（<c>UQ1２</c>）は、途中までの番号として読まずに無視する。
+    /// ラベルの前に文字があれば一致しない（<c>LUQ1</c> の中の <c>UQ1</c> を本物の一意制約として読まない）
+    /// </remarks>
     [GeneratedRegex(
-        @"UQ(?<number>[0-9]+)(?!\p{Nd})",
+        @"(?<!\p{L})(?<logical>L)?UQ(?<number>[0-9]+)(?!\p{Nd})",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     )]
     private static partial Regex UniqueConstraintKeyLabelRegex();

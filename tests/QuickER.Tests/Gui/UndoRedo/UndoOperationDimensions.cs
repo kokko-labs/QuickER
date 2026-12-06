@@ -39,10 +39,9 @@ internal static class UndoOperationDimensions
         [nameof(GroupChangeTitleColorCommand)] = [UndoEntry.Screen],
         [nameof(ArrangeEntitiesCommand)] = [UndoEntry.Screen],
         [nameof(PropertyChangeCommand)] = [UndoEntry.Tracker, UndoEntry.Tool],
-        // 積むのは DiagramChangeTracker.PushGroupedPropertyChanges（DiagramChangeTracker.cs:635）だけで、呼ぶのは追跡の下の
-        // 主キーの切り替え（:424）と関係の種別の変更（:493）。ツールはどちらも追跡の下で起こさない（set_primary_key は
-        // SetPrimaryKeyCommand が追跡を止めて適用し、種別を変えるツールは無い）ので、ツールの入口からは積まれない
-        [nameof(SnapshotChangeCommand)] = [UndoEntry.Tracker],
+        // 追跡の入口は DiagramChangeTracker.PushGroupedPropertyChanges（主キーの切り替えと関係の種別の変更）。ツールの入口は
+        // set_unique_constraint の再定義が名前と論理の印を同時に変えるときの MainViewModel.ApplyUniqueConstraintNameAndLogical
+        [nameof(SnapshotChangeCommand)] = [UndoEntry.Tracker, UndoEntry.Tool],
         [nameof(AddUniqueConstraintCommand)] = [UndoEntry.Screen, UndoEntry.Tool],
         [nameof(RemoveUniqueConstraintCommand)] = [UndoEntry.Screen, UndoEntry.Tool],
         [nameof(ChangeUniqueConstraintColumnsCommand)] = [UndoEntry.Screen, UndoEntry.Tool],

@@ -321,6 +321,11 @@ internal static class FormatSchemaProjection
                 Add(Facet.UniqueSet, key);
                 Add(Facet.UniqueOrder, key, string.Join(",", members));
                 Add(Facet.UniqueName, key, NameOrDash(unique.Name));
+
+                if (unique.IsLogical)
+                {
+                    Add(Facet.LogicalUnique, key);
+                }
             }
         }
 
@@ -350,6 +355,11 @@ internal static class FormatSchemaProjection
                 key,
                 $"del={relationship.OnDelete} upd={relationship.OnUpdate}"
             );
+
+            if (relationship.IsLogical)
+            {
+                Add(Facet.LogicalRelationship, key);
+            }
         }
 
         foreach (var query in diagram.Queries)

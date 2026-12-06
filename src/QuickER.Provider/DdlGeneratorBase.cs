@@ -30,6 +30,9 @@ public abstract class DdlGeneratorBase : IDdlGenerator
     /// </remarks>
     public virtual string Build(ErDiagram diagram)
     {
+        // DB に作らない論理の制約は、検証も DDL も見ない（DB の図を作るのは LogicalConstraints の 1 か所）
+        diagram = LogicalConstraints.ForDatabase(diagram);
+
         // 列型は識別子でも文字列リテラルでもなく、DDL へ素通しで補間するしか無い。
         // 安全な表記だけに絞る唯一の関門がここ（不正な型は 1 行も出さずテーブル.列を名指しして失敗する）
         SqlTypeText.Validate(diagram);

@@ -83,7 +83,9 @@ public class TrackedPropertyUndoExhaustiveTests : IDisposable
         "RelationshipViewModel.ConstraintName",
         "RelationshipViewModel.OnDelete",
         "RelationshipViewModel.OnUpdate",
+        "RelationshipViewModel.IsLogical",
         "UniqueConstraintViewModel.Name",
+        "UniqueConstraintViewModel.IsLogical",
     ];
 
     /// <summary>履歴の外に置くプロパティ（所有型.名前 → 分類と理由）</summary>

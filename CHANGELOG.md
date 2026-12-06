@@ -24,6 +24,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ### Added
 
+#### Diagram editing
+
+- **A relationship or unique constraint can be marked logical, so it lives in the diagram only** — Relationships are drawn dashed, generated into C# like real ones, and never created by DDL or schema sync, which keeps a database constraint on the same columns. The Excel definition document carries the flag, while DBML and Mermaid write a real constraint with a notice.
+
 #### Generated code
 
 - **Generated repositories can report which foreign keys still reference a row before you delete it** — `CheckReferencesAsync` returns each foreign key of the diagram whose child rows use the row's values, with its delete action, and every backend including remote gives the same answer. Add your own checks in the partial method `CollectCustomReferenceChecks`; a foreign key the backends cannot answer alike is left out with a warning

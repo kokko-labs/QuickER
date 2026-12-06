@@ -162,7 +162,7 @@ public static class ErDiagramDynamicTools
             {
                 sb.Append(
                         ToolResponseText.ToSingleLine(
-                            $"  {rel.Source.TableName} → {rel.Target.TableName} ({rel.Type}{DescribeColumnPairs(rel)}){DescribeConstraintName(rel, ddlNames)}"
+                            $"  {rel.Source.TableName} → {rel.Target.TableName} ({rel.Type}{DescribeColumnPairs(rel)}{(rel.IsLogical ? ", logical" : string.Empty)}){DescribeConstraintName(rel, ddlNames)}"
                         )
                     )
                     .Append('\n');
@@ -595,25 +595,35 @@ public static class ErDiagramDynamicTools
             );
         }
 
-        // 多対多は VM 側の整合処理が列ペアを落とすので、名前にも列を使わない（MCP ホストと揃える）
-        var childColumnNames =
-            relType == RelationshipType.ManyToMany
-                ? []
-                : columnPairs!
-                    .Select(pair => target.Columns.First(c => c.Id == pair.TargetColumnId).Name)
-                    .ToList();
-        var (constraintName, nameError) = ResolveNewForeignKeyName(
-            args,
-            target.TableName,
-            source.TableName,
-            childColumnNames,
-            ConstraintNames.CollectExisting(vm.ToDiagramModel(), vm.CurrentIdentifierLimit()),
-            vm.CurrentIdentifierLimit()
-        );
+        var isLogical = GetBool(args, "is_logical") ?? false;
+        string? constraintName = null;
 
-        if (nameError is not null)
+        // 名前の無い論理のリレーションは既定名を取らない（Model の名前の解決と同じ規則・MCP ホストと揃える）。
+        // 名前を指定したら衝突を検査する
+        if (!isLogical || !string.IsNullOrWhiteSpace(GetString(args, "constraint_name")))
         {
-            return (nameError, false);
+            // 多対多は VM 側の整合処理が列ペアを落とすので、名前にも列を使わない（MCP ホストと揃える）
+            var childColumnNames =
+                relType == RelationshipType.ManyToMany
+                    ? []
+                    : columnPairs!
+                        .Select(pair => target.Columns.First(c => c.Id == pair.TargetColumnId).Name)
+                        .ToList();
+            var (resolvedName, nameError) = ResolveNewForeignKeyName(
+                args,
+                target.TableName,
+                source.TableName,
+                childColumnNames,
+                ConstraintNames.CollectExisting(vm.ToDiagramModel(), vm.CurrentIdentifierLimit()),
+                vm.CurrentIdentifierLimit()
+            );
+
+            if (nameError is not null)
+            {
+                return (nameError, false);
+            }
+
+            constraintName = resolvedName;
         }
 
         var rel = new RelationshipViewModel(
@@ -625,6 +635,7 @@ public static class ErDiagramDynamicTools
                 // 多対多では VM 側の整合処理が列ペアを落とす（中間テーブルを介する概念表現のため）
                 ColumnPairs = columnPairs!,
                 ConstraintName = constraintName,
+                IsLogical = isLogical,
             },
             source,
             target
@@ -635,11 +646,11 @@ public static class ErDiagramDynamicTools
             Strings.Tool_RelationshipAdded,
             sourceTable,
             targetTable,
-            constraintName
+            ToolResponseText.DescribeRelationshipName(constraintName, null)
         );
         var note =
             DescribeIncompleteInferredPairs(args, relType, source, target, columnPairs!.Count)
-            ?? DescribeNonCandidateKeyColumns(relType, source, columnPairs);
+            ?? (isLogical ? null : DescribeNonCandidateKeyColumns(relType, source, columnPairs));
 
         return (note is null ? added : $"{added} {note}", true);
     }
@@ -651,7 +662,9 @@ public static class ErDiagramDynamicTools
     /// <remarks>
     /// 拒否はしない（MySQL は一意でない索引列を参照する外部キーを受け付け、DB 取込の図にもその形が入り得る）。
     /// 列を省略した推論は主キー全列から作るため、ここに来るのは列を明示したときだけ。
-    /// MCP 側 <c>DocumentErDiagramToolHost.DescribeNonCandidateKeyColumns</c> と同じ判定（<see cref="Entity.IsCandidateKey"/>）
+    /// MCP 側 <c>DocumentErDiagramToolHost.DescribeNonCandidateKeyColumns</c> と同じ判定（<see cref="Entity.IsCandidateKey"/>）を、
+    /// 論理の一意制約を除いた DB の形の親（<see cref="LogicalConstraints.WithoutLogicalUniqueConstraints"/>）で行う
+    /// （DB に無い一意制約は本物の外部キーの参照先にならない）。論理のリレーションは呼び出し側が対象にしない
     /// </remarks>
     private static string? DescribeNonCandidateKeyColumns(
         RelationshipType relationshipType,
@@ -666,7 +679,11 @@ public static class ErDiagramDynamicTools
 
         var parentColumnIds = columnPairs.Select(pair => pair.SourceColumnId).ToList();
 
-        if (source.ToModel().IsCandidateKey(parentColumnIds))
+        if (
+            LogicalConstraints
+                .WithoutLogicalUniqueConstraints(source.ToModel())
+                .IsCandidateKey(parentColumnIds)
+        )
         {
             return null;
         }
@@ -1062,7 +1079,8 @@ public static class ErDiagramDynamicTools
     /// <remarks>
     /// 照合キーは (テーブル, 列集合) で、列の順序・大文字小文字は問わない（UNIQUE の意味論が列の並びに
     /// 依存しないため）。既存が見つかった場合は同じ制約を再定義する（<c>set_query</c> と同じ upsert 流儀）。
-    /// 名前の変更は変更追跡が、構成列の差し替えは専用コマンドが履歴化する
+    /// 名前・論理の印の片方だけの変更は変更追跡が、両方の変更は <see cref="MainViewModel.ApplyUniqueConstraintNameAndLogical"/> が
+    /// 1 履歴で、構成列の差し替えは専用コマンドが履歴化する（名前と構成列を両方変えると 2 履歴）
     /// </remarks>
     private static (string, bool) SetUniqueConstraint(JsonElement args, MainViewModel vm)
     {
@@ -1109,9 +1127,23 @@ public static class ErDiagramDynamicTools
             return (string.Format(Strings.Tool_UniqueConstraintNameTaken, normalizedName), false);
         }
 
+        // 論理の印は、新しい制約では省略で false、既存の再定義では省略で今の印を保つ（MCP のツールと同じ）
+        var isLogical = GetBool(args, "is_logical");
+
         if (existing is not null)
         {
-            existing.Name = normalizedName;
+            var logical = isLogical ?? existing.IsLogical;
+
+            // 名前と印の両方が変わるなら 1 履歴にまとめ、片方だけなら代入を変更追跡が 1 履歴で記録する
+            if (existing.Name != normalizedName && existing.IsLogical != logical)
+            {
+                vm.ApplyUniqueConstraintNameAndLogical(existing, normalizedName, logical);
+            }
+            else
+            {
+                existing.Name = normalizedName;
+                existing.IsLogical = logical;
+            }
 
             // 列集合が同じでも宣言順は指定に合わせる（順序が変わらないなら履歴を積まない）
             if (!existing.ColumnIds.SequenceEqual(columnIds))
@@ -1137,6 +1169,7 @@ public static class ErDiagramDynamicTools
             {
                 Name = string.IsNullOrEmpty(normalizedName) ? null : normalizedName,
                 ColumnIds = columnIds,
+                IsLogical = isLogical ?? false,
             }
         );
         vm.UndoRedo.Execute(
@@ -1316,7 +1349,7 @@ public static class ErDiagramDynamicTools
 
             lines.Add(
                 ToolResponseText.ToSingleLine(
-                    $"    - {constraint.ResolvedName} ({string.Join(", ", columnNames)})"
+                    $"    - {constraint.ResolvedName} ({string.Join(", ", columnNames)}){(constraint.IsLogical ? " (logical)" : string.Empty)}"
                 )
             );
         }
