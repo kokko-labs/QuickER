@@ -248,18 +248,35 @@ internal sealed partial class CSharpGenerationModelBuilder
 
             // 親の列が 1 列の主キーでも 1 列の一意制約でもない（複合主キーの 1 列・一意でない列＝MySQL だけが許す形）は、
             // EF Core では表せない：HasPrincipalKey が参照先の列を一意（代替キー）とみなし、同じ値の行を 2 つ追跡すると
-            // 失敗する。生成物は変えず（ナビゲーションを外すと QuickER 版の出力まで変わる）、名指しする
-            if (
-                !referencesPrimaryKey
-                && !source.UniqueConstraints.Any(unique =>
+            // 失敗する。生成物は変えず（ナビゲーションを外すと QuickER 版の出力まで変わる）、名指しする。
+            // 親の列を一意にしているのが論理の一意制約（DB に作らない）だけのときも、EF Core 版だけが代替キーとして扱い、
+            // 同じ値の行の追跡を断って EnsureCreated・マイグレーションが一意制約を作るので、別の警告で名指しする
+            var principalUniques = source
+                .UniqueConstraints.Where(unique =>
                     unique.ColumnIds.Count == 1 && unique.ColumnIds[0] == principalColumn.Id
                 )
-            )
+                .ToList();
+
+            if (!referencesPrimaryKey && principalUniques.Count == 0)
             {
                 diagnostics.Add(
                     GenerationDiagnostic.Warning(
                         string.Format(
                             Strings.CodeGen_Warning_EfCoreNonUniquePrincipalColumn,
+                            target.TableName,
+                            dependentColumn.Name,
+                            source.TableName,
+                            principalColumn.Name
+                        )
+                    )
+                );
+            }
+            else if (!referencesPrimaryKey && principalUniques.All(unique => unique.IsLogical))
+            {
+                diagnostics.Add(
+                    GenerationDiagnostic.Warning(
+                        string.Format(
+                            Strings.CodeGen_Warning_EfCoreLogicalPrincipalKey,
                             target.TableName,
                             dependentColumn.Name,
                             source.TableName,

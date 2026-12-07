@@ -384,7 +384,31 @@ internal sealed partial class CSharpGenerationModelBuilder
                 diagram
             ),
             LocalReferencesBlock = BuildSyncLocalReferencesBlock(entity, diagram),
+            LogicalUniqueConstraintNamesBlock = BuildSyncLogicalUniqueConstraintNamesBlock(entity),
         };
+    }
+
+    /// <summary>
+    /// 記述子の論理の一意制約の名前の集合（<c>LogicalUniqueConstraintNames</c>）を組み立てる（論理の一意制約が無ければ空文字＝記述子の既定の空）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 名前は重複の事前チェック（<c>CheckUniquenessAsync</c>）が違反に載せる名前と同じ解決名（<see cref="ResolveUniqueConstraints"/>）。
+    /// エンジンは断られた書き込みの理由を確かめるとき、この名前の違反を数えない（サーバーの DB は論理の一意制約で断らない）。
+    /// </para>
+    /// </remarks>
+    private string BuildSyncLogicalUniqueConstraintNamesBlock(Entity entity)
+    {
+        var names = ResolveUniqueConstraints(entity)
+            .Where(constraint => constraint.IsLogical)
+            .Select(constraint => $"\"{EscapeForCSharpString(constraint.ConstraintName)}\"")
+            .ToList();
+
+        return names.Count == 0
+            ? string.Empty
+            : "            LogicalUniqueConstraintNames = new HashSet<string>(StringComparer.Ordinal) { "
+                + string.Join(", ", names)
+                + " },";
     }
 
     /// <summary>
@@ -485,11 +509,16 @@ internal sealed partial class CSharpGenerationModelBuilder
             var propertyName = _nameConverter.ToPropertyName(foreignKey.Name);
             var format = BuildFormatKey("value", foreignKey, ResolveValueObject(foreignKey));
 
+            // 論理の外部キーは DB に無いので、エンジンが断られた理由を確かめるときに数えない印を付ける
             references.Add(
                 $"                new SyncParentReference<{entityClassName}>(\n"
                     + $"                    \"{EscapeNameForCSharpString(parent.TableName)}\",\n"
                     + $"                    entity => entity.{propertyName} is {{ }} value ? {format} : null\n"
-                    + "                ),"
+                    + (
+                        relationship.IsLogical
+                            ? "                ) { IsLogical = true },"
+                            : "                ),"
+                    )
             );
         }
 

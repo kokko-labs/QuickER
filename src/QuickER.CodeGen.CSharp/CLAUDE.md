@@ -544,6 +544,35 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
   - 生成前の検証 `ValidateDuplicateForeignKeys` が、DDL と同じ実効名（`ConstraintNames.ResolveForeignKeyNames`）で両方の制約名と列を名指しする `CodeGen_Error_DuplicateForeignKey` で止める（ビルダーへ届かないので、メンバー名の重複のエラーは出ない）
 - ガード：`NavigationNameCollisionTests`。mutation 実証済み
 
+## グラフ保存が辿る子と論理の制約の印
+
+- **グラフ保存が辿る子か**は、生成器の `NavigationInfo.IsGraphSaveChild` の 1 か所だけが決める（子方向で、リレーションに `ExcludeFromGraphSave` の印が無い。親参照はいつも偽）。読み手は 4 つで、`!IsParentReference` を写して読まない。
+  - 属性の `Cascade`
+  - EditModel と Mapper に載せるか（`EditModelNavigations`）
+  - `IncludeGraph()` の閉包の辺
+  - OpenAPI の `EntityShape.Children`（保存の応答の列の値）
+- 印のある子方向は `[NavigationReference]` の `cascade` と `isParentReference` がどちらも false になる。グラフ保存・カスケード削除・`MarkAdded(includeChildren: true)`・`IncludeGraph()` は辿らず、Include（`IsParentReference` と `IsCollection` だけを読む）だけが子として読む。
+- 写すと何が起きるか：
+  - EditModel に載せると、保存しない子を編集できるように見える。親参照の腕で書いて、コンパイルもできない。
+  - 閉包の辺を写すと、`IncludeGraph()` が保存しない子を読む。
+- 多対多の印は効かない（ナビゲーションを作らない）。診断も出さない。
+- 論理の制約は属性の名前つきの `IsLogical = true` で書く（`[NavigationReference]` の両側・`[UniqueConstraint]`）。論理でなければ書かない。生成器が論理の印を読むのは次の所だけで、EF Core の関係・`HasIndex`・事前チェック・`GraphSaveOrder` は本物と同じに扱う。
+  - その属性
+  - ナビゲーションの XmlDoc・API リファレンスの注記
+  - 同期の記述子の `SyncParentReference.IsLogical`・`LogicalUniqueConstraintNames`
+  - EF Core の警告 `CodeGen_Warning_EfCoreLogicalPrincipalKey`：参照先が主キーでなく、同じ 1 列の一意制約が全部論理のとき。EF Core 版だけが参照先を代替キーとして扱うため。
+- C# リバース（`CSharpReverseParser`）は 2 つの印を属性から読み戻す。印として読むのは `true` / `false` のリテラルだけで、引数の足りない属性とリテラルでない式は印の無い形（グラフ保存が辿る・DB に作る）として読む。
+  - グラフ保存の対象にしない印：子の側のナビゲーション（7 引数で `isParentReference` が `false`）の `cascade` が `false`。親参照の側の `cascade` はいつも `false` なので数えない。同じリレーションのどれか 1 つのナビゲーションにあれば印を付ける
+  - 論理のリレーション：どちらかの側の `[NavigationReference]` の `IsLogical = true`。論理の一意制約：`[UniqueConstraint]` の `IsLogical = true`
+  - マージ取込は印を運ぶ取込として取込の印を採る（`src/QuickER.Provider/CLAUDE.md`「論理の制約と差分」）
+  - ガード：`FormatRoundTripTests`（形の行 `graph-save-exclusion-carried-by-excel-reported-by-dbml-mermaid`・`logical-relationship-carried-by-excel-reported-by-dbml-mermaid`・`logical-unique-carried-by-excel-reported-by-dbml-mermaid` の C# リバースの期待／規則の行 `csharp-rule-graph-save-*`・`csharp-rule-logical-*`）・`FormatMergeTests`（行 `merge-csharp-diagram-only-flags-*`）・`CodeReverseCommandServiceTests.Run_DiagramOnlyFlags_TakeFlagsFromCode`
+- ガード：`CodegenCaseTests` の次の行。mutation 実証済み（判定を `!IsParentReference` に戻す・閉包の辺・EditModel の除外・Strip・インメモリの飛ばし・2 つの属性の出力・同期の 2 つの印・警告の条件）。
+  - `code-navigation-excluded-from-graph-save`（1 対多と 1 対 1 の子の腕）
+  - `code-logical-constraints-attribute-is-logical`
+  - `code-logical-constraints-efcore-keeps-relationship-and-index`
+  - `diag-efcore-logical-principal-key-warns`・`diag-efcore-logical-principal-key-with-real-unique-no-warning`・`diag-efcore-logical-principal-key-without-efcore-no-warning`
+  - 関係の判定の段 `relation:many-to-many-graph-save-mark-ignored`
+
 ## 参照チェックが数える外部キー
 
 生成 Repository の `CheckReferencesAsync`（共通面 `IRemoteRepositoryCore` に 1 回だけ宣言し、QuickER 版・EF Core・インメモリの基底が共有エンジン `ReferenceChecker` へ渡す・リモートは同じ答えを HTTP で運ぶ）が数える外部キーの集合は、`ReferenceCheckForeignKeys.Resolve` の 1 か所だけが決める。

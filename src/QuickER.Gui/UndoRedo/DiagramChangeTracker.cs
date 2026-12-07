@@ -84,6 +84,11 @@ public sealed class DiagramChangeTracker
             x => x.IsLogical,
             (x, v) => x.IsLogical = (bool)v!
         ),
+        new TrackedProperty<RelationshipViewModel>(
+            nameof(RelationshipViewModel.ExcludeFromGraphSave),
+            x => x.ExcludeFromGraphSave,
+            (x, v) => x.ExcludeFromGraphSave = (bool)v!
+        ),
     ];
 
     /// <summary>追跡対象とするカラムのプロパティ群</summary>

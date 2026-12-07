@@ -61,6 +61,12 @@ internal static class ModelTables
     public const string Items = "model_items";
     public const string Events = "model_events";
 
+    /// <summary>論理の制約の親の表（同期のエンジンの決まった形の論理の制約の行だけがエンジンの表に入れ、<see cref="All"/> に入れない）</summary>
+    public const string LogicalParents = "model_logical_parents";
+
+    /// <summary>論理の制約の子の表（<see cref="LogicalParents"/> と同じく <see cref="All"/> に入れない）</summary>
+    public const string LogicalChildren = "model_logical_children";
+
     /// <summary>FK の順（親→子）</summary>
     public static IReadOnlyList<string> All { get; } = [Folders, Labels, Items, Events];
 
@@ -81,6 +87,8 @@ internal static class ModelTables
         : entityType == typeof(ModelLabelEntity) ? Labels
         : entityType == typeof(ModelItemEntity) ? Items
         : entityType == typeof(ModelEventEntity) ? Events
+        : entityType == typeof(ModelLogicalParentEntity) ? LogicalParents
+        : entityType == typeof(ModelLogicalChildrenEntity) ? LogicalChildren
         : throw new ArgumentOutOfRangeException(nameof(entityType), entityType, null);
 
     /// <summary>主キーの値を、モデルの照合に使う格納値の文字列へそろえる（日時は <see cref="EventKeyText"/>）</summary>

@@ -14,7 +14,8 @@ internal static class CompileDiagrams
 {
     /// <summary>
     /// 複合主キー・1対1・1対多・自己参照・VO 対象カラム（int/string/decimal/bool/binary）・rowversion・
-    /// 日本語テーブル名・NULL 許容混在を 1 つに収めた、コンパイルの行（compile-*）共通のフルカバレッジ ER 図
+    /// 日本語テーブル名・NULL 許容混在・グラフ保存の対象にしない印（1対多・1対1）・論理の外部キーと論理の一意制約を 1 つに収めた、
+    /// コンパイルの行（compile-*）共通のフルカバレッジ ER 図
     /// </summary>
     /// <remarks>
     /// ここへ 1 列足すと全マトリクスケース（Split × VO × 方言 × EF Core × InMemory × リモート）と一度に交差する。
@@ -52,6 +53,19 @@ internal static class CompileDiagrams
         // 日本語テーブル名・日本語カラム名
         var product = Guid.NewGuid();
         var productPk = Guid.NewGuid();
+
+        // グラフ保存の対象にしない印の子（1 対多: orders -> order_notes・1 対 1: customers -> customer_settings）と、
+        // 論理の外部キー（customers -> audit_logs）・論理の一意制約（audit_logs.ref_code）
+        var orderNote = Guid.NewGuid();
+        var orderNotePk = Guid.NewGuid();
+        var orderNoteOrderFk = Guid.NewGuid();
+        var customerSetting = Guid.NewGuid();
+        var customerSettingPk = Guid.NewGuid();
+        var customerSettingFk = Guid.NewGuid();
+        var auditLog = Guid.NewGuid();
+        var auditLogPk = Guid.NewGuid();
+        var auditLogCustomerFk = Guid.NewGuid();
+        var auditLogRefCode = Guid.NewGuid();
 
         return new ErDiagram
         {
@@ -308,9 +322,127 @@ internal static class CompileDiagrams
                         },
                     ],
                 },
+                new Entity
+                {
+                    Id = orderNote,
+                    TableName = "order_notes",
+                    Columns =
+                    [
+                        new Column
+                        {
+                            Id = orderNotePk,
+                            Name = "note_id",
+                            DataType = "int",
+                            IsPrimaryKey = true,
+                            IsNullable = false,
+                        },
+                        new Column
+                        {
+                            Id = orderNoteOrderFk,
+                            Name = "order_id",
+                            DataType = "int",
+                            IsForeignKey = true,
+                            IsNullable = false,
+                        },
+                    ],
+                },
+                new Entity
+                {
+                    Id = customerSetting,
+                    TableName = "customer_settings",
+                    Columns =
+                    [
+                        new Column
+                        {
+                            Id = customerSettingPk,
+                            Name = "setting_id",
+                            DataType = "int",
+                            IsPrimaryKey = true,
+                            IsNullable = false,
+                        },
+                        new Column
+                        {
+                            Id = customerSettingFk,
+                            Name = "customer_id",
+                            DataType = "int",
+                            IsForeignKey = true,
+                            IsNullable = false,
+                        },
+                    ],
+                },
+                new Entity
+                {
+                    Id = auditLog,
+                    TableName = "audit_logs",
+                    Columns =
+                    [
+                        new Column
+                        {
+                            Id = auditLogPk,
+                            Name = "log_id",
+                            DataType = "int",
+                            IsPrimaryKey = true,
+                            IsNullable = false,
+                        },
+                        new Column
+                        {
+                            Id = auditLogCustomerFk,
+                            Name = "customer_id",
+                            DataType = "int",
+                            IsForeignKey = true,
+                            IsNullable = true,
+                        },
+                        new Column
+                        {
+                            Id = auditLogRefCode,
+                            Name = "ref_code",
+                            DataType = "nvarchar(20)",
+                            IsNullable = true,
+                        },
+                    ],
+                    UniqueConstraints =
+                    {
+                        new UniqueConstraint
+                        {
+                            Name = "UQ_audit_logs_ref_code",
+                            ColumnIds = { auditLogRefCode },
+                            IsLogical = true,
+                        },
+                    },
+                },
             ],
             Relationships =
             [
+                // グラフ保存の対象にしない印の 1対多: orders -> order_notes
+                new Relationship
+                {
+                    Id = Guid.NewGuid(),
+                    Type = RelationshipType.OneToMany,
+                    SourceEntityId = order,
+                    TargetEntityId = orderNote,
+                    ColumnPairs = [new(orderPk, orderNoteOrderFk)],
+                    ExcludeFromGraphSave = true,
+                },
+                // グラフ保存の対象にしない印の 1対1: customers <-> customer_settings
+                new Relationship
+                {
+                    Id = Guid.NewGuid(),
+                    Type = RelationshipType.OneToOne,
+                    SourceEntityId = customer,
+                    TargetEntityId = customerSetting,
+                    ColumnPairs = [new(customerPk, customerSettingFk)],
+                    ExcludeFromGraphSave = true,
+                },
+                // 論理の外部キーの 1対多: customers -> audit_logs
+                new Relationship
+                {
+                    Id = Guid.NewGuid(),
+                    Type = RelationshipType.OneToMany,
+                    SourceEntityId = customer,
+                    TargetEntityId = auditLog,
+                    ColumnPairs = [new(customerPk, auditLogCustomerFk)],
+                    IsLogical = true,
+                },
                 // 1対多: customers -> orders
                 new Relationship
                 {

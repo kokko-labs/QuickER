@@ -476,6 +476,14 @@ public static partial class TableDefinitionDocumentImporter
                     ),
                     row
                 ),
+                ExcludeFromGraphSave = ParseExcludeFromGraphSave(
+                    GetCellText(
+                        worksheet,
+                        row,
+                        TableDefinitionDocumentLayout.RelationshipGraphSaveColumn
+                    ),
+                    row
+                ),
             };
 
             // 多対多は列対応を持たない（ジャンクションテーブル前提）ため構成列は空のまま
@@ -573,6 +581,36 @@ public static partial class TableDefinitionDocumentImporter
                 string.Format(Strings.TableDoc_RelUnknownRelation, row, text)
             ),
         };
+    }
+
+    /// <summary>
+    /// リレーション一覧のグラフ保存のセルが、グラフ保存の対象にしないリレーションを表すか（空欄は偽・<c>Excluded</c> は真）
+    /// </summary>
+    /// <remarks>
+    /// 語は大文字小文字を区別しない。この列を持たない書式のブックはセルが空なので、グラフ保存の対象にするリレーションとして読む。
+    /// ほかの値は DB の制約の列と同じく行を名指しして断る（読み捨てると、グラフ保存から外すつもりの子を親と一緒に書く）
+    /// </remarks>
+    private static bool ParseExcludeFromGraphSave(string text, int row)
+    {
+        if (text.Length == 0)
+        {
+            return false;
+        }
+
+        if (
+            string.Equals(
+                text,
+                TableDefinitionDocumentLayout.GraphSaveExcludedCellValue,
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+        {
+            return true;
+        }
+
+        throw new InvalidDataException(
+            string.Format(Strings.TableDoc_RelUnknownGraphSave, row, text)
+        );
     }
 
     /// <summary>リレーション一覧の DB の制約のセルが、DB に作らないリレーションを表すか（空欄は偽・<c>Logical</c> は真）</summary>

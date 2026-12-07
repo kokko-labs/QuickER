@@ -162,7 +162,7 @@ public static class ErDiagramDynamicTools
             {
                 sb.Append(
                         ToolResponseText.ToSingleLine(
-                            $"  {rel.Source.TableName} → {rel.Target.TableName} ({rel.Type}{DescribeColumnPairs(rel)}{(rel.IsLogical ? ", logical" : string.Empty)}){DescribeConstraintName(rel, ddlNames)}"
+                            $"  {rel.Source.TableName} → {rel.Target.TableName} ({rel.Type}{DescribeColumnPairs(rel)}{(rel.IsLogical ? ", logical" : string.Empty)}{(rel.ExcludeFromGraphSave ? ", no-graph-save" : string.Empty)}){DescribeConstraintName(rel, ddlNames)}"
                         )
                     )
                     .Append('\n');
@@ -564,6 +564,14 @@ public static class ErDiagramDynamicTools
             );
         }
 
+        // 多対多は外部キーの列ペアを持たず、グラフ保存の対象にもならないので印を断る（MCP ホストと同じ位置・文）
+        var excludeFromGraphSave = GetBool(args, "exclude_from_graph_save") ?? false;
+
+        if (excludeFromGraphSave && relType == RelationshipType.ManyToMany)
+        {
+            return (Strings.Tool_RelationshipGraphSaveExclusionManyToMany, false);
+        }
+
         var (columnPairs, pairError) = ResolveRelationshipColumnPairs(source, target, args, vm);
 
         if (pairError is not null)
@@ -636,6 +644,7 @@ public static class ErDiagramDynamicTools
                 ColumnPairs = columnPairs!,
                 ConstraintName = constraintName,
                 IsLogical = isLogical,
+                ExcludeFromGraphSave = excludeFromGraphSave,
             },
             source,
             target

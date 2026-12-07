@@ -42,6 +42,12 @@ public sealed record CheckUniquenessOp(ParityRow Row, bool Stored = false) : Par
                 () => backend.Remote<IDepotRemoteRepository>().GetByIdAsync(d.DepotId, ct),
                 ct
             ),
+            CustomerNoteEntity n => await CheckAsync(
+                backend.Remote<ICustomerNoteRemoteRepository>(),
+                n,
+                () => backend.Remote<ICustomerNoteRemoteRepository>().GetByIdAsync(n.NoteId, ct),
+                ct
+            ),
             var other => throw new ArgumentException(
                 $"No uniqueness check path for {other.GetType().Name}.",
                 nameof(Row)

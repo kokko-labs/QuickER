@@ -84,6 +84,7 @@ public class TrackedPropertyUndoExhaustiveTests : IDisposable
         "RelationshipViewModel.OnDelete",
         "RelationshipViewModel.OnUpdate",
         "RelationshipViewModel.IsLogical",
+        "RelationshipViewModel.ExcludeFromGraphSave",
         "UniqueConstraintViewModel.Name",
         "UniqueConstraintViewModel.IsLogical",
     ];

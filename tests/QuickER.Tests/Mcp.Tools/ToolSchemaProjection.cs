@@ -16,7 +16,7 @@ namespace QuickER.Tests.Mcp.Tools;
 /// <item><c>pkorder {表} (列,…)</c>（主キーの実効順）・<c>pkids {表} (列,…)</c>（保存された順序の並び・引けない Id は <c>?</c>）</item>
 /// <item><c>pkreorder {表} (列,…)</c>（主キーの順序を出力へ載せる判定 <c>GetReorderedPrimaryKeyColumnNames</c> が並びを返すときだけ）</item>
 /// <item><c>uq {表}.{名前|-} (列,…)[ logical]</c>（引けない Id は <c>?</c>・論理の一意制約だけ末尾に <c>logical</c>）</item>
-/// <item><c>rel {親}->{子} {種別} name={制約名|-} del={削除時} upd={更新時} pairs=(親の列>子の列,…)[ logical]</c>（論理のリレーションだけ末尾に <c>logical</c>）</item>
+/// <item><c>rel {親}->{子} {種別} name={制約名|-} del={削除時} upd={更新時} pairs=(親の列>子の列,…)[ logical][ no-graph-save]</c>（論理のリレーションだけ末尾に <c>logical</c>、グラフ保存の対象にしないリレーションだけ末尾に <c>no-graph-save</c>）</item>
 /// <item><c>query {表}.{名前} {戻りの形}</c>（クエリの対象の表が引けなければ <c>?</c>）</item>
 /// <item><c>qdef {表}.{名前} {戻りの形} id={Id} impl=… scalar=… result=… cond={"…"|-} params=(名前:{型|-|""}[]@列[?省略の印],…) order=(@列 desc,…)
 /// paging=… fields=(名前:型@列,…) sql=(方言="…",…) desc="…"[ include=(親->子:端,…)]</c>（クエリの定義。列の参照は <c>@列名</c>・
@@ -92,6 +92,7 @@ internal static class ToolSchemaProjection
                     + $" del={relationship.OnDelete} upd={relationship.OnUpdate}"
                     + $" pairs=({string.Join(",", pairs)})"
                     + (relationship.IsLogical ? " logical" : string.Empty)
+                    + (relationship.ExcludeFromGraphSave ? " no-graph-save" : string.Empty)
             );
         }
 

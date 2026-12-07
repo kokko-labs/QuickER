@@ -277,7 +277,9 @@ internal sealed partial class CSharpGenerationModelBuilder
             .Columns.Where(column => !IsExcludedFromEditModelColumn(column))
             .Select(column => BuildEditModelProperty(column, options))
             .ToList();
-        var navigationModels = navigations.Select(BuildEditModelNavigation).ToList();
+        var navigationModels = EditModelNavigations(navigations)
+            .Select(BuildEditModelNavigation)
+            .ToList();
 
         // 列由来プロパティ名（確定値・バインディング両方）が表示名解決ヘルパ（GetDisplayName /
         // CustomizePropertyDisplayName）と衝突する場合は、この EditModel のみ表示名機構を省略し、
@@ -459,7 +461,9 @@ internal sealed partial class CSharpGenerationModelBuilder
             EntityClassName = entityClassName,
             EditModelClassName = editModelClassName,
             ScalarProperties = scalarProperties,
-            NavigationProperties = navigations.Select(BuildMapperNavigation).ToList(),
+            NavigationProperties = EditModelNavigations(navigations)
+                .Select(BuildMapperNavigation)
+                .ToList(),
         };
     }
 
@@ -930,8 +934,11 @@ internal sealed partial class CSharpGenerationModelBuilder
             IsCollection = nav.IsCollection,
             IsNullable = nav.IsNullable,
             IsParentReference = nav.IsParentReference,
-            // 子方向（親参照でない）ナビゲーションのみカスケード保存/削除の対象とする
-            Cascade = !nav.IsParentReference,
+            // グラフ保存が辿る子（子方向で印の無いもの）だけをカスケード保存/削除の対象とする。
+            // 印のある子方向は Cascade も IsParentReference も偽になり、Include だけが子として読む
+            Cascade = nav.IsGraphSaveChild,
+            IsLogical = nav.IsLogical,
+            IsExcludedFromGraphSave = !nav.IsParentReference && !nav.IsGraphSaveChild,
             DisplayTypeName = nav.IsCollection
                 ? $"ICollection<{targetEntityTypeName}>"
                 : (nav.IsNullable ? targetEntityTypeName + "?" : targetEntityTypeName),
@@ -951,9 +958,9 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <c>[NavigationReference]</c> へ追記する外部キーメタデータの名前付き引数を組み立てる（既定値のみなら空文字）
     /// </summary>
     /// <remarks>
-    /// 制約名は非 <c>null</c> のとき、参照アクションは <see cref="ForeignKeyReferentialAction.NoAction"/> 以外のときだけ
-    /// 出力する（既定値を毎行書かない＝説明なし列で <c>Description</c> を省くのと同じ流儀）。値は列挙体名そのまま
-    /// （方言 SQL 表記ではない）で、C# リバースが同じ列挙体へ復元する。
+    /// 制約名は非 <c>null</c> のとき、参照アクションは <see cref="ForeignKeyReferentialAction.NoAction"/> 以外のとき、
+    /// <c>IsLogical</c> は論理の外部キーのときだけ出力する（既定値を毎行書かない＝説明なし列で <c>Description</c> を省くのと同じ流儀）。
+    /// 参照アクションの値は列挙体名そのまま（方言 SQL 表記ではない）で、C# リバースが同じ列挙体へ復元する。
     /// </remarks>
     private static string BuildForeignKeyMetadataArguments(NavigationInfo nav)
     {
@@ -972,6 +979,12 @@ internal sealed partial class CSharpGenerationModelBuilder
         if (nav.OnUpdate != ForeignKeyReferentialAction.NoAction)
         {
             arguments.Add($"OnUpdate = \"{nav.OnUpdate}\"");
+        }
+
+        // 論理の外部キーは DB に作らない印を両側のナビゲーションへ刻む（論理でなければ既定の false を書かない）
+        if (nav.IsLogical)
+        {
+            arguments.Add("IsLogical = true");
         }
 
         return arguments.Count == 0 ? string.Empty : ", " + string.Join(", ", arguments);
@@ -994,7 +1007,8 @@ internal sealed partial class CSharpGenerationModelBuilder
             IsCollection = nav.IsCollection,
             IsNullable = nav.IsNullable,
             IsParentReference = nav.IsParentReference,
-            Cascade = !nav.IsParentReference,
+            // EditModelNavigations が印のある子方向を外した後なので、親参照でなければグラフ保存が辿る子
+            Cascade = nav.IsGraphSaveChild,
             DisplayTypeName = nav.IsCollection
                 ? $"EditModelCollection<{targetEditModelTypeName}>"
                 : (declaresNullable ? targetEditModelTypeName + "?" : targetEditModelTypeName),
@@ -1021,18 +1035,40 @@ internal sealed partial class CSharpGenerationModelBuilder
             MapperClassName = _nameConverter.ToMapperClassName(nav.TargetTableName),
             IsCollection = nav.IsCollection,
             IsNullable = nav.IsNullable,
-            // 子方向（親参照でない）のみカスケード変換の対象とし、親をたどる無限再帰を防ぐ
-            IsCascade = !nav.IsParentReference,
+            // グラフ保存が辿る子だけをカスケード変換の対象とし、親をたどる無限再帰を防ぐ
+            IsCascade = nav.IsGraphSaveChild,
             PrincipalColumnName = nav.PrincipalColumnName,
             DependentColumnName = nav.DependentColumnName,
             ParentKeyPropertyName = _nameConverter.ToPropertyName(nav.ParentKeyColumnName),
         };
 
+    /// <summary>EditModel と Mapper に載せるナビゲーション（親参照と、グラフ保存が辿る子）</summary>
+    /// <remarks>
+    /// <para>
+    /// グラフ保存の対象にしない印のある子方向は載せない。EditModel は保存の単位（<c>RegisterChildren</c>・<c>CollectChanges</c>）を
+    /// カスケードの子だけで組むので、載せると編集した子が保存されないまま確定したように見える。
+    /// 印のあるリレーションの子の側の親参照は載せる（親の EditModel の読み込みは保存の閉包と関係しない）。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<NavigationInfo> EditModelNavigations(
+        IEnumerable<NavigationInfo> navigations
+    ) =>
+        navigations.Where(navigation =>
+            navigation.IsParentReference || navigation.IsGraphSaveChild
+        );
+
     /// <summary>ナビゲーション解決の中間結果（生成側の表現に依存しない情報）</summary>
     /// <remarks>
+    /// <para>
     /// <c>ConstraintName</c>・<c>OnDelete</c>・<c>OnUpdate</c> は外部キー定義のメタデータ（DDL と同じ正本＝リレーションの値）で、
     /// <c>[NavigationReference]</c> の名前付き引数として双方向ナビの両側へ同値を刻む。<c>ParentKeyColumnName</c> は親参照の
     /// EditModel をまとめる鍵の列（<see cref="ParentKeyColumnName(Entity, Column)"/>）。
+    /// </para>
+    /// <para>
+    /// <c>IsGraphSaveChild</c> はグラフ保存が辿る子か（子方向で、リレーションに <see cref="Relationship.ExcludeFromGraphSave"/> の印が無い）の
+    /// 正本で、属性の <c>Cascade</c>・EditModel と Mapper に載せるか・<c>IncludeGraph()</c> の閉包の辺が読む。親参照はいつも偽。
+    /// <c>IsLogical</c> はリレーションが論理の外部キー（<see cref="Relationship.IsLogical"/>）か。
+    /// </para>
     /// </remarks>
     private sealed record NavigationInfo(
         string PropertyName,
@@ -1040,6 +1076,8 @@ internal sealed partial class CSharpGenerationModelBuilder
         bool IsCollection,
         bool IsNullable,
         bool IsParentReference,
+        bool IsGraphSaveChild,
+        bool IsLogical,
         string PrincipalTableName,
         string PrincipalColumnName,
         string DependentTableName,
@@ -1134,6 +1172,9 @@ internal sealed partial class CSharpGenerationModelBuilder
                         // 1 対多はこの方向が IsCollection: true になり IsNullable は使われないため影響しない
                         IsNullable: true,
                         IsParentReference: false,
+                        // 印のあるリレーションの子方向は、グラフ保存・IncludeGraph()・EditModel の閉包から外す
+                        IsGraphSaveChild: !relationship.ExcludeFromGraphSave,
+                        IsLogical: relationship.IsLogical,
                         PrincipalTableName: source.TableName,
                         PrincipalColumnName: principalColumn.Name,
                         DependentTableName: target.TableName,
@@ -1158,6 +1199,8 @@ internal sealed partial class CSharpGenerationModelBuilder
                             IsCollection: false,
                             IsNullable: dependentColumn.IsNullable,
                             IsParentReference: true,
+                            IsGraphSaveChild: false,
+                            IsLogical: relationship.IsLogical,
                             PrincipalTableName: source.TableName,
                             PrincipalColumnName: principalColumn.Name,
                             DependentTableName: target.TableName,

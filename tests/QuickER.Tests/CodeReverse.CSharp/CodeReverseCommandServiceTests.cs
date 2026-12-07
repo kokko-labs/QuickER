@@ -386,6 +386,129 @@ public class CodeReverseCommandServiceTests
         }
     }
 
+    /// <summary>
+    /// 図だけの印（論理の制約の印とグラフ保存の対象にしない印）は、現在の図の印でなくコードの印を採ることを検証する
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 生成コードは印を属性に刻むので、製品の取込は印を運ぶ取込として <c>DiagramMergeReconciler.Reconcile</c> を呼ぶ
+    /// （<c>importCarriesDiagramOnlyFlags: true</c>）。運ばない取込として呼ぶと、印を消したコードを取り込んでも
+    /// 現在の図の印が残る（印を外す向きが赤になる）。
+    /// </para>
+    /// <para>
+    /// 形式の往復のエンジンの C# リバースのマージの行（<c>merge-csharp-diagram-only-flags-*</c>）は、このサービスと同じ並びを
+    /// テスト側のアダプタで組むので、製品の呼び出しの引数はこのテストだけが見る。
+    /// </para>
+    /// </remarks>
+    [Theory(DisplayName = "図だけの印は現在の図の印でなくコードの印を採る")]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Run_DiagramOnlyFlags_TakeFlagsFromCode(bool currentFlags, bool codeFlags)
+    {
+        var (picked, root) = WriteGeneratedSource(FlaggedDiagram(codeFlags));
+
+        try
+        {
+            var host = new StubErDiagramHost
+            {
+                DiagramToReturn = FlaggedDiagram(currentFlags),
+                ProvidersToReturn = SqlServerRegistry(),
+                TargetDbmsToReturn = "sqlserver",
+            };
+            var dialogs = new StubDialogService();
+            var files = new StubFileDialogService { OpenResult = picked };
+            var service = new CodeReverseCommandService(host, dialogs, files);
+
+            service.Run();
+
+            var merged = host.LastReplacedDiagram!;
+            merged.Relationships.Single().IsLogical.Should().Be(codeFlags);
+            merged.Relationships.Single().ExcludeFromGraphSave.Should().Be(codeFlags);
+            merged
+                .Entities.Single(e => e.TableName == "orders")
+                .UniqueConstraints.Single()
+                .IsLogical.Should()
+                .Be(codeFlags);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// customers 1 対多 orders の図。<paramref name="flagged"/> なら、リレーションを論理・グラフ保存の対象外にし、
+    /// orders.customer_id の一意制約を論理にする
+    /// </summary>
+    /// <param name="flagged">印を付けるか</param>
+    private static ErDiagram FlaggedDiagram(bool flagged)
+    {
+        var customers = new Entity
+        {
+            TableName = "customers",
+            Columns =
+            {
+                new Column
+                {
+                    Name = "customer_id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                    IsNullable = false,
+                },
+            },
+        };
+        var orders = new Entity
+        {
+            TableName = "orders",
+            Columns =
+            {
+                new Column
+                {
+                    Name = "order_id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                    IsNullable = false,
+                },
+                new Column
+                {
+                    Name = "customer_id",
+                    DataType = "int",
+                    IsNullable = false,
+                    IsForeignKey = true,
+                },
+            },
+        };
+        orders.UniqueConstraints.Add(
+            new UniqueConstraint
+            {
+                Name = "UQ_orders_customer_id",
+                ColumnIds = [orders.Columns[1].Id],
+                IsLogical = flagged,
+            }
+        );
+
+        return new ErDiagram
+        {
+            TargetDbms = "sqlserver",
+            Entities = { customers, orders },
+            Relationships =
+            {
+                new Relationship
+                {
+                    SourceEntityId = customers.Id,
+                    TargetEntityId = orders.Id,
+                    ConstraintName = "FK_orders_customers",
+                    ColumnPairs = [new(customers.Columns[0].Id, orders.Columns[1].Id)],
+                    IsLogical = flagged,
+                    ExcludeFromGraphSave = flagged,
+                },
+            },
+        };
+    }
+
     /// <summary>置換確認を拒否（キャンセル）すると図を差し替えない</summary>
     [Fact(DisplayName = "置換確認の拒否では図を差し替えない")]
     public void Run_ReplacementDeclined_DoesNotReplace()

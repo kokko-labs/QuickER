@@ -437,6 +437,15 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
 - ガード：`BackendParityRuntimeTests` の `graph-remove-child-through-root`・`graph-remove-children-one-skipped-by-hook`・`graph-remove-root-with-children`、`BackendParitySqlServerRuntimeTests.DeletedSingleChild_StaysOnItsNavigation`。mutation 実証済み。
 - EF Core 側の補い（保存が渡したエンティティのナビゲーションを変えない・`ClientNoAction`・削除フックの順）は `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「渡したエンティティのナビゲーションを変えない」「削除の振る舞いとフックの順」、リモートが飛ばした行を応答に載せる規則は `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「保存の応答は列の値を運び位置で突き合わせる」。
 
+### グラフ保存の外の子
+
+- `[NavigationReference]` の `cascade` が偽の子方向（リレーションの印 `ExcludeFromGraphSave`。生成の側の正本は `src/QuickER.CodeGen.CSharp/CLAUDE.md`「グラフ保存が辿る子と論理の制約の印」）は、グラフ保存の書き込みと削除・`MarkAdded(includeChildren: true)`・カスケード削除の閉包のどれも辿らない（4 つの実装先で同じ）。
+  - 親を保存しても、印の子は Added でも挿入せず、Updated でも書かず、Removed でも消さず、子の RowState も変えない。根の削除はその子を残す。
+  - 名前付きクエリの Include は子として読む。リモートの応答は、印の子の除外列も運ばない（除外列の取り除きは印の子も歩く）。
+  - 辿ると、利用者が保存の対象から外した子を親の保存が書き換え、根の削除が消す。
+- 論理の外部キー・一意制約（DB に無い）は、どの実装先も強制しない（インメモリは論理の一意制約で断らない）。`CheckUniquenessAsync`・`CheckReferencesAsync` は数える。
+- ガード：`BackendParityRuntimeTests` のシナリオ（`graph-save-excluded-children-are-not-written`・`graph-save-excluded-children-are-not-marked-by-mark-added`・`graph-save-excluded-children-are-kept-by-root-delete`・`graph-save-excluded-children-are-kept-by-execute-delete`・`graph-save-excluded-children-are-read-by-named-query-include`・`graph-save-excluded-children-blob-is-stripped-from-named-query-include`・`graph-save-excluded-logical-unique-is-accepted-and-reported`・`graph-save-excluded-logical-foreign-key-is-counted-by-reference-check`）。
+
 ### 整合の検査
 
 - グラフ保存は、外部キーとナビゲーションが食い違うグラフと、同じ行を 2 回書くグラフを、書く前に 4 つの実装先で同じ規則で断る。規則の本体は Core の `GraphConsistency.Check` 1 つ。

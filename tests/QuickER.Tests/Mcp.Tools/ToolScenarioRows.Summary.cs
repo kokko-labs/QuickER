@@ -139,6 +139,40 @@ internal static partial class ToolScenarioRows
                             "\n    - UQ_Order_BillingCustomerId (BillingCustomerId)\n"
                         )
             );
+
+        // グラフ保存の対象にしないリレーションは種別の括弧の中に no-graph-save を付ける（論理の印の後ろ）。印の無い行には付けない
+        yield return SqliteParentChild(
+                Row(
+                    "summary-marks-relationship-excluded-from-graph-save-sqlite",
+                    "get_diagram_summary はグラフ保存の対象にしないリレーションの行に no-graph-save の印を付ける"
+                )
+            )
+            .Arrange("add_column", ColumnArgs("Order", "BillingCustomerId", "int", nullable: false))
+            .Arrange(
+                "add_relationship",
+                new
+                {
+                    source_table = "Customer",
+                    target_table = "Order",
+                    relationship_type = "OneToMany",
+                    is_logical = true,
+                    exclude_from_graph_save = true,
+                }
+            )
+            .Arrange(
+                "add_relationship",
+                RelationshipArgs("Customer", "Order", ["CustomerId"], ["BillingCustomerId"])
+            )
+            .Call(
+                "get_diagram_summary",
+                new { },
+                e =>
+                    e.Ok()
+                        .Result.Contains(
+                            "\n  Customer → Order (OneToMany, FK: (CustomerId → CustomerId), logical, no-graph-save)\n",
+                            "\n  Customer → Order (OneToMany, FK: (CustomerId → BillingCustomerId)) [FK_Order_Customer]\n"
+                        )
+            );
     }
 
     /// <summary>

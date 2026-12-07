@@ -545,6 +545,12 @@
   <data name="Property_RelationshipIsLogicalTooltip" xml:space="preserve">
     <value>Keeps the relationship in the diagram as a dashed line; DDL and schema sync do not create the foreign key.</value>
   </data>
+  <data name="Property_RelationshipExcludeFromGraphSave" xml:space="preserve">
+    <value>Exclude from graph save (load with Include only)</value>
+  </data>
+  <data name="Property_RelationshipExcludeFromGraphSaveTooltip" xml:space="preserve">
+    <value>Saving or deleting the parent does not make QuickER write or delete these children (the database's foreign key actions still apply). Named queries can still load them with Include.</value>
+  </data>
   <data name="Property_AddRelationshipColumnPairTooltip" xml:space="preserve">
     <value>Add a key column pair</value>
   </data>
@@ -878,6 +884,9 @@
   <data name="ExportOmission_LogicalConstraint" xml:space="preserve">
     <value>Settings of foreign keys and unique constraints not created in the database (they are imported as constraints created in the database)</value>
   </data>
+  <data name="ExportOmission_GraphSaveExclusion" xml:space="preserve">
+    <value>Settings of relationships excluded from graph save (they are imported as relationships included in graph save)</value>
+  </data>
   <data name="ExportOmission_TableNameNormalized" xml:space="preserve">
     <value>Table names that the format cannot spell even in quotes (", % and \ are folded to "_")</value>
   </data>
@@ -1071,6 +1080,9 @@
   <data name="TableDoc_RelUnknownConstraintKind" xml:space="preserve">
     <value>Cannot parse the DB constraint '{1}' in row {0} of the Relationship List sheet (leave it empty for a constraint created in the database, or write Logical for one not created in the database).</value>
   </data>
+  <data name="TableDoc_RelUnknownGraphSave" xml:space="preserve">
+    <value>Cannot parse the graph save value '{1}' in row {0} of the Relationship List sheet (leave it empty for a relationship included in graph save, or write Excluded for one excluded from graph save).</value>
+  </data>
   <data name="TableDoc_UniqueConstraintMixedLogical" xml:space="preserve">
     <value>Unique constraint {1} in table '{0}' is written both as UQ{1} and LUQ{1} (write the same label in every column of the constraint).</value>
   </data>
@@ -1112,6 +1124,9 @@
   </data>
   <data name="TableDoc_Header_DbConstraint" xml:space="preserve">
     <value>DB constraint</value>
+  </data>
+  <data name="TableDoc_Header_GraphSave" xml:space="preserve">
+    <value>Graph save</value>
   </data>
   <data name="TableDoc_Header_ConstraintName" xml:space="preserve">
     <value>Constraint Name</value>
@@ -1301,6 +1316,9 @@
   </data>
   <data name="Tool_RelationshipTypeInvalid" xml:space="preserve">
     <value>Invalid relationship_type '{0}'. Must be one of: {1}.</value>
+  </data>
+  <data name="Tool_RelationshipGraphSaveExclusionManyToMany" xml:space="preserve">
+    <value>exclude_from_graph_save cannot be true for a ManyToMany relationship (a ManyToMany relationship generates no navigation for graph save to follow).</value>
   </data>
   <data name="Tool_RelationshipDuplicate" xml:space="preserve">
     <value>A relationship '{0}' → '{1}' over the same column pairs already exists (constraint name: {2}). The same foreign key can be defined only once.</value>

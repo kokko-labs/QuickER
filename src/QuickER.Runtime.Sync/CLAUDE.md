@@ -170,6 +170,10 @@
   - 挿入・更新で親がサーバーに無ければ `SyncConflictReason.ParentMissingOnServer`。ローカルの行でサーバーの一意性を確かめ、別の行が値を持っていれば `UniqueValueTakenOnServer`。
   - 削除で行がサーバーに残り、エンジンのどれかの表のサーバーの行がその行を参照していれば `DeleteRefusedOnServer`。
   - どれにも当たらなければ元の例外を `ExceptionDispatchInfo` で投げ直す（通信の失敗を競合に化けさせない）。確かめる処理自体の失敗は、元の例外と確かめの失敗をまとめた `AggregateException`（取り消しは除く）。
+  - **3 つの問いは DB が持つ制約だけを数える**：親の問い（`RefusableParentsOf`）と削除の問い（`ServerReferencesAsync`）は記述子の外部キーのうち論理でないもの（`SyncParentReference.IsLogical` が偽）だけを、一意な値の問い（`CollidesOnServerAsync`）はサーバーの照会の違反のうち論理の一意制約（記述子の `LogicalUniqueConstraintNames`）でないものだけを見る。論理の制約（図だけにあり DB に無い外部キー・一意制約）はサーバーが書き込みを断る理由にならないので、論理の制約にしか当たらない失敗は元の例外で投げ直す。
+    - 一方、保留の鎖を閉じる道（`SyncTable.ParentsOf`）・`LocalReferences`・`UnlistedReferencingTableNames` は論理の外部キーも数える（保守側：数えすぎても保留か洗い替えの拒否が増えるだけで、行は失われない）。
+    - 論理の制約を数えると、通信の失敗のような説明のつかない失敗が、論理の制約の値の重なり・親の不在・参照のせいで競合として報告され、後勝ち＋ServerWins の実行はその変更を捨てる。
+    - ガード：`table:SyncEngineFixed`（行 `refused-write-with-logical-unique-value-held-on-server-rethrows-original`・`refused-insert-with-logical-parent-missing-on-server-rethrows-original`・`refused-delete-of-row-referenced-through-logical-foreign-key-rethrows-original`。同じ形の本物の制約の対照は `refused-write-with-unique-value-held-on-server-is-reported-as-unique-value-taken`・`refused-insert-with-parent-missing-on-server-is-reported-as-parent-missing`・`refused-delete-of-row-referenced-on-server-is-reported-as-delete-refused`）。
   - 後勝ち＋ServerWins の実行は、断られた残りを報告せずに捨てて、サーバーの行で戻す（版なしの表のその状態の行を決着させる道は、これと、捨てる印を付けた後の後勝ちの実行＝印は `ReadCarriedDecisionsAsync` がモードに依らず読む）。
 - 決着は、書き手が受け入れた行に書き戻した版を基準の版にする。サーバーを読み直すのは、書き手が版を書き戻さなかったときと、無制限バイナリ列を送った後（列の書き込みも版を進める）だけ。書き込みの後に読み直した版は、後から書いたほかの書き手の版でありうるので、基準にすると、その書き手の内容を競合なしに上書きする。
   - 読み直した行がサーバーに無ければ（書いた直後にほかの書き手が消した）、投げずに決着させず未送信のまま残す。次の実行が MissingOnServer として扱う。ガード：`table:SyncEngineFixed`（行 `blob-upload-then-row-deleted-on-server-leaves-change-unsent-and-next-sync-reports-missing`）。

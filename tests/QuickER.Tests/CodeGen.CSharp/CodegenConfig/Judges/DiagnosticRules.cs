@@ -116,7 +116,7 @@ internal sealed record DiagnosticExpectation(
     public DiagnosticExpectation Without(params ExpectedDiagnostic[] absent) =>
         this with
         {
-            Absent = absent,
+            Absent = [.. Absent ?? [], .. absent],
         };
 
     /// <summary>実際の診断を期待と照合する（問題を返す）</summary>

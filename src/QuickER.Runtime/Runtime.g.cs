@@ -50,7 +50,12 @@ public sealed class NavigationReferenceAttribute : Attribute
     /// <summary>Gets a value indicating whether this is a collection (one-to-many) navigation.</summary>
     public bool IsCollection { get; }
 
-    /// <summary>Gets a value indicating whether this navigation is a target of cascade save/delete (a child-direction navigation).</summary>
+    /// <summary>Gets a value indicating whether this navigation is a target of cascade save/delete (a child-direction navigation that graph save follows).</summary>
+    /// <remarks>
+    /// False on a parent reference, and on a child-direction navigation that the diagram marks as not part of graph save:
+    /// such a navigation has both <see cref="Cascade"/> and <see cref="IsParentReference"/> false, graph save, <c>IncludeGraph()</c>,
+    /// <c>MarkAdded(includeChildren: true)</c> and cascade delete do not follow it, and an Include still loads it as children.
+    /// </remarks>
     public bool Cascade { get; }
 
     /// <summary>Gets a value indicating whether this is a reference navigation to the parent (referenced) side.</summary>
@@ -64,6 +69,9 @@ public sealed class NavigationReferenceAttribute : Attribute
 
     /// <summary>Gets or sets the referential action applied when the parent key is updated (one of <c>NoAction</c> / <c>Cascade</c> / <c>SetNull</c> / <c>SetDefault</c>). Null means the default <c>NoAction</c>.</summary>
     public string? OnUpdate { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the foreign key is logical: it is not created in the database (definition metadata only; it drives no runtime behaviour).</summary>
+    public bool IsLogical { get; set; }
 
     /// <summary>Initializes a new instance with the referenced table and column information.</summary>
     public NavigationReferenceAttribute(
@@ -311,6 +319,13 @@ public sealed class UniqueConstraintAttribute : Attribute
     /// <summary>Gets or sets the constraint name (the synthesized name when the diagram does not set one).</summary>
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets a value indicating whether the constraint is logical: it is not created in the database.</summary>
+    /// <remarks>
+    /// The in-memory store does not enforce a logical constraint, like the databases that do not have it.
+    /// The uniqueness pre-checks still check it.
+    /// </remarks>
+    public bool IsLogical { get; set; }
+
     /// <summary>Initializes a new instance with the properties that make up the constraint.</summary>
     public UniqueConstraintAttribute(params string[] propertyNames) => PropertyNames = propertyNames;
 }
@@ -463,7 +478,7 @@ public static class UnboundedBinaryColumns
 
     /// <summary>
     /// Resets the excluded columns of the entities in an endpoint's result to the "not-fetched" state: an entity or a sequence
-    /// of entities, with their cascade children. Any other result (a projection, a count, an envelope) is left alone.
+    /// of entities, with the entities loaded with them. Any other result (a projection, a count, an envelope) is left alone.
     /// </summary>
     /// <param name="result">The result the endpoint is about to write.</param>
     public static void StripExcludedFromResult(object? result)
@@ -488,8 +503,9 @@ public static class UnboundedBinaryColumns
     }
 
     /// <summary>
-    /// Resets the excluded columns of an entity, of its cascade children, and of the parents loaded with it (a named query
-    /// with Include writes its parent references) to the "not-fetched" state.
+    /// Resets the excluded columns of an entity and of every entity loaded with it to the "not-fetched" state: its children
+    /// (including the children of a navigation that is not part of graph save, which only an Include loads) and its parents
+    /// (a named query with Include writes its parent references).
     /// </summary>
     private static void StripExcludedFromGraph(EntityBaseCore entity) =>
         StripExcludedFromGraph(entity, new HashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance));
@@ -504,34 +520,40 @@ public static class UnboundedBinaryColumns
 
         StripExcluded(entity);
 
-        foreach (var child in entity.EnumerateCascadeChildren())
+        foreach (var navigation in Navigations(entity.GetType()))
         {
-            StripExcludedFromGraph(child, visited);
-        }
-
-        foreach (var parentReference in ParentReferences(entity.GetType()))
-        {
-            if (parentReference.GetValue(entity) is EntityBaseCore parent)
+            switch (navigation.GetValue(entity))
             {
-                StripExcludedFromGraph(parent, visited);
+                case EntityBaseCore related:
+                    StripExcludedFromGraph(related, visited);
+                    break;
+
+                case IEnumerable<EntityBaseCore> children:
+                    foreach (var child in children)
+                    {
+                        if (child is not null)
+                        {
+                            StripExcludedFromGraph(child, visited);
+                        }
+                    }
+
+                    break;
             }
         }
     }
 
-    /// <summary>The parent-reference navigations of an entity type ([NavigationReference] with IsParentReference), cached per type.</summary>
-    private static PropertyInfo[] ParentReferences(Type entityType) =>
-        ParentReferenceCache.GetOrAdd(
+    /// <summary>The navigations of an entity type (every property with [NavigationReference], in both directions), cached per type.</summary>
+    private static PropertyInfo[] Navigations(Type entityType) =>
+        NavigationCache.GetOrAdd(
             entityType,
             static type =>
                 type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                    .Where(property =>
-                        property.GetCustomAttribute<NavigationReferenceAttribute>() is { IsParentReference: true }
-                    )
+                    .Where(property => property.GetCustomAttribute<NavigationReferenceAttribute>() is not null)
                     .ToArray()
         );
 
-    /// <summary>The cache behind <see cref="ParentReferences"/>.</summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, PropertyInfo[]> ParentReferenceCache = new();
+    /// <summary>The cache behind <see cref="Navigations"/>.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, PropertyInfo[]> NavigationCache = new();
 
     /// <summary>Brings back the state around a mark when disposed (only once).</summary>
     private sealed class RemoteRequestMark(bool outer) : IDisposable

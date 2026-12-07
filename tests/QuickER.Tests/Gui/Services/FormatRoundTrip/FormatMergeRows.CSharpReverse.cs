@@ -19,6 +19,7 @@ internal static partial class FormatMergeRows
             .. CSharpPrimaryKeyOrderMergeRows(),
             .. CSharpRelationshipMergeRows(),
             .. CSharpUnnamedForeignKeyMergeRows(),
+            .. CSharpDiagramOnlyFlagMergeRows(),
         ];
 
     /// <summary>CSharpReversePrimaryKeyOrderTests のマージ取込の規則（古い生成コードでは現在図の順序を引き継ぐ）</summary>

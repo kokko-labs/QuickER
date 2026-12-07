@@ -713,6 +713,84 @@ internal static partial class ToolScenarioRows
             );
     }
 
+    /// <summary>グラフ保存の対象にしない印（exclude_from_graph_save）の行</summary>
+    private static IEnumerable<ToolRow> GraphSaveExclusionRows()
+    {
+        // 印は既定名にも論理の印にも関わらない。true は印つき、省略は印なしの本物のリレーションを作る
+        yield return SqliteParentChild(
+                Row(
+                    "relationship-add-excluded-from-graph-save-keeps-flag-and-default-name-sqlite",
+                    "add_relationship は exclude_from_graph_save=true で印つきのリレーションを既定名で作り、省略は印なしのまま"
+                )
+            )
+            .Arrange("add_column", ColumnArgs("Order", "BillingCustomerId", "int", nullable: false))
+            .Call(
+                "add_relationship",
+                GraphSaveRelationshipArgs("Customer", "Order"),
+                e =>
+                    e.Ok()
+                        .Result.Contains("FK_Order_Customer")
+                        .Schema.Kind(
+                            "rel",
+                            "rel Customer->Order OneToMany name=FK_Order_Customer * pairs=(CustomerId>CustomerId) no-graph-save"
+                        )
+            )
+            .Call(
+                "add_relationship",
+                RelationshipArgs("Customer", "Order", ["CustomerId"], ["BillingCustomerId"]),
+                e =>
+                    e.Ok()
+                        .Schema.Kind(
+                            "rel",
+                            "rel Customer->Order OneToMany name=FK_Order_Customer * no-graph-save",
+                            "rel Customer->Order OneToMany name=* pairs=(CustomerId>BillingCustomerId)"
+                        )
+            );
+
+        // 多対多は外部キーの列ペアを持たないので、印を true にする呼び出しは何も変えずに断る（false は通す）
+        yield return SqliteParentChild(
+                Row(
+                    "relationship-add-many-to-many-excluded-from-graph-save-is-rejected-sqlite",
+                    "add_relationship は多対多で exclude_from_graph_save=true を断り、図を変えない"
+                )
+            )
+            .Call(
+                "add_relationship",
+                GraphSaveRelationshipArgs("Customer", "Order", relationshipType: "ManyToMany"),
+                e =>
+                    // 文の言語は GUI のホストの UI のカルチャに依るので、引数の名前と種別の名前だけを見る
+                    e.Fails()
+                        .Result.Contains("exclude_from_graph_save")
+                        .Result.Contains("ManyToMany")
+                        .Schema.Kind("rel")
+            )
+            .Call(
+                "add_relationship",
+                GraphSaveRelationshipArgs(
+                    "Customer",
+                    "Order",
+                    relationshipType: "ManyToMany",
+                    exclude: false
+                ),
+                e => e.Ok().Schema.Kind("rel", "rel Customer->Order ManyToMany *")
+            );
+    }
+
+    /// <summary>add_relationship の引数に exclude_from_graph_save を足す（種別は既定 OneToMany）</summary>
+    private static Dictionary<string, object> GraphSaveRelationshipArgs(
+        string source,
+        string target,
+        string relationshipType = "OneToMany",
+        bool exclude = true
+    )
+    {
+        var args = RelationshipArgs(source, target);
+        args["relationship_type"] = relationshipType;
+        args["exclude_from_graph_save"] = exclude;
+
+        return args;
+    }
+
     /// <summary>add_relationship の引数に is_logical を足す（列と制約名は null なら渡さない・種別は OneToMany）</summary>
     private static Dictionary<string, object> LogicalRelationshipArgs(
         string source,

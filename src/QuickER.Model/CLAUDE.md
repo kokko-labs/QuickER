@@ -162,6 +162,18 @@ QuickER が付ける既定の制約名は識別子の長さの上限に収め、
 - 図が論理の制約を持つかは `LogicalConstraints.HasAny`。印を書けない形式（DBML・Mermaid）の欠落の告知が使う（形式ごとの扱いは `src/QuickER.Gui/Services/CLAUDE.md`「論理の制約（Excel 定義書）」と「出力形式の情報欠落告知（Mermaid / DBML）」）。
 - ガード：`ConstraintNamesTests.ResolveNames_RealNamesIgnoreLogicalConstraints`（論理の制約が既定名・合成名と同じ名前を持つ形・名前の無い論理の一意制約が先に並ぶ形で、本物の名前が DB の図で解いた名前と同じ）・`ConstraintNamesTests` の `NonForeignKeyKinds` の `Logical`（名前の無い論理のリレーションが既定名を取らない）・`EntityCloneTests`（論理の印の複製）・`DocumentFormatTests`（行 `roundtrip-logical-constraint-flags-preserved-and-false-omitted` ほか）。mutation 実証済み（予約を図全体から取る・論理を飛ばさない・決める順を入れ替える・複製が印を落とす）。
 
+## グラフ保存の対象にしない印（ExcludeFromGraphSave）
+
+`Relationship.ExcludeFromGraphSave` が真のリレーションは、生成コードのグラフ保存・`IncludeGraph()`・子ごとの `MarkAdded`・カスケード削除の閉包から子を外す印（名前付きクエリの Include では今どおり読める）。DB・DDL・差分・同期には関わらない（DB の図を作る `LogicalConstraints.ForDatabase` は印を読まない）。
+
+- 効くのは多対多でなく、列ペアがちょうど 1 つのリレーションだけ。GUI のチェックボックスは多対多で無効（`RelationshipViewModel.CanExcludeFromGraphSave`）、MCP の `add_relationship` は多対多で `true` を断る（`src/QuickER.Mcp/CLAUDE.md`「個別ツールの規則」）。
+- 印は論理の印（`IsLogical`）と独立で、名前の解決（`ConstraintNames`）にも関わらない。
+- 図ファイルには `true` のときだけ書く（`src/QuickER.Document/CLAUDE.md`「図ファイル形式の前方互換」）。明示的な `null` は `bool` なので System.Text.Json が型不一致として拒否する。
+- 図が印を持つかは `GraphSaveExclusions.HasAny`。印を書けない形式（DBML・Mermaid）の欠落の告知が使う（`src/QuickER.Gui/Services/CLAUDE.md`「出力形式の情報欠落告知（Mermaid / DBML）」）。Excel 定義書は印を運ぶ（同「グラフ保存の対象にしない印（Excel 定義書）」）。
+- C# の生成コードは子の側のナビゲーションの cascade を `false` にして印を刻み、C# リバースはそれを印として読む（親参照の側の cascade はいつも `false` なので数えない。`src/QuickER.CodeGen.CSharp/CLAUDE.md`「グラフ保存が辿る子と論理の制約の印」）。DB 取込は印を運ばないので、マージ取込が現在の図の印を保つ。Excel 定義書と C# リバースのマージ取込は取込の印を採る（`src/QuickER.Provider/CLAUDE.md`「論理の制約と差分」）。構造の指紋（`SchemaSignature`）は印を記録する（印の違いだけでも置き換えの確認を出す）。
+- GUI の印の変更は単独の 1 履歴（`DiagramChangeTracker` の追跡の宣言）。
+- ガード：`DocumentFormatTests`（行 `roundtrip-graph-save-exclusion-flag-preserved-and-false-omitted`・`load-json-without-exclude-from-graph-save-yields-false`・`load-json-with-exclude-from-graph-save-true-yields-true`・`tryload-explicit-null-exclude-from-graph-save-rejected-as-invalid-json`）・`PropertyPanelCheckBoxUndoTests`（行 `relationship-exclude-from-graph-save`＝束縛・1 履歴・線は実線のまま・多対多で無効）・`TrackedPropertyUndoExhaustiveTests`（追跡の宣言）・`FormatRoundTripTests`（形の行 `graph-save-exclusion-carried-by-excel-reported-by-dbml-mermaid`）・`FormatMergeTests`（行 `merge-reconcile-graph-save-*`・`merge-excel-graph-save-*`・`merge-csharp-diagram-only-flags-*`）・`FormatRoundTripTests` の規則の行 `csharp-rule-graph-save-*`（C# リバースの読み方）。
+
 ## 主キーの実効順
 
 PK の順序の正本は `Entity.PrimaryKeyColumnIds`（列 Guid・宣言順）。読み手は `Entity.GetPrimaryKeyColumnsInOrder()` だけが決める。

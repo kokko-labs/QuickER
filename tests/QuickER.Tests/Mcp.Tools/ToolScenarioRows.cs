@@ -88,6 +88,7 @@ internal static partial class ToolScenarioRows
             .. EntityRows(),
             .. ColumnRows(),
             .. RelationshipRows(),
+            .. GraphSaveExclusionRows(),
             .. SummaryRows(),
             .. ForeignKeyMarkRows(),
             .. PrimaryKeyRows(),

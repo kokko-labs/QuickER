@@ -288,6 +288,7 @@ internal static partial class DocumentFormatRows
             .. ColumnFlagRows(),
             .. KeyOrderAndUniqueRows(),
             .. LogicalConstraintRows(),
+            .. GraphSaveExclusionRows(),
             .. QueryParameterOmissionRows(),
         ];
 

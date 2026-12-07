@@ -14,6 +14,7 @@ internal static partial class FormatMergeRows
             .. ReconcileQueryRows(),
             .. ReconcileCaseRows(),
             .. ReconcileLogicalRows(),
+            .. ReconcileGraphSaveRows(),
         ];
 
     /// <summary>Id の引き継ぎ（一意制約・主キーの順序・リレーションの参照の追従、曖昧な名前）</summary>

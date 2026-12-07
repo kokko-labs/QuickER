@@ -570,6 +570,12 @@
   <data name="Property_RelationshipIsLogicalTooltip" xml:space="preserve">
     <value>図には破線で残し、DDL とスキーマ同期では外部キーを作りません</value>
   </data>
+  <data name="Property_RelationshipExcludeFromGraphSave" xml:space="preserve">
+    <value>グラフ保存の対象にしない（Include で読むだけ）</value>
+  </data>
+  <data name="Property_RelationshipExcludeFromGraphSaveTooltip" xml:space="preserve">
+    <value>親を保存・削除しても、QuickER はこの子を書き込まず、消しもしません（DB の外部キーの参照アクションはそのまま働きます）。名前付きクエリの Include では読めます</value>
+  </data>
   <data name="Property_AddRelationshipColumnPairTooltip" xml:space="preserve">
     <value>キー列の対を追加</value>
   </data>
@@ -903,6 +909,9 @@
   <data name="ExportOmission_LogicalConstraint" xml:space="preserve">
     <value>外部キー・一意制約を DB に作らない指定（取り込むと DB に作る制約になります）</value>
   </data>
+  <data name="ExportOmission_GraphSaveExclusion" xml:space="preserve">
+    <value>リレーションをグラフ保存の対象にしない指定（取り込むとグラフ保存の対象になります）</value>
+  </data>
   <data name="ExportOmission_TableNameNormalized" xml:space="preserve">
     <value>引用してもこの形式で書けないテーブル名（「"」「%」「\」は「_」へ置き換わります）</value>
   </data>
@@ -1096,6 +1105,9 @@
   <data name="TableDoc_RelUnknownConstraintKind" xml:space="preserve">
     <value>リレーション一覧シートの {0} 行目の DB の制約 '{1}' を解析できません（DB に作る制約は空欄にし、DB に作らない制約は Logical と書きます）。</value>
   </data>
+  <data name="TableDoc_RelUnknownGraphSave" xml:space="preserve">
+    <value>リレーション一覧シートの {0} 行目のグラフ保存 '{1}' を解析できません（グラフ保存の対象にするリレーションは空欄にし、対象にしないリレーションは Excluded と書きます）。</value>
+  </data>
   <data name="TableDoc_UniqueConstraintMixedLogical" xml:space="preserve">
     <value>テーブル '{0}' の一意制約 {1} が UQ{1} と LUQ{1} の両方で書かれています（制約の構成列には同じ表記を書きます）。</value>
   </data>
@@ -1137,6 +1149,9 @@
   </data>
   <data name="TableDoc_Header_DbConstraint" xml:space="preserve">
     <value>DB の制約</value>
+  </data>
+  <data name="TableDoc_Header_GraphSave" xml:space="preserve">
+    <value>グラフ保存</value>
   </data>
   <data name="TableDoc_Header_ConstraintName" xml:space="preserve">
     <value>制約名</value>
@@ -1326,6 +1341,9 @@
   </data>
   <data name="Tool_RelationshipTypeInvalid" xml:space="preserve">
     <value>relationship_type '{0}' は無効です。次のいずれかを指定してください: {1}。</value>
+  </data>
+  <data name="Tool_RelationshipGraphSaveExclusionManyToMany" xml:space="preserve">
+    <value>多対多（ManyToMany）のリレーションでは exclude_from_graph_save を true にできません（多対多では、グラフ保存が辿るナビゲーションを生成しないため）。</value>
   </data>
   <data name="Tool_RelationshipDuplicate" xml:space="preserve">
     <value>同じ列ペアのリレーション '{0}' → '{1}' は既にあります（制約名: {2}）。同じ外部キーは 1 回しか定義できません。</value>

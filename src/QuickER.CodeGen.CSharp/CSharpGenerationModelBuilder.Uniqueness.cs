@@ -39,9 +39,11 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <summary>解決済みの UNIQUE 制約 1 件（構成列を生成コード上の姿へ解決したもの）</summary>
     /// <param name="ConstraintName">DDL 上の制約名（未設定なら合成名）</param>
     /// <param name="Members">構成列の生成プロパティ（宣言順）</param>
+    /// <param name="IsLogical">論理の一意制約（DB に作らない）か</param>
     private sealed record ResolvedUniqueConstraint(
         string ConstraintName,
-        IReadOnlyList<CSharpPropertyModel> Members
+        IReadOnlyList<CSharpPropertyModel> Members,
+        bool IsLogical
     );
 
     /// <summary>
@@ -108,7 +110,8 @@ internal sealed partial class CSharpGenerationModelBuilder
             resolved.Add(
                 new ResolvedUniqueConstraint(
                     name,
-                    columns.Select(column => BuildProperty(column)).ToList()
+                    columns.Select(column => BuildProperty(column)).ToList(),
+                    constraint.IsLogical
                 )
             );
         }
@@ -336,7 +339,10 @@ internal sealed partial class CSharpGenerationModelBuilder
                         ", ",
                         constraint.Members.Select(member => $"\"{member.PropertyName}\"")
                     )
-                    + $", Name = \"{EscapeForCSharpString(constraint.ConstraintName)}\")]"
+                    + $", Name = \"{EscapeForCSharpString(constraint.ConstraintName)}\""
+                    // 論理の一意制約だけに印を付ける（インメモリはこの印のある制約で書き込みを断らない）
+                    + (constraint.IsLogical ? ", IsLogical = true" : string.Empty)
+                    + ")]"
                 )
         );
 

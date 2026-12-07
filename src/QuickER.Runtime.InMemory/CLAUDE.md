@@ -76,6 +76,12 @@
 - 単独の Insert / Update は 1 回の走査のまま。
 - ガード：`InMemoryUniquenessScalingTests`（一意制約の列の getter の読み出し回数で固定）。mutation 実証済み。
 
+## 論理の一意制約は断らない
+
+- ストアは `[UniqueConstraint(IsLogical = true)]` を断らない（`InMemoryUniqueness` の構築で飛ばす）。実 DB（QuickER 版・EF Core・リモート）は DB に無い一意制約で書き込みを断らないので、インメモリだけが断ると実装先どうしで答えが割れる。
+- 重複の事前チェック（`CheckUniquenessAsync`）は今までどおり論理の一意制約も数える。
+- ガード：`CodegenCaseTests` の行 `code-logical-constraints-attribute-is-logical`（exec `in-memory-unique-constraints`）。mutation 実証済み。
+
 ## Save フックのインメモリの差分
 
 共通の規則は `src/QuickER.Runtime/CLAUDE.md`「Save フック」。

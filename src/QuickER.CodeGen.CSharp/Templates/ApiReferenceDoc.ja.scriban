@@ -34,7 +34,7 @@
 | プロパティ | 種別 | 相手エンティティ |
 | --- | --- | --- |
 {{~ for nav in entity.navigations ~}}
-| `{{ nav.name }}` | {{ nav.kind }} | `{{ nav.target }}` |
+| `{{ nav.name }}` | {{ nav.kind }}{{ if nav.is_excluded_from_graph_save }}（グラフ保存の対象外）{{ end }}{{ if nav.is_logical }}（論理の外部キー：DB に作らない）{{ end }} | `{{ nav.target }}` |
 {{~ end ~}}
 {{~ end }}
 {{~ if has_contract }}

@@ -277,6 +277,9 @@ public sealed record SeedOp(ParityRow Row) : ParityOp
             case DepotVisitEntity v:
                 await backend.Outside.DepotVisits.InsertAsync(v, ct);
                 break;
+            case CustomerNoteEntity n:
+                await backend.Outside.CustomerNotes.InsertAsync(n, ct);
+                break;
             case var other:
                 throw new ArgumentException(
                     $"No seed path for {other.GetType().Name}.",
@@ -310,6 +313,9 @@ public sealed record InsertOp(ParityRow Row) : ParityOp
             case EmployeeEntity e:
                 await backend.Remote<IEmployeeRemoteRepository>().InsertAsync(e, ct);
                 return ParityFormat.Graph(e)[0];
+            case CustomerNoteEntity n:
+                await backend.Remote<ICustomerNoteRemoteRepository>().InsertAsync(n, ct);
+                return ParityFormat.Graph(n)[0];
             default:
                 throw new InvalidOperationException();
         }

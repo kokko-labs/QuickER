@@ -51,6 +51,12 @@ internal enum CodegenRelation
     /// 図に NULL 許容の主キーの列が無ければ空振りとして赤）
     /// </summary>
     PrimaryKeyNotNull,
+
+    /// <summary>
+    /// 図の多対多のリレーションからグラフ保存の対象にしない印を外した図で生成しても、全ファイルと診断が同じ
+    /// （多対多はナビゲーションを作らないので印が効かない。図に印のある多対多が無ければ空振りとして赤。決まった行だけ）
+    /// </summary>
+    ManyToManyGraphSaveMarkIgnored,
 }
 
 /// <summary>関係が読む入力</summary>
@@ -84,6 +90,7 @@ internal sealed record RelationInput(
 /// <para>
 /// 決定的・オプションが効く・方言の綴りの大小は、網羅の配列の行に掛けると行へ包み直すだけで検出力が増えないので、決まった行だけに掛ける
 /// （<see cref="CasesOnly"/>）。
+/// 多対多の印は効かないも決まった行だけに掛ける。網羅の配列の図の形は印のある多対多を持たないので、掛けると全部の行で空振りになる。
 /// </para>
 /// </remarks>
 internal static class Relations
@@ -98,6 +105,7 @@ internal static class Relations
         CodegenRelation.OptionEffect,
         CodegenRelation.DialectCasing,
         CodegenRelation.OptionNoEffect,
+        CodegenRelation.ManyToManyGraphSaveMarkIgnored,
     ];
 
     /// <summary>関係の段の名前</summary>
@@ -115,6 +123,8 @@ internal static class Relations
             CodegenRelation.DialectCasing => "relation:dialect-casing",
             CodegenRelation.OptionNoEffect => "relation:option-no-effect",
             CodegenRelation.PrimaryKeyNotNull => "relation:primary-key-not-null",
+            CodegenRelation.ManyToManyGraphSaveMarkIgnored =>
+                "relation:many-to-many-graph-save-mark-ignored",
             _ => $"relation:{relation}",
         };
 
@@ -142,6 +152,7 @@ internal static class Relations
             CodegenRelation.DialectCasing => DialectCasing(input),
             CodegenRelation.OptionNoEffect => OptionNoEffect(input),
             CodegenRelation.PrimaryKeyNotNull => PrimaryKeyNotNull(input),
+            CodegenRelation.ManyToManyGraphSaveMarkIgnored => ManyToManyGraphSaveMarkIgnored(input),
             _ => [$"関係: 知らない関係 {relation}"],
         };
 
@@ -778,6 +789,52 @@ internal static class Relations
             problems.Add(
                 "関係（主キーは NOT NULL）: 主キーの列を NOT NULL にした図と、NULL 許容の主キーの Info のほかの診断が違う"
             );
+        }
+
+        return problems;
+    }
+
+    /// <summary>
+    /// 図の多対多のリレーションからグラフ保存の対象にしない印を外した図の生成物と、全ファイル・診断が同じ
+    /// </summary>
+    /// <remarks>
+    /// 多対多は生成がナビゲーションを作らないので、グラフ保存の対象にしない印（<see cref="Relationship.ExcludeFromGraphSave"/>）は効かず、
+    /// 診断も出さない。手で書いた図で多対多に印があっても、生成物は印の無い図と同じ。図に印のある多対多が無ければ空振り。
+    /// </remarks>
+    private static IReadOnlyList<string> ManyToManyGraphSaveMarkIgnored(RelationInput input)
+    {
+        var diagram = input.FreshDiagram();
+        var marked = diagram
+            .Relationships.Where(relationship =>
+                relationship.Type == RelationshipType.ManyToMany
+                && relationship.ExcludeFromGraphSave
+            )
+            .ToList();
+
+        if (marked.Count == 0)
+        {
+            return
+            [
+                "関係（多対多の印は効かない）: 図に印のある多対多のリレーションが無い（空振り）",
+            ];
+        }
+
+        foreach (var relationship in marked)
+        {
+            relationship.ExcludeFromGraphSave = false;
+        }
+
+        var other = CodegenRunner.Generate(diagram, input.TypeDialect, input.Options);
+        var problems = new List<string>();
+
+        if (!Render(input.Result).SequenceEqual(Render(other), StringComparer.Ordinal))
+        {
+            problems.Add("関係（多対多の印は効かない）: 多対多の印を外した図の生成物と違う");
+        }
+
+        if (!Messages(input.Result).SequenceEqual(Messages(other), StringComparer.Ordinal))
+        {
+            problems.Add("関係（多対多の印は効かない）: 多対多の印を外した図と診断が違う");
         }
 
         return problems;

@@ -16,7 +16,9 @@
 /// the database would. The comparison rules are the pre-check's too: a tuple containing a null is not compared at all (what
 /// NULL collides with differs per dialect), and the row being written is excluded by its primary key, so re-saving a row never
 /// collides with itself. The user-defined checks (<c>CollectCustomUniquenessChecks</c>) are not enforced here; they are rules
-/// of the application rather than constraints the database holds.
+/// of the application rather than constraints the database holds. A logical constraint
+/// (<see cref="UniqueConstraintAttribute.IsLogical"/>) is not enforced either: the database does not have it, so the store
+/// accepts the writes that break it (the uniqueness pre-check still reports them).
 /// </para>
 /// <para>
 /// A violation is an <see cref="InvalidOperationException"/>, which is what a duplicate primary key already raises here. A real
@@ -253,6 +255,12 @@
 
         foreach (var attribute in entityType.GetCustomAttributes<UniqueConstraintAttribute>())
         {
+            // A logical constraint is not created in the database, so the store does not enforce it either
+            if (attribute.IsLogical)
+            {
+                continue;
+            }
+
             var properties = new List<PropertyInfo>(attribute.PropertyNames.Length);
 
             foreach (var propertyName in attribute.PropertyNames)

@@ -129,6 +129,9 @@ internal enum Facet
 
     /// <summary>DB に作らない一意制約の印（存在。鍵は一意制約の鍵）</summary>
     LogicalUnique,
+
+    /// <summary>グラフ保存の対象にしないリレーションの印（存在。鍵はリレーションの鍵）</summary>
+    GraphSaveExcluded,
 }
 
 /// <summary>面の分類と、面と告知の種類の対応（1 か所）</summary>
@@ -162,7 +165,8 @@ internal static class FacetKinds
                 or Facet.IdentityKey
                 or Facet.Query
                 or Facet.LogicalRelationship
-                or Facet.LogicalUnique;
+                or Facet.LogicalUnique
+                or Facet.GraphSaveExcluded;
 
     /// <summary>写しの値が既定（空の説明・名前なし・空の列ペア・既定の参照アクション）か</summary>
     public static bool IsDefault(string value) =>
@@ -236,5 +240,6 @@ internal static class FacetKinds
                 Facet.LogicalRelationship,
                 Facet.LogicalUnique,
             ],
+            [ExportOmissionKind.GraphSaveExclusion] = [Facet.GraphSaveExcluded],
         };
 }

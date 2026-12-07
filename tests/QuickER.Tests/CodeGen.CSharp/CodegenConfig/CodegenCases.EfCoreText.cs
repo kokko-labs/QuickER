@@ -1060,6 +1060,21 @@ internal static partial class CodegenCases
                 "diag-efcore-unique-principal-column-no-warning",
                 uniquePrincipal: true
             ),
+            EfCoreText_LogicalPrincipalKeyRow(
+                "diag-efcore-logical-principal-key-warns",
+                alsoRealUnique: false,
+                efCore: true
+            ),
+            EfCoreText_LogicalPrincipalKeyRow(
+                "diag-efcore-logical-principal-key-with-real-unique-no-warning",
+                alsoRealUnique: true,
+                efCore: true
+            ),
+            EfCoreText_LogicalPrincipalKeyRow(
+                "diag-efcore-logical-principal-key-without-efcore-no-warning",
+                alsoRealUnique: false,
+                efCore: false
+            ),
             // --- 行に依らない値の判定（PredicateExpressionParts.IsRowFree）を使う 2 つの書き換え ---
             ColumnTextRow(
                 "exec-efcore-sqlite-integral-decimal-rewrite-values-with-own-lambda",
@@ -1312,9 +1327,14 @@ internal static partial class CodegenCases
 
     /// <summary>
     /// 外部キーの参照先の列の図：<paramref name="uniquePrincipal"/> なら items.code（1 列の一意制約）を、そうでなければ
-    /// order_lines の複合主キー（order_id, line_no）の 1 列 order_id を参照する。どちらの図も主キーを参照する外部キーを 1 本持つ
+    /// order_lines の複合主キー（order_id, line_no）の 1 列 order_id を参照する。どちらの図も主キーを参照する外部キーを 1 本持つ。
+    /// <paramref name="logicalUnique"/> なら items.code の一意制約を論理（DB に作らない）にし、<paramref name="alsoRealUnique"/> なら同じ列に本物の一意制約も足す
     /// </summary>
-    private static ErDiagram EfCoreText_PrincipalColumnDiagram(bool uniquePrincipal)
+    private static ErDiagram EfCoreText_PrincipalColumnDiagram(
+        bool uniquePrincipal,
+        bool logicalUnique = false,
+        bool alsoRealUnique = false
+    )
     {
         var parentKey = Service_Column(
             uniquePrincipal ? "item_id" : "order_id",
@@ -1332,7 +1352,17 @@ internal static partial class CodegenCases
 
         if (uniquePrincipal)
         {
-            parent.UniqueConstraints.Add(new UniqueConstraint { ColumnIds = [parentSecond.Id] });
+            parent.UniqueConstraints.Add(
+                new UniqueConstraint { ColumnIds = [parentSecond.Id], IsLogical = logicalUnique }
+            );
+
+            // 論理の一意制約と同じ列に本物の一意制約も置く形（論理の一意制約だけで一意になるのではない）
+            if (alsoRealUnique)
+            {
+                parent.UniqueConstraints.Add(
+                    new UniqueConstraint { ColumnIds = [parentSecond.Id] }
+                );
+            }
         }
 
         var referenced = uniquePrincipal ? parentSecond : parentKey;
@@ -1406,6 +1436,9 @@ internal static partial class CodegenCases
                         .Without(
                             ExpectedDiagnostic.WarningAnyItems(
                                 nameof(Strings.CodeGen_Warning_EfCoreNonUniquePrincipalColumn)
+                            ),
+                            ExpectedDiagnostic.WarningAnyItems(
+                                nameof(Strings.CodeGen_Warning_EfCoreLogicalPrincipalKey)
                             )
                         )
                     : DiagnosticExpectation.CountOf(
@@ -1420,4 +1453,73 @@ internal static partial class CodegenCases
                 Compile: true
             )
         );
+
+    /// <summary>
+    /// 外部キーの参照先の列を一意にしているのが論理の一意制約（DB に作らない）だけなら、EF Core を生成するときだけ、EF Core 版が代替キーとして扱う警告で
+    /// 名指しする。同じ列に本物の一意制約もあれば名指ししない（参照先の列が一意でない警告はどの形でも出さない）
+    /// </summary>
+    private static ScenarioRow<CodegenCase> EfCoreText_LogicalPrincipalKeyRow(
+        string id,
+        bool alsoRealUnique,
+        bool efCore
+    )
+    {
+        var warns = efCore && !alsoRealUnique;
+
+        // Without は置き換えなので、出ないことを表明する診断は 1 回の呼び出しにまとめる
+        var nonUnique = ExpectedDiagnostic.WarningAnyItems(
+            nameof(Strings.CodeGen_Warning_EfCoreNonUniquePrincipalColumn)
+        );
+        var expectation = warns
+            ? DiagnosticExpectation
+                .CountOf(
+                    ExpectedDiagnostic.WarningMentioning(
+                        nameof(Strings.CodeGen_Warning_EfCoreLogicalPrincipalKey),
+                        "item_tags",
+                        "items"
+                    ),
+                    1
+                )
+                .Without(nonUnique)
+            : DiagnosticExpectation
+                .Contains()
+                .Without(
+                    nonUnique,
+                    ExpectedDiagnostic.WarningAnyItems(
+                        nameof(Strings.CodeGen_Warning_EfCoreLogicalPrincipalKey)
+                    )
+                );
+
+        return new(
+            id,
+            null,
+            (efCore, alsoRealUnique) switch
+            {
+                (false, _) =>
+                    "EF Core を生成しなければ、論理の一意制約だけで一意な参照先の列の警告を出さない",
+                (true, true) =>
+                    "同じ列に本物の一意制約もあれば、論理の一意制約だけで一意な参照先の列の警告を出さない",
+                _ =>
+                    "外部キーの参照先の列を論理の一意制約だけが一意にしているなら、EF Core 版が代替キーとして扱う警告で名指しする",
+            },
+            new CodegenCase(
+                () =>
+                    EfCoreText_PrincipalColumnDiagram(
+                        uniquePrincipal: true,
+                        logicalUnique: true,
+                        alsoRealUnique: alsoRealUnique
+                    ),
+                new CodeGenerationOptions
+                {
+                    RootNamespace = "Test.PrincipalColumn",
+                    GenerateEfCoreRepositories = efCore,
+                    GenerateRepositories = !efCore,
+                },
+                DialectNames.SqlServer,
+                expectation,
+                FileRules: [new FileRule(".g.cs", NonEmpty: true)],
+                Compile: true
+            )
+        );
+    }
 }

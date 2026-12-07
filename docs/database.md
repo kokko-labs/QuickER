@@ -411,6 +411,9 @@ Use it for a relationship the database does not enforce, such as one between tab
 - **Import** keeps the current diagram's logical constraints when the result is merged (see [Merging the import into the current diagram](#merging-the-import-into-the-current-diagram)).
   An imported constraint that matches a logical one keeps the flag, and a logical constraint that the database lacks is added back when its tables and columns resolve
 - **Export and import formats**: the Excel definition document carries the flag, while DBML and Mermaid write a logical constraint as a real one (see [Import and export](import-export.md#information-each-format-carries))
+- **C# code generation** generates a logical constraint like a real one and marks it in the attributes, so only the application checks it (see [Logical constraints](code-generation.md#logical-constraints) in the code generation guide)
+
+Whether graph save follows a relationship is a separate setting of the relationship, "Exclude from graph save (load with Include only)", which changes only the generated C# code and nothing in the database (see [Children the graph save does not follow](code-generation.md#children-the-graph-save-does-not-follow)).
 
 ## Diff sync (diagram → DB)
 

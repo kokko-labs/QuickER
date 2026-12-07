@@ -464,6 +464,20 @@ internal static class SyncModelServerSql
         + "ORDER BY \"label_code\" LIMIT @batchSize";
 
     public static readonly string LabelKeys = Keys("model_labels", "label_code");
+
+    public static readonly string LogicalParentChanges = Changes("model_logical_parents", "*");
+
+    public static readonly string LogicalParentKeys = Keys(
+        "model_logical_parents",
+        "logical_parent_id"
+    );
+
+    public static readonly string LogicalChildChanges = Changes("model_logical_children", "*");
+
+    public static readonly string LogicalChildKeys = Keys(
+        "model_logical_children",
+        "logical_child_id"
+    );
 }
 
 /// <summary>

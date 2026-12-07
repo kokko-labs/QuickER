@@ -156,16 +156,22 @@ internal sealed class SyncEngineFixedHarness : IAsyncDisposable
     /// <see cref="NonAdvancingSyncServerSource{TEntity, TKey}"/> で包む
     /// </param>
     /// <param name="rows">エンジンの 4 表が共有するローカルの行の口（null なら <see cref="Rows"/>）</param>
+    /// <param name="leadingTables">
+    /// 4 表の前に足すエンジンの表（null なら足さない＝既定の 4 表）。既存の 4 表を参照しない表に限る（外部キーの順で先頭に来る＝
+    /// <c>GeneratedSyncTables.All</c> の並びと同じ）。論理の制約の 2 表は <see cref="LogicalTables"/> が作る
+    /// </param>
     public SyncEngine CreateEngine(
         Func<SyncEngineSourceCall, Task>? observe,
         Func<Task<byte[]?>>? ceiling = null,
         NonAdvancingSource? nonAdvancing = null,
-        ILocalRowStore? rows = null
+        ILocalRowStore? rows = null,
+        IReadOnlyList<SyncTable>? leadingTables = null
     )
     {
         var store = rows ?? Rows;
 
         return new([
+            .. leadingTables ?? [],
             new SyncTable<ModelFolderEntity, int>(
                 GeneratedSyncTables.ModelFolder,
                 Observed(Server.FolderSource, ModelTables.Folders, observe, ceiling, nonAdvancing),
@@ -188,6 +194,28 @@ internal sealed class SyncEngineFixedHarness : IAsyncDisposable
             ),
         ]);
     }
+
+    /// <summary>
+    /// 論理の制約の 2 表（親 <c>model_logical_parents</c>・子 <c>model_logical_children</c>。子から親への外部キーと子の一意制約は
+    /// 論理＝DB に無い）のエンジンの表を作る（<c>CreateEngine</c> の足す表 <c>leadingTables</c> に渡す）
+    /// </summary>
+    /// <remarks>
+    /// 2 表は端末の DB にもトリガー（<c>GeneratedSyncTables.All</c>）にもいつもあるが、エンジンの表に入れるのは論理の制約の行だけ
+    /// （既定の 4 表のエンジンの、サーバーへの呼び出しの数と並びを変えない）。
+    /// </remarks>
+    public IReadOnlyList<SyncTable> LogicalTables() =>
+        [
+            new SyncTable<ModelLogicalParentEntity, int>(
+                GeneratedSyncTables.ModelLogicalParent,
+                Server.LogicalParentSource,
+                Rows
+            ),
+            new SyncTable<ModelLogicalChildrenEntity, int>(
+                GeneratedSyncTables.ModelLogicalChildren,
+                Server.LogicalChildSource,
+                Rows
+            ),
+        ];
 
     /// <summary>
     /// 同じ端末の DB を使い、専用の接続を作る回数を数える口（<see cref="CountingLocalRowStore"/>）を 4 表で共有するエンジンを作る

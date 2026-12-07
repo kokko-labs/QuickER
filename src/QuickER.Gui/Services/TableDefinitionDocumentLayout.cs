@@ -39,6 +39,16 @@ internal static class TableDefinitionDocumentLayout
     /// <summary>リレーション一覧シートの DB の制約の列に書く、DB に作らないリレーションの値（言語に依らない語）</summary>
     public const string LogicalConstraintCellValue = "Logical";
 
+    /// <summary>リレーション一覧シートのグラフ保存の列（DB の制約の後ろの最後の列）</summary>
+    /// <remarks>
+    /// 最後の列に置くのは、この列を持たない書式のブックを書式バージョンを上げずに読むため。
+    /// 列が無いブックは空欄＝グラフ保存の対象にする（印なし）として読む。
+    /// </remarks>
+    public const int RelationshipGraphSaveColumn = 12;
+
+    /// <summary>リレーション一覧シートのグラフ保存の列に書く、グラフ保存の対象にしないリレーションの値（言語に依らない語）</summary>
+    public const string GraphSaveExcludedCellValue = "Excluded";
+
     /// <summary>詳細シートのテーブル名タイトル行（A1）</summary>
     public const int DetailTitleRow = 1;
 

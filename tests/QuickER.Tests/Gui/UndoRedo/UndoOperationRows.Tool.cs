@@ -474,6 +474,52 @@ internal static partial class UndoOperationRows
             );
 
         yield return Row(
+                "tool-add-relationship-excluded-from-graph-save-pushes-add-relationship-command",
+                "ツール add_relationship の exclude_from_graph_save=true はグラフ保存の対象にしないリレーションの AddRelationshipCommand を 1 件積み、Undo / Redo で戻る"
+            )
+            .Diagram(ToolDiagram)
+            .Operate(
+                UndoEntry.Tool,
+                "add_relationship（Parent.Id → Child.AltParentId・グラフ保存の対象にしない）",
+                vm =>
+                    CallTool(
+                        vm,
+                        "add_relationship",
+                        new
+                        {
+                            source_table = "Parent",
+                            target_table = "Child",
+                            relationship_type = "OneToMany",
+                            source_columns = new[] { "Id" },
+                            target_columns = new[] { "AltParentId" },
+                            exclude_from_graph_save = true,
+                        }
+                    )
+            )
+            .Commands(typeof(AddRelationshipCommand))
+            .Check(
+                UndoStage.Operated,
+                "グラフ保存の対象にしない本物のリレーションが増える（名前は既定名）",
+                vm =>
+                {
+                    RelationshipOrder(vm).Should().Equal("Parent->Child", "Parent->Child");
+                    vm.Relationships[1].ExcludeFromGraphSave.Should().BeTrue();
+                    vm.Relationships[1].IsLogical.Should().BeFalse();
+                    vm.Relationships[0].ExcludeFromGraphSave.Should().BeFalse();
+                }
+            )
+            .Check(
+                UndoStage.Redone,
+                "Redo の後も印を持つ",
+                vm => vm.Relationships[1].ExcludeFromGraphSave.Should().BeTrue()
+            )
+            .Check(
+                UndoStage.Undone,
+                "リレーションが 1 本へ戻る",
+                vm => RelationshipOrder(vm).Should().Equal("Parent->Child")
+            );
+
+        yield return Row(
                 "tool-remove-unique-constraint-pushes-remove-unique-constraint-command",
                 "ツール remove_unique_constraint は RemoveUniqueConstraintCommand を 1 件積み、Undo / Redo で制約が戻る"
             )

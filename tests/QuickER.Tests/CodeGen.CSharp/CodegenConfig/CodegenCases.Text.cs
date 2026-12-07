@@ -36,7 +36,9 @@ internal static partial class CodegenCases
         IReadOnlyList<FileRule>? fileRules = null,
         IReadOnlyList<ExecCheck>? exec = null,
         IReadOnlyList<GeneratedFile>? extraSources = null,
-        DiagnosticExpectation? diagnostics = null
+        DiagnosticExpectation? diagnostics = null,
+        IReadOnlyList<CodegenRelation>? relations = null,
+        IReadOnlyList<MarkdownRule>? markdown = null
     ) =>
         new(
             id,
@@ -54,7 +56,9 @@ internal static partial class CodegenCases
                 ExtraSources: extraSources,
                 Code: code,
                 CompileWithout: compileWithout,
-                Exec: exec
+                Exec: exec,
+                Relations: relations,
+                Markdown: markdown
             )
         );
 
@@ -1345,6 +1349,292 @@ internal static partial class CodegenCases
         );
 
     /// <summary>
+    /// customers の子 3 つと多対多 1 つの図：orders（1 対多）・customer_profiles（1 対 1）はグラフ保存の対象にしない印を持ち、
+    /// notes（1 対多）は持たない。印のある子は無制限バイナリ列（NULL 許容）を持ち、customers ↔ tags の多対多も印を持つ
+    /// </summary>
+    private static ErDiagram Text_GraphSaveExclusionDiagram()
+    {
+        var customerId = Service_Column("customer_id", "int", primaryKey: true);
+        var customers = Service_Entity("customers", customerId);
+        var orders = Service_Entity(
+            "orders",
+            Service_Column("order_id", "int", primaryKey: true),
+            Service_Column("customer_id", "int", foreignKey: true),
+            Service_Column("payload", "varbinary(max)", nullable: true)
+        );
+        var profiles = Service_Entity(
+            "customer_profiles",
+            Service_Column("profile_id", "int", primaryKey: true),
+            Service_Column("customer_id", "int", foreignKey: true),
+            Service_Column("photo", "varbinary(max)", nullable: true)
+        );
+        var notes = Service_Entity(
+            "notes",
+            Service_Column("note_id", "int", primaryKey: true),
+            Service_Column("customer_id", "int", foreignKey: true)
+        );
+        var tags = Service_Entity("tags", Service_Column("tag_id", "int", primaryKey: true));
+
+        Relationship ToCustomer(Entity child, RelationshipType type, bool excluded) =>
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Type = type,
+                SourceEntityId = customers.Id,
+                TargetEntityId = child.Id,
+                ColumnPairs = [new(customerId.Id, child.Columns[1].Id)],
+                ExcludeFromGraphSave = excluded,
+            };
+
+        return new ErDiagram
+        {
+            Entities = [customers, orders, profiles, notes, tags],
+            Relationships =
+            [
+                ToCustomer(orders, RelationshipType.OneToMany, excluded: true),
+                ToCustomer(profiles, RelationshipType.OneToOne, excluded: true),
+                ToCustomer(notes, RelationshipType.OneToMany, excluded: false),
+                new Relationship
+                {
+                    Id = Guid.NewGuid(),
+                    Type = RelationshipType.ManyToMany,
+                    SourceEntityId = customers.Id,
+                    TargetEntityId = tags.Id,
+                    ExcludeFromGraphSave = true,
+                },
+            ],
+        };
+    }
+
+    /// <summary>グラフ保存の対象にしない印の行のオプション（EditModel・Mapper・QuickER 版 Repository・除外列・API リファレンスの英日）</summary>
+    private static CodeGenerationOptions Text_GraphSaveExclusionOptions() =>
+        new()
+        {
+            RootNamespace = "Sample.Domain",
+            GenerateRepositories = true,
+            ExcludeUnboundedBinaryColumns = true,
+            GenerateApiDocs = true,
+            ApiDocsLanguage = ApiDocsLanguage.Both,
+        };
+
+    /// <summary>
+    /// 論理の制約の図：customers(customer_id, email, code) は email に論理の一意制約 UQ_customers_email、code に本物の一意制約 UQ_customers_code を持ち、
+    /// customers → orders は論理の外部キー、customers → notes は本物の外部キー
+    /// </summary>
+    private static ErDiagram Text_LogicalConstraintsDiagram()
+    {
+        var customerId = Service_Column("customer_id", "int", primaryKey: true);
+        var email = Service_Column("email", "nvarchar(100)");
+        var code = Service_Column("code", "nvarchar(20)");
+        var customers = Service_Entity("customers", customerId, email, code);
+        customers.UniqueConstraints.Add(
+            new UniqueConstraint
+            {
+                Name = "UQ_customers_email",
+                ColumnIds = [email.Id],
+                IsLogical = true,
+            }
+        );
+        customers.UniqueConstraints.Add(
+            new UniqueConstraint { Name = "UQ_customers_code", ColumnIds = [code.Id] }
+        );
+        var orders = Service_Entity(
+            "orders",
+            Service_Column("order_id", "int", primaryKey: true),
+            Service_Column("customer_id", "int", foreignKey: true)
+        );
+        var notes = Service_Entity(
+            "notes",
+            Service_Column("note_id", "int", primaryKey: true),
+            Service_Column("customer_id", "int", foreignKey: true)
+        );
+
+        Relationship ToCustomer(Entity child, bool logical) =>
+            new()
+            {
+                Id = Guid.NewGuid(),
+                Type = RelationshipType.OneToMany,
+                SourceEntityId = customers.Id,
+                TargetEntityId = child.Id,
+                ColumnPairs = [new(customerId.Id, child.Columns[1].Id)],
+                IsLogical = logical,
+            };
+
+        return new ErDiagram
+        {
+            Entities = [customers, orders, notes],
+            Relationships = [ToCustomer(orders, logical: true), ToCustomer(notes, logical: false)],
+        };
+    }
+
+    /// <summary>論理の制約の行のオプション（QuickER 版 sqlserver+sqlite・同期・インメモリ・API リファレンスの英日）</summary>
+    private static CodeGenerationOptions Text_LogicalConstraintsOptions() =>
+        new()
+        {
+            RootNamespace = "Sample.Domain",
+            GenerateRepositories = true,
+            RepositoryDialects = [DialectNames.SqlServer, DialectNames.Sqlite],
+            GenerateSyncSupport = true,
+            GenerateInMemoryRepositories = true,
+            GenerateApiDocs = true,
+            ApiDocsLanguage = ApiDocsLanguage.Both,
+        };
+
+    /// <summary>
+    /// グラフ保存が辿るナビゲーション（<c>EntityBaseCore.GetCascadeNavigations</c>＝属性の <c>Cascade</c> が真のもの）の名前の集合が
+    /// <paramref name="expected"/> と同じ
+    /// </summary>
+    private static ExecCheck Text_CascadeNavigations(string entityClass, string[] expected) =>
+        new(
+            "cascade-navigations",
+            assembly =>
+            {
+                var navigations = (PropertyInfo[])
+                    ProbeKit.CallStatic(
+                        ProbeKit.Type(assembly, "EntityBaseCore"),
+                        "GetCascadeNavigations",
+                        ProbeKit.Type(assembly, entityClass)
+                    )!;
+                var actual = navigations
+                    .Select(navigation => navigation.Name)
+                    .Order(StringComparer.Ordinal)
+                    .ToList();
+
+                return actual.SequenceEqual(expected.Order(StringComparer.Ordinal))
+                    ? []
+                    :
+                    [
+                        $"{entityClass} のカスケードのナビゲーションが [{string.Join(", ", actual)}]（期待 [{string.Join(", ", expected)}]）",
+                    ];
+            }
+        );
+
+    /// <summary>
+    /// リモートの結果から除外列を取り除く歩き（<c>UnboundedBinaryColumns.StripExcludedFromResult</c>）が、グラフ保存の対象にしない印の子
+    /// （Include で読んだ orders のコレクションと customer_profiles の単一参照）まで届き、除外列を「未取得」へ戻す
+    /// </summary>
+    private static ExecCheck Text_StripWalksExcludedChildren() =>
+        new(
+            "strip-walks-excluded-children",
+            assembly =>
+            {
+                var customer = ProbeKit.Create(ProbeKit.Type(assembly, "CustomerEntity"));
+                var order = ProbeKit.Create(ProbeKit.Type(assembly, "OrderEntity"));
+                var profile = ProbeKit.Create(ProbeKit.Type(assembly, "CustomerProfileEntity"));
+
+                ProbeKit.Set(order, "Payload", new byte[] { 1 });
+                ProbeKit.Set(profile, "Photo", new byte[] { 2 });
+                ((IList)ProbeKit.Get(customer, "Orders")!).Add(order);
+                ProbeKit.Set(customer, "CustomerProfile", profile);
+                ProbeKit.CallStatic(
+                    ProbeKit.Type(assembly, "UnboundedBinaryColumns"),
+                    "StripExcludedFromResult",
+                    customer
+                );
+
+                var problems = new List<string>();
+
+                if (ProbeKit.Get(order, "Payload") is not null)
+                {
+                    problems.Add("Include で読んだ印の子 orders の除外列 Payload が残った");
+                }
+
+                if (ProbeKit.Get(profile, "Photo") is not null)
+                {
+                    problems.Add(
+                        "Include で読んだ印の子 customer_profiles の除外列 Photo が残った"
+                    );
+                }
+
+                return problems;
+            }
+        );
+
+    /// <summary>インメモリのストアが検査する一意制約（<c>InMemoryUniqueness.For</c>）の名前の集合が <paramref name="expected"/> と同じ</summary>
+    private static ExecCheck Text_InMemoryUniqueConstraintNames(
+        string entityClass,
+        string[] expected
+    ) =>
+        new(
+            "in-memory-unique-constraints",
+            assembly =>
+            {
+                var constraints = (IEnumerable)
+                    ProbeKit.CallStatic(
+                        ProbeKit.Type(assembly, "InMemoryUniqueness"),
+                        "For",
+                        ProbeKit.Type(assembly, entityClass)
+                    )!;
+                var actual = constraints
+                    .Cast<object>()
+                    .Select(constraint => (string)ProbeKit.Get(constraint, "Name")!)
+                    .Order(StringComparer.Ordinal)
+                    .ToList();
+
+                return actual.SequenceEqual(expected.Order(StringComparer.Ordinal))
+                    ? []
+                    :
+                    [
+                        $"{entityClass} のインメモリの一意制約が [{string.Join(", ", actual)}]（期待 [{string.Join(", ", expected)}]）",
+                    ];
+            }
+        );
+
+    /// <summary>
+    /// 同期の記述子（<c>GeneratedSyncTables</c>）：論理の外部キーの親参照だけが <c>IsLogical</c> を持ち、customers の
+    /// <c>LogicalUniqueConstraintNames</c> は論理の一意制約の名前だけ
+    /// </summary>
+    private static ExecCheck Text_SyncLogicalMarks() =>
+        new(
+            "sync-logical-marks",
+            assembly =>
+            {
+                var tables = ProbeKit.Type(assembly, "GeneratedSyncTables");
+                var problems = new List<string>();
+
+                foreach (var (descriptor, logical) in new[] { ("Order", true), ("Note", false) })
+                {
+                    var references = (
+                        (IEnumerable)
+                            ProbeKit.Get(
+                                ProbeKit.GetStatic(tables, descriptor)!,
+                                "ParentReferences"
+                            )!
+                    )
+                        .Cast<object>()
+                        .Select(reference => (bool)ProbeKit.Get(reference, "IsLogical")!)
+                        .ToList();
+
+                    if (!references.SequenceEqual([logical]))
+                    {
+                        problems.Add(
+                            $"{descriptor} の親参照の IsLogical が [{string.Join(", ", references)}]（期待 [{logical}]）"
+                        );
+                    }
+                }
+
+                var names = (
+                    (IEnumerable<string>)
+                        ProbeKit.Get(
+                            ProbeKit.GetStatic(tables, "Customer")!,
+                            "LogicalUniqueConstraintNames"
+                        )!
+                )
+                    .Order(StringComparer.Ordinal)
+                    .ToList();
+
+                if (!names.SequenceEqual(["UQ_customers_email"]))
+                {
+                    problems.Add(
+                        $"Customer の LogicalUniqueConstraintNames が [{string.Join(", ", names)}]（期待 [UQ_customers_email]）"
+                    );
+                }
+
+                return problems;
+            }
+        );
+
+    /// <summary>
     /// 確定値の変更と RowState：ロード中の代入は昇格しない（RowState は実体から写る）・ロード後の入力は Updated へ昇格する・MarkAdded / MarkRemoved が
     /// 状態を変える（<c>AfterConfirmedValueSet</c> の <c>IsLoading</c> の分岐・<c>ShouldMarkUpdated</c> の既定・Mapper の RowState の写し）
     /// </summary>
@@ -2606,6 +2896,192 @@ internal static partial class CodegenCases
                     Text_RowStateTransitions("Customer", "CustomerId"),
                     Text_CustomerOrderGraph(),
                     Text_CustomerOrderValidation(),
+                ]
+            ),
+            TextRow(
+                "code-navigation-excluded-from-graph-save",
+                "グラフ保存の対象にしない印の子方向（1 対多の orders・1 対 1 の customer_profiles）は属性の cascade が false で、EditModel・Mapper・IncludeGraph の閉包に出ず、"
+                    + "除外列の取り除きは歩き、多対多の印は効かない（印の無い notes は今までどおりカスケードの子）",
+                Text_GraphSaveExclusionDiagram,
+                Text_GraphSaveExclusionOptions(),
+                code:
+                [
+                    // 印の子方向は cascade も isParentReference も false
+                    Attribute(
+                        "CustomerEntity",
+                        "Orders",
+                        "NavigationReference(\"customers\", \"customer_id\", \"orders\", \"customer_id\", true, false, false)"
+                    ),
+                    Attribute(
+                        "CustomerEntity",
+                        "CustomerProfile",
+                        "NavigationReference(\"customers\", \"customer_id\", \"customer_profiles\", \"customer_id\", false, false, false)"
+                    ),
+                    Attribute(
+                        "CustomerEntity",
+                        "Notes",
+                        "NavigationReference(\"customers\", \"customer_id\", \"notes\", \"customer_id\", true, true, false)"
+                    ),
+                    // 印のあるリレーションの子の側の親参照は変わらない
+                    Attribute(
+                        "OrderEntity",
+                        "Customer",
+                        "NavigationReference(\"customers\", \"customer_id\", \"orders\", \"customer_id\", false, false, true)"
+                    ),
+                    XmlDocOwners(
+                        "remarks",
+                        "Not part of graph save: saving or deleting the parent does not write or delete these children; load them with Include.",
+                        ["CustomerEntity.Orders", "CustomerEntity.CustomerProfile"]
+                    ),
+                    // EditModel・Mapper には印の子方向を載せない（親参照は載せる）
+                    NoMember("CustomerEditModel", "Orders"),
+                    NoMember("CustomerEditModel", "CustomerProfile"),
+                    Member("CustomerEditModel", "Notes"),
+                    Member("OrderEditModel", "Customer"),
+                    CallArguments(
+                        "CustomerMapper",
+                        "ApplyToEntity",
+                        "CreateEntities",
+                        ["Notes", "includeRemoved"]
+                    ),
+                    Calls("CustomerMapper", "ApplyToEntity", "CreateEntities", count: 1),
+                    CallArguments(
+                        "OrderMapper",
+                        "CompleteLoad",
+                        "LoadParentEditModel",
+                        ["Customer", "\"CustomerId\"", "?", "context"]
+                    ),
+                ],
+                exec:
+                [
+                    Text_CascadeNavigations("CustomerEntity", ["Notes"]),
+                    FeatureText_IncludeTrees(("_customerEntityGraph", "CustomerEntity.Notes()")),
+                    Text_StripWalksExcludedChildren(),
+                ],
+                relations: [CodegenRelation.ManyToManyGraphSaveMarkIgnored],
+                markdown:
+                [
+                    MarkdownRule.Cell(
+                        ApiDocsEnglish,
+                        "Property",
+                        "Orders",
+                        "Kind",
+                        "Child collection (excluded from graph save)"
+                    ),
+                    MarkdownRule.Cell(
+                        ApiDocsEnglish,
+                        "Property",
+                        "Notes",
+                        "Kind",
+                        "Child collection"
+                    ),
+                    MarkdownRule.Cell(
+                        ApiDocsJapanese,
+                        "プロパティ",
+                        "Orders",
+                        "種別",
+                        "子コレクション（グラフ保存の対象外）"
+                    ),
+                    MarkdownRule.Cell(
+                        ApiDocsJapanese,
+                        "プロパティ",
+                        "Notes",
+                        "種別",
+                        "子コレクション"
+                    ),
+                    MarkdownRule.TablesWellFormed(ApiDocsEnglish),
+                    MarkdownRule.TablesWellFormed(ApiDocsJapanese),
+                ]
+            ),
+            TextRow(
+                "code-logical-constraints-attribute-is-logical",
+                "論理の外部キーは両側のナビゲーションの属性に、論理の一意制約は [UniqueConstraint] に IsLogical = true を付け（本物には付けない）、"
+                    + "XmlDoc と API リファレンスで注記し、インメモリの一意制約の検査と同期の断られた理由の確かめから外す印を記述子に載せる",
+                Text_LogicalConstraintsDiagram,
+                Text_LogicalConstraintsOptions(),
+                code:
+                [
+                    Attribute(
+                        "CustomerEntity",
+                        null,
+                        "UniqueConstraint([\"Email\"], Name = \"UQ_customers_email\", IsLogical = true)"
+                    ),
+                    Attribute(
+                        "CustomerEntity",
+                        null,
+                        "UniqueConstraint([\"Code\"], Name = \"UQ_customers_code\")"
+                    ),
+                    Attribute(
+                        "CustomerEntity",
+                        "Orders",
+                        "NavigationReference(\"customers\", \"customer_id\", \"orders\", \"customer_id\", true, true, false, IsLogical = true)"
+                    ),
+                    Attribute(
+                        "OrderEntity",
+                        "Customer",
+                        "NavigationReference(\"customers\", \"customer_id\", \"orders\", \"customer_id\", false, false, true, IsLogical = true)"
+                    ),
+                    Attribute(
+                        "CustomerEntity",
+                        "Notes",
+                        "NavigationReference(\"customers\", \"customer_id\", \"notes\", \"customer_id\", true, true, false)"
+                    ),
+                    XmlDocOwners(
+                        "remarks",
+                        "The foreign key is logical: it is not created in the database.",
+                        ["CustomerEntity.Orders", "OrderEntity.Customer"]
+                    ),
+                ],
+                exec:
+                [
+                    Text_InMemoryUniqueConstraintNames("CustomerEntity", ["UQ_customers_code"]),
+                    Text_SyncLogicalMarks(),
+                ],
+                markdown:
+                [
+                    MarkdownRule.Cell(
+                        ApiDocsEnglish,
+                        "Property",
+                        "Orders",
+                        "Kind",
+                        "Child collection (logical foreign key: not created in the database)"
+                    ),
+                    MarkdownRule.Cell(
+                        ApiDocsEnglish,
+                        "Property",
+                        "Notes",
+                        "Kind",
+                        "Child collection"
+                    ),
+                    MarkdownRule.Cell(
+                        ApiDocsJapanese,
+                        "プロパティ",
+                        "Orders",
+                        "種別",
+                        "子コレクション（論理の外部キー：DB に作らない）"
+                    ),
+                ]
+            ),
+            TextRow(
+                "code-logical-constraints-efcore-keeps-relationship-and-index",
+                "EF Core の DbContext は論理の外部キーの関係と論理の一意制約の一意な索引を本物と同じく構成する（論理の印は EF Core のモデルを変えない）",
+                Text_LogicalConstraintsDiagram,
+                new CodeGenerationOptions
+                {
+                    RootNamespace = "Sample.Domain",
+                    GenerateEfCoreRepositories = true,
+                },
+                model:
+                [
+                    EfCoreModelFact.SingleForeignKey(
+                        "OrderEntity",
+                        principalProperties: ["CustomerId"],
+                        principalIsPrimaryKey: true,
+                        dependentToPrincipal: "Customer",
+                        principalToDependent: "Orders"
+                    ),
+                    EfCoreModelFact.Index("CustomerEntity", ["Email"], unique: true),
+                    EfCoreModelFact.Index("CustomerEntity", ["Code"], unique: true),
                 ]
             ),
             TextRow(

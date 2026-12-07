@@ -141,6 +141,21 @@ public partial class RelationshipViewModel : ObservableObject
     /// </remarks>
     public bool IsLineDashed => IsLogical;
 
+    /// <summary>親から子へのナビゲーションをグラフ保存の対象にしないか（<see cref="Relationship.ExcludeFromGraphSave"/> を往復する）</summary>
+    /// <remarks>
+    /// <para>
+    /// 変更は <c>DiagramChangeTracker</c> が単独の 1 履歴として追跡する（連動して変わる値は無い）。線の見た目は変えない。
+    /// </para>
+    /// <para>
+    /// 多対多では効かないので画面のチェックを無効にする（<see cref="CanExcludeFromGraphSave"/>）が、値は保つ（種類を戻せばまた効く）。
+    /// </para>
+    /// </remarks>
+    [ObservableProperty]
+    private bool _excludeFromGraphSave;
+
+    /// <summary>グラフ保存の対象にしない印を設定できるリレーション種別か（多対多以外で有効）</summary>
+    public bool CanExcludeFromGraphSave => Type != RelationshipType.ManyToMany;
+
     /// <summary>選択中かどうか</summary>
     [ObservableProperty]
     private bool _isSelected;
@@ -248,6 +263,7 @@ public partial class RelationshipViewModel : ObservableObject
         _onDelete = model.OnDelete;
         _onUpdate = model.OnUpdate;
         _isLogical = model.IsLogical;
+        _excludeFromGraphSave = model.ExcludeFromGraphSave;
         Source = source;
         Target = target;
 
@@ -641,6 +657,7 @@ public partial class RelationshipViewModel : ObservableObject
         OnPropertyChanged(nameof(TargetMarker));
         OnPropertyChanged(nameof(CanSelectForeignKeyColumns));
         OnPropertyChanged(nameof(CanConfigureReferentialActions));
+        OnPropertyChanged(nameof(CanExcludeFromGraphSave));
         OnPropertyChanged(nameof(CanAddColumnPair));
 
         EnsureColumnSelectionConsistency();
@@ -881,6 +898,7 @@ public partial class RelationshipViewModel : ObservableObject
             OnDelete = OnDelete,
             OnUpdate = OnUpdate,
             IsLogical = IsLogical,
+            ExcludeFromGraphSave = ExcludeFromGraphSave,
         };
 
     /// <summary>両端エンティティ・カラムへの購読状態（<see cref="Attach"/> / <see cref="Detach"/> の多重実行ガード）</summary>

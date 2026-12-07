@@ -643,7 +643,15 @@ public interface ISyncBinaryColumns<TKey>
 public sealed record SyncParentReference<TEntity>(
     string ParentTableName,
     Func<TEntity, string?> ReadParentKeyText
-);
+)
+{
+    /// <summary>Gets a value indicating whether the foreign key is logical: it is not created in the database.</summary>
+    /// <remarks>
+    /// The server never refuses a write because of a logical foreign key, so the engine does not count it when it tells
+    /// why the server refused one. It still keeps a parent the local rows refer to through it.
+    /// </remarks>
+    public bool IsLogical { get; init; }
+}
 
 /// <summary>Helpers for the text form a primary key takes in the sync state.</summary>
 public static class SyncKeyText
@@ -2013,6 +2021,14 @@ public sealed class SyncTableDescriptor<TEntity, TKey> : ISyncTableDescriptor
     /// and a delete of a row a server row still refers to.
     /// </remarks>
     public IReadOnlyList<SyncParentReference<TEntity>> ParentReferences { get; init; } = [];
+
+    /// <summary>The names of this table's logical unique constraints (not created in the database; empty when it has none).</summary>
+    /// <remarks>
+    /// The server never refuses a write because of a logical unique constraint, so when the engine asks the server whether
+    /// a refused write collides with a server row, a violation of one of these names does not count. The names are the
+    /// ones the uniqueness pre-check reports (<see cref="UniquenessViolation.ConstraintName"/>).
+    /// </remarks>
+    public IReadOnlySet<string> LogicalUniqueConstraintNames { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
     /// <summary>Gives every NOT NULL unbounded binary column that holds nothing an empty value, before a row is inserted.</summary>
     /// <remarks>
@@ -3498,18 +3514,21 @@ public abstract class SyncTable
     /// <summary>Whether the server holds the row with the key text.</summary>
     internal abstract Task<bool> ServerHasAsync(string keyText, CancellationToken cancellationToken);
 
-    /// <summary>Whether a server row of this table refers to the given row by its primary key.</summary>
+    /// <summary>Whether a server row of this table refers to the given row by its primary key through a foreign key the database holds (a logical one does not count).</summary>
     internal abstract Task<bool> ServerReferencesAsync(
         string parentTableName,
         string parentKeyText,
         CancellationToken cancellationToken
     );
 
-    /// <summary>Whether another server row holds one of the row's unique values.</summary>
+    /// <summary>Whether another server row holds one of the row's unique values under a constraint the database holds (a logical unique constraint does not count).</summary>
     internal abstract Task<bool> CollidesOnServerAsync(EntityBaseCore local, CancellationToken cancellationToken);
 
     /// <summary>The parents a row refers to by their primary keys (the parent's table and key text, null for no parent).</summary>
     internal abstract IEnumerable<(string TableName, string? KeyText)> ParentsOf(EntityBaseCore row);
+
+    /// <summary>The parents a row refers to through the foreign keys the database holds (<see cref="ParentsOf"/> without the logical ones).</summary>
+    internal abstract IEnumerable<(string TableName, string? KeyText)> RefusableParentsOf(EntityBaseCore row);
 
     /// <summary>The table name, as the row state table records it.</summary>
     internal abstract string TableName { get; }
@@ -3842,7 +3861,7 @@ public sealed class SyncTable<TEntity, TKey> : SyncTable
         CancellationToken cancellationToken
     )
     {
-        if (!_descriptor.ParentReferences.Any(reference => reference.ParentTableName == parentTableName))
+        if (!RefusableReferences.Any(reference => reference.ParentTableName == parentTableName))
         {
             return false;
         }
@@ -3850,7 +3869,7 @@ public sealed class SyncTable<TEntity, TKey> : SyncTable
         var rows = await _source.Writer.GetAllAsync(cancellationToken).ConfigureAwait(false);
 
         return rows.Any(row =>
-            _descriptor.ParentReferences.Any(reference =>
+            RefusableReferences.Any(reference =>
                 reference.ParentTableName == parentTableName
                 && string.Equals(reference.ReadParentKeyText(row), parentKeyText, StringComparison.Ordinal)
             )
@@ -3858,12 +3877,21 @@ public sealed class SyncTable<TEntity, TKey> : SyncTable
     }
 
     internal override async Task<bool> CollidesOnServerAsync(EntityBaseCore local, CancellationToken cancellationToken) =>
-        (await _source.Writer.CheckUniquenessAsync((TEntity)local, cancellationToken).ConfigureAwait(false)).Count > 0;
+        (await _source.Writer.CheckUniquenessAsync((TEntity)local, cancellationToken).ConfigureAwait(false)).Any(violation =>
+            !_descriptor.LogicalUniqueConstraintNames.Contains(violation.ConstraintName)
+        );
 
     internal override IEnumerable<(string TableName, string? KeyText)> ParentsOf(EntityBaseCore row) =>
         _descriptor.ParentReferences.Select(reference =>
             (reference.ParentTableName, reference.ReadParentKeyText((TEntity)row))
         );
+
+    internal override IEnumerable<(string TableName, string? KeyText)> RefusableParentsOf(EntityBaseCore row) =>
+        RefusableReferences.Select(reference => (reference.ParentTableName, reference.ReadParentKeyText((TEntity)row)));
+
+    /// <summary>The foreign keys the database holds (the listed ones that are not logical): the only ones a server refuses a write for.</summary>
+    private IEnumerable<SyncParentReference<TEntity>> RefusableReferences =>
+        _descriptor.ParentReferences.Where(reference => !reference.IsLogical);
 
     internal override object KeyOf(EntityBaseCore row) => _descriptor.ReadKey((TEntity)row)!;
 
@@ -5610,7 +5638,7 @@ public sealed class SyncEngine
     {
         if (local is not null)
         {
-            foreach (var (parentTableName, parentKeyText) in queued.Table.ParentsOf(local))
+            foreach (var (parentTableName, parentKeyText) in queued.Table.RefusableParentsOf(local))
             {
                 if (
                     parentKeyText is not null

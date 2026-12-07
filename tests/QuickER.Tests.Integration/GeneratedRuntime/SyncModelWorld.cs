@@ -470,6 +470,27 @@ internal sealed class SyncModelServer : ISyncModelServerRole
 
     public ISyncServerSource<ModelEventEntity, DateTime> EventSource { get; private set; } = null!;
 
+    /// <summary>論理の制約の親の表 <c>model_logical_parents</c> の書き手（同期のモデルの世界は使わない。決まった形の行だけが使う）</summary>
+    public IRepository<ModelLogicalParentEntity, int> LogicalParents { get; private set; } = null!;
+
+    /// <summary>論理の制約の子の表 <c>model_logical_children</c> の書き手（決まった形の行だけが使う）</summary>
+    public IRepository<ModelLogicalChildrenEntity, int> LogicalChildren { get; private set; } =
+        null!;
+
+    /// <summary>論理の制約の親の表の差分ソース（決まった形の行だけが使う）</summary>
+    public ISyncServerSource<ModelLogicalParentEntity, int> LogicalParentSource
+    {
+        get;
+        private set;
+    } = null!;
+
+    /// <summary>論理の制約の子の表の差分ソース（決まった形の行だけが使う）</summary>
+    public ISyncServerSource<ModelLogicalChildrenEntity, int> LogicalChildSource
+    {
+        get;
+        private set;
+    } = null!;
+
     public static async Task<SyncModelServer> CreateAsync(
         SyncModelFaults faults,
         CancellationToken ct
@@ -545,6 +566,38 @@ internal sealed class SyncModelServer : ISyncModelServerRole
             server.Events,
             SyncModelServerSql.EventChanges,
             SyncModelServerSql.EventKeys,
+            faults
+        );
+
+        // 論理の制約の 2 表（DB に外部キーも一意制約も無い）。書き手と差分ソースを作るだけで、エンジンへ足すのは決まった形の行
+        server.LogicalParents = new SyncModelServerRepository<ModelLogicalParentEntity, int>(
+            new ModelLogicalParentRepository(factory),
+            versions,
+            e => e.LogicalParentId,
+            e => e.RowVer,
+            (e, v) => e.RowVer = v,
+            faults
+        );
+        server.LogicalChildren = new SyncModelServerRepository<ModelLogicalChildrenEntity, int>(
+            new ModelLogicalChildrenRepository(factory),
+            versions,
+            e => e.LogicalChildId,
+            e => e.RowVer,
+            (e, v) => e.RowVer = v,
+            faults
+        );
+        server.LogicalParentSource = new SyncModelServerSource<ModelLogicalParentEntity, int>(
+            sql,
+            server.LogicalParents,
+            SyncModelServerSql.LogicalParentChanges,
+            SyncModelServerSql.LogicalParentKeys,
+            faults
+        );
+        server.LogicalChildSource = new SyncModelServerSource<ModelLogicalChildrenEntity, int>(
+            sql,
+            server.LogicalChildren,
+            SyncModelServerSql.LogicalChildChanges,
+            SyncModelServerSql.LogicalChildKeys,
             faults
         );
 

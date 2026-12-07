@@ -201,9 +201,20 @@ internal sealed class CSharpSyncTableModel
     /// <remarks>
     /// 対象は列ペア 1 組で親の主キーを参照し、親も同期対象のリレーション（自己参照を含む）。削除伝搬が残す行の
     /// 祖先を残すため・ダウンロードが削除の未送信な親を参照する行で止まるため・サーバーへの書き込みの失敗を
-    /// 親の不在として報告するために、エンジンが子の行から親のキーを読む。
+    /// 親の不在として報告するために、エンジンが子の行から親のキーを読む。論理の外部キーの参照は <c>IsLogical = true</c> を持ち、
+    /// 書き込みの失敗の理由の確かめでだけ数えない（親を残す道は数える）。
     /// </remarks>
     public string ParentReferencesBlock { get; init; } = string.Empty;
+
+    /// <summary>
+    /// 記述子の初期化子へ挿入する論理の一意制約の名前の集合（<c>LogicalUniqueConstraintNames = new HashSet&lt;string&gt;(...) { ... }</c>・
+    /// 整形済み・無ければ空文字）
+    /// </summary>
+    /// <remarks>
+    /// エンジンがサーバーに断られた書き込みの理由を確かめるとき、この名前の一意制約の違反を数えない（DB に作らない制約なので、
+    /// サーバーはそれで断らない）。
+    /// </remarks>
+    public string LogicalUniqueConstraintNamesBlock { get; init; } = string.Empty;
 
     /// <summary>
     /// 記述子の初期化子へ挿入する、<c>LocalReferences</c> に載らない外部キーでこの表を参照するテーブル名
@@ -640,8 +651,20 @@ internal sealed class CSharpNavigationModel
     /// <summary>親（参照される側）への参照かどうか</summary>
     public required bool IsParentReference { get; init; }
 
-    /// <summary>カスケード保存/削除の対象（子方向のナビゲーション）かどうか</summary>
+    /// <summary>カスケード保存/削除の対象か（子方向で、リレーションにグラフ保存の対象にしない印が無い）</summary>
     public required bool Cascade { get; init; }
+
+    /// <summary>グラフ保存の対象にしない印のある子方向のナビゲーションか（Entity のナビゲーションでだけ設定）</summary>
+    /// <remarks>
+    /// <para>
+    /// ナビゲーションの XmlDoc の注記と API リファレンスの「種類」の注記が読む。印の子方向は <see cref="Cascade"/> も
+    /// <see cref="IsParentReference"/> も偽で、EditModel と Mapper には載らない。
+    /// </para>
+    /// </remarks>
+    public bool IsExcludedFromGraphSave { get; init; }
+
+    /// <summary>リレーションが論理の外部キー（DB に作らない）か（Entity のナビゲーションでだけ設定）</summary>
+    public bool IsLogical { get; init; }
 
     /// <summary>表示用の型名（コレクションなら要素型を包んだ表記）</summary>
     public required string DisplayTypeName { get; init; }
@@ -669,8 +692,8 @@ internal sealed class CSharpNavigationModel
     /// <c>, ConstraintName = "FK_orders_customers", OnDelete = "Cascade"</c>）。既定値のみなら空文字
     /// </summary>
     /// <remarks>
-    /// 冗長を避けるため「制約名は非 null のとき・参照アクションは <c>NoAction</c> 以外のとき」だけ出力する
-    /// （説明を持たない列で <c>Description</c> を省く既定の流儀と同じ）。C# リバースはこの引数から
+    /// 冗長を避けるため「制約名は非 null のとき・参照アクションは <c>NoAction</c> 以外のとき・<c>IsLogical</c> は論理の外部キーのとき」
+    /// だけ出力する（説明を持たない列で <c>Description</c> を省く既定の流儀と同じ）。C# リバースはこの引数から
     /// 制約名・参照アクションを復元する。
     /// </remarks>
     public string ForeignKeyMetadataArguments { get; init; } = string.Empty;

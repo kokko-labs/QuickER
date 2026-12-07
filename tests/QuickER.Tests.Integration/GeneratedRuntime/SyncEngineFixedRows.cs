@@ -162,6 +162,7 @@ internal static partial class SyncEngineFixedRows
             .. ForeignKeyMismatchRows(),
             .. FailurePathRows(),
             .. SendCancellationRows(),
+            .. LogicalConstraintRows(),
             Row(
                 "apply-held-parent-present-locally-does-not-hold-its-children",
                 "1 回で全部の道で、端末に在るフォルダーが新しい親（端末の未送信の行が名前を持つので保留される）へ移されて保留になっても、"
