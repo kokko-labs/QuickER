@@ -85,7 +85,8 @@ public static partial class DbmlExporter
     /// 使うため独自拡張なしでは書けないテーブルのメモと、DBML がそもそも持たない名前付きクエリ定義・計算列の指定と、
     /// <c>Ref</c> 行の子側の列にならない列に付いた外部キーの印（<see cref="HasForeignKeyMarkerOutsideRelationships"/>）と、
     /// 端点の列を書けないために <c>Ref</c> 行を出さないリレーション（<see cref="ResolveEndpointColumns"/>）と、
-    /// 外部キー・一意制約を DB に作らない指定（論理の制約は本物の制約として書き出す）。
+    /// 外部キー・一意制約を DB に作らない指定（論理の制約は本物の制約として書き出す）と、
+    /// リレーションをグラフ保存の対象にしない指定。
     /// 中身が実際に入っているときだけ返す（空の説明では告知しない）
     /// </remarks>
     public static IReadOnlyList<ExportOmissionKind> DetectOmissions(ErDiagram diagram)
@@ -115,6 +116,8 @@ public static partial class DbmlExporter
             ),
             // DBML は DB に作らない指定を書けないので、論理の制約は本物の制約として書き出す
             (LogicalConstraints.HasAny(diagram), ExportOmissionKind.LogicalConstraint),
+            // DBML はグラフ保存の対象にしない指定を書けないので、取り込むと対象になる
+            (GraphSaveExclusions.HasAny(diagram), ExportOmissionKind.GraphSaveExclusion),
         };
 
         return checks.Where(check => check.Detected).Select(check => check.Kind).ToList();

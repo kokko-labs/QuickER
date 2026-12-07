@@ -39,6 +39,15 @@ internal interface ISyncModelServerRole : ISyncModelSources, IAsyncDisposable
     /// <summary>品目の除外列（サーバーの他者の blob の書き込みと、HTTP のバイナリのエンドポイントが使う）</summary>
     ISyncBinaryColumns<int> ItemBlobs { get; }
 
+    /// <summary>
+    /// 論理の制約の親の表 <c>model_logical_parents</c> の差分ソース（同期のモデルの端末のエンジンは使わない。HTTP のサーバーは
+    /// 生成の同期のエンドポイントが図の全部の表の差分ソースを求めるので登録する。決まった形の行がエンジンに足す）
+    /// </summary>
+    ISyncServerSource<ModelLogicalParentEntity, int> LogicalParentSource { get; }
+
+    /// <summary>論理の制約の子の表 <c>model_logical_children</c> の差分ソース（<see cref="LogicalParentSource"/> と同じ扱い）</summary>
+    ISyncServerSource<ModelLogicalChildrenEntity, int> LogicalChildSource { get; }
+
     /// <summary>SQLite の代役なら接続文字列（外部キーの検査に使う）。実 SQL Server は null（外部キーは DB が強制する）</summary>
     string? SqliteConnectionString { get; }
 
@@ -240,6 +249,8 @@ internal sealed class SyncModelHttpSources : ISyncModelSources, IAsyncDisposable
                 services.AddSingleton(role.LabelSource);
                 services.AddSingleton(role.ItemSource);
                 services.AddSingleton(role.EventSource);
+                services.AddSingleton(role.LogicalParentSource);
+                services.AddSingleton(role.LogicalChildSource);
                 services.AddScoped<IModelFolderRemoteRepository>(
                     _ => new SyncModelFolderRemoteRepository(role.Folders)
                 );
@@ -323,6 +334,18 @@ internal sealed class SyncModelSqlServerServer : ISyncModelServerRole
     public ISyncServerSource<ModelItemEntity, int> ItemSource { get; private set; } = null!;
 
     public ISyncServerSource<ModelEventEntity, DateTime> EventSource { get; private set; } = null!;
+
+    public ISyncServerSource<ModelLogicalParentEntity, int> LogicalParentSource
+    {
+        get;
+        private set;
+    } = null!;
+
+    public ISyncServerSource<ModelLogicalChildrenEntity, int> LogicalChildSource
+    {
+        get;
+        private set;
+    } = null!;
 
     /// <summary>コンテナに新しいデータベースを作り、図の DDL を当てる</summary>
     public static async Task<SyncModelSqlServerServer> CreateAsync(
@@ -430,6 +453,22 @@ internal sealed class SyncModelSqlServerServer : ISyncModelServerRole
             faultingEvents,
             null,
             faults
+        );
+
+        // 論理の制約の 2 表は同期のモデルの端末が同期しない（HTTP のサーバーが登録するためだけの差分ソース。失敗の口は付けない）
+        server.LogicalParentSource = new DirectSyncSource<ModelLogicalParentEntity, int>(
+            sql,
+            new QuickER.Tests.GeneratedSyncModelFixture.Repositories.SqlServer.ModelLogicalParentRepository(
+                factory
+            ),
+            GeneratedSyncTables.ModelLogicalParent
+        );
+        server.LogicalChildSource = new DirectSyncSource<ModelLogicalChildrenEntity, int>(
+            sql,
+            new QuickER.Tests.GeneratedSyncModelFixture.Repositories.SqlServer.ModelLogicalChildrenRepository(
+                factory
+            ),
+            GeneratedSyncTables.ModelLogicalChildren
         );
 
         return server;

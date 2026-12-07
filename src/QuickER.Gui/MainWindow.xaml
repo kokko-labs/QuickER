@@ -3011,6 +3011,17 @@
                     IsChecked="{Binding IsLogical, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                   />
 
+                  <!-- グラフ保存の対象にしない（Include で読むだけ）。多対多では無効。変更は DiagramChangeTracker が単独の 1 履歴で追跡する -->
+                  <CheckBox
+                    x:Name="RelationshipExcludeFromGraphSaveCheckBox"
+                    Margin="0,8,0,0"
+                    Foreground="{StaticResource MutedText}"
+                    Content="{x:Static resources:Strings.Property_RelationshipExcludeFromGraphSave}"
+                    ToolTip="{x:Static resources:Strings.Property_RelationshipExcludeFromGraphSaveTooltip}"
+                    IsEnabled="{Binding CanExcludeFromGraphSave}"
+                    IsChecked="{Binding ExcludeFromGraphSave, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                  />
+
                   <Button
                     Margin="0,14,0,0"
                     Style="{StaticResource PropertyDangerButton}"

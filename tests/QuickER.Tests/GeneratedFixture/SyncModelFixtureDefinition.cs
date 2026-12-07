@@ -24,6 +24,14 @@ namespace QuickER.Tests.GeneratedSyncModelFixture;
 ///   <item><c>model_events</c>: <c>event_at</c>（<b>datetime2</b>・PK）／<c>item_id</c>（int・FK）／<c>memo</c>（nvarchar(40)）／<c>row_ver</c>（rowversion・NULL 許容）</item>
 /// </list>
 /// <para>
+/// ほかに、論理の制約（<c>IsLogical</c>＝DDL に出ない）だけを持つ親子 2 表を持つ。既存の 4 表とは参照し合わず、乱数の世界の
+/// エンジンには入らない（同期の決まった形の行が、行ごとにエンジンへ足す）。
+/// </para>
+/// <list type="bullet">
+///   <item><c>model_logical_parents</c>: <c>logical_parent_id</c>（int・PK）／<c>parent_name</c>（nvarchar(40)）／<c>row_ver</c>（rowversion・NULL 許容）</item>
+///   <item><c>model_logical_children</c>: <c>logical_child_id</c>（int・PK）／<c>logical_parent_id</c>（int・<c>model_logical_parents</c> への<b>論理の FK</b>）／<c>child_code</c>（nvarchar(20)・<b>論理の UNIQUE</b>）／<c>row_ver</c>（rowversion・NULL 許容）</item>
+/// </list>
+/// <para>
 /// FK の参照アクションはすべて NO ACTION（既定）。削除の順序の誤りが例外として表に出る形にする
 /// （CASCADE にすると順序の誤りがデータの黙った喪失へ化け、表明は消失なしの側でしか拾えない）。
 /// </para>
@@ -108,6 +116,33 @@ public static class SyncModelFixtureDefinition
     );
     private static readonly Guid ItemFolderPinRelationshipId = new(
         "c2000000-0000-0000-0000-000000000046"
+    );
+    private static readonly Guid LogicalParentEntityId = new(
+        "c2000000-0000-0000-0000-000000000051"
+    );
+    private static readonly Guid LogicalParentPkColId = new("c2000000-0000-0000-0000-000000000052");
+    private static readonly Guid LogicalParentNameColId = new(
+        "c2000000-0000-0000-0000-000000000053"
+    );
+    private static readonly Guid LogicalParentRowVerColId = new(
+        "c2000000-0000-0000-0000-000000000054"
+    );
+    private static readonly Guid LogicalChildEntityId = new("c2000000-0000-0000-0000-000000000061");
+    private static readonly Guid LogicalChildPkColId = new("c2000000-0000-0000-0000-000000000062");
+    private static readonly Guid LogicalChildParentColId = new(
+        "c2000000-0000-0000-0000-000000000063"
+    );
+    private static readonly Guid LogicalChildCodeColId = new(
+        "c2000000-0000-0000-0000-000000000064"
+    );
+    private static readonly Guid LogicalChildRowVerColId = new(
+        "c2000000-0000-0000-0000-000000000065"
+    );
+    private static readonly Guid LogicalChildCodeUniqueId = new(
+        "c2000000-0000-0000-0000-000000000066"
+    );
+    private static readonly Guid LogicalParentChildRelationshipId = new(
+        "c2000000-0000-0000-0000-000000000071"
     );
 
     /// <summary>モデルベーステスト用の ER 図を決定的に構築する（型は SQL Server 表記）</summary>
@@ -233,10 +268,56 @@ public static class SyncModelFixtureDefinition
             },
         };
 
+        // 論理の制約だけを持つ親子（DB は外部キーも一意制約も持たない）。既存の 4 表とは参照し合わない
+        var logicalParent = new Entity
+        {
+            Id = LogicalParentEntityId,
+            TableName = "model_logical_parents",
+            Columns =
+            {
+                IntKey(LogicalParentPkColId, "logical_parent_id"),
+                Text(LogicalParentNameColId, "parent_name", "nvarchar(40)"),
+                RowVersion(LogicalParentRowVerColId),
+            },
+        };
+
+        var logicalChild = new Entity
+        {
+            Id = LogicalChildEntityId,
+            TableName = "model_logical_children",
+            Columns =
+            {
+                IntKey(LogicalChildPkColId, "logical_child_id"),
+                ForeignKey(LogicalChildParentColId, "logical_parent_id", nullable: false),
+                Text(LogicalChildCodeColId, "child_code", "nvarchar(20)"),
+                RowVersion(LogicalChildRowVerColId),
+            },
+            UniqueConstraints =
+            {
+                new UniqueConstraint
+                {
+                    Id = LogicalChildCodeUniqueId,
+                    Name = "UQ_model_logical_children_child_code",
+                    ColumnIds = { LogicalChildCodeColId },
+                    IsLogical = true,
+                },
+            },
+        };
+
+        var logicalRelationship = Relation(
+            LogicalParentChildRelationshipId,
+            LogicalParentEntityId,
+            LogicalChildEntityId,
+            LogicalParentPkColId,
+            LogicalChildParentColId,
+            "FK_model_logical_children_model_logical_parents"
+        );
+        logicalRelationship.IsLogical = true;
+
         return new ErDiagram
         {
             TargetDbms = "sqlserver",
-            Entities = { folder, label, item, @event },
+            Entities = { folder, label, item, @event, logicalParent, logicalChild },
             Relationships =
             {
                 Relation(
@@ -287,6 +368,7 @@ public static class SyncModelFixtureDefinition
                     FolderPinnedColId,
                     "FK_model_folders_model_items"
                 ),
+                logicalRelationship,
             },
         };
     }

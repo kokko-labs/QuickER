@@ -86,7 +86,8 @@ internal sealed partial class CSharpGenerationModelBuilder
             entitiesByTable.TryAdd(entity.TableName, entity);
         }
 
-        // 子方向（カスケード）の辺。保存側の EnumerateCascadeChildren と同じ向き＝親参照は辿らない
+        // 子方向（カスケード）の辺。保存側の EnumerateCascadeChildren と同じ集合＝親参照と、
+        // グラフ保存の対象にしない印のある子方向は辿らない（印の子は名前付きクエリの Include で読む）
         var edges = new Dictionary<Guid, List<(NavigationInfo Nav, Entity Child)>>();
 
         foreach (var entity in diagram.Entities)
@@ -98,7 +99,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                 foreach (var navigation in navigations)
                 {
                     if (
-                        !navigation.IsParentReference
+                        navigation.IsGraphSaveChild
                         && entitiesByTable.TryGetValue(navigation.TargetTableName, out var child)
                     )
                     {

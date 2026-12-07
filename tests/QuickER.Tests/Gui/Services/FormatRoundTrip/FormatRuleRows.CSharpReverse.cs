@@ -40,6 +40,7 @@ internal static partial class FormatRuleRows
             .. CSharpVerbatimRules(),
             .. CSharpUnnamedForeignKeyRules(),
             .. CSharpTypeTokenRules(),
+            .. CSharpDiagramOnlyFlagRules(),
         ];
 
     /// <summary>CSharpReverseParserTests</summary>

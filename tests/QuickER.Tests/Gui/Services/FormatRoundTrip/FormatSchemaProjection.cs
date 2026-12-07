@@ -360,6 +360,11 @@ internal static class FormatSchemaProjection
             {
                 Add(Facet.LogicalRelationship, key);
             }
+
+            if (relationship.ExcludeFromGraphSave)
+            {
+                Add(Facet.GraphSaveExcluded, key);
+            }
         }
 
         foreach (var query in diagram.Queries)

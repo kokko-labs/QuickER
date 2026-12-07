@@ -119,6 +119,7 @@ Select a relationship and the properties panel lets you edit the following.
 | Key Columns | Rows of column pairs. Each row pairs a referenced column on the source side (primary key columns and unique-constraint columns are the candidates) with a foreign key column on the target side. "+" adds a row, "×" removes one, and a row takes effect once both sides are chosen. Two or more rows make a composite foreign key, and the row order is the column order of the constraint |
 | ON DELETE / ON UPDATE | Referential actions: NoAction / Cascade / SetNull / SetDefault |
 | Logical only (not created in the database) | Makes the relationship a logical foreign key: it is kept in the diagram only, and DDL generation and schema sync never create it in the database (see [Logical constraints](database.md#logical-constraints)). Toggling it is one undo step |
+| Exclude from graph save (load with Include only) | Generated code still loads the child navigation with `Include`, but graph save, `IncludeGraph()` and cascade delete do not follow it (see [Children the graph save does not follow](code-generation.md#children-the-graph-save-does-not-follow)). The database's referential actions are not affected. Disabled for many-to-many, which generates no navigation; the value is kept if the type changes back. Toggling it is one undo step |
 
 - **Many-to-many does not auto-generate a junction table.**
   A many-to-many line represents the concept of "a design that goes through a junction table," and the FK column and referential-action settings are disabled for it.

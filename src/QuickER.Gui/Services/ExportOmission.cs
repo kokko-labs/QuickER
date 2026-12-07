@@ -75,4 +75,7 @@ public enum ExportOmissionKind
 
     /// <summary>外部キー・一意制約を DB に作らない指定（論理の制約。本物の制約として書き出し、取り込むと DB に作る制約になる）</summary>
     LogicalConstraint,
+
+    /// <summary>リレーションをグラフ保存の対象にしない指定（取り込むとグラフ保存の対象になる）</summary>
+    GraphSaveExclusion,
 }

@@ -173,6 +173,8 @@ public static partial class MermaidExporter
             ),
             // Mermaid は DB に作らない指定を書けないので、論理の制約は本物の制約として書き出す
             (LogicalConstraints.HasAny(diagram), ExportOmissionKind.LogicalConstraint),
+            // Mermaid はグラフ保存の対象にしない指定を書けないので、取り込むと対象になる
+            (GraphSaveExclusions.HasAny(diagram), ExportOmissionKind.GraphSaveExclusion),
             (
                 // 型トークンに書けない文字を畳んだ結果、取込の復元で元の表記へ戻らない型（nvarchar(max)・double precision 等）。
                 // 判定は書き出し（NormalizeDataType）と取込の復元（DenormalizeDataType）を実際に往復させて行う

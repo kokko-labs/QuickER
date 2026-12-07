@@ -206,6 +206,7 @@ public sealed class QuickER.Runtime.Sync.SyncOptions
 public sealed class QuickER.Runtime.Sync.SyncParentReference<TEntity> : System.IEquatable<QuickER.Runtime.Sync.SyncParentReference<TEntity>>
     public .ctor(string ParentTableName, System.Func<TEntity, string> ReadParentKeyText)
     public System.Func<TEntity, string> ReadParentKeyText { get; init; }
+    public bool IsLogical { get; init; }
     public string ParentTableName { get; init; }
 
 public sealed class QuickER.Runtime.Sync.SyncPendingChange : System.IEquatable<QuickER.Runtime.Sync.SyncPendingChange>
@@ -294,6 +295,7 @@ public sealed class QuickER.Runtime.Sync.SyncTableDescriptor<TEntity, TKey> : Qu
     public System.Collections.Generic.IReadOnlyList<string> LocalUnboundedBinaryColumnNames { get; init; }
     public System.Collections.Generic.IReadOnlyList<string> UnboundedBinaryColumnNames { get; init; }
     public System.Collections.Generic.IReadOnlyList<string> UnlistedReferencingTableNames { get; init; }
+    public System.Collections.Generic.IReadOnlySet<string> LogicalUniqueConstraintNames { get; init; }
     public System.Func<TEntity, TKey> ReadKey { get; init; }
     public System.Func<TEntity, byte[]> ReadRowVersion { get; init; }
     public System.Func<TKey, object> ServerAfterKeyValue { get; init; }

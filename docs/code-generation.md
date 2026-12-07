@@ -139,7 +139,7 @@ Edit models are not read or written as JSON, so their members are compared with 
 ### Navigation property names
 
 A navigation property is named after the table at the other end.
-A logical relationship or unique constraint is generated like a real one, because it is left out only of the DDL and the schema sync (see [Logical constraints](database.md#logical-constraints)).
+A logical relationship gets its navigations like a real one (see [Logical constraints](#logical-constraints)).
 The parent side gets the plural of the child table (`Orders`), or the singular for a one-to-one relationship, and the child side gets the singular of the parent table (`Customer`).
 
 When two or more relationships join the same parent table and child table, every relationship between them is named after its foreign-key column instead.
@@ -158,6 +158,24 @@ Two one-to-many relationships in opposite directions do not clash and keep their
 
 Two foreign keys that join the same child column to the same parent column are the same foreign key defined twice, and role names cannot tell them apart.
 Generation stops with an error that names both constraints; delete one of them.
+
+### Logical constraints
+
+A relationship or unique constraint marked logical in the diagram (see [Logical constraints](database.md#logical-constraints)) is generated like a real one: it gets the same navigations, `Include` and graph save.
+The difference is that the database does not hold it.
+
+- The attributes carry the flag: `[NavigationReference(..., IsLogical = true)]` on both navigations of a logical relationship, and `[UniqueConstraint(..., IsLogical = true)]` on a logical unique constraint.
+  C# reverse reads the flag back (see [Import and export](import-export.md#c-code-cs)).
+- Only the application checks a logical unique constraint.
+  `CheckUniquenessAsync`, the duplicate check inside an edit model's collection and `ValidateUniqueAsync` count it, while the database accepts a duplicate.
+  The in-memory store accepts a duplicate too, as the database would.
+- `CheckReferencesAsync` counts a logical foreign key, since its child rows still use the row's values (see [Reference pre-check](#reference-pre-check-checkreferencesasync)).
+- A synchronization run does not explain a refused write by a logical constraint (see [Conflicts](#conflicts)).
+
+> **Known limitation**: the generated `QuickErDbContext` configures a logical relationship (`HasOne` / `HasMany` with `HasForeignKey`) and a logical unique constraint (`HasIndex(...).IsUnique()`) as it does a real one, because navigations, `Include` and the ordering of a save need them.
+> EF Core cannot keep a relationship without its foreign key, so `EnsureCreated` and migrations, which QuickER does not use, would create both constraints in the database.
+> When a foreign key refers to a column that only a logical unique constraint makes unique, EF Core treats the column as an alternate key: tracking two rows with the same value fails, while the QuickER and in-memory repositories accept them.
+> Generation names such a foreign key in a warning.
 
 ### Database types and C# types
 
@@ -1100,6 +1118,8 @@ The fetched graph comes back with `RowState = Unchanged`, so the fetch, edit, sa
 > `MarkRemoved()` on a root fetched with `IncludeGraph()` followed by `SaveAsync` therefore deletes every descendant with explicit DELETE statements, even where the foreign keys are `NO ACTION` and the delete would otherwise have been refused.
 > On a diagram where a master table is the parent of transaction tables, deleting one master row that way reaches all the data below it.
 > Fetch only what should be saved together (narrow with manual `Include`), or delete through `DeleteAsync(id)`, which is a single-row delete and lets the database's own referential action have the last word.
+>
+> A relationship excluded from graph save is not part of the closure (see [Children the graph save does not follow](#children-the-graph-save-does-not-follow)), so this fetch and the save stop at it.
 
 ## Graph save (save parent and children in one call)
 
@@ -1199,6 +1219,29 @@ One shape cannot be saved in a single call: deleting a row, adding a new row tha
 With a `NO ACTION` foreign key, writing the new row first is refused by the unique constraint, and deleting the old row first is refused by the foreign key of the rows that still point to it.
 Split it into three saves around a temporary value: add the new row with a temporary value and point the rows at it, then delete the old row, then give the new row its value.
 The in-memory repository accepts the single save, as it does not check foreign keys (see [In-memory repositories for tests](#in-memory-repositories-for-tests-generateinmemoryrepositories)).
+
+### Children the graph save does not follow
+
+A relationship can be excluded from graph save with "Exclude from graph save (load with Include only)" in its properties panel (see [ER diagram editing](er-editor.md#relationships)).
+The child navigation is still generated and `Include` still loads it, but its attribute carries `cascade: false`, so nothing that walks the cascade follows it.
+
+- `SaveAsync` does not write the rows below it: a child marked `Added`, `Updated` or `Removed` there is neither inserted, updated nor deleted, nor counted in the result.
+  The child keeps its `RowState`, since the save did not write it: `AcceptChanges`, the mapper's `AcceptSaved` and the removal of deleted children leave it as it is.
+  Save such children through their own repository.
+- `IncludeGraph()` does not load them, and `MarkAdded(includeChildren: true)` does not mark them.
+- `cascadeDelete` does not delete them, neither in a graph save nor in `ExecuteDeleteAsync`.
+  When the parent row is deleted or its key changes, the database's own referential action decides what happens to them: `NO ACTION` refuses the delete and the save rolls back, `CASCADE` deletes them, and `SET NULL` / `SET DEFAULT` clear their foreign key.
+  A foreign key with `ON DELETE CASCADE` therefore still deletes them in the database.
+  A logical foreign key has no action in the database, so the child rows stay and keep the old value.
+- Before deleting such a parent, call `CheckReferencesAsync`: it counts this foreign key and logical foreign keys too (see [Reference pre-check](#reference-pre-check-checkreferencesasync)).
+
+The flag works only on a relationship that generates navigations.
+A many-to-many relationship generates none, so the flag has no effect there, and generation reports nothing.
+
+Edit models do not get the excluded navigation, for two reasons.
+An edit model mirrors one save unit of a screen, so a child the save never writes must not look editable there.
+A read-only copy would add generated code that still looks like an editable edit model, and the mapper's change tracking and `AcceptSaved` would have to treat it as a third kind of navigation.
+Read such children through the entity's navigation after an `Include`.
 
 ## Save hooks (ISaveHook)
 
@@ -1616,6 +1659,7 @@ It is null for a foreign key that has no name in the database, so tell such a re
 A reference does not always mean the delete fails.
 The database refuses the delete only for `NoAction`.
 With `Cascade` it deletes the child rows together with the row, and with `SetNull` or `SetDefault` it clears the child's foreign key columns.
+A logical foreign key has no action in the database: `OnDelete` reports the action the diagram declares, but the delete goes through and the child rows keep the values.
 Read `OnDelete` to decide whether to refuse the delete, ask the user to confirm it, or let it go through.
 
 The save does not run this check: neither `DeleteAsync` nor a graph save with a removed row calls it.
@@ -1649,7 +1693,8 @@ A reference a user-defined check returns leaves `OnDelete` null unless the check
 
 ### Foreign keys that are not counted
 
-A relationship that DDL does not create as a foreign key is not checked either: a many-to-many relationship, one without column pairs, and one whose columns are not in the diagram.
+A relationship that has no foreign key to check is not checked either: a many-to-many relationship, one without column pairs, and one whose columns are not in the diagram.
+A logical relationship is checked, since its child rows still use the row's values though the database does not hold the foreign key, and so is a relationship excluded from graph save.
 Generation also leaves out two kinds of foreign key and reports each with a warning that names it, because the implementation targets could not give the same answer.
 
 - The child table does not have a single-column primary key (a composite key or none). The QuickER Repository and the in-memory store handle only rows with a single-column key.
@@ -1863,6 +1908,7 @@ They are worth knowing when a test passes in memory and fails against the real t
   A SQL Server UNIQUE constraint instead treats NULLs as equal and allows only one NULL row, and the in-memory store does not reproduce that SQL Server behavior (the QuickER Repository for SQL Server checks by that rule, see [Uniqueness pre-check](#uniqueness-pre-check-checkuniquenessasync)).
   A bulk insert is validated in full before any of it is applied, and a graph save is judged by the state it would leave behind, so it can free a value on one row and take it on another within the same save, and a violation drops the save whole.
   The violation is an `InvalidOperationException`, as a duplicate primary key is, whereas a real database raises its provider's own exception (`SqlException` with error 2627, for one), so a test that branches on the exception type is not backed by the database.
+  A logical unique constraint (see [Logical constraints](#logical-constraints)) is not enforced either, as the database does not hold it.
   The user-defined checks added through `CollectCustomUniquenessChecks` are not enforced, being rules of the application rather than constraints the database holds, and neither is seeding through `InMemoryDataStore.Put` / `InMemorySampleData.Seed`.
 - **Foreign keys are not enforced, and referential actions are not reproduced.**
   The store keeps rows and nothing else, so an insert or update may leave a child pointing at a parent that does not exist, and `DeleteAsync(id)` removes the parent alone, leaving its children behind whatever the foreign key's `ON DELETE` says.
@@ -3540,6 +3586,8 @@ Three more reasons come from the server refusing a write, two for its foreign ke
 `ServerWins` settles them by giving up the local change, in a last-write-wins run as well.
 They are reported only after a write to the server has failed, by looking up the state the failure would follow from, so a run where nothing goes wrong makes no extra call.
 A failure they do not explain, such as a dropped connection, is thrown back to the caller unchanged.
+The lookup counts only constraints the database holds: a logical parent, a logical foreign key that refers to the row and a logical unique constraint do not explain a refusal, so such a failure is thrown back unchanged as well.
+A violation that a user-defined uniqueness check (`CollectCustomUniquenessChecks`) reports under the name of a logical unique constraint is not counted either.
 When the lookup fails in turn, the run throws an `AggregateException` holding the write's failure first and the lookup's second; the change stays unsent, and the next run sends it again.
 
 | `SyncConflictReason` | When | Ways out |

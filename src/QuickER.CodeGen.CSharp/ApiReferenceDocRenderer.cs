@@ -215,6 +215,9 @@ internal sealed class ApiReferenceDocRenderer
                     ? parentReferenceLabel
                     : childCollectionLabel,
                 ["target"] = navigation.TypeName,
+                // 種別の注記（グラフ保存の対象外・論理の外部キー）の文面は言語別のテンプレートが持つ
+                ["is_excluded_from_graph_save"] = navigation.IsExcludedFromGraphSave,
+                ["is_logical"] = navigation.IsLogical,
             })
             .ToList();
 

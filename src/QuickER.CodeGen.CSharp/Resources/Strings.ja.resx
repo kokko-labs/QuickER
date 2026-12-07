@@ -196,6 +196,9 @@
   <data name="CodeGen_Warning_EfCoreNonUniquePrincipalColumn" xml:space="preserve">
     <value>外部キー {0}.{1} → {2}.{3} の参照先の列は、'{2}' の主キーでも 1 列の一意制約でもありません。EF Core は参照先の列を一意（代替キー）とみなすので、同じ値を持つ '{2}' の行を 2 つ追跡すると失敗します。'{2}.{3}' に一意制約を付けるか、主キーを参照してください。</value>
   </data>
+  <data name="CodeGen_Warning_EfCoreLogicalPrincipalKey" xml:space="preserve">
+    <value>外部キー {0}.{1} → {2}.{3} の参照先の列を一意にしているのは、論理の一意制約（DB に作らない制約）だけです。EF Core 版は参照先の列を代替キーとして扱うので、同じ値を持つ '{2}' の行を 2 つ追跡すると失敗し、EnsureCreated とマイグレーションは '{2}.{3}' に一意制約を作ります。QuickER 版とインメモリはこうした行を受けます。</value>
+  </data>
   <data name="CodeGen_Info_ExcludedUnboundedBinaryColumns" xml:space="preserve">
     <value>無制限バイナリ列を SELECT / UPDATE 対象から除外しました:{0}</value>
   </data>

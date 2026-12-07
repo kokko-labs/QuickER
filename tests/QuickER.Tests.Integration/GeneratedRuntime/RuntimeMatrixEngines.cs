@@ -42,6 +42,7 @@ public static class RuntimeMatrixEngines
                 "constraint-violations",
                 "unique-update-collides-or-keeps-own-value",
                 "unique-graph-save-duplicate-is-refused",
+                "graph-save-excluded-logical-unique-is-accepted-and-reported",
             ],
             // 版の無い表で文が当たらない書き込み
             ["IgnoredWrite"] =
@@ -83,6 +84,8 @@ public static class RuntimeMatrixEngines
                 "named-query-include-children-and-self-reference",
                 "named-query-include-role-named-parents",
                 "self-reference-include-children-and-one-to-one",
+                "graph-save-excluded-children-are-read-by-named-query-include",
+                "graph-save-excluded-children-blob-is-stripped-from-named-query-include",
             ],
             // 省略できるパラメータを持つ名前付きクエリ（リモート面の名前付きクエリで組むので 5 つの実装先で流れる）
             ["NamedQueryOptionalParameter"] =
@@ -100,6 +103,7 @@ public static class RuntimeMatrixEngines
                 "key-shape-guidkey",
                 "key-shape-binary",
                 "key-shape-dotted",
+                "graph-save-excluded-logical-foreign-key-is-counted-by-reference-check",
             ],
             // リモート面の CRUD・グラフ保存・保存の競合・null の引数
             ["CrudParityRemote"] =
@@ -161,6 +165,9 @@ public static class RuntimeMatrixEngines
                 "graph-updated-row-takes-unique-value-of-deleted-row-with-children-updated-first",
                 "graph-updated-row-takes-unique-value-of-deleted-row-with-children-removed-first",
                 "self-reference-one-to-one-graph-save",
+                "graph-save-excluded-children-are-not-written",
+                "graph-save-excluded-children-are-not-marked-by-mark-added",
+                "graph-save-excluded-children-are-kept-by-root-delete",
             ],
             // EF Core の再試行する実行戦略
             ["EfCoreExecutionStrategy"] =

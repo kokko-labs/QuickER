@@ -75,7 +75,7 @@ The values of an enumeration such as `relationship_type` are not checked at this
 | `remove_column` | `table_name` ✅, `column_name` ✅ | Remove a column from a table. A UNIQUE constraint that includes the column is removed together with it (a constraint is never silently narrowed to its remaining columns). A relationship that uses the column on either end loses all its column pairs, so it creates no foreign key until you recreate it: the response names each such relationship. Named queries that refer to the column are not changed: the response names each one with what refers to the column, so fix it with `set_query` or remove it with `remove_query` |
 | `set_entity_property` | `table_name` ✅, `new_table_name`, `memo`, `description` | Change a table's name, memo, or description (specify at least one). An empty `new_table_name`, or one that matches another table's name ignoring case, is an error; changing only the letter case of the table's own name is allowed. A call that fails changes none of the given properties |
 | `set_column_property` | `table_name` ✅, `column_name` ✅, `description`, `data_type`, `is_nullable` | Change a column's description, data type, or nullability (specify at least one). [Details](#set_column_property) |
-| `add_relationship` | `source_table` ✅, `target_table` ✅, `relationship_type` ✅ (`OneToOne` / `OneToMany` / `ManyToMany`), `source_columns`, `target_columns`, `constraint_name`, `is_logical` | Add a foreign key between two tables. [Details](#add_relationship) |
+| `add_relationship` | `source_table` ✅, `target_table` ✅, `relationship_type` ✅ (`OneToOne` / `OneToMany` / `ManyToMany`), `source_columns`, `target_columns`, `constraint_name`, `is_logical`, `exclude_from_graph_save` | Add a foreign key between two tables. [Details](#add_relationship) |
 | `remove_relationship` | `source_table` ✅, `target_table` ✅, `constraint_name` | Remove the relationship between two tables. [Details](#remove_relationship) |
 | `set_primary_key` | `table_name` ✅, `columns` ✅ (an array of column names, in key order) | Set the primary key of a table. [Details](#set_primary_key) |
 | `set_unique_constraint` | `table_name` ✅, `columns` ✅ (an array of column names, in declaration order), `name`, `is_logical` | Define or replace (upsert) a UNIQUE constraint on a table. [Details](#set_unique_constraint) |
@@ -85,6 +85,7 @@ The values of an enumeration such as `relationship_type` are not checked at this
 
 The first line names the target DBMS (`Target DBMS: sqlserver`).
 Each relationship line shows its column pairs and constraint name (`Customer → Order (OneToMany, FK: (CustomerId → CustomerId)) [FK_Order_Customer]`), so a composite foreign key is listed with every pair in declaration order.
+A logical relationship adds `, logical` and a relationship excluded from graph save adds `, no-graph-save` inside the parentheses.
 When a composite primary key's own column order differs from the table's column order, the entity block adds a `Primary key order: …` line (omitted when the two agree).
 
 #### `add_column`
@@ -123,6 +124,10 @@ The result reports the name, which `remove_relationship` accepts.
 Give `is_logical` = `true` to add a logical relationship: the diagram and the generated C# code treat it as a foreign key, but the generated DDL and schema sync never create it in the database (see [Logical constraints](database.md#logical-constraints)).
 A logical relationship without `constraint_name` stays unnamed, and its result adds no note about the parent's key.
 Names of logical constraints still count as taken, so another constraint cannot reuse them.
+
+Give `exclude_from_graph_save` = `true` to leave the child table out of graph saves: the generated C# code still loads the children with `Include`, but graph save, `IncludeGraph()` and cascade delete neither write nor delete them (see [Children the graph save does not follow](code-generation.md#children-the-graph-save-does-not-follow)).
+A `ManyToMany` relationship generates no navigation, so `exclude_from_graph_save` = `true` is an error for it.
+No tool changes the flag of an existing relationship: remove the relationship and add it again.
 
 #### `remove_relationship`
 

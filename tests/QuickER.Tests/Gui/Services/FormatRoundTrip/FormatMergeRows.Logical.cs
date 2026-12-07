@@ -5,7 +5,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.Gui.Services.FormatRoundTrip;
 
 /// <summary>
-/// 論理の制約のマージの行（DB 取込・C# リバースは現在の図の論理の制約を保ち、Excel 定義書は取込の印を採る。src/QuickER.Provider/CLAUDE.md「論理の制約と差分」）
+/// 論理の制約のマージの行（DB 取込は現在の図の論理の制約を保ち、Excel 定義書は取込の印を採る。C# リバースの行は FormatMergeRows.CSharpReverseFlags.cs。src/QuickER.Provider/CLAUDE.md「論理の制約と差分」）
 /// </summary>
 internal static partial class FormatMergeRows
 {
@@ -126,7 +126,7 @@ internal static partial class FormatMergeRows
                 )
                 .Current(() => LogicalParentChild(withRelationship: true, logical: true))
                 .Imported(() => LogicalParentChild(withRelationship: true, logical: false))
-                .ImportCarriesLogicalFlags()
+                .ImportCarriesDiagramOnlyFlags()
                 .Expect(e =>
                 {
                     e.Merged.Count("Relationship *", 1).None("Logical relationship *");
@@ -144,7 +144,7 @@ internal static partial class FormatMergeRows
                 )
                 .Current(() => LogicalCustomer(withUnique: true, logical: true))
                 .Imported(() => LogicalCustomer(withUnique: true, logical: false))
-                .ImportCarriesLogicalFlags()
+                .ImportCarriesDiagramOnlyFlags()
                 .Expect(e =>
                 {
                     e.Merged.Count("UniqueSet *", 1).None("Logical unique *");
@@ -166,7 +166,7 @@ internal static partial class FormatMergeRows
                 .Imported(() =>
                     LogicalParentChild(withRelationship: true, logical: true, logicalUnique: true)
                 )
-                .ImportCarriesLogicalFlags()
+                .ImportCarriesDiagramOnlyFlags()
                 .Expect(e =>
                     e.Merged.Single("Logical relationship Parent->Child#0")
                         .Single("Logical unique Child(ParentId)")

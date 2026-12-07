@@ -173,6 +173,7 @@ internal static class ToolArgumentFuzzSeed
                         ["relationship_type"] = "OneToMany",
                         ["constraint_name"] = "FK_Order_Billing",
                         ["is_logical"] = true,
+                        ["exclude_from_graph_save"] = true,
                     }
                 ),
             ],

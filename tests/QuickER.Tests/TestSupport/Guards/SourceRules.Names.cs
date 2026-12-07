@@ -315,7 +315,7 @@ internal static partial class SourceRules
                 ),
                 new(
                     "src/QuickER.CodeReverse.CSharp/CSharpReverseParser.cs",
-                    "varnamed=attribute.ArgumentList?.Arguments.FirstOrDefault(argument=>string.Equals(argument",
+                    "privatestaticAttributeArgumentSyntax?FindNamedArgument(AttributeSyntaxattribute,stringargu",
                     1,
                     "モデルの名前ではない（C# の属性の引数名）"
                 ),

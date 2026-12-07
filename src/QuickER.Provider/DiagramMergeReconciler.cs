@@ -35,9 +35,10 @@ public static class DiagramMergeReconciler
     /// <param name="importedEntities">取込結果のエンティティ（Id・Memo をその場で書き換える）</param>
     /// <param name="importedRelationships">取込結果のリレーション（参照 Id をその場で書き換える）</param>
     /// <param name="preserveExistingMemo">一致エンティティの Memo に現在図の値を温存するか（DB=true / Excel=false）</param>
-    /// <param name="importCarriesLogicalFlags">
-    /// 取込側が論理の制約の印（<see cref="Relationship.IsLogical"/>・<see cref="UniqueConstraint.IsLogical"/>）を運ぶか
-    /// （Excel 定義書=true。DB と C# リバース=false＝現在図の論理の制約を保つ）
+    /// <param name="importCarriesDiagramOnlyFlags">
+    /// 取込側が図だけの印（論理の制約の印 <see cref="Relationship.IsLogical"/>・<see cref="UniqueConstraint.IsLogical"/> と、
+    /// グラフ保存の対象にしない印 <see cref="Relationship.ExcludeFromGraphSave"/>）を運ぶか
+    /// （Excel 定義書と C# リバース=true。DB=false＝現在図の印を保つ）
     /// </param>
     /// <returns>Id 書換え済みのエンティティ・リレーションと、生存クエリ・壊れクエリの一覧・説明上書き件数</returns>
     public static DiagramMergeResult Reconcile(
@@ -45,7 +46,7 @@ public static class DiagramMergeReconciler
         IReadOnlyList<Entity> importedEntities,
         IReadOnlyList<Relationship> importedRelationships,
         bool preserveExistingMemo,
-        bool importCarriesLogicalFlags = false
+        bool importCarriesDiagramOnlyFlags = false
     )
     {
         // 取込結果 Id → 現在図 Id の対応表（エンティティ・列）と、Memo 温存用の現在図エンティティ参照
@@ -164,12 +165,14 @@ public static class DiagramMergeReconciler
         // 同じリレーションは現在図の Id を引き継ぐ（名前付きクエリの Include がリレーションの Id で指すため）
         var relationshipIdMap = MapRelationshipIds(current.Relationships, importedRelationships);
 
-        // 論理の制約は DB に作らないので、DB と C# リバースの取込には現れない。現在図の論理の制約を保つ
-        // （Excel 定義書は論理の制約も書くので、取込側の印をそのまま採る）
+        // 論理の制約は DB に作らないので、DB の取込には現れない。現在図の論理の制約を保つ。
+        // グラフ保存の対象にしない印も DB は運ばないので、現在図の印を保つ
+        // （Excel 定義書と C# リバースは両方の印を書くので、取込側の印をそのまま採る）
         var mergedRelationships = importedRelationships;
 
-        if (!importCarriesLogicalFlags)
+        if (!importCarriesDiagramOnlyFlags)
         {
+            KeepGraphSaveExclusions(current, importedRelationships);
             KeepLogicalUniqueConstraints(current, importedEntities);
             mergedRelationships = KeepLogicalRelationships(
                 current,
@@ -432,7 +435,45 @@ public static class DiagramMergeReconciler
             OnDelete = relationship.OnDelete,
             OnUpdate = relationship.OnUpdate,
             IsLogical = relationship.IsLogical,
+            ExcludeFromGraphSave = relationship.ExcludeFromGraphSave,
         };
+
+    /// <summary>
+    /// 現在図のグラフ保存の対象にしない印を、Id を引き継いだ取込のリレーションに付ける
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 印は DB に現れない（DB 取込は印を運ばない）ので、取り込み直すたびに
+    /// 印が消えないよう、同じリレーション（<see cref="MapRelationshipIds"/> が現在図の Id へ寄せた取込のリレーション）へ
+    /// 現在図の印を写す。論理のリレーションの足し戻しで足した複製は <see cref="CopyRelationship"/> が印を写す。
+    /// </para>
+    /// <para>
+    /// 現在図に印の無いリレーションには触らない（取込が印を運ばないので、取込の側は常に偽）
+    /// </para>
+    /// </remarks>
+    private static void KeepGraphSaveExclusions(
+        ErDiagram current,
+        IReadOnlyList<Relationship> importedRelationships
+    )
+    {
+        var excludedIds = current
+            .Relationships.Where(r => r.ExcludeFromGraphSave)
+            .Select(r => r.Id)
+            .ToHashSet();
+
+        if (excludedIds.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var imported in importedRelationships)
+        {
+            if (excludedIds.Contains(imported.Id))
+            {
+                imported.ExcludeFromGraphSave = true;
+            }
+        }
+    }
 
     /// <summary>
     /// 取込結果のリレーションのうち、現在図の同じリレーションに当たるものの Id を現在図の Id へ書き換え、

@@ -34,7 +34,7 @@ Navigations:
 | Property | Kind | Target entity |
 | --- | --- | --- |
 {{~ for nav in entity.navigations ~}}
-| `{{ nav.name }}` | {{ nav.kind }} | `{{ nav.target }}` |
+| `{{ nav.name }}` | {{ nav.kind }}{{ if nav.is_excluded_from_graph_save }} (excluded from graph save){{ end }}{{ if nav.is_logical }} (logical foreign key: not created in the database){{ end }} | `{{ nav.target }}` |
 {{~ end ~}}
 {{~ end }}
 {{~ if has_contract }}

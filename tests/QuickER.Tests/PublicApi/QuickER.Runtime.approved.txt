@@ -435,6 +435,7 @@ public sealed class QuickER.Runtime.NavigationReferenceAttribute : System.Attrib
     public .ctor(string principalTable, string principalColumn, string dependentTable, string dependentColumn, bool isCollection, bool cascade, bool isParentReference)
     public bool Cascade { get; }
     public bool IsCollection { get; }
+    public bool IsLogical { get; set; }
     public bool IsParentReference { get; }
     public string ConstraintName { get; set; }
     public string DependentColumn { get; }
@@ -719,6 +720,7 @@ public static class QuickER.Runtime.UnboundedBinaryColumns
 
 public sealed class QuickER.Runtime.UniqueConstraintAttribute : System.Attribute
     public .ctor(params string[] propertyNames)
+    public bool IsLogical { get; set; }
     public string Name { get; set; }
     public string[] PropertyNames { get; }
 

@@ -37,6 +37,9 @@ namespace QuickER.Tests.GeneratedBackendParityFixture;
 /// 自己参照の <c>employees</c>（<see cref="AddSelfReferenceTable"/>）と、複合の外部キーの親子 <c>depots</c>・<c>depot_visits</c>
 /// （<see cref="AddCompositeForeignKeyTables"/>）も持つ。
 /// </para>
+/// <para>
+/// グラフ保存の対象にしない印と論理の制約の子 <c>customer_notes</c>（<see cref="AddGraphSaveExcludedNoteTable"/>）も持つ。
+/// </para>
 /// </remarks>
 public static class BackendParityFixtureDefinition
 {
@@ -432,8 +435,119 @@ public static class BackendParityFixtureDefinition
         AddOptionalParameterQuery(diagram);
         AddSelfReferenceTable(diagram);
         AddCompositeForeignKeyTables(diagram);
+        AddGraphSaveExcludedNoteTable(diagram);
 
         return diagram;
+    }
+
+    private static readonly Guid NoteId = new("ba600000-0000-0000-0000-000000000001");
+    private static readonly Guid NotePkColId = new("ba600000-0000-0000-0000-000000000002");
+    private static readonly Guid NoteCustomerColId = new("ba600000-0000-0000-0000-000000000003");
+    private static readonly Guid NoteTitleColId = new("ba600000-0000-0000-0000-000000000004");
+    private static readonly Guid NoteAttachmentColId = new("ba600000-0000-0000-0000-000000000005");
+    private static readonly Guid NoteCustomerTitleUniqueId = new(
+        "ba600000-0000-0000-0000-000000000006"
+    );
+    private static readonly Guid RelCustomerNotes = new("ba600000-0000-0000-0000-000000000101");
+    private static readonly Guid QueryCustomersWithNotes = new(
+        "ba600000-0000-0000-0000-000000000201"
+    );
+
+    /// <summary>
+    /// グラフ保存の対象にしない印の子 <c>customer_notes</c> と、顧客からの論理の 1 対多と、論理の一意制約と、その子を一緒に取る
+    /// 名前付きクエリ <c>ListWithNotes</c> を足す
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>customers 1:N customer_notes</c> は論理の外部キー（<c>IsLogical</c>＝DDL に出ない）で、グラフ保存の対象にしない印
+    /// （<c>ExcludeFromGraphSave</c>）を持つ。顧客のナビゲーション <c>CustomerNotes</c> はカスケードしない子で、グラフ保存・
+    /// <c>MarkAdded(includeChildren: true)</c>・根の削除のカスケードが辿らず、名前付きクエリの Include では取れる（決まった形の
+    /// シナリオが受け持つ）。論理の一意制約（<c>customer_id</c>, <c>note_title</c>）は DB に作らない。
+    /// </para>
+    /// <para>
+    /// <c>attachment</c> は除外する無制限バイナリ（NULL 許容＝未取得状態は null）。<c>note_title</c> はほかの表の列名と重ねない
+    /// （値オブジェクトの型は列名で決まる）。<c>customer_id</c> は顧客の主キーの値オブジェクトを共有する（<c>orders.customer_id</c> と同じ）。
+    /// 乱数の生成器はこの表を作らない。
+    /// </para>
+    /// </remarks>
+    private static void AddGraphSaveExcludedNoteTable(ErDiagram diagram)
+    {
+        diagram.Entities.Add(
+            new Entity
+            {
+                Id = NoteId,
+                TableName = "customer_notes",
+                Columns =
+                {
+                    Key(NotePkColId, "note_id", "int"),
+                    new Column
+                    {
+                        Id = NoteCustomerColId,
+                        Name = "customer_id",
+                        DataType = "int",
+                        IsForeignKey = true,
+                        IsNullable = false,
+                    },
+                    Text(NoteTitleColId, "note_title"),
+                    // 無制限バイナリ（NULL 許容）＝除外対象。未取得状態は null
+                    new Column
+                    {
+                        Id = NoteAttachmentColId,
+                        Name = "attachment",
+                        DataType = "varbinary(max)",
+                        IsNullable = true,
+                    },
+                },
+                UniqueConstraints =
+                {
+                    new UniqueConstraint
+                    {
+                        Id = NoteCustomerTitleUniqueId,
+                        Name = "UQ_customer_notes_customer_title",
+                        ColumnIds = [NoteCustomerColId, NoteTitleColId],
+                        IsLogical = true,
+                    },
+                },
+            }
+        );
+        diagram.Relationships.Add(
+            new Relationship
+            {
+                Id = RelCustomerNotes,
+                Type = RelationshipType.OneToMany,
+                SourceEntityId = CustomerId,
+                TargetEntityId = NoteId,
+                ColumnPairs = [new(CustomerPkColId, NoteCustomerColId)],
+                ConstraintName = "FK_customer_notes_customers",
+                OnDelete = ForeignKeyReferentialAction.NoAction,
+                OnUpdate = ForeignKeyReferentialAction.NoAction,
+                IsLogical = true,
+                ExcludeFromGraphSave = true,
+            }
+        );
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryCustomersWithNotes,
+                EntityId = CustomerId,
+                Name = "ListWithNotes",
+                Returns = QueryReturnShape.List,
+                Parameters =
+                {
+                    new QueryParameter { Name = "minId", Type = "int32" },
+                },
+                Condition = "customer_id >= @minId",
+                OrderBy = { new QueryOrdering { ColumnId = CustomerPkColId } },
+                Includes =
+                {
+                    new QueryInclude
+                    {
+                        RelationshipId = RelCustomerNotes,
+                        End = QueryIncludeEnd.Child,
+                    },
+                },
+            }
+        );
     }
 
     private static readonly Guid DepotId = new("ba500000-0000-0000-0000-000000000001");

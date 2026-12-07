@@ -82,6 +82,15 @@ internal static class BackendParityNotGenerated
                     )
                     .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
                 NotGenerated
+                    .Accepted(
+                        "graph-save-excluded-relationship",
+                        "グラフ保存の外のリレーション（印 ExcludeFromGraphSave）の子と論理の制約（IsLogical）の表 customer_notes の書き込み・読み取り",
+                        "グラフ保存が印の子を書かない・消さない・印を付けないことと、論理の制約をどの実装先も強制せず照会が数えることは、実装先ごとの値（行の数・RowState・戻り値）を期待の手で書く必要があり、決まった形のシナリオが受け持つ。シナリオは SQLite の BackendParityFixture の 5 実装先（リモートのサーバーは QuickER 版 SQLite と EF Core SQLite）で流れ、SQL Server の QuickER 版・EF Core 版は流さない（BackendParitySqlServerRuntimeTests はシナリオの走らせ役を持たない）。SQL Server の QuickER 版の Include の読み手（FOR JSON の射影）が IsParentReference と IsCollection だけを読み Cascade を読まないことは、コードを読んで確かめただけ",
+                        Parity
+                            + "（行 `graph-save-excluded-children-are-not-written` / `graph-save-excluded-children-are-not-marked-by-mark-added` / `graph-save-excluded-children-are-kept-by-root-delete` / `graph-save-excluded-children-are-kept-by-execute-delete` / `graph-save-excluded-children-are-read-by-named-query-include` / `graph-save-excluded-children-blob-is-stripped-from-named-query-include` / `graph-save-excluded-logical-unique-is-accepted-and-reported` / `graph-save-excluded-logical-foreign-key-is-counted-by-reference-check`）"
+                    )
+                    .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
+                NotGenerated
                     .Pending(
                         "other-dialects",
                         "SQLite 以外の方言の乱数の列",

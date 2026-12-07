@@ -104,6 +104,7 @@ internal static class FormatShapeFeatures
         new("rel:named", d => d.Relationships.Any(r => r.ConstraintName is not null)),
         new("rel:unnamed", d => d.Relationships.Any(r => r.ConstraintName is null)),
         new("rel:logical", d => d.Relationships.Any(r => r.IsLogical)),
+        new("rel:graph-save-excluded", d => d.Relationships.Any(r => r.ExcludeFromGraphSave)),
         new(
             "rel:referential-action",
             d =>

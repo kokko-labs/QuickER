@@ -336,6 +336,12 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Warning_EfCoreLogicalPrincipalKey {
+            get {
+                return ResourceManager.GetString("CodeGen_Warning_EfCoreLogicalPrincipalKey", resourceCulture);
+            }
+        }
+
         public static string CodeGen_Info_ExcludedUnboundedBinaryColumns {
             get {
                 return ResourceManager.GetString("CodeGen_Info_ExcludedUnboundedBinaryColumns", resourceCulture);

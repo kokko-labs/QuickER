@@ -196,6 +196,9 @@
   <data name="CodeGen_Warning_EfCoreNonUniquePrincipalColumn" xml:space="preserve">
     <value>The foreign key {0}.{1} → {2}.{3} refers to a column that is neither the primary key of '{2}' nor the only column of a unique constraint. EF Core treats the referenced column as unique (an alternate key), so tracking two rows of '{2}' with the same value fails. Give '{2}.{3}' a unique constraint, or refer to the primary key.</value>
   </data>
+  <data name="CodeGen_Warning_EfCoreLogicalPrincipalKey" xml:space="preserve">
+    <value>The foreign key {0}.{1} → {2}.{3} refers to a column that only a logical unique constraint makes unique (the constraint is not created in the database). The EF Core repository treats the referenced column as an alternate key: tracking two rows of '{2}' with the same value fails, and EnsureCreated and migrations create a unique constraint on '{2}.{3}'. The QuickER repository and the in-memory repository accept such rows.</value>
+  </data>
   <data name="CodeGen_Info_ExcludedUnboundedBinaryColumns" xml:space="preserve">
     <value>Excluded unbounded binary columns from SELECT / UPDATE:{0}</value>
   </data>

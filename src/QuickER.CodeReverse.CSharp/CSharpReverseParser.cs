@@ -32,9 +32,13 @@ namespace QuickER.CodeReverse.CSharp;
 ///     主キーの列は <c>?</c> が付いていても NOT NULL（<see cref="ColumnNullability.AllowsNull"/>）</item>
 ///   <item>説明＝<c>[DbColumnMeta].Description</c> / <c>[DbTableMeta].Description</c></item>
 ///   <item>UNIQUE 制約＝クラスレベルの <c>[UniqueConstraint("PropA", "PropB", Name = "UQ_…")]</c>
-///     （プロパティ名 → 同クラスの <c>[Column]</c> → 復元済み列 Id へ逆写像。構成列が解決できない制約は制約ごとスキップ＋警告）</item>
+///     （プロパティ名 → 同クラスの <c>[Column]</c> → 復元済み列 Id へ逆写像。構成列が解決できない制約は制約ごとスキップ＋警告）。
+///     名前付き引数 <c>IsLogical = true</c> は論理の一意制約（<see cref="UniqueConstraint.IsLogical"/>）</item>
 ///   <item>リレーション＝<c>[NavigationReference]</c>（端点 4 つ組で双方向の重複を一意化）＋
-///     名前付き引数 <c>ConstraintName</c> / <c>OnDelete</c> / <c>OnUpdate</c> による外部キーメタデータ</item>
+///     名前付き引数 <c>ConstraintName</c> / <c>OnDelete</c> / <c>OnUpdate</c> による外部キーメタデータ。
+///     名前付き引数 <c>IsLogical = true</c> はどちらかの側にあれば論理のリレーション（<see cref="Relationship.IsLogical"/>）、
+///     子の側のナビゲーション（<c>isParentReference</c> が <c>false</c>）の <c>cascade</c> が <c>false</c> なら
+///     グラフ保存の対象にしないリレーション（<see cref="Relationship.ExcludeFromGraphSave"/>）</item>
 /// </list>
 /// </para>
 /// <para>
@@ -323,6 +327,7 @@ public sealed class CSharpReverseParser
                 {
                     Name = NullIfBlank(ReadNamedArgument(attribute, "Name")),
                     ColumnIds = columnIds,
+                    IsLogical = ReadNamedTrue(attribute, "IsLogical"),
                 }
             );
         }
@@ -770,6 +775,10 @@ public sealed class CSharpReverseParser
             group.ConstraintName ??= nav.ConstraintName;
             group.OnDeleteToken ??= nav.OnDeleteToken;
             group.OnUpdateToken ??= nav.OnUpdateToken;
+            // 論理の印は両側に同じ値が刻まれるが、片側だけ手で書いた印も拾う
+            group.IsLogical |= nav.IsLogical;
+            // グラフ保存の対象にしない印は子の側のナビゲーションだけが表す（親参照の側の cascade は常に false）
+            group.ExcludeFromGraphSave |= nav.ExcludesFromGraphSave;
         }
 
         var relationships = new List<Relationship>();
@@ -841,6 +850,8 @@ public sealed class CSharpReverseParser
                 ConstraintName = group.ConstraintName,
                 OnDelete = onDelete ?? ForeignKeyReferentialAction.NoAction,
                 OnUpdate = onUpdate ?? ForeignKeyReferentialAction.NoAction,
+                IsLogical = group.IsLogical,
+                ExcludeFromGraphSave = group.ExcludeFromGraphSave,
             };
 
             relationships.Add(relationship);
@@ -1023,7 +1034,13 @@ public sealed class CSharpReverseParser
             // 空・空白のみの制約名は「未指定」として扱う（UNIQUE 制約の Name と同じ規則）
             ConstraintName: NullIfBlank(ReadNamedArgument(attribute, "ConstraintName")),
             OnDeleteToken: ReadNamedArgument(attribute, "OnDelete"),
-            OnUpdateToken: ReadNamedArgument(attribute, "OnUpdate")
+            OnUpdateToken: ReadNamedArgument(attribute, "OnUpdate"),
+            IsLogical: ReadNamedTrue(attribute, "IsLogical"),
+            // 子の側（isParentReference が false のリテラル）で cascade が false のリテラルのときだけ印とみなす。
+            // 引数が足りない・リテラルでない値は読めないので、印の無いリレーション（保守側＝グラフ保存が辿る）として読む
+            ExcludesFromGraphSave: positional.Count >= NavigationParameterNames.Length
+                && IsFalseLiteral(positional[5])
+                && IsFalseLiteral(positional[6])
         );
     }
 
@@ -1085,7 +1102,28 @@ public sealed class CSharpReverseParser
     /// <summary>指定した属性 1 件の名前付き引数（<c>Name = "..."</c>）を文字列として取得する</summary>
     private static string? ReadNamedArgument(AttributeSyntax attribute, string argumentName)
     {
-        var named = attribute.ArgumentList?.Arguments.FirstOrDefault(argument =>
+        var named = FindNamedArgument(attribute, argumentName);
+
+        return named is null ? null : ReadStringLiteral(named);
+    }
+
+    /// <summary>指定した属性 1 件の名前付き引数が <c>true</c> リテラルか（無い・それ以外の式は false）</summary>
+    private static bool ReadNamedTrue(AttributeSyntax attribute, string argumentName)
+    {
+        var named = FindNamedArgument(attribute, argumentName);
+
+        return named is not null && ReadBooleanLiteral(named);
+    }
+
+    /// <summary>指定した属性 1 件の名前付き引数（<c>Name = ...</c>。無ければ null）</summary>
+    /// <remarks>
+    /// <para>引数の名前は C# の識別子なので序数で比べる（図の名前でないので SchemaNames の規則を当てない）。</para>
+    /// </remarks>
+    private static AttributeArgumentSyntax? FindNamedArgument(
+        AttributeSyntax attribute,
+        string argumentName
+    ) =>
+        attribute.ArgumentList?.Arguments.FirstOrDefault(argument =>
             string.Equals(
                 argument.NameEquals?.Name.Identifier.Text,
                 argumentName,
@@ -1093,8 +1131,9 @@ public sealed class CSharpReverseParser
             )
         );
 
-        return named is null ? null : ReadStringLiteral(named);
-    }
+    /// <summary>属性引数の式が <c>false</c> リテラルか（それ以外・不明は false）</summary>
+    private static bool IsFalseLiteral(AttributeArgumentSyntax argument) =>
+        argument.Expression.IsKind(SyntaxKind.FalseLiteralExpression);
 
     /// <summary>属性名を単純名（名前空間・<c>Attribute</c> 接尾辞を除いた識別子）へ正規化する</summary>
     private static string GetSimpleAttributeName(AttributeSyntax attribute)
@@ -1129,7 +1168,11 @@ public sealed class CSharpReverseParser
         argument.Expression.IsKind(SyntaxKind.TrueLiteralExpression);
 
     /// <summary><c>[NavigationReference]</c> の端点情報（重複一意化・リレーション組み立てに使う）</summary>
-    /// <remarks>末尾 3 つは名前付き引数由来の外部キーメタデータ（未指定は <c>null</c>・トークンは未検証の生文字列）。</remarks>
+    /// <remarks>
+    /// <c>ConstraintName</c>・<c>OnDeleteToken</c>・<c>OnUpdateToken</c> は名前付き引数由来の外部キーメタデータ（未指定は <c>null</c>・トークンは未検証の生文字列）。
+    /// <c>IsLogical</c> は名前付き引数 <c>IsLogical</c> が <c>true</c> リテラルか、<c>ExcludesFromGraphSave</c> は子の側のナビゲーションの
+    /// <c>cascade</c> が <c>false</c> リテラルか。
+    /// </remarks>
     private sealed record NavigationInfo(
         string PrincipalTable,
         string PrincipalColumn,
@@ -1138,7 +1181,9 @@ public sealed class CSharpReverseParser
         bool IsCollection,
         string? ConstraintName,
         string? OnDeleteToken,
-        string? OnUpdateToken
+        string? OnUpdateToken,
+        bool IsLogical,
+        bool ExcludesFromGraphSave
     );
 
     /// <summary>双方向ナビの重複一意化キー（端点 4 つ組）</summary>
@@ -1163,5 +1208,11 @@ public sealed class CSharpReverseParser
 
         /// <summary>コードで指定されていた <c>ON UPDATE</c> トークン（未指定は <c>null</c>）</summary>
         public string? OnUpdateToken { get; set; }
+
+        /// <summary>どちらかの側が論理の印を持つか</summary>
+        public bool IsLogical { get; set; }
+
+        /// <summary>子の側のナビゲーションがグラフ保存の対象にしない印を持つか</summary>
+        public bool ExcludeFromGraphSave { get; set; }
     }
 }

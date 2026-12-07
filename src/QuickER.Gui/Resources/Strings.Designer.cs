@@ -1102,6 +1102,18 @@ namespace QuickER.Resources {
             }
         }
 
+        public static string Property_RelationshipExcludeFromGraphSave {
+            get {
+                return ResourceManager.GetString("Property_RelationshipExcludeFromGraphSave", resourceCulture);
+            }
+        }
+
+        public static string Property_RelationshipExcludeFromGraphSaveTooltip {
+            get {
+                return ResourceManager.GetString("Property_RelationshipExcludeFromGraphSaveTooltip", resourceCulture);
+            }
+        }
+
         public static string Property_AddRelationshipColumnPairTooltip {
             get {
                 return ResourceManager.GetString("Property_AddRelationshipColumnPairTooltip", resourceCulture);
@@ -1765,6 +1777,12 @@ namespace QuickER.Resources {
             }
         }
 
+        public static string TableDoc_Header_GraphSave {
+            get {
+                return ResourceManager.GetString("TableDoc_Header_GraphSave", resourceCulture);
+            }
+        }
+
         public static string TableDoc_Header_ConstraintName {
             get {
                 return ResourceManager.GetString("TableDoc_Header_ConstraintName", resourceCulture);
@@ -1976,6 +1994,12 @@ namespace QuickER.Resources {
         public static string ExportOmission_LogicalConstraint {
             get {
                 return ResourceManager.GetString("ExportOmission_LogicalConstraint", resourceCulture);
+            }
+        }
+
+        public static string ExportOmission_GraphSaveExclusion {
+            get {
+                return ResourceManager.GetString("ExportOmission_GraphSaveExclusion", resourceCulture);
             }
         }
 
@@ -2369,6 +2393,12 @@ namespace QuickER.Resources {
             }
         }
 
+        public static string TableDoc_RelUnknownGraphSave {
+            get {
+                return ResourceManager.GetString("TableDoc_RelUnknownGraphSave", resourceCulture);
+            }
+        }
+
         public static string TableDoc_UniqueConstraintMixedLogical {
             get {
                 return ResourceManager.GetString("TableDoc_UniqueConstraintMixedLogical", resourceCulture);
@@ -2665,6 +2695,12 @@ namespace QuickER.Resources {
         public static string Tool_RelationshipTypeInvalid {
             get {
                 return ResourceManager.GetString("Tool_RelationshipTypeInvalid", resourceCulture);
+            }
+        }
+
+        public static string Tool_RelationshipGraphSaveExclusionManyToMany {
+            get {
+                return ResourceManager.GetString("Tool_RelationshipGraphSaveExclusionManyToMany", resourceCulture);
             }
         }
 

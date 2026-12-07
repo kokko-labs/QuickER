@@ -1102,6 +1102,8 @@ public static partial class BackendParityScenarios
         .. SelfReferenceScenarios(),
         .. ReferenceCheckScenarios(),
         .. UniquenessCheckScenarios(),
+        // グラフ保存の外のリレーションと論理の制約（要望 B2）
+        .. GraphSaveExcludedScenarios(),
     ];
 
     /// <summary>

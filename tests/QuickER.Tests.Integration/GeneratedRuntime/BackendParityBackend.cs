@@ -316,7 +316,8 @@ public sealed class ParityBackend : IAsyncDisposable
                 new InMemoryMainRegionNoteRepository(store),
                 new InMemoryEmployeeRepository(store),
                 new InMemoryDepotRepository(store),
-                new InMemoryDepotVisitRepository(store)
+                new InMemoryDepotVisitRepository(store),
+                new InMemoryCustomerNoteRepository(store)
             );
 
             return new ParityBackend(kind, provider, outside, hooks, null, null);
@@ -343,7 +344,8 @@ public sealed class ParityBackend : IAsyncDisposable
             outsideProvider.GetRequiredService<IMainRegionNoteRepository>(),
             outsideProvider.GetRequiredService<IEmployeeRepository>(),
             outsideProvider.GetRequiredService<IDepotRepository>(),
-            outsideProvider.GetRequiredService<IDepotVisitRepository>()
+            outsideProvider.GetRequiredService<IDepotVisitRepository>(),
+            outsideProvider.GetRequiredService<ICustomerNoteRepository>()
         );
         var storage = new CompositeDisposable(outsideProvider, db);
 
@@ -568,6 +570,16 @@ public sealed class ParityBackend : IAsyncDisposable
         )
         {
             rows.Add(ParityFormat.DepotVisit(visit));
+        }
+
+        // グラフ保存の外の子（論理の外部キー・論理の一意制約。除外 blob の attachment は 16 進で含める）
+        foreach (
+            var note in (
+                await Outside.CustomerNotes.Query().WithUnboundedBinary().ToListAsync(ct)
+            ).OrderBy(n => n.NoteId.Value)
+        )
+        {
+            rows.Add(ParityFormat.CustomerNote(note, includeBlob: true));
         }
 
         return rows;
@@ -1328,7 +1340,8 @@ public sealed record ParityRepositories(
     IMainRegionNoteRepository RegionNotes,
     IEmployeeRepository Employees,
     IDepotRepository Depots,
-    IDepotVisitRepository DepotVisits
+    IDepotVisitRepository DepotVisits,
+    ICustomerNoteRepository CustomerNotes
 );
 
 /// <summary>エンティティ・例外を、実装先に依らない文字列へ整える</summary>
@@ -1345,6 +1358,7 @@ public static class ParityFormat
             EmployeeEntity e => $"employees/{e.Id?.Value}",
             DepotEntity d => $"depots/{d.DepotId?.Value}",
             DepotVisitEntity v => $"depot_visits/{v.VisitId?.Value}",
+            CustomerNoteEntity n => $"customer_notes/{n.NoteId?.Value}",
             _ => KeyShapes.KeyOf(entity)
                 ?? throw new ArgumentException(entity.GetType().Name, nameof(entity)),
         };
@@ -1372,6 +1386,15 @@ public static class ParityFormat
     /// <summary>拠点の訪問の列（複合の外部キーの子）</summary>
     public static string DepotVisit(DepotVisitEntity v) =>
         $"{KeyOf(v)} country={Text(v.VisitCountry?.Value)} site={Id(v.VisitSite?.Value)}";
+
+    /// <summary>顧客のメモの列（グラフ保存の外の子。<paramref name="includeBlob"/> のときだけ除外 blob を含める）</summary>
+    public static string CustomerNote(CustomerNoteEntity n, bool includeBlob)
+    {
+        var text =
+            $"{KeyOf(n)} customer={Id(n.CustomerId?.Value)} title={Text(n.NoteTitle?.Value)}";
+
+        return includeBlob ? $"{text} attachment={Hex(n.Attachment?.Value)}" : text;
+    }
 
     /// <summary>注文の列（<paramref name="includeBlobs"/> のときだけ除外 blob を含める）</summary>
     public static string Order(OrderEntity o, bool includeBlobs)
@@ -1412,6 +1435,7 @@ public static class ParityFormat
                 EmployeeEntity e => Employee(e),
                 DepotEntity d => Depot(d),
                 DepotVisitEntity v => DepotVisit(v),
+                CustomerNoteEntity n => CustomerNote(n, includeBlob: false),
                 _ => entity.GetType().Name,
             };
             lines.Add($"{new string(' ', depth * 2)}{entity.RowState} {columns}");

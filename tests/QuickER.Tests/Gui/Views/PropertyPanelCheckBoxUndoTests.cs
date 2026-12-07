@@ -13,7 +13,7 @@ using static QuickER.Tests.TestSupport.WpfApplicationTestSupport;
 namespace QuickER.Tests.Gui.Views;
 
 /// <summary>
-/// プロパティパネルのチェックボックス（列一覧の NULL・リレーションと一意制約の論理の印）を切り替えると、実ウィンドウの束縛を
+/// プロパティパネルのチェックボックス（列一覧の NULL・リレーションと一意制約の論理の印・リレーションのグラフ保存の対象にしない印）を切り替えると、実ウィンドウの束縛を
 /// 通って ViewModel へ届き、履歴に 1 件積まれ、Undo 1 回で元へ戻り Redo でまた変わることと、論理のリレーションの線が
 /// キャンバスで破線になることを検証するテストクラス
 /// </summary>
@@ -43,18 +43,20 @@ public class PropertyPanelCheckBoxUndoTests
     /// <param name="Find">チェックボックスを取り出す</param>
     /// <param name="Read">チェックボックスに結んだ ViewModel の値を読む</param>
     /// <param name="AssertCanvas">ViewModel の値に対するキャンバスの表明（無ければ null）</param>
+    /// <param name="AfterRedo">Redo の後に流す追加の表明（無ければ null）</param>
     public sealed record CheckBoxRow(
         string Id,
         Action<MainViewModel> Select,
         Func<MainWindow, MainViewModel, CheckBox> Find,
         Func<MainViewModel, bool> Read,
-        Action<MainWindow, MainViewModel, bool>? AssertCanvas
+        Action<MainWindow, MainViewModel, bool>? AssertCanvas,
+        Action<MainWindow, MainViewModel, CheckBox>? AfterRedo = null
     )
     {
         public override string ToString() => Id;
     }
 
-    /// <summary>チェックボックスの行（列一覧の NULL・リレーションの論理の印〔線と自己参照のループ〕・一意制約の論理の印）</summary>
+    /// <summary>チェックボックスの行（列一覧の NULL・リレーションの論理の印〔線と自己参照のループ〕・リレーションのグラフ保存の対象にしない印・一意制約の論理の印）</summary>
     public static TheoryData<CheckBoxRow> Rows =>
         new()
         {
@@ -78,6 +80,23 @@ public class PropertyPanelCheckBoxUndoTests
                 (window, _) => (CheckBox)window.FindName("RelationshipIsLogicalCheckBox")!,
                 vm => vm.Relationships[1].IsLogical,
                 (window, vm, dashed) => AssertDash<Ellipse>(window, vm.Relationships[1], dashed)
+            ),
+            new CheckBoxRow(
+                "relationship-exclude-from-graph-save",
+                vm => vm.SelectedRelationship = vm.Relationships[0],
+                (window, _) =>
+                    (CheckBox)window.FindName("RelationshipExcludeFromGraphSaveCheckBox")!,
+                vm => vm.Relationships[0].ExcludeFromGraphSave,
+                // グラフ保存の対象にしない印は線の形を変えない（破線は論理の印だけ）
+                (window, vm, _) => AssertDash<Line>(window, vm.Relationships[0], false),
+                // 多対多に変えると印を付けられない（チェックボックスが無効になる）
+                (window, vm, checkBox) =>
+                {
+                    vm.Relationships[0].Type = RelationshipType.ManyToMany;
+                    window.UpdateLayout();
+                    DoEvents();
+                    checkBox.IsEnabled.Should().BeFalse("多対多のリレーションには印を付けられない");
+                }
             ),
             new CheckBoxRow(
                 "unique-constraint-logical",
@@ -135,6 +154,7 @@ public class PropertyPanelCheckBoxUndoTests
                         row.Read(vm).Should().Be(!initial, "Redo でまた変わる");
                         checkBox.IsChecked.Should().Be(!initial);
                         row.AssertCanvas?.Invoke(window, vm, !initial);
+                        row.AfterRedo?.Invoke(window, vm, checkBox);
                     }
                 )
         );

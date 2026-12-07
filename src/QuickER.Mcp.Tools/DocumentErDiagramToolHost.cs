@@ -402,7 +402,7 @@ public static partial class DocumentErDiagramToolHost
                 var targetName = target?.TableName ?? "(unknown)";
                 sb.Append(
                         ToolResponseText.ToSingleLine(
-                            $"  {sourceName} → {targetName} ({rel.Type}{DescribeColumnPairs(rel, source, target)}{(rel.IsLogical ? ", logical" : string.Empty)}){DescribeConstraintName(rel, ddlNames)}"
+                            $"  {sourceName} → {targetName} ({rel.Type}{DescribeColumnPairs(rel, source, target)}{(rel.IsLogical ? ", logical" : string.Empty)}{(rel.ExcludeFromGraphSave ? ", no-graph-save" : string.Empty)}){DescribeConstraintName(rel, ddlNames)}"
                         )
                     )
                     .Append('\n');
@@ -820,6 +820,14 @@ public static partial class DocumentErDiagramToolHost
             );
         }
 
+        // 多対多は外部キーの列ペアを持たず、グラフ保存の対象にもならないので印を断る（GUI ホストと同じ位置・文）
+        var excludeFromGraphSave = GetBool(args, "exclude_from_graph_save") ?? false;
+
+        if (excludeFromGraphSave && relType == RelationshipType.ManyToMany)
+        {
+            return (GraphSaveExclusionManyToManyMessage, false);
+        }
+
         var (columnPairs, pairError) = ResolveRelationshipColumnPairs(
             source,
             target,
@@ -895,6 +903,7 @@ public static partial class DocumentErDiagramToolHost
                 ColumnPairs = columnPairs!,
                 ConstraintName = constraintName,
                 IsLogical = isLogical,
+                ExcludeFromGraphSave = excludeFromGraphSave,
             }
         );
 
@@ -1016,6 +1025,10 @@ public static partial class DocumentErDiagramToolHost
     /// <summary>リレーションの両端のテーブル名が無いときの文言</summary>
     private const string SourceAndTargetTableRequiredMessage =
         "source_table and target_table are required.";
+
+    /// <summary>多対多のリレーションにグラフ保存の対象にしない印を付けようとしたときの文言（GUI の resx の中立と同じ文）</summary>
+    private const string GraphSaveExclusionManyToManyMessage =
+        "exclude_from_graph_save cannot be true for a ManyToMany relationship (a ManyToMany relationship generates no navigation for graph save to follow).";
 
     /// <summary>制約名が図の中のほかの制約名とぶつかるときの文言（{0}＝名前・{1}＝省略すれば自動で決まる引数の名前）</summary>
     private const string ConstraintNameTakenMessageFormat =

@@ -113,4 +113,21 @@ public class Relationship
     /// </remarks>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsLogical { get; set; }
+
+    /// <summary>親から子へのナビゲーションをグラフ保存の対象にしないか（既定は <c>false</c>＝グラフ保存で子も書く）</summary>
+    /// <remarks>
+    /// <para>
+    /// 印のあるリレーションの親から子へのナビゲーションは、生成コードのグラフ保存・<c>IncludeGraph()</c>・
+    /// <c>MarkAdded(includeChildren: true)</c>・<c>cascadeDelete</c> の閉包から外れる。名前付きクエリの Include では子を読める。
+    /// </para>
+    /// <para>
+    /// 生成器がナビゲーションを作るリレーション（多対多でなく、列ペアがちょうど 1 組）でだけ効く。
+    /// ほかのリレーションでも値は保つ（列ペア・種類を変えればまた効く）。図が印を持つかの判定は <see cref="GraphSaveExclusions.HasAny"/>。
+    /// </para>
+    /// <para>
+    /// 図ファイルには <c>true</c> のときだけ書く（キーが無ければ <c>false</c>。使っていない図のファイルは保存で変わらない）
+    /// </para>
+    /// </remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ExcludeFromGraphSave { get; set; }
 }

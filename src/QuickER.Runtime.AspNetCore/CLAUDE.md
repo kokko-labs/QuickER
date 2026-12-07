@@ -206,7 +206,8 @@ Kestrel は本文の読み取りの例外を先に投げ、`RequestAborted` は�
 - blob はバイナリのエンドポイントだけで運ぶ。除外した無制限バイナリ列を、JSON の通信では値として運ばない。
 - サーバーのエンジン（`RemoteServerEngine.ExecuteAsync`＝JSON のエンドポイントがすべて通る 1 か所）は次の 2 つを行う。
   - 処理の間、`UnboundedBinaryColumns.EnterRemoteRequest()` の印（Core・AsyncLocal）を立てる。同時に走る別の要求と呼び出し元には見えず、入れ子は破棄で外の状態へ戻る。
-  - 処理が返したエンティティ（単体か列・カスケードの子も）の除外列を `UnboundedBinaryColumns.StripExcludedFromResult` で未取得の値へ戻してから書く。射影の DTO・件数・応答の封筒はエンティティでないので触らない（除外列を参照する射影は値を運ぶ）。戻すのは返すエンティティそのもので、要求の中で後に保存が無く、リポジトリは変更の追跡が持たないエンティティを返すため（EF Core は読み取りの前に作り読み取りの後に破棄する DbContext、インメモリは複製）。
+  - 処理が返したエンティティ（単体か列・`[NavigationReference]` のナビゲーションで一緒に読んだエンティティの全部）の除外列を `UnboundedBinaryColumns.StripExcludedFromResult` で未取得の値へ戻してから書く。射影の DTO・件数・応答の封筒はエンティティでないので触らない（除外列を参照する射影は値を運ぶ）。戻すのは返すエンティティそのもので、要求の中で後に保存が無く、リポジトリは変更の追跡が持たないエンティティを返すため（EF Core は読み取りの前に作り読み取りの後に破棄する DbContext、インメモリは複製）。
+    - 歩きは子方向・親参照の区別なく全部のナビゲーションを辿る（参照の等値の訪問済みの集合で循環を止める）。カスケードの子だけを辿ると、グラフ保存の対象にしない印のナビゲーションで Include した子の除外列が値のまま届く。ガード：`CodegenCaseTests` の行 `code-navigation-excluded-from-graph-save`（exec `strip-walks-excluded-children`）。mutation 実証済み。
 - EF Core のリポジトリは、印が立っている間だけ、SaveChanges の前に毎回 `KeepStoredUnboundedBinaries`（更新する行の除外列の元の値を今の値にして未変更にする）を通す。送られてくる除外列は未取得なので、全列を書くと保存済みの blob が NULL や空になるため。
   - 毎回通すのは、後勝ちのやり直しで保存先の値を元の値として取り込む（`OriginalValues.SetValues`）と元の値が blob に戻り、次の変更の検出が除外列を書き換えた列として扱うため。
   - 挿入は送られた値を書く。直結の EF Core は全列を読み書きする（印が無い）。

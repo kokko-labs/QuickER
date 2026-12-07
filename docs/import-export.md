@@ -37,6 +37,7 @@ For C# code, see [C# code](#c-code-cs).
 | Referential actions | ✅ (`restrict` becomes `NO ACTION`) | Dropped with a notice | ✅ | ✅ |
 | Foreign key constraint names | ✅ | Kept only for labels that qualify (the rest with a notice) | ✅ | ✅ |
 | Logical-only flag of relationships and unique constraints | Dropped with a notice (written as real constraints) | Dropped with a notice (written as real constraints) | ✅ | ✅ |
+| Graph-save exclusion of relationships | Dropped with a notice (imported as included in graph save) | Dropped with a notice (imported as included in graph save) | ✅ | ✅ |
 | Computed column setting | Dropped with a notice (becomes an ordinary column) | Dropped with a notice | Taken over by the merge import | ✅ |
 | Settings of columns the database numbers (identity columns) | Dropped with a notice (becomes an ordinary column) | Dropped with a notice | Taken over by the merge import | ✅ |
 | Named queries | Dropped with a notice | Dropped with a notice | Preserved by the merge import | ✅ |
@@ -164,6 +165,8 @@ When the primary key has the same set of column names as in the current diagram,
 For a relationship whose constraint name cell is empty, see [Rules shared by the formats](#rules-shared-by-the-formats).
 A logical unique constraint is marked `LUQ{n}` instead of `UQ{n}`, and a logical relationship has `Logical` in the "DB constraint" column of the relationship sheet (real ones leave the cell empty).
 The import takes the flags the workbook carries, so a constraint missing from the workbook is treated as deleted, and a workbook without that column reads as having no logical relationship.
+A relationship excluded from graph save has `Excluded` (in any letter case) in the "Graph save" column after it, and one included in graph save leaves the cell empty; any other value is refused with the row named.
+A workbook without the "Graph save" column reads as having every relationship included in graph save, and the merge import takes this flag from the workbook as well.
 Sheet roles are identified by hidden definition tags, so the sheets can be renamed or translated and still import.
 **Excel files created by other applications cannot be imported directly**, though: to migrate definition documents you already have, transcribe them into QuickER's document format once.
 The target DBMS is embedded in the document and restored, dialect and all, on import.
@@ -219,6 +222,12 @@ A constraint is restored from `[UniqueConstraint("PropA", "PropB", Name = "UQ_..
 Code generation writes the synthesized name into `Name` even for a constraint without a name, though, so a constraint imported from generated code has that synthesized name as its name.
 A constraint that refers to a property which could not be restored (or that declares no member) is skipped **as a whole**, never narrowed into a different constraint, and reported as a warning.
 The FK constraint name and the referential actions are restored from the named arguments `ConstraintName` / `OnDelete` / `OnUpdate` of `[NavigationReference]`; they are only written out when they differ from the defaults, and an unrecognized action token is warned about and treated as unspecified.
+
+**The logical flags and the graph-save exclusion round-trip as well.**
+A unique constraint with `IsLogical = true` comes back as a logical unique constraint, and a relationship comes back as logical when either of its navigations has `IsLogical = true`.
+A relationship comes back as excluded from graph save when its child-side navigation (the one whose `isParentReference` is `false`) has `cascade` written as `false`.
+Only the literals `true` and `false` are read: an expression that is not a literal, and the older five-argument form of `[NavigationReference]` without `cascade` and `isParentReference`, read as a relationship without the flag.
+Unlike the other FK metadata, the merge import takes these flags from the code, so a flag removed in the code is removed from the diagram too (an import from a database keeps the current diagram's flags, since a database carries neither).
 
 **A composite primary key's own column order round-trips too.**
 When the key order differs from the order the key properties are declared in, code generation writes it as `[DbTableMeta(PrimaryKeyOrder = new[] { "B", "A" })]`.
@@ -305,6 +314,7 @@ Information the chosen format cannot represent is listed in the completion dialo
 Mermaid cannot express descriptions, memos, nullability (the import makes only primary key columns NOT NULL), composite unique constraints, unique constraint names, foreign key column mappings, referential actions, named queries, computed columns, settings of columns the database numbers (identity columns), a single-column unique constraint on a primary key or foreign key column (the column's one marker is `PK` or `FK`), or a composite primary key order that differs from the column order, so it reports whichever of those the diagram actually contains, along with column names, types and table names it had to rewrite, relationship constraint names the import would not read back, column mappings the import would infer for a relationship that had none, and primary key columns' foreign key markers the import would not infer back.
 For DBML only table memos, named queries, computed columns and settings of columns the database numbers (both come back as ordinary columns), foreign key markers on columns that are not the child side of any relationship, and relationships left out because their columns cannot be written are reported (`Note` is used for the description, so carrying a memo would need a non-standard extension, and interoperability with other tools was given priority).
 Both also report logical relationships and logical unique constraints, which neither format can mark: they are written as real constraints, and an import reads them as real ones.
+Relationships excluded from graph save are reported the same way: neither format can mark them, so an import reads them as included in graph save.
 SQL DDL and the definition documents report nothing, because the only things they drop are the ones that format is not meant to carry.
 
 ### Excel definition documents (.xlsx)
@@ -315,6 +325,7 @@ Besides `PK` and `FK{n}`, the key column shows unique constraints as `UQ{n}` (co
 `n` follows the order the constraints appear in, and **the same number means the same constraint**, so a composite constraint puts the same number on every column it covers (a composite foreign key works the same way).
 A logical unique constraint is written `LUQ{n}` instead of `UQ{n}`.
 The relationship list has a "DB constraint" column that holds `Logical` for a logical relationship and stays empty otherwise.
+The "Graph save" column after it holds `Excluded` for a relationship excluded from graph save and stays empty otherwise (the HTML definition document does not have this column).
 
 The relationship list keeps one row per relationship: a composite foreign key lists its columns comma-separated in the referencing and referenced column cells, in declaration order (`TenantRef, RegionRef` / `TenantId, RegionCode`).
 Re-importing splits them back into column pairs, and both sides must list the same number of columns.

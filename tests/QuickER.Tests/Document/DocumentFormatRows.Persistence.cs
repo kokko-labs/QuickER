@@ -222,6 +222,108 @@ internal static partial class DocumentFormatRows
             ),
         ];
 
+    /// <summary>
+    /// グラフ保存の対象にしない印（<see cref="Relationship.ExcludeFromGraphSave"/>）の往復と、印のキーの無い JSON の読み込み
+    /// </summary>
+    /// <remarks>
+    /// <see cref="DiagramDocument.Version"/> は据え置き（1 のまま）。印は <c>true</c> のときだけ書き、キーの無い JSON は <c>false</c>
+    /// （グラフ保存の対象）として読める。<c>bool</c> なので明示的な <c>null</c> は System.Text.Json が型不一致として拒否する
+    /// （論理の印と同じ）。
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<FormatCase>> GraphSaveExclusionRows() =>
+        [
+            Row(
+                "roundtrip-graph-save-exclusion-flag-preserved-and-false-omitted",
+                "Save → Load でグラフ保存の対象にしない印が往復し、ファイルには true の印だけが書かれる（false は省く）",
+                new FormatCase
+                {
+                    Stage = FormatStage.RoundTrip,
+                    Result = FormatResult.Loaded,
+                    Document = () => GraphSaveExclusionDocument(),
+                    Expect = o =>
+                    {
+                        o.Loaded!.Schema.Relationships.Select(r => r.ExcludeFromGraphSave)
+                            .Should()
+                            .Equal(false, true);
+                        o.FileText.Should().NotContain("\"ExcludeFromGraphSave\": false");
+                        System
+                            .Text.RegularExpressions.Regex.Count(
+                                o.FileText!,
+                                "\"ExcludeFromGraphSave\": true"
+                            )
+                            .Should()
+                            .Be(1);
+                    },
+                }
+            ),
+            Row(
+                "load-json-without-exclude-from-graph-save-yields-false",
+                "ExcludeFromGraphSave の無い JSON は、リレーションを false（グラフ保存の対象）として読める",
+                new FormatCase
+                {
+                    Stage = FormatStage.Load,
+                    Result = FormatResult.Loaded,
+                    Json = LogicalConstraintJson(relationshipFlag: null, uniqueFlag: null),
+                    Expect = o =>
+                        o.Loaded!.Schema.Relationships.Should()
+                            .ContainSingle()
+                            .Which.ExcludeFromGraphSave.Should()
+                            .BeFalse(),
+                }
+            ),
+            Row(
+                "load-json-with-exclude-from-graph-save-true-yields-true",
+                "ExcludeFromGraphSave が true の JSON は、リレーションを true として読める（論理の印とは別に持つ）",
+                new FormatCase
+                {
+                    Stage = FormatStage.Load,
+                    Result = FormatResult.Loaded,
+                    Json = LogicalConstraintJson(
+                        relationshipFlag: null,
+                        uniqueFlag: null,
+                        graphSaveFlag: "true"
+                    ),
+                    Expect = o =>
+                    {
+                        var relationship = o.Loaded!.Schema.Relationships.Should()
+                            .ContainSingle()
+                            .Subject;
+                        relationship.ExcludeFromGraphSave.Should().BeTrue();
+                        relationship.IsLogical.Should().BeFalse();
+                    },
+                }
+            ),
+            Row(
+                "tryload-explicit-null-exclude-from-graph-save-rejected-as-invalid-json",
+                "リレーションの明示的な null の ExcludeFromGraphSave は読込を拒否する",
+                new FormatCase
+                {
+                    Stage = FormatStage.TryLoad,
+                    Result = FormatResult.InvalidJson,
+                    Json = LogicalConstraintJson(
+                        relationshipFlag: null,
+                        uniqueFlag: null,
+                        graphSaveFlag: "null"
+                    ),
+                    Expect = o => o.Error.Should().Be(DocumentLoadError.InvalidJson),
+                }
+            ),
+        ];
+
+    /// <summary>グラフ保存の対象のリレーションと対象にしないリレーションを 1 本ずつ持つ図（Owner → Shop の 2 本）</summary>
+    private static DiagramDocument GraphSaveExclusionDocument()
+    {
+        var document = LogicalConstraintDocument();
+
+        foreach (var relationship in document.Schema.Relationships)
+        {
+            relationship.IsLogical = false;
+        }
+
+        document.Schema.Relationships[1].ExcludeFromGraphSave = true;
+        return document;
+    }
+
     /// <summary>本物と論理の一意制約・リレーションを 1 つずつ持つ図（Owner → Shop の 2 本・Shop の一意制約 2 つ）</summary>
     private static DiagramDocument LogicalConstraintDocument()
     {
@@ -275,11 +377,16 @@ internal static partial class DocumentFormatRows
     /// リレーション 1 本と一意制約 1 つを持つ JSON（<paramref name="relationshipFlag"/>・<paramref name="uniqueFlag"/> が null なら
     /// IsLogical のキーを書かず、そうでなければその JSON の値を書く）
     /// </summary>
-    private static string LogicalConstraintJson(string? relationshipFlag, string? uniqueFlag)
+    /// <param name="graphSaveFlag">リレーションの ExcludeFromGraphSave の JSON の値（null ならキーを書かない）</param>
+    private static string LogicalConstraintJson(
+        string? relationshipFlag,
+        string? uniqueFlag,
+        string? graphSaveFlag = null
+    )
     {
-        var relationshipProperty = relationshipFlag is null
-            ? ""
-            : $", \"IsLogical\": {relationshipFlag}";
+        var relationshipProperty =
+            (relationshipFlag is null ? "" : $", \"IsLogical\": {relationshipFlag}")
+            + (graphSaveFlag is null ? "" : $", \"ExcludeFromGraphSave\": {graphSaveFlag}");
         var uniqueProperty = uniqueFlag is null ? "" : $", \"IsLogical\": {uniqueFlag}";
 
         return $$"""

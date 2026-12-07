@@ -225,7 +225,7 @@ public static class RuntimeMatrixRows
         ),
         Row(
             RuntimeFeatures.UniquenessEnforcement,
-            "書き込み時の UNIQUE 制約強制（インメモリが実 DB の制約の代役を務める。実 DB の実装先は、DB の拒否が呼び出し側へ同じ形で届き何も書かないことを実装先の一致が比べる）",
+            "書き込み時の UNIQUE 制約強制（インメモリが実 DB の制約の代役を務める。実 DB の実装先は、DB の拒否が呼び出し側へ同じ形で届き何も書かないことを実装先の一致が比べる。論理の一意制約はどの実装先も強制しない）",
             On(
                 NotApplicable(
                     "実 DB では制約が DDL の実体として存在し、拒否するのは DB 自身＝生成コードの挙動ではない"
@@ -248,7 +248,7 @@ public static class RuntimeMatrixRows
         ),
         Row(
             RuntimeFeatures.GraphSave,
-            "グラフ保存がカスケードの閉包だけを保存する（親への逆参照を辿らない・削除の根の子孫）",
+            "グラフ保存がカスケードの閉包だけを保存する（親への逆参照を辿らない・削除の根の子孫。グラフ保存の外の印のリレーションを辿らないことは、SQLite の 2 つ・インメモリ・リモートの決まった形のシナリオだけが流し、SQL Server の列の担当は流さない）",
             On(Gap(Trigger, EfCoreUntested), EfCoreOthers)
         ),
         Row(
@@ -310,7 +310,7 @@ public static class RuntimeMatrixRows
         Row(RuntimeFeatures.NamedQuery, "名前付きクエリ（簡易 DSL・射影・手動実装）"),
         Row(
             RuntimeFeatures.NamedQueryInclude,
-            "名前付きクエリの一緒に取るナビゲーション（Include）の答えと、リモートの応答が親参照を運ぶこと",
+            "名前付きクエリの一緒に取るナビゲーション（Include）の答え（グラフ保存の外の印のリレーションも辿る。印のリレーションは、SQLite の 2 つ・インメモリ・リモートの決まった形のシナリオだけが流し、SQL Server の列の担当は流さない）と、リモートの応答が親参照を運び除外列を運ばないこと",
             On(Gap(Trigger, EfCoreUntested), [RuntimeTarget.EfCoreSqlServer, .. EfCoreOthers])
         ),
         Row(

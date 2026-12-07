@@ -68,6 +68,8 @@ public static class SchemaSignature
                     + x.OnUpdate
                     // 論理の印は DB に作るかを変える図の構造なので、変われば置き換えの確認を省かない（立っているときだけ足す）
                     + (x.IsLogical ? ":LOGICAL" : "")
+                    // グラフ保存の対象にしない印も生成コードの振る舞いを変える図の構造なので、同じく署名する
+                    + (x.ExcludeFromGraphSave ? ":NOGRAPH" : "")
                 )
                 .OrderBy(s => s, StringComparer.Ordinal)
         );
