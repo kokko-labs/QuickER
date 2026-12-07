@@ -132,8 +132,13 @@ public sealed class CSharpReverseParser
         {
             var tableName = GetAttributeStringArgument(classDecl.AttributeLists, "Table", 0);
 
+            // 名前が文字列リテラルでない [Table]（定数の参照・nameof）は読めない。表が黙って消えないようクラスを名指しする
             if (tableName is null)
             {
+                warnings.Add(
+                    string.Format(Strings.Reverse_TableNameUnreadable, classDecl.Identifier.Text)
+                );
+
                 continue;
             }
 
@@ -233,6 +238,13 @@ public sealed class CSharpReverseParser
             entities.Add(entity);
             columnsByTable[tableName] = columnIndex;
             entityByTable[tableName] = entity;
+        }
+
+        // 読める [Table] が 1 つも無ければ、空の図を返さずに対象クラス 0 件と同じ案内で止める
+        // （読めなかったクラスは警告で名指し済みだが、例外では警告を返せないので案内の文だけにする）
+        if (entities.Count == 0)
+        {
+            throw new CodeReverseException(Strings.Reverse_NoTargetClasses);
         }
 
         var (relationships, relationshipMetadata) = BuildRelationships(
@@ -608,6 +620,16 @@ public sealed class CSharpReverseParser
 
         if (columnName is null)
         {
+            // 呼び出し側は [Column] を持つプロパティだけを渡す。名前が文字列リテラルでない（定数の参照・nameof）列は、
+            // 黙って消えないよう表とプロパティを名指しする
+            warnings.Add(
+                string.Format(
+                    Strings.Reverse_ColumnNameUnreadable,
+                    tableName,
+                    property.Identifier.Text
+                )
+            );
+
             return null;
         }
 
@@ -751,8 +773,10 @@ public sealed class CSharpReverseParser
         List<string> warnings
     )
     {
-        // 端点 4 つ組（principal テーブル・列 / dependent テーブル・列）でグループ化する（双方向属性の重複排除）
-        var groups = new Dictionary<NavigationEndpoints, NavigationGroup>();
+        // 端点 4 つ組（principal テーブル・列 / dependent テーブル・列）を SchemaNames の規則でグループ化する（双方向属性の重複排除）
+        var groups = new Dictionary<NavigationEndpoints, NavigationGroup>(
+            NavigationEndpointsComparer.Instance
+        );
 
         foreach (var nav in navigations)
         {
@@ -1186,13 +1210,40 @@ public sealed class CSharpReverseParser
         bool ExcludesFromGraphSave
     );
 
-    /// <summary>双方向ナビの重複一意化キー（端点 4 つ組）</summary>
+    /// <summary>双方向ナビの重複一意化キー（端点 4 つ組。比べ方は <see cref="NavigationEndpointsComparer"/>）</summary>
     private readonly record struct NavigationEndpoints(
         string PrincipalTable,
         string PrincipalColumn,
         string DependentTable,
         string DependentColumn
     );
+
+    /// <summary>端点 4 つ組の名前を <see cref="SchemaNames"/> の規則で比べる比較子</summary>
+    /// <remarks>
+    /// 表名・列名の索引（<c>entityByTable</c>・<c>columnsByTable</c>）と同じ規則で組む。序数で組むと、両側の属性の綴りが大文字小文字だけ
+    /// 違う双方向のナビゲーションが 2 本のリレーションになり、同じ外部キーを 2 回作る図ができる。
+    /// </remarks>
+    private sealed class NavigationEndpointsComparer : IEqualityComparer<NavigationEndpoints>
+    {
+        /// <summary>共有のインスタンス（状態を持たない）</summary>
+        public static NavigationEndpointsComparer Instance { get; } = new();
+
+        /// <inheritdoc />
+        public bool Equals(NavigationEndpoints x, NavigationEndpoints y) =>
+            SchemaNames.AreSame(x.PrincipalTable, y.PrincipalTable)
+            && SchemaNames.AreSame(x.PrincipalColumn, y.PrincipalColumn)
+            && SchemaNames.AreSame(x.DependentTable, y.DependentTable)
+            && SchemaNames.AreSame(x.DependentColumn, y.DependentColumn);
+
+        /// <inheritdoc />
+        public int GetHashCode(NavigationEndpoints obj) =>
+            HashCode.Combine(
+                SchemaNames.Comparer.GetHashCode(obj.PrincipalTable),
+                SchemaNames.Comparer.GetHashCode(obj.PrincipalColumn),
+                SchemaNames.Comparer.GetHashCode(obj.DependentTable),
+                SchemaNames.Comparer.GetHashCode(obj.DependentColumn)
+            );
+    }
 
     /// <summary>端点 4 つ組でまとめたナビゲーション（両側の情報を畳み込む可変の入れ物）</summary>
     private sealed class NavigationGroup

@@ -63,6 +63,7 @@ internal static class AtomicFileDimensions
                 "tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Forms.cs",
                 "tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Read.cs",
                 "tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Names.cs",
+                "tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Metadata.cs",
                 "tests/QuickER.Tests/Platform/OsBoundary/AtomicFileTableTests.cs",
             ],
             ["src/QuickER.Platform/AtomicFile.cs"]
@@ -124,6 +125,7 @@ internal static class AtomicFileDimensions
                 AtomicTarget.TemporaryFormName,
                 AtomicTarget.NonTemporaryName,
             ],
+            AtomicOp.MoveOverPreserving => [AtomicTarget.ExistingFile],
             _ => throw new ArgumentOutOfRangeException(nameof(op), op, null),
         };
 
@@ -154,7 +156,7 @@ internal static class AtomicFileDimensions
 
     /// <summary>
     /// 原理的に起こり得ない組：操作が受け取らない保存先の形、保存先の形から決まる失敗と食い違う失敗、
-    /// コールバックを持たない操作の書き込み中の失敗
+    /// コールバックを持たない操作の書き込み中の失敗、属性・ACL を読み書きしない操作の属性・ACL の段の失敗
     /// </summary>
     /// <remarks>
     /// 次元表は因子の一部だけの割り当て（2 因子の組）も渡すので、足りない因子には「成り立つ水準がある」ことだけを見る
@@ -190,6 +192,12 @@ internal static class AtomicFileDimensions
         if (failure == natural)
         {
             return true;
+        }
+
+        // 属性・ACL の段の失敗は、それを読み書きする置き換え（MoveOverPreserving）だけが持つ
+        if (failure is AtomicFailure.MetadataReadThrows or AtomicFailure.MetadataWriteThrows)
+        {
+            return op == AtomicOp.MoveOverPreserving;
         }
 
         // 書き込み中の失敗は書き手のコールバックを持つ Write だけで、先がもともと成功する形のときだけ重ねられる

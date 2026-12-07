@@ -73,6 +73,12 @@
   <data name="Reverse_NavigationUnreadable" xml:space="preserve">
     <value>'{0}.{1}' の [NavigationReference] を読み取れなかった（端点の引数が不足・文字列リテラルでない・名前付き引数で並びが違う）ため、リレーションを無視しました。</value>
   </data>
+  <data name="Reverse_ColumnNameUnreadable" xml:space="preserve">
+    <value>'{0}.{1}' の [Column] の名前を読み取れなかった（文字列リテラルでない）ため、列をスキップしました。</value>
+  </data>
+  <data name="Reverse_TableNameUnreadable" xml:space="preserve">
+    <value>クラス '{0}' の [Table] の名前を読み取れなかった（文字列リテラルでない）ため、クラスをスキップしました。</value>
+  </data>
   <data name="Reverse_NavigationTableMissing" xml:space="preserve">
     <value>テーブル '{2}' がリバース対象に含まれないため、リレーション '{0}' → '{1}' を無視しました。</value>
   </data>

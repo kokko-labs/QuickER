@@ -465,7 +465,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 ### `OsBoundary/AtomicFile`
 
 - 名前：原子的な書き込みの表（操作 × 保存先の形 × 失敗 → 結果。QuickER.Platform の AtomicFile）
-- テストのソース：`tests/QuickER.Tests/Platform/OsBoundary/AtomicFileDimensions.cs`・`tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.cs`・`tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Write.cs`・`tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Forms.cs`・`tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Read.cs`・`tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Names.cs`・`tests/QuickER.Tests/Platform/OsBoundary/AtomicFileTableTests.cs`
+- テストのソース：`tests/QuickER.Tests/Platform/OsBoundary/AtomicFileDimensions.cs`・`tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.cs`・`tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Write.cs`・`tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Forms.cs`・`tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Read.cs`・`tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Names.cs`・`tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Metadata.cs`・`tests/QuickER.Tests/Platform/OsBoundary/AtomicFileTableTests.cs`
 - 範囲：`src/QuickER.Platform/AtomicFile.cs`
 
 ### `OsBoundary/Containment`
@@ -1052,6 +1052,7 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `parity:stryker-tests-only-solution-projects` | 正本と写しの照合 |
 | `parity:stryker-mutate-globs-match-files` | 正本と写しの照合 |
 | `parity:stryker-mutate-scopes-cover-each-file-once` | 正本と写しの照合 |
+| `parity:stryker-sync-planner-files-run-with-integration` | 正本と写しの照合 |
 | `parity:stryker-configs-report-only` | 正本と写しの照合 |
 | `parity:stryker-docker-fixtures-honor-skip` | 正本と写しの照合 |
 | `parity:mutation-script-variables-match-test-constants` | 正本と写しの照合 |
@@ -1068,6 +1069,7 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `parity:mock-project-package-ids` | 正本と写しの照合 |
 | `parity:mock-project-package-versions` | 正本と写しの照合 |
 | `parity:integration-container-collections-ordered` | 正本と写しの照合 |
+| `parity:not-generated-references-are-declared` | 正本と写しの照合 |
 | `parity:sync-selection-rules-table-complete` | 正本と写しの照合 |
 | `parity:sync-selection-rules-declarations-probe` | 正本と写しの照合 |
 | `parity:sync-selection-rules-entries-probe` | 正本と写しの照合 |

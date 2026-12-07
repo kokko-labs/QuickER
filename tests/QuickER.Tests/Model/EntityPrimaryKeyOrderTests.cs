@@ -239,6 +239,8 @@ public class EntityPrimaryKeyOrderTests
     [InlineData("existing-without-order", false)]
     // 取込側の主キーに同じ名前が 2 つあると、どれが誰か決まらないので引き継がない
     [InlineData("duplicate-key-name", false)]
+    // 取込前の主キーに大文字小文字だけ違う名前が 2 つあると、取込側の同じ列を 2 回指すので引き継がない
+    [InlineData("existing-duplicate-key-name", false)]
     // 主キーの列の数が違えば引き継がない
     [InlineData("key-count-differs", false)]
     // 数が同じでも列名の集合が違えば引き継がない（1 列だけ違う形）
@@ -257,6 +259,9 @@ public class EntityPrimaryKeyOrderTests
                 break;
             case "duplicate-key-name":
                 merged.Columns[1].Name = "A";
+                break;
+            case "existing-duplicate-key-name":
+                existing.Columns[1].Name = "A";
                 break;
             case "key-count-differs":
                 merged.Columns[2].IsPrimaryKey = true;

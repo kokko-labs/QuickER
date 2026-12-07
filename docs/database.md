@@ -1106,6 +1106,15 @@ Names that differ only in letter case or in leading and trailing spaces count as
 The editor, the tools and the importers refuse such names, so only a hand-edited diagram file can hold them (C# reverse import accepts two tables with the same name and warns).
 Rename one of them in the diagram before generating DDL or syncing.
 
+DDL generation on SQL Server, PostgreSQL and Oracle also refuses tables that get the same default primary key name, because these databases need a primary key name to be unique in its schema.
+The diagram does not store primary key names, and DDL names each primary key `PK_{table}` with spaces and `.` turned into `_`, so `Order Items` and `Order_Items` both get `PK_Order_Items`.
+DDL generation names the primary key and the tables (`PRIMARY KEY 'PK_Order_Items' of TABLE 'Order Items' and TABLE 'Order_Items'`) and produces nothing, so rename one of the tables.
+MySQL, whose primary keys are always named `PRIMARY`, and SQLite, which does not store constraint names, create both tables.
+Only tables whose names have the same schema part are compared.
+A schema-qualified name and an unqualified one (`dbo.Orders` and `dbo_Orders` on SQL Server) are not refused, and the database refuses the second table when you run the DDL.
+Diff sync does not check primary key names.
+When a sync creates a table or adds a primary key whose default name matches another primary key that the same sync creates or that is already in the database, the database refuses that statement while the script runs.
+
 ### Identifier length limits
 
 Each dialect caps how long a table, column or constraint name may be, and the unit it counts in differs.

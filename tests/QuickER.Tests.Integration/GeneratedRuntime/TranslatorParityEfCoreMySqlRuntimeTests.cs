@@ -52,7 +52,41 @@ public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixtur
         ["wide-column-double-of-float-equals"] = TranslatorFixFloatColumnCast,
         ["wide-column-float-equals"] = TranslatorFixFloatColumnCast,
         ["column-datetime-to-offset-greater-or-equal"] = TranslatorFixColumnOffsetConversion,
+        [CurrentCultureColumnEqualsRowId] = CultureColumnEqualsTranslated,
+        [InvariantCultureColumnEqualsRowId] = CultureColumnEqualsTranslated,
     };
+
+    /// <summary>MySQL の EF Core 版が列どうしのカルチャの string.Equals を断らずに C# と違う行を返す指摘の名前</summary>
+    private const string CultureColumnEqualsFinding = "efcore-mysql-culture-column-equals";
+
+    /// <summary>列どうしのカルチャの string.Equals の割れの理由（直すまでの Pending）</summary>
+    /// <remarks>
+    /// <para>
+    /// 直したら（断るか C# と同じ行を返すようになったら）、断るならこの理由を <see cref="TranslatorFixUntranslatable"/> へ戻して
+    /// <see cref="KnownRefusalsOnly"/> で断ることを確かめ、同じ行を返すなら宣言を消す。
+    /// </para>
+    /// </remarks>
+    private const string CultureColumnEqualsTranslated =
+        "MySQL の EF Core 版は、列どうしの string.Equals に CurrentCulture・InvariantCulture を渡した式を断らずに翻訳し、C# と違う行を返す"
+        + "（測った答え：MySQL は [11]・C# は [11, 140, 141, 142]。C# のカルチャの比べ方はソフトハイフンを無視し〔140 のソフトハイフンを挟んだ Alice と Alice〕、"
+        + "合成済みの é と分解した é を同じとみなす〔141・142〕が、MySQL はどちらも別の値とし、大文字だけ違う 143 の ALICE と alice も返さない。"
+        + "仕組み：プロバイダはカルチャの比べ方も序数と同じく相手の側に COLLATE utf8mb4_bin を付けて訳す〔値・関数と比べる行が断る例外の文 "
+        + "Expression '… COLLATE utf8mb4_bin' in the SQL tree does not have a type mapping で確かめた〕。列どうしではその式に型の対応があるので訳せて、"
+        + "二進の照合順序で比べる〔列どうしの SQL そのものは確かめていない〕）。"
+        + "QuickER 版の翻訳器はこの形を名指しで断る。指摘 "
+        + CultureColumnEqualsFinding
+        + "・Pending・直すのは区切り F-a2（EF Core・生 SQL・翻訳器・リモートのサーバー）";
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// 理由が <see cref="TranslatorFixUntranslatable"/>（EF Core が翻訳できずに断る）の行を、理由から機械的に選ぶ（ほかの 4 方言と同じ選び方。
+    /// 今の <see cref="Known"/> にこの理由の行は無い）
+    /// </remarks>
+    protected override IReadOnlySet<string> KnownRefusalsOnly { get; } =
+        KnownRows
+            .Where(pair => pair.Value is TranslatorFixUntranslatable)
+            .Select(pair => pair.Key)
+            .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>並びのキーの列の側の値を変える変換の割り切りの理由</summary>
     private const string OrderingValueChangingCast =

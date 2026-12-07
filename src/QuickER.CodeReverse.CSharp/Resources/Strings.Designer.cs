@@ -138,6 +138,18 @@ namespace QuickER.CodeReverse.CSharp.Resources {
             }
         }
 
+        public static string Reverse_ColumnNameUnreadable {
+            get {
+                return ResourceManager.GetString("Reverse_ColumnNameUnreadable", resourceCulture);
+            }
+        }
+
+        public static string Reverse_TableNameUnreadable {
+            get {
+                return ResourceManager.GetString("Reverse_TableNameUnreadable", resourceCulture);
+            }
+        }
+
         public static string Reverse_NavigationTableMissing {
             get {
                 return ResourceManager.GetString("Reverse_NavigationTableMissing", resourceCulture);

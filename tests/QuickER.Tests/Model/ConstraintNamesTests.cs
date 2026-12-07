@@ -426,6 +426,83 @@ public class ConstraintNamesTests
     /// <summary>名前の無い形の行</summary>
     public static TheoryData<string?> UnnamedFormRows() => new(UnnamedForms);
 
+    /// <summary>
+    /// 既定の主キー名のぶつかりの行（1 つ目の表名・1 つ目の表が主キーを持つか・2 つ目の表名・ぶつかる既定名〔ぶつからなければ null〕）
+    /// </summary>
+    public static TheoryData<string, bool, string, string?> CollidingPrimaryKeyRows()
+    {
+        // 上限で縮める長さの、末尾だけが違う 2 つの表名（縮めた名前は縮める前の名前のハッシュで分かれる）
+        var longStem = new string('t', 140);
+
+        return new TheoryData<string, bool, string, string?>
+        {
+            // 空白と _ は同じ安全化の形になる
+            { "Order Items", true, "Order_Items", "PK_Order_Items" },
+            // 同じスキーマの中では、空白と _ が同じ形になる
+            { "sales.Order Items", true, "sales.Order_Items", "PK_sales_Order_Items" },
+            // 修飾した名前と修飾の無い名前は、. と _ が同じ形になっても組にしない（修飾の無い名前のスキーマを DDL は知らない）
+            { "dbo.Orders", true, "dbo_Orders", null },
+            // 違うスキーマの表は、既定名が同じ形（PK_a_b_c）になっても重ならない
+            { "a_b.c", true, "a.b_c", null },
+            // 大文字小文字だけ違う既定名も同じ名前（SchemaNames の規則）
+            { "Order Items", true, "order_items", "PK_Order_Items" },
+            // 安全化しても違う名前はぶつからない
+            { "Orders", true, "Order_Items", null },
+            // 主キーの無い表は主キーの制約を作らないので数えない
+            { "Order Items", false, "Order_Items", null },
+            // 上限で縮めた名前はハッシュで分かれる
+            { longStem + "a", true, longStem + "b", null },
+        };
+    }
+
+    /// <summary>既定の主キー名が同じになる表の組を、安全化・大文字小文字・主キーの有無・上限で縮めた名前の行で確かめる</summary>
+    [Theory(
+        DisplayName = "既定の主キー名のぶつかりは、主キーを持つ表の既定名を SchemaNames の規則で組み、ぶつかる名前と表を返す"
+    )]
+    [MemberData(nameof(CollidingPrimaryKeyRows))]
+    public void CollidingDefaultPrimaryKeyNames_GroupsTablesSharingDefaultName(
+        string first,
+        bool firstHasPrimaryKey,
+        string second,
+        string? expectedName
+    )
+    {
+        var entities = new[]
+        {
+            new Entity
+            {
+                TableName = first,
+                Columns =
+                {
+                    new Column { Name = "id", IsPrimaryKey = firstHasPrimaryKey },
+                },
+            },
+            new Entity
+            {
+                TableName = second,
+                Columns =
+                {
+                    new Column { Name = "id", IsPrimaryKey = true },
+                },
+            },
+        };
+
+        var collisions = ConstraintNames.CollidingDefaultPrimaryKeyNames(
+            entities,
+            IdentifierLengthLimits.ForDbms(DialectNames.SqlServer)
+        );
+
+        if (expectedName is null)
+        {
+            collisions.Should().BeEmpty();
+            return;
+        }
+
+        collisions.Should().ContainSingle();
+        collisions[0].Name.Should().Be(expectedName);
+        collisions[0].TableNames.Should().Equal(first, second);
+    }
+
     /// <summary>保存された名前（名前の無い形・名前あり）ごとの外部キーの実効名（既定名は前後の空白と . を安全化する）</summary>
     [Theory(DisplayName = "外部キーの実効名は、保存された名前が無ければ既定名・あればそのまま")]
     [MemberData(nameof(EffectiveForeignKeyRows))]

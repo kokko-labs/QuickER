@@ -91,7 +91,7 @@ internal static class TranslatorParityBindingKnownFailures
         "efcore-sqlserver-execute-update-list-nulls";
 
     private const string SqlServerExecuteUpdateListNullsReason =
-        "null の要素を含む 1 本のパラメータの並び（EF.Parameter(list)）を null を除いた並びと x == null の OR へ書き換える SqlServerParameterListNulls は実行器の ApplyPredicates だけが当て、QuickErDbContext へ書く ExecuteUpdate の WHERE は書き換えられない。EF Core はその並びを OPENJSON(@Value_without_nulls) と列の型の WITH を書かずに読み、SQL Server が要素を JSON の文字列から列の型へ変換して比べる（2026-12-05 の Docker の実行：decimal(10,2) の列と精度の外の要素 '[123456789.5,123456790.5]' は Arithmetic overflow error converting nvarchar to data type numeric、date の列と時刻つきの要素は時刻を落として 11 行に当たり C# は 9 行）（docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の Known limitation：A list holding null in that WHERE ... is read without the column's type）";
+        "null の要素を含む 1 本のパラメータの並び（EF.Parameter(list)）を null を除いた並びと x == null の OR へ書き換える SqlServerParameterListNulls は実行器の ApplyPredicates だけが当て、QuickErDbContext へ書く ExecuteUpdate の WHERE は書き換えられない。EF Core はその並びを OPENJSON(@Value_without_nulls) と列の型の WITH を書かずに読み、SQL Server が要素を JSON の文字列から列の型へ変換して比べる（2026-12-05 の Docker の実行：decimal(10,2) の列と精度の外の要素 '[123456789.5,123456790.5]' は Arithmetic overflow error converting nvarchar to data type numeric、date の列と時刻つきの要素は時刻を落として 11 行に当たり C# は 9 行。2026-12-07 の Docker の実行：datetime の列と小数秒 4 桁の要素 '2024-01-01T10:00:00.0068Z' は Conversion failed when converting date and/or time from character string、丸めると 9999-12-31 を超える要素と smalldatetime の範囲の外へ丸まる要素は out-of-range value、smalldatetime の列と 29.999 秒の要素は切り上げた分で比べて 8 行に当たり C# は 7 行。どれも値オブジェクトの列を含む）（docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の Known limitation：A list holding null in that WHERE ... is read without the column's type）";
 
     /// <summary>EF Core 版の SQL Server の Unicode でない列と比べる文字列の定数の割り切りの指摘の名前</summary>
     public const string SqlServerNonUnicodeConstantFinding =
@@ -387,12 +387,13 @@ internal static class TranslatorParityBindingKnownFailures
                 ),
                 // ExecuteUpdate の WHERE は列の型のパラメータのまま送る（日付部品と比べるパラメータも、元の列の型で送られる。EF Core がリテラル
                 // として書く値〔定数・行に依らないメソッド呼び出し〕はパラメータでないので入れない：日時の列と比べるリテラルは前の定数の規則、日付
-                // 部品と比べるリテラルは後ろの date の定数の規則が取る。1 本の JSON のパラメータで送る値の並びは、パラメータが nvarchar の JSON で
-                // 列の型のパラメータでないので入れない）
+                // 部品と比べるリテラルは後ろの date の定数の規則が取る。1 本の JSON のパラメータで送る値の並びは、null の要素を含む形も含めて、
+                // パラメータが nvarchar の JSON で列の型のパラメータでないので入れない）
                 new(
                     row =>
-                        row.Levels[TranslatorParityBindingRows.ValueShape]
-                            != TranslatorParityBindingRows.JsonCollection
+                        !TranslatorParityBindingRows.IsJsonCollectionShape(
+                            row.Levels[TranslatorParityBindingRows.ValueShape]
+                        )
                         && !IsLiteralOnEfCore(row)
                         && row.ColumnType
                             is TranslatorParityBindingRows.LegacyDateTime
@@ -405,14 +406,16 @@ internal static class TranslatorParityBindingKnownFailures
                     SqlServerExecuteUpdateReason
                 ),
                 // ExecuteUpdate の WHERE の、null の要素を含む 1 本のパラメータの並びは、EF Core が OPENJSON に列の型の WITH を書かず、SQL Server が
-                // 要素を JSON の文字列から列の型へ変換して比べる（実行器の ApplyPredicates の書き換え SqlServerParameterListNulls を通らない直接の入口）
+                // 要素を JSON の文字列から列の型へ変換して比べる（実行器の ApplyPredicates の書き換え SqlServerParameterListNulls を通らない直接の入口）。
+                // 値オブジェクトの列も、値変換の後の値を同じ JSON の書き方で送るので同じ
                 new(
                     row =>
                         row.QueryPath == TranslatorParityBindingRows.ExecuteUpdate
                         && row.Levels[TranslatorParityBindingRows.ValueShape]
                             == TranslatorParityBindingRows.JsonCollectionNull
                         && row.Levels[TranslatorParityBindingRows.ColumnShape]
-                            == TranslatorParityBindingRows.Plain
+                            is TranslatorParityBindingRows.Plain
+                                or TranslatorParityBindingRows.ValueObjectShape
                         && SqlServerJsonTextConversion(row) is { } conversion
                         && Diverges(row, null, conversion),
                     SqlServerExecuteUpdateListNullsFinding,
@@ -1619,13 +1622,22 @@ internal static class TranslatorParityBindingKnownFailures
     /// type numeric）で断り、入る要素を小数 2 桁へ四捨五入する。date の列は要素の時刻を落とす。どちらも 2026-12-05 の Docker の実行で読んだ。
     /// </para>
     /// <para>
-    /// ほかの列の型（datetime・smalldatetime の小数秒の桁・時差つきの文字列、整数の列と小数の要素など）は変換の答えを確かめていないので
-    /// 予測しない（割れれば新しい失敗として名指しされる）。
+    /// datetime・smalldatetime の列（素の列と値オブジェクトの列。値オブジェクトも値変換の後の DateTime を同じ JSON の書き方で書く）は、
+    /// <see cref="SqlServerLegacyDateTimeText"/> が、EF Core が書く JSON の文字列を SQL Server の文字列からの変換の規則で読んだ形を作る。
+    /// 時差つきの文字列（Kind が Local の値）は、文字列からの変換の答えを文書で決められないので予測しない。
+    /// </para>
+    /// <para>
+    /// ほかの列の型（整数の列と小数の要素など）は変換の答えを確かめていないので予測しない（割れれば新しい失敗として名指しされる）。
     /// </para>
     /// </remarks>
     private static Func<object, object>? SqlServerJsonTextConversion(TranslatorParityBinding row) =>
         row.ColumnType switch
         {
+            TranslatorParityBindingRows.LegacyDateTime
+            or TranslatorParityBindingRows.SmallDateTime
+                when row.Levels[TranslatorParityBindingRows.DateTimeKind]
+                    != TranslatorParityBindingRows.Local => value =>
+                SqlServerLegacyDateTimeText(row.ColumnType, (DateTime)value),
             TranslatorParityBindingRows.Decimal => value =>
             {
                 var number = Convert.ToDecimal(
@@ -1644,6 +1656,51 @@ internal static class TranslatorParityBindingKnownFailures
         };
 
     /// <summary>
+    /// EF Core が JSON の要素として書いた DateTime の文字列を、SQL Server が datetime・smalldatetime の列の型へ変換した値（日時と認めない文字列は
+    /// <see cref="FormatException"/>・丸めた値が範囲の外なら <see cref="OverflowException"/>）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// EF Core は要素を System.Text.Json の書き方で書く：<c>yyyy-MM-ddTHH:mm:ss</c> に 0 でない小数秒の桁だけを続け、Kind が Utc の値は末尾に
+    /// <c>Z</c> を付ける（パラメータの例 <c>"2024-01-01T10:00:00.0068Z"</c>・<c>"2079-06-06T23:59:30"</c>）。この関数も同じ書き方
+    /// （<see cref="System.Text.Json.JsonSerializer"/>）で文字列を作る。
+    /// </para>
+    /// <para>
+    /// SQL Server は列の型の優先順位で文字列の側を列の型へ変換する。datetime の文字列の書式（ISO 8601 の <c>yyyy-MM-ddTHH:mm:ss[.mmm]</c>）の
+    /// 小数秒は 0〜3 桁で、4 桁以上の文字列は日時と認めずに変換のエラーにする（Microsoft Learn「datetime (Transact-SQL)」の Element ranges と
+    /// Character length、「Convert date and time data」の rejects all values it can't recognize）。smalldatetime も同じ文字列の書式を読む
+    /// （smalldatetime の文書は書式の表を持たず、例は datetime の書式の文字列。小数秒が 4 桁以上の smalldatetime の文字列は確かめていない）。
+    /// 末尾の <c>Z</c> は UTC を表す印として読み、時刻は書いたまま（「CAST and CONVERT (Transact-SQL)」の style 127 の注 9）。
+    /// </para>
+    /// <para>
+    /// 読んだ値は列の刻みへ丸め（datetime は 1/300 秒、smalldatetime は 29.999 秒以上を切り上げ）、丸めた値が列の範囲の外なら変換のエラーにする
+    /// （<see cref="SqlServerDateTimes"/>＝それぞれの文書の Accuracy・Element ranges・Date range）。
+    /// </para>
+    /// <para>
+    /// 小数秒 4 桁の判定は、どの行の照合でも区別されない（4 桁の小数秒は 1/300 秒への丸めでも C# の答えを変えるので、判定が無くても同じ行が
+    /// 割れる）。判定の根拠は上の Microsoft Learn の書式の記述と、2026-12-07 の測定の例外の文だけなので、判定を変えるときは文書を読み直す。
+    /// </para>
+    /// </remarks>
+    private static object SqlServerLegacyDateTimeText(string columnType, DateTime value)
+    {
+        var text = System.Text.Json.JsonSerializer.Serialize(value).Trim('"');
+        var point = text.IndexOf('.', text.IndexOf('T'));
+        var fractionDigits =
+            point < 0 ? 0 : text.Skip(point + 1).TakeWhile(char.IsAsciiDigit).Count();
+
+        if (fractionDigits > 3)
+        {
+            throw new FormatException(
+                $"SQL Server は小数秒が {fractionDigits} 桁の文字列 {text} を日時と認めない"
+            );
+        }
+
+        return columnType == TranslatorParityBindingRows.LegacyDateTime
+            ? SqlServerDateTimes.ToDateTime(value)
+            : SqlServerDateTimes.ToSmallDateTime(value);
+    }
+
+    /// <summary>
     /// EF Core の SQLite プロバイダが整数と decimal の等値を文字列で比べた形：整数の値の decimal はどの整数の行とも等しくない
     /// （小数の値は元からどの行とも等しくない）ので、値を整数でない値へずらす
     /// </summary>
@@ -1655,7 +1712,7 @@ internal static class TranslatorParityBindingKnownFailures
     }
 
     /// <summary>
-    /// 比べる値を DB が受け取った形へ変えると、同じシードへ当てた C# の答えが変わるか（変えると送れない値は例外＝変わる）
+    /// 比べる値を DB が受け取った形へ変えると、同じシードへ当てた C# の答えが変わるか（変えると送れない値・DB が読めない値は例外＝変わる）
     /// </summary>
     private static bool Diverges(
         TranslatorParityBinding row,
@@ -1667,7 +1724,7 @@ internal static class TranslatorParityBindingKnownFailures
         {
             return DivergesFrom(row, row.PredicateWith(single, element));
         }
-        catch (OverflowException)
+        catch (Exception e) when (e is OverflowException or FormatException)
         {
             return true;
         }

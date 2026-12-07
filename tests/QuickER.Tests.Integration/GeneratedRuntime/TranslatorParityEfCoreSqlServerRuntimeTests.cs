@@ -81,6 +81,8 @@ public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContain
         ["column-datetime-to-offset-greater-or-equal"] = TranslatorFixColumnOffsetConversion,
         [OrdinalColumnEqualsRowId] = TranslatorFixUntranslatable,
         [OrdinalContainsValueRowId] = TranslatorFixUntranslatable,
+        [CurrentCultureColumnEqualsRowId] = TranslatorFixUntranslatable,
+        [InvariantCultureColumnEqualsRowId] = TranslatorFixUntranslatable,
     };
 
     /// <inheritdoc />
@@ -105,10 +107,10 @@ public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContain
             .ToDictionary(StringComparer.Ordinal);
 
     /// <inheritdoc />
-    /// <remarks>理由が <see cref="TimeOutOfDay"/>（SqlClient が断る）・<see cref="ColumnCast"/>（DB が桁あふれで断る）の行を、理由から機械的に選ぶ</remarks>
+    /// <remarks>理由が <see cref="TimeOutOfDay"/>（SqlClient が断る）・<see cref="ColumnCast"/>（DB が桁あふれで断る）・<see cref="TranslatorFixUntranslatable"/>（EF Core が翻訳できずに断る）の行を、理由から機械的に選ぶ</remarks>
     protected override IReadOnlySet<string> KnownRefusalsOnly { get; } =
         KnownRows
-            .Where(pair => pair.Value is TimeOutOfDay or ColumnCast)
+            .Where(pair => pair.Value is TimeOutOfDay or ColumnCast or TranslatorFixUntranslatable)
             .Select(pair => pair.Key)
             .ToHashSet(StringComparer.Ordinal);
 

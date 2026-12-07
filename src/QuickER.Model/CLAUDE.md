@@ -32,6 +32,7 @@
 - ツール（両ホスト）・DBML / Mermaid / Excel の取込・C# 生成は重複を断り、DB 取込は後着を捨てて警告する。
 - プロパティパネルの VM（`EntityViewModel.TableName` / `ColumnViewModel.Name` / `UniqueConstraintViewModel.Name` / `RelationshipViewModel.ConstraintName`）は重複する書き換えを受け付けず、元の名前へ戻して `NameChangeRejected` で知らせる。制約名の 2 つは図の中のほかの制約名（種類をまたぐ）と比べ、判定はツールと同じ Model の関数（一意制約は `ConstraintNames.IsTaken`・外部キーは `ConstraintNames.IsForeignKeyNameTaken`）。Undo / Redo の適用は `ApplyTableName` / `ApplyName` / `ApplyConstraintName` で検査を通さない（履歴の往復を壊さない）。
 - 表の複製・貼り付け（`MainViewModel.CreateEntityCopy`）は、写した一意制約の名前が図の制約名（`ConstraintNames.CollectExisting`）とぶつかるときだけ名前を外す（`src/QuickER.Gui/ViewModels/CLAUDE.md`「一意制約の GUI」）。
+- C# リバースは、双方向のナビゲーションの組（端点の表・列の 4 つ組）を表名・列名の索引と同じ `SchemaNames` の規則で組む（`CSharpReverseParser` の `NavigationEndpointsComparer`）。序数で組むと、両側の属性の綴りが大文字小文字だけ違うナビゲーションが 2 本のリレーションになり、同じ外部キーを 2 回作る図ができる。ガード：`FormatRoundTripTests`（規則の行 `csharp-rule-bidirectional-navigations-differing-in-case-are-one-relationship`）。
 - 図のファイルの読込は `SchemaNames` で衝突する名前を断らない。手で編集したファイルは重複を断る入口を通らない。読込で断る案は、開けなくなる仕様変更になるため見送り。
   - そうした図の DDL 生成と差分同期は、同じ名前の表・表の中で同じ名前の列を名指しして図全体を断る。判定は `DiagramNameDuplicates`（`src/QuickER.Provider/CLAUDE.md`「同じ名前の表と列」）。
   - マージ取込（`DiagramMergeReconciler`）は、現在の図の同じ名前の候補から綴りまで一致する相手を優先して組み、組めない名前を新しい要素として扱う。

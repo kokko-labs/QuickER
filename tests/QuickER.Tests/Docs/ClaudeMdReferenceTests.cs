@@ -257,7 +257,7 @@ public class ClaudeMdReferenceTests
     }
 
     /// <summary>リポジトリの全 CLAUDE.md（ルートからの相対パス → 本文）</summary>
-    private static IReadOnlyDictionary<string, string> ClaudeMdFiles()
+    internal static IReadOnlyDictionary<string, string> ClaudeMdFiles()
     {
         var result = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var pending = new Stack<string>();

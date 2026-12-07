@@ -90,6 +90,8 @@ public sealed class TranslatorParityEfCoreSqliteRuntimeTests
         ["ulong-value-sign-cast-less-or-equal-in-uint"] = UInt64Ordering,
         [OrdinalColumnEqualsRowId] = TranslatorFixUntranslatable,
         [OrdinalContainsValueRowId] = TranslatorFixUntranslatable,
+        [CurrentCultureColumnEqualsRowId] = TranslatorFixUntranslatable,
+        [InvariantCultureColumnEqualsRowId] = TranslatorFixUntranslatable,
     };
 
     /// <inheritdoc />
@@ -105,13 +107,20 @@ public sealed class TranslatorParityEfCoreSqliteRuntimeTests
 
     /// <inheritdoc />
     /// <remarks>
-    /// 理由が <see cref="UlongOrdering"/>・<see cref="TimeSpanOrdering"/>・<see cref="OffsetOrdering"/>（プロバイダが断る）の行を、理由から機械的に
+    /// 理由が <see cref="UlongOrdering"/>・<see cref="TimeSpanOrdering"/>・<see cref="OffsetOrdering"/>（プロバイダが断る）・<see cref="TranslatorFixUntranslatable"/>（EF Core
+    /// が翻訳できずに断る）の行を、理由から機械的に
     /// 選ぶ。UInt64 のキーの並び替えの行は、並び替えのキーの値を変える変換を残す形でプロバイダが ulong の ORDER BY を断る。変換をはがして素の列で
     /// 並べると、例外にならずに C# と違う並びを返す
     /// </remarks>
     protected override IReadOnlySet<string> KnownRefusalsOnly { get; } =
         KnownRows
-            .Where(pair => pair.Value is UlongOrdering or TimeSpanOrdering or OffsetOrdering)
+            .Where(pair =>
+                pair.Value
+                    is UlongOrdering
+                        or TimeSpanOrdering
+                        or OffsetOrdering
+                        or TranslatorFixUntranslatable
+            )
             .Select(pair => pair.Key)
             .ToHashSet(StringComparer.Ordinal);
 

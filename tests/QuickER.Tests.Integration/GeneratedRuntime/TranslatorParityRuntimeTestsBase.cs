@@ -684,11 +684,11 @@ public abstract class TranslatorParityRuntimeTestsBase
 
     /// <summary>値オブジェクトに手書きした演算子の行を断る理由（5XTA1・5XTA2・6S2T2）</summary>
     private const string UserValueObjectOperator =
-        "値オブジェクトに手書きした演算子（== ・ != ・内包型との順序の演算子。Equals(string) のガードの != を含む）は SQL で走らせられない利用者のコードなので、QuickER 版の翻訳器が演算子を名指しして断る（修正の区切り「翻訳器」・指摘 5XTA1・5XTA2・6S2T2。docs/code-generation.md「Null compensation」の利用者の演算子）";
+        "値オブジェクトに手書きした演算子（== ・ != ・内包型との順序の演算子）は SQL で走らせられない利用者のコードなので、QuickER 版の翻訳器が演算子を名指しして断る（修正の区切り「翻訳器」・指摘 5XTA1・5XTA2・6S2T2。docs/code-generation.md「Null compensation」の利用者の演算子）";
 
-    /// <summary>Equals を上書きした値オブジェクトの行を断る理由（6S2T8・Q7）</summary>
+    /// <summary>Equals を上書きした値オブジェクトと、手書きの Equals(string) を持つ値オブジェクトの行を断る理由（6S2T8・Q7・4XT4）</summary>
     private const string UserValueObjectEquals =
-        "Equals を上書きした値オブジェクトの ==・Equals・IN は、基底を呼ぶだけの上書きでも翻訳器が上書きの中身を読めないので、QuickER 版の翻訳器が上書きした型を名指しして断る（修正の区切り「翻訳器」・指摘 6S2T8 と Q7）";
+        "Equals を上書きした値オブジェクトの ==・Equals・IN と、値オブジェクトに手書きした Equals(string) は、基底を呼ぶだけの上書きでも翻訳器が上書きの中身を読めないので、QuickER 版の翻訳器が上書きした型を名指しして断る（修正の区切り「翻訳器」・指摘 6S2T8 と Q7）";
 
     /// <summary>Enumerable・MemoryExtensions でない静的な Contains の行を断る理由（5XTA4）</summary>
     private const string NonFrameworkStaticContains =
@@ -746,12 +746,12 @@ public abstract class TranslatorParityRuntimeTestsBase
                 "A user-defined operator op_Inequality of XYValue"
             ),
             ["vo-xy-user-equals-string"] = new(
-                UserValueObjectOperator,
-                "A user-defined operator op_Inequality of XYValue"
+                UserValueObjectEquals,
+                "A user-defined Equals of XYValue*: x.XY.Equals("
             ),
             ["vo-xy-user-equals-string-negated"] = new(
-                UserValueObjectOperator,
-                "A user-defined operator op_Inequality of XYValue"
+                UserValueObjectEquals,
+                "A user-defined Equals of XYValue*: x.XY.Equals("
             ),
             ["vo-ratio-user-ordered-raw-less"] = new(
                 UserValueObjectOperator,
@@ -775,11 +775,11 @@ public abstract class TranslatorParityRuntimeTestsBase
             ),
             ["vo-group-user-equals-method"] = new(
                 UserValueObjectEquals,
-                "A user-defined Equals of GroupValue"
+                "A user-defined Equals of GroupValue*: x.Group.Equals("
             ),
             ["vo-group-user-equals-object"] = new(
                 UserValueObjectEquals,
-                "A user-defined Equals of GroupValue"
+                "A user-defined Equals of GroupValue*: x.Group.Equals("
             ),
             ["vo-group-user-equals-list-contains"] = new(
                 UserValueObjectEquals,
@@ -795,7 +795,7 @@ public abstract class TranslatorParityRuntimeTestsBase
             ),
             ["vo-ansi-base-only-equals-method"] = new(
                 UserValueObjectEquals,
-                "A user-defined Equals of AnsiValue"
+                "A user-defined Equals of AnsiValue*: x.Ansi.Equals("
             ),
             ["vo-ansi-base-only-equals-list-contains"] = new(
                 UserValueObjectEquals,

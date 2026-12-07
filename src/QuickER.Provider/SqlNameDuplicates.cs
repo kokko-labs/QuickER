@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using QuickER.Dialects;
 using QuickER.Model;
 
 namespace QuickER.Provider;
@@ -41,6 +42,41 @@ public static class SqlNameDuplicates
                     + string.Join(", ", groups)
                     + ". Names that differ only in letter case or in leading and trailing spaces are the same name."
                     + " Give each of them a distinct name in the diagram."
+            );
+        }
+    }
+
+    /// <summary>既定の主キー名が同じになる表があれば名指しで例外を投げる（主キーの名前がスキーマで重なってはいけない方言の DDL の入口）</summary>
+    /// <param name="entities">図の表</param>
+    /// <param name="limit">識別子の長さの上限（DDL の方言の上限）</param>
+    /// <exception cref="InvalidOperationException">既定の主キー名が同じになる表がある場合</exception>
+    /// <remarks>
+    /// 判定は Model の <see cref="ConstraintNames.CollidingDefaultPrimaryKeyNames"/> で、ここは例外文を組むだけ。
+    /// 主キーの名前は図に保存せず DDL がいつも既定名を付けるので、表名を変えるほかに避ける手は無い。
+    /// </remarks>
+    public static void ValidateDefaultPrimaryKeyNames(
+        IReadOnlyList<Entity> entities,
+        IdentifierLengthLimit limit
+    )
+    {
+        var collisions = ConstraintNames.CollidingDefaultPrimaryKeyNames(entities, limit);
+
+        if (collisions.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "The following tables get the same default primary key name: "
+                    + string.Join(
+                        ", ",
+                        collisions.Select(collision =>
+                            $"PRIMARY KEY '{collision.Name}' of "
+                            + string.Join(
+                                " and ",
+                                collision.TableNames.Select(name => $"TABLE '{name}'")
+                            )
+                        )
+                    )
+                    + ". The database refuses a second constraint with the same name."
+                    + " Rename one of the tables in the diagram."
             );
         }
     }

@@ -77,16 +77,24 @@ public static class AtomicFile
     /// <summary>一時ファイル名の、元の名前の後ろに足す部分の長さ（<c>.</c>＋GUID の 32 桁＋<c>.tmp</c>）</summary>
     private const int TemporarySuffixLength = 37;
 
-    /// <summary>ファイル名の 1 区間の上限（NTFS などの 255 文字）</summary>
-    private const int MaxFileNameLength = 255;
+    /// <summary>ファイル名の 1 区間の上限（NTFS の 255 文字・Linux と macOS の 255 バイトの小さい方＝UTF-8 の 255 バイト）</summary>
+    private const int MaxFileNameUtf8Bytes = 255;
 
     /// <summary>
-    /// 保存先と同じフォルダに置く一時ファイルのパス（<c>{元の名前}.{GUID}.tmp</c>。元の名前は 1 区間の上限に収まるよう先頭を残して切る）
+    /// 保存先と同じフォルダに置く一時ファイルのパス（<c>{元の名前}.{GUID}.tmp</c>。元の名前は UTF-8 の 218 バイトに収まるよう先頭を残して切り、4 バイト文字〔サロゲートの対〕を割らない）
     /// </summary>
     /// <remarks>
-    /// 元の名前をそのまま前に付けると、218 文字を超える名前の保存先では一時ファイルの名前が 255 文字を超え、
-    /// 保存先そのものは作れるのに書き込みが必ず失敗する。切ったあとも、残った一時ファイルが何の保存のものかは
-    /// 名前の先頭で分かる。名前の判定は <see cref="IsTemporaryFileName"/>。
+    /// <para>
+    /// 足す部分（<c>.</c>＋GUID の 32 桁＋<c>.tmp</c>）は ASCII の 37 バイトなので、元の名前を 218 バイトで切れば
+    /// 一時ファイルの名前は UTF-8 で 255 バイト以下になる。UTF-8 のバイト数は UTF-16 の文字数以上なので、
+    /// NTFS の 255 文字にも収まる。
+    /// </para>
+    /// <para>
+    /// 元の名前をそのまま前に付けると、218 バイトを超える名前の保存先では一時ファイルの名前が上限を超え、
+    /// 保存先そのものは作れるのに書き込みが必ず失敗する。UTF-16 の文字数で切ると、日本語などの多バイトの名前が
+    /// Linux・macOS の 255 バイトを超える。切ったあとも、残った一時ファイルが何の保存のものかは名前の先頭で分かる。
+    /// 名前の判定は <see cref="IsTemporaryFileName"/>。生成コードの <c>AtomicFile.TemporaryPathFor</c> も同じ規則で切る。
+    /// </para>
     /// </remarks>
     /// <param name="path">保存先のパス</param>
     /// <returns>一時ファイルのパス</returns>
@@ -95,17 +103,41 @@ public static class AtomicFile
         ArgumentException.ThrowIfNullOrEmpty(path);
         var folder = Path.GetDirectoryName(path);
         var name = Path.GetFileName(path);
-        var keep = MaxFileNameLength - TemporarySuffixLength;
+        var keepBytes = MaxFileNameUtf8Bytes - TemporarySuffixLength;
 
-        if (name.Length > keep)
+        if (Encoding.UTF8.GetByteCount(name) > keepBytes)
         {
-            // サロゲートペアの途中で切らない
-            keep -= char.IsHighSurrogate(name[keep - 1]) ? 1 : 0;
-            name = name[..keep];
+            name = name[..Utf8PrefixLength(name, keepBytes)];
         }
 
         var temporaryName = name + "." + Guid.NewGuid().ToString("N") + ".tmp";
         return string.IsNullOrEmpty(folder) ? temporaryName : Path.Combine(folder, temporaryName);
+    }
+
+    /// <summary>UTF-8 で上限のバイト数に収まる、文字を割らない先頭の UTF-16 の長さ</summary>
+    /// <remarks>
+    /// 文字（<see cref="System.Text.Rune"/>）単位で数えるので、サロゲートの対を割らない。対になっていないサロゲートは、
+    /// <see cref="Encoding.UTF8"/> と同じく置き換えの文字（3 バイト）として数える。
+    /// </remarks>
+    /// <param name="text">名前</param>
+    /// <param name="maxBytes">上限のバイト数</param>
+    private static int Utf8PrefixLength(string text, int maxBytes)
+    {
+        var length = 0;
+        var bytes = 0;
+
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (bytes + rune.Utf8SequenceLength > maxBytes)
+            {
+                break;
+            }
+
+            bytes += rune.Utf8SequenceLength;
+            length += rune.Utf16SequenceLength;
+        }
+
+        return length;
     }
 
     /// <summary>名前が <see cref="TemporaryPathFor"/> の作る一時ファイルの形（<c>….{32 桁の 16 進}.tmp</c>）か</summary>
@@ -456,23 +488,49 @@ public static class AtomicFile
     /// </remarks>
     /// <param name="temporaryPath">書き切った一時ファイルのパス</param>
     /// <param name="path">置き換える保存先のパス</param>
-    internal static void MoveOverPreservingMetadata(string temporaryPath, string path)
+    internal static void MoveOverPreservingMetadata(string temporaryPath, string path) =>
+        MoveOverPreservingMetadata(temporaryPath, path, OsFileMetadataAccess.Instance);
+
+    /// <summary>
+    /// 一時ファイルを既存の保存先へ移して置き換え、保存先の属性と ACL を渡された読み書きの面で写す
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 読む段・写す段は最善努力で、外から来る失敗（<see cref="IOException"/>・<see cref="UnauthorizedAccessException"/>・
+    /// <see cref="InvalidOperationException"/>・<see cref="NotSupportedException"/>〔<see cref="PlatformNotSupportedException"/> を含む〕、
+    /// 写す段はさらに <see cref="ArgumentException"/>〔読めた SDDL・属性を OS が受け付けない〕）だけを受けて続ける。
+    /// それ以外の例外（自分のコードの誤り）は受けずに投げる。
+    /// 読めた分は写す：属性を読んだ後に ACL の読みで失敗したら、属性だけを写す。写す段は属性・ACL の順で、
+    /// 属性の写しで失敗したら ACL は写さない。
+    /// </para>
+    /// <para>
+    /// 面を引数で受けるのは、OS の失敗の型をテストで起こすため（静的な差し替えの口にすると並列のテストが奪い合う）。
+    /// </para>
+    /// </remarks>
+    /// <param name="temporaryPath">書き切った一時ファイルのパス</param>
+    /// <param name="path">置き換える保存先のパス</param>
+    /// <param name="metadata">属性と ACL の読み書きの面</param>
+    internal static void MoveOverPreservingMetadata(
+        string temporaryPath,
+        string path,
+        IFileMetadataAccess metadata
+    )
     {
         FileAttributes? attributes = null;
         string? accessSddl = null;
 
         try
         {
-            attributes = File.GetAttributes(path) & ~FileAttributes.ReadOnly;
-
-            if (OperatingSystem.IsWindows())
-            {
-                accessSddl = new FileInfo(path)
-                    .GetAccessControl(AccessControlSections.Access)
-                    .GetSecurityDescriptorSddlForm(AccessControlSections.Access);
-            }
+            attributes = metadata.GetAttributes(path) & ~FileAttributes.ReadOnly;
+            accessSddl = metadata.ReadAccessSddl(path);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
+            when (ex
+                    is IOException
+                        or UnauthorizedAccessException
+                        or InvalidOperationException
+                        or NotSupportedException
+            )
         {
             // 読めなければ写さない（保存は続ける）
         }
@@ -483,21 +541,85 @@ public static class AtomicFile
         {
             if (attributes is { } kept)
             {
-                File.SetAttributes(path, kept);
+                metadata.SetAttributes(path, kept);
             }
 
-            // 読み取ったオブジェクトをそのまま渡しても、変更の印が無いので何も書かれない。
-            // SDDL から作り直した記述子を渡す（DACL と継承の保護の有無を写す）
-            if (accessSddl is not null && OperatingSystem.IsWindows())
+            if (accessSddl is not null)
             {
-                var security = new FileSecurity();
-                security.SetSecurityDescriptorSddlForm(accessSddl, AccessControlSections.Access);
-                new FileInfo(path).SetAccessControl(security);
+                metadata.ApplyAccessSddl(path, accessSddl);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
+            when (ex
+                    is IOException
+                        or UnauthorizedAccessException
+                        or InvalidOperationException
+                        or NotSupportedException
+                        or ArgumentException
+            )
         {
             // 写せなくても内容は置き換わっている（保存は成功）
         }
+    }
+}
+
+/// <summary>ファイルの属性と ACL の読み書きの面（<see cref="AtomicFile.MoveOverPreservingMetadata(string, string, IFileMetadataAccess)"/> が使う）</summary>
+internal interface IFileMetadataAccess
+{
+    /// <summary>ファイルの属性を読む</summary>
+    /// <param name="path">ファイルのパス</param>
+    FileAttributes GetAttributes(string path);
+
+    /// <summary>ファイルの ACL（アクセスの部分）を SDDL で読む（ACL を写さない OS では null）</summary>
+    /// <param name="path">ファイルのパス</param>
+    string? ReadAccessSddl(string path);
+
+    /// <summary>ファイルの属性を書く</summary>
+    /// <param name="path">ファイルのパス</param>
+    /// <param name="attributes">書く属性</param>
+    void SetAttributes(string path, FileAttributes attributes);
+
+    /// <summary>SDDL の ACL（アクセスの部分）をファイルへ当てる</summary>
+    /// <param name="path">ファイルのパス</param>
+    /// <param name="accessSddl">当てる SDDL</param>
+    void ApplyAccessSddl(string path, string accessSddl);
+}
+
+/// <summary>OS のファイルの属性と ACL の読み書き（ACL は Windows でだけ読み書きする）</summary>
+internal sealed class OsFileMetadataAccess : IFileMetadataAccess
+{
+    /// <summary>共有のインスタンス（状態を持たない）</summary>
+    public static OsFileMetadataAccess Instance { get; } = new();
+
+    private OsFileMetadataAccess() { }
+
+    /// <inheritdoc />
+    public FileAttributes GetAttributes(string path) => File.GetAttributes(path);
+
+    /// <inheritdoc />
+    public string? ReadAccessSddl(string path) =>
+        OperatingSystem.IsWindows()
+            ? new FileInfo(path)
+                .GetAccessControl(AccessControlSections.Access)
+                .GetSecurityDescriptorSddlForm(AccessControlSections.Access)
+            : null;
+
+    /// <inheritdoc />
+    public void SetAttributes(string path, FileAttributes attributes) =>
+        File.SetAttributes(path, attributes);
+
+    /// <inheritdoc />
+    public void ApplyAccessSddl(string path, string accessSddl)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // 読み取ったオブジェクトをそのまま渡しても、変更の印が無いので何も書かれない。
+        // SDDL から作り直した記述子を渡す（DACL と継承の保護の有無を写す）
+        var security = new FileSecurity();
+        security.SetSecurityDescriptorSddlForm(accessSddl, AccessControlSections.Access);
+        new FileInfo(path).SetAccessControl(security);
     }
 }

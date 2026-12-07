@@ -49,13 +49,13 @@ public class SqlServerQueryParameterInterceptorTests
     /// <param name="Act">DbContext への操作</param>
     /// <param name="Expected">値が null でないパラメータの「値 型 精度 スケール 長さ」（コマンドの並び順）。値の型で束縛したパラメータの精度・スケール・長さは、SqlClient が値から決めた数</param>
     /// <param name="Tag">新しい行の札（減るだけの写し row-baseline.json に無い行だけ。tests/QuickER.Tests/TestSupport/CLAUDE.md「分岐の軸の台帳と新しい行の札」）</param>
-    /// <param name="OpenJsonKeepsColumnType">JSON で送る値の並び（<c>OPENJSON(@名前) WITH (...)</c>）の WITH の型が、比べる列の型のままか（null は JSON の並びを送らない行）</param>
+    /// <param name="OpenJsonColumnType">JSON で送る値の並び（<c>OPENJSON(@名前) WITH (...)</c>）の WITH の型の綴り（null は JSON の並びを送らない行）</param>
     /// <param name="ParameterizedCollections">構成の既定で値の並びを 1 本のパラメータで送るか（<c>UseParameterizedCollectionMode(ParameterTranslationMode.Parameter)</c>）</param>
     private sealed record InterceptRow(
         Func<ProbeContext, CancellationToken, Task> Act,
         string[] Expected,
         RowTag? Tag = null,
-        bool? OpenJsonKeepsColumnType = null,
+        string? OpenJsonColumnType = null,
         bool ParameterizedCollections = false
     );
 
@@ -386,7 +386,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[1.23,-99999999.99]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "decimal(10,2)"
             ),
             ["json-decimal-beyond-scale-element-is-dropped"] = new(
                 Where(
@@ -395,7 +395,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[1.23]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "decimal(10,2)"
             ),
             ["json-decimal-beyond-precision-leaves-empty-list"] = new(
                 Where(
@@ -404,7 +404,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "decimal(10,2)"
             ),
             ["json-money-fitting-list-keeps-with-type"] = new(
                 Where(
@@ -413,7 +413,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[1.2345,922337203685477.5807]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "money"
             ),
             ["json-money-beyond-scale-leaves-empty-list"] = new(
                 Where(
@@ -422,7 +422,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "money"
             ),
             ["json-money-beyond-range-leaves-empty-list"] = new(
                 Where(
@@ -431,7 +431,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "money"
             ),
             ["json-varchar-ascii-list-keeps-with-type"] = new(
                 Where(
@@ -440,7 +440,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[\"ABC\",\"x\"]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "varchar(20)"
             ),
             ["json-varchar-non-ascii-is-read-as-nvarchar"] = new(
                 Where(
@@ -449,7 +449,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[\"ABC\",\"\\u65E5\\u672C\"]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: false
+                OpenJsonColumnType: "nvarchar(20)"
             ),
             ["json-datetime-read-backs-keep-with-type"] = new(
                 Where(
@@ -462,7 +462,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[\"2024-01-01T10:00:00.003\",\"2024-01-01T10:00:00.007\"]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "datetime"
             ),
             ["json-datetime-between-read-backs-element-is-dropped"] = new(
                 Where(
@@ -475,7 +475,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[\"2024-01-01T10:00:00.003\"]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "datetime"
             ),
             ["json-smalldatetime-seconds-leaves-empty-list"] = new(
                 Where(
@@ -484,7 +484,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "smalldatetime"
             ),
             ["json-configured-parameter-mode-datetime-leaves-empty-list"] = new(
                 Where(
@@ -496,14 +496,14 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true,
+                OpenJsonColumnType: "datetime",
                 ParameterizedCollections: true
             ),
             ["json-configured-parameter-mode-decimal-fitting-keeps-with-type"] = new(
                 Where(new List<decimal> { 1.23m }, v => x => v.Value.Contains(x.Amount)),
                 [Json("[1.23]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true,
+                OpenJsonColumnType: "decimal(10,2)",
                 ParameterizedCollections: true
             ),
             ["json-decimal-not-in-all-elements-dropped-leaves-empty-list"] = new(
@@ -513,7 +513,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "decimal(10,2)"
             ),
             // ---- null を含む並びを DbContext へ直接書いた形：EF Core は null を外した並びを WITH の無い OPENJSON で送り、インターセプターは
             //      列の型を読めないので要素を変えない（Query() の条件は実行器の SqlServerParameterListNulls が先に null を外す。直接の入口の既知の割り切りは
@@ -554,7 +554,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[\"2024-01-01T10:00:00.003\"]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "datetime"
             ),
             ["json-smalldatetime-utc-whole-minute-is-written-without-z"] = new(
                 Where(
@@ -563,7 +563,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[\"2024-01-01T10:00:00\"]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "smalldatetime"
             ),
             // ---- 長さの腕：型の長さより長い文字列は、どの行とも等しくないので外す（Unicode でない列も Unicode の列も） ----
             ["json-varchar-longer-than-column-element-is-dropped"] = new(
@@ -573,7 +573,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[\"ABC\"]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "varchar(20)"
             ),
             ["json-char-longer-than-column-leaves-empty-list"] = new(
                 Where(
@@ -582,7 +582,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "varchar(4)"
             ),
             ["json-nvarchar-longer-than-column-element-is-dropped"] = new(
                 Where(
@@ -591,7 +591,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[\"\\u65E5\\u672C\"]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "nvarchar(10)"
             ),
             ["json-varchar-non-ascii-kept-and-longer-dropped-is-read-as-nvarchar"] = new(
                 Where(
@@ -600,7 +600,7 @@ public class SqlServerQueryParameterInterceptorTests
                 ),
                 [Json("[\"\\u65E5\\u672C\"]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: false
+                OpenJsonColumnType: "nvarchar(20)"
             ),
             // ---- 1 つの値の並びの長さの腕は要らない：EF Core は列より長い値の長さを型の上限（varchar は 8000）にして送るので、SqlClient が切り詰めない ----
             ["varchar-longer-than-column-is-sent-whole"] = new(
@@ -625,7 +625,7 @@ public class SqlServerQueryParameterInterceptorTests
                 },
                 [Json("[\"2024-01-01T10:00:00.003\"]")],
                 JsonTag,
-                OpenJsonKeepsColumnType: true
+                OpenJsonColumnType: "datetime"
             ),
             // ---- SaveChanges のコマンドは変えない（列に入らない値は今までどおり列の型で送る） ----
             ["save-changes-is-left-alone"] = new(
@@ -712,11 +712,10 @@ public class SqlServerQueryParameterInterceptorTests
 
         recorder.LastParameters.Should().Equal(row.Expected);
         OpenJsonTypes(recorder.LastCommandText)
-            .Select(type => ColumnTypes(context).Contains(type))
             .Should()
             .Equal(
-                row.OpenJsonKeepsColumnType is { } keeps ? [keeps] : [],
-                "WITH の型は、Unicode でない列の並びが ASCII の外の文字を持つときだけ列の型から変える（{0}）",
+                row.OpenJsonColumnType is { } type ? [type] : [],
+                "WITH の型は、Unicode でない列の並びが ASCII の外の文字を持つときだけ列の型から同じ長さの Unicode の型へ変える（{0}）",
                 recorder.LastCommandText
             );
     }
@@ -788,16 +787,6 @@ public class SqlServerQueryParameterInterceptorTests
         @"OPENJSON\(@\w+\)\s+WITH\s+\(\[value\]\s+(?<type>[^']+?)\s+'\$'\)",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant
     );
-
-    /// <summary>モデルの列の型の名前（WITH の型が列の型のままかを見る）</summary>
-    /// <param name="context">DbContext</param>
-    private static HashSet<string> ColumnTypes(ProbeContext context) =>
-        [
-            .. context
-                .Model.GetEntityTypes()
-                .SelectMany(entity => entity.GetProperties())
-                .Select(property => property.GetColumnType()),
-        ];
 
     /// <summary>パラメータを「値 型 精度 スケール 長さ」で書く</summary>
     private static string Describe(DbParameter parameter) =>
