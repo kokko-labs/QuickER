@@ -366,6 +366,41 @@ internal static partial class ValueObjectScenarioRows
                 "*public static readonly*Oops*"
             ),
             FirstUseOf(
+                "first-use-declared-private-static-field",
+                "[宣言済み] private static readonly のフィールドへの付与は、集合から黙って外さず初回使用時に fail-fast する",
+                () => PrivateDeclaredStatus.Create(1),
+                typeof(InvalidOperationException),
+                "*public static readonly*Hidden*"
+            ),
+            FirstUseOf(
+                "first-use-declared-internal-static-field",
+                "[宣言済み] internal static readonly のフィールドへの付与は初回使用時に fail-fast する",
+                () => InternalDeclaredStatus.Create(1),
+                typeof(InvalidOperationException),
+                "*public static readonly*Assembly*"
+            ),
+            FirstUseOf(
+                "first-use-declared-public-instance-field",
+                "[宣言済み] public のインスタンスのフィールドへの付与は、値を読む前に初回使用時に fail-fast する",
+                () => InstanceDeclaredStatus.Create(1),
+                typeof(InvalidOperationException),
+                "*public static readonly*Peer*"
+            ),
+            FirstUseOf(
+                "first-use-declared-private-instance-field",
+                "[宣言済み] private のインスタンスのフィールドへの付与は初回使用時に fail-fast する",
+                () => PrivateInstanceDeclaredStatus.Create(1),
+                typeof(InvalidOperationException),
+                "*public static readonly*_peer*"
+            ),
+            FirstUseOf(
+                "first-use-declared-wrong-type-field",
+                "[宣言済み] 型の違う public static readonly のフィールドへの付与は初回使用時に fail-fast する（公開の静的なフィールドの対照）",
+                () => WrongTypeDeclaredStatus.Create(1),
+                typeof(InvalidOperationException),
+                "*public static readonly*Number*"
+            ),
+            FirstUseOf(
                 "first-use-declared-binary-value-object",
                 "[宣言済み] バイナリ VO への付与は初回使用時に fail-fast する",
                 () => DeclaredBlob.Create(new byte[] { 1 }),

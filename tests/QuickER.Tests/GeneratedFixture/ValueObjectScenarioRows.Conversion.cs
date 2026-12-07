@@ -31,6 +31,9 @@ internal static partial class ValueObjectScenarioRows
                 () => ReadCellOutcome<CustomerIdValue>(42.0d, null),
                 "value=CustomerIdValue(42) errors=[]"
             ),
+            // 整数の内包型（int・long・short・byte・列挙）は、文字列でない数でも小数部のあるものを丸めずに断る。
+            // 整数の値の double・float・decimal（表計算の数値セルの形）は通す。decimal の内包型は小数を受ける（対照）
+            .. FractionalNumberRows(),
             // 表計算の書式付き数値を GetString() で読むと "1,234" で届く。Convert.ChangeType はこれを弾くため、
             // 数値は NumberStyles を明示して桁区切りを許すのが ConvertInput の役割
             Exact(
@@ -297,4 +300,188 @@ internal static partial class ValueObjectScenarioRows
                 "ok value=null errors=[]"
             ),
         ];
+
+    /// <summary>
+    /// 小数部のある数の行（内包型 int・long・short・byte・列挙・decimal × 入力 小数部つき・整数の値・負の小数・範囲外・NaN・文字列）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 整数の内包型は、double・float・decimal の小数部のある数を変換できない値として断る（エラーは変換不能の 1 件）。
+    /// 整数の値の数は通す。範囲外・NaN は丸めの判定より前からの変換不能のまま。文字列の "2.5" は数の解析が断る（対照）。
+    /// </para>
+    /// <para>
+    /// decimal の内包型は小数部のある数を受ける（対照）。DB から読む <see cref="RawValueConverter.ConvertRaw"/> は
+    /// 丸めのまま変えない（ドライバが返す型と列の型の食い違いを、読み取りの経路で断らないため）。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<ValueObjectCallCase>> FractionalNumberRows() =>
+        [
+            NotConvertible<CustomerIdValue, int>("readcell-int-rejects-fractional-double", 2.5d),
+            NotConvertible<CustomerIdValue, int>("readcell-int-rejects-fractional-float", 2.5f),
+            NotConvertible<CustomerIdValue, int>("readcell-int-rejects-fractional-decimal", 2.5m),
+            NotConvertible<CustomerIdValue, int>(
+                "readcell-int-rejects-negative-fractional-double",
+                -2.5d
+            ),
+            NotConvertible<CustomerIdValue, int>("readcell-int-rejects-out-of-range-double", 1e10d),
+            NotConvertible<CustomerIdValue, int>("readcell-int-rejects-nan", double.NaN),
+            NotConvertible<CustomerIdValue, int>("readcell-int-rejects-fractional-string", "2.5"),
+            Converts<CustomerIdValue>("readcell-int-from-whole-float", 2.0f, "CustomerIdValue(2)"),
+            Converts<CustomerIdValue>(
+                "readcell-int-from-whole-decimal",
+                2.0m,
+                "CustomerIdValue(2)"
+            ),
+            NotConvertible<FractionLongValue, long>(
+                "readcell-long-rejects-fractional-double",
+                2.5d
+            ),
+            NotConvertible<FractionLongValue, long>(
+                "readcell-long-rejects-fractional-decimal",
+                2.5m
+            ),
+            Converts<FractionLongValue>(
+                "readcell-long-from-whole-double",
+                2.0d,
+                "FractionLongValue(2)"
+            ),
+            NotConvertible<FractionShortValue, short>(
+                "readcell-short-rejects-fractional-float",
+                2.5f
+            ),
+            NotConvertible<FractionShortValue, short>(
+                "readcell-short-rejects-negative-fractional-double",
+                -0.5d
+            ),
+            Converts<FractionShortValue>(
+                "readcell-short-from-whole-float",
+                2.0f,
+                "FractionShortValue(2)"
+            ),
+            NotConvertible<FractionByteValue, byte>(
+                "readcell-byte-rejects-fractional-decimal",
+                2.5m
+            ),
+            NotConvertible<FractionByteValue, byte>(
+                "readcell-byte-rejects-out-of-range-double",
+                300.0d
+            ),
+            Converts<FractionByteValue>(
+                "readcell-byte-from-whole-decimal",
+                2.0m,
+                "FractionByteValue(2)"
+            ),
+            NotConvertible<FractionLevelValue, FractionLevel>(
+                "readcell-enum-rejects-fractional-double",
+                2.5d
+            ),
+            NotConvertible<FractionLevelValue, FractionLevel>(
+                "readcell-enum-rejects-fractional-decimal",
+                1.5m
+            ),
+            Converts<FractionLevelValue>(
+                "readcell-enum-from-whole-double",
+                2.0d,
+                "FractionLevelValue(Two)"
+            ),
+            Converts<AmountValue>(
+                "readcell-decimal-accepts-fractional-double",
+                2.5d,
+                "AmountValue(2.5)"
+            ),
+            Converts<AmountValue>(
+                "readcell-decimal-accepts-negative-fractional-float",
+                -2.5f,
+                "AmountValue(-2.5)"
+            ),
+            Exact(
+                "convertraw-int-from-fractional-double-still-rounds",
+                "[生値変換] DB から読む ConvertRaw は小数部のある数を今までどおり丸める（ConvertInput だけが断る）",
+                () => RawValueConverter.ConvertRaw(2.5d, typeof(int)),
+                "2"
+            ),
+            Exact(
+                "convertraw-enum-from-fractional-decimal-still-rounds",
+                "[生値変換] DB から読む ConvertRaw は列挙型へも小数部のある数を今までどおり丸める",
+                () => RawValueConverter.ConvertRaw(1.5m, typeof(FractionLevel)),
+                "Two"
+            ),
+        ];
+
+    /// <summary>小数部のある数（か変換できない数）を変換不能のエラー 1 件で断る行</summary>
+    private static ScenarioRow<ValueObjectCallCase> NotConvertible<T, TValue>(string id, object raw)
+        where T : class, IValueObject<T>, IValueObject<T, TValue> =>
+        ExactFrom(
+            id,
+            $"[生値変換] 整数の VO は小数部のある数を丸めずに変換不能にする（範囲外・NaN・文字列の小数も変換不能のまま。{typeof(T).Name} ← {raw.GetType().Name} {Convert.ToString(raw, CultureInfo.InvariantCulture)}）",
+            () => ReadCellOutcome<T>(raw, null),
+            () =>
+                "value=null errors(1)=["
+                + ValueObjectValidationMessages.InputNotConvertible(T.DisplayName, raw)
+                + "]"
+        );
+
+    /// <summary>数から VO を作れる行</summary>
+    private static ScenarioRow<ValueObjectCallCase> Converts<T>(string id, object raw, string value)
+        where T : class, IValueObject<T> =>
+        Exact(
+            id,
+            $"[生値変換] 整数の値の数は整数の VO へ、小数は decimal の VO へ変換できる（{typeof(T).Name} ← {raw.GetType().Name} {Convert.ToString(raw, CultureInfo.InvariantCulture)}）",
+            () => ReadCellOutcome<T>(raw, null),
+            $"value={value} errors=[]"
+        );
+}
+
+/// <summary>小数部のある数の行の列挙（基底は int）</summary>
+public enum FractionLevel
+{
+    One = 1,
+    Two = 2,
+}
+
+/// <summary>小数部のある数の行の long の VO</summary>
+public sealed class FractionLongValue
+    : ValueObjectOrderedBase<FractionLongValue, long>,
+        IValueObject<FractionLongValue, long>
+{
+    private FractionLongValue(long value)
+        : base(value) { }
+
+    static FractionLongValue IValueObject<FractionLongValue, long>.New(long value) => new(value);
+}
+
+/// <summary>小数部のある数の行の short の VO</summary>
+public sealed class FractionShortValue
+    : ValueObjectOrderedBase<FractionShortValue, short>,
+        IValueObject<FractionShortValue, short>
+{
+    private FractionShortValue(short value)
+        : base(value) { }
+
+    static FractionShortValue IValueObject<FractionShortValue, short>.New(short value) =>
+        new(value);
+}
+
+/// <summary>小数部のある数の行の byte の VO</summary>
+public sealed class FractionByteValue
+    : ValueObjectOrderedBase<FractionByteValue, byte>,
+        IValueObject<FractionByteValue, byte>
+{
+    private FractionByteValue(byte value)
+        : base(value) { }
+
+    static FractionByteValue IValueObject<FractionByteValue, byte>.New(byte value) => new(value);
+}
+
+/// <summary>小数部のある数の行の列挙の VO</summary>
+public sealed class FractionLevelValue
+    : ValueObjectBase<FractionLevelValue, FractionLevel>,
+        IValueObject<FractionLevelValue, FractionLevel>
+{
+    private FractionLevelValue(FractionLevel value)
+        : base(value) { }
+
+    static FractionLevelValue IValueObject<FractionLevelValue, FractionLevel>.New(
+        FractionLevel value
+    ) => new(value);
 }

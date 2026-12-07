@@ -299,7 +299,10 @@ public static class GeneratedDisplayNames
 /// </para>
 /// <para>
 /// Values are matched in the form <see cref="IncludeKeys.Normalize"/> gives them, text without regard to case (a collation that
-/// ignores case sees the same value); a value with a null part matches nothing. The QuickER repositories, EF Core and the
+/// ignores case sees the same value); a value with a null part matches nothing. A primary key is matched by all of its [Key]
+/// properties. An unset foreign key of a new row is read as the parent value the save fills it with
+/// (<see cref="GraphConsistency.Fill"/>), as that value stands when the save is planned: a parent key that the parent's own
+/// Before hook assigns is not known yet, so a unique value made with it matches nothing. The QuickER repositories, EF Core and the
 /// in-memory repository share this order, so their save hooks fire in the same sequence; EF Core still orders the statements
 /// of its single SaveChanges itself.
 /// </para>
@@ -319,8 +322,13 @@ public static class GeneratedDisplayNames
     private readonly HashSet<EntityBaseCore> _deferred = new(ReferenceEqualityComparer.Instance);
     private readonly List<EntityBaseCore> _startingPoints = [];
     private readonly HashSet<UniqueValue> _deleted;
+    private readonly GraphConsistency _consistency;
 
-    private GraphSaveOrder(HashSet<UniqueValue> deleted) => _deleted = deleted;
+    private GraphSaveOrder(HashSet<UniqueValue> deleted, GraphConsistency consistency)
+    {
+        _deleted = deleted;
+        _consistency = consistency;
+    }
 
     /// <summary>
     /// Gets where the walks start, in the order they run: the roots that are neither deleted nor held back, then
@@ -338,6 +346,7 @@ public static class GeneratedDisplayNames
     /// <param name="roots">The roots the save walks.</param>
     /// <param name="cascadeSave">Whether the save walks the cascade children.</param>
     /// <param name="cascadeDelete">Whether deleting a row deletes the rows below it.</param>
+    /// <exception cref="InvalidOperationException">A save that deletes rows fails <see cref="GraphConsistency.Check"/> (the backends run the check before planning).</exception>
     public static GraphSaveOrder? For(IEnumerable<EntityBaseCore> roots, bool cascadeSave, bool cascadeDelete)
     {
         var rootList = roots.ToList();
@@ -354,7 +363,8 @@ public static class GeneratedDisplayNames
             return null;
         }
 
-        var order = new GraphSaveOrder(deleted);
+        // The unset foreign keys of new rows are read as the parent values the save fills them with (GraphConsistency.Fill)
+        var order = new GraphSaveOrder(deleted, GraphConsistency.Check(rootList, cascadeSave, cascadeDelete));
 
         foreach (var root in rootList)
         {
@@ -381,7 +391,7 @@ public static class GeneratedDisplayNames
     /// <param name="entity">A row of the save.</param>
     /// <param name="propertyNames">The properties a unique value may be made of (for example the columns of an alternate key).</param>
     public bool TakesDeletedValue(EntityBaseCore entity, IReadOnlyCollection<string> propertyNames) =>
-        TakesDeletedValue(entity, _deleted, propertyNames);
+        TakesDeletedValue(entity, _deleted, _consistency, propertyNames);
 
     /// <summary>Sorts a row the walk reaches into the stage that writes it.</summary>
     private void Plan(
@@ -398,7 +408,7 @@ public static class GeneratedDisplayNames
             return;
         }
 
-        if (!belowHeldBack && TakesDeletedValue(entity, deleted))
+        if (!belowHeldBack && TakesDeletedValue(entity, deleted, _consistency))
         {
             _heldBack.Add(entity);
             _deferred.Add(entity);
@@ -424,6 +434,7 @@ public static class GeneratedDisplayNames
     private static bool TakesDeletedValue(
         EntityBaseCore entity,
         HashSet<UniqueValue> deleted,
+        GraphConsistency consistency,
         IReadOnlyCollection<string>? propertyNames = null
     )
     {
@@ -434,10 +445,10 @@ public static class GeneratedDisplayNames
 
         if (entity.IsAdded)
         {
-            return ValuesOf(entity, includeKey: true, propertyNames).Any(deleted.Contains);
+            return ValuesOf(entity, includeKey: true, propertyNames, consistency).Any(deleted.Contains);
         }
 
-        return entity.IsUpdated && ValuesOf(entity, includeKey: false, propertyNames).Any(deleted.Contains);
+        return entity.IsUpdated && ValuesOf(entity, includeKey: false, propertyNames, consistency).Any(deleted.Contains);
     }
 
     /// <summary>
@@ -503,12 +514,14 @@ public static class GeneratedDisplayNames
 
     /// <summary>
     /// Returns the entity's unique values, with or without the primary key (a group with a null part is left out); with
-    /// <paramref name="propertyNames"/>, only the groups made of those properties alone.
+    /// <paramref name="propertyNames"/>, only the groups made of those properties alone, and with
+    /// <paramref name="consistency"/>, an unset foreign key of a new row read as the value the save fills it with.
     /// </summary>
     private static IEnumerable<UniqueValue> ValuesOf(
         EntityBaseCore entity,
         bool includeKey,
-        IReadOnlyCollection<string>? propertyNames = null
+        IReadOnlyCollection<string>? propertyNames = null,
+        GraphConsistency? consistency = null
     )
     {
         var type = entity.GetType();
@@ -529,7 +542,13 @@ public static class GeneratedDisplayNames
 
             for (var part = 0; part < properties.Length; part++)
             {
-                if (IncludeKeys.Normalize(properties[part].GetValue(entity)) is not { } value)
+                var raw =
+                    consistency is not null
+                    && consistency.TryGetFilledValue(entity, properties[part], out var filled)
+                        ? filled
+                        : properties[part].GetValue(entity);
+
+                if (IncludeKeys.Normalize(raw) is not { } value)
                 {
                     complete = false;
                     break;
@@ -550,11 +569,13 @@ public static class GeneratedDisplayNames
     {
         var groups = new List<PropertyInfo[]>();
         var properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
-        var key = properties.FirstOrDefault(property => property.GetCustomAttribute<KeyAttribute>() is not null);
 
-        if (key is not null)
+        // A composite primary key is one group of all its [Key] properties
+        var keys = properties.Where(property => property.GetCustomAttribute<KeyAttribute>() is not null).ToArray();
+
+        if (keys.Length > 0)
         {
-            groups.Add([key]);
+            groups.Add(keys);
         }
 {{~ if emit_unique_constraint_attr || runtime_package_export ~}}
 
@@ -571,7 +592,7 @@ public static class GeneratedDisplayNames
         }
 {{~ end ~}}
 
-        return new UniqueGroups([.. groups], key is not null);
+        return new UniqueGroups([.. groups], keys.Length > 0);
     }
 
     /// <summary>The property groups of an entity type whose values must be unique, and whether the first is the primary key.</summary>
@@ -658,6 +679,11 @@ public static class GeneratedDisplayNames
 /// changes that both paths walk to): the QuickER repositories would write that row twice and EF Core would fire its After
 /// hook twice. Any other instance without changes reached twice goes on.
 /// </para>
+/// <para>
+/// Rows are told apart by all of their [Key] properties (a composite key by every part). A row the save keeps whose cascade
+/// collection holds a deleted child is refused when the save could not take the child out of that collection afterwards (a
+/// read-only or fixed-size collection, an array included).
+/// </para>
 /// </remarks>
 {{ infra_visibility }} sealed class GraphConsistency
 {
@@ -677,7 +703,7 @@ public static class GeneratedDisplayNames
     /// <param name="roots">The roots the save is asked to save (null elements are skipped).</param>
     /// <param name="cascadeSave">Whether the save walks the cascade children.</param>
     /// <param name="cascadeDelete">Whether deleting a row deletes the rows below it.</param>
-    /// <exception cref="InvalidOperationException">A navigation and a foreign key disagree, a row is changed through two instances, or one instance with changes, or with changed rows below it, is reached through two paths.</exception>
+    /// <exception cref="InvalidOperationException">A navigation and a foreign key disagree, a row is changed through two instances, one instance with changes, or with changed rows below it, is reached through two paths, or a kept row holds a deleted child in a collection the save cannot remove it from.</exception>
     public static GraphConsistency Check(
         IEnumerable<EntityBaseCore?> roots,
         bool cascadeSave,
@@ -702,9 +728,48 @@ public static class GeneratedDisplayNames
         foreach (var row in rows)
         {
             consistency.CheckNavigations(row, members, deleted);
+
+            // The save takes the deleted children out of the collections of the rows it keeps (CascadeCollections)
+            if (cascadeSave && !deleted.Contains(row))
+            {
+                CheckRemovableCollections(row);
+            }
         }
 
         return consistency;
+    }
+
+    /// <summary>
+    /// Reads the value an unset foreign key of a new row will be filled with (one level: the parent's referenced value as it
+    /// stands now)
+    /// </summary>
+    /// <param name="entity">A row of the save.</param>
+    /// <param name="property">A property of <paramref name="entity"/>.</param>
+    /// <param name="value">The value the fill writes, or null when the parent's referenced value is unset as well.</param>
+    /// <returns>Whether <paramref name="property"/> is an unset foreign key the save fills.</returns>
+    internal bool TryGetFilledValue(EntityBaseCore entity, PropertyInfo property, out object? value)
+    {
+        value = null;
+
+        if (!_fills.TryGetValue(entity, out var fills))
+        {
+            return false;
+        }
+
+        foreach (var fill in fills)
+        {
+            if (fill.Dependent.Name != property.Name)
+            {
+                continue;
+            }
+
+            // A parent key its own Before hook assigns is not known yet; the value stays unknown
+            var principalValue = fill.Principal.GetValue(fill.Parent);
+            value = IsUnset(principalValue) ? null : ConvertKey(principalValue, fill.Dependent.PropertyType);
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>Fills the unset foreign keys of a new row from its parents (call it just before the row's Before hook).</summary>
@@ -767,7 +832,7 @@ public static class GeneratedDisplayNames
             if (entity.HasChanges)
             {
                 var type = entity.GetType();
-                var key = ShapeOf(type).Key?.GetValue(entity);
+                var key = KeyOf(entity);
 
                 throw new InvalidOperationException(
                     $"The graph cannot be saved: the same {type.Name} instance with key {Describe(key)} is reached through more than one path (two collections, or twice in the list of roots), and it has changes, so the save would write it more than once. Keep the instance in one collection, or pass it once."
@@ -779,11 +844,21 @@ public static class GeneratedDisplayNames
             if (WrittenOnBothPaths(entity, deleted.Contains(entity), inDeletion))
             {
                 var type = entity.GetType();
-                var key = ShapeOf(type).Key?.GetValue(entity);
+                var key = KeyOf(entity);
 
                 throw new InvalidOperationException(
                     $"The graph cannot be saved: the same {type.Name} instance with key {Describe(key)} is reached through more than one path (two collections, or twice in the list of roots), and both paths would write it or rows below it, so the save would write them more than once. Keep the instance in one collection, or pass it once."
                 );
+            }
+
+            // A deleting path that reaches the instance second still deletes it (and, when deleting cascades, the rows
+            // below it), so the rows below count as deleted for the checks that follow
+            if (inDeletion && deleted.Add(entity) && cascadeDelete)
+            {
+                foreach (var child in entity.EnumerateCascadeChildren())
+                {
+                    Collect(child, cascadeSave, cascadeDelete, true, rows, members, deleted);
+                }
             }
 
             return;
@@ -840,12 +915,13 @@ public static class GeneratedDisplayNames
         {
             var type = row.GetType();
 
-            if (ShapeOf(type).Key is not { } key || IsUnset(key.GetValue(row)))
+            // A composite key names the row by all of its parts
+            if (KeyOf(row) is not { } key || IsUnset(key))
             {
                 continue;
             }
 
-            var id = (type, IncludeKeys.Normalize(key.GetValue(row))!);
+            var id = (type, NormalizedKeyOf(row)!);
 
             if (!instances.TryGetValue(id, out var list))
             {
@@ -988,16 +1064,21 @@ public static class GeneratedDisplayNames
             return;
         }
 
-        var dependentKey = ShapeOf(dependent.GetType()).Key?.GetValue(dependent);
+        var dependentKey = KeyOf(dependent);
 
         throw new InvalidOperationException(
             $"The graph cannot be saved: {dependent.GetType().Name} with key {Describe(dependentKey)} is held by {owner.GetType().Name}.{navigation.Name}, but its {foreignKey.Name} is {Describe(foreignKeyValue)} while {parent.GetType().Name}.{principal.Name} is {Describe(principalValue)}. Make the foreign key name the row the navigation holds (or leave it unset on a new row to have it filled in)."
         );
     }
 
-    /// <summary>Returns whether a key value is unset: null, the default of its type, or an empty string.</summary>
+    /// <summary>Returns whether a key value is unset: null, the default of its type, or an empty string (for a composite key, any of its parts).</summary>
     private static bool IsUnset(object? value)
     {
+        if (value is CompositeKey composite)
+        {
+            return composite.Parts.Any(IsUnset);
+        }
+
 {{~ if generate_value_objects ~}}
         if (value is IValueObjectCore valueObject)
         {
@@ -1044,9 +1125,14 @@ public static class GeneratedDisplayNames
         return RawValueConverter.ConvertRaw(value, target);
     }
 
-    /// <summary>Writes a key value for a message.</summary>
+    /// <summary>Writes a key value for a message (a composite key as its parts in parentheses).</summary>
     private static string Describe(object? value)
     {
+        if (value is CompositeKey composite)
+        {
+            return $"({string.Join(", ", composite.Parts.Select(Describe))})";
+        }
+
 {{~ if generate_value_objects ~}}
         if (value is IValueObjectCore valueObject)
         {
@@ -1065,8 +1151,80 @@ public static class GeneratedDisplayNames
 
     private static Shape ShapeOf(Type type) => _shapes.GetOrAdd(type, static resolved => new Shape(resolved));
 
+    /// <summary>Reads the primary key of a row (the value of its one [Key], all parts of a composite key, null without a key)</summary>
+    private static object? KeyOf(EntityBaseCore entity) => ReadKey(entity, normalize: false);
+
+    /// <summary>Reads the primary key of a row in the form <see cref="IncludeKeys.Normalize"/> gives each part</summary>
+    private static object? NormalizedKeyOf(EntityBaseCore entity) => ReadKey(entity, normalize: true);
+
+    private static object? ReadKey(EntityBaseCore entity, bool normalize)
+    {
+        var keys = ShapeOf(entity.GetType()).Keys;
+
+        object? Part(PropertyInfo key) =>
+            normalize ? IncludeKeys.Normalize(key.GetValue(entity)) : key.GetValue(entity);
+
+        return keys.Length switch
+        {
+            0 => null,
+            1 => Part(keys[0]),
+            _ => new CompositeKey(keys.Select(Part).ToArray()),
+        };
+    }
+
+    /// <summary>
+    /// Refuses a kept row whose cascade collection holds a deleted child the save cannot take out of it afterwards (a
+    /// read-only or fixed-size collection, or one without <c>ICollection&lt;T&gt;</c>)
+    /// </summary>
+    /// <remarks>
+    /// The rows are written before the collections are settled (<see cref="CascadeCollections.RemoveDeletedChildren"/>), so
+    /// such a collection would either fail the call after the save, or keep the deleted child and have the next save of the
+    /// same graph delete it again.
+    /// </remarks>
+    private static void CheckRemovableCollections(EntityBaseCore owner)
+    {
+        foreach (var navigation in EntityBaseCore.GetCascadeNavigations(owner.GetType()))
+        {
+            if (
+                navigation.GetValue(owner) is not IEnumerable<EntityBaseCore> children
+                || children.FirstOrDefault(child => child is not null && child.IsRemoved) is not { } removed
+                || CascadeCollections.CanRemoveFrom(children)
+            )
+            {
+                continue;
+            }
+
+            throw new InvalidOperationException(
+                $"The graph cannot be saved: {owner.GetType().Name} with key {Describe(KeyOf(owner))} holds the deleted {removed.GetType().Name} with key {Describe(KeyOf(removed))} in {navigation.Name}, a {children.GetType().Name} the save cannot take it out of after deleting it. Hold the children in a collection that can remove them, such as a List<T>."
+            );
+        }
+    }
+
     /// <summary>One foreign key to fill: the parent, its referenced property and the child's foreign key property.</summary>
     private sealed record KeyFill(EntityBaseCore Parent, PropertyInfo Principal, PropertyInfo Dependent);
+
+    /// <summary>The parts of a composite primary key, in the order of the [Key] properties (equal when every part is equal)</summary>
+    private sealed class CompositeKey(object?[] parts) : IEquatable<CompositeKey>
+    {
+        public object?[] Parts { get; } = parts;
+
+        public bool Equals(CompositeKey? other) =>
+            other is not null && Parts.Length == other.Parts.Length && Parts.SequenceEqual(other.Parts);
+
+        public override bool Equals(object? obj) => Equals(obj as CompositeKey);
+
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+
+            foreach (var part in Parts)
+            {
+                hash.Add(part);
+            }
+
+            return hash.ToHashCode();
+        }
+    }
 
     /// <summary>The key, the columns by name and the navigations of an entity type.</summary>
     private sealed class Shape
@@ -1074,7 +1232,7 @@ public static class GeneratedDisplayNames
         public Shape(Type type)
         {
             var properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
-            Key = properties.FirstOrDefault(property => property.GetCustomAttribute<KeyAttribute>() is not null);
+            Keys = properties.Where(property => property.GetCustomAttribute<KeyAttribute>() is not null).ToArray();
             Columns = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
 
             foreach (var property in properties)
@@ -1092,7 +1250,8 @@ public static class GeneratedDisplayNames
                 .ToArray();
         }
 
-        public PropertyInfo? Key { get; }
+        /// <summary>The [Key] properties in declaration order (empty without a key)</summary>
+        public PropertyInfo[] Keys { get; }
 
         public Dictionary<string, PropertyInfo> Columns { get; }
 
@@ -1104,8 +1263,31 @@ public static class GeneratedDisplayNames
 /// <summary>Settles the cascade collections of a graph after a successful save.</summary>
 {{ infra_visibility }} static class CascadeCollections
 {
-    /// <summary>Caches the <c>ICollection&lt;T&gt;.Remove</c> method per collection type.</summary>
-    private static readonly ConcurrentDictionary<Type, MethodInfo?> _removeMethods = new();
+    /// <summary>Caches the <c>ICollection&lt;T&gt;</c> members per collection type (null when the type does not implement it).</summary>
+    private static readonly ConcurrentDictionary<Type, CollectionMembers?> _collections = new();
+
+    /// <summary>Returns whether the save can take a deleted child out of <paramref name="children"/> (it implements <c>ICollection&lt;T&gt;</c> and is not read-only; an array is read-only)</summary>
+    /// <param name="children">The value of a cascade collection navigation.</param>
+    internal static bool CanRemoveFrom(IEnumerable<EntityBaseCore> children) =>
+        MembersOf(children.GetType()) is { } members && members.IsReadOnly.GetValue(children) is false;
+
+    private static CollectionMembers? MembersOf(Type type) =>
+        _collections.GetOrAdd(
+            type,
+            static resolved =>
+                resolved
+                    .GetInterfaces()
+                    .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(ICollection<>))
+                    is { } collection
+                    ? new CollectionMembers(
+                        collection.GetMethod(nameof(ICollection<object>.Remove))!,
+                        collection.GetProperty(nameof(ICollection<object>.IsReadOnly))!
+                    )
+                    : null
+        );
+
+    /// <summary>The <c>Remove</c> method and the <c>IsReadOnly</c> property of a collection type's <c>ICollection&lt;T&gt;</c></summary>
+    private sealed record CollectionMembers(MethodInfo Remove, PropertyInfo IsReadOnly);
 
     /// <summary>
     /// Takes the children the save deleted out of <paramref name="parent"/>'s cascade collections.
@@ -1136,13 +1318,7 @@ public static class GeneratedDisplayNames
                 continue;
             }
 
-            var remove = _removeMethods.GetOrAdd(
-                children.GetType(),
-                static type =>
-                    type.GetInterfaces()
-                        .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(ICollection<>))
-                        ?.GetMethod(nameof(ICollection<object>.Remove))
-            );
+            var remove = MembersOf(children.GetType())?.Remove;
 
             if (remove is null)
             {

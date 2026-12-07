@@ -67,7 +67,7 @@ internal enum EmMove
     /// <summary>BeginEdit → MarkRemoved（行の編集を開いたまま残す）</summary>
     BeginMark,
 
-    /// <summary>開いている行の編集を CancelEdit で取り消す（段 2 の手）</summary>
+    /// <summary>開いている行の編集を CancelEdit で取り消す（段 2 の手。開いた行の編集が無ければ何もしない）</summary>
     CancelEdit,
 
     /// <summary>表示用の組み立て（includeRemoved: false。作った実体は捨てる）</summary>
@@ -403,7 +403,7 @@ internal sealed record EmRun(
 /// <summary>
 /// EditModel の操作の列の生成器（種を使わない決定的な総当たり）：群ごとに、段 1 の 0〜2 手 × 段 2 × 段 3 の全積から、
 /// 次元表の <c>isValid</c>（型として呼べない組）と作らない形の宣言（<see cref="EditModelOpSequenceNotGenerated"/>）に当たる組を外し、
-/// 段 4 は判定役が受け入れの後に画面の外の行があると答えた列だけ戻しの列を足し、子孫への手を持つ群は対象を戻した列に、判定役が
+/// 段 4 は判定役が受け入れの後に画面の外の行があると答えた列だけ戻しの列を足し（受け入れが断られる列には足さない）、子孫への手を持つ群は対象を戻した列に、判定役が
 /// 戻した子へ当てられると答えた手（<see cref="EmOracle.MovesAfterRestore"/>）の列を足す
 /// </summary>
 internal static class EditModelOpSequence
@@ -454,7 +454,10 @@ internal static class EditModelOpSequence
 
                         yield return run;
 
-                        var restore = EmOracle.RestoreAfterAccept(run);
+                        // 受け入れが断られる列（保存した実体が最後の組み立てでない）は段 4 を持たない（作らない形 restore-after-refused-accept）
+                        var restore = RefusesAccept(run)
+                            ? EmRestore.None
+                            : EmOracle.RestoreAfterAccept(run);
 
                         if (restore != EmRestore.None)
                         {
@@ -478,4 +481,14 @@ internal static class EditModelOpSequence
             }
         }
     }
+
+    /// <summary>
+    /// 列の受け入れが断られるか（受け入れの前に保存用の組み立てをもう一度行い、Mapper の AcceptSaved で受け入れる。保存した実体が
+    /// 最後の組み立てでないので、ランナーは断りの確認で列を止める）
+    /// </summary>
+    /// <param name="run">列</param>
+    public static bool RefusesAccept(EmRun run) =>
+        run.Point == EmPoint.BeforeAccept
+        && run.Stage2Move == EmMove.SaveBuild
+        && run.Accept != EmAccept.AcceptChanges;
 }

@@ -358,6 +358,9 @@ internal static class ValueObjectOutcome
                     .ToString("o", CultureInfo.InvariantCulture);
             case int or long or short or byte or double or float:
                 return ((IFormattable)value).ToString(null, CultureInfo.InvariantCulture);
+            case Enum e:
+                // 列挙は名前で書く（数で書くと、内包の数と取り違える）
+                return e.ToString();
         }
 
         // 生成フィクスチャは名前空間ごとに別の IValueObjectCore を持つので、名前で見分けて内包値を読む

@@ -149,15 +149,15 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 - 行の編集（`IEditableObject`）の印は `EditModelBaseCore` の `_editing` で、読み取り専用の `IsEditing` で公開する。印を書くのは `BeginEdit`・`EndEdit`・`CancelEdit` と内部の `AbandonRowEdit()` だけ（setter は持たない）。
   - 変わったときだけ `PropertyChanged`（`IsEditing`）を上げる。3 つのメソッドは、印をコアの前に書き（フックの中からの `BeginEdit` を空振りにする再入のガード）、通知はコアの後の `finally` で上げる。`BeginEdit` の通知を写しの前に上げると通知で変えた値が写しに入って `CancelEdit` で戻らず、`CancelEdit` の通知を復元の前に上げると、受け手は印が下りたのに編集中の値を見る。`finally` なので、フックが投げても印と通知が食い違わない。
   - `AbandonRowEdit()` は編集中のときだけ印を下ろして通知する（読み込み・受け入れのたびに通知を出さない）。
-- 写し（確定値と RowState）を古くする入口は、値を戻さずに行の編集を打ち切る：Mapper の読み込み（`ApplyToEditModel` の先頭の明示の `AbandonRowEdit()`）・書いた行の `AcceptSaved`（読み戻し `ReadBackSaved` の先頭）・`AcceptChanges`（先頭）。子を受け入れる `AcceptChanges` は、単一の子（`ChildLink.ForSingle`）とコレクション（`EditModelCollection.AcceptChanges`）が子の `AcceptChanges` を呼ぶので、子は自分で打ち切る。打ち切らないと、後から届く `CancelEdit` が読み込んだ値・受け入れた状態を古い写しへ戻す（`AcceptChanges` の後の `CancelEdit` が受け入れを取り消していた）。
+- 写し（確定値と RowState）を古くする入口は、値を戻さずに行の編集を打ち切る：Mapper の読み込み（`ApplyToEditModel` の先頭の明示の `AbandonRowEdit()`）・書いた行の `AcceptSaved`（読み戻し `ReadBackSaved` の先頭）・`AcceptChanges`（先頭）・保存した削除を取り消した行の `AcceptSaved` が部分木を Added にする `MarkSubtreeAdded`（先頭）と、その下の削除の印のある行を捨てる新しい行にする `MarkDescendantAdded` の印のある腕（先頭）。どれも打ち切ってから状態を変える（`AcceptChanges` と同じ順）。子を受け入れる `AcceptChanges` は、単一の子（`ChildLink.ForSingle`）とコレクション（`EditModelCollection.AcceptChanges`）が子の `AcceptChanges` を呼ぶので、子は自分で打ち切る。打ち切らないと、後から届く `CancelEdit` が読み込んだ値・受け入れた状態を古い写しへ戻す（`AcceptChanges` の後の `CancelEdit` が受け入れを取り消していた）。削除を取り消した行では、取り消しが Added を写しの Unchanged・Removed へ戻し、保存が消した行を次の保存が挿入しない（親の削除の下の印のある行は、捨てる新しい行の印が消えて Removed の削除になる）。
 - 行が `EditModelCollection` を出る入口も打ち切る：`RemoveItem`（取り外した行）・`SetItem`（置き換えられた行）・`ClearItems`（今ある全部の行）が、削除追跡より前に `AbandonRowEdit()` を呼ぶ。DataGrid や CollectionView は編集中の行を取り外した後でその行の `CancelEdit` を呼ぶので、打ち切らないと取り消しが削除の印（追跡に載せた RowState）を写しの状態（Unchanged・Added）へ戻し、取り外した行が保存で消えずに残るか、新しい行が保存の組み立てに戻る。
 - 打ち切らない入口と理由：
   - `ExecuteLoad`・`BeginLoad`：`CancelEditCore` 自身が `BeginLoad` の中で写しを戻すので、ここで打ち切ると取り消しが壊れる。Mapper の読み込みは自分で先に打ち切る。
   - `MarkUnchanged` の直呼び・`MarkAdded`・`MarkRemoved`・`MarkUpdated`・`RowState` の setter：状態の素の操作で、行の編集の中で呼べば編集の一部（取り消しで戻るのが `IEditableObject` の意味）。受け入れの意味は呼ぶ側（`AcceptChanges`・`AcceptSaved`）が持つ。
   - フックが飛ばした行・削除した行の `AcceptSaved`・子を受け入れない `AcceptChanges(false)` の子：状態を変えないので写しは古くならない。
-  - `AcceptRemoved`（追跡の行を Added へ）・`ClearItems` が追跡の行を元の状態へ戻す手・削除確定行がコレクションを出る受け入れ：もうコレクションの外の行で、受け入れでもない（取り外した時点で打ち切ってある）。
+  - `AcceptRemoved` 自身・`ClearItems` が追跡の行を元の状態へ戻す手・削除確定行がコレクションを出る受け入れ：もうコレクションの外の行で、取り外した時点で打ち切ってある。`AcceptRemoved` が追跡の行を Added にするのは `MarkSubtreeAdded` を通るので、取り外した後に始めた行の編集（コレクションの外の行でも `BeginEdit` は呼べる）はそこで打ち切る。
   - `RevertInput`：入力文字列だけを作り直し、写しが持つ確定値と RowState は変わらない。
-- ガード：`table:EditModelScenarios` の em-row-edit の行（`begin`・`begin-twice`・`end`・`end-without-begin`・`cancel`・`cancel-without-begin`・`load-abandons`・`load-without-edit`・`restart-after-load`・`accept-saved-abandons`・`accept-saved-skipped-keeps`・`accept-saved-without-edit`・`accept-saved-abandons-child`・`accept-changes-abandons`・`accept-changes-abandons-updated-row`・`accept-changes-without-edit`・`restart-after-accept-changes`・`accept-changes-abandons-children`・`accept-changes-without-children-keeps`・`collection-accept-changes-abandons`・`begin-hook-throws`・`end-hook-throws`・`cancel-hook-throws`・`begin-notifies-after-snapshot`・`cancel-notifies-after-restore`・`remove-abandons-saved-row`・`remove-abandons-new-row`・`remove-without-edit`・`replace-abandons-replaced-row`・`clear-abandons`・`view-edit-item-remove`＝ListCollectionView の EditItem の後の Remove）・`GeneratedRuntime/EditModelOps`（取り外しの手の後の CancelEdit を画面の意図のモデルと照らす）。mutation 実証済み（打ち切り 3 か所・取り外しの 3 か所・通知・変化の判定・通知の位置・`finally`・単一の子の伝搬を 1 か所ずつ外す各回で赤）。
+- ガード：`table:EditModelScenarios` の em-row-edit の行（`begin`・`begin-twice`・`end`・`end-without-begin`・`cancel`・`cancel-without-begin`・`load-abandons`・`load-without-edit`・`restart-after-load`・`accept-saved-abandons`・`accept-saved-skipped-keeps`・`accept-saved-without-edit`・`accept-saved-abandons-child`・`accept-changes-abandons`・`accept-changes-abandons-updated-row`・`accept-changes-without-edit`・`restart-after-accept-changes`・`accept-changes-abandons-children`・`accept-changes-without-children-keeps`・`collection-accept-changes-abandons`・`begin-hook-throws`・`end-hook-throws`・`cancel-hook-throws`・`begin-notifies-after-snapshot`・`cancel-notifies-after-restore`・`remove-abandons-saved-row`・`remove-abandons-new-row`・`remove-without-edit`・`replace-abandons-replaced-row`・`clear-abandons`・`view-edit-item-remove`＝ListCollectionView の EditItem の後の Remove・削除の取り消しの受け入れの `undo-delete-root-abandons`・`undo-delete-root-without-edit`・`undo-delete-child-abandons`・`undo-delete-child-without-edit`・`undo-delete-set-aside-abandons`・`undo-delete-descendant-abandons`・`undo-delete-descendant-without-edit`＝受け入れの後の `CancelEdit` と次の保存の店の行まで見る）・`GeneratedRuntime/EditModelOps`（取り外しの手の後の CancelEdit を画面の意図のモデルと照らす）。mutation 実証済み（打ち切り 3 か所・削除の取り消しの 2 か所・取り外しの 3 か所・通知・変化の判定・通知の位置・`finally`・単一の子の伝搬を 1 か所ずつ外す各回で赤）。
 
 ## rowversion による楽観排他
 
@@ -348,6 +348,7 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
   - SELECT は縮小列（除外列は未取得状態＝nullable は null・非 nullable は空配列）。
   - UPDATE は縮小列（除外列に触れず既存 blob を温存）。
 - 除外列に「null でも空でもない」値を残したまま UPDATE / SaveAsync（グラフカスケード）/ InMemory 更新 / リモートクライアント送信を試みると `InvalidOperationException`。サイレントなデータ取りこぼしを防ぐ。除外列の更新は生 SQL `ExecuteSqlAsync` へ誘導する。
+  - 守りが見るのは保存が更新する行だけで、削除する行の下の Updated の子（保存は更新しない）は見ない。リモートのクライアントの送信前の守り（`GuardUnboundedBinaryOnSave`）も同じに Removed の行で止まる。見ると、直結が通す保存をリモートだけが断る。ガード：`BackendParityRuntimeTests` のシナリオ `blob-guard-skips-updated-child-under-removed-parent`・`blob-guard-skips-updated-child-under-removed-parent-without-cascade-delete`（更新する行そのものの守りは `blob-excluded-columns-read-and-write-guard`）。mutation 実証済み（Removed で止めないと 2 行がリモートの 2 実装先で赤・Updated の行も見ないと `blob-excluded-columns-read-and-write-guard` が赤）。
 
 ### EditModel / Mapper
 
@@ -384,8 +385,9 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
 - `CanSeek` でない Stream は `length` 必須（方言中立に統一。欠落は `ArgumentException`）。
 - Stream はちょうど `length` バイトを返さなければならない。`UnboundedBinaryColumns.ResolveWriteLength` がシーク可能な Stream の残りと違う明示の `length` を断り、エンジンは Stream を `UnboundedBinaryColumns.WithExactLength` 越しに読む（SQL Server は SqlParameter へ渡す値・SQLite は blob へのコピー元・インメモリは MemoryStream へのコピー元）。外すと、SQL Server は `length` を無視して Stream の中身をすべて保存し、SQLite は先に確保した zeroblob の残りを 0 で埋めたまま true でコミットする（どちらも例外にならない）。
 - `source=null` で SET NULL、行なし / NULL は false。INSERT 専用メソッドはなく「INSERT→Write の 2 段」。楽観排他はスコープ外。
+- 列を名前で受ける書き込み（Save フックの After の `WriteBinaryColumnAsync`＝QuickER 版の 2 方言とインメモリ、インメモリの Stream アクセサの土台）は、列を `EntitySaveMetadata.ExcludedColumnByPropertyName` の 1 か所で引き、除外した無制限バイナリ列でない列と知らない列を `ArgumentException` で断る。除外していない列へ書くと、保存の UPDATE が書く列を生の文で書き換え、インメモリは版を進めずに値を変える。同期のエンジンの行を読み書きする口（`SqliteLocalRowStore` の `ReadBinaryLengthAsync`・`ReadBinaryAsync`・`WriteBinaryAsync`）も同じ 1 か所で引く。除外列を出さない構成のその口のスタブ（`EntitySaveMetadata` の引き方を持たない）は、同じ断りの文を写した `ArgumentException` を返す（文を共有するための公開の工場は足さない）。
 - リモート時の HTTP でのストリーミング転送は `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「バイナリ転送エンドポイント」。
-- ガード：`BinaryColumn{AdoSqlite,EfCoreSqlite,RemoteAdoSqlite}RuntimeTests`・`BinaryColumnInMemoryRuntimeTests`（WithUnboundedBinary の取得・Include 併用例外・取得後 Update ガード・Stream の往復 / SET NULL / 行なし / 非シーク length 必須 / ファイル糖衣）、`BinaryColumnAdoSqlServerRuntimeTests`、実装先の一致のシナリオ `blob-stream-contract`（QuickER 版〔SQLite〕・インメモリ・リモート）、`BinaryColumnRemoteAdoSqliteLengthRuntimeTests`。mutation 実証済み。
+- ガード：`BinaryColumn{AdoSqlite,EfCoreSqlite,RemoteAdoSqlite}RuntimeTests`・`BinaryColumnInMemoryRuntimeTests`（WithUnboundedBinary の取得・Include 併用例外・取得後 Update ガード・Stream の往復 / SET NULL / 行なし / 非シーク length 必須 / ファイル糖衣）、`BinaryColumnAdoSqlServerRuntimeTests`、実装先の一致のシナリオ `blob-stream-contract`（QuickER 版〔SQLite〕・インメモリ・リモート）、`BinaryColumnRemoteAdoSqliteLengthRuntimeTests`。列の断りは実装先の一致のシナリオ `hook-after-write-binary-to-non-excluded-column-is-refused`・`hook-after-write-binary-to-unknown-column-is-refused`。mutation 実証済み（QuickER 版のエンジンとインメモリのフックの context の引き方を 1 つずつ断らない引き方に戻すと、どちらも 2 シナリオが赤）。インメモリの Stream の土台（リポジトリの protected の `WriteUnboundedBinaryColumnAsync`）は、生成の Stream アクセサが除外列の名前（`nameof`）だけを渡すので公開の口からは届かず、実装先の一致のシナリオ `blob-protected-write-by-property-name-refuses-non-excluded-column`（手書きの部分クラスの `IOrderBinaryColumnByNameWriter` が protected を直接呼ぶ。QuickER 版〔SQLite〕とインメモリ）が守る（引き方を戻すとこのシナリオだけが赤）。
 
 ## パッケージの依存集合と公開 API 面
 
@@ -421,6 +423,7 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
   - `GraphSaveOrder.For` が根を 1 回たどって `StartingPoints`（削除も後回しもしない根 → `Deletions` → `HeldBack`）を作る。歩く側はその始点から順に歩き、子のループで `Defers(child)` の子を飛ばす（後回しの行の下の削除も 2 段目へ回し、3 段目の歩きでは飛ばす。後回しの行の下の行は個別には後回しにしない）。
 - 後回しにするのは、同じ保存で削除する行がまだ持つ値を取る行だけ。
   - 削除する行の主キーか一意な値（`[Key]` と `[UniqueConstraint]`）を取る新しい行と、一意な値（主キーを除く）を取る更新する行。
+  - 新しい行の未設定の外部キーは、整合の検査が埋める値（今の親のキー）で読む（`GraphSaveOrder.For` が `GraphConsistency.Check` を呼び、`TryGetFilledValue` を読む）。親のキーを親の Before のフックが決める形は、計画の時点で親のキーが未設定なので null を含む値として何にも重ならない（docs の制限）。行のキーは全部の `[Key]` の組で比べる（複合主キーの子に届くのは EF Core だけ）。外すと、外部キーを含む一意制約の値を取る新しい子を後回しにせず、DB に断られる。ガード：`GraphSaveOrderTests` の `HoldBack_ReadsUnsetForeignKeyFromParent`（行 `hold-back-unfilled-fk-*`）・`HoldBack_ComparesTheWholeKey`（行 `composite-key-hold-back-*`）。実装先どうしの一致は `BackendParityNotGenerated` の Pending（BackendParity の世界に外部キーを含む一意制約の子と複合主キーの表が無い）。
   - 値は削除する行と、削除が連鎖するときはその下の既存の行から集める（新しい行の値は集めない）。`IncludeKeys.Normalize` の形で、文字列は大文字小文字を区別せずに比べ、null を含む値は何にも重ならない。`[UniqueConstraint]` は属性型を出す構成でだけ読む。
 - 削除を後ろへ回すので、子を別の親へ移して元の親を消す保存が根の並びに依らず通る。削除が先に走ると、外部キーに断られるか、CASCADE が移した行まで消して続く更新が偽の NotFound になる。
 - 段の中はグラフの順なので、新しい行を参照する行はその後に書く。値が重なる新しい行を、それより前に書く行が参照する形は 1 回では通らない（docs の既知の制限＝3 回の保存に分ける）。2 行の一意な値の入れ替えも DB が最初の更新で断る（インメモリは通す）。挿入する行（新しい行・insertWhenUpdateMissing の挿入）が、後ろに渡した更新する行の手放す代替キーを取る形も、QuickER 版は挿入で断られ、EF Core 版（代替キーを先に書く）とインメモリは通す（docs に書いた受け入れた差。手放す行を先に渡せばどれも通る）。逆に、代替キーを手放す行を参照する行を同じ保存で別の行へ向け直す形は、QuickER 版は向け直す行を先に渡せば通り、EF Core 版は渡す順に依らず外部キーに断られる（docs に書いた受け入れた差。`src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「変わった代替キーを自分で書く」）。
@@ -435,6 +438,7 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
   - 子の RowState は Removed のまま。Save フックが飛ばした子は残す。単一のカスケードの子（1 対 1）は外さない。削除したルートの子孫には触れない（`EditModelCollection` の `AcceptChanges` と同じ規則）。
   - 規則の本体は Core の `CascadeCollections.RemoveDeletedChildren` 1 つ。ADO の 2 方言・インメモリ・EF Core の `EntityGraphSaver.AcceptChanges` と、リモートのクライアントの `AcceptChanges` が呼ぶ。
 - ガード：`BackendParityRuntimeTests` の `graph-remove-child-through-root`・`graph-remove-children-one-skipped-by-hook`・`graph-remove-root-with-children`、`BackendParitySqlServerRuntimeTests.DeletedSingleChild_StaysOnItsNavigation`。mutation 実証済み。
+- 削除する行の下の新しい行（Added）には DELETE（インメモリはストアからの削除）を送らない（QuickER 版の `DeleteGraphAsync`・インメモリの `DeleteGraph`。EF Core はもとから登録しない）。Save フックの Before / After と記録は変えない。外すと、同じキーの別の行（別の親の下の新しい行・グラフの外の既存の行）を消すか、版のある表で偽の競合になる。外せないコレクションの削除する子は整合の検査が書く前に断るので、`RemoveDeletedChildren` には届かない。ガード：`BackendParityRuntimeTests` のシナリオ `graph-delete-added-under-removed-*`（フックの回数と順も比べる）・`BackendParitySqlServerRuntimeTests`（ケース `delete-added-note-under-removed-gadget`）。
 - EF Core 側の補い（保存が渡したエンティティのナビゲーションを変えない・`ClientNoAction`・削除フックの順）は `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「渡したエンティティのナビゲーションを変えない」「削除の振る舞いとフックの順」、リモートが飛ばした行を応答に載せる規則は `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「保存の応答は列の値を運び位置で突き合わせる」。
 
 ### グラフ保存の外の子
@@ -461,6 +465,7 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
   - 変更の無いインスタンスへの 2 度目は通す。ただし、2 つの道がどちらもインスタンスを削除するか、下に変更を持つ行（削除の道が消し、ほかの道が書くか、両方の道が書く）があれば同じく断る（`WrittenOnBothPaths`。道の順に依らない）。削除の道と保存の道で届き、下に変更の無い行だけなら、消すのは削除の道 1 回だけなので通す。変更の無いインスタンスに 2 度届く道はどちらも必ずその下を歩くので（子として届くのは親の道が子を歩くとき＝保存の道は `cascadeSave`・削除の道は `cascadeDelete`、根として届くのは `cascadeSave` で下に変更があるときだけ）、カスケードの指定は見ない。道ごとに下を歩き直すので、QuickER 版は下の新しい行を 2 回挿入して主キーで断られ、EF Core は 1 回書いて After のフックを道の数だけ鳴らしていた（3 回目の効果測定の HB8）。ガード：`BackendParityRuntimeTests` のシナリオ `n3-unchanged-instance-*`（道の数 2・3 × 単数の SaveAsync の紹介先のコレクション・複数形の SaveAsync の根 × 変更の位置＝子・孫・下に変更の無い対照）と `n3-unchanged-instance-{deleted-twice|deleted-then-saved|saved-then-deleted}-{none|unchanged|added}`（削除の道を含む組 × 下の行）。
   - 外すと、QuickER 版とインメモリは道ごとに書き（2 回の INSERT は主キーで断られ、2 回の UPDATE は 2 行と数える）、EF Core は 1 回だけ書き、リモートのクライアントは 2 回送ってサーバーに断られる。EF Core で同じ行を持つ 2 つのナビゲーションを Include して編集したグラフがこの形になる（docs のグラフ保存と EF Core モード・CHANGELOG の Breaking）。
   - ガード：`BackendParityRuntimeTests` のシナリオ `n3-same-instance-two-collections-new`・`-update`・`-delete`・`n3-same-instance-twice-in-roots`（5 実装先とも書く前に断り、フックは鳴らない）。mutation 実証済み。
+- 残す行のカスケードのコレクションが削除の印の子を持ち、保存の後にその子を外せない（`ICollection<T>` でない・`IsReadOnly`＝配列・`ReadOnlyCollection<T>`。判定は `CascadeCollections.CanRemoveFrom`）なら、書く前に名指しの `InvalidOperationException` で断る（Save フックが飛ばす子も数える）。削除の道で 2 度目に届いた変更の無いインスタンスは削除する行に数え、`cascadeDelete` なら下を歩き直す（道の順に依らない）。同じ行・未設定のキー・名指しの文の行のキーは全部の `[Key]` の組（`CompositeKey`）。外すと、外せないコレクションは保存の後に例外になるか子を残して次の保存がもう一度消し、保存の道が先の並びでだけ同じキーの別のインスタンスの変更と組まずに通り、複合主キーの別々の行（EF Core だけが届く）を同じ行として断る。ガード：`BackendParityRuntimeTests` のシナリオ `graph-readonly-collection-*`・`n3-unchanged-instance-*-other-*`、`GraphSaveOrderTests.SameRows_CompareTheWholeKey`（行 `composite-key-same-rows-*`）。
 - 外すと、実装先ごとに保存の結果が割れる（QuickER 版とインメモリはナビゲーションを無視して外部キーで書き、EF Core は fix-up でナビゲーションを採り、同じ行の 2 回の書き込みは後勝ちか追跡の衝突になる）。
 - 乱数の列では食い違うグラフを作らない（どの実装先も断るので、後の列が何も比べなくなる）。
 - ガード：`BackendParityRuntimeTests` のシナリオ `n2-navigation-overrides-foreign-key`・`n2-unchanged-child-foreign-key-differs`・`n2-parent-reference-differs`・`n2-new-children-take-parent-keys`・`n2-hook-assigned-keys-reach-new-children`・`n3-same-row-one-instance-changed`・`n3-same-row-both-instances-changed`、`RemoteSaveResponseClientTests.Save_InconsistentGraph_IsRejectedBeforeSending`・実装先の一致の `n2-*` / `n3-*`（`n3-unchanged-instance-*` を含む）。mutation 実証済み。
@@ -476,6 +481,8 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
   - Entity が Unchanged＝書いた行は、列を読み戻して（`LoadSavedColumns`＝既定は `LoadColumns`。子のコレクションは作り直さない）Unchanged にする。読み戻しを外すと、版が古いままで 2 回目の保存が偽の競合になり、Before フックが書いたキーも戻らない。
   - 組み立ての後・受け入れの前の変更（保存の間の編集・`MarkRemoved()`・`Remove()`）は、受け入れが残して次の保存が書く。
     - `RememberApplied` が確定値の写しを取り（列の表 `EditModelColumns`。BeginEdit の写しとは別の配列）、書いた行の受け入れは、読み戻しの前に写しと違う列（比べ方は setter と同じ `object.Equals`＝値オブジェクトは値・配列は参照）を控え、読み戻しの後に戻す。戻した列があれば Updated、組み立ての後に印を付けた行は `Removed` のまま（足して消した行の印 `_removedWhileAdded` は外して通常の削除にする）、どちらでもなければ Unchanged。読み戻しは先に行の編集を打ち切る（値は戻さない）。
+    - 入力文字列も組み立てのときの写しと違う列（序数の比較）を控え、確定値を戻して入力を確定値から作り直した後に、控えた入力をバインディングの setter で戻す（`RestoreEditsMadeSinceApplied`）。戻す前の確定値を覚え、戻した入力が違う値（比べ方は控えるときと同じ `object.Equals`）に変換されたら、確定値を元へ戻して入力を確定値から作り直す（確定値が勝つ）。変換できない入力（変換のエラーと一緒に残る）と同じ値の別の綴り（100 に対する `100.0`）は打ったまま残す。違う値に変換される入力は、確定値より古い（保存のフックが列に別の値を書いた・後の編集が入力を変えずに値を変えた）。setter に任せると、利用者が上書きしていない値を古い入力が黙って戻す。
+    - ガード：`table:EditModelScenarios` の em-row-edit の行 `accept-saved-input-same-value-hook-rewrites`・`accept-saved-input-derived-value`（違う値に変換される入力は確定値に負ける）・`accept-saved-input-same-value-keeps-spelling`・`accept-saved-input-unconvertible-keeps-error`（打ったまま残る対照）。
     - コレクションの受け入れは、外す・受け入れる・追跡から外すを全部決めてから当てる（受け入れが記録を捨てるので、順に当てると後の判定が記録を読めない）。削除が保存されたかは、組み立てた Entity が削除だったかも見る。印・追跡中の要素も、実体が書かれた（`AppliedRowWritten`＝削除でなく変更なし）なら読み戻して版を新しくし、追跡中の要素の戻す状態（`PriorState`）を受け入れた状態にする（組み立ての前に印を付けて外した要素は除く）。
     - 保存用の組み立ての後に外した新しい行は、保存が挿入しうるので追跡する（`TrackRemoval`）。挿入されていれば追跡に残って次の保存が消し、されていなければ受け入れで去る（`RemovedItems` と `HasChanges` は受け入れまでこの行を含む）。保存が投げたときは追跡に残り、次の保存用の組み立てはこの行を入れず（Mapper の `CreateEntities` の `IsDiscardedNewRow` の絞り込み）、その保存の受け入れで去る。絞り込みを外すと、組み立て直したグラフが店に無い行の削除を持ち、EF Core のグラフ保存が断る。
     - 組み立ての後に差し替えた単一の子は、`ChildLink` が組み立てたときの子（`RememberBuilt`）を覚えていて、書かれていれば受け入れる。受け入れないと、版の古いその子を付け直した保存が同じ主キーの挿入か偽の競合になる。
@@ -496,15 +503,17 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
 
 ### Save フックが無制限バイナリ列を書いたとき
 
-- Save フックが無制限バイナリ列を書いたら、保存が書いた行の版をコミットの前に読み直し、コミットの後に反映する。
-  - `SaveHookSession` は After に渡す context を内側の型 `WriteNotingContext` で包み、`WriteBinaryColumnAsync` が呼ばれたら（成否に依らず）`BinaryColumnWritten` を立てる（ファイル糖衣はインターフェイスの既定実装が包みの `WriteBinaryColumnAsync` を呼ぶので同じく立つ）。
+- Save フックが無制限バイナリ列を書いたら、保存が書いた行のうち、フックが blob を書いた行の版だけをコミットの前に読み直し、コミットの後に反映する。
+  - `SaveHookSession` は After に渡す context を内側の型 `WriteNotingContext` で包み、`WriteBinaryColumnAsync` が呼ばれたら（成否に依らず）書いた行（エンティティの型とキーの組）を `BinaryColumnWrites` に控える（ファイル糖衣はインターフェイスの既定実装が包みの `WriteBinaryColumnAsync` を呼ぶので同じく控える）。
+  - 読み直すかは `RowVersionCollector.WasBlobWritten` の 1 か所が決める：同じ型の書き込みのキーを `IncludeKeys.Normalize` の形で行のキーと比べ、整数と Guid のキーだけを行ごとに照らす。文字列と `byte[]` のキー（SQL Server は照合順序で比べ末尾の空白を無視し、`binary(n)` は 0x00 で詰めるので、序数の比較では書いた行を見落としうる）と、書いたキーの形が行のキーと違うときは、その型の保存した行を全部書いたとみなす（保守側＝読み直しすぎの側）。
   - blob の書き込みは UPDATE が触らない列なので、行のほかの値はエンティティのままで正しく、版だけが進む。保存の文の `OUTPUT` が返した版のままでは、同じインスタンスの次の保存が偽の競合になる。
+  - 型全体で読み直すと、フックが生 SQL で変えた同じ型のほかの行の版まで取り込み、その行の次の保存が生 SQL の変更を黙って上書きする（文字列と `byte[]` のキーの表には今も残る）。行で絞っても、フックが blob と生 SQL を同じ行に書いたときは読み直しがその行の生 SQL の変更を隠す（docs の After の節の制限）。
 - `ExecuteSqlAsync` では立てない。SQL はどの列でも変えられるので、版だけを読み直すと、フックが書いた列を次の保存が古い値で黙って上書きする。行の全列の読み直しは、監査ログの行の追加というよくある使い方の保存を毎回重くするので採らない。SQL で保存した行を書くと、次の保存は従来どおり競合になる（docs で、Before でプロパティに入れるよう案内）。
 - 読み直す範囲を変更のない行へ広げてはいけない。自分の UPDATE で守られていない行の版を取ると、読んだ後にほかの利用者がした変更を取り込み、次の保存がそれを黙って上書きする。
 - 読み直した版をコミットの前にエンティティへ書いてはいけない（コミットが失敗すると DB に無い版が残る）。
 - EF Core は blob を書けない（`WriteBinaryColumnAsync` は NotSupported）ので読み直しを持たない。インメモリは元から公開後のスナップショットから版を読み直す。
 - SQL Server の読み直しは `src/QuickER.Runtime.SqlServer/CLAUDE.md`「Save フックが書いた blob の版の読み直し」、SQLite のセーブポイントは `src/QuickER.Runtime.Sqlite/CLAUDE.md`「無制限バイナリ列のストリーミング」。
-- ガード：SQL Server の 2 者比較 `BackendParitySqlServerRuntimeTests` のケース（`hook-sql-stamps-same-row`・`hook-sql-stamps-saved-parent`・`hook-without-writes-no-reread`・`hook-audit-row-no-reread`）、`SaveHookAdoSqlServerBinaryWriteRuntimeTests`、`SaveHookAdoSqliteBinaryWriteRuntimeTests`。mutation 実証済み。
+- ガード：SQL Server の 2 者比較 `BackendParitySqlServerRuntimeTests` のケース（`hook-sql-stamps-same-row`・`hook-sql-stamps-saved-parent`・`hook-without-writes-no-reread`・`hook-audit-row-no-reread`）、`SaveHookAdoSqlServerBinaryWriteRuntimeTests`（行で絞る形の Theory＝キーの型 3 つ〔int の gadgets・文字列の folios・binary の seals〕× 生 SQL を書く先〔同じ型のほかの行・ほかの型〕と対照）、`SaveHookAdoSqliteBinaryWriteRuntimeTests`。mutation 実証済み（行の絞り込みを外すと int の 2 形、文字列・`byte[]` のキーも行ごとに照らすと文字列と binary のほかの行の形が赤）。
 
 ## 重複の事前チェックの NULL の規則
 
@@ -528,9 +537,12 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
 
 - 更新できる列が 1 本も無い表の UPDATE は、キー列を自分自身へ代入する（`EntitySaveMetadata.Build` の `updateSetClause`）。
   - キー列と、更新から外れる列（行バージョン・計算列・除外したバイナリ列）だけの表で、代入を素のまま `string.Join` すると `UPDATE t SET WHERE …` になる。その表の `UpdateAsync`・グラフ保存の更新・同期の後勝ちの再生が必ず構文エラーになる。SQLite では主キーだけの `tags(name TEXT PRIMARY KEY)` というありふれた形。
-  - 自己代入にしたのは、影響行数・版の照合（`AND [row_ver] = @originalRowVersion`）・`OUTPUT INSERTED` を読む全経路をそのまま使えるため（SELECT による照合へ切り替えると、影響行数を読む非版の経路が成り立たない）。
+  - 自己代入にしたのは、影響行数・版の照合（`AND [row_ver] = @original_row_version`）・`OUTPUT INSERTED` を読む全経路をそのまま使えるため（SELECT による照合へ切り替えると、影響行数を読む非版の経路が成り立たない）。
   - 実 SQL Server で確かめた前提：同じ値への主キーの更新は `ON UPDATE CASCADE` を実行しない（子の行は書き換わらず、子の rowversion も進まず、子の UPDATE トリガーも動かない。値を変える更新では子の版が進みトリガーが動くことを対照として確認）。NO ACTION の外部キーに参照された主キーでも拒否されない。その表自身の行は更新されるので、版つきの表では版が進む。
   - 既知の制限：主キーが IDENTITY の取込表は自己代入を拒否されるので更新できない（DB の自動採番は対象外）。
+- UPDATE の WHERE のキーと版は、SET の列のパラメータ（`@{プロパティ名}`）と重ならない名前で束縛する（キーは `UpdateKeyParameterName`＝`@key_id`、版は `OriginalRowVersionParameterName`＝`@original_row_version`。どちらも `EntitySaveMetadata` の定数の 1 か所）。生成器が付けるプロパティ名は先頭の後ろに `_` を持たないので、この 2 つの名前とは重ならない。DELETE・SELECT・Stream はキーを `@id` のまま束縛する（SET の列のパラメータを持たない）。
+  - 重なると、キーでない列のプロパティが `Id` か `OriginalRowVersion` の表の UPDATE が、SQL Server ではパラメータ名を大文字小文字を区別せずに比べるので、同じ名前の 2 回目の宣言（Msg 134）で断られる。
+  - ガード：`BackendParitySqlServerRuntimeTests` のケース `key-shape-id-named-columns`（ConcurrencyFixture の `things`・`thing_parts`＝`id` と `original_row_version` の列を持つ親子）。mutation 実証済み（キーか版の名前を `@id`・`@originalRowVersion` に戻すと、このケースだけが赤）。
 - ガード：`UpdateSqlWithoutAssignableColumnsTests`（両方言の文・版つきの照合と OUTPUT・列のある表は不変）、`TranslatorParity{AdoSqlServer,AdoSqlite,InMemory}RuntimeTests` の `UpdateOfKeyOnlyTable_ReportsWhetherTheRowExists` / `UpdateOfVersionOnlyTable_Succeeds`、SQL Server だけの `VersionOnlyTable_GuardsTheVersion`。mutation 実証済み。
 
 ## ドライバが返した値の型変換
@@ -544,6 +556,7 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
   - 同期のキーのテキストの読み取り。
   - 方言エンジン側の `EntitySaveMetadata.CoerceScalar`（SQLite 専用・素の列用）も `ConvertRaw` への委譲。変換失敗だけを SQLite の文言の `InvalidOperationException` へ包む。
 - 列挙型と、ドライバが `DateTime` / `TimeSpan` で返す `DateOnly` / `TimeOnly` も `ChangeType` の手前で扱う。列挙型は `Type.GetTypeCode` が基底の整数型を返すので、`ConvertInput` の数値の解析より前に分岐する。時刻を持つ `DateTime` と 1 日の範囲外の `TimeSpan` は、切り詰めずに拒否する。
+- 外から来た値（`ConvertInput`＝値オブジェクトの `TryCreateFrom`・`ReadCell`）だけは、整数の型（列挙を含む）へ小数部のある `double`・`float`・`decimal`（NaN・無限大を含む）を丸めずに `FormatException` で断り、`TryCreateFrom` が変換不能のエラー 1 件にする。整数の値（表計算の数値セルの `2.0`）は通す。判定は共有の `HasFractionalPart` 1 つで、`ConvertCore` の最後の `ChangeType` の前と列挙の腕（`ConvertEnum`）が通す。`ConvertRaw`（DB から来た値）は今の丸めのまま。ガード：`table:ValueObjectScenarios`（行 `readcell-*-rejects-*`・`readcell-*-from-whole-*`・`readcell-decimal-accepts-*`・`convertraw-int-from-fractional-double-still-rounds`・`convertraw-enum-from-fractional-decimal-still-rounds`）
 - `ConvertRaw`（DB から来た値）だけは、日時の TEXT を `AdjustToUniversal`（オフセットつきは UTC・なしは Unspecified）で読み、16 バイトの `byte[]` を `Guid` として読む。Microsoft.Data.Sqlite の `GetDateTime` / `GetGuid`（GetById・GetAll の速い読み取り）と同じ読み方にそろえる。外すと、同じ格納値が `Query()`・値オブジェクトの再ラップ・生 SQL では Local の日時になり、BLOB の Guid は読めない。`ConvertInput` は人が書いた値なので対象外。
 - 行マッピング `SetColumnValue` は「VO は `Wrap`・それ以外は `CoerceScalar`」で分岐する（SQLite の値オブジェクトありの `MapEntityObject` は列ごとにこれを呼ぶ）。VO 有効時に無条件 `Wrap` にすると、`ISqlExecutor.QueryBySqlAsync<TEntity>` へ渡された手書きエンティティの素の列に格納値の文字列がそのまま渡り `ArgumentException` になる。
 - 格納値を値オブジェクトが拒んだときは、どの読み取り経路でも列を名指しする。文言の正本は `EntitySaveMetadata.ColumnMappingFailure`（`InvalidOperationException`・内側が `ValueObjectValidationException`）。経路は 3 つ：`SetColumnValue`、速い読み取り（`BuildColumnAssign` の値オブジェクトの分岐が `Create` を式木の `TryCatch` で包む）、SQL Server の FOR JSON（`src/QuickER.Runtime.SqlServer/CLAUDE.md`「Include の無い取得と FOR JSON」）。
@@ -600,7 +613,7 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
   1. 安全弁：走査中に null のフィールドを見たら、キャッシュせず null を返す。フィールドを `Create` で初期化した型の静的初期化中に走った走査が不完全な表を固定すると、以後その型の集合が永久に欠ける。
   2. `ValidateMember` の null ガードは `_valueIsNullable &&` が必須。非制約ジェネリックの `value is null` は Debug / tier0 で値型をボックス化し、生成ホットパスの割り当てゼロが破れる。
   3. 検査は `ValidateCore` の後に追加で走る（置き換えると OnValidate との合成が壊れる）。引き当てはフック優先。
-  4. byte[] は走査時 fail-fast（`EqualityComparer<byte[]>` は参照等値なので、集合が静かに壊れる）。不正な形（非 readonly 等）・重複値も初回使用時に fail-fast（黙って無視しない）。
+  4. byte[] は走査時 fail-fast（`EqualityComparer<byte[]>` は参照等値なので、集合が静かに壊れる）。不正な形（非 readonly 等）・重複値も初回使用時に fail-fast（黙って無視しない）。走査は公開でない・インスタンスのフィールドも列挙し、印があれば値を読む前に同じ検査で断る（公開の静的なものだけを列挙すると、private・internal・インスタンスのフィールドの印が黙って集合から外れる）。ガード：`table:ValueObjectScenarios`（行 `first-use-declared-private-static-field`・`first-use-declared-internal-static-field`・`first-use-declared-public-instance-field`・`first-use-declared-private-instance-field`・`first-use-declared-wrong-type-field`）
 - 既知の検出不能境界：初期化子なしの属性フィールド（恒久 null）は、「cctor 実行中の null」と原理的に区別できない（静的コンストラクタの完了状態を問う公開 API が無く、`RunClassConstructor` は再入でも完了済みでも同じ no-op）。fail-fast 対象に含めず、docs / 属性 XmlDoc へ明記し、挙動（初期化子なしのフィールドは検出されず、集合は無音で無効のまま）をテストで固定する。コンパイラの CS8618 / CS0649 が利用者側の検出網。
 - 入力表記の追補（`InputText` / `ClaimsAbsent`）：基底 `TryCreateFrom` の 2 駅を拡張する（空欄：フック→`ClaimsAbsent`→null／文字列入力：フック→`InputText`→通常変換。いずれもフック優先を維持）。
   - 照合は Ordinal 完全一致・Trim なし・provider 不参照・string 入力のみ。非文字列は通常変換→Materialize のレジストリで同じインスタンスへ解決する。

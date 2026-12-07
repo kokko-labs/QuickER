@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using QuickER.Tests.GeneratedBackendParityFixture;
@@ -52,6 +53,185 @@ public static partial class BackendParityScenarios
             "graph-new-row-referenced-by-another-root-deletes-unrelated-row",
             new CustomerRow(5, "Eve")
         );
+
+        // 削除する親の下の新しい行（同じキーの行の在りか × 根の並び）
+        foreach (var place in DeleteAddedUnderRemovedPlaces)
+        {
+            foreach (var removedFirst in new[] { true, false })
+            {
+                yield return DeleteAddedUnderRemoved(place, removedFirst);
+            }
+        }
+
+        // 削除の印の子を持つカスケードのコレクションの形（List・配列・ReadOnlyCollection）× 子の状態
+        foreach (var shape in Enum.GetValues<ParityCollectionShape>())
+        {
+            foreach (var removedChild in new[] { true, false })
+            {
+                yield return ReadOnlyCollectionWithChild(shape, removedChild);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 削除する親の下の新しい行と同じキーの行の在りか（別の親の下の新しい行・グラフの外の既存の行・無し＝対照）
+    /// </summary>
+    internal static IReadOnlyList<string> DeleteAddedUnderRemovedPlaces =>
+        ["other-parent-added", "existing-outside-graph", "none"];
+
+    /// <summary>
+    /// 注文 10（明細 100・101）に新しい明細を足してから削除の印を付け、注文 11 のメモを書き換えて、2 つの根を 1 回で保存する。
+    /// 新しい明細は保存先に行を持たないので、削除の歩きは DELETE を送らず（フックは Before・After とも鳴る）、同じキーの行
+    /// （注文 11 の下の新しい明細 104・グラフの外の既存の明細 102）を消さない。<paramref name="removedFirst"/> は削除する根を
+    /// 先に渡すか（分岐の軸の台帳の項目 m6api-a1-delete-added-under-removed が照らす行）
+    /// </summary>
+    private static ParityScenario DeleteAddedUnderRemoved(string place, bool removedFirst)
+    {
+        var name =
+            $"graph-delete-added-under-removed-{place}-{(removedFirst ? "removed-first" : "removed-last")}";
+        var key = place == "existing-outside-graph" ? 102 : 104;
+        List<ParityOp> ops =
+        [
+            new LoadOp(S, "orders", 10),
+            new AttachLineOp(S, 100),
+            new AttachLineOp(S, 101),
+            new AddLineOp(S, new LineRow(key, 10, "new", 1)),
+            new MarkRemovedOp(S, "orders/10"),
+            new LoadOp("B", "orders", 11),
+            new EditMemoOp("B", 11, "kept"),
+        ];
+
+        if (place == "other-parent-added")
+        {
+            ops.Add(new AddLineOp("B", new LineRow(104, 11, "kept", 2)));
+        }
+
+        ops.Add(new SaveManyOrdersOp(removedFirst ? [S, "B"] : ["B", S]));
+        ops.Add(ParityExpect.Succeeds($"{name}-saves"));
+        ops.Add(
+            ParityExpect.StateKeys(
+                $"{name}-rows",
+                [
+                    "customers/1",
+                    "customers/2",
+                    "orders/11",
+                    "orders/12",
+                    "order_lines/102",
+                    .. place == "other-parent-added"
+                        ? new[] { "order_lines/104" }
+                        : System.Array.Empty<string>(),
+                ]
+            )
+        );
+
+        switch (place)
+        {
+            case "other-parent-added":
+                ops.Add(ParityExpect.StateRow($"{name}-other-row", "order_lines/104", "order=11"));
+                break;
+            case "existing-outside-graph":
+                ops.Add(
+                    ParityExpect.StateRow($"{name}-existing-row", "order_lines/102", "order=12")
+                );
+                break;
+        }
+
+        ops.Add(HooksBeforeAndAfter($"{name}-hooks", DeleteAddedUnderRemovedHooks(place, key)));
+
+        return new ParityScenario(name, Basic, ops);
+    }
+
+    /// <summary>
+    /// 削除する親の下の新しい行の保存の Save フックの呼び出し（Before の列と After の列のそれぞれの順）。削除の歩きが新しい
+    /// 行の DELETE を送らなくても変わらない（新しい行の Before・After の Delete は鳴る）。根を渡す順に依らない（削除しない根が
+    /// 先に、削除が後に走る）
+    /// </summary>
+    private static string[] DeleteAddedUnderRemovedHooks(string place, int key) =>
+        [
+            "Update:orders/11",
+            .. place == "other-parent-added"
+                ? new[] { "Insert:order_lines/104" }
+                : System.Array.Empty<string>(),
+            "Delete:order_lines/100",
+            "Delete:order_lines/101",
+            $"Delete:order_lines/{key}",
+            "Delete:orders/10",
+        ];
+
+    /// <summary>
+    /// 直前の手の Save フックの Before の列と After の列が、どちらも <paramref name="calls"/> の順と回数にちょうど一致する
+    /// （Before と After の混ざり方は見ない＝QuickER 版とリモートの QuickER 版のサーバーは行ごとに Before→After、EF Core と
+    /// インメモリは Before を先に全部）
+    /// </summary>
+    private static ExpectOp HooksBeforeAndAfter(string label, string[] calls) =>
+        new(
+            label,
+            e =>
+            {
+                var raw = e.Previous.RawHooks;
+                var before = raw.Where(h => h.StartsWith("Before:", StringComparison.Ordinal))
+                    .Select(h => h["Before:".Length..]);
+                var after = raw.Where(h => h.StartsWith("After:", StringComparison.Ordinal))
+                    .Select(h => h["After:".Length..]);
+
+                return
+                    raw.Count == calls.Length * 2
+                    && before.SequenceEqual(calls, StringComparer.Ordinal)
+                    && after.SequenceEqual(calls, StringComparer.Ordinal)
+                    ? null
+                    : $"hooks [{string.Join(", ", raw)}], expected Before and After each [{string.Join(", ", calls)}]";
+            }
+        );
+
+    /// <summary>
+    /// 注文 10 の明細 100・101 を読み、100 に削除の印を付けるか数量を書き換え、明細のコレクションを <paramref name="shape"/> へ
+    /// 差し替えて保存する。削除の印の子を読み取り専用・固定長のコレクションが持つと、保存の後に削除した子をコレクションから
+    /// 外せないので、どの実装先も書く前に <c>InvalidOperationException</c> で断り、フックも鳴らない。List と、更新だけの子は断らない
+    /// （分岐の軸の台帳の項目 m6api-a1-readonly-collection-removed が照らす行）
+    /// </summary>
+    private static ParityScenario ReadOnlyCollectionWithChild(
+        ParityCollectionShape shape,
+        bool removedChild
+    )
+    {
+        var name =
+            $"graph-readonly-collection-{shape.ToString().ToLowerInvariant()}-{(removedChild ? "removed-child" : "updated-child")}";
+        var refused = removedChild && shape != ParityCollectionShape.List;
+        List<ParityOp> ops =
+        [
+            new LoadOp(S, "orders", 10),
+            new AttachLineOp(S, 100),
+            new AttachLineOp(S, 101),
+            removedChild ? new MarkRemovedOp(S, "order_lines/100") : new EditQuantityOp(S, 100, 9),
+            new ReplaceLinesWithReadOnlyOp(S, 10, shape),
+            new SaveOp(S),
+        ];
+
+        if (refused)
+        {
+            ops.Add(ParityExpect.Throws($"{name}-refused", "InvalidOperationException"));
+            ops.Add(ParityExpect.RawHooks($"{name}-fires-no-hook", []));
+            ops.Add(
+                ParityExpect.StateKeys($"{name}-writes-nothing", LeftAfter(lines: [100, 101, 102]))
+            );
+        }
+        else
+        {
+            ops.Add(ParityExpect.Succeeds($"{name}-saves"));
+            ops.Add(
+                ParityExpect.StateKeys(
+                    $"{name}-rows",
+                    removedChild ? LeftAfter(lines: [101, 102]) : LeftAfter(lines: [100, 101, 102])
+                )
+            );
+
+            if (removedChild)
+            {
+                ops.Add(ParityExpect.ChildrenOf($"{name}-child-taken-out", S, 101));
+            }
+        }
+
+        return new ParityScenario(name, Basic, ops);
     }
 
     /// <summary>付け替えのシナリオの種（<see cref="Basic"/>＋Dan(4)・Eve(5)・Dan を紹介者に持つ Fay(6)）</summary>

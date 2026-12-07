@@ -90,6 +90,18 @@ internal static class EditModelOpSequenceNotGenerated
                         "`GeneratedRuntime/Parity`"
                     )
                     .Within(WholeScope),
+                NotGenerated
+                    .Accepted(
+                        "restore-after-refused-accept",
+                        "受け入れの前に保存用の組み立てをもう一度行い、Mapper の AcceptSaved で受け入れる列（段 2 の B-SB × AcceptSaved・"
+                            + "AcceptSavedSkippingDeletes）の段 4（受け入れの後の戻しとその後の手）",
+                        "保存した実体は最後の組み立てでないので、根の受け入れは断られ、コレクションの受け入れは記録に無い実体の要素を残す"
+                            + "（src/QuickER.Runtime/CLAUDE.md「AcceptSaved」）。ランナー（EditModelOpRunner）は断りの確認と最後の組み立ての実体での"
+                            + "受け入れ直しで列を止める。受け入れ直した EditModel は店と食い違い、断られた受け入れの後の戻しは製品の振る舞いに無いので、"
+                            + "段 4 の判定役の期待が定義できない。断りの確認は段 3 までの列が受け持つ（作って網羅に数える）",
+                        NotGenerated.Unguarded
+                    )
+                    .Within(WholeScope),
                 NotGenerated.Pending(
                     "single-child-under-restored-element",
                     "削除を保存したコレクションの要素を戻すとき、その要素の単一のカスケード子に削除の印がある",
@@ -117,6 +129,15 @@ internal static class EditModelOpSequenceNotGenerated
                         + "保存用に組み立てたときの実体（コレクションの要素なら捨てる新しい行として組み立てから外れる）と、その後の取り消しの"
                         + "受け入れの期待を判定役がまだ持たない",
                     NotGenerated.Unguarded
+                ),
+                NotGenerated.Pending(
+                    "cancel-edit-after-accept-and-hook-rewrite",
+                    "受け入れの後の行の編集の取り消し（CancelEdit）と、Save フックが保存の中で列の値を書き換える保存",
+                    "後の区切り（EditModel の生成器の手）",
+                    "エンジンの手は受け入れの後に CancelEdit を呼ばず、世界の Save フックは値を書き換えない。だから削除を保存した行を挿入し直す"
+                        + "受け入れが行の編集を打ち切る腕（MarkSubtreeAdded の先頭・MarkDescendantAdded の削除の印の枝）と、受け入れが組み立ての"
+                        + "後の入力を戻すときの、確定値が勝つ腕・同じ値の別の綴りを残す腕は、エンジンの列では赤にならない。決まった形の行が受け持つ",
+                    "`table:EditModelScenarios`（行 `undo-delete-root-abandons` / `undo-delete-child-abandons` / `undo-delete-set-aside-abandons` / `undo-delete-descendant-abandons` / `accept-saved-input-same-value-hook-rewrites` / `accept-saved-input-derived-value` / `accept-saved-input-same-value-keeps-spelling`）"
                 ),
                 NotGenerated
                     .Accepted(

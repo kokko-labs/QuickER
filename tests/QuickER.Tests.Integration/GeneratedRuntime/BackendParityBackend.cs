@@ -116,6 +116,19 @@ public enum ParityHookBehavior
     AfterWriteBlob,
 
     /// <summary>
+    /// After が context の <c>WriteBinaryColumnAsync</c> で、注文の除外していない列（<see cref="ParityHookRecorder.NonExcludedColumn"/>）へ
+    /// <see cref="ParityHookRecorder.HookPayload"/> を書こうとする（注文にだけ当てる。書けるのは除外した無制限バイナリ列だけ＝
+    /// QuickER 版とインメモリは断る。決まった形のシナリオだけが使い、乱数の列は作らない）
+    /// </summary>
+    AfterWriteNonExcludedColumn,
+
+    /// <summary>
+    /// After が context の <c>WriteBinaryColumnAsync</c> で、注文に無いプロパティ名（<see cref="ParityHookRecorder.UnknownColumn"/>）へ
+    /// 書こうとする（注文にだけ当てる。決まった形のシナリオだけが使い、乱数の列は作らない）
+    /// </summary>
+    AfterWriteUnknownColumn,
+
+    /// <summary>
     /// After が context の <c>ExecuteSqlAsync</c> で <see cref="ParityHookRecorder.AuditSql"/>（顧客 2 の note を書く＝保存した行と別の
     /// 表の行）を流して続ける（注文にだけ当てる。インメモリの context は NotSupported＝docs に書いてある違い。決まった形のシナリオ
     /// だけが使い、乱数の列は作らない）
@@ -828,13 +841,14 @@ public sealed class ParityBackend : IAsyncDisposable
         }
     }
 
-    /// <summary>実装先一致フィクスチャの 4 テーブルの Save フック（呼び出しの記録と振る舞いは <see cref="ParityHookRecorder"/>）</summary>
-    /// <remarks>書き換える値は表ごとに 1 つ（顧客の note・注文の memo・明細の discount・連絡先の label）で、操作ごとに違う値にする。</remarks>
+    /// <summary>実装先一致フィクスチャの 4 テーブルと社員の Save フック（呼び出しの記録と振る舞いは <see cref="ParityHookRecorder"/>）</summary>
+    /// <remarks>書き換える値は表ごとに 1 つ（顧客の note・注文の memo・明細の discount・連絡先の label）で、操作ごとに違う値にする。社員は記録だけで何も書き換えない。</remarks>
     private sealed class RecordingSaveHook(ParityHookRecorder recorder)
         : ISaveHook<CustomerEntity>,
             ISaveHook<OrderEntity>,
             ISaveHook<OrderLineEntity>,
-            ISaveHook<ContactEntity>
+            ISaveHook<ContactEntity>,
+            ISaveHook<EmployeeEntity>
     {
         public Task<bool> BeforeSaveAsync(
             CustomerEntity entity,
@@ -899,22 +913,19 @@ public sealed class ParityBackend : IAsyncDisposable
         ) =>
             recorder.After(
                 $"{operation}:{ParityFormat.KeyOf(entity)}",
-                () =>
-                    ParityHookRecorder.WriteBlobsAsync(
-                        (property, source) =>
-                            context.WriteBinaryColumnAsync(
-                                property,
-                                entity.OrderId.Value,
-                                source,
-                                cancellationToken: cancellationToken
-                            ),
-                        (property, path) =>
-                            context.WriteBinaryColumnFromFileAsync(
-                                property,
-                                entity.OrderId.Value,
-                                path,
-                                cancellationToken
-                            )
+                (property, source) =>
+                    context.WriteBinaryColumnAsync(
+                        property,
+                        entity.OrderId.Value,
+                        source,
+                        cancellationToken: cancellationToken
+                    ),
+                (property, path) =>
+                    context.WriteBinaryColumnFromFileAsync(
+                        property,
+                        entity.OrderId.Value,
+                        path,
+                        cancellationToken
                     ),
                 () => context.ExecuteSqlAsync(ParityHookRecorder.AuditSql, null, cancellationToken)
             );
@@ -974,17 +985,37 @@ public sealed class ParityBackend : IAsyncDisposable
             ISaveHookContext context,
             CancellationToken cancellationToken = default
         ) => recorder.After($"{operation}:{ParityFormat.KeyOf(entity)}");
+
+        // 社員は記録だけで、列を書き換えずキーも決めない（グラフ保存のフックの回数と順を比べるため）
+        public Task<bool> BeforeSaveAsync(
+            EmployeeEntity entity,
+            SaveOperation operation,
+            CancellationToken cancellationToken = default
+        ) =>
+            recorder.Before(
+                $"{operation}:{ParityFormat.KeyOf(entity)}",
+                () => { },
+                () => ParityFormat.KeyOf(entity)
+            );
+
+        public Task AfterSaveAsync(
+            EmployeeEntity entity,
+            SaveOperation operation,
+            ISaveHookContext context,
+            CancellationToken cancellationToken = default
+        ) => recorder.After($"{operation}:{ParityFormat.KeyOf(entity)}");
     }
 
     /// <summary>
-    /// EF Core 単独で生成したサーバーの 4 テーブルの Save フック（<see cref="RecordingSaveHook"/> と同じ呼び出しの形・同じ書き換え。
+    /// EF Core 単独で生成したサーバーの 4 テーブルと社員の Save フック（<see cref="RecordingSaveHook"/> と同じ呼び出しの形・同じ書き換え。
     /// 型が別の名前空間なので別のクラスにする）
     /// </summary>
     private sealed class EfCoreOnlyRecordingSaveHook(ParityHookRecorder recorder)
         : EfOnly.ISaveHook<EfOnly.CustomerEntity>,
             EfOnly.ISaveHook<EfOnly.OrderEntity>,
             EfOnly.ISaveHook<EfOnly.OrderLineEntity>,
-            EfOnly.ISaveHook<EfOnly.ContactEntity>
+            EfOnly.ISaveHook<EfOnly.ContactEntity>,
+            EfOnly.ISaveHook<EfOnly.EmployeeEntity>
     {
         public Task<bool> BeforeSaveAsync(
             EfOnly.CustomerEntity entity,
@@ -1049,22 +1080,19 @@ public sealed class ParityBackend : IAsyncDisposable
         ) =>
             recorder.After(
                 $"{operation}:orders/{entity.OrderId?.Value}",
-                () =>
-                    ParityHookRecorder.WriteBlobsAsync(
-                        (property, source) =>
-                            context.WriteBinaryColumnAsync(
-                                property,
-                                entity.OrderId!.Value,
-                                source,
-                                cancellationToken: cancellationToken
-                            ),
-                        (property, path) =>
-                            context.WriteBinaryColumnFromFileAsync(
-                                property,
-                                entity.OrderId!.Value,
-                                path,
-                                cancellationToken
-                            )
+                (property, source) =>
+                    context.WriteBinaryColumnAsync(
+                        property,
+                        entity.OrderId!.Value,
+                        source,
+                        cancellationToken: cancellationToken
+                    ),
+                (property, path) =>
+                    context.WriteBinaryColumnFromFileAsync(
+                        property,
+                        entity.OrderId!.Value,
+                        path,
+                        cancellationToken
                     ),
                 () => context.ExecuteSqlAsync(ParityHookRecorder.AuditSql, null, cancellationToken)
             );
@@ -1124,6 +1152,24 @@ public sealed class ParityBackend : IAsyncDisposable
             EfOnly.ISaveHookContext context,
             CancellationToken cancellationToken = default
         ) => recorder.After($"{operation}:contacts/{entity.ContactId?.Value}");
+
+        public Task<bool> BeforeSaveAsync(
+            EfOnly.EmployeeEntity entity,
+            EfOnly.SaveOperation operation,
+            CancellationToken cancellationToken = default
+        ) =>
+            recorder.Before(
+                $"{operation}:employees/{entity.Id?.Value}",
+                () => { },
+                () => $"employees/{entity.Id?.Value}"
+            );
+
+        public Task AfterSaveAsync(
+            EfOnly.EmployeeEntity entity,
+            EfOnly.SaveOperation operation,
+            EfOnly.ISaveHookContext context,
+            CancellationToken cancellationToken = default
+        ) => recorder.After($"{operation}:employees/{entity.Id?.Value}");
     }
 }
 
@@ -1251,16 +1297,25 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
     /// <summary><see cref="ParityHookBehavior.AfterExecuteSql"/> が流す SQL（顧客 2 の note を書く＝保存した行と別の表の行）</summary>
     public const string AuditSql = "UPDATE customers SET note = 'audit' WHERE customer_id = 2";
 
+    /// <summary><see cref="ParityHookBehavior.AfterWriteNonExcludedColumn"/> が書こうとする注文の除外していない列のプロパティ名</summary>
+    public const string NonExcludedColumn = "Memo";
+
+    /// <summary><see cref="ParityHookBehavior.AfterWriteUnknownColumn"/> が書こうとする、注文に無いプロパティ名</summary>
+    public const string UnknownColumn = "NoSuchColumn";
+
     /// <summary>
     /// After：記録し、振る舞いが <see cref="ParityHookBehavior.ThrowAfter"/> なら投げ、<see cref="ParityHookBehavior.AfterWriteBlob"/>・
+    /// <see cref="ParityHookBehavior.AfterWriteNonExcludedColumn"/>・<see cref="ParityHookBehavior.AfterWriteUnknownColumn"/>・
     /// <see cref="ParityHookBehavior.AfterExecuteSql"/> なら context で書く（書く処理を渡さない表＝注文以外に当てたら書き誤り）
     /// </summary>
     /// <param name="call">呼び出し（<c>操作:表/キー</c>）</param>
-    /// <param name="writeBlobs">context で除外 blob を書く（注文だけが渡す）</param>
+    /// <param name="writeStream">プロパティ名と Stream で書く（context の <c>WriteBinaryColumnAsync</c>。注文だけが渡す）</param>
+    /// <param name="writeFile">プロパティ名とファイルのパスで書く（context の <c>WriteBinaryColumnFromFileAsync</c>。注文だけが渡す）</param>
     /// <param name="executeSql">context で <see cref="AuditSql"/> を流す（注文だけが渡す）</param>
     public async Task After(
         string call,
-        Func<Task>? writeBlobs = null,
+        Func<string, Stream, Task<bool>>? writeStream = null,
+        Func<string, string, Task<bool>>? writeFile = null,
         Func<Task<int>>? executeSql = null
     )
     {
@@ -1272,7 +1327,16 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
                 Record(ParityStep.HookThrewPrefix + "After", call);
                 throw new ParityHookException($"After {call}");
             case ParityHookBehavior.AfterWriteBlob:
-                await (writeBlobs ?? throw NotOnOrders(call))();
+                await WriteBlobsAsync(
+                    writeStream ?? throw NotOnOrders(call),
+                    writeFile ?? throw NotOnOrders(call)
+                );
+                break;
+            case ParityHookBehavior.AfterWriteNonExcludedColumn:
+                await WriteOneAsync(writeStream ?? throw NotOnOrders(call), NonExcludedColumn);
+                break;
+            case ParityHookBehavior.AfterWriteUnknownColumn:
+                await WriteOneAsync(writeStream ?? throw NotOnOrders(call), UnknownColumn);
                 break;
             case ParityHookBehavior.AfterExecuteSql:
                 await (executeSql ?? throw NotOnOrders(call))();
@@ -1307,6 +1371,18 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
         {
             File.Delete(path);
         }
+    }
+
+    /// <summary><see cref="HookPayload"/> を Stream で 1 つのプロパティ名へ書く</summary>
+    /// <param name="writeStream">プロパティ名と Stream で書く（context の <c>WriteBinaryColumnAsync</c>）</param>
+    /// <param name="propertyName">書く先のプロパティ名</param>
+    private static async Task WriteOneAsync(
+        Func<string, Stream, Task<bool>> writeStream,
+        string propertyName
+    )
+    {
+        using var source = new MemoryStream(HookPayload);
+        await writeStream(propertyName, source);
     }
 
     private static InvalidOperationException NotOnOrders(string call) =>

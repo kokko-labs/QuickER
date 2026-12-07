@@ -180,7 +180,7 @@ internal static class BackendParityDimensions
                     HookRule,
                     [
                         new Level(NoneLevel),
-                        // AssignKey・EditKeyThenContinue・AfterWriteBlob・AfterExecuteSql・EditBlobsThenContinue は決まった形のシナリオだけが使う
+                        // AssignKey・EditKeyThenContinue・AfterWriteBlob・AfterWriteNonExcludedColumn・AfterWriteUnknownColumn・AfterExecuteSql・EditBlobsThenContinue は決まった形のシナリオだけが使う
                         // （乱数の列は作らない）。生成器にこの手を足すと種の列が変わり、既知の失敗の一覧と網羅しない組の一覧が
                         // 書いた再現が別の形になるので、水準に載せずに外す
                         .. Enum.GetValues<ParityHookBehavior>()
@@ -191,6 +191,8 @@ internal static class BackendParityDimensions
                                         or ParityHookBehavior.AssignKey
                                         or ParityHookBehavior.EditKeyThenContinue
                                         or ParityHookBehavior.AfterWriteBlob
+                                        or ParityHookBehavior.AfterWriteNonExcludedColumn
+                                        or ParityHookBehavior.AfterWriteUnknownColumn
                                         or ParityHookBehavior.AfterExecuteSql
                                         or ParityHookBehavior.EditBlobsThenContinue
                                     )

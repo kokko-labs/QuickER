@@ -434,6 +434,20 @@ public sealed class EntitySaveMetadata
         ?? throw new InvalidOperationException(
             $"Property {propertyName} was not found as a column."
         );
+
+    /// <summary>Looks up the excluded unbounded binary column for a C# property name (the only columns a Stream write may target)</summary>
+    /// <remarks>
+    /// <para>Every Stream write goes through this lookup: the repository's write engine, the in-memory repository's write and the
+    /// in-memory save hook context, and the sync engine's local row store. A column that the save statements also write cannot
+    /// be written here, so a write never races the UPDATE of the same save or leaves the entity's copy of the column stale.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The entity has no excluded unbounded binary column with that property name (a column that is not excluded, or no column at all).</exception>
+    public PropertyInfo ExcludedColumnByPropertyName(string propertyName) =>
+        ExcludedProperties.FirstOrDefault(property => property.Name == propertyName)
+        ?? throw new ArgumentException(
+            $"{KeyProperty.ReflectedType!.Name} has no excluded unbounded binary column with the property name '{propertyName}'.",
+            nameof(propertyName)
+        );
 }
 
 /// <summary>A save hook session that lives only for the duration of a single Save call (carries the registry, context factory, and skip set).</summary>
@@ -441,8 +455,8 @@ public sealed class EntitySaveMetadata
 /// The context factory is supplied by the backend (QuickER dialect, EF Core, InMemory) with the in-progress transaction
 /// context captured inside. The skip set is tracked by reference equality (<see cref="ReferenceEqualityComparer"/>) and
 /// used by the post-commit <c>AcceptChanges</c> to leave states untouched. The session hands After a context that notes
-/// an unbounded binary column written through it (<see cref="BinaryColumnWritten"/>), so a backend can tell whether the
-/// row versions its own statements returned may have moved on.
+/// the row of every unbounded binary column written through it (<see cref="BinaryColumnWrites"/>), so a backend can tell
+/// which row versions its own statements returned may have moved on.
 /// </remarks>
 public sealed class SaveHookSession(
     ISaveHookRegistry registry,
@@ -456,20 +470,25 @@ public sealed class SaveHookSession(
     /// <summary>Gets the set of entities skipped by a Before returning <c>false</c> (reference equality). Used by AcceptChanges to leave states untouched.</summary>
     public IReadOnlySet<EntityBaseCore> Skipped => _skipped;
 
-    /// <summary>Gets whether a hook's After wrote an unbounded binary column through the context it was handed, whether or not the write succeeded.</summary>
+    private readonly List<(Type EntityType, object Key)> _binaryColumnWrites = new();
+
+    /// <summary>Gets the rows a hook's After wrote an unbounded binary column of through the context it was handed (the entity type the context was bound to and the key passed), whether or not the write succeeded</summary>
     /// <remarks>
     /// <para>
     /// Such a write can touch a row the save itself wrote. The column is one the save's statements leave alone, so the
     /// row's other values stay as the entity holds them, but its version moves on past the one the save's own statement
-    /// returned: a backend that carries versions back reads them again before committing when this is set.
+    /// returned: a backend that carries versions back reads the versions of these rows again before committing.
     /// </para>
     /// <para>
     /// Raw SQL (<see cref="ISaveHookContext.ExecuteSqlAsync"/>) is not counted. It can change any column, which a version
     /// read again would hide from the next save, so a saved row it writes keeps the version the save returned and the next
-    /// save of the same instance reports a conflict.
+    /// save of the same instance reports a conflict, unless a blob of that row was written too.
     /// </para>
     /// </remarks>
-    public bool BinaryColumnWritten { get; private set; }
+    public IReadOnlyList<(Type EntityType, object Key)> BinaryColumnWrites => _binaryColumnWrites;
+
+    /// <summary>Gets whether a hook's After wrote an unbounded binary column through the context it was handed (<see cref="BinaryColumnWrites"/> is not empty)</summary>
+    public bool BinaryColumnWritten => _binaryColumnWrites.Count > 0;
 
     /// <summary>Adds an entity to the skip set.</summary>
     public void Skip(EntityBaseCore entity) => _skipped.Add(entity);
@@ -511,15 +530,18 @@ public sealed class SaveHookSession(
             .InvokeAfterAsync(
                 entity,
                 operation,
-                new WriteNotingContext(_contextFactory(entity), this),
+                new WriteNotingContext(_contextFactory(entity), entity.GetType(), this),
                 cancellationToken
             )
             .ConfigureAwait(false);
     }
 
-    /// <summary>Hands every call on to the backend's context, noting on the session that a hook wrote an unbounded binary column through it.</summary>
-    private sealed class WriteNotingContext(ISaveHookContext inner, SaveHookSession session)
-        : ISaveHookContext
+    /// <summary>Hands every call on to the backend's context, noting on the session the row of every unbounded binary column a hook writes through it</summary>
+    private sealed class WriteNotingContext(
+        ISaveHookContext inner,
+        Type entityType,
+        SaveHookSession session
+    ) : ISaveHookContext
     {
         public Task<int> ExecuteSqlAsync(
             string sql,
@@ -535,7 +557,7 @@ public sealed class SaveHookSession(
             CancellationToken cancellationToken = default
         )
         {
-            session.BinaryColumnWritten = true;
+            session._binaryColumnWrites.Add((entityType, key));
 
             return inner.WriteBinaryColumnAsync(propertyName, key, source, length, cancellationToken);
         }

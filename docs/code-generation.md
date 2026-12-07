@@ -350,7 +350,9 @@ It looks at each entity the mapper built, and at its state after the save:
 An edit, a `MarkRemoved()` or a `Remove()` made after the graph was built and before `AcceptSaved` is not part of that save.
 Accepting the save keeps it, and the next save writes it.
 An edited value survives the read-back and its row becomes Updated, unless `ShouldMarkUpdated` leaves every edited column out, as it does for an edit outside a save.
-An input typed afterwards survives too, and one that cannot be converted keeps its conversion error.
+An input typed afterwards survives too when it converts to the current value, and so does one that cannot be converted, which keeps its conversion error.
+An input that converts to a different value loses to the value: the value stays, and the input shows it again.
+This happens when a Save hook wrote another value into the column, or when a later edit changed the value without changing the input.
 A row marked afterwards stays `Removed`, and a row removed afterwards stays in the deletion tracking.
 A value counts as edited when it differs from the value at the build, compared the way the property setter compares.
 A single cascade child that was swapped out after the build is accepted too, since the save wrote it.
@@ -370,6 +372,7 @@ Use `AcceptSaved` after a save.
 An edit model is an `IEditableObject`: a `DataGrid` row edit copies the values at `BeginEdit`, and `CancelEdit` puts the copy back.
 `IsEditing` tells whether a row edit is in progress, and raises `PropertyChanged` when it changes.
 A load (`ApplyToEditModel`), `AcceptSaved` for a row the save wrote, and `AcceptChanges()` end the row edit without restoring anything, since the copy no longer describes the row.
+`AcceptSaved` for a row whose saved deletion was undone ends the row edits of that row and the rows below it the same way, since the save deleted them.
 Taking a row out of its collection ends its row edit too: `Remove`, replacing it through the indexer, and `Clear`.
 A `DataGrid` or a `CollectionView` cancels the edit of a row after removing it, and the cancel would otherwise undo the removal.
 A `CancelEdit` that arrives afterwards does nothing.
@@ -587,7 +590,8 @@ The remote surface has no `Query()`, and a named query's count takes no paging, 
 **`ExecuteDeleteAsync` deletes the rows the conditions match.**
 With `cascadeDelete: true` it deletes their descendants along the cascade first, and the number it returns counts every row it deleted, the matching rows and their descendants together.
 A cyclic cascade is refused with `NotSupportedException` before any statement runs.
-Every table the cascade reaches needs a single-column primary key: a child table with a composite primary key, or with none, makes the cascading delete fail with `InvalidOperationException` on every backend (a graph save with `cascadeDelete` handles such children).
+Every table the cascade reaches needs a single-column primary key: a child table with a composite primary key, or with none, makes the cascading delete fail with `InvalidOperationException` on every backend.
+A graph save that writes or deletes such a child fails the same way on the QuickER and in-memory repositories, which handle only rows with a single-column primary key.
 On EF Core, where a condition may read a navigation, the keys of the matching rows are read first and the deletes go by those keys, so a condition such as `o => o.OrderLines.Any()` deletes the matching rows together with their descendants (the conditions are not evaluated again once the descendants are gone).
 
 ### Null compensation
@@ -914,6 +918,8 @@ A string literal in a mini DSL condition is generated as a variable, so a named 
 
 Equality and `IN` on a binary (`byte[]`) column compare the bytes.
 The in-memory implementation does the same: it compares the contents of the arrays, not the references.
+So do `Contains` on an array, `Equals`, and a `Contains` given `null` or the default comparer.
+A `Contains` given any other comparer compares with that comparer.
 SQL Server treats two values that differ only in trailing `0x00` bytes as equal, because it pads the shorter value with `0x00` before comparing.
 A fixed-length column (`binary(n)`) stores a value padded with `0x00` to `n` bytes and returns it padded.
 The QuickER Repository on SQL Server compares the lengths as well, so on a variable-length column `0x01` and `0x0100` are different values, as they are to C# on the value read back.
@@ -1141,6 +1147,7 @@ Marking a whole graph for update would rewrite every row including the untouched
 **A child the save deleted leaves its parent's collection.**
 After a successful save, a child marked `Removed` is taken out of the collection of a parent the save kept, and stays `Removed` itself, so a reference you held to it can still tell it was deleted.
 Left in the collection, it would be deleted again by the next save of the same graph.
+A kept parent that holds a deleted child in a collection that cannot remove items, such as an array or a `ReadOnlyCollection<T>`, is refused with an `InvalidOperationException` before anything is written; hold such children in a `List<T>`.
 A child a save hook skipped was not deleted, so it stays in the collection.
 A single cascade child has no collection to leave, so it stays on its navigation, still `Removed`; assign null to it once the save is confirmed.
 The descendants of a deleted root are left as they are, since the whole subtree went with it.
@@ -1188,9 +1195,14 @@ flowchart TD
   s2 --> s3["3. The rows held back, with the rows below them, in the order the walk reached them"]
 ```
 
+A new row (`Added`) below a deleted row was never stored, so the deletion sends nothing for it: a delete by its key could remove another row that holds the same key.
+Its save hooks run as they do for the other deleted rows.
+
 A row is held back when it takes a value that a row the same save deletes still holds: a new row that takes the primary key or a unique value of a deleted row, or an updated row that takes a unique value (other than the primary key) of one.
 A row can therefore move away from a parent the same save deletes, and take a deleted row's value, wherever the rows sit in the collection or in the list of roots.
 Text is compared without regard to case, and a value with a null part takes nothing.
+An unset foreign key of a new row counts as its parent's key here, since the save fills it in before writing the row.
+A parent key that the parent's own Before hook assigns is not known yet when the save plans the order, so that part still counts as unset.
 SQL Server is the exception: its unique constraint allows a single NULL, so a new row that takes the NULL of a row the same save deletes is not held back and can be refused there.
 For a key, removing a row and adding a new row with the same key in one save replaces the row, whichever comes first.
 Where no row with that key exists, the deletion does nothing and the new row stays; an EF Core graph save reports that deletion as a conflict instead, the no-row delete asymmetry described in [Removing rows](#removing-rows-remove-versus-markremoved).
@@ -1344,6 +1356,7 @@ The context provides two operations and does not expose raw handles.
 
 - `WriteBinaryColumnAsync(propertyName, key, stream, length?)`, and the file convenience method `WriteBinaryColumnFromFileAsync(propertyName, key, path)`.
   Both stream-write to an excluded column (when `ExcludeUnboundedBinaryColumns` is enabled); name the column with `nameof`.
+  A property that is not an excluded column, or no column at all, is refused with `ArgumentException` and nothing is written.
 - `ExecuteSqlAsync(sql, parameters)` for arbitrary DML, such as an audit row or a write to a related table.
 
 A write that fails leaves the column as it was, even when the hook catches the exception and the save goes on to commit.
@@ -2065,6 +2078,8 @@ Reload-and-reapply is the honest answer when the two edits can be merged.
   A save hook's `AfterSaveAsync` runs before the commit and therefore still sees the old version.
   When an After hook writes an unbounded binary column through its context, the write moves on the version of the row it touches, so the QuickER Repository for SQL Server reads the versions of the rows the save wrote again before the commit and writes those back after it.
   Only the rows the save wrote are read again: a row of the graph the save left alone keeps the version it was read with, so read it again before saving it if a hook wrote it.
+  Of those, only the rows a hook wrote a blob to are read again when the table has an integer or `Guid` key; for a text or binary key, which SQL Server compares by collation or pads, every row of that type the save wrote is read again.
+  A row read again this way hides a change that raw SQL from the same hook made to it, so the next save of that instance writes over that change.
   Raw SQL from After (`ExecuteSqlAsync`) reads nothing again, since it may have changed any column: when it writes a row the save wrote, the next save of the same instance reports a conflict, so read the row again before saving it.
   On SQLite, which carries no row version, that next save writes over the columns the hook set.
 - **Every backend follows the same contract.**
@@ -2366,6 +2381,8 @@ private static T? ReadCell<T>(IXLTableRow row, int column, IFormatProvider? cult
 - **Numeric text may carry group separators.**
   A spreadsheet hands back `1,234` for a column formatted that way, so numeric targets are parsed with an explicit `NumberStyles`.
   An integral target still rejects a decimal point, so `1,234.5` does not pass as an `int`.
+  A number that is not text is held to the same rule: an integral target (an enum included) rejects a `double`, `float` or `decimal` with a fractional part instead of rounding it.
+  A whole number such as `2.0`, the shape a spreadsheet's numeric cell arrives in, still passes.
 - **Binary text is read as Base64**, the same notation the edit models' binding input accepts, so the screen and an import never disagree on the spelling.
   A `byte[]` value passes through as is.
 - Past the conversion this is the ordinary `TryCreate`, so the type's own validation applies unchanged: maximum length, precision, and `OnValidate`.

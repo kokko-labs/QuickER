@@ -612,11 +612,10 @@ public sealed class SqliteLocalRowStore : ILocalRowStore
         );
     }
 
-    /// <summary>The excluded unbounded binary column with the property name.</summary>
+    /// <summary>The excluded unbounded binary column with the property name (the same lookup as the repositories' Stream writes)</summary>
     /// <exception cref="ArgumentException">The entity has no excluded unbounded binary column with that property name.</exception>
     private static PropertyInfo ExcludedColumn<TEntity>(EntitySaveMetadata metadata, string propertyName) =>
-        metadata.ExcludedProperties.FirstOrDefault(property => property.Name == propertyName)
-        ?? throw NotAnExcludedColumn(typeof(TEntity), propertyName);
+        metadata.ExcludedColumnByPropertyName(propertyName);
 
     /// <summary>Runs one statement that returns no rows on the connection.</summary>
     private static async Task RunAsync(
@@ -1601,7 +1600,7 @@ public static class UnboundedBinaryColumnEngine
         CancellationToken cancellationToken
     )
     {
-        var column = metadata.ColumnByPropertyName(propertyName);
+        var column = metadata.ExcludedColumnByPropertyName(propertyName);
         var quotedColumn = metadata.QuotedColumnName(column);
 
         // source=null sets the column to NULL (the way to reset an excluded column to "unset")
@@ -5573,7 +5572,7 @@ public sealed class EntitySaveMetadata
             InsertSql =
                 $"INSERT INTO {tableName} ({insertColumnList}) VALUES ({insertValueList});",
             UpdateSql =
-                $"UPDATE {tableName} SET {updateSetClause} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id;",
+                $"UPDATE {tableName} SET {updateSetClause} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = {UpdateKeyParameterName};",
             DeleteSql = $"DELETE FROM {tableName} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id;",
             CascadeNavigations = cascades,
         };
@@ -6277,6 +6276,17 @@ public sealed class EntitySaveMetadata
         }
     }
 
+    /// <summary>Gets the name of the parameter the UPDATE statements match the primary key with</summary>
+    /// <remarks>
+    /// <para>
+    /// The SET clause names each value <c>@{property name}</c>. SQL Server compares parameter names without regard to case,
+    /// so a key parameter named <c>@id</c> would be declared twice (Msg 134) in the UPDATE of a table with a non-key column
+    /// whose property is <c>Id</c>. A property the generator names holds no underscore after its first character, so this
+    /// name cannot meet one.
+    /// </para>
+    /// </remarks>
+    private const string UpdateKeyParameterName = "@key_id";
+
     /// <summary>Binds the UPDATE parameters (non-key columns plus the primary key) (shared by update and graph update).</summary>
     public void BindUpdateParameters(SqliteCommand command, EntityBaseCore entity)
     {
@@ -6297,7 +6307,7 @@ public sealed class EntitySaveMetadata
 
         AddColumnParameter(
             command,
-            "@id",
+            UpdateKeyParameterName,
             KeyProperty,
             SqlParameterValue.Unwrap(KeyProperty.GetValue(entity))
         );
@@ -6408,6 +6418,20 @@ public sealed class EntitySaveMetadata
             $"Property {propertyName} was not found as a column."
         );
 
+    /// <summary>Looks up the excluded unbounded binary column for a C# property name (the only columns a Stream write may target)</summary>
+    /// <remarks>
+    /// <para>Every Stream write goes through this lookup: the repository's write engine, the in-memory repository's write and the
+    /// in-memory save hook context, and the sync engine's local row store. A column that the save statements also write cannot
+    /// be written here, so a write never races the UPDATE of the same save or leaves the entity's copy of the column stale.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The entity has no excluded unbounded binary column with that property name (a column that is not excluded, or no column at all).</exception>
+    public PropertyInfo ExcludedColumnByPropertyName(string propertyName) =>
+        ExcludedProperties.FirstOrDefault(property => property.Name == propertyName)
+        ?? throw new ArgumentException(
+            $"{KeyProperty.ReflectedType!.Name} has no excluded unbounded binary column with the property name '{propertyName}'.",
+            nameof(propertyName)
+        );
+
     /// <summary>Returns the quoted column name of the specified column property (for example: \"payload\") (for building SQL in the Stream accessors).</summary>
     public string QuotedColumnName(PropertyInfo property) =>
         EntitySaveMetadata.QuoteIdentifier(GetColumnName(property));
@@ -6483,8 +6507,8 @@ public static class CascadeDeletePlanner
 /// The context factory is supplied by the backend (QuickER dialect, EF Core, InMemory) with the in-progress transaction
 /// context captured inside. The skip set is tracked by reference equality (<see cref="ReferenceEqualityComparer"/>) and
 /// used by the post-commit <c>AcceptChanges</c> to leave states untouched. The session hands After a context that notes
-/// an unbounded binary column written through it (<see cref="BinaryColumnWritten"/>), so a backend can tell whether the
-/// row versions its own statements returned may have moved on.
+/// the row of every unbounded binary column written through it (<see cref="BinaryColumnWrites"/>), so a backend can tell
+/// which row versions its own statements returned may have moved on.
 /// </remarks>
 public sealed class SaveHookSession(
     ISaveHookRegistry registry,
@@ -6498,20 +6522,25 @@ public sealed class SaveHookSession(
     /// <summary>Gets the set of entities skipped by a Before returning <c>false</c> (reference equality). Used by AcceptChanges to leave states untouched.</summary>
     public IReadOnlySet<EntityBaseCore> Skipped => _skipped;
 
-    /// <summary>Gets whether a hook's After wrote an unbounded binary column through the context it was handed, whether or not the write succeeded.</summary>
+    private readonly List<(Type EntityType, object Key)> _binaryColumnWrites = new();
+
+    /// <summary>Gets the rows a hook's After wrote an unbounded binary column of through the context it was handed (the entity type the context was bound to and the key passed), whether or not the write succeeded</summary>
     /// <remarks>
     /// <para>
     /// Such a write can touch a row the save itself wrote. The column is one the save's statements leave alone, so the
     /// row's other values stay as the entity holds them, but its version moves on past the one the save's own statement
-    /// returned: a backend that carries versions back reads them again before committing when this is set.
+    /// returned: a backend that carries versions back reads the versions of these rows again before committing.
     /// </para>
     /// <para>
     /// Raw SQL (<see cref="ISaveHookContext.ExecuteSqlAsync"/>) is not counted. It can change any column, which a version
     /// read again would hide from the next save, so a saved row it writes keeps the version the save returned and the next
-    /// save of the same instance reports a conflict.
+    /// save of the same instance reports a conflict, unless a blob of that row was written too.
     /// </para>
     /// </remarks>
-    public bool BinaryColumnWritten { get; private set; }
+    public IReadOnlyList<(Type EntityType, object Key)> BinaryColumnWrites => _binaryColumnWrites;
+
+    /// <summary>Gets whether a hook's After wrote an unbounded binary column through the context it was handed (<see cref="BinaryColumnWrites"/> is not empty)</summary>
+    public bool BinaryColumnWritten => _binaryColumnWrites.Count > 0;
 
     /// <summary>Adds an entity to the skip set.</summary>
     public void Skip(EntityBaseCore entity) => _skipped.Add(entity);
@@ -6553,15 +6582,18 @@ public sealed class SaveHookSession(
             .InvokeAfterAsync(
                 entity,
                 operation,
-                new WriteNotingContext(_contextFactory(entity), this),
+                new WriteNotingContext(_contextFactory(entity), entity.GetType(), this),
                 cancellationToken
             )
             .ConfigureAwait(false);
     }
 
-    /// <summary>Hands every call on to the backend's context, noting on the session that a hook wrote an unbounded binary column through it.</summary>
-    private sealed class WriteNotingContext(ISaveHookContext inner, SaveHookSession session)
-        : ISaveHookContext
+    /// <summary>Hands every call on to the backend's context, noting on the session the row of every unbounded binary column a hook writes through it</summary>
+    private sealed class WriteNotingContext(
+        ISaveHookContext inner,
+        Type entityType,
+        SaveHookSession session
+    ) : ISaveHookContext
     {
         public Task<int> ExecuteSqlAsync(
             string sql,
@@ -6577,7 +6609,7 @@ public sealed class SaveHookSession(
             CancellationToken cancellationToken = default
         )
         {
-            session.BinaryColumnWritten = true;
+            session._binaryColumnWrites.Add((entityType, key));
 
             return inner.WriteBinaryColumnAsync(propertyName, key, source, length, cancellationToken);
         }
@@ -6865,7 +6897,7 @@ public static class EntityGraphSaver
         }
     }
 
-    /// <summary>Deletes the subtree starting from the children (deleted regardless of state; when <paramref name="hooks"/> is provided, fires Before/After(Delete) per child).</summary>
+    /// <summary>Deletes the subtree starting from the children (a new row has no stored row, so no DELETE is sent for it; when <paramref name="hooks"/> is provided, fires Before/After(Delete) per child, new rows included).</summary>
     private static async Task<int> DeleteGraphAsync(
         EntityBaseCore entity,
         SqliteConnection connection,
@@ -6897,12 +6929,16 @@ public static class EntityGraphSaver
             return rows;
         }
 
-        rows += await DeleteEntityAsync(
-            entity,
-            connection,
-            transaction,
-            cancellationToken
-        ).ConfigureAwait(false);
+        // A new row was never stored: a DELETE by its key would remove another row holding the same key
+        if (!entity.IsAdded)
+        {
+            rows += await DeleteEntityAsync(
+                entity,
+                connection,
+                transaction,
+                cancellationToken
+            ).ConfigureAwait(false);
+        }
 
         if (hooks is not null)
         {

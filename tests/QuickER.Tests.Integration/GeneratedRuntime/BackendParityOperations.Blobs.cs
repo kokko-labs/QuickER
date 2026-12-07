@@ -387,3 +387,38 @@ public sealed record ProbeBlobStreamOp(bool Write) : ParityOp
         return $"read={await backend.Orders.ReadPayloadAsync(id, destination, ct)} bytes={Convert.ToHexString(destination.ToArray())}";
     }
 }
+
+/// <summary>
+/// 注文のリポジトリの protected の書き込み（<c>WriteUnboundedBinaryColumnAsync</c>）を、プロパティ名を渡して呼ぶ
+/// （<see cref="IOrderBinaryColumnByNameWriter"/>）
+/// </summary>
+/// <remarks>
+/// protected の口は QuickER 版（SQLite）とインメモリの注文のリポジトリにだけあり、リモートの面にも EF Core にも無い。
+/// 生成の Stream アクセサが除外列の名前しか渡さないので、除外列でない名前を断るかはこの手だけが見る。
+/// </remarks>
+public sealed record WriteBlobByPropertyNameOp(int OrderId, string PropertyName, byte[]? Data)
+    : ParityOp
+{
+    public override string Name => $"WriteBlobByPropertyName:{PropertyName}";
+
+    public override bool Supports(ParityBackendKind kind) =>
+        kind is ParityBackendKind.Ado or ParityBackendKind.InMemory;
+
+    public override async Task<string> RunAsync(ParityBackend backend, CancellationToken ct)
+    {
+        var writer =
+            backend.FullOrders as IOrderBinaryColumnByNameWriter
+            ?? throw new InvalidOperationException(
+                $"The order repository of {backend.Kind} has no protected binary column write."
+            );
+        using var source = Data is null ? null : new MemoryStream(Data);
+        var written = await writer.WriteBinaryColumnByNameAsync(
+            PropertyName,
+            OrderIdValue.Create(OrderId),
+            source,
+            ct
+        );
+
+        return $"written={written}";
+    }
+}

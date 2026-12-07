@@ -15,9 +15,14 @@
 - ストアは主キーを `InMemoryKeyComparer` で比べる。`binary(n)` の主キー（`byte[]`）は既定の等値では参照で比べられ、ストアは読み出しのたびに配列を複製して渡すので、読み戻したキーで自分の行を二度と見つけられない（`GetByIdAsync` が null・同じキーの 2 回目の挿入が通る・読み戻したエンティティの更新が行なし）。
 - 比較器はバイト列を中身で比べ、それ以外は各型の等値のまま。ストアのキーそのものは変えない（`SaveConflictException.Key` などに出るキーの型も変わらない）。
 - 使う場所：表の辞書、ステージングの overlay と touched（`(Type, object)` の組）、`ComposeView` の複製、バッチのキー集合、一意制約の自分自身の除外（`KeysEqual`）。キーで引く集合を足すときは必ずこの比較器を渡す（`new Dictionary<object, …>(Table(…))` の複製は比較器を引き継がない）。
-- 述語の書き換え（`PredicateComparisonRewriter`）は、`byte[]` の `==` / `!=` に加えて、`byte[]` のコレクションに対する `Contains`（IN）もバイト列で比べる。
+- 述語の書き換え（`PredicateComparisonRewriter`）は、`byte[]` の `==` / `!=` に加えて、`byte[]` のコレクションに対する `Contains`（IN）と `byte[]` どうしの `Equals`（`object.Equals` のインスタンスの 1 引数・静的の 2 引数）もバイト列で比べる。
+  - `Contains` の形の判定は `TryReadBytesContains` の 1 か所：インスタンスの 1 引数・静的の 2 引数と、`Enumerable`・`MemoryExtensions` の 3 引数のうち比較器が null か `EqualityComparer<byte[]>.Default` のもの。C# 14 は配列を受け手にした `array.Contains(x)` を `MemoryExtensions.Contains(op_Implicit(array), x, null)` へ束縛するので、受け手の span への変換を外して配列を読む（`StripSpanConversion`）。
+  - 比較器は行に依らずに値が分かるとき（定数・それからのフィールドとプロパティの読み）だけ読む。既定でない比較器は利用者の比べ方なので書き換えず、C# の答えのまま。
+  - 壊すと：span の形・3 引数・`Equals` を見落とすと、配列の参照の比較になり、同じ内容の別のインスタンスの値が 1 行にも当たらない（List の `Contains` と 2 引数の形は当たるので、形で答えが割れる）。既定でない比較器まで書き換えると、利用者の比べ方を無視したバイト列の IN になる。
+  - 述語の表のオラクル（`TranslatorParityRuntimeTestsBase` の `ComparingBytes`）も同じ形を読む（docs の約束を期待にする写し）。
 - ステージングの touched の比較器は、外しても観測できない（同じ行を別の配列で 2 度触れても、基準の行の照合〔`ReferenceEquals`〕が同じ結果になる）。理屈上の二重化として持つ。
 - ガード：`BinaryKeyExecutionTests`（binary(4) の主キー＋UNIQUE の name の図を生成し、静的に型付けした検証コードと一緒にコンパイルして、インメモリと実ファイルの SQLite で取得・重複・更新・Include の両方向・IN・グラフ保存・一括挿入の同じキーの拒否・行数を同じ期待値で表明する）。mutation 実証済み。
+- 述語の形のガード：`InMemoryByteArrayEqualityTests` の Theory（形 11〔List・配列の span・`Enumerable` の 2 引数と比較器 null・既定・長さだけの比較器・span の既定と長さだけの比較器・列と値の受け手の `Equals`・配列の span の否定〕× 値の組 4〔値 1 つ・値と null・空の配列・当たらない値〕。期待は手書き。形の名前と式の形〔`MemoryExtensions` の呼び出しを含むか〕の一致も表明する）。mutation 実証済み。
 
 ## Include とカスケード削除
 
@@ -53,7 +58,8 @@
 - staged が削除マークなら競合にしない（既に無い行の削除は実 DB でも no-op。版の有無に依らない）。
 - 取り込み時に行が無かった削除（基準 null・staged 削除）は、検証も適用もしない。公開時にそのキーにある行は After 待機中に他者が入れた行で、この保存が見た行ではない。適用すると他者の行を消し、版あり×Optimistic では偽の Modified になる。判定は `InMemorySaveStaging.StartedWithoutRow`。
   - 同じ保存で同じキーを削除して足すと、削除が先に走る（`GraphSaveOrder`：削除する行のキーを取る新しい行は削除の後に書く）。取り込み時に行が無ければ削除は何もせず、新しい行が残る。並びに依らない。
-- ガード：`ConcurrencyInMemoryRuntimeTests` の `SaveAsync_DeleteOfAbsentRow_KeepsRowInsertedDuringAfter` / `SaveAsync_VersionedDeleteOfAbsentRow_IsNotAConflict` / `SaveAsync_RemoveAndAddSameKeyInOneSave_KeepsNewRow`。mutation 実証済み。
+  - 公開の一意制約の検査（`VerifyStagedUniqueness` が引く `ComposeView` の view）と適用は、削除を同じ判定 `InMemorySaveStaging.RemovesStoredRow`（削除マークで、取り込み時に行があった）で決める。view だけが削除を無条件に外すと、適用が残す他者の行が検査から消え、その行と同じ一意な値をこの保存の新しい行が取って、同じ値の行が 2 つストアに残る。
+- ガード：`ConcurrencyInMemoryRuntimeTests` の `SaveAsync_DeleteOfAbsentRow_KeepsRowInsertedDuringAfter` / `SaveAsync_VersionedDeleteOfAbsentRow_IsNotAConflict` / `SaveAsync_RemoveAndAddSameKeyInOneSave_KeepsNewRow`・`InMemoryStoreAtomicityTests` の `Publish_DeleteAndUniqueInsert_WithWriteMeanwhile`（取り込み時の行の有無 × 公開の前の他者の書き込み × 版の有無の 8 行。他者が削除するキーへ同じ一意な値を書くと、版なしは一意制約で断り、版ありは Modified で断り、どちらもストアは他者の行のまま）。mutation 実証済み。
 
 ### ExecuteDeleteAsync
 

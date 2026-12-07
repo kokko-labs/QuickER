@@ -262,6 +262,144 @@ public sealed class InMemoryStoreAtomicityTests
 
         store.Snapshot<CustomerEntity>().Should().ContainSingle().Which.Name.Should().Be("Bob");
     }
+
+    /// <summary>
+    /// 削除と同じ一意な値の挿入を 1 つの保存で行い、<c>Publish</c> の前に別の書き手がキー 1 に行を書いたときの結果
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 保存はキー 1 の削除とキー 2 の挿入（一意な値 <c>A</c>）を積む。<paramref name="startsWithRow"/> は削除を積んだ時点に
+    /// キー 1 の行があったか、<paramref name="meanwhile"/> は Write と Publish の間に別の書き手がキー 1 へ書いた行の一意な値
+    /// （<c>none</c>＝書かない・<c>same</c>＝保存の挿入と同じ <c>A</c>・<c>other</c>＝別の <c>B</c>。行があれば更新・無ければ挿入）、
+    /// <paramref name="versioned"/> は型が版の列を持つか。
+    /// </para>
+    /// <para>
+    /// 一意制約の検査が見る「公開した後の行」と、公開が実際に消す行は同じ判定で決まる。削除を積んだ時点に行が無ければ、
+    /// 公開は別の書き手の行を消さない（実 DB の DELETE はその時点で 0 行に当たる）ので、一意制約の検査もその行を残して
+    /// 数え、同じ値のキー 2 の挿入を断る。検査だけがその行を消して数えると、検査を通ったまま同じ一意な値の行が 2 つ残る。
+    /// 別の値の行なら、検査を通り、公開はその行を残してキー 2 を足す（公開だけがその行を消すと、別の書き手の行が黙って消える）。
+    /// 削除を積んだ時点に行があれば、版の無い型は後勝ちで消し（挿入は通る）、版のある型は Optimistic で
+    /// <see cref="SaveConflictReason.Modified"/> になる。
+    /// </para>
+    /// </remarks>
+    [Theory(DisplayName = "[InMemory/Atomicity] Publish: 削除と一意な値の挿入の間の割り込み")]
+    [InlineData(false, "none", false)]
+    [InlineData(false, "none", true)]
+    [InlineData(false, "same", false)]
+    [InlineData(false, "same", true)]
+    [InlineData(false, "other", false)]
+    [InlineData(false, "other", true)]
+    [InlineData(true, "none", false)]
+    [InlineData(true, "none", true)]
+    [InlineData(true, "same", false)]
+    [InlineData(true, "same", true)]
+    [InlineData(true, "other", false)]
+    [InlineData(true, "other", true)]
+    public void Publish_DeleteAndUniqueInsert_WithWriteMeanwhile(
+        bool startsWithRow,
+        string meanwhile,
+        bool versioned
+    )
+    {
+        var store = new InMemoryDataStore();
+        var entityType = versioned ? typeof(VersionedUniqueCodeEntity) : typeof(UniqueCodeEntity);
+
+        if (startsWithRow)
+        {
+            store.Put(NewUniqueCodeRow(versioned, 1, "A"));
+        }
+
+        var staging = new InMemorySaveStaging();
+        store.Write(
+            scope =>
+            {
+                scope.Remove(entityType, 1);
+                scope.Put(NewUniqueCodeRow(versioned, 2, "A"));
+                return 0;
+            },
+            staging
+        );
+
+        if (meanwhile != "none")
+        {
+            store.Put(NewUniqueCodeRow(versioned, 1, meanwhile == "same" ? "A" : "B"));
+        }
+
+        var act = () => store.Publish(staging, ConcurrencyMode.Optimistic);
+
+        if (meanwhile == "same" && !startsWithRow)
+        {
+            act.Should()
+                .Throw<InvalidOperationException>(
+                    "削除が消さない別の書き手の行が一意な値 A を持ったまま残る"
+                )
+                .WithMessage("*UNIQUE constraint*");
+            UniqueCodeKeys(store, versioned).Should().Equal([1], "断った保存はストアを変えない");
+        }
+        else if (meanwhile == "other" && !startsWithRow)
+        {
+            act.Should().NotThrow("取り込み時に行が無かった削除は別の書き手の行を消さない");
+            UniqueCodeKeys(store, versioned).Should().Equal([1, 2]);
+        }
+        else if (meanwhile != "none" && versioned)
+        {
+            act.Should()
+                .Throw<SaveConflictException>()
+                .Which.Reason.Should()
+                .Be(SaveConflictReason.Modified);
+            UniqueCodeKeys(store, versioned).Should().Equal([1]);
+        }
+        else
+        {
+            act.Should().NotThrow();
+            UniqueCodeKeys(store, versioned).Should().Equal([2]);
+        }
+    }
+
+    private static EntityBase NewUniqueCodeRow(bool versioned, int id, string code) =>
+        versioned
+            ? new VersionedUniqueCodeEntity { Id = id, Code = code }
+            : new UniqueCodeEntity { Id = id, Code = code };
+
+    private static int[] UniqueCodeKeys(InMemoryDataStore store, bool versioned) =>
+        versioned
+            ? [.. store.Snapshot<VersionedUniqueCodeEntity>().Select(row => row.Id).Order()]
+            : [.. store.Snapshot<UniqueCodeEntity>().Select(row => row.Id).Order()];
+}
+
+/// <summary>一意制約（<c>Code</c>）を持つテスト専用型。<c>Publish</c> の一意制約の検査と削除の適用の一致を見るために使う</summary>
+[Table("unique_codes")]
+[UniqueConstraint("Code", Name = "UQ_unique_codes_code")]
+public sealed class UniqueCodeEntity : EntityBase
+{
+    /// <summary>主キー</summary>
+    [Key]
+    [Column("Id")]
+    public int Id { get; set; }
+
+    /// <summary>一意な値の列</summary>
+    [Column("Code")]
+    public string Code { get; set; } = string.Empty;
+}
+
+/// <summary>一意制約（<c>Code</c>）と版列を持つテスト専用型</summary>
+[Table("versioned_unique_codes")]
+[UniqueConstraint("Code", Name = "UQ_versioned_unique_codes_code")]
+public sealed class VersionedUniqueCodeEntity : EntityBase
+{
+    /// <summary>主キー</summary>
+    [Key]
+    [Column("Id")]
+    public int Id { get; set; }
+
+    /// <summary>一意な値の列</summary>
+    [Column("Code")]
+    public string Code { get; set; } = string.Empty;
+
+    /// <summary>版列（ストアが単調増加の擬似版を書き込む）</summary>
+    [Column("RowVer")]
+    [StoreGeneratedColumn]
+    public byte[]? RowVer { get; set; }
 }
 
 /// <summary>

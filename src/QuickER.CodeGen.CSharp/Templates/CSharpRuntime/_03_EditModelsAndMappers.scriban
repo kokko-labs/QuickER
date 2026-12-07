@@ -266,16 +266,17 @@ public abstract class EditModelBaseCore
     /// When the model is no longer marked for deletion although its entity was saved as one (the deletion was undone after
     /// the build: the instance was added back to its collection, or a row edit that marked it was cancelled), the stored row
     /// and the rows below it are gone, so the model and its subtree are marked for insertion and the next save inserts them
-    /// again (see <see cref="MarkSubtreeAdded"/>). A deletion a hook skipped left the row in place, so the model keeps its
-    /// state then.
+    /// again (see <see cref="MarkSubtreeAdded"/>); a row edit in progress on any of them is abandoned without restoring it.
+    /// A deletion a hook skipped left the row in place, so the model keeps its state then.
     /// </para>
     /// <para>
     /// For a written row the read-back runs first - it abandons a row edit in progress without restoring it - and the
     /// confirmed values edited after the build, which the save did not write, are then put back over the read-back, followed
     /// by the input strings typed after the build (an input that could not be converted comes back with its conversion
-    /// error). The model becomes Removed when it was marked for deletion after the build (a new row marked so is no longer
-    /// a discarded one: its row now exists, and the next save deletes it), Updated when a put-back value is one whose edit
-    /// promotes the row (<see cref="ShouldMarkUpdated"/>, as an edit outside a save does), and Unchanged otherwise. An edit
+    /// error, and one that converts to a value other than the confirmed value gives way to it). The model becomes Removed
+    /// when it was marked for deletion after the build (a new row marked so is no longer a discarded one: its row now
+    /// exists, and the next save deletes it), Updated when a put-back value is one whose edit promotes the row
+    /// (<see cref="ShouldMarkUpdated"/>, as an edit outside a save does), and Unchanged otherwise. An edit
     /// is a value that differs from the snapshot taken at the build by the comparison the confirmed-value setter uses to
     /// decide that a value changed, or an input string that differs from the one at the build.
     /// </para>
@@ -376,6 +377,10 @@ public abstract class EditModelBaseCore
     /// </remarks>
     internal void MarkSubtreeAdded()
     {
+        // The row edit's snapshot predates the deletion the save carried out, so a CancelEdit arriving afterwards must not
+        // roll the insertion back to it (the same reason AcceptChanges abandons it); the edit ends before the state changes
+        AbandonRowEdit();
+
         // The recorded entity describes a row the deletion took, so no acceptance may read it as written
         ForgetApplied();
         MarkAdded();
@@ -406,6 +411,10 @@ public abstract class EditModelBaseCore
             MarkSubtreeAdded();
             return;
         }
+
+        // The row edit's snapshot predates the deletion of the parent, so a CancelEdit arriving afterwards must not roll the
+        // discard back to it (see MarkSubtreeAdded); the edit ends before the state changes
+        AbandonRowEdit();
 
         // Already Removed, so the setter would not raise the flag: a deletion mark under a deleted parent is a discard
         ForgetApplied();
@@ -1777,11 +1786,12 @@ public abstract class EditModelBaseCore
     /// <summary>Gets a value indicating whether a row edit is in progress (IEditableObject: true from <see cref="BeginEdit"/> until <see cref="EndEdit"/>, <see cref="CancelEdit"/>, or an operation that abandons the edit).</summary>
     /// <remarks>
     /// <para>
-    /// Four operations abandon a row edit without restoring anything, because they leave the snapshot <see cref="BeginEdit"/>
+    /// Five operations abandon a row edit without restoring anything, because they leave the snapshot <see cref="BeginEdit"/>
     /// took describing a state no longer worth returning to: a mapper load (<c>ApplyToEditModel</c>), the mapper's
-    /// <c>AcceptSaved</c> for a row the save wrote, <see cref="AcceptChanges"/>, and taking the row out of its
-    /// <see cref="EditModelCollection{T}"/> (Remove, replacing it through the indexer, or Clear). A <see cref="CancelEdit"/>
-    /// arriving after any of them does nothing.
+    /// <c>AcceptSaved</c> for a row the save wrote, the mapper's <c>AcceptSaved</c> for a row whose saved deletion was undone
+    /// (the row and its subtree become new rows, or a discarded new row under a deleted parent), <see cref="AcceptChanges"/>,
+    /// and taking the row out of its <see cref="EditModelCollection{T}"/> (Remove, replacing it through the indexer, or
+    /// Clear). A <see cref="CancelEdit"/> arriving after any of them does nothing.
     /// </para>
     /// <para>
     /// <see cref="INotifyPropertyChanged.PropertyChanged"/> is raised for this property only when the value changes, after
@@ -2633,10 +2643,20 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
 
     /// <inheritdoc />
     /// <remarks>
+    /// <para>
     /// The values go back first and the input strings are derived from them, so every column shows its confirmed value; then
     /// each input string typed after the build goes back through the binding property, which converts it again: an input
-    /// that converts to the put-back value only changes what is shown, and one that cannot be converted registers its
+    /// that converts to the confirmed value only changes what is shown, and one that cannot be converted registers its
     /// conversion error again and leaves the value as it is.
+    /// </para>
+    /// <para>
+    /// An input that converts to a different value loses to the confirmed value: the value goes back and the input string is
+    /// derived from it again. Such an input is older than the value it would replace - the save wrote another value into the
+    /// column (a save hook) or a later edit derived the value without rewriting the input - so letting it convert would
+    /// silently undo a value the user never typed over. The comparison is the one <see cref="EditsMadeSinceApplied"/> makes.
+    /// A column compared by reference (a byte[] column) never finds a converted input equal to the confirmed value, so an
+    /// input that spells the same bytes is derived again from the confirmed value as well, which shows the same bytes.
+    /// </para>
     /// </remarks>
     private protected override bool RestoreEditsMadeSinceApplied(EditsSinceApplied edits)
     {
@@ -2666,7 +2686,17 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
                     && !string.Equals(columns[i].GetInput(model), input, StringComparison.Ordinal)
                 )
                 {
-                    columns[i].SetInput(model, input);
+                    var column = columns[i];
+                    var confirmed = column.GetValue(model);
+                    column.SetInput(model, input);
+
+                    // The confirmed value wins over an old input that converts to another value; an input that cannot be
+                    // converted, or that is another spelling of the same value, stays as typed
+                    if (!object.Equals(confirmed, column.GetValue(model)))
+                    {
+                        column.SetValue(model, confirmed);
+                        ExecuteRevert(() => column.SetInput(model, column.ToInput(model)));
+                    }
                 }
             }
         }

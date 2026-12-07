@@ -57,7 +57,9 @@ Save フック・楽観排他・無制限バイナリの共通規則は `src/Qui
 
 - `SaveConflictException` はリモートでも復元する。409 の `RemoteError` へ `Reason` / `EntityType` / `Key` を載せ（この 3 つは SaveConflict 以外では null。欠落した旧ボディは `Unknown` へ退化）、クライアントが同じプロパティを持つ例外を組み直す。楽観排他の共通の骨格は `src/QuickER.Runtime/CLAUDE.md`「rowversion による楽観排他」
 - リクエストは `ConcurrencyMode` を運ぶ（Mode の欠けた旧エンベロープは既定の Optimistic へ落ちる）。Insert / Update / Save の応答は書き込んだ行の列の値（版を含む）を運び、クライアントが共有ヘルパー `RemoteEntityGraph` で書き戻す（次の節「保存の応答は列の値を運び位置で突き合わせる」）
-- フックが飛ばした行は保存の応答 `RemoteSaveResult.Skipped`（`RemoteEntityRef`＝CLR 型名×`RemoteJson` のキー）で伝える。サーバーは保存成功後のグラフから「HasChanges かつ非 Removed」をカスケードの走査とキーの照合で集め、クライアントの `AcceptChanges` は一致する行を `MarkUnchanged` しない（直結と同じく未保存のまま残る）
+- フックが飛ばした行は、削除でない行を保存の応答 `Saved` の位置の null で、削除を飛ばした子を `RemoteSaveResult.Skipped`（`RemoteEntityRef`＝CLR 型名×`RemoteJson` のキー）で伝える。サーバーは保存成功後のグラフから、残った親のカスケードのコレクションに残る Removed の子だけを集める（`RemoteEntityGraph.CollectSkipped`）。クライアントの `AcceptChanges` は `Saved` が null の行を `MarkUnchanged` せず、`Skipped` の子をコレクションに残す（直結と同じく未保存のまま残る）
+  - 削除でない行も `Skipped` にキーで載せると、同じキーの子を削除して足し直し、挿入だけをフックが飛ばした保存で、削除した古い子までコレクションに残る（直結は外す）。
+  - ガード：`BackendParityRuntimeTests` のシナリオ `remote-replace-same-key-insert-skipped-drops-deleted-child`・`remote-replace-same-key-both-skipped-keeps-deleted-child`・`remote-replace-same-key-none-skipped-inserts-new-child`・`graph-remove-children-one-skipped-by-hook`・`remote-write-back-by-position`。mutation 実証済み（削除でない行をキーで載せ直すと insert-skipped の行が、削除の子を載せないと both-skipped ほか 3 行がリモートの 2 実装先で赤）
 
 クライアントの失敗分類で落としやすい 4 点。
 

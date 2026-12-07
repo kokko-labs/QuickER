@@ -1170,15 +1170,15 @@
     }
 
     /// <summary>
-    /// Collects the rows a save hook's Before skipped, so that the client can leave their RowState untouched instead of
-    /// finalizing them to Unchanged.
+    /// Collects the deleted children whose delete a save hook's Before skipped, so that the client can leave them in their
+    /// parent's collection.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A completed save has already finalized every row it operated on (<c>EntityGraphSaver.AcceptChanges</c> leaves the
-    /// skipped ones alone), so a row that still carries changes is exactly a row the hook skipped - no separate bookkeeping
-    /// has to travel from the repository to here. Deleted rows are left out because the client leaves a removed entity
-    /// untouched in either case.
+    /// A completed save has already taken the children it deleted out of a kept parent's collection, so a <c>Removed</c>
+    /// child still in such a collection is exactly a delete the hook skipped - no separate bookkeeping has to travel from
+    /// the repository to here (<c>RemoteEntityGraph.CollectSkipped</c>). The other rows a hook skipped are told to the client
+    /// by position, from the <c>null</c> entries of the saved values, so they are not listed here.
     /// </para>
     /// <para>
     /// The traversal is the server-side counterpart of the client's <c>AcceptChanges</c>: both walk the same

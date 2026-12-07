@@ -131,7 +131,11 @@ public static class RuntimeMatrixEngines
             // 無制限バイナリ列のうち生 SQL のエンティティ取得
             ["BinaryColumnRawSql"] = ["blob-raw-sql-entity-retrieval"],
             // 無制限バイナリ列のうち Stream アクセサを使うもの
-            ["BinaryColumnBlobStream"] = ["blob-stream-contract"],
+            ["BinaryColumnBlobStream"] =
+            [
+                "blob-stream-contract",
+                "blob-protected-write-by-property-name-refuses-non-excluded-column",
+            ],
             // 無制限バイナリ列のうち Stream アクセサと全機能面の両方を使うもの
             ["BinaryColumnBlobStreamFullSurface"] =
             [

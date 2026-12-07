@@ -24,6 +24,12 @@ public enum SqlServerKeyShape
 
     /// <summary>ドットを含む表名（<c>dbo.zones</c>・<c>dbo.zone_notes</c>）</summary>
     DottedTable,
+
+    /// <summary>
+    /// キーでない列のプロパティ名が <c>Id</c>・<c>OriginalRowVersion</c>（<c>things</c>＝版あり・<c>thing_parts</c>＝版なし。UPDATE のキーと版の
+    /// パラメータの名前は、プロパティ名の <c>@Id</c>・<c>@OriginalRowVersion</c> と大文字小文字を無視しても重ならない）
+    /// </summary>
+    IdNamedColumns,
 }
 
 /// <summary>キーと表名の形のケースが使う面</summary>
@@ -53,6 +59,7 @@ public sealed record SqlServerKeyShapeCase(
             SqlServerKeyShape.GuidKey => "guidkey",
             SqlServerKeyShape.BinaryKey => "binary",
             SqlServerKeyShape.BinaryShortKey => "binary-short-key",
+            SqlServerKeyShape.IdNamedColumns => "id-named-columns",
             _ => "dotted",
         }
         + Surface switch
@@ -62,7 +69,7 @@ public sealed record SqlServerKeyShapeCase(
             _ => string.Empty,
         };
 
-    /// <summary>全部のケース（短い binary のキーは全機能面の 1 つだけ）</summary>
+    /// <summary>全部のケース（短い binary のキーは全機能面の 1 つだけ・キーでない列の名前の形はリモート面の 1 つだけ）</summary>
     public static IReadOnlyList<SqlServerKeyShapeCase> All { get; } =
     [
         .. new[]
@@ -75,6 +82,7 @@ public sealed record SqlServerKeyShapeCase(
                 .Select(surface => new SqlServerKeyShapeCase(shape, surface))
         ),
         new(SqlServerKeyShape.BinaryShortKey, SqlServerKeyShapeSurface.Full),
+        new(SqlServerKeyShape.IdNamedColumns, SqlServerKeyShapeSurface.Remote),
     ];
 
     /// <summary>名前のケース（無ければ null）</summary>
@@ -148,6 +156,11 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                 services,
                 fullSurface
             ),
+            SqlServerKeyShape.IdNamedColumns => Things.RunAsync(
+                keyShapeCase.Surface,
+                services,
+                fullSurface
+            ),
             _ => Zones.RunAsync(keyShapeCase.Surface, services, fullSurface),
         };
 
@@ -174,13 +187,24 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                 "badge_marks",
                 key => key.ToString("X2", CultureInfo.InvariantCulture) + "000000"
             ),
+            SqlServerKeyShape.IdNamedColumns => (
+                "things",
+                "thing_parts",
+                key => key.ToString(CultureInfo.InvariantCulture)
+            ),
             _ => ("dbo.zones", "dbo.zone_notes", key => key.ToString(CultureInfo.InvariantCulture)),
         };
 
-        string Parent(int key, string text) => $"{parentTable}/{keyText(key)} text={text}";
+        // id・original_row_version の列を持つ形は、行に列の値を足す（束縛の ExtraOfParent・ExtraOfChild と同じ書式）
+        var idNamed = keyShapeCase.Shape == SqlServerKeyShape.IdNamedColumns;
+
+        string Parent(int key, string text) =>
+            $"{parentTable}/{keyText(key)} text={text}"
+            + (idNamed ? $" id={key + 500} original-row-version={key + 900}" : "");
 
         string Child(int id, int parent, string text) =>
-            $"{childTable}/{id} parent={keyText(parent)} text={text}";
+            $"{childTable}/{id} parent={keyText(parent)} text={text}"
+            + (idNamed ? $" id={id + 700}" : "");
 
         // 親 1 を参照する子の外部キー（どの形もカスケードの外部キーで親を指す）
         var reference = keyShapeCase.Shape switch
@@ -189,6 +213,8 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                 "FK_voucher_uses_vouchers:voucher_uses:(VoucherId)->(VoucherId):Cascade",
             SqlServerKeyShape.BinaryKey or SqlServerKeyShape.BinaryShortKey =>
                 "FK_badge_marks_badges:badge_marks:(BadgeHash)->(BadgeHash):Cascade",
+            SqlServerKeyShape.IdNamedColumns =>
+                "FK_thing_parts_things:thing_parts:(ThingId)->(ThingId):Cascade",
             _ => "FK_zone_notes_zones:dbo.zone_notes:(ZoneId)->(ZoneId):Cascade",
         };
 
@@ -201,8 +227,16 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                 $"get {Parent(1, "a")}",
                 "get-missing null",
                 "update-loaded updated=True",
-                "update-detached updated=True",
-                "update-missing updated=False",
+                .. keyShapeCase.Shape == SqlServerKeyShape.IdNamedColumns
+                    // 版のある表の読まずに組んだ行は、版を持たないので版つきの更新が競合になる。強制の更新は書く
+                    ?
+                    [
+                        "update-detached throws SaveConflictException",
+                        "update-missing updated=False",
+                        "update-forced updated=True",
+                        "update-child updated=True",
+                    ]
+                    : new[] { "update-detached updated=True", "update-missing updated=False" },
                 "save-new-graph saved=2 parent=Unchanged child=Unchanged",
                 $"save-edit-graph saved=3 parent=Unchanged removed=Removed children=[{childTable}/11:Unchanged]",
                 "delete-child deleted=True",
@@ -386,6 +420,58 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         IncludeChildrenOf = q => q.Include(p => p.DboZoneNotes),
         IncludeParentOf = q => q.Include(c => c.DboZone),
     };
+
+    // 列の名前 id・original_row_version は、UPDATE の SET の値のパラメータ @Id・@OriginalRowVersion になる。
+    // SQL Server はパラメータの名前の大文字小文字を区別しないので、キーと版のパラメータが @id・@originalRowVersion なら同じ名前とみなす
+    private static readonly SqlServerKeyShapeBinding<
+        ThingEntity,
+        ThingIdValue,
+        ThingPartEntity,
+        ThingPartIdValue,
+        IThingRemoteRepository,
+        IThingPartRemoteRepository,
+        IThingRepository,
+        IThingPartRepository
+    > Things = new()
+    {
+        ParentTable = "things",
+        ChildTable = "thing_parts",
+        ParentKey = ThingIdValue.Create,
+        ChildKey = ThingPartIdValue.Create,
+        ParentKeyText = k => k.Value.ToString(CultureInfo.InvariantCulture),
+        KeyOfParent = p => p.ThingId,
+        KeyOfChild = c => c.ThingPartId.Value,
+        ParentOfChild = c => c.ThingId,
+        NewParent = (key, text) =>
+            new ThingEntity
+            {
+                ThingId = key,
+                ThingText = ThingTextValue.Create(text),
+                Id = IdValue.Create(key.Value + 500),
+                OriginalRowVersion = OriginalRowVersionValue.Create(key.Value + 900),
+            },
+        NewChild = (child, parent, text) =>
+            new ThingPartEntity
+            {
+                ThingPartId = child,
+                ThingId = parent,
+                ThingPartText = ThingPartTextValue.Create(text),
+                Id = IdValue.Create(child.Value + 700),
+            },
+        TextOfParent = p => p.ThingText?.Value,
+        TextOfChild = c => c.ThingPartText?.Value,
+        SetParentText = (p, text) => p.ThingText = ThingTextValue.Create(text),
+        Children = p => p.ThingParts,
+        ParentNavigation = c => c.Thing,
+        KeyEquals = key => p => p.ThingId == key,
+        KeyIn = keys => p => keys.Contains(p.ThingId),
+        IncludeChildrenOf = q => q.Include(p => p.ThingParts),
+        IncludeParentOf = q => q.Include(c => c.Thing),
+        ParentHasRowVersion = true,
+        SetChildText = (c, text) => c.ThingPartText = ThingPartTextValue.Create(text),
+        ExtraOfParent = p => $"id={p.Id?.Value} original-row-version={p.OriginalRowVersion?.Value}",
+        ExtraOfChild = c => $"id={c.Id?.Value}",
+    };
 }
 
 /// <summary>
@@ -445,6 +531,18 @@ internal sealed class SqlServerKeyShapeBinding<
     /// <summary>キーの文字列から新しいキーのインスタンスを作り直す（GuidKey だけ）</summary>
     public Func<string, TParentKey>? RebuildKey { get; init; }
 
+    /// <summary>親の表が行バージョンを持つか（真なら、読まずに組んだ親を強制の更新で書く手を足す）</summary>
+    public bool ParentHasRowVersion { get; init; }
+
+    /// <summary>子の文字列の列を書き換える（null でなければ、読んだ子を単独で更新する手を足す）</summary>
+    public Action<TChild, string>? SetChildText { get; init; }
+
+    /// <summary>親の行に足す列の書式（null でなければ行の末尾に足す）</summary>
+    public Func<TParent, string>? ExtraOfParent { get; init; }
+
+    /// <summary>子の行に足す列の書式（null でなければ行の末尾に足す）</summary>
+    public Func<TChild, string>? ExtraOfChild { get; init; }
+
     private string ParentKeyOf(TParent parent) =>
         $"{ParentTable}/{(KeyOfParent(parent) is { } key ? ParentKeyText(key) : "null")}";
 
@@ -452,11 +550,13 @@ internal sealed class SqlServerKeyShapeBinding<
         $"{ChildTable}/{KeyOfChild(child).ToString(CultureInfo.InvariantCulture)}";
 
     private string ParentRow(TParent parent) =>
-        $"{ParentKeyOf(parent)} text={TextOfParent(parent)}";
+        $"{ParentKeyOf(parent)} text={TextOfParent(parent)}"
+        + (ExtraOfParent is { } extra ? $" {extra(parent)}" : "");
 
     private string ChildRow(TChild child) =>
         $"{ChildKeyOf(child)} parent={(ParentOfChild(child) is { } key ? ParentKeyText(key) : "null")} "
-        + $"text={TextOfChild(child)}";
+        + $"text={TextOfChild(child)}"
+        + (ExtraOfChild is { } extra ? $" {extra(child)}" : "");
 
     /// <summary>参照の並びの行（<c>CheckReferencesOp.Format</c> と同じ書式。型はこのフィクスチャの名前空間の <c>ForeignKeyReference</c>）</summary>
     private static string FormatReferences(IReadOnlyList<ForeignKeyReference> references) =>
@@ -550,6 +650,29 @@ internal sealed class SqlServerKeyShapeBinding<
                     async () =>
                         $"updated={await parents.UpdateAsync(NewParent(ParentKey(9), "z"), cancellationToken: Ct)}"
                 );
+
+                if (ParentHasRowVersion)
+                {
+                    await Step(
+                        "update-forced",
+                        async () =>
+                            $"updated={await parents.UpdateAsync(NewParent(ParentKey(2), "b2"), ConcurrencyMode.ForceOverwrite, Ct)}"
+                    );
+                }
+
+                if (SetChildText is { } setChildText)
+                {
+                    await Step(
+                        "update-child",
+                        async () =>
+                        {
+                            var child = (await children.GetByIdAsync(ChildKey(10), Ct))!;
+                            setChildText(child, "x2");
+                            return $"updated={await children.UpdateAsync(child, cancellationToken: Ct)}";
+                        }
+                    );
+                }
+
                 await Step(
                     "save-new-graph",
                     async () =>

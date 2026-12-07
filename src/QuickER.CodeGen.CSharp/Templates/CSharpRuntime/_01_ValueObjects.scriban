@@ -178,7 +178,7 @@
     /// </para>
     /// <para>
     /// The temporary file is named <c>{file name}.{32 hex digits}.tmp</c>, with the file name cut so that the whole name stays
-    /// within 255 characters (the same rule as the application's atomic writes).
+    /// within 255 bytes of UTF-8, and so within 255 characters (the same rule as the application's atomic writes).
     /// </para>
     /// </remarks>
     /// <param name="path">The file to write the value to.</param>
@@ -239,21 +239,41 @@
     }
 
     /// <summary>
-    /// The temporary file next to <paramref name="destination"/> (<c>{file name}.{32 hex digits}.tmp</c>; the file name is cut so
-    /// that the whole name stays within 255 characters, without splitting a surrogate pair).
+    /// The temporary file next to <paramref name="destination"/> (<c>{file name}.{32 hex digits}.tmp</c>; the file name is cut to
+    /// its first 218 bytes of UTF-8, without splitting a character, so that the whole name stays within 255 bytes).
     /// </summary>
+    /// <remarks>
+    /// The added part (a dot, 32 hex digits and <c>.tmp</c>) is 37 ASCII bytes, so a file name cut to 218 bytes keeps the
+    /// temporary name within the 255-byte limit of Linux and macOS. A name's UTF-8 byte count is never smaller than its UTF-16
+    /// length, so it stays within the 255 characters of NTFS as well. Counting UTF-16 characters instead would let a name in
+    /// Japanese or another multi-byte script exceed 255 bytes, and the write would always fail there.
+    /// </remarks>
     private static string TemporaryPathFor(string destination)
     {
-        const int MaxFileNameLength = 255;
+        const int MaxFileNameUtf8Bytes = 255;
         const int SuffixLength = 37;
 
         var name = Path.GetFileName(destination);
-        var keep = MaxFileNameLength - SuffixLength;
+        var keepBytes = MaxFileNameUtf8Bytes - SuffixLength;
 
-        if (name.Length > keep)
+        if (System.Text.Encoding.UTF8.GetByteCount(name) > keepBytes)
         {
-            keep -= char.IsHighSurrogate(name[keep - 1]) ? 1 : 0;
-            name = name[..keep];
+            var length = 0;
+            var bytes = 0;
+
+            // Counts whole characters, so a surrogate pair is never split (a lone surrogate counts as the 3-byte replacement)
+            foreach (var rune in name.EnumerateRunes())
+            {
+                if (bytes + rune.Utf8SequenceLength > keepBytes)
+                {
+                    break;
+                }
+
+                bytes += rune.Utf8SequenceLength;
+                length += rune.Utf16SequenceLength;
+            }
+
+            name = name[..length];
         }
 
         return Path.Combine(Path.GetDirectoryName(destination)!, name + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -996,8 +1016,10 @@ internal static class DeclaredInstanceRegistry<TSelf, TValue>
     /// <summary>Scans the type's [DeclaredInstance] fields and publishes the table, or returns null without caching when the type's static initialization has not finished.</summary>
     private static Entry[]? Scan()
     {
+        // Every field the type declares, so a marked field that is not public static readonly is refused below
+        // rather than skipped: skipping it would leave the declared instance silently out of the set
         var fields = typeof(TSelf).GetFields(
-            BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly
         );
         List<FieldInfo>? marked = null;
 
@@ -1035,7 +1057,8 @@ internal static class DeclaredInstanceRegistry<TSelf, TValue>
         {
             var field = marked[i];
 
-            if (field.FieldType != typeof(TSelf) || !field.IsInitOnly)
+            // Checked before the value is read: an instance field has no value without an instance
+            if (field.FieldType != typeof(TSelf) || !field.IsPublic || !field.IsStatic || !field.IsInitOnly)
             {
                 throw new InvalidOperationException(
                     $"[DeclaredInstance] must mark a public static readonly {typeof(TSelf).Name} field; '{field.Name}' is not one."
@@ -2362,7 +2385,7 @@ public sealed partial class {{ vo.class_name }}
         // as its underlying type, and ChangeType cannot produce an enum at all
         if (underlying.IsEnum)
         {
-            return ConvertEnum(raw, underlying, provider);
+            return ConvertEnum(raw, underlying, provider, fromDatabase);
         }
 
         // A driver reads a date column as a DateTime and a time column as a TimeSpan (SQL Server does both)
@@ -2434,22 +2457,58 @@ public sealed partial class {{ vo.class_name }}
             return parsed;
         }
 
+        // An integral target rejects a number with a fractional part the way it rejects "1,234.5" above: ChangeType would
+        // round 2.5 to 2 without a word. A whole number (2.0, the shape a spreadsheet's numeric cell arrives in) still passes
+        if (!fromDatabase && IsIntegral(underlying) && HasFractionalPart(raw))
+        {
+            throw new FormatException($"{Convert.ToString(raw, CultureInfo.InvariantCulture)} has a fractional part and cannot be read as {underlying.Name}.");
+        }
+
         return Convert.ChangeType(raw, underlying, provider);
     }
+
+    /// <summary>Whether the type is an integral number type (byte, sbyte, short, ushort, int, uint, long, ulong)</summary>
+    private static bool IsIntegral(Type type) =>
+        Type.GetTypeCode(type)
+            is TypeCode.Byte
+                or TypeCode.SByte
+                or TypeCode.Int16
+                or TypeCode.UInt16
+                or TypeCode.Int32
+                or TypeCode.UInt32
+                or TypeCode.Int64
+                or TypeCode.UInt64;
+
+    /// <summary>Whether the value is a number that carries a fractional part (a double, float or decimal that is not a whole number; NaN and infinity count as fractional)</summary>
+    private static bool HasFractionalPart(object raw) =>
+        raw switch
+        {
+            double value => !double.IsInteger(value),
+            float value => !float.IsInteger(value),
+            decimal value => !decimal.IsInteger(value),
+            _ => false,
+        };
 
     /// <summary>Converts a raw value to an enum: text by member name or number, anything else through the underlying integer type.</summary>
     /// <remarks>
     /// A number that names no member is accepted, the same as a C# cast. Text that
     /// is neither a member name nor a number throws <see cref="FormatException"/> rather than the <see cref="ArgumentException"/>
-    /// <see cref="Enum.Parse(Type, string)"/> would, so the callers report it like any other malformed value.
+    /// <see cref="Enum.Parse(Type, string)"/> would, so the callers report it like any other malformed value. A value from
+    /// outside the database that is a number with a fractional part throws <see cref="FormatException"/> too, the same as an
+    /// integral target, rather than being rounded to a member.
     /// </remarks>
-    private static object ConvertEnum(object raw, Type enumType, IFormatProvider provider)
+    private static object ConvertEnum(object raw, Type enumType, IFormatProvider provider, bool fromDatabase)
     {
         if (raw is string text)
         {
             return Enum.TryParse(enumType, text, ignoreCase: false, out var parsed)
                 ? parsed!
                 : throw new FormatException($"'{text}' is neither a member name nor a number of {enumType.Name}.");
+        }
+
+        if (!fromDatabase && HasFractionalPart(raw))
+        {
+            throw new FormatException($"{Convert.ToString(raw, CultureInfo.InvariantCulture)} has a fractional part and cannot be read as {enumType.Name}.");
         }
 
         return Enum.ToObject(enumType, Convert.ChangeType(raw, Enum.GetUnderlyingType(enumType), provider));

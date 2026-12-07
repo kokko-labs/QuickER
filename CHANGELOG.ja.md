@@ -21,6 +21,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **SQLite の QuickER 版 Repository は、手書きの `ulong` の列の大小の比較を断ります** — SQLite は `[Column]` を付けた `ulong` のプロパティを同じビットの `long` で保存するので、`x.Huge > value` は `long` を超える値を 0 より小さく並べずに `NotSupportedException` を投げます。等値は保存した値のまま比べます
 - **SQLite の EF Core 版 Repository は、利用者の型の `Contains` と比べる整数の列を値の一致の IN へ書き換えません** — 自前の `Contains`（許容差で比べる型など）を持つ decimal の並びとの比較は、完全一致の IN にして C# と違う行を返さず、EF Core が翻訳できずに `InvalidOperationException` を投げます。比べたい値を配列か `List<T>` にして渡すか、条件を比較の式で書いてください
 - **`IRemoteRepositoryCore` にメンバー `CheckReferencesAsync` が増えました** — このインターフェイスを自分で実装しているクラス（手書きの偽物や包みなど）は、`CheckReferencesAsync(entity, cancellationToken)` を実装してください。生成の Repository はすでに実装しています
+- **SQL Server の `RowVersionCollector.RereadAsync` の先頭に引数 `hooks` が増えました** — 保存の `SaveHookSession` を渡すと、フックが blob を書いた行の版だけを読み直します。このメソッドを自分で呼ぶコードは引数を足してください
 
 ### Added
 
@@ -71,6 +72,15 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **生成の Repository は、文字列一致の null のパターンを C# が評価する所だけで断る** — `&&`・`||` の左辺で短絡して評価しない右辺と、列を読まない条件の `test ? a : b` が選ばない枝の null のパターンを断らず、C# が評価する null のパターンはどの実装先でも `ArgumentNullException` を投げます
 - **SQL Server の QuickER 版 Repository は、照合順序の重みの無い文字だけの値を `string.IsNullOrWhiteSpace` で空白とみなさない** — 判定はバイナリの照合順序で比べます。絵文字などの重みの無い文字だけの値が列の照合順序で空白に一致していました
 - **SQLite の QuickER 版 Repository は、`long` を超える `ulong` の値を C# と同じに比べる** — `x.Id < (decimal)ulong.MaxValue` と `(uint)x.Id < ulong.MaxValue` は値を負の数で束縛し、1 行も返しませんでした。整数の列の範囲の外の値は SQL へ渡す前に答えを決め、範囲の中の値は `long` で束縛します
+- **`AcceptSaved` は、組み立ての後に打った入力で読み戻した値を上書きせず、削除を取り消した行の行の編集を打ち切る** — 組み立ての後に打った入力は、変換した値が読み戻した値と違えば読み戻した値を採ります。削除を取り消して `Added` にした行は、後から届く `CancelEdit` で元の状態へ戻らず、次の保存で挿入されます
+- **グラフ保存は、削除する行の下の新しい行を DELETE せず、EF Core 版は複合主キーの子を主キー全体で見分ける** — QuickER 版とインメモリは、新しい子のキーで同じキーの既存の行を消していました。EF Core 版は複合主キーの最初の列だけで行を見分け、通るはずの保存を断っていました
+- **グラフ保存は、親から埋める前の外部キーで一意な値を読まず、道の順に依る形と読み取り専用のコレクションを書く前に断る** — QuickER 版とインメモリは、親の外部キーを含む一意制約を持つ新しい子の保存を断っていました。同じ行へ削除と別の道で届く形と、削除の印の子を持つ読み取り専用のコレクションは、どの順でもコミットの前に断ります
+- **SQL Server の QuickER 版は Save フックが blob を書いた行の版だけを読み直し、フックの `WriteBinaryColumnAsync` は除外列でない列を断る** — 保存の全行の版を読み直し、フックが SQL で変えたほかの行の競合を隠していました。除外した無制限バイナリ列でない列は、同期の API と同じく `ArgumentException` を投げます
+- **SQL Server の QuickER 版 Repository は、キーでない列 `id`・`original_row_version` を持つ表を更新できる** — UPDATE のキーと版のパラメータが列のパラメータと大文字小文字だけ違う名前になり、Msg 134 で断られていました
+- **生成のリモートのクライアントは、削除する行の下の除外列を送る前に断らず、サーバーが挿入を飛ばした同じキーの置き換えで削除した子を残さない** — 削除する親の下の Updated の子の除外 blob で、リモートだけが断っていました。サーバーのフックが同じキーの新しい行の挿入を飛ばすと、削除した子がコレクションに残っていました
+- **インメモリ Repository は、配列の `Contains` と `Equals` で `byte[]` を中身で比べ、保存の間に他者が書いた行を一意制約の検査で数える** — C# 14 の span の形・3 引数の `Contains` と `Equals` は参照で比べ、当たる行を落としていました。取り込み時に行の無かったキーへ他者が書いた行を無いものとみなし、一意な値の重複を通していました
+- **値オブジェクトは、整数（列挙を含む）の値に小数部のある数を丸めずに断り、public static readonly でないフィールドの `[DeclaredInstance]` を初回使用で断る** — `TryCreateFrom`・`ReadCell` は `2.5` を `2` にしていました（`2.0` は通ります）。private・internal・インスタンスのフィールドの印は、黙って集合から外れていました
+- **`Read{列}ToFileAsync` は、日本語などの多バイトの長い名前の宛先でも Linux・macOS で書ける** — 一時ファイルの名前を文字数で切っていたので、UTF-8 で 255 バイトを超えて必ず失敗していました
 
 #### DB 同期・DDL
 

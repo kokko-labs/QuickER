@@ -122,7 +122,8 @@ SQL Server 方言エンジン（QuickER 版 Repository の ADO 実装）の固�
 
 共通の規則は `src/QuickER.Runtime/CLAUDE.md`「Save フックが無制限バイナリ列を書いたとき」。
 
-- `BinaryColumnWritten` のときだけ、Save の単一・複数とも `RowVersionCollector.RereadAsync` が、記録した行（保存が書いた行）の版を同じトランザクションで読み直す。`EntitySaveMetadata.SelectRowVersionByIdSql` を使い、行が無ければ文の版のままにする。
+- `BinaryColumnWritten` のときだけ、Save の単一・複数とも `RowVersionCollector.RereadAsync` が、記録した行（保存が書いた行）のうちフックが blob を書いた行（`WasBlobWritten`）の版を同じトランザクションで読み直す。`EntitySaveMetadata.SelectRowVersionByIdSql` を使い、行が無ければ文の版のままにする。
+  - 整数と Guid のキーの行は書いたキーと行ごとに照らす。文字列と `binary` のキーは、SQL Server が照合順序で比べ末尾の空白を無視し `binary(n)` を 0x00 で詰めるので、序数では照らさず、その型の保存した行を全部読み直す。
 - 反映は従来どおりコミット後の `Apply`。
 - SQL Server の blob の書き込みは 1 つの UPDATE なので、失敗した書き込みは何も変えず、保存はコミットできる（実測）。
-- ガード：`BackendParitySqlServerRuntimeTests` のケース（`hook-sql-stamps-same-row`・`hook-sql-stamps-saved-parent`・`hook-without-writes-no-reread`・`hook-audit-row-no-reread`）、`SaveHookAdoSqlServerBinaryWriteRuntimeTests`（blob を書いた後の版・読み直しの後でコミットを取り消すと版が読んだときのまま・失敗した書き込み 2 通り）。
+- ガード：`BackendParitySqlServerRuntimeTests` のケース（`hook-sql-stamps-same-row`・`hook-sql-stamps-saved-parent`・`hook-without-writes-no-reread`・`hook-audit-row-no-reread`）、`SaveHookAdoSqlServerBinaryWriteRuntimeTests`（blob を書いた後の版・読み直しの後でコミットを取り消すと版が読んだときのまま・失敗した書き込み 2 通り・行で絞る形の Theory＝int・文字列・binary のキー × 生 SQL で同じ型のほかの行かほかの型を書く）。

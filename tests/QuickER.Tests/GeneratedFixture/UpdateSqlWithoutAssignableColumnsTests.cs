@@ -20,11 +20,11 @@ public sealed class UpdateSqlWithoutAssignableColumnsTests
         SqlServerMetadata
             .For(typeof(TagEntity))
             .UpdateSql.Should()
-            .Be("UPDATE [tags] SET [name] = [name] WHERE [name] = @id;");
+            .Be("UPDATE [tags] SET [name] = [name] WHERE [name] = @key_id;");
         SqliteMetadata
             .For(typeof(TagEntity))
             .UpdateSql.Should()
-            .Be("UPDATE \"tags\" SET \"name\" = \"name\" WHERE \"name\" = @id;");
+            .Be("UPDATE \"tags\" SET \"name\" = \"name\" WHERE \"name\" = @key_id;");
     }
 
     [Fact(
@@ -36,7 +36,7 @@ public sealed class UpdateSqlWithoutAssignableColumnsTests
             .For(typeof(VersionedTagEntity))
             .UpdateVersionedSql.Should()
             .Be(
-                "UPDATE [versioned_tags] SET [name] = [name] OUTPUT INSERTED.[row_ver] WHERE [name] = @id AND [row_ver] = @originalRowVersion;"
+                "UPDATE [versioned_tags] SET [name] = [name] OUTPUT INSERTED.[row_ver] WHERE [name] = @key_id AND [row_ver] = @original_row_version;"
             );
     }
 
@@ -46,6 +46,6 @@ public sealed class UpdateSqlWithoutAssignableColumnsTests
         SqlServerMetadata
             .For(typeof(OrderEntity))
             .UpdateSql.Should()
-            .Be("UPDATE [order] SET [group] = @Group WHERE [order_id] = @id;");
+            .Be("UPDATE [order] SET [group] = @Group WHERE [order_id] = @key_id;");
     }
 }

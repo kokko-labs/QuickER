@@ -182,6 +182,12 @@ internal static class BranchAxisLedgerEntries
     public const string BackendParityTargetSlice =
         "区切り「BackendParity の表を台帳の照らす先にする」";
 
+    /// <summary>
+    /// 後の区切り：BackendParity の世界の拡張（外部キーを含む一意制約を持つカスケードの子の表・主キーが複数列のカスケードの子の表を図に足し、
+    /// 書く順と整合の検査の実装先どうしの一致を流す。作らない形の宣言 <c>unique-child-unfilled-foreign-key</c>・<c>composite-key-cascade-child</c> と同じ受け手）
+    /// </summary>
+    public const string BackendParityWorldSlice = "後の区切り（BackendParity の世界の拡張）";
+
     /// <summary>EF Core の領域の範囲の名前（実装先の正本 RuntimeTarget のうち EF Core 版の 5 つ。Integration のテストが列挙と照らす）</summary>
     private static readonly string[] EfCoreTargets =
     [
@@ -5017,9 +5023,11 @@ internal static class BranchAxisLedgerEntries
             .. M4SqliteLowItems,
             .. M5SyncEngineItems,
             .. M6EditModelItems,
+            .. M6ApiA1EditModelItems,
             .. M6OpenApiItems,
             .. OpenApiDualVersionItems,
             .. M6IncludeItems,
+            .. M6ApiA1NavigationItems,
             .. M6SyncEngineItems,
             .. M6EfCoreItems,
         ];
@@ -5760,6 +5768,304 @@ internal static class BranchAxisLedgerEntries
                     "枠を消すのは 1 つのモデルの RevertInput の中で、組み立て・受け入れ・戻しを跨ぐかを読まない",
                     EditModelWholeScope
                 )
+            ),
+        ];
+
+    /// <summary>6 回目の効果測定の API の指摘の EditModel の項目（修正の区切り F-a1「EditModel・保存・インメモリ」）</summary>
+    private static IEnumerable<BranchAxisItem> M6ApiA1EditModelItems =>
+        [
+            EditModelAnswerOnly(
+                "m6api-a1-accept-restore-input",
+                "6 回目の効果測定の API の指摘 #1：受け入れ（Mapper の AcceptSaved）が組み立ての後に変わった入力文字列をバインディングの setter に通して戻し、変換した値が読み戻した確定値（保存のフックが DB に書いた値）や OnConfirmedValueChanged が書いた確定値を上書きしていた（行は Unchanged のまま DB と食い違う）。戻す入力を変換した値が戻した確定値と違えば確定値を採り入力を値から作り直し、変換できない入力と同じ値になる別の綴りは入力のまま残す（腕：RestoreEditsMadeSinceApplied の入力を戻す腕の値が違う・変換できない・同じ値の 3 つ。行は em-row-edit の accept-saved-input-*）",
+                AxisAnswer.Cross(
+                    "operation-sequence",
+                    In("edit", "accept-saved"),
+                    [
+                        Out(
+                            "load",
+                            Accept(
+                                    "読み込みは Entity の値で入力を作り直す入口で、受け入れが組み立ての後の入力を戻す枝を通らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "cancel-edit",
+                            Accept(
+                                    "行の編集の取り消しは入力を確定値から作り直す入口で、受け入れが組み立ての写しと比べて入力を戻す枝を通らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "remove",
+                            Accept(
+                                    "入力を戻す腕は変換した値と確定値だけを比べ、行の状態と削除の印を読まない（削除の印の行の状態は受け入れの後の別の判定）"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "rebuild",
+                            Accept(
+                                    "保存が投げた後の入力は組み立て直しの写しに入り、受け入れが戻す入力にならない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "crossing",
+                    In("across-build"),
+                    [
+                        Out(
+                            "within-build",
+                            Accept(
+                                    "組み立ての前に打った入力は組み立ての写しが持ち、受け入れが戻す入力にならない（変換できない入力の読み戻しは項目 m6-nea3 の Pending）"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "across-restore",
+                            Accept(
+                                    "入力を戻すのは受け入れの中の手で、受け入れの後の戻しとその後の手を通らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                )
+            ),
+            EditModelAnswerOnly(
+                "m6api-a1-undo-delete-abandon-edit",
+                "6 回目の効果測定の API の指摘 #7：削除を保存した行を挿入し直す受け入れ（組み立ての後に削除を取り消した行・削除を保存した外した要素・その下の子孫）が行の編集を打ち切らず、受け入れの後の CancelEdit が BeginEdit の時点の行の状態へ戻して Added（削除の印の子孫は捨てる新しい行の印）が消え、次の保存が行を挿入しなかった。部分木を挿入し直す入口は状態を変える前に行の編集を打ち切る（腕：MarkSubtreeAdded の先頭・MarkDescendantAdded の削除の印の枝の先頭。行は em-row-edit の undo-delete-*）",
+                AxisAnswer.Cross(
+                    "operation-sequence",
+                    In("cancel-edit", "accept-saved", "remove"),
+                    [
+                        Out(
+                            "load",
+                            Accept(
+                                    "読み込みは自分で行の編集を打ち切る入口で、削除を保存した行を挿入し直す枝を通らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "edit",
+                            Accept("打ち切りは行の編集の印と行の状態だけを読み、列の値を読まない")
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "rebuild",
+                            Accept(
+                                    "保存が投げた後は受け入れが走らず削除を保存しないので、削除を保存した行を挿入し直す枝に入らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "crossing",
+                    In("across-build", "across-restore"),
+                    [
+                        Out(
+                            "within-build",
+                            Accept(
+                                    "組み立ての前の削除の取り消しは保存に入らず、削除を保存した行を挿入し直す枝に入らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                )
+            ),
+        ];
+
+    /// <summary>ナビゲーションの形の領域の範囲の全体を確かめた範囲（実装先 × 操作の全部）</summary>
+    private static EvidenceScope NavigationWholeScope =>
+        EvidenceScope.All(
+            ScopeBox.Of(
+                (
+                    "target",
+                    [
+                        "AdoSqlServer",
+                        "AdoSqlite",
+                        "EfCoreSqlServer",
+                        "EfCoreSqlite",
+                        "EfCorePostgreSql",
+                        "EfCoreMySql",
+                        "EfCoreOracle",
+                        "InMemory",
+                        "Remote",
+                    ]
+                ),
+                ("operation", ["generate", "include", "graph-save"])
+            )
+        );
+
+    /// <summary>6 回目の効果測定の API の指摘のグラフ保存の項目（修正の区切り F-a1「EditModel・保存・インメモリ」）</summary>
+    private static IEnumerable<BranchAxisItem> M6ApiA1NavigationItems =>
+        [
+            AnswerOnly(
+                "m6api-a1-delete-added-under-removed",
+                "6 回目の効果測定の API の指摘 D1：QuickER 版とインメモリのグラフ保存の削除の歩き（DeleteGraphAsync・DeleteGraph）は、削除する親の下の新しい行（Added）にも主キーで DELETE（インメモリは店からの削除）を送り、同じキーの行が同じ保存の別の親の下・グラフの外にあるとその行を消すか、SQL Server の版つきの表で偽の競合になった。削除の歩きは Added の行の削除を送らず、Save フックは今までどおり鳴らす。EF Core 版の TrackDeletedNode はもとから Added を登録しない（腕：DeleteGraphAsync の Added の飛ばし・DeleteGraph の Added の飛ばし）",
+                Navigation,
+                RuntimeTargets,
+                [],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        Out(
+                            "one-to-many",
+                            BackendParityPending(
+                                "直した腕は、注文の下の明細（orders・order_lines の 1:N）で組むシナリオ graph-delete-added-under-removed-* が、同じキーの行の在りか（別の親の下の新しい行・グラフの外の既存の行・無し）と根の順で、QuickER 版・EF Core 版・インメモリ・リモートのフックの列まで比べて流す（SQL Server の版つきのケース delete-added-note-under-removed-gadget は BackendParitySqlServerRuntimeTests）"
+                            )
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "Added の飛ばしは削除の歩きが行の状態だけを読み、関係の形で分岐しないが、この関係の形の削除する親の下に新しい行を置くシナリオは無い"
+                            ),
+                            "one-to-one",
+                            "self-reference",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m6api-a1-hold-back-unfilled-fk",
+                "6 回目の効果測定の API の指摘 D2：グラフ保存の書く順（GraphSaveOrder.For）は、新しい行を削除の後へ回すかを一意な値で判定するとき、新しい行の未設定の外部キーをそのままの値（既定値）で読み、保存が親の値で埋めた後に削除する行の一意な値と重なる形を見落として、一意制約に断られた。書く順の判定は整合の検査（GraphConsistency.Check）の埋めの一覧を受け取り、未設定の外部キーを親のキーで読む。親のキーを親の Before フックが決める形は計画の時点で分からず、未設定のまま数える（src/QuickER.Runtime/CLAUDE.md「書く順」・docs の制限。腕：埋めの一覧にある外部キー・無い外部キー・設定済みの外部キー）",
+                Navigation,
+                RuntimeTargets,
+                [],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        Out(
+                            "one-to-many",
+                            LevelReason.Pending(
+                                BackendParityWorldSlice,
+                                "直した腕は手書きのエンティティの書く順の判定の行 GraphSaveOrderTests.HoldBack_ReadsUnsetForeignKeyFromParent（行 hold-back-unfilled-fk-*＝一意制約に外部キーを含む・含まない × 外部キーの未設定・設定済み × 親の既存・新しい）が受け持つが、その行は台帳の照らす表に無い。実装先どうしの一致は作らない形 unique-child-unfilled-foreign-key の Pending（BackendParity の世界に UNIQUE(親の外部キー, code) のカスケードの子の表が無い）"
+                            )
+                        ),
+                        .. OutEach(
+                            LevelReason.Pending(
+                                BackendParityWorldSlice,
+                                "埋めの一覧は外部キーの列ペアごとに親の値を引き、関係の形で分岐しないが、この関係の形で外部キーを含む一意制約を持つ子の表は、手書きのエンティティにも BackendParity の世界にも無い"
+                            ),
+                            "one-to-one",
+                            "self-reference",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m6api-a1-second-arrival-deleted",
+                "6 回目の効果測定の API の指摘 D19：整合の検査の歩き（GraphConsistency の Collect）は、同じインスタンスに 2 本目の道で届いたとき何もせず、先に保存の道で届いたインスタンスに後から削除の道で届いても削除する行に数えなかった。根の順で同じ行を 2 回書くグラフを断るかが変わり（[R,A,B] は断り [A,R,B] は通る）、通った形は実装先ごとに保存の結果が割れた。2 本目の道が削除の道なら削除する行に数え、カスケード削除ならその下を削除の道で歩き直す（腕：削除の道の 2 本目の到着・カスケード削除の歩き直し）",
+                Navigation,
+                RuntimeTargets,
+                [],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        Out(
+                            "self-reference",
+                            BackendParityPending(
+                                "直した腕は、顧客の紹介先（customers の referrer の自己参照）で同じ顧客へ削除の道と保存の道で届かせ、同じキーの別のインスタンスを足すシナリオ n3-unchanged-instance-*-other-*（道の順・別のインスタンスの変更・根の位置）が流す"
+                            )
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "2 本目の到着の腕は道の種類だけを読み、関係の形で分岐しないが、この関係の形の 2 本の道で同じインスタンスへ削除の道と保存の道で届くシナリオは無い"
+                            ),
+                            "one-to-many",
+                            "one-to-one",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m6api-a1-composite-key-shape",
+                "6 回目の効果測定の API の指摘 D20：書く順と整合の検査（GraphSaveOrder の ResolveUniqueGroups・GraphConsistency の Shape）は行のキーを最初の [Key] の列だけで数え、主キーが複数列の子の表で最初の列だけ同じ 2 行を同じ行とみなして断るか、書く順を誤った。行のキーを全 [Key] の組（CompositeKey）にする（腕：Shape のキー・ResolveUniqueGroups のキー）",
+                Navigation,
+                [.. EfCoreTargets],
+                [
+                    .. new[] { "AdoSqlServer", "AdoSqlite", "InMemory" }.Select(
+                        target => new RangeExclusion(
+                            target,
+                            Accept(
+                                    "QuickER 版とインメモリは主キーが 1 列の行しか扱わず（EntitySaveMetadata.For・InMemoryDataStore.KeyOf が複合主キーを断る）、主キーが複数列の子を持つグラフ保存は書く前に断られて、組のキーの腕に届かない"
+                                )
+                                .Within(NavigationWholeScope)
+                        )
+                    ),
+                    new(
+                        "Remote",
+                        Accept(
+                                "リモートのサーバーの保存はサーバーの Repository の保存で、EF Core 版のサーバーなら EF Core 版の範囲が代表し、QuickER 版のサーバーは複合主キーの行を書く前に断る"
+                            )
+                            .Within(NavigationWholeScope)
+                    ),
+                ],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        Out(
+                            "one-to-many",
+                            LevelReason.Pending(
+                                BackendParityWorldSlice,
+                                "直した腕は手書きのエンティティの判定の行 GraphSaveOrderTests.HoldBack_ComparesTheWholeKey（行 composite-key-hold-back-*）・SameRows_CompareTheWholeKey（行 composite-key-same-rows-*）が、キーの形（1 列・複合で最初の列だけ同じ・全部同じ）で受け持つが、その行は台帳の照らす表に無い。実装先どうしの一致は作らない形 composite-key-cascade-child の Pending（BackendParity の世界の主キーは全部 1 列）"
+                            )
+                        ),
+                        .. OutEach(
+                            LevelReason.Pending(
+                                BackendParityWorldSlice,
+                                "組のキーは行の [Key] だけを読み、関係の形で分岐しないが、この関係の形の主キーが複数列の子の表は、手書きのエンティティにも BackendParity の世界にも無い"
+                            ),
+                            "one-to-one",
+                            "self-reference",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m6api-a1-readonly-collection-removed",
+                "6 回目の効果測定の API の指摘 D25：保存で残る親が、項目を外せないコレクション（配列・ReadOnlyCollection<T> など ICollection<T>.IsReadOnly のもの）に削除の印の子を持つと、保存が DB の行を消した後に削除した子を外せず（RemoveDeletedChildren）、実装先ごとに例外の出どころと DB に残る結果が割れた。整合の検査（GraphConsistency.Check）が書く前に名指しの InvalidOperationException で断る（腕：配列・読み取り専用のコレクション・削除の印の無い子）",
+                Navigation,
+                RuntimeTargets,
+                [],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        Out(
+                            "one-to-many",
+                            BackendParityPending(
+                                "直した腕は、注文の明細（orders・order_lines の 1:N）のコレクションを差し替えるシナリオ graph-readonly-collection-*（List・配列・ReadOnlyCollection × 削除の印の子・更新だけの子）が流す"
+                            )
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "断りはコレクションの子の側だけで、1:1 と自己参照の 1:1 の単一の子はコレクションに入らない。自己参照の 1:N と同じ組の外部キー 2 本の子のコレクションは同じ判定を通るが、そのコレクションを差し替えるシナリオは無い"
+                            ),
+                            "one-to-one",
+                            "self-reference",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
             ),
         ];
 

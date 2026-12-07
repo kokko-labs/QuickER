@@ -1011,6 +1011,7 @@ public interface ISaveHookContext
     /// <param name="source">The stream to write (<c>null</c> for SET NULL).</param>
     /// <param name="length">The length, required when <c>source.CanSeek</c> is false (omitting it throws <see cref="ArgumentException"/>). The stream must yield exactly this many bytes: a length that disagrees with a seekable stream, or a stream that ends early or runs on, throws <see cref="ArgumentException"/> and nothing is written.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <exception cref="ArgumentException"><paramref name="propertyName"/> is not an excluded unbounded binary column of the entity (a column the save statements also write, or no column at all); nothing is written.</exception>
     Task<bool> WriteBinaryColumnAsync(
         string propertyName,
         object key,
@@ -1801,11 +1802,10 @@ public sealed class SqliteLocalRowStore : ILocalRowStore
         );
     }
 
-    /// <summary>The excluded unbounded binary column with the property name.</summary>
+    /// <summary>The excluded unbounded binary column with the property name (the same lookup as the repositories' Stream writes)</summary>
     /// <exception cref="ArgumentException">The entity has no excluded unbounded binary column with that property name.</exception>
     private static PropertyInfo ExcludedColumn<TEntity>(EntitySaveMetadata metadata, string propertyName) =>
-        metadata.ExcludedProperties.FirstOrDefault(property => property.Name == propertyName)
-        ?? throw NotAnExcludedColumn(typeof(TEntity), propertyName);
+        metadata.ExcludedColumnByPropertyName(propertyName);
 
     /// <summary>Runs one statement that returns no rows on the connection.</summary>
     private static async Task RunAsync(
@@ -3213,11 +3213,8 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
             ).ConfigureAwait(false);
 {{~ if repository_dialect == "sqlserver" ~}}
 
-            // A hook that wrote an unbounded binary column through its context may have moved on the version of a row the save wrote
-            if (hooks?.BinaryColumnWritten == true)
-            {
-                await versions.RereadAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-            }
+            // A hook that wrote an unbounded binary column through its context may have moved on the version of a row the save wrote: read the versions of those rows again
+            await versions.RereadAsync(hooks, connection, transaction, cancellationToken).ConfigureAwait(false);
 
 {{~ end ~}}
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -3313,11 +3310,8 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
             ).ConfigureAwait(false);
 {{~ if repository_dialect == "sqlserver" ~}}
 
-            // A hook that wrote an unbounded binary column through its context may have moved on the version of a row the save wrote
-            if (hooks?.BinaryColumnWritten == true)
-            {
-                await versions.RereadAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-            }
+            // A hook that wrote an unbounded binary column through its context may have moved on the version of a row the save wrote: read the versions of those rows again
+            await versions.RereadAsync(hooks, connection, transaction, cancellationToken).ConfigureAwait(false);
 {{~ end ~}}
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -3608,7 +3602,7 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
         CancellationToken cancellationToken
     )
     {
-        var column = metadata.ColumnByPropertyName(propertyName);
+        var column = metadata.ExcludedColumnByPropertyName(propertyName);
         var quotedColumn = metadata.QuotedColumnName(column);
 
         // source=null sets the column to NULL (the way to reset an excluded column to "unset")

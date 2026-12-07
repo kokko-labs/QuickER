@@ -198,6 +198,20 @@ public sealed class EntitySaveMetadata
         ?? throw new InvalidOperationException(
             $"Property {propertyName} was not found as a column."
         );
+
+    /// <summary>Looks up the excluded unbounded binary column for a C# property name (the only columns a Stream write may target)</summary>
+    /// <remarks>
+    /// <para>Every Stream write goes through this lookup: the repository's write engine, the in-memory repository's write and the
+    /// in-memory save hook context, and the sync engine's local row store. A column that the save statements also write cannot
+    /// be written here, so a write never races the UPDATE of the same save or leaves the entity's copy of the column stale.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The entity has no excluded unbounded binary column with that property name (a column that is not excluded, or no column at all).</exception>
+    public PropertyInfo ExcludedColumnByPropertyName(string propertyName) =>
+        ExcludedProperties.FirstOrDefault(property => property.Name == propertyName)
+        ?? throw new ArgumentException(
+            $"{KeyProperty.ReflectedType!.Name} has no excluded unbounded binary column with the property name '{propertyName}'.",
+            nameof(propertyName)
+        );
 }
 
 /// <summary>A save hook session that lives only for the duration of a single Save call (carries the registry, context factory, and skip set).</summary>
@@ -205,8 +219,8 @@ public sealed class EntitySaveMetadata
 /// The context factory is supplied by the backend (QuickER dialect, EF Core, InMemory) with the in-progress transaction
 /// context captured inside. The skip set is tracked by reference equality (<see cref="ReferenceEqualityComparer"/>) and
 /// used by the post-commit <c>AcceptChanges</c> to leave states untouched. The session hands After a context that notes
-/// an unbounded binary column written through it (<see cref="BinaryColumnWritten"/>), so a backend can tell whether the
-/// row versions its own statements returned may have moved on.
+/// the row of every unbounded binary column written through it (<see cref="BinaryColumnWrites"/>), so a backend can tell
+/// which row versions its own statements returned may have moved on.
 /// </remarks>
 public sealed class SaveHookSession(
     ISaveHookRegistry registry,
@@ -220,20 +234,25 @@ public sealed class SaveHookSession(
     /// <summary>Gets the set of entities skipped by a Before returning <c>false</c> (reference equality). Used by AcceptChanges to leave states untouched.</summary>
     public IReadOnlySet<EntityBaseCore> Skipped => _skipped;
 
-    /// <summary>Gets whether a hook's After wrote an unbounded binary column through the context it was handed, whether or not the write succeeded.</summary>
+    private readonly List<(Type EntityType, object Key)> _binaryColumnWrites = new();
+
+    /// <summary>Gets the rows a hook's After wrote an unbounded binary column of through the context it was handed (the entity type the context was bound to and the key passed), whether or not the write succeeded</summary>
     /// <remarks>
     /// <para>
     /// Such a write can touch a row the save itself wrote. The column is one the save's statements leave alone, so the
     /// row's other values stay as the entity holds them, but its version moves on past the one the save's own statement
-    /// returned: a backend that carries versions back reads them again before committing when this is set.
+    /// returned: a backend that carries versions back reads the versions of these rows again before committing.
     /// </para>
     /// <para>
     /// Raw SQL (<see cref="ISaveHookContext.ExecuteSqlAsync"/>) is not counted. It can change any column, which a version
     /// read again would hide from the next save, so a saved row it writes keeps the version the save returned and the next
-    /// save of the same instance reports a conflict.
+    /// save of the same instance reports a conflict, unless a blob of that row was written too.
     /// </para>
     /// </remarks>
-    public bool BinaryColumnWritten { get; private set; }
+    public IReadOnlyList<(Type EntityType, object Key)> BinaryColumnWrites => _binaryColumnWrites;
+
+    /// <summary>Gets whether a hook's After wrote an unbounded binary column through the context it was handed (<see cref="BinaryColumnWrites"/> is not empty)</summary>
+    public bool BinaryColumnWritten => _binaryColumnWrites.Count > 0;
 
     /// <summary>Adds an entity to the skip set.</summary>
     public void Skip(EntityBaseCore entity) => _skipped.Add(entity);
@@ -275,15 +294,18 @@ public sealed class SaveHookSession(
             .InvokeAfterAsync(
                 entity,
                 operation,
-                new WriteNotingContext(_contextFactory(entity), this),
+                new WriteNotingContext(_contextFactory(entity), entity.GetType(), this),
                 cancellationToken
             )
             .ConfigureAwait(false);
     }
 
-    /// <summary>Hands every call on to the backend's context, noting on the session that a hook wrote an unbounded binary column through it.</summary>
-    private sealed class WriteNotingContext(ISaveHookContext inner, SaveHookSession session)
-        : ISaveHookContext
+    /// <summary>Hands every call on to the backend's context, noting on the session the row of every unbounded binary column a hook writes through it</summary>
+    private sealed class WriteNotingContext(
+        ISaveHookContext inner,
+        Type entityType,
+        SaveHookSession session
+    ) : ISaveHookContext
     {
         public Task<int> ExecuteSqlAsync(
             string sql,
@@ -299,7 +321,7 @@ public sealed class SaveHookSession(
             CancellationToken cancellationToken = default
         )
         {
-            session.BinaryColumnWritten = true;
+            session._binaryColumnWrites.Add((entityType, key));
 
             return inner.WriteBinaryColumnAsync(propertyName, key, source, length, cancellationToken);
         }
@@ -1199,10 +1221,9 @@ public sealed class InMemoryDataStore
                 {
                     Table(entityType)[key] = snapshot;
                 }
-                else if (!staging.StartedWithoutRow(entityType, key))
+                else if (staging.RemovesStoredRow(entityType, key))
                 {
-                    // A delete removes only a row the save started from: had the row been absent then, whatever stands
-                    // under the key now (another writer's insert) is not the row the save deleted
+                    // The uniqueness check above composed its view with the same decision, so the rows it judged are the rows left
                     Table(entityType).Remove(key);
                 }
             }
@@ -1251,7 +1272,7 @@ public sealed class InMemoryDataStore
         }
     }
 
-    /// <summary>The rows of one type as publishing will leave them: the store's rows with the save's staged writes applied.</summary>
+    /// <summary>The rows of one type as publishing will leave them: the store's rows with the save's staged writes applied (a delete where <see cref="InMemorySaveStaging.RemovesStoredRow"/> says publishing removes the row).</summary>
     private Dictionary<object, EntityBaseCore> ComposeView(
         Type entityType,
         InMemorySaveStaging staging
@@ -1268,7 +1289,11 @@ public sealed class InMemoryDataStore
 
             if (snapshot is null)
             {
-                view.Remove(key);
+                // The delete is applied to the view exactly when publishing applies it to the store
+                if (staging.RemovesStoredRow(stagedType, key))
+                {
+                    view.Remove(key);
+                }
             }
             else
             {
@@ -1404,7 +1429,7 @@ public sealed class InMemoryDataStore
         /// </summary>
         /// <remarks>
         /// The comparison is strict: an entity whose version is null (never read back from the store) never matches a stored
-        /// row, which is what a real database does with <c>WHERE ... AND row_ver = @originalRowVersion</c>.
+        /// row, which is what a real database does with <c>WHERE ... AND row_ver = @original_row_version</c>.
         /// </remarks>
         public bool IsCurrent(EntityBaseCore entity, ConcurrencyMode mode)
         {
@@ -1502,6 +1527,22 @@ public sealed class InMemorySaveStaging
     /// <summary>Whether the row did not exist when the save first touched it (false for a row the save never touched).</summary>
     internal bool StartedWithoutRow(Type entityType, object key) =>
         _touched.TryGetValue((entityType, key), out var absent) && absent;
+
+    /// <summary>Whether publishing removes the row the store holds under the key (the save staged a delete of a row that existed when it first touched it)</summary>
+    /// <remarks>
+    /// <para>
+    /// A delete removes only a row the save started from: had the row been absent then, whatever stands under the key at
+    /// publishing (another writer's insert) is not the row the save deleted, just as a real database's DELETE affected no
+    /// rows at the moment it ran.
+    /// </para>
+    /// <para>
+    /// Publishing applies the delete and composes the view the UNIQUE constraints are checked against (see
+    /// <c>InMemoryDataStore.Publish</c>) through this one decision. Were the view to drop a row publishing keeps, the check
+    /// would let a staged row take that row's value, and two rows holding it would be left in the store.
+    /// </para>
+    /// </remarks>
+    internal bool RemovesStoredRow(Type entityType, object key) =>
+        TryGetStaged(entityType, key, out var snapshot) && snapshot is null && !StartedWithoutRow(entityType, key);
 
     /// <summary>Stages a write for a row (a null snapshot marks a delete), replacing whatever the save staged for it before.</summary>
     public void Stage(Type entityType, object key, EntityBaseCore? snapshot) =>
@@ -1747,7 +1788,7 @@ public sealed class InMemoryQueryExecutor<TEntity>(InMemoryDataStore store)
     /// <remarks>
     /// Compiling an expression tree is expensive, and it is done before the store lock is taken on purpose: doing it inside
     /// would serialize every read in the process behind one query's compilation. A navigation property is rejected first
-    /// (see <see cref="NavigationGuard"/>), equality and <c>Contains</c> over <c>byte[]</c> are rewritten to a byte-wise
+    /// (see <see cref="NavigationGuard"/>), equality, <c>Equals</c> and <c>Contains</c> over <c>byte[]</c> are rewritten to a byte-wise
     /// comparison, and a string's <c>StartsWith</c> / <c>EndsWith</c> to an ordinal one (see <see cref="PredicateComparisonRewriter"/>).
     /// </remarks>
     private static Func<TEntity, bool>[] CompilePredicates(SqlQueryPlan<TEntity> plan) =>
@@ -1806,13 +1847,13 @@ public sealed class InMemoryQueryExecutor<TEntity>(InMemoryDataStore store)
     )!;
 
     /// <summary>
-    /// Rewrites <c>==</c> / <c>!=</c> over <c>byte[]</c> operands, and a <c>Contains</c> over a collection of <c>byte[]</c>
-    /// (an IN), into a byte-wise comparison, and a string's <c>StartsWith(string)</c> / <c>EndsWith(string)</c> into the
+    /// Rewrites <c>==</c> / <c>!=</c> and <c>Equals</c> over <c>byte[]</c> operands, and a <c>Contains</c> over a collection of
+    /// <c>byte[]</c> that compares by default equality (an IN), into a byte-wise comparison, and a string's <c>StartsWith(string)</c> / <c>EndsWith(string)</c> into the
     /// ordinal overload, before the predicate is compiled.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// C#'s <c>==</c> on arrays is reference equality, and so is the default comparer a collection's <c>Contains</c> uses,
+    /// C#'s <c>==</c> and <c>Equals</c> on arrays are reference equality, and so is the default comparer a collection's <c>Contains</c> uses,
     /// so a compiled predicate would treat two equal blobs as different - the SQL backends compare the column's actual
     /// bytes, and the in-memory store hands out cloned arrays by design, which makes reference equality never match.
     /// </para>
@@ -1873,30 +1914,185 @@ public sealed class InMemoryQueryExecutor<TEntity>(InMemoryDataStore store)
                 );
             }
 
-            // Enumerable.Contains(source, value), or an instance Contains(value) on a List / HashSet / ICollection
-            if (node.Method.Name == nameof(Enumerable.Contains))
+            // A Contains over byte arrays that compares by default equality -> a byte-wise IN (see TryReadBytesContains)
+            if (TryReadBytesContains(node, out var source, out var value))
             {
-                var source = node.Object ?? (node.Arguments.Count == 2 ? node.Arguments[0] : null);
-                var value = node.Object is null
-                    ? (node.Arguments.Count == 2 ? node.Arguments[1] : null)
-                    : (node.Arguments.Count == 1 ? node.Arguments[0] : null);
+                return Expression.Call(
+                    ContainsBytesMethod,
+                    Expression.Convert(Visit(source), typeof(IEnumerable<byte[]?>)),
+                    Visit(value)
+                );
+            }
+
+            // array.Equals(other) and object.Equals(left, right) over byte arrays -> a byte-wise comparison
+            if (node.Method.Name == nameof(Equals) && node.Method.DeclaringType == typeof(object))
+            {
+                var operands = node.Object is null
+                    ? node.Arguments.Count == 2 ? new[] { node.Arguments[0], node.Arguments[1] } : null
+                    : node.Arguments.Count == 1 ? new[] { node.Object, node.Arguments[0] } : null;
 
                 if (
-                    source is not null
-                    && value is not null
-                    && value.Type == typeof(byte[])
-                    && typeof(IEnumerable<byte[]>).IsAssignableFrom(source.Type)
+                    operands is not null
+                    && StripReferenceConversions(operands[0]) is { Type: var leftType } left
+                    && leftType == typeof(byte[])
+                    && StripReferenceConversions(operands[1]) is { Type: var rightType } right
+                    && rightType == typeof(byte[])
                 )
                 {
-                    return Expression.Call(
-                        ContainsBytesMethod,
-                        Expression.Convert(Visit(source), typeof(IEnumerable<byte[]?>)),
-                        Visit(value)
-                    );
+                    return Expression.Call(AreBytesEqualMethod, Visit(left), Visit(right));
                 }
             }
 
             return base.VisitMethodCall(node);
+        }
+
+        /// <summary>
+        /// Reads a <c>Contains</c> over byte arrays that compares by default equality: an instance <c>Contains(value)</c> on a
+        /// list or set, and <c>Enumerable</c> / <c>MemoryExtensions</c>' static forms with two arguments, or three whose comparer
+        /// is null or <c>EqualityComparer&lt;byte[]&gt;.Default</c>
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// C# 14 binds <c>array.Contains(value)</c> to <c>MemoryExtensions.Contains(ReadOnlySpan, value, comparer: null)</c>,
+        /// so the receiver arrives as the framework's <c>op_Implicit</c> from the array to a span. The conversion is stripped and
+        /// the array itself is read, since a span cannot be handed to <see cref="ContainsBytes"/> and the elements are the same.
+        /// </para>
+        /// <para>
+        /// A comparer is read only when its value is known without running the row: a constant, or a field or property read off
+        /// one (a captured variable, <c>EqualityComparer&lt;T&gt;.Default</c>). Null and the default comparer compare arrays by
+        /// reference in C#, which never matches the cloned arrays the store hands out, so they mean the byte-wise IN the SQL
+        /// backends run. Any other comparer is the caller's own way of comparing, and the call is left for C# to evaluate.
+        /// </para>
+        /// </remarks>
+        private static bool TryReadBytesContains(
+            MethodCallExpression node,
+            out Expression source,
+            out Expression value
+        )
+        {
+            source = null!;
+            value = null!;
+
+            if (node.Method.Name != nameof(Enumerable.Contains))
+            {
+                return false;
+            }
+
+            if (node.Object is not null)
+            {
+                if (node.Arguments.Count != 1)
+                {
+                    return false;
+                }
+
+                source = node.Object;
+                value = node.Arguments[0];
+            }
+            else if (node.Arguments.Count == 2)
+            {
+                source = node.Arguments[0];
+                value = node.Arguments[1];
+            }
+            else if (
+                node.Arguments.Count == 3
+                && (
+                    node.Method.DeclaringType == typeof(Enumerable)
+                    || node.Method.DeclaringType == typeof(MemoryExtensions)
+                )
+                && ComparesByDefaultEquality(node.Arguments[2])
+            )
+            {
+                source = node.Arguments[0];
+                value = node.Arguments[1];
+            }
+            else
+            {
+                return false;
+            }
+
+            source = StripSpanConversion(source);
+
+            return value.Type == typeof(byte[])
+                && typeof(IEnumerable<byte[]>).IsAssignableFrom(source.Type);
+        }
+
+        /// <summary>Whether a comparer argument is known, without running the row, to be null or the default comparer of byte arrays</summary>
+        private static bool ComparesByDefaultEquality(Expression comparer) =>
+            TryEvaluateClosed(comparer, out var instance)
+            && (instance is null || ReferenceEquals(instance, EqualityComparer<byte[]>.Default));
+
+        /// <summary>Evaluates an expression made only of constants, reference conversions and field or property reads (false for anything else)</summary>
+        private static bool TryEvaluateClosed(Expression expression, out object? value)
+        {
+            value = null;
+
+            switch (expression)
+            {
+                case ConstantExpression constant:
+                    value = constant.Value;
+                    return true;
+                case UnaryExpression
+                {
+                    NodeType: ExpressionType.Convert or ExpressionType.TypeAs,
+                    Method: null
+                } conversion
+                    when !conversion.Type.IsValueType && !conversion.Operand.Type.IsValueType:
+                    return TryEvaluateClosed(conversion.Operand, out value);
+                case MemberExpression member:
+                    object? target = null;
+
+                    if (member.Expression is not null && (!TryEvaluateClosed(member.Expression, out target) || target is null))
+                    {
+                        return false;
+                    }
+
+                    switch (member.Member)
+                    {
+                        case FieldInfo field:
+                            value = field.GetValue(target);
+                            return true;
+                        case PropertyInfo { CanRead: true } property when property.GetIndexParameters().Length == 0:
+                            value = property.GetValue(target);
+                            return true;
+                        default:
+                            return false;
+                    }
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>Strips the framework's conversion of an array to a span (the receiver C# 14 gives an array's Contains)</summary>
+        private static Expression StripSpanConversion(Expression expression) =>
+            expression is MethodCallExpression
+            {
+                Method: { Name: "op_Implicit", DeclaringType: { IsGenericType: true } spanType },
+                Object: null,
+                Arguments.Count: 1
+            } conversion
+            && (
+                spanType.GetGenericTypeDefinition() == typeof(ReadOnlySpan<>)
+                || spanType.GetGenericTypeDefinition() == typeof(Span<>)
+            )
+                ? conversion.Arguments[0]
+                : expression;
+
+        /// <summary>Strips the reference conversions C# adds around an operand passed as <c>object</c> (the instance stays the same)</summary>
+        private static Expression StripReferenceConversions(Expression expression)
+        {
+            while (
+                expression is UnaryExpression
+                {
+                    NodeType: ExpressionType.Convert or ExpressionType.TypeAs,
+                    Method: null
+                } conversion
+                && conversion.Type.IsAssignableFrom(conversion.Operand.Type)
+            )
+            {
+                expression = conversion.Operand;
+            }
+
+            return expression;
         }
     }
 
@@ -2496,7 +2692,7 @@ internal static class InMemoryCascade
         }
     }
 
-    /// <summary>Deletes a subtree starting from the children (deletes regardless of state; when <paramref name="hooks"/> is provided, skipped rows are left in place and the deletes actually performed are recorded into <paramref name="records"/>).</summary>
+    /// <summary>Deletes a subtree starting from the children (a new row has no stored row, so the store is left untouched for it; when <paramref name="hooks"/> is provided, skipped rows are left in place and the deletes performed, new rows included, are recorded into <paramref name="records"/>).</summary>
     private static int DeleteGraph(
         EntityBaseCore entity,
         InMemoryDataStore.InMemoryWriteScope scope,
@@ -2518,17 +2714,21 @@ internal static class InMemoryCascade
             return rows;
         }
 
-        var key = InMemoryDataStore.KeyOf(entity);
-
-        // A row someone else changed first must not be deleted (a row that is simply gone stays tolerated silently).
-        if (!scope.IsCurrent(entity, mode))
+        // A new row was never stored: removing by its key would remove another row holding the same key
+        if (!entity.IsAdded)
         {
-            throw SaveConflictException.Modified(entity.GetType(), key, "delete");
-        }
+            var key = InMemoryDataStore.KeyOf(entity);
 
-        if (scope.Remove(entity.GetType(), key))
-        {
-            rows++;
+            // A row someone else changed first must not be deleted (a row that is simply gone stays tolerated silently).
+            if (!scope.IsCurrent(entity, mode))
+            {
+                throw SaveConflictException.Modified(entity.GetType(), key, "delete");
+            }
+
+            if (scope.Remove(entity.GetType(), key))
+            {
+                rows++;
+            }
         }
 
         records?.Add((entity, SaveOperation.Delete));
@@ -2937,7 +3137,7 @@ public abstract class InMemoryRepositoryCore<TEntity, TKey>(
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var column = EntitySaveMetadata.For(typeof(TEntity)).ColumnByPropertyName(propertyName);
+        var column = EntitySaveMetadata.For(typeof(TEntity)).ExcludedColumnByPropertyName(propertyName);
         object? stored;
 
         if (source is null)
@@ -3218,7 +3418,7 @@ public sealed class InMemorySaveHookContext(
         CancellationToken cancellationToken = default
     )
     {
-        var column = EntitySaveMetadata.For(_entityType).ColumnByPropertyName(propertyName);
+        var column = EntitySaveMetadata.For(_entityType).ExcludedColumnByPropertyName(propertyName);
         object? stored;
 
         if (source is null)

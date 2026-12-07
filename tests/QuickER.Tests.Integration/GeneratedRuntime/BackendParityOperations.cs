@@ -559,6 +559,46 @@ public sealed record EditQuantityOp(string Slot, int LineId, int Qty) : ParityOp
     }
 }
 
+/// <summary>カスケードのコレクションの形（<see cref="ReplaceLinesWithReadOnlyOp"/> が差し替える形）</summary>
+public enum ParityCollectionShape
+{
+    /// <summary>要素を外せる List（対照）</summary>
+    List,
+
+    /// <summary>固定長の配列（<c>ICollection&lt;T&gt;.IsReadOnly</c> が真）</summary>
+    Array,
+
+    /// <summary>読み取り専用の ReadOnlyCollection</summary>
+    ReadOnly,
+}
+
+/// <summary>
+/// スロットのグラフの注文の明細のコレクションを、同じ明細を同じ順に持つ別の形（List・配列・ReadOnlyCollection）へ差し替える
+/// （利用者が読み取り専用のコレクションを代入した形。行の状態は変えない）
+/// </summary>
+public sealed record ReplaceLinesWithReadOnlyOp(
+    string Slot,
+    int OrderId,
+    ParityCollectionShape Shape
+) : ParityOp
+{
+    public override Task<string> RunAsync(ParityBackend backend, CancellationToken ct)
+    {
+        var order = (OrderEntity)Find(backend, Slot, $"orders/{OrderId}");
+        var lines = order.OrderLines.ToList();
+        order.OrderLines = Shape switch
+        {
+            ParityCollectionShape.List => lines,
+            ParityCollectionShape.Array => lines.ToArray(),
+            ParityCollectionShape.ReadOnly =>
+                new System.Collections.ObjectModel.ReadOnlyCollection<OrderLineEntity>(lines),
+            _ => throw new ArgumentOutOfRangeException(nameof(Shape)),
+        };
+
+        return Task.FromResult("replaced");
+    }
+}
+
 /// <summary>スロットのグラフの行に削除の印を付ける</summary>
 public sealed record MarkRemovedOp(string Slot, string Key) : ParityOp
 {
