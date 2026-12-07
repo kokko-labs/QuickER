@@ -214,6 +214,8 @@ A column property without `[DbColumnMeta]` is skipped, with a dedicated warning 
 A table whose columns could none of them be restored is imported **with no columns** rather than dropped, so that the relationships touching it do not disappear along with it.
 A relationship whose endpoint column cannot be resolved is restored **without a column pair** (it then takes no part in DDL generation or schema diffs) and is named in a warning.
 The same goes for a relationship whose endpoint table is not in the file at all, and for a `[NavigationReference]` whose endpoint arguments cannot be read (missing, not string literals, or `name:` arguments in another order).
+A `[Table]` or `[Column]` whose name is not a string literal (a constant or `nameof`, for example) cannot be read either, so that class or column is skipped and named in a warning.
+When not a single `[Table]` name can be read, the import stops with the same error as when no class is found.
 Duplicate table names and duplicate column names are accepted as they are and reported.
 When one class is split into several `partial` declarations **inside the same file**, only the part carrying `[Table]` is read, and the number of column properties left behind in the other parts is reported, so that you can move them into the part that carries `[Table]`.
 

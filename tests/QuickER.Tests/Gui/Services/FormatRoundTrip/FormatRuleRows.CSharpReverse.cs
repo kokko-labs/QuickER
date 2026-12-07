@@ -177,6 +177,54 @@ internal static partial class FormatRuleRows
                         .Single("RelationshipType customers->orders#0 = OneToMany")
                         .Single("ForeignKeyMarker orders.customer_id")
                 ),
+            // 両端の綴りが大文字小文字だけ違っても同じ端点（SchemaNames の規則）なので、リレーションは 1 本になる
+            CSharpRule(
+                    "csharp-rule-bidirectional-navigations-differing-in-case-are-one-relationship",
+                    "端点の綴りが大文字小文字だけ違う双方向ナビゲーションも 1 本のリレーションへ一意化される"
+                )
+                .Text(
+                    """
+                    using System.Collections.Generic;
+
+                    namespace Sample;
+
+                    [Table("customers")]
+                    public partial class CustomerEntity
+                    {
+                        [Key]
+                        [Column("customer_id")]
+                        [Required]
+                        [DbColumnMeta("int32")]
+                        public int CustomerId { get; set; }
+
+                        [NavigationReference("customers", "customer_id", "orders", "customer_id", true, true, false)]
+                        public ICollection<OrderEntity> Orders { get; set; }
+                    }
+
+                    [Table("orders")]
+                    public partial class OrderEntity
+                    {
+                        [Key]
+                        [Column("order_id")]
+                        [Required]
+                        [DbColumnMeta("int32")]
+                        public int OrderId { get; set; }
+
+                        [Column("customer_id")]
+                        [Required]
+                        [DbColumnMeta("int32")]
+                        public int CustomerId { get; set; }
+
+                        [NavigationReference("Customers", "Customer_Id", "Orders", "Customer_ID", false, false, true)]
+                        public CustomerEntity Customer { get; set; }
+                    }
+                    """
+                )
+                .Expect(e =>
+                    e.Imported.Count("RelationshipType *", 1)
+                        .Single("RelationshipType customers->orders#0 = OneToMany")
+                        .Single("ForeignKeyMarker orders.customer_id")
+                ),
             CSharpRule(
                     "csharp-rule-single-ended-navigation-is-one-to-one",
                     "両端が単一のナビゲーションは 1 対 1 になる"
@@ -775,6 +823,130 @@ internal static partial class FormatRuleRows
                         )
                     )
                 ),
+            // 名前が文字列リテラルでない [Column] は、列が黙って消えないよう表とプロパティを名指しして通知する
+            // （定数の参照と nameof の 2 つの形）
+            CSharpRule(
+                    "csharp-rule-unreadable-column-name-warns-with-property-name",
+                    "名前が文字列リテラルでない [Column]（定数の参照）は名指し警告のうえ列を飛ばす"
+                )
+                .Text(
+                    """
+                    namespace Sample;
+
+                    [Table("shops")]
+                    public partial class ShopEntity
+                    {
+                        private const string CodeColumn = "code";
+
+                        [Key]
+                        [Column("shop_id")]
+                        [DbColumnMeta("int32")]
+                        public int ShopId { get; set; }
+
+                        [Column(CodeColumn)]
+                        [DbColumnMeta("string(10)")]
+                        public string Code { get; set; }
+                    }
+                    """
+                )
+                .Expect(e =>
+                {
+                    e.Imported.Count("Structure column *", 1)
+                        .Single("Structure column shops.shop_id");
+                    e.Warnings.Exact(
+                        string.Format(ReverseStrings.Reverse_ColumnNameUnreadable, "shops", "Code")
+                    );
+                }),
+            CSharpRule(
+                    "csharp-rule-nameof-column-name-warns-with-property-name",
+                    "名前が nameof の [Column] は名指し警告のうえ列を飛ばす"
+                )
+                .Text(
+                    """
+                    namespace Sample;
+
+                    [Table("shops")]
+                    public partial class ShopEntity
+                    {
+                        [Key]
+                        [Column("shop_id")]
+                        [DbColumnMeta("int32")]
+                        public int ShopId { get; set; }
+
+                        [Column(nameof(Code))]
+                        [DbColumnMeta("string(10)")]
+                        public string Code { get; set; }
+                    }
+                    """
+                )
+                .Expect(e =>
+                {
+                    e.Imported.Count("Structure column *", 1)
+                        .Single("Structure column shops.shop_id");
+                    e.Warnings.Exact(
+                        string.Format(ReverseStrings.Reverse_ColumnNameUnreadable, "shops", "Code")
+                    );
+                }),
+            // 名前が文字列リテラルでない [Table] は、表が黙って消えないようクラスを名指しして通知し、読める表があれば続ける
+            CSharpRule(
+                    "csharp-rule-unreadable-table-name-warns-with-class-name",
+                    "名前が文字列リテラルでない [Table] のクラスは名指し警告のうえ飛ばし、ほかの表は取り込む"
+                )
+                .Text(
+                    """
+                    namespace Sample;
+
+                    public static class Names
+                    {
+                        public const string Shops = "shops";
+                    }
+
+                    [Table(Names.Shops)]
+                    public partial class ShopEntity
+                    {
+                        [Key]
+                        [Column("shop_id")]
+                        [DbColumnMeta("int32")]
+                        public int ShopId { get; set; }
+                    }
+
+                    [Table("regions")]
+                    public partial class RegionEntity
+                    {
+                        [Key]
+                        [Column("region_id")]
+                        [DbColumnMeta("int32")]
+                        public int RegionId { get; set; }
+                    }
+                    """
+                )
+                .Expect(e =>
+                {
+                    e.Imported.Count("Structure table *", 1).Single("Structure table regions");
+                    e.Warnings.Exact(
+                        string.Format(ReverseStrings.Reverse_TableNameUnreadable, "ShopEntity")
+                    );
+                }),
+            // 読める表が 1 つも残らなければ、空の図を返さずに対象クラス 0 件と同じ例外にする
+            CSharpRule(
+                    "csharp-rule-only-unreadable-table-names-throws",
+                    "[Table] の名前がどれも読めなければ CodeReverseException（対象クラス 0 件と同じ案内）"
+                )
+                .Text(
+                    """
+                    namespace Sample;
+
+                    [Table(nameof(ShopEntity))]
+                    public partial class ShopEntity
+                    {
+                        [Key]
+                        [Column("shop_id")]
+                        [DbColumnMeta("int32")]
+                        public int ShopId { get; set; }
+                    }
+                    """
+                )
+                .Rejects(ReverseFailure(ReverseStrings.Reverse_NoTargetClasses)),
             // 位置だけで読むと端点が入れ替わるため、読めなかったものとして警告のうえ無視する
             CSharpRule(
                     "csharp-rule-reordered-named-colon-arguments-warn-and-are-ignored",

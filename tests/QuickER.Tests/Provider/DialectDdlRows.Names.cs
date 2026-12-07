@@ -419,10 +419,71 @@ internal static partial class DialectDdlRows
             .. NameSourceRows(),
             // ---- 表の形の入口（列の無い表は DDL が断り、同期は表の追加を外して名指しする） ----
             .. TableWithoutColumnsRows(),
+            // ---- 既定の主キー名のぶつかり（主キーの名前がスキーマで重なってはいけない方言の DDL は断る） ----
+            .. DefaultPrimaryKeyNameCollisionRows(),
             // ---- 外部キー・主キーの既定名（安全化・一意化・予約） ----
             .. ForeignKeyNameRows(),
             // ---- 方言の上限を超える既定名を縮める ----
             .. LongDefaultNameRows(),
+        ];
+
+    /// <summary>
+    /// 既定の主キー名のぶつかりの行（<c>Order Items</c> と <c>Order_Items</c> は安全化で同じ <c>PK_Order_Items</c> になる。主キーの名前がスキーマで
+    /// 重なってはいけない SQL Server・PostgreSQL・Oracle の DDL は両方の表を名指しして図全体を止め、MySQL・SQLite は両方の表を作る）
+    /// </summary>
+    /// <remarks>
+    /// 判定は Model の <c>ConstraintNames.CollidingDefaultPrimaryKeyNames</c>、掛けるかは生成器の宣言 <c>PrimaryKeyNamesShareSchema</c>。
+    /// 違うスキーマの表（<c>a_b.c</c> と <c>a.b_c</c> はどちらも <c>PK_a_b_c</c>）は断らない。
+    /// </remarks>
+    private static IEnumerable<DialectDdlRow> DefaultPrimaryKeyNameCollisionRows() =>
+        [
+            DialectDdlRow
+                .Ddl(
+                    "ddl-default-primary-key-name-collision-is-rejected-where-names-share-schema",
+                    "既定の主キー名が同じになる表は、主キーの名前がスキーマで重なってはいけない方言の DDL が両方の表を名指しして断る",
+                    E.PrimaryKey,
+                    F.ConstraintName,
+                    _ =>
+                        DdlModel.Diagram(
+                            NnMinimal("Order Items", "memo").Entities[0],
+                            NnMinimal("Order_Items", "memo").Entities[0]
+                        )
+                )
+                .Expect(
+                    [Ss, Pg, Or],
+                    e =>
+                        e.Throws(
+                            "InvalidOperationException: *same default primary key name*PRIMARY KEY 'PK_Order_Items' of TABLE 'Order Items' and TABLE 'Order_Items'*"
+                        )
+                )
+                .Expect(
+                    My,
+                    e =>
+                        e.NoException()
+                            .Text("CREATE TABLE `Order Items` (", "CREATE TABLE `Order_Items` (")
+                )
+                .Expect(
+                    Sl,
+                    e =>
+                        e.NoException()
+                            .Text(
+                                "CREATE TABLE \"Order Items\" (",
+                                "CREATE TABLE \"Order_Items\" ("
+                            )
+                ),
+            DialectDdlRow
+                .Ddl(
+                    "ddl-default-primary-key-name-in-other-schemas-is-accepted",
+                    "違うスキーマの表は、既定の主キー名が同じ形になっても断らない（制約名が重なってはいけないのはスキーマの中だけ）",
+                    E.PrimaryKey,
+                    F.ConstraintName,
+                    _ =>
+                        DdlModel.Diagram(
+                            NnMinimal("a_b.c", "memo").Entities[0],
+                            NnMinimal("a.b_c", "memo").Entities[0]
+                        )
+                )
+                .ExpectAll(e => e.NoException()),
         ];
 
     /// <summary>主キー列 id と、指定した名前の列を 1 本ずつ持つ最小の表の図（型は 5 方言とも int）</summary>

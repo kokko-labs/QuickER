@@ -179,7 +179,8 @@ internal static partial class FormatShapeRows
     }
 
     /// <summary>
-    /// Customer(Id・Code・Name・Region)。Code は本物の一意制約、Name と (Region, Name) は論理の一意制約（定義書の連番は UQ1・LUQ2・LUQ3）
+    /// Customer(Id・Code・Name・Region)。Code は本物の一意制約、Name と (Region, Name) は論理の一意制約（定義書の連番は UQ1・LUQ2・LUQ3）と、
+    /// 一意制約を持たない Area(Id)（論理の一意制約を持たない表が並んでも、図が論理の制約を持つと判定することを見る）
     /// </summary>
     internal static ErDiagram LogicalUniqueDiagram()
     {
@@ -214,6 +215,21 @@ internal static partial class FormatShapeRows
             }
         );
 
-        return new ErDiagram { Entities = { customer } };
+        var area = new Entity
+        {
+            TableName = "Area",
+            Columns =
+            [
+                new Column
+                {
+                    Name = "Id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                    IsNullable = false,
+                },
+            ],
+        };
+
+        return new ErDiagram { Entities = { customer, area } };
     }
 }

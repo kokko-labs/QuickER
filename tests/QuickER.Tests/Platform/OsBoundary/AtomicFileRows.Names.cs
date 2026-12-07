@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 using AwesomeAssertions;
 using QuickER.Platform;
 using QuickER.Tests.TestSupport.Engines;
@@ -14,8 +15,9 @@ namespace QuickER.Tests.Platform.OsBoundary;
 /// 長い名前の保存先への <c>WriteAllText</c>）
 /// </summary>
 /// <remarks>
-/// 一時ファイルの名前は保存先の名前に 37 文字を足すので、そのまま足すと 218 文字を超える名前の保存先では 255 文字の上限を超え、
-/// 保存先そのものは作れるのに書き込みが必ず失敗する。
+/// 一時ファイルの名前は保存先の名前に ASCII の 37 バイトを足すので、そのまま足すと UTF-8 で 218 バイトを超える名前の保存先では
+/// 255 バイト（NTFS は 255 文字）の上限を超え、保存先そのものは作れるのに書き込みが必ず失敗する。上限は Windows でも
+/// UTF-8 のバイト数で表明する（Linux・macOS の 255 バイトを Windows の実行で確かめるため）。
 /// </remarks>
 internal static partial class AtomicFileRows
 {
@@ -38,6 +40,10 @@ internal static partial class AtomicFileRows
                     var temporary = (string)o.Value!;
 
                     Path.GetFileName(temporary).Length.Should().BeLessThanOrEqualTo(255);
+                    Encoding
+                        .UTF8.GetByteCount(Path.GetFileName(temporary))
+                        .Should()
+                        .BeLessThanOrEqualTo(255);
                     Path.GetDirectoryName(temporary).Should().Be(o.Folder);
                     AtomicFile.IsTemporaryFileName(Path.GetFileName(temporary)).Should().BeTrue();
                     Path.GetFileName(temporary)
@@ -68,6 +74,55 @@ internal static partial class AtomicFileRows
 
                 temporaryName.Should().StartWith(new string('a', 217) + ".");
                 temporaryName.Length.Should().BeLessThanOrEqualTo(255);
+                Encoding.UTF8.GetByteCount(temporaryName).Should().BeLessThanOrEqualTo(255);
+            }
+        );
+
+        // 多バイトの名前は UTF-16 の文字数でなく UTF-8 のバイト数で切る（Linux・macOS の上限は 255 バイト）。
+        // あ は 3 バイトなので 72 文字（216 バイト）まで残り、73 文字目は 218 バイトを超える
+        yield return Row(
+            "atomic-temporary-path-multibyte-name-fits-utf8-byte-limit",
+            "多バイトの名前の一時ファイルの名前は、UTF-8 で 255 バイト以下に収まる",
+            TemporaryPathFor,
+            LongName,
+            None,
+            Computed,
+            _ => { },
+            o =>
+                Path.GetFileName(
+                    AtomicFile.TemporaryPathFor(Path.Combine(o.Folder, new string('あ', 100)))
+                ),
+            o =>
+            {
+                var temporaryName = (string)o.Value!;
+
+                Encoding.UTF8.GetByteCount(temporaryName).Should().BeLessThanOrEqualTo(255);
+                temporaryName.Should().StartWith(new string('あ', 72) + ".");
+                AtomicFile.IsTemporaryFileName(temporaryName).Should().BeTrue();
+            }
+        );
+
+        yield return Row(
+            "atomic-temporary-path-does-not-split-four-byte-character-at-byte-cut",
+            "UTF-8 の 218 バイトの切れ目に 4 バイト文字がまたがるとき、その文字を割らずに手前で切る",
+            TemporaryPathFor,
+            SurrogateAtCut,
+            None,
+            Computed,
+            _ => { },
+            o =>
+            {
+                // 217〜220 バイト目が 4 バイト文字（サロゲートの対）になる名前
+                var name = new string('a', 216) + "\U0001F600" + new string('b', 10);
+
+                return Path.GetFileName(AtomicFile.TemporaryPathFor(Path.Combine(o.Folder, name)));
+            },
+            o =>
+            {
+                var temporaryName = (string)o.Value!;
+
+                temporaryName.Should().StartWith(new string('a', 216) + ".");
+                Encoding.UTF8.GetByteCount(temporaryName).Should().BeLessThanOrEqualTo(255);
             }
         );
 

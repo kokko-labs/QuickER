@@ -31,6 +31,9 @@ internal enum AtomicOp
 
     /// <summary><c>AtomicFile.IsTemporaryFileName</c></summary>
     IsTemporaryFileName,
+
+    /// <summary><c>AtomicFile.MoveOverPreservingMetadata</c>（<c>File.Replace</c> が使えないときの置き換え。属性と ACL の読み書きの面を差し替えて流す）</summary>
+    MoveOverPreserving,
 }
 
 /// <summary>保存先・読む先・名前の形（次元表の因子 Target の水準）</summary>
@@ -90,6 +93,12 @@ internal enum AtomicFailure
 
     /// <summary>親フォルダが無く、一時ファイルを作れない（フォルダは作らない）</summary>
     ParentMissing,
+
+    /// <summary>置き換える前に保存先の属性・ACL を読む段が投げる</summary>
+    MetadataReadThrows,
+
+    /// <summary>置き換えた後に属性・ACL を写す段が投げる</summary>
+    MetadataWriteThrows,
 }
 
 /// <summary>結果の種類（行が宣言し、流す側が観測と食い違わないかを確かめる）</summary>
@@ -199,7 +208,7 @@ internal sealed record AtomicCase(
 /// <summary>原子的な書き込みの表（操作 × 保存先の形 × 失敗 → 結果）</summary>
 /// <remarks>
 /// 行は元の単発のテストと同じ入力・同じ表明を持つ（主題ごとのファイル：<c>AtomicFileRows.Write.cs</c>・<c>AtomicFileRows.Forms.cs</c>・
-/// <c>AtomicFileRows.Read.cs</c>・<c>AtomicFileRows.Names.cs</c>）。
+/// <c>AtomicFileRows.Read.cs</c>・<c>AtomicFileRows.Names.cs</c>・<c>AtomicFileRows.Metadata.cs</c>）。
 /// 流す側（<see cref="AtomicFileRunner"/>）は、宣言した結果の種類が観測と食い違わないこと、
 /// 書く操作の行は行の表明の後に一時ファイルの残りが無いことを全行に掛ける。
 /// </remarks>
@@ -207,7 +216,10 @@ internal static partial class AtomicFileRows
 {
     /// <summary>表</summary>
     public static ScenarioTable<AtomicCase> Table =>
-        new(EngineIds.OsBoundary, [.. WriteRows(), .. FormRows(), .. ReadRows(), .. NameRows()]);
+        new(
+            EngineIds.OsBoundary,
+            [.. WriteRows(), .. FormRows(), .. ReadRows(), .. NameRows(), .. MetadataRows()]
+        );
 
     /// <summary>行を作る</summary>
     private static ScenarioRow<AtomicCase> Row(

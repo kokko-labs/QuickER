@@ -103,6 +103,54 @@ public static class ConstraintNames
     public static string PrimaryKey(string tableName, IdentifierLengthLimit limit) =>
         limit.Fit("PK_" + SafeName(tableName));
 
+    /// <summary>既定の主キー名（<see cref="PrimaryKey"/>）が同じ名前（<see cref="SchemaNames"/> の規則）になる表の組</summary>
+    /// <param name="entities">図の表</param>
+    /// <param name="limit">識別子の長さの上限（DDL の方言の上限）</param>
+    /// <returns>ぶつかる既定名と、その名前になる 2 つ以上の表名（図の並び順）の組</returns>
+    /// <remarks>
+    /// <para>
+    /// 主キーの列を持つ表だけを数える（主キーの無い表に DDL は主キーの制約を作らない）。主キーの名前は図に保存せず、DDL がいつも
+    /// 既定名を付けるので、<see cref="SafeName"/> が同じ形に寄せる表名（<c>Order Items</c> と <c>Order_Items</c>）は同じ主キー名になり、
+    /// 主キーの名前がスキーマで重なってはいけない方言で 2 つ目の表の作成が断られる。
+    /// </para>
+    /// <para>
+    /// 同じ名前の表は前段の <see cref="DiagramNameDuplicates"/> が断るので、ここで組になるのは名前の違う表だけ。
+    /// 既定名は <see cref="SchemaNames"/> の規則（大文字小文字を区別しない）で比べるので、PostgreSQL・Oracle でクォートした識別子としては
+    /// 別の名前になる組（<c>Order Items</c> と <c>order_items</c>）も断る（図の名前の同一性の方針にそろえた保守側の断り）。
+    /// </para>
+    /// <para>
+    /// 組にするのは、名前のスキーマの部分（<see cref="SchemaQualifiedName.Split"/>）が同じ表だけ（修飾の無い名前どうしを含む）。
+    /// 制約名が重なってはいけないのはスキーマの中だけで、修飾の無い名前がどのスキーマに属するかは DDL の方言の生成器が知らないので、
+    /// 修飾した名前と修飾の無い名前（SQL Server の <c>dbo.Orders</c> と <c>dbo_Orders</c>）は数えない（断らない側＝DB が断る）。
+    /// </para>
+    /// </remarks>
+    public static IReadOnlyList<(
+        string Name,
+        IReadOnlyList<string> TableNames
+    )> CollidingDefaultPrimaryKeyNames(IEnumerable<Entity> entities, IdentifierLengthLimit limit) =>
+        entities
+            .Where(entity => entity.Columns.Any(column => column.IsPrimaryKey))
+            .GroupBy(entity =>
+                (
+                    Schema: SchemaOf(entity.TableName),
+                    Name: SchemaNames.Key(PrimaryKey(entity.TableName, limit))
+                )
+            )
+            .Where(group => group.Count() > 1)
+            .Select(group =>
+                (
+                    PrimaryKey(group.First().TableName, limit),
+                    (IReadOnlyList<string>)group.Select(entity => entity.TableName).ToList()
+                )
+            )
+            .ToList();
+
+    /// <summary>表名のスキーマの部分の比べる形（修飾の無い名前は <c>null</c>）</summary>
+    private static string? SchemaOf(string tableName) =>
+        SchemaQualifiedName.Split(SchemaNames.ToStoredForm(tableName)).Schema is { } schema
+            ? SchemaNames.Key(schema)
+            : null;
+
     /// <summary>図の中で既に使われている制約名を、DDL が付ける名前で集める</summary>
     /// <param name="diagram">対象の図</param>
     /// <param name="limit">既定名に使う識別子の長さの上限（図の対象 DBMS の上限。経路は型の XmlDoc）</param>

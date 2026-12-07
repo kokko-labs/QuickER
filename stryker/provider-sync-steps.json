@@ -69,7 +69,11 @@
       "**/TableRebuildDialects.cs",
       "**/TableRebuildScheduler.cs",
       "**/AssessmentRules.TableRebuildsDroppingColumnAttributes.cs",
-      "**/AssessmentRules.ForeignKeysLosingCandidateKeyByTableRebuild.cs"
+      "**/AssessmentRules.ForeignKeysLosingCandidateKeyByTableRebuild.cs",
+      "**/SelectionRules.AddColumnsRefusedByTableTypes.cs",
+      "**/SelectionRules.ChangesShiftingPositionalDependents.cs",
+      "**/SelectionRules.PrimaryKeyChangesOntoComputedColumns.cs",
+      "**/ForeignKeyStepDefinitions.cs"
     ]
   }
 }

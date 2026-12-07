@@ -47,6 +47,8 @@ public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixt
         ["comparer-sorted-object-set-contains"] = TranslatorFixGap,
         [OrdinalColumnEqualsRowId] = TranslatorFixUntranslatable,
         [OrdinalContainsValueRowId] = TranslatorFixUntranslatable,
+        [CurrentCultureColumnEqualsRowId] = TranslatorFixUntranslatable,
+        [InvariantCultureColumnEqualsRowId] = TranslatorFixUntranslatable,
     };
 
     /// <inheritdoc />
@@ -64,10 +66,10 @@ public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixt
         };
 
     /// <inheritdoc />
-    /// <remarks>理由が <see cref="ColumnCast"/>（DB が ORA-01438 で断る）の行を、理由から機械的に選ぶ</remarks>
+    /// <remarks>理由が <see cref="ColumnCast"/>（DB が ORA-01438 で断る）・<see cref="TranslatorFixUntranslatable"/>（EF Core が翻訳できずに断る）の行を、理由から機械的に選ぶ</remarks>
     protected override IReadOnlySet<string> KnownRefusalsOnly { get; } =
         KnownRows
-            .Where(pair => pair.Value is ColumnCast)
+            .Where(pair => pair.Value is ColumnCast or TranslatorFixUntranslatable)
             .Select(pair => pair.Key)
             .ToHashSet(StringComparer.Ordinal);
 

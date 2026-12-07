@@ -709,6 +709,12 @@
   - DB の側の同じ名前（引用識別子で共存する `Dup` と `dup`）は断らず、`NameLookup` が綴りまで一致する 1 件を選ぶ。
 - 図には手で編集したファイル（読込検査は名前の重複を断らない）と、同じ名前の表を警告つきで受け入れる C# リバースから入り得る。図の側の入口では知らせず、DDL と差分の入口で名指しする（列の無い表と同じ）。
 - 固定は名前の総当たりの入口 `NameIdentityDdlFuzzTests`（`ddl:{方言}:table`・`ddl:{方言}:column`・`diff:{方言}:table`・`diff:{方言}:column`＝同じ名前の組を受け付けたら `duplicate-accepted`、違う名前の組を断ったら `distinct-rejected`）。mutation 実証済み（3 つの入口・列の判定・比べ方）。
+- 既定の主キー名（`ConstraintNames.PrimaryKey`＝`PK_{SafeName(表)}`）が同じになる表（`Order Items` と `Order_Items`）も、主キーの名前がスキーマで重なってはいけない方言の DDL の入口（基底と SQLite の `Build`・同じ名前の判定の直後）が名指しして図全体を断る（判定は Model の `ConstraintNames.CollidingDefaultPrimaryKeyNames`・例外文は `SqlNameDuplicates.ValidateDefaultPrimaryKeyNames`）。
+  - 掛けるかは生成器の抽象の宣言 `DdlGeneratorBase.PrimaryKeyNamesShareSchema`（既定値なし。SQL Server・PostgreSQL・Oracle は真、主キーの名前がいつも PRIMARY の MySQL と制約名を保存しない SQLite は偽）。生成器はプロバイダーを知らないので、同期の宣言 `ConstraintNameScope` の写しを生成器が持ち、一致を照合で固定する。
+  - 組にするのは名前のスキーマの部分が同じ表だけ。修飾した名前と修飾の無い名前（SQL Server の `dbo.Orders` と `dbo_Orders`）は、修飾の無い名前のスキーマを生成器が知らないので断らない（断らない側＝DB が 2 つ目の表を断る）。
+  - 壊すと：DDL を流すと 2 つ目の表の作成が DB に断られ、前の表だけが作られて止まる。
+  - 同期は断らない（残余）：計画が作る主キー（追加する表の主キー・主キーの付与）どうしのぶつかりも、DB にある主キーの名前とのぶつかりも、計画は名指しせず、実行中に DB が断る。主キーの名前は取り込まない（同期は実行時に逆引きする）ので、DB の主キーの名前とのぶつかりは計画から見えない。根拠の範囲：DDL の入口の断り方は 5 方言の DDL の表で確かめた。SQL Server・PostgreSQL・Oracle で主キーの名前がスキーマで重なれないことは `ConstraintNameScope` の宣言（キーの名前の範囲をコンテナで確認）から導いたもので、主キーどうしのぶつかりを実 DB で流した行は無い。同期の計画・同期スクリプトのぶつかりは覆わない。
+  - ガード：`DialectDdlTableTests`（行 `ddl-default-primary-key-name-collision-is-rejected-where-names-share-schema`・`ddl-default-primary-key-name-in-other-schemas-is-accepted`）・`IdentifierLengthLimitDeclarationTests.PrimaryKeyNamesShareSchema_MatchesSyncDeclaration`（5 方言の生成器の値が同期の宣言から導いた値と一致する）・`ConstraintNamesTests.CollidingDefaultPrimaryKeyNames_GroupsTablesSharingDefaultName`・`Dialect/DdlText`（行 `ddl-default-primary-key-name-*`）。mutation 実証済み（入口の呼び出しを外す・SQL Server・MySQL・SQLite の値の反転・スキーマで組まない）。
 
 ### セクションの順序
 

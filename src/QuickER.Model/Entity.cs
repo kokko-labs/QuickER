@@ -111,7 +111,7 @@ public class Entity
     /// </para>
     /// <para>
     /// 列名は <see cref="SchemaNames.AreSame"/>（前後の空白を除き大文字小文字を区別しない）で引き、列 Id はこのテーブル側の列へ
-    /// 張り替える。主キー列に同じ名前が 2 つ以上あるとどれが誰か決まらないので引き継がない
+    /// 張り替える。主キー列に同じ名前が 2 つ以上あるとどれが誰か決まらないので、取込側・取込前のどちらの側でも引き継がない
     /// （C# コード取込のパーサーは重複する列名を警告つきで通す）。
     /// </para>
     /// </remarks>
@@ -142,7 +142,15 @@ public class Entity
             return false;
         }
 
-        PrimaryKeyColumnIds = existingOrder.Select(column => keyByName[column.Name].Id).ToList();
+        var inherited = existingOrder.Select(column => keyByName[column.Name].Id).ToList();
+
+        // 取込前の側に同じ名前（大文字小文字だけ違うなど）が 2 つあると、取込側の同じ列を 2 回指す
+        if (inherited.Distinct().Count() != inherited.Count)
+        {
+            return false;
+        }
+
+        PrimaryKeyColumnIds = inherited;
         return true;
     }
 

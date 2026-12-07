@@ -280,10 +280,10 @@ internal static class TranslatorParityBindingRowsNotGenerated
                 NotGenerated
                     .Pending(
                         "column-types-outside-binding-table",
-                        "TimeSpan（time）・DateTimeOffset（datetimeoffset）・varchar・binary / varbinary の列の型（述語の表の time-out-of-day・offset・varchar・binary の行が手書きで守る）",
+                        "TimeSpan（time）・DateTimeOffset（datetimeoffset）・binary / varbinary の列の型（述語の表の time-out-of-day・offset・binary の行が手書きで守る。varchar の列は生成の表の列の型 ansi〔varchar(20)〕と値のプール text-beyond-length で作る）",
                         "値の束縛の列の型の拡張（未起動）",
-                        "列の型の水準を 4 つ足すと、3 因子の組（列の型 × 値の形 × 値のプールほか）で網羅の配列の行が倍近くになり、8 つの実装先で流す時間が増える。足すのは 8 実装先の時間を測ってから。それまでは手書きの述語の表の行が受け持つ",
-                        "`table:TranslatorParityPredicates`（行 `time-out-of-day-equals`・`offset-equals-same-instant-other-offset`・`varchar-equals-non-ascii`・`binary-equals-trailing-zero-value`）"
+                        "列の型の水準を 3 つ足すと、3 因子の組（列の型 × 値の形 × 値のプールほか）で網羅の配列の行が倍近くになり、8 つの実装先で流す時間が増える。足すのは 8 実装先の時間を測ってから。それまでは手書きの述語の表の行が受け持つ",
+                        "`table:TranslatorParityPredicates`（行 `time-out-of-day-equals`・`offset-equals-same-instant-other-offset`・`binary-equals-trailing-zero-value`）"
                     )
                     .InCells(
                         Feature,
@@ -377,6 +377,48 @@ internal static class TranslatorParityBindingRowsNotGenerated
                         "値の束縛の列の型の拡張（未起動）",
                         "述語の表の図に smallint・sbyte の列が無い（図を変えないと作れない）。符号だけの変換の水準は int の列の (uint) と int・bigint の列の (ulong) で作り、CASE の折り返しの 2^n（SignWrapModulus）の 2^16・2^8 の腕は翻訳器の変換の表が SQL の文で受け持つ",
                         "`table:TranslatorConversions`（行 `column-sign-cast-short-to-ushort`・`column-sign-cast-sbyte-to-byte`）"
+                    )
+                    .InCells(
+                        Feature,
+                        "AdoSqlServer",
+                        "AdoSqlite",
+                        "EfCoreSqlServer",
+                        "EfCoreSqlite",
+                        "EfCorePostgreSql",
+                        "EfCoreMySql",
+                        "EfCoreOracle",
+                        "InMemory"
+                    ),
+                NotGenerated
+                    .Pending(
+                        "ansi-value-object-column",
+                        "Unicode でない文字列の列 ansi の値オブジェクトの列（AnsiValue）とその中の値（.Value）の形（生成の表は ansi を素の列の形だけで作る）",
+                        "きっかけ待ち",
+                        "AnsiValue は Equals(object) を基底へ委ねるだけの上書きを持つので、QuickER 版の翻訳器は == ・Equals・IN を利用者の Equals として束縛の前に断る（断る形は述語の表の行が固定する）。"
+                            + "残る箱：EF Core 版とインメモリでの値オブジェクトの列の答えと、中の値（.Value）を Unicode でない列として束縛する形は確かめていない。"
+                            + "値の束縛の生成の表に値オブジェクトの ansi の列を足すと、断られる行が束縛の比べ方の全部に並ぶので、Unicode でない値オブジェクトの列を EF Core 版で確かめるきっかけ（利用者の報告か EF Core 版の Pending の解除）で、中の値の形と一緒に足す",
+                        "`table:TranslatorParityPredicates`（行 `vo-ansi-base-only-equals-operator`・`vo-ansi-base-only-equals-method`・`vo-ansi-base-only-equals-list-contains`）"
+                    )
+                    .InCells(
+                        Feature,
+                        "AdoSqlServer",
+                        "AdoSqlite",
+                        "EfCoreSqlServer",
+                        "EfCoreSqlite",
+                        "EfCorePostgreSql",
+                        "EfCoreMySql",
+                        "EfCoreOracle",
+                        "InMemory"
+                    ),
+                NotGenerated
+                    .Pending(
+                        "boxed-string-other-type",
+                        "文字列の列の値の形 boxed で、2 つ目の要素を実行時の型の違う値にする形（文字列の列は同じ型の string を 2 つ並べる）",
+                        "きっかけ待ち",
+                        "C# の object の要素の Equals は型の違う値（数など）と文字列を等しいとみなさないので、答えは「その要素は当たらない」。"
+                            + "QuickER 版の翻訳器がその要素を束縛すると、SQLite は列の型の親和性で数を文字列へ変換して比べうる（'1' の行に 1 の要素が当たりうる）が、どの実装先でも確かめていない。"
+                            + "要素の実行時の型を見る翻訳器の分岐は数の列と bool の列の違う型の要素で通る。文字列の列で割れが見つかったきっかけで、値の形 boxed の文字列の列に違う型の要素を足す",
+                        NotGenerated.Unguarded
                     )
                     .InCells(
                         Feature,

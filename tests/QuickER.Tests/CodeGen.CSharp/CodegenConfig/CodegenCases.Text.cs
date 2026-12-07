@@ -5706,6 +5706,36 @@ internal static partial class CodegenCases
                         count: 0
                     ),
                     Calls("NavigationSnapshot", "Take", "EnumerateCascadeChildren"),
+                    // Take は子の並びを配列へ写して表へ入れ（生きたコレクションを覚えない）、ChildrenOf はその表を引く
+                    // （表に無い行だけを生きたコレクションで答える）
+                    Calls("NavigationSnapshot", "Take", "ToArray", count: 1),
+                    CallArguments(
+                        "NavigationSnapshot",
+                        "Take",
+                        "Add",
+                        ["entity", "children"],
+                        receiver: "_children"
+                    ),
+                    CallArguments(
+                        "NavigationSnapshot",
+                        "ChildrenOf",
+                        "TryGetValue",
+                        ["entity", "children"],
+                        receiver: "_children"
+                    ),
+                    // グラフ保存は保存の前に Take で 1 回だけ写す（子をたどらない TakeRows は一括挿入の写し）
+                    Calls(
+                        "EfCoreRepositoryCore<TEntity, TKey, TContext>",
+                        "ExecuteGraphSaveAsync",
+                        "NavigationSnapshot.Take",
+                        count: 1
+                    ),
+                    Calls(
+                        "EfCoreRepositoryCore<TEntity, TKey, TContext>",
+                        "ExecuteGraphSaveAsync",
+                        "NavigationSnapshot.TakeRows",
+                        count: 0
+                    ),
                     NoCalls("ChangeTracker.TrackGraph"),
                     CallArguments(
                         "EfCoreRepositoryCore<TEntity, TKey, TContext>",

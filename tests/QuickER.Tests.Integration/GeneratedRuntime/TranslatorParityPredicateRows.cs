@@ -2479,8 +2479,8 @@ public static class TranslatorParityPredicateRows
             Ledgered(
                 ValueObjectProbe(
                     "vo-xy-user-equals-string",
-                    "大文字小文字を無視する手書きの Equals(string)（ガードの != も手書きの演算子）",
-                    x => x.XY != null && x.XY.Equals("A]B")
+                    "大文字小文字を無視する手書きの Equals(string)（ガードは組み込みの参照の比較で、手書きの != を通らない）",
+                    x => (object?)x.XY != null && x.XY.Equals("A]B")
                 ),
                 "4xt4"
             ),
@@ -2488,11 +2488,13 @@ public static class TranslatorParityPredicateRows
                 ValueObjectProbe(
                     "vo-xy-user-equals-string-negated",
                     "大文字小文字を無視する手書きの Equals(string) の否定",
-                    x => x.XY != null && !x.XY.Equals("A]B")
+                    x => (object?)x.XY != null && !x.XY.Equals("A]B")
                 ),
                 "4xt4"
             ),
             // ---- 値オブジェクトの Equals(TSelf) の上書き（大文字小文字を無視）と、Equals(object) を基底へ委ねるだけの上書きの対照（6S2T8）----
+            // Equals の行のガードは (object?) の参照の比較にする（生成の != は上書きした Equals を通るので、ガードのまま書くと != が先に断られ、
+            // Equals の経路を見ない。QuickER 版の断片は断る式 x.….Equals( まで見る）
             Ledgered(
                 ValueObjectProbe(
                     "vo-group-user-equals-operator",
@@ -2505,7 +2507,7 @@ public static class TranslatorParityPredicateRows
                 ValueObjectProbe(
                     "vo-group-user-equals-method",
                     "Equals(GroupValue) を上書きした値オブジェクトの Equals",
-                    x => x.Group != null && x.Group.Equals(voGroupUpper)
+                    x => (object?)x.Group != null && x.Group.Equals(voGroupUpper)
                 ),
                 "4xt2"
             ),
@@ -2513,7 +2515,7 @@ public static class TranslatorParityPredicateRows
                 ValueObjectProbe(
                     "vo-group-user-equals-object",
                     "Equals(GroupValue) を上書きした値オブジェクトの Equals(object)",
-                    x => x.Group != null && x.Group.Equals((object)voGroupUpper)
+                    x => (object?)x.Group != null && x.Group.Equals((object)voGroupUpper)
                 ),
                 "4xt2"
             ),
@@ -2553,7 +2555,7 @@ public static class TranslatorParityPredicateRows
                 ValueObjectProbe(
                     "vo-ansi-base-only-equals-method",
                     "Equals(object) を基底へ委ねるだけの値オブジェクトの Equals",
-                    x => x.Ansi != null && x.Ansi.Equals(voAnsiAbc)
+                    x => (object?)x.Ansi != null && x.Ansi.Equals(voAnsiAbc)
                 ),
                 "4xt2"
             ),

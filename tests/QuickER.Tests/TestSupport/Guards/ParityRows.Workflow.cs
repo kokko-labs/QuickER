@@ -407,6 +407,52 @@ internal static partial class ParityRows
                 MinimumCanon = 70,
             },
             new(
+                "stryker-sync-planner-files-run-with-integration",
+                $"src/QuickER.Provider/Sync/ の手で書いたソースと直下の同期の計画の入口と文脈（SyncPlanner.cs・SyncPlanContext.cs）は、どれも stryker の設定の mutate の範囲に 1 つ以上入り、入る範囲の全部を起動スクリプトの表"
+                    + $"（scripts/run-mutation.ps1 の $targetSettings・表に無い範囲は {StrykerSolution}）が {StrykerSolutionWithIntegration} で流す"
+                    + "（同期の計画の変異を殺すテストの多くは Integration の同期計画の総当たり・期待の行にあるので、テストだけのソリューションの範囲"
+                    + "〔provider-rest-main は **/*.cs から同期の計画の範囲の列挙を ! で外す形で、載せ忘れたファイルが黙って入る〕に置くと、"
+                    + "殺せる変異が生き残りとして数えられる）",
+                ParityCompare.Set,
+                () => [.. SyncPlannerSourceFiles()],
+                () =>
+                {
+                    var solutions = MutationScriptTargetSolutions();
+                    var scopes = StrykerConfigFiles()
+                        .Where(file => StrykerProjectFolder(file) == SyncPlannerProjectFolder)
+                        .Select(file =>
+                            (
+                                Solution: solutions.GetValueOrDefault(
+                                    Path.GetFileNameWithoutExtension(file),
+                                    StrykerSolution
+                                ),
+                                InScope: StrykerMutateScope.FromConfigFile(
+                                    Path.Combine(WorkflowGuardTests.Root, "stryker", file)
+                                )
+                            )
+                        )
+                        .ToList();
+
+                    return
+                    [
+                        .. SyncPlannerSourceFiles()
+                            .Where(path =>
+                            {
+                                var covering = scopes.Where(scope => scope.InScope(path)).ToList();
+
+                                return covering.Count > 0
+                                    && covering.All(scope =>
+                                        scope.Solution == StrykerSolutionWithIntegration
+                                    );
+                            }),
+                    ];
+                }
+            )
+            {
+                // いまの Sync/ の手で書いたソースは 81 ファイルと直下の 2 ファイル。読み取りが外れて正本が減ったら赤にする
+                MinimumCanon = 80,
+            },
+            new(
                 "stryker-configs-report-only",
                 "stryker の設定は、どれも MTP の実行器を使い（ソリューションは設定では読まれないので、起動スクリプト scripts/run-mutation.ps1 が -s で渡す）、点数では赤にせず（thresholds.break が 0）、"
                     + "初回のテストの失敗では止める（変異テストの結果は報告するだけ。赤になるのは Stryker が動かなかったときだけ）",
@@ -569,6 +615,100 @@ internal static partial class ParityRows
                         .Select(name => name.Groups["name"].Value)
                 ),
         ];
+
+    /// <summary>同期の計画の範囲を決める project の src のフォルダ（リポジトリの根からの相対・区切りは /）</summary>
+    private const string SyncPlannerProjectFolder = "src/QuickER.Provider";
+
+    /// <summary>
+    /// project の直下に置いた同期の計画のファイル（入口 <c>SyncPlanner.cs</c> と文脈 <c>SyncPlanContext.cs</c>。リポジトリの根からの相対・区切りは /）
+    /// </summary>
+    /// <remarks>
+    /// <para>直下のほかの Sync で始まるファイル（<c>SyncPlan.cs</c>・<c>SyncScriptBuilderBase.cs</c> など）は残りの範囲（テストだけのソリューション）に置いているので、ここに並べない（Integration で流す範囲へ移すときは、範囲の設定と一緒にこの並びへ足す）。直下に新しい計画のファイルを足すときは、この並びに足す。</para>
+    /// </remarks>
+    private static readonly string[] SyncPlannerRootFiles =
+    [
+        SyncPlannerProjectFolder + "/SyncPlanner.cs",
+        SyncPlannerProjectFolder + "/SyncPlanContext.cs",
+    ];
+
+    /// <summary>
+    /// 同期の計画の手で書いた C# のソース（src/QuickER.Provider/Sync/ の下の全部と直下の <see cref="SyncPlannerRootFiles"/>。リポジトリの根からの相対・区切りは /）
+    /// </summary>
+    /// <remarks>
+    /// <para>直下の並びのファイルが無ければ例外にする（改名で黙って正本から外れないようにする）。</para>
+    /// </remarks>
+    private static IEnumerable<string> SyncPlannerSourceFiles()
+    {
+        var sources = ProjectSourceFiles(SyncPlannerProjectFolder).ToList();
+        var missing = SyncPlannerRootFiles
+            .Where(file => !sources.Contains(file, StringComparer.Ordinal))
+            .ToList();
+
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"同期の計画の直下のファイルが無い：{string.Join("・", missing)}"
+            );
+        }
+
+        return sources.Where(path =>
+            path.StartsWith(SyncPlannerProjectFolder + "/Sync/", StringComparison.Ordinal)
+            || SyncPlannerRootFiles.Contains(path, StringComparer.Ordinal)
+        );
+    }
+
+    /// <summary>
+    /// 変異テストの起動スクリプトの表 $targetSettings の範囲 → ソリューション（リポジトリの根からの相対パス）。
+    /// 表の値は同じスクリプトの変数（$名前 = @{ … Solution = '…' … }）で、変数の Solution を読む
+    /// </summary>
+    /// <remarks>
+    /// 表の行・変数・Solution のどれかを読めなければ例外にする（読み取りが外れて全部の範囲がテストだけのソリューションに見えると、行が別の理由で赤になる）。
+    /// </remarks>
+    private static IReadOnlyDictionary<string, string> MutationScriptTargetSolutions()
+    {
+        var script = File.ReadAllText(
+            Path.Combine(WorkflowGuardTests.Root, "scripts", "run-mutation.ps1")
+        );
+        var variables = Regex
+            .Matches(script, @"(?ms)^\$(?<name>\w+) = @\{(?<body>.*?)^\}")
+            .ToDictionary(
+                match => match.Groups["name"].Value,
+                match => match.Groups["body"].Value,
+                StringComparer.Ordinal
+            );
+        var table =
+            variables.GetValueOrDefault("targetSettings")
+            ?? throw new InvalidOperationException("run-mutation.ps1 に表 $targetSettings が無い");
+        var rows = Regex.Matches(table, @"'(?<target>[^']+)' = \$(?<variable>\w+)");
+
+        if (rows.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "run-mutation.ps1 の表 $targetSettings から行を読み取れなかった"
+            );
+        }
+
+        return rows.ToDictionary(
+            row => row.Groups["target"].Value,
+            row =>
+            {
+                var variable = row.Groups["variable"].Value;
+                var body =
+                    variables.GetValueOrDefault(variable)
+                    ?? throw new InvalidOperationException(
+                        $"run-mutation.ps1 に変数 ${variable} が無い"
+                    );
+                var solution = Regex.Match(body, @"(?m)^\s*Solution = '(?<path>[^']+)'");
+
+                return solution.Success
+                    ? solution.Groups["path"].Value
+                    : throw new InvalidOperationException(
+                        $"run-mutation.ps1 の変数 ${variable} から Solution を読み取れなかった"
+                    );
+            },
+            StringComparer.Ordinal
+        );
+    }
 
     /// <summary>tests/ のテストのソース（[Fact] か [Theory] を持つ C# のファイル・ビルドの出力を除く）が宣言する名前空間</summary>
     private static HashSet<string> TestSourceNamespaces() =>

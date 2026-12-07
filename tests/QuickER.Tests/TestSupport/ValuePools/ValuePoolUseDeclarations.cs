@@ -334,13 +334,18 @@ public static class ValuePoolUseDeclarations
                     "ts-zero",
                     "ts-day-end",
                     "ts-beyond-day",
-                    "str-beyond-column-length",
                     "bin-empty",
                     "bin-leading-zero",
                 ],
                 "値の束縛の列の型の拡張（未起動）",
-                "TimeSpan・DateTimeOffset・varchar・binary の列の値の端は、値の束縛の生成の表にこの 4 つの列の型を足す区切りで受ける（作らない形の Pending column-types-outside-binding-table）。列の型 4 つで網羅の配列の行が倍近くになり、8 実装先（うち 5 つは実コンテナ）の時間を測ってから足す必要がある",
-                "`table:TranslatorParityPredicates`（行 `time-out-of-day-equals`・`offset-equals-same-instant-other-offset`・`varchar-equals-non-ascii`・`binary-equals-value`）"
+                "TimeSpan・DateTimeOffset・binary の列の値の端は、値の束縛の生成の表にこの 3 つの列の型を足す区切りで受ける（作らない形の Pending column-types-outside-binding-table）。列の型 3 つで網羅の配列の行が倍近くになり、8 実装先（うち 5 つは実コンテナ）の時間を測ってから足す必要がある",
+                "`table:TranslatorParityPredicates`（行 `time-out-of-day-equals`・`offset-equals-same-instant-other-offset`・`binary-equals-value`）"
+            ),
+            ValueEdgeNotDrawn.Accepted(
+                "predicates-varchar-length-in-binding-table",
+                ["str-beyond-column-length"],
+                "列の長さを超える文字列は、Unicode でない列 ansi（varchar(20)）と値のプール text-beyond-length で値の束縛の生成の表が受ける（束縛が読むのは ASCII の外の文字と列の長さで、述語の表の varchar の行は ASCII の外の文字の形だけを持つ）",
+                "`GeneratedRuntime/TranslatorParityBindings`"
             )
         ),
         ValuePoolSubject.Receives(

@@ -82,11 +82,21 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **SQLite sync now keeps the firing order of a rebuilt table's triggers** — The rebuild recreated indexes and triggers in name order, so two triggers on the same event swapped their firing order when their names sorted in the reverse of their creation order. The rebuild now recreates them in creation order
 - **MySQL and Oracle DB sync no longer leaves foreign keys dropped before a refused key drop** — Sync now moves first the drop of a key that a foreign key is bound to (Oracle) or that leaves no key with the same columns in the same order (MySQL), so a refusal stops the sync with nothing changed.
 - **Oracle and MySQL DB sync now moves a statement the database is sure to refuse to the front ahead of one it might accept** — Moving first a column change with an unmeasured type pair, or a key drop that an index the import does not read may support, left foreign keys dropped before a later refused statement whenever the database accepted it.
+- **DDL for SQL Server, PostgreSQL and Oracle now names tables that would get the same primary key name** — `Order Items` and `Order_Items` both got `PK_Order_Items`, so the database refused the second table when the script ran. Rename one of the tables
 
 #### DB import & connections
 
 - **SQLite import now reports foreign keys to a discarded twin table or an unresolvable parent column** — Foreign keys to a table discarded as a case-only twin (outside ASCII), to a missing column, or to a discarded twin column were skipped silently, and a sync that rebuilt the table dropped them from the database. Import now warns, and sync names and leaves out the rebuild of that table
 - **SQLite import now reports a foreign key to a parent missing from the database as outside the import scope** — A parent that differed from an imported table only in non-ASCII letter case or surrounding spaces was reported as an excluded table
+
+#### Diagram files
+
+- **Saving no longer fails when copying the attributes and permissions of the replaced file fails in an unexpected way** — Where the file cannot be replaced in one step (in a cloud-synced folder, for example), an error other than an I/O or access error while copying them made the save fail. The copy is best-effort, so such errors from the system are now ignored
+- **Files with long Japanese or other multi-byte names can now be saved on Linux and macOS** — The temporary file used while saving was cut to 218 characters, so a multi-byte name could exceed the 255-byte limit of those systems. It is now cut to 218 bytes in UTF-8, without splitting a character
+
+#### Import and export
+
+- **C# code import now warns about a `[Table]` or `[Column]` whose name is not a string literal** — Such classes and columns were skipped silently, and a file with no readable table gave an empty diagram. Bidirectional navigations whose endpoints differ only in letter case now make one relationship instead of two
 
 ## [0.6.0] - 2026-12-02
 

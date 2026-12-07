@@ -76,6 +76,12 @@
   <data name="Reverse_NavigationUnreadable" xml:space="preserve">
     <value>The [NavigationReference] on '{0}.{1}' could not be read (its endpoint arguments are missing, are not string literals, or are named arguments in another order), so the relationship was ignored.</value>
   </data>
+  <data name="Reverse_ColumnNameUnreadable" xml:space="preserve">
+    <value>The [Column] name on '{0}.{1}' could not be read (it is not a string literal), so the column was skipped.</value>
+  </data>
+  <data name="Reverse_TableNameUnreadable" xml:space="preserve">
+    <value>The [Table] name on the class '{0}' could not be read (it is not a string literal), so the class was skipped.</value>
+  </data>
   <data name="Reverse_NavigationTableMissing" xml:space="preserve">
     <value>The relationship '{0}' -&gt; '{1}' was ignored, because table '{2}' is not among the reversed tables.</value>
   </data>

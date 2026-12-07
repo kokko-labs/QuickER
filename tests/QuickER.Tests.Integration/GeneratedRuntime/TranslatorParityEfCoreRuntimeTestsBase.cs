@@ -162,10 +162,28 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     }
         .Concat(
             TranslatorParityPredicateRows
-                .StringComparisonEqualsRowIds.Where(id => id != OrdinalColumnEqualsRowId)
+                .StringComparisonEqualsRowIds.Where(id =>
+                    id
+                        is not OrdinalColumnEqualsRowId
+                            and not CurrentCultureColumnEqualsRowId
+                            and not InvariantCultureColumnEqualsRowId
+                )
                 .Select(id => KeyValuePair.Create(id, TranslatorFixUntranslatable))
         )
         .ToDictionary(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 列どうしの CurrentCulture の string.Equals の行（MySQL の EF Core 版は翻訳して C# と違う行を返し、ほかの 4 方言は翻訳できずに断るので、
+    /// 5 方言に共通の行に入れず、派生の <see cref="Known"/> に載せる）
+    /// </summary>
+    protected const string CurrentCultureColumnEqualsRowId = "string-equals-current-culture-column";
+
+    /// <summary>
+    /// 列どうしの InvariantCulture の string.Equals の行（<see cref="CurrentCultureColumnEqualsRowId"/> と同じ理由で派生の
+    /// <see cref="Known"/> に載せる）
+    /// </summary>
+    protected const string InvariantCultureColumnEqualsRowId =
+        "string-equals-invariant-culture-column";
 
     /// <summary>
     /// 列どうしの序数の string.Equals の行（MySQL の EF Core 版は C# と同じ行を返し、ほかの 4 方言は C# と割れるので、5 方言に共通の行に
@@ -216,7 +234,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
 
     /// <summary>修正の区切り「翻訳器」で見る行のうち、EF Core が翻訳できずに断る行の理由</summary>
     protected const string TranslatorFixUntranslatable =
-        "EF Core はこの式（StringComparison を渡した string.Equals と Contains・大文字小文字を無視する Equals の否定・boxed の値型の Equals と Contains・利用者の IComparable の型の Contains・比較器に null を渡した SortedSet への静的な Enumerable.Contains の 3 引数・利用者の変換の日付部品・利用者の拡張メソッドの Contains）を翻訳できずに断る（\"could not be translated\" の InvalidOperationException。MySQL の string.Equals と Equals の否定は COLLATE の式に型の対応が無い InvalidOperationException）。黙って違う行を返す形ではない（修正の区切り「翻訳器」の指摘 5S2T10・6XTA2・6XTB10・5XTB3・6XTB7・5XTA4・6S2T5 の行で見た）";
+        "EF Core はこの式（StringComparison を渡した string.Equals と Contains・大文字小文字を無視する Equals の否定・boxed の値型の Equals と Contains・利用者の IComparable の型の Contains・比較器に null を渡した SortedSet への静的な Enumerable.Contains の 3 引数・利用者の変換の日付部品・利用者の拡張メソッドの Contains）を翻訳できずに断る（\"could not be translated\" の InvalidOperationException。MySQL は StringComparison を渡した string.Equals を相手の側に COLLATE utf8mb4_bin を付けて訳し、相手が値・関数の形〔大文字小文字を無視する比べ方は列どうしも〕と Equals の否定は、その COLLATE の式に型の対応が無い InvalidOperationException。列どうしの CurrentCulture・InvariantCulture は MySQL が断らずに訳すので、5 方言に共通の行に入れない）。黙って違う行を返す形ではない（修正の区切り「翻訳器」の指摘 5S2T10・6XTA2・6XTB10・5XTB3・6XTB7・5XTA4・6S2T5 の行で見た）";
 
     /// <summary>修正の区切り「翻訳器」で見る行のうち、EF Core が ArrayList を継いだ型のパラメータを断る行の理由</summary>
     private const string TranslatorFixArrayList =
@@ -510,7 +528,8 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     /// <remarks>
     /// <para>
     /// 理由が <see cref="UntranslatableContains"/>・<see cref="UntranslatableArrayList"/>・<see cref="UntranslatableIgnoreCaseEquals"/>・
-    /// <see cref="UntranslatableUserContainsMethod"/>・<see cref="SpanContainsWithComparer"/>・<see cref="ValueObjectRawParameter"/> の行を、理由から機械的に選ぶ。比較器を見ずに IN にする
+    /// <see cref="UntranslatableUserContainsMethod"/>・<see cref="SpanContainsWithComparer"/>・<see cref="ValueObjectRawParameter"/>・
+    /// <see cref="TranslatorFixUntranslatable"/>・<see cref="TranslatorFixArrayList"/> の行を、理由から機械的に選ぶ。比較器を見ずに IN にする
     /// こともある <see cref="ComparerSet"/> と、黙って違う答えを返す理由の行は選ばない。
     /// </para>
     /// <para>
@@ -528,6 +547,8 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
                     or UntranslatableUserContainsMethod
                     or SpanContainsWithComparer
                     or ValueObjectRawParameter
+                    or TranslatorFixUntranslatable
+                    or TranslatorFixArrayList
         )
         .Select(pair => pair.Key)
         .ToHashSet(StringComparer.Ordinal);
