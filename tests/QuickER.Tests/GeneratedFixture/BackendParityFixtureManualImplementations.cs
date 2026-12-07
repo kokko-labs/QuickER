@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -77,4 +78,55 @@ public sealed partial class EfCoreEmployeeRepository
         (checks ??= new List<ReferenceCheck<EmployeeEntity>>()).Add(
             EmployeeReferenceHook.CheckAsync
         );
+}
+
+/// <summary>
+/// 注文のリポジトリの protected の書き込み（<c>WriteUnboundedBinaryColumnAsync</c>）を、プロパティ名を渡して呼ぶ口
+/// </summary>
+/// <remarks>
+/// <para>
+/// 生成の Stream アクセサは除外した無制限バイナリ列の名前（<c>nameof</c>）しか渡さないので、除外列でない名前を断ることは
+/// 公開の口からは届かない。利用者が派生のリポジトリで protected のメソッドを直接呼ぶのと同じ形で、QuickER 版（SQLite）と
+/// インメモリの注文のリポジトリが実装する（実装先の一致の決まった形のシナリオ
+/// <c>blob-protected-write-by-property-name-refuses-non-excluded-column</c> が比べる）。
+/// </para>
+/// </remarks>
+public interface IOrderBinaryColumnByNameWriter
+{
+    /// <summary>プロパティ名で指した列へ Stream の中身を書く</summary>
+    /// <param name="propertyName">書く列のプロパティ名</param>
+    /// <param name="id">注文のキー</param>
+    /// <param name="source">書く中身（null は NULL の設定）</param>
+    /// <param name="cancellationToken">キャンセルトークン</param>
+    /// <returns>行を書き換えたか（行が無ければ false）</returns>
+    Task<bool> WriteBinaryColumnByNameAsync(
+        string propertyName,
+        OrderIdValue id,
+        Stream? source,
+        CancellationToken cancellationToken
+    );
+}
+
+/// <summary>QuickER 版（SQLite）の注文のリポジトリの protected の書き込みの口</summary>
+public sealed partial class OrderRepository : IOrderBinaryColumnByNameWriter
+{
+    /// <inheritdoc/>
+    public Task<bool> WriteBinaryColumnByNameAsync(
+        string propertyName,
+        OrderIdValue id,
+        Stream? source,
+        CancellationToken cancellationToken
+    ) => WriteUnboundedBinaryColumnAsync(propertyName, id, source, null, cancellationToken);
+}
+
+/// <summary>インメモリの注文のリポジトリの protected の書き込みの口</summary>
+public sealed partial class InMemoryOrderRepository : IOrderBinaryColumnByNameWriter
+{
+    /// <inheritdoc/>
+    public Task<bool> WriteBinaryColumnByNameAsync(
+        string propertyName,
+        OrderIdValue id,
+        Stream? source,
+        CancellationToken cancellationToken
+    ) => WriteUnboundedBinaryColumnAsync(propertyName, id, source, null, cancellationToken);
 }

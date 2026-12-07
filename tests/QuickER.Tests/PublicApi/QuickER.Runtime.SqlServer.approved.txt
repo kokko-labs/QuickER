@@ -28,6 +28,7 @@ public sealed class QuickER.Runtime.SqlServer.EntitySaveMetadata
     public System.Data.IDataReader CreateDataReader(System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> entities)
     public System.Func<System.Data.Common.DbDataReader, int[], QuickER.Runtime.EntityBaseCore> SelectMaterializer { get; init; }
     public System.Reflection.PropertyInfo ColumnByPropertyName(string propertyName)
+    public System.Reflection.PropertyInfo ExcludedColumnByPropertyName(string propertyName)
     public System.Reflection.PropertyInfo KeyProperty { get; init; }
     public System.Reflection.PropertyInfo RowVersionProperty { get; init; }
     public TEntity MapEntity<TEntity>(Microsoft.Data.SqlClient.SqlDataReader reader)
@@ -78,7 +79,7 @@ public static class QuickER.Runtime.SqlServer.JsonQueryPlanner
 
 public sealed class QuickER.Runtime.SqlServer.RowVersionCollector
     public .ctor()
-    public System.Threading.Tasks.Task RereadAsync(Microsoft.Data.SqlClient.SqlConnection connection, Microsoft.Data.SqlClient.SqlTransaction transaction, System.Threading.CancellationToken cancellationToken)
+    public System.Threading.Tasks.Task RereadAsync(QuickER.Runtime.SqlServer.SaveHookSession hooks, Microsoft.Data.SqlClient.SqlConnection connection, Microsoft.Data.SqlClient.SqlTransaction transaction, System.Threading.CancellationToken cancellationToken)
     public void Apply()
     public void Record(QuickER.Runtime.EntityBaseCore entity, byte[] version)
 
@@ -90,6 +91,7 @@ public static class QuickER.Runtime.SqlServer.RowVersionConcurrency
 
 public sealed class QuickER.Runtime.SqlServer.SaveHookSession
     public .ctor(QuickER.Runtime.ISaveHookRegistry registry, System.Func<QuickER.Runtime.EntityBaseCore, QuickER.Runtime.ISaveHookContext> contextFactory)
+    public System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Type, object>> BinaryColumnWrites { get; }
     public System.Collections.Generic.IReadOnlySet<QuickER.Runtime.EntityBaseCore> Skipped { get; }
     public System.Threading.Tasks.Task InvokeAfterAsync(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, System.Threading.CancellationToken cancellationToken)
     public System.Threading.Tasks.Task<bool> InvokeBeforeAsync(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, System.Threading.CancellationToken cancellationToken)

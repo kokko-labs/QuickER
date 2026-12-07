@@ -422,6 +422,17 @@ public abstract class TranslatorParityRuntimeTestsBase
                 )
                 : Visit(value);
 
+        /// <summary>2 つのバイナリをバイトの列で比べる式（相手が長さを宣言した列なら値の側を保存したときの値へ直す）</summary>
+        private Expression SameBytesCall(Expression left, Expression right) =>
+            Expression.Call(
+                typeof(TranslatorParityRuntimeTestsBase).GetMethod(
+                    nameof(SameBytes),
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static
+                )!,
+                AsStored(left, right),
+                AsStored(right, left)
+            );
+
         protected override Expression VisitBinary(BinaryExpression node)
         {
             if (
@@ -430,16 +441,7 @@ public abstract class TranslatorParityRuntimeTestsBase
                 && node.Right.Type == typeof(byte[])
             )
             {
-                Expression same = Expression.Call(
-                    typeof(TranslatorParityRuntimeTestsBase).GetMethod(
-                        nameof(SameBytes),
-                        System.Reflection.BindingFlags.NonPublic
-                            | System.Reflection.BindingFlags.Static
-                    )!,
-                    AsStored(node.Left, node.Right),
-                    AsStored(node.Right, node.Left)
-                );
-
+                var same = SameBytesCall(node.Left, node.Right);
                 return node.NodeType == ExpressionType.Equal ? same : Expression.Not(same);
             }
 
@@ -448,25 +450,13 @@ public abstract class TranslatorParityRuntimeTestsBase
 
         protected override Expression VisitMethodCall(MethodCallExpression node)
         {
-            // リストの Contains（インスタンス）と Enumerable.Contains（静的）の両方
-            var (source, value) = node switch
+            // byte[] の Equals（object.Equals のインスタンスの 1 引数・静的の 2 引数。両方が byte[]）は == と同じにバイトの列で比べる
+            if (TryReadBytesEquals(node, out var left, out var right))
             {
-                { Method.Name: "Contains", Object: { } list, Arguments.Count: 1 } => (
-                    list,
-                    node.Arguments[0]
-                ),
-                { Method.Name: "Contains", Object: null, Arguments.Count: 2 } => (
-                    node.Arguments[0],
-                    node.Arguments[1]
-                ),
-                _ => (null, null),
-            };
+                return SameBytesCall(left, right);
+            }
 
-            if (
-                source is not null
-                && value?.Type == typeof(byte[])
-                && typeof(IEnumerable<byte[]?>).IsAssignableFrom(source.Type)
-            )
+            if (TryReadBytesContains(node, out var source, out var value))
             {
                 if (DeclaredLengthOf(value) is { } declared)
                 {
@@ -495,6 +485,166 @@ public abstract class TranslatorParityRuntimeTestsBase
             }
 
             return base.VisitMethodCall(node);
+        }
+
+        /// <summary>
+        /// 式が既定の等値で比べる byte[] の並びの Contains か（リスト・集合のインスタンスの 1 引数・静的の 2 引数と、
+        /// <see cref="Enumerable"/>・<see cref="MemoryExtensions"/> の比較器が null か既定の 3 引数）
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// C# 14 は配列を受け手にした <c>Contains</c> を <see cref="MemoryExtensions"/> の 3 引数（比較器は null）へ束縛し、受け手は
+        /// 配列から span への <c>op_Implicit</c> になる。変換を外して配列そのものを読む（要素は同じ）。
+        /// </para>
+        /// <para>
+        /// 既定でない比較器は利用者が決めた比べ方なので、書き換えずに C# の答えのままにする。比較器の値が行に依るときも
+        /// 書き換えない。docs の約束（どの実装先もバイトの列で比べる）が掛かるのは比較器が null か既定のときだけ。
+        /// </para>
+        /// </remarks>
+        private static bool TryReadBytesContains(
+            MethodCallExpression node,
+            out Expression source,
+            out Expression value
+        )
+        {
+            (source, value) = node switch
+            {
+                { Method.Name: "Contains", Object: { } list, Arguments.Count: 1 } => (
+                    list,
+                    node.Arguments[0]
+                ),
+                { Method.Name: "Contains", Object: null, Arguments.Count: 2 } => (
+                    node.Arguments[0],
+                    node.Arguments[1]
+                ),
+                {
+                    Method.Name: "Contains",
+                    Object: null,
+                    Arguments.Count: 3,
+                    Method.DeclaringType: var declaring
+                }
+                    when (declaring == typeof(Enumerable) || declaring == typeof(MemoryExtensions))
+                        && ComparesByDefaultEquality(node.Arguments[2]) => (
+                    node.Arguments[0],
+                    node.Arguments[1]
+                ),
+                _ => (null!, null!),
+            };
+
+            if (source is null)
+            {
+                return false;
+            }
+
+            source = StripSpanConversion(source);
+
+            return value.Type == typeof(byte[])
+                && typeof(IEnumerable<byte[]?>).IsAssignableFrom(source.Type);
+        }
+
+        /// <summary>式が両方とも byte[] の <c>object.Equals</c>（インスタンスの 1 引数か静的の 2 引数）か（上方への参照の変換は外して読む）</summary>
+        private static bool TryReadBytesEquals(
+            MethodCallExpression node,
+            out Expression left,
+            out Expression right
+        )
+        {
+            (left, right) = node switch
+            {
+                { Method.Name: "Equals", Object: { } receiver, Arguments.Count: 1 }
+                    when node.Method.DeclaringType == typeof(object) => (
+                    receiver,
+                    node.Arguments[0]
+                ),
+                { Method.Name: "Equals", Object: null, Arguments.Count: 2 }
+                    when node.Method.DeclaringType == typeof(object) => (
+                    node.Arguments[0],
+                    node.Arguments[1]
+                ),
+                _ => (null!, null!),
+            };
+
+            if (left is null)
+            {
+                return false;
+            }
+
+            left = StripUpcasts(left);
+            right = StripUpcasts(right);
+
+            return left.Type == typeof(byte[]) && right.Type == typeof(byte[]);
+        }
+
+        /// <summary>比較器の引数が null か byte[] の既定の比較器か（行に依る式は偽）</summary>
+        private static bool ComparesByDefaultEquality(Expression comparer)
+        {
+            if (ParameterFinder.Uses(comparer))
+            {
+                return false;
+            }
+
+            var instance = Expression
+                .Lambda<Func<object?>>(Expression.Convert(comparer, typeof(object)))
+                .Compile()();
+
+            return instance is null
+                || ReferenceEquals(instance, EqualityComparer<byte[]>.Default)
+                || ReferenceEquals(instance, EqualityComparer<byte[]?>.Default);
+        }
+
+        /// <summary>配列から span への <c>op_Implicit</c> を外した式（それ以外はそのまま）</summary>
+        private static Expression StripSpanConversion(Expression expression) =>
+            expression
+                is MethodCallExpression
+                {
+                    Method:
+                    { Name: "op_Implicit", DeclaringType: { IsGenericType: true } spanType },
+                    Object: null,
+                    Arguments.Count: 1,
+                } conversion
+            && (
+                spanType.GetGenericTypeDefinition() == typeof(ReadOnlySpan<>)
+                || spanType.GetGenericTypeDefinition() == typeof(Span<>)
+            )
+                ? conversion.Arguments[0]
+                : expression;
+
+        /// <summary>上方への参照の変換（<c>object</c> へ渡すときに C# が足す変換）を外した式</summary>
+        private static Expression StripUpcasts(Expression expression)
+        {
+            while (
+                expression
+                    is UnaryExpression
+                    {
+                        NodeType: ExpressionType.Convert or ExpressionType.TypeAs,
+                        Method: null,
+                    } conversion
+                && conversion.Type.IsAssignableFrom(conversion.Operand.Type)
+            )
+            {
+                expression = conversion.Operand;
+            }
+
+            return expression;
+        }
+
+        /// <summary>式が引数（<see cref="ParameterExpression"/>）を使うかを調べる訪問者</summary>
+        private sealed class ParameterFinder : ExpressionVisitor
+        {
+            private bool _found;
+
+            public static bool Uses(Expression expression)
+            {
+                var finder = new ParameterFinder();
+                finder.Visit(expression);
+                return finder._found;
+            }
+
+            protected override Expression VisitParameter(ParameterExpression node)
+            {
+                _found = true;
+                return node;
+            }
         }
     }
 

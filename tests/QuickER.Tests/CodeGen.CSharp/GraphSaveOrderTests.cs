@@ -31,6 +31,20 @@ public class GraphSaveOrderTests
 
         [NavigationReference("parents", "parent_id", "children", "parent_id", true, true, false)]
         public List<ChildEntity> Children { get; set; } = [];
+
+        [NavigationReference(
+            "parents",
+            "parent_id",
+            "code_children",
+            "parent_id",
+            true,
+            true,
+            false
+        )]
+        public List<CodeChildEntity> CodeChildren { get; set; } = [];
+
+        [NavigationReference("parents", "parent_id", "parts", "parent_id", true, true, false)]
+        public List<PartEntity> Parts { get; set; } = [];
     }
 
     [Table("children")]
@@ -48,6 +62,36 @@ public class GraphSaveOrderTests
         public string Code { get; set; } = string.Empty;
     }
 
+    [Table("code_children")]
+    [UniqueConstraint("Code", Name = "UQ_code_children_code")]
+    private sealed class CodeChildEntity : EntityBaseCore
+    {
+        [Key]
+        [Column("code_child_id")]
+        public int CodeChildId { get; set; }
+
+        [Column("parent_id")]
+        public int ParentId { get; set; }
+
+        [Column("code")]
+        public string Code { get; set; } = string.Empty;
+    }
+
+    [Table("parts")]
+    private sealed class PartEntity : EntityBaseCore
+    {
+        [Key]
+        [Column("parent_id")]
+        public int ParentId { get; set; }
+
+        [Key]
+        [Column("part_no")]
+        public int PartNo { get; set; }
+
+        [Column("label")]
+        public string Label { get; set; } = string.Empty;
+    }
+
     private static ParentEntity Parent(int id, string? name, RowState state) =>
         new()
         {
@@ -62,6 +106,24 @@ public class GraphSaveOrderTests
             ChildId = id,
             ParentId = parentId,
             Code = code,
+            RowState = state,
+        };
+
+    private static CodeChildEntity CodeChild(int id, int parentId, string code, RowState state) =>
+        new()
+        {
+            CodeChildId = id,
+            ParentId = parentId,
+            Code = code,
+            RowState = state,
+        };
+
+    private static PartEntity Part(int parentId, int partNo, RowState state) =>
+        new()
+        {
+            ParentId = parentId,
+            PartNo = partNo,
+            Label = $"{parentId}-{partNo}",
             RowState = state,
         };
 
@@ -106,10 +168,8 @@ public class GraphSaveOrderTests
         var takesKey = Parent(1, "Other", RowState.Added);
         var unrelated = Parent(3, "Eve", RowState.Added);
         var updatedTakesName = Parent(4, "Dan", RowState.Updated);
-        var updatedSameKey = Parent(1, "Zed", RowState.Updated);
-
         var order = GraphSaveOrder.For(
-            [deleted, takesName, unrelated, updatedTakesName, takesKey, updatedSameKey],
+            [deleted, takesName, unrelated, updatedTakesName, takesKey],
             cascadeSave: true,
             cascadeDelete: true
         )!;
@@ -121,7 +181,12 @@ public class GraphSaveOrderTests
                 "値が重ならない行と、主キーが重なるだけの更新する行は並びどおり"
             );
         order.Defers(unrelated).Should().BeFalse();
-        order.Defers(updatedSameKey).Should().BeFalse("更新する行の主キーは数えない");
+        order
+            .TakesDeletedValue(Parent(1, "Zed", RowState.Updated), ["ParentId", "Name"])
+            .Should()
+            .BeFalse(
+                "更新する行の主キーは数えない（同じキーの更新する行を同じグラフに置くと、同じ行を 2 回書く形として整合の検査が断る）"
+            );
     }
 
     [Fact(
@@ -161,7 +226,8 @@ public class GraphSaveOrderTests
             var deleted = Parent(1, "A", RowState.Removed);
             deleted.Children.Add(Child(10, 1, "x", RowState.Unchanged));
             deleted.Children.Add(Child(11, 1, "y", RowState.Added));
-            var other = Parent(2, "B", RowState.Unchanged);
+            // 削除する親と同じキーの、変更の無い別のインスタンス（子の外部キーとナビゲーションをそろえる）
+            var other = Parent(1, "A", RowState.Unchanged);
             takesExisting = Child(20, 1, "x", RowState.Added);
             takesNew = Child(21, 1, "y", RowState.Added);
             other.Children.Add(takesExisting);
@@ -237,5 +303,199 @@ public class GraphSaveOrderTests
             .Defers(addedChild)
             .Should()
             .BeFalse("後回しの行の下の行は、後回しの行と一緒に 3 段目で書く");
+    }
+
+    /// <summary>
+    /// 書く順の判定の行（一意制約の形 × 新しい行の外部キー × 親・分岐の軸の台帳の項目 m6api-a1-hold-back-unfilled-fk が照らす行）：行 Id・一意制約の形（with-fk＝親の外部キーと code の組・
+    /// without-fk＝code だけ）・外部キー（unset＝未設定で親の値で埋める・set＝設定済み）・親（existing＝変更の無い既存の親・
+    /// new＝新しい親）・後回しにするか
+    /// </summary>
+    public static TheoryData<string, string, string, string, bool> HoldBackRows =>
+        new()
+        {
+            {
+                "hold-back-unfilled-fk-with-fk-unset-existing",
+                "with-fk",
+                "unset",
+                "existing",
+                true
+            },
+            { "hold-back-unfilled-fk-with-fk-set-existing", "with-fk", "set", "existing", true },
+            { "hold-back-unfilled-fk-with-fk-unset-new", "with-fk", "unset", "new", false },
+            { "hold-back-unfilled-fk-with-fk-set-new", "with-fk", "set", "new", false },
+            {
+                "hold-back-unfilled-fk-without-fk-unset-existing",
+                "without-fk",
+                "unset",
+                "existing",
+                true
+            },
+            {
+                "hold-back-unfilled-fk-without-fk-set-existing",
+                "without-fk",
+                "set",
+                "existing",
+                true
+            },
+            { "hold-back-unfilled-fk-without-fk-unset-new", "without-fk", "unset", "new", true },
+            { "hold-back-unfilled-fk-without-fk-set-new", "without-fk", "set", "new", true },
+        };
+
+    /// <summary>
+    /// 新しい子が、同じ保存の削除する子（親 1 の code "x"）の一意な値を取るときだけ後回しにし、未設定の外部キーは
+    /// 書く前に埋める親の値で読む
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 削除する子は変更の無い親 1 の下にある。existing は新しい子を同じ親 1 の下に、new は新しい親 3 の下に置く。外部キーを含む
+    /// 一意制約（with-fk）では、親 1 の下の新しい子だけが値 (1, "x") を取る（未設定の外部キーを 0 のまま読むと取らないとみなし、
+    /// 削除より先に挿入して一意制約に断られる）。code だけの一意制約（without-fk）は親に依らず値 "x" を取る（対照）。
+    /// </para>
+    /// <para>
+    /// 親のキーを親の Before フックが決める形は、計画の時点で値が分からないので数えない（docs の制限）。
+    /// </para>
+    /// </remarks>
+    [Theory(DisplayName = "GraphSaveOrder: 書く順の判定の行（一意制約の形 × 外部キー × 親）")]
+    [MemberData(nameof(HoldBackRows))]
+    public void HoldBack_ReadsUnsetForeignKeyFromParent(
+        string id,
+        string shape,
+        string foreignKey,
+        string parent,
+        bool heldBack
+    )
+    {
+        var holder = Parent(1, "A", RowState.Unchanged);
+        var parentId = parent == "existing" ? 1 : 3;
+        var setKey = foreignKey == "set" ? parentId : 0;
+        EntityBaseCore added;
+        List<EntityBaseCore> roots = [holder];
+        var newParent = Parent(3, "C", RowState.Added);
+
+        if (parent == "new")
+        {
+            roots.Add(newParent);
+        }
+
+        var target = parent == "existing" ? holder : newParent;
+
+        if (shape == "with-fk")
+        {
+            holder.Children.Add(Child(10, 1, "x", RowState.Removed));
+            var child = Child(20, setKey, "x", RowState.Added);
+            target.Children.Add(child);
+            added = child;
+        }
+        else
+        {
+            holder.CodeChildren.Add(CodeChild(10, 1, "x", RowState.Removed));
+            var child = CodeChild(20, setKey, "x", RowState.Added);
+            target.CodeChildren.Add(child);
+            added = child;
+        }
+
+        var order = GraphSaveOrder.For(roots, cascadeSave: true, cascadeDelete: true)!;
+
+        order.Defers(added).Should().Be(heldBack, id);
+        order.HeldBack.Contains(added).Should().Be(heldBack, id);
+    }
+
+    /// <summary>
+    /// 主キーの形の行（書く順・分岐の軸の台帳の項目 m6api-a1-composite-key-shape が照らす行）：行 Id・形（single＝1 列の主キーの同じキー・composite-first-only＝複合の主キーの最初の列だけ同じ・
+    /// composite-all-same＝複合の主キーの全部の列が同じ）・新しい行を後回しにするか
+    /// </summary>
+    public static TheoryData<string, string, bool> CompositeKeyHoldBackRows =>
+        new()
+        {
+            { "composite-key-hold-back-single", "single", true },
+            { "composite-key-hold-back-composite-first-only", "composite-first-only", false },
+            { "composite-key-hold-back-composite-all-same", "composite-all-same", true },
+        };
+
+    /// <summary>
+    /// 削除する行の主キーを取る新しい行だけを後回しにし、複合の主キーは全部の列の組で比べる（最初の列だけ同じ行は取らない）
+    /// </summary>
+    [Theory(DisplayName = "GraphSaveOrder: 主キーの形の行（主キーは全部の列の組で比べる）")]
+    [MemberData(nameof(CompositeKeyHoldBackRows))]
+    public void HoldBack_ComparesTheWholeKey(string id, string shape, bool heldBack)
+    {
+        var holder = Parent(10, "A", RowState.Unchanged);
+        EntityBaseCore added;
+
+        if (shape == "single")
+        {
+            holder.Children.Add(Child(10, 10, "x", RowState.Removed));
+            var child = Child(10, 10, "y", RowState.Added);
+            holder.Children.Add(child);
+            added = child;
+        }
+        else
+        {
+            holder.Parts.Add(Part(10, 1, RowState.Removed));
+            var part = Part(10, shape == "composite-all-same" ? 1 : 2, RowState.Added);
+            holder.Parts.Add(part);
+            added = part;
+        }
+
+        var order = GraphSaveOrder.For([holder], cascadeSave: true, cascadeDelete: true)!;
+
+        order.Defers(added).Should().Be(heldBack, id);
+    }
+
+    /// <summary>
+    /// 主キーの形の行（整合の検査）：行 Id・形（single-same＝1 列の主キーの同じキー・single-other＝1 列の別のキー・
+    /// composite-first-only・composite-all-same）・断るときの文のキー（断らなければ null）
+    /// </summary>
+    public static TheoryData<string, string, string?> CompositeKeyConsistencyRows =>
+        new()
+        {
+            { "composite-key-same-rows-single-same", "single-same", "10" },
+            { "composite-key-same-rows-single-other", "single-other", null },
+            { "composite-key-same-rows-composite-first-only", "composite-first-only", null },
+            { "composite-key-same-rows-composite-all-same", "composite-all-same", "(10, 1)" },
+        };
+
+    /// <summary>
+    /// 2 つのインスタンスを両方更新するグラフは、全部の主キーの列が同じ（同じ行）ときだけ断り、文にキーの組を書く
+    /// </summary>
+    [Theory(
+        DisplayName = "GraphConsistency: 主キーの形の行（同じ行かは全部の主キーの列の組で決める）"
+    )]
+    [MemberData(nameof(CompositeKeyConsistencyRows))]
+    public void SameRows_CompareTheWholeKey(string id, string shape, string? refusedKey)
+    {
+        EntityBaseCore[] roots = shape switch
+        {
+            "single-same" =>
+            [
+                Child(10, 1, "x", RowState.Updated),
+                Child(10, 1, "y", RowState.Updated),
+            ],
+            "single-other" =>
+            [
+                Child(10, 1, "x", RowState.Updated),
+                Child(11, 1, "y", RowState.Updated),
+            ],
+            "composite-first-only" =>
+            [
+                Part(10, 1, RowState.Updated),
+                Part(10, 2, RowState.Updated),
+            ],
+            _ => [Part(10, 1, RowState.Updated), Part(10, 1, RowState.Updated)],
+        };
+
+        var check = () => GraphConsistency.Check(roots, cascadeSave: true, cascadeDelete: true);
+
+        if (refusedKey is null)
+        {
+            check.Should().NotThrow(id);
+        }
+        else
+        {
+            check
+                .Should()
+                .Throw<InvalidOperationException>(id)
+                .WithMessage($"*with key {refusedKey} is reached through 2 instances*");
+        }
     }
 }

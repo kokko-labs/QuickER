@@ -288,6 +288,61 @@ public static partial class BackendParityScenarios
             CompareWithBaseline: false
         );
 
+        // context の WriteBinaryColumnAsync が書けるのは除外した無制限バイナリ列だけ（上の hook-after-writes-blobs が対照）。
+        // 除外していない列（memo）と注文に無いプロパティ名へ書くと、QuickER 版・インメモリ（とリモートのサーバー）は何も書かずに
+        // ArgumentException で断り、保存ごと巻き戻る。EF Core の context は blob を書かない（NotSupportedException）
+        foreach (
+            var (id, behavior) in new[]
+            {
+                (
+                    "hook-after-write-binary-to-non-excluded-column-is-refused",
+                    ParityHookBehavior.AfterWriteNonExcludedColumn
+                ),
+                (
+                    "hook-after-write-binary-to-unknown-column-is-refused",
+                    ParityHookBehavior.AfterWriteUnknownColumn
+                ),
+            }
+        )
+        {
+            yield return new(
+                id,
+                Basic,
+                [
+                    new LoadOp(S, "orders", 10),
+                    new EditMemoOp(S, 10, "hooked"),
+                    new MessageOp(new SaveOp(S)),
+                    ParityExpect.OutcomeByKind(
+                        "write-binary-refused",
+                        "throws ArgumentException param=propertyName",
+                        efCore: "throws NotSupportedException",
+                        remote: ParityStep.StoreRejected,
+                        remoteEfCoreOnly: ParityStep.StoreRejected
+                    ),
+                    ParityExpect.Message(
+                        "write-binary-refused-message",
+                        ParityBackendKind.Ado,
+                        "OrderEntity has no excluded unbounded binary column with the property name"
+                    ),
+                    ParityExpect.Message(
+                        "write-binary-refused-message-in-memory",
+                        ParityBackendKind.InMemory,
+                        "OrderEntity has no excluded unbounded binary column with the property name"
+                    ),
+                    ParityExpect.StateRow(
+                        "write-binary-refused-rolled-back",
+                        "orders/10",
+                        "memo='first'",
+                        Order10Blobs
+                    ),
+                ],
+                new ParityBackendOptions(
+                    HookRules: [new ParityHookRule("Update:orders/10", behavior)]
+                ),
+                CompareWithBaseline: false
+            );
+        }
+
         // 前の行の After が除外 blob を書き、後の行の After が投げると、行の更新も blob も巻き戻る（EF Core は blob の書き込みで
         // NotSupportedException になり、同じく巻き戻る。リモートは 500）
         yield return new(

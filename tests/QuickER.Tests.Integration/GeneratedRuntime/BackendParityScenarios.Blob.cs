@@ -479,6 +479,98 @@ public static partial class BackendParityScenarios
             ],
             CompareWithBaseline: false
         );
+
+        // リポジトリの protected の書き込み（WriteUnboundedBinaryColumnAsync）が書けるのは除外した無制限バイナリ列だけ。除外列
+        // （payload）は書け、除外していない列（memo）と注文に無いプロパティ名は、何も書かずに ArgumentException で断る。
+        // protected の口は QuickER 版（SQLite）とインメモリにだけあり、リモートの面にも EF Core にも無いので、この 2 つで比べる
+        yield return new(
+            "blob-protected-write-by-property-name-refuses-non-excluded-column",
+            Basic,
+            [
+                new WriteBlobByPropertyNameOp(10, nameof(OrderEntity.Payload), [0x09]),
+                ParityExpect.Outcome("protected-write-excluded-column-succeeds", "written=True"),
+                ParityExpect.StateRow(
+                    "protected-write-excluded-column-stored",
+                    "orders/10",
+                    "payload=09 thumb=0A"
+                ),
+                new MessageOp(
+                    new WriteBlobByPropertyNameOp(10, ParityHookRecorder.NonExcludedColumn, [0x07])
+                ),
+                ParityExpect.Outcome(
+                    "protected-write-non-excluded-column-is-refused",
+                    "throws ArgumentException param=propertyName"
+                ),
+                ParityExpect.Message(
+                    "protected-write-non-excluded-column-message",
+                    ParityBackendKind.Ado,
+                    "OrderEntity has no excluded unbounded binary column with the property name 'Memo'"
+                ),
+                ParityExpect.Message(
+                    "protected-write-non-excluded-column-message-in-memory",
+                    ParityBackendKind.InMemory,
+                    "OrderEntity has no excluded unbounded binary column with the property name 'Memo'"
+                ),
+                new MessageOp(
+                    new WriteBlobByPropertyNameOp(10, ParityHookRecorder.UnknownColumn, [0x07])
+                ),
+                ParityExpect.Outcome(
+                    "protected-write-unknown-column-is-refused",
+                    "throws ArgumentException param=propertyName"
+                ),
+                ParityExpect.StateRow(
+                    "protected-write-refused-keeps-row",
+                    "orders/10",
+                    "memo='first'",
+                    "payload=09 thumb=0A"
+                ),
+            ]
+        );
+
+        // 除外列に値を残した更新を断る守りは、更新する行だけを見る。削除する顧客（Removed）の下の、除外 blob に値を持つ Updated の
+        // 注文は更新されない（削除の分岐は子を更新しない）ので、どの実装先も断らずに保存し、顧客と注文が消える（DB の外部キーは
+        // CASCADE なので cascadeDelete に依らない）。cascadeDelete が偽の保存は注文を子孫として消さないので、注文を消すのは DB の
+        // 参照動作になる（インメモリの受け入れた差＝P1）。更新する行そのものの守りは blob-excluded-columns-read-and-write-guard が持つ
+        foreach (var cascadeDelete in new[] { true, false })
+        {
+            yield return new(
+                cascadeDelete
+                    ? "blob-guard-skips-updated-child-under-removed-parent"
+                    : "blob-guard-skips-updated-child-under-removed-parent-without-cascade-delete",
+                [
+                    .. Basic,
+                    new SeedOp(new CustomerRow(3, "Carol")),
+                    new SeedOp(new OrderRow(30, 3, 9m, Payload: [0x01], Thumb: [0x02])),
+                ],
+                [
+                    new NewRootOp(S, new CustomerRow(3, "Carol"), RowState.Removed),
+                    new AddChildOp(
+                        S,
+                        "customers/3",
+                        new OrderRow(30, 3, 9m, "edited", Payload: [0x0F], Thumb: [0x0E]),
+                        RowState.Updated
+                    ),
+                    cascadeDelete
+                        ? new SaveOp(S, new(CascadeDelete: true))
+                        : new DeviatingOp(
+                            new SaveOp(S, new(CascadeDelete: false)),
+                            ParityDeviation.ParentDeleteWithChildren
+                        ),
+                    ParityExpect.Succeeds("removed-parent-save-succeeds"),
+                    ParityExpect.StateKeys(
+                        "removed-parent-and-child-gone",
+                        "customers/1",
+                        "customers/2",
+                        "orders/10",
+                        "orders/11",
+                        "orders/12",
+                        "order_lines/100",
+                        "order_lines/101",
+                        "order_lines/102"
+                    ),
+                ]
+            );
+        }
     }
 
     /// <summary>種まきの後の保存先の行のキー（NOT NULL の列への null を断ったときに変わらない並び）</summary>

@@ -413,8 +413,9 @@ public class CSharpCodeGenerationServiceTests
         content
             .Should()
             .Contain(
-                "$\"UPDATE {tableName} SET {updateSetClause} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id;\""
-            );
+                "$\"UPDATE {tableName} SET {updateSetClause} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = {UpdateKeyParameterName};\""
+            )
+            .And.Contain("private const string UpdateKeyParameterName = \"@key_id\";");
         content
             .Should()
             .Contain(
@@ -1611,11 +1612,14 @@ public class CSharpCodeGenerationServiceTests
         var content = result
             .Files.Single(f => f.FileName.EndsWith(".g.cs", StringComparison.Ordinal))
             .Content;
-        // 版条件は @originalRowVersion・新版の返却は OUTPUT INSERTED
+        // 版条件は @original_row_version・新版の返却は OUTPUT INSERTED
         content
             .Should()
             .Contain("OUTPUT INSERTED.")
-            .And.Contain("{rowVersionColumn} = @originalRowVersion;");
+            .And.Contain("{rowVersionColumn} = {OriginalRowVersionParameterName};")
+            .And.Contain(
+                "private const string OriginalRowVersionParameterName = \"@original_row_version\";"
+            );
         content.Should().Contain("was modified by another user");
     }
 }

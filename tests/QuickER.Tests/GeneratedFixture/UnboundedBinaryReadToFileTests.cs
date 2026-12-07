@@ -137,19 +137,38 @@ public sealed class UnboundedBinaryReadToFileTests : IDisposable
     /// <remarks>
     /// ランタイムのパッケージは QuickER.Platform を参照できないので、一時ファイルの名前の規則を写しで持つ。
     /// アプリの原子的な書き込み（<see cref="AtomicFile.TemporaryPathFor"/>）と同じ形であることを、読み取りの途中に
-    /// できる一時ファイルの名前で確かめる（同じ判定で残骸として扱える）。
+    /// できる一時ファイルの名前で確かめる（同じ判定で残骸として扱える）。元の名前は UTF-8 の 218 バイトに収まるよう、
+    /// 文字を割らずに先頭を残して切る（足す部分は 37 バイト）。文字数で切ると、日本語の名前の一時ファイルが
+    /// Linux・macOS の 255 バイトを超えて書き込みが必ず失敗する（Windows では起きないので、バイト数で表明する）。
     /// </remarks>
     [Theory(
-        DisplayName = "一時ファイルの名前は、アプリの原子的な書き込みと同じ形で、長い名前でも 255 文字に収まる"
+        DisplayName = "一時ファイルの名前は、アプリの原子的な書き込みと同じ形で、長い名前でも UTF-8 の 255 バイトに収まる"
     )]
-    [InlineData("out.bin")]
-    [InlineData(null)]
-    public async Task TemporaryFile_FollowsAtomicFileNaming(string? fileName)
+    [InlineData("short")]
+    [InlineData("ascii-long")]
+    [InlineData("cjk-long")]
+    [InlineData("four-byte-across-cut")]
+    [InlineData("four-byte-before-cut")]
+    public async Task TemporaryFile_FollowsAtomicFileNaming(string shape)
     {
-        var destination = Path.Combine(
-            _directory.FullName,
-            fileName ?? new string('x', 250) + ".bin"
-        );
+        // 名前の形：短い名前・ASCII の長い名前（文字数とバイト数が同じ）・日本語の名前（80 字で 240 バイト＝文字数では
+        // 切らない長さ）・4 バイト文字が 218 バイトの切れ目をまたぐ名前・4 バイト文字の直後が切れ目の名前
+        var fileName = shape switch
+        {
+            "short" => "out.bin",
+            "ascii-long" => new string('x', 250) + ".bin",
+            "cjk-long" => string.Concat(Enumerable.Repeat("\u3042", 80)) + ".bin",
+            "four-byte-across-cut" => new string('a', 215)
+                + "\U0001F600"
+                + new string('b', 20)
+                + ".bin",
+            "four-byte-before-cut" => new string('a', 214)
+                + "\U0001F600"
+                + new string('b', 20)
+                + ".bin",
+            _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, null),
+        };
+        var destination = Path.Combine(_directory.FullName, fileName);
         string? temporaryName = null;
 
         await RuntimeBinaryColumns.ReadToFileAsync(
@@ -167,7 +186,14 @@ public sealed class UnboundedBinaryReadToFileTests : IDisposable
 
         temporaryName.Should().NotBeNull();
         AtomicFile.IsTemporaryFileName(temporaryName!).Should().BeTrue();
-        temporaryName!.Length.Should().BeLessThanOrEqualTo(255);
+        System.Text.Encoding.UTF8.GetByteCount(temporaryName!).Should().BeLessThanOrEqualTo(255);
+        temporaryName!
+            [..^37]
+            .Should()
+            .Be(
+                Path.GetFileName(AtomicFile.TemporaryPathFor(destination))[..^37],
+                "元の名前の残し方はアプリの原子的な書き込みと同じ"
+            );
         File.ReadAllBytes(destination).Should().Equal("v"u8.ToArray());
     }
 

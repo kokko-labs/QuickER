@@ -251,6 +251,24 @@ public sealed class EditModelScenarioTests
                 .Model(final.Target)
                 .RowState.Should()
                 .Be(final.RowState, $"{final.Target} の RowState");
+
+            if (final.Input is { } inputText)
+            {
+                world.Input(final.Target).Should().Be(inputText, $"{final.Target} の入力文字列");
+            }
+
+            if (final.InputError is { } inputError)
+            {
+                world
+                    .HasInputError(final.Target)
+                    .Should()
+                    .Be(inputError, $"{final.Target} の欄のエラーの有無");
+            }
+        }
+
+        if (input.ExpectedStore is { } store)
+        {
+            world.StoreRows().Should().Equal(store, "最後の店の行");
         }
 
         if (input.ExpectedRemovedCount is { } removedCount)
@@ -264,10 +282,12 @@ public sealed class EditModelScenarioTests
     }
 }
 
-/// <summary>em-row-edit の行の世界：Mapper で読み込んだ根（注文 1 件と単一の子を持つ）と、IsEditing の通知の数</summary>
+/// <summary>em-row-edit の行の世界：Mapper で読み込んだ根（注文 1 件と単一の子を持つ）と、同じ行を持つインメモリの店と、IsEditing の通知の数</summary>
 internal sealed class RowEditWorld
 {
     private readonly Dictionary<RowEditTarget, int> _notified = [];
+    private readonly InMemoryDataStore _store = new();
+    private CustomerEntity? _built;
 
     private RowEditWorld(CustomerEditModel root, OrderEditModel order)
     {
@@ -305,6 +325,7 @@ internal sealed class RowEditWorld
         }
 
         var world = new RowEditWorld(root, order);
+        world.Seed();
 
         foreach (var target in Enum.GetValues<RowEditTarget>())
         {
@@ -374,6 +395,19 @@ internal sealed class RowEditWorld
 
         MarkGraphUnchanged(entity);
         return entity;
+    }
+
+    /// <summary>読み込んだ行（顧客 1・注文 100・プロフィール 10）を店へ書く（保存の手が読む店を根と同じ行にする）</summary>
+    private void Seed()
+    {
+        var customer = BuildEntity(100m);
+        EntityBaseCore[] rows = [customer, .. customer.Orders, customer.CustomerProfile!];
+
+        foreach (var row in rows)
+        {
+            row.MarkAdded();
+            _store.Put(row);
+        }
     }
 
     /// <summary>Entity のグラフを全部 Unchanged にする（読み込んだ行・書いた行に見立てる）</summary>
@@ -455,6 +489,72 @@ internal sealed class RowEditWorld
         Mapper.AcceptSaved(Root, entity);
     }
 
+    /// <summary>根を保存用に組み立て、組み立てた Entity のグラフを覚える（<see cref="Save"/> と <see cref="AcceptBuilt"/> が使う）</summary>
+    public void BuildForSave() => _built = Mapper.CreateEntity(Root, includeRemoved: true);
+
+    /// <summary>覚えた組み立てをインメモリの店へ保存する</summary>
+    /// <param name="hooks">保存のフック（null は無し）</param>
+    public void Save(ISaveHookRegistry? hooks = null) =>
+        new InMemoryCustomerRepository(_store, hooks).SaveAsync(Built).GetAwaiter().GetResult();
+
+    /// <summary>覚えた組み立てを保存した結果として Mapper の AcceptSaved で受け入れる</summary>
+    public void AcceptBuilt() => Mapper.AcceptSaved(Root, Built);
+
+    /// <summary>次の保存：根を保存用に組み立て直してフックなしで店へ保存する（受け入れない）</summary>
+    public void SaveNext()
+    {
+        BuildForSave();
+        Save();
+    }
+
+    /// <summary>店の行（表/キーの順。顧客は Balance も持つ）</summary>
+    public IReadOnlyList<string> StoreRows() =>
+        [
+            .. _store
+                .Snapshot<CustomerEntity>()
+                .OrderBy(customer => customer.CustomerId)
+                .Select(customer =>
+                    $"customers/{customer.CustomerId} balance={EditModelScenarioRows.RenderValue(customer.Balance)}"
+                ),
+            .. _store
+                .Snapshot<OrderEntity>()
+                .OrderBy(order => order.OrderId)
+                .Select(order => $"orders/{order.OrderId}"),
+            .. _store
+                .Snapshot<CustomerProfileEntity>()
+                .OrderBy(profile => profile.ProfileId)
+                .Select(profile => $"profiles/{profile.ProfileId}"),
+        ];
+
+    /// <summary>対象の比べる欄の入力文字列（根は BindingBalance・単一の子は BindingBio・要素は BindingMemo）</summary>
+    public string Input(RowEditTarget target) =>
+        target switch
+        {
+            RowEditTarget.Root => Root.BindingBalance,
+            RowEditTarget.Profile => Root.CustomerProfile!.BindingBio,
+            RowEditTarget.Order => Order.BindingMemo,
+            _ => throw new ArgumentOutOfRangeException(nameof(target), target, null),
+        };
+
+    /// <summary>対象の比べる欄にエラーがあるか</summary>
+    public bool HasInputError(RowEditTarget target) =>
+        Model(target)
+            .GetErrors(
+                target switch
+                {
+                    RowEditTarget.Root => nameof(CustomerEditModel.BindingBalance),
+                    RowEditTarget.Profile => nameof(CustomerProfileEditModel.BindingBio),
+                    RowEditTarget.Order => nameof(OrderEditModel.BindingMemo),
+                    _ => throw new ArgumentOutOfRangeException(nameof(target), target, null),
+                }
+            )
+            .Cast<object>()
+            .Any();
+
+    /// <summary>覚えた組み立て（組み立てる前に読むと投げる）</summary>
+    private CustomerEntity Built =>
+        _built ?? throw new InvalidOperationException("保存用の組み立ての手の前に組み立てを読んだ");
+
     /// <summary>対象がこの手で出した IsEditing の通知の数</summary>
     public int Notified(RowEditTarget target) => _notified.GetValueOrDefault(target);
 
@@ -463,7 +563,7 @@ internal sealed class RowEditWorld
 }
 
 /// <summary>
-/// <see cref="CustomerEditModel"/> のテスト用の行の編集のフック（em-row-edit）。投げるかはインスタンスに持ち（表の行は並列に流れる）、
+/// <see cref="CustomerEditModel"/> のテスト用の行の編集のフックと確定値の変更のフック（em-row-edit）。投げるか・書くかはインスタンスに持ち（表の行は並列に流れる）、
 /// 既定では何もしないので、ほかのテストの振る舞いは変わらない
 /// </summary>
 public sealed partial class CustomerEditModel
@@ -479,6 +579,19 @@ public sealed partial class CustomerEditModel
     partial void OnEndEdit() => ThrowIfRequested();
 
     partial void OnCancelEdit() => ThrowIfRequested();
+
+    /// <summary>Name の確定値が変わるたびに Balance の確定値へ書く値（null は書かない。既定は null）</summary>
+    internal decimal? BalanceOnNameEdit { get; set; }
+
+    /// <summary>Name の確定値が変わったら、頼まれた値を Balance の確定値へ書く（Balance の入力文字列は書かない）</summary>
+    /// <param name="propertyName">変わった確定値のプロパティ名</param>
+    protected override void OnConfirmedValueChanged(string propertyName)
+    {
+        if (propertyName == nameof(Name) && BalanceOnNameEdit is { } balance)
+        {
+            Balance = balance;
+        }
+    }
 
     /// <summary>投げるように頼まれていれば投げる</summary>
     private void ThrowIfRequested()
@@ -641,7 +754,14 @@ internal sealed record RowEditValue(RowEditTarget Target, string Value);
 /// <param name="Target">モデル</param>
 /// <param name="Value">値（<see cref="RowEditWorld.Value"/> の形）</param>
 /// <param name="RowState">RowState</param>
-internal sealed record RowEditFinal(RowEditTarget Target, string Value, RowState RowState);
+internal sealed record RowEditFinal(RowEditTarget Target, string Value, RowState RowState)
+{
+    /// <summary>入力文字列の期待（<see cref="RowEditWorld.Input"/> の形。null は照合しない）</summary>
+    public string? Input { get; init; }
+
+    /// <summary>比べる欄にエラーがあるかの期待（null は照合しない）</summary>
+    public bool? InputError { get; init; }
+}
 
 /// <summary>em-row-edit の行の入力</summary>
 /// <param name="Steps">手の並び</param>
@@ -650,11 +770,13 @@ internal sealed record RowEditFinal(RowEditTarget Target, string Value, RowState
 /// <param name="ExpectedObserved"><see cref="RowEditWorld.Observed"/> の期待（null は空）</param>
 /// <param name="NewOrder">手の対象の要素を足した新しい行にするか（<see cref="RowEditWorld.Create"/>）</param>
 /// <param name="ExpectedRemovedCount">最後の Orders の削除の追跡の数（null は照合しない）</param>
+/// <param name="ExpectedStore">最後の店の行（<see cref="RowEditWorld.StoreRows"/> の形。null は照合しない）</param>
 internal sealed record EditModelRowEditCase(
     IReadOnlyList<RowEditStep> Steps,
     IReadOnlyList<RowEditFinal> Finals,
     Action<RowEditWorld>? OnRootRaised = null,
     IReadOnlyList<string>? ExpectedObserved = null,
     bool NewOrder = false,
-    int? ExpectedRemovedCount = null
+    int? ExpectedRemovedCount = null,
+    IReadOnlyList<string>? ExpectedStore = null
 );

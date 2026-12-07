@@ -91,6 +91,32 @@ internal static class BackendParityNotGenerated
                     )
                     .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
                 NotGenerated
+                    .Accepted(
+                        "added-under-removed-parent",
+                        "削除の印を付けた親の下に置いた新しい（Added の）行",
+                        "削除する親の下の新しい行は DB に無いので消さないこと（同じキーの行が同じ保存の別の親の下・グラフの外にあっても残ること）と、フックの回数と順が変わらないことは、実装先ごとの値（残る行・フックの列）を期待の手で書く必要があり、決まった形のシナリオが受け持つ。乱数の列の削除は読み込んだ行だけにする",
+                        Parity + "（行 `graph-delete-added-under-removed-*`）"
+                    )
+                    .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
+                NotGenerated
+                    .Pending(
+                        "unique-child-unfilled-foreign-key",
+                        "外部キーを含む一意制約を持つカスケードの子の表で、親の値で埋める未設定の外部キーの新しい行が、同じ保存の削除する行の一意な値を取る形",
+                        "後の区切り（BackendParity の世界の拡張）",
+                        "BackendParityFixture の図に UNIQUE(親の外部キー, code) のカスケードの子の表が無い（世界は広げない）。書く順の判定（新しい行を削除の後へ回すか）は手書きのエンティティの判定の行が受け持つ",
+                        "`GraphSaveOrderTests`（行 `hold-back-unfilled-fk-*`）"
+                    )
+                    .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
+                NotGenerated
+                    .Pending(
+                        "composite-key-cascade-child",
+                        "主キーが複数列のカスケードの子の表（最初の列だけ同じ 2 行の書く順と整合の検査）",
+                        "後の区切り（BackendParity の世界の拡張）",
+                        "BackendParityFixture の図の主キーは全部 1 列。QuickER 版とインメモリは主キーが 1 列でない表の Repository を作らないので、届くのは EF Core 版だけ。行のキーを全 [Key] の組で数えることは手書きのエンティティの判定の行が受け持つ",
+                        "`GraphSaveOrderTests`（行 `composite-key-*`）"
+                    )
+                    .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
+                NotGenerated
                     .Pending(
                         "other-dialects",
                         "SQLite 以外の方言の乱数の列",
@@ -108,6 +134,24 @@ internal static class BackendParityNotGenerated
                         NotGenerated.Unguarded
                     )
                     .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
+                NotGenerated
+                    .Pending(
+                        "inmemory-other-writer-deletes-replaced-row",
+                        "同じ保存で削除して同じキーで足した行を、インメモリのストアの公開（Publish）の前に他者が消す形（API レビューの D15）",
+                        "後の区切り（インメモリの並行の書き手）",
+                        "乱数の列は 1 つの書き手の操作の列で、保存の途中（After のフックの待ち）にストアへ書く他者を作らない。インメモリの公開は基準の行（削除した古い行）が消えていると、ステージが新しい行でも NotFound で断るが、DB は削除 0 行を許して挿入が通る。決まった形の行も無い（逐次の割り込みの形は InMemoryStoreAtomicityTests の Publish の行で表せる）",
+                        NotGenerated.Unguarded
+                    )
+                    .InCells(Feature, "InMemory"),
+                NotGenerated
+                    .Pending(
+                        "inmemory-other-writer-during-blob-write",
+                        "After のフックの blob の書き込みか、除外した無制限バイナリ列を引き継ぐ更新（PreserveUnset）の後、インメモリのストアの公開の前に他者が同じ行の別の列・blob を書く形（API レビューの D16。版なしの型と ForceOverwrite）",
+                        "後の区切り（インメモリの並行の書き手）",
+                        "乱数の列は保存の途中にストアへ書く他者を作らない。インメモリは blob の書き込み・引き継いだ blob を行全体のステージにし、版なしと ForceOverwrite の公開が行全体を置くので、他者が変えた別の列・blob が古い値へ戻る（DB の blob の書き込みは blob だけの UPDATE で、UPDATE は除外した列に触れない）。版あり × Optimistic は Modified で止まるので届かない",
+                        NotGenerated.Unguarded
+                    )
+                    .InCells(Feature, "InMemory"),
             ]
         )
         {

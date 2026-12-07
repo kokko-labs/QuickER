@@ -56,6 +56,14 @@ namespace QuickER.Tests.GeneratedConcurrencyFixture;
 /// （<see cref="AddExcludedBlobAlternateKeyTables"/>）。
 /// </para>
 /// <para>
+/// あわせて、文字列と <c>binary(4)</c> の主キーに行バージョンと除外する無制限バイナリ列を持つ 2 表（<c>folios</c>・<c>seals</c>）を置く
+/// （<see cref="AddHookRereadKeyTables"/>）。
+/// </para>
+/// <para>
+/// あわせて、キーでない列の名前が <c>id</c>・<c>original_row_version</c> の親子の 2 表（<c>things</c>・<c>thing_parts</c>）を置く
+/// （<see cref="AddIdNamedColumnTables"/>）。
+/// </para>
+/// <para>
 /// あわせて「DB 採番列は EditModel の入力必須にしない」も本図で固定する。VO 有無に依らず rowversion 列は
 /// <c>IsRequired=false</c>／Mapper は「入力があるときだけ代入」になり、新規行の EditModel 保存が成立する。
 /// </para>
@@ -458,6 +466,8 @@ public static class ConcurrencyFixtureDefinition
         AddKeyShapeTables(diagram);
         AddOffsetAlternateKeyTables(diagram);
         AddExcludedBlobAlternateKeyTables(diagram);
+        AddHookRereadKeyTables(diagram);
+        AddIdNamedColumnTables(diagram);
 
         return diagram;
     }
@@ -572,6 +582,136 @@ public static class ConcurrencyFixtureDefinition
         );
     }
 
+    private static readonly Guid FolioId = new("af000000-0000-0000-0000-000000000001");
+    private static readonly Guid FolioPkColId = new("af000000-0000-0000-0000-000000000002");
+    private static readonly Guid FolioTitleColId = new("af000000-0000-0000-0000-000000000003");
+    private static readonly Guid FolioRowVerColId = new("af000000-0000-0000-0000-000000000004");
+    private static readonly Guid FolioScanColId = new("af000000-0000-0000-0000-000000000005");
+    private static readonly Guid SealId = new("af000000-0000-0000-0000-000000000011");
+    private static readonly Guid SealPkColId = new("af000000-0000-0000-0000-000000000012");
+    private static readonly Guid SealTitleColId = new("af000000-0000-0000-0000-000000000013");
+    private static readonly Guid SealRowVerColId = new("af000000-0000-0000-0000-000000000014");
+    private static readonly Guid SealImageColId = new("af000000-0000-0000-0000-000000000015");
+
+    /// <summary>
+    /// 文字列と <c>binary(4)</c> の主キーに、行バージョンと除外する無制限バイナリ列を持つ 2 表を足す
+    /// （<c>SaveHookAdoSqlServerBinaryWriteRuntimeTests</c> のキーの型の水準）
+    /// </summary>
+    /// <remarks>
+    /// <c>folios</c>: <c>folio_code</c>（nvarchar(36)・PK＝GuidKey の値オブジェクト）／<c>folio_title</c>（nvarchar(30)・NOT NULL）／
+    /// <c>row_ver</c>（rowversion・NOT NULL）／<c>folio_scan</c>（varbinary(max)・NULL 許容・除外する無制限バイナリ列）。<c>seals</c>:
+    /// <c>seal_hash</c>（binary(4)・PK）／<c>seal_title</c>（nvarchar(30)・NOT NULL）／<c>row_ver</c>（rowversion・NOT NULL）／
+    /// <c>seal_image</c>（varbinary(max)・NULL 許容・除外する無制限バイナリ列）。外部キーは持たない。
+    /// </remarks>
+    private static void AddHookRereadKeyTables(ErDiagram diagram)
+    {
+        diagram.Entities.Add(
+            KeyShapeTable(
+                FolioId,
+                "folios",
+                KeyShapeKey(FolioPkColId, "folio_code", "nvarchar(36)"),
+                KeyShapeText(FolioTitleColId, "folio_title"),
+                RowVersionColumn(FolioRowVerColId),
+                ExcludedBlobColumn(FolioScanColId, "folio_scan")
+            )
+        );
+        diagram.Entities.Add(
+            KeyShapeTable(
+                SealId,
+                "seals",
+                KeyShapeKey(SealPkColId, "seal_hash", "binary(4)"),
+                KeyShapeText(SealTitleColId, "seal_title"),
+                RowVersionColumn(SealRowVerColId),
+                ExcludedBlobColumn(SealImageColId, "seal_image")
+            )
+        );
+    }
+
+    private static readonly Guid ThingId = new("ae000000-0000-0000-0000-000000000001");
+    private static readonly Guid ThingPkColId = new("ae000000-0000-0000-0000-000000000002");
+    private static readonly Guid ThingTextColId = new("ae000000-0000-0000-0000-000000000003");
+    private static readonly Guid ThingIdColId = new("ae000000-0000-0000-0000-000000000004");
+    private static readonly Guid ThingOriginalRowVersionColId = new(
+        "ae000000-0000-0000-0000-000000000005"
+    );
+    private static readonly Guid ThingRowVerColId = new("ae000000-0000-0000-0000-000000000006");
+    private static readonly Guid ThingPartId = new("ae000000-0000-0000-0000-000000000011");
+    private static readonly Guid ThingPartPkColId = new("ae000000-0000-0000-0000-000000000012");
+    private static readonly Guid ThingPartFkColId = new("ae000000-0000-0000-0000-000000000013");
+    private static readonly Guid ThingPartTextColId = new("ae000000-0000-0000-0000-000000000014");
+    private static readonly Guid ThingPartIdColId = new("ae000000-0000-0000-0000-000000000015");
+    private static readonly Guid RelThingParts = new("ae000000-0000-0000-0000-000000000101");
+
+    /// <summary>
+    /// キーでない列の名前が UPDATE のキーと版のパラメータの名前に重なりうる親子の 2 表を足す
+    /// （<c>BackendParitySqlServerRuntimeTests</c> のキーと表名の形 <c>IdNamedColumns</c>）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>things</c>: <c>thing_id</c>（int・PK）／<c>thing_text</c>（nvarchar(30)・NOT NULL）／<c>id</c>（int・NOT NULL＝プロパティ <c>Id</c>）／
+    /// <c>original_row_version</c>（int・NOT NULL＝プロパティ <c>OriginalRowVersion</c>）／<c>row_ver</c>（rowversion・NOT NULL＝版つきの更新・強制の更新）。
+    /// <c>thing_parts</c>: <c>thing_part_id</c>（int・PK）／<c>thing_id</c>（int・<c>things</c> への FK・ON DELETE CASCADE）／
+    /// <c>thing_part_text</c>（nvarchar(30)・NOT NULL）／<c>id</c>（int・NOT NULL＝版の無い表の更新）。
+    /// </para>
+    /// <para>
+    /// 列 <c>id</c> は 2 表で同じ定義なので、値オブジェクトは 1 つ（<c>IdValue</c>）にまとまる（<c>row_ver</c> と同じ）。
+    /// </para>
+    /// </remarks>
+    private static void AddIdNamedColumnTables(ErDiagram diagram)
+    {
+        AddKeyShapePair(
+            diagram,
+            KeyShapeTable(
+                ThingId,
+                "things",
+                KeyShapeKey(ThingPkColId, "thing_id", "int"),
+                KeyShapeText(ThingTextColId, "thing_text"),
+                IntColumn(ThingIdColId, "id"),
+                IntColumn(ThingOriginalRowVersionColId, "original_row_version"),
+                RowVersionColumn(ThingRowVerColId)
+            ),
+            KeyShapeTable(
+                ThingPartId,
+                "thing_parts",
+                KeyShapeKey(ThingPartPkColId, "thing_part_id", "int"),
+                KeyShapeReference(ThingPartFkColId, "thing_id", "int"),
+                KeyShapeText(ThingPartTextColId, "thing_part_text"),
+                IntColumn(ThingPartIdColId, "id")
+            ),
+            RelThingParts,
+            ThingPkColId,
+            ThingPartFkColId,
+            "FK_thing_parts_things"
+        );
+    }
+
+    private static Column RowVersionColumn(Guid id) =>
+        new()
+        {
+            Id = id,
+            Name = "row_ver",
+            DataType = "rowversion",
+            IsNullable = false,
+        };
+
+    private static Column ExcludedBlobColumn(Guid id, string name) =>
+        new()
+        {
+            Id = id,
+            Name = name,
+            DataType = "varbinary(max)",
+            IsNullable = true,
+        };
+
+    private static Column IntColumn(Guid id, string name) =>
+        new()
+        {
+            Id = id,
+            Name = name,
+            DataType = "int",
+            IsNullable = false,
+        };
+
     private static readonly Guid SlotId = new("ac000000-0000-0000-0000-000000000001");
     private static readonly Guid SlotPkColId = new("ac000000-0000-0000-0000-000000000002");
     private static readonly Guid SlotStartsAtColId = new("ac000000-0000-0000-0000-000000000003");
@@ -678,7 +818,16 @@ public static class ConcurrencyFixtureDefinition
 
     /// <summary>キーと表名の形の表の名前（SQL Server の系統の 2 者比較のケース <c>key-shape-*</c> が使う）</summary>
     public static IReadOnlyList<string> KeyShapeTableNames { get; } =
-    ["vouchers", "voucher_uses", "badges", "badge_marks", "dbo.zones", "dbo.zone_notes"];
+    [
+        "vouchers",
+        "voucher_uses",
+        "badges",
+        "badge_marks",
+        "dbo.zones",
+        "dbo.zone_notes",
+        "things",
+        "thing_parts",
+    ];
 
     private static readonly Guid VoucherId = new("ab100000-0000-0000-0000-000000000001");
     private static readonly Guid VoucherPkColId = new("ab100000-0000-0000-0000-000000000002");

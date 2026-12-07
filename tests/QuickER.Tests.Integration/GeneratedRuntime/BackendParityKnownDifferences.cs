@@ -135,6 +135,20 @@ public static class BackendParityKnownDifferences
             "区切り 39",
             SameKeyReplaceReason
         ),
+        Accepted(
+            "remote-replace-same-key-none-skipped-inserts-new-child",
+            EfCore,
+            "outcome",
+            "区切り 39",
+            SameKeyReplaceReason
+        ),
+        Accepted(
+            "remote-replace-same-key-none-skipped-inserts-new-child",
+            RemoteEfCoreOnly,
+            "outcome",
+            "区切り 39",
+            SameKeyReplaceReason
+        ),
         // Save フックの段の並び（受容・直さない）: 保存が制約で断られたとき、QuickER 版は行ごとに Before→文なので、断られた行より
         // 後の行の Before は走らない。EF Core は Before を全部走らせてから文を流すので、同じ保存の後の行（編集した連絡先）の
         // Before も記録に残る。断られた保存なので、ほかの観点（戻り値・保存先・メモリ）はそろう

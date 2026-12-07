@@ -458,62 +458,14 @@ internal static class EditModelOpDimensions
             return false;
         }
 
-        // 位置 F の Clear はコレクションの群だけ（段 1 の Clear と同じ）
-        if (stage2Move == EmMove.Clear && group.TargetKind != EmTargetKind.Element)
-        {
-            return false;
-        }
-
-        // 段 2 の取り消しの水準は、段 1 が開いたまま残した行の編集を取り消す手（開いた行の編集が無ければ取り消す手が無い）
-        return stage2Move != EmMove.CancelEdit || EditOpenAfter(group, move1, move2);
+        // 位置 F の Clear はコレクションの群だけ（段 1 の Clear と同じ）。段 2 の取り消しの水準は開いた行の編集が無くても呼べる
+        // （CancelEdit は行の編集が開いていなければ何もしない）
+        return stage2Move != EmMove.Clear || group.TargetKind == EmTargetKind.Element;
     }
 
     /// <summary>段 1 の 2 手の後に対象がコレクションの外にあるか（コレクションの要素の群）</summary>
     private static bool TargetOffAfter(string move1, string move2) =>
         TakesTargetOff.Contains(move2) || (TakesTargetOff.Contains(move1) && move2 != "RS");
-
-    /// <summary>段 1 の 2 手の後に対象の行の編集が開いているか</summary>
-    /// <remarks>
-    /// 開くのは BeginMark だけ。閉じるのは、行の編集を取り消す手（BeginEdit…CancelEdit の手は開いた編集を取り消して閉じる）と、
-    /// コレクションにある要素を外す手（Remove・置き換え・Clear は外す要素の行の編集を手放す）。単一の子の null の代入と親を外す手は、
-    /// 対象の行の編集に触らない。
-    /// </remarks>
-    private static bool EditOpenAfter(EmGroup group, string move1, string move2)
-    {
-        var open = false;
-        var inCollection = group.TargetKind == EmTargetKind.Element;
-
-        foreach (var move in new[] { move1, move2 })
-        {
-            switch (move)
-            {
-                case "BM":
-                    open = true;
-                    break;
-                case "BE":
-                case "BN":
-                    open = false;
-                    break;
-                case "BR":
-                    open = false;
-                    inCollection = false;
-                    break;
-                case "RM" or "RP" or "CL" when group.TargetKind == EmTargetKind.Element:
-                    if (inCollection)
-                    {
-                        open = false;
-                        inCollection = false;
-                    }
-
-                    break;
-                case "RS" when group.TargetKind == EmTargetKind.Element:
-                    inCollection = true;
-                    break;
-            }
-        }
-
-        return open;
-    }
 
     /// <summary>呼べる完成した割り当ての射影を作る</summary>
     private static HashSet<string> BuildCallableProjections()

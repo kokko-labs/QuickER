@@ -144,9 +144,107 @@ public static partial class BackendParityScenarios
     /// 下に変更の無い行だけなら、削除の道だけが消すので断らない
     /// </summary>
     private static IEnumerable<ParityScenario> UnchangedTwiceDeletionScenarios() =>
-        from paths in UnchangedTwiceDeletionPaths
-        from below in UnchangedTwiceDeletionBelow
-        select UnchangedTwiceDeletion(paths, below);
+        (
+            from paths in UnchangedTwiceDeletionPaths
+            from below in UnchangedTwiceDeletionBelow
+            select UnchangedTwiceDeletion(paths, below)
+        ).Concat(
+            from paths in UnchangedTwiceDeletionOtherPaths
+            from other in UnchangedTwiceDeletionOthers
+            from position in UnchangedTwiceDeletionOtherPositions
+            select UnchangedTwiceDeletionWithOther(paths, other, position)
+        );
+
+    /// <summary>同じキーの別のインスタンスを足す削除の道の組（削除の道と保存の道の 2 つの順）</summary>
+    internal static IReadOnlyList<string> UnchangedTwiceDeletionOtherPaths =>
+        ["deleted-then-saved", "saved-then-deleted"];
+
+    /// <summary>
+    /// 同じキーの別のインスタンスの水準（顧客 5 の更新・顧客 5 の削除・変更の無い顧客 5 の下の更新した注文 81）。無い形は
+    /// <see cref="UnchangedTwiceDeletion"/> が持つ
+    /// </summary>
+    internal static IReadOnlyList<string> UnchangedTwiceDeletionOthers =>
+        ["updated", "removed", "updated-order"];
+
+    /// <summary>別のインスタンスを置く根の位置（複数形の SaveAsync の並びの最後・最初）</summary>
+    internal static IReadOnlyList<string> UnchangedTwiceDeletionOtherPositions => ["last", "first"];
+
+    /// <summary>
+    /// 変更の無い顧客 5（A）に、削除する顧客 6（R）の紹介先のコレクションと、変更の無い顧客 6 の別のインスタンス（H）の紹介先の
+    /// コレクションの 2 つの道で届かせ、同じキーの顧客 5 の別のインスタンス（B）を足して、R・H・B を複数形の SaveAsync へ渡す。
+    /// H は新しい紹介先（顧客 7）を持つので保存の道として歩かれる（変更の無い根は歩かれない）。どちらの道が先でも、削除の道が
+    /// 1 本でも届いたインスタンスは削除する行に数え、B の変更（更新・削除・下の更新した注文）と合わせて同じ行を 2 回書くので、
+    /// どの実装先も書く前に断る（道の順で答えを変えない。分岐の軸の台帳の項目 m6api-a1-second-arrival-deleted が照らす行）
+    /// </summary>
+    private static ParityScenario UnchangedTwiceDeletionWithOther(
+        string paths,
+        string other,
+        string position
+    )
+    {
+        var below = other == "updated-order" ? "unchanged" : "none";
+        var name = $"{UnchangedTwiceDeletionName(paths, below)}-other-{other}-{position}";
+        var unchangedBelow = below == "unchanged";
+        List<ParityOp> setup =
+        [
+            .. Basic,
+            new SeedOp(new CustomerRow(6, "Frank")),
+            new SeedOp(new CustomerRow(5, "Eve", Referrer: 6)),
+            .. unchangedBelow
+                ? [new SeedOp(new OrderRow(81, 5, 7m))]
+                : System.Array.Empty<ParityOp>(),
+        ];
+
+        var eve = new CustomerRow(5, "Eve", Referrer: 6);
+        List<ParityOp> ops =
+        [
+            new NewRootOp("R", new CustomerRow(6, "Frank"), RowState.Removed),
+            new NewRootOp("H", new CustomerRow(6, "Frank"), RowState.Unchanged),
+            new AddChildOp(
+                "H",
+                "customers/6",
+                new CustomerRow(7, "Gil", Referrer: 6),
+                RowState.Added
+            ),
+            new NewRootOp("A", eve, RowState.Unchanged),
+        ];
+
+        if (unchangedBelow)
+        {
+            ops.Add(
+                new AddChildOp("A", "customers/5", new OrderRow(81, 5, 7m), RowState.Unchanged)
+            );
+        }
+
+        switch (other)
+        {
+            case "updated":
+                ops.Add(
+                    new NewRootOp("B", new CustomerRow(5, "Eve2", Referrer: 6), RowState.Updated)
+                );
+                break;
+            case "removed":
+                ops.Add(new NewRootOp("B", eve, RowState.Removed));
+                break;
+            default:
+                ops.Add(new NewRootOp("B", eve, RowState.Unchanged));
+                ops.Add(
+                    new AddChildOp("B", "customers/5", new OrderRow(81, 5, 9m), RowState.Updated)
+                );
+                break;
+        }
+
+        ops.Add(new LinkRootCustomerOp("R", "customers/6", "A"));
+        ops.Add(new LinkRootCustomerOp("H", "customers/6", "A"));
+        List<string> roots = paths == "deleted-then-saved" ? ["R", "H"] : ["H", "R"];
+        roots.Insert(position == "first" ? 0 : roots.Count, "B");
+        ops.Add(new SaveManyCustomersOp(roots));
+        ops.Add(ParityExpect.Throws($"{name}-refused", "InvalidOperationException"));
+        ops.Add(ParityExpect.RawHooks($"{name}-fires-no-hook", []));
+        ops.Add(ParityExpect.StateRows($"{name}-writes-nothing", 10 + (unchangedBelow ? 1 : 0)));
+
+        return new ParityScenario(name, setup, ops);
+    }
 
     /// <summary>
     /// 顧客 5（紹介者は顧客 6）を変更なしで置き、削除する顧客 6（根）の紹介先のコレクションから届かせる。

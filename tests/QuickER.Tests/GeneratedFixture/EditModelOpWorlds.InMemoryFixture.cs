@@ -272,3 +272,25 @@ internal sealed class SkippingDeleteHook<TEntity> : ISaveHook<TEntity>
         CancellationToken cancellationToken = default
     ) => Task.FromResult(operation != SaveOperation.Delete);
 }
+
+/// <summary>書く行（挿入・更新）の値を書き換えてから通す Before フック（保存が画面と違う値を DB に書く形を作る。削除は触らずに通す）</summary>
+/// <typeparam name="TEntity">実体の型</typeparam>
+/// <param name="rewrite">書く行の実体へ当てる書き換え</param>
+internal sealed class RewritingHook<TEntity>(Action<TEntity> rewrite) : ISaveHook<TEntity>
+    where TEntity : EntityBaseCore
+{
+    /// <inheritdoc/>
+    public Task<bool> BeforeSaveAsync(
+        TEntity entity,
+        SaveOperation operation,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (operation != SaveOperation.Delete)
+        {
+            rewrite(entity);
+        }
+
+        return Task.FromResult(true);
+    }
+}

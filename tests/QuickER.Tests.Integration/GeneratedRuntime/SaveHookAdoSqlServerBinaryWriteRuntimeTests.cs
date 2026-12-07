@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -8,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using QuickER.Tests.GeneratedSqlServerBinaryFixture;
 using QuickER.Tests.TestSupport;
 using Xunit;
+using Conc = QuickER.Tests.GeneratedConcurrencyFixture;
 using SsBin = QuickER.Tests.GeneratedSqlServerBinaryFixture;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
@@ -65,10 +67,141 @@ public sealed class SaveHookAdoSqlServerBinaryWriteRuntimeTests(SqlServerContain
         return documents;
     }
 
-    [Fact(
-        DisplayName = "[SaveHook/版] After フックが同じ行の blob を書いても、保存の後の版は DB の版で、同じインスタンスを更新できる"
+    /// <summary>
+    /// After フックの形ごとに、保存の後の各行の版が DB の版か・次の更新が通るか競合か・最後の DB の値を検証する
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 行の名前は「表-キーの型-フックの形」。保存は blob を書いた行の版だけを読み直す。整数のキー（<c>documents</c>・<c>gadgets</c>）は
+    /// 行で絞り、文字列（GuidKey の <c>folios</c>）・<c>byte[]</c>（<c>binary(4)</c> の <c>seals</c>）のキーは、SQL Server の照合順序・末尾の空白・
+    /// 0x00 の詰めで序数の照合が書いた行を取りこぼすので、その型の書いた行を全部読み直す（偽の競合を出さない向きに倒す）。
+    /// </para>
+    /// <para>
+    /// 生 SQL で自分の行を変えた行は、読み直さなければ次の保存が <c>SaveConflictException(Modified)</c> になる。読み直しが生 SQL の変更を
+    /// 隠す制限は 2 つ：同じ行に blob と生 SQL を書いたとき（<c>gadgets-int-same-row-blob-and-sql</c>）と、文字列・<c>byte[]</c> のキーの同じ型の
+    /// 別の行に blob を書いたとき（<c>folios-string-other-row-sql</c>・<c>seals-binary-other-row-sql</c>）。どちらも次の更新が通り、生 SQL の値を
+    /// 上書きする今の振る舞いを固定する。
+    /// </para>
+    /// </remarks>
+    [Theory(
+        DisplayName = "[SaveHook/版] After フックが blob を書いた行だけ版を読み直し、生 SQL で変えたほかの行は次の保存が競合になる"
     )]
-    public async Task BlobWrittenInHook_EntityCarriesStoredVersion()
+    [InlineData("documents-int-same-row-blob")]
+    [InlineData("gadgets-int-same-row-blob")]
+    [InlineData("gadgets-int-other-row-sql")]
+    [InlineData("gadgets-int-other-type-sql")]
+    [InlineData("gadgets-int-same-row-blob-and-sql")]
+    [InlineData("folios-string-same-row-blob")]
+    [InlineData("folios-string-other-row-sql")]
+    [InlineData("seals-binary-same-row-blob")]
+    [InlineData("seals-binary-other-row-sql")]
+    public async Task HookWrites_RereadOnlyRowsWithWrittenBlob(string shape)
+    {
+        var lines = shape switch
+        {
+            "documents-int-same-row-blob" => await DocumentsSameRowBlobAsync(),
+            "gadgets-int-same-row-blob" => await RunConcurrencyAsync(
+                Gadgets,
+                new() { [1] = HookAct.Blob },
+                saveBoth: false
+            ),
+            "gadgets-int-other-row-sql" => await RunConcurrencyAsync(
+                Gadgets,
+                new() { [1] = HookAct.Sql, [2] = HookAct.Blob },
+                saveBoth: true
+            ),
+            "gadgets-int-other-type-sql" => await GadgetsOtherTypeSqlAsync(),
+            "gadgets-int-same-row-blob-and-sql" => await RunConcurrencyAsync(
+                Gadgets,
+                new() { [1] = HookAct.BlobAndSql },
+                saveBoth: false
+            ),
+            "folios-string-same-row-blob" => await RunConcurrencyAsync(
+                Folios,
+                new() { [1] = HookAct.Blob },
+                saveBoth: false
+            ),
+            "folios-string-other-row-sql" => await RunConcurrencyAsync(
+                Folios,
+                new() { [1] = HookAct.Sql, [2] = HookAct.Blob },
+                saveBoth: true
+            ),
+            "seals-binary-same-row-blob" => await RunConcurrencyAsync(
+                Seals,
+                new() { [1] = HookAct.Blob },
+                saveBoth: false
+            ),
+            "seals-binary-other-row-sql" => await RunConcurrencyAsync(
+                Seals,
+                new() { [1] = HookAct.Sql, [2] = HookAct.Blob },
+                saveBoth: true
+            ),
+            _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, null),
+        };
+
+        lines.Should().Equal(ExpectedRereadLines(shape));
+    }
+
+    /// <summary>フックの形の行の期待（行ごとの版と次の更新、続けて最後の DB の値）</summary>
+    private static string[] ExpectedRereadLines(string shape) =>
+        shape switch
+        {
+            "documents-int-same-row-blob" =>
+            [
+                "documents/1 stored-version=True update=updated=True",
+                "documents/1 text=c1",
+            ],
+            "gadgets-int-same-row-blob" or "gadgets-int-same-row-blob-and-sql" =>
+            [
+                "gadgets/1 stored-version=True update=updated=True",
+                // 同じ行の生 SQL の値（hooked）は読み直しに隠れ、次の更新が上書きする（制限）
+                "gadgets/1 text=c1",
+            ],
+            "gadgets-int-other-row-sql" =>
+            [
+                "gadgets/1 stored-version=False update=throws SaveConflictException(Modified)",
+                "gadgets/2 stored-version=True update=updated=True",
+                "gadgets/1 text=hooked",
+                "gadgets/2 text=c2",
+            ],
+            "gadgets-int-other-type-sql" =>
+            [
+                "gadgets/1 stored-version=True update=updated=True",
+                "gadget_notes/10 stored-version=False update=throws SaveConflictException(Modified)",
+                "gadgets/1 text=c1",
+                "gadget_notes/10 text=hooked",
+            ],
+            "folios-string-same-row-blob" =>
+            [
+                "folios/1 stored-version=True update=updated=True",
+                "folios/1 text=c1",
+            ],
+            // 文字列のキーは型単位で読み直すので、生 SQL の値は隠れて次の更新が上書きする（制限）
+            "folios-string-other-row-sql" =>
+            [
+                "folios/1 stored-version=True update=updated=True",
+                "folios/2 stored-version=True update=updated=True",
+                "folios/1 text=c1",
+                "folios/2 text=c2",
+            ],
+            "seals-binary-same-row-blob" =>
+            [
+                "seals/1 stored-version=True update=updated=True",
+                "seals/1 text=c1",
+            ],
+            // byte[] のキーも型単位で読み直す（制限）
+            "seals-binary-other-row-sql" =>
+            [
+                "seals/1 stored-version=True update=updated=True",
+                "seals/2 stored-version=True update=updated=True",
+                "seals/1 text=c1",
+                "seals/2 text=c2",
+            ],
+            _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, null),
+        };
+
+    /// <summary>SqlServerBinaryFixture の <c>documents</c> の 1 行に、After フックが同じ行の blob を書く保存を流す</summary>
+    private async Task<List<string>> DocumentsSameRowBlobAsync()
     {
         var documents = await SeededAsync(new WritingHook());
         var document = (await documents.GetByIdAsync(1, Ct))!;
@@ -77,11 +210,322 @@ public sealed class SaveHookAdoSqlServerBinaryWriteRuntimeTests(SqlServerContain
         document.MarkUpdated();
         await documents.SaveAsync(document, cancellationToken: Ct);
 
-        document.RowVer.Should().Equal((await documents.GetByIdAsync(1, Ct))!.RowVer);
-
-        document.Title = "c";
-        (await documents.UpdateAsync(document, cancellationToken: Ct)).Should().BeTrue();
+        var stored = (await documents.GetByIdAsync(1, Ct))!;
+        var lines = new List<string>
+        {
+            $"documents/1 stored-version={document.RowVer!.SequenceEqual(stored.RowVer!)} "
+                + $"update={await UpdateOutcomeAsync(async () =>
+                {
+                    document.Title = "c1";
+                    return await documents.UpdateAsync(document, cancellationToken: Ct);
+                })}",
+        };
+        lines.Add($"documents/1 text={(await documents.GetByIdAsync(1, Ct))!.Title}");
+        return lines;
     }
+
+    /// <summary>
+    /// ConcurrencyFixture の 1 つの表の行 1・2 を入れ、行 1（<paramref name="saveBoth"/> なら行 1・2）を読んで更新する保存を、
+    /// <paramref name="acts"/> の振る舞いのフックの下で流す
+    /// </summary>
+    private async Task<List<string>> RunConcurrencyAsync<TEntity, TKey>(
+        RereadTable<TEntity, TKey> table,
+        Dictionary<int, HookAct> acts,
+        bool saveBoth
+    )
+        where TEntity : Conc.EntityBaseCore, new()
+    {
+        await ResetToConcurrencyAsync();
+        _provider = ConcurrencyProvider(table.HookWith(acts));
+        var repository = table.Repository(_provider);
+        await repository.InsertAsync(table.New(1), Ct);
+        await repository.InsertAsync(table.New(2), Ct);
+
+        int[] saved = saveBoth ? [1, 2] : [1];
+        var entities = new List<TEntity>();
+
+        foreach (var index in saved)
+        {
+            var entity = (await repository.GetByIdAsync(table.Key(index), Ct))!;
+            table.SetText(entity, $"b{index}");
+            entity.MarkUpdated();
+            entities.Add(entity);
+        }
+
+        await repository.SaveAsync(entities, cancellationToken: Ct);
+
+        var lines = new List<string>();
+
+        for (var i = 0; i < saved.Length; i++)
+        {
+            lines.Add(await NextUpdateLineAsync(table, repository, entities[i], saved[i]));
+        }
+
+        foreach (var index in saved)
+        {
+            lines.Add(
+                $"{table.Name}/{index} text={table.Text((await repository.GetByIdAsync(table.Key(index), Ct))!)}"
+            );
+        }
+
+        return lines;
+    }
+
+    /// <summary>
+    /// <c>gadgets</c> の行 1 と子 <c>gadget_notes</c> の行 10 を 1 回のグラフ保存で更新し、フックが gadget に blob を・note に生 SQL を書く
+    /// </summary>
+    private async Task<List<string>> GadgetsOtherTypeSqlAsync()
+    {
+        await ResetToConcurrencyAsync();
+        _provider = ConcurrencyProvider(
+            Gadgets.HookWith(new() { [1] = HookAct.Blob }),
+            GadgetNotes.HookWith(new() { [10] = HookAct.Sql })
+        );
+        var gadgets = Gadgets.Repository(_provider);
+        var notes = GadgetNotes.Repository(_provider);
+        await gadgets.InsertAsync(Gadgets.New(1), Ct);
+        await notes.InsertAsync(GadgetNotes.New(10), Ct);
+
+        var gadget = (await gadgets.GetByIdAsync(Gadgets.Key(1), Ct))!;
+        var note = (await notes.GetByIdAsync(GadgetNotes.Key(10), Ct))!;
+        Gadgets.SetText(gadget, "b1");
+        GadgetNotes.SetText(note, "b10");
+        gadget.MarkUpdated();
+        note.MarkUpdated();
+        gadget.GadgetNotes.Add(note);
+        await gadgets.SaveAsync(gadget, cancellationToken: Ct);
+
+        return
+        [
+            await NextUpdateLineAsync(Gadgets, gadgets, gadget, 1),
+            await NextUpdateLineAsync(GadgetNotes, notes, note, 10),
+            $"gadgets/1 text={Gadgets.Text((await gadgets.GetByIdAsync(Gadgets.Key(1), Ct))!)}",
+            $"gadget_notes/10 text={GadgetNotes.Text((await notes.GetByIdAsync(GadgetNotes.Key(10), Ct))!)}",
+        ];
+    }
+
+    /// <summary>保存した行の版が DB の版か、続けて読んだインスタンスのまま更新した結果を 1 行にする</summary>
+    private static async Task<string> NextUpdateLineAsync<TEntity, TKey>(
+        RereadTable<TEntity, TKey> table,
+        Conc.IRepository<TEntity, TKey> repository,
+        TEntity entity,
+        int index
+    )
+        where TEntity : Conc.EntityBaseCore, new()
+    {
+        var stored = (await repository.GetByIdAsync(table.Key(index), Ct))!;
+        var sameVersion = table.Version(entity).SequenceEqual(table.Version(stored));
+        var outcome = await UpdateOutcomeAsync(async () =>
+        {
+            table.SetText(entity, $"c{index}");
+            return await repository.UpdateAsync(entity, cancellationToken: Ct);
+        });
+        return $"{table.Name}/{index} stored-version={sameVersion} update={outcome}";
+    }
+
+    /// <summary>更新の結果（<c>updated=…</c> か、競合なら例外の型と理由）</summary>
+    private static async Task<string> UpdateOutcomeAsync(Func<Task<bool>> update)
+    {
+        try
+        {
+            return $"updated={await update()}";
+        }
+        catch (Conc.SaveConflictException ex)
+        {
+            return $"throws SaveConflictException({ex.Reason})";
+        }
+        catch (SsBin.SaveConflictException ex)
+        {
+            return $"throws SaveConflictException({ex.Reason})";
+        }
+    }
+
+    /// <summary>ConcurrencyFixture の SQL Server の Repository とフックを登録したプロバイダ</summary>
+    private ServiceProvider ConcurrencyProvider(params object[] hooks)
+    {
+        var services =
+            Conc.GeneratedSqlServerRepositoryServiceCollectionExtensions.AddGeneratedSqlServerRepositories(
+                new ServiceCollection(),
+                _fixture.ConnectionString
+            );
+
+        foreach (var hook in hooks)
+        {
+            Conc.SaveHookServiceCollectionExtensions.AddSaveHook(services, hook);
+        }
+
+        return services.BuildServiceProvider();
+    }
+
+    /// <summary>スキーマを空にして ConcurrencyFixture の図を当てる</summary>
+    private async Task ResetToConcurrencyAsync()
+    {
+        await _fixture.ResetSchemaAsync(Ct);
+        await _fixture.ApplyDdlAsync(Conc.ConcurrencyFixtureDefinition.Build(), Ct);
+    }
+
+    /// <summary>フックが 1 行に書くもの</summary>
+    private enum HookAct
+    {
+        None,
+        Blob,
+        Sql,
+        BlobAndSql,
+    }
+
+    /// <summary>フックの形の行が使う ConcurrencyFixture の 1 つの表（行の作り方・キー・フックが書く blob の列と生 SQL）</summary>
+    private sealed class RereadTable<TEntity, TKey>
+        where TEntity : Conc.EntityBaseCore, new()
+    {
+        public required string Name { get; init; }
+        public required Func<
+            IServiceProvider,
+            Conc.IRepository<TEntity, TKey>
+        > Repository { get; init; }
+        public required Func<int, TEntity> New { get; init; }
+        public required Func<int, TKey> Key { get; init; }
+        public required Func<TEntity, int> IndexOf { get; init; }
+        public required Func<TEntity, object> RawKey { get; init; }
+        public required string? BlobProperty { get; init; }
+        public required Func<TEntity, (string Sql, object Parameters)> Stamp { get; init; }
+        public required Action<TEntity, string> SetText { get; init; }
+        public required Func<TEntity, string?> Text { get; init; }
+        public required Func<TEntity, byte[]> Version { get; init; }
+
+        public Conc.ISaveHook<TEntity> HookWith(Dictionary<int, HookAct> acts) =>
+            new ActingHook(this, acts);
+
+        private sealed class ActingHook(
+            RereadTable<TEntity, TKey> table,
+            Dictionary<int, HookAct> acts
+        ) : Conc.ISaveHook<TEntity>
+        {
+            public async Task AfterSaveAsync(
+                TEntity entity,
+                Conc.SaveOperation operation,
+                Conc.ISaveHookContext context,
+                CancellationToken cancellationToken = default
+            )
+            {
+                var act = acts.GetValueOrDefault(table.IndexOf(entity));
+
+                if (act is HookAct.Blob or HookAct.BlobAndSql)
+                {
+                    await context.WriteBinaryColumnAsync(
+                        table.BlobProperty!,
+                        table.RawKey(entity),
+                        new MemoryStream([4, 4, 4]),
+                        cancellationToken: cancellationToken
+                    );
+                }
+
+                if (act is HookAct.Sql or HookAct.BlobAndSql)
+                {
+                    var (sql, parameters) = table.Stamp(entity);
+                    await context.ExecuteSqlAsync(sql, parameters, cancellationToken);
+                }
+            }
+        }
+    }
+
+    private static readonly RereadTable<Conc.GadgetEntity, Conc.GadgetIdValue> Gadgets = new()
+    {
+        Name = "gadgets",
+        Repository = services => services.GetRequiredService<Conc.IGadgetRepository>(),
+        New = i => new Conc.GadgetEntity
+        {
+            GadgetId = Conc.GadgetIdValue.Create(i),
+            Name = Conc.NameValue.Create($"a{i}"),
+        },
+        Key = Conc.GadgetIdValue.Create,
+        IndexOf = e => e.GadgetId.Value,
+        RawKey = e => e.GadgetId.Value,
+        BlobProperty = nameof(Conc.GadgetEntity.Attachment),
+        Stamp = e =>
+            (
+                "UPDATE gadgets SET name = N'hooked' WHERE gadget_id = @Id",
+                new { Id = e.GadgetId.Value }
+            ),
+        SetText = (e, text) => e.Name = Conc.NameValue.Create(text),
+        Text = e => e.Name?.Value,
+        Version = e => e.RowVer.Value,
+    };
+
+    private static readonly RereadTable<Conc.GadgetNoteEntity, Conc.NoteIdValue> GadgetNotes = new()
+    {
+        Name = "gadget_notes",
+        Repository = services => services.GetRequiredService<Conc.IGadgetNoteRepository>(),
+        New = i => new Conc.GadgetNoteEntity
+        {
+            NoteId = Conc.NoteIdValue.Create(i),
+            GadgetId = Conc.GadgetIdValue.Create(1),
+            Note = Conc.NoteValue.Create($"a{i}"),
+        },
+        Key = Conc.NoteIdValue.Create,
+        IndexOf = e => e.NoteId.Value,
+        RawKey = e => e.NoteId.Value,
+        BlobProperty = null,
+        Stamp = e =>
+            (
+                "UPDATE gadget_notes SET note = N'hooked' WHERE note_id = @Id",
+                new { Id = e.NoteId.Value }
+            ),
+        SetText = (e, text) => e.Note = Conc.NoteValue.Create(text),
+        Text = e => e.Note?.Value,
+        Version = e => e.RowVer.Value,
+    };
+
+    private static string FolioCode(int index) =>
+        $"00000000-0000-0000-0000-{index.ToString("D12", System.Globalization.CultureInfo.InvariantCulture)}";
+
+    private static readonly RereadTable<Conc.FolioEntity, Conc.FolioCodeValue> Folios = new()
+    {
+        Name = "folios",
+        Repository = services => services.GetRequiredService<Conc.IFolioRepository>(),
+        New = i => new Conc.FolioEntity
+        {
+            FolioCode = Conc.FolioCodeValue.Create(FolioCode(i)),
+            FolioTitle = Conc.FolioTitleValue.Create($"a{i}"),
+        },
+        Key = i => Conc.FolioCodeValue.Create(FolioCode(i)),
+        IndexOf = e =>
+            int.Parse(e.FolioCode.Value[^12..], System.Globalization.CultureInfo.InvariantCulture),
+        RawKey = e => e.FolioCode.Value,
+        BlobProperty = nameof(Conc.FolioEntity.FolioScan),
+        Stamp = e =>
+            (
+                "UPDATE folios SET folio_title = N'hooked' WHERE folio_code = @Code",
+                new { Code = e.FolioCode.Value }
+            ),
+        SetText = (e, text) => e.FolioTitle = Conc.FolioTitleValue.Create(text),
+        Text = e => e.FolioTitle?.Value,
+        Version = e => e.RowVer.Value,
+    };
+
+    private static byte[] SealHash(int index) => [0xA0, 0x00, 0x00, (byte)index];
+
+    private static readonly RereadTable<Conc.SealEntity, Conc.SealHashValue> Seals = new()
+    {
+        Name = "seals",
+        Repository = services => services.GetRequiredService<Conc.ISealRepository>(),
+        New = i => new Conc.SealEntity
+        {
+            SealHash = Conc.SealHashValue.Create(SealHash(i)),
+            SealTitle = Conc.SealTitleValue.Create($"a{i}"),
+        },
+        Key = i => Conc.SealHashValue.Create(SealHash(i)),
+        IndexOf = e => e.SealHash.Value[3],
+        RawKey = e => e.SealHash.Value,
+        BlobProperty = nameof(Conc.SealEntity.SealImage),
+        Stamp = e =>
+            (
+                "UPDATE seals SET seal_title = N'hooked' WHERE seal_hash = @Hash",
+                new { Hash = e.SealHash.Value }
+            ),
+        SetText = (e, text) => e.SealTitle = Conc.SealTitleValue.Create(text),
+        Text = e => e.SealTitle?.Value,
+        Version = e => e.RowVer.Value,
+    };
 
     [Fact(
         DisplayName = "[SaveHook/版] blob を書いた保存の版を読み直した後でコミットが失敗しても、読み直した版はエンティティに残らない"

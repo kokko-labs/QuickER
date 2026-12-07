@@ -690,11 +690,8 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
                 versions: versions
             ).ConfigureAwait(false);
 
-            // A hook that wrote an unbounded binary column through its context may have moved on the version of a row the save wrote
-            if (hooks?.BinaryColumnWritten == true)
-            {
-                await versions.RereadAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-            }
+            // A hook that wrote an unbounded binary column through its context may have moved on the version of a row the save wrote: read the versions of those rows again
+            await versions.RereadAsync(hooks, connection, transaction, cancellationToken).ConfigureAwait(false);
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -782,11 +779,8 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
                 versions: versions
             ).ConfigureAwait(false);
 
-            // A hook that wrote an unbounded binary column through its context may have moved on the version of a row the save wrote
-            if (hooks?.BinaryColumnWritten == true)
-            {
-                await versions.RereadAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-            }
+            // A hook that wrote an unbounded binary column through its context may have moved on the version of a row the save wrote: read the versions of those rows again
+            await versions.RereadAsync(hooks, connection, transaction, cancellationToken).ConfigureAwait(false);
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -995,7 +989,7 @@ public static class UnboundedBinaryColumnEngine
         CancellationToken cancellationToken
     )
     {
-        var column = metadata.ColumnByPropertyName(propertyName);
+        var column = metadata.ExcludedColumnByPropertyName(propertyName);
         var quotedColumn = metadata.QuotedColumnName(column);
 
         // source=null sets the column to NULL (the way to reset an excluded column to "unset")
@@ -4847,7 +4841,7 @@ public sealed class EntitySaveMetadata
             InsertSql =
                 $"INSERT INTO {tableName} ({insertColumnList}) VALUES ({insertValueList});",
             UpdateSql =
-                $"UPDATE {tableName} SET {updateSetClause} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id;",
+                $"UPDATE {tableName} SET {updateSetClause} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = {UpdateKeyParameterName};",
             DeleteSql = $"DELETE FROM {tableName} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id;",
             InsertReturningSql =
                 rowVersionColumn is null
@@ -4856,15 +4850,15 @@ public sealed class EntitySaveMetadata
             UpdateVersionedSql =
                 rowVersionColumn is null
                     ? null
-                    : $"UPDATE {tableName} SET {updateSetClause} OUTPUT INSERTED.{rowVersionColumn} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id AND {rowVersionColumn} = @originalRowVersion;",
+                    : $"UPDATE {tableName} SET {updateSetClause} OUTPUT INSERTED.{rowVersionColumn} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = {UpdateKeyParameterName} AND {rowVersionColumn} = {OriginalRowVersionParameterName};",
             UpdateForcedSql =
                 rowVersionColumn is null
                     ? null
-                    : $"UPDATE {tableName} SET {updateSetClause} OUTPUT INSERTED.{rowVersionColumn} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id;",
+                    : $"UPDATE {tableName} SET {updateSetClause} OUTPUT INSERTED.{rowVersionColumn} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = {UpdateKeyParameterName};",
             DeleteVersionedSql =
                 rowVersionColumn is null
                     ? null
-                    : $"DELETE FROM {tableName} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id AND {rowVersionColumn} = @originalRowVersion;",
+                    : $"DELETE FROM {tableName} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id AND {rowVersionColumn} = {OriginalRowVersionParameterName};",
             SelectRowVersionByIdSql =
                 rowVersionColumn is null
                     ? null
@@ -5479,6 +5473,17 @@ public sealed class EntitySaveMetadata
         }
     }
 
+    /// <summary>Gets the name of the parameter the UPDATE statements match the primary key with</summary>
+    /// <remarks>
+    /// <para>
+    /// The SET clause names each value <c>@{property name}</c>. SQL Server compares parameter names without regard to case,
+    /// so a key parameter named <c>@id</c> would be declared twice (Msg 134) in the UPDATE of a table with a non-key column
+    /// whose property is <c>Id</c>. A property the generator names holds no underscore after its first character, so this
+    /// name cannot meet one.
+    /// </para>
+    /// </remarks>
+    private const string UpdateKeyParameterName = "@key_id";
+
     /// <summary>Binds the UPDATE parameters (non-key columns plus the primary key) (shared by update and graph update).</summary>
     public void BindUpdateParameters(SqlCommand command, EntityBaseCore entity)
     {
@@ -5499,7 +5504,7 @@ public sealed class EntitySaveMetadata
 
         AddColumnParameter(
             command,
-            "@id",
+            UpdateKeyParameterName,
             KeyProperty,
             SqlParameterValue.Unwrap(KeyProperty.GetValue(entity))
         );
@@ -5516,7 +5521,16 @@ public sealed class EntitySaveMetadata
         );
     }
 
-    /// <summary>Binds the row version the entity was read with to the @originalRowVersion parameter (the optimistic concurrency guard of UPDATE / DELETE).</summary>
+    /// <summary>Gets the name of the parameter the guarded UPDATE and DELETE statements match the row version the entity was read with</summary>
+    /// <remarks>
+    /// <para>
+    /// Like <see cref="UpdateKeyParameterName"/>, it cannot meet the <c>@{property name}</c> of a SET value under SQL Server's
+    /// case-insensitive parameter names (a column whose property is <c>OriginalRowVersion</c>).
+    /// </para>
+    /// </remarks>
+    private const string OriginalRowVersionParameterName = "@original_row_version";
+
+    /// <summary>Binds the row version the entity was read with to the @original_row_version parameter (the optimistic concurrency guard of UPDATE / DELETE).</summary>
     /// <remarks>
     /// Only called for tables that have a rowversion column. A <c>null</c> value (an entity that was never read from the
     /// database) binds as DBNull and matches no row, so the save is reported as a conflict rather than silently overwriting.
@@ -5526,7 +5540,7 @@ public sealed class EntitySaveMetadata
         var property = RowVersionProperty!;
         AddColumnParameter(
             command,
-            "@originalRowVersion",
+            OriginalRowVersionParameterName,
             property,
             SqlParameterValue.Unwrap(property.GetValue(entity))
         );
@@ -6215,6 +6229,20 @@ public sealed class EntitySaveMetadata
             $"Property {propertyName} was not found as a column."
         );
 
+    /// <summary>Looks up the excluded unbounded binary column for a C# property name (the only columns a Stream write may target)</summary>
+    /// <remarks>
+    /// <para>Every Stream write goes through this lookup: the repository's write engine, the in-memory repository's write and the
+    /// in-memory save hook context, and the sync engine's local row store. A column that the save statements also write cannot
+    /// be written here, so a write never races the UPDATE of the same save or leaves the entity's copy of the column stale.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The entity has no excluded unbounded binary column with that property name (a column that is not excluded, or no column at all).</exception>
+    public PropertyInfo ExcludedColumnByPropertyName(string propertyName) =>
+        ExcludedProperties.FirstOrDefault(property => property.Name == propertyName)
+        ?? throw new ArgumentException(
+            $"{KeyProperty.ReflectedType!.Name} has no excluded unbounded binary column with the property name '{propertyName}'.",
+            nameof(propertyName)
+        );
+
     /// <summary>Returns the quoted column name of the specified column property (for example: [payload]) (for building SQL in the Stream accessors).</summary>
     public string QuotedColumnName(PropertyInfo property) =>
         EntitySaveMetadata.QuoteIdentifier(GetColumnName(property));
@@ -6290,8 +6318,8 @@ public static class CascadeDeletePlanner
 /// The context factory is supplied by the backend (QuickER dialect, EF Core, InMemory) with the in-progress transaction
 /// context captured inside. The skip set is tracked by reference equality (<see cref="ReferenceEqualityComparer"/>) and
 /// used by the post-commit <c>AcceptChanges</c> to leave states untouched. The session hands After a context that notes
-/// an unbounded binary column written through it (<see cref="BinaryColumnWritten"/>), so a backend can tell whether the
-/// row versions its own statements returned may have moved on.
+/// the row of every unbounded binary column written through it (<see cref="BinaryColumnWrites"/>), so a backend can tell
+/// which row versions its own statements returned may have moved on.
 /// </remarks>
 public sealed class SaveHookSession(
     ISaveHookRegistry registry,
@@ -6305,20 +6333,25 @@ public sealed class SaveHookSession(
     /// <summary>Gets the set of entities skipped by a Before returning <c>false</c> (reference equality). Used by AcceptChanges to leave states untouched.</summary>
     public IReadOnlySet<EntityBaseCore> Skipped => _skipped;
 
-    /// <summary>Gets whether a hook's After wrote an unbounded binary column through the context it was handed, whether or not the write succeeded.</summary>
+    private readonly List<(Type EntityType, object Key)> _binaryColumnWrites = new();
+
+    /// <summary>Gets the rows a hook's After wrote an unbounded binary column of through the context it was handed (the entity type the context was bound to and the key passed), whether or not the write succeeded</summary>
     /// <remarks>
     /// <para>
     /// Such a write can touch a row the save itself wrote. The column is one the save's statements leave alone, so the
     /// row's other values stay as the entity holds them, but its version moves on past the one the save's own statement
-    /// returned: a backend that carries versions back reads them again before committing when this is set.
+    /// returned: a backend that carries versions back reads the versions of these rows again before committing.
     /// </para>
     /// <para>
     /// Raw SQL (<see cref="ISaveHookContext.ExecuteSqlAsync"/>) is not counted. It can change any column, which a version
     /// read again would hide from the next save, so a saved row it writes keeps the version the save returned and the next
-    /// save of the same instance reports a conflict.
+    /// save of the same instance reports a conflict, unless a blob of that row was written too.
     /// </para>
     /// </remarks>
-    public bool BinaryColumnWritten { get; private set; }
+    public IReadOnlyList<(Type EntityType, object Key)> BinaryColumnWrites => _binaryColumnWrites;
+
+    /// <summary>Gets whether a hook's After wrote an unbounded binary column through the context it was handed (<see cref="BinaryColumnWrites"/> is not empty)</summary>
+    public bool BinaryColumnWritten => _binaryColumnWrites.Count > 0;
 
     /// <summary>Adds an entity to the skip set.</summary>
     public void Skip(EntityBaseCore entity) => _skipped.Add(entity);
@@ -6360,15 +6393,18 @@ public sealed class SaveHookSession(
             .InvokeAfterAsync(
                 entity,
                 operation,
-                new WriteNotingContext(_contextFactory(entity), this),
+                new WriteNotingContext(_contextFactory(entity), entity.GetType(), this),
                 cancellationToken
             )
             .ConfigureAwait(false);
     }
 
-    /// <summary>Hands every call on to the backend's context, noting on the session that a hook wrote an unbounded binary column through it.</summary>
-    private sealed class WriteNotingContext(ISaveHookContext inner, SaveHookSession session)
-        : ISaveHookContext
+    /// <summary>Hands every call on to the backend's context, noting on the session the row of every unbounded binary column a hook writes through it</summary>
+    private sealed class WriteNotingContext(
+        ISaveHookContext inner,
+        Type entityType,
+        SaveHookSession session
+    ) : ISaveHookContext
     {
         public Task<int> ExecuteSqlAsync(
             string sql,
@@ -6384,7 +6420,7 @@ public sealed class SaveHookSession(
             CancellationToken cancellationToken = default
         )
         {
-            session.BinaryColumnWritten = true;
+            session._binaryColumnWrites.Add((entityType, key));
 
             return inner.WriteBinaryColumnAsync(propertyName, key, source, length, cancellationToken);
         }
@@ -6396,8 +6432,8 @@ public sealed class SaveHookSession(
 /// A rowversion is assigned while the transaction is still open, so writing it straight back to the entity would leave it
 /// carrying a version that never became visible if the transaction is rolled back afterwards. The saver records the pairs
 /// here instead and <see cref="Apply"/> settles them after a successful commit. When a save hook wrote an unbounded binary
-/// column through its context, <see cref="RereadAsync"/> replaces the recorded versions with the ones the rows hold before
-/// the commit.
+/// column through its context, <see cref="RereadAsync"/> replaces the recorded versions of the rows written with the ones
+/// those rows hold before the commit.
 /// </remarks>
 public sealed class RowVersionCollector
 {
@@ -6406,25 +6442,42 @@ public sealed class RowVersionCollector
     /// <summary>Records the raw row version bytes the database assigned to an entity (converting them to the property type is left to <see cref="Apply"/>).</summary>
     public void Record(EntityBaseCore entity, byte[] version) => _versions.Add((entity, version));
 
-    /// <summary>Reads the version every recorded row holds now, within the save's transaction, in place of the one its statement returned.</summary>
+    /// <summary>Reads the version each recorded row a save hook wrote an unbounded binary column of holds now, within the save's transaction, in place of the one its statement returned</summary>
     /// <remarks>
-    /// Called before the commit when a save hook wrote an unbounded binary column through its context
-    /// (<see cref="SaveHookSession.BinaryColumnWritten"/>): the write may have touched a row the save wrote, and moved its
-    /// version on. Only the rows the save wrote are read again: a row of the graph the save left alone holds what was read
-    /// earlier, and taking its current version would hide a change someone else made since. The versions read still
-    /// reach the entities only through <see cref="Apply"/>, after the commit, so a save that does not commit leaves none
-    /// behind. A row that is no longer there keeps the version its statement returned.
+    /// <para>
+    /// Called before the commit. A blob write through a hook's context (<see cref="SaveHookSession.BinaryColumnWrites"/>)
+    /// may have touched a row the save wrote, and moved its version on. Only the rows the save wrote and a hook wrote a blob
+    /// of are read again (<see cref="WasBlobWritten"/>): a row of the graph the save left alone holds what was read earlier,
+    /// and a saved row only raw SQL changed keeps its returned version so that the next save reports a conflict; taking
+    /// their current version would hide those changes. A row a hook wrote both a blob and raw SQL to is read again, which
+    /// hides the raw SQL change from the next save.
+    /// </para>
+    /// <para>
+    /// The versions read still reach the entities only through <see cref="Apply"/>, after the commit, so a save that does
+    /// not commit leaves none behind. A row that is no longer there keeps the version its statement returned.
+    /// </para>
     /// </remarks>
     public async Task RereadAsync(
+        SaveHookSession? hooks,
         SqlConnection connection,
         SqlTransaction transaction,
         CancellationToken cancellationToken
     )
     {
+        if (hooks is null || !hooks.BinaryColumnWritten)
+        {
+            return;
+        }
+
         for (var i = 0; i < _versions.Count; i++)
         {
             var (entity, _) = _versions[i];
             var metadata = EntitySaveMetadata.For(entity.GetType());
+
+            if (!WasBlobWritten(entity, metadata, hooks.BinaryColumnWrites))
+            {
+                continue;
+            }
 
             await using var command = new SqlCommand(
                 metadata.SelectRowVersionByIdSql!,
@@ -6438,6 +6491,48 @@ public sealed class RowVersionCollector
                 _versions[i] = (entity, version);
             }
         }
+    }
+
+    /// <summary>Determines whether a save hook wrote an unbounded binary column of the saved row (a write to the same entity type whose key matches; any write to the type when the key is not an integer or a Guid)</summary>
+    /// <remarks>
+    /// <para>
+    /// Keys are compared in the form <see cref="IncludeKeys.Normalize"/> returns. Only integer and Guid keys are matched row by
+    /// row. SQL Server compares a string key under the column's collation, ignoring trailing spaces, and pads a
+    /// <c>binary(n)</c> key with 0x00, so an ordinal comparison could miss the row a write reached; for those keys, and for a
+    /// written key whose form differs from the row's, every saved row of the type counts as written.
+    /// </para>
+    /// </remarks>
+    private static bool WasBlobWritten(
+        EntityBaseCore entity,
+        EntitySaveMetadata metadata,
+        IReadOnlyList<(Type EntityType, object Key)> writes
+    )
+    {
+        var type = entity.GetType();
+        object? rowKey = null;
+
+        foreach (var (writtenType, writtenKey) in writes)
+        {
+            if (writtenType != type)
+            {
+                continue;
+            }
+
+            rowKey ??= IncludeKeys.Normalize(metadata.KeyProperty.GetValue(entity));
+            var written = IncludeKeys.Normalize(writtenKey);
+
+            if (rowKey is not (long or Guid) || written?.GetType() != rowKey.GetType())
+            {
+                return true;
+            }
+
+            if (rowKey.Equals(written))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Writes every recorded row version back to its entity (call only after the save transaction has committed).</summary>
@@ -6828,7 +6923,7 @@ public static class EntityGraphSaver
         }
     }
 
-    /// <summary>Deletes the subtree starting from the children (deleted regardless of state; when <paramref name="hooks"/> is provided, fires Before/After(Delete) per child).</summary>
+    /// <summary>Deletes the subtree starting from the children (a new row has no stored row, so no DELETE is sent for it; when <paramref name="hooks"/> is provided, fires Before/After(Delete) per child, new rows included).</summary>
     private static async Task<int> DeleteGraphAsync(
         EntityBaseCore entity,
         SqlConnection connection,
@@ -6862,13 +6957,17 @@ public static class EntityGraphSaver
             return rows;
         }
 
-        rows += await DeleteEntityAsync(
-            entity,
-            connection,
-            transaction,
-            cancellationToken,
-            mode
-        ).ConfigureAwait(false);
+        // A new row was never stored: a DELETE by its key would remove another row holding the same key
+        if (!entity.IsAdded)
+        {
+            rows += await DeleteEntityAsync(
+                entity,
+                connection,
+                transaction,
+                cancellationToken,
+                mode
+            ).ConfigureAwait(false);
+        }
 
         if (hooks is not null)
         {

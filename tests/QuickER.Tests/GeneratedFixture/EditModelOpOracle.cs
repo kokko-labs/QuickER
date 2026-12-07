@@ -154,7 +154,7 @@ internal sealed record EmSnapshotRow(
 /// 画面から外し、新しい行なら何も残さず外す。同じインスタンスを戻すと外す前の印へ戻る。Clear は画面を空にするだけで削除しない
 /// （外していた行の印も外す前へ戻る）。外している間の編集は、画面の上の編集と同じく値の変更として残り、戻した後（Clear で手放した後も）の
 /// 保存が書く（docs の Add し直しの段落）。BeginEdit…CancelEdit は間の編集を取り消し、間の取り外しは取り外しのまま残る。BeginEdit の後に
-/// 開いたまま残した行の編集は、CancelEdit が BeginEdit の時点の値と印へ戻す（コレクションから外すと行の編集は手放され、取り消せなくなる）。
+/// 開いたまま残した行の編集は、CancelEdit が BeginEdit の時点の値と印へ戻す（コレクションから外すと行の編集は手放され、取り消せなくなる）。開いた行の編集が無いときの CancelEdit は何もしない。
 /// 単一の子の null は外すだけで削除しない。親を外すと子孫ごと削除の意図になる。根の削除の印は子孫ごと削除の意図になる。
 /// </para>
 /// <para>
@@ -356,14 +356,12 @@ internal sealed class EmOracle
                 target.Marked = true;
                 return new EmStep(move);
             case EmMove.CancelEdit:
-                if (!_editOpen)
+                // 開いている行の編集が無ければ何もしない手（CancelEdit は行の編集が開いていなければ何も変えない）
+                if (_editOpen)
                 {
-                    throw new InvalidOperationException(
-                        "行の編集が開いていないのに CancelEdit の手が来た（次元表の isValid が外す）"
-                    );
+                    CancelOpenEdit();
                 }
 
-                CancelOpenEdit();
                 return new EmStep(move);
             case EmMove.Edit:
                 _edits++;

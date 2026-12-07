@@ -79,7 +79,7 @@ public sealed class TranslatorParityAdoSqlServerRuntimeTests(SqlServerContainerF
     /// </summary>
     /// <remarks>
     /// SQL Server ではこの表に代入できる列が無いため、UPDATE はキー列を自分自身へ代入する。行は更新されるので版は進み、
-    /// 照合（<c>AND [row_ver] = @originalRowVersion</c>）と <c>OUTPUT INSERTED</c> はほかの表と同じに働く。
+    /// 照合（<c>AND [row_ver] = @original_row_version</c>）と <c>OUTPUT INSERTED</c> はほかの表と同じに働く。
     /// </remarks>
     [Fact(
         DisplayName = "[翻訳パリティ/SQL Server] 更新できる列の無い版つきの表でも版の照合と競合の検出が働く"

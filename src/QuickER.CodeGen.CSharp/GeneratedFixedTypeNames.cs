@@ -574,6 +574,7 @@ public static class GeneratedFixedTypeNames
             "Results",
             "RouteGroupBuilder",
             "RouteHandlerBuilder",
+            "Rune",
             "SHA256",
             "SeekOrigin",
             "SemaphoreSlim",

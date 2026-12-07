@@ -101,7 +101,7 @@ public sealed class MultiTargetRowVersionGenerationTests
         sqlServer
             .Should()
             .Contain("storeGeneratedColumns.Concat(dbAssignedColumns).ToList()")
-            .And.Contain("@originalRowVersion");
+            .And.Contain("@original_row_version");
 
         // SQLite 側: store-generated の除外なし（通常列として INSERT / UPDATE が書き込む）・版ガード SQL は存在しない
         sqlite.Should().Contain("var readOnlyColumns = dbAssignedColumns;");
@@ -111,7 +111,7 @@ public sealed class MultiTargetRowVersionGenerationTests
                 "storeGeneratedColumns.Concat(dbAssignedColumns)",
                 "SQLite では store-generated 列の書き込み除外を行わない"
             );
-        sqlite.Should().NotContain("@originalRowVersion", "SQLite 側に版ガードは存在しない");
+        sqlite.Should().NotContain("@original_row_version", "SQLite 側に版ガードは存在しない");
     }
 
     /// <summary>

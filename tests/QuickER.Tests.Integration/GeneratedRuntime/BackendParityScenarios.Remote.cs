@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using QuickER.Tests.GeneratedBackendParityFixture;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
@@ -363,6 +364,111 @@ public static partial class BackendParityScenarios
                 ]
             )
         );
+
+        // 同じキーの置き換え（明細 101 を削除し、同じキーの新しい 101 を足す）で、サーバーのフックが飛ばす手を変える。保存の応答の
+        // 飛ばした行の並びは削除した子だけを名指すので、挿入だけを飛ばしても、削除した古い 101 はコレクションから外れ、飛ばした
+        // 新しい 101 だけが Added で残る（直結と同じ）。両方を飛ばすと古い 101 も Removed のまま残り、どちらも飛ばさなければ
+        // 新しい 101 が入る（対照）
+        foreach (
+            var (id, skipped, rows, children, kept, newState) in new (
+                string,
+                string[],
+                string,
+                int[],
+                bool,
+                RowState
+            )[]
+            {
+                (
+                    "remote-replace-same-key-insert-skipped-drops-deleted-child",
+                    ["Insert:order_lines/101"],
+                    "rows=1",
+                    [100, 101],
+                    false,
+                    RowState.Added
+                ),
+                (
+                    "remote-replace-same-key-both-skipped-keeps-deleted-child",
+                    ["Delete:order_lines/101", "Insert:order_lines/101"],
+                    "rows=0",
+                    [100, 101, 101],
+                    true,
+                    RowState.Added
+                ),
+                (
+                    "remote-replace-same-key-none-skipped-inserts-new-child",
+                    [],
+                    "rows=2",
+                    [100, 101],
+                    true,
+                    RowState.Unchanged
+                ),
+            }
+        )
+        {
+            yield return new(
+                id,
+                Basic,
+                [
+                    new LoadOp(S, "orders", 10),
+                    new AttachLineOp(S, 100),
+                    new AttachLineOp(S, 101),
+                    new MarkRemovedOp(S, "order_lines/101"),
+                    new AddLineOp(S, new LineRow(101, 10, "again", 1)),
+                    new SaveOp(S),
+                    // 削除と挿入の両方を書くと、EF Core（直結と EF Core のサーバー）は 1 つの UPDATE に畳んで 1 行と数える（区切り 39）
+                    ParityExpect.OutcomeByKind(
+                        "replace-same-key-rows",
+                        rows,
+                        efCore: skipped.Length == 0 ? "rows=1" : null,
+                        remoteEfCoreOnly: skipped.Length == 0 ? "rows=1" : null
+                    ),
+                    ParityExpect.ChildrenOf("replace-same-key-children", S, children),
+                    new ExpectOp(
+                        "replace-same-key-new-child-state",
+                        e =>
+                        {
+                            var last = ((OrderEntity)e.Backend.Slots[S]).OrderLines.Last();
+
+                            return last.Item.Value == "again" && last.RowState == newState
+                                ? null
+                                : $"last child item={last.Item.Value} RowState={last.RowState}, expected item=again RowState={newState}";
+                        }
+                    ),
+                    kept
+                        ? ParityExpect.StateKeys(
+                            "replace-same-key-row-kept",
+                            "customers/1",
+                            "customers/2",
+                            "orders/10",
+                            "orders/11",
+                            "orders/12",
+                            "order_lines/100",
+                            "order_lines/101",
+                            "order_lines/102"
+                        )
+                        : ParityExpect.StateKeys(
+                            "replace-same-key-row-deleted",
+                            "customers/1",
+                            "customers/2",
+                            "orders/10",
+                            "orders/11",
+                            "orders/12",
+                            "order_lines/100",
+                            "order_lines/102"
+                        ),
+                ],
+                new ParityBackendOptions(
+                    HookRules:
+                    [
+                        .. skipped.Select(target => new ParityHookRule(
+                            target,
+                            ParityHookBehavior.Skip
+                        )),
+                    ]
+                )
+            );
+        }
 
         // 除外 blob を未取得のまま組み立てた（読んでいない）エンティティの UpdateAsync（Optimistic と ForceOverwrite）・単数形と
         // 複数形のグラフ保存の更新は、保存先の blob を消さない（リモートは EF Core のサーバーでも書かない）。直結の EF Core は全列を

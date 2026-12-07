@@ -236,6 +236,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "alternate-key-taken-from-deleted-kit-stale-force-overwrite",
             "include-child-delete-keeps-parent-and-siblings",
             "move-note-and-delete-old-gadget-kept-first",
+            "delete-added-note-under-removed-gadget",
             "hook-sql-stamps-same-row",
             "hook-sql-stamps-saved-parent",
             "hook-without-writes-no-reread",
@@ -1006,6 +1007,8 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
                 efCore
             ),
             "move-note-and-delete-old-gadget-kept-first" => await MoveNoteAsync(efCore),
+            "delete-added-note-under-removed-gadget" =>
+                await DeleteAddedNoteUnderRemovedGadgetAsync(efCore),
             "hook-sql-stamps-same-row" => await HookStampsSameRowAsync(efCore),
             "hook-sql-stamps-saved-parent" => await HookStampsSavedParentAsync(efCore),
             "hook-without-writes-no-reread" => await HookNoRereadAsync(
@@ -1551,6 +1554,39 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
 
         var outcome = await OutcomeAsync(() =>
             gadgets.SaveAsync([newParent, oldParent], cancellationToken: Ct)
+        );
+
+        return [outcome, .. await StateAsync(), .. await NotesStateAsync()];
+    }
+
+    /// <summary>
+    /// 削除する親の下の新しい行（D1）：gadget 1 を消すグラフに新しいメモ 20（gadget 1）を置き、同じ保存で gadget 2 の下に同じキーの
+    /// 新しいメモ 20 を足す。削除する親の下の新しい行は DB に無いので消さず、gadget 2 のメモ 20 が残る（版つきの表で、新しい行の
+    /// 削除を送ると版の無い DELETE が当たらず偽の競合になる）
+    /// </summary>
+    private async Task<IReadOnlyList<string>> DeleteAddedNoteUnderRemovedGadgetAsync(bool efCore)
+    {
+        await using var provider = Build(efCore, withHooks: false);
+        var gadgets = provider.GetRequiredService<IGadgetRepository>();
+        await gadgets.InsertAsync(NewGadget(1, "g1"), Ct);
+        await gadgets.InsertAsync(NewGadget(2, "g2"), Ct);
+
+        var oldParent = (await gadgets.GetByIdAsync(GadgetIdValue.Create(1), Ct))!;
+        var newParent = (await gadgets.GetByIdAsync(GadgetIdValue.Create(2), Ct))!;
+        var dropped = NewNote(20, 1, "dropped");
+        dropped.MarkAdded();
+        oldParent.GadgetNotes.Add(dropped);
+        oldParent.MarkRemoved();
+        var kept = NewNote(20, 2, "kept");
+        kept.MarkAdded();
+        newParent.GadgetNotes.Add(kept);
+
+        var outcome = await OutcomeAsync(() =>
+            gadgets.SaveAsync(
+                [oldParent, newParent],
+                mode: ConcurrencyMode.Optimistic,
+                cancellationToken: Ct
+            )
         );
 
         return [outcome, .. await StateAsync(), .. await NotesStateAsync()];
