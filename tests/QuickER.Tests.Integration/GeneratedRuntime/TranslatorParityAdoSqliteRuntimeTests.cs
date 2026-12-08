@@ -77,7 +77,6 @@ public sealed class TranslatorParityAdoSqliteRuntimeTests
             ["offset-value-on-left"] = OffsetText,
             ["offset-negated-equals"] = OffsetText,
             ["offset-in-mixed-offsets"] = OffsetText,
-            [TranslatorParityPredicateRows.EqualsMethodNullableNull] = EqualsNullValue,
             ["wide-column-float-equals"] = SingleFloatColumnCast,
         }
             .Concat(QuickErNegatedCompositeKnown)

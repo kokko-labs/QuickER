@@ -2046,13 +2046,30 @@ public sealed class InMemoryQueryExecutor<TEntity>(InMemoryDataStore store)
                         return false;
                     }
 
+                    // A getter or a static field's type initializer that throws surfaces with its own exception, as when the
+                    // predicate is compiled: the property is read with DoNotWrapExceptions, and the field is unwrapped by hand
                     switch (member.Member)
                     {
                         case FieldInfo field:
-                            value = field.GetValue(target);
+                            try
+                            {
+                                value = field.GetValue(target);
+                            }
+                            catch (TargetInvocationException wrapped) when (wrapped.InnerException is not null)
+                            {
+                                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(wrapped.InnerException).Throw();
+                                throw;
+                            }
+
                             return true;
                         case PropertyInfo { CanRead: true } property when property.GetIndexParameters().Length == 0:
-                            value = property.GetValue(target);
+                            value = property.GetValue(
+                                target,
+                                BindingFlags.DoNotWrapExceptions,
+                                binder: null,
+                                index: null,
+                                culture: null
+                            );
                             return true;
                         default:
                             return false;

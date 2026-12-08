@@ -58,10 +58,14 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
         ["column-datetime-to-offset-greater-or-equal"] = TranslatorFixColumnOffsetConversion,
         [OrdinalColumnEqualsRowId] = TranslatorFixUntranslatable,
         [OrdinalContainsValueRowId] = TranslatorFixUntranslatable,
-        [CurrentCultureColumnEqualsRowId] = TranslatorFixUntranslatable,
-        [InvariantCultureColumnEqualsRowId] = TranslatorFixUntranslatable,
         ["nullable-decimal-columns-negated-greater"] = NumericMoneyColumns,
+        ["decimal-column-ulong-value-equals-max"] = MoneyOutOfRange,
+        ["decimal-column-ulong-value-not-equals-max"] = MoneyOutOfRange,
+        ["decimal-column-ulong-value-less-sign-boundary"] = MoneyOutOfRange,
     };
+
+    private const string MoneyOutOfRange =
+        "money の列と比べる値は money で送られ、値が money の範囲（±92,233,720,368,547,758.07）の外なら、Npgsql が束縛の時点で OverflowException を投げる（違う行は返さない。docs/code-generation.ja.md「大文字小文字・空白・日付部品」の money の既知の割り切り）";
 
     private const string NumericMoneyColumns =
         "decimal の列（numeric(10,2)）と money の列の比較は、PostgreSQL に numeric と money の比較の演算子が無いので、否定の有無に依らず operator does not exist（42883）で断る（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の money の既知の割り切り）";
@@ -75,7 +79,8 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
     /// <inheritdoc />
     /// <remarks>
     /// 時差 0 でない DateTimeOffset と比べる行（Npgsql が timestamptz へ送れないとして断る）と、利用者の Equals(object) を持つ要素の行
-    /// （Npgsql が利用者の型を integer として書けないとして断る）
+    /// （Npgsql が利用者の型を integer として書けないとして断る）と、money の列と money の範囲の外の値を比べる行（Npgsql の束縛が
+    /// OverflowException を投げる）
     /// </remarks>
     protected override IReadOnlyDictionary<string, Type> KnownParameterRefusals { get; } =
         new Dictionary<string, Type>(
@@ -90,13 +95,22 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
         )
         {
             [UserEqualsElementRowId] = typeof(NotSupportedException),
+            ["decimal-column-ulong-value-equals-max"] = typeof(OverflowException),
+            ["decimal-column-ulong-value-not-equals-max"] = typeof(OverflowException),
+            ["decimal-column-ulong-value-less-sign-boundary"] = typeof(OverflowException),
         };
 
     /// <inheritdoc />
-    /// <remarks>理由が <see cref="NonUtcOffset"/>（Npgsql が断る）・<see cref="ColumnCast"/>（DB が桁あふれで断る）・<see cref="TranslatorFixUntranslatable"/>（EF Core が翻訳できずに断る）の行を、理由から機械的に選ぶ</remarks>
+    /// <remarks>理由が <see cref="NonUtcOffset"/>（Npgsql が断る）・<see cref="ColumnCast"/>（DB が桁あふれで断る）・<see cref="TranslatorFixUntranslatable"/>（EF Core が翻訳できずに断る）・<see cref="MoneyOutOfRange"/>（Npgsql の束縛が断る）の行を、理由から機械的に選ぶ</remarks>
     protected override IReadOnlySet<string> KnownRefusalsOnly { get; } =
         KnownRows
-            .Where(pair => pair.Value is NonUtcOffset or ColumnCast or TranslatorFixUntranslatable)
+            .Where(pair =>
+                pair.Value
+                    is NonUtcOffset
+                        or ColumnCast
+                        or TranslatorFixUntranslatable
+                        or MoneyOutOfRange
+            )
             .Select(pair => pair.Key)
             .ToHashSet(StringComparer.Ordinal);
 

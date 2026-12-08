@@ -80,6 +80,14 @@ public abstract class NamedQueryRawSqlRuntimeTestsBase
     Task INamedQueryRawSqlBackend.DeleteAllOrdersAsync() =>
         CreateOrderRepository().ExecuteSqlAsync("DELETE FROM \"orders\"", null, Ct);
 
+    async Task<IReadOnlyList<int>> INamedQueryRawSqlBackend.QueryOrderIdsBySqlAsync(
+        string sql,
+        object parameters
+    ) =>
+        (await CreateOrderRepository().QueryBySqlAsync(sql, parameters, Ct))
+            .Select(order => order.OrderId.Value)
+            .ToList();
+
     /// <summary>使い終えた一時 DB を破棄する（派生の DI コンテナ破棄は派生側で行う）</summary>
     public virtual void Dispose()
     {

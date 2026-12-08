@@ -122,7 +122,7 @@ public sealed partial class SqlExecutor(ISqlConnectionFactory connectionFactory)
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         await using var command = new SqlCommand(sql, connection);
-        BindParameters(command, parameters);
+        RawSqlMapper.BindParameters(command, parameters);
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
@@ -152,7 +152,7 @@ public sealed partial class SqlExecutor(ISqlConnectionFactory connectionFactory)
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         await using var command = new SqlCommand(sql, connection);
-        BindParameters(command, parameters);
+        RawSqlMapper.BindParameters(command, parameters);
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         // Projection mapping (single-value mode and DTO mode) uses the shared helper's single implementation
@@ -172,7 +172,7 @@ public sealed partial class SqlExecutor(ISqlConnectionFactory connectionFactory)
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         await using var command = new SqlCommand(sql, connection);
-        BindParameters(command, parameters);
+        RawSqlMapper.BindParameters(command, parameters);
 
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -190,43 +190,10 @@ public sealed partial class SqlExecutor(ISqlConnectionFactory connectionFactory)
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         await using var command = new SqlCommand(sql, connection);
-        BindParameters(command, parameters);
+        RawSqlMapper.BindParameters(command, parameters);
 
         var scalar = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
         return RawSqlMapper.ConvertSingleValue<TResult>(scalar is DBNull ? null : scalar);
-    }
-
-    /// <summary>
-    /// Enumerates the public instance properties of an anonymous object (or similar) and binds property name <c>Foo</c> as
-    /// SQL parameter <c>@Foo</c> via <c>AddWithValue</c> (raw SQL has no column context, so no explicit type). Does nothing
-    /// when null. Bindable property resolution shares the single implementation in the shared helper
-    /// <see cref="RawSqlMapper.GetBindableProperties"/>.
-    /// </summary>
-    internal static void BindParameters(SqlCommand command, object? parameters)
-    {
-        if (parameters is null)
-        {
-            return;
-        }
-
-        foreach (var property in RawSqlMapper.GetBindableProperties(parameters.GetType()))
-        {
-            var value =
-                SqlParameterValue.Unwrap(property.GetValue(parameters));
-
-            // Collection values (for IN) are expanded via the shared helper into @name0, @name1, ... (the @name in the SQL is rewritten too)
-            if (RawSqlMapper.IsCollectionParameter(value))
-            {
-                RawSqlMapper.BindCollectionParameter(
-                    command,
-                    property.Name,
-                    (System.Collections.IEnumerable)value!
-                );
-                continue;
-            }
-
-            command.Parameters.AddWithValue($"@{property.Name}", value ?? DBNull.Value);
-        }
     }
 }
 
@@ -862,7 +829,7 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
 }
 
 /// <summary>The SQL Server context passed to a save hook's After, participating in the in-progress (connection, transaction).</summary>
-/// <remarks>Created bound to an entity type (<see cref="WriteBinaryColumnAsync"/> resolves that type's excluded columns). Raw SQL reuses <c>SqlExecutor.BindParameters</c>.</remarks>
+/// <remarks>Created bound to an entity type (<see cref="WriteBinaryColumnAsync"/> resolves that type's excluded columns). Raw SQL binds through <see cref="RawSqlMapper.BindParameters"/>.</remarks>
 public sealed class SqlSaveHookContext(
     SqlConnection connection,
     SqlTransaction transaction,
@@ -873,7 +840,7 @@ public sealed class SqlSaveHookContext(
     private readonly SqlTransaction _transaction = transaction;
     private readonly EntitySaveMetadata _metadata = EntitySaveMetadata.For(entityType);
 
-    /// <summary>Executes raw SQL (any DML) within the same transaction and returns the number of affected rows (binding shares the single implementation with SqlExecutor).</summary>
+    /// <summary>Executes raw SQL (any DML) within the same transaction and returns the number of affected rows (binding shares the single implementation, <see cref="RawSqlMapper.BindParameters"/>).</summary>
     public async Task<int> ExecuteSqlAsync(
         string sql,
         object? parameters = null,
@@ -883,7 +850,7 @@ public sealed class SqlSaveHookContext(
         ArgumentNullException.ThrowIfNull(sql);
 
         await using var command = new SqlCommand(sql, _connection, _transaction);
-        SqlExecutor.BindParameters(command, parameters);
+        RawSqlMapper.BindParameters(command, parameters);
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -2262,6 +2229,11 @@ public static class SqlExpressionTranslator
     /// An Equals(object) with an argument of another type is false in C# whatever the column holds, so it folds to the always-false
     /// condition and its negation to the always-true one.
     /// </para>
+    /// <para>
+    /// An Equals with null is decided without binding NULL: only a Nullable receiver as written holds on a NULL column (C#'s
+    /// <c>Nullable&lt;T&gt;.Equals(null)</c>), any other receiver is false, and the negation is <c>col IS NOT NULL</c> for every
+    /// receiver, case-sensitive or not.
+    /// </para>
     /// </remarks>
     /// <param name="call">The Equals call.</param>
     /// <param name="column">The receiver's SQL.</param>
@@ -2319,18 +2291,25 @@ public static class SqlExpressionTranslator
             return negate ? AlwaysTrue : AlwaysFalse;
         }
 
+        // Equals with null is decided here for both case-sensitive and case-insensitive calls instead of binding NULL, which
+        // matches no row: only a Nullable receiver as written (Nullable<T>.Equals(null)) holds on a NULL column, every other
+        // receiver C# can call it on is false, and the negation holds wherever the column is not NULL (a NULL reference
+        // receiver throws in C#). A receiver boxed to object ((object)x.Amount) is a reference receiver, as it is in C#
+        if (IsNullValue(value))
+        {
+            if (negate)
+            {
+                return $"{column} IS NOT NULL";
+            }
+
+            return Nullable.GetUnderlyingType(call.Object!.Type) is not null ? $"{column} IS NULL" : AlwaysFalse;
+        }
+
         // A case-sensitive Equals with a value of the receiver's own type means what == means, so it is translated as ==
         // (see EqualsAsComparison)
         if (!ignoreCase && EqualsAsComparison(call, value) is { } valueComparison)
         {
             return VisitComparison(valueComparison, parameters, negate);
-        }
-
-        // A case-insensitive Equals with null is false for every receiver C# can call it on, so its negation holds wherever the
-        // column is not NULL
-        if (negate && ignoreCase && IsNullValue(value))
-        {
-            return $"{column} IS NOT NULL";
         }
 
         // The value is unwrapped to the raw value on the AddParameters side (value-object support)
@@ -3715,8 +3694,8 @@ public static class SqlExpressionTranslator
     /// Translated as the operator, the method form takes every compensation the operator takes - the null compensation of
     /// <c>!=</c> under a <c>!</c>, the dialect's binding of the value (SQL Server's types and the time outside a day, SQLite's
     /// integer and decimal), and a date component as the receiver - instead of being bound as a bare <c>col = @p</c>. A value of
-    /// another type is decided by <c>IsOtherTypeForEqualsObject</c>, and a null value keeps the plain binding (documented as
-    /// a known limitation).
+    /// another type is decided by <c>IsOtherTypeForEqualsObject</c>, and a null value by <see cref="EqualsComparison"/> before
+    /// this is asked.
     /// </remarks>
     /// <param name="call">The Equals call whose receiver resolved to a column or a date component.</param>
     /// <param name="value">The evaluated argument.</param>

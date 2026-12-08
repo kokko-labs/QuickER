@@ -214,10 +214,18 @@
                     return CompileAndInvoke(expression);
                 }
 
+                // A getter or a static field's type initializer that throws surfaces with its own exception, as on the compiled
+                // path: the property is read with DoNotWrapExceptions, and the field (no such overload) is unwrapped by hand
                 return member.Member switch
                 {
-                    FieldInfo field => field.GetValue(instance),
-                    PropertyInfo property => property.GetValue(instance),
+                    FieldInfo field => ReadField(field, instance),
+                    PropertyInfo property => property.GetValue(
+                        instance,
+                        BindingFlags.DoNotWrapExceptions,
+                        binder: null,
+                        index: null,
+                        culture: null
+                    ),
                     _ => CompileAndInvoke(expression),
                 };
 
@@ -255,8 +263,12 @@
                 NodeType: ExpressionType.Equal or ExpressionType.NotEqual,
             } equality
                 when equality.Type == typeof(bool) && IsBuiltInEquality(equality):
+                // Without an operator method a string side means the other side is object (string's own == is op_Equality),
+                // and C# then compares the two references, not the text
                 var equal = AreBuiltInEqual(
-                    equality.Left.Type,
+                    equality.Method is null && equality.Left.Type == typeof(string)
+                        ? typeof(object)
+                        : equality.Left.Type,
                     Evaluate(equality.Left),
                     Evaluate(equality.Right)
                 );
@@ -275,13 +287,18 @@
     /// <para>
     /// A part that reads no column (<see cref="ReferencesFreeParameter"/>) is evaluated. A built-in <c>&amp;&amp;</c> /
     /// <c>||</c> whose left operand folds to the value that settles it (false / true) folds to that value without looking at the
-    /// right operand, as C# never evaluates it; a built-in <c>!</c> folds when its operand does. Anything else - a column decides
-    /// the result - is left to the caller.
+    /// right operand, as C# never evaluates it. When the left operand does not fold, a right operand that folds to the settling
+    /// value settles the result on every row as well (<c>x.Name != null &amp;&amp; false</c> is false whatever the row). A
+    /// built-in <c>!</c> folds when its operand does. Anything else - a column decides the result - is left to the caller.
     /// </para>
     /// <para>
     /// The SQL translator folds through this before translating, and <see cref="QueryStringMatchGuard"/> skips what it settles,
     /// so the two agree on which right operands C# never reaches: <c>pattern == null || x.Name.Contains(pattern)</c> reads no
-    /// pattern when it is null, for the guard as for the translator.
+    /// pattern when it is null, for the guard as for the translator. A fold settled by the right operand says nothing about the
+    /// left one, which C# still evaluates on every row, so the guard inspects that left operand. The guard inspects only the
+    /// string matches there, so a value part of that left operand that throws is not raised: with <c>k</c> null,
+    /// <c>x.Name != null &amp;&amp; k.Length &gt; 0 &amp;&amp; false</c> throws in C# on a row with a name, while the translator
+    /// answers no rows (a rare shape this fold accepts).
     /// </para>
     /// </remarks>
     /// <param name="expression">The predicate part.</param>
@@ -307,8 +324,19 @@
                 when TryFoldCondition(andAlso.Left, out var andLeft) && !andLeft:
                 return true;
 
+            // The left operand does not settle it (either it reads a column or it folds to true, which leaves the right operand
+            // as the answer); a right operand that folds to false makes the whole false on every row
+            case BinaryExpression { NodeType: ExpressionType.AndAlso, Method: null } andAlso
+                when TryFoldCondition(andAlso.Right, out var andRight) && !andRight:
+                return true;
+
             case BinaryExpression { NodeType: ExpressionType.OrElse, Method: null } orElse
                 when TryFoldCondition(orElse.Left, out var orLeft) && orLeft:
+                value = true;
+                return true;
+
+            case BinaryExpression { NodeType: ExpressionType.OrElse, Method: null } orElse
+                when TryFoldCondition(orElse.Right, out var orRight) && orRight:
                 value = true;
                 return true;
 
@@ -397,6 +425,25 @@
         );
     }
 
+    /// <summary>Reads a field reflectively, surfacing a failing static type initializer with the exception it threw.</summary>
+    /// <remarks>
+    /// <c>FieldInfo.GetValue</c> has no <c>DoNotWrapExceptions</c> overload: a static field whose type initializer throws comes
+    /// back wrapped in a <see cref="System.Reflection.TargetInvocationException"/>, where the compiled path raises the
+    /// <see cref="TypeInitializationException"/> itself. The inner exception is rethrown with its original stack.
+    /// </remarks>
+    private static object? ReadField(FieldInfo field, object? instance)
+    {
+        try
+        {
+            return field.GetValue(instance);
+        }
+        catch (TargetInvocationException wrapped) when (wrapped.InnerException is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(wrapped.InnerException).Throw();
+            throw;
+        }
+    }
+
     /// <summary>Whether the conversion leaves the value untouched (a reference upcast, or boxing into object).</summary>
     /// <remarks>
     /// Judged from the static types alone so that the operand is never evaluated twice. Anything else - a numeric
@@ -420,8 +467,9 @@
 
     /// <summary>Compares two evaluated operands with the meaning C#'s built-in == gives the operand type.</summary>
     /// <remarks>
-    /// Null equals only null (for a nullable value type this is the lifted ==). A string compares ordinally, any other reference
-    /// type by reference, and a value type by value - except that floating-point == holds NaN unequal to itself where Equals
+    /// Null equals only null (for a nullable value type this is the lifted ==). The operand type string stands for string's own
+    /// == operator and compares ordinally (a string compared with object is passed in as object), any other reference type
+    /// compares by reference, and a value type by value - except that floating-point == holds NaN unequal to itself where Equals
     /// does not, so those two are compared with their own operator.
     /// </remarks>
     private static bool AreBuiltInEqual(Type operandType, object? left, object? right)
@@ -500,39 +548,55 @@
     {
         /// <summary>Skips the operands of <c>&amp;&amp;</c> / <c>||</c> that C# never evaluates, then descends as usual.</summary>
         /// <remarks>
-        /// A left operand that folds (<see cref="QueryValueEvaluator.TryFoldCondition"/>) is not inspected: the fold already
-        /// evaluated what C# evaluates of it. When it settles the result (false for <c>&amp;&amp;</c>, true for <c>||</c>) the right
-        /// operand is not inspected either, so the "no filter when null" form <c>pattern == null || x.Name.Contains(pattern)</c>
-        /// passes with a null pattern as it does in C#, and the translator folds the same operand away.
+        /// <para>
+        /// A left operand that folds (<see cref="QueryValueEvaluator.TryFoldCondition"/>) is inspected only when it reads a column:
+        /// a fold that reads none already evaluated what C# evaluates of it, while a fold settled inside it by a value
+        /// (<c>x.Name.Contains(pattern) &amp;&amp; false</c>) leaves the column part that C# still runs on every row. Inspecting it
+        /// recursively applies the same short-circuit rules inside.
+        /// </para>
+        /// <para>
+        /// When the left operand settles the result (false for <c>&amp;&amp;</c>, true for <c>||</c>) the right operand is not
+        /// inspected, so the "no filter when null" form <c>pattern == null || x.Name.Contains(pattern)</c> passes with a null
+        /// pattern as it does in C#, and the translator folds the same operand away.
+        /// </para>
         /// </remarks>
         protected override Expression VisitBinary(BinaryExpression node)
         {
-            if (
-                node is { NodeType: ExpressionType.AndAlso or ExpressionType.OrElse, Method: null }
-                && QueryValueEvaluator.TryFoldCondition(node.Left, out var left)
-            )
+            if (node is not { NodeType: ExpressionType.AndAlso or ExpressionType.OrElse, Method: null })
             {
-                if (left != (node.NodeType == ExpressionType.OrElse))
-                {
-                    Visit(node.Right);
-                }
-
-                return node;
+                return base.VisitBinary(node);
             }
 
-            return base.VisitBinary(node);
+            var leftFolds = QueryValueEvaluator.TryFoldCondition(node.Left, out var left);
+
+            if (!leftFolds || QueryValueEvaluator.ReferencesFreeParameter(node.Left))
+            {
+                Visit(node.Left);
+            }
+
+            if (!leftFolds || left != (node.NodeType == ExpressionType.OrElse))
+            {
+                Visit(node.Right);
+            }
+
+            return node;
         }
 
         /// <summary>Inspects only the branch of <c>test ? a : b</c> that C# evaluates when the test folds, otherwise both branches.</summary>
         /// <remarks>
         /// A test that folds (<see cref="QueryValueEvaluator.TryFoldCondition"/>) picks the one branch C# evaluates, so a null pattern
-        /// in the other branch passes as it does in C#. A test that reads the column is inspected with both branches, since some
-        /// row may reach either of them.
+        /// in the other branch passes as it does in C#; the test itself is inspected when it reads a column, as C# evaluates it on
+        /// every row. A test that does not fold is inspected with both branches, since some row may reach either of them.
         /// </remarks>
         protected override Expression VisitConditional(ConditionalExpression node)
         {
             if (QueryValueEvaluator.TryFoldCondition(node.Test, out var test))
             {
+                if (QueryValueEvaluator.ReferencesFreeParameter(node.Test))
+                {
+                    Visit(node.Test);
+                }
+
                 Visit(test ? node.IfTrue : node.IfFalse);
                 return node;
             }
@@ -870,12 +934,16 @@ public sealed class SqlQuery<TEntity>
         }
 
         // The captured lists are copied, so a query that carries on being built after a terminal method cannot add to a plan
-        // that has already been handed over. Their elements are shared as they are: the expressions are immutable, and
-        // rebuilding them would defeat EF Core's query plan cache.
+        // that has already been handed over. The expressions are shared as they are: they are immutable, and rebuilding them
+        // would defeat EF Core's query plan cache. The Include tree is copied node by node, since a later
+        // Include(...).ThenInclude(...) adds children to the node it already has
+        var includes = new List<IncludeNode>(_includes.Count);
+        CopyIncludeNodes(_includes, includes);
+
         return new(
             _predicates.ToArray(),
             _orderSelectors.ToArray(),
-            _includes.ToArray(),
+            includes.ToArray(),
             _take,
             _skip,
             _withUnboundedBinary
@@ -2196,12 +2264,40 @@ internal sealed class ColumnNamingValueObjectConverter<TVo>(Type entityType, Pro
     /// The key is resolved as a column operand of a comparison is: a plain column, or the column a <c>.Value</c> reads (a nullable column's
     /// <c>x.Flag.Value</c>{{ if generate_value_objects }} or a value object's <c>x.Code.Value</c>{{ end }}), with the casts around it handled as for a comparison
     /// (see ColumnConversionsSql). A NULL column then sorts as SQL sorts NULL, where C# would throw on reading <c>.Value</c>.
+{{~ if repository_dialect != "sqlserver" ~}}
+    /// A ulong column{{ if generate_value_objects }} (or a value object holding a ulong){{ end }}, read through the conversions that keep its value
+    /// (see ComparedIntegerRange), is ordered by its unsigned value: SQLite stores it as the <c>long</c> of the same bits, which
+    /// would sort a value beyond <c>long.MaxValue</c> below zero (see UnsignedOrdering).
+{{~ end ~}}
     /// </remarks>
+{{~ if repository_dialect == "sqlserver" ~}}
     public static string ToColumn(LambdaExpression keySelector) =>
         TryColumnName(keySelector.Body)
         ?? throw new NotSupportedException(
             $"Only entity properties can be specified as an ordering: {keySelector}"
         );
+{{~ else ~}}
+    public static string ToColumn(LambdaExpression keySelector)
+    {
+        var column =
+            TryColumnName(keySelector.Body)
+            ?? throw new NotSupportedException(
+                $"Only entity properties can be specified as an ordering: {keySelector}"
+            );
+
+        return IsUnsignedLongOperand(StripTransparent(keySelector.Body)) ? UnsignedOrdering(column) : column;
+    }
+
+    /// <summary>The ordering key of a ulong column SQLite stores as the <c>long</c> of the same bits: that <c>long</c> shifted by 2^63, which orders as the unsigned value (NULL stays NULL)</summary>
+    /// <remarks>
+    /// A stored value below zero is a ulong beyond <c>long.MaxValue</c>, moved up to <c>[0, 2^63)</c>; any other stored value is
+    /// moved down to <c>[-2^63, 0)</c>. Both arms stay within a 64-bit integer (the constants are added and subtracted one at a
+    /// time), so SQLite never turns the key into a REAL. The key is one expression, so the direction suffix and the deduplication
+    /// of an ordering by the same key apply to it as to a bare column.
+    /// </remarks>
+    private static string UnsignedOrdering(string column) =>
+        $"(CASE WHEN {column} < 0 THEN {column} + 9223372036854775807 + 1 ELSE {column} - 9223372036854775807 - 1 END)";
+{{~ end ~}}
 {{~ if repository_dialect == "sqlserver" ~}}
 
     /// <summary>Extracts the column from a key-selecting lambda as <see cref="ToColumn(LambdaExpression)"/> does, qualified with the alias of the table it is read from.</summary>
@@ -2643,6 +2739,11 @@ internal sealed class ColumnNamingValueObjectConverter<TVo>(Type entityType, Pro
     /// An Equals(object) with an argument of another type is false in C# whatever the column holds, so it folds to the always-false
     /// condition and its negation to the always-true one.
     /// </para>
+    /// <para>
+    /// An Equals with null is decided without binding NULL: only a Nullable receiver as written holds on a NULL column (C#'s
+    /// <c>Nullable&lt;T&gt;.Equals(null)</c>), any other receiver is false, and the negation is <c>col IS NOT NULL</c> for every
+    /// receiver, case-sensitive or not.
+    /// </para>
     /// </remarks>
     /// <param name="call">The Equals call.</param>
     /// <param name="column">The receiver's SQL.</param>
@@ -2700,18 +2801,25 @@ internal sealed class ColumnNamingValueObjectConverter<TVo>(Type entityType, Pro
             return negate ? AlwaysTrue : AlwaysFalse;
         }
 
+        // Equals with null is decided here for both case-sensitive and case-insensitive calls instead of binding NULL, which
+        // matches no row: only a Nullable receiver as written (Nullable<T>.Equals(null)) holds on a NULL column, every other
+        // receiver C# can call it on is false, and the negation holds wherever the column is not NULL (a NULL reference
+        // receiver throws in C#). A receiver boxed to object ((object)x.Amount) is a reference receiver, as it is in C#
+        if (IsNullValue(value))
+        {
+            if (negate)
+            {
+                return $"{column} IS NOT NULL";
+            }
+
+            return Nullable.GetUnderlyingType(call.Object!.Type) is not null ? $"{column} IS NULL" : AlwaysFalse;
+        }
+
         // A case-sensitive Equals with a value of the receiver's own type means what == means, so it is translated as ==
         // (see EqualsAsComparison)
         if (!ignoreCase && EqualsAsComparison(call, value) is { } valueComparison)
         {
             return VisitComparison(valueComparison, parameters, negate);
-        }
-
-        // A case-insensitive Equals with null is false for every receiver C# can call it on, so its negation holds wherever the
-        // column is not NULL
-        if (negate && ignoreCase && IsNullValue(value))
-        {
-            return $"{column} IS NOT NULL";
         }
 
         // The value is unwrapped to the raw value on the AddParameters side (value-object support)
@@ -2996,11 +3104,42 @@ internal sealed class ColumnNamingValueObjectConverter<TVo>(Type entityType, Pro
     /// C# would round on its way to <c>float</c> or <c>double</c> is converted before it is bound (see EvaluateValue), and an
     /// integer that converts exactly compares with the REAL column as it is. Losing the bare column name changes nothing, since
     /// SQLite binds every value with AddWithValue.
+    /// A ulong column (and a value object holding one) is refused by name instead: SQLite stores it as the <c>long</c> of the same
+    /// bits, so the REAL of a stored value beyond <c>long.MaxValue</c> would be negative where C# converts the unsigned value. The
+    /// column is read under the floating-point conversions only, so a sign-only cast written before them (<c>(double)(long)x.Huge</c>,
+    /// which C# converts from the stored <c>long</c>) is cast to REAL as any other integer is.
     /// </remarks>
-    private static string? AsFloatingColumn(Expression operand, string? sql) =>
-        sql is not null && IsFloatingType(operand.Type) && IsIntegerType(Unwrap(operand).Type)
-            ? $"CAST({sql} AS REAL)"
-            : sql;
+    private static string? AsFloatingColumn(Expression operand, string? sql)
+    {
+        if (sql is null || !IsFloatingType(operand.Type) || !IsIntegerType(Unwrap(operand).Type))
+        {
+            return sql;
+        }
+
+        var integer = operand;
+
+        while (
+            integer is UnaryExpression
+            {
+                NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked,
+            } conversion
+            && IsFloatingType(conversion.Type)
+        )
+        {
+            integer = conversion.Operand;
+        }
+
+        if (IsUnsignedLongOperand(integer))
+        {
+            throw new NotSupportedException(
+                "A ulong column converted to float or double cannot be translated to SQL: SQLite stores a ulong as the long of the "
+                    + "same bits, so its REAL would be negative for a value beyond long's range; "
+                    + $"compare the column with an integer value: {operand}"
+            );
+        }
+
+        return $"CAST({sql} AS REAL)";
+    }
 
     /// <summary>Whether the type is <c>float</c> or <c>double</c> (nullable forms included).</summary>
     private static bool IsFloatingType(Type type) =>
@@ -3044,9 +3183,10 @@ internal sealed class ColumnNamingValueObjectConverter<TVo>(Type entityType, Pro
     /// <c>(ulong)(uint)x.Id</c>) is compared within the range of <c>uint</c>.
     /// </para>
     /// <para>
-    /// A <c>ulong</c> column (a hand-written <c>[Column]</c> property, which SQLite stores as the <c>long</c> of the same bits)
-    /// keeps its equality as it is stored: a value of its range is bound as the same <c>long</c>. An ordering of it is refused by
-    /// name, since SQLite orders a stored value beyond <c>long.MaxValue</c> below zero.
+    /// A <c>ulong</c> column (a hand-written <c>[Column]</c> property{{ if generate_value_objects }}, or a value object holding a
+    /// ulong{{ end }}, which SQLite stores as the <c>long</c> of the same bits) keeps its equality as it is stored: a value of its
+    /// range is bound as the same <c>long</c>. An ordering comparison of it is refused by name, since SQLite compares a stored value
+    /// beyond <c>long.MaxValue</c> as a negative number (ordering by it is translated instead, see ToColumn).
     /// </para>
     /// </remarks>
     private static string? IntegralDecimalComparison(
@@ -3181,7 +3321,7 @@ internal sealed class ColumnNamingValueObjectConverter<TVo>(Type entityType, Pro
     /// The range of the integer type a compared operand holds before the conversions C# adds for the comparison, which keep the
     /// value (to a wider integer type or to <c>decimal</c>: <c>(decimal)x.Id</c> and <c>(long)x.Id</c> on an <c>int</c> column are
     /// the range of <c>int</c>, <c>(ulong)(uint)x.Id</c> that of <c>uint</c>); the range of <c>ulong</c> for a ulong operand
-    /// without them, and null for any other operand
+    /// {{ if generate_value_objects }}(or a value object holding a ulong) {{ end }}without them, and null for any other operand
     /// </summary>
     private static (decimal Min, decimal Max)? ComparedIntegerRange(Expression operand)
     {
@@ -3202,10 +3342,29 @@ internal sealed class ColumnNamingValueObjectConverter<TVo>(Type entityType, Pro
             source = conversion.Operand;
         }
 
-        var range = IntegerTypeRange(source.Type);
+        var range = IntegerTypeRange({{ if generate_value_objects }}ValueObjectValueType(source.Type){{ else }}source.Type{{ end }});
 
         return ReferenceEquals(source, operand) && range is { } own && own.Max <= long.MaxValue ? null : range;
     }
+{{~ if generate_value_objects ~}}
+
+    /// <summary>The type a value object wraps (its <c>IValueObject&lt;TSelf, TValue&gt;</c>'s <c>TValue</c>, nullable forms included); the type itself for any other type</summary>
+    /// <remarks>
+    /// SQLite stores a value object's value as the value itself, so a value object holding a ulong is stored as the <c>long</c> of
+    /// the same bits as a ulong column is: its equality is bound as that <c>long</c> and its ordering is refused by name (see
+    /// IntegralDecimalComparison and ToColumn).
+    /// </remarks>
+    private static Type ValueObjectValueType(Type type)
+    {
+        var plain = Nullable.GetUnderlyingType(type) ?? type;
+        var valueObject = Array.Find(
+            plain.GetInterfaces(),
+            i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IValueObject<,>)
+        );
+
+        return valueObject?.GetGenericArguments()[1] ?? type;
+    }
+{{~ end ~}}
 
     /// <summary>Whether a compared operand is a ulong column (its range reaches beyond <c>long.MaxValue</c>, see ComparedIntegerRange)</summary>
     private static bool IsUnsignedLongOperand(Expression operand) =>
@@ -4402,8 +4561,8 @@ internal sealed class ColumnNamingValueObjectConverter<TVo>(Type entityType, Pro
     /// Translated as the operator, the method form takes every compensation the operator takes - the null compensation of
     /// <c>!=</c> under a <c>!</c>, the dialect's binding of the value (SQL Server's types and the time outside a day, SQLite's
     /// integer and decimal), and a date component as the receiver - instead of being bound as a bare <c>col = @p</c>. A value of
-    /// another type is decided by <c>IsOtherTypeForEqualsObject</c>, and a null value keeps the plain binding (documented as
-    /// a known limitation).
+    /// another type is decided by <c>IsOtherTypeForEqualsObject</c>, and a null value by <see cref="EqualsComparison"/> before
+    /// this is asked.
     /// </remarks>
     /// <param name="call">The Equals call whose receiver resolved to a column or a date component.</param>
     /// <param name="value">The evaluated argument.</param>

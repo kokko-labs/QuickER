@@ -175,16 +175,18 @@ public sealed class InMemoryByteArrayEqualityTests
         ("equals-column-receiver", "equals-first", false),
         ("equals-value-receiver", "equals-first", false),
         ("not-array-span", "not-in", true),
+        ("enumerable-throwing-property-comparer", "throws", false),
+        ("enumerable-throwing-field-comparer", "throws", false),
     ];
 
-    /// <summary>形と値の組の全部の組み合わせ</summary>
+    /// <summary>形と値の組の全部の組み合わせ（比較器の読み取りが投げる形は値に依らないので先頭の値の組だけ）</summary>
     public static TheoryData<string, string> ShapeAndValueRows()
     {
         var rows = new TheoryData<string, string>();
 
         foreach (var shape in Shapes)
         {
-            foreach (var set in ValueSets)
+            foreach (var set in shape.Expect == "throws" ? ValueSets.Take(1) : ValueSets)
             {
                 rows.Add(shape.Name, set.Name);
             }
@@ -207,6 +209,11 @@ public sealed class InMemoryByteArrayEqualityTests
     /// 既定でない比較器（長さだけで比べる）は利用者が比べ方を決めた形なので、書き換えずに C# に評価させる。
     /// 期待はどれも手書きで、製品の書き換えを写さない。
     /// </para>
+    /// <para>
+    /// 比較器を読むプロパティ・静的フィールドの型の初期化子が投げる形は、書き換えが比較器を前もって読むときに、
+    /// 同じ述語をコンパイルして行に当てたときと同じ型の例外で失敗する（<c>TargetInvocationException</c> で包まない）。
+    /// プロパティの読み取りの包みを外すか、フィールドの読み取りの包みを解かないと、その行が赤になる。
+    /// </para>
     /// </remarks>
     [Theory]
     [MemberData(nameof(ShapeAndValueRows))]
@@ -227,6 +234,24 @@ public sealed class InMemoryByteArrayEqualityTests
             );
 
         var repository = CreateSeededRepository();
+
+        if (shape.Expect == "throws")
+        {
+            var compiled = Record.Exception(() => predicate.Compile()(new BlankProbeEntity()));
+            var thrown = await Record.ExceptionAsync(async () =>
+                await repository
+                    .Query()
+                    .Where(predicate)
+                    .ToListAsync(TestContext.Current.CancellationToken)
+            );
+
+            compiled.Should().NotBeNull("C# で行に当てると比較器の読み取りが投げる（行の誤り）");
+            compiled.Should().NotBeOfType<System.Reflection.TargetInvocationException>();
+            thrown.Should().NotBeNull();
+            thrown!.GetType().Should().Be(compiled!.GetType());
+            return;
+        }
+
         var matched = await repository
             .Query()
             .Where(predicate)
@@ -269,8 +294,28 @@ public sealed class InMemoryByteArrayEqualityTests
             "equals-column-receiver" => x => x.Chunk != null && x.Chunk.Equals(first),
             "equals-value-receiver" => x => first!.Equals(x.Chunk),
             "not-array-span" => x => !array.Contains(x.Chunk),
+            "enumerable-throwing-property-comparer" => x =>
+                Enumerable.Contains(array, x.Chunk, ThrowingComparers.Property),
+            "enumerable-throwing-field-comparer" => x =>
+                Enumerable.Contains(array, x.Chunk, ThrowingComparerField.Instance),
             _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, null),
         };
+    }
+
+    /// <summary>読むと投げる比較器の静的プロパティ</summary>
+    private static class ThrowingComparers
+    {
+        public static IEqualityComparer<byte[]?> Property =>
+            throw new InvalidOperationException("comparer getter");
+    }
+
+    /// <summary>型の初期化子が投げる比較器の静的フィールド</summary>
+    private static class ThrowingComparerField
+    {
+        public static readonly IEqualityComparer<byte[]?> Instance = Create();
+
+        private static IEqualityComparer<byte[]?> Create() =>
+            throw new InvalidOperationException("comparer type initializer");
     }
 
     private static bool ContainsMemoryExtensionsCall(Expression expression)

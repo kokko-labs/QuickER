@@ -440,7 +440,6 @@
       "ledger/4xt4/value-pool/bool#6cc65ae7",
       "ledger/4xt4/value-pool/changed-by-cast#604f71b2",
       "ledger/4xt4/value-pool/datetime-kind#2b59484e",
-      "ledger/4xt4/value-pool/null-value#16f3bf8d",
       "ledger/4xt4/value-shape/boxed#020a785b",
       "ledger/4xt4/value-shape/comparer-set#020a785b",
       "ledger/4xt4/value-shape/immutable-array#020a785b",

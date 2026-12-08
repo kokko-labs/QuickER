@@ -58,6 +58,11 @@ public sealed class QueryStringMatchGuardTests
         string? missing = null;
         var name = "b";
 
+        // 内容は同じで別のインスタンス（string と object の == は参照で比べる）
+        var text = "b";
+        object boxed = new string('b', 1);
+
+#pragma warning disable CS0252, CS0253 // 参照の比較は行の意図（C# の答えと突き合わせる）
         return
         [
             // ---- 短絡で評価されない右の項（C# は投げない）----
@@ -137,6 +142,32 @@ public sealed class QueryStringMatchGuardTests
                 "null の確かめを右に置いた形（Contains(missing) || missing == null）は、C# が左を先に評価するので投げる",
                 x => (x.Name != null && x.Name.Contains(missing!)) || missing == null
             ),
+            // ---- 右の項で決まる短絡（C# は左を評価する）----
+            Guarded(
+                "contains-column-left-associative-and-null",
+                "列を読む項を先に置いた左結合の AND（Name != null && missing != null && Contains(missing)）は、2 つめの項が偽に決まるので最後の項を評価しない",
+                x => x.Name != null && missing != null && x.Name.Contains(missing)
+            ),
+            Guarded(
+                "contains-column-left-associative-or-null",
+                "列を読む項を先に置いた左結合の OR（Name == null || missing == null || Contains(missing)）は、2 つめの項が真に決まるので最後の項を評価しない",
+                x => x.Name == null || missing == null || x.Name.Contains(missing)
+            ),
+            Guarded(
+                "contains-right-folds-left-still-evaluated-null",
+                "右の項で真に決まる OR を左に置いた AND（((Name != null && Contains(missing)) || missing == null) && Name != null）は、"
+                    + "C# が左の OR の Contains を先に評価するので投げる",
+                x =>
+                    ((x.Name != null && x.Name.Contains(missing!)) || missing == null)
+                    && x.Name != null
+            ),
+            // ---- 値だけの等値（C# の参照の比較）----
+            Guarded(
+                "contains-or-boxed-string-other-instance-null",
+                "string と object の == は参照の比較なので、内容の同じ別のインスタンスとの OR（text == boxed || Contains(missing)）は"
+                    + "左が偽に決まり、C# が右を評価するので投げる",
+                x => text == boxed || (x.Name != null && x.Name.Contains(missing!))
+            ),
             // ---- 条件演算子の枝 ----
             Guarded(
                 "contains-conditional-false-branch-null",
@@ -157,6 +188,15 @@ public sealed class QueryStringMatchGuardTests
                 "contains-conditional-column-test-null",
                 "test が列を読む条件演算子（Name == null ? true : Contains(missing)）は、列が null でない行で C# が偽の枝を評価するので投げる",
                 x => x.Name == null ? true : x.Name.Contains(missing!)
+            ),
+            Guarded(
+                "contains-conditional-right-folds-test-still-evaluated-null",
+                "右の項で真に決まる OR を test に置いた条件演算子（((Name != null && Contains(missing)) || missing == null) ? true : false）は、"
+                    + "C# が test の Contains を先に評価するので投げる",
+                x =>
+                    ((x.Name != null && x.Name.Contains(missing!)) || missing == null)
+                        ? x.Name != null
+                        : false
             ),
             // ---- ガードの範囲の外の 2 引数の多重定義 ----
             Translated(
@@ -206,6 +246,7 @@ public sealed class QueryStringMatchGuardTests
                 Tag = RowTag.Ledger("m6-string-match-guard"),
             },
         ];
+#pragma warning restore CS0252, CS0253
     }
 
     [Theory(

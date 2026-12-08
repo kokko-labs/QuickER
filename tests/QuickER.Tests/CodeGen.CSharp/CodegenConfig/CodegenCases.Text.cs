@@ -4410,9 +4410,9 @@ internal static partial class CodegenCases
                         modifiers: "private readonly"
                     ),
                     Member(
-                        "SqlExecutor",
+                        "RawSqlMapper",
                         "BindParameters",
-                        "void BindParameters(SqlCommand command, object? parameters)",
+                        "void BindParameters(DbCommand command, object? parameters)",
                         modifiers: "internal static"
                     ),
                     FeatureText_NoNameContaining("BindRawSqlParameters"),

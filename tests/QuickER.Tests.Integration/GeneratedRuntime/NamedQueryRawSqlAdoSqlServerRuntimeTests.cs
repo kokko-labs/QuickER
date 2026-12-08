@@ -112,6 +112,14 @@ public sealed class NamedQueryRawSqlAdoSqlServerRuntimeTests(SqlServerContainerF
     Task INamedQueryRawSqlBackend.DeleteAllOrdersAsync() =>
         Orders().ExecuteSqlAsync("DELETE FROM [orders]", null, Ct);
 
+    async Task<IReadOnlyList<int>> INamedQueryRawSqlBackend.QueryOrderIdsBySqlAsync(
+        string sql,
+        object parameters
+    ) =>
+        (await Orders().QueryBySqlAsync(sql, parameters, Ct))
+            .Select(order => order.OrderId.Value)
+            .ToList();
+
     async Task<IReadOnlyList<int>> INamedQueryRawSqlBoundaryBackend.GetByIdsBoundaryRawAsync(
         IReadOnlyList<int> rowcount,
         int rowcountMin

@@ -129,20 +129,67 @@ public sealed class QueryValueEvaluatorTests
         parameters[0].Value.Should().Be(3);
     }
 
-    /// <summary>
-    /// メソッドが投げた例外は型そのまま伝播しなければならない（リフレクション既定の
-    /// <c>TargetInvocationException</c> 包みになってはならない）
-    /// </summary>
-    [Fact(DisplayName = "値側メソッドの例外は包まれずそのまま伝播する")]
-    public void Evaluate_ThrowingMethod_PropagatesOriginalException()
+    /// <summary>読むと投げるメンバーを持つ値（値側のメンバー参照・インデクサの受け手として式ツリーに載る）</summary>
+    private sealed class ThrowingHolder
     {
-        Expression<Func<Probe, bool>> predicate = p => p.A == Throwing();
-        var call = ((BinaryExpression)predicate.Body).Right;
+        public int Instance => throw new ProbeException();
 
-        var act = () => QueryFixtureEvaluator.Evaluate(call);
+        public static int Static => throw new ProbeException();
 
-        act.Should().Throw<ProbeException>();
-        act.Should().NotThrow<TargetInvocationException>();
+        public int this[int index] => throw new ProbeException();
+    }
+
+    /// <summary>型の初期化子が投げる静的フィールドを持つ型（読むと型の初期化の失敗になる）</summary>
+    private static class ThrowingTypeInitializer
+    {
+        public static readonly int Field = Throwing();
+    }
+
+    /// <summary>値側のメンバーの形ごとの式（右辺）</summary>
+    private static Expression ThrowingValueSide(string shape)
+    {
+        var holder = new ThrowingHolder();
+        Expression<Func<Probe, bool>> predicate = shape switch
+        {
+            "method" => p => p.A == Throwing(),
+            "instance-property" => p => p.A == holder.Instance,
+            "static-property" => p => p.A == ThrowingHolder.Static,
+            "indexer" => p => p.A == holder[0],
+            "static-field-type-initializer" => p => p.A == ThrowingTypeInitializer.Field,
+            _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, null),
+        };
+
+        return ((BinaryExpression)predicate.Body).Right;
+    }
+
+    /// <summary>
+    /// 値側のメソッド・プロパティ・インデクサ・静的フィールドが投げた例外は、同じ式をコンパイルして呼んだときと
+    /// 同じ型で伝播しなければならない（リフレクション既定の <c>TargetInvocationException</c> 包みになってはならない）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// メソッドとインデクサ（<c>get_Item</c> の呼び出し）は <c>DoNotWrapExceptions</c> の呼び出しの経路を通る対照。
+    /// プロパティはメンバー参照の腕の <c>GetValue</c>、静的フィールドの型の初期化子の失敗はフィールドの読み取りの腕を通る。
+    /// 腕の包みを外すと、その行が <c>TargetInvocationException</c> で赤になる。
+    /// </para>
+    /// </remarks>
+    [Theory(DisplayName = "値側のメンバーの例外はコンパイル経路と同じ型で包まれずに伝播する")]
+    [InlineData("method")]
+    [InlineData("instance-property")]
+    [InlineData("static-property")]
+    [InlineData("indexer")]
+    [InlineData("static-field-type-initializer")]
+    public void Evaluate_ThrowingValueSide_PropagatesOriginalException(string shape)
+    {
+        var compiled = Record.Exception(() => CompileAndInvoke(ThrowingValueSide(shape)));
+        var interpreted = Record.Exception(() =>
+            QueryFixtureEvaluator.Evaluate(ThrowingValueSide(shape))
+        );
+
+        compiled.Should().NotBeNull();
+        compiled.Should().NotBeOfType<TargetInvocationException>();
+        interpreted.Should().NotBeNull();
+        interpreted!.GetType().Should().Be(compiled!.GetType());
     }
 
     /// <summary>

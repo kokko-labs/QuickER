@@ -90,6 +90,8 @@ Save フック・楽観排他・無制限バイナリの共通規則は `src/Qui
   - クライアントの Insert / Update / Save / SaveMany / CheckUniqueness も入口で `ArgumentNullException.ThrowIfNull` を通し、SaveMany のリスト内 null 要素は送信前のガードと保存後の RowState 確定で飛ばす。例外型・パラメータ名まで直結（ADO / EF Core / InMemory）と一致させるのが契約の一部で、実装を差し替えても catch が変わらない。
   - 文言の複製は `_05_QueryPipeline` とモデルビルダーの 2 箇所になるため、一致はパリティテスト（RemoteService 22）が固定する。サーバー側 400 は手書きクライアント向けの防御として残し、素の HttpClient での 400 は RemoteService 21 が見る。
 - Kestrel の `BadHttpRequestException` はステータスを素通しする（ボディサイズ超過の 413 を 500 に化けさせないため）。
+- JSON でない Content-Type の要求は 400 にならず、ルーティングが本文なしの 415 で断る（ハンドラへ届かない）。エンドポイントの受け付ける型のメタデータ（`MapJsonOperation` の `Accepts`）が判定の出どころで、同じメタデータが OpenAPI の説明書の `requestBody` になる。`Accepts` を外すと説明書の全操作から `requestBody` が消え、`*/*` を足すと説明書の受け付ける型が弱まるので、415 のまま docs に書く。Content-Type の見出しの無い要求はハンドラまで届き、`ReadRequestAsync` の読み取りの失敗として 400 になる。
+  - ガード：`RemoteServiceRuntimeTestsBase.UninterpretableBody_IsRefused`（行 `text-plain`・`no-content-type`。不正 JSON・空の本文の行と同じ表で、どの行も断った要求が行を作らないことを見る）。
 
 ## 切断とタイムアウト
 

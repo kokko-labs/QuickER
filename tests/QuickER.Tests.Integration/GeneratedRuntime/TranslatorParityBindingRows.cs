@@ -2703,7 +2703,7 @@ public static class TranslatorParityBindingRows
             return false;
         }
 
-        // 1 本のパラメータで送る値の並びは、並び（List・配列）を EF.Parameter に渡したものの Contains（IN・NOT IN）でしか書けない（単一の値と
+        // 1 本のパラメータで送る値の並びは、並び（List・配列）を EF.Parameter に渡したものの Contains（IN・NOT IN）だけを作る（単一の値と
         // 比べ方の演算子・Equals には並びが無い）
         if (
             IsJsonCollectionShape(valueShape)

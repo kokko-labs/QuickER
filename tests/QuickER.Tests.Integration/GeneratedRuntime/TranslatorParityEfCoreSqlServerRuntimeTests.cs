@@ -63,6 +63,16 @@ public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContain
         ["binary-in-array-zero-excess-values"] = BinaryPadding,
         ["vo-bin-generated-equals-value"] = BinaryPadding,
         ["vo-bin-generated-list-contains"] = BinaryPadding,
+        ["binary-in-array-span"] = BinaryPadding,
+        ["binary-in-array-span-with-null"] = BinaryPadding,
+        ["binary-not-in-array-span"] = BinaryPadding,
+        ["binary-in-array-span-zero-excess-values"] = BinaryPadding,
+        ["binary-equals-method-value"] = BinaryPadding,
+        ["binary-not-equals-method-value"] = BinaryPadding,
+        ["binary-equals-method-zero-excess-value"] = BinaryPadding,
+        ["binary-columns-equals-method"] = BinaryPadding,
+        ["binary-columns-equals-method-negated"] = BinaryPadding,
+        ["binary-value-equals-method-column"] = BinaryPadding,
         ["time-out-of-day-equals"] = TimeOutOfDay,
         ["time-out-of-day-equals-method"] = TimeOutOfDay,
         ["time-out-of-day-not-equals-negative"] = TimeOutOfDay,
@@ -81,8 +91,6 @@ public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContain
         ["column-datetime-to-offset-greater-or-equal"] = TranslatorFixColumnOffsetConversion,
         [OrdinalColumnEqualsRowId] = TranslatorFixUntranslatable,
         [OrdinalContainsValueRowId] = TranslatorFixUntranslatable,
-        [CurrentCultureColumnEqualsRowId] = TranslatorFixUntranslatable,
-        [InvariantCultureColumnEqualsRowId] = TranslatorFixUntranslatable,
     };
 
     /// <inheritdoc />

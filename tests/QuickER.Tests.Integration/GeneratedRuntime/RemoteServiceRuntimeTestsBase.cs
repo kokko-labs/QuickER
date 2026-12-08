@@ -451,43 +451,91 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
     }
 
     /// <summary>
-    /// 13. 不正 JSON のボディはリクエスト解釈の失敗＝400（RemoteError.Type="BadRequest"）になり、
-    /// 生成クライアント経由でも RemoteRepositoryException.StatusCode が 400 になる（従来は 500 だった経路の回帰防止）
+    /// 13・14. 生成サーバーが解釈できない要求の本文の扱い（不正 JSON・空の本文・Content-Type の無い要求はハンドラの要求の解釈の失敗＝400
+    /// （RemoteError.Type="BadRequest"）、JSON でない Content-Type の要求はルーティングが本文なしの 415）
     /// </summary>
-    [Fact(DisplayName = "[RemoteService] 13: 不正 JSON のボディは 400（BadRequest）になる")]
-    public async Task MalformedJsonBody_ReturnsBadRequest()
+    /// <remarks>
+    /// <para>
+    /// 生成クライアントは必ず正しい JSON を <c>application/json</c> で送るため、壊れた要求は素の HttpClient で直接送る。
+    /// どの行も、断った要求が行を作らないことも確かめる。
+    /// </para>
+    /// <para>
+    /// 415 は、エンドポイントの受け付ける型のメタデータ（<c>Accepts</c>・OpenAPI の説明書の <c>requestBody</c> の出どころ）を見た Minimal API の
+    /// ルーティングがハンドラの前に返すので、RemoteError の本文を持たない（docs/code-generation.md「Remote service generation」の
+    /// 400 の分類の段落）。
+    /// </para>
+    /// </remarks>
+    /// <param name="shape">要求の形の名前</param>
+    /// <param name="body">本文</param>
+    /// <param name="mediaType">Content-Type（null は Content-Type の見出しなし）</param>
+    /// <param name="expected">期待する状態コード</param>
+    [Theory(
+        DisplayName = "[RemoteService] 13・14: 解釈できない要求の本文は 400（BadRequest）か 415 になる"
+    )]
+    [InlineData("malformed-json", "{\"broken", "application/json", HttpStatusCode.BadRequest)]
+    [InlineData("empty-body", "", "application/json", HttpStatusCode.BadRequest)]
+    [InlineData(
+        "no-content-type",
+        "{\"Entity\":{\"CustomerId\":1,\"Name\":\"a\"}}",
+        null,
+        HttpStatusCode.BadRequest
+    )]
+    [InlineData(
+        "text-plain",
+        "{\"Entity\":{\"CustomerId\":1,\"Name\":\"a\"}}",
+        "text/plain",
+        HttpStatusCode.UnsupportedMediaType
+    )]
+    public async Task UninterpretableBody_IsRefused(
+        string shape,
+        string body,
+        string? mediaType,
+        HttpStatusCode expected
+    )
     {
         var baseUrl = _server!.BaseUrl;
 
-        // 生成クライアントは必ず正しい JSON を送るため、壊れた JSON は素の HttpClient で直接送る
         using var raw = new HttpClient();
-        using var content = new StringContent(
-            "{\"broken",
-            System.Text.Encoding.UTF8,
-            "application/json"
-        );
+        using var content = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(body));
+
+        if (mediaType is not null)
+        {
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+                mediaType
+            )
+            {
+                CharSet = "utf-8",
+            };
+        }
+
         using var response = await raw.PostAsync($"{baseUrl}/quicker/Customer/Insert", content, Ct);
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.StatusCode.Should().Be(expected, "要求の形 {0}", shape);
 
-        var error = await response.Content.ReadFromJsonAsync<RemoteError>(Ct);
-        error!.Type.Should().Be("BadRequest", "リクエスト解釈の失敗は BadRequest として分類される");
-    }
+        if (expected == HttpStatusCode.BadRequest)
+        {
+            var error = await response.Content.ReadFromJsonAsync<RemoteError>(Ct);
+            error!
+                .Type.Should()
+                .Be(
+                    "BadRequest",
+                    "要求の解釈の失敗は BadRequest として分類される（要求の形 {0}）",
+                    shape
+                );
+        }
+        else
+        {
+            (await response.Content.ReadAsStringAsync(Ct))
+                .Should()
+                .BeEmpty(
+                    "ルーティングの 415 はハンドラの前に返り、RemoteError の本文を持たない（要求の形 {0}）",
+                    shape
+                );
+        }
 
-    /// <summary>14. 空ボディ（Content-Length 0）もリクエスト解釈の失敗＝400 になる</summary>
-    [Fact(DisplayName = "[RemoteService] 14: 空ボディの POST は 400（BadRequest）になる")]
-    public async Task EmptyBody_ReturnsBadRequest()
-    {
-        var baseUrl = _server!.BaseUrl;
-
-        using var raw = new HttpClient();
-        using var content = new StringContent("", System.Text.Encoding.UTF8, "application/json");
-        using var response = await raw.PostAsync($"{baseUrl}/quicker/Customer/Insert", content, Ct);
-
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-
-        var error = await response.Content.ReadFromJsonAsync<RemoteError>(Ct);
-        error!.Type.Should().Be("BadRequest");
+        (await Customers.GetAllAsync(Ct))
+            .Should()
+            .BeEmpty("断った要求は行を作らない（要求の形 {0}）", shape);
     }
 
     /// <summary>

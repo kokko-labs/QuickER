@@ -746,7 +746,7 @@ public sealed partial class SqlExecutor(ISqlConnectionFactory connectionFactory)
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         await using var command = new SqliteCommand(sql, connection);
-        BindParameters(command, parameters);
+        RawSqlMapper.BindParameters(command, parameters);
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
@@ -776,7 +776,7 @@ public sealed partial class SqlExecutor(ISqlConnectionFactory connectionFactory)
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         await using var command = new SqliteCommand(sql, connection);
-        BindParameters(command, parameters);
+        RawSqlMapper.BindParameters(command, parameters);
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         // Projection mapping (single-value mode and DTO mode) uses the shared helper's single implementation
@@ -796,7 +796,7 @@ public sealed partial class SqlExecutor(ISqlConnectionFactory connectionFactory)
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         await using var command = new SqliteCommand(sql, connection);
-        BindParameters(command, parameters);
+        RawSqlMapper.BindParameters(command, parameters);
 
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -814,7 +814,7 @@ public sealed partial class SqlExecutor(ISqlConnectionFactory connectionFactory)
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         await using var command = new SqliteCommand(sql, connection);
-        BindParameters(command, parameters);
+        RawSqlMapper.BindParameters(command, parameters);
 
         var scalar = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
         return RawSqlMapper.ConvertSingleValue<TResult>(scalar is DBNull ? null : scalar);
@@ -862,39 +862,6 @@ public sealed partial class SqlExecutor(ISqlConnectionFactory connectionFactory)
         }
 
         return affected;
-    }
-
-    /// <summary>
-    /// Enumerates the public instance properties of an anonymous object (or similar) and binds property name <c>Foo</c> as
-    /// SQL parameter <c>@Foo</c> via <c>AddWithValue</c> (raw SQL has no column context, so no explicit type). Does nothing
-    /// when null. Bindable property resolution shares the single implementation in the shared helper
-    /// <see cref="RawSqlMapper.GetBindableProperties"/>.
-    /// </summary>
-    internal static void BindParameters(SqliteCommand command, object? parameters)
-    {
-        if (parameters is null)
-        {
-            return;
-        }
-
-        foreach (var property in RawSqlMapper.GetBindableProperties(parameters.GetType()))
-        {
-            var value =
-                SqlParameterValue.Unwrap(property.GetValue(parameters));
-
-            // Collection values (for IN) are expanded via the shared helper into @name0, @name1, ... (the @name in the SQL is rewritten too)
-            if (RawSqlMapper.IsCollectionParameter(value))
-            {
-                RawSqlMapper.BindCollectionParameter(
-                    command,
-                    property.Name,
-                    (System.Collections.IEnumerable)value!
-                );
-                continue;
-            }
-
-            command.Parameters.AddWithValue($"@{property.Name}", value ?? DBNull.Value);
-        }
     }
 }
 
@@ -1449,7 +1416,7 @@ public abstract class SqliteRepositoryCore<TEntity, TKey>(
 }
 
 /// <summary>The SQLite context passed to a save hook's After, participating in the in-progress (connection, transaction).</summary>
-/// <remarks>Created bound to an entity type (<see cref="WriteBinaryColumnAsync"/> resolves that type's excluded columns). Raw SQL reuses <c>SqlExecutor.BindParameters</c>.</remarks>
+/// <remarks>Created bound to an entity type (<see cref="WriteBinaryColumnAsync"/> resolves that type's excluded columns). Raw SQL binds through <see cref="RawSqlMapper.BindParameters"/>.</remarks>
 public sealed class SqlSaveHookContext(
     SqliteConnection connection,
     SqliteTransaction transaction,
@@ -1460,7 +1427,7 @@ public sealed class SqlSaveHookContext(
     private readonly SqliteTransaction _transaction = transaction;
     private readonly EntitySaveMetadata _metadata = EntitySaveMetadata.For(entityType);
 
-    /// <summary>Executes raw SQL (any DML) within the same transaction and returns the number of affected rows (binding shares the single implementation with SqlExecutor).</summary>
+    /// <summary>Executes raw SQL (any DML) within the same transaction and returns the number of affected rows (binding shares the single implementation, <see cref="RawSqlMapper.BindParameters"/>).</summary>
     public async Task<int> ExecuteSqlAsync(
         string sql,
         object? parameters = null,
@@ -1470,7 +1437,7 @@ public sealed class SqlSaveHookContext(
         ArgumentNullException.ThrowIfNull(sql);
 
         await using var command = new SqliteCommand(sql, _connection, _transaction);
-        SqlExecutor.BindParameters(command, parameters);
+        RawSqlMapper.BindParameters(command, parameters);
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -2465,12 +2432,30 @@ public static class SqlExpressionTranslator
     /// The key is resolved as a column operand of a comparison is: a plain column, or the column a <c>.Value</c> reads (a nullable column's
     /// <c>x.Flag.Value</c> or a value object's <c>x.Code.Value</c>), with the casts around it handled as for a comparison
     /// (see ColumnConversionsSql). A NULL column then sorts as SQL sorts NULL, where C# would throw on reading <c>.Value</c>.
+    /// A ulong column (or a value object holding a ulong), read through the conversions that keep its value
+    /// (see ComparedIntegerRange), is ordered by its unsigned value: SQLite stores it as the <c>long</c> of the same bits, which
+    /// would sort a value beyond <c>long.MaxValue</c> below zero (see UnsignedOrdering).
     /// </remarks>
-    public static string ToColumn(LambdaExpression keySelector) =>
-        TryColumnName(keySelector.Body)
-        ?? throw new NotSupportedException(
-            $"Only entity properties can be specified as an ordering: {keySelector}"
-        );
+    public static string ToColumn(LambdaExpression keySelector)
+    {
+        var column =
+            TryColumnName(keySelector.Body)
+            ?? throw new NotSupportedException(
+                $"Only entity properties can be specified as an ordering: {keySelector}"
+            );
+
+        return IsUnsignedLongOperand(StripTransparent(keySelector.Body)) ? UnsignedOrdering(column) : column;
+    }
+
+    /// <summary>The ordering key of a ulong column SQLite stores as the <c>long</c> of the same bits: that <c>long</c> shifted by 2^63, which orders as the unsigned value (NULL stays NULL)</summary>
+    /// <remarks>
+    /// A stored value below zero is a ulong beyond <c>long.MaxValue</c>, moved up to <c>[0, 2^63)</c>; any other stored value is
+    /// moved down to <c>[-2^63, 0)</c>. Both arms stay within a 64-bit integer (the constants are added and subtracted one at a
+    /// time), so SQLite never turns the key into a REAL. The key is one expression, so the direction suffix and the deduplication
+    /// of an ordering by the same key apply to it as to a bare column.
+    /// </remarks>
+    private static string UnsignedOrdering(string column) =>
+        $"(CASE WHEN {column} < 0 THEN {column} + 9223372036854775807 + 1 ELSE {column} - 9223372036854775807 - 1 END)";
 
     /// <summary>The column a bare boolean operand reads (a bool column, or the <c>.Value</c> of a nullable bool column or of a bool value object); null for any other operand.</summary>
     /// <remarks>
@@ -2867,6 +2852,11 @@ public static class SqlExpressionTranslator
     /// An Equals(object) with an argument of another type is false in C# whatever the column holds, so it folds to the always-false
     /// condition and its negation to the always-true one.
     /// </para>
+    /// <para>
+    /// An Equals with null is decided without binding NULL: only a Nullable receiver as written holds on a NULL column (C#'s
+    /// <c>Nullable&lt;T&gt;.Equals(null)</c>), any other receiver is false, and the negation is <c>col IS NOT NULL</c> for every
+    /// receiver, case-sensitive or not.
+    /// </para>
     /// </remarks>
     /// <param name="call">The Equals call.</param>
     /// <param name="column">The receiver's SQL.</param>
@@ -2924,18 +2914,25 @@ public static class SqlExpressionTranslator
             return negate ? AlwaysTrue : AlwaysFalse;
         }
 
+        // Equals with null is decided here for both case-sensitive and case-insensitive calls instead of binding NULL, which
+        // matches no row: only a Nullable receiver as written (Nullable<T>.Equals(null)) holds on a NULL column, every other
+        // receiver C# can call it on is false, and the negation holds wherever the column is not NULL (a NULL reference
+        // receiver throws in C#). A receiver boxed to object ((object)x.Amount) is a reference receiver, as it is in C#
+        if (IsNullValue(value))
+        {
+            if (negate)
+            {
+                return $"{column} IS NOT NULL";
+            }
+
+            return Nullable.GetUnderlyingType(call.Object!.Type) is not null ? $"{column} IS NULL" : AlwaysFalse;
+        }
+
         // A case-sensitive Equals with a value of the receiver's own type means what == means, so it is translated as ==
         // (see EqualsAsComparison)
         if (!ignoreCase && EqualsAsComparison(call, value) is { } valueComparison)
         {
             return VisitComparison(valueComparison, parameters, negate);
-        }
-
-        // A case-insensitive Equals with null is false for every receiver C# can call it on, so its negation holds wherever the
-        // column is not NULL
-        if (negate && ignoreCase && IsNullValue(value))
-        {
-            return $"{column} IS NOT NULL";
         }
 
         // The value is unwrapped to the raw value on the AddParameters side (value-object support)
@@ -3188,11 +3185,42 @@ public static class SqlExpressionTranslator
     /// C# would round on its way to <c>float</c> or <c>double</c> is converted before it is bound (see EvaluateValue), and an
     /// integer that converts exactly compares with the REAL column as it is. Losing the bare column name changes nothing, since
     /// SQLite binds every value with AddWithValue.
+    /// A ulong column (and a value object holding one) is refused by name instead: SQLite stores it as the <c>long</c> of the same
+    /// bits, so the REAL of a stored value beyond <c>long.MaxValue</c> would be negative where C# converts the unsigned value. The
+    /// column is read under the floating-point conversions only, so a sign-only cast written before them (<c>(double)(long)x.Huge</c>,
+    /// which C# converts from the stored <c>long</c>) is cast to REAL as any other integer is.
     /// </remarks>
-    private static string? AsFloatingColumn(Expression operand, string? sql) =>
-        sql is not null && IsFloatingType(operand.Type) && IsIntegerType(Unwrap(operand).Type)
-            ? $"CAST({sql} AS REAL)"
-            : sql;
+    private static string? AsFloatingColumn(Expression operand, string? sql)
+    {
+        if (sql is null || !IsFloatingType(operand.Type) || !IsIntegerType(Unwrap(operand).Type))
+        {
+            return sql;
+        }
+
+        var integer = operand;
+
+        while (
+            integer is UnaryExpression
+            {
+                NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked,
+            } conversion
+            && IsFloatingType(conversion.Type)
+        )
+        {
+            integer = conversion.Operand;
+        }
+
+        if (IsUnsignedLongOperand(integer))
+        {
+            throw new NotSupportedException(
+                "A ulong column converted to float or double cannot be translated to SQL: SQLite stores a ulong as the long of the "
+                    + "same bits, so its REAL would be negative for a value beyond long's range; "
+                    + $"compare the column with an integer value: {operand}"
+            );
+        }
+
+        return $"CAST({sql} AS REAL)";
+    }
 
     /// <summary>Whether the type is <c>float</c> or <c>double</c> (nullable forms included).</summary>
     private static bool IsFloatingType(Type type) =>
@@ -3236,9 +3264,10 @@ public static class SqlExpressionTranslator
     /// <c>(ulong)(uint)x.Id</c>) is compared within the range of <c>uint</c>.
     /// </para>
     /// <para>
-    /// A <c>ulong</c> column (a hand-written <c>[Column]</c> property, which SQLite stores as the <c>long</c> of the same bits)
-    /// keeps its equality as it is stored: a value of its range is bound as the same <c>long</c>. An ordering of it is refused by
-    /// name, since SQLite orders a stored value beyond <c>long.MaxValue</c> below zero.
+    /// A <c>ulong</c> column (a hand-written <c>[Column]</c> property, or a value object holding a
+    /// ulong, which SQLite stores as the <c>long</c> of the same bits) keeps its equality as it is stored: a value of its
+    /// range is bound as the same <c>long</c>. An ordering comparison of it is refused by name, since SQLite compares a stored value
+    /// beyond <c>long.MaxValue</c> as a negative number (ordering by it is translated instead, see ToColumn).
     /// </para>
     /// </remarks>
     private static string? IntegralDecimalComparison(
@@ -3373,7 +3402,7 @@ public static class SqlExpressionTranslator
     /// The range of the integer type a compared operand holds before the conversions C# adds for the comparison, which keep the
     /// value (to a wider integer type or to <c>decimal</c>: <c>(decimal)x.Id</c> and <c>(long)x.Id</c> on an <c>int</c> column are
     /// the range of <c>int</c>, <c>(ulong)(uint)x.Id</c> that of <c>uint</c>); the range of <c>ulong</c> for a ulong operand
-    /// without them, and null for any other operand
+    /// (or a value object holding a ulong) without them, and null for any other operand
     /// </summary>
     private static (decimal Min, decimal Max)? ComparedIntegerRange(Expression operand)
     {
@@ -3394,9 +3423,26 @@ public static class SqlExpressionTranslator
             source = conversion.Operand;
         }
 
-        var range = IntegerTypeRange(source.Type);
+        var range = IntegerTypeRange(ValueObjectValueType(source.Type));
 
         return ReferenceEquals(source, operand) && range is { } own && own.Max <= long.MaxValue ? null : range;
+    }
+
+    /// <summary>The type a value object wraps (its <c>IValueObject&lt;TSelf, TValue&gt;</c>'s <c>TValue</c>, nullable forms included); the type itself for any other type</summary>
+    /// <remarks>
+    /// SQLite stores a value object's value as the value itself, so a value object holding a ulong is stored as the <c>long</c> of
+    /// the same bits as a ulong column is: its equality is bound as that <c>long</c> and its ordering is refused by name (see
+    /// IntegralDecimalComparison and ToColumn).
+    /// </remarks>
+    private static Type ValueObjectValueType(Type type)
+    {
+        var plain = Nullable.GetUnderlyingType(type) ?? type;
+        var valueObject = Array.Find(
+            plain.GetInterfaces(),
+            i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IValueObject<,>)
+        );
+
+        return valueObject?.GetGenericArguments()[1] ?? type;
     }
 
     /// <summary>Whether a compared operand is a ulong column (its range reaches beyond <c>long.MaxValue</c>, see ComparedIntegerRange)</summary>
@@ -4420,8 +4466,8 @@ public static class SqlExpressionTranslator
     /// Translated as the operator, the method form takes every compensation the operator takes - the null compensation of
     /// <c>!=</c> under a <c>!</c>, the dialect's binding of the value (SQL Server's types and the time outside a day, SQLite's
     /// integer and decimal), and a date component as the receiver - instead of being bound as a bare <c>col = @p</c>. A value of
-    /// another type is decided by <c>IsOtherTypeForEqualsObject</c>, and a null value keeps the plain binding (documented as
-    /// a known limitation).
+    /// another type is decided by <c>IsOtherTypeForEqualsObject</c>, and a null value by <see cref="EqualsComparison"/> before
+    /// this is asked.
     /// </remarks>
     /// <param name="call">The Equals call whose receiver resolved to a column or a date component.</param>
     /// <param name="value">The evaluated argument.</param>
@@ -6389,10 +6435,22 @@ public sealed class EntitySaveMetadata
     )
     {
         // Microsoft.Data.Sqlite binds a ulong as the long of the same bits, so a value beyond long's range would be compared as a
-        // negative number; the translator binds every integer it compares with a column as the long it means (see
-        // BoundIntegerOfRange in the query translator), so such a value reaching here is refused rather than wrapped around
+        // negative number. Against a decimal column C# compares the value converted to decimal, so it is bound as that decimal
+        // (the TEXT the column's affinity reads as a number). The translator binds every integer it compares with an integer
+        // column as the long it means (see BoundIntegerOfRange in the query translator), so such a value reaching here for any
+        // other column, or without one, is refused rather than wrapped around
         if (rawValue is ulong unsigned && unsigned > long.MaxValue)
         {
+            if (
+                columnName is not null
+                && PropertyByColumn.TryGetValue(columnName, out var decimalProperty)
+                && IsDecimalColumn(decimalProperty)
+            )
+            {
+                AddQueryColumnParameter(command, name, decimalProperty, (decimal)unsigned, variableLength);
+                return;
+            }
+
             throw new NotSupportedException(
                 $"The query parameter {name} holds the ulong value {unsigned.ToString(CultureInfo.InvariantCulture)}, which is beyond long's range: "
                     + "SQLite would bind it as a negative number, so the comparison would not answer as C# does"
@@ -6406,6 +6464,23 @@ public sealed class EntitySaveMetadata
         }
 
         command.Parameters.AddWithValue(name, rawValue ?? DBNull.Value);
+    }
+
+    /// <summary>Whether a column property holds a decimal (nullable forms and a value object wrapping one included)</summary>
+    private static bool IsDecimalColumn(PropertyInfo property)
+    {
+        var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+        var valueObject = Array.Find(
+            type.GetInterfaces(),
+            i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IValueObject<,>)
+        );
+
+        if (valueObject is not null)
+        {
+            type = valueObject.GetGenericArguments()[1];
+        }
+
+        return type == typeof(decimal);
     }
 
     private static string GetColumnName(PropertyInfo property) =>

@@ -40,7 +40,9 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// 値の並びを 1 本の JSON のパラメータで送る行（<c>EF.Parameter(list)</c> と構成の <c>UseParameterizedCollectionMode(Parameter)</c>）は、
 /// EF Core 10 が <c>[列] IN (SELECT [v].[value] FROM OPENJSON(@名前) WITH ([value] 列の型 '$') AS [v])</c> を作り、パラメータは
 /// nvarchar(4000) の JSON の文字列になる。この行は、列の型に入らない要素と型の長さより長い文字列が JSON から外れ（null を含む並びは WITH が無く、要素を変えない）、WITH の型が
-/// 列の型のままか（Unicode でない列の並びが ASCII の外の文字を持つときだけ、同じ長さの Unicode の型へ書き直す）を見る。
+/// 列の型のままか（Unicode でない列の並びが ASCII の外の文字を持つときだけ、同じ長さの Unicode の型へ書き直し、4000 を超える型は nvarchar(max)）を見る。
+/// 並びの値を読む形（<c>Any</c>・<c>All</c> の EXISTS、<c>Count</c>、<c>Max</c>、WHERE の付いた IN、同じ並びを IN とほかの句で読む形）は要素を外さず、
+/// クエリと ExecuteDelete のコマンドは <see cref="InvalidOperationException"/> で断り（コマンドは記録役へ届かない）、UPDATE のコマンドは EF Core の送るままにすることを見る。
 /// </para>
 /// </remarks>
 public class SqlServerQueryParameterInterceptorTests
@@ -51,12 +53,14 @@ public class SqlServerQueryParameterInterceptorTests
     /// <param name="Tag">新しい行の札（減るだけの写し row-baseline.json に無い行だけ。tests/QuickER.Tests/TestSupport/CLAUDE.md「分岐の軸の台帳と新しい行の札」）</param>
     /// <param name="OpenJsonColumnType">JSON で送る値の並び（<c>OPENJSON(@名前) WITH (...)</c>）の WITH の型の綴り（null は JSON の並びを送らない行）</param>
     /// <param name="ParameterizedCollections">構成の既定で値の並びを 1 本のパラメータで送るか（<c>UseParameterizedCollectionMode(ParameterTranslationMode.Parameter)</c>）</param>
+    /// <param name="Refused">インターセプターが <see cref="InvalidOperationException"/> で断り、コマンドが記録役へ届かないか（IN でない形で読む並びに列の型に入らない要素がある行）</param>
     private sealed record InterceptRow(
         Func<ProbeContext, CancellationToken, Task> Act,
         string[] Expected,
         RowTag? Tag = null,
         string? OpenJsonColumnType = null,
-        bool ParameterizedCollections = false
+        bool ParameterizedCollections = false,
+        bool Refused = false
     );
 
     /// <summary>札の対象の表の Id と札（減るだけの写しと照合する＝<see cref="RowBaselineTables"/>）</summary>
@@ -608,7 +612,7 @@ public class SqlServerQueryParameterInterceptorTests
                 [$"{LongerThan(20)} AnsiString 0 0 8000"],
                 JsonTag
             ),
-            // ---- UPDATE のコマンドの値の並びも要素だけを判定する（並びは含まれるかだけを読む） ----
+            // ---- UPDATE のコマンドの値の並びも、IN の形で読む並びなら要素を外す（WHERE の IN） ----
             ["json-execute-update-datetime-list-drops-element"] = new(
                 (c, ct) =>
                 {
@@ -626,6 +630,263 @@ public class SqlServerQueryParameterInterceptorTests
                 [Json("[\"2024-01-01T10:00:00.003\"]")],
                 JsonTag,
                 OpenJsonColumnType: "datetime"
+            ),
+            // ---- m6api-a2-json-value-read（API レビューの指摘 #5）：IN でない形（EXISTS・COUNT・MAX・WHERE の付いた IN・同じ並びを IN とほかの句で読む）は要素の値を
+            //      比べるので、列の型に入らない要素を外すと答えが変わる。クエリと ExecuteDelete のコマンドは名指しで断り、UPDATE のコマンドは
+            //      EF Core の送るまま（SET と WHERE を分けられない）。入る要素だけの並びは変えない ----
+            ["json-decimal-any-greater-beyond-scale-is-refused"] = new(
+                Where(
+                    new List<decimal> { 1.23m, 1.234m },
+                    v => x => EF.Parameter(v.Value).Any(e => e > x.Amount)
+                ),
+                [],
+                ValueReadTag,
+                Refused: true
+            ),
+            ["json-decimal-all-greater-beyond-precision-is-refused"] = new(
+                Where(
+                    new List<decimal> { 1.23m, 123456789.5m },
+                    v => x => EF.Parameter(v.Value).All(e => e > x.Amount)
+                ),
+                [],
+                ValueReadTag,
+                Refused: true
+            ),
+            ["json-decimal-count-beyond-scale-is-refused"] = new(
+                Where(
+                    new List<decimal> { 1.234m },
+                    v => x => EF.Parameter(v.Value).Count(e => e > x.Amount) > 0
+                ),
+                [],
+                ValueReadTag,
+                Refused: true
+            ),
+            ["json-decimal-max-beyond-scale-is-refused"] = new(
+                Where(
+                    new List<decimal> { 1.23m, 1.234m },
+                    v => x => EF.Parameter(v.Value).Max() > x.Amount
+                ),
+                [],
+                ValueReadTag,
+                Refused: true
+            ),
+            ["json-decimal-in-and-any-same-list-is-refused"] = new(
+                Where(
+                    new List<decimal> { 1.23m, 1.234m },
+                    v =>
+                        x =>
+                            EF.Parameter(v.Value).Contains(x.Amount)
+                            || EF.Parameter(v.Value).Any(e => e > x.Amount)
+                ),
+                [],
+                ValueReadTag,
+                Refused: true
+            ),
+            ["json-decimal-where-contains-beyond-scale-is-refused"] = new(
+                Where(
+                    new List<decimal> { 1.23m, 1.234m },
+                    v => x => EF.Parameter(v.Value).Where(e => e >= x.Amount).Contains(x.Amount)
+                ),
+                [],
+                ValueReadTag,
+                Refused: true
+            ),
+            ["json-varchar-any-column-contains-longer-than-column-is-refused"] = new(
+                Where(
+                    new List<string?> { "ABC", LongerThan(20) },
+                    v => x => EF.Parameter(v.Value).Any(e => x.Code!.Contains(e!))
+                ),
+                [],
+                ValueReadTag,
+                Refused: true
+            ),
+            ["json-decimal-any-greater-fitting-list-keeps-with-type"] = new(
+                Where(
+                    new List<decimal> { 1.23m, -99999999.99m },
+                    v => x => EF.Parameter(v.Value).Any(e => e > x.Amount)
+                ),
+                [Json("[1.23,-99999999.99]")],
+                ValueReadTag,
+                OpenJsonColumnType: "decimal(10,2)"
+            ),
+            ["json-datetime-any-local-read-back-is-written-without-offset"] = new(
+                Where(
+                    new List<DateTime?>
+                    {
+                        DateTime.SpecifyKind(LegacyBase.AddMilliseconds(3), DateTimeKind.Local),
+                    },
+                    v => x => EF.Parameter(v.Value).Any(e => e > x.Legacy)
+                ),
+                [Json("[\"2024-01-01T10:00:00.003\"]")],
+                ValueReadTag,
+                OpenJsonColumnType: "datetime"
+            ),
+            ["json-execute-delete-decimal-any-beyond-scale-is-refused"] = new(
+                (c, ct) =>
+                {
+                    var v = new Box<List<decimal>>([1.23m, 1.234m]);
+                    return c
+                        .Rows.Where(x => EF.Parameter(v.Value).Any(e => e > x.Amount))
+                        .ExecuteDeleteAsync(ct);
+                },
+                [],
+                ValueReadTag,
+                Refused: true
+            ),
+            ["json-execute-update-decimal-any-beyond-scale-is-kept"] = new(
+                (c, ct) =>
+                {
+                    var v = new Box<List<decimal>>([1.23m, 1.234m]);
+                    return c
+                        .Rows.Where(x => EF.Parameter(v.Value).Any(e => e > x.Amount))
+                        .ExecuteUpdateAsync(
+                            s => s.SetProperty(x => x.Quantity, x => x.Quantity),
+                            ct
+                        );
+                },
+                [Json("[1.23,1.234]")],
+                ValueReadTag,
+                OpenJsonColumnType: "decimal(10,2)"
+            ),
+            // ---- m6-json-collection の暦の端（API レビューの指摘 #6）：暦の最初と最後の時間の要素は、機械の時間帯に依らず時刻として読む（時差の無い値を機械の時間帯で
+            //      読むと、UTC より進んだ機械で暦の最初の時間が・遅れた機械で最後の時間が読めず要素が残り、OPENJSON の datetime の変換で断られる。
+            //      最初の時間は datetime に入らないので外れ、最後の 23 時は入るので時差を外した時刻で残る。J4：最初の行は JST の開発機でだけ赤） ----
+            ["json-datetime-calendar-first-unspecified-leaves-empty-list"] = new(
+                Where(
+                    new List<DateTime?> { new DateTime(DateTimeEdges.CalendarFirstYear, 1, 1) },
+                    v => x => EF.Parameter(v.Value).Contains(x.Legacy)
+                ),
+                [Json("[]")],
+                JsonTag,
+                OpenJsonColumnType: "datetime"
+            ),
+            ["json-datetime-calendar-first-local-leaves-empty-list"] = new(
+                Where(
+                    new List<DateTime?>
+                    {
+                        DateTime.SpecifyKind(
+                            new DateTime(DateTimeEdges.CalendarFirstYear, 1, 1, 3, 0, 0),
+                            DateTimeKind.Local
+                        ),
+                    },
+                    v => x => EF.Parameter(v.Value).Contains(x.Legacy)
+                ),
+                [Json("[]")],
+                JsonTag,
+                OpenJsonColumnType: "datetime"
+            ),
+            ["json-datetime-calendar-first-utc-leaves-empty-list"] = new(
+                Where(
+                    new List<DateTime?>
+                    {
+                        DateTime.SpecifyKind(
+                            new DateTime(DateTimeEdges.CalendarFirstYear, 1, 1),
+                            DateTimeKind.Utc
+                        ),
+                    },
+                    v => x => EF.Parameter(v.Value).Contains(x.Legacy)
+                ),
+                [Json("[]")],
+                JsonTag,
+                OpenJsonColumnType: "datetime"
+            ),
+            ["json-datetime-calendar-last-unspecified-is-kept-as-clock-time"] = new(
+                Where(
+                    new List<DateTime?>
+                    {
+                        new DateTime(DateTimeEdges.CalendarLastYear, 12, 31, 23, 0, 0),
+                    },
+                    v => x => EF.Parameter(v.Value).Contains(x.Legacy)
+                ),
+                [Json("[\"9999-12-31T23:00:00\"]")],
+                JsonTag,
+                OpenJsonColumnType: "datetime"
+            ),
+            ["json-datetime-calendar-last-local-is-kept-as-clock-time"] = new(
+                Where(
+                    new List<DateTime?>
+                    {
+                        DateTime.SpecifyKind(
+                            new DateTime(DateTimeEdges.CalendarLastYear, 12, 31, 23, 0, 0),
+                            DateTimeKind.Local
+                        ),
+                    },
+                    v => x => EF.Parameter(v.Value).Contains(x.Legacy)
+                ),
+                [Json("[\"9999-12-31T23:00:00\"]")],
+                JsonTag,
+                OpenJsonColumnType: "datetime"
+            ),
+            ["json-datetime-calendar-last-utc-is-kept-as-clock-time"] = new(
+                Where(
+                    new List<DateTime?>
+                    {
+                        DateTime.SpecifyKind(
+                            new DateTime(DateTimeEdges.CalendarLastYear, 12, 31, 23, 0, 0),
+                            DateTimeKind.Utc
+                        ),
+                    },
+                    v => x => EF.Parameter(v.Value).Contains(x.Legacy)
+                ),
+                [Json("[\"9999-12-31T23:00:00\"]")],
+                JsonTag,
+                OpenJsonColumnType: "datetime"
+            ),
+            // ---- m6-json-collection の長い型（API レビューの指摘 #9）：Unicode でない列の並びを Unicode へ広げるとき、nvarchar(n)・nchar(n) は 4000 までなので、長さが
+            //      4000 を超える型は nvarchar(max) で読む（4000 ちょうどと max は対照、ASCII だけの並びは広げない） ----
+            ["json-varchar4000-non-ascii-is-read-as-nvarchar4000"] = new(
+                Where(
+                    new List<string?> { TextEdges.KanjiNihon },
+                    v => x => EF.Parameter(v.Value).Contains(x.Ansi4000)
+                ),
+                [Json("[\"\\u65E5\\u672C\"]")],
+                JsonTag,
+                OpenJsonColumnType: "nvarchar(4000)"
+            ),
+            ["json-varchar4001-non-ascii-is-read-as-nvarchar-max"] = new(
+                Where(
+                    new List<string?> { TextEdges.KanjiNihon },
+                    v => x => EF.Parameter(v.Value).Contains(x.Ansi4001)
+                ),
+                [Json("[\"\\u65E5\\u672C\"]")],
+                JsonTag,
+                OpenJsonColumnType: "nvarchar(max)"
+            ),
+            ["json-varchar8000-non-ascii-is-read-as-nvarchar-max"] = new(
+                Where(
+                    new List<string?> { TextEdges.KanjiNihon },
+                    v => x => EF.Parameter(v.Value).Contains(x.Ansi8000)
+                ),
+                [Json("[\"\\u65E5\\u672C\"]")],
+                JsonTag,
+                OpenJsonColumnType: "nvarchar(max)"
+            ),
+            ["json-char5000-non-ascii-is-read-as-nvarchar-max"] = new(
+                Where(
+                    new List<string?> { TextEdges.KanjiNihon },
+                    v => x => EF.Parameter(v.Value).Contains(x.AnsiFixed5000)
+                ),
+                [Json("[\"\\u65E5\\u672C\"]")],
+                JsonTag,
+                OpenJsonColumnType: "nvarchar(max)"
+            ),
+            ["json-varchar-max-non-ascii-is-read-as-nvarchar-max"] = new(
+                Where(
+                    new List<string?> { TextEdges.KanjiNihon },
+                    v => x => EF.Parameter(v.Value).Contains(x.AnsiMax)
+                ),
+                [Json("[\"\\u65E5\\u672C\"]")],
+                JsonTag,
+                OpenJsonColumnType: "nvarchar(max)"
+            ),
+            ["json-varchar4001-ascii-keeps-with-type"] = new(
+                Where(
+                    new List<string?> { "ABC" },
+                    v => x => EF.Parameter(v.Value).Contains(x.Ansi4001)
+                ),
+                [Json("[\"ABC\"]")],
+                JsonTag,
+                OpenJsonColumnType: "varchar(4001)"
             ),
             // ---- SaveChanges のコマンドは変えない（列に入らない値は今までどおり列の型で送る） ----
             ["save-changes-is-left-alone"] = new(
@@ -655,6 +916,9 @@ public class SqlServerQueryParameterInterceptorTests
 
     /// <summary>JSON で送る値の並びの行の札（台帳の項目 m6-json-collection）</summary>
     private static RowTag JsonTag => RowTag.Ledger("m6-json-collection");
+
+    /// <summary>IN でない形で読む JSON の並びの行の札（台帳の項目 m6api-a2-json-value-read）</summary>
+    private static RowTag ValueReadTag => RowTag.Ledger("m6api-a2-json-value-read");
 
     /// <summary>JSON で送る値の並びのパラメータの期待（EF Core が nvarchar(4000) で送る JSON の文字列。WITH の型を変えても値と型は変えない）</summary>
     /// <param name="json">JSON の文字列</param>
@@ -707,6 +971,17 @@ public class SqlServerQueryParameterInterceptorTests
         await using var context = new ProbeContext(
             OptionsFor(row, SqlServerQueryParameterInterceptor.Instance, recorder)
         );
+
+        if (row.Refused)
+        {
+            var refusal = await FluentActions
+                .Awaiting(() => row.Act(context, TestContext.Current.CancellationToken))
+                .Should()
+                .ThrowExactlyAsync<InvalidOperationException>();
+            refusal.Which.Message.Should().Contain("OPENJSON(@").And.Contain("Pass only values");
+            recorder.LastCommandText.Should().BeEmpty("断ったコマンドは記録役へ届かない");
+            return;
+        }
 
         await row.Act(context, TestContext.Current.CancellationToken);
 
@@ -822,6 +1097,16 @@ public class SqlServerQueryParameterInterceptorTests
         public decimal? Price { get; set; }
 
         public string? Label { get; set; }
+
+        public string? Ansi4000 { get; set; }
+
+        public string? Ansi4001 { get; set; }
+
+        public string? Ansi8000 { get; set; }
+
+        public string? AnsiFixed5000 { get; set; }
+
+        public string? AnsiMax { get; set; }
     }
 
     /// <summary>生成の Fluent と同じ構成の DbContext</summary>
@@ -851,6 +1136,28 @@ public class SqlServerQueryParameterInterceptorTests
                 entity.Property(e => e.Small).HasColumnName("small").HasColumnType("smalldatetime");
                 entity.Property(e => e.Price).HasColumnName("price").HasColumnType("money");
                 entity.Property(e => e.Label).HasColumnName("label").HasMaxLength(10);
+                entity
+                    .Property(e => e.Ansi4000)
+                    .HasColumnName("ansi4000")
+                    .HasMaxLength(4000)
+                    .IsUnicode(false);
+                entity
+                    .Property(e => e.Ansi4001)
+                    .HasColumnName("ansi4001")
+                    .HasMaxLength(4001)
+                    .IsUnicode(false);
+                entity
+                    .Property(e => e.Ansi8000)
+                    .HasColumnName("ansi8000")
+                    .HasMaxLength(8000)
+                    .IsUnicode(false);
+                entity
+                    .Property(e => e.AnsiFixed5000)
+                    .HasColumnName("ansi_fixed5000")
+                    .HasMaxLength(5000)
+                    .IsFixedLength()
+                    .IsUnicode(false);
+                entity.Property(e => e.AnsiMax).HasColumnName("ansi_max").IsUnicode(false);
             });
     }
 

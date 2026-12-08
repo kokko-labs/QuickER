@@ -163,27 +163,24 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
         .Concat(
             TranslatorParityPredicateRows
                 .StringComparisonEqualsRowIds.Where(id =>
-                    id
-                        is not OrdinalColumnEqualsRowId
-                            and not CurrentCultureColumnEqualsRowId
-                            and not InvariantCultureColumnEqualsRowId
+                    id is not OrdinalColumnEqualsRowId
+                    && !TranslatorParityPredicateRows.CultureComparisonRowIds.Contains(id)
                 )
                 .Select(id => KeyValuePair.Create(id, TranslatorFixUntranslatable))
         )
+        .Concat(
+            TranslatorParityPredicateRows.CultureComparisonRowIds.Select(id =>
+                KeyValuePair.Create(id, CultureComparisonRefused)
+            )
+        )
         .ToDictionary(StringComparer.Ordinal);
 
-    /// <summary>
-    /// 列どうしの CurrentCulture の string.Equals の行（MySQL の EF Core 版は翻訳して C# と違う行を返し、ほかの 4 方言は翻訳できずに断るので、
-    /// 5 方言に共通の行に入れず、派生の <see cref="Known"/> に載せる）
-    /// </summary>
-    protected const string CurrentCultureColumnEqualsRowId = "string-equals-current-culture-column";
+    /// <summary>カルチャの StringComparison を渡した string のメソッドを、生成の実行器が SQL の前に断る理由（API レビューの指摘 J3）</summary>
+    private const string CultureComparisonRefused =
+        "カルチャの StringComparison（CurrentCulture・InvariantCulture とその IgnoreCase）を渡した string のメソッド（Equals・Contains・StartsWith・EndsWith・IndexOf・Compare）は、C# ではカルチャの規則（無視できる文字・合成と分解）で比べ、DB の照合順序はそれに従わない。EF Core 版は生成の実行器（CultureStringComparisonRefusal）が SQL の前に比べ方を名指しした InvalidOperationException で断る（QuickER 版の翻訳器と同じ。MySQL のプロバイダが列どうしをバイナリの照合順序で黙って訳す形もこれで断る。docs/code-generation.md「Letter case, whitespace, and date parts」）";
 
-    /// <summary>
-    /// 列どうしの InvariantCulture の string.Equals の行（<see cref="CurrentCultureColumnEqualsRowId"/> と同じ理由で派生の
-    /// <see cref="Known"/> に載せる）
-    /// </summary>
-    protected const string InvariantCultureColumnEqualsRowId =
-        "string-equals-invariant-culture-column";
+    /// <summary>生成の実行器のカルチャの比べ方の断り（<see cref="CultureComparisonRefused"/>）の例外の文の断片</summary>
+    private const string CultureComparisonRefusalMessage = "the culture's rules decide";
 
     /// <summary>
     /// 列どうしの序数の string.Equals の行（MySQL の EF Core 版は C# と同じ行を返し、ほかの 4 方言は C# と割れるので、5 方言に共通の行に
@@ -234,7 +231,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
 
     /// <summary>修正の区切り「翻訳器」で見る行のうち、EF Core が翻訳できずに断る行の理由</summary>
     protected const string TranslatorFixUntranslatable =
-        "EF Core はこの式（StringComparison を渡した string.Equals と Contains・大文字小文字を無視する Equals の否定・boxed の値型の Equals と Contains・利用者の IComparable の型の Contains・比較器に null を渡した SortedSet への静的な Enumerable.Contains の 3 引数・利用者の変換の日付部品・利用者の拡張メソッドの Contains）を翻訳できずに断る（\"could not be translated\" の InvalidOperationException。MySQL は StringComparison を渡した string.Equals を相手の側に COLLATE utf8mb4_bin を付けて訳し、相手が値・関数の形〔大文字小文字を無視する比べ方は列どうしも〕と Equals の否定は、その COLLATE の式に型の対応が無い InvalidOperationException。列どうしの CurrentCulture・InvariantCulture は MySQL が断らずに訳すので、5 方言に共通の行に入れない）。黙って違う行を返す形ではない（修正の区切り「翻訳器」の指摘 5S2T10・6XTA2・6XTB10・5XTB3・6XTB7・5XTA4・6S2T5 の行で見た）";
+        "EF Core はこの式（StringComparison を渡した string.Equals と Contains・大文字小文字を無視する Equals の否定・boxed の値型の Equals と Contains・利用者の IComparable の型の Contains・比較器に null を渡した SortedSet への静的な Enumerable.Contains の 3 引数・利用者の変換の日付部品・利用者の拡張メソッドの Contains）を翻訳できずに断る（\"could not be translated\" の InvalidOperationException。MySQL は序数の StringComparison を渡した string.Equals を相手の側に COLLATE utf8mb4_bin を付けて訳し、相手が値・関数の形〔大文字小文字を無視する比べ方は列どうしも〕と Equals の否定は、その COLLATE の式に型の対応が無い InvalidOperationException。カルチャの比べ方の行は生成の実行器が先に断るので、この理由に入れない）。黙って違う行を返す形ではない（修正の区切り「翻訳器」の指摘 5S2T10・6XTA2・6XTB10・5XTB3・6XTB7・5XTA4・6S2T5 の行で見た）";
 
     /// <summary>修正の区切り「翻訳器」で見る行のうち、EF Core が ArrayList を継いだ型のパラメータを断る行の理由</summary>
     private const string TranslatorFixArrayList =
@@ -549,6 +546,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
                     or ValueObjectRawParameter
                     or TranslatorFixUntranslatable
                     or TranslatorFixArrayList
+                    or CultureComparisonRefused
         )
         .Select(pair => pair.Key)
         .ToHashSet(StringComparer.Ordinal);
@@ -664,6 +662,22 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
                 )
             )
         {
+            // カルチャの比べ方の断りは、その理由の行でだけ起き、その理由の行では必ずそれで断る（プロバイダの翻訳の失敗と取り違えない）
+            (
+                exception is InvalidOperationException
+                && exception.Message.Contains(
+                    CultureComparisonRefusalMessage,
+                    StringComparison.Ordinal
+                )
+            )
+                .Should()
+                .Be(
+                    AllKnown[id] == CultureComparisonRefused,
+                    "行 {0} の断り（{1}）は、生成の実行器のカルチャの比べ方の断りかが宣言の理由と合うべき",
+                    id,
+                    exception.Message
+                );
+
             // 宣言した行が DB の例外か翻訳の失敗で割れた。ドライバがパラメータの値を断る例外（OverflowException・ArgumentException）は
             // KnownParameterRefusals に載せた行の、載せた型だけ（ほかの Known の行の桁あふれや引数の誤りを黙って通さない）。C# は例外にしない
             TestContext.Current.TestOutputHelper?.WriteLine(

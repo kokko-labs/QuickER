@@ -22,7 +22,7 @@
   - 述語の表のオラクル（`TranslatorParityRuntimeTestsBase` の `ComparingBytes`）も同じ形を読む（docs の約束を期待にする写し）。
 - ステージングの touched の比較器は、外しても観測できない（同じ行を別の配列で 2 度触れても、基準の行の照合〔`ReferenceEquals`〕が同じ結果になる）。理屈上の二重化として持つ。
 - ガード：`BinaryKeyExecutionTests`（binary(4) の主キー＋UNIQUE の name の図を生成し、静的に型付けした検証コードと一緒にコンパイルして、インメモリと実ファイルの SQLite で取得・重複・更新・Include の両方向・IN・グラフ保存・一括挿入の同じキーの拒否・行数を同じ期待値で表明する）。mutation 実証済み。
-- 述語の形のガード：`InMemoryByteArrayEqualityTests` の Theory（形 11〔List・配列の span・`Enumerable` の 2 引数と比較器 null・既定・長さだけの比較器・span の既定と長さだけの比較器・列と値の受け手の `Equals`・配列の span の否定〕× 値の組 4〔値 1 つ・値と null・空の配列・当たらない値〕。期待は手書き。形の名前と式の形〔`MemoryExtensions` の呼び出しを含むか〕の一致も表明する）。mutation 実証済み。
+- 述語の形のガード：`InMemoryByteArrayEqualityTests` の Theory（形 11〔List・配列の span・`Enumerable` の 2 引数と比較器 null・既定・長さだけの比較器・span の既定と長さだけの比較器・列と値の受け手の `Equals`・配列の span の否定〕× 値の組 4〔値 1 つ・値と null・空の配列・当たらない値〕と、比較器を投げるプロパティ・型の初期化子が投げるフィールドから読む形 2〔値の組は 1 つ。比較器の読み取りが、述語をコンパイルして行に当てたときと同じ型の例外で失敗し、`TargetInvocationException` で包まない〕。期待は手書き。形の名前と式の形〔`MemoryExtensions` の呼び出しを含むか〕の一致も表明する）。mutation 実証済み。
 
 ## Include とカスケード削除
 
