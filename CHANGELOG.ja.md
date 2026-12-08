@@ -6,115 +6,90 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-08
+
+このリリースの要点:
+
+- 削除の前に参照を調べる `CheckReferencesAsync`、図にだけある論理の制約、グラフ保存から外すリレーション、省略できる名前付きクエリのパラメータを足しました
+- QuickER 版と EF Core 版の Repository が C# と違う行を返していた条件を直し、SQL で同じ答えを出せない書き方は断るようにしました
+- EditModel の保存の受け入れ、グラフ保存、SQLite の同期と取込の不具合を直しました
+- アップグレードの前に「Breaking changes」を確認してください。移行の手順は各項目に書いてあります
+
 ### Breaking changes
 
 #### 生成コード
 
-- **Mapper の `LoadParentEditModel` と `RememberApplied` の引数が増え、`AcceptSaved` は最後の組み立てでない Entity を断ります** — `LoadParentEditModel` へ鍵の列の名前（`keyName`）を、`RememberApplied` へ `includeRemoved` を渡してください。`AcceptSaved` は最後に保存用に組み立てた Entity でなければ、何も受け入れずに `InvalidOperationException` を投げます
-- **QuickER 版 Repository は、System.Linq の演算子の結果の `Contains` を断ります** — `Where`・`Select`・`OrderBy`・`Distinct`・`Skip`・`Take` などで作った列は、どう比べるかを .NET が決めて版で変わりうるので、型を名指しした `NotSupportedException` を投げます。値をリスト（`.ToList()` か `.ToArray()`）にして渡してください
-- **QuickER 版 Repository は、値そのものの順で比べない型の `Comparer<T>.Default` で並べた集合の `Contains` を断ります** — `Comparer<object>.Default`・Nullable の形・値オブジェクトや利用者の型の既定の比較器は、型の `CompareTo` が等しい値を決めるので、`NotSupportedException` を投げます。比較器の無い集合か、値のリストにして渡してください
-- **QuickER 版 Repository は、カルチャの `StringComparison` を渡した `Equals` を断ります** — `CurrentCulture`・`InvariantCulture` とその `IgnoreCase` は、DB の照合順序がカルチャの規則に従わないので、`NotSupportedException` を投げます。`StringComparison.Ordinal` か `StringComparison.OrdinalIgnoreCase` を使ってください
-- **QuickER 版 Repository は、値オブジェクトに書いた比較の演算子と `Equals` の上書きを断ります** — `==`・`!=`・順序の演算子と `Equals` の上書き（基底を呼ぶだけのものも）は、SQL で走らせられないので、メンバーを名指しした `NotSupportedException` を投げます。値どうしを比べてください（`x.Code.Value == code`）
-- **QuickER 版 Repository は、利用者のコードが答える `Contains` と `Queryable.Contains` を断ります** — 利用者の拡張メソッドの `Contains`・コレクションの型の `Contains` の上書き・`Queryable.Contains` は、メンバーを名指しした `NotSupportedException` を投げます。値をリスト（`.ToList()` か `.ToArray()`）にして渡してください
-- **QuickER 版 Repository は、`Equals(object)` を上書きした型の要素を持つ `object` のリストの `Contains` を断ります** — `List<object>.Contains` は要素の `Equals` を呼ぶので、列と型の違うその要素をどの行にも当たらないとみなさず、上書きを名指しした `NotSupportedException` を投げます。列の型の値を渡してください
-- **QuickER 版 Repository は、静的な型が `object` の辺を持つ `==`・`!=` を断ります** — C# はそうした辺を参照で比べるので、`(object)x.Id == (object)value`・`x.Name == (object)value` は値で行に当てずに `NotSupportedException` を投げます（`null` の定数との比較は翻訳します）。キャストを外して値どうしを比べるか、`Equals` を使ってください
-- **SQLite の QuickER 版 Repository は、手書きの `ulong` の列の大小の比較を断ります** — SQLite は `[Column]` を付けた `ulong` のプロパティを同じビットの `long` で保存するので、`x.Huge > value` は `long` を超える値を 0 より小さく並べずに `NotSupportedException` を投げます。浮動小数点へ変換して比べる `(double)x.Huge` も同じく断り、等値は保存した値のまま比べます
-- **SQLite の EF Core 版 Repository は、利用者の型の `Contains` と比べる整数の列を値の一致の IN へ書き換えません** — 自前の `Contains`（許容差で比べる型など）を持つ decimal の並びとの比較は、完全一致の IN にして C# と違う行を返さず、EF Core が翻訳できずに `InvalidOperationException` を投げます。比べたい値を配列か `List<T>` にして渡すか、条件を比較の式で書いてください
-- **`IRemoteRepositoryCore` にメンバー `CheckReferencesAsync` が増えました** — このインターフェイスを自分で実装しているクラス（手書きの偽物や包みなど）は、`CheckReferencesAsync(entity, cancellationToken)` を実装してください。生成の Repository はすでに実装しています
-- **SQL Server の `RowVersionCollector.RereadAsync` の先頭に引数 `hooks` が増えました** — 保存の `SaveHookSession` を渡すと、フックが blob を書いた行の版だけを読み直します。このメソッドを自分で呼ぶコードは引数を足してください
-- **`RawSqlMapper` の公開メンバー `IsCollectionParameter` と `BindCollectionParameter` を外しました** — 生 SQL のパラメータは `RawSqlMapper.BindParameters` が全部を 1 回で束縛します。これらを呼んでいたコードは `BindParameters` を呼んでください
-- **SQL Server の生 SQL は、`DateTime` のパラメータを datetime2 で束縛します** — `datetime` の列は datetime2 の精度で比べるので、列から読み戻した値との等値（`at = @at`）が当たらないことがあります。列の精度で比べるには、SQL で `CAST(@at AS datetime)` と書いてください
-- **EF Core 版 Repository は、カルチャの比べ方を渡した string のメソッドをどのプロバイダでも断ります** — `Query()` の条件の `Equals`・`Contains`・`StartsWith` などは、値を名指しした `InvalidOperationException` を投げます（MySQL はエラーなしに列の照合順序で比べていました）。`StringComparison.Ordinal` か `OrdinalIgnoreCase` を使ってください
-- **SQL Server の EF Core 版 Repository は、列の型に入らない要素を持つ 1 本の JSON のパラメータの並びを、IN でない形で断ります** — `Any`・件数などの形は、要素を落とすと答えが変わるので、値を名指しした `InvalidOperationException` を投げます。列に入る値だけを渡してください
+- **Mapper の `LoadParentEditModel` と `RememberApplied` の引数が増え、`AcceptSaved` は最後の組み立てでない Entity を断ります** — `LoadParentEditModel` へ鍵の列の名前（`keyName`）を、`RememberApplied` へ `includeRemoved` を渡してください。`AcceptSaved` には最後に保存用に組み立てた Entity を渡してください
+- **QuickER 版 Repository は等しさを C# のコードが決める `Contains` を断ります** — System.Linq の演算子の結果、利用者のコードが答える `Contains` と `Queryable.Contains`、既定の比較器か `Equals` の上書きが等しさを決める集合とリストは `NotSupportedException` を投げます。値を列の型のリスト（`.ToList()` か `.ToArray()`）にして渡してください
+- **QuickER 版と EF Core 版の Repository はカルチャの比べ方を渡した string のメソッドを断ります** — QuickER 版は `Equals` で `NotSupportedException`、EF Core 版は `Equals`・`Contains`・`StartsWith` などで `InvalidOperationException` を投げます。`StringComparison.Ordinal` か `OrdinalIgnoreCase` を使ってください
+- **QuickER 版 Repository は値オブジェクトに書いた比較の演算子と `Equals` の上書き、静的な型が `object` の辺を持つ `==`・`!=` を断ります** — `NotSupportedException` を投げます（`null` の定数との比較は翻訳します）。キャストを外して値どうし（`x.Code.Value == code`）を比べてください
+- **SQLite の QuickER 版 Repository は手書きの `ulong` の列の大小の比較を断ります** — `x.Huge > value` と浮動小数点へ変換した比較は `NotSupportedException` を投げます。等値と並び替えはそのまま使えます
+- **SQLite の EF Core 版 Repository は利用者の型の `Contains` と比べる整数の列を IN へ書き換えません** — 自前の `Contains` を持つ decimal の並びとの比較は、EF Core が翻訳できずに `InvalidOperationException` を投げます。値を配列か `List<T>` にして渡すか、条件を比較の式で書いてください
+- **SQL Server の EF Core 版 Repository は列の型に入らない要素を持つ 1 本の JSON のパラメータの並びを、IN でない形で断ります** — `Any`・件数などの形は、値を名指しした `InvalidOperationException` を投げます。列に入る値だけを渡してください
+- **`IRemoteRepositoryCore` にメンバー `CheckReferencesAsync` が増えました** — このインターフェイスを自分で実装しているクラス（手書きの偽物や包みなど）は、`CheckReferencesAsync(entity, cancellationToken)` を実装してください
+- **SQL Server の `RowVersionCollector.RereadAsync` の先頭に引数 `hooks` が増えました** — このメソッドを自分で呼ぶコードは、保存の `SaveHookSession` を渡してください
+- **`RawSqlMapper` の公開メンバー `IsCollectionParameter` と `BindCollectionParameter` を外しました** — これらを呼んでいたコードは、全部のパラメータを 1 回で束縛する `RawSqlMapper.BindParameters` を呼んでください
+- **SQL Server の生 SQL は `DateTime` のパラメータを datetime2 で束縛します** — `datetime` の列から読み戻した値との等値（`at = @at`）が当たらないことがあります。列の精度で比べるには、SQL で `CAST(@at AS datetime)` と書いてください
 
 ### Added
 
 #### 図の編集
 
-- **リレーションと一意制約を、図にだけ存在する論理の制約にできます** — リレーションは破線で描かれ、C# には実際の制約と同じく生成され、DDL とスキーマ同期ではデータベースに作られません。Excel 定義書は印を運び、DBML と Mermaid は告知して実際の制約として書き出します。
+- **リレーションと一意制約を図にだけ存在する論理の制約にできます** — 破線で描かれ、C# には `IsLogical = true` の印つきで生成され、DDL とスキーマ同期ではデータベースに作られません。Excel 定義書と C# リバースでは印が残り、DBML と Mermaid は告知して実際の制約として書き出します
 
 #### 生成コード
 
-- **削除の前に、その行をまだ参照している外部キーを生成 Repository で調べられるようになりました** — `CheckReferencesAsync` は、子の行がその行の値を使っている図の外部キーを削除の動作つきで返し、リモートを含むどの実装先でも同じ答えになります。参照は部分メソッド `CollectCustomReferenceChecks` で足せ、実装先で同じ答えを出せない外部キーは警告して数えません
-- **リレーションをグラフ保存の対象から外し、子を `Include` で読むだけにできます** — グラフ保存・`IncludeGraph()`・カスケード削除はそこを辿らず、DB の参照アクションはそのまま働きます。プロパティパネルか `add_relationship` の `exclude_from_graph_save` で指定し、Excel 定義書と C# リバースが印を運びます。
-- **生成コードは論理の制約に `IsLogical = true` の印を付け、C# リバースが読み戻します** — 論理の一意制約を確かめるのはアプリだけで、インメモリのストアは重複を受け付け、同期の実行は断られた書き込みを論理の制約で説明しません。論理の一意制約だけが一意にする列を参照する外部キーは、EF Core が代替キーとして扱うので、生成が警告します。
-- **名前付きクエリのパラメータを省略できるようになりました** — 簡易 DSL のパラメータに `omit_when`（`null` か `null_or_empty`）を付けると、引数が null（または空文字列）のとき、条件の一番外側の AND のうちそのパラメータを使う項を外して問い合わせます。生成メソッドの引数は `T?` になり、クエリ定義ダイアログ・`set_query`・リモートの説明書も同じ印を扱います
+- **削除の前に、その行をまだ参照している外部キーを生成 Repository で調べられるようになりました** — `CheckReferencesAsync` は、子の行がその行の値を使っている外部キーを削除の動作つきで返し、リモートを含むどの実装先でも同じ答えになります。参照の検査は部分メソッド `CollectCustomReferenceChecks` で独自に足せます
+- **リレーションをグラフ保存の対象から外し、子を `Include` で読むだけにできます** — グラフ保存・`IncludeGraph()`・カスケード削除はそこを辿らず、DB の参照アクションはそのまま働きます。プロパティパネルか `add_relationship` の `exclude_from_graph_save` で指定し、Excel 定義書と C# リバースでも印が残ります
+- **名前付きクエリのパラメータを省略できるようになりました** — 簡易 DSL のパラメータに `omit_when`（`null` か `null_or_empty`）を付けると、引数が null（または空文字列）のとき、条件の一番外側の AND のうちそのパラメータを使う項を外します。生成メソッドの引数は `T?` になります
 
 ### Fixed
 
 #### 生成コード
 
-- **名前付きクエリは、辿った先の表の主キーが 1 列でないナビゲーションを断る** — 生成器・クエリ定義ダイアログ・`set_query` が名指しします。QuickER 版とインメモリの Repository はこの読み込みに必ず失敗していました
-- **OpenAPI の説明書は、名前が数字で始まる表の操作も直す** — 変換は生成の操作を operationId の解析でなく、操作の印で見つけます
-- **OpenAPI の説明書は、名前付きクエリの `DateTime` の結果に `date-time` の format を付けない** — 生成サーバーはその結果を時差なしで書くので、format を検証するクライアントが応答を断っていました
-- **生成のリモートのクライアントは、`CheckUniquenessAsync` を OpenAPI の説明書どおりの形で送る** — エンティティを `Entity` でなく `entity` の鍵で送っていたので、要求を説明書と照らすクライアントやプロキシが断っていました。生成サーバーはどちらも受け、今も受けます
-- **生成の OpenAPI の変換が、.NET 10（Microsoft.OpenApi 2.x）に加えて .NET 11（3.x）でもコンパイルできる** — `Microsoft.AspNetCore.OpenApi` 11 を参照すると、媒体型の 4 件のエラーでビルドが止まっていました。同じファイルがどちらでもビルドでき、ASP.NET Core 11 が NULL 許容の `DateTime` の結果に書く `oneOf` の値の選択肢からも `date-time` を外します
-- **クエリの表から辿れない端の Include の警告は、辿れないことを書く** — 読み込む端に表が無いように読め、日本語の警告は端を `Parent`・`Child` のまま出していました
-- **`AcceptSaved` は、削除を取り消したのに保存が消した行を Unchanged で残さない** — 組み立ての後にコレクションへ戻した行と、`MarkRemoved()` を `CancelEdit` で取り消した行は、その下の行と一緒に `Added` になり、次の保存がもう一度挿入します。ルートとルートのコレクションの `AcceptSaved` は、フックが飛ばした削除を伝える省略できる引数 `deletionSkipped` を持ちます
-- **EditModel をコレクションから取り外すと行の編集が終わり、足して削除の印を付けた行は捨てたままになる** — `Remove`・置き換え・`Clear` の後に `DataGrid` が呼ぶ `CancelEdit` が取り外しを戻し、印を付けた新しい行を `AcceptSaved` の後に戻すと挿入していました
-- **`AcceptSaved` は最後に保存用に組み立てたグラフを見て、親の EditModel は主キーで共有する** — `includeRemoved: false` の組み立てが保存した変更を受け入れずに残し、違う鍵の列の値が等しい 2 つの親が 1 つの EditModel になっていました
-- **`AcceptSaved` は組み立ての後の編集・削除の印・`Remove()` を残し、削除を保存した子を戻しても印の付いた子孫を挿入しない** — 保存の間の編集が読み戻しで消え、次の保存が同じ主キーの挿入か偽の競合になっていました。組み立ての後に外した新しい行は受け入れまで `RemovedItems` と `HasChanges` に残り、保存が投げた後の組み立て直しには入りません
-- **`RevertInput()` は、`OnValidate` が列でない名前に置いたエラーも消す** — 読み込み・`CancelEdit`・`AcceptSaved` はこれで入力文字列を作り直しますが、そのエラーだけが残って `HasErrors` が真のままでした（docs は入力エラーの枠をすべて消すと書いています）。
-- **`Remove()` で外した行への編集が、行を戻しても残る** — 戻すと外す前の状態へ復元したので、Unchanged の行は Unchanged で戻り、次の保存が編集を書きませんでした。Updated で戻し、`Clear()` も同じく復元します
-- **生成の同期のエンジンは、SQLite が外部キーを検査できない無関係なローカルの表があってもダウンロードを止めない** — 適用の DB 全体の外部キーの検査が「foreign key mismatch」で断られていました。今は表ごとに検査し、同期するテーブルかそれを参照する表のときだけ、その表を名指しして止めます
-- **QuickER 版 Repository は、SQL で繰り返せない列の変換を落とさずに断る** — 列にかけた利用者の変換演算子と、`DateTimeOffset` の値と比べる `DateTime` の列は、変換が無いものとして比べるか、SQL Server で `InvalidCastException` になっていました。今は変換を名指しした `NotSupportedException` を投げます
-- **QuickER 版 Repository は、箱詰めした値と変換で得たリストで C# と同じ行を返す** — `x.Id.Equals((ValueType)x.Id)`、型の違う箱詰めの値のリスト、利用者の変換や `object` からのダウンキャストで得たリストは、違う行を返すか断られていました
-- **QuickER 版 Repository は、float へ変換した整数の列を C# と同じに丸める** — SQL Server は `CAST(col AS real)` と書き、`(float)x.Id` が 2^24 を超える桁を C# と同じに落とします。単精度の型を持たない SQLite は、丸めない値で比べずに `(double)(float)x.Id` を `NotSupportedException` で断ります
-- **生成の同期のエンジンは、捨てた未送信の変更の鎖を、深さに依らず 1 回の同期で降ろす** — 捨てる行をキーで読んだサーバーの行は、保留した親を参照していても同じ試行で保留されず、鎖を 1 段ずつ保留して試行の上限に当たり、深さ 200 を超える鎖で同期が毎回止まっていました
-- **EF Core 版 Repository は、削除の後に行を書く保存の後も、使い回す文脈に自分の接続を戻す** — `AddGeneratedEfCoreRepositories` が足す `HeldBackConnectionInterceptor` が、2 つめの文脈が接続を共有する間の破棄を止めます（オプションを自分で組むときは自分で足します）。Npgsql・ODP.NET・`contextOwnsConnection: true` では次の保存が破棄済みの接続を使っていました
-- **EF Core 版 Repository は、並び替えのキーに書いた列の変換を落とさない** — `OrderBy(x => (int)x.Ratio)` などの変換をはがして元の列の値で並べていました。今は object への箱詰めだけをはがし、変換は EF Core が DB の変換として訳します
-- **SQLite の EF Core 版 Repository は、条件式の中の整数と decimal の等値も整数で比べる** — `(x.Id == 3m ? 1 : 0) == 1m` は外側だけを書き換え、中の等値を文字列で比べて C# と違う行を返していました
-- **SQLite の EF Core 版 Repository は、decimal と日時の値オブジェクトの `.Value` を素の列と同じに比べる** — `CAST` が式に TEXT・NUMERIC の型を与え、整数で保存した 10 に `x.Price.Value == 10m` が当たらないなど、C# と違う行を返していました
-- **SQL Server の EF Core 版 Repository は、1 本の JSON のパラメータで送る値の並びを C# と同じに比べる** — `EF.Parameter(list).Contains(x.Price)` と `UseParameterizedCollectionMode` の並びは、列が持てない要素が丸められて別の行に当たり、ASCII の外の文字が化けていました。`null` を含む並びも書き換えます
-- **EF Core 版 Repository は、代替キーと除外した無制限バイナリ列だけを変えた行の代替キーを書く** — 保存が行を Unchanged に戻し、代替キーの変更を例外なしに捨てていました（リモートの EF Core のサーバーも同じ）
-- **EF Core 版のグラフ保存は、登録の前の子の並びでグラフをたどる** — 登録で EF Core がナビゲーションを書き換えると、同じ子に 2 回届いて Save フックが 2 回鳴るか、自己参照の 2 本の外部キーで列挙中の変更の例外になっていました
-- **EF Core 版の生成 DbContext は、自己参照の 1 対 1 の向きを正しく構成する** — 主と依存を取り違えてナビゲーションが逆を向き、保存が循環の依存の例外になっていました
-- **EF Core 版のグラフ保存は、前に渡した更新する行が手放す一意な値を取る更新を通す** — EF Core が 2 つの更新をキーの順に並べ、DB が保存を断っていました。2 行の値の入れ替えは、QuickER 版 Repository と同じく DB が断ります
-- **EF Core 版のグラフ保存は、読んだ後に他者が代替キーを変えた行を `ForceOverwrite` で削除する** — `InvalidOperationException` を投げていました（QuickER 版 Repository は削除していました）
-- **QuickER 版 Repository は、NULL 許容の列の順序の比較の否定で、C# と同じく NULL の行を残す** — `!(x.Price > p)` は `(NOT ([Price] > @p) OR [Price] IS NULL)` と書き、null の値との比較の否定は全行に一致します。列が NULL の行を落としていました
-- **QuickER 版 Repository は、大文字小文字を区別しない `Equals` の否定で C# と同じ行を返す** — `!x.Name.Equals(v, StringComparison.OrdinalIgnoreCase)` は `!=` と同じ NULL の補償を受けます。列が NULL の行を落としていました
-- **生成の Repository は、文字列一致の null のパターンを C# が評価する所だけで断る** — `&&`・`||` の左辺で短絡して評価しない右辺と、列を読まない条件の `test ? a : b` が選ばない枝の null のパターンを断らず、C# が評価する null のパターンはどの実装先でも `ArgumentNullException` を投げます
-- **SQL Server の QuickER 版 Repository は、照合順序の重みの無い文字だけの値を `string.IsNullOrWhiteSpace` で空白とみなさない** — 判定はバイナリの照合順序で比べます。絵文字などの重みの無い文字だけの値が列の照合順序で空白に一致していました
-- **SQLite の QuickER 版 Repository は、`long` を超える `ulong` の値を C# と同じに比べる** — `x.Id < (decimal)ulong.MaxValue` と `(uint)x.Id < ulong.MaxValue` は値を負の数で束縛し、1 行も返しませんでした。整数の列の範囲の外の値は SQL へ渡す前に答えを決め、範囲の中の値は `long` で束縛します
-- **`AcceptSaved` は、組み立ての後に打った入力で読み戻した値を上書きせず、削除を取り消した行の行の編集を打ち切る** — 組み立ての後に打った入力は、変換した値が読み戻した値と違えば読み戻した値を採ります。削除を取り消して `Added` にした行は、後から届く `CancelEdit` で元の状態へ戻らず、次の保存で挿入されます
-- **グラフ保存は、削除する行の下の新しい行を DELETE せず、EF Core 版は複合主キーの子を主キー全体で見分ける** — QuickER 版とインメモリは、新しい子のキーで同じキーの既存の行を消していました。EF Core 版は複合主キーの最初の列だけで行を見分け、通るはずの保存を断っていました
-- **グラフ保存は、親から埋める前の外部キーで一意な値を読まず、道の順に依る形と読み取り専用のコレクションを書く前に断る** — QuickER 版とインメモリは、親の外部キーを含む一意制約を持つ新しい子の保存を断っていました。同じ行へ削除と別の道で届く形と、削除の印の子を持つ読み取り専用のコレクションは、どの順でもコミットの前に断ります
-- **SQL Server の QuickER 版は Save フックが blob を書いた行の版だけを読み直し、フックの `WriteBinaryColumnAsync` は除外列でない列を断る** — 保存の全行の版を読み直し、フックが SQL で変えたほかの行の競合を隠していました。除外した無制限バイナリ列でない列は、同期の API と同じく `ArgumentException` を投げます
-- **SQL Server の QuickER 版 Repository は、キーでない列 `id`・`original_row_version` を持つ表を更新できる** — UPDATE のキーと版のパラメータが列のパラメータと大文字小文字だけ違う名前になり、Msg 134 で断られていました
-- **生成のリモートのクライアントは、削除する行の下の除外列を送る前に断らず、サーバーが挿入を飛ばした同じキーの置き換えで削除した子を残さない** — 削除する親の下の Updated の子の除外 blob で、リモートだけが断っていました。サーバーのフックが同じキーの新しい行の挿入を飛ばすと、削除した子がコレクションに残っていました
-- **インメモリ Repository は、配列の `Contains` と `Equals` で `byte[]` を中身で比べ、保存の間に他者が書いた行を一意制約の検査で数える** — C# 14 の span の形・3 引数の `Contains` と `Equals` は参照で比べ、当たる行を落としていました。取り込み時に行の無かったキーへ他者が書いた行を無いものとみなし、一意な値の重複を通していました
-- **値オブジェクトは、整数（列挙を含む）の値に小数部のある数を丸めずに断り、public static readonly でないフィールドの `[DeclaredInstance]` を初回使用で断る** — `TryCreateFrom`・`ReadCell` は `2.5` を `2` にしていました（`2.0` は通ります）。private・internal・インスタンスのフィールドの印は、黙って集合から外れていました
-- **`Read{列}ToFileAsync` は、日本語などの多バイトの長い名前の宛先でも Linux・macOS で書ける** — 一時ファイルの名前を文字数で切っていたので、UTF-8 で 255 バイトを超えて必ず失敗していました
-- **生 SQL の束縛は、IN へ展開するリストで兄弟のパラメータと SQL の変数を書き換えない** — 展開は SQL のトークンを 1 回で置き換え、展開の名前を既にある名前と重ならない前置きで作ります。SQL Server では `DateTime` を datetime2、符号なしの整数を bigint か decimal で束縛し、1753 年より前の日付と `ulong` を断りません
-- **SQL Server の EF Core 版 Repository は、1 本の JSON のパラメータで送る並びを、長い varchar の列と暦の両端でも C# と同じに比べる** — 列の型に入らない要素を外すのは IN・NOT IN の形のときだけです。4000 文字を超える varchar の列は nvarchar(max) で比べ、日時は機械の時間帯に依らずに読みます
-- **QuickER 版 Repository は、null と比べる `Equals` と値の側の式を C# と同じに扱う** — `Equals(null)` は Nullable の列なら NULL の行に当たり、ほかの列はどの行にも当たらず、否定は NULL でない行に当たります。値の側の式が投げた例外は包まずに届き、右の項で決まる `&&`・`||` も左の項の null の守りを外しません
-- **SQLite の QuickER 版 Repository は、`ulong` の列を符号なしの順に並べる** — 並び替えは long の上限を超える値を、0 より小さく並べずに後ろへ回します。`ulong` の値オブジェクトの列と decimal の列も、`ulong` の値と比べられます
+- **生成の OpenAPI の変換が .NET 11 でもコンパイルでき、説明書が通信の形とそろうようになりました** — `Microsoft.AspNetCore.OpenApi` 11 を参照するとビルドが止まっていました。名前が数字で始まる表の操作、名前付きクエリの `DateTime` の結果、クライアントが送る `CheckUniquenessAsync` の要求が説明書と食い違っていました
+- **名前付きクエリは、辿った先の表の主キーが 1 列でない Include を断ります** — 生成器・クエリ定義ダイアログ・`set_query` が名指しします（QuickER 版とインメモリの Repository はこの読み込みに必ず失敗していました）。クエリの表から辿れない端の Include の警告は、辿れないことを書きます
+- **`AcceptSaved` が保存の後の EditModel を正しく受け入れるようになりました** — 組み立ての後の編集・削除の印・`Remove()` が読み戻しで消え、削除を取り消した行が次の保存で挿入されないまま残っていました。`includeRemoved: false` で組み立てた保存の変更が残り、違う鍵の列の値が等しい 2 つの親が 1 つの EditModel になっていました
+- **コレクションから外した EditModel を `CancelEdit` が戻さなくなり、戻した行の編集が残るようになりました** — `Remove`・置き換え・`Clear` の後に `DataGrid` が呼ぶ `CancelEdit` が取り外しを戻していました。`Remove()` で外した行は戻すと Unchanged になり、次の保存が編集を書きませんでした
+- **`RevertInput()` が、`OnValidate` が列でない名前に置いたエラーも消すようになりました** — そのエラーだけが残り、読み込み・`CancelEdit`・`AcceptSaved` の後も `HasErrors` が真のままでした
+- **生成の同期のエンジンが無関係なローカルの表と深い鎖で止まらなくなりました** — SQLite が外部キーを検査できない無関係な表があるとダウンロードが止まり、捨てた未送信の変更の鎖が深さ 200 を超えると同期が毎回止まっていました
+- **QuickER 版 Repository が C# と違う行を返していた条件を直しました** — NULL 許容の列の順序の比較や大文字小文字を区別しない `Equals` の否定、null と比べる `Equals`、箱詰めした値、SQL Server の `float` へ変換した整数の列と重みの無い文字だけの値の `string.IsNullOrWhiteSpace` です。文字列一致の null のパターンは、C# が評価する所でだけ断ります
+- **QuickER 版 Repository は SQL で繰り返せない変換を落とさずに断ります** — 列にかけた利用者の変換演算子、`DateTimeOffset` と比べる `DateTime` の列、SQLite の `(double)(float)x.Id` は `NotSupportedException` を投げます。変換が無いものとして比べるか、SQL Server で `InvalidCastException` になっていました
+- **SQLite の QuickER 版 Repository が `ulong` を C# と同じに比べ、並べるようになりました** — `long` を超える値との比較が 1 行も返さず、並び替えがその値を 0 より小さく並べていました
+- **SQLite の EF Core 版 Repository が条件式の中の整数と decimal の等値と、decimal・日時の値オブジェクトの `.Value` を C# と同じに比べるようになりました** — 文字列や NUMERIC として比べられ、C# と違う行を返していました
+- **SQL Server の EF Core 版 Repository が、1 本の JSON のパラメータで送る値の並びを C# と同じに比べるようになりました** — `EF.Parameter(list).Contains(x.Price)` と `UseParameterizedCollectionMode` の並びで、列が持てない要素が丸められて別の行に当たり、ASCII の外の文字が化けていました
+- **EF Core 版の保存が自己参照と複合主キーの子で失敗しなくなりました** — 同じ子に 2 回届いて Save フックが 2 回呼ばれ、自己参照の 1 対 1 は循環の依存の例外になり、複合主キーの子を最初の列だけで見分けて通るはずの保存を断っていました
+- **EF Core 版の保存が代替キーと一意な値の変更を書くようになりました** — 代替キーと除外した無制限バイナリ列だけを変えた行は代替キーの変更が捨てられ、前の行が手放す一意な値を取る更新は DB に断られ、他者が代替キーを変えた行の `ForceOverwrite` の削除は例外になっていました
+- **EF Core 版 Repository は、削除の後に行を書く保存の後も、使い回す文脈に自分の接続を戻します** — Npgsql・ODP.NET・`contextOwnsConnection: true` では次の保存が破棄済みの接続を使っていました。オプションを自分で組むときは `HeldBackConnectionInterceptor` を足してください
+- **EF Core 版 Repository が、並び替えのキーに書いた列の変換を落とさなくなりました** — `OrderBy(x => (int)x.Ratio)` などが元の列の値で並んでいました
+- **グラフ保存が、削除する行の下の新しい行と、親から埋める外部キーを含む一意制約で誤らなくなりました** — QuickER 版とインメモリは新しい子のキーで既存の行を消し、親の外部キーを含む一意制約を持つ新しい子の保存を断っていました。道の順に依る形と、削除の印の子を持つ読み取り専用のコレクションは書く前に断ります
+- **SQL Server の QuickER 版の保存が、Save フックが書いた blob の版と、列 `id`・`original_row_version` のある表で誤らなくなりました** — 保存の全行の版を読み直してフックが変えたほかの行の競合を隠し、その列を持つ表の更新が Msg 134 で断られていました。フックの `WriteBinaryColumnAsync` は除外列でない列を `ArgumentException` で断ります
+- **生成のリモートのクライアントが、削除する行の下の除外列と、サーバーが挿入を飛ばした置き換えを正しく扱うようになりました** — 削除する親の下の Updated の子の除外 blob をリモートだけが断り、サーバーのフックが同じキーの新しい行の挿入を飛ばすと、削除した子がコレクションに残っていました
+- **インメモリ Repository が `byte[]` を中身で比べ、保存の間に他者が書いた行を一意制約の検査で数えるようになりました** — 配列の `Contains` と `Equals` が参照で比べて当たる行を落とし、一意な値の重複を通していました
+- **値オブジェクトは整数（列挙を含む）の値に小数部のある数を丸めずに断り、public static readonly でないフィールドの `[DeclaredInstance]` を断ります** — `TryCreateFrom`・`ReadCell` は `2.5` を `2` にし、印を付けた private・internal・インスタンスのフィールドが知らないうちに集合から外れていました
+- **`Read{列}ToFileAsync` が多バイトの長い名前の宛先へ Linux・macOS でも書けるようになりました** — 一時ファイルの名前が UTF-8 で 255 バイトを超え、必ず失敗していました
+- **生 SQL の束縛が、IN へ展開するリストで兄弟のパラメータと SQL の変数を書き換えなくなりました** — SQL Server では 1753 年より前の日付と `ulong` も断らなくなりました
 
 #### DB 同期・DDL
 
-- **SQLite の同期が、STRICT の表の上のビュー・トリガーを壊す列の追加を名指しして外すようになりました** — 計画の段の判定が STRICT の表への列の追加を試せずに「壊れない」と答え、実行で同期全体が巻き戻っていました
-- **SQLite の同期が、列の位置で読み書きするビュー・トリガーを動かす変更を名指しして外すようになりました** — 列の並べ替えや真ん中の列の名前の変更で、列の並びを書いた `SELECT *` のビューや列の並びの無い `INSERT` のトリガーが別の列を読み書きしたまま、同期がコミットしていました
-- **SQLite の同期が、親の列が一意でない外部キーのある DB で無関係な変更まで巻き戻さなくなりました** — DB 全体の外部キーの検査が「foreign key mismatch」で断られていました。今は子の表ごとに検査し、前から検査が断られる子の表は比べません
-- **SQLite の同期が、親のキーが DB の外で登録した照合順序を使う外部キーのある DB で無関係な変更まで巻き戻さなくなりました** — その子の表の検査が同期の前から「no such collation sequence」で断られていました。今は親の列が食い違う外部キーと同じく、その子の表を比べません
-- **SQLite の同期が、STRICT の表へ受けない型の列を足して巻き戻らなくなりました** — STRICT の表は型が INT・INTEGER・REAL・TEXT・BLOB・ANY でない列を断ります。今はその列の追加を外し、表と列と型を名指しします
-- **SQLite の同期が、作り直す表のトリガーの発火の順を変えなくなりました** — 作り直しが索引とトリガーを名前の順で作り直したので、名前の順が作った順と逆の同じ操作のトリガーは、発火の順が入れ替わっていました。今は作られた順で作り直します
-- **MySQL と Oracle の DB 同期で、断られるキーの削除の前に外した外部キーが消えたまま残らなくなりました** — 外部キーが結んだキー（Oracle）や、列も並びも同じキーが残らないキー（MySQL）の削除を先頭へ移すので、断られても何も変えずに止まります。
-- **Oracle と MySQL の DB 同期が、DB が受けるかもしれない文より、必ず断られる文を先に先頭へ移すようになりました** — 測っていない型の組の変更や、取込が持ち帰らない索引が支えうるキーの削除を先に移すと、それが通ったときに、後ろの断られる文の前に外した外部キーが消えたまま残りました。
-- **SQL Server・PostgreSQL・Oracle の DDL が、主キーの名前が同じになる表を名指しするようになりました** — `Order Items` と `Order_Items` はどちらも `PK_Order_Items` になり、スクリプトを流すと DB が 2 つ目の表を断っていました。片方の表の名前を変えてください
+- **SQLite の同期が STRICT の表で巻き戻らなくなりました** — 表の上のビュー・トリガーを壊す列の追加と、表が受けない型の列の追加を名指しして外します。どちらも実行で同期全体が巻き戻っていました
+- **SQLite の同期が、列の位置で読み書きするビュー・トリガーを動かす変更を名指しして外すようになりました** — 列の並べ替えや真ん中の列の名前の変更で、ビュー・トリガーが別の列を読み書きしたまま同期がコミットしていました
+- **SQLite の同期が、外部キーの検査が前から断られる子の表のある DB で、無関係な変更まで巻き戻さなくなりました** — 親の列が一意でない外部キーや、DB の外で登録した照合順序を親のキーが使う外部キーがあると、DB 全体の検査が断られていました
+- **SQLite の同期が、作り直す表のトリガーの発火の順を変えなくなりました** — 名前の順が作った順と逆の同じ操作のトリガーは、発火の順が入れ替わっていました
+- **MySQL と Oracle の DB 同期で、断られる文の前に外した外部キーが消えたまま残らなくなりました** — 必ず断られるキーの削除や列の変更を先頭へ移すので、断られても何も変えずに止まります
+- **SQL Server・PostgreSQL・Oracle の DDL が、主キーの名前が同じになる表を名指しするようになりました** — `Order Items` と `Order_Items` では 2 つ目の表が DB に断られていました。片方の表の名前を変えてください
 
 #### DB 取込・接続
 
-- **SQLite の取込が、捨てた双子の表や解けない親の列を参照する外部キーを告げるようになりました** — 大文字小文字（ASCII の外）だけ違う双子の捨てた表や、無い列・捨てた双子の列への外部キーを黙って飛ばし、その表を作り直す同期が DB の外部キーを消していました。今は取込警告を出し、その表の作り直しを外して名指しします
-- **SQLite の取込が、DB に無い親への外部キーを範囲の外と告げるようになりました** — 取り込んだ表と ASCII の外の大文字小文字や前後の空白だけ違う親を、取込が外した表として告げていました
+- **SQLite の取込が、捨てた双子の表・解けない親の列・DB に無い親への外部キーを正しく告げるようになりました** — 知らせずに飛ばした外部キーを、その表を作り直す同期が DB から消していました。今は取込警告を出し、その表の作り直しを外して名指しします
 
 #### 図ファイル
 
-- **置き換えるファイルの属性と権限の写しが想定外の形で失敗しても、保存が失敗しなくなりました** — 一度に置き換えられない場所（クラウド同期のフォルダなど）で、I/O・アクセス以外のエラーが保存を失敗させていました。写しは最善努力なので、システムから来るそうしたエラーは無視します
-- **日本語などの多バイトの長い名前のファイルを、Linux・macOS でも保存できるようになりました** — 保存に使う一時ファイルの名前を 218 文字で切っていたため、多バイトの名前がそれらのシステムの 255 バイトの上限を超えることがありました。UTF-8 の 218 バイトで、文字を割らずに切るようにしました
+- **図ファイルの保存が属性の写しの想定外のエラーと、多バイトの長い名前で失敗しなくなりました** — クラウド同期のフォルダなどで属性と権限の写しが失敗すると保存も失敗し、Linux・macOS では多バイトの長い名前が 255 バイトの上限を超えていました
 
 #### インポート・エクスポート
 
-- **C# コード取込が、名前が文字列リテラルでない `[Table]`・`[Column]` を警告するようになりました** — そうしたクラス・列を黙って飛ばし、読める表が無いファイルは空の図になっていました。端点の綴りが大文字小文字だけ違う双方向のナビゲーションは、2 本でなく 1 本のリレーションになります
+- **C# コード取込が、名前が文字列リテラルでない `[Table]`・`[Column]` を警告するようになりました** — そうしたクラス・列を知らせずに飛ばしていました。端点の綴りが大文字小文字だけ違う双方向のナビゲーションは、1 本のリレーションになります
 
 ## [0.6.0] - 2026-12-02
 
@@ -1106,7 +1081,8 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 本リポジトリは混合ライセンスです。コアは MIT、AI 機能・コード生成・CLI・MCP ツール実行ホストの 8 プロジェクトは PolyForm Noncommercial 1.0.0 ＋追加許諾で、現在は商用利用を含め全員無料、基本コード生成の商用利用は恒久的に許諾されています。条文は [LICENSE-NC.md](LICENSE-NC.md)、平易な解説は [LICENSING.ja.md](LICENSING.ja.md) にあります。
 
-[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.7.0
 [0.6.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.6.0
 [0.5.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.5.0
 [0.4.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.4.0
