@@ -18,10 +18,14 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **QuickER 版 Repository は、利用者のコードが答える `Contains` と `Queryable.Contains` を断ります** — 利用者の拡張メソッドの `Contains`・コレクションの型の `Contains` の上書き・`Queryable.Contains` は、メンバーを名指しした `NotSupportedException` を投げます。値をリスト（`.ToList()` か `.ToArray()`）にして渡してください
 - **QuickER 版 Repository は、`Equals(object)` を上書きした型の要素を持つ `object` のリストの `Contains` を断ります** — `List<object>.Contains` は要素の `Equals` を呼ぶので、列と型の違うその要素をどの行にも当たらないとみなさず、上書きを名指しした `NotSupportedException` を投げます。列の型の値を渡してください
 - **QuickER 版 Repository は、静的な型が `object` の辺を持つ `==`・`!=` を断ります** — C# はそうした辺を参照で比べるので、`(object)x.Id == (object)value`・`x.Name == (object)value` は値で行に当てずに `NotSupportedException` を投げます（`null` の定数との比較は翻訳します）。キャストを外して値どうしを比べるか、`Equals` を使ってください
-- **SQLite の QuickER 版 Repository は、手書きの `ulong` の列の大小の比較を断ります** — SQLite は `[Column]` を付けた `ulong` のプロパティを同じビットの `long` で保存するので、`x.Huge > value` は `long` を超える値を 0 より小さく並べずに `NotSupportedException` を投げます。等値は保存した値のまま比べます
+- **SQLite の QuickER 版 Repository は、手書きの `ulong` の列の大小の比較を断ります** — SQLite は `[Column]` を付けた `ulong` のプロパティを同じビットの `long` で保存するので、`x.Huge > value` は `long` を超える値を 0 より小さく並べずに `NotSupportedException` を投げます。浮動小数点へ変換して比べる `(double)x.Huge` も同じく断り、等値は保存した値のまま比べます
 - **SQLite の EF Core 版 Repository は、利用者の型の `Contains` と比べる整数の列を値の一致の IN へ書き換えません** — 自前の `Contains`（許容差で比べる型など）を持つ decimal の並びとの比較は、完全一致の IN にして C# と違う行を返さず、EF Core が翻訳できずに `InvalidOperationException` を投げます。比べたい値を配列か `List<T>` にして渡すか、条件を比較の式で書いてください
 - **`IRemoteRepositoryCore` にメンバー `CheckReferencesAsync` が増えました** — このインターフェイスを自分で実装しているクラス（手書きの偽物や包みなど）は、`CheckReferencesAsync(entity, cancellationToken)` を実装してください。生成の Repository はすでに実装しています
 - **SQL Server の `RowVersionCollector.RereadAsync` の先頭に引数 `hooks` が増えました** — 保存の `SaveHookSession` を渡すと、フックが blob を書いた行の版だけを読み直します。このメソッドを自分で呼ぶコードは引数を足してください
+- **`RawSqlMapper` の公開メンバー `IsCollectionParameter` と `BindCollectionParameter` を外しました** — 生 SQL のパラメータは `RawSqlMapper.BindParameters` が全部を 1 回で束縛します。これらを呼んでいたコードは `BindParameters` を呼んでください
+- **SQL Server の生 SQL は、`DateTime` のパラメータを datetime2 で束縛します** — `datetime` の列は datetime2 の精度で比べるので、列から読み戻した値との等値（`at = @at`）が当たらないことがあります。列の精度で比べるには、SQL で `CAST(@at AS datetime)` と書いてください
+- **EF Core 版 Repository は、カルチャの比べ方を渡した string のメソッドをどのプロバイダでも断ります** — `Query()` の条件の `Equals`・`Contains`・`StartsWith` などは、値を名指しした `InvalidOperationException` を投げます（MySQL はエラーなしに列の照合順序で比べていました）。`StringComparison.Ordinal` か `OrdinalIgnoreCase` を使ってください
+- **SQL Server の EF Core 版 Repository は、列の型に入らない要素を持つ 1 本の JSON のパラメータの並びを、IN でない形で断ります** — `Any`・件数などの形は、要素を落とすと答えが変わるので、値を名指しした `InvalidOperationException` を投げます。列に入る値だけを渡してください
 
 ### Added
 
@@ -81,6 +85,10 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **インメモリ Repository は、配列の `Contains` と `Equals` で `byte[]` を中身で比べ、保存の間に他者が書いた行を一意制約の検査で数える** — C# 14 の span の形・3 引数の `Contains` と `Equals` は参照で比べ、当たる行を落としていました。取り込み時に行の無かったキーへ他者が書いた行を無いものとみなし、一意な値の重複を通していました
 - **値オブジェクトは、整数（列挙を含む）の値に小数部のある数を丸めずに断り、public static readonly でないフィールドの `[DeclaredInstance]` を初回使用で断る** — `TryCreateFrom`・`ReadCell` は `2.5` を `2` にしていました（`2.0` は通ります）。private・internal・インスタンスのフィールドの印は、黙って集合から外れていました
 - **`Read{列}ToFileAsync` は、日本語などの多バイトの長い名前の宛先でも Linux・macOS で書ける** — 一時ファイルの名前を文字数で切っていたので、UTF-8 で 255 バイトを超えて必ず失敗していました
+- **生 SQL の束縛は、IN へ展開するリストで兄弟のパラメータと SQL の変数を書き換えない** — 展開は SQL のトークンを 1 回で置き換え、展開の名前を既にある名前と重ならない前置きで作ります。SQL Server では `DateTime` を datetime2、符号なしの整数を bigint か decimal で束縛し、1753 年より前の日付と `ulong` を断りません
+- **SQL Server の EF Core 版 Repository は、1 本の JSON のパラメータで送る並びを、長い varchar の列と暦の両端でも C# と同じに比べる** — 列の型に入らない要素を外すのは IN・NOT IN の形のときだけです。4000 文字を超える varchar の列は nvarchar(max) で比べ、日時は機械の時間帯に依らずに読みます
+- **QuickER 版 Repository は、null と比べる `Equals` と値の側の式を C# と同じに扱う** — `Equals(null)` は Nullable の列なら NULL の行に当たり、ほかの列はどの行にも当たらず、否定は NULL でない行に当たります。値の側の式が投げた例外は包まずに届き、右の項で決まる `&&`・`||` も左の項の null の守りを外しません
+- **SQLite の QuickER 版 Repository は、`ulong` の列を符号なしの順に並べる** — 並び替えは long の上限を超える値を、0 より小さく並べずに後ろへ回します。`ulong` の値オブジェクトの列と decimal の列も、`ulong` の値と比べられます
 
 #### DB 同期・DDL
 

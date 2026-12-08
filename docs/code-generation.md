@@ -669,17 +669,15 @@ A substring match between two columns (`!x.Name.Contains(x.Other)`) is one of th
 
 `col.Equals(value)` with the `object` overload is false in C# when the value's runtime type differs from the column's (`x.Id.Equals(10L)` on an `int` column), so it is translated as a condition that matches no row, and its negation as one that matches every row.
 `col.Equals(value)` with a non-null value of the column's own type is translated as `col == value`, so it takes every compensation `==` takes, its negation included.
+`col.Equals(value)` with `null` (the `null` constant or a variable holding `null`) is not bound as a parameter: it matches the rows whose column is `NULL` when the receiver is a nullable value type (`x.Amount.Equals(null)`), no row for any other receiver (a string, a value object, a non-nullable value type), and its negation becomes `col IS NOT NULL`, with `StringComparison` or without.
+On the QuickER Repository, `Equals` is translated only when it is called on the column (`x.Col.Equals(value)`): the static `string.Equals(x.Col, value)` and an `Equals` called on the value (`value.Equals(x.Col)`) are refused with a `NotSupportedException`.
 On a value object whose type overrides `Equals` (a partial class of a generated value object that overrides `Equals(object)` or the typed `Equals`, even one that only calls the base), `==`, `!=`, `Equals` and `IN` are refused with a `NotSupportedException` that names the override, because the comparison runs that code.
 A date part can be the receiver or the argument (`x.At.Value.Date.Equals(day)`, `x.Day.Equals(x.At.Value.Date)`).
 `col.Equals(other)` with another column or date part of the same type is translated as `col == other`, so a row where both are `NULL` matches, and its negation takes the compensation `!=` takes.
-A negated `Equals` with `StringComparison.OrdinalIgnoreCase` takes the same compensation as `!=`: against a value it keeps the rows whose column is `NULL`, against `null` it becomes `col IS NOT NULL`, and between two columns it keeps a row where only one side is `NULL`.
+A negated `Equals` with `StringComparison.OrdinalIgnoreCase` takes the same compensation as `!=`: against a value it keeps the rows whose column is `NULL`, and between two columns it keeps a row where only one side is `NULL`.
 A `Contains` over a list of `object` skips the elements whose runtime type is not the column's type, since the `Equals(object)` of .NET and of the generated code makes such an element equal to no row.
 An element whose type overrides `Equals(object)` in your own code is refused with a `NotSupportedException` that names the override, because C# calls that override to decide whether the list contains the row's value.
 An `==` or `!=` with an operand of static type `object` (`(object)x.Id == (object)value`, `x.Name == (object)value`) is a reference comparison in C#, so it is refused with a `NotSupportedException` unless the other side is the `null` constant (the EF Core Repository compares the values instead).
-
-> **Known limitation**: the null compensation applies to the operators only.
-> `x.Amount.Equals(null)` (or `Equals` with a variable holding `null`) is bound as an ordinary parameter and matches no row, where C# matches the rows whose column is `NULL`.
-> Write `x.Amount == null` instead.
 
 > **Known limitation**: the flip only applies when the `!` sits directly on a comparison.
 > `!(a == b && c)` is not rewritten by De Morgan's laws: it becomes `NOT (...)` around individually compensated operands, and `NOT (UNKNOWN)` is still UNKNOWN, so a row that a `NULL` made UNKNOWN inside the parentheses is dropped where C# and the in-memory and EF Core backends would have kept it.
@@ -882,6 +880,8 @@ And the stores disagree.
 On the QuickER Repository, `Equals(..., StringComparison.OrdinalIgnoreCase)` is translated as `LOWER(col) = LOWER(@p)` and folds by the engine's own rules, ASCII-only on SQLite included.
 `Equals(..., StringComparison.Ordinal)` is translated as `==` is, so it compares under the column's collation.
 The culture values (`CurrentCulture`, `CurrentCultureIgnoreCase`, `InvariantCulture`, and `InvariantCultureIgnoreCase`) are refused with a `NotSupportedException` that names the value, because the culture's rules decide which strings are equal (an ignorable character such as a soft hyphen, a precomposed letter and its decomposed form), and the database's collation does not follow them.
+The EF Core Repository refuses the same values in a `Query()` predicate (a named query, hand-written LINQ, `ExecuteDeleteAsync`) on every provider, with an `InvalidOperationException` that names the value, for `Equals`, `string.Equals`, `Contains`, `StartsWith`, `EndsWith`, `IndexOf`, and `string.Compare`.
+A query written on `QuickErDbContext` directly, the `WHERE` of an `ExecuteUpdate`, and an ordering key are not checked, and there the provider decides: MySQL compares under its own rules without an error, and the other providers refuse the call.
 
 This is worth knowing wherever one predicate has to hold across backends.
 A hybrid build runs the identical predicate on two engines, so a search that is case-insensitive on the server can be case-sensitive on the local side.
@@ -1059,7 +1059,10 @@ A date part (`x.At.Value.Date == day`) has no column type to take, so the QuickE
 A cast on a column that only changes the sign of a signed integer of 32 bits or less to an unsigned type that holds it (`(uint)x.Id`, `(ushort)x.Small`, `(byte)x.Tiny`) is translated and answers as C# does.
 A negative value is wrapped around by adding 2^n of the target type (`CASE WHEN [Id] < 0 THEN CAST([Id] AS bigint) + 4294967296 ELSE [Id] END`), and a NULL column stays NULL.
 On SQL Server, an unsigned value compared with such a column is sent as a `bigint`.
-On SQLite, which stores a hand-written `ulong` property marked `[Column]` as the `long` of the same bits, the QuickER Repository compares such a column for equality only and refuses an ordering (`x.Huge > value`) with a `NotSupportedException`.
+On SQLite, which stores a hand-written `ulong` property marked `[Column]` (or a value object holding a `ulong`) as the `long` of the same bits, the QuickER Repository compares such a column for equality as it is stored.
+It refuses an ordering comparison (`x.Huge > value`) and a comparison or `Contains` that C# makes in `float` or `double` (`x.Huge > 0.5`) with a `NotSupportedException`.
+Sorting by such a column (`OrderBy(x => x.Huge)`) orders the rows by the unsigned value, as C# does.
+A `ulong` value beyond the range of `long` compared with a `decimal` column is sent as that `decimal`, which SQLite compares as a `REAL`, so values near 2^64 that differ only in their last digits compare as equal.
 
 > **Known limitation**: PostgreSQL and MySQL keep a date and time to the microsecond, and their drivers drop the part of a compared value finer than that before sending it.
 > A `DateTime`, `DateTimeOffset`, or `TimeSpan` with a fraction finer than a microsecond (a tick is 100 nanoseconds) therefore compares as the value cut to the microsecond, so `x.At == value` can hold where C# says no.
@@ -1069,6 +1072,7 @@ On SQLite, which stores a hand-written `ulong` property marked `[Column]` as the
 > A compared value with more fractional digits is rounded first, so `x.Price == 1.234m` matches a row that holds `1.23`, where C# says no.
 > PostgreSQL has no comparison between `money` and `numeric`, so the value cannot be sent with its own type.
 > A value with two fractional digits or fewer compares as C# does.
+> A value outside the range of `money` (±92,233,720,368,547,758.07) makes Npgsql throw `OverflowException` when it binds the value, so the query fails instead of returning different rows.
 > PostgreSQL refuses a condition that compares a `money` column with a negative number written as a literal (`x.Price < -1m` in hand-written LINQ, or `price < -1` in a mini DSL condition) with `operator does not exist: - money`.
 > Npgsql writes such a constant as `-1::money`, and PostgreSQL has no minus sign for `money`.
 > Pass a negative value as a parameter instead (a variable in hand-written LINQ, or a parameter of the named query).
@@ -1404,6 +1408,8 @@ var affected = await customers.ExecuteSqlAsync("UPDATE customers SET balance = 0
 A parameter whose value is a collection (anything enumerable except `string` and `byte[]`) is expanded for `IN`.
 Write it inside parentheses as `IN (@ids)`.
 Each element is bound as `@ids0, @ids1, ...`, and the `@ids` in the SQL is rewritten to match.
+When one of those names is already taken, by another parameter, by a variable written in the SQL (such as `DECLARE @ids0`) or by another collection's expansion, the elements are named `@ids_0, @ids_1, ...` instead, with as many underscores as it takes.
+Names are compared ignoring case.
 
 ```csharp
 var rows = await customers.QueryBySqlAsync(
@@ -1418,7 +1424,14 @@ Two things to know about the expansion:
   Branch to a different statement when the collection can be empty.
 - **The rewrite is textual.**
   It replaces `@name` anywhere in the command text, including inside a string literal or a comment, so do not write the parameter's own name in those places.
-  Names that merely start the same (`@idsSuffix`, `@ids0`) and system variables that merely end the same (`@@ids`) are left alone.
+  It replaces whole parameter names only, in one pass, so the text it writes is not rewritten again.
+  Names that merely start the same (`@idsSuffix`, `@ids0`, or a name that goes on with a letter of any script) and system variables that merely end the same (`@@ids`) are left alone.
+
+**Values are bound by their own type.**
+Raw SQL has no column context, so each value (and each element of a collection) is bound with the type of the value.
+On SQL Server, a `DateTime` is bound as `datetime2`, and an `sbyte` or an unsigned integer as `bigint` (as `decimal` beyond the range of `bigint`), because SqlClient would round a `DateTime` to 1/300 of a second and refuses the unsigned types.
+A `datetime2` parameter compared with a `datetime` column is compared at the precision of `datetime2`, so a value read back from a `datetime` column, such as `23:59:59.997`, may not equal the stored value.
+To compare at the column's precision, convert the parameter in the SQL, as in `at = CAST(@at AS datetime)`.
 
 **The SQLite executor can run several statements as one transaction.**
 It also implements `ISqlBatchExecutor`, whose `ExecuteSqlBatchAsync(statements)` runs fixed statements in order on one connection inside one transaction.
@@ -1788,7 +1801,8 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   Connections of other providers are left untouched.
 - On SQL Server, a list sent as one parameter (`EF.Parameter(list).Contains(x.Price)`, or every list when you configure `UseParameterizedCollectionMode`) is compared as C# compares it.
   EF Core sends the values as one JSON parameter and reads them with `OPENJSON` `WITH` the column's type, so SQL Server converts each element to that type: an element the column cannot hold is rounded onto another row or fails to convert, and EF Core writes a `DateTime` of `DateTimeKind.Local` or `DateTimeKind.Utc` with an offset that a `datetime` or `smalldatetime` column cannot read.
-  `SqlServerQueryParameterInterceptor` drops from the JSON the elements the column cannot hold (they match no row in C#), writes a `DateTime` element without its offset, and reads a list compared with a non-Unicode column as the Unicode type of the same length when the list holds a character outside ASCII.
+  `SqlServerQueryParameterInterceptor` drops from the JSON the elements the column cannot hold when the list is only tested for membership (`Contains` or its negation; such an element matches no row in C#), writes a `DateTime` element without its offset, and reads a list compared with a non-Unicode column as the Unicode type of the same length (`nvarchar(max)` beyond 4,000 characters) when the list holds a character outside ASCII.
+  A list whose values are compared or aggregated (`Any`, `All`, `Count`, `Max`, or `Contains` after `Where`) cannot lose such an element without changing the answer, so a query or `ExecuteDeleteAsync` throws an `InvalidOperationException` that names the list and the element, and the `WHERE` of an `ExecuteUpdate` sends the element as EF Core does.
   When such a list holds `null`, EF Core leaves the column's type out of `OPENJSON` and SQL Server converts the elements from text, so the condition of `Query()` (a named query, hand-written LINQ, `ExecuteDeleteAsync`) is rewritten before EF Core translates it: the values are sent without `null`, and `x.Price == null` is added when the values held one, which is the meaning C# gives the condition.
   A query written on `QuickErDbContext` directly is not rewritten, and the `WHERE` of an `ExecuteUpdate` is left as described in the known limitation below.
 - On PostgreSQL, a `DateTime` with a time of day compared with a `date` column keeps its time of day.
@@ -4152,7 +4166,9 @@ Two more cases are classified the same way.
 
 **A request the server cannot interpret is answered with 400, not 500.**
 Anything that fails while the request itself is being read is a fault in what the client sent, so it returns HTTP 400 with a `RemoteError` of type `"BadRequest"`, and the client throws `RemoteRepositoryException` with `StatusCode` 400.
-That covers a malformed or empty JSON body, a non-JSON content type, a type mismatch, a value that fails value-object validation, a body that omits a required field (`{}` sent to `Insert` / `Update` / `Save` / `SaveMany`, or a reference-type key omitted from `GetById` / `Delete`), an enum (`ConcurrencyMode`, an entity's `RowState`) not written by its declared name, a named query's paging arguments outside what the query pipeline accepts (`take` of zero or less, a negative `skip`), and a missing or unrestorable `?id=` key on the binary endpoints.
+That covers a malformed or empty JSON body, a body sent without a `Content-Type` header, a type mismatch, a value that fails value-object validation, a body that omits a required field (`{}` sent to `Insert` / `Update` / `Save` / `SaveMany`, or a reference-type key omitted from `GetById` / `Delete`), an enum (`ConcurrencyMode`, an entity's `RowState`) not written by its declared name, a named query's paging arguments outside what the query pipeline accepts (`take` of zero or less, a negative `skip`), and a missing or unrestorable `?id=` key on the binary endpoints.
+A body sent with a `Content-Type` other than JSON never reaches the request-reading step.
+Each endpoint declares that it accepts `application/json` (the same declaration gives the OpenAPI document its `requestBody`), so routing answers such a request with 415 Unsupported Media Type and no body.
 
 Neither the server-side logging nor the `OnServerError` hook runs for a 400, since both are reserved for 500.
 **The message is not redacted the way a 500's is: `exposeErrorDetails` covers 500 only.**

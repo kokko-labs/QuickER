@@ -47,8 +47,6 @@ public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixt
         ["comparer-sorted-object-set-contains"] = TranslatorFixGap,
         [OrdinalColumnEqualsRowId] = TranslatorFixUntranslatable,
         [OrdinalContainsValueRowId] = TranslatorFixUntranslatable,
-        [CurrentCultureColumnEqualsRowId] = TranslatorFixUntranslatable,
-        [InvariantCultureColumnEqualsRowId] = TranslatorFixUntranslatable,
     };
 
     /// <inheritdoc />

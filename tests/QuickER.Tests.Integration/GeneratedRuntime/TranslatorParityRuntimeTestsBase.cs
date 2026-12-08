@@ -679,10 +679,6 @@ public abstract class TranslatorParityRuntimeTestsBase
     protected virtual IReadOnlyDictionary<string, KnownRefusal> KnownRefusals { get; } =
         new Dictionary<string, KnownRefusal>(StringComparer.Ordinal);
 
-    /// <summary>NULL 許容の列の Equals(null) の割り切りの理由（QuickER 版の SQL Server・SQLite）</summary>
-    protected const string EqualsNullValue =
-        "QuickER 版の翻訳器は Equals(null) の null を普通のパラメータで束縛し、NULL の行に当たらない。C# の Nullable の Equals(null) は NULL の行で真（docs/code-generation.md「Null compensation」の Known limitation：x.Amount.Equals(null) is bound as an ordinary parameter and matches no row）";
-
     /// <summary>翻訳器が断ると分かっている行の宣言（理由と、例外の文に含まれるべき断片）</summary>
     /// <param name="Reason">断る理由（出典つき）</param>
     /// <param name="MessageFragment">NotSupportedException の文に含まれるべき断片</param>
@@ -750,7 +746,7 @@ public abstract class TranslatorParityRuntimeTestsBase
                     KeyValuePair.Create(
                         id,
                         new KnownRefusal(
-                            "静的な string.Equals の 3 引数・利用者の IComparable の型の Contains は、QuickER 版の翻訳器が今は翻訳できない式として断る（修正の区切り「翻訳器」で見る。指摘 5S2T10・6XTA2・5XTB3）",
+                            "静的な string.Equals の 2 引数・3 引数・値が受け手の Equals（v.Equals(x.Col)）・利用者の IComparable の型の Contains は、QuickER 版の翻訳器が今は翻訳できない式として断る（修正の区切り「翻訳器」で見る。指摘 5S2T10・6XTA2・5XTB3・#2・D14'）",
                             "This expression cannot be translated to SQL"
                         )
                     )
@@ -773,6 +769,17 @@ public abstract class TranslatorParityRuntimeTestsBase
                     new KnownRefusal(
                         "StringComparison を渡す文字列一致（Contains(string, StringComparison)）は翻訳の対象の外で、QuickER 版の翻訳器が翻訳できない式として断る（今の振る舞い。null なら絞らない書き方の左で決まる形は右を翻訳しないので断らない。修正の区切り「翻訳器」の指摘 6S2T5 の隣の行）",
                         "This expression cannot be translated to SQL"
+                    )
+                )
+            )
+            .Concat(
+                TranslatorParityPredicateRows.CultureStringMatchRowIds.Select(id =>
+                    KeyValuePair.Create(
+                        id,
+                        new KnownRefusal(
+                            "StringComparison を渡す Contains・StartsWith・EndsWith と IndexOf・string.Compare は翻訳の対象の外で、カルチャの比べ方を渡した形も、QuickER 版の翻訳器が翻訳できない式として断る（今の振る舞い。EF Core 版は生成の実行器が比べ方を名指しして断る。API レビューの指摘 J3 の行）",
+                            "This expression cannot be translated to SQL"
+                        )
                     )
                 )
             )

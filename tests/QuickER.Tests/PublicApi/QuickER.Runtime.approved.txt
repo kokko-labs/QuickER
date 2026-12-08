@@ -488,8 +488,6 @@ public static class QuickER.Runtime.RawSqlMapper
     public static System.Reflection.PropertyInfo[] GetBindableProperties(System.Type type)
     public static System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<TResult>> ReadProjectionRowsAsync<TResult>(System.Data.Common.DbDataReader reader, System.Threading.CancellationToken cancellationToken)
     public static TResult ConvertSingleValue<TResult>(object raw)
-    public static bool IsCollectionParameter(object value)
-    public static void BindCollectionParameter(System.Data.Common.DbCommand command, string name, System.Collections.IEnumerable values)
     public static void BindParameters(System.Data.Common.DbCommand command, object parameters)
 
 public static class QuickER.Runtime.RawValueConverter

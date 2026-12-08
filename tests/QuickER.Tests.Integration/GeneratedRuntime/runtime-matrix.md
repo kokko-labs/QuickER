@@ -662,6 +662,7 @@ SQLite の TEXT 値から IConvertible でない CLR 型（TimeSpan 等）への
 - 台帳の Pending `ha4/value-shape/boxed`
 - 台帳の Pending `ha4/value-shape/comparer-set`
 - 台帳の Pending `m6-json-collection/column-shape/value-object`
+- 台帳の Pending `m6api-a2-efcore-culture-comparison/query-path/execute-update`
 - 台帳の Pending `old-758cbbf/column-shape/value-object`
 - 台帳の Pending `old-758cbbf/value-pool/null-value`
 - 台帳の Pending `old-758cbbf/value-shape/boxed`

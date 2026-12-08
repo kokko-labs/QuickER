@@ -90,8 +90,6 @@ public sealed class TranslatorParityEfCoreSqliteRuntimeTests
         ["ulong-value-sign-cast-less-or-equal-in-uint"] = UInt64Ordering,
         [OrdinalColumnEqualsRowId] = TranslatorFixUntranslatable,
         [OrdinalContainsValueRowId] = TranslatorFixUntranslatable,
-        [CurrentCultureColumnEqualsRowId] = TranslatorFixUntranslatable,
-        [InvariantCultureColumnEqualsRowId] = TranslatorFixUntranslatable,
     };
 
     /// <inheritdoc />

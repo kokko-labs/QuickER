@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using QuickER.Tests.TestSupport.Engines;
+using QuickER.Tests.TestSupport.ValuePools;
 using Xunit;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
@@ -38,6 +40,14 @@ public interface INamedQueryRawSqlBackend
 
     /// <summary>注文を全行消す（生 SQL の実行）</summary>
     Task DeleteAllOrdersAsync();
+
+    /// <summary>
+    /// 生 SQL のエンティティ取得（<c>QueryBySqlAsync</c>）の注文 ID を返した順で返す（匿名オブジェクトの引数は生 SQL のバインダが
+    /// <c>@名前</c> へ束縛する。SQL は引用しない表名 <c>orders</c> と列名 <c>order_id</c> で書けば両方言で通る）
+    /// </summary>
+    /// <param name="sql">全列を返す SELECT</param>
+    /// <param name="parameters">匿名オブジェクトの引数</param>
+    Task<IReadOnlyList<int>> QueryOrderIdsBySqlAsync(string sql, object parameters);
 }
 
 /// <summary>
@@ -78,6 +88,12 @@ public sealed record NamedQueryRawSqlCase(
 /// 行 <c>raw-sql-in-expansion-keeps-prefixed-names-and-system-variables</c> は SQL Server の生成物だけが持つクエリ（<c>@@rowcount</c>
 /// は SQL Server の綴り）を使い、生 SQL のバインダの IN の展開の置換の境界（左右）を実 SQL Server で確かめる
 /// （<c>src/QuickER.Runtime/CLAUDE.md</c>「生 SQL バインダ」）。
+/// </para>
+/// <para>
+/// 行 <c>raw-sql-in-expansion-*</c> のほかの 4 行と型の 2 行は、名前付きクエリでなく生 SQL のエンティティ取得
+/// （<see cref="INamedQueryRawSqlBackend.QueryOrderIdsBySqlAsync"/>）へ SQL とパラメータを渡し、展開の名前の決め方と値の型を見る。
+/// 局所変数の行と型の 2 行は SQL Server の綴り（<c>DECLARE</c>・<c>CONVERT</c>・<c>datetime2(7)</c>）と SqlClient の型の規則を見るので
+/// SQL Server の派生だけが流す（<c>src/QuickER.Runtime.SqlServer/CLAUDE.md</c>「SqlParameter の明示型」）。
 /// </para>
 /// </remarks>
 public static class NamedQueryRawSqlRows
@@ -159,8 +175,174 @@ public static class NamedQueryRawSqlRows
                         }
                     )
                 ),
+                Row(
+                    "raw-sql-in-expansion-keeps-sibling-expansion-names",
+                    "コレクションのパラメータの IN の展開の名前が、名前がその名前と数字で始まる別のコレクションのパラメータ（ids と ids1）の展開とぶつからない（後に宣言した ids1 の展開が先の展開の @ids1 を置き換える形・要素が 11 以上で @ids10 が重なる形）。先に宣言した ids1 は宣言の順の対照",
+                    async backend =>
+                    {
+                        const string sql =
+                            "SELECT * FROM orders WHERE order_id IN (@ids) AND order_id NOT IN (@ids1) ORDER BY order_id";
+                        (
+                            await backend.QueryOrderIdsBySqlAsync(
+                                sql,
+                                new { ids = new[] { 10, 11, 12 }, ids1 = new[] { 13 } }
+                            )
+                        )
+                            .Should()
+                            .Equal(10, 11, 12);
+                        (
+                            await backend.QueryOrderIdsBySqlAsync(
+                                sql,
+                                new { ids1 = new[] { 13 }, ids = new[] { 10, 11, 12 } }
+                            )
+                        )
+                            .Should()
+                            .Equal(10, 11, 12);
+                        (
+                            await backend.QueryOrderIdsBySqlAsync(
+                                sql,
+                                new
+                                {
+                                    ids = new[] { 0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12 },
+                                    ids1 = new[] { 11 },
+                                }
+                            )
+                        )
+                            .Should()
+                            .Equal(10, 12);
+                    }
+                ),
+                Row(
+                    "raw-sql-in-expansion-with-non-ascii-name",
+                    "名前が ASCII でないコレクションのパラメータ（@状態）の IN の展開が、名前がその名前で始まるパラメータ（@状態名）を置き換えない（名前の境目を ASCII の英数字だけで見ると @状態名 の前置きを展開して SQL が壊れる）",
+                    async backend =>
+                    {
+                        (
+                            await backend.QueryOrderIdsBySqlAsync(
+                                "SELECT * FROM orders WHERE order_id IN (@状態) AND order_id >= @状態名 ORDER BY order_id",
+                                new { 状態 = new[] { 10, 11, 12 }, 状態名 = 11 }
+                            )
+                        )
+                            .Should()
+                            .Equal(11, 12);
+                    }
+                ),
+                Row(
+                    "raw-sql-in-expansion-scalar-shares-expansion-name",
+                    "コレクションのパラメータ ids の展開の名前が、展開の名前と同じ名前の別のパラメータ（スカラー ids0）とぶつからない（同じ名前のパラメータが 2 つになると SQL Server は宣言の重複で断り、SQLite は片方の値で比べる）",
+                    async backend =>
+                    {
+                        (
+                            await backend.QueryOrderIdsBySqlAsync(
+                                "SELECT * FROM orders WHERE order_id IN (@ids) OR order_id = @ids0 ORDER BY order_id",
+                                new { ids = new[] { 10, 11 }, ids0 = 12 }
+                            )
+                        )
+                            .Should()
+                            .Equal(10, 11, 12);
+                    }
+                ),
+                SqlServerRow(
+                    "raw-sql-in-expansion-avoids-sql-local-variable",
+                    "コレクションのパラメータ ids の展開の名前が、SQL が宣言した局所変数（DECLARE @ids0）とぶつからない（同じ名前のパラメータを渡すと SQL Server が変数の宣言の重複で断る）",
+                    async backend =>
+                    {
+                        (
+                            await backend.QueryOrderIdsBySqlAsync(
+                                "DECLARE @ids0 int = 12; SELECT * FROM orders WHERE order_id IN (@ids) OR order_id = @ids0 ORDER BY order_id",
+                                new { ids = new[] { 10, 11 } }
+                            )
+                        )
+                            .Should()
+                            .Equal(10, 11, 12);
+                    }
+                ),
+                SqlServerRow(
+                    "raw-sql-datetime-parameter-binds-as-datetime2",
+                    "SQL Server の生 SQL の DateTime の値（単一とコレクションの要素）を datetime2 で束縛し、1/300 秒より細かい端数と 1753 年より前の日を落とさない（datetime で束縛すると端数を丸めて一致せず、1753 年より前は SqlClient が断る）",
+                    async backend =>
+                    {
+                        var at = DateTimePool
+                            .Named(AnchorDay, DateTimePool.TickBeforeMidnight)
+                            .Value;
+                        var old = DateTimePool
+                            .Named(AnchorDay, DateTimePool.BeforeSqlDateTimeMin)
+                            .Value;
+                        (
+                            await backend.QueryOrderIdsBySqlAsync(
+                                "SELECT * FROM orders WHERE @at = CAST(@atText AS datetime2(7)) AND @old = CAST(@oldText AS datetime2(7)) ORDER BY order_id",
+                                new
+                                {
+                                    at,
+                                    atText = Iso(at),
+                                    old,
+                                    oldText = Iso(old),
+                                }
+                            )
+                        ).Should().Equal(10, 11, 12, 13);
+                        (
+                            await backend.QueryOrderIdsBySqlAsync(
+                                "SELECT * FROM orders WHERE CAST(@atText AS datetime2(7)) IN (@ats) AND CAST(@oldText AS datetime2(7)) IN (@ats) ORDER BY order_id",
+                                new
+                                {
+                                    atText = Iso(at),
+                                    oldText = Iso(old),
+                                    ats = new[] { at, old },
+                                }
+                            )
+                        ).Should().Equal(10, 11, 12, 13);
+                    }
+                ),
+                SqlServerRow(
+                    "raw-sql-unsigned-parameters-bind-as-bigint-or-decimal",
+                    "SQL Server の生 SQL の符号なしの整数と sbyte の値（単一とコレクションの要素）を、long に入れば bigint、入らなければ decimal で束縛する（SqlClient は符号なしの型を束縛できずに断る）",
+                    async backend =>
+                    {
+                        var uintMax = (uint)IntegerPool.UnsignedMaxOf(typeof(uint)).Value;
+                        var ulongMax = IntegerPool.UnsignedMaxOf(typeof(ulong)).Value;
+                        var ushortMax = ushort.MaxValue;
+                        var sbyteMin = sbyte.MinValue;
+                        (
+                            await backend.QueryOrderIdsBySqlAsync(
+                                "SELECT * FROM orders WHERE order_id IN (@ids) AND order_id <> @skip"
+                                    + " AND CONVERT(varchar(20), @uintMax) = @uintMaxText"
+                                    + " AND CONVERT(varchar(20), @ulongMax) = @ulongMaxText"
+                                    + " AND CONVERT(varchar(20), @ushortMax) = @ushortMaxText"
+                                    + " AND CONVERT(varchar(20), @sbyteMin) = @sbyteMinText"
+                                    + " AND 0 IN (@wide) ORDER BY order_id",
+                                new
+                                {
+                                    ids = new uint[] { 10, 11, 12 },
+                                    skip = (ulong)11,
+                                    uintMax,
+                                    uintMaxText = Invariant(uintMax),
+                                    ulongMax,
+                                    ulongMaxText = Invariant(ulongMax),
+                                    ushortMax,
+                                    ushortMaxText = Invariant(ushortMax),
+                                    sbyteMin,
+                                    sbyteMinText = Invariant(sbyteMin),
+                                    wide = new ulong[] { 0, ulongMax },
+                                }
+                            )
+                        ).Should().Equal(10, 12);
+                    }
+                ),
             ]
         );
+
+    /// <summary>日時の値のプールの基準の日（DateTime の束縛の行が使う）</summary>
+    private static readonly DateTime AnchorDay = new(2024, 1, 15);
+
+    /// <summary>日時を 100 ナノ秒まで書いた ISO 8601 の文（SQL Server の datetime2(7) へ CAST して比べる）</summary>
+    /// <param name="value">日時</param>
+    private static string Iso(DateTime value) =>
+        value.ToString("yyyy-MM-ddTHH:mm:ss.fffffff", CultureInfo.InvariantCulture);
+
+    /// <summary>整数を SQL Server の CONVERT(varchar) と同じ 10 進の文にする</summary>
+    /// <param name="value">整数</param>
+    private static string Invariant(IFormattable value) =>
+        value.ToString(null, CultureInfo.InvariantCulture);
 
     /// <summary>SQLite の派生が流す行の Id（SQL Server だけの行を除く）</summary>
     public static TheoryData<string> SqliteIds() => Ids(sqlServer: false);
@@ -195,4 +377,10 @@ public static class NamedQueryRawSqlRows
         string description,
         Func<INamedQueryRawSqlBackend, Task> runAsync
     ) => new(id, null, description, new NamedQueryRawSqlCase(SqlServerOnly: false, runAsync));
+
+    private static ScenarioRow<NamedQueryRawSqlCase> SqlServerRow(
+        string id,
+        string description,
+        Func<INamedQueryRawSqlBackend, Task> runAsync
+    ) => new(id, null, description, new NamedQueryRawSqlCase(SqlServerOnly: true, runAsync));
 }

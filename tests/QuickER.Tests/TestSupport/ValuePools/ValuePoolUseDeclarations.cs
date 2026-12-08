@@ -651,8 +651,6 @@ public static class ValuePoolUseDeclarations
                     "dec-beyond-column-range",
                     "dec-column-range-end",
                     "dec-smallest-unit",
-                    "int-zero",
-                    "int-type-min",
                     "int-beyond-column-range",
                     "fp-negative-zero",
                     "fp-subnormal",
@@ -807,7 +805,7 @@ public static class ValuePoolUseDeclarations
         // ---- 値を受けない部分（Integration の単体の表） ----
         ValuePoolSubject.NotReceiving(
             "table:NamedQueryRawSql",
-            "自由 SQL の戻り形（スカラー・単一・件数・射影・IN の展開の置換の境界）を受け、シードは決まった代表の値で値の端の水準を選ばない"
+            "自由 SQL の戻り形（スカラー・単一・件数・射影・IN の展開の名前と置換の境界）を受け、シードは決まった代表の値で値の端の水準を選ばない。生 SQL の型の行は値のプールの値を 1 つずつ使う（1 tick の端数・1753 年より前・符号なしの型の最大）が、値の端を水準として受けない"
         ),
         ValuePoolSubject.Deferred(
             "table:SyncTriggerRecording",

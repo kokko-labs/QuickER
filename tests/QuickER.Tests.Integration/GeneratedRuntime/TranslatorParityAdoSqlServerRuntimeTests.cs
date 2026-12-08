@@ -33,7 +33,6 @@ public sealed class TranslatorParityAdoSqlServerRuntimeTests(SqlServerContainerF
     protected override IReadOnlyDictionary<string, string> Known { get; } =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            [TranslatorParityPredicateRows.EqualsMethodNullableNull] = EqualsNullValue,
             ["string-equals-ordinal-upper-case"] = OrdinalEqualsCollation,
             ["string-equals-ordinal-decomposed"] = OrdinalEqualsCollation,
             ["string-equals-ordinal-ignore-case-decomposed"] = OrdinalEqualsCollation,

@@ -3501,10 +3501,22 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     {
 {{~ if repository_dialect != "sqlserver" ~}}
         // Microsoft.Data.Sqlite binds a ulong as the long of the same bits, so a value beyond long's range would be compared as a
-        // negative number; the translator binds every integer it compares with a column as the long it means (see
-        // BoundIntegerOfRange in the query translator), so such a value reaching here is refused rather than wrapped around
+        // negative number. Against a decimal column C# compares the value converted to decimal, so it is bound as that decimal
+        // (the TEXT the column's affinity reads as a number). The translator binds every integer it compares with an integer
+        // column as the long it means (see BoundIntegerOfRange in the query translator), so such a value reaching here for any
+        // other column, or without one, is refused rather than wrapped around
         if (rawValue is ulong unsigned && unsigned > long.MaxValue)
         {
+            if (
+                columnName is not null
+                && PropertyByColumn.TryGetValue(columnName, out var decimalProperty)
+                && IsDecimalColumn(decimalProperty)
+            )
+            {
+                AddQueryColumnParameter(command, name, decimalProperty, (decimal)unsigned, variableLength);
+                return;
+            }
+
             throw new NotSupportedException(
                 $"The query parameter {name} holds the ulong value {unsigned.ToString(CultureInfo.InvariantCulture)}, which is beyond long's range: "
                     + "SQLite would bind it as a negative number, so the comparison would not answer as C# does"
@@ -3551,6 +3563,26 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         var whole = Convert.ToDecimal(value, CultureInfo.InvariantCulture);
 
         return whole <= long.MaxValue ? (object)(long)whole : whole;
+    }
+{{~ else ~}}
+
+    /// <summary>Whether a column property holds a decimal (nullable forms{{ if generate_value_objects || runtime_package_export }} and a value object wrapping one{{ end }} included)</summary>
+    private static bool IsDecimalColumn(PropertyInfo property)
+    {
+        var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+{{~ if generate_value_objects || runtime_package_export ~}}
+        var valueObject = Array.Find(
+            type.GetInterfaces(),
+            i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IValueObject<,>)
+        );
+
+        if (valueObject is not null)
+        {
+            type = valueObject.GetGenericArguments()[1];
+        }
+{{~ end ~}}
+
+        return type == typeof(decimal);
     }
 {{~ end ~}}
 

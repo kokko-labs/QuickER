@@ -693,18 +693,15 @@ LINQ の演算子（`Select`・`Where`・`Distinct`・`Concat` など）の結�
 `object` を受ける `col.Equals(value)` は、値の実行時の型が列の型と違うと C# では偽です（`int` の列の `x.Id.Equals(10L)`）。
 そのため、どの行にも一致しない条件へ翻訳し、その否定は全行に一致する条件へ翻訳します。
 列と同じ型の null でない値との `col.Equals(value)` は `col == value` として翻訳し、否定を含めて `==` と同じ補償が掛かります。
+`null`（`null` の定数か `null` を持つ変数）との `col.Equals(value)` はパラメータとして束縛しません：受け手が NULL 許容の値型（`x.Amount.Equals(null)`）なら列が `NULL` の行に一致し、ほかの受け手（文字列・値オブジェクト・NULL にならない値型）ではどの行にも一致せず、否定は `StringComparison` の有無に依らず `col IS NOT NULL` になります。
+QuickER 版 Repository は、列に対して呼んだ `Equals`（`x.Col.Equals(value)`）だけを翻訳します：静的な `string.Equals(x.Col, value)` と値に対して呼んだ `Equals`（`value.Equals(x.Col)`）は `NotSupportedException` で断ります。
 `Equals` を上書きした型の値オブジェクト（生成の値オブジェクトの部分クラスが `Equals(object)` か型つきの `Equals` を上書きしたもの。基底を呼ぶだけの上書きも含む）では、比べるとその上書きが走るので、`==`・`!=`・`Equals`・`IN` を上書きを名指しした `NotSupportedException` で断ります。
 日付の部分を受け手か引数にした形（`x.At.Value.Date.Equals(day)`・`x.Day.Equals(x.At.Value.Date)`）も翻訳します。
 同じ型のほかの列や日付の部分との `col.Equals(other)` は `col == other` として翻訳するので、両方が `NULL` の行に一致し、否定には `!=` と同じ補償が掛かります。
-`StringComparison.OrdinalIgnoreCase` の `Equals` の否定にも `!=` と同じ補償が掛かります：値との否定は列が `NULL` の行を残し、`null` との否定は `col IS NOT NULL` になり、列どうしは片方だけが `NULL` の行を残します。
+`StringComparison.OrdinalIgnoreCase` の `Equals` の否定にも `!=` と同じ補償が掛かります：値との否定は列が `NULL` の行を残し、列どうしは片方だけが `NULL` の行を残します。
 `object` のリストの `Contains` は、実行時の型が列の型と違う要素を飛ばします（.NET と生成コードの `Equals(object)` は、そうした要素をどの行の値とも等しくしません）。
 利用者のコードで `Equals(object)` を上書きした型の要素は、C# がその上書きを呼んでリストが行の値を含むかを決めるので、上書きを名指しした `NotSupportedException` で断ります。
 静的な型が `object` の辺を持つ `==`・`!=`（`(object)x.Id == (object)value`・`x.Name == (object)value`）は C# では参照の比較なので、相手が `null` の定数のときを除いて `NotSupportedException` で断ります（EF Core 版 Repository は値どうしを比べます）。
-
-> **既知の割り切り**：NULL の補償は演算子にだけ掛かります。
-> `x.Amount.Equals(null)`（`null` を持つ変数の `Equals` も）は普通のパラメータとして束縛され、どの行にも一致しません。
-> C# は列が `NULL` の行に一致します。
-> `x.Amount == null` と書きます。
 
 > **既知の割り切り**：反転が効くのは `!` が比較に直接乗っている場合だけです。
 > `!(a == b && c)` は De Morgan 展開されず、個別に補償された各項を `NOT (...)` で包んだ形になります。
@@ -921,6 +918,10 @@ QuickER 版では、`Equals(..., StringComparison.OrdinalIgnoreCase)` は `LOWER
 `Equals(..., StringComparison.Ordinal)` は `==` と同じに変換するので、列の照合順序で比べます。
 カルチャの値（`CurrentCulture`・`CurrentCultureIgnoreCase`・`InvariantCulture`・`InvariantCultureIgnoreCase`）は、値を名指しした `NotSupportedException` で断ります。
 どの文字列を等しいとみなすかをカルチャの規則（ソフトハイフンのような無視する文字・合成済みの文字と分解形）が決め、DB の照合順序はその規則に従わないためです。
+EF Core 版も、`Query()` の条件（名前付きクエリ・手書きの LINQ・`ExecuteDeleteAsync`）で同じ値を、どのプロバイダでも値を名指しした `InvalidOperationException` で断ります。
+対象は `Equals`・`string.Equals`・`Contains`・`StartsWith`・`EndsWith`・`IndexOf`・`string.Compare` です。
+`QuickErDbContext` へ直接書いたクエリ・`ExecuteUpdate` の `WHERE`・並び替えのキーは確かめず、プロバイダ任せです。
+MySQL はエラーなしに自分の規則で比べ、ほかのプロバイダは断ります。
 
 影響が出るのはハイブリッド構成です。
 マルチターゲットや「サーバーへリモート・ローカルコピーへ直結」の構成は同じ述語を 2 つのエンジンで走らせるため、サーバー側では大文字小文字を区別しない検索が、ローカル側では区別する検索になり得ます。
@@ -1102,7 +1103,10 @@ PostgreSQL の EF Core 版 Repository も、`date` の列と比べる時刻つ�
 32 ビット以下の符号付きの整数の列を、その値が入る符号なしの型へ符号だけを変える変換（`(uint)x.Id`・`(ushort)x.Small`・`(byte)x.Tiny`）は翻訳し、C# と同じ答えになります。
 負の値には変換先の型の 2^n を足して折り返し（`CASE WHEN [Id] < 0 THEN CAST([Id] AS bigint) + 4294967296 ELSE [Id] END`）、NULL の列は NULL のままです。
 SQL Server ではこの列と比べる符号なしの値を `bigint` で送ります。
-SQLite は `[Column]` を付けた手書きの `ulong` のプロパティを同じビットの `long` で保存するので、QuickER 版 Repository はこの列を等値だけで比べ、大小の比較（`x.Huge > value`）は `NotSupportedException` で断ります。
+SQLite は `[Column]` を付けた手書きの `ulong` のプロパティ（と `ulong` を持つ値オブジェクト）を同じビットの `long` で保存するので、QuickER 版 Repository はこの列の等値を保存した値のまま比べます。
+大小の比較（`x.Huge > value`）と、C# が `float`・`double` で行う比較・`Contains`（`x.Huge > 0.5`）は `NotSupportedException` で断ります。
+この列での並び替え（`OrderBy(x => x.Huge)`）は、C# と同じく符号なしの値の順に並べます。
+`decimal` の列と比べる `long` の範囲を超える `ulong` の値は、その `decimal` として送り、SQLite は `REAL` として比べるので、2^64 の近くで下の桁だけが違う値は等しいとみなされます。
 
 > **既知の割り切り**：PostgreSQL と MySQL は日時をマイクロ秒までしか持たず、ドライバは比べる値のそれより細かい部分を落として送ります。
 > そのため 1 マイクロ秒より細かい端数を持つ `DateTime`・`DateTimeOffset`・`TimeSpan`（1 tick は 100 ナノ秒）は、マイクロ秒へ切り詰めた値として比べられ、C# では一致しない `x.At == value` が一致することがあります。
@@ -1112,6 +1116,7 @@ SQLite は `[Column]` を付けた手書きの `ulong` のプロパティを同�
 > 小数が 3 桁以上の値は先に丸められるので、C# では一致しない `x.Price == 1.234m` が `1.23` を持つ行に一致します。
 > PostgreSQL には `money` と `numeric` の比較が無いので、値の型では送れません。
 > 小数が 2 桁以下の値は C# と同じ答えになります。
+> `money` の列と比べる値が `money` の範囲（±92,233,720,368,547,758.07）の外なら、Npgsql が束縛の時点で `OverflowException` を投げます（違う行は返しません）。
 > `money` の列とリテラルで書いた負の数を比べる条件（手書きの LINQ の `x.Price < -1m`、簡易 DSL の条件の `price < -1`）は、PostgreSQL が `operator does not exist: - money` で断ります。
 > Npgsql はこうした定数を `-1::money` と書き、PostgreSQL は `money` の負号を持たないためです。
 > 負の値はパラメータで渡してください（手書きの LINQ では変数、名前付きクエリではパラメータ）。
@@ -1465,6 +1470,8 @@ var affected = await customers.ExecuteSqlAsync("UPDATE customers SET balance = 0
 値がコレクション（`string` / `byte[]` を除く列挙可能なもの）のパラメータは、`IN` 用に展開されます。
 SQL には `IN (@ids)` と括弧の中に書きます。
 各要素が `@ids0, @ids1, ...` として束縛され、SQL 中の `@ids` もそれに合わせて書き換えられます。
+その名前がほかのパラメータ・SQL に書いた変数（`DECLARE @ids0` など）・ほかのコレクションの展開ですでに使われているときは、要素の名前を `@ids_0, @ids_1, ...` にします（重ならなくなるまで `_` を足します）。
+名前は大文字小文字を区別せずに比べます。
 
 ```csharp
 var rows = await customers.QueryBySqlAsync(
@@ -1481,7 +1488,15 @@ var rows = await customers.QueryBySqlAsync(
 - **書き換えはテキスト置換です。**
   コマンドテキスト中の `@name` を、文字列リテラルやコメントの中も含めて置換します。
   それらの中にパラメータ名そのものを書かないでください。
-  先頭が同じだけの名前（`@idsSuffix` / `@ids0`）や、末尾が同じだけのシステム変数（`@@ids`）は置換されません。
+  置換はパラメータ名の全体だけを 1 回で行うので、書き込んだ名前をもう一度置換することはありません。
+  先頭が同じだけの名前（`@idsSuffix` / `@ids0` / どの文字体系の文字が続く名前も）や、末尾が同じだけのシステム変数（`@@ids`）は置換されません。
+
+**値はその値の型で束縛します。**
+生 SQL には列の情報が無いので、値（コレクションの各要素も）を値の型で束縛します。
+SQL Server では、`DateTime` を `datetime2` で、`sbyte` と符号なし整数を `bigint`（`bigint` の範囲の外は `decimal`）で束縛します。
+SqlClient に任せると、`DateTime` を 1/300 秒へ丸め、符号なしの型は受け付けないためです。
+`datetime` の列と `datetime2` のパラメータは `datetime2` の精度で比べるので、`datetime` の列から読み戻した値（`23:59:59.997` など）が保存した値と等しくならないことがあります。
+列の精度で比べるには、`at = CAST(@at AS datetime)` のように SQL の中でパラメータを変換してください。
 
 **SQLite の実行器は複数の文を 1 つのトランザクションで流せます。**
 `ISqlBatchExecutor` も実装していて、`ExecuteSqlBatchAsync(statements)` が固定の文を、1 つの接続の 1 つのトランザクションで順に流します。
@@ -1884,7 +1899,8 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   ほかのプロバイダの接続には触れません
 - SQL Server では、1 本のパラメータで送る値の並び（`EF.Parameter(list).Contains(x.Price)` と、`UseParameterizedCollectionMode` を構成したときのすべての並び）を、C# と同じに比べます。
   EF Core は値を 1 本の JSON のパラメータで送り、`OPENJSON` の `WITH` に列の型を書いて読むので、SQL Server は要素ごとに列の型へ変換します：列が持てない要素は丸められて別の行に当たるか変換で失敗し、`DateTimeKind.Local`・`DateTimeKind.Utc` の `DateTime` は、`datetime`・`smalldatetime` の列が読めない時差つきで書かれます。
-  `SqlServerQueryParameterInterceptor` は、列が持てない要素を JSON から外し（C# ではどの行にも当たりません）、`DateTime` の要素を時差を外して書き、Unicode でない列と比べる並びが ASCII の外の文字を持つときは同じ長さの Unicode の型で読みます。
+  `SqlServerQueryParameterInterceptor` は、並びを含まれるかだけで読むとき（`Contains` とその否定）は列が持てない要素を JSON から外し（C# ではどの行にも当たりません）、`DateTime` の要素を時差を外して書き、Unicode でない列と比べる並びが ASCII の外の文字を持つときは同じ長さの Unicode の型（4,000 文字を超える型は `nvarchar(max)`）で読みます。
+  並びの値を比べるか集計する形（`Any`・`All`・`Count`・`Max`、`Where` の後の `Contains`）は、そうした要素を外すと答えが変わるので、クエリと `ExecuteDeleteAsync` は並びと要素を名指しした `InvalidOperationException` を投げ、`ExecuteUpdate` の `WHERE` は EF Core のとおりに要素を送ります。
   そうした並びが `null` を含むと、EF Core は `OPENJSON` に列の型を書かず、SQL Server は要素を文字列から変換するので、`Query()` の条件（名前付きクエリ・手書きの LINQ・`ExecuteDeleteAsync`）を EF Core が翻訳する前に書き換えます：`null` を除いた値を送り、値に `null` があれば `x.Price == null` を足します（C# の条件の意味と同じ）。
   `QuickErDbContext` へ直接書いたクエリは書き換えず、`ExecuteUpdate` の `WHERE` は下の既知の割り切りのとおりです
 - PostgreSQL では、`date` の列と比べる時刻つきの `DateTime` の時刻を落としません。
@@ -4344,12 +4360,15 @@ Save の応答は保存した全行の全列を運ぶので、行の多い SaveM
 リクエスト自体の読み取り中に失敗するものは、クライアントが送った内容の問題なので、HTTP 400 と `RemoteError`（`Type` は `"BadRequest"`）を返します（クライアントは `StatusCode` が 400 の `RemoteRepositoryException` を送出します）。
 対象は次のものです。
 
-- 不正な JSON・空ボディ・JSON でない Content-Type・型不一致
+- 不正な JSON・空ボディ・Content-Type の見出しの無い本文・型不一致
 - 値オブジェクトの検証違反
 - 必須フィールドの欠落（`Insert` / `Update` / `Save` / `SaveMany` への `{}`、参照型キーを省いた `GetById` / `Delete`）
 - 宣言どおりの名前で書いていない列挙（`ConcurrencyMode`・エンティティの `RowState`）
 - 名前付きクエリのページング引数がクエリパイプラインの受け付けない値（`take` が 0 以下・`skip` が負）
 - バイナリエンドポイントの `?id=` 欠落や復元不能
+
+JSON でない Content-Type で送った本文は、リクエストの読み取りまで届きません。
+どのエンドポイントも `application/json` を受け付けると宣言している（同じ宣言が OpenAPI の説明書の `requestBody` になります）ので、ルーティングが 415 Unsupported Media Type と空の本文で断ります。
 
 400 ではサーバー側のログ出力も `OnServerError` フックも実行されません（どちらも 500 専用です）。
 **メッセージは 500 のように伏せられません。

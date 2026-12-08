@@ -167,9 +167,6 @@ public static class TranslatorParityPredicateRows
     /// <summary>値オブジェクトの列に手書きした operator ! の行（QuickER 版の翻訳器が名指しして断る＝4XT7）</summary>
     public const string ValueObjectUserNotOperator = "vo-is-active-user-not-operator";
 
-    /// <summary>NULL 許容の列の Equals(null) の行（QuickER 版は docs/code-generation.ja.md「NULL の補償」の既知の割り切りで割れる）</summary>
-    public const string EqualsMethodNullableNull = "equals-method-nullable-null";
-
     /// <summary>既定でない比較器でつながる Contains の行（QuickER 版の翻訳器が比較器の型を名指しして断る＝4XT3）</summary>
     public static IReadOnlyList<string> ComparerRefusedRowIds =>
         [
@@ -409,6 +406,10 @@ public static class TranslatorParityPredicateRows
         string? missing = null;
         int? missingNumber = null;
         var name = "Alice";
+        // name と同じインスタンス・内容の同じ別のインスタンス・string でない値（object との == は参照の比較）
+        object sameNameBoxed = name;
+        object otherNameBoxed = new string(name.AsSpan());
+        object boxedInt = 5;
         var names = new List<string?> { "Alice", "label" };
         var namesWithNull = new List<string?> { "Alice", null };
         var onlyNulls = new List<string?> { null, null };
@@ -504,6 +505,10 @@ public static class TranslatorParityPredicateRows
             new byte[] { 0xFF, 0x00, 0x00, 0x00, 0x00 },
         ];
         byte[]?[] zeroExcessBinaryArray = [.. zeroExcessBinaries];
+        // 配列のインスタンスの Contains は C# 14 で MemoryExtensions.Contains（span）に束ねられる（指摘 D14'）
+        byte[]?[] binaryArray = [.. binaries];
+        byte[]?[] binaryArrayWithNull = [.. binariesWithNull];
+        byte[]?[] shortBinaryArray = [.. shortBinaries];
         // 値オブジェクトの列 ratio と比べる値（ratio のシードは 10.5・9.25・-1.5・100・0.125 と NULL）
         // 既定でない比較器（下 1 桁の絶対値で比べる）でつながる Contains の値：13 は比較器で 3 と等しく、IN (2, 13) は 3 の行に当たらない
         // Equals と要素の型が object の並びの値（amount のシードは 100・200・300・100・250 と NULL、ratio は 10.5、price は 1000.5）
@@ -1345,6 +1350,104 @@ public static class TranslatorParityPredicateRows
                 ),
                 "xb4"
             ),
+            // ---- バイナリの span の Contains と Equals のメソッド（指摘 D14'）：配列のインスタンスの Contains は MemoryExtensions.Contains
+            //      （span）、x.Bin.Equals(v) は Object.Equals(Object)。どちらもバイトの列で比べ、SQL Server の QuickER 版は長さも比べる ----
+            Ledgered(
+                Probe(
+                    "binary-in-array-span",
+                    "バイナリの列と配列のインスタンスの Contains（span）は、要素ごとに長さまで同じ行だけに一致する",
+                    x => binaryArray.Contains(x.Bin)
+                ),
+                "m6api-a2-binary-span-equals"
+            ),
+            Ledgered(
+                Probe(
+                    "binary-in-array-span-with-null",
+                    "null を含む配列のインスタンスの Contains（span）は、長さまで同じ行と NULL の行に一致する",
+                    x => binaryArrayWithNull.Contains(x.Bin)
+                ),
+                "m6api-a2-binary-span-equals"
+            ),
+            Ledgered(
+                Probe(
+                    "binary-not-in-array-span",
+                    "配列のインスタンスの Contains（span）の否定は、末尾の 0x00 だけが違う行と NULL の行に一致する",
+                    x => !binaryArray.Contains(x.Bin)
+                ),
+                "m6api-a2-binary-span-equals"
+            ),
+            Ledgered(
+                Probe(
+                    "binary-fixed-in-array-span-short-values",
+                    "固定長の列と短い値の配列のインスタンスの Contains（span）は、要素ごとに保存したときの値に直して比べる（詰めない実装先では長さまで同じ行）",
+                    x => shortBinaryArray.Contains(x.BinFixed)
+                ),
+                "m6api-a2-binary-span-equals"
+            ),
+            Ledgered(
+                Probe(
+                    "binary-in-array-span-zero-excess-values",
+                    "長さを宣言した可変長の列と、超えた分が 0x00 だけの値の配列のインスタンスの Contains（span）は、要素ごとに保存したときの値に直して比べる",
+                    x => zeroExcessBinaryArray.Contains(x.Bin)
+                ),
+                "m6api-a2-binary-span-equals"
+            ),
+            Ledgered(
+                Probe(
+                    "binary-equals-method-value",
+                    "バイナリの列の Equals(値) は、末尾の 0x00 だけが違う行に一致しない（NULL の行は != null で外す）",
+                    x => x.Bin != null && x.Bin.Equals(bin01)
+                ),
+                "m6api-a2-binary-span-equals"
+            ),
+            Ledgered(
+                Probe(
+                    "binary-not-equals-method-value",
+                    "バイナリの列の Equals(値) の否定は、末尾の 0x00 だけが違う行に一致する（NULL の行は != null で外す）",
+                    x => x.Bin != null && !x.Bin.Equals(bin01)
+                ),
+                "m6api-a2-binary-span-equals"
+            ),
+            Ledgered(
+                Probe(
+                    "binary-fixed-equals-method-short-value",
+                    "固定長の列の Equals(短い値) は、比べる値をその列へ保存したときの値に直して比べる（詰めない実装先では長さまで同じ行）",
+                    x => x.BinFixed != null && x.BinFixed.Equals(bin01)
+                ),
+                "m6api-a2-binary-span-equals"
+            ),
+            Ledgered(
+                Probe(
+                    "binary-equals-method-zero-excess-value",
+                    "長さを宣言した可変長の列の Equals(超えた分が 0x00 だけの値) は、超えた分を切った値（保存したときの値）が同じ行に一致する（長さを宣言しない実装先では長さまで同じ行）",
+                    x => x.Bin != null && x.Bin.Equals(bin0100000000)
+                ),
+                "m6api-a2-binary-span-equals"
+            ),
+            Ledgered(
+                Probe(
+                    "binary-columns-equals-method",
+                    "バイナリの列どうしの Equals は、長さまで同じ行に一致する（受け手の NULL の行は != null で外す。引数の列が NULL の行は偽）",
+                    x => x.Bin != null && x.Bin.Equals(x.BinFixed)
+                ),
+                "m6api-a2-binary-span-equals"
+            ),
+            Ledgered(
+                Probe(
+                    "binary-columns-equals-method-negated",
+                    "バイナリの列どうしの Equals の否定は、末尾の 0x00 だけが違う行と引数の列が NULL の行に一致する（受け手の NULL の行は != null で外す）",
+                    x => x.Bin != null && !x.Bin.Equals(x.BinFixed)
+                ),
+                "m6api-a2-binary-span-equals"
+            ),
+            Ledgered(
+                Probe(
+                    "binary-value-equals-method-column",
+                    "値が受け手のバイナリの Equals（v.Equals(x.Bin)）は、QuickER 版の翻訳器が翻訳できない式として断る（インメモリは C# のまま評価する）",
+                    x => x.Bin != null && bin01.Equals(x.Bin)
+                ),
+                "m6api-a2-binary-span-equals"
+            ),
             Ledgered(
                 Probe(
                     "string-column-not-contains-column",
@@ -2004,11 +2107,11 @@ public static class TranslatorParityPredicateRows
                 "4xt7"
             ),
             // ---- 4XT4 の隣の腕：Equals のメソッドの形を == として翻訳する腕の、否定・値オブジェクト・SQLite の小数の decimal と、null の値の
-            //      Equals（null は今の振る舞い＝普通のパラメータで束縛してどの行にも当たらない docs/code-generation.ja.md「NULL の補償」の既知の割り切り）----
+            //      Equals（null は束縛せずに受け手の型で決める。受け手と否定の残りの組は下の指摘 #2 の行）----
             Ledgered(
                 Probe(
-                    EqualsMethodNullableNull,
-                    "NULL 許容の列の Equals(null) は、C# では NULL の行で真（QuickER 版は docs/code-generation.ja.md「NULL の補償」の既知の割り切りでどの行にも当たらない）",
+                    "equals-method-nullable-null",
+                    "NULL 許容の列の Equals(null) は、C# では NULL の行で真",
                     x => x.Amount.Equals(null)
                 ),
                 "4xt4"
@@ -2020,6 +2123,80 @@ public static class TranslatorParityPredicateRows
                     x => !x.Amount.Equals(amountHundred)
                 ),
                 "4xt4"
+            ),
+            // ---- 大文字小文字を区別する Equals と null の値（API レビューの指摘 #2）：受け手（Nullable・NULL にならない値型・値オブジェクト）
+            //      × 肯定・否定 × 定数の null・null の変数。文字列の受け手と静的な 2 引数は札 tl3 の大文字小文字を無視する行の隣 ----
+            Ledgered(
+                Probe(
+                    "equals-method-nullable-negated-null",
+                    "NULL 許容の列の !x.Col.Equals(null) は、C# では NULL でない行で真",
+                    x => !x.Amount.Equals(null)
+                ),
+                "m6api-a2-equals-null-sensitive"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-method-nullable-null-variable",
+                    "NULL 許容の列と null の変数の Equals は、C# では NULL の行で真",
+                    x => x.Amount.Equals(missingAmount)
+                ),
+                "m6api-a2-equals-null-sensitive"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-method-nullable-negated-null-variable",
+                    "NULL 許容の列と null の変数の Equals の否定は、C# では NULL でない行で真",
+                    x => !x.Amount.Equals(missingAmount)
+                ),
+                "m6api-a2-equals-null-sensitive"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-method-int-null",
+                    "NULL にならない値型の列の Equals(null) は、C# ではどの行でも偽（対照）",
+                    x => x.ProbeId.Equals(null)
+                ),
+                "m6api-a2-equals-null-sensitive"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-method-int-negated-null",
+                    "NULL にならない値型の列の !x.Col.Equals(null) は、C# では全行で真",
+                    x => !x.ProbeId.Equals(null)
+                ),
+                "m6api-a2-equals-null-sensitive"
+            ),
+            Ledgered(
+                ValueObjectProbe(
+                    "vo-ratio-equals-method-null",
+                    "値オブジェクトの列の Equals(null) は、C# ではどの行でも偽（NULL の行は != null で外す・対照）",
+                    x => x.Ratio != null && x.Ratio.Equals(null)
+                ),
+                "m6api-a2-equals-null-sensitive"
+            ),
+            Ledgered(
+                ValueObjectProbe(
+                    "vo-ratio-equals-method-negated-null",
+                    "値オブジェクトの列の !x.Col.Equals(null) は、C# では NULL でない行で真（NULL の行は != null で外す）",
+                    x => x.Ratio != null && !x.Ratio.Equals(null)
+                ),
+                "m6api-a2-equals-null-sensitive"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-method-date-part-negated-null",
+                    "日付部品（NULL にならない DateTime）の !Equals(null) は、C# では列が NULL でない行で真（NULL の行は != null で外す）",
+                    x => x.At != null && !x.At.Value.Date.Equals(null)
+                ),
+                "m6api-a2-equals-null-sensitive"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-method-widened-key-negated-null",
+                    "long へ広げた int の列の !Equals(null) は、C# では全行で真",
+                    x => !((long)x.ProbeId).Equals(null)
+                ),
+                "m6api-a2-equals-null-sensitive"
             ),
             Ledgered(
                 Probe(
@@ -2240,7 +2417,7 @@ public static class TranslatorParityPredicateRows
                 ),
                 "4xt5"
             ),
-#pragma warning disable CS0252 // 片側だけ object の == は参照の比較になる（この行が確かめる形そのもの）
+#pragma warning disable CS0252, CS0253 // 片側だけ object の == は参照の比較になる（この行が確かめる形そのもの）
             Ledgered(
                 Probe(
                     "boxed-name-one-side-object-value",
@@ -2249,7 +2426,39 @@ public static class TranslatorParityPredicateRows
                 ),
                 "4xt5"
             ),
-#pragma warning restore CS0252
+            Ledgered(
+                Probe(
+                    "value-only-string-equals-boxed-other-instance",
+                    "列を読まない文字列と object の ==（内容の同じ別のインスタンス）は C# では参照の比較で偽になり、どの行も返さない",
+                    x => name == otherNameBoxed
+                ),
+                "m6api-a2-value-only-string-reference"
+            ),
+            Ledgered(
+                Probe(
+                    "value-only-string-equals-boxed-same-instance",
+                    "列を読まない文字列と object の ==（同じインスタンス）は真になり、全行を返す（対照）",
+                    x => name == sameNameBoxed
+                ),
+                "m6api-a2-value-only-string-reference"
+            ),
+            Ledgered(
+                Probe(
+                    "value-only-string-equals-boxed-int",
+                    "列を読まない文字列と箱に入れた int の == は C# では参照の比較で偽になり、どの行も返さない（例外にしない）",
+                    x => name == boxedInt
+                ),
+                "m6api-a2-value-only-string-reference"
+            ),
+            Ledgered(
+                Probe(
+                    "value-only-boxed-other-instance-equals-string",
+                    "列を読まない object と文字列の ==（左が object・内容の同じ別のインスタンス）は参照の比較で偽になる（式木の左が object の対照）",
+                    x => otherNameBoxed == name
+                ),
+                "m6api-a2-value-only-string-reference"
+            ),
+#pragma warning restore CS0252, CS0253
             Ledgered(
                 Probe(
                     "boxed-name-equals-boxed-name-value",
@@ -3047,6 +3256,31 @@ public static class TranslatorParityPredicateRows
                 ),
                 "xt4"
             ),
+            // decimal の列（money の price）と long を超える ulong の値：C# は値を decimal へ広げて比べる（SQLite は decimal で束縛する）
+            Ledgered(
+                Probe(
+                    "decimal-column-ulong-value-equals-max",
+                    "decimal の列と、ulong の最大の値の ==（どの行にも等しくない）",
+                    x => x.Price == ulongMax
+                ),
+                "m6api-a2-decimal-column-ulong-value"
+            ),
+            Ledgered(
+                Probe(
+                    "decimal-column-ulong-value-not-equals-max",
+                    "decimal の列と、ulong の最大の値の !=（どの行でも真。C# の持ち上げた != は NULL の行でも真）",
+                    x => x.Price != ulongMax
+                ),
+                "m6api-a2-decimal-column-ulong-value"
+            ),
+            Ledgered(
+                Probe(
+                    "decimal-column-ulong-value-less-sign-boundary",
+                    "decimal の列と、long の上限を超える ulong の値の <（NULL でない行で真）",
+                    x => x.Price < ulongSignBoundary
+                ),
+                "m6api-a2-decimal-column-ulong-value"
+            ),
             // 素の int の列（C# は int と ulong を比べられないので long の値）：行に当たる値・int の上限を超える値 × 等値・不等・順序・IN
             Ledgered(
                 Probe(
@@ -3082,6 +3316,9 @@ public static class TranslatorParityPredicateRows
             ),
             // ---- string.Equals(…, StringComparison) の 6 つの比べ方 × ソフトハイフン・分解・大文字小文字だけ（5S2T10・Q3）----
             .. StringComparisonEqualsRows().Select(row => Ledgered(row, "4xt4")),
+            // ---- Contains・StartsWith・EndsWith・IndexOf・string.Compare × カルチャの比べ方 4 つ × 値・列（API レビューの指摘 J3）----
+            .. CultureStringMatchRows()
+                .Select(row => Ledgered(row, "m6api-a2-efcore-culture-comparison")),
             // ---- 大文字小文字を無視する Equals の否定（group が NULL の行・null の変数・値・静的な形。6XTA2）----
             Ledgered(
                 Probe(
@@ -3129,6 +3366,49 @@ public static class TranslatorParityPredicateRows
                 ),
                 "tl3"
             ),
+#pragma warning disable CA1309 // 翻訳器が受け付ける呼び出しの形（Equals(string)・string.Equals の 2 引数）そのものを式の木で確かめる
+            // ---- 大文字小文字を区別する Equals と null の値の文字列の受け手と静的な 2 引数（指摘 #2。上の大文字小文字を無視する行と対）----
+            Ledgered(
+                Probe(
+                    "equals-method-string-null-variable",
+                    "文字列の列と null の変数の Equals は、C# ではどの行でも偽（NULL の行は != null で外す・対照）",
+                    x => x.Name != null && x.Name.Equals(missing)
+                ),
+                "m6api-a2-equals-null-sensitive"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-method-string-negated-null-variable",
+                    "文字列の列と null の変数の Equals の否定は、C# では NULL でない行で真（NULL の行は != null で外す）",
+                    x => x.Name != null && !x.Name.Equals(missing)
+                ),
+                "m6api-a2-equals-null-sensitive"
+            ),
+            Ledgered(
+                Probe(
+                    "equals-method-string-negated-null",
+                    "文字列の列の !x.Col.Equals(null) は、C# では NULL でない行で真（NULL の行は != null で外す）",
+                    x => x.Name != null && !x.Name.Equals(null)
+                ),
+                "m6api-a2-equals-null-sensitive"
+            ),
+            Ledgered(
+                Probe(
+                    "static-equals-null-variable",
+                    "静的な string.Equals（2 引数）と null の変数は、C# では NULL の行で真",
+                    x => string.Equals(x.Name, missing)
+                ),
+                "m6api-a2-equals-null-sensitive"
+            ),
+            Ledgered(
+                Probe(
+                    "static-equals-negated-null-variable",
+                    "静的な string.Equals（2 引数）と null の変数の否定は、C# では NULL でない行で真",
+                    x => !string.Equals(x.Name, missing)
+                ),
+                "m6api-a2-equals-null-sensitive"
+            ),
+#pragma warning restore CA1309
             // ---- ガードの無い NULL 許容の列の順序比較の否定（C# の持ち上げた比較は NULL の行で偽なので、否定は真。6XTA1）----
             Ledgered(
                 Probe(
@@ -3386,6 +3666,38 @@ public static class TranslatorParityPredicateRows
                     "string-match-guard-contains-left-associative-or-value",
                     "括弧の無い左結合の OR の値が null でないときは Contains で絞る",
                     x => name == null || x.Name == null || x.Name.Contains(name)
+                ),
+                "m6-string-match-guard"
+            ),
+            Ledgered(
+                Probe(
+                    "string-match-guard-contains-column-left-and-not-null-null",
+                    "列を読む項を先に置いた左結合の AND（Name != null && missing != null && Contains(missing)）は、2 つめの項が偽に決まるので null のパターンを評価しない",
+                    x => x.Name != null && missing != null && x.Name.Contains(missing)
+                ),
+                "m6-string-match-guard"
+            ),
+            Ledgered(
+                Probe(
+                    "string-match-guard-contains-column-left-and-not-null-value",
+                    "列を読む項を先に置いた左結合の AND の値が null でないときは Contains で絞る",
+                    x => x.Name != null && name != null && x.Name.Contains(name)
+                ),
+                "m6-string-match-guard"
+            ),
+            Ledgered(
+                Probe(
+                    "string-match-guard-contains-column-left-or-null-null",
+                    "列を読む項を先に置いた左結合の OR（Name == null || missing == null || Contains(missing)）は、2 つめの項が真に決まるので null のパターンを評価しない",
+                    x => x.Name == null || missing == null || x.Name.Contains(missing)
+                ),
+                "m6-string-match-guard"
+            ),
+            Ledgered(
+                Probe(
+                    "string-match-guard-contains-column-left-or-null-value",
+                    "列を読む項を先に置いた左結合の OR の値が null でないときは Contains で絞る",
+                    x => x.Name == null || name == null || x.Name.Contains(name)
                 ),
                 "m6-string-match-guard"
             ),
@@ -3919,6 +4231,113 @@ public static class TranslatorParityPredicateRows
         }
     }
 
+    /// <summary>
+    /// string の Contains・StartsWith・EndsWith・IndexOf と静的な string.Compare にカルチャの比べ方 4 つを渡し、値（Alice）と列（group）で比べる行（シードの組 <see cref="StringEqualitySeed"/>）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// シードの組のソフトハイフンを挟んだ Alice・合成済みと分解した é の Café・大文字だけの ALICE は、カルチャの比べ方では一致し、序数では一致しない。
+    /// IndexOf は <c>&gt;= 0</c>、string.Compare は <c>== 0</c> で書く。期待はテストを流すスレッドの今のカルチャで C# が比べた答え。
+    /// </para>
+    /// <para>
+    /// 序数の比べ方の対照は、同じシードの組の Equals の行（<c>string-equals-ordinal-*</c>）と Contains の行
+    /// <see cref="StringMatchComparisonOverloadValue"/> が持つ。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<TranslatorParityPredicate>> CultureStringMatchRows()
+    {
+        const string value = "Alice";
+        (string Id, StringComparison Comparison)[] comparisons =
+        [
+            ("current-culture", StringComparison.CurrentCulture),
+            ("invariant-culture", StringComparison.InvariantCulture),
+            ("current-culture-ignore-case", StringComparison.CurrentCultureIgnoreCase),
+            ("invariant-culture-ignore-case", StringComparison.InvariantCultureIgnoreCase),
+        ];
+        (
+            string Id,
+            Expression<Func<ProbeEntity, bool>> Value,
+            Expression<Func<ProbeEntity, bool>> Column
+        )[] methods =
+        [
+            (
+                "contains",
+                x => x.Name != null && x.Name.Contains(value, StringComparison.Ordinal),
+                x =>
+                    x.Name != null
+                    && x.Group != null
+                    && x.Name.Contains(x.Group, StringComparison.Ordinal)
+            ),
+            (
+                "starts-with",
+                x => x.Name != null && x.Name.StartsWith(value, StringComparison.Ordinal),
+                x =>
+                    x.Name != null
+                    && x.Group != null
+                    && x.Name.StartsWith(x.Group, StringComparison.Ordinal)
+            ),
+            (
+                "ends-with",
+                x => x.Name != null && x.Name.EndsWith(value, StringComparison.Ordinal),
+                x =>
+                    x.Name != null
+                    && x.Group != null
+                    && x.Name.EndsWith(x.Group, StringComparison.Ordinal)
+            ),
+            (
+                "index-of",
+                x => x.Name != null && x.Name.IndexOf(value, StringComparison.Ordinal) >= 0,
+                x =>
+                    x.Name != null
+                    && x.Group != null
+                    && x.Name.IndexOf(x.Group, StringComparison.Ordinal) >= 0
+            ),
+            (
+                "compare",
+                x => x.Name != null && string.Compare(x.Name, value, StringComparison.Ordinal) == 0,
+                x =>
+                    x.Name != null
+                    && x.Group != null
+                    && string.Compare(x.Name, x.Group, StringComparison.Ordinal) == 0
+            ),
+        ];
+
+        foreach (var (methodId, valueForm, columnForm) in methods)
+        {
+            foreach (var (comparisonId, comparison) in comparisons)
+            {
+                yield return Seeded(
+                    $"string-match-{methodId}-{comparisonId}-value",
+                    $"x.Name の {methodId} を値 Alice と {comparison} で比べる",
+                    WithComparison(valueForm, comparison),
+                    StringEqualitySeed
+                );
+                yield return Seeded(
+                    $"string-match-{methodId}-{comparisonId}-column",
+                    $"x.Name の {methodId} を列 group と {comparison} で比べる",
+                    WithComparison(columnForm, comparison),
+                    StringEqualitySeed
+                );
+            }
+        }
+
+        // 比べ方を定数でなく捕捉した変数で渡す形（EF Core 版の断りは、行に依らない比べ方の式を評価して読む）
+        var captured = StringComparison.CurrentCulture;
+        yield return Seeded(
+            "string-match-contains-current-culture-captured-comparison",
+            "x.Name の contains を値 Alice と、捕捉した変数に入れた CurrentCulture で比べる",
+            x => x.Name != null && x.Name.Contains(value, captured),
+            StringEqualitySeed
+        );
+    }
+
+    /// <summary>
+    /// カルチャの比べ方を渡した Contains・StartsWith・EndsWith・IndexOf・string.Compare の行（QuickER 版の翻訳器は翻訳できない式として断り、
+    /// EF Core 版は生成の実行器が比べ方を名指しして断る）
+    /// </summary>
+    public static IReadOnlyList<string> CultureStringMatchRowIds =>
+        [.. CultureStringMatchRows().Select(row => row.Id)];
+
     /// <summary>述語の中の <see cref="StringComparison"/> の定数を <paramref name="comparison"/> へ差し替えた述語</summary>
     /// <param name="predicate">述語</param>
     /// <param name="comparison">比べ方</param>
@@ -3995,8 +4414,8 @@ public static class TranslatorParityPredicateRows
         ];
 
     /// <summary>
-    /// 修正の区切り「翻訳器」で見る行のうち、QuickER 版の翻訳器が今は翻訳できない式として断る行（静的な string.Equals の 3 引数・
-    /// 利用者の IComparable の型の Contains）
+    /// 修正の区切り「翻訳器」で見る行のうち、QuickER 版の翻訳器が今は翻訳できない式として断る行（静的な string.Equals の 2 引数・3 引数・
+    /// 値が受け手の Equals・利用者の IComparable の型の Contains）
     /// </summary>
     public static IReadOnlyList<string> TranslatorFixUntranslatedRowIds =>
         [
@@ -4005,6 +4424,9 @@ public static class TranslatorParityPredicateRows
             ),
             "static-equals-ignore-case-negated-value",
             "static-equals-ignore-case-negated-null-variable",
+            "static-equals-null-variable",
+            "static-equals-negated-null-variable",
+            "binary-value-equals-method-column",
             "comparer-user-comparable-default-contains",
         ];
 
@@ -4022,6 +4444,18 @@ public static class TranslatorParityPredicateRows
                 id.StartsWith("string-equals-", StringComparison.Ordinal)
                 && !id.StartsWith("string-equals-ordinal-", StringComparison.Ordinal)
             ),
+        ];
+
+    /// <summary>
+    /// カルチャの StringComparison（CurrentCulture・InvariantCulture とその IgnoreCase）を渡した string のメソッドの行（インスタンスと静的の
+    /// string.Equals と、<see cref="CultureStringMatchRowIds"/>。EF Core 版は生成の実行器が SQL の前に比べ方を名指しして断る）
+    /// </summary>
+    public static IReadOnlyList<string> CultureComparisonRowIds =>
+        [
+            .. StringComparisonEqualsRowIds.Where(id =>
+                id.Contains("-culture-", StringComparison.Ordinal)
+            ),
+            .. CultureStringMatchRowIds,
         ];
 
     /// <summary>整数の列の側の (double)(float) の 2 段の変換の行（QuickER 版の SQLite の翻訳器が名指しして断る・SQL Server は CAST(列 AS real) で比べる）</summary>

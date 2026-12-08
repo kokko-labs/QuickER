@@ -449,11 +449,7 @@ public class CSharpCodeGenerationServiceTests
             .Contain(
                 "private readonly ISqlExecutor _sqlExecutor = sqlExecutor ?? new SqlExecutor(connectionFactory);"
             );
-        content
-            .Should()
-            .Contain(
-                "command.Parameters.AddWithValue($\"@{property.Name}\", value ?? DBNull.Value);"
-            );
+        content.Should().Contain("RawSqlMapper.BindParameters(command, parameters);");
         // 厳密マッピング（列不足は全列を含む例外でラップ）
         content
             .Should()

@@ -332,7 +332,8 @@ internal sealed partial class CSharpGenerationModelBuilder
                         + $"ORDER BY {serverRowVersion}"
                 ),
             // 版なしテーブルの全量走査はキー昇順のページング。@afterKey は型なしでバインドされる（文字列は nvarchar）ので、
-            // 文字列の主キーは列と同じ型へ明示的にキャストし、datetime2・date の主キーはテキストで束縛して datetime2 へキャストする
+            // 文字列の主キーは列と同じ型へ明示的にキャストし、datetime2・date の主キーはテキストで束縛して datetime2 へキャストし、
+            // datetime の主キー（DateTime は datetime2 で束縛される）は datetime へキャストする
             // （BuildServerAfterKey・ServerAfterKeyValueExpression）
             ServerPageFirstSql = isVersionless
                 ? CSharpLiteral(
@@ -774,9 +775,12 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// 比べると列の側が nvarchar へ変換され、SQL_* 照合順序では比較の規則が ORDER BY の規則（列の型のまま）と
     /// 食い違う（例: <c>"a-c"</c> と <c>"ab"</c> の順が逆になる）。ページの境目で行を読み飛ばすので、文字列の主キーは
     /// 列と同じ型へ明示的にキャストする。型の名前と宣言長は SQL Server の型マッパーが渡すもの（<c>SqlDbTypeName</c>・
-    /// <c>SqlDeclaredLength</c>）を使う。datetime2・date の主キーは、型なしの <c>DateTime</c> が SqlClient に datetime と推定されて
-    /// 1/300 秒へ丸まり、1753 年より前を送れないので、往復書式の文字列で束縛して（<see cref="BindsServerAfterKeyAsText"/>）
-    /// datetime2(7) へキャストする（date の列は datetime2 へ広げて比べる）。それ以外の型はそのまま比べる。
+    /// <c>SqlDeclaredLength</c>）を使う。datetime2・date の主キーは、往復書式の文字列で束縛して（<see cref="BindsServerAfterKeyAsText"/>）
+    /// datetime2(7) へキャストする（tick と 1753 年より前の値をそのまま運ぶ。date の列は datetime2 へ広げて比べる）。datetime の
+    /// 主キーは、生 SQL の束縛（<c>RawSqlMapper.BindParameters</c>）が <c>DateTime</c> を datetime2 で送るので、datetime へ
+    /// キャストする。キャストしないと列の側が datetime2 へ広がり、datetime の読み戻した値（.003）が列の値（1/300 秒＝.0033333）より
+    /// 小さくなって、同じ行を返し続ける。smalldatetime の値は分ちょうどで、datetime2 へ広げても読み戻した値と等しいので、ほかの型と
+    /// 同じくそのまま比べる。
     /// </remarks>
     private string BuildServerAfterKey(Column keyColumn)
     {
@@ -800,6 +804,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             ("NVarChar", { } n) => $"nvarchar({n})",
             ("Char", { } n) => $"char({n})",
             ("NChar", { } n) => $"nchar({n})",
+            ("DateTime", _) => "datetime",
             _ => null,
         };
 
@@ -811,8 +816,8 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// SQL Server の型が datetime2・date の主キー
     /// </summary>
     /// <remarks>
-    /// datetime・smalldatetime の主キーは束縛しない（読み戻した値は datetime の刻みに乗っていて丸まらず、7 桁の小数秒の文字列は
-    /// datetime へキャストできない）。
+    /// datetime・smalldatetime の主キーはテキストで束縛しない（7 桁の小数秒の文字列は datetime へキャストできない）。
+    /// <c>DateTime</c> のまま束縛する（datetime の主キーは <see cref="BuildServerAfterKey"/> が datetime へキャストする）。
     /// </remarks>
     private bool BindsServerAfterKeyAsText(Column keyColumn) =>
         _columnTypes[keyColumn.Id].SqlDbTypeName is "DateTime2" or "Date";
