@@ -291,6 +291,7 @@ Outputs the full set of CREATE statements in the diagram's target dialect.
 ### Schema JSON (.json)
 
 Outputs the save format (see [ER diagram editing](er-editor.md)) minus the layout information (coordinates, colors, and so on), leaving only the schema definition and the named-query definitions (`{ "Version": 1, "Schema": { ... } }`; the keys start with an uppercase letter and are case-sensitive).
+An enum value, such as a relationship type or a referential action, is written as its declared name (a difference only in case is accepted), and an integer, a numeric string, a comma list, a name with surrounding spaces, or an unknown name is refused, naming the location and the value.
 With no layout, the diff stays stable, which suits reviewing and versioning the table definitions themselves.
 The file can be loaded with "Open" in QuickER; having no layout, the whole diagram is auto-arranged (the schema and the named-query definitions round-trip, but the coordinates and colors are not restored).
 Use it, separately from a normal save (a `.json` with layout), when you want to share just the schema without layout churn.

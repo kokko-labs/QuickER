@@ -110,19 +110,26 @@ public static class JsonStorageService
         [typeof(ProjectionField)] = () => new ProjectionField { Name = null! },
     };
 
-    /// <summary>可読性重視のシリアライズ設定（インデント付与・列挙体は名前で出力・null プロパティは省略）</summary>
+    /// <summary>可読性重視のシリアライズ設定（インデント付与・列挙は宣言された名前だけで読み書き・null プロパティは省略）</summary>
     /// <remarks>
+    /// <para>
+    /// 列挙の値は宣言された名前（大文字小文字は無視）だけを読み、整数・数の文字列・定義に無い名前・カンマ区切り・
+    /// 前後に空白のある名前は、JSON のパスと値を名指しして断る（<see cref="DeclaredEnumNameConverterFactory"/>。
+    /// <see cref="TryLoad(string, out DiagramDocument?, out DocumentLoadError, out Exception?)"/> は <see cref="DocumentLoadError.InvalidJson"/>）。
+    /// </para>
+    /// <para>
     /// null の省略（<see cref="JsonIgnoreCondition.WhenWritingNull"/>）は「値なし」をキーごと出さない
     /// 図ファイルの正準形。読み込み側は、<b>推測で埋められない必須の値を除き</b>、キー欠落を
     /// プロパティ既定値で吸収するため相互に可換で、null を明記した図ファイル（手書き・外部ツール）もそのまま読める
     /// （<see cref="Normalize"/> が非 null 契約のプロパティに書かれた null を既定値へ修復する）。
     /// 必須の値はキーが無ければ空のまま残し（<see cref="CreateWithRequiredValuesUnset"/>）、
     /// 明示の <c>null</c> と同じく <see cref="TryLoad"/> が断る。
+    /// </para>
     /// </remarks>
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() },
+        Converters = { new DeclaredEnumNameConverterFactory() },
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         TypeInfoResolver = new DefaultJsonTypeInfoResolver
         {
@@ -229,6 +236,8 @@ public static class JsonStorageService
     /// 決まらない）とプロパティの型不一致（<see cref="JsonException"/>）を外へ漏らすと、呼び出し側は
     /// 種別を持てず「読めなかった」以上のことを言えなくなる。どちらも <see cref="DocumentLoadError.InvalidJson"/>
     /// として原因の例外を持ち帰る。入れ子のキー重複は逆直列化の既定どおり後勝ちで読む。
+    /// 宣言された名前でない列挙の値（整数・数の文字列・定義に無い名前など）も逆直列化が断り、同じく
+    /// <see cref="DocumentLoadError.InvalidJson"/> として、JSON のパスと値を名指しする例外を持ち帰る（<see cref="DeclaredEnumNameConverterFactory"/>）。
     /// </para>
     /// </remarks>
     /// <param name="path">読み込むファイルパス</param>

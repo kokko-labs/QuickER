@@ -8,6 +8,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ### Breaking changes
 
+#### Diagram files
+
+- **Diagram files read enum values only by their declared names** — A diagram file that gives a relationship type, a referential action, a query return shape or another enum value as an integer, a numeric string, a comma list, a name with surrounding spaces or an unknown name is refused, naming the location, the value and the names it accepts (a difference only in case is accepted). Diagram files saved by QuickER write names, so they open as before
+
 #### Import and export
 
 - **Excel definition documents move to format version 2, and older or versionless workbooks are refused** — The relationship list now has the columns No., Constraint Name, source, target, Relation, ON DELETE, ON UPDATE, DB constraint, Graph save, Memo, and the DB constraint and Graph save columns also write `Physical` and `Included`. A workbook exported by an earlier version, or one that lost its format version when another application saved it again, cannot be imported, so export it again from QuickER
