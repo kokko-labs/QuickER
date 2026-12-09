@@ -368,7 +368,8 @@ internal static class QueryToolFormatterRows
                                     false,
                                     null,
                                     false,
-                                    QueryParameterOmission.Never
+                                    QueryParameterOmission.Never,
+                                    false
                                 ),
                                 new QueryListingParameter(
                                     "since",
@@ -376,7 +377,8 @@ internal static class QueryToolFormatterRows
                                     false,
                                     null,
                                     false,
-                                    QueryParameterOmission.WhenNull
+                                    QueryParameterOmission.WhenNull,
+                                    false
                                 ),
                                 new QueryListingParameter(
                                     "keyword",
@@ -384,7 +386,17 @@ internal static class QueryToolFormatterRows
                                     false,
                                     null,
                                     false,
-                                    QueryParameterOmission.WhenNullOrEmpty
+                                    QueryParameterOmission.WhenNullOrEmpty,
+                                    false
+                                ),
+                                new QueryListingParameter(
+                                    "note",
+                                    "string(50)",
+                                    false,
+                                    null,
+                                    false,
+                                    QueryParameterOmission.Never,
+                                    true
                                 ),
                             ],
                             OrderBy: [],
@@ -409,7 +421,7 @@ internal static class QueryToolFormatterRows
                 "[Order]",
                 "GetById",
                 "condition: OrderId == @id",
-                "parameters: id: int32, since: date (omit when null), keyword: string(50) (omit when null or empty)"
+                "parameters: id: int32, since: date (omit when null), keyword: string(50) (omit when null or empty), note: string(50) (allow null)"
             );
         yield return Row(
                 "formatter-listing-localized-ja",
@@ -422,16 +434,16 @@ internal static class QueryToolFormatterRows
                 "[Order]",
                 "GetById",
                 "条件: OrderId == @id",
-                "パラメータ: id: int32, since: date (null なら外す), keyword: string(50) (null・空なら外す)"
+                "パラメータ: id: int32, since: date (null なら外す), keyword: string(50) (null・空なら外す), note: string(50) (null を許す)"
             );
         yield return Row(
                 "formatter-listing-english-omit-when",
-                "list_queries の英語の一覧は、印のあるパラメータに set_query の引数 omit_when の値を添え、印の無いパラメータには何も添えない",
+                "list_queries の英語の一覧は、印のあるパラメータに set_query の引数 omit_when の値と allow_null を添え、印の無いパラメータには何も添えない",
                 QueryToolFormatterKind.English,
                 f => f.Listing(listing)
             )
             .Contains(
-                "parameters: id: int32, since: date (omit_when: null), keyword: string(50) (omit_when: null_or_empty)"
+                "parameters: id: int32, since: date (omit_when: null), keyword: string(50) (omit_when: null_or_empty), note: string(50) (allow_null)"
             );
 
         yield return Row(

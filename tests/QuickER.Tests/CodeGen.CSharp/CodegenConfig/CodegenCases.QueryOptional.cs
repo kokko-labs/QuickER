@@ -16,7 +16,7 @@ namespace QuickER.Tests.CodeGen.CSharp.CodegenConfig;
 /// ページング・終端を書き、印の無いクエリは今の 1 本の鎖（Include が Where の前）のまま
 /// </summary>
 /// <remarks>
-/// 配置の規則（最も外側の AND の項だけ）は <c>QueryConditionParserTests</c> と <c>ToolScenarioRows.Query.Rejections</c> が保存の判定を、
+/// 配置の規則（最も外側の AND の項と、項になっている OR 群の選択肢）は <c>QueryConditionParserTests</c> と <c>ToolScenarioRows.Query.Rejections</c> が保存の判定を、
 /// ここの diag の行が生成の入口を見る。実行時の答え（4 つの実装先とリモート・実 DB）は DSL の総当たりと実装先どうしの一致のエンジンが見る。
 /// 呼び出しの順（<see cref="CallOrder"/>）は構文木の前順で数えるので、鎖は外側の呼び出し（終端）から内側（<c>Query()</c>）へ並ぶ。
 /// </remarks>
@@ -160,6 +160,111 @@ internal static partial class CodegenCases
                     ),
                 ]
             ),
+            // ===== 形：OR 群の選択肢の省略 =====
+            QueryOptionalCodeRow(
+                "text-query-optional-or-group-list",
+                "2 つ以上の印のあるパラメータを選択肢に持つ OR 群は、値のある選択肢だけを拡張メソッド QueryPredicates.OrAlternative で anyOf へ溜めてから 1 つの Where で足し、"
+                    + "どの選択肢も同じパラメータを使う OR 群はそのパラメータの if の 1 つの Where（OR で結んだもの）で足す。ブロックは項の順に並ぶ",
+                [
+                    Member(
+                        "IOrderRepository",
+                        "ListAnyOfAsync",
+                        "Task<IReadOnlyList<OrderEntity>> ListAnyOfAsync(int minId, decimal? minAmount, IReadOnlyList<int>? customerIds, "
+                            + "string? keyword, string? prefix, "
+                            + QueryOptional_Cancellation
+                            + ")"
+                    ),
+                    .. QueryOptional_OrderRepositories.SelectMany(repository =>
+                        new[]
+                        {
+                            CallOrder(
+                                repository,
+                                "ListAnyOfAsync",
+                                [
+                                    "Where",
+                                    "Query",
+                                    "QueryPredicates.OrAlternative",
+                                    "QueryPredicates.OrAlternative",
+                                    "QueryPredicates.OrAlternative",
+                                    "Where",
+                                    "Where",
+                                    "StartsWith",
+                                    "EndsWith",
+                                    "ToListAsync",
+                                    "OrderBy",
+                                    "Include",
+                                ]
+                            ),
+                            CallArguments(
+                                repository,
+                                "ListAnyOfAsync",
+                                "QueryPredicates.OrAlternative",
+                                ["?"],
+                                receiver: "anyOf",
+                                count: 3
+                            ),
+                            CallArguments(
+                                repository,
+                                "ListAnyOfAsync",
+                                "Where",
+                                ["anyOf"],
+                                receiver: "query"
+                            ),
+                            // 印の無い項 1 つ＋OR 群 1 つ＋prefix の OR 群（同じパラメータ）1 つ
+                            Calls(repository, "ListAnyOfAsync", "Where", count: 3),
+                        }
+                    ),
+                ]
+            ),
+            QueryOptionalCodeRow(
+                "text-query-optional-or-group-local-names",
+                "OR 群の述語の変数は anyOf・anyOf2 と数え、引数名とぶつかると _ を後置する。同じパラメータを 2 つの OR 群で使うと値の変数も別の名前になる",
+                [
+                    .. QueryOptional_OrderRepositories.SelectMany(repository =>
+                        new[]
+                        {
+                            CallArguments(
+                                repository,
+                                "CountAnyOfTwiceAsync",
+                                "QueryPredicates.OrAlternative",
+                                ["?"],
+                                receiver: "anyOf",
+                                count: 2
+                            ),
+                            CallArguments(
+                                repository,
+                                "CountAnyOfTwiceAsync",
+                                "QueryPredicates.OrAlternative",
+                                ["?"],
+                                receiver: "anyOf2",
+                                count: 2
+                            ),
+                            CallArguments(
+                                repository,
+                                "CountAnyOfTwiceAsync",
+                                "Where",
+                                ["anyOf2"],
+                                receiver: "query"
+                            ),
+                            CallArguments(
+                                repository,
+                                "ListAnyOfNameClashAsync",
+                                "QueryPredicates.OrAlternative",
+                                ["?"],
+                                receiver: "anyOf_",
+                                count: 2
+                            ),
+                            CallArguments(
+                                repository,
+                                "ListAnyOfNameClashAsync",
+                                "Where",
+                                ["anyOf_"],
+                                receiver: "query"
+                            ),
+                        }
+                    ),
+                ]
+            ),
             // ===== コンパイル：条件 1 の 4 つの組（全部が印つき × Include × 一覧／単一・Include なし × 件数／射影）を構成ごとに =====
             QueryOptionalCompileRow("compile-query-optional-parameters", QueryOptional_Options()),
             QueryOptionalCompileRow(
@@ -254,7 +359,20 @@ internal static partial class CodegenCases
                     },
                     DialectNames.SqlServer,
                     DiagnosticExpectation.Exact([]),
-                    Exec: [QueryOptional_OpenApiNullability()]
+                    Exec:
+                    [
+                        QueryOptional_OpenApiNullability(
+                            "query-optional-openapi-nullable",
+                            "Order_ListFiltered",
+                            [
+                                ("MinId", false),
+                                ("MinAmount", true),
+                                ("CustomerIds", true),
+                                ("Keyword", true),
+                                ("MemoExact", true),
+                            ]
+                        ),
+                    ]
                 )
             ),
             // ===== SQLite の実行：null・空文字列・空のリスト・値の答え =====
@@ -270,29 +388,75 @@ internal static partial class CodegenCases
                     Exec: [QueryOptional_SqliteAnswers()]
                 )
             ),
+            new ScenarioRow<CodegenCase>(
+                "exec-query-optional-or-group-answers",
+                null,
+                "SQLite の QuickER 版とインメモリで、OR 群は値のある選択肢だけの OR として効き、全部の選択肢が外れたら項ごと外れる（空のリストの選択肢は外さず偽）",
+                new CodegenCase(
+                    QueryOptional_SqliteDiagram,
+                    QueryText_SqliteOptions() with
+                    {
+                        GenerateInMemoryRepositories = true,
+                    },
+                    DialectNames.Sqlite,
+                    DiagnosticExpectation.Exact([]),
+                    Exec:
+                    [
+                        QueryOptional_OrGroupAnswers(
+                            "query-optional-or-group-sqlite-answers",
+                            (assembly, run) =>
+                                ProbeKit.WithSqlite(
+                                    assembly,
+                                    QueryOptional_SqliteDiagram(),
+                                    (provider, _) => run(provider)
+                                )
+                        ),
+                        QueryOptional_OrGroupAnswers(
+                            "query-optional-or-group-inmemory-answers",
+                            (assembly, run) =>
+                            {
+                                using var provider =
+                                    Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(
+                                        ProbeKit.Services(
+                                            assembly,
+                                            "AddGeneratedInMemoryRepositories",
+                                            false
+                                        )
+                                    );
+                                return run(provider).GetAwaiter().GetResult().ToList();
+                            }
+                        ),
+                    ]
+                )
+            ),
             // ===== 診断 =====
             new ScenarioRow<CodegenCase>(
                 "diag-query-optional-outside-top-level-and-warns-and-skips",
                 null,
-                "印のあるパラメータを OR・NOT ( ) の中で使うクエリは、条件の検証の失敗として Warning でそのクエリだけ飛ばし、ほかのクエリは生成してコンパイルできる",
+                "印のあるパラメータを NOT ( ) の下で使うクエリ（NOT が OR 群を包む形を含む）は、条件の検証の失敗として Warning でそのクエリだけ飛ばし、"
+                    + "ほかのクエリは生成してコンパイルできる",
                 new CodegenCase(
                     () =>
                         QueryOptional_DiagramWith(
                             QueryOptional_Query(
-                                "ListOr",
+                                "ListNot",
                                 QueryReturnShape.List,
-                                "order_id >= @minId OR amount >= @minAmount",
-                                QueryOptional_Param("minId", "int32"),
+                                "NOT (memo CONTAINS @keyword)",
+                                QueryOptional_Param(
+                                    "keyword",
+                                    "string(50)",
+                                    QueryParameterOmission.WhenNullOrEmpty
+                                )
+                            ),
+                            QueryOptional_Query(
+                                "ListNotAnyOf",
+                                QueryReturnShape.List,
+                                "NOT (amount >= @minAmount OR memo CONTAINS @keyword)",
                                 QueryOptional_Param(
                                     "minAmount",
                                     "decimal(12,2)",
                                     QueryParameterOmission.WhenNull
-                                )
-                            ),
-                            QueryOptional_Query(
-                                "ListNot",
-                                QueryReturnShape.List,
-                                "NOT (memo CONTAINS @keyword)",
+                                ),
                                 QueryOptional_Param(
                                     "keyword",
                                     "string(50)",
@@ -305,20 +469,143 @@ internal static partial class CodegenCases
                     DiagnosticExpectation.Exact([
                         ExpectedDiagnostic.WarningMentioning(
                             nameof(Strings.CodeGen_Query_ConditionInvalid),
-                            "ListOr",
+                            "ListNot",
+                            "@keyword"
+                        ),
+                        ExpectedDiagnostic.WarningMentioning(
+                            nameof(Strings.CodeGen_Query_ConditionInvalid),
+                            "ListNotAnyOf",
                             "@minAmount"
                         ),
                         ExpectedDiagnostic.WarningMentioning(
                             nameof(Strings.CodeGen_Query_ConditionInvalid),
-                            "ListNot",
+                            "ListNotAnyOf",
                             "@keyword"
                         ),
                     ]),
                     Compile: true,
                     Code:
                     [
-                        NoMember("IOrderRepository", "ListOrAsync"),
                         NoMember("IOrderRepository", "ListNotAsync"),
+                        NoMember("IOrderRepository", "ListNotAnyOfAsync"),
+                        Member("IOrderRepository", "ListPlainAsync"),
+                    ]
+                )
+            ),
+            new ScenarioRow<CodegenCase>(
+                "diag-query-optional-or-alternative-without-omittable-warns-and-skips",
+                null,
+                "印のあるパラメータを使う OR 群に、印のあるパラメータを使わない選択肢（印の無いパラメータ・リテラルだけ）があるクエリは、"
+                    + "その選択肢の最初の列を名指しする Warning でそのクエリだけ飛ばす",
+                new CodegenCase(
+                    () =>
+                        QueryOptional_DiagramWith(
+                            QueryOptional_Query(
+                                "ListOrPlainParameter",
+                                QueryReturnShape.List,
+                                "order_id >= @minId OR amount >= @minAmount",
+                                QueryOptional_Param("minId", "int32"),
+                                QueryOptional_Param(
+                                    "minAmount",
+                                    "decimal(12,2)",
+                                    QueryParameterOmission.WhenNull
+                                )
+                            ),
+                            QueryOptional_Query(
+                                "ListOrLiteral",
+                                QueryReturnShape.List,
+                                "amount >= @minAmount OR customer_id < 5",
+                                QueryOptional_Param(
+                                    "minAmount",
+                                    "decimal(12,2)",
+                                    QueryParameterOmission.WhenNull
+                                )
+                            )
+                        ),
+                    QueryOptional_Options(),
+                    DialectNames.SqlServer,
+                    DiagnosticExpectation.Exact([
+                        ExpectedDiagnostic.WarningMentioning(
+                            nameof(Strings.CodeGen_Query_ConditionInvalid),
+                            "ListOrPlainParameter",
+                            "@minAmount",
+                            "'order_id'"
+                        ),
+                        ExpectedDiagnostic.WarningMentioning(
+                            nameof(Strings.CodeGen_Query_ConditionInvalid),
+                            "ListOrLiteral",
+                            "@minAmount",
+                            "'customer_id'"
+                        ),
+                    ]),
+                    Compile: true,
+                    Code:
+                    [
+                        NoMember("IOrderRepository", "ListOrPlainParameterAsync"),
+                        NoMember("IOrderRepository", "ListOrLiteralAsync"),
+                        Member("IOrderRepository", "ListPlainAsync"),
+                    ]
+                )
+            ),
+            new ScenarioRow<CodegenCase>(
+                "diag-query-optional-or-alternative-multiple-parameters-warns-and-skips",
+                null,
+                "印のあるパラメータを使う OR 群に、2 つ以上のパラメータ（印の無いもの・印のあるもの）を使う選択肢があるクエリは、"
+                    + "使うパラメータを並べて名指しする Warning でそのクエリだけ飛ばす",
+                new CodegenCase(
+                    () =>
+                        QueryOptional_DiagramWith(
+                            QueryOptional_Query(
+                                "ListOrWithPlain",
+                                QueryReturnShape.List,
+                                "amount >= @minAmount OR (memo CONTAINS @keyword AND order_id >= @minId)",
+                                QueryOptional_Param("minId", "int32"),
+                                QueryOptional_Param(
+                                    "minAmount",
+                                    "decimal(12,2)",
+                                    QueryParameterOmission.WhenNull
+                                ),
+                                QueryOptional_Param(
+                                    "keyword",
+                                    "string(50)",
+                                    QueryParameterOmission.WhenNullOrEmpty
+                                )
+                            ),
+                            QueryOptional_Query(
+                                "ListOrTwoOmittable",
+                                QueryReturnShape.List,
+                                "amount >= @minAmount OR (memo CONTAINS @keyword AND amount < @minAmount)",
+                                QueryOptional_Param(
+                                    "minAmount",
+                                    "decimal(12,2)",
+                                    QueryParameterOmission.WhenNull
+                                ),
+                                QueryOptional_Param(
+                                    "keyword",
+                                    "string(50)",
+                                    QueryParameterOmission.WhenNullOrEmpty
+                                )
+                            )
+                        ),
+                    QueryOptional_Options(),
+                    DialectNames.SqlServer,
+                    DiagnosticExpectation.Exact([
+                        ExpectedDiagnostic.WarningMentioning(
+                            nameof(Strings.CodeGen_Query_ConditionInvalid),
+                            "ListOrWithPlain",
+                            "@keyword, @minId"
+                        ),
+                        ExpectedDiagnostic.WarningMentioning(
+                            nameof(Strings.CodeGen_Query_ConditionInvalid),
+                            "ListOrTwoOmittable",
+                            "@keyword, @minAmount"
+                        ),
+                    ]),
+                    Compile: true,
+                    Code:
+                    [
+                        NoMember("IOrderRepository", "ListOrWithPlainAsync"),
+                        NoMember("IOrderRepository", "ListOrTwoOmittableAsync"),
                         Member("IOrderRepository", "ListPlainAsync"),
                     ]
                 )
@@ -593,7 +880,7 @@ internal static partial class CodegenCases
 
     /// <summary>
     /// 形の図：印のある一覧（Include・並び・ページング・印の無い項と文字列のリテラル・同じパラメータの 2 つの項・列で型の決まる「空」の印）、
-    /// 全部が印つきの件数・単一（Include）・射影、印の無い一覧（Include）、印を付けても項に使わないパラメータ、局所変数の名前のぶつかり
+    /// 全部が印つきの件数・単一（Include）・射影、印の無い一覧（Include）、印を付けても項に使わないパラメータ、局所変数の名前のぶつかり、OR 群（3 つのパラメータの選択肢・同じパラメータの選択肢・2 つの OR 群・名前のぶつかり）
     /// </summary>
     private static ErDiagram QueryOptional_Diagram(bool withCustomer)
     {
@@ -668,6 +955,26 @@ internal static partial class CodegenCases
         );
         plain.Includes.AddRange(include);
 
+        // OR 群（印のあるパラメータ 3 つ・選択肢の中の AND とリテラル）と、どの選択肢も同じパラメータを使う OR 群
+        var listAnyOf = QueryOptional_Query(
+            "ListAnyOf",
+            QueryReturnShape.List,
+            "order_id >= @minId AND (amount >= @minAmount OR customer_id IN @customerIds OR (memo CONTAINS @keyword AND memo <> 'x')) "
+                + "AND (memo STARTSWITH @prefix OR memo ENDSWITH @prefix)",
+            QueryOptional_Param("minId", "int32"),
+            QueryOptional_Param("minAmount", "decimal(12,2)", QueryParameterOmission.WhenNull),
+            QueryOptional_Param(
+                "customerIds",
+                "int32",
+                QueryParameterOmission.WhenNull,
+                isList: true
+            ),
+            QueryOptional_Param("keyword", "string(50)", QueryParameterOmission.WhenNullOrEmpty),
+            QueryOptional_Param("prefix", "string(50)", QueryParameterOmission.WhenNullOrEmpty)
+        );
+        listAnyOf.OrderBy.Add(new QueryOrdering { ColumnId = column("order_id").Id });
+        listAnyOf.Includes.AddRange(include);
+
         QueryDefinition[] queries =
         [
             listFiltered,
@@ -712,6 +1019,30 @@ internal static partial class CodegenCases
                     QueryParameterOmission.WhenNull
                 )
             ),
+            listAnyOf,
+            QueryOptional_Query(
+                "CountAnyOfTwice",
+                QueryReturnShape.Count,
+                "(amount >= @minAmount OR memo CONTAINS @keyword) AND (amount <= @minAmount OR memo ENDSWITH @keyword)",
+                QueryOptional_Param("minAmount", "decimal(12,2)", QueryParameterOmission.WhenNull),
+                QueryOptional_Param("keyword", "string(50)", QueryParameterOmission.WhenNullOrEmpty)
+            ),
+            QueryOptional_Query(
+                "ListAnyOfNameClash",
+                QueryReturnShape.List,
+                "(amount >= @anyOf OR memo CONTAINS @keyword) AND memo <> @keywordValue",
+                QueryOptional_Param("anyOf", "decimal(12,2)", QueryParameterOmission.WhenNull),
+                QueryOptional_Param(
+                    "keyword",
+                    "string(50)",
+                    QueryParameterOmission.WhenNullOrEmpty
+                ),
+                QueryOptional_Param(
+                    "keywordValue",
+                    "string(50)",
+                    QueryParameterOmission.WhenNullOrEmpty
+                )
+            ),
         ];
 
         foreach (var query in queries)
@@ -753,7 +1084,7 @@ internal static partial class CodegenCases
         return diagram;
     }
 
-    /// <summary>SQLite の実行の図：表 Order（QueryText の行と同じ）に、印のある 3 つのパラメータの一覧 ListOptional を置く</summary>
+    /// <summary>SQLite の実行の図：表 Order（QueryText の行と同じ）に、印のある 3 つのパラメータの一覧 ListOptional（AND の項）と ListAnyOf（OR 群の選択肢）を置く</summary>
     private static ErDiagram QueryOptional_SqliteDiagram() =>
         Dialects_QueryDiagram(
             Dialects_QueryOrder(),
@@ -789,7 +1120,117 @@ internal static partial class CodegenCases
                             new QueryOrdering { ColumnId = Dialects_Column(order, "OrderId").Id },
                         },
                     },
+                    new QueryDefinition
+                    {
+                        Name = "ListAnyOf",
+                        Returns = QueryReturnShape.List,
+                        Parameters =
+                        {
+                            QueryOptional_Param(
+                                "minAmount",
+                                "decimal(12,2)",
+                                QueryParameterOmission.WhenNull
+                            ),
+                            QueryOptional_Param(
+                                "customerIds",
+                                "int32",
+                                QueryParameterOmission.WhenNull,
+                                isList: true
+                            ),
+                            QueryOptional_Param(
+                                "keyword",
+                                "string(50)",
+                                QueryParameterOmission.WhenNullOrEmpty
+                            ),
+                        },
+                        Condition =
+                            "Amount >= @minAmount OR CustomerId IN @customerIds OR Memo STARTSWITH @keyword OR Memo ENDSWITH @keyword",
+                        OrderBy =
+                        {
+                            new QueryOrdering { ColumnId = Dialects_Column(order, "OrderId").Id },
+                        },
+                    },
                 ]
+        );
+
+    /// <summary>
+    /// 実装先の DI に <see cref="QueryOptional_SqliteAnswers"/> と同じ 3 行を入れ、OR 群の一覧 ListAnyOf の答えを引数の組ごとに比べる
+    /// </summary>
+    /// <remarks>
+    /// SQLite の QuickER 版の翻訳器はラムダの引数を見分けずに列として読むので、選択肢のラムダの引数を 1 つへ付け直さない
+    /// <c>QueryPredicates.OrAlternative</c> でも答えが合う。式木をコンパイルして評価するインメモリでも流して、付け直しを見る。
+    /// </remarks>
+    /// <param name="name">確かめの名前</param>
+    /// <param name="withProvider">読み込んだ生成物から実装先の DI を組み、確かめを流して問題を返す</param>
+    private static ExecCheck QueryOptional_OrGroupAnswers(
+        string name,
+        Func<
+            Assembly,
+            Func<IServiceProvider, Task<IEnumerable<string>>>,
+            IReadOnlyList<string>
+        > withProvider
+    ) =>
+        new(
+            name,
+            assembly =>
+                withProvider(
+                    assembly,
+                    async provider =>
+                    {
+                        await QueryText_InsertOrdersAsync(
+                            assembly,
+                            provider,
+                            QueryText_NewOrder(assembly, 1, "apple", customerId: 1, amount: 10m),
+                            QueryText_NewOrder(assembly, 2, "banana", customerId: 2, amount: 20m),
+                            QueryText_NewOrder(assembly, 3, null, customerId: 1, amount: 30m)
+                        );
+
+                        (
+                            string Case,
+                            object? MinAmount,
+                            int[]? CustomerIds,
+                            string? Keyword,
+                            int[] Expected
+                        )[] cases =
+                        [
+                            ("全部 null は項ごと外す", null, null, null, [1, 2, 3]),
+                            ("minAmount だけ", 25m, null, null, [3]),
+                            ("リストだけ", null, [2], null, [2]),
+                            ("文字列だけ", null, null, "app", [1]),
+                            ("同じパラメータの 2 つの選択肢は OR", null, null, "na", [2]),
+                            ("2 つの選択肢の OR", 25m, [2], null, [2, 3]),
+                            ("空のリストの選択肢は外さず偽", null, [], null, []),
+                            ("空のリストと値の OR", null, [], "app", [1]),
+                            ("「空」の印の空文字列だけは項ごと外す", null, null, "", [1, 2, 3]),
+                            ("空文字列の選択肢を外して残りの OR", 15m, null, "", [2, 3]),
+                            ("3 つとも値", 25m, [2], "app", [1, 2, 3]),
+                        ];
+                        var problems = new List<string>();
+
+                        foreach (var (name, minAmount, customerIds, keyword, expected) in cases)
+                        {
+                            var actual = QueryText_OrderIds(
+                                QueryText_CallQuery(
+                                    assembly,
+                                    provider,
+                                    "ListAnyOfAsync",
+                                    minAmount,
+                                    customerIds,
+                                    keyword
+                                )
+                            );
+
+                            if (!actual.SequenceEqual(expected))
+                            {
+                                problems.Add(
+                                    $"{name}：結果が [{string.Join(",", actual)}]（期待 [{string.Join(",", expected)}]）"
+                                );
+                            }
+                        }
+
+                        return problems;
+                    }
+                )
         );
 
     /// <summary>
@@ -856,10 +1297,17 @@ internal static partial class CodegenCases
                 )
         );
 
-    /// <summary>説明書の ListFiltered の要求の本文のプロパティが、印のあるものだけ null を許す</summary>
-    private static ExecCheck QueryOptional_OpenApiNullability() =>
+    /// <summary>説明書の操作 <paramref name="operationId"/> の要求の本文のプロパティが、null を許すと宣言したものだけ null を許す</summary>
+    /// <param name="name">検査の名前</param>
+    /// <param name="operationId">説明書の操作の Id</param>
+    /// <param name="expected">プロパティ名と、null を許すか</param>
+    private static ExecCheck QueryOptional_OpenApiNullability(
+        string name,
+        string operationId,
+        IReadOnlyList<(string Name, bool AcceptsNull)> expected
+    ) =>
         new(
-            "query-optional-openapi-nullable",
+            name,
             assembly =>
             {
                 using var document = System.Text.Json.JsonDocument.Parse(
@@ -876,7 +1324,7 @@ internal static partial class CodegenCases
                         if (
                             operation.Value.ValueKind == System.Text.Json.JsonValueKind.Object
                             && operation.Value.TryGetProperty("operationId", out var id)
-                            && id.GetString() == "Order_ListFiltered"
+                            && id.GetString() == operationId
                             && operation.Value.TryGetProperty("requestBody", out var body)
                         )
                         {
@@ -889,7 +1337,7 @@ internal static partial class CodegenCases
 
                 if (request is not { } schema)
                 {
-                    return ["Order_ListFiltered の要求の本文が説明書に無い"];
+                    return [$"{operationId} の要求の本文が説明書に無い"];
                 }
 
                 if (schema.TryGetProperty("$ref", out var reference))
@@ -924,25 +1372,16 @@ internal static partial class CodegenCases
 
                 var properties = schema.GetProperty("properties");
 
-                foreach (
-                    var (name, optional) in new[]
-                    {
-                        ("MinId", false),
-                        ("MinAmount", true),
-                        ("CustomerIds", true),
-                        ("Keyword", true),
-                        ("MemoExact", true),
-                    }
-                )
+                foreach (var (propertyName, optional) in expected)
                 {
-                    if (!properties.TryGetProperty(name, out var property))
+                    if (!properties.TryGetProperty(propertyName, out var property))
                     {
-                        problems.Add($"要求の本文にプロパティ {name} が無い");
+                        problems.Add($"要求の本文にプロパティ {propertyName} が無い");
                     }
                     else if (AcceptsNull(property) != optional)
                     {
                         problems.Add(
-                            $"要求の本文のプロパティ {name} が null を{(optional ? "許さない（印あり）" : "許す（印なし）")}"
+                            $"要求の本文のプロパティ {propertyName} が null を{(optional ? "許さない（印あり）" : "許す（印なし）")}"
                         );
                     }
                 }

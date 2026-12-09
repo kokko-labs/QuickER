@@ -182,14 +182,18 @@ Entities and columns are referenced by name and resolved when the tool runs.
 - `sql`: an object mapping a dialect name (`sqlserver` / `postgresql` / `mysql` / `oracle` / `sqlite`) to a raw SQL string, used when `implementation` = `sql`.
   The code generator implements raw SQL only for `sqlserver` and `sqlite`: SQL for `postgresql`, `mysql` or `oracle` is saved, and a warning says that for that dialect the method is generated as a contract to write by hand.
   With `returns` = `single`, the generated method reads every row the SQL returns and keeps the first, so limit the SQL yourself (`TOP 1` / `LIMIT 1`).
-- `parameters`: an array of `{ name` ✅ `, type, source_column, is_list, omit_when }`.
+- `parameters`: an array of `{ name` ✅ `, type, source_column, is_list, omit_when, allow_null }`.
   Give exactly one of `type` (a dialect-neutral token) or `source_column` (a column of this table, whose generated type is used).
   `omit_when` drops the condition terms that use the parameter when the argument is `null` (`null`), or `null` or an empty string (`null_or_empty`, only for a string that is not a list); see [Optional parameters](code-generation.md#optional-parameters).
   Leave it out to always use the parameter.
-  It is allowed only with `implementation` = `dsl`, and only in terms of the outermost `AND`.
+  It is allowed only with `implementation` = `dsl`, and only in terms of the outermost `AND` or in alternatives of an `OR` group that is such a term.
   `list_queries` adds the same value to such a parameter, as in `(omit_when: null)`.
+  `allow_null` is a Boolean; when true, the argument of the generated method takes a type that accepts `null`; see [Parameters that accept null (raw SQL and manual)](code-generation.md#parameters-that-accept-null-raw-sql-and-manual).
+  The raw SQL or the manual implementation decides what `null` means.
+  It is allowed only with `implementation` = `sql` or `manual`, and only on a parameter that is not a list.
+  `list_queries` adds `(allow_null)` to such a parameter.
 - `order_by`: an array of `{ column` ✅ `, descending }` (valid only when `returns` is `list`, `single`, or `projection`; with `single` it selects the first row).
-  It is applied only with `implementation` = `dsl`; with `sql` or `manual` it is saved (as in the GUI's query definition dialog) and a warning says that the generated method does not use it.
+  It is applied only with `implementation` = `dsl`; with `sql` or `manual` it is saved and a warning says that the generated method does not use it (the GUI's query definition dialog does not show the ordering field and does not save it).
 - `paging`: a boolean; when true, `take`/`skip` parameters are added (applies to `list` and `projection`).
 - `result_type_name` / `fields`: required when `returns` = `projection`.
   `fields` is an array of `{ name` ✅ `, type, source_column, is_nullable }` (again, exactly one of `type` or `source_column`).
@@ -204,7 +208,8 @@ Validation is strict about anything that would fail at runtime and lenient about
 | Input | Result |
 |---|---|
 | A mini-DSL syntax error, an unknown column or undeclared `@parameter`, an undeclared parameter in raw SQL, or a structural mismatch (missing `scalar_type`/`fields`, both or neither of a parameter's `type`/`source_column`, or misused `order_by`) | Refuses the save |
-| An `omit_when` other than `null` or `null_or_empty`, a parameter with `omit_when` used in a term inside `OR` or `NOT`, `omit_when` in a query that is not `dsl`, or `null_or_empty` on a list parameter | Refuses the save |
+| An `omit_when` other than `null` or `null_or_empty`, a parameter with `omit_when` used under `NOT` or in an `OR` group that breaks the rule for alternatives, `omit_when` in a query that is not `dsl`, or `null_or_empty` on a list parameter | Refuses the save |
+| `allow_null` in a `dsl` query, or `allow_null` on a list parameter | Refuses the save |
 | An `includes` entry without a table, with a table that does not exist or is not related to this table, that matches two or more relationships without `constraint_name`, or that repeats another entry, and `includes` with another `returns` or `implementation` | Refuses the save |
 | A problem in `sql` itself: an unknown dialect, a value that is not a string, or the same dialect given twice with keys that differ only in letter case | Refused with `implementation` = `sql`. With another implementation the SQL is not used, so the same problems are only warnings |
 | An unused parameter or a multi-statement SQL | Reported as a warning, and the save proceeds. With `implementation` = `dsl` and no `condition`, every declared parameter is reported as unused |
@@ -234,6 +239,7 @@ These definitions are:
 - With `dsl`, a projection field without a `source_column`
 
 The GUI's query definition dialog runs the same checks before it lets you confirm.
+The dialog does not show or save a field that cannot be used (ordering outside `dsl`, paging outside `list` and `projection`, and so on), so those combinations do not arise there; see [Fields shown in the query definition dialog](code-generation.md#fields-shown-in-the-query-definition-dialog).
 
 Type-token contents are not checked here; they are validated at generation time.
 The same goes for the type consistency of a DSL condition against the columns (`name > 'M'`, a `CONTAINS` on a numeric column, and the like).

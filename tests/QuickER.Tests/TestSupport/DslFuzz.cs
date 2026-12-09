@@ -951,14 +951,43 @@ public static class DslFuzz
     public static IEnumerable<DslNode> TopLevelTerms(DslNode node) =>
         node is DslAnd and ? and.Items.SelectMany(TopLevelTerms) : [node];
 
+    /// <summary>OR 群の選択肢（OR の入れ子は平らにする。OR でなければ節そのものが 1 つの選択肢）</summary>
+    public static IEnumerable<DslNode> OrAlternatives(DslNode node) =>
+        node is DslOr or ? or.Items.SelectMany(OrAlternatives) : [node];
+
+    /// <summary>
+    /// 条件を外す印に従って残る項（全部外れたら null。OR 群は外れない選択肢の OR、ほかの項は印で外れる原子が 1 つでもあれば外れる）
+    /// </summary>
+    /// <param name="term">最も外側の AND の項</param>
+    public static DslNode? RemainingTerm(DslNode term)
+    {
+        static bool Dropped(DslNode node) =>
+            AtomsOf(node).Any(atom => ParameterOf(atom) is { IsOmitted: true });
+
+        if (term is not DslOr)
+        {
+            return Dropped(term) ? null : term;
+        }
+
+        var kept = OrAlternatives(term).Where(alternative => !Dropped(alternative)).ToList();
+
+        return kept.Count switch
+        {
+            0 => null,
+            1 => kept[0],
+            _ => new DslOr(kept),
+        };
+    }
+
     /// <summary>
     /// 行にクエリの条件を当てる（条件を外す印のある項を外してから <see cref="Evaluate"/> を当てる。true / false、判定しない行は null）
     /// </summary>
     /// <remarks>
     /// <para>
     /// docs の「名前付きクエリ」の省略できるパラメータの段落の写し：最も外側の AND の項のうち、印のあるパラメータを使う項は、
-    /// 引数が null のとき（「null か空文字列なら外す」は null か空文字列のとき）条件から外れる。空のリストは外さない。
-    /// 全部の項が外れたら全行に当たる。印の無いパラメータは今までどおり。
+    /// 引数が null のとき（「null か空文字列なら外す」は null か空文字列のとき）条件から外れる。項が OR 群なら、そのパラメータを使う
+    /// 選択肢だけが外れ、全部の選択肢が外れたら項ごと外れる。空のリストは外さない。全部の項が外れたら全行に当たる。
+    /// 印の無いパラメータは今までどおり。
     /// </para>
     /// </remarks>
     /// <param name="query">クエリ</param>
@@ -972,9 +1001,7 @@ public static class DslFuzz
         DslBinaryRule binaryRule = DslBinaryRule.Bytes
     )
     {
-        var terms = TopLevelTerms(query.Condition)
-            .Where(term => !AtomsOf(term).Any(atom => ParameterOf(atom) is { IsOmitted: true }))
-            .ToList();
+        var terms = TopLevelTerms(query.Condition).Select(RemainingTerm).OfType<DslNode>().ToList();
 
         return terms.Count == 0
             ? true

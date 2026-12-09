@@ -813,6 +813,18 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Query_OmittableOrAlternativeWithoutOmittable {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_OmittableOrAlternativeWithoutOmittable", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Query_OmittableOrAlternativeMultipleParameters {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_OmittableOrAlternativeMultipleParameters", resourceCulture);
+            }
+        }
+
         public static string CodeGen_Query_OmissionRequiresDsl {
             get {
                 return ResourceManager.GetString("CodeGen_Query_OmissionRequiresDsl", resourceCulture);
@@ -822,6 +834,18 @@ namespace QuickER.CodeGen.CSharp.Resources {
         public static string CodeGen_Query_EmptyOmissionOnList {
             get {
                 return ResourceManager.GetString("CodeGen_Query_EmptyOmissionOnList", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Query_AllowNullRequiresSqlOrManual {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_AllowNullRequiresSqlOrManual", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Query_AllowNullOnList {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_AllowNullOnList", resourceCulture);
             }
         }
 

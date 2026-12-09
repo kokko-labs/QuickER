@@ -38,6 +38,21 @@ public interface INamedQueryRawSqlBackend
     /// <summary>GetMemoRowsRaw（射影の戻り形＝列の別名で DTO へ写す）の行</summary>
     Task<IReadOnlyList<NamedQueryRawSqlOrderRow>> GetMemoRowsRawAsync(int customerId);
 
+    /// <summary>
+    /// ListNullableRaw（null を許すパラメータ。引数が null の条件を生 SQL の <c>(@p IS NULL OR ...)</c> が外す）の注文 ID を注文 ID の順で返す
+    /// （<paramref name="memo"/> は値オブジェクトのパラメータへ包んで渡す）
+    /// </summary>
+    /// <param name="customerId">顧客 ID（整数のパラメータ）</param>
+    /// <param name="keyword">メモと等しい文字列（型トークンの文字列のパラメータ）</param>
+    /// <param name="memo">メモと等しい文字列（列で型の決まる値オブジェクトのパラメータ）</param>
+    /// <param name="tag">メモの UTF-8 のバイト列（バイナリのパラメータ）</param>
+    Task<IReadOnlyList<int>> ListNullableRawAsync(
+        int? customerId,
+        string? keyword,
+        string? memo,
+        byte[]? tag
+    );
+
     /// <summary>注文を全行消す（生 SQL の実行）</summary>
     Task DeleteAllOrdersAsync();
 
@@ -174,6 +189,66 @@ public static class NamedQueryRawSqlRows
                             (await boundary.GetByIdsBoundaryRawAsync([], 0)).Should().BeEmpty();
                         }
                     )
+                ),
+                // null を許すパラメータ（AllowNull）：型ごとに、null の引数は条件を外し、値は条件として効く（ほかの引数の値と組んでも外れる）
+                Row(
+                    "raw-sql-allow-null-integer",
+                    "自由 SQL の null を許す整数のパラメータは、null なら条件を外し、値なら条件として効く",
+                    async backend =>
+                    {
+                        (await backend.ListNullableRawAsync(null, null, null, null))
+                            .Should()
+                            .Equal(10, 11, 12, 13);
+                        (await backend.ListNullableRawAsync(1, null, null, null))
+                            .Should()
+                            .Equal(10, 11, 13);
+                    }
+                ),
+                Row(
+                    "raw-sql-allow-null-string",
+                    "自由 SQL の null を許す文字列のパラメータは、null なら条件を外し、値なら条件として効く",
+                    async backend =>
+                    {
+                        (await backend.ListNullableRawAsync(null, "banana", null, null))
+                            .Should()
+                            .Equal(11);
+                        (await backend.ListNullableRawAsync(2, null, null, null))
+                            .Should()
+                            .Equal(12);
+                    }
+                ),
+                Row(
+                    "raw-sql-allow-null-value-object",
+                    "自由 SQL の null を許す値オブジェクトのパラメータは、null なら条件を外し、値なら中身で条件として効く",
+                    async backend =>
+                    {
+                        (await backend.ListNullableRawAsync(null, null, "apple pie", null))
+                            .Should()
+                            .Equal(10);
+                        (await backend.ListNullableRawAsync(2, "apple juice", null, null))
+                            .Should()
+                            .Equal(12);
+                    }
+                ),
+                Row(
+                    "raw-sql-allow-null-binary",
+                    "自由 SQL の null を許すバイナリのパラメータは、null なら条件を外し（型の無い NULL と比べる）、値なら条件として効く",
+                    async backend =>
+                    {
+                        (
+                            await backend.ListNullableRawAsync(
+                                null,
+                                null,
+                                null,
+                                System.Text.Encoding.UTF8.GetBytes("apple juice")
+                            )
+                        )
+                            .Should()
+                            .Equal(12);
+                        (await backend.ListNullableRawAsync(1, null, null, null))
+                            .Should()
+                            .Equal(10, 11, 13);
+                    }
                 ),
                 Row(
                     "raw-sql-in-expansion-keeps-sibling-expansion-names",

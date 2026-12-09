@@ -1595,6 +1595,59 @@
         }
       }
     },
+    "/quicker/Order/ListNullableRaw": {
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "operationId": "Order_ListNullableRaw",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Order_ListNullableRawRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderEntity"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/quicker/Order/GetByCustomerTyped": {
       "post": {
         "tags": [
@@ -3490,6 +3543,42 @@
           "Skip": {
             "type": "integer",
             "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Order_ListNullableRawRequest": {
+        "type": "object",
+        "properties": {
+          "CustomerId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "Keyword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "Memo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MemoValue"
+              }
+            ]
+          },
+          "Tag": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "byte"
           }
         },
         "additionalProperties": false

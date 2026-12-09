@@ -473,6 +473,9 @@ public sealed class QuickER.Runtime.ProjectionColumnCollector : System.Linq.Expr
     protected override System.Linq.Expressions.Expression VisitParameter(System.Linq.Expressions.ParameterExpression node)
     public static bool TryCollect<TEntity, TResult>(System.Linq.Expressions.Expression<System.Func<TEntity, TResult>> selector, out System.Collections.Generic.IReadOnlyCollection<string> referencedProperties)
 
+public static class QuickER.Runtime.QueryPredicates
+    public static System.Linq.Expressions.Expression<System.Func<TEntity, bool>> OrAlternative<TEntity>(System.Linq.Expressions.Expression<System.Func<TEntity, bool>> left, System.Linq.Expressions.Expression<System.Func<TEntity, bool>> right)
+
 public static class QuickER.Runtime.QuerySelectorCache
     public static System.Func<TEntity, TResult> GetOrCompile<TEntity, TResult>(System.Linq.Expressions.Expression<System.Func<TEntity, TResult>> selector)
 

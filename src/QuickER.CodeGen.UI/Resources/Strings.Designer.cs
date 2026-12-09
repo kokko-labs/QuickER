@@ -720,6 +720,18 @@ namespace QuickER.CodeGen.UI.Resources {
             }
         }
 
+        public static string QueryDialog_ParamAllowNull {
+            get {
+                return ResourceManager.GetString("QueryDialog_ParamAllowNull", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_ParamAllowNullToolTip {
+            get {
+                return ResourceManager.GetString("QueryDialog_ParamAllowNullToolTip", resourceCulture);
+            }
+        }
+
         public static string QueryDialog_Condition {
             get {
                 return ResourceManager.GetString("QueryDialog_Condition", resourceCulture);

@@ -499,6 +499,7 @@ public static class QueryToolCore
                         IsList = GetBool(item, "is_list") ?? false,
                         SourceColumnId = read.SourceColumnId,
                         OmitWhen = omitWhen,
+                        AllowNull = GetBool(item, "allow_null") ?? false,
                     }
                 );
             }
@@ -1006,7 +1007,8 @@ public static class QueryToolCore
                     ? ResolveColumnName(columnNames, columnId)
                     : null,
                 parameter.IsList,
-                parameter.OmitWhen
+                parameter.OmitWhen,
+                parameter.AllowNull
             ))
             .ToList();
 

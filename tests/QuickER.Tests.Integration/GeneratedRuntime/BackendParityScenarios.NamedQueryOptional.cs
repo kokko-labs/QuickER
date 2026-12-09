@@ -14,6 +14,11 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// Include と並びとページングの鎖）を 5 つの実装先で通る。
 /// </para>
 /// <para>
+/// OR 群の選択肢に印を持つクエリ <c>ListAnyOf</c> は、違うパラメータの群（全部残る・一部が残る・空文字列で全部外れる・
+/// 空のリストの選択肢が残る）と同じパラメータの群（値があれば群ごと残る）を、印の無い項と組んで流す（違うパラメータの群は
+/// 選択肢を溜めて 1 つの <c>Where</c> で足す形を通る）。
+/// </para>
+/// <para>
 /// リモートの実装先 Remote は通信を説明書と照らすので、null の引数と省いた引数の本文が説明書のスキーマに合うことも確かめる。
 /// </para>
 /// </remarks>
@@ -91,5 +96,73 @@ public static partial class BackendParityScenarios
                 ),
             ]
         );
+
+        // OR 群の選択肢：外れた選択肢だけを外し、全部外れたら項ごと外す。空のリストは外さずに偽の選択肢として残る。
+        // 同じパラメータの群（pick）は値があれば群ごと残り、null なら群ごと外れる
+        yield return new(
+            "named-query-optional-or-group",
+            Basic,
+            [
+                new NamedQueryAnyOfOp(0, null, null, null, null),
+                ParityExpect.Outcome(
+                    "named-anyof-all-null",
+                    $"rows=[{AnyOfOrder10} | {AnyOfOrder11} | {AnyOfOrder12}]"
+                ),
+                new NamedQueryAnyOfOp(0, [2], 90m, null, null),
+                ParityExpect.Outcome(
+                    "named-anyof-some-alternatives",
+                    $"rows=[{AnyOfOrder10} | {AnyOfOrder12}]"
+                ),
+                new NamedQueryAnyOfOp(0, null, null, "", null),
+                ParityExpect.Outcome(
+                    "named-anyof-empty-string-drops-group",
+                    $"rows=[{AnyOfOrder10} | {AnyOfOrder11} | {AnyOfOrder12}]"
+                ),
+                new NamedQueryAnyOfOp(0, null, null, "first", null),
+                ParityExpect.Outcome(
+                    "named-anyof-string-alternative-only",
+                    $"rows=[{AnyOfOrder10}]"
+                ),
+                new NamedQueryAnyOfOp(0, [], null, null, null),
+                ParityExpect.Outcome("named-anyof-empty-list-kept", "rows=[]"),
+                new NamedQueryAnyOfOp(0, [], 40m, null, null),
+                ParityExpect.Outcome(
+                    "named-anyof-empty-list-or-value",
+                    $"rows=[{AnyOfOrder10} | {AnyOfOrder11}]"
+                ),
+                new NamedQueryAnyOfOp(0, null, null, null, 2),
+                ParityExpect.Outcome("named-anyof-same-parameter-group", $"rows=[{AnyOfOrder12}]"),
+                new NamedQueryAnyOfOp(11, [1], null, null, 1),
+                ParityExpect.Outcome(
+                    "named-anyof-both-groups-and-fixed-term",
+                    $"rows=[{AnyOfOrder11}]"
+                ),
+            ]
+        );
+
+        // リモートで OR 群の選択肢の引数を本文から省いても、null を送ったときと同じに読む
+        yield return new(
+            "named-query-optional-or-group-omitted-arguments",
+            Basic,
+            [
+                new NamedQueryAnyOfOp(0, null, null, null, null, OmitNullsOnWire: true),
+                ParityExpect.Outcome(
+                    "named-anyof-omitted-all",
+                    $"rows=[{AnyOfOrder10} | {AnyOfOrder11} | {AnyOfOrder12}]"
+                ),
+                new NamedQueryAnyOfOp(0, null, 30m, null, 12, OmitNullsOnWire: true),
+                ParityExpect.Outcome(
+                    "named-anyof-omitted-but-amount-and-pick",
+                    $"rows=[{AnyOfOrder12}]"
+                ),
+            ]
+        );
     }
+
+    private const string AnyOfOrder10 =
+        "orders/10 customer=1 amount=100 memo='first' at=null paid=False";
+    private const string AnyOfOrder11 =
+        "orders/11 customer=1 amount=50 memo=null at=null paid=False";
+    private const string AnyOfOrder12 =
+        "orders/12 customer=2 amount=30 memo=null at=null paid=False";
 }

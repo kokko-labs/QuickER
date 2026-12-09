@@ -392,6 +392,12 @@ You can pass this file directly to the CLI as --config.</value>
   <data name="QueryDialog_ParamOmitToolTip" xml:space="preserve">
     <value>When the argument is null (or empty text with "Drop when null or empty"), every condition term that uses this parameter is dropped. Only for the simple DSL, in terms joined by the outermost AND.</value>
   </data>
+  <data name="QueryDialog_ParamAllowNull" xml:space="preserve">
+    <value>Allow null</value>
+  </data>
+  <data name="QueryDialog_ParamAllowNullToolTip" xml:space="preserve">
+    <value>The generated method accepts null for this argument. The raw SQL (for example (@p IS NULL OR ...)) or your manual implementation decides what null means. Only for raw SQL and manual queries, and not for lists.</value>
+  </data>
   <data name="QueryDialog_Condition" xml:space="preserve">
     <value>Condition</value>
   </data>

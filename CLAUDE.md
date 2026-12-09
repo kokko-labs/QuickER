@@ -274,13 +274,15 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **列の削除は名前付きクエリを書き換えず、削除した列を参照するクエリを名指しする。判定は `QueryColumnReferences` だけで、条件の列名の読み方は名前の変更の追従と共有する**：消すと契約や条件の意味が黙って変わり、知らせないと切れた参照がダイアログ・生成で初めて見つかる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「列の削除とクエリの参照」
 - **簡易 DSL の条件の検証に失敗したクエリは Warning でそのクエリだけ飛ばす（Error にしない・`hasError` は必ず立てる）**：Error だと列 1 本の削除で生成全体が止まり、飛ばさずに続けると壊れた条件が全件取得のメソッドになる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「条件の検証の失敗はそのクエリだけ飛ばす」
 - **名前付きクエリの Include は判定の正本 `QueryIncludeRules` 1 つを生成器・クエリ定義ダイアログ・`set_query` が通し、生成は使えない Include（辿った先の表の主キーが 1 列でないものを含む）だけを警告で外す。マージ取込は見つけ直したリレーションの Id を保つ**：写しを作るとダイアログで選べるのに生成で外れる組ができ、Error にするとリレーション 1 本の削除で生成全体が止まり、主キーが 1 列でない表を通すと QuickER 版とインメモリが実行時に必ず投げ、Id を保たないと取り込み直すたびに Include が切れた参照になる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「一緒に取るナビゲーション（Include）」
-- **省略できるパラメータ（`QueryParameter.OmitWhen`）は一番外側の AND の項にだけ置け、判定は `QueryConditionParser.ValidateSemantics` の 1 か所で、ダイアログ・`set_query`・生成が通す**：OR・NOT の中で項を外すと条件の意味が変わり（`a OR b` の `b` を外すと `a` だけになる）、入口ごとに判定を写すと保存できて生成で飛ぶ形ができる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「省略できるパラメータ」
+- **省略できるパラメータ（`QueryParameter.OmitWhen`）は一番外側の AND の項か、項になっている OR 群の選択肢（どれも印のあるパラメータちょうど 1 つを使う）にだけ置け、判定は `QueryConditionParser.ValidateOmittablePlacement` の 1 か所で、ダイアログ・`set_query`・生成が通す**：NOT の下や印の無い選択肢と並べて外すと条件の意味が変わり（`a OR b` の `b` を外すと `a` だけになる）、入口ごとに判定を写すと保存できて生成で飛ぶ形ができる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「省略できるパラメータ」
 - **生成は印のあるパラメータの項をパラメータごとの `if` で足し、値オブジェクトのリストの持ち上げを `if` の中に置き、印のあるパラメータが無いクエリの出力を変えない**：持ち上げを外へ出すと null のリストで例外になり、印を使わない利用者の生成物が変わる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「省略できるパラメータ」
+- **null を許す印（`QueryParameter.AllowNull`）は生 SQL・手動実装のスカラーのパラメータにだけ置け（判定は `QueryDefinitionRules` の 1 か所）、引数とリモートの要求の形は省略できるパラメータと同じ判定（`acceptsNull`）で作る**：簡易 DSL では `OmitWhen` と役目が重なり、リストは生 SQL が null を判定できず、形を写すとサーバーが省いたプロパティを 400 で断る。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「null を許すパラメータ（生 SQL・手動実装）」
 
 ### 生成ダイアログ
 
 - **生成ダイアログで画面に出ていないオプションは設定にも結果にも持ち越さない（画面の値は保持）。それに従う欄（サーバー層フォルダ）も同じ判定で隠す**：無制限バイナリ除外が静かに効き続け、リモート・同期が生成時エラーで止まる。隠れた値を読む欄は画面に残る。→ `src/QuickER.CodeGen.UI/CLAUDE.md`「画面に出ていないオプション」
 - **設定の全キーは生成オプションとダイアログの往復で値を落とさない**：キーを足して配線を 1 か所忘れる。→ 同上「設定の全キーの往復」
+- **クエリ定義ダイアログは欄をそのクエリの形で使えるときだけ表示し、使えない形では書き出さない（画面の値は保持）。表示・書き出し・プレビュー・生 SQL の検証は同じ表示の印を読む**：隠れた値が残ると保存の前の検証が断り、見えない欄のせいで確定できない（並び順を付けたリストを手動実装の件数に変えると止まる）。→ 同上「クエリ定義ダイアログの欄の表示と書き出し」
 
 ### 生成コードのランタイム（共通）
 

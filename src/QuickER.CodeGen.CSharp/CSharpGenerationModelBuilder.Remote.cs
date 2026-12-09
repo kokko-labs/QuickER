@@ -172,7 +172,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             // 参照型のフィールドは Required で包む: エンベロープは positional record なので "{}" のような
             // 欠落ボディが既定の null のまま通り、リポジトリ奥の null 引数例外＝500 に化ける（クライアント起因の
             // 誤りは 400 が正）。値型は省略形を持たないためそのまま渡す（CRUD 側のエンベロープと同じ規則）。
-            // 省略の印のあるパラメータは null（省略）が正当な値なので包まない（省略は明示の null と同じに読まれる）
+            // 省略の印か null を許す印のあるパラメータは null（省略）が正当な値なので包まない（省略は明示の null と同じに読まれる）
             arguments.AddRange(
                 shape.PayloadParameters.Select(p =>
                 {
@@ -184,7 +184,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                     }
 
                     var member = $"request.{name}";
-                    return p.IsReferenceType && !p.IsOptional
+                    return p.IsReferenceType && !p.AcceptsNull
                         ? $"RemoteServerEngine.Required({member}, \"{name}\")"
                         : member;
                 })
@@ -221,17 +221,17 @@ internal sealed partial class CSharpGenerationModelBuilder
             return null;
         }
 
-        // 省略の印のあるパラメータは既定値 null を持たせて後ろへ並べる。既定値の無いコンストラクタの引数は OpenAPI の説明書で
+        // 省略の印か null を許す印のあるパラメータは既定値 null を持たせて後ろへ並べる。既定値の無いコンストラクタの引数は OpenAPI の説明書で
         // 必須のプロパティになり、省いた本文（サーバーは明示の null と同じに読む）が説明書に合わなくなるため。
         // 本文はプロパティ名で読むので、並びを変えても通信は変わらない
         var properties = string.Join(
             ", ",
             shape
-                .PayloadParameters.Where(p => !p.IsOptional)
+                .PayloadParameters.Where(p => !p.AcceptsNull)
                 .Select(p => $"{p.TypeName} {PayloadPropertyName(p)}")
                 .Concat(
                     shape
-                        .PayloadParameters.Where(p => p.IsOptional)
+                        .PayloadParameters.Where(p => p.AcceptsNull)
                         .Select(p => $"{p.TypeName} {PayloadPropertyName(p)} = null")
                 )
         );

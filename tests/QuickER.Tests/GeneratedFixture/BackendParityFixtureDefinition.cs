@@ -433,6 +433,7 @@ public static class BackendParityFixtureDefinition
         AddKeyShapeTables(diagram);
         AddIncludeQueries(diagram);
         AddOptionalParameterQuery(diagram);
+        AddOptionalOrGroupQuery(diagram);
         AddSelfReferenceTable(diagram);
         AddCompositeForeignKeyTables(diagram);
         AddGraphSaveExcludedNoteTable(diagram);
@@ -991,6 +992,57 @@ public static class BackendParityFixtureDefinition
                         End = QueryIncludeEnd.Parent,
                     },
                 },
+            }
+        );
+
+    private static readonly Guid QueryOrdersAnyOf = new("b9500000-0000-0000-0000-000000000006");
+
+    /// <summary>
+    /// 省略できるパラメータを OR 群の選択肢に持つ名前付きクエリを足す。違うパラメータの選択肢の群（null なら外すリスト・
+    /// null なら外す値型・null か空なら外す文字列）と、同じパラメータの選択肢の群（null なら外す値型）を、印の無い項と
+    /// 並び順・ページングと組む（named-query-optional-or-group のシナリオ）
+    /// </summary>
+    private static void AddOptionalOrGroupQuery(ErDiagram diagram) =>
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryOrdersAnyOf,
+                EntityId = OrderId,
+                Name = "ListAnyOf",
+                Returns = QueryReturnShape.List,
+                Parameters =
+                {
+                    new QueryParameter { Name = "minId", Type = "int32" },
+                    new QueryParameter
+                    {
+                        Name = "customerIds",
+                        Type = "int32",
+                        IsList = true,
+                        OmitWhen = QueryParameterOmission.WhenNull,
+                    },
+                    new QueryParameter
+                    {
+                        Name = "minAmount",
+                        Type = "decimal(10,2)",
+                        OmitWhen = QueryParameterOmission.WhenNull,
+                    },
+                    new QueryParameter
+                    {
+                        Name = "memo",
+                        Type = "string(100)",
+                        OmitWhen = QueryParameterOmission.WhenNullOrEmpty,
+                    },
+                    new QueryParameter
+                    {
+                        Name = "pick",
+                        Type = "int32",
+                        OmitWhen = QueryParameterOmission.WhenNull,
+                    },
+                },
+                Condition =
+                    "order_id >= @minId AND (customer_id IN @customerIds OR amount >= @minAmount OR memo = @memo) AND (order_id = @pick OR customer_id = @pick)",
+                OrderBy = { new QueryOrdering { ColumnId = OrderPkColId } },
+                HasPaging = true,
             }
         );
 

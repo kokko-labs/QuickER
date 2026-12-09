@@ -330,6 +330,9 @@ Default to English for all responses (the language of the app UI). Switch only i
   <data name="QueryTool_OmitWhenNullOrEmptySuffix" xml:space="preserve">
     <value> (omit when null or empty)</value>
   </data>
+  <data name="QueryTool_AllowNullSuffix" xml:space="preserve">
+    <value> (allow null)</value>
+  </data>
   <data name="QueryTool_Unknown" xml:space="preserve">
     <value>(unknown)</value>
   </data>

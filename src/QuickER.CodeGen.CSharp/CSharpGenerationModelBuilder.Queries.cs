@@ -77,15 +77,15 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <c>RemoteServerEngine.ValidatedPaging</c> へ通してからリポジトリへ渡す
     /// （クエリパイプラインが拒否する値＝クライアント側の不備を 500 でなく 400 として分類するため）
     /// </param>
-    /// <param name="IsOptional">
-    /// 省略の印のあるパラメータか。null（省略）が正当な値なので、サーバー側ハンドラは <c>RemoteServerEngine.Required</c> で包まない
+    /// <param name="AcceptsNull">
+    /// 引数に null を受けるか（省略の印か null を許す印がある）。null（省略）が正当な値なので、サーバー側ハンドラは <c>RemoteServerEngine.Required</c> で包まない
     /// </param>
     private sealed record QueryPayloadParameter(
         string TypeName,
         string Name,
         bool IsReferenceType,
         bool IsPaging = false,
-        bool IsOptional = false
+        bool AcceptsNull = false
     );
 
     /// <summary>1 クエリ分のメソッド形状（リモート転送メソッド・サーバーハンドラの生成素材）</summary>
@@ -575,10 +575,13 @@ internal sealed partial class CSharpGenerationModelBuilder
                 parameterOmissions[parameter.Name] = parameter.OmitWhen;
             }
 
+            // 省略の印のあるパラメータと null を許す印のあるパラメータは、引数に null を受ける（値型は T?）
+            var acceptsNull = isOptional || parameter.AllowNull;
+
             // IN 展開のリストは IReadOnlyList<T>＝参照型（欠落すると転送先で null 参照になるため必須扱いの対象）
             var declaredType =
                 (parameter.IsList ? $"IReadOnlyList<{typeName}>" : typeName)
-                + (isOptional ? "?" : string.Empty);
+                + (acceptsNull ? "?" : string.Empty);
             parameterDecls.Add($"{declaredType} {parameter.Name}");
             argumentNames.Add(parameter.Name);
             payloadParameters.Add(
@@ -586,7 +589,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                     declaredType,
                     parameter.Name,
                     parameter.IsList || isReferenceType,
-                    IsOptional: isOptional
+                    AcceptsNull: acceptsNull
                 )
             );
         }
@@ -1410,28 +1413,53 @@ internal sealed partial class CSharpGenerationModelBuilder
 
             foreach (var block in optionalBlocks)
             {
-                builder
-                    .Append("\n        if (")
-                    .Append(block.ParameterName)
-                    .Append(" is ")
-                    .Append(plan.OmissionPatterns[block.ParameterName])
-                    .Append(' ')
-                    .Append(block.ValueVariable)
-                    .Append(")\n        {\n");
-
-                foreach (var line in block.PreludeLines)
+                switch (block)
                 {
-                    builder.Append("            ").Append(line).Append('\n');
-                }
+                    case QueryConditionCSharpEmitter.OptionalTermBlock term:
+                        AppendOptionalTermBlock(
+                            builder,
+                            plan,
+                            term,
+                            $"{condition.QueryVariable} = {condition.QueryVariable}.Where({term.Lambda});"
+                        );
+                        break;
 
-                builder
-                    .Append("            ")
-                    .Append(condition.QueryVariable)
-                    .Append(" = ")
-                    .Append(condition.QueryVariable)
-                    .Append(".Where(")
-                    .Append(block.Lambda)
-                    .Append(");\n        }\n");
+                    // OR 群は、値のある選択肢だけを拡張メソッド OrAlternative で 1 つの述語へ溜め（メンバーアクセスなので同じ名前の引数に隠されない）、1 つでも溜まったときだけ Where で足す
+                    case QueryConditionCSharpEmitter.OptionalAnyOfBlock anyOf:
+                        builder
+                            .Append("\n        Expression<Func<")
+                            .Append(plan.EntityClassName)
+                            .Append(", bool>>? ")
+                            .Append(anyOf.Variable)
+                            .Append(" = null;\n");
+
+                        foreach (var alternative in anyOf.Alternatives)
+                        {
+                            AppendOptionalTermBlock(
+                                builder,
+                                plan,
+                                alternative,
+                                $"{anyOf.Variable} = {anyOf.Variable}.OrAlternative({alternative.Lambda});"
+                            );
+                        }
+
+                        builder
+                            .Append("\n        if (")
+                            .Append(anyOf.Variable)
+                            .Append(" is not null)\n        {\n            ")
+                            .Append(condition.QueryVariable)
+                            .Append(" = ")
+                            .Append(condition.QueryVariable)
+                            .Append(".Where(")
+                            .Append(anyOf.Variable)
+                            .Append(");\n        }\n");
+                        break;
+
+                    default:
+                        throw new InvalidOperationException(
+                            $"Unknown optional block: {block.GetType().Name}"
+                        );
+                }
             }
 
             builder.Append("\n        return ").Append(chain).Append(";\n    }");
@@ -1456,6 +1484,35 @@ internal sealed partial class CSharpGenerationModelBuilder
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>省略できるパラメータ 1 つ分の <c>if</c>（値があるときだけ持ち上げと文を実行する）を書く</summary>
+    /// <param name="builder">書き込み先</param>
+    /// <param name="plan">クエリのメソッドの計画（パラメータごとのパターン）</param>
+    /// <param name="block">省略できるパラメータの項</param>
+    /// <param name="statement">if の中で持ち上げの後に置く文</param>
+    private static void AppendOptionalTermBlock(
+        StringBuilder builder,
+        QueryMethodPlan plan,
+        QueryConditionCSharpEmitter.OptionalTermBlock block,
+        string statement
+    )
+    {
+        builder
+            .Append("\n        if (")
+            .Append(block.ParameterName)
+            .Append(" is ")
+            .Append(plan.OmissionPatterns[block.ParameterName])
+            .Append(' ')
+            .Append(block.ValueVariable)
+            .Append(")\n        {\n");
+
+        foreach (var line in block.PreludeLines)
+        {
+            builder.Append("            ").Append(line).Append('\n');
+        }
+
+        builder.Append("            ").Append(statement).Append("\n        }\n");
     }
 
     /// <summary>自由 SQL の方言別実装メンバー（生 SQL API へ委譲）を構築する</summary>

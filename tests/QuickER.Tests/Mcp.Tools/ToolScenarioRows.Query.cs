@@ -206,6 +206,49 @@ internal static partial class ToolScenarioRows
                         )
             );
 
+        // 省略の印のパラメータは、最も外側の AND の項になっている OR 群の選択肢にも置ける（選択肢はどれも印のパラメータちょうど 1 つ）
+        yield return Row(
+                "query-set-omittable-or-group-saves-sqlite",
+                "set_query: 省略の印のパラメータを OR 群の選択肢に置いた条件（選択肢の中のリテラル・同じパラメータの選択肢を含む）を保存する"
+            )
+            .Dialect("sqlite")
+            .Base(Orders)
+            .Call(
+                QueryToolCore.SetQueryToolName,
+                new
+                {
+                    table_name = "orders",
+                    query_name = "SearchAny",
+                    returns = "list",
+                    condition = "customer_id = @customerId AND (amount >= @minAmount OR (memo CONTAINS @keyword AND memo <> 'x') OR amount < @minAmount)",
+                    parameters = new object[]
+                    {
+                        new { name = "customerId", type = "int32" },
+                        new
+                        {
+                            name = "minAmount",
+                            type = "decimal(10,2)",
+                            omit_when = "null",
+                        },
+                        new
+                        {
+                            name = "keyword",
+                            type = "string(50)",
+                            omit_when = "null_or_empty",
+                        },
+                    },
+                },
+                e =>
+                    e.Ok()
+                        .Wrote()
+                        .Core.Errors()
+                        .Core.Warnings()
+                        .Schema.Kind(
+                            "qdef",
+                            "qdef orders.SearchAny List id=* impl=Dsl scalar=- result=- cond=\"customer_id = @customerId AND (amount >= @minAmount OR (memo CONTAINS @keyword AND memo <> 'x') OR amount < @minAmount)\" params=(customerId:int32,minAmount:decimal(10,2)?WhenNull,keyword:string(50)?WhenNullOrEmpty) order=() paging=False fields=() sql=() desc=\"\""
+                        )
+            );
+
         // 一覧の要約は図の印をそのまま運ぶ（応答の文の添え書きは整形器の表 QueryToolFormatterRows が見る）
         yield return Row(
                 "query-list-shows-omit-when-sqlite",
@@ -259,6 +302,94 @@ internal static partial class ToolScenarioRows
                                     is true
                                     ? null
                                     : "パラメータの印の要約が違う"
+                        )
+            );
+
+        // allow_null は生 SQL・手動実装のパラメータの null を許す印として図へ入り、省いたパラメータは印を持たない
+        yield return Row(
+                "query-set-parameter-allow-null-saves-sqlite",
+                "set_query: 生 SQL のクエリのパラメータの allow_null を null を許す印として保存し、省いたパラメータは印を持たない"
+            )
+            .Dialect("sqlite")
+            .Base(Orders)
+            .Call(
+                QueryToolCore.SetQueryToolName,
+                new
+                {
+                    table_name = "orders",
+                    query_name = "ListSqlNullable",
+                    returns = "list",
+                    implementation = "sql",
+                    sql = new Dictionary<string, string>
+                    {
+                        ["sqlite"] =
+                            "SELECT * FROM orders WHERE customer_id = @customerId AND (@maxAmount IS NULL OR amount <= @maxAmount)",
+                    },
+                    parameters = new object[]
+                    {
+                        new { name = "customerId", type = "int32" },
+                        new
+                        {
+                            name = "maxAmount",
+                            type = "decimal(10,2)",
+                            allow_null = true,
+                        },
+                    },
+                },
+                e =>
+                    e.Ok()
+                        .Wrote()
+                        .Core.Errors()
+                        .Core.Warnings()
+                        .Schema.Kind(
+                            "qdef",
+                            "qdef orders.ListSqlNullable List id=* impl=Sql scalar=- result=- cond=- params=(customerId:int32,maxAmount:decimal(10,2)!null) order=() paging=False fields=() sql=(sqlite=\"SELECT * FROM orders WHERE customer_id = @customerId AND (@maxAmount IS NULL OR amount <= @maxAmount)\") desc=\"\""
+                        )
+            );
+
+        // 一覧の要約は図の印をそのまま運ぶ（応答の文の添え書きは整形器の表 QueryToolFormatterRows が見る）
+        yield return Row(
+                "query-list-shows-allow-null-sqlite",
+                "list_queries: パラメータの null を許す印を一覧の要約に出す"
+            )
+            .Dialect("sqlite")
+            .Base(Orders)
+            .Arrange(
+                QueryToolCore.SetQueryToolName,
+                new
+                {
+                    table_name = "orders",
+                    query_name = "CountByHand",
+                    returns = "count",
+                    implementation = "manual",
+                    parameters = new object[]
+                    {
+                        new { name = "customerId", type = "int32" },
+                        new
+                        {
+                            name = "since",
+                            type = "date",
+                            allow_null = true,
+                        },
+                    },
+                }
+            )
+            .Call(
+                QueryToolCore.ListQueriesToolName,
+                new { },
+                e =>
+                    e.Ok()
+                        .Core.Check(
+                            "CountByHand のパラメータの null を許す印は偽・真の順",
+                            outcome =>
+                                outcome
+                                    .Listing?.Groups.SelectMany(g => g.Queries)
+                                    .Single()
+                                    .Parameters.Select(p => p.AllowNull)
+                                    .SequenceEqual([false, true])
+                                    is true
+                                    ? null
+                                    : "パラメータの null を許す印の要約が違う"
                         )
             );
 

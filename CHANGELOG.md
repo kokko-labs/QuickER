@@ -6,6 +6,19 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+
+#### Generated code
+
+- **An optional parameter can be an alternative of an OR group** — A parameter with `omit_when` can be used in each alternative of an `OR` group that is a term of the outermost AND, and only the alternatives whose argument is missing are dropped (the whole group when all are). Every alternative must use exactly one parameter, and it must be optional
+- **A parameter of a raw SQL or manual query can take null** — With "Allow null" in the query definition dialog or `allow_null` in `set_query`, the argument of the generated method takes a type that accepts `null`, and the SQL, such as `(@p IS NULL OR ...)`, or the manual implementation decides what `null` means. A list parameter and a simple DSL query cannot use it
+
+### Fixed
+
+#### Code generation dialog
+
+- **The query definition dialog no longer shows or saves fields that cannot be used** — Ordering, Include, paging, projection, the scalar type, and the two parameter marks appear only when the implementation and the return type can use them. Switching a simple DSL list with an ordering to a manual count used to leave an invisible ordering that blocked OK
+
 ## [0.7.0] - 2026-12-08
 
 Highlights of this release:

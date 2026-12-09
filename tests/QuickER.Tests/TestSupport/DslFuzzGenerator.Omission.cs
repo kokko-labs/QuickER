@@ -15,10 +15,12 @@ namespace QuickER.Tests.TestSupport;
 /// <para>
 /// 網羅の単位：乱数を引かずに、列 <c>s</c>（NULL 許容の文字列）と <c>i32</c>（NULL 許容の int）の原子で、印 × 引数の形 × 原子の種類の
 /// 意味のある組をどれも、単独の項と印の無い項と並べた形の両方で作る（<see cref="DslFuzzOmission"/> の次元表が数える）。
+/// 印のあるパラメータを選択肢に使う OR 群も決まった形で作る（<see cref="DslFuzzOmission.OrGroupTable"/> が数える）。
 /// パラメータは列で型を決めるので、値オブジェクトの単位では値オブジェクトの引数、値オブジェクトなしの単位では素の引数になる。
 /// </para>
 /// <para>
-/// 作らない形（OR・NOT の中の印・リストと文字列でない値への「空なら外す」）は <see cref="DslFuzzNotGenerated"/> に宣言する。
+/// 作らない形（NOT の下の印・規則に合わない OR 群・種の単位の OR 群・リストと文字列でない値への「空なら外す」）は
+/// <see cref="DslFuzzNotGenerated"/> に宣言する。
 /// </para>
 /// </remarks>
 public sealed partial class DslFuzzGenerator
@@ -288,6 +290,9 @@ public sealed partial class DslFuzzGenerator
             ])
         );
 
+        // OR 群（OmissionOrGroups の形。最も外側の AND の項で、選択肢の残り方・形・パラメータの数を DslFuzzOmission.OrGroupTable が数える）
+        conditions.AddRange(OmissionOrGroups(text, integer));
+
         // 一覧と件数を交互にする（件数は外れた形の全行の数をそのまま比べる）
         return conditions
             .Select(
@@ -407,6 +412,150 @@ public sealed partial class DslFuzzGenerator
             },
             _ => new DslParam(name, [first], false, true, column) { OmitWhen = flag },
         };
+    }
+
+    /// <summary>
+    /// 網羅の単位の OR 群の条件（選択肢ごとに違うパラメータの群と、全部の選択肢が同じパラメータの群。選択肢の形は原子・AND・NOT）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 違うパラメータの群は、<c>i32</c> の比較・<c>s</c> の NULL でない判定と文字列一致の AND・<c>i32</c> の IN の NOT の 3 つの選択肢を、
+    /// 全部残る・原子と NOT が外れる・AND が外れて空のリストの NOT IN が残る・全部外れるの 4 つの引数で作る（全部外れる形は単独と、
+    /// 印の無い項と並べた形）。同じパラメータの群は、<c>i32</c> と <c>s</c>（「空なら外す」）で全部残る・全部外れるを作る。
+    /// どの選択肢もちょうど 1 つの印のあるパラメータを使う（置ける場所の規則に合う形だけ）。
+    /// </para>
+    /// </remarks>
+    private IEnumerable<DslNode> OmissionOrGroups(DslColumn text, DslColumn integer)
+    {
+        DslNode Different(
+            OmissionArgument compare,
+            OmissionArgument match,
+            QueryParameterOmission matchFlag,
+            OmissionArgument list
+        ) =>
+            new DslOr([
+                new DslCompare(
+                    DslOp.Ge,
+                    OmissionParameter(
+                        integer,
+                        QueryParameterOmission.WhenNull,
+                        compare,
+                        isList: false
+                    )
+                )
+                {
+                    Column = integer,
+                },
+                new DslAnd([
+                    new DslNullCheck(true) { Column = text },
+                    new DslMatch(
+                        DslMatchKind.Contains,
+                        false,
+                        OmissionParameter(text, matchFlag, match, isList: false)
+                    )
+                    {
+                        Column = text,
+                    },
+                ]),
+                new DslNot(
+                    new DslIn(
+                        false,
+                        OmissionParameter(
+                            integer,
+                            QueryParameterOmission.WhenNull,
+                            list,
+                            isList: true
+                        )
+                    )
+                    {
+                        Column = integer,
+                    }
+                ),
+            ]);
+
+        // 全部残る
+        yield return Different(
+            OmissionArgument.Value,
+            OmissionArgument.Value,
+            QueryParameterOmission.WhenNull,
+            OmissionArgument.Value
+        );
+
+        // 原子と NOT が外れ、AND だけが残る
+        yield return new DslAnd([
+            Different(
+                OmissionArgument.Null,
+                OmissionArgument.Value,
+                QueryParameterOmission.WhenNullOrEmpty,
+                OmissionArgument.Null
+            ),
+            FixedTerm(integer),
+        ]);
+
+        // AND が外れ（空文字列）、原子と空のリストの NOT IN（全行）が残る
+        yield return Different(
+            OmissionArgument.Value,
+            OmissionArgument.EmptyString,
+            QueryParameterOmission.WhenNullOrEmpty,
+            OmissionArgument.EmptyList
+        );
+
+        // 全部外れる（単独なら全行・印の無い項と並べれば印の無い項だけ）
+        yield return Different(
+            OmissionArgument.Null,
+            OmissionArgument.Null,
+            QueryParameterOmission.WhenNull,
+            OmissionArgument.Null
+        );
+        yield return new DslAnd([
+            FixedTerm(integer),
+            Different(
+                OmissionArgument.Null,
+                OmissionArgument.EmptyString,
+                QueryParameterOmission.WhenNullOrEmpty,
+                OmissionArgument.Null
+            ),
+        ]);
+
+        // 全部の選択肢が同じパラメータ（そのパラメータの if の 1 つの Where）
+        foreach (var argument in new[] { OmissionArgument.Value, OmissionArgument.Null })
+        {
+            var shared = OmissionParameter(
+                integer,
+                QueryParameterOmission.WhenNull,
+                argument,
+                isList: false
+            );
+            yield return new DslOr([
+                new DslCompare(DslOp.Eq, shared) { Column = integer },
+                new DslAnd([
+                    new DslNullCheck(true) { Column = integer },
+                    new DslCompare(DslOp.Gt, shared) { Column = integer },
+                ]),
+                new DslNot(new DslCompare(DslOp.Ge, shared) { Column = integer }),
+            ]);
+        }
+
+        foreach (var argument in new[] { OmissionArgument.Value, OmissionArgument.EmptyString })
+        {
+            var shared = OmissionParameter(
+                text,
+                QueryParameterOmission.WhenNullOrEmpty,
+                argument,
+                isList: false
+            );
+            yield return new DslAnd([
+                FixedTerm(integer),
+                new DslOr([
+                    new DslMatch(DslMatchKind.StartsWith, false, shared) { Column = text },
+                    new DslAnd([
+                        new DslMatch(DslMatchKind.EndsWith, false, shared) { Column = text },
+                        new DslCompare(DslOp.Ne, shared) { Column = text },
+                    ]),
+                    new DslNot(new DslLike(false, shared) { Column = text }),
+                ]),
+            ]);
+        }
     }
 
     /// <summary>印の無いパラメータの項（印のある項と並べる）</summary>

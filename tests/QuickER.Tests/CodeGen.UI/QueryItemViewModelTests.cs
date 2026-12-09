@@ -1,7 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Nodes;
 using AwesomeAssertions;
+using QuickER.CodeGen.CSharp.Queries;
 using QuickER.CodeGen.UI;
+using QuickER.Documents;
 using QuickER.Model;
 
 namespace QuickER.Tests.CodeGen.UI;
@@ -839,7 +842,16 @@ public class QueryItemViewModelTests
             "int? p",
             true
         ),
-        ["when-null-inside-or"] = new(
+        ["when-null-or-group-alternatives"] = new(
+            QueryParameterOmission.WhenNull,
+            "int32",
+            false,
+            false,
+            "(CustomerId = @p OR (Amount > 1 AND CustomerId > @p)) AND Amount > 0",
+            "int? p",
+            true
+        ),
+        ["when-null-or-literal-alternative"] = new(
             QueryParameterOmission.WhenNull,
             "int32",
             false,
@@ -872,12 +884,12 @@ public class QueryItemViewModelTests
     public static TheoryData<string> OmissionRowIds => [.. OmissionRows.Keys];
 
     /// <summary>
-    /// 条件を外す印が読込・ToModel で往復し、シグネチャプレビューを null 許容にし、置き場所（最も外側の AND の項だけ）を
+    /// 条件を外す印が読込・ToModel で往復し、シグネチャプレビューを null 許容にし、置き場所（最も外側の AND の項と、項になっている OR 群の選択肢）を
     /// 条件の検証で知らせることを検証する
     /// </summary>
     /// <remarks>
     /// 印を戻すとプレビューが元の型へ戻ることも確かめる（プレビューが印の変更に追従する）。
-    /// 印を ToModel へ写し忘れると保存で印が消え、検証へ渡し忘れると OR の中の印をダイアログが通して生成で初めて飛ぶ。
+    /// 印を ToModel へ写し忘れると保存で印が消え、検証へ渡し忘れると NOT の下や OR 群のリテラルだけの選択肢と並ぶ印をダイアログが通して生成で初めて飛ぶ。
     /// </remarks>
     [Theory(DisplayName = "条件を外す印の往復・プレビュー・置き場所")]
     [MemberData(nameof(OmissionRowIds))]
@@ -939,6 +951,310 @@ public class QueryItemViewModelTests
                 QueryParameterOmission.WhenNullOrEmpty
             );
         parameter.OmissionOptions.Should().OnlyContain(o => !string.IsNullOrWhiteSpace(o.Label));
+    }
+
+    // ===== 使えるときだけ表示する欄 =====
+
+    /// <summary>欄の表示の行（実装方式・戻り形と、表示する欄）</summary>
+    /// <param name="Implementation">実装方式</param>
+    /// <param name="Returns">戻り形</param>
+    /// <param name="Paging">ページング</param>
+    /// <param name="OrderBy">並び順</param>
+    /// <param name="Include">Include</param>
+    /// <param name="Projection">射影のフィールドと型名</param>
+    /// <param name="Scalar">スカラーの型</param>
+    /// <param name="AllowNull">パラメータの null を許す印</param>
+    /// <param name="OmitWhen">パラメータの条件を外す印</param>
+    private sealed record FieldUsabilityRow(
+        QueryImplementationKind Implementation,
+        QueryReturnShape Returns,
+        bool Paging,
+        bool OrderBy,
+        bool Include,
+        bool Projection,
+        bool Scalar,
+        bool AllowNull,
+        bool OmitWhen
+    );
+
+    /// <summary>欄の表示の行の表（Id → 行。実装方式 × 戻り形の全部。簡易 DSL × スカラーは手で書いた図だけが持つ形）</summary>
+    private static readonly Dictionary<string, FieldUsabilityRow> FieldUsabilityRows = new()
+    {
+        ["dsl-list"] = new(
+            QueryImplementationKind.Dsl,
+            QueryReturnShape.List,
+            Paging: true,
+            OrderBy: true,
+            Include: true,
+            Projection: false,
+            Scalar: false,
+            AllowNull: false,
+            OmitWhen: true
+        ),
+        ["dsl-single"] = new(
+            QueryImplementationKind.Dsl,
+            QueryReturnShape.Single,
+            Paging: false,
+            OrderBy: true,
+            Include: true,
+            Projection: false,
+            Scalar: false,
+            AllowNull: false,
+            OmitWhen: true
+        ),
+        ["dsl-count"] = new(
+            QueryImplementationKind.Dsl,
+            QueryReturnShape.Count,
+            Paging: false,
+            OrderBy: false,
+            Include: false,
+            Projection: false,
+            Scalar: false,
+            AllowNull: false,
+            OmitWhen: true
+        ),
+        ["dsl-scalar"] = new(
+            QueryImplementationKind.Dsl,
+            QueryReturnShape.Scalar,
+            Paging: false,
+            OrderBy: false,
+            Include: false,
+            Projection: false,
+            Scalar: true,
+            AllowNull: false,
+            OmitWhen: true
+        ),
+        ["dsl-projection"] = new(
+            QueryImplementationKind.Dsl,
+            QueryReturnShape.Projection,
+            Paging: true,
+            OrderBy: true,
+            Include: false,
+            Projection: true,
+            Scalar: false,
+            AllowNull: false,
+            OmitWhen: true
+        ),
+        ["sql-list"] = new(
+            QueryImplementationKind.Sql,
+            QueryReturnShape.List,
+            Paging: true,
+            OrderBy: false,
+            Include: false,
+            Projection: false,
+            Scalar: false,
+            AllowNull: true,
+            OmitWhen: false
+        ),
+        ["sql-single"] = new(
+            QueryImplementationKind.Sql,
+            QueryReturnShape.Single,
+            Paging: false,
+            OrderBy: false,
+            Include: false,
+            Projection: false,
+            Scalar: false,
+            AllowNull: true,
+            OmitWhen: false
+        ),
+        ["sql-count"] = new(
+            QueryImplementationKind.Sql,
+            QueryReturnShape.Count,
+            Paging: false,
+            OrderBy: false,
+            Include: false,
+            Projection: false,
+            Scalar: false,
+            AllowNull: true,
+            OmitWhen: false
+        ),
+        ["sql-scalar"] = new(
+            QueryImplementationKind.Sql,
+            QueryReturnShape.Scalar,
+            Paging: false,
+            OrderBy: false,
+            Include: false,
+            Projection: false,
+            Scalar: true,
+            AllowNull: true,
+            OmitWhen: false
+        ),
+        ["sql-projection"] = new(
+            QueryImplementationKind.Sql,
+            QueryReturnShape.Projection,
+            Paging: true,
+            OrderBy: false,
+            Include: false,
+            Projection: true,
+            Scalar: false,
+            AllowNull: true,
+            OmitWhen: false
+        ),
+        ["manual-list"] = new(
+            QueryImplementationKind.Manual,
+            QueryReturnShape.List,
+            Paging: true,
+            OrderBy: false,
+            Include: false,
+            Projection: false,
+            Scalar: false,
+            AllowNull: true,
+            OmitWhen: false
+        ),
+        ["manual-single"] = new(
+            QueryImplementationKind.Manual,
+            QueryReturnShape.Single,
+            Paging: false,
+            OrderBy: false,
+            Include: false,
+            Projection: false,
+            Scalar: false,
+            AllowNull: true,
+            OmitWhen: false
+        ),
+        ["manual-count"] = new(
+            QueryImplementationKind.Manual,
+            QueryReturnShape.Count,
+            Paging: false,
+            OrderBy: false,
+            Include: false,
+            Projection: false,
+            Scalar: false,
+            AllowNull: true,
+            OmitWhen: false
+        ),
+        ["manual-scalar"] = new(
+            QueryImplementationKind.Manual,
+            QueryReturnShape.Scalar,
+            Paging: false,
+            OrderBy: false,
+            Include: false,
+            Projection: false,
+            Scalar: true,
+            AllowNull: true,
+            OmitWhen: false
+        ),
+        ["manual-projection"] = new(
+            QueryImplementationKind.Manual,
+            QueryReturnShape.Projection,
+            Paging: true,
+            OrderBy: false,
+            Include: false,
+            Projection: true,
+            Scalar: false,
+            AllowNull: true,
+            OmitWhen: false
+        ),
+    };
+
+    /// <summary>欄の表示の行の Id</summary>
+    public static TheoryData<string> FieldUsabilityRowIds => [.. FieldUsabilityRows.Keys];
+
+    /// <summary>
+    /// 全部の欄に値を持つ定義を読み込むと、欄は使える形でだけ表示され、使えない欄は図のファイルへ書き出されず（画面の値は保つ）、
+    /// プレビューと生 SQL の検証が使えるページング・2 つの印（null を許す・条件を外す）だけを読むことを検証する
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 表示の判定と書き出しの判定が別々だと、隠れた欄の値が図に残る。並び順のある簡易 DSL の一覧を手動実装の件数へ切り替えると、
+    /// 残った並び順を保存の前の規則（<c>OrderByRequiresList</c>）が断り、画面から消す手段が無い（行 <c>manual-count</c>）。
+    /// </para>
+    /// <para>期待は行に値で書き、判定の関数（<c>QueryDefinitionRules</c>）を呼んで作らない。</para>
+    /// </remarks>
+    [Theory(DisplayName = "欄は使える形でだけ表示し、使えない欄は書き出さない")]
+    [MemberData(nameof(FieldUsabilityRowIds))]
+    public void Fields_ShownAndWrittenOnlyWhenUsable(string id)
+    {
+        var row = FieldUsabilityRows[id];
+        var entities = CreateEntities(out var order, out var customerColumnId, out _, out _, out _);
+        var source = new QueryDefinition
+        {
+            EntityId = order.Id,
+            Name = "Q",
+            Returns = row.Returns,
+            Implementation = row.Implementation,
+            HasPaging = true,
+            ScalarType = "int32",
+            ResultTypeName = "QRow",
+        };
+        source.Parameters.Add(
+            new QueryParameter
+            {
+                Name = "p",
+                Type = "int32",
+                AllowNull = true,
+            }
+        );
+        source.Parameters.Add(
+            new QueryParameter
+            {
+                Name = "q",
+                Type = "int32",
+                OmitWhen = QueryParameterOmission.WhenNull,
+            }
+        );
+        source.OrderBy.Add(new QueryOrdering { ColumnId = customerColumnId });
+        source.Fields.Add(new ProjectionField { Name = "F", SourceColumnId = customerColumnId });
+
+        if (row.Implementation == QueryImplementationKind.Sql)
+        {
+            source.Sql["sqlite"] = "SELECT * FROM \"Order\" LIMIT @take OFFSET @skip";
+        }
+
+        var vm = new QueryItemViewModel(source, entities);
+
+        vm.ShowPaging.Should().Be(row.Paging);
+        vm.ShowOrderBy.Should().Be(row.OrderBy);
+        vm.IsIncludeEditable.Should().Be(row.Include);
+        vm.ShowProjection.Should().Be(row.Projection);
+        vm.ShowScalarType.Should().Be(row.Scalar);
+        vm.ShowAllowNull.Should().Be(row.AllowNull);
+        vm.ShowOmitWhen.Should().Be(row.OmitWhen);
+
+        var document = new DiagramDocument();
+        document.Schema.Entities.AddRange(entities);
+        document.Schema.Queries.Add(vm.ToModel());
+        var query = JsonNode.Parse(JsonStorageService.ToJson(document))!["Schema"]!["Queries"]![0]!;
+
+        query["HasPaging"]!.GetValue<bool>().Should().Be(row.Paging);
+        query["OrderBy"]!.AsArray().Count.Should().Be(row.OrderBy ? 1 : 0);
+        query["Fields"]!.AsArray().Count.Should().Be(row.Projection ? 1 : 0);
+        (query["ResultTypeName"] is not null).Should().Be(row.Projection);
+        (query["ScalarType"] is not null).Should().Be(row.Scalar);
+        (query["Parameters"]![0]!["AllowNull"] is not null).Should().Be(row.AllowNull);
+        (query["Parameters"]![1]!["OmitWhen"] is not null).Should().Be(row.OmitWhen);
+
+        // 書き出した定義は、欄に関わる保存の前の規則（ページング・並び順・2 つの印）に断られない。
+        // 並び順のある簡易 DSL の一覧を手動実装の件数へ切り替えた形（manual-count）も、隠れた並び順で止まらない
+        QueryDefinitionRules
+            .Validate(order, vm.ToModel(), [], entities)
+            .Select(v => v.Kind)
+            .Should()
+            .NotContain([
+                QueryRuleKind.PagingRequiresList,
+                QueryRuleKind.OrderByRequiresList,
+                QueryRuleKind.OmissionRequiresDsl,
+                QueryRuleKind.AllowNullRequiresSqlOrManual,
+            ]);
+
+        // 画面の値は保つ（形を戻せば元の値が見える）
+        vm.HasPaging.Should().BeTrue();
+        vm.OrderBy.Should().ContainSingle();
+        vm.Fields.Should().ContainSingle();
+        vm.ResultTypeName.Should().Be("QRow");
+        vm.ScalarType.Should().Be("int32");
+        vm.Parameters[0].AllowNull.Should().BeTrue();
+        vm.Parameters[1].OmitWhen.Should().Be(QueryParameterOmission.WhenNull);
+
+        // プレビューと生 SQL の検証は、使えるページングと 2 つの印だけを読む
+        vm.SignaturePreview.Contains("int take", StringComparison.Ordinal).Should().Be(row.Paging);
+        vm.SignaturePreview.Contains("int? p", StringComparison.Ordinal).Should().Be(row.AllowNull);
+        vm.SignaturePreview.Contains("int? q", StringComparison.Ordinal).Should().Be(row.OmitWhen);
+
+        if (row.Implementation == QueryImplementationKind.Sql)
+        {
+            vm.IsRawSqlValid.Should().Be(row.Paging, string.Join(" / ", vm.SqlDiagnostics));
+        }
     }
 
     // ===== 親通知 =====

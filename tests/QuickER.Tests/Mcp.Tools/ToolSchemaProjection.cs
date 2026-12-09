@@ -113,7 +113,7 @@ internal static class ToolSchemaProjection
         {
             var table = entities.GetValueOrDefault(query.EntityId)?.TableName ?? "?";
             var parameters = query.Parameters.Select(parameter =>
-                $"{parameter.Name}:{NullOrText(parameter.Type)}{(parameter.IsList ? "[]" : string.Empty)}{Ref(parameter.SourceColumnId)}{(parameter.OmitWhen == QueryParameterOmission.Never ? string.Empty : "?" + parameter.OmitWhen)}"
+                $"{parameter.Name}:{NullOrText(parameter.Type)}{(parameter.IsList ? "[]" : string.Empty)}{Ref(parameter.SourceColumnId)}{(parameter.OmitWhen == QueryParameterOmission.Never ? string.Empty : "?" + parameter.OmitWhen)}{(parameter.AllowNull ? "!null" : string.Empty)}"
             );
             var orderBy = query.OrderBy.Select(ordering =>
                 Ref(ordering.ColumnId) + (ordering.Descending ? " desc" : string.Empty)

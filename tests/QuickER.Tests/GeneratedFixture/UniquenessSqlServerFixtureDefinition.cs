@@ -74,6 +74,10 @@ public static class UniquenessSqlServerFixtureDefinition
         ["CountByCustomerRaw"] = "SELECT COUNT(*) FROM [orders] WHERE [customer_id] = @customerId",
         ["GetMemoRowsRaw"] =
             "SELECT [order_id] AS OrderId, [memo] AS Memo FROM [orders] WHERE [customer_id] = @customerId ORDER BY [order_id]",
+        ["ListNullableRaw"] =
+            "SELECT * FROM [orders] WHERE (@customerId IS NULL OR [customer_id] = @customerId)"
+            + " AND (@keyword IS NULL OR [memo] = @keyword) AND (@memo IS NULL OR [memo] = @memo)"
+            + " AND (@tag IS NULL OR CAST(CAST([memo] AS varchar(100)) AS varbinary(100)) = @tag) ORDER BY [order_id]",
     };
 
     /// <summary>

@@ -1629,6 +1629,12 @@ public sealed class DslFuzzCoverage(IReadOnlyList<string> scopes)
         StringComparer.Ordinal
     );
 
+    private readonly Dictionary<string, CoverageCounter> _orGroupCounters = scopes.ToDictionary(
+        scope => scope,
+        _ => new CoverageCounter(DslFuzzOmission.OrGroupTable),
+        StringComparer.Ordinal
+    );
+
     /// <summary>実装先が照合したクエリを数える</summary>
     /// <param name="dbms">図の対象 DBMS</param>
     /// <param name="backend">実装先の名前</param>
@@ -1647,6 +1653,7 @@ public sealed class DslFuzzCoverage(IReadOnlyList<string> scopes)
 
         DslFuzzDimensions.Observe(counter, query);
         DslFuzzOmission.Observe(_omissionCounters[scope], query, valueObjects);
+        DslFuzzOmission.ObserveOrGroups(_orGroupCounters[scope], query, valueObjects);
 
         lock (_checked)
         {
@@ -1699,18 +1706,24 @@ public sealed class DslFuzzCoverage(IReadOnlyList<string> scopes)
     public IReadOnlyList<(string Scope, CoverageReport Report)> OmissionReports() =>
         scopes.Select(scope => (scope, _omissionCounters[scope].Report())).ToList();
 
+    /// <summary>範囲ごとの条件を外す印の OR 群の網羅の結果（宣言の誤りがあれば、ここで宣言の誤りとして投げる）</summary>
+    public IReadOnlyList<(string Scope, CoverageReport Report)> OrGroupReports() =>
+        scopes.Select(scope => (scope, _orGroupCounters[scope].Report())).ToList();
+
     /// <summary>範囲ごとの要約と、網羅しない組の一覧の当たり方をテストの出力へ書く</summary>
-    /// <param name="reports"><see cref="Reports"/> か <see cref="OmissionReports"/> の結果</param>
+    /// <param name="reports"><see cref="Reports"/> か <see cref="OmissionReports"/> か <see cref="OrGroupReports"/> の結果</param>
     /// <param name="gaps">網羅しない組の一覧（null なら主の次元表の一覧 <see cref="DslFuzzDimensions.Gaps"/>）</param>
+    /// <param name="title">見出しの括弧の中に書く表の名前（null なら書かない）</param>
     public static void WriteSummaries(
         IReadOnlyList<(string Scope, CoverageReport Report)> reports,
-        CoverageGapSet? gaps = null
+        CoverageGapSet? gaps = null,
+        string? title = null
     )
     {
         foreach (var (scope, report) in reports)
         {
             TestContext.Current.TestOutputHelper?.WriteLine(
-                gaps is null ? $"[Dsl] 範囲 {scope}" : $"[Dsl] 範囲 {scope}（条件を外す印）"
+                title is null ? $"[Dsl] 範囲 {scope}" : $"[Dsl] 範囲 {scope}（{title}）"
             );
             report.WriteSummary();
             report.WriteGapUsage(gaps ?? DslFuzzDimensions.Gaps, scope);

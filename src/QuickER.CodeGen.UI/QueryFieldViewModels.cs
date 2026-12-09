@@ -107,6 +107,10 @@ public partial class QueryParameterViewModel : QueryFieldViewModelBase
     [ObservableProperty]
     private QueryParameterOmission _omitWhen;
 
+    /// <summary>生 SQL・手動実装のクエリで引数に null を渡せるか</summary>
+    [ObservableProperty]
+    private bool _allowNull;
+
     /// <summary>印の選択肢（常に使う・null なら外す・null・空なら外す）</summary>
     public IReadOnlyList<QueryParameterOmissionOption> OmissionOptions => AllOmissionOptions;
 

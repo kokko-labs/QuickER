@@ -347,13 +347,25 @@
     <value>List parameter '@{0}' can only be used with IN.</value>
   </data>
   <data name="CodeGen_Query_OmittableParameterOutsideTopLevelAnd" xml:space="preserve">
-    <value>Parameter '@{0}' drops its condition when omitted, so it can only be used in a term of the outermost AND (not inside OR or NOT).</value>
+    <value>Parameter '@{0}' drops its condition when omitted, so it can only be used in a term of the outermost AND or in an alternative of an OR group that is such a term (not under NOT).</value>
+  </data>
+  <data name="CodeGen_Query_OmittableOrAlternativeWithoutOmittable" xml:space="preserve">
+    <value>The OR group that uses omittable parameter '@{0}' has an alternative (starting at column '{1}') that uses no omittable parameter; every alternative of such a group must use exactly one omittable parameter, so that dropping alternatives keeps the meaning.</value>
+  </data>
+  <data name="CodeGen_Query_OmittableOrAlternativeMultipleParameters" xml:space="preserve">
+    <value>An alternative (starting at column '{0}') of an OR group that uses an omittable parameter uses more than one parameter ({1}); each alternative of such a group must use exactly one omittable parameter and no other parameter.</value>
   </data>
   <data name="CodeGen_Query_OmissionRequiresDsl" xml:space="preserve">
     <value>Named query '{0}': parameter '{1}' can drop its condition only in a simple DSL query.</value>
   </data>
   <data name="CodeGen_Query_EmptyOmissionOnList" xml:space="preserve">
     <value>Named query '{0}': list parameter '{1}' cannot drop its condition when empty, because an empty list matches no rows; drop it only when null.</value>
+  </data>
+  <data name="CodeGen_Query_AllowNullRequiresSqlOrManual" xml:space="preserve">
+    <value>Named query '{0}': parameter '{1}' can accept null only in a raw SQL or manual query; in a simple DSL query, drop the condition instead.</value>
+  </data>
+  <data name="CodeGen_Query_AllowNullOnList" xml:space="preserve">
+    <value>Named query '{0}': list parameter '{1}' cannot accept null, because a raw SQL query cannot test a null list.</value>
   </data>
   <data name="CodeGen_Query_EmptyOmissionRequiresString" xml:space="preserve">
     <value>Named query '{0}' was skipped: parameter '{1}' of type '{2}' cannot drop its condition when empty, because only text has an empty value; drop it only when null.</value>

@@ -539,6 +539,12 @@ namespace QuickER.AI.Chat.Resources {
             }
         }
 
+        public static string QueryTool_AllowNullSuffix {
+            get {
+                return ResourceManager.GetString("QueryTool_AllowNullSuffix", resourceCulture);
+            }
+        }
+
         public static string QueryTool_Unknown {
             get {
                 return ResourceManager.GetString("QueryTool_Unknown", resourceCulture);
