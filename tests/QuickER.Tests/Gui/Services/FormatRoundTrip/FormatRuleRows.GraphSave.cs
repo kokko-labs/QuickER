@@ -12,16 +12,23 @@ internal static partial class FormatRuleRows
         [
             ExcelRule(
                     "excel-rule-graph-save-cell-is-read-ignoring-case",
-                    "Excel 取込: リレーション一覧のグラフ保存の列の語は大文字小文字を区別せずに読む（excluded もグラフ保存の対象にしないリレーション）"
+                    "Excel 取込: リレーション一覧のグラフ保存の列の語は大文字小文字を区別せずに読む（excluded は対象にしない・INCLUDED は対象にするリレーション）"
                 )
                 .Workbook(
                     ExcelSampleWorkbook(
                         workbook =>
-                            GraphSaveCell(workbook, "FK_Child_Parent_Logical").Value = "excluded",
+                        {
+                            GraphSaveCell(workbook, "FK_Child_Parent_Logical").Value = "excluded";
+                            GraphSaveCell(workbook, "FK_Child_Parent_Backup").Value = "INCLUDED";
+                        },
                         diagram: FormatShapeRows.GraphSaveExclusionDiagram
                     )
                 )
-                .Expect(e => e.Imported.Count("Relationship *", 2).Single("GraphSaveExcluded *")),
+                .Expect(e =>
+                    e.Imported.Count("Relationship *", 2)
+                        .Single("GraphSaveExcluded *")
+                        .Single("ConstraintName * = FK_Child_Parent_Logical")
+                ),
             ExcelRule(
                     "excel-rule-cleared-graph-save-cell-reads-included-relationship",
                     "Excel 取込: グラフ保存の列を空欄にしたリレーションはグラフ保存の対象として読む"
@@ -35,25 +42,22 @@ internal static partial class FormatRuleRows
                 )
                 .Expect(e => e.Imported.Count("Relationship *", 2).None("GraphSaveExcluded *")),
             ExcelRule(
-                    "excel-rule-workbook-without-graph-save-column-reads-included-relationships",
-                    "Excel 取込: グラフ保存の列を持たない書式のブック（見出しも値も無い）は、書式バージョンが同じまま、どのリレーションもグラフ保存の対象として読む"
+                    "excel-rule-hand-written-excluded-on-many-to-many-is-read",
+                    "Excel 取込: 多対多の行に手で書いた Excluded は印として読む（出力は多対多の欄を空欄で書くが、取込は多対多でも語を読み捨てない）"
                 )
                 .Workbook(
                     ExcelSampleWorkbook(
                         workbook =>
-                            RoleSheet(
-                                    workbook,
-                                    TableDefinitionDocumentLayout.RelationshipsDefinedName
-                                )
-                                .Column(TableDefinitionDocumentLayout.RelationshipGraphSaveColumn)
-                                .Clear(),
-                        diagram: FormatShapeRows.GraphSaveExclusionDiagram
+                            GraphSaveCell(workbook, "FK_Child_Parent_Backup").Value = "Excluded",
+                        diagram: FormatShapeRows.GraphSaveExclusionOnManyToManyDiagram
                     )
                 )
-                .Expect(e => e.Imported.Count("Relationship *", 2).None("GraphSaveExcluded *")),
+                .Expect(e =>
+                    e.Imported.Count("ManyToMany *", 1).Single("GraphSaveExcludedManyToMany *")
+                ),
             ExcelRule(
                     "excel-rule-unknown-graph-save-value-is-rejected",
-                    "Excel 取込: グラフ保存の列の空欄でも Excluded でもない値は、DB の制約の列と同じく行を名指しして断る"
+                    "Excel 取込: グラフ保存の列の空欄でも Included・Excluded でもない値は、DB の制約の列と同じく行を名指しして断る"
                 )
                 .Workbook(
                     ExcelSampleWorkbook(

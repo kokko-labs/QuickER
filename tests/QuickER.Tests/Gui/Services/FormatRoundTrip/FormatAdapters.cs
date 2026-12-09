@@ -300,7 +300,14 @@ internal sealed class ExcelAdapter : FormatAdapter
     public override FormatArtifact FromText(string text) =>
         throw new NotSupportedException("Excel の規則の行はブックを組んで渡す");
 
-    /// <summary>ブックの全シートの使われているセルを並べる</summary>
+    /// <summary>ブックの全シートの使われているセルと、入力規則・オートフィルター・文字列の書式の範囲を並べる</summary>
+    /// <remarks>
+    /// <para>
+    /// セルは <c>シート!A1=値</c>、入力規則は <c>シート!#validation 範囲=種類 値 扱い blank</c>（空欄を許すときだけ blank）、
+    /// オートフィルターは <c>シート!#autofilter=範囲</c>、シートの最終行が文字列の書式（<c>@</c>）の列は <c>シート!#text=列</c> の 1 行で書く。
+    /// セルの行だけを読む表明（<c>シート!A1=</c> で始まる行を探す）は、<c>#</c> で始まる行に当たらない。
+    /// </para>
+    /// </remarks>
     public static string Describe(XLWorkbook workbook)
     {
         var builder = new StringBuilder();
@@ -317,6 +324,45 @@ internal sealed class ExcelAdapter : FormatAdapter
                     .Append(cell.Value.ToString(CultureInfo.InvariantCulture))
                     .Append('\n');
             }
+
+            foreach (var validation in sheet.DataValidations)
+            {
+                builder
+                    .Append(sheet.Name)
+                    .Append("!#validation ")
+                    .AppendJoin(' ', validation.Ranges.Select(r => r.RangeAddress.ToString()))
+                    .Append('=')
+                    .Append(validation.AllowedValues)
+                    .Append(' ')
+                    .Append(validation.Value)
+                    .Append(' ')
+                    .Append(validation.ErrorStyle)
+                    .Append(validation.IgnoreBlanks ? " blank" : string.Empty)
+                    .Append('\n');
+            }
+
+            if (sheet.AutoFilter.IsEnabled)
+            {
+                builder
+                    .Append(sheet.Name)
+                    .Append("!#autofilter=")
+                    .Append(sheet.AutoFilter.Range.RangeAddress.ToString())
+                    .Append('\n');
+            }
+
+            var lastColumn = sheet.LastColumnUsed()?.ColumnNumber() ?? 0;
+
+            for (var column = 1; column <= lastColumn; column++)
+            {
+                if (sheet.Cell(XLHelper.MaxRowNumber, column).Style.NumberFormat.Format == "@")
+                {
+                    builder
+                        .Append(sheet.Name)
+                        .Append("!#text=")
+                        .Append(XLHelper.GetColumnLetterFromNumber(column))
+                        .Append('\n');
+                }
+            }
         }
 
         return builder.ToString();
@@ -328,7 +374,7 @@ internal sealed class ExcelAdapter : FormatAdapter
         SharedDeclarations.UnnamedRelationshipNaming,
         new(
             Facet.ManyToManyPairs,
-            "src/QuickER.Gui/Services/TableDefinitionDocumentImporter.cs（464 行）：取込は多対多の行の列を列ペアとして読まない（docs 未記載）"
+            "src/QuickER.Gui/Services/TableDefinitionDocumentImporter.cs（635 行）：取込は多対多の行の列を列ペアとして読まない（docs 未記載）"
         ),
         new(
             Facet.BrokenColumnPairs,
@@ -336,7 +382,7 @@ internal sealed class ExcelAdapter : FormatAdapter
         ),
         new(
             Facet.ForeignKeyMarkerDerived,
-            "src/QuickER.Gui/Services/TableDefinitionDocumentImporter.cs（544 行）：リレーション一覧の子の列に外部キーの印を立てる（docs 未記載）"
+            "src/QuickER.Gui/Services/TableDefinitionDocumentImporter.cs（708 行）：リレーション一覧の子の列に外部キーの印を立てる（docs 未記載）"
         ),
         new(
             Facet.PrimaryKeyNullability,
@@ -369,6 +415,10 @@ internal sealed class ExcelAdapter : FormatAdapter
         new(
             Facet.IdentityKey,
             "docs/import-export.ja.md「Excel 定義書（.xlsx）」（インポート）：定義書は DB が採番する列の指定を載せない"
+        ),
+        new(
+            Facet.GraphSaveExcludedManyToMany,
+            "docs/import-export.ja.md「Excel 定義書（.xlsx）」（エクスポート）：多対多のリレーションのグラフ保存の欄は空欄で書く（多対多では印が効かない）"
         ),
     ];
 

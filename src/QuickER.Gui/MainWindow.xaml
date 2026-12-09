@@ -1751,12 +1751,14 @@
                                       <ColumnDefinition Width="Auto" />
                                       <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <!-- キー標識（PK > FK > UQ の優先度・表示文字と配色は ColumnViewModel.KeyMark* が 1 本化する） -->
+                                    <!-- キー標識（PK > FK > UQ の優先度・表示文字と配色・論理の装いは ColumnViewModel.KeyMark* が 1 本化する） -->
                                     <TextBlock
                                       Grid.Column="0"
                                       FontWeight="Bold"
                                       Text="{Binding KeyMarkText}"
                                       Foreground="{Binding KeyMarkColor}"
+                                      TextDecorations="{Binding KeyMarkTextDecorations}"
+                                      ToolTip="{Binding KeyMarkToolTip}"
                                     />
                                     <TextBlock
                                       Grid.Column="1"

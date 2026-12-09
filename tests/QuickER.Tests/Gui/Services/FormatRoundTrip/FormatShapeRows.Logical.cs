@@ -13,27 +13,37 @@ internal static partial class FormatShapeRows
         [
             Shape(
                     "logical-relationship-carried-by-excel-reported-by-dbml-mermaid",
-                    "論理のリレーション: Excel 定義書はリレーション一覧の最後の列に Logical と書いて読み戻し、C# リバースはナビゲーションの IsLogical から読み戻し、DBML・Mermaid は本物として書き出して告知する（本物のリレーションの列は空欄）"
+                    "論理のリレーション: Excel 定義書はリレーション一覧の DB の制約の列（10 列目）に Logical と書き、子の列のキー欄に本物と同じ連番で LFK{n} と書いて読み戻し、HTML 定義書も同じ語とラベルを書き、C# リバースはナビゲーションの IsLogical から読み戻し、DBML・Mermaid は本物として書き出して告知する（本物のリレーションは Physical・FK{n}）"
                 )
                 .Build(LogicalRelationshipDiagram)
                 .Expect(
                     e =>
                     {
                         e.Imported.Count("Relationship *", 2).Single("LogicalRelationship *");
-                        e.Output.Contains("!K4=Logical")
-                            .Absent("!K5=Logical")
+                        e.Output.Contains("!J4=Logical")
+                            .Contains("!J5=Physical")
+                            .Contains("Child!F5=LFK1\n")
+                            .Contains("Child!F6=FK2\n")
                             .That(
-                                "リレーション一覧の見出し行の TableDefinitionDocumentLayout.RelationshipDbConstraintColumn（K 列）に見出しがある",
+                                "リレーション一覧の見出し行の TableDefinitionDocumentLayout.RelationshipDbConstraintColumn（J 列）に見出しがある",
                                 lines =>
                                     TableDefinitionDocumentLayout.RelationshipDbConstraintColumn
-                                        == 11
+                                        == 10
                                     && !CellIsEmpty(
                                         "Relationship List",
-                                        $"K{TableDefinitionDocumentLayout.RelationshipHeaderRow}"
+                                        $"J{TableDefinitionDocumentLayout.RelationshipHeaderRow}"
                                     )(lines)
                             );
                     },
                     nameof(DiagramExportFormat.Excel)
+                )
+                .Expect(
+                    e =>
+                        e.Output.Contains("<td>Logical</td>")
+                            .Contains("<td>Physical</td>")
+                            .Contains(">LFK1<")
+                            .Contains(">FK2<"),
+                    nameof(DiagramExportFormat.Html)
                 )
                 .Expect(
                     e =>
@@ -58,6 +68,27 @@ internal static partial class FormatShapeRows
                     },
                     nameof(DiagramExportFormat.Dbml),
                     nameof(DiagramExportFormat.Mermaid)
+                ),
+            Shape(
+                    "logical-composite-relationship-labels-every-child-column-in-excel",
+                    "複合の論理のリレーション: Excel・HTML 定義書は構成する子の列すべてに同じ LFK{n} を書き、Excel は 1 本の論理のリレーションとして読み戻す"
+                )
+                .Build(LogicalCompositeRelationshipDiagram)
+                .Expect(
+                    e =>
+                    {
+                        e.Imported.Count("Relationship *", 1)
+                            .Single("ColumnPairs * = A>ParentA,B>ParentB")
+                            .Single("LogicalRelationship *");
+                        e.Output.Contains("Child!F5=LFK1\n")
+                            .Contains("Child!F6=LFK1\n")
+                            .Contains("!J4=Logical");
+                    },
+                    nameof(DiagramExportFormat.Excel)
+                )
+                .Expect(
+                    e => e.Output.Contains(">LFK1<").Absent(">FK1<"),
+                    nameof(DiagramExportFormat.Html)
                 ),
             Shape(
                     "logical-unique-carried-by-excel-reported-by-dbml-mermaid",
@@ -173,6 +204,78 @@ internal static partial class FormatShapeRows
                     TargetEntityId = child.Id,
                     ConstraintName = "FK_Child_Parent_Backup",
                     ColumnPairs = [new(parent.Columns[0].Id, child.Columns[2].Id)],
+                },
+            },
+        };
+    }
+
+    /// <summary>Parent(A・B の複合主キー) と Child(Id・ParentA・ParentB)。(ParentA, ParentB) → (A, B) は論理のリレーション</summary>
+    internal static ErDiagram LogicalCompositeRelationshipDiagram()
+    {
+        var parent = new Entity
+        {
+            TableName = "Parent",
+            Columns =
+            [
+                new Column
+                {
+                    Name = "A",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                    IsNullable = false,
+                },
+                new Column
+                {
+                    Name = "B",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                    IsNullable = false,
+                },
+            ],
+        };
+        var child = new Entity
+        {
+            TableName = "Child",
+            Columns =
+            [
+                new Column
+                {
+                    Name = "Id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                    IsNullable = false,
+                },
+                new Column
+                {
+                    Name = "ParentA",
+                    DataType = "int",
+                    IsForeignKey = true,
+                },
+                new Column
+                {
+                    Name = "ParentB",
+                    DataType = "int",
+                    IsForeignKey = true,
+                },
+            ],
+        };
+
+        return new ErDiagram
+        {
+            Entities = { parent, child },
+            Relationships =
+            {
+                new Relationship
+                {
+                    SourceEntityId = parent.Id,
+                    TargetEntityId = child.Id,
+                    ConstraintName = "FK_Child_Parent_Composite",
+                    ColumnPairs =
+                    [
+                        new(parent.Columns[0].Id, child.Columns[1].Id),
+                        new(parent.Columns[1].Id, child.Columns[2].Id),
+                    ],
+                    IsLogical = true,
                 },
             },
         };

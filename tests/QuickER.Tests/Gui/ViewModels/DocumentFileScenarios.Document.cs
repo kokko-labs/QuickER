@@ -4,6 +4,7 @@ using AwesomeAssertions;
 using QuickER.Documents;
 using QuickER.Model;
 using QuickER.Resources;
+using QuickER.Tests.Gui.UndoRedo;
 using QuickER.Tests.TestSupport.Engines;
 using QuickER.ViewModels;
 using static QuickER.Tests.Gui.ViewModels.DocFile;
@@ -723,10 +724,12 @@ internal static partial class DocumentFileScenarios
                 Doc.WriteDocument(A, "logical-first", () => LogicalConstraintDocument(true)),
                 Doc.Open(A)
                     .Expect(o =>
+                    {
                         LogicalFlags(o.Vm)
                             .Should()
-                            .Equal([true, false, true, false], "開いた図の印を ViewModel へ写す")
-                    ),
+                            .Equal([true, false, true, false], "開いた図の印を ViewModel へ写す");
+                        LogicalKeyMarkInvariant.Assert(o.Vm, "開いた直後");
+                    }),
                 Doc.WriteDocument(A, "logical-second", () => LogicalConstraintDocument(false)),
                 Doc.Modified()
                     .Expect(o =>
@@ -738,6 +741,7 @@ internal static partial class DocumentFileScenarios
                                 [false, true, false, true],
                                 "再読込した図の印を ViewModel へ写す"
                             );
+                        LogicalKeyMarkInvariant.Assert(o.Vm, "自動再読込の直後");
                     }),
                 Doc.SaveAs(B)
                     .Expect(o =>

@@ -40,6 +40,27 @@ internal static class TableDefinitionContentBuilder
             _ => type.ToString(),
         };
 
+    /// <summary>リレーション一覧の DB の制約の欄の表記（DB に作るものは <c>Physical</c>・作らないものは <c>Logical</c>）</summary>
+    /// <remarks>Excel と HTML の定義書が同じ表記を書く。語は言語に依らない（取込が読む値と同じ）</remarks>
+    public static string GetDbConstraintCellText(Relationship relationship) =>
+        relationship.IsLogical
+            ? TableDefinitionDocumentLayout.LogicalConstraintCellValue
+            : TableDefinitionDocumentLayout.PhysicalConstraintCellValue;
+
+    /// <summary>
+    /// リレーション一覧のグラフ保存の欄の表記（グラフ保存の対象は <c>Included</c>・対象にしないものは <c>Excluded</c>・
+    /// 多対多は空欄）
+    /// </summary>
+    /// <remarks>
+    /// 多対多ではグラフ保存の対象にしない印が効かない（<see cref="Relationship.ExcludeFromGraphSave"/>）ので、
+    /// 印の有無に依らず空欄にする。Excel と HTML の定義書が同じ表記を書く
+    /// </remarks>
+    public static string GetGraphSaveCellText(Relationship relationship) =>
+        relationship.Type == RelationshipType.ManyToMany ? string.Empty
+        : relationship.ExcludeFromGraphSave
+            ? TableDefinitionDocumentLayout.GraphSaveExcludedCellValue
+        : TableDefinitionDocumentLayout.GraphSaveIncludedCellValue;
+
     /// <summary>リレーション一覧シートの参照元列・参照先列セルの表記（カンマ区切りの列名）を返す</summary>
     /// <remarks>
     /// 1 行 1 リレーションを保ったまま複合外部キーを表すため、構成列を宣言順にカンマ区切りで並べる
@@ -76,6 +97,7 @@ internal static class TableDefinitionContentBuilder
     /// <remarks>
     /// 連番は 1 リレーション（外部キー制約）につき 1 つで、<b>同じ番号は同じ外部キー</b>を意味する
     /// （複合外部キーは構成する子列すべてに同じ <c>FK{n}</c> が並ぶ＝一意制約の <c>UQ{n}</c> と同じ流儀）。
+    /// DB に作らないリレーション（<see cref="Relationship.IsLogical"/>）は同じ連番で <c>LFK{n}</c> と書く。
     /// 1 列が複数の外部キーに参加する場合はカンマ連結する
     /// </remarks>
     public static IReadOnlyDictionary<Guid, string> BuildForeignKeyLabels(
@@ -115,6 +137,8 @@ internal static class TableDefinitionContentBuilder
 
         for (var i = 0; i < targetRelationships.Count; i++)
         {
+            var label = targetRelationships[i].IsLogical ? $"LFK{i + 1}" : $"FK{i + 1}";
+
             foreach (var pair in targetRelationships[i].ColumnPairs)
             {
                 if (!foreignKeyLabels.TryGetValue(pair.TargetColumnId, out var labels))
@@ -123,7 +147,7 @@ internal static class TableDefinitionContentBuilder
                     foreignKeyLabels[pair.TargetColumnId] = labels;
                 }
 
-                labels.Add($"FK{i + 1}");
+                labels.Add(label);
             }
         }
 

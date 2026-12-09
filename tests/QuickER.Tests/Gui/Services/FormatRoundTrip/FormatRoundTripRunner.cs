@@ -204,6 +204,11 @@ internal static class FormatRoundTripRunner
             .Relationships.Where(r => r.Type == RelationshipType.ManyToMany)
             .Select(r => keys.Relationship(r.Id))
             .ToHashSet(StringComparer.Ordinal);
+        // 取り込んだ図に残ったリレーション（多対多を含む）の鍵
+        var importedRelationshipKeys = right
+            .Where(line => line.Facet is Facet.Relationship or Facet.ManyToMany)
+            .Select(line => line.Key)
+            .ToHashSet(StringComparer.Ordinal);
         var originalColumnIds = original
             .Entities.SelectMany(e => e.Columns)
             .Select(c => c.Id)
@@ -269,10 +274,18 @@ internal static class FormatRoundTripRunner
                 _ => facet,
             };
 
-        // 存在の面の欠けのうち、元の図の複合外部キーごと消えたものを別の面に振り分ける
+        // 存在の面の欠けのうち、元の図の複合外部キーごと消えたものを別の面に振り分ける。
+        // リレーションの印（論理・グラフ保存）は、持ち主のリレーションごと消えたなら持ち主の欠けとして振り分ける
         Facet ClassifyMissing(Facet facet, string key) =>
             facet switch
             {
+                Facet.LogicalRelationship
+                or Facet.GraphSaveExcluded
+                or Facet.GraphSaveExcludedManyToMany when !importedRelationshipKeys.Contains(key) =>
+                    ClassifyMissing(
+                        manyToManyKeys.Contains(key) ? Facet.ManyToMany : Facet.Relationship,
+                        key
+                    ),
                 Facet.Relationship when compositeKeys.Contains(key) => Facet.CompositeRelationship,
                 Facet.Relationship when pairlessKeys.Contains(key) => Facet.PairlessRelationship,
                 Facet.Relationship or Facet.ManyToMany when brokenKeys.Contains(key) =>

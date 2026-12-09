@@ -458,6 +458,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **選択候補コレクションは `CandidateListSync.SyncTo`（Move）で同期し、選択中の項目を ItemsSource から外さない／当て直しは「候補へ足す → 選択 → 絞る」の順**：ComboBox が null を書き戻して正本を変え、Undo/Redo 中にアプリが落ちる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「選択候補コレクションの同期」
 - **受け付けない名前（識別子の上限・表せない文字）は DDL の入口と同じ判定で、GUI の確定・ツール応答・方言切替の確認に知らせる**：判定の写しが食い違う。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「名前の上限の通知と方言切替の確認」
 - **一意制約カード（行リストの構成列編集・UQ マーク・列削除でカスケード・名前の欄は図の制約名との重複を断る）**：重複選択や制約の変質、DDL の制約名の重複を防ぐ。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「一意制約の GUI」
+- **カードのキー標識の論理の装い（破線の下線）は見えている標識の制約の状態だけで決め（`ColumnKeyMarkPalette.IsLogical`）、列の派生の状態 2 つは VM の論理の印の通知と列のルールの終わりで求め直す**：変更追跡で拾うとツール・Undo の書き込みを取りこぼし、下線が図の制約と食い違う。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「一意制約の GUI」
 - **主キーの順序の GUI（`EntityViewModel` の保持とミラー、`SetPrimaryKeyCommand` で 1 履歴）**：取込→保存で順序が消え、ロックを迂回する。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「主キーの順序の GUI」
 - **リレーションの GUI（ペア行エディタ・親 PK 全列の自動ペア化・列削除で全ペアクリア）**：自動ペア化が単独の `id` を誤爆する。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「リレーションの GUI」
 
@@ -478,6 +479,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **往復する形式（DBML・Excel 定義書）は自分の出力が書いた形を取込で断らない（型の無い列は DBML が `""`・Excel が空のセル、同じ列ペアの 2 本は 2 行）**：自分が書いたファイルを読み戻せない。→ `src/QuickER.Gui/Services/CLAUDE.md`「往復する形式は自分の出力を読む（型の無い列・同じ列ペアの 2 本）」
 - **一意制約・主キーの順序・複合外部キー・制約名の形式ごとの扱いと、名前の無い関係の既定名は `NameUnnamedForeignKeys` 共有**：形式間で図が食い違う。→ `src/QuickER.Gui/Services/CLAUDE.md`「一意制約・主キーの順序・列ペアの入出力」
 - **DBML の取込はテーブルブロック内の行をキーワードだけでブロックと判定しない**：`records` などの列が消え、`note` で取込全体が失敗し自分の出力を読み戻せない。→ `src/QuickER.Gui/Services/CLAUDE.md`「DBML の取込：テーブルブロック内の行をキーワードだけでブロックと判定しない」
+- **Excel 定義書の取込は書式のバージョンが今の値のときだけ読み、リレーション一覧の列は `TableDefinitionDocumentLayout` の定数だけで指し、ON DELETE・ON UPDATE・DB の制約・グラフ保存の読めない値は断る**：古い書式を読むと列の位置が違い、ON DELETE の列を関係として読むなど黙って別の意味になり、打ち間違いを既定の値で読むと CASCADE のつもりの外部キーが NO ACTION になる。→ `src/QuickER.Gui/Services/CLAUDE.md`「リレーション一覧の列と書式バージョン（Excel 定義書）」
 - **Excel 定義書の取込は、カラム名が空でほかのセルに値がある行を断る（表の終わりとみなさない）**：行と後ろのカラムが黙って消える。→ `src/QuickER.Gui/Services/CLAUDE.md`「Excel 定義書の取込：名前が空の行」
 - **Excel 定義書の取込と C# リバースは、主キーの列を `ColumnNullability.AllowsNull` で NOT NULL として読む**：図だけが NULL 許容の主キーを持ち、DDL と生成コードと食い違う。→ `src/QuickER.Gui/Services/CLAUDE.md`「取込は主キーの列を NOT NULL で読む（Excel 定義書・C# リバース）」
 - **Mermaid / DBML の識別子・ラベルは `ExportTextSanitizer.Sanitize`、DBML のリテラルは `DbmlLiteral.Escape` / `Unescape` の対**：名前による注入と二重の復元。→ `src/QuickER.Gui/Services/CLAUDE.md`「出力のエスケープ」

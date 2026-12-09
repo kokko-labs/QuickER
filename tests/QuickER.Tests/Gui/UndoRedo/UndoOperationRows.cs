@@ -33,6 +33,7 @@ internal static partial class UndoOperationRows
             .. RelationshipRows(),
             .. PrimaryKeyRows(),
             .. UniqueConstraintRows(),
+            .. LogicalKeyMarkRows(),
             .. SelectionRows(),
             .. ToolRows(),
             .. TargetDbmsRows(),

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using AwesomeAssertions;
@@ -72,14 +73,22 @@ public class PropertyPanelCheckBoxUndoTests
                 vm => vm.SelectedRelationship = vm.Relationships[0],
                 (window, _) => (CheckBox)window.FindName("RelationshipIsLogicalCheckBox")!,
                 vm => vm.Relationships[0].IsLogical,
-                (window, vm, dashed) => AssertDash<Line>(window, vm.Relationships[0], dashed)
+                (window, vm, dashed) =>
+                {
+                    AssertDash<Line>(window, vm.Relationships[0], dashed);
+                    AssertKeyMark(window, OrdersColumn(vm, "CustomerId"), dashed);
+                }
             ),
             new CheckBoxRow(
                 "relationship-logical-self-loop",
                 vm => vm.SelectedRelationship = vm.Relationships[1],
                 (window, _) => (CheckBox)window.FindName("RelationshipIsLogicalCheckBox")!,
                 vm => vm.Relationships[1].IsLogical,
-                (window, vm, dashed) => AssertDash<Ellipse>(window, vm.Relationships[1], dashed)
+                (window, vm, dashed) =>
+                {
+                    AssertDash<Ellipse>(window, vm.Relationships[1], dashed);
+                    AssertKeyMark(window, OrdersColumn(vm, "ParentId"), dashed);
+                }
             ),
             new CheckBoxRow(
                 "relationship-exclude-from-graph-save",
@@ -103,7 +112,7 @@ public class PropertyPanelCheckBoxUndoTests
                 vm => vm.SelectedEntity = Orders(vm),
                 (window, _) => FindUniqueConstraintCheckBox(window),
                 vm => Orders(vm).UniqueConstraints[0].IsLogical,
-                null
+                (window, vm, logical) => AssertKeyMark(window, Memo(vm), logical)
             ),
         };
 
@@ -236,8 +245,44 @@ public class PropertyPanelCheckBoxUndoTests
     private static EntityViewModel Orders(MainViewModel vm) =>
         vm.Entities.Single(entity => entity.TableName == "Orders");
 
-    private static ColumnViewModel Memo(MainViewModel vm) =>
-        Orders(vm).Columns.Single(column => column.Name == "Memo");
+    private static ColumnViewModel Memo(MainViewModel vm) => OrdersColumn(vm, "Memo");
+
+    private static ColumnViewModel OrdersColumn(MainViewModel vm, string name) =>
+        Orders(vm).Columns.Single(column => column.Name == name);
+
+    /// <summary>
+    /// キャンバスのカードの列のキー標識（下線を束縛した TextBlock）の装いを表明する（論理なら標識の破線の下線と論理のツールチップ・本物なら無し）
+    /// </summary>
+    private static void AssertKeyMark(MainWindow window, ColumnViewModel column, bool logical)
+    {
+        window.UpdateLayout();
+        DoEvents();
+
+        var keyMark = FindDescendants<TextBlock>(window)
+            .Single(candidate =>
+                ReferenceEquals(candidate.DataContext, column)
+                && BindingOperations.GetBindingExpression(
+                    candidate,
+                    TextBlock.TextDecorationsProperty
+                )
+                    is not null
+            );
+
+        keyMark.Text.Should().Be(column.KeyMarkText);
+
+        if (logical)
+        {
+            keyMark
+                .TextDecorations.Should()
+                .BeSameAs(ColumnKeyMarkPalette.GetTextDecorations(column.KeyMark, isLogical: true));
+            keyMark.ToolTip.Should().Be(column.KeyMarkToolTip).And.NotBeNull();
+        }
+        else
+        {
+            keyMark.TextDecorations.Should().BeNullOrEmpty("本物の制約の標識は下線を引かない");
+            keyMark.ToolTip.Should().BeNull();
+        }
+    }
 
     /// <summary>
     /// キャンバスのリレーションの見える線（当たり判定の透明な線を除く）の破線を表明する（破線なら <see cref="RelationLineDash"/> の並び・実線なら空）

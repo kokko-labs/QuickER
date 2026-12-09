@@ -72,47 +72,77 @@ public class ForeignKeyReferentialActionTests
         ForeignKeyReferentialActionHelper.Parse(row.SqlText).Should().Be(row.ReadBack);
     }
 
-    /// <summary>表記ゆれの読みの 1 行（取込値などの文字列表現と、読んだ参照アクション）</summary>
+    /// <summary>
+    /// 表記ゆれの読みの 1 行（取込値などの文字列表現と、<see cref="ForeignKeyReferentialActionHelper.TryParse"/> の真偽と値・
+    /// <see cref="ForeignKeyReferentialActionHelper.Parse"/> の値）
+    /// </summary>
     /// <param name="Id">行の名前</param>
     /// <param name="Value">文字列表現</param>
-    /// <param name="Expected">読んだ参照アクション</param>
-    public sealed record ParseRow(string Id, string? Value, ForeignKeyReferentialAction Expected)
+    /// <param name="Recognized">TryParse の真偽</param>
+    /// <param name="TryParsed">TryParse が返す値</param>
+    /// <param name="Parsed">Parse の値</param>
+    public sealed record ParseRow(
+        string Id,
+        string? Value,
+        bool Recognized,
+        ForeignKeyReferentialAction TryParsed,
+        ForeignKeyReferentialAction Parsed
+    )
     {
         public override string ToString() => Id;
     }
 
-    /// <summary>前後の空白・アンダースコア・ハイフン・大文字小文字を吸収し、解釈できない値は NoAction へ倒す</summary>
+    /// <summary>
+    /// 前後の空白・アンダースコア・ハイフン・大文字小文字を吸収する。
+    /// TryParse は列挙の 4 つの値だけを真で読み、Parse は解釈できない値を NoAction へ倒す
+    /// </summary>
     public static TheoryData<ParseRow> ParseRows =>
         new()
         {
-            // SQL Server の取込（sys.foreign_keys）の形
-            new ParseRow("underscore", "SET_NULL", ForeignKeyReferentialAction.SetNull),
-            new ParseRow("hyphen-lower", "set-null", ForeignKeyReferentialAction.SetNull),
-            new ParseRow(
-                "padded-mixed-case",
-                " Set Default ",
-                ForeignKeyReferentialAction.SetDefault
-            ),
-            new ParseRow(
-                "underscore-set-default",
-                "SET_DEFAULT",
-                ForeignKeyReferentialAction.SetDefault
-            ),
-            new ParseRow("lower", "cascade", ForeignKeyReferentialAction.Cascade),
-            new ParseRow("underscore-no-action", "NO_ACTION", ForeignKeyReferentialAction.NoAction),
-            // 列挙に無い動作は NoAction
-            new ParseRow("unknown", "RESTRICT", ForeignKeyReferentialAction.NoAction),
-            new ParseRow("empty", "", ForeignKeyReferentialAction.NoAction),
-            new ParseRow("blank", "   ", ForeignKeyReferentialAction.NoAction),
-            new ParseRow("null", null, ForeignKeyReferentialAction.NoAction),
+            // 列挙の 4 つの値の SQL 表記
+            Read("no-action", "NO ACTION", ForeignKeyReferentialAction.NoAction),
+            Read("cascade", "CASCADE", ForeignKeyReferentialAction.Cascade),
+            Read("set-null", "SET NULL", ForeignKeyReferentialAction.SetNull),
+            Read("set-default", "SET DEFAULT", ForeignKeyReferentialAction.SetDefault),
+            // 表記ゆれ（SQL Server の取込〔sys.foreign_keys〕の _ の形・DBML の小文字の形を含む）
+            Read("underscore", "SET_NULL", ForeignKeyReferentialAction.SetNull),
+            Read("hyphen-lower", "set-null", ForeignKeyReferentialAction.SetNull),
+            Read("padded-mixed-case", " Set Default ", ForeignKeyReferentialAction.SetDefault),
+            Read("underscore-set-default", "SET_DEFAULT", ForeignKeyReferentialAction.SetDefault),
+            Read("lower", "cascade", ForeignKeyReferentialAction.Cascade),
+            Read("lower-no-action", "no action", ForeignKeyReferentialAction.NoAction),
+            Read("underscore-no-action", "NO_ACTION", ForeignKeyReferentialAction.NoAction),
+            Read("hyphen-no-action", "No-Action", ForeignKeyReferentialAction.NoAction),
+            // 列挙に無い動作・空は TryParse が偽で、Parse は NoAction
+            Unread("misspelled", "CASACDE"),
+            Unread("unknown", "RESTRICT"),
+            Unread("empty", ""),
+            Unread("blank", "   "),
+            Unread("null", null),
         };
 
+    private static ParseRow Read(string id, string value, ForeignKeyReferentialAction action) =>
+        new(id, value, Recognized: true, TryParsed: action, Parsed: action);
+
+    private static ParseRow Unread(string id, string? value) =>
+        new(
+            id,
+            value,
+            Recognized: false,
+            TryParsed: ForeignKeyReferentialAction.NoAction,
+            Parsed: ForeignKeyReferentialAction.NoAction
+        );
+
     [Theory(
-        DisplayName = "参照アクションの読みは表記ゆれを吸収し、解釈できない値は NoAction にする"
+        DisplayName = "参照アクションの読みは表記ゆれを吸収し、TryParse は列挙の値だけを読み、Parse は解釈できない値を NoAction にする"
     )]
     [MemberData(nameof(ParseRows))]
     public void Parse_AbsorbsSpellingVariants(ParseRow row)
     {
-        ForeignKeyReferentialActionHelper.Parse(row.Value).Should().Be(row.Expected);
+        var recognized = ForeignKeyReferentialActionHelper.TryParse(row.Value, out var action);
+
+        recognized.Should().Be(row.Recognized);
+        action.Should().Be(row.TryParsed);
+        ForeignKeyReferentialActionHelper.Parse(row.Value).Should().Be(row.Parsed);
     }
 }

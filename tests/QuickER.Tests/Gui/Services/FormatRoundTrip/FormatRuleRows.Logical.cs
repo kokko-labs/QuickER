@@ -12,51 +12,43 @@ internal static partial class FormatRuleRows
         [
             ExcelRule(
                     "excel-rule-logical-cell-is-read-ignoring-case",
-                    "Excel 取込: リレーション一覧の DB の制約の列の語は大文字小文字を区別せずに読む（logical も DB に作らないリレーション）"
+                    "Excel 取込: リレーション一覧の DB の制約の列の語は大文字小文字を区別せずに読む（logical は DB に作らない・PHYSICAL は DB に作るリレーション）"
                 )
                 .Workbook(
                     ExcelSampleWorkbook(
                         workbook =>
-                            DbConstraintCell(workbook, "FK_Child_Parent_Logical").Value = "logical",
+                        {
+                            DbConstraintCell(workbook, "FK_Child_Parent_Logical").Value = "logical";
+                            DbConstraintCell(workbook, "FK_Child_Parent_Backup").Value = "PHYSICAL";
+                        },
                         diagram: FormatShapeRows.LogicalRelationshipDiagram
                     )
                 )
-                .Expect(e => e.Imported.Count("Relationship *", 2).Single("LogicalRelationship *")),
+                .Expect(e =>
+                    e.Imported.Count("Relationship *", 2)
+                        .Single("LogicalRelationship *")
+                        .Single("ConstraintName * = FK_Child_Parent_Logical")
+                ),
+            // 空欄は Physical と同じ。キー欄も FK{n} に揃えた手書きの変更（キー欄だけ LFK{n} のままなら食い違いとして断る）
             ExcelRule(
                     "excel-rule-cleared-logical-cell-reads-real-relationship",
-                    "Excel 取込: DB の制約の列を空欄にしたリレーションは DB に作るリレーションとして読む"
+                    "Excel 取込: DB の制約の列を空欄にし、キー欄を FK{n} に揃えたリレーションは DB に作るリレーションとして読む"
                 )
                 .Workbook(
                     ExcelSampleWorkbook(
                         workbook =>
+                        {
                             DbConstraintCell(workbook, "FK_Child_Parent_Logical").Value =
-                                string.Empty,
-                        diagram: FormatShapeRows.LogicalRelationshipDiagram
-                    )
-                )
-                .Expect(e => e.Imported.Count("Relationship *", 2).None("LogicalRelationship *")),
-            ExcelRule(
-                    "excel-rule-workbook-without-db-constraint-column-reads-real-relationships",
-                    "Excel 取込: DB の制約の列を持たない書式のブック（見出しも値も無い）は、書式バージョンが同じまま、どのリレーションも DB に作るものとして読む"
-                )
-                .Workbook(
-                    ExcelSampleWorkbook(
-                        workbook =>
-                            RoleSheet(
-                                    workbook,
-                                    TableDefinitionDocumentLayout.RelationshipsDefinedName
-                                )
-                                .Column(
-                                    TableDefinitionDocumentLayout.RelationshipDbConstraintColumn
-                                )
-                                .Clear(),
+                                string.Empty;
+                            KeyCell(workbook, "Child", "ParentId").Value = "FK1";
+                        },
                         diagram: FormatShapeRows.LogicalRelationshipDiagram
                     )
                 )
                 .Expect(e => e.Imported.Count("Relationship *", 2).None("LogicalRelationship *")),
             ExcelRule(
                     "excel-rule-unknown-db-constraint-value-is-rejected",
-                    "Excel 取込: DB の制約の列の空欄でも Logical でもない値は、関係の表記と同じく行を名指しして断る"
+                    "Excel 取込: DB の制約の列の空欄でも Physical・Logical でもない値は、関係の表記と同じく行を名指しして断る"
                 )
                 .Workbook(
                     ExcelSampleWorkbook(
@@ -119,6 +111,81 @@ internal static partial class FormatRuleRows
                         string.Format(Strings.TableDoc_UniqueConstraintMixedLogical, "Customer", 3)
                     )
                 ),
+            ExcelRule(
+                    "excel-rule-lfk-label-with-real-relationship-is-rejected",
+                    "Excel 取込: DB に作るリレーションしか無い子の列のキー欄の LFK{n} は、リレーション一覧と食い違うのでテーブル・行・ラベルを名指しして断る"
+                )
+                .Workbook(
+                    ExcelSampleWorkbook(
+                        workbook => KeyCell(workbook, "Child", "BackupParentId").Value = "LFK2",
+                        diagram: FormatShapeRows.LogicalRelationshipDiagram
+                    )
+                )
+                .Rejects(
+                    InvalidData(
+                        string.Format(
+                            Strings.TableDoc_ForeignKeyLogicalMismatch,
+                            "Child",
+                            TableDefinitionDocumentLayout.DetailColumnDataStartRow + 2,
+                            "LFK2"
+                        )
+                    )
+                ),
+            ExcelRule(
+                    "excel-rule-fk-label-with-only-logical-relationship-is-rejected",
+                    "Excel 取込: DB に作らないリレーションしか無い子の列のキー欄の FK{n} は、リレーション一覧と食い違うのでテーブル・行・ラベルを名指しして断る"
+                )
+                .Workbook(
+                    ExcelSampleWorkbook(
+                        workbook => KeyCell(workbook, "Child", "ParentId").Value = "FK1",
+                        diagram: FormatShapeRows.LogicalRelationshipDiagram
+                    )
+                )
+                .Rejects(
+                    InvalidData(
+                        string.Format(
+                            Strings.TableDoc_ForeignKeyLogicalMismatch,
+                            "Child",
+                            TableDefinitionDocumentLayout.DetailColumnDataStartRow + 1,
+                            "FK1"
+                        )
+                    )
+                ),
+            ExcelRule(
+                    "excel-rule-lfk-label-without-relationship-reads-foreign-key-marker",
+                    "Excel 取込: リレーションの無い列のキー欄の LFK{n} は、番号なしの FK と同じく外部キーの印だけとして読み、検査しない"
+                )
+                .Workbook(
+                    ExcelSampleWorkbook(
+                        workbook => CustomerKeyCell(workbook, "Region").Value = "LFK9/LUQ3",
+                        diagram: FormatShapeRows.LogicalUniqueDiagram
+                    )
+                )
+                .Expect(e =>
+                    e.Imported.Single("ForeignKeyMarker Customer.Region")
+                        .Single("LogicalUnique Customer(Name,Region)")
+                        .None("Relationship *")
+                ),
+            ExcelRule(
+                    "excel-rule-fk-after-other-letter-is-not-read",
+                    "Excel 取込: 前に文字が続く FK{n}（XFK1）・LFK{n}（XLFK2）は外部キーのラベルとして読まず、食い違いの検査に数えない（LFK1 の中の FK1 を本物のラベルとして読まないのと同じ判定）"
+                )
+                .Workbook(
+                    ExcelSampleWorkbook(
+                        workbook =>
+                        {
+                            KeyCell(workbook, "Child", "ParentId").Value = "XFK1";
+                            KeyCell(workbook, "Child", "BackupParentId").Value = "XLFK2";
+                        },
+                        diagram: FormatShapeRows.LogicalRelationshipDiagram
+                    )
+                )
+                .Expect(e =>
+                    e.Imported.Count("Relationship *", 2)
+                        .Single("LogicalRelationship *")
+                        .Single("ForeignKeyMarker Child.ParentId")
+                        .Single("ForeignKeyMarker Child.BackupParentId")
+                ),
         ];
 
     /// <summary>リレーション一覧で制約名が指定の名前の行の、DB の制約の列のセル</summary>
@@ -127,9 +194,13 @@ internal static partial class FormatRuleRows
             .Cell(TableDefinitionDocumentLayout.RelationshipDbConstraintColumn);
 
     /// <summary>詳細シート Customer の、指定のカラムの行のキー欄（6 列目）のセル（書き換える前の値があることを確かめる）</summary>
-    private static IXLCell CustomerKeyCell(XLWorkbook workbook, string columnName)
+    private static IXLCell CustomerKeyCell(XLWorkbook workbook, string columnName) =>
+        KeyCell(workbook, "Customer", columnName);
+
+    /// <summary>指定の詳細シートの、指定のカラムの行のキー欄（6 列目）のセル（書き換える前の値があることを確かめる）</summary>
+    private static IXLCell KeyCell(XLWorkbook workbook, string sheetName, string columnName)
     {
-        var sheet = workbook.Worksheet("Customer");
+        var sheet = workbook.Worksheet(sheetName);
 
         for (var row = TableDefinitionDocumentLayout.DetailColumnDataStartRow; ; row++)
         {

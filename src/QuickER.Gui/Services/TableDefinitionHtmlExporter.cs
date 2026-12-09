@@ -300,7 +300,9 @@ public static class TableDefinitionHtmlExporter
                 L(nameof(Strings.TableDoc_Header_Relation)),
                 // ON DELETE / ON UPDATE は SQL 用語のためリテラル維持
                 "ON DELETE",
-                "ON UPDATE"
+                "ON UPDATE",
+                L(nameof(Strings.TableDoc_Header_DbConstraint)),
+                L(nameof(Strings.TableDoc_Header_GraphSave))
             );
             builder.AppendLine("<tbody>");
 
@@ -344,6 +346,12 @@ public static class TableDefinitionHtmlExporter
                 );
                 builder.AppendLine($"<td>{Encode(relationship.OnDelete.ToDisplayText())}</td>");
                 builder.AppendLine($"<td>{Encode(relationship.OnUpdate.ToDisplayText())}</td>");
+                builder.AppendLine(
+                    $"<td>{Encode(TableDefinitionContentBuilder.GetDbConstraintCellText(relationship))}</td>"
+                );
+                builder.AppendLine(
+                    $"<td>{Encode(TableDefinitionContentBuilder.GetGraphSaveCellText(relationship))}</td>"
+                );
                 builder.AppendLine("</tr>");
             }
 

@@ -242,15 +242,33 @@ public static class DiagramVectorRenderer
             // キー標識（PK > FK > UQ の優先度は ColumnViewModel.KeyMark が 1 本化して決める）
             if (KeyMarkBrush(column.KeyMark) is { } keyMarkBrush)
             {
-                dc.DrawText(
-                    CreateText(
-                        column.KeyMarkText,
-                        BodyFontSize,
-                        KeyIndicatorTypeface,
-                        keyMarkBrush
-                    ),
-                    new Point(6, row.TextTop)
+                var keyMarkText = CreateText(
+                    column.KeyMarkText,
+                    BodyFontSize,
+                    KeyIndicatorTypeface,
+                    keyMarkBrush
                 );
+                dc.DrawText(keyMarkText, new Point(6, row.TextTop));
+
+                // 論理の標識は標識の色の破線の下線（位置と幅はキャンバス・SVG と同じ ColumnKeyMarkPalette の定数）
+                if (
+                    column.KeyMarkIsLogical
+                    && ColumnKeyMarkPalette.GetUnderlinePen(column.KeyMark) is { } underlinePen
+                )
+                {
+                    var underlineY =
+                        row.TextTop
+                        + keyMarkText.Baseline
+                        + ColumnKeyMarkPalette.LogicalUnderlineOffset;
+                    dc.DrawLine(
+                        underlinePen,
+                        new Point(6, underlineY),
+                        new Point(
+                            6 + ColumnKeyMarkPalette.GetUnderlineWidth(column.KeyMark),
+                            underlineY
+                        )
+                    );
+                }
             }
 
             dc.DrawText(

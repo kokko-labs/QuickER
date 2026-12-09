@@ -134,6 +134,14 @@ public class TrackedPropertyUndoExhaustiveTests : IDisposable
             Exclusion.OutsideHistory,
             "一意制約から導出する表示状態（キー欄の UQ）"
         ),
+        ["ColumnViewModel.IsLogicalOnlyUniqueConstraintMember"] = (
+            Exclusion.OutsideHistory,
+            "一意制約の論理の印から導出する表示状態（キー欄の UQ の論理の装い）"
+        ),
+        ["ColumnViewModel.IsLogicalOnlyForeignKey"] = (
+            Exclusion.OutsideHistory,
+            "リレーションの論理の印から導出する表示状態（キー欄の FK の論理の装い）"
+        ),
         ["ColumnViewModel.IsIdentity"] = (
             Exclusion.DedicatedCommand,
             "ChangeTargetDbmsCommand（対象 DBMS の切替で印を外す。図の読込でだけ付く）"

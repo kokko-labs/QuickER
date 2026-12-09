@@ -107,6 +107,12 @@ internal static partial class SourceRules
                     "Excel 定義書の関係の表記（1:1 / N:1 / N:N）から種別を読む＝列挙子の名前を読むツール引数とは別の書式"
                 ),
                 new(
+                    "src/QuickER.Gui/Services/TableDefinitionDocumentExporter.cs",
+                    "Enum.GetValues<RelationshipType>",
+                    1,
+                    "Excel 定義書の関係の列の入力規則のリストを全種別の表記から作る＝名前を読まない書き出し"
+                ),
+                new(
                     "src/QuickER.AI/AiErrorMessageLocalizer.cs",
                     "TryGetProperty の out の値の ValueKind と String の比較",
                     2,
