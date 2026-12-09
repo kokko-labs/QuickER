@@ -160,8 +160,12 @@ public static class QueryToolEnglishFormatter
                 $"'condition' is used only when implementation is 'dsl' (got '{d.Detail}'); the condition was not saved.",
             QueryToolDiagnosticCode.SqlImplementationWithoutSql =>
                 "implementation is 'sql' but no SQL was given for any dialect, so the generated code leaves the method to be written by hand (partial class) for every dialect.",
-            QueryToolDiagnosticCode.OrderByIgnoredForImplementation =>
-                $"'order_by' is applied only when implementation is 'dsl' (got '{d.Detail}'); the ordering was saved, but the generated method does not use it.",
+            QueryToolDiagnosticCode.OrderByRequiresDsl =>
+                $"'order_by' is allowed only when implementation is 'dsl' (got '{d.Detail}').",
+            QueryToolDiagnosticCode.ScalarTypeRequiresScalar =>
+                $"'scalar_type' is allowed only when returns is 'scalar' (got '{d.Detail}').",
+            QueryToolDiagnosticCode.ProjectionFieldsRequireProjection =>
+                $"'fields' and 'result_type_name' are allowed only when returns is 'projection' (got '{d.Detail}').",
             QueryToolDiagnosticCode.SqlDialectNotImplemented =>
                 $"The code generator implements raw SQL only for {string.Join(", ", CodeGenerationOptions.SupportedRepositoryDialects)}; the SQL for '{d.Dialect}' was saved, but for that dialect the method is generated as a contract to write by hand (partial class).",
             QueryToolDiagnosticCode.SqlDialectDuplicate =>
@@ -177,6 +181,8 @@ public static class QueryToolEnglishFormatter
                 $"includes table '{d.Table}' is related to this table by more than one relationship ({d.Detail}); give 'constraint_name' to choose one.",
             QueryToolDiagnosticCode.IncludeUnsupportedShape =>
                 $"'includes' is allowed only when returns is 'list' or 'single' and implementation is 'dsl' (got {d.Detail}).",
+            QueryToolDiagnosticCode.IncludeGraphUnsupportedShape =>
+                $"'include_graph' is allowed only when returns is 'list' or 'single' and implementation is 'dsl' (got {d.Detail}).",
             QueryToolDiagnosticCode.IncludeRelatedKeyNotSingle =>
                 $"includes table '{d.Table}' does not have a single-column primary key; the generated repositories and the in-memory store read the rows an Include reaches by a single key, so it cannot be included.",
             QueryToolDiagnosticCode.IncludeDuplicate =>
@@ -239,6 +245,11 @@ public static class QueryToolEnglishFormatter
             var parts = query.Includes.Select(DescribeInclude);
             sb.Append(ToolResponseText.ToSingleLine($"      includes: {string.Join(", ", parts)}"))
                 .Append('\n');
+        }
+
+        if (query.IncludeGraph)
+        {
+            sb.Append("      include graph: yes").Append('\n');
         }
 
         if (query.Returns == QueryReturnShape.Projection)

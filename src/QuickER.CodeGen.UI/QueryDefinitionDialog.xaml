@@ -614,6 +614,13 @@
                         TextWrapping="Wrap"
                         Text="{x:Static res:Strings.QueryDialog_IncludesHint}"
                       />
+                      <CheckBox
+                        Margin="0,6,0,0"
+                        AutomationProperties.AutomationId="QueryField_IncludeGraph"
+                        Content="{x:Static res:Strings.QueryDialog_IncludeGraph}"
+                        ToolTip="{x:Static res:Strings.QueryDialog_IncludeGraphHint}"
+                        IsChecked="{Binding IncludeGraph}"
+                      />
                       <TextBlock
                         Margin="0,6,0,0"
                         Foreground="{StaticResource MutedText}"

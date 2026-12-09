@@ -71,7 +71,9 @@ docs 不在の外部エージェントが config を自己発見的に書ける�
   - 生 SQL（`RawSqlAnalyzer`。未宣言は拒否、未使用・複文は警告のみ）
   - 構造と、生成で必ずエラーになる構造規則（`QueryDefinitionRules.Validate`）
 - `QueryDefinitionRules.Validate` は生成器・GUI のクエリ定義ダイアログと判定も文言も共有する。ガード：`QueryToolGenerationRuleTests`（同じ定義を生成器と `set_query` の両方へ流して照合）。
-- `order_by` は list / single / projection のみ。implementation が sql 以外のときの `sql` は保存しない（GUI のクエリ定義ダイアログと同じ）。方式に合わない入力と、SQL 無しの sql 方式は警告のみ。
+- `order_by` は list / single / projection の簡易 DSL のみ。implementation が sql 以外のときの `sql`・dsl 以外のときの `condition` は保存しない警告（GUI のクエリ定義ダイアログと同じ図の中身）。SQL 無しの sql 方式も警告のみ。
+- 戻り形・実装方式で使わない欄は断る（`QueryToolCore` のエラー）：sql・manual の `order_by`（`OrderByRequiresDsl`）・scalar でない `scalar_type`（`ScalarTypeRequiresScalar`）・projection でない `fields` / `result_type_name`（`ProjectionFieldsRequireProjection`）・使えない形の `includes` / `include_graph`（`IncludeUnsupportedShape`・`IncludeGraphUnsupportedShape`）。GUI のクエリ定義ダイアログはこれらを表示せず書き出さないので、図の中身をそろえ、エージェントに入力の誤りを知らせる（保存せずに警告だけだと、エージェントが並び順・型・ナビゲーションの指定が消えたことに気づきにくい）。ガード：`ToolScenarioTests`（行 `query-set-order-by-with-sql-implementation-fails-sqlite`・`query-set-order-by-with-manual-implementation-fails-sqlite`・`query-set-scalar-type-with-list-fails-sqlite`・`query-set-fields-with-list-fails-sqlite`・`query-set-result-type-name-with-single-fails-sqlite`・`query-set-include-graph-count-dsl-unsupported-shape-fails-sqlite`。両ホスト）。mutation 実証済み（4 つの判定を 1 つずつ外すと赤）
+- `include_graph`（真偽値）は名前付きクエリの印 `IncludeGraph` を保存し、`list_queries` は印のあるクエリに `include graph: yes` を書く（→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「一緒に取るナビゲーション（Include）」）。
 - パラメータの `omit_when`（簡易 DSL）と `allow_null`（生 SQL・手動実装のスカラー）は、方式に合わなければ `QueryDefinitionRules.Validate`（`OmissionRequiresDsl`・`AllowNullRequiresSqlOrManual`・`AllowNullOnList`）で断る。GUI のクエリ定義ダイアログは同じ形で欄を表示せず書き出さない（→ `src/QuickER.CodeGen.UI/CLAUDE.md`「クエリ定義ダイアログの欄の表示と書き出し」）。`list_queries` は印を `set_query` の綴りのまま ` (omit_when: null)`・` (allow_null)` で書く。規則の詳細は `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「省略できるパラメータ」「null を許すパラメータ（生 SQL・手動実装）」。
 - 型トークンの内容検証は生成時に任せる（方言非依存を保つ）。
 

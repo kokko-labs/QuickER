@@ -437,6 +437,7 @@ public static class BackendParityFixtureDefinition
         AddSelfReferenceTable(diagram);
         AddCompositeForeignKeyTables(diagram);
         AddGraphSaveExcludedNoteTable(diagram);
+        AddIncludeGraphQueries(diagram);
 
         return diagram;
     }
@@ -935,6 +936,98 @@ public static class BackendParityFixtureDefinition
                     new QueryInclude
                     {
                         RelationshipId = RelContactWatcher,
+                        End = QueryIncludeEnd.Parent,
+                    },
+                },
+            }
+        );
+    }
+
+    private static readonly Guid QueryCustomerWithGraph = new(
+        "b9500000-0000-0000-0000-000000000007"
+    );
+    private static readonly Guid QueryCustomersWithGraphAndNotes = new(
+        "b9500000-0000-0000-0000-000000000008"
+    );
+    private static readonly Guid QueryOrderWithGraphAndCustomer = new(
+        "b9500000-0000-0000-0000-000000000009"
+    );
+
+    /// <summary>
+    /// 集約をまとめて読む印（<see cref="QueryDefinition.IncludeGraph"/>）の名前付きクエリを足す（named-query-include-graph-* のシナリオ）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 顧客の集約は、注文 → 明細の 2 段と、連絡先の一覧 5 本（owner・watcher・backup・fallback・customer_code の役割名）。自己参照の
+    /// 紹介の一覧と、グラフ保存の対象にしない <c>customer_notes</c> は辿らない。印だけの単一 <c>FindWithGraph</c>、印と Include の一覧
+    /// <c>ListWithGraphAndNotes</c>（注文の一覧は集約の節へ合流し、<c>CustomerNotes</c> は Include で読む）、注文の印と根の親参照の単一
+    /// <c>FindWithGraphAndCustomer</c> の 3 本。
+    /// </para>
+    /// </remarks>
+    private static void AddIncludeGraphQueries(ErDiagram diagram)
+    {
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryCustomerWithGraph,
+                EntityId = CustomerId,
+                Name = "FindWithGraph",
+                Returns = QueryReturnShape.Single,
+                IncludeGraph = true,
+                Parameters =
+                {
+                    new QueryParameter { Name = "customerId", Type = "int32" },
+                },
+                Condition = "customer_id = @customerId",
+            }
+        );
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryCustomersWithGraphAndNotes,
+                EntityId = CustomerId,
+                Name = "ListWithGraphAndNotes",
+                Returns = QueryReturnShape.List,
+                IncludeGraph = true,
+                Parameters =
+                {
+                    new QueryParameter { Name = "minId", Type = "int32" },
+                },
+                Condition = "customer_id >= @minId",
+                OrderBy = { new QueryOrdering { ColumnId = CustomerPkColId } },
+                Includes =
+                {
+                    new QueryInclude
+                    {
+                        RelationshipId = RelCustomerOrders,
+                        End = QueryIncludeEnd.Child,
+                    },
+                    new QueryInclude
+                    {
+                        RelationshipId = RelCustomerNotes,
+                        End = QueryIncludeEnd.Child,
+                    },
+                },
+            }
+        );
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryOrderWithGraphAndCustomer,
+                EntityId = OrderId,
+                Name = "FindWithGraphAndCustomer",
+                Returns = QueryReturnShape.Single,
+                IncludeGraph = true,
+                Parameters =
+                {
+                    new QueryParameter { Name = "orderId", Type = "int32" },
+                },
+                Condition = "order_id = @orderId",
+                Includes =
+                {
+                    new QueryInclude
+                    {
+                        RelationshipId = RelCustomerOrders,
                         End = QueryIncludeEnd.Parent,
                     },
                 },

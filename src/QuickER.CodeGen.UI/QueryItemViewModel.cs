@@ -87,6 +87,7 @@ public partial class QueryItemViewModel : ObservableObject
                 : string.Empty;
             _sqliteSql = source.Sql.TryGetValue("sqlite", out var sqlite) ? sqlite : string.Empty;
             _resultTypeName = source.ResultTypeName ?? string.Empty;
+            _includeGraph = source.IncludeGraph;
 
             foreach (var parameter in source.Parameters)
             {
@@ -192,6 +193,11 @@ public partial class QueryItemViewModel : ObservableObject
     /// <summary>戻り形が射影のときの DTO 型名</summary>
     [ObservableProperty]
     private string _resultTypeName;
+
+    /// <summary>グラフ保存が書く集約（子の一覧を孫まで）を結果の行と一緒に読むか（IncludeGraph）</summary>
+    /// <remarks>Include と同じく <see cref="IsIncludeEditable"/> のときだけ表示し、書き出す（画面の値は保つ）。</remarks>
+    [ObservableProperty]
+    private bool _includeGraph;
 
     // ===== 子コレクション =====
 
@@ -502,6 +508,8 @@ public partial class QueryItemViewModel : ObservableObject
         _notifyParent?.Invoke();
     }
 
+    partial void OnIncludeGraphChanged(bool value) => _notifyParent?.Invoke();
+
     partial void OnConditionChanged(string value) => ValidateCondition();
 
     partial void OnSqlServerSqlChanged(string value) => ValidateSql();
@@ -715,6 +723,7 @@ public partial class QueryItemViewModel : ObservableObject
                     .ToList()
                 : [],
             Includes = BuildIncludes(),
+            IncludeGraph = IsIncludeEditable && IncludeGraph,
         };
     }
 

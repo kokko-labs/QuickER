@@ -403,7 +403,8 @@ internal static class QueryToolFormatterRows
                             HasPaging: false,
                             ResultTypeName: null,
                             Fields: [],
-                            Includes: []
+                            Includes: [],
+                            IncludeGraph: false
                         ),
                     ]
                 ),
@@ -445,6 +446,46 @@ internal static class QueryToolFormatterRows
             .Contains(
                 "parameters: id: int32, since: date (omit_when: null), keyword: string(50) (omit_when: null_or_empty), note: string(50) (allow_null)"
             );
+
+        // 集約をまとめて読む印は、印のあるクエリにだけ 1 行で出す（印の無い上の一覧には出ない）
+        var graphListing = listing with
+        {
+            Groups =
+            [
+                listing.Groups[0] with
+                {
+                    Queries = [listing.Groups[0].Queries[0] with { IncludeGraph = true }],
+                },
+            ],
+        };
+
+        foreach (
+            var (kind, suffix, line) in new[]
+            {
+                (QueryToolFormatterKind.English, "english", "include graph: yes"),
+                (QueryToolFormatterKind.LocalizedEn, "localized-en", "include graph: yes"),
+                (QueryToolFormatterKind.LocalizedJa, "localized-ja", "集約をまとめて読む: あり"),
+            }
+        )
+        {
+            yield return Row(
+                    $"formatter-listing-include-graph-{suffix}",
+                    "list_queries は IncludeGraph の印のあるクエリに印の行を出す",
+                    kind,
+                    f => f.Listing(graphListing)
+                )
+                .Contains(line);
+            yield return Row(
+                    $"formatter-listing-without-include-graph-{suffix}",
+                    "list_queries は IncludeGraph の印の無いクエリに印の行を出さない",
+                    kind,
+                    f =>
+                        f.Listing(listing).Contains(line, StringComparison.Ordinal)
+                            ? line
+                            : "absent"
+                )
+                .Exact("absent");
+        }
 
         yield return Row(
                 "formatter-listing-is-culture-invariant-english",

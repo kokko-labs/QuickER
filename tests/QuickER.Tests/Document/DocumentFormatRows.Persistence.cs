@@ -719,6 +719,88 @@ internal static partial class DocumentFormatRows
     }
 
     /// <summary>
+    /// 名前付きクエリの集約をまとめて読む印（<see cref="QueryDefinition.IncludeGraph"/>）の往復と、印のキーの無い JSON の読み込み
+    /// </summary>
+    /// <remarks>
+    /// <para><see cref="DiagramDocument.Version"/> は据え置き（1 のまま）。印は真のときだけ書き、キーの無い JSON は偽として読める。</para>
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<FormatCase>> QueryIncludeGraphRows() =>
+        [
+            Row(
+                "roundtrip-query-include-graph-preserved-and-false-omitted",
+                "Save → Load で集約をまとめて読む印が往復し、ファイルには真の印だけが書かれる",
+                new FormatCase
+                {
+                    Stage = FormatStage.RoundTrip,
+                    Result = FormatResult.Loaded,
+                    Document = () => QueryIncludeGraphDocument(),
+                    Expect = o =>
+                    {
+                        o.Loaded!.Schema.Queries.Select(q => q.IncludeGraph)
+                            .Should()
+                            .Equal(true, false);
+                        o.FileText.Should().Contain("\"IncludeGraph\": true");
+                        o.FileText.Should().NotContain("\"IncludeGraph\": false");
+                        System
+                            .Text.RegularExpressions.Regex.Count(o.FileText!, "\"IncludeGraph\"")
+                            .Should()
+                            .Be(1);
+                    },
+                }
+            ),
+            Row(
+                "load-json-without-include-graph-yields-false",
+                "IncludeGraph の無い JSON のクエリは集約を読まないとして読める",
+                new FormatCase
+                {
+                    Stage = FormatStage.Load,
+                    Result = FormatResult.Loaded,
+                    Json = QueryParameterOmissionJson(omitWhen: null),
+                    Expect = o =>
+                        o.Loaded!.Schema.Queries.Should()
+                            .ContainSingle()
+                            .Which.IncludeGraph.Should()
+                            .BeFalse(),
+                }
+            ),
+        ];
+
+    /// <summary>印のある一覧のクエリと印の無い一覧のクエリを 1 つずつ持つ図（Orders の ListWithGraph・ListPlain）</summary>
+    private static DiagramDocument QueryIncludeGraphDocument()
+    {
+        var orders = new Entity
+        {
+            TableName = "Orders",
+            Columns =
+            {
+                new Column
+                {
+                    Name = "Id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                },
+            },
+        };
+
+        QueryDefinition List(string name, bool includeGraph) =>
+            new()
+            {
+                EntityId = orders.Id,
+                Name = name,
+                Returns = QueryReturnShape.List,
+                IncludeGraph = includeGraph,
+            };
+
+        return SchemaOnly(
+            new ErDiagram
+            {
+                Entities = { orders },
+                Queries = { List("ListWithGraph", true), List("ListPlain", false) },
+            }
+        );
+    }
+
+    /// <summary>
     /// 主キーの順序と一意制約の往復と、そのキーの無い JSON の読み込み
     /// </summary>
     /// <remarks>

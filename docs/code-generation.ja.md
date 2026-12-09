@@ -889,7 +889,7 @@ SELECT * FROM orders WHERE (@memo IS NULL OR memo = @memo)
 | パラメータの項を外す印 | 簡易 DSL |
 | パラメータの「null を許す」 | 生 SQL・手動実装 |
 | 並び順 | 簡易 DSL で、戻り値が一覧・単一・射影 |
-| Include（一緒に取得） | 簡易 DSL で、戻り値が一覧・単一 |
+| Include（一緒に取得）と「集約をまとめて読む（IncludeGraph）」 | 簡易 DSL で、戻り値が一覧・単一 |
 | ページング | 戻り値が一覧・射影 |
 | 射影のフィールドと結果型名 | 戻り値が射影 |
 | スカラーの型 | 戻り値がスカラー |
@@ -907,6 +907,13 @@ SELECT * FROM orders WHERE (@memo IS NULL OR memo = @memo)
 自己参照のリレーションは子の端だけを持ちます。
 深さは 1 で、読んだ行のナビゲーションはその先へ辿りません。
 もっと深く読むときは `Query()` に自分で書いてください（`Include(...).ThenInclude(...)`）。
+
+名前付きクエリは、グラフ保存が書く集約もまとめて読めます（クエリ定義ダイアログの「集約をまとめて読む（IncludeGraph）」、MCP の `set_query` の `include_graph`）。
+生成するメソッドは `Query()` の直後に `.IncludeGraph()` を呼び、その後ろにナビゲーションを並べます。
+そのため、グラフ保存が書く子の一覧を孫まで読み、指定したナビゲーションはそれに足されます（[グラフ取得](#グラフ取得includegraph)）。
+集約がすでに読むナビゲーションを指定すると、集約の側へまとまります。
+親参照や、グラフ保存が書かない子も読みたいときは、ナビゲーションとして指定してください。
+この印もナビゲーションと同じ規則に従い、ほかの形のクエリは警告が 1 件出て、印なしで生成します。
 
 ナビゲーションを読めるのは、エンティティの行を返し（`list` か `single`）、簡易 DSL で実装したクエリだけです。
 生 SQL で読めないのは、SQL Server の Repository が `Include` を QuickER の組み立てる 1 本の SQL で読むためです。
@@ -1217,7 +1224,7 @@ var one = await orders.Query().IncludeGraph().GetByIdAsync(1000);   // キー指
 - 深い階層・広い図では取得量が相応に大きくなります。
   SQL Server はグラフ全体を 1 本のネスト JSON クエリで取得するため（SQLite は階層ごとの分割クエリ）、一部の子だけでよい場面では手動の `Include` で絞ってください。
 - `WithUnboundedBinary()` とは併用できません（`Include` と同じ排他）。
-  リモート面（`I{Entity}RemoteRepository`）には `Query()` が無いため、`IncludeGraph` もリモートでは使えません。
+  リモート面（`I{Entity}RemoteRepository`）には `Query()` がありません。リモートでグラフを読むときは、名前付きクエリに IncludeGraph の印を付けてください（[名前付きクエリで一緒に読むナビゲーション](#名前付きクエリで一緒に読むナビゲーション)）。
 
 > **注意**：カスケード閉包は、DB の参照アクション（ON DELETE）とは独立したアプリ側の概念です。
 > 子方向のナビゲーションは、外部キーが `ON DELETE CASCADE` でも `NO ACTION` でも（何も指定していなくても）すべて閉包に入ります。

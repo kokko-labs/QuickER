@@ -253,30 +253,96 @@ internal static partial class ToolScenarioRows
     /// <summary>入力の扱い（使われない入力は警告で知らせ断らない・食い違いは断る・どのテーブルにも属さないクエリ）</summary>
     private static IEnumerable<ToolRow> QueryInputRuleRows()
     {
-        yield return Row(
-                "query-input-order-by-with-non-dsl-implementation-is-warned-sqlite",
-                "生 SQL・手動実装で order_by を指定したら、生成で使われないことを警告で知らせる（保存は GUI と同じく行う）"
-            )
-            .Dialect("sqlite")
-            .Base(OrdersWithoutMemo)
-            .Call(
-                QueryToolCore.SetQueryToolName,
-                new
-                {
-                    table_name = "orders",
-                    query_name = "Latest",
-                    returns = "list",
-                    implementation = "manual",
-                    order_by = new[] { new { column = "order_id", descending = true } },
-                },
-                e =>
-                    e.Ok()
-                        .Wrote()
-                        .CoreWarningsContain(
-                            QueryToolDiagnosticCode.OrderByIgnoredForImplementation
-                        )
-                        .Schema.Kind("qdef", "qdef orders.Latest List * order=(@order_id desc) *")
-            );
+        // 戻り形・実装方式で使わない欄は断る（GUI のクエリ定義ダイアログは表示せず書き出さない）
+        foreach (var implementation in new[] { "sql", "manual" })
+        {
+            yield return Row(
+                    $"query-set-order-by-with-{implementation}-implementation-fails-sqlite",
+                    $"implementation={implementation} の order_by は断る（並び順は簡易 DSL だけ）"
+                )
+                .Dialect("sqlite")
+                .Base(OrdersWithoutMemo)
+                .Call(
+                    QueryToolCore.SetQueryToolName,
+                    new
+                    {
+                        table_name = "orders",
+                        query_name = "Latest",
+                        returns = "list",
+                        implementation,
+                        order_by = new[] { new { column = "order_id", descending = true } },
+                    },
+                    e =>
+                        e.Fails()
+                            .Unchanged()
+                            .Core.Status(QueryToolStatus.ValidationFailed)
+                            .Core.Errors(QueryToolDiagnosticCode.OrderByRequiresDsl)
+                );
+        }
+
+        foreach (
+            var (shape, returns, scalarType, field, resultTypeName, code) in new (
+                string,
+                string,
+                string?,
+                string?,
+                string?,
+                QueryToolDiagnosticCode
+            )[]
+            {
+                (
+                    "scalar-type-with-list",
+                    "list",
+                    "int32",
+                    null,
+                    null,
+                    QueryToolDiagnosticCode.ScalarTypeRequiresScalar
+                ),
+                (
+                    "fields-with-list",
+                    "list",
+                    null,
+                    "Id",
+                    null,
+                    QueryToolDiagnosticCode.ProjectionFieldsRequireProjection
+                ),
+                (
+                    "result-type-name-with-single",
+                    "single",
+                    null,
+                    null,
+                    "OrderRow",
+                    QueryToolDiagnosticCode.ProjectionFieldsRequireProjection
+                ),
+            }
+        )
+        {
+            yield return Row(
+                    $"query-set-{shape}-fails-sqlite",
+                    $"returns={returns} の {shape} は断る（スカラーの型はスカラー、射影の欄は射影だけ）"
+                )
+                .Dialect("sqlite")
+                .Base(OrdersWithoutMemo)
+                .Call(
+                    QueryToolCore.SetQueryToolName,
+                    new
+                    {
+                        table_name = "orders",
+                        query_name = "Latest",
+                        returns,
+                        scalar_type = scalarType,
+                        result_type_name = resultTypeName,
+                        fields = field is null
+                            ? null
+                            : new[] { new { name = field, source_column = "order_id" } },
+                    },
+                    e =>
+                        e.Fails()
+                            .Unchanged()
+                            .Core.Status(QueryToolStatus.ValidationFailed)
+                            .Core.Errors(code)
+                );
+        }
 
         yield return Row(
                 "query-input-unknown-dialect-key-with-dsl-is-only-warned-sqlite",

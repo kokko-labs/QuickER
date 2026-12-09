@@ -250,6 +250,7 @@ internal static partial class CodegenCases
                 .. ColumnTextRows(),
                 .. NullablePrimaryKeyRows(),
                 .. QueryIncludeRows(),
+                .. QueryIncludeGraphRows(),
                 .. QueryOptionalRows(),
                 .. QueryAllowNullRows(),
                 .. ReferenceCheckRows(),

@@ -240,6 +240,134 @@ internal static partial class ToolScenarioRows
                 );
         }
 
+        // include_graph：一覧・単一の簡易 DSL で保存し（includes と重ねられる）、ほかの形は断る。省けば印を持たない
+        yield return Row(
+                "query-set-include-graph-with-includes-saves-sqlite",
+                "set_query: include_graph は includes と重ねて保存する"
+            )
+            .Dialect("sqlite")
+            .Base(CustomersOrdersRelated)
+            .Call(
+                QueryToolCore.SetQueryToolName,
+                new
+                {
+                    table_name = "customers",
+                    query_name = "Find",
+                    returns = "single",
+                    include_graph = true,
+                    includes = new[]
+                    {
+                        new { table = "orders", constraint_name = "FK_orders_customers" },
+                    },
+                },
+                e =>
+                    e.Ok()
+                        .Wrote()
+                        .Core.Status(QueryToolStatus.Success)
+                        .Core.Errors()
+                        .Schema.Kind(
+                            "qdef",
+                            "qdef customers.Find Single id=* impl=Dsl scalar=- result=- cond=- params=() order=() paging=False fields=() sql=() desc=\"\" include=(customers->orders:Child) include-graph"
+                        )
+            );
+
+        yield return Row(
+                "query-set-include-graph-false-is-not-stored-sqlite",
+                "set_query: include_graph の false は印を持たない（省いたときと同じ）"
+            )
+            .Dialect("sqlite")
+            .Base(CustomersOrdersRelated)
+            .Call(
+                QueryToolCore.SetQueryToolName,
+                new
+                {
+                    table_name = "orders",
+                    query_name = "Find",
+                    returns = "list",
+                    include_graph = false,
+                },
+                e =>
+                    e.Ok()
+                        .Wrote()
+                        .Core.Errors()
+                        .Schema.Kind(
+                            "qdef",
+                            "qdef orders.Find List id=* impl=Dsl scalar=- result=- cond=- params=() order=() paging=False fields=() sql=() desc=\"\""
+                        )
+            );
+
+        foreach (
+            var (returns, implementation) in new[]
+            {
+                ("count", "dsl"),
+                ("projection", "dsl"),
+                ("list", "sql"),
+                ("single", "manual"),
+            }
+        )
+        {
+            yield return Row(
+                    $"query-set-include-graph-{returns}-{implementation}-unsupported-shape-fails-sqlite",
+                    $"set_query: returns={returns}・implementation={implementation} の include_graph は断る（一覧・単一の簡易 DSL だけ）"
+                )
+                .Dialect("sqlite")
+                .Base(CustomersOrdersRelated)
+                .Call(
+                    QueryToolCore.SetQueryToolName,
+                    new
+                    {
+                        table_name = "orders",
+                        query_name = "Find",
+                        returns,
+                        implementation,
+                        include_graph = true,
+                        sql = implementation == "sql"
+                            ? new Dictionary<string, string> { ["sqlite"] = "SELECT * FROM orders" }
+                            : null,
+                        result_type_name = returns == "projection" ? "OrderRow" : null,
+                        fields = returns == "projection"
+                            ? new[] { new { name = "Id", source_column = "order_id" } }
+                            : null,
+                    },
+                    e =>
+                        e.Fails()
+                            .Unchanged()
+                            .Core.Status(QueryToolStatus.ValidationFailed)
+                            .Core.Errors(QueryToolDiagnosticCode.IncludeGraphUnsupportedShape)
+                );
+        }
+
+        yield return Row(
+                "query-list-shows-include-graph-sqlite",
+                "list_queries: IncludeGraph の印を一覧に出す"
+            )
+            .Dialect("sqlite")
+            .Base(CustomersOrdersRelated)
+            .Arrange(
+                QueryToolCore.SetQueryToolName,
+                new
+                {
+                    table_name = "customers",
+                    query_name = "Find",
+                    returns = "list",
+                    include_graph = true,
+                }
+            )
+            .Call(
+                QueryToolCore.ListQueriesToolName,
+                new { },
+                e =>
+                    e.Ok()
+                        .Core.Check(
+                            "Find は IncludeGraph の印を持つ",
+                            outcome =>
+                                outcome.Listing?.Groups.SelectMany(g => g.Queries).Single()
+                                    is { IncludeGraph: true }
+                                    ? null
+                                    : "IncludeGraph の印が一覧に無い"
+                        )
+            );
+
         yield return Row(
                 "query-list-shows-includes-sqlite",
                 "list_queries: Include を相手の表・端・制約名で一覧に出す"

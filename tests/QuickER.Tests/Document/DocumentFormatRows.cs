@@ -291,6 +291,7 @@ internal static partial class DocumentFormatRows
             .. GraphSaveExclusionRows(),
             .. QueryParameterOmissionRows(),
             .. QueryParameterAllowNullRows(),
+            .. QueryIncludeGraphRows(),
         ];
 
     /// <summary>行を作る</summary>

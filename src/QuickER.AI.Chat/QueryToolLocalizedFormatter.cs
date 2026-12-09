@@ -227,8 +227,16 @@ public static class QueryToolLocalizedFormatter
             ),
             QueryToolDiagnosticCode.SqlImplementationWithoutSql =>
                 Strings.QueryTool_Diag_SqlImplementationWithoutSql,
-            QueryToolDiagnosticCode.OrderByIgnoredForImplementation => string.Format(
-                Strings.QueryTool_Diag_OrderByIgnoredForImplementation,
+            QueryToolDiagnosticCode.ScalarTypeRequiresScalar => string.Format(
+                Strings.QueryTool_Diag_ScalarTypeRequiresScalar,
+                d.Detail
+            ),
+            QueryToolDiagnosticCode.ProjectionFieldsRequireProjection => string.Format(
+                Strings.QueryTool_Diag_ProjectionFieldsRequireProjection,
+                d.Detail
+            ),
+            QueryToolDiagnosticCode.OrderByRequiresDsl => string.Format(
+                Strings.QueryTool_Diag_OrderByRequiresDsl,
                 d.Detail
             ),
             QueryToolDiagnosticCode.SqlDialectNotImplemented => string.Format(
@@ -261,6 +269,10 @@ public static class QueryToolLocalizedFormatter
             ),
             QueryToolDiagnosticCode.IncludeUnsupportedShape => string.Format(
                 Strings.QueryTool_Diag_IncludeUnsupportedShape,
+                d.Detail
+            ),
+            QueryToolDiagnosticCode.IncludeGraphUnsupportedShape => string.Format(
+                Strings.QueryTool_Diag_IncludeGraphUnsupportedShape,
                 d.Detail
             ),
             QueryToolDiagnosticCode.IncludeRelatedKeyNotSingle => string.Format(
@@ -347,6 +359,11 @@ public static class QueryToolLocalizedFormatter
                     )
                 )
                 .Append('\n');
+        }
+
+        if (query.IncludeGraph)
+        {
+            sb.Append($"      {Strings.QueryTool_ListIncludeGraph}").Append('\n');
         }
 
         if (query.Returns == QueryReturnShape.Projection)
