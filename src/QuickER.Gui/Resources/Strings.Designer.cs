@@ -610,6 +610,18 @@ namespace QuickER.Resources {
             }
         }
         
+        public static string KeyMark_LogicalForeignKey_ToolTip {
+            get {
+                return ResourceManager.GetString("KeyMark_LogicalForeignKey_ToolTip", resourceCulture);
+            }
+        }
+        
+        public static string KeyMark_LogicalUnique_ToolTip {
+            get {
+                return ResourceManager.GetString("KeyMark_LogicalUnique_ToolTip", resourceCulture);
+            }
+        }
+        
         public static string Status_ConstraintNameRejected {
             get {
                 return ResourceManager.GetString("Status_ConstraintNameRejected", resourceCulture);
@@ -1705,6 +1717,18 @@ namespace QuickER.Resources {
             }
         }
 
+        public static string TableDoc_OlderFormat {
+            get {
+                return ResourceManager.GetString("TableDoc_OlderFormat", resourceCulture);
+            }
+        }
+
+        public static string TableDoc_FormatVersionNone {
+            get {
+                return ResourceManager.GetString("TableDoc_FormatVersionNone", resourceCulture);
+            }
+        }
+
         public static string TableDoc_MissingRoleTag {
             get {
                 return ResourceManager.GetString("TableDoc_MissingRoleTag", resourceCulture);
@@ -2396,6 +2420,18 @@ namespace QuickER.Resources {
         public static string TableDoc_RelUnknownGraphSave {
             get {
                 return ResourceManager.GetString("TableDoc_RelUnknownGraphSave", resourceCulture);
+            }
+        }
+
+        public static string TableDoc_RelUnknownReferentialAction {
+            get {
+                return ResourceManager.GetString("TableDoc_RelUnknownReferentialAction", resourceCulture);
+            }
+        }
+
+        public static string TableDoc_ForeignKeyLogicalMismatch {
+            get {
+                return ResourceManager.GetString("TableDoc_ForeignKeyLogicalMismatch", resourceCulture);
             }
         }
 

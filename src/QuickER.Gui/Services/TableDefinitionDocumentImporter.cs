@@ -19,6 +19,9 @@ public static partial class TableDefinitionDocumentImporter
     /// <summary>キー表記中の一意制約ラベル（<c>UQ1</c> など）に一致する正規表現</summary>
     private static readonly Regex UniqueConstraintLabelRegex = UniqueConstraintKeyLabelRegex();
 
+    /// <summary>キー表記中の外部キーのラベル（<c>FK1</c>・<c>LFK1</c> など）に一致する正規表現</summary>
+    private static readonly Regex ForeignKeyLabelRegex = ForeignKeyKeyLabelRegex();
+
     /// <summary>テーブル定義書ファイルを読み込み <see cref="ErDiagram" /> として返す</summary>
     /// <param name="path">読み込む Excel ファイルパス</param>
     /// <param name="fallbackTargetDbms">
@@ -58,8 +61,10 @@ public static partial class TableDefinitionDocumentImporter
         var roleSheets = new HashSet<IXLWorksheet> { summarySheet, relationshipSheet };
 
         var summaries = ReadSummarySheet(summarySheet);
-        var entities = ReadDetailSheets(workbook, summaries, roleSheets);
+        var foreignKeyLabels = new List<ForeignKeyLabelRow>();
+        var entities = ReadDetailSheets(workbook, summaries, roleSheets, foreignKeyLabels);
         var relationships = ReadRelationshipSheet(relationshipSheet, entities);
+        EnsureForeignKeyLabelsMatchRelationships(foreignKeyLabels, relationships);
 
         // 対象 DBMS は言語非依存のカスタムプロパティから復元する（欠落・空値は取込先の図の対象 DBMS＝寛容仕様）
         var targetDbms = ReadTargetDbms(workbook) ?? fallbackTargetDbms;
@@ -102,15 +107,19 @@ public static partial class TableDefinitionDocumentImporter
         return string.IsNullOrWhiteSpace(targetDbms) ? null : targetDbms.Trim();
     }
 
-    /// <summary>ブックの書式バージョンが、この版で読める範囲かを確かめる</summary>
+    /// <summary>ブックの書式バージョンが、この版の書式（<see cref="TableDefinitionDocumentLayout.FormatVersionValue"/>）かを確かめる</summary>
     /// <remarks>
-    /// エクスポータは書式バージョンをカスタムプロパティへ刻む。読み手がそれを見ないと、将来の版が足した
-    /// 情報を含むブックを黙って取り込み、<b>読めなかった分を落としたまま</b>図を作ってしまう
-    /// （図ファイルの <c>IsNewerFormat</c> と同じ理由・同じ流儀で、読めないと分かった時点で断る）。
-    /// プロパティが無いブック（旧形式・他アプリ出力）と、数値として読めない値は従来どおり取り込む
-    /// ——断る根拠は「この版より新しいと分かること」だけで、分からないものは役割タグの検査に委ねる。
+    /// <para>
+    /// エクスポータは書式バージョンをカスタムプロパティへ刻む。読めるのは整数として読めてこの版の値と等しいブックだけ。
+    /// 新しいブックは、読めない情報を落としたまま図を作らないように断る（図ファイルの <c>IsNewerFormat</c> と同じ流儀）。
+    /// </para>
+    /// <para>
+    /// 古いブック・書式バージョンを持たないブック・読めない値は、列の位置が違うかもしれないので断る。
+    /// 古い位置のまま読むと、備考や DB の制約の列の値を別の列の値として取り違える。
+    /// ほかのアプリ（Google スプレッドシートなど）で保存し直したブックはカスタムプロパティを落とすことがあり、そのブックも断る。
+    /// </para>
     /// </remarks>
-    /// <exception cref="InvalidDataException">この版より新しい書式バージョンの場合</exception>
+    /// <exception cref="InvalidDataException">書式バージョンがこの版の値と違う・無い・読めない場合</exception>
     private static void EnsureSupportedFormatVersion(XLWorkbook workbook)
     {
         var raw = workbook
@@ -122,29 +131,45 @@ public static partial class TableDefinitionDocumentImporter
                 )
             )
             ?.Value?.ToString();
+        var supported = int.Parse(
+            TableDefinitionDocumentLayout.FormatVersionValue,
+            NumberStyles.Integer,
+            CultureInfo.InvariantCulture
+        );
 
-        if (
-            !int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var version)
-            || !int.TryParse(
-                TableDefinitionDocumentLayout.FormatVersionValue,
-                NumberStyles.Integer,
-                CultureInfo.InvariantCulture,
-                out var supported
-            )
-            || version <= supported
-        )
+        if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var version))
         {
-            return;
+            throw new InvalidDataException(
+                string.Format(
+                    CultureInfo.CurrentUICulture,
+                    Strings.TableDoc_OlderFormat,
+                    string.IsNullOrWhiteSpace(raw) ? Strings.TableDoc_FormatVersionNone : raw.Trim()
+                )
+            );
         }
 
-        throw new InvalidDataException(
-            string.Format(
-                CultureInfo.CurrentUICulture,
-                Strings.TableDoc_NewerFormat,
-                version,
-                supported
-            )
-        );
+        if (version > supported)
+        {
+            throw new InvalidDataException(
+                string.Format(
+                    CultureInfo.CurrentUICulture,
+                    Strings.TableDoc_NewerFormat,
+                    version,
+                    supported
+                )
+            );
+        }
+
+        if (version < supported)
+        {
+            throw new InvalidDataException(
+                string.Format(
+                    CultureInfo.CurrentUICulture,
+                    Strings.TableDoc_OlderFormat,
+                    version.ToString(CultureInfo.InvariantCulture)
+                )
+            );
+        }
     }
 
     /// <summary>テーブル一覧シートからテーブル名・説明・備考を取得する</summary>
@@ -202,7 +227,8 @@ public static partial class TableDefinitionDocumentImporter
     private static Dictionary<string, Entity> ReadDetailSheets(
         XLWorkbook workbook,
         IReadOnlyDictionary<string, TableSummaryRow> summaries,
-        IReadOnlySet<IXLWorksheet> roleSheets
+        IReadOnlySet<IXLWorksheet> roleSheets,
+        List<ForeignKeyLabelRow> foreignKeyLabels
     )
     {
         var entities = new Dictionary<string, Entity>(SchemaNames.Comparer);
@@ -250,7 +276,7 @@ public static partial class TableDefinitionDocumentImporter
                 Memo = summary.Memo,
             };
 
-            ReadColumns(sheet, entity);
+            ReadColumns(sheet, entity, foreignKeyLabels);
             entities.Add(tableName, entity);
         }
 
@@ -272,9 +298,15 @@ public static partial class TableDefinitionDocumentImporter
     /// キー表記の <c>UQ{n}</c> は同じ番号が同じ制約を表すため、番号ごとに構成列をまとめて 1 つの
     /// <see cref="UniqueConstraint"/> へ復元する（制約名は定義書に載らないため未設定＝合成名になる）。
     /// <c>LUQ{n}</c> は DB に作らない一意制約（<see cref="UniqueConstraint.IsLogical"/>）として復元し、
-    /// 同じ番号を <c>UQ{n}</c> と <c>LUQ{n}</c> の両方で書いたシートは断る
+    /// 同じ番号を <c>UQ{n}</c> と <c>LUQ{n}</c> の両方で書いたシートは断る。
+    /// 外部キーのラベル（<c>FK{n}</c> / <c>LFK{n}</c>）は、リレーション一覧と突き合わせるために
+    /// <paramref name="foreignKeyLabels"/> へ集める
     /// </remarks>
-    private static void ReadColumns(IXLWorksheet worksheet, Entity entity)
+    private static void ReadColumns(
+        IXLWorksheet worksheet,
+        Entity entity,
+        List<ForeignKeyLabelRow> foreignKeyLabels
+    )
     {
         // 一意制約の番号 → 構成列 ID（列の出現順＝宣言順）と DB に作らない制約か（LUQ{n}）
         var uniqueConstraintColumns =
@@ -308,7 +340,9 @@ public static partial class TableDefinitionDocumentImporter
                 Name = columnName,
                 Description = GetCellText(worksheet, row, 3),
                 DataType = dataType,
-                IsNullable = string.IsNullOrWhiteSpace(GetCellText(worksheet, row, 5)),
+                IsNullable = string.IsNullOrWhiteSpace(
+                    GetCellText(worksheet, row, TableDefinitionDocumentLayout.DetailRequiredColumn)
+                ),
                 IsPrimaryKey = keyText.Contains("PK", StringComparison.OrdinalIgnoreCase),
                 IsForeignKey = keyText.Contains("FK", StringComparison.OrdinalIgnoreCase),
             };
@@ -324,6 +358,13 @@ public static partial class TableDefinitionDocumentImporter
             }
 
             entity.Columns.Add(column);
+
+            var labels = ParseForeignKeyLabels(keyText).ToList();
+
+            if (labels.Count > 0)
+            {
+                foreignKeyLabels.Add(new ForeignKeyLabelRow(entity, column, row, labels));
+            }
 
             foreach (var (number, isLogical) in ParseUniqueConstraintLabels(keyText))
             {
@@ -408,6 +449,74 @@ public static partial class TableDefinitionDocumentImporter
         }
     }
 
+    /// <summary>キー表記から外部キーのラベル（<c>FK{n}</c> / <c>LFK{n}</c> の文字列と、DB に作らない外部キーのラベルか）を抽出する</summary>
+    /// <remarks>
+    /// 番号は読まない（突き合わせはリレーション一覧の DB の制約の欄で行い、番号に頼らない）。
+    /// <c>FK</c> の前に文字が続くラベル（<c>LFK1</c> の中の <c>FK1</c>・<c>XFK1</c>）を <c>FK{n}</c> として読まない
+    /// </remarks>
+    private static IEnumerable<(string Text, bool IsLogical)> ParseForeignKeyLabels(
+        string keyText
+    ) =>
+        ForeignKeyLabelRegex
+            .Matches(keyText)
+            .Select(match => (match.Value, match.Groups["logical"].Success));
+
+    /// <summary>キー欄の外部キーのラベルが、その列を子の列に持つリレーションの DB の制約の欄と食い違わないかを確かめる</summary>
+    /// <remarks>
+    /// <para>
+    /// 列を子の列に持つリレーションが 1 本以上あるとき、<c>LFK{n}</c> があるのに DB に作らないリレーションが無い、
+    /// または <c>FK{n}</c> があるのに DB に作るリレーションが無いなら、テーブル・行・ラベルを名指しして断る。
+    /// キー欄とリレーション一覧の片方だけを書き換えたブックで、どちらを正とするか決められないため。
+    /// </para>
+    /// <para>
+    /// 番号は突き合わせない（行の並べ替えで番号がずれても誤って断らない）。
+    /// リレーションの無い列のラベルは、番号なしの <c>FK</c> と同じく外部キーの印だけとして読み、検査しない。
+    /// </para>
+    /// </remarks>
+    /// <exception cref="InvalidDataException">ラベルとリレーションが食い違う場合</exception>
+    private static void EnsureForeignKeyLabelsMatchRelationships(
+        IEnumerable<ForeignKeyLabelRow> labelRows,
+        IReadOnlyList<Relationship> relationships
+    )
+    {
+        foreach (var labelRow in labelRows)
+        {
+            var childRelationships = relationships
+                .Where(relationship =>
+                    relationship.TargetEntityId == labelRow.Entity.Id
+                    && relationship.ColumnPairs.Any(pair =>
+                        pair.TargetColumnId == labelRow.Column.Id
+                    )
+                )
+                .ToList();
+
+            if (childRelationships.Count == 0)
+            {
+                continue;
+            }
+
+            var hasLogical = childRelationships.Any(relationship => relationship.IsLogical);
+            var hasPhysical = childRelationships.Any(relationship => !relationship.IsLogical);
+
+            foreach (var (text, isLogical) in labelRow.Labels)
+            {
+                if (isLogical ? hasLogical : hasPhysical)
+                {
+                    continue;
+                }
+
+                throw new InvalidDataException(
+                    string.Format(
+                        Strings.TableDoc_ForeignKeyLogicalMismatch,
+                        labelRow.Entity.TableName,
+                        labelRow.Row,
+                        text
+                    )
+                );
+            }
+        }
+    }
+
     /// <summary>リレーション一覧シートからリレーションを復元し、参照列の外部キー化を行う</summary>
     /// <remarks>
     /// 参照元（FK 側）は子テーブル、参照先（PK 側）は親テーブルに対応する。
@@ -424,8 +533,16 @@ public static partial class TableDefinitionDocumentImporter
 
         for (var row = TableDefinitionDocumentLayout.RelationshipDataStartRow; ; row++)
         {
-            var childTableName = GetCellText(worksheet, row, 3);
-            var parentTableName = GetCellText(worksheet, row, 5);
+            var childTableName = GetCellText(
+                worksheet,
+                row,
+                TableDefinitionDocumentLayout.RelationshipChildTableColumn
+            );
+            var parentTableName = GetCellText(
+                worksheet,
+                row,
+                TableDefinitionDocumentLayout.RelationshipParentTableColumn
+            );
 
             if (
                 string.IsNullOrWhiteSpace(childTableName)
@@ -459,15 +576,40 @@ public static partial class TableDefinitionDocumentImporter
                 );
             }
 
-            var type = ParseRelationshipType(GetCellText(worksheet, row, 7), row);
+            var type = ParseRelationshipType(
+                GetCellText(worksheet, row, TableDefinitionDocumentLayout.RelationshipTypeColumn),
+                row
+            );
             var relationship = new Relationship
             {
                 SourceEntityId = parent.Id,
                 TargetEntityId = child.Id,
                 Type = type,
-                ConstraintName = NullIfWhiteSpace(GetCellText(worksheet, row, 2)),
-                OnDelete = ForeignKeyReferentialActionHelper.Parse(GetCellText(worksheet, row, 8)),
-                OnUpdate = ForeignKeyReferentialActionHelper.Parse(GetCellText(worksheet, row, 9)),
+                ConstraintName = NullIfWhiteSpace(
+                    GetCellText(
+                        worksheet,
+                        row,
+                        TableDefinitionDocumentLayout.RelationshipConstraintNameColumn
+                    )
+                ),
+                OnDelete = ParseReferentialAction(
+                    GetCellText(
+                        worksheet,
+                        row,
+                        TableDefinitionDocumentLayout.RelationshipOnDeleteColumn
+                    ),
+                    row,
+                    "ON DELETE"
+                ),
+                OnUpdate = ParseReferentialAction(
+                    GetCellText(
+                        worksheet,
+                        row,
+                        TableDefinitionDocumentLayout.RelationshipOnUpdateColumn
+                    ),
+                    row,
+                    "ON UPDATE"
+                ),
                 IsLogical = ParseIsLogical(
                     GetCellText(
                         worksheet,
@@ -494,8 +636,20 @@ public static partial class TableDefinitionDocumentImporter
             if (type != RelationshipType.ManyToMany)
             {
                 // 複合外部キーはカンマ区切りの複数列表記（単一列は列名 1 つ）
-                childColumnNames = SplitColumnNames(GetCellText(worksheet, row, 4));
-                parentColumnNames = SplitColumnNames(GetCellText(worksheet, row, 6));
+                childColumnNames = SplitColumnNames(
+                    GetCellText(
+                        worksheet,
+                        row,
+                        TableDefinitionDocumentLayout.RelationshipChildColumnsColumn
+                    )
+                );
+                parentColumnNames = SplitColumnNames(
+                    GetCellText(
+                        worksheet,
+                        row,
+                        TableDefinitionDocumentLayout.RelationshipParentColumnsColumn
+                    )
+                );
 
                 // 両欄とも空＝列の対応を持たないリレーション（出力は解決できない列ペアをこの形で書く）。
                 // 片方だけ空の行は書き損じなので断る
@@ -583,62 +737,85 @@ public static partial class TableDefinitionDocumentImporter
         };
     }
 
-    /// <summary>
-    /// リレーション一覧のグラフ保存のセルが、グラフ保存の対象にしないリレーションを表すか（空欄は偽・<c>Excluded</c> は真）
-    /// </summary>
+    /// <summary>リレーション一覧の ON DELETE / ON UPDATE のセルを参照アクションとして読む（空欄は NO ACTION）</summary>
+    /// <param name="text">セルの文字列</param>
+    /// <param name="row">シートの行番号</param>
+    /// <param name="columnName">断るときに名指しする列の名前</param>
     /// <remarks>
-    /// 語は大文字小文字を区別しない。この列を持たない書式のブックはセルが空なので、グラフ保存の対象にするリレーションとして読む。
-    /// ほかの値は DB の制約の列と同じく行を名指しして断る（読み捨てると、グラフ保存から外すつもりの子を親と一緒に書く）
+    /// 表記ゆれ（大文字小文字・<c>_</c>・<c>-</c>）は DB の取込と同じ規則で吸収し（<see cref="ForeignKeyReferentialActionHelper.TryParse"/>）、
+    /// 列挙に無い値は行と列を名指しして断る。NO ACTION へ倒すと、打ち間違えた CASCADE が黙って NO ACTION になる
     /// </remarks>
-    private static bool ParseExcludeFromGraphSave(string text, int row)
+    /// <exception cref="InvalidDataException">列挙に無い値の場合</exception>
+    private static ForeignKeyReferentialAction ParseReferentialAction(
+        string text,
+        int row,
+        string columnName
+    )
     {
         if (text.Length == 0)
         {
-            return false;
+            return ForeignKeyReferentialAction.NoAction;
         }
 
-        if (
-            string.Equals(
-                text,
-                TableDefinitionDocumentLayout.GraphSaveExcludedCellValue,
-                StringComparison.OrdinalIgnoreCase
-            )
-        )
+        if (ForeignKeyReferentialActionHelper.TryParse(text, out var action))
         {
-            return true;
+            return action;
         }
 
         throw new InvalidDataException(
-            string.Format(Strings.TableDoc_RelUnknownGraphSave, row, text)
+            string.Format(Strings.TableDoc_RelUnknownReferentialAction, row, columnName, text)
         );
     }
 
-    /// <summary>リレーション一覧の DB の制約のセルが、DB に作らないリレーションを表すか（空欄は偽・<c>Logical</c> は真）</summary>
+    /// <summary>
+    /// リレーション一覧のグラフ保存のセルが、グラフ保存の対象にしないリレーションを表すか
+    /// （空欄と <c>Included</c> は偽・<c>Excluded</c> は真）
+    /// </summary>
     /// <remarks>
-    /// 語は大文字小文字を区別しない。この列を持たない書式のブックはセルが空なので、DB に作るリレーションとして読む。
+    /// 語は大文字小文字を区別しない。出力は多対多の行を空欄で書く。
+    /// ほかの値は DB の制約の列と同じく行を名指しして断る（読み捨てると、グラフ保存から外すつもりの子を親と一緒に書く）
+    /// </remarks>
+    private static bool ParseExcludeFromGraphSave(string text, int row) =>
+        ParseFlagCell(
+            text,
+            TableDefinitionDocumentLayout.GraphSaveIncludedCellValue,
+            TableDefinitionDocumentLayout.GraphSaveExcludedCellValue
+        )
+        ?? throw new InvalidDataException(
+            string.Format(Strings.TableDoc_RelUnknownGraphSave, row, text)
+        );
+
+    /// <summary>
+    /// リレーション一覧の DB の制約のセルが、DB に作らないリレーションを表すか（空欄と <c>Physical</c> は偽・<c>Logical</c> は真）
+    /// </summary>
+    /// <remarks>
+    /// 語は大文字小文字を区別しない。
     /// ほかの値は関係の表記と同じく行を名指しして断る（読み捨てると、DB に作らないつもりの外部キーを DB に作る）
     /// </remarks>
-    private static bool ParseIsLogical(string text, int row)
+    private static bool ParseIsLogical(string text, int row) =>
+        ParseFlagCell(
+            text,
+            TableDefinitionDocumentLayout.PhysicalConstraintCellValue,
+            TableDefinitionDocumentLayout.LogicalConstraintCellValue
+        )
+        ?? throw new InvalidDataException(
+            string.Format(Strings.TableDoc_RelUnknownConstraintKind, row, text)
+        );
+
+    /// <summary>
+    /// 2 つの語を持つセルの値（空欄と <paramref name="falseValue"/> は偽・<paramref name="trueValue"/> は真・ほかは null）
+    /// </summary>
+    /// <param name="text">セルの文字列</param>
+    /// <param name="falseValue">偽を表す語</param>
+    /// <param name="trueValue">真を表す語</param>
+    private static bool? ParseFlagCell(string text, string falseValue, string trueValue)
     {
-        if (text.Length == 0)
+        if (text.Length == 0 || string.Equals(text, falseValue, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        if (
-            string.Equals(
-                text,
-                TableDefinitionDocumentLayout.LogicalConstraintCellValue,
-                StringComparison.OrdinalIgnoreCase
-            )
-        )
-        {
-            return true;
-        }
-
-        throw new InvalidDataException(
-            string.Format(Strings.TableDoc_RelUnknownConstraintKind, row, text)
-        );
+        return string.Equals(text, trueValue, StringComparison.OrdinalIgnoreCase) ? true : null;
     }
 
     /// <summary>セル文字列を前後トリムして取得する</summary>
@@ -684,6 +861,28 @@ public static partial class TableDefinitionDocumentImporter
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     )]
     private static partial Regex UniqueConstraintKeyLabelRegex();
+
+    /// <summary>キー表記中の外部キーのラベル（<c>FK{n}</c> と、DB に作らない外部キーの <c>LFK{n}</c>）に一致する正規表現を生成する</summary>
+    /// <remarks>
+    /// 一意制約のラベルと同じ形。ラベルの前に文字があれば一致しない（<c>LFK1</c> の中の <c>FK1</c>・<c>XFK1</c> を読まない）
+    /// </remarks>
+    [GeneratedRegex(
+        @"(?<!\p{L})(?<logical>L)?FK(?<number>[0-9]+)(?!\p{Nd})",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
+    private static partial Regex ForeignKeyKeyLabelRegex();
+
+    /// <summary>詳細シートの 1 行のキー欄にあった外部キーのラベル（食い違いの検査に使う）</summary>
+    /// <param name="Entity">行のテーブル</param>
+    /// <param name="Column">行のカラム</param>
+    /// <param name="Row">シートの行番号</param>
+    /// <param name="Labels">ラベルの文字列と、DB に作らない外部キーのラベル（<c>LFK{n}</c>）か</param>
+    private sealed record ForeignKeyLabelRow(
+        Entity Entity,
+        Column Column,
+        int Row,
+        IReadOnlyList<(string Text, bool IsLogical)> Labels
+    );
 
     /// <summary>テーブル一覧シート 1 行分の情報</summary>
     private sealed record TableSummaryRow(string TableName, string Description, string Memo);

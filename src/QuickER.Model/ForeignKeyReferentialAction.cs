@@ -26,15 +26,33 @@ public static class ForeignKeyReferentialActionHelper
     /// <summary>文字列を参照アクションへ変換する</summary>
     /// <param name="value">DB 取込値などの文字列表現（表記ゆれを許容する）</param>
     /// <returns>対応する参照アクション、解釈できない場合は <see cref="ForeignKeyReferentialAction.NoAction"/></returns>
-    public static ForeignKeyReferentialAction Parse(string? value)
+    /// <remarks>
+    /// DB の取込と DBML の取込は、列挙に無い動作（<c>RESTRICT</c> など）も NO ACTION として読む。
+    /// 知らない値を断りたい入口（テーブル定義書の取込）は <see cref="TryParse"/> を使う
+    /// </remarks>
+    public static ForeignKeyReferentialAction Parse(string? value) =>
+        TryParse(value, out var action) ? action : ForeignKeyReferentialAction.NoAction;
+
+    /// <summary>
+    /// 文字列が列挙の 4 つの値（<c>NO ACTION</c>・<c>CASCADE</c>・<c>SET NULL</c>・<c>SET DEFAULT</c>）のどれかを表すか
+    /// （表記ゆれは <see cref="Parse"/> と同じに吸収し、空・null・列挙に無い値は偽）
+    /// </summary>
+    /// <param name="value">文字列表現</param>
+    /// <param name="action">読んだ参照アクション（偽のときは <see cref="ForeignKeyReferentialAction.NoAction"/>）</param>
+    public static bool TryParse(string? value, out ForeignKeyReferentialAction action)
     {
-        return Normalize(value) switch
+        ForeignKeyReferentialAction? parsed = Normalize(value) switch
         {
+            "NO ACTION" => ForeignKeyReferentialAction.NoAction,
             "CASCADE" => ForeignKeyReferentialAction.Cascade,
             "SET NULL" => ForeignKeyReferentialAction.SetNull,
             "SET DEFAULT" => ForeignKeyReferentialAction.SetDefault,
-            _ => ForeignKeyReferentialAction.NoAction,
+            _ => null,
         };
+
+        action = parsed ?? ForeignKeyReferentialAction.NoAction;
+
+        return parsed is not null;
     }
 
     /// <summary>SQL 句で使用する表記（例: <c>SET NULL</c>）へ変換する</summary>

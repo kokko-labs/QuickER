@@ -6,7 +6,21 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Breaking changes
+
+#### Import and export
+
+- **Excel definition documents move to format version 2, and older or versionless workbooks are refused** — The relationship list now has the columns No., Constraint Name, source, target, Relation, ON DELETE, ON UPDATE, DB constraint, Graph save, Memo, and the DB constraint and Graph save columns also write `Physical` and `Included`. A workbook exported by an earlier version, or one that lost its format version when another application saved it again, cannot be imported, so export it again from QuickER
+
 ### Added
+
+#### Diagram editing
+
+- **The key marker of a constraint not created in the database gets a dashed underline** — On a card, an `FK` or `UQ` marker whose constraints are all logical is drawn with a dashed underline in the marker's color and a tooltip, and print and PNG / SVG export draw the same underline
+
+#### Import and export
+
+- **Excel definition documents write a logical foreign key as `LFK{n}` and carry data validation and autofilters** — A workbook whose `LFK{n}` / `FK{n}` key labels disagree with the DB constraint column of the relationship list is refused, and the Relation, referential action, DB constraint, Graph save and Required columns list the values the import reads. The HTML relationship list gains the DB constraint and Graph save columns too
 
 #### Generated code
 
@@ -25,6 +39,11 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### Code generation dialog
 
 - **The query definition dialog no longer shows or saves fields that cannot be used** — Ordering, Include, paging, projection, the scalar type, and the two parameter marks appear only when the implementation and the return type can use them. Switching a simple DSL list with an ordering to a manual count used to leave an invisible ordering that blocked OK
+
+#### Import and export
+
+- **Excel definition documents refuse an ON DELETE or ON UPDATE value they cannot read** — A typo used to be read silently as NO ACTION, so a foreign key meant to CASCADE became NO ACTION
+- **Typing `1:1` into the Relation column of an Excel definition document no longer turns it into a time** — The column is now formatted as text. Under the General format Excel read the value as a time, and the import refused it as a relation
 
 ## [0.7.0] - 2026-12-08
 

@@ -163,7 +163,10 @@ public class TableDefinitionDocumentExporterTests
     }
 
     /// <summary>テーブル一覧シートのテーブル名リンク・見出しのスタイル・凍結・印刷体裁を検証する</summary>
-    /// <remarks>見出し・行位置・セルの値は形式の往復のエンジンの形の行 excel-html-user-order（Excel の出力の期待）が見る</remarks>
+    /// <remarks>
+    /// 見出し・行位置・セルの値は形式の往復のエンジンの形の行 excel-html-user-order（Excel の出力の期待）が、
+    /// オートフィルター・入力規則の範囲は形の行 excel-exported-workbook が見る
+    /// </remarks>
     [Fact(DisplayName = "BuildWorkbook: テーブル一覧の書式・リンク・印刷体裁")]
     public void BuildWorkbook_WritesSummarySheet()
     {
@@ -186,27 +189,11 @@ public class TableDefinitionDocumentExporterTests
         headerCell.Style.Font.FontColor.Should().Be(XLColor.White);
         headerCell.Style.Font.Bold.Should().BeTrue();
 
-        // 操作性・印刷体裁（オートフィルタは設定しない）
+        // 操作性・印刷体裁
         summary.SheetView.SplitRow.Should().Be(3);
-        summary.AutoFilter.IsEnabled.Should().BeFalse();
         summary.PageSetup.PagesWide.Should().Be(1);
         summary.PageSetup.LastRowToRepeatAtTop.Should().Be(3);
         summary.PageSetup.PrintAreas.Single().RangeAddress.ToString().Should().Be("A1:D5");
-    }
-
-    /// <summary>リレーション一覧シートにオートフィルタが設定されないことを検証する</summary>
-    [Fact(DisplayName = "BuildWorkbook: リレーション一覧にオートフィルタは無い")]
-    public void BuildWorkbook_RelationshipSheetHasNoAutoFilter()
-    {
-        var (diagram, _, _) = BuildSampleDiagram();
-
-        using var workbook = TableDefinitionDocumentExporter.BuildWorkbook(
-            diagram,
-            culture: English
-        );
-        var relationships = workbook.Worksheet(En(nameof(GuiStrings.TableDoc_Sheet_Relationships)));
-
-        relationships.AutoFilter.IsEnabled.Should().BeFalse();
     }
 
     /// <summary>リレーション一覧の参照元・参照先テーブル名セルが該当詳細シートへリンク化されることを検証する</summary>

@@ -299,6 +299,12 @@
   <data name="Status_ColumnNameRejected" xml:space="preserve">
     <value>Table '{0}' already has a column named '{1}' (compared ignoring case and surrounding spaces). The column name was not changed.</value>
   </data>
+  <data name="KeyMark_LogicalForeignKey_ToolTip" xml:space="preserve">
+    <value>Foreign key not created in the database (logical only)</value>
+  </data>
+  <data name="KeyMark_LogicalUnique_ToolTip" xml:space="preserve">
+    <value>Unique constraint not created in the database (logical only)</value>
+  </data>
   <data name="Status_ConstraintNameRejected" xml:space="preserve">
     <value>The constraint name '{0}' is already used by a primary key, unique constraint, or foreign key in the diagram (compared ignoring case and surrounding spaces). The constraint name was not changed.</value>
   </data>
@@ -1078,16 +1084,28 @@
     <value>Cannot parse the relationship '{1}' in row {0} of the Relationship List sheet.</value>
   </data>
   <data name="TableDoc_RelUnknownConstraintKind" xml:space="preserve">
-    <value>Cannot parse the DB constraint '{1}' in row {0} of the Relationship List sheet (leave it empty for a constraint created in the database, or write Logical for one not created in the database).</value>
+    <value>Cannot parse the DB constraint '{1}' in row {0} of the Relationship List sheet (write Physical or leave it empty for a constraint created in the database, or write Logical for one not created in the database).</value>
   </data>
   <data name="TableDoc_RelUnknownGraphSave" xml:space="preserve">
-    <value>Cannot parse the graph save value '{1}' in row {0} of the Relationship List sheet (leave it empty for a relationship included in graph save, or write Excluded for one excluded from graph save).</value>
+    <value>Cannot parse the graph save value '{1}' in row {0} of the Relationship List sheet (write Included or leave it empty for a relationship included in graph save, or write Excluded for one excluded from graph save).</value>
+  </data>
+  <data name="TableDoc_RelUnknownReferentialAction" xml:space="preserve">
+    <value>Cannot parse the {1} value '{2}' in row {0} of the Relationship List sheet (write NO ACTION, CASCADE, SET NULL or SET DEFAULT, or leave it empty for NO ACTION).</value>
+  </data>
+  <data name="TableDoc_ForeignKeyLogicalMismatch" xml:space="preserve">
+    <value>The key label '{2}' in row {1} of the sheet for table '{0}' does not match the DB constraint column of the Relationship List sheet (FK{{n}} is a constraint created in the database and LFK{{n}} is one not created in the database). Fix the key label or the Relationship List sheet so that they agree.</value>
   </data>
   <data name="TableDoc_UniqueConstraintMixedLogical" xml:space="preserve">
     <value>Unique constraint {1} in table '{0}' is written both as UQ{1} and LUQ{1} (write the same label in every column of the constraint).</value>
   </data>
   <data name="TableDoc_NewerFormat" xml:space="preserve">
     <value>This workbook was written in a newer format ({0}) than this version of QuickER supports ({1}). Importing it would drop the information this version cannot read. Please update QuickER.</value>
+  </data>
+  <data name="TableDoc_OlderFormat" xml:space="preserve">
+    <value>This workbook was written in an older format or has no format version ({0}). Export the table definition document again from the diagram open in QuickER. Saving the workbook again in another application can remove the format version.</value>
+  </data>
+  <data name="TableDoc_FormatVersionNone" xml:space="preserve">
+    <value>none</value>
   </data>
   <data name="TableDoc_MissingRoleTag" xml:space="preserve">
     <value>This workbook is in an old format or was not produced by this application. Please export it again.</value>

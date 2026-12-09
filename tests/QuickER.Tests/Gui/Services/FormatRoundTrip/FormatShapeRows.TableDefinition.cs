@@ -40,6 +40,84 @@ internal static partial class FormatShapeRows
                             )
                         ),
                     nameof(DiagramExportFormat.Excel)
+                )
+                .Expect(
+                    e =>
+                    {
+                        // 入力規則：リレーション一覧の 5 列は取込が読む値だけ（Stop）、詳細シートの必須は出力のカルチャの記号（Warning）。
+                        // どれもデータの開始行からシートの最終行まで・空欄を許す。関係の列は文字列の書式（1:1 が時刻にならない）
+                        var relationships = En(nameof(Strings.TableDoc_Sheet_Relationships));
+                        var summary = En(nameof(Strings.TableDoc_Sheet_Summary));
+                        e.Output.Contains(
+                                $"{relationships}!#validation G4:G1048576=List \"1:1,N:1,N:N\" Stop blank\n"
+                            )
+                            .Contains(
+                                $"{relationships}!#validation H4:H1048576=List \"NO ACTION,CASCADE,SET NULL,SET DEFAULT\" Stop blank\n"
+                            )
+                            .Contains(
+                                $"{relationships}!#validation I4:I1048576=List \"NO ACTION,CASCADE,SET NULL,SET DEFAULT\" Stop blank\n"
+                            )
+                            .Contains(
+                                $"{relationships}!#validation J4:J1048576=List \"Physical,Logical\" Stop blank\n"
+                            )
+                            .Contains(
+                                $"{relationships}!#validation K4:K1048576=List \"Included,Excluded\" Stop blank\n"
+                            )
+                            .Contains($"{relationships}!#text=G\n")
+                            .Contains(
+                                "Category!#validation E4:E1048576=List \"Yes\" Warning blank\n"
+                            )
+                            .Contains(
+                                "Product!#validation E4:E1048576=List \"Yes\" Warning blank\n"
+                            )
+                            .That(
+                                "入力規則はリレーション一覧に 5 つ・各詳細シートに 1 つだけ（テーブル一覧には無い）",
+                                lines =>
+                                    lines[0]
+                                        .Split('\n')
+                                        .Count(line =>
+                                            line.Contains("!#validation ", StringComparison.Ordinal)
+                                        ) == 7
+                            )
+                            .That(
+                                "文字列の書式の列はリレーション一覧の関係の列だけ",
+                                lines =>
+                                    lines[0]
+                                        .Split('\n')
+                                        .Count(line =>
+                                            line.Contains("!#text=", StringComparison.Ordinal)
+                                        ) == 1
+                            );
+                        // オートフィルター：見出しの行からデータの最終行まで（テーブル一覧 A〜D・リレーション一覧 A〜L・詳細シート A〜H）
+                        e.Output.Contains($"{summary}!#autofilter=A3:D5\n")
+                            .Contains($"{relationships}!#autofilter=A3:L4\n")
+                            .Contains("Category!#autofilter=A3:H5\n")
+                            .Contains("Product!#autofilter=A3:H5\n");
+                    },
+                    nameof(DiagramExportFormat.Excel)
+                ),
+            Shape(
+                    "excel-filter-covers-header-row-without-data",
+                    "リレーションの無い図の定義書: リレーション一覧のオートフィルターは見出しの行だけを覆い、入力規則はデータの開始行から付ける（行を書き足せる）"
+                )
+                .Build(() =>
+                {
+                    var diagram = ExcelCategoryProductDiagram();
+                    diagram.Relationships.Clear();
+                    diagram.Entities[1].Columns[1].IsForeignKey = false;
+                    return diagram;
+                })
+                .Expect(
+                    e =>
+                    {
+                        var relationships = En(nameof(Strings.TableDoc_Sheet_Relationships));
+                        e.Imported.None("Relationship *");
+                        e.Output.Contains($"{relationships}!#autofilter=A3:L3\n")
+                            .Contains(
+                                $"{relationships}!#validation J4:J1048576=List \"Physical,Logical\" Stop blank\n"
+                            );
+                    },
+                    nameof(DiagramExportFormat.Excel)
                 ),
             // TableDefinitionRoundTripTests
             Shape(
@@ -369,7 +447,7 @@ internal static partial class FormatShapeRows
                             .Contains("<td>FK1</td>")
                             .Contains("<a href=\"#table-2\">User.Id</a>");
                         // Build_OmitsSystemNameCreatedDateMemoAndBackLink：タイトルは文書名のみ・概要にシステム名と作成日が無い・
-                        // 戻りリンクが無い・リレーション一覧は 9 列・各テーブルのカラム表は 7 列（備考列なし）
+                        // 戻りリンクが無い・リレーション一覧は 11 列（DB の制約・グラフ保存を含む）・各テーブルのカラム表は 7 列（備考列なし）
                         e.Output.Contains(
                                 $"<title>{En(nameof(Strings.TableDoc_DocumentTitle))}</title>"
                             )
@@ -384,11 +462,11 @@ internal static partial class FormatShapeRows
                             .Absent("class=\"back-link\"")
                             .Absent(En(nameof(Strings.TableDoc_BackToSummary)))
                             .That(
-                                "リレーション一覧（section#relationship-list）の見出しセルが 9 個",
+                                "リレーション一覧（section#relationship-list）の見出しセルが 11 個",
                                 HtmlHeaderCellCount(
                                     "<section id=\"relationship-list\">",
                                     "</section>",
-                                    9
+                                    11
                                 )
                             )
                             .That(

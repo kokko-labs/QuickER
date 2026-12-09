@@ -1968,6 +1968,71 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 LockRelationshipColumns(relationship);
             }
         });
+
+        RefreshLogicalForeignKeyFlags();
+    }
+
+    /// <summary>リレーションの論理の印が変わったときに、子の列の「外部キーが全部論理か」のフラグを求め直す</summary>
+    /// <remarks>
+    /// 印だけの変更は列のルールを呼ばないので、ここで拾う。印は変更追跡・内蔵チャットのツール・Undo / Redo のどれからも
+    /// リレーションの VM へ直接書かれるので、VM の通知で拾う（追跡を止めて書く経路も漏らさない）。一括更新の中では求めず、
+    /// 終わりの列のルールに任せる
+    /// </remarks>
+    private void OnRelationshipLogicalChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (
+            e.PropertyName != nameof(RelationshipViewModel.IsLogical)
+            || _bulkDiagramUpdateDepth > 0
+        )
+        {
+            return;
+        }
+
+        RefreshLogicalForeignKeyFlags();
+    }
+
+    /// <summary>
+    /// 各カラムの「子の列に持つリレーションが 1 つ以上あり、全部が論理か」のフラグを求め直す（ER 図の FK 標識の装いの元）
+    /// </summary>
+    /// <remarks>
+    /// 派生の表示状態で履歴に載らないので、変更追跡は止めない（止めると追跡の基準を取り直すことになる）。
+    /// 子の列の引き方は <see cref="LockRelationshipColumns"/> と同じ（列ペアの子の列＝<see cref="RelationshipViewModel.Target"/> の列）
+    /// </remarks>
+    private void RefreshLogicalForeignKeyFlags()
+    {
+        var hasRelationship = new HashSet<ColumnViewModel>();
+        var hasRealRelationship = new HashSet<ColumnViewModel>();
+
+        foreach (var relationship in Relationships)
+        {
+            foreach (var pair in relationship.ColumnPairs)
+            {
+                var childColumn = relationship.Target.Columns.FirstOrDefault(column =>
+                    column.Id == pair.TargetColumnId
+                );
+
+                if (childColumn is null)
+                {
+                    continue;
+                }
+
+                hasRelationship.Add(childColumn);
+
+                if (!relationship.IsLogical)
+                {
+                    hasRealRelationship.Add(childColumn);
+                }
+            }
+        }
+
+        foreach (var entity in Entities)
+        {
+            foreach (var column in entity.Columns)
+            {
+                column.IsLogicalOnlyForeignKey =
+                    hasRelationship.Contains(column) && !hasRealRelationship.Contains(column);
+            }
+        }
     }
 
     /// <summary>指定リレーションが使用する全構成列の編集をロックし、参照先カラムへ FK フラグを設定する</summary>
@@ -2785,6 +2850,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         relationship.Detach();
         relationship.ColumnPairSelectionEdited -= OnRelationshipColumnPairSelectionEdited;
+        relationship.PropertyChanged -= OnRelationshipLogicalChanged;
         relationship.ConstraintNameTaken = null;
         relationship.NameChangeRejected -= OnEntityNameChangeRejected;
         _changeTracker.DetachRelationship(relationship);
@@ -3009,6 +3075,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 relationship.ConstraintNameTaken = IsForeignKeyNameTaken;
                 relationship.NameChangeRejected += OnEntityNameChangeRejected;
                 relationship.ColumnPairSelectionEdited += OnRelationshipColumnPairSelectionEdited;
+                relationship.PropertyChanged += OnRelationshipLogicalChanged;
                 _changeTracker.AttachRelationship(relationship);
             }
         }

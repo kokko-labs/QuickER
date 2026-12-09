@@ -363,7 +363,13 @@ internal static class FormatSchemaProjection
 
             if (relationship.ExcludeFromGraphSave)
             {
-                Add(Facet.GraphSaveExcluded, key);
+                // 多対多では印が効かないので、運ぶかを別の面で比べる（Excel 定義書は多対多の欄を空欄で書く）
+                Add(
+                    relationship.Type == RelationshipType.ManyToMany
+                        ? Facet.GraphSaveExcludedManyToMany
+                        : Facet.GraphSaveExcluded,
+                    key
+                );
             }
         }
 

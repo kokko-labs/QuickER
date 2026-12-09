@@ -163,16 +163,27 @@ In the key column, `UQ{n}` marks unique constraints and the same number means th
 The document carries neither the order of a constraint's columns, nor which columns are computed or numbered by the database, nor the order of a composite primary key, so the merge import takes them from the current diagram: a unique constraint over the same set of columns as one in the current diagram keeps that constraint's column order and, if it has one, its name, and a matching column keeps its computed setting and its setting as a column the database numbers.
 When the primary key has the same set of column names as in the current diagram, the key keeps the order the current diagram set explicitly (the same rule as the merge import of C# code).
 For a relationship whose constraint name cell is empty, see [Rules shared by the formats](#rules-shared-by-the-formats).
-A logical unique constraint is marked `LUQ{n}` instead of `UQ{n}`, and a logical relationship has `Logical` in the "DB constraint" column of the relationship sheet (real ones leave the cell empty).
-The import takes the flags the workbook carries, so a constraint missing from the workbook is treated as deleted, and a workbook without that column reads as having no logical relationship.
-A relationship excluded from graph save has `Excluded` (in any letter case) in the "Graph save" column after it, and one included in graph save leaves the cell empty; any other value is refused with the row named.
-A workbook without the "Graph save" column reads as having every relationship included in graph save, and the merge import takes this flag from the workbook as well.
+The columns of the relationship list and the values they hold are described under [exporting Excel definition documents](#excel-definition-documents-xlsx-1).
+The "DB constraint" column reads an empty cell and `Physical` as a constraint created in the database, and `Logical` as one not created in the database (in any letter case).
+The "Graph save" column reads an empty cell and `Included` as a relationship included in graph save, and `Excluded` as one excluded from it (in any letter case).
+The "ON DELETE" and "ON UPDATE" columns read an empty cell as NO ACTION, and read `NO ACTION`, `CASCADE`, `SET NULL` and `SET DEFAULT` in any letter case and with `_`, `-` or a space between the words.
+In all three, any other value is refused with the row named, because reading a typo as the default would make a constraint you did not mean, such as a foreign key meant to CASCADE that silently becomes NO ACTION.
+The import takes the flags the workbook carries, so a constraint missing from the workbook is treated as deleted.
+The merge import takes the logical flags and the graph-save flags from the workbook as well.
+On a detail sheet, the key labels `LFK{n}` and `FK{n}` must agree with the "DB constraint" column of the relationship list.
+A key cell that says `LFK{n}` while no logical relationship has the column as a child column, or says `FK{n}` while no relationship created in the database does, is refused with the table, the row and the label named, because a workbook where only one side was edited would create a constraint other than the one the key column shows.
+On a column that no relationship uses, `FK{n}` and `LFK{n}` are read only as the foreign key marker.
+A sheet that writes the same number as both `UQ{n}` and `LUQ{n}` is refused too.
+The import reads rows from top to bottom, so a workbook sorted with the autofilter comes in in the sorted order (sorting a detail sheet changes the column order of that table).
 Sheet roles are identified by hidden definition tags, so the sheets can be renamed or translated and still import.
 **Excel files created by other applications cannot be imported directly**, though: to migrate definition documents you already have, transcribe them into QuickER's document format once.
 The target DBMS is embedded in the document and restored, dialect and all, on import.
 A document that has lost it (another application that saves the workbook again can drop it) keeps the current diagram's target DBMS.
-The format version is embedded too, and a document written in a newer format than this version supports is reported instead of imported, so information this version cannot read is never silently dropped.
-Older documents that carry no version are imported.
+The format version is embedded too, and only documents in this version's format (version 2) are imported.
+A document written in a newer format than this version supports is not imported, so information this version cannot read is never silently dropped, and you are asked to update QuickER.
+A document in the older format (version 1) or with no version has its relationship-list columns in other places, and reading it would take values from one column as another, so it is not imported and you are asked to export it again.
+Another application that saves the workbook again can drop the format version, and such a document cannot be imported either.
+Export it again from the diagram in QuickER.
 Count mismatches, duplicate tables or columns, and references to undefined tables are import errors.
 Each relationship row is read as a relationship of its own, even when another row has the same pair of tables and the same columns, so every diagram the export writes round-trips, including one with two foreign keys over the same columns.
 For such a row whose constraint name cell is empty, see [Rules shared by the formats](#rules-shared-by-the-formats).
@@ -325,9 +336,25 @@ Outputs a definition document consisting of a table list, a relationship list, a
 Besides `PK` and `FK{n}`, the key column shows unique constraints as `UQ{n}` (combined as in `PK/UQ1` or `FK1/UQ2`).
 `PK` carries no ordinal, so a composite primary key's own column order is not carried by the document either: a merge import keeps the current diagram's order when the key has the same set of columns, and any other import restores the key in column order.
 `n` follows the order the constraints appear in, and **the same number means the same constraint**, so a composite constraint puts the same number on every column it covers (a composite foreign key works the same way).
-A logical unique constraint is written `LUQ{n}` instead of `UQ{n}`.
-The relationship list has a "DB constraint" column that holds `Logical` for a logical relationship and stays empty otherwise.
-The "Graph save" column after it holds `Excluded` for a relationship excluded from graph save and stays empty otherwise (the HTML definition document does not have this column).
+A logical foreign key is written `LFK{n}` instead of `FK{n}`, and a logical unique constraint `LUQ{n}` instead of `UQ{n}` (numbered in the same sequence as the real ones).
+
+The relationship list has these columns in order: No., Constraint Name, Source Table, Source Column, Target Table, Target Column, Relation, ON DELETE, ON UPDATE, DB constraint, Graph save, Memo.
+Relation is written `1:1`, `N:1` (one-to-many) or `N:N` (many-to-many), and ON DELETE and ON UPDATE as `NO ACTION`, `CASCADE`, `SET NULL` or `SET DEFAULT`.
+The "DB constraint" column holds `Physical` for a relationship created in the database and `Logical` for a logical one that is not.
+The "Graph save" column holds `Included` for a relationship included in graph save and `Excluded` for one excluded from it, and stays empty for many-to-many (the flag has no effect there).
+The values of these two columns are English words whatever the display language.
+
+The Relation, ON DELETE, ON UPDATE, DB constraint and Graph save columns of the relationship list carry data validation lists with only the values the import reads.
+A value outside the list cannot be entered, and an empty cell can.
+The Required column of each detail sheet carries a list with the required mark of the output language (`Yes` in English, `〇` in Japanese).
+The import reads any non-empty value as required, so another mark can still be entered after the warning.
+The validation reaches the last row of the sheet, so it keeps working on rows you add.
+The Relation column is formatted as text, because under the General format Excel turns `1:1` into a time.
+The table list, the relationship list and the detail sheets carry an autofilter from the header row.
+For importing a sorted workbook, see [importing Excel definition documents](#excel-definition-documents-xlsx).
+
+Another application that saves the workbook again can drop what QuickER embedded, such as the data validation, the format version and the target DBMS.
+A document that has lost the format version cannot be imported, so when you edit a workbook you plan to import in another application, check that it still imports after saving.
 
 The relationship list keeps one row per relationship: a composite foreign key lists its columns comma-separated in the referencing and referenced column cells, in declaration order (`TenantRef, RegionRef` / `TenantId, RegionCode`).
 Re-importing splits them back into column pairs, and both sides must list the same number of columns.
@@ -346,8 +373,8 @@ It holds the following.
 - A sidebar navigation
 - An overview (target DBMS, table count, relationship count)
 - A table list
-- A relationship list (including ON DELETE / ON UPDATE)
-- Per-table details
+- A relationship list (including ON DELETE / ON UPDATE, DB constraint and Graph save, with the same columns and values as the Excel definition document but no Memo column)
+- Per-table details (the key column uses the same labels as the Excel definition document)
 
 It can be viewed with nothing but a browser, which makes it a good handout for non-developer stakeholders.
 

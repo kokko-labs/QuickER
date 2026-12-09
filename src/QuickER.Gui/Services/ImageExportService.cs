@@ -338,6 +338,21 @@ public static class ImageExportService
                     sb.AppendLine(
                         $"    <text class=\"{keyMarkClass}\" x=\"6\" y=\"{F(baseline)}\">{c.KeyMarkText}</text>"
                     );
+
+                    // 論理の標識は標識の色の破線の下線（位置と幅はキャンバス・印刷と同じ ColumnKeyMarkPalette の定数）
+                    if (
+                        ColumnKeyMarkPalette.GetSvgUnderline(
+                            c.KeyMark,
+                            c.KeyMarkIsLogical,
+                            x: 6,
+                            baseline,
+                            F
+                        ) is
+                        { } underline
+                    )
+                    {
+                        sb.AppendLine($"    {underline}");
+                    }
                 }
 
                 sb.AppendLine(

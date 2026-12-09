@@ -567,6 +567,7 @@ public partial class EntityViewModel : ObservableObject
         constraint.ColumnIdsChanged += OnUniqueConstraintColumnIdsChanged;
         constraint.MemberSelectionEdited += OnUniqueConstraintMemberSelectionEdited;
         constraint.NameChangeRejected += OnUniqueConstraintNameChangeRejected;
+        constraint.PropertyChanged += OnUniqueConstraintPropertyChanged;
     }
 
     /// <summary>一意制約からの通知の購読を解除する</summary>
@@ -576,11 +577,25 @@ public partial class EntityViewModel : ObservableObject
         constraint.ColumnIdsChanged -= OnUniqueConstraintColumnIdsChanged;
         constraint.MemberSelectionEdited -= OnUniqueConstraintMemberSelectionEdited;
         constraint.NameChangeRejected -= OnUniqueConstraintNameChangeRejected;
+        constraint.PropertyChanged -= OnUniqueConstraintPropertyChanged;
     }
 
     /// <summary>いずれかの一意制約の構成列が変わったときに、カラム側の標識フラグを再計算する</summary>
     private void OnUniqueConstraintColumnIdsChanged(object? sender, EventArgs e) =>
         RefreshUniqueConstraintColumnFlags();
+
+    /// <summary>一意制約の論理の印が変わったときに、カラム側の標識フラグを再計算する</summary>
+    /// <remarks>
+    /// 印は変更追跡・内蔵チャットのツール・Undo / Redo のどれからも制約の VM へ直接書かれるので、制約の通知で拾う
+    /// （追跡を止めて書く経路も漏らさない）
+    /// </remarks>
+    private void OnUniqueConstraintPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(UniqueConstraintViewModel.IsLogical))
+        {
+            RefreshUniqueConstraintColumnFlags();
+        }
+    }
 
     /// <summary>一意制約の編集行でユーザーが列を選び直したことを所有側（<see cref="MainViewModel"/>）へ中継する</summary>
     /// <remarks>履歴化はコマンドを持つ所有側の責務のため、ここでは素通しする</remarks>
@@ -592,17 +607,26 @@ public partial class EntityViewModel : ObservableObject
     /// <summary>テスト専用: 一意制約の構成列フラグ（<see cref="RefreshUniqueConstraintColumnFlags"/>）を計算し直した回数</summary>
     internal int UniqueConstraintFlagRefreshCountForTests { get; private set; }
 
-    /// <summary>各カラムの「一意制約の構成列か」フラグを現在の制約一覧から計算し直す（ER 図の UQ 標識の元）</summary>
+    /// <summary>
+    /// 各カラムの「一意制約の構成列か」「その一意制約が全部論理か」のフラグを現在の制約一覧から計算し直す（ER 図の UQ 標識と装いの元）
+    /// </summary>
     private void RefreshUniqueConstraintColumnFlags()
     {
         UniqueConstraintFlagRefreshCountForTests++;
         var memberIds = UniqueConstraints
             .SelectMany(constraint => constraint.ColumnIds)
             .ToHashSet();
+        var realMemberIds = UniqueConstraints
+            .Where(constraint => !constraint.IsLogical)
+            .SelectMany(constraint => constraint.ColumnIds)
+            .ToHashSet();
 
         foreach (var column in Columns)
         {
-            column.IsUniqueConstraintMember = memberIds.Contains(column.Id);
+            var isMember = memberIds.Contains(column.Id);
+            column.IsUniqueConstraintMember = isMember;
+            column.IsLogicalOnlyUniqueConstraintMember =
+                isMember && !realMemberIds.Contains(column.Id);
         }
     }
 

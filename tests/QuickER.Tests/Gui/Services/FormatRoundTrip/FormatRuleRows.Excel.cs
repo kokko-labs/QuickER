@@ -28,24 +28,43 @@ internal static partial class FormatRuleRows
                     "excel-rule-newer-format-version-is-rejected",
                     "新しい書式バージョンの定義書は取り込まない"
                 )
-                .Workbook(ExcelSampleWorkbook(workbook => SetFormatVersion(workbook, "2")))
-                .Rejects(InvalidData("*2*")),
-            // 断る根拠は「この版より新しいと分かること」だけで、分からないものは役割タグの検査に委ねる
-            .. new (string Slug, string? Version)[]
+                .Workbook(ExcelSampleWorkbook(workbook => SetFormatVersion(workbook, "3")))
+                .Rejects(
+                    InvalidData(
+                        string.Format(
+                            CultureInfo.CurrentUICulture,
+                            Strings.TableDoc_NewerFormat,
+                            3,
+                            TableDefinitionDocumentLayout.FormatVersionValue
+                        )
+                    )
+                ),
+            // 古い書式・書式バージョンが無い・読めないブックは、列の位置が違うかもしれないので断る
+            .. new (string Slug, string? Version, string Shown)[]
             {
-                ("null", null),
-                ("empty", string.Empty),
-                ("v2", "v2"),
+                ("null", null, Strings.TableDoc_FormatVersionNone),
+                ("empty", string.Empty, Strings.TableDoc_FormatVersionNone),
+                ("v2", "v2", "v2"),
+                ("v1", "1", "1"),
+                ("v0", "0", "0"),
             }.Select(item =>
                 ExcelRule(
-                        $"excel-rule-unknown-format-version-is-accepted-{item.Slug}",
-                        "書式バージョンが無い・読めない定義書は従来どおり取り込む"
+                        $"excel-rule-format-version-is-rejected-{item.Slug}",
+                        "書式バージョンがこの版より古い・無い・読めない定義書は取り込まない"
                             + $"（{item.Version ?? "null"}）"
                     )
                     .Workbook(
                         ExcelSampleWorkbook(workbook => SetFormatVersion(workbook, item.Version))
                     )
-                    .Expect(e => ExcelSampleDiagram(e.Imported))
+                    .Rejects(
+                        InvalidData(
+                            string.Format(
+                                CultureInfo.CurrentUICulture,
+                                Strings.TableDoc_OlderFormat,
+                                item.Shown
+                            )
+                        )
+                    )
                     .Row()
             ),
             ExcelRule("excel-rule-japanese-workbook", "ja カルチャ出力もカルチャ非依存で取込できる")
@@ -399,6 +418,88 @@ internal static partial class FormatRuleRows
                         );
                     e.ImportedDiagram.Add(DistinctDdlConstraintNames());
                 }),
+            .. ExcelReferentialActionRules(),
+        ];
+
+    /// <summary>リレーション一覧の ON DELETE / ON UPDATE の規則（空欄は NO ACTION・表記ゆれは読み・列挙に無い値は断る）</summary>
+    private static IEnumerable<ScenarioRow<FormatRule>> ExcelReferentialActionRules() =>
+        [
+            .. new (string Slug, string Column, int ColumnNumber)[]
+            {
+                (
+                    "on-delete",
+                    "ON DELETE",
+                    TableDefinitionDocumentLayout.RelationshipOnDeleteColumn
+                ),
+                (
+                    "on-update",
+                    "ON UPDATE",
+                    TableDefinitionDocumentLayout.RelationshipOnUpdateColumn
+                ),
+            }.Select(item =>
+                ExcelRule(
+                        $"excel-rule-unknown-referential-action-is-rejected-{item.Slug}",
+                        $"Excel 取込: {item.Column} の列挙に無い値（打ち間違えた CASACDE）は NO ACTION へ倒さず、行と列を名指しして断る"
+                    )
+                    .Workbook(
+                        ExcelSampleWorkbook(workbook =>
+                            RelationshipRow(workbook, "FK_Product_Category")
+                                .Cell(item.ColumnNumber)
+                                .Value = "CASACDE"
+                        )
+                    )
+                    .Rejects(
+                        InvalidData(
+                            string.Format(
+                                Strings.TableDoc_RelUnknownReferentialAction,
+                                TableDefinitionDocumentLayout.RelationshipDataStartRow,
+                                item.Column,
+                                "CASACDE"
+                            )
+                        )
+                    )
+                    .Row()
+            ),
+            ExcelRule(
+                    "excel-rule-empty-referential-action-reads-no-action",
+                    "Excel 取込: ON DELETE・ON UPDATE の空欄は NO ACTION として読む"
+                )
+                .Workbook(
+                    ExcelSampleWorkbook(workbook =>
+                    {
+                        var row = RelationshipRow(workbook, "FK_Product_Category");
+                        row.Cell(TableDefinitionDocumentLayout.RelationshipOnDeleteColumn).Value =
+                            string.Empty;
+                        row.Cell(TableDefinitionDocumentLayout.RelationshipOnUpdateColumn).Value =
+                            string.Empty;
+                    })
+                )
+                .Expect(e => e.Imported.Single("ReferentialAction * = del=NoAction upd=NoAction")),
+            .. new (string Slug, string OnDelete, string OnUpdate, string Expected)[]
+            {
+                ("underscore-hyphen", "set_null", "Set-Default", "del=SetNull upd=SetDefault"),
+                ("lower-space", "no action", "cascade", "del=NoAction upd=Cascade"),
+            }.Select(item =>
+                ExcelRule(
+                        $"excel-rule-referential-action-spelling-variants-are-read-{item.Slug}",
+                        "Excel 取込: ON DELETE・ON UPDATE の表記ゆれ（大文字小文字・_・-）は DB の取込と同じ規則で読む"
+                            + $"（{item.OnDelete} / {item.OnUpdate}）"
+                    )
+                    .Workbook(
+                        ExcelSampleWorkbook(workbook =>
+                        {
+                            var row = RelationshipRow(workbook, "FK_Product_Category");
+                            row.Cell(
+                                TableDefinitionDocumentLayout.RelationshipOnDeleteColumn
+                            ).Value = item.OnDelete;
+                            row.Cell(
+                                TableDefinitionDocumentLayout.RelationshipOnUpdateColumn
+                            ).Value = item.OnUpdate;
+                        })
+                    )
+                    .Expect(e => e.Imported.Single($"ReferentialAction * = {item.Expected}"))
+                    .Row()
+            ),
         ];
 
     /// <summary>Excel の規則の行を始める</summary>

@@ -1,5 +1,7 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+﻿using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
 using QuickER.Model;
+using QuickER.Resources;
 using QuickER.Services;
 
 namespace QuickER.ViewModels;
@@ -99,6 +101,12 @@ public partial class ColumnViewModel : ObservableObject
     /// <summary>いずれかの一意制約の構成列かどうかの実体フィールド</summary>
     private bool _isUniqueConstraintMember;
 
+    /// <summary>列を含む一意制約が全部論理かの実体フィールド</summary>
+    private bool _isLogicalOnlyUniqueConstraintMember;
+
+    /// <summary>列を子の列に持つリレーションが全部論理かの実体フィールド</summary>
+    private bool _isLogicalOnlyForeignKey;
+
     /// <summary>いずれかの一意制約（UNIQUE）の構成列かどうか</summary>
     /// <remarks>
     /// 一意制約の正本は <see cref="EntityViewModel.UniqueConstraints"/> 側にあり、
@@ -110,9 +118,47 @@ public partial class ColumnViewModel : ObservableObject
         get => _isUniqueConstraintMember;
         internal set
         {
-            var before = KeyMark;
+            var before = KeyMarkState;
 
             if (SetProperty(ref _isUniqueConstraintMember, value))
+            {
+                NotifyKeyMarkChangedFrom(before);
+            }
+        }
+    }
+
+    /// <summary>列を含む一意制約が 1 つ以上あり、全部が DB に作らない論理の制約か</summary>
+    /// <remarks>
+    /// 所有エンティティが <see cref="IsUniqueConstraintMember"/> と同じ箇所で求める派生表示状態（保存しない・履歴の外）。
+    /// UQ の標識の論理の装い（<see cref="KeyMarkIsLogical"/>）の元
+    /// </remarks>
+    public bool IsLogicalOnlyUniqueConstraintMember
+    {
+        get => _isLogicalOnlyUniqueConstraintMember;
+        internal set
+        {
+            var before = KeyMarkState;
+
+            if (SetProperty(ref _isLogicalOnlyUniqueConstraintMember, value))
+            {
+                NotifyKeyMarkChangedFrom(before);
+            }
+        }
+    }
+
+    /// <summary>列を子の列に持つリレーションが 1 つ以上あり、全部が DB に作らない論理の制約か</summary>
+    /// <remarks>
+    /// <see cref="MainViewModel"/> がリレーションの列のルールと論理の印の変更に追従して求める派生表示状態（保存しない・履歴の外）。
+    /// リレーションの無い外部キーの印（手で付けた印）は偽。FK の標識の論理の装い（<see cref="KeyMarkIsLogical"/>）の元
+    /// </remarks>
+    public bool IsLogicalOnlyForeignKey
+    {
+        get => _isLogicalOnlyForeignKey;
+        internal set
+        {
+            var before = KeyMarkState;
+
+            if (SetProperty(ref _isLogicalOnlyForeignKey, value))
             {
                 NotifyKeyMarkChangedFrom(before);
             }
@@ -129,15 +175,59 @@ public partial class ColumnViewModel : ObservableObject
     /// <summary>キー標識の表示色（#RRGGBB）</summary>
     public string KeyMarkColor => ColumnKeyMarkPalette.GetColor(KeyMark);
 
-    /// <summary>キー標識が実際に変わったときだけ、派生プロパティ 3 種の変更を通知する</summary>
-    /// <param name="before">変更前の標識</param>
+    /// <summary>キー標識が DB に作らない論理の制約だけを表すか（<see cref="ColumnKeyMarkPalette.IsLogical"/>）</summary>
+    public bool KeyMarkIsLogical =>
+        ColumnKeyMarkPalette.IsLogical(
+            KeyMark,
+            IsLogicalOnlyForeignKey,
+            IsLogicalOnlyUniqueConstraintMember
+        );
+
+    /// <summary>キャンバスのキー標識に当てる下線（論理でなければ null）</summary>
+    public TextDecorationCollection? KeyMarkTextDecorations =>
+        ColumnKeyMarkPalette.GetTextDecorations(KeyMark, KeyMarkIsLogical);
+
+    /// <summary>キー標識のツールチップ（論理の標識だけ。ほかは null＝出さない）</summary>
+    public string? KeyMarkToolTip =>
+        !KeyMarkIsLogical ? null
+        : KeyMark == ColumnKeyMark.ForeignKey ? Strings.KeyMark_LogicalForeignKey_ToolTip
+        : Strings.KeyMark_LogicalUnique_ToolTip;
+
+    /// <summary>今の標識と論理の装いの組</summary>
+    private (ColumnKeyMark Mark, bool IsLogical) KeyMarkState => (KeyMark, KeyMarkIsLogical);
+
+    /// <summary>主キー・外部キー・一意制約の構成列の印から、今の論理の状態で決まる標識と装いの組</summary>
+    private (ColumnKeyMark Mark, bool IsLogical) KeyMarkStateOf(
+        bool isPrimaryKey,
+        bool isForeignKey,
+        bool isUniqueConstraintMember
+    )
+    {
+        var mark = ColumnKeyMarkPalette.Resolve(
+            isPrimaryKey,
+            isForeignKey,
+            isUniqueConstraintMember
+        );
+
+        return (
+            mark,
+            ColumnKeyMarkPalette.IsLogical(
+                mark,
+                IsLogicalOnlyForeignKey,
+                IsLogicalOnlyUniqueConstraintMember
+            )
+        );
+    }
+
+    /// <summary>キー標識か論理の装いが実際に変わったときだけ、派生プロパティの変更を通知する</summary>
+    /// <param name="before">変更前の標識と装いの組</param>
     /// <remarks>
     /// 標識は PK &gt; FK &gt; UQ の優先度で 1 つに畳むので、下位のフラグが変わっても表示が変わらないことがある
-    /// （主キーの列が一意制約の構成列になる・外れるなど）。そのときは通知しない
+    /// （主キーの列が一意制約の構成列になる・外れる、主キーの列の一意制約が論理になるなど）。そのときは通知しない
     /// </remarks>
-    private void NotifyKeyMarkChangedFrom(ColumnKeyMark before)
+    private void NotifyKeyMarkChangedFrom((ColumnKeyMark Mark, bool IsLogical) before)
     {
-        if (KeyMark == before)
+        if (KeyMarkState == before)
         {
             return;
         }
@@ -145,6 +235,9 @@ public partial class ColumnViewModel : ObservableObject
         OnPropertyChanged(nameof(KeyMark));
         OnPropertyChanged(nameof(KeyMarkText));
         OnPropertyChanged(nameof(KeyMarkColor));
+        OnPropertyChanged(nameof(KeyMarkIsLogical));
+        OnPropertyChanged(nameof(KeyMarkTextDecorations));
+        OnPropertyChanged(nameof(KeyMarkToolTip));
     }
 
     /// <summary>NULL 許容チェックを編集可能にするかどうか（主キーの場合は不可）</summary>
@@ -212,9 +305,7 @@ public partial class ColumnViewModel : ObservableObject
     partial void OnIsPrimaryKeyChanged(bool value)
     {
         OnPropertyChanged(nameof(IsNullableEditable));
-        NotifyKeyMarkChangedFrom(
-            ColumnKeyMarkPalette.Resolve(!value, IsForeignKey, IsUniqueConstraintMember)
-        );
+        NotifyKeyMarkChangedFrom(KeyMarkStateOf(!value, IsForeignKey, IsUniqueConstraintMember));
 
         // 主キー化したカラムは NULL 不可とするため IsNullable を連動して落とす
         if (value && IsNullable)
@@ -228,9 +319,7 @@ public partial class ColumnViewModel : ObservableObject
 
     /// <summary>外部キー変更時にキー標識の表示を更新する</summary>
     partial void OnIsForeignKeyChanged(bool value) =>
-        NotifyKeyMarkChangedFrom(
-            ColumnKeyMarkPalette.Resolve(IsPrimaryKey, !value, IsUniqueConstraintMember)
-        );
+        NotifyKeyMarkChangedFrom(KeyMarkStateOf(IsPrimaryKey, !value, IsUniqueConstraintMember));
 
     /// <summary>現在の状態をモデルへコピーして返す（保存時に使用する）</summary>
     public Column ToModel() =>

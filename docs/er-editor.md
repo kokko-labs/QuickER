@@ -78,6 +78,9 @@ Toggling it is one undo step.
 
 On the canvas, a column that belongs to a constraint is marked `UQ` in the key column.
 One column can be a primary key, a foreign key, and part of a unique constraint at once, so the marker is folded to a single one in the order `PK` > `FK` > `UQ`.
+When the constraints behind the marker shown are all logical (for `FK`, every relationship that has the column as a child column is logical; for `UQ`, every unique constraint that contains the column is logical), the marker gets a dashed underline in the marker's color, and hovering it shows a note such as "Foreign key not created in the database (logical only)".
+One real constraint is enough to drop the underline, and `PK` is never underlined.
+Print and PNG / SVG export draw the same underline, and the card keeps its size.
 
 ## Relationships
 

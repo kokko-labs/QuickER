@@ -201,6 +201,8 @@ internal static class UndoOperationRunner
             apply(vm);
         }
 
+        LogicalKeyMarkInvariant.Assert(vm, $"{row.Id}（準備の直後）");
+
         var before = Snapshot(vm);
         var distinctConstraintNames = HasDistinctDdlConstraintNames(vm);
         var historyBefore = UndoHistory.Types(vm.UndoRedo).Count;
@@ -261,6 +263,7 @@ internal static class UndoOperationRunner
         Repeat(scenario.Commands.Count, vm.UndoRedo.Undo);
         Expect(row, "2 回目の Undo の直後", before, Snapshot(vm));
         SelectionInvariant.Assert(vm, $"{row.Id}（2 回目の Undo の直後）");
+        LogicalKeyMarkInvariant.Assert(vm, $"{row.Id}（2 回目の Undo の直後）");
     }
 
     /// <summary>保存文書の JSON（並びを保つ図の写し）</summary>
@@ -284,6 +287,9 @@ internal static class UndoOperationRunner
     )
     {
         SelectionInvariant.Assert(vm, $"{row.Id}（{label}）");
+
+        // 列の論理の装いの状態は、どの操作・Undo・Redo の後も図のモデルから求め直した値と一致する
+        LogicalKeyMarkInvariant.Assert(vm, $"{row.Id}（{label}）");
 
         // 操作・Undo・Redo は、制約名がすべて違う図から同じ名前の制約を 2 つ持つ図を作らない
         // （複製・貼り付けが一意制約の名前を写す・名前の欄が重複を受け付けると、DDL が同じ制約名を 2 回出して断られる）

@@ -29,22 +29,53 @@ internal static class TableDefinitionDocumentLayout
     /// <summary>リレーション一覧シートのデータ開始行</summary>
     public const int RelationshipDataStartRow = 4;
 
-    /// <summary>リレーション一覧シートの DB の制約の列（備考の後ろの最後の列）</summary>
-    /// <remarks>
-    /// 備考の後ろに置くのは、この列を持たない書式のブック（備考が最後の列）を書式バージョンを上げずに読むため。
-    /// 列が無いブックは空欄＝DB に作る制約として読む。
-    /// </remarks>
-    public const int RelationshipDbConstraintColumn = 11;
+    /// <summary>リレーション一覧シートの No. の列</summary>
+    public const int RelationshipNumberColumn = 1;
+
+    /// <summary>リレーション一覧シートの制約名の列</summary>
+    public const int RelationshipConstraintNameColumn = 2;
+
+    /// <summary>リレーション一覧シートの参照元（子）テーブルの列</summary>
+    public const int RelationshipChildTableColumn = 3;
+
+    /// <summary>リレーション一覧シートの参照元（子）カラムの列（複合はカンマ区切り）</summary>
+    public const int RelationshipChildColumnsColumn = 4;
+
+    /// <summary>リレーション一覧シートの参照先（親）テーブルの列</summary>
+    public const int RelationshipParentTableColumn = 5;
+
+    /// <summary>リレーション一覧シートの参照先（親）カラムの列（複合はカンマ区切り）</summary>
+    public const int RelationshipParentColumnsColumn = 6;
+
+    /// <summary>リレーション一覧シートの関係（1:1 / N:1 / N:N）の列</summary>
+    public const int RelationshipTypeColumn = 7;
+
+    /// <summary>リレーション一覧シートの ON DELETE の列</summary>
+    public const int RelationshipOnDeleteColumn = 8;
+
+    /// <summary>リレーション一覧シートの ON UPDATE の列</summary>
+    public const int RelationshipOnUpdateColumn = 9;
+
+    /// <summary>リレーション一覧シートの DB の制約の列</summary>
+    public const int RelationshipDbConstraintColumn = 10;
+
+    /// <summary>リレーション一覧シートのグラフ保存の列</summary>
+    public const int RelationshipGraphSaveColumn = 11;
+
+    /// <summary>リレーション一覧シートの備考の列（最後の列）</summary>
+    public const int RelationshipMemoColumn = 12;
+
+    /// <summary>リレーション一覧シートの表の列数</summary>
+    public const int RelationshipColumnCount = 12;
+
+    /// <summary>リレーション一覧シートの DB の制約の列に書く、DB に作るリレーションの値（言語に依らない語）</summary>
+    public const string PhysicalConstraintCellValue = "Physical";
 
     /// <summary>リレーション一覧シートの DB の制約の列に書く、DB に作らないリレーションの値（言語に依らない語）</summary>
     public const string LogicalConstraintCellValue = "Logical";
 
-    /// <summary>リレーション一覧シートのグラフ保存の列（DB の制約の後ろの最後の列）</summary>
-    /// <remarks>
-    /// 最後の列に置くのは、この列を持たない書式のブックを書式バージョンを上げずに読むため。
-    /// 列が無いブックは空欄＝グラフ保存の対象にする（印なし）として読む。
-    /// </remarks>
-    public const int RelationshipGraphSaveColumn = 12;
+    /// <summary>リレーション一覧シートのグラフ保存の列に書く、グラフ保存の対象にするリレーションの値（言語に依らない語）</summary>
+    public const string GraphSaveIncludedCellValue = "Included";
 
     /// <summary>リレーション一覧シートのグラフ保存の列に書く、グラフ保存の対象にしないリレーションの値（言語に依らない語）</summary>
     public const string GraphSaveExcludedCellValue = "Excluded";
@@ -64,6 +95,9 @@ internal static class TableDefinitionDocumentLayout
     /// <summary>詳細シートのカラムの表の列数（No.・カラム名・説明・データ型・必須・キー・参照先・備考）</summary>
     public const int DetailColumnCount = 8;
 
+    /// <summary>詳細シートの必須の列（空でなければ必須と読む）</summary>
+    public const int DetailRequiredColumn = 5;
+
     /// <summary>テーブル一覧シートを指す非表示の定義名</summary>
     public const string SummaryDefinedName = "QuickER_TableDoc_Summary";
 
@@ -78,11 +112,11 @@ internal static class TableDefinitionDocumentLayout
 
     /// <summary>現在の書式バージョン値</summary>
     /// <remarks>
-    /// 取込はこの値と突き合わせ、これより新しいブックを断る（<c>TableDefinitionDocumentImporter</c> の
-    /// <c>EnsureSupportedFormatVersion</c>）。書式を変えて値を上げるときは、取込側が読み替えるのか
-    /// 断るのかを併せて決めること。
+    /// 取込はこの値のブックだけを読み、これより新しいブック・古いブック・書式バージョンを持たないブックを断る
+    /// （<c>TableDefinitionDocumentImporter</c> の <c>EnsureSupportedFormatVersion</c>）。
+    /// 列の位置を変えたら値を上げる（古い位置のブックを新しい位置で読むと、列の値を取り違える）。
     /// </remarks>
-    public const string FormatVersionValue = "1";
+    public const string FormatVersionValue = "2";
 
     /// <summary>対象 DBMS（プロバイダ識別名）を保持するカスタムプロパティ名</summary>
     /// <remarks>表示セルはローカライズされるため、取込はこのプロパティから言語非依存に復元する</remarks>

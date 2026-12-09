@@ -120,20 +120,24 @@ public static class TableDefinitionDocumentExporter
     /// <summary>リレーション一覧シートの列幅など固定書式を設定する</summary>
     private static void ConfigureRelationshipWorksheet(IXLWorksheet worksheet)
     {
-        worksheet.Column(1).Width = 5;
-        worksheet.Column(2).Width = 50;
+        worksheet.Column(TableDefinitionDocumentLayout.RelationshipNumberColumn).Width = 5;
+        worksheet.Column(TableDefinitionDocumentLayout.RelationshipConstraintNameColumn).Width = 50;
 
-        for (var column = 3; column <= 6; column++)
+        for (
+            var column = TableDefinitionDocumentLayout.RelationshipChildTableColumn;
+            column <= TableDefinitionDocumentLayout.RelationshipParentColumnsColumn;
+            column++
+        )
         {
             worksheet.Column(column).Width = 30;
         }
 
-        worksheet.Column(7).Width = 10;
-        worksheet.Column(8).Width = 14;
-        worksheet.Column(9).Width = 14;
-        worksheet.Column(10).Width = 50;
+        worksheet.Column(TableDefinitionDocumentLayout.RelationshipTypeColumn).Width = 10;
+        worksheet.Column(TableDefinitionDocumentLayout.RelationshipOnDeleteColumn).Width = 14;
+        worksheet.Column(TableDefinitionDocumentLayout.RelationshipOnUpdateColumn).Width = 14;
         worksheet.Column(TableDefinitionDocumentLayout.RelationshipDbConstraintColumn).Width = 14;
         worksheet.Column(TableDefinitionDocumentLayout.RelationshipGraphSaveColumn).Width = 14;
+        worksheet.Column(TableDefinitionDocumentLayout.RelationshipMemoColumn).Width = 50;
         ConfigureWorksheet(worksheet);
     }
 
@@ -205,6 +209,104 @@ public static class TableDefinitionDocumentExporter
     {
         worksheet.PageSetup.PrintAreas.Clear();
         worksheet.PageSetup.PrintAreas.Add(address);
+    }
+
+    /// <summary>列のデータの行（開始行からシートの最終行まで）に、値をリストから選ぶ入力規則を付ける（空欄を許す）</summary>
+    /// <param name="worksheet">シート</param>
+    /// <param name="firstRow">データの開始行</param>
+    /// <param name="column">列番号</param>
+    /// <param name="values">選べる値（カンマを含まない）</param>
+    /// <param name="errorStyle">リストに無い値を入れたときの扱い</param>
+    /// <remarks>
+    /// <para>
+    /// 行を足して書き足せるように、範囲はデータの最終行でなくシートの最終行までにする。
+    /// 値の並びは書き出しと取込が読む定数・関数から組むので、入力規則だけが別の綴りを持つことはない。
+    /// </para>
+    /// </remarks>
+    private static void AddListValidation(
+        IXLWorksheet worksheet,
+        int firstRow,
+        int column,
+        IEnumerable<string> values,
+        XLErrorStyle errorStyle
+    )
+    {
+        var validation = worksheet
+            .Range(firstRow, column, XLHelper.MaxRowNumber, column)
+            .CreateDataValidation();
+        validation.List($"\"{string.Join(",", values)}\"", true);
+        validation.IgnoreBlanks = true;
+        validation.ErrorStyle = errorStyle;
+    }
+
+    /// <summary>見出しの行からデータの最終行までに、オートフィルターを付ける（データが 0 行なら見出しの行だけ）</summary>
+    private static void AddAutoFilter(
+        IXLWorksheet worksheet,
+        int headerRow,
+        int lastRow,
+        int columnCount
+    ) => worksheet.Range(headerRow, 1, lastRow, columnCount).SetAutoFilter();
+
+    /// <summary>リレーション一覧の関係・ON DELETE・ON UPDATE・DB の制約・グラフ保存の列に、取込が読む値だけを選ぶ入力規則を付ける</summary>
+    /// <param name="worksheet">リレーション一覧のシート</param>
+    /// <param name="dataStartRow">データの開始行</param>
+    /// <remarks>
+    /// <para>
+    /// 取込はこの 5 列のほかの値を断るので、リストに無い値は入れさせない（Stop）。
+    /// 関係の列は文字列の書式にする。入力規則のリストから選んだ値は打ち込んだ値と同じく読み替えられ、
+    /// 書式が標準のセルでは <c>1:1</c> が時刻になって取込が断る。
+    /// </para>
+    /// </remarks>
+    private static void AddRelationshipValidations(IXLWorksheet worksheet, int dataStartRow)
+    {
+        var referentialActions = Enum.GetValues<ForeignKeyReferentialAction>()
+            .Select(action => action.ToSqlText())
+            .ToList();
+        var typeColumn = TableDefinitionDocumentLayout.RelationshipTypeColumn;
+        // 列のスタイルで付ける（シートの最終行までの範囲に付けると、ClosedXML がセルごとに書いて遅い）
+        worksheet.Column(typeColumn).Style.NumberFormat.Format = "@";
+        AddListValidation(
+            worksheet,
+            dataStartRow,
+            typeColumn,
+            Enum.GetValues<RelationshipType>()
+                .Select(TableDefinitionContentBuilder.GetRelationshipTypeLabel),
+            XLErrorStyle.Stop
+        );
+        AddListValidation(
+            worksheet,
+            dataStartRow,
+            TableDefinitionDocumentLayout.RelationshipOnDeleteColumn,
+            referentialActions,
+            XLErrorStyle.Stop
+        );
+        AddListValidation(
+            worksheet,
+            dataStartRow,
+            TableDefinitionDocumentLayout.RelationshipOnUpdateColumn,
+            referentialActions,
+            XLErrorStyle.Stop
+        );
+        AddListValidation(
+            worksheet,
+            dataStartRow,
+            TableDefinitionDocumentLayout.RelationshipDbConstraintColumn,
+            [
+                TableDefinitionDocumentLayout.PhysicalConstraintCellValue,
+                TableDefinitionDocumentLayout.LogicalConstraintCellValue,
+            ],
+            XLErrorStyle.Stop
+        );
+        AddListValidation(
+            worksheet,
+            dataStartRow,
+            TableDefinitionDocumentLayout.RelationshipGraphSaveColumn,
+            [
+                TableDefinitionDocumentLayout.GraphSaveIncludedCellValue,
+                TableDefinitionDocumentLayout.GraphSaveExcludedCellValue,
+            ],
+            XLErrorStyle.Stop
+        );
     }
 
     /// <summary>Excel シート名に使えない文字を除去し、31 文字制限と重複回避を考慮した一意な名前を生成する</summary>
@@ -412,6 +514,7 @@ public static class TableDefinitionDocumentExporter
                     .Style.Alignment.WrapText = true;
             }
 
+            AddAutoFilter(worksheet, headerRow, lastRow, headers.Length);
             worksheet.SheetView.FreezeRows(3);
             ApplyCommonPageSetup(worksheet, headerRow);
             UpdatePrintArea(worksheet, $"A1:D{lastRow}");
@@ -448,9 +551,9 @@ public static class TableDefinitionDocumentExporter
                 // ON DELETE / ON UPDATE は SQL 用語のためリテラル維持
                 "ON DELETE",
                 "ON UPDATE",
-                L(nameof(Strings.TableDoc_Header_Memo)),
                 L(nameof(Strings.TableDoc_Header_DbConstraint)),
                 L(nameof(Strings.TableDoc_Header_GraphSave)),
+                L(nameof(Strings.TableDoc_Header_Memo)),
             };
             WriteHeaderRow(worksheet, headerRow, headers);
 
@@ -467,45 +570,58 @@ public static class TableDefinitionDocumentExporter
 
                 ApplyDataRowStyle(worksheet.Range(row, 1, row, headers.Length));
                 worksheet.Row(row).Height = DefaultRowHeight;
-                worksheet.Cell(row, 1).Value = i + 1;
-                worksheet.Cell(row, 2).Value = relationship.ConstraintName ?? string.Empty;
+                worksheet.Cell(row, TableDefinitionDocumentLayout.RelationshipNumberColumn).Value =
+                    i + 1;
+                worksheet
+                    .Cell(row, TableDefinitionDocumentLayout.RelationshipConstraintNameColumn)
+                    .Value = relationship.ConstraintName ?? string.Empty;
                 // 参照元（FK 保有側）は Target、参照先（PK 側）は Source に対応する
-                worksheet.Cell(row, 3).Value = TableDefinitionContentBuilder.TableNameOf(
+                worksheet
+                    .Cell(row, TableDefinitionDocumentLayout.RelationshipChildTableColumn)
+                    .Value = TableDefinitionContentBuilder.TableNameOf(
                     entitiesById,
                     relationship.TargetEntityId
                 );
-                worksheet.Cell(row, 4).Value = targetColumnsText;
-                worksheet.Cell(row, 5).Value = TableDefinitionContentBuilder.TableNameOf(
+                worksheet
+                    .Cell(row, TableDefinitionDocumentLayout.RelationshipChildColumnsColumn)
+                    .Value = targetColumnsText;
+                worksheet
+                    .Cell(row, TableDefinitionDocumentLayout.RelationshipParentTableColumn)
+                    .Value = TableDefinitionContentBuilder.TableNameOf(
                     entitiesById,
                     relationship.SourceEntityId
                 );
-                worksheet.Cell(row, 6).Value = sourceColumnsText;
-                worksheet.Cell(row, 7).Value =
+                worksheet
+                    .Cell(row, TableDefinitionDocumentLayout.RelationshipParentColumnsColumn)
+                    .Value = sourceColumnsText;
+                worksheet.Cell(row, TableDefinitionDocumentLayout.RelationshipTypeColumn).Value =
                     TableDefinitionContentBuilder.GetRelationshipTypeLabel(relationship.Type);
-                worksheet.Cell(row, 8).Value = relationship.OnDelete.ToDisplayText();
-                worksheet.Cell(row, 9).Value = relationship.OnUpdate.ToDisplayText();
-                // DB に作らないリレーションだけ言語に依らない語を書き、DB に作るものは空欄
+                worksheet
+                    .Cell(row, TableDefinitionDocumentLayout.RelationshipOnDeleteColumn)
+                    .Value = relationship.OnDelete.ToDisplayText();
+                worksheet
+                    .Cell(row, TableDefinitionDocumentLayout.RelationshipOnUpdateColumn)
+                    .Value = relationship.OnUpdate.ToDisplayText();
+                // DB の制約とグラフ保存は言語に依らない語で書く（HTML 定義書と同じ表記）
                 worksheet
                     .Cell(row, TableDefinitionDocumentLayout.RelationshipDbConstraintColumn)
-                    .Value = relationship.IsLogical
-                    ? TableDefinitionDocumentLayout.LogicalConstraintCellValue
-                    : string.Empty;
-                // グラフ保存の対象にしないリレーションだけ言語に依らない語を書き、対象にするものは空欄
+                    .Value = TableDefinitionContentBuilder.GetDbConstraintCellText(relationship);
                 worksheet
                     .Cell(row, TableDefinitionDocumentLayout.RelationshipGraphSaveColumn)
-                    .Value = relationship.ExcludeFromGraphSave
-                    ? TableDefinitionDocumentLayout.GraphSaveExcludedCellValue
-                    : string.Empty;
+                    .Value = TableDefinitionContentBuilder.GetGraphSaveCellText(relationship);
 
-                // 参照元（列3＝TargetEntityId）・参照先（列5＝SourceEntityId）テーブル名を
+                // 参照元（TargetEntityId）・参照先（SourceEntityId）テーブル名を
                 // 該当詳細シートへリンク化する（左寄せ。対応シート未解決時はテキストのまま）
                 ApplyEntityLink(
-                    worksheet.Cell(row, 3),
+                    worksheet.Cell(row, TableDefinitionDocumentLayout.RelationshipChildTableColumn),
                     relationship.TargetEntityId,
                     entitySheetNames
                 );
                 ApplyEntityLink(
-                    worksheet.Cell(row, 5),
+                    worksheet.Cell(
+                        row,
+                        TableDefinitionDocumentLayout.RelationshipParentTableColumn
+                    ),
                     relationship.SourceEntityId,
                     entitySheetNames
                 );
@@ -517,12 +633,20 @@ public static class TableDefinitionDocumentExporter
             // 備考列は折り返し表示
             if (orderedRelationships.Count > 0)
             {
-                worksheet.Range(dataStartRow, 10, lastRow, 10).Style.Alignment.WrapText = true;
+                var memoColumn = TableDefinitionDocumentLayout.RelationshipMemoColumn;
+                worksheet
+                    .Range(dataStartRow, memoColumn, lastRow, memoColumn)
+                    .Style.Alignment.WrapText = true;
             }
 
+            AddRelationshipValidations(worksheet, dataStartRow);
+            AddAutoFilter(worksheet, headerRow, lastRow, headers.Length);
             worksheet.SheetView.FreezeRows(3);
             ApplyCommonPageSetup(worksheet, headerRow);
-            UpdatePrintArea(worksheet, $"A1:L{lastRow}");
+            UpdatePrintArea(
+                worksheet,
+                $"A1:{XLHelper.GetColumnLetterFromNumber(TableDefinitionDocumentLayout.RelationshipColumnCount)}{lastRow}"
+            );
         }
 
         /// <summary>テーブル単位の定義書シートを生成する（上部の一覧戻りリンクとカラム一覧を含む）</summary>
@@ -588,7 +712,8 @@ public static class TableDefinitionDocumentExporter
                 worksheet.Cell(row, 2).Value = column.Name;
                 worksheet.Cell(row, 3).Value = column.Description;
                 worksheet.Cell(row, 4).Value = column.DataType;
-                worksheet.Cell(row, 5).Value = column.IsNullable ? string.Empty : requiredMark;
+                worksheet.Cell(row, TableDefinitionDocumentLayout.DetailRequiredColumn).Value =
+                    column.IsNullable ? string.Empty : requiredMark;
                 worksheet.Cell(row, 6).Value = TableDefinitionContentBuilder.GetKeyLabel(
                     column,
                     foreignKeyLabels.TryGetValue(column.Id, out var foreignKeyLabel)
@@ -635,6 +760,15 @@ public static class TableDefinitionDocumentExporter
                 worksheet.Range(dataStartRow, 8, lastRow, 8).Style.Alignment.WrapText = true;
             }
 
+            // 取込は空でなければ必須と読むので、ほかの記号を書いたブックも読める。確かめた上で入れられる Warning にする
+            AddListValidation(
+                worksheet,
+                dataStartRow,
+                TableDefinitionDocumentLayout.DetailRequiredColumn,
+                [requiredMark],
+                XLErrorStyle.Warning
+            );
+            AddAutoFilter(worksheet, columnHeaderRow, lastRow, headers.Length);
             worksheet.SheetView.FreezeRows(3);
             ApplyCommonPageSetup(worksheet, columnHeaderRow);
             UpdatePrintArea(worksheet, $"A1:H{lastRow}");
