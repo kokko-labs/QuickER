@@ -627,6 +627,98 @@ internal static partial class DocumentFormatRows
     }
 
     /// <summary>
+    /// 名前付きクエリのパラメータの null を許す印（<see cref="QueryParameter.AllowNull"/>）の往復と、印のキーの無い JSON の読み込み
+    /// </summary>
+    /// <remarks>
+    /// <para><see cref="DiagramDocument.Version"/> は据え置き（1 のまま）。印は真のときだけ書き、キーの無い JSON は偽として読める。</para>
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<FormatCase>> QueryParameterAllowNullRows() =>
+        [
+            Row(
+                "roundtrip-query-parameter-allow-null-preserved-and-false-omitted",
+                "Save → Load で null を許す印が往復し、ファイルには真の印だけが書かれる",
+                new FormatCase
+                {
+                    Stage = FormatStage.RoundTrip,
+                    Result = FormatResult.Loaded,
+                    Document = () => QueryParameterAllowNullDocument(),
+                    Expect = o =>
+                    {
+                        o.Loaded!.Schema.Queries.Should()
+                            .ContainSingle()
+                            .Which.Parameters.Select(p => p.AllowNull)
+                            .Should()
+                            .Equal(false, true);
+                        o.FileText.Should().Contain("\"AllowNull\": true");
+                        o.FileText.Should().NotContain("\"AllowNull\": false");
+                        System
+                            .Text.RegularExpressions.Regex.Count(o.FileText!, "\"AllowNull\"")
+                            .Should()
+                            .Be(1);
+                    },
+                }
+            ),
+            Row(
+                "load-json-without-allow-null-yields-false",
+                "AllowNull の無い JSON のパラメータは null を許さないとして読める",
+                new FormatCase
+                {
+                    Stage = FormatStage.Load,
+                    Result = FormatResult.Loaded,
+                    Json = QueryParameterOmissionJson(omitWhen: null),
+                    Expect = o =>
+                        o.Loaded!.Schema.Queries.Should()
+                            .ContainSingle()
+                            .Which.Parameters.Should()
+                            .ContainSingle()
+                            .Which.AllowNull.Should()
+                            .BeFalse(),
+                }
+            ),
+        ];
+
+    /// <summary>null を許さないパラメータと許すパラメータを 1 つずつ持つ生 SQL のクエリの図（Orders の FindOrders）</summary>
+    private static DiagramDocument QueryParameterAllowNullDocument()
+    {
+        var orders = new Entity
+        {
+            TableName = "Orders",
+            Columns =
+            {
+                new Column
+                {
+                    Name = "Id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                },
+            },
+        };
+        var query = new QueryDefinition
+        {
+            EntityId = orders.Id,
+            Name = "FindOrders",
+            Implementation = QueryImplementationKind.Sql,
+            Sql =
+            {
+                ["sqlite"] =
+                    "SELECT * FROM Orders WHERE Id >= @minId AND (@maxId IS NULL OR Id <= @maxId)",
+            },
+            Parameters =
+            {
+                new QueryParameter { Name = "minId", Type = "int" },
+                new QueryParameter
+                {
+                    Name = "maxId",
+                    Type = "int",
+                    AllowNull = true,
+                },
+            },
+        };
+
+        return SchemaOnly(new ErDiagram { Entities = { orders }, Queries = { query } });
+    }
+
+    /// <summary>
     /// 主キーの順序と一意制約の往復と、そのキーの無い JSON の読み込み
     /// </summary>
     /// <remarks>

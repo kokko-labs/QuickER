@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using AwesomeAssertions;
@@ -83,6 +84,273 @@ public class QueryDefinitionDialogViewTests
             viewModel.SelectedQuery.Should().NotBeNull();
             formPane.Visibility.Should().Be(Visibility.Visible, "選択中はフォームを表示する");
         });
+    }
+
+    /// <summary>欄の表示の行（実装方式・戻り形と、欄の AutomationId ごとの表示されるか）</summary>
+    public sealed record FieldVisibilityRow(
+        QueryImplementationKind Implementation,
+        QueryReturnShape Returns,
+        IReadOnlyDictionary<string, bool> Shown
+    );
+
+    private const string OrderByField = "QueryField_OrderBy";
+    private const string IncludeField = "QueryField_Include";
+    private const string PagingField = "QueryField_Paging";
+    private const string ProjectionField = "QueryField_Projection";
+    private const string ScalarTypeField = "QueryField_ScalarType";
+    private const string OmitWhenField = "QueryField_ParamOmitWhen";
+    private const string AllowNullField = "QueryField_ParamAllowNull";
+
+    /// <summary>欄ごとの表示されるかを、並び順・Include・ページング・射影・スカラーの型・省略の印・null を許すの順に受けて行を作る</summary>
+    private static FieldVisibilityRow Shape(
+        QueryImplementationKind implementation,
+        QueryReturnShape returns,
+        bool orderBy,
+        bool include,
+        bool paging,
+        bool projection,
+        bool scalarType,
+        bool omitWhen,
+        bool allowNull
+    ) =>
+        new(
+            implementation,
+            returns,
+            new Dictionary<string, bool>
+            {
+                [OrderByField] = orderBy,
+                [IncludeField] = include,
+                [PagingField] = paging,
+                [ProjectionField] = projection,
+                [ScalarTypeField] = scalarType,
+                [OmitWhenField] = omitWhen,
+                [AllowNullField] = allowNull,
+            }
+        );
+
+    /// <summary>
+    /// 欄の表示の行（どの 2 つの欄の組も、表示が食い違う行を 1 つ以上持つ）
+    /// </summary>
+    /// <remarks>
+    /// 期待は <c>src/QuickER.CodeGen.UI/CLAUDE.md</c>「クエリ定義ダイアログの欄の表示と書き出し」の表示の条件を
+    /// 値で書いたもので、VM の表示の印を読まない（束縛の取り違えを、同じ印から期待を作って見逃さないため）。
+    /// 簡易 DSL の件数は、並び順・Include を簡易 DSL かどうか（<c>IsDslImplementation</c>）に結んだ取り違えを分ける。
+    /// </remarks>
+    private static readonly Dictionary<string, FieldVisibilityRow> FieldVisibilityRows = new()
+    {
+        ["dsl-list"] = Shape(
+            QueryImplementationKind.Dsl,
+            QueryReturnShape.List,
+            orderBy: true,
+            include: true,
+            paging: true,
+            projection: false,
+            scalarType: false,
+            omitWhen: true,
+            allowNull: false
+        ),
+        ["dsl-single"] = Shape(
+            QueryImplementationKind.Dsl,
+            QueryReturnShape.Single,
+            orderBy: true,
+            include: true,
+            paging: false,
+            projection: false,
+            scalarType: false,
+            omitWhen: true,
+            allowNull: false
+        ),
+        ["dsl-count"] = Shape(
+            QueryImplementationKind.Dsl,
+            QueryReturnShape.Count,
+            orderBy: false,
+            include: false,
+            paging: false,
+            projection: false,
+            scalarType: false,
+            omitWhen: true,
+            allowNull: false
+        ),
+        ["dsl-projection"] = Shape(
+            QueryImplementationKind.Dsl,
+            QueryReturnShape.Projection,
+            orderBy: true,
+            include: false,
+            paging: true,
+            projection: true,
+            scalarType: false,
+            omitWhen: true,
+            allowNull: false
+        ),
+        ["manual-list"] = Shape(
+            QueryImplementationKind.Manual,
+            QueryReturnShape.List,
+            orderBy: false,
+            include: false,
+            paging: true,
+            projection: false,
+            scalarType: false,
+            omitWhen: false,
+            allowNull: true
+        ),
+        ["sql-count"] = Shape(
+            QueryImplementationKind.Sql,
+            QueryReturnShape.Count,
+            orderBy: false,
+            include: false,
+            paging: false,
+            projection: false,
+            scalarType: false,
+            omitWhen: false,
+            allowNull: true
+        ),
+        ["sql-scalar"] = Shape(
+            QueryImplementationKind.Sql,
+            QueryReturnShape.Scalar,
+            orderBy: false,
+            include: false,
+            paging: false,
+            projection: false,
+            scalarType: true,
+            omitWhen: false,
+            allowNull: true
+        ),
+    };
+
+    /// <summary>欄の表示の行の Id</summary>
+    public static TheoryData<string> FieldVisibilityRowIds => new(FieldVisibilityRows.Keys);
+
+    /// <summary>
+    /// 実装方式 × 戻り形の行ごとに、並び順・Include・ページング・射影・スカラーの型・省略の印・null を許すの
+    /// 各欄の解決した Visibility が、その形で使える欄だけ Visible になることを検証する
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 欄の表示は XAML の Visibility の束縛で決まり、VM の表示の印のテスト
+    /// （<c>QueryItemViewModelTests.Fields_ShownAndWrittenOnlyWhenUsable</c>）は束縛の取り違え
+    /// （Include のカードをページングの印に結ぶなど）を見ない。
+    /// </para>
+    /// <para>
+    /// 欄はフォームの DataTemplate とパラメータの行の DataTemplate の中にあるので、ダイアログを画面外・
+    /// 非アクティブで表示してテンプレートを展開し、ビジュアルツリーから AutomationId で引く。
+    /// 欄の要素がちょうど 1 つ見つかることも表明する（AutomationId を外すと赤）。
+    /// </para>
+    /// </remarks>
+    [Theory(DisplayName = "クエリ定義ダイアログの欄はその形で使えるときだけ表示する")]
+    [MemberData(nameof(FieldVisibilityRowIds))]
+    public void Fields_AreVisibleOnlyWhenUsable(string id)
+    {
+        var row = FieldVisibilityRows[id];
+
+        WpfApplicationTestSupport.RunSta(() =>
+        {
+            var entity = new Entity { TableName = "Order" };
+            var customer = new Column { Name = "CustomerId", DataType = "int" };
+            entity.Columns.Add(customer);
+            var query = new QueryDefinition
+            {
+                EntityId = entity.Id,
+                Name = "Search",
+                Implementation = row.Implementation,
+                Returns = row.Returns,
+                Parameters =
+                {
+                    new QueryParameter { Name = "customerId", SourceColumnId = customer.Id },
+                },
+            };
+
+            if (row.Implementation == QueryImplementationKind.Dsl)
+            {
+                query.Condition = "CustomerId = @customerId";
+            }
+
+            if (row.Implementation == QueryImplementationKind.Sql)
+            {
+                query.Sql["sqlserver"] =
+                    "SELECT COUNT(*) FROM [Order] WHERE [CustomerId] = @customerId";
+            }
+
+            if (row.Returns == QueryReturnShape.Scalar)
+            {
+                query.ScalarType = "int";
+            }
+
+            var diagram = new ErDiagram { Entities = { entity }, Queries = { query } };
+            var viewModel = new QueryDefinitionDialogViewModel(diagram);
+            viewModel.SelectedQuery.Should().NotBeNull("クエリ 1 件で開くと先頭が選ばれる前提");
+
+            // BAML ロードは並列テストと競合しないよう直列化する
+            var dialog = WpfApplicationTestSupport.LoadXamlComponent(() =>
+                new QueryDefinitionDialog(viewModel)
+            );
+            // 画面外・非アクティブで表示する（テンプレートの展開のため。フォーカスには触らない）
+            dialog.WindowStartupLocation = WindowStartupLocation.Manual;
+            dialog.Left = -4000;
+            dialog.Top = -4000;
+            dialog.ShowActivated = false;
+            dialog.ShowInTaskbar = false;
+            dialog.Show();
+
+            try
+            {
+                dialog.UpdateLayout();
+                WpfApplicationTestSupport.DoEvents();
+
+                var problems = new List<string>();
+
+                foreach (var (automationId, shown) in row.Shown)
+                {
+                    var found = FindByAutomationId(dialog, automationId);
+
+                    if (found.Count != 1)
+                    {
+                        problems.Add($"{automationId}: {found.Count} 個見つかった（1 個の前提）");
+                        continue;
+                    }
+
+                    var expected = shown ? Visibility.Visible : Visibility.Collapsed;
+
+                    if (found[0].Visibility != expected)
+                    {
+                        problems.Add($"{automationId}: {found[0].Visibility}（期待は {expected}）");
+                    }
+                }
+
+                problems.Should().BeEmpty($"行 {id} の欄の表示");
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        });
+    }
+
+    /// <summary>ビジュアルツリーから AutomationId の一致する要素を全部探す</summary>
+    private static List<UIElement> FindByAutomationId(DependencyObject root, string automationId)
+    {
+        var found = new List<UIElement>();
+        var pending = new Stack<DependencyObject>();
+        pending.Push(root);
+
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+
+            if (
+                current is UIElement element
+                && AutomationProperties.GetAutomationId(element) == automationId
+            )
+            {
+                found.Add(element);
+            }
+
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(current); i++)
+            {
+                pending.Push(VisualTreeHelper.GetChild(current, i));
+            }
+        }
+
+        return found;
     }
 
     /// <summary>右ペインのフォーム ScrollViewer（ContentControl を子に持つもの）を論理ツリーから探す</summary>

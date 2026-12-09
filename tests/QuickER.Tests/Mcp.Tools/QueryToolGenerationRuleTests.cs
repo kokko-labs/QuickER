@@ -378,6 +378,70 @@ public sealed class QueryToolGenerationRuleTests
                 },
             }
         ),
+        // null を許す印：簡易 DSL は省略の印で扱い、リストは生 SQL で null を判定できないので断る
+        new RuleCase(
+            "allow null flag on a simple DSL query parameter",
+            QueryRuleKind.AllowNullRequiresSqlOrManual,
+            _ => new QueryDefinition
+            {
+                Name = "ByCustomer",
+                Returns = QueryReturnShape.List,
+                Condition = "CustomerId = @customerId",
+                Parameters =
+                {
+                    new QueryParameter
+                    {
+                        Name = "customerId",
+                        Type = "int32",
+                        AllowNull = true,
+                    },
+                },
+            }
+        ),
+        new RuleCase(
+            "allow null flag on a raw SQL list parameter",
+            QueryRuleKind.AllowNullOnList,
+            _ => new QueryDefinition
+            {
+                Name = "ByCustomers",
+                Returns = QueryReturnShape.List,
+                Implementation = QueryImplementationKind.Sql,
+                Sql =
+                {
+                    ["sqlserver"] = "SELECT * FROM [Order] WHERE [CustomerId] IN (@customerIds)",
+                },
+                Parameters =
+                {
+                    new QueryParameter
+                    {
+                        Name = "customerIds",
+                        Type = "int32",
+                        IsList = true,
+                        AllowNull = true,
+                    },
+                },
+            }
+        ),
+        new RuleCase(
+            "allow null flag on a manual list parameter",
+            QueryRuleKind.AllowNullOnList,
+            _ => new QueryDefinition
+            {
+                Name = "ByCustomers",
+                Returns = QueryReturnShape.List,
+                Implementation = QueryImplementationKind.Manual,
+                Parameters =
+                {
+                    new QueryParameter
+                    {
+                        Name = "customerIds",
+                        Type = "int32",
+                        IsList = true,
+                        AllowNull = true,
+                    },
+                },
+            }
+        ),
         // ツール自身の診断が同じ判定で先に報告する 3 規則（構造規則の側からは積まない）
         new RuleCase(
             "scalar without a type token",
@@ -792,6 +856,12 @@ public sealed class QueryToolGenerationRuleTests
                     QueryParameterOmission.WhenNullOrEmpty => "null_or_empty",
                     _ => throw new ArgumentOutOfRangeException(nameof(parameter)),
                 };
+            }
+
+            // null を許す印も、既定（許さない）のときは引数を書かない
+            if (parameter.AllowNull)
+            {
+                argument["allow_null"] = true;
             }
 
             return argument;

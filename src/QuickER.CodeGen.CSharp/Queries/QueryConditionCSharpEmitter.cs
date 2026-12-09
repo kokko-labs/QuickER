@@ -47,26 +47,46 @@ public static class QueryConditionCSharpEmitter
     /// <param name="PreludeLines">メソッド本体の先頭へ置く文（VO リストの持ち上げ等。不要なら空）</param>
     public sealed record EmitResult(string? Lambda, IReadOnlyList<string> PreludeLines)
     {
-        /// <summary>省略できるパラメータの項（パラメータごと・最初に出てきた順。分けなかったときは空）</summary>
-        public IReadOnlyList<OptionalTermBlock> OptionalBlocks { get; init; } = [];
+        /// <summary>
+        /// 省略できるパラメータの項のブロック（最も外側の AND の項に最初に出てきた順。分けなかったときは空）
+        /// </summary>
+        public IReadOnlyList<OptionalBlock> OptionalBlocks { get; init; } = [];
 
         /// <summary>組み立て中のクエリを置く局所変数の名前（<see cref="OptionalBlocks"/> が空でないときに使う）</summary>
         public string QueryVariable { get; init; } = "query";
     }
+
+    /// <summary>値があるときだけクエリへ足す条件のブロック（<see cref="OptionalTermBlock"/> か <see cref="OptionalAnyOfBlock"/>）</summary>
+    public abstract record OptionalBlock;
 
     /// <summary>省略できるパラメータ 1 つ分の項（値があるときだけ足す条件）</summary>
     /// <param name="ParameterName">パラメータの名前</param>
     /// <param name="OmitWhen">省略の印（<see cref="QueryParameterOmission.Never"/> は来ない）</param>
     /// <param name="ValueVariable">null でない値を受けるパターンの変数の名前</param>
     /// <param name="PreludeLines">if の中でラムダより前に置く文（リストの持ち上げ。不要なら空）</param>
-    /// <param name="Lambda">その項（同じパラメータの項が 2 つ以上なら AND で結んだもの）のラムダ式のテキスト</param>
+    /// <param name="Lambda">
+    /// その項のラムダ式のテキスト（同じパラメータの項が 2 つ以上なら AND で結んだもの。<see cref="OptionalAnyOfBlock"/> の選択肢なら、
+    /// そのパラメータの選択肢を OR で結んだもの）
+    /// </param>
     public sealed record OptionalTermBlock(
         string ParameterName,
         QueryParameterOmission OmitWhen,
         string ValueVariable,
         IReadOnlyList<string> PreludeLines,
         string Lambda
-    );
+    ) : OptionalBlock;
+
+    /// <summary>2 つ以上の省略できるパラメータを選択肢に持つ OR 群の項（値のある選択肢だけを OR で結んで足す条件）</summary>
+    /// <param name="Variable">選択肢を OR で結んだ述語を溜める局所変数の名前</param>
+    /// <param name="Alternatives">パラメータごとの選択肢（OR 群に最初に出てきた順）</param>
+    /// <remarks>
+    /// 値の無いパラメータの選択肢を外し、全部の選択肢が外れたら項ごと外す。選択肢はどれも省略できるパラメータちょうど 1 つだけを使う
+    /// （<see cref="QueryConditionParser"/> の置き場所の検証）ので、外した後の条件は残った選択肢の OR と同じ意味になる。
+    /// </remarks>
+    public sealed record OptionalAnyOfBlock(
+        string Variable,
+        IReadOnlyList<OptionalTermBlock> Alternatives
+    ) : OptionalBlock;
 
     /// <summary>検証済みの構文木からラムダ式テキストを生成する</summary>
     /// <param name="root">検証済み（列・パラメータ解決済み）の構文木</param>
@@ -131,8 +151,10 @@ public static class QueryConditionCSharpEmitter
     /// <summary>省略できるパラメータの項を分けたエミット結果を組み立てる</summary>
     /// <remarks>
     /// <para>
-    /// 局所変数の名前（クエリの変数・パラメータごとの値の変数）は、項をエミットする前に決めて、持ち上げの変数が避ける名前に入れる。
-    /// どれも引数名・ほかの局所変数とぶつかる限り <c>_</c> を後置する（持ち上げの変数と同じ規則。予約するパラメータ名は増やさない）。
+    /// 局所変数の名前（クエリの変数・OR 群の述語の変数・パラメータごとの値の変数）は、項をエミットする前にブロックの順に決めて、
+    /// 持ち上げの変数が避ける名前に入れる。どれも引数名・ほかの局所変数とぶつかる限り <c>_</c> を後置する（持ち上げの変数と同じ規則。
+    /// 予約するパラメータ名は増やさない）。if の条件のパターンの変数はメソッドの本体の範囲に入るので、同じパラメータが 2 つのブロックに
+    /// 出るときも別の名前にする。OR 群の述語の変数は <c>anyOf</c>・<c>anyOf2</c>…を基本の名前にする。
     /// </para>
     /// <para>
     /// 文字列のリテラルの持ち上げはメソッドの冒頭（定数なので値の有無に依らない）、リストの持ち上げは if の中に置く。リストの持ち上げを
@@ -142,11 +164,7 @@ public static class QueryConditionCSharpEmitter
     /// </remarks>
     private static EmitResult EmitSplit(
         IReadOnlyList<ConditionNode> fixedTerms,
-        IReadOnlyList<(
-            string Parameter,
-            QueryParameterOmission OmitWhen,
-            List<ConditionNode> Terms
-        )> optionalGroups,
+        IReadOnlyList<OptionalGroup> optionalGroups,
         string lambdaVar,
         IReadOnlyDictionary<Guid, QueryColumnBinding> columns,
         IReadOnlyCollection<string> parameterNames,
@@ -156,8 +174,23 @@ public static class QueryConditionCSharpEmitter
     {
         var taken = new HashSet<string>(parameterNames, StringComparer.Ordinal);
         var queryVariable = ClaimLocalName("query", taken);
-        var valueVariables = optionalGroups
-            .Select(group => ClaimLocalName(group.Parameter + "Value", taken))
+        var anyOfCount = 0;
+        var groupVariables = optionalGroups
+            .Select(group =>
+                (
+                    AnyOf: group.IsAnyOf
+                        ? ClaimLocalName(
+                            ++anyOfCount == 1
+                                ? "anyOf"
+                                : "anyOf" + anyOfCount.ToString(CultureInfo.InvariantCulture),
+                            taken
+                        )
+                        : null,
+                    Values: group
+                        .Parts.Select(part => ClaimLocalName(part.Parameter + "Value", taken))
+                        .ToList()
+                )
+            )
             .ToList();
 
         var prelude = new List<string>();
@@ -165,31 +198,46 @@ public static class QueryConditionCSharpEmitter
         var fixedLambda =
             fixedTerms.Count == 0
                 ? null
-                : $"{lambdaVar} => {Visit(CombineWithAnd(fixedTerms), context)}";
+                : $"{lambdaVar} => {Visit(Combine(fixedTerms, LogicalOperator.And), context)}";
 
-        var blocks = new List<OptionalTermBlock>();
+        var blocks = new List<OptionalBlock>();
 
         for (var i = 0; i < optionalGroups.Count; i++)
         {
-            var (parameter, omitWhen, terms) = optionalGroups[i];
-            var blockPrelude = new List<string>();
-            var body = Visit(
-                CombineWithAnd(terms),
-                context with
-                {
-                    ListPreludeLines = blockPrelude,
-                    RenamedParameter = parameter,
-                    RenamedTo = valueVariables[i],
-                }
-            );
-            blocks.Add(
-                new OptionalTermBlock(
-                    parameter,
-                    omitWhen,
-                    valueVariables[i],
-                    blockPrelude,
-                    $"{lambdaVar} => {body}"
+            var group = optionalGroups[i];
+            var (anyOfVariable, valueVariables) = groupVariables[i];
+
+            // 単独の項のブロックは同じパラメータの項を AND で、OR 群の選択肢は同じパラメータの選択肢を OR で結ぶ
+            var parts = group
+                .Parts.Select(
+                    (part, j) =>
+                    {
+                        var blockPrelude = new List<string>();
+                        var body = Visit(
+                            Combine(
+                                part.Nodes,
+                                group.IsAnyOf ? LogicalOperator.Or : LogicalOperator.And
+                            ),
+                            context with
+                            {
+                                ListPreludeLines = blockPrelude,
+                                RenamedParameter = part.Parameter,
+                                RenamedTo = valueVariables[j],
+                            }
+                        );
+                        return new OptionalTermBlock(
+                            part.Parameter,
+                            part.OmitWhen,
+                            valueVariables[j],
+                            blockPrelude,
+                            $"{lambdaVar} => {body}"
+                        );
+                    }
                 )
+                .ToList();
+
+            blocks.Add(
+                anyOfVariable is null ? parts[0] : new OptionalAnyOfBlock(anyOfVariable, parts)
             );
         }
 
@@ -200,101 +248,129 @@ public static class QueryConditionCSharpEmitter
         };
     }
 
+    /// <summary>省略できるパラメータの項のブロック 1 つ分の振り分け（単独のパラメータの項か、OR 群）</summary>
+    /// <param name="IsAnyOf">2 つ以上の省略できるパラメータを選択肢に持つ OR 群か</param>
+    private sealed record OptionalGroup(bool IsAnyOf)
+    {
+        /// <summary>
+        /// パラメータごとの節（単独のパラメータの項なら 1 つで、節はそのパラメータの項。OR 群ならパラメータごとで、節はその選択肢）
+        /// </summary>
+        public List<OptionalPart> Parts { get; } = [];
+    }
+
+    /// <summary>省略できるパラメータ 1 つと、それだけに依る節</summary>
+    /// <param name="Parameter">パラメータの名前</param>
+    /// <param name="OmitWhen">省略の印</param>
+    /// <param name="Nodes">節（最も外側の AND の項か、OR 群の選択肢。出てきた順）</param>
+    private sealed record OptionalPart(
+        string Parameter,
+        QueryParameterOmission OmitWhen,
+        List<ConditionNode> Nodes
+    );
+
     /// <summary>
-    /// 最も外側の AND の項を、印のあるパラメータを使わない項と、印のあるパラメータごとの項（最初に出てきた順）に分ける
+    /// 最も外側の AND の項を、印のあるパラメータを使わない項と、印のあるパラメータの項のブロック（最初に出てきた順）に分ける
     /// </summary>
     /// <remarks>
-    /// 印のあるパラメータが最も外側の AND の項にしか無いことは、検証（<see cref="QueryConditionParser"/> の配置の規則）が保証する。
-    /// 項は原子なので、右辺のパラメータ 1 つで振り分ける。
+    /// <para>
+    /// 印のあるパラメータを 1 つだけ使う項（原子と、どの選択肢も同じパラメータを使う OR 群）は、そのパラメータの単独のブロックへ入れる。
+    /// 2 つ以上を使う項は OR 群で、選択肢をそれぞれが使うパラメータの節へ振り分けた OR 群のブロックにする。
+    /// </para>
+    /// <para>
+    /// 印のあるパラメータを置ける場所（最も外側の AND の項と、項になっている OR 群の選択肢で、選択肢はパラメータちょうど 1 つ）は、
+    /// 検証（<see cref="QueryConditionParser"/> の置き場所の規則）が保証する。保証の外の形は <see cref="InvalidOperationException"/> で断る。
+    /// </para>
     /// </remarks>
-    private static (
-        List<ConditionNode> Fixed,
-        List<(
-            string Parameter,
-            QueryParameterOmission OmitWhen,
-            List<ConditionNode> Terms
-        )> Optional
-    ) SplitTopLevelTerms(
+    private static (List<ConditionNode> Fixed, List<OptionalGroup> Optional) SplitTopLevelTerms(
         ConditionNode root,
         IReadOnlyDictionary<string, QueryParameterOmission>? omissions
     )
     {
         var fixedTerms = new List<ConditionNode>();
-        var optional =
-            new List<(
-                string Parameter,
-                QueryParameterOmission OmitWhen,
-                List<ConditionNode> Terms
-            )>();
+        var optional = new List<OptionalGroup>();
 
         if (omissions is null || omissions.Count == 0)
         {
             return (fixedTerms, optional);
         }
 
-        foreach (var term in FlattenAnd(root))
+        foreach (var term in QueryConditionTerms.FlattenAnd(root))
         {
-            var parameter = term switch
-            {
-                ComparisonNode { Operand: ParameterOperand p } => p.ResolvedName,
-                StringMatchNode { Operand: ParameterOperand p } => p.ResolvedName,
-                InNode inNode => inNode.Parameter.ResolvedName,
-                _ => null,
-            };
+            var used = OmittableParameters(term, omissions);
 
-            // 印の無いパラメータは辞書に無いか Never（既定値）
-            if (
-                parameter is null
-                || omissions.GetValueOrDefault(parameter) == QueryParameterOmission.Never
-            )
+            if (used.Count == 0)
             {
                 fixedTerms.Add(term);
                 continue;
             }
 
-            var omitWhen = omissions[parameter];
-
-            var index = optional.FindIndex(group => group.Parameter == parameter);
-
-            if (index < 0)
+            if (used.Count == 1)
             {
-                optional.Add((parameter, omitWhen, [term]));
+                var single = optional.Find(group =>
+                    !group.IsAnyOf && group.Parts[0].Parameter == used[0]
+                );
+
+                if (single is null)
+                {
+                    single = new OptionalGroup(IsAnyOf: false);
+                    single.Parts.Add(new OptionalPart(used[0], omissions[used[0]], []));
+                    optional.Add(single);
+                }
+
+                single.Parts[0].Nodes.Add(term);
+                continue;
             }
-            else
+
+            var anyOf = new OptionalGroup(IsAnyOf: true);
+
+            foreach (var alternative in QueryConditionTerms.FlattenOr(term))
             {
-                optional[index].Terms.Add(term);
+                var parameter = OmittableParameters(alternative, omissions) is [var only]
+                    ? only
+                    : throw new InvalidOperationException(
+                        "An alternative of an OR group with omittable parameters must use exactly one omittable parameter."
+                    );
+                var part = anyOf.Parts.Find(p => p.Parameter == parameter);
+
+                if (part is null)
+                {
+                    part = new OptionalPart(parameter, omissions[parameter], []);
+                    anyOf.Parts.Add(part);
+                }
+
+                part.Nodes.Add(alternative);
             }
+
+            optional.Add(anyOf);
         }
 
         return (fixedTerms, optional);
     }
 
-    /// <summary>AND の入れ子を平らにして項を左から並べる</summary>
-    private static IEnumerable<ConditionNode> FlattenAnd(ConditionNode node)
-    {
-        if (node is LogicalNode { Operator: LogicalOperator.And } logical)
-        {
-            foreach (var term in FlattenAnd(logical.Left).Concat(FlattenAnd(logical.Right)))
-            {
-                yield return term;
-            }
+    /// <summary>節が使う印のあるパラメータ（解決済みの名前・最初に出てきた順・重複なし）</summary>
+    private static List<string> OmittableParameters(
+        ConditionNode node,
+        IReadOnlyDictionary<string, QueryParameterOmission> omissions
+    ) =>
+        QueryConditionTerms
+            .ParameterOperands(node)
+            .Select(operand => operand.ResolvedName)
+            .OfType<string>()
+            // 印の無いパラメータは辞書に無いか Never（既定値）
+            .Where(name => omissions.GetValueOrDefault(name) != QueryParameterOmission.Never)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
 
-            yield break;
-        }
-
-        yield return node;
-    }
-
-    /// <summary>項を左結合の AND で結ぶ（項が 1 つならその項）</summary>
-    private static ConditionNode CombineWithAnd(IReadOnlyList<ConditionNode> terms) =>
-        terms
+    /// <summary>節を左結合の AND か OR で結ぶ（節が 1 つならその節）</summary>
+    private static ConditionNode Combine(IReadOnlyList<ConditionNode> nodes, LogicalOperator op) =>
+        nodes
             .Skip(1)
             .Aggregate(
-                terms[0],
+                nodes[0],
                 (left, right) =>
                     new LogicalNode
                     {
-                        Operator = LogicalOperator.And,
+                        Operator = op,
                         Left = left,
                         Right = right,
                     }

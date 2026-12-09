@@ -347,13 +347,25 @@
     <value>リストパラメータ '@{0}' は IN でのみ使用できます。</value>
   </data>
   <data name="CodeGen_Query_OmittableParameterOutsideTopLevelAnd" xml:space="preserve">
-    <value>パラメータ '@{0}' は値によって条件を外すので、最も外側の AND の項でだけ使えます（OR・NOT の中では使えません）。</value>
+    <value>パラメータ '@{0}' は値によって条件を外すので、最も外側の AND の項か、項になっている OR 群の選択肢でだけ使えます（NOT の下では使えません）。</value>
+  </data>
+  <data name="CodeGen_Query_OmittableOrAlternativeWithoutOmittable" xml:space="preserve">
+    <value>省略できるパラメータ '@{0}' を使う OR 群に、省略できるパラメータを使わない選択肢（列 '{1}' から始まる）があります。こうした OR 群の選択肢は、どれも省略できるパラメータをちょうど 1 つ使う必要があります（選択肢を外しても意味が変わらないようにするため）。</value>
+  </data>
+  <data name="CodeGen_Query_OmittableOrAlternativeMultipleParameters" xml:space="preserve">
+    <value>省略できるパラメータを使う OR 群の選択肢（列 '{0}' から始まる）が、2 つ以上のパラメータ（{1}）を使っています。こうした OR 群の選択肢は、省略できるパラメータちょうど 1 つだけを使い、ほかのパラメータを使えません。</value>
   </data>
   <data name="CodeGen_Query_OmissionRequiresDsl" xml:space="preserve">
     <value>名前付きクエリ '{0}': パラメータ '{1}' の条件を外す設定は、簡易 DSL のクエリでだけ使えます。</value>
   </data>
   <data name="CodeGen_Query_EmptyOmissionOnList" xml:space="preserve">
     <value>名前付きクエリ '{0}': リストパラメータ '{1}' には「null・空なら外す」を使えません（空のリストはどの行にも当たりません）。「null なら外す」を使ってください。</value>
+  </data>
+  <data name="CodeGen_Query_AllowNullRequiresSqlOrManual" xml:space="preserve">
+    <value>名前付きクエリ '{0}': パラメータ '{1}' の null を許す設定は、生 SQL か手動実装のクエリでだけ使えます。簡易 DSL では条件を外す設定を使ってください。</value>
+  </data>
+  <data name="CodeGen_Query_AllowNullOnList" xml:space="preserve">
+    <value>名前付きクエリ '{0}': リストパラメータ '{1}' には null を許す設定を使えません（生 SQL で null のリストを判定できないため）。</value>
   </data>
   <data name="CodeGen_Query_EmptyOmissionRequiresString" xml:space="preserve">
     <value>名前付きクエリ '{0}' を生成しませんでした: パラメータ '{1}'（型 '{2}'）には「null・空なら外す」を使えません（空の値を持つのは文字列だけです）。「null なら外す」を使ってください。</value>

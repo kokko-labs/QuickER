@@ -383,8 +383,9 @@ public static class QueryToolLocalizedFormatter
             QueryParameterOmission.WhenNullOrEmpty => Strings.QueryTool_OmitWhenNullOrEmptySuffix,
             _ => string.Empty,
         };
+        var allowNull = parameter.AllowNull ? Strings.QueryTool_AllowNullSuffix : string.Empty;
 
-        return $"{parameter.Name}: {typeText}{list}{omission}";
+        return $"{parameter.Name}: {typeText}{list}{omission}{allowNull}";
     }
 
     /// <summary>並び順 1 件を「列名 [desc]」に整形する</summary>

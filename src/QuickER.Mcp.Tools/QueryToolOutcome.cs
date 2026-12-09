@@ -282,13 +282,15 @@ public sealed record QueryListingInclude(
 /// <param name="ColumnName">参照列名（解決できなければ null）</param>
 /// <param name="IsList">リスト（IN）パラメータか</param>
 /// <param name="OmitWhen">省略できるパラメータの印</param>
+/// <param name="AllowNull">null を許す印</param>
 public sealed record QueryListingParameter(
     string Name,
     string? Type,
     bool IsColumnReference,
     string? ColumnName,
     bool IsList,
-    QueryParameterOmission OmitWhen
+    QueryParameterOmission OmitWhen,
+    bool AllowNull
 );
 
 /// <summary>list_queries の並び順要約</summary>

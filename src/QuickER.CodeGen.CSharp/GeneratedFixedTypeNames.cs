@@ -111,6 +111,7 @@ public static class GeneratedFixedTypeNames
             "PostgreSqlQueryParameterInterceptor",
             "PredicateExpressionParts",
             "ProjectionColumnCollector",
+            "QueryPredicates",
             "QuerySelectorCache",
             "QueryStringMatchGuard",
             "QueryValueEvaluator",

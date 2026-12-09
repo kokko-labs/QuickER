@@ -260,15 +260,16 @@ public static class QueryToolEnglishFormatter
             ? $"column {parameter.ColumnName ?? "(unknown)"}"
             : parameter.Type ?? "(untyped)";
         var list = parameter.IsList ? " (list)" : string.Empty;
-        // 印は set_query の引数 omit_when の値で書く（そのまま書き戻せる）
+        // 印は set_query の引数 omit_when・allow_null の綴りで書く（そのまま書き戻せる）
         var omission = parameter.OmitWhen switch
         {
             QueryParameterOmission.WhenNull => " (omit_when: null)",
             QueryParameterOmission.WhenNullOrEmpty => " (omit_when: null_or_empty)",
             _ => string.Empty,
         };
+        var allowNull = parameter.AllowNull ? " (allow_null)" : string.Empty;
 
-        return $"{parameter.Name}: {typeText}{list}{omission}";
+        return $"{parameter.Name}: {typeText}{list}{omission}{allowNull}";
     }
 
     /// <summary>並び順 1 件を「列名 [desc]」に整形する</summary>

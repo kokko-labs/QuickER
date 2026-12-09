@@ -310,6 +310,7 @@
 
                       <Grid
                         Margin="0,10,0,0"
+                        AutomationProperties.AutomationId="QueryField_ScalarType"
                         Visibility="{Binding ShowScalarType, Converter={StaticResource BoolToVisibilityConverter}}"
                       >
                         <Grid.ColumnDefinitions>
@@ -333,6 +334,7 @@
                   <!-- 射影（戻り形＝射影のときのみ） -->
                   <Border
                     Style="{StaticResource Card}"
+                    AutomationProperties.AutomationId="QueryField_Projection"
                     Visibility="{Binding ShowProjection, Converter={StaticResource BoolToVisibilityConverter}}"
                   >
                     <StackPanel>
@@ -435,6 +437,7 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                               </Grid.ColumnDefinitions>
                               <TextBox
                                 Grid.Column="0"
@@ -464,7 +467,7 @@
                                 Content="{x:Static res:Strings.QueryDialog_ParamIsList}"
                                 IsChecked="{Binding IsList}"
                               />
-                              <!-- 省略できるパラメータの印（null・空の引数でこのパラメータの項を外す。簡易 DSL の最も外側の AND の項だけ） -->
+                              <!-- 省略できるパラメータの印（簡易 DSL のときだけ。null・空の引数でこのパラメータの項を外す。最も外側の AND の項だけ） -->
                               <ComboBox
                                 Grid.Column="4"
                                 Margin="0,0,6,0"
@@ -474,9 +477,22 @@
                                 SelectedValue="{Binding OmitWhen}"
                                 ItemsSource="{Binding OmissionOptions}"
                                 ToolTip="{x:Static res:Strings.QueryDialog_ParamOmitToolTip}"
+                                AutomationProperties.AutomationId="QueryField_ParamOmitWhen"
+                                Visibility="{Binding DataContext.ShowOmitWhen, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibilityConverter}}"
+                              />
+                              <!-- null を許す印（生 SQL・手動実装のときだけ。null のときの扱いは SQL か手動実装が決める） -->
+                              <CheckBox
+                                Grid.Column="5"
+                                Margin="0,0,6,0"
+                                VerticalAlignment="Center"
+                                Content="{x:Static res:Strings.QueryDialog_ParamAllowNull}"
+                                IsChecked="{Binding AllowNull}"
+                                ToolTip="{x:Static res:Strings.QueryDialog_ParamAllowNullToolTip}"
+                                AutomationProperties.AutomationId="QueryField_ParamAllowNull"
+                                Visibility="{Binding DataContext.ShowAllowNull, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibilityConverter}}"
                               />
                               <Button
-                                Grid.Column="5"
+                                Grid.Column="6"
                                 Content="✕"
                                 Style="{StaticResource RowButton}"
                                 Command="{Binding DataContext.RemoveParameterCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
@@ -525,10 +541,11 @@
                     </StackPanel>
                   </Border>
 
-                  <!-- 並び順（簡易 DSL のときのみ） -->
+                  <!-- 並び順（簡易 DSL の一覧・単一・射影のときのみ） -->
                   <Border
                     Style="{StaticResource Card}"
-                    Visibility="{Binding IsDslImplementation, Converter={StaticResource BoolToVisibilityConverter}}"
+                    AutomationProperties.AutomationId="QueryField_OrderBy"
+                    Visibility="{Binding ShowOrderBy, Converter={StaticResource BoolToVisibilityConverter}}"
                   >
                     <StackPanel>
                       <DockPanel>
@@ -580,9 +597,13 @@
                     </StackPanel>
                   </Border>
 
-                  <!-- Include（一緒に取るナビゲーション。一覧・単一の簡易 DSL のときだけ編集できる） -->
-                  <Border Style="{StaticResource Card}">
-                    <StackPanel IsEnabled="{Binding IsIncludeEditable}">
+                  <!-- Include（一緒に取るナビゲーション。一覧・単一の簡易 DSL のときのみ） -->
+                  <Border
+                    Style="{StaticResource Card}"
+                    AutomationProperties.AutomationId="QueryField_Include"
+                    Visibility="{Binding IsIncludeEditable, Converter={StaticResource BoolToVisibilityConverter}}"
+                  >
+                    <StackPanel>
                       <TextBlock
                         Style="{StaticResource SectionHeader}"
                         Text="{x:Static res:Strings.QueryDialog_Includes}"
@@ -656,8 +677,12 @@
                     </StackPanel>
                   </Border>
 
-                  <!-- ページング（全方式共通＝シグネチャに効く） -->
-                  <Border Style="{StaticResource Card}">
+                  <!-- ページング（戻り形が一覧・射影のときのみ。全方式共通＝シグネチャに効く） -->
+                  <Border
+                    Style="{StaticResource Card}"
+                    AutomationProperties.AutomationId="QueryField_Paging"
+                    Visibility="{Binding ShowPaging, Converter={StaticResource BoolToVisibilityConverter}}"
+                  >
                     <CheckBox
                       Content="{x:Static res:Strings.QueryDialog_Paging}"
                       IsChecked="{Binding HasPaging}"

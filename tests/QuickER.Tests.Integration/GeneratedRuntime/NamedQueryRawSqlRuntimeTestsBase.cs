@@ -77,6 +77,25 @@ public abstract class NamedQueryRawSqlRuntimeTestsBase
             .Select(row => new NamedQueryRawSqlOrderRow(row.OrderId, row.Memo))
             .ToList();
 
+    async Task<IReadOnlyList<int>> INamedQueryRawSqlBackend.ListNullableRawAsync(
+        int? customerId,
+        string? keyword,
+        string? memo,
+        byte[]? tag
+    ) =>
+        (
+            await CreateOrderRepository()
+                .ListNullableRawAsync(
+                    customerId,
+                    keyword,
+                    memo is null ? null : MemoValue.Create(memo),
+                    tag,
+                    Ct
+                )
+        )
+            .Select(order => order.OrderId.Value)
+            .ToList();
+
     Task INamedQueryRawSqlBackend.DeleteAllOrdersAsync() =>
         CreateOrderRepository().ExecuteSqlAsync("DELETE FROM \"orders\"", null, Ct);
 

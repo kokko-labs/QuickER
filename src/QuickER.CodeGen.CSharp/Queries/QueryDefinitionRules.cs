@@ -276,6 +276,28 @@ public static class QueryDefinitionRules
                 yield return QueryRuleViolation.EmptyOmissionOnList(query.Name, parameter.Name);
             }
         }
+
+        // null を許す印：簡易 DSL は値の無い引数を「省略できるパラメータ」で扱う。
+        // リストは生 SQL の束縛が null のリストの @p を書き換えないので (@p IS NULL OR ...) が書けない
+        foreach (var parameter in query.Parameters)
+        {
+            if (!parameter.AllowNull)
+            {
+                continue;
+            }
+
+            if (query.Implementation == QueryImplementationKind.Dsl)
+            {
+                yield return QueryRuleViolation.AllowNullRequiresSqlOrManual(
+                    query.Name,
+                    parameter.Name
+                );
+            }
+            else if (parameter.IsList)
+            {
+                yield return QueryRuleViolation.AllowNullOnList(query.Name, parameter.Name);
+            }
+        }
     }
 
     /// <summary>パラメータ名の重複を数える集合（生成メソッドが自分で持つ引数の名前を最初から含む）</summary>
@@ -599,6 +621,12 @@ public enum QueryRuleKind
 
     /// <summary>リストのパラメータに「null・空なら外す」の印がある</summary>
     EmptyOmissionOnList,
+
+    /// <summary>簡易 DSL のクエリのパラメータに null を許す印がある</summary>
+    AllowNullRequiresSqlOrManual,
+
+    /// <summary>リストのパラメータに null を許す印がある</summary>
+    AllowNullOnList,
 }
 
 /// <summary>名前付きクエリの構造規則の違反 1 件</summary>
@@ -749,6 +777,21 @@ public sealed record QueryRuleViolation(QueryRuleKind Kind, QueryDiagnosticText 
         new(
             QueryRuleKind.EmptyOmissionOnList,
             Of(nameof(Strings.CodeGen_Query_EmptyOmissionOnList), queryName, parameterName)
+        );
+
+    internal static QueryRuleViolation AllowNullRequiresSqlOrManual(
+        string queryName,
+        string parameterName
+    ) =>
+        new(
+            QueryRuleKind.AllowNullRequiresSqlOrManual,
+            Of(nameof(Strings.CodeGen_Query_AllowNullRequiresSqlOrManual), queryName, parameterName)
+        );
+
+    internal static QueryRuleViolation AllowNullOnList(string queryName, string parameterName) =>
+        new(
+            QueryRuleKind.AllowNullOnList,
+            Of(nameof(Strings.CodeGen_Query_AllowNullOnList), queryName, parameterName)
         );
 
     /// <summary>資源キーと書式引数から文言を作る</summary>

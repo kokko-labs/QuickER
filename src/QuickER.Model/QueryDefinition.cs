@@ -161,7 +161,7 @@ public class QueryParameter
     /// <remarks>
     /// <para>
     /// 外す値を受けたとき、このパラメータを使う項を条件から外す（生成メソッドは項を <c>if</c> で足すので SQL にも出ない）。
-    /// 置けるのは簡易 DSL の条件の最も外側の AND の項だけで、判定は条件の検証（<c>QueryConditionParser</c>）の 1 か所が持つ。
+    /// 置けるのは簡易 DSL の条件の最も外側の AND の項と、その項になっている OR 群の選択肢だけで、判定は条件の検証（<c>QueryConditionParser</c>）の 1 か所が持つ。
     /// </para>
     /// <para>
     /// 既定の値（<see cref="QueryParameterOmission.Never"/>）は図ファイルに書かない（キーの無い図ファイルは既定の値として読む）。
@@ -170,6 +170,21 @@ public class QueryParameter
     [JsonPropertyName("OmitWhen")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public QueryParameterOmission OmitWhen { get; set; }
+
+    /// <summary>生 SQL・手動実装のクエリで引数に null を渡せるか（既定は渡せない）</summary>
+    /// <remarks>
+    /// <para>
+    /// 真なら生成メソッドの引数を null を受ける型にし、リモートの要求でも省いてよい引数にする。null を受けたときの扱いは、
+    /// 生 SQL の文（<c>(@p IS NULL OR ...)</c>）か手動実装のコードが決める。簡易 DSL のクエリとリストのパラメータには付けられず、
+    /// 判定は保存の前の規則（<c>QueryDefinitionRules</c>）の 1 か所が持つ。
+    /// </para>
+    /// <para>
+    /// 既定の値（偽）は図ファイルに書かない（キーの無い図ファイルは偽として読む）。
+    /// </para>
+    /// </remarks>
+    [JsonPropertyName("AllowNull")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AllowNull { get; set; }
 }
 
 /// <summary>名前付きクエリのパラメータの値によって条件の項を外すか</summary>

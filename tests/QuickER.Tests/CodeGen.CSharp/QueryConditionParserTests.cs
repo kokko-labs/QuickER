@@ -490,44 +490,76 @@ public class QueryConditionParserTests
     }
 
     /// <summary>
-    /// 条件を外す印のパラメータの置き場所を検証する（最も外側の AND の項だけ。AND の入れ子は平らに数え、原子の否定は通し、
-    /// OR・<c>NOT ( … )</c> の中は断る）
+    /// 条件を外す印のパラメータの置き場所を検証する（最も外側の AND の項と、項になっている OR 群の選択肢だけ。AND・OR の入れ子は
+    /// 平らに数え、原子の否定と選択肢の中の形は問わず、<c>NOT ( … )</c> の項の中は断る。OR 群の選択肢はどれも印のパラメータ
+    /// ちょうど 1 つだけを使う）
     /// </summary>
     /// <remarks>
+    /// <para>
     /// 印は <c>minAmount</c>（WhenNull）・<c>keyword</c>（WhenNullOrEmpty）・<c>statuses</c>（WhenNull のリスト）に付け、
     /// <c>customerId</c> には付けない（印の無いパラメータは OR・NOT の中でも断らない対照）。
-    /// 期待は、断る出現の数（同じパラメータの出現ごとに 1 件）と、診断がその規則の文面であること。
+    /// </para>
+    /// <para>
+    /// 期待は診断の規則を出た順に並べたもの（O＝NOT の下、W＝印のパラメータを使わない選択肢、M＝2 つ以上のパラメータを使う選択肢。
+    /// 空は受け付ける）。診断の位置は、O が断ったパラメータ、W が選択肢の最初の列、M が選択肢の 2 つ目のパラメータを指す。
+    /// </para>
     /// </remarks>
-    [Theory(DisplayName = "条件を外すパラメータは最も外側の AND の項にだけ置ける")]
-    [InlineData("Amount >= @minAmount", 0)]
-    [InlineData("CustomerId = @customerId AND Amount >= @minAmount", 0)]
+    [Theory(DisplayName = "条件を外すパラメータは最も外側の AND の項か OR 群の選択肢にだけ置ける")]
+    [InlineData("Amount >= @minAmount", "")]
+    [InlineData("CustomerId = @customerId AND Amount >= @minAmount", "")]
     [InlineData(
         "(CustomerId = @customerId AND Amount >= @minAmount) AND Memo CONTAINS @keyword",
-        0
+        ""
     )]
     [InlineData(
         "Memo NOT LIKE @keyword AND CustomerId NOT IN @statuses AND Amount <> @minAmount",
-        0
+        ""
     )]
-    [InlineData("Amount >= @minAmount AND Amount <= @minAmount", 0)]
-    [InlineData("CustomerId = @customerId OR CustomerId = @customerId", 0)]
-    [InlineData("NOT (CustomerId = @customerId)", 0)]
-    [InlineData("CustomerId = @customerId OR Amount >= @minAmount", 1)]
-    [InlineData("NOT (Amount >= @minAmount)", 1)]
-    [InlineData("NOT Memo CONTAINS @keyword", 1)]
+    [InlineData("Amount >= @minAmount AND Amount <= @minAmount", "")]
+    [InlineData("CustomerId = @customerId OR CustomerId = @customerId", "")]
+    [InlineData("NOT (CustomerId = @customerId)", "")]
     [InlineData(
         "CustomerId = @customerId AND (Amount >= @minAmount OR CustomerId IN @statuses)",
-        2
+        ""
     )]
-    [InlineData("NOT (CustomerId = @customerId AND Amount >= @minAmount)", 1)]
-    [InlineData("Amount >= @minAmount AND (Amount < @minAmount OR CustomerId = @customerId)", 1)]
-    public void Validate_OmittableParameterPlacement(string text, int expectedRejections)
+    [InlineData("Amount >= @minAmount OR Memo CONTAINS @keyword", "")]
+    [InlineData("Amount >= @minAmount OR Amount < @minAmount", "")]
+    [InlineData("(Amount >= @minAmount OR CustomerId IN @statuses) OR Memo CONTAINS @keyword", "")]
+    [InlineData("Amount >= @minAmount OR (Memo CONTAINS @keyword AND Memo <> 'x')", "")]
+    [InlineData("Amount >= @minAmount OR NOT (Memo CONTAINS @keyword OR Memo IS NULL)", "")]
+    [InlineData(
+        "Amount >= @minAmount OR (Memo CONTAINS @keyword AND (Memo LIKE 'a%' OR Memo LIKE 'b%'))",
+        ""
+    )]
+    [InlineData("CustomerId = @customerId OR Amount >= @minAmount", "W")]
+    [InlineData("Amount >= @minAmount AND (Amount < @minAmount OR CustomerId = @customerId)", "W")]
+    [InlineData("Amount >= @minAmount OR Amount < 5", "W")]
+    [InlineData(
+        "Amount >= @minAmount OR (Memo CONTAINS @keyword OR CustomerId = @customerId)",
+        "W"
+    )]
+    [InlineData(
+        "Amount >= @minAmount OR (Memo CONTAINS @keyword AND CustomerId = @customerId)",
+        "M"
+    )]
+    [InlineData("Amount >= @minAmount OR (Memo CONTAINS @keyword AND Amount < @minAmount)", "M")]
+    [InlineData("NOT (Amount >= @minAmount)", "O")]
+    [InlineData("NOT Memo CONTAINS @keyword", "O")]
+    [InlineData("NOT (CustomerId = @customerId AND Amount >= @minAmount)", "O")]
+    [InlineData("NOT (Amount >= @minAmount OR Memo CONTAINS @keyword)", "O O")]
+    public void Validate_OmittableParameterPlacement(string text, string expectedRules)
     {
         var parameters = CreateParameters();
         parameters.Single(p => p.Name == "minAmount").OmitWhen = QueryParameterOmission.WhenNull;
         parameters.Single(p => p.Name == "keyword").OmitWhen =
             QueryParameterOmission.WhenNullOrEmpty;
         parameters.Single(p => p.Name == "statuses").OmitWhen = QueryParameterOmission.WhenNull;
+        var keys = new Dictionary<string, string>
+        {
+            ["O"] = "CodeGen_Query_OmittableParameterOutsideTopLevelAnd",
+            ["W"] = "CodeGen_Query_OmittableOrAlternativeWithoutOmittable",
+            ["M"] = "CodeGen_Query_OmittableOrAlternativeMultipleParameters",
+        };
 
         var result = QueryConditionParser.ParseAndValidate(text, CreateOrderEntity(), parameters);
 
@@ -536,10 +568,23 @@ public class QueryConditionParserTests
             .Diagnostics.Select(d => d.Text.ResourceKey)
             .Should()
             .Equal(
-                Enumerable.Repeat(
-                    "CodeGen_Query_OmittableParameterOutsideTopLevelAnd",
-                    expectedRejections
-                )
+                expectedRules
+                    .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(rule => keys[rule])
             );
+
+        foreach (var diagnostic in result.Diagnostics)
+        {
+            var spelled = text.Substring(diagnostic.Position, diagnostic.Length);
+            var arguments = diagnostic.Text.Arguments.Select(a => a?.ToString() ?? "").ToList();
+            var pointed = diagnostic.Text.ResourceKey switch
+            {
+                "CodeGen_Query_OmittableParameterOutsideTopLevelAnd" => arguments[0],
+                "CodeGen_Query_OmittableOrAlternativeWithoutOmittable" => arguments[1],
+                _ => arguments[1].Split(", ")[1].TrimStart('@'),
+            };
+
+            spelled.Should().Contain(pointed, "the diagnostic points at the offending part");
+        }
     }
 }

@@ -99,6 +99,7 @@ public partial class QueryItemViewModel : ObservableObject
                             Type = parameter.Type ?? string.Empty,
                             IsList = parameter.IsList,
                             OmitWhen = parameter.OmitWhen,
+                            AllowNull = parameter.AllowNull,
                             SourceColumnId = parameter.SourceColumnId,
                         }
                     )
@@ -252,11 +253,29 @@ public partial class QueryItemViewModel : ObservableObject
         : Name.EndsWith("Async", StringComparison.Ordinal) ? Name
         : Name + "Async";
 
+    // 欄は使えるときだけ表示し、使えない形では書き出さない（画面の値は保つ）。表示（XAML）と書き出し（ToModel）と
+    // プレビュー・生 SQL の検証は、下の判定だけを読む。判定の正本は保存の前の規則（QueryDefinitionRules・QueryIncludeRules）
+
     /// <summary>戻り形＝スカラーのときの型入力欄を表示するか</summary>
     public bool ShowScalarType => Returns == QueryReturnShape.Scalar;
 
     /// <summary>戻り形＝射影のときの射影設定を表示するか</summary>
     public bool ShowProjection => Returns == QueryReturnShape.Projection;
+
+    /// <summary>ページングの欄を表示するか（戻り形が一覧・射影）</summary>
+    public bool ShowPaging => QueryDefinitionRules.SupportsPaging(Returns);
+
+    /// <summary>並び順の欄を表示するか（簡易 DSL で、戻り形が一覧・単一・射影）</summary>
+    public bool ShowOrderBy => IsDslImplementation && QueryDefinitionRules.SupportsOrderBy(Returns);
+
+    /// <summary>パラメータの null を許す印を表示するか（生 SQL・手動実装）</summary>
+    public bool ShowAllowNull => !IsDslImplementation;
+
+    /// <summary>パラメータの条件を外す印を表示するか（簡易 DSL）</summary>
+    public bool ShowOmitWhen => IsDslImplementation;
+
+    /// <summary>ページングを使うか（チェックがあり、戻り形がページングを持てる。書き出し・プレビュー・生 SQL の検証が読む）</summary>
+    private bool UsesPaging => HasPaging && ShowPaging;
 
     /// <summary>実装方式＝ミニ DSL のとき（条件欄を有効化・即時検証する）</summary>
     public bool IsDslImplementation => Implementation == QueryImplementationKind.Dsl;
@@ -459,8 +478,13 @@ public partial class QueryItemViewModel : ObservableObject
         OnPropertyChanged(nameof(ReturnsProjection));
         OnPropertyChanged(nameof(ShowScalarType));
         OnPropertyChanged(nameof(ShowProjection));
+        OnPropertyChanged(nameof(ShowPaging));
+        OnPropertyChanged(nameof(ShowOrderBy));
         RaiseIncludeEditableChanged();
         RaiseSignatureChanged();
+
+        // 戻り形でページングを使えるかが変わると、生 SQL から参照できる take / skip が変わる
+        ValidateSql();
         _notifyParent?.Invoke();
     }
 
@@ -510,7 +534,11 @@ public partial class QueryItemViewModel : ObservableObject
         OnPropertyChanged(nameof(IsDslImplementation));
         OnPropertyChanged(nameof(ShowSqlEditors));
         OnPropertyChanged(nameof(CanSelectScalar));
+        OnPropertyChanged(nameof(ShowOrderBy));
+        OnPropertyChanged(nameof(ShowAllowNull));
+        OnPropertyChanged(nameof(ShowOmitWhen));
         RaiseIncludeEditableChanged();
+        RaiseSignatureChanged();
         ValidateCondition();
         ValidateSql();
         _notifyParent?.Invoke();
@@ -639,7 +667,8 @@ public partial class QueryItemViewModel : ObservableObject
             Name = Name,
             Description = Description,
             Returns = Returns,
-            ScalarType = string.IsNullOrWhiteSpace(ScalarType) ? null : ScalarType.Trim(),
+            ScalarType =
+                !ShowScalarType || string.IsNullOrWhiteSpace(ScalarType) ? null : ScalarType.Trim(),
             Parameters = Parameters
                 .Select(p => new QueryParameter
                 {
@@ -647,7 +676,8 @@ public partial class QueryItemViewModel : ObservableObject
                     // 列参照型付けは列由来で型が決まるため、表示用の型トークンは保存しない
                     Type = p.SourceColumnId is null ? p.Type.Trim() : null,
                     IsList = p.IsList,
-                    OmitWhen = p.OmitWhen,
+                    OmitWhen = ShowOmitWhen ? p.OmitWhen : QueryParameterOmission.Never,
+                    AllowNull = ShowAllowNull && p.AllowNull,
                     SourceColumnId = p.SourceColumnId,
                 })
                 .ToList(),
@@ -656,23 +686,34 @@ public partial class QueryItemViewModel : ObservableObject
                 && !string.IsNullOrWhiteSpace(Condition)
                     ? Condition
                     : null,
-            OrderBy = OrderBy
-                .Select(o => new QueryOrdering { ColumnId = o.ColumnId, Descending = o.Descending })
-                .ToList(),
-            HasPaging = HasPaging,
+            OrderBy = ShowOrderBy
+                ? OrderBy
+                    .Select(o => new QueryOrdering
+                    {
+                        ColumnId = o.ColumnId,
+                        Descending = o.Descending,
+                    })
+                    .ToList()
+                : [],
+            HasPaging = UsesPaging,
             Implementation = Implementation,
             Sql = sql,
-            ResultTypeName = string.IsNullOrWhiteSpace(ResultTypeName) ? null : ResultTypeName,
-            Fields = Fields
-                .Select(f => new ProjectionField
-                {
-                    Name = f.Name,
-                    // 列参照は列由来で型が決まるため、表示用の型トークンは保存しない
-                    Type = f.SourceColumnId is null ? f.Type.Trim() : null,
-                    SourceColumnId = f.SourceColumnId,
-                    IsNullable = f.IsNullable,
-                })
-                .ToList(),
+            ResultTypeName =
+                !ShowProjection || string.IsNullOrWhiteSpace(ResultTypeName)
+                    ? null
+                    : ResultTypeName,
+            Fields = ShowProjection
+                ? Fields
+                    .Select(f => new ProjectionField
+                    {
+                        Name = f.Name,
+                        // 列参照は列由来で型が決まるため、表示用の型トークンは保存しない
+                        Type = f.SourceColumnId is null ? f.Type.Trim() : null,
+                        SourceColumnId = f.SourceColumnId,
+                        IsNullable = f.IsNullable,
+                    })
+                    .ToList()
+                : [],
             Includes = BuildIncludes(),
         };
     }
@@ -926,7 +967,7 @@ public partial class QueryItemViewModel : ObservableObject
             .Where(name => name.Length > 0)
             .ToList();
 
-        if (HasPaging)
+        if (UsesPaging)
         {
             declared.Add("take");
             declared.Add("skip");
@@ -1065,8 +1106,12 @@ public partial class QueryItemViewModel : ObservableObject
             var name = string.IsNullOrWhiteSpace(parameter.Name)
                 ? "arg"
                 : SchemaNames.ToStoredForm(parameter.Name);
-            // 省略できるパラメータは null 許容の型（値型は T?・参照型とリストは ?）
-            var nullable = parameter.OmitWhen == QueryParameterOmission.Never ? string.Empty : "?";
+            // 省略できるパラメータと null を許すパラメータは null 許容の型（値型は T?・参照型とリストは ?）
+            var nullable =
+                (ShowOmitWhen && parameter.OmitWhen != QueryParameterOmission.Never)
+                || (ShowAllowNull && parameter.AllowNull)
+                    ? "?"
+                    : string.Empty;
             arguments.Add(
                 parameter.IsList
                     ? $"IReadOnlyList<{type}>{nullable} {name}"
@@ -1074,7 +1119,7 @@ public partial class QueryItemViewModel : ObservableObject
             );
         }
 
-        if (HasPaging)
+        if (UsesPaging)
         {
             arguments.Add("int take");
             arguments.Add("int skip = 0");

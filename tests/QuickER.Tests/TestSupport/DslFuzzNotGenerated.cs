@@ -329,14 +329,26 @@ internal static class DslFuzzNotGenerated
                 NotGenerated
                     .Accepted(
                         "omission-outside-top-level-and",
-                        "条件を外す印のあるパラメータを、OR の中か NOT の下（NOT の付いた AND の中を含む）で使う条件",
-                        "docs の省略できるパラメータの段落：印のあるパラメータを置けるのは最も外側の AND の項だけ（入れ子の AND は平らにし、原子の否定は置ける）で、"
-                            + "OR の中・NOT の下では生成が警告してそのクエリだけを飛ばし、set_query が断る。比べる前に断られるので、生成器は"
-                            + "最も外側の AND の項にだけ出てくるパラメータにしか印を付けない",
-                        "`CodegenConfig/Cases`（行 `diag-query-optional-outside-top-level-and-warns-and-skips`）・`DiagramEdit/Tools`（行 `query-set-omittable-parameter-inside-or-fails-sqlite`）"
+                        "条件を外す印のあるパラメータを NOT の下（NOT が包む AND・OR 群を含む）で使う条件と、置ける場所の規則に合わない OR 群（印のあるパラメータを使わない選択肢か、2 つ以上のパラメータを使う選択肢を持つもの）",
+                        "docs の省略できるパラメータの段落：印のあるパラメータを置けるのは最も外側の AND の項（原子か OR 群）で、OR 群はどの選択肢もちょうど 1 つの印のあるパラメータを使う。"
+                            + "NOT の下と規則に合わない OR 群では生成が警告してそのクエリだけを飛ばし、set_query とクエリ定義ダイアログが断る。比べる前に断られるので、生成器はこの形を作らない",
+                        "`CodegenConfig/Cases`（行 `diag-query-optional-outside-top-level-and-warns-and-skips`・`diag-query-optional-or-alternative-without-omittable-warns-and-skips`・`diag-query-optional-or-alternative-multiple-parameters-warns-and-skips`）・`DiagramEdit/Tools`（行 `query-set-omittable-or-mixed-alternative-fails-sqlite`・`query-set-omittable-or-alternative-multiple-parameters-fails-sqlite`）"
                     )
                     .WithoutCell(
-                        "生成がクエリを飛ばすので、OR・NOT の下の印のあるパラメータを持つ名前付きクエリはどのセルの生成物にも無い"
+                        "生成がクエリを飛ばすので、NOT の下の印のあるパラメータと規則に合わない OR 群を持つ名前付きクエリはどのセルの生成物にも無い"
+                    )
+                    .Within(WholeScope),
+                NotGenerated
+                    .Accepted(
+                        "omission-or-group-in-seed-units",
+                        "種の単位の、印のあるパラメータを選択肢に使う OR 群（種の単位は最も外側の AND の項そのものの原子のパラメータにだけ印を付ける）",
+                        "docs の省略できるパラメータの段落：OR 群はどの選択肢もちょうど 1 つの印のあるパラメータを使う形だけが置ける。種の単位の合成の OR は選択肢がリテラル・"
+                            + "2 つ以上のパラメータ・印の無いパラメータを含む形が大半で、印を付けると規則に合わずに断られる。規則に合う OR 群は網羅の単位の決まった形"
+                            + "（DslFuzzGenerator.OmissionOrGroups の KQ の OR 群）が種に依らず作り、DslFuzzOmission.OrGroupTable の全組を網羅の単位で必須にする",
+                        "`Dsl/SqliteMySql`・`Dsl/SqlServer`"
+                    )
+                    .WithoutCell(
+                        "セルの担当の中で守りを外さない形：SQLite・SQL Server・MySQL の網羅の単位が同じ形の OR 群を流す"
                     )
                     .Within(WholeScope),
                 NotGenerated

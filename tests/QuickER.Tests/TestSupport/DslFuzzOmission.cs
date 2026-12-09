@@ -17,6 +17,9 @@ namespace QuickER.Tests.TestSupport;
 /// 主の次元表（<see cref="DslFuzzDimensions.Table"/>）に因子を足さないのは、主の表の 2 因子の組が全部の因子にかかり、印の無いクエリ
 /// （ほとんど全部）の数え方と網羅しない組の一覧が変わるため。主の表は印で外れた原子を数えない。
 /// </para>
+/// <para>
+/// 印のあるパラメータを選択肢に使う OR 群は、選択肢ごとに別の次元表 <see cref="OrGroupTable"/> で数える。
+/// </para>
 /// </remarks>
 public static class DslFuzzOmission
 {
@@ -176,8 +179,7 @@ public static class DslFuzzOmission
         var flagged = terms.Select(term => FlaggedParameters(term).Any()).ToList();
         var shape =
             flagged.Contains(false) ? QueryWithFixed
-            : terms.All(term => FlaggedParameters(term).Any(parameter => parameter.IsOmitted))
-                ? QueryAllDropped
+            : terms.All(term => DslFuzz.RemainingTerm(term) is null) ? QueryAllDropped
             : QueryFlaggedOnly;
 
         foreach (var atom in query.Atoms)
@@ -203,6 +205,155 @@ public static class DslFuzzOmission
                 [Variant] = valueObjects ? "vo" : "plain",
                 [Query] = shape,
             };
+        }
+    }
+
+    /// <summary>因子：OR 群の選択肢の残り方（全部残る・一部が残る・全部外れて項ごと外れる）</summary>
+    public const string OrRemain = "OrRemain";
+
+    /// <summary>因子：選択肢の形（原子・AND・NOT）</summary>
+    public const string OrShape = "OrShape";
+
+    /// <summary>因子：OR 群の選択肢が使うパラメータ（選択肢ごとに違う・全部同じ）</summary>
+    public const string OrParameters = "OrParameters";
+
+    /// <summary>因子：その選択肢が外れたか（残る・外れる）</summary>
+    public const string OrAlternative = "OrAlternative";
+
+    private const string RemainAll = "all";
+    private const string RemainSome = "some";
+    private const string RemainNone = "none";
+    private const string AlternativeKept = "kept";
+    private const string AlternativeDropped = "dropped";
+    private const string ParametersDifferent = "different";
+    private const string ParametersSame = "same";
+
+    /// <summary>
+    /// OR 群の次元表（最も外側の AND の項のうち、印のあるパラメータを使う OR 群の選択肢ごとに数える。2 因子の組を全部網羅する）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 種の単位は OR の中のパラメータに印を付けない（規則に合う OR 群は主の乱数ではほとんど出ない）ので、網羅の単位の決まった形
+    /// （<c>DslFuzzGenerator.OmissionCoverageQueries</c> の OR 群）だけがこの表の組を作る。網羅しない組の一覧（<see cref="OrGroupGaps"/>）
+    /// は空なので、その形を 1 つでも作らなくなると欠けとして赤になる。
+    /// </para>
+    /// </remarks>
+    public static DimensionTable OrGroupTable { get; } =
+        new(
+            EngineIds.Dsl,
+            [
+                new Factor(
+                    OrRemain,
+                    [new Level(RemainAll), new Level(RemainSome), new Level(RemainNone)],
+                    "OR 群の選択肢の残り方（全部残る・一部が残る・全部外れて項ごと外れる）"
+                ),
+                new Factor(
+                    OrShape,
+                    [new Level("atom"), new Level("and"), new Level("not")],
+                    "選択肢の形（原子 1 つ・AND・NOT。選択肢の中身の形は問わない）"
+                ),
+                new Factor(
+                    OrParameters,
+                    [new Level(ParametersDifferent), new Level(ParametersSame)],
+                    "OR 群の選択肢が使うパラメータ（選択肢ごとに違う＝anyOf の変数で溜める・全部同じ＝そのパラメータの if の 1 つの Where）"
+                ),
+                new Factor(
+                    OrAlternative,
+                    [new Level(AlternativeKept), new Level(AlternativeDropped)],
+                    "その選択肢が外れたか"
+                ),
+                new Factor(
+                    Variant,
+                    [new Level("plain"), new Level("vo")],
+                    "単位の値オブジェクト（パラメータの型が素の型か値オブジェクトか）"
+                ),
+            ],
+            null,
+            IsValidOrGroup
+        );
+
+    /// <summary>OR 群の網羅しない組の一覧（空）</summary>
+    public static CoverageGapSet OrGroupGaps { get; } = CoverageGap.Set(EngineIds.Dsl, []);
+
+    /// <summary>OR 群の次元表の、原理的に起こり得ない組か（偽を返す規則だけを書く）</summary>
+    private static bool IsValidOrGroup(IReadOnlyDictionary<string, string> assignment)
+    {
+        var remain = assignment.GetValueOrDefault(OrRemain);
+        var alternative = assignment.GetValueOrDefault(OrAlternative);
+
+        // 全部残る群の選択肢は残り、全部外れる群の選択肢は外れる
+        if (
+            (remain == RemainAll && alternative == AlternativeDropped)
+            || (remain == RemainNone && alternative == AlternativeKept)
+        )
+        {
+            return false;
+        }
+
+        // 全部の選択肢が同じパラメータを使う群は、全部残るか全部外れるかのどちらか
+        return !(
+            remain == RemainSome && assignment.GetValueOrDefault(OrParameters) == ParametersSame
+        );
+    }
+
+    /// <summary>照合したクエリの、印のあるパラメータを使う OR 群の選択肢を数える</summary>
+    /// <param name="counter">数える先</param>
+    /// <param name="query">照合したクエリ</param>
+    /// <param name="valueObjects">単位の値オブジェクト</param>
+    public static void ObserveOrGroups(CoverageCounter counter, DslQuery query, bool valueObjects)
+    {
+        foreach (var assignment in OrGroupAssignments(query, valueObjects))
+        {
+            counter.Observe(assignment);
+        }
+    }
+
+    /// <summary>クエリの、印のあるパラメータを使う OR 群の選択肢ごとの割り当て（構文木と引数を読むだけ）</summary>
+    /// <param name="query">クエリ</param>
+    /// <param name="valueObjects">単位の値オブジェクト</param>
+    public static IEnumerable<IReadOnlyDictionary<string, string>> OrGroupAssignments(
+        DslQuery query,
+        bool valueObjects
+    )
+    {
+        foreach (var term in DslFuzz.TopLevelTerms(query.Condition))
+        {
+            if (term is not DslOr || !FlaggedParameters(term).Any())
+            {
+                continue;
+            }
+
+            var alternatives = DslFuzz.OrAlternatives(term).ToList();
+            var dropped = alternatives
+                .Select(alternative =>
+                    FlaggedParameters(alternative).Any(parameter => parameter.IsOmitted)
+                )
+                .ToList();
+            var remain =
+                !dropped.Contains(true) ? RemainAll
+                : dropped.Contains(false) ? RemainSome
+                : RemainNone;
+            var parameters =
+                FlaggedParameters(term).Select(parameter => parameter.Name).Distinct().Count() > 1
+                    ? ParametersDifferent
+                    : ParametersSame;
+
+            for (var i = 0; i < alternatives.Count; i++)
+            {
+                yield return new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [OrRemain] = remain,
+                    [OrShape] = alternatives[i] switch
+                    {
+                        DslAnd => "and",
+                        DslNot => "not",
+                        _ => "atom",
+                    },
+                    [OrParameters] = parameters,
+                    [OrAlternative] = dropped[i] ? AlternativeDropped : AlternativeKept,
+                    [Variant] = valueObjects ? "vo" : "plain",
+                };
+            }
         }
     }
 

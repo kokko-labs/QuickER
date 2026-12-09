@@ -63,7 +63,7 @@ public sealed partial class OrderRepository
             .FirstOrDefaultAsync(cancellationToken);
 }
 
-/// <summary>EF Core 実装で生成されないメンバー（自由 SQL 6 件＋manual 1 件）の partial 実装</summary>
+/// <summary>EF Core 実装で生成されないメンバー（自由 SQL 7 件＋manual 1 件）の partial 実装</summary>
 public sealed partial class EfCoreOrderRepository
 {
     /// <summary>ユーザー定義の重複チェックを登録する（QuickER 版と同一のデリゲートを共有する）</summary>
@@ -145,9 +145,21 @@ public sealed partial class EfCoreOrderRepository
             .Where(e => e.CustomerId == CustomerIdValue.Create(customerId))
             .OrderBy(e => e.OrderId)
             .FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>null の引数の条件を外して注文を取得する（QuickER 側の自由 SQL の (@p IS NULL OR ...) と同じ意味論）</summary>
+    public Task<IReadOnlyList<OrderEntity>> ListNullableRawAsync(
+        int? customerId,
+        string? keyword,
+        MemoValue? memo,
+        byte[]? tag,
+        CancellationToken cancellationToken = default
+    ) =>
+        OrderNullableRawFilter
+            .Apply(Query(), customerId, keyword, memo, tag)
+            .ToListAsync(cancellationToken);
 }
 
-/// <summary>インメモリ実装で生成されないメンバー（自由 SQL 6 件＋manual 1 件）の partial 実装</summary>
+/// <summary>インメモリ実装で生成されないメンバー（自由 SQL 7 件＋manual 1 件）の partial 実装</summary>
 /// <remarks>
 /// インメモリは方言ではないため自由 SQL のクエリも manual 扱い（契約宣言のみ生成）になる＝統一規則
 /// 「SQL（または DSL 共有本体）が与えられていない実装先は手動実装」の実証。意味論は EF Core 側の partial 実装と
@@ -235,4 +247,56 @@ public sealed partial class InMemoryOrderRepository
             .Where(e => e.CustomerId == CustomerIdValue.Create(customerId))
             .OrderBy(e => e.OrderId)
             .FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>null の引数の条件を外して注文を取得する（QuickER 側の自由 SQL の (@p IS NULL OR ...) と同じ意味論）</summary>
+    public Task<IReadOnlyList<OrderEntity>> ListNullableRawAsync(
+        int? customerId,
+        string? keyword,
+        MemoValue? memo,
+        byte[]? tag,
+        CancellationToken cancellationToken = default
+    ) =>
+        OrderNullableRawFilter
+            .Apply(Query(), customerId, keyword, memo, tag)
+            .ToListAsync(cancellationToken);
+}
+
+/// <summary>ListNullableRaw の手動実装の条件（EF Core 版・インメモリ版が共有する。引数が null の条件は外す）</summary>
+internal static class OrderNullableRawFilter
+{
+    /// <summary>引数が null でない条件だけを足し、注文 ID の順に並べる</summary>
+    public static SqlQuery<OrderEntity> Apply(
+        SqlQuery<OrderEntity> query,
+        int? customerId,
+        string? keyword,
+        MemoValue? memo,
+        byte[]? tag
+    )
+    {
+        if (customerId is { } customer)
+        {
+            var customerValue = CustomerIdValue.Create(customer);
+            query = query.Where(e => e.CustomerId == customerValue);
+        }
+
+        if (keyword is not null)
+        {
+            var keywordValue = MemoValue.Create(keyword);
+            query = query.Where(e => e.Memo == keywordValue);
+        }
+
+        if (memo is not null)
+        {
+            query = query.Where(e => e.Memo == memo);
+        }
+
+        if (tag is not null)
+        {
+            // 生 SQL はメモの UTF-8（ASCII）のバイト列と比べる
+            var tagValue = MemoValue.Create(System.Text.Encoding.UTF8.GetString(tag));
+            query = query.Where(e => e.Memo == tagValue);
+        }
+
+        return query.OrderBy(e => e.OrderId);
+    }
 }

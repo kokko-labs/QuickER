@@ -108,6 +108,9 @@ public static class QueryFixtureDefinition
     private static readonly Guid OrderPlacedAtColId = new("f1000000-0000-0000-0000-000000000006");
     private static readonly Guid QueryLatestPlacedAt = new("dddddddd-0000-0000-0000-000000000016");
 
+    // null を許すパラメータ（AllowNull）の生 SQL のクエリの固定 GUID（整数・文字列・値オブジェクト・バイナリの null の束縛を実 DB で見る）
+    private static readonly Guid QueryListNullableRaw = new("dddddddd-0000-0000-0000-000000000017");
+
     /// <summary>可搬フィクスチャの図（SQL Server 型表記）に名前付きクエリ定義を追加して返す</summary>
     public static ErDiagram Build()
     {
@@ -400,6 +403,55 @@ public static class QueryFixtureDefinition
                 {
                     new ProjectionField { Name = "OrderId", Type = "int32" },
                     new ProjectionField { Name = "Memo", Type = "string(50)" },
+                },
+            }
+        );
+
+        // null を許すパラメータ：引数が null のとき生 SQL の (@p IS NULL OR ...) が条件を外す。整数（int?）・型トークンの文字列（string?）・
+        // 列で型の決まる値オブジェクト（MemoValue?）・バイナリ（byte[]?）の null を、生 SQL のバインダが実 DB へ束縛する
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryListNullableRaw,
+                EntityId = orders.Id,
+                Name = "ListNullableRaw",
+                Description =
+                    "null の引数の条件を外して注文を取得する（自由 SQL・null を許すパラメータ）",
+                Returns = QueryReturnShape.List,
+                Implementation = QueryImplementationKind.Sql,
+                Sql =
+                {
+                    ["sqlite"] =
+                        "SELECT * FROM \"orders\" WHERE (@customerId IS NULL OR \"customer_id\" = @customerId)"
+                        + " AND (@keyword IS NULL OR \"memo\" = @keyword) AND (@memo IS NULL OR \"memo\" = @memo)"
+                        + " AND (@tag IS NULL OR CAST(\"memo\" AS BLOB) = @tag) ORDER BY \"order_id\"",
+                },
+                Parameters =
+                {
+                    new QueryParameter
+                    {
+                        Name = "customerId",
+                        Type = "int32",
+                        AllowNull = true,
+                    },
+                    new QueryParameter
+                    {
+                        Name = "keyword",
+                        Type = "string(50)",
+                        AllowNull = true,
+                    },
+                    new QueryParameter
+                    {
+                        Name = "memo",
+                        SourceColumnId = orderMemo.Id,
+                        AllowNull = true,
+                    },
+                    new QueryParameter
+                    {
+                        Name = "tag",
+                        Type = "binary",
+                        AllowNull = true,
+                    },
                 },
             }
         );

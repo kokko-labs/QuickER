@@ -93,6 +93,8 @@ public static class RuntimeMatrixEngines
                 "named-query-optional-null-omits-terms",
                 "named-query-optional-empty-values",
                 "named-query-optional-omitted-arguments",
+                "named-query-optional-or-group",
+                "named-query-optional-or-group-omitted-arguments",
             ],
             // 削除の前の参照の照会（図の外部キー・複合の外部キー・自己参照とフック・キーと表名の形）
             ["ReferenceCheck"] =

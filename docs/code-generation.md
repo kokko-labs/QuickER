@@ -775,6 +775,8 @@ Choose one of the following for each parameter: the choice on the parameter's ro
 
 The dropped terms are all the terms joined by the outermost `AND` that use the parameter.
 A term inside a parenthesized `AND` counts as a term of the outermost `AND`.
+When a term is a group joined by `OR`, only the alternatives that use a dropped parameter are dropped, and the group is dropped when all of its alternatives are.
+With `order_id >= @minId AND (customer_id IN @customerIds OR memo = @memo)`, passing `null` for `memo` leaves `order_id >= @minId AND customer_id IN @customerIds`, and passing `null` for both leaves `order_id >= @minId`.
 When every term is dropped, the query matches every row, and only the ordering and paging apply.
 
 With the condition `order_id >= @minId AND customer_id IN @customerIds AND memo = @memo`, where `customerIds` is set to "Drop when null" and `memo` to "Drop when null or empty", the generator writes this method.
@@ -788,12 +790,14 @@ var orders = await repository.SearchAsync(1, null, "", 20);
 
 A parameter with a choice other than "Always use" takes a type that accepts `null` in the generated method (`int?` for a value type, `IReadOnlyList<int>?` for a list).
 The generated method filters by the other terms with `Where`, and adds each optional parameter's terms with `Where` only when its argument is given.
+An `OR` group whose alternatives use different parameters is added as one `Where` built from the alternatives whose arguments are given.
 Every implementation returns the same rows as a hand-written `if` that adds a `Where`.
 
 The choice follows these rules.
 
-- An optional parameter can be used only in a term of the outermost `AND`.
-  Dropping a term inside `OR` or `NOT` changes the meaning of the condition (dropping `b` from `a OR b` leaves `a` alone).
+- An optional parameter can be used only in a term of the outermost `AND`, or in an alternative of an `OR` group that is such a term.
+  Every alternative of that group must use exactly one parameter, and that parameter must be optional.
+  Dropping an alternative keeps the meaning only between alternatives that can be dropped: dropping `b` from `a OR b`, where `a` cannot be dropped, would leave `a` alone, and dropping a term under `NOT` turns its direction around.
 - Only a simple DSL query can have optional parameters.
   Raw SQL and manual queries cannot split their condition into terms.
 - "Drop when null or empty" can be chosen only for a string parameter that is not a list.
@@ -803,14 +807,64 @@ The choice follows these rules.
   An empty list given to `IN` matches no row.
   Pass `null` to drop the list's condition.
 
-The query definition dialog and `set_query` refuse, before saving, a parameter used inside `OR` or `NOT`, an optional parameter in a raw SQL or manual query, and "Drop when null or empty" on a list.
+The query definition dialog and `set_query` refuse, before saving, an optional parameter used under `NOT` or in an `OR` group that breaks the rule above, and "Drop when null or empty" on a list.
+`set_query` refuses an optional parameter in a raw SQL or manual query before saving.
+The query definition dialog does not show the choice for a raw SQL or manual query, and does not save it.
 "Drop when null or empty" on a parameter that is not a string can be saved.
 The C# type of a parameter comes from the type mapping of the dialect being generated, so it is not known when the query is saved.
 Generation skips only that query with a warning that names it.
-When the diagram changes later, or the file is edited by hand, an optional parameter in a raw SQL or manual query and "Drop when null or empty" on a list are generation errors, and a parameter used inside `OR` or `NOT` skips only that query with a warning.
+When the diagram changes later, or the file is edited by hand, an optional parameter in a raw SQL or manual query and "Drop when null or empty" on a list are generation errors, and an optional parameter used under `NOT` or in such an `OR` group skips only that query with a warning.
 
 With remote services, the request body can leave out the property of an optional parameter.
 The server reads a missing property as `null`, and the description ([OpenAPI description](#openapi-description---generate-openapi)) does not make the property required.
+
+### Parameters that accept null (raw SQL and manual)
+
+A parameter of a raw SQL or manual query can be marked "Allow null" instead of choosing when to drop terms: the check box on the parameter's row in the query definition dialog, or `allow_null` in the `parameters` of the MCP `set_query`.
+The argument of the generated method then takes a type that accepts `null` (`int?` for a value type, `string?` for a reference type).
+The raw SQL or your manual implementation decides what `null` means.
+QuickER does not split raw SQL into terms, so with a `null` argument it runs the SQL as written and binds `NULL` to the parameter.
+
+```sql
+SELECT * FROM orders WHERE (@memo IS NULL OR memo = @memo)
+```
+
+With "Allow null" on `memo` in a query with this SQL, the generator writes `SearchAsync(string? memo, ...)`, and passing `null` returns every row.
+
+"Allow null" follows these rules.
+
+- Only raw SQL and manual queries can use it.
+  A simple DSL query drops terms with the choice of [optional parameters](#optional-parameters).
+- A list parameter cannot use it.
+  A `null` list cannot be expanded for `IN`, so `(@p IS NULL OR ...)` cannot be written.
+
+`set_query` refuses "Allow null" in a simple DSL query and on a list parameter before saving.
+The query definition dialog does not show "Allow null" for a simple DSL query, and does not save it.
+The dialog refuses "Allow null" on a list parameter before confirming.
+When the diagram changes later, or the file is edited by hand, these are generation errors.
+
+With remote services, the request body can also leave out the property of an "Allow null" parameter.
+The server reads a missing property as `null`, and the description does not make the property required.
+
+### Fields shown in the query definition dialog
+
+The query definition dialog shows only the fields that the implementation and the return type can use.
+
+| Field | Shown when |
+| --- | --- |
+| Condition | simple DSL |
+| Raw SQL | raw SQL |
+| Parameter choice to drop terms | simple DSL |
+| Parameter "Allow null" | raw SQL or manual |
+| Order by | simple DSL, and the return type is a list, a single row, or a projection |
+| Include (load together) | simple DSL, and the return type is a list or a single row |
+| Paging | the return type is a list or a projection |
+| Projection fields and result type name | the return type is a projection |
+| Scalar type | the return type is a scalar |
+
+The dialog does not save the value of a field it does not show.
+The value you entered stays on the screen, so switching the implementation or the return type back shows it again.
+For example, a simple DSL list with an ordering can be switched to a manual count and confirmed: the ordering is not saved.
 
 ### Navigations loaded with a named query
 

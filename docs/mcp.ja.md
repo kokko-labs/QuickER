@@ -197,14 +197,18 @@ stdio トランスポートに対応した MCP クライアントであれば利
   `implementation` = `sql` のとき使用。
   コード生成が生 SQL の実装を作るのは `sqlserver` と `sqlite` だけです。`postgresql`・`mysql`・`oracle` の SQL は保存し、その方言ではメソッドが手で実装する契約として生成されることを警告します。
   `returns` = `single` では、生成するメソッドが SQL の返す行をすべて読んで先頭の 1 行を採るので、SQL の側で絞ってください（`TOP 1` / `LIMIT 1`）。
-- `parameters`：`{ name` ✅ `, type, source_column, is_list, omit_when }` の配列。
+- `parameters`：`{ name` ✅ `, type, source_column, is_list, omit_when, allow_null }` の配列。
   `type`（方言中立トークン）と `source_column`（このテーブルの列。その生成型を使う）のどちらか一方を指定する。
   `omit_when` は、引数が `null`（`null`）か、`null` か空文字列（`null_or_empty`・リストでない文字列だけ）のとき、このパラメータを使う条件の項を外す（[省略できるパラメータ](code-generation.ja.md#省略できるパラメータ)）。
   省くと常にパラメータを使う。
-  `implementation` = `dsl` のときだけ使え、最も外側の `AND` の項でだけ使える。
+  `implementation` = `dsl` のときだけ使え、最も外側の `AND` の項と、その項になっている `OR` の群の選択肢でだけ使える。
   `list_queries` は、印のあるパラメータに `(omit_when: null)` のように同じ値を添える。
+  `allow_null` は真偽値で、真のとき生成するメソッドの引数が `null` を受ける型になる（[null を受けるパラメータ（生 SQL・手動実装）](code-generation.ja.md#null-を受けるパラメータ生-sql手動実装)）。
+  `null` のときの扱いは生 SQL か手動実装が決める。
+  `implementation` = `sql` か `manual` で、リストでないパラメータでだけ使える。
+  `list_queries` は、印のあるパラメータに `(allow_null)` を添える。
 - `order_by`：`{ column` ✅ `, descending }` の配列（`returns` が `list` / `single` / `projection` のときのみ有効。`single` では並び替えて先頭 1 件を取得する）。
-  使われるのは `implementation` = `dsl` のときだけです。`sql` や `manual` では（GUI のクエリ定義ダイアログと同じく）保存し、生成するメソッドが使わないことを警告します。
+  使われるのは `implementation` = `dsl` のときだけです。`sql` や `manual` では保存し、生成するメソッドが使わないことを警告します（GUI のクエリ定義ダイアログは並び順の欄を表示せず、保存しません）。
 - `paging`：真偽値。真のとき `take` / `skip` 引数が追加される（`list` と `projection` に適用）。
 - `result_type_name` / `fields`：`returns` = `projection` のとき必須。
   `fields` は `{ name` ✅ `, type, source_column, is_nullable }` の配列（`type` / `source_column` はどちらか一方）。
@@ -220,7 +224,8 @@ stdio トランスポートに対応した MCP クライアントであれば利
 | 入力 | 結果 |
 |---|---|
 | 簡易 DSL の構文エラー・未知の列や未宣言の `@パラメータ`・生 SQL の未宣言パラメータ・構造の不整合（`scalar_type` / `fields` の欠落、パラメータの `type` / `source_column` の両方指定または両方欠落、`order_by` の誤用） | 保存を拒否する |
-| `null`・`null_or_empty` でない `omit_when`・`OR`・`NOT` の中の項で使った `omit_when` のパラメータ・`dsl` でないクエリの `omit_when`・リストのパラメータの `null_or_empty` | 保存を拒否する |
+| `null`・`null_or_empty` でない `omit_when`・`NOT` の下か、選択肢の規則に合わない `OR` の群で使った `omit_when` のパラメータ・`dsl` でないクエリの `omit_when`・リストのパラメータの `null_or_empty` | 保存を拒否する |
+| `dsl` のクエリの `allow_null`・リストのパラメータの `allow_null` | 保存を拒否する |
 | 表の無い `includes` の指定・存在しないかこの表とつながらない表の指定・`constraint_name` なしで 2 本以上のリレーションに当たる指定・同じ指定の繰り返しと、ほかの `returns`・`implementation` での `includes` | 保存を拒否する |
 | `sql` そのものの不備（未知の方言、文字列でない値、大文字小文字だけ違うキーで同じ方言を 2 回指定） | `implementation` = `sql` では拒否する。ほかの実装方式では SQL を使わないので、警告にとどめる |
 | 未使用パラメータ・複文の SQL | 警告として報告し、保存は続行する。`implementation` = `dsl` で `condition` が無いときは、宣言したパラメータをすべて未使用として報告する |
@@ -250,6 +255,7 @@ DDL の生成と同期は、そうした名前を変更するまで断ります�
 - `dsl` の射影で `source_column` を持たないフィールド
 
 GUI のクエリ定義ダイアログも確定する前に同じ検査を行います。
+ダイアログは使えない欄（`dsl` 以外の並び順、`list` と `projection` 以外のページングなど）を表示せず、保存もしないので、そうした組み合わせはダイアログでは起きません（[クエリ定義ダイアログに出る欄](code-generation.ja.md#クエリ定義ダイアログに出る欄)）。
 
 型トークンの内容はここでは検証せず、生成時に検証します。
 簡易 DSL の条件式と列の型整合（`name > 'M'` や数値列への `CONTAINS` など）も同じ扱いです。

@@ -275,31 +275,159 @@ public class QueryDefinitionDialogViewModelTests
         originalDefinition.Name.Should().Be("GetByCustomer");
     }
 
+    /// <summary>切れた列参照の行（開く前の定義・開いた後の切り替え・確定を止める状態の文・書き出しの表明）</summary>
+    /// <param name="Arrange">開く前の図のクエリの書き換え</param>
+    /// <param name="Switch">開いた後の画面の切り替え（null は開いたまま）</param>
+    /// <param name="BlockedStatus">確定を止めるときの状態の文をクエリ名から作る関数（null は止めずに確定できる）</param>
+    /// <param name="Written">確定した定義で、切れた参照のある欄が書き出されていないことの表明（止めない行だけ）</param>
+    private sealed record DanglingRow(
+        Action<QueryDefinition> Arrange,
+        Action<QueryItemViewModel>? Switch,
+        Func<string, string>? BlockedStatus,
+        Action<QueryDefinition>? Written
+    );
+
+    /// <summary>並び順へ存在しない列の参照を足す</summary>
+    private static void AddDanglingOrdering(QueryDefinition query) =>
+        query.OrderBy.Add(new QueryOrdering { ColumnId = Guid.NewGuid() });
+
+    /// <summary>射影のクエリにして、存在しない列を指すフィールドを足す</summary>
+    private static void MakeDanglingProjection(QueryDefinition query)
+    {
+        query.Returns = QueryReturnShape.Projection;
+        query.ResultTypeName = "OrderRow";
+        query.Fields.Add(new ProjectionField { Name = "Total", SourceColumnId = Guid.NewGuid() });
+    }
+
+    /// <summary>生 SQL のクエリにする（パラメータ customerId を参照する SQL Server の SQL）</summary>
+    private static void MakeRawSql(QueryDefinition query)
+    {
+        query.Implementation = QueryImplementationKind.Sql;
+        query.Condition = null;
+        query.Sql["sqlserver"] = "SELECT * FROM [Order] WHERE [CustomerId] = @customerId";
+    }
+
+    /// <summary>切れた列参照の行の表（Id → 行。欄を表示する形は確定を止め、隠れる形は止めずに欄を空で書き出す）</summary>
+    private static readonly Dictionary<string, DanglingRow> DanglingRows = new()
+    {
+        ["order-by-dsl-list-blocks"] = new(
+            AddDanglingOrdering,
+            null,
+            name => string.Format(Ui.QueryDialog_Status_DanglingOrderByColumn, name),
+            null
+        ),
+        ["order-by-manual-count-allows"] = new(
+            query =>
+            {
+                AddDanglingOrdering(query);
+                query.Implementation = QueryImplementationKind.Manual;
+                query.Returns = QueryReturnShape.Count;
+                query.Condition = null;
+            },
+            null,
+            null,
+            written => written.OrderBy.Should().BeEmpty()
+        ),
+        ["order-by-sql-list-allows"] = new(
+            query =>
+            {
+                AddDanglingOrdering(query);
+                MakeRawSql(query);
+            },
+            null,
+            null,
+            written => written.OrderBy.Should().BeEmpty()
+        ),
+        ["order-by-dsl-list-switched-to-manual-count-allows"] = new(
+            AddDanglingOrdering,
+            item =>
+            {
+                item.ImplementationManual = true;
+                item.Returns = QueryReturnShape.Count;
+            },
+            null,
+            written => written.OrderBy.Should().BeEmpty()
+        ),
+        ["projection-blocks"] = new(
+            MakeDanglingProjection,
+            null,
+            name => string.Format(Ui.QueryDialog_Status_DanglingFieldColumn, name, "Total"),
+            null
+        ),
+        ["projection-fields-on-list-allows"] = new(
+            query =>
+            {
+                MakeDanglingProjection(query);
+                query.Returns = QueryReturnShape.List;
+            },
+            null,
+            null,
+            written =>
+            {
+                written.Fields.Should().BeEmpty();
+                written.ResultTypeName.Should().BeNull();
+            }
+        ),
+        ["projection-switched-to-list-allows"] = new(
+            MakeDanglingProjection,
+            item => item.Returns = QueryReturnShape.List,
+            null,
+            written =>
+            {
+                written.Fields.Should().BeEmpty();
+                written.ResultTypeName.Should().BeNull();
+            }
+        ),
+        ["parameter-blocks"] = new(
+            query => query.Parameters[0].SourceColumnId = Guid.NewGuid(),
+            null,
+            name =>
+                string.Format(Ui.QueryDialog_Status_DanglingParameterColumn, name, "customerId"),
+            null
+        ),
+    };
+
+    /// <summary>切れた列参照の行の Id</summary>
+    public static TheoryData<string> DanglingRowIds => [.. DanglingRows.Keys];
+
     /// <summary>
-    /// 図から列が消えた後のクエリ定義（存在しない列 ID への参照）を開いたとき、
-    /// 検証エラーになり OK が押せないことを検証する（CU1）
+    /// 図から列が消えた後のクエリ定義（存在しない列 ID への参照）を開いたとき、その欄を表示する形でだけ
+    /// 確定を止めて状態の文で名指しし、欄が隠れる形では止めずに確定でき、その欄を空で書き出すことを検証する（CU1）
     /// </summary>
     /// <remarks>
-    /// 参照の掃除はエンティティを切り替えたときだけ走るため、ダイアログの外で列が消えた図を開くと
-    /// 素通りしていた。生成時は当該クエリを警告つきで飛ばすので壊れたコードにはならないが、
-    /// 画面では気づけないまま確定できてしまう。
+    /// <para>
+    /// 参照の掃除はエンティティを切り替えたときだけ走るため、ダイアログの外で列が消えた図を開くと素通りする。
+    /// 表示する欄で止めないと、画面では気づけないまま確定できてしまう。
+    /// </para>
+    /// <para>
+    /// 隠れた欄（簡易 DSL でない並び順・件数の並び順・射影でないフィールド）は書き出さないので、そこで止めると、
+    /// 画面に出ていない参照のせいで確定できなくなる。検査が表示の印（<c>ShowOrderBy</c>・<c>ShowProjection</c>）を読まないと、
+    /// 隠れる形の行が赤になる。パラメータの列参照はどの形でも表示する。
+    /// </para>
     /// </remarks>
-    [Fact(DisplayName = "並び順の削除済み列参照は検証エラーになり OK を止める")]
-    public void DanglingOrderByColumn_BlocksOk()
+    [Theory(
+        DisplayName = "切れた列参照は、その欄を表示する形でだけ確定を止め、隠れた欄は空で書き出す"
+    )]
+    [MemberData(nameof(DanglingRowIds))]
+    public void DanglingColumnReference_BlocksOkOnlyWhenFieldShown(string id)
     {
+        var row = DanglingRows[id];
         var diagram = CreateDiagram(out _, out _, out _);
-        diagram.Queries[0].OrderBy.Add(new QueryOrdering { ColumnId = Guid.NewGuid() });
+        row.Arrange(diagram.Queries[0]);
+        var vm = new QueryDefinitionDialogViewModel(diagram) { CloseAction = _ => { } };
+        row.Switch?.Invoke(vm.Queries[0]);
 
-        var vm = new QueryDefinitionDialogViewModel(diagram);
+        if (row.BlockedStatus is { } status)
+        {
+            vm.OkCommand.CanExecute(null).Should().BeFalse();
+            vm.StatusMessage.Should().Be(status("GetByCustomer"));
+            return;
+        }
 
-        vm.OkCommand.CanExecute(null).Should().BeFalse();
-        vm.StatusMessage.Should()
-            .Be(
-                string.Format(
-                    QuickER.CodeGen.UI.Resources.Strings.QueryDialog_Status_DanglingOrderByColumn,
-                    "GetByCustomer"
-                )
-            );
+        vm.OkCommand.CanExecute(null).Should().BeTrue();
+        vm.StatusMessage.Should().BeEmpty();
+        vm.OkCommand.Execute(null);
+        row.Written!(vm.Result!.Single());
     }
 
     /// <summary>
@@ -319,49 +447,6 @@ public class QueryDefinitionDialogViewModelTests
 
         vm.OkCommand.CanExecute(null).Should().BeTrue();
         vm.StatusMessage.Should().BeEmpty();
-    }
-
-    /// <summary>射影フィールドの削除済み列参照も検証エラーになることを検証する（CU1）</summary>
-    [Fact(DisplayName = "射影フィールドの削除済み列参照は検証エラーになり項目名を示す")]
-    public void DanglingProjectionField_BlocksOkAndNamesField()
-    {
-        var diagram = CreateDiagram(out _, out _, out _);
-        var query = diagram.Queries[0];
-        query.Returns = QueryReturnShape.Projection;
-        query.ResultTypeName = "OrderRow";
-        query.Fields.Add(new ProjectionField { Name = "Total", SourceColumnId = Guid.NewGuid() });
-
-        var vm = new QueryDefinitionDialogViewModel(diagram);
-
-        vm.OkCommand.CanExecute(null).Should().BeFalse();
-        vm.StatusMessage.Should()
-            .Be(
-                string.Format(
-                    QuickER.CodeGen.UI.Resources.Strings.QueryDialog_Status_DanglingFieldColumn,
-                    "GetByCustomer",
-                    "Total"
-                )
-            );
-    }
-
-    /// <summary>パラメータの削除済み列参照も検証エラーになることを検証する（CU1）</summary>
-    [Fact(DisplayName = "パラメータの削除済み列参照は検証エラーになり項目名を示す")]
-    public void DanglingParameterColumn_BlocksOkAndNamesParameter()
-    {
-        var diagram = CreateDiagram(out _, out _, out _);
-        diagram.Queries[0].Parameters[0].SourceColumnId = Guid.NewGuid();
-
-        var vm = new QueryDefinitionDialogViewModel(diagram);
-
-        vm.OkCommand.CanExecute(null).Should().BeFalse();
-        vm.StatusMessage.Should()
-            .Be(
-                string.Format(
-                    QuickER.CodeGen.UI.Resources.Strings.QueryDialog_Status_DanglingParameterColumn,
-                    "GetByCustomer",
-                    "customerId"
-                )
-            );
     }
 
     /// <summary>参照がすべて生きているクエリは従来どおり確定できることを検証する（CU1・誤検出なし）</summary>
@@ -626,15 +711,17 @@ public class QueryDefinitionDialogViewModelTests
         var vm = new QueryDefinitionDialogViewModel(diagram);
         var query = vm.SelectedQuery!;
 
-        // 単一行にページングは付けられない
-        query.Returns = QueryReturnShape.Single;
+        // ページングの take / skip とパラメータ名は重ねられない
+        query.Implementation = QueryImplementationKind.Manual;
+        query.Parameters[0].Name = "take";
+        vm.OkCommand.CanExecute(null).Should().BeTrue();
         query.HasPaging = true;
         vm.OkCommand.CanExecute(null).Should().BeFalse();
         query.HasPaging = false;
         vm.OkCommand.CanExecute(null).Should().BeTrue();
+        query.Parameters[0].Name = "customerId";
 
         // スカラーは型が要る（型を入れた時点で確定できるようになる）
-        query.Implementation = QueryImplementationKind.Manual;
         query.Returns = QueryReturnShape.Scalar;
         vm.OkCommand.CanExecute(null).Should().BeFalse();
         query.ScalarType = "int32";

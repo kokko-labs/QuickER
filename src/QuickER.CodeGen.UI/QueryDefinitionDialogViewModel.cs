@@ -281,12 +281,16 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
     {
         var validIds = query.AvailableColumns.Select(column => column.Id).ToHashSet();
 
-        if (query.OrderBy.Any(ordering => !validIds.Contains(ordering.ColumnId)))
+        // 表示していない欄（並び順・射影）は書き出さないので、切れた参照があっても確定を止めない
+        if (
+            query.ShowOrderBy
+            && query.OrderBy.Any(ordering => !validIds.Contains(ordering.ColumnId))
+        )
         {
             return string.Format(Strings.QueryDialog_Status_DanglingOrderByColumn, query.Name);
         }
 
-        foreach (var field in query.Fields)
+        foreach (var field in query.ShowProjection ? query.Fields : [])
         {
             if (field.SourceColumnId is { } fieldColumnId && !validIds.Contains(fieldColumnId))
             {

@@ -481,6 +481,11 @@ public static class ErDiagramToolCatalog
                                         @enum = new[] { "null", "null_or_empty" },
                                         description = "Drop every condition term that uses this parameter when the argument is null (null) or null or an empty string (null_or_empty; not for lists). Omit to always use the parameter. Only for implementation=dsl, and only in terms of the outermost AND.",
                                     },
+                                    allow_null = new
+                                    {
+                                        type = "boolean",
+                                        description = "Whether the generated method accepts null for this parameter (its type becomes nullable and remote callers may omit it). The raw SQL (for example (@p IS NULL OR ...)) or the manual implementation decides what null means. Only for implementation=sql or manual, and not for lists.",
+                                    },
                                 },
                                 required = new[] { "name" },
                             },

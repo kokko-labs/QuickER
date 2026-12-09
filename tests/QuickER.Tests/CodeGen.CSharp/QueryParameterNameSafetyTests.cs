@@ -15,7 +15,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// 名前付きクエリのパラメータ名が、生成されるどの形（生 SQL・簡易 DSL の全戻り形と IN のリスト・NULL 許容列・
+/// 名前付きクエリのパラメータ名が、生成されるどの形（生 SQL・簡易 DSL の全戻り形と IN のリスト・NULL 許容列・省略できるパラメータの OR 群・
 /// 値オブジェクトのあり／なし・リモートのクライアントとサーバーのリクエスト・同期の差分ソース）でも
 /// コンパイルできるか、そうでなければ生成前に名指しで断られることを、名前ごとに固定するテストクラス
 /// </summary>
@@ -25,6 +25,8 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// リモートのリクエストはパラメータ名を PascalCase にした positional record のメンバーにする。そのため、
 /// 同じ名前のパラメータはメンバーを隠すか、record が合成するメンバーとぶつかる。C# の文脈キーワードは識別子として
 /// 合法なので名前の検査を通るが、生成されるメソッドの形によっては識別子として使えない（async メソッドの中の <c>await</c>）。
+/// OR 群の本体は型（<c>Expression</c>・<c>Func</c>）・変数（<c>anyOf</c>）・固定の静的クラスの拡張メソッド（<c>QueryPredicates.OrAlternative</c>）を書くので、
+/// その名前も候補に入れる。
 /// 1 つの図に全部の名前を載せて 1 回だけコンパイルし、エラー・警告の行に現れる名前で失敗を名前へ割り当てる。
 /// </para>
 /// <para>
@@ -69,7 +71,7 @@ public class QueryParameterNameSafetyTests(ITestOutputHelper output)
 
     /// <summary>
     /// 試す名前。生成本体が単純名で呼ぶメンバーと、record が持つ・合成するメンバーの名前（先頭の大小の両方）、
-    /// Roslyn が知っている文脈キーワードの全数
+    /// OR 群の本体が書く名前、Roslyn が知っている文脈キーワードの全数
     /// </summary>
     private static IReadOnlyList<string> CandidateNames()
     {
@@ -87,6 +89,12 @@ public class QueryParameterNameSafetyTests(ITestOutputHelper output)
             "EqualityContract",
             "PrintMembers",
             "Deconstruct",
+            // OR 群の本体が書く型・変数・拡張メソッドの名前
+            "QueryPredicates",
+            "OrAlternative",
+            "anyOf",
+            "Expression",
+            "Func",
         };
 
         // object のメンバー（record のメンバーと同じ名前のプロパティは隠蔽か衝突になる）
@@ -175,6 +183,47 @@ public class QueryParameterNameSafetyTests(ITestOutputHelper output)
             if (returns == QueryReturnShape.Projection)
             {
                 query.ResultTypeName = $"{prefix}DslRow";
+            }
+
+            yield return query;
+        }
+
+        foreach (var returns in Enum.GetValues<QueryReturnShape>())
+        {
+            if (returns == QueryReturnShape.Scalar)
+            {
+                continue;
+            }
+
+            // 省略できる 2 つのパラメータを選択肢に持つ OR 群（anyOf の変数・if の中のリストの持ち上げ・拡張メソッドの呼び出し）
+            var query = new QueryDefinition
+            {
+                Name = $"{prefix}AnyOf{returns}",
+                Returns = returns,
+                Implementation = QueryImplementationKind.Dsl,
+                Condition = $"Qty >= @{parameterName} OR Quantity IN @{parameterName}List",
+                Parameters =
+                {
+                    new QueryParameter
+                    {
+                        Name = parameterName,
+                        Type = "int32",
+                        OmitWhen = QueryParameterOmission.WhenNull,
+                    },
+                    new QueryParameter
+                    {
+                        Name = parameterName + "List",
+                        Type = "int32",
+                        IsList = true,
+                        OmitWhen = QueryParameterOmission.WhenNull,
+                    },
+                },
+                HasPaging = returns is QueryReturnShape.List,
+            };
+
+            if (returns == QueryReturnShape.Projection)
+            {
+                query.ResultTypeName = $"{prefix}AnyOfRow";
             }
 
             yield return query;

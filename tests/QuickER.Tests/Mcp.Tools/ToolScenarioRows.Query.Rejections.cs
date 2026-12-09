@@ -1,5 +1,6 @@
 using QuickER.Mcp.Tools;
 using ChatStrings = QuickER.AI.Chat.Resources.Strings;
+using CodeGenStrings = QuickER.CodeGen.CSharp.Resources.Strings;
 
 namespace QuickER.Tests.Mcp.Tools;
 
@@ -293,10 +294,10 @@ internal static partial class ToolScenarioRows
                 )
         );
 
-        // 条件を外す印のパラメータは最も外側の AND の項にだけ置ける（判定は生成器と共有の QueryConditionParser）
+        // 条件を外す印のパラメータを使う OR 群は、どの選択肢も印のパラメータちょうど 1 つだけを使う（判定は生成器と共有の QueryConditionParser）
         yield return Row(
-                "query-set-omittable-parameter-inside-or-fails-sqlite",
-                "set_query: 省略の印のパラメータを OR の中で使う条件は、条件の診断で保存拒否"
+                "query-set-omittable-or-mixed-alternative-fails-sqlite",
+                "set_query: 省略の印のパラメータを使う OR 群に、印の無いパラメータだけを使う選択肢がある条件は、条件の診断で保存拒否"
             )
             .Dialect("sqlite")
             .Base(Orders)
@@ -324,7 +325,113 @@ internal static partial class ToolScenarioRows
                         .Unchanged()
                         .ConditionDiagnosticByHost()
                         .ResultContainsByHost(gui: "@minAmount", file: "@minAmount")
+                        .ResultContainsByHost(gui: "'customer_id'", file: "'customer_id'")
             );
+
+        yield return Row(
+                "query-set-omittable-or-alternative-multiple-parameters-fails-sqlite",
+                "set_query: 省略の印のパラメータを使う OR 群に、2 つのパラメータを使う選択肢がある条件は、条件の診断で保存拒否"
+            )
+            .Dialect("sqlite")
+            .Base(Orders)
+            .Call(
+                QueryToolCore.SetQueryToolName,
+                new
+                {
+                    table_name = "orders",
+                    query_name = "X",
+                    returns = "list",
+                    condition = "amount >= @minAmount OR (memo CONTAINS @keyword AND customer_id = @customerId)",
+                    parameters = new object[]
+                    {
+                        new { name = "customerId", type = "int32" },
+                        new
+                        {
+                            name = "minAmount",
+                            type = "decimal(10,2)",
+                            omit_when = "null",
+                        },
+                        new
+                        {
+                            name = "keyword",
+                            type = "string(50)",
+                            omit_when = "null_or_empty",
+                        },
+                    },
+                },
+                e =>
+                    e.Fails()
+                        .Unchanged()
+                        .ConditionDiagnosticByHost()
+                        .ResultContainsByHost(
+                            gui: "@keyword, @customerId",
+                            file: "@keyword, @customerId"
+                        )
+            );
+
+        // null を許す印は生 SQL・手動実装の単一の値のパラメータだけ（判定は保存の前の規則 QueryDefinitionRules）
+        yield return QueryValidationRow(
+            "query-set-allow-null-on-dsl-fails-sqlite",
+            "set_query: 簡易 DSL のクエリのパラメータの allow_null は、規則の違反として名指しして保存拒否",
+            new
+            {
+                table_name = "orders",
+                query_name = "X",
+                returns = "list",
+                condition = "customer_id = @p",
+                parameters = new[]
+                {
+                    new
+                    {
+                        name = "p",
+                        type = "int32",
+                        allow_null = true,
+                    },
+                },
+            },
+            QueryToolDiagnosticCode.GenerationRule,
+            e =>
+                e.ResultContainsByHost(
+                    gui: string.Format(
+                        CodeGenStrings.CodeGen_Query_AllowNullRequiresSqlOrManual,
+                        "X",
+                        "p"
+                    ),
+                    file: "parameter 'p' can accept null only in a raw SQL or manual query"
+                )
+        );
+
+        yield return QueryValidationRow(
+            "query-set-allow-null-on-list-fails-sqlite",
+            "set_query: 生 SQL のリストのパラメータの allow_null は、規則の違反として名指しして保存拒否",
+            new
+            {
+                table_name = "orders",
+                query_name = "X",
+                returns = "list",
+                implementation = "sql",
+                sql = new Dictionary<string, string>
+                {
+                    ["sqlite"] = "SELECT * FROM orders WHERE customer_id IN (@ids)",
+                },
+                parameters = new[]
+                {
+                    new
+                    {
+                        name = "ids",
+                        type = "int32",
+                        is_list = true,
+                        allow_null = true,
+                    },
+                },
+            },
+            QueryToolDiagnosticCode.GenerationRule,
+            e =>
+                e.ResultContainsByHost(
+                    gui: string.Format(CodeGenStrings.CodeGen_Query_AllowNullOnList, "X", "ids"),
+                    file: "list parameter 'ids' cannot accept null"
+                )
+        );
 
         yield return QueryValidationRow(
             "query-set-order-by-on-count-fails-sqlite",
