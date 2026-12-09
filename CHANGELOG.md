@@ -6,48 +6,55 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-10
+
+Highlights of this release:
+
+- Named queries gain optional parameters in OR groups, parameters that take null for raw SQL and manual queries, and IncludeGraph to load an aggregate
+- The key markers of logical constraints get a dashed underline, and Excel definition documents carry data validation and autofilters
+- Check "Breaking changes" before upgrading. Each entry there says what to change
+
 ### Breaking changes
 
 #### Diagram files
 
-- **Diagram files read enum values only by their declared names** — A diagram file that gives a relationship type, a referential action, a query return shape or another enum value as an integer, a numeric string, a comma list, a name with surrounding spaces or an unknown name is refused, naming the location, the value and the names it accepts (a difference only in case is accepted). Diagram files saved by QuickER write names, so they open as before
+- **Diagram files read enum values only by their declared names** — A diagram file that writes a relationship type, a referential action or another enum value as an integer, a comma list or a name with surrounding spaces is refused, naming the location and the value. Diagram files saved by QuickER open as before, and a hand-written file needs the names instead
 
 #### Import and export
 
-- **Excel definition documents move to format version 2, and older or versionless workbooks are refused** — The relationship list now has the columns No., Constraint Name, source, target, Relation, ON DELETE, ON UPDATE, DB constraint, Graph save, Memo, and the DB constraint and Graph save columns also write `Physical` and `Included`. A workbook exported by an earlier version, or one that lost its format version when another application saved it again, cannot be imported, so export it again from QuickER
+- **Excel definition documents move to format version 2, and older or versionless workbooks are refused** — The columns of the relationship list are reordered, and the DB constraint and Graph save columns also write `Physical` and `Included`. A workbook exported by an earlier version, or one that lost its format version when another application saved it again, cannot be imported, so export it again from QuickER
 
 ### Added
 
 #### Diagram editing
 
-- **The key marker of a constraint not created in the database gets a dashed underline** — On a card, an `FK` or `UQ` marker whose constraints are all logical is drawn with a dashed underline in the marker's color and a tooltip, and print and PNG / SVG export draw the same underline
+- **The key marker of a constraint not created in the database gets a dashed underline** — On a card, an `FK` or `UQ` marker whose constraints are all logical gets a dashed underline and a tooltip, and print and image export show the same underline
 
 #### Import and export
 
-- **Excel definition documents write a logical foreign key as `LFK{n}` and carry data validation and autofilters** — A workbook whose `LFK{n}` / `FK{n}` key labels disagree with the DB constraint column of the relationship list is refused, and the Relation, referential action, DB constraint, Graph save and Required columns list the values the import reads. The HTML relationship list gains the DB constraint and Graph save columns too
+- **Excel definition documents write a logical foreign key as `LFK{n}` and carry data validation and autofilters** — The Relation, referential action, DB constraint, Graph save and Required columns offer their values as a list, and a workbook whose key labels disagree with the relationship list is refused. The HTML relationship list gains the DB constraint and Graph save columns too
 
 #### Generated code
 
-- **An optional parameter can be an alternative of an OR group** — A parameter with `omit_when` can be used in each alternative of an `OR` group that is a term of the outermost AND, and only the alternatives whose argument is missing are dropped (the whole group when all are). Every alternative must use exactly one parameter, and it must be optional
-- **A parameter of a raw SQL or manual query can take null** — With "Allow null" in the query definition dialog or `allow_null` in `set_query`, the argument of the generated method takes a type that accepts `null`, and the SQL, such as `(@p IS NULL OR ...)`, or the manual implementation decides what `null` means. A list parameter and a simple DSL query cannot use it
-- **A named query can load the aggregate that graph save writes** — With "Load the aggregate (IncludeGraph)" in the query definition dialog or `include_graph` in `set_query`, the generated method calls `IncludeGraph()` and then its includes, so a list or single simple DSL query returns the rows with every child collection down to the grandchildren. This also gives the remote face a way to fetch the graph
+- **An optional parameter can be an alternative of an OR group** — In an `OR` group that is a term of the outermost AND, only the alternatives whose `omit_when` argument is missing are dropped (the whole group when all are). Every alternative must use exactly one parameter, and it must be optional
+- **A parameter of a raw SQL or manual query can take null** — With "Allow null" in the query definition dialog or `allow_null` in `set_query`, the generated argument accepts `null`, and the SQL or the manual implementation decides what it means. A list parameter and a simple DSL query cannot use it
+- **A named query can load the aggregate that graph save writes** — With "Load the aggregate (IncludeGraph)" in the query definition dialog or `include_graph` in `set_query`, a list or single simple DSL query returns its rows with every child collection that graph save follows, at any depth. The remote face can fetch the graph too
 
 ### Changed
 
 #### CLI & MCP
 
-- **`set_query` refuses fields that the query cannot use** — `order_by` with `sql` or `manual`, `scalar_type` with a return shape other than `scalar`, and `fields` or `result_type_name` with one other than `projection` are now refused instead of being saved, as the query definition dialog does not save them. `order_by` with `sql` or `manual` used to be saved with a warning
+- **`set_query` refuses fields that the query cannot use** — `order_by` on a raw SQL or manual query, and `scalar_type`, `fields` or `result_type_name` that do not fit the return shape, are refused instead of saved (`order_by` used to be saved with a warning)
 
 ### Fixed
 
 #### Code generation dialog
 
-- **The query definition dialog no longer shows or saves fields that cannot be used** — Ordering, Include, paging, projection, the scalar type, and the two parameter marks appear only when the implementation and the return type can use them. Switching a simple DSL list with an ordering to a manual count used to leave an invisible ordering that blocked OK
+- **The query definition dialog no longer shows or saves fields that cannot be used** — Switching a simple DSL list with an ordering to a manual count used to leave an invisible ordering that blocked OK
 
 #### Import and export
 
-- **Excel definition documents refuse an ON DELETE or ON UPDATE value they cannot read** — A typo used to be read silently as NO ACTION, so a foreign key meant to CASCADE became NO ACTION
-- **Typing `1:1` into the Relation column of an Excel definition document no longer turns it into a time** — The column is now formatted as text. Under the General format Excel read the value as a time, and the import refused it as a relation
+- **Excel definition document import refuses an unreadable ON DELETE or ON UPDATE value, and `1:1` in the Relation column no longer turns into a time** — A typo used to be read silently as NO ACTION, and Excel read a typed `1:1` as a time that the import refused
 
 ## [0.7.0] - 2026-12-08
 
@@ -1124,7 +1131,8 @@ Distributed as a GUI (Setup.exe and Portable zip, in a full self-contained chann
 
 The repository is mixed-license: the core is MIT, while the AI features, the code generation, the CLI, and the MCP tool-execution host (8 projects) are PolyForm Noncommercial 1.0.0 plus additional grants — currently free for everyone including commercial use, with commercial use of the basic code generation granted permanently. The terms are in [LICENSE-NC.md](LICENSE-NC.md); [LICENSING.md](LICENSING.md) explains them in plain language.
 
-[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.8.0
 [0.7.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.7.0
 [0.6.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.6.0
 [0.5.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.5.0
