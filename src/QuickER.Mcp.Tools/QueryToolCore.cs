@@ -98,6 +98,7 @@ public static class QueryToolCore
         var condition = GetString(args, "condition");
         var resultTypeName = GetString(args, "result_type_name");
         var paging = GetBool(args, "paging") ?? false;
+        var includeGraph = GetBool(args, "include_graph") ?? false;
 
         var errors = new List<QueryToolDiagnostic>();
         var warnings = new List<QueryToolDiagnostic>();
@@ -161,13 +162,38 @@ public static class QueryToolCore
             );
         }
 
-        // 並び順は GUI のクエリ定義ダイアログと同じく保存する（実装方式を dsl へ戻したときに効く）が、今は使われない
+        // ---- 戻り形・実装方式で使わない欄（断る） ----
+        // GUI のクエリ定義ダイアログはこれらの欄を表示せず書き出さないので、図の中身をそろえ、入力の誤りを知らせる。
+        // sql・condition は警告で保存しないが、こちらは includes と同じく断る
         if (implementation != QueryImplementationKind.Dsl && orderBy.Count > 0)
         {
-            warnings.Add(
+            errors.Add(
                 new QueryToolDiagnostic(
-                    QueryToolDiagnosticCode.OrderByIgnoredForImplementation,
+                    QueryToolDiagnosticCode.OrderByRequiresDsl,
                     Detail: implementationText
+                )
+            );
+        }
+
+        if (returns != QueryReturnShape.Scalar && !string.IsNullOrWhiteSpace(scalarType))
+        {
+            errors.Add(
+                new QueryToolDiagnostic(
+                    QueryToolDiagnosticCode.ScalarTypeRequiresScalar,
+                    Detail: returnsInput
+                )
+            );
+        }
+
+        if (
+            returns != QueryReturnShape.Projection
+            && (fields.Count > 0 || !string.IsNullOrWhiteSpace(resultTypeName))
+        )
+        {
+            errors.Add(
+                new QueryToolDiagnostic(
+                    QueryToolDiagnosticCode.ProjectionFieldsRequireProjection,
+                    Detail: returnsInput
                 )
             );
         }
@@ -216,6 +242,7 @@ public static class QueryToolCore
             ResultTypeName = string.IsNullOrWhiteSpace(resultTypeName) ? null : resultTypeName,
             Fields = fields,
             Includes = includes,
+            IncludeGraph = includeGraph,
         };
 
         // ---- 生成器と同じ構造規則（生成で必ずエラーになる定義を保存しない）。置き換える既存の定義は比較から外す ----
@@ -677,6 +704,16 @@ public static class QueryToolCore
             );
         }
 
+        if (resolution.IncludeGraphRefused)
+        {
+            errors.Add(
+                new QueryToolDiagnostic(
+                    QueryToolDiagnosticCode.IncludeGraphUnsupportedShape,
+                    Detail: $"returns={returnsInput}, implementation={implementationText}"
+                )
+            );
+        }
+
         foreach (var violation in resolution.Violations)
         {
             if (violation.Kind == QueryIncludeViolationKind.UnsupportedShape)
@@ -1043,7 +1080,8 @@ public static class QueryToolCore
             query.HasPaging,
             query.ResultTypeName,
             fields,
-            query.Includes.Select(describeIncludes).ToList()
+            query.Includes.Select(describeIncludes).ToList(),
+            query.IncludeGraph
         );
     }
 

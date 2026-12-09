@@ -187,10 +187,22 @@ public enum QueryToolDiagnosticCode
     SqlImplementationWithoutSql,
 
     /// <summary>
-    /// implementation が dsl でないのに order_by を渡した（警告。並び順は GUI と同じく保存するが、生成メソッドは使わない）。
+    /// implementation が dsl でないのに order_by を渡した（エラー。GUI のクエリ定義ダイアログは並び順を書き出さない）。
     /// <see cref="QueryToolDiagnostic.Detail"/>＝実装方式（小文字）
     /// </summary>
-    OrderByIgnoredForImplementation,
+    OrderByRequiresDsl,
+
+    /// <summary>
+    /// returns が scalar でないのに scalar_type を渡した（エラー。GUI のクエリ定義ダイアログはスカラーの型を書き出さない）。
+    /// <see cref="QueryToolDiagnostic.Detail"/>＝入力の returns
+    /// </summary>
+    ScalarTypeRequiresScalar,
+
+    /// <summary>
+    /// returns が projection でないのに fields か result_type_name を渡した（エラー。GUI のクエリ定義ダイアログは射影の欄を書き出さない）。
+    /// <see cref="QueryToolDiagnostic.Detail"/>＝入力の returns
+    /// </summary>
+    ProjectionFieldsRequireProjection,
 
     /// <summary>
     /// 生成器が生 SQL の実装を作らない方言の SQL（警告。SQL は保存し、その方言ではメソッドが手動実装の契約になる）。
@@ -229,6 +241,12 @@ public enum QueryToolDiagnosticCode
     IncludeUnsupportedShape,
 
     /// <summary>
+    /// 戻り形・実装方式が include_graph を使えない（includes と同じく list / single かつ dsl だけ）。
+    /// <see cref="QueryToolDiagnostic.Detail"/>＝入力の returns と implementation（<c>returns=…, implementation=…</c>）
+    /// </summary>
+    IncludeGraphUnsupportedShape,
+
+    /// <summary>
     /// includes の table の主キーが 1 列でない（複合主キー・主キーなし。生成 Repository とインメモリが辿った先の行を 1 列のキーで読むため）。
     /// <see cref="QueryToolDiagnostic.Table"/>＝相手の表名
     /// </summary>
@@ -262,7 +280,8 @@ public sealed record QueryListingItem(
     bool HasPaging,
     string? ResultTypeName,
     IReadOnlyList<QueryListingField> Fields,
-    IReadOnlyList<QueryListingInclude> Includes
+    IReadOnlyList<QueryListingInclude> Includes,
+    bool IncludeGraph
 );
 
 /// <summary>list_queries の Include 要約（相手の表名が null＝図に無いリレーション）</summary>

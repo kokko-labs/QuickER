@@ -180,7 +180,7 @@ stdio トランスポートに対応した MCP クライアントであれば利
 
 | ツール | 引数 | 説明 |
 |---|---|---|
-| `set_query` | `table_name` ✅, `query_name` ✅, `returns` ✅（`list` / `single` / `count` / `scalar` / `projection`）, `description`, `scalar_type`, `implementation`（`dsl` / `sql` / `manual`・既定 `dsl`）, `condition`, `sql`, `parameters`, `order_by`, `paging`, `result_type_name`, `fields`, `includes` | テーブルにクエリを定義／置換（upsert）する。(`table_name`, `query_name`) で照合し、既にクエリがあれば丸ごと置換（Id は温存）、なければ追加する。保存前に検証し、エラー時はファイルを変更しない |
+| `set_query` | `table_name` ✅, `query_name` ✅, `returns` ✅（`list` / `single` / `count` / `scalar` / `projection`）, `description`, `scalar_type`, `implementation`（`dsl` / `sql` / `manual`・既定 `dsl`）, `condition`, `sql`, `parameters`, `order_by`, `paging`, `result_type_name`, `fields`, `includes`, `include_graph` | テーブルにクエリを定義／置換（upsert）する。(`table_name`, `query_name`) で照合し、既にクエリがあれば丸ごと置換（Id は温存）、なければ追加する。保存前に検証し、エラー時はファイルを変更しない |
 | `list_queries` | — | 図のクエリをテーブル別に一覧する（戻り形・実装方式・条件／SQL の要約・パラメータ・一緒に読むナビゲーション付き） |
 | `remove_query` | `table_name` ✅, `query_name` ✅ | クエリを 1 件削除する。不在の場合は失敗する。属していたテーブルが図に無いクエリ（`list_queries` では `(unknown entity)` の下に出る）は、`table_name` がどのテーブルも指さないとき `query_name` で照合して削除する（その名前のものはすべて削除する） |
 
@@ -208,9 +208,10 @@ stdio トランスポートに対応した MCP クライアントであれば利
   `implementation` = `sql` か `manual` で、リストでないパラメータでだけ使える。
   `list_queries` は、印のあるパラメータに `(allow_null)` を添える。
 - `order_by`：`{ column` ✅ `, descending }` の配列（`returns` が `list` / `single` / `projection` のときのみ有効。`single` では並び替えて先頭 1 件を取得する）。
-  使われるのは `implementation` = `dsl` のときだけです。`sql` や `manual` では保存し、生成するメソッドが使わないことを警告します（GUI のクエリ定義ダイアログは並び順の欄を表示せず、保存しません）。
+  `implementation` = `dsl` のときだけ使える（GUI のクエリ定義ダイアログは、`sql` と `manual` では並び順の欄を表示しない）。
 - `paging`：真偽値。真のとき `take` / `skip` 引数が追加される（`list` と `projection` に適用）。
 - `result_type_name` / `fields`：`returns` = `projection` のとき必須。
+  `returns` = `projection` のときだけ使え、`scalar_type` は `returns` = `scalar` のときだけ使える。
   `fields` は `{ name` ✅ `, type, source_column, is_nullable }` の配列（`type` / `source_column` はどちらか一方）。
 - `includes`：結果の行と一緒に読むナビゲーションを指定する `{ table` ✅ `, constraint_name }` の配列。
   深さは 1（[名前付きクエリで一緒に読むナビゲーション](code-generation.ja.md#名前付きクエリで一緒に読むナビゲーション)）。
@@ -218,15 +219,19 @@ stdio トランスポートに対応した MCP クライアントであれば利
   `table` はこの表と直接つながる表を名指しし、親の表なら親参照を、子の表なら子の一覧（1 対 1 のリレーションなら 1 つの子）を読む。
   自己参照のリレーションは子の端だけを持つので、この表自身を名指しすると子を読む。
   同じ 2 つの表を 2 本以上のリレーションがつなぐときは `constraint_name` を指定する。
+- `include_graph`：真偽値。真のとき、生成するメソッドはグラフ保存が書く集約も孫まで読み、`includes` はそれに足される（[名前付きクエリで一緒に読むナビゲーション](code-generation.ja.md#名前付きクエリで一緒に読むナビゲーション)）。
+  `returns` = `list` か `single` で、`implementation` = `dsl` のときだけ使える。
+  `list_queries` は、そのクエリに `include graph: yes` を出す。
 
 検証は「実行時に必ず失敗するもの」には厳格・「衛生上の警告」には寛容です。
 
 | 入力 | 結果 |
 |---|---|
 | 簡易 DSL の構文エラー・未知の列や未宣言の `@パラメータ`・生 SQL の未宣言パラメータ・構造の不整合（`scalar_type` / `fields` の欠落、パラメータの `type` / `source_column` の両方指定または両方欠落、`order_by` の誤用） | 保存を拒否する |
+| `implementation` = `sql` か `manual` での `order_by`・`returns` が `scalar` でないときの `scalar_type`・`returns` が `projection` でないときの `fields` か `result_type_name` | 保存を拒否する |
 | `null`・`null_or_empty` でない `omit_when`・`NOT` の下か、選択肢の規則に合わない `OR` の群で使った `omit_when` のパラメータ・`dsl` でないクエリの `omit_when`・リストのパラメータの `null_or_empty` | 保存を拒否する |
 | `dsl` のクエリの `allow_null`・リストのパラメータの `allow_null` | 保存を拒否する |
-| 表の無い `includes` の指定・存在しないかこの表とつながらない表の指定・`constraint_name` なしで 2 本以上のリレーションに当たる指定・同じ指定の繰り返しと、ほかの `returns`・`implementation` での `includes` | 保存を拒否する |
+| 表の無い `includes` の指定・存在しないかこの表とつながらない表の指定・`constraint_name` なしで 2 本以上のリレーションに当たる指定・同じ指定の繰り返しと、ほかの `returns`・`implementation` での `includes`・`include_graph` | 保存を拒否する |
 | `sql` そのものの不備（未知の方言、文字列でない値、大文字小文字だけ違うキーで同じ方言を 2 回指定） | `implementation` = `sql` では拒否する。ほかの実装方式では SQL を使わないので、警告にとどめる |
 | 未使用パラメータ・複文の SQL | 警告として報告し、保存は続行する。`implementation` = `dsl` で `condition` が無いときは、宣言したパラメータをすべて未使用として報告する |
 | 選んだ `implementation` が使わない入力（`dsl` か `manual` で渡した `sql`、`sql` か `manual` で渡した `condition`） | 警告で知らせ、保存しない（`sql` は GUI のクエリ定義ダイアログと同じ） |

@@ -95,6 +95,7 @@ public class QueryDefinitionDialogViewTests
 
     private const string OrderByField = "QueryField_OrderBy";
     private const string IncludeField = "QueryField_Include";
+    private const string IncludeGraphField = "QueryField_IncludeGraph";
     private const string PagingField = "QueryField_Paging";
     private const string ProjectionField = "QueryField_Projection";
     private const string ScalarTypeField = "QueryField_ScalarType";
@@ -120,6 +121,7 @@ public class QueryDefinitionDialogViewTests
             {
                 [OrderByField] = orderBy,
                 [IncludeField] = include,
+                [IncludeGraphField] = include,
                 [PagingField] = paging,
                 [ProjectionField] = projection,
                 [ScalarTypeField] = scalarType,
@@ -310,9 +312,11 @@ public class QueryDefinitionDialogViewTests
 
                     var expected = shown ? Visibility.Visible : Visibility.Collapsed;
 
-                    if (found[0].Visibility != expected)
+                    if (EffectiveVisibility(found[0], dialog) != expected)
                     {
-                        problems.Add($"{automationId}: {found[0].Visibility}（期待は {expected}）");
+                        problems.Add(
+                            $"{automationId}: {EffectiveVisibility(found[0], dialog)}（期待は {expected}）"
+                        );
                     }
                 }
 
@@ -351,6 +355,35 @@ public class QueryDefinitionDialogViewTests
         }
 
         return found;
+    }
+
+    /// <summary>要素が画面に出るときの Visibility（要素とダイアログまでの祖先のどれかが Visible でなければ、その値）</summary>
+    /// <remarks>
+    /// <para>
+    /// 欄の中に置いた要素（Include のカードの中の IncludeGraph の印）は、自分の Visibility を持たずにカードの表示に従う。
+    /// 祖先まで見ないと、印をカードの外へ出す取り違えを見逃す。
+    /// </para>
+    /// </remarks>
+    private static Visibility EffectiveVisibility(UIElement element, DependencyObject root)
+    {
+        for (
+            DependencyObject? current = element;
+            current is not null;
+            current = VisualTreeHelper.GetParent(current)
+        )
+        {
+            if (current is UIElement ancestor && ancestor.Visibility != Visibility.Visible)
+            {
+                return ancestor.Visibility;
+            }
+
+            if (ReferenceEquals(current, root))
+            {
+                break;
+            }
+        }
+
+        return Visibility.Visible;
     }
 
     /// <summary>右ペインのフォーム ScrollViewer（ContentControl を子に持つもの）を論理ツリーから探す</summary>

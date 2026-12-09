@@ -181,6 +181,11 @@ C# リテラルのエスケープの規則（`GeneratedLiteralText`）は `src/Q
   - 生成器は違反を Warning（`CodeGen_Query_Include*`。クエリ名と、制約名を添えたリレーション）でその Include だけ外し、クエリは生成する（使えない形はクエリにつき 1 件で全部外す）。Error にしないのは「条件の検証の失敗はそのクエリだけ飛ばす」と同じ理由（リレーション 1 本の削除で生成全体を止めない）。ダイアログと `set_query` は保存の前に断る
   - 本体は `this.Query()` の直後に `.Include(x => x.Nav)` を指定順に置く（`BuildDslImplMember`）。名前は生成したナビゲーション名（`_navigationNames`。親参照は子の表の、子の一覧は親の表の名前）
   - リモートは Include のあるクエリだけ、クライアントとサーバーが `RemoteJson.WithParentReferences` を渡す（→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「Include の応答は読んだ親だけを運ぶ」）
+- 名前付きクエリの印 `IncludeGraph`（集約をまとめて読む）は、Include と同じ `QueryIncludeRules.Resolve` が判定する（`QueryIncludeResolution.IncludeGraph`・`IncludeGraphRefused`。使える形は Include と同じ `SupportsIncludes`）
+  - 生成は本体の `this.Query()` の直後に `.IncludeGraph()` を置き、その後ろに Include を並べる（`PlanQueryIncludes`）。同じナビゲーションの節はランタイムの `MergeInclude` が合流するので、閉包が読む子を Include に重ねても二重に読まない
+  - 使えない形は Warning `CodeGen_Query_IncludeGraphUnsupportedShape` で印だけを外し、クエリは生成する。ダイアログは印を Include のカードに置いて同じ表示の印（`IsIncludeEditable`）で書き出し、`set_query` は `IncludeGraphUnsupportedShape` で断る
+  - 印の無いクエリの生成物は変えない。リモートの親参照の設定（`WithParentReferences`）は Include の対象が 1 つ以上あるとき（`HasIncludes`）だけで、印だけのクエリは親を読まないので渡さない
+  - ガード：`CodegenCaseTests`（`CodegenCases.QueryIncludeGraph.cs` の行 12 本）・`BackendParityRuntimeTests`（シナリオ `named-query-include-graph-single`・`named-query-include-graph-list-merges-includes`・`named-query-include-graph-single-with-parent`・`named-query-include-graph-excluded-blob-of-child`）・`QueryItemViewModelTests`・`QueryDefinitionDialogViewTests`・`ToolScenarioTests`（行 `query-set-include-graph-with-includes-saves-sqlite`・`query-set-include-graph-false-is-not-stored-sqlite`・`query-set-include-graph-count-dsl-unsupported-shape-fails-sqlite`・`query-list-shows-include-graph-sqlite`）・`QueryToolFormatterTests`（行 `formatter-listing-include-graph-english`）。mutation 実証済み（生成の印・合流・EF Core の木の外の戻し・除外列の取り除き・書き出しのゲート・読み込み・保存・形の拒否・一覧の行の各回で赤）
 - マージ取込は、見つけ直したリレーションの Id を現在図の Id へ寄せる（`DiagramMergeReconciler.MapRelationshipIds`・`DiagramMergeResult.RelationshipIdMap`）。署名は親と子の表の Id（表の Id の対応の後）と列ペアの集合で、種類は比べない。多対多と列ペアの空は候補にしない。同じ署名がどちらの側にもちょうど 1 本のときだけ寄せる。C# リバースのメタデータは Id の対応で付け直す（`ReverseMergePostProcessor.Apply`）。寄せないと、取り込み直すたびに Include が切れた参照になって警告で外れる
 - 図ファイルは Version 1 のまま（→ `src/QuickER.Document/CLAUDE.md`「図ファイル形式の前方互換」）
 - 持ち越し（きっかけ待ち）

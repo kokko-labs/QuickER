@@ -906,6 +906,18 @@ namespace QuickER.CodeGen.UI.Resources {
             }
         }
 
+        public static string QueryDialog_IncludeGraph {
+            get {
+                return ResourceManager.GetString("QueryDialog_IncludeGraph", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_IncludeGraphHint {
+            get {
+                return ResourceManager.GetString("QueryDialog_IncludeGraphHint", resourceCulture);
+            }
+        }
+
         public static string QueryDialog_IncludesNone {
             get {
                 return ResourceManager.GetString("QueryDialog_IncludesNone", resourceCulture);

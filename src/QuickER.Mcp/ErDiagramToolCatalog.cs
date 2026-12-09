@@ -567,6 +567,11 @@ public static class ErDiagramToolCatalog
                                 required = new[] { "table" },
                             },
                         },
+                        include_graph = new
+                        {
+                            type = "boolean",
+                            description = "Whether to also load the aggregate that graph save writes: every child collection it cascades to, recursively (default false). Combine with includes to add more navigations, such as a parent reference or a child that graph save does not write; naming a navigation the aggregate already loads merges into it. Allowed only when returns is 'list' or 'single' and implementation is 'dsl'.",
+                        },
                     },
                     required = new[] { "table_name", "query_name", "returns" },
                 },

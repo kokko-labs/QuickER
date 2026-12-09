@@ -402,8 +402,14 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
   <data name="QueryTool_Diag_SqlImplementationWithoutSql" xml:space="preserve">
     <value>implementation が 'sql' ですが、どの方言にも SQL がありません。生成コードでは全方言が手動実装（partial クラス）になります。</value>
   </data>
-  <data name="QueryTool_Diag_OrderByIgnoredForImplementation" xml:space="preserve">
-    <value>'order_by' は implementation が 'dsl' のときだけ使われます（指定は '{0}'）。並び順は保存しましたが、生成されるメソッドは使いません。</value>
+  <data name="QueryTool_Diag_OrderByRequiresDsl" xml:space="preserve">
+    <value>'order_by' は implementation が 'dsl' のときだけ使えます（指定は '{0}'）。</value>
+  </data>
+  <data name="QueryTool_Diag_ScalarTypeRequiresScalar" xml:space="preserve">
+    <value>'scalar_type' は returns が 'scalar' のときだけ使えます（指定は '{0}'）。</value>
+  </data>
+  <data name="QueryTool_Diag_ProjectionFieldsRequireProjection" xml:space="preserve">
+    <value>'fields' と 'result_type_name' は returns が 'projection' のときだけ使えます（指定は '{0}'）。</value>
   </data>
   <data name="QueryTool_Diag_SqlDialectNotImplemented" xml:space="preserve">
     <value>生 SQL の実装を生成するのは {0} だけです。'{1}' の SQL は保存しましたが、その方言ではメソッドが手で実装する契約（partial クラス）として生成されます。</value>
@@ -413,6 +419,9 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
   </data>
   <data name="QueryTool_ListIncludes" xml:space="preserve">
     <value>一緒に取る: {0}</value>
+  </data>
+  <data name="QueryTool_ListIncludeGraph" xml:space="preserve">
+    <value>集約をまとめて読む: あり</value>
   </data>
   <data name="QueryTool_IncludeParent" xml:space="preserve">
     <value>親</value>
@@ -440,6 +449,9 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
   </data>
   <data name="QueryTool_Diag_IncludeUnsupportedShape" xml:space="preserve">
     <value>'includes' は returns が 'list' か 'single' で、implementation が 'dsl' のときだけ使えます（指定は {0}）。</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeGraphUnsupportedShape" xml:space="preserve">
+    <value>'include_graph' は returns が 'list' か 'single' で、implementation が 'dsl' のときだけ使えます（指定は {0}）。</value>
   </data>
   <data name="QueryTool_Diag_IncludeRelatedKeyNotSingle" xml:space="preserve">
     <value>includes のテーブル '{0}' は主キーが 1 列でないため、一緒に取れません（生成 Repository とインメモリは Include が辿った先の行を 1 列のキーで読みます）。</value>

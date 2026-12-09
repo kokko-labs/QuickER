@@ -26,6 +26,7 @@ namespace QuickER.CodeGen.CSharp.Queries;
 public static class QueryIncludeRules
 {
     /// <summary>このクエリの形で Include を使えるか（戻り形が一覧・単一で、実装方式がミニ DSL）</summary>
+    /// <remarks>集約をまとめて読む印（<see cref="QueryDefinition.IncludeGraph"/>）も同じ判定で使えるかが決まる</remarks>
     public static bool SupportsIncludes(
         QueryReturnShape returns,
         QueryImplementationKind implementation
@@ -112,6 +113,12 @@ public static class QueryIncludeRules
     /// 使える形のクエリは Include を 1 件ずつ、図に無いリレーション → ナビゲーションを作らないリレーション →
     /// 端が合わない → 辿った先の表の主キーが 1 列でない → 先に出た同じ組の重複、の順に判定する。
     /// </para>
+    /// <para>
+    /// 集約をまとめて読む印（<see cref="QueryDefinition.IncludeGraph"/>）も同じ形の判定（<see cref="SupportsIncludes"/>）で、
+    /// 使える形なら <see cref="QueryIncludeResolution.IncludeGraph"/>、使えない形なら
+    /// <see cref="QueryIncludeResolution.IncludeGraphRefused"/> を立てる。印は Include を 1 つずつ名指しする違反の種類に入れない
+    /// （Include を持たない、クエリにつき 1 つの指定のため）。
+    /// </para>
     /// </remarks>
     public static QueryIncludeResolution Resolve(
         IReadOnlyList<Entity> entities,
@@ -122,13 +129,22 @@ public static class QueryIncludeRules
     {
         var targets = new List<QueryIncludeTarget>();
         var violations = new List<QueryIncludeViolation>();
+        var supported = SupportsIncludes(query.Returns, query.Implementation);
+
+        QueryIncludeResolution Result() =>
+            new(
+                targets,
+                violations,
+                IncludeGraph: query.IncludeGraph && supported,
+                IncludeGraphRefused: query.IncludeGraph && !supported
+            );
 
         if (query.Includes.Count == 0)
         {
-            return new QueryIncludeResolution(targets, violations);
+            return Result();
         }
 
-        if (!SupportsIncludes(query.Returns, query.Implementation))
+        if (!supported)
         {
             for (var index = 0; index < query.Includes.Count; index++)
             {
@@ -142,7 +158,7 @@ public static class QueryIncludeRules
                 );
             }
 
-            return new QueryIncludeResolution(targets, violations);
+            return Result();
         }
 
         var entitiesById = ToLookup(entities);
@@ -251,7 +267,7 @@ public static class QueryIncludeRules
             );
         }
 
-        return new QueryIncludeResolution(targets, violations);
+        return Result();
     }
 
     /// <summary>表を Id で引く辞書（Id の重複は先勝ち。読込検査が重複を断るので、手で組んだ図への防御）</summary>
@@ -317,7 +333,11 @@ public sealed record QueryIncludeViolation(
 /// <summary>Include の判定の結果</summary>
 /// <param name="Targets">使える Include（指定順・重複なし）</param>
 /// <param name="Violations">違反（指定順）</param>
+/// <param name="IncludeGraph">集約をまとめて読むか（印があり、クエリの形で使える）</param>
+/// <param name="IncludeGraphRefused">集約をまとめて読む印を、使えない形なので外したか</param>
 public sealed record QueryIncludeResolution(
     IReadOnlyList<QueryIncludeTarget> Targets,
-    IReadOnlyList<QueryIncludeViolation> Violations
+    IReadOnlyList<QueryIncludeViolation> Violations,
+    bool IncludeGraph,
+    bool IncludeGraphRefused
 );

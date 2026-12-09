@@ -402,8 +402,14 @@ Default to English for all responses (the language of the app UI). Switch only i
   <data name="QueryTool_Diag_SqlImplementationWithoutSql" xml:space="preserve">
     <value>implementation is 'sql' but no SQL was given for any dialect, so the generated code leaves the method to be written by hand (partial class) for every dialect.</value>
   </data>
-  <data name="QueryTool_Diag_OrderByIgnoredForImplementation" xml:space="preserve">
-    <value>'order_by' is applied only when implementation is 'dsl' (got '{0}'); the ordering was saved, but the generated method does not use it.</value>
+  <data name="QueryTool_Diag_OrderByRequiresDsl" xml:space="preserve">
+    <value>'order_by' is allowed only when implementation is 'dsl' (got '{0}').</value>
+  </data>
+  <data name="QueryTool_Diag_ScalarTypeRequiresScalar" xml:space="preserve">
+    <value>'scalar_type' is allowed only when returns is 'scalar' (got '{0}').</value>
+  </data>
+  <data name="QueryTool_Diag_ProjectionFieldsRequireProjection" xml:space="preserve">
+    <value>'fields' and 'result_type_name' are allowed only when returns is 'projection' (got '{0}').</value>
   </data>
   <data name="QueryTool_Diag_SqlDialectNotImplemented" xml:space="preserve">
     <value>The code generator implements raw SQL only for {0}; the SQL for '{1}' was saved, but for that dialect the method is generated as a contract to write by hand (partial class).</value>
@@ -413,6 +419,9 @@ Default to English for all responses (the language of the app UI). Switch only i
   </data>
   <data name="QueryTool_ListIncludes" xml:space="preserve">
     <value>includes: {0}</value>
+  </data>
+  <data name="QueryTool_ListIncludeGraph" xml:space="preserve">
+    <value>include graph: yes</value>
   </data>
   <data name="QueryTool_IncludeParent" xml:space="preserve">
     <value>parent</value>
@@ -440,6 +449,9 @@ Default to English for all responses (the language of the app UI). Switch only i
   </data>
   <data name="QueryTool_Diag_IncludeUnsupportedShape" xml:space="preserve">
     <value>'includes' is allowed only when returns is 'list' or 'single' and implementation is 'dsl' (got {0}).</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeGraphUnsupportedShape" xml:space="preserve">
+    <value>'include_graph' is allowed only when returns is 'list' or 'single' and implementation is 'dsl' (got {0}).</value>
   </data>
   <data name="QueryTool_Diag_IncludeRelatedKeyNotSingle" xml:space="preserve">
     <value>includes table '{0}' does not have a single-column primary key; the generated repositories and the in-memory store read the rows an Include reaches by a single key, so it cannot be included.</value>

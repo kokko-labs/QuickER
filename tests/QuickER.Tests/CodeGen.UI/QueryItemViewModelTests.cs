@@ -960,7 +960,7 @@ public class QueryItemViewModelTests
     /// <param name="Returns">戻り形</param>
     /// <param name="Paging">ページング</param>
     /// <param name="OrderBy">並び順</param>
-    /// <param name="Include">Include</param>
+    /// <param name="Include">Include と IncludeGraph の印</param>
     /// <param name="Projection">射影のフィールドと型名</param>
     /// <param name="Scalar">スカラーの型</param>
     /// <param name="AllowNull">パラメータの null を許す印</param>
@@ -1176,6 +1176,7 @@ public class QueryItemViewModelTests
             HasPaging = true,
             ScalarType = "int32",
             ResultTypeName = "QRow",
+            IncludeGraph = true,
         };
         source.Parameters.Add(
             new QueryParameter
@@ -1221,6 +1222,7 @@ public class QueryItemViewModelTests
         query["Fields"]!.AsArray().Count.Should().Be(row.Projection ? 1 : 0);
         (query["ResultTypeName"] is not null).Should().Be(row.Projection);
         (query["ScalarType"] is not null).Should().Be(row.Scalar);
+        (query["IncludeGraph"] is not null).Should().Be(row.Include);
         (query["Parameters"]![0]!["AllowNull"] is not null).Should().Be(row.AllowNull);
         (query["Parameters"]![1]!["OmitWhen"] is not null).Should().Be(row.OmitWhen);
 
@@ -1243,6 +1245,7 @@ public class QueryItemViewModelTests
         vm.Fields.Should().ContainSingle();
         vm.ResultTypeName.Should().Be("QRow");
         vm.ScalarType.Should().Be("int32");
+        vm.IncludeGraph.Should().BeTrue();
         vm.Parameters[0].AllowNull.Should().BeTrue();
         vm.Parameters[1].OmitWhen.Should().Be(QueryParameterOmission.WhenNull);
 

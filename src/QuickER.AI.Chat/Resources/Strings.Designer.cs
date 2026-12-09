@@ -683,9 +683,21 @@ namespace QuickER.AI.Chat.Resources {
             }
         }
 
-        public static string QueryTool_Diag_OrderByIgnoredForImplementation {
+        public static string QueryTool_Diag_OrderByRequiresDsl {
             get {
-                return ResourceManager.GetString("QueryTool_Diag_OrderByIgnoredForImplementation", resourceCulture);
+                return ResourceManager.GetString("QueryTool_Diag_OrderByRequiresDsl", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_ScalarTypeRequiresScalar {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_ScalarTypeRequiresScalar", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_ProjectionFieldsRequireProjection {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_ProjectionFieldsRequireProjection", resourceCulture);
             }
         }
 
@@ -698,6 +710,12 @@ namespace QuickER.AI.Chat.Resources {
         public static string QueryTool_Diag_SqlDialectDuplicate {
             get {
                 return ResourceManager.GetString("QueryTool_Diag_SqlDialectDuplicate", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_ListIncludeGraph {
+            get {
+                return ResourceManager.GetString("QueryTool_ListIncludeGraph", resourceCulture);
             }
         }
 
@@ -758,6 +776,12 @@ namespace QuickER.AI.Chat.Resources {
         public static string QueryTool_Diag_IncludeUnsupportedShape {
             get {
                 return ResourceManager.GetString("QueryTool_Diag_IncludeUnsupportedShape", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_IncludeGraphUnsupportedShape {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_IncludeGraphUnsupportedShape", resourceCulture);
             }
         }
 

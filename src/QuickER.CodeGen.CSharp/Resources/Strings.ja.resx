@@ -415,6 +415,9 @@
   <data name="CodeGen_Query_IncludeUnsupportedShape" xml:space="preserve">
     <value>名前付きクエリ '{0}': Include は戻り形が一覧・単一で簡易 DSL のクエリだけで使えるため、{1} 件の Include を外しました。</value>
   </data>
+  <data name="CodeGen_Query_IncludeGraphUnsupportedShape" xml:space="preserve">
+    <value>名前付きクエリ '{0}': IncludeGraph は戻り形が一覧・単一で簡易 DSL のクエリだけで使えるため、外しました。</value>
+  </data>
   <data name="CodeGen_Query_IncludeUnknownRelationship" xml:space="preserve">
     <value>名前付きクエリ '{0}': リレーション {1} が図に無いため、その Include を外しました。</value>
   </data>

@@ -36,7 +36,7 @@ C# コード生成ダイアログの設定とオプションの往復の規則�
 - 表示の判定は `QueryItemViewModel` の表示の印の 1 か所で、XAML の表示・`ToModel` の書き出し・プレビュー・生 SQL の静的検証・確定の前の切れた参照の検査（`QueryDefinitionDialogViewModel.FindDanglingColumnReference`）が同じ印を読む。判定の中身は生成器の規則の関数（`QueryDefinitionRules.SupportsPaging`・`SupportsOrderBy`・`QueryIncludeRules.SupportsIncludes`）を呼び、写さない
   - ページング：`ShowPaging`（リスト・射影）。書き出し・プレビューの take / skip・生 SQL の宣言済みの名前は実効の `UsesPaging`（`HasPaging && ShowPaging`）を読む
   - 並び順：`ShowOrderBy`（簡易 DSL で、リスト・射影・単一）
-  - Include：`IsIncludeEditable`（簡易 DSL で、リスト・単一）
+  - Include と集約をまとめて読む印（`IncludeGraph`。Include のカードの中に置く）：`IsIncludeEditable`（簡易 DSL で、リスト・単一）
   - 射影のフィールドと型名：`ShowProjection`。スカラーの型：`ShowScalarType`
   - パラメータの省略の印：`ShowOmitWhen`（簡易 DSL）。null を許す印：`ShowAllowNull`（生 SQL・手動実装）
 - 壊すと：隠れた値が図に残り、保存の前の検証（`QueryDefinitionRules.Validate`）が `PagingRequiresList`・`OrderByRequiresList`・`OmissionRequiresDsl`・`AllowNullRequiresSqlOrManual` で断って、画面に出ていない欄のせいで確定できなくなる（例：並び順を付けた簡易 DSL のリストを手動実装の件数に変えると、並び順の欄が見えないまま確定できない）。表示だけを外すと、使えない欄が画面で編集できて保存で消える

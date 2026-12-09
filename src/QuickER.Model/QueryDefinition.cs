@@ -96,6 +96,20 @@ public class QueryDefinition
     /// </remarks>
     [JsonPropertyName("Includes")]
     public List<QueryInclude> Includes { get; set; } = new();
+
+    /// <summary>グラフ保存が書く集約（子の一覧を孫まで）を結果の行と一緒に読むか（既定は読まない）</summary>
+    /// <remarks>
+    /// <para>
+    /// 真なら生成メソッドの本体が <c>IncludeGraph()</c> を呼び、その後ろに <see cref="Includes"/> を並べる（同じナビゲーションは 1 つの節に合流する）。
+    /// 使えるのは <see cref="Includes"/> と同じ形（戻り形が一覧・単一で実装方式がミニ DSL）だけで、判定は CodeGen.CSharp の <c>QueryIncludeRules</c> の 1 か所が持つ。
+    /// </para>
+    /// <para>
+    /// 既定の値（偽）は図ファイルに書かない（キーの無い図ファイルは偽として読む）。
+    /// </para>
+    /// </remarks>
+    [JsonPropertyName("IncludeGraph")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IncludeGraph { get; set; }
 }
 
 /// <summary>名前付きクエリが一緒に取るナビゲーション 1 件（リレーションと、辿る端で指す）</summary>

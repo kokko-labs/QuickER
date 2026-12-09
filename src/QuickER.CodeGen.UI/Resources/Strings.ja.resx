@@ -485,6 +485,12 @@
   <data name="QueryDialog_IncludesHint" xml:space="preserve">
     <value>戻り形が一覧・単一で、簡易 DSL のクエリで使えます。チェックしたナビゲーションを各行と一緒に取得します。</value>
   </data>
+  <data name="QueryDialog_IncludeGraph" xml:space="preserve">
+    <value>集約をまとめて読む（IncludeGraph）</value>
+  </data>
+  <data name="QueryDialog_IncludeGraphHint" xml:space="preserve">
+    <value>グラフ保存が書く子の一覧を、孫まで一緒に読みます。読んだ子の親は読みません。</value>
+  </data>
   <data name="QueryDialog_IncludesNone" xml:space="preserve">
     <value>このエンティティには、たどれるリレーションがありません。ER 図でこのエンティティにリレーションを引くと、ここで選べるようになります。</value>
   </data>

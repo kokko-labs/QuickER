@@ -415,6 +415,9 @@
   <data name="CodeGen_Query_IncludeUnsupportedShape" xml:space="preserve">
     <value>Named query '{0}': its {1} include(s) were ignored because Include applies only to entity list or single queries implemented with the simple DSL.</value>
   </data>
+  <data name="CodeGen_Query_IncludeGraphUnsupportedShape" xml:space="preserve">
+    <value>Named query '{0}': IncludeGraph was ignored because it applies only to entity list or single queries implemented with the simple DSL.</value>
+  </data>
   <data name="CodeGen_Query_IncludeUnknownRelationship" xml:space="preserve">
     <value>Named query '{0}': the Include of relationship {1} was ignored because the relationship is not in the diagram.</value>
   </data>

@@ -857,7 +857,7 @@ The query definition dialog shows only the fields that the implementation and th
 | Parameter choice to drop terms | simple DSL |
 | Parameter "Allow null" | raw SQL or manual |
 | Order by | simple DSL, and the return type is a list, a single row, or a projection |
-| Include (load together) | simple DSL, and the return type is a list or a single row |
+| Include (load together) and "Load the aggregate (IncludeGraph)" | simple DSL, and the return type is a list or a single row |
 | Paging | the return type is a list or a projection |
 | Projection fields and result type name | the return type is a projection |
 | Scalar type | the return type is a scalar |
@@ -875,6 +875,12 @@ The child end loads the child collection (`order.OrderLines`), or the single chi
 A self-referencing relationship has only the child end.
 The depth is one: the navigations of the loaded rows are not followed further.
 Write the chain yourself on `Query()` (`Include(...).ThenInclude(...)`) when you need more.
+
+A named query can also load the aggregate that graph save writes: "Load the aggregate (IncludeGraph)" in the query definition dialog, or `include_graph` of the MCP `set_query`.
+The generated method calls `.IncludeGraph()` right after `Query()` and then its navigations, so it loads every child collection that graph save writes, down to the grandchildren, and the navigations add to that ([Graph fetch](#graph-fetch-includegraph)).
+A navigation the aggregate already loads merges into it.
+Pick a parent reference, or a child that graph save does not write, as a navigation to load it as well.
+The mark follows the same rule as navigations: a query of another shape gets one warning and is generated without it.
 
 Only a query that returns entity rows (`list` or `single`) and is implemented with the simple DSL can load navigations.
 Raw SQL cannot, because the SQL Server repository reads an `Include` in one SQL statement that QuickER builds itself.
@@ -1173,7 +1179,7 @@ The fetched graph comes back with `RowState = Unchanged`, so the fetch, edit, sa
 - On a deep or wide diagram the fetch is correspondingly large.
   SQL Server fetches the whole graph as one nested JSON query (SQLite splits it into one query per level), so when only some children are needed, narrow the fetch with manual `Include`.
 - It cannot be combined with `WithUnboundedBinary()` (the same exclusion as `Include`).
-  The remote face (`I{Entity}RemoteRepository`) has no `Query()`, so `IncludeGraph` is not available remotely either.
+  The remote face (`I{Entity}RemoteRepository`) has no `Query()`; to fetch the graph remotely, give a named query the IncludeGraph mark ([Navigations loaded with a named query](#navigations-loaded-with-a-named-query)).
 
 > **Note**: the cascade is an application-side notion, independent of the database's referential actions.
 > Every child-direction navigation belongs to the cascade closure, whether the foreign key says `ON DELETE CASCADE`, `NO ACTION`, or nothing at all.

@@ -379,6 +379,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         string? ProjectionSelector,
         string ResponseTypeName,
         IReadOnlyList<string> IncludeCalls,
+        bool HasIncludes,
         IReadOnlyList<(string Navigation, string Parent)> IncludedParents,
         IReadOnlyDictionary<string, string> OmissionPatterns
     );
@@ -851,7 +852,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         }
 
         // ---- 一緒に取るナビゲーション（判定の正本は QueryIncludeRules。違反はその Include だけ外して警告し、クエリは生成する） ----
-        var (includeCalls, includedParents) = PlanQueryIncludes(
+        var (includeCalls, includedParents, hasIncludes, includeGraph) = PlanQueryIncludes(
             entity,
             query,
             lambdaVar,
@@ -879,6 +880,12 @@ internal sealed partial class CSharpGenerationModelBuilder
             ? $"Named query {methodName}."
             : EscapeForXmlDocSummary(query.Description);
 
+        if (includeGraph)
+        {
+            summary +=
+                " Also loads the aggregate that graph save writes (IncludeGraph): every child collection it cascades to, recursively. The parents of the loaded children are not loaded.";
+        }
+
         return new QueryMethodPlan(
             methodName,
             entityClassName,
@@ -894,6 +901,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             projectionSelector,
             ResponseTypeOf(query, returnTypeName),
             includeCalls,
+            hasIncludes,
             includedParents,
             omissionPatterns
         );
@@ -905,6 +913,10 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// </summary>
     /// <remarks>
     /// <para>
+    /// 集約をまとめて読む印（<see cref="QueryDefinition.IncludeGraph"/>）が使えるなら、呼び出しの先頭に <c>.IncludeGraph()</c> を置く。
+    /// 使えない形なら Warning で印だけを外す。<c>HasIncludes</c> は Include が 1 つ以上あるか（印だけのクエリは親参照を運ばないので偽）。
+    /// </para>
+    /// <para>
     /// 判定の正本は <see cref="QueryIncludeRules.Resolve"/>（GUI のクエリ定義ダイアログ・<c>set_query</c> と共有）。使えない形
     /// （一覧・単一でない・簡易 DSL でない）はクエリにつき 1 件、ほかの違反は Include ごとに 1 件。Warning でそのクエリの Include
     /// だけを外すのは「条件の検証の失敗はそのクエリだけ飛ばす」と同じ流儀（列やリレーションの削除 1 つで生成全体を止めない）。
@@ -914,7 +926,9 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// </remarks>
     private (
         IReadOnlyList<string> Calls,
-        IReadOnlyList<(string Navigation, string Parent)> Parents
+        IReadOnlyList<(string Navigation, string Parent)> Parents,
+        bool HasIncludes,
+        bool IncludeGraph
     ) PlanQueryIncludes(
         Entity entity,
         QueryDefinition query,
@@ -928,6 +942,15 @@ internal sealed partial class CSharpGenerationModelBuilder
             entity,
             query
         );
+
+        if (resolution.IncludeGraphRefused)
+        {
+            diagnostics.Add(
+                GenerationDiagnostic.Warning(
+                    string.Format(Strings.CodeGen_Query_IncludeGraphUnsupportedShape, query.Name)
+                )
+            );
+        }
 
         if (resolution.Violations.Any(v => v.Kind == QueryIncludeViolationKind.UnsupportedShape))
         {
@@ -986,6 +1009,12 @@ internal sealed partial class CSharpGenerationModelBuilder
         var calls = new List<string>();
         var parents = new List<(string Navigation, string Parent)>();
 
+        // 集約の木を先に置き、後ろの Include は同じナビゲーションの節へ合流する（SqlQuery の MergeInclude）
+        if (resolution.IncludeGraph)
+        {
+            calls.Add(".IncludeGraph()");
+        }
+
         foreach (var target in resolution.Targets)
         {
             var names = _navigationNames[target.Relationship.Id];
@@ -999,7 +1028,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             }
         }
 
-        return (calls, parents);
+        return (calls, parents, resolution.Targets.Count > 0, resolution.IncludeGraph);
     }
 
     /// <summary>
@@ -1121,7 +1150,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                 plan.Summary,
                 plan.PayloadParameters,
                 plan.ResponseTypeName,
-                plan.IncludeCalls.Count > 0,
+                plan.HasIncludes,
                 plan.IncludedParents
             )
         );

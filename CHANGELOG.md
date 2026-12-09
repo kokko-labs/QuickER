@@ -12,6 +12,13 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **An optional parameter can be an alternative of an OR group** — A parameter with `omit_when` can be used in each alternative of an `OR` group that is a term of the outermost AND, and only the alternatives whose argument is missing are dropped (the whole group when all are). Every alternative must use exactly one parameter, and it must be optional
 - **A parameter of a raw SQL or manual query can take null** — With "Allow null" in the query definition dialog or `allow_null` in `set_query`, the argument of the generated method takes a type that accepts `null`, and the SQL, such as `(@p IS NULL OR ...)`, or the manual implementation decides what `null` means. A list parameter and a simple DSL query cannot use it
+- **A named query can load the aggregate that graph save writes** — With "Load the aggregate (IncludeGraph)" in the query definition dialog or `include_graph` in `set_query`, the generated method calls `IncludeGraph()` and then its includes, so a list or single simple DSL query returns the rows with every child collection down to the grandchildren. This also gives the remote face a way to fetch the graph
+
+### Changed
+
+#### CLI & MCP
+
+- **`set_query` refuses fields that the query cannot use** — `order_by` with `sql` or `manual`, `scalar_type` with a return shape other than `scalar`, and `fields` or `result_type_name` with one other than `projection` are now refused instead of being saved, as the query definition dialog does not save them. `order_by` with `sql` or `manual` used to be saved with a warning
 
 ### Fixed
 

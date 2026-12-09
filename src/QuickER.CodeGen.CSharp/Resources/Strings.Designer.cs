@@ -705,6 +705,12 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Query_IncludeGraphUnsupportedShape {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_IncludeGraphUnsupportedShape", resourceCulture);
+            }
+        }
+
         public static string CodeGen_Query_IncludeUnknownRelationship {
             get {
                 return ResourceManager.GetString("CodeGen_Query_IncludeUnknownRelationship", resourceCulture);

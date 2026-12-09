@@ -86,6 +86,10 @@ public static class RuntimeMatrixEngines
                 "self-reference-include-children-and-one-to-one",
                 "graph-save-excluded-children-are-read-by-named-query-include",
                 "graph-save-excluded-children-blob-is-stripped-from-named-query-include",
+                "named-query-include-graph-single",
+                "named-query-include-graph-list-merges-includes",
+                "named-query-include-graph-single-with-parent",
+                "named-query-include-graph-excluded-blob-of-child",
             ],
             // 省略できるパラメータを持つ名前付きクエリ（リモート面の名前付きクエリで組むので 5 つの実装先で流れる）
             ["NamedQueryOptionalParameter"] =
