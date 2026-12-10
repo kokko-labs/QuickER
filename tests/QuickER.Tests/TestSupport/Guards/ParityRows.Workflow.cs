@@ -582,8 +582,33 @@ internal static partial class ParityRows
                 }
             )
             {
-                // いまの名前空間は 2 つ（QuickER.Tests の Provider のミラーと Integration の同期計画の総当たり）。読み取りが外れて正本が減ったら赤にする
-                MinimumCanon = 2,
+                // いまの名前空間は 13 個（同期の計画の 2 個と Model の 11 個）。読み取りが外れて正本が減ったら赤にする
+                MinimumCanon = 13,
+            },
+            new(
+                "mutation-script-excluded-test-classes-exist",
+                "変異テストの起動スクリプト（scripts/run-mutation.ps1）の表が名前空間で絞ったテストから除くクラス（ExcludedTestClasses・名前空間つきの完全名）は、"
+                    + "どれも tests/ のテストのソース（[Fact] か [Theory] を持つファイル）が宣言するクラスに当たる（クラスを改名・移動・分割すると、"
+                    + "除外が黙って効かなくなり、除いたはずのテストが 1 件ずつのカバレッジの取得に戻って範囲が延びる）",
+                ParityCompare.Set,
+                () =>
+                    NonEmpty(
+                        MutationScriptTableList("ExcludedTestClasses"),
+                        "run-mutation.ps1 の表から ExcludedTestClasses を読み取れなかった"
+                    ),
+                () =>
+                {
+                    var declared = TestSourceClasses();
+
+                    return
+                    [
+                        .. MutationScriptTableList("ExcludedTestClasses").Where(declared.Contains),
+                    ];
+                }
+            )
+            {
+                // いまの除くクラスは 1 つ（Model の範囲の方言の型の表）。読み取りが外れて正本が減ったら赤にする
+                MinimumCanon = 1,
             },
             new(
                 "mutation-static-initialization-scope-matches-stryker",
@@ -601,13 +626,19 @@ internal static partial class ParityRows
     /// 変異テストの起動スクリプトの表の TestNamespaces（流すテストを絞る名前空間）の値（表の行の順。範囲ごとの設定が複数あれば全部）
     /// </summary>
     private static IReadOnlyList<string> MutationScriptTestNamespaces() =>
+        MutationScriptTableList("TestNamespaces");
+
+    /// <summary>
+    /// 変異テストの起動スクリプトの表の、文字列の並びの鍵（<c>鍵 = @( … )</c>・並びは複数行でもよい）の値（表の行の順。範囲ごとの設定が複数あれば全部）
+    /// </summary>
+    private static IReadOnlyList<string> MutationScriptTableList(string key) =>
         [
             .. Regex
                 .Matches(
                     File.ReadAllText(
                         Path.Combine(WorkflowGuardTests.Root, "scripts", "run-mutation.ps1")
                     ),
-                    @"(?m)^\s*TestNamespaces = @\((?<list>[^)\r\n]*)\)"
+                    $@"(?m)^\s*{key} = @\((?<list>[^)]*)\)"
                 )
                 .SelectMany(match =>
                     Regex
@@ -727,6 +758,34 @@ internal static partial class ParityRows
                         .Matches(source, @"(?m)^\s*namespace\s+(?<name>[\w.]+)")
                         .Select(match => match.Groups["name"].Value)
                 ),
+        ];
+
+    /// <summary>
+    /// tests/ のテストのソース（[Fact] か [Theory] を持つ C# のファイル・ビルドの出力を除く）が宣言するクラスの、名前空間つきの完全名
+    /// （ファイルの名前空間の宣言とクラスの宣言の組。入れ子のクラスも外側を付けずに組むが、除くクラスの実在を見るだけなので足りる）
+    /// </summary>
+    private static HashSet<string> TestSourceClasses() =>
+        [
+            .. Directory
+                .EnumerateFiles(
+                    Path.Combine(WorkflowGuardTests.Root, "tests"),
+                    "*.cs",
+                    SearchOption.AllDirectories
+                )
+                .Where(path => !SourceFiles.IsBuildOutput(path))
+                .Select(path => File.ReadAllText(path))
+                .Where(source => Regex.IsMatch(source, @"\[(?:Fact|Theory)\b"))
+                .SelectMany(source =>
+                {
+                    var namespaceName = Regex
+                        .Match(source, @"(?m)^\s*namespace\s+(?<name>[\w.]+)")
+                        .Groups["name"]
+                        .Value;
+
+                    return Regex
+                        .Matches(source, @"\bclass\s+(?<name>\w+)")
+                        .Select(match => $"{namespaceName}.{match.Groups["name"].Value}");
+                }),
         ];
 
     /// <summary>

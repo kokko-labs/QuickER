@@ -36,6 +36,8 @@
     設定の commandLineOptions:filter-namespace をコマンドラインの --filter-namespace と同じに扱う。
     絞り込みは発見の段で効くので、外したテストは初回のテストの実行にもテスト 1 件ずつのカバレッジの取得にも入らない
     （実行時のスキップでは、スキップになるテストも 1 件ずつの取得に入るので、取得の時間が縮まない）。
+    表の ExcludedTestClasses は、名前空間で絞ったテストからクラスを除く：クラスごとに commandLineOptions__filter-not-class__<添字>
+    （添字は 0 から）を立てる（コマンドラインの --filter-not-class と同じ。xunit は種類の違う絞り込みを AND で組み、not は除く）。
     xunit は名前空間の絞り込み（simple filter）と VSTest の --filter を混ぜると断るので、この変数を立てた範囲で --filter を足さない。
 
     -TestsOnly を付けると、Stryker を呼ぶ代わりに、同じ手順で表の変数を立てて（外して）、表の TestProject を
@@ -107,6 +109,34 @@ function Get-ZeroTestLogLineCount {
 #   1 件ずつカバレッジを取り、その段だけで約 3 時間かかって provider-sync-selection が上限で取り消された）。
 #   -TestsOnly では、同じ絞り込みで Integration の同期計画のテスト（総当たり・能力の組の網・期待の行）を流す。
 #   2 つの範囲は同じ設定を指す（写しを作らない）
+# - Model の 3 つの範囲（model-constraint-names・model-entity・model-rest）：テストだけのソリューションで、環境の変数は立てない。
+#   流すテストを、Model の変異を殺すテストのいる名前空間に絞る（2026-12-09 の 3 つの範囲の結果〔Killed 466 件・Survived 18 件〕で、どの変異も
+#   この 11 の名前空間のテストが殺すか覆っていた。QuickER.Tests.Model だけでは 79 件を落とす＝ツール・形式の往復・方言の DDL の表・生成のケースが
+#   Model の振る舞いを通しで殺している）。名前空間は末尾に * を付けない完全一致（QuickER.Tests.Provider* にすると方言のフォルダが増えるが、
+#   そこだけが殺す変異は無い）。さらに QuickER.Tests.Provider の方言の型の表（3,798 行。そのクラスだけが殺した変異は 0）を除く。
+#   除く向きなので、名前空間に足したテストは自動で入り、除いたクラスにだけ殺せる変異ができても Survived として要約に出る。
+#   絞る前は 17,746 件を 1 件ずつカバレッジを取り、model-constraint-names が 2 回続けて 5 時間を超えた（12-08 は上限 330 分で取り消し）。
+#   選び直し方と合図は tests/QuickER.Tests/TestSupport/CLAUDE.md の「変異テスト（Stryker.NET）」。
+#   -TestsOnly は持たない（立てるのは絞り込みだけで、絞ったテストは普段の CI の全件の一部）。3 つの範囲は同じ設定を指す
+$modelSettings = @{
+    Solution = 'stryker/QuickER.TestsOnly.slnx'
+    TestNamespaces = @(
+        'QuickER.Tests.Model',
+        'QuickER.Tests.GeneratedRemoteServiceFixture',
+        'QuickER.Tests.Samples',
+        'QuickER.Tests.GeneratedBackendParityEfCoreOnlyFixture',
+        'QuickER.Tests.Db.UI.ImportSync',
+        'QuickER.Tests.Gui.UndoRedo',
+        'QuickER.Tests.Mcp.Tools',
+        'QuickER.Tests.Gui.ViewModels',
+        'QuickER.Tests.Gui.Services.FormatRoundTrip',
+        'QuickER.Tests.Provider',
+        'QuickER.Tests.CodeGen.CSharp.CodegenConfig'
+    )
+    ExcludedTestClasses = @('QuickER.Tests.Provider.DialectTypeTableTests')
+    Set = [ordered]@{}
+    Remove = @()
+}
 $syncPlannerSettings = @{
     Solution = 'stryker/QuickER.TestsWithIntegration.slnx'
     TestProject = 'tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj'
@@ -119,6 +149,9 @@ $syncPlannerSettings = @{
     Remove = @('QUICKER_REQUIRE_DOCKER')
 }
 $targetSettings = @{
+    'model-constraint-names' = $modelSettings
+    'model-entity' = $modelSettings
+    'model-rest' = $modelSettings
     'provider-sync-selection' = $syncPlannerSettings
     'provider-sync-steps' = $syncPlannerSettings
 }
@@ -128,7 +161,12 @@ $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $configRelative = "stryker/$Target.json"
 $settings = $targetSettings[$Target]
 $solutionRelative = if ($settings) { $settings.Solution } else { 'stryker/QuickER.TestsOnly.slnx' }
-# 立てる変数は、表の Set に TestNamespaces の絞り込みの変数を足したもの（表は 2 つの範囲が共有するので、写しに足す）
+# 流すテストの絞り込みの変数の前置き（後ろに添字が続く）と、値を持つ表の鍵（立てる順）
+$testFilterPrefixes = [ordered]@{
+    'commandLineOptions__filter-namespace__' = 'TestNamespaces'
+    'commandLineOptions__filter-not-class__' = 'ExcludedTestClasses'
+}
+# 立てる変数は、表の Set に絞り込みの変数（TestNamespaces・ExcludedTestClasses）を足したもの（表は複数の範囲が共有するので、写しに足す）
 $variablesToSet = [ordered]@{}
 
 if ($settings) {
@@ -136,11 +174,13 @@ if ($settings) {
         $variablesToSet[$name] = $settings.Set[$name]
     }
 
-    $namespaceIndex = 0
+    foreach ($prefix in $testFilterPrefixes.Keys) {
+        $filterIndex = 0
 
-    foreach ($namespace in $settings.TestNamespaces) {
-        $variablesToSet["commandLineOptions__filter-namespace__$namespaceIndex"] = $namespace
-        $namespaceIndex++
+        foreach ($value in $settings[$testFilterPrefixes[$prefix]]) {
+            $variablesToSet["$prefix$filterIndex"] = $value
+            $filterIndex++
+        }
     }
 }
 # if の値は配列を展開する（1 つなら値・空なら $null）ので、型で配列に保つ（run-environment.json の removed を常に配列で書く）
@@ -149,14 +189,17 @@ if ($settings) {
 if ($settings) {
     $variablesToRemove = [string[]]$settings.Remove
 
-    # 名前空間で絞る範囲では、呼び出し元に残った絞り込みの変数のうち表が上書きしないもの（表より大きい添字）も外す
-    # （残すと、表の名前空間に余分な名前空間が足されたまま Stryker に届く）。外した変数は下で元へ戻す
+    # 名前空間で絞る範囲では、呼び出し元に残った絞り込みの変数（名前空間・除くクラス）のうち表が上書きしないもの（表より大きい添字・
+    # 表が除くクラスを持たなければ全部）も外す（残すと、余分な名前空間が足されるか、余分なクラスが除かれたまま Stryker に届く）。
+    # 外した変数は下で元へ戻す
     if ($settings.TestNamespaces) {
-        $variablesToRemove += @(
-            [System.Environment]::GetEnvironmentVariables().Keys |
-                Where-Object { $_ -like 'commandLineOptions__filter-namespace__*' -and -not $variablesToSet.Contains($_) } |
-                Sort-Object
-        )
+        foreach ($prefix in $testFilterPrefixes.Keys) {
+            $variablesToRemove += @(
+                [System.Environment]::GetEnvironmentVariables().Keys |
+                    Where-Object { $_ -like "$prefix*" -and -not $variablesToSet.Contains($_) } |
+                    Sort-Object
+            )
+        }
     }
 }
 $solutionSource = Join-Path $repositoryRoot $solutionRelative

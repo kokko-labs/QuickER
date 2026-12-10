@@ -455,6 +455,7 @@ public sealed class MutationSummaryTests
                                 .And.Contain(
                                     "  - 流すテストを名前空間 `QuickER.Tests.Provider*`・`QuickER.Tests.Integration.Dialects.SyncPlanFuzz` に絞った"
                                 )
+                                .And.NotContain("流すテストからクラス")
                                 .And.NotContain("呼び直した");
                         }
                     )
@@ -470,6 +471,58 @@ public sealed class MutationSummaryTests
                             "commandLineOptions__filter-namespace__1": "QuickER.Tests.Integration.Dialects.SyncPlanFuzz"
                           },
                           "removed": [ "QUICKER_REQUIRE_DOCKER" ]
+                        }
+                        """,
+                    }
+                ),
+                new(
+                    "mutation-summary-run-environment-excluded-test-classes",
+                    null,
+                    "起動スクリプトが名前空間で絞ったテストからクラスを除く変数を立てていれば、名前空間の絞り込みと同じ書き方で除いたクラスを添える",
+                    new(
+                        Report(($"{Root}/{Model}/Column.cs", [M("Killed")])),
+                        "",
+                        NoSources,
+                        null,
+                        (summary, markdown) =>
+                        {
+                            summary
+                                .RunEnvironment.Should()
+                                .BeEquivalentTo(
+                                    new MutationRunEnvironment(
+                                        "stryker/QuickER.TestsOnly.slnx",
+                                        [
+                                            "commandLineOptions__filter-namespace__0=QuickER.Tests.Model",
+                                            "commandLineOptions__filter-namespace__1=QuickER.Tests.Provider",
+                                            "commandLineOptions__filter-not-class__0=QuickER.Tests.Provider.DialectTypeTableTests",
+                                        ],
+                                        ["commandLineOptions__filter-not-class__1"]
+                                    ),
+                                    options => options.WithStrictOrdering()
+                                );
+                            markdown
+                                .Should()
+                                .Contain(
+                                    "  - 流すテストを名前空間 `QuickER.Tests.Model`・`QuickER.Tests.Provider` に絞った"
+                                )
+                                .And.Contain(
+                                    "  - 流すテストからクラス `QuickER.Tests.Provider.DialectTypeTableTests` を除いた（除いたテストは発見されず、初回のテスト・カバレッジの取得・変異の検査のどれにも入らない）\n"
+                                )
+                                .And.NotContain("Docker の要るテスト")
+                                .And.NotContain("種の数を明示した");
+                        }
+                    )
+                    {
+                        RunEnvironment = """
+                        {
+                          "target": "model-constraint-names",
+                          "solution": "stryker/QuickER.TestsOnly.slnx",
+                          "set": {
+                            "commandLineOptions__filter-namespace__0": "QuickER.Tests.Model",
+                            "commandLineOptions__filter-namespace__1": "QuickER.Tests.Provider",
+                            "commandLineOptions__filter-not-class__0": "QuickER.Tests.Provider.DialectTypeTableTests"
+                          },
+                          "removed": [ "commandLineOptions__filter-not-class__1" ]
                         }
                         """,
                     }

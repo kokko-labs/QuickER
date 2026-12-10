@@ -874,10 +874,13 @@ public sealed class WorkflowGuardTests
     /// Stryker 5 は ../ で始まるパスのソリューションではテストを 0 件と数えて止まる。写しが残るとルートで引数なしの
     /// dotnet build / dotnet test がソリューションが 2 つで止まる。GitHub Actions の pwsh はネイティブコマンドの非 0 で止まらない。
     /// 偽の dotnet は呼ばれるたびに作業フォルダ・引数・写しの中身・環境変数を記録し、その呼び出しの終了コードで終わる。
-    /// 呼び出し元は厳格モード（QUICKER_REQUIRE_DOCKER=1）と同期計画の種の数（7）と古い絞り込み（MTP の設定の変数の添字 0 と 2）を立てておき、
+    /// 呼び出し元は厳格モード（QUICKER_REQUIRE_DOCKER=1）と同期計画の種の数（7）と古い絞り込み（MTP の設定の変数の名前空間の添字 0 と 2・
+    /// 除くクラスの添字 0 と 1）を立てておき、
     /// 同期の計画の 2 つの範囲（provider-sync-selection・provider-sync-steps）の行では、Stryker から厳格モードが見えず（QUICKER_SKIP_DOCKER と両立しない）、
-    /// 種の数と絞り込みが表の値で上書きされ（絞り込みは表の名前空間の順に添字 0 から）、表より大きい添字の古い絞り込みは外れ
-    /// （残ると余分な名前空間が足されたまま Stryker に届く）、終わった後は元の値に戻ることを見る。
+    /// 種の数と絞り込みが表の値で上書きされ（絞り込みは表の名前空間の順に添字 0 から）、表より大きい添字の古い絞り込みと、表が持たない古い除くクラスは外れ
+    /// （残ると余分な名前空間が足されるか、余分なクラスが除かれたまま Stryker に届く）、終わった後は元の値に戻ることを見る。
+    /// Model の範囲（model-constraint-names・model-entity・model-rest。表の 3 行が同じ設定を指す）の行では、QUICKER_ の変数は呼び出し元のまま届き、名前空間と除くクラスの絞り込みが表の値で
+    /// 上書きされ（それぞれ添字 0 から）、表より大きい添字の古い除くクラスは外れ、終わった後は元の値に戻ることを見る。
     /// 期待の値はスクリプトの表から読まずにここへ書く（表の値を写すと、表を壊しても緑のまま）。
     /// <c>-TestsOnly</c> の行は、Stryker の代わりに表のテストのプロジェクトを <c>dotnet test --no-build</c> で呼び（<c>--filter</c> を足さない。
     /// 流すテストは表の変数の絞り込みで決まり、xunit は名前空間の絞り込みと VSTest の絞り込みを混ぜると断る）、
@@ -897,6 +900,10 @@ public sealed class WorkflowGuardTests
     )]
     [InlineData("model", "0", false, 1, true, 0)]
     [InlineData("model", "1", false, 1, false, 0)]
+    [InlineData("model-constraint-names", "0", false, 1, true, 0)]
+    [InlineData("model-constraint-names", "1", false, 1, false, 0)]
+    [InlineData("model-entity", "0", false, 1, true, 0)]
+    [InlineData("model-rest", "0", false, 1, true, 0)]
     [InlineData("provider-sync-selection", "0", false, 1, true, 0)]
     [InlineData("provider-sync-selection", "1", false, 1, false, 0)]
     [InlineData("provider-sync-selection", "0", true, 1, true, 0)]
@@ -927,6 +934,16 @@ public sealed class WorkflowGuardTests
                 "QUICKER_REQUIRE_DOCKER= QUICKER_SKIP_DOCKER=1 QUICKER_SYNC_FUZZ_SEEDS=100 QUICKER_SYNC_CAPNET_SEEDS=500 "
                     + SyncPlannerTestNamespaceVariables
                     + " commandLineOptions__filter-namespace__2="
+                    + " commandLineOptions__filter-not-class__0= commandLineOptions__filter-not-class__1="
+            ),
+            // Model の範囲は QUICKER_ の変数を立ても外しもせず、記録する添字（名前空間の 0〜2・除くクラスの 0〜1）の絞り込みだけを上書き・外す
+            "model-constraint-names" or "model-entity" or "model-rest" => (
+                "QuickER.TestsOnly.slnx",
+                "QUICKER_REQUIRE_DOCKER=1 QUICKER_SKIP_DOCKER= QUICKER_SYNC_FUZZ_SEEDS=7 QUICKER_SYNC_CAPNET_SEEDS= "
+                    + string.Join(' ', ModelTestFilterVariables[..3])
+                    + " "
+                    + ModelTestFilterVariables[^1]
+                    + " commandLineOptions__filter-not-class__1="
             ),
             _ => ("QuickER.TestsOnly.slnx", MutationScriptParentEnvironment),
         };
@@ -1056,8 +1073,9 @@ public sealed class WorkflowGuardTests
             .Should()
             .Be(
                 SyncPlannerTargets.Contains(target)
-                    ? "QUICKER_SKIP_DOCKER=1 QUICKER_SYNC_FUZZ_SEEDS=100 QUICKER_SYNC_CAPNET_SEEDS=500 "
-                        + SyncPlannerTestNamespaceVariables
+                        ? "QUICKER_SKIP_DOCKER=1 QUICKER_SYNC_FUZZ_SEEDS=100 QUICKER_SYNC_CAPNET_SEEDS=500 "
+                            + SyncPlannerTestNamespaceVariables
+                    : ModelTargets.Contains(target) ? string.Join(' ', ModelTestFilterVariables)
                     : "",
                 "実行の環境に立てた変数を書く"
             );
@@ -1067,9 +1085,16 @@ public sealed class WorkflowGuardTests
             .Should()
             .Equal(
                 SyncPlannerTargets.Contains(target)
-                    ? ["QUICKER_REQUIRE_DOCKER", "commandLineOptions__filter-namespace__2"]
+                        ?
+                        [
+                            "QUICKER_REQUIRE_DOCKER",
+                            "commandLineOptions__filter-namespace__2",
+                            "commandLineOptions__filter-not-class__0",
+                            "commandLineOptions__filter-not-class__1",
+                        ]
+                    : ModelTargets.Contains(target) ? ["commandLineOptions__filter-not-class__1"]
                     : [],
-                "実行の環境に外した変数を書く"
+                "実行の環境に外した変数を書く（呼び出し元に残った絞り込みのうち、表が上書きしないもの）"
             );
         root.GetProperty("zeroTestRetries")
             .GetInt32()
@@ -1086,6 +1111,7 @@ public sealed class WorkflowGuardTests
     )]
     [InlineData("no-such-target", false)]
     [InlineData("model", true)]
+    [InlineData("model-constraint-names", true)]
     public void MutationScript_RefusesUnknownTarget(string target, bool testsOnly)
     {
         var run = RunMutationScript(target, "0", testsOnly);
@@ -1416,7 +1442,7 @@ public sealed class WorkflowGuardTests
 
     /// <summary>
     /// 起動スクリプトの範囲ごとの表が立てる・外す環境変数（偽の dotnet と呼び出し元が記録する順）。
-    /// 後ろの 2 つは、表の TestNamespaces からスクリプトが組み立てる MTP の設定の変数（流すテストを名前空間で絞る）
+    /// 後ろの 5 つは、表の TestNamespaces・ExcludedTestClasses からスクリプトが組み立てる MTP の設定の変数（流すテストを名前空間で絞り、クラスを除く）
     /// </summary>
     private static readonly string[] MutationScriptVariables =
     [
@@ -1427,17 +1453,21 @@ public sealed class WorkflowGuardTests
         "commandLineOptions__filter-namespace__0",
         "commandLineOptions__filter-namespace__1",
         "commandLineOptions__filter-namespace__2",
+        "commandLineOptions__filter-not-class__0",
+        "commandLineOptions__filter-not-class__1",
     ];
 
     /// <summary>MTP がコマンドラインの引数として読む設定の環境変数の前置き（どのワークフローにも書かない）</summary>
     private const string MtpCommandLineOptionVariablePrefix = "commandLineOptions__";
 
     /// <summary>
-    /// 起動スクリプトを呼ぶ前に呼び出し元が立てておく環境（厳格モードと種の数と、古い絞り込みの 1 つ目と 3 つ目。ほかは立てない）。
-    /// 同期の計画の範囲では、1 つ目は表の値で上書きされ、表より大きい添字の 3 つ目は外され、終わった後にどちらも元へ戻ることを見る
+    /// 起動スクリプトを呼ぶ前に呼び出し元が立てておく環境（厳格モードと種の数と、古い名前空間の絞り込みの 1 つ目と 3 つ目と、古い除くクラスの 2 つ。ほかは立てない）。
+    /// 同期の計画の範囲では、名前空間の 1 つ目は表の値で上書きされ、表より大きい添字の 3 つ目と、表が持たない除くクラスの 2 つは外される。
+    /// Model の範囲では、名前空間の 3 つとも表の値で上書きされ、除くクラスの 1 つ目は表の値で上書きされ、2 つ目は外される。
+    /// どの範囲でも、終わった後に元へ戻ることを見る
     /// </summary>
     private const string MutationScriptParentEnvironment =
-        "QUICKER_REQUIRE_DOCKER=1 QUICKER_SKIP_DOCKER= QUICKER_SYNC_FUZZ_SEEDS=7 QUICKER_SYNC_CAPNET_SEEDS= commandLineOptions__filter-namespace__0=Stale.Namespace commandLineOptions__filter-namespace__1= commandLineOptions__filter-namespace__2=Stale.Extra";
+        "QUICKER_REQUIRE_DOCKER=1 QUICKER_SKIP_DOCKER= QUICKER_SYNC_FUZZ_SEEDS=7 QUICKER_SYNC_CAPNET_SEEDS= commandLineOptions__filter-namespace__0=Stale.Namespace commandLineOptions__filter-namespace__1= commandLineOptions__filter-namespace__2=Stale.Extra commandLineOptions__filter-not-class__0=Stale.Class commandLineOptions__filter-not-class__1=Stale.ExtraClass";
 
     /// <summary>.slnx のプロジェクトのパスの並び（書かれた順）</summary>
     private static IReadOnlyList<string> ProjectPathsOf(string solutionPath) =>
@@ -1837,8 +1867,36 @@ public sealed class WorkflowGuardTests
     private const string SyncPlannerTestNamespaceVariables =
         "commandLineOptions__filter-namespace__0=QuickER.Tests.Provider* commandLineOptions__filter-namespace__1=QuickER.Tests.Integration.Dialects.SyncPlanFuzz";
 
+    /// <summary>Model の 3 つの範囲（起動スクリプトの表で同じ設定を指す。行で流すのは制約名の範囲。期待の値はここに書き、表から読まない）</summary>
+    private static readonly string[] ModelTargets =
+    [
+        "model-constraint-names",
+        "model-entity",
+        "model-rest",
+    ];
+
     /// <summary>
-    /// 一時フォルダに偽のリポジトリ（起動スクリプト・テストだけのソリューションの正本 2 本・範囲 model と同期の計画の 2 つの範囲の設定）を作り、
+    /// Model の範囲で起動スクリプトが立てる、流すテストを名前空間で絞りクラスを除く MTP の設定の変数（表の TestNamespaces・ExcludedTestClasses の順に
+    /// それぞれ添字 0 から。期待の値はここに書き、表から読まない）
+    /// </summary>
+    private static readonly string[] ModelTestFilterVariables =
+    [
+        "commandLineOptions__filter-namespace__0=QuickER.Tests.Model",
+        "commandLineOptions__filter-namespace__1=QuickER.Tests.GeneratedRemoteServiceFixture",
+        "commandLineOptions__filter-namespace__2=QuickER.Tests.Samples",
+        "commandLineOptions__filter-namespace__3=QuickER.Tests.GeneratedBackendParityEfCoreOnlyFixture",
+        "commandLineOptions__filter-namespace__4=QuickER.Tests.Db.UI.ImportSync",
+        "commandLineOptions__filter-namespace__5=QuickER.Tests.Gui.UndoRedo",
+        "commandLineOptions__filter-namespace__6=QuickER.Tests.Mcp.Tools",
+        "commandLineOptions__filter-namespace__7=QuickER.Tests.Gui.ViewModels",
+        "commandLineOptions__filter-namespace__8=QuickER.Tests.Gui.Services.FormatRoundTrip",
+        "commandLineOptions__filter-namespace__9=QuickER.Tests.Provider",
+        "commandLineOptions__filter-namespace__10=QuickER.Tests.CodeGen.CSharp.CodegenConfig",
+        "commandLineOptions__filter-not-class__0=QuickER.Tests.Provider.DialectTypeTableTests",
+    ];
+
+    /// <summary>
+    /// 一時フォルダに偽のリポジトリ（起動スクリプト・テストだけのソリューションの正本 2 本・範囲 model と、表に載せた同期の計画の 2 つ・Model の 3 つの範囲の設定）を作り、
     /// その外の作業フォルダから相対パスの結果のフォルダと並列度 3 で起動スクリプトを動かす。
     /// 呼び出し元は <see cref="MutationScriptParentEnvironment"/> の環境を立てて呼び、スクリプトの後の環境を記録する（失敗しても）。
     /// 偽の dotnet は呼ばれるたびに作業フォルダ・引数（1 つずつ）・その時点の写し・表の変数を記録し、<paramref name="calls"/> の
@@ -1881,12 +1939,9 @@ public sealed class WorkflowGuardTests
         }
 
         File.WriteAllText(Path.Combine(repository, "stryker", "model.json"), "{}");
-        foreach (var syncPlannerTarget in SyncPlannerTargets)
+        foreach (var tabledTarget in SyncPlannerTargets.Concat(ModelTargets))
         {
-            File.WriteAllText(
-                Path.Combine(repository, "stryker", $"{syncPlannerTarget}.json"),
-                "{}"
-            );
+            File.WriteAllText(Path.Combine(repository, "stryker", $"{tabledTarget}.json"), "{}");
         }
 
         // 呼び出しごとの結果を、偽の dotnet が読むファイル（終了コード・ログへ足す行）にする
