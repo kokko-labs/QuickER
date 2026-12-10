@@ -717,6 +717,23 @@ internal static class MutationSummaries
                 );
         }
 
+        var excludedTestClasses = environment
+            .Set.Where(variable =>
+                variable.StartsWith(ExcludedTestClassVariablePrefix, StringComparison.Ordinal)
+            )
+            .Select(variable => variable.Split('=', 2)[1])
+            .ToList();
+
+        if (excludedTestClasses.Count > 0)
+        {
+            builder
+                .Append("  - 流すテストからクラス ")
+                .Append(Codes(excludedTestClasses))
+                .Append(
+                    " を除いた（除いたテストは発見されず、初回のテスト・カバレッジの取得・変異の検査のどれにも入らない）\n"
+                );
+        }
+
         return builder.ToString();
     }
 
@@ -745,6 +762,9 @@ internal static class MutationSummaries
 
     /// <summary>起動スクリプトが流すテストを名前空間で絞るときに立てる MTP の設定の変数の前置き（後ろに添字が続く）</summary>
     private const string TestNamespaceVariablePrefix = "commandLineOptions__filter-namespace__";
+
+    /// <summary>起動スクリプトが名前空間で絞ったテストからクラスを除くときに立てる MTP の設定の変数の前置き（後ろに添字が続く）</summary>
+    private const string ExcludedTestClassVariablePrefix = "commandLineOptions__filter-not-class__";
 }
 
 /// <summary>
