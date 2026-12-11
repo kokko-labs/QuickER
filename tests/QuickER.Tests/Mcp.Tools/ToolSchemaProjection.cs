@@ -19,7 +19,7 @@ namespace QuickER.Tests.Mcp.Tools;
 /// <item><c>rel {親}->{子} {種別} name={制約名|-} del={削除時} upd={更新時} pairs=(親の列>子の列,…)[ logical][ no-graph-save]</c>（論理のリレーションだけ末尾に <c>logical</c>、グラフ保存の対象にしないリレーションだけ末尾に <c>no-graph-save</c>）</item>
 /// <item><c>query {表}.{名前} {戻りの形}</c>（クエリの対象の表が引けなければ <c>?</c>）</item>
 /// <item><c>qdef {表}.{名前} {戻りの形} id={Id} impl=… scalar=… result=… cond={"…"|-} params=(名前:{型|-|""}[]@列[?省略の印],…) order=(@列 desc,…)
-/// paging=… fields=(名前:型@列,…) sql=(方言="…",…) desc="…"[ include=(親->子:端,…)][ include-graph]</c>（クエリの定義。列の参照は <c>@列名</c>・
+/// paging=… fields=(名前:型@列,…) sql=(方言="…",…) desc="…"[ include=(親->子:端,…)][ include-graph]</c>（クエリの定義。列の参照は <c>@列名</c>（ほかの表の列から型を借りるパラメータは <c>@表.列名</c>）・
 /// Include はあるときだけ末尾に足し、リレーションを親と子の表名で・図に無いリレーションは <c>?</c> で書く・
 /// 集約をまとめて読む印（IncludeGraph）は真のときだけ末尾に <c>include-graph</c> を足す・
 /// 引けない列は <c>@?</c>・改行は <c>\n</c>。<c>query</c> の行のあとに同じ並びで並ぶ）</item>
@@ -103,6 +103,18 @@ internal static class ToolSchemaProjection
             .ToDictionary(group => group.Key, group => group.First().Name);
         string Ref(Guid? id) =>
             id is { } value ? "@" + columnNames.GetValueOrDefault(value, "?") : string.Empty;
+        var columnTables = schema
+            .Entities.SelectMany(entity => entity.Columns.Select(column => (column.Id, entity)))
+            .GroupBy(pair => pair.Id)
+            .ToDictionary(group => group.Key, group => group.First().entity);
+
+        // パラメータがほかの表の列から型を借りるときは、列の前に表名を添える
+        string ParameterRef(Guid? id, Guid queryEntityId) =>
+            id is { } value
+            && columnTables.TryGetValue(value, out var owner)
+            && owner.Id != queryEntityId
+                ? $"@{owner.TableName}.{columnNames[value]}"
+                : Ref(id);
 
         foreach (var query in schema.Queries)
         {
@@ -114,7 +126,7 @@ internal static class ToolSchemaProjection
         {
             var table = entities.GetValueOrDefault(query.EntityId)?.TableName ?? "?";
             var parameters = query.Parameters.Select(parameter =>
-                $"{parameter.Name}:{NullOrText(parameter.Type)}{(parameter.IsList ? "[]" : string.Empty)}{Ref(parameter.SourceColumnId)}{(parameter.OmitWhen == QueryParameterOmission.Never ? string.Empty : "?" + parameter.OmitWhen)}{(parameter.AllowNull ? "!null" : string.Empty)}"
+                $"{parameter.Name}:{NullOrText(parameter.Type)}{(parameter.IsList ? "[]" : string.Empty)}{ParameterRef(parameter.SourceColumnId, query.EntityId)}{(parameter.OmitWhen == QueryParameterOmission.Never ? string.Empty : "?" + parameter.OmitWhen)}{(parameter.AllowNull ? "!null" : string.Empty)}"
             );
             var orderBy = query.OrderBy.Select(ordering =>
                 Ref(ordering.ColumnId) + (ordering.Descending ? " desc" : string.Empty)

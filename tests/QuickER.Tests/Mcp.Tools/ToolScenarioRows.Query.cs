@@ -83,6 +83,7 @@ internal static partial class ToolScenarioRows
             .. QueryInputRuleRows(),
             .. QueryOrderTableRows(),
             .. QueryIncludeRows(),
+            .. QueryParameterBorrowRows(),
         ];
 
     /// <summary>set_query が戻りの形・実装の方式ごとに定義を保存する</summary>

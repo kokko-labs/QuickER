@@ -646,6 +646,18 @@ namespace QuickER.Resources {
             }
         }
         
+        public static string Status_RemovedTableStillReferencedByQueries {
+            get {
+                return ResourceManager.GetString("Status_RemovedTableStillReferencedByQueries", resourceCulture);
+            }
+        }
+        
+        public static string Status_RemovedTablesStillReferencedByQueries {
+            get {
+                return ResourceManager.GetString("Status_RemovedTablesStillReferencedByQueries", resourceCulture);
+            }
+        }
+        
         public static string IdentifierLimit_Utf16CodeUnits {
             get {
                 return ResourceManager.GetString("IdentifierLimit_Utf16CodeUnits", resourceCulture);

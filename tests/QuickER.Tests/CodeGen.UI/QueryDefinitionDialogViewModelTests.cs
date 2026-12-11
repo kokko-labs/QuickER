@@ -280,11 +280,13 @@ public class QueryDefinitionDialogViewModelTests
     /// <param name="Switch">開いた後の画面の切り替え（null は開いたまま）</param>
     /// <param name="BlockedStatus">確定を止めるときの状態の文をクエリ名から作る関数（null は止めずに確定できる）</param>
     /// <param name="Written">確定した定義で、切れた参照のある欄が書き出されていないことの表明（止めない行だけ）</param>
+    /// <param name="ArrangeDiagram">図の組み立て（クエリのほかに表を足す行だけ。null は足さない）</param>
     private sealed record DanglingRow(
         Action<QueryDefinition> Arrange,
         Action<QueryItemViewModel>? Switch,
         Func<string, string>? BlockedStatus,
-        Action<QueryDefinition>? Written
+        Action<QueryDefinition>? Written,
+        Action<ErDiagram>? ArrangeDiagram = null
     );
 
     /// <summary>並び順へ存在しない列の参照を足す</summary>
@@ -307,7 +309,12 @@ public class QueryDefinitionDialogViewModelTests
         query.Sql["sqlserver"] = "SELECT * FROM [Order] WHERE [CustomerId] = @customerId";
     }
 
-    /// <summary>切れた列参照の行の表（Id → 行。欄を表示する形は確定を止め、隠れる形は止めずに欄を空で書き出す）</summary>
+    /// <summary>ほかの表（Region）の列から型を借りる行の、借りる列の Id</summary>
+    private static readonly Guid BorrowedRegionCodeColumnId = Guid.Parse(
+        "4d1f1a52-6b1c-4f7e-9a40-2f0c3e8b7a11"
+    );
+
+    /// <summary>切れた列参照の行の表（Id → 行。欄を表示する形は確定を止め、隠れる形は止めずに欄を空で書き出す。ほかの表の列から型を借りたパラメータは止めない）</summary>
     private static readonly Dictionary<string, DanglingRow> DanglingRows = new()
     {
         ["order-by-dsl-list-blocks"] = new(
@@ -385,6 +392,33 @@ public class QueryDefinitionDialogViewModelTests
                 string.Format(Ui.QueryDialog_Status_DanglingParameterColumn, name, "customerId"),
             null
         ),
+        ["parameter-borrowed-from-other-table-allows"] = new(
+            query => { },
+            null,
+            null,
+            written =>
+                written.Parameters.Single().SourceColumnId.Should().Be(BorrowedRegionCodeColumnId),
+            diagram =>
+            {
+                diagram.Entities.Add(
+                    new Entity
+                    {
+                        TableName = "Region",
+                        Columns =
+                        {
+                            new Column
+                            {
+                                Id = BorrowedRegionCodeColumnId,
+                                Name = "RegionCode",
+                                DataType = "nvarchar(10)",
+                                IsPrimaryKey = true,
+                            },
+                        },
+                    }
+                );
+                diagram.Queries[0].Parameters[0].SourceColumnId = BorrowedRegionCodeColumnId;
+            }
+        ),
     };
 
     /// <summary>切れた列参照の行の Id</summary>
@@ -402,7 +436,8 @@ public class QueryDefinitionDialogViewModelTests
     /// <para>
     /// 隠れた欄（簡易 DSL でない並び順・件数の並び順・射影でないフィールド）は書き出さないので、そこで止めると、
     /// 画面に出ていない参照のせいで確定できなくなる。検査が表示の印（<c>ShowOrderBy</c>・<c>ShowProjection</c>）を読まないと、
-    /// 隠れる形の行が赤になる。パラメータの列参照はどの形でも表示する。
+    /// 隠れる形の行が赤になる。パラメータの列参照はどの形でも表示し、図のどの表の列でもよい（切れた参照は図に無い列だけ）。
+    /// 検査をクエリの表の列だけで判定すると、行 <c>parameter-borrowed-from-other-table-allows</c> が赤になる。
     /// </para>
     /// </remarks>
     [Theory(
@@ -414,6 +449,7 @@ public class QueryDefinitionDialogViewModelTests
         var row = DanglingRows[id];
         var diagram = CreateDiagram(out _, out _, out _);
         row.Arrange(diagram.Queries[0]);
+        row.ArrangeDiagram?.Invoke(diagram);
         var vm = new QueryDefinitionDialogViewModel(diagram) { CloseAction = _ => { } };
         row.Switch?.Invoke(vm.Queries[0]);
 

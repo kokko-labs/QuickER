@@ -1,4 +1,5 @@
 using System.Text;
+using QuickER.CodeGen.CSharp.Queries;
 using QuickER.CodeGen.CSharp.Resources;
 using QuickER.Dialects;
 using QuickER.Model;
@@ -80,7 +81,8 @@ internal sealed partial class CSharpGenerationModelBuilder
         );
         _queryTokenTypes =
             queryParameterTypes ?? new Dictionary<string, CSharpTypeInfo>(StringComparer.Ordinal);
-        _queriesByEntity = CollectValidQueries(diagram, diagnostics);
+        _queryParameterSources = QueryParameterSources.Of(diagram.Entities);
+        _queriesByEntity = CollectValidQueries(diagram, _queryParameterSources, diagnostics);
         _queryDtoNames.Clear();
         _nullableResultQueryOperations.Clear();
         _includedParentQueryOperations.Clear();

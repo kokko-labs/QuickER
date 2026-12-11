@@ -166,7 +166,8 @@ public class QueryParameter
     /// <remarks>
     /// 指定すると生成メソッドの引数型が「その列の生成型」になる（値オブジェクト有効の図では VO 型・
     /// 無効ならプリミティブ）。列 ID 参照のためリネーム・型変更に追従する。参照先はクエリが属する
-    /// エンティティの列に限る。
+    /// エンティティに限らず、図のどの表の列でもよい（借りられる範囲の判定は CodeGen.CSharp の
+    /// <c>QueryParameterSources</c>）。
     /// </remarks>
     [JsonPropertyName("SourceColumnId")]
     public Guid? SourceColumnId { get; set; }

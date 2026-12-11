@@ -18,6 +18,13 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 - **EditModel が保存先の行の値で参照をチェックできるようになりました** — EditModel と `EditModelCollection<T>` に `CheckReferencesAsync` を足し、編集した値でなく、読み込んだ値か保存した値で Repository に照会します。コレクションは保存が削除する行を照会し、参照のあった行を返します
 - **EditModel のコレクション全体を DB と 1 回の呼び出しで照合できるようになりました** — `EditModelCollection<T>` の `ValidateUniqueAsync` が削除マークの無い行を 1 行ずつ照合し、全部の行が重複なしと確かめられたときだけ `Unique` を返します
+- **名前付きクエリのパラメータの型を、どの表の列からも借りられるようになりました** — クエリ定義ダイアログでほかの表の列（`表.列` と表示）を選ぶか、`set_query` に `source_column` と一緒に `source_table` を渡すと、引数がその列の生成型（値オブジェクトを含む）になります。その列や表を削除すると、まだ型を借りているクエリを名指しします。
+
+### Changed
+
+#### コード生成ダイアログ
+
+- **パラメータを外す選択肢の英語の表示を "Drop if null"・"Drop if null or empty" にしました** — 参照元列の欄を `表.列` が収まる幅に広げたパラメータの行に収めるため、"Drop when null"・"Drop when null or empty" から短くしました。日本語の表示は変わりません。
 
 ## [0.8.0] - 2026-12-10
 

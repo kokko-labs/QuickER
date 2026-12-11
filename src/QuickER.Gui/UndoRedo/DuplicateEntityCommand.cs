@@ -68,6 +68,6 @@ public class DuplicateEntityCommand : IUndoableCommand
         }
 
         _main.Entities.Remove(_duplicate);
-        _removedQueries = EntityQueryRemoval.Remove(_main, new HashSet<Guid> { _duplicate.Id });
+        _removedQueries = EntityQueryRemoval.Remove(_main, [_duplicate]);
     }
 }

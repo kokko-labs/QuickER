@@ -42,3 +42,12 @@ C# コード生成ダイアログの設定とオプションの往復の規則�
 - 壊すと：隠れた値が図に残り、保存の前の検証（`QueryDefinitionRules.Validate`）が `PagingRequiresList`・`OrderByRequiresList`・`OmissionRequiresDsl`・`AllowNullRequiresSqlOrManual` で断って、画面に出ていない欄のせいで確定できなくなる（例：並び順を付けた簡易 DSL のリストを手動実装の件数に変えると、並び順の欄が見えないまま確定できない）。表示だけを外すと、使えない欄が画面で編集できて保存で消える
 - ガード：`QueryItemViewModelTests.Fields_ShownAndWrittenOnlyWhenUsable`（形の行ごとに、表示の印・書き出した JSON のキーの有無・画面の値の保持・プレビューの引数・保存の前の検証を見る）・`QueryDefinitionDialogViewModelTests.DanglingColumnReference_BlocksOkOnlyWhenFieldShown`（切れた列参照は、並び順・射影を表示する形でだけ確定を止め、隠れる形〔手動実装の件数・生 SQL の一覧・開いた後の切り替え〕では止めずに空で書き出す）・`QueryDefinitionDialogViewTests.Fields_AreVisibleOnlyWhenUsable`（実装方式 × 戻り形の行ごとに、ダイアログを表示して欄の要素を AutomationId で引き、解決した Visibility を値で書いた期待と比べる＝XAML の束縛の取り違えを見る）。mutation 実証済み（書き出しのゲート・プレビューのゲート・実効のページング・表示の印・切れた参照の検査の表示の印を 1 つずつ外す・XAML の欄の束縛を別の印へ付け替える）
 
+
+## クエリ定義ダイアログのパラメータの参照元列
+
+- パラメータの型の参照元列の選択肢（`QueryItemViewModel.ParameterColumnChoices`）は「なし」→ クエリの表の列（列名だけ）→ ほかの表の列（「表.列」。表は図の並び・列は表の列の並び）。借りられる範囲は `QueryParameterSources`（→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「パラメータが型を借りる列」）で、型の表示とシグネチャのプレビュー（`DeriveParameterToken`）・表の切り替えの掃除・確定の前の切れた参照の検査（`ResolvesParameterSource`）が同じ引き当てを通す。射影フィールドと並び順の選択肢（`AvailableColumns`・`AvailableColumnsWithNone`）はクエリの表の列だけ
+- 選択肢は列の Id ごとに 1 つのインスタンス（`ParameterColumnChoice`。表示名は変更通知つき）を使い続け、表を切り替えたら表示名を書き換えて Move で並べ直す（`RebuildParameterColumnChoices`）。図の表と列はダイアログを開いている間変わらないので、集合は変わらない
+  - 作り直す（Clear して足す）と、選択中の借りた列が一度 ItemsSource から外れ、ComboBox が null を書き戻して、表を切り替えただけで借りた型が消える（Gui の `CandidateListSync` と同じ理由）
+- 表を切り替えたとき、パラメータの参照は図に無い列のときだけ解除する（射影フィールドと並び順はクエリの表に無い列を解除する）。確定の前の検査も、パラメータは図に無い列だけを切れた参照とみなす
+- 選択の欄の幅：パラメータの参照元列は列の幅 226（ComboBox は右の余白 6 を引いた 220。スキーマで修飾した表の列 `sales.customers.customer_name` が収まる）・射影フィールドの参照元列は列の幅 170（ComboBox は 164）・省略の印は ComboBox の幅 160。英語の省略の印は "Drop if null" / "Drop if null or empty"（160 に収める）。選択肢の文を長くするか欄を狭めると、文が黙って切れる
+- ガード：`QueryItemViewModelTests.ParameterSource_ListsEveryTableAndSurvivesTableSwitch`（並び・表示名・切り替えの後もインスタンスと借りた参照が残る・プレビューの型）・`QueryItemViewModelTests.ChangingEntity_ClearsStaleColumnReferences`（図に無い列だけ解除）・`QueryDefinitionDialogViewModelTests.DanglingColumnReference_BlocksOkOnlyWhenFieldShown`（行 `parameter-borrowed-from-other-table-allows`・`parameter-blocks`）・`QueryDefinitionDialogEntityChangeViewTests.ChangingEntity_WithRealizedWindow_KeepsSelection`（実ウィンドウの ComboBox でほかの表の列を選び、表を切り替えても選択が借りた列のまま残る）・`QueryDefinitionDialogViewTests.ChoiceFields_FitLongestChoice`（欄 × ja / en で、最も長い選択肢を選んだ ComboBox の望む幅が欄の幅に収まる）

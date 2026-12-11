@@ -164,9 +164,14 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
 - 列がテーブルから外れたら、その列を参照する名前付きクエリを `NotifyStatus` で名指しする（`OnEntityColumnsChangedForQueryReferences`。クエリは書き換えない。判定は `QueryColumnReferences.Find`＝`src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「列の削除とクエリの参照」）。
 - 購読は列のコレクションの変更 1 か所（付け外しは `OnEntityColumnsChangedForSelection` と同じ場所）。知らせるのは Remove だけ。
   - 列が外れる操作は `RemoveColumnCommand`（画面の削除・内蔵チャットの `remove_column`・削除の Redo）と `AddColumnCommand.Undo` だけで、全部ここを通る。
-  - 並べ替えは Move、図の一括置換（開く・取込・外部変更の自動再読込・`ClearDiagramCollections`）はテーブルの VM ごと作り直すので列の Remove を起こさず、テーブルの削除は列のコレクションを変えない（クエリはテーブルと一緒に取り除かれる）。どれも知らせない。
+  - 並べ替えは Move、図の一括置換（開く・取込・外部変更の自動再読込・`ClearDiagramCollections`）はテーブルの VM ごと作り直すので列の Remove を起こさず、テーブルの削除は列のコレクションを変えない（クエリはテーブルと一緒に取り除かれる）。どれも列の購読では知らせない。
   - Undo / Redo も一括更新（`RunBulkDiagramUpdate`）の中を通るので、一括更新中に黙る形にはしない（列の追加の Undo を取りこぼす）。
-- ガード：`UndoOperationTests`（行 `column-remove-referenced-by-query-warns-and-undo-revives-references`・`column-add-undo-referenced-by-query-warns`・`column-remove-not-referenced-does-not-warn`＝一括置換を通る・`column-query-references-table-removal-does-not-warn`）。mutation 実証済み。
+  - そのテーブルのクエリは名前だけ、その列から型を借りるほかのテーブルのクエリは「テーブル.クエリ」で並べる（`QueryColumnReferences.QualifiedName`）。
+- テーブルが外れたら、その列から型を借りるほかのテーブルのクエリを `NotifyQueriesBorrowingFromRemovedTables` が名指しする（文は `Status_RemovedTableStillReferencedByQueries`。判定は `QueryColumnReferences.FindForRemovedTables`）。
+  - 呼ぶのはテーブルのクエリの退避 `EntityQueryRemoval.Remove` だけで、テーブルを外す経路（削除・一括削除・削除の Redo・追加と複製の Undo）はどれもそこを通る。外したテーブル自身のクエリを取り除いた後に呼ぶ。
+  - テーブルのコレクションの購読にしないのは、一括削除がテーブルを 1 つずつ外し、外した瞬間には一緒に消えるテーブルのクエリがまだ残っているため（それを名指ししてしまう）。
+  - 1 回の操作で知らせるのは 1 つの文だけ（ステータスバーは最後の文だけが残る）。一括削除で借りられたテーブルが 2 つ以上なら、借りられたテーブルとクエリを 1 つの文に並べる（`Status_RemovedTablesStillReferencedByQueries`。借りられないテーブルは並べない）。日本語の文は単数と複数が同じ形なので、単数と複数の取り違えは英語の UI でだけ赤になる。
+- ガード：`UndoOperationTests`（行 `column-remove-referenced-by-query-warns-and-undo-revives-references`・`column-add-undo-referenced-by-query-warns`・`column-remove-not-referenced-does-not-warn`＝一括置換を通る・`column-query-references-table-removal-does-not-warn`・`query-borrowed-column-remove-warns-with-table-qualified-name`・`query-borrowed-table-remove-warns-and-undo-revives-references`・`query-borrowed-tables-removed-together-do-not-warn`・`query-borrowed-two-tables-removed-together-warn-in-one-message`・`query-borrowed-table-add-undo-warns`）。mutation 実証済み。
 
 ## 名前の上限の通知と方言切替の確認
 受け付けない名前は、DDL・同期の入口と同じ `IdentifierLengthLimit.DescribeViolation` で知らせる（判定の写しを作らない）。置き場所は 3 つ。

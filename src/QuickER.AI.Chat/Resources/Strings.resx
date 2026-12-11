@@ -348,6 +348,12 @@ Default to English for all responses (the language of the app UI). Switch only i
   <data name="QueryTool_Diag_ParameterSourceColumnNotFound" xml:space="preserve">
     <value>Parameter '{0}': source_column '{1}' not found in table '{2}'.</value>
   </data>
+  <data name="QueryTool_Diag_ParameterSourceTableNotFound" xml:space="preserve">
+    <value>Parameter '{0}': source_table '{1}' not found.</value>
+  </data>
+  <data name="QueryTool_Diag_ParameterSourceTableWithoutColumn" xml:space="preserve">
+    <value>Parameter '{0}': source_table requires source_column.</value>
+  </data>
   <data name="QueryTool_Diag_ParameterInvalidOmitWhen" xml:space="preserve">
     <value>Parameter '{0}': omit_when must be 'null' or 'null_or_empty' (got '{1}').</value>
   </data>
@@ -377,6 +383,9 @@ Default to English for all responses (the language of the app UI). Switch only i
   </data>
   <data name="QueryTool_Diag_ProjectionFieldSourceColumnNotFound" xml:space="preserve">
     <value>Projection field '{0}': source_column '{1}' not found in table '{2}'.</value>
+  </data>
+  <data name="QueryTool_Diag_ProjectionFieldSourceTableNotAccepted" xml:space="preserve">
+    <value>Projection field '{0}': source_table is not accepted; a projection field takes a column of the query's own table.</value>
   </data>
   <data name="QueryTool_Diag_UnknownSqlDialect" xml:space="preserve">
     <value>Unknown SQL dialect '{0}' (must be one of: {1}).</value>

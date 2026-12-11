@@ -21,6 +21,7 @@ namespace QuickER.Tests.CodeGen.UI;
 /// 実体化されないため、Window を Show（画面外・非アクティブ）して検証する。
 /// 同じ実体化した Window で、パラメータ行の印のコンボボックスが VM の印と両方向に結ばれていることも確かめる
 /// （XAML の束縛は VM テストでは守れない）。
+/// パラメータの参照元列の ComboBox が、ほかの表の列を選べ、表を切り替えても借りた列の選択を保つことも確かめる。
 /// </remarks>
 public class QueryDefinitionDialogEntityChangeViewTests
 {
@@ -70,6 +71,11 @@ public class QueryDefinitionDialogEntityChangeViewTests
                                 Type = "int32",
                                 OmitWhen = QueryParameterOmission.WhenNull,
                             },
+                            new QueryParameter
+                            {
+                                Name = "typedCustomer",
+                                SourceColumnId = customerCol.Id,
+                            },
                         },
                         OrderBy =
                         {
@@ -103,17 +109,28 @@ public class QueryDefinitionDialogEntityChangeViewTests
                 query.Should().NotBeNull();
 
                 // パラメータ行の印の選択は、実 UI のコンボボックスと VM の印の両方向に結ばれている
-                var parameter = query.Parameters.Should().ContainSingle().Subject;
-                var omission = VisualDescendants<ComboBox>(dialog)
-                    .Should()
-                    .ContainSingle(c => ReferenceEquals(c.ItemsSource, parameter.OmissionOptions))
-                    .Subject;
+                var parameter = query.Parameters[0];
+                var omission = RowComboBox(dialog, parameter, "QueryField_ParamOmitWhen");
                 omission.SelectedValue.Should().Be(QueryParameterOmission.WhenNull);
                 omission.SelectedIndex = 2;
                 parameter.OmitWhen.Should().Be(QueryParameterOmission.WhenNullOrEmpty);
                 parameter.OmitWhen = QueryParameterOmission.Never;
                 DoEvents();
                 omission.SelectedValue.Should().Be(QueryParameterOmission.Never);
+
+                // パラメータの参照元列は実 UI でほかの表の列を選べ、表を切り替えても実 UI の選択が借りた列のまま残る
+                // （選択肢を作り直すと ComboBox が null を書き戻して参照が消える）
+                var productIdColumn = product.Columns.Single();
+                var source = RowComboBox(dialog, parameter, "QueryField_ParamSourceColumn");
+                source.SelectedValue = productIdColumn.Id;
+                parameter.SourceColumnId.Should().Be(productIdColumn.Id);
+                var typedCustomer = query.Parameters[1];
+                var typedSource = RowComboBox(
+                    dialog,
+                    typedCustomer,
+                    "QueryField_ParamSourceColumn"
+                );
+                typedSource.SelectedValue.Should().Be(customerCol.Id);
 
                 // 実 UI（ライブグループ・バインディング実体化済み）の上でエンティティを変更する
                 query.EntityId = product.Id;
@@ -128,6 +145,15 @@ public class QueryDefinitionDialogEntityChangeViewTests
                 query.AvailableColumns.Select(c => c.Name).Should().Equal("ProductId");
                 query.OrderBy.Should().BeEmpty();
                 query.IsConditionValid.Should().BeFalse("旧エンティティの列参照は診断で表面化する");
+
+                parameter.SourceColumnId.Should().Be(productIdColumn.Id);
+                source.SelectedValue.Should().Be(productIdColumn.Id);
+                ((ParameterColumnChoice)source.SelectedItem).Name.Should().Be("ProductId");
+                typedCustomer.SourceColumnId.Should().Be(customerCol.Id);
+                typedSource.SelectedValue.Should().Be(customerCol.Id);
+                ((ParameterColumnChoice)typedSource.SelectedItem)
+                    .Name.Should()
+                    .Be("Order.CustomerId");
             }
             finally
             {
@@ -136,6 +162,20 @@ public class QueryDefinitionDialogEntityChangeViewTests
             }
         });
     }
+
+    /// <summary>パラメータ行の、AutomationId で名指しした ComboBox を引く</summary>
+    private static ComboBox RowComboBox(
+        DependencyObject root,
+        QueryParameterViewModel parameter,
+        string automationId
+    ) =>
+        VisualDescendants<ComboBox>(root)
+            .Should()
+            .ContainSingle(c =>
+                ReferenceEquals(c.DataContext, parameter)
+                && System.Windows.Automation.AutomationProperties.GetAutomationId(c) == automationId
+            )
+            .Subject;
 
     /// <summary>視覚ツリーの子孫から指定の型の要素を深さ優先で集める</summary>
     private static IEnumerable<T> VisualDescendants<T>(DependencyObject root)

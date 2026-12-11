@@ -30,6 +30,7 @@ internal static partial class UndoOperationRows
             .. RemovalPositionRows(),
             .. EntityRows(),
             .. ColumnRows(),
+            .. QueryParameterBorrowRows(),
             .. RelationshipRows(),
             .. PrimaryKeyRows(),
             .. UniqueConstraintRows(),

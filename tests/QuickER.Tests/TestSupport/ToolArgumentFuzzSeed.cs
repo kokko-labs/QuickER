@@ -311,6 +311,7 @@ internal static class ToolArgumentFuzzSeed
                             {
                                 ["name"] = "customer",
                                 ["source_column"] = "CustomerId",
+                                ["source_table"] = "Order",
                                 ["is_list"] = false,
                             }
                         ),

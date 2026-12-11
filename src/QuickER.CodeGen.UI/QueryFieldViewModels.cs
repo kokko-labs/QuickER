@@ -167,3 +167,30 @@ public sealed record ColumnChoice(Guid? Id, string Name)
     public static ColumnChoice None { get; } =
         new(null, QuickER.CodeGen.UI.Resources.Strings.QueryDialog_FieldSourceNone);
 }
+
+/// <summary>パラメータの型の参照元列のドロップダウンの選択肢（図のどの表の列も選べる）</summary>
+/// <remarks>
+/// <para>
+/// 選択肢は列の Id ごとに 1 つのインスタンスを使い続け、クエリの表を切り替えたときは表示名
+/// （<see cref="Name"/>。クエリの表の列は列名だけ、ほかの表の列は「表.列」）を書き換えて並べ替えるだけにする。
+/// 選択中の項目が ItemsSource から一度でも外れると、ComboBox が null を書き戻して借りた列の参照を消すため。
+/// </para>
+/// </remarks>
+public sealed partial class ParameterColumnChoice : ObservableObject
+{
+    /// <summary>列 ID を持つ選択肢を作る</summary>
+    /// <param name="id">列 ID（「なし」は null）</param>
+    /// <param name="name">表示名</param>
+    public ParameterColumnChoice(Guid? id, string name)
+    {
+        Id = id;
+        _name = name;
+    }
+
+    /// <summary>列 ID（「なし＝型トークンで型付け」のときは null）</summary>
+    public Guid? Id { get; }
+
+    /// <summary>表示名（クエリの表の列は列名だけ、ほかの表の列は「表.列」）</summary>
+    [ObservableProperty]
+    private string _name;
+}

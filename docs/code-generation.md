@@ -752,6 +752,14 @@ QuickER warns and skips a query that compares a `DateTimeOffset` column with a `
 C# converts the `DateTime` to a `DateTimeOffset` with the time zone of the machine running the code, so the answer would depend on that machine.
 Declare the parameter with the column's type (the `datetimeoffset` type token, or a `datetime` one for a `DateTime` column), or type it by the column.
 
+A parameter typed by a column takes the generated type of that column: its value object when value objects are on, its C# type otherwise.
+The column can belong to any table in the diagram, not only the query's own table, so a query on `orders` can type `customerId` by `customers.customer_id`.
+In the query definition dialog, the column list of a parameter shows the query's own columns first and then the columns of the other tables as `table.column`, and changing the query's table keeps the column a parameter takes its type from.
+A projection field and an ordering name a column of the query's own table only.
+A condition that compares a column with a parameter of a different value object (`memo = @regionCode`, with `regionCode` typed by `regions.region_code`) is a type mismatch, so QuickER warns and skips that query.
+A parameter whose column is no longer in the diagram skips the query with a warning that names the query and the parameter.
+Removing that column or its table does not change the query: the GUI status bar and the `remove_column` and `remove_entity` tools name the queries that take a parameter type from it, as `table.query`.
+
 The result type name of a projection becomes a class in the generated namespace, so it must not collide with another type there.
 QuickER refuses a name that is a generated class or interface (`OrderEntity`, `IOrderRepository`, a value object such as `AmountValue`), a runtime type, or a library type the generated code uses by its simple name (`Task`, `Expression`, and the like).
 The error names the query and the type.
@@ -770,8 +778,8 @@ Choose one of the following for each parameter: the choice on the parameter's ro
 | Choice | `omit_when` | The terms are dropped when |
 | --- | --- | --- |
 | Always use (default) | not written | never |
-| Drop when null | `null` | the argument is `null` |
-| Drop when null or empty | `null_or_empty` | the argument is `null` or an empty string |
+| Drop if null | `null` | the argument is `null` |
+| Drop if null or empty | `null_or_empty` | the argument is `null` or an empty string |
 
 The dropped terms are all the terms joined by the outermost `AND` that use the parameter.
 A term inside a parenthesized `AND` counts as a term of the outermost `AND`.
@@ -779,7 +787,7 @@ When a term is a group joined by `OR`, only the alternatives that use a dropped 
 With `order_id >= @minId AND (customer_id IN @customerIds OR memo = @memo)`, passing `null` for `memo` leaves `order_id >= @minId AND customer_id IN @customerIds`, and passing `null` for both leaves `order_id >= @minId`.
 When every term is dropped, the query matches every row, and only the ordering and paging apply.
 
-With the condition `order_id >= @minId AND customer_id IN @customerIds AND memo = @memo`, where `customerIds` is set to "Drop when null" and `memo` to "Drop when null or empty", the generator writes this method.
+With the condition `order_id >= @minId AND customer_id IN @customerIds AND memo = @memo`, where `customerIds` is set to "Drop if null" and `memo` to "Drop if null or empty", the generator writes this method.
 
 ```csharp
 Task<IReadOnlyList<OrderEntity>> SearchAsync(int minId, IReadOnlyList<int>? customerIds, string? memo, int take, int skip = 0, CancellationToken cancellationToken = default);
@@ -800,20 +808,20 @@ The choice follows these rules.
   Dropping an alternative keeps the meaning only between alternatives that can be dropped: dropping `b` from `a OR b`, where `a` cannot be dropped, would leave `a` alone, and dropping a term under `NOT` turns its direction around.
 - Only a simple DSL query can have optional parameters.
   Raw SQL and manual queries cannot split their condition into terms.
-- "Drop when null or empty" can be chosen only for a string parameter that is not a list.
+- "Drop if null or empty" can be chosen only for a string parameter that is not a list.
   Only strings have an empty value.
   A string of only spaces is not empty, so it does not drop the terms.
 - An empty list does not drop the terms.
   An empty list given to `IN` matches no row.
   Pass `null` to drop the list's condition.
 
-The query definition dialog and `set_query` refuse, before saving, an optional parameter used under `NOT` or in an `OR` group that breaks the rule above, and "Drop when null or empty" on a list.
+The query definition dialog and `set_query` refuse, before saving, an optional parameter used under `NOT` or in an `OR` group that breaks the rule above, and "Drop if null or empty" on a list.
 `set_query` refuses an optional parameter in a raw SQL or manual query before saving.
 The query definition dialog does not show the choice for a raw SQL or manual query, and does not save it.
-"Drop when null or empty" on a parameter that is not a string can be saved.
+"Drop if null or empty" on a parameter that is not a string can be saved.
 The C# type of a parameter comes from the type mapping of the dialect being generated, so it is not known when the query is saved.
 Generation skips only that query with a warning that names it.
-When the diagram changes later, or the file is edited by hand, an optional parameter in a raw SQL or manual query and "Drop when null or empty" on a list are generation errors, and an optional parameter used under `NOT` or in such an `OR` group skips only that query with a warning.
+When the diagram changes later, or the file is edited by hand, an optional parameter in a raw SQL or manual query and "Drop if null or empty" on a list are generation errors, and an optional parameter used under `NOT` or in such an `OR` group skips only that query with a warning.
 
 With remote services, the request body can leave out the property of an optional parameter.
 The server reads a missing property as `null`, and the description ([OpenAPI description](#openapi-description---generate-openapi)) does not make the property required.

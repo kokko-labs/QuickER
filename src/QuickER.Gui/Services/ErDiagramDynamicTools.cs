@@ -224,18 +224,30 @@ public static class ErDiagramDynamicTools
             .Queries.Where(query => query.EntityId == entity.Id)
             .Select(query => query.Name)
             .ToList();
+
+        // ほかのテーブルのクエリが削除するテーブルの列から型を借りるパラメータ（クエリは書き換えず、応答で名指しする。
+        // MCP のホストと同じ判定と英語の文。テーブル名は削除の前の図から引く）
+        var borrowingNote = QueryColumnReferences.DescribeRemovedTable(
+            entity.TableName,
+            QueryColumnReferences.FindForRemovedTables(
+                vm.Queries,
+                new HashSet<Guid> { entity.Id },
+                entity.Columns.Select(column => column.Id).ToHashSet()
+            ),
+            vm.TableNameOf
+        );
         vm.UndoRedo.Execute(new UndoRedo.RemoveEntityCommand(vm, entity));
 
-        return removedQueryNames.Count == 0
-            ? (string.Format(Strings.Tool_EntityRemoved, tableName), true)
-            : (
-                string.Format(
+        var removed =
+            removedQueryNames.Count == 0
+                ? string.Format(Strings.Tool_EntityRemoved, tableName)
+                : string.Format(
                     Strings.Tool_EntityRemovedWithQueries,
                     tableName,
                     string.Join(Strings.Tool_ListSeparator, removedQueryNames)
-                ),
-                true
-            );
+                );
+
+        return (borrowingNote is null ? removed : $"{removed} {borrowingNote}", true);
     }
 
     /// <summary>指定テーブルへカラムを追加する</summary>
@@ -354,7 +366,9 @@ public static class ErDiagramDynamicTools
             QueryColumnReferences.DescribeRemovedColumn(
                 entity.TableName,
                 column.Name,
-                queryReferences
+                entity.Id,
+                queryReferences,
+                vm.TableNameOf
             ),
         ];
 
