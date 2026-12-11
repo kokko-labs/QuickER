@@ -43,6 +43,73 @@ public static class OrderUniquenessCustomCheck
         );
 }
 
+/// <summary>
+/// 参照の照会のユーザー定義フック（<c>CollectCustomReferenceChecks</c>）の共有実装
+/// </summary>
+/// <remarks>
+/// 図の外部キーでは表せない参照を足す拡張点の見本で、名前が <see cref="KeeperName"/> の顧客に参照を返す（主キーでない列を読む）。
+/// QuickER 版・EF Core 版・インメモリの顧客のリポジトリが同じデリゲートを共有する。EditModel の参照チェックが照会する Entity を
+/// 保存先の行の値で組むこと（名前を編集しても読み込んだ名前で数える）を、実装先ごとに確かめるのに使う。
+/// </remarks>
+public static class CustomerReferenceCustomCheck
+{
+    /// <summary>参照を返す顧客の名前</summary>
+    public const string KeeperName = "Keeper";
+
+    /// <summary>フックが返す参照の子の表の名前</summary>
+    public const string ChildTableName = "ledger";
+
+    /// <summary>フックが返す参照の文言</summary>
+    public const string Message = "kept for the ledger";
+
+    /// <summary>名前が <see cref="KeeperName"/> の顧客なら参照を返すチェック（該当しなければ null）</summary>
+    public static Task<ForeignKeyReference?> CheckAsync(
+        CustomerEntity entity,
+        CancellationToken cancellationToken
+    ) =>
+        Task.FromResult<ForeignKeyReference?>(
+            entity.Name is { Value: KeeperName }
+                ? new ForeignKeyReference(
+                    null,
+                    ChildTableName,
+                    new string[0],
+                    new[] { nameof(CustomerEntity.CustomerId) },
+                    Message: Message
+                )
+                : null
+        );
+}
+
+/// <summary>QuickER 版の顧客のリポジトリの参照の照会のフック</summary>
+public sealed partial class CustomerRepository
+{
+    /// <summary>ユーザー定義の参照の照会を登録する</summary>
+    partial void CollectCustomReferenceChecks(ref List<ReferenceCheck<CustomerEntity>>? checks) =>
+        (checks ??= new List<ReferenceCheck<CustomerEntity>>()).Add(
+            CustomerReferenceCustomCheck.CheckAsync
+        );
+}
+
+/// <summary>EF Core 版の顧客のリポジトリの参照の照会のフック</summary>
+public sealed partial class EfCoreCustomerRepository
+{
+    /// <summary>ユーザー定義の参照の照会を登録する</summary>
+    partial void CollectCustomReferenceChecks(ref List<ReferenceCheck<CustomerEntity>>? checks) =>
+        (checks ??= new List<ReferenceCheck<CustomerEntity>>()).Add(
+            CustomerReferenceCustomCheck.CheckAsync
+        );
+}
+
+/// <summary>インメモリの顧客のリポジトリの参照の照会のフック</summary>
+public sealed partial class InMemoryCustomerRepository
+{
+    /// <summary>ユーザー定義の参照の照会を登録する</summary>
+    partial void CollectCustomReferenceChecks(ref List<ReferenceCheck<CustomerEntity>>? checks) =>
+        (checks ??= new List<ReferenceCheck<CustomerEntity>>()).Add(
+            CustomerReferenceCustomCheck.CheckAsync
+        );
+}
+
 /// <summary>manual クエリ（SpecialLookup）とユーザー定義重複チェックのQuickER 版 Repository 側実装</summary>
 public sealed partial class OrderRepository
 {

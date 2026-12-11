@@ -302,7 +302,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             }
         }
 
-        // Repository 契約面があるときだけ DB 照合糖衣 ValidateUniqueAsync が発行される
+        // Repository 契約面があるときだけ ValidateUniqueAsync と CheckReferencesAsync が発行される
         if (editModel.HasRepositoryFace)
         {
             foreach (var name in GeneratedFixedMemberNames.EditModelWithRepositoryFace)

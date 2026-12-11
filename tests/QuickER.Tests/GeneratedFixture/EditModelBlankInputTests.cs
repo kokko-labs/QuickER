@@ -147,7 +147,7 @@ public sealed class EditModelBlankInputTests
 
         (await model.ValidateUniqueAsync(repository, TestContext.Current.CancellationToken))
             .Should()
-            .BeTrue("入力の無い列は照合しない");
+            .Be(UniquenessCheckResult.Unique, "入力の無い列は照合しない");
         model.GetErrors(nameof(model.BindingLabel)).Cast<object>().Should().BeEmpty();
     }
 }

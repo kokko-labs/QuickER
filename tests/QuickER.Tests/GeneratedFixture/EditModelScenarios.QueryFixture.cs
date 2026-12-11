@@ -13,7 +13,8 @@ namespace QuickER.Tests.GeneratedQueryFixture;
 /// <remarks>
 /// <para>
 /// 表は 2 つ＝em-sibling（コレクション内の重複の検出と、行と列ごとのエラーの件数。比較子を差し替えた行を含む）・
-/// em-db-error（確定値の編集で DB 照合の重複エラーが取り下げられる）。
+/// em-db-error（確定値の編集で DB 照合の重複エラーが取り下げられる）。ほかに em-parent（一緒に読んだ親参照の共有）と
+/// em-repository-check（Repository へ問い合わせる参照チェックの保存先の値と照会しない行）の手順の行を流す。
 /// 手順のシナリオは <see cref="EditModelUniquenessTests"/> に残している。
 /// </para>
 /// <para>
@@ -107,6 +108,17 @@ public sealed class EditModelScenarioTests
     )]
     [MemberData(nameof(ParentIds))]
     public void Parent(string id) => EditModelScenarioRows.Parents[id].Input.Run();
+
+    /// <summary>em-repository-check の行の Id</summary>
+    public static TheoryData<string> RepositoryCheckIds =>
+        EditModelScenarioRows.RepositoryChecks.Ids();
+
+    [Theory(
+        DisplayName = "[EM] 参照チェックは保存先の行の値で照会し、保存先の行の無い EditModel では照会しない"
+    )]
+    [MemberData(nameof(RepositoryCheckIds))]
+    public Task RepositoryCheck(string id) =>
+        EditModelScenarioRows.RepositoryChecks[id].Input.Run(new EditModelRepositoryCheckWorld());
 
     [Theory(DisplayName = "[EM] 確定値を編集すると DB 由来の重複エラーが取り下げられる")]
     [MemberData(nameof(DbErrorIds))]

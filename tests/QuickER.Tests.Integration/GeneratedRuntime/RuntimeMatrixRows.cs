@@ -38,6 +38,8 @@ public static class RuntimeFeatures
     public const string SyncRefresh = nameof(SyncRefresh);
     public const string DialectPortability = nameof(DialectPortability);
     public const string EditModelValidateUnique = nameof(EditModelValidateUnique);
+    public const string EditModelCheckReferences = nameof(EditModelCheckReferences);
+    public const string EditModelCollectionUniqueness = nameof(EditModelCollectionUniqueness);
     public const string RemoteContract = nameof(RemoteContract);
     public const string RemoteTransport = nameof(RemoteTransport);
     public const string SqlExecutorInjection = nameof(SqlExecutorInjection);
@@ -104,6 +106,10 @@ public static class RuntimeMatrixRows
 
     private const string EfCoreUntested =
         "この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）";
+
+    private const string EditModelRepositoryCheckUntested =
+        "EditModel の照会を流す表（EditModelRepositoryCheckRows）は QuickER 版 SQLite・インメモリ・リモートだけで流す。EditModel の側は実装先に依らない共通のコードで、"
+        + "この実装先の Repository の答え（参照の照会・重複チェック）は ReferenceCheck・UniquenessCheck の行が受け持つが、EditModel から呼んだ組は流していない";
 
     private const string RowVersionOnlyOnSqlServer =
         "rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、"
@@ -530,6 +536,22 @@ public static class RuntimeMatrixRows
                     "EditModel の照合の検証は QuickER 版（SQLite・SQL Server）とインメモリ・リモートだけ。EF Core 版の照合 SQL は UniquenessCheck 側で通している"
                 ),
                 EfCoreAll
+            )
+        ),
+        Row(
+            RuntimeFeatures.EditModelCheckReferences,
+            "EditModel.CheckReferencesAsync（保存先の行の値で組んだ Entity の参照の照会）と、コレクションの CheckReferencesAsync（削除の印の行と Remove で抱えた行）",
+            On(
+                Gap(Trigger, EditModelRepositoryCheckUntested),
+                [RuntimeTarget.AdoSqlServer, .. EfCoreAll]
+            )
+        ),
+        Row(
+            RuntimeFeatures.EditModelCollectionUniqueness,
+            "EditModelCollection.ValidateUniqueAsync（コレクションの全行の保存先との一括の重複検出）",
+            On(
+                Gap(Trigger, EditModelRepositoryCheckUntested),
+                [RuntimeTarget.AdoSqlServer, .. EfCoreAll]
             )
         ),
         Row(

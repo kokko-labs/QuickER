@@ -6,6 +6,19 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 ## [Unreleased]
 
+### Breaking changes
+
+#### 生成コード
+
+- **EditModel の `ValidateUniqueAsync` の戻り値が `bool` から `UniquenessCheckResult` になりました** — `Unique`・`Duplicate`・`NotConfirmed`（照会中に値が変わった）を返します。`if (await model.ValidateUniqueAsync(repository))` は `== UniquenessCheckResult.Unique` と比べ、否定は `!= UniquenessCheckResult.Unique` へ書き換えます
+
+### Added
+
+#### 生成コード
+
+- **EditModel が保存先の行の値で参照をチェックできるようになりました** — EditModel と `EditModelCollection<T>` に `CheckReferencesAsync` を足し、編集した値でなく、読み込んだ値か保存した値で Repository に照会します。コレクションは保存が削除する行を照会し、参照のあった行を返します
+- **EditModel のコレクション全体を DB と 1 回の呼び出しで照合できるようになりました** — `EditModelCollection<T>` の `ValidateUniqueAsync` が削除マークの無い行を 1 行ずつ照合し、全部の行が重複なしと確かめられたときだけ `Unique` を返します
+
 ## [0.8.0] - 2026-12-10
 
 このリリースの要点:

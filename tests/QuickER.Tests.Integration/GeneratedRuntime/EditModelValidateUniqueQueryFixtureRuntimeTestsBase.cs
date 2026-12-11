@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading.Tasks;
 using QuickER.Tests.GeneratedQueryFixture;
 
@@ -68,8 +70,8 @@ public abstract class EditModelValidateUniqueQueryFixtureRuntimeTestsBase
             BindingMemo = memo,
         };
 
-    protected override Task<bool> ValidateUniqueAsync(OrderEditModel model) =>
-        model.ValidateUniqueAsync(Orders, Ct);
+    protected override async Task<string> ValidateUniqueAsync(OrderEditModel model) =>
+        (await model.ValidateUniqueAsync(Orders, Ct)).ToString();
 
     protected override void SetMemo(OrderEditModel model, string memo) => model.BindingMemo = memo;
 
@@ -81,5 +83,143 @@ public abstract class EditModelValidateUniqueQueryFixtureRuntimeTestsBase
         customer.Orders.Add(model);
 
         return () => customer.Validate(includeChildren: true);
+    }
+
+    protected override EditModelRepositoryCheckDriver RepositoryChecks => new Driver(this);
+
+    /// <summary>表の行がクエリフィクスチャの EditModel と実装先のリポジトリを操作する手</summary>
+    private sealed class Driver(EditModelValidateUniqueQueryFixtureRuntimeTestsBase test)
+        : EditModelRepositoryCheckDriver
+    {
+        public override decimal CustomCheckAmount => test.CustomCheckAmount;
+
+        public override Task InsertCustomerAsync(int customerId, string name) =>
+            test.Customers.InsertAsync(
+                new CustomerEntity
+                {
+                    CustomerId = CustomerIdValue.Create(customerId),
+                    Name = NameValue.Create(name),
+                },
+                Ct
+            );
+
+        public override Task InsertOrderAsync(
+            int orderId,
+            int customerId,
+            decimal amount,
+            string memo
+        ) =>
+            test.Orders.InsertAsync(
+                new OrderEntity
+                {
+                    OrderId = OrderIdValue.Create(orderId),
+                    CustomerId = CustomerIdValue.Create(customerId),
+                    Amount = AmountValue.Create(amount),
+                    Memo = MemoValue.Create(memo),
+                },
+                Ct
+            );
+
+        public override async Task<object> LoadCustomerAsync(int customerId)
+        {
+            var entity =
+                await test.Customers.GetByIdAsync(CustomerIdValue.Create(customerId), Ct)
+                ?? throw new InvalidOperationException($"顧客 {customerId} が保存先に無い");
+
+            return new CustomerMapper().CreateEditModel(entity);
+        }
+
+        public override object NewCustomer(int customerId, string name)
+        {
+            var model = new CustomerMapper().CreateEditModel();
+            model.BindingCustomerId = customerId.ToString(CultureInfo.InvariantCulture);
+            model.BindingName = name;
+
+            return model;
+        }
+
+        public override void SetCustomerId(object model, int customerId) =>
+            ((CustomerEditModel)model).BindingCustomerId = customerId.ToString(
+                CultureInfo.InvariantCulture
+            );
+
+        public override void SetCustomerName(object model, string name) =>
+            ((CustomerEditModel)model).BindingName = name;
+
+        public override void MarkRemoved(object model) => ((EditModelBaseCore)model).MarkRemoved();
+
+        public override async Task SaveCustomerAsync(object model)
+        {
+            var editModel = (CustomerEditModel)model;
+            var mapper = new CustomerMapper();
+            var entity = mapper.CreateEntity(editModel, includeRemoved: true);
+            await test.Customers.SaveAsync(entity, cancellationToken: Ct);
+            mapper.AcceptSaved(editModel, entity);
+        }
+
+        public override async Task<IReadOnlyList<string>> CheckReferencesAsync(object model) =>
+            Describe(await ((CustomerEditModel)model).CheckReferencesAsync(test.Customers, Ct));
+
+        public override async Task<
+            IReadOnlyList<EditModelReferenceAnswer>
+        > CheckCollectionReferencesAsync(
+            IReadOnlyList<object> models,
+            IReadOnlyList<object> markRemoved,
+            IReadOnlyList<object> removeFromCollection
+        )
+        {
+            var collection = new EditModelCollection<CustomerEditModel>(
+                models.Cast<CustomerEditModel>()
+            );
+
+            foreach (var model in markRemoved)
+            {
+                MarkRemoved(model);
+            }
+
+            foreach (var model in removeFromCollection)
+            {
+                collection.Remove((CustomerEditModel)model);
+            }
+
+            var found = await collection.CheckReferencesAsync(test.Customers, Ct);
+
+            return found
+                .Select(entry => new EditModelReferenceAnswer(
+                    entry.Model,
+                    Describe(entry.References)
+                ))
+                .ToList();
+        }
+
+        public override object NewOrder(
+            string orderId,
+            int customerId,
+            decimal amount,
+            string memo
+        ) => test.NewOrder(orderId, customerId, amount, memo);
+
+        public override async Task<string> ValidateUniqueCollectionAsync(
+            IReadOnlyList<object> models,
+            IReadOnlyList<object> markRemoved
+        )
+        {
+            var collection = new EditModelCollection<OrderEditModel>(models.Cast<OrderEditModel>());
+
+            foreach (var model in markRemoved)
+            {
+                MarkRemoved(model);
+            }
+
+            return (await collection.ValidateUniqueAsync(test.Orders, Ct)).ToString();
+        }
+
+        /// <summary>参照を「子の表(子の列,…)」の文字列にする</summary>
+        private static List<string> Describe(IEnumerable<ForeignKeyReference> references) =>
+            references
+                .Select(reference =>
+                    $"{reference.ChildTableName}({string.Join(",", reference.ChildPropertyNames)})"
+                )
+                .ToList();
     }
 }

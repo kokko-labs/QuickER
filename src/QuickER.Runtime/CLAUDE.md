@@ -8,7 +8,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 
 - 「ランタイムの CLAUDE.md 一覧」：7 パッケージの CLAUDE.md の置き場
 - 「生成コードの汎用性」「BulkInsert の契約」：生成コード全体の前提と一括挿入の共通契約
-- 「EditModel のロード意味論と検証経路」：確定値が正本・2 ストアのエラー・列テーブル・行の編集の打ち切り
+- 「EditModel のロード意味論と検証経路」：確定値が正本・2 ストアのエラー・列テーブル・行の編集の打ち切り・保存先の値と参照チェック・一括の一意性検証
 - 「rowversion による楽観排他」：ConcurrencyMode と版の扱いの骨格
 - 「Save フック」「グラフ取得（IncludeGraph）」：フックの発火規則と Include ツリー
 - 「拡張シム層」：`*Core` と拡張面の 2 層・値オブジェクトの鎖・文字列一致の翻訳判定
@@ -79,7 +79,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 - `IsLoading` / `IsReverting` はカウンタにする。フック等からの再入で内側の完了が外側のフラグを解かない。
 - 削除マーク行（`IsRemoved`）は検証・エラー集約の対象外にする（読み側フィルタ）。
   - `EditModelBaseCore.Validate` は先頭で true を返す（子への再帰も省く）。`EditModelCollection<T>.Validate` と `CollectErrors` 系は削除行の部分木をスキップする。
-  - DB 照合糖衣の共有ボディ `EditModelBaseCore.CheckDatabaseUniquenessAsync` も先頭で true を返す。漏れると `ValidateUniqueAsync` は false なのに `CollectErrors` は空、という自己矛盾になる。per-EditModel 側は無変更で、ガードは共有ボディ 1 箇所。
+  - DB 照合糖衣の共有ボディ `EditModelBaseCore.CheckDatabaseUniquenessAsync` も先頭で `Unique` を返す。漏れると `ValidateUniqueAsync` は `Duplicate` なのに `CollectErrors` は空、という自己矛盾になる。per-EditModel 側は無変更で、ガードは共有ボディ 1 箇所。
   - エラーストアには触れない。行自身の `HasErrors` / `GetErrors` は残り、削除を取り消して行が復活すればエラーも検証対象へ戻る。マーク時にクリアする方式は、変換エラーがバインディング setter からしか再生成されないため「不正入力が画面に残ったまま Validate が true」の罠を再現する。
   - 保存に使われるのはキーだけなので、削除予定行の変換エラーが保存を恒久ブロックしてはならない（`EditModelUniquenessValidator` の `!IsRemoved` 除外と対称）。
   - ガード：`EditModelRemovedValidationTests`。
@@ -100,7 +100,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
     - 枠の引き当ては switch 式＋既定 throw にする。未定義の `DuplicateErrorSource` は `ArgumentOutOfRangeException`（`ConcurrencyModes.Validated` と同じ流儀）。二分岐の三項演算子では `(DuplicateErrorSource)99` が無警告で Database 枠へ落ちる。
   - 引数なしの `ClearDuplicateErrors()` は全ソース削除で、Mapper のロードだけが呼ぶ（判定対象の値そのものが入れ替わるため）。`RevertInput` は入力エラーのみ担当。
   - 確定値が変われば `Database` 枠はモデル全体で取り下げる（確定値セッターの `!IsLoading` ブロックが `ClearDuplicateErrors(DuplicateErrorSource.Database)` を呼ぶ）。照合したのは編集前の値で、複合制約は構成列すべての組で判定しているため、1 列でも変われば同じモデルの DB 由来所見はすべて無効。`Siblings` 枠は次の検証が判断するので触らない。
-  - 照会中に確定値が変わった DB 照合は結果を捨てて false を返す。`EditModelBaseCore` の世代カウンタ `_databaseCheckGeneration` を、`Database` 枠の取り下げ（確定値の変更・ロード・CancelEdit・別の照合の開始）のたびに進め、照合は開始時の値と比べて違えば何も登録しない。進める位置は `ClearDuplicateErrorsCore` の早期 return（`_duplicateErrors.Count == 0`）より前にする（まだ何も登録していない照合の途中の編集を拾うため）。ガード：`EditModelValidateUniqueStaleTests`。
+  - 照会中に確定値が変わった DB 照合は結果を捨てて `NotConfirmed` を返す。`EditModelBaseCore` の世代カウンタ `_databaseCheckGeneration` を、`Database` 枠の取り下げ（確定値の変更・ロード・CancelEdit・別の照合の開始）のたびに進め、照合は開始時の値と比べて違えば何も登録しない。進める位置は `ClearDuplicateErrorsCore` の早期 return（`_duplicateErrors.Count == 0`）より前にする（まだ何も登録していない照合の途中の編集を拾うため）。ガード：`EditModelValidateUniqueStaleTests`。
   - `OnValidate` が登録したカスタムエラーはフック側の持ち物で、生成のチェック（必須チェック・セッター・`Validate`）は触らない。消すのは入力を作り直す `RevertInput`（Mapper のロードと `CancelEdit` もこれを通る）だけ。
   - ガード：`EditModelLifecycleTests`・`EditModelUniquenessTests` 系（Lifecycle / Uniqueness / RemovedValidation / RoundTrip / BinaryVo 往復）・`table:EditModelScenarios`（GeneratedFixture の em-input-slot＝枠の付け外しと報告の順・隠し・`ErrorsChanged`・`RevertInput`・セッターが必須の枠を外す形の行 `hook-set-null-keeps-conversion-error`・`hook-remove-keeps-required-error`・`hook-error-on-required-column-survives-required-check`・`required-check-keeps-hook-error`・`hook-set-keeps-conversion-message`・`conversion-masks-required`・`converted-value-clears-required-before-validate`・`required-slot-kept-through-conversion-error`・`same-hook-message-raises-no-errors-changed`・`collect-errors-reports-slots-in-order` ほか。em-input-slot-arm＝セッターの腕ごとの行〔GeneratedFixture の表の 6 行＝値オブジェクトの腕 5 と BinaryVoFixture の EditModel の値オブジェクト＋バイナリの腕 1、InMemoryFixture の表の値オブジェクトでない腕 7 行〕が同じ手順 `EditModelInputSlotArms.Run` を流す）。mutation 実証済み（枠の口・隠し・`ErrorsChanged` の変化の判定・`RevertCore`・セッターの必須の枠の外しと各腕の 24 種がどれも赤）。
 
@@ -119,6 +119,21 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
   - 運べない列は、未入力の値型の列（実行時）と EditModel に載らない列（配列・inet＝静的）。
   - 構成列と主キーだけを写すと、カスタムチェックが残りの列を既定値で判定する。未入力の値型の構成列が 1 つでもあるとメソッド全体を true で打ち切り、無関係な制約の照合と DB 照合の所見まで消える。
   - ガード：`EditModelValidateUniqueExecutionTests`（インメモリで生成→実行）、`UniquenessGenerationTests`、`CodegenCaseTests` の行 `code-postgresql-array-columns-validate-unique-passes-unchecked`（出力の形）。
+- 戻り値は `UniquenessCheckResult`（`Unique`・`Duplicate`・`NotConfirmed`）。照会の途中で値が変わった照合を「重複あり」と見分けるため。`bool` だと、何も登録していない偽をコレクションの一括の照合が重複と数えるか一意と数えるかを決められない。
+
+### 保存先の値と参照チェック・一括の一意性検証
+
+- EditModel は保存先の行の値を確定値とは別に 1 行 1 配列で覚える（`EditModelBaseCore<TSelf>._storedValues`・列の表の順）。生成 `CheckReferencesAsync` はこの値で Entity を組んで Repository の `CheckReferencesAsync` を呼ぶ（共有ボディ `CheckStoredReferencesAsync`）。
+  - 確定値で組むと、キーや外部キーが参照する代替キーを編集した行が、まだ保存先に届いていない値で照会し、参照する行を見逃すか無関係な行を数える。主キーでない列もすべて写すので、ユーザー定義の参照のフックは保存先の行全体を読む（編集した名前で足しも消しもしない）。
+  - 覚えるのは EditModel が保存先と同じ値を持つ 3 つの時点だけ：Mapper の読み込み（`ApplyToEditModel` の列の写しの直後。Added の Entity からの読み込みでは忘れる）・Mapper の `AcceptSaved` の読み戻し（組み立ての後の編集を戻す前）・`AcceptChanges`。どれも行の編集を打ち切るので、覚えた値は行の編集の中で変わらず、`CancelEdit` は戻さない。
+  - 忘れるのは行が保存先から消えたとき：削除を保存した `AcceptSaved`（`deletionSkipped` では忘れない）・`AcceptChanges` の削除の腕・取り外した子の受け入れ（`MarkSubtreeAdded`・`MarkDescendantAdded`）。
+  - 照会しないのは、覚えていない行・挿入する行（`IsAdded`。読み込んだ後に Added にした行も）・削除の印の新しい行（`IsDiscardedNewRow`）。どれも空のリストを返す。削除の印の読み込んだ行は照会する（削除の前に参照が問題になる行のため）。エラーは何も登録しない。
+- コレクションの拡張 `EditModelCollectionRepositoryChecks` は 1 行のチェックを順に呼ぶだけで、実装先に依る答えを持たない。
+  - `ValidateUniqueAsync`：対象は始めた時点の削除の印の無い行。行ごとの結果と返った直後の照合の世代（`DatabaseCheckGeneration`）を覚え、終わりの判定は終わった後のコレクションの削除の印の無い行を 1 回歩いて決める（覚えた結果が無い・世代が動いた・`NotConfirmed` なら未確認）。順位は `Duplicate` → `NotConfirmed` → `Unique`。全行を確かめたときだけ `Unique` にしないと、照会の間に足した行・編集した行を確かめずに保存へ進める。
+  - `CheckReferencesAsync`：対象はコレクションに残る削除の印の行（コレクションの並び）→ `RemovedItems`（外した順）。参照のあった行だけを `EditModelReferences<T>` で返し、例外では途中までの結果を返さない。
+  - 自分の await は `.ConfigureAwait(true)`（行の間で呼び出し元の文脈へ戻り、行とコレクションを呼び出し元のスレッドで読む）。そのため UI のスレッドで結果を同期で待つと止まる（docs の注意）。一覧 `GeneratedConfigureAwaitGuardTests.CallerContextAwaits` が式の全文と理由を持ち、一覧の外の await は `.ConfigureAwait(false)` のまま。
+- どれも助言で、最終の一意性と参照は DB の制約が守る（docs に明記）。
+- ガード：`table:EditModelScenarios`（QueryFixture の em-repository-check の行 `stored-key-after-key-edit`・`reload-with-new-entity-forgets`・`marked-added-after-load-not-queried`・`removed-row-queried`・`accept-saved-keeps-pre-edit-values`・`skipped-deletion-keeps-stored`・`held-removed-saved-forgets`・`cancel-edit-keeps-stored`・`collection-unique-row-unremoved-during-run`・`collection-unique-earlier-row-edited-during-later-query`・`collection-unique-duplicate-wins-over-not-confirmed`・`collection-references-held-removed-row-counted` ほか）・`table:EditModelRepositoryCheck`（QuickER 版 SQLite・インメモリ・リモートで同じ行を流す。行 `key-edited-to-unreferenced-counts-stored`・`custom-check-ignores-edited-name`・`removed-row-counted`・`collection-references-removed-and-held-rows`・`collection-duplicate-on-store` ほか）・`EditModelValidateUniqueStaleTests`・`EditModelValidateUniqueRemovedTests`・`GeneratedConfigureAwaitGuardTests.CallerContextAwaits_ShouldEachAppearInRuntimePackageSource`。mutation 実証済み（覚える 3 時点・忘れる 4 か所・照会しない 3 つの条件・保存先の値の代わりに確定値で組む・コレクションの対象と終わりの判定と順位・取り消しと例外の伝わり方を 1 つずつ壊した各回で赤。コレクションの一意性検証の対象から削除の印を外す変異は、1 行の照合が削除の印の行を照会しないので Integration の表では等価で、QuickER.Tests の行 `collection-unique-row-unremoved-during-run` が赤にする）。
 
 ### 列テーブルと基底ループ
 

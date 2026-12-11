@@ -73,14 +73,14 @@ public static class GeneratedFixedMemberNames
 
     /// <summary>
     /// Repository 契約面（<c>I{Entity}Repository</c>）が生成される EditModel だけが宣言する固定メンバー名
-    /// （DB 照合糖衣 <c>ValidateUniqueAsync</c>）
+    /// （保存先と照らす <c>ValidateUniqueAsync</c> と、参照の事前チェック <c>CheckReferencesAsync</c>）
     /// </summary>
     /// <remarks>
     /// 発行条件は「Repository 契約の生成が有効」かつ「単一主キー」（＝そのエンティティの <c>I{Entity}Repository</c> が生成される）。
     /// 契約面が無い構成では呼び出し先が存在しないため、メソッドごと出さない。
     /// </remarks>
     public static IReadOnlySet<string> EditModelWithRepositoryFace { get; } =
-        Create("ValidateUniqueAsync");
+        Create("ValidateUniqueAsync", "CheckReferencesAsync");
 
     /// <summary>
     /// テーブルに UNIQUE 制約がある EditModel だけが宣言する固定メンバー名

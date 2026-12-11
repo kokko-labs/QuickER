@@ -13,7 +13,7 @@ namespace QuickER.Tests.GeneratedQueryFixture;
 /// <remarks>
 /// 削除される行は保存でキーしか使われないため、読み側の検証はすべて削除行を飛ばす
 /// （<c>Validate</c>・エラー収集・兄弟間の重複検証）。DB 照合だけがその線引きから漏れると、
-/// 「<c>ValidateUniqueAsync</c> は false を返すのに <c>CollectErrors</c> は空」という自己矛盾になり、
+/// 「<c>ValidateUniqueAsync</c> は Duplicate を返すのに <c>CollectErrors</c> は空」という自己矛盾になり、
 /// 画面へ理由を出せないまま保存が止まる。エラーストアには触れないので、削除を取り消した行は次の検証が判断し直す。
 /// </remarks>
 public sealed class EditModelValidateUniqueRemovedTests
@@ -51,16 +51,16 @@ public sealed class EditModelValidateUniqueRemovedTests
         };
 
     /// <summary>削除マーク行は DB に重複があっても照合を素通りし、エラーも積まれない</summary>
-    [Fact(DisplayName = "[ValidateUnique] 削除マーク行は DB 照合の対象外（true・エラーなし）")]
+    [Fact(DisplayName = "[ValidateUnique] 削除マーク行は DB 照合の対象外（Unique・エラーなし）")]
     public async Task RemovedModel_SkipsDatabaseCheck()
     {
         var orders = await SeededOrdersAsync();
         var model = NewOrder(11, 200m, "apple pie");
         model.MarkRemoved();
 
-        (await model.ValidateUniqueAsync(orders, Ct)).Should().BeTrue();
+        (await model.ValidateUniqueAsync(orders, Ct)).Should().Be(UniquenessCheckResult.Unique);
 
-        // 「false かつ CollectErrors 空」の自己矛盾が起きない（読み側フィルタと同じ結論に揃う）
+        // 「Duplicate かつ CollectErrors 空」の自己矛盾が起きない（読み側フィルタと同じ結論に揃う）
         model.HasErrors.Should().BeFalse();
         model.CollectErrors().Should().BeEmpty();
     }
@@ -74,16 +74,16 @@ public sealed class EditModelValidateUniqueRemovedTests
         var orders = await SeededOrdersAsync();
         var model = NewOrder(11, 200m, "apple pie");
 
-        (await model.ValidateUniqueAsync(orders, Ct)).Should().BeFalse();
+        (await model.ValidateUniqueAsync(orders, Ct)).Should().Be(UniquenessCheckResult.Duplicate);
         model.CollectErrors().Should().NotBeEmpty();
 
         // 削除マークを付けると同じ値・同じリポジトリでも素通りする
         model.MarkRemoved();
-        (await model.ValidateUniqueAsync(orders, Ct)).Should().BeTrue();
+        (await model.ValidateUniqueAsync(orders, Ct)).Should().Be(UniquenessCheckResult.Unique);
 
         // 取り消せば次の検証が判断し直す（エラーストアには触れていない）
         model.MarkUnchanged();
-        (await model.ValidateUniqueAsync(orders, Ct)).Should().BeFalse();
+        (await model.ValidateUniqueAsync(orders, Ct)).Should().Be(UniquenessCheckResult.Duplicate);
         model
             .CollectErrors()
             .Select(error => error.Property)

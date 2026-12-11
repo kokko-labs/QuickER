@@ -348,15 +348,19 @@ internal sealed partial class CSharpGenerationModelBuilder
 
     // ---- EditModel 側（コレクション内重複検証の制約テーブル・DB 照合糖衣） ----
 
-    /// <summary>1 EditModel 分の重複検証ブロック（制約テーブル・DB 照合糖衣メソッド・条件付き固定メンバーの発火有無）</summary>
+    /// <summary>1 EditModel 分の重複検証ブロック（制約テーブル・Repository へ問い合わせるメソッド・条件付き固定メンバーの発火有無）</summary>
+    /// <param name="RepositoryFaceName">メソッドが受ける Repository の契約面の型名（契約面が無ければ空文字）</param>
     private sealed record EditModelUniquenessBlocks(
         string ConstraintsBlock,
         string ValidationBlock,
-        bool HasRepositoryFace,
+        string RepositoryFaceName,
         bool HasUniqueConstraints
     );
 
-    /// <summary>EditModel の重複検証ブロック（制約テーブルの override と <c>ValidateUniqueAsync</c>）を構築する</summary>
+    /// <summary>
+    /// EditModel の重複検証ブロック（制約テーブルの override と、Repository へ問い合わせる
+    /// <c>ValidateUniqueAsync</c>・<c>CheckReferencesAsync</c>）を構築する
+    /// </summary>
     private EditModelUniquenessBlocks BuildEditModelUniquenessBlocks(
         Entity entity,
         CodeGenerationOptions options
@@ -365,18 +369,39 @@ internal sealed partial class CSharpGenerationModelBuilder
         // 配列列を含む制約は EditModel 側の検証から外す（下記 IsEditableConstraint の理由）
         var constraints = ResolveUniqueConstraints(entity, IsEditableConstraint);
 
-        // ValidateUniqueAsync は Repository 契約面（単一主キーが前提）が生成されるエンティティにだけ出せる
+        // Repository へ問い合わせるメソッドは Repository 契約面（単一主キーが前提）が生成されるエンティティにだけ出せる
         var hasRepositoryFace =
             options.GeneratesRepositoryContract && RepositoryEntity.HasSinglePrimaryKey(entity);
+        var faceName = hasRepositoryFace
+            ? ResolveEditModelRepositoryFaceName(entity, options)
+            : string.Empty;
 
         return new EditModelUniquenessBlocks(
             constraints.Count > 0
                 ? BuildEditModelConstraintsTable(entity, constraints)
                 : string.Empty,
-            hasRepositoryFace ? BuildEditModelValidateUniqueMethod(entity, options) : string.Empty,
-            hasRepositoryFace,
+            hasRepositoryFace
+                ? BuildEditModelValidateUniqueMethod(entity, faceName)
+                    + "\n\n"
+                    + BuildEditModelCheckReferencesMethod(entity, faceName)
+                : string.Empty,
+            faceName,
             constraints.Count > 0
         );
+    }
+
+    /// <summary>EditModel の Repository へ問い合わせるメソッドが受ける契約面の型名（リモート面を生成するときはリモート面）</summary>
+    /// <remarks>
+    /// 契約面の切り替えは Stream アクセサのファイル糖衣と同じ規則（リモート面 ON なら契約はリモート面へ移設される）。
+    /// 生成クラスが実装する <c>IEditModelRepositoryChecks&lt;TRepository&gt;</c> の型引数も同じ名前を使う。
+    /// </remarks>
+    private string ResolveEditModelRepositoryFaceName(Entity entity, CodeGenerationOptions options)
+    {
+        var repositoryName = ToRepositoryName(_nameConverter.ToEntityClassName(entity.TableName));
+
+        return options.GeneratesRemoteContracts
+            ? $"I{repositoryName}RemoteRepository"
+            : $"I{repositoryName}Repository";
     }
 
     /// <summary>
@@ -449,15 +474,9 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>DB 照合糖衣 <c>ValidateUniqueAsync</c>（EditModel の現在値から Entity を組んで Repository へ問い合わせる）を構築する</summary>
-    private string BuildEditModelValidateUniqueMethod(Entity entity, CodeGenerationOptions options)
+    private string BuildEditModelValidateUniqueMethod(Entity entity, string faceName)
     {
         var entityClassName = _nameConverter.ToEntityClassName(entity.TableName);
-        var repositoryName = ToRepositoryName(entityClassName);
-
-        // 契約面の切り替えは Stream アクセサのファイル糖衣と同じ規則（リモート面 ON なら契約はリモート面へ移設される）
-        var faceName = options.GeneratesRemoteContracts
-            ? $"I{repositoryName}RemoteRepository"
-            : $"I{repositoryName}Repository";
 
         // EditModel が持つ列（配列列・inet の列は持たない）。照合用の Entity へは全部写す＝カスタムチェック
         // （CollectCustomUniquenessChecks）は構成列以外の列も読むため、構成列と主キーだけだと既定値で判定させてしまう
@@ -489,7 +508,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         var lines = new List<string>
         {
             "    /// <summary>",
-            "    /// Checks this edit model's confirmed values against the database through the repository and registers duplicate-value errors (returns true when there are no violations).",
+            "    /// Checks this edit model's confirmed values against the database through the repository and registers duplicate-value errors (returns <see cref=\"UniquenessCheckResult.Unique\"/> when there are no violations).",
             "    /// </summary>",
             "    /// <remarks>",
             "    /// The duplicate-value errors registered by the previous call are cleared first, so re-checking never leaves stale errors (only the ones this check registered:",
@@ -498,13 +517,14 @@ internal sealed partial class CSharpGenerationModelBuilder
             "    /// Every confirmed value is copied onto the entity, so a custom check sees the whole row. A constraint that includes a property with no input that the entity cannot leave empty (a value type, or a text or binary column that is not nullable),",
             "    /// or a property the edit model does not have, is not checked (the entity would carry a value nobody entered); the other constraints are.",
             "    /// When a confirmed value is edited, the model is reloaded, or another check starts while the call is awaiting, what the query found is about values the model no longer holds:",
-            "    /// nothing is registered and the call returns false, meaning that the current values were not confirmed unique. Run the check again after the last edit, before saving.",
+            "    /// nothing is registered and the call returns <see cref=\"UniquenessCheckResult.NotConfirmed\"/>, meaning that the current values were not confirmed unique. Run the check again after the last edit, before saving.",
+            "    /// A model marked for removal returns <see cref=\"UniquenessCheckResult.Unique\"/> without a query: only its key reaches the save.",
             "    /// The errors are registered after the await, which puts them on a thread pool thread rather than the caller's, and ErrorsChanged fires there too.",
             "    /// A WPF binding marshals that back to the UI thread by itself, so the ordinary case needs nothing; a subscriber that updates UI state directly has to marshal it at the call site.",
             "    /// </remarks>",
             "    /// <param name=\"repository\">The repository used for the check.</param>",
             "    /// <param name=\"cancellationToken\">The cancellation token.</param>",
-            "    public Task<bool> ValidateUniqueAsync(",
+            "    public Task<UniquenessCheckResult> ValidateUniqueAsync(",
             $"        {faceName} repository,",
             "        CancellationToken cancellationToken = default",
             "    )",
@@ -548,6 +568,75 @@ internal sealed partial class CSharpGenerationModelBuilder
             string.Empty,
             "        return CheckDatabaseUniquenessAsync(repository, entity, uncheckedProperties, cancellationToken);",
             "    }",
+        ]);
+
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>参照の事前チェック <c>CheckReferencesAsync</c>（保存先の行の値から Entity を組んで Repository へ問い合わせる）を構築する</summary>
+    /// <remarks>
+    /// <para>
+    /// Entity は確定値でなく、読み込んだときに覚えた保存先の行の値（基底の <c>TryGetStoredValue</c>）から組む。
+    /// 参照する行が持つのは保存先の主キー・代替キーの値で、編集した値はまだ保存先に無いため。
+    /// EditModel が持つ列は全部写す（参照チェックの記述子は代替キーの列も読み、利用者のフック
+    /// <c>CollectCustomReferenceChecks</c> はどの列も読む）。覚えた値が null の列は写さず、Entity の初期値のまま置く。
+    /// </para>
+    /// <para>
+    /// 基底のメンバーは <c>base.</c> で修飾して呼ぶ。生成クラスのプロパティ名は列名から決まり、同じ名前の列があると
+    /// 修飾しない呼び出しはプロパティを指してコンパイルできない（基底だけのメンバーは固定メンバーの名簿に載せない）。
+    /// </para>
+    /// </remarks>
+    private string BuildEditModelCheckReferencesMethod(Entity entity, string faceName)
+    {
+        var entityClassName = _nameConverter.ToEntityClassName(entity.TableName);
+        var properties = entity
+            .Columns.Where(column => !IsExcludedFromEditModelColumn(column))
+            .Select(column => BuildProperty(column))
+            .ToList();
+
+        var lines = new List<string>
+        {
+            "    /// <summary>",
+            "    /// Asks the repository which rows reference the stored row this edit model was loaded from (an empty list, without a query, when the model does not stand for a stored row).",
+            "    /// </summary>",
+            "    /// <remarks>",
+            "    /// The entity sent to the repository carries the values of the stored row - the values the mapper loaded, or the ones read back after the last save or AcceptChanges - not the confirmed values:",
+            "    /// the rows that reference this one hold the stored key and alternate keys, and an edit of them has not reached the store yet. Every column the edit model has is copied, so a custom reference check sees the whole stored row.",
+            "    /// A model created with new and never loaded, a new row, and a row whose deletion was saved ask nothing. A model marked for removal is asked as usual: that is the row whose references matter before the deletion is saved.",
+            "    /// The result is returned as the repository returns it and nothing is registered on the model; an exception or a cancellation of the query propagates.",
+            "    /// </remarks>",
+            "    /// <param name=\"repository\">The repository used for the check.</param>",
+            "    /// <param name=\"cancellationToken\">The cancellation token.</param>",
+            "    public Task<IReadOnlyList<ForeignKeyReference>> CheckReferencesAsync(",
+            $"        {faceName} repository,",
+            "        CancellationToken cancellationToken = default",
+            "    ) =>",
+            "        base.CheckStoredReferencesAsync(",
+            "            repository,",
+            "            () =>",
+            "            {",
+            $"                var entity = new {entityClassName}();",
+        };
+
+        foreach (var property in properties)
+        {
+            var propertyName = property.PropertyName;
+
+            lines.AddRange([
+                string.Empty,
+                $"                if (base.TryGetStoredValue(nameof({propertyName}), out {property.TypeName} stored{propertyName}))",
+                "                {",
+                $"                    entity.{propertyName} = stored{propertyName};",
+                "                }",
+            ]);
+        }
+
+        lines.AddRange([
+            string.Empty,
+            "                return entity;",
+            "            },",
+            "            cancellationToken",
+            "        );",
         ]);
 
         return string.Join("\n", lines);

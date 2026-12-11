@@ -10,6 +10,32 @@ namespace QuickER.Tests.GeneratedRemoteServiceFixture;
 // リモートサービス生成でもサーバー側の実装クラスはそのままで、HTTP クライアント側は全クエリを
 // 転送メソッドとして自動生成するため、manual 実装が必要なのはサーバー側だけになる。
 
+/// <summary>QuickER 版の顧客のリポジトリの参照の照会のフック（クライアント側にフックは無く、必ずサーバー側で走る）</summary>
+public sealed partial class CustomerRepository
+{
+    /// <summary>参照を返す顧客の名前（主キーでない列を読む）</summary>
+    public const string KeeperName = "Keeper";
+
+    /// <summary>フックが返す参照の子の表の名前</summary>
+    public const string CustomChildTableName = "ledger";
+
+    /// <summary>ユーザー定義の参照の照会を登録する（拡張点 partial の実装見本）</summary>
+    partial void CollectCustomReferenceChecks(ref List<ReferenceCheck<CustomerEntity>>? checks) =>
+        (checks ??= new List<ReferenceCheck<CustomerEntity>>()).Add(
+            static (entity, cancellationToken) =>
+                Task.FromResult<ForeignKeyReference?>(
+                    entity.Name is { Value: KeeperName }
+                        ? new ForeignKeyReference(
+                            null,
+                            CustomChildTableName,
+                            new string[0],
+                            new[] { nameof(CustomerEntity.CustomerId) }
+                        )
+                        : null
+                )
+        );
+}
+
 /// <summary>manual クエリ（SpecialLookup）とユーザー定義重複チェックのQuickER 版 Repository 側実装</summary>
 public sealed partial class OrderRepository
 {

@@ -137,5 +137,21 @@ internal static class TableRegistry
                 "src/QuickER.Runtime.EntityFrameworkCore",
             ]
         ),
+        new(
+            "EditModelRepositoryCheck",
+            "EditModel の参照チェック（1 行とコレクション）とコレクションの一括の一意性検証の表（保存先の行の値で組んだ Entity を、QuickER 版 SQLite・インメモリ・リモートの Repository が数える答え）",
+            [
+                Runtime + "EditModelRepositoryCheckRows.cs",
+                Runtime + "EditModelValidateUniqueRuntimeTestsBase.cs",
+                Runtime + "EditModelValidateUniqueQueryFixtureRuntimeTestsBase.cs",
+                Runtime + "EditModelValidateUniqueAdoSqliteRuntimeTests.cs",
+                Runtime + "EditModelValidateUniqueInMemoryRuntimeTests.cs",
+                Runtime + "EditModelValidateUniqueRemoteAdoSqliteRuntimeTests.cs",
+            ],
+            [
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_03_EditModelsAndMappers.scriban",
+                "src/QuickER.Runtime",
+            ]
+        ),
     ];
 }

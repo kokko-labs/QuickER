@@ -6,6 +6,19 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Breaking changes
+
+#### Generated code
+
+- **An edit model's `ValidateUniqueAsync` returns `UniquenessCheckResult` instead of `bool`** — It tells `Unique`, `Duplicate` and `NotConfirmed` (the values changed while the query was out) apart. Replace `if (await model.ValidateUniqueAsync(repository))` with `if (await model.ValidateUniqueAsync(repository) == UniquenessCheckResult.Unique)`, and a negated call with `!= UniquenessCheckResult.Unique`
+
+### Added
+
+#### Generated code
+
+- **Edit models check references against the stored row** — An edit model and an `EditModelCollection<T>` get `CheckReferencesAsync`, which asks the repository about the values the row was loaded or saved with, not the edited ones. The collection asks about the rows a save would delete and returns those that have references
+- **An edit model collection checks all its rows against the database in one call** — `ValidateUniqueAsync` on an `EditModelCollection<T>` checks each row not marked for removal and returns `Unique` only when every row was confirmed with no duplicate
+
 ## [0.8.0] - 2026-12-10
 
 Highlights of this release:

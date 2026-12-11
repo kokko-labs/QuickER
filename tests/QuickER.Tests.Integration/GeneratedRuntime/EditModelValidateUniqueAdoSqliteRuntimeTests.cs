@@ -23,6 +23,8 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// </remarks>
 [Trait("Category", "Integration")]
 [RuntimeCell(RuntimeFeatures.EditModelValidateUnique, RuntimeTarget.AdoSqlite)]
+[RuntimeCell(RuntimeFeatures.EditModelCheckReferences, RuntimeTarget.AdoSqlite)]
+[RuntimeCell(RuntimeFeatures.EditModelCollectionUniqueness, RuntimeTarget.AdoSqlite)]
 public sealed class EditModelValidateUniqueAdoSqliteRuntimeTests
     : EditModelValidateUniqueQueryFixtureRuntimeTestsBase
 {

@@ -53,7 +53,7 @@ public class EditModelValidateUniqueExecutionTests
             private static string Errors(ItemEditModel model, string propertyName) =>
                 ((IEnumerable)model.GetErrors(propertyName)).Cast<string>().Count().ToString();
 
-            private static string Describe(bool result, ItemEditModel model) =>
+            private static string Describe(UniquenessCheckResult result, ItemEditModel model) =>
                 $"{result}/slot={Errors(model, nameof(ItemEditModel.BindingSlot))}"
                 + $"/code={Errors(model, nameof(ItemEditModel.BindingCode))}"
                 + $"/name={Errors(model, nameof(ItemEditModel.BindingName))}"
@@ -100,7 +100,9 @@ public class EditModelValidateUniqueExecutionTests
 
         var result = await (Task<string>)probe.GetMethod("RunAsync")!.Invoke(null, null)!;
 
-        result.Should().Be("False/slot=0/code=0/name=1/note=0 False/slot=0/code=0/name=0/note=1");
+        result
+            .Should()
+            .Be("Duplicate/slot=0/code=0/name=1/note=0 Duplicate/slot=0/code=0/name=0/note=1");
     }
 
     /// <summary>図を生成し、検証コードと一緒にコンパイルして検証コードの型を返す</summary>
