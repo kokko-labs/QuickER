@@ -1733,11 +1733,18 @@ EditModel と Repository 契約の両方を生成する構成では、各 EditMo
 
 ```csharp
 // 引数の型はリモート契約を生成する構成なら I{Entity}RemoteRepository、そうでなければ I{Entity}Repository
-if (!await editModel.ValidateUniqueAsync(repository))
+if (await editModel.ValidateUniqueAsync(repository) != UniquenessCheckResult.Unique)
 {
-    // エラーはバインディングプロパティへ登録済み（INotifyDataErrorInfo により UI へ表示される）
+    // Duplicate：エラーはバインディングプロパティへ登録済み（INotifyDataErrorInfo により UI へ表示される）
+    // NotConfirmed：照会の途中で値が変わった。最後の編集のあとで照合をやり直す
 }
 ```
+
+結果は 3 つの値のどれかです。
+`Unique` は、値を照合して、どの制約にも違反しないことを確かめたという意味です。
+`Duplicate` は、違反を見つけてエラーとして登録したという意味です。
+`NotConfirmed` は、値を確かめられなかったので何も登録しなかったという意味です（後述）。
+保存は `Unique` のときだけにしてください。
 
 EditModel の確定値から Entity を組み立てて `CheckUniquenessAsync` を呼び、各違反の `PropertyNames` をバインディングプロパティ名へ写します。
 Entity へは確定値をすべて写すので、ユーザー定義チェックは制約の列だけでなく行全体を読めます。
@@ -1747,8 +1754,8 @@ EditModel に載らない列（配列列・`inet` の列）も同じです。
 そのプロパティを名指しする違反は捨てるため、その列を含む制約は照合されず、ほかの制約は照合されます。
 構成列を持たない違反（および EditModel に無いプロパティ名の違反）は、空のプロパティ名で登録されるモデルレベルエラーになり、`GetErrors(null)` で取得できます。
 呼び出しの先頭で前回の重複エラーを消すため、再検証で古いエラーが残ることはありません（消すのは自分が付けた分だけなので、要素どうしの検証が報告したエラーは残ります）。
-削除マークされた EditModel は、他の検証と同じく照会せずに `true` を返します。
-照会の途中で確定値を編集したり、EditModel を読み込み直したり、別の照合を始めたりしたときは、何も登録せずに `false` を返します。
+削除マークされた EditModel は、他の検証と同じく照会せずに `Unique` を返します。
+照会の途中で確定値を編集したり、EditModel を読み込み直したり、別の照合を始めたりしたときは、何も登録せずに `NotConfirmed` を返します。
 照会で見つかったのは EditModel がもう持っていない値についての結果で、今の値が一意だとは確かめられていないためです。
 最後の編集のあとで照合をやり直してください。
 
@@ -1758,6 +1765,32 @@ WPF のバインディングエンジンは通知を UI スレッドへ自動で
 メッセージは `EditModelMessages.DuplicateValue`（構成列のプロパティ名と表示名を宣言順で受け取る `static Func`）が既定です。
 特定の制約だけ差し替えるときは、プロパティ名の側で分岐してください。
 ユーザー定義チェックが `UniquenessViolation.Message` を返した場合は、そちらが優先されます。
+
+### EditModel: コレクション全体を DB と照合する
+
+こうした EditModel の `EditModelCollection<T>` は、全部の行を 1 回の呼び出しで照合できます。
+
+```csharp
+var result = await order.Lines.ValidateUniqueAsync(lineRepository);
+```
+
+照合するのは、呼び出しの始めにコレクションにあり、削除マークの無い行です。
+行ごとにその行の `ValidateUniqueAsync` を 1 つずつ順に呼ぶので、見つかった違反は前述のとおりその行に登録されます。
+結果は、最後の行の後のコレクションを読んで決めます。
+コレクションに残っていて削除マークの無い行が、登録した重複を持ったままなら `Duplicate` です。
+そうでなく、そうした行のどれかが確かめられていなければ `NotConfirmed` です。
+確かめられていない行とは、照合が `NotConfirmed` を返した行、照合の後に編集した行、照合の途中で足したか削除マークを外したために照合していない行です。
+どちらでもなければ `Unique` です。
+Repository の取り消しと例外はそのまま投げ、それより前に照合した行は登録した結果を持ったままです。
+
+照合の相手は保存先の行だけで、照会は行ごとに 1 回です。
+行どうしの重複は[コレクション内の重複](#editmodel-コレクション内の重複)の検証が受け持つので、保存の前に両方を流してください。
+
+> **注意**：呼び出しは `await` してください。
+> 行の間で呼び出し元の文脈へ戻るので、UI のスレッドで結果を同期で待つ（`.Result`・`.Wait()`）と、そのスレッドが止まったまま戻りません。
+
+EditModel の `ValidateUniqueAsync` と参照のチェック（[EditModel からのチェック](#editmodel-からのチェック)を参照）は `IEditModelRepositoryChecks<TRepository>` に宣言されており、Repository を持つ生成の EditModel はどれもこれを実装します。
+そのため、いくつかのテーブルの EditModel を持つ呼び出し側は、具体的な型を知らずに両方を呼べます。
 
 ### 既存 API で書ける近隣の事前チェック
 
@@ -1838,6 +1871,46 @@ DB の外部キーが受け付けられない削除をすでに断り、チェ�
 実装は各バックエンドの Repository 基底が持ち、子のテーブルごとに同じ式木クエリを走らせます（各方言の QuickER 版 Repository・EF Core・インメモリ）。
 生成される Repository が足すのは、外部キーのテーブルと後述のフックへの橋渡しだけです。
 リモートサービスでは、チェック全体をサーバー側の Repository が実行し、HTTP クライアントは呼び出しを転送するだけです。
+
+### EditModel からのチェック
+
+EditModel も生成する構成では、各 EditModel と、そのコレクションにも同じチェックが生成されます。
+
+```csharp
+// 1 行を削除する前
+var references = await customerModel.CheckReferencesAsync(customerRepository);
+
+// 削除を含むコレクションを保存する前：参照のあった行ごとに 1 件
+foreach (var entry in await customerModels.CheckReferencesAsync(customerRepository))
+{
+    Console.WriteLine($"{entry.Model.BindingName}: {entry.References.Count} reference(s)");
+}
+```
+
+EditModel は、確定値でなく保存先の行の値で Entity を組みます。
+この行を参照する行が持つのは保存先の値で、キーや、外部キーが参照する代替キーの編集は、まだ保存先に届いていないためです。
+EditModel が持つ列はすべて写すので、ユーザー定義の参照チェックは保存先の行全体を読めます。
+
+保存先の行の値を覚えるのは 3 つの時点で、どれも EditModel が保存先と同じ値を持つときです：Mapper の読み込み・Mapper の `AcceptSaved` の読み戻し・`AcceptChanges()`。
+行の削除を保存したときと、EditModel がもう一度挿入する行になったときに忘れます。
+EditModel は読み込んだ行の値を確定値とは別に 1 行 1 配列で持つので、読み込んだコレクションは行ごとに配列を 1 つ余分に持ちます。
+
+| EditModel | 結果 |
+|---|---|
+| 読み込んだ行（保存して受け入れた行を含む） | 保存先の行への参照（Repository が返したとおり） |
+| 読み込んで削除マークを付けた行 | 通常どおり照会する。削除を保存する前に参照が問題になるのはこの行のため |
+| 新しい行・`new` で作って読み込んでいない行・削除を保存した行 | 照会せずに空のリスト。保存先に無い行を参照する行は無いため |
+
+エラーとしては何も登録しないので、参照をどう扱うかは呼び出し側で決めます。
+照会の例外と取り消しはそのまま伝わります。
+
+コレクションの `CheckReferencesAsync` は、保存が削除する行を照会します。
+対象は、コレクションに残っている削除マークの行（コレクションの並び）と、`Remove` で外して抱えている行（`RemovedItems`・外した順）で、この順に照会します。
+参照のあった行ごとに `EditModelReferences<T>`（EditModel とその参照）を返し、Repository が例外を投げたときは途中までの結果を返しません。
+削除マークの無い行は照会しません。その行のチェックを 1 行ずつ呼んでください。
+コレクションの一意性の照合と同じく行の間で呼び出し元の文脈へ戻るので、UI のスレッドで結果を同期で待たずに `await` してください。
+
+結果は助言で、最終的な保証は DB 自身の外部キーです。
 
 ### ユーザー定義の参照チェック
 

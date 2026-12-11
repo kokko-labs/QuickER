@@ -14,6 +14,8 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <c>InMemoryOrderRepository</c> の拡張点（<c>QueryFixtureManualImplementations</c>）が QuickER 版と同じ規則を持つ。
 /// </remarks>
 [RuntimeCell(RuntimeFeatures.EditModelValidateUnique, RuntimeTarget.InMemory)]
+[RuntimeCell(RuntimeFeatures.EditModelCheckReferences, RuntimeTarget.InMemory)]
+[RuntimeCell(RuntimeFeatures.EditModelCollectionUniqueness, RuntimeTarget.InMemory)]
 public sealed class EditModelValidateUniqueInMemoryRuntimeTests
     : EditModelValidateUniqueQueryFixtureRuntimeTestsBase
 {

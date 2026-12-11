@@ -1663,6 +1663,8 @@ internal static partial class CodegenCases
                 [
                     Type("OrderEditModel", kind: "class"),
                     Text_NoTypeDeclaring("ValidateUniqueAsync"),
+                    NoMember("OrderEditModel", "CheckReferencesAsync"),
+                    QueryText_NoTypeImplementingRepositoryChecks(),
                     Type("EditModelUniquenessValidator", kind: "class"),
                 ]
             ),
@@ -1676,27 +1678,80 @@ internal static partial class CodegenCases
                 [
                     Type("OrderEditModel", kind: "class"),
                     Text_NoTypeDeclaring("ValidateUniqueAsync"),
+                    NoMember("OrderEditModel", "CheckReferencesAsync"),
+                    QueryText_NoTypeImplementingRepositoryChecks(),
                 ]
             ),
         ];
 
-    /// <summary>EditModel の <c>ValidateUniqueAsync</c> の最初の引数が、契約の面 <paramref name="face"/> である</summary>
+    /// <summary>
+    /// EditModel の <c>ValidateUniqueAsync</c>・<c>CheckReferencesAsync</c> がどちらも 1 個ずつあって最初の引数が契約の面
+    /// <paramref name="face"/>、一意性の戻り値が <c>UniquenessCheckResult</c>、EditModel が同じ面を型引数に
+    /// <c>IEditModelRepositoryChecks</c> を実装する
+    /// </summary>
     private static IEnumerable<string> QueryText_ValidateUniqueFace(Assembly assembly, string face)
     {
-        var methods = ProbeKit
-            .Type(assembly, "OrderEditModel")
-            .GetMethods()
-            .Where(method => method.Name == "ValidateUniqueAsync")
-            .ToList();
+        var type = ProbeKit.Type(assembly, "OrderEditModel");
+        var problems = new List<string>();
 
-        if (methods.Count != 1)
+        foreach (
+            var (name, returns) in new[]
+            {
+                ("ValidateUniqueAsync", "Task`1[UniquenessCheckResult]"),
+                ("CheckReferencesAsync", "Task`1[IReadOnlyList`1[ForeignKeyReference]]"),
+            }
+        )
         {
-            return [$"ValidateUniqueAsync が {methods.Count} 個（期待 1 個）"];
+            var methods = type.GetMethods().Where(method => method.Name == name).ToList();
+
+            if (methods.Count != 1)
+            {
+                problems.Add($"{name} が {methods.Count} 個（期待 1 個）");
+                continue;
+            }
+
+            var first = methods[0].GetParameters()[0].ParameterType.Name;
+
+            if (first != face)
+            {
+                problems.Add($"{name} の第 1 引数が {first}（期待 {face}）");
+            }
+
+            var returnType = QueryText_ShortName(methods[0].ReturnType);
+
+            if (returnType != returns)
+            {
+                problems.Add($"{name} の戻り値が {returnType}（期待 {returns}）");
+            }
         }
 
-        var first = methods[0].GetParameters()[0].ParameterType.Name;
-        return first == face ? [] : [$"ValidateUniqueAsync の第 1 引数が {first}（期待 {face}）"];
+        var checks = type.GetInterfaces()
+            .Where(item => item.Name == "IEditModelRepositoryChecks`1")
+            .Select(item => item.GetGenericArguments()[0].Name)
+            .ToList();
+
+        if (checks.Count != 1 || checks[0] != face)
+        {
+            problems.Add(
+                $"IEditModelRepositoryChecks の型引数が [{string.Join(", ", checks)}]（期待 [{face}]）"
+            );
+        }
+
+        return problems;
     }
+
+    /// <summary>型の名前を、型引数を名前空間なしの短い名前で括った形にする（<c>Task`1[UniquenessCheckResult]</c>）</summary>
+    private static string QueryText_ShortName(Type type) =>
+        type.IsGenericType
+            ? $"{type.Name}[{string.Join(", ", type.GetGenericArguments().Select(QueryText_ShortName))}]"
+            : type.Name;
+
+    /// <summary><c>IEditModelRepositoryChecks</c> を実装する型が 1 つも無い（Repository の契約面が無い EditModel）</summary>
+    private static CodeRule QueryText_NoTypeImplementingRepositoryChecks() =>
+        NoTypes(
+            "IEditModelRepositoryChecks を実装する",
+            type => type.AllInterfaces.Any(item => item.Name == "IEditModelRepositoryChecks")
+        );
 
     // ===== QueryGenerationTests：宣言・SQLite の実行へ移した分（条件の訳し方の文は P3-6〔簡易 DSL〕の領分で、元のメソッドに文のまま残す） =====
 
@@ -3229,38 +3284,39 @@ internal static partial class CodegenCases
                                             )!;
                                     }
 
-                                    bool Validate(string? code, int? qty)
+                                    string Validate(string? code, int? qty)
                                     {
                                         var model = ProbeKit.Create(
                                             ProbeKit.Type(assembly, "OrderEditModel")
                                         );
                                         ProbeKit.Set(model, "Code", code);
                                         ProbeKit.Set(model, "Qty", qty);
-                                        return (bool)
-                                            ProbeKit.Await(
+                                        return ProbeKit
+                                            .Await(
                                                 ProbeKit.Call(
                                                     model,
                                                     "ValidateUniqueAsync",
                                                     repository,
                                                     CancellationToken.None
                                                 )
-                                            )!;
+                                            )!
+                                            .ToString()!;
                                     }
 
                                     var problems = new List<string>();
                                     Text_Expect(
                                         problems,
-                                        Validate("b", null),
+                                        Validate("b", null) == "Unique",
                                         "Qty が未入力（既定値 0 が行と重なる）でも、Qty の所見は捨てられて通る"
                                     );
                                     Text_Expect(
                                         problems,
-                                        !Validate("a", null),
+                                        Validate("a", null) == "Duplicate",
                                         "Qty が未入力でも、別の制約 UQ_Order_Code（Code が行と重なる）は照合される"
                                     );
                                     Text_Expect(
                                         problems,
-                                        Validate(null, 7),
+                                        Validate(null, 7) == "Unique",
                                         "Code が未入力（空文字列の行と重なる）でも、Code の所見は捨てられて通る"
                                     );
                                     return problems;

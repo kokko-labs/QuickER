@@ -16,7 +16,7 @@ namespace QuickER.Tests.GeneratedQueryFixture;
 /// <para>
 /// 照会は開始時の確定値で組んだ Entity について行われるため、その間に確定値を編集したり別の照合が始まったりすると、
 /// 返ってきた所見は EditModel がもう持っていない値についての結論になる。そのまま登録すると、一意な新しい値に重複エラーが付き、
-/// 重複する新しい値は一意として通る。照会の途中で値が変わったら、何も登録せず <c>false</c>（今の値は確かめられていない）を返す。
+/// 重複する新しい値は一意として通る。照会の途中で値が変わったら、何も登録せず <c>NotConfirmed</c>（今の値は確かめられていない）を返す。
 /// </para>
 /// <para>
 /// 照会を途中で止めるため、インメモリ Repository を <see cref="DispatchProxy"/> で包み、<c>CheckUniquenessAsync</c> の
@@ -58,7 +58,7 @@ public sealed class EditModelValidateUniqueStaleTests
         };
 
     [Fact(
-        DisplayName = "[ValidateUnique] 照会中に値を一意なものへ変えると、古い値の重複を付けずに false を返す"
+        DisplayName = "[ValidateUnique] 照会中に値を一意なものへ変えると、古い値の重複を付けずに NotConfirmed を返す"
     )]
     public async Task EditDuringCheck_DiscardsStaleFindings()
     {
@@ -73,17 +73,19 @@ public sealed class EditModelValidateUniqueStaleTests
         model.BindingMemo = "banana";
         gated.Release();
 
-        (await check).Should().BeFalse("今の値（banana）が一意だとは確かめていない");
+        (await check)
+            .Should()
+            .Be(UniquenessCheckResult.NotConfirmed, "今の値（banana）が一意だとは確かめていない");
         model.HasErrors.Should().BeFalse("apple pie についての重複を banana へ付けない");
 
         // やり直せば今の値について判断する
         (await model.ValidateUniqueAsync(orders, Ct))
             .Should()
-            .BeTrue();
+            .Be(UniquenessCheckResult.Unique);
     }
 
     [Fact(
-        DisplayName = "[ValidateUnique] 照会中に値を重複するものへ変えると true にせず、やり直しで重複を見つける"
+        DisplayName = "[ValidateUnique] 照会中に値を重複するものへ変えると Unique にせず、やり直しで重複を見つける"
     )]
     public async Task EditToDuplicateDuringCheck_IsNotReportedUnique()
     {
@@ -97,9 +99,14 @@ public sealed class EditModelValidateUniqueStaleTests
         model.BindingMemo = "apple pie";
         gated.Release();
 
-        (await check).Should().BeFalse("banana について一意だった結論を apple pie へ持ち越さない");
+        (await check)
+            .Should()
+            .Be(
+                UniquenessCheckResult.NotConfirmed,
+                "banana について一意だった結論を apple pie へ持ち越さない"
+            );
 
-        (await model.ValidateUniqueAsync(orders, Ct)).Should().BeFalse();
+        (await model.ValidateUniqueAsync(orders, Ct)).Should().Be(UniquenessCheckResult.Duplicate);
         model
             .CollectErrors()
             .Select(error => error.Property)
@@ -120,11 +127,11 @@ public sealed class EditModelValidateUniqueStaleTests
 
         // その間に相手の行が消え、後から始めた照合は「重複なし」と結論する
         await orders.DeleteAsync(OrderIdValue.Create(10), Ct);
-        (await model.ValidateUniqueAsync(orders, Ct)).Should().BeTrue();
+        (await model.ValidateUniqueAsync(orders, Ct)).Should().Be(UniquenessCheckResult.Unique);
 
         gated.Release();
 
-        (await first).Should().BeFalse();
+        (await first).Should().Be(UniquenessCheckResult.NotConfirmed);
         model
             .HasErrors.Should()
             .BeFalse("後から始めた照合の結論を、先の照合の古い所見で上書きしない");

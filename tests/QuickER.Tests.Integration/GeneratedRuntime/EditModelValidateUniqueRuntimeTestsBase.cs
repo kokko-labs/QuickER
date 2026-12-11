@@ -23,6 +23,10 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// 図の一意制約は orders の memo（単一列）と customer_id＋amount（複合）。ユーザー定義の重複チェック（金額
 /// <see cref="CustomCheckAmount"/> を予約済みとして弾く）は実装先のリポジトリの拡張点が持つ（リモートはサーバー側）。
 /// </para>
+/// <para>
+/// EditModel の参照チェック（1 行とコレクション）とコレクションの一括の一意性検証は、表 <see cref="EditModelRepositoryCheckRows"/> の行を
+/// Theory <see cref="RepositoryCheck_BehavesAsExpected"/> が流す。行は派生が組む手 <see cref="RepositoryChecks"/> で EditModel と保存先を操作する。
+/// </para>
 /// </remarks>
 /// <typeparam name="TOrderModel">注文の EditModel の型</typeparam>
 public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAsyncLifetime
@@ -54,8 +58,8 @@ public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAs
         string memo
     );
 
-    /// <summary>EditModel の <c>ValidateUniqueAsync</c> を実装先の注文リポジトリで呼ぶ</summary>
-    protected abstract Task<bool> ValidateUniqueAsync(TOrderModel model);
+    /// <summary>EditModel の <c>ValidateUniqueAsync</c> を実装先の注文リポジトリで呼び、結果の名前を返す（<c>UniquenessCheckResult</c> はフィクスチャごとに別の型なので名前で比べる）</summary>
+    protected abstract Task<string> ValidateUniqueAsync(TOrderModel model);
 
     /// <summary>EditModel のメモのバインディングプロパティを書き換える</summary>
     protected abstract void SetMemo(TOrderModel model, string memo);
@@ -74,6 +78,9 @@ public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAs
     /// <summary>ユーザー定義の重複チェックが返すメッセージ（メッセージを指定しない実装先では null）</summary>
     protected abstract string? CustomCheckMessage { get; }
 
+    /// <summary>表 <see cref="EditModelRepositoryCheckRows"/> の行が実装先の EditModel と保存先を操作する手</summary>
+    protected abstract EditModelRepositoryCheckDriver RepositoryChecks { get; }
+
     public async ValueTask InitializeAsync() => await SetUpAsync();
 
     public async ValueTask DisposeAsync()
@@ -86,13 +93,13 @@ public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAs
     private static string[] GetErrors(TOrderModel model, string propertyName) =>
         ((IEnumerable)model.GetErrors(propertyName)).Cast<string>().ToArray();
 
-    /// <summary>1. 保存先に同じ値の行があると false を返し、構成列のバインディングプロパティへエラーが載る</summary>
+    /// <summary>1. 保存先に同じ値の行があると Duplicate を返し、構成列のバインディングプロパティへエラーが載る</summary>
     [Fact(DisplayName = "[ValidateUnique] 1: 保存先の重複でエラーが登録される")]
     public async Task Duplicate_RegistersBindingError()
     {
         var model = NewOrder("99", 1, 12m, "apple pie");
 
-        (await ValidateUniqueAsync(model)).Should().BeFalse();
+        (await ValidateUniqueAsync(model)).Should().Be("Duplicate");
 
         GetErrors(model, BindingMemo).Should().ContainSingle();
         GetErrors(model, BindingAmount).Should().BeEmpty();
@@ -104,7 +111,7 @@ public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAs
     {
         var model = NewOrder("10", 1, 100m, "apple pie");
 
-        (await ValidateUniqueAsync(model)).Should().BeTrue();
+        (await ValidateUniqueAsync(model)).Should().Be("Unique");
         model.HasErrors.Should().BeFalse();
     }
 
@@ -114,11 +121,11 @@ public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAs
     {
         var model = NewOrder("99", 1, 12m, "apple pie");
 
-        (await ValidateUniqueAsync(model)).Should().BeFalse();
+        (await ValidateUniqueAsync(model)).Should().Be("Duplicate");
 
         SetMemo(model, "pear");
 
-        (await ValidateUniqueAsync(model)).Should().BeTrue();
+        (await ValidateUniqueAsync(model)).Should().Be("Unique");
         GetErrors(model, BindingMemo).Should().BeEmpty();
         model.HasErrors.Should().BeFalse();
     }
@@ -129,7 +136,7 @@ public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAs
     {
         var model = NewOrder("99", 1, 100m, "pear");
 
-        (await ValidateUniqueAsync(model)).Should().BeFalse();
+        (await ValidateUniqueAsync(model)).Should().Be("Duplicate");
 
         GetErrors(model, BindingCustomerId).Should().ContainSingle();
         GetErrors(model, BindingAmount).Should().ContainSingle();
@@ -144,7 +151,7 @@ public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAs
     {
         var model = NewOrder("99", 2, CustomCheckAmount, "pear");
 
-        (await ValidateUniqueAsync(model)).Should().BeFalse();
+        (await ValidateUniqueAsync(model)).Should().Be("Duplicate");
 
         var errors = GetErrors(model, BindingAmount);
         errors.Should().ContainSingle();
@@ -168,7 +175,7 @@ public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAs
 
         HasOrderId(model).Should().BeFalse("主キー未入力の新規行は確定値を持たない");
 
-        (await ValidateUniqueAsync(model)).Should().BeFalse();
+        (await ValidateUniqueAsync(model)).Should().Be("Duplicate");
 
         GetErrors(model, BindingMemo).Should().ContainSingle();
     }
@@ -184,7 +191,7 @@ public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAs
         var model = NewOrder("99", 1, 12m, "apple pie");
         var validateCustomer = AttachToNewCustomer(model);
 
-        (await ValidateUniqueAsync(model)).Should().BeFalse();
+        (await ValidateUniqueAsync(model)).Should().Be("Duplicate");
         GetErrors(model, BindingMemo).Should().ContainSingle();
 
         // 兄弟は 1 件だけなのでコレクション内重複はゼロ＝この検証は何も登録しない
@@ -192,4 +199,13 @@ public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAs
 
         GetErrors(model, BindingMemo).Should().ContainSingle("照合の結果は兄弟間検証で消えない");
     }
+
+    /// <summary>EditModel の参照チェックとコレクションの一括の一意性検証の表の 1 行（保存先の行の値で実装先の Repository が数える）</summary>
+    [Theory(DisplayName = "[EditModel の照会] 表の行")]
+    [MemberData(
+        nameof(EditModelRepositoryCheckRows.Ids),
+        MemberType = typeof(EditModelRepositoryCheckRows)
+    )]
+    public Task RepositoryCheck_BehavesAsExpected(string id) =>
+        EditModelRepositoryCheckRows.Table[id].Input.Run(RepositoryChecks);
 }

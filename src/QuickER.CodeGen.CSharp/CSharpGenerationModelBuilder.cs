@@ -334,7 +334,8 @@ internal sealed partial class CSharpGenerationModelBuilder
             HasNonValueObjectProperty = properties.Any(property => !property.IsValueObject),
             UniquenessConstraintsBlock = uniquenessBlocks.ConstraintsBlock,
             UniquenessValidationBlock = uniquenessBlocks.ValidationBlock,
-            HasRepositoryFace = uniquenessBlocks.HasRepositoryFace,
+            RepositoryFaceName = uniquenessBlocks.RepositoryFaceName,
+            HasRepositoryFace = uniquenessBlocks.RepositoryFaceName.Length > 0,
             HasUniqueConstraints = uniquenessBlocks.HasUniqueConstraints,
         };
     }

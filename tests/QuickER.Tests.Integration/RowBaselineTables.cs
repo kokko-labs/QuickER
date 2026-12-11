@@ -68,6 +68,8 @@ internal static class RowBaselineTables
             BaselineTable.Of(SyncModelCoverage, SyncModelCoverageRows.Table),
             // EF Core 版の 2 つめの文脈を戻した後の接続の持ち主（ef-core の領域）
             BaselineTable.Of(HeldBackOwnership, HeldBackOwnershipRows.Table),
+            // EditModel の照会の実装先ごとの答え（editmodel の領域）
+            BaselineTable.Of(EditModelRepositoryCheck, EditModelRepositoryCheckRows.Table),
             // 同期のモデルの決定的なシナリオは手で書いたものだけ（割り込みの全積の生成は外す）
             new(
                 SyncModelScenarioTable,
@@ -94,6 +96,9 @@ internal static class RowBaselineTables
 
     /// <summary>EF Core 版の 2 つめの文脈を戻した後の接続の持ち主の表の名前</summary>
     public const string HeldBackOwnership = "HeldBackOwnershipRows";
+
+    /// <summary>EditModel の照会の実装先ごとの答えの表の名前</summary>
+    public const string EditModelRepositoryCheck = "EditModelRepositoryCheckRows";
 
     /// <summary>同期のモデルの手で書いた決定的なシナリオの表の名前</summary>
     public const string SyncModelScenarioTable = "SyncModelScenarios";

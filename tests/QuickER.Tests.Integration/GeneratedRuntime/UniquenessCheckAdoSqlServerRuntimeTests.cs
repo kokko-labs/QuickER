@@ -184,7 +184,9 @@ public sealed class UniquenessCheckAdoSqlServerRuntimeTests(SqlServerContainerFi
         };
         model.Memo.Should().BeNull();
 
-        (await model.ValidateUniqueAsync(Orders(), Ct)).Should().BeFalse();
+        (await model.ValidateUniqueAsync(Orders(), Ct))
+            .Should()
+            .Be(UniquenessCheckResult.Duplicate);
 
         ((IEnumerable)model.GetErrors(nameof(OrderEditModel.BindingMemo)))
             .Cast<string>()

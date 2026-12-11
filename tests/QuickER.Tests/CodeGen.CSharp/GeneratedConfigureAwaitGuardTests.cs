@@ -28,9 +28,34 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// <c>.ConfigureAwait(false)</c> が含まれるか、という単純な走査で行う（ラムダ本体の <c>{ }</c> や
 /// パターンの <c>{ }</c> は括弧深さで吸収される）。
 /// </para>
+/// <para>
+/// 例外は <see cref="CallerContextAwaits"/> の一覧だけで、呼び出し元の文脈へ戻ることが仕様の await を、
+/// 空白を除いた式の全文と理由で名指しする。例外の await は <c>.ConfigureAwait(true)</c> と明示して書き、
+/// 何も付けない await は一覧にあっても断る（付け忘れと見分けるため）。一覧の式がランタイムのパッケージ用ソースから
+/// 消えたら、一覧が古いとして赤にする。
+/// </para>
 /// </remarks>
 public class GeneratedConfigureAwaitGuardTests
 {
+    /// <summary>
+    /// 呼び出し元の文脈へ戻る await（空白を除いた式の全文 → 理由）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// コレクションの一括の検証（<c>EditModelCollectionRepositoryChecks</c>）は、行ごとの検証の後にコレクションと行を読み、
+    /// 終わりに全部の行を見直して結果を決める。WPF では ObservableCollection と EditModel を UI のスレッドで読む前提なので、
+    /// 呼び出し元の文脈へ戻る。同期で待つと止まることは、その型の XmlDoc の remarks に書いてある。
+    /// </para>
+    /// </remarks>
+    private static readonly IReadOnlyDictionary<string, string> CallerContextAwaits =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["awaitmodel.ValidateUniqueAsync(repository,cancellationToken).ConfigureAwait(true)"] =
+                "コレクションの一意性の一括の検証：行ごとの検証の後に、コレクションと行の照合の世代を呼び出し元のスレッドで読む",
+            ["awaitmodel.CheckReferencesAsync(repository,cancellationToken).ConfigureAwait(true)"] =
+                "コレクションの参照の一括の確認：行ごとの確認の後に、コレクションの並びを呼び出し元のスレッドで読む",
+        };
+
     /// <summary>await キーワード（識別子の一部ではなく、直後に空白が続くもの）</summary>
     private static readonly Regex AwaitKeyword = new(
         @"(?<![A-Za-z0-9_])await\s",
@@ -83,7 +108,27 @@ public class GeneratedConfigureAwaitGuardTests
             );
     }
 
-    /// <summary>await 式の直後に ConfigureAwait(false) が無い箇所（await using を除く）を列挙する</summary>
+    /// <summary>呼び出し元の文脈へ戻る await の一覧の式が、どれもランタイムのパッケージ用ソースにある</summary>
+    [Fact(
+        DisplayName = "呼び出し元の文脈へ戻る await の一覧は、どれもランタイムのパッケージ用ソースにある"
+    )]
+    public void CallerContextAwaits_ShouldEachAppearInRuntimePackageSource()
+    {
+        var content = WithoutWhitespace(
+            File.ReadAllText(ResolveRepoRelativePath("src/QuickER.Runtime/Runtime.g.cs"))
+        );
+
+        CallerContextAwaits
+            .Keys.Where(expression => !content.Contains(expression, StringComparison.Ordinal))
+            .Should()
+            .BeEmpty("一覧の式が生成物から消えたら、一覧を書き直す");
+    }
+
+    /// <summary>空白をすべて除いた文字列（一覧の式と生成物の式を、改行・字下げに依らず比べる）</summary>
+    private static string WithoutWhitespace(string text) =>
+        string.Concat(text.Where(c => !char.IsWhiteSpace(c)));
+
+    /// <summary>await 式の直後に ConfigureAwait(false) が無い箇所（await using と、呼び出し元の文脈へ戻る await の一覧を除く）を列挙する</summary>
     private static List<string> FindBareAwaits(string content)
     {
         var offenders = new List<string>();
@@ -101,6 +146,11 @@ public class GeneratedConfigureAwaitGuardTests
             var statement = AwaitedExpression(content, match.Index);
 
             if (statement.Contains(".ConfigureAwait(false)", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (CallerContextAwaits.ContainsKey(WithoutWhitespace(statement)))
             {
                 continue;
             }

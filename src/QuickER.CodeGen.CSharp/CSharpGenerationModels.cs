@@ -1035,6 +1035,12 @@ internal sealed class CSharpEditModelClassModel
     /// </summary>
     /// <remarks>固定メンバー名簿の条件付き集合（<see cref="GeneratedFixedMemberNames.EditModelWithRepositoryFace"/>）の発火条件。</remarks>
     public required bool HasRepositoryFace { get; init; }
+
+    /// <summary>
+    /// <c>ValidateUniqueAsync</c>・<c>CheckReferencesAsync</c> が受ける Repository の契約面の型名（契約面が無ければ空文字）
+    /// </summary>
+    /// <remarks>生成クラスはこの型を型引数に <c>IEditModelRepositoryChecks&lt;TRepository&gt;</c> を実装する。</remarks>
+    public string RepositoryFaceName { get; init; } = string.Empty;
 }
 
 /// <summary>EditModel の 1 プロパティに対応する生成モデル</summary>

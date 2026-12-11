@@ -1654,11 +1654,18 @@ When edit models and a repository contract are both generated, each edit model a
 
 ```csharp
 // The repository parameter is I{Entity}RemoteRepository when remote contracts are generated, I{Entity}Repository otherwise
-if (!await editModel.ValidateUniqueAsync(repository))
+if (await editModel.ValidateUniqueAsync(repository) != UniquenessCheckResult.Unique)
 {
-    // Errors are already registered on the binding properties (INotifyDataErrorInfo shows them in the UI)
+    // Duplicate: the errors are already registered on the binding properties (INotifyDataErrorInfo shows them in the UI)
+    // NotConfirmed: the values changed while the query was out; check again after the last edit
 }
 ```
+
+The result is one of three values.
+`Unique` means the values were checked and violate no constraint.
+`Duplicate` means a violation was found and registered as an error.
+`NotConfirmed` means nothing was registered because the values were not confirmed (see below).
+Save only after `Unique`.
 
 It builds an entity from the edit model's confirmed values, calls `CheckUniquenessAsync`, and maps each violation's `PropertyNames` back to the binding properties.
 Every confirmed value goes onto the entity, so a user-defined check sees the whole row, not only the constraint's columns.
@@ -1667,8 +1674,8 @@ Neither can a column the edit model leaves out (array and `inet` columns).
 A violation that names such a property is dropped, so a constraint over it is not checked, while every other constraint still is.
 A violation with no property names, or with names that do not belong to the edit model, becomes a model-level error registered under the empty property name, which `GetErrors(null)` returns.
 The duplicate-value errors registered by the previous call are cleared first, so re-checking never leaves stale errors; it clears its own findings only, so what the check among the siblings reported stays.
-A model marked for removal returns `true` without querying at all, in line with every other read of the validation state.
-If a confirmed value is edited, the model is reloaded, or another check starts while the query is out, the call registers nothing and returns `false`: what it found is about values the model no longer holds, so the current values were not confirmed unique.
+A model marked for removal returns `Unique` without querying at all, in line with every other read of the validation state.
+If a confirmed value is edited, the model is reloaded, or another check starts while the query is out, the call registers nothing and returns `NotConfirmed`: what it found is about values the model no longer holds, so the current values were not confirmed unique.
 Run the check again after the last edit.
 
 The errors are registered after the `await`, which puts them on a thread pool thread rather than the caller's, and `ErrorsChanged` fires on that same thread.
@@ -1678,6 +1685,30 @@ A subscriber that updates UI state directly has to marshal it at the call site.
 The message comes from `EditModelMessages.DuplicateValue`, a `static Func` taking the constraint's member property names and their display names, both in declaration order.
 Branch on the property names to single out one constraint.
 A `UniquenessViolation.Message` supplied by a user-defined check wins over it.
+
+### Edit models: checking a whole collection against the database
+
+An `EditModelCollection<T>` of such edit models checks all its rows with one call.
+
+```csharp
+var result = await order.Lines.ValidateUniqueAsync(lineRepository);
+```
+
+The rows checked are the ones in the collection when the call starts that are not marked for removal.
+Each is checked with its own `ValidateUniqueAsync`, one at a time and in order, so a row's findings land on that row as above.
+The result reads the collection after the last row.
+It is `Duplicate` when a row that is still in the collection and not marked for removal keeps a duplicate it registered.
+Otherwise it is `NotConfirmed` when such a row was not confirmed: its check returned `NotConfirmed`, it was edited after its check, or it was not checked at all because it was added, or its removal undone, while the rows were being checked.
+Otherwise it is `Unique`.
+A cancellation or an exception from the repository is thrown as it is, and the rows checked before it keep what they registered.
+
+The rows are compared with the stored rows only, one query per row.
+Duplicates among the rows themselves are the job of the [check inside the collection](#edit-models-duplicates-inside-a-collection), so run both before a save.
+
+> **Note**: await the call.
+> Between rows it resumes on the caller's context, so waiting for the result synchronously on the UI thread (`.Result`, `.Wait()`) blocks that thread for good.
+
+The edit model's `ValidateUniqueAsync` and its reference check (see [Checking from edit models](#checking-from-edit-models)) are declared on `IEditModelRepositoryChecks<TRepository>`, which every generated edit model with a repository implements, so a caller that holds edit models of several tables can run them without knowing the concrete types.
 
 ### Related pre-checks with the existing API
 
@@ -1755,6 +1786,46 @@ Call it yourself before `DeleteAsync`, or before marking the row with `MarkRemov
 The implementation lives on each backend's repository base class and runs the same expression-tree query over each child table (the QuickER Repository for each dialect, EF Core, and in-memory).
 What a generated repository adds is its foreign-key table and the bridge to the hook below.
 With remote services the whole check runs in the server-side repository; the HTTP client only forwards the call.
+
+### Checking from edit models
+
+When edit models are generated too, each edit model gets the same check, and so does a collection of them.
+
+```csharp
+// Before deleting one row
+var references = await customerModel.CheckReferencesAsync(customerRepository);
+
+// Before saving a collection with removals: one entry per row that has references
+foreach (var entry in await customerModels.CheckReferencesAsync(customerRepository))
+{
+    Console.WriteLine($"{entry.Model.BindingName}: {entry.References.Count} reference(s)");
+}
+```
+
+The edit model builds the entity from the values of the stored row, not from its confirmed values.
+The rows that reference it hold what is stored, and an edit of the key, or of an alternate key a foreign key references, has not reached the store yet.
+Every column the edit model has is copied, so a user-defined check sees the whole stored row.
+
+The stored values are remembered at three points, each when the model holds what the store holds: the mapper's load, the read-back in the mapper's `AcceptSaved`, and `AcceptChanges()`.
+They are forgotten when the deletion of the row is saved and when the model becomes a row to insert again.
+An edit model keeps them as one array per row next to its confirmed values, so a loaded collection holds one extra array for each row.
+
+| Model | Result |
+|---|---|
+| Loaded (or saved and accepted) | The references to the stored row, as the repository returns them |
+| Loaded and marked for removal | Checked as usual: that is the row whose references matter before the deletion is saved |
+| New, created with `new` and never loaded, or whose deletion was saved | An empty list, without a query, since no row can reference a row that is not stored |
+
+Nothing is registered as an error, so decide yourself what to do with the references.
+An exception or a cancellation of the query propagates.
+
+The collection's `CheckReferencesAsync` asks about the rows a save would delete.
+It takes the rows marked for removal that the collection still lists, in the collection's order, then the rows it set aside with `Remove` (`RemovedItems`), in the order they were removed.
+It returns an `EditModelReferences<T>` (the model and its references) for each row that has references, and no partial result when the repository throws.
+Rows not marked for removal are not asked about; ask a single row with its own check.
+Like the collection's uniqueness check it resumes on the caller's context between rows, so await it rather than waiting for the result synchronously on the UI thread.
+
+The result stays advisory: the database's foreign key remains the final authority.
 
 ### User-defined reference checks
 

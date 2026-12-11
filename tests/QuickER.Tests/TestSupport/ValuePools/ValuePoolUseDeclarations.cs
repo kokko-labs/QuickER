@@ -819,6 +819,10 @@ public static class ValuePoolUseDeclarations
             "table:HeldBackOwnership",
             "ドライバ・文脈の作り方・貸し出しの形を受け、DB に接続しないので列の値を 1 つも書かない"
         ),
+        ValuePoolSubject.NotReceiving(
+            "table:EditModelRepositoryCheck",
+            "EditModel の状態（読み込んだ行・新しい行・削除の印・Remove で抱えた行・編集した主キーと名前）と実装先を受け、列の値は保存先の行を見分ける代表の値（顧客の番号と名前・注文のメモと金額）で値の端の水準を選ばない"
+        ),
     ];
 
     /// <summary>QuickER.Tests で観測する部分（<c>ValuePoolUseTests</c> が流す）</summary>
