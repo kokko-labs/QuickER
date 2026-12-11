@@ -453,7 +453,7 @@ public static class ErDiagramToolCatalog
                         parameters = new
                         {
                             type = "array",
-                            description = "Method parameters. Each has a name, exactly one of type (a dialect-neutral token) or source_column (a column of this table, whose generated type is used), and optional is_list (IN parameter).",
+                            description = "Method parameters. Each has a name, exactly one of type (a dialect-neutral token) or source_column (a column whose generated type is used: a column of this table, or of the table named by source_table), and optional is_list (IN parameter).",
                             items = new
                             {
                                 type = "object",
@@ -468,7 +468,12 @@ public static class ErDiagramToolCatalog
                                     source_column = new
                                     {
                                         type = "string",
-                                        description = "Column of this table to derive the parameter type from. Mutually exclusive with type.",
+                                        description = "Column to derive the parameter type from (its value object when value objects are on). A column of this table, or of source_table when given. Mutually exclusive with type.",
+                                    },
+                                    source_table = new
+                                    {
+                                        type = "string",
+                                        description = "Table of source_column, when the parameter takes its type from a column of another table (for example the primary key of the referenced table). Omit for a column of this table. Requires source_column.",
                                     },
                                     is_list = new
                                     {

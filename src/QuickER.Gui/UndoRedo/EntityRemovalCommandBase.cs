@@ -71,10 +71,7 @@ public abstract class EntityRemovalCommandBase : IUndoableCommand
         _removedEntities = IndexedRemoval.RemoveWhere(_main.Entities, targets.Contains);
 
         // 削除対象の名前付きクエリも取り除く（残すとどこからも触れない孤児になる）
-        _removedQueries = EntityQueryRemoval.Remove(
-            _main,
-            _entities.Select(entity => entity.Id).ToHashSet()
-        );
+        _removedQueries = EntityQueryRemoval.Remove(_main, _entities);
     }
 
     /// <summary>取り除いたものを元の位置へ戻し、主選択を選択の表示とそろえる</summary>

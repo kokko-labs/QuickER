@@ -267,7 +267,8 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 判定は生成時診断（<c>CodeGen_Query_Dangling*</c>）と同じ「対象エンティティの列 ID 集合に無い参照」。
+    /// 判定は生成時診断（<c>CodeGen_Query_Dangling*</c>）と同じ。並び順と射影フィールドは「対象エンティティの列 ID 集合に無い参照」、
+    /// パラメータは図のどの表の列からも型を借りられるので「図に無い列の参照」（<see cref="QueryItemViewModel.ResolvesParameterSource"/>）。
     /// 生成時はそのクエリだけを警告つきで飛ばすため壊れたコードにはならないが、画面では気づけないまま
     /// 確定できてしまう。
     /// </para>
@@ -306,7 +307,7 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
         {
             if (
                 parameter.SourceColumnId is { } parameterColumnId
-                && !validIds.Contains(parameterColumnId)
+                && !query.ResolvesParameterSource(parameterColumnId)
             )
             {
                 return string.Format(

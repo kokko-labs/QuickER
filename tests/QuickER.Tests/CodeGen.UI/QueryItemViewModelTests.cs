@@ -323,9 +323,16 @@ public class QueryItemViewModelTests
 
     /// <summary>
     /// エンティティ変更時に、利用可能列が入れ替わり、旧エンティティの列を参照していた並び順は行ごと除去され、
-    /// 射影フィールド・パラメータの列参照は「なし」へ解除されることを検証する
+    /// 射影フィールドの列参照は「なし」へ解除され、パラメータは図に無い列の参照だけが解除されることを検証する
     /// </summary>
-    [Fact(DisplayName = "エンティティ変更で陳腐化した列参照が掃除される")]
+    /// <remarks>
+    /// パラメータは図のどの表の列からも型を借りられるので、切り替え前の表の列の参照は残す。図に無い列の参照を
+    /// 残すと、ドロップダウンが空欄のまま確定の検査で止まる。図にある列の参照まで解除すると、表を切り替えただけで
+    /// 借りた型が消える。
+    /// </remarks>
+    [Fact(
+        DisplayName = "エンティティ変更で陳腐化した列参照が掃除され、パラメータの図にある借り先は残る"
+    )]
     public void ChangingEntity_ClearsStaleColumnReferences()
     {
         var entities = CreateEntities(
@@ -349,6 +356,12 @@ public class QueryItemViewModelTests
             Parameters =
             {
                 new QueryParameter { Name = "typedId", SourceColumnId = customerColumnId },
+                new QueryParameter
+                {
+                    Name = "goneId",
+                    Type = "int64",
+                    SourceColumnId = Guid.NewGuid(),
+                },
             },
         };
         var vm = new QueryItemViewModel(source, entities);
@@ -359,11 +372,15 @@ public class QueryItemViewModelTests
         vm.OrderBy.Should().BeEmpty("旧列参照の並び順行は行ごと除去される");
         vm.Fields[0].SourceColumnId.Should().BeNull("射影フィールドの列参照は解除される");
         vm.Fields[0].Name.Should().Be("Amount", "名前は保持される");
-        vm.Parameters[0].SourceColumnId.Should().BeNull("パラメータの列参照も解除される");
+        vm.Parameters[0]
+            .SourceColumnId.Should()
+            .Be(customerColumnId, "図にある列の参照は、切り替え前の表の列でも残る");
+        vm.Parameters[1].SourceColumnId.Should().BeNull("図に無い列の参照は解除される");
+        vm.Parameters[1].Type.Should().Be("int64", "解除した型は読み込んだ型トークンへ戻る");
     }
 
     /// <summary>
-    /// エンティティを切り替えて列参照を解除したパラメータ・射影フィールドの型は、外した列の型を中立トークンへ
+    /// エンティティを切り替えて列参照を解除した射影フィールドの型は、外した列の型を中立トークンへ
     /// 変換した値になり、保存される型トークンに DB の型表記（nvarchar(50) など）が残らないことを検証する
     /// </summary>
     [Fact(DisplayName = "エンティティ変更で解除した列参照の型は、列の型の中立トークンで保存される")]
@@ -371,7 +388,7 @@ public class QueryItemViewModelTests
     {
         var entities = CreateEntities(
             out var order,
-            out var customerColumnId,
+            out _,
             out var amountColumnId,
             out var product,
             out _
@@ -386,10 +403,6 @@ public class QueryItemViewModelTests
             {
                 new ProjectionField { Name = "Amount", SourceColumnId = amountColumnId },
             },
-            Parameters =
-            {
-                new QueryParameter { Name = "typedId", SourceColumnId = customerColumnId },
-            },
         };
         var vm = new QueryItemViewModel(
             source,
@@ -403,8 +416,128 @@ public class QueryItemViewModelTests
         vm.EntityId = product.Id;
 
         var model = vm.ToModel();
-        model.Parameters.Single().Type.Should().Be("int32");
         model.Fields.Single().Type.Should().Be("decimal(12,2)");
+    }
+
+    // ===== パラメータの型の参照元列（図のどの表の列からも借りる） =====
+
+    /// <summary>パラメータの参照元列の行</summary>
+    /// <param name="QueryTable">クエリの表</param>
+    /// <param name="SourceTable">パラメータ typedId が型を借りる列の表（null は借りない）</param>
+    /// <param name="SourceColumn">借りる列</param>
+    /// <param name="SwitchTo">開いた後に切り替えるクエリの表（null は切り替えない）</param>
+    /// <param name="Choices">選択肢の表示名の並び（先頭の「なし」を除く）</param>
+    /// <param name="Argument">シグネチャのプレビューの引数（null は表明しない）</param>
+    private sealed record ParameterSourceRow(
+        string QueryTable,
+        string? SourceTable,
+        string? SourceColumn,
+        string? SwitchTo,
+        string[] Choices,
+        string? Argument
+    );
+
+    /// <summary>パラメータの参照元列の行の表（Id → 行）</summary>
+    private static readonly Dictionary<string, ParameterSourceRow> ParameterSourceRows = new()
+    {
+        ["own-table-columns-first"] = new(
+            "Order",
+            null,
+            null,
+            null,
+            ["CustomerId", "Amount", "Product.ProductId"],
+            null
+        ),
+        ["borrowed-other-table-column-types-argument"] = new(
+            "Order",
+            "Product",
+            "ProductId",
+            null,
+            ["CustomerId", "Amount", "Product.ProductId"],
+            "int typedId"
+        ),
+        ["switch-reorders-and-keeps-borrowed-column"] = new(
+            "Order",
+            "Product",
+            "ProductId",
+            "Product",
+            ["ProductId", "Order.CustomerId", "Order.Amount"],
+            "int typedId"
+        ),
+        ["switch-keeps-own-column-as-borrowed"] = new(
+            "Order",
+            "Order",
+            "Amount",
+            "Product",
+            ["ProductId", "Order.CustomerId", "Order.Amount"],
+            "decimal typedId"
+        ),
+    };
+
+    /// <summary>パラメータの参照元列の行の Id</summary>
+    public static TheoryData<string> ParameterSourceRowIds => [.. ParameterSourceRows.Keys];
+
+    /// <summary>
+    /// パラメータの参照元列の選択肢が「なし」→ クエリの表の列（列名だけ）→ ほかの表の列（「表.列」）で並び、
+    /// ほかの表の列を選べ、クエリの表を切り替えても借りた列の参照と選択肢のインスタンスが残り、
+    /// シグネチャのプレビューが借りた列の型で引数を書くことを検証する
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 選択肢をクエリの表の列だけに戻すとほかの表の列が選べず、表の切り替えで選択肢を作り直すと、選択中の項目が
+    /// ItemsSource から外れて ComboBox が参照を消す（実ウィンドウは <c>QueryDefinitionDialogEntityChangeViewTests</c>）。
+    /// 型の欄（パラメータの <c>Type</c>）を作るときの引き当てをクエリの表の列だけに戻すと、借りた列の型が表示されない。
+    /// プレビューの型をクエリの表の列だけから引くと、借りた列の引数が読み込んだ型トークン（string）のまま出る
+    /// （読み込む型を借りる列の型と違う string にして、借りた型が表示に出ることを見分ける）。
+    /// </para>
+    /// </remarks>
+    [Theory(DisplayName = "パラメータの参照元列は図のどの表の列からも選べ、表を切り替えても残る")]
+    [MemberData(nameof(ParameterSourceRowIds))]
+    public void ParameterSource_ListsEveryTableAndSurvivesTableSwitch(string id)
+    {
+        var row = ParameterSourceRows[id];
+        var entities = CreateEntities(out _, out _, out _, out _, out _);
+        Entity Table(string name) => entities.Single(entity => entity.TableName == name);
+        var borrowedColumn = row.SourceTable is { } sourceTable
+            ? Table(sourceTable).Columns.Single(column => column.Name == row.SourceColumn)
+            : null;
+        var borrowed = borrowedColumn?.Id;
+        var source = CreateQuery(Table(row.QueryTable).Id);
+        source.Parameters.Add(
+            new QueryParameter
+            {
+                Name = "typedId",
+                Type = "string",
+                SourceColumnId = borrowed,
+            }
+        );
+        var vm = new QueryItemViewModel(source, entities);
+        var instances = vm.ParameterColumnChoices.ToList();
+
+        if (row.SwitchTo is { } switchTo)
+        {
+            vm.EntityId = Table(switchTo).Id;
+        }
+
+        vm.ParameterColumnChoices.Select(choice => choice.Name)
+            .Should()
+            .Equal([
+                QuickER.CodeGen.UI.Resources.Strings.QueryDialog_FieldSourceNone,
+                .. row.Choices,
+            ]);
+        vm.ParameterColumnChoices.Should()
+            .BeEquivalentTo(instances, options => options.WithoutStrictOrdering())
+            .And.OnlyContain(choice => instances.Any(item => ReferenceEquals(item, choice)));
+        vm.Parameters.Single().SourceColumnId.Should().Be(borrowed);
+        vm.Parameters.Single()
+            .Type.Should()
+            .Be(borrowedColumn?.DataType ?? "string", "型の欄は借りた列の型を表示する");
+        vm.ToModel().Parameters.Single().SourceColumnId.Should().Be(borrowed);
+
+        if (row.Argument is { } argument)
+        {
+            vm.SignaturePreview.Should().Contain(argument);
+        }
     }
 
     /// <summary>

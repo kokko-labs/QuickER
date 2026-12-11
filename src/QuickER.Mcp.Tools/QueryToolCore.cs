@@ -103,7 +103,7 @@ public static class QueryToolCore
         var errors = new List<QueryToolDiagnostic>();
         var warnings = new List<QueryToolDiagnostic>();
 
-        var parameters = BuildParameters(args, entity, tableName, errors);
+        var parameters = BuildParameters(args, diagram, entity, tableName, errors);
         var orderBy = BuildOrderBy(args, entity, tableName, errors);
         var fields = BuildFields(args, entity, tableName, errors);
         var sql = BuildSql(args, implementation, errors, warnings);
@@ -425,13 +425,25 @@ public static class QueryToolCore
     /// <summary>
     /// name と、type / source_column のどちらか一方を持つ要素を読む（パラメータと射影フィールドが共有する規則）
     /// </summary>
+    /// <remarks>
+    /// source_table はパラメータだけが持つ（<paramref name="sourceTables"/> が null の射影フィールドは断る）。省略はクエリの表で、
+    /// 書けば source_column をその表の列として引く（パラメータはほかの表の列から型を借りられる。範囲の正本は
+    /// <see cref="QueryParameterSources"/>）。表名の照合はクエリの表の <c>table_name</c> と同じ <see cref="SchemaLookup.FindEntity"/>。
+    /// </remarks>
+    /// <param name="item">要素</param>
+    /// <param name="entity">クエリの表</param>
+    /// <param name="tableName">クエリの表の名前（入力の綴り）</param>
+    /// <param name="codes">診断の種別</param>
+    /// <param name="errors">エラーを積む先</param>
+    /// <param name="sourceTables">source_table を引く図（射影フィールドは null）</param>
     /// <returns>読めた要素。規則に合わなければ診断を積んで null</returns>
     private static TypedItem? ReadTypedItem(
         JsonElement item,
         Entity entity,
         string tableName,
         TypedItemCodes codes,
-        List<QueryToolDiagnostic> errors
+        List<QueryToolDiagnostic> errors,
+        ErDiagram? sourceTables
     )
     {
         var name = GetString(item, "name");
@@ -444,8 +456,22 @@ public static class QueryToolCore
 
         var type = GetString(item, "type");
         var sourceColumn = GetString(item, "source_column");
+        var sourceTable = GetString(item, "source_table");
         var hasType = !string.IsNullOrWhiteSpace(type);
         var hasSource = !string.IsNullOrWhiteSpace(sourceColumn);
+        var hasSourceTable = !string.IsNullOrWhiteSpace(sourceTable);
+
+        // 射影フィールドはクエリの表の列だけを写すので、source_table を受けない
+        if (hasSourceTable && sourceTables is null)
+        {
+            errors.Add(
+                new QueryToolDiagnostic(
+                    QueryToolDiagnosticCode.ProjectionFieldSourceTableNotAccepted,
+                    Name: name
+                )
+            );
+            return null;
+        }
 
         // type と source_column はどちらか一方（両方指定・両方欠落はエラー）
         if (hasType == hasSource)
@@ -456,18 +482,51 @@ public static class QueryToolCore
 
         if (!hasSource)
         {
+            // source_table は source_column の表を決めるだけなので、type と組めない
+            if (hasSourceTable)
+            {
+                errors.Add(
+                    new QueryToolDiagnostic(
+                        QueryToolDiagnosticCode.ParameterSourceTableWithoutColumn,
+                        Name: name
+                    )
+                );
+                return null;
+            }
+
             // 型トークンの前後の空白は除いて保存する（GUI のクエリ定義ダイアログと同じ）
             return new TypedItem(name, type!.Trim(), null);
         }
 
-        if (FindColumn(entity, sourceColumn!) is not { } column)
+        var sourceEntity = entity;
+        var sourceTableName = tableName;
+
+        if (hasSourceTable)
+        {
+            if (FindEntity(sourceTables!, sourceTable!) is not { } borrowed)
+            {
+                errors.Add(
+                    new QueryToolDiagnostic(
+                        QueryToolDiagnosticCode.ParameterSourceTableNotFound,
+                        Name: name,
+                        Table: sourceTable
+                    )
+                );
+                return null;
+            }
+
+            sourceEntity = borrowed;
+            sourceTableName = sourceTable!;
+        }
+
+        if (FindColumn(sourceEntity, sourceColumn!) is not { } column)
         {
             errors.Add(
                 new QueryToolDiagnostic(
                     codes.SourceColumnNotFound,
                     Name: name,
                     Column: sourceColumn,
-                    Table: tableName
+                    Table: sourceTableName
                 )
             );
             return null;
@@ -477,9 +536,10 @@ public static class QueryToolCore
         return new TypedItem(name, null, column.Id);
     }
 
-    /// <summary>パラメータ配列を読み、モデル化する（type / source_column は排他・source_column は所属エンティティの列に限る）</summary>
+    /// <summary>パラメータ配列を読み、モデル化する（type / source_column は排他・source_column は source_table の表〔省略はクエリの表〕の列）</summary>
     private static List<QueryParameter> BuildParameters(
         JsonElement args,
+        ErDiagram diagram,
         Entity entity,
         string tableName,
         List<QueryToolDiagnostic> errors
@@ -503,7 +563,7 @@ public static class QueryToolCore
 
         foreach (var item in array.EnumerateArray())
         {
-            if (ReadTypedItem(item, entity, tableName, codes, errors) is { } read)
+            if (ReadTypedItem(item, entity, tableName, codes, errors, diagram) is { } read)
             {
                 var omitWhenInput = GetString(item, "omit_when");
 
@@ -825,7 +885,10 @@ public static class QueryToolCore
 
         foreach (var item in array.EnumerateArray())
         {
-            if (ReadTypedItem(item, entity, tableName, codes, errors) is { } read)
+            if (
+                ReadTypedItem(item, entity, tableName, codes, errors, sourceTables: null) is
+                { } read
+            )
             {
                 fields.Add(
                     new ProjectionField
@@ -938,6 +1001,7 @@ public static class QueryToolCore
     {
         var groups = new List<QueryListingGroup>();
         var describeIncludes = IncludeDescriber(diagram);
+        var parameterSources = QueryParameterSources.Of(diagram.Entities);
         var queriesByEntity = diagram.Queries.ToLookup(query => query.EntityId);
 
         // エンティティ順に、そのエンティティ配下のクエリを列挙する（表ごとに全クエリを走査しない）
@@ -958,7 +1022,9 @@ public static class QueryToolCore
                 new QueryListingGroup(
                     entity.TableName,
                     entityQueries
-                        .Select(query => BuildListingItem(columnNames, query, describeIncludes))
+                        .Select(query =>
+                            BuildListingItem(columnNames, parameterSources, query, describeIncludes)
+                        )
                         .ToList()
                 )
             );
@@ -976,7 +1042,9 @@ public static class QueryToolCore
                 new QueryListingGroup(
                     null,
                     orphans
-                        .Select(query => BuildListingItem(null, query, describeIncludes))
+                        .Select(query =>
+                            BuildListingItem(null, parameterSources, query, describeIncludes)
+                        )
                         .ToList()
                 )
             );
@@ -1025,28 +1093,50 @@ public static class QueryToolCore
         };
     }
 
-    /// <summary>クエリ 1 件を要約データへ変換する（列参照は所属エンティティの列名で解決する）</summary>
+    /// <summary>クエリ 1 件を要約データへ変換する（射影フィールド・並び順は所属エンティティの列名、パラメータは図全体の列で解決する）</summary>
     /// <param name="columnNames">所属エンティティの列 ID → 列名（所属エンティティが無ければ null）</param>
+    /// <param name="parameterSources">パラメータが型を借りる列の引き当て（図全体）</param>
     /// <param name="query">クエリ</param>
     /// <param name="describeIncludes">Include を要約へ写す関数（<see cref="IncludeDescriber"/>）</param>
     private static QueryListingItem BuildListingItem(
         IReadOnlyDictionary<Guid, string>? columnNames,
+        QueryParameterSources parameterSources,
         QueryDefinition query,
         Func<QueryInclude, QueryListingInclude> describeIncludes
     )
     {
         var parameters = query
-            .Parameters.Select(parameter => new QueryListingParameter(
-                parameter.Name,
-                parameter.Type,
-                parameter.SourceColumnId is not null,
-                parameter.SourceColumnId is { } columnId
-                    ? ResolveColumnName(columnNames, columnId)
-                    : null,
-                parameter.IsList,
-                parameter.OmitWhen,
-                parameter.AllowNull
-            ))
+            .Parameters.Select(parameter =>
+            {
+                string? columnName = null;
+                string? sourceTableName = null;
+
+                // ほかの表の列から借りたときだけ表名を添える（クエリの表の列は列名だけ）
+                if (
+                    parameter.SourceColumnId is { } columnId
+                    && parameterSources.TryFind(
+                        columnId,
+                        out var sourceEntity,
+                        out var sourceColumn
+                    )
+                )
+                {
+                    columnName = sourceColumn.Name;
+                    sourceTableName =
+                        sourceEntity.Id == query.EntityId ? null : sourceEntity.TableName;
+                }
+
+                return new QueryListingParameter(
+                    parameter.Name,
+                    parameter.Type,
+                    parameter.SourceColumnId is not null,
+                    columnName,
+                    parameter.IsList,
+                    parameter.OmitWhen,
+                    parameter.AllowNull,
+                    sourceTableName
+                );
+            })
             .ToList();
 
         var orderBy = query

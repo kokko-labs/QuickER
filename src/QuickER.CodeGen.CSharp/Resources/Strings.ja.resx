@@ -377,7 +377,7 @@
     <value>名前付きクエリ '{0}' は対象エンティティが見つからないためスキップしました。</value>
   </data>
   <data name="CodeGen_Query_DanglingParameterColumn" xml:space="preserve">
-    <value>名前付きクエリ '{0}' はパラメータ '{1}' の参照元列が対象エンティティに見つからないためスキップしました。</value>
+    <value>名前付きクエリ '{0}' はパラメータ '{1}' の参照元列が図に無いためスキップしました。</value>
   </data>
   <data name="CodeGen_Query_DanglingFieldColumn" xml:space="preserve">
     <value>名前付きクエリ '{0}' は射影フィールド '{1}' の参照元列が対象エンティティに見つからないためスキップしました。</value>
@@ -494,7 +494,7 @@
     <value>名前付きクエリ '{0}': フィールド '{1}' が参照する列がエンティティに存在しません。</value>
   </data>
   <data name="CodeGen_Query_ParameterColumnNotFound" xml:space="preserve">
-    <value>名前付きクエリ '{0}': パラメータ '{1}' が参照する列がエンティティに存在しません。</value>
+    <value>名前付きクエリ '{0}': パラメータ '{1}' が参照する列が図に存在しません。</value>
   </data>
   <data name="CodeGen_Query_DuplicateResultTypeName" xml:space="preserve">
     <value>名前付きクエリ '{0}': DTO 型名 '{1}' は別のクエリで使用済みです。DTO 型名は生成 namespace 内で一意にしてください。</value>

@@ -47,6 +47,6 @@ public class AddEntityCommand : IUndoableCommand
     public void Undo()
     {
         _main.Entities.Remove(_entity);
-        _removedQueries = EntityQueryRemoval.Remove(_main, new HashSet<Guid> { _entity.Id });
+        _removedQueries = EntityQueryRemoval.Remove(_main, [_entity]);
     }
 }

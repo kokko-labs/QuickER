@@ -2745,16 +2745,97 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
             if (references.Count > 0)
             {
+                // そのテーブルのクエリは名前だけ、型を借りたほかのテーブルのクエリは「テーブル.クエリ」で並べる
                 NotifyStatus(
                     string.Format(
                         Strings.Status_RemovedColumnStillReferencedByQueries,
                         column.Name,
-                        string.Join(", ", references.Select(reference => reference.Query.Name))
+                        string.Join(
+                            ", ",
+                            references.Select(reference =>
+                                QueryColumnReferences.QualifiedName(
+                                    reference.Query,
+                                    reference.Query.EntityId == entity.Id ? null : TableNameOf
+                                )
+                            )
+                        )
                     )
                 );
             }
         }
     }
+
+    /// <summary>
+    /// テーブルが図から外れたとき、ほかのテーブルの名前付きクエリのうちその列から型を借りるパラメータを持つものを、
+    /// ステータスバーの一時通知で名指しする
+    /// </summary>
+    /// <param name="removed">外したテーブル（一緒に外したテーブルのクエリは取り除いた後に呼ぶ）</param>
+    /// <remarks>
+    /// <para>
+    /// 呼ぶのはテーブルのクエリの退避（<see cref="UndoRedo.EntityQueryRemoval.Remove"/>）だけで、削除・一括削除・削除の
+    /// Redo・追加と複製の Undo の全経路がそこを通る。テーブルのコレクションの購読にしないのは、一括削除はテーブルを 1 つずつ
+    /// 外すので、外した瞬間には一緒に消えるテーブルのクエリがまだ残っていて、それを名指ししてしまうため。
+    /// </para>
+    /// <para>
+    /// クエリは書き換えない（列の削除と同じ）。テーブルを Undo で戻せば列も同じ Id で戻り、参照は生き返る。判定は MCP の
+    /// ツールと同じ <see cref="QueryColumnReferences.FindForRemovedTables"/>。
+    /// </para>
+    /// <para>
+    /// 1 回の呼び出し（1 回の操作）で知らせるのは 1 つの文だけ。ステータスバーは最後の文だけが残るので、一括削除で
+    /// 型を借りられたテーブルが 2 つ以上あっても、表ごとに知らせず、借りられたテーブル（外した順）とクエリ（クエリの並び順・
+    /// 2 つのテーブルから借りるクエリは 1 回）を 1 つの文に並べる。借りられたテーブルが 1 つなら単数の文。
+    /// </para>
+    /// </remarks>
+    internal void NotifyQueriesBorrowingFromRemovedTables(
+        IReadOnlyCollection<EntityViewModel> removed
+    )
+    {
+        var references = QueryColumnReferences.FindForRemovedTables(
+            Queries,
+            removed.Select(entity => entity.Id).ToHashSet(),
+            removed.SelectMany(entity => entity.Columns).Select(column => column.Id).ToHashSet()
+        );
+
+        if (references.Count == 0)
+        {
+            return;
+        }
+
+        var borrowedColumnIds = references
+            .SelectMany(reference => reference.Query.Parameters)
+            .Select(parameter => parameter.SourceColumnId)
+            .OfType<Guid>()
+            .ToHashSet();
+        var borrowedTables = removed
+            .Where(entity => entity.Columns.Any(column => borrowedColumnIds.Contains(column.Id)))
+            .Select(entity => entity.TableName)
+            .ToList();
+        var queryNames = string.Join(
+            ", ",
+            references.Select(reference =>
+                QueryColumnReferences.QualifiedName(reference.Query, TableNameOf)
+            )
+        );
+
+        NotifyStatus(
+            borrowedTables.Count == 1
+                ? string.Format(
+                    Strings.Status_RemovedTableStillReferencedByQueries,
+                    borrowedTables[0],
+                    queryNames
+                )
+                : string.Format(
+                    Strings.Status_RemovedTablesStillReferencedByQueries,
+                    string.Join(", ", borrowedTables.Select(name => $"'{name}'")),
+                    queryNames
+                )
+        );
+    }
+
+    /// <summary>図のテーブルの名前（Id のテーブルが図に無ければ null）</summary>
+    /// <param name="entityId">テーブルの Id</param>
+    internal string? TableNameOf(Guid entityId) =>
+        Entities.FirstOrDefault(entity => entity.Id == entityId)?.TableName;
 
     /// <summary>
     /// 利用者が名前を確定したとき、対象 DBMS の識別子の長さの上限を超えるか、表せない文字を含むなら、ステータスバーの一時通知で警告する

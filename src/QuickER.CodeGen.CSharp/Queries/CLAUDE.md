@@ -120,6 +120,15 @@ C# リテラルのエスケープの規則（`GeneratedLiteralText`）は `src/Q
 - 予約は「外すとコンパイルできない名前だけ」にする
 - ガード：`QueryReservedParameterNameTests`（`QueryReservedParameterNameTests.ReservedName_IsActuallyUncompilable`＝予約から外すとコンパイルできない／`QueryReservedParameterNameTests.SelectorFieldName_IsActuallyUncompilable`＝選択式のフィールド名も同じ／`await` と選択式のフィールド名を保存前の規則がちょうど 1 件の違反で断る）・`QueryParameterNameSafetyTests`（record・object のメンバー名と生成本体が `this.` で呼ぶ名前と Roslyn の文脈キーワードの全数を、生 SQL・簡易 DSL の全戻り形と NULL 許容列への IN のリスト・値オブジェクトのあり／なし・リモート＋同期つきで生成器と保存前の規則の両方へ通し、断られる名前の集合がちょうど `await` と record のメンバーの 9 名〔先頭の大小の両方〕であることと、それ以外の名前が全部の形でコンパイルできることを見る）・`CodegenCaseTests` の行 `diag-query-reserved-parameter-name-*`（生成器の診断。選択式のフィールド名・生 SQL の単一戻りの `await` を含む）
 
+## パラメータが型を借りる列
+
+- 名前付きクエリのパラメータの `QueryParameter.SourceColumnId` は、クエリの表に限らず図のどの表の列も指せ、パラメータはその列の生成型（値オブジェクトが有効なら値オブジェクト・無効ならプリミティブ）で宣言される。射影フィールドの参照元列と並び順の列は、クエリの表の列に限る
+- **借りられる列の範囲は `QueryParameterSources`（このフォルダ）の 1 か所が決める**。生成の前の検証（`CSharpGenerationModelBuilder.CollectValidQueries`＝図に無い列は警告 `CodeGen_Query_DanglingParameterColumn` でそのクエリだけ飛ばす）・型付け（`TryGetParameterSourceBinding`＝借りた列の束縛は表の列の束縛と同じ `BuildQueryColumnBinding` で作る）・マージ取込の生存の判定（`DiagramMergeReconciler.IsQueryResolvable`）・クエリ定義ダイアログ（`QueryItemViewModel` の型の表示と表の切り替えの掃除・`QueryDefinitionDialogViewModel` の切れた参照の検査＝→ `src/QuickER.CodeGen.UI/CLAUDE.md`「クエリ定義ダイアログのパラメータの参照元列」）が通す
+  - 写しを置くと、1 か所だけクエリの表へ戻る退行を見逃す（マージ取込が借りたクエリを壊れたとして捨てる・生成が借りたクエリを飛ばすか `CodeGen_Query_ParameterColumnNotFound` の Error で止まる）
+  - 借りた値オブジェクトと比べる列の値オブジェクトが違えば、型整合検査が `OperandTypeMismatch` の Warning でそのクエリだけ飛ばす（判定は値オブジェクトの一致）
+- 値オブジェクトは列ごとに図全体から作る（`ResolveValueObject`）ので、Repository の無い表の列から借りても型は生成される。リモートの要求の record と OpenAPI の説明書は、パラメータの宣言型の正本（`QueryPayloadParameter`）を通すので借りた型をそのまま運ぶ
+- ガード：`CodegenCaseTests` の行 `code-query-parameter-borrows-other-table-column-value-objects`・`code-query-parameter-borrows-other-table-column-primitives`（外部キーの親の主キー・関係の無い表の主キー・Repository の無い表の列から借りた引数の型と、簡易 DSL・リストの IN・省略できるパラメータ・生 SQL。診断は表の警告だけ）・`compile-query-parameter-borrows-other-table-column-remote-openapi`・`compile-query-parameter-borrows-other-table-column-efcore-inmemory`・`diag-query-type-check-rejects-bad-borrowed-vo-param`・`diag-query-dangling-references-warn-and-skip`（図に無い列）・`FormatMergeTests`（行 `merge-reconcile-cross-table-parameter-source-survives`・`merge-reconcile-lost-cross-table-parameter-source-breaks-query`）。mutation 実証済み（生成の照合をクエリの表へ戻す・型付けの引き当てをクエリの表の束縛へ戻す・マージ取込の照合をクエリの表へ戻す・判定がどの Id も通す、の各回で赤）
+
 ## 列の削除とクエリの参照
 
 - 列を削除しても（列の追加の Undo で列が外れても）、名前付きクエリは書き換えない。削除した列を参照するクエリを名指しして知らせる
@@ -127,11 +136,12 @@ C# リテラルのエスケープの規則（`GeneratedLiteralText`）は `src/Q
   - 書き換えないので、削除を Undo すれば列が同じ Id・同じ名前で戻り、参照もそのまま生き返る
   - 切れた参照は、クエリ定義ダイアログが名指しして OK を止め（条件のエラーの文もクエリ名を出す）、生成は Id の参照でも条件の列名でも警告してそのクエリだけ飛ばす（条件は下の「条件の検証の失敗はそのクエリだけ飛ばす」）
 - 判定の正本は `QueryColumnReferences`（このフォルダ）
-  - `Find`：そのテーブルのクエリの、列を参照する箇所（パラメータ・並び順・射影フィールドは列の Id、条件は列名）。ほかのテーブルのクエリは同じ名前の列があっても数えない。条件は実装方式が簡易 DSL のときだけ数える（生 SQL・手動実装では条件を使わず、切れても検証も生成も止まらないので、数えると知らせすぎになる）
+  - `Find`：そのテーブルのクエリの、列を参照する箇所（パラメータ・並び順・射影フィールドは列の Id、条件は列名）と、ほかのテーブルのクエリのうちその列から型を借りるパラメータ（列の Id。→「パラメータが型を借りる列」）。ほかのテーブルのクエリの並び順・射影フィールド・条件は、同じ名前の列があっても数えない（クエリの表の列しか指さない）。条件は実装方式が簡易 DSL のときだけ数える（生 SQL・手動実装では条件を使わず、切れても検証も生成も止まらないので、数えると知らせすぎになる）
+  - `FindForRemovedTables`：テーブルを外したとき、残るクエリ（外したテーブルのクエリは一緒に取り除くので数えない）のうち、外したテーブルの列から型を借りるパラメータ。一括削除では外す全部のテーブルを渡す（1 つずつ判定すると、一緒に消えるテーブルのクエリを名指しする）
   - `FindInCondition`：条件の中の列名の読み方（`QueryConditionParser.Parse` の列参照を `SchemaNames.AreSame` で照合。パラメータ・文字列リテラルの同じ綴りは数えない。パース不能は null）。**名前の変更の追従 `QueryConditionRenamer` も同じ関数を呼ぶ**（写しを作ると、追従が書き換える参照と削除で名指しする参照が食い違う）
-  - `DescribeRemovedColumn`：ツールの応答に足す英語の注意文。MCP の `DocumentErDiagramToolHost` と内蔵チャットの `ErDiagramDynamicTools` が同じ文を返す
-- GUI の画面は `MainViewModel.OnEntityColumnsChangedForQueryReferences`（列のコレクションの購読）がステータスバーで名指しする（→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「列の削除とクエリの参照の通知」）
-- ガード：`ToolScenarioTests`（行 `column-remove-referenced-by-queries-names-each-query`・`column-remove-condition-reference-is-case-insensitive`・`column-remove-not-referenced-keeps-previous-message`。両ホスト）・`UndoOperationTests`（行 `column-remove-referenced-by-query-warns-and-undo-revives-references`・`column-add-undo-referenced-by-query-warns`・`column-remove-not-referenced-does-not-warn`・`column-query-references-table-removal-does-not-warn`）・`QueryDefinitionDialogViewModelTests.Condition_ValidatesImmediately`（条件のエラーの文のクエリ名）・`QueryConditionRenamerTests`（追従の大小無視。共有の照合を大小を区別する形へ壊すと追従のテストも赤）・`DiagramEdit/Tools`・`DiagramEdit/UndoOps`。mutation 実証済み（条件の照合・大小無視・簡易 DSL の分岐・MCP 側の注意文だけ・GUI の購読・参照が無くても知らせる・ダイアログのクエリ名、の各回で赤）
+  - `DescribeRemovedColumn`・`DescribeRemovedTable`：ツール（`remove_column`・`remove_entity`）の応答に足す英語の注意文。MCP の `DocumentErDiagramToolHost` と内蔵チャットの `ErDiagramDynamicTools` が同じ文を返す。型を借りたほかのテーブルのクエリは `QualifiedName`（「テーブル.クエリ」）で書き、そのテーブルのクエリだけの列の削除は名前だけで書く
+- GUI の画面は `MainViewModel.OnEntityColumnsChangedForQueryReferences`（列のコレクションの購読）と `MainViewModel.NotifyQueriesBorrowingFromRemovedTables`（テーブルのクエリの退避 `EntityQueryRemoval.Remove` が呼ぶ）がステータスバーで名指しする（→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「列の削除とクエリの参照の通知」）
+- ガード：`ToolScenarioTests`（行 `column-remove-referenced-by-queries-names-each-query`・`column-remove-condition-reference-is-case-insensitive`・`column-remove-not-referenced-keeps-previous-message`・`query-borrowed-column-remove-names-other-table-query-sqlite`・`query-borrowed-column-remove-names-own-and-other-table-queries-sqlite`・`query-borrowed-table-remove-names-other-table-query-sqlite`・`query-borrowed-table-remove-without-borrowing-adds-no-note-sqlite`。両ホスト）・`UndoOperationTests`（行 `column-remove-referenced-by-query-warns-and-undo-revives-references`・`column-add-undo-referenced-by-query-warns`・`column-remove-not-referenced-does-not-warn`・`column-query-references-table-removal-does-not-warn`・`query-borrowed-column-remove-warns-with-table-qualified-name`・`query-borrowed-table-remove-warns-and-undo-revives-references`・`query-borrowed-tables-removed-together-do-not-warn`・`query-borrowed-two-tables-removed-together-warn-in-one-message`・`query-borrowed-table-add-undo-warns`）・`QueryDefinitionDialogViewModelTests.Condition_ValidatesImmediately`（条件のエラーの文のクエリ名）・`QueryConditionRenamerTests`（追従の大小無視。共有の照合を大小を区別する形へ壊すと追従のテストも赤）・`DiagramEdit/Tools`・`DiagramEdit/UndoOps`。mutation 実証済み（条件の照合・大小無視・簡易 DSL の分岐・MCP 側の注意文だけ・GUI の購読・参照が無くても知らせる・ダイアログのクエリ名、の各回で赤）
 
 ## 条件の検証の失敗はそのクエリだけ飛ばす
 

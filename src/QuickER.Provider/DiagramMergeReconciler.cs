@@ -1,3 +1,4 @@
+using QuickER.CodeGen.CSharp.Queries;
 using QuickER.Model;
 
 namespace QuickER.Provider;
@@ -225,9 +226,9 @@ public static class DiagramMergeReconciler
     /// <summary>現在図のクエリを、マージ後のエンティティに対する Guid 参照解決の可否で生存/壊れへ分類する</summary>
     /// <remarks>
     /// 解決の意味論はコード生成の生成前検証（<c>CollectValidQueries</c>）と揃える：
-    /// クエリの <see cref="QueryDefinition.EntityId"/>・パラメータ／射影フィールドの
-    /// <c>SourceColumnId</c>・並び順の <c>ColumnId</c> がすべてマージ後の図で解決できれば生存、
-    /// 1 つでも解決できなければ壊れ。
+    /// クエリの <see cref="QueryDefinition.EntityId"/>・射影フィールドの <c>SourceColumnId</c>・並び順の
+    /// <c>ColumnId</c> がマージ後のクエリの表の列で、パラメータの <c>SourceColumnId</c> がマージ後の図の
+    /// どれかの表の列（<see cref="QueryParameterSources"/>）で解決できれば生存、1 つでも解決できなければ壊れ。
     /// </remarks>
     private static (List<QueryDefinition> Surviving, List<QueryDefinition> Broken) ClassifyQueries(
         IReadOnlyList<QueryDefinition> queries,
@@ -245,9 +246,11 @@ public static class DiagramMergeReconciler
             columnsByEntity[entity.Id] = entity.Columns.Select(column => column.Id).ToHashSet();
         }
 
+        var parameterSources = QueryParameterSources.Of(mergedEntities);
+
         foreach (var query in queries)
         {
-            if (IsQueryResolvable(query, columnsByEntity))
+            if (IsQueryResolvable(query, columnsByEntity, parameterSources))
             {
                 surviving.Add(query);
             }
@@ -263,7 +266,8 @@ public static class DiagramMergeReconciler
     /// <summary>クエリの全 Guid 参照（エンティティ・列）がマージ後の図で解決できるかを判定する</summary>
     private static bool IsQueryResolvable(
         QueryDefinition query,
-        IReadOnlyDictionary<Guid, HashSet<Guid>> columnsByEntity
+        IReadOnlyDictionary<Guid, HashSet<Guid>> columnsByEntity,
+        QueryParameterSources parameterSources
     )
     {
         if (!columnsByEntity.TryGetValue(query.EntityId, out var columnIds))
@@ -273,10 +277,7 @@ public static class DiagramMergeReconciler
 
         foreach (var parameter in query.Parameters)
         {
-            if (
-                parameter.SourceColumnId is { } parameterColumnId
-                && !columnIds.Contains(parameterColumnId)
-            )
+            if (!parameterSources.Resolves(parameter))
             {
                 return false;
             }

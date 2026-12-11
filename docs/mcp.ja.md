@@ -71,9 +71,9 @@ stdio トランスポートに対応した MCP クライアントであれば利
 | `create_diagram` | `target_dbms` ✅（`sqlserver` / `postgresql` / `mysql` / `oracle` / `sqlite`） | 指定した対象 DBMS の新規の空図ファイルを作成する。ファイルが既に存在する場合は失敗する（このツールは新規作成専用）。親ディレクトリが存在しない場合も失敗する（ディレクトリは作成しない） |
 | `get_diagram_summary` | — | 図のテーブル・カラム・一意制約・リレーションをテキストで一覧する。[詳細](#get_diagram_summary) |
 | `add_entity` | `table_name` ✅, `description` | 新しいテーブルを追加する（カラムは作成しない）。空のテーブル名と、既存のテーブルと大文字小文字を区別せずに同じ名前はエラー |
-| `remove_entity` | `table_name` ✅ | テーブルを、接続するリレーションとそのテーブルの名前付きクエリごと削除する。結果には削除したクエリの名前が出る。削除したクエリを戻すツールは無く、同じ名前のテーブルを足し直しても戻らない（GUI では元に戻す操作でテーブルとクエリが一緒に戻る） |
+| `remove_entity` | `table_name` ✅ | テーブルを、接続するリレーションとそのテーブルの名前付きクエリごと削除する。結果には削除したクエリの名前が出る。削除したクエリを戻すツールは無く、同じ名前のテーブルを足し直しても戻らない（GUI では元に戻す操作でテーブルとクエリが一緒に戻る）。削除したテーブルの列からパラメータの型を借りるほかのテーブルの名前付きクエリは書き換えず、応答が名指しする（`set_query` で直すか `remove_query` で消す） |
 | `add_column` | `table_name` ✅, `column_name` ✅, `data_type` ✅, `is_primary_key`, `is_nullable`, `description` | テーブルへカラムを追加する。[詳細](#add_column) |
-| `remove_column` | `table_name` ✅, `column_name` ✅ | テーブルからカラムを削除する。削除カラムを構成列に含む一意制約は制約ごと削除される（残りの列だけの制約へ黙って変質させない）。削除カラムを子・親のどちらかの端に含むリレーションは列ペアがすべて外れ、作り直すまで外部キーを作らない（応答がそのリレーションを名指しする）。削除カラムを参照する名前付きクエリは書き換えず、応答がクエリごとに何がその列を参照しているかを名指しする（`set_query` で直すか `remove_query` で消す） |
+| `remove_column` | `table_name` ✅, `column_name` ✅ | テーブルからカラムを削除する。削除カラムを構成列に含む一意制約は制約ごと削除される（残りの列だけの制約へ黙って変質させない）。削除カラムを子・親のどちらかの端に含むリレーションは列ペアがすべて外れ、作り直すまで外部キーを作らない（応答がそのリレーションを名指しする）。削除カラムを参照する名前付きクエリは書き換えず、応答がクエリごとに何がその列を参照しているかを名指しする。そのカラムからパラメータの型を借りるほかのテーブルのクエリも「テーブル.クエリ」で名指しする（`set_query` で直すか `remove_query` で消す） |
 | `set_entity_property` | `table_name` ✅, `new_table_name`, `memo`, `description` | テーブルの名前・メモ・説明を変更する（いずれか 1 つ以上を指定）。空の `new_table_name` と、ほかのテーブルと大文字小文字を区別せずに同じ名前はエラー。自分の名前の大文字小文字だけを変えるのはよい。失敗した呼び出しは、指定したどのプロパティも変えない |
 | `set_column_property` | `table_name` ✅, `column_name` ✅, `description`, `data_type`, `is_nullable` | カラムの説明・データ型・NULL 許容を変更する（いずれか 1 つ以上を指定）。[詳細](#set_column_property) |
 | `add_relationship` | `source_table` ✅, `target_table` ✅, `relationship_type` ✅（`OneToOne` / `OneToMany` / `ManyToMany`）, `source_columns`, `target_columns`, `constraint_name`, `is_logical`, `exclude_from_graph_save` | 2 テーブル間に外部キーを追加する。[詳細](#add_relationship) |
@@ -197,8 +197,11 @@ stdio トランスポートに対応した MCP クライアントであれば利
   `implementation` = `sql` のとき使用。
   コード生成が生 SQL の実装を作るのは `sqlserver` と `sqlite` だけです。`postgresql`・`mysql`・`oracle` の SQL は保存し、その方言ではメソッドが手で実装する契約として生成されることを警告します。
   `returns` = `single` では、生成するメソッドが SQL の返す行をすべて読んで先頭の 1 行を採るので、SQL の側で絞ってください（`TOP 1` / `LIMIT 1`）。
-- `parameters`：`{ name` ✅ `, type, source_column, is_list, omit_when, allow_null }` の配列。
-  `type`（方言中立トークン）と `source_column`（このテーブルの列。その生成型を使う）のどちらか一方を指定する。
+- `parameters`：`{ name` ✅ `, type, source_column, source_table, is_list, omit_when, allow_null }` の配列。
+  `type`（方言中立トークン）と `source_column`（その生成型を使う列）のどちらか一方を指定する。
+  `source_column` はこのテーブルの列を指す。
+  ほかのテーブルの列から型を借りるとき（このテーブルが参照するテーブルの主キーなど）は、`source_table` でそのテーブルを指定する。
+  `source_table` は `source_column` と組で使い、`list_queries` はそのパラメータを `column Customer.Id` のように示す（[簡易 DSL と名前付きクエリの制約](code-generation.ja.md#簡易-dsl-と名前付きクエリの制約)）。
   `omit_when` は、引数が `null`（`null`）か、`null` か空文字列（`null_or_empty`・リストでない文字列だけ）のとき、このパラメータを使う条件の項を外す（[省略できるパラメータ](code-generation.ja.md#省略できるパラメータ)）。
   省くと常にパラメータを使う。
   `implementation` = `dsl` のときだけ使え、最も外側の `AND` の項と、その項になっている `OR` の群の選択肢でだけ使える。
@@ -213,6 +216,7 @@ stdio トランスポートに対応した MCP クライアントであれば利
 - `result_type_name` / `fields`：`returns` = `projection` のとき必須。
   `returns` = `projection` のときだけ使え、`scalar_type` は `returns` = `scalar` のときだけ使える。
   `fields` は `{ name` ✅ `, type, source_column, is_nullable }` の配列（`type` / `source_column` はどちらか一方）。
+  フィールドはこのテーブルの列を写すので、`source_table` を受け付けない。
 - `includes`：結果の行と一緒に読むナビゲーションを指定する `{ table` ✅ `, constraint_name }` の配列。
   深さは 1（[名前付きクエリで一緒に読むナビゲーション](code-generation.ja.md#名前付きクエリで一緒に読むナビゲーション)）。
   `returns` = `list` か `single` で、`implementation` = `dsl` のときだけ使える。

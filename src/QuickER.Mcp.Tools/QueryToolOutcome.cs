@@ -116,8 +116,14 @@ public enum QueryToolDiagnosticCode
     /// <summary>パラメータの type / source_column がちょうど 1 つでない</summary>
     ParameterTypeSourceExclusive,
 
-    /// <summary>パラメータの source_column が所属テーブルに無い</summary>
+    /// <summary>パラメータの source_column が source_table の表（省略はクエリの表）に無い</summary>
     ParameterSourceColumnNotFound,
+
+    /// <summary>パラメータの source_table が図に無い（<see cref="QueryToolDiagnostic.Table"/>＝入力の表名）</summary>
+    ParameterSourceTableNotFound,
+
+    /// <summary>パラメータの source_table が source_column なしで書かれている</summary>
+    ParameterSourceTableWithoutColumn,
 
     /// <summary>パラメータの omit_when が受け付ける値（null・null_or_empty）でない</summary>
     ParameterInvalidOmitWhen,
@@ -148,6 +154,9 @@ public enum QueryToolDiagnosticCode
 
     /// <summary>射影フィールドの source_column が所属テーブルに無い</summary>
     ProjectionFieldSourceColumnNotFound,
+
+    /// <summary>射影フィールドに source_table が書かれている（射影フィールドはクエリの表の列だけを写す）</summary>
+    ProjectionFieldSourceTableNotAccepted,
 
     /// <summary>未知の SQL 方言名（implementation=sql ならエラー・それ以外は警告）</summary>
     UnknownSqlDialect,
@@ -302,6 +311,7 @@ public sealed record QueryListingInclude(
 /// <param name="IsList">リスト（IN）パラメータか</param>
 /// <param name="OmitWhen">省略できるパラメータの印</param>
 /// <param name="AllowNull">null を許す印</param>
+/// <param name="SourceTableName">型を借りる列の表名（クエリの表の列か、解決できなければ null）</param>
 public sealed record QueryListingParameter(
     string Name,
     string? Type,
@@ -309,7 +319,8 @@ public sealed record QueryListingParameter(
     string? ColumnName,
     bool IsList,
     QueryParameterOmission OmitWhen,
-    bool AllowNull
+    bool AllowNull,
+    string? SourceTableName = null
 );
 
 /// <summary>list_queries の並び順要約</summary>

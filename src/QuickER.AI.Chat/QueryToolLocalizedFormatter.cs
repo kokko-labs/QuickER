@@ -158,6 +158,15 @@ public static class QueryToolLocalizedFormatter
                 d.Column,
                 d.Table
             ),
+            QueryToolDiagnosticCode.ParameterSourceTableNotFound => string.Format(
+                Strings.QueryTool_Diag_ParameterSourceTableNotFound,
+                d.Name,
+                d.Table
+            ),
+            QueryToolDiagnosticCode.ParameterSourceTableWithoutColumn => string.Format(
+                Strings.QueryTool_Diag_ParameterSourceTableWithoutColumn,
+                d.Name
+            ),
             QueryToolDiagnosticCode.ParameterInvalidOmitWhen => string.Format(
                 Strings.QueryTool_Diag_ParameterInvalidOmitWhen,
                 d.Name,
@@ -191,6 +200,10 @@ public static class QueryToolLocalizedFormatter
                 d.Name,
                 d.Column,
                 d.Table
+            ),
+            QueryToolDiagnosticCode.ProjectionFieldSourceTableNotAccepted => string.Format(
+                Strings.QueryTool_Diag_ProjectionFieldSourceTableNotAccepted,
+                d.Name
             ),
             QueryToolDiagnosticCode.UnknownSqlDialect => string.Format(
                 Strings.QueryTool_Diag_UnknownSqlDialect,
@@ -387,10 +400,12 @@ public static class QueryToolLocalizedFormatter
     /// <summary>パラメータ 1 件を「名前: 型（または列参照）［(list)］」に整形する</summary>
     private static string DescribeParameter(QueryListingParameter parameter)
     {
+        // ほかの表の列から借りたパラメータは「表.列」で書く（クエリの表の列は列名だけ）
         var typeText = parameter.IsColumnReference
             ? string.Format(
                 Strings.QueryTool_ColumnRef,
-                parameter.ColumnName ?? Strings.QueryTool_Unknown
+                (parameter.SourceTableName is { } table ? table + "." : string.Empty)
+                    + (parameter.ColumnName ?? Strings.QueryTool_Unknown)
             )
             : parameter.Type ?? Strings.QueryTool_Untyped;
         var list = parameter.IsList ? Strings.QueryTool_ListSuffix : string.Empty;

@@ -121,6 +121,10 @@ public static class QueryToolEnglishFormatter
                 $"Parameter '{d.Name}' must specify exactly one of 'type' or 'source_column'.",
             QueryToolDiagnosticCode.ParameterSourceColumnNotFound =>
                 $"Parameter '{d.Name}': source_column '{d.Column}' not found in table '{d.Table}'.",
+            QueryToolDiagnosticCode.ParameterSourceTableNotFound =>
+                $"Parameter '{d.Name}': source_table '{d.Table}' not found.",
+            QueryToolDiagnosticCode.ParameterSourceTableWithoutColumn =>
+                $"Parameter '{d.Name}': source_table requires source_column.",
             QueryToolDiagnosticCode.ParameterInvalidOmitWhen =>
                 $"Parameter '{d.Name}': omit_when must be 'null' or 'null_or_empty' (got '{d.Detail}').",
             QueryToolDiagnosticCode.ScalarRequiresScalarType =>
@@ -141,6 +145,8 @@ public static class QueryToolEnglishFormatter
                 $"Projection field '{d.Name}' must specify exactly one of 'type' or 'source_column'.",
             QueryToolDiagnosticCode.ProjectionFieldSourceColumnNotFound =>
                 $"Projection field '{d.Name}': source_column '{d.Column}' not found in table '{d.Table}'.",
+            QueryToolDiagnosticCode.ProjectionFieldSourceTableNotAccepted =>
+                $"Projection field '{d.Name}': source_table is not accepted; a projection field takes a column of the query's own table.",
             QueryToolDiagnosticCode.UnknownSqlDialect =>
                 $"Unknown SQL dialect '{d.Dialect}' (must be one of: {string.Join(", ", DialectNames.All)}).",
             QueryToolDiagnosticCode.SqlDialectNotString =>
@@ -267,8 +273,9 @@ public static class QueryToolEnglishFormatter
     /// <summary>パラメータ 1 件を「名前: 型（または列参照）［(list)］」に整形する</summary>
     private static string DescribeParameter(QueryListingParameter parameter)
     {
+        // ほかの表の列から借りたパラメータは「表.列」で書く（クエリの表の列は列名だけ）
         var typeText = parameter.IsColumnReference
-            ? $"column {parameter.ColumnName ?? "(unknown)"}"
+            ? $"column {(parameter.SourceTableName is { } table ? table + "." : string.Empty)}{parameter.ColumnName ?? "(unknown)"}"
             : parameter.Type ?? "(untyped)";
         var list = parameter.IsList ? " (list)" : string.Empty;
         // 印は set_query の引数 omit_when・allow_null の綴りで書く（そのまま書き戻せる）

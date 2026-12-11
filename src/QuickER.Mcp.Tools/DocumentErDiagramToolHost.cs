@@ -462,6 +462,19 @@ public static partial class DocumentErDiagramToolHost
             return (DescribeTableNotFound(tableName), false);
         }
 
+        // ほかのテーブルのクエリが削除するテーブルの列から型を借りるパラメータ（クエリは書き換えず、応答で名指しする。
+        // GUI のツールと同じ判定と文。テーブル名は削除の前の図から引く）
+        var borrowingReferences = QueryColumnReferences.FindForRemovedTables(
+            schema.Queries,
+            new HashSet<Guid> { entity.Id },
+            entity.Columns.Select(column => column.Id).ToHashSet()
+        );
+        var borrowingNote = QueryColumnReferences.DescribeRemovedTable(
+            entity.TableName,
+            borrowingReferences,
+            QueryColumnReferences.TableNameLookup(schema.Entities)
+        );
+
         // 削除エンティティを端点に持つリレーションも併せて除去する（孤立した線を残さない）
         schema.Relationships.RemoveAll(r =>
             r.SourceEntityId == entity.Id || r.TargetEntityId == entity.Id
@@ -478,12 +491,12 @@ public static partial class DocumentErDiagramToolHost
         // 孤児になったレイアウトエントリを削除する（ファイルを清潔に保つ）
         document.Layout?.Remove(entity.Id);
 
-        return removedQueryNames.Count == 0
-            ? ($"Removed table '{tableName}'.", true)
-            : (
-                $"Removed table '{tableName}' along with its named queries: {string.Join(", ", removedQueryNames)}.",
-                true
-            );
+        var removed =
+            removedQueryNames.Count == 0
+                ? $"Removed table '{tableName}'."
+                : $"Removed table '{tableName}' along with its named queries: {string.Join(", ", removedQueryNames)}.";
+
+        return (borrowingNote is null ? removed : $"{removed} {borrowingNote}", true);
     }
 
     /// <summary>指定テーブルへカラムを追加する</summary>
@@ -623,7 +636,9 @@ public static partial class DocumentErDiagramToolHost
             QueryColumnReferences.DescribeRemovedColumn(
                 entity.TableName,
                 column.Name,
-                queryReferences
+                entity.Id,
+                queryReferences,
+                QueryColumnReferences.TableNameLookup(document.Schema.Entities)
             ),
         ];
 

@@ -253,6 +253,7 @@ internal static partial class CodegenCases
                 .. QueryIncludeGraphRows(),
                 .. QueryOptionalRows(),
                 .. QueryAllowNullRows(),
+                .. QueryParameterBorrowRows(),
                 .. ReferenceCheckRows(),
             ]
         );

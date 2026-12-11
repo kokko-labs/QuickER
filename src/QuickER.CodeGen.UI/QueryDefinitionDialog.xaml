@@ -372,7 +372,7 @@
                             <Grid Margin="0,3">
                               <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="160" />
+                                <ColumnDefinition Width="170" />
                                 <ColumnDefinition Width="120" />
                                 <ColumnDefinition Width="Auto" />
                               </Grid.ColumnDefinitions>
@@ -389,6 +389,7 @@
                                 SelectedValuePath="Id"
                                 SelectedValue="{Binding SourceColumnId}"
                                 ItemsSource="{Binding DataContext.AvailableColumnsWithNone, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                AutomationProperties.AutomationId="QueryField_FieldSourceColumn"
                               />
                               <TextBox
                                 Grid.Column="2"
@@ -432,7 +433,7 @@
                             <Grid Margin="0,3">
                               <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="140" />
+                                <ColumnDefinition Width="226" />
                                 <ColumnDefinition Width="120" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
@@ -445,14 +446,15 @@
                                 Style="{StaticResource FormInput}"
                                 Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
                               />
-                              <!-- 型付けの参照元列（「なし」＝型トークンで手入力。列を選ぶと VO 有効時は VO 型の引数になる） -->
+                              <!-- 型付けの参照元列（「なし」＝型トークンで手入力。図のどの表の列も選べ、列を選ぶと VO 有効時はその列の VO 型の引数になる） -->
                               <ComboBox
                                 Grid.Column="1"
                                 Margin="0,0,6,0"
                                 DisplayMemberPath="Name"
                                 SelectedValuePath="Id"
                                 SelectedValue="{Binding SourceColumnId}"
-                                ItemsSource="{Binding DataContext.AvailableColumnsWithNone, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                ItemsSource="{Binding DataContext.ParameterColumnChoices, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                AutomationProperties.AutomationId="QueryField_ParamSourceColumn"
                               />
                               <TextBox
                                 Grid.Column="2"
@@ -471,7 +473,7 @@
                               <ComboBox
                                 Grid.Column="4"
                                 Margin="0,0,6,0"
-                                Width="180"
+                                Width="160"
                                 DisplayMemberPath="Label"
                                 SelectedValuePath="Value"
                                 SelectedValue="{Binding OmitWhen}"

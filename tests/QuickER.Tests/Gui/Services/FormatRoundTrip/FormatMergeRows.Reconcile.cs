@@ -392,6 +392,97 @@ internal static partial class FormatMergeRows
                 ),
             Merge(
                     FormatMergePath.Reconcile,
+                    "merge-reconcile-cross-table-parameter-source-survives",
+                    "生存クエリ: パラメータが型を借りるほかの表の列がマージ後の図にあれば温存される"
+                )
+                .Current(() =>
+                {
+                    var customerKey = Col("Id");
+                    var customer = Ent("Customer", customerKey);
+                    var order = Ent("Order", Col("CustomerId"));
+                    return new ErDiagram
+                    {
+                        Entities = { customer, order },
+                        Queries =
+                        {
+                            new QueryDefinition
+                            {
+                                Name = "GetByCustomer",
+                                EntityId = order.Id,
+                                Condition = "CustomerId = @customerId",
+                                Parameters =
+                                {
+                                    new QueryParameter
+                                    {
+                                        Name = "customerId",
+                                        SourceColumnId = customerKey.Id,
+                                    },
+                                },
+                            },
+                        },
+                    };
+                })
+                .Imported(() =>
+                    new ErDiagram
+                    {
+                        Entities = { Ent("Customer", Col("Id")), Ent("Order", Col("CustomerId")) },
+                    }
+                )
+                .PreserveMemo()
+                .Expect(e =>
+                    e.Merged.Count("Surviving *", 1)
+                        .Single("Surviving GetByCustomer")
+                        .None("Broken *")
+                ),
+            Merge(
+                    FormatMergePath.Reconcile,
+                    "merge-reconcile-lost-cross-table-parameter-source-breaks-query",
+                    "壊れクエリ: パラメータが型を借りるほかの表の列が失われると壊れる（クエリの表の列が全部そろっていても）"
+                )
+                .Current(() =>
+                {
+                    var customerKey = Col("Id");
+                    var customer = Ent("Customer", customerKey);
+                    var order = Ent("Order", Col("CustomerId"));
+                    return new ErDiagram
+                    {
+                        Entities = { customer, order },
+                        Queries =
+                        {
+                            new QueryDefinition
+                            {
+                                Name = "GetByCustomer",
+                                EntityId = order.Id,
+                                Condition = "CustomerId = @customerId",
+                                Parameters =
+                                {
+                                    new QueryParameter
+                                    {
+                                        Name = "customerId",
+                                        SourceColumnId = customerKey.Id,
+                                    },
+                                },
+                            },
+                        },
+                    };
+                })
+                // 取込結果では Order は一致するが、型を借りる Customer の列がリネームされている
+                .Imported(() =>
+                    new ErDiagram
+                    {
+                        Entities =
+                        {
+                            Ent("Customer", Col("CustomerNo")),
+                            Ent("Order", Col("CustomerId")),
+                        },
+                    }
+                )
+                .PreserveMemo()
+                .Expect(e =>
+                    e.Merged.None("Surviving *").Count("Broken *", 1).Single("Broken GetByCustomer")
+                ),
+            Merge(
+                    FormatMergePath.Reconcile,
                     "merge-reconcile-empty-current-no-matches",
                     "空図 no-op: 一致なしで全新規、クエリだけ残った図でも壊れとして安全に扱う"
                 )

@@ -377,7 +377,7 @@
     <value>Named query '{0}' was skipped because its target entity was not found.</value>
   </data>
   <data name="CodeGen_Query_DanglingParameterColumn" xml:space="preserve">
-    <value>Named query '{0}' was skipped because the source column of parameter '{1}' was not found in the target entity.</value>
+    <value>Named query '{0}' was skipped because the source column of parameter '{1}' is not in the diagram.</value>
   </data>
   <data name="CodeGen_Query_DanglingFieldColumn" xml:space="preserve">
     <value>Named query '{0}' was skipped because the source column of projection field '{1}' was not found in the target entity.</value>
@@ -494,7 +494,7 @@
     <value>Named query '{0}': the source column referenced by field '{1}' does not exist on the entity.</value>
   </data>
   <data name="CodeGen_Query_ParameterColumnNotFound" xml:space="preserve">
-    <value>Named query '{0}': the source column referenced by parameter '{1}' does not exist on the entity.</value>
+    <value>Named query '{0}': the source column referenced by parameter '{1}' does not exist in the diagram.</value>
   </data>
   <data name="CodeGen_Query_DuplicateResultTypeName" xml:space="preserve">
     <value>Named query '{0}': result type name '{1}' is already used by another query. Result type names must be unique within the generated namespace.</value>

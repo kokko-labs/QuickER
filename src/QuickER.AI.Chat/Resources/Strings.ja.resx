@@ -348,6 +348,12 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
   <data name="QueryTool_Diag_ParameterSourceColumnNotFound" xml:space="preserve">
     <value>パラメータ '{0}': source_column '{1}' がテーブル '{2}' に見つかりません。</value>
   </data>
+  <data name="QueryTool_Diag_ParameterSourceTableNotFound" xml:space="preserve">
+    <value>パラメータ '{0}': source_table '{1}' が見つかりません。</value>
+  </data>
+  <data name="QueryTool_Diag_ParameterSourceTableWithoutColumn" xml:space="preserve">
+    <value>パラメータ '{0}': source_table には source_column が必要です。</value>
+  </data>
   <data name="QueryTool_Diag_ParameterInvalidOmitWhen" xml:space="preserve">
     <value>パラメータ '{0}': omit_when は 'null' か 'null_or_empty' で指定してください（指定は '{1}'）。</value>
   </data>
@@ -377,6 +383,9 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
   </data>
   <data name="QueryTool_Diag_ProjectionFieldSourceColumnNotFound" xml:space="preserve">
     <value>射影フィールド '{0}': source_column '{1}' がテーブル '{2}' に見つかりません。</value>
+  </data>
+  <data name="QueryTool_Diag_ProjectionFieldSourceTableNotAccepted" xml:space="preserve">
+    <value>射影フィールド '{0}': source_table は受け付けません。射影フィールドはクエリのテーブルの列を写します。</value>
   </data>
   <data name="QueryTool_Diag_UnknownSqlDialect" xml:space="preserve">
     <value>未知の SQL 方言 '{0}' です（{1} のいずれか）。</value>

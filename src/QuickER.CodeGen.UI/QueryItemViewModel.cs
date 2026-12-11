@@ -25,6 +25,9 @@ public partial class QueryItemViewModel : ObservableObject
     /// <summary>列名解決・条件検証・シグネチャプレビューに使う図のエンティティ一覧</summary>
     private readonly IReadOnlyList<Entity> _entities;
 
+    /// <summary>パラメータが型を借りる列の引き当て（図のどの表の列でもよい）</summary>
+    private readonly QueryParameterSources _parameterSources;
+
     /// <summary>Include の候補の解決に使う図のリレーション一覧</summary>
     private readonly IReadOnlyList<Relationship> _relationships;
 
@@ -64,6 +67,7 @@ public partial class QueryItemViewModel : ObservableObject
 
         Id = source.Id;
         _entities = entities;
+        _parameterSources = QueryParameterSources.Of(entities);
         _relationships = relationships ?? [];
         _notifyParent = notifyParent;
         _toCanonicalToken = toCanonicalToken;
@@ -94,7 +98,7 @@ public partial class QueryItemViewModel : ObservableObject
                 // 列参照（Type は保存されない）の表示用型トークンは SourceColumnId 設定時に列から導出される
                 Parameters.Add(
                     Track(
-                        new QueryParameterViewModel(DeriveFieldToken, DeriveCanonicalToken)
+                        new QueryParameterViewModel(DeriveParameterToken, DeriveCanonicalToken)
                         {
                             Name = parameter.Name,
                             Type = parameter.Type ?? string.Empty,
@@ -137,6 +141,7 @@ public partial class QueryItemViewModel : ObservableObject
             }
 
             RebuildAvailableColumns();
+            RebuildParameterColumnChoices();
             RebuildIncludeOptions(source.Includes);
         }
         finally
@@ -218,6 +223,9 @@ public partial class QueryItemViewModel : ObservableObject
 
     /// <summary>射影フィールドの参照元列ドロップダウン用の選択肢（先頭に「なし＝自由フィールド」）</summary>
     public ObservableCollection<ColumnChoice> AvailableColumnsWithNone { get; } = new();
+
+    /// <summary>パラメータの型の参照元列ドロップダウン用の選択肢（「なし」→ クエリの表の列 → ほかの表の列）</summary>
+    public ObservableCollection<ParameterColumnChoice> ParameterColumnChoices { get; } = new();
 
     // ===== 条件検証 =====
 
@@ -420,6 +428,7 @@ public partial class QueryItemViewModel : ObservableObject
     partial void OnEntityIdChanged(Guid value)
     {
         RebuildAvailableColumns();
+        RebuildParameterColumnChoices();
         ClearStaleColumnReferences();
 
         // 別の表のナビゲーションは引き継げないので、新しい表の候補を選択なしで作り直す
@@ -432,6 +441,7 @@ public partial class QueryItemViewModel : ObservableObject
 
     /// <summary>エンティティ変更後、新しいエンティティに存在しない列参照を掃除する</summary>
     /// <remarks>
+    /// パラメータの参照元列は図のどの表の列でもよいので、図にある列の参照は残し、図に無い列の参照だけを解除する。
     /// 並び順行は列参照そのものが本体のため行ごと取り除き、射影フィールドは参照元列を
     /// 「なし（自由フィールド）」へ解除する（名前は保持し、型トークンは列を選ぶ前の値か外した列の型の中立トークンになる）。旧参照を残すと
     /// ドロップダウンが空欄のまま確定でき、生成時まで気づけない壊れた定義になるため。
@@ -455,12 +465,13 @@ public partial class QueryItemViewModel : ObservableObject
             }
         }
 
-        // 列参照で型付けされたパラメータも同様に「トークン型付け」へ解除する（名前は保持・型は射影フィールドと同じ規則）
+        // パラメータは図のどの表の列からも型を借りられるので、図にある列の参照は表を切り替えても残す。
+        // 図に無い列の参照だけを射影フィールドと同じ規則で「トークン型付け」へ解除する
         foreach (var parameter in Parameters)
         {
             if (
                 parameter.SourceColumnId is { } parameterColumnId
-                && !validIds.Contains(parameterColumnId)
+                && !ResolvesParameterSource(parameterColumnId)
             )
             {
                 parameter.SourceColumnId = null;
@@ -564,7 +575,7 @@ public partial class QueryItemViewModel : ObservableObject
     {
         Parameters.Add(
             Track(
-                new QueryParameterViewModel(DeriveFieldToken, DeriveCanonicalToken)
+                new QueryParameterViewModel(DeriveParameterToken, DeriveCanonicalToken)
                 {
                     Name = "param",
                     Type = "int32",
@@ -1025,6 +1036,93 @@ public partial class QueryItemViewModel : ObservableObject
         }
     }
 
+    /// <summary>パラメータの型の参照元列の選択肢を、今のクエリの表に合わせて並べ直す</summary>
+    /// <remarks>
+    /// <para>
+    /// 並びは「なし」→ クエリの表の列（列名だけ）→ ほかの表の列（「表.列」。表は図の並び・列は表の列の並び）。
+    /// よく使うクエリの表の列を先頭に置き、借りる列はその後ろから選ばせる。
+    /// </para>
+    /// <para>
+    /// 選択肢は列の Id ごとに 1 つのインスタンスを使い続け、表示名の書き換えと Move だけで並べ直す。
+    /// 作り直す（Clear して足す）と、選択中の借りた列が一度 ItemsSource から外れ、ComboBox が null を書き戻して
+    /// 表を切り替えただけで参照が消える。図の表と列はダイアログを開いている間変わらないので、集合は変わらない。
+    /// </para>
+    /// </remarks>
+    private void RebuildParameterColumnChoices()
+    {
+        var existing = ParameterColumnChoices
+            .Where(choice => choice.Id is not null)
+            .ToDictionary(choice => choice.Id!.Value);
+        var ordered = new List<ParameterColumnChoice>
+        {
+            ParameterColumnChoices.FirstOrDefault(choice => choice.Id is null)
+                ?? new ParameterColumnChoice(null, Strings.QueryDialog_FieldSourceNone),
+        };
+        var own = _entities.FirstOrDefault(entity => entity.Id == EntityId);
+
+        void Append(Column column, string name)
+        {
+            if (existing.TryGetValue(column.Id, out var choice))
+            {
+                choice.Name = name;
+            }
+            else
+            {
+                choice = new ParameterColumnChoice(column.Id, name);
+                existing.Add(column.Id, choice);
+            }
+
+            if (!ordered.Contains(choice))
+            {
+                ordered.Add(choice);
+            }
+        }
+
+        foreach (var column in own?.Columns ?? [])
+        {
+            Append(column, column.Name);
+        }
+
+        foreach (var entity in _entities.Where(entity => !ReferenceEquals(entity, own)))
+        {
+            foreach (var column in entity.Columns)
+            {
+                Append(column, $"{entity.TableName}.{column.Name}");
+            }
+        }
+
+        for (var index = 0; index < ordered.Count; index++)
+        {
+            var current = ParameterColumnChoices.IndexOf(ordered[index]);
+
+            if (current < 0)
+            {
+                ParameterColumnChoices.Insert(index, ordered[index]);
+            }
+            else if (current != index)
+            {
+                ParameterColumnChoices.Move(current, index);
+            }
+        }
+
+        while (ParameterColumnChoices.Count > ordered.Count)
+        {
+            ParameterColumnChoices.RemoveAt(ParameterColumnChoices.Count - 1);
+        }
+    }
+
+    /// <summary>パラメータの参照元列が図にあるか（判定は <see cref="QueryParameterSources"/>。図のどの表の列でもよい）</summary>
+    /// <param name="columnId">列の Id</param>
+    internal bool ResolvesParameterSource(Guid columnId) =>
+        _parameterSources.TryFind(columnId, out _, out _);
+
+    /// <summary>パラメータの参照元列 ID から型の表示（借りた列の宣言型）を導出する（図に無い列は null）</summary>
+    /// <param name="columnId">列の Id（null は導出しない）</param>
+    private string? DeriveParameterToken(Guid? columnId) =>
+        columnId is { } id && _parameterSources.TryFind(id, out _, out var column)
+            ? column.DataType
+            : null;
+
     /// <summary>参照元列 ID から射影フィールドの型トークン（列の宣言型）を導出する</summary>
     /// <remarks>
     /// 列サブセット射影の型は生成時に列型から解決されるため、ここでは表示用に列の宣言型を写す。
@@ -1109,7 +1207,7 @@ public partial class QueryItemViewModel : ObservableObject
             // 列参照型付けは列の宣言型からの近似（VO 有効時の実際の型は生成時に確定する）
             var type = QueryTypeTokenFormatter.ToCSharpType(
                 parameter.SourceColumnId is { } sourceColumnId
-                    ? DeriveFieldToken(sourceColumnId) ?? parameter.Type
+                    ? DeriveParameterToken(sourceColumnId) ?? parameter.Type
                     : parameter.Type
             );
             var name = string.IsNullOrWhiteSpace(parameter.Name)

@@ -329,6 +329,206 @@ public class QueryDefinitionDialogViewTests
         });
     }
 
+    /// <summary>選択の欄の幅の行の表（Id → 欄の AutomationId とカルチャ）</summary>
+    private static readonly Dictionary<
+        string,
+        (string AutomationId, string Culture)
+    > ChoiceWidthRows = new()
+    {
+        ["param-omit-when-en"] = ("QueryField_ParamOmitWhen", "en-US"),
+        ["param-omit-when-ja"] = ("QueryField_ParamOmitWhen", "ja-JP"),
+        ["param-source-column-en"] = ("QueryField_ParamSourceColumn", "en-US"),
+        ["param-source-column-ja"] = ("QueryField_ParamSourceColumn", "ja-JP"),
+        ["field-source-column-en"] = ("QueryField_FieldSourceColumn", "en-US"),
+        ["field-source-column-ja"] = ("QueryField_FieldSourceColumn", "ja-JP"),
+    };
+
+    /// <summary>選択の欄の幅の行の Id</summary>
+    public static TheoryData<string> ChoiceWidthRowIds => [.. ChoiceWidthRows.Keys];
+
+    /// <summary>
+    /// 選択の欄（パラメータの省略の印・パラメータの参照元列・射影フィールドの参照元列）に、そのカルチャの最も長い選択肢を
+    /// 入れた ComboBox の望む幅が、ダイアログの欄の幅に収まることを検証する
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 選択肢の文はカルチャの resx から読み（省略の印の 3 つと「なし」）、列の選択肢は図の名前（パラメータはほかの表の列の
+    /// <c>sales.customers.customer_name</c>＝スキーマで修飾した表の列を含む）を実ウィンドウの ComboBox から読む。測る ComboBox は実ウィンドウの欄と同じ
+    /// スタイル・フォント・余白で作り、選んだ項目の幅で望む幅を出す（WPF の ComboBox は選択中の項目で幅を決める）。
+    /// </para>
+    /// <para>
+    /// 選択肢の文を長くするか欄を狭めると、文が黙って切れる。スクリーンショットは次の変更を見張れないので、この表が見張る。
+    /// </para>
+    /// </remarks>
+    [Theory(DisplayName = "選択の欄は、そのカルチャの最も長い選択肢が切れずに収まる幅を持つ")]
+    [MemberData(nameof(ChoiceWidthRowIds))]
+    public void ChoiceFields_FitLongestChoice(string id)
+    {
+        var (automationId, cultureName) = ChoiceWidthRows[id];
+        var culture = new System.Globalization.CultureInfo(cultureName);
+        var resources = QuickER.CodeGen.UI.Resources.Strings.ResourceManager;
+        var none = resources.GetString("QueryDialog_FieldSourceNone", culture)!;
+
+        WpfApplicationTestSupport.RunSta(() =>
+        {
+            var orders = new Entity { TableName = "orders" };
+            var orderCustomer = new Column { Name = "customer_id", DataType = "int" };
+            orders.Columns.Add(
+                new Column
+                {
+                    Name = "order_id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                }
+            );
+            orders.Columns.Add(orderCustomer);
+            var customers = new Entity { TableName = "sales.customers" };
+            customers.Columns.Add(
+                new Column
+                {
+                    Name = "customer_id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                }
+            );
+            customers.Columns.Add(
+                new Column { Name = "customer_name", DataType = "nvarchar(100)" }
+            );
+            var query = new QueryDefinition
+            {
+                EntityId = orders.Id,
+                Name = "Search",
+                Returns = QueryReturnShape.Projection,
+                ResultTypeName = "OrderRow",
+                Condition = "customer_id = @customerId",
+                Parameters =
+                {
+                    new QueryParameter { Name = "customerId", Type = "int32" },
+                },
+                Fields =
+                {
+                    new ProjectionField { Name = "CustomerId", SourceColumnId = orderCustomer.Id },
+                },
+            };
+            var viewModel = new QueryDefinitionDialogViewModel(
+                new ErDiagram { Entities = { orders, customers }, Queries = { query } }
+            );
+
+            // BAML ロードは並列テストと競合しないよう直列化する
+            var dialog = WpfApplicationTestSupport.LoadXamlComponent(() =>
+                new QueryDefinitionDialog(viewModel)
+            );
+            // 画面外・非アクティブで表示する（テンプレートの展開と欄の幅の解決のため。フォーカスには触らない）
+            dialog.WindowStartupLocation = WindowStartupLocation.Manual;
+            dialog.Left = -4000;
+            dialog.Top = -4000;
+            dialog.ShowActivated = false;
+            dialog.ShowInTaskbar = false;
+            dialog.Show();
+
+            try
+            {
+                dialog.UpdateLayout();
+                WpfApplicationTestSupport.DoEvents();
+
+                var field = FindByAutomationId(dialog, automationId)
+                    .Should()
+                    .ContainSingle()
+                    .Which.Should()
+                    .BeOfType<ComboBox>()
+                    .Subject;
+                IEnumerable<string> texts = automationId switch
+                {
+                    "QueryField_ParamOmitWhen" =>
+                    [
+                        resources.GetString("QueryDialog_ParamOmitNever", culture)!,
+                        resources.GetString("QueryDialog_ParamOmitWhenNull", culture)!,
+                        resources.GetString("QueryDialog_ParamOmitWhenNullOrEmpty", culture)!,
+                    ],
+                    "QueryField_ParamSourceColumn" =>
+                    [
+                        none,
+                        .. viewModel
+                            .SelectedQuery!.ParameterColumnChoices.Where(c => c.Id is not null)
+                            .Select(c => c.Name),
+                    ],
+                    _ => [none, .. viewModel.SelectedQuery!.AvailableColumns.Select(c => c.Name)],
+                };
+
+                if (automationId == "QueryField_ParamSourceColumn")
+                {
+                    texts
+                        .Should()
+                        .Contain(
+                            "sales.customers.customer_name",
+                            "ほかの表の列を「表.列」で並べる前提"
+                        );
+                }
+
+                var widths = texts
+                    .Select(text => (Text: text, Width: DesiredWidth(field, text)))
+                    .ToList();
+                var widest = widths.MaxBy(entry => entry.Width);
+                widest
+                    .Width.Should()
+                    .BeLessThanOrEqualTo(
+                        field.ActualWidth,
+                        $"行 {id} の最も長い選択肢「{widest.Text}」が欄の幅に収まる"
+                    );
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        });
+    }
+
+    /// <summary>欄の ComboBox と同じスタイル・フォント・余白で、1 つの文を選んだ ComboBox が内容に合わせて取る幅を測る</summary>
+    /// <remarks>
+    /// <para>
+    /// 測る ComboBox は、内容に幅を合わせる画面外のウィンドウの横並びのパネルに置いて表示する。ビジュアルツリーの外で測ると
+    /// テンプレートが当たらず幅が 0 になり、どの欄も収まったことになる。
+    /// </para>
+    /// </remarks>
+    private static double DesiredWidth(ComboBox field, string text)
+    {
+        var probe = new ComboBox
+        {
+            Style = field.Style,
+            FontFamily = field.FontFamily,
+            FontSize = field.FontSize,
+            Padding = field.Padding,
+            VerticalContentAlignment = field.VerticalContentAlignment,
+        };
+        probe.Items.Add(text);
+        probe.SelectedIndex = 0;
+        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        panel.Children.Add(probe);
+        var window = new Window
+        {
+            Content = panel,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            WindowStyle = WindowStyle.None,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -4000,
+            Top = -4000,
+            ShowActivated = false,
+            ShowInTaskbar = false,
+        };
+        window.Show();
+
+        try
+        {
+            window.UpdateLayout();
+
+            return probe.ActualWidth;
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>ビジュアルツリーから AutomationId の一致する要素を全部探す</summary>
     private static List<UIElement> FindByAutomationId(DependencyObject root, string automationId)
     {

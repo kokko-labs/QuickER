@@ -33,6 +33,9 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <summary>エンティティ ID → そのエンティティの名前付きクエリ定義（定義順）</summary>
     private Dictionary<Guid, List<QueryDefinition>> _queriesByEntity = new();
 
+    /// <summary>パラメータが型を借りる列の引き当て（図のどの表の列でもよい）。Build 呼び出し時に図から作る</summary>
+    private QueryParameterSources _queryParameterSources = QueryParameterSources.Of([]);
+
     /// <summary>ビルド全体で射影 DTO 名の重複を検出するための集合（namespace 単位で一意が必要）</summary>
     private readonly HashSet<string> _queryDtoNames = new(StringComparer.Ordinal);
 
@@ -133,6 +136,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// </remarks>
     private static Dictionary<Guid, List<QueryDefinition>> CollectValidQueries(
         ErDiagram diagram,
+        QueryParameterSources parameterSources,
         ICollection<GenerationDiagnostic> diagnostics
     )
     {
@@ -163,13 +167,10 @@ internal sealed partial class CSharpGenerationModelBuilder
 
             var valid = true;
 
-            // 列参照型付けパラメータの参照先列（クエリが属するエンティティの列に限る）
+            // 列参照型付けパラメータの参照先列（図のどの表の列でもよい。射影フィールド・並び順はクエリの表の列に限る）
             foreach (var parameter in query.Parameters)
             {
-                if (
-                    parameter.SourceColumnId is { } parameterColumnId
-                    && !columnIds.Contains(parameterColumnId)
-                )
+                if (!parameterSources.Resolves(parameter))
                 {
                     diagnostics.Add(
                         GenerationDiagnostic.Warning(
@@ -492,8 +493,9 @@ internal sealed partial class CSharpGenerationModelBuilder
 
             if (parameter.SourceColumnId is { } sourceColumnId)
             {
-                // 列参照型付け: その列の生成型（VO 有効なら VO クラス・無効ならプリミティブ）を使う
-                if (!columnBindings.TryGetValue(sourceColumnId, out var sourceBinding))
+                // 列参照型付け: その列の生成型（VO 有効なら VO クラス・無効ならプリミティブ）を使う。
+                // 列はクエリの表に限らず図のどの表の列でもよい（QueryParameterSources）
+                if (!TryGetParameterSourceBinding(sourceColumnId, out var sourceBinding))
                 {
                     diagnostics.Add(
                         GenerationDiagnostic.Error(
@@ -1238,23 +1240,48 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         foreach (var column in entity.Columns)
         {
-            if (!_columnTypes.TryGetValue(column.Id, out var typeInfo))
+            if (BuildQueryColumnBinding(column) is { } binding)
             {
-                continue;
+                bindings[column.Id] = binding;
             }
-
-            var valueObject = ResolveValueObject(column);
-            bindings[column.Id] = new QueryColumnBinding(
-                _nameConverter.ToPropertyName(column.Name),
-                typeInfo.TypeName,
-                valueObject?.ClassName,
-                column.IsNullable,
-                typeInfo.IsReferenceType,
-                valueObject?.IsGuidKey ?? false
-            );
         }
 
         return bindings;
+    }
+
+    /// <summary>パラメータが型を借りる列（図のどの表の列でもよい）の「生成コード上の姿」を引く（図に無い・型の無い列なら false）</summary>
+    private bool TryGetParameterSourceBinding(Guid columnId, out QueryColumnBinding binding)
+    {
+        if (
+            _queryParameterSources.TryFind(columnId, out _, out var column)
+            && BuildQueryColumnBinding(column) is { } found
+        )
+        {
+            binding = found;
+            return true;
+        }
+
+        binding = null!;
+        return false;
+    }
+
+    /// <summary>列 1 本の「生成コード上の姿」（型の辞書に無い列は null）</summary>
+    private QueryColumnBinding? BuildQueryColumnBinding(Column column)
+    {
+        if (!_columnTypes.TryGetValue(column.Id, out var typeInfo))
+        {
+            return null;
+        }
+
+        var valueObject = ResolveValueObject(column);
+        return new QueryColumnBinding(
+            _nameConverter.ToPropertyName(column.Name),
+            typeInfo.TypeName,
+            valueObject?.ClassName,
+            column.IsNullable,
+            typeInfo.IsReferenceType,
+            valueObject?.IsGuidKey ?? false
+        );
     }
 
     /// <summary>

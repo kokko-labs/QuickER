@@ -18,6 +18,13 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **Edit models check references against the stored row** — An edit model and an `EditModelCollection<T>` get `CheckReferencesAsync`, which asks the repository about the values the row was loaded or saved with, not the edited ones. The collection asks about the rows a save would delete and returns those that have references
 - **An edit model collection checks all its rows against the database in one call** — `ValidateUniqueAsync` on an `EditModelCollection<T>` checks each row not marked for removal and returns `Unique` only when every row was confirmed with no duplicate
+- **A named query parameter can take its type from a column of any table** — Pick a column of another table in the query definition dialog, where it is listed as `table.column`, or pass `source_table` with `source_column` to `set_query`, and the argument gets the generated type of that column, value object included. Removing that column or table names the queries that still take their type from it.
+
+### Changed
+
+#### Code generation dialog
+
+- **The English choices for omitting a parameter read "Drop if null" and "Drop if null or empty"** — They replace "Drop when null" and "Drop when null or empty" so that the choice fits the parameter row, whose source column list is wider to show `table.column`.
 
 ## [0.8.0] - 2026-12-10
 

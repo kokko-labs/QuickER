@@ -575,6 +575,18 @@ namespace QuickER.AI.Chat.Resources {
             }
         }
 
+        public static string QueryTool_Diag_ParameterSourceTableNotFound {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_ParameterSourceTableNotFound", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_ParameterSourceTableWithoutColumn {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_ParameterSourceTableWithoutColumn", resourceCulture);
+            }
+        }
+
         public static string QueryTool_Diag_ParameterInvalidOmitWhen {
             get {
                 return ResourceManager.GetString("QueryTool_Diag_ParameterInvalidOmitWhen", resourceCulture);
@@ -632,6 +644,12 @@ namespace QuickER.AI.Chat.Resources {
         public static string QueryTool_Diag_ProjectionFieldSourceColumnNotFound {
             get {
                 return ResourceManager.GetString("QueryTool_Diag_ProjectionFieldSourceColumnNotFound", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_ProjectionFieldSourceTableNotAccepted {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_ProjectionFieldSourceTableNotAccepted", resourceCulture);
             }
         }
 
