@@ -25,6 +25,10 @@ public partial class QueryItemViewModel : ObservableObject
     /// <summary>列名解決・条件検証・シグネチャプレビューに使う図のエンティティ一覧</summary>
     private readonly IReadOnlyList<Entity> _entities;
 
+    /// <summary>図のエンティティ一覧を表の名前の順に並べたもの（パラメータの参照元列のほかの表の並び）</summary>
+    /// <remarks>並べ方は <see cref="QueryDialogTableOrder"/>。図の表はダイアログを開いている間変わらないので、作るときに 1 回並べる。</remarks>
+    private readonly IReadOnlyList<Entity> _entitiesInTableOrder;
+
     /// <summary>パラメータが型を借りる列の引き当て（図のどの表の列でもよい）</summary>
     private readonly QueryParameterSources _parameterSources;
 
@@ -67,6 +71,7 @@ public partial class QueryItemViewModel : ObservableObject
 
         Id = source.Id;
         _entities = entities;
+        _entitiesInTableOrder = QueryDialogTableOrder.Sort(entities);
         _parameterSources = QueryParameterSources.Of(entities);
         _relationships = relationships ?? [];
         _notifyParent = notifyParent;
@@ -251,6 +256,13 @@ public partial class QueryItemViewModel : ObservableObject
     public string EntityName =>
         _entities.FirstOrDefault(e => e.Id == EntityId)?.TableName ?? string.Empty;
 
+    /// <summary>クエリの表が図の表か（偽の間、右ペインは表の欄のほかを使えない）</summary>
+    /// <remarks>
+    /// 作成中のクエリ（表をまだ選んでいない）と、図に無い表を指す既存のクエリ（手で書いた図）が偽になる。
+    /// どちらも表を選ぶまで、名前・説明とほかのカードを使えなくする（表の無いクエリの列の選択肢は空で、編集しても確定できない）。
+    /// </remarks>
+    public bool IsEntityResolved => _entities.Any(e => e.Id == EntityId);
+
     /// <summary>Include を編集できるか（戻り形が一覧・単一で、実装方式が簡易 DSL。判定の正本は生成器と共有）</summary>
     public bool IsIncludeEditable => QueryIncludeRules.SupportsIncludes(Returns, Implementation);
 
@@ -434,6 +446,7 @@ public partial class QueryItemViewModel : ObservableObject
         // 別の表のナビゲーションは引き継げないので、新しい表の候補を選択なしで作り直す
         RebuildIncludeOptions([]);
         OnPropertyChanged(nameof(EntityName));
+        OnPropertyChanged(nameof(IsEntityResolved));
         RaiseSignatureChanged();
         ValidateCondition();
         _notifyParent?.Invoke();
@@ -1039,7 +1052,7 @@ public partial class QueryItemViewModel : ObservableObject
     /// <summary>パラメータの型の参照元列の選択肢を、今のクエリの表に合わせて並べ直す</summary>
     /// <remarks>
     /// <para>
-    /// 並びは「なし」→ クエリの表の列（列名だけ）→ ほかの表の列（「表.列」。表は図の並び・列は表の列の並び）。
+    /// 並びは「なし」→ クエリの表の列（列名だけ）→ ほかの表の列（「表.列」。表は表の名前の順〔<see cref="QueryDialogTableOrder"/>〕・列は表の列の並び）。
     /// よく使うクエリの表の列を先頭に置き、借りる列はその後ろから選ばせる。
     /// </para>
     /// <para>
@@ -1083,7 +1096,7 @@ public partial class QueryItemViewModel : ObservableObject
             Append(column, column.Name);
         }
 
-        foreach (var entity in _entities.Where(entity => !ReferenceEquals(entity, own)))
+        foreach (var entity in _entitiesInTableOrder.Where(entity => !ReferenceEquals(entity, own)))
         {
             foreach (var column in entity.Columns)
             {

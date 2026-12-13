@@ -42,10 +42,20 @@ C# コード生成ダイアログの設定とオプションの往復の規則�
 - 壊すと：隠れた値が図に残り、保存の前の検証（`QueryDefinitionRules.Validate`）が `PagingRequiresList`・`OrderByRequiresList`・`OmissionRequiresDsl`・`AllowNullRequiresSqlOrManual` で断って、画面に出ていない欄のせいで確定できなくなる（例：並び順を付けた簡易 DSL のリストを手動実装の件数に変えると、並び順の欄が見えないまま確定できない）。表示だけを外すと、使えない欄が画面で編集できて保存で消える
 - ガード：`QueryItemViewModelTests.Fields_ShownAndWrittenOnlyWhenUsable`（形の行ごとに、表示の印・書き出した JSON のキーの有無・画面の値の保持・プレビューの引数・保存の前の検証を見る）・`QueryDefinitionDialogViewModelTests.DanglingColumnReference_BlocksOkOnlyWhenFieldShown`（切れた列参照は、並び順・射影を表示する形でだけ確定を止め、隠れる形〔手動実装の件数・生 SQL の一覧・開いた後の切り替え〕では止めずに空で書き出す）・`QueryDefinitionDialogViewTests.Fields_AreVisibleOnlyWhenUsable`（実装方式 × 戻り形の行ごとに、ダイアログを表示して欄の要素を AutomationId で引き、解決した Visibility を値で書いた期待と比べる＝XAML の束縛の取り違えを見る）。mutation 実証済み（書き出しのゲート・プレビューのゲート・実効のページング・表示の印・切れた参照の検査の表示の印を 1 つずつ外す・XAML の欄の束縛を別の印へ付け替える）
 
+## クエリ定義ダイアログの一覧の並びと作成中のクエリ
+
+- 一覧は表ごとのグループ（鍵は表の Id・見出しは表の名前）を表の名前の順（`QueryDialogTableOrder`：大小無視の序数 → 序数 → 図の並び。図に無い表を指すクエリは先頭）に出し、同じ表の中は `Queries` の並びで出す。並べるのは表示だけ（コードビハインドが既定のビューに `QueryListOrder` を当てる）で、OK で書き戻す並び（`Result`）は `Queries` の並びのまま。表の選択肢（`Entities`）と参照元列のほかの表も同じ比べ方で並べる
+  - 表示の並びを `Queries` へ書き戻すと、OK のたびに図のクエリの並び（生成コードのメソッドの並び・`list_queries`）が、利用者が並べ替えていないのに変わる。グループの鍵を表の名前にすると、同じ名前の 2 つの表（手で書いた図）のクエリが 1 つのグループに混ざり、上へ・下へ（表の Id で判定）と食い違う
+- 上へ・下へ（`MoveQueryUpCommand`・`MoveQueryDownCommand`）は、選択中のクエリと向きの側で最も近い同じ表のクエリを `Queries.Move` 2 回で入れ替え、間のほかの表のクエリの位置を変えない。消して足すと ListBox の選択が外れる。実行可否の通知は選択の変更・入れ替えの後・`Revalidate` の 3 か所（実ウィンドウでは表の変更が選択を一度外して復元が通知するので、`Revalidate` の通知の漏れは VM の行でしか見えない）
+- 「追加」は表を選んでいない作成中のクエリ（`DraftQuery`）を作って一覧の選択を外し、表を選ぶまで `Queries` に入れない。右ペインの対象は `EditingQuery`（作成中 ?? 選択）。表を選ぶと `Queries` の末尾へ入れて選び、選択を先に移してから作成中を外すので、`EditingQuery` は同じインスタンスのまま途中で null にならない（フォームが作り直されない）。ほかのクエリを選ぶ・もう一度「追加」・「削除」・OK で黙って捨てる。図に表が無いときは「追加」を押せない（`CanAddQuery`）
+  - 入れると、表の無いクエリが一覧と検証に混ざり、グループの見出しが空になって OK が `QueryDialog_Status_EntityRequired` で止まる
+  - コードビハインドの選択の復元は、作成中のクエリがある間は選び直さない。戻すと「追加」の直後に前のクエリが選ばれ、作成中のクエリが捨てられる
+- 表が図の表でない間（作成中・図に無い表を指す既存のクエリ）、右ペインは表の欄のほか（名前・説明と 2 枚目以降のカード）を使えない（`QueryItemViewModel.IsEntityResolved` を XAML の `IsEnabled` に結ぶ）
+- ガード：`QueryDefinitionDialogViewModelTests.Operations_KeepListOrderAndResult`（行の表 `QueryDialogOperationRows` の行ごとに、表の選択肢の並び・表示の順・書き戻す並びと、どの操作の後も同じ表が続けて並ぶ・上へ・下への実行可否の通知・作成中のクエリと右ペインの対象・追加と削除の実行可否・右ペインの対象の通知）・`QueryDefinitionDialogEntityChangeViewTests.Operations_ShowInRealizedList`（同じ行を実ウィンドウで流し、グループと見出しの並び・ListBox の選択・動かす間に選択が外れない・↑↓ のボタンの `IsEnabled`・右ペインの欄の `IsEnabled`・作成中のクエリが一覧へ入るときにフォームが作り直されない）・`QueryDefinitionDialogViewTests.QueryListButtons_FitPane`（ボタンの並びが ja / en で左のペインに収まる）・`QueryDefinitionDialogViewTests.FormPane_IsCollapsed_WhenNoQuerySelected`。mutation 実証済み
 
 ## クエリ定義ダイアログのパラメータの参照元列
 
-- パラメータの型の参照元列の選択肢（`QueryItemViewModel.ParameterColumnChoices`）は「なし」→ クエリの表の列（列名だけ）→ ほかの表の列（「表.列」。表は図の並び・列は表の列の並び）。借りられる範囲は `QueryParameterSources`（→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「パラメータが型を借りる列」）で、型の表示とシグネチャのプレビュー（`DeriveParameterToken`）・表の切り替えの掃除・確定の前の切れた参照の検査（`ResolvesParameterSource`）が同じ引き当てを通す。射影フィールドと並び順の選択肢（`AvailableColumns`・`AvailableColumnsWithNone`）はクエリの表の列だけ
+- パラメータの型の参照元列の選択肢（`QueryItemViewModel.ParameterColumnChoices`）は「なし」→ クエリの表の列（列名だけ）→ ほかの表の列（「表.列」。表は表の名前の順〔`QueryDialogTableOrder`〕・列は表の列の並び）。借りられる範囲は `QueryParameterSources`（→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「パラメータが型を借りる列」）で、型の表示とシグネチャのプレビュー（`DeriveParameterToken`）・表の切り替えの掃除・確定の前の切れた参照の検査（`ResolvesParameterSource`）が同じ引き当てを通す。射影フィールドと並び順の選択肢（`AvailableColumns`・`AvailableColumnsWithNone`）はクエリの表の列だけ
 - 選択肢は列の Id ごとに 1 つのインスタンス（`ParameterColumnChoice`。表示名は変更通知つき）を使い続け、表を切り替えたら表示名を書き換えて Move で並べ直す（`RebuildParameterColumnChoices`）。図の表と列はダイアログを開いている間変わらないので、集合は変わらない
   - 作り直す（Clear して足す）と、選択中の借りた列が一度 ItemsSource から外れ、ComboBox が null を書き戻して、表を切り替えただけで借りた型が消える（Gui の `CandidateListSync` と同じ理由）
 - 表を切り替えたとき、パラメータの参照は図に無い列のときだけ解除する（射影フィールドと並び順はクエリの表に無い列を解除する）。確定の前の検査も、パラメータは図に無い列だけを切れた参照とみなす

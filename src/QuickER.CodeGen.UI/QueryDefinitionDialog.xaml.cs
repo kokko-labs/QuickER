@@ -29,27 +29,36 @@ public partial class QueryDefinitionDialog : Window
 
         DataContext = ViewModel;
 
-        // クエリ一覧をエンティティ名でグループ表示する（ライブグループでリネームにも追従）。
+        // クエリ一覧を表ごとにグループ表示し、表の名前の順に並べる（同じ表の中は一覧の並び）。
+        // グループの鍵は表の Id（見出しは表の名前）で、同じ名前の 2 つの表のクエリを 1 つのグループに混ぜない。
+        // 並べるのは表示だけで、Queries そのものの並び（OK で書き戻す並び）は変えない。
+        // クエリの表を変えると、ライブグループが項目を変えた先のグループへ入れ直し、入れる位置は CustomSort で決まる。
+        // 並べ方の鍵（表の順位と一覧の位置）が変わるのは表の変更か Queries の Move だけなので、ライブの並べ替えは使わない
+        // （Move は並べ替え中の表示へその場で映る）。
         var view = CollectionViewSource.GetDefaultView(ViewModel.Queries);
         view.GroupDescriptions.Clear();
         view.GroupDescriptions.Add(
-            new PropertyGroupDescription(nameof(QueryItemViewModel.EntityName))
+            new PropertyGroupDescription(nameof(QueryItemViewModel.EntityId))
         );
 
         if (view is ListCollectionView liveView)
         {
+            liveView.CustomSort = ViewModel.QueryListOrder;
             liveView.IsLiveGrouping = true;
-            liveView.LiveGroupingProperties.Add(nameof(QueryItemViewModel.EntityName));
+            liveView.LiveGroupingProperties.Add(nameof(QueryItemViewModel.EntityId));
         }
 
-        // エンティティ変更（EntityName 変更）でライブグループが項目を別グループへ移動すると、
+        // エンティティ変更（EntityId 変更）でライブグループが項目を別グループへ移動すると、
         // ListBox の選択が解除され SelectedQuery が null になる（編集中のフォームが消える）。
         // 項目自体は一覧に残っているため、再配置による選択解除を検出して選択を復元する。
-        // 単一選択の ListBox はユーザー操作で「選択なし」にはならないため、復元しても操作と衝突しない。
+        // 単一選択の ListBox はユーザー操作で「選択なし」にはならない。選択が無くなるのは、
+        // 「追加」が作成中のクエリを置いて選択を外したときだけなので、作成中のクエリがある間は戻さない
+        // （戻すと前のクエリが選ばれ、作成中のクエリが捨てられる）。
         QueryList.SelectionChanged += (_, e) =>
         {
             if (
                 QueryList.SelectedItem is null
+                && ViewModel.DraftQuery is null
                 && e.RemovedItems.Count == 1
                 && e.RemovedItems[0] is QueryItemViewModel item
                 && ViewModel.Queries.Contains(item)

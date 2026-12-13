@@ -20,9 +20,15 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **An edit model collection checks all its rows against the database in one call** — `ValidateUniqueAsync` on an `EditModelCollection<T>` checks each row not marked for removal and returns `Unique` only when every row was confirmed with no duplicate
 - **A named query parameter can take its type from a column of any table** — Pick a column of another table in the query definition dialog, where it is listed as `table.column`, or pass `source_table` with `source_column` to `set_query`, and the argument gets the generated type of that column, value object included. Removing that column or table names the queries that still take their type from it.
 
+#### Code generation dialog
+
+- **The query definition dialog reorders queries within a table** — The "↑" and "↓" buttons under the list swap the selected query with the previous or next query of the same table. OK saves the order to the diagram, which is also the order of the generated methods
+
 ### Changed
 
 #### Code generation dialog
+
+- **The query definition dialog sorts its list and table choices by table name, and a new query stays out of the list until it has a table** — A new query without a table is discarded when you select another query or click OK. "Add" is unavailable when the diagram has no tables
 
 - **The English choices for omitting a parameter read "Drop if null" and "Drop if null or empty"** — They replace "Drop when null" and "Drop when null or empty" so that the choice fits the parameter row, whose source column list is wider to show `table.column`.
 

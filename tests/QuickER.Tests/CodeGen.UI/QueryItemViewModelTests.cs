@@ -428,14 +428,29 @@ public class QueryItemViewModelTests
     /// <param name="SwitchTo">開いた後に切り替えるクエリの表（null は切り替えない）</param>
     /// <param name="Choices">選択肢の表示名の並び（先頭の「なし」を除く）</param>
     /// <param name="Argument">シグネチャのプレビューの引数（null は表明しない）</param>
+    /// <param name="ExtraTables">図の Order・Product の後ろに足す表（「表.列」。図の並びで、列は 1 つ）</param>
     private sealed record ParameterSourceRow(
         string QueryTable,
         string? SourceTable,
         string? SourceColumn,
         string? SwitchTo,
         string[] Choices,
-        string? Argument
+        string? Argument,
+        string[]? ExtraTables = null
     );
+
+    /// <summary>
+    /// 表の名前の順を見る足す表（図の並び）。大文字小文字を無視した順と序数の順が食い違う組（<c>alpha</c> と <c>Beta</c>・
+    /// <c>zeta</c> と <c>Product</c>）、大文字小文字だけ違う組（<c>Alpha</c> と <c>alpha</c>）、名前がまったく同じ組（2 つの <c>Beta</c>）を持つ
+    /// </summary>
+    private static readonly string[] TableOrderTables =
+    [
+        "zeta.Z",
+        "Beta.B2",
+        "alpha.A1",
+        "Alpha.A2",
+        "Beta.B1",
+    ];
 
     /// <summary>パラメータの参照元列の行の表（Id → 行）</summary>
     private static readonly Dictionary<string, ParameterSourceRow> ParameterSourceRows = new()
@@ -472,13 +487,51 @@ public class QueryItemViewModelTests
             ["ProductId", "Order.CustomerId", "Order.Amount"],
             "decimal typedId"
         ),
+
+        // ほかの表は表の名前の順（大文字小文字を区別しない序数 → 序数 → 図の並び）。自分の表の列は先頭のまま
+        ["other-tables-in-table-name-order"] = new(
+            "Order",
+            null,
+            null,
+            null,
+            [
+                "CustomerId",
+                "Amount",
+                "Alpha.A2",
+                "alpha.A1",
+                "Beta.B2",
+                "Beta.B1",
+                "Product.ProductId",
+                "zeta.Z",
+            ],
+            null,
+            TableOrderTables
+        ),
+        ["switch-keeps-table-name-order"] = new(
+            "Order",
+            "alpha",
+            "A1",
+            "Product",
+            [
+                "ProductId",
+                "Alpha.A2",
+                "alpha.A1",
+                "Beta.B2",
+                "Beta.B1",
+                "Order.CustomerId",
+                "Order.Amount",
+                "zeta.Z",
+            ],
+            "int typedId",
+            TableOrderTables
+        ),
     };
 
     /// <summary>パラメータの参照元列の行の Id</summary>
     public static TheoryData<string> ParameterSourceRowIds => [.. ParameterSourceRows.Keys];
 
     /// <summary>
-    /// パラメータの参照元列の選択肢が「なし」→ クエリの表の列（列名だけ）→ ほかの表の列（「表.列」）で並び、
+    /// パラメータの参照元列の選択肢が「なし」→ クエリの表の列（列名だけ）→ ほかの表の列（「表.列」。表は表の名前の順）で並び、
     /// ほかの表の列を選べ、クエリの表を切り替えても借りた列の参照と選択肢のインスタンスが残り、
     /// シグネチャのプレビューが借りた列の型で引数を書くことを検証する
     /// </summary>
@@ -490,13 +543,26 @@ public class QueryItemViewModelTests
     /// プレビューの型をクエリの表の列だけから引くと、借りた列の引数が読み込んだ型トークン（string）のまま出る
     /// （読み込む型を借りる列の型と違う string にして、借りた型が表示に出ることを見分ける）。
     /// </para>
+    /// <para>
+    /// ほかの表の並べ方（<c>QueryDialogTableOrder</c>）を外すと図の並びになり、序数だけにすると <c>Beta</c> が <c>alpha</c> の前に、
+    /// 大文字小文字を区別しない序数だけにすると <c>alpha</c> が <c>Alpha</c> の前（図の並び）に来て、行 <c>other-tables-in-table-name-order</c> が赤になる。
+    /// </para>
     /// </remarks>
     [Theory(DisplayName = "パラメータの参照元列は図のどの表の列からも選べ、表を切り替えても残る")]
     [MemberData(nameof(ParameterSourceRowIds))]
     public void ParameterSource_ListsEveryTableAndSurvivesTableSwitch(string id)
     {
         var row = ParameterSourceRows[id];
-        var entities = CreateEntities(out _, out _, out _, out _, out _);
+        var entities = CreateEntities(out _, out _, out _, out _, out _).ToList();
+
+        foreach (var extra in row.ExtraTables ?? [])
+        {
+            var parts = extra.Split('.');
+            var table = new Entity { TableName = parts[0] };
+            table.Columns.Add(new Column { Name = parts[1], DataType = "int" });
+            entities.Add(table);
+        }
+
         Entity Table(string name) => entities.Single(entity => entity.TableName == name);
         var borrowedColumn = row.SourceTable is { } sourceTable
             ? Table(sourceTable).Columns.Single(column => column.Name == row.SourceColumn)

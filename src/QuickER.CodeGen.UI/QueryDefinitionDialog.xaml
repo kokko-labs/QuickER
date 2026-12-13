@@ -21,7 +21,7 @@
         <ResourceDictionary Source="pack://application:,,,/QuickER.Gui.Common;component/Themes/DialogTheme.xaml" />
       </ResourceDictionary.MergedDictionaries>
 
-      <!-- ── 行操作の小ボタン（追加・削除。このダイアログ固有） ── -->
+      <!-- ── 行操作の小ボタン（追加・削除・上へ・下へ。このダイアログ固有） ── -->
       <Style x:Key="RowButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
         <Setter Property="Padding" Value="8,3" />
         <Setter Property="MinWidth" Value="30" />
@@ -96,6 +96,24 @@
               Style="{StaticResource SecondaryButton}"
               Command="{Binding RemoveQueryCommand}"
             />
+            <!-- 同じ表のグループの中で並べ替える（グループの端では押せない） -->
+            <Button
+              Margin="16,0,4,0"
+              Content="↑"
+              Style="{StaticResource RowButton}"
+              Command="{Binding MoveQueryUpCommand}"
+              ToolTip="{x:Static res:Strings.QueryDialog_MoveUp}"
+              AutomationProperties.Name="{x:Static res:Strings.QueryDialog_MoveUp}"
+              AutomationProperties.AutomationId="QueryList_MoveUp"
+            />
+            <Button
+              Content="↓"
+              Style="{StaticResource RowButton}"
+              Command="{Binding MoveQueryDownCommand}"
+              ToolTip="{x:Static res:Strings.QueryDialog_MoveDown}"
+              AutomationProperties.Name="{x:Static res:Strings.QueryDialog_MoveDown}"
+              AutomationProperties.AutomationId="QueryList_MoveDown"
+            />
           </StackPanel>
           <ListBox
             x:Name="QueryList"
@@ -115,13 +133,14 @@
             <ListBox.GroupStyle>
               <GroupStyle>
                 <GroupStyle.HeaderTemplate>
+                  <!-- グループの鍵は表の Id なので、見出しはグループの先頭のクエリの表の名前を出す -->
                   <DataTemplate>
                     <TextBlock
                       Margin="0,8,0,2"
                       FontSize="11"
                       FontWeight="SemiBold"
                       Foreground="{StaticResource MutedText}"
-                      Text="{Binding Name}"
+                      Text="{Binding Items[0].EntityName}"
                     />
                   </DataTemplate>
                 </GroupStyle.HeaderTemplate>
@@ -144,7 +163,7 @@
             <Style TargetType="TextBlock">
               <Setter Property="Visibility" Value="Collapsed" />
               <Style.Triggers>
-                <DataTrigger Binding="{Binding SelectedQuery}" Value="{x:Null}">
+                <DataTrigger Binding="{Binding EditingQuery}" Value="{x:Null}">
                   <Setter Property="Visibility" Value="Visible" />
                 </DataTrigger>
               </Style.Triggers>
@@ -157,13 +176,13 @@
           <ScrollViewer.Style>
             <Style TargetType="ScrollViewer">
               <Style.Triggers>
-                <DataTrigger Binding="{Binding SelectedQuery}" Value="{x:Null}">
+                <DataTrigger Binding="{Binding EditingQuery}" Value="{x:Null}">
                   <Setter Property="Visibility" Value="Collapsed" />
                 </DataTrigger>
               </Style.Triggers>
             </Style>
           </ScrollViewer.Style>
-          <ContentControl Content="{Binding SelectedQuery}">
+          <ContentControl Content="{Binding EditingQuery}">
             <ContentControl.ContentTemplate>
               <DataTemplate>
                 <StackPanel>
@@ -185,543 +204,553 @@
                           DisplayMemberPath="TableName"
                           SelectedValuePath="Id"
                           SelectedValue="{Binding EntityId}"
+                          AutomationProperties.AutomationId="QueryField_Entity"
                           ItemsSource="{Binding DataContext.Entities, RelativeSource={RelativeSource AncestorType=Window}}"
                         />
                       </Grid>
 
-                      <Grid Margin="0,0,0,4">
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="96" />
-                          <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock
-                          Grid.Column="0"
-                          Style="{StaticResource FieldLabel}"
-                          Text="{x:Static res:Strings.QueryDialog_MethodName}"
-                        />
-                        <TextBox
-                          Grid.Column="1"
-                          Style="{StaticResource FormInput}"
-                          Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
-                        />
-                      </Grid>
-                      <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="96" />
-                          <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock
-                          Grid.Column="1"
-                          FontSize="11"
-                          Foreground="{StaticResource MutedText}"
-                        >
-                          <Run Text="{x:Static res:Strings.QueryDialog_GeneratedNameLabel}" />
-                          <Run
-                            Text="{Binding GeneratedMethodName, Mode=OneWay}"
-                            FontFamily="Consolas, Cascadia Mono, monospace"
+                      <!-- 表を選ぶまで名前と説明は使えない（作成中のクエリ・図に無い表を指すクエリ） -->
+                      <StackPanel IsEnabled="{Binding IsEntityResolved}">
+                        <Grid Margin="0,0,0,4">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock
+                            Grid.Column="0"
+                            Style="{StaticResource FieldLabel}"
+                            Text="{x:Static res:Strings.QueryDialog_MethodName}"
                           />
-                        </TextBlock>
-                      </Grid>
+                          <TextBox
+                            Grid.Column="1"
+                            Style="{StaticResource FormInput}"
+                            Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.AutomationId="QueryField_MethodName"
+                          />
+                        </Grid>
+                        <Grid Margin="0,0,0,10">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock
+                            Grid.Column="1"
+                            FontSize="11"
+                            Foreground="{StaticResource MutedText}"
+                          >
+                            <Run Text="{x:Static res:Strings.QueryDialog_GeneratedNameLabel}" />
+                            <Run
+                              Text="{Binding GeneratedMethodName, Mode=OneWay}"
+                              FontFamily="Consolas, Cascadia Mono, monospace"
+                            />
+                          </TextBlock>
+                        </Grid>
 
-                      <Grid>
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="96" />
-                          <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock
-                          Grid.Column="0"
-                          Style="{StaticResource FieldLabel}"
-                          VerticalAlignment="Top"
-                          Margin="0,7,0,0"
-                          Text="{x:Static res:Strings.QueryDialog_Description}"
-                        />
-                        <TextBox
-                          Grid.Column="1"
-                          Style="{StaticResource MultilineInput}"
-                          MinHeight="40"
-                          Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"
-                        />
-                      </Grid>
-                    </StackPanel>
-                  </Border>
-
-                  <!-- 実装方式（この画面の起点＝以降の項目の出し分けを決める） -->
-                  <Border Style="{StaticResource Card}">
-                    <StackPanel>
-                      <TextBlock
-                        Style="{StaticResource SectionHeader}"
-                        Text="{x:Static res:Strings.QueryDialog_Implementation}"
-                      />
-                      <StackPanel Orientation="Horizontal">
-                        <RadioButton
-                          GroupName="Implementation"
-                          Content="{x:Static res:Strings.QueryDialog_ImplDsl}"
-                          IsChecked="{Binding ImplementationDsl}"
-                        />
-                        <RadioButton
-                          GroupName="Implementation"
-                          Content="{x:Static res:Strings.QueryDialog_ImplSql}"
-                          IsChecked="{Binding ImplementationSql}"
-                        />
-                        <RadioButton
-                          GroupName="Implementation"
-                          Content="{x:Static res:Strings.QueryDialog_ImplManual}"
-                          IsChecked="{Binding ImplementationManual}"
-                        />
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock
+                            Grid.Column="0"
+                            Style="{StaticResource FieldLabel}"
+                            VerticalAlignment="Top"
+                            Margin="0,7,0,0"
+                            Text="{x:Static res:Strings.QueryDialog_Description}"
+                          />
+                          <TextBox
+                            Grid.Column="1"
+                            Style="{StaticResource MultilineInput}"
+                            MinHeight="40"
+                            Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.AutomationId="QueryField_Description"
+                          />
+                        </Grid>
                       </StackPanel>
                     </StackPanel>
                   </Border>
 
-                  <!-- 戻り値の型（スカラーは DSL では選べない＝生 SQL / 手動実装 専用） -->
-                  <Border Style="{StaticResource Card}">
-                    <StackPanel>
-                      <TextBlock
-                        Style="{StaticResource SectionHeader}"
-                        Text="{x:Static res:Strings.QueryDialog_ReturnShape}"
-                      />
-                      <WrapPanel>
-                        <RadioButton
-                          GroupName="ReturnShape"
-                          Content="{x:Static res:Strings.QueryDialog_ReturnList}"
-                          IsChecked="{Binding ReturnsList}"
-                        />
-                        <RadioButton
-                          GroupName="ReturnShape"
-                          Content="{x:Static res:Strings.QueryDialog_ReturnSingle}"
-                          IsChecked="{Binding ReturnsSingle}"
-                        />
-                        <RadioButton
-                          GroupName="ReturnShape"
-                          Content="{x:Static res:Strings.QueryDialog_ReturnCount}"
-                          IsChecked="{Binding ReturnsCount}"
-                        />
-                        <RadioButton
-                          GroupName="ReturnShape"
-                          Content="{x:Static res:Strings.QueryDialog_ReturnScalar}"
-                          IsChecked="{Binding ReturnsScalar}"
-                          IsEnabled="{Binding CanSelectScalar}"
-                        />
-                        <RadioButton
-                          GroupName="ReturnShape"
-                          Content="{x:Static res:Strings.QueryDialog_ReturnProjection}"
-                          IsChecked="{Binding ReturnsProjection}"
-                        />
-                      </WrapPanel>
-
-                      <Grid
-                        Margin="0,10,0,0"
-                        AutomationProperties.AutomationId="QueryField_ScalarType"
-                        Visibility="{Binding ShowScalarType, Converter={StaticResource BoolToVisibilityConverter}}"
-                      >
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="96" />
-                          <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                  <!-- 表を選ぶまで以降のカードは使えない -->
+                  <StackPanel IsEnabled="{Binding IsEntityResolved}">
+                    <!-- 実装方式（この画面の起点＝以降の項目の出し分けを決める） -->
+                    <Border Style="{StaticResource Card}">
+                      <StackPanel>
                         <TextBlock
-                          Grid.Column="0"
-                          Style="{StaticResource FieldLabel}"
-                          Text="{x:Static res:Strings.QueryDialog_ScalarType}"
+                          Style="{StaticResource SectionHeader}"
+                          Text="{x:Static res:Strings.QueryDialog_Implementation}"
+                        />
+                        <StackPanel Orientation="Horizontal">
+                          <RadioButton
+                            GroupName="Implementation"
+                            Content="{x:Static res:Strings.QueryDialog_ImplDsl}"
+                            IsChecked="{Binding ImplementationDsl}"
+                            AutomationProperties.AutomationId="QueryField_ImplementationDsl"
+                          />
+                          <RadioButton
+                            GroupName="Implementation"
+                            Content="{x:Static res:Strings.QueryDialog_ImplSql}"
+                            IsChecked="{Binding ImplementationSql}"
+                          />
+                          <RadioButton
+                            GroupName="Implementation"
+                            Content="{x:Static res:Strings.QueryDialog_ImplManual}"
+                            IsChecked="{Binding ImplementationManual}"
+                          />
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- 戻り値の型（スカラーは DSL では選べない＝生 SQL / 手動実装 専用） -->
+                    <Border Style="{StaticResource Card}">
+                      <StackPanel>
+                        <TextBlock
+                          Style="{StaticResource SectionHeader}"
+                          Text="{x:Static res:Strings.QueryDialog_ReturnShape}"
+                        />
+                        <WrapPanel>
+                          <RadioButton
+                            GroupName="ReturnShape"
+                            Content="{x:Static res:Strings.QueryDialog_ReturnList}"
+                            IsChecked="{Binding ReturnsList}"
+                          />
+                          <RadioButton
+                            GroupName="ReturnShape"
+                            Content="{x:Static res:Strings.QueryDialog_ReturnSingle}"
+                            IsChecked="{Binding ReturnsSingle}"
+                          />
+                          <RadioButton
+                            GroupName="ReturnShape"
+                            Content="{x:Static res:Strings.QueryDialog_ReturnCount}"
+                            IsChecked="{Binding ReturnsCount}"
+                          />
+                          <RadioButton
+                            GroupName="ReturnShape"
+                            Content="{x:Static res:Strings.QueryDialog_ReturnScalar}"
+                            IsChecked="{Binding ReturnsScalar}"
+                            IsEnabled="{Binding CanSelectScalar}"
+                          />
+                          <RadioButton
+                            GroupName="ReturnShape"
+                            Content="{x:Static res:Strings.QueryDialog_ReturnProjection}"
+                            IsChecked="{Binding ReturnsProjection}"
+                          />
+                        </WrapPanel>
+
+                        <Grid
+                          Margin="0,10,0,0"
+                          AutomationProperties.AutomationId="QueryField_ScalarType"
+                          Visibility="{Binding ShowScalarType, Converter={StaticResource BoolToVisibilityConverter}}"
+                        >
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock
+                            Grid.Column="0"
+                            Style="{StaticResource FieldLabel}"
+                            Text="{x:Static res:Strings.QueryDialog_ScalarType}"
+                          />
+                          <TextBox
+                            Grid.Column="1"
+                            Style="{StaticResource FormInput}"
+                            Text="{Binding ScalarType, UpdateSourceTrigger=PropertyChanged}"
+                          />
+                        </Grid>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- 射影（戻り形＝射影のときのみ） -->
+                    <Border
+                      Style="{StaticResource Card}"
+                      AutomationProperties.AutomationId="QueryField_Projection"
+                      Visibility="{Binding ShowProjection, Converter={StaticResource BoolToVisibilityConverter}}"
+                    >
+                      <StackPanel>
+                        <DockPanel>
+                          <Button
+                            DockPanel.Dock="Right"
+                            Content="{x:Static res:Strings.QueryDialog_Add}"
+                            Style="{StaticResource RowButton}"
+                            Command="{Binding AddFieldCommand}"
+                          />
+                          <TextBlock
+                            Style="{StaticResource SectionHeader}"
+                            Text="{x:Static res:Strings.QueryDialog_Projection}"
+                          />
+                        </DockPanel>
+                        <Grid Margin="0,4,0,10">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock
+                            Grid.Column="0"
+                            Style="{StaticResource FieldLabel}"
+                            Text="{x:Static res:Strings.QueryDialog_ResultTypeName}"
+                          />
+                          <TextBox
+                            Grid.Column="1"
+                            Style="{StaticResource FormInput}"
+                            Text="{Binding ResultTypeName, UpdateSourceTrigger=PropertyChanged}"
+                          />
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding Fields}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Grid Margin="0,3">
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="*" />
+                                  <ColumnDefinition Width="170" />
+                                  <ColumnDefinition Width="120" />
+                                  <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                  Grid.Column="0"
+                                  Margin="0,0,6,0"
+                                  Style="{StaticResource FormInput}"
+                                  Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                />
+                                <ComboBox
+                                  Grid.Column="1"
+                                  Margin="0,0,6,0"
+                                  DisplayMemberPath="Name"
+                                  SelectedValuePath="Id"
+                                  SelectedValue="{Binding SourceColumnId}"
+                                  ItemsSource="{Binding DataContext.AvailableColumnsWithNone, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                  AutomationProperties.AutomationId="QueryField_FieldSourceColumn"
+                                />
+                                <TextBox
+                                  Grid.Column="2"
+                                  Margin="0,0,6,0"
+                                  Style="{StaticResource FormInput}"
+                                  IsEnabled="{Binding IsTypeEditable}"
+                                  Text="{Binding Type, UpdateSourceTrigger=PropertyChanged}"
+                                />
+                                <Button
+                                  Grid.Column="3"
+                                  Content="✕"
+                                  Style="{StaticResource RowButton}"
+                                  Command="{Binding DataContext.RemoveFieldCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                  CommandParameter="{Binding}"
+                                />
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- パラメータ定義（全方式共通＝シグネチャに効く） -->
+                    <Border Style="{StaticResource Card}">
+                      <StackPanel>
+                        <DockPanel>
+                          <Button
+                            DockPanel.Dock="Right"
+                            Content="{x:Static res:Strings.QueryDialog_Add}"
+                            Style="{StaticResource RowButton}"
+                            Command="{Binding AddParameterCommand}"
+                          />
+                          <TextBlock
+                            Style="{StaticResource SectionHeader}"
+                            Text="{x:Static res:Strings.QueryDialog_Parameters}"
+                          />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding Parameters}" Margin="0,6,0,0">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Grid Margin="0,3">
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="*" />
+                                  <ColumnDefinition Width="226" />
+                                  <ColumnDefinition Width="120" />
+                                  <ColumnDefinition Width="Auto" />
+                                  <ColumnDefinition Width="Auto" />
+                                  <ColumnDefinition Width="Auto" />
+                                  <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                  Grid.Column="0"
+                                  Margin="0,0,6,0"
+                                  Style="{StaticResource FormInput}"
+                                  Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                />
+                                <!-- 型付けの参照元列（「なし」＝型トークンで手入力。図のどの表の列も選べ、列を選ぶと VO 有効時はその列の VO 型の引数になる） -->
+                                <ComboBox
+                                  Grid.Column="1"
+                                  Margin="0,0,6,0"
+                                  DisplayMemberPath="Name"
+                                  SelectedValuePath="Id"
+                                  SelectedValue="{Binding SourceColumnId}"
+                                  ItemsSource="{Binding DataContext.ParameterColumnChoices, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                  AutomationProperties.AutomationId="QueryField_ParamSourceColumn"
+                                />
+                                <TextBox
+                                  Grid.Column="2"
+                                  Margin="0,0,6,0"
+                                  Style="{StaticResource FormInput}"
+                                  IsEnabled="{Binding IsTypeEditable}"
+                                  Text="{Binding Type, UpdateSourceTrigger=PropertyChanged}"
+                                />
+                                <CheckBox
+                                  Grid.Column="3"
+                                  Margin="0,0,6,0"
+                                  Content="{x:Static res:Strings.QueryDialog_ParamIsList}"
+                                  IsChecked="{Binding IsList}"
+                                />
+                                <!-- 省略できるパラメータの印（簡易 DSL のときだけ。null・空の引数でこのパラメータの項を外す。最も外側の AND の項だけ） -->
+                                <ComboBox
+                                  Grid.Column="4"
+                                  Margin="0,0,6,0"
+                                  Width="160"
+                                  DisplayMemberPath="Label"
+                                  SelectedValuePath="Value"
+                                  SelectedValue="{Binding OmitWhen}"
+                                  ItemsSource="{Binding OmissionOptions}"
+                                  ToolTip="{x:Static res:Strings.QueryDialog_ParamOmitToolTip}"
+                                  AutomationProperties.AutomationId="QueryField_ParamOmitWhen"
+                                  Visibility="{Binding DataContext.ShowOmitWhen, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibilityConverter}}"
+                                />
+                                <!-- null を許す印（生 SQL・手動実装のときだけ。null のときの扱いは SQL か手動実装が決める） -->
+                                <CheckBox
+                                  Grid.Column="5"
+                                  Margin="0,0,6,0"
+                                  VerticalAlignment="Center"
+                                  Content="{x:Static res:Strings.QueryDialog_ParamAllowNull}"
+                                  IsChecked="{Binding AllowNull}"
+                                  ToolTip="{x:Static res:Strings.QueryDialog_ParamAllowNullToolTip}"
+                                  AutomationProperties.AutomationId="QueryField_ParamAllowNull"
+                                  Visibility="{Binding DataContext.ShowAllowNull, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibilityConverter}}"
+                                />
+                                <Button
+                                  Grid.Column="6"
+                                  Content="✕"
+                                  Style="{StaticResource RowButton}"
+                                  Command="{Binding DataContext.RemoveParameterCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                  CommandParameter="{Binding}"
+                                />
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- 条件（簡易 DSL のときのみ） -->
+                    <Border
+                      Style="{StaticResource Card}"
+                      Visibility="{Binding IsDslImplementation, Converter={StaticResource BoolToVisibilityConverter}}"
+                    >
+                      <StackPanel>
+                        <TextBlock
+                          Style="{StaticResource SectionHeader}"
+                          Text="{x:Static res:Strings.QueryDialog_Condition}"
                         />
                         <TextBox
-                          Grid.Column="1"
-                          Style="{StaticResource FormInput}"
-                          Text="{Binding ScalarType, UpdateSourceTrigger=PropertyChanged}"
-                        />
-                      </Grid>
-                    </StackPanel>
-                  </Border>
-
-                  <!-- 射影（戻り形＝射影のときのみ） -->
-                  <Border
-                    Style="{StaticResource Card}"
-                    AutomationProperties.AutomationId="QueryField_Projection"
-                    Visibility="{Binding ShowProjection, Converter={StaticResource BoolToVisibilityConverter}}"
-                  >
-                    <StackPanel>
-                      <DockPanel>
-                        <Button
-                          DockPanel.Dock="Right"
-                          Content="{x:Static res:Strings.QueryDialog_Add}"
-                          Style="{StaticResource RowButton}"
-                          Command="{Binding AddFieldCommand}"
-                        />
-                        <TextBlock
-                          Style="{StaticResource SectionHeader}"
-                          Text="{x:Static res:Strings.QueryDialog_Projection}"
-                        />
-                      </DockPanel>
-                      <Grid Margin="0,4,0,10">
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="96" />
-                          <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock
-                          Grid.Column="0"
-                          Style="{StaticResource FieldLabel}"
-                          Text="{x:Static res:Strings.QueryDialog_ResultTypeName}"
-                        />
-                        <TextBox
-                          Grid.Column="1"
-                          Style="{StaticResource FormInput}"
-                          Text="{Binding ResultTypeName, UpdateSourceTrigger=PropertyChanged}"
-                        />
-                      </Grid>
-                      <ItemsControl ItemsSource="{Binding Fields}">
-                        <ItemsControl.ItemTemplate>
-                          <DataTemplate>
-                            <Grid Margin="0,3">
-                              <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="170" />
-                                <ColumnDefinition Width="120" />
-                                <ColumnDefinition Width="Auto" />
-                              </Grid.ColumnDefinitions>
-                              <TextBox
-                                Grid.Column="0"
-                                Margin="0,0,6,0"
-                                Style="{StaticResource FormInput}"
-                                Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
-                              />
-                              <ComboBox
-                                Grid.Column="1"
-                                Margin="0,0,6,0"
-                                DisplayMemberPath="Name"
-                                SelectedValuePath="Id"
-                                SelectedValue="{Binding SourceColumnId}"
-                                ItemsSource="{Binding DataContext.AvailableColumnsWithNone, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                AutomationProperties.AutomationId="QueryField_FieldSourceColumn"
-                              />
-                              <TextBox
-                                Grid.Column="2"
-                                Margin="0,0,6,0"
-                                Style="{StaticResource FormInput}"
-                                IsEnabled="{Binding IsTypeEditable}"
-                                Text="{Binding Type, UpdateSourceTrigger=PropertyChanged}"
-                              />
-                              <Button
-                                Grid.Column="3"
-                                Content="✕"
-                                Style="{StaticResource RowButton}"
-                                Command="{Binding DataContext.RemoveFieldCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                CommandParameter="{Binding}"
-                              />
-                            </Grid>
-                          </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                      </ItemsControl>
-                    </StackPanel>
-                  </Border>
-
-                  <!-- パラメータ定義（全方式共通＝シグネチャに効く） -->
-                  <Border Style="{StaticResource Card}">
-                    <StackPanel>
-                      <DockPanel>
-                        <Button
-                          DockPanel.Dock="Right"
-                          Content="{x:Static res:Strings.QueryDialog_Add}"
-                          Style="{StaticResource RowButton}"
-                          Command="{Binding AddParameterCommand}"
-                        />
-                        <TextBlock
-                          Style="{StaticResource SectionHeader}"
-                          Text="{x:Static res:Strings.QueryDialog_Parameters}"
-                        />
-                      </DockPanel>
-                      <ItemsControl ItemsSource="{Binding Parameters}" Margin="0,6,0,0">
-                        <ItemsControl.ItemTemplate>
-                          <DataTemplate>
-                            <Grid Margin="0,3">
-                              <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="226" />
-                                <ColumnDefinition Width="120" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                              </Grid.ColumnDefinitions>
-                              <TextBox
-                                Grid.Column="0"
-                                Margin="0,0,6,0"
-                                Style="{StaticResource FormInput}"
-                                Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
-                              />
-                              <!-- 型付けの参照元列（「なし」＝型トークンで手入力。図のどの表の列も選べ、列を選ぶと VO 有効時はその列の VO 型の引数になる） -->
-                              <ComboBox
-                                Grid.Column="1"
-                                Margin="0,0,6,0"
-                                DisplayMemberPath="Name"
-                                SelectedValuePath="Id"
-                                SelectedValue="{Binding SourceColumnId}"
-                                ItemsSource="{Binding DataContext.ParameterColumnChoices, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                AutomationProperties.AutomationId="QueryField_ParamSourceColumn"
-                              />
-                              <TextBox
-                                Grid.Column="2"
-                                Margin="0,0,6,0"
-                                Style="{StaticResource FormInput}"
-                                IsEnabled="{Binding IsTypeEditable}"
-                                Text="{Binding Type, UpdateSourceTrigger=PropertyChanged}"
-                              />
-                              <CheckBox
-                                Grid.Column="3"
-                                Margin="0,0,6,0"
-                                Content="{x:Static res:Strings.QueryDialog_ParamIsList}"
-                                IsChecked="{Binding IsList}"
-                              />
-                              <!-- 省略できるパラメータの印（簡易 DSL のときだけ。null・空の引数でこのパラメータの項を外す。最も外側の AND の項だけ） -->
-                              <ComboBox
-                                Grid.Column="4"
-                                Margin="0,0,6,0"
-                                Width="160"
-                                DisplayMemberPath="Label"
-                                SelectedValuePath="Value"
-                                SelectedValue="{Binding OmitWhen}"
-                                ItemsSource="{Binding OmissionOptions}"
-                                ToolTip="{x:Static res:Strings.QueryDialog_ParamOmitToolTip}"
-                                AutomationProperties.AutomationId="QueryField_ParamOmitWhen"
-                                Visibility="{Binding DataContext.ShowOmitWhen, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibilityConverter}}"
-                              />
-                              <!-- null を許す印（生 SQL・手動実装のときだけ。null のときの扱いは SQL か手動実装が決める） -->
-                              <CheckBox
-                                Grid.Column="5"
-                                Margin="0,0,6,0"
-                                VerticalAlignment="Center"
-                                Content="{x:Static res:Strings.QueryDialog_ParamAllowNull}"
-                                IsChecked="{Binding AllowNull}"
-                                ToolTip="{x:Static res:Strings.QueryDialog_ParamAllowNullToolTip}"
-                                AutomationProperties.AutomationId="QueryField_ParamAllowNull"
-                                Visibility="{Binding DataContext.ShowAllowNull, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibilityConverter}}"
-                              />
-                              <Button
-                                Grid.Column="6"
-                                Content="✕"
-                                Style="{StaticResource RowButton}"
-                                Command="{Binding DataContext.RemoveParameterCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                CommandParameter="{Binding}"
-                              />
-                            </Grid>
-                          </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                      </ItemsControl>
-                    </StackPanel>
-                  </Border>
-
-                  <!-- 条件（簡易 DSL のときのみ） -->
-                  <Border
-                    Style="{StaticResource Card}"
-                    Visibility="{Binding IsDslImplementation, Converter={StaticResource BoolToVisibilityConverter}}"
-                  >
-                    <StackPanel>
-                      <TextBlock
-                        Style="{StaticResource SectionHeader}"
-                        Text="{x:Static res:Strings.QueryDialog_Condition}"
-                      />
-                      <TextBox
-                        Style="{StaticResource MultilineInput}"
-                        FontFamily="Consolas, Cascadia Mono, monospace"
-                        Text="{Binding Condition, UpdateSourceTrigger=PropertyChanged}"
-                      />
-                      <TextBlock
-                        Margin="0,8,0,0"
-                        Foreground="{StaticResource OkText}"
-                        Text="{x:Static res:Strings.QueryDialog_ConditionValid}"
-                        Visibility="{Binding IsConditionValid, Converter={StaticResource BoolToVisibilityConverter}}"
-                      />
-                      <ItemsControl ItemsSource="{Binding ConditionDiagnostics}" Margin="0,6,0,0">
-                        <ItemsControl.ItemTemplate>
-                          <DataTemplate>
-                            <TextBlock
-                              Margin="0,2"
-                              Foreground="{StaticResource ErrorText}"
-                              TextWrapping="Wrap"
-                              Text="{Binding}"
-                            />
-                          </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                      </ItemsControl>
-                    </StackPanel>
-                  </Border>
-
-                  <!-- 並び順（簡易 DSL の一覧・単一・射影のときのみ） -->
-                  <Border
-                    Style="{StaticResource Card}"
-                    AutomationProperties.AutomationId="QueryField_OrderBy"
-                    Visibility="{Binding ShowOrderBy, Converter={StaticResource BoolToVisibilityConverter}}"
-                  >
-                    <StackPanel>
-                      <DockPanel>
-                        <Button
-                          DockPanel.Dock="Right"
-                          Content="{x:Static res:Strings.QueryDialog_Add}"
-                          Style="{StaticResource RowButton}"
-                          Command="{Binding AddOrderingCommand}"
-                        />
-                        <TextBlock
-                          Style="{StaticResource SectionHeader}"
-                          Text="{x:Static res:Strings.QueryDialog_OrderBy}"
-                        />
-                      </DockPanel>
-                      <ItemsControl ItemsSource="{Binding OrderBy}" Margin="0,6,0,0">
-                        <ItemsControl.ItemTemplate>
-                          <DataTemplate>
-                            <Grid Margin="0,3">
-                              <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                              </Grid.ColumnDefinitions>
-                              <ComboBox
-                                Grid.Column="0"
-                                Margin="0,0,6,0"
-                                DisplayMemberPath="Name"
-                                SelectedValuePath="Id"
-                                SelectedValue="{Binding ColumnId}"
-                                ItemsSource="{Binding DataContext.AvailableColumns, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                              />
-                              <CheckBox
-                                Grid.Column="1"
-                                Margin="0,0,6,0"
-                                Content="{x:Static res:Strings.QueryDialog_Descending}"
-                                IsChecked="{Binding Descending}"
-                              />
-                              <Button
-                                Grid.Column="2"
-                                Content="✕"
-                                Style="{StaticResource RowButton}"
-                                Command="{Binding DataContext.RemoveOrderingCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                CommandParameter="{Binding}"
-                              />
-                            </Grid>
-                          </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                      </ItemsControl>
-                    </StackPanel>
-                  </Border>
-
-                  <!-- Include（一緒に取るナビゲーション。一覧・単一の簡易 DSL のときのみ） -->
-                  <Border
-                    Style="{StaticResource Card}"
-                    AutomationProperties.AutomationId="QueryField_Include"
-                    Visibility="{Binding IsIncludeEditable, Converter={StaticResource BoolToVisibilityConverter}}"
-                  >
-                    <StackPanel>
-                      <TextBlock
-                        Style="{StaticResource SectionHeader}"
-                        Text="{x:Static res:Strings.QueryDialog_Includes}"
-                      />
-                      <TextBlock
-                        Margin="0,4,0,0"
-                        Foreground="{StaticResource MutedText}"
-                        TextWrapping="Wrap"
-                        Text="{x:Static res:Strings.QueryDialog_IncludesHint}"
-                      />
-                      <CheckBox
-                        Margin="0,6,0,0"
-                        AutomationProperties.AutomationId="QueryField_IncludeGraph"
-                        Content="{x:Static res:Strings.QueryDialog_IncludeGraph}"
-                        ToolTip="{x:Static res:Strings.QueryDialog_IncludeGraphHint}"
-                        IsChecked="{Binding IncludeGraph}"
-                      />
-                      <TextBlock
-                        Margin="0,6,0,0"
-                        Foreground="{StaticResource MutedText}"
-                        TextWrapping="Wrap"
-                        Text="{x:Static res:Strings.QueryDialog_IncludesNone}"
-                        Visibility="{Binding HasNoIncludeOptions, Converter={StaticResource BoolToVisibilityConverter}}"
-                      />
-                      <ItemsControl ItemsSource="{Binding IncludeOptions}" Margin="0,6,0,0">
-                        <ItemsControl.ItemTemplate>
-                          <DataTemplate>
-                            <CheckBox
-                              Margin="0,3"
-                              Content="{Binding DisplayName}"
-                              IsChecked="{Binding IsSelected}"
-                            />
-                          </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                      </ItemsControl>
-                    </StackPanel>
-                  </Border>
-
-                  <!-- SQL 入力欄（生 SQL のときのみ） -->
-                  <Border
-                    Style="{StaticResource Card}"
-                    Visibility="{Binding ShowSqlEditors, Converter={StaticResource BoolToVisibilityConverter}}"
-                  >
-                    <StackPanel>
-                      <TextBlock
-                        Margin="0,0,0,4"
-                        Foreground="{StaticResource MutedText}"
-                        Text="{x:Static res:Strings.QueryDialog_SqlServerSql}"
-                      />
-                      <TextBox
-                        Style="{StaticResource MultilineInput}"
-                        FontFamily="Consolas, Cascadia Mono, monospace"
-                        Text="{Binding SqlServerSql, UpdateSourceTrigger=PropertyChanged}"
-                      />
-                      <TextBlock
-                        Margin="0,10,0,4"
-                        Foreground="{StaticResource MutedText}"
-                        Text="{x:Static res:Strings.QueryDialog_SqliteSql}"
-                      />
-                      <TextBox
-                        Style="{StaticResource MultilineInput}"
-                        FontFamily="Consolas, Cascadia Mono, monospace"
-                        Text="{Binding SqliteSql, UpdateSourceTrigger=PropertyChanged}"
-                      />
-                      <!-- 生 SQL の静的検証（未宣言＝OK ブロック・未使用/複文＝警告のみ） -->
-                      <ItemsControl ItemsSource="{Binding SqlDiagnostics}" Margin="0,8,0,0">
-                        <ItemsControl.ItemTemplate>
-                          <DataTemplate>
-                            <TextBlock
-                              Margin="0,2"
-                              Foreground="{StaticResource ErrorText}"
-                              TextWrapping="Wrap"
-                              Text="{Binding}"
-                            />
-                          </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                      </ItemsControl>
-                    </StackPanel>
-                  </Border>
-
-                  <!-- ページング（戻り形が一覧・射影のときのみ。全方式共通＝シグネチャに効く） -->
-                  <Border
-                    Style="{StaticResource Card}"
-                    AutomationProperties.AutomationId="QueryField_Paging"
-                    Visibility="{Binding ShowPaging, Converter={StaticResource BoolToVisibilityConverter}}"
-                  >
-                    <CheckBox
-                      Content="{x:Static res:Strings.QueryDialog_Paging}"
-                      IsChecked="{Binding HasPaging}"
-                    />
-                  </Border>
-
-                  <!-- メソッド定義プレビュー -->
-                  <Border Style="{StaticResource Card}">
-                    <StackPanel>
-                      <TextBlock
-                        Style="{StaticResource SectionHeader}"
-                        Text="{x:Static res:Strings.QueryDialog_SignaturePreview}"
-                      />
-                      <Border
-                        Background="#F9FAFB"
-                        BorderBrush="{StaticResource Divider}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="12,10"
-                      >
-                        <TextBlock
+                          Style="{StaticResource MultilineInput}"
                           FontFamily="Consolas, Cascadia Mono, monospace"
-                          FontSize="12"
-                          Foreground="{StaticResource HeaderText}"
-                          TextWrapping="Wrap"
-                          Text="{Binding SignaturePreview, Mode=OneWay}"
+                          Text="{Binding Condition, UpdateSourceTrigger=PropertyChanged}"
                         />
-                      </Border>
-                    </StackPanel>
-                  </Border>
+                        <TextBlock
+                          Margin="0,8,0,0"
+                          Foreground="{StaticResource OkText}"
+                          Text="{x:Static res:Strings.QueryDialog_ConditionValid}"
+                          Visibility="{Binding IsConditionValid, Converter={StaticResource BoolToVisibilityConverter}}"
+                        />
+                        <ItemsControl ItemsSource="{Binding ConditionDiagnostics}" Margin="0,6,0,0">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <TextBlock
+                                Margin="0,2"
+                                Foreground="{StaticResource ErrorText}"
+                                TextWrapping="Wrap"
+                                Text="{Binding}"
+                              />
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- 並び順（簡易 DSL の一覧・単一・射影のときのみ） -->
+                    <Border
+                      Style="{StaticResource Card}"
+                      AutomationProperties.AutomationId="QueryField_OrderBy"
+                      Visibility="{Binding ShowOrderBy, Converter={StaticResource BoolToVisibilityConverter}}"
+                    >
+                      <StackPanel>
+                        <DockPanel>
+                          <Button
+                            DockPanel.Dock="Right"
+                            Content="{x:Static res:Strings.QueryDialog_Add}"
+                            Style="{StaticResource RowButton}"
+                            Command="{Binding AddOrderingCommand}"
+                          />
+                          <TextBlock
+                            Style="{StaticResource SectionHeader}"
+                            Text="{x:Static res:Strings.QueryDialog_OrderBy}"
+                          />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding OrderBy}" Margin="0,6,0,0">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Grid Margin="0,3">
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="*" />
+                                  <ColumnDefinition Width="Auto" />
+                                  <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox
+                                  Grid.Column="0"
+                                  Margin="0,0,6,0"
+                                  DisplayMemberPath="Name"
+                                  SelectedValuePath="Id"
+                                  SelectedValue="{Binding ColumnId}"
+                                  ItemsSource="{Binding DataContext.AvailableColumns, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                />
+                                <CheckBox
+                                  Grid.Column="1"
+                                  Margin="0,0,6,0"
+                                  Content="{x:Static res:Strings.QueryDialog_Descending}"
+                                  IsChecked="{Binding Descending}"
+                                />
+                                <Button
+                                  Grid.Column="2"
+                                  Content="✕"
+                                  Style="{StaticResource RowButton}"
+                                  Command="{Binding DataContext.RemoveOrderingCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                  CommandParameter="{Binding}"
+                                />
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- Include（一緒に取るナビゲーション。一覧・単一の簡易 DSL のときのみ） -->
+                    <Border
+                      Style="{StaticResource Card}"
+                      AutomationProperties.AutomationId="QueryField_Include"
+                      Visibility="{Binding IsIncludeEditable, Converter={StaticResource BoolToVisibilityConverter}}"
+                    >
+                      <StackPanel>
+                        <TextBlock
+                          Style="{StaticResource SectionHeader}"
+                          Text="{x:Static res:Strings.QueryDialog_Includes}"
+                        />
+                        <TextBlock
+                          Margin="0,4,0,0"
+                          Foreground="{StaticResource MutedText}"
+                          TextWrapping="Wrap"
+                          Text="{x:Static res:Strings.QueryDialog_IncludesHint}"
+                        />
+                        <CheckBox
+                          Margin="0,6,0,0"
+                          AutomationProperties.AutomationId="QueryField_IncludeGraph"
+                          Content="{x:Static res:Strings.QueryDialog_IncludeGraph}"
+                          ToolTip="{x:Static res:Strings.QueryDialog_IncludeGraphHint}"
+                          IsChecked="{Binding IncludeGraph}"
+                        />
+                        <TextBlock
+                          Margin="0,6,0,0"
+                          Foreground="{StaticResource MutedText}"
+                          TextWrapping="Wrap"
+                          Text="{x:Static res:Strings.QueryDialog_IncludesNone}"
+                          Visibility="{Binding HasNoIncludeOptions, Converter={StaticResource BoolToVisibilityConverter}}"
+                        />
+                        <ItemsControl ItemsSource="{Binding IncludeOptions}" Margin="0,6,0,0">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <CheckBox
+                                Margin="0,3"
+                                Content="{Binding DisplayName}"
+                                IsChecked="{Binding IsSelected}"
+                              />
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- SQL 入力欄（生 SQL のときのみ） -->
+                    <Border
+                      Style="{StaticResource Card}"
+                      Visibility="{Binding ShowSqlEditors, Converter={StaticResource BoolToVisibilityConverter}}"
+                    >
+                      <StackPanel>
+                        <TextBlock
+                          Margin="0,0,0,4"
+                          Foreground="{StaticResource MutedText}"
+                          Text="{x:Static res:Strings.QueryDialog_SqlServerSql}"
+                        />
+                        <TextBox
+                          Style="{StaticResource MultilineInput}"
+                          FontFamily="Consolas, Cascadia Mono, monospace"
+                          Text="{Binding SqlServerSql, UpdateSourceTrigger=PropertyChanged}"
+                        />
+                        <TextBlock
+                          Margin="0,10,0,4"
+                          Foreground="{StaticResource MutedText}"
+                          Text="{x:Static res:Strings.QueryDialog_SqliteSql}"
+                        />
+                        <TextBox
+                          Style="{StaticResource MultilineInput}"
+                          FontFamily="Consolas, Cascadia Mono, monospace"
+                          Text="{Binding SqliteSql, UpdateSourceTrigger=PropertyChanged}"
+                        />
+                        <!-- 生 SQL の静的検証（未宣言＝OK ブロック・未使用/複文＝警告のみ） -->
+                        <ItemsControl ItemsSource="{Binding SqlDiagnostics}" Margin="0,8,0,0">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <TextBlock
+                                Margin="0,2"
+                                Foreground="{StaticResource ErrorText}"
+                                TextWrapping="Wrap"
+                                Text="{Binding}"
+                              />
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- ページング（戻り形が一覧・射影のときのみ。全方式共通＝シグネチャに効く） -->
+                    <Border
+                      Style="{StaticResource Card}"
+                      AutomationProperties.AutomationId="QueryField_Paging"
+                      Visibility="{Binding ShowPaging, Converter={StaticResource BoolToVisibilityConverter}}"
+                    >
+                      <CheckBox
+                        Content="{x:Static res:Strings.QueryDialog_Paging}"
+                        IsChecked="{Binding HasPaging}"
+                      />
+                    </Border>
+
+                    <!-- メソッド定義プレビュー -->
+                    <Border Style="{StaticResource Card}">
+                      <StackPanel>
+                        <TextBlock
+                          Style="{StaticResource SectionHeader}"
+                          Text="{x:Static res:Strings.QueryDialog_SignaturePreview}"
+                        />
+                        <Border
+                          Background="#F9FAFB"
+                          BorderBrush="{StaticResource Divider}"
+                          BorderThickness="1"
+                          CornerRadius="8"
+                          Padding="12,10"
+                        >
+                          <TextBlock
+                            FontFamily="Consolas, Cascadia Mono, monospace"
+                            FontSize="12"
+                            Foreground="{StaticResource HeaderText}"
+                            TextWrapping="Wrap"
+                            Text="{Binding SignaturePreview, Mode=OneWay}"
+                          />
+                        </Border>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
                 </StackPanel>
               </DataTemplate>
             </ContentControl.ContentTemplate>
