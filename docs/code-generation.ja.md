@@ -48,6 +48,7 @@ QuickER が生成する C# コードの構成と、その使い方をまとめ�
 - [双方向同期の支援（`--generate-sync-support`）](#双方向同期の支援--generate-sync-support)
 - [リモート対応インターフェイス（`--generate-remote-contracts`）](#リモート対応インターフェイス--generate-remote-contracts)
 - [リモートサービス（`--generate-remote-services`）](#リモートサービス--generate-remote-services)
+- [デスクトップアプリで接続先を切り替える](#デスクトップアプリで接続先を切り替える)
 
 **出力の形を変えるオプション**
 
@@ -3378,11 +3379,11 @@ Task<bool> WritePayloadFromFileAsync(int id, string path, CancellationToken ct =
 `--repository-dialects sqlserver,sqlite` を指定すると、中立契約を 1 回・方言別実装を `.SqlServer` / `.Sqlite` サブ名前空間へ出力し、keyed DI で同一プロセスから複数 DB へ書き分けられます。
 
 ```csharp
-services.AddGeneratedSqlServerRepositories(serviceKey: "primary", sqlServerConn);
+services.AddGeneratedSqlServerRepositories(serviceKey: "server", sqlServerConn);
 services.AddGeneratedSqliteRepositories(serviceKey: "local", sqliteConn);
 
 // 解決側は同一の契約型を keyed で選ぶ
-var primary = provider.GetRequiredKeyedService<ICustomerRepository>("primary");
+var server  = provider.GetRequiredKeyedService<ICustomerRepository>("server");
 var local   = provider.GetRequiredKeyedService<ICustomerRepository>("local");
 ```
 
@@ -3659,6 +3660,9 @@ services.AddGeneratedSqlServerRepositories(sqlServerConn);
 services.AddGeneratedDirectSyncSources(serverServiceKey: null);
 app.MapGeneratedRemoteEndpoints(RemoteAccess.RequireAuthorization);
 ```
+
+直結の構成の `"server"` の Repository と違い、ここではクライアントのサーバーの側にキーがありません（クライアントが登録するのは差分ソースだけで、1 つのコンテナが持つエンジンは 1 つなので、差分ソースには keyed 版がありません）。
+リモートの Repository でもサーバーに対して読み書きするクライアントは、それを `"server"` で登録します（[デスクトップアプリで接続先を切り替える](#デスクトップアプリで接続先を切り替える)）。
 
 既存のエンドポイントグループへ `POST {prefix}/{エンティティ}/…` の 4 本が加わります：`SyncCeiling` / `SyncChanges` / `SyncKeys` と、版なしテーブルにだけマップしてキー順の走査に答える `SyncPage` です。
 これは差分ソースの薄い remoting で、各ハンドラは DI から `ISyncServerSource<,>` を解決して呼ぶだけです。
@@ -4585,6 +4589,7 @@ services.AddGeneratedSqliteRepositories("local", localConnectionString);
 
 ベースアドレス版が作る共有 HttpClient も同じキーで登録されるため、非 keyed 登録とも別キーとも衝突せず、所有者が DI コンテナである点も非 keyed 版と同じです。
 keyed 登録と非 keyed 登録は別の名簿で（keyed 登録は `GetRequiredKeyedService` にしか応えません）、同じキーへ 2 回登録すると後の登録が有効になります。
+このキーの上にアプリ全体を組み、サーバーへの届き方を設定で選ぶ例は、[デスクトップアプリで接続先を切り替える](#デスクトップアプリで接続先を切り替える)にあります。
 
 **ファクトリ版が返す HttpClient の所有権は、呼び出し側にあります。**
 `AddGeneratedHttpRemoteRepositories(Func<IServiceProvider, HttpClient>)` はリポジトリ解決のたび（スコープ×エンティティ数だけ）ファクトリを呼び出し、返された HttpClient は生成コードも DI コンテナも破棄しません。
@@ -4849,6 +4854,140 @@ builder.Services.AddOpenApi("internal", options =>
 
 - 自分のエンドポイントが生成の型を返すと、同じスキーマを共有するので、通信の形で書かれます。
 - コンポーネントの並びは、サーバーのカルチャに従います（パッケージがそう並べるためです）。
+
+## デスクトップアプリで接続先を切り替える
+
+デスクトップアプリは、生成コードが今持つ登録だけで、データの置き場所を設定で選べます。
+この節では、HTTP 越しのサーバー・SQL Server への直結・端末の SQLite だけ、の 3 つのモードを持つアプリを組みます。
+どのモードでも、端末の SQLite は[双方向同期](#双方向同期の支援--generate-sync-support)でサーバーとそろえます。
+ビルドはマルチターゲット（`--repository-dialects sqlserver,sqlite`）で、`--generate-sync-support` と `--generate-remote-services` を付けます。
+例は QuickER 版の Repository で書きます（EF Core 版とインメモリの登録には keyed 版がありません）。
+
+### どの型に依存するか
+
+**どのモードでも動かしたいコードは、`I{Entity}RemoteRepository` に依存させます。**
+HTTP のクライアントは、この契約だけを登録します。
+SQL Server と SQLite の登録は `I{Entity}Repository` を登録し、同じスコープの同じインスタンスを `I{Entity}RemoteRepository` としても返します。
+`I{Entity}Repository` だけにあるもの（`Query()`・生 SQL・一括追加）はネットワークを越えないので（[リモート対応インターフェイス](#リモート対応インターフェイス--generate-remote-contracts)）、それが要るコードは端末の DB に対して、そのキーで書きます。
+
+### モードごとの登録
+
+```csharp
+using Sqlite = MyApp.Repositories.Sqlite;   // 自分のビルドの SQLite の Repository の名前空間
+
+public enum BackendMode { Http, SqlServer, LocalOnly }
+
+public sealed record BackendSettings(
+    BackendMode Mode,
+    string LocalConnectionString,
+    string ServerAddress,
+    string SqlServerConnectionString);
+
+public static class BackendRegistration
+{
+    public static IServiceCollection AddBackend(this IServiceCollection services, BackendSettings settings)
+    {
+        // 1. 先に端末の DB：同期のエンジンは "local" で登録した接続ファクトリを包む
+        services.AddGeneratedSqliteRepositories(serviceKey: "local", settings.LocalConnectionString);
+
+        // 2. サーバーの側を "server" で。そこへ届く差分ソースも一緒に
+        switch (settings.Mode)
+        {
+            case BackendMode.Http:
+                services.AddGeneratedHttpRemoteRepositories("server", settings.ServerAddress);
+                services.AddGeneratedHttpSyncSources(settings.ServerAddress);
+                break;
+
+            case BackendMode.SqlServer:
+                services.AddGeneratedSqlServerRepositories(serviceKey: "server", settings.SqlServerConnectionString);
+                services.AddGeneratedDirectSyncSources(serverServiceKey: "server");
+                break;
+
+            case BackendMode.LocalOnly:
+                // "server" は端末の DB を読み書きし、接続はローカルの接続ファクトリで開く
+                services.AddGeneratedSqliteRepositories(serviceKey: "server", settings.LocalConnectionString);
+                services.AddKeyedSingleton<Sqlite.ISqlConnectionFactory>(
+                    "server",
+                    (provider, _) => provider.GetRequiredKeyedService<Sqlite.ISqlConnectionFactory>("local"));
+                break;
+        }
+
+        // 3. 同期のエンジンは最後
+        return services.AddGeneratedSyncEngine(localServiceKey: "local");
+    }
+}
+```
+
+| キー | `Http` | `SqlServer` | `LocalOnly` |
+|---|---|---|---|
+| `"local"` | 同期がそろえる SQLite の Repository | 同じ | 同じ |
+| `"server"` | HTTP 越しの `I{Entity}RemoteRepository` | SQL Server の Repository | 端末の DB を読み書きする SQLite の Repository |
+| キーなし | HTTP の差分ソースと `SyncEngine` | 直結の差分ソースと `SyncEngine` | `SyncEngine`（このモードでは解決しない） |
+
+**登録は、端末の DB・サーバーの側・`AddGeneratedSyncEngine` の順にします。**
+`AddGeneratedSyncEngine` はローカルのキーで登録した接続ファクトリを包むので、その登録が先に要ります（[組み立て方](#組み立て方)）。
+キーはこのページのほかの例と同じで、アプリが読み書きする側を `"server"`、同期がそろえる SQLite を `"local"` にします。
+差分ソースと `SyncEngine` にはキーを付けません（1 つのコンテナが持つエンジンは 1 つです）。
+
+**利用する側はモードを知りません。**
+サーバーに対して読み書きする画面は `[FromKeyedServices("server")] I{Entity}RemoteRepository` を受け取り、端末だけのモードでも同じ型で端末の DB を受け取ります。
+同期した端末のデータを読む画面は `[FromKeyedServices("local")] I{Entity}Repository` を受け取ります。
+
+**端末だけのモードでは、`"server"` の接続をローカルの接続ファクトリで開きます。**
+これは `AddGeneratedSyncEngine` が包む接続ファクトリで、そこから渡す接続は開くたびに、同期のトリガーを張り、残っていればトリガーが見る印を戻します（[ローカル編集の捕まえ方](#ローカル編集の捕まえ方)）。
+そのため、端末だけのモードの書き込みも未送信の変更として記録され、ほかのモードへ切り替えた後の最初の同期で送られます。
+`"server"` が自分の接続ファクトリを持ったままだと、その接続はこの確かめを通らずに開きます。
+この差し替えは `AddGeneratedSyncEngine` の後に置いてもかまいません。
+差し替えはコンテナが組むときにローカルの接続ファクトリを引くので、どちらの順でも包んだ方を受け取り、エンジンが断るのは自分のローカルのキーで登録し直した接続ファクトリだけです。
+
+**端末だけのモードは差分ソースを登録しないので、このモードでは `SyncEngine` を解決しません。**
+解決すると、差分ソースが無くて失敗します。
+
+**二度と同期しないアプリは、端末だけのモードで `AddGeneratedSyncEngine` を外してもかまいません。**
+そのときは、接続が開いてもトリガーを張らず確かめもしないので、その間の書き込みが記録されるのは、前の同期が張ったトリガーがその表に残っているときだけです。
+そのため、その DB を同期へ戻しても、エンジンを外していた間の変更が全部送られるとは限りません。
+
+### 操作ごとにスコープを開く
+
+**操作ごとにスコープを開き、その中で Repository とエンジンを解決します。**
+Repository・`SyncEngine`・差分ソースは Scoped で、接続ファクトリ・SQL の実行器・共有の HttpClient はシングルトンで登録されます。
+デスクトップアプリにはスコープを区切る要求が無いので、コマンドごとにスコープを開き、コマンドが終わったら破棄します。
+
+```csharp
+public sealed class CustomerListViewModel(IServiceScopeFactory scopeFactory)
+{
+    public async Task<bool> UpdateAsync(CustomerEntity customer, CancellationToken ct)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var customers = scope.ServiceProvider.GetRequiredKeyedService<ICustomerRemoteRepository>("server");
+
+        return await customers.UpdateAsync(customer, cancellationToken: ct);
+    }
+
+    public async Task<SyncResult> SyncAsync(CancellationToken ct)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+
+        return await scope.ServiceProvider.GetRequiredService<SyncEngine>().SyncAsync(cancellationToken: ct);
+    }
+}
+```
+
+ルートのプロバイダから解決した Scoped のサービスは、それが解決したもの（Save フックなど）と一緒にプロバイダの破棄まで生き続け、スコープを検証するコンテナではその解決が断られます。
+そのため、ウィンドウと同じだけ生きるビューモデルは、Repository ではなく `IServiceScopeFactory` を受け取ります。
+スコープを開いても接続は開きません（QuickER 版の Repository は呼び出しごとに接続を開き、呼び出しが終わると閉じます）。
+
+### keyed services を持たない DI コンテナ
+
+生成の登録は `IServiceCollection` に入り、そのファクトリは `GetRequiredKeyedService` を呼びます。
+それを組むコンテナには次のものが要ります。
+
+- keyed の登録（`ServiceDescriptor.IsKeyedService`）と `IKeyedServiceProvider`（生成のファクトリと `[FromKeyedServices]` のため）
+- Scoped の寿命と `IServiceScopeFactory`
+- 自分が作ったシングルトンの破棄（共有の HttpClient はこれで閉じます）
+
+これらを持たないコンテナでは、同じ `IServiceCollection` から Microsoft.Extensions.DependencyInjection の `ServiceProvider` を組み、生成の登録はそちらに任せます。
+アプリのコンテナにはその `IServiceScopeFactory` だけを渡し、それが開くスコープの中で Repository とエンジンを解決し、アプリを閉じるときにそのプロバイダを破棄します。
 
 ## ランタイムパッケージ参照モード（--use-runtime-packages）
 

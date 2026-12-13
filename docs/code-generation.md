@@ -48,6 +48,7 @@ Value objects and the options that add capabilities or change the shape of the o
 - [Bidirectional sync support (`--generate-sync-support`)](#bidirectional-sync-support---generate-sync-support)
 - [Remote-capable interfaces (`--generate-remote-contracts`)](#remote-capable-interfaces---generate-remote-contracts)
 - [Remote services (`--generate-remote-services`)](#remote-services---generate-remote-services)
+- [Switching the backend in a desktop app](#switching-the-backend-in-a-desktop-app)
 
 **Options that change the shape of the output**
 
@@ -3232,11 +3233,11 @@ Choosing between it and `WithUnboundedBinary()`:
 Specifying `--repository-dialects sqlserver,sqlite` outputs the neutral contracts once and the per-dialect implementations into the `.SqlServer` / `.Sqlite` sub-namespaces, letting you write to multiple DBs from the same process with keyed DI.
 
 ```csharp
-services.AddGeneratedSqlServerRepositories(serviceKey: "primary", sqlServerConn);
+services.AddGeneratedSqlServerRepositories(serviceKey: "server", sqlServerConn);
 services.AddGeneratedSqliteRepositories(serviceKey: "local", sqliteConn);
 
 // The resolving side picks the same contract type by key
-var primary = provider.GetRequiredKeyedService<ICustomerRepository>("primary");
+var server  = provider.GetRequiredKeyedService<ICustomerRepository>("server");
 var local   = provider.GetRequiredKeyedService<ICustomerRepository>("local");
 ```
 
@@ -3500,6 +3501,9 @@ services.AddGeneratedSqlServerRepositories(sqlServerConn);
 services.AddGeneratedDirectSyncSources(serverServiceKey: null);
 app.MapGeneratedRemoteEndpoints(RemoteAccess.RequireAuthorization);
 ```
+
+Nothing on the client's server side has a key here, unlike the `"server"` repositories of the direct setup: the client registers only the sync sources, which have no keyed form, because a container holds one engine.
+A client that also works against the server through the remote repositories registers those under `"server"`, as [Switching the backend in a desktop app](#switching-the-backend-in-a-desktop-app) shows.
 
 Four endpoints join the existing group under `POST {prefix}/{entity}/…`: `SyncCeiling`, `SyncChanges`, and `SyncKeys`, plus `SyncPage`, which is mapped only for versionless tables and serves their key-ordered scan.
 They are a thin remoting of the differential source, where each handler resolves `ISyncServerSource<,>` from DI and calls it, so the meaning lives in one implementation that both transports share.
@@ -4377,6 +4381,7 @@ services.AddGeneratedSqliteRepositories("local", localConnectionString);
 
 The shared HttpClient the base-address form creates is registered under the same key, so it collides with neither the non-keyed registration nor another key's, and it stays owned by the container just as in the non-keyed form.
 Keyed and non-keyed registrations are separate name lists, since a keyed one answers only `GetRequiredKeyedService`, and registering the same key twice leaves the last registration in effect.
+[Switching the backend in a desktop app](#switching-the-backend-in-a-desktop-app) builds a whole app on these keys, with a setting that picks how the server is reached.
 
 **The HttpClient returned by the factory overload is owned by the caller.**
 `AddGeneratedHttpRemoteRepositories(Func<IServiceProvider, HttpClient>)` invokes the factory every time a repository is resolved, once per scope and per entity, and the returned HttpClient is disposed by neither the generated code nor the DI container.
@@ -4623,6 +4628,140 @@ A page to try the operations out, such as Scalar or Swagger UI, is a package of 
 
 - An endpoint of your own that returns a generated type shares its schema, so it is described in the wire form as well.
 - The order of the components follows the server's culture, since the package sorts them that way.
+
+## Switching the backend in a desktop app
+
+A desktop app can pick where its data lives from a setting, using only the registrations the generated code already has.
+This section builds one with three modes: the server over HTTP, a direct connection to SQL Server, and the local SQLite database alone.
+In every mode, [bidirectional sync](#bidirectional-sync-support---generate-sync-support) keeps the local SQLite database in step with the server.
+The build is a multi-target one (`--repository-dialects sqlserver,sqlite`) with `--generate-sync-support` and `--generate-remote-services`.
+The example uses the QuickER repositories, because the registrations of the EF Core and in-memory repositories have no keyed form.
+
+### Which type to depend on
+
+**Code that should work in every mode depends on `I{Entity}RemoteRepository`.**
+The HTTP client registers only that contract.
+The SQL Server and SQLite registrations register `I{Entity}Repository` and hand back the same instance as `I{Entity}RemoteRepository` within a scope.
+What `I{Entity}Repository` adds (`Query()`, raw SQL, and bulk insert) does not cross the network (see [Remote-capable interfaces](#remote-capable-interfaces---generate-remote-contracts)), so code that needs it works against the local database, under its own key.
+
+### Registering each mode
+
+```csharp
+using Sqlite = MyApp.Repositories.Sqlite;   // the namespace of the SQLite repositories in your build
+
+public enum BackendMode { Http, SqlServer, LocalOnly }
+
+public sealed record BackendSettings(
+    BackendMode Mode,
+    string LocalConnectionString,
+    string ServerAddress,
+    string SqlServerConnectionString);
+
+public static class BackendRegistration
+{
+    public static IServiceCollection AddBackend(this IServiceCollection services, BackendSettings settings)
+    {
+        // 1. The local database first: the sync engine wraps the connection factory registered under "local"
+        services.AddGeneratedSqliteRepositories(serviceKey: "local", settings.LocalConnectionString);
+
+        // 2. The server side under "server", with the sync source that reaches it
+        switch (settings.Mode)
+        {
+            case BackendMode.Http:
+                services.AddGeneratedHttpRemoteRepositories("server", settings.ServerAddress);
+                services.AddGeneratedHttpSyncSources(settings.ServerAddress);
+                break;
+
+            case BackendMode.SqlServer:
+                services.AddGeneratedSqlServerRepositories(serviceKey: "server", settings.SqlServerConnectionString);
+                services.AddGeneratedDirectSyncSources(serverServiceKey: "server");
+                break;
+
+            case BackendMode.LocalOnly:
+                // "server" works on the local database and opens its connections through the local connection factory
+                services.AddGeneratedSqliteRepositories(serviceKey: "server", settings.LocalConnectionString);
+                services.AddKeyedSingleton<Sqlite.ISqlConnectionFactory>(
+                    "server",
+                    (provider, _) => provider.GetRequiredKeyedService<Sqlite.ISqlConnectionFactory>("local"));
+                break;
+        }
+
+        // 3. The sync engine last
+        return services.AddGeneratedSyncEngine(localServiceKey: "local");
+    }
+}
+```
+
+| Key | `Http` | `SqlServer` | `LocalOnly` |
+|---|---|---|---|
+| `"local"` | The SQLite repositories, which sync keeps | The same | The same |
+| `"server"` | `I{Entity}RemoteRepository` over HTTP | The SQL Server repositories | The SQLite repositories on the local database |
+| No key | The HTTP sync sources and `SyncEngine` | The direct sync sources and `SyncEngine` | `SyncEngine`, which is not resolved in this mode |
+
+**Register the local database first, the server side next, and `AddGeneratedSyncEngine` last.**
+`AddGeneratedSyncEngine` wraps the connection factory registered under the local key, so that registration has to be there already (see [Wiring it up](#wiring-it-up)).
+The keys are the ones the other examples on this page use: `"server"` for the side the app works against, `"local"` for the SQLite database that sync keeps.
+The sync sources and `SyncEngine` have no key, because a container holds one engine.
+
+**The consumers do not see the mode.**
+A screen that works against the server asks for `[FromKeyedServices("server")] I{Entity}RemoteRepository`, and in local-only mode it gets the local database through the same type.
+A screen that reads the synced data on the device asks for `[FromKeyedServices("local")] I{Entity}Repository`.
+
+**In local-only mode, `"server"` opens its connections through the local connection factory.**
+That is the factory `AddGeneratedSyncEngine` wraps: every connection it hands out, as it opens, puts the sync triggers in place and clears the flag the triggers check if it was left set (see [How local edits are captured](#how-local-edits-are-captured)).
+Writes made in local-only mode are therefore recorded as unsent changes, and the first sync after switching to another mode sends them.
+A `"server"` registration that kept a connection factory of its own would open its connections without that check.
+The replacement may also come after `AddGeneratedSyncEngine`.
+It looks up the local connection factory only when the container builds it, so it gets the wrapped one in either order, and the engine refuses only a connection factory registered again under its own local key.
+
+**Local-only mode registers no sync source, so the app does not resolve `SyncEngine` in that mode.**
+Resolving the engine there fails on the missing source.
+
+**An app that never syncs again can leave `AddGeneratedSyncEngine` out of local-only mode.**
+Nothing then puts the triggers in place or checks them as connections open, so a write made meanwhile is recorded only if triggers left by an earlier sync are still on its table.
+Switching that database back to sync therefore does not send every change made without the engine.
+
+### One scope per operation
+
+**Open a scope for each operation, and resolve the repositories and the engine inside it.**
+The repositories, `SyncEngine`, and the sync sources are registered as Scoped, and the connection factories, the SQL executors, and the shared HttpClients as singletons.
+A desktop app has no request to bound a scope, so it opens one for each command and disposes it when the command ends.
+
+```csharp
+public sealed class CustomerListViewModel(IServiceScopeFactory scopeFactory)
+{
+    public async Task<bool> UpdateAsync(CustomerEntity customer, CancellationToken ct)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var customers = scope.ServiceProvider.GetRequiredKeyedService<ICustomerRemoteRepository>("server");
+
+        return await customers.UpdateAsync(customer, cancellationToken: ct);
+    }
+
+    public async Task<SyncResult> SyncAsync(CancellationToken ct)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+
+        return await scope.ServiceProvider.GetRequiredService<SyncEngine>().SyncAsync(cancellationToken: ct);
+    }
+}
+```
+
+A Scoped service resolved from the root provider lives until the provider is disposed, together with what it resolved, such as your save hooks, and a container that validates scopes refuses the call.
+A view model that lives as long as its window therefore takes `IServiceScopeFactory` rather than the repositories.
+A scope opens no connection of its own: a QuickER repository opens a connection for each call and closes it when the call ends.
+
+### Containers without keyed services
+
+The generated registrations go into an `IServiceCollection`, and their factories call `GetRequiredKeyedService`.
+A container that builds from them needs the following.
+
+- Keyed registrations (`ServiceDescriptor.IsKeyedService`) and `IKeyedServiceProvider`, for the generated factories and for `[FromKeyedServices]`
+- The Scoped lifetime and `IServiceScopeFactory`
+- Disposal of the singletons it created, which is what closes the shared HttpClients
+
+A container without them can leave the generated registrations to a Microsoft.Extensions.DependencyInjection `ServiceProvider` built from the same `IServiceCollection`.
+Give the app's container only that provider's `IServiceScopeFactory`, resolve the repositories and the engine inside the scopes it opens, and dispose the provider when the app closes.
 
 ## Runtime package reference mode (--use-runtime-packages)
 

@@ -54,6 +54,18 @@ internal static class SyncTriggerGuardDiRows
                 KeyedRegistrationRecordsWritesAsync
             ),
             Row(
+                "di-local-only-server-key-writes-through-local-factory",
+                "docs の端末だけのモードの登録（\"server\" にも端末の DB を登録し、\"server\" の接続ファクトリを \"local\" の包みへ向け直す）では、"
+                    + "\"server\" の Repository と生 SQL の接続も開くたびの確認を通り、トリガーの無い表へ張ってから書くので、どちらの書き込みも"
+                    + "行の状態の表に残る",
+                LocalOnlyServerKeyWritesThroughLocalFactoryAsync,
+                tag: RowTag.Reason(
+                    RowTagKind.NewFeature,
+                    "docs/code-generation.md「Switching the backend in a desktop app」が案内する、端末だけのモードの \"server\" の接続ファクトリの"
+                        + "差し替えの形の行（区切り desktop-di-docs）"
+                )
+            ),
+            Row(
                 "di-unkeyed-registration-records-repository-writes",
                 "キーなしのローカルの登録に AddGeneratedSyncEngine(null) を掛けると、コンストラクタ注入の Repository と生 SQL の"
                     + "書き込みがどちらも行の状態の表に残る",
@@ -128,13 +140,15 @@ internal static class SyncTriggerGuardDiRows
     /// <param name="guardTables">DB のファイルの共通の表明でトリガーを見る表（null なら同期する表の全部）</param>
     /// <param name="checksFile">DB のファイルに共通の表明を掛けるか（接続を開かずに断る行は false）</param>
     /// <param name="external">登録を組む前に流す外からの変更（null なら何もしない）</param>
+    /// <param name="tag">新しい行の札（減るだけの写しにある行は null）</param>
     private static ScenarioRow<SyncTriggerGuardCase> Row(
         string id,
         string description,
         Func<SyncTriggerGuardContext, CancellationToken, Task> open,
         IReadOnlyList<string>? guardTables = null,
         bool checksFile = true,
-        Func<SyncTriggerGuardContext, CancellationToken, Task>? external = null
+        Func<SyncTriggerGuardContext, CancellationToken, Task>? external = null,
+        RowTag? tag = null
     ) =>
         new(
             id,
@@ -151,7 +165,10 @@ internal static class SyncTriggerGuardDiRows
                 ChecksFile: checksFile,
                 GuardTables: guardTables
             )
-        );
+        )
+        {
+            Tag = tag,
+        };
 
     /// <summary>スコープを検査するプロバイダを作る</summary>
     private static ServiceProvider BuildProvider(IServiceCollection services) =>
@@ -242,6 +259,64 @@ internal static class SyncTriggerGuardDiRows
 
         await ShouldBeRecordedAsync(ctx, "sync_orders", 1, 1, "keyed の Repository の書き込み", ct);
         await ShouldBeRecordedAsync(ctx, "sync_orders", 2, 1, "keyed の生 SQL の書き込み", ct);
+    }
+
+    /// <summary>
+    /// docs の端末だけのモードの登録で、"server" の Repository と生 SQL の書き込みが行の状態の表に残ることを表明する
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 登録は docs/code-generation.md「Switching the backend in a desktop app」の LocalOnly の腕をそのまま写す。
+    /// "server" にも端末の DB を登録し、"server" の接続ファクトリを "local" の接続ファクトリ（同期の登録が包んだもの）へ向け直す。
+    /// </para>
+    /// <para>
+    /// 行は前準備でトリガーを張らない（Prepared は偽）ので、"server" の Repository の書き込みは、その接続を開く確認が
+    /// トリガーを張らなければ記録されない。生 SQL の書き込みの前にトリガーを外で落とし、"server" の実行器の接続も
+    /// 確認を通って張り直すことを見る。向け直しを外すと "server" の接続は確認を通らず、どちらの書き込みも記録されない。
+    /// </para>
+    /// </remarks>
+    private static async Task LocalOnlyServerKeyWritesThroughLocalFactoryAsync(
+        SyncTriggerGuardContext ctx,
+        CancellationToken ct
+    )
+    {
+        var services = new ServiceCollection();
+        services.AddGeneratedSqliteRepositories(LocalKey, ctx.Harness.ConnectionString);
+        services.AddGeneratedSqliteRepositories(ServerKey, ctx.Harness.ConnectionString);
+        services.AddKeyedSingleton<ISqlConnectionFactory>(
+            ServerKey,
+            (provider, _) => provider.GetRequiredKeyedService<ISqlConnectionFactory>(LocalKey)
+        );
+        services.AddGeneratedSyncEngine(LocalKey);
+        await using var provider = BuildProvider(services);
+
+        await using var scope = provider.CreateAsyncScope();
+        await scope
+            .ServiceProvider.GetRequiredKeyedService<ISyncOrderRemoteRepository>(ServerKey)
+            .InsertAsync(
+                new SyncOrderEntity { OrderId = 1, CustomerName = "server repository" },
+                ct
+            );
+
+        // "server" の Repository の接続が張ったトリガーを落とす。生 SQL の接続も包みを通るなら、開いたときに張り直してから書く
+        await DropTriggersOutsideAsync(ctx, "sync_orders", ct);
+        await scope
+            .ServiceProvider.GetRequiredKeyedService<ISqlExecutor>(ServerKey)
+            .ExecuteSqlAsync(
+                "INSERT INTO sync_orders (order_id, customer_name) VALUES (2, 'server raw sql')",
+                null,
+                ct
+            );
+
+        await ShouldBeRecordedAsync(
+            ctx,
+            "sync_orders",
+            1,
+            1,
+            "\"server\" の Repository の書き込み",
+            ct
+        );
+        await ShouldBeRecordedAsync(ctx, "sync_orders", 2, 1, "\"server\" の生 SQL の書き込み", ct);
     }
 
     private static async Task UnkeyedRegistrationRecordsWritesAsync(

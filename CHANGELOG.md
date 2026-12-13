@@ -65,6 +65,7 @@ Highlights of this release:
 - **An optional parameter can be an alternative of an OR group** — In an `OR` group that is a term of the outermost AND, only the alternatives whose `omit_when` argument is missing are dropped (the whole group when all are). Every alternative must use exactly one parameter, and it must be optional
 - **A parameter of a raw SQL or manual query can take null** — With "Allow null" in the query definition dialog or `allow_null` in `set_query`, the generated argument accepts `null`, and the SQL or the manual implementation decides what it means. A list parameter and a simple DSL query cannot use it
 - **A named query can load the aggregate that graph save writes** — With "Load the aggregate (IncludeGraph)" in the query definition dialog or `include_graph` in `set_query`, a list or single simple DSL query returns its rows with every child collection that graph save follows, at any depth. The remote face can fetch the graph too
+- **The guide shows how a desktop app switches between backends** — A new section of the code generation guide registers HTTP, SQL Server and local-only modes under the same keys, so the app depends only on `I{X}RemoteRepository` and opens one scope per operation. In local-only mode the "server" key opens the device database through the sync engine's connection factory, so its writes are still recorded for the next sync
 
 ### Changed
 
