@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Threading;
 using AwesomeAssertions;
@@ -162,6 +163,259 @@ public class QueryDefinitionDialogEntityChangeViewTests
             }
         });
     }
+
+    /// <summary>行 Id（<see cref="QueryDialogOperationRows"/>）</summary>
+    public static TheoryData<string> OperationRowIds => QueryDialogOperationRows.RowIds;
+
+    /// <summary>
+    /// 操作の列の行ごとに、実体化した Window の ListBox が、表ごとのグループを表の名前の順に出し、見出しが表の名前で、
+    /// 同じ表の中は一覧の並びで、操作の後も ListBox の選択が VM の選択と同じで、上へ・下へのボタンの押せるかが VM と同じであることを検証する
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 一覧の並べ方（グループの鍵・<see cref="QueryDefinitionDialogViewModel.QueryListOrder"/> の当て方・ライブのグループ）は
+    /// コードビハインドが組むので、VM の行（<c>QueryDefinitionDialogViewModelTests.Operations_KeepListOrderAndResult</c>）では守れない。
+    /// 視覚ツリーを上から歩いて、グループの見出しの TextBlock と ListBoxItem を出た順に読む。
+    /// </para>
+    /// <para>
+    /// グループの鍵を表の名前へ戻すと行 <c>open-groups-in-table-name-order</c>（同じ名前の 2 つの Beta が 1 つのグループになる）が、
+    /// 並べ方を外すと開いた直後の並びが、ライブのグループを外すと行 <c>entity-change-joins-group-at-list-position</c> が赤になる。
+    /// OK の操作は当てない（モードレスで開くので閉じられない）。
+    /// </para>
+    /// <para>
+    /// 上へ・下へで動かす操作の間は、VM の選択が一度も null にならない（コードビハインドの選択の復元に頼らずに選択が残る）ことも見る。
+    /// 入れ替えを「消して足す」形にすると、ListBox が選択を外して復元が働き、赤になる。
+    /// ボタンの <c>IsEnabled</c> は、XAML のコマンドの束縛の取り違えと、入れ替え・選択の後の通知の漏れで赤になる。
+    /// </para>
+    /// <para>
+    /// 右ペインは、各操作の後に編集中のクエリを出し、表の欄のほか（名前・説明・実装方式）は表が図の表のときだけ使えることを見る。
+    /// 表は右ペインの ComboBox で選び、右ペインの対象が変わらない操作（作成中のクエリが一覧へ入るときを含む）ではフォームが作り直されないことも見る。
+    /// 選択の復元が作成中のクエリを考えないと、「追加」の後に前のクエリが選び直されて行の表明が赤になる。
+    /// </para>
+    /// </remarks>
+    [Theory(
+        DisplayName = "実ウィンドウのクエリ一覧は表の名前の順のグループで、操作の後も選択が残る"
+    )]
+    [MemberData(nameof(OperationRowIds))]
+    public void Operations_ShowInRealizedList(string id)
+    {
+        WpfApplicationTestSupport.RunSta(() =>
+        {
+            var row = QueryDialogOperationRows.Rows[id];
+            var fixture = new QueryDialogOperationRows.Fixture(row);
+            var viewModel = new QueryDefinitionDialogViewModel(fixture.Diagram);
+            var dialog = WpfApplicationTestSupport.LoadXamlComponent(() =>
+                new QueryDefinitionDialog(viewModel)
+                {
+                    WindowStartupLocation = System.Windows.WindowStartupLocation.Manual,
+                    Left = -4000,
+                    Top = -4000,
+                    ShowInTaskbar = false,
+                    ShowActivated = false,
+                }
+            );
+
+            try
+            {
+                dialog.Show();
+                DoEvents();
+                var list = dialog.QueryList;
+
+                var moveUp = (Button)FindByAutomationId(dialog, "QueryList_MoveUp");
+                var moveDown = (Button)FindByAutomationId(dialog, "QueryList_MoveDown");
+                var selectionLost = false;
+                viewModel.PropertyChanged += (_, e) =>
+                {
+                    if (
+                        e.PropertyName == nameof(QueryDefinitionDialogViewModel.SelectedQuery)
+                        && viewModel.SelectedQuery is null
+                    )
+                    {
+                        selectionLost = true;
+                    }
+                };
+
+                foreach (var op in row.Ops.Where(op => op is not QueryDialogOperationRows.Ok))
+                {
+                    selectionLost = false;
+                    var editingBefore = viewModel.EditingQuery;
+                    var entityFieldBefore = FormFields(dialog, "QueryField_Entity")
+                        .SingleOrDefault();
+
+                    if (op is QueryDialogOperationRows.SetEntity setEntity)
+                    {
+                        // 表は右ペインの ComboBox で選ぶ（作成中のクエリが一覧へ入るのは、この選択の束縛の書き戻しの中）
+                        ((ComboBox)entityFieldBefore!).SelectedValue = fixture.EntityIdOf(
+                            setEntity.Table
+                        );
+                    }
+                    else
+                    {
+                        op.Apply(viewModel, fixture);
+                    }
+
+                    DoEvents();
+                    list.SelectedItem.Should().BeSameAs(viewModel.SelectedQuery, op.ToString());
+                    AssertForm(dialog, viewModel, op.ToString());
+
+                    if (
+                        editingBefore is not null
+                        && ReferenceEquals(editingBefore, viewModel.EditingQuery)
+                    )
+                    {
+                        // 右ペインの対象が同じなら、フォームは作り直されない（作成中のクエリが一覧へ入るときも同じ ComboBox のまま）
+                        FormFields(dialog, "QueryField_Entity")
+                            .Should()
+                            .ContainSingle()
+                            .Which.Should()
+                            .BeSameAs(entityFieldBefore, $"{op}：フォームを作り直さない");
+                    }
+
+                    moveUp
+                        .IsEnabled.Should()
+                        .Be(viewModel.MoveQueryUpCommand.CanExecute(null), $"{op}：上へのボタン");
+                    moveDown
+                        .IsEnabled.Should()
+                        .Be(viewModel.MoveQueryDownCommand.CanExecute(null), $"{op}：下へのボタン");
+
+                    if (op.MovesWithinList)
+                    {
+                        // 選択の復元（コードビハインド）に頼らず、動かす間に選択が一度も外れない
+                        selectionLost.Should().BeFalse($"{op}：動かす間も選択が残る");
+                    }
+                }
+
+                ShownList(list).Should().Equal(ExpectedShownList(row.Display));
+            }
+            finally
+            {
+                dialog.Close();
+                DoEvents();
+            }
+        });
+    }
+
+    /// <summary>
+    /// ListBox の表示（「グループの番号:見出し/クエリ名」を出た順。番号はグループが変わるたびに 1 つ進む）
+    /// </summary>
+    private static List<string> ShownList(ListBox list)
+    {
+        var shown = new List<string>();
+        var groupIndex = -1;
+        var header = string.Empty;
+
+        foreach (var element in VisualDescendants<FrameworkElement>(list))
+        {
+            if (element is TextBlock { DataContext: CollectionViewGroup } headerText)
+            {
+                groupIndex++;
+                header = headerText.Text;
+            }
+            else if (element is ListBoxItem { DataContext: QueryItemViewModel query })
+            {
+                shown.Add($"{groupIndex}:{header}/{query.Name}");
+            }
+        }
+
+        return shown;
+    }
+
+    /// <summary>
+    /// 行の表示の期待を <see cref="ShownList"/> の形へ直す（札の「@番号」は見出しに出ない・図に無い表の見出しは空・札が変わるたびにグループが進む）
+    /// </summary>
+    private static List<string> ExpectedShownList(string[] display)
+    {
+        var expected = new List<string>();
+        var groupIndex = -1;
+        string? previousLabel = null;
+
+        foreach (var entry in display)
+        {
+            var label = entry[..entry.IndexOf('/')];
+            var name = entry[(entry.IndexOf('/') + 1)..];
+
+            if (label != previousLabel)
+            {
+                groupIndex++;
+                previousLabel = label;
+            }
+
+            var header = label.StartsWith('?') ? string.Empty : label.Split('@')[0];
+            expected.Add($"{groupIndex}:{header}/{name}");
+        }
+
+        return expected;
+    }
+
+    /// <summary>右ペインのフォームの、AutomationId で名指しした要素（フォームが空なら無い）</summary>
+    private static List<FrameworkElement> FormFields(DependencyObject root, string automationId) =>
+        VisualDescendants<FrameworkElement>(root)
+            .Where(element =>
+                System.Windows.Automation.AutomationProperties.GetAutomationId(element)
+                == automationId
+            )
+            .ToList();
+
+    /// <summary>
+    /// 右ペインのフォームが編集中のクエリを出し、表の欄はいつも使え、名前・説明・実装方式は表が図の表のときだけ使えることを表明する
+    /// </summary>
+    private static void AssertForm(
+        DependencyObject root,
+        QueryDefinitionDialogViewModel viewModel,
+        string step
+    )
+    {
+        var editing = viewModel.EditingQuery;
+
+        if (editing is null)
+        {
+            // 対象が null になってもテンプレートの要素は残る（DataContext が null）ので、見えないことを見る
+            FormFields(root, "QueryField_Entity")
+                .Should()
+                .OnlyContain(element => !element.IsVisible, $"{step}：右ペインは空");
+            return;
+        }
+
+        var entity = FormFields(root, "QueryField_Entity").Should().ContainSingle().Subject;
+        entity.IsVisible.Should().BeTrue($"{step}：フォームが見える");
+        entity.DataContext.Should().BeSameAs(editing, $"{step}：フォームは編集中のクエリ");
+        entity.IsEnabled.Should().BeTrue($"{step}：表の欄はいつも使える");
+        var name = (TextBox)
+            FormFields(root, "QueryField_MethodName").Should().ContainSingle().Subject;
+        name.Text.Should().Be(editing.Name, $"{step}：名前の欄は編集中のクエリの名前");
+
+        foreach (
+            var automationId in new[]
+            {
+                "QueryField_MethodName",
+                "QueryField_Description",
+                "QueryField_ImplementationDsl",
+            }
+        )
+        {
+            FormFields(root, automationId)
+                .Should()
+                .ContainSingle()
+                .Which.IsEnabled.Should()
+                .Be(
+                    editing.IsEntityResolved,
+                    $"{step}：{automationId} は表が図の表のときだけ使える"
+                );
+        }
+    }
+
+    /// <summary>AutomationId で名指しした要素を視覚ツリーからちょうど 1 つ引く</summary>
+    private static FrameworkElement FindByAutomationId(
+        DependencyObject root,
+        string automationId
+    ) =>
+        VisualDescendants<FrameworkElement>(root)
+            .Should()
+            .ContainSingle(element =>
+                System.Windows.Automation.AutomationProperties.GetAutomationId(element)
+                == automationId
+            )
+            .Subject;
 
     /// <summary>パラメータ行の、AutomationId で名指しした ComboBox を引く</summary>
     private static ComboBox RowComboBox(

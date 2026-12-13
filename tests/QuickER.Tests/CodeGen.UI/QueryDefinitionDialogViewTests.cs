@@ -44,10 +44,10 @@ public class QueryDefinitionDialogViewTests
     }
 
     /// <summary>
-    /// クエリ未選択時は右ペインのフォーム（ScrollViewer）が非表示になり、選択すると表示されることを検証する
+    /// クエリ未選択時は右ペインのフォーム（ScrollViewer）が非表示になり、追加した作成中のクエリは表示されることを検証する
     /// </summary>
     /// <remarks>
-    /// XAML の DataTrigger（SelectedQuery = null → Collapsed）による配線のため、VM テストでは守れない。
+    /// XAML の DataTrigger（EditingQuery = null → Collapsed）による配線のため、VM テストでは守れない。
     /// ビジュアルツリーを実体化して Visibility の解決値を確認する（空フォームへの入力を防ぐ回帰テスト）。
     /// </remarks>
     [Fact(DisplayName = "クエリ未選択時は右ペインのフォームが非表示になる")]
@@ -74,15 +74,16 @@ public class QueryDefinitionDialogViewTests
             viewModel.SelectedQuery.Should().BeNull("クエリ 0 件で開いたため未選択");
             formPane!.Visibility.Should().Be(Visibility.Collapsed, "未選択時はフォームを隠す");
 
-            // クエリを追加すると自動選択され、フォームが表示される（DataBind 優先度の反映を待つ）
+            // 追加すると、一覧に出さない作成中のクエリがフォームに出る（DataBind 優先度の反映を待つ）
             viewModel.AddQueryCommand.Execute(null);
             System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(
                 () => { },
                 System.Windows.Threading.DispatcherPriority.DataBind
             );
 
-            viewModel.SelectedQuery.Should().NotBeNull();
-            formPane.Visibility.Should().Be(Visibility.Visible, "選択中はフォームを表示する");
+            viewModel.SelectedQuery.Should().BeNull("作成中のクエリは一覧で選ばない");
+            viewModel.EditingQuery.Should().BeSameAs(viewModel.DraftQuery);
+            formPane.Visibility.Should().Be(Visibility.Visible, "作成中のクエリはフォームに出す");
         });
     }
 
@@ -474,6 +475,100 @@ public class QueryDefinitionDialogViewTests
                     .BeLessThanOrEqualTo(
                         field.ActualWidth,
                         $"行 {id} の最も長い選択肢「{widest.Text}」が欄の幅に収まる"
+                    );
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        });
+    }
+
+    /// <summary>クエリ一覧の下のボタンの並びの幅を見るカルチャ</summary>
+    public static TheoryData<string> QueryListButtonCultures => ["en-US", "ja-JP"];
+
+    /// <summary>
+    /// クエリ一覧の下のボタンの並び（追加・削除・上へ・下へ）が、そのカルチャの文で左のペインの幅に収まることを検証する
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ボタンの文は表示したウィンドウのカルチャで決まるので、追加と削除の文をカルチャの resx の文へ置き換えてから測る
+    /// （上へ・下へは矢印で、カルチャの文は ToolTip と読み上げの名前にだけ出る）。
+    /// 横並びのパネルは子に無限の幅を渡すので、パネルの望む幅がボタンの幅の和になる。
+    /// </para>
+    /// <para>
+    /// ボタンを足すか文を長くしてペインの幅を超えると、下へのボタンが黙って切れて押せなくなる。
+    /// </para>
+    /// </remarks>
+    [Theory(DisplayName = "クエリ一覧の下のボタンの並びは、そのカルチャの文で左のペインに収まる")]
+    [MemberData(nameof(QueryListButtonCultures))]
+    public void QueryListButtons_FitPane(string cultureName)
+    {
+        var culture = new System.Globalization.CultureInfo(cultureName);
+        var resources = QuickER.CodeGen.UI.Resources.Strings.ResourceManager;
+
+        WpfApplicationTestSupport.RunSta(() =>
+        {
+            var orders = new Entity { TableName = "orders" };
+            var viewModel = new QueryDefinitionDialogViewModel(
+                new ErDiagram
+                {
+                    Entities = { orders },
+                    Queries =
+                    {
+                        new QueryDefinition { EntityId = orders.Id, Name = "Search" },
+                    },
+                }
+            );
+            var dialog = WpfApplicationTestSupport.LoadXamlComponent(() =>
+                new QueryDefinitionDialog(viewModel)
+            );
+            dialog.WindowStartupLocation = WindowStartupLocation.Manual;
+            dialog.Left = -4000;
+            dialog.Top = -4000;
+            dialog.ShowActivated = false;
+            dialog.ShowInTaskbar = false;
+            dialog.Show();
+
+            try
+            {
+                dialog.UpdateLayout();
+                WpfApplicationTestSupport.DoEvents();
+
+                var moveDown = FindByAutomationId(dialog, "QueryList_MoveDown")
+                    .Should()
+                    .ContainSingle()
+                    .Which.Should()
+                    .BeOfType<Button>()
+                    .Subject;
+                var buttons = (StackPanel)VisualTreeHelper.GetParent(moveDown);
+                var pane = (FrameworkElement)VisualTreeHelper.GetParent(buttons);
+                var texts = buttons
+                    .Children.OfType<Button>()
+                    .Select(button => button.Content as string)
+                    .ToList();
+                texts
+                    .Should()
+                    .Equal(
+                        [
+                            QuickER.CodeGen.UI.Resources.Strings.QueryDialog_Add,
+                            QuickER.CodeGen.UI.Resources.Strings.QueryDialog_Remove,
+                            "↑",
+                            "↓",
+                        ],
+                        "並びは追加・削除・上へ・下へ"
+                    );
+
+                var buttonList = buttons.Children.OfType<Button>().ToList();
+                buttonList[0].Content = resources.GetString("QueryDialog_Add", culture);
+                buttonList[1].Content = resources.GetString("QueryDialog_Remove", culture);
+                dialog.UpdateLayout();
+
+                buttons
+                    .DesiredSize.Width.Should()
+                    .BeLessThanOrEqualTo(
+                        pane.ActualWidth,
+                        $"{cultureName} のボタンの並びが左のペインに収まる"
                     );
             }
             finally

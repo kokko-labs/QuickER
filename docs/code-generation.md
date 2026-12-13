@@ -754,7 +754,7 @@ Declare the parameter with the column's type (the `datetimeoffset` type token, o
 
 A parameter typed by a column takes the generated type of that column: its value object when value objects are on, its C# type otherwise.
 The column can belong to any table in the diagram, not only the query's own table, so a query on `orders` can type `customerId` by `customers.customer_id`.
-In the query definition dialog, the column list of a parameter shows the query's own columns first and then the columns of the other tables as `table.column`, and changing the query's table keeps the column a parameter takes its type from.
+In the query definition dialog, the column list of a parameter shows the query's own columns first and then the columns of the other tables as `table.column` in table name order, and changing the query's table keeps the column a parameter takes its type from.
 A projection field and an ordering name a column of the query's own table only.
 A condition that compares a column with a parameter of a different value object (`memo = @regionCode`, with `regionCode` typed by `regions.region_code`) is a type mismatch, so QuickER warns and skips that query.
 A parameter whose column is no longer in the diagram skips the query with a warning that names the query and the parameter.
@@ -853,6 +853,26 @@ When the diagram changes later, or the file is edited by hand, these are generat
 
 With remote services, the request body can also leave out the property of an "Allow null" parameter.
 The server reads a missing property as `null`, and the description does not make the property required.
+
+### Query list of the query definition dialog
+
+The query definition dialog groups the queries by table and sorts the groups by table name.
+Table names are compared ignoring case first, and then with case.
+The table choices and the other tables in a parameter's column list follow the same order.
+Queries that point to a table not in the diagram (a hand-edited diagram) come first.
+
+Within a table, the queries keep the diagram's order, which is also the order of the generated methods.
+The "↑" and "↓" buttons under the list swap the selected query with the previous or next query of the same table.
+A query at either end of its table cannot move past that end.
+Clicking OK saves the new order to the diagram.
+The order of the other tables' queries does not change.
+
+"Add" opens a new query without a table on the right.
+Until you choose a table, the query is not in the list and the fields other than the table are unavailable.
+Once you choose a table, the query goes to the end of that table's queries.
+If, before choosing a table, you select another query in the list, click "Add" again, or click "Remove" or OK, the new query is discarded without being saved.
+"Add" is unavailable when the diagram has no tables.
+A query that points to a table not in the diagram also keeps the fields other than the table unavailable until you choose a table.
 
 ### Fields shown in the query definition dialog
 

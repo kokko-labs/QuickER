@@ -335,6 +335,12 @@ You can pass this file directly to the CLI as --config.</value>
   <data name="QueryDialog_Remove" xml:space="preserve">
     <value>Remove</value>
   </data>
+  <data name="QueryDialog_MoveUp" xml:space="preserve">
+    <value>Move up</value>
+  </data>
+  <data name="QueryDialog_MoveDown" xml:space="preserve">
+    <value>Move down</value>
+  </data>
   <data name="QueryDialog_NoSelection" xml:space="preserve">
     <value>Select a query on the left, or add a new one.</value>
   </data>

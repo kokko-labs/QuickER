@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.ObjectModel;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -51,8 +52,17 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
                     : null;
         _entities = diagram.Entities.ToList();
         _relationships = diagram.Relationships.ToList();
+
+        // 選択肢は表の名前の順（一覧のグループと同じ並べ方）
+        var entitiesInTableOrder = QueryDialogTableOrder.Sort(_entities);
         Entities = new ObservableCollection<EntityChoice>(
-            _entities.Select(e => new EntityChoice(e.Id, e.TableName))
+            entitiesInTableOrder.Select(e => new EntityChoice(e.Id, e.TableName))
+        );
+        QueryListOrder = new QueryListComparer(
+            Queries,
+            entitiesInTableOrder
+                .Select((entity, rank) => (entity.Id, rank))
+                .ToDictionary(pair => pair.Id, pair => pair.rank)
         );
 
         foreach (var query in diagram.Queries)
@@ -75,12 +85,110 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
     /// <summary>編集中のクエリ一覧（マスター）</summary>
     public ObservableCollection<QueryItemViewModel> Queries { get; } = new();
 
-    /// <summary>エンティティ選択ドロップダウンの選択肢</summary>
+    /// <summary>エンティティ選択ドロップダウンの選択肢（表の名前の順＝<see cref="QueryDialogTableOrder"/>）</summary>
     public ObservableCollection<EntityChoice> Entities { get; }
 
-    /// <summary>右ペインに表示中のクエリ（未選択は null）</summary>
+    /// <summary>クエリ一覧を表示する順（表の名前の順 → 同じ表の中は <see cref="Queries"/> の並び。図に無い表を指すクエリは先頭）</summary>
+    /// <remarks>
+    /// <para>
+    /// 並べるのは表示だけ。ビュー（<c>QueryDefinitionDialog</c> のコードビハインド）がクエリ一覧の既定のビューの並べ替えに使い、
+    /// <see cref="Queries"/> そのものは並べ替えない。OK で書き戻す並び（<see cref="Result"/>）は <see cref="Queries"/> の並びのまま。
+    /// </para>
+    /// <para>
+    /// 表示の並びを <see cref="Queries"/> に書き戻すと、OK のたびに図のクエリの並び（生成コードのメソッドの並び・
+    /// MCP の <c>list_queries</c> の並び）が、利用者が並べ替えていないのに変わる。
+    /// </para>
+    /// </remarks>
+    public IComparer QueryListOrder { get; }
+
+    /// <summary>一覧で選んでいるクエリ（未選択・作成中のクエリを編集中は null）</summary>
     [ObservableProperty]
     private QueryItemViewModel? _selectedQuery;
+
+    /// <summary>作成中のクエリ（表を選ぶまで <see cref="Queries"/> に入れない。無ければ null）</summary>
+    private QueryItemViewModel? _draftQuery;
+
+    /// <summary>右ペインのフォームの対象（<see cref="DraftQuery"/> ?? <see cref="SelectedQuery"/>）</summary>
+    private QueryItemViewModel? _editingQuery;
+
+    /// <summary>作成中のクエリ（「追加」で作り、表を選ぶまで一覧に出さない。無ければ null）</summary>
+    /// <remarks>
+    /// <para>
+    /// 表を選ぶと <see cref="Queries"/> の末尾（＝その表のグループの末尾）へ入って選ばれる。
+    /// 表を選ぶ前に、一覧のほかのクエリを選ぶ・もう一度「追加」・「削除」・OK のどれかで黙って捨てる（OK の結果にも入らない）。
+    /// </para>
+    /// <para>
+    /// 一覧へ入れないのは、表の無いクエリが一覧と検証に混ざると、グループの見出しが空になり、OK が「表を選んで」で止まるため。
+    /// </para>
+    /// </remarks>
+    public QueryItemViewModel? DraftQuery
+    {
+        get => _draftQuery;
+        private set
+        {
+            var previous = _draftQuery;
+
+            if (!SetProperty(ref _draftQuery, value))
+            {
+                return;
+            }
+
+            if (previous is not null)
+            {
+                previous.PropertyChanged -= OnDraftPropertyChanged;
+            }
+
+            if (value is not null)
+            {
+                value.PropertyChanged += OnDraftPropertyChanged;
+            }
+
+            RemoveQueryCommand.NotifyCanExecuteChanged();
+            UpdateEditingQuery();
+        }
+    }
+
+    /// <summary>右ペインのフォームの対象（作成中のクエリがあればそれ、無ければ一覧で選んでいるクエリ。どちらも無ければ null）</summary>
+    /// <remarks>
+    /// 作成中のクエリが一覧へ入るときは、選択を先に移してから作成中を外すので、対象は同じインスタンスのまま途中で null にならない
+    /// （フォームが作り直されず、表を選んだ ComboBox と入力中の値がそのまま残る）。変更の通知は対象が変わったときだけ出す。
+    /// </remarks>
+    public QueryItemViewModel? EditingQuery => _editingQuery;
+
+    /// <summary>右ペインのフォームの対象を求め直し、変わったときだけ通知する</summary>
+    private void UpdateEditingQuery()
+    {
+        var editing = DraftQuery ?? SelectedQuery;
+
+        if (!ReferenceEquals(editing, _editingQuery))
+        {
+            _editingQuery = editing;
+            OnPropertyChanged(nameof(EditingQuery));
+        }
+    }
+
+    /// <summary>作成中のクエリの表が図の表に決まったら一覧へ入れて選ぶ</summary>
+    private void OnDraftPropertyChanged(
+        object? sender,
+        System.ComponentModel.PropertyChangedEventArgs e
+    )
+    {
+        if (
+            e.PropertyName != nameof(QueryItemViewModel.EntityId)
+            || sender is not QueryItemViewModel draft
+            || !ReferenceEquals(draft, DraftQuery)
+            || !draft.IsEntityResolved
+        )
+        {
+            return;
+        }
+
+        // 一覧へ入れて選んでから作成中を外す（フォームの対象を同じインスタンスのまま保つ）
+        Queries.Add(draft);
+        SelectedQuery = draft;
+        DraftQuery = null;
+        Revalidate();
+    }
 
     /// <summary>入力エラーや補助メッセージ（フッタに赤字表示）</summary>
     [ObservableProperty]
@@ -89,33 +197,126 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
     /// <summary>OK を実行できるか（全クエリがフォーム検証を満たす）</summary>
     private bool _canOk = true;
 
-    partial void OnSelectedQueryChanged(QueryItemViewModel? value) =>
-        RemoveQueryCommand.NotifyCanExecuteChanged();
+    partial void OnSelectedQueryChanged(QueryItemViewModel? value)
+    {
+        // 一覧のほかのクエリを選んだら作成中のクエリを捨てる（作成中のクエリが一覧へ入るときの選択は捨てない）
+        if (value is not null && !ReferenceEquals(value, DraftQuery))
+        {
+            DraftQuery = null;
+        }
 
-    /// <summary>クエリを 1 件追加して選択する（既定エンティティは先頭）</summary>
-    [RelayCommand]
+        RemoveQueryCommand.NotifyCanExecuteChanged();
+        NotifyMoveCommands();
+        UpdateEditingQuery();
+    }
+
+    /// <summary>選択中のクエリを、同じ表の 1 つ前のクエリと入れ替える</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveQueryUp))]
+    private void MoveQueryUp() => SwapWithSameTableNeighbor(-1);
+
+    /// <summary>選択中のクエリを、同じ表の 1 つ後のクエリと入れ替える</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveQueryDown))]
+    private void MoveQueryDown() => SwapWithSameTableNeighbor(+1);
+
+    /// <summary>上へ動かせるか（選択中のクエリの前に同じ表のクエリがある）</summary>
+    private bool CanMoveQueryUp() => FindSameTableNeighbor(-1) >= 0;
+
+    /// <summary>下へ動かせるか（選択中のクエリの後に同じ表のクエリがある）</summary>
+    private bool CanMoveQueryDown() => FindSameTableNeighbor(+1) >= 0;
+
+    /// <summary>選択中のクエリから見て、向きの側で最も近い同じ表のクエリの位置（無い・未選択は -1）</summary>
+    /// <param name="direction">向き（-1 は前・+1 は後）</param>
+    private int FindSameTableNeighbor(int direction)
+    {
+        if (SelectedQuery is null)
+        {
+            return -1;
+        }
+
+        var entityId = SelectedQuery.EntityId;
+
+        for (
+            var index = Queries.IndexOf(SelectedQuery) + direction;
+            index >= 0 && index < Queries.Count;
+            index += direction
+        )
+        {
+            if (Queries[index].EntityId == entityId)
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>選択中のクエリと、向きの側で最も近い同じ表のクエリの <see cref="Queries"/> の位置を入れ替える</summary>
+    /// <remarks>
+    /// <para>
+    /// 動くのは 2 つのクエリだけで、間に挟まったほかの表のクエリの位置は変えない（書き戻す並びの差分を入れ替えの 2 か所に留める）。
+    /// 一覧の表示は同じ表の中を <see cref="Queries"/> の位置の順に並べるので、表示ではグループの中で 1 つ動いて見える。
+    /// </para>
+    /// <para>
+    /// 入れ替えは <see cref="ObservableCollection{T}.Move"/> を 2 回で行い（項目を消さない）、選択は同じインスタンスのまま保つ。
+    /// </para>
+    /// </remarks>
+    /// <param name="direction">向き（-1 は前・+1 は後）</param>
+    private void SwapWithSameTableNeighbor(int direction)
+    {
+        var neighbor = FindSameTableNeighbor(direction);
+
+        if (neighbor < 0)
+        {
+            return;
+        }
+
+        var selected = Queries.IndexOf(SelectedQuery!);
+        var (first, second) = direction < 0 ? (neighbor, selected) : (selected, neighbor);
+
+        // 後ろの方を前の位置へ動かし（前の方は 1 つ後ろへずれる）、ずれた前の方を後ろの位置へ戻す
+        Queries.Move(second, first);
+        Queries.Move(first + 1, second);
+        NotifyMoveCommands();
+    }
+
+    /// <summary>上へ・下への実行可否の変更を知らせる（選択・一覧・クエリの表が変わったとき）</summary>
+    private void NotifyMoveCommands()
+    {
+        MoveQueryUpCommand.NotifyCanExecuteChanged();
+        MoveQueryDownCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>表を選んでいない作成中のクエリを作り、右ペインで編集する（前の作成中のクエリは捨てる）</summary>
+    /// <remarks>
+    /// 作成中のクエリは表を選ぶまで一覧に出さず、一覧の選択は外す（上へ・下へは押せない）。
+    /// 作成中を先に置いてから選択を外すので、ビューの選択の復元は作成中のクエリがある間は選び直さない。
+    /// </remarks>
+    [RelayCommand(CanExecute = nameof(CanAddQuery))]
     private void AddQuery()
     {
-        var definition = new QueryDefinition
-        {
-            EntityId = _entities.FirstOrDefault()?.Id ?? Guid.Empty,
-        };
-        var item = new QueryItemViewModel(
-            definition,
+        DraftQuery = new QueryItemViewModel(
+            new QueryDefinition { EntityId = Guid.Empty },
             _entities,
             Revalidate,
             _toCanonicalToken,
             _relationships
         );
-        Queries.Add(item);
-        SelectedQuery = item;
-        Revalidate();
+        SelectedQuery = null;
     }
 
-    /// <summary>選択中のクエリを削除する</summary>
+    /// <summary>追加できるか（図に表が 1 つ以上ある。表の無い図では作成中のクエリの表を選べない）</summary>
+    private bool CanAddQuery() => _entities.Count > 0;
+
+    /// <summary>選択中のクエリを削除する（作成中のクエリがあれば、それを捨てて何も選ばない）</summary>
     [RelayCommand(CanExecute = nameof(CanRemoveQuery))]
     private void RemoveQuery()
     {
+        if (DraftQuery is not null)
+        {
+            DraftQuery = null;
+            return;
+        }
+
         if (SelectedQuery is null)
         {
             return;
@@ -127,8 +328,8 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
         Revalidate();
     }
 
-    /// <summary>削除可能か（クエリを選択中）</summary>
-    private bool CanRemoveQuery() => SelectedQuery is not null;
+    /// <summary>削除できるか（クエリを選んでいるか、作成中のクエリがある）</summary>
+    private bool CanRemoveQuery() => SelectedQuery is not null || DraftQuery is not null;
 
     /// <summary>編集結果を確定してダイアログを閉じる（不正時は閉じない）</summary>
     [RelayCommand(CanExecute = nameof(CanOk))]
@@ -162,6 +363,9 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
         StatusMessage = FindFirstError() ?? string.Empty;
         _canOk = StatusMessage.Length == 0;
         OkCommand.NotifyCanExecuteChanged();
+
+        // クエリの表の変更・追加・削除はどれもここを通る（同じ表の隣の有無が変わりうる）
+        NotifyMoveCommands();
     }
 
     /// <summary>最初に見つかったフォーム検証エラー（なければ null）を返す</summary>
@@ -319,6 +523,53 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
         }
 
         return null;
+    }
+}
+
+/// <summary>クエリ一覧を表示する順の比較器（表の名前の順の表の位置 → 一覧の位置）</summary>
+/// <remarks>
+/// <para>
+/// 1 段目は表を表の名前の順（<see cref="QueryDialogTableOrder"/>）に並べたときの位置。同じ名前の 2 つの表も位置が違うので、
+/// そのクエリを混ぜない。図に無い表を指すクエリ（手で書いた図）は先頭に置き、表の Id で分ける。
+/// 2 段目は <see cref="QueryDefinitionDialogViewModel.Queries"/> の位置（同じ表の中は一覧の並び＝利用者が並べ替えた順）。
+/// </para>
+/// <para>
+/// 2 段目は呼ばれるたびに一覧の位置を引く。一覧の並べ替え（<c>ObservableCollection.Move</c>）はビューが比較器で
+/// 並べ直すので、位置を項目に写して持つと、写し忘れで表示と確定の並びが食い違う。
+/// </para>
+/// </remarks>
+/// <param name="queries">クエリ一覧</param>
+/// <param name="entityRanks">表の Id から表の名前の順の位置への写像</param>
+internal sealed class QueryListComparer(
+    IList<QueryItemViewModel> queries,
+    IReadOnlyDictionary<Guid, int> entityRanks
+) : IComparer
+{
+    /// <inheritdoc />
+    public int Compare(object? x, object? y)
+    {
+        if (x is not QueryItemViewModel left || y is not QueryItemViewModel right)
+        {
+            return 0;
+        }
+
+        var byEntity = CompareEntities(left.EntityId, right.EntityId);
+
+        return byEntity != 0 ? byEntity : queries.IndexOf(left).CompareTo(queries.IndexOf(right));
+    }
+
+    /// <summary>2 つのクエリの表を比べる（表の名前の順の位置。図に無い表は先頭で、表の Id で分ける）</summary>
+    private int CompareEntities(Guid left, Guid right)
+    {
+        if (left == right)
+        {
+            return 0;
+        }
+
+        var leftRank = entityRanks.TryGetValue(left, out var l) ? l : -1;
+        var rightRank = entityRanks.TryGetValue(right, out var r) ? r : -1;
+
+        return leftRank != rightRank ? leftRank.CompareTo(rightRank) : left.CompareTo(right);
     }
 }
 

@@ -175,47 +175,6 @@ public class QueryDefinitionDialogViewModelTests
         model.Fields[1].Type.Should().Be("decimal(12,2)");
     }
 
-    /// <summary>既存クエリがロードされ、選択切替で対象が入れ替わることを検証する（要件 a）</summary>
-    [Fact(DisplayName = "既存クエリのロードと選択切替")]
-    public void LoadsExistingQueries_AndSwitchesSelection()
-    {
-        var diagram = CreateDiagram(out var entityId, out _, out _);
-        var vm = new QueryDefinitionDialogViewModel(diagram);
-
-        vm.Queries.Should().ContainSingle();
-        vm.SelectedQuery.Should().NotBeNull();
-        vm.SelectedQuery!.Name.Should().Be("GetByCustomer");
-        vm.SelectedQuery.EntityName.Should().Be("Order");
-        vm.SelectedQuery.EntityId.Should().Be(entityId);
-
-        // 追加してから選択を切り替えると SelectedQuery が入れ替わる
-        vm.AddQueryCommand.Execute(null);
-        vm.Queries.Should().HaveCount(2);
-        var added = vm.Queries[1];
-        vm.SelectedQuery.Should().BeSameAs(added);
-
-        vm.SelectedQuery = vm.Queries[0];
-        vm.SelectedQuery.Name.Should().Be("GetByCustomer");
-    }
-
-    /// <summary>追加・削除が一覧に反映されることを検証する（要件 b）</summary>
-    [Fact(DisplayName = "クエリの追加・削除が一覧へ反映される")]
-    public void AddAndRemove_UpdateQueryList()
-    {
-        var diagram = CreateDiagram(out var entityId, out _, out _);
-        var vm = new QueryDefinitionDialogViewModel(diagram);
-
-        vm.AddQueryCommand.Execute(null);
-        vm.Queries.Should().HaveCount(2);
-        // 新規クエリの既定エンティティは先頭
-        vm.Queries[1].EntityId.Should().Be(entityId);
-
-        vm.SelectedQuery = vm.Queries[1];
-        vm.RemoveQueryCommand.Execute(null);
-        vm.Queries.Should().ContainSingle();
-        vm.Queries[0].Name.Should().Be("GetByCustomer");
-    }
-
     /// <summary>条件の即時検証が、不正な列参照で診断を出し、修正で消えることを検証する（要件 c）</summary>
     [Fact(DisplayName = "条件の即時検証が不正列で診断を出し修正で消える")]
     public void Condition_ValidatesImmediately()
@@ -1105,5 +1064,183 @@ public class QueryDefinitionDialogViewModelTests
         vm.OkCommand.CanExecute(null).Should().BeTrue();
         vm.StatusMessage.Should().BeEmpty();
         item.ToModel().Includes.Should().ContainSingle();
+    }
+
+    // ===== 操作の列（一覧の並び） =====
+
+    /// <summary>行 Id（<see cref="QueryDialogOperationRows"/>）</summary>
+    public static TheoryData<string> OperationRowIds => QueryDialogOperationRows.RowIds;
+
+    /// <summary>
+    /// 操作の列の行ごとに、エンティティの選択肢が表の名前の順に並び、一覧の表示の順（<see cref="QueryDefinitionDialogViewModel.QueryListOrder"/>）が
+    /// 表ごとに続けて並んで同じ表の中は一覧の並びを保ち、OK で書き戻す並びが一覧（<see cref="QueryDefinitionDialogViewModel.Queries"/>）の並びのままであることを検証する
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 共通の表明（開いた直後とどの操作の後も）：同じ表のクエリは表示の順で続けて並び、同じ表の中の表示の順は一覧の位置の順。
+    /// 上へ・下への実行可否が操作で変わったら、そのコマンドが変わったことを知らせている。
+    /// 最後に、選択肢・表示の順・書き戻す並びを行の値と比べる。
+    /// </para>
+    /// <para>
+    /// 実行可否の通知は VM の行で見る。実ウィンドウでは、表の変更がグループの入れ直しで選択を一度外し、
+    /// 選択の復元が通知を出すので、<see cref="QueryDefinitionDialogViewModel.Revalidate"/> の通知を外しても緑のまま残る。
+    /// </para>
+    /// <para>
+    /// 表示の順は、一覧を逆にしてから安定に並べて求める（比較器が同じ表の 2 つのクエリを等しいとみなすと、逆の並びが残って赤になる）。
+    /// 比較器の一覧の位置の段を外すと、行 <c>open-groups-in-table-name-order</c>・<c>entity-change-joins-group-at-list-position</c> が赤になる。
+    /// 表示の並べ替えを <see cref="QueryDefinitionDialogViewModel.Queries"/> へ書き戻すと、書き戻す並びが赤になる。
+    /// </para>
+    /// </remarks>
+    [Theory(DisplayName = "クエリ一覧は表の名前の順に表示し、書き戻す並びは一覧の並びのまま")]
+    [MemberData(nameof(OperationRowIds))]
+    public void Operations_KeepListOrderAndResult(string id)
+    {
+        var row = QueryDialogOperationRows.Rows[id];
+        var fixture = new QueryDialogOperationRows.Fixture(row);
+        var vm = new QueryDefinitionDialogViewModel(fixture.Diagram);
+
+        AssertListInvariants(vm, "開いた直後");
+        var upNotified = false;
+        var downNotified = false;
+        vm.MoveQueryUpCommand.CanExecuteChanged += (_, _) => upNotified = true;
+        vm.MoveQueryDownCommand.CanExecuteChanged += (_, _) => downNotified = true;
+        var editingSeen = new List<QueryItemViewModel?>();
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(QueryDefinitionDialogViewModel.EditingQuery))
+            {
+                editingSeen.Add(vm.EditingQuery);
+            }
+        };
+        AssertDraftInvariants(vm, "開いた直後", fixture);
+
+        foreach (var op in row.Ops)
+        {
+            var (canUp, canDown) = (
+                vm.MoveQueryUpCommand.CanExecute(null),
+                vm.MoveQueryDownCommand.CanExecute(null)
+            );
+            (upNotified, downNotified) = (false, false);
+            var editingBefore = vm.EditingQuery;
+            editingSeen.Clear();
+            op.Apply(vm, fixture);
+            AssertListInvariants(vm, op.ToString());
+            AssertDraftInvariants(vm, op.ToString(), fixture);
+
+            // 右ペインの対象は、変わったときだけ知らせ、変わらない操作（作成中のクエリが一覧へ入るときを含む）では途中で null にならない
+            if (ReferenceEquals(vm.EditingQuery, editingBefore))
+            {
+                editingSeen.Should().BeEmpty($"{op}：右ペインの対象が変わらないなら知らせない");
+            }
+            else
+            {
+                editingSeen.Should().NotBeEmpty($"{op}：右ペインの対象が変わったら知らせる");
+                editingSeen[^1].Should().BeSameAs(vm.EditingQuery, $"{op}：最後の通知は今の対象");
+            }
+
+            // 上へ・下への実行可否が変わったら、変わったことを知らせている（ボタンの押せる・押せないが追従する）
+            if (vm.MoveQueryUpCommand.CanExecute(null) != canUp)
+            {
+                upNotified.Should().BeTrue($"{op}：上へが押せるかが変わったら知らせる");
+            }
+
+            if (vm.MoveQueryDownCommand.CanExecute(null) != canDown)
+            {
+                downNotified.Should().BeTrue($"{op}：下へが押せるかが変わったら知らせる");
+            }
+        }
+
+        vm.Entities.Select(choice => choice.TableName).Should().Equal(row.Entities);
+        DisplayOrder(vm)
+            .Select(query => $"{fixture.LabelOf(query.EntityId)}/{query.Name}")
+            .Should()
+            .Equal(row.Display);
+
+        if (row.Result is null)
+        {
+            vm.Result.Should().BeNull();
+        }
+        else
+        {
+            vm.Result.Should().NotBeNull("OK で確定する行");
+            vm.Result!.Select(query => query.Name).Should().Equal(row.Result);
+            vm.Result.Select(query => query.Id)
+                .Should()
+                .Equal(vm.Queries.Select(query => query.Id), "書き戻す並びは一覧の並び");
+        }
+    }
+
+    /// <summary>一覧の表示の順（一覧を逆にしてから比較器で安定に並べる＝比較器が等しいとみなした組は逆の並びで残る）</summary>
+    private static List<QueryItemViewModel> DisplayOrder(QueryDefinitionDialogViewModel vm) =>
+        vm
+            .Queries.Reverse()
+            .Cast<object>()
+            .Order(Comparer<object>.Create(vm.QueryListOrder.Compare))
+            .Cast<QueryItemViewModel>()
+            .ToList();
+
+    /// <summary>作成中のクエリと右ペインの対象・追加・削除・上へ・下への実行可否の関係を表明する</summary>
+    /// <remarks>
+    /// <para>
+    /// 作成中のクエリは一覧に無く、ある間は一覧の選択が無い（上へ・下へは押せない）。右ペインの対象は作成中 ?? 選択。
+    /// 追加は図に表があるときだけ、削除は選択か作成中のクエリがあるときだけ押せる。
+    /// </para>
+    /// </remarks>
+    private static void AssertDraftInvariants(
+        QueryDefinitionDialogViewModel vm,
+        string step,
+        QueryDialogOperationRows.Fixture fixture
+    )
+    {
+        vm.EditingQuery.Should()
+            .BeSameAs(vm.DraftQuery ?? vm.SelectedQuery, $"{step}：右ペインの対象");
+        vm.AddQueryCommand.CanExecute(null)
+            .Should()
+            .Be(fixture.Diagram.Entities.Count > 0, $"{step}：追加を押せるか");
+        vm.RemoveQueryCommand.CanExecute(null)
+            .Should()
+            .Be(
+                vm.SelectedQuery is not null || vm.DraftQuery is not null,
+                $"{step}：削除を押せるか"
+            );
+
+        if (vm.DraftQuery is not null)
+        {
+            vm.Queries.Should().NotContain(vm.DraftQuery, $"{step}：作成中のクエリは一覧に無い");
+            vm.SelectedQuery.Should().BeNull($"{step}：作成中のクエリがある間は一覧の選択が無い");
+            vm.MoveQueryUpCommand.CanExecute(null)
+                .Should()
+                .BeFalse($"{step}：作成中は上へを押せない");
+            vm.MoveQueryDownCommand.CanExecute(null)
+                .Should()
+                .BeFalse($"{step}：作成中は下へを押せない");
+        }
+    }
+
+    /// <summary>表示の順で、同じ表のクエリが続けて並び、同じ表の中は一覧の位置の順であることを表明する</summary>
+    private static void AssertListInvariants(QueryDefinitionDialogViewModel vm, string step)
+    {
+        var display = DisplayOrder(vm);
+        var closed = new HashSet<Guid>();
+
+        for (var index = 0; index < display.Count; index++)
+        {
+            var entityId = display[index].EntityId;
+
+            if (index > 0 && display[index - 1].EntityId != entityId)
+            {
+                closed.Add(display[index - 1].EntityId);
+            }
+
+            closed.Should().NotContain(entityId, $"{step}：同じ表のクエリは続けて並ぶ");
+        }
+
+        foreach (var group in display.GroupBy(query => query.EntityId))
+        {
+            group
+                .Select(query => vm.Queries.IndexOf(query))
+                .Should()
+                .BeInAscendingOrder($"{step}：同じ表の中は一覧の並び");
+        }
     }
 }

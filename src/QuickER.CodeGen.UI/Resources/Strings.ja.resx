@@ -335,6 +335,12 @@
   <data name="QueryDialog_Remove" xml:space="preserve">
     <value>削除</value>
   </data>
+  <data name="QueryDialog_MoveUp" xml:space="preserve">
+    <value>上へ移動</value>
+  </data>
+  <data name="QueryDialog_MoveDown" xml:space="preserve">
+    <value>下へ移動</value>
+  </data>
   <data name="QueryDialog_NoSelection" xml:space="preserve">
     <value>左のクエリを選択するか、新しく追加してください。</value>
   </data>

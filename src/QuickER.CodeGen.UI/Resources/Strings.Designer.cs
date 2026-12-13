@@ -606,6 +606,18 @@ namespace QuickER.CodeGen.UI.Resources {
             }
         }
 
+        public static string QueryDialog_MoveUp {
+            get {
+                return ResourceManager.GetString("QueryDialog_MoveUp", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_MoveDown {
+            get {
+                return ResourceManager.GetString("QueryDialog_MoveDown", resourceCulture);
+            }
+        }
+
         public static string QueryDialog_NoSelection {
             get {
                 return ResourceManager.GetString("QueryDialog_NoSelection", resourceCulture);
