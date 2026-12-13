@@ -137,15 +137,14 @@ internal sealed class SyncTestServerRepository<TEntity, TKey>(
     public Task<bool> DeleteAsync(TKey id, CancellationToken cancellationToken = default) =>
         inner.DeleteAsync(id, cancellationToken);
 
-    public async Task<int> SaveAsync(
+    public async Task<SaveResult> SaveAsync(
         TEntity entity,
-        bool cascadeSave = true,
-        bool cascadeDelete = true,
-        bool insertWhenUpdateMissing = false,
-        ConcurrencyMode mode = ConcurrencyMode.Optimistic,
+        SaveOptions? options = null,
         CancellationToken cancellationToken = default
     )
     {
+        var mode = (options ?? SaveOptions.Default).Mode;
+
         // 同期エンジンが使うのは「版ガード付きの削除」だけ（RowState=Removed のスタブ 1 件）
         if (entity.RowState == RowState.Removed)
         {
@@ -154,7 +153,7 @@ internal sealed class SyncTestServerRepository<TEntity, TKey>(
             if (await inner.GetByIdAsync(key, cancellationToken).ConfigureAwait(false) is null)
             {
                 // 既に無い行の削除は実 DB でも no-op（削除の意図は既に満たされている）
-                return 0;
+                return SaveResult.Empty;
             }
 
             if (mode == ConcurrencyMode.Optimistic)
@@ -165,7 +164,7 @@ internal sealed class SyncTestServerRepository<TEntity, TKey>(
             await inner.DeleteAsync(key, cancellationToken).ConfigureAwait(false);
             entity.MarkUnchanged();
 
-            return 1;
+            return new SaveResult(1, []);
         }
 
         if (entity.RowState == RowState.Added)
@@ -176,31 +175,25 @@ internal sealed class SyncTestServerRepository<TEntity, TKey>(
         return await inner
             .SaveAsync(
                 entity,
-                cascadeSave,
-                cascadeDelete,
-                insertWhenUpdateMissing,
-                ConcurrencyMode.ForceOverwrite,
+                new SaveOptions
+                {
+                    CascadeSave = (options ?? SaveOptions.Default).CascadeSave,
+                    CascadeDelete = (options ?? SaveOptions.Default).CascadeDelete,
+                    InsertWhenUpdateMissing = (
+                        options ?? SaveOptions.Default
+                    ).InsertWhenUpdateMissing,
+                    Mode = ConcurrencyMode.ForceOverwrite,
+                },
                 cancellationToken
             )
             .ConfigureAwait(false);
     }
 
-    public Task<int> SaveAsync(
+    public Task<SaveResult> SaveAsync(
         IEnumerable<TEntity> entities,
-        bool cascadeSave = true,
-        bool cascadeDelete = true,
-        bool insertWhenUpdateMissing = false,
-        ConcurrencyMode mode = ConcurrencyMode.Optimistic,
+        SaveOptions? options = null,
         CancellationToken cancellationToken = default
-    ) =>
-        inner.SaveAsync(
-            entities,
-            cascadeSave,
-            cascadeDelete,
-            insertWhenUpdateMissing,
-            mode,
-            cancellationToken
-        );
+    ) => inner.SaveAsync(entities, options, cancellationToken);
 
     public Task<int> BulkInsertAsync(
         IEnumerable<TEntity> entities,
@@ -396,39 +389,17 @@ internal abstract class SyncTestRemoteServerRepository<TEntity, TKey>(
     public Task<bool> DeleteAsync(TKey id, CancellationToken cancellationToken = default) =>
         inner.DeleteAsync(id, cancellationToken);
 
-    public Task<int> SaveAsync(
+    public Task<SaveResult> SaveAsync(
         TEntity entity,
-        bool cascadeSave = true,
-        bool cascadeDelete = true,
-        bool insertWhenUpdateMissing = false,
-        ConcurrencyMode mode = ConcurrencyMode.Optimistic,
+        SaveOptions? options = null,
         CancellationToken cancellationToken = default
-    ) =>
-        inner.SaveAsync(
-            entity,
-            cascadeSave,
-            cascadeDelete,
-            insertWhenUpdateMissing,
-            mode,
-            cancellationToken
-        );
+    ) => inner.SaveAsync(entity, options, cancellationToken);
 
-    public Task<int> SaveAsync(
+    public Task<SaveResult> SaveAsync(
         IEnumerable<TEntity> entities,
-        bool cascadeSave = true,
-        bool cascadeDelete = true,
-        bool insertWhenUpdateMissing = false,
-        ConcurrencyMode mode = ConcurrencyMode.Optimistic,
+        SaveOptions? options = null,
         CancellationToken cancellationToken = default
-    ) =>
-        inner.SaveAsync(
-            entities,
-            cascadeSave,
-            cascadeDelete,
-            insertWhenUpdateMissing,
-            mode,
-            cancellationToken
-        );
+    ) => inner.SaveAsync(entities, options, cancellationToken);
 }
 
 /// <summary>

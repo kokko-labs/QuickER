@@ -340,8 +340,11 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         var outcome = await RandomSaveOutcomeAsync(() =>
             kits.SaveAsync(
                 roots,
-                insertWhenUpdateMissing: scenario.InsertWhenUpdateMissing,
-                mode: scenario.Mode,
+                new SaveOptions
+                {
+                    InsertWhenUpdateMissing = scenario.InsertWhenUpdateMissing,
+                    Mode = scenario.Mode,
+                },
                 cancellationToken: Ct
             )
         );
@@ -374,7 +377,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
             }
 
             lines.Add(
-                $"again {await RandomSaveOutcomeAsync(() => kits.SaveAsync([.. written.Select(row => entities[row.KitId])], mode: ConcurrencyMode.Optimistic, cancellationToken: Ct))}"
+                $"again {await RandomSaveOutcomeAsync(() => kits.SaveAsync([.. written.Select(row => entities[row.KitId])], new SaveOptions { Mode = ConcurrencyMode.Optimistic }, cancellationToken: Ct))}"
             );
             lines.AddRange(await KitsStateAsync());
         }
@@ -382,9 +385,13 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         return lines;
     }
 
+    /// <summary>グラフ保存の結果の行（保存した行の数を <see cref="RandomSaveOutcomeAsync(Func{Task{int}})"/> の形で書く）</summary>
+    private static Task<string> RandomSaveOutcomeAsync(Func<Task<SaveResult>> call) =>
+        RandomSaveOutcomeAsync(() => CountOf(call()));
+
     /// <summary>
     /// 呼び出しの結果の行（競合は理由に加えてキーも書く＝<see cref="BackendParitySqlServerSaveComparison"/> が候補と照らす。
-    /// ほかは <see cref="OutcomeAsync"/> と同じ）
+    /// ほかは <see cref="OutcomeAsync(Func{Task{int}})"/> と同じ）
     /// </summary>
     private static async Task<string> RandomSaveOutcomeAsync(Func<Task<int>> call)
     {
@@ -405,10 +412,15 @@ public sealed partial class BackendParitySqlServerRuntimeTests
     /// <summary>指定した kit の操作（更新・削除・挿入）を Before で飛ばす</summary>
     private sealed class SkipKits(IReadOnlyList<int> kitIds) : ISaveHook<KitEntity>
     {
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             KitEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
-        ) => Task.FromResult(!kitIds.Contains(entity.KitId.Value));
+        ) =>
+            Task.FromResult(
+                !kitIds.Contains(entity.KitId.Value)
+                    ? SaveHookDecision.Proceed
+                    : SaveHookDecision.Skip()
+            );
     }
 }

@@ -299,6 +299,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **EditModel のコレクション内の重複の比べ方は全体の既定 `ValueComparer` と EditModel の `GetUniquenessValueComparer` で差し替え、組の比較子は列ごとに同じ比較子で `Equals` と `GetHashCode` を求める（既定は序数のまま）**：片方だけを比較子にすると、比較子の下で等しい値が別の組に入って重複を見逃す。→ `src/QuickER.Runtime/CLAUDE.md`「コレクション内の重複の比較子」
 - **rowversion の有無がそのまま楽観排他のポリシー。`ConcurrencyMode` の未定義値は入口で fail-fast、「行なし」と「版が古い」は実在確認で区別**：未定義値が黙って強制上書きになる。→ `src/QuickER.Runtime/CLAUDE.md`「rowversion による楽観排他」
 - **Save フックはグラフ保存の 2 形態だけで発火する。Before の `false` はその 1 件を単独スキップ、After はコミット前・同一トランザクション**：直接 CRUD に発火させると契約が崩れ、整合の責任が曖昧になる。→ `src/QuickER.Runtime/CLAUDE.md`「Save フック」
+- **Save フックが飛ばした操作は `SaveHookSession.InvokeBeforeAsync` の 1 か所で記録して `SaveResult.Skipped` に返し、全件必須（`SaveOptions.RequireAllOperations`）はそこで `SaveOperationRejectedException` にして断る（リモートは 422）。全件必須の行の無い削除はどの実装先も NotFound の競合**：実装先ごとに記録すると飛ばした操作の報告が割れ、断る所を写すと 1 実装先だけが飛ばしたまま書き続けて全件必須の保存が部分的に残る。→ `src/QuickER.Runtime/CLAUDE.md`「Save フック」
 - **IncludeGraph の Include ツリーは「1 ナビゲーション 1 ノード」。`AddIncludeNodes` はディープコピーで取り込む**：重複ノードが先行の孫を消し、共有ツリーが以後の全クエリを汚染する。→ `src/QuickER.Runtime/CLAUDE.md`「グラフ取得（IncludeGraph）」
 - **拡張シム層：実装は `*Core`（partial にしない）、利用者の拡張面は現行名の生成 partial。パッケージ参照モードでも拡張面は生成側に出す**：モード切替で利用者の拡張コードが書き直しになる。→ `src/QuickER.Runtime/CLAUDE.md`「拡張シム層」
 - **文字列一致の翻訳判定は、インターフェイスマップとメソッドハンドルで引く（`IsAssignableFrom`＋名前一致にしない）**：自前の `Contains` が実行されないまま LIKE へ化ける。→ `src/QuickER.Runtime/CLAUDE.md`「拡張シム層」

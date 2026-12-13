@@ -1154,6 +1154,11 @@ public static class GeneratedDisplayNames
     /// <summary>Reads the primary key of a row (the value of its one [Key], all parts of a composite key, null without a key)</summary>
     private static object? KeyOf(EntityBaseCore entity) => ReadKey(entity, normalize: false);
 
+    /// <summary>Reads the primary key of a row as a save reports it (the value of its one [Key], the parts of a composite key as an <c>object?[]</c> in key order, null without a key).</summary>
+    /// <remarks>The same key properties the consistency check reads; only a composite key takes a form a caller can inspect.</remarks>
+    public static object? KeyValueOf(EntityBaseCore entity) =>
+        KeyOf(entity) switch { CompositeKey composite => composite.Parts, var key => key };
+
     /// <summary>Reads the primary key of a row in the form <see cref="IncludeKeys.Normalize"/> gives each part</summary>
     private static object? NormalizedKeyOf(EntityBaseCore entity) => ReadKey(entity, normalize: true);
 

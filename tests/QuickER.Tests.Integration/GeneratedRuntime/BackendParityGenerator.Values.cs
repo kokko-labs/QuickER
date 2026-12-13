@@ -48,6 +48,12 @@ public sealed partial class BackendParityGenerator
     /// </summary>
     public static int EdgeSeed(int seed) => unchecked(seed * 6029 + 8191);
 
+    /// <summary>
+    /// 列の末尾の Save フックの手（<c>HookTail</c>）の全件必須と飛ばす理由を引く乱数の列の種（本流の列・値の幅の列・日時の形の列と
+    /// 別にする）。末尾の手が来た種でだけ引くので、ほかの列の引く回数を変えない
+    /// </summary>
+    public static int HookSeed(int seed) => unchecked(seed * 6043 + 8209);
+
     /// <summary>日時：Kind を 3 つから、端数を整数秒か 7 桁の tick から選ぶ（null はそのまま）</summary>
     private DateTime? WidenDate(DateTime? value)
     {

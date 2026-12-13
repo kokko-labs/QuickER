@@ -260,7 +260,7 @@ public abstract class GeneratedEfCoreDialectRuntimeTestsBase
         customer.Orders.Add(order11);
 
         (await customers.SaveAsync(customer, cancellationToken: Ct))
-            .Should()
+            .Count.Should()
             .Be(3, "親 1 件＋子 2 件が挿入される");
 
         // 再取得（Include）で親子が一致する
@@ -283,7 +283,7 @@ public abstract class GeneratedEfCoreDialectRuntimeTestsBase
 
         // 更新 1（親）＋削除 1（子10）＋追加 1（子12）＝ 3 行
         (await customers.SaveAsync(reloaded, cancellationToken: Ct))
-            .Should()
+            .Count.Should()
             .Be(3, "親の更新 1＋子の削除 1＋子の追加 1");
 
         var finalCustomer = await customers

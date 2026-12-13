@@ -58,6 +58,15 @@ internal static class BackendParityNotGenerated
                     .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
                 NotGenerated
                     .Accepted(
+                        "require-all-outside-hook-tail",
+                        "全件必須（RequireAllOperations）を、列の末尾の Save フックの手の保存のほかの保存に渡す形と、全件必須で行の無い削除を流す形",
+                        "全件必須が結果を変えるのは、Before が飛ばした操作（列の末尾の Save フックの手が半分で全件必須にする）と、行を消さなかった削除だけ。ほかの保存に渡しても結果は同じで、行の無い削除は乱数の列が作らない（delete-missing-or-added-row）。全件必須の行の無い削除は決まった形のシナリオと SQL Server の系統のケースが受け持つ",
+                        Parity
+                            + "（行 `hook-require-all-removed-child-again-not-found` / `hook-require-all-root-delete-row-gone-not-found` / `hook-require-all-cascade-child-gone-not-found`）・`BackendParitySqlServerRuntimeTests`（ケース `require-all-delete-row-gone-optimistic` / `require-all-cascade-child-gone-optimistic`）"
+                    )
+                    .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
+                NotGenerated
+                    .Accepted(
                         "foreign-key-navigation-mismatch",
                         "外部キーとナビゲーションが食い違うグラフの保存（製品が断る形：ナビゲーションで置いた親と外部キーの値が違う行・同じ行を 2 回書くグラフ）",
                         "製品が書く前に断る形で、どの実装先も同じ例外になるので、作ると保存の手が断られるだけで後の列が何も比べなくなる。製品が受ける形（外部キーだけで同じ保存の別の行や同じ親を指す行）は乱数の列が作る（印 ContactOtherParent・ContactSameParentTwice・ReferrerHeld・EmployeeOtherParent・EmployeeSameParentTwice）。断る形は決まった形のシナリオが受け持つ",

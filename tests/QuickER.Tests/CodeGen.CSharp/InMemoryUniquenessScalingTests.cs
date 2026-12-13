@@ -96,7 +96,7 @@ public class InMemoryUniquenessScalingTests
             cancellationToken: TestContext.Current.CancellationToken
         );
 
-        saved.Should().Be(Rows);
+        saved.Count.Should().Be(Rows);
         Volatile
             .Read(ref TagEntity.CodeReads)
             .Should()

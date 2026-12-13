@@ -22,47 +22,25 @@ public static partial class BackendParityScenarios
     private static string HookBlobs =>
         $"payload={Convert.ToHexString(ParityHookRecorder.HookPayload)} thumb={Convert.ToHexString(ParityHookRecorder.HookThumb)}";
 
+    /// <summary>Before が飛ばすときに返す理由の水準（名前と値。null は理由なし＝元の行の名前のまま）</summary>
+    private static (string Name, string? Value)[] SkipReasons => ParitySkipReasons.All;
+
+    /// <summary>理由の水準の行の名前（理由なしは元の名前のまま）</summary>
+    private static string WithReason(string name, string reasonName) =>
+        reasonName == "none" ? name : $"{name}-reason-{reasonName}";
+
+    /// <summary>飛ばす呼び出しに理由つきの Skip の規則を当てる設定</summary>
+    private static ParityBackendOptions SkipWithReason(string target, string? reason) =>
+        new(HookRules: [new ParityHookRule(target, ParityHookBehavior.Skip, reason)]);
+
     private static IEnumerable<ParityScenario> SaveHookRuntimeScenarios()
     {
-        // Before が false の新しい行は保存されず Added のまま・After も走らず、同じ複数形の保存の他の行は保存され Unchanged になる
-        // （リモートでもサーバーのスキップが応答で戻り、クライアントの Save は成功する）
-        yield return new(
-            "hook-skip-insert-others-saved",
-            Basic,
-            [
-                new NewRootOp("A", new CustomerRow(9, "Ivy"), RowState.Added),
-                new NewRootOp("B", new CustomerRow(10, "Jo"), RowState.Added),
-                new SaveManyCustomersOp(["A", "B"]),
-                ParityExpect.Succeeds("skip-insert-save-succeeds"),
-                ParityExpect.RootState("skip-insert-skipped-stays-added", "A", RowState.Added),
-                ParityExpect.RootState("skip-insert-saved-is-unchanged", "B", RowState.Unchanged),
-                ParityExpect.Hooks(
-                    "skip-insert-before",
-                    "Before",
-                    "Insert:customers/9",
-                    "Insert:customers/10"
-                ),
-                ParityExpect.Hooks("skip-insert-after", "After", "Insert:customers/10"),
-                ParityExpect.StateKeys("skip-insert-rows", KeysWithCustomers(1, 2, 10)),
-            ],
-            new ParityBackendOptions(SkipBefore: ["Insert:customers/9"])
-        );
-
-        // Before が更新を飛ばすと、保存先は元の値のまま・渡した行は Updated のまま
-        yield return new(
-            "hook-skip-update-keeps-stored-row",
-            Basic,
-            [
-                new LoadOp(S, "orders", 10),
-                new EditMemoOp(S, 10, "changed"),
-                new SaveOp(S),
-                ParityExpect.Succeeds("skip-update-save-succeeds"),
-                ParityExpect.RootState("skip-update-stays-updated", S, RowState.Updated),
-                ParityExpect.StateRow("skip-update-stored-row", "orders/10", "memo='first'"),
-                ParityExpect.Hooks("skip-update-after", "After"),
-            ],
-            new ParityBackendOptions(SkipBefore: ["Update:orders/10"])
-        );
+        foreach (var (reasonName, reason) in SkipReasons)
+        {
+            yield return SkipInsertOthersSaved(reasonName, reason);
+            yield return SkipUpdateKeepsStoredRow(reasonName, reason);
+            yield return SkipRootDeleteChildrenDeleted(reasonName, reason);
+        }
 
         // カスケードの子（新しい明細）だけが飛ばされても、親は保存され Unchanged・子は Added のまま（リモートでも応答の走査が
         // カスケードをたどる）
@@ -75,6 +53,10 @@ public static partial class BackendParityScenarios
                 new KeepOp(S, "order_lines/300", "held"),
                 new SaveOp(S),
                 ParityExpect.Succeeds("skip-child-save-succeeds"),
+                ParityExpect.Skipped(
+                    "skip-child-reported",
+                    ParitySkip.Line("OrderLineEntity", "300", SaveOperation.Insert, null)
+                ),
                 ParityExpect.RootState("skip-child-parent-unchanged", S, RowState.Unchanged),
                 ParityExpect.RootState("skip-child-stays-added", "held", RowState.Added),
                 ParityExpect.StateKeys(
@@ -93,35 +75,30 @@ public static partial class BackendParityScenarios
             new ParityBackendOptions(SkipBefore: ["Insert:order_lines/300"])
         );
 
-        // 根ごと削除する保存で、根の削除だけを Before が飛ばすと、子ごとに Before / After（Delete）が走って子は消え、根は Before
-        // だけが走って残る（削除フックは子孫から順＝F5）
+        // 根を残して子 1 つだけを削除する保存で、その子の削除を Before が飛ばすと、子は保存先に残って Removed のまま・ほかの子は
+        // 変わらず、結果は飛ばした子の削除だけを報告する（根の削除を飛ばす行と対になる、子の側の削除の飛ばし）
         yield return new(
-            "hook-skip-root-delete-children-deleted",
+            "hook-skip-child-delete-keeps-child",
             Basic,
             [
                 new LoadOp(S, "orders", 10),
                 new AttachLineOp(S, 100),
                 new AttachLineOp(S, 101),
-                new MarkRemovedOp(S, "orders/10"),
+                new KeepOp(S, "order_lines/100", "held"),
+                new MarkRemovedOp(S, "order_lines/100"),
                 new SaveOp(S),
-                ParityExpect.Succeeds("skip-root-delete-succeeds"),
-                ParityExpect.Hooks(
-                    "skip-root-delete-before",
-                    "Before",
-                    "Delete:order_lines/100",
-                    "Delete:order_lines/101",
-                    "Delete:orders/10"
+                ParityExpect.Succeeds("skip-child-delete-succeeds"),
+                ParityExpect.Outcome("skip-child-delete-saves-nothing", "rows=0"),
+                ParityExpect.Skipped(
+                    "skip-child-delete-reported",
+                    ParitySkip.Line("OrderLineEntity", "100", SaveOperation.Delete, null)
                 ),
-                ParityExpect.Hooks(
-                    "skip-root-delete-after",
-                    "After",
-                    "Delete:order_lines/100",
-                    "Delete:order_lines/101"
-                ),
-                ParityExpect.RootState("skip-root-delete-root-stays-removed", S, RowState.Removed),
-                ParityExpect.StateKeys("skip-root-delete-rows", LeftAfter(lines: [102])),
+                ParityExpect.Hooks("skip-child-delete-before", "Before", "Delete:order_lines/100"),
+                ParityExpect.Hooks("skip-child-delete-after", "After"),
+                ParityExpect.RootState("skip-child-delete-stays-removed", "held", RowState.Removed),
+                ParityExpect.StateKeys("skip-child-delete-rows", LeftAfter(lines: [100, 101, 102])),
             ],
-            new ParityBackendOptions(SkipBefore: ["Delete:orders/10"])
+            new ParityBackendOptions(SkipBefore: ["Delete:order_lines/100"])
         );
 
         // 新しい親の挿入を Before が飛ばし、新しい子だけを保存すると、外部キーに断られて全体が巻き戻る（インメモリは外部キーを検査
@@ -142,6 +119,114 @@ public static partial class BackendParityScenarios
             new ParityBackendOptions(SkipBefore: ["Insert:orders/50"])
         );
 
+        foreach (var scenario in SaveHookFiringScenarios())
+        {
+            yield return scenario;
+        }
+    }
+
+    /// <summary>
+    /// Before が飛ばした新しい行は保存されず Added のまま・After も走らず、同じ複数形の保存の他の行は保存され Unchanged になる
+    /// （リモートでもサーバーのスキップが応答で戻り、クライアントの Save は成功する）。結果は飛ばした挿入を理由つきで報告する
+    /// </summary>
+    private static ParityScenario SkipInsertOthersSaved(string reasonName, string? reason) =>
+        new(
+            WithReason("hook-skip-insert-others-saved", reasonName),
+            Basic,
+            [
+                new NewRootOp("A", new CustomerRow(9, "Ivy"), RowState.Added),
+                new NewRootOp("B", new CustomerRow(10, "Jo"), RowState.Added),
+                new SaveManyCustomersOp(["A", "B"]),
+                ParityExpect.Succeeds("skip-insert-save-succeeds"),
+                ParityExpect.Outcome("skip-insert-saves-one-row", "rows=1"),
+                ParityExpect.Skipped(
+                    "skip-insert-reported",
+                    ParitySkip.Line("CustomerEntity", "9", SaveOperation.Insert, reason)
+                ),
+                ParityExpect.RootState("skip-insert-skipped-stays-added", "A", RowState.Added),
+                ParityExpect.RootState("skip-insert-saved-is-unchanged", "B", RowState.Unchanged),
+                ParityExpect.Hooks(
+                    "skip-insert-before",
+                    "Before",
+                    "Insert:customers/9",
+                    "Insert:customers/10"
+                ),
+                ParityExpect.Hooks("skip-insert-after", "After", "Insert:customers/10"),
+                ParityExpect.StateKeys("skip-insert-rows", KeysWithCustomers(1, 2, 10)),
+            ],
+            SkipWithReason("Insert:customers/9", reason)
+        );
+
+    /// <summary>
+    /// Before が更新を飛ばすと、保存先は元の値のまま・渡した行は Updated のまま。結果は飛ばした更新を理由つきで報告する
+    /// </summary>
+    private static ParityScenario SkipUpdateKeepsStoredRow(string reasonName, string? reason) =>
+        new(
+            WithReason("hook-skip-update-keeps-stored-row", reasonName),
+            Basic,
+            [
+                new LoadOp(S, "orders", 10),
+                new EditMemoOp(S, 10, "changed"),
+                new SaveOp(S),
+                ParityExpect.Succeeds("skip-update-save-succeeds"),
+                ParityExpect.Skipped(
+                    "skip-update-reported",
+                    ParitySkip.Line("OrderEntity", "10", SaveOperation.Update, reason)
+                ),
+                ParityExpect.RootState("skip-update-stays-updated", S, RowState.Updated),
+                ParityExpect.StateRow("skip-update-stored-row", "orders/10", "memo='first'"),
+                ParityExpect.Hooks("skip-update-after", "After"),
+            ],
+            SkipWithReason("Update:orders/10", reason)
+        );
+
+    /// <summary>
+    /// 根ごと削除する保存で、根の削除だけを Before が飛ばすと、子ごとに Before / After（Delete）が走って子は消え、根は Before だけが
+    /// 走って残る（削除フックは子孫から順＝F5）。結果は根の削除だけを理由つきで報告し、消えた子の削除は報告しない
+    /// </summary>
+    private static ParityScenario SkipRootDeleteChildrenDeleted(
+        string reasonName,
+        string? reason
+    ) =>
+        new(
+            WithReason("hook-skip-root-delete-children-deleted", reasonName),
+            Basic,
+            [
+                new LoadOp(S, "orders", 10),
+                new AttachLineOp(S, 100),
+                new AttachLineOp(S, 101),
+                new MarkRemovedOp(S, "orders/10"),
+                new SaveOp(S),
+                ParityExpect.Succeeds("skip-root-delete-succeeds"),
+                ParityExpect.Skipped(
+                    "skip-root-delete-reported",
+                    ParitySkip.Line("OrderEntity", "10", SaveOperation.Delete, reason)
+                ),
+                ParityExpect.Hooks(
+                    "skip-root-delete-before",
+                    "Before",
+                    "Delete:order_lines/100",
+                    "Delete:order_lines/101",
+                    "Delete:orders/10"
+                ),
+                ParityExpect.Hooks(
+                    "skip-root-delete-after",
+                    "After",
+                    "Delete:order_lines/100",
+                    "Delete:order_lines/101"
+                ),
+                ParityExpect.RootState("skip-root-delete-root-stays-removed", S, RowState.Removed),
+                ParityExpect.StateKeys("skip-root-delete-rows", LeftAfter(lines: [102])),
+            ],
+            SkipWithReason("Delete:orders/10", reason)
+        );
+
+    /// <summary>
+    /// Save フックの発火の範囲のシナリオ：複数形の保存の発火・直接の書き込みが素通りすること・After が context で書く除外 blob と
+    /// 生 SQL・After の例外での巻き戻り
+    /// </summary>
+    private static IEnumerable<ParityScenario> SaveHookFiringScenarios()
+    {
         // 複数形の保存（SaveAsync(IEnumerable)）は、行ごとに Before と After を 1 回ずつ、Before を自分の After より先に走らせる
         yield return new(
             "hook-save-many-fires-each-entity",

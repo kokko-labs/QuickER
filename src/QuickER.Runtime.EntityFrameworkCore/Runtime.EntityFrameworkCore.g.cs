@@ -450,25 +450,64 @@ public sealed class EntitySaveMetadata
         );
 }
 
-/// <summary>A save hook session that lives only for the duration of a single Save call (carries the registry, context factory, and skip set).</summary>
+/// <summary>A save hook session that lives only for the duration of a single Save call (carries the registry, context factory, and the skipped operations).</summary>
 /// <remarks>
+/// <para>
 /// The context factory is supplied by the backend (QuickER dialect, EF Core, InMemory) with the in-progress transaction
-/// context captured inside. The skip set is tracked by reference equality (<see cref="ReferenceEqualityComparer"/>) and
-/// used by the post-commit <c>AcceptChanges</c> to leave states untouched. The session hands After a context that notes
-/// the row of every unbounded binary column written through it (<see cref="BinaryColumnWrites"/>), so a backend can tell
-/// which row versions its own statements returned may have moved on.
+/// context captured inside. The session hands After a context that notes the row of every unbounded binary column written
+/// through it (<see cref="BinaryColumnWrites"/>), so a backend can tell which row versions its own statements returned may
+/// have moved on.
+/// </para>
+/// <para>
+/// A skip is recorded in exactly one place, <see cref="InvokeBeforeAsync"/>, as the Before hooks answer: the backends only
+/// act on its answer. The skipped entities (<see cref="Skipped"/>, by reference equality) tell the post-commit
+/// <c>AcceptChanges</c> which states to leave untouched, and the skipped operations, in the order the hooks were called,
+/// become <see cref="SaveResult.Skipped"/> (<see cref="ResultOf"/>).
+/// </para>
+/// <para>
+/// A save that requires every operation to run (<see cref="SaveOptions.RequireAllOperations"/>) is stopped in the same
+/// place: the first skip is recorded and then thrown as a <see cref="SaveOperationRejectedException"/>, so each backend
+/// leaves the save through the failure path it already has for an exception a hook throws.
+/// </para>
 /// </remarks>
 public sealed class SaveHookSession(
     ISaveHookRegistry registry,
     Func<EntityBaseCore, ISaveHookContext> contextFactory
+,
+    bool requireAllOperations
 )
 {
     private readonly ISaveHookRegistry _registry = registry;
     private readonly Func<EntityBaseCore, ISaveHookContext> _contextFactory = contextFactory;
+    private readonly bool _requireAllOperations = requireAllOperations;
     private readonly HashSet<EntityBaseCore> _skipped = new(ReferenceEqualityComparer.Instance);
+    private readonly List<(EntityBaseCore Entity, SaveOperation Operation, string? Reason, string? HookTypeName)> _skips = new();
 
-    /// <summary>Gets the set of entities skipped by a Before returning <c>false</c> (reference equality). Used by AcceptChanges to leave states untouched.</summary>
+    /// <summary>Gets the set of entities whose operation a Before hook skipped (reference equality). Used by AcceptChanges to leave states untouched.</summary>
     public IReadOnlySet<EntityBaseCore> Skipped => _skipped;
+
+    /// <summary>Builds the result of a save from the rows it wrote and the operations the session's hooks skipped (none without a session).</summary>
+    /// <remarks>
+    /// Called once the save has finished, so the key each skipped entity reports is the one it holds after the save (the
+    /// same moment a remote client reads it, after writing back the values the server sent).
+    /// </remarks>
+    /// <param name="hooks">The session of the save (<c>null</c> when no hook was registered).</param>
+    /// <param name="rows">The number of records saved.</param>
+    public static SaveResult ResultOf(SaveHookSession? hooks, int rows) =>
+        hooks is null || hooks._skips.Count == 0
+            ? new SaveResult(rows, [])
+            : new SaveResult(
+                rows,
+                hooks
+                    ._skips.Select(skip => new SkippedOperation(
+                        skip.Entity,
+                        GraphConsistency.KeyValueOf(skip.Entity),
+                        skip.Operation,
+                        skip.Reason,
+                        skip.HookTypeName
+                    ))
+                    .ToList()
+            );
 
     private readonly List<(Type EntityType, object Key)> _binaryColumnWrites = new();
 
@@ -490,10 +529,13 @@ public sealed class SaveHookSession(
     /// <summary>Gets whether a hook's After wrote an unbounded binary column through the context it was handed (<see cref="BinaryColumnWrites"/> is not empty)</summary>
     public bool BinaryColumnWritten => _binaryColumnWrites.Count > 0;
 
-    /// <summary>Adds an entity to the skip set.</summary>
-    public void Skip(EntityBaseCore entity) => _skipped.Add(entity);
-
-    /// <summary>Calls Before in registration order and short-circuits at the first <c>false</c> (types with no hooks yield <c>true</c>).</summary>
+    /// <summary>Calls Before in registration order, short-circuiting at the first skip, and tells whether the operation runs (types with no hooks run)</summary>
+    /// <remarks>
+    /// A skip is recorded here, with the operation, the reason and the hook that gave it, before <c>false</c> is returned:
+    /// a backend that gets <c>false</c> leaves the operation undone and records nothing itself.
+    /// When the save requires every operation to run, the skip is thrown as a <see cref="SaveOperationRejectedException"/>
+    /// instead of being answered with <c>false</c>.
+    /// </remarks>
     public async Task<bool> InvokeBeforeAsync(
         EntityBaseCore entity,
         SaveOperation operation,
@@ -507,9 +549,32 @@ public sealed class SaveHookSession(
             return true;
         }
 
-        return await invoker
+        var (decision, decliningHook) = await invoker
             .InvokeBeforeAsync(entity, operation, cancellationToken)
             .ConfigureAwait(false);
+
+        if (decision.Proceeds)
+        {
+            return true;
+        }
+
+        _skipped.Add(entity);
+        _skips.Add((entity, operation, decision.Reason, decliningHook?.Name));
+
+        if (_requireAllOperations)
+        {
+            throw new SaveOperationRejectedException(
+                new SkippedOperation(
+                    entity,
+                    GraphConsistency.KeyValueOf(entity),
+                    operation,
+                    decision.Reason,
+                    decliningHook?.Name
+                )
+            );
+        }
+
+        return false;
     }
 
     /// <summary>Calls After in registration order (types with no hooks do nothing). The context is created bound to the entity type.</summary>
@@ -5244,27 +5309,28 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// <summary>Saves inserts, updates, and deletes according to RowState within a single transaction (children are cascaded by default).</summary>
     /// <remarks>
     /// Entities carrying a concurrency token (a rowversion column) take part in optimistic concurrency: unless
-    /// <paramref name="mode"/> says otherwise, an update or delete whose row was changed by someone else after it was read
+    /// <see cref="SaveOptions.Mode"/> says otherwise, an update or delete whose row was changed by someone else after it was read
     /// is rejected with a <see cref="SaveConflictException"/> and the whole transaction rolls back. A save hook's
     /// <c>AfterSaveAsync</c> runs before the commit and therefore still sees the version the entity was read with; the
     /// version the database assigned is written back once the commit succeeds (the same contract as the direct ADO path).
     /// </remarks>
-    public async Task<int> SaveAsync(
+    public async Task<SaveResult> SaveAsync(
         TEntity entity,
-        bool cascadeSave = true,
-        bool cascadeDelete = true,
-        bool insertWhenUpdateMissing = false,
-        ConcurrencyMode mode = ConcurrencyMode.Optimistic,
+        SaveOptions? options = null,
         CancellationToken cancellationToken = default
     )
     {
         ArgumentNullException.ThrowIfNull(entity);
-        mode = ConcurrencyModes.Validated(mode);
+        options ??= SaveOptions.Default;
+        var mode = ConcurrencyModes.Validated(options.Mode);
+        var cascadeSave = options.CascadeSave;
+        var cascadeDelete = options.CascadeDelete;
+        var insertWhenUpdateMissing = options.InsertWhenUpdateMissing;
 
         // If there are no changes anywhere in the graph, return without even creating a DbContext.
         if (!EntityGraphSaver.HasChanges(entity, cascadeSave))
         {
-            return 0;
+            return SaveResult.Empty;
         }
 
         return await ExecuteGraphSaveAsync(
@@ -5273,6 +5339,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             cascadeDelete,
             insertWhenUpdateMissing,
             mode,
+            options.RequireAllOperations,
             cancellationToken
         ).ConfigureAwait(false);
     }
@@ -5280,22 +5347,23 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// <summary>Saves multiple aggregate roots together within a single transaction (atomic: all succeed or all roll back).</summary>
     /// <remarks>
     /// Entities carrying a concurrency token (a rowversion column) take part in optimistic concurrency: unless
-    /// <paramref name="mode"/> says otherwise, an update or delete whose row was changed by someone else after it was read
+    /// <see cref="SaveOptions.Mode"/> says otherwise, an update or delete whose row was changed by someone else after it was read
     /// is rejected with a <see cref="SaveConflictException"/> and the whole transaction rolls back. A save hook's
     /// <c>AfterSaveAsync</c> runs before the commit and therefore still sees the version the entity was read with; the
     /// version the database assigned is written back once the commit succeeds (the same contract as the direct ADO path).
     /// </remarks>
-    public async Task<int> SaveAsync(
+    public async Task<SaveResult> SaveAsync(
         IEnumerable<TEntity> entities,
-        bool cascadeSave = true,
-        bool cascadeDelete = true,
-        bool insertWhenUpdateMissing = false,
-        ConcurrencyMode mode = ConcurrencyMode.Optimistic,
+        SaveOptions? options = null,
         CancellationToken cancellationToken = default
     )
     {
         ArgumentNullException.ThrowIfNull(entities);
-        mode = ConcurrencyModes.Validated(mode);
+        options ??= SaveOptions.Default;
+        var mode = ConcurrencyModes.Validated(options.Mode);
+        var cascadeSave = options.CascadeSave;
+        var cascadeDelete = options.CascadeDelete;
+        var insertWhenUpdateMissing = options.InsertWhenUpdateMissing;
 
         // Only graphs with changes are targeted (narrowed down before creating a DbContext).
         var targets = entities
@@ -5304,7 +5372,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
         if (targets.Count == 0)
         {
-            return 0;
+            return SaveResult.Empty;
         }
 
         return await ExecuteGraphSaveAsync(
@@ -5313,6 +5381,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             cascadeDelete,
             insertWhenUpdateMissing,
             mode,
+            options.RequireAllOperations,
             cancellationToken
         ).ConfigureAwait(false);
     }
@@ -5325,14 +5394,16 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// empty change tracker and registers the graph again with a fresh hook session, so a failed attempt leaves nothing
     /// behind for the next one (the entities' RowState is settled only after a successful commit). As a consequence a save
     /// hook runs once per attempt: its database writes roll back with the failed attempt, but a side effect outside the
-    /// database is repeated.
+    /// database is repeated. The result is the one the committed attempt returns, so the skips it reports are that
+    /// attempt's own, never those a failed attempt's hooks recorded.
     /// </remarks>
-    private async Task<int> ExecuteGraphSaveAsync(
+    private async Task<SaveResult> ExecuteGraphSaveAsync(
         IReadOnlyList<TEntity> roots,
         bool cascadeSave,
         bool cascadeDelete,
         bool insertWhenUpdateMissing,
         ConcurrencyMode mode,
+        bool requireAllOperations,
         CancellationToken cancellationToken
     )
     {
@@ -5398,6 +5469,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                             cascadeSave,
                             insertWhenUpdateMissing,
                             mode,
+                            requireAllOperations,
                             attemptToken
                         ).ConfigureAwait(false);
                     },
@@ -5650,7 +5722,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// <paramref name="heldBack"/> context, its SaveChanges runs after the first one within the same transaction (see
     /// <see cref="HeldBackContextAsync"/>).
     /// </remarks>
-    private async Task<int> SaveTrackedGraphAsync(
+    private async Task<SaveResult> SaveTrackedGraphAsync(
         TContext context,
         TContext? heldBack,
         IReadOnlyList<TEntity> roots,
@@ -5660,6 +5732,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         bool cascadeSave,
         bool insertWhenUpdateMissing,
         ConcurrencyMode mode,
+        bool requireAllOperations,
         CancellationToken cancellationToken
     )
     {
@@ -5707,12 +5780,12 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                 EntityGraphSaver.AcceptChanges(root, cascadeSave);
             }
 
-            return rowsWithoutHooks;
+            return SaveHookSession.ResultOf(null, rowsWithoutHooks);
         }
 
         // Hook path: a session that supplies After with a context enclosing the in-progress context (and its CurrentTransaction).
         var hooks = hasHooks
-            ? new SaveHookSession(_saveHooks!, _ => new EfCoreSaveHookContext(context))
+            ? new SaveHookSession(_saveHooks!, _ => new EfCoreSaveHookContext(context), requireAllOperations)
             : null;
 
         // Before pass (prior to SaveChanges): fires in recorded order; false demotes the Entry to Unchanged and removes it from
@@ -5747,8 +5820,6 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                     op.Entry.OriginalValues.SetValues(op.Entry.CurrentValues);
                     op.Entry.State = EntityState.Unchanged;
                 }
-
-                hooks.Skip(op.Entity);
             }
         }
 
@@ -5853,7 +5924,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             EntityGraphSaver.AcceptChanges(root, cascadeSave, hooks?.Skipped);
         }
 
-        return rows;
+        return SaveHookSession.ResultOf(hooks, rows);
 
         // Writes what SaveChanges would not write for the surviving entries one context tracks, then runs its SaveChanges
         // (the rows written here that SaveChanges does not write count among the rows of the save)

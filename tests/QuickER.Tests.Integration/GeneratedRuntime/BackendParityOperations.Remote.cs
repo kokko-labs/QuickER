@@ -50,9 +50,9 @@ public sealed record NullArgumentOp(ParityNullCall Call) : ParityOp
             case ParityNullCall.Update:
                 return $"updated={await customers.UpdateAsync(null!, cancellationToken: ct)}";
             case ParityNullCall.Save:
-                return $"rows={await customers.SaveAsync((CustomerEntity)null!, cancellationToken: ct)}";
+                return $"rows={backend.Record(await customers.SaveAsync((CustomerEntity)null!, cancellationToken: ct))}";
             case ParityNullCall.SaveMany:
-                return $"rows={await customers.SaveAsync((IEnumerable<CustomerEntity>)null!, cancellationToken: ct)}";
+                return $"rows={backend.Record(await customers.SaveAsync((IEnumerable<CustomerEntity>)null!, cancellationToken: ct))}";
             case ParityNullCall.CheckUniqueness:
                 return $"violations={(await customers.CheckUniquenessAsync(null!, ct)).Count}";
             case ParityNullCall.CheckReferences:
@@ -79,6 +79,6 @@ public sealed record SaveManyCustomersWithNullsOp(IReadOnlyList<string?> SlotNam
             .ToList();
         var rows = await backend.Customers.SaveAsync(roots, cancellationToken: ct);
 
-        return $"rows={rows}";
+        return $"rows={backend.Record(rows)}";
     }
 }

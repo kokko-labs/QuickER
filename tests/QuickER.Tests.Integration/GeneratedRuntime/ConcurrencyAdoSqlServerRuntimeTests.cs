@@ -136,18 +136,23 @@ public sealed class ConcurrencyAdoSqlServerRuntimeTests(SqlServerContainerFixtur
         ConcurrencyChoice mode = ConcurrencyChoice.Optimistic
     ) => Documents().UpdateAsync(entity, Translate(mode), Ct);
 
-    protected override Task<int> SaveAsync(
+    protected override async Task<int> SaveAsync(
         DocumentEntity entity,
         ConcurrencyChoice mode = ConcurrencyChoice.Optimistic,
         bool insertWhenUpdateMissing = false
     ) =>
-        Documents()
-            .SaveAsync(
-                entity,
-                insertWhenUpdateMissing: insertWhenUpdateMissing,
-                mode: Translate(mode),
-                cancellationToken: Ct
-            );
+        (
+            await Documents()
+                .SaveAsync(
+                    entity,
+                    new SaveOptions
+                    {
+                        InsertWhenUpdateMissing = insertWhenUpdateMissing,
+                        Mode = Translate(mode),
+                    },
+                    cancellationToken: Ct
+                )
+        ).Count;
 
     protected override Task BumpByAnotherUserAsync(int id, string title) =>
         Documents()
@@ -180,8 +185,8 @@ public sealed class ConcurrencyAdoSqlServerRuntimeTests(SqlServerContainerFixtur
         root.RowState == RowState.Unchanged
         && root.DocumentNotes.All(note => note.RowState == RowState.Unchanged);
 
-    protected override Task<int> SaveManyAsync(IReadOnlyList<DocumentEntity> roots) =>
-        Documents().SaveAsync(roots, cancellationToken: Ct);
+    protected override async Task<int> SaveManyAsync(IReadOnlyList<DocumentEntity> roots) =>
+        (await Documents().SaveAsync(roots, cancellationToken: Ct)).Count;
 
     protected override (string Reason, string? EntityTypeName, string? Key) Describe(
         SaveConflictException exception

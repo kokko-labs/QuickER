@@ -121,7 +121,7 @@ order.OrderLines.Add(
 // follows, so the order lines are marked as inserts too (build the graph first, then mark it).
 order.MarkAdded(includeChildren: true);
 
-var savedCount = await orders.SaveAsync(order);
+var savedCount = (await orders.SaveAsync(order)).Count;
 Console.WriteLine($"[2] Graph-saved 1 order + 2 order lines (records saved: {savedCount}).");
 Check(savedCount, 3, "graph-saved record count");
 Console.WriteLine();

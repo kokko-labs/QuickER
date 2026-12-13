@@ -461,7 +461,7 @@ internal sealed class KeyShapeBinding<TParent, TParentKey, TChild, TChildKey>
                 child.MarkAdded();
                 Children(parent).Add(child);
                 var saved = await parents.SaveAsync(parent, cancellationToken: ct);
-                return $"saved={saved} parent={parent.RowState} child={child.RowState}";
+                return $"saved={backend.Record(saved)} parent={parent.RowState} child={child.RowState}";
             }
 
             case KeyShapeStep.SaveEditGraph:
@@ -490,7 +490,7 @@ internal sealed class KeyShapeBinding<TParent, TParentKey, TChild, TChildKey>
                         .Select(c => $"{ChildKeyOf(c)}:{c.RowState}")
                         .Order(StringComparer.Ordinal)
                 );
-                return $"saved={saved} parent={parent.RowState} removed={removed.RowState} children=[{left}]";
+                return $"saved={backend.Record(saved)} parent={parent.RowState} removed={removed.RowState} children=[{left}]";
             }
 
             case KeyShapeStep.SaveRemoveParentGraph:
@@ -514,7 +514,7 @@ internal sealed class KeyShapeBinding<TParent, TParentKey, TChild, TChildKey>
                 var count = Children(parent).Count;
                 parent.MarkRemoved();
                 var saved = await parents.SaveAsync(parent, cancellationToken: ct);
-                return $"saved={saved} children={count} parent={parent.RowState}";
+                return $"saved={backend.Record(saved)} children={count} parent={parent.RowState}";
             }
 
             case KeyShapeStep.DeleteChild:

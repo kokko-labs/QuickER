@@ -4726,12 +4726,12 @@ internal static partial class CodegenCases
                     Member(
                         "IRemoteRepositoryCore<TEntity, TKey>",
                         "SaveAsync",
-                        "Task<int> SaveAsync(TEntity entity, bool cascadeSave = true, bool cascadeDelete = true, bool insertWhenUpdateMissing = false, ConcurrencyMode mode = Optimistic, CancellationToken cancellationToken = default(CancellationToken))"
+                        "Task<SaveResult> SaveAsync(TEntity entity, SaveOptions? options = null, CancellationToken cancellationToken = default(CancellationToken))"
                     ),
                     Member(
                         "IRemoteRepositoryCore<TEntity, TKey>",
                         "SaveAsync",
-                        "Task<int> SaveAsync(IEnumerable<TEntity> entities, bool cascadeSave = true, bool cascadeDelete = true, bool insertWhenUpdateMissing = false, ConcurrencyMode mode = Optimistic, CancellationToken cancellationToken = default(CancellationToken))"
+                        "Task<SaveResult> SaveAsync(IEnumerable<TEntity> entities, SaveOptions? options = null, CancellationToken cancellationToken = default(CancellationToken))"
                     ),
                     Member(
                         "SqlServerRepositoryCore<TEntity, TKey>",

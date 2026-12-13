@@ -277,7 +277,7 @@ internal sealed class EmOracle
         }
 
         // 位置 F の手は失敗した保存の後・保存する組み立ての前なので、段 1 の手と同じく保存に入る
-        if (run.Point == EmPoint.AfterFailedSave && run.Stage2Move != EmMove.None)
+        if (EditModelOpVocabulary.AfterFailure(run.Point) && run.Stage2Move != EmMove.None)
         {
             oracle.Apply(run.Stage2Move);
         }

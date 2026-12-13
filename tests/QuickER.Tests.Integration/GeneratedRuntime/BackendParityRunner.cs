@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using QuickER.Tests.GeneratedBackendParityFixture;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
@@ -186,6 +187,7 @@ public sealed record ParityScenario(
         {
             var op = Ops[i];
             backend.Hooks.Clear();
+            backend.Skipped.Clear();
             string outcome;
 
             try
@@ -204,6 +206,12 @@ public sealed record ParityScenario(
             catch (Exception ex)
             {
                 outcome = ParityFormat.Exception(ex);
+
+                // 全件必須の保存が断った操作は、飛ばした操作と同じ観点で比べる（戻り値は型だけ）
+                if (ex is SaveOperationRejectedException rejected)
+                {
+                    backend.Record(rejected);
+                }
             }
 
             steps.Add(await ParityStep.CaptureAsync(backend, i, op.Name, outcome, ct));
@@ -236,7 +244,8 @@ public sealed record ParityStep(
     IReadOnlyList<string> Slots,
     IReadOnlyList<string> BeforeHooks,
     IReadOnlyList<string> AfterHooks,
-    IReadOnlyList<string> RawHooks
+    IReadOnlyList<string> RawHooks,
+    IReadOnlyList<ParitySkip> Skipped
 )
 {
     /// <summary>期待（<see cref="ExpectOp"/>）を満たしたときの戻り値</summary>
@@ -269,6 +278,7 @@ public sealed record ParityStep(
         "slots",
         "hooks-before",
         "hooks-after",
+        "skipped",
     ];
 
     /// <summary>今の観測を取る</summary>
@@ -309,7 +319,17 @@ public sealed record ParityStep(
             .ToList();
         var after = hooks.Where(h => h.StartsWith("After:", StringComparison.Ordinal)).ToList();
 
-        return new ParityStep(index, opName, outcome, state, slots, before, after, hooks);
+        return new ParityStep(
+            index,
+            opName,
+            outcome,
+            state,
+            slots,
+            before,
+            after,
+            hooks,
+            [.. backend.Skipped]
+        );
     }
 
     /// <summary>観点ごとの値（比べる単位）</summary>
@@ -321,8 +341,32 @@ public sealed record ParityStep(
             "slots" => string.Join("\n", Slots),
             "hooks-before" => string.Join("\n", BeforeHooks),
             "hooks-after" => string.Join("\n", AfterHooks),
+            "skipped" => string.Join("\n", Skipped.Select(s => s.Format())),
             _ => throw new ArgumentOutOfRangeException(nameof(aspect)),
         };
+
+    /// <summary>
+    /// リモートの実装先の飛ばした操作が、フックの型の名前の欄だけを除いて基準と同じか（基準と並び・型・キー・操作・理由が
+    /// 一致し、実際の欄がどれも null）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// リモートの保存の応答は、飛ばした行の位置・操作・理由だけを運び、フックの型の名前を運ばない（サーバーのフックの型は
+    /// クライアントに無い。<c>docs/code-generation.md</c>「Save hooks (ISaveHook)」）。そのため実装先 Remote・RemoteEfCoreOnly の
+    /// <c>HookTypeName</c> はいつも null で、この欄だけを比べない。ほかの欄（並び・型・キー・操作・理由）は等しいことを求める。
+    /// </para>
+    /// <para>
+    /// 実際の欄が null でない値を持てば同じとみなさない。リモートのクライアントが別の行のフックの名前を作っても、黙って通さない。
+    /// </para>
+    /// </remarks>
+    internal static bool SameSkipsExceptRemoteHookType(ParityStep baseline, ParityStep actual) =>
+        actual.Skipped.All(s => s.HookTypeName is null)
+        && baseline
+            .Skipped.Select(s => s.Format(withHook: false))
+            .SequenceEqual(
+                actual.Skipped.Select(s => s.Format(withHook: false)),
+                StringComparer.Ordinal
+            );
 
     /// <summary>基準の記録と比べ、手・観点ごとの違いを返す（<paramref name="cutAt"/> の手から後は比べない）</summary>
     public static IEnumerable<ParityViolation> Compare(
@@ -364,6 +408,11 @@ public sealed record ParityStep(
                 if (
                     !string.Equals(expected, actual, StringComparison.Ordinal)
                     && !SameHookFailure(baseline[i], trace[i], backend, aspect)
+                    && !(
+                        aspect == "skipped"
+                        && ParityBackendKinds.IsRemote(backend)
+                        && SameSkipsExceptRemoteHookType(baseline[i], trace[i])
+                    )
                 )
                 {
                     yield return new ParityViolation(

@@ -140,16 +140,9 @@ public sealed record SelfReferenceSaveOp(SelfReferenceSave Kind, int Principal, 
         }
 
         ParityHookRecorder.BeginSave(backend.Hooks);
-        var saved = await repository.SaveAsync(
-            root,
-            cascadeSave: true,
-            cascadeDelete: true,
-            insertWhenUpdateMissing: false,
-            ConcurrencyMode.Optimistic,
-            ct
-        );
+        var saved = await repository.SaveAsync(root, SaveOptions.Default, ct);
 
-        return $"rows={saved}";
+        return $"rows={backend.Record(saved)}";
     }
 
     private static async Task<EmployeeEntity> LoadAsync(

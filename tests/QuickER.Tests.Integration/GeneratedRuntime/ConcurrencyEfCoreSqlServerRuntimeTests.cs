@@ -161,18 +161,23 @@ public sealed class ConcurrencyEfCoreSqlServerRuntimeTests(SqlServerContainerFix
         ConcurrencyChoice mode = ConcurrencyChoice.Optimistic
     ) => Documents().UpdateAsync(entity, Translate(mode), Ct);
 
-    protected override Task<int> SaveAsync(
+    protected override async Task<int> SaveAsync(
         DocumentEntity entity,
         ConcurrencyChoice mode = ConcurrencyChoice.Optimistic,
         bool insertWhenUpdateMissing = false
     ) =>
-        Documents()
-            .SaveAsync(
-                entity,
-                insertWhenUpdateMissing: insertWhenUpdateMissing,
-                mode: Translate(mode),
-                cancellationToken: Ct
-            );
+        (
+            await Documents()
+                .SaveAsync(
+                    entity,
+                    new SaveOptions
+                    {
+                        InsertWhenUpdateMissing = insertWhenUpdateMissing,
+                        Mode = Translate(mode),
+                    },
+                    cancellationToken: Ct
+                )
+        ).Count;
 
     protected override Task BumpByAnotherUserAsync(int id, string title) =>
         _fixture.ExecuteAsync(
@@ -203,8 +208,8 @@ public sealed class ConcurrencyEfCoreSqlServerRuntimeTests(SqlServerContainerFix
         root.RowState == RowState.Unchanged
         && root.DocumentNotes.All(note => note.RowState == RowState.Unchanged);
 
-    protected override Task<int> SaveManyAsync(IReadOnlyList<DocumentEntity> roots) =>
-        Documents().SaveAsync(roots, cancellationToken: Ct);
+    protected override async Task<int> SaveManyAsync(IReadOnlyList<DocumentEntity> roots) =>
+        (await Documents().SaveAsync(roots, cancellationToken: Ct)).Count;
 
     protected override (string Reason, string? EntityTypeName, string? Key) Describe(
         SaveConflictException exception
@@ -263,7 +268,7 @@ public sealed class ConcurrencyEfCoreSqlServerRuntimeTests(SqlServerContainerFix
 
         // 幻の版が残っていれば、同一インスタンスのこの再保存は偽の競合になる
         hook.ThrowOnAfter = false;
-        (await documents.SaveAsync(document, cancellationToken: Ct)).Should().Be(1);
+        (await documents.SaveAsync(document, cancellationToken: Ct)).Count.Should().Be(1);
 
         document.RowVer.Should().NotEqual(beforeSave, "コミット成功後は新しい版が反映される");
         (await ReadTitleAsync(SeededRootId)).Should().Be("by-me");
@@ -336,8 +341,8 @@ public sealed class ConcurrencyEfCoreSqlServerRuntimeTests(SqlServerContainerFix
             ? () =>
                 documents.SaveAsync(
                     document,
-                    mode: ConcurrencyMode.ForceOverwrite,
-                    cancellationToken: bounded.Token
+                    new SaveOptions { Mode = ConcurrencyMode.ForceOverwrite },
+                    bounded.Token
                 )
             : () => documents.UpdateAsync(document, ConcurrencyMode.ForceOverwrite, bounded.Token);
 

@@ -189,7 +189,7 @@ public sealed class ComputedColumnAdoSqlServerRuntimeTests(SqlServerContainerFix
         var entity = NewItem(20, 6, 0.5m);
         entity.MarkAdded();
 
-        (await repository.SaveAsync(entity, cancellationToken: Ct)).Should().Be(1);
+        (await repository.SaveAsync(entity, cancellationToken: Ct)).Count.Should().Be(1);
         (await repository.GetByIdAsync(20, Ct))!.Total.Should().Be(3.0m);
     }
 

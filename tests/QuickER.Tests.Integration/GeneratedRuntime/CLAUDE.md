@@ -138,7 +138,7 @@
   - 親の無い行の挿入。
   - 参照されている顧客のグラフ削除（依存行を同じ保存に持ち、編集すれば `DependentHeldParentDelete`）。
   - 代替キー（customers.code）の更新（参照あり `ReferencedKeyUpdate`・なし `AlternateKeyUpdate`）。
-  - Save フックの規則：新しい顧客の更新・削除・挿入に Skip / EditThenSkip / EditThenContinue / ThrowBefore / ThrowAfter を当てる（`HookEditsSkippedRow` / `HookEditsDeletedRow`）。
+  - Save フックの規則：新しい顧客の更新・削除・挿入に Skip / EditThenSkip / EditThenContinue / ThrowBefore / ThrowAfter を当てる（`HookEditsSkippedRow` / `HookEditsDeletedRow`）。保存の全件必須（`SaveOptions.RequireAllOperations`）と飛ばす理由は、本流と別の乱数の列（`HookSeed`）で引く（全件必須は半分・理由は半分で無し、残りを値のプール `ParitySkipReasons` から）。全件必須で EditThenSkip を当てた保存は、サーバーが断るのでフックの書き換えがリモートのクライアントへ届かず、受け入れた手の差 `HookEditsRefusedSave`（Remote・RemoteEfCoreOnly）で打ち切る。全件必須をフックの手の保存のほかの保存に渡す形と行の無い削除は作らず、決まった形のシナリオ `hook-require-all-*` が持つ（作らない形の宣言 require-all-outside-hook-tail）。
 - 列の最後にだけ置く NOT NULL の手（`AppendNullIntoNotNullTail`・受け入れた手の差 `NullIntoNotNull`）：種の 4 分の 1 で、値の幅と同じ別の乱数の列（`ValueSeed`）から、本流の列を引き終えた後に引く。除外 blob の thumb への Stream の SET NULL（Blob の範囲だけ）・thumb が null の注文の挿入・金額が null の注文の挿入（NOT NULL の普通の列）のどれか。DB は断り、インメモリは書く（docs のインメモリの節「実 DB との既知の乖離」）ので、インメモリだけをその手から後の比較から外し、ほかの実装先は `store-rejected` の一致を比べ続ける。決まった形の行 `not-null-stream-set-null-excluded-blob-is-refused`・`not-null-insert-null-thumb-is-refused`・`not-null-insert-null-amount-is-refused` も持つ。
 - 決定的な用途だけの手とフックの振る舞い（`AfterWriteBlob`・`AfterExecuteSql`・`EditBlobsThenContinue`）は乱数の生成器に混ぜず、次元表の水準から外す（`AssignKey` と同じ）。
 - 値の幅（`BackendParityGenerator.Values.cs`）：本流の乱数の列が引いた値を、別の乱数の列（`ValueSeed`）で低い確率で端の値に置き換える（操作の列は変えない）。日時の Kind（Unspecified・Utc・Local）と端数（7 桁の tick）・decimal の精度の上下限と最小の正の値と 0・blob の空と 4 KB・文字列の非 ASCII とサロゲートペア。一意な列（顧客の名前・code）は置き換えない。比べ方は今のまま（日時は tick・decimal は値）で、Kind と decimal のスケールは比べない（実装先ごとの返し方は docs のインメモリの節「実 DB との既知の乖離」）。
@@ -197,7 +197,7 @@
 
 ### 結果の表
 
-- `BackendParityOutcomeDimensions`（登録簿の部分 GeneratedRuntime/ParityOutcomes）は、基準の記録で Save フックが受けた段（Before / After）× 操作（`SaveOperation` の 3 値。因子の棚卸しの Source）× 当たった規則の振る舞い（After × 飛ばす系）を持つ。Before で投げるのは原理的に起きない組。
+- `BackendParityOutcomeDimensions`（登録簿の部分 GeneratedRuntime/ParityOutcomes）は、基準の記録で Save フックが受けた段（Before / After）× 操作（`SaveOperation` の 3 値。因子の棚卸しの Source）× 当たった規則の振る舞い（After × 飛ばす系）を持つ。Before で投げるのは原理的に起きない組。保存の全件必須（RequireAll）と、飛ばした操作の理由の有無（Reason＝NotApplicable・Absent・Present。飛ばす規則の当たらない呼び出しは NotApplicable）も持ち、3 因子の組 (RequireAll, Operation, Reason) を数える。
 - mutation 実証済み（紹介者の付け替え・代替キーの更新・連絡先の customer_code・Save フックの規則の末尾の手・EF Core 単独のサーバーのフック登録・比べ方の条件）。
 
 ### 値の表

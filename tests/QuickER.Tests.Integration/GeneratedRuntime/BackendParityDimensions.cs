@@ -550,7 +550,7 @@ internal static class BackendParityDimensions
         }
 
         // Save フックの規則は顧客のグラフ保存にだけ当たり、規則とその手の差の印は対で決まる（書き換えてから飛ばす＝
-        // HookEditsSkippedRow・書き換えて続ける削除＝HookEditsDeletedRow・ほかの規則は印なし）
+        // HookEditsSkippedRow か、全件必須の保存なら HookEditsRefusedSave・書き換えて続ける削除＝HookEditsDeletedRow・ほかの規則は印なし）
         if (
             hook is not null
             && hook != NoneLevel
@@ -566,6 +566,7 @@ internal static class BackendParityDimensions
             var hookDeviation =
                 deviation
                 is nameof(ParityDeviation.HookEditsSkippedRow)
+                    or nameof(ParityDeviation.HookEditsRefusedSave)
                     or nameof(ParityDeviation.HookEditsDeletedRow);
 
             if (hook == NoneLevel ? hookDeviation : (deviation != NoDeviation && !hookDeviation))
@@ -575,7 +576,10 @@ internal static class BackendParityDimensions
 
             if (
                 (hook == nameof(ParityHookBehavior.EditThenSkip))
-                    != (deviation == nameof(ParityDeviation.HookEditsSkippedRow))
+                    != (
+                        deviation == nameof(ParityDeviation.HookEditsSkippedRow)
+                        || deviation == nameof(ParityDeviation.HookEditsRefusedSave)
+                    )
                 || (
                     deviation == nameof(ParityDeviation.HookEditsDeletedRow)
                     && hook != nameof(ParityHookBehavior.EditThenContinue)

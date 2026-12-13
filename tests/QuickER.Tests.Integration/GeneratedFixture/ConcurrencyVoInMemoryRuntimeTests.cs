@@ -106,17 +106,22 @@ public sealed class ConcurrencyVoInMemoryRuntimeTests
         ConcurrencyChoice mode = ConcurrencyChoice.Optimistic
     ) => Gadgets.UpdateAsync(entity, Translate(mode), Ct);
 
-    protected override Task<int> SaveAsync(
+    protected override async Task<int> SaveAsync(
         GadgetEntity entity,
         ConcurrencyChoice mode = ConcurrencyChoice.Optimistic,
         bool insertWhenUpdateMissing = false
     ) =>
-        Gadgets.SaveAsync(
-            entity,
-            insertWhenUpdateMissing: insertWhenUpdateMissing,
-            mode: Translate(mode),
-            cancellationToken: Ct
-        );
+        (
+            await Gadgets.SaveAsync(
+                entity,
+                new SaveOptions
+                {
+                    InsertWhenUpdateMissing = insertWhenUpdateMissing,
+                    Mode = Translate(mode),
+                },
+                cancellationToken: Ct
+            )
+        ).Count;
 
     /// <summary>同じストアを共有する別インスタンス経由で更新する（手元のインスタンスの版は古いまま残る）</summary>
     protected override async Task BumpByAnotherUserAsync(int id, string title)
@@ -147,8 +152,8 @@ public sealed class ConcurrencyVoInMemoryRuntimeTests
         root.RowState == RowState.Unchanged
         && root.GadgetNotes.All(note => note.RowState == RowState.Unchanged);
 
-    protected override Task<int> SaveManyAsync(IReadOnlyList<GadgetEntity> roots) =>
-        Gadgets.SaveAsync(roots, cancellationToken: Ct);
+    protected override async Task<int> SaveManyAsync(IReadOnlyList<GadgetEntity> roots) =>
+        (await Gadgets.SaveAsync(roots, cancellationToken: Ct)).Count;
 
     protected override (string Reason, string? EntityTypeName, string? Key) Describe(
         SaveConflictException exception
@@ -182,7 +187,7 @@ public sealed class ConcurrencyVoInMemoryRuntimeTests
 
         entity.RowVer.Should().BeNull("未入力の版は代入されずエンティティの現在値（null）のまま");
         (await Gadgets.SaveAsync(entity, cancellationToken: Ct))
-            .Should()
+            .Count.Should()
             .Be(1, "版の入力が無くても新規行は保存できる");
         entity.RowVer.Should().NotBeNull("保存で採番された版が書き戻る");
 
@@ -211,7 +216,7 @@ public sealed class ConcurrencyVoInMemoryRuntimeTests
         entity.RowVer.Should().Be(loaded.RowVer, "入力された版はそのまま反映される");
 
         (await Gadgets.SaveAsync(entity, cancellationToken: Ct))
-            .Should()
+            .Count.Should()
             .Be(1, "読み込んだ版で版チェックが通る");
         (await ReadTitleAsync(SeededRootId)).Should().Be("renamed");
     }

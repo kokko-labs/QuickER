@@ -2139,12 +2139,18 @@ public abstract class TranslatorParityRuntimeTestsBase
 
         var updated = new TagEntity { Name = "a" };
         updated.MarkUpdated();
-        (await tags.SaveAsync(updated, cancellationToken: Ct)).Should().Be(1);
+        (await tags.SaveAsync(updated, cancellationToken: Ct)).Count.Should().Be(1);
 
         var gone = new TagEntity { Name = "missing" };
         gone.MarkUpdated();
-        (await tags.SaveAsync(gone, insertWhenUpdateMissing: true, cancellationToken: Ct))
-            .Should()
+        (
+            await tags.SaveAsync(
+                gone,
+                new SaveOptions { InsertWhenUpdateMissing = true },
+                cancellationToken: Ct
+            )
+        )
+            .Count.Should()
             .Be(1);
 
         (await tags.Query().ToListAsync(Ct))
@@ -2174,7 +2180,7 @@ public abstract class TranslatorParityRuntimeTestsBase
 
         var reread = await tags.GetByIdAsync("v", Ct);
         reread!.MarkUpdated();
-        (await tags.SaveAsync(reread, cancellationToken: Ct)).Should().Be(1);
+        (await tags.SaveAsync(reread, cancellationToken: Ct)).Count.Should().Be(1);
     }
 
     // ===== 日時の部品 =====

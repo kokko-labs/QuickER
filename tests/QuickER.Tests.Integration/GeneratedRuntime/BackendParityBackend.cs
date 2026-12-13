@@ -17,6 +17,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using QuickER.Tests.GeneratedBackendParityFixture;
 using QuickER.Tests.TestSupport;
+using QuickER.Tests.TestSupport.ValuePools;
 using EfOnly = QuickER.Tests.GeneratedBackendParityEfCoreOnlyFixture;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
@@ -147,11 +148,49 @@ public enum ParityHookBehavior
 /// <summary>
 /// Save フックの振る舞いの規則。<paramref name="Target"/> は呼び出し（<c>Update:customers/1</c>）か、表の全行（<c>Update:customers</c>）
 /// </summary>
-public sealed record ParityHookRule(string Target, ParityHookBehavior Behavior)
+/// <param name="Target">呼び出しか表</param>
+/// <param name="Behavior">振る舞い</param>
+/// <param name="Reason">
+/// 飛ばすときにフックが返す理由（<see cref="ParityHookBehavior.Skip"/>・<see cref="ParityHookBehavior.EditThenSkip"/> だけが使う。
+/// null は理由なし）
+/// </param>
+/// <param name="FirstCallOnly">
+/// Before の規則を、1 回の保存の中でその呼び出しに初めて当たったときだけ当て、2 回目からは記録だけして続けるか（EF Core の実行戦略の
+/// やり直しの試行で答えが変わる形。決まった形のシナリオだけが使い、乱数の列は作らない）
+/// </param>
+public sealed record ParityHookRule(
+    string Target,
+    ParityHookBehavior Behavior,
+    string? Reason = null,
+    bool FirstCallOnly = false
+)
 {
     /// <summary>規則が呼び出し（<c>操作:表/キー</c>）に当たるか</summary>
     public bool Matches(string call) =>
         call == Target || call.StartsWith(Target + "/", StringComparison.Ordinal);
+}
+
+/// <summary>Before が飛ばすときに返す理由の水準（決まった形のシナリオと乱数の生成器が共有する）</summary>
+internal static class ParitySkipReasons
+{
+    /// <summary>
+    /// 水準の名前と値（null は理由なし）。空・空白・全角の空白・非 ASCII・改行・サロゲートペアは、結果の <c>Reason</c> が加工されずに
+    /// 届くこと（リモートは JSON で運ぶ）を見る
+    /// </summary>
+    /// <remarks>
+    /// 静的なフィールドでなくプロパティにするのは、シナリオの一覧の初期化が別のファイルの静的なフィールドより先に走りうるため（partial の
+    /// 静的な初期化の順はファイルをまたいで決まらない）。
+    /// </remarks>
+    public static (string Name, string? Value)[] All =>
+        [
+            ("none", null),
+            ("empty", ""),
+            ("blank", " "),
+            ("ideographic-space", TextEdges.IdeographicSpace),
+            ("non-ascii", TextEdges.KanjiNihon),
+            ("line-break", "first\nsecond"),
+            ("surrogate-pair", TextEdges.GrinningFace),
+        ];
 }
 
 /// <summary>Save フックの <see cref="ParityHookBehavior.ThrowBefore"/>・<see cref="ParityHookBehavior.ThrowAfter"/> が投げる例外</summary>
@@ -212,6 +251,62 @@ public sealed class ParityBackend : IAsyncDisposable
 
     /// <summary>Save フックが記録した呼び出し（<c>Before:Delete:order_lines/100</c> の形）</summary>
     public List<string> Hooks { get; }
+
+    /// <summary>直前の保存の結果が報告した、フックが飛ばした操作（流す仕組みが手ごとに空にする）</summary>
+    public List<ParitySkip> Skipped { get; } = [];
+
+    /// <summary>保存の結果の飛ばした操作を記録し、保存した行の数を返す</summary>
+    /// <param name="result">保存の結果</param>
+    public int Record(SaveResult result)
+    {
+        Skipped.Clear();
+        Skipped.AddRange(ParitySkip.Of(result));
+
+        return result.Count;
+    }
+
+    /// <summary>全件必須の保存が断った操作を、飛ばした操作の 1 件として記録する</summary>
+    /// <remarks>
+    /// 断った操作の Entity が、スロットに置いたグラフ（利用者が保存に渡したインスタンス）の行でなければ、書式の後ろに
+    /// <c>:not-in-slots</c> を付ける。リモートのクライアントが位置から引く行を取り違えると、基準と食い違って赤になる。
+    /// </remarks>
+    /// <param name="rejected">保存が投げた例外</param>
+    public void Record(SaveOperationRejectedException rejected)
+    {
+        var skip = ParitySkip.Of(rejected.Rejected);
+        Skipped.Clear();
+        Skipped.Add(
+            InSlots(rejected.Rejected.Entity)
+                ? skip
+                : skip with
+                {
+                    Text = skip.Text + ":not-in-slots",
+                }
+        );
+    }
+
+    /// <summary>スロットに置いたグラフのどれかの行か（参照で比べ、カスケードの子を辿る）</summary>
+    private bool InSlots(EntityBaseCore entity)
+    {
+        var pending = new Stack<EntityBaseCore>(Slots.Values);
+
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+
+            if (ReferenceEquals(current, entity))
+            {
+                return true;
+            }
+
+            foreach (var child in current.EnumerateCascadeChildren())
+            {
+                pending.Push(child);
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>操作が読み込んだ・組み立てたグラフの置き場（スロット名 → 根）</summary>
     public Dictionary<string, EntityBaseCore> Slots { get; } = new(StringComparer.Ordinal);
@@ -850,27 +945,32 @@ public sealed class ParityBackend : IAsyncDisposable
             ISaveHook<ContactEntity>,
             ISaveHook<EmployeeEntity>
     {
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             CustomerEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder.Before(
-                $"{operation}:{ParityFormat.KeyOf(entity)}",
-                () => entity.Note = NoteValue.Create($"hook-{operation}"),
-                () =>
-                {
-                    if (entity.CustomerId is null || entity.CustomerId.Value == 0)
+            recorder
+                .Before(
+                    $"{operation}:{ParityFormat.KeyOf(entity)}",
+                    () => entity.Note = NoteValue.Create($"hook-{operation}"),
+                    () =>
                     {
-                        entity.CustomerId = CustomerIdValue.Create(
-                            recorder.NextKey("customers", ParityHookRecorder.AssignedCustomerKey)
-                        );
-                    }
+                        if (entity.CustomerId is null || entity.CustomerId.Value == 0)
+                        {
+                            entity.CustomerId = CustomerIdValue.Create(
+                                recorder.NextKey(
+                                    "customers",
+                                    ParityHookRecorder.AssignedCustomerKey
+                                )
+                            );
+                        }
 
-                    return $"{ParityFormat.KeyOf(entity)} referrer={entity.ReferrerId?.Value}";
-                },
-                () => entity.Code = CodeValue.Create(ParityHookRecorder.RewrittenCode)
-            );
+                        return $"{ParityFormat.KeyOf(entity)} referrer={entity.ReferrerId?.Value}";
+                    },
+                    () => entity.Code = CodeValue.Create(ParityHookRecorder.RewrittenCode)
+                )
+                .AsDecision();
 
         public Task AfterSaveAsync(
             CustomerEntity entity,
@@ -879,31 +979,33 @@ public sealed class ParityBackend : IAsyncDisposable
             CancellationToken cancellationToken = default
         ) => recorder.After($"{operation}:{ParityFormat.KeyOf(entity)}");
 
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             OrderEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder.Before(
-                $"{operation}:{ParityFormat.KeyOf(entity)}",
-                () => entity.Memo = MemoValue.Create($"hook-{operation}"),
-                () =>
-                {
-                    if (entity.OrderId is null || entity.OrderId.Value == 0)
+            recorder
+                .Before(
+                    $"{operation}:{ParityFormat.KeyOf(entity)}",
+                    () => entity.Memo = MemoValue.Create($"hook-{operation}"),
+                    () =>
                     {
-                        entity.OrderId = OrderIdValue.Create(
-                            recorder.NextKey("orders", ParityHookRecorder.AssignedOrderKey)
-                        );
-                    }
+                        if (entity.OrderId is null || entity.OrderId.Value == 0)
+                        {
+                            entity.OrderId = OrderIdValue.Create(
+                                recorder.NextKey("orders", ParityHookRecorder.AssignedOrderKey)
+                            );
+                        }
 
-                    return $"{ParityFormat.KeyOf(entity)} customer={entity.CustomerId?.Value}";
-                },
-                editBlobs: () =>
-                {
-                    entity.Payload = PayloadValue.Create(ParityHookRecorder.HookPayload);
-                    entity.Thumb = ThumbValue.Create(ParityHookRecorder.HookThumb);
-                }
-            );
+                        return $"{ParityFormat.KeyOf(entity)} customer={entity.CustomerId?.Value}";
+                    },
+                    editBlobs: () =>
+                    {
+                        entity.Payload = PayloadValue.Create(ParityHookRecorder.HookPayload);
+                        entity.Thumb = ThumbValue.Create(ParityHookRecorder.HookThumb);
+                    }
+                )
+                .AsDecision();
 
         public Task AfterSaveAsync(
             OrderEntity entity,
@@ -930,26 +1032,28 @@ public sealed class ParityBackend : IAsyncDisposable
                 () => context.ExecuteSqlAsync(ParityHookRecorder.AuditSql, null, cancellationToken)
             );
 
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             OrderLineEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder.Before(
-                $"{operation}:{ParityFormat.KeyOf(entity)}",
-                () => entity.Discount = DiscountValue.Create((int)operation + 0.5m),
-                () =>
-                {
-                    if (entity.LineId is null || entity.LineId.Value == 0)
+            recorder
+                .Before(
+                    $"{operation}:{ParityFormat.KeyOf(entity)}",
+                    () => entity.Discount = DiscountValue.Create((int)operation + 0.5m),
+                    () =>
                     {
-                        entity.LineId = LineIdValue.Create(
-                            recorder.NextKey("order_lines", ParityHookRecorder.AssignedLineKey)
-                        );
-                    }
+                        if (entity.LineId is null || entity.LineId.Value == 0)
+                        {
+                            entity.LineId = LineIdValue.Create(
+                                recorder.NextKey("order_lines", ParityHookRecorder.AssignedLineKey)
+                            );
+                        }
 
-                    return $"{ParityFormat.KeyOf(entity)} order={entity.OrderId?.Value}";
-                }
-            );
+                        return $"{ParityFormat.KeyOf(entity)} order={entity.OrderId?.Value}";
+                    }
+                )
+                .AsDecision();
 
         public Task AfterSaveAsync(
             OrderLineEntity entity,
@@ -958,26 +1062,28 @@ public sealed class ParityBackend : IAsyncDisposable
             CancellationToken cancellationToken = default
         ) => recorder.After($"{operation}:{ParityFormat.KeyOf(entity)}");
 
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             ContactEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder.Before(
-                $"{operation}:{ParityFormat.KeyOf(entity)}",
-                () => entity.Label = LabelValue.Create($"hook-{operation}"),
-                () =>
-                {
-                    if (entity.ContactId is null || entity.ContactId.Value == 0)
+            recorder
+                .Before(
+                    $"{operation}:{ParityFormat.KeyOf(entity)}",
+                    () => entity.Label = LabelValue.Create($"hook-{operation}"),
+                    () =>
                     {
-                        entity.ContactId = ContactIdValue.Create(
-                            recorder.NextKey("contacts", ParityHookRecorder.AssignedContactKey)
-                        );
-                    }
+                        if (entity.ContactId is null || entity.ContactId.Value == 0)
+                        {
+                            entity.ContactId = ContactIdValue.Create(
+                                recorder.NextKey("contacts", ParityHookRecorder.AssignedContactKey)
+                            );
+                        }
 
-                    return $"{ParityFormat.KeyOf(entity)} owner={entity.OwnerId?.Value} code={entity.CustomerCode?.Value}";
-                }
-            );
+                        return $"{ParityFormat.KeyOf(entity)} owner={entity.OwnerId?.Value} code={entity.CustomerCode?.Value}";
+                    }
+                )
+                .AsDecision();
 
         public Task AfterSaveAsync(
             ContactEntity entity,
@@ -987,16 +1093,18 @@ public sealed class ParityBackend : IAsyncDisposable
         ) => recorder.After($"{operation}:{ParityFormat.KeyOf(entity)}");
 
         // 社員は記録だけで、列を書き換えずキーも決めない（グラフ保存のフックの回数と順を比べるため）
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             EmployeeEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder.Before(
-                $"{operation}:{ParityFormat.KeyOf(entity)}",
-                () => { },
-                () => ParityFormat.KeyOf(entity)
-            );
+            recorder
+                .Before(
+                    $"{operation}:{ParityFormat.KeyOf(entity)}",
+                    () => { },
+                    () => ParityFormat.KeyOf(entity)
+                )
+                .AsDecision();
 
         public Task AfterSaveAsync(
             EmployeeEntity entity,
@@ -1017,27 +1125,32 @@ public sealed class ParityBackend : IAsyncDisposable
             EfOnly.ISaveHook<EfOnly.ContactEntity>,
             EfOnly.ISaveHook<EfOnly.EmployeeEntity>
     {
-        public Task<bool> BeforeSaveAsync(
+        public Task<EfOnly.SaveHookDecision> BeforeSaveAsync(
             EfOnly.CustomerEntity entity,
             EfOnly.SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder.Before(
-                $"{operation}:customers/{entity.CustomerId?.Value}",
-                () => entity.Note = EfOnly.NoteValue.Create($"hook-{operation}"),
-                () =>
-                {
-                    if (entity.CustomerId is null || entity.CustomerId.Value == 0)
+            recorder
+                .Before(
+                    $"{operation}:customers/{entity.CustomerId?.Value}",
+                    () => entity.Note = EfOnly.NoteValue.Create($"hook-{operation}"),
+                    () =>
                     {
-                        entity.CustomerId = EfOnly.CustomerIdValue.Create(
-                            recorder.NextKey("customers", ParityHookRecorder.AssignedCustomerKey)
-                        );
-                    }
+                        if (entity.CustomerId is null || entity.CustomerId.Value == 0)
+                        {
+                            entity.CustomerId = EfOnly.CustomerIdValue.Create(
+                                recorder.NextKey(
+                                    "customers",
+                                    ParityHookRecorder.AssignedCustomerKey
+                                )
+                            );
+                        }
 
-                    return $"customers/{entity.CustomerId?.Value} referrer={entity.ReferrerId?.Value}";
-                },
-                () => entity.Code = EfOnly.CodeValue.Create(ParityHookRecorder.RewrittenCode)
-            );
+                        return $"customers/{entity.CustomerId?.Value} referrer={entity.ReferrerId?.Value}";
+                    },
+                    () => entity.Code = EfOnly.CodeValue.Create(ParityHookRecorder.RewrittenCode)
+                )
+                .AsEfOnlyDecision();
 
         public Task AfterSaveAsync(
             EfOnly.CustomerEntity entity,
@@ -1046,31 +1159,33 @@ public sealed class ParityBackend : IAsyncDisposable
             CancellationToken cancellationToken = default
         ) => recorder.After($"{operation}:customers/{entity.CustomerId?.Value}");
 
-        public Task<bool> BeforeSaveAsync(
+        public Task<EfOnly.SaveHookDecision> BeforeSaveAsync(
             EfOnly.OrderEntity entity,
             EfOnly.SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder.Before(
-                $"{operation}:orders/{entity.OrderId?.Value}",
-                () => entity.Memo = EfOnly.MemoValue.Create($"hook-{operation}"),
-                () =>
-                {
-                    if (entity.OrderId is null || entity.OrderId.Value == 0)
+            recorder
+                .Before(
+                    $"{operation}:orders/{entity.OrderId?.Value}",
+                    () => entity.Memo = EfOnly.MemoValue.Create($"hook-{operation}"),
+                    () =>
                     {
-                        entity.OrderId = EfOnly.OrderIdValue.Create(
-                            recorder.NextKey("orders", ParityHookRecorder.AssignedOrderKey)
-                        );
-                    }
+                        if (entity.OrderId is null || entity.OrderId.Value == 0)
+                        {
+                            entity.OrderId = EfOnly.OrderIdValue.Create(
+                                recorder.NextKey("orders", ParityHookRecorder.AssignedOrderKey)
+                            );
+                        }
 
-                    return $"orders/{entity.OrderId?.Value} customer={entity.CustomerId?.Value}";
-                },
-                editBlobs: () =>
-                {
-                    entity.Payload = EfOnly.PayloadValue.Create(ParityHookRecorder.HookPayload);
-                    entity.Thumb = EfOnly.ThumbValue.Create(ParityHookRecorder.HookThumb);
-                }
-            );
+                        return $"orders/{entity.OrderId?.Value} customer={entity.CustomerId?.Value}";
+                    },
+                    editBlobs: () =>
+                    {
+                        entity.Payload = EfOnly.PayloadValue.Create(ParityHookRecorder.HookPayload);
+                        entity.Thumb = EfOnly.ThumbValue.Create(ParityHookRecorder.HookThumb);
+                    }
+                )
+                .AsEfOnlyDecision();
 
         public Task AfterSaveAsync(
             EfOnly.OrderEntity entity,
@@ -1097,26 +1212,28 @@ public sealed class ParityBackend : IAsyncDisposable
                 () => context.ExecuteSqlAsync(ParityHookRecorder.AuditSql, null, cancellationToken)
             );
 
-        public Task<bool> BeforeSaveAsync(
+        public Task<EfOnly.SaveHookDecision> BeforeSaveAsync(
             EfOnly.OrderLineEntity entity,
             EfOnly.SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder.Before(
-                $"{operation}:order_lines/{entity.LineId?.Value}",
-                () => entity.Discount = EfOnly.DiscountValue.Create((int)operation + 0.5m),
-                () =>
-                {
-                    if (entity.LineId is null || entity.LineId.Value == 0)
+            recorder
+                .Before(
+                    $"{operation}:order_lines/{entity.LineId?.Value}",
+                    () => entity.Discount = EfOnly.DiscountValue.Create((int)operation + 0.5m),
+                    () =>
                     {
-                        entity.LineId = EfOnly.LineIdValue.Create(
-                            recorder.NextKey("order_lines", ParityHookRecorder.AssignedLineKey)
-                        );
-                    }
+                        if (entity.LineId is null || entity.LineId.Value == 0)
+                        {
+                            entity.LineId = EfOnly.LineIdValue.Create(
+                                recorder.NextKey("order_lines", ParityHookRecorder.AssignedLineKey)
+                            );
+                        }
 
-                    return $"order_lines/{entity.LineId?.Value} order={entity.OrderId?.Value}";
-                }
-            );
+                        return $"order_lines/{entity.LineId?.Value} order={entity.OrderId?.Value}";
+                    }
+                )
+                .AsEfOnlyDecision();
 
         public Task AfterSaveAsync(
             EfOnly.OrderLineEntity entity,
@@ -1125,26 +1242,28 @@ public sealed class ParityBackend : IAsyncDisposable
             CancellationToken cancellationToken = default
         ) => recorder.After($"{operation}:order_lines/{entity.LineId?.Value}");
 
-        public Task<bool> BeforeSaveAsync(
+        public Task<EfOnly.SaveHookDecision> BeforeSaveAsync(
             EfOnly.ContactEntity entity,
             EfOnly.SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder.Before(
-                $"{operation}:contacts/{entity.ContactId?.Value}",
-                () => entity.Label = EfOnly.LabelValue.Create($"hook-{operation}"),
-                () =>
-                {
-                    if (entity.ContactId is null || entity.ContactId.Value == 0)
+            recorder
+                .Before(
+                    $"{operation}:contacts/{entity.ContactId?.Value}",
+                    () => entity.Label = EfOnly.LabelValue.Create($"hook-{operation}"),
+                    () =>
                     {
-                        entity.ContactId = EfOnly.ContactIdValue.Create(
-                            recorder.NextKey("contacts", ParityHookRecorder.AssignedContactKey)
-                        );
-                    }
+                        if (entity.ContactId is null || entity.ContactId.Value == 0)
+                        {
+                            entity.ContactId = EfOnly.ContactIdValue.Create(
+                                recorder.NextKey("contacts", ParityHookRecorder.AssignedContactKey)
+                            );
+                        }
 
-                    return $"contacts/{entity.ContactId?.Value} owner={entity.OwnerId?.Value} code={entity.CustomerCode?.Value}";
-                }
-            );
+                        return $"contacts/{entity.ContactId?.Value} owner={entity.OwnerId?.Value} code={entity.CustomerCode?.Value}";
+                    }
+                )
+                .AsEfOnlyDecision();
 
         public Task AfterSaveAsync(
             EfOnly.ContactEntity entity,
@@ -1153,16 +1272,18 @@ public sealed class ParityBackend : IAsyncDisposable
             CancellationToken cancellationToken = default
         ) => recorder.After($"{operation}:contacts/{entity.ContactId?.Value}");
 
-        public Task<bool> BeforeSaveAsync(
+        public Task<EfOnly.SaveHookDecision> BeforeSaveAsync(
             EfOnly.EmployeeEntity entity,
             EfOnly.SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder.Before(
-                $"{operation}:employees/{entity.Id?.Value}",
-                () => { },
-                () => $"employees/{entity.Id?.Value}"
-            );
+            recorder
+                .Before(
+                    $"{operation}:employees/{entity.Id?.Value}",
+                    () => { },
+                    () => $"employees/{entity.Id?.Value}"
+                )
+                .AsEfOnlyDecision();
 
         public Task AfterSaveAsync(
             EfOnly.EmployeeEntity entity,
@@ -1171,6 +1292,41 @@ public sealed class ParityBackend : IAsyncDisposable
             CancellationToken cancellationToken = default
         ) => recorder.After($"{operation}:employees/{entity.Id?.Value}");
     }
+}
+
+/// <summary><see cref="ParityHookRecorder.Before"/> の答え（続けるか、飛ばすならその理由）</summary>
+/// <param name="Proceeds">続けるか</param>
+/// <param name="Reason">飛ばす理由（続けるときは null）</param>
+public readonly record struct ParityHookAnswer(bool Proceeds, string? Reason)
+{
+    /// <summary>続ける</summary>
+    public static ParityHookAnswer Continue => new(true, null);
+
+    /// <summary>理由つきで飛ばす</summary>
+    /// <param name="reason">理由（null は理由なし）</param>
+    public static ParityHookAnswer Skip(string? reason) => new(false, reason);
+}
+
+/// <summary>
+/// <see cref="ParityHookRecorder.Before"/> の答えを、実装先ごとの <c>SaveHookDecision</c> へ写す拡張（理由はそのまま渡す）
+/// </summary>
+internal static class ParityHookDecisionExtensions
+{
+    /// <summary>答えを <see cref="SaveHookDecision"/> へ写す</summary>
+    /// <param name="answer">答え</param>
+    public static async Task<SaveHookDecision> AsDecision(this Task<ParityHookAnswer> answer) =>
+        await answer.ConfigureAwait(false) is { Proceeds: false } skip
+            ? SaveHookDecision.Skip(skip.Reason)
+            : SaveHookDecision.Proceed;
+
+    /// <summary>答えを EF Core 単独のフィクスチャの <c>SaveHookDecision</c> へ写す</summary>
+    /// <param name="answer">答え</param>
+    public static async Task<EfOnly.SaveHookDecision> AsEfOnlyDecision(
+        this Task<ParityHookAnswer> answer
+    ) =>
+        await answer.ConfigureAwait(false) is { Proceeds: false } skip
+            ? EfOnly.SaveHookDecision.Skip(skip.Reason)
+            : EfOnly.SaveHookDecision.Proceed;
 }
 
 /// <summary>
@@ -1235,13 +1391,13 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
         }
     }
 
-    /// <summary>Before：記録し、振る舞いに従って値を書き換え、続けるか（true）飛ばすか（false）を返すか、投げる</summary>
+    /// <summary>Before：記録し、振る舞いに従って値を書き換え、続けるか飛ばすか（飛ばすなら規則の理由つき）を返すか、投げる</summary>
     /// <param name="call">呼び出し（<c>操作:表/キー</c>）</param>
     /// <param name="edit">値を書き換える（<see cref="ParityHookBehavior.EditThenSkip"/> と <see cref="ParityHookBehavior.EditThenContinue"/>）</param>
     /// <param name="assignKey">未設定のキーを決め、決めた後の行のキーと外部キーを返す（<see cref="ParityHookBehavior.AssignKey"/>）</param>
     /// <param name="editKey">顧客の code を書き換える（<see cref="ParityHookBehavior.EditKeyThenContinue"/>・顧客だけが渡す）</param>
     /// <param name="editBlobs">注文の除外 blob を書き換える（<see cref="ParityHookBehavior.EditBlobsThenContinue"/>・注文だけが渡す）</param>
-    public Task<bool> Before(
+    public Task<ParityHookAnswer> Before(
         string call,
         Action edit,
         Func<string> assignKey,
@@ -1251,22 +1407,29 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
     {
         Record("Before", call);
 
-        switch (BehaviorOf(call))
+        var rule = RuleOf(call);
+
+        if (rule is { FirstCallOnly: true } && CallsBefore(call) > 0)
+        {
+            rule = null;
+        }
+
+        switch (rule?.Behavior ?? ParityHookBehavior.Record)
         {
             case ParityHookBehavior.Skip:
-                return Task.FromResult(false);
+                return Task.FromResult(ParityHookAnswer.Skip(rule?.Reason));
             case ParityHookBehavior.EditThenSkip:
                 edit();
-                return Task.FromResult(false);
+                return Task.FromResult(ParityHookAnswer.Skip(rule?.Reason));
             case ParityHookBehavior.EditThenContinue:
                 edit();
-                return Task.FromResult(true);
+                return Task.FromResult(ParityHookAnswer.Continue);
             case ParityHookBehavior.ThrowBefore:
                 Record(ParityStep.HookThrewPrefix + "Before", call);
                 throw new ParityHookException($"Before {call}");
             case ParityHookBehavior.AssignKey:
                 Record("Before", "AssignKey:" + assignKey());
-                return Task.FromResult(true);
+                return Task.FromResult(ParityHookAnswer.Continue);
             case ParityHookBehavior.EditKeyThenContinue:
                 (
                     editKey
@@ -1274,7 +1437,7 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
                         $"The rule that rewrites the code applies to customers only, not to {call}."
                     )
                 )();
-                return Task.FromResult(true);
+                return Task.FromResult(ParityHookAnswer.Continue);
             case ParityHookBehavior.EditBlobsThenContinue:
                 (
                     editBlobs
@@ -1282,9 +1445,9 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
                         $"The rule that rewrites the excluded blobs applies to orders only, not to {call}."
                     )
                 )();
-                return Task.FromResult(true);
+                return Task.FromResult(ParityHookAnswer.Continue);
             default:
-                return Task.FromResult(true);
+                return Task.FromResult(ParityHookAnswer.Continue);
         }
     }
 
@@ -1391,7 +1554,17 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
         );
 
     private ParityHookBehavior BehaviorOf(string call) =>
-        rules.FirstOrDefault(rule => rule.Matches(call))?.Behavior ?? ParityHookBehavior.Record;
+        RuleOf(call)?.Behavior ?? ParityHookBehavior.Record;
+
+    /// <summary>
+    /// 今の保存の中で、Before が同じ呼び出しを前に受けた回数（受けたことを数えてから返す。<see cref="BeginSave"/> が 0 へ戻す）
+    /// </summary>
+    /// <param name="call">呼び出し（<c>操作:表/キー</c>）</param>
+    private int CallsBefore(string call) => NextKey("before-call:" + call, 0);
+
+    /// <summary>呼び出しに最初に当たった規則（当たらなければ null）</summary>
+    /// <param name="call">呼び出し（<c>操作:表/キー</c>）</param>
+    private ParityHookRule? RuleOf(string call) => rules.FirstOrDefault(rule => rule.Matches(call));
 
     private void Record(string phase, string call)
     {
@@ -1400,6 +1573,63 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
             log.Add($"{phase}:{call}");
         }
     }
+}
+
+/// <summary>保存の結果が報告した、フックが飛ばした操作の 1 つ（<c>型#キー:操作:理由</c> とフックの型の名前）</summary>
+/// <param name="Text">型・キー・操作・理由の書式</param>
+/// <param name="HookTypeName">飛ばしたフックの型の名前（リモートは運ばないので null）</param>
+/// <remarks>
+/// <para>
+/// 理由は JSON の文字列で書く（null・空・空白・改行を見分ける）。キーは値オブジェクトの中の値・バイト列の 16 進・複合キーの
+/// <c>(a,b)</c> で書く。
+/// </para>
+/// <para>
+/// フックの型の名前を <see cref="Text"/> と分けて持つのは、リモートの比べ方の例外（<see cref="ParityStep.SameSkipsExceptRemoteHookType"/>）
+/// が名前の欄だけを外せるようにするため。
+/// </para>
+/// </remarks>
+public sealed record ParitySkip(string Text, string? HookTypeName)
+{
+    /// <summary>1 行の書式（<paramref name="withHook"/> が偽ならフックの型の名前を null として書く）</summary>
+    /// <param name="withHook">フックの型の名前を書くか</param>
+    public string Format(bool withHook = true) =>
+        $"{Text}:{(withHook ? HookTypeName : null) ?? "null"}";
+
+    /// <summary>保存の結果の飛ばした操作を、報告の並びのまま 1 つずつ写す</summary>
+    /// <param name="result">保存の結果</param>
+    public static IReadOnlyList<ParitySkip> Of(SaveResult result) => [.. result.Skipped.Select(Of)];
+
+    /// <summary>飛ばした操作か断った操作の 1 つを写す</summary>
+    /// <param name="skip">操作</param>
+    public static ParitySkip Of(SkippedOperation skip) =>
+        new(
+            Line(skip.EntityTypeName, KeyText(skip.Key), skip.Operation, skip.Reason),
+            skip.HookTypeName
+        );
+
+    /// <summary>型・キー・操作・理由の書式（<see cref="Text"/>。期待の手が同じ書式で書くのにも使う）</summary>
+    /// <param name="entityTypeName">エンティティの型の名前</param>
+    /// <param name="keyText">キーの書式</param>
+    /// <param name="operation">操作</param>
+    /// <param name="reason">理由</param>
+    public static string Line(
+        string entityTypeName,
+        string keyText,
+        SaveOperation operation,
+        string? reason
+    ) =>
+        $"{entityTypeName}#{keyText}:{operation}:{System.Text.Json.JsonSerializer.Serialize(reason)}";
+
+    private static string KeyText(object? key) =>
+        key switch
+        {
+            null => "null",
+            byte[] bytes => Convert.ToHexString(bytes),
+            object?[] parts => $"({string.Join(",", parts.Select(KeyText))})",
+            IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+            _ when key.GetType().GetProperty("Value") is { } value => KeyText(value.GetValue(key)),
+            _ => key.ToString() ?? "null",
+        };
 }
 
 /// <summary>同じ保存先への全機能面のリポジトリ 4 つ</summary>

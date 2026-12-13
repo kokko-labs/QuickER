@@ -113,12 +113,12 @@ public class BinaryKeyExecutionTests
                 var graph = new BlobEntity { Hash = Key(5), Name = "g" };
                 graph.BlobTags.Add(new BlobTagEntity { TagId = 2, Hash = Key(5) });
                 graph.MarkAdded(includeChildren: true);
-                log.Add("graph-insert:" + await blobs.SaveAsync(graph));
+                log.Add("graph-insert:" + (await blobs.SaveAsync(graph)).Count);
 
                 var graphRead = (await blobs.GetByIdAsync(Key(5)))!;
                 graphRead.Name = "g2";
                 graphRead.MarkUpdated();
-                log.Add("graph-update:" + await blobs.SaveAsync(graphRead));
+                log.Add("graph-update:" + (await blobs.SaveAsync(graphRead)).Count);
                 log.Add("graph-read:" + ((await blobs.GetByIdAsync(Key(5)))?.Name ?? "null"));
 
                 // Two roots carrying the same key (separate arrays) in one save are a duplicate key
@@ -135,7 +135,7 @@ public class BinaryKeyExecutionTests
                 removed.MarkRemoved();
                 var replacement = new BlobEntity { Hash = Key(4), Name = "d" };
                 replacement.MarkAdded();
-                log.Add("swap:" + await blobs.SaveAsync(new[] { removed, replacement }));
+                log.Add("swap:" + (await blobs.SaveAsync(new[] { removed, replacement })).Count);
                 log.Add("swap-old:" + ((await blobs.GetByIdAsync(Key(3)))?.Name ?? "null"));
 
                 // A bulk insert whose batch repeats a key (separate arrays) is a duplicate key and inserts nothing

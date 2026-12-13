@@ -125,17 +125,22 @@ public abstract class ConcurrencyVoRemoteRuntimeTestsBase
         ConcurrencyChoice mode = ConcurrencyChoice.Optimistic
     ) => Gadgets.UpdateAsync(entity, Translate(mode), Ct);
 
-    protected override Task<int> SaveAsync(
+    protected override async Task<int> SaveAsync(
         GadgetEntity entity,
         ConcurrencyChoice mode = ConcurrencyChoice.Optimistic,
         bool insertWhenUpdateMissing = false
     ) =>
-        Gadgets.SaveAsync(
-            entity,
-            insertWhenUpdateMissing: insertWhenUpdateMissing,
-            mode: Translate(mode),
-            cancellationToken: Ct
-        );
+        (
+            await Gadgets.SaveAsync(
+                entity,
+                new SaveOptions
+                {
+                    InsertWhenUpdateMissing = insertWhenUpdateMissing,
+                    Mode = Translate(mode),
+                },
+                cancellationToken: Ct
+            )
+        ).Count;
 
     /// <summary>別途取得した最新インスタンス経由で更新する（手元のインスタンスの版は古いまま残る）</summary>
     protected override async Task BumpByAnotherUserAsync(int id, string title)
@@ -165,8 +170,8 @@ public abstract class ConcurrencyVoRemoteRuntimeTestsBase
         root.RowState == RowState.Unchanged
         && root.GadgetNotes.All(note => note.RowState == RowState.Unchanged);
 
-    protected override Task<int> SaveManyAsync(IReadOnlyList<GadgetEntity> roots) =>
-        Gadgets.SaveAsync(roots, cancellationToken: Ct);
+    protected override async Task<int> SaveManyAsync(IReadOnlyList<GadgetEntity> roots) =>
+        (await Gadgets.SaveAsync(roots, cancellationToken: Ct)).Count;
 
     protected override (string Reason, string? EntityTypeName, string? Key) Describe(
         SaveConflictException exception

@@ -271,7 +271,7 @@
         "tags": [
           "Customer"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an optimistic conflict (retry after reading the current row).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
         "operationId": "Customer_Save",
         "requestBody": {
           "content": {
@@ -323,6 +323,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
           }
         }
       }
@@ -332,7 +342,7 @@
         "tags": [
           "Customer"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an optimistic conflict (retry after reading the current row).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
         "operationId": "Customer_SaveMany",
         "requestBody": {
           "content": {
@@ -377,6 +387,16 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
@@ -760,7 +780,7 @@
         "tags": [
           "Order"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an optimistic conflict (retry after reading the current row).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
         "operationId": "Order_Save",
         "requestBody": {
           "content": {
@@ -812,6 +832,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
           }
         }
       }
@@ -821,7 +851,7 @@
         "tags": [
           "Order"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an optimistic conflict (retry after reading the current row).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
         "operationId": "Order_SaveMany",
         "requestBody": {
           "content": {
@@ -866,6 +896,16 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
@@ -2134,7 +2174,7 @@
         "tags": [
           "OrderLine"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an optimistic conflict (retry after reading the current row).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
         "operationId": "OrderLine_Save",
         "requestBody": {
           "content": {
@@ -2186,6 +2226,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
           }
         }
       }
@@ -2195,7 +2245,7 @@
         "tags": [
           "OrderLine"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an optimistic conflict (retry after reading the current row).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
         "operationId": "OrderLine_SaveMany",
         "requestBody": {
           "content": {
@@ -2240,6 +2290,16 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
@@ -2623,7 +2683,7 @@
         "tags": [
           "Node"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an optimistic conflict (retry after reading the current row).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
         "operationId": "Node_Save",
         "requestBody": {
           "content": {
@@ -2675,6 +2735,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
           }
         }
       }
@@ -2684,7 +2754,7 @@
         "tags": [
           "Node"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, and HTTP 409 reports an optimistic conflict (retry after reading the current row).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
         "operationId": "Node_SaveMany",
         "requestBody": {
           "content": {
@@ -2729,6 +2799,16 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
@@ -2919,7 +2999,7 @@
       "CustomerEntitySaveResult": {
         "required": [
           "Affected",
-          "Skipped",
+          "SkippedRows",
           "Saved"
         ],
         "type": "object",
@@ -2928,13 +3008,13 @@
             "type": "integer",
             "format": "int32"
           },
-          "Skipped": {
+          "SkippedRows": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/RemoteEntityRef"
+              "$ref": "#/components/schemas/RemoteSkippedRow"
             }
           },
           "Saved": {
@@ -3157,7 +3237,7 @@
       "NodeEntitySaveResult": {
         "required": [
           "Affected",
-          "Skipped",
+          "SkippedRows",
           "Saved"
         ],
         "type": "object",
@@ -3166,13 +3246,13 @@
             "type": "integer",
             "format": "int32"
           },
-          "Skipped": {
+          "SkippedRows": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/RemoteEntityRef"
+              "$ref": "#/components/schemas/RemoteSkippedRow"
             }
           },
           "Saved": {
@@ -3685,7 +3765,7 @@
       "OrderEntitySaveResult": {
         "required": [
           "Affected",
-          "Skipped",
+          "SkippedRows",
           "Saved"
         ],
         "type": "object",
@@ -3694,13 +3774,13 @@
             "type": "integer",
             "format": "int32"
           },
-          "Skipped": {
+          "SkippedRows": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/RemoteEntityRef"
+              "$ref": "#/components/schemas/RemoteSkippedRow"
             }
           },
           "Saved": {
@@ -3855,7 +3935,7 @@
       "OrderLineEntitySaveResult": {
         "required": [
           "Affected",
-          "Skipped",
+          "SkippedRows",
           "Saved"
         ],
         "type": "object",
@@ -3864,13 +3944,13 @@
             "type": "integer",
             "format": "int32"
           },
-          "Skipped": {
+          "SkippedRows": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/RemoteEntityRef"
+              "$ref": "#/components/schemas/RemoteSkippedRow"
             }
           },
           "Saved": {
@@ -4002,22 +4082,6 @@
         ],
         "type": "string"
       },
-      "RemoteEntityRef": {
-        "required": [
-          "EntityType",
-          "Key"
-        ],
-        "type": "object",
-        "properties": {
-          "EntityType": {
-            "type": "string"
-          },
-          "Key": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
       "RemoteEntityRequestOfCustomerEntity": {
         "required": [
           "Entity"
@@ -4120,6 +4184,23 @@
               "null",
               "string"
             ]
+          },
+          "Operation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SaveOperation"
+              }
+            ]
+          },
+          "Position": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "CorrelationId": {
             "type": [
@@ -4254,6 +4335,10 @@
           },
           "Mode": {
             "$ref": "#/components/schemas/ConcurrencyMode"
+          },
+          "RequireAllOperations": {
+            "type": "boolean",
+            "default": false
           }
         },
         "additionalProperties": false
@@ -4291,6 +4376,10 @@
           },
           "Mode": {
             "$ref": "#/components/schemas/ConcurrencyMode"
+          },
+          "RequireAllOperations": {
+            "type": "boolean",
+            "default": false
           }
         },
         "additionalProperties": false
@@ -4328,6 +4417,10 @@
           },
           "Mode": {
             "$ref": "#/components/schemas/ConcurrencyMode"
+          },
+          "RequireAllOperations": {
+            "type": "boolean",
+            "default": false
           }
         },
         "additionalProperties": false
@@ -4365,6 +4458,10 @@
           },
           "Mode": {
             "$ref": "#/components/schemas/ConcurrencyMode"
+          },
+          "RequireAllOperations": {
+            "type": "boolean",
+            "default": false
           }
         },
         "additionalProperties": false
@@ -4399,6 +4496,10 @@
           },
           "Mode": {
             "$ref": "#/components/schemas/ConcurrencyMode"
+          },
+          "RequireAllOperations": {
+            "type": "boolean",
+            "default": false
           }
         },
         "additionalProperties": false
@@ -4433,6 +4534,10 @@
           },
           "Mode": {
             "$ref": "#/components/schemas/ConcurrencyMode"
+          },
+          "RequireAllOperations": {
+            "type": "boolean",
+            "default": false
           }
         },
         "additionalProperties": false
@@ -4467,6 +4572,10 @@
           },
           "Mode": {
             "$ref": "#/components/schemas/ConcurrencyMode"
+          },
+          "RequireAllOperations": {
+            "type": "boolean",
+            "default": false
           }
         },
         "additionalProperties": false
@@ -4501,6 +4610,10 @@
           },
           "Mode": {
             "$ref": "#/components/schemas/ConcurrencyMode"
+          },
+          "RequireAllOperations": {
+            "type": "boolean",
+            "default": false
           }
         },
         "additionalProperties": false
@@ -4508,7 +4621,7 @@
       "RemoteSaveResult": {
         "required": [
           "Affected",
-          "Skipped",
+          "SkippedRows",
           "Saved"
         ],
         "type": "object",
@@ -4517,13 +4630,13 @@
             "type": "integer",
             "format": "int32"
           },
-          "Skipped": {
+          "SkippedRows": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/RemoteEntityRef"
+              "$ref": "#/components/schemas/RemoteSkippedRow"
             }
           },
           "Saved": {
@@ -4543,6 +4656,30 @@
             "items": {
               "type": "object"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteSkippedRow": {
+        "required": [
+          "Position",
+          "Operation",
+          "Reason"
+        ],
+        "type": "object",
+        "properties": {
+          "Position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "Operation": {
+            "$ref": "#/components/schemas/SaveOperation"
+          },
+          "Reason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "additionalProperties": false
@@ -4660,6 +4797,14 @@
           "Unchanged",
           "Updated",
           "Removed"
+        ],
+        "type": "string"
+      },
+      "SaveOperation": {
+        "enum": [
+          "Insert",
+          "Update",
+          "Delete"
         ],
         "type": "string"
       },

@@ -201,8 +201,8 @@ public sealed class IncludeGraphAdoSqlServerRuntimeTests(SqlServerContainerFixtu
 
     protected override void RemoveLine(OrderLineEntity line) => line.MarkRemoved();
 
-    protected override Task<int> SaveCustomerAsync(CustomerEntity customer) =>
-        Customers().SaveAsync(customer, cancellationToken: Ct);
+    protected override async Task<int> SaveCustomerAsync(CustomerEntity customer) =>
+        (await Customers().SaveAsync(customer, cancellationToken: Ct)).Count;
 
     protected override Task<OrderEntity?> FetchOrderWithGraphAndParentAsync(int orderId) =>
         Orders()

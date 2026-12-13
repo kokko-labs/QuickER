@@ -287,7 +287,7 @@ public abstract class GeneratedRuntimeParityTestsBase(SqlServerContainerFixture 
         customer.Orders.Add(order11);
 
         var savedRows = await customers.SaveAsync(customer, cancellationToken: Ct);
-        savedRows.Should().Be(3, "親 1 件＋子 2 件が挿入される");
+        savedRows.Count.Should().Be(3, "親 1 件＋子 2 件が挿入される");
 
         // 再取得（Include）で親子が一致する
         var reloaded = await customers
@@ -302,7 +302,7 @@ public abstract class GeneratedRuntimeParityTestsBase(SqlServerContainerFixture 
         var toRemove = reloaded.Orders.Single(o => o.OrderId.Value == 10);
         toRemove.MarkRemoved();
         var removedRows = await customers.SaveAsync(reloaded, cancellationToken: Ct);
-        removedRows.Should().Be(1, "子 1 件の削除");
+        removedRows.Count.Should().Be(1, "子 1 件の削除");
 
         var remaining = await orders.GetAllAsync(Ct);
         remaining.Select(o => o.OrderId.Value).Should().BeEquivalentTo([11]);
@@ -348,10 +348,10 @@ public abstract class GeneratedRuntimeParityTestsBase(SqlServerContainerFixture 
 
         var rows = await repo.SaveAsync(
             entity,
-            insertWhenUpdateMissing: true,
+            new SaveOptions { InsertWhenUpdateMissing = true },
             cancellationToken: Ct
         );
-        rows.Should().Be(1);
+        rows.Count.Should().Be(1);
 
         var loaded = await repo.GetByIdAsync(CustomerIdValue.Create(1), Ct);
         loaded.Should().NotBeNull();

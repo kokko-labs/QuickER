@@ -16,8 +16,9 @@ namespace QuickER.Tests.GeneratedConcurrencyFixture;
 /// （ConcurrencyFixture の生成クライアント・DB とサーバーは使わない）
 /// </summary>
 /// <remarks>
-/// 値は位置で照合し、版も値が運ぶ。値の欄を持たない応答と、値の数が行の数と合わない応答（別の版の QuickER で生成した
-/// サーバー）は、名指しの <see cref="InvalidOperationException"/> で断る。
+/// 値と飛ばした行（<c>SkippedRows</c>）は位置で照合し、版も値が運ぶ。値の欄・飛ばした行の欄を持たない応答と、値の数が行の数と
+/// 合わない応答と、飛ばした行の位置が範囲の外か同じ位置を 2 回名指す応答（別の版の QuickER で生成したサーバー）は、名指しの
+/// <see cref="InvalidOperationException"/> で断る。
 /// </remarks>
 public sealed class RemoteSaveResponseClientTests
 {
@@ -54,7 +55,7 @@ public sealed class RemoteSaveResponseClientTests
         var repository = Client(
             $$"""
             {"Affected":1,
-             "Skipped":null,
+             "SkippedRows":[],
              "Saved":[{"GadgetId":5,"Name":"server","RowVer":"{{ValuesVersion}}"}],
              "Unsaved":[null]}
             """
@@ -98,20 +99,58 @@ public sealed class RemoteSaveResponseClientTests
         updated.RowVer.Value.Should().Equal([0x00]);
     }
 
-    [Fact(DisplayName = "リモートの保存: 値が null の位置の行は飛ばした行として状態を残す")]
-    public async Task Save_NullValues_KeepsTheRowAsSkipped()
+    [Fact(
+        DisplayName = "リモートの保存: SkippedRows が位置で名指す行は、飛ばした操作として結果に載り（フックの型は運ばない）、状態を残す"
+    )]
+    public async Task Save_SkippedRows_ReportsTheSkipAndKeepsTheRow()
     {
         var gadget = NewGadget(1);
         var repository = Client(
             """
-            {"Affected":0,"Skipped":[],"Saved":[null],"Unsaved":[null]}
+            {"Affected":0,"SkippedRows":[{"Position":0,"Operation":"Insert","Reason":"held"}],"Saved":[null],"Unsaved":[null]}
             """
         );
 
-        await repository.SaveAsync(gadget, cancellationToken: Ct);
+        var result = await repository.SaveAsync(gadget, cancellationToken: Ct);
 
+        result.Count.Should().Be(0);
+        var skipped = result.Skipped.Should().ContainSingle().Subject;
+        skipped.Entity.Should().BeSameAs(gadget);
+        skipped.Key.Should().Be(GadgetIdValue.Create(1));
+        skipped.Operation.Should().Be(SaveOperation.Insert);
+        skipped.Reason.Should().Be("held");
+        skipped.HookTypeName.Should().BeNull("フックの型はサーバーの型なので運ばない");
         gadget.RowState.Should().Be(RowState.Added);
         gadget.Name.Value.Should().Be("local");
+    }
+
+    [Theory(
+        DisplayName = "リモートの保存: SkippedRows が無い・範囲の外の位置・同じ位置を 2 回名指す応答は、生成し直す案内の例外で断り、手元の行を変えない"
+    )]
+    [InlineData("", "*'SkippedRows'*")]
+    [InlineData(""","SkippedRows":[{"Position":1,"Operation":"Insert"}]""", "*position 1*")]
+    [InlineData(""","SkippedRows":[{"Position":-1,"Operation":"Insert"}]""", "*position -1*")]
+    [InlineData(
+        ""","SkippedRows":[{"Position":0,"Operation":"Insert"},{"Position":0,"Operation":"Update"}]""",
+        "*position 0*named twice*"
+    )]
+    public async Task Save_MismatchedSkippedRows_IsRefused(string skippedRows, string message)
+    {
+        var gadget = NewGadget(1);
+        var repository = Client(
+            $$"""
+            {"Affected":0{{skippedRows}},"Saved":[{"Name":"server"}],"Unsaved":[null]}
+            """
+        );
+
+        var save = () => repository.SaveAsync(gadget, cancellationToken: Ct);
+
+        (await save.Should().ThrowAsync<InvalidOperationException>())
+            .WithMessage(message)
+            .And.Message.Should()
+            .Contain("different versions of QuickER");
+        gadget.Name.Value.Should().Be("local");
+        gadget.RowState.Should().Be(RowState.Added);
     }
 
     [Fact(
@@ -141,7 +180,7 @@ public sealed class RemoteSaveResponseClientTests
         var gadget = NewGadget(1);
         var repository = Client(
             """
-            {"Affected":0,"Skipped":[],"Saved":[null],
+            {"Affected":0,"SkippedRows":[{"Position":0,"Operation":"Insert","Reason":null}],"Saved":[null],
              "Unsaved":[{"GadgetId":1,"Name":"hook"}]}
             """
         );
@@ -159,7 +198,7 @@ public sealed class RemoteSaveResponseClientTests
         gadget.MarkRemoved();
         var repository = Client(
             """
-            {"Affected":1,"Skipped":[],"Saved":[],
+            {"Affected":1,"SkippedRows":[],"Saved":[],
              "Unsaved":[{"GadgetId":1,"Name":"hook-delete"}]}
             """
         );
@@ -178,7 +217,7 @@ public sealed class RemoteSaveResponseClientTests
         var gadget = NewGadget(1);
         var repository = Client(
             """
-            {"Affected":0,"Skipped":[],"Saved":[null],
+            {"Affected":0,"SkippedRows":[],"Saved":[null],
              "Unsaved":[{"Name":"a"},{"Name":"b"}]}
             """
         );

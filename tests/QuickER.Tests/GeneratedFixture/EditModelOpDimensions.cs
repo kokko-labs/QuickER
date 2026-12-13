@@ -181,7 +181,9 @@ internal static class EditModelOpDimensions
         [
             move1,
             move2,
-            point == EmPoint.AfterFailedSave ? EditModelOpVocabulary.LevelOf(stage2Move) : "none",
+            EditModelOpVocabulary.AfterFailure(point)
+                ? EditModelOpVocabulary.LevelOf(stage2Move)
+                : "none",
         ];
 
         if (group.HasParentMove && beforeSave.Contains("CL") && beforeSave.Contains("PR"))

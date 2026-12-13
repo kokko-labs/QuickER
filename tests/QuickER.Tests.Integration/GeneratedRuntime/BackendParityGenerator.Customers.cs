@@ -1126,7 +1126,9 @@ public sealed partial class BackendParityGenerator
     /// <summary>
     /// 新しい顧客 T を挿入し、T の更新か削除に Save フックの規則を当てて保存する（ほかの顧客の更新を同じ保存に載せることもある）。
     /// 書き換えてから飛ばす規則は <see cref="ParityDeviation.HookEditsSkippedRow"/>（EF Core＝H3・リモート＝P2-5-R1）、書き換えて
-    /// 続ける削除は <see cref="ParityDeviation.HookEditsDeletedRow"/>（リモート＝P2-5-R1）の印を付ける
+    /// 続ける削除は <see cref="ParityDeviation.HookEditsDeletedRow"/>（リモート＝P2-5-R1）の印を付ける。保存は半分で全件必須
+    /// （<see cref="ParitySaveOptions.RequireAllOperations"/>）にし、飛ばす規則には理由の水準（<see cref="ParitySkipReasons.All"/>）の
+    /// 1 つを持たせる（どちらも本流と別の乱数の列 <see cref="HookSeed"/> から引く）
     /// </summary>
     private bool HookTail()
     {
@@ -1149,7 +1151,16 @@ public sealed partial class BackendParityGenerator
         var operation = Pick("Update", "Delete", "Insert");
         var delete = operation == "Delete";
         var insert = operation == "Insert";
-        _hookRule = new ParityHookRule($"{operation}:customers/{id}", behavior);
+        // 全件必須と飛ばす理由は、本流と別の乱数の列（_hooks）から引く（本流の手の列を変えない）
+        // 理由は半分で無し（null）、残りは理由の水準の値（null を除く）から 1 つ
+        var requireAll = _hooks.Next(2) == 0;
+        var reasons = ParitySkipReasons.All.Where(r => r.Value is not null).ToList();
+        var reason = _hooks.Next(2) == 0 ? null : reasons[_hooks.Next(reasons.Count)].Value;
+        _hookRule = new ParityHookRule(
+            $"{operation}:customers/{id}",
+            behavior,
+            behavior is ParityHookBehavior.Skip or ParityHookBehavior.EditThenSkip ? reason : null
+        );
 
         if (insert)
         {
@@ -1177,22 +1188,27 @@ public sealed partial class BackendParityGenerator
             var other = PickFrom(others);
             _ops.Add(new LoadOp(TailTarget, "customers", other));
             _ops.Add(new EditCustomerOp(TailTarget, other, Note: $"o{_step}"));
-            save = new SaveManyCustomersOp([HookSlot, TailTarget]);
+            save = new SaveManyCustomersOp([HookSlot, TailTarget])
+            {
+                Options = requireAll ? new(RequireAllOperations: true) : null,
+            };
         }
         else
         {
-            save = new SaveOp(HookSlot, new(Mode: TailMode()));
+            save = new SaveOp(HookSlot, new(Mode: TailMode(), RequireAllOperations: requireAll));
         }
 
         var deviation = behavior switch
         {
+            ParityHookBehavior.EditThenSkip when requireAll => ParityDeviation.HookEditsRefusedSave,
             ParityHookBehavior.EditThenSkip => ParityDeviation.HookEditsSkippedRow,
             ParityHookBehavior.EditThenContinue when delete => ParityDeviation.HookEditsDeletedRow,
             _ => (ParityDeviation?)null,
         };
         _ops.Add(deviation is { } d ? new DeviatingOp(save, d) : save);
 
-        // 書けたときのモデル（投げる規則は保存全体が戻る・飛ばす規則は T の操作だけが行われない）
+        // 書けたときのモデル（投げる規則は保存全体が戻る・飛ばす規則は T の操作だけが行われない。全件必須で飛ばす規則は保存全体が
+        // 戻るが、モデルは顧客の有無と既定のコードだけを持つので、どちらでも T の操作が行われないことだけが効く）
         if (behavior == ParityHookBehavior.EditThenContinue)
         {
             if (delete)

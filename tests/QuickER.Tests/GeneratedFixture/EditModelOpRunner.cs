@@ -37,10 +37,12 @@ internal interface IEditModelOpWorld
 
     /// <summary>
     /// 根の実体のグラフを、書く行ごとの Before フックが <see cref="EmInjectedSaveFailure"/> を投げる Repository で保存する
-    /// （書く行があれば必ず投げる。書く行が無ければ何も書かずに終わる）
+    /// （書く行があれば必ず投げる。書く行が無ければ何も書かずに終わる）。<paramref name="rejected"/> が真なら、代わりに Before フックが
+    /// 書く行ごとに断る全件必須の保存で、断りを <see cref="EmRejectedSaveFailure"/> に包んで投げる
     /// </summary>
     /// <param name="graph">組み立てた根の実体</param>
-    Task SaveFailingAsync(object graph);
+    /// <param name="rejected">全件必須の保存の断りにするか</param>
+    Task SaveFailingAsync(object graph, bool rejected);
 
     /// <summary>組み立てた根の実体のグラフで、削除（Removed）の行（表とキー）</summary>
     /// <param name="graph">組み立てた根の実体</param>
@@ -185,6 +187,12 @@ internal static class EmCheck
 /// <summary>位置 F の保存で、世界の Before フックが投げる例外（保存の失敗を作る）</summary>
 internal sealed class EmInjectedSaveFailure() : Exception("injected save failure");
 
+/// <summary>位置 R の保存で、世界が全件必須の保存の断り（生成物の <c>SaveOperationRejectedException</c>）を包み直す例外</summary>
+/// <remarks>生成物の型は群の図ごとに別の名前空間にあるので、判定役から名指しできるこの型へ包む。</remarks>
+/// <param name="rejection">保存が投げた断り</param>
+internal sealed class EmRejectedSaveFailure(Exception rejection)
+    : Exception("save rejected by a hook under RequireAllOperations", rejection);
+
 /// <summary>1 本の列の最初の違反（表明・何回目の保存か・詳細）</summary>
 /// <param name="Run">列</param>
 /// <param name="Check">表明の Id（<see cref="EmCheck"/>）</param>
@@ -277,7 +285,7 @@ internal static class EditModelOpRunner
             return Fail(EmCheck.GhostDelete, 1, ghost1);
         }
 
-        if (run.Point == EmPoint.AfterFailedSave)
+        if (EditModelOpVocabulary.AfterFailure(run.Point))
         {
             // 失敗した保存は何も書かず受け入れも走らないので、判定役には組み立ての前の手と同じに見える
             var pendingBefore = world.HasGraphChanges();
@@ -285,9 +293,12 @@ internal static class EditModelOpRunner
 
             try
             {
-                await world.SaveFailingAsync(graph);
+                await world.SaveFailingAsync(
+                    graph,
+                    rejected: run.Point == EmPoint.AfterRejectedSave
+                );
             }
-            catch (Exception ex) when (IsInjected(ex)) { }
+            catch (Exception ex) when (IsExpectedFailure(ex, run.Point)) { }
             catch (Exception ex)
             {
                 return Fail(EmCheck.Save, 1, Describe(ex));
@@ -489,12 +500,18 @@ internal static class EditModelOpRunner
         return null;
     }
 
-    /// <summary>注入した保存の失敗か（Repository が包んで投げ直しても中まで辿る）</summary>
-    private static bool IsInjected(Exception ex)
+    /// <summary>
+    /// 位置の失敗した保存が投げるはずの例外か（位置 F は注入した失敗・位置 R は断られた保存。Repository が包んで投げ直しても中まで辿る）
+    /// </summary>
+    private static bool IsExpectedFailure(Exception ex, EmPoint point)
     {
         for (Exception? current = ex; current is not null; current = current.InnerException)
         {
-            if (current is EmInjectedSaveFailure)
+            if (
+                point == EmPoint.AfterRejectedSave
+                    ? current is EmRejectedSaveFailure
+                    : current is EmInjectedSaveFailure
+            )
             {
                 return true;
             }

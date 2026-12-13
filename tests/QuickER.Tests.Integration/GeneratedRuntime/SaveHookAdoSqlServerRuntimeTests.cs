@@ -128,7 +128,7 @@ public sealed class SaveHookAdoSqlServerRuntimeTests(SqlServerContainerFixture f
         var doc = await documents.GetByIdAsync(1, Ct);
         doc!.Title = "alpha-hooked";
         doc.MarkUpdated();
-        (await documents.SaveAsync(doc, cancellationToken: Ct)).Should().BeGreaterThan(0);
+        (await documents.SaveAsync(doc, cancellationToken: Ct)).Count.Should().BeGreaterThan(0);
 
         var readBack = await documents
             .Query()
@@ -189,11 +189,16 @@ public sealed class SaveHookAdoSqlServerRuntimeTests(SqlServerContainerFixture f
         public Func<TEntity, SaveOperation, bool>? BeforePredicate { get; init; }
         public Func<TEntity, SaveOperation, ISaveHookContext, Task>? AfterAction { get; init; }
 
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             TEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
-        ) => Task.FromResult(BeforePredicate?.Invoke(entity, operation) ?? true);
+        ) =>
+            Task.FromResult(
+                BeforePredicate?.Invoke(entity, operation) ?? true
+                    ? SaveHookDecision.Proceed
+                    : SaveHookDecision.Skip()
+            );
 
         public async Task AfterSaveAsync(
             TEntity entity,

@@ -59,6 +59,8 @@ public static class RuntimeMatrixEngines
                 "hook-skip-update-keeps-stored-row",
                 "hook-skip-new-child-keeps-it-added",
                 "hook-skip-root-delete-children-deleted",
+                "hook-require-all-insert-rejected",
+                "hook-require-all-root-delete-rejected",
                 "hook-save-many-fires-each-entity",
                 "hook-direct-crud-does-not-fire",
                 "hook-after-write-blob-not-supported-on-ef-core",

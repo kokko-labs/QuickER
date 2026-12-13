@@ -181,14 +181,18 @@ internal sealed class EditModelOpQueryWorld : IEditModelOpWorld
         new InMemoryCustomerRepository(_store).SaveAsync((CustomerEntity)graph);
 
     /// <inheritdoc/>
-    public Task SaveFailingAsync(object graph) =>
-        new InMemoryCustomerRepository(
-            _store,
-            new SaveHookRegistry()
-                .Add(new ThrowingHook<CustomerEntity>())
-                .Add(new ThrowingHook<OrderEntity>())
-                .Add(new ThrowingHook<OrderLineEntity>())
-        ).SaveAsync((CustomerEntity)graph);
+    public Task SaveFailingAsync(object graph, bool rejected) =>
+        FailingSave.RunAsync(
+            rejected,
+            options =>
+                new InMemoryCustomerRepository(
+                    _store,
+                    new SaveHookRegistry()
+                        .Add(new ThrowingHook<CustomerEntity>(rejected))
+                        .Add(new ThrowingHook<OrderEntity>(rejected))
+                        .Add(new ThrowingHook<OrderLineEntity>(rejected))
+                ).SaveAsync((CustomerEntity)graph, options)
+        );
 
     /// <inheritdoc/>
     public Task SaveSkippingDeletesAsync(object graph) =>
@@ -420,14 +424,18 @@ internal sealed class EditModelOpCustomerListWorld : IEditModelOpWorld
         new InMemoryCustomerRepository(_store).SaveAsync((List<CustomerEntity>)graph);
 
     /// <inheritdoc/>
-    public Task SaveFailingAsync(object graph) =>
-        new InMemoryCustomerRepository(
-            _store,
-            new SaveHookRegistry()
-                .Add(new ThrowingHook<CustomerEntity>())
-                .Add(new ThrowingHook<OrderEntity>())
-                .Add(new ThrowingHook<OrderLineEntity>())
-        ).SaveAsync((List<CustomerEntity>)graph);
+    public Task SaveFailingAsync(object graph, bool rejected) =>
+        FailingSave.RunAsync(
+            rejected,
+            options =>
+                new InMemoryCustomerRepository(
+                    _store,
+                    new SaveHookRegistry()
+                        .Add(new ThrowingHook<CustomerEntity>(rejected))
+                        .Add(new ThrowingHook<OrderEntity>(rejected))
+                        .Add(new ThrowingHook<OrderLineEntity>(rejected))
+                ).SaveAsync((List<CustomerEntity>)graph, options)
+        );
 
     /// <inheritdoc/>
     public Task SaveSkippingDeletesAsync(object graph) =>
@@ -771,17 +779,67 @@ internal static class EditModelOpCollection
     }
 }
 
-/// <summary>書く行ごとに <see cref="EmInjectedSaveFailure"/> を投げる Before フック（位置 F の失敗した保存を作る）</summary>
+/// <summary>
+/// 書く行ごとに <see cref="EmInjectedSaveFailure"/> を投げる（位置 F）か、書く行ごとに断る（位置 R）Before フック（失敗した保存を作る）
+/// </summary>
 /// <typeparam name="TEntity">実体の型</typeparam>
-internal sealed class ThrowingHook<TEntity> : ISaveHook<TEntity>
+/// <param name="rejected">断るか（位置 R）</param>
+internal sealed class ThrowingHook<TEntity>(bool rejected) : ISaveHook<TEntity>
     where TEntity : EntityBaseCore
 {
     /// <inheritdoc/>
-    public Task<bool> BeforeSaveAsync(
+    public Task<SaveHookDecision> BeforeSaveAsync(
         TEntity entity,
         SaveOperation operation,
         CancellationToken cancellationToken = default
-    ) => throw new EmInjectedSaveFailure();
+    ) => rejected ? FailingSave.Decline() : throw new EmInjectedSaveFailure();
+}
+
+/// <summary>位置 F・R の失敗した保存の流し方</summary>
+internal static class FailingSave
+{
+    /// <summary>流している保存で、断るフックが呼ばれたかの印（保存の流れの中だけで見える）</summary>
+    private static readonly AsyncLocal<System.Runtime.CompilerServices.StrongBox<bool>?> Declined =
+        new();
+
+    /// <summary>断る（位置 R のフックの答え。流している保存に、断るフックが呼ばれたと印を付ける）</summary>
+    public static Task<SaveHookDecision> Decline()
+    {
+        if (Declined.Value is { } declined)
+        {
+            declined.Value = true;
+        }
+
+        return Task.FromResult(SaveHookDecision.Skip("rejected"));
+    }
+
+    /// <summary>
+    /// 保存を流す（位置 R は全件必須の引数で流し、断りを <see cref="EmRejectedSaveFailure"/> に包む。位置 F は既定の引数）
+    /// </summary>
+    /// <remarks>位置 R でフックが断ったのに保存が投げずに終わったら、断りが飛ばしに化けたとして <see cref="InvalidOperationException"/> を投げる。</remarks>
+    /// <param name="rejected">位置 R か</param>
+    /// <param name="save">引数を受けて保存する関数</param>
+    public static async Task RunAsync(bool rejected, Func<SaveOptions?, Task<SaveResult>> save)
+    {
+        var declined = new System.Runtime.CompilerServices.StrongBox<bool>();
+        Declined.Value = declined;
+
+        try
+        {
+            await save(rejected ? new SaveOptions { RequireAllOperations = true } : null);
+        }
+        catch (SaveOperationRejectedException ex) when (rejected)
+        {
+            throw new EmRejectedSaveFailure(ex);
+        }
+
+        if (declined.Value)
+        {
+            throw new InvalidOperationException(
+                "the save returned although a hook declined an operation under RequireAllOperations"
+            );
+        }
+    }
 }
 
 /// <summary>削除の行を飛ばし（false を返す）、書き込みは通す Before フック（段 3 の削除を飛ばす保存を作る）</summary>
@@ -790,11 +848,14 @@ internal sealed class SkippingDeleteHook<TEntity> : ISaveHook<TEntity>
     where TEntity : EntityBaseCore
 {
     /// <inheritdoc/>
-    public Task<bool> BeforeSaveAsync(
+    public Task<SaveHookDecision> BeforeSaveAsync(
         TEntity entity,
         SaveOperation operation,
         CancellationToken cancellationToken = default
-    ) => Task.FromResult(operation != SaveOperation.Delete);
+    ) =>
+        Task.FromResult(
+            operation != SaveOperation.Delete ? SaveHookDecision.Proceed : SaveHookDecision.Skip()
+        );
 }
 
 /// <summary>

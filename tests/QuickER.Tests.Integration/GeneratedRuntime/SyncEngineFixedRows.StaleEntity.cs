@@ -776,7 +776,7 @@ internal static partial class SyncEngineFixedRows
         (await h.SyncAsync(null, ct)).Downloaded.Should().Be(2);
 
         stale1.MarkRemoved();
-        (await h.Folders.SaveAsync(stale1, cancellationToken: ct)).Should().Be(1);
+        (await h.Folders.SaveAsync(stale1, cancellationToken: ct)).Count.Should().Be(1);
         (await h.Folders.DeleteAsync(2, ct)).Should().BeTrue();
 
         var result = await h.SyncAsync(null, ct);

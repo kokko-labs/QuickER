@@ -119,7 +119,7 @@ public abstract class BinaryColumnRuntimeTestsBase : IDisposable
         await documents.InsertAsync(NewDocument(0, "zero", null, [7], null), Ct);
         var note = NewNote(0, 0, "n");
         note.MarkAdded();
-        (await notes.SaveAsync(note, cancellationToken: Ct)).Should().Be(1);
+        (await notes.SaveAsync(note, cancellationToken: Ct)).Count.Should().Be(1);
 
         (await documents.GetByIdAsync(0, Ct))!.Title.Should().Be("zero");
         (await notes.GetByIdAsync(0, Ct))!.Note.Should().Be("n");

@@ -99,7 +99,7 @@ public sealed class RemoteContractRuntimeTests : IDisposable
             Memo = MemoValue.Create("apple pie"),
         };
         order.MarkAdded();
-        (await orders.SaveAsync(order, cancellationToken: Ct)).Should().Be(1);
+        (await orders.SaveAsync(order, cancellationToken: Ct)).Count.Should().Be(1);
 
         await orders.InsertAsync(
             new OrderEntity

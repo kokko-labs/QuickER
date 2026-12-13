@@ -40,6 +40,11 @@ public enum ParityDeviation
     HookEditsDeletedRow,
 
     /// <summary>
+    /// Before が値を書き換えてから飛ばす規則に当たる全件必須の保存（サーバーが断るので、リモートはフックの書き換えがクライアントへ届かない）
+    /// </summary>
+    HookEditsRefusedSave,
+
+    /// <summary>
     /// NOT NULL の列への null の書き込み（除外した blob の Stream の SET NULL・NOT NULL の列が null の行の挿入。DB は断る・NOT NULL を
     /// 検査しない実装先は書く）
     /// </summary>
@@ -212,6 +217,10 @@ public static class BackendParityKnownDifferences
         // H1（受容・直さない）: インメモリは NOT NULL を検査しない。NOT NULL の列が null の行を挿入し、除外した blob の Stream の
         // SET NULL も書く（実 DB は断る）。インメモリの振る舞いは変えず、docs の「実 DB との既知の違い」に書く（決定 2026-11-12）
         new(InMemory, ParityDeviation.NullIntoNotNull, "H1", InMemoryNotNullReason),
+        // 受容・直さない: サーバーが断った保存は応答でなくエラーを返すので、断る前にサーバー側の Before が書き換えた値は
+        // クライアントのエンティティへ届かない（直結ではエンティティに残る）。全件必須で飛ばしを断った保存がこの形になる
+        new(Remote, ParityDeviation.HookEditsRefusedSave, "D3", RemoteRejectedSaveReason),
+        new(RemoteEfCoreOnly, ParityDeviation.HookEditsRefusedSave, "D3", RemoteRejectedSaveReason),
     ];
 
     /// <summary>その実装先で、その手の差を受け入れたか</summary>

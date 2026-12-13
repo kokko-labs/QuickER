@@ -9,6 +9,8 @@ public abstract class QuickER.Runtime.EntityFrameworkCore.EfCoreRepositoryCore<T
     protected virtual void CollectUniquenessChecks(ref System.Collections.Generic.List<QuickER.Runtime.UniquenessCheck<TEntity>> checks)
     public QuickER.Runtime.SqlQuery<TEntity> Query()
     public System.Threading.Tasks.Task InsertAsync(TEntity entity, System.Threading.CancellationToken cancellationToken = default)
+    public System.Threading.Tasks.Task<QuickER.Runtime.SaveResult> SaveAsync(System.Collections.Generic.IEnumerable<TEntity> entities, QuickER.Runtime.SaveOptions options = null, System.Threading.CancellationToken cancellationToken = default)
+    public System.Threading.Tasks.Task<QuickER.Runtime.SaveResult> SaveAsync(TEntity entity, QuickER.Runtime.SaveOptions options = null, System.Threading.CancellationToken cancellationToken = default)
     public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<QuickER.Runtime.ForeignKeyReference>> CheckReferencesAsync(TEntity entity, System.Threading.CancellationToken cancellationToken = default)
     public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<QuickER.Runtime.UniquenessViolation>> CheckUniquenessAsync(TEntity entity, System.Threading.CancellationToken cancellationToken = default)
     public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<TEntity>> GetAllAsync(System.Threading.CancellationToken cancellationToken = default)
@@ -19,8 +21,6 @@ public abstract class QuickER.Runtime.EntityFrameworkCore.EfCoreRepositoryCore<T
     public System.Threading.Tasks.Task<bool> UpdateAsync(TEntity entity, QuickER.Runtime.ConcurrencyMode mode = 0, System.Threading.CancellationToken cancellationToken = default)
     public System.Threading.Tasks.Task<int> BulkInsertAsync(System.Collections.Generic.IEnumerable<TEntity> entities, System.Threading.CancellationToken cancellationToken = default)
     public System.Threading.Tasks.Task<int> ExecuteSqlAsync(string sql, object parameters = null, System.Threading.CancellationToken cancellationToken = default)
-    public System.Threading.Tasks.Task<int> SaveAsync(System.Collections.Generic.IEnumerable<TEntity> entities, bool cascadeSave = true, bool cascadeDelete = true, bool insertWhenUpdateMissing = false, QuickER.Runtime.ConcurrencyMode mode = 0, System.Threading.CancellationToken cancellationToken = default)
-    public System.Threading.Tasks.Task<int> SaveAsync(TEntity entity, bool cascadeSave = true, bool cascadeDelete = true, bool insertWhenUpdateMissing = false, QuickER.Runtime.ConcurrencyMode mode = 0, System.Threading.CancellationToken cancellationToken = default)
 
 public sealed class QuickER.Runtime.EntityFrameworkCore.EfCoreSaveHookContext : QuickER.Runtime.ISaveHookContext
     public .ctor(Microsoft.EntityFrameworkCore.DbContext context)
@@ -98,13 +98,13 @@ public sealed class QuickER.Runtime.EntityFrameworkCore.PostgreSqlQueryParameter
     public static QuickER.Runtime.EntityFrameworkCore.PostgreSqlQueryParameterInterceptor Instance { get; }
 
 public sealed class QuickER.Runtime.EntityFrameworkCore.SaveHookSession
-    public .ctor(QuickER.Runtime.ISaveHookRegistry registry, System.Func<QuickER.Runtime.EntityBaseCore, QuickER.Runtime.ISaveHookContext> contextFactory)
+    public .ctor(QuickER.Runtime.ISaveHookRegistry registry, System.Func<QuickER.Runtime.EntityBaseCore, QuickER.Runtime.ISaveHookContext> contextFactory, bool requireAllOperations)
     public System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Type, object>> BinaryColumnWrites { get; }
     public System.Collections.Generic.IReadOnlySet<QuickER.Runtime.EntityBaseCore> Skipped { get; }
     public System.Threading.Tasks.Task InvokeAfterAsync(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, System.Threading.CancellationToken cancellationToken)
     public System.Threading.Tasks.Task<bool> InvokeBeforeAsync(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, System.Threading.CancellationToken cancellationToken)
     public bool BinaryColumnWritten { get; }
-    public void Skip(QuickER.Runtime.EntityBaseCore entity)
+    public static QuickER.Runtime.SaveResult ResultOf(QuickER.Runtime.EntityFrameworkCore.SaveHookSession hooks, int rows)
 
 public sealed class QuickER.Runtime.EntityFrameworkCore.SqlServerQueryParameterInterceptor : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor, Microsoft.EntityFrameworkCore.Diagnostics.IDbCommandInterceptor, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor
     public override Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> ReaderExecuting(System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result)

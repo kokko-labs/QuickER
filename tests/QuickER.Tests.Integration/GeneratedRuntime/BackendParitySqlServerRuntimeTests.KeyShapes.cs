@@ -683,7 +683,7 @@ internal sealed class SqlServerKeyShapeBinding<
                         child.MarkAdded();
                         Children(parent).Add(child);
                         var saved = await parents.SaveAsync(parent, cancellationToken: Ct);
-                        return $"saved={saved} parent={parent.RowState} child={child.RowState}";
+                        return $"saved={saved.Count} parent={parent.RowState} child={child.RowState}";
                     }
                 );
                 await Step(
@@ -706,7 +706,7 @@ internal sealed class SqlServerKeyShapeBinding<
                                 .Select(c => $"{ChildKeyOf(c)}:{c.RowState}")
                                 .Order(StringComparer.Ordinal)
                         );
-                        return $"saved={saved} parent={parent.RowState} removed={removed.RowState} children=[{left}]";
+                        return $"saved={saved.Count} parent={parent.RowState} removed={removed.RowState} children=[{left}]";
                     }
                 );
                 await Step(
@@ -840,7 +840,7 @@ internal sealed class SqlServerKeyShapeBinding<
                         var count = Children(parent).Count;
                         parent.MarkRemoved();
                         var saved = await parents.SaveAsync(parent, cancellationToken: Ct);
-                        return $"saved={saved} children={count} parent={parent.RowState}";
+                        return $"saved={saved.Count} children={count} parent={parent.RowState}";
                     }
                 );
                 break;
