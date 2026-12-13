@@ -879,8 +879,11 @@ public sealed class WorkflowGuardTests
     /// 同期の計画の 2 つの範囲（provider-sync-selection・provider-sync-steps）の行では、Stryker から厳格モードが見えず（QUICKER_SKIP_DOCKER と両立しない）、
     /// 種の数と絞り込みが表の値で上書きされ（絞り込みは表の名前空間の順に添字 0 から）、表より大きい添字の古い絞り込みと、表が持たない古い除くクラスは外れ
     /// （残ると余分な名前空間が足されるか、余分なクラスが除かれたまま Stryker に届く）、終わった後は元の値に戻ることを見る。
-    /// Model の範囲（model-constraint-names・model-entity・model-rest。表の 3 行が同じ設定を指す）の行では、QUICKER_ の変数は呼び出し元のまま届き、名前空間と除くクラスの絞り込みが表の値で
-    /// 上書きされ（それぞれ添字 0 から）、表より大きい添字の古い除くクラスは外れ、終わった後は元の値に戻ることを見る。
+    /// Model の範囲（model-constraint-names・model-entity・model-rest。表の 3 行が同じ設定を指す）と Provider の名前空間で絞る 6 つの範囲
+    /// （provider-diff-service・provider-diff-rest・provider-rebuild-detector・provider-rest-main・provider-rest-sql・provider-sql-type-text。範囲ごとに違う設定を指す）の行では、
+    /// QUICKER_ の変数は呼び出し元のまま届き、名前空間と除くクラスの絞り込みが表の値で上書きされ（それぞれ添字 0 から）、
+    /// 表より大きい添字の古い名前空間・除くクラスは外れ（名前空間が 1 つの provider-sql-type-text と、除くクラスが 1 つの範囲で外れる）、
+    /// 終わった後は元の値に戻ることを見る。
     /// 期待の値はスクリプトの表から読まずにここへ書く（表の値を写すと、表を壊しても緑のまま）。
     /// <c>-TestsOnly</c> の行は、Stryker の代わりに表のテストのプロジェクトを <c>dotnet test --no-build</c> で呼び（<c>--filter</c> を足さない。
     /// 流すテストは表の変数の絞り込みで決まり、xunit は名前空間の絞り込みと VSTest の絞り込みを混ぜると断る）、
@@ -910,6 +913,13 @@ public sealed class WorkflowGuardTests
     [InlineData("provider-sync-selection", "1", true, 1, false, 0)]
     [InlineData("provider-sync-steps", "0", false, 1, true, 0)]
     [InlineData("provider-sync-steps", "0", true, 1, true, 0)]
+    [InlineData("provider-diff-service", "0", false, 1, true, 0)]
+    [InlineData("provider-diff-rest", "0", false, 1, true, 0)]
+    [InlineData("provider-rebuild-detector", "0", false, 1, true, 0)]
+    [InlineData("provider-rebuild-detector", "1", false, 1, false, 0)]
+    [InlineData("provider-rest-main", "0", false, 1, true, 0)]
+    [InlineData("provider-rest-sql", "0", false, 1, true, 0)]
+    [InlineData("provider-sql-type-text", "0", false, 1, true, 0)]
     [InlineData("model", "zero:1 0", false, 2, true, 1)]
     [InlineData("model", "zero:1 zero:1", false, 2, false, 1)]
     [InlineData("model", "found:1", false, 1, false, 0)]
@@ -936,14 +946,11 @@ public sealed class WorkflowGuardTests
                     + " commandLineOptions__filter-namespace__2="
                     + " commandLineOptions__filter-not-class__0= commandLineOptions__filter-not-class__1="
             ),
-            // Model の範囲は QUICKER_ の変数を立ても外しもせず、記録する添字（名前空間の 0〜2・除くクラスの 0〜1）の絞り込みだけを上書き・外す
-            "model-constraint-names" or "model-entity" or "model-rest" => (
+            // Model・Provider の名前空間で絞る範囲は QUICKER_ の変数を立ても外しもせず、記録する添字（名前空間の 0〜2・除くクラスの 0〜1）の
+            // 絞り込みだけを上書き・外す
+            _ when TestFilterVariablesByTarget.ContainsKey(target) => (
                 "QuickER.TestsOnly.slnx",
-                "QUICKER_REQUIRE_DOCKER=1 QUICKER_SKIP_DOCKER= QUICKER_SYNC_FUZZ_SEEDS=7 QUICKER_SYNC_CAPNET_SEEDS= "
-                    + string.Join(' ', ModelTestFilterVariables[..3])
-                    + " "
-                    + ModelTestFilterVariables[^1]
-                    + " commandLineOptions__filter-not-class__1="
+                TestFilterEnvironmentAtStryker(TestFilterVariablesByTarget[target])
             ),
             _ => ("QuickER.TestsOnly.slnx", MutationScriptParentEnvironment),
         };
@@ -1075,7 +1082,8 @@ public sealed class WorkflowGuardTests
                 SyncPlannerTargets.Contains(target)
                         ? "QUICKER_SKIP_DOCKER=1 QUICKER_SYNC_FUZZ_SEEDS=100 QUICKER_SYNC_CAPNET_SEEDS=500 "
                             + SyncPlannerTestNamespaceVariables
-                    : ModelTargets.Contains(target) ? string.Join(' ', ModelTestFilterVariables)
+                    : TestFilterVariablesByTarget.ContainsKey(target)
+                        ? string.Join(' ', TestFilterVariablesByTarget[target])
                     : "",
                 "実行の環境に立てた変数を書く"
             );
@@ -1092,7 +1100,8 @@ public sealed class WorkflowGuardTests
                             "commandLineOptions__filter-not-class__0",
                             "commandLineOptions__filter-not-class__1",
                         ]
-                    : ModelTargets.Contains(target) ? ["commandLineOptions__filter-not-class__1"]
+                    : TestFilterVariablesByTarget.ContainsKey(target)
+                        ? StaleTestFiltersRemoved(TestFilterVariablesByTarget[target])
                     : [],
                 "実行の環境に外した変数を書く（呼び出し元に残った絞り込みのうち、表が上書きしないもの）"
             );
@@ -1112,6 +1121,7 @@ public sealed class WorkflowGuardTests
     [InlineData("no-such-target", false)]
     [InlineData("model", true)]
     [InlineData("model-constraint-names", true)]
+    [InlineData("provider-rebuild-detector", true)]
     public void MutationScript_RefusesUnknownTarget(string target, bool testsOnly)
     {
         var run = RunMutationScript(target, "0", testsOnly);
@@ -1463,7 +1473,7 @@ public sealed class WorkflowGuardTests
     /// <summary>
     /// 起動スクリプトを呼ぶ前に呼び出し元が立てておく環境（厳格モードと種の数と、古い名前空間の絞り込みの 1 つ目と 3 つ目と、古い除くクラスの 2 つ。ほかは立てない）。
     /// 同期の計画の範囲では、名前空間の 1 つ目は表の値で上書きされ、表より大きい添字の 3 つ目と、表が持たない除くクラスの 2 つは外される。
-    /// Model の範囲では、名前空間の 3 つとも表の値で上書きされ、除くクラスの 1 つ目は表の値で上書きされ、2 つ目は外される。
+    /// Model・Provider の名前空間で絞る範囲では、表が持つ添字の名前空間・除くクラスは表の値で上書きされ、表より大きい添字は外される。
     /// どの範囲でも、終わった後に元へ戻ることを見る
     /// </summary>
     private const string MutationScriptParentEnvironment =
@@ -1867,17 +1877,9 @@ public sealed class WorkflowGuardTests
     private const string SyncPlannerTestNamespaceVariables =
         "commandLineOptions__filter-namespace__0=QuickER.Tests.Provider* commandLineOptions__filter-namespace__1=QuickER.Tests.Integration.Dialects.SyncPlanFuzz";
 
-    /// <summary>Model の 3 つの範囲（起動スクリプトの表で同じ設定を指す。行で流すのは制約名の範囲。期待の値はここに書き、表から読まない）</summary>
-    private static readonly string[] ModelTargets =
-    [
-        "model-constraint-names",
-        "model-entity",
-        "model-rest",
-    ];
-
     /// <summary>
     /// Model の範囲で起動スクリプトが立てる、流すテストを名前空間で絞りクラスを除く MTP の設定の変数（表の TestNamespaces・ExcludedTestClasses の順に
-    /// それぞれ添字 0 から。期待の値はここに書き、表から読まない）
+    /// それぞれ添字 0 から。期待の値はここに書き、表から読まない。下の範囲ごとの表が読むので、表より前に置く＝静的な初期化は書いた順）
     /// </summary>
     private static readonly string[] ModelTestFilterVariables =
     [
@@ -1896,7 +1898,112 @@ public sealed class WorkflowGuardTests
     ];
 
     /// <summary>
-    /// 一時フォルダに偽のリポジトリ（起動スクリプト・テストだけのソリューションの正本 2 本・範囲 model と、表に載せた同期の計画の 2 つ・Model の 3 つの範囲の設定）を作り、
+    /// 絞り込みの変数だけを立てる範囲（Model の 3 つと Provider の 6 つ）ごとの、起動スクリプトが立てる MTP の設定の変数
+    /// （表の TestNamespaces・ExcludedTestClasses の順にそれぞれ添字 0 から。Provider は範囲ごとに違う設定を指す。期待の値はここに書き、表から読まない）
+    /// </summary>
+    private static readonly Dictionary<string, string[]> TestFilterVariablesByTarget = new()
+    {
+        ["model-constraint-names"] = ModelTestFilterVariables,
+        ["model-entity"] = ModelTestFilterVariables,
+        ["model-rest"] = ModelTestFilterVariables,
+        ["provider-diff-service"] =
+        [
+            "commandLineOptions__filter-namespace__0=QuickER.Tests.Provider",
+            "commandLineOptions__filter-namespace__1=QuickER.Tests.Db.UI.ImportSync",
+            "commandLineOptions__filter-not-class__0=QuickER.Tests.Provider.DialectTypeTableTests",
+            "commandLineOptions__filter-not-class__1=QuickER.Tests.Provider.DialectIdentifierTableTests",
+        ],
+        ["provider-diff-rest"] =
+        [
+            "commandLineOptions__filter-namespace__0=QuickER.Tests.Provider",
+            "commandLineOptions__filter-namespace__1=QuickER.Tests.CodeReverse.CSharp",
+            "commandLineOptions__filter-namespace__2=QuickER.Tests.Db.UI.ImportSync",
+            "commandLineOptions__filter-namespace__3=QuickER.Tests.Provider.SqlServer",
+            "commandLineOptions__filter-namespace__4=QuickER.Tests.Gui.Services.FormatRoundTrip",
+            "commandLineOptions__filter-not-class__0=QuickER.Tests.Provider.DialectTypeTableTests",
+            "commandLineOptions__filter-not-class__1=QuickER.Tests.Provider.DialectDdlTableTests",
+            "commandLineOptions__filter-not-class__2=QuickER.Tests.Provider.DialectIdentifierTableTests",
+        ],
+        ["provider-rebuild-detector"] =
+        [
+            "commandLineOptions__filter-namespace__0=QuickER.Tests.Provider",
+            "commandLineOptions__filter-namespace__1=QuickER.Tests.Provider.Sqlite",
+            "commandLineOptions__filter-not-class__0=QuickER.Tests.Provider.DialectTypeTableTests",
+            "commandLineOptions__filter-not-class__1=QuickER.Tests.Provider.DialectIdentifierTableTests",
+        ],
+        ["provider-rest-main"] =
+        [
+            "commandLineOptions__filter-namespace__0=QuickER.Tests.Provider",
+            "commandLineOptions__filter-namespace__1=QuickER.Tests.GeneratedBinaryFixture",
+            "commandLineOptions__filter-namespace__2=QuickER.Tests.Provider.MySql",
+            "commandLineOptions__filter-namespace__3=QuickER.Tests.Provider.Oracle",
+            "commandLineOptions__filter-namespace__4=QuickER.Tests.Docs",
+            "commandLineOptions__filter-namespace__5=QuickER.Tests.Db.UI.ImportSync",
+            "commandLineOptions__filter-namespace__6=QuickER.Tests.Cli",
+            "commandLineOptions__filter-namespace__7=QuickER.Tests.Gui.UndoRedo",
+            "commandLineOptions__filter-namespace__8=QuickER.Tests.CodeGen.CSharp",
+            "commandLineOptions__filter-not-class__0=QuickER.Tests.Provider.DialectIdentifierTableTests",
+        ],
+        ["provider-rest-sql"] =
+        [
+            "commandLineOptions__filter-namespace__0=QuickER.Tests.Provider",
+            "commandLineOptions__filter-namespace__1=QuickER.Tests.GeneratedRemoteServiceFixture",
+            "commandLineOptions__filter-namespace__2=QuickER.Tests.Samples",
+            "commandLineOptions__filter-namespace__3=QuickER.Tests.Cli",
+            "commandLineOptions__filter-namespace__4=QuickER.Tests.CodeGen.CSharp.CodegenConfig",
+            "commandLineOptions__filter-namespace__5=QuickER.Tests.CodeGen.CSharp",
+            "commandLineOptions__filter-namespace__6=QuickER.Tests.Provider.Sqlite",
+            "commandLineOptions__filter-not-class__0=QuickER.Tests.Provider.DialectTypeTableTests",
+            "commandLineOptions__filter-not-class__1=QuickER.Tests.Provider.DialectIdentifierTableTests",
+        ],
+        ["provider-sql-type-text"] =
+        [
+            "commandLineOptions__filter-namespace__0=QuickER.Tests.Provider",
+            "commandLineOptions__filter-not-class__0=QuickER.Tests.Provider.DialectIdentifierTableTests",
+        ],
+    };
+
+    /// <summary>
+    /// 絞り込みの変数だけを立てる範囲で、偽の dotnet が記録する変数の Stryker の間の値（QUICKER_ の変数は呼び出し元のまま、
+    /// 記録する添字の絞り込みは期待の変数の値か、期待に無ければ空＝外したか立っていない）
+    /// </summary>
+    private static string TestFilterEnvironmentAtStryker(IReadOnlyList<string> filters) =>
+        "QUICKER_REQUIRE_DOCKER=1 QUICKER_SKIP_DOCKER= QUICKER_SYNC_FUZZ_SEEDS=7 QUICKER_SYNC_CAPNET_SEEDS= "
+        + string.Join(
+            ' ',
+            MutationScriptVariables
+                .Where(name =>
+                    name.StartsWith(MtpCommandLineOptionVariablePrefix, StringComparison.Ordinal)
+                )
+                .Select(name =>
+                    filters.FirstOrDefault(filter =>
+                        filter.StartsWith(name + "=", StringComparison.Ordinal)
+                    )
+                    ?? name + "="
+                )
+        );
+
+    /// <summary>
+    /// 絞り込みの変数だけを立てる範囲で、起動スクリプトが外す変数（呼び出し元が値を立てておいた絞り込みのうち、期待の変数に無いもの。
+    /// 呼び出し元の環境の順＝名前空間・除くクラスの順に、添字の小さい順）
+    /// </summary>
+    private static string[] StaleTestFiltersRemoved(IReadOnlyList<string> filters) =>
+        [
+            .. MutationScriptParentEnvironment
+                .Split(' ')
+                .Select(variable => variable.Split('=', 2))
+                .Where(pair =>
+                    pair[0].StartsWith(MtpCommandLineOptionVariablePrefix, StringComparison.Ordinal)
+                    && pair[1].Length > 0
+                    && !filters.Any(filter =>
+                        filter.StartsWith(pair[0] + "=", StringComparison.Ordinal)
+                    )
+                )
+                .Select(pair => pair[0]),
+        ];
+
+    /// <summary>
+    /// 一時フォルダに偽のリポジトリ（起動スクリプト・テストだけのソリューションの正本 2 本・範囲 model と、表に載せた同期の計画の 2 つ・Model の 3 つ・Provider の名前空間で絞る 6 つの範囲の設定）を作り、
     /// その外の作業フォルダから相対パスの結果のフォルダと並列度 3 で起動スクリプトを動かす。
     /// 呼び出し元は <see cref="MutationScriptParentEnvironment"/> の環境を立てて呼び、スクリプトの後の環境を記録する（失敗しても）。
     /// 偽の dotnet は呼ばれるたびに作業フォルダ・引数（1 つずつ）・その時点の写し・表の変数を記録し、<paramref name="calls"/> の
@@ -1939,7 +2046,7 @@ public sealed class WorkflowGuardTests
         }
 
         File.WriteAllText(Path.Combine(repository, "stryker", "model.json"), "{}");
-        foreach (var tabledTarget in SyncPlannerTargets.Concat(ModelTargets))
+        foreach (var tabledTarget in SyncPlannerTargets.Concat(TestFilterVariablesByTarget.Keys))
         {
             File.WriteAllText(Path.Combine(repository, "stryker", $"{tabledTarget}.json"), "{}");
         }
@@ -2020,16 +2127,20 @@ public sealed class WorkflowGuardTests
         // 呼び出し元の環境を立て、スクリプトの後（失敗しても）の環境を記録する。
         // 後ろで LASTEXITCODE を 0 に戻し、偽の dotnet の終了コードの持ち越しでなく、スクリプト自身が失敗を伝えることを見る
         // （pwsh -File で手元から呼ぶと、ネイティブコマンドの非 0 は終了コードにならない）
-        var parent = string.Concat(
-            MutationScriptParentEnvironment
-                .Split(' ')
-                .Select(pair => pair.Split('=', 2))
-                .Select(pair =>
-                    pair[1].Length == 0
-                        ? $"Remove-Item -LiteralPath env:{pair[0]} -ErrorAction SilentlyContinue; "
-                        : $"${{env:{pair[0]}}} = '{pair[1]}'; "
-                )
-        );
+        // 先に、このテストのホストから受け継いだ MTP の設定の変数を全部外す（変異テストの下では、Docs を流す範囲の
+        // 絞り込みの変数がテストのホストに立っていて、外さないとスクリプトがそれを古い絞り込みとして外し、記録が食い違う）
+        var parent =
+            $"Get-ChildItem env: | Where-Object Name -like '{MtpCommandLineOptionVariablePrefix}*' | Remove-Item; "
+            + string.Concat(
+                MutationScriptParentEnvironment
+                    .Split(' ')
+                    .Select(pair => pair.Split('=', 2))
+                    .Select(pair =>
+                        pair[1].Length == 0
+                            ? $"Remove-Item -LiteralPath env:{pair[0]} -ErrorAction SilentlyContinue; "
+                            : $"${{env:{pair[0]}}} = '{pair[1]}'; "
+                    )
+            );
         // 変数の名前にハイフンがあるので ${env:名前} で書く（$env:名前 はハイフンの前で切れる）
         var record = string.Join(
             "; ",
