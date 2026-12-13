@@ -765,6 +765,38 @@ internal static partial class CodegenCases
         return diagram;
     }
 
+    /// <summary>どの表も複合主キーの図（customers・orders とも 2 列目も主キー＝Repository を作る表が無い）</summary>
+    private static ErDiagram FeatureText_ApiDocsCompositeKeyOnlyDiagram()
+    {
+        var diagram = CustomerOrderDiagram();
+
+        foreach (var entity in diagram.Entities)
+        {
+            entity.Columns[1].IsPrimaryKey = true;
+        }
+
+        return diagram;
+    }
+
+    /// <summary>EditModel の検査の節の表（英語版）が並べるメソッド</summary>
+    /// <remarks>静的なフィールドにしない。partial の別のファイルの静的な初期化から行を組むとき、初期化の順に依らないため。</remarks>
+    private static string[] ApiDocsEditModelCheckMethods =>
+        [
+            "{EditModel}.ValidateUniqueAsync(repository, ct)",
+            "{EditModel}.CheckReferencesAsync(repository, ct)",
+            "EditModelCollection<T>.ValidateUniqueAsync(repository, ct)",
+            "EditModelCollection<T>.CheckReferencesAsync(repository, ct)",
+        ];
+
+    /// <summary>EditModel の検査の節の見出し（英語版）</summary>
+    private const string ApiDocsEditModelChecksHeading = "Edit model checks";
+
+    /// <summary>EditModel の検査の節の見出し（日本語版）</summary>
+    private const string ApiDocsEditModelChecksHeadingJapanese = "EditModel のチェック";
+
+    /// <summary>照会を使わないコレクションの検査（EditModel を生成すれば出る）</summary>
+    private const string ApiDocsCollectionValidate = "EditModelCollection<T>.Validate()";
+
     private static IEnumerable<ScenarioRow<CodegenCase>> FeatureTextApiDocsRows() =>
         [
             FeatureTextRow(
@@ -827,6 +859,118 @@ internal static partial class CodegenCases
                         ApiDocsEnglish,
                         "https://github.com/kokko-labs/QuickER/blob/main/docs/code-generation.md"
                     ),
+                    // EditModel（既定で生成）と Repository を作る表がある＝EditModel の検査の節と Validate() の案内が出る
+                    MarkdownRule.Heading(ApiDocsEnglish, 3, ApiDocsEditModelChecksHeading),
+                    MarkdownRule.ColumnContains(
+                        ApiDocsEnglish,
+                        "Method",
+                        ApiDocsEditModelCheckMethods
+                    ),
+                    MarkdownRule.ParagraphCode(ApiDocsEnglish, ApiDocsCollectionValidate),
+                ]
+            ),
+            FeatureTextRow(
+                "markdown-api-docs-edit-model-checks-both-languages",
+                ApiDocsClass,
+                "EditModelChecks_BothLanguages_ListTheChecks",
+                CustomerOrderDiagram,
+                new CodeGenerationOptions
+                {
+                    GenerateApiDocs = true,
+                    ApiDocsLanguage = ApiDocsLanguage.Both,
+                    GenerateRepositories = true,
+                },
+                markdown:
+                [
+                    MarkdownRule.Heading(ApiDocsEnglish, 3, ApiDocsEditModelChecksHeading),
+                    MarkdownRule.ColumnContains(
+                        ApiDocsEnglish,
+                        "Method",
+                        ApiDocsEditModelCheckMethods
+                    ),
+                    MarkdownRule.Heading(ApiDocsJapanese, 3, ApiDocsEditModelChecksHeadingJapanese),
+                    // メソッドの列は言語に依らず同じ綴り（コードの span）
+                    MarkdownRule.ColumnContains(
+                        ApiDocsJapanese,
+                        "メソッド",
+                        ApiDocsEditModelCheckMethods
+                    ),
+                    MarkdownRule.ParagraphCode(ApiDocsJapanese, ApiDocsCollectionValidate),
+                    MarkdownRule.TablesWellFormed(ApiDocsEnglish),
+                    MarkdownRule.TablesWellFormed(ApiDocsJapanese),
+                ]
+            ),
+            FeatureTextRow(
+                "markdown-api-docs-without-edit-models-omits-edit-model-checks",
+                ApiDocsClass,
+                "WithoutEditModels_OmitsEditModelChecks",
+                CustomerOrderDiagram,
+                new CodeGenerationOptions
+                {
+                    GenerateApiDocs = true,
+                    ApiDocsLanguage = ApiDocsLanguage.Both,
+                    GenerateRepositories = true,
+                    GenerateEditModels = false,
+                    GenerateMappers = false,
+                },
+                markdown:
+                [
+                    // 契約は出る（データアクセスの節はある）が、EditModel が無いので検査の節も Validate() の案内も出ない
+                    MarkdownRule.Heading(ApiDocsEnglish, 2, "Data access API"),
+                    MarkdownRule.Heading(
+                        ApiDocsEnglish,
+                        3,
+                        ApiDocsEditModelChecksHeading,
+                        present: false
+                    ),
+                    MarkdownRule.ParagraphCode(
+                        ApiDocsEnglish,
+                        ApiDocsCollectionValidate,
+                        present: false
+                    ),
+                    MarkdownRule.Heading(
+                        ApiDocsJapanese,
+                        3,
+                        ApiDocsEditModelChecksHeadingJapanese,
+                        present: false
+                    ),
+                    MarkdownRule.ParagraphCode(
+                        ApiDocsJapanese,
+                        ApiDocsCollectionValidate,
+                        present: false
+                    ),
+                ]
+            ),
+            FeatureTextRow(
+                "markdown-api-docs-no-single-key-table-omits-edit-model-checks",
+                ApiDocsClass,
+                "CompositeKeyOnly_OmitsEditModelChecksButKeepsValidate",
+                FeatureText_ApiDocsCompositeKeyOnlyDiagram,
+                new CodeGenerationOptions
+                {
+                    GenerateApiDocs = true,
+                    ApiDocsLanguage = ApiDocsLanguage.Both,
+                    GenerateRepositories = true,
+                },
+                markdown:
+                [
+                    // Repository を作る表が無い＝EditModel の照会の検査は生成されないが、照会を使わない Validate() は出る。
+                    // 検査の節の中にも Validate() があるので、Validate() の段落だけを見られるのはこの行（英日とも）
+                    MarkdownRule.Heading(ApiDocsEnglish, 2, "Data access API"),
+                    MarkdownRule.Heading(
+                        ApiDocsEnglish,
+                        3,
+                        ApiDocsEditModelChecksHeading,
+                        present: false
+                    ),
+                    MarkdownRule.ParagraphCode(ApiDocsEnglish, ApiDocsCollectionValidate),
+                    MarkdownRule.Heading(
+                        ApiDocsJapanese,
+                        3,
+                        ApiDocsEditModelChecksHeadingJapanese,
+                        present: false
+                    ),
+                    MarkdownRule.ParagraphCode(ApiDocsJapanese, ApiDocsCollectionValidate),
                 ]
             ),
             FeatureTextRow(

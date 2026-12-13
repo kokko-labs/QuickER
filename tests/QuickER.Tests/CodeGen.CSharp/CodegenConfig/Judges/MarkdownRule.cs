@@ -110,6 +110,13 @@ internal abstract record MarkdownRule
         new HeadingRule(file, level, text, present);
 
     /// <summary>
+    /// 表の外の段落のコードの span に、中身が <paramref name="code"/> のものがある（<paramref name="present"/> が false なら 1 つも無い。
+    /// 表のセル・見出しは数えない）
+    /// </summary>
+    public static MarkdownRule ParagraphCode(string file, string code, bool present = true) =>
+        new ParagraphCodeRule(file, code, present);
+
+    /// <summary>
     /// 表のセルのうち、バックスラッシュのエスケープで書かれた文字（<c>\|</c> の <c>|</c> など）の集合が <paramref name="characters"/> と完全一致する
     /// （「Markdown の安全化はパイプのエスケープだけ」など、読者に見えないエスケープが紛れ込まないこと）
     /// </summary>
@@ -424,6 +431,35 @@ internal abstract record MarkdownRule
             else if (!string.Equals(actual, other[0].Content, StringComparison.Ordinal))
             {
                 yield return $"{FileName} の内容が、比べる先の {ReferenceFile} と違う";
+            }
+        }
+    }
+
+    private sealed record ParagraphCodeRule(string FileName, string Code, bool Present)
+        : MarkdownRule
+    {
+        public override string File => FileName;
+
+        protected override IEnumerable<string> Check(
+            MarkdownDocument document,
+            CodeGenerationResult result
+        )
+        {
+            // 表のセルの中の段落は親が TableCell なので外す（見出しは ParagraphBlock でないので入らない）
+            var count = document
+                .Descendants<ParagraphBlock>()
+                .Where(paragraph => paragraph.Parent is not TableCell)
+                .SelectMany(paragraph =>
+                    paragraph.Inline?.Descendants<CodeInline>() ?? Enumerable.Empty<CodeInline>()
+                )
+                .Count(code => string.Equals(code.Content, Code, StringComparison.Ordinal));
+
+            if (Present ? count == 0 : count != 0)
+            {
+                yield return string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"表の外の段落のコード「{Code}」が {count} 個（期待 {(Present ? "1 個以上" : "0 個")}）"
+                );
             }
         }
     }
