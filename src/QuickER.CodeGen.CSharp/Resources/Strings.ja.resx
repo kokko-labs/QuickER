@@ -248,7 +248,7 @@
     <value>同期支援は QuickER 版 Repository の実装生成（GenerateRepositories）を前提とします（同期エンジンはその読み書き経路を使うため）。</value>
   </data>
   <data name="CodeGen_Error_SyncSupportRequiresEligibleTables" xml:space="preserve">
-    <value>同期対象のテーブルが 1 つもありません。同期対象になるのは Repository 契約が生成される（単一の主キー列を持つ）テーブルだけです。</value>
+    <value>同期対象のテーブルが 1 つもありません。同期対象になるのは、Repository 契約が生成される（単一の主キー列を持つ）テーブルのうち、名前がスキーマ修飾でなく、図で「同期の対象にしない」の印が無いものだけです。</value>
   </data>
   <data name="CodeGen_Info_SyncSupportUnboundedBinaryColumns" xml:space="preserve">
     <value>同期対象テーブルの次の無制限バイナリ列は、通常の同期では運ばれません（行の転送がこれらの列を含まないため、降りてきた行にも上げる行にも中身が入りません）。列単位でコピーさせるには SyncOptions.IncludeUnboundedBinary（洗い替えは SyncRefreshOptions.IncludeUnboundedBinary）を指定してください:{0}</value>
@@ -288,6 +288,12 @@
   </data>
   <data name="CodeGen_Warning_SyncSchemaQualifiedTables" xml:space="preserve">
     <value>次のテーブルは、名前がスキーマ修飾のため、同期の対象から外しました（SQLite では別の DB のテーブルになり、ローカルの変更の記録が追えません）。通常のテーブルとしては生成されます:{0}</value>
+  </data>
+  <data name="CodeGen_Info_SyncFlaggedTables" xml:space="preserve">
+    <value>次のテーブルは、図の「同期の対象にしない」の印により、同期の対象から外しました（同期の記述子と変更の記録のトリガーを作らず、生成した登録は以前の版が残したトリガーを落とします）。通常のテーブルとしては生成されます:{0}</value>
+  </data>
+  <data name="CodeGen_Warning_SyncReferencesFlaggedParent" xml:space="preserve">
+    <value>次の同期の対象のテーブルは、図で同期の対象にしないテーブルを、DB が守る外部キーで参照しています。親の行は同期されないので、端末とサーバーに同じ親の行をほかの方法で入れてください。そろっていないと、送信がサーバーの外部キーで断られるか、取得した行が端末で親の無い行になります（子 -> 親）:{0}</value>
   </data>
   <data name="CodeGen_Warning_GuidKeyColumnShorterThanGuid" xml:space="preserve">
     <value>GUID キーの主キー列 '{0}' は宣言幅が {1} 文字で、引数なし Create() が採番する {2} 文字より短いため、自動採番は実行時に必ず長さ検証で失敗します。列幅を広げるか、自動採番を使わずに短いキーを明示的に与えてください。</value>

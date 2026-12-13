@@ -418,6 +418,14 @@ internal sealed class ScribanCSharpRenderer
             ["sync_support"] = options.GenerateSyncSupport,
             // 同期対象テーブル（Repository 契約を持つ単一主キーのテーブル＝版なしも含む）の per-entity 生成素材。FK トポロジカル順（親→子）。
             ["sync_tables"] = model.SyncTables,
+            // 同期の対象にしない印で同期から外した表。登録のクラスが、登録が断る型の名指しをこの一覧から作る
+            // （印の表は記述子を持たない）
+            ["sync_flagged_tables"] = model.SyncFlaggedTables,
+            // そのうち開くたびの確認がトリガーと行の状態を落とす表のローカルの名前（スキーマ修飾の表は main の表でないので除く）
+            ["sync_flagged_local_table_names"] = model
+                .SyncFlaggedTables.Where(table => table.DropsLocalTracking)
+                .Select(table => table.LocalTableName)
+                .ToList(),
             // 版なし（rowversion 列なし）の同期対象テーブルが 1 つでもあるか。版なし専用のエンドポイント
             // マップ（MapVersionlessSyncEndpoints）は呼び出し側が 1 つも無ければ死蔵コードになるため、
             // このフラグで出し分ける（版ありだけの図の生成物からはメソッドごと消える）。

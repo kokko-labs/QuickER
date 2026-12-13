@@ -2214,6 +2214,992 @@
           }
         }
       }
+    },
+    "/quicker/SyncDraft/GetById": {
+      "post": {
+        "tags": [
+          "SyncDraft"
+        ],
+        "description": "Returns the row with the key, or null (still HTTP 200) when no row has it.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteIdRequestOfint"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncDraftEntity"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncDraft/GetAll": {
+      "post": {
+        "tags": [
+          "SyncDraft"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SyncDraftEntity"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncDraft/Insert": {
+      "post": {
+        "tags": [
+          "SyncDraft"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfSyncDraftEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteInsertResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncDraft/Update": {
+      "post": {
+        "tags": [
+          "SyncDraft"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteUpdateRequestOfSyncDraftEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteUpdateResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncDraft/Delete": {
+      "post": {
+        "tags": [
+          "SyncDraft"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteIdRequestOfint"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncDraft/Save": {
+      "post": {
+        "tags": [
+          "SyncDraft"
+        ],
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteSaveRequestOfSyncDraftEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSaveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncDraft/SaveMany": {
+      "post": {
+        "tags": [
+          "SyncDraft"
+        ],
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteSaveManyRequestOfSyncDraftEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSaveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncDraft/CheckUniqueness": {
+      "post": {
+        "tags": [
+          "SyncDraft"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfSyncDraftEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UniquenessViolation"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncDraft/CheckReferences": {
+      "post": {
+        "tags": [
+          "SyncDraft"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfSyncDraftEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ForeignKeyReference"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncSetting/GetById": {
+      "post": {
+        "tags": [
+          "SyncSetting"
+        ],
+        "description": "Returns the row with the key, or null (still HTTP 200) when no row has it.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteIdRequestOfint"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncSettingEntity"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncSetting/GetAll": {
+      "post": {
+        "tags": [
+          "SyncSetting"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SyncSettingEntity"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncSetting/Insert": {
+      "post": {
+        "tags": [
+          "SyncSetting"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfSyncSettingEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteInsertResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncSetting/Update": {
+      "post": {
+        "tags": [
+          "SyncSetting"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteUpdateRequestOfSyncSettingEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteUpdateResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncSetting/Delete": {
+      "post": {
+        "tags": [
+          "SyncSetting"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteIdRequestOfint"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncSetting/Save": {
+      "post": {
+        "tags": [
+          "SyncSetting"
+        ],
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteSaveRequestOfSyncSettingEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSaveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncSetting/SaveMany": {
+      "post": {
+        "tags": [
+          "SyncSetting"
+        ],
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteSaveManyRequestOfSyncSettingEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSaveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncSetting/CheckUniqueness": {
+      "post": {
+        "tags": [
+          "SyncSetting"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfSyncSettingEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UniquenessViolation"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quicker/SyncSetting/CheckReferences": {
+      "post": {
+        "tags": [
+          "SyncSetting"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteEntityRequestOfSyncSettingEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ForeignKeyReference"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2272,6 +3258,24 @@
       },
       "ReferenceDeleteAction": {
         "type": "integer"
+      },
+      "RemoteEntityRequestOfSyncDraftEntity": {
+        "required": [
+          "entity"
+        ],
+        "type": "object",
+        "properties": {
+          "entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SyncDraftEntity"
+              }
+            ]
+          }
+        }
       },
       "RemoteEntityRequestOfSyncMarkerEntity": {
         "required": [
@@ -2340,6 +3344,24 @@
               },
               {
                 "$ref": "#/components/schemas/SyncOrderLineEntity"
+              }
+            ]
+          }
+        }
+      },
+      "RemoteEntityRequestOfSyncSettingEntity": {
+        "required": [
+          "entity"
+        ],
+        "type": "object",
+        "properties": {
+          "entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SyncSettingEntity"
               }
             ]
           }
@@ -2426,6 +3448,39 @@
               "null",
               "object"
             ]
+          }
+        }
+      },
+      "RemoteSaveManyRequestOfSyncDraftEntity": {
+        "required": [
+          "entities",
+          "cascadeSave",
+          "cascadeDelete",
+          "insertWhenUpdateMissing"
+        ],
+        "type": "object",
+        "properties": {
+          "entities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncDraftEntity"
+            }
+          },
+          "cascadeSave": {
+            "type": "boolean"
+          },
+          "cascadeDelete": {
+            "type": "boolean"
+          },
+          "insertWhenUpdateMissing": {
+            "type": "boolean"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          },
+          "requireAllOperations": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -2542,6 +3597,76 @@
             "items": {
               "$ref": "#/components/schemas/SyncOrderLineEntity"
             }
+          },
+          "cascadeSave": {
+            "type": "boolean"
+          },
+          "cascadeDelete": {
+            "type": "boolean"
+          },
+          "insertWhenUpdateMissing": {
+            "type": "boolean"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          },
+          "requireAllOperations": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "RemoteSaveManyRequestOfSyncSettingEntity": {
+        "required": [
+          "entities",
+          "cascadeSave",
+          "cascadeDelete",
+          "insertWhenUpdateMissing"
+        ],
+        "type": "object",
+        "properties": {
+          "entities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncSettingEntity"
+            }
+          },
+          "cascadeSave": {
+            "type": "boolean"
+          },
+          "cascadeDelete": {
+            "type": "boolean"
+          },
+          "insertWhenUpdateMissing": {
+            "type": "boolean"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          },
+          "requireAllOperations": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "RemoteSaveRequestOfSyncDraftEntity": {
+        "required": [
+          "entity",
+          "cascadeSave",
+          "cascadeDelete",
+          "insertWhenUpdateMissing"
+        ],
+        "type": "object",
+        "properties": {
+          "entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SyncDraftEntity"
+              }
+            ]
           },
           "cascadeSave": {
             "type": "boolean"
@@ -2709,6 +3834,43 @@
           }
         }
       },
+      "RemoteSaveRequestOfSyncSettingEntity": {
+        "required": [
+          "entity",
+          "cascadeSave",
+          "cascadeDelete",
+          "insertWhenUpdateMissing"
+        ],
+        "type": "object",
+        "properties": {
+          "entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SyncSettingEntity"
+              }
+            ]
+          },
+          "cascadeSave": {
+            "type": "boolean"
+          },
+          "cascadeDelete": {
+            "type": "boolean"
+          },
+          "insertWhenUpdateMissing": {
+            "type": "boolean"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          },
+          "requireAllOperations": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "RemoteSaveResult": {
         "required": [
           "affected",
@@ -2778,6 +3940,27 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "RemoteUpdateRequestOfSyncDraftEntity": {
+        "required": [
+          "entity"
+        ],
+        "type": "object",
+        "properties": {
+          "entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SyncDraftEntity"
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
           }
         }
       },
@@ -2865,6 +4048,27 @@
           }
         }
       },
+      "RemoteUpdateRequestOfSyncSettingEntity": {
+        "required": [
+          "entity"
+        ],
+        "type": "object",
+        "properties": {
+          "entity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SyncSettingEntity"
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ConcurrencyMode"
+          }
+        }
+      },
       "RemoteUpdateResult": {
         "required": [
           "updated",
@@ -2892,6 +4096,44 @@
       "Stream": {
         "type": "string",
         "format": "binary"
+      },
+      "SyncDraftEntity": {
+        "required": [
+          "memo"
+        ],
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "orderId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "memo": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "rowVer": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "byte"
+          },
+          "rowState": {
+            "$ref": "#/components/schemas/RowState"
+          }
+        }
       },
       "SyncMarkerEntity": {
         "type": "object",
@@ -3037,6 +4279,12 @@
               "$ref": "#/components/schemas/SyncNoteEntity"
             }
           },
+          "syncDrafts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncDraftEntity"
+            }
+          },
           "rowState": {
             "$ref": "#/components/schemas/RowState"
           }
@@ -3096,6 +4344,29 @@
           }
         }
       },
+      "SyncSettingEntity": {
+        "required": [
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "settingId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "value": {
+            "maxLength": 50,
+            "type": "string"
+          },
+          "rowState": {
+            "$ref": "#/components/schemas/RowState"
+          }
+        }
+      },
       "UniquenessViolation": {
         "required": [
           "constraintName",
@@ -3134,6 +4405,12 @@
     },
     {
       "name": "SyncMarker"
+    },
+    {
+      "name": "SyncDraft"
+    },
+    {
+      "name": "SyncSetting"
     }
   ]
 }

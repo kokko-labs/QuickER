@@ -244,8 +244,9 @@ A relationship comes back as excluded from graph save when its child-side naviga
 Only the literals `true` and `false` are read: an expression that is not a literal, and the older five-argument form of `[NavigationReference]` without `cascade` and `isParentReference`, read as a relationship without the flag.
 Unlike the other FK metadata, the merge import takes these flags from the code, so a flag removed in the code is removed from the diagram too (an import from a database keeps the current diagram's flags, since a database carries neither).
 
-**The sync exclusion of tables is not carried.**
-The generated code does not write this mark, so an imported table is included in sync, and a merge import keeps the current diagram's mark.
+**The sync exclusion of tables round-trips too.**
+A class with `[ExcludedFromSync]` comes back as a table excluded from sync, and one without it as a table included in sync.
+The merge import takes the mark from the code as well, so a mark removed in the code is removed from the diagram too (an import from a database keeps the current diagram's mark).
 
 **A composite primary key's own column order round-trips too.**
 When the key order differs from the order the key properties are declared in, code generation writes it as `[DbTableMeta(PrimaryKeyOrder = new[] { "B", "A" })]`.

@@ -544,6 +544,17 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
   - 生成前の検証 `ValidateDuplicateForeignKeys` が、DDL と同じ実効名（`ConstraintNames.ResolveForeignKeyNames`）で両方の制約名と列を名指しする `CodeGen_Error_DuplicateForeignKey` で止める（ビルダーへ届かないので、メンバー名の重複のエラーは出ない）
 - ガード：`NavigationNameCollisionTests`。mutation 実証済み
 
+## 同期の対象の判定
+
+同期の支援の生成で、どの表が同期するかは `CSharpGenerationModelBuilder.IsSyncEligibleTable` の 1 つ（主キーが 1 列・名前がスキーマ修飾でない・同期の対象にしない印〔`Entity.ExcludeFromSync`〕が無い）が決める。
+
+- 記述子を作る絞り込み（`BuildSyncTables`）と、同期できる表が 1 つも無い図を断る検査（`CSharpCodeGenerationService.ValidateSyncSupport`）が両方これを通す。片方へだけ条件を足すと、記述子を作らない表を数えて検査が通り、同期の無い生成物ができる（またはその逆）。
+- 印の表は記述子を持たないが、参照元の計数（`LocalReferences`・`UnlistedReferencingTableNames`）には数える（main の DB にあり、洗い替えの範囲の外からの参照の判定に要る）。計数はこの判定を通さない。スキーマ修飾の表は数えない。
+- 診断：印の表は Info `CodeGen_Info_SyncFlaggedTables` で名指しし、スキーマ修飾の Warning には数えない（印の付いたスキーマ修飾の表も Info だけ）。同期する表が DB の持つ外部キー（論理でない）で印の表を参照する組は Warning `CodeGen_Warning_SyncReferencesFlaggedParent` で「子 → 親」を全部名指しする。同期を生成しない構成ではどちらも出さない。
+- 生成物：印の表のエンティティはクラスの `[ExcludedFromSync]` を持つ（同期の生成と `IncludeDataAnnotations` に依らず付ける。C# リバースはこの属性だけを読む）。同期を生成するとき、登録は印の表のローカルの名前（`DiagramExcludedTableNames`。スキーマ修飾の表は除く＝`CSharpSyncFlaggedTableModel.DropsLocalTracking`）と型（`DiagramExcludedEntityTypes`）の一覧を持ち、ガードと登録の断りへ渡す（実行時は `src/QuickER.Runtime.Sync/CLAUDE.md`「図で同期の対象にしない表の片付け」）。
+- 壊すと：印の表に記述子とトリガーができてどの構成でも同期されるか、印の表から同期する表への参照が洗い替えの判定から漏れて、範囲の外の行を巻き添えで消す。
+- ガード：`CodegenCaseTests` の行 `diag-sync-flagged-table-excluded-info`（参照元に数える exec を含む）・`diag-sync-only-flagged-tables-is-error`・`diag-sync-table-referencing-flagged-parent-warns`・`diag-sync-table-referencing-flagged-parent-names-every-child`・`diag-sync-flagged-schema-qualified-table-no-schema-warning`・`diag-sync-flagged-schema-qualified-table-info`・`diag-sync-flagged-without-sync-support-no-diagnostic`・`code-flagged-table-attribute-regardless-of-data-annotations`・`FormatRoundTripTests`（規則の行 `csharp-rule-sync-exclusion-*`＝C# リバースの読み方）。
+
 ## グラフ保存が辿る子と論理の制約の印
 
 - **グラフ保存が辿る子か**は、生成器の `NavigationInfo.IsGraphSaveChild` の 1 か所だけが決める（子方向で、リレーションに `ExcludeFromGraphSave` の印が無い。親参照はいつも偽）。読み手は 4 つで、`!IsParentReference` を写して読まない。

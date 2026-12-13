@@ -397,6 +397,25 @@ public sealed partial class CSharpCodeGenerationService
                 Strings.CodeGen_Warning_SyncSchemaQualifiedTables,
                 model.SyncSchemaQualifiedTableNames
             );
+
+            // 図の同期の対象にしない印で外した表を名指しする（記述子・トリガーを作らない。通常のテーブルとしては生成される）
+            AddListInfo(
+                diagnostics,
+                Strings.CodeGen_Info_SyncFlaggedTables,
+                model
+                    .SyncFlaggedTables.Select(table =>
+                        $"{table.TableName} ({table.EntityClassName})"
+                    )
+                    .ToList()
+            );
+
+            // 同期する表が印の表を本物の外部キーで参照するとき、親の行が端末とサーバーで別々に入ることを名指しする
+            AddListDiagnostic(
+                diagnostics,
+                GenerationDiagnostic.Warning,
+                Strings.CodeGen_Warning_SyncReferencesFlaggedParent,
+                model.SyncReferencesToFlaggedParents
+            );
         }
         // 出力ファイルの構成（非分割=1 ファイル、分割=カテゴリごと、マルチ方言=契約＋方言別実装）を決め、
         // 各ファイルを範囲を絞って描画する。1 ファイルに複数スペック（非分割マルチ方言）が対応する場合は連結する。
@@ -1266,11 +1285,10 @@ public sealed partial class CSharpCodeGenerationService
             );
         }
 
-        // 対象は「Repository 契約が生成される（単一主キーの）スキーマ修飾でないテーブル」。rowversion 列の有無は
-        // モード素材であって対象かどうかを決めない（版なしテーブルは後勝ちランでのみ同期される）
-        var hasEligibleTable = diagram.Entities.Any(entity =>
-            entity.Columns.Count(column => column.IsPrimaryKey) == 1
-            && !CSharpGenerationModelBuilder.IsSchemaQualifiedTable(entity)
+        // 対象の判定は記述子を作る絞り込みと同じ 1 つ（主キーが 1 列・スキーマ修飾でない・同期の対象にしない印が無い）。
+        // rowversion 列の有無はモード素材であって対象かどうかを決めない（版なしテーブルは後勝ちランでのみ同期される）
+        var hasEligibleTable = diagram.Entities.Any(
+            CSharpGenerationModelBuilder.IsSyncEligibleTable
         );
 
         if (!hasEligibleTable)

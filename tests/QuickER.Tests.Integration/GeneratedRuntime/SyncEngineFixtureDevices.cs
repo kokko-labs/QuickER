@@ -85,7 +85,7 @@ internal sealed class SyncFixtureEngineDevice : IDisposable
         try
         {
             _ = local.Ensure(local.AllTableNames);
-            var guard = new S.SyncLocalTrackingGuard(S.GeneratedSyncTables.All);
+            var guard = new S.SyncLocalTrackingGuard(S.GeneratedSyncTables.All, []);
             var factory = new SS.ObservedSqlConnectionFactory(
                 new LightJournalSyncConnectionFactory(local.ConnectionString),
                 guard.OnStateChange
@@ -171,7 +171,7 @@ internal sealed class SyncVoFixtureEngineDevice : IDisposable
         try
         {
             _ = local.Ensure(local.AllTableNames);
-            var guard = new V.SyncLocalTrackingGuard(V.GeneratedSyncTables.All);
+            var guard = new V.SyncLocalTrackingGuard(V.GeneratedSyncTables.All, []);
             var factory = new VS.ObservedSqlConnectionFactory(
                 new LightJournalSyncVoConnectionFactory(local.ConnectionString),
                 guard.OnStateChange

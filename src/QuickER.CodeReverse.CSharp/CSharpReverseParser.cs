@@ -39,6 +39,8 @@ namespace QuickER.CodeReverse.CSharp;
 ///     名前付き引数 <c>IsLogical = true</c> はどちらかの側にあれば論理のリレーション（<see cref="Relationship.IsLogical"/>）、
 ///     子の側のナビゲーション（<c>isParentReference</c> が <c>false</c>）の <c>cascade</c> が <c>false</c> なら
 ///     グラフ保存の対象にしないリレーション（<see cref="Relationship.ExcludeFromGraphSave"/>）</item>
+///   <item>同期の対象にしない印＝クラスレベルの <c>[ExcludedFromSync]</c>（属性があれば <see cref="Entity.ExcludeFromSync"/>。
+///     リテラルの属性だけから読み、継承・ほかの partial の宣言からは推し量らない）</item>
 /// </list>
 /// </para>
 /// <para>
@@ -151,6 +153,8 @@ public sealed class CSharpReverseParser
                         "DbTableMeta",
                         "Description"
                     ) ?? string.Empty,
+                // 同期の対象にしない印は属性があるかだけで読む（引数を持たない。名前は単純名で照合）
+                ExcludeFromSync = HasAttribute(classDecl.AttributeLists, "ExcludedFromSync"),
             };
 
             var columnIndex = new Dictionary<string, Column>(SchemaNames.Comparer);

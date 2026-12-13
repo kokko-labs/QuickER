@@ -13,6 +13,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **EditModel の `ValidateUniqueAsync` の戻り値が `bool` から `UniquenessCheckResult` になりました** — `Unique`・`Duplicate`・`NotConfirmed`（照会中に値が変わった）を返します。`if (await model.ValidateUniqueAsync(repository))` は `== UniquenessCheckResult.Unique` と比べ、否定は `!= UniquenessCheckResult.Unique` へ書き換えます
 - **`SaveAsync` が `SaveOptions` を受けて `SaveResult` を返すようになりました** — カスケード・`insertWhenUpdateMissing`・`mode` の引数は `SaveOptions` のプロパティ（`new SaveOptions { CascadeDelete = false }` など）へ移りました。保存件数は戻り値の `Count` で読み、`Skipped` は Save フックが飛ばした操作を名指します
 - **Save フックの `BeforeSaveAsync` が `bool` でなく `SaveHookDecision` を返すようになりました** — `true` は `SaveHookDecision.Proceed`、`false` は `SaveHookDecision.Skip(理由)` へ書き換えます。理由は `SaveResult.Skipped` に載ります
+- **`SyncLocalTrackingGuard` が、同期のトリガーを落とす表の名前を 2 つめの引数に取るようになりました** — ガードを手で組むコードは、図で同期の対象にしないテーブルのローカルの名前（無ければ空の並び）を渡してください。`AddGeneratedSyncEngine` は渡し済みです
 
 #### インポート・エクスポート
 
@@ -22,7 +23,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 #### 図の編集
 
-- **テーブルに同期の対象にしない印を付けられるようになりました** — プロパティパネル・`set_entity_property` の `exclude_from_sync`・Excel 定義書のテーブル一覧の同期の列で印を付けて運び、DBML・Mermaid は落とすことを告知します。生成する同期のコードはまだ印を読みません
+- **テーブルに同期の対象にしない印を付けられるようになりました** — プロパティパネル・`set_entity_property` の `exclude_from_sync`・Excel 定義書のテーブル一覧の同期の列・C# リバースで印を付けて運び、DBML・Mermaid は落とすことを告知します。生成する同期のコードは印のテーブルを扱わず、前の生成が張ったトリガーを落とします
 
 #### 生成コード
 

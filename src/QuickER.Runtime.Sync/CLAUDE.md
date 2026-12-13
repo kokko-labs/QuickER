@@ -25,6 +25,7 @@
   - 判定の正本は `CSharpGenerationModelBuilder.IsSchemaQualifiedTable`（同期できる表の判定もこれを通す）。
   - 外さないと、トリガーを張れない表を記述子に持つエンジンが生成され、実行時に初めて止まる。
   - ガード：`CodegenCaseTests` の行 `diag-sync-schema-qualified-table-excluded-with-warning`・`diag-sync-only-schema-qualified-tables-is-error`・`diag-sync-schema-qualified-table-without-sync-support-no-warning`。
+- **図で同期の対象にしない印（`Entity.ExcludeFromSync`）の表は同期の対象から外し、Info `CodeGen_Info_SyncFlaggedTables` で名指しする**（スキーマ修飾の Warning には数えない）。印の表は記述子を持たないが、main の DB にあるので参照元（`LocalReferences`・`UnlistedReferencingTableNames`）には数える。同期する表が DB の持つ外部キーで印の表を参照すれば Warning `CodeGen_Warning_SyncReferencesFlaggedParent` で「子 → 親」を名指しする（親の行は運ばれない。論理の外部キーは名指ししない）。判定の正本と生成物の形は `src/QuickER.CodeGen.CSharp/CLAUDE.md`「同期の対象の判定」、実行時の片付けは「図で同期の対象にしない表の片付け」。
 - 主キーの列に NULL 許容の印がある表も対象にする。C# 生成は主キーの列を NOT NULL とみなすので、記述子の `ReadKey` はほかの表と同じく NULL を許さないキーの型を読む（正本は `src/QuickER.CodeGen.CSharp/CLAUDE.md`「主キーの列の NULL 許容」。ガード：`CodegenCaseTests` の行 `compile-nullable-primary-key-sync` / `compile-nullable-primary-key-sync-string-value-objects`）。
 - 同期対象の表の主キーが固定長の文字列（nchar / char）なら `CodeGen_Warning_SyncFixedLengthStringPrimaryKeys` で「表.列（型）」を名指しし、可変長の型を勧める。
   - 理由：SQL Server は値を宣言長まで空白で詰めて返すので、ローカルで作った行のキーが同期の後に空白詰めのキーへ置き換わり、詰めていないキーを参照する子の行があると 2 行のまま収束しない（キーの序数照合では直せない）。
@@ -124,10 +125,28 @@
   - スコープの `SyncEngine` を、包んだ接続ファクトリの `SqliteLocalRowStore` と、外部キーの順の `SyncTable<,>`（記述子と DI から引く差分ソース）で組む。差分ソースの登録を忘れると、エンジンの解決が無い差分ソースで失敗する。
   - **`AddGeneratedSyncEngine` の後でローカルの接続ファクトリを登録し直した構成は、エンジンを組むときに名指しの `InvalidOperationException`**（`ObservedLocalConnectionFactory`）。登録し直した接続ファクトリの接続は確認を通らず、ローカルの変更が記録されないまま同期が成功し続けるため。
   - ほかのキーの接続ファクトリを、包んだローカルの接続ファクトリへ向け直す登録（docs の「Switching the backend in a desktop app」の端末だけのモードの "server"）は、`AddGeneratedSyncEngine` の前でも後でもよい。向け直しはコンテナを組んだ後に解決され、エンジンが断るのはローカルのキーの登録し直しだけのため。向け直したキーの Repository と実行器の接続も開くたびの確認を通るので、トリガーを張り、残った適用中の印を戻してから書く。
-  - 構築時の除外（`excludeFromSync`）はローカル専用の宣言：その表はエンジンの表に入らず（どの実行も降ろさず・削除を伝搬せず・洗い替えで置き換えない）、トリガーを張らないので行は記録されない。前の登録が張ったトリガーは外さない（記録は続くが送られない）。同期しない型の名前と、全部の表を除外する指定は、登録時に `ArgumentException` で断る。ラン単位の除外は `SyncOptions.ExcludedEntityTypes` で別物。
+  - 図で同期の対象にしない表はそもそも記述子が無く、登録はその表のローカルの名前（`DiagramExcludedTableNames`）をガードの 2 つめの引数に渡す（「図で同期の対象にしない表の片付け」）。
+  - 構築時の除外（`excludeFromSync`）は図を変えずにある構成だけで外す宣言：その表はエンジンの表に入らず（どの実行も降ろさず・削除を伝搬せず・洗い替えで置き換えない）、トリガーを張らないので行は記録されない。前の登録が張ったトリガーは外さない（記録は続くが送られない）。同期しない型の名前・図で同期の対象にしない型（`DiagramExcludedEntityTypes`。先に断り、メッセージで型を名指す）・全部の表を除外する指定は、登録時に `ArgumentException` で断る（判定は `ValidatedSyncExclusions` の 1 か所）。ラン単位の除外は `SyncOptions.ExcludedEntityTypes` で別物。
 - keyed の Repository の登録（`AddGenerated{方言}Repositories` の keyed 版）の `SqlExecutor` と Repository は、接続ファクトリを DI から引く（`GetRequiredKeyedService<ISqlConnectionFactory>(key)`）。包んだ接続ファクトリが keyed の Repository の書き込みにも効くための前提（`_06` の側の事実）。ガード：`CodegenCaseTests` の行 `exec-keyed-repositories-use-connection-factory-registered-later`。
 - 表ごとの DI は型引数付きヘルパー（`AddDirectSource` / `AddHttpSource` の 1 行／エンティティ）。
 - ガード：`table:SyncTriggerGuard`（行 `di-unkeyed-registration-records-repository-writes`・`di-keyed-registration-records-repository-writes`・`di-local-only-server-key-writes-through-local-factory`・`di-instance-registered-connection-factory-is-wrapped`・`di-connection-factory-registered-after-sync-engine-is-refused`・`di-no-local-connection-factory-is-refused`・`di-excluded-table-gets-no-trigger-and-is-not-recorded`・`di-excluded-table-rows-referring-to-scope-refuse-refresh`・`di-excluding-everything-is-refused`・`di-unknown-exclusion-is-refused`・`di-tables-created-on-first-connection-are-recorded-from-next-connection`・`di-sync-through-registered-engine-uploads-and-downloads`）と、構成の行列（`SyncSupportConfigMatrixRuntimeTests`・影響の地図の名前 `SyncModel/Config`＝非 keyed と keyed・インスタンスの登録を含む登録の形と除外の組み合わせ）。
+
+## 図で同期の対象にしない表の片付け
+
+図の印で同期から外した表（生成の `DiagramExcludedTableNames`）は、前の生成が張ったトリガーと記録した状態を開くたびの確認が落とす。`excludeFromSync` の表は落とさない。
+
+- 外す道は 3 層で、片付けるのは図の印の層だけ。
+  - 図の印：生成時に外す（記述子もトリガーも作らない）。どの構成でも同期しないと決めた表なので、残り物を落とす。
+  - `excludeFromSync`：ある構成だけで外す。同じ DB をほかの構成が同期しているかもしれないので、前の登録のトリガーを残す（記録は続くが送られない）。
+  - `SyncOptions.ExcludedEntityTypes`：1 回の実行だけで外す。トリガーは記録を続け、次の対象の実行が送る。
+- ガード（`SyncLocalTrackingGuard(tables, diagramExcludedTableNames)`）の 2 つめの引数は省略できない。ガードを組むのは `AddGeneratedSyncEngine` の 1 か所で、`AddGeneratedSyncSupport` はそれを呼ぶ。
+- 2 段目（`SyncLocalTracking.HasExpectedState`）は、落とす表に名前が `quicker_sync_` で始まるトリガーか、`quicker_sync_row`・`quicker_sync_table` の行があれば「そろっていない」と答え、3 段目（`EnsureExpected`）が同じ書き込みのトランザクションの中でトリガーと 2 つの表の行を消す。未送信の変更も消える（その表をもう送らないため。後でまた同期すると、サーバーの内容から始まる）。
+  - トリガーは `tbl_name` を大文字小文字を区別せずに引き、名前の前置きも大文字小文字を区別しない。状態の表の行も `COLLATE NOCASE` で消す。SQLite は `tbl_name` に `CREATE TRIGGER` で書いた綴りを残すので、序数で引くと別の綴りで張った残りを落とさない。
+  - 前置きで始まらないトリガー（利用者が張ったもの）は落とさない。
+  - 覚える鍵の定義のハッシュ（`DefinitionHash`）は落とす表の名前を含む。表の集合が同じで落とす表だけ違うガードが互いの「そろっている」を使わない。
+  - 印の表がローカルの DB に無ければ何もしない。名前がスキーマ修飾の印の表は main の表でなくトリガーを張れないので、落とす表に数えない（`CSharpSyncFlaggedTableModel.DropsLocalTracking`）。
+- 壊すと：印を付ける前に同期していた表のトリガーが残り、送られない記録が溜まり続け、状態の表の行が後で同じ名前の表を同期し直したときの判定を狂わせる。`excludeFromSync` の表まで落とすと、同じ DB を同期しているほかの構成の未送信の変更が消える。
+- ガード：`table:SyncTriggerGuard`（行 `guards-with-different-table-sets-both-drop-flagged-triggers`＝表の集合の違う 2 つのガードがどちらも別の綴りの残りを落とす・`di-diagram-flagged-table-gets-no-trigger-and-is-not-recorded`・`di-diagram-flagged-table-leftover-triggers-are-dropped`〔`excludeFromSync` の表の未送信は残る〕・`di-diagram-flagged-table-rows-referring-to-scope-refuse-refresh`・`di-excluding-diagram-flagged-type-is-refused`）・`CodegenCaseTests` の行 `exec-sync-flagged-table-triggers-and-state-rows-dropped-on-open`・`exec-sync-flagged-names-in-definition-hash-repair-leftover-rows`・`exec-sync-flagged-types-refused-in-exclusions`。mutation 実証済み（登録が空の名前を渡す・`excludeFromSync` の名前も落とす・印の型の断りを飛ばす・トリガーの引き当てを大文字小文字を区別する・状態の行の削除を大文字小文字を区別する）。
 
 ## 段の順と適用
 

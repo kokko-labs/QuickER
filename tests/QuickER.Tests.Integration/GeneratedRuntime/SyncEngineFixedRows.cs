@@ -4137,12 +4137,15 @@ internal static partial class SyncEngineFixedRows
         }.ToString();
         var factory = new Sqlite.ObservedSqlConnectionFactory(
             new Sqlite.SqlConnectionFactory(connectionString),
-            new SyncLocalTrackingGuard(GeneratedSyncTables.All).OnStateChange
+            new SyncLocalTrackingGuard(GeneratedSyncTables.All, []).OnStateChange
         );
         var nextFactory = nextByOtherGuard
             ? new Sqlite.ObservedSqlConnectionFactory(
                 new Sqlite.SqlConnectionFactory(connectionString),
-                new SyncLocalTrackingGuard(GeneratedSyncTables.All.Take(2).ToList()).OnStateChange
+                new SyncLocalTrackingGuard(
+                    GeneratedSyncTables.All.Take(2).ToList(),
+                    []
+                ).OnStateChange
             )
             : factory;
 

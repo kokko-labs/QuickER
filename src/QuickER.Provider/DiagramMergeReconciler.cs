@@ -37,16 +37,9 @@ public static class DiagramMergeReconciler
     /// <param name="importedRelationships">取込結果のリレーション（参照 Id をその場で書き換える）</param>
     /// <param name="preserveExistingMemo">一致エンティティの Memo に現在図の値を温存するか（DB=true / Excel=false）</param>
     /// <param name="importCarriesDiagramOnlyFlags">
-    /// 取込側が図だけの印（論理の制約の印 <see cref="Relationship.IsLogical"/>・<see cref="UniqueConstraint.IsLogical"/> と、
-    /// グラフ保存の対象にしない印 <see cref="Relationship.ExcludeFromGraphSave"/>）を運ぶか
-    /// （Excel 定義書と C# リバース=true。DB=false＝現在図の印を保つ）
-    /// </param>
-    /// <param name="importCarriesSyncExclusion">
-    /// 取込側がテーブルの同期の対象にしない印（<see cref="Entity.ExcludeFromSync"/>）を運ぶか
-    /// （Excel 定義書=true。DB と C# リバース=false＝現在図の印を保つ）。
-    /// 既定を false にするのは、引数を渡し忘れた取込が現在図の印を保つ側に倒れるため（true の既定は、印を運ばない取込の
-    /// 偽の印で現在図の印を黙って外す）。図だけの印の引数（<paramref name="importCarriesDiagramOnlyFlags"/>）と分けるのは、
-    /// C# リバースが論理の制約・グラフ保存の印を運ぶ一方で、同期の印を運ばないため
+    /// 取込側が図だけの印（論理の制約の印 <see cref="Relationship.IsLogical"/>・<see cref="UniqueConstraint.IsLogical"/>・
+    /// グラフ保存の対象にしない印 <see cref="Relationship.ExcludeFromGraphSave"/>・テーブルの同期の対象にしない印
+    /// <see cref="Entity.ExcludeFromSync"/>）を運ぶか（Excel 定義書と C# リバース=true。DB=false＝現在図の印を保つ）
     /// </param>
     /// <returns>Id 書換え済みのエンティティ・リレーションと、生存クエリ・壊れクエリの一覧・説明上書き件数</returns>
     public static DiagramMergeResult Reconcile(
@@ -54,8 +47,7 @@ public static class DiagramMergeReconciler
         IReadOnlyList<Entity> importedEntities,
         IReadOnlyList<Relationship> importedRelationships,
         bool preserveExistingMemo,
-        bool importCarriesDiagramOnlyFlags = false,
-        bool importCarriesSyncExclusion = false
+        bool importCarriesDiagramOnlyFlags = false
     )
     {
         // 取込結果 Id → 現在図 Id の対応表（エンティティ・列）と、Memo 温存用の現在図エンティティ参照
@@ -175,25 +167,20 @@ public static class DiagramMergeReconciler
         var relationshipIdMap = MapRelationshipIds(current.Relationships, importedRelationships);
 
         // 論理の制約は DB に作らないので、DB の取込には現れない。現在図の論理の制約を保つ。
-        // グラフ保存の対象にしない印も DB は運ばないので、現在図の印を保つ
-        // （Excel 定義書と C# リバースは両方の印を書くので、取込側の印をそのまま採る）
+        // グラフ保存の対象にしない印・同期の対象にしない印も DB は運ばないので、現在図の印を保つ
+        // （Excel 定義書と C# リバースはどの印も書くので、取込側の印をそのまま採る）
         var mergedRelationships = importedRelationships;
 
         if (!importCarriesDiagramOnlyFlags)
         {
             KeepGraphSaveExclusions(current, importedRelationships);
+            KeepSyncExclusions(current, importedEntities);
             KeepLogicalUniqueConstraints(current, importedEntities);
             mergedRelationships = KeepLogicalRelationships(
                 current,
                 importedEntities,
                 importedRelationships
             );
-        }
-
-        // 同期の対象にしない印も DB は運ばないので、現在図の印を保つ（Excel 定義書だけが印を運ぶ）
-        if (!importCarriesSyncExclusion)
-        {
-            KeepSyncExclusions(current, importedEntities);
         }
 
         // 現在図のクエリを、マージ後の図で Guid 参照が解決できるかで生存/壊れに振り分ける

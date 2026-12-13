@@ -4,7 +4,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.Gui.Services.FormatRoundTrip;
 
 /// <summary>
-/// 同期の対象にしない表の印のマージの行（DB 取込と C# リバースは現在の図の印を保ち、Excel 定義書は取込の印を採る。
+/// 同期の対象にしない表の印のマージの行（DB 取込は現在の図の印を保ち、Excel 定義書と C# リバースは取込の印を採る。
 /// src/QuickER.Provider/CLAUDE.md「論理の制約と差分」）
 /// </summary>
 internal static partial class FormatMergeRows
@@ -35,21 +35,12 @@ internal static partial class FormatMergeRows
                 .Expect(e => e.Merged.None("SyncExcluded *")),
             Merge(
                     FormatMergePath.Reconcile,
-                    "merge-reconcile-diagram-only-flags-import-keeps-sync-exclusion",
-                    "論理の印とグラフ保存の印を運ぶ取込でも、同期の対象にしない印を運ばない取込（C# リバース）は現在の図の印を保つ（2 つの引数は別々に効く）"
+                    "merge-reconcile-sync-exclusion-flag-from-carrying-import-replaces-current",
+                    "図だけの印を運ぶ取込（Excel 定義書・C# リバース）は同期の対象にしない印も取込の印を採り、現在の図の印を保たない（構造の指紋は印の違いだけでも数える）"
                 )
                 .Current(() => SyncDiagram(excluded: true))
                 .Imported(() => SyncDiagram(excluded: false))
                 .ImportCarriesDiagramOnlyFlags()
-                .Expect(e => e.Merged.Single("SyncExcluded Parent")),
-            Merge(
-                    FormatMergePath.Reconcile,
-                    "merge-reconcile-sync-exclusion-flag-from-carrying-import-replaces-current",
-                    "同期の対象にしない印を運ぶ取込（Excel 定義書）は取込の印を採り、現在の図の印を保たない（構造の指紋は印の違いだけでも数える）"
-                )
-                .Current(() => SyncDiagram(excluded: true))
-                .Imported(() => SyncDiagram(excluded: false))
-                .ImportCarriesSyncExclusion()
                 .Expect(e =>
                 {
                     e.Merged.None("SyncExcluded *");
@@ -86,15 +77,32 @@ internal static partial class FormatMergeRows
                 .Current(() => SyncDiagram(excluded: false))
                 .Imported(() => SyncDiagram(excluded: true))
                 .Expect(e => e.Merged.Single("SyncExcluded Parent")),
-            // 製品の C# リバース（CodeReverseCommandService）が同期の対象にしない印を運ばない取込として Reconcile を呼ぶこと
+            // 製品の C# リバース（CodeReverseCommandService）が同期の対象にしない印を運ぶ取込として Reconcile を呼び、
+            // 生成コードがエンティティクラスの [ExcludedFromSync] で印を運ぶこと
             Merge(
                     FormatMergePath.CSharpReverse,
-                    "merge-csharp-sync-exclusion-flag-kept-from-current",
-                    "C# リバースのマージ取込: 生成コードは同期の対象にしない印を刻まないので、取り込んでも現在の図の印を保つ"
+                    "merge-csharp-sync-exclusion-carried-by-code-is-kept",
+                    "C# リバースのマージ取込: 同期の対象にしない表を持つ図の生成コードを取り込み直すと、印がそのまま残る"
                 )
                 .Current(() => SyncDiagram(excluded: true))
                 .Imported(() => SyncDiagram(excluded: true))
                 .Expect(e => e.Merged.Count("SyncExcluded *", 1).Single("SyncExcluded Parent")),
+            Merge(
+                    FormatMergePath.CSharpReverse,
+                    "merge-csharp-sync-exclusion-cleared-in-code-replaces-current",
+                    "C# リバースのマージ取込: [ExcludedFromSync] の無いコードを取り込むと、現在の図の印を保たずに取込の印を採る"
+                )
+                .Current(() => SyncDiagram(excluded: true))
+                .Imported(() => SyncDiagram(excluded: false))
+                .Expect(e => e.Merged.None("SyncExcluded *")),
+            Merge(
+                    FormatMergePath.CSharpReverse,
+                    "merge-csharp-sync-exclusion-set-in-code-is-taken",
+                    "C# リバースのマージ取込: 現在の図で印の無い表に [ExcludedFromSync] を刻んだコードを取り込むと、取込の印を採る"
+                )
+                .Current(() => SyncDiagram(excluded: false))
+                .Imported(() => SyncDiagram(excluded: true))
+                .Expect(e => e.Merged.Single("SyncExcluded Parent")),
         ];
 
     /// <summary>表 Parent と Child の図（<see cref="FormatShapeRows.SyncExclusionDiagram"/>）。Parent に <paramref name="excluded"/> の同期の対象にしない印を付ける</summary>

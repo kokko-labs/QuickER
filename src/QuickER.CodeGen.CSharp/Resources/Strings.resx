@@ -248,7 +248,7 @@
     <value>Sync support requires the QuickER repository implementations to be generated (GenerateRepositories), because the sync engine reads and writes through them.</value>
   </data>
   <data name="CodeGen_Error_SyncSupportRequiresEligibleTables" xml:space="preserve">
-    <value>Sync support found no table to synchronise: a table takes part only when a repository contract is generated for it (a single primary-key column).</value>
+    <value>Sync support found no table to synchronise: a table takes part only when a repository contract is generated for it (a single primary-key column), its name is not schema-qualified, and the diagram does not mark it "exclude from sync".</value>
   </data>
   <data name="CodeGen_Info_SyncSupportUnboundedBinaryColumns" xml:space="preserve">
     <value>The following unbounded binary columns of the synchronised tables are not carried by an ordinary sync run, because the row transfer leaves them out: a downloaded row arrives without them and an uploaded row is sent without them. Set SyncOptions.IncludeUnboundedBinary (and SyncRefreshOptions.IncludeUnboundedBinary) to copy them column by column as well:{0}</value>
@@ -288,6 +288,12 @@
   </data>
   <data name="CodeGen_Warning_SyncSchemaQualifiedTables" xml:space="preserve">
     <value>The following tables are left out of the sync support because their names are schema-qualified: on SQLite such a table lives in an attached database, where the local change tracking cannot follow it. They are still generated as ordinary tables:{0}</value>
+  </data>
+  <data name="CodeGen_Info_SyncFlaggedTables" xml:space="preserve">
+    <value>The following tables are left out of the sync support because the diagram marks them "exclude from sync": they get no sync descriptor and no change-tracking triggers, and the generated registration drops triggers an earlier version left on them. They are still generated as ordinary tables:{0}</value>
+  </data>
+  <data name="CodeGen_Warning_SyncReferencesFlaggedParent" xml:space="preserve">
+    <value>The following synchronised tables reference, with a foreign key the database enforces, a table the diagram excludes from sync. The parent rows are not synchronised, so each device and the server must hold the same parent rows by other means; otherwise an upload is refused by the server's foreign key, or a downloaded row has no parent on the device (child -> parent):{0}</value>
   </data>
   <data name="CodeGen_Warning_GuidKeyColumnShorterThanGuid" xml:space="preserve">
     <value>The GUID key primary key column '{0}' is declared as {1} characters, which is shorter than the {2} characters produced by the parameterless Create(). Auto-numbering always fails length validation at run time; widen the column, or supply a shorter key explicitly instead of auto-numbering.</value>

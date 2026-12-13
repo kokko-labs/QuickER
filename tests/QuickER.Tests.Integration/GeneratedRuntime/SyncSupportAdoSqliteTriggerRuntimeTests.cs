@@ -155,13 +155,17 @@ public sealed class SyncSupportAdoSqliteTriggerRuntimeTests
         var guard = harness.CreateGuard(
             input.GuardTables,
             input.Inner,
-            input.ConnectionString?.Invoke(harness)
+            input.ConnectionString?.Invoke(harness),
+            input.RemovedTables
         );
         await using var ctx = new SyncTriggerGuardContext(harness, guard);
 
         if (input.Prepared)
         {
-            var setup = harness.CreateGuard(input.GuardTables);
+            var setup = harness.CreateGuard(
+                input.GuardTables,
+                removedTableNames: input.RemovedTables
+            );
             (await SyncTriggerGuardContext.TryOpenAsync(setup.CreateConnection, Ct))
                 .Should()
                 .BeNull($"行 {id} の準備で張る");

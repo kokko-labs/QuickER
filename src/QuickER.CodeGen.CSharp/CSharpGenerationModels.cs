@@ -37,6 +37,16 @@ internal sealed class CSharpGenerationModel
     public IReadOnlyList<string> SyncSchemaQualifiedTableNames { get; init; } = [];
 
     /// <summary>
+    /// 同期の対象にしない印で同期から外した表（Repository 契約を持つ印の表）。FK トポロジカル順。同期を生成しないときは空
+    /// </summary>
+    public IReadOnlyList<CSharpSyncFlaggedTableModel> SyncFlaggedTables { get; init; } = [];
+
+    /// <summary>
+    /// 同期の対象の表が同期の対象にしない印の表を本物の外部キーで参照する組（「子 -> 親」の行）。同期を生成しないときは空
+    /// </summary>
+    public IReadOnlyList<string> SyncReferencesToFlaggedParents { get; init; } = [];
+
+    /// <summary>
     /// クエリ糖衣の静的クラス（<c>SqlQueryExtensions</c>）の整形済み全文。Repository 契約が出ない構成では空文字
     /// </summary>
     /// <remarks>
@@ -78,6 +88,24 @@ internal sealed record CSharpOpenApiModel(
     /// <summary>OpenAPI の変換を生成しないときの空の表</summary>
     public static CSharpOpenApiModel Empty { get; } =
         new(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
+}
+
+/// <summary>同期の対象にしない印で同期から外した 1 つの表（Repository 契約を持つ印の表）の生成モデル</summary>
+internal sealed class CSharpSyncFlaggedTableModel
+{
+    /// <summary>図のテーブル名（診断の名指しに使う・エスケープしていない）</summary>
+    public required string TableName { get; init; }
+
+    /// <summary>Entity クラス名（登録が断る型の名指しに使う）</summary>
+    public required string EntityClassName { get; init; }
+
+    /// <summary>ローカルの表の名前（C# リテラルへ埋め込むためエスケープ済み）</summary>
+    public required string LocalTableName { get; init; }
+
+    /// <summary>
+    /// 開くたびの確認がこの表の同期のトリガーと状態の行を落とすか（名前がスキーマ修飾でない＝main の DB の表）
+    /// </summary>
+    public required bool DropsLocalTracking { get; init; }
 }
 
 /// <summary>1 つの同期対象テーブル（Repository 契約を持つ単一主キーのテーブル）の生成モデル</summary>
@@ -521,6 +549,15 @@ internal sealed class CSharpClassModel
     /// 順序を明示していない図・単一列の主キー・宣言順どおりの図の生成物は変わらない。
     /// </remarks>
     public string PrimaryKeyOrderArgument { get; init; } = string.Empty;
+
+    /// <summary>
+    /// 図がこの表に同期の対象にしない印（<see cref="Entity.ExcludeFromSync"/>）を付けているか（真なら <c>[ExcludedFromSync]</c> を刻む）
+    /// </summary>
+    /// <remarks>
+    /// 刻むのは <c>IncludeDataAnnotations</c> と同期のオプションに依らない。C# リバースが印を読み戻す唯一の手がかりなので、
+    /// オプションで消えると取り込み直したときに図の印が消える。
+    /// </remarks>
+    public bool ExcludeFromSync { get; init; }
 }
 
 /// <summary>エンティティの 1 スカラープロパティに対応する生成モデル</summary>

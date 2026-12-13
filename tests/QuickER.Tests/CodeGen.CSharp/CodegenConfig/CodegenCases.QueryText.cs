@@ -1072,7 +1072,10 @@ internal static partial class CodegenCases
                         "GeneratedSyncServiceCollectionExtensions",
                         "AddGeneratedSyncEngine",
                         "SyncLocalTrackingGuard",
-                        ["synchronised"]
+                        [
+                            "synchronised",
+                            "GeneratedSyncServiceCollectionExtensions.DiagramExcludedTableNames",
+                        ]
                     ),
                     Creates(
                         "GeneratedSyncServiceCollectionExtensions",
@@ -3408,6 +3411,435 @@ internal static partial class CodegenCases
         return diagram;
     }
 
+    /// <summary>SyncFixture の図で同期の対象にしない印を付けた表の名前（ローカルの表名）</summary>
+    private static readonly string[] QueryText_SyncFlaggedTables = ["sync_drafts", "sync_settings"];
+
+    /// <summary>
+    /// 生成物の登録が持つ印の表の名前（<c>DiagramExcludedTableNames</c>）を読み、図の印の表と同じ集合でなければ問題に積む
+    /// </summary>
+    private static string[] QueryText_SyncFlaggedNames(Assembly assembly, List<string> problems)
+    {
+        var extensions = ProbeKit.Type(assembly, "GeneratedSyncServiceCollectionExtensions");
+        var names = (string[])ProbeKit.GetStaticField(extensions, "DiagramExcludedTableNames");
+
+        if (!names.Order(StringComparer.Ordinal).SequenceEqual(QueryText_SyncFlaggedTables))
+        {
+            problems.Add(
+                $"DiagramExcludedTableNames が [{string.Join(", ", names)}]（期待 [{string.Join(", ", QueryText_SyncFlaggedTables)}]）"
+            );
+        }
+
+        return names;
+    }
+
+    /// <summary>接続の SQL の文 1 つを流す</summary>
+    private static void QueryText_RunSql(
+        Microsoft.Data.Sqlite.SqliteConnection connection,
+        string sql
+    )
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>接続の SQL の文 1 つを流し、最初の列の整数を返す</summary>
+    private static long QueryText_ScalarSql(
+        Microsoft.Data.Sqlite.SqliteConnection connection,
+        string sql
+    )
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return Convert.ToInt64(
+            command.ExecuteScalar(),
+            System.Globalization.CultureInfo.InvariantCulture
+        );
+    }
+
+    /// <summary>印の表（大文字小文字を区別しない）の行の状態が状態の表 2 つに何行あるか</summary>
+    private static long QueryText_FlaggedStateRows(
+        Microsoft.Data.Sqlite.SqliteConnection connection
+    ) =>
+        QueryText_ScalarSql(
+            connection,
+            "SELECT (SELECT COUNT(*) FROM quicker_sync_row WHERE table_name COLLATE NOCASE IN ('sync_drafts', 'sync_settings')) "
+                + "+ (SELECT COUNT(*) FROM quicker_sync_table WHERE table_name COLLATE NOCASE IN ('sync_drafts', 'sync_settings'))"
+        );
+
+    /// <summary>印の表（大文字小文字を区別しない）に張られた接頭辞 quicker_sync_trg_ のトリガーの数</summary>
+    private static long QueryText_FlaggedPrefixTriggers(
+        Microsoft.Data.Sqlite.SqliteConnection connection
+    ) =>
+        QueryText_ScalarSql(
+            connection,
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' "
+                + "AND tbl_name COLLATE NOCASE IN ('sync_drafts', 'sync_settings') "
+                + "AND lower(substr(name, 1, 17)) = 'quicker_sync_trg_'"
+        );
+
+    /// <summary>
+    /// 印の表を持つ図（SyncFixture）の生成物で、前の生成が印の表に残した接頭辞のトリガーと行の状態を、開くたびの確認
+    /// （<c>SyncLocalTrackingGuard.Check</c>）が 1 回の修復で落とすことを、実際の SQLite（図の SQLite 方言の DDL）で確かめる
+    /// </summary>
+    private static ExecCheck QueryText_SyncFlaggedLeftoversDroppedOnOpen() =>
+        new(
+            "flagged-leftovers-dropped-on-open",
+            assembly =>
+                ProbeKit.WithSqlite(
+                    assembly,
+                    SyncFixtureDefinition.BuildSqliteMirror(),
+                    (_, connectionString) =>
+                    {
+                        var problems = new List<string>();
+                        var names = QueryText_SyncFlaggedNames(assembly, problems);
+                        var all = QueryText_SyncDescriptors(assembly)
+                            .Select(item => item.Descriptor)
+                            .ToArray();
+                        var orders = all.Single(descriptor =>
+                            (string)ProbeKit.Get(descriptor, "TableName")! == "sync_orders"
+                        );
+                        var tracking = ProbeKit.Type(assembly, "SyncLocalTracking");
+                        using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+                            connectionString
+                        );
+                        connection.Open();
+                        ProbeKit.CallStatic(
+                            tracking,
+                            "Ensure",
+                            connection,
+                            QueryText_DescriptorList(assembly, all)
+                        );
+
+                        // 同期する表の行（記録される）と印の表の行を入れてから、前の生成の残りを作る：接頭辞のトリガー
+                        // 2 つ（片方は大文字の表名で張る）・接頭辞の無い利用者のトリガー・行の状態 2 行（片方は大文字）
+                        QueryText_RunSql(
+                            connection,
+                            "INSERT INTO sync_orders (order_id, customer_name) VALUES (7, 'seven')"
+                        );
+                        QueryText_RunSql(
+                            connection,
+                            "INSERT INTO sync_drafts (draft_id, order_id, memo) VALUES (1, 7, 'kept')"
+                        );
+                        QueryText_RunSql(
+                            connection,
+                            "INSERT INTO sync_settings (setting_id, value) VALUES (1, 'kept')"
+                        );
+                        QueryText_RunSql(
+                            connection,
+                            "CREATE TRIGGER quicker_sync_trg_sync_drafts_ai AFTER INSERT ON sync_drafts BEGIN SELECT 1; END"
+                        );
+                        QueryText_RunSql(
+                            connection,
+                            "CREATE TRIGGER QUICKER_SYNC_TRG_sync_settings_au AFTER UPDATE ON SYNC_SETTINGS BEGIN SELECT 1; END"
+                        );
+                        QueryText_RunSql(
+                            connection,
+                            "CREATE TRIGGER drafts_user_audit AFTER DELETE ON sync_drafts BEGIN SELECT 1; END"
+                        );
+                        QueryText_RunSql(
+                            connection,
+                            "INSERT INTO quicker_sync_row (table_name, \"key\", dirty, deleted, blob_columns, change_seq) "
+                                + "VALUES ('sync_drafts', 1, 1, 0, '', 1)"
+                        );
+                        QueryText_RunSql(
+                            connection,
+                            "INSERT INTO quicker_sync_table (table_name, anchor) VALUES ('SYNC_SETTINGS', NULL)"
+                        );
+
+                        var orderTriggers = QueryText_ScalarSql(
+                            connection,
+                            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'sync_orders'"
+                        );
+                        var guard = ProbeKit.Create(
+                            ProbeKit.Type(assembly, "SyncLocalTrackingGuard"),
+                            QueryText_DescriptorList(assembly, all),
+                            names
+                        );
+                        ProbeKit.Call(guard, "Check", connection);
+
+                        if (QueryText_FlaggedPrefixTriggers(connection) != 0)
+                        {
+                            problems.Add("確認の後も印の表に接頭辞のトリガーが残る");
+                        }
+
+                        if (QueryText_FlaggedStateRows(connection) != 0)
+                        {
+                            problems.Add("確認の後も印の表の行の状態が残る");
+                        }
+
+                        if ((int)ProbeKit.Get(guard, "RepairCount")! != 1)
+                        {
+                            problems.Add(
+                                $"確認の修復の回数が {ProbeKit.Get(guard, "RepairCount")}（期待 1）"
+                            );
+                        }
+
+                        if (
+                            QueryText_ScalarSql(
+                                connection,
+                                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name = 'drafts_user_audit'"
+                            ) != 1
+                        )
+                        {
+                            problems.Add("接頭辞の無い利用者のトリガーが消えた");
+                        }
+
+                        if (
+                            QueryText_ScalarSql(
+                                connection,
+                                "SELECT (SELECT COUNT(*) FROM sync_drafts) + (SELECT COUNT(*) FROM sync_settings)"
+                            ) != 2
+                        )
+                        {
+                            problems.Add("印の表の行が消えた");
+                        }
+
+                        var expectedOrderTriggers = (
+                            (IEnumerable)ProbeKit.CallStatic(tracking, "TriggersFor", orders)!
+                        )
+                            .Cast<object>()
+                            .Count();
+
+                        if (
+                            orderTriggers != expectedOrderTriggers
+                            || QueryText_ScalarSql(
+                                connection,
+                                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'sync_orders'"
+                            ) != expectedOrderTriggers
+                        )
+                        {
+                            problems.Add("同期する表 sync_orders のトリガーが変わった");
+                        }
+
+                        if (
+                            QueryText_ScalarSql(
+                                connection,
+                                "SELECT COUNT(*) FROM quicker_sync_row WHERE table_name = 'sync_orders' AND \"key\" = 7"
+                            ) != 1
+                        )
+                        {
+                            problems.Add("同期する表 sync_orders の行の状態が消えた");
+                        }
+
+                        // 落とした後は印の表への書き込みが記録されない
+                        QueryText_RunSql(
+                            connection,
+                            "INSERT INTO sync_drafts (draft_id, order_id, memo) VALUES (2, 7, 'after')"
+                        );
+
+                        if (QueryText_FlaggedStateRows(connection) != 0)
+                        {
+                            problems.Add("確認の後の印の表への挿入が行の状態に残る");
+                        }
+
+                        return Task.FromResult<IEnumerable<string>>(problems);
+                    }
+                )
+        );
+
+    /// <summary>
+    /// 印の表の名前が確認の定義のハッシュに入り、印の表の行の状態だけが残る DB（スキーマの版は動かない）を、名前を渡す確認が
+    /// 覚えた組で通さずに確かめ直して落とすことを、実際の SQLite で確かめる
+    /// </summary>
+    private static ExecCheck QueryText_SyncFlaggedNamesInDefinitionHash() =>
+        new(
+            "flagged-names-in-definition-hash",
+            assembly =>
+                ProbeKit.WithSqlite(
+                    assembly,
+                    SyncFixtureDefinition.BuildSqliteMirror(),
+                    (_, connectionString) =>
+                    {
+                        var problems = new List<string>();
+                        var names = QueryText_SyncFlaggedNames(assembly, problems);
+                        var all = QueryText_SyncDescriptors(assembly)
+                            .Select(item => item.Descriptor)
+                            .ToArray();
+                        var guardType = ProbeKit.Type(assembly, "SyncLocalTrackingGuard");
+                        using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+                            connectionString
+                        );
+                        connection.Open();
+
+                        object NewGuard(string[] excluded) =>
+                            ProbeKit.Create(
+                                guardType,
+                                QueryText_DescriptorList(assembly, all),
+                                excluded
+                            );
+
+                        (int Full, int Repair) Run(object guard)
+                        {
+                            ProbeKit.Call(guard, "Check", connection);
+                            return (
+                                (int)ProbeKit.Get(guard, "FullCheckCount")!,
+                                (int)ProbeKit.Get(guard, "RepairCount")!
+                            );
+                        }
+
+                        void Expect(
+                            string label,
+                            (int Full, int Repair) actual,
+                            int full,
+                            int repair
+                        )
+                        {
+                            if (actual != (full, repair))
+                            {
+                                problems.Add(
+                                    $"{label}: 全体の確認 {actual.Full} 回・修復 {actual.Repair} 回（期待 {full} 回・{repair} 回）"
+                                );
+                            }
+                        }
+
+                        // 名前を渡さない確認が張って覚える。行の状態を足してもスキーマの版は動かないので、同じ定義の
+                        // 確認は覚えた組で通す（対照）
+                        Expect("名前を渡さない最初の確認", Run(NewGuard([])), 1, 1);
+                        QueryText_RunSql(
+                            connection,
+                            "INSERT INTO quicker_sync_row (table_name, \"key\", dirty, deleted, blob_columns, change_seq) "
+                                + "VALUES ('Sync_Drafts', 1, 1, 0, '', 1)"
+                        );
+                        QueryText_RunSql(
+                            connection,
+                            "INSERT INTO quicker_sync_table (table_name, anchor) VALUES ('sync_settings', NULL)"
+                        );
+                        Expect("名前を渡さない 2 回目の確認", Run(NewGuard([])), 0, 0);
+
+                        if (QueryText_FlaggedStateRows(connection) != 2)
+                        {
+                            problems.Add("名前を渡さない確認が印の表の行の状態に触れた");
+                        }
+
+                        // 名前を渡す確認は定義が違うので覚えた組を使わず、行の状態だけでそろっていないと判定して落とす
+                        Expect("名前を渡す確認", Run(NewGuard(names)), 1, 1);
+
+                        if (QueryText_FlaggedStateRows(connection) != 0)
+                        {
+                            problems.Add("名前を渡す確認の後も印の表の行の状態が残る");
+                        }
+
+                        Expect("名前を渡す 2 回目の確認", Run(NewGuard(names)), 0, 0);
+
+                        // 行の状態が無く接頭辞のトリガーだけが残る印の表も、そろっていないと判定して落とす
+                        QueryText_RunSql(
+                            connection,
+                            "CREATE TRIGGER quicker_sync_trg_sync_settings_ai AFTER INSERT ON sync_settings BEGIN SELECT 1; END"
+                        );
+                        Expect("トリガーだけが残る DB の確認", Run(NewGuard(names)), 1, 1);
+
+                        if (QueryText_FlaggedPrefixTriggers(connection) != 0)
+                        {
+                            problems.Add(
+                                "トリガーだけが残る DB の確認の後も印の表に接頭辞のトリガーが残る"
+                            );
+                        }
+
+                        return Task.FromResult<IEnumerable<string>>(problems);
+                    }
+                )
+        );
+
+    /// <summary>
+    /// 生成した登録の除外の検証（<c>ValidatedSyncExclusions</c>）が、図で印を付けた表の型を専用の文で名指しして断ることを確かめる
+    /// </summary>
+    private static ExecCheck QueryText_SyncFlaggedTypesRefusedInExclusions() =>
+        new(
+            "flagged-types-refused-in-exclusions",
+            assembly =>
+            {
+                var problems = new List<string>();
+                var extensions = ProbeKit.Type(
+                    assembly,
+                    "GeneratedSyncServiceCollectionExtensions"
+                );
+                var draft = ProbeKit.Type(assembly, "SyncDraftEntity");
+                var setting = ProbeKit.Type(assembly, "SyncSettingEntity");
+                var note = ProbeKit.Type(assembly, "SyncNoteEntity");
+                var types = (Type[])
+                    ProbeKit.GetStaticField(extensions, "DiagramExcludedEntityTypes");
+
+                if (
+                    !types
+                        .Select(type => type.Name)
+                        .Order(StringComparer.Ordinal)
+                        .SequenceEqual(["SyncDraftEntity", "SyncSettingEntity"])
+                )
+                {
+                    problems.Add(
+                        $"DiagramExcludedEntityTypes が [{string.Join(", ", types.Select(type => type.Name))}]"
+                    );
+                }
+
+                string? Refusal(params Type[] excluded)
+                {
+                    try
+                    {
+                        ProbeKit.CallStatic(
+                            extensions,
+                            "ValidatedSyncExclusions",
+                            (object)excluded
+                        );
+                        return null;
+                    }
+                    catch (TargetInvocationException exception)
+                        when (exception.InnerException is ArgumentException argument)
+                    {
+                        return argument.Message;
+                    }
+                }
+
+                void ExpectRefusal(
+                    string label,
+                    Type[] excluded,
+                    string named,
+                    params string[] notNamed
+                )
+                {
+                    var message = Refusal(excluded);
+
+                    if (message is null || !message.Contains(named, StringComparison.Ordinal))
+                    {
+                        problems.Add($"{label}: 断りの文が「{message}」（期待「{named}」を含む）");
+                    }
+                    else if (
+                        notNamed.FirstOrDefault(name =>
+                            message.Contains(name, StringComparison.Ordinal)
+                        ) is
+                        { } extra
+                    )
+                    {
+                        problems.Add($"{label}: 断りの文「{message}」が {extra} を名指しする");
+                    }
+                }
+
+                ExpectRefusal(
+                    "印の型 1 つ",
+                    [draft],
+                    "already excludes from sync: SyncDraftEntity."
+                );
+                ExpectRefusal(
+                    "同期する型と印の型",
+                    [note, setting],
+                    "already excludes from sync: SyncSettingEntity.",
+                    "SyncNoteEntity"
+                );
+                ExpectRefusal(
+                    "同期する型でない型",
+                    [typeof(string)],
+                    "not synchronised entity types: String."
+                );
+
+                if (Refusal(note) is { } refused)
+                {
+                    problems.Add($"同期する型だけの除外が断られた（{refused}）");
+                }
+
+                return problems;
+            }
+        );
+
     /// <summary>記述子を <c>ISyncTableDescriptor</c> の配列（<c>IReadOnlyList&lt;ISyncTableDescriptor&gt;</c> として渡せる形）にする</summary>
     private static Array QueryText_DescriptorList(Assembly assembly, params object[] descriptors)
     {
@@ -5326,6 +5758,49 @@ internal static partial class CodegenCases
                     DialectNames.SqlServer,
                     DiagnosticExpectation.Contains(),
                     Exec: [QueryText_SyncQuotedNamesTrackingOnSqlite()]
+                )
+            ),
+            new(
+                "exec-sync-flagged-table-triggers-and-state-rows-dropped-on-open",
+                null,
+                "同期の対象にしない印の表を持つ図（SyncFixture の sync_drafts・sync_settings）の生成物で、前の生成が印の表に残した"
+                    + "接頭辞のトリガーと行の状態（quicker_sync_row・quicker_sync_table。大文字小文字だけ違う表名を含む）を、"
+                    + "生成した開くたびの確認（SyncLocalTrackingGuard.Check に登録の DiagramExcludedTableNames を渡す）が "
+                    + "1 回の修復で落とす。印の表の行・接頭辞の無いトリガーと、同期する表のトリガー・行の状態は残る",
+                new CodegenCase(
+                    SyncFixtureDefinition.Build,
+                    SyncFixtureDefinition.Options,
+                    DialectNames.SqlServer,
+                    DiagnosticExpectation.Contains(),
+                    Exec: [QueryText_SyncFlaggedLeftoversDroppedOnOpen()]
+                )
+            ),
+            new(
+                "exec-sync-flagged-names-in-definition-hash-repair-leftover-rows",
+                null,
+                "印の表の名前は確認の定義のハッシュに入る：印の表の名前を渡さない確認が覚えた DB に、印の表の行の状態だけが"
+                    + "残っても（スキーマの版は動かない）、名前を渡す確認は覚えた組を使わずに確かめ直し、行の状態だけで"
+                    + "そろっていないと判定して落とす。名前を渡さない確認は同じ DB を覚えた組のまま通す",
+                new CodegenCase(
+                    SyncFixtureDefinition.Build,
+                    SyncFixtureDefinition.Options,
+                    DialectNames.SqlServer,
+                    DiagnosticExpectation.Contains(),
+                    Exec: [QueryText_SyncFlaggedNamesInDefinitionHash()]
+                )
+            ),
+            new(
+                "exec-sync-flagged-types-refused-in-exclusions",
+                null,
+                "生成した登録の excludeFromSync の検証は、図で印を付けた表の型（SyncDraftEntity・SyncSettingEntity）を、"
+                    + "同期する型でない型と別の文で名指しして断る（印の型だけを名指しし、同期する型は名指ししない）。"
+                    + "同期する型だけの除外は通り、同期する型でない型は従来の文で断る",
+                new CodegenCase(
+                    SyncFixtureDefinition.Build,
+                    SyncFixtureDefinition.Options,
+                    DialectNames.SqlServer,
+                    DiagnosticExpectation.Contains(),
+                    Exec: [QueryText_SyncFlaggedTypesRefusedInExclusions()]
                 )
             ),
             new(

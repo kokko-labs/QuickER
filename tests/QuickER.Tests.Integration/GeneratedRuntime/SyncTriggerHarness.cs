@@ -613,10 +613,14 @@ internal sealed class SyncTriggerHarness : IDisposable
     /// <param name="tables">ガードが見る表の名前（null ならフィクスチャの同期する表の全部）</param>
     /// <param name="inner">包む内側の接続ファクトリ</param>
     /// <param name="connectionString">内側の接続ファクトリへ渡す接続文字列（null なら端末の DB の接続文字列）</param>
+    /// <param name="removedTableNames">
+    /// 開くたびの確認がトリガーと行の状態を落とす表の名前（図の同期の対象にしない印の表。null なら無い）
+    /// </param>
     public SyncTriggerGuardProbe CreateGuard(
         IReadOnlyList<string>? tables = null,
         SyncTriggerGuardInner inner = SyncTriggerGuardInner.Generated,
-        string? connectionString = null
+        string? connectionString = null,
+        IReadOnlyList<string>? removedTableNames = null
     )
     {
         var names = tables ?? AllTableNames;
@@ -639,7 +643,8 @@ internal sealed class SyncTriggerHarness : IDisposable
             case SyncTriggerFixture.SyncModel:
             {
                 var guard = new M.SyncLocalTrackingGuard(
-                    Pick(M.GeneratedSyncTables.All, t => t.TableName, names)
+                    Pick(M.GeneratedSyncTables.All, t => t.TableName, names),
+                    removedTableNames ?? []
                 );
 
                 MS.ObservedSqlConnectionFactory Wrap(string cs, StateChangeEventHandler handler) =>
@@ -678,7 +683,8 @@ internal sealed class SyncTriggerHarness : IDisposable
             case SyncTriggerFixture.Sync:
             {
                 var guard = new S.SyncLocalTrackingGuard(
-                    Pick(S.GeneratedSyncTables.All, t => t.TableName, names)
+                    Pick(S.GeneratedSyncTables.All, t => t.TableName, names),
+                    removedTableNames ?? []
                 );
 
                 SS.ObservedSqlConnectionFactory Wrap(string cs, StateChangeEventHandler handler) =>
@@ -713,7 +719,8 @@ internal sealed class SyncTriggerHarness : IDisposable
             default:
             {
                 var guard = new V.SyncLocalTrackingGuard(
-                    Pick(V.GeneratedSyncTables.All, t => t.TableName, names)
+                    Pick(V.GeneratedSyncTables.All, t => t.TableName, names),
+                    removedTableNames ?? []
                 );
 
                 VS.ObservedSqlConnectionFactory Wrap(string cs, StateChangeEventHandler handler) =>
@@ -783,6 +790,47 @@ internal sealed class SyncTriggerHarness : IDisposable
         command.CommandText = sql;
 
         return await command.ExecuteScalarAsync(ct);
+    }
+
+    /// <summary>
+    /// 表に残った同期の物の数（表の名前も接頭辞も大文字小文字を区別しない）：接頭辞 <c>quicker_sync_</c> のトリガーと、
+    /// 行の状態の表・再開点の表の行
+    /// </summary>
+    /// <param name="tableNames">表の名前</param>
+    /// <param name="ct">キャンセルトークン</param>
+    /// <remarks>
+    /// <para>
+    /// <c>sqlite_master.tbl_name</c> は CREATE TRIGGER の文に書いた綴りのまま残るので、<see cref="ReadTriggerNamesAsync"/>
+    /// （序数で比べる）では、別の綴りで張った残りのトリガーが見えない。
+    /// </para>
+    /// </remarks>
+    public async Task<(long Triggers, long StateRows)> CountLeftoversAsync(
+        IReadOnlyList<string> tableNames,
+        CancellationToken ct
+    )
+    {
+        await using var connection = await OpenOutsideAsync(ct);
+        var names = string.Join(", ", tableNames.Select(name => $"'{name.Replace("'", "''")}'"));
+
+        long Count(string sql)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+
+            return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+        }
+
+        return (
+            Count(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' "
+                    + $"AND tbl_name COLLATE NOCASE IN ({names}) "
+                    + "AND lower(substr(name, 1, 13)) = 'quicker_sync_'"
+            ),
+            Count(
+                $"SELECT (SELECT COUNT(*) FROM quicker_sync_row WHERE table_name COLLATE NOCASE IN ({names}))"
+                    + $" + (SELECT COUNT(*) FROM quicker_sync_table WHERE table_name COLLATE NOCASE IN ({names}))"
+            )
+        );
     }
 
     /// <summary>DB のスキーマ（<c>sqlite_master</c> の全行を <c>type|name|tbl_name|sql</c> にして名前の順）を読む</summary>

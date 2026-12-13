@@ -33,6 +33,25 @@ internal sealed partial class CSharpGenerationModelBuilder
         SchemaQualifiedName.TrySplit(entity.TableName, out _, out _);
 
     /// <summary>
+    /// 表が同期の対象になれるか（主キーが 1 列・名前がスキーマ修飾でない・同期の対象にしない印が無い）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 同期の記述子を作る表の絞り込み（<see cref="BuildSyncTables"/>）と、同期できる表が 1 つも無い図を断る検査
+    /// （<c>CSharpCodeGenerationService.ValidateSyncSupport</c>）の両方がこの 1 つを通す。条件を片方へだけ足すと、
+    /// 記述子を作らない表を数えて検査が通り、同期の無い生成物ができる（またはその逆）。
+    /// </para>
+    /// <para>
+    /// 印の表（<see cref="Entity.ExcludeFromSync"/>）は main の DB にあるので、スキーマ修飾の表と違って参照元の計数
+    /// （<c>LocalReferences</c>・<c>UnlistedReferencingTableNames</c>）には数え続ける。その計数はこの判定を通さない。
+    /// </para>
+    /// </remarks>
+    internal static bool IsSyncEligibleTable(Entity entity) =>
+        entity.Columns.Count(column => column.IsPrimaryKey) == 1
+        && !IsSchemaQualifiedTable(entity)
+        && !entity.ExcludeFromSync;
+
+    /// <summary>
     /// Repository 契約を持つ（単一主キーの）表を FK トポロジカル順で列挙する（同期の対象とスキーマ修飾で外れる表の元）
     /// </summary>
     private IEnumerable<Entity> ListSyncCandidates(
@@ -61,15 +80,104 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <summary>
     /// スキーマ修飾でなければ同期の対象になったはずの表（Repository 契約を持つスキーマ修飾の表）の名前を FK 順で返す
     /// </summary>
+    /// <remarks>
+    /// 同期の対象にしない印の表は数えない（利用者がもう外すと決めた表なので、スキーマ修飾の Warning で名指ししない。
+    /// 印の表は <see cref="ListSyncFlaggedTables"/> が Info で名指しする）。
+    /// </remarks>
     private IReadOnlyList<string> ListSyncSchemaQualifiedTableNames(
         ErDiagram diagram,
         CodeGenerationOptions options,
         IReadOnlyList<CSharpRepositoryModel> repositoryClasses
     ) =>
         ListSyncCandidates(diagram, options, repositoryClasses)
-            .Where(IsSchemaQualifiedTable)
+            .Where(entity => IsSchemaQualifiedTable(entity) && !entity.ExcludeFromSync)
             .Select(entity => entity.TableName)
             .ToList();
+
+    /// <summary>
+    /// 同期の対象にしない印で同期から外した表（Repository 契約を持つ印の表）を FK 順で返す
+    /// </summary>
+    /// <remarks>
+    /// 印の表は記述子を持たない（<see cref="IsSyncEligibleTable"/>）。生成コードはこの一覧から、登録が断る型の名指しと、
+    /// 開くたびの確認が落とすトリガーの表の名前を作る。名前がスキーマ修飾の印の表はトリガーを張れない（main の表で
+    /// ない）ので、落とす表に数えない（<see cref="CSharpSyncFlaggedTableModel.DropsLocalTracking"/>）。
+    /// </remarks>
+    private IReadOnlyList<CSharpSyncFlaggedTableModel> ListSyncFlaggedTables(
+        ErDiagram diagram,
+        CodeGenerationOptions options,
+        IReadOnlyList<CSharpRepositoryModel> repositoryClasses
+    ) =>
+        ListSyncCandidates(diagram, options, repositoryClasses)
+            .Where(entity => entity.ExcludeFromSync)
+            .Select(entity => new CSharpSyncFlaggedTableModel
+            {
+                TableName = entity.TableName,
+                EntityClassName = _nameConverter.ToEntityClassName(entity.TableName),
+                LocalTableName = EscapeNameForCSharpString(entity.TableName),
+                DropsLocalTracking = !IsSchemaQualifiedTable(entity),
+            })
+            .ToList();
+
+    /// <summary>
+    /// 同期の対象の表が、同期の対象にしない印の表を本物の外部キー（論理でない）で参照する組を「子 → 親」の行で返す
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 記述子は同期の対象の親だけを親参照に持つので、印の親の行は端末とサーバーで別々に入る。行が食い違うと、
+    /// 送信がサーバーの外部キーで断られるか、取得した子が端末で親の無い行になる。両方の DB に同じ行を入れる
+    /// 参照の表（マスター）は正当な使い方なので、Error でなく Warning で名指しする。
+    /// </para>
+    /// <para>
+    /// 論理の外部キー（<see cref="Relationship.IsLogical"/>）は DB の制約を作らないので名指ししない。
+    /// 子・親の判定は列ペアの持ち主（<c>SourceColumnId</c> が親の列・<c>TargetColumnId</c> が子の列）。
+    /// </para>
+    /// </remarks>
+    private IReadOnlyList<string> ListSyncReferencesToFlaggedParents(
+        ErDiagram diagram,
+        CodeGenerationOptions options,
+        IReadOnlyList<CSharpRepositoryModel> repositoryClasses
+    )
+    {
+        var syncIds = ListSyncCandidates(diagram, options, repositoryClasses)
+            .Where(IsSyncEligibleTable)
+            .Select(entity => entity.Id)
+            .ToHashSet();
+
+        if (syncIds.Count == 0)
+        {
+            return [];
+        }
+
+        var columnOwners = diagram
+            .Entities.SelectMany(owner => owner.Columns.Select(column => (column.Id, owner)))
+            .ToDictionary(pair => pair.Id, pair => pair.owner);
+        var lines = new List<string>();
+
+        foreach (var relationship in diagram.Relationships.Where(r => !r.IsLogical))
+        {
+            foreach (var pair in relationship.ColumnPairs)
+            {
+                if (
+                    columnOwners.TryGetValue(pair.SourceColumnId, out var parent)
+                    && parent.ExcludeFromSync
+                    && columnOwners.TryGetValue(pair.TargetColumnId, out var child)
+                    && syncIds.Contains(child.Id)
+                )
+                {
+                    var line = $"{child.TableName} -> {parent.TableName}";
+
+                    if (!lines.Contains(line, StringComparer.Ordinal))
+                    {
+                        lines.Add(line);
+                    }
+
+                    break;
+                }
+            }
+        }
+
+        return lines;
+    }
 
     /// <summary>
     /// 同期対象テーブル（Repository 契約を持つ単一主キーのスキーマ修飾でないテーブル）の生成モデルを FK トポロジカル順で組み立てる
@@ -91,7 +199,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         );
 
         var targets = ListSyncCandidates(diagram, options, repositoryClasses)
-            .Where(entity => !IsSchemaQualifiedTable(entity))
+            .Where(IsSyncEligibleTable)
             .ToList();
 
         var targetIds = targets.Select(entity => entity.Id).ToHashSet();
