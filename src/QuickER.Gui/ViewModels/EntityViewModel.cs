@@ -175,6 +175,13 @@ public partial class EntityViewModel : ObservableObject
     [ObservableProperty]
     private string _description;
 
+    /// <summary>双方向同期の対象にしないテーブルか（<see cref="Entity.ExcludeFromSync"/> を往復する）</summary>
+    /// <remarks>
+    /// 変更は <c>DiagramChangeTracker</c> が単独の 1 履歴として追跡する（連動して変わる値は無い）。カードの見た目は変えない。
+    /// </remarks>
+    [ObservableProperty]
+    private bool _excludeFromSync;
+
     /// <summary>タイトル帯背景色の実体フィールド</summary>
     private string _titleBackgroundColor = EntityLayout.DefaultTitleBackgroundColor;
 
@@ -416,6 +423,7 @@ public partial class EntityViewModel : ObservableObject
         _width = layout.Width <= 0 ? 200 : layout.Width;
         _memo = model.Memo;
         _description = model.Description ?? string.Empty;
+        _excludeFromSync = model.ExcludeFromSync;
         _titleBackgroundColor = EntityTitleColorPalette.Normalize(layout.TitleBackgroundColor);
         // 順序の正本はモデル側のリスト。防御コピーして保持し、編集は SetPrimaryKeyColumnIds が行う
         _primaryKeyColumnIds = new List<Guid>(model.PrimaryKeyColumnIds);
@@ -653,6 +661,7 @@ public partial class EntityViewModel : ObservableObject
             TableName = TableName,
             Memo = Memo,
             Description = Description ?? string.Empty,
+            ExcludeFromSync = ExcludeFromSync,
             Columns = Columns.Select(c => c.ToModel()).ToList(),
             UniqueConstraints = UniqueConstraints.Select(c => c.ToModel()).ToList(),
             PrimaryKeyColumnIds = _primaryKeyColumnIds.ToList(),

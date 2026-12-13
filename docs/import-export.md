@@ -38,6 +38,7 @@ For C# code, see [C# code](#c-code-cs).
 | Foreign key constraint names | ✅ | Kept only for labels that qualify (the rest with a notice) | ✅ | ✅ |
 | Logical-only flag of relationships and unique constraints | Dropped with a notice (written as real constraints) | Dropped with a notice (written as real constraints) | ✅ | ✅ |
 | Graph-save exclusion of relationships | Dropped with a notice (imported as included in graph save) | Dropped with a notice (imported as included in graph save) | ✅ | ✅ |
+| Sync exclusion of tables | Dropped with a notice (imported as included in sync) | Dropped with a notice (imported as included in sync) | ✅ | ✅ |
 | Computed column setting | Dropped with a notice (becomes an ordinary column) | Dropped with a notice | Taken over by the merge import | ✅ |
 | Settings of columns the database numbers (identity columns) | Dropped with a notice (becomes an ordinary column) | Dropped with a notice | Taken over by the merge import | ✅ |
 | Named queries | Dropped with a notice | Dropped with a notice | Preserved by the merge import | ✅ |
@@ -168,8 +169,9 @@ The "DB constraint" column reads an empty cell and `Physical` as a constraint cr
 The "Graph save" column reads an empty cell and `Included` as a relationship included in graph save, and `Excluded` as one excluded from it (in any letter case).
 The "ON DELETE" and "ON UPDATE" columns read an empty cell as NO ACTION, and read `NO ACTION`, `CASCADE`, `SET NULL` and `SET DEFAULT` in any letter case and with `_`, `-` or a space between the words.
 In all three, any other value is refused with the row named, because reading a typo as the default would make a constraint you did not mean, such as a foreign key meant to CASCADE that silently becomes NO ACTION.
+The "Sync" column of the table list reads an empty cell and `Included` as a table included in sync, and `Excluded` as one excluded from sync (in any letter case), and any other value is refused with the row named.
 The import takes the flags the workbook carries, so a constraint missing from the workbook is treated as deleted.
-The merge import takes the logical flags and the graph-save flags from the workbook as well.
+The merge import takes the logical flags, the graph-save flags and the sync exclusion from the workbook as well.
 On a detail sheet, the key labels `LFK{n}` and `FK{n}` must agree with the "DB constraint" column of the relationship list.
 A key cell that says `LFK{n}` while no logical relationship has the column as a child column, or says `FK{n}` while no relationship created in the database does, is refused with the table, the row and the label named, because a workbook where only one side was edited would create a constraint other than the one the key column shows.
 On a column that no relationship uses, `FK{n}` and `LFK{n}` are read only as the foreign key marker.
@@ -179,9 +181,9 @@ Sheet roles are identified by hidden definition tags, so the sheets can be renam
 **Excel files created by other applications cannot be imported directly**, though: to migrate definition documents you already have, transcribe them into QuickER's document format once.
 The target DBMS is embedded in the document and restored, dialect and all, on import.
 A document that has lost it (another application that saves the workbook again can drop it) keeps the current diagram's target DBMS.
-The format version is embedded too, and only documents in this version's format (version 2) are imported.
+The format version is embedded too, and only documents in this version's format (version 3) are imported.
 A document written in a newer format than this version supports is not imported, so information this version cannot read is never silently dropped, and you are asked to update QuickER.
-A document in the older format (version 1) or with no version has its relationship-list columns in other places, and reading it would take values from one column as another, so it is not imported and you are asked to export it again.
+A document in an older format (version 1 or 2) or with no version has its table-list or relationship-list columns in other places, and reading it would take values from one column as another, so it is not imported and you are asked to export it again.
 Another application that saves the workbook again can drop the format version, and such a document cannot be imported either.
 Export it again from the diagram in QuickER.
 Count mismatches, duplicate tables or columns, and references to undefined tables are import errors.
@@ -241,6 +243,9 @@ A unique constraint with `IsLogical = true` comes back as a logical unique const
 A relationship comes back as excluded from graph save when its child-side navigation (the one whose `isParentReference` is `false`) has `cascade` written as `false`.
 Only the literals `true` and `false` are read: an expression that is not a literal, and the older five-argument form of `[NavigationReference]` without `cascade` and `isParentReference`, read as a relationship without the flag.
 Unlike the other FK metadata, the merge import takes these flags from the code, so a flag removed in the code is removed from the diagram too (an import from a database keeps the current diagram's flags, since a database carries neither).
+
+**The sync exclusion of tables is not carried.**
+The generated code does not write this mark, so an imported table is included in sync, and a merge import keeps the current diagram's mark.
 
 **A composite primary key's own column order round-trips too.**
 When the key order differs from the order the key properties are declared in, code generation writes it as `[DbTableMeta(PrimaryKeyOrder = new[] { "B", "A" })]`.
@@ -329,6 +334,7 @@ Mermaid cannot express descriptions, memos, nullability (the import makes only p
 For DBML only table memos, named queries, computed columns and settings of columns the database numbers (both come back as ordinary columns), foreign key markers on columns that are not the child side of any relationship, and relationships left out because their columns cannot be written are reported (`Note` is used for the description, so carrying a memo would need a non-standard extension, and interoperability with other tools was given priority).
 Both also report logical relationships and logical unique constraints, which neither format can mark: they are written as real constraints, and an import reads them as real ones.
 Relationships excluded from graph save are reported the same way: neither format can mark them, so an import reads them as included in graph save.
+Tables excluded from sync are reported the same way: neither format can mark them, so an import reads them as included in sync.
 SQL DDL and the definition documents report nothing, because the only things they drop are the ones that format is not meant to carry.
 
 ### Excel definition documents (.xlsx)
@@ -339,13 +345,15 @@ Besides `PK` and `FK{n}`, the key column shows unique constraints as `UQ{n}` (co
 `n` follows the order the constraints appear in, and **the same number means the same constraint**, so a composite constraint puts the same number on every column it covers (a composite foreign key works the same way).
 A logical foreign key is written `LFK{n}` instead of `FK{n}`, and a logical unique constraint `LUQ{n}` instead of `UQ{n}` (numbered in the same sequence as the real ones).
 
+The table list has these columns in order: No., Table Name, Description, Sync, Memo.
+The "Sync" column holds `Included` for a table included in sync and `Excluded` for one excluded from sync.
 The relationship list has these columns in order: No., Constraint Name, Source Table, Source Column, Target Table, Target Column, Relation, ON DELETE, ON UPDATE, DB constraint, Graph save, Memo.
 Relation is written `1:1`, `N:1` (one-to-many) or `N:N` (many-to-many), and ON DELETE and ON UPDATE as `NO ACTION`, `CASCADE`, `SET NULL` or `SET DEFAULT`.
 The "DB constraint" column holds `Physical` for a relationship created in the database and `Logical` for a logical one that is not.
 The "Graph save" column holds `Included` for a relationship included in graph save and `Excluded` for one excluded from it, and stays empty for many-to-many (the flag has no effect there).
-The values of these two columns are English words whatever the display language.
+The values of these two columns and of the "Sync" column of the table list are English words whatever the display language.
 
-The Relation, ON DELETE, ON UPDATE, DB constraint and Graph save columns of the relationship list carry data validation lists with only the values the import reads.
+The Relation, ON DELETE, ON UPDATE, DB constraint and Graph save columns of the relationship list and the Sync column of the table list carry data validation lists with only the values the import reads.
 A value outside the list cannot be entered, and an empty cell can.
 The Required column of each detail sheet carries a list with the required mark of the output language (`Yes` in English, `〇` in Japanese).
 The import reads any non-empty value as required, so another mark can still be entered after the warning.
@@ -373,7 +381,7 @@ It holds the following.
 
 - A sidebar navigation
 - An overview (target DBMS, table count, relationship count)
-- A table list
+- A table list (including Sync, with the same columns and values as the Excel definition document)
 - A relationship list (including ON DELETE / ON UPDATE, DB constraint and Graph save, with the same columns and values as the Excel definition document but no Memo column)
 - Per-table details (the key column uses the same labels as the Excel definition document)
 

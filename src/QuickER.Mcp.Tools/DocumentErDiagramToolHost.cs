@@ -340,7 +340,9 @@ public static partial class DocumentErDiagramToolHost
         foreach (var entity in schema.Entities)
         {
             // 名前・型も利用者の文（手書きのファイル・取込）なので、記録の行ごと改行を空白へ畳む
-            sb.Append(ToolResponseText.ToSingleLine($"[{entity.TableName}]")).Append('\n');
+            sb.Append(ToolResponseText.ToSingleLine($"[{entity.TableName}]"))
+                .Append(entity.ExcludeFromSync ? " (no-sync)" : string.Empty)
+                .Append('\n');
 
             if (!string.IsNullOrWhiteSpace(entity.Description))
             {
@@ -645,7 +647,7 @@ public static partial class DocumentErDiagramToolHost
         return (string.Join(" ", notes.OfType<string>().Prepend(removed)), true);
     }
 
-    /// <summary>エンティティのテーブル名・メモ・説明のうち、指定されたものを更新する</summary>
+    /// <summary>エンティティのテーブル名・メモ・説明・同期の対象にしない印のうち、指定されたものを更新する</summary>
     private static (string, bool) SetEntityProperty(DiagramDocument document, JsonElement args)
     {
         var tableName = GetString(args, "table_name");
@@ -696,6 +698,12 @@ public static partial class DocumentErDiagramToolHost
         {
             entity.Description = description;
             changed.Add("description");
+        }
+
+        if (GetBool(args, "exclude_from_sync") is { } excludeFromSync)
+        {
+            entity.ExcludeFromSync = excludeFromSync;
+            changed.Add("exclude from sync");
         }
 
         if (changed.Count == 0)

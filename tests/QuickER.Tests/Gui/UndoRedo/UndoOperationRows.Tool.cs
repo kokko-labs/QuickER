@@ -176,6 +176,38 @@ internal static partial class UndoOperationRows
             );
 
         yield return Row(
+                "tool-set-entity-property-exclude-from-sync-pushes-property-change-command",
+                "ツール set_entity_property の exclude_from_sync=true は追跡が PropertyChangeCommand を 1 件積み、Undo / Redo で印が戻る"
+            )
+            .Diagram(ToolDiagram)
+            .Operate(
+                UndoEntry.Tool,
+                "set_entity_property（Child を同期の対象にしない）",
+                vm =>
+                    CallTool(
+                        vm,
+                        "set_entity_property",
+                        new { table_name = "Child", exclude_from_sync = true }
+                    )
+            )
+            .Commands(typeof(PropertyChangeCommand))
+            .Check(
+                UndoStage.Operated,
+                "Child だけが印を持つ",
+                vm => vm.Entities.Select(e => e.ExcludeFromSync).Should().Equal(false, true)
+            )
+            .Check(
+                UndoStage.Redone,
+                "Redo の後も Child が印を持つ",
+                vm => vm.Entities.Select(e => e.ExcludeFromSync).Should().Equal(false, true)
+            )
+            .Check(
+                UndoStage.Undone,
+                "印が外れる",
+                vm => vm.Entities.Select(e => e.ExcludeFromSync).Should().Equal(false, false)
+            );
+
+        yield return Row(
                 "tool-set-column-property-pushes-property-change-command",
                 "ツール set_column_property の型の変更は追跡が PropertyChangeCommand を 1 件積み、Undo / Redo で型が戻る"
             )

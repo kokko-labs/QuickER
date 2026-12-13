@@ -18,6 +18,7 @@ internal static partial class FormatRuleRows
             .. ExcelRelationshipRowRules(),
             .. ExcelLogicalRules(),
             .. ExcelGraphSaveRules(),
+            .. ExcelSyncExclusionRules(),
         ];
 
     /// <summary>TableDefinitionDocumentImporterTests の書式バージョン・カルチャ・対象 DBMS の規則</summary>
@@ -28,13 +29,13 @@ internal static partial class FormatRuleRows
                     "excel-rule-newer-format-version-is-rejected",
                     "新しい書式バージョンの定義書は取り込まない"
                 )
-                .Workbook(ExcelSampleWorkbook(workbook => SetFormatVersion(workbook, "3")))
+                .Workbook(ExcelSampleWorkbook(workbook => SetFormatVersion(workbook, "4")))
                 .Rejects(
                     InvalidData(
                         string.Format(
                             CultureInfo.CurrentUICulture,
                             Strings.TableDoc_NewerFormat,
-                            3,
+                            4,
                             TableDefinitionDocumentLayout.FormatVersionValue
                         )
                     )
@@ -45,6 +46,7 @@ internal static partial class FormatRuleRows
                 ("null", null, Strings.TableDoc_FormatVersionNone),
                 ("empty", string.Empty, Strings.TableDoc_FormatVersionNone),
                 ("v2", "v2", "v2"),
+                ("v2-previous", "2", "2"),
                 ("v1", "1", "1"),
                 ("v0", "0", "0"),
             }.Select(item =>

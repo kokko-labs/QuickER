@@ -41,13 +41,21 @@ public static class DiagramMergeReconciler
     /// グラフ保存の対象にしない印 <see cref="Relationship.ExcludeFromGraphSave"/>）を運ぶか
     /// （Excel 定義書と C# リバース=true。DB=false＝現在図の印を保つ）
     /// </param>
+    /// <param name="importCarriesSyncExclusion">
+    /// 取込側がテーブルの同期の対象にしない印（<see cref="Entity.ExcludeFromSync"/>）を運ぶか
+    /// （Excel 定義書=true。DB と C# リバース=false＝現在図の印を保つ）。
+    /// 既定を false にするのは、引数を渡し忘れた取込が現在図の印を保つ側に倒れるため（true の既定は、印を運ばない取込の
+    /// 偽の印で現在図の印を黙って外す）。図だけの印の引数（<paramref name="importCarriesDiagramOnlyFlags"/>）と分けるのは、
+    /// C# リバースが論理の制約・グラフ保存の印を運ぶ一方で、同期の印を運ばないため
+    /// </param>
     /// <returns>Id 書換え済みのエンティティ・リレーションと、生存クエリ・壊れクエリの一覧・説明上書き件数</returns>
     public static DiagramMergeResult Reconcile(
         ErDiagram current,
         IReadOnlyList<Entity> importedEntities,
         IReadOnlyList<Relationship> importedRelationships,
         bool preserveExistingMemo,
-        bool importCarriesDiagramOnlyFlags = false
+        bool importCarriesDiagramOnlyFlags = false,
+        bool importCarriesSyncExclusion = false
     )
     {
         // 取込結果 Id → 現在図 Id の対応表（エンティティ・列）と、Memo 温存用の現在図エンティティ参照
@@ -180,6 +188,12 @@ public static class DiagramMergeReconciler
                 importedEntities,
                 importedRelationships
             );
+        }
+
+        // 同期の対象にしない印も DB は運ばないので、現在図の印を保つ（Excel 定義書だけが印を運ぶ）
+        if (!importCarriesSyncExclusion)
+        {
+            KeepSyncExclusions(current, importedEntities);
         }
 
         // 現在図のクエリを、マージ後の図で Guid 参照が解決できるかで生存/壊れに振り分ける
@@ -472,6 +486,35 @@ public static class DiagramMergeReconciler
             if (excludedIds.Contains(imported.Id))
             {
                 imported.ExcludeFromGraphSave = true;
+            }
+        }
+    }
+
+    /// <summary>現在図の同期の対象にしない印を、Id を引き継いだ取込のテーブルに付ける</summary>
+    /// <remarks>
+    /// <para>
+    /// 印は DB に現れない（DB 取込は印を運ばない）ので、取り込み直すたびに印が消えないよう、
+    /// 同じテーブル（名前の照合で現在図の Id へ寄せた取込のテーブル）へ現在図の印を写す。
+    /// </para>
+    /// <para>
+    /// 現在図に印の無いテーブルには触らない（取込が印を運ばないので、取込の側は常に偽）。
+    /// </para>
+    /// </remarks>
+    private static void KeepSyncExclusions(
+        ErDiagram current,
+        IReadOnlyList<Entity> importedEntities
+    )
+    {
+        var excludedIds = current
+            .Entities.Where(entity => entity.ExcludeFromSync)
+            .Select(entity => entity.Id)
+            .ToHashSet();
+
+        foreach (var imported in importedEntities)
+        {
+            if (excludedIds.Contains(imported.Id))
+            {
+                imported.ExcludeFromSync = true;
             }
         }
     }

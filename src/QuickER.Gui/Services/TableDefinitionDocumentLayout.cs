@@ -20,8 +20,20 @@ internal static class TableDefinitionDocumentLayout
     /// <summary>テーブル一覧シートの説明列</summary>
     public const int SummaryDescriptionColumn = 3;
 
-    /// <summary>テーブル一覧シートの備考列</summary>
-    public const int SummaryMemoColumn = 4;
+    /// <summary>テーブル一覧シートの同期の列</summary>
+    public const int SummarySyncColumn = 4;
+
+    /// <summary>テーブル一覧シートの備考列（最後の列）</summary>
+    public const int SummaryMemoColumn = 5;
+
+    /// <summary>テーブル一覧シートの表の列数</summary>
+    public const int SummaryColumnCount = 5;
+
+    /// <summary>テーブル一覧シートの同期の列に書く、同期の対象にするテーブルの値（言語に依らない語）</summary>
+    public const string SyncIncludedCellValue = "Included";
+
+    /// <summary>テーブル一覧シートの同期の列に書く、同期の対象にしないテーブルの値（言語に依らない語）</summary>
+    public const string SyncExcludedCellValue = "Excluded";
 
     /// <summary>リレーション一覧シートの見出し行</summary>
     public const int RelationshipHeaderRow = 3;
@@ -116,7 +128,7 @@ internal static class TableDefinitionDocumentLayout
     /// （<c>TableDefinitionDocumentImporter</c> の <c>EnsureSupportedFormatVersion</c>）。
     /// 列の位置を変えたら値を上げる（古い位置のブックを新しい位置で読むと、列の値を取り違える）。
     /// </remarks>
-    public const string FormatVersionValue = "2";
+    public const string FormatVersionValue = "3";
 
     /// <summary>対象 DBMS（プロバイダ識別名）を保持するカスタムプロパティ名</summary>
     /// <remarks>表示セルはローカライズされるため、取込はこのプロパティから言語非依存に復元する</remarks>

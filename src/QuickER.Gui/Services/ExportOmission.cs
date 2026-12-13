@@ -78,4 +78,7 @@ public enum ExportOmissionKind
 
     /// <summary>リレーションをグラフ保存の対象にしない指定（取り込むとグラフ保存の対象になる）</summary>
     GraphSaveExclusion,
+
+    /// <summary>テーブルを同期の対象にしない指定（取り込むと同期の対象になる）</summary>
+    SyncExclusion,
 }

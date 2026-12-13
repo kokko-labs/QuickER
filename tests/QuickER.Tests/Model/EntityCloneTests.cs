@@ -9,13 +9,21 @@ namespace QuickER.Tests.Model;
 public class EntityCloneTests
 {
     /// <summary>2 列＋その 2 列を構成列とする一意制約 1 件（論理の一意制約）を持つエンティティを組み立てる</summary>
-    /// <remarks>制約を論理にして、複製が論理の印（<see cref="UniqueConstraint.IsLogical"/>）も運ぶことを同じ表明で確かめる</remarks>
+    /// <remarks>
+    /// 制約を論理にし、テーブルに同期の対象にしない印を付けて、複製が論理の印（<see cref="UniqueConstraint.IsLogical"/>）と
+    /// 同期の対象にしない印（<see cref="Entity.ExcludeFromSync"/>）も運ぶことを同じ表明で確かめる
+    /// </remarks>
     private static Entity BuildEntity()
     {
         var code = new Column { Name = "Code", DataType = "nvarchar(20)" };
         var region = new Column { Name = "Region", DataType = "nvarchar(10)" };
 
-        var entity = new Entity { TableName = "Shop", Columns = { code, region } };
+        var entity = new Entity
+        {
+            TableName = "Shop",
+            Columns = { code, region },
+            ExcludeFromSync = true,
+        };
 
         entity.UniqueConstraints.Add(
             new UniqueConstraint
@@ -38,6 +46,7 @@ public class EntityCloneTests
         var clone = source.Clone(preserveId: true);
 
         clone.Id.Should().Be(source.Id);
+        clone.ExcludeFromSync.Should().BeTrue();
         clone.Columns.Select(c => c.Id).Should().Equal(source.Columns.Select(c => c.Id));
 
         var constraint = clone.UniqueConstraints.Should().ContainSingle().Which;
@@ -62,6 +71,7 @@ public class EntityCloneTests
         var clone = source.Clone(preserveId: false);
 
         clone.Id.Should().NotBe(source.Id);
+        clone.ExcludeFromSync.Should().BeTrue();
         clone.Columns.Select(c => c.Id).Should().NotIntersectWith(source.Columns.Select(c => c.Id));
 
         var constraint = clone.UniqueConstraints.Should().ContainSingle().Which;

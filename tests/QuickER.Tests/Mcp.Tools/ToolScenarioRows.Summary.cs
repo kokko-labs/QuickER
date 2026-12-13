@@ -175,6 +175,26 @@ internal static partial class ToolScenarioRows
             );
     }
 
+    /// <summary>同期の対象にしない印のテーブルの見出しの印（印の無いテーブルの見出しには付けない）</summary>
+    private static IEnumerable<ToolRow> SyncExclusionSummaryRows()
+    {
+        yield return SqliteParentChild(
+                Row(
+                    "summary-marks-table-excluded-from-sync-sqlite",
+                    "get_diagram_summary は同期の対象にしないテーブルの見出しに (no-sync) を付ける"
+                )
+            )
+            .Arrange("set_entity_property", new { table_name = "Order", exclude_from_sync = true })
+            .Call(
+                "get_diagram_summary",
+                new { },
+                e =>
+                    e.Ok()
+                        .Result.Contains("\n[Order] (no-sync)\n")
+                        .Result.Absent("[Customer] (no-sync)")
+            );
+    }
+
     /// <summary>
     /// 複合主キーの親 TenantRegion（列宣言順 TenantId, RegionCode）の図。<paramref name="reversed"/> が真なら主キーの実効順を
     /// 列宣言順の逆へ宣言し、<paramref name="withChild"/> が真なら同名の外部キー列候補を持つ子 TenantUser も作る

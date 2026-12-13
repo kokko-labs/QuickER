@@ -289,6 +289,7 @@ internal static partial class DocumentFormatRows
             .. KeyOrderAndUniqueRows(),
             .. LogicalConstraintRows(),
             .. GraphSaveExclusionRows(),
+            .. SyncExclusionRows(),
             .. QueryParameterOmissionRows(),
             .. QueryParameterAllowNullRows(),
             .. QueryIncludeGraphRows(),

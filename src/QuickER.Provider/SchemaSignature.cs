@@ -43,6 +43,9 @@ public static class SchemaSignature
                     + string.Join("+", x.GetPrimaryKeyColumnsInOrder().Select(c => c.Name))
                     + "#"
                     + UniqueConstraintPart(x)
+                    // 同期の対象にしない印は生成する同期の範囲を変える図の構造なので、変われば置き換えの確認を省かない
+                    // （立っているときだけ足す）
+                    + (x.ExcludeFromSync ? ":NOSYNC" : "")
                 )
         );
         var r = string.Join(

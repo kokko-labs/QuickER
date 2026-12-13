@@ -57,7 +57,7 @@ public class PropertyPanelCheckBoxUndoTests
         public override string ToString() => Id;
     }
 
-    /// <summary>チェックボックスの行（列一覧の NULL・リレーションの論理の印〔線と自己参照のループ〕・リレーションのグラフ保存の対象にしない印・一意制約の論理の印）</summary>
+    /// <summary>チェックボックスの行（列一覧の NULL・リレーションの論理の印〔線と自己参照のループ〕・リレーションのグラフ保存の対象にしない印・一意制約の論理の印・テーブルの同期の対象にしない印）</summary>
     public static TheoryData<CheckBoxRow> Rows =>
         new()
         {
@@ -113,6 +113,13 @@ public class PropertyPanelCheckBoxUndoTests
                 (window, _) => FindUniqueConstraintCheckBox(window),
                 vm => Orders(vm).UniqueConstraints[0].IsLogical,
                 (window, vm, logical) => AssertKeyMark(window, Memo(vm), logical)
+            ),
+            new CheckBoxRow(
+                "entity-exclude-from-sync",
+                vm => vm.SelectedEntity = Orders(vm),
+                (window, _) => (CheckBox)window.FindName("EntityExcludeFromSyncCheckBox")!,
+                vm => Orders(vm).ExcludeFromSync,
+                null
             ),
         };
 

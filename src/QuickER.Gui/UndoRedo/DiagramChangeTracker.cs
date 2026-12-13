@@ -35,6 +35,11 @@ public sealed class DiagramChangeTracker
             (x, v) => x.Description = (string)v!
         ),
         new TrackedProperty<EntityViewModel>(
+            nameof(EntityViewModel.ExcludeFromSync),
+            x => x.ExcludeFromSync,
+            (x, v) => x.ExcludeFromSync = (bool)v!
+        ),
+        new TrackedProperty<EntityViewModel>(
             nameof(EntityViewModel.TitleBackgroundColor),
             x => x.TitleBackgroundColor,
             (x, v) => x.TitleBackgroundColor = (string)v!

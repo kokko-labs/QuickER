@@ -118,6 +118,8 @@ public static partial class DbmlExporter
             (LogicalConstraints.HasAny(diagram), ExportOmissionKind.LogicalConstraint),
             // DBML はグラフ保存の対象にしない指定を書けないので、取り込むと対象になる
             (GraphSaveExclusions.HasAny(diagram), ExportOmissionKind.GraphSaveExclusion),
+            // DBML は同期の対象にしない指定を書けないので、取り込むと同期の対象になる
+            (SyncExclusions.HasAny(diagram), ExportOmissionKind.SyncExclusion),
         };
 
         return checks.Where(check => check.Detected).Select(check => check.Kind).ToList();

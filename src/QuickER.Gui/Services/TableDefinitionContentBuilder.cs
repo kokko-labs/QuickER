@@ -61,6 +61,16 @@ internal static class TableDefinitionContentBuilder
             ? TableDefinitionDocumentLayout.GraphSaveExcludedCellValue
         : TableDefinitionDocumentLayout.GraphSaveIncludedCellValue;
 
+    /// <summary>テーブル一覧の同期の欄の表記（同期の対象は <c>Included</c>・対象にしないものは <c>Excluded</c>）</summary>
+    /// <remarks>
+    /// Excel と HTML の定義書が同じ表記を書く。語は言語に依らない（取込が読む値と同じ）。
+    /// 印の意味は <see cref="Entity.ExcludeFromSync"/>
+    /// </remarks>
+    public static string GetSyncCellText(Entity entity) =>
+        entity.ExcludeFromSync
+            ? TableDefinitionDocumentLayout.SyncExcludedCellValue
+            : TableDefinitionDocumentLayout.SyncIncludedCellValue;
+
     /// <summary>リレーション一覧シートの参照元列・参照先列セルの表記（カンマ区切りの列名）を返す</summary>
     /// <remarks>
     /// 1 行 1 リレーションを保ったまま複合外部キーを表すため、構成列を宣言順にカンマ区切りで並べる

@@ -172,7 +172,7 @@ public static partial class TableDefinitionDocumentImporter
         }
     }
 
-    /// <summary>テーブル一覧シートからテーブル名・説明・備考を取得する</summary>
+    /// <summary>テーブル一覧シートからテーブル名・説明・同期の印・備考を取得する</summary>
     private static Dictionary<string, TableSummaryRow> ReadSummarySheet(IXLWorksheet worksheet)
     {
         var summaries = new Dictionary<string, TableSummaryRow>(SchemaNames.Comparer);
@@ -199,6 +199,14 @@ public static partial class TableDefinitionDocumentImporter
                             worksheet,
                             row,
                             TableDefinitionDocumentLayout.SummaryDescriptionColumn
+                        ),
+                        ParseExcludeFromSync(
+                            GetCellText(
+                                worksheet,
+                                row,
+                                TableDefinitionDocumentLayout.SummarySyncColumn
+                            ),
+                            row
                         ),
                         GetCellText(worksheet, row, TableDefinitionDocumentLayout.SummaryMemoColumn)
                     )
@@ -274,6 +282,7 @@ public static partial class TableDefinitionDocumentImporter
                 TableName = tableName,
                 Description = summary.Description,
                 Memo = summary.Memo,
+                ExcludeFromSync = summary.ExcludeFromSync,
             };
 
             ReadColumns(sheet, entity, foreignKeyLabels);
@@ -786,6 +795,23 @@ public static partial class TableDefinitionDocumentImporter
         );
 
     /// <summary>
+    /// テーブル一覧の同期のセルが、同期の対象にしないテーブルを表すか（空欄と <c>Included</c> は偽・<c>Excluded</c> は真）
+    /// </summary>
+    /// <remarks>
+    /// 語は大文字小文字を区別しない。
+    /// ほかの値は行を名指しして断る（読み捨てると、同期から外すつもりの表を同期の対象として取り込む）。
+    /// </remarks>
+    private static bool ParseExcludeFromSync(string text, int row) =>
+        ParseFlagCell(
+            text,
+            TableDefinitionDocumentLayout.SyncIncludedCellValue,
+            TableDefinitionDocumentLayout.SyncExcludedCellValue
+        )
+        ?? throw new InvalidDataException(
+            string.Format(Strings.TableDoc_SummaryUnknownSync, row, text)
+        );
+
+    /// <summary>
     /// リレーション一覧の DB の制約のセルが、DB に作らないリレーションを表すか（空欄と <c>Physical</c> は偽・<c>Logical</c> は真）
     /// </summary>
     /// <remarks>
@@ -885,5 +911,10 @@ public static partial class TableDefinitionDocumentImporter
     );
 
     /// <summary>テーブル一覧シート 1 行分の情報</summary>
-    private sealed record TableSummaryRow(string TableName, string Description, string Memo);
+    private sealed record TableSummaryRow(
+        string TableName,
+        string Description,
+        bool ExcludeFromSync,
+        string Memo
+    );
 }

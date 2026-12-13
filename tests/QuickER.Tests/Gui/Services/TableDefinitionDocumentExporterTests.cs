@@ -193,7 +193,7 @@ public class TableDefinitionDocumentExporterTests
         summary.SheetView.SplitRow.Should().Be(3);
         summary.PageSetup.PagesWide.Should().Be(1);
         summary.PageSetup.LastRowToRepeatAtTop.Should().Be(3);
-        summary.PageSetup.PrintAreas.Single().RangeAddress.ToString().Should().Be("A1:D5");
+        summary.PageSetup.PrintAreas.Single().RangeAddress.ToString().Should().Be("A1:E5");
     }
 
     /// <summary>リレーション一覧の参照元・参照先テーブル名セルが該当詳細シートへリンク化されることを検証する</summary>

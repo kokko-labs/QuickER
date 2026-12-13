@@ -59,6 +59,7 @@ internal sealed class FormatMergeExpectation
 /// <param name="ImportedInput">形式の固有の入力（C# のソース・Excel のブック。形式の経路だけ）</param>
 /// <param name="PreserveMemo">Reconcile の経路で一致したエンティティのメモに現在の図の値を残すか</param>
 /// <param name="ImportCarriesDiagramOnlyFlags">Reconcile の経路で取込の図が図だけの印（論理の印・グラフ保存の対象にしない印）を運ぶか（真なら取込の印を採り、偽なら現在の図の印を保つ）</param>
+/// <param name="ImportCarriesSyncExclusion">Reconcile の経路で取込の図がテーブルの同期の対象にしない印を運ぶか（真なら取込の印を採り、偽なら現在の図の印を保つ）</param>
 /// <param name="TargetDbms">取込に渡す対象 DBMS</param>
 /// <param name="Settings">設定</param>
 /// <param name="Expectation">期待</param>
@@ -69,6 +70,7 @@ internal sealed record FormatMerge(
     Func<FormatAdapter, FormatArtifact>? ImportedInput,
     bool PreserveMemo,
     bool ImportCarriesDiagramOnlyFlags,
+    bool ImportCarriesSyncExclusion,
     string TargetDbms,
     FormatSettings Settings,
     FormatMergeExpectation Expectation
@@ -90,6 +92,7 @@ internal sealed class FormatMergeBuilder
     private Func<FormatAdapter, FormatArtifact>? _importedInput;
     private bool _preserveMemo;
     private bool _importCarriesDiagramOnlyFlags;
+    private bool _importCarriesSyncExclusion;
     private string _targetDbms = DialectNames.SqlServer;
     private FormatSettings _settings = FormatSettings.Default;
     private readonly FormatMergeExpectation _expectation = new();
@@ -144,6 +147,13 @@ internal sealed class FormatMergeBuilder
         return this;
     }
 
+    /// <summary>Reconcile の経路で取込の図がテーブルの同期の対象にしない印を運ぶ（Excel 定義書の取込と同じ。既定は運ばない＝DB 取込・C# リバース）</summary>
+    public FormatMergeBuilder ImportCarriesSyncExclusion()
+    {
+        _importCarriesSyncExclusion = true;
+        return this;
+    }
+
     /// <summary>取込に渡す対象 DBMS（既定 sqlserver）</summary>
     public FormatMergeBuilder TargetDbms(string dbms)
     {
@@ -178,6 +188,7 @@ internal sealed class FormatMergeBuilder
                 _importedInput,
                 _preserveMemo,
                 _importCarriesDiagramOnlyFlags,
+                _importCarriesSyncExclusion,
                 _targetDbms,
                 _settings,
                 _expectation
@@ -228,7 +239,8 @@ internal static class FormatMergeRunner
                 importedDiagram.Entities,
                 importedDiagram.Relationships,
                 merge.PreserveMemo,
-                merge.ImportCarriesDiagramOnlyFlags
+                merge.ImportCarriesDiagramOnlyFlags,
+                merge.ImportCarriesSyncExclusion
             );
             outcome = new FormatMergeOutcome(
                 new ErDiagram

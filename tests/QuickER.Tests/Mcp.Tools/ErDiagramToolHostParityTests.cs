@@ -43,6 +43,7 @@ public sealed class ErDiagramToolHostParityTests
     private sealed record EntitySnap(
         string TableName,
         string Description,
+        bool ExcludeFromSync,
         List<ColumnSnap> Columns,
         List<UniqueSnap> UniqueConstraints,
         List<string> PrimaryKeyOrder,
@@ -242,6 +243,7 @@ public sealed class ErDiagramToolHostParityTests
                     table_name = "OrderLine",
                     description = "Line items of an order",
                     memo = "note",
+                    exclude_from_sync = true,
                 }
             ),
             // 一意制約（追加・列集合一致での upsert・列集合での削除・失敗系）
@@ -781,6 +783,7 @@ public sealed class ErDiagramToolHostParityTests
             .Entities.Select(e => new EntitySnap(
                 e.TableName,
                 e.Description,
+                e.ExcludeFromSync,
                 e.Columns.Select(c => new ColumnSnap(
                         c.Name,
                         c.DataType,
@@ -809,6 +812,7 @@ public sealed class ErDiagramToolHostParityTests
             .Entities.Select(e => new EntitySnap(
                 e.TableName,
                 e.Description,
+                e.ExcludeFromSync,
                 e.Columns.Select(c => new ColumnSnap(
                         c.Name,
                         c.DataType,

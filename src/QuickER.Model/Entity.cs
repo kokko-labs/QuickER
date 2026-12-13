@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace QuickER.Model;
 
@@ -51,6 +52,19 @@ public class Entity
     /// 実効順の解決は <see cref="GetPrimaryKeyColumnsInOrder"/> が行う。
     /// </remarks>
     public List<Guid> PrimaryKeyColumnIds { get; set; } = new();
+
+    /// <summary>双方向同期の対象にしないテーブルか（既定は <c>false</c>＝同期を生成する構成では同期の対象）</summary>
+    /// <remarks>
+    /// <para>
+    /// 印は同期だけに効き、DDL・差分には関わらない（DB には印の無い表と同じに作る）。
+    /// 図が印を持つかの判定は <see cref="SyncExclusions.HasAny"/>。
+    /// </para>
+    /// <para>
+    /// 図ファイルには <c>true</c> のときだけ書く（キーが無ければ <c>false</c>。使っていない図のファイルは保存で変わらない）。
+    /// </para>
+    /// </remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ExcludeFromSync { get; set; }
 
     /// <summary>主キー構成列を実効順（DDL の <c>PRIMARY KEY</c> 句へ出力する並び）で取り出す</summary>
     /// <returns><see cref="Column.IsPrimaryKey"/> が <c>true</c> の列を実効順に並べたリスト</returns>
@@ -222,6 +236,7 @@ public class Entity
             TableName = TableName,
             Memo = Memo,
             Description = Description,
+            ExcludeFromSync = ExcludeFromSync,
             Columns = columns,
             UniqueConstraints = UniqueConstraints
                 .Select(constraint => constraint.Clone(preserveId, columnIdMap))

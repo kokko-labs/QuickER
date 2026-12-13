@@ -90,6 +90,7 @@ internal static partial class ToolScenarioRows
             .. RelationshipRows(),
             .. GraphSaveExclusionRows(),
             .. SummaryRows(),
+            .. SyncExclusionSummaryRows(),
             .. ForeignKeyMarkRows(),
             .. PrimaryKeyRows(),
             .. UniqueConstraintRows(),

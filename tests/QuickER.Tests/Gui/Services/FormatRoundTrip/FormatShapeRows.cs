@@ -25,6 +25,7 @@ internal static partial class FormatShapeRows
             .. InjectionRows(),
             .. LogicalRows(),
             .. GraphSaveRows(),
+            .. SyncExclusionRows(),
         ];
 
     /// <summary>形の行を始める</summary>

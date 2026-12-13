@@ -261,6 +261,12 @@ internal static class FormatSchemaProjection
             Add(Facet.TableName, table, entity.TableName);
             Add(Facet.TableDescription, table, Quote(entity.Description));
             Add(Facet.Memo, table, Quote(entity.Memo));
+
+            if (entity.ExcludeFromSync)
+            {
+                Add(Facet.SyncExcluded, table);
+            }
+
             Add(
                 Facet.ColumnOrder,
                 table,
