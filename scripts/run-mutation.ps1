@@ -118,6 +118,15 @@ function Get-ZeroTestLogLineCount {
 #   絞る前は 17,746 件を 1 件ずつカバレッジを取り、model-constraint-names が 2 回続けて 5 時間を超えた（12-08 は上限 330 分で取り消し）。
 #   選び直し方と合図は tests/QuickER.Tests/TestSupport/CLAUDE.md の「変異テスト（Stryker.NET）」。
 #   -TestsOnly は持たない（立てるのは絞り込みだけで、絞ったテストは普段の CI の全件の一部）。3 つの範囲は同じ設定を指す
+# - Provider の 6 つの範囲（provider-diff-service・provider-diff-rest・provider-rebuild-detector・provider-rest-main・provider-rest-sql・
+#   provider-sql-type-text）：テストだけのソリューションで、環境の変数は立てない。Model と同じ仕組みで、流すテストを範囲ごとに、その範囲の変異を
+#   殺すテストのいる名前空間に絞る（2026-12-12 の 5 つの範囲と 2026-12-05 の 6 つの範囲の結果で、どちらの週も Killed と Survived を 1 件も落とさない
+#   名前空間の集まり。1 週だけで選ぶと、もう 1 週の変異を落とす集まりになることがあった）。範囲ごとに分けるのは、static の変異が発見した全部の
+#   テストで流れるから（範囲を合わせた集まりにすると、static の変異を持つ範囲が要らないテストまで流す）。さらに方言の表のクラス
+#   （型の表 3,798 件・DDL の表 1,118 件・識別子の表 313 件）のうち、その範囲でそのクラスだけが殺すか覆う変異が 0 件のものを除く。
+#   絞る前は 17,849 件を範囲ごとに 1 件ずつカバレッジを取っていた（12-12 は差分の残り 2:46〜型の表記 5:27、再構築の判定は取り消し）。
+#   選び直す合図は Model と同じ（要約で Survived か NoCoverage が増えた・範囲のファイルの改名・名前空間の改名・殺すテストの移動・除いたクラスの改名と分割）。
+#   選び直し方は tests/QuickER.Tests/TestSupport/CLAUDE.md の「変異テスト（Stryker.NET）」。-TestsOnly は持たない（Model と同じ理由）
 $modelSettings = @{
     Solution = 'stryker/QuickER.TestsOnly.slnx'
     TestNamespaces = @(
@@ -148,12 +157,103 @@ $syncPlannerSettings = @{
     }
     Remove = @('QUICKER_REQUIRE_DOCKER')
 }
+$providerDiffServiceSettings = @{
+    Solution = 'stryker/QuickER.TestsOnly.slnx'
+    TestNamespaces = @(
+        'QuickER.Tests.Provider',
+        'QuickER.Tests.Db.UI.ImportSync'
+    )
+    ExcludedTestClasses = @(
+        'QuickER.Tests.Provider.DialectTypeTableTests',
+        'QuickER.Tests.Provider.DialectIdentifierTableTests'
+    )
+    Set = [ordered]@{}
+    Remove = @()
+}
+$providerDiffRestSettings = @{
+    Solution = 'stryker/QuickER.TestsOnly.slnx'
+    TestNamespaces = @(
+        'QuickER.Tests.Provider',
+        'QuickER.Tests.CodeReverse.CSharp',
+        'QuickER.Tests.Db.UI.ImportSync',
+        'QuickER.Tests.Provider.SqlServer',
+        'QuickER.Tests.Gui.Services.FormatRoundTrip'
+    )
+    ExcludedTestClasses = @(
+        'QuickER.Tests.Provider.DialectTypeTableTests',
+        'QuickER.Tests.Provider.DialectDdlTableTests',
+        'QuickER.Tests.Provider.DialectIdentifierTableTests'
+    )
+    Set = [ordered]@{}
+    Remove = @()
+}
+$providerRebuildDetectorSettings = @{
+    Solution = 'stryker/QuickER.TestsOnly.slnx'
+    TestNamespaces = @(
+        'QuickER.Tests.Provider',
+        'QuickER.Tests.Provider.Sqlite'
+    )
+    ExcludedTestClasses = @(
+        'QuickER.Tests.Provider.DialectTypeTableTests',
+        'QuickER.Tests.Provider.DialectIdentifierTableTests'
+    )
+    Set = [ordered]@{}
+    Remove = @()
+}
+$providerRestMainSettings = @{
+    Solution = 'stryker/QuickER.TestsOnly.slnx'
+    TestNamespaces = @(
+        'QuickER.Tests.Provider',
+        'QuickER.Tests.GeneratedBinaryFixture',
+        'QuickER.Tests.Provider.MySql',
+        'QuickER.Tests.Provider.Oracle',
+        'QuickER.Tests.Docs',
+        'QuickER.Tests.Db.UI.ImportSync',
+        'QuickER.Tests.Cli',
+        'QuickER.Tests.Gui.UndoRedo',
+        'QuickER.Tests.CodeGen.CSharp'
+    )
+    ExcludedTestClasses = @('QuickER.Tests.Provider.DialectIdentifierTableTests')
+    Set = [ordered]@{}
+    Remove = @()
+}
+$providerRestSqlSettings = @{
+    Solution = 'stryker/QuickER.TestsOnly.slnx'
+    TestNamespaces = @(
+        'QuickER.Tests.Provider',
+        'QuickER.Tests.GeneratedRemoteServiceFixture',
+        'QuickER.Tests.Samples',
+        'QuickER.Tests.Cli',
+        'QuickER.Tests.CodeGen.CSharp.CodegenConfig',
+        'QuickER.Tests.CodeGen.CSharp',
+        'QuickER.Tests.Provider.Sqlite'
+    )
+    ExcludedTestClasses = @(
+        'QuickER.Tests.Provider.DialectTypeTableTests',
+        'QuickER.Tests.Provider.DialectIdentifierTableTests'
+    )
+    Set = [ordered]@{}
+    Remove = @()
+}
+$providerSqlTypeTextSettings = @{
+    Solution = 'stryker/QuickER.TestsOnly.slnx'
+    TestNamespaces = @('QuickER.Tests.Provider')
+    ExcludedTestClasses = @('QuickER.Tests.Provider.DialectIdentifierTableTests')
+    Set = [ordered]@{}
+    Remove = @()
+}
 $targetSettings = @{
     'model-constraint-names' = $modelSettings
     'model-entity' = $modelSettings
     'model-rest' = $modelSettings
     'provider-sync-selection' = $syncPlannerSettings
     'provider-sync-steps' = $syncPlannerSettings
+    'provider-diff-service' = $providerDiffServiceSettings
+    'provider-diff-rest' = $providerDiffRestSettings
+    'provider-rebuild-detector' = $providerRebuildDetectorSettings
+    'provider-rest-main' = $providerRestMainSettings
+    'provider-rest-sql' = $providerRestSqlSettings
+    'provider-sql-type-text' = $providerSqlTypeTextSettings
 }
 
 # リポジトリのルート（このスクリプトの親フォルダ）を基準に動かす

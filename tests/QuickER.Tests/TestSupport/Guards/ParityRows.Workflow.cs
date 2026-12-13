@@ -582,8 +582,9 @@ internal static partial class ParityRows
                 }
             )
             {
-                // いまの名前空間は 13 個（同期の計画の 2 個と Model の 11 個）。読み取りが外れて正本が減ったら赤にする
-                MinimumCanon = 13,
+                // いまの名前空間は表の並びで 39 個（同期の計画の 2 個・Model の 11 個・Provider の 6 つの範囲の 26 個。範囲をまたいだ重なりも数える）。
+                // 読み取りが外れて正本が減ったら赤にする
+                MinimumCanon = 39,
             },
             new(
                 "mutation-script-excluded-test-classes-exist",
@@ -607,8 +608,9 @@ internal static partial class ParityRows
                 }
             )
             {
-                // いまの除くクラスは 1 つ（Model の範囲の方言の型の表）。読み取りが外れて正本が減ったら赤にする
-                MinimumCanon = 1,
+                // いまの除くクラスは表の並びで 12 個（Model の 1 個と Provider の 6 つの範囲の 11 個。どれも方言の表の 3 つのどれか）。
+                // 読み取りが外れて正本が減ったら赤にする
+                MinimumCanon = 12,
             },
             new(
                 "mutation-static-initialization-scope-matches-stryker",
