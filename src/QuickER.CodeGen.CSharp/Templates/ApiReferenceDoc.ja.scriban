@@ -62,7 +62,11 @@
 | `CheckUniquenessAsync(entity, ct)` | このテーブルの UNIQUE 制約を DB と照合して違反を返します（同一主キーの行は除外するため、挿入前・更新前のどちらでも同じ呼び方で使えます）。 |
 | `CheckReferencesAsync(entity, ct)` | 図の外部キーを通してこの行の値を使う子の行があるかを確かめ、そうした外部キーごとに 1 件を返します（削除の前の参考の事前チェック。自己参照では自分の行を数えません）。 |
 
-重複チェックは助言で、最終的な保証は DB 自身の UNIQUE 制約です。EditModel を生成する構成では、`EditModelCollection<T>.Validate()` が要素どうしの重複も検出し、`{EditModel}.ValidateUniqueAsync(repository)` が DB 側の違反をバインディングプロパティへ登録します。
+重複チェックは助言で、最終的な保証は DB 自身の UNIQUE 制約です。
+{{~ if generate_edit_models }}
+
+`EditModelCollection<T>.Validate()` は、照会せずにコレクションの EditModel どうしの重複を検出します。
+{{~ end }}
 
 `Query()` の対応範囲・詳細は [docs/code-generation.ja.md](https://github.com/kokko-labs/QuickER/blob/main/docs/code-generation.ja.md) を参照してください。
 
@@ -70,6 +74,21 @@
 {{~ if generate_value_objects }}
 
 値オブジェクトには `Create` / `TryCreate` 以外の入口もあります。`TryCreateFrom` / `CreateFrom` はモデル外の値（CSV のフィールド・表計算のセル）から生成します。static readonly フィールドへの `[DeclaredInstance]` は、型を宣言的に列挙型の値オブジェクトにします——JSON 復元・DB 読み出しを含む生成経路すべてが定義済みインスタンスを返し、集合外の値は拒否され、`GetDeclaredInstances()` が一覧を返し、`[Display]` の名前は `DeclaredDisplayName` で引けます。フィールドは `TryCreateFrom` / `CreateFrom` の入力表記も引き取れます——`InputText` は固定文字列 1 つ・`ClaimsAbsent` は空欄入力です。partial フック `GetDefinedInstance` は独自ロジックの引き当て向けに残っています（フック自体は未定義の値を弾きません——弾く `OnValidate` と対で書きます）。`ConvertCustomInput` は `TryCreateFrom` / `CreateFrom` だけが受け付ける入力の形を足し（名前で引く、など）、`ConvertAbsentInput` は空欄入力（null / DBNull / 空文字）を通常の null の結果でなく型自身の値として引き取ります。書き方は上記リンクのドキュメントを参照してください。
+{{~ end }}
+{{~ if edit_model_checks }}
+
+### EditModel のチェック
+
+EditModel と Repository 契約の両方を生成する構成では、Repository が生成される表（主キーが 1 列）の EditModel も、保存先の行と照合できます。`repository` はその表の Repository のインターフェイスで、リモート契約を生成する構成ではリモートのインターフェイスです。コレクションのメソッドは `EditModelCollection<T>` の拡張（`EditModelCollectionRepositoryChecks`）です。こうした EditModel はどれも `IEditModelRepositoryChecks<TRepository>` を実装するので、具体的な型を知らずにチェックを呼べます。
+
+| メソッド | 説明 |
+| --- | --- |
+| `{EditModel}.ValidateUniqueAsync(repository, ct)` | 確定値を保存先の行と照合し、違反を重複エラーとしてバインディングプロパティへ登録します（前回の呼び出しが登録した重複エラーは先に消します）。`UniquenessCheckResult` を返します：`Unique`（違反なし。削除マークされた EditModel は照会せずにこれを返します）・`Duplicate`（違反を見つけて登録した）・`NotConfirmed`（照会の途中で確定値の編集・読み込み直し・別の照合の開始があり、何も登録しなかった。照合をやり直してください）。保存は `Unique` のときだけにしてください。 |
+| `{EditModel}.CheckReferencesAsync(repository, ct)` | 保存先の行を参照する行を照会します。Entity は編集した確定値でなく、保存先の行の値（Mapper の読み込み・`AcceptSaved` の読み戻し・`AcceptChanges()` の時点で覚えた値）で組みます。保存先の行を表さない EditModel（`new` で作って読み込んでいない行・新しい行・削除を保存した行）は照会せずに空のリストを返し、読み込んで削除マークを付けた行は通常どおり照会します。エラーとしては何も登録しません。 |
+| `EditModelCollection<T>.ValidateUniqueAsync(repository, ct)` | 呼び出しの始めに削除マークの無い行を、その行の `ValidateUniqueAsync` で 1 つずつ順に照合します。最後の行の後のコレクションを読み、登録した重複を持ったままの行があれば `Duplicate`、そうでなく確かめられていない行（照合が `NotConfirmed` を返した行・照合の後に編集した行・照合していない行）があれば `NotConfirmed`、どちらでもなければ `Unique` を返します。 |
+| `EditModelCollection<T>.CheckReferencesAsync(repository, ct)` | 保存が削除する行を照会します：コレクションに残っている削除マークの行（コレクションの並び）、続いて `Remove` で外した行（`RemovedItems`・外した順）。参照のあった行ごとに `EditModelReferences<T>`（EditModel とその参照）を返します。エラーとしては何も登録しません。 |
+
+行どうしの重複は `EditModelCollection<T>.Validate()` が受け持つので、保存の前に両方を流してください。コレクションのメソッドは行の間で呼び出し元の文脈へ戻るので、UI のスレッドで結果を同期で待たずに（`.Result`・`.Wait()`）、`await` してください。どれも助言で、最終的な保証は DB 自身の UNIQUE 制約と外部キーです（チェックと保存の間にほかの利用者が書いた行は見えません）。
 {{~ end }}
 
 ## 使い方
