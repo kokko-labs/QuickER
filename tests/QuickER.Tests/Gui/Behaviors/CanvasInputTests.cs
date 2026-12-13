@@ -56,7 +56,7 @@ public sealed class CanvasInputTests(ITestOutputHelper output)
                 }
 
                 inputReports =
-                    $"{GuiFailureDiagnostics.InputReportSummary()}・実際のボタンが押されていた手 {harness.PhysicalButtonSteps}/{harness.StepCount}・{harness.WaitSummary}・アクティブの行き来の手の外で非アクティブになった {harness.ForeignDeactivations} 回";
+                    $"{GuiFailureDiagnostics.InputReportSummary()}・実際のボタンか修飾キーが押されていた手 {harness.PhysicalInputKeySteps}/{harness.StepCount}・{harness.WaitSummary}・アクティブの行き来の手の外で非アクティブになった {harness.ForeignDeactivations} 回";
             }
         );
 
@@ -135,7 +135,7 @@ public sealed class CanvasInputTests(ITestOutputHelper output)
                 }
 
                 inputReports =
-                    $"{GuiFailureDiagnostics.InputReportSummary()}・実際のボタンが押されていた手 {harness.PhysicalButtonSteps}/{harness.StepCount}・{harness.WaitSummary}・アクティブの行き来の手の外で非アクティブになった {harness.ForeignDeactivations} 回";
+                    $"{GuiFailureDiagnostics.InputReportSummary()}・実際のボタンか修飾キーが押されていた手 {harness.PhysicalInputKeySteps}/{harness.StepCount}・{harness.WaitSummary}・アクティブの行き来の手の外で非アクティブになった {harness.ForeignDeactivations} 回";
             }
         );
 
@@ -383,7 +383,7 @@ public sealed class CanvasInputTests(ITestOutputHelper output)
     /// 固定し、破棄で元へ戻すことを、表を押下にしてから同じ行を流して確かめる（固定の自己検査）。固定を外すと赤になることで、
     /// 押下が WPF に届く形を作れていることも確かめる。戻すことは成功・違反・例外の 3 つの道で見て、ほかのキーには触らない。
     /// 固定ありの本体は途中で表が同期し直されて目印のキーが消えたら、固定を外した対照は途中の本物のクリックで表の押下が消えたら、
-    /// 名指しして流し直す（<see cref="PhysicalMouseButtons.RunWrittenTableCheck"/>）
+    /// 名指しして流し直す（<see cref="PhysicalInputKeys.RunWrittenTableCheck"/>）
     /// </summary>
     [Fact(
         DisplayName = "入力の列: 入力を流す間はキーの状態の表のマウスのボタンを離れているに固定し、破棄で元へ戻す"
@@ -391,7 +391,7 @@ public sealed class CanvasInputTests(ITestOutputHelper output)
     public void MouseButtons_ArePinnedReleasedAndRestored()
     {
         const int Left = 0x01;
-        const int Marker = PhysicalMouseButtons.TableCheck.MarkerVirtualKey;
+        const int Marker = PhysicalInputKeys.TableCheck.MarkerVirtualKey;
         IReadOnlyList<CanvasStep> row =
         [
             CanvasStep.ClickFocus(CanvasTarget.Canvas),
@@ -403,16 +403,16 @@ public sealed class CanvasInputTests(ITestOutputHelper output)
         var restoredAfterViolation = false;
         var restoredAfterException = false;
         Exception? thrown = null;
-        PhysicalMouseButtons.TableCheckRun pinned = default;
-        PhysicalMouseButtons.TableCheckRun control = default;
+        PhysicalInputKeys.TableCheckRun pinned = default;
+        PhysicalInputKeys.TableCheckRun control = default;
 
         using var _ = GuiFailureDiagnostics.SuppressSinksForTests();
 
         RunInIsolatedWindow(
             (vm, window) =>
             {
-                var original = MouseButtonKeyState.Capture();
-                var markerOriginal = MouseButtonKeyState.IsDown(Marker);
+                var original = PinnedInputKeyState.Capture();
+                var markerOriginal = PinnedInputKeyState.IsDown(Marker);
 
                 try
                 {
@@ -420,12 +420,12 @@ public sealed class CanvasInputTests(ITestOutputHelper output)
                     // 離れるまで待ち、破棄で表の左ボタンを作る前の値（押下）へ戻し、ボタンでないキー（目印）には触らない。
                     // 途中で表が同期し直されて目印が消えたら、名指しして流し直す（RunWrittenTableCheck。毎回、目印と押下を
                     // 書き直し、待ちの回数を数え直す）
-                    pinned = PhysicalMouseButtons.RunWrittenTableCheck(
-                        PhysicalMouseButtons.TableCheck.MarkerKey,
+                    pinned = PhysicalInputKeys.RunWrittenTableCheck(
+                        PhysicalInputKeys.TableCheck.MarkerKey,
                         () =>
                         {
-                            MouseButtonKeyState.SetForTests(Marker, true);
-                            MouseButtonKeyState.SetForTests(Left, true);
+                            PinnedInputKeyState.SetForTests(Marker, true);
+                            PinnedInputKeyState.SetForTests(Left, true);
                             var waits = 0;
                             CanvasViolation? violation;
 
@@ -456,49 +456,49 @@ public sealed class CanvasInputTests(ITestOutputHelper output)
                                 );
                             }
 
-                            if (!MouseButtonKeyState.IsDown(Left))
+                            if (!PinnedInputKeyState.IsDown(Left))
                             {
                                 missed.Add(
                                     "成功の後に表の左ボタンがハーネスを作る前の値（押下）へ戻っていない"
                                 );
                             }
 
-                            var kept = MouseButtonKeyState.IsDown(Marker);
+                            var kept = PinnedInputKeyState.IsDown(Marker);
                             return new(
                                 missed.Count == 0 && kept,
                                 kept,
                                 missed.Count == 0 ? null : string.Join("・", missed)
                             );
                         },
-                        PhysicalMouseButtons.TableCheckAttemptLimit,
-                        PhysicalMouseButtons.ReportTableCheckRetry
+                        PhysicalInputKeys.TableCheckAttemptLimit,
+                        PhysicalInputKeys.ReportTableCheckRetry
                     );
 
                     // 違反の道（対照）：固定を外すと、表の押下が DataGrid に届いてキャプチャが残る。実際のボタンが押されていた
                     // 形にして（読み取りを差し替える）、違反の文に外からの乱れとして名指しされることも見る。途中の本物の
                     // クリックで表の押下が消えたら、名指しして流し直す（RunWrittenTableCheck）。対照のハーネスは本物の
                     // ボタンを待たない（乱れは表で見分ける。待つと乱れの名指しの文が変わる）。本体の側の待ちは変えない
-                    control = PhysicalMouseButtons.RunWrittenTableCheck(
-                        PhysicalMouseButtons.TableCheck.PressedControl,
+                    control = PhysicalInputKeys.RunWrittenTableCheck(
+                        PhysicalInputKeys.TableCheck.PressedControl,
                         () =>
                         {
-                            MouseButtonKeyState.SetForTests(Left, true);
+                            PinnedInputKeyState.SetForTests(Left, true);
                             using var harness = new CanvasInputHarness(vm, window)
                             {
-                                PinsMouseButtons = false,
-                                PhysicalButtonDown = () => true,
+                                PinsInputKeys = false,
+                                PhysicalInputKeyDown = () => true,
                                 WaitForPhysicalRelease = () => TimeSpan.Zero,
                             };
                             unpinned = harness.Run(row);
-                            var kept = MouseButtonKeyState.IsDown(Left);
+                            var kept = PinnedInputKeyState.IsDown(Left);
                             Mouse.Capture(null);
                             return new(unpinned is not null, kept);
                         },
-                        PhysicalMouseButtons.TableCheckAttemptLimit,
-                        PhysicalMouseButtons.ReportTableCheckRetry
+                        PhysicalInputKeys.TableCheckAttemptLimit,
+                        PhysicalInputKeys.ReportTableCheckRetry
                     );
 
-                    restoredAfterViolation = MouseButtonKeyState.IsDown(Left);
+                    restoredAfterViolation = PinnedInputKeyState.IsDown(Left);
 
                     // 例外の道：手が組めず投げても、破棄で戻す
                     try
@@ -511,12 +511,12 @@ public sealed class CanvasInputTests(ITestOutputHelper output)
                         thrown = ex;
                     }
 
-                    restoredAfterException = MouseButtonKeyState.IsDown(Left);
+                    restoredAfterException = PinnedInputKeyState.IsDown(Left);
                 }
                 finally
                 {
                     original.Restore();
-                    MouseButtonKeyState.SetForTests(Marker, markerOriginal);
+                    PinnedInputKeyState.SetForTests(Marker, markerOriginal);
                 }
             }
         );
@@ -543,10 +543,12 @@ public sealed class CanvasInputTests(ITestOutputHelper output)
             .Should()
             .Contain("（外からの乱れ: ")
             .And.Contain(
-                "実際のマウスのボタンが押されていた手 4 個（表は離れているに固定していない）",
+                "実際のマウスのボタンか修飾キーが押されていた手 4 個（表は離れているに固定していない）",
                 "手の列の間に実際のボタンが押されていたら、違反の文に名指しする（赤のまま）"
             );
-        unpinned.StateReport.Should().Contain("外からの乱れ: 実際のマウスのボタンが押されていた手");
+        unpinned
+            .StateReport.Should()
+            .Contain("外からの乱れ: 実際のマウスのボタンか修飾キーが押されていた手");
         restoredAfterViolation.Should().BeTrue("違反の後も戻す");
         thrown.Should().NotBeNull("例外の道を通った");
         restoredAfterException.Should().BeTrue("例外の後も戻す");
@@ -575,19 +577,19 @@ public sealed class CanvasInputTests(ITestOutputHelper output)
         CanvasInputHarness
             .DescribeDisturbance(0, 0, 3, true, 0, none)
             .Should()
-            .Be("実際のマウスのボタンが押されていた手 3 個（表は離れているに固定）");
+            .Be("実際のマウスのボタンか修飾キーが押されていた手 3 個（表は離れているに固定）");
         CanvasInputHarness
             .DescribeDisturbance(0, 0, 0, true, 2, TimeSpan.FromSeconds(12.34))
             .Should()
             .Be(
-                "実際のマウスのボタンが離れるまで 2 回待った（計 12.3 秒）",
+                "実際のマウスのボタンと修飾キーが離れるまで 2 回待った（計 12.3 秒）",
                 "待った後の手で違反が出たら、待ったことも名指しする（前面の移りなどを招きうる）"
             );
         CanvasInputHarness
             .DescribeDisturbance(1, 1, 1, false, 0, none)
             .Should()
             .Be(
-                "手の列の間に前面が別のプロセスのウィンドウへ 1 回移った・テストの窓がアクティブの行き来の手の外で 1 回非アクティブになった・実際のマウスのボタンが押されていた手 1 個（表は離れているに固定していない）"
+                "手の列の間に前面が別のプロセスのウィンドウへ 1 回移った・テストの窓がアクティブの行き来の手の外で 1 回非アクティブになった・実際のマウスのボタンか修飾キーが押されていた手 1 個（表は離れているに固定していない）"
             );
 
         var violation = new CanvasViolation("I4", 3, CanvasStep.LeftUp, null, "キャプチャ X");

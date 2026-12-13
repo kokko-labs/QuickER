@@ -263,9 +263,38 @@ internal static class GuiFailureDiagnostics
     internal static string PhysicalButtons() =>
         $"L={IsPhysicallyDown(VkLButton)} R={IsPhysicallyDown(VkRButton)} M={IsPhysicallyDown(VkMButton)}";
 
-    /// <summary>実際のマウスのボタン（左・右・中）のどれかが押されているか</summary>
-    internal static bool AnyPhysicalButtonDown() =>
-        IsPhysicallyDown(VkLButton) || IsPhysicallyDown(VkRButton) || IsPhysicallyDown(VkMButton);
+    /// <summary>実際のマウスのボタン（左・右・中）か左右の修飾キー（Shift・Ctrl・Alt）のどれかが押されているか</summary>
+    internal static bool AnyPhysicalInputKeyDown() =>
+        IsPhysicallyDown(VkLButton)
+        || IsPhysicallyDown(VkRButton)
+        || IsPhysicallyDown(VkMButton)
+        || SidedModifiers.Any(key => IsPhysicallyDown(key.VirtualKey));
+
+    /// <summary>
+    /// 修飾キーの状態を、WPF の見え方（<c>Keyboard.Modifiers</c>）・スレッドのキーの状態の表・実際の状態（<c>GetAsyncKeyState</c>）の
+    /// 3 つで短く書く（<c>KeyBinding</c> の照合は表の修飾キーを読むので、合成のキーが束縛を素通りした失敗で、どの層に修飾キーが
+    /// 入っていたかを見分けるため）
+    /// </summary>
+    internal static string ModifierKeysState() =>
+        $"Keyboard.Modifiers={Keyboard.Modifiers} 表の修飾キー={DescribeModifiers(PinnedInputKeyState.IsDown)} "
+        + $"実際の修飾キー={DescribeModifiers(IsPhysicallyDown)}";
+
+    /// <summary>左右の修飾キーのうち押されているものの名前を「・」で並べる（どれも離されていれば「なし」）</summary>
+    /// <param name="isDown">仮想キーが押されているかを読む関数</param>
+    internal static string DescribeModifiers(Func<int, bool> isDown)
+    {
+        var text = string.Join(
+            "・",
+            SidedModifiers.Where(key => isDown(key.VirtualKey)).Select(key => key.Name)
+        );
+        return text.Length == 0 ? "なし" : text;
+    }
+
+    /// <summary>左右の修飾キー（待ちが見るキーのうちボタンでないもの）</summary>
+    private static IEnumerable<(int VirtualKey, string Name)> SidedModifiers =>
+        PhysicalInputKeys.WatchedKeys.Where(key =>
+            PinnedInputKeyState.ModifierVirtualKeys.Contains(key.VirtualKey)
+        );
 
     /// <summary>実際のボタンが押されているか</summary>
     private static bool IsPhysicallyDown(int virtualKey) =>
@@ -742,6 +771,10 @@ internal static class GuiFailureDiagnostics
                 builder.AppendLine(
                     $"  Mouse.RightButton={Mouse.RightButton} Mouse.MiddleButton={Mouse.MiddleButton} 実際のボタン={PhysicalButtons()}"
                 );
+
+                // 修飾キーも WPF の見え方・表・実際の状態で書く（KeyBinding は表の修飾キーを読むので、利用者がほかのアプリで
+                // Ctrl などを押していると、修飾キーなしの束縛が合成のキーに一致しない）
+                builder.AppendLine($"  {ModifierKeysState()}");
                 builder.AppendLine(
                     $"  InputManager.MostRecentInputDevice={Describe(InputManager.Current.MostRecentInputDevice)}"
                 );

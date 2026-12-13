@@ -3,9 +3,9 @@ using System.Runtime.InteropServices;
 namespace QuickER.Tests.TestSupport;
 
 /// <summary>
-/// このスレッドのキーの状態の表（Win32 の <c>GetKeyboardState</c> / <c>SetKeyboardState</c>）のマウスのボタン
-/// （左・右・中・X1・X2）だけを読み書きする。テストが合成の入力を流す間、WPF のコントロールが読む実際のボタンを
-/// 「離れている」に固定して、利用者がほかのアプリで押したボタンを混ぜないために使う
+/// このスレッドのキーの状態の表（Win32 の <c>GetKeyboardState</c> / <c>SetKeyboardState</c>）のマウスのボタンと修飾キー
+/// （固定するキー＝<see cref="PinnedKeys"/>）だけを読み書きする。テストが合成の入力を流す間、WPF が読む実際のボタンと
+/// 修飾キーを「離れている」に固定して、利用者がほかのアプリで押したボタン・修飾キーを混ぜないために使う
 /// </summary>
 /// <remarks>
 /// <para>
@@ -15,24 +15,49 @@ namespace QuickER.Tests.TestSupport;
 /// 落ちた原因）。人が触らない状態（表のボタンが離れている）が、エンジンのいつもの前提。
 /// </para>
 /// <para>
-/// 書き換えるのはボタンの 5 つだけで、ほかのキー（修飾キー・トグル）には触らない。<see cref="Capture"/> で取った元の値へ
+/// 修飾キーも同じ表から読まれる：<c>Keyboard.Modifiers</c> は左右の Shift・Ctrl・Alt（0xA0〜0xA5）をこの表から読み、
+/// <c>KeyBinding</c> の照合（<c>KeyGesture.Matches</c>）は修飾キーが合成のキーの束縛と一致することを求める。利用者がほかの
+/// アプリで Ctrl などを押している間に合成の Delete を流すと、修飾キーなしの束縛（列一覧の Delete）が一致せずに素通りする
+/// （列一覧の Delete のテストが全件でだけ落ちた原因。表の左右の修飾キーのどれかを押下に書くと決まって同じ形で落ちた）。
+/// 総称の Shift・Ctrl・Alt（0x10〜0x12）は WPF の読み口では読まれないが、Win32 の既定の処理が読むので一緒に固定する。
+/// Windows キーは修飾キーの束縛に入らないので固定しない。
+/// </para>
+/// <para>
+/// 書き換えるのは固定するキーだけで、ほかのキー（文字のキー・トグル）には触らない。<see cref="Capture"/> で取った元の値へ
 /// <see cref="Saved.Restore"/> で戻す。
 /// </para>
 /// </remarks>
-internal static class MouseButtonKeyState
+internal static class PinnedInputKeyState
 {
     /// <summary>マウスのボタンの仮想キーコード（左・右・中・X1・X2）</summary>
     internal static readonly int[] ButtonKeys = [0x01, 0x02, 0x04, 0x05, 0x06];
 
+    /// <summary>修飾キーの仮想キーコード（総称の Shift・Ctrl・Alt と、左右の Shift・Ctrl・Alt）</summary>
+    internal static readonly int[] ModifierVirtualKeys =
+    [
+        0x10,
+        0x11,
+        0x12,
+        0xA0,
+        0xA1,
+        0xA2,
+        0xA3,
+        0xA4,
+        0xA5,
+    ];
+
+    /// <summary>固定するキー（マウスのボタンと修飾キー）</summary>
+    internal static readonly int[] PinnedKeys = [.. ButtonKeys, .. ModifierVirtualKeys];
+
     /// <summary>表の大きさ（仮想キーコードの数）</summary>
     private const int TableSize = 256;
 
-    /// <summary>このスレッドの表の、マウスのボタンを全部「離れている」にする（ほかのキーはそのまま）</summary>
+    /// <summary>このスレッドの表の、固定するキーを全部「離れている」にする（ほかのキーはそのまま）</summary>
     internal static void Release()
     {
         var table = Read();
 
-        foreach (var key in ButtonKeys)
+        foreach (var key in PinnedKeys)
         {
             table[key] = 0;
         }
@@ -40,11 +65,11 @@ internal static class MouseButtonKeyState
         Write(table);
     }
 
-    /// <summary>このスレッドの表のマウスのボタンの値を取る（<see cref="Saved.Restore"/> で戻す）</summary>
+    /// <summary>このスレッドの表の固定するキーの値を取る（<see cref="Saved.Restore"/> で戻す）</summary>
     internal static Saved Capture()
     {
         var table = Read();
-        return new Saved(ButtonKeys.Select(key => table[key]).ToArray());
+        return new Saved(PinnedKeys.Select(key => table[key]).ToArray());
     }
 
     /// <summary>このスレッドの表で、その仮想キーが押されているか（最上位ビット）</summary>
@@ -58,17 +83,17 @@ internal static class MouseButtonKeyState
         Write(table);
     }
 
-    /// <summary>取ったマウスのボタンの値</summary>
+    /// <summary>取った固定するキーの値</summary>
     internal sealed class Saved(byte[] values)
     {
-        /// <summary>このスレッドの表のマウスのボタンを、取った値へ戻す（ほかのキーはそのまま）</summary>
+        /// <summary>このスレッドの表の固定するキーを、取った値へ戻す（ほかのキーはそのまま）</summary>
         public void Restore()
         {
             var table = Read();
 
-            for (var index = 0; index < ButtonKeys.Length; index++)
+            for (var index = 0; index < PinnedKeys.Length; index++)
             {
-                table[ButtonKeys[index]] = values[index];
+                table[PinnedKeys[index]] = values[index];
             }
 
             Write(table);

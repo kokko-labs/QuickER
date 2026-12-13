@@ -38,7 +38,7 @@ internal static partial class SourceRules
     ];
 
     /// <summary>合成の入力の間、実際のマウスのボタンを混ぜない共有の部品の呼び出し（分割して書く）</summary>
-    private const string MouseIsolationCall = "PhysicalMouseButtons." + "Isolate(";
+    private const string InputIsolationCall = "PhysicalInputKeys." + "Isolate(";
 
     /// <summary>
     /// スレッドプールで届く仕事（監視の通知・アクティブ化の合図・エンジンの破棄）を作ることを表す目印（このファイル自身が
@@ -271,39 +271,39 @@ internal static partial class SourceRules
             {
                 MinimumFiles = 5,
             },
-            // 合成のマウス・キーの入力を流すテストは、利用者の実際のマウスのボタンを混ぜないスコープ（PhysicalMouseButtons.Isolate）を
-            // 使う。WPF のコントロールはボタンをスレッドのキーの状態の表から読むので、全件の実行中のほかのアプリのクリックが結果を
-            // 変える。結果がボタンの状態に左右されないテストは、理由つきで範囲から外す。目印を含むのに部品の呼び出しの無いファイルを
-            // 1 件と数える（文字列で読むので、コメントでの言及も数える。取りこぼさない側へ倒す）
+            // 合成のマウス・キーの入力を流すテストは、利用者の実際のマウスのボタンと修飾キーを混ぜないスコープ
+            // （PhysicalInputKeys.Isolate）を使う。WPF のコントロールはボタンを、KeyBinding の照合は修飾キーを、スレッドのキーの
+            // 状態の表から読むので、全件の実行中のほかのアプリのクリック・Ctrl などが結果を変える。結果がボタンの状態にも修飾キーにも
+            // 左右されないテストは、理由つきで範囲から外す。目印を含むのに部品の呼び出しの無いファイルを 1 件と数える（文字列で読むので、
+            // コメントでの言及も数える。取りこぼさない側へ倒す）
             SourceRule.Forbid(
-                "synthetic-input-mouse-isolation",
-                "合成のマウス・キーの入力を流すテストは PhysicalMouseButtons.Isolate のスコープで、実際のマウスのボタンを待ってから固定する",
+                "synthetic-input-isolation",
+                "合成のマウス・キーの入力を流すテストは PhysicalInputKeys.Isolate のスコープで、実際のマウスのボタンと修飾キーを待ってから固定する",
                 SourceScope
                     .Under("tests/QuickER.Tests")
                     .Except(
                         "Gui/Behaviors/CanvasViewportBehaviorDetachTests.cs",
-                        "見るのは Space の押下で立つパン待機だけ（パンの開始がボタンを読むのはマウスの押下の時）で、ボタンの状態を読むコントロールを置かない"
+                        "見るのは Space の押下で立つパン待機だけ（パンの開始がボタンを読むのはマウスの押下の時）で、ボタンの状態を読むコントロールを置かない。"
+                            + "Space の処理は修飾キーを読まず、窓へ直に発火するので KeyBinding の照合を通らない"
                     )
                     .Except(
                         "Gui/Behaviors/RubberBandBehaviorPressTests.cs",
-                        "窓に載せない要素へ押下を流す（PresentationSource が無いので WPF はボタンを表から読まない）。押下の判定は押下元だけを見る"
-                    )
-                    .Except(
-                        "Gui/Views/ColumnGridDeleteKeyTests.cs",
-                        "マウスの入力を流さず、列一覧の Delete の処理はボタンの状態を読まない"
+                        "窓に載せない要素へ押下を流す（PresentationSource が無いので WPF はボタンを表から読まない）。押下の判定は押下元だけを見る。"
+                            + "押下の時に読む Ctrl は Handled だけを変え、表明する保留の有無を変えない"
                     )
                     .Except(
                         "AI.Mock/MockGenerationDialogTests.cs",
-                        "表明は押下の時点の確定とフォーカス（ButtonBase はボタンの状態を見る前にフォーカスする）と、反射で呼んだ OnClick の結果だけ。Enter はボタンの状態を見ない"
+                        "表明は押下の時点の確定とフォーカス（ButtonBase はボタンの状態を見る前にフォーカスする）と、反射で呼んだ OnClick の結果だけ。"
+                            + "Enter はフォルダ欄の PreviewKeyDown へ直に発火し、その処理はキーだけを見る（修飾キーつきの束縛は別の欄にあり、KeyDown へ進まない）"
                     )
                     .Except(
                         "TestSupport/GuiFailureDiagnosticsTests.cs",
                         "失敗の記録の自己検査（流した入力が記録に載ることを見るだけで、コントロールの結果を表明しない）"
                     ),
-                GuardFinder.File(GuardReader.Text, FindMouseIsolationOffenders)
+                GuardFinder.File(GuardReader.Text, FindInputIsolationOffenders)
             ),
-            // 目印の綴りが崩れて何も拾わなくなると、上の規則は黙って緑になる。部品を使う既知の 3 つ（エンジンのハーネス・Space のパン・
-            // カードのドラッグ）を目印が拾えること
+            // 目印の綴りが崩れて何も拾わなくなると、上の規則は黙って緑になる。部品を使う既知の 4 つ（エンジンのハーネス・Space のパン・
+            // カードのドラッグ・列一覧の Delete）を目印が拾えること
             SourceRule.Require(
                 "synthetic-input-markers",
                 "合成の入力の目印は、部品を使う既知のテストを拾える（拾えないと上の規則が空振りする）",
@@ -311,7 +311,8 @@ internal static partial class SourceRules
                     "tests/QuickER.Tests",
                     "tests/QuickER.Tests/Gui/Behaviors/CanvasInputHarness.cs",
                     "tests/QuickER.Tests/Gui/Behaviors/CanvasViewportBehaviorSpaceKeyTests.cs",
-                    "tests/QuickER.Tests/Gui/Behaviors/DragBehaviorTests.cs"
+                    "tests/QuickER.Tests/Gui/Behaviors/DragBehaviorTests.cs",
+                    "tests/QuickER.Tests/Gui/Views/ColumnGridDeleteKeyTests.cs"
                 ),
                 GuardFinder.File(GuardReader.Text, FindSyntheticInputMarker),
                 new(
@@ -331,10 +332,16 @@ internal static partial class SourceRules
                     "合成の入力の目印",
                     1,
                     "キャプチャを取った瞬間の擬似の移動が実際の左ボタンを読む"
+                ),
+                new(
+                    "tests/QuickER.Tests/Gui/Views/ColumnGridDeleteKeyTests.cs",
+                    "合成の入力の目印",
+                    1,
+                    "修飾キーなしの KeyBinding の Delete（照合が表の修飾キーを読み、全件でだけ利用者の Ctrl などが混ざって落ちた実例）"
                 )
             ) with
             {
-                MinimumFiles = 3,
+                MinimumFiles = 4,
             },
             // テストは窓の本当の前面を取りに行かない（Window.Activate も SetForegroundWindow も呼ばず、同じスレッドの中だけで
             // アクティブにする TestWindowActivation を通す）。前面を取ると、全件の実行の途中で戻った利用者がほかのアプリを
@@ -625,13 +632,13 @@ internal static partial class SourceRules
             .Min();
 
     /// <summary>目印を含むのに部品の呼び出しの無いファイル（1 ファイル 1 件・行は最初の目印の行）</summary>
-    private static IEnumerable<GuardFinding> FindMouseIsolationOffenders(GuardFile file) =>
+    private static IEnumerable<GuardFinding> FindInputIsolationOffenders(GuardFile file) =>
         FirstSyntheticInputMarker(file.Text) is { } index
-        && !file.Text.Contains(MouseIsolationCall, StringComparison.Ordinal)
+        && !file.Text.Contains(InputIsolationCall, StringComparison.Ordinal)
             ?
             [
                 new GuardFinding(
-                    "実際のマウスのボタンを混ぜるおそれのある合成の入力",
+                    "実際のマウスのボタン・修飾キーを混ぜるおそれのある合成の入力",
                     file.LineAt(index)
                 ),
             ]
