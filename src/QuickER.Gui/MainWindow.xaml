@@ -2203,6 +2203,17 @@
                       VerticalAlignment="Center"
                     />
                   </Grid>
+
+                  <!-- 双方向同期の対象にしない。変更は DiagramChangeTracker が単独の 1 履歴で追跡する -->
+                  <CheckBox
+                    x:Name="EntityExcludeFromSyncCheckBox"
+                    Grid.Row="1"
+                    Margin="0,12,0,0"
+                    Foreground="{StaticResource MutedText}"
+                    Content="{x:Static resources:Strings.Property_EntityExcludeFromSync}"
+                    ToolTip="{x:Static resources:Strings.Property_EntityExcludeFromSyncTooltip}"
+                    IsChecked="{Binding SelectedEntity.ExcludeFromSync, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                  />
                 </Grid>
               </Border>
 

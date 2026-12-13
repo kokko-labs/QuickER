@@ -400,7 +400,9 @@ public class CodeReverseCommandServiceTests
     /// テスト側のアダプタで組むので、製品の呼び出しの引数はこのテストだけが見る。
     /// </para>
     /// </remarks>
-    [Theory(DisplayName = "図だけの印は現在の図の印でなくコードの印を採る")]
+    [Theory(
+        DisplayName = "図だけの印は現在の図の印でなくコードの印を採り、同期の対象にしない印は現在の図の印を保つ"
+    )]
     [InlineData(true, false)]
     [InlineData(false, true)]
     public void Run_DiagramOnlyFlags_TakeFlagsFromCode(bool currentFlags, bool codeFlags)
@@ -429,6 +431,11 @@ public class CodeReverseCommandServiceTests
                 .UniqueConstraints.Single()
                 .IsLogical.Should()
                 .Be(codeFlags);
+            // 生成コードは同期の対象にしない印を刻まないので、コードの印に依らず現在の図の印が残る
+            merged
+                .Entities.Single(e => e.TableName == "orders")
+                .ExcludeFromSync.Should()
+                .Be(currentFlags);
         }
         finally
         {
@@ -441,7 +448,7 @@ public class CodeReverseCommandServiceTests
 
     /// <summary>
     /// customers 1 対多 orders の図。<paramref name="flagged"/> なら、リレーションを論理・グラフ保存の対象外にし、
-    /// orders.customer_id の一意制約を論理にする
+    /// orders.customer_id の一意制約を論理にする、orders を同期の対象にしない
     /// </summary>
     /// <param name="flagged">印を付けるか</param>
     private static ErDiagram FlaggedDiagram(bool flagged)
@@ -463,6 +470,7 @@ public class CodeReverseCommandServiceTests
         var orders = new Entity
         {
             TableName = "orders",
+            ExcludeFromSync = flagged,
             Columns =
             {
                 new Column

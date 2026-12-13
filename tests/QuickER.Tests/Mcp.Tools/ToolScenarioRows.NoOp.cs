@@ -20,6 +20,38 @@ internal static partial class ToolScenarioRows
             );
 
         yield return Row(
+                "no-op-set-entity-property-same-sync-flag-does-not-write",
+                "set_entity_property で今と同じ exclude_from_sync（false）を指定しても図を書かない"
+            )
+            .Base(CustomerOrder)
+            .Call(
+                "set_entity_property",
+                new { table_name = "Customer", exclude_from_sync = false },
+                e => e.Ok().Unchanged()
+            );
+
+        // 印は図に書き込んで置く（GUI のホストは読込の ViewModel の写しを通る）
+        yield return Row(
+                "no-op-set-entity-property-same-sync-flag-true-from-file-does-not-write",
+                "図のファイルが持つ同期の対象にしない印と同じ exclude_from_sync（true）を指定しても図を書かない"
+            )
+            .Base(CustomerOrder)
+            .Seed(
+                "Customer に同期の対象にしない印を付ける（図に書き込む）",
+                session =>
+                    session.EditSchema(diagram =>
+                        diagram
+                            .Entities.Single(entity => entity.TableName == "Customer")
+                            .ExcludeFromSync = true
+                    )
+            )
+            .Call(
+                "set_entity_property",
+                new { table_name = "Customer", exclude_from_sync = true },
+                e => e.Ok().Unchanged()
+            );
+
+        yield return Row(
                 "no-op-set-column-property-same-data-type-does-not-write",
                 "set_column_property で今と同じデータ型を指定しても図を書かない"
             )

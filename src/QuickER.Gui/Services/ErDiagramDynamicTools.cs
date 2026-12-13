@@ -106,7 +106,9 @@ public static class ErDiagramDynamicTools
         foreach (var entity in vm.Entities)
         {
             // 名前・型も利用者の文（手書きのファイル・取込）なので、記録の行ごと改行を空白へ畳む（MCP のツールと同じ）
-            sb.Append(ToolResponseText.ToSingleLine($"[{entity.TableName}]")).Append('\n');
+            sb.Append(ToolResponseText.ToSingleLine($"[{entity.TableName}]"))
+                .Append(entity.ExcludeFromSync ? " (no-sync)" : string.Empty)
+                .Append('\n');
 
             if (!string.IsNullOrWhiteSpace(entity.Description))
             {
@@ -426,6 +428,12 @@ public static class ErDiagramDynamicTools
         {
             entity.Description = description;
             changed.Add(Strings.Tool_Field_Description);
+        }
+
+        if (GetBool(args, "exclude_from_sync") is { } excludeFromSync)
+        {
+            entity.ExcludeFromSync = excludeFromSync;
+            changed.Add(Strings.Tool_Field_ExcludeFromSync);
         }
 
         if (changed.Count == 0)

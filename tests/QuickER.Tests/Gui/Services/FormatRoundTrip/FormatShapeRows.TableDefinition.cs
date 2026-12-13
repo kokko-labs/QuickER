@@ -44,7 +44,7 @@ internal static partial class FormatShapeRows
                 .Expect(
                     e =>
                     {
-                        // 入力規則：リレーション一覧の 5 列は取込が読む値だけ（Stop）、詳細シートの必須は出力のカルチャの記号（Warning）。
+                        // 入力規則：リレーション一覧の 5 列とテーブル一覧の同期の列は取込が読む値だけ（Stop）、詳細シートの必須は出力のカルチャの記号（Warning）。
                         // どれもデータの開始行からシートの最終行まで・空欄を許す。関係の列は文字列の書式（1:1 が時刻にならない）
                         var relationships = En(nameof(Strings.TableDoc_Sheet_Relationships));
                         var summary = En(nameof(Strings.TableDoc_Sheet_Summary));
@@ -63,6 +63,9 @@ internal static partial class FormatShapeRows
                             .Contains(
                                 $"{relationships}!#validation K4:K1048576=List \"Included,Excluded\" Stop blank\n"
                             )
+                            .Contains(
+                                $"{summary}!#validation D4:D1048576=List \"Included,Excluded\" Stop blank\n"
+                            )
                             .Contains($"{relationships}!#text=G\n")
                             .Contains(
                                 "Category!#validation E4:E1048576=List \"Yes\" Warning blank\n"
@@ -71,13 +74,13 @@ internal static partial class FormatShapeRows
                                 "Product!#validation E4:E1048576=List \"Yes\" Warning blank\n"
                             )
                             .That(
-                                "入力規則はリレーション一覧に 5 つ・各詳細シートに 1 つだけ（テーブル一覧には無い）",
+                                "入力規則はリレーション一覧に 5 つ・テーブル一覧に 1 つ・各詳細シートに 1 つだけ",
                                 lines =>
                                     lines[0]
                                         .Split('\n')
                                         .Count(line =>
                                             line.Contains("!#validation ", StringComparison.Ordinal)
-                                        ) == 7
+                                        ) == 8
                             )
                             .That(
                                 "文字列の書式の列はリレーション一覧の関係の列だけ",
@@ -88,8 +91,8 @@ internal static partial class FormatShapeRows
                                             line.Contains("!#text=", StringComparison.Ordinal)
                                         ) == 1
                             );
-                        // オートフィルター：見出しの行からデータの最終行まで（テーブル一覧 A〜D・リレーション一覧 A〜L・詳細シート A〜H）
-                        e.Output.Contains($"{summary}!#autofilter=A3:D5\n")
+                        // オートフィルター：見出しの行からデータの最終行まで（テーブル一覧 A〜E・リレーション一覧 A〜L・詳細シート A〜H）
+                        e.Output.Contains($"{summary}!#autofilter=A3:E5\n")
                             .Contains($"{relationships}!#autofilter=A3:L4\n")
                             .Contains("Category!#autofilter=A3:H5\n")
                             .Contains("Product!#autofilter=A3:H5\n");
@@ -385,12 +388,12 @@ internal static partial class FormatShapeRows
                                 )
                             )
                             .Contains(
-                                ExcelCell(summary, "D3", En(nameof(Strings.TableDoc_Header_Memo)))
+                                ExcelCell(summary, "E3", En(nameof(Strings.TableDoc_Header_Memo)))
                             )
                             .Contains(ExcelCell(summary, "B4", "Order"))
                             .Contains(ExcelCell(summary, "B5", "User"))
                             .Contains(ExcelCell(summary, "C5", "利用者"))
-                            .Contains(ExcelCell(summary, "D5", "業務利用"));
+                            .Contains(ExcelCell(summary, "E5", "業務利用"));
                         // BuildWorkbook_RelationshipTableCellsLinkToDetailSheets：データ行4の参照元（列3）・参照先（列5）は文字列値がテーブル名のまま。
                         // Build_ProducesNavigationAnchorsAndRelationshipContent：リレーションの種別（列7）・削除時（列8）
                         var relationships = En(nameof(Strings.TableDoc_Sheet_Relationships));

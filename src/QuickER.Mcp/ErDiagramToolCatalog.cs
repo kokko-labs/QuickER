@@ -153,7 +153,7 @@ public static class ErDiagramToolCatalog
             {
                 Name = ErDiagramToolNames.SetEntityProperty,
                 Description =
-                    "Changes an entity's properties (table name, memo, description). A new table name must not be empty, and must not match another table's name ignoring case (changing only the case of the table's own name is allowed). When the call is rejected, none of the given properties is changed.",
+                    "Changes an entity's properties (table name, memo, description, exclusion from sync). A new table name must not be empty, and must not match another table's name ignoring case (changing only the case of the table's own name is allowed). When the call is rejected, none of the given properties is changed.",
                 DeferLoading = false,
                 InputSchema = new
                 {
@@ -175,6 +175,11 @@ public static class ErDiagramToolCatalog
                         {
                             type = "string",
                             description = "Description (if changing)",
+                        },
+                        exclude_from_sync = new
+                        {
+                            type = "boolean",
+                            description = "true to leave the table out of the generated two-way sync, false to include it again (if changing). It does not affect DDL.",
                         },
                     },
                     required = new[] { "table_name" },

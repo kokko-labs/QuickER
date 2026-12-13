@@ -14,7 +14,12 @@ internal static partial class FormatMergeRows
         );
 
     private static IEnumerable<ScenarioRow<FormatMerge>> AllRows() =>
-        [.. ReconcileRows(), .. ExcelMergeRows(), .. CSharpReverseMergeRows()];
+        [
+            .. ReconcileRows(),
+            .. ExcelMergeRows(),
+            .. CSharpReverseMergeRows(),
+            .. SyncExclusionMergeRows(),
+        ];
 
     /// <summary>マージの行を始める</summary>
     private static FormatMergeBuilder Merge(FormatMergePath path, string id, string description) =>

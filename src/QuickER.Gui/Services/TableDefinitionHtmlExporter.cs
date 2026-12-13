@@ -239,7 +239,7 @@ public static class TableDefinitionHtmlExporter
             builder.AppendLine($"<dt>{Encode(label)}</dt><dd>{Encode(value)}</dd>");
         }
 
-        /// <summary>テーブル一覧セクション（No./テーブル名（アンカーリンク）/説明/備考）を出力する</summary>
+        /// <summary>テーブル一覧セクション（No./テーブル名（アンカーリンク）/説明/同期/備考・Excel 版と同一順序）を出力する</summary>
         private void AppendTableList(StringBuilder builder, IReadOnlyList<Entity> entities)
         {
             builder.AppendLine("<section id=\"table-list\">");
@@ -250,6 +250,7 @@ public static class TableDefinitionHtmlExporter
                 L(nameof(Strings.TableDoc_Header_No)),
                 L(nameof(Strings.TableDoc_Header_TableName)),
                 L(nameof(Strings.TableDoc_Header_Description)),
+                L(nameof(Strings.TableDoc_Header_Sync)),
                 L(nameof(Strings.TableDoc_Header_Memo))
             );
             builder.AppendLine("<tbody>");
@@ -263,6 +264,9 @@ public static class TableDefinitionHtmlExporter
                     $"<td><a href=\"#table-{number}\">{Encode(entity.TableName)}</a></td>"
                 );
                 builder.AppendLine($"<td>{Encode(entity.Description)}</td>");
+                builder.AppendLine(
+                    $"<td>{Encode(TableDefinitionContentBuilder.GetSyncCellText(entity))}</td>"
+                );
                 builder.AppendLine($"<td>{Encode(entity.Memo)}</td>");
                 builder.AppendLine("</tr>");
             }

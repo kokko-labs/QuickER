@@ -91,12 +91,14 @@ public sealed class CodeReverseCommandService
         // Guid 引継マージ: 取込結果の Id を現在図の Guid へ寄せ、クエリ定義・レイアウトを温存できるようにする。
         // コードは Memo を持たないため、一致エンティティの Memo は現在図の値を温存する。
         // 生成コードは論理の印とグラフ保存の対象にしない印を属性に刻むので、取込側の印を採る
+        // テーブルの同期の対象にしない印は生成コードに刻まないので、現在図の印を保つ
         var merged = DiagramMergeReconciler.Reconcile(
             current,
             reversed.Entities.ToList(),
             reversed.Relationships.ToList(),
             preserveExistingMemo: true,
-            importCarriesDiagramOnlyFlags: true
+            importCarriesDiagramOnlyFlags: true,
+            importCarriesSyncExclusion: false
         );
 
         // リバース専用後処理: コードが指定していない参照アクション・制約名と、多対多を現在図から温存する

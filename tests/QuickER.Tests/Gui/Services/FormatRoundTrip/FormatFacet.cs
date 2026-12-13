@@ -135,6 +135,9 @@ internal enum Facet
 
     /// <summary>多対多のリレーションが保つグラフ保存の対象にしない印（存在。鍵はリレーションの鍵。多対多では印が効かない）</summary>
     GraphSaveExcludedManyToMany,
+
+    /// <summary>同期の対象にしない表の印（存在。鍵は表名）</summary>
+    SyncExcluded,
 }
 
 /// <summary>面の分類と、面と告知の種類の対応（1 か所）</summary>
@@ -170,7 +173,8 @@ internal static class FacetKinds
                 or Facet.LogicalRelationship
                 or Facet.LogicalUnique
                 or Facet.GraphSaveExcluded
-                or Facet.GraphSaveExcludedManyToMany;
+                or Facet.GraphSaveExcludedManyToMany
+                or Facet.SyncExcluded;
 
     /// <summary>写しの値が既定（空の説明・名前なし・空の列ペア・既定の参照アクション）か</summary>
     public static bool IsDefault(string value) =>
@@ -249,5 +253,6 @@ internal static class FacetKinds
                 Facet.GraphSaveExcluded,
                 Facet.GraphSaveExcludedManyToMany,
             ],
+            [ExportOmissionKind.SyncExclusion] = [Facet.SyncExcluded],
         };
 }

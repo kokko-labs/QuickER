@@ -131,6 +131,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **主キーの順序を生成物・DBML へ載せるか告知するかの判定は `GetReorderedPrimaryKeyColumnNames()` だけ**：独自に変えると順序を明示していない図まで出力が変わる。→ `src/QuickER.Model/CLAUDE.md`「主キーの順序の出力判定」
 - **リレーションの列対応の正本は `Relationship.ColumnPairs`（推測フォールバックなし）**：列ペア 0 件や解決不能な列の FK は DDL・差分の対象外として明示スキップする。→ `src/QuickER.Model/CLAUDE.md`「リレーションの列ペア」
 - **グラフ保存の対象にしない印（`Relationship.ExcludeFromGraphSave`）は論理の印と独立で、多対多では効かず（GUI は無効・MCP は断る）、図ファイルには真のときだけ書く**：多対多で受け付けると効かない設定が図に残り、偽も書くと印を使わない図まで保存の中身が変わる。→ `src/QuickER.Model/CLAUDE.md`「グラフ保存の対象にしない印（ExcludeFromGraphSave）」
+- **表の同期の対象にしない印（`Entity.ExcludeFromSync`）は同期だけに効き（DDL・差分は読まない）、図ファイルには真のときだけ書き、Excel 定義書は運んで取り込み、DBML・Mermaid は告知し、C# リバースのマージと DB 取込は現在の図の印を保つ**：マージが印を運ばない取込の印を採ると、取り込み直すたびに印が消えて同期しないつもりの表を同期する。→ `src/QuickER.Model/CLAUDE.md`「同期の対象にしない印（ExcludeFromSync）」
 
 ### 方言の宣言
 - **方言の違いは方言の宣言だけが持ち、宣言は既定値を持たない**：既定値を足すと能力を足したとき書き忘れた方言が旧来の値で黙って動く。→ `src/QuickER.Dialects/CLAUDE.md`「宣言は既定値を持たない」

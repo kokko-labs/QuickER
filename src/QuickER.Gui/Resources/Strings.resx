@@ -563,6 +563,12 @@
   <data name="Property_RelationshipExcludeFromGraphSaveTooltip" xml:space="preserve">
     <value>Saving or deleting the parent does not make QuickER write or delete these children (the database's foreign key actions still apply). Named queries can still load them with Include.</value>
   </data>
+  <data name="Property_EntityExcludeFromSync" xml:space="preserve">
+    <value>Exclude from sync</value>
+  </data>
+  <data name="Property_EntityExcludeFromSyncTooltip" xml:space="preserve">
+    <value>Generated sync support leaves this table out: its rows stay on each database and are neither sent nor received. The table is still created by DDL.</value>
+  </data>
   <data name="Property_AddRelationshipColumnPairTooltip" xml:space="preserve">
     <value>Add a key column pair</value>
   </data>
@@ -899,6 +905,9 @@
   <data name="ExportOmission_GraphSaveExclusion" xml:space="preserve">
     <value>Settings of relationships excluded from graph save (they are imported as relationships included in graph save)</value>
   </data>
+  <data name="ExportOmission_SyncExclusion" xml:space="preserve">
+    <value>Settings of tables excluded from sync (they are imported as tables included in sync)</value>
+  </data>
   <data name="ExportOmission_TableNameNormalized" xml:space="preserve">
     <value>Table names that the format cannot spell even in quotes (", % and \ are folded to "_")</value>
   </data>
@@ -1041,6 +1050,9 @@
   <data name="TableDoc_SummaryDuplicateTable" xml:space="preserve">
     <value>The Table List sheet contains a duplicate table name '{0}'.</value>
   </data>
+  <data name="TableDoc_SummaryUnknownSync" xml:space="preserve">
+    <value>Cannot parse the sync value '{1}' in row {0} of the Table List sheet (write Included or leave it empty for a table included in sync, or write Excluded for one excluded from sync).</value>
+  </data>
   <data name="TableDoc_SummaryNoTables" xml:space="preserve">
     <value>The Table List sheet contains no table information.</value>
   </data>
@@ -1152,6 +1164,9 @@
   <data name="TableDoc_Header_GraphSave" xml:space="preserve">
     <value>Graph save</value>
   </data>
+  <data name="TableDoc_Header_Sync" xml:space="preserve">
+    <value>Sync</value>
+  </data>
   <data name="TableDoc_Header_ConstraintName" xml:space="preserve">
     <value>Constraint Name</value>
   </data>
@@ -1253,6 +1268,9 @@
   </data>
   <data name="Tool_Field_Description" xml:space="preserve">
     <value>description</value>
+  </data>
+  <data name="Tool_Field_ExcludeFromSync" xml:space="preserve">
+    <value>exclude from sync</value>
   </data>
   <data name="Tool_Field_DataType" xml:space="preserve">
     <value>data type</value>

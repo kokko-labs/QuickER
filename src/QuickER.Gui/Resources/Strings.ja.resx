@@ -588,6 +588,12 @@
   <data name="Property_RelationshipExcludeFromGraphSaveTooltip" xml:space="preserve">
     <value>親を保存・削除しても、QuickER はこの子を書き込まず、消しもしません（DB の外部キーの参照アクションはそのまま働きます）。名前付きクエリの Include では読めます</value>
   </data>
+  <data name="Property_EntityExcludeFromSync" xml:space="preserve">
+    <value>同期の対象にしない</value>
+  </data>
+  <data name="Property_EntityExcludeFromSyncTooltip" xml:space="preserve">
+    <value>生成する同期の対象から、このテーブルを外します。行はそれぞれの DB に残り、送ることも受け取ることもしません。DDL ではテーブルを作ります</value>
+  </data>
   <data name="Property_AddRelationshipColumnPairTooltip" xml:space="preserve">
     <value>キー列の対を追加</value>
   </data>
@@ -924,6 +930,9 @@
   <data name="ExportOmission_GraphSaveExclusion" xml:space="preserve">
     <value>リレーションをグラフ保存の対象にしない指定（取り込むとグラフ保存の対象になります）</value>
   </data>
+  <data name="ExportOmission_SyncExclusion" xml:space="preserve">
+    <value>テーブルを同期の対象にしない指定（取り込むと同期の対象になります）</value>
+  </data>
   <data name="ExportOmission_TableNameNormalized" xml:space="preserve">
     <value>引用してもこの形式で書けないテーブル名（「"」「%」「\」は「_」へ置き換わります）</value>
   </data>
@@ -1066,6 +1075,9 @@
   <data name="TableDoc_SummaryDuplicateTable" xml:space="preserve">
     <value>テーブル一覧シートに重複したテーブル名 '{0}' があります。</value>
   </data>
+  <data name="TableDoc_SummaryUnknownSync" xml:space="preserve">
+    <value>テーブル一覧シートの {0} 行目の同期 '{1}' を解析できません（同期の対象にするテーブルは Included と書くか空欄にし、対象にしないテーブルは Excluded と書きます）。</value>
+  </data>
   <data name="TableDoc_SummaryNoTables" xml:space="preserve">
     <value>テーブル一覧シートにテーブル情報がありません。</value>
   </data>
@@ -1177,6 +1189,9 @@
   <data name="TableDoc_Header_GraphSave" xml:space="preserve">
     <value>グラフ保存</value>
   </data>
+  <data name="TableDoc_Header_Sync" xml:space="preserve">
+    <value>同期</value>
+  </data>
   <data name="TableDoc_Header_ConstraintName" xml:space="preserve">
     <value>制約名</value>
   </data>
@@ -1278,6 +1293,9 @@
   </data>
   <data name="Tool_Field_Description" xml:space="preserve">
     <value>説明</value>
+  </data>
+  <data name="Tool_Field_ExcludeFromSync" xml:space="preserve">
+    <value>同期の対象にしない印</value>
   </data>
   <data name="Tool_Field_DataType" xml:space="preserve">
     <value>データ型</value>

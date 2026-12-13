@@ -48,6 +48,23 @@ internal static partial class ToolScenarioRows
             );
 
         yield return Row(
+                "entity-set-exclude-from-sync-sets-and-clears-sqlite",
+                "set_entity_property の exclude_from_sync は印を付け外しし、ほかのプロパティを変えない"
+            )
+            .Dialect("sqlite")
+            .Arrange("add_entity", new { table_name = "Book", description = "books" })
+            .Call(
+                "set_entity_property",
+                new { table_name = "Book", exclude_from_sync = true },
+                e => e.Ok().Schema.Kind("table", "table Book desc=\"books\" memo=\"\" no-sync")
+            )
+            .Call(
+                "set_entity_property",
+                new { table_name = "Book", exclude_from_sync = false },
+                e => e.Ok().Schema.Kind("table", "table Book desc=\"books\" memo=\"\"")
+            );
+
+        yield return Row(
                 "entity-set-property-no-change-is-rejected-sqlite",
                 "set_entity_property は変更対象未指定をエラーにする"
             )

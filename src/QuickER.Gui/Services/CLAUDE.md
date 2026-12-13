@@ -33,7 +33,7 @@
 - 提示は `ShowInformationDetails`（要約＝完了文＋導入文・詳細＝項目の箇条書き。型変換警告と同じ形式）で、**形式ごとにセッション 1 回**だけ。Mermaid は NOT NULL 列がある限りほぼ必ず立ち、毎回出すと通知が形骸化する（`_omissionNotifiedFormats`。未対応方言フォールバックの `_fallbackWarningShown` と同じ流儀）。
 - **SQL DDL・Excel/HTML 定義書・画像は告知しない**。落ちるものが「その形式の目的上、出さないのが正しいもの」ばかりで、告知すると本当に危険な欠落が埋もれる。
 
-### Mermaid の欠落（20 種）
+### Mermaid の欠落（21 種）
 - テーブル説明／メモ／列の説明／複合 UNIQUE 制約／UNIQUE 制約名／参照アクション／名前付きクエリ。
 - NULL 許可：主キーでない NOT NULL 列があるときだけ（取込は主キーの標識の列を NOT NULL に戻すので、主キーの NOT NULL だけでは落ちるものが無い）。ガード：`FormatRoundTripTests`（形の行の告知の期待と表明 (2)。Mermaid の `Reinferred` に NULL 許可を宣言しない）。
 - FK 列ペア：列ペアを持つリレーションがあるときと、列ペアの無いリレーションに取込が親の主キーからペアを推論するとき（推論したペアの子の列の印は、エンジンでは列ペアの違いの一部として数える）。ガード：`FormatRoundTripTests`（形の行 `excel-pairless-relationships`・`dbml-pairless-relationship-omitted-*`・`dbml-relationship-to-table-without-columns-onetomany`・`dbml-relationship-without-child-columns-carries-no-marker-pairless-one-to-many`・推論しない図は `mermaid-quoted-entity-name-*`）。
@@ -47,13 +47,14 @@
 - リレーションの制約名：素で書けない名前は関係行のラベルを引用して書き、取込は引用ラベルを採らない。ガード：`FormatRoundTripTests`（形の行 `mermaid-quoted-constraint-label-*`・`mermaid-plain-constraint-label-*`・`mermaid-plain-constraint-name-not-read-back-*`・`mermaid-unnamed-relationships-not-reported`）・`FormatRoundTripTests`（形の行の告知の期待＝`mermaid-quoted-constraint-label-*`・`mermaid-plain-constraint-name-not-read-back-*`・`mermaid-primary-key-order-*`・`mermaid-omissions-*`・`dbml-omissions-*`・`mermaid-unique-on-*`・`dbml-primary-key-child-column-is-carried`・`excel-pairless-relationships` ほか）。
 - 外部キー・一意制約を DB に作らない指定（`LogicalConstraint`）：DBML と同じ（下の「DBML の欠落」）。
 - グラフ保存の対象にしない印（`GraphSaveExclusion`）：DBML と同じ（下の「DBML の欠落」）。
+- 同期の対象にしない表の印（`SyncExclusion`）：DBML と同じ（下の「DBML の欠落」）。
 - 取込の規則で決まる 3 つ（制約名・推論される列ペア・主キー列の外部キーの印）は、出力を `MermaidImporter.Parse` で実際に取り込み直し、書いた順に表・列・リレーションを突き合わせて判定する（取込の規則を出力側へ写さない）。取り込み直しは `DetectOmissions` の 1 回の呼び出しにつき多くとも 1 回（`Lazy` で 3 判定が共有し、要る判定が無ければ取り込まない）。取込が失敗する図は、名前と印は戻らない側・推論されるペアは無い側へ倒す。
 
-### DBML の欠落（8 種）
+### DBML の欠落（9 種）
 - DBML はテーブル説明を標準 `Note:` 行、制約名を名前付き Ref（`Ref 名前: …`）、参照アクションを Ref 行の端点の後ろの設定ブロック（`delete` / `update`）で往復対応している。
   - 既定 NoAction は出力を省略し、DBML の `restrict` は取込で NoAction へ倒れる。
   - 出力は DBML 標準の記法だけ（`@dbml/core` が読める）。素の名前は ASCII の英数字・アンダースコアだけで、それ以外は日本語も引用する。
-- 欠落になるのは次の 8 種だけ。
+- 欠落になるのは次の 9 種だけ。
   - メモ：`Note` を説明に使うので、独自拡張なしには載せられない割り切り。
   - 名前付きクエリ。
   - どのリレーションの子側の列でもない列の外部キー印：DBML に列単独で印を付ける設定が無い。判定は `DbmlExporter.HasForeignKeyMarkerOutsideRelationships`。
@@ -62,6 +63,7 @@
   - 端点の列を書けないため `Ref` 行を出さないリレーション：列ペアの無い 1 対 1・1 対多（先頭列で代用すると、取込が定義していない外部キーを作る）、列の無いテーブルにつながる多対多。出すかの判定は出力と告知が `DbmlExporter.ResolveEndpointColumns` を共有する。
   - 外部キー・一意制約を DB に作らない指定（`LogicalConstraint`）：記法が無いので論理の制約は本物の制約として書き出し、取込は本物として読む。判定は Model の `LogicalConstraints.HasAny`（図に論理のリレーションか論理の一意制約がある）で、Mermaid と共有する。エンジンでは面 `LogicalRelationship`・`LogicalUnique` が告知に対応し、DBML・Mermaid は運ばない面として宣言しない（告知する形式の規則）。ガード：`FormatRoundTripTests`（形の行 `logical-relationship-carried-by-excel-reported-by-dbml-mermaid`・`logical-unique-carried-by-excel-reported-by-dbml-mermaid`＝リレーションだけ・一意制約だけの図の両方で告知する）。
   - グラフ保存の対象にしない印（`GraphSaveExclusion`）：記法が無いので書き出さず、取込は印の無いリレーションとして読む。判定は Model の `GraphSaveExclusions.HasAny`（図に印のあるリレーションがある）で、Mermaid と共有する。エンジンでは面 `GraphSaveExcluded` が告知に対応し、DBML・Mermaid は運ばない面として宣言しない。ガード：`FormatRoundTripTests`（形の行 `graph-save-exclusion-carried-by-excel-reported-by-dbml-mermaid`）。
+  - 同期の対象にしない表の印（`SyncExclusion`）：記法が無いので書き出さず、取込は印の無い表として読む。判定は Model の `SyncExclusions.HasAny`（図に印のある表がある）で、Mermaid と共有する。エンジンでは面 `SyncExcluded` が告知に対応し、DBML・Mermaid は運ばない面として宣言しない。ガード：`FormatRoundTripTests`（形の行 `sync-exclusion-carried-by-excel-reported-by-dbml-mermaid`）。
 
 ## 一意制約・主キーの順序・列ペアの入出力
 モデルの規則は `src/QuickER.Model/CLAUDE.md`「一意制約」「主キーの順序の出力判定」「リレーションの列ペア」。ここでは各形式での扱いだけを置く。
@@ -73,12 +75,12 @@
 
 ### リレーション一覧の列と書式バージョン（Excel 定義書）
 - リレーション一覧の列は `TableDefinitionDocumentLayout` の `Relationship*Column` の定数だけで指す（No・制約名・子の表・子の列・親の表・親の列・関係・ON DELETE・ON UPDATE・DB の制約・グラフ保存・備考の 12 列。書き出し・取込・印刷範囲が同じ定数を読む）。HTML 定義書のリレーション一覧も備考を除いて同じ並びで、DB の制約・グラフ保存の列を持つ。
-- 書式バージョン（`FormatVersionValue`＝`2`）は、取込がこの値のときだけ読む。新しい値は `TableDoc_NewerFormat`、古い値・無い・整数でない値は `TableDoc_OlderFormat`（無いときは `TableDoc_FormatVersionNone` を添える）で断る。古い書式は列の位置が違うので、読むと ON DELETE の列を関係として読むなど黙って別の意味になる。列を動かす変更は値を上げる。ほかのアプリで保存し直したブックは書式バージョン（定義された名前）を失うことがあり、そのときも断る。
+- 書式バージョン（`FormatVersionValue`＝`3`）は、取込がこの値のときだけ読む。新しい値は `TableDoc_NewerFormat`、古い値・無い・整数でない値は `TableDoc_OlderFormat`（無いときは `TableDoc_FormatVersionNone` を添える）で断る。古い書式は列の位置が違うので、読むと ON DELETE の列を関係として読むなど黙って別の意味になる。列を動かす変更は値を上げる。ほかのアプリで保存し直したブックは書式バージョン（定義された名前）を失うことがあり、そのときも断る。
 - ON DELETE・ON UPDATE は空欄を NO ACTION、`ForeignKeyReferentialAction.TryParse` が読む表記（大文字小文字・`_`・`-` のゆれ）を読み、ほかの値は行と列を名指しして断る（`TableDoc_RelUnknownReferentialAction`）。DB・DBML の取込は `Parse` で読めない値を NO ACTION として読む（定義書だけが利用者の手書きを受けるので断る）。打ち間違いを NO ACTION へ倒すと、CASCADE のつもりの外部キーが黙って NO ACTION になる。
-- ガード：`FormatRoundTripTests`（規則の行 `excel-rule-newer-format-version-is-rejected`・`excel-rule-format-version-is-rejected-null`・`excel-rule-format-version-is-rejected-empty`・`excel-rule-format-version-is-rejected-v2`・`excel-rule-format-version-is-rejected-v1`・`excel-rule-format-version-is-rejected-v0`・`excel-rule-unknown-referential-action-is-rejected-on-delete`・`excel-rule-unknown-referential-action-is-rejected-on-update`・`excel-rule-empty-referential-action-reads-no-action`・`excel-rule-referential-action-spelling-variants-are-read-underscore-hyphen`・`excel-rule-referential-action-spelling-variants-are-read-lower-space`／形の行 `excel-html-user-order`）・`ForeignKeyReferentialActionTests`。
+- ガード：`FormatRoundTripTests`（規則の行 `excel-rule-newer-format-version-is-rejected`・`excel-rule-format-version-is-rejected-null`・`excel-rule-format-version-is-rejected-empty`・`excel-rule-format-version-is-rejected-v2`・`excel-rule-format-version-is-rejected-v2-previous`・`excel-rule-format-version-is-rejected-v1`・`excel-rule-format-version-is-rejected-v0`・`excel-rule-unknown-referential-action-is-rejected-on-delete`・`excel-rule-unknown-referential-action-is-rejected-on-update`・`excel-rule-empty-referential-action-reads-no-action`・`excel-rule-referential-action-spelling-variants-are-read-underscore-hyphen`・`excel-rule-referential-action-spelling-variants-are-read-lower-space`／形の行 `excel-html-user-order`）・`ForeignKeyReferentialActionTests`。
 
 ### 入力規則とオートフィルター（Excel 定義書）
-- リレーション一覧の関係・ON DELETE・ON UPDATE・DB の制約・グラフ保存の列は、取込が読む値だけのリストの入力規則（Stop・空欄を許す）を持つ。詳細シートの必須の列は出力のカルチャの必須の記号 1 つのリスト（Warning。取込は空でなければ必須と読むので、ほかの記号も確かめた上で入れられる）。範囲はデータの開始行からシートの最終行まで（行を足しても効く）。値は取込と同じ出どころ（`ForeignKeyReferentialAction` の全値の `ToSqlText`・関係の表記・`TableDefinitionDocumentLayout` の語）から作る。
+- リレーション一覧の関係・ON DELETE・ON UPDATE・DB の制約・グラフ保存の列とテーブル一覧の同期の列は、取込が読む値だけのリストの入力規則（Stop・空欄を許す）を持つ。詳細シートの必須の列は出力のカルチャの必須の記号 1 つのリスト（Warning。取込は空でなければ必須と読むので、ほかの記号も確かめた上で入れられる）。範囲はデータの開始行からシートの最終行まで（行を足しても効く）。値は取込と同じ出どころ（`ForeignKeyReferentialAction` の全値の `ToSqlText`・関係の表記・`TableDefinitionDocumentLayout` の語）から作る。
 - 関係の列は文字列の書式（`@`）にする。標準の書式のセルに `1:1` を入れると Excel が時刻に読み替え、取込が関係の表記として断る（入力規則のリストから選んでも同じ）。書式は列のスタイルで付ける（シートの最終行までの範囲に付けると ClosedXML がセルごとに書き、書き出しが 1 回数秒になる）。
 - テーブル一覧・リレーション一覧・詳細シートは見出しの行からデータの最終行までのオートフィルターを持つ（データが無ければ見出しの行だけ）。並べ替えたブックを取り込むと、列の並びは並べ替えた後の行の順になる。
 - ガード：`FormatRoundTripTests`（形の行 `excel-exported-workbook`＝入力規則の範囲・値・扱い・空欄、文字列の書式の列、4 つのシートのオートフィルターの範囲・`excel-filter-covers-header-row-without-data`）。mutation 実証済み。
@@ -97,6 +99,12 @@
 - 多対多のリレーションが保つ印は Excel の往復で消える（形式の往復のエンジンの面 `GraphSaveExcludedManyToMany`。Excel のアダプタが運ばない面として宣言し、DBML・Mermaid はグラフ保存の印の告知で説明する）。
 - マージ取込は図だけの印を運ぶ取込として取込の印を採る（`DiagramImportService.MergeTableDefinition`＝`importCarriesDiagramOnlyFlags: true`。`src/QuickER.Provider/CLAUDE.md`「論理の制約と差分」）。C# リバースも印を運ぶ（子の側のナビゲーションの cascade の `false`。`src/QuickER.CodeGen.CSharp/CLAUDE.md`「グラフ保存が辿る子と論理の制約の印」）。
 - ガード：`FormatRoundTripTests`（形の行 `graph-save-exclusion-carried-by-excel-reported-by-dbml-mermaid`＝11 列目に `Excluded`・`Included`、見出しの最後の列が備考・`graph-save-exclusion-on-many-to-many-is-blank-in-excel`／規則の行 `excel-rule-graph-save-cell-is-read-ignoring-case`・`excel-rule-cleared-graph-save-cell-reads-included-relationship`・`excel-rule-hand-written-excluded-on-many-to-many-is-read`・`excel-rule-unknown-graph-save-value-is-rejected`）・`FormatMergeTests`（行 `merge-excel-graph-save-flag-carried-by-workbook-is-kept`・`merge-excel-graph-save-flag-cleared-in-workbook-replaces-current`）。
+
+### 同期の対象にしない印（Excel 定義書）
+モデルの規則は `src/QuickER.Model/CLAUDE.md`「同期の対象にしない印（ExcludeFromSync）」。Excel 定義書は印を運ぶ。
+- テーブル一覧：同期の列（`TableDefinitionDocumentLayout.SummarySyncColumn`＝4 列目・備考の前・見出しは resx の `TableDoc_Header_Sync`）に、言語に依らない語で同期の対象にしない表は `Excluded`（`SyncExcludedCellValue`）、対象にする表は `Included`（`SyncIncludedCellValue`）を書く（`TableDefinitionContentBuilder.GetSyncCellText` の 1 か所。HTML 定義書のテーブル一覧も同じ関数で書く）。取込は空欄と `Included` を偽・`Excluded` を真で読み（大文字小文字を区別しない）、ほかの値は行を名指しして断る（`TableDoc_SummaryUnknownSync`。読み捨てると同期の対象にしないつもりの表を同期する）。列を足したので書式バージョンを 3 へ上げた。
+- マージ取込は同期の対象にしない印を運ぶ取込として取込の印を採る（`DiagramImportService.MergeTableDefinition`＝`importCarriesSyncExclusion: true`。`src/QuickER.Provider/CLAUDE.md`「論理の制約と差分」）。C# リバースは印を運ばない（生成コードが印を刻まない。形式の往復のエンジンの C# のアダプタは面 `SyncExcluded` を運ばない面とマージが戻す面に宣言する）。
+- ガード：`FormatRoundTripTests`（形の行 `sync-exclusion-carried-by-excel-reported-by-dbml-mermaid`＝D 列に `Excluded`・`Included`、見出しの最後の列が備考、HTML の見出しの並び／規則の行 `excel-rule-sync-cell-is-read-ignoring-case`・`excel-rule-cleared-sync-cell-reads-included-table`・`excel-rule-unknown-sync-value-is-rejected`）・`FormatMergeTests`（行 `merge-excel-sync-exclusion-carried-by-workbook-is-kept`・`merge-excel-sync-exclusion-cleared-in-workbook-replaces-current`・`merge-excel-sync-exclusion-set-in-workbook-is-taken`・`merge-csharp-sync-exclusion-flag-kept-from-current`）。
 
 ### 主キーの順序
 - DBML：順序が列の並びと食い違うテーブルだけ、主キーを列の `pk` でなく `Indexes` 先頭の `(列, …) [pk]` で書く。取込は `[pk]` 索引を構成列と順序として読む（一意制約は作らない・索引の名前は捨てる）。列の `pk` と集合が違う／`[pk]` 索引が 2 つ／索引内の同じ列の重複は、行を名指しして断る。

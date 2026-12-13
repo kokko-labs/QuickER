@@ -113,7 +113,8 @@ public static class TableDefinitionDocumentExporter
         worksheet.Column(1).Width = 5;
         worksheet.Column(2).Width = 35;
         worksheet.Column(3).Width = 35;
-        worksheet.Column(4).Width = 50;
+        worksheet.Column(TableDefinitionDocumentLayout.SummarySyncColumn).Width = 12;
+        worksheet.Column(TableDefinitionDocumentLayout.SummaryMemoColumn).Width = 50;
         ConfigureWorksheet(worksheet);
     }
 
@@ -471,9 +472,22 @@ public static class TableDefinitionDocumentExporter
                 L(nameof(Strings.TableDoc_Header_No)),
                 L(nameof(Strings.TableDoc_Header_TableName)),
                 L(nameof(Strings.TableDoc_Header_Description)),
+                L(nameof(Strings.TableDoc_Header_Sync)),
                 L(nameof(Strings.TableDoc_Header_Memo)),
             };
             WriteHeaderRow(worksheet, headerRow, headers);
+
+            // 取込は同期の列のほかの値を断るので、リストに無い値は入れさせない（Stop）
+            AddListValidation(
+                worksheet,
+                dataStartRow,
+                TableDefinitionDocumentLayout.SummarySyncColumn,
+                [
+                    TableDefinitionDocumentLayout.SyncIncludedCellValue,
+                    TableDefinitionDocumentLayout.SyncExcludedCellValue,
+                ],
+                XLErrorStyle.Stop
+            );
 
             for (var i = 0; i < detailSheets.Count; i++)
             {
@@ -487,6 +501,8 @@ public static class TableDefinitionDocumentExporter
                     detailSheet.Entity.TableName;
                 worksheet.Cell(row, TableDefinitionDocumentLayout.SummaryDescriptionColumn).Value =
                     detailSheet.Entity.Description;
+                worksheet.Cell(row, TableDefinitionDocumentLayout.SummarySyncColumn).Value =
+                    TableDefinitionContentBuilder.GetSyncCellText(detailSheet.Entity);
                 worksheet.Cell(row, TableDefinitionDocumentLayout.SummaryMemoColumn).Value =
                     detailSheet.Entity.Memo;
 
@@ -504,20 +520,24 @@ public static class TableDefinitionDocumentExporter
             // 説明・備考列は折り返し表示
             if (detailSheets.Count > 0)
             {
-                worksheet
-                    .Range(
-                        dataStartRow,
+                foreach (
+                    var column in new[]
+                    {
                         TableDefinitionDocumentLayout.SummaryDescriptionColumn,
-                        lastRow,
-                        TableDefinitionDocumentLayout.SummaryMemoColumn
-                    )
-                    .Style.Alignment.WrapText = true;
+                        TableDefinitionDocumentLayout.SummaryMemoColumn,
+                    }
+                )
+                {
+                    worksheet
+                        .Range(dataStartRow, column, lastRow, column)
+                        .Style.Alignment.WrapText = true;
+                }
             }
 
             AddAutoFilter(worksheet, headerRow, lastRow, headers.Length);
             worksheet.SheetView.FreezeRows(3);
             ApplyCommonPageSetup(worksheet, headerRow);
-            UpdatePrintArea(worksheet, $"A1:D{lastRow}");
+            UpdatePrintArea(worksheet, $"A1:E{lastRow}");
         }
 
         /// <summary>リレーション一覧シートを生成する（参照元・参照先テーブル名セルに詳細シートへのリンクを付与する）</summary>

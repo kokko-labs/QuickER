@@ -310,6 +310,97 @@ internal static partial class DocumentFormatRows
             ),
         ];
 
+    /// <summary>
+    /// 同期の対象にしない印（<see cref="Entity.ExcludeFromSync"/>）の往復と、印のキーの無い JSON の読み込み
+    /// </summary>
+    /// <remarks>
+    /// <see cref="DiagramDocument.Version"/> は据え置き（1 のまま）。印は <c>true</c> のときだけ書き、キーの無い JSON は <c>false</c>
+    /// （同期の対象）として読める。<c>bool</c> なので明示的な <c>null</c> は System.Text.Json が型不一致として拒否する
+    /// （グラフ保存の対象にしない印と同じ）。
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<FormatCase>> SyncExclusionRows() =>
+        [
+            Row(
+                "roundtrip-sync-exclusion-flag-preserved-and-false-omitted",
+                "Save → Load で同期の対象にしない印が往復し、ファイルには true の印だけが書かれる（false は省く）",
+                new FormatCase
+                {
+                    Stage = FormatStage.RoundTrip,
+                    Result = FormatResult.Loaded,
+                    Document = () => SyncExclusionDocument(),
+                    Expect = o =>
+                    {
+                        o.Loaded!.Schema.Entities.Select(e => e.ExcludeFromSync)
+                            .Should()
+                            .Equal(false, true);
+                        o.FileText.Should().NotContain("\"ExcludeFromSync\": false");
+                        System
+                            .Text.RegularExpressions.Regex.Count(
+                                o.FileText!,
+                                "\"ExcludeFromSync\": true"
+                            )
+                            .Should()
+                            .Be(1);
+                    },
+                }
+            ),
+            Row(
+                "load-json-without-exclude-from-sync-yields-false",
+                "ExcludeFromSync の無い JSON は、テーブルを false（同期の対象）として読める",
+                new FormatCase
+                {
+                    Stage = FormatStage.Load,
+                    Result = FormatResult.Loaded,
+                    Json = LogicalConstraintJson(relationshipFlag: null, uniqueFlag: null),
+                    Expect = o =>
+                        o.Loaded!.Schema.Entities.Select(e => e.ExcludeFromSync)
+                            .Should()
+                            .Equal(false, false),
+                }
+            ),
+            Row(
+                "load-json-with-exclude-from-sync-true-yields-true",
+                "ExcludeFromSync が true の JSON は、そのテーブルだけを true として読める",
+                new FormatCase
+                {
+                    Stage = FormatStage.Load,
+                    Result = FormatResult.Loaded,
+                    Json = LogicalConstraintJson(
+                        relationshipFlag: null,
+                        uniqueFlag: null,
+                        syncFlag: "true"
+                    ),
+                    Expect = o =>
+                        o.Loaded!.Schema.Entities.Select(e => e.ExcludeFromSync)
+                            .Should()
+                            .Equal(false, true),
+                }
+            ),
+            Row(
+                "tryload-explicit-null-exclude-from-sync-rejected-as-invalid-json",
+                "テーブルの明示的な null の ExcludeFromSync は読込を拒否する",
+                new FormatCase
+                {
+                    Stage = FormatStage.TryLoad,
+                    Result = FormatResult.InvalidJson,
+                    Json = LogicalConstraintJson(
+                        relationshipFlag: null,
+                        uniqueFlag: null,
+                        syncFlag: "null"
+                    ),
+                    Expect = o => o.Error.Should().Be(DocumentLoadError.InvalidJson),
+                }
+            ),
+        ];
+
+    /// <summary>同期の対象のテーブルと対象にしないテーブルを 1 つずつ持つ図（Owner は対象・Shop は対象にしない）</summary>
+    private static DiagramDocument SyncExclusionDocument()
+    {
+        var document = LogicalConstraintDocument();
+        document.Schema.Entities[1].ExcludeFromSync = true;
+        return document;
+    }
+
     /// <summary>グラフ保存の対象のリレーションと対象にしないリレーションを 1 本ずつ持つ図（Owner → Shop の 2 本）</summary>
     private static DiagramDocument GraphSaveExclusionDocument()
     {
@@ -378,12 +469,15 @@ internal static partial class DocumentFormatRows
     /// IsLogical のキーを書かず、そうでなければその JSON の値を書く）
     /// </summary>
     /// <param name="graphSaveFlag">リレーションの ExcludeFromGraphSave の JSON の値（null ならキーを書かない）</param>
+    /// <param name="syncFlag">Shop のテーブルの ExcludeFromSync の JSON の値（null ならキーを書かない）</param>
     private static string LogicalConstraintJson(
         string? relationshipFlag,
         string? uniqueFlag,
-        string? graphSaveFlag = null
+        string? graphSaveFlag = null,
+        string? syncFlag = null
     )
     {
+        var shopSyncProperty = syncFlag is null ? "" : $"\"ExcludeFromSync\": {syncFlag},";
         var relationshipProperty =
             (relationshipFlag is null ? "" : $", \"IsLogical\": {relationshipFlag}")
             + (graphSaveFlag is null ? "" : $", \"ExcludeFromGraphSave\": {graphSaveFlag}");
@@ -404,7 +498,7 @@ internal static partial class DocumentFormatRows
                   },
                   {
                     "Id": "33333333-3333-3333-3333-333333333333",
-                    "TableName": "Shop",
+                    "TableName": "Shop",{{shopSyncProperty}}
                     "Columns": [
                       { "Id": "44444444-4444-4444-4444-444444444444", "Name": "OwnerId", "DataType": "int" }
                     ],

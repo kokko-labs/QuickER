@@ -46,6 +46,13 @@ docs 不在の外部エージェントが config を自己発見的に書ける�
 - ガード：`ToolScenarioTests`（行 `primary-key-*`）・`ErDiagramDynamicToolsPrimaryKeyTests`（GUI の Undo）・`ErDiagramToolHostParityTests`。
 - 主キーの順序モデル全体は `src/QuickER.Gui/ViewModels/CLAUDE.md`「主キーの順序の GUI」を参照する。
 
+### set_entity_property
+
+- 指定したプロパティ（`new_table_name`・`memo`・`description`・`exclude_from_sync`）だけを変え、どれも無ければ断る。
+- 任意の bool の `exclude_from_sync` は同期の対象にしない印（`Entity.ExcludeFromSync`＝`src/QuickER.Model/CLAUDE.md`「同期の対象にしない印（ExcludeFromSync）」）を付け外しする。今と同じ値なら変更なし（MCP は図を書かず、GUI は履歴を積まない）。GUI のホストの 1 回の変更は単独の 1 履歴。
+- `get_diagram_summary` は印のテーブルの見出しの後ろに両ホスト同じ英語の固定文の印 `(no-sync)` を付ける。
+- ガード：`ToolScenarioTests`（行 `entity-set-exclude-from-sync-sets-and-clears-sqlite`・`no-op-set-entity-property-same-sync-flag-does-not-write`・`no-op-set-entity-property-same-sync-flag-true-from-file-does-not-write`（図のファイルが持つ印＝GUI は読込の ViewModel の写しを通る）・`summary-marks-table-excluded-from-sync-sqlite`）・`UndoOperationTests`（行 `tool-set-entity-property-exclude-from-sync-pushes-property-change-command`）・`ErDiagramToolHostParityTests`（表の写しに印）
+
 ### set_unique_constraint と remove_unique_constraint
 
 - `set_unique_constraint` は (テーブル, 列集合) で照合する upsert。既存 Id を温存する。

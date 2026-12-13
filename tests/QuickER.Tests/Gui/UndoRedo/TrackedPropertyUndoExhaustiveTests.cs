@@ -72,6 +72,7 @@ public class TrackedPropertyUndoExhaustiveTests : IDisposable
         "EntityViewModel.TableName",
         "EntityViewModel.Memo",
         "EntityViewModel.Description",
+        "EntityViewModel.ExcludeFromSync",
         "EntityViewModel.TitleBackgroundColor",
         "ColumnViewModel.Name",
         "ColumnViewModel.DataType",

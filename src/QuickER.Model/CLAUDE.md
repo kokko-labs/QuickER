@@ -175,6 +175,19 @@ QuickER が付ける既定の制約名は識別子の長さの上限に収め、
 - GUI の印の変更は単独の 1 履歴（`DiagramChangeTracker` の追跡の宣言）。
 - ガード：`DocumentFormatTests`（行 `roundtrip-graph-save-exclusion-flag-preserved-and-false-omitted`・`load-json-without-exclude-from-graph-save-yields-false`・`load-json-with-exclude-from-graph-save-true-yields-true`・`tryload-explicit-null-exclude-from-graph-save-rejected-as-invalid-json`）・`PropertyPanelCheckBoxUndoTests`（行 `relationship-exclude-from-graph-save`＝束縛・1 履歴・線は実線のまま・多対多で無効）・`TrackedPropertyUndoExhaustiveTests`（追跡の宣言）・`FormatRoundTripTests`（形の行 `graph-save-exclusion-carried-by-excel-reported-by-dbml-mermaid`）・`FormatMergeTests`（行 `merge-reconcile-graph-save-*`・`merge-excel-graph-save-*`・`merge-csharp-diagram-only-flags-*`）・`FormatRoundTripTests` の規則の行 `csharp-rule-graph-save-*`（C# リバースの読み方）。
 
+## 同期の対象にしない印（ExcludeFromSync）
+
+`Entity.ExcludeFromSync` が真のテーブルは、双方向同期の対象にしない印。印は同期だけに効き、DDL・差分には関わらない（DB には印の無い表と同じに作る。DB の図を作る `LogicalConstraints.ForDatabase` は印を読まない）。
+
+- 図ファイルには `true` のときだけ書く（`src/QuickER.Document/CLAUDE.md`「図ファイル形式の前方互換」）。明示的な `null` は `bool` なので System.Text.Json が型不一致として拒否する。
+- 複製（`Entity.Clone`）は印を写す。`Clone` は属性を 1 つずつ写すので、写し忘れると表の複製・貼り付け（`ToModel`→`Clone`）と C# 生成の主キーの読み替えの複製で印が消える。
+- 図が印を持つかは `SyncExclusions.HasAny`。印を書けない形式（DBML・Mermaid）の欠落の告知が使う。
+- GUI はテーブルのプロパティパネルのチェックボックスで付け外しし、変更は単独の 1 履歴（`DiagramChangeTracker` の追跡の宣言）。ViewModel はコンストラクタで写し `ToModel` で書く。カードの見た目は変えない。MCP は `set_entity_property` の `exclude_from_sync`（`src/QuickER.Mcp/CLAUDE.md`「set_entity_property」）。
+- 形式：Excel 定義書はテーブル一覧の同期の列で運び（`src/QuickER.Gui/Services/CLAUDE.md`「同期の対象にしない印（Excel 定義書）」）、HTML 定義書は同じ語を書く。DBML・Mermaid は印を書けないので `SyncExclusion` で告知し、C# リバースは運ばない（生成コードが印を刻まない）。
+- マージ取込：印を運ばない取込（DB 取込・C# リバース）は現在の図の印を保ち、Excel 定義書は取込の印を採る（引数 `importCarriesSyncExclusion`。`src/QuickER.Provider/CLAUDE.md`「論理の制約と差分」）。図の構造の指紋 `SchemaSignature` は印を `:NOSYNC` で数える（印だけを変えた取込でも置き換えの確認を出す）。
+  - 壊すと：Excel の往復で印が消えるか、C# を取り込み直すたびに印が消え、同期しないつもりの表が同期される。
+- ガード：`PropertyPanelCheckBoxUndoTests`（行 `entity-exclude-from-sync`）・`TrackedPropertyUndoExhaustiveTests`（追跡の宣言）・`DocumentFormatTests`（行 `roundtrip-sync-exclusion-flag-preserved-and-false-omitted`・`load-json-without-exclude-from-sync-yields-false`・`load-json-with-exclude-from-sync-true-yields-true`・`tryload-explicit-null-exclude-from-sync-rejected-as-invalid-json`）・`EntityCloneTests`（`Clone_PreserveId_KeepsConstraintIdsAsIs`・`Clone_NewId_RemapsConstraintColumnIds` が印の複製を見る）・`FormatRoundTripTests`（形の行 `sync-exclusion-carried-by-excel-reported-by-dbml-mermaid`／規則の行 `excel-rule-sync-cell-is-read-ignoring-case`・`excel-rule-cleared-sync-cell-reads-included-table`・`excel-rule-unknown-sync-value-is-rejected`）・`FormatMergeTests`（行 `merge-reconcile-sync-exclusion-flag-kept-on-same-table`・`merge-reconcile-sync-exclusion-flag-not-added-to-unflagged-table`・`merge-reconcile-diagram-only-flags-import-keeps-sync-exclusion`・`merge-reconcile-sync-exclusion-flag-from-carrying-import-replaces-current`〔指紋の `:NOSYNC`〕・`merge-excel-sync-exclusion-*`・`merge-csharp-sync-exclusion-flag-kept-from-current`）・`CodeReverseCommandServiceTests.Run_DiagramOnlyFlags_TakeFlagsFromCode`（製品の C# リバースが印を保つ）。
+
 ## 主キーの実効順
 
 PK の順序の正本は `Entity.PrimaryKeyColumnIds`（列 Guid・宣言順）。読み手は `Entity.GetPrimaryKeyColumnsInOrder()` だけが決める。

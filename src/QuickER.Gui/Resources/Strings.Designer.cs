@@ -1138,6 +1138,18 @@ namespace QuickER.Resources {
             }
         }
 
+        public static string Property_EntityExcludeFromSync {
+            get {
+                return ResourceManager.GetString("Property_EntityExcludeFromSync", resourceCulture);
+            }
+        }
+
+        public static string Property_EntityExcludeFromSyncTooltip {
+            get {
+                return ResourceManager.GetString("Property_EntityExcludeFromSyncTooltip", resourceCulture);
+            }
+        }
+
         public static string Property_AddRelationshipColumnPairTooltip {
             get {
                 return ResourceManager.GetString("Property_AddRelationshipColumnPairTooltip", resourceCulture);
@@ -2039,6 +2051,24 @@ namespace QuickER.Resources {
             }
         }
 
+        public static string ExportOmission_SyncExclusion {
+            get {
+                return ResourceManager.GetString("ExportOmission_SyncExclusion", resourceCulture);
+            }
+        }
+
+        public static string TableDoc_SummaryUnknownSync {
+            get {
+                return ResourceManager.GetString("TableDoc_SummaryUnknownSync", resourceCulture);
+            }
+        }
+
+        public static string TableDoc_Header_Sync {
+            get {
+                return ResourceManager.GetString("TableDoc_Header_Sync", resourceCulture);
+            }
+        }
+
         public static string ExportOmission_TableNameNormalized {
             get {
                 return ResourceManager.GetString("ExportOmission_TableNameNormalized", resourceCulture);
@@ -2569,6 +2599,12 @@ namespace QuickER.Resources {
         public static string Tool_Field_Description {
             get {
                 return ResourceManager.GetString("Tool_Field_Description", resourceCulture);
+            }
+        }
+
+        public static string Tool_Field_ExcludeFromSync {
+            get {
+                return ResourceManager.GetString("Tool_Field_ExcludeFromSync", resourceCulture);
             }
         }
 

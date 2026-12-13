@@ -11,7 +11,7 @@ namespace QuickER.Tests.Mcp.Tools;
 /// 行の書式（値のある項目は必ず書く・順は固定）：
 /// </para>
 /// <list type="bullet">
-/// <item><c>table {表} desc="…" memo="…"</c></item>
+/// <item><c>table {表} desc="…" memo="…"[ no-sync]</c>（同期の対象にしないテーブルだけ末尾に <c>no-sync</c>）</item>
 /// <item><c>col {表}.{列} {型} pk|nopk null|notnull fk|nofk[ computed][ identity] desc="…"</c></item>
 /// <item><c>pkorder {表} (列,…)</c>（主キーの実効順）・<c>pkids {表} (列,…)</c>（保存された順序の並び・引けない Id は <c>?</c>）</item>
 /// <item><c>pkreorder {表} (列,…)</c>（主キーの順序を出力へ載せる判定 <c>GetReorderedPrimaryKeyColumnNames</c> が並びを返すときだけ）</item>
@@ -43,6 +43,7 @@ internal static class ToolSchemaProjection
 
             lines.Add(
                 $"table {entity.TableName} desc=\"{entity.Description}\" memo=\"{entity.Memo}\""
+                    + (entity.ExcludeFromSync ? " no-sync" : string.Empty)
             );
 
             foreach (var column in entity.Columns)

@@ -12,7 +12,15 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 - **EditModel の `ValidateUniqueAsync` の戻り値が `bool` から `UniquenessCheckResult` になりました** — `Unique`・`Duplicate`・`NotConfirmed`（照会中に値が変わった）を返します。`if (await model.ValidateUniqueAsync(repository))` は `== UniquenessCheckResult.Unique` と比べ、否定は `!= UniquenessCheckResult.Unique` へ書き換えます
 
+#### インポート・エクスポート
+
+- **Excel 定義書を書式バージョン 3 にし、バージョン 2 以前のブックを断るようになりました** — テーブル一覧の備考の前に同期の列が付きます。前のバージョンで出力したブックは取り込めないので、QuickER で出力し直してください
+
 ### Added
+
+#### 図の編集
+
+- **テーブルに同期の対象にしない印を付けられるようになりました** — プロパティパネル・`set_entity_property` の `exclude_from_sync`・Excel 定義書のテーブル一覧の同期の列で印を付けて運び、DBML・Mermaid は落とすことを告知します。生成する同期のコードはまだ印を読みません
 
 #### 生成コード
 

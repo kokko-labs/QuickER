@@ -130,6 +130,7 @@ internal static class FormatShapeFeatures
             d => Descriptions(d).Any(text => text.AsSpan().IndexOfAny("\r\n'\"\\<>&") >= 0)
         ),
         new("memo", d => d.Entities.Any(e => e.Memo.Length > 0)),
+        new("table:sync-excluded", d => d.Entities.Any(e => e.ExcludeFromSync)),
         new("column:computed", d => d.Entities.SelectMany(e => e.Columns).Any(c => c.IsComputed)),
         new(
             "column:identity-non-key",

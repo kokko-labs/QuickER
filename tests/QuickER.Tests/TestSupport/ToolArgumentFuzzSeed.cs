@@ -143,6 +143,7 @@ internal static class ToolArgumentFuzzSeed
                         ["new_table_name"] = "Client",
                         ["memo"] = "m",
                         ["description"] = "d",
+                        ["exclude_from_sync"] = true,
                     }
                 ),
             ],
