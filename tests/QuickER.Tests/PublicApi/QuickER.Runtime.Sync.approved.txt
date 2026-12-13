@@ -175,7 +175,7 @@ public static class QuickER.Runtime.Sync.SyncLocalTracking
     public static System.Threading.Tasks.Task WriteUntrackedAsync(System.Data.Common.DbConnection connection, System.Func<System.Data.Common.DbConnection, System.Threading.CancellationToken, System.Threading.Tasks.Task> write, System.Threading.CancellationToken cancellationToken = default)
 
 public sealed class QuickER.Runtime.Sync.SyncLocalTrackingGuard
-    public .ctor(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.Sync.ISyncTableDescriptor> tables)
+    public .ctor(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.Sync.ISyncTableDescriptor> tables, System.Collections.Generic.IReadOnlyList<string> diagramExcludedTableNames)
     public void Check(System.Data.Common.DbConnection connection)
     public void OnStateChange(object sender, System.Data.StateChangeEventArgs e)
 

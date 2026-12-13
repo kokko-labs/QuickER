@@ -118,7 +118,7 @@ internal static class SyncModelEngineDevice
                 _ = SyncLocalTracking.Ensure(connection, GeneratedSyncTables.All);
             }
 
-            var guard = new SyncLocalTrackingGuard(GeneratedSyncTables.All);
+            var guard = new SyncLocalTrackingGuard(GeneratedSyncTables.All, []);
             var factory = new ObservedSqlConnectionFactory(plain, guard.OnStateChange);
             device.UseConnectionFactory(factory);
 

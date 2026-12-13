@@ -633,10 +633,6 @@ internal sealed class CSharpReverseAdapter : FormatAdapter
             Facet.TypeCase,
             "src/QuickER.CodeGen.CSharp/CLAUDE.md「同義の型表記の保存（verbatim 併記）」：綴り一致の判定は DbTypeText.AreEquivalent（Trim ＋大小無視）で、大小だけ違う列には NativeType を刻まない。リバースはトークンを方言の表記（SQLite は大文字）で書き戻し、マージ取込が現在図の綴りへ戻す"
         ),
-        new(
-            Facet.SyncExcluded,
-            "docs/import-export.ja.md「C# コード（.cs）」：生成コードはテーブルの同期の対象にしない印を刻まないので、取り込んだ表は同期の対象になり、マージ取込は現在の図の印を保つ（src/QuickER.CodeGen.UI/CodeReverseCommandService.cs の importCarriesSyncExclusion: false）"
-        ),
     ];
 
     /// <inheritdoc/>
@@ -644,14 +640,7 @@ internal sealed class CSharpReverseAdapter : FormatAdapter
 
     /// <inheritdoc/>
     public override IReadOnlySet<Facet> MergeRestores { get; } =
-        new HashSet<Facet>
-        {
-            Facet.Memo,
-            Facet.ManyToMany,
-            Facet.IdentityKey,
-            Facet.TypeCase,
-            Facet.SyncExcluded,
-        };
+        new HashSet<Facet> { Facet.Memo, Facet.ManyToMany, Facet.IdentityKey, Facet.TypeCase };
 
     /// <summary>C# リバースのマージ取込（製品の <c>CodeReverseCommandService</c> と同じ並び）</summary>
     private static FormatMergeOutcome MergeReverse(ErDiagram current, FormatImport imported)
@@ -662,8 +651,7 @@ internal sealed class CSharpReverseAdapter : FormatAdapter
             imported.Diagram.Entities,
             imported.Diagram.Relationships,
             preserveExistingMemo: true,
-            importCarriesDiagramOnlyFlags: true,
-            importCarriesSyncExclusion: false
+            importCarriesDiagramOnlyFlags: true
         );
         var relationships = ReverseMergePostProcessor.Apply(
             current,

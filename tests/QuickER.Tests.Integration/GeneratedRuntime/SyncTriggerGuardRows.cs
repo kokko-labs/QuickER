@@ -52,6 +52,9 @@ internal sealed record SyncTriggerGuardFailure(
 /// <param name="Inner">行のガードが包む内側の接続ファクトリ</param>
 /// <param name="ConnectionString">行のガードの内側へ渡す接続文字列（null なら端末の DB の接続文字列）</param>
 /// <param name="GuardTables">行のガードが見る表（null ならフィクスチャの同期する表の全部）</param>
+/// <param name="RemovedTables">
+/// 行のガードと準備のガードが、トリガーと行の状態を落とす表（図の同期の対象にしない印の表。null なら無い）
+/// </param>
 internal sealed record SyncTriggerGuardCase(
     SyncTriggerFixture Fixture,
     bool Prepared,
@@ -66,7 +69,8 @@ internal sealed record SyncTriggerGuardCase(
     bool ChecksFile = true,
     SyncTriggerGuardInner Inner = SyncTriggerGuardInner.Generated,
     Func<SyncTriggerHarness, string>? ConnectionString = null,
-    IReadOnlyList<string>? GuardTables = null
+    IReadOnlyList<string>? GuardTables = null,
+    IReadOnlyList<string>? RemovedTables = null
 );
 
 /// <summary>同期のトリガーの確認の表の 1 行が使う端末・ガードと、行の手どうしで受け渡す値</summary>
@@ -200,6 +204,83 @@ internal static class SyncTriggerGuardRows
         SyncTriggerGuardCase input,
         RowTag? tag = null
     ) => new(id, null, description, input) { Tag = tag };
+
+    /// <summary>
+    /// SyncFixture の図で同期の対象にしない印を付けた表（行の表の静的な初期化より前に読むので、フィールドでなく毎回作る）
+    /// </summary>
+    private static IReadOnlyList<string> SyncFlaggedTables => ["sync_drafts", "sync_settings"];
+
+    /// <summary>
+    /// 表の集合が違う 2 つのガード（行のガード＝全部の表、狭いガード＝sync_notes を除いた表）で、印の表に外から残した
+    /// 接頭辞のトリガーと行の状態を落とすことを表明する手（行のガードは 2 段目 1 回・張り直し 1 回）
+    /// </summary>
+    private static async Task OpenGuardsDroppingFlaggedLeftoversAsync(
+        SyncTriggerGuardContext ctx,
+        CancellationToken ct
+    )
+    {
+        var narrow = ctx.Harness.CreateGuard(
+            ctx.Harness.AllTableNames.Where(t => t != "sync_notes").ToList(),
+            removedTableNames: SyncFlaggedTables
+        );
+
+        // どちらのガードも、残りの無い DB を覚えた後
+        (await SyncTriggerGuardContext.TryOpenAsync(narrow.CreateConnection, ct))
+            .Should()
+            .BeNull("狭いガードで開く");
+        await ctx.OpenAsync("行のガードで開く（準備のガードが覚えた組で速い道）", ct);
+
+        // 狭いガードで開くと、印の表の残りを落とす
+        await ctx.Harness.ExecuteOutsideAsync(
+            "CREATE TRIGGER quicker_sync_trg_sync_drafts_ai AFTER INSERT ON sync_drafts BEGIN SELECT 1; END",
+            ct
+        );
+        await ctx.Harness.ExecuteOutsideAsync(
+            "CREATE TRIGGER drafts_user_audit AFTER DELETE ON sync_drafts BEGIN SELECT 1; END",
+            ct
+        );
+        await ctx.Harness.ExecuteOutsideAsync(
+            "INSERT INTO quicker_sync_row (table_name, \"key\", dirty, deleted, blob_columns, change_seq) "
+                + "VALUES ('sync_drafts', 1, 1, 0, '', 1)",
+            ct
+        );
+        (await SyncTriggerGuardContext.TryOpenAsync(narrow.CreateConnection, ct))
+            .Should()
+            .BeNull("狭いガードで開き直す");
+        narrow.RepairCount.Should().Be(1, "狭いガードが印の表の残りを落とした");
+        (await ctx.Harness.ReadTriggerNamesAsync("sync_drafts", ct))
+            .Should()
+            .Equal(
+                ["drafts_user_audit"],
+                "狭いガードは接頭辞のトリガーだけを落とし、利用者のトリガーは残す"
+            );
+        (await ctx.Harness.CountLeftoversAsync(SyncFlaggedTables, ct))
+            .Should()
+            .Be((0L, 0L), "狭いガードは印の表の接頭辞のトリガーと行の状態を落とす");
+        (await ctx.Harness.ReadTriggerNamesAsync("sync_notes", ct))
+            .Should()
+            .NotBeEmpty("狭いガードは自分の見ない sync_notes のトリガーを落とさない");
+
+        // 行のガードで開くと、もう 1 つの印の表の残りを落とす（大文字小文字の違う名前でも）
+        await ctx.Harness.ExecuteOutsideAsync(
+            "CREATE TRIGGER QUICKER_SYNC_TRG_sync_settings_au AFTER UPDATE ON SYNC_SETTINGS BEGIN SELECT 1; END",
+            ct
+        );
+        await ctx.Harness.ExecuteOutsideAsync(
+            "INSERT INTO quicker_sync_table (table_name, anchor) VALUES ('SYNC_SETTINGS', NULL)",
+            ct
+        );
+        await ctx.OpenAsync("行のガードで開き直す", ct);
+        (await ctx.Harness.CountLeftoversAsync(SyncFlaggedTables, ct))
+            .Should()
+            .Be(
+                (0L, 0L),
+                "行のガードは、別の綴りで張った印の表の接頭辞のトリガーと再開点の行を落とす"
+            );
+        narrow
+            .FullCheckCount.Should()
+            .Be(2, "狭いガードは最初と、残りを足した後の 2 回だけ 2 段目に入る");
+    }
 
     /// <summary>
     /// 行のガードの開く処理（<c>OnStateChange</c>）を、端末の DB と同じ DataSource を名乗り、どの文も取り消しで断る接続へ当てる手
@@ -827,6 +908,24 @@ internal static class SyncTriggerGuardRows
                                 "1 表を除いたガードの表はそろっているので張り直さない（除いた表のトリガーを落とさない）"
                             );
                     }
+                )
+            ),
+            Row(
+                "guards-with-different-table-sets-both-drop-flagged-triggers",
+                "同期する表の集合が違う 2 つのガード（全部の表と、sync_notes を除いた表）に、同じ図の同期の対象にしない印の表"
+                    + "（sync_drafts・sync_settings）を渡すと、どちらのガードで開いても、印の表に残った接頭辞のトリガーと行の状態を"
+                    + "落とし、相手の表のトリガーと利用者のトリガーは落とさない",
+                new(
+                    SyncTriggerFixture.Sync,
+                    Prepared: true,
+                    External: null,
+                    Counts(1, 1),
+                    Open: OpenGuardsDroppingFlaggedLeftoversAsync,
+                    RemovedTables: SyncFlaggedTables
+                ),
+                RowTag.Reason(
+                    RowTagKind.NewFeature,
+                    "図の表の同期の対象にしない印（区切り sync-local-only）を、表の集合の違うガードの組で開くたびの確認が落とす行"
                 )
             ),
             Row(

@@ -103,7 +103,7 @@ internal sealed class SyncEngineFixedHarness : IAsyncDisposable
                 _ = SyncLocalTracking.Ensure(connection, GeneratedSyncTables.All);
             }
 
-            var guard = new SyncLocalTrackingGuard(GeneratedSyncTables.All);
+            var guard = new SyncLocalTrackingGuard(GeneratedSyncTables.All, []);
             harness.Factory = new ObservedSqlConnectionFactory(plain, guard.OnStateChange);
             harness.Rows = new SqliteLocalRowStore(harness.Factory);
             var hooks = new SaveHookRegistry().Add(new FolderHook(harness));

@@ -244,6 +244,9 @@ public abstract class QuickER.Runtime.EntityBaseCore
     public void MarkUnchanged()
     public void MarkUpdated()
 
+public sealed class QuickER.Runtime.ExcludedFromSyncAttribute : System.Attribute
+    public .ctor()
+
 public sealed class QuickER.Runtime.ForeignKeyReference : System.IEquatable<QuickER.Runtime.ForeignKeyReference>
     public .ctor(string ConstraintName, string ChildTableName, System.Collections.Generic.IReadOnlyList<string> ChildPropertyNames, System.Collections.Generic.IReadOnlyList<string> PropertyNames, QuickER.Runtime.ReferenceDeleteAction? OnDelete = default, string Message = null)
     public QuickER.Runtime.ReferenceDeleteAction? OnDelete { get; init; }

@@ -513,6 +513,18 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Info_SyncFlaggedTables {
+            get {
+                return ResourceManager.GetString("CodeGen_Info_SyncFlaggedTables", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Warning_SyncReferencesFlaggedParent {
+            get {
+                return ResourceManager.GetString("CodeGen_Warning_SyncReferencesFlaggedParent", resourceCulture);
+            }
+        }
+
         public static string CodeGen_Warning_GuidKeyColumnShorterThanGuid {
             get {
                 return ResourceManager.GetString("CodeGen_Warning_GuidKeyColumnShorterThanGuid", resourceCulture);

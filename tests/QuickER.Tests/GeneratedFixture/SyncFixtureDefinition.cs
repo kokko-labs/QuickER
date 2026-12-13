@@ -24,6 +24,8 @@ namespace QuickER.Tests.GeneratedSyncFixture;
 ///   <item><c>sync_orders</c>: <c>order_id</c>（int・PK）／<c>customer_name</c>（nvarchar(50)）／<c>attachment</c>（varbinary(max)・NULL 許容）／<c>row_ver</c>（rowversion）／<c>summary</c>（nvarchar(60)・NULL 許容の<b>計算列</b>）</item>
 ///   <item><c>sync_order_lines</c>: <c>line_id</c>（int・PK）／<c>order_id</c>（int・FK）／<c>product</c>（nvarchar(50)）／<c>row_ver</c>（rowversion）</item>
 ///   <item><c>sync_notes</c>: <c>note_id</c>（int・PK）／<c>order_id</c>（int・FK）／<c>body</c>（nvarchar(100)）＝<b>rowversion なし</b>（後勝ち専用・キー順全量ダウンロード・版ありの親を参照する混在 FK トポロジ）</item>
+///   <item><c>sync_drafts</c>: <c>draft_id</c>（int・PK）／<c>order_id</c>（int・FK）／<c>memo</c>（nvarchar(100)）／<c>row_ver</c>（rowversion）＝<b>同期の対象にしない印</b>（同期する表を参照する端末だけの子）</item>
+///   <item><c>sync_settings</c>: <c>setting_id</c>（int・PK）／<c>value</c>（nvarchar(50)）＝<b>同期の対象にしない印・rowversion なし</b>（どの表とも関わらない）</item>
 /// </list>
 /// <para>
 /// 無制限バイナリ列の除外（<see cref="CodeGenerationOptions.ExcludeUnboundedBinaryColumns"/>）を併用し、
@@ -120,6 +122,17 @@ public static class SyncFixtureDefinition
     private static readonly Guid MarkerGroupSlotUniqueId = new(
         "c1000000-0000-0000-0000-000000000068"
     );
+    private static readonly Guid DraftEntityId = new("c1000000-0000-0000-0000-000000000071");
+    private static readonly Guid DraftPkColId = new("c1000000-0000-0000-0000-000000000072");
+    private static readonly Guid DraftOrderColId = new("c1000000-0000-0000-0000-000000000073");
+    private static readonly Guid DraftMemoColId = new("c1000000-0000-0000-0000-000000000074");
+    private static readonly Guid DraftRowVerColId = new("c1000000-0000-0000-0000-000000000075");
+    private static readonly Guid OrderDraftRelationshipId = new(
+        "c1000000-0000-0000-0000-000000000076"
+    );
+    private static readonly Guid SettingEntityId = new("c1000000-0000-0000-0000-000000000081");
+    private static readonly Guid SettingPkColId = new("c1000000-0000-0000-0000-000000000082");
+    private static readonly Guid SettingValueColId = new("c1000000-0000-0000-0000-000000000083");
 
     /// <summary>同期支援の検証用 ER 図を決定的に構築する（型は SQL Server 表記）</summary>
     public static ErDiagram Build()
@@ -309,6 +322,74 @@ public static class SyncFixtureDefinition
             },
         };
 
+        // 同期の対象にしない印の表 2 つ。記述子もトリガーも生成されず、開くたびの確認が前の生成の残したトリガーと
+        // 行の状態を落とす。sync_drafts は同期する表（sync_orders）を参照する端末だけの子（版あり）で、
+        // sync_settings はどの表とも関わらない版なしの表（版なしの印の表が後勝ちの生成の判定に数えられないことの固定）
+        var draft = new Entity
+        {
+            Id = DraftEntityId,
+            TableName = "sync_drafts",
+            ExcludeFromSync = true,
+            Columns =
+            {
+                new Column
+                {
+                    Id = DraftPkColId,
+                    Name = "draft_id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                    IsNullable = false,
+                },
+                new Column
+                {
+                    Id = DraftOrderColId,
+                    Name = "order_id",
+                    DataType = "int",
+                    IsForeignKey = true,
+                    IsNullable = false,
+                },
+                new Column
+                {
+                    Id = DraftMemoColId,
+                    Name = "memo",
+                    DataType = "nvarchar(100)",
+                    IsNullable = false,
+                },
+                new Column
+                {
+                    Id = DraftRowVerColId,
+                    Name = "row_ver",
+                    DataType = "rowversion",
+                    IsNullable = true,
+                },
+            },
+        };
+
+        var setting = new Entity
+        {
+            Id = SettingEntityId,
+            TableName = "sync_settings",
+            ExcludeFromSync = true,
+            Columns =
+            {
+                new Column
+                {
+                    Id = SettingPkColId,
+                    Name = "setting_id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                    IsNullable = false,
+                },
+                new Column
+                {
+                    Id = SettingValueColId,
+                    Name = "value",
+                    DataType = "nvarchar(50)",
+                    IsNullable = false,
+                },
+            },
+        };
+
         var relationship = new Relationship
         {
             Id = OrderLineRelationshipId,
@@ -329,11 +410,21 @@ public static class SyncFixtureDefinition
             ColumnPairs = { new RelationshipColumnPair(OrderPkColId, NoteOrderColId) },
         };
 
+        var draftRelationship = new Relationship
+        {
+            Id = OrderDraftRelationshipId,
+            SourceEntityId = OrderEntityId,
+            TargetEntityId = DraftEntityId,
+            Type = RelationshipType.OneToMany,
+            ConstraintName = "FK_sync_drafts_sync_orders",
+            ColumnPairs = { new RelationshipColumnPair(OrderPkColId, DraftOrderColId) },
+        };
+
         var diagram = new ErDiagram
         {
             TargetDbms = "sqlserver",
-            Entities = { order, line, note, marker },
-            Relationships = { relationship, noteRelationship },
+            Entities = { order, line, note, marker, draft, setting },
+            Relationships = { relationship, noteRelationship, draftRelationship },
         };
 
         // 射影クエリ（DTO 生成を伴う）を同期対象テーブルへ置く＝名前付きクエリを持つ表を同期の対象にしても、

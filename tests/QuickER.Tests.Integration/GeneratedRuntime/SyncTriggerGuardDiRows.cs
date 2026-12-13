@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -131,7 +132,53 @@ internal static class SyncTriggerGuardDiRows
                 SyncThroughRegisteredEngineAsync,
                 WithoutNotes
             ),
+            Row(
+                "di-diagram-flagged-table-gets-no-trigger-and-is-not-recorded",
+                "図で同期の対象にしない印を付けた sync_drafts・sync_settings は、AddGeneratedSyncEngine の登録で最初の接続を開いた後も"
+                    + "トリガーが無く、Repository の書き込みも、同期する親 sync_orders のグラフ保存が一緒に書いた sync_drafts の子も記録されない"
+                    + "（同期する表のトリガーは在り、親の書き込みは記録される）",
+                DiagramFlaggedTableGetsNoTriggerAsync,
+                tag: FlaggedTag(
+                    "印の表にトリガーを張らず、直接の書き込みも同期する親のグラフ保存が一緒に書いた子も記録しない"
+                )
+            ),
+            Row(
+                "di-diagram-flagged-table-leftover-triggers-are-dropped",
+                "excludeFromSync に sync_notes を渡した登録でも、印の表に外から残した接頭辞のトリガー（大文字小文字の違う名前を含む）"
+                    + "と行の状態・再開点の行は、次に開く接続の確認が落とし、利用者のトリガーと sync_notes の表は触らない",
+                DiagramFlaggedLeftoversDroppedAsync,
+                WithoutNotes,
+                tag: FlaggedTag(
+                    "前の定義が残した印の表のトリガーと行の状態を、DI の登録の確認が落とす"
+                )
+            ),
+            Row(
+                "di-diagram-flagged-table-rows-referring-to-scope-refuse-refresh",
+                "印の表 sync_drafts の行が sync_orders の行を参照していると、DI から引いたエンジンの洗い替えは"
+                    + " SyncRefreshScopeException（sync_drafts → sync_orders）で断り、行が残る（印の表は範囲の外の参照元に数える）",
+                DiagramFlaggedRowsReferringToScopeRefuseRefreshAsync,
+                tag: FlaggedTag("印の表の行が範囲の表を参照する洗い替えを断る")
+            ),
+            Row(
+                "di-excluding-diagram-flagged-type-is-refused",
+                "印の表の型（単独か、同期する型と一緒）を excludeFromSync に渡すと、AddGeneratedSyncEngine が型を名指しした"
+                    + " ArgumentException で断る（同期しない型の断りより先）",
+                ExcludingDiagramFlaggedTypeIsRefusedAsync,
+                checksFile: false,
+                tag: FlaggedTag("印の表の型の除外を登録が断る")
+            ),
         ];
+
+    /// <summary>図の同期の対象にしない印（区切り sync-local-only）の新しい行の札</summary>
+    /// <param name="what">行が確かめること</param>
+    private static RowTag FlaggedTag(string what) =>
+        RowTag.Reason(
+            RowTagKind.NewFeature,
+            $"図の表の同期の対象にしない印（区切り sync-local-only）の DI の登録の行：{what}"
+        );
+
+    /// <summary>SyncFixture の図で同期の対象にしない印を付けた表</summary>
+    private static readonly IReadOnlyList<string> FlaggedTables = ["sync_drafts", "sync_settings"];
 
     /// <summary>DI の配線の行を 1 つ作る（行のガードは使わない＝回数は 0・Repository の書き込みと速い道の表明は掛けない）</summary>
     /// <param name="id">行の Id</param>
@@ -593,7 +640,8 @@ internal static class SyncTriggerGuardDiRows
         CancellationToken ct
     )
     {
-        foreach (var table in ctx.Harness.AllTableNames.Reverse())
+        // 図の DDL の表は同期する表と印の表。印の表 sync_drafts は sync_orders を参照するので先に落とす
+        foreach (var table in FlaggedTables.Concat(ctx.Harness.AllTableNames.Reverse()))
         {
             await ctx.Harness.ExecuteOutsideAsync($"DROP TABLE \"{table}\"", ct);
         }
@@ -787,6 +835,280 @@ internal static class SyncTriggerGuardDiRows
         (await notes.GetByIdAsync(201, ct)).Should().BeNull("除外した表のサーバーの行は降りない");
         hook.Calls.Should().Be(1, "適用はローカルの Save フックを呼ばない");
         await ShouldBeRecordedAsync(ctx, "sync_orders", 1, 0, "上げた行の未送信は外れる", ct);
+    }
+
+    /// <summary>ローカルの接続ファクトリを確認つきの包みから 1 回開いて閉じる</summary>
+    private static async Task OpenLocalAsync(ServiceProvider provider, CancellationToken ct)
+    {
+        await using var connection = provider
+            .GetRequiredKeyedService<ISqlConnectionFactory>(LocalKey)
+            .CreateConnection();
+        await connection.OpenAsync(ct);
+    }
+
+    private static async Task DiagramFlaggedTableGetsNoTriggerAsync(
+        SyncTriggerGuardContext ctx,
+        CancellationToken ct
+    )
+    {
+        var services = new ServiceCollection();
+        services.AddGeneratedSqliteRepositories(LocalKey, ctx.Harness.ConnectionString);
+        services.AddGeneratedSyncEngine(LocalKey);
+        await using var provider = BuildProvider(services);
+        await OpenLocalAsync(provider, ct);
+
+        foreach (var table in FlaggedTables)
+        {
+            await ShouldHaveTriggersAsync(ctx, table, present: false, "印の表にトリガーは無い", ct);
+        }
+
+        foreach (var table in ctx.Harness.AllTableNames)
+        {
+            await ShouldHaveTriggersAsync(
+                ctx,
+                table,
+                present: true,
+                "同期する表にトリガーが在る",
+                ct
+            );
+        }
+
+        await using var scope = provider.CreateAsyncScope();
+        await scope
+            .ServiceProvider.GetRequiredKeyedService<ISyncOrderRepository>(LocalKey)
+            .InsertAsync(new SyncOrderEntity { OrderId = 1, CustomerName = "a" }, ct);
+        await scope
+            .ServiceProvider.GetRequiredKeyedService<ISyncDraftRepository>(LocalKey)
+            .InsertAsync(
+                new SyncDraftEntity
+                {
+                    DraftId = 11,
+                    OrderId = 1,
+                    Memo = "draft",
+                },
+                ct
+            );
+        await scope
+            .ServiceProvider.GetRequiredKeyedService<ISyncSettingRepository>(LocalKey)
+            .InsertAsync(new SyncSettingEntity { SettingId = 21, Value = "on" }, ct);
+
+        await ShouldBeRecordedAsync(
+            ctx,
+            "sync_orders",
+            1,
+            1,
+            "同期する表の書き込みは記録される",
+            ct
+        );
+        await ShouldBeRecordedAsync(
+            ctx,
+            "sync_drafts",
+            11,
+            0,
+            "印の表の書き込みは記録されない",
+            ct
+        );
+        await ShouldBeRecordedAsync(
+            ctx,
+            "sync_settings",
+            21,
+            0,
+            "印の表の書き込みは記録されない",
+            ct
+        );
+
+        // 同期する親のグラフ保存が印の子を一緒に書いても、記録されるのは親の表だけ（記録はトリガーだけが作る）
+        var graphOrder = new SyncOrderEntity { OrderId = 2, CustomerName = "b" };
+        graphOrder.SyncDrafts.Add(
+            new SyncDraftEntity
+            {
+                DraftId = 12,
+                OrderId = 2,
+                Memo = "graph",
+            }
+        );
+        graphOrder.MarkAdded(includeChildren: true);
+        await scope
+            .ServiceProvider.GetRequiredKeyedService<ISyncOrderRepository>(LocalKey)
+            .SaveAsync(graphOrder, cancellationToken: ct);
+        Convert
+            .ToInt64(
+                await ctx.Harness.ScalarOutsideAsync(
+                    "SELECT count(*) FROM sync_drafts WHERE draft_id = 12",
+                    ct
+                ),
+                CultureInfo.InvariantCulture
+            )
+            .Should()
+            .Be(1, "グラフ保存が印の子を書いた（空振りでない）");
+        await ShouldBeRecordedAsync(
+            ctx,
+            "sync_orders",
+            2,
+            1,
+            "グラフ保存の同期する親は記録される",
+            ct
+        );
+        await ShouldBeRecordedAsync(
+            ctx,
+            "sync_drafts",
+            12,
+            0,
+            "グラフ保存が一緒に書いた印の子は記録されない",
+            ct
+        );
+        (await ctx.Harness.CountLeftoversAsync(FlaggedTables, ct))
+            .Should()
+            .Be((0L, 0L), "印の表に接頭辞のトリガーも行の状態も再開点も無い");
+    }
+
+    private static async Task DiagramFlaggedLeftoversDroppedAsync(
+        SyncTriggerGuardContext ctx,
+        CancellationToken ct
+    )
+    {
+        var services = new ServiceCollection();
+        services.AddGeneratedSqliteRepositories(LocalKey, ctx.Harness.ConnectionString);
+        services.AddGeneratedSyncEngine(LocalKey, excludeFromSync: [typeof(SyncNoteEntity)]);
+        await using var provider = BuildProvider(services);
+        await OpenLocalAsync(provider, ct);
+
+        // 前の定義（印を付ける前の版）が残した物と、利用者のトリガー
+        await ctx.Harness.ExecuteOutsideAsync(
+            "CREATE TRIGGER quicker_sync_trg_sync_drafts_ai AFTER INSERT ON sync_drafts BEGIN SELECT 1; END",
+            ct
+        );
+        await ctx.Harness.ExecuteOutsideAsync(
+            "CREATE TRIGGER QUICKER_SYNC_TRG_sync_settings_au AFTER UPDATE ON SYNC_SETTINGS BEGIN SELECT 1; END",
+            ct
+        );
+        await ctx.Harness.ExecuteOutsideAsync(
+            "CREATE TRIGGER drafts_user_audit AFTER DELETE ON sync_drafts BEGIN SELECT 1; END",
+            ct
+        );
+        await ctx.Harness.ExecuteOutsideAsync(
+            "INSERT INTO quicker_sync_row (table_name, \"key\", dirty, deleted, blob_columns, change_seq) "
+                + "VALUES ('Sync_Drafts', 11, 1, 0, '', 1)",
+            ct
+        );
+        await ctx.Harness.ExecuteOutsideAsync(
+            "INSERT INTO quicker_sync_table (table_name, anchor) VALUES ('sync_settings', NULL)",
+            ct
+        );
+
+        // excludeFromSync で外した表の未送信は、ほかの構成で送るために残す（図の印の表と取り違えない）
+        await ctx.Harness.ExecuteOutsideAsync(
+            "INSERT INTO quicker_sync_row (table_name, \"key\", dirty, deleted, blob_columns, change_seq) "
+                + "VALUES ('sync_notes', 101, 1, 0, '', 2)",
+            ct
+        );
+        (await ctx.Harness.CountLeftoversAsync(FlaggedTables, ct))
+            .Should()
+            .Be((2L, 2L), "外から残した接頭辞のトリガーと、行の状態と再開点");
+
+        await OpenLocalAsync(provider, ct);
+
+        (await ctx.Harness.ReadTriggerNamesAsync("sync_drafts", ct))
+            .Should()
+            .Equal(["drafts_user_audit"], "接頭辞のトリガーだけを落とし、利用者のトリガーは残す");
+        (await ctx.Harness.CountLeftoversAsync(FlaggedTables, ct))
+            .Should()
+            .Be(
+                (0L, 0L),
+                "別の綴りで張った接頭辞のトリガーも、大文字小文字の違う名前の行の状態と再開点も落とす"
+            );
+        await ShouldHaveTriggersAsync(
+            ctx,
+            "sync_notes",
+            present: false,
+            "excludeFromSync で外した表には張らない",
+            ct
+        );
+        (
+            Convert.ToInt64(
+                await ctx.Harness.ScalarOutsideAsync(
+                    "SELECT COUNT(*) FROM quicker_sync_row WHERE table_name = 'sync_notes'",
+                    ct
+                ),
+                System.Globalization.CultureInfo.InvariantCulture
+            )
+        )
+            .Should()
+            .Be(1, "excludeFromSync で外した表の未送信は、印の表として落とさずに残す");
+    }
+
+    private static async Task DiagramFlaggedRowsReferringToScopeRefuseRefreshAsync(
+        SyncTriggerGuardContext ctx,
+        CancellationToken ct
+    )
+    {
+        using var server = await SyncFixtureTestServer.CreateAsync(ct);
+        var services = new ServiceCollection();
+        services.AddGeneratedSqliteRepositories(LocalKey, ctx.Harness.ConnectionString);
+        services.AddGeneratedSyncEngine(LocalKey);
+        services.AddScoped(_ => server.Sources.Orders);
+        services.AddScoped(_ => server.Sources.Markers);
+        services.AddScoped(_ => server.Sources.Lines);
+        services.AddScoped(_ => server.Sources.Notes);
+        await using var provider = BuildProvider(services);
+        await using var scope = provider.CreateAsyncScope();
+        var orders = scope.ServiceProvider.GetRequiredKeyedService<ISyncOrderRepository>(LocalKey);
+        var drafts = scope.ServiceProvider.GetRequiredKeyedService<ISyncDraftRepository>(LocalKey);
+
+        await orders.InsertAsync(new SyncOrderEntity { OrderId = 1, CustomerName = "a" }, ct);
+        await drafts.InsertAsync(
+            new SyncDraftEntity
+            {
+                DraftId = 11,
+                OrderId = 1,
+                Memo = "draft",
+            },
+            ct
+        );
+
+        var engine = scope.ServiceProvider.GetRequiredService<SyncEngine>();
+        var act = async () =>
+            await engine.RefreshAsync(
+                new SyncRefreshOptions { DiscardLocalUnboundedBinaries = true },
+                ct
+            );
+
+        var refused = (await act.Should().ThrowAsync<SyncRefreshScopeException>()).Which;
+        refused
+            .References.Should()
+            .Equal(new SyncRefreshScopeReference("sync_drafts", "sync_orders"));
+        (await orders.GetByIdAsync(1, ct)).Should().NotBeNull("断った洗い替えは行を消さない");
+        (await drafts.GetByIdAsync(11, ct)).Should().NotBeNull("印の表の行も残る");
+    }
+
+    private static Task ExcludingDiagramFlaggedTypeIsRefusedAsync(
+        SyncTriggerGuardContext ctx,
+        CancellationToken ct
+    )
+    {
+        var services = new ServiceCollection();
+        services.AddGeneratedSqliteRepositories(LocalKey, ctx.Harness.ConnectionString);
+
+        var alone = () =>
+            services.AddGeneratedSyncEngine(LocalKey, excludeFromSync: [typeof(SyncDraftEntity)]);
+        alone
+            .Should()
+            .Throw<ArgumentException>()
+            .WithMessage(
+                "excludeFromSync names types the diagram already excludes from sync: SyncDraftEntity.*"
+            );
+
+        var mixed = () =>
+            services.AddGeneratedSyncEngine(
+                LocalKey,
+                excludeFromSync: [typeof(SyncNoteEntity), typeof(SyncSettingEntity), typeof(string)]
+            );
+        mixed
+            .Should()
+            .Throw<ArgumentException>("同期しない型（string）の断りより先に印の型を名指しする")
+            .WithMessage("*already excludes from sync: SyncSettingEntity.*");
+
+        return Task.CompletedTask;
     }
 
     /// <summary>注文の保存をすべて Before で飛ばし、呼ばれた回数を数える Save フック</summary>

@@ -131,7 +131,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **主キーの順序を生成物・DBML へ載せるか告知するかの判定は `GetReorderedPrimaryKeyColumnNames()` だけ**：独自に変えると順序を明示していない図まで出力が変わる。→ `src/QuickER.Model/CLAUDE.md`「主キーの順序の出力判定」
 - **リレーションの列対応の正本は `Relationship.ColumnPairs`（推測フォールバックなし）**：列ペア 0 件や解決不能な列の FK は DDL・差分の対象外として明示スキップする。→ `src/QuickER.Model/CLAUDE.md`「リレーションの列ペア」
 - **グラフ保存の対象にしない印（`Relationship.ExcludeFromGraphSave`）は論理の印と独立で、多対多では効かず（GUI は無効・MCP は断る）、図ファイルには真のときだけ書く**：多対多で受け付けると効かない設定が図に残り、偽も書くと印を使わない図まで保存の中身が変わる。→ `src/QuickER.Model/CLAUDE.md`「グラフ保存の対象にしない印（ExcludeFromGraphSave）」
-- **表の同期の対象にしない印（`Entity.ExcludeFromSync`）は同期だけに効き（DDL・差分は読まない）、図ファイルには真のときだけ書き、Excel 定義書は運んで取り込み、DBML・Mermaid は告知し、C# リバースのマージと DB 取込は現在の図の印を保つ**：マージが印を運ばない取込の印を採ると、取り込み直すたびに印が消えて同期しないつもりの表を同期する。→ `src/QuickER.Model/CLAUDE.md`「同期の対象にしない印（ExcludeFromSync）」
+- **表の同期の対象にしない印（`Entity.ExcludeFromSync`）は同期だけに効き（DDL・差分は読まない）、図ファイルには真のときだけ書き、Excel 定義書と C# リバース（`[ExcludedFromSync]`）は運んで取り込み、DBML・Mermaid は告知し、DB 取込のマージは現在の図の印を保つ**：マージが印を運ばない取込の印を採ると、取り込み直すたびに印が消えて同期しないつもりの表を同期する。→ `src/QuickER.Model/CLAUDE.md`「同期の対象にしない印（ExcludeFromSync）」
 
 ### 方言の宣言
 - **方言の違いは方言の宣言だけが持ち、宣言は既定値を持たない**：既定値を足すと能力を足したとき書き忘れた方言が旧来の値で黙って動く。→ `src/QuickER.Dialects/CLAUDE.md`「宣言は既定値を持たない」
@@ -407,6 +407,8 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 
 - **同期の生成条件と診断**：実効方言が sqlserver+sqlite のちょうど 2 つ・`GenerateRepositories`・同期可能テーブル 1 件以上でなければ生成時エラー、固定長文字列の主キーは警告（空白詰めでキーが置き換わり収束しない）。→ `src/QuickER.Runtime.Sync/CLAUDE.md`「生成の条件と診断」
 - **名前がスキーマ修飾の表は同期の対象から外して Warning `CodeGen_Warning_SyncSchemaQualifiedTables` で名指しし、参照元にも数えない（同期できる表が 1 つも残らなければ生成時エラー）**：SQLite ではその表が別の DB の表になり、`main` の状態の表へ書くトリガーを付けられないので、外さないと実行時に初めて止まる。→ `src/QuickER.Runtime.Sync/CLAUDE.md`「生成の条件と診断」
+- **同期の支援の生成が同期する表は `IsSyncEligibleTable` の 1 つで決め（主キーが 1 列・スキーマ修飾でない・図の同期の対象にしない印が無い）、印の表は記述子もトリガーも持たないが参照元には数え、同期する表が DB の外部キーで印の表を参照すれば Warning で名指しする**：判定を写すと記述子の無い表を数えて検査が通り、同期の無い生成物ができる。参照元に数えないと、洗い替えが範囲の外の行を巻き添えで消す。→ `src/QuickER.CodeGen.CSharp/CLAUDE.md`「同期の対象の判定」
+- **開くたびの確認は図の印の表（`DiagramExcludedTableNames`）から前置き `quicker_sync_trg_` のトリガーと行の状態・再開点を大文字小文字を区別せずに落とし、`excludeFromSync` の表のトリガーと記録は落とさない**：落とさないと印を付ける前のトリガーが送られない記録を溜め続け、序数で引くと別の綴りの残りを見落とす。`excludeFromSync` の表まで落とすと、同じ DB を同期するほかの構成の未送信が消える。→ `src/QuickER.Runtime.Sync/CLAUDE.md`「図で同期の対象にしない表の片付け」
 - **送信は版で守る更新・後勝ちの上書き・LocalWins の強制で、Versioned＋ServerWins は何も送らずに範囲の未送信を捨ててサーバーの行で戻す。巡に分け、断られた書き込みは進展がある限り次の巡へ回し、断られた理由は書き込みが失敗したときだけサーバーの状態で確かめ、どれにも当たらなければ元の例外を投げ直す**：表の中だけで回すと一時的な失敗や一意な値の空きを持ち越して後勝ち＋ServerWins が変更を捨て、参照の有無を推測で決めると偽の競合で削除を捨てる。頼んでいない取り消し（HttpClient の時間切れ）を素通しすると、説明のつく断りが報告されずに実行ごと取り消しに化ける。→ `src/QuickER.Runtime.Sync/CLAUDE.md`「送信」
 - **断られた書き込みの理由を確かめる 3 つの問いは DB が持つ制約だけを数え、論理の親・論理の外部キー・論理の一意制約（利用者の重複チェックが論理の一意制約の名前で報告する違反を含む）では断りを説明しない**：数えると、通信の失敗のような説明のつかない失敗が競合として報告され、後勝ち＋ServerWins の実行がその変更を捨てる。→ `src/QuickER.Runtime.Sync/CLAUDE.md`「送信」
 - **削除伝搬は適用のトランザクションの中で全部の表について書き込みの前に流し、未送信の変更のある行と外部キーの違反で残すと決めた親は消さない**：後ろへ回すと消える行の一意な値を書き込みが取れず、親を消すとローカルの外部キーの違反が残る。→ `src/QuickER.Runtime.Sync/CLAUDE.md`「削除伝搬」

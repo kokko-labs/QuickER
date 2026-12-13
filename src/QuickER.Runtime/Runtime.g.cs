@@ -300,6 +300,26 @@ public sealed class IdentityColumnAttribute : Attribute
 }
 
 /// <summary>
+/// Marker attribute for an entity whose table the diagram excludes from two-way sync.
+/// It is applied regardless of generation options, because the mark belongs to the table in the diagram rather than to an option.
+/// </summary>
+/// <remarks>
+/// <para>
+/// When sync support is generated, a marked table gets no sync descriptor and no change-tracking triggers: no run uploads,
+/// downloads, propagates deletes into or rebuilds it. The database schema is not affected - DDL generation and schema sync
+/// create the table the same as an unmarked one.
+/// </para>
+/// <para>
+/// The attribute is how the mark survives a round trip through the code: importing the generated code back into a diagram
+/// (C# reverse) reads it.
+/// </para>
+/// </remarks>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false)]
+public sealed class ExcludedFromSyncAttribute : Attribute
+{
+}
+
+/// <summary>
 /// Custom attribute that declares one UNIQUE constraint of the table on an entity class (a dialect-neutral definition metadata).
 /// The arguments are the entity property names that make up the constraint, in declaration order.
 /// It turns the generated entity into a self-describing document of the DB definition, allowing the constraint to be recovered via reflection.

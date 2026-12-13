@@ -959,6 +959,194 @@ internal static partial class CodegenCases
                     ),
                 DialectsGenerated
             ),
+            new(
+                "diag-sync-flagged-table-excluded-info",
+                null,
+                "図で同期の対象にしない印を付けた表（sync_notes）は同期の対象から外れ、Info で名指しされる。同期の表の Info・記述子に載らず、"
+                    + "参照元（親の sync_orders の LocalReferences）には数え続け、エンティティクラスに [ExcludedFromSync] が付き、生成物はコンパイルできる",
+                new CodegenCase(
+                    () => Dialects_SyncFlaggedDiagram("sync_notes"),
+                    SyncFixtureDefinition.Options,
+                    DialectNames.SqlServer,
+                    DiagnosticExpectation
+                        .CountOf(
+                            ExpectedDiagnostic.InfoMentioning(
+                                nameof(Strings.CodeGen_Info_SyncFlaggedTables),
+                                "sync_notes"
+                            ),
+                            1
+                        )
+                        .Without(
+                            ExpectedDiagnostic.InfoMentioning(
+                                nameof(Strings.CodeGen_Info_SyncSupportTables),
+                                "sync_notes"
+                            ),
+                            ExpectedDiagnostic.WarningAnyItems(
+                                nameof(Strings.CodeGen_Warning_SyncReferencesFlaggedParent)
+                            )
+                        ),
+                    FileRules: DialectsGenerated,
+                    Code:
+                    [
+                        CodeRule.Attribute("SyncNoteEntity", null, "ExcludedFromSync"),
+                        CodeRule.NoAttribute("SyncOrderEntity", null, "ExcludedFromSync"),
+                        CodeRule.NoAttribute("SyncOrderLineEntity", null, "ExcludedFromSync"),
+                        CodeRule.NoAttribute("SyncMarkerEntity", null, "ExcludedFromSync"),
+                    ],
+                    Exec: [Dialects_SyncFlaggedChildCountedAsReferrer()]
+                )
+            ),
+            DialectRow(
+                "diag-sync-only-flagged-tables-is-error",
+                "同期できる（主キーが 1 列でスキーマ修飾でない）表のすべてに同期の対象にしない印が付いた図は、同期支援の生成時エラーになる",
+                () =>
+                    Dialects_SyncFlaggedDiagram(
+                        "sync_orders",
+                        "sync_order_lines",
+                        "sync_notes",
+                        "sync_markers"
+                    ),
+                SyncFixtureDefinition.Options,
+                DiagnosticExpectation.CountOf(
+                    ExpectedDiagnostic.Error(
+                        nameof(Strings.CodeGen_Error_SyncSupportRequiresEligibleTables)
+                    ),
+                    1
+                )
+            ),
+            DialectRow(
+                "diag-sync-table-referencing-flagged-parent-warns",
+                "同期する表（sync_order_lines）が DB の外部キーで印の付いた親（sync_orders）を参照すると、「子 -> 親」で Warning に名指しされる。"
+                    + "論理の外部キー（sync_notes -> sync_orders）は名指ししない（生成は続き、コンパイルできる）",
+                () => Dialects_SyncFlaggedParentDiagram(logicalNoteRelationship: true),
+                // コンパイルするので、テストのアセンブリにある同期のフィクスチャと型の名前空間を分ける（同じだと CS0436）
+                SyncFixtureDefinition.Options with
+                {
+                    RootNamespace = "Sample.SyncFlaggedParent",
+                },
+                DiagnosticExpectation
+                    .CountOf(
+                        ExpectedDiagnostic.Warning(
+                            nameof(Strings.CodeGen_Warning_SyncReferencesFlaggedParent),
+                            "sync_order_lines -> sync_orders"
+                        ),
+                        1
+                    )
+                    .Without(
+                        ExpectedDiagnostic.WarningMentioning(
+                            nameof(Strings.CodeGen_Warning_SyncReferencesFlaggedParent),
+                            "sync_notes"
+                        )
+                    ),
+                DialectsGenerated,
+                compile: true
+            ),
+            DialectRow(
+                "diag-sync-table-referencing-flagged-parent-names-every-child",
+                "印の付いた親を DB の外部キーで参照する同期する子は、全部が名指しされる（sync_order_lines と sync_notes）",
+                () => Dialects_SyncFlaggedParentDiagram(logicalNoteRelationship: false),
+                SyncFixtureDefinition.Options,
+                DiagnosticExpectation.CountOf(
+                    ExpectedDiagnostic.Warning(
+                        nameof(Strings.CodeGen_Warning_SyncReferencesFlaggedParent),
+                        "sync_order_lines -> sync_orders",
+                        "sync_notes -> sync_orders"
+                    ),
+                    1
+                ),
+                DialectsGenerated
+            ),
+            DialectRow(
+                "diag-sync-flagged-schema-qualified-table-no-schema-warning",
+                "印の付いたスキーマ修飾の表（dbo.sync_notes）は、スキーマ修飾の Warning に載らず、印の Info に載る（ほかのスキーマ修飾の表は Warning に残る）",
+                () =>
+                {
+                    var diagram = Dialects_SyncSchemaQualifiedDiagram();
+                    diagram
+                        .Entities.Single(entity => entity.TableName == "dbo.sync_notes")
+                        .ExcludeFromSync = true;
+
+                    return diagram;
+                },
+                SyncFixtureDefinition.Options,
+                DiagnosticExpectation
+                    .CountOf(
+                        ExpectedDiagnostic.WarningMentioning(
+                            nameof(Strings.CodeGen_Warning_SyncSchemaQualifiedTables),
+                            "dbo.marker_refs",
+                            "audit.sync_log"
+                        ),
+                        1
+                    )
+                    .Without(
+                        ExpectedDiagnostic.WarningMentioning(
+                            nameof(Strings.CodeGen_Warning_SyncSchemaQualifiedTables),
+                            "dbo.sync_notes"
+                        )
+                    ),
+                DialectsGenerated
+            ),
+            DialectRow(
+                "diag-sync-flagged-schema-qualified-table-info",
+                "印の付いたスキーマ修飾の表は、印の Info で名指しされる",
+                () =>
+                {
+                    var diagram = Dialects_SyncSchemaQualifiedDiagram();
+                    diagram
+                        .Entities.Single(entity => entity.TableName == "dbo.sync_notes")
+                        .ExcludeFromSync = true;
+
+                    return diagram;
+                },
+                SyncFixtureDefinition.Options,
+                DiagnosticExpectation.Contains(
+                    ExpectedDiagnostic.InfoMentioning(
+                        nameof(Strings.CodeGen_Info_SyncFlaggedTables),
+                        "dbo.sync_notes"
+                    )
+                ),
+                DialectsGenerated
+            ),
+            DialectRow(
+                "diag-sync-flagged-without-sync-support-no-diagnostic",
+                "同期を生成しない構成では、印の Info も印の付いた親への参照の Warning も出さない（属性は刻む）",
+                () => Dialects_SyncFlaggedParentDiagram(logicalNoteRelationship: false),
+                SyncFixtureDefinition.Options with
+                {
+                    GenerateSyncSupport = false,
+                    GenerateRemoteServices = false,
+                },
+                DiagnosticExpectation
+                    .Contains()
+                    .Without(
+                        ExpectedDiagnostic.Info(nameof(Strings.CodeGen_Info_SyncFlaggedTables)),
+                        ExpectedDiagnostic.WarningAnyItems(
+                            nameof(Strings.CodeGen_Warning_SyncReferencesFlaggedParent)
+                        )
+                    ),
+                DialectsGenerated,
+                code: [CodeRule.Attribute("SyncOrderEntity", null, "ExcludedFromSync")]
+            ),
+            DialectRow(
+                "code-flagged-table-attribute-regardless-of-data-annotations",
+                "[ExcludedFromSync] は IncludeDataAnnotations を切った構成でも印の付いた表にだけ刻まれ、属性の型が出て、生成物はコンパイルできる",
+                () => Dialects_SyncFlaggedDiagram("sync_notes"),
+                new CodeGenerationOptions
+                {
+                    RootNamespace = "Sample.Domain",
+                    IncludeDataAnnotations = false,
+                    GenerateEditModels = false,
+                    GenerateMappers = false,
+                },
+                DiagnosticExpectation.Contains(),
+                compile: true,
+                code:
+                [
+                    CodeRule.Attribute("SyncNoteEntity", null, "ExcludedFromSync"),
+                    CodeRule.NoAttribute("SyncOrderEntity", null, "ExcludedFromSync"),
+                    CodeRule.Type("ExcludedFromSyncAttribute"),
+                ]
+            ),
             DialectRow(
                 "diag-sync-off-allows-no-eligible-table",
                 "同期支援 OFF なら同期可能テーブル 0 件でもエラーにならない（SyncSupportGenerationTests.SyncSupportOff_AllowsDiagramWithoutEligibleTables）",
@@ -2721,10 +2909,12 @@ internal static partial class CodegenCases
                     var order = Find("sync_orders");
                     var marker = Find("sync_markers");
 
+                    // 印の表 sync_drafts は記述子を持たないが、親の参照元には数える
                     Expect(
                         "sync_orders の LocalReferences",
                         LocalReferenceTables(order),
-                        "sync_order_lines"
+                        "sync_order_lines",
+                        "sync_drafts"
                     );
                     Expect(
                         "sync_orders の UnlistedReferencingTableNames",
@@ -2734,6 +2924,86 @@ internal static partial class CodegenCases
                     Expect(
                         "sync_markers の UnlistedReferencingTableNames",
                         QueryText_Strings(marker, "UnlistedReferencingTableNames")
+                    );
+                }
+
+                return problems;
+            }
+        );
+
+    /// <summary>同期の図（<see cref="SyncFixtureDefinition.Build"/>）の、名前を挙げた表に同期の対象にしない印を付けたもの</summary>
+    /// <param name="flaggedTables">印を付ける表の名前</param>
+    private static ErDiagram Dialects_SyncFlaggedDiagram(params string[] flaggedTables)
+    {
+        var diagram = SyncFixtureDefinition.Build();
+
+        foreach (
+            var entity in diagram.Entities.Where(entity => flaggedTables.Contains(entity.TableName))
+        )
+        {
+            entity.ExcludeFromSync = true;
+        }
+
+        return diagram;
+    }
+
+    /// <summary>
+    /// 同期の図の親 <c>sync_orders</c> に同期の対象にしない印を付けたもの（子の <c>sync_order_lines</c> と <c>sync_notes</c> は同期する）
+    /// </summary>
+    /// <param name="logicalNoteRelationship"><c>sync_notes</c> から <c>sync_orders</c> への外部キーを論理にするか</param>
+    private static ErDiagram Dialects_SyncFlaggedParentDiagram(bool logicalNoteRelationship)
+    {
+        var diagram = Dialects_SyncFlaggedDiagram("sync_orders");
+        var note = diagram.Entities.Single(entity => entity.TableName == "sync_notes");
+        diagram
+            .Relationships.Single(relationship => relationship.TargetEntityId == note.Id)
+            .IsLogical = logicalNoteRelationship;
+
+        return diagram;
+    }
+
+    /// <summary>
+    /// 印の付いた子の表（<c>sync_notes</c>）が同期の記述子に載らず、親（<c>sync_orders</c>）の <c>LocalReferences</c> には
+    /// 参照元として載り続けることを、生成物の記述子で確かめる
+    /// </summary>
+    private static ExecCheck Dialects_SyncFlaggedChildCountedAsReferrer() =>
+        new(
+            "flagged-child-has-no-descriptor-but-counted-as-referrer",
+            assembly =>
+            {
+                var problems = new List<string>();
+                var descriptors = QueryText_SyncDescriptors(assembly);
+                var tableNames = descriptors
+                    .Select(item => (string)ProbeKit.Get(item.Descriptor, "TableName")!)
+                    .Order(StringComparer.Ordinal)
+                    .ToList();
+                var expectedTables = new[] { "sync_markers", "sync_order_lines", "sync_orders" };
+
+                if (!tableNames.SequenceEqual(expectedTables))
+                {
+                    problems.Add(
+                        $"記述子の表が [{string.Join(", ", tableNames)}]（期待 [{string.Join(", ", expectedTables)}]）"
+                    );
+
+                    return problems;
+                }
+
+                var order = descriptors
+                    .Single(item =>
+                        (string)ProbeKit.Get(item.Descriptor, "TableName")! == "sync_orders"
+                    )
+                    .Descriptor;
+                var references = ((IEnumerable)ProbeKit.Get(order, "LocalReferences")!)
+                    .Cast<object>()
+                    .Select(reference => (string)ProbeKit.Get(reference, "TableName")!)
+                    .ToList();
+                // 図の印の表 sync_drafts（フィクスチャの端末だけの子）も参照元に数える
+                var expectedReferences = new[] { "sync_order_lines", "sync_notes", "sync_drafts" };
+
+                if (!references.SequenceEqual(expectedReferences))
+                {
+                    problems.Add(
+                        $"sync_orders の LocalReferences が [{string.Join(", ", references)}]（期待 [{string.Join(", ", expectedReferences)}]）"
                     );
                 }
 

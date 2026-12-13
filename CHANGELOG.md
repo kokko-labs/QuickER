@@ -13,6 +13,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **An edit model's `ValidateUniqueAsync` returns `UniquenessCheckResult` instead of `bool`** — It tells `Unique`, `Duplicate` and `NotConfirmed` (the values changed while the query was out) apart. Replace `if (await model.ValidateUniqueAsync(repository))` with `if (await model.ValidateUniqueAsync(repository) == UniquenessCheckResult.Unique)`, and a negated call with `!= UniquenessCheckResult.Unique`
 - **`SaveAsync` takes `SaveOptions` and returns `SaveResult`** — The cascade, `insertWhenUpdateMissing` and `mode` arguments became properties of `SaveOptions`, as in `new SaveOptions { CascadeDelete = false }`. Read the saved count from `Count` on the result; `Skipped` names the operations a save hook skipped
 - **A save hook's `BeforeSaveAsync` returns `SaveHookDecision` instead of `bool`** — Replace `true` with `SaveHookDecision.Proceed` and `false` with `SaveHookDecision.Skip(reason)`. The reason is reported in `SaveResult.Skipped`
+- **`SyncLocalTrackingGuard` takes a second argument, the tables whose sync triggers it drops** — Code that puts the guard together by hand passes the local names of the tables the diagram excludes from sync, or an empty list when there are none. `AddGeneratedSyncEngine` already does
 
 #### Import and export
 
@@ -22,7 +23,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 #### Diagram editing
 
-- **A table can be marked as excluded from sync** — The property panel, `set_entity_property` (`exclude_from_sync`) and the Sync column of the Excel table list set and carry the mark, and DBML and Mermaid report it as dropped. The generated sync code does not read the mark yet
+- **A table can be marked as excluded from sync** — The property panel, `set_entity_property` (`exclude_from_sync`), the Sync column of the Excel table list and C# reverse set and carry the mark, and DBML and Mermaid report it as dropped. The generated sync code leaves a marked table out and drops the triggers an earlier generation put on it
 
 #### Generated code
 

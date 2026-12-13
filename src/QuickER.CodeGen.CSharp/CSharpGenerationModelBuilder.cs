@@ -153,6 +153,12 @@ internal sealed partial class CSharpGenerationModelBuilder
                 options,
                 repositoryClasses
             ),
+            SyncFlaggedTables = ListSyncFlaggedTables(diagram, options, repositoryClasses),
+            SyncReferencesToFlaggedParents = ListSyncReferencesToFlaggedParents(
+                diagram,
+                options,
+                repositoryClasses
+            ),
             // グラフ取得糖衣（IncludeGraph）は保存側と同じカスケード閉包を Include ツリーへ写すため、
             // 同じナビゲーション解決結果から静的に組み立てる（オプションなし・契約が出る構成で常時生成）
             IncludeGraphExtensions = BuildIncludeGraphExtensions(
@@ -233,6 +239,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             UniqueConstraintAttributesBlock = BuildEntityUniqueConstraintAttributes(entity),
             // 主キーの順序も同じ「Entity 側の自己記述」。C# リバースがこれを読んで順序を復元する
             PrimaryKeyOrderArgument = BuildPrimaryKeyOrderArgument(entity, properties),
+            ExcludeFromSync = entity.ExcludeFromSync,
         };
     }
 

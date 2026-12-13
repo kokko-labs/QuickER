@@ -30,7 +30,7 @@ Select an entity and the properties panel lets you edit the following.
 | Title Background | The card's title color (Blue / Green / Yellow / Purple / Pink / Gray) |
 | Columns | The column list (next section) |
 | Notes | A free-form field that goes neither to the database nor to the generated code. It is written out to the Excel and HTML definition documents, and re-importing an Excel definition document restores it |
-| Exclude from sync | Marks the table as one the two-way sync of the generated code leaves out. It has no effect on DDL generation or schema sync (the database gets the table the same as one without the mark). It is written to the "Sync" column of the table list in the Excel and HTML definition documents, and re-importing an Excel definition document restores it. In this version the mark is only recorded in the diagram: the generated sync code does not read it yet. One Undo reverts the change |
+| Exclude from sync | Marks the table as one the two-way sync of the generated code leaves out. It has no effect on DDL generation or schema sync (the database gets the table the same as one without the mark). It is written to the "Sync" column of the table list in the Excel and HTML definition documents, and re-importing an Excel definition document restores it. The generated sync code leaves the table out and drops the triggers an earlier generation put on it (see [Excluding tables from sync](code-generation.md#excluding-tables-from-sync)). One Undo reverts the change |
 
 ### Editing columns
 

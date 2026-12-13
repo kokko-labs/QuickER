@@ -3366,6 +3366,7 @@ What the column means on each of the two sides is described under [Row version c
 
 **A table whose name is schema-qualified (contains a `.`) is left out and named in a Warning.**
 On SQLite such a table belongs to another database, where the triggers that record its changes cannot be put.
+A table the diagram marks "Exclude from sync" is left out too and named in an Info diagnostic (see [Excluding tables from sync](#excluding-tables-from-sync)).
 When no table is left to sync, generation fails with the error above.
 A primary key of a fixed-length string type (`nchar` / `char`) is named in a Warning that recommends a variable-length type (see [Known limitations](#known-limitations)).
 
@@ -3466,7 +3467,7 @@ The registration comes in two halves, and which server half you combine with the
 It replaces the last registration of the local connection factory under that key with the wrapped one, keeping the way the original registration builds it and its lifetime.
 Without a local connection factory registered, it throws at registration, naming the key.
 A connection factory registered again after it is refused with `InvalidOperationException` when the engine is resolved, because its connections would open without the check and the local changes would go unrecorded.
-`excludeFromSync` names the entity types this engine never synchronizes (see [Versionless tables and last-write-wins](#versionless-tables-and-last-write-wins-syncmodelastwritewins)).
+`excludeFromSync` names the entity types this registration leaves out on top of the tables the diagram excludes (see [Excluding tables from sync](#excluding-tables-from-sync)).
 
 Every key argument accepts `null`, which means the ordinary non-keyed registration rather than a key whose value is null.
 A keyed registration cannot be made with a null key, so the two never collide.
@@ -3478,10 +3479,10 @@ A run uploads first and downloads second, and visits tables in foreign-key order
 | Option | Default | Meaning |
 |---|---|---|
 | `Mode` | `Versioned` | The run's semantics. The default syncs the versioned tables incrementally under version guards and leaves the versionless ones alone; `LastWriteWins` is [last-write-wins](#versionless-tables-and-last-write-wins-syncmodelastwritewins) |
-| `ExcludedEntityTypes` | empty | Entity types this run leaves out. Recording continues, and the next run that covers them sends what accumulated (excluding a table permanently is the construction-time `excludeFromSync` instead, which also stops the recording). A type the engine does not synchronize is rejected with `ArgumentException` |
+| `ExcludedEntityTypes` | empty | Entity types this run leaves out. Recording continues, and the next run that covers them sends what accumulated (excluding a table for good is the diagram's "Exclude from sync" mark, or `excludeFromSync` for one setup, both of which also stop the recording). A type the engine does not synchronize is rejected with `ArgumentException` |
 | `DownloadBatchSize` | 500 | How many rows one request to the server fetches |
 | `DownloadRowLimit` | 300,000 | How many rows one fetch may bring down while the run's tables hold unsent changes. Above it the run applies nothing and throws `SyncDownloadTooLargeException` (see [Large downloads](#large-downloads)) |
-| `PropagateDeletes` | `true` | Whether to delete local rows whose key no longer exists on the server. The check compares the full key set, which costs a key-only pass over each server table for every fetch and apply; turn it off and run it on a slower schedule when the tables are large. A row with an unsent change is spared, and so is a row a local row refers to, as described below. The triggers record a write to a synced table whichever entry point makes it, so rows the local database is meant to keep to itself belong in a table excluded from sync |
+| `PropagateDeletes` | `true` | Whether to delete local rows whose key no longer exists on the server. The check compares the full key set, which costs a key-only pass over each server table for every fetch and apply; turn it off and run it on a slower schedule when the tables are large. A row with an unsent change is spared, and so is a row a local row refers to, as described below. The triggers record a write to a synced table whichever entry point makes it, so rows the local database is meant to keep to itself belong in a table the diagram excludes from sync |
 | `ConflictPolicy` | `Collect` | How a local change that collides with the server is treated (see [Conflicts](#conflicts)) |
 | `IncludeUnboundedBinary` | `false` | Whether to carry the unbounded binary columns the row transfer leaves out (see [Unbounded binary columns](#unbounded-binary-columns)). Nothing changes for a build without such columns |
 
@@ -3539,6 +3540,37 @@ Only what is still refused when no write goes through any more is reported (or, 
 Sending one change has three outcomes, not two, and `Uploaded` / `Discarded` / `Conflicts` are exactly those three: sent, nothing to send, refused.
 Folding the middle one into either of the others would report a change as delivered when nothing crossed the wire.
 `Uploaded` and `Discarded` count rows, since a row edited several times offline is one unsent row holding its latest content.
+
+### Excluding tables from sync
+
+**The way to keep a table out of sync is the diagram's "Exclude from sync" mark** (see [Editing properties](er-editor.md#editing-properties)).
+A marked table is left out of the sync support of every build generated from the diagram, and an Info diagnostic names it at generation time.
+It is still generated as an ordinary table, and DDL generation and schema sync create it the same as an unmarked one.
+It gets no descriptor, so no run uploads it, downloads it, propagates deletes into it, or rebuilds it in a refresh.
+It gets no triggers either, so none of its writes are recorded, whichever repository makes them.
+A graph save through it still records the synced rows the save cascades into, such as a child added under a marked parent, because the child's table has its triggers.
+Its local rows still count when they refer to a synced table: a refresh that would remove the rows they refer to is refused (see [Rebuilding the local database](#rebuilding-the-local-database-refreshasync)).
+A synced table that refers to a marked table with a foreign key the database enforces is named in a Warning: the parent rows do not travel, so each device and the server have to hold them by other means.
+
+**Marking a table that synced before cleans up after it.**
+The first connection that opens through the wrapped connection factory drops the triggers whose names start with `quicker_sync_trg_` from the marked tables, together with the row states and resume points recorded for them, so their unsent changes go too.
+Triggers of your own on those tables stay.
+Once the cleanup is done, later connections take the fast path as before.
+
+**`excludeFromSync` leaves a table out of one setup without changing the diagram.**
+Use it when one of several applications that share the generated code keeps a table to itself while the others synchronize it.
+
+```csharp
+services.AddGeneratedSyncSupport("server", "local", excludeFromSync: [typeof(LocalCacheEntity)]);
+```
+
+A table excluded this way is left out of the runs and gets no triggers, the same as a marked one.
+The difference is that triggers an earlier registration put on it stay, because another setup may still synchronize the table.
+They keep recording its writes, and those changes are never sent.
+They count nowhere else: the download row limit and a refresh count the unsent changes of the tables in scope only, and the pending list and the discard methods cover the engine's tables only.
+To stop the recording, drop those triggers (see [How local edits are captured](#how-local-edits-are-captured)).
+A type that is not a synchronized entity type, a type the diagram already excludes, and an exclusion that leaves no table at all are rejected at registration with `ArgumentException` rather than discovered at the first run.
+`SyncOptions.ExcludedEntityTypes` sits at a different altitude: it takes a table out of one run, while the triggers keep recording and the next covering run sends the backlog.
 
 ### Reaching the server over HTTP
 
@@ -3605,6 +3637,9 @@ In the same way, after a synced table is recreated, writes made from outside bef
 **The apply does not run local save hooks.**
 The engine writes the server's rows without going through the repositories, so no local save hook runs for a row a sync brings down.
 Do what those rows need after the sync.
+
+**A table the diagram excludes from sync gets no triggers, and loses the ones an earlier generation left.**
+Each connection that opens checks for triggers named `quicker_sync_trg_…` on those tables and for row states recorded for them, and drops them (see [Excluding tables from sync](#excluding-tables-from-sync)).
 
 **A table excluded where the engine is put together gets no triggers.**
 A table named in the `excludeFromSync` argument of `AddGeneratedSyncEngine` is not tracked.
@@ -3984,22 +4019,7 @@ A `LastWriteWins` run covers every table and gives the whole run one semantics.
   Versioned tables download incrementally in this mode too; the result is the same, the transfer just smaller.
   A row with an unsent change keeps its local content, and a row the scan cannot place, for a parent it cannot have or a unique value, is reported in `Truncations`; neither stops the scan.
 
-A table that should never sync, holding local-only data, is declared where the engine is put together rather than per run.
-
-```csharp
-services.AddGeneratedSyncSupport("server", "local", excludeFromSync: [typeof(LocalCacheEntity)]);
-```
-
-A construction-excluded table gets no descriptor, so no run downloads it, propagates deletes into it, or replaces it in a refresh.
-It gets no triggers either, so none of its rows are recorded, whichever repository writes them.
-A graph save through it still records the synchronized rows the save cascades into, such as a child added under an excluded parent, because the child's table has its triggers.
-A type that is not a synchronized entity type, or an exclusion that leaves no table at all, is rejected at registration with `ArgumentException` rather than discovered at the first run.
-`SyncOptions.ExcludedEntityTypes` sits at a different altitude: it takes a table out of one run, while the triggers keep recording and the next covering run sends the backlog.
-
-**Triggers an earlier registration put on a table stay when the table is excluded.**
-They keep recording its writes, and those changes are never sent.
-They count nowhere else: the download row limit and a refresh count the unsent changes of the tables in scope only, and the pending list and the discard methods cover the engine's tables only.
-To stop the recording, drop those triggers (see [How local edits are captured](#how-local-edits-are-captured)).
+A table that should never sync, holding local-only data, is marked "Exclude from sync" in the diagram rather than left out per run (see [Excluding tables from sync](#excluding-tables-from-sync)).
 
 One topological note.
 A versionless table referencing a versioned one is kept consistent inside a single last-write-wins run by the foreign-key ordering.
@@ -4038,7 +4058,7 @@ Two flags in the table below answer it, and one of them has to be set.
 
 Rows outside the refresh that refer to the tables it rebuilds are refused rather than lost.
 When a local row of a table the run leaves out refers to a row of a table the run rebuilds, the run throws `SyncRefreshScopeException`, naming each referring table and the table it refers to (`References`).
-That covers a table narrowed away by `Mode` or `ExcludedEntityTypes`, one excluded with `excludeFromSync`, and one the engine does not synchronize at all.
+That covers a table narrowed away by `Mode` or `ExcludedEntityTypes`, one the diagram excludes from sync, one excluded with `excludeFromSync`, and one the engine does not synchronize at all.
 Removing the rows the server does not hold would otherwise take that row along under `ON DELETE CASCADE`, with any unsent edit of it, or fail on the local foreign key.
 The check looks at the rows, so a table left out that holds no such row does not stand in the way, and a table the local database does not have is not asked.
 A foreign key that refers to a unique constraint, or spans several columns, cannot be asked which rows it refers to, so such a table refuses the run whenever the local database has it.
@@ -4081,7 +4101,7 @@ A larger refresh is committed a chunk at a time and is not all or nothing: a ref
 
 **It is not a cheaper `SyncAsync`.**
 It transfers every row of every synchronized table, so over a slow link and a large table the transfer dominates, and an ordinary run, which carries only what changed, is the cheaper one from the second run onwards.
-Tables the local database keeps for itself, anything excluded with `excludeFromSync` where the engine was put together, are not part of it and are left exactly as they were.
+Tables the local database keeps for itself, the ones the diagram excludes from sync and anything excluded with `excludeFromSync` where the engine was put together, are not part of it and are left exactly as they were.
 
 A refresh takes its change ceiling when it starts fetching, as an ordinary run does.
 A row of a versioned table written to the server while the refresh is running carries a version above that ceiling, so the refresh may not bring it down and the local database may lack it right afterwards.
@@ -4205,7 +4225,7 @@ A refresh fetches every row again, so a large database can go over `DownloadRowL
 - **Some saves from an entity read before a download are not caught.**
   A delete, and a save from an entity that carries no version (one created on the device and kept, or built from its key alone), upload without a conflict and overwrite the other writer's content.
   Read your entities again after a sync before you edit them (see [Saving an entity read before a download](#saving-an-entity-read-before-a-download)).
-- **A table excluded with `excludeFromSync` keeps the triggers an earlier registration put on it.**
+- **A table excluded with `excludeFromSync` keeps the triggers an earlier registration put on it** (a table the diagram excludes from sync does not: the registration drops them).
   They go on recording writes, which are never sent and affect nothing else: refreshes, the download row limit and the list of unsent changes do not count them.
   To stop the recording, drop the triggers with `DROP TRIGGER` (their names start with `quicker_sync_trg_` followed by the table name).
 - The runtime package for this is `QuickER.Runtime.Sync`.

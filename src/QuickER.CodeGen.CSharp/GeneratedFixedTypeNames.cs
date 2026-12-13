@@ -60,6 +60,7 @@ public static class GeneratedFixedTypeNames
             "EntityBaseCore",
             "EntityGraphSaver",
             "EntitySaveMetadata",
+            "ExcludedFromSyncAttribute",
             "ForeignKeyReference",
             "GeneratedDisplayNames",
             "GraphConsistency",

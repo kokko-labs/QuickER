@@ -387,7 +387,7 @@ public class CodeReverseCommandServiceTests
     }
 
     /// <summary>
-    /// 図だけの印（論理の制約の印とグラフ保存の対象にしない印）は、現在の図の印でなくコードの印を採ることを検証する
+    /// 図だけの印（論理の制約の印・グラフ保存の対象にしない印・同期の対象にしない印）は、現在の図の印でなくコードの印を採ることを検証する
     /// </summary>
     /// <remarks>
     /// <para>
@@ -401,7 +401,7 @@ public class CodeReverseCommandServiceTests
     /// </para>
     /// </remarks>
     [Theory(
-        DisplayName = "図だけの印は現在の図の印でなくコードの印を採り、同期の対象にしない印は現在の図の印を保つ"
+        DisplayName = "図だけの印（論理・グラフ保存・同期の対象にしない印）は現在の図の印でなくコードの印を採る"
     )]
     [InlineData(true, false)]
     [InlineData(false, true)]
@@ -431,11 +431,11 @@ public class CodeReverseCommandServiceTests
                 .UniqueConstraints.Single()
                 .IsLogical.Should()
                 .Be(codeFlags);
-            // 生成コードは同期の対象にしない印を刻まないので、コードの印に依らず現在の図の印が残る
+            // 生成コードは同期の対象にしない印をエンティティクラスの [ExcludedFromSync] に刻むので、コードの印を採る
             merged
                 .Entities.Single(e => e.TableName == "orders")
                 .ExcludeFromSync.Should()
-                .Be(currentFlags);
+                .Be(codeFlags);
         }
         finally
         {
@@ -448,7 +448,7 @@ public class CodeReverseCommandServiceTests
 
     /// <summary>
     /// customers 1 対多 orders の図。<paramref name="flagged"/> なら、リレーションを論理・グラフ保存の対象外にし、
-    /// orders.customer_id の一意制約を論理にする、orders を同期の対象にしない
+    /// orders.customer_id の一意制約を論理にし、orders を同期の対象にしない
     /// </summary>
     /// <param name="flagged">印を付けるか</param>
     private static ErDiagram FlaggedDiagram(bool flagged)

@@ -1037,7 +1037,7 @@ public static class SyncLocalTracking
             );
         }
 
-        return EnsureExpected(connection, Expect(tables), beforeCommit: null);
+        return EnsureExpected(connection, Expect(tables), [], beforeCommit: null);
     }
 
     /// <summary>
@@ -1206,11 +1206,14 @@ public static class SyncLocalTracking
 
     /// <summary>
     /// The SHA-256 (hexadecimal) of the expected definition: the statements that create the state tables, then the name
-    /// and statement of every trigger of every table, in order.
+    /// and statement of every trigger of every table, in order, then the names of the tables whose change tracking is
+    /// removed, in order.
     /// </summary>
     /// <param name="expected">The tables with their expected triggers (see <see cref="Expect"/>).</param>
+    /// <param name="removedTableNames">The local names of the tables whose triggers and row state are removed.</param>
     internal static string DefinitionHash(
-        IReadOnlyList<(ISyncTableDescriptor Table, IReadOnlyList<SyncLocalTrigger> Triggers)> expected
+        IReadOnlyList<(ISyncTableDescriptor Table, IReadOnlyList<SyncLocalTrigger> Triggers)> expected,
+        IReadOnlyList<string> removedTableNames
     )
     {
         var definition = new System.Text.StringBuilder();
@@ -1227,6 +1230,14 @@ public static class SyncLocalTracking
             }
         }
 
+        // The removed tables come after a line no trigger statement can be, so no list of triggers reads as a removal
+        definition.Append("-- removed\n");
+
+        foreach (var name in removedTableNames)
+        {
+            definition.Append(name.Length).Append(':').Append(name).Append('\n');
+        }
+
         return Convert.ToHexString(
             System.Security.Cryptography.SHA256.HashData(
                 System.Text.Encoding.UTF8.GetBytes(definition.ToString())
@@ -1236,13 +1247,16 @@ public static class SyncLocalTracking
 
     /// <summary>
     /// Whether the database already has everything <see cref="Ensure"/> would set up: the three state tables, the one row
-    /// of the state table, and the expected triggers on each table the database has. It only reads.
+    /// of the state table, the expected triggers on each table the database has, and no triggers or row state left on the
+    /// removed tables. It only reads.
     /// </summary>
     /// <param name="connection">An open connection to the local database.</param>
     /// <param name="expected">The tables with their expected triggers (see <see cref="Expect"/>).</param>
+    /// <param name="removedTableNames">The local names of the tables whose triggers and row state are removed.</param>
     internal static bool HasExpectedState(
         DbConnection connection,
-        IReadOnlyList<(ISyncTableDescriptor Table, IReadOnlyList<SyncLocalTrigger> Triggers)> expected
+        IReadOnlyList<(ISyncTableDescriptor Table, IReadOnlyList<SyncLocalTrigger> Triggers)> expected,
+        IReadOnlyList<string> removedTableNames
     )
     {
         if (
@@ -1272,20 +1286,43 @@ public static class SyncLocalTracking
             }
         }
 
+        foreach (var name in removedTableNames)
+        {
+            if (ReadTriggers(connection, name).Count > 0 || HasRowState(connection, name))
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
+    /// <summary>Whether the state tables hold a row for a table (its name compared ignoring case).</summary>
+    /// <param name="connection">An open connection to the local database.</param>
+    /// <param name="tableName">The table name.</param>
+    private static bool HasRowState(DbConnection connection, string tableName)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT EXISTS (SELECT 1 FROM quicker_sync_row WHERE table_name = @table COLLATE NOCASE) "
+            + "OR EXISTS (SELECT 1 FROM quicker_sync_table WHERE table_name = @table COLLATE NOCASE)";
+        AddParameter(command, "@table", tableName);
+        return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) != 0;
+    }
+
     /// <summary>
-    /// The body of <see cref="Ensure"/>: in one immediate transaction, creates the state tables when they are missing and
-    /// brings the triggers of each table to the expected form.
+    /// The body of <see cref="Ensure"/>: in one immediate transaction, creates the state tables when they are missing,
+    /// brings the triggers of each table to the expected form, and drops the triggers and row state of the removed tables.
     /// </summary>
     /// <param name="connection">An open connection to the local database.</param>
     /// <param name="expected">The tables with their expected triggers (see <see cref="Expect"/>).</param>
+    /// <param name="removedTableNames">The local names of the tables whose triggers and row state are removed.</param>
     /// <param name="beforeCommit">Runs inside the transaction after everything is in place and before it commits (null = nothing).</param>
     /// <returns>The <see cref="ISyncTableDescriptor.TableName"/> of each table whose triggers were created or recreated.</returns>
     internal static IReadOnlyList<string> EnsureExpected(
         DbConnection connection,
         IReadOnlyList<(ISyncTableDescriptor Table, IReadOnlyList<SyncLocalTrigger> Triggers)> expected,
+        IReadOnlyList<string> removedTableNames,
         Action<DbConnection>? beforeCommit
     )
     {
@@ -1333,6 +1370,25 @@ public static class SyncLocalTracking
                 }
 
                 changed.Add(table.TableName);
+            }
+
+            // A table no longer synchronised keeps no triggers (its writes would be recorded for nothing) and no row
+            // state (a later run that synchronises it again starts from what the server has, not from a stale record)
+            foreach (var name in removedTableNames)
+            {
+                foreach (var trigger in ReadTriggers(connection, name).Keys)
+                {
+                    Execute(connection, "DROP TRIGGER " + Identifier(trigger));
+                }
+
+                Execute(
+                    connection,
+                    "DELETE FROM quicker_sync_row WHERE table_name = " + Text(name) + " COLLATE NOCASE"
+                );
+                Execute(
+                    connection,
+                    "DELETE FROM quicker_sync_table WHERE table_name = " + Text(name) + " COLLATE NOCASE"
+                );
             }
 
             beforeCommit?.Invoke(connection);
@@ -1562,9 +1618,15 @@ public static class SyncLocalTracking
 /// <see cref="SyncLocalTracking.Ensure"/> does.
 /// </para>
 /// <para>
-/// The remembered pairs are kept for the whole process, by database file and by the expected definition (the state tables
-/// and every trigger of the given tables), so guards made per scope share them, and two registrations with different sets
-/// of tables over the same file do not take each other's result. An in-memory database (an empty
+/// The tables the diagram excludes from sync are part of the check: a trigger named with the prefix on such a table, or
+/// a row for it in <c>quicker_sync_row</c> or <c>quicker_sync_table</c> (left by an earlier generation that synchronised
+/// it), fails the full check, and the repair drops them in the same transaction. Nothing else of those tables is touched.
+/// </para>
+/// <para>
+/// The remembered pairs are kept for the whole process, by database file and by the expected definition (the state
+/// tables, every trigger of the given tables and the names of the tables excluded in the diagram), so guards made per
+/// scope share them, and two registrations with different sets of tables over the same file do not take each other's
+/// result. An in-memory database (an empty
 /// <see cref="DbConnection.DataSource"/> once open) is never remembered and gets the full check every time.
 /// </para>
 /// <para>
@@ -1605,6 +1667,9 @@ public sealed class SyncLocalTrackingGuard
     /// <summary>The tables with their expected triggers.</summary>
     private readonly IReadOnlyList<(ISyncTableDescriptor Table, IReadOnlyList<SyncLocalTrigger> Triggers)> _expected;
 
+    /// <summary>The local names of the tables the diagram excludes from sync, whose triggers and row state the check removes.</summary>
+    private readonly IReadOnlyList<string> _diagramExcludedTableNames;
+
     /// <summary>The SHA-256 of the expected definition (see <see cref="SyncLocalTracking.DefinitionHash"/>).</summary>
     private readonly string _definitionHash;
 
@@ -1614,12 +1679,22 @@ public sealed class SyncLocalTrackingGuard
     /// <summary>How many times this guard has run the repair.</summary>
     private int _repairCount;
 
-    /// <summary>Creates the guard for the given synchronised tables.</summary>
+    /// <summary>Creates the guard for the given synchronised tables and the tables the diagram excludes from sync.</summary>
     /// <param name="tables">The synchronised tables.</param>
-    public SyncLocalTrackingGuard(IReadOnlyList<ISyncTableDescriptor> tables)
+    /// <param name="diagramExcludedTableNames">
+    /// The local names of the tables the diagram excludes from sync (empty when there are none). Their triggers and row
+    /// state, left by an earlier generation that synchronised them, are dropped.
+    /// </param>
+    public SyncLocalTrackingGuard(
+        IReadOnlyList<ISyncTableDescriptor> tables,
+        IReadOnlyList<string> diagramExcludedTableNames
+    )
     {
+        ArgumentNullException.ThrowIfNull(tables);
+        ArgumentNullException.ThrowIfNull(diagramExcludedTableNames);
         _expected = SyncLocalTracking.Expect(tables);
-        _definitionHash = SyncLocalTracking.DefinitionHash(_expected);
+        _diagramExcludedTableNames = [.. diagramExcludedTableNames];
+        _definitionHash = SyncLocalTracking.DefinitionHash(_expected, _diagramExcludedTableNames);
     }
 
     /// <summary>How many times this guard has run the full check (for diagnostics).</summary>
@@ -1708,6 +1783,7 @@ public sealed class SyncLocalTrackingGuard
                     SyncLocalTracking.EnsureExpected(
                         connection,
                         _expected,
+                        _diagramExcludedTableNames,
                         beforeCommit: inside => repaired = ReadPair(inside)
                     );
                     Remember(key, (repaired.SchemaVersion, repaired.DatabaseId));
@@ -1788,7 +1864,7 @@ public sealed class SyncLocalTrackingGuard
 
             (long, string?, bool)? confirmed = null;
 
-            if (SyncLocalTracking.HasExpectedState(connection, _expected))
+            if (SyncLocalTracking.HasExpectedState(connection, _expected, _diagramExcludedTableNames))
             {
                 var pair = ReadPair(connection);
                 confirmed = (schemaVersion, pair.DatabaseId, pair.Applying);
@@ -4976,7 +5052,8 @@ public sealed class SyncEngine
             throw new ArgumentException(
                 "The engine does not synchronise "
                     + string.Join(", ", unknown.Select(type => type.Name))
-                    + "; exclude only the types it synchronises.",
+                    + "; a type excluded from sync in the diagram or at registration is never synchronised, so "
+                    + "exclude only the types the engine synchronises.",
                 "options"
             );
         }

@@ -3,7 +3,8 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.Gui.Services.FormatRoundTrip;
 
 /// <summary>
-/// C# リバースが図だけの印（論理の制約の印 IsLogical とグラフ保存の対象にしない印＝子の側のナビゲーションの cascade の false）を
+/// C# リバースが図だけの印（論理の制約の印 IsLogical・グラフ保存の対象にしない印＝子の側のナビゲーションの cascade の false・
+/// 同期の対象にしない印＝エンティティクラスの [ExcludedFromSync]）を
 /// 読む規則の行（手書きの C# のソース。src/QuickER.CodeReverse.CSharp の CSharpReverseParser）
 /// </summary>
 /// <remarks>
@@ -183,6 +184,70 @@ internal static partial class FormatRuleRows
                 .Expect(e =>
                 {
                     e.Imported.Count("UniqueSet *", 2).None("LogicalUnique *");
+                    e.ImportedResult.Add(NoWarnings());
+                }),
+            CSharpRule(
+                    "csharp-rule-sync-exclusion-class-attribute-is-read",
+                    "エンティティクラスの [ExcludedFromSync] は、その表の同期の対象にしない印として読む（ほかの表には付けない）"
+                )
+                .Text(FlagNavigationSource(orderUniques: "[ExcludedFromSync]"))
+                .Expect(e =>
+                {
+                    e.Imported.Count("SyncExcluded *", 1).Single("SyncExcluded orders");
+                    e.ImportedResult.Add(NoWarnings());
+                }),
+            CSharpRule(
+                    "csharp-rule-sync-exclusion-qualified-attribute-name-is-read",
+                    "名前空間で修飾した綴り・Attribute を付けた綴り（[QuickER.Runtime.ExcludedFromSyncAttribute]）も同じ印として読む"
+                )
+                .Text(
+                    FlagNavigationSource(
+                        orderUniques: "[QuickER.Runtime.ExcludedFromSyncAttribute]"
+                    )
+                )
+                .Expect(e =>
+                {
+                    e.Imported.Count("SyncExcluded *", 1).Single("SyncExcluded orders");
+                    e.ImportedResult.Add(NoWarnings());
+                }),
+            CSharpRule(
+                    "csharp-rule-sync-exclusion-absent-attribute-is-not-excluded",
+                    "[ExcludedFromSync] の無いクラスは印を持たない（同期の対象の表として読む）"
+                )
+                .Text(FlagNavigationSource())
+                .Expect(e =>
+                {
+                    e.Imported.None("SyncExcluded *");
+                    e.ImportedResult.Add(NoWarnings());
+                }),
+            CSharpRule(
+                    "csharp-rule-sync-exclusion-property-attribute-is-not-read",
+                    "プロパティに付けた [ExcludedFromSync] は表の印として読まない（読むのはクラスに付けたリテラルの属性だけ）"
+                )
+                .Text(
+                    FlagNavigationSource()
+                        .Replace(
+                            "[Column(\"order_id\")]",
+                            "[ExcludedFromSync]\n    [Column(\"order_id\")]",
+                            StringComparison.Ordinal
+                        )
+                )
+                .Expect(e =>
+                {
+                    e.Imported.None("SyncExcluded *");
+                    e.ImportedResult.Add(NoWarnings());
+                }),
+            CSharpRule(
+                    "csharp-rule-sync-exclusion-other-partial-declaration-is-not-read",
+                    "[Table] の無い別の partial の宣言に付けた [ExcludedFromSync] は読まない（[Table] のある宣言の属性だけから読む）"
+                )
+                .Text(
+                    FlagNavigationSource()
+                        + "\n\n[ExcludedFromSync]\npublic partial class OrderEntity\n{\n}\n"
+                )
+                .Expect(e =>
+                {
+                    e.Imported.None("SyncExcluded *");
                     e.ImportedResult.Add(NoWarnings());
                 }),
         ];

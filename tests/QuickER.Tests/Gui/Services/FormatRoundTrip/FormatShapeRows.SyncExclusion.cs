@@ -5,7 +5,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.Gui.Services.FormatRoundTrip;
 
 /// <summary>
-/// 同期の対象にしない表の形の行（Excel 定義書は運び、HTML 定義書は同じ語を書き、DBML・Mermaid は印を落として告知し、C# リバースは運ばない。src/QuickER.Gui/Services/CLAUDE.md「同期の対象にしない印（Excel 定義書）」）
+/// 同期の対象にしない表の形の行（Excel 定義書は運び、HTML 定義書は同じ語を書き、DBML・Mermaid は印を落として告知し、C# リバースは [ExcludedFromSync] で運ぶ。src/QuickER.Gui/Services/CLAUDE.md「同期の対象にしない印（Excel 定義書）」）
 /// </summary>
 internal static partial class FormatShapeRows
 {
@@ -13,7 +13,7 @@ internal static partial class FormatShapeRows
         [
             Shape(
                     "sync-exclusion-carried-by-excel-reported-by-dbml-mermaid",
-                    "同期の対象にしない表: Excel 定義書はテーブル一覧の同期の列（4 列目・備考の前）に Excluded と書いて読み戻し、HTML 定義書も同じ語を書き、DBML・Mermaid は印を落として告知し、C# リバースは印を刻まない（対象の表は Included）"
+                    "同期の対象にしない表: Excel 定義書はテーブル一覧の同期の列（4 列目・備考の前）に Excluded と書いて読み戻し、HTML 定義書も同じ語を書き、DBML・Mermaid は印を落として告知し、C# リバースはエンティティクラスの [ExcludedFromSync] で読み戻す（対象の表は Included）"
                 )
                 .Build(SyncExclusionDiagram)
                 .Expect(
@@ -58,7 +58,7 @@ internal static partial class FormatShapeRows
                     nameof(DiagramExportFormat.Html)
                 )
                 .Expect(
-                    e => e.Imported.Count("Structure table *", 2).None("SyncExcluded *"),
+                    e => e.Imported.Count("Structure table *", 2).Single("SyncExcluded Parent"),
                     CSharpReverseAdapter.Value
                 )
                 .Expect(
