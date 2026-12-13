@@ -111,6 +111,12 @@ internal enum EmPoint
     /// <summary>保存用の組み立ての後に保存が投げ、手を置いて保存用に組み立て直す（組み立て直したグラフを保存して受け入れる）</summary>
     AfterFailedSave,
 
+    /// <summary>
+    /// 保存用の組み立ての後に、全件必須の保存（<c>RequireAllOperations</c>）を Before フックが断り、手を置いて保存用に組み立て直す
+    /// （位置 F と同じ流れで、失敗の種類だけが違う）
+    /// </summary>
+    AfterRejectedSave,
+
     /// <summary>保存と受け入れの間</summary>
     BeforeAccept,
 }
@@ -203,6 +209,10 @@ internal sealed record EmGroup(
 /// <summary>段の手の語彙</summary>
 internal static class EditModelOpVocabulary
 {
+    /// <summary>保存が投げた後に手を置いて組み立て直す位置か（位置 F と位置 R。どちらも失敗した保存は何も書かない）</summary>
+    public static bool AfterFailure(EmPoint point) =>
+        point is EmPoint.AfterFailedSave or EmPoint.AfterRejectedSave;
+
     /// <summary>コレクションの要素の段 1 の手</summary>
     public static IReadOnlyList<EmMove> Collection { get; } =
     [
@@ -317,13 +327,14 @@ internal static class EditModelOpVocabulary
             _ => throw new ArgumentOutOfRangeException(nameof(move), move, null),
         };
 
-    /// <summary>段 2 の水準の名前（none か、位置 A＝保存の前・F＝保存が投げた後・B＝受け入れの前と手）</summary>
+    /// <summary>段 2 の水準の名前（none か、位置 A＝保存の前・F＝保存が投げた後・R＝全件必須の保存が断られた後・B＝受け入れの前と手）</summary>
     public static string Stage2LevelOf(EmPoint point, EmMove move) =>
         point switch
         {
             EmPoint.None => "none",
             EmPoint.BeforeSave => "A-" + LevelOf(move),
             EmPoint.AfterFailedSave => "F-" + LevelOf(move),
+            EmPoint.AfterRejectedSave => "R-" + LevelOf(move),
             EmPoint.BeforeAccept => "B-" + LevelOf(move),
             _ => throw new ArgumentOutOfRangeException(nameof(point), point, null),
         };
@@ -415,6 +426,7 @@ internal static class EditModelOpSequence
         .. EditModelOpVocabulary.Stage2.Select(move => (EmPoint.BeforeSave, move)),
         .. EditModelOpVocabulary.Stage2.Select(move => (EmPoint.BeforeAccept, move)),
         .. EditModelOpVocabulary.AfterFailedSave.Select(move => (EmPoint.AfterFailedSave, move)),
+        .. EditModelOpVocabulary.AfterFailedSave.Select(move => (EmPoint.AfterRejectedSave, move)),
     ];
 
     /// <summary>群の列を作る</summary>

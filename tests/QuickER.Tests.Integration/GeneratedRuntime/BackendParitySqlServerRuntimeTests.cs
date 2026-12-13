@@ -244,7 +244,10 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "hook-skip-parent-child-fk",
             "value-object-in-null-semantics",
             "value-object-in-all-null-elements",
-            "any-without-condition"
+            "any-without-condition",
+            "require-all-delete-row-gone-optimistic",
+            "require-all-delete-row-gone-force-overwrite",
+            "require-all-cascade-child-gone-optimistic"
         );
 
     /// <summary>
@@ -334,6 +337,19 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
         [
             "rows=1",
             "version-matches-store=False",
+        ],
+        // 全件必須の保存の削除が行を消さなければ NotFound の競合で全体が巻き戻り、同じ保存の更新も残らない（版つきの削除と
+        // 版を見ない削除の両方）
+        ["require-all-delete-row-gone-optimistic"] = RequireAllRootGone,
+        ["require-all-delete-row-gone-force-overwrite"] = RequireAllRootGone,
+        // カスケードの子の削除が行を消さなくても同じで、根と残りの子は消えない
+        ["require-all-cascade-child-gone-optimistic"] =
+        [
+            "throws SaveConflictException reason=NotFound",
+            "root=Removed other=Updated",
+            "gadgets/1 name=g1",
+            "gadgets/2 name=g2",
+            "gadget_notes/10 gadget=1 note=a",
         ],
         // Optimistic は同じ削除を競合で断り、他者の code が残る
         ["alternate-key-code-stale-optimistic-graph-delete"] =
@@ -763,7 +779,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
 
         var rows = await customers.SaveAsync(customer, cancellationToken: Ct);
 
-        rows.Should().Be(1);
+        rows.Count.Should().Be(1);
         customer.CustomerProfile.Should().BeSameAs(profile);
         profile.RowState.Should().Be(GF.RowState.Removed);
         (
@@ -1033,6 +1049,21 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
                 ]
             ),
             "any-without-condition" => await AnyWithoutConditionAsync(efCore),
+            "require-all-delete-row-gone-optimistic" => await RequireAllDeleteGoneAsync(
+                efCore,
+                ConcurrencyMode.Optimistic,
+                childGone: false
+            ),
+            "require-all-delete-row-gone-force-overwrite" => await RequireAllDeleteGoneAsync(
+                efCore,
+                ConcurrencyMode.ForceOverwrite,
+                childGone: false
+            ),
+            "require-all-cascade-child-gone-optimistic" => await RequireAllDeleteGoneAsync(
+                efCore,
+                ConcurrencyMode.Optimistic,
+                childGone: true
+            ),
             _ when AlternateKeyCompanionCase.Find(name) is { } companionCase =>
                 await AlternateKeyWithCompanionAsync(efCore, companionCase),
             _ when FindHeldBackFactory(name) is { } heldBackFactory => await HeldBackTwiceAsync(
@@ -1175,7 +1206,11 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
         }
 
         var outcome = await OutcomeAsync(() =>
-            gadgets.SaveAsync(loaded, mode: ConcurrencyMode.ForceOverwrite, cancellationToken: Ct)
+            gadgets.SaveAsync(
+                loaded,
+                new SaveOptions { Mode = ConcurrencyMode.ForceOverwrite },
+                cancellationToken: Ct
+            )
         );
 
         return [outcome, .. await StateAsync()];
@@ -1220,7 +1255,11 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
         second.MarkUpdated();
 
         var outcome = await OutcomeAsync(() =>
-            gadgets.SaveAsync([first, second], insertWhenUpdateMissing: true, cancellationToken: Ct)
+            gadgets.SaveAsync(
+                [first, second],
+                new SaveOptions { InsertWhenUpdateMissing = true },
+                cancellationToken: Ct
+            )
         );
 
         return [outcome, .. await StateAsync()];
@@ -1254,7 +1293,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             ? await OutcomeAsync(() =>
                 gadgets.SaveAsync(
                     gadget,
-                    mode: ConcurrencyMode.ForceOverwrite,
+                    new SaveOptions { Mode = ConcurrencyMode.ForceOverwrite },
                     cancellationToken: Ct
                 )
             )
@@ -1304,13 +1343,27 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
         var outcome = await OutcomeAsync(() =>
             gadgets.SaveAsync(
                 [oldParent, newParent],
-                mode: ConcurrencyMode.ForceOverwrite,
+                new SaveOptions { Mode = ConcurrencyMode.ForceOverwrite },
                 cancellationToken: Ct
             )
         );
 
         return [outcome, .. await StateAsync(), .. await NotesStateAsync()];
     }
+
+    /// <summary>
+    /// 読んだ後に他者が code を K3 へ変えた kit 1 の code を K2 にする ForceOverwrite の保存の基準の行（手元の code が上書きし、
+    /// 続く保存も通る。式の本体で返す＝静的な初期化の順に依らない）
+    /// </summary>
+    /// <summary>
+    /// 全件必須の保存で、他者が消した根を消す形の基準の行（NotFound で巻き戻り、同じ保存で更新した gadget 2 も元のまま）
+    /// </summary>
+    private static string[] RequireAllRootGone =>
+        [
+            "throws SaveConflictException reason=NotFound",
+            "root=Removed other=Updated",
+            "gadgets/2 name=g2",
+        ];
 
     /// <summary>
     /// 読んだ後に他者が code を K3 へ変えた kit 1 の code を K2 にする ForceOverwrite の保存の基準の行（手元の code が上書きし、
@@ -1398,7 +1451,9 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
 
         Task<int> Save() =>
             graphSave
-                ? kits.SaveAsync(kit, mode: mode, cancellationToken: Ct)
+                ? CountOf(
+                    kits.SaveAsync(kit, new SaveOptions { Mode = mode }, cancellationToken: Ct)
+                )
                 : UpdateAsInt(kits.UpdateAsync(kit, mode, Ct));
 
         var outcome = await OutcomeAsync(Save);
@@ -1461,7 +1516,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
         taker.MarkUpdated();
 
         var outcome = await OutcomeAsync(() =>
-            kits.SaveAsync([taker, deleted], mode: mode, cancellationToken: Ct)
+            kits.SaveAsync([taker, deleted], new SaveOptions { Mode = mode }, cancellationToken: Ct)
         );
         List<string> lines =
         [
@@ -1475,7 +1530,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             taker.Name = NameValue.Create("again");
             taker.MarkUpdated();
             lines.Add(
-                $"again {await OutcomeAsync(() => kits.SaveAsync(taker, mode: ConcurrencyMode.Optimistic, cancellationToken: Ct))}"
+                $"again {await OutcomeAsync(() => kits.SaveAsync(taker, new SaveOptions { Mode = ConcurrencyMode.Optimistic }, cancellationToken: Ct))}"
             );
             lines.AddRange(await KitsStateAsync());
         }
@@ -1584,12 +1639,68 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
         var outcome = await OutcomeAsync(() =>
             gadgets.SaveAsync(
                 [oldParent, newParent],
-                mode: ConcurrencyMode.Optimistic,
+                new SaveOptions { Mode = ConcurrencyMode.Optimistic },
                 cancellationToken: Ct
             )
         );
 
         return [outcome, .. await StateAsync(), .. await NotesStateAsync()];
+    }
+
+    /// <summary>
+    /// 全件必須の保存の削除が行を消さなかった形：読んだ後にほかの者が根（<paramref name="childGone"/> が偽）かカスケードの子
+    /// （真）を消し、全件必須で根を消すグラフ保存は NotFound の競合で全体を巻き戻す。根の削除の形は、版つきの削除
+    /// （Optimistic＝版で守った DELETE が 0 行の後に行の実在を確かめる腕）と版を見ない削除（ForceOverwrite）の両方で流し、
+    /// 同じ保存で更新した gadget 2 も元のまま残る
+    /// </summary>
+    private async Task<IReadOnlyList<string>> RequireAllDeleteGoneAsync(
+        bool efCore,
+        ConcurrencyMode mode,
+        bool childGone
+    )
+    {
+        await using var provider = Build(efCore, withHooks: false);
+        var gadgets = provider.GetRequiredService<IGadgetRepository>();
+        var notes = provider.GetRequiredService<IGadgetNoteRepository>();
+        await gadgets.InsertAsync(NewGadget(1, "g1"), Ct);
+        await gadgets.InsertAsync(NewGadget(2, "g2"), Ct);
+        await notes.InsertAsync(NewNote(10, 1, "a"), Ct);
+        await notes.InsertAsync(NewNote(11, 1, "b"), Ct);
+
+        var root = (
+            await gadgets
+                .Query()
+                .Include(g => g.GadgetNotes)
+                .GetByIdAsync(GadgetIdValue.Create(1), Ct)
+        )!;
+        var other = (await gadgets.GetByIdAsync(GadgetIdValue.Create(2), Ct))!;
+
+        await _fixture.ExecuteAsync(
+            childGone
+                ? "DELETE FROM gadget_notes WHERE note_id = 11"
+                : "DELETE FROM gadget_notes WHERE gadget_id = 1; DELETE FROM gadgets WHERE gadget_id = 1",
+            Ct
+        );
+
+        root.MarkRemoved();
+        other.Name = NameValue.Create("renamed");
+        other.MarkUpdated();
+
+        var outcome = await OutcomeAsync(() =>
+            gadgets.SaveAsync(
+                [root, other],
+                new SaveOptions { Mode = mode, RequireAllOperations = true },
+                cancellationToken: Ct
+            )
+        );
+
+        return
+        [
+            outcome,
+            $"root={root.RowState} other={other.RowState}",
+            .. await StateAsync(),
+            .. await NotesStateAsync(),
+        ];
     }
 
     /// <summary>Save フックのケースの種（SaveHook の版の系統から移した形＝gadget 1 "alpha" とメモ 10 "first"）</summary>
@@ -1672,7 +1783,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
         gadget.Name = NameValue.Create("third");
         gadget.MarkUpdated();
         lines.Add(
-            $"again {await OutcomeAsync(() => gadgets.SaveAsync(gadget, cascadeSave: false, cancellationToken: Ct))}"
+            $"again {await OutcomeAsync(() => gadgets.SaveAsync(gadget, new SaveOptions { CascadeSave = false }, cancellationToken: Ct))}"
         );
 
         return [.. lines, .. await StateAsync(), .. await NotesStateAsync()];
@@ -1842,6 +1953,13 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
         return services.BuildServiceProvider();
     }
 
+    /// <summary>グラフ保存の戻り値を件数へ直す（UpdateAsync の件数と同じ型で扱う）</summary>
+    private static async Task<int> CountOf(Task<SaveResult> save) => (await save).Count;
+
+    /// <summary>グラフ保存の戻り値（保存した行の数）か、例外の型と競合の理由</summary>
+    private static Task<string> OutcomeAsync(Func<Task<SaveResult>> call) =>
+        OutcomeAsync(() => CountOf(call()));
+
     /// <summary>呼び出しの戻り値（または例外の型と競合の理由）</summary>
     private static async Task<string> OutcomeAsync(Func<Task<int>> call)
     {
@@ -1953,11 +2071,16 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
     /// <summary>新しい gadget の挿入（Insert）だけを Before で飛ばす</summary>
     private sealed class SkipGadgetInsert : ISaveHook<GadgetEntity>
     {
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             GadgetEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
-        ) => Task.FromResult(operation != SaveOperation.Insert);
+        ) =>
+            Task.FromResult(
+                operation != SaveOperation.Insert
+                    ? SaveHookDecision.Proceed
+                    : SaveHookDecision.Skip()
+            );
     }
 
     /// <summary>gadgets の UPDATE を最初の決めた回数だけ当たらなくし、その次の UPDATE の前に行を消す</summary>

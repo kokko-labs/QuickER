@@ -49,7 +49,7 @@ Save フック・楽観排他・無制限バイナリの共通規則は `src/Qui
   - エンドポイント不一致時は「隠す＋フックなし」の安全側既定にする。
 - 500 の詳細非公開スイッチも同じメタデータに乗る。ハンドラの署名は変えず、同一プロセスの複数グループが独立する。
 - 500 を書く分類の catch は共通ヘルパー `WriteServerErrorAsync(context, ex)`（ログ→フック→本文の 3 手順を 1 箇所へ）を呼ぶだけにする。500 のフックの例外は隔離して別の 1 件として記録し、本文は必ず書く。
-- 400/409 はスイッチの影響を受けない。400/409 ではログも `OnServerError` も呼ばない（両者は 500 専用）。
+- 400/409/422 はスイッチの影響を受けない。400/409/422 ではログも `OnServerError` も呼ばない（両者は 500 専用）。
 - 応答書き込みは共通ヘルパー `WriteErrorAsync(context, statusCode, type, message, conflict?, correlationId?)` へ集約する。
 - ガード：`RemoteTransportRemoteAdoSqliteErrorDetailRuntimeTests`（500 の非公開/透過・相関 ID のログ突き合わせ・400/409 の対照・旧ボディ退化・バイナリ経路）。
 
@@ -60,6 +60,9 @@ Save フック・楽観排他・無制限バイナリの共通規則は `src/Qui
 - フックが飛ばした行は、削除でない行を保存の応答 `Saved` の位置の null で、削除を飛ばした子を `RemoteSaveResult.Skipped`（`RemoteEntityRef`＝CLR 型名×`RemoteJson` のキー）で伝える。サーバーは保存成功後のグラフから、残った親のカスケードのコレクションに残る Removed の子だけを集める（`RemoteEntityGraph.CollectSkipped`）。クライアントの `AcceptChanges` は `Saved` が null の行を `MarkUnchanged` せず、`Skipped` の子をコレクションに残す（直結と同じく未保存のまま残る）
   - 削除でない行も `Skipped` にキーで載せると、同じキーの子を削除して足し直し、挿入だけをフックが飛ばした保存で、削除した古い子までコレクションに残る（直結は外す）。
   - ガード：`BackendParityRuntimeTests` のシナリオ `remote-replace-same-key-insert-skipped-drops-deleted-child`・`remote-replace-same-key-both-skipped-keeps-deleted-child`・`remote-replace-same-key-none-skipped-inserts-new-child`・`graph-remove-children-one-skipped-by-hook`・`remote-write-back-by-position`。mutation 実証済み（削除でない行をキーで載せ直すと insert-skipped の行が、削除の子を載せないと both-skipped ほか 3 行がリモートの 2 実装先で赤）
+- フックが飛ばした操作の報告（`SaveResult.Skipped`）は、保存の応答の `RemoteSaveResult.SkippedRows`（`RemoteSkippedRow`＝送ったグラフの `CollectAllRows` の並びの位置・操作・理由）が運ぶ。サーバーは `RemoteEntityGraph.SkippedRowsOf` で直結の `SaveResult` の飛ばしをグラフの位置へ写し、クライアントは `MatchSkippedRows` で自分のエンティティへ戻す（`HookTypeName` は運ばず null）。欄が無い応答と、位置が送った行の外か 2 回名指す応答は、名指しの `InvalidOperationException`（生成し直す案内）で断る。
+- 全件必須の保存（`SaveOptions.RequireAllOperations`）でフックが操作を断ったら、サーバーは `SaveNamingRejectedRowAsync` が断った行を送ったグラフの位置で名指しし、HTTP 422 の `RemoteError`（Type `SaveRejected`・`Operation`・`Position`・理由）で答える。409 と同じく想定内の答えなので、ログにも `OnServerError` にも渡さない。クライアントは同じ位置の自分のエンティティを名指す `SaveOperationRejectedException` を組み直す（形が合わない 422 は `RemoteRepositoryException` のまま）。OpenAPI の説明書は Save と SaveMany に 422 を宣言する。
+  - ガード：実装先の一致のシナリオ `hook-require-all-*`（Remote・RemoteEfCoreOnly）・`RemoteSaveResponseClientTests`（`Save_SkippedRows_ReportsTheSkipAndKeepsTheRow`・`Save_MismatchedSkippedRows_IsRefused`）・`OpenApiDocumentDriftTests`（422 の宣言）。
 
 クライアントの失敗分類で落としやすい 4 点。
 

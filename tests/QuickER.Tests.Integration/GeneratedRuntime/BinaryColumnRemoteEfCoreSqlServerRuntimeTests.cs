@@ -132,7 +132,11 @@ public sealed class BinaryColumnRemoteEfCoreSqlServerRuntimeTests(SqlServerConta
         loaded.MarkUpdated();
 
         await Remote()
-            .SaveAsync(loaded, mode: ConcurrencyMode.ForceOverwrite, cancellationToken: Ct);
+            .SaveAsync(
+                loaded,
+                new SaveOptions { Mode = ConcurrencyMode.ForceOverwrite },
+                cancellationToken: Ct
+            );
 
         var stored = await StoredAsync();
         stored.Name.Value.Should().Be("saved");

@@ -482,7 +482,7 @@ internal sealed class SyncConfigVoKeyFixture : ISyncConfigFixture
     /// <summary>キーの無い（null の）新しい注文に、Before でキーを決める</summary>
     private sealed class AssignKeyHook(int key) : ISaveHook<SyncvoOrderEntity>
     {
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             SyncvoOrderEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
@@ -493,7 +493,7 @@ internal sealed class SyncConfigVoKeyFixture : ISyncConfigFixture
                 entity.OrderId = OrderIdValue.Create(key);
             }
 
-            return Task.FromResult(true);
+            return Task.FromResult(SaveHookDecision.Proceed);
         }
     }
 }

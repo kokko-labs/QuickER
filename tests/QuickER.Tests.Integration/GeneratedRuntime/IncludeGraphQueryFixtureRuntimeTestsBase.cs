@@ -165,8 +165,8 @@ public abstract class IncludeGraphQueryFixtureRuntimeTestsBase
 
     protected override void RemoveLine(OrderLineEntity line) => line.MarkRemoved();
 
-    protected override Task<int> SaveCustomerAsync(CustomerEntity customer) =>
-        CreateCustomerRepository().SaveAsync(customer, cancellationToken: Ct);
+    protected override async Task<int> SaveCustomerAsync(CustomerEntity customer) =>
+        (await CreateCustomerRepository().SaveAsync(customer, cancellationToken: Ct)).Count;
 
     protected override Task<OrderEntity?> FetchOrderWithGraphAndParentAsync(int orderId) =>
         CreateOrderRepository()

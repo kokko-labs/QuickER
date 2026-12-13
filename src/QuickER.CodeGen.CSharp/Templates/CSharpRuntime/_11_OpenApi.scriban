@@ -85,7 +85,7 @@ internal static class GeneratedRemoteOpenApi
         typeof(RemoteInsertResult),
         typeof(RemoteUpdateResult),
         typeof(RemoteSaveResult),
-        typeof(RemoteEntityRef),
+        typeof(RemoteSkippedRow),
         typeof(RemoteError),
         typeof(UniquenessViolation),
         typeof(ForeignKeyReference),

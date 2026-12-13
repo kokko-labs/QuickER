@@ -138,39 +138,17 @@ internal abstract class SyncModelRemoteRepository<TEntity, TKey>(IRepository<TEn
     public Task<bool> DeleteAsync(TKey id, CancellationToken cancellationToken = default) =>
         inner.DeleteAsync(id, cancellationToken);
 
-    public Task<int> SaveAsync(
+    public Task<SaveResult> SaveAsync(
         TEntity entity,
-        bool cascadeSave = true,
-        bool cascadeDelete = true,
-        bool insertWhenUpdateMissing = false,
-        ConcurrencyMode mode = ConcurrencyMode.Optimistic,
+        SaveOptions? options = null,
         CancellationToken cancellationToken = default
-    ) =>
-        inner.SaveAsync(
-            entity,
-            cascadeSave,
-            cascadeDelete,
-            insertWhenUpdateMissing,
-            mode,
-            cancellationToken
-        );
+    ) => inner.SaveAsync(entity, options, cancellationToken);
 
-    public Task<int> SaveAsync(
+    public Task<SaveResult> SaveAsync(
         IEnumerable<TEntity> entities,
-        bool cascadeSave = true,
-        bool cascadeDelete = true,
-        bool insertWhenUpdateMissing = false,
-        ConcurrencyMode mode = ConcurrencyMode.Optimistic,
+        SaveOptions? options = null,
         CancellationToken cancellationToken = default
-    ) =>
-        inner.SaveAsync(
-            entities,
-            cascadeSave,
-            cascadeDelete,
-            insertWhenUpdateMissing,
-            mode,
-            cancellationToken
-        );
+    ) => inner.SaveAsync(entities, options, cancellationToken);
 }
 
 internal sealed class SyncModelFolderRemoteRepository(IRepository<ModelFolderEntity, int> inner)

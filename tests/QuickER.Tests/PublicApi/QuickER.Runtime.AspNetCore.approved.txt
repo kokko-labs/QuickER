@@ -41,16 +41,20 @@ public sealed class QuickER.Runtime.AspNetCore.RemoteOperationMetadata
     public string EntityRoute { get; }
     public string Operation { get; }
 
+public sealed class QuickER.Runtime.AspNetCore.RemoteSaveRejectedException : System.Exception, System.Runtime.Serialization.ISerializable
+    public .ctor(int position, QuickER.Runtime.SaveOperationRejectedException rejection)
+    public QuickER.Runtime.SaveOperationRejectedException Rejection { get; }
+    public int Position { get; }
+
 public static class QuickER.Runtime.AspNetCore.RemoteServerEngine
-    public static Microsoft.AspNetCore.Builder.RouteHandlerBuilder MapJsonOperation(Microsoft.AspNetCore.Routing.RouteGroupBuilder group, string entityRoute, string operation, System.Type requestType, System.Type responseType, System.Func<Microsoft.AspNetCore.Http.HttpContext, System.Threading.Tasks.Task> handler, bool conflicts = false, string description = null)
+    public static Microsoft.AspNetCore.Builder.RouteHandlerBuilder MapJsonOperation(Microsoft.AspNetCore.Routing.RouteGroupBuilder group, string entityRoute, string operation, System.Type requestType, System.Type responseType, System.Func<Microsoft.AspNetCore.Http.HttpContext, System.Threading.Tasks.Task> handler, bool conflicts = false, bool rejections = false, string description = null)
     public static QuickER.Runtime.ConcurrencyMode ValidatedMode(QuickER.Runtime.ConcurrencyMode mode)
-    public static System.Collections.Generic.List<QuickER.Runtime.RemoteEntityRef> CollectSkipped<TEntity>(System.Collections.Generic.IEnumerable<TEntity> entities, bool cascade)
     public static System.Threading.Tasks.Task ExecuteAsync(Microsoft.AspNetCore.Http.HttpContext context, System.Func<System.Threading.Tasks.Task<object>> handler)
     public static System.Threading.Tasks.Task ExecuteAsync(Microsoft.AspNetCore.Http.HttpContext context, System.Func<System.Threading.Tasks.Task<object>> handler, System.Text.Json.JsonSerializerOptions resultOptions)
     public static System.Threading.Tasks.Task ExecuteDeleteAsync(Microsoft.AspNetCore.Http.HttpContext context, System.Func<System.Threading.Tasks.Task<bool>> deleteToNull)
     public static System.Threading.Tasks.Task ExecuteDownloadAsync(Microsoft.AspNetCore.Http.HttpContext context, System.Func<System.IO.Stream, System.Threading.Tasks.Task<bool>> read)
     public static System.Threading.Tasks.Task ExecuteUploadAsync(Microsoft.AspNetCore.Http.HttpContext context, System.Func<System.IO.Stream, long, System.Threading.Tasks.Task<bool>> write)
-    public static System.Threading.Tasks.Task WriteErrorAsync(Microsoft.AspNetCore.Http.HttpContext context, int statusCode, string type, string message, QuickER.Runtime.SaveConflictException conflict = null, string correlationId = null)
+    public static System.Threading.Tasks.Task WriteErrorAsync(Microsoft.AspNetCore.Http.HttpContext context, int statusCode, string type, string message, QuickER.Runtime.SaveConflictException conflict = null, string correlationId = null, QuickER.Runtime.AspNetCore.RemoteSaveRejectedException rejection = null)
     public static System.Threading.Tasks.Task WriteServerErrorAsync(Microsoft.AspNetCore.Http.HttpContext context, System.Exception ex)
     public static System.Threading.Tasks.Task<TRequest> ReadRequestAsync<TRequest>(Microsoft.AspNetCore.Http.HttpContext context)
     public static System.ValueTuple<int, int> ValidatedPaging(int take, int skip)

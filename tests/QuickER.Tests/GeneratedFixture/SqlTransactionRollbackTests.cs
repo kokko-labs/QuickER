@@ -154,7 +154,7 @@ public sealed class SqlTransactionRollbackTests
             .Should()
             .Contain(
                 "        EntityGraphSaver.AcceptChanges(entity, cascadeSave, hooks?.Skipped);\n"
-                    + "        return rows;",
+                    + "        return SaveHookSession.ResultOf(hooks, rows);",
                 "AcceptChanges も try の外（8 スペース）に置かれる"
             );
     }

@@ -328,17 +328,19 @@ public sealed class RemoteRepositoryException : Exception
 /// The conflict detail fields (<see cref="Reason"/>, <see cref="EntityType"/>, <see cref="Key"/>) are written only for a
 /// "SaveConflict" error and are optional on the wire: a body from a server built before they existed simply leaves them
 /// null, and the restored <see cref="SaveConflictException"/> then reports <see cref="SaveConflictReason.Unknown"/>.
+/// A "SaveRejected" error (HTTP 422) fills the same three fields and <see cref="Operation"/> and <see cref="Position"/>,
+/// from which the client rebuilds the <see cref="SaveOperationRejectedException"/> a direct save throws.
 /// <see cref="CorrelationId"/> is optional in the same way and degrades to null.
 /// </remarks>
 public sealed class RemoteError
 {
-    /// <summary>Gets or sets the error kind ("SaveConflict" = optimistic conflict / "BadRequest" = the request could not be interpreted / "NotFound" = the binary endpoint's addressed row or column value does not exist / "Error" = anything else).</summary>
+    /// <summary>Gets or sets the error kind ("SaveConflict" = optimistic conflict / "SaveRejected" = a save hook declined an operation of a save that requires every operation to run / "BadRequest" = the request could not be interpreted / "NotFound" = the binary endpoint's addressed row or column value does not exist / "Error" = anything else).</summary>
     public string Type { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the server-side exception message.</summary>
     public string Message { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the name of the <see cref="SaveConflictReason"/> behind a conflict (<c>null</c> for every other kind).</summary>
+    /// <summary>Gets or sets the name of the <see cref="SaveConflictReason"/> behind a conflict, or the reason a save hook gave for declining an operation (<c>null</c> for every other kind, and for a hook that gave no reason).</summary>
     public string? Reason { get; set; }
 
     /// <summary>Gets or sets the CLR type name of the entity whose save was rejected (<c>null</c> for every other kind).</summary>
@@ -346,6 +348,12 @@ public sealed class RemoteError
 
     /// <summary>Gets or sets the primary key the rejected save targeted, formatted for display (<c>null</c> for every other kind).</summary>
     public string? Key { get; set; }
+
+    /// <summary>Gets or sets the operation a save hook declined (written only for a "SaveRejected" error).</summary>
+    public SaveOperation? Operation { get; set; }
+
+    /// <summary>Gets or sets the position of the declined row in the rows <see cref="RemoteEntityGraph.CollectAllRows"/> lists for the graph the client sent (written only for a "SaveRejected" error).</summary>
+    public int? Position { get; set; }
 
     /// <summary>Gets or sets the id that identifies the failed request in the server log (written only for a 500 whose details are hidden).</summary>
     /// <remarks>
@@ -373,31 +381,37 @@ public sealed record RemoteUpdateRequest<TEntity>(
 );
 
 /// <summary>Request body for a graph save (single root).</summary>
+/// <remarks><c>RequireAllOperations</c> carries <see cref="SaveOptions.RequireAllOperations"/> and defaults to <c>false</c>, so a body that omits it is read as a save that lets a save hook skip an operation.</remarks>
 public sealed record RemoteSaveRequest<TEntity>(
     TEntity Entity,
     bool CascadeSave,
     bool CascadeDelete,
     bool InsertWhenUpdateMissing,
-    ConcurrencyMode Mode = ConcurrencyMode.Optimistic
+    ConcurrencyMode Mode = ConcurrencyMode.Optimistic,
+    bool RequireAllOperations = false
 );
 
 /// <summary>Request body for a graph save (multiple roots).</summary>
+/// <remarks><c>RequireAllOperations</c> carries <see cref="SaveOptions.RequireAllOperations"/> and defaults to <c>false</c>, so a body that omits it is read as a save that lets a save hook skip an operation.</remarks>
 public sealed record RemoteSaveManyRequest<TEntity>(
     List<TEntity> Entities,
     bool CascadeSave,
     bool CascadeDelete,
     bool InsertWhenUpdateMissing,
-    ConcurrencyMode Mode = ConcurrencyMode.Optimistic
+    ConcurrencyMode Mode = ConcurrencyMode.Optimistic,
+    bool RequireAllOperations = false
 );
 
-/// <summary>One entity referenced across the transport, identified by its CLR type name plus the serialized primary key.</summary>
+/// <summary>One operation a server-side save hook skipped, told by the position of its row in the graph the client sent.</summary>
 /// <remarks>
-/// <paramref name="Key"/> is the primary key serialized with the transport settings (<see cref="RemoteJson.Options"/>),
-/// which both sides produce the same way, so value-object keys and dialect differences round-trip unchanged.
+/// <paramref name="Position"/> indexes the rows <see cref="RemoteEntityGraph.CollectAllRows"/> lists, which both sides list
+/// the same way from the graph before the save, so the client finds the row even when a hook changed its key. The type of
+/// the hook that declined is not carried: it names a server-side type the client does not know.
 /// </remarks>
-/// <param name="EntityType">The CLR type name of the entity.</param>
-/// <param name="Key">The entity's primary key, serialized with the transport settings.</param>
-public sealed record RemoteEntityRef(string EntityType, string Key);
+/// <param name="Position">The index of the row in <see cref="RemoteEntityGraph.CollectAllRows"/>.</param>
+/// <param name="Operation">The operation the hook skipped.</param>
+/// <param name="Reason">The reason the hook gave, as it gave it (<c>null</c> when it gave none).</param>
+public sealed record RemoteSkippedRow(int Position, SaveOperation Operation, string? Reason);
 
 /// <summary>Response body of a single insert (the column values the inserted entity holds).</summary>
 /// <remarks>
@@ -413,13 +427,14 @@ public sealed record RemoteInsertResult(Dictionary<string, JsonElement>? Values)
 /// <remarks><paramref name="Values"/> is carried for a successful update only, as in <see cref="RemoteInsertResult"/>; a client refuses a successful update without it.</remarks>
 public sealed record RemoteUpdateResult(bool Updated, Dictionary<string, JsonElement>? Values);
 
-/// <summary>Response body of a graph save (the affected row count, the rows a save hook skipped, and the column values of the rows the save wrote).</summary>
+/// <summary>Response body of a graph save (the affected row count, the operations a save hook skipped, and the column values of the rows the save wrote).</summary>
 /// <remarks>
 /// <para>
-/// <paramref name="Skipped"/> names the deleted children whose delete a hook's Before declined
-/// (<see cref="RemoteEntityGraph.CollectSkipped"/>); the client reads it to keep them in their parent's collection exactly
-/// as on a direct connection. The other rows a hook skipped are told by position, from the <c>null</c> entries of
-/// <paramref name="Saved"/>.
+/// <paramref name="SkippedRows"/> lists the operations the server's save hooks skipped, in the order the hooks were called
+/// (<see cref="SaveResult.Skipped"/>), each told by the position of its row (<see cref="RemoteSkippedRow"/>). The client
+/// builds its own <see cref="SaveResult.Skipped"/> from it, leaves those rows' states alone and keeps a deleted child whose
+/// delete was skipped in its parent's collection, exactly as on a direct connection. A client refuses a response without
+/// it, or with a position outside the rows it sent or named twice.
 /// </para>
 /// <para>
 /// <paramref name="Saved"/> carries, for every row that is not deleted, in the order <see cref="RemoteEntityGraph.CollectSaveRows"/>
@@ -436,7 +451,7 @@ public sealed record RemoteUpdateResult(bool Updated, Dictionary<string, JsonEle
 /// </remarks>
 public sealed record RemoteSaveResult(
     int Affected,
-    List<RemoteEntityRef>? Skipped,
+    List<RemoteSkippedRow>? SkippedRows,
     List<Dictionary<string, JsonElement>?>? Saved
 )
 {
@@ -454,13 +469,13 @@ public sealed record RemoteSaveResult(
 
 /// <summary>
 /// Shared reflection over an entity graph for remote transport: the tables the server collects after a save for the client
-/// to act on - the rows (<see cref="RemoteEntityRef"/>) a save hook skipped, and the column values of the rows the save
-/// wrote and of the rows it left unsaved.
+/// to act on - the positions of the rows (<see cref="RemoteSkippedRow"/>) a save hook skipped, and the column values of the
+/// rows the save wrote and of the rows it left unsaved.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Both sides identify an entity the same way - CLR type name plus the primary key serialized with
-/// <see cref="RemoteJson.Options"/> - so this single place defines the correspondence between the two.
+/// Both sides identify a row the same way - by its position in the graph listed before the save - so this single place
+/// defines the correspondence between the two.
 /// The traversal follows <see cref="EntityBaseCore.EnumerateCascadeChildren"/>, the same child direction the
 /// direct-connection graph saver walks.
 /// </para>
@@ -472,94 +487,6 @@ public sealed record RemoteSaveResult(
 public static class RemoteEntityGraph
 {
     private static readonly ConcurrentDictionary<Type, PropertyInfo[]> _columnProperties = new();
-    private static readonly ConcurrentDictionary<Type, PropertyInfo> _keyProperties = new();
-
-    /// <summary>Serializes the entity's primary key the way <see cref="RemoteEntityRef"/> identifies it.</summary>
-    public static string KeyText(EntityBaseCore entity) =>
-        JsonSerializer.Serialize(
-            KeyProperty(entity.GetType()).GetValue(entity),
-            RemoteJson.Options
-        );
-
-    /// <summary>Collects the deleted children a completed save left in their parent's collection because a hook's Before declined the delete (server side).</summary>
-    /// <remarks>
-    /// <para>
-    /// A deleted row stays <c>Removed</c> whether it was deleted or skipped, so it is told apart by where it is: a completed
-    /// save takes the children it deleted out of a kept parent's collection (<see cref="CascadeCollections.RemoveDeletedChildren"/>),
-    /// so a <c>Removed</c> child still in such a collection is a delete the hook skipped. The client needs it to leave that
-    /// child in its own collection. A deleted root, and a <c>Removed</c> single child, are left untouched by the client
-    /// either way, so they are not listed.
-    /// </para>
-    /// <para>
-    /// The rows that are not deleted are not listed: the client tells the ones a hook skipped by position, from the
-    /// <c>null</c> entries of <see cref="RemoteSaveResult.Saved"/>. Listing them by key as well would make the client keep a
-    /// deleted child whose key a skipped new row shares (a row deleted and added again under the same key, with only the
-    /// insert skipped). The traversal follows the cascade navigations, the child direction
-    /// <see cref="EntityBaseCore.EnumerateCascadeChildren"/> walks.
-    /// </para>
-    /// </remarks>
-    public static void CollectSkipped(EntityBaseCore entity, bool cascade, List<RemoteEntityRef> into)
-    {
-        if (entity.IsRemoved || !cascade)
-        {
-            return;
-        }
-
-        foreach (var navigation in EntityBaseCore.GetCascadeNavigations(entity.GetType()))
-        {
-            switch (navigation.GetValue(entity))
-            {
-                case IEnumerable<EntityBaseCore> children:
-                    foreach (var child in children)
-                    {
-                        if (child is null)
-                        {
-                            continue;
-                        }
-
-                        if (child.IsRemoved)
-                        {
-                            into.Add(new RemoteEntityRef(child.GetType().Name, KeyText(child)));
-                        }
-                        else
-                        {
-                            CollectSkipped(child, true, into);
-                        }
-                    }
-
-                    break;
-                case EntityBaseCore single:
-                    CollectSkipped(single, true, into);
-                    break;
-            }
-        }
-    }
-
-    /// <summary>Indexes the skipped rows a save response carried, or returns <c>null</c> when nothing was skipped.</summary>
-    public static HashSet<(string EntityType, string Key)>? SkippedLookup(
-        List<RemoteEntityRef>? entries
-    )
-    {
-        if (entries is null || entries.Count == 0)
-        {
-            return null;
-        }
-
-        var lookup = new HashSet<(string EntityType, string Key)>();
-
-        foreach (var entry in entries)
-        {
-            lookup.Add((entry.EntityType, entry.Key));
-        }
-
-        return lookup;
-    }
-
-    /// <summary>Determines whether the response named this entity as skipped by a save hook (client side).</summary>
-    public static bool IsSkipped(
-        EntityBaseCore entity,
-        HashSet<(string EntityType, string Key)>? lookup
-    ) => lookup is not null && lookup.Contains((entity.GetType().Name, KeyText(entity)));
 
     /// <summary>Reads the column values an entity holds, keyed by property name, the way a save response carries them (server side).</summary>
     /// <remarks>
@@ -765,6 +692,85 @@ public static class RemoteEntityGraph
         return matches;
     }
 
+    /// <summary>Tells the operations a save skipped by the positions of their rows in the rows <see cref="CollectAllRows"/> listed before the save (server side; in the order of <see cref="SaveResult.Skipped"/>)</summary>
+    /// <remarks>
+    /// A row is found by reference: the save hooks receive the very entities the server deserialized, whatever key a hook
+    /// gave them. An entity that is not among the listed rows cannot be told to the client and is refused with
+    /// <see cref="InvalidOperationException"/> (the save has committed, but the client could not leave that row's state
+    /// alone).
+    /// </remarks>
+    /// <param name="rows">The rows <see cref="CollectAllRows"/> listed before the save.</param>
+    /// <param name="result">The result of the save.</param>
+    public static List<RemoteSkippedRow> SkippedRowsOf(IReadOnlyList<EntityBaseCore> rows, SaveResult result)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(result);
+
+        var positions = new Dictionary<EntityBaseCore, int>(ReferenceEqualityComparer.Instance);
+
+        for (var i = 0; i < rows.Count; i++)
+        {
+            positions.TryAdd(rows[i], i);
+        }
+
+        var skipped = new List<RemoteSkippedRow>(result.Skipped.Count);
+
+        foreach (var operation in result.Skipped)
+        {
+            if (!positions.TryGetValue(operation.Entity, out var position))
+            {
+                throw new InvalidOperationException(
+                    $"A save hook skipped the {operation.Operation} of a {operation.EntityTypeName} that is not in the graph the client sent."
+                );
+            }
+
+            skipped.Add(new RemoteSkippedRow(position, operation.Operation, operation.Reason));
+        }
+
+        return skipped;
+    }
+
+    /// <summary>Finds the rows of the saved graphs that the skipped operations a save response carried name by position (client side; in the order the response lists them)</summary>
+    /// <remarks>
+    /// The rows are listed by <see cref="CollectAllRows"/>, as the server lists them. A response without the list, or with a
+    /// position outside the rows or one that names a row twice, comes from a server generated by another version of QuickER
+    /// and is refused with <see cref="InvalidOperationException"/>: the save has committed on the server, but which rows it
+    /// left unsaved cannot be told.
+    /// </remarks>
+    /// <param name="roots">The roots that were saved, in the order they were sent (null elements are passed over).</param>
+    /// <param name="skippedRows">The skipped operations the response carried.</param>
+    public static List<(EntityBaseCore Entity, RemoteSkippedRow Row)> MatchSkippedRows(
+        IEnumerable<EntityBaseCore?> roots,
+        List<RemoteSkippedRow>? skippedRows
+    )
+    {
+        if (skippedRows is null)
+        {
+            throw MismatchedResponse(nameof(RemoteSaveResult.SkippedRows), 0, null);
+        }
+
+        var rows = CollectAllRows(roots);
+        var seen = new HashSet<int>();
+        var matches = new List<(EntityBaseCore Entity, RemoteSkippedRow Row)>(skippedRows.Count);
+
+        foreach (var row in skippedRows)
+        {
+            if (row is null || row.Position < 0 || row.Position >= rows.Count || !seen.Add(row.Position))
+            {
+                throw new InvalidOperationException(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The server's response names the skipped row at position {row?.Position.ToString(CultureInfo.InvariantCulture) ?? "null"}, which is not one of the {rows.Count} rows sent or is named twice. The server and the client were generated by different versions of QuickER; regenerate both from the same version."
+                    )
+                );
+            }
+
+            matches.Add((rows[row.Position], row));
+        }
+
+        return matches;
+    }
+
     /// <summary>
     /// The exception for a save or write response that does not carry what this client reads (client side): the response
     /// comes from a server generated by another version of QuickER.
@@ -815,20 +821,6 @@ public static class RemoteEntityGraph
                         && property.GetCustomAttribute<UnboundedBinaryColumnAttribute>() is null
                     )
                     .ToArray()
-        );
-
-    /// <summary>Gets the primary key property ([Key]) of the entity type.</summary>
-    private static PropertyInfo KeyProperty(Type entityType) =>
-        _keyProperties.GetOrAdd(
-            entityType,
-            static type =>
-                type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                    .FirstOrDefault(property =>
-                        property.GetCustomAttribute<KeyAttribute>() is not null
-                    )
-                ?? throw new InvalidOperationException(
-                    $"{type.Name} requires a property with a [Key] attribute."
-                )
         );
 }
 
@@ -1048,12 +1040,15 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     ) => InvokeCoreAsync<TResult>(operation, payload, responseOptions, allowNullResult: true, cancellationToken);
 
     /// <summary>The single transport path behind <see cref="InvokeAsync{TResult}(string, object?, CancellationToken)"/> and <see cref="InvokeNullableAsync{TResult}(string, object?, CancellationToken)"/>: posts the operation, classifies failures, and reads the result body.</summary>
+    /// <remarks><paramref name="saveRows"/> is given by the graph saves only: the rows of the graph sent, listed by <see cref="RemoteEntityGraph.CollectAllRows"/>, by which a "SaveRejected" error names the declined row.</remarks>
     private async Task<TResult?> InvokeCoreAsync<TResult>(
         string operation,
         object? payload,
         JsonSerializerOptions responseOptions,
         bool allowNullResult,
         CancellationToken cancellationToken
+,
+        IReadOnlyList<EntityBaseCore>? saveRows = null
     )
     {
         using var response = await _httpClient.PostAsJsonAsync(
@@ -1063,7 +1058,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
             cancellationToken
         ).ConfigureAwait(false);
 
-        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, cancellationToken, saveRows).ConfigureAwait(false);
 
         try
         {
@@ -1103,6 +1098,8 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     private static async Task EnsureSuccessAsync(
         HttpResponseMessage response,
         CancellationToken cancellationToken
+,
+        IReadOnlyList<EntityBaseCore>? saveRows = null
     )
     {
         if (response.IsSuccessStatusCode)
@@ -1113,7 +1110,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         var (error, parseError) = await ReadErrorAsync(response, cancellationToken)
             .ConfigureAwait(false);
 
-        throw ToException(response, error, parseError);
+        throw ToException(response, error, parseError, saveRows);
     }
 
     /// <summary>Reads the <see cref="RemoteError"/> body of a failure response, together with the failure that stopped the read when the body is not one.</summary>
@@ -1155,10 +1152,12 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     /// <param name="response">The failure response being classified.</param>
     /// <param name="error">The error body that was read, or <c>null</c> when the body was not one.</param>
     /// <param name="parseError">The failure that stopped the body from being read, kept as the inner exception (<c>null</c> when the body was read).</param>
+    /// <param name="saveRows">The rows of the graph a save sent, listed by <see cref="RemoteEntityGraph.CollectAllRows"/> (<c>null</c> for every other operation).</param>
     private static Exception ToException(
         HttpResponseMessage response,
         RemoteError? error,
-        Exception? parseError
+        Exception? parseError,
+        IReadOnlyList<EntityBaseCore>? saveRows = null
     )
     {
         var statusCode = (int)response.StatusCode;
@@ -1180,6 +1179,30 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
                     : SaveConflictReason.Unknown,
                 error.EntityType,
                 error.Key
+            );
+        }
+
+        if (
+            statusCode == 422
+            && error?.Type == "SaveRejected"
+            && saveRows is not null
+            && error.Operation is SaveOperation operation
+            && error.Position is int position
+            && position >= 0
+            && position < saveRows.Count
+        )
+        {
+            // Rebuild the exception a direct save throws, naming the client's own entity at the position the server
+            // reported; the key is the one that entity holds, and the type of the hook that declined stays on the server
+            var entity = saveRows[position];
+            return new SaveOperationRejectedException(
+                new SkippedOperation(
+                    entity,
+                    GraphConsistency.KeyValueOf(entity),
+                    operation,
+                    error.Reason,
+                    hookTypeName: null
+                )
             );
         }
 
@@ -1270,18 +1293,19 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     }
 
     /// <summary>Saves inserts, updates, and deletes according to RowState in a single transaction (cascades to children by default).</summary>
-    /// <remarks><paramref name="mode"/> travels with the request, and the response carries the column values of the saved rows - the row versions the save assigned among them - so that the local graph ends up with the same versions a direct connection would leave behind. Being a mutating call it carries no idempotency key, so it must not be resent by an automatic retry policy - a resend after a lost response replays the whole graph.</remarks>
-    public async Task<int> SaveAsync(
+    /// <remarks><see cref="SaveOptions.Mode"/> travels with the request, and the response carries the column values of the saved rows - the row versions the save assigned among them - so that the local graph ends up with the same versions a direct connection would leave behind. Being a mutating call it carries no idempotency key, so it must not be resent by an automatic retry policy - a resend after a lost response replays the whole graph.</remarks>
+    public async Task<SaveResult> SaveAsync(
         TEntity entity,
-        bool cascadeSave = true,
-        bool cascadeDelete = true,
-        bool insertWhenUpdateMissing = false,
-        ConcurrencyMode mode = ConcurrencyMode.Optimistic,
+        SaveOptions? options = null,
         CancellationToken cancellationToken = default
     )
     {
         ArgumentNullException.ThrowIfNull(entity);
-        mode = ConcurrencyModes.Validated(mode);
+        options ??= SaveOptions.Default;
+        var mode = ConcurrencyModes.Validated(options.Mode);
+        var cascadeSave = options.CascadeSave;
+        var cascadeDelete = options.CascadeDelete;
+        var insertWhenUpdateMissing = options.InsertWhenUpdateMissing;
 
         // The check the server's repository runs, made before sending, so the exception is the one a direct connection throws
         GraphConsistency.Check([entity], cascadeSave, cascadeDelete);
@@ -1290,43 +1314,47 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         // in unbounded binary columns (cascade targets are traversed as well)
         GuardUnboundedBinaryOnSave(entity, cascadeSave);
 
-        var result = await InvokeAsync<RemoteSaveResult>(
-            "Save",
-            new RemoteSaveRequest<TEntity>(entity, cascadeSave, cascadeDelete, insertWhenUpdateMissing, mode),
-            cancellationToken
-        ).ConfigureAwait(false);
+        // The rows are listed before sending, so a "SaveRejected" error can name the declined row by its position
+        var result = (
+            await InvokeCoreAsync<RemoteSaveResult>(
+                "Save",
+                new RemoteSaveRequest<TEntity>(entity, cascadeSave, cascadeDelete, insertWhenUpdateMissing, mode, options.RequireAllOperations),
+                RemoteJson.Options,
+                allowNullResult: false,
+                cancellationToken,
+                RemoteEntityGraph.CollectAllRows([entity])
+            ).ConfigureAwait(false)
+        )!;
 
         // As with a direct connection (EntityGraphSaver), finalize the local RowState after a successful save,
         // leaving the rows it reported as skipped alone.
-        // The saved values are paired with the rows before anything changes, and written back last (the row versions
-        // among them); the values of the rows the save left with their changes (deleted, or skipped by a hook) follow, so
-        // what a server-side hook wrote to them reaches the client too, without touching their RowState
+        // The saved values and the skipped rows are paired with the rows before anything changes, and the saved values
+        // are written back last (the row versions among them); the values of the rows the save left with their changes
+        // (deleted, or skipped by a hook) follow, so what a server-side hook wrote to them reaches the client too, without
+        // touching their RowState
         var matches = RemoteEntityGraph.MatchSavedValues([entity], cascadeSave, result.Saved);
         var unsaved = RemoteEntityGraph.MatchUnsavedValues([entity], result.Unsaved);
-        AcceptChanges(
-            entity,
-            cascadeSave,
-            RemoteEntityGraph.SkippedLookup(result.Skipped),
-            SkippedRows(matches)
-        );
+        var skipped = RemoteEntityGraph.MatchSkippedRows([entity], result.SkippedRows);
+        AcceptChanges(entity, cascadeSave, SkippedEntities(skipped));
         WriteBackSavedValues(matches);
         WriteBackSavedValues(unsaved);
-        return result.Affected;
+        return ResultOf(result.Affected, skipped);
     }
 
     /// <summary>Saves multiple aggregate roots together in a single transaction (atomic: all succeed or all roll back).</summary>
-    /// <remarks><paramref name="mode"/> travels with the request, and the response carries the column values of the saved rows - the row versions the save assigned among them - so that the local graphs end up with the same versions a direct connection would leave behind. Being a mutating call it carries no idempotency key, so it must not be resent by an automatic retry policy - a resend after a lost response replays every graph in the list.</remarks>
-    public async Task<int> SaveAsync(
+    /// <remarks><see cref="SaveOptions.Mode"/> travels with the request, and the response carries the column values of the saved rows - the row versions the save assigned among them - so that the local graphs end up with the same versions a direct connection would leave behind. Being a mutating call it carries no idempotency key, so it must not be resent by an automatic retry policy - a resend after a lost response replays every graph in the list.</remarks>
+    public async Task<SaveResult> SaveAsync(
         IEnumerable<TEntity> entities,
-        bool cascadeSave = true,
-        bool cascadeDelete = true,
-        bool insertWhenUpdateMissing = false,
-        ConcurrencyMode mode = ConcurrencyMode.Optimistic,
+        SaveOptions? options = null,
         CancellationToken cancellationToken = default
     )
     {
         ArgumentNullException.ThrowIfNull(entities);
-        mode = ConcurrencyModes.Validated(mode);
+        options ??= SaveOptions.Default;
+        var mode = ConcurrencyModes.Validated(options.Mode);
+        var cascadeSave = options.CascadeSave;
+        var cascadeDelete = options.CascadeDelete;
+        var insertWhenUpdateMissing = options.InsertWhenUpdateMissing;
 
         var list = entities.ToList();
 
@@ -1344,29 +1372,34 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
             }
         }
 
-        var result = await InvokeAsync<RemoteSaveResult>(
-            "SaveMany",
-            new RemoteSaveManyRequest<TEntity>(list, cascadeSave, cascadeDelete, insertWhenUpdateMissing, mode),
-            cancellationToken
-        ).ConfigureAwait(false);
+        var result = (
+            await InvokeCoreAsync<RemoteSaveResult>(
+                "SaveMany",
+                new RemoteSaveManyRequest<TEntity>(list, cascadeSave, cascadeDelete, insertWhenUpdateMissing, mode, options.RequireAllOperations),
+                RemoteJson.Options,
+                allowNullResult: false,
+                cancellationToken,
+                RemoteEntityGraph.CollectAllRows(list)
+            ).ConfigureAwait(false)
+        )!;
 
-        var skipped = RemoteEntityGraph.SkippedLookup(result.Skipped);
         var matches = RemoteEntityGraph.MatchSavedValues(list, cascadeSave, result.Saved);
         var unsaved = RemoteEntityGraph.MatchUnsavedValues(list, result.Unsaved);
-        var skippedRows = SkippedRows(matches);
+        var skipped = RemoteEntityGraph.MatchSkippedRows(list, result.SkippedRows);
+        var skippedEntities = SkippedEntities(skipped);
 
         foreach (var entity in list)
         {
             if (entity is not null)
             {
-                AcceptChanges(entity, cascadeSave, skipped, skippedRows);
+                AcceptChanges(entity, cascadeSave, skippedEntities);
             }
         }
 
         WriteBackSavedValues(matches);
         WriteBackSavedValues(unsaved);
 
-        return result.Affected;
+        return ResultOf(result.Affected, skipped);
     }
 
     /// <summary>Verifies that no updated (Updated) entity in the graph to save still carries values in unbounded binary columns (same child-direction traversal as AcceptChanges).</summary>
@@ -1394,23 +1427,39 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         }
     }
 
-    /// <summary>Gets the rows the saved values marked as skipped by a hook (a row paired with no values).</summary>
-    private static HashSet<EntityBaseCore> SkippedRows(
-        List<(EntityBaseCore Entity, Dictionary<string, JsonElement>? Values)> matches
+    /// <summary>Gets the rows the response named as skipped by a hook (reference equality)</summary>
+    private static HashSet<EntityBaseCore> SkippedEntities(
+        List<(EntityBaseCore Entity, RemoteSkippedRow Row)> skipped
     )
     {
         var rows = new HashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance);
 
-        foreach (var (entity, values) in matches)
+        foreach (var (entity, _) in skipped)
         {
-            if (values is null)
-            {
-                rows.Add(entity);
-            }
+            rows.Add(entity);
         }
 
         return rows;
     }
+
+    /// <summary>Builds the result of a remote save from the row count and the skipped rows the response carried</summary>
+    /// <remarks>
+    /// Called after the saved values are written back, so the key each skipped row reports is the one it holds after the
+    /// save, as on a direct connection. The type of the declining hook stays on the server (<c>null</c>).
+    /// </remarks>
+    private static SaveResult ResultOf(int affected, List<(EntityBaseCore Entity, RemoteSkippedRow Row)> skipped) =>
+        new(
+            affected,
+            skipped
+                .Select(match => new SkippedOperation(
+                    match.Entity,
+                    GraphConsistency.KeyValueOf(match.Entity),
+                    match.Row.Operation,
+                    match.Row.Reason,
+                    hookTypeName: null
+                ))
+                .ToList()
+        );
 
     /// <summary>Writes back the column values the response carried (<see cref="RemoteSaveResult.Saved"/> or <see cref="RemoteSaveResult.Unsaved"/>), leaving RowState alone.</summary>
     /// <remarks>The values are matched by position, so a key a server-side hook changed does not stop them reaching their row.</remarks>
@@ -1431,15 +1480,13 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     /// <remarks>
     /// Deleted (Removed) entities keep their state. Rows the response reported as skipped - a save hook's Before declined
     /// them on the server, so no INSERT or UPDATE was performed - keep their state as well, exactly as they do on a direct
-    /// connection. A row that is not deleted is told skipped by the saved values (<paramref name="skippedRows"/>, matched by
-    /// position); a deleted child the hook kept is told by the skipped list (<paramref name="skipped"/>, matched by key) and
-    /// stays in its parent's collection. When cascading, the child-direction [NavigationReference] navigations are finalized
-    /// recursively.
+    /// connection, and a deleted child whose delete was skipped stays in its parent's collection. Both are told by
+    /// <paramref name="skippedRows"/>, the rows the response named by position. When cascading, the child-direction
+    /// [NavigationReference] navigations are finalized recursively.
     /// </remarks>
     private static void AcceptChanges(
         EntityBaseCore entity,
         bool cascade,
-        HashSet<(string EntityType, string Key)>? skipped,
         HashSet<EntityBaseCore> skippedRows
     )
     {
@@ -1461,11 +1508,11 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
 
         foreach (var child in entity.EnumerateCascadeChildren())
         {
-            AcceptChanges(child, true, skipped, skippedRows);
+            AcceptChanges(child, true, skippedRows);
         }
 
         // The children the save deleted leave the collection (they stay Removed themselves), as with a direct connection
-        CascadeCollections.RemoveDeletedChildren(entity, child => RemoteEntityGraph.IsSkipped(child, skipped));
+        CascadeCollections.RemoveDeletedChildren(entity, skippedRows.Contains);
     }
 {{~ if exclude_unbounded_binary || runtime_package_export ~}}
 
@@ -3950,25 +3997,64 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
 {{~ end ~}}
 {{~ if (repositories || in_memory || (ef_core && render_ef_core)) && emit_shared_infra ~}}
 
-/// <summary>A save hook session that lives only for the duration of a single Save call (carries the registry, context factory, and skip set).</summary>
+/// <summary>A save hook session that lives only for the duration of a single Save call (carries the registry, context factory, and the skipped operations).</summary>
 /// <remarks>
+/// <para>
 /// The context factory is supplied by the backend (QuickER dialect, EF Core, InMemory) with the in-progress transaction
-/// context captured inside. The skip set is tracked by reference equality (<see cref="ReferenceEqualityComparer"/>) and
-/// used by the post-commit <c>AcceptChanges</c> to leave states untouched. The session hands After a context that notes
-/// the row of every unbounded binary column written through it (<see cref="BinaryColumnWrites"/>), so a backend can tell
-/// which row versions its own statements returned may have moved on.
+/// context captured inside. The session hands After a context that notes the row of every unbounded binary column written
+/// through it (<see cref="BinaryColumnWrites"/>), so a backend can tell which row versions its own statements returned may
+/// have moved on.
+/// </para>
+/// <para>
+/// A skip is recorded in exactly one place, <see cref="InvokeBeforeAsync"/>, as the Before hooks answer: the backends only
+/// act on its answer. The skipped entities (<see cref="Skipped"/>, by reference equality) tell the post-commit
+/// <c>AcceptChanges</c> which states to leave untouched, and the skipped operations, in the order the hooks were called,
+/// become <see cref="SaveResult.Skipped"/> (<see cref="ResultOf"/>).
+/// </para>
+/// <para>
+/// A save that requires every operation to run (<see cref="SaveOptions.RequireAllOperations"/>) is stopped in the same
+/// place: the first skip is recorded and then thrown as a <see cref="SaveOperationRejectedException"/>, so each backend
+/// leaves the save through the failure path it already has for an exception a hook throws.
+/// </para>
 /// </remarks>
 {{ infra_visibility }} sealed class SaveHookSession(
     ISaveHookRegistry registry,
     Func<EntityBaseCore, ISaveHookContext> contextFactory
+,
+    bool requireAllOperations
 )
 {
     private readonly ISaveHookRegistry _registry = registry;
     private readonly Func<EntityBaseCore, ISaveHookContext> _contextFactory = contextFactory;
+    private readonly bool _requireAllOperations = requireAllOperations;
     private readonly HashSet<EntityBaseCore> _skipped = new(ReferenceEqualityComparer.Instance);
+    private readonly List<(EntityBaseCore Entity, SaveOperation Operation, string? Reason, string? HookTypeName)> _skips = new();
 
-    /// <summary>Gets the set of entities skipped by a Before returning <c>false</c> (reference equality). Used by AcceptChanges to leave states untouched.</summary>
+    /// <summary>Gets the set of entities whose operation a Before hook skipped (reference equality). Used by AcceptChanges to leave states untouched.</summary>
     public IReadOnlySet<EntityBaseCore> Skipped => _skipped;
+
+    /// <summary>Builds the result of a save from the rows it wrote and the operations the session's hooks skipped (none without a session).</summary>
+    /// <remarks>
+    /// Called once the save has finished, so the key each skipped entity reports is the one it holds after the save (the
+    /// same moment a remote client reads it, after writing back the values the server sent).
+    /// </remarks>
+    /// <param name="hooks">The session of the save (<c>null</c> when no hook was registered).</param>
+    /// <param name="rows">The number of records saved.</param>
+    public static SaveResult ResultOf(SaveHookSession? hooks, int rows) =>
+        hooks is null || hooks._skips.Count == 0
+            ? new SaveResult(rows, [])
+            : new SaveResult(
+                rows,
+                hooks
+                    ._skips.Select(skip => new SkippedOperation(
+                        skip.Entity,
+                        GraphConsistency.KeyValueOf(skip.Entity),
+                        skip.Operation,
+                        skip.Reason,
+                        skip.HookTypeName
+                    ))
+                    .ToList()
+            );
 
     private readonly List<(Type EntityType, object Key)> _binaryColumnWrites = new();
 
@@ -3990,10 +4076,13 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     /// <summary>Gets whether a hook's After wrote an unbounded binary column through the context it was handed (<see cref="BinaryColumnWrites"/> is not empty)</summary>
     public bool BinaryColumnWritten => _binaryColumnWrites.Count > 0;
 
-    /// <summary>Adds an entity to the skip set.</summary>
-    public void Skip(EntityBaseCore entity) => _skipped.Add(entity);
-
-    /// <summary>Calls Before in registration order and short-circuits at the first <c>false</c> (types with no hooks yield <c>true</c>).</summary>
+    /// <summary>Calls Before in registration order, short-circuiting at the first skip, and tells whether the operation runs (types with no hooks run)</summary>
+    /// <remarks>
+    /// A skip is recorded here, with the operation, the reason and the hook that gave it, before <c>false</c> is returned:
+    /// a backend that gets <c>false</c> leaves the operation undone and records nothing itself.
+    /// When the save requires every operation to run, the skip is thrown as a <see cref="SaveOperationRejectedException"/>
+    /// instead of being answered with <c>false</c>.
+    /// </remarks>
     public async Task<bool> InvokeBeforeAsync(
         EntityBaseCore entity,
         SaveOperation operation,
@@ -4007,9 +4096,32 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
             return true;
         }
 
-        return await invoker
+        var (decision, decliningHook) = await invoker
             .InvokeBeforeAsync(entity, operation, cancellationToken)
             .ConfigureAwait(false);
+
+        if (decision.Proceeds)
+        {
+            return true;
+        }
+
+        _skipped.Add(entity);
+        _skips.Add((entity, operation, decision.Reason, decliningHook?.Name));
+
+        if (_requireAllOperations)
+        {
+            throw new SaveOperationRejectedException(
+                new SkippedOperation(
+                    entity,
+                    GraphConsistency.KeyValueOf(entity),
+                    operation,
+                    decision.Reason,
+                    decliningHook?.Name
+                )
+            );
+        }
+
+        return false;
     }
 
     /// <summary>Calls After in registration order (types with no hooks do nothing). The context is created bound to the entity type.</summary>
@@ -4311,7 +4423,8 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
             order: null,
             consistency: null{{ if repository_dialect == "sqlserver" }},
             mode,
-            versions{{ end }}
+            versions{{ end }},
+            requireAllOperations: false
         );
 
     /// <summary>
@@ -4322,6 +4435,10 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     /// The operations run in the order <see cref="GraphSaveOrder"/> describes: when the save deletes rows, the new and
     /// updated rows come first, then the deletions, then the rows held back because they take a value a deleted row holds.
     /// The roots are expected to have changes already (<see cref="HasChanges"/>); clean branches below them are still pruned.
+    /// With <paramref name="requireAllOperations"/>, a deletion that removes no row (the row is already gone) is a
+    /// <see cref="SaveConflictReason.NotFound"/> conflict rather than the silent no-op it is otherwise: a save that requires
+    /// every operation to take effect counts a delete that removed nothing as an operation that did not run. A new row
+    /// under a deleted row is not counted, as no DELETE is sent for it.
     /// </remarks>
     public static async Task<int> SaveGraphsAsync(
         IReadOnlyList<EntityBaseCore> roots,
@@ -4333,7 +4450,8 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         CancellationToken cancellationToken,
         SaveHookSession? hooks = null{{ if repository_dialect == "sqlserver" }},
         ConcurrencyMode mode = ConcurrencyMode.Optimistic,
-        RowVersionCollector? versions = null{{ end }}
+        RowVersionCollector? versions = null{{ end }},
+        bool requireAllOperations = false
     )
     {
         // A navigation and a foreign key that disagree, or a row changed through two instances, stop the save before anything runs
@@ -4357,7 +4475,8 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
                 order,
                 consistency{{ if repository_dialect == "sqlserver" }},
                 mode,
-                versions{{ end }}
+                versions{{ end }},
+                requireAllOperations: requireAllOperations
             ).ConfigureAwait(false);
         }
 
@@ -4378,7 +4497,8 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         GraphSaveOrder? order,
         GraphConsistency? consistency{{ if repository_dialect == "sqlserver" }},
         ConcurrencyMode mode,
-        RowVersionCollector? versions{{ end }}
+        RowVersionCollector? versions{{ end }},
+        bool requireAllOperations
     )
     {
         if (!changesAlreadyVerified && !HasChanges(entity, cascadeSave))
@@ -4401,7 +4521,8 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
                         transaction,
                         cancellationToken,
                         hooks{{ if repository_dialect == "sqlserver" }},
-                        mode{{ end }}
+                        mode{{ end }},
+                        requireAllOperations: requireAllOperations
                     ).ConfigureAwait(false);
                 }
             }
@@ -4416,17 +4537,18 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
                 ).ConfigureAwait(false)
             )
             {
-                hooks.Skip(entity);
                 return rows;
             }
 
-            rows += await DeleteEntityAsync(
+            var deleted = await DeleteEntityAsync(
                 entity,
                 connection,
                 transaction,
                 cancellationToken{{ if repository_dialect == "sqlserver" }},
                 mode{{ end }}
             ).ConfigureAwait(false);
+            ThrowIfNothingDeleted(entity, deleted, requireAllOperations);
+            rows += deleted;
 
             // After(Delete) fires immediately after the DML (before commit)
             if (hooks is not null)
@@ -4461,11 +4583,8 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
                     await hooks.InvokeAfterAsync(entity, SaveOperation.Insert, cancellationToken).ConfigureAwait(false);
                 }
             }
-            else
-            {
-                // Before returned false = only this one insert is skipped (the child cascade continues)
-                hooks.Skip(entity);
-            }
+
+            // A skipped insert leaves only this one row unwritten (the child cascade continues)
         }
         else if (entity.IsUpdated)
         {
@@ -4490,10 +4609,6 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
                 {
                     await hooks.InvokeAfterAsync(entity, performed, cancellationToken).ConfigureAwait(false);
                 }
-            }
-            else
-            {
-                hooks.Skip(entity);
             }
         }
 
@@ -4520,7 +4635,8 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
                     order,
                     consistency{{ if repository_dialect == "sqlserver" }},
                     mode,
-                    versions{{ end }}
+                    versions{{ end }},
+                    requireAllOperations: requireAllOperations
                 ).ConfigureAwait(false);
             }
         }
@@ -4576,7 +4692,8 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         {{ sql_transaction_type }} transaction,
         CancellationToken cancellationToken,
         SaveHookSession? hooks = null{{ if repository_dialect == "sqlserver" }},
-        ConcurrencyMode mode = ConcurrencyMode.Optimistic{{ end }}
+        ConcurrencyMode mode = ConcurrencyMode.Optimistic{{ end }},
+        bool requireAllOperations = false
     )
     {
         var rows = 0;
@@ -4589,7 +4706,8 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
                 transaction,
                 cancellationToken,
                 hooks{{ if repository_dialect == "sqlserver" }},
-                mode{{ end }}
+                mode{{ end }},
+                requireAllOperations: requireAllOperations
             ).ConfigureAwait(false);
         }
 
@@ -4599,20 +4717,21 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
             && !await hooks.InvokeBeforeAsync(entity, SaveOperation.Delete, cancellationToken).ConfigureAwait(false)
         )
         {
-            hooks.Skip(entity);
             return rows;
         }
 
         // A new row was never stored: a DELETE by its key would remove another row holding the same key
         if (!entity.IsAdded)
         {
-            rows += await DeleteEntityAsync(
+            var deleted = await DeleteEntityAsync(
                 entity,
                 connection,
                 transaction,
                 cancellationToken{{ if repository_dialect == "sqlserver" }},
                 mode{{ end }}
             ).ConfigureAwait(false);
+            ThrowIfNothingDeleted(entity, deleted, requireAllOperations);
+            rows += deleted;
         }
 
         if (hooks is not null)
@@ -4621,6 +4740,26 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         }
 
         return rows;
+    }
+
+    /// <summary>Throws the <see cref="SaveConflictReason.NotFound"/> conflict for a deletion that removed no row, when the save requires every operation to take effect.</summary>
+    /// <remarks>
+    /// Zero rows means the row was already gone: the row-version probe of a guarded delete has already turned a row that
+    /// is still there into a <see cref="SaveConflictReason.Modified"/> conflict. Without <paramref name="requireAllOperations"/>
+    /// the delete stays the silent no-op it is against any database.
+    /// </remarks>
+    private static void ThrowIfNothingDeleted(EntityBaseCore entity, int deleted, bool requireAllOperations)
+    {
+        if (deleted == 0 && requireAllOperations)
+        {
+            var entityType = entity.GetType();
+
+            throw SaveConflictException.NotFound(
+                entityType,
+                EntitySaveMetadata.For(entityType).KeyProperty.GetValue(entity),
+                "delete"
+            );
+        }
     }
 
     /// <summary>Inserts a single row{{ if repository_dialect == "sqlserver" }}, capturing the row version the database assigned when the table carries one{{ end }}.</summary>

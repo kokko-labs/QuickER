@@ -4789,27 +4789,28 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// <summary>Saves inserts, updates, and deletes according to RowState within a single transaction (children are cascaded by default).</summary>
     /// <remarks>
     /// Entities carrying a concurrency token (a rowversion column) take part in optimistic concurrency: unless
-    /// <paramref name="mode"/> says otherwise, an update or delete whose row was changed by someone else after it was read
+    /// <see cref="SaveOptions.Mode"/> says otherwise, an update or delete whose row was changed by someone else after it was read
     /// is rejected with a <see cref="SaveConflictException"/> and the whole transaction rolls back. A save hook's
     /// <c>AfterSaveAsync</c> runs before the commit and therefore still sees the version the entity was read with; the
     /// version the database assigned is written back once the commit succeeds (the same contract as the direct ADO path).
     /// </remarks>
-    public async Task<int> SaveAsync(
+    public async Task<SaveResult> SaveAsync(
         TEntity entity,
-        bool cascadeSave = true,
-        bool cascadeDelete = true,
-        bool insertWhenUpdateMissing = false,
-        ConcurrencyMode mode = ConcurrencyMode.Optimistic,
+        SaveOptions? options = null,
         CancellationToken cancellationToken = default
     )
     {
         ArgumentNullException.ThrowIfNull(entity);
-        mode = ConcurrencyModes.Validated(mode);
+        options ??= SaveOptions.Default;
+        var mode = ConcurrencyModes.Validated(options.Mode);
+        var cascadeSave = options.CascadeSave;
+        var cascadeDelete = options.CascadeDelete;
+        var insertWhenUpdateMissing = options.InsertWhenUpdateMissing;
 
         // If there are no changes anywhere in the graph, return without even creating a DbContext.
         if (!EntityGraphSaver.HasChanges(entity, cascadeSave))
         {
-            return 0;
+            return SaveResult.Empty;
         }
 
         return await ExecuteGraphSaveAsync(
@@ -4818,6 +4819,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             cascadeDelete,
             insertWhenUpdateMissing,
             mode,
+            options.RequireAllOperations,
             cancellationToken
         ).ConfigureAwait(false);
     }
@@ -4825,22 +4827,23 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// <summary>Saves multiple aggregate roots together within a single transaction (atomic: all succeed or all roll back).</summary>
     /// <remarks>
     /// Entities carrying a concurrency token (a rowversion column) take part in optimistic concurrency: unless
-    /// <paramref name="mode"/> says otherwise, an update or delete whose row was changed by someone else after it was read
+    /// <see cref="SaveOptions.Mode"/> says otherwise, an update or delete whose row was changed by someone else after it was read
     /// is rejected with a <see cref="SaveConflictException"/> and the whole transaction rolls back. A save hook's
     /// <c>AfterSaveAsync</c> runs before the commit and therefore still sees the version the entity was read with; the
     /// version the database assigned is written back once the commit succeeds (the same contract as the direct ADO path).
     /// </remarks>
-    public async Task<int> SaveAsync(
+    public async Task<SaveResult> SaveAsync(
         IEnumerable<TEntity> entities,
-        bool cascadeSave = true,
-        bool cascadeDelete = true,
-        bool insertWhenUpdateMissing = false,
-        ConcurrencyMode mode = ConcurrencyMode.Optimistic,
+        SaveOptions? options = null,
         CancellationToken cancellationToken = default
     )
     {
         ArgumentNullException.ThrowIfNull(entities);
-        mode = ConcurrencyModes.Validated(mode);
+        options ??= SaveOptions.Default;
+        var mode = ConcurrencyModes.Validated(options.Mode);
+        var cascadeSave = options.CascadeSave;
+        var cascadeDelete = options.CascadeDelete;
+        var insertWhenUpdateMissing = options.InsertWhenUpdateMissing;
 
         // Only graphs with changes are targeted (narrowed down before creating a DbContext).
         var targets = entities
@@ -4849,7 +4852,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
         if (targets.Count == 0)
         {
-            return 0;
+            return SaveResult.Empty;
         }
 
         return await ExecuteGraphSaveAsync(
@@ -4858,6 +4861,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             cascadeDelete,
             insertWhenUpdateMissing,
             mode,
+            options.RequireAllOperations,
             cancellationToken
         ).ConfigureAwait(false);
     }
@@ -4870,14 +4874,16 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// empty change tracker and registers the graph again with a fresh hook session, so a failed attempt leaves nothing
     /// behind for the next one (the entities' RowState is settled only after a successful commit). As a consequence a save
     /// hook runs once per attempt: its database writes roll back with the failed attempt, but a side effect outside the
-    /// database is repeated.
+    /// database is repeated. The result is the one the committed attempt returns, so the skips it reports are that
+    /// attempt's own, never those a failed attempt's hooks recorded.
     /// </remarks>
-    private async Task<int> ExecuteGraphSaveAsync(
+    private async Task<SaveResult> ExecuteGraphSaveAsync(
         IReadOnlyList<TEntity> roots,
         bool cascadeSave,
         bool cascadeDelete,
         bool insertWhenUpdateMissing,
         ConcurrencyMode mode,
+        bool requireAllOperations,
         CancellationToken cancellationToken
     )
     {
@@ -4943,6 +4949,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                             cascadeSave,
                             insertWhenUpdateMissing,
                             mode,
+                            requireAllOperations,
                             attemptToken
                         ).ConfigureAwait(false);
                     },
@@ -5195,7 +5202,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// <paramref name="heldBack"/> context, its SaveChanges runs after the first one within the same transaction (see
     /// <see cref="HeldBackContextAsync"/>).
     /// </remarks>
-    private async Task<int> SaveTrackedGraphAsync(
+    private async Task<SaveResult> SaveTrackedGraphAsync(
         TContext context,
         TContext? heldBack,
         IReadOnlyList<TEntity> roots,
@@ -5205,6 +5212,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         bool cascadeSave,
         bool insertWhenUpdateMissing,
         ConcurrencyMode mode,
+        bool requireAllOperations,
         CancellationToken cancellationToken
     )
     {
@@ -5252,12 +5260,12 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                 EntityGraphSaver.AcceptChanges(root, cascadeSave);
             }
 
-            return rowsWithoutHooks;
+            return SaveHookSession.ResultOf(null, rowsWithoutHooks);
         }
 
         // Hook path: a session that supplies After with a context enclosing the in-progress context (and its CurrentTransaction).
         var hooks = hasHooks
-            ? new SaveHookSession(_saveHooks!, _ => new EfCoreSaveHookContext(context))
+            ? new SaveHookSession(_saveHooks!, _ => new EfCoreSaveHookContext(context), requireAllOperations)
             : null;
 
         // Before pass (prior to SaveChanges): fires in recorded order; false demotes the Entry to Unchanged and removes it from
@@ -5292,8 +5300,6 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                     op.Entry.OriginalValues.SetValues(op.Entry.CurrentValues);
                     op.Entry.State = EntityState.Unchanged;
                 }
-
-                hooks.Skip(op.Entity);
             }
         }
 
@@ -5398,7 +5404,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             EntityGraphSaver.AcceptChanges(root, cascadeSave, hooks?.Skipped);
         }
 
-        return rows;
+        return SaveHookSession.ResultOf(hooks, rows);
 
         // Writes what SaveChanges would not write for the surviving entries one context tracks, then runs its SaveChanges
         // (the rows written here that SaveChanges does not write count among the rows of the save)

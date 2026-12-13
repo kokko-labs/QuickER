@@ -597,7 +597,7 @@ internal sealed class SyncModelHook<TEntity>(
 ) : ISaveHook<TEntity>
     where TEntity : EntityBaseCore
 {
-    public Task<bool> BeforeSaveAsync(
+    public Task<SaveHookDecision> BeforeSaveAsync(
         TEntity entity,
         SaveOperation operation,
         CancellationToken cancellationToken = default
@@ -605,7 +605,7 @@ internal sealed class SyncModelHook<TEntity>(
     {
         if (faults.TryFireHookSkip())
         {
-            return Task.FromResult(false);
+            return Task.FromResult(SaveHookDecision.Skip());
         }
 
         // キーの無い新しい行にキーを決める（世界がキーを入れずに作った実体だけ）
@@ -630,7 +630,7 @@ internal sealed class SyncModelHook<TEntity>(
             rekey(entity);
         }
 
-        return Task.FromResult(true);
+        return Task.FromResult(SaveHookDecision.Proceed);
     }
 
     public async Task AfterSaveAsync(

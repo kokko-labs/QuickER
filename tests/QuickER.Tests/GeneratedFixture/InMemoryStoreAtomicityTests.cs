@@ -104,10 +104,17 @@ public sealed class InMemoryStoreAtomicityTests
     }
 
     /// <summary>
-    /// 対照: staged 側が「削除」なら、行がその間に消えていても競合にしない（既に無い行の削除は実 DB でも no-op）
+    /// 対照: staged 側が「削除」なら、行がその間に消えていても競合にしない（既に無い行の削除は実 DB でも no-op）。
+    /// 全件必須の保存では、行を消さなかった削除を <see cref="SaveConflictReason.NotFound"/> にする
     /// </summary>
-    [Fact(DisplayName = "[InMemory/Atomicity] Publish: 削除された行への staged 削除は競合にしない")]
-    public void Publish_StagedDeleteOfRowDeletedMeanwhile_IsNoOp()
+    [Theory(
+        DisplayName = "[InMemory/Atomicity] Publish: 削除された行への staged 削除は全件必須のときだけ NotFound"
+    )]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Publish_StagedDeleteOfRowDeletedMeanwhile_IsNoOpUnlessAllRequired(
+        bool requireAllOperations
+    )
     {
         var store = new InMemoryDataStore();
         store.Put(new CustomerEntity { CustomerId = 1, Name = "Alice" });
@@ -124,9 +131,20 @@ public sealed class InMemoryStoreAtomicityTests
 
         store.Remove(typeof(CustomerEntity), 1).Should().BeTrue();
 
-        var act = () => store.Publish(staging, ConcurrencyMode.Optimistic);
+        var act = () => store.Publish(staging, ConcurrencyMode.Optimistic, requireAllOperations);
 
-        act.Should().NotThrow("削除したい行が既に無いのは矛盾ではない");
+        if (requireAllOperations)
+        {
+            act.Should()
+                .Throw<SaveConflictException>()
+                .Which.Reason.Should()
+                .Be(SaveConflictReason.NotFound, "全件必須の保存は行を消さなかった削除を断る");
+        }
+        else
+        {
+            act.Should().NotThrow("削除したい行が既に無いのは矛盾ではない");
+        }
+
         store.Snapshot<CustomerEntity>().Should().BeEmpty();
     }
 
@@ -178,10 +196,14 @@ public sealed class InMemoryStoreAtomicityTests
     /// 旧実装では版比較が先に成立してしまい、版を持つ型に限ってこの黙認が効かず
     /// <see cref="SaveConflictReason.Modified"/> になっていた。
     /// </remarks>
-    [Fact(
-        DisplayName = "[InMemory/Atomicity] Publish: 版あり型でも削除された行への staged 削除は競合にしない"
+    [Theory(
+        DisplayName = "[InMemory/Atomicity] Publish: 版あり型でも削除された行への staged 削除は全件必須のときだけ NotFound"
     )]
-    public void Publish_VersionedStagedDeleteOfRowDeletedMeanwhile_IsNoOp()
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Publish_VersionedStagedDeleteOfRowDeletedMeanwhile_IsNoOpUnlessAllRequired(
+        bool requireAllOperations
+    )
     {
         var store = new InMemoryDataStore();
         store.Put(new VersionedRowEntity { Id = 1, Name = "Alice" });
@@ -198,9 +220,23 @@ public sealed class InMemoryStoreAtomicityTests
 
         store.Remove(typeof(VersionedRowEntity), 1).Should().BeTrue();
 
-        var act = () => store.Publish(staging, ConcurrencyMode.Optimistic);
+        var act = () => store.Publish(staging, ConcurrencyMode.Optimistic, requireAllOperations);
 
-        act.Should().NotThrow("削除したい行が既に無いのは版があっても矛盾ではない");
+        if (requireAllOperations)
+        {
+            act.Should()
+                .Throw<SaveConflictException>()
+                .Which.Reason.Should()
+                .Be(
+                    SaveConflictReason.NotFound,
+                    "全件必須の保存は版の有無に依らず行を消さなかった削除を断る"
+                );
+        }
+        else
+        {
+            act.Should().NotThrow("削除したい行が既に無いのは版があっても矛盾ではない");
+        }
+
         store.Snapshot<VersionedRowEntity>().Should().BeEmpty();
     }
 

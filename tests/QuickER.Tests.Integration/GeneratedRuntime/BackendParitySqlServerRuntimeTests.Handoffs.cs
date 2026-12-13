@@ -232,8 +232,11 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         var outcome = await RandomSaveOutcomeAsync(() =>
             kits.SaveAsync(
                 roots,
-                insertWhenUpdateMissing: insertWhenUpdateMissing,
-                mode: handoffCase.Mode,
+                new SaveOptions
+                {
+                    InsertWhenUpdateMissing = insertWhenUpdateMissing,
+                    Mode = handoffCase.Mode,
+                },
                 cancellationToken: Ct
             )
         );

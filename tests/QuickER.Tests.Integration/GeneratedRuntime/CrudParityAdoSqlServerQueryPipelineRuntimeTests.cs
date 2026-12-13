@@ -357,7 +357,7 @@ public sealed class CrudParityAdoSqlServerQueryPipelineRuntimeTests(
         bob.Orders.Add(bobOrder);
 
         var savedRows = await customers.SaveAsync([alice, bob], cancellationToken: Ct);
-        savedRows.Should().Be(4, "親 2 件＋子 2 件が挿入される");
+        savedRows.Count.Should().Be(4, "親 2 件＋子 2 件が挿入される");
 
         (await customers.GetAllAsync(Ct))
             .Select(c => c.CustomerId.Value)

@@ -37,14 +37,18 @@ internal sealed class RecordingHook<TEntity>(
     /// <summary>After の副作用（null＝何もしない）</summary>
     public Func<TEntity, SaveOperation, ISaveHookContext, Task>? AfterAction { get; init; }
 
-    public Task<bool> BeforeSaveAsync(
+    public Task<SaveHookDecision> BeforeSaveAsync(
         TEntity entity,
         SaveOperation operation,
         CancellationToken cancellationToken = default
     )
     {
         log.Add($"{_prefix}before:{operation}:{keySelector(entity)}");
-        return Task.FromResult(BeforePredicate?.Invoke(entity, operation) ?? true);
+        return Task.FromResult(
+            BeforePredicate?.Invoke(entity, operation) ?? true
+                ? SaveHookDecision.Proceed
+                : SaveHookDecision.Skip()
+        );
     }
 
     public async Task AfterSaveAsync(

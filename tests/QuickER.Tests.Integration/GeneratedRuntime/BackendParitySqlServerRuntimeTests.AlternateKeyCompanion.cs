@@ -253,8 +253,11 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         var outcome = await OutcomeAsync(() =>
             kits.SaveAsync(
                 roots,
-                insertWhenUpdateMissing: companionCase.InsertWhenUpdateMissing,
-                mode: mode,
+                new SaveOptions
+                {
+                    InsertWhenUpdateMissing = companionCase.InsertWhenUpdateMissing,
+                    Mode = mode,
+                },
                 cancellationToken: Ct
             )
         );
@@ -270,7 +273,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
             writer.Name = NameValue.Create("again");
             writer.MarkUpdated();
             lines.Add(
-                $"again {await OutcomeAsync(() => kits.SaveAsync(writer, mode: ConcurrencyMode.Optimistic, cancellationToken: Ct))}"
+                $"again {await OutcomeAsync(() => kits.SaveAsync(writer, new SaveOptions { Mode = ConcurrencyMode.Optimistic }, cancellationToken: Ct))}"
             );
             lines.AddRange(await KitsStateAsync());
         }
@@ -364,10 +367,15 @@ public sealed partial class BackendParitySqlServerRuntimeTests
     /// <summary>指定した kit の更新（Update）だけを Before で飛ばす</summary>
     private sealed class SkipKitUpdate(int kitId) : ISaveHook<KitEntity>
     {
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             KitEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
-        ) => Task.FromResult(!(operation == SaveOperation.Update && entity.KitId.Value == kitId));
+        ) =>
+            Task.FromResult(
+                !(operation == SaveOperation.Update && entity.KitId.Value == kitId)
+                    ? SaveHookDecision.Proceed
+                    : SaveHookDecision.Skip()
+            );
     }
 }

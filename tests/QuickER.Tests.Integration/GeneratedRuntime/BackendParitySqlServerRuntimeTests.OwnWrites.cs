@@ -348,15 +348,19 @@ public sealed partial class BackendParitySqlServerRuntimeTests
             ownWriteCase.Path == OwnWritePath.Update
                 ? UpdateAsInt(repository.UpdateAsync(entity, ConcurrencyMode.Optimistic, Ct))
             : entities.Count == 1
-                ? repository.SaveAsync(
-                    entity,
-                    insertWhenUpdateMissing: insertWhenUpdateMissing,
+                ? CountOf(
+                    repository.SaveAsync(
+                        entity,
+                        new SaveOptions { InsertWhenUpdateMissing = insertWhenUpdateMissing },
+                        cancellationToken: Ct
+                    )
+                )
+            : CountOf(
+                repository.SaveAsync(
+                    entities,
+                    new SaveOptions { InsertWhenUpdateMissing = insertWhenUpdateMissing },
                     cancellationToken: Ct
                 )
-            : repository.SaveAsync(
-                entities,
-                insertWhenUpdateMissing: insertWhenUpdateMissing,
-                cancellationToken: Ct
             );
 
         var outcome = await OutcomeAsync(() =>
@@ -440,10 +444,12 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         Task<int> Save(bool insertWhenUpdateMissing) =>
             path == OwnWritePath.Update
                 ? UpdateAsInt(parents.UpdateAsync(parent, ConcurrencyMode.Optimistic, Ct))
-                : parents.SaveAsync(
-                    parent,
-                    insertWhenUpdateMissing: insertWhenUpdateMissing,
-                    cancellationToken: Ct
+                : CountOf(
+                    parents.SaveAsync(
+                        parent,
+                        new SaveOptions { InsertWhenUpdateMissing = insertWhenUpdateMissing },
+                        cancellationToken: Ct
+                    )
                 );
 
         MarkUpdated();

@@ -108,17 +108,22 @@ public sealed class ConcurrencyInMemoryRuntimeTests
         ConcurrencyChoice mode = ConcurrencyChoice.Optimistic
     ) => Documents.UpdateAsync(entity, Translate(mode), Ct);
 
-    protected override Task<int> SaveAsync(
+    protected override async Task<int> SaveAsync(
         DocumentEntity entity,
         ConcurrencyChoice mode = ConcurrencyChoice.Optimistic,
         bool insertWhenUpdateMissing = false
     ) =>
-        Documents.SaveAsync(
-            entity,
-            insertWhenUpdateMissing: insertWhenUpdateMissing,
-            mode: Translate(mode),
-            cancellationToken: Ct
-        );
+        (
+            await Documents.SaveAsync(
+                entity,
+                new SaveOptions
+                {
+                    InsertWhenUpdateMissing = insertWhenUpdateMissing,
+                    Mode = Translate(mode),
+                },
+                cancellationToken: Ct
+            )
+        ).Count;
 
     /// <summary>同じストアを共有する別インスタンス経由で更新する（手元のインスタンスの版は古いまま残る）</summary>
     protected override async Task BumpByAnotherUserAsync(int id, string title)
@@ -154,8 +159,8 @@ public sealed class ConcurrencyInMemoryRuntimeTests
         root.RowState == RowState.Unchanged
         && root.DocumentNotes.All(note => note.RowState == RowState.Unchanged);
 
-    protected override Task<int> SaveManyAsync(IReadOnlyList<DocumentEntity> roots) =>
-        Documents.SaveAsync(roots, cancellationToken: Ct);
+    protected override async Task<int> SaveManyAsync(IReadOnlyList<DocumentEntity> roots) =>
+        (await Documents.SaveAsync(roots, cancellationToken: Ct)).Count;
 
     protected override (string Reason, string? EntityTypeName, string? Key) Describe(
         SaveConflictException exception
@@ -229,7 +234,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
         stale.RowVer = (await Documents.GetByIdAsync(SeededRootId, Ct))!.RowVer;
         stale.MarkUpdated();
         fresh.MarkAdded();
-        (await Documents.SaveAsync([fresh, stale], cancellationToken: Ct)).Should().Be(2);
+        (await Documents.SaveAsync([fresh, stale], cancellationToken: Ct)).Count.Should().Be(2);
         (await ReadTitleAsync(SeededRootId)).Should().Be("by-me");
         (await Documents.GetByIdAsync(9, Ct)).Should().NotBeNull();
         (await ReadChildNoteAsync(SeededChildId))
@@ -266,7 +271,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
 
         // 幻の版が残っていれば、同一インスタンスのこの再保存は偽の競合になる
         hook.ThrowOnAfter = false;
-        (await documents.SaveAsync(document, cancellationToken: Ct)).Should().Be(1);
+        (await documents.SaveAsync(document, cancellationToken: Ct)).Count.Should().Be(1);
 
         document.RowVer.Should().NotEqual(beforeSave, "成功後は新しい版が反映される");
         (await ReadTitleAsync(SeededRootId)).Should().Be("by-me");
@@ -286,7 +291,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
 
         document.Title = "by-me";
         document.MarkUpdated();
-        (await documents.SaveAsync(document, cancellationToken: Ct)).Should().Be(1);
+        (await documents.SaveAsync(document, cancellationToken: Ct)).Count.Should().Be(1);
 
         hook.SeenRowVersion.Should()
             .Equal(beforeSave, "After はコミット前に走るので保存前の版が見える");
@@ -413,7 +418,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
         (await other.UpdateAsync(theirs, cancellationToken: Ct)).Should().BeTrue();
 
         hook.Release.TrySetResult();
-        (await saving).Should().Be(1, "版を持たない型は公開時検証を行わない＝競合にならない");
+        (await saving).Count.Should().Be(1, "版を持たない型は公開時検証を行わない＝競合にならない");
 
         (await ReadChildNoteAsync(SeededChildId))
             .Should()
@@ -505,7 +510,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
         );
 
         hook.Release.TrySetResult();
-        (await saving).Should().Be(0, "取り込んだ時点で行が無かったので削除した行は無い");
+        (await saving).Count.Should().Be(0, "取り込んだ時点で行が無かったので削除した行は無い");
 
         (await ReadChildNoteAsync(777))
             .Should()
@@ -535,7 +540,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
         await other.InsertAsync(NewEntity(900, "theirs"), Ct);
 
         hook.Release.TrySetResult();
-        (await saving).Should().Be(0, "取り込んだ時点で行が無い削除は、版を比べる相手も無い");
+        (await saving).Count.Should().Be(0, "取り込んだ時点で行が無い削除は、版を比べる相手も無い");
 
         (await GetAsync(900))!
             .Title.Should()
@@ -564,7 +569,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
                 cancellationToken: Ct
             )
         )
-            .Should()
+            .Count.Should()
             .Be(1, "行の無い削除は数えず、挿入の 1 行だけを数える");
 
         (await ReadChildNoteAsync(778))
@@ -648,7 +653,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
         var document = await documents.GetByIdAsync(SeededRootId, Ct);
         document!.Title = "by-me";
         document.MarkUpdated();
-        (await documents.SaveAsync(document, cancellationToken: Ct)).Should().Be(1);
+        (await documents.SaveAsync(document, cancellationToken: Ct)).Count.Should().Be(1);
 
         var stored = await plain
             .Query()
@@ -665,7 +670,7 @@ public sealed class ConcurrencyInMemoryRuntimeTests
         document.Title = "again";
         document.MarkUpdated();
         (await documents.SaveAsync(document, cancellationToken: Ct))
-            .Should()
+            .Count.Should()
             .Be(1, "反映された版はそのまま次の保存に使える（再取得不要）");
     }
 

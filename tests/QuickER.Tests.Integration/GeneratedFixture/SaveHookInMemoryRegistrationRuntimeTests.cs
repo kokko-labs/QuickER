@@ -35,14 +35,14 @@ public sealed class SaveHookInMemoryRegistrationRuntimeTests
     private sealed class LoggingHook<TEntity>(string name, List<string> log) : ISaveHook<TEntity>
         where TEntity : EntityBase
     {
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             TEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         )
         {
             log.Add($"{name}:before:{operation}");
-            return Task.FromResult(true);
+            return Task.FromResult(SaveHookDecision.Proceed);
         }
 
         public Task AfterSaveAsync(
@@ -62,24 +62,24 @@ public sealed class SaveHookInMemoryRegistrationRuntimeTests
         : ISaveHook<CustomerEntity>,
             ISaveHook<OrderEntity>
     {
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             CustomerEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         )
         {
             log.Add($"customer:{operation}");
-            return Task.FromResult(true);
+            return Task.FromResult(SaveHookDecision.Proceed);
         }
 
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             OrderEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         )
         {
             log.Add($"order:{operation}");
-            return Task.FromResult(true);
+            return Task.FromResult(SaveHookDecision.Proceed);
         }
     }
 
@@ -108,7 +108,7 @@ public sealed class SaveHookInMemoryRegistrationRuntimeTests
         );
 
         var customer = NewCustomer(1, "Alice");
-        (await customers.SaveAsync(customer, cancellationToken: Ct)).Should().Be(1);
+        (await customers.SaveAsync(customer, cancellationToken: Ct)).Count.Should().Be(1);
 
         log.Should()
             .Equal(

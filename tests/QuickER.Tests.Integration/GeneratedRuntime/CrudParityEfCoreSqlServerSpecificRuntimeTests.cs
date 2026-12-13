@@ -181,8 +181,12 @@ public sealed class CrudParityEfCoreSqlServerSpecificRuntimeTests(SqlServerConta
         root.Orders.Add(child10);
         root.Orders.Add(child11);
 
-        var rows = await customers.SaveAsync(root, cascadeSave: false, cancellationToken: Ct);
-        rows.Should().Be(1, "ルート 1 件のみが保存され、子はたどられない");
+        var rows = await customers.SaveAsync(
+            root,
+            new SaveOptions { CascadeSave = false },
+            cancellationToken: Ct
+        );
+        rows.Count.Should().Be(1, "ルート 1 件のみが保存され、子はたどられない");
 
         // 親は入り、子は 1 件も入っていない
         (await customers.GetByIdAsync(CustomerIdValue.Create(1), Ct))

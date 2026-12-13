@@ -1898,7 +1898,7 @@ internal static class SyncTriggerRecordingRows
     {
         private int _next = first;
 
-        public Task<bool> BeforeSaveAsync(
+        public Task<M.SaveHookDecision> BeforeSaveAsync(
             M.ModelItemEntity entity,
             M.SaveOperation operation,
             CancellationToken cancellationToken = default
@@ -1909,7 +1909,7 @@ internal static class SyncTriggerRecordingRows
                 entity.ItemId = _next++;
             }
 
-            return Task.FromResult(true);
+            return Task.FromResult(M.SaveHookDecision.Proceed);
         }
     }
 }

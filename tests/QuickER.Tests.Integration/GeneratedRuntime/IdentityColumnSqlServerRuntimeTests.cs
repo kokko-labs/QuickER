@@ -188,7 +188,7 @@ public sealed class IdentityColumnSqlServerRuntimeTests(SqlServerContainerFixtur
         var entity = NewItem(3, "saved");
         entity.MarkAdded();
 
-        (await repository.SaveAsync(entity, cancellationToken: Ct)).Should().Be(1);
+        (await repository.SaveAsync(entity, cancellationToken: Ct)).Count.Should().Be(1);
 
         var stored = await repository.GetByIdAsync(3, Ct);
         stored!.Seq.Should().Be(1);
@@ -262,7 +262,7 @@ public sealed class IdentityColumnSqlServerRuntimeTests(SqlServerContainerFixtur
         var entity = NewItem(22, "saved");
         entity.MarkAdded();
 
-        (await repository.SaveAsync(entity, cancellationToken: Ct)).Should().Be(1);
+        (await repository.SaveAsync(entity, cancellationToken: Ct)).Count.Should().Be(1);
 
         var stored = await repository.GetByIdAsync(22, Ct);
         stored!.Seq.Should().Be(1);

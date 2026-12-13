@@ -328,7 +328,7 @@ public sealed class RemoteTransportRemoteAdoSqlServerRuntimeTests(
         public TaskCompletionSource Entered { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public async Task<bool> BeforeSaveAsync(
+        public async Task<SaveHookDecision> BeforeSaveAsync(
             GadgetEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
@@ -346,7 +346,7 @@ public sealed class RemoteTransportRemoteAdoSqlServerRuntimeTests(
                 throw new InvalidOperationException("failed after the request was cancelled");
             }
 
-            return true;
+            return SaveHookDecision.Proceed;
         }
     }
 

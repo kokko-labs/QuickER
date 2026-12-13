@@ -275,7 +275,7 @@ public abstract class EditModelSaveRuntimeTestsBase
         /// <summary>挿入する gadget の名前へ足す接尾辞（null は足さない）</summary>
         public string? InsertNameSuffix { get; set; }
 
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             GadgetEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
@@ -283,12 +283,12 @@ public abstract class EditModelSaveRuntimeTestsBase
         {
             if (operation != SaveOperation.Insert)
             {
-                return Task.FromResult(true);
+                return Task.FromResult(SaveHookDecision.Proceed);
             }
 
             if (SkipInsertOfGadgets.Contains(entity.GadgetId.Value))
             {
-                return Task.FromResult(false);
+                return Task.FromResult(SaveHookDecision.Skip());
             }
 
             if (InsertNameSuffix is { } suffix)
@@ -296,17 +296,19 @@ public abstract class EditModelSaveRuntimeTestsBase
                 entity.Name = NameValue.Create(entity.Name.Value + suffix);
             }
 
-            return Task.FromResult(true);
+            return Task.FromResult(SaveHookDecision.Proceed);
         }
 
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             GadgetNoteEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
             Task.FromResult(
                 operation != SaveOperation.Delete
-                    || !SkipDeleteOfNotes.Contains(entity.NoteId.Value)
+                || !SkipDeleteOfNotes.Contains(entity.NoteId.Value)
+                    ? SaveHookDecision.Proceed
+                    : SaveHookDecision.Skip()
             );
     }
 }

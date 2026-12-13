@@ -93,49 +93,42 @@ internal sealed class SyncVoTestServerWriter(ISyncvoOrderRepository inner)
     public Task<bool> DeleteAsync(OrderIdValue id, CancellationToken cancellationToken = default) =>
         inner.DeleteAsync(id, cancellationToken);
 
-    public async Task<int> SaveAsync(
+    public async Task<SaveResult> SaveAsync(
         SyncvoOrderEntity entity,
-        bool cascadeSave = true,
-        bool cascadeDelete = true,
-        bool insertWhenUpdateMissing = false,
-        ConcurrencyMode mode = ConcurrencyMode.Optimistic,
+        SaveOptions? options = null,
         CancellationToken cancellationToken = default
     )
     {
         // 同期エンジンが使うのは「版ガード付きの削除」だけ（RowState=Removed のスタブ 1 件）
         if (entity.RowState == RowState.Removed)
         {
-            return await inner.DeleteAsync(entity.OrderId, cancellationToken) ? 1 : 0;
+            return await inner.DeleteAsync(entity.OrderId, cancellationToken)
+                ? new SaveResult(1, [])
+                : SaveResult.Empty;
         }
 
         Stamp(entity);
 
+        var effective = options ?? SaveOptions.Default;
+
         return await inner.SaveAsync(
             entity,
-            cascadeSave,
-            cascadeDelete,
-            insertWhenUpdateMissing,
-            ConcurrencyMode.ForceOverwrite,
+            new SaveOptions
+            {
+                CascadeSave = effective.CascadeSave,
+                CascadeDelete = effective.CascadeDelete,
+                InsertWhenUpdateMissing = effective.InsertWhenUpdateMissing,
+                Mode = ConcurrencyMode.ForceOverwrite,
+            },
             cancellationToken
         );
     }
 
-    public Task<int> SaveAsync(
+    public Task<SaveResult> SaveAsync(
         IEnumerable<SyncvoOrderEntity> entities,
-        bool cascadeSave = true,
-        bool cascadeDelete = true,
-        bool insertWhenUpdateMissing = false,
-        ConcurrencyMode mode = ConcurrencyMode.Optimistic,
+        SaveOptions? options = null,
         CancellationToken cancellationToken = default
-    ) =>
-        inner.SaveAsync(
-            entities,
-            cascadeSave,
-            cascadeDelete,
-            insertWhenUpdateMissing,
-            mode,
-            cancellationToken
-        );
+    ) => inner.SaveAsync(entities, options, cancellationToken);
 }
 
 /// <summary>

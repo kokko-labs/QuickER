@@ -117,39 +117,17 @@ public sealed class ExtensionShimRepositoryAcceptanceTests
         public Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default) =>
             inner.DeleteAsync(id, cancellationToken);
 
-        public Task<int> SaveAsync(
+        public Task<SaveResult> SaveAsync(
             CustomerEntity entity,
-            bool cascadeSave = true,
-            bool cascadeDelete = true,
-            bool insertWhenUpdateMissing = false,
-            ConcurrencyMode mode = ConcurrencyMode.Optimistic,
+            SaveOptions? options = null,
             CancellationToken cancellationToken = default
-        ) =>
-            inner.SaveAsync(
-                entity,
-                cascadeSave,
-                cascadeDelete,
-                insertWhenUpdateMissing,
-                mode,
-                cancellationToken
-            );
+        ) => inner.SaveAsync(entity, options, cancellationToken);
 
-        public Task<int> SaveAsync(
+        public Task<SaveResult> SaveAsync(
             IEnumerable<CustomerEntity> entities,
-            bool cascadeSave = true,
-            bool cascadeDelete = true,
-            bool insertWhenUpdateMissing = false,
-            ConcurrencyMode mode = ConcurrencyMode.Optimistic,
+            SaveOptions? options = null,
             CancellationToken cancellationToken = default
-        ) =>
-            inner.SaveAsync(
-                entities,
-                cascadeSave,
-                cascadeDelete,
-                insertWhenUpdateMissing,
-                mode,
-                cancellationToken
-            );
+        ) => inner.SaveAsync(entities, options, cancellationToken);
 
         public Task<IReadOnlyList<UniquenessViolation>> CheckUniquenessAsync(
             CustomerEntity entity,

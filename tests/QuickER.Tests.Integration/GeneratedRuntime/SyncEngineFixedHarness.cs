@@ -433,14 +433,17 @@ internal sealed class SyncEngineFixedHarness : IAsyncDisposable
     /// </summary>
     private sealed class FolderHook(SyncEngineFixedHarness harness) : ISaveHook<ModelFolderEntity>
     {
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             ModelFolderEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
             harness.BeforeFolderSave is { } before
-                ? before(entity, cancellationToken)
-                : Task.FromResult(true);
+                ? DecideAsync(before(entity, cancellationToken))
+                : Task.FromResult(SaveHookDecision.Proceed);
+
+        private static async Task<SaveHookDecision> DecideAsync(Task<bool> proceeds) =>
+            await proceeds ? SaveHookDecision.Proceed : SaveHookDecision.Skip();
 
         public async Task AfterSaveAsync(
             ModelFolderEntity entity,

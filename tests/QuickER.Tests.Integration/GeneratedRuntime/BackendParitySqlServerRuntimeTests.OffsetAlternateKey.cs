@@ -63,7 +63,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
 
         Task<int> Save() =>
             graphSave
-                ? slots.SaveAsync(slot, cancellationToken: Ct)
+                ? CountOf(slots.SaveAsync(slot, cancellationToken: Ct))
                 : UpdateAsInt(slots.UpdateAsync(slot, ConcurrencyMode.Optimistic, Ct));
 
         List<string> lines = [await OutcomeAsync(Save), .. await SlotsStateAsync()];

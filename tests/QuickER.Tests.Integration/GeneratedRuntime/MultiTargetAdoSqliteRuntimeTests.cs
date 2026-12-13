@@ -137,7 +137,7 @@ public sealed class MultiTargetAdoSqliteRuntimeTests
             CancellationToken.None
         );
 
-        proceed.Should().BeTrue();
+        proceed.Decision.Proceeds.Should().BeTrue();
         hook.BeforeCalls.Should().Be(1, "Before フックが発火した");
 
         // フック未登録の型は完全 no-op（呼び出し面は null）
@@ -149,14 +149,14 @@ public sealed class MultiTargetAdoSqliteRuntimeTests
     {
         public int BeforeCalls { get; private set; }
 
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             CustomerEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         )
         {
             BeforeCalls++;
-            return Task.FromResult(true);
+            return Task.FromResult(SaveHookDecision.Proceed);
         }
     }
 }

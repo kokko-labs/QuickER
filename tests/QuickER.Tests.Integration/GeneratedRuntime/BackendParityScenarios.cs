@@ -1085,6 +1085,7 @@ public static partial class BackendParityScenarios
         .. CrudRuntimeScenarios(),
         .. GraphSaveRuntimeScenarios(),
         .. SaveHookRuntimeScenarios(),
+        .. RequireAllScenarios(),
         .. BlobRuntimeScenarios(),
         .. NullIntoNotNullScenarios(),
         .. RemoteRuntimeScenarios(),
@@ -1708,6 +1709,38 @@ public static partial class ParityExpect
                 e.Backend.Slots[slot].RowState == expected
                     ? null
                     : $"RowState {e.Backend.Slots[slot].RowState}, expected {expected}"
+        );
+
+    /// <summary>
+    /// 直前の保存の結果が報告した、フックが飛ばした操作がこの順でちょうど並ぶ（<see cref="ParitySkip.Text"/> の書式）。フックの型の
+    /// 名前は、リモートの実装先では null、ほかの実装先では飛ばしたフック（<c>RecordingSaveHook</c>）の名前
+    /// </summary>
+    public static ExpectOp Skipped(string label, params string[] lines) =>
+        SkippedByKind(label, lines, efCore: lines);
+
+    /// <summary>
+    /// <see cref="Skipped"/> と同じ表明を、実装先 EF Core だけ別の並びにして行う（実行戦略のやり直しで答えが変わる形。EF Core 単独の
+    /// サーバーは再試行しないので <paramref name="lines"/> の側）
+    /// </summary>
+    public static ExpectOp SkippedByKind(string label, string[] lines, string[] efCore) =>
+        new(
+            label,
+            e =>
+            {
+                var wanted = e.Kind == ParityBackendKind.EfCore ? efCore : lines;
+                var texts = e.Previous.Skipped.Select(s => s.Text).ToList();
+
+                if (!texts.SequenceEqual(wanted, StringComparer.Ordinal))
+                {
+                    return $"skipped [{string.Join(", ", texts)}], expected [{string.Join(", ", wanted)}]";
+                }
+
+                var hook = ParityBackendKinds.IsRemote(e.Kind) ? null : "RecordingSaveHook";
+
+                return e.Previous.Skipped.FirstOrDefault(s => s.HookTypeName != hook) is { } wrong
+                    ? $"hook type {wrong.HookTypeName ?? "null"} of {wrong.Text}, expected {hook ?? "null"}"
+                    : null;
+            }
         );
 
     /// <summary>直前の手の、指定した段（Before / After）のフックの呼び出しがこの順でちょうど並ぶ（繰り返しは最初の 1 回へ畳む）</summary>

@@ -117,6 +117,41 @@ public static partial class BackendParityScenarios
             CompareWithBaseline: false
         );
 
+        // 実行戦略：Before が保存の中で注文 14 の挿入に初めて当たったときだけ理由つきで飛ばす。EF Core は 1 回目の試行で飛ばした後に
+        // コミットが失敗し、2 回目の試行では飛ばさずに 2 行とも書くので、結果は飛ばした操作を報告しない（結果はコミットした試行の
+        // フックのセッションから組む）。ほかの実装先は 1 回の試行で注文 14 を飛ばし、それを報告する。実装先で答えが違う形なので、
+        // 基準とは比べず実装先ごとの期待で書く
+        yield return new(
+            "ef-retry-save-result-from-committed-attempt",
+            Basic,
+            [
+                new NewRootOp("A", new OrderRow(13, 1, 13m), RowState.Added),
+                new NewRootOp("B", new OrderRow(14, 1, 14m), RowState.Added),
+                new SaveManyOrdersOp(["A", "B"]),
+                ParityExpect.OutcomeByKind("retry-skip-rows", "rows=1", efCore: "rows=2"),
+                ParityExpect.SkippedByKind(
+                    "retry-skip-reported-by-committed-attempt",
+                    [ParitySkip.Line("OrderEntity", "14", SaveOperation.Insert, "first-attempt")],
+                    efCore: []
+                ),
+                ParityExpect.RootState("retry-skip-written-row-unchanged", "A", RowState.Unchanged),
+            ],
+            new ParityBackendOptions(
+                WithHooks: true,
+                HookRules:
+                [
+                    new ParityHookRule(
+                        "Insert:orders/14",
+                        ParityHookBehavior.Skip,
+                        "first-attempt",
+                        FirstCallOnly: true
+                    ),
+                ],
+                RetryEfCoreFirstCommit: true
+            ),
+            CompareWithBaseline: false
+        );
+
         // 実行戦略：カスケードの一括削除も、1 回目のコミットが失敗した後の試行で成立する（注文 10 と明細 100・101）
         yield return new(
             "ef-retry-execute-delete-cascade",

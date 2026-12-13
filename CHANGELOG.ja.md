@@ -11,6 +11,8 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 #### 生成コード
 
 - **EditModel の `ValidateUniqueAsync` の戻り値が `bool` から `UniquenessCheckResult` になりました** — `Unique`・`Duplicate`・`NotConfirmed`（照会中に値が変わった）を返します。`if (await model.ValidateUniqueAsync(repository))` は `== UniquenessCheckResult.Unique` と比べ、否定は `!= UniquenessCheckResult.Unique` へ書き換えます
+- **`SaveAsync` が `SaveOptions` を受けて `SaveResult` を返すようになりました** — カスケード・`insertWhenUpdateMissing`・`mode` の引数は `SaveOptions` のプロパティ（`new SaveOptions { CascadeDelete = false }` など）へ移りました。保存件数は戻り値の `Count` で読み、`Skipped` は Save フックが飛ばした操作を名指します
+- **Save フックの `BeforeSaveAsync` が `bool` でなく `SaveHookDecision` を返すようになりました** — `true` は `SaveHookDecision.Proceed`、`false` は `SaveHookDecision.Skip(理由)` へ書き換えます。理由は `SaveResult.Skipped` に載ります
 
 #### インポート・エクスポート
 
@@ -24,6 +26,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 #### 生成コード
 
+- **保存の全部の操作を必須にできるようになりました** — `SaveOptions.RequireAllOperations` を有効にすると、Save フックが操作を飛ばした時点で `SaveOperationRejectedException` を送出して何も書かず、行の無い削除はどの実装先でも NotFound の競合になります。リモートでは HTTP 422 で届きます
 - **EditModel が保存先の行の値で参照をチェックできるようになりました** — EditModel と `EditModelCollection<T>` に `CheckReferencesAsync` を足し、編集した値でなく、読み込んだ値か保存した値で Repository に照会します。コレクションは保存が削除する行を照会し、参照のあった行を返します
 - **EditModel のコレクション全体を DB と 1 回の呼び出しで照合できるようになりました** — `EditModelCollection<T>` の `ValidateUniqueAsync` が削除マークの無い行を 1 行ずつ照合し、全部の行が重複なしと確かめられたときだけ `Unique` を返します
 - **名前付きクエリのパラメータの型を、どの表の列からも借りられるようになりました** — クエリ定義ダイアログでほかの表の列（`表.列` と表示）を選ぶか、`set_query` に `source_column` と一緒に `source_table` を渡すと、引数がその列の生成型（値オブジェクトを含む）になります。その列や表を削除すると、まだ型を借りているクエリを名指しします。

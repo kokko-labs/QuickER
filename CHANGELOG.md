@@ -11,6 +11,8 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### Generated code
 
 - **An edit model's `ValidateUniqueAsync` returns `UniquenessCheckResult` instead of `bool`** — It tells `Unique`, `Duplicate` and `NotConfirmed` (the values changed while the query was out) apart. Replace `if (await model.ValidateUniqueAsync(repository))` with `if (await model.ValidateUniqueAsync(repository) == UniquenessCheckResult.Unique)`, and a negated call with `!= UniquenessCheckResult.Unique`
+- **`SaveAsync` takes `SaveOptions` and returns `SaveResult`** — The cascade, `insertWhenUpdateMissing` and `mode` arguments became properties of `SaveOptions`, as in `new SaveOptions { CascadeDelete = false }`. Read the saved count from `Count` on the result; `Skipped` names the operations a save hook skipped
+- **A save hook's `BeforeSaveAsync` returns `SaveHookDecision` instead of `bool`** — Replace `true` with `SaveHookDecision.Proceed` and `false` with `SaveHookDecision.Skip(reason)`. The reason is reported in `SaveResult.Skipped`
 
 #### Import and export
 
@@ -24,6 +26,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 #### Generated code
 
+- **A save can require every operation** — With `SaveOptions.RequireAllOperations`, a save hook skipping an operation throws `SaveOperationRejectedException` and nothing is written, and deleting a row that is gone is a NotFound conflict on every backend. A remote repository gets it as HTTP 422
 - **Edit models check references against the stored row** — An edit model and an `EditModelCollection<T>` get `CheckReferencesAsync`, which asks the repository about the values the row was loaded or saved with, not the edited ones. The collection asks about the rows a save would delete and returns those that have references
 - **An edit model collection checks all its rows against the database in one call** — `ValidateUniqueAsync` on an `EditModelCollection<T>` checks each row not marked for removal and returns `Unique` only when every row was confirmed with no duplicate
 - **A named query parameter can take its type from a column of any table** — Pick a column of another table in the query definition dialog, where it is listed as `table.column`, or pass `source_table` with `source_column` to `set_query`, and the argument gets the generated type of that column, value object included. Removing that column or table names the queries that still take their type from it.

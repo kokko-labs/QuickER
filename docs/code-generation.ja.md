@@ -1273,7 +1273,20 @@ order.OrderLines.Add(new OrderLineEntity { OrderLineId = 5000, OrderId = 1000, P
 
 order.MarkAdded(includeChildren: true);         // 保存がたどるのと同じカスケードで集約全体をマーク
 
-var affected = await orders.SaveAsync(order);   // RowState に従い INSERT / UPDATE / DELETE を 1 トランザクションで実行
+var result = await orders.SaveAsync(order);     // RowState に従い INSERT / UPDATE / DELETE を 1 トランザクションで実行
+```
+
+`SaveAsync` は `SaveResult` を返します。
+`Count` は保存が書いた行の数で、`Skipped` は Save フックが飛ばした操作の一覧です（[Before とスキップの意味論](#before-とスキップの意味論)を参照）。
+行が無かった削除は数えません。
+省略できる 2 つ目の引数は `SaveOptions` で、そのプロパティが保存のカスケードと、行が無いとき・並行の変更・飛ばした操作の扱いを決めます。
+プロパティは `CascadeSave` と `CascadeDelete`（どちらも既定は `true`）、`InsertWhenUpdateMissing`、`Mode`、`RequireAllOperations` です。
+`null` を渡すと `SaveOptions.Default` を使います。
+インスタンスは作った後に変わらないので、1 つをどの保存にも使えます。
+
+```csharp
+var keepChildren = new SaveOptions { CascadeDelete = false };
+await orders.SaveAsync(order, keepChildren);
 ```
 
 `MarkAdded(includeChildren: true)` は、グラフ保存がたどるカスケードナビゲーションを末端までたどってマークします。
@@ -1281,7 +1294,7 @@ var affected = await orders.SaveAsync(order);   // RowState に従い INSERT / U
 
 カスケード形を持つのは `MarkAdded` だけです。
 グラフ全体を更新対象にすると、誰も触っていない行まで書き戻すことになります。
-グラフ全体を削除対象にするのは、グラフ保存の `cascadeDelete` がルートだけで行っていることです。
+グラフ全体を削除対象にするのは、グラフ保存の `SaveOptions.CascadeDelete` がルートだけで行っていることです。
 
 **保存で削除した子は親のコレクションから外れます。**
 保存が成功すると、`Removed` の子は、保存で残った親のコレクションから外れ、子自身は `Removed` のままです。
@@ -1296,7 +1309,7 @@ Save フックが飛ばした子は削除されていないので、コレクシ
 
 **ナビゲーションと外部キーは一致していなければなりません。**
 グラフ保存は何かを書く前、Save フックを走らせる前に、保存する行を確かめます。
-保存する行はルートとそのカスケードの子と、`cascadeDelete` のときは削除する行の下のすべての行です。
+保存する行はルートとそのカスケードの子と、`CascadeDelete` のときは削除する行の下のすべての行です。
 親のコレクションや単一のカスケードの子に持った子と、親への参照が保存の行を指す子は、外部キーにその親のキーを持っていなければなりません。
 食い違えば、行の状態に依らず（変更の無い行も）、行・ナビゲーション・両方の値を名指しした `InvalidOperationException` で断り、何も書きません。
 削除する子は確かめません。
@@ -1359,7 +1372,7 @@ EF Core は 1 回の `SaveChanges` の中で文の順を自分で決めます。
 同じ規則に従う仕組みは [EF Core モード](#ef-core-モードgenerateefcorerepositories) に書きました。
 2 行の一意な値を 1 回の保存で入れ替えると、DB が最初の更新で断ります。
 インメモリ Repository は受け付けます。
-保存が挿入する行（新しい行、または他者が削除した行の代わりに `insertWhenUpdateMissing` が挿入する行）が、同じ保存の更新する行が手放す代替キー（外部キーが参照する一意な列）を取るとき、挿入する行が先に並ぶと実装先で結果が割れます。
+保存が挿入する行（新しい行、または他者が削除した行の代わりに `InsertWhenUpdateMissing` が挿入する行）が、同じ保存の更新する行が手放す代替キー（外部キーが参照する一意な列）を取るとき、挿入する行が先に並ぶと実装先で結果が割れます。
 QuickER 版 Repository はグラフの順に書くので、更新する行がまだ値を持つうちに挿入が DB に届き、DB に断られます。
 EF Core 版 Repository は変わった代替キーを保存のほかの文より先に書くので（[EF Core モード](#ef-core-モードgenerateefcorerepositories)を参照）同じ保存が通り、インメモリ Repository も受け付けます。
 リモートサービスは後ろの Repository に従います。
@@ -1391,7 +1404,7 @@ EF Core 版 Repository は変わった代替キーを先に書くので、DB の
   保存が書かなかったので、子は `RowState` を保ちます。`AcceptChanges`・Mapper の `AcceptSaved`・削除した子の取り外しも、その子を変えません。
   そのような子は、子の Repository で保存してください。
 - `IncludeGraph()` はその子を読まず、`MarkAdded(includeChildren: true)` も印を付けません。
-- `cascadeDelete` は、グラフ保存でも `ExecuteDeleteAsync` でもその子を削除しません。
+- グラフ保存の `SaveOptions.CascadeDelete` も `ExecuteDeleteAsync` の `cascadeDelete` も、その子を削除しません。
   親の行を削除するか親のキーを変えたときに子がどうなるかは、DB の参照アクションが決めます。`NO ACTION` なら削除が断られて保存がロールバックし、`CASCADE` なら子が削除され、`SET NULL`・`SET DEFAULT` なら子の外部キーが書き換わります。
   したがって `ON DELETE CASCADE` の外部キーは、DB の中で子を削除します。
   論理の外部キーは DB に参照アクションを持たないので、子の行は古い値を持ったまま残ります。
@@ -1417,15 +1430,15 @@ EditModel は画面の 1 つの保存単位を写すものなので、保存が�
 ```csharp
 public sealed class DocumentSaveHook : ISaveHook<DocumentEntity>
 {
-    // 操作の直前。false を返すとその 1 件だけをスキップする（既定はスキップしない）
-    public Task<bool> BeforeSaveAsync(
+    // 操作の直前。SaveHookDecision.Skip を返すとその 1 件だけをスキップする（既定は続ける）
+    public Task<SaveHookDecision> BeforeSaveAsync(
         DocumentEntity entity, SaveOperation operation, CancellationToken ct = default)
     {
         // 例: 承認済みの文書だけ削除を許す（それ以外の削除はスキップ）
         if (operation == SaveOperation.Delete && !entity.IsApproved)
-            return Task.FromResult(false);
+            return Task.FromResult(SaveHookDecision.Skip("The document is not approved."));
 
-        return Task.FromResult(true);
+        return Task.FromResult(SaveHookDecision.Proceed);
     }
 
     // 操作の直後・コミット前。context は同一トランザクションに参加する
@@ -1470,7 +1483,7 @@ var documents = new DocumentRepository(connectionFactory, hooks);
 渡した後の解決は読み取り専用です。
 
 同じエンティティ型に複数のフックを登録できます。
-Before は登録順に呼ばれ、最初に `false` を返した時点で短絡します（残りの Before は呼ばれず、その行はスキップ）。
+Before は登録順に呼ばれ、最初に `SaveHookDecision.Skip` を返した時点で短絡します（残りの Before は呼ばれず、その行はスキップ）。
 After も登録順に呼ばれます。
 Before / After が投げた例外はそのまま伝播し、Save 全体がロールバックします。
 実トランザクションを持つ実装先はトランザクションで巻き戻し、インメモリはそもそも書き込みを公開していません（後述）。
@@ -1480,7 +1493,11 @@ Before / After が投げた例外はそのまま伝播し、Save 全体がロー
 
 ### Before とスキップの意味論
 
-`false` は、そのエンティティの操作 1 件のみをスキップします（他の行は続行）。
+`SaveHookDecision.Skip` は、そのエンティティの操作 1 件のみをスキップします（他の行は続行）。
+保存は、スキップした操作を `SaveResult.Skipped` に、フックを呼んだ順に `SkippedOperation` で知らせます。
+`SkippedOperation` は、エンティティ、そのキー、操作、`Skip` に渡した理由（そのまま。渡さなければ `null`）、断ったフックの型の名前を持ちます。
+リモートの Repository はフックの型の名前を運ばないので、そこでは `HookTypeName` が `null` です。
+`bool` からの変換は無いので、前の版向けに書いたフックは、全行を飛ばすのでなくコンパイルで止まります。
 スキップされた行は After が呼ばれず、`RowState` も据え置かれます。
 Before がエンティティへ書いた値は、行をスキップしても削除しても残ります（どの実装先でも、リモートでも同じです）。
 そのため Mapper の `AcceptSaved` はスキップされた挿入・更新の EditModel をそのまま残し、次の保存でもう一度試します（[EditModel の保存ワークフロー](#editmodel-の保存ワークフロー)を参照）。
@@ -1491,13 +1508,56 @@ Before がエンティティへ書いた値は、行をスキップしても削�
 ルートとルートのコレクションは、`deletionSkipped` を渡したときだけ飛ばした削除として扱います。
 
 スキップは単独であるため、整合性はフック実装者の責任です。
-とくに削除は子から順に実行されるため、**サブツリー削除で「root（親）だけ `false`」にすると、子は削除され root だけが残ります**。
+とくに削除は子から順に実行されるため、**サブツリー削除で「root（親）だけスキップ」にすると、子は削除され root だけが残ります**。
 どの実装先も削除するエンティティの子孫の削除フックを子から順に走らせます。
 削除する行の無い `Added` の子孫にも走らせます。
 行を削除する保存では、フックは 3 段の順に走ります。
 新しい行と更新する行のフック、削除のフック、後回しにした行とその下の行のフックの順です（[グラフ保存](#グラフ保存親子まとめて-1-回で保存)を参照）。
-親を止めたいなら、子のフックも `false` を返す必要があります。
+親を止めたいなら、子のフックもスキップする必要があります。
 整合しないスキップ（例: 新規の親をスキップしつつ新規の子を保存）は、DB に FK 制約が張られていれば FK 制約違反から例外、そして全体ロールバックとなり、安全側に倒れます。
+
+### すべての操作を必須にする（RequireAllOperations）
+
+保存を「全部するか、何もしないか」にしたいときは、`SaveOptions.RequireAllOperations` を有効にします。
+Before のフックが最初に操作をスキップした時点で、その操作を外して続ける代わりに、保存全体を `SaveOperationRejectedException` で止めます。
+例外の `Rejected` は、その操作を `SkippedOperation` で名指します。
+
+```csharp
+try
+{
+    await documents.SaveAsync(documentsToSave, new SaveOptions { RequireAllOperations = true });
+}
+catch (SaveOperationRejectedException ex)
+{
+    // 何も保存されていない。ex.Rejected.Entity・.Operation・.Reason が、フックが断った行と理由を示す
+}
+```
+
+保存が書いたものは何も残りません。
+Repository はトランザクションを巻き戻し、インメモリは書き込みを公開しません。
+エンティティは `RowState` を保つので、原因に対処した後に同じグラフをもう一度保存できます。
+`SaveConflictException` と違い、行を読み直しても結果は変わりません。
+断ったフックより前に呼んだ Before のフックは走っています。
+QuickER 版 Repository は、その行より前に書いた行の After のフックも走らせています。
+それらのフックがコンテキスト越しに書いたものは保存と一緒に巻き戻り、DB の外で行ったことは巻き戻らず、エンティティへ入れた値はエンティティに残ります。
+
+同じオプションは、行が無かった削除も失敗にします。
+既定では、ほかの書き手がもう消した行の削除を、QuickER 版 Repository とインメモリは済んだものとして扱い、EF Core は報告します（[rowversion による楽観排他](#rowversion-による楽観排他)の既知の制限を参照）。
+`RequireAllOperations` を有効にすると、どの実装先も `Reason` が `NotFound` の `SaveConflictException` として報告します（削除するルートでもカスケードの子でも同じです）。
+削除する行の `Added` の子孫は、削除する行が無く書かれないので数えません。
+
+リモートの Repository では、サーバーが HTTP 422 で答え、クライアントは自分のエンティティを名指す同じ例外を送出します（[エラーの分類](#エラーの分類)を参照）。
+
+**保存が巻き戻ったと確かに言えるのは、一部の例外だけです。**
+
+| 例外 | 保存が残したもの |
+|---|---|
+| `SaveOperationRejectedException` | 何も残さない（保存は巻き戻った） |
+| `SaveConflictException` | 何も残さない（保存は巻き戻った） |
+| `StatusCode` が 400 の `RemoteRepositoryException` | 何も残さない（サーバーが保存の前に要求を断った） |
+| それ以外の例外（500・タイムアウト・取り消し・接続の切断など） | 分からない（失敗が呼び出し元に届く前に、保存がコミットしていることがある） |
+
+最後の種類の例外の後は、もう一度保存するかを決める前に行を読み直してください。
 
 ### After とコンテキスト
 
@@ -1521,14 +1581,14 @@ After の SQL は監査ログなど別の表への書き込みに向いていま
 保存した行を書いた場合は、次の保存の前にその行を読み直します（[rowversion による楽観排他](#rowversion-による楽観排他)を参照）。
 
 `operation` には、実際に行われた操作が渡ります。
-`insertWhenUpdateMissing: true` で更新対象が見つからず INSERT に切り替わった場合、Before は `Update` で 1 回呼ばれ、After は実操作の `Insert` で呼ばれます。
+`InsertWhenUpdateMissing` を有効にして更新対象が見つからず INSERT に切り替わった場合、Before は `Update` で 1 回呼ばれ、After は実操作の `Insert` で呼ばれます。
 
 ### 実装先ごとの差分
 
 | 実装先 | フックの走り方 | `WriteBinaryColumnAsync` | `ExecuteSqlAsync` |
 |---|---|---|---|
 | QuickER 版 Repository（SQL Server / SQLite） | 完全対応。After は各操作の直後に走る | 対応 | 対応 |
-| EF Core 版 Repository（`GenerateEfCoreRepositories`） | 対応。After は `SaveChanges` 後に一括で走る。再試行する実行戦略では、Before と After が試行の回数だけ走る。1 行も当たらなかった文のあとの `SaveChanges` の流し直しでは走り直さない | `NotSupportedException` | 対応 |
+| EF Core 版 Repository（`GenerateEfCoreRepositories`） | 対応。Before をすべて走らせてから `SaveChanges` を流し、After は `SaveChanges` 後に一括で走る。再試行する実行戦略では、Before と After が試行の回数だけ走る。1 行も当たらなかった文のあとの `SaveChanges` の流し直しでは走り直さない | `NotSupportedException` | 対応 |
 | インメモリ（`GenerateInMemoryRepositories`） | 対応（擬似トランザクション）。Before をすべて走らせてから書き込み、その後に After を操作の順にまとめて走らせる。QuickER 版 Repository のように行ごとに並ばない | ストアへ書く | `NotSupportedException` |
 | リモート（`--generate-remote-services`） | サーバー側の DI に登録したフックが発火する | サーバー側の実体実装に準じる | サーバー側の実体実装に準じる |
 
@@ -2227,7 +2287,7 @@ DB なしでユニットテストするためのインメモリ実装を追加�
 - **Before フックで RowState を書き換えると、インメモリでだけ操作が変わります。**
   このバックエンドは操作を実行する時点で RowState を読み直すため、`BeforeSaveAsync` が `Modified` を `Added` へ変えると実際の操作も変わります。
   QuickER 版 Repository と EF Core はその時点で発行する文を決め終えているため、書き換えは無視されます。
-  フック契約はどちらの挙動も保証していないので、フックから RowState を書き換えないでください（その行だけ飛ばしたい場合は `false` を返します）。
+  フック契約はどちらの挙動も保証していないので、フックから RowState を書き換えないでください（その行だけ飛ばしたい場合は `SaveHookDecision.Skip` を返します）。
 - **After フックの実行後に `SaveConflictException` が出ることがあります。**
   書き込みはステージングされて一括公開され、公開時に保存の起点となった行を再検証します。
   フックはストアのロック外で走るため、この再検証は `AfterSaveAsync` より後です。
@@ -2238,11 +2298,12 @@ DB なしでユニットテストするためのインメモリ実装を追加�
   他者が先にその行を削除していた場合、更新しようとしていた保存は古いスナップショットを書き戻さず、`SaveConflictException`（`SaveConflictReason.NotFound`）で失敗します。
   実 DB の UPDATE は対象行が無ければ 0 行更新であり、知らせずに捨てると「保存できた」と報告しながら行が無い状態になるためです。
   staged 側が削除の場合は競合になりません（既に無い行の削除は実 DB でも no-op のため）。
+  ただし `SaveOptions.RequireAllOperations` を有効にした保存は、行の無い削除を `SaveConflictReason.NotFound` として報告します。
   この 2 つの規則は版を持つ型にも同じように適用されます（存否は版の比較より先に決まります）。
-- **`insertWhenUpdateMissing` は公開時の窓までは面倒を見ません。**
+- **`InsertWhenUpdateMissing` は公開時の窓までは面倒を見ません。**
   UPDATE と INSERT へのフォールバックの選択は、ストアのロックを保持している保存フェーズで決まります。
   その後に他者がその行を削除すると、保存は staged な更新を抱えたままになり、公開時の検証は INSERT へ切り替えるのではなく `SaveConflictException`（`SaveConflictReason.NotFound`）を報告します。
-  実 DB には対応する窓が存在しない（文が書き込むその瞬間に行の不在を見る）ため、「並行削除があっても `insertWhenUpdateMissing` で通る」ことを前提としたテストは、このバックエンド固有の挙動を見ていることになります。
+  実 DB には対応する窓が存在しない（文が書き込むその瞬間に行の不在を見る）ため、「並行削除があっても `InsertWhenUpdateMissing` で通る」ことを前提としたテストは、このバックエンド固有の挙動を見ていることになります。
 - **`DateTime` の Kind と `decimal` のスケールを、書いたとおりに返します（DB は DB の形で返します）。**
   インメモリストアは書いた値をそのまま返し、`DateTime` は `DateTimeKind` を、`decimal` はスケール（小数点以下の桁で、末尾の 0 も含む）を保ちます。
   DB の実装先（QuickER 版 Repository・EF Core・その前に立つリモートサービス）は、SQL Server でも SQLite でも、`DateTime` を `DateTimeKind.Unspecified` で読み戻します。
@@ -2357,7 +2418,7 @@ catch (SaveConflictException ex) when (ex.Reason == SaveConflictReason.Modified)
 
 - **「行なし」と「版が古い」は別の結果です。**
   単一の `UpdateAsync` は、行が存在しなければ `false` を返し、行はあるが版が進んでいれば `SaveConflictException` を送出します。
-  `insertWhenUpdateMissing: true` も同じ線引きで、行なしは INSERT へ切り替わり、版が古い場合は競合として報告されます（INSERT へ倒すと競合が主キー重複に化けるためです）。
+  グラフ保存の `InsertWhenUpdateMissing` も同じ線引きで、行なしは INSERT へ切り替わり、版が古い場合は競合として報告されます（INSERT へ倒すと競合が主キー重複に化けるためです）。
 - **グラフ保存は削除も守り**、競合が 1 件でもあれば保存単位の全体がロールバックされます。
   インメモリ Repository は書き込みをステージングして一括公開する方式で同じ結果になります（失敗した保存はそもそもストアへ届きません）。
 - **インメモリは公開時にもう一度検証します。**
@@ -2366,7 +2427,7 @@ catch (SaveConflictException ex) when (ex.Reason == SaveConflictReason.Modified)
   `ForceOverwrite` も同じ理由で検証を外します。
   保存が挿入する行だけは必ず検証します（先に取られた主キーは並行性の判断ではなく主キー重複だからです）。
   なお「行がまだそこにあるか」は版の比較より先に、しかもモードにも rowversion 列の有無にも依らず判定します。
-  その間に削除されていた行は `SaveConflictReason.NotFound` になり（無くなった行に対して版を比べても何も言えないためです）、その行への staged 削除は競合になりません。
+  その間に削除されていた行は `SaveConflictReason.NotFound` になり（無くなった行に対して版を比べても何も言えないためです）、その行への staged 削除は競合になりません（`RequireAllOperations` を有効にした保存を除きます）。
 - **新しい版が反映されます。**
   挿入・更新・グラフ保存が成功すると、エンティティは DB が採番した版を保持するため、再取得せずに同じインスタンスをそのまま保存できます。
   Save フックの `AfterSaveAsync` はコミット前に走るため、この時点ではまだ古い版が見えます。
@@ -2396,6 +2457,7 @@ catch (SaveConflictException ex) when (ex.Reason == SaveConflictReason.Modified)
   QuickER の DDL 生成はトリガーを出力しないため、QuickER 外でトリガーを足したテーブルにのみ関係します。
 - 既に消えている行の削除はバックエンド間で非対称です。
   QuickER 版 Repository は何も知らせずに許容し、EF Core のグラフ保存は `SaveConflictException` として報告します。
+  `SaveOptions.RequireAllOperations` を有効にした保存は、どの実装先でも `Reason` が `NotFound` の `SaveConflictException` として報告します（[すべての操作を必須にする](#すべての操作を必須にするrequirealloperations)を参照）。
 - rowversion 列には `[DbColumnMeta]` のトークンが付かないため、C# リバースでは復元されません（図の側で宣言してください）。
 - **キー指定の削除は版で守られません。**
   `DeleteAsync(id)` はエンティティではなくキーを受け取るため比較すべき版がなく、現在の版が何であれ行は削除されます。
@@ -4428,7 +4490,7 @@ app.Run();
 「このテナントの行だけ」「このユーザーが所有する行だけ」へ狭めるのは利用者側の責務で、戻り値の `RouteGroupBuilder` へ重ねるポリシーとして、あるいは生成エンドポイントの手前に置く自前のエンドポイントとして書いてください。
 
 その際に併せて見積もるべき増幅が `Save` です。
-`RowState.Removed` を持つルートのグラフは、`cascadeDelete`（既定で有効）のとき、一緒に読み込まれた子孫をその子孫自身の状態に依らず削除します。
+`RowState.Removed` を持つルートのグラフは、`CascadeDelete`（既定で有効）のとき、一緒に読み込まれた子孫をその子孫自身の状態に依らず削除します。
 1 リクエストが運べるノード数に、生成コードは上限を設けていません。
 つまり 1 回のリクエストで、マスタ配下を丸ごと空にできます。
 公開 API ではなく認証の内側に置く社内向けサービスとして扱ってください。
@@ -4486,6 +4548,7 @@ Insert / Update / Save の応答は、保存の後にサーバーのエンティ
 Save の応答は値をキーでなく送ったグラフの中の位置（削除されていない行をカスケードの順にたどった順）で行と突き合わせるので、フックが決めたキーも正しい行へ戻ります。
 サーバーは保存の前に行を数えておくので、保存がコレクションを変えても（削除した子を外す・EF Core が子を親のコレクションへ入れる）位置はずれません。
 フックが飛ばした行と削除した行にも、`RowState` を変えずに値を戻すので、サーバー側の Before がその行に書いた値も、直結と同じくクライアントへ届きます。
+応答は、サーバーのフックが飛ばした操作も、位置とフックが渡した理由つきで運ぶので、クライアントの `SaveResult.Skipped` はクライアント自身のエンティティを名指します。
 サーバーが断った保存は応答でなくエラーを返すので、断られる前にサーバー側のフックが書いた値はクライアントへ届きません（直結ではエンティティに残ります）。
 除外した無制限バイナリ列は運ばないので、クライアントの更新のガードはそのまま効きます。
 クライアントは値を持たない応答と、値の数が送った行の数と合わない応答を `InvalidOperationException` で断ります（別の版の QuickER で生成したサーバーの応答）。
@@ -4502,6 +4565,7 @@ Save の応答は保存した全行の全列を運ぶので、行の多い SaveM
 | 404 | バイナリエンドポイントで行が無い・NULL（`Type` が `"NotFound"` の `RemoteError` 本文つき） | `false` |
 | 本文なしの 404 | ベースアドレスやプレフィックスの誤り、消えたルート、プロキシ自身の応答 | `RemoteRepositoryException` |
 | 409 | サーバーの `SaveConflictException` | `SaveConflictException`（`Reason` / `EntityType` / `Key` つき） |
+| 422 | `RequireAllOperations` を有効にした保存の操作を Save フックが断った | `SaveOperationRejectedException`（`Rejected` は、送ったグラフの中の行の位置からクライアント自身のエンティティを名指す。`HookTypeName` は `null`）。サーバーはログに書かず、`OnServerError` も呼ばない |
 | 411 | バイナリ PUT に `Content-Length` が無い（chunked） | 生成クライアントは常に `Content-Length` を付けて送るので起きない |
 | 413 | バイナリ PUT の宣言長が実効上限を超える、またはサーバー基盤がボディのサイズ上限超過で拒否した（`BadHttpRequestException`） | 413 の `RemoteRepositoryException`（バイナリ PUT は本文を送る前に） |
 | 500 | その他のサーバー例外 | `RemoteRepositoryException`。既定のメッセージは固定文言と `CorrelationId`（`exposeErrorDetails: true` ならメッセージを透過）。サーバー側はログに記録し `OnServerError` を実行する |
@@ -4778,7 +4842,7 @@ JSON エンベロープ（`POST` + Base64）では巨大 blob のメモリ膨張
 
 生成のエンドポイントは、ASP.NET Core の OpenAPI のパッケージ（`Microsoft.AspNetCore.OpenApi`）が読むメタデータを持ちます。
 操作ごとに、タグ（エンティティのルート名）・要求と応答の型・状態コードを持ちます。
-状態コードは、どの操作も 400 と 500、`Update`・`Save`・`SaveMany` は 409、バイナリ転送のエンドポイントは答える 404・411・413 です。
+状態コードは、どの操作も 400 と 500、`Update`・`Save`・`SaveMany` は 409、`Save`・`SaveMany` は 422、バイナリ転送のエンドポイントは答える 404・411・413 です。
 グラフ保存の操作は説明文も持ちます。
 ホストが `AddOpenApi` と `MapOpenApi` を呼ぶまで説明書は出ず、生成コードはこのパッケージを参照しません。
 生存確認のエンドポイントと同期のエンドポイントは説明書に載せません（生成のクライアントのための路で、契約ではありません）。

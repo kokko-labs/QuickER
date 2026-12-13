@@ -797,7 +797,7 @@ internal static class SyncTriggerGuardDiRows
         /// <summary>呼ばれた回数</summary>
         public int Calls => Volatile.Read(ref _calls);
 
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             SyncOrderEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
@@ -805,7 +805,7 @@ internal static class SyncTriggerGuardDiRows
         {
             Interlocked.Increment(ref _calls);
 
-            return Task.FromResult(false);
+            return Task.FromResult(SaveHookDecision.Skip());
         }
     }
 }

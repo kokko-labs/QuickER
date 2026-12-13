@@ -582,8 +582,104 @@ public sealed partial class BackendParityRuntimeTests
             .Equal("hooks-before");
     }
 
+    /// <summary>
+    /// 比べ方の例外 (3)：リモートの実装先の飛ばした操作は、フックの型の名前の欄だけを比べない（応答が運ばないため）。実際の欄が
+    /// null でない値・ほかの欄（理由・並び）の違い・リモートでない実装先は違いのまま
+    /// </summary>
+    [Fact(
+        DisplayName = "[Parity] 比べ方: リモートの飛ばした操作はフックの型の名前の欄だけを比べない"
+    )]
+    public void RemoteSkips_DifferingOnlyInHookType_AreTheSame()
+    {
+        ParitySkip first = new("CustomerEntity#3:Update:\"held\"", "Hook");
+        ParitySkip second = new("OrderEntity#10:Insert:null", "Hook");
+        var baseline = Step("rows=0", [], threw: false, [first, second]);
+
+        foreach (
+            var remote in new[] { ParityBackendKind.Remote, ParityBackendKind.RemoteEfCoreOnly }
+        )
+        {
+            Groups(
+                    baseline,
+                    Step(
+                        "rows=0",
+                        [],
+                        threw: false,
+                        [first with { HookTypeName = null }, second with { HookTypeName = null }]
+                    ),
+                    remote
+                )
+                .Should()
+                .BeEmpty();
+            Groups(
+                    baseline,
+                    Step(
+                        "rows=0",
+                        [],
+                        threw: false,
+                        [first with { HookTypeName = "Other" }, second with { HookTypeName = null }]
+                    ),
+                    remote
+                )
+                .Should()
+                .Equal("skipped");
+            Groups(
+                    baseline,
+                    Step(
+                        "rows=0",
+                        [],
+                        threw: false,
+                        [
+                            first with
+                            {
+                                Text = "CustomerEntity#3:Update:null",
+                                HookTypeName = null,
+                            },
+                            second with
+                            {
+                                HookTypeName = null,
+                            },
+                        ]
+                    ),
+                    remote
+                )
+                .Should()
+                .Equal("skipped");
+            Groups(
+                    baseline,
+                    Step(
+                        "rows=0",
+                        [],
+                        threw: false,
+                        [second with { HookTypeName = null }, first with { HookTypeName = null }]
+                    ),
+                    remote
+                )
+                .Should()
+                .Equal("skipped");
+        }
+
+        Groups(
+                baseline,
+                Step(
+                    "rows=0",
+                    [],
+                    threw: false,
+                    [first with { HookTypeName = null }, second with { HookTypeName = null }]
+                ),
+                ParityBackendKind.EfCore
+            )
+            .Should()
+            .Equal("skipped");
+    }
+
     /// <summary>1 手の観測（保存先・スロット・After は空）</summary>
-    private static ParityStep Step(string outcome, IReadOnlyList<string> before, bool threw) =>
+    private static ParityStep Step(
+        string outcome,
+        IReadOnlyList<string> before,
+        bool threw,
+        IReadOnlyList<ParitySkip>? skipped = null
+    ) =>
         new(
             0,
             "SaveManyCustomers",
@@ -597,7 +693,8 @@ public sealed partial class BackendParityRuntimeTests
                 .. threw
                     ? [ParityStep.HookThrewPrefix + "After:Update:customers/3"]
                     : Array.Empty<string>(),
-            ]
+            ],
+            skipped ?? []
         );
 
     /// <summary>1 手どうしを比べた違いの観点</summary>

@@ -46,6 +46,10 @@ public class StoreGeneratedCapabilityGenerationTests
     /// <summary>マルチターゲットのときだけ契約の <c>mode</c> doc へ足る 1 文</summary>
     private const string MixedEngineNote = "Not every engine behind this contract honours it";
 
+    /// <summary>マルチターゲットのときだけ <c>SaveOptions.Mode</c> の remarks へ足る 1 文</summary>
+    private const string MixedEngineSaveOptionsNote =
+        "Not every engine behind the generated contract honours it";
+
     /// <summary>マルチターゲットのときだけ <c>ConcurrencyMode</c> enum へ足る remarks の断片</summary>
     private const string MixedEngineEnumNote =
         "Not every engine generated from this diagram honours it";
@@ -211,8 +215,9 @@ public class StoreGeneratedCapabilityGenerationTests
         )
             .Values.Single();
 
-        // UpdateAsync / SaveAsync（単一・複数）の 3 箇所
-        Occurrences(content, MixedEngineNote).Should().Be(3);
+        // UpdateAsync の mode 引数と、グラフ保存の SaveOptions.Mode の 1 箇所ずつ
+        Occurrences(content, MixedEngineNote).Should().Be(1);
+        Occurrences(content, MixedEngineSaveOptionsNote).Should().Be(1);
         content.Should().Contain(MixedEngineEnumNote);
     }
 
@@ -239,6 +244,7 @@ public class StoreGeneratedCapabilityGenerationTests
                 "How a concurrent modification is handled when the table has a rowversion column (no effect otherwise). An undefined value throws"
             );
         content.Should().NotContain(MixedEngineNote);
+        content.Should().NotContain(MixedEngineSaveOptionsNote);
         content.Should().NotContain(MixedEngineEnumNote);
     }
 

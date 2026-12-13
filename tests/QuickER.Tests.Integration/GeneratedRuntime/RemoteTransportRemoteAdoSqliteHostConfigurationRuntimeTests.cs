@@ -670,14 +670,14 @@ public sealed class RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests(
     /// <summary>Before で、要求のトークンが取り消されるまで待つ Save フック</summary>
     private sealed class DelayingHook : ISaveHook<DocumentEntity>
     {
-        public async Task<bool> BeforeSaveAsync(
+        public async Task<SaveHookDecision> BeforeSaveAsync(
             DocumentEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         )
         {
             await Task.Delay(Timeout.Infinite, cancellationToken);
-            return true;
+            return SaveHookDecision.Proceed;
         }
     }
 
@@ -935,7 +935,7 @@ public sealed class RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests(
     /// <summary>Before で投げる Save フック（500 を起こす）</summary>
     private sealed class FailingHook : ISaveHook<DocumentEntity>
     {
-        public Task<bool> BeforeSaveAsync(
+        public Task<SaveHookDecision> BeforeSaveAsync(
             DocumentEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default

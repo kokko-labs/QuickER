@@ -127,7 +127,7 @@ public sealed class MarkAddedCascadeTests
         customer.MarkAdded(includeChildren: true);
 
         (await customers.SaveAsync(customer, cancellationToken: Ct))
-            .Should()
+            .Count.Should()
             .Be(4, "親 1 件＋注文 2 件＋プロフィール 1 件");
 
         (await new InMemoryOrderRepository(store).GetAllAsync(Ct)).Should().HaveCount(2);

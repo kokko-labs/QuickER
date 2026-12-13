@@ -106,7 +106,7 @@ var order1001 = new OrderEntity
 order1001.MarkAdded();
 
 // Save multiple aggregate roots in a single request (order 1000 = 3 records + order 1001 = 1 record).
-var savedCount = await orders.SaveAsync(new[] { order1000, order1001 });
+var savedCount = (await orders.SaveAsync(new[] { order1000, order1001 })).Count;
 Console.WriteLine(
     $"[2] Graph-saved 2 orders (one with 2 order lines) over HTTP in one request (records saved: {savedCount})."
 );

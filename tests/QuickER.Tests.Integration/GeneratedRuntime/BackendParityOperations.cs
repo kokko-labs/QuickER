@@ -154,7 +154,7 @@ public abstract record ParityOp
     public abstract Task<string> RunAsync(ParityBackend backend, CancellationToken ct);
 
     /// <summary>根の型に合うリモート面のリポジトリで、単一のグラフ保存を呼ぶ</summary>
-    protected static Task<int> SaveRootAsync(
+    protected static async Task<int> SaveRootAsync(
         ParityBackend backend,
         EntityBaseCore root,
         ParitySaveOptions options,
@@ -162,53 +162,23 @@ public abstract record ParityOp
     )
     {
         ParityHookRecorder.BeginSave(backend.Hooks);
+        var saveOptions = options.ToSaveOptions();
 
-        return root switch
-        {
-            CustomerEntity c => backend.Customers.SaveAsync(
-                c,
-                options.CascadeSave,
-                options.CascadeDelete,
-                options.InsertWhenUpdateMissing,
-                options.Mode,
-                ct
-            ),
-            OrderEntity o => backend.Orders.SaveAsync(
-                o,
-                options.CascadeSave,
-                options.CascadeDelete,
-                options.InsertWhenUpdateMissing,
-                options.Mode,
-                ct
-            ),
-            OrderLineEntity l => backend.Lines.SaveAsync(
-                l,
-                options.CascadeSave,
-                options.CascadeDelete,
-                options.InsertWhenUpdateMissing,
-                options.Mode,
-                ct
-            ),
-            ContactEntity c => backend.Contacts.SaveAsync(
-                c,
-                options.CascadeSave,
-                options.CascadeDelete,
-                options.InsertWhenUpdateMissing,
-                options.Mode,
-                ct
-            ),
-            EmployeeEntity e => backend
-                .Remote<IEmployeeRemoteRepository>()
-                .SaveAsync(
-                    e,
-                    options.CascadeSave,
-                    options.CascadeDelete,
-                    options.InsertWhenUpdateMissing,
-                    options.Mode,
-                    ct
-                ),
-            _ => throw new ArgumentException(root.GetType().Name, nameof(root)),
-        };
+        var saved = await (
+            root switch
+            {
+                CustomerEntity c => backend.Customers.SaveAsync(c, saveOptions, ct),
+                OrderEntity o => backend.Orders.SaveAsync(o, saveOptions, ct),
+                OrderLineEntity l => backend.Lines.SaveAsync(l, saveOptions, ct),
+                ContactEntity c => backend.Contacts.SaveAsync(c, saveOptions, ct),
+                EmployeeEntity e => backend
+                    .Remote<IEmployeeRemoteRepository>()
+                    .SaveAsync(e, saveOptions, ct),
+                _ => throw new ArgumentException(root.GetType().Name, nameof(root)),
+            }
+        );
+
+        return backend.Record(saved);
     }
 
     /// <summary>スロットの根を返す（無ければテストの書き誤り）</summary>
@@ -246,8 +216,21 @@ public sealed record ParitySaveOptions(
     bool CascadeSave = true,
     bool CascadeDelete = true,
     bool InsertWhenUpdateMissing = false,
-    ConcurrencyMode Mode = ConcurrencyMode.Optimistic
-);
+    ConcurrencyMode Mode = ConcurrencyMode.Optimistic,
+    bool RequireAllOperations = false
+)
+{
+    /// <summary>生成の保存の引数へ写したもの</summary>
+    public SaveOptions ToSaveOptions() =>
+        new()
+        {
+            CascadeSave = CascadeSave,
+            CascadeDelete = CascadeDelete,
+            InsertWhenUpdateMissing = InsertWhenUpdateMissing,
+            Mode = Mode,
+            RequireAllOperations = RequireAllOperations,
+        };
+}
 
 /// <summary>種まき（ほかの書き手が挿入する。比べる対象の操作ではない）</summary>
 public sealed record SeedOp(ParityRow Row) : ParityOp
@@ -670,16 +653,9 @@ public sealed record SaveManyOrdersOp(
         var options = Options ?? new();
         var roots = SlotNames.Select(s => (OrderEntity)Root(backend, s)).ToList();
         ParityHookRecorder.BeginSave(backend.Hooks);
-        var rows = await backend.Orders.SaveAsync(
-            roots,
-            options.CascadeSave,
-            options.CascadeDelete,
-            options.InsertWhenUpdateMissing,
-            options.Mode,
-            ct
-        );
+        var rows = await backend.Orders.SaveAsync(roots, options.ToSaveOptions(), ct);
 
-        return $"rows={rows}";
+        return $"rows={backend.Record(rows)}";
     }
 }
 
@@ -689,15 +665,26 @@ public sealed record SaveManyCustomersOp(IReadOnlyList<string> SlotNames) : Pari
     /// <summary>保存するグラフの形（乱数の列の途中の保存だけが書く）</summary>
     public ParityGraphShape Shape { get; init; }
 
+    /// <summary>保存の引数（null は既定。乱数の生成器は列の末尾の Save フックの手の全件必須だけを書く）</summary>
+    /// <remarks>
+    /// 公開のプロパティにしないのは、種の指紋の要約（公開のプロパティを名前の順に書く）を変えないため。乱数の生成器が書く全件必須は、
+    /// 同じ種の Save フックの規則の理由と同じ別の乱数の列から引くので、要約に載らなくても本流の列の変化は指紋に出る。
+    /// </remarks>
+    internal ParitySaveOptions? Options { get; init; }
+
     public override string Name => "SaveManyCustomers";
 
     public override async Task<string> RunAsync(ParityBackend backend, CancellationToken ct)
     {
         var roots = SlotNames.Select(s => (CustomerEntity)Root(backend, s)).ToList();
         ParityHookRecorder.BeginSave(backend.Hooks);
-        var rows = await backend.Customers.SaveAsync(roots, cancellationToken: ct);
+        var rows = await backend.Customers.SaveAsync(
+            roots,
+            Options?.ToSaveOptions(),
+            cancellationToken: ct
+        );
 
-        return $"rows={rows}";
+        return $"rows={backend.Record(rows)}";
     }
 }
 
