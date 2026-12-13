@@ -201,7 +201,6 @@ internal static partial class DialectDdlRows
                     e.Exact(
                         O.Lines,
                         "header",
-                        "generated-at",
                         "table t",
                         "column t.id int NOT NULL,",
                         "column t.v int NULL,",

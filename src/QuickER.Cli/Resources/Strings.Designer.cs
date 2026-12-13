@@ -480,6 +480,48 @@ namespace QuickER.Cli.Resources {
             }
         }
 
+        public static string Cli_Cmd_Ddl {
+            get {
+                return ResourceManager.GetString("Cli_Cmd_Ddl", resourceCulture);
+            }
+        }
+
+        public static string Cli_Opt_DdlOut {
+            get {
+                return ResourceManager.GetString("Cli_Opt_DdlOut", resourceCulture);
+            }
+        }
+
+        public static string Cli_Opt_DdlForce {
+            get {
+                return ResourceManager.GetString("Cli_Opt_DdlForce", resourceCulture);
+            }
+        }
+
+        public static string Cli_DdlOutputNotSql {
+            get {
+                return ResourceManager.GetString("Cli_DdlOutputNotSql", resourceCulture);
+            }
+        }
+
+        public static string Cli_DdlOutputExistsRefused {
+            get {
+                return ResourceManager.GetString("Cli_DdlOutputExistsRefused", resourceCulture);
+            }
+        }
+
+        public static string Cli_DdlGenerationFailed {
+            get {
+                return ResourceManager.GetString("Cli_DdlGenerationFailed", resourceCulture);
+            }
+        }
+
+        public static string Cli_DdlWritten {
+            get {
+                return ResourceManager.GetString("Cli_DdlWritten", resourceCulture);
+            }
+        }
+
         public static string Cli_Opt_ReverseForce {
             get {
                 return ResourceManager.GetString("Cli_Opt_ReverseForce", resourceCulture);

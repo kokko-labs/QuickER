@@ -79,6 +79,15 @@ For the editing operations in detail, see [ER diagram editing](er-editor.md).
 Choose the DDL from "Export" on the toolbar and save it over `samples/ec-order/EcOrder.sql`.
 The sample app recreates the database from this DDL every time it starts, so this alone propagates the schema change to the DB.
 
+The CLI writes the same file, byte for byte:
+
+```powershell
+dotnet run --project src/QuickER.Cli -- ddl `
+  --schema samples/ec-order/EcOrder.json `
+  --out samples/ec-order/EcOrder.sql `
+  --provider sqlite
+```
+
 ## 7. Generate the code
 
 Regenerate the C# code from the diagram with the CLI.

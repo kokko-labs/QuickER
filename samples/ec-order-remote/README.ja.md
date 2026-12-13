@@ -80,6 +80,16 @@ dotnet run --project src/QuickER.Cli -- generate `
 ```
 
 `GenerateRemoteServices` と `GenerateOpenApi` は `quicker.json` 側で指定済みで、本体生成物・サーバー生成物・OpenAPI の変換の 3 ファイルが同じ `--out` へ出力されます。
+
+DDL の `EcOrderRemote.sql` は次のコマンドで再生成します。
+
+```powershell
+dotnet run --project src/QuickER.Cli -- ddl `
+  --schema samples/ec-order-remote/EcOrderRemote.json `
+  --out samples/ec-order-remote/EcOrderRemote.sql `
+  --provider sqlite
+```
+
 ドリフトテストの再生成モードによる一括再生成の手順は [ec-order](../ec-order/README.ja.md) と共通です。
 
 ## 詳細ドキュメント

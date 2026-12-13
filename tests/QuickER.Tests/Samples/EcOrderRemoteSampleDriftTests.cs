@@ -1,11 +1,7 @@
 using System;
 using System.IO;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-using QuickER.Documents;
-using QuickER.Provider.Sqlite;
 using QuickER.Tests.GeneratedFixture;
-using QuickER.Tests.TestSupport.Engines;
 using Xunit;
 
 namespace QuickER.Tests.Samples;
@@ -23,9 +19,8 @@ namespace QuickER.Tests.Samples;
 /// （RemoteServiceFixtureDriftTests と同じ思想。サーバーファイルの出力が意図せず消える回帰を検知する）。
 /// </para>
 /// <para>
-/// テスト2（DDL）は同じ図から <see cref="SqliteDdlGenerator"/> の出力を照合する。DDL 先頭の
-/// <c>-- Generated at:</c> 行は <see cref="DateTime.Now"/> 由来で非決定的なため、両者を正規化してから比較する
-/// （この 1 行のみ除外。それ以外は完全一致）。名前付きクエリ定義は DDL に影響しない。
+/// テスト2（DDL）は同じ図から実 CLI の <c>quicker ddl</c>（README の案内と同じ形）が書いたバイトを照合する（BOM・改行まで）。
+/// DDL は生成の日時を持たないので、何も伏せずに比べる。
 /// </para>
 /// <para>
 /// 検証・再生成の実処理は既存フィクスチャと同じ <see cref="FixtureDriftHarness"/> の
@@ -49,12 +44,6 @@ public sealed class EcOrderRemoteSampleDriftTests
 
     /// <summary>チェックイン済み DDL のリポジトリ相対パス</summary>
     private const string DdlRepoPath = SampleDir + "/EcOrderRemote.sql";
-
-    /// <summary>DDL 先頭の非決定的な生成日時コメント行（正規化して比較から除外する）</summary>
-    private static readonly Regex GeneratedAtCommentLine = new(
-        @"^-- Generated at: .*$",
-        RegexOptions.Multiline
-    );
 
     /// <summary>
     /// テスト1: チェックイン済み生成コード 2 ファイル（本体＋リモートサーバー）が、実 CLI で
@@ -83,59 +72,14 @@ public sealed class EcOrderRemoteSampleDriftTests
         }
     }
 
-    /// <summary>
-    /// テスト2: チェックイン済み <c>EcOrderRemote.sql</c> が、<see cref="SqliteDdlGenerator"/> の再生成出力と一致する
-    /// （非決定的な生成日時コメント行のみ正規化して除外）
-    /// </summary>
-    /// <remarks>
-    /// DDL 先頭の <c>-- Generated at:</c> 行は <see cref="DateTime.Now"/> 由来で毎回変わるため、
-    /// <see cref="FixtureDriftHarness.VerifyOrRegeneratePackageSource"/>（厳密文字列一致）はそのまま使えない。
-    /// 検証モードでは生成日時行だけを固定文言へ正規化して比較し、再生成モードでは<b>実質差分
-    /// （生成日時行以外）があるときだけ</b>書き込む（EcOrderSampleDriftTests と同じ対称設計。
-    /// 検証が無視する差分は再生成でも作らない）。
-    /// </remarks>
+    /// <summary>テスト2: チェックイン済み <c>EcOrderRemote.sql</c> が、実 CLI の <c>quicker ddl</c> が書いたバイトと一致する</summary>
     [Fact(
-        DisplayName = "サンプル DDL EcOrderRemote.sql が SqliteDdlGenerator の再生成と一致する（ドリフト検知）"
+        DisplayName = "サンプル DDL EcOrderRemote.sql が実 CLI の quicker ddl の出力とバイトまで一致する（ドリフト検知）"
     )]
-    public void CommittedSampleDdl_MatchesRegeneratedOutput()
-    {
-        var document = JsonStorageService.Load(
-            SampleCliRunner.ResolveRepoRelativePath(SampleDir + "/EcOrderRemote.json")
+    public async Task CommittedSampleDdl_MatchesRegeneratedOutput() =>
+        FixtureDriftHarness.VerifyOrRegenerateRepoBytes(
+            await SampleCliRunner.GenerateDdlAsync(SampleDir, "EcOrderRemote.json"),
+            DdlRepoPath,
+            "サンプル DDL EcOrderRemote.sql が現在の実 CLI（quicker ddl）の出力と乖離しています。"
         );
-        var regenerated = new SqliteDdlGenerator().Build(document.Schema);
-        var ddlPath = SampleCliRunner.ResolveRepoRelativePath(DdlRepoPath);
-
-        var regenRequested = RegenerationRequest.IsRequested();
-
-        if (regenRequested)
-        {
-            RegenerateSampleDdl(ddlPath, regenerated);
-            return;
-        }
-
-        // 検証: 生成日時行のみ固定文言へ正規化して突き合わせる（それ以外は完全一致を要求）
-        var committed = File.ReadAllText(ddlPath);
-        Assert.Equal(NormalizeGeneratedAt(regenerated), NormalizeGeneratedAt(committed));
-    }
-
-    /// <summary>
-    /// 再生成モードで DDL を書き出す（実質差分がなければ書き込まず、既存の生成日時行を保持する）
-    /// </summary>
-    private static void RegenerateSampleDdl(string ddlPath, string regenerated)
-    {
-        if (
-            File.Exists(ddlPath)
-            && NormalizeGeneratedAt(File.ReadAllText(ddlPath)) == NormalizeGeneratedAt(regenerated)
-        )
-        {
-            return;
-        }
-
-        // 実質差分あり: 実際の生成日時入り DDL をそのまま書き込む（UTF-8 BOM なし・改行は生成器由来を保持）
-        File.WriteAllText(ddlPath, regenerated);
-    }
-
-    /// <summary>DDL の非決定的な生成日時行を固定文言へ正規化する（比較から実質除外する）</summary>
-    private static string NormalizeGeneratedAt(string ddl) =>
-        GeneratedAtCommentLine.Replace(ddl, "-- Generated at: (normalized)");
 }

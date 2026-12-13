@@ -89,6 +89,20 @@ internal static class TableRegistry
             ]
         ),
         new(
+            "DdlEntrances",
+            "DDL をファイルへ書く入口の表（直接・GUI の書き出し・CLI の quicker ddl・MCP の generate_ddl が 5 方言で同じバイトを書き、生成器が断る図では出力先を変えない・CLI と MCP の出力先の方針を隣の行で並べる＝拡張子・親フォルダ・1 行目の目印による上書きの判定と --force・図と方言の誤り・終わり方）",
+            [
+                "tests/QuickER.Tests/Cli/DdlEntranceRows.cs",
+                "tests/QuickER.Tests/Cli/DdlEntranceTests.cs",
+            ],
+            [
+                "src/QuickER.Provider/DdlScriptFile.cs",
+                "src/QuickER.Cli/CliApp.cs",
+                "src/QuickER.Cli/CodeGenToolSet.cs",
+                "src/QuickER.Gui/Services/DiagramExportService.cs",
+            ]
+        ),
+        new(
             "PostgreSqlQueryParameters",
             "PostgreSQL のクエリのパラメータの束縛し直しの表（date の列と時刻つきの値・time の列と範囲の外の値と IN のリストは値の型へ、入る値と書き込みのコマンド〔SaveChanges・ExecuteUpdate の SET〕と ExecuteDelete の条件は列の型のまま）",
             ["tests/QuickER.Tests/CodeGen.CSharp/PostgreSqlQueryParameterInterceptorTests.cs"],

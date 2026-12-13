@@ -29,7 +29,7 @@
   最大のドキュメントです。
   冒頭の目次が節を 6 つの群に分けています。
   基本の群を通読し、残りは使う機能の節だけを引いてください。
-- [CLI リファレンス（quicker）](cli.ja.md)：`quicker generate` / `scaffold` / `reverse` / `mcp` の各オプション、終了コード、設定ファイル `quicker.json` のキー、同梱サンプルの再生成。
+- [CLI リファレンス（quicker）](cli.ja.md)：`quicker generate` / `scaffold` / `ddl` / `reverse` / `mcp` の各オプション、終了コード、設定ファイル `quicker.json` のキー、同梱サンプルの再生成。
 
 ## AI と連携する
 

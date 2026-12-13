@@ -30,7 +30,7 @@ The two documents under "Start here" cover what QuickER is for and what one full
   By far the largest document.
   The table of contents at the top sorts its sections into six groups.
   Read the basics through, and reach for the other sections when you use the feature.
-- [CLI reference (quicker)](cli.md): `quicker generate`, `scaffold`, `reverse` and `mcp`, their options, the exit codes, the keys of the `quicker.json` settings file, and regenerating the bundled sample.
+- [CLI reference (quicker)](cli.md): `quicker generate`, `scaffold`, `ddl`, `reverse` and `mcp`, their options, the exit codes, the keys of the `quicker.json` settings file, and regenerating the bundled sample.
 
 ## AI integration
 
