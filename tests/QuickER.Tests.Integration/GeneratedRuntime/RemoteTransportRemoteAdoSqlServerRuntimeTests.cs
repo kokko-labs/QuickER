@@ -30,6 +30,12 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// 一方で、取り消しと重なっただけの別の失敗（DB の例外でないもの）と、取り消していない要求の DB のエラーは、
 /// 今までどおりサーバーの障害として記録されなければならない（取り消しの扱いが本物の障害を隠さないことの対照）。
 /// </para>
+/// <para>
+/// 取り消しは時間で掛けず、サーバーが見たい点に来た合図（SELECT がロックの待ちに入った・Save フックに入った）を
+/// 見てから掛ける。時間で掛けると、混んだ機械では取り消しがサーバーのその点より前（要求を送る前・本文を読む前・
+/// コマンドを送る前）に届き、表明が見たい形が起きずに全件の実行でだけ落ちる。合図が上限の間に届かなければ、
+/// 何が起きなかったかを名指しして失敗する。
+/// </para>
 /// </remarks>
 [Collection(SqlServerContainerCollection.Name)]
 [Trait("RequiresDocker", "true")]
@@ -132,6 +138,74 @@ public sealed class RemoteTransportRemoteAdoSqlServerRuntimeTests(
         }
     }
 
+    /// <summary>合図を待つ上限（混んだ機械でも届く長さ。届かなければ名指しで失敗する）</summary>
+    private static readonly TimeSpan SignalLimit = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// 要求の処理が、指定のセッションのロックを待つ SQL Server の要求になるまで待つ（取り消す時点の合図）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// サーバーの SELECT がロックの待ちに入ったことを <c>sys.dm_exec_requests</c> の <c>blocking_session_id</c> で見る。
+    /// この時点で SqlClient はコマンドを実行しているので、取り消しは実行中のコマンドの取り消しとして報告される。
+    /// </para>
+    /// <para>
+    /// 要求が先に終わったか、上限の間に待ちに入らなければ、何が起きたかを名指しして失敗する（黙って時間で取り消さない）。
+    /// </para>
+    /// </remarks>
+    private async Task WaitUntilBlockedByAsync(int blockingSessionId, Task pending)
+    {
+        await using var watcher = new SqlConnection(fixture.ConnectionString);
+        await watcher.OpenAsync(Ct);
+        await using var probe = watcher.CreateCommand();
+        probe.CommandText =
+            "SELECT COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id = @blocker";
+        probe.Parameters.AddWithValue("@blocker", blockingSessionId);
+        var deadline = DateTime.UtcNow + SignalLimit;
+
+        while (true)
+        {
+            if (pending.IsCompleted)
+            {
+                await pending;
+                Assert.Fail("サーバーの SELECT がロックの待ちに入る前に要求が終わった");
+            }
+
+            if ((int)(await probe.ExecuteScalarAsync(Ct))! > 0)
+            {
+                return;
+            }
+
+            if (DateTime.UtcNow > deadline)
+            {
+                Assert.Fail(
+                    $"サーバーの SELECT が {SignalLimit.TotalSeconds} 秒の間にロックの待ちに入らなかった"
+                );
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(20), Ct);
+        }
+    }
+
+    /// <summary>サーバーの合図を待つ（要求が先に終わったか、上限の間に届かなければ名指しで失敗する）</summary>
+    private static async Task WaitForSignalAsync(Task signal, Task pending, string failure)
+    {
+        var first = await Task.WhenAny(signal, pending, Task.Delay(SignalLimit, Ct));
+
+        if (first == signal)
+        {
+            return;
+        }
+
+        if (first == pending)
+        {
+            await pending;
+            Assert.Fail($"{failure}（合図の前に要求が終わった）");
+        }
+
+        Assert.Fail($"{failure}（{SignalLimit.TotalSeconds} 秒の間に合図が届かなかった）");
+    }
+
     /// <summary>エンジンのログとフックを出力へ書く（報告用）</summary>
     private void Describe(string label, Exception? failure)
     {
@@ -168,13 +242,18 @@ public sealed class RemoteTransportRemoteAdoSqlServerRuntimeTests(
             await lockCommand.ExecuteScalarAsync(Ct);
         }
 
+        // 取り消すのは、サーバーの SELECT がロックの待ちに入った（SqlClient がコマンドを実行している）のを見てから。
+        // 時間で取り消すと、混んだ機械ではサーバーがコマンドを送る前に取り消しが届き、SqlClient は実行前の取り消しを
+        // TaskCanceledException で報告する（この表明が見たい実行中の取り消しの SqlException にならない）
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        cancel.CancelAfter(TimeSpan.FromMilliseconds(500));
         Exception? failure = null;
+        var query = Gadgets.GetAllAsync(cancel.Token);
+        await WaitUntilBlockedByAsync(locker.ServerProcessId, query);
+        await cancel.CancelAsync();
 
         try
         {
-            await Gadgets.GetAllAsync(cancel.Token);
+            await query;
         }
         catch (Exception ex)
         {
@@ -204,7 +283,8 @@ public sealed class RemoteTransportRemoteAdoSqlServerRuntimeTests(
     )]
     public async Task NonDatabaseFailureDuringCancel_IsStillAFault()
     {
-        _saveHook = new FailingWhenCancelledHook();
+        var hook = new FailingWhenCancelledHook();
+        _saveHook = hook;
         await StartAsync();
 
         var gadget = new GadgetEntity
@@ -214,13 +294,17 @@ public sealed class RemoteTransportRemoteAdoSqlServerRuntimeTests(
         };
         gadget.MarkAdded();
 
+        // 取り消すのは、サーバーがフックに入ったのを見てから。時間で取り消すと、混んだ機械ではサーバーが要求の本文を
+        // 読む前・接続を開く前に取り消しが届き、フックが走らないまま切断として終わる（この対照が見たい失敗が起きない）
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        cancel.CancelAfter(TimeSpan.FromMilliseconds(500));
         Exception? failure = null;
+        var save = Gadgets.SaveAsync(gadget, cancellationToken: cancel.Token);
+        await WaitForSignalAsync(hook.Entered.Task, save, "サーバーが Save フックに入らなかった");
+        await cancel.CancelAsync();
 
         try
         {
-            await Gadgets.SaveAsync(gadget, cancellationToken: cancel.Token);
+            await save;
         }
         catch (Exception ex)
         {
@@ -240,12 +324,18 @@ public sealed class RemoteTransportRemoteAdoSqlServerRuntimeTests(
     /// <summary>要求が取り消されるまで待ち、取り消された後に DB の例外でない失敗を投げる Save フック</summary>
     private sealed class FailingWhenCancelledHook : ISaveHook<GadgetEntity>
     {
+        /// <summary>サーバーがフックに入った合図（テストはこれを見てから取り消す）</summary>
+        public TaskCompletionSource Entered { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public async Task<bool> BeforeSaveAsync(
             GadgetEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         )
         {
+            Entered.TrySetResult();
+
             try
             {
                 await Task.Delay(Timeout.Infinite, cancellationToken);

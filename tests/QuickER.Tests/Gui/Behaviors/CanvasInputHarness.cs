@@ -133,7 +133,7 @@ internal sealed class CanvasInputHarness : IBehaviorInputSource, IDisposable
         InputManager.Current.PostProcessInput += OnPostProcessInput;
         _initialMiniMap = vm.IsMiniMapEnabled;
         _inputScope = BehaviorInput.OverrideForTests(this);
-        _mouse = TestSupport.PhysicalMouseButtons.Isolate();
+        _input = TestSupport.PhysicalInputKeys.Isolate();
     }
 
     // ---------- 読み口の差し替え（IBehaviorInputSource） ----------
@@ -235,45 +235,46 @@ internal sealed class CanvasInputHarness : IBehaviorInputSource, IDisposable
     private readonly Queue<string> _recentSteps = new();
 
     /// <summary>
-    /// 合成の入力の間、利用者の実際のマウスのボタンを混ぜないスコープ（作るときにキーの状態の表のマウスのボタンを取り、
+    /// 合成の入力の間、利用者の実際のマウスのボタンと修飾キーを混ぜないスコープ（作るときにキーの状態の表のボタンと修飾キーを取り、
     /// 破棄で戻す。待ちと固定はこのスコープを通す）
     /// </summary>
-    private readonly TestSupport.PhysicalMouseButtons.Isolation _mouse;
+    private readonly TestSupport.PhysicalInputKeys.Isolation _input;
 
     /// <summary>
-    /// 入力を流す前に、このスレッドのキーの状態の表のマウスのボタンを「離れている」に固定するか（既定は固定する。
+    /// 入力を流す前に、このスレッドのキーの状態の表のマウスのボタンと修飾キーを「離れている」に固定するか（既定は固定する。
     /// 固定の自己検査が、外すと利用者の押下が混ざることを確かめるためだけに false にする）
     /// </summary>
-    internal bool PinsMouseButtons
+    internal bool PinsInputKeys
     {
-        get => _mouse.Pins;
-        set => _mouse.Pins = value;
+        get => _input.Pins;
+        set => _input.Pins = value;
     }
 
     /// <summary>
-    /// 種の始めと手の始めに、実際のマウスのボタンが離れるまで待つ処理（既定は
-    /// <see cref="TestSupport.PhysicalMouseButtons.WaitUntilReleased()"/>。待った時間を返す。固定の自己検査が、
+    /// 種の始めと手の始めに、実際のマウスのボタンと修飾キーが離れるまで待つ処理（既定は
+    /// <see cref="TestSupport.PhysicalInputKeys.WaitUntilReleased()"/>。待った時間を返す。固定の自己検査が、
     /// 待つ回数を数えるため・待った形を作るためだけに差し替える）
     /// </summary>
     internal Func<TimeSpan> WaitForPhysicalRelease
     {
-        get => _mouse.Wait;
-        set => _mouse.Wait = value;
+        get => _input.Wait;
+        set => _input.Wait = value;
     }
 
     /// <summary>
-    /// 手を流した直後に実際のマウスのボタンが押されているかを読む処理（既定は
-    /// <see cref="TestSupport.GuiFailureDiagnostics.AnyPhysicalButtonDown"/>。名指しの自己検査が、押されていた形を作るためだけに差し替える）
+    /// 手を流した直後に実際のマウスのボタンか修飾キーが押されているかを読む処理（既定は
+    /// <see cref="TestSupport.GuiFailureDiagnostics.AnyPhysicalInputKeyDown"/>。名指しの自己検査が、押されていた形を作るためだけに差し替える）
     /// </summary>
-    internal Func<bool> PhysicalButtonDown { get; set; } =
-        TestSupport.GuiFailureDiagnostics.AnyPhysicalButtonDown;
+    internal Func<bool> PhysicalInputKeyDown { get; set; } =
+        TestSupport.GuiFailureDiagnostics.AnyPhysicalInputKeyDown;
 
     /// <summary>
-    /// このスレッドのキーの状態の表のマウスのボタンを「離れている」にする。WPF のコントロール（ButtonBase・DataGrid）は
-    /// ビヘイビアと違って読み口の差し替えを通らず、実際のボタンをこの表から読むので、利用者がほかのアプリで押したボタンが
-    /// 合成の入力に混ざる。エンジンの前提（人が触らない状態）へ戻すために、入力を流すたびに直前で固定する
+    /// このスレッドのキーの状態の表のマウスのボタンと修飾キーを「離れている」にする。WPF のコントロール（ButtonBase・DataGrid）と
+    /// KeyBinding の照合は、ビヘイビアと違って読み口の差し替えを通らず、実際のボタンと修飾キーをこの表から読むので、利用者が
+    /// ほかのアプリで押したボタン・修飾キーが合成の入力に混ざる。エンジンの前提（人が触らない状態）へ戻すために、入力を流すたびに
+    /// 直前で固定する
     /// </summary>
-    private void PinMouseButtons() => _mouse.Pin();
+    private void PinInputKeys() => _input.Pin();
 
     /// <summary>
     /// 手を流した直後（表明の前）に呼ぶ処理（既定は無し。外からの乱れの名指しの自己検査が、手の途中でテストの窓を外から
@@ -303,14 +304,14 @@ internal sealed class CanvasInputHarness : IBehaviorInputSource, IDisposable
     /// <summary>流した手の数（このハーネスを作ってから）</summary>
     public int StepCount { get; private set; }
 
-    /// <summary>手を流した直後に、実際のマウスのボタンが押されていた手の数（利用者の本物の操作が混ざったかを数で見る）</summary>
-    public int PhysicalButtonSteps { get; private set; }
+    /// <summary>手を流した直後に、実際のマウスのボタンか修飾キーが押されていた手の数（利用者の本物の操作が混ざったかを数で見る）</summary>
+    public int PhysicalInputKeySteps { get; private set; }
 
-    /// <summary>実際のボタンが離れるまで待った回数と時間（緑の回でもテストの出力へ書き、待ったことを黙らせない）</summary>
+    /// <summary>実際のボタンと修飾キーが離れるまで待った回数と時間（緑の回でもテストの出力へ書き、待ったことを黙らせない）</summary>
     public string WaitSummary =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"実際のボタンが離れるまで待った {_mouse.WaitedCount} 回（計 {_mouse.Waited.TotalSeconds:0.0} 秒）"
+            $"実際のボタンと修飾キーが離れるまで待った {_input.WaitedCount} 回（計 {_input.Waited.TotalSeconds:0.0} 秒）"
         );
 
     // ---------- 1 種の実行 ----------
@@ -327,13 +328,13 @@ internal sealed class CanvasInputHarness : IBehaviorInputSource, IDisposable
         TestSupport.GuiFailureDiagnostics.Note("種の始め");
         _foreignForegroundAtStart = TestSupport.GuiFailureDiagnostics.ForeignForegroundChanges;
         _foreignDeactivationsAtStart = ForeignDeactivations;
-        _physicalButtonStepsAtStart = PhysicalButtonSteps;
-        _waitedCountAtStart = _mouse.WaitedCount;
-        _waitedAtStart = _mouse.Waited;
+        _physicalInputKeyStepsAtStart = PhysicalInputKeySteps;
+        _waitedCountAtStart = _input.WaitedCount;
+        _waitedAtStart = _input.Waited;
         var model = new CanvasInputModel();
 
         // 種の始めのクリックの前にも、実際のボタンが離れるまで待ってから固定する（押されていなければ待たない）
-        _mouse.WaitAndPin();
+        _input.WaitAndPin();
 
         if (BeginSeed() is { } start)
         {
@@ -391,13 +392,13 @@ internal sealed class CanvasInputHarness : IBehaviorInputSource, IDisposable
     /// <summary>この手の列の始めの、ハーネスの窓が外から非アクティブになった回数</summary>
     private int _foreignDeactivationsAtStart;
 
-    /// <summary>この手の列の始めの、実際のボタンが押されていた手の数</summary>
-    private int _physicalButtonStepsAtStart;
+    /// <summary>この手の列の始めの、実際のボタンか修飾キーが押されていた手の数</summary>
+    private int _physicalInputKeyStepsAtStart;
 
-    /// <summary>この手の列の始めの、実際のボタンが離れるまで待った回数</summary>
+    /// <summary>この手の列の始めの、実際のボタンと修飾キーが離れるまで待った回数</summary>
     private int _waitedCountAtStart;
 
-    /// <summary>この手の列の始めの、実際のボタンが離れるまで待った時間の合計</summary>
+    /// <summary>この手の列の始めの、実際のボタンと修飾キーが離れるまで待った時間の合計</summary>
     private TimeSpan _waitedAtStart;
 
     /// <summary>
@@ -413,19 +414,19 @@ internal sealed class CanvasInputHarness : IBehaviorInputSource, IDisposable
         return DescribeDisturbance(
             TestSupport.GuiFailureDiagnostics.ForeignForegroundChanges - _foreignForegroundAtStart,
             ForeignDeactivations - _foreignDeactivationsAtStart,
-            PhysicalButtonSteps - _physicalButtonStepsAtStart,
-            PinsMouseButtons,
-            _mouse.WaitedCount - _waitedCountAtStart,
-            _mouse.Waited - _waitedAtStart
+            PhysicalInputKeySteps - _physicalInputKeyStepsAtStart,
+            PinsInputKeys,
+            _input.WaitedCount - _waitedCountAtStart,
+            _input.Waited - _waitedAtStart
         );
     }
 
     /// <summary>外からの乱れの数から、名指しの文を組む（無ければ null。自己検査が文の形を確かめる）</summary>
     /// <param name="foreground">前面が別のプロセスのウィンドウへ移った回数</param>
     /// <param name="deactivated">ハーネスの窓がアクティブの行き来の手の外で非アクティブになった回数</param>
-    /// <param name="physical">実際のマウスのボタンが押されていた手の数</param>
+    /// <param name="physical">実際のマウスのボタンか修飾キーが押されていた手の数</param>
     /// <param name="pinned">キーの状態の表のボタンを離れているに固定していたか</param>
-    /// <param name="waitedCount">実際のボタンが離れるまで待った回数（種の始めと手の始め）</param>
+    /// <param name="waitedCount">実際のボタンと修飾キーが離れるまで待った回数（種の始めと手の始め）</param>
     /// <param name="waited">待った時間の合計</param>
     internal static string? DescribeDisturbance(
         int foreground,
@@ -453,7 +454,7 @@ internal sealed class CanvasInputHarness : IBehaviorInputSource, IDisposable
         if (physical > 0)
         {
             parts.Add(
-                $"実際のマウスのボタンが押されていた手 {physical} 個（表は離れているに固定{(pinned ? "" : "していない")}）"
+                $"実際のマウスのボタンか修飾キーが押されていた手 {physical} 個（表は離れているに固定{(pinned ? "" : "していない")}）"
             );
         }
 
@@ -462,7 +463,7 @@ internal sealed class CanvasInputHarness : IBehaviorInputSource, IDisposable
             parts.Add(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"実際のマウスのボタンが離れるまで {waitedCount} 回待った（計 {waited.TotalSeconds:0.0} 秒）"
+                    $"実際のマウスのボタンと修飾キーが離れるまで {waitedCount} 回待った（計 {waited.TotalSeconds:0.0} 秒）"
                 )
             );
         }
@@ -610,7 +611,7 @@ internal sealed class CanvasInputHarness : IBehaviorInputSource, IDisposable
         // 実際のボタンが離れるまで待ってから（押されていなければ待たない）、手の始めにも固定する。表は実際のボタンが
         // 変わると Windows が同期し直すので、押されている間に書いても漏れる。手の中の DoEvents で WPF が読む分も含め、
         // 入力を流す箇所でも毎回固定する
-        _mouse.WaitAndPin();
+        _input.WaitAndPin();
 
         if (Perform(step) is { } shape)
         {
@@ -650,9 +651,9 @@ internal sealed class CanvasInputHarness : IBehaviorInputSource, IDisposable
 
         StepCount++;
 
-        if (PhysicalButtonDown())
+        if (PhysicalInputKeyDown())
         {
-            PhysicalButtonSteps++;
+            PhysicalInputKeySteps++;
         }
 
         _recentSteps.Enqueue(
@@ -1647,7 +1648,7 @@ internal sealed class CanvasInputHarness : IBehaviorInputSource, IDisposable
                 ],
                 CultureInfo.InvariantCulture
             )!;
-        PinMouseButtons();
+        PinInputKeys();
         args.RoutedEvent = DragDrop.PreviewDropEvent;
         target.RaiseEvent(args);
 
@@ -1860,7 +1861,7 @@ internal sealed class CanvasInputHarness : IBehaviorInputSource, IDisposable
         }
 
         _keyDownHandled = null;
-        PinMouseButtons();
+        PinInputKeys();
         InputManager.Current.ProcessInput(args);
 
         // 処理済みにならなかった Space の押下だけが文字を生む（WM_CHAR の写し）
@@ -1910,7 +1911,7 @@ internal sealed class CanvasInputHarness : IBehaviorInputSource, IDisposable
 
     private void MouseButton(MouseButton button, bool down)
     {
-        PinMouseButtons();
+        PinInputKeys();
         var source = HitTarget();
         var preview = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, button)
         {
@@ -1933,7 +1934,7 @@ internal sealed class CanvasInputHarness : IBehaviorInputSource, IDisposable
 
     private void MouseMove()
     {
-        PinMouseButtons();
+        PinInputKeys();
         var source = HitTarget();
         var preview = new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
         {
@@ -1956,7 +1957,7 @@ internal sealed class CanvasInputHarness : IBehaviorInputSource, IDisposable
 
     private void MouseWheel(int delta)
     {
-        PinMouseButtons();
+        PinInputKeys();
         var source = HitTarget();
         var preview = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, delta)
         {
@@ -2285,8 +2286,8 @@ internal sealed class CanvasInputHarness : IBehaviorInputSource, IDisposable
         }
         finally
         {
-            // キーの状態の表のマウスのボタンを、ハーネスを作る前の値へ戻す（ほかの後始末が投げても戻す）
-            _mouse.Dispose();
+            // キーの状態の表のマウスのボタンと修飾キーを、ハーネスを作る前の値へ戻す（ほかの後始末が投げても戻す）
+            _input.Dispose();
         }
     }
 

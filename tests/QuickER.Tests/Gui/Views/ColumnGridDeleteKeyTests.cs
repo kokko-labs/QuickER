@@ -24,6 +24,12 @@ namespace QuickER.Tests.Gui.Views;
 /// 編集中の TextBox の処理が製品と同じ順に試される）。フォーカスに結果が左右されるので並列に走らせない
 /// （<see cref="TestSupport.WindowActivationTestCollection"/>）。
 /// </para>
+/// <para>
+/// 入力の束縛（<c>KeyBinding Key="Delete"</c>）は、合成のキーでも修飾キーの状態をスレッドのキーの状態の表から読み、修飾キーが
+/// 押されていれば一致しない。全件の実行中に利用者がほかのアプリで Ctrl などを押していると、Delete が列一覧の束縛を素通りして
+/// 列が消えずに落ちるので、キーを流す前に実際の修飾キーが離れるまで待ってから表を固定する
+/// （<see cref="TestSupport.PhysicalInputKeys"/>）。
+/// </para>
 /// </remarks>
 [Collection(TestSupport.WindowActivationTestCollection.Name)]
 public class ColumnGridDeleteKeyTests
@@ -133,16 +139,22 @@ public class ColumnGridDeleteKeyTests
             ?? throw new InvalidOperationException("名前のセルが見つからない");
     }
 
-    /// <summary>キーの押下をフォーカスのある要素へ流す（PreviewKeyDown → KeyDown の順に届く）</summary>
+    /// <summary>
+    /// キーの押下をフォーカスのある要素へ流す（PreviewKeyDown → KeyDown の順に届く）。流す前に、実際の修飾キーとボタンが
+    /// 離れるまで待ってからキーの状態の表で「離れている」に固定し、押下と解放の間も固定し直す（流し終えたら表を戻す）
+    /// </summary>
     private static void PressKey(Window window, Key key)
     {
         var source = PresentationSource.FromVisual(window)!;
+        using var input = TestSupport.PhysicalInputKeys.Isolate();
+        input.WaitAndPin();
         InputManager.Current.ProcessInput(
             new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key)
             {
                 RoutedEvent = Keyboard.PreviewKeyDownEvent,
             }
         );
+        input.Pin();
         InputManager.Current.ProcessInput(
             new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key)
             {

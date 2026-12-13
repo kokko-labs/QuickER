@@ -6,8 +6,8 @@ using System.Threading;
 namespace QuickER.Tests.TestSupport;
 
 /// <summary>
-/// テストが合成の入力を流す間、利用者の実際のマウスのボタンを混ぜない（押されている間は待ち、キーの状態の表の
-/// ボタンを「離れている」に固定する）
+/// テストが合成の入力を流す間、利用者の実際のマウスのボタンと修飾キーを混ぜない（押されている間は待ち、キーの状態の表の
+/// ボタンと修飾キーを「離れている」に固定する）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -15,24 +15,30 @@ namespace QuickER.Tests.TestSupport;
 /// マウスのボタンをスレッドのキーの状態の表から読む。テストが <c>InputManager.ProcessInput</c> や <c>RaiseEvent</c> で流す入力は
 /// 擬似でも、ボタンの状態は実際のマウスのものなので、全件の実行中に利用者がほかのアプリでボタンを押すと結果が変わる
 /// （<see cref="GuiFailureDiagnostics"/> の記録で、<c>Mouse.LeftButton=Pressed</c>・<c>GetAsyncKeyState(VK_LBUTTON)</c> の最上位ビットが
-/// 立っていたのを観測した＝製品の不具合ではない）。人が触らない状態（表のボタンが離れている）が、合成の入力を流すテストの前提。
+/// 立っていたのを観測した＝製品の不具合ではない）。人が触らない状態（表のボタンと修飾キーが離れている）が、合成の入力を流すテストの前提。
+/// </para>
+/// <para>
+/// 修飾キーも同じ：<c>Keyboard.Modifiers</c> は同じ表から読まれ、<c>KeyBinding</c> は合成のキーに修飾キーが一致することを求めるので、
+/// 利用者がほかのアプリで Ctrl などを押している間に流した合成の Delete は、修飾キーなしの束縛に一致しない
+/// （<see cref="PinnedInputKeyState"/>）。
 /// </para>
 /// <para>
 /// 合成の入力を流すテストは <see cref="Isolate"/> のスコープを持ち、入力を流す直前に <see cref="Isolation.WaitAndPin"/>
 /// （押されている間は待ってから固定）か <see cref="Isolation.Pin"/>（固定だけ。押下と解放の間などメッセージを処理させたくない所）を呼ぶ。
-/// 表は実際のボタンが変わると Windows が同期し直すので、押されている間に書いても漏れる（待つのはそのため）。
-/// 入れ忘れはソースの規則 <c>synthetic-input-mouse-isolation</c> が断る。
+/// 表は実際のボタン・キーが変わると Windows が同期し直すので、押されている間に書いても漏れる（待つのはそのため）。
+/// 入れ忘れはソースの規則 <c>synthetic-input-isolation</c> が断る。
 /// </para>
 /// <para>
 /// 待ち方：押されている間は待ち続け、<see cref="ReportInterval"/> ごとに経過をテストの出力と失敗の記録の時系列へ書く。
-/// 止まったままを防ぐ安全の上限（<see cref="SafetyLimit"/>）を過ぎたら、押されているボタンを名指しして失敗させる（スキップしない）。
-/// CI（環境変数 <c>CI</c> か <c>GITHUB_ACTIONS</c> が <c>true</c>）では人がボタンを押さないので待たず、押されていればその場で失敗させる。
-/// 押されていなければ 1 回読んで進むので、人が触らない回の結果と時間は変わらない。
+/// 止まったままを防ぐ安全の上限（<see cref="SafetyLimit"/>）を過ぎたら、押されているボタン・修飾キーを名指しして失敗させる（スキップしない）。
+/// CI（環境変数 <c>CI</c> か <c>GITHUB_ACTIONS</c> が <c>true</c>）では人が触らないので待たず、押されていればその場で失敗させる。
+/// 押されていなければ 1 回読んで進むので、人が触らない回の結果と時間は変わらない。待つのは、利用者がボタン・修飾キーを
+/// 押している間だけ（ほかのアプリでの Ctrl+C などの短い押下なら、待つのはその押下の間だけ）。
 /// </para>
 /// </remarks>
-internal static class PhysicalMouseButtons
+internal static class PhysicalInputKeys
 {
-    /// <summary>押されている間に待つ安全の上限（ボタンの固着・リモートデスクトップの状態の残りで止まったままにしないためだけのもの）</summary>
+    /// <summary>押されている間に待つ安全の上限（ボタン・キーの固着・リモートデスクトップの状態の残りで止まったままにしないためだけのもの）</summary>
     public static readonly TimeSpan SafetyLimit = TimeSpan.FromMinutes(5);
 
     /// <summary>待っている間に経過を書く間隔</summary>
@@ -44,22 +50,32 @@ internal static class PhysicalMouseButtons
     /// <summary>待ちの経過を測る単調な時計</summary>
     private static readonly Stopwatch Clock = Stopwatch.StartNew();
 
-    private const int VkLButton = 0x01;
-    private const int VkRButton = 0x02;
+    /// <summary>待つ間に見る実際のキー（仮想キーコードと名指しの名前。マウスの左右のボタンと、左右の Shift・Ctrl・Alt）</summary>
+    internal static readonly IReadOnlyList<(int VirtualKey, string Name)> WatchedKeys =
+    [
+        (0x01, "左ボタン"),
+        (0x02, "右ボタン"),
+        (0xA0, "左 Shift"),
+        (0xA1, "右 Shift"),
+        (0xA2, "左 Ctrl"),
+        (0xA3, "右 Ctrl"),
+        (0xA4, "左 Alt"),
+        (0xA5, "右 Alt"),
+    ];
 
     /// <summary>
-    /// 合成の入力を流す間のスコープを作る（作るときにこのスレッドの表のボタンの値を取り、破棄で戻す）
+    /// 合成の入力を流す間のスコープを作る（作るときにこのスレッドの表のボタンと修飾キーの値を取り、破棄で戻す）
     /// </summary>
     public static Isolation Isolate() => new();
 
     /// <summary>
-    /// 実際のマウスの左右のボタンがどちらも離されるまで待つ（待つ間は呼び出し元のスレッドのメッセージを処理する）。
+    /// 実際のマウスの左右のボタンと左右の修飾キーがどれも離されるまで待つ（待つ間は呼び出し元のスレッドのメッセージを処理する）。
     /// 安全の上限を過ぎても押されたままなら（CI ではその場で）テストを失敗させる
     /// </summary>
     /// <returns>待った時間（押されていなければ <see cref="TimeSpan.Zero"/>）</returns>
     public static TimeSpan WaitUntilReleased() =>
         WaitUntilReleased(
-            ReadPressedButton,
+            ReadPressedKeys,
             WaitPolicy.ForEnvironment(Environment.GetEnvironmentVariable),
             () => Clock.Elapsed,
             () =>
@@ -71,10 +87,10 @@ internal static class PhysicalMouseButtons
         );
 
     /// <summary>
-    /// 押されているボタンの名前を返す関数が null を返すまで、<paramref name="wait"/> を挟んで見直す
+    /// 押されているボタン・修飾キーの名前を返す関数が null を返すまで、<paramref name="wait"/> を挟んで見直す
     /// （単体テストで状態・時計・待ち方・報告先を差し替えるための形）
     /// </summary>
-    /// <param name="pressedButton">押されているボタンの名前（どれも離されていれば null）</param>
+    /// <param name="pressedKey">押されているボタン・修飾キーの名前（どれも離されていれば null）</param>
     /// <param name="policy">待つ上限と経過を書く間隔</param>
     /// <param name="clock">単調な時計（差を経過として読む）</param>
     /// <param name="wait">見直しの間に行う待ち</param>
@@ -82,7 +98,7 @@ internal static class PhysicalMouseButtons
     /// <returns>待った時間（押されていなければ <see cref="TimeSpan.Zero"/>）</returns>
     /// <exception cref="Xunit.Sdk.FailException">上限を過ぎても押されたまま（上限 0 ならその場で）</exception>
     internal static TimeSpan WaitUntilReleased(
-        Func<string?> pressedButton,
+        Func<string?> pressedKey,
         WaitPolicy policy,
         Func<TimeSpan> clock,
         Action wait,
@@ -93,7 +109,7 @@ internal static class PhysicalMouseButtons
         var nextReport = policy.ReportInterval;
         var waited = false;
 
-        while (pressedButton() is { } button)
+        while (pressedKey() is { } key)
         {
             var elapsed = clock() - start;
 
@@ -101,17 +117,17 @@ internal static class PhysicalMouseButtons
             {
                 Assert.Fail(
                     policy.Limit == TimeSpan.Zero
-                        ? $"実際のマウスのボタンが押されている（{button}）。CI では待たない。"
-                            + "押されている間は WPF のコントロールが合成の入力を正しく受けないので、ボタンを離してから実行し直す"
-                        : $"実際のマウスのボタンが押されたまま {policy.Limit.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture)} 秒を過ぎた（{button}）。"
-                            + "押されている間は WPF のコントロールが合成の入力を正しく受けないので、ボタンを離してから実行し直す"
+                        ? $"実際のマウスのボタンか修飾キーが押されている（{key}）。CI では待たない。"
+                            + "押されている間は WPF のコントロールが合成の入力を正しく受けないので、離してから実行し直す"
+                        : $"実際のマウスのボタンか修飾キーが押されたまま {policy.Limit.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture)} 秒を過ぎた（{key}）。"
+                            + "押されている間は WPF のコントロールが合成の入力を正しく受けないので、離してから実行し直す"
                 );
             }
 
             if (elapsed >= nextReport)
             {
                 report(
-                    $"実際のマウスのボタンが押されている間は待っている（{button}・経過 {elapsed.TotalSeconds.ToString("0", CultureInfo.InvariantCulture)} 秒・"
+                    $"実際のマウスのボタンか修飾キーが押されている間は待っている（{key}・経過 {elapsed.TotalSeconds.ToString("0", CultureInfo.InvariantCulture)} 秒・"
                         + $"{policy.Limit.TotalSeconds.ToString("0", CultureInfo.InvariantCulture)} 秒で失敗）"
                 );
                 nextReport += policy.ReportInterval;
@@ -131,15 +147,19 @@ internal static class PhysicalMouseButtons
         GuiFailureDiagnostics.Note(text);
     }
 
-    /// <summary>実際のマウスの左右のボタンのうち押されているもの（どちらも離されていれば null）</summary>
-    private static string? ReadPressedButton()
-    {
-        if (IsDown(VkLButton))
-        {
-            return "左ボタン";
-        }
+    /// <summary>実際のマウスの左右のボタンと左右の修飾キーのうち押されているもの（どれも離されていれば null）</summary>
+    private static string? ReadPressedKeys() => DescribePressed(IsDown);
 
-        return IsDown(VkRButton) ? "右ボタン" : null;
+    /// <summary>
+    /// 見るキー（<see cref="WatchedKeys"/>）のうち押されているものの名前を「・」で並べる（どれも離されていれば null。
+    /// 単体テストが押されている形を差し替えるための形）
+    /// </summary>
+    /// <param name="isDown">仮想キーが押されているかを読む関数</param>
+    internal static string? DescribePressed(Func<int, bool> isDown)
+    {
+        var pressed = WatchedKeys.Where(key => isDown(key.VirtualKey)).Select(key => key.Name);
+        var text = string.Join("・", pressed);
+        return text.Length == 0 ? null : text;
     }
 
     /// <summary>仮想キーが今押されているか（GetAsyncKeyState の最上位ビット）</summary>
@@ -190,7 +210,7 @@ internal static class PhysicalMouseButtons
     ///     乱れなしの失敗になる。</item>
     ///   <item>目印：固定・戻しが目印まで消す欠陥は、1 回ごとには外からの乱れと同じに見える。流し直した後、上限で名指しの赤になる
     ///     （上限の文に欠陥の読みも書く）。</item>
-    ///   <item>目印：目印は押下にしか置かないので、固定・戻しがボタンでないキーを押下にする欠陥は見えない。</item>
+    ///   <item>目印：目印は押下にしか置かないので、固定・戻しが固定するキーでないキーを押下にする欠陥は見えない。</item>
     ///   <item>目印：同期し直しが目印に及ばない乱れは乱れに数えない。そのとき左ボタンが乱れたなら、乱れなしの失敗として 1 回で赤になる。
     ///     破棄の直後に表を読む「元へ戻す」の表明も、戻してから読むまでの間に乱れたときは同じ。</item>
     /// </list>
@@ -290,7 +310,20 @@ internal static class PhysicalMouseButtons
             );
 
         /// <summary>
-        /// 固定ありの本体の、ボタンでないキーに触らないことの目印（書いた値は表の <see cref="MarkerVirtualKey"/> の押下。
+        /// 修飾キーの固定を外した対照（表に修飾キーの押下を書き、固定を外して流すと、修飾キーなしの <c>KeyBinding</c> が
+        /// 合成のキーに一致しなくなることを見る。書いた値は表の修飾キーの押下）
+        /// </summary>
+        public static TableCheck PressedModifierControl { get; } =
+            new(
+                "修飾キーの対照",
+                "表に修飾キーの押下が残っていたのに、固定を外しても修飾キーなしの KeyBinding が合成のキーに一致した"
+                    + "（外からの乱れなし＝修飾キーの固定の自己検査が効いていない）",
+                "修飾キーの対照の途中でキーの状態の表が同期し直され、表に書いた修飾キーの押下が消えた（外からの乱れ）。対照を流し直す",
+                "回流したが、どの回も途中で表に書いた修飾キーの押下が消えた（外からの乱れ。人が触らない状態で流し直す）"
+            );
+
+        /// <summary>
+        /// 固定ありの本体の、固定するキー（ボタンと修飾キー）でないキーに触らないことの目印（書いた値は表の <see cref="MarkerVirtualKey"/> の押下。
         /// 固定と戻しは書き直さないので、破棄の後に読む）
         /// </summary>
         public static TableCheck MarkerKey { get; } =
@@ -299,10 +332,10 @@ internal static class PhysicalMouseButtons
                 "目印のキーは表に残っていたのに、固定ありの本体の表明が外れた（外からの乱れなし）",
                 "固定ありの本体の途中でキーの状態の表が同期し直され、表に書いた目印のキーが消えた（外からの乱れ）。本体を流し直す",
                 "回流したが、どの回も固定ありの本体の途中で表に書いた目印のキーが消えた"
-                    + "（外からの乱れが続いたか、固定・戻しがボタンでないキーに触っている。人が触らない状態で流し直しても毎回消えるなら後者）"
+                    + "（外からの乱れが続いたか、固定・戻しが固定するキーでないキーに触っている。人が触らない状態で流し直しても毎回消えるなら後者）"
             );
 
-        /// <summary>目印に使うキー（VK_F24：ボタンでなく、普通は誰も押さないキー）</summary>
+        /// <summary>目印に使うキー（VK_F24：ボタンでも修飾キーでもなく、普通は誰も押さないキー）</summary>
         public const int MarkerVirtualKey = 0x87;
 
         /// <summary>乱れなしの失敗の文</summary>
@@ -327,29 +360,29 @@ internal static class PhysicalMouseButtons
         /// <param name="environment">環境変数を読む関数（単体テストで差し替える）</param>
         internal static WaitPolicy ForEnvironment(Func<string, string?> environment) =>
             IsTrue(environment("CI")) || IsTrue(environment("GITHUB_ACTIONS"))
-                ? new(TimeSpan.Zero, PhysicalMouseButtons.ReportInterval)
-                : new(SafetyLimit, PhysicalMouseButtons.ReportInterval);
+                ? new(TimeSpan.Zero, PhysicalInputKeys.ReportInterval)
+                : new(SafetyLimit, PhysicalInputKeys.ReportInterval);
 
         private static bool IsTrue(string? value) =>
             string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
-    /// 合成の入力を流す間のスコープ。作るときにこのスレッドの表のマウスのボタンの値を取り、破棄で戻す
+    /// 合成の入力を流す間のスコープ。作るときにこのスレッドの表のマウスのボタンと修飾キーの値を取り、破棄で戻す
     /// （例外の道でも <c>using</c> で戻す。二重の破棄では何もしない）
     /// </summary>
     internal sealed class Isolation : IDisposable
     {
-        private readonly MouseButtonKeyState.Saved _saved = MouseButtonKeyState.Capture();
+        private readonly PinnedInputKeyState.Saved _saved = PinnedInputKeyState.Capture();
         private bool _disposed;
 
         /// <summary>
-        /// 表のボタンを固定するか（既定は固定する。自己検査が、外すと利用者の押下が混ざることを確かめるためだけに false にする）
+        /// 表のボタンと修飾キーを固定するか（既定は固定する。自己検査が、外すと利用者の押下が混ざることを確かめるためだけに false にする）
         /// </summary>
         internal bool Pins { get; set; } = true;
 
         /// <summary>
-        /// 実際のボタンが離れるまで待つ処理（既定は <see cref="WaitUntilReleased()"/>。自己検査が、待つ回数を数えるため・
+        /// 実際のボタンと修飾キーが離れるまで待つ処理（既定は <see cref="WaitUntilReleased()"/>。自己検査が、待つ回数を数えるため・
         /// 待った形を作るためだけに差し替える）
         /// </summary>
         internal Func<TimeSpan> Wait { get; set; } = WaitUntilReleased;
@@ -360,7 +393,7 @@ internal static class PhysicalMouseButtons
         /// <summary>実際に待った時間の合計</summary>
         public TimeSpan Waited { get; private set; }
 
-        /// <summary>実際のボタンが離れるまで待ってから、表のボタンを「離れている」に固定する</summary>
+        /// <summary>実際のボタンと修飾キーが離れるまで待ってから、表のボタンと修飾キーを「離れている」に固定する</summary>
         public void WaitAndPin()
         {
             var waited = Wait();
@@ -374,16 +407,16 @@ internal static class PhysicalMouseButtons
             Pin();
         }
 
-        /// <summary>表のボタンを「離れている」に固定する（メッセージを処理しない）</summary>
+        /// <summary>表のボタンと修飾キーを「離れている」に固定する（メッセージを処理しない）</summary>
         public void Pin()
         {
             if (Pins)
             {
-                MouseButtonKeyState.Release();
+                PinnedInputKeyState.Release();
             }
         }
 
-        /// <summary>表のボタンを、スコープを作る前の値へ戻す</summary>
+        /// <summary>表のボタンと修飾キーを、スコープを作る前の値へ戻す</summary>
         public void Dispose()
         {
             if (_disposed)

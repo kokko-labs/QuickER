@@ -30,7 +30,7 @@ namespace QuickER.Tests.Gui.Behaviors;
 /// </para>
 /// <para>
 /// ボタン・チェックボックスは Space の解放でマウスのボタンをスレッドのキーの状態の表から読み、押されていれば Click も
-/// 切り替えもしない。利用者の実際のボタンを混ぜないよう、ウィンドウごとに <see cref="TestSupport.PhysicalMouseButtons.Isolate"/> の
+/// 切り替えもしない。利用者の実際のボタンを混ぜないよう、ウィンドウごとに <see cref="TestSupport.PhysicalInputKeys.Isolate"/> の
 /// スコープを持ち、Space の押下の前は押されている間待ってから表を「離れている」に固定し、ほかの入力の前は固定だけする
 /// （押下と解放の間にメッセージを処理させない）。
 /// </para>
@@ -48,7 +48,7 @@ public class CanvasViewportBehaviorSpaceKeyTests
         ScrollViewer Canvas,
         Button Button,
         CheckBox CheckBox,
-        TestSupport.PhysicalMouseButtons.Isolation Mouse
+        TestSupport.PhysicalInputKeys.Isolation Mouse
     )
     {
         /// <summary>ボタンの Click の回数</summary>
@@ -97,7 +97,7 @@ public class CanvasViewportBehaviorSpaceKeyTests
             canvas,
             button,
             checkBox,
-            TestSupport.PhysicalMouseButtons.Isolate()
+            TestSupport.PhysicalInputKeys.Isolate()
         );
         button.Click += (_, _) => testWindow.Clicks++;
 
@@ -115,7 +115,7 @@ public class CanvasViewportBehaviorSpaceKeyTests
     /// <summary>キーの押下か解放を、入力の経路（InputManager）へ流す</summary>
     /// <remarks>
     /// Space の押下の前には、実際のマウスのボタンが離されるまで待ってからキーの状態の表のボタンを「離れている」に固定する
-    /// （押されたままだと WPF のボタンは Space の解放で Click しない＝<see cref="TestSupport.PhysicalMouseButtons"/>）。
+    /// （押されたままだと WPF のボタンは Space の解放で Click しない＝<see cref="TestSupport.PhysicalInputKeys"/>）。
     /// ほかのキー（Space の解放を含む）の前は固定だけする（押下と解放の間にメッセージを処理させない）。パンを見るテストの
     /// Space も同じ経路を通す（離されていれば待たずに進むので、結果は変わらない）
     /// </remarks>

@@ -1009,8 +1009,8 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `rule:window-activation-markers` | tests/QuickER.Tests/AI.Chat/AiChatDialogApiKeyBoxTests.cs・tests/QuickER.Tests/Gui/Behaviors/CanvasViewportBehaviorSpaceKeyTests.cs・tests/QuickER.Tests/Gui/Views/PropertyPanelMemoEditTests.cs |
 | `rule:thread-pool-delivery-collection` | tests/QuickER.Tests/**/*.cs（除外 8 件） |
 | `rule:thread-pool-delivery-markers` | tests/QuickER.Tests/Gui/Services/DocumentFileWatcherTests.cs・tests/QuickER.Tests/Gui/Services/SingleInstanceGuardTests.cs・tests/QuickER.Tests/AI.UI/EngineShutdownTests.cs・tests/QuickER.Tests/AI.Chat/AiChatDialogForceCloseTests.cs・tests/QuickER.Tests/AI.Chat/ChatDialogRows.Shutdown.cs |
-| `rule:synthetic-input-mouse-isolation` | tests/QuickER.Tests/**/*.cs（除外 5 件） |
-| `rule:synthetic-input-markers` | tests/QuickER.Tests/Gui/Behaviors/CanvasInputHarness.cs・tests/QuickER.Tests/Gui/Behaviors/CanvasViewportBehaviorSpaceKeyTests.cs・tests/QuickER.Tests/Gui/Behaviors/DragBehaviorTests.cs |
+| `rule:synthetic-input-isolation` | tests/QuickER.Tests/**/*.cs（除外 4 件） |
+| `rule:synthetic-input-markers` | tests/QuickER.Tests/Gui/Behaviors/CanvasInputHarness.cs・tests/QuickER.Tests/Gui/Behaviors/CanvasViewportBehaviorSpaceKeyTests.cs・tests/QuickER.Tests/Gui/Behaviors/DragBehaviorTests.cs・tests/QuickER.Tests/Gui/Views/ColumnGridDeleteKeyTests.cs |
 | `rule:gui-test-foreground-activation` | tests/QuickER.Tests/**/*.cs |
 | `rule:wpf-main-window-creations` | tests/QuickER.Tests/**/*.cs |
 | `rule:direct-roslyn-parses` | tests/**/*.cs |

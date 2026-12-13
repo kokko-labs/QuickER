@@ -44,7 +44,7 @@ internal static partial class SourceRuleProbes
 
     private const string KeyArgsMarker = "new Key" + "EventArgs(";
 
-    private const string MouseIsolationCall = "PhysicalMouseButtons." + "Isolate(";
+    private const string InputIsolationCall = "PhysicalInputKeys." + "Isolate(";
 
     /// <summary>MainWindow の生成（綴りを割る）</summary>
     private const string MainWindowCreation = "new MainWindow" + "(";
@@ -403,8 +403,8 @@ internal static partial class SourceRuleProbes
             // 合成の入力の目印を含むのに部品の呼び出しの無いファイルを 1 件拾う（コメントの中の目印も・目印を 2 つ含んでも 1 件）。
             // 部品を呼ぶファイルと、目印の無いファイル（ClickEvent を直接発火するだけ）は拾わない
             new SourceRuleProbe(
-                "synthetic-input-mouse-isolation-forms",
-                "synthetic-input-mouse-isolation",
+                "synthetic-input-isolation-forms",
+                "synthetic-input-isolation",
                 [
                     new ProbeFile(
                         "Hit.cs",
@@ -415,7 +415,7 @@ internal static partial class SourceRuleProbes
                                 {{ProcessInputMarker}}({{KeyArgsMarker}}k, s, 0, Key.Space));
                         }
                         """,
-                        "実際のマウスのボタンを混ぜるおそれのある合成の入力"
+                        "実際のマウスのボタン・修飾キーを混ぜるおそれのある合成の入力"
                     ),
                     new ProbeFile(
                         "Comment.cs",
@@ -423,7 +423,7 @@ internal static partial class SourceRuleProbes
                         // raises {{MouseWheelArgsMarker}}...) indirectly
                         public class CommentTests { }
                         """,
-                        "実際のマウスのボタンを混ぜるおそれのある合成の入力"
+                        "実際のマウスのボタン・修飾キーを混ぜるおそれのある合成の入力"
                     ),
                     new ProbeFile(
                         "Isolated.cs",
@@ -432,7 +432,7 @@ internal static partial class SourceRuleProbes
                         {
                             public void Press(UIElement e)
                             {
-                                using var mouse = {{MouseIsolationCall}});
+                                using var mouse = {{InputIsolationCall}});
                                 mouse.WaitAndPin();
                                 e.RaiseEvent({{MouseButtonArgsMarker}}Mouse.PrimaryDevice, 0, MouseButton.Left));
                             }

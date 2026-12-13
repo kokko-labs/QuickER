@@ -53,6 +53,52 @@ public class GuiFailureDiagnosticsTests
         );
     }
 
+    /// <summary>
+    /// ［入力］は修飾キーを WPF の見え方・スレッドのキーの状態の表・実際の状態の 3 つで書く。表の左 Ctrl を押下にして記録すると、
+    /// WPF の見え方（表から読む）と表の列に左 Ctrl が出る（KeyBinding が合成のキーを素通りした失敗で、どの層に修飾キーが
+    /// 入っていたかを見分けるため）。実際の状態は作れないので、列があることだけを見る
+    /// </summary>
+    [Fact(DisplayName = "入力の区画は修飾キーを WPF の見え方・表・実際の状態で書く")]
+    public void Capture_WritesModifierKeysInThreeLayers()
+    {
+        const int LeftControl = 0xA2;
+        using var _ = GuiFailureDiagnostics.SuppressSinksForTests();
+        string? report = null;
+
+        RunSta(() =>
+        {
+            var original = PinnedInputKeyState.Capture();
+            var (window, button) = ShowTrackedWindow();
+
+            try
+            {
+                button.Focus();
+                DoEvents();
+
+                // 書いてから記録までメッセージを処理しない（処理すると Windows が表を実際の状態へ同期し直しうる）
+                PinnedInputKeyState.SetForTests(LeftControl, true);
+                GuiFailureDiagnostics.Capture(new InvalidOperationException("modifiers"));
+                report = GuiFailureDiagnostics.LastReport;
+            }
+            finally
+            {
+                original.Restore();
+                window.Close();
+            }
+        });
+
+        report
+            .Should()
+            .MatchRegex(
+                @"  Keyboard\.Modifiers=Control 表の修飾キー=左 Ctrl 実際の修飾キー=(なし|[^\r\n]+)\r?\n"
+            );
+        GuiFailureDiagnostics
+            .DescribeModifiers(key => key is 0xA1 or 0xA4)
+            .Should()
+            .Be("右 Shift・左 Alt", "左右の修飾キーを決まった順に名指しする");
+        GuiFailureDiagnostics.DescribeModifiers(_ => false).Should().Be("なし");
+    }
+
     [Fact(
         DisplayName = "Capture は false を返し、入力・ウィンドウ・前面・静的状態・時系列の区画を記録する"
     )]
