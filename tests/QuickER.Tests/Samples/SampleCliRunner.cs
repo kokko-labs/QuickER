@@ -124,6 +124,57 @@ internal static class SampleCliRunner
         }
     }
 
+    /// <summary>サンプルの DDL を実 CLI（<c>quicker ddl</c>）で一時フォルダへ書き、書いたバイトを返す</summary>
+    /// <remarks>
+    /// コマンドは各サンプルの README が案内する形（<c>ddl --schema … --out ….sql</c>。方言は図の対象 DBMS）。
+    /// 出力先だけを一時フォルダへ差し替える。
+    /// </remarks>
+    /// <param name="sampleDir">サンプルディレクトリ（リポジトリ相対）</param>
+    /// <param name="schemaFileName">サンプルディレクトリ直下の図 JSON のファイル名</param>
+    public static async Task<byte[]> GenerateDdlAsync(string sampleDir, string schemaFileName)
+    {
+        var outDir = Path.Combine(
+            Path.GetTempPath(),
+            "QuickERSampleDrift",
+            Guid.NewGuid().ToString("N")
+        );
+        var outFile = Path.Combine(outDir, "schema.sql");
+
+        try
+        {
+            var stdout = new StringWriter();
+            var stderr = new StringWriter();
+            var exitCode = await CliApp.InvokeAsync(
+                [
+                    "ddl",
+                    "--schema",
+                    ResolveRepoRelativePath(sampleDir + "/" + schemaFileName),
+                    "--out",
+                    outFile,
+                ],
+                stdout,
+                stderr
+            );
+
+            exitCode
+                .Should()
+                .Be(
+                    0,
+                    $"サンプル {sampleDir} の実 CLI の DDL は成功しなければならない。stderr: {stderr}"
+                );
+            stderr.ToString().Should().BeEmpty("サンプルの図は警告なしに DDL を書ける");
+
+            return File.ReadAllBytes(outFile);
+        }
+        finally
+        {
+            if (Directory.Exists(outDir))
+            {
+                Directory.Delete(outDir, recursive: true);
+            }
+        }
+    }
+
     /// <summary>
     /// 出力ディレクトリに実際に書き出されたファイルを、<b>書き出し順</b>で返す
     /// </summary>

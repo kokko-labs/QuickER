@@ -352,10 +352,8 @@ public static class CodeGenToolSet
             return (providerError!, false);
         }
 
-        // 生成器は GUI のエクスポート（DiagramExportService）と同一 API・同一符号化（BOM 付き UTF-8）。
-        // 書き込みは原子的に行い、途中で落ちても出力先を壊れた SQL で残さない
-        var ddl = provider.DdlGenerator.Build(document.Schema);
-        AtomicFile.WriteAllText(outFile, ddl, Encoding.UTF8);
+        // 書き方（生成器・BOM 付き UTF-8・原子的な書き込み）は GUI の書き出しと CLI の quicker ddl と同じ 1 か所
+        DdlScriptFile.Write(provider, document.Schema, outFile);
 
         var sb = new StringBuilder();
         AppendNewerFormatWarning(sb, document);
@@ -381,7 +379,7 @@ public static class CodeGenToolSet
     /// </remarks>
     private static string? ValidateDdlOutputPath(string outFile)
     {
-        if (!string.Equals(Path.GetExtension(outFile), ".sql", StringComparison.OrdinalIgnoreCase))
+        if (!DdlScriptFile.HasScriptExtension(outFile))
         {
             return $"out_file must be a path with a .sql extension: {outFile}. "
                 + "generate_ddl only writes SQL scripts and refuses to overwrite anything else.";

@@ -386,6 +386,15 @@ quicker scaffold `
   --out ./Generated
 ```
 
+ER モデルの DDL を SQL スクリプトへ書き出すには、`ddl` を使います。
+
+```powershell
+quicker ddl `
+  --schema diagram.json `
+  --out schema.sql `
+  --provider sqlserver
+```
+
 生成済みの C# コードから ER 図 JSON（スキーマのみ・layout キーなし）を復元するには、`reverse` を使います。
 
 ```powershell

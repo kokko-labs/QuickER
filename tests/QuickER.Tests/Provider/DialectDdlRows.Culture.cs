@@ -11,8 +11,8 @@ using P = QuickER.Tests.Provider.DialectDdlPaths;
 namespace QuickER.Tests.Provider;
 
 /// <summary>
-/// 書式のカルチャに依らない（DDL・同期スクリプト・生成日時の暦）。
-/// カルチャの比較と生成日時の暦は全行にかかる自動の照合が行うので、行は入力だけを組み、
+/// 書式のカルチャに依らない（DDL・同期スクリプト）。
+/// カルチャの比較は全行にかかる自動の照合が行うので、行は入力だけを組み、
 /// 例外を投げないことを期待に書く
 /// </summary>
 internal static partial class DialectDdlRows
@@ -179,16 +179,8 @@ internal static partial class DialectDdlRows
                 build
             );
 
-            // 生成日時の暦（西暦・yyyy-MM-dd HH:mm:ss）は自動の照合が見る。その行は日時の行の存在も期待する
-            yield return ddl.ExpectAll(e =>
-            {
-                e.NoException();
-
-                if (name == "generated-fixture")
-                {
-                    e.Lines("generated-at");
-                }
-            });
+            // DDL は生成の日時を持たないので、自動の照合はどのカルチャでもバイトまで比べる
+            yield return ddl.ExpectAll(e => e.NoException());
 
             yield return DialectDdlRow
                 .SyncDiff(

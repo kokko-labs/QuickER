@@ -3,6 +3,7 @@ using System.Windows.Media;
 using QuickER.Documents;
 using QuickER.Gui.Abstractions;
 using QuickER.Platform;
+using QuickER.Provider;
 using QuickER.Resources;
 
 namespace QuickER.Services;
@@ -168,11 +169,7 @@ internal sealed class DiagramExportService(
                 break;
 
             case DiagramExportFormat.Sql:
-                AtomicFile.WriteAllText(
-                    path,
-                    host.CurrentProvider.DdlGenerator.Build(host.BuildModel()),
-                    System.Text.Encoding.UTF8
-                );
+                DdlScriptFile.Write(host.CurrentProvider, host.BuildModel(), path);
                 break;
 
             case DiagramExportFormat.Mermaid:

@@ -76,6 +76,16 @@ dotnet run --project src/QuickER.Cli -- generate `
 ```
 
 `GenerateRemoteServices` and `GenerateOpenApi` are already set in `quicker.json`, and the main generated file, the server generated file and the OpenAPI transforms are written to the same `--out`.
+
+To regenerate the DDL `EcOrderRemote.sql`:
+
+```powershell
+dotnet run --project src/QuickER.Cli -- ddl `
+  --schema samples/ec-order-remote/EcOrderRemote.json `
+  --out samples/ec-order-remote/EcOrderRemote.sql `
+  --provider sqlite
+```
+
 The procedure for regenerating everything at once with the drift tests' regeneration mode is shared with [ec-order](../ec-order/README.md).
 
 ## Further documentation

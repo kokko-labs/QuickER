@@ -58,7 +58,7 @@ QuickER.Model → Dialects    意味モデル（方言の宣言だけを参照�
   ▲
 QuickER.CodeGen.CSharp    DB非依存のC#コード生成エンジン（Scriban・テンプレートは埋め込みリソース）
   ▲
-QuickER.Provider     DB抽象化の共通基盤（DdlGeneratorBase、インポータ共有部品）
+QuickER.Provider → CodeGen.CSharp, Model, Platform    DB抽象化の共通基盤（DdlGeneratorBase、インポータ共有部品、DDL のスクリプトファイルの書き出し DdlScriptFile）
   ▲
 QuickER.Provider.SqlServer / Provider.PostgreSql / Provider.MySql / Provider.Oracle / Provider.Sqlite    方言プロバイダ（5実装で対称構造）
   ▲
@@ -70,7 +70,7 @@ QuickER.Mcp.Tools → Model, Document, Mcp, CodeGen.CSharp    ファイルベー
 QuickER.AI       → Model, Settings, Mcp, Platform    AIチャットエンジン共通基盤 AI/MCP/ASP.NET Core（WPF非依存。VM操作は IErDiagramToolHost 経由でアプリ側）
 QuickER.Dialects     方言の宣言（方言名 DialectNames・識別子の長さの上限 IdentifierLengthLimits・MySQL のファイル名の符号化・図で表せない定義の種類 UnsupportedDefinitionKind と方言ごとの宣言 DialectDeclarations と機能ごとの扱い UnsupportedTreatments・スキーマで修飾されたテーブル名の分け方 SchemaQualifiedName・表を作る文が黙って捨てる一意制約 CreateTableUniqueConstraints・双方向同期の補助の物の名前の前置き SyncAuxiliaryNames。依存ゼロ・net10.0。Model と Mcp が参照し、他は推移的に見る）
 QuickER.Settings → Platform    設定 JSON の汎用永続化ストア JsonSettingsStore<T>（net10.0。AI / CodeGen.UI / Gui が参照）
-QuickER.Platform     OS との境界（原子的ファイル書き込み AtomicFile・書き出しの文字コード TextEncodings・保存先と一時フォルダ AppDataPaths。依存ゼロ・net10.0。Settings / Document / Db.UI / Cli / AI / AI.UI / AI.Chat / AI.Mock / CodeGen.CSharp / Gui が参照）
+QuickER.Platform     OS との境界（原子的ファイル書き込み AtomicFile・書き出しの文字コード TextEncodings・保存先と一時フォルダ AppDataPaths。依存ゼロ・net10.0。Settings / Document / Db.UI / Cli / AI / AI.UI / AI.Chat / AI.Mock / CodeGen.CSharp / Provider / Gui が参照）
 QuickER.CodeReverse.CSharp → Model, Provider    C# リバース取込のパーサ（Roslyn 構文解析のみ・コンパイル/アセンブリ読込なし。Roslyn 依存はこのプロジェクトへ隔離。Cli と CodeGen.UI が参照）
 QuickER.Extensibility → Model, Provider    フィーチャーモジュール契約（IFeatureModule / FeatureToolbarItem / IErDiagramHost。WPF 非依存・net10.0）
 QuickER.Gui.Common   → Gui.Abstractions    汎用 WPF 部品（MessageBoxDialogService / WpfFileDialogService / PasswordBoxBehavior / InformationDetailsDialog）
@@ -174,6 +174,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **同期の計画は同期後の事実を `PostSyncSchema` からだけ求め、どの時点の並びから求めるか（`PlanStage`）を呼び出しに書き、時点は 1 つへそろえない**：段ごとに求め直すと同じ材料の求め方が割れ、時点で答えの変わる材料（外す一意制約・同期後の一意制約・項目が外す外部キー）を違う時点の並びから読むと計画が変わる。→ `src/QuickER.Provider/CLAUDE.md`「同期後の状態と時点」
 - **QuickER.Provider*（取込を除く）は列の NULL 許容の印（`Column.IsNullable`）を直接読まず `ColumnNullability.AllowsNull` を通し、差分・計画・同期スクリプト・DDL の注記は図の主キーの列の印に依らない**：図は主キーの列に印を持てる（図のファイルの手書き）ので、印を読むと同じ実効の図から違う計画を作る（偽の除外・前寄せの漏れ・SQLite の再構築の NULL 許容の列・注記の漏れ）。→ `src/QuickER.Provider/CLAUDE.md`「主キーの列の NULL 許容」
 - **生成 SQL の固定文は英語が正本**：→ `src/QuickER.Provider/CLAUDE.md`「生成 SQL の固定文」
+- **DDL をファイルへ書く入口（GUI の書き出し・CLI の `quicker ddl`・MCP の `generate_ddl`）は `DdlScriptFile.Write` を通し、CLI は 1 行目が目印のファイルだけを上書きする**：写すと入口ごとに文字コード・BOM が割れて同じ図の DDL のバイトが変わり、目印の比べ方を緩めると手で書いた SQL を黙って上書きする。→ `src/QuickER.Provider/CLAUDE.md`「DDL のスクリプトファイルの書き出し（DdlScriptFile）」
 - **制約名の安全化と既定名の正本は Model の `ConstraintNames`、識別子は 5 方言対称に分割クォートする**：方言側に写しを置くと DDL と同期の名前が割れる。→ `src/QuickER.Provider/CLAUDE.md`「制約名の正本と識別子の分割クォート」
 - **SQL の信頼境界（動的 SQL の二段エスケープ・`--` コメントは `SqlComment.Sanitize`・型は `SqlTypeText`・名前の入口検証）**：外すと名前 1 つで同期が壊れるか別の表の制約を外す。→ `src/QuickER.Provider/CLAUDE.md`「SQL の信頼境界」「利用者が付けた名前の上限」（C# 側は `src/QuickER.CodeGen.CSharp/CLAUDE.md`「名前・型文字列の信頼境界（C# 生成側）」）
 - **利用者が付けた名前は縮めずに DDL・同期の入口で上限と表せない文字を断る**：名前を拾い忘れた種類だけが黙って DB に届く。→ `src/QuickER.Provider/CLAUDE.md`「利用者が付けた名前の上限」

@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Globalization;
 using System.Reflection;
-using System.Text.RegularExpressions;
 using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
@@ -42,24 +41,14 @@ internal sealed record DdlOutcome(
 /// <remarks>
 /// <para>
 /// 期待の照合に加えて、より強い自動の照合を全行に掛ける：
-/// (1) 書式のカルチャ（<see cref="CultureScope.Cultures"/>）で作り直した出力がインバリアントと同じ（生成日時の数字は伏せる）で、
-/// 生成日時の年が西暦（現在の年 ±1）。
+/// (1) 書式のカルチャ（<see cref="CultureScope.Cultures"/>）で作り直した出力がインバリアントと同じ（DDL は生成の日時を持たないので、
+/// 何も伏せずに比べる）。
 /// (2) 入力（図・項目）の名前・型・説明に CJK が無ければ、出力に CJK が無い（固定文は英語）。
 /// (3) 扱いの行は、方言ごとに手で書いた扱いが扱いの表（<see cref="UnsupportedTreatments"/>）と一致する。
 /// </para>
 /// </remarks>
 internal static class DialectDdlRunner
 {
-    private static readonly Regex GeneratedAt = new(
-        "^-- Generated at: .*$",
-        RegexOptions.Multiline | RegexOptions.CultureInvariant
-    );
-
-    private static readonly Regex GeneratedAtYear = new(
-        "^-- Generated at: (?<year>[0-9]{4})-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$",
-        RegexOptions.Multiline | RegexOptions.CultureInvariant
-    );
-
     /// <summary>行を 1 方言で流して照合し、問題を返す（無ければ空）</summary>
     /// <param name="row">行</param>
     /// <param name="dialect">方言</param>
@@ -295,7 +284,7 @@ internal static class DialectDdlRunner
         return true;
     }
 
-    /// <summary>自動の照合 (1)：書式のカルチャに依らない・生成日時は西暦</summary>
+    /// <summary>自動の照合 (1)：書式のカルチャに依らない（DDL は生成の日時を持たないので、バイトまでそろう）</summary>
     private static IEnumerable<string> CultureProblems(
         DialectDdlCase row,
         string dialect,
@@ -304,7 +293,6 @@ internal static class DialectDdlRunner
     {
         var adapter = DialectDdlAxis.Get(dialect);
         var problems = new List<string>();
-        var year = DateTime.Now.Year;
 
         string Produce()
         {
@@ -314,33 +302,7 @@ internal static class DialectDdlRunner
                 var raw = NormalizeLineEndings(
                     DialectDdlRunner.Produce(input, adapter, out var warnings)
                 );
-                var match = GeneratedAtYear.Match(raw);
-
-                // DDL は必ず生成日時の行を持つ（行が無いと暦の照合が黙って通る）
-                if (input is ErDiagram && !GeneratedAt.IsMatch(raw))
-                {
-                    problems.Add(
-                        $"[自動・カルチャ] {CultureInfo.CurrentCulture.Name} の DDL に生成日時の行が無い"
-                    );
-                }
-
-                if (GeneratedAt.IsMatch(raw))
-                {
-                    var produced = match.Success
-                        ? int.Parse(match.Groups["year"].Value, CultureInfo.InvariantCulture)
-                        : -1;
-
-                    if (Math.Abs(produced - year) > 1)
-                    {
-                        problems.Add(
-                            $"[自動・カルチャ] {CultureInfo.CurrentCulture.Name} の生成日時が西暦の yyyy-MM-dd HH:mm:ss でない：{GeneratedAt.Match(raw).Value}"
-                        );
-                    }
-                }
-
-                return GeneratedAt.Replace(raw, "-- Generated at: (masked)")
-                    + "\n"
-                    + string.Join("\n", warnings);
+                return raw + "\n" + string.Join("\n", warnings);
             }
             catch (Exception ex) when (ex is not DdlRowDeclarationException)
             {
@@ -358,7 +320,7 @@ internal static class DialectDdlRunner
         return problems.Distinct();
     }
 
-    /// <summary>改行を LF にそろえる（生成日時の行の照合は行末で区切る）</summary>
+    /// <summary>改行を LF にそろえる（カルチャの違いを行で読む）</summary>
     private static string NormalizeLineEndings(string text) =>
         text.Replace("\r\n", "\n", StringComparison.Ordinal);
 

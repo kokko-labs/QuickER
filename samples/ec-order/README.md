@@ -52,6 +52,15 @@ dotnet run --project src/QuickER.Cli -- generate `
 
 Adding `--generate-api-docs` also outputs the API reference Markdown `EcOrder.g.md` with the same base name as `EcOrder.g.cs` (subject to the drift tests).
 
+To regenerate the DDL `EcOrder.sql`:
+
+```powershell
+dotnet run --project src/QuickER.Cli -- ddl `
+  --schema samples/ec-order/EcOrder.json `
+  --out samples/ec-order/EcOrder.sql `
+  --provider sqlite
+```
+
 ### Regenerate everything at once with the drift tests' regeneration mode
 
 `EcOrderSampleDriftTests` verifies that the checked-in generated artifacts are byte-identical to what the real CLI regenerates via the same path.

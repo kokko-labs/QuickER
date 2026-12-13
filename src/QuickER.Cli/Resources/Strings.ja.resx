@@ -289,6 +289,27 @@
   <data name="Cli_ReverseWritten" xml:space="preserve">
     <value>ER 図を書き出しました: {0}</value>
   </data>
+  <data name="Cli_Cmd_Ddl" xml:space="preserve">
+    <value>ER 図 JSON の DDL（SQL）をファイルへ書き出す</value>
+  </data>
+  <data name="Cli_Opt_DdlOut" xml:space="preserve">
+    <value>出力する SQL スクリプトファイル（拡張子 .sql。親フォルダが無ければ作る）</value>
+  </data>
+  <data name="Cli_Opt_DdlForce" xml:space="preserve">
+    <value>出力先のファイルが QuickER の生成した DDL でなくても上書きする</value>
+  </data>
+  <data name="Cli_DdlOutputNotSql" xml:space="preserve">
+    <value>出力先は拡張子 .sql のファイルにしてください。何も書きませんでした: {0}</value>
+  </data>
+  <data name="Cli_DdlOutputExistsRefused" xml:space="preserve">
+    <value>出力先のファイルが既にあり、QuickER の生成した DDL ではないため、何も書きませんでした: {0}。ddl が上書きするのは 1 行目が「{1}」のファイルだけです。別の出力先を選ぶか、上書きする場合は --force を付けて再実行してください。</value>
+  </data>
+  <data name="Cli_DdlGenerationFailed" xml:space="preserve">
+    <value>DDL を生成できなかったため、何も書きませんでした: {0}</value>
+  </data>
+  <data name="Cli_DdlWritten" xml:space="preserve">
+    <value>{0} の DDL を書き出しました: {1}</value>
+  </data>
   <data name="Cli_Opt_ReverseForce" xml:space="preserve">
     <value>出力先のファイルが既にあっても上書きする（このバージョンの対応より新しいフォーマットの図も含む）</value>
   </data>

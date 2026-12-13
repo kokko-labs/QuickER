@@ -12,8 +12,8 @@ using QuickER.Provider.SqlServer;
 namespace QuickER.Cli;
 
 /// <summary>
-/// quicker CLI のエントリポイント。<c>generate</c>（ER図JSON→コード）・<c>scaffold</c>（DB直結→コード）・
-/// <c>reverse</c>（C#→ER図）・<c>mcp</c>（stdio MCP サーバ）のサブコマンドを提供する
+/// quicker CLI のエントリポイント。<c>generate</c>（ER図JSON→コード）・<c>ddl</c>（ER図JSON→DDL）・
+/// <c>scaffold</c>（DB直結→コード）・<c>reverse</c>（C#→ER図）・<c>mcp</c>（stdio MCP サーバ）のサブコマンドを提供する
 /// </summary>
 public static class CliApp
 {
@@ -42,6 +42,7 @@ public static class CliApp
     {
         var root = new RootCommand(Strings.Cli_RootDescription);
         root.Subcommands.Add(BuildGenerateCommand(stdout, stderr));
+        root.Subcommands.Add(BuildDdlCommand(stdout, stderr));
         root.Subcommands.Add(BuildScaffoldCommand(stdout, stderr));
         root.Subcommands.Add(BuildReverseCommand(stdout, stderr));
         root.Subcommands.Add(BuildMcpCommand());
@@ -165,18 +166,59 @@ public static class CliApp
         CancellationToken cancellationToken
     )
     {
-        // schema 存在チェックはプロバイダ解決より前に行う（現状の検証順序を保存する）
+        if (LoadDiagramForProvider(schemaFile, providerName, stderr) is not { } loaded)
+        {
+            return Task.FromResult(1);
+        }
+
+        var (diagram, resolvedProviderName) = loaded;
+
+        return GenerationExecutor.RunAsync(
+            resolvedProviderName,
+            output,
+            config,
+            parseResult,
+            generation,
+            force,
+            stdout,
+            stderr,
+            // 図は読込済み（方言の既定を決めるため先に読んだ）。プロバイダは使わないため受け取るだけ
+            (_, _) => Task.FromResult<ErDiagram?>(diagram),
+            cancellationToken
+        );
+    }
+
+    /// <summary>図を読み込み、使うプロバイダの名前を決める（図を入力に取る generate と ddl が共有する前半。失敗は null）</summary>
+    /// <remarks>
+    /// <para>
+    /// 順は「図のファイルがあるか → 図の読込 → プロバイダの名前（明示か図の対象 DBMS）→ 図の対象 DBMS が未対応なら断る →
+    /// 図と違う方言の警告」。失敗は stderr へ書いてから null を返す（呼び出し側は終了コード 1）。
+    /// </para>
+    /// <para>
+    /// 明示した未対応の名前は断らずに返す（呼び出し側のプロバイダ解決が、登録済みの名前を並べた誤りとして報告する）。
+    /// </para>
+    /// </remarks>
+    /// <param name="schemaFile">図のファイル</param>
+    /// <param name="providerName"><c>--provider</c> の値（未指定は null）</param>
+    /// <param name="stderr">標準エラー</param>
+    private static (ErDiagram Diagram, string ProviderName)? LoadDiagramForProvider(
+        FileInfo schemaFile,
+        string? providerName,
+        TextWriter stderr
+    )
+    {
+        // schema 存在チェックはプロバイダ解決より前に行う
         if (!schemaFile.Exists)
         {
             stderr.WriteLine(string.Format(Strings.Cli_SchemaFileNotFound, schemaFile.FullName));
-            return Task.FromResult(1);
+            return null;
         }
 
         var diagram = LoadSchemaDiagram(schemaFile, stderr);
 
         if (diagram is null)
         {
-            return Task.FromResult(1);
+            return null;
         }
 
         var resolvedProviderName = GenerationExecutor.ResolveProviderName(providerName, diagram);
@@ -196,7 +238,7 @@ public static class CliApp
                 )
             );
 
-            return Task.FromResult(1);
+            return null;
         }
 
         // 図と違う方言を明示したときは、型を変換せずに生成することを警告する（生成は続ける）。
@@ -233,19 +275,7 @@ public static class CliApp
             }
         }
 
-        return GenerationExecutor.RunAsync(
-            resolvedProviderName,
-            output,
-            config,
-            parseResult,
-            generation,
-            force,
-            stdout,
-            stderr,
-            // 図は読込済み（方言の既定を決めるため先に読んだ）。プロバイダは使わないため受け取るだけ
-            (_, _) => Task.FromResult<ErDiagram?>(diagram),
-            cancellationToken
-        );
+        return (diagram, resolvedProviderName);
     }
 
     /// <summary>保存形式の ER 図 JSON を読み込み、意味モデル（<see cref="ErDiagram"/>）を返す</summary>
@@ -597,6 +627,134 @@ public static class CliApp
         JsonStorageService.SaveAtomic(output.FullName, document);
 
         stdout.WriteLine(string.Format(Strings.Cli_ReverseWritten, output.FullName));
+
+        return 0;
+    }
+
+    // ---------------- ddl ----------------
+
+    private static Command BuildDdlCommand(TextWriter stdout, TextWriter stderr)
+    {
+        var schema = new Option<FileInfo>("--schema")
+        {
+            Description = Strings.Cli_Opt_Schema,
+            Required = true,
+        };
+        var output = new Option<FileInfo>("--out")
+        {
+            Description = Strings.Cli_Opt_DdlOut,
+            Required = true,
+        };
+
+        // 既定値を持たせない（未指定＝図の対象 DBMS を使う。generate と同じ規則）
+        var provider = new Option<string>("--provider")
+        {
+            Description = Strings.Cli_Opt_GenerateProvider,
+        };
+        var force = new Option<bool>("--force") { Description = Strings.Cli_Opt_DdlForce };
+
+        var command = new Command("ddl", Strings.Cli_Cmd_Ddl) { schema, output, provider, force };
+
+        command.SetAction(parseResult =>
+            RunDdl(
+                parseResult.GetValue(schema)!,
+                parseResult.GetValue(output)!,
+                parseResult.GetValue(provider),
+                parseResult.GetValue(force),
+                stdout,
+                stderr
+            )
+        );
+
+        return command;
+    }
+
+    /// <summary>図の DDL を方言の生成器で組み立て、<c>.sql</c> のファイルへ書く</summary>
+    /// <remarks>
+    /// <para>
+    /// 書き方は GUI の書き出しと MCP の <c>generate_ddl</c> と同じ <see cref="DdlScriptFile.Write"/>（同じ図・方言・OS なら
+    /// 同じバイト）。CLI の入口の方針は、拡張子は <c>.sql</c> だけ・親フォルダを作る・既にあるファイルは 1 行目が
+    /// QuickER の DDL の目印のときだけ上書きする（ほかは <c>--force</c> が要る）。
+    /// </para>
+    /// <para>
+    /// 終了コードは、成功 0・失敗一般 1（図のファイルが無い・読めない・拡張子・プロバイダ・生成器が図を断った）・
+    /// 上書きを断った 2（generate・reverse と同じ値＝スクリプトが失敗一般と区別できる）。どの失敗でも出力先には触れない。
+    /// </para>
+    /// </remarks>
+    private static int RunDdl(
+        FileInfo schemaFile,
+        FileInfo output,
+        string? providerName,
+        bool force,
+        TextWriter stdout,
+        TextWriter stderr
+    )
+    {
+        if (!DdlScriptFile.HasScriptExtension(output.FullName))
+        {
+            stderr.WriteLine(string.Format(Strings.Cli_DdlOutputNotSql, output.FullName));
+
+            return 1;
+        }
+
+        if (LoadDiagramForProvider(schemaFile, providerName, stderr) is not { } loaded)
+        {
+            return 1;
+        }
+
+        IDatabaseProvider provider;
+
+        try
+        {
+            provider = GenerationExecutor.ResolveProvider(loaded.ProviderName);
+        }
+        catch (ArgumentException ex)
+        {
+            stderr.WriteLine(ex.Message);
+
+            return 1;
+        }
+
+        // 利用者が手で書いた SQL を黙って消さない。QuickER の DDL（1 行目が目印）は、生成の後に手で直したものも
+        // 上書きする（内容のハッシュを持たないため。手で直す DDL は別の名前で持つ運用を docs が案内する）
+        if (
+            !force
+            && File.Exists(output.FullName)
+            && !DdlScriptFile.IsGeneratedScript(output.FullName)
+        )
+        {
+            stderr.WriteLine(
+                string.Format(
+                    Strings.Cli_DdlOutputExistsRefused,
+                    output.FullName,
+                    DdlScriptFile.HeaderLine
+                )
+            );
+
+            return GenerationExecutor.ModifiedFilesExitCode;
+        }
+
+        // 出力先の親フォルダを用意する（generate・reverse と同じ。MCP の generate_ddl は掘らない）
+        var outputDirectory = output.Directory;
+
+        if (outputDirectory is not null && !outputDirectory.Exists)
+        {
+            outputDirectory.Create();
+        }
+
+        try
+        {
+            DdlScriptFile.Write(provider, loaded.Diagram, output.FullName);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // 生成器が図を断った（型・名前・列の無い表・同じ名前の表と列）。組み立ては書き込みより前なので何も書いていない
+            stderr.WriteLine(string.Format(Strings.Cli_DdlGenerationFailed, ex.Message));
+
+            return 1;
+        }
+
+        stdout.WriteLine(string.Format(Strings.Cli_DdlWritten, provider.Name, output.FullName));
 
         return 0;
     }

@@ -52,6 +52,15 @@ dotnet run --project src/QuickER.Cli -- generate `
 
 `--generate-api-docs` を付けると、`EcOrder.g.cs` と同じベース名で API リファレンス Markdown `EcOrder.g.md` も出力されます（ドリフトテストの検証対象）。
 
+DDL の `EcOrder.sql` は次のコマンドで再生成します。
+
+```powershell
+dotnet run --project src/QuickER.Cli -- ddl `
+  --schema samples/ec-order/EcOrder.json `
+  --out samples/ec-order/EcOrder.sql `
+  --provider sqlite
+```
+
 ### ドリフトテストの再生成モードで一括再生成する
 
 チェックイン済みの生成物は `EcOrderSampleDriftTests` が「実 CLI と同一経路の再生成物とバイト一致」を検証します。

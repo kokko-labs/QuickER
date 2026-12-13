@@ -2,13 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using QuickER.Cli;
-using QuickER.Documents;
-using QuickER.Provider.Sqlite;
 using QuickER.Tests.GeneratedFixture;
-using QuickER.Tests.TestSupport.Engines;
 using Xunit;
 
 namespace QuickER.Tests.Samples;
@@ -27,9 +23,8 @@ namespace QuickER.Tests.Samples;
 /// 「チェックイン済み生成物は実 CLI が生成したものと同一」という主張が空文になるため、経路そのものを共有する。
 /// </para>
 /// <para>
-/// テスト2（DDL）は同じ図から <see cref="SqliteDdlGenerator"/> の出力を照合する（DDL は CLI の generate では
-/// 出力されない別経路のため）。DDL 先頭の <c>-- Generated at:</c> 行は <see cref="DateTime.Now"/> 由来で
-/// 非決定的なため、両者を正規化してから比較する（この 1 行のみ除外。それ以外は完全一致）。
+/// テスト2（DDL）は同じ図から実 CLI の <c>quicker ddl</c>（README の案内と同じ形）が書いたバイトを照合する（BOM・改行まで）。
+/// DDL は生成の日時を持たないので、何も伏せずに比べる。
 /// </para>
 /// <para>
 /// 検証・再生成の実処理は既存フィクスチャと同じ <see cref="FixtureDriftHarness"/> の
@@ -51,12 +46,6 @@ public sealed class EcOrderSampleDriftTests
 
     /// <summary>チェックイン済み DDL のリポジトリ相対パス</summary>
     private const string DdlRepoPath = SampleDir + "/EcOrder.sql";
-
-    /// <summary>DDL 先頭の非決定的な生成日時コメント行（正規化して比較から除外する）</summary>
-    private static readonly Regex GeneratedAtCommentLine = new(
-        @"^-- Generated at: .*$",
-        RegexOptions.Multiline
-    );
 
     /// <summary>
     /// テスト1: チェックイン済み <c>EcOrder.g.cs</c> が、実 CLI で再生成したコードと完全一致する
@@ -85,63 +74,16 @@ public sealed class EcOrderSampleDriftTests
         VerifyOrRegenerate(generated, "EcOrder.g.md");
     }
 
-    /// <summary>
-    /// テスト2: チェックイン済み <c>EcOrder.sql</c> が、<see cref="SqliteDdlGenerator"/> の再生成出力と一致する
-    /// （非決定的な生成日時コメント行のみ正規化して除外）
-    /// </summary>
-    /// <remarks>
-    /// DDL 先頭の <c>-- Generated at:</c> 行は <see cref="DateTime.Now"/> 由来で毎回変わるため、
-    /// <see cref="FixtureDriftHarness.VerifyOrRegeneratePackageSource"/>（厳密文字列一致）はそのまま使えない。
-    /// 検証モードでは生成日時行だけを固定文言へ正規化して比較する
-    /// （既存フィクスチャと同じ環境変数 <see cref="RegenerationRequest.VariableName"/> に従う）。
-    /// 再生成モードでは<b>実質差分（生成日時行以外）があるときだけ</b>書き込む。無条件に書き込むと、
-    /// テンプレート・スキーマを何も変えていなくても再生成のたびに生成日時行だけが変わり、
-    /// 無意味な 1 行差分がコミットへ紛れ込むため（検証側が無視する行で作業ツリーを汚さない）。
-    /// </remarks>
+    /// <summary>テスト2: チェックイン済み <c>EcOrder.sql</c> が、実 CLI の <c>quicker ddl</c> が書いたバイトと一致する</summary>
     [Fact(
-        DisplayName = "サンプル DDL EcOrder.sql が SqliteDdlGenerator の再生成と一致する（ドリフト検知）"
+        DisplayName = "サンプル DDL EcOrder.sql が実 CLI の quicker ddl の出力とバイトまで一致する（ドリフト検知）"
     )]
-    public void CommittedSampleDdl_MatchesRegeneratedOutput()
-    {
-        var document = JsonStorageService.Load(
-            SampleCliRunner.ResolveRepoRelativePath(SampleDir + "/EcOrder.json")
+    public async Task CommittedSampleDdl_MatchesRegeneratedOutput() =>
+        FixtureDriftHarness.VerifyOrRegenerateRepoBytes(
+            await SampleCliRunner.GenerateDdlAsync(SampleDir, "EcOrder.json"),
+            DdlRepoPath,
+            "サンプル DDL EcOrder.sql が現在の実 CLI（quicker ddl）の出力と乖離しています。"
         );
-        var regenerated = new SqliteDdlGenerator().Build(document.Schema);
-        var ddlPath = SampleCliRunner.ResolveRepoRelativePath(DdlRepoPath);
-
-        var regenRequested = RegenerationRequest.IsRequested();
-
-        if (regenRequested)
-        {
-            RegenerateSampleDdl(ddlPath, regenerated);
-            return;
-        }
-
-        // 検証: 生成日時行のみ固定文言へ正規化して突き合わせる（それ以外は完全一致を要求）
-        var committed = File.ReadAllText(ddlPath);
-        Assert.Equal(NormalizeGeneratedAt(regenerated), NormalizeGeneratedAt(committed));
-    }
-
-    /// <summary>
-    /// 再生成モードで DDL を書き出す（実質差分がなければ書き込まず、既存の生成日時行を保持する）
-    /// </summary>
-    /// <remarks>
-    /// 実質差分の有無は、検証側と同じ <see cref="NormalizeGeneratedAt"/> による正規化で判定する。
-    /// これにより「検証が無視する差分は再生成でも作らない」という対称性が保たれる
-    /// </remarks>
-    private static void RegenerateSampleDdl(string ddlPath, string regenerated)
-    {
-        if (
-            File.Exists(ddlPath)
-            && NormalizeGeneratedAt(File.ReadAllText(ddlPath)) == NormalizeGeneratedAt(regenerated)
-        )
-        {
-            return;
-        }
-
-        // 実質差分あり: 実際の生成日時入り DDL をそのまま書き込む（UTF-8 BOM なし・改行は生成器由来を保持）
-        File.WriteAllText(ddlPath, regenerated);
-    }
 
     /// <summary>
     /// 実 CLI（<c>quicker generate --provider sqlite --config quicker.json --generate-api-docs</c>）で
@@ -168,8 +110,4 @@ public sealed class EcOrderSampleDriftTests
             $"サンプル生成物 {fileName} が現在の実 CLI 出力と乖離しています。"
                 + "samples/ec-order の図・quicker.json から再生成が必要です。"
         );
-
-    /// <summary>DDL の非決定的な生成日時行を固定文言へ正規化する（比較から実質除外する）</summary>
-    private static string NormalizeGeneratedAt(string ddl) =>
-        GeneratedAtCommentLine.Replace(ddl, "-- Generated at: (normalized)");
 }

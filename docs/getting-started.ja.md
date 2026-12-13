@@ -79,6 +79,15 @@ QuickER を起動し、Ctrl+O で `samples/ec-order/EcOrder.json` を開きま�
 ツールバーの「出力」から DDL を選び、`samples/ec-order/EcOrder.sql` へ上書き保存します。
 サンプルアプリは起動のたびにこの DDL でデータベースを作り直すため、これだけで DB スキーマの変更が反映されます。
 
+CLI でも、バイトまで同じファイルを書けます。
+
+```powershell
+dotnet run --project src/QuickER.Cli -- ddl `
+  --schema samples/ec-order/EcOrder.json `
+  --out samples/ec-order/EcOrder.sql `
+  --provider sqlite
+```
+
 ## 7. コードを生成する
 
 CLI で、図から C# コードを再生成します。

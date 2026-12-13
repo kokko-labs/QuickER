@@ -16,7 +16,7 @@ namespace QuickER.Tests.Provider;
 /// インバリアントで作ったものと一致することを、5 方言の総当たりで確かめる
 /// </summary>
 /// <remarks>
-/// DDL と同期スクリプトのカルチャ（固定フィクスチャの定義と方言の型の選択肢を載せた図・生成日時の暦）は、方言の DDL の表
+/// DDL と同期スクリプトのカルチャ（固定フィクスチャの定義と方言の型の選択肢を載せた図）は、方言の DDL の表
 /// （<c>DialectDdlRows</c>）の全行に掛かる自動の照合が確かめる（<c>DialectDdlRows.Culture.cs</c> の行がその図を流す）。
 /// </remarks>
 public sealed class CultureInvariantDialectOutputTests
