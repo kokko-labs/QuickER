@@ -156,18 +156,35 @@ internal static class DialectTypeAxis
     /// <param name="dialect">方言</param>
     public static DialectTypeAdapter Get(string dialect) => Axis.Get(dialect);
 
+    /// <summary>長さを要する種類（<see cref="CanonicalTypeToken.HasLengthArgument"/> が真の種類を値で書いた写し）</summary>
+    /// <remarks>
+    /// <para>
+    /// 表の行の集合・次元表・アダプタの宣言は、型の静的な初期化と Theory の行の列挙のときに組むので、製品の分類を呼ばずにこの写しを読む。
+    /// 製品の分類を呼ぶと、変異テストの下で最初に表を組んだ変異の値が表に残り、後の変異の結果が偽になる
+    /// （tests/QuickER.Tests/TestSupport/CLAUDE.md の「変異テスト（Stryker.NET）」の静的な初期化の規則）。
+    /// </para>
+    /// <para>
+    /// 写しが製品の分類と一致することは、実行時に <c>DialectTypeTableTests.LengthKinds_MatchCanonicalTypeToken</c> が確かめる
+    /// （製品の分類の変異はその行が殺す）。軸より先に読まれるので式で書く。
+    /// </para>
+    /// </remarks>
+    internal static IReadOnlyList<CanonicalTypeKind> LengthKinds =>
+        [
+            CanonicalTypeKind.String,
+            CanonicalTypeKind.AnsiString,
+            CanonicalTypeKind.FixedString,
+            CanonicalTypeKind.AnsiFixedString,
+            CanonicalTypeKind.Binary,
+            CanonicalTypeKind.FixedBinary,
+        ];
+
     /// <summary>長さを要する種類＋ほかの種類（アダプタの宣言を短く書く。軸より先に初期化されるよう式で書く）</summary>
     /// <param name="except">長さの種類のうち上限を持たないもの</param>
     /// <param name="others">長さ以外で上限を持つ種類</param>
     internal static IReadOnlySet<CanonicalTypeKind> Limited(
         IEnumerable<CanonicalTypeKind> except,
         params CanonicalTypeKind[] others
-    ) =>
-        Enum.GetValues<CanonicalTypeKind>()
-            .Where(CanonicalTypeToken.HasLengthArgument)
-            .Except(except)
-            .Concat(others)
-            .ToHashSet();
+    ) => LengthKinds.Except(except).Concat(others).ToHashSet();
 
     private sealed class SqlServerTypeAdapter : DialectTypeAdapter
     {

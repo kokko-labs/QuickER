@@ -222,11 +222,8 @@ internal static partial class DialectTypeRows
             .ExpectAll("ok like:*");
 
         // 長さの無い文字列・バイナリを書き出せないのは SQL Server / MySQL / Oracle だけ
-        // （長さ引数を持つ種類は CanonicalTypeToken から導く）
-        foreach (
-            var kind in Enum.GetValues<CanonicalTypeKind>()
-                .Where(CanonicalTypeToken.HasLengthArgument)
-        )
+        // （長さ引数を持つ種類は値の写し DialectTypeAxis.LengthKinds）
+        foreach (var kind in DialectTypeAxis.LengthKinds)
         {
             var name = kind.ToString().ToLowerInvariant();
             const string description =

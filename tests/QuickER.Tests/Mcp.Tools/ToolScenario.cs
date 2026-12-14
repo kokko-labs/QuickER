@@ -436,6 +436,24 @@ internal sealed class ToolTextFacet(ToolExpect owner)
         return owner;
     }
 
+    /// <summary>行を流すときに組む断片を含む（序数で比べる）</summary>
+    /// <remarks>
+    /// <para>
+    /// 断片を製品の関数で組む期待に使う。行の表は型の静的な初期化で組むので、そこで製品の関数を呼ぶと、変異テストの下で最初に
+    /// 表を組んだ変異の値が期待に残る（tests/QuickER.Tests/TestSupport/CLAUDE.md の「変異テスト（Stryker.NET）」の静的な初期化の規則）。
+    /// </para>
+    /// </remarks>
+    /// <param name="description">断片の説明</param>
+    /// <param name="fragment">断片を組む関数（行を流すときに呼ぶ）</param>
+    public ToolExpect ContainsBuiltAtRun(string description, Func<string> fragment) =>
+        owner.Add(
+            $"result contains {description}",
+            observation =>
+                observation.Result.Contains(fragment(), StringComparison.Ordinal)
+                    ? null
+                    : "含まない"
+        );
+
     /// <summary>断片をどれも含まない</summary>
     public ToolExpect Absent(params string[] fragments)
     {

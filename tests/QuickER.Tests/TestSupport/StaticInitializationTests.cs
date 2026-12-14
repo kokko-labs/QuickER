@@ -1,3 +1,6 @@
+using System.IO;
+using System.Reflection;
+using System.Reflection.Emit;
 using AwesomeAssertions;
 using QuickER.Model;
 
@@ -22,14 +25,7 @@ namespace QuickER.Tests.TestSupport;
 public sealed class StaticInitializationTests
 {
     /// <summary>テストの型の静的な初期化が走らせてよい変異させる範囲の振る舞い（理由つき）</summary>
-    private static readonly IReadOnlyList<(string Call, string Reason)> Known =
-    [
-        (
-            "QuickER.Provider: QuickER.Provider.CanonicalTypeToken::HasLengthArgument",
-            "DialectTypeRows が行の集合（どの種類に長さの無いトークンの行を作るか）を製品の分類で選ぶ。値の写しにすると分類の写しになる。"
-                + "CanonicalTypeToken.cs は休止中の範囲 provider-type-token にだけ入るので、ほかの範囲の変異では値が変わらない"
-        ),
-    ];
+    private static readonly IReadOnlyList<(string Call, string Reason)> Known = [];
 
     /// <summary>子のプロセスで求めた振る舞い（このクラスのテストが共有する。子のプロセスは 1 回だけ起動する）</summary>
     private static readonly Lazy<IReadOnlyList<StaticInitializationCall>> Behaviors = new(() =>
@@ -91,6 +87,64 @@ public sealed class StaticInitializationTests
             )
             .Should()
             .Be(expected);
+    }
+
+    /// <summary>
+    /// 飛ばす判定が、製品のアセンブリのどれかの Stryker の計装を見つけ、テストのアセンブリ・製品でないアセンブリ・計装の無い製品を
+    /// 数えないことを検証する（変異させる範囲に無い CodeGen の計装を見つけないと、子のプロセスが計装を受け継いでカバレッジの中継を壊す）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 行ごとに、型を 1 つ置いたアセンブリを一時フォルダへ <c>{名前}.dll</c> として書き、そのファイルを判定へ渡す。型の名前が無い行は
+    /// PE でない中身を書く（製品の名前のファイルがアセンブリでなくても、例外にせず数えない）。
+    /// </para>
+    /// </remarks>
+    /// <param name="assemblyName">作るアセンブリ（ファイル）の名前</param>
+    /// <param name="typeName">アセンブリに置く型の完全名（無ければ PE でない中身を書く）</param>
+    /// <param name="expected">見つけるはずのアセンブリの名前（見つけないなら空）</param>
+    [Theory(DisplayName = "飛ばす判定は製品の QuickER.* のどれかの計装を見つけ、ほかは数えない")]
+    [InlineData(
+        "QuickER.CodeGen.CSharp",
+        "Stryker4Mutants.MutantControl",
+        "QuickER.CodeGen.CSharp"
+    )]
+    [InlineData("QuickER.Model", "Stryker4Mutants.MutantControl", "QuickER.Model")]
+    [InlineData("QuickER.Provider", "StrykerHelpers.Coverage", "QuickER.Provider")]
+    [InlineData("QuickER.Mcp", "Injected.MutantControl", "QuickER.Mcp")]
+    [InlineData("QuickER.CodeGen.CSharp", "QuickER.CodeGen.CSharp.Generator", "")]
+    [InlineData("QuickER.Tests.Probe", "Stryker4Mutants.MutantControl", "")]
+    [InlineData("Other.Library", "Stryker4Mutants.MutantControl", "")]
+    [InlineData("QuickER.Native", null, "")]
+    public void InstrumentedProduct_FindsAnyInstrumentedProduct(
+        string assemblyName,
+        string? typeName,
+        string expected
+    )
+    {
+        using var folder = new TestTempFolder();
+        var path = Path.Combine(folder.Path, assemblyName + ".dll");
+
+        if (typeName is null)
+        {
+            File.WriteAllText(path, "not a portable executable");
+        }
+        else
+        {
+            var assembly = new PersistedAssemblyBuilder(
+                new AssemblyName(assemblyName),
+                typeof(object).Assembly
+            );
+            assembly
+                .DefineDynamicModule(assemblyName)
+                .DefineType(
+                    typeName,
+                    TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed
+                )
+                .CreateType();
+            assembly.Save(path);
+        }
+
+        (StaticInitializationProbe.InstrumentedProduct([path]) ?? "").Should().Be(expected);
     }
 
     /// <summary>探針を使えないとき（変異テストの計装・最適化つきのビルド）はテストを飛ばす（理由は <see cref="StaticInitializationProbe.SkipReason"/>）</summary>

@@ -12,13 +12,7 @@ namespace QuickER.Tests.Integration;
 public sealed class StaticInitializationIntegrationTests
 {
     /// <summary>テストの型の静的な初期化が走らせてよい変異させる範囲の振る舞い（理由つき）</summary>
-    private static readonly IReadOnlyList<(string Call, string Reason)> Known =
-    [
-        (
-            "QuickER.Provider: QuickER.Provider.CanonicalTypeToken::HasLengthArgument",
-            "Compile リンクした DialectTypeRows が行の集合を製品の分類で選ぶ（理由は QuickER.Tests の StaticInitializationTests の一覧と同じ）"
-        ),
-    ];
+    private static readonly IReadOnlyList<(string Call, string Reason)> Known = [];
 
     /// <summary>子のプロセスの入口（環境変数が無ければ何もしない）</summary>
     [Fact(

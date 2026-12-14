@@ -868,7 +868,7 @@ public sealed class WorkflowGuardTests
     /// 起動スクリプトは、範囲のテストだけのソリューションの ../ を外した写しをルートに作ってから、ルートで Stryker を範囲の設定・写し・
     /// 並列度・ログつきで呼び、成功でも失敗でも写しを消し、Stryker の失敗を終了コードで伝える。写しの名前は .gitignore にある。
     /// 範囲ごとの表の環境変数は Stryker を呼ぶ間だけ立て（外し）、終わったら元へ戻し、実行の環境を結果のフォルダに書く。
-    /// Stryker が失敗し、その 1 回の呼び出しがテストを 0 件と数えた行をログへ足したときだけ、同じ引数・同じ環境でもう 1 回だけ呼ぶ
+    /// Stryker が失敗し、その 1 回の呼び出しがテストのサーバーを起動できなかった行をログへ足したときだけ、同じ引数・同じ環境でもう 1 回だけ呼ぶ
     /// </summary>
     /// <remarks>
     /// Stryker 5 は ../ で始まるパスのソリューションではテストを 0 件と数えて止まる。写しが残るとルートで引数なしの
@@ -890,16 +890,17 @@ public sealed class WorkflowGuardTests
     /// 写しを作らず、変数の立て外し・戻し・実行の環境の記録は Stryker の行と同じであることを見る（ci.yml が PR でこの経路を呼ぶ）。
     /// <para>
     /// <paramref name="calls"/> は偽の dotnet の呼び出しごとの結果を空白で並べる（「終了コード」か「ログの行の種類:終了コード」）。
-    /// 種類 <c>zero</c> はテストを 0 件と数えた行を、<c>found</c> は件数が 1 以上の行を、その呼び出しが Stryker のログ
-    /// （結果のフォルダの logs/*.txt）へ足す。先頭の <c>stale</c> は、スクリプトを呼ぶ前からログに 0 件の行があること。
-    /// Stryker 5 の MTP の実行器は、テストのサーバーの接続を固定の 30 秒だけ待ち、間に合わないとテストを 0 件と数えて止まる。
-    /// 呼び直すのはその形だけで、0 件の行を足していない失敗（初回のテストの失敗など）・2 回目の失敗・前からログにある行・
-    /// <c>-TestsOnly</c>・成功は呼び直さない。期待（呼び出しの回数・成功か・呼び直しの記録）は行に書き、スクリプトと同じ式では導かない。
+    /// 種類 <c>start</c> はテストのサーバーを起動できなかった行を、<c>discover</c> はほかの理由でテストの発見に失敗した行を、
+    /// <c>zero</c> はテストを 0 件と数えた行を、<c>found</c> は件数が 1 以上の行を、その呼び出しが Stryker のログ（結果のフォルダの logs/*.txt）へ足す。先頭の <c>stale</c> は、スクリプトを呼ぶ前からログに
+    /// テストのサーバーを起動できなかった行があること。
+    /// Stryker の MTP の実行器は、テストのサーバーの接続を固定の 30 秒だけ待ち、間に合わないとテストのサーバーを起動できなかったとして止まる。
+    /// 呼び直すのはその形だけで、その行を足していない失敗（初回のテストの失敗・ほかの理由のテストの発見の失敗・テストを 0 件と数えた行だけの失敗など）・2 回目の失敗・
+    /// 前からログにある行・<c>-TestsOnly</c>・成功は呼び直さない。期待（呼び出しの回数・成功か・呼び直しの記録）は行に書き、スクリプトと同じ式では導かない。
     /// 共通の表明（作業フォルダ・引数・写し・表の変数）は呼び出しごとに掛ける（呼び直しだけ別の環境で流れない）。
     /// </para>
     /// </remarks>
     [Theory(
-        DisplayName = "run-mutation.ps1 は範囲のソリューションの写しを作ってからルートで Stryker を呼び（-TestsOnly なら写しを作らずに表のテストを流し）、範囲の環境変数をその間だけ立て、成否に依らず写しを消して環境を戻し、失敗を伝え、テストを 0 件と数えて止まった Stryker だけを 1 回呼び直す"
+        DisplayName = "run-mutation.ps1 は範囲のソリューションの写しを作ってからルートで Stryker を呼び（-TestsOnly なら写しを作らずに表のテストを流し）、範囲の環境変数をその間だけ立て、成否に依らず写しを消して環境を戻し、失敗を伝え、テストのサーバーを起動できずに止まった Stryker だけを 1 回呼び直す"
     )]
     [InlineData("model", "0", false, 1, true, 0)]
     [InlineData("model", "1", false, 1, false, 0)]
@@ -920,14 +921,16 @@ public sealed class WorkflowGuardTests
     [InlineData("provider-rest-main", "0", false, 1, true, 0)]
     [InlineData("provider-rest-sql", "0", false, 1, true, 0)]
     [InlineData("provider-sql-type-text", "0", false, 1, true, 0)]
-    [InlineData("model", "zero:1 0", false, 2, true, 1)]
-    [InlineData("model", "zero:1 zero:1", false, 2, false, 1)]
+    [InlineData("model", "start:1 0", false, 2, true, 1)]
+    [InlineData("model", "start:1 start:1", false, 2, false, 1)]
     [InlineData("model", "found:1", false, 1, false, 0)]
-    [InlineData("model", "zero:0", false, 1, true, 0)]
+    [InlineData("model", "zero:1", false, 1, false, 0)]
+    [InlineData("model", "discover:1", false, 1, false, 0)]
+    [InlineData("model", "start:0", false, 1, true, 0)]
     [InlineData("model", "stale 1", false, 1, false, 0)]
-    [InlineData("model", "stale zero:1 0", false, 2, true, 1)]
-    [InlineData("provider-sync-selection", "zero:1 0", false, 2, true, 1)]
-    [InlineData("provider-sync-selection", "zero:1", true, 1, false, 0)]
+    [InlineData("model", "stale start:1 0", false, 2, true, 1)]
+    [InlineData("provider-sync-selection", "start:1 0", false, 2, true, 1)]
+    [InlineData("provider-sync-selection", "start:1", true, 1, false, 0)]
     public void MutationScript_RunsStrykerOnRootCopyAndRemovesIt(
         string target,
         string calls,
@@ -972,7 +975,7 @@ public sealed class WorkflowGuardTests
         run.Calls.Should()
             .HaveCount(
                 expectedCalls,
-                "呼び直すのは、失敗した Stryker がテストを 0 件と数えた行をログへ足したときの 1 回だけ\n"
+                "呼び直すのは、失敗した Stryker がテストのサーバーを起動できなかった行をログへ足したときの 1 回だけ\n"
                     + run.Output
             );
 
@@ -1055,12 +1058,15 @@ public sealed class WorkflowGuardTests
         if (expectedRetries > 0)
         {
             run.Output.Should()
-                .Contain(MutationZeroTestRetryWarning, "呼び直したことをジョブのログに残す");
+                .Contain(MutationTestServerStartRetryWarning, "呼び直したことをジョブのログに残す");
         }
         else
         {
             run.Output.Should()
-                .NotContain(MutationZeroTestRetryWarning, "呼び直していないのに警告を出さない");
+                .NotContain(
+                    MutationTestServerStartRetryWarning,
+                    "呼び直していないのに警告を出さない"
+                );
         }
 
         using var record = System.Text.Json.JsonDocument.Parse(
@@ -1105,7 +1111,7 @@ public sealed class WorkflowGuardTests
                     : [],
                 "実行の環境に外した変数を書く（呼び出し元に残った絞り込みのうち、表が上書きしないもの）"
             );
-        root.GetProperty("zeroTestRetries")
+        root.GetProperty("testServerStartRetries")
             .GetInt32()
             .Should()
             .Be(expectedRetries, "実行の環境に、呼び直した回数を書く（成否に依らず。要約が読む）");
@@ -1443,8 +1449,9 @@ public sealed class WorkflowGuardTests
     /// <summary>起動スクリプトが実行の間だけルートに作るテストだけのソリューションの写しの名前</summary>
     private const string MutationSolutionCopy = "QuickER.TestsOnly.stryker.slnx";
 
-    /// <summary>起動スクリプトが、テストを 0 件と数えて止まった Stryker を呼び直す前に出す警告の決まった部分</summary>
-    private const string MutationZeroTestRetryWarning = "テストを 0 件と数えて止まった";
+    /// <summary>起動スクリプトが、テストのサーバーを起動できずに止まった Stryker を呼び直す前に出す警告の決まった部分</summary>
+    private const string MutationTestServerStartRetryWarning =
+        "テストのサーバーを起動できずに止まった";
 
     /// <summary>Stryker のテストだけのソリューション（正本）のプロジェクトのパスの並び</summary>
     private static IReadOnlyList<string> StrykerSolutionProjects(string solution) =>
@@ -2012,8 +2019,8 @@ public sealed class WorkflowGuardTests
     /// <paramref name="testsOnly"/> なら並列度の代わりに <c>-TestsOnly</c> を渡す
     /// </summary>
     /// <param name="calls">
-    /// 呼び出しごとの結果を空白で並べたもの（「終了コード」か「zero:終了コード」か「found:終了コード」）。先頭の stale は、
-    /// スクリプトを呼ぶ前からログに 0 件の行があること
+    /// 呼び出しごとの結果を空白で並べたもの（「終了コード」か「start:終了コード」か「discover:終了コード」か「zero:終了コード」か「found:終了コード」）。
+    /// 先頭の stale は、スクリプトを呼ぶ前からログにテストのサーバーを起動できなかった行があること
     /// </param>
     private static MutationScriptRun RunMutationScript(string target, string calls, bool testsOnly)
     {
@@ -2058,7 +2065,7 @@ public sealed class WorkflowGuardTests
         {
             steps.RemoveAt(0);
             Directory.CreateDirectory(strykerLogDirectory);
-            File.WriteAllText(strykerLog, StrykerTestsFoundLogLine(0) + "\r\n");
+            File.WriteAllText(strykerLog, StrykerTestServerStartFailureLogLine + "\r\n");
         }
 
         for (var index = 0; index < steps.Count; index++)
@@ -2070,10 +2077,12 @@ public sealed class WorkflowGuardTests
 
             if (parts.Length == 2)
             {
-                var found = parts[0] switch
+                var line = parts[0] switch
                 {
-                    "zero" => 0,
-                    "found" => 15701,
+                    "start" => StrykerTestServerStartFailureLogLine,
+                    "discover" => StrykerOtherDiscoveryFailureLogLine,
+                    "zero" => StrykerTestsFoundLogLine(0),
+                    "found" => StrykerTestsFoundLogLine(15701),
                     _ => throw new ArgumentException(
                         $"知らない行の種類: {parts[0]}",
                         nameof(calls)
@@ -2082,7 +2091,7 @@ public sealed class WorkflowGuardTests
 
                 File.WriteAllText(
                     Path.Combine(recordDirectory, $"log-{number}.txt"),
-                    StrykerTestsFoundLogLine(found) + "\r\n"
+                    line + "\r\n"
                 );
             }
         }
@@ -2192,7 +2201,30 @@ public sealed class WorkflowGuardTests
     }
 
     /// <summary>
-    /// Stryker が <c>-L</c> のログへ書く、見つけたテストの数の行（本物のログの形。0 件のときの決まった部分を起動スクリプトが探す）
+    /// Stryker 5.2.0 が <c>-L</c> のログへ書く、テストの発見に失敗した ERR の行（本物のログの写し。パスだけ CI のランナーの形）
+    /// </summary>
+    private const string StrykerDiscoveryFailureLogLine =
+        "2026-12-14T01:41:20.8877810+09:00  [ERR] \"MtpRunner-0\": Failed to discover tests in \"D:\\a\\QuickER\\QuickER\\tests\\QuickER.Tests\\bin\\Debug\\net10.0-windows\\QuickER.Tests.dll\" (fc36fccc)";
+
+    /// <summary>
+    /// Stryker 5.2.0 が <c>-L</c> のログへ書く、テストのサーバーを起動できなかったときの 2 行（本物のログの写し。パスだけ CI のランナーの形。
+    /// 2 行目の決まった部分を起動スクリプトが探す）
+    /// </summary>
+    private const string StrykerTestServerStartFailureLogLine =
+        StrykerDiscoveryFailureLogLine
+        + "\r\n"
+        + "System.InvalidOperationException: Failed to start test server for D:\\a\\QuickER\\QuickER\\tests\\QuickER.Tests\\bin\\Debug\\net10.0-windows\\QuickER.Tests.dll";
+
+    /// <summary>
+    /// テストの発見がテストのサーバーの起動でない理由で失敗したときの 2 行（対照。1 行目は本物の ERR の行の写しで、2 行目の例外の行は作った形）
+    /// </summary>
+    private const string StrykerOtherDiscoveryFailureLogLine =
+        StrykerDiscoveryFailureLogLine
+        + "\r\n"
+        + "System.IO.FileNotFoundException: Could not load file or assembly 'QuickER.Model, Version=0.0.0.0'";
+
+    /// <summary>
+    /// Stryker が <c>-L</c> のログへ書く、見つけたテストの数の行（本物のログの形。起動スクリプトは呼び直しの判定に使わない）
     /// </summary>
     private static string StrykerTestsFoundLogLine(int count) =>
         $"2026-01-01T00:00:00.0000000+00:00  [INF] Number of tests found: {count} for project \"D:\\a\\src\\QuickER.Model\\QuickER.Model.csproj\". Initial test run started. (640e6501)";

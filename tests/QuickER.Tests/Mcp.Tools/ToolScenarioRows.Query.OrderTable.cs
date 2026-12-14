@@ -104,12 +104,13 @@ internal static partial class ToolScenarioRows
                     returns = "list",
                 },
                 e =>
-                {
-                    var text = ReservedGetByIdViolationText();
                     e.Fails()
                         .Unchanged()
-                        .ResultContainsByHost(gui: text.Format(null), file: text.FormatEnglish());
-                }
+                        .ResultContainsByHostBuiltAtRun(
+                            "GetById の生成の規則の違反の文",
+                            gui: () => ReservedGetByIdViolationText().Format(null),
+                            file: () => ReservedGetByIdViolationText().FormatEnglish()
+                        )
             );
 
         yield return Row(

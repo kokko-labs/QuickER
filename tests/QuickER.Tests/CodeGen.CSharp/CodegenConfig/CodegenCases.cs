@@ -25,7 +25,8 @@ internal sealed record FileRule(
     IReadOnlyList<string>? Names = null,
     bool AnyDirectory = false,
     bool Ordered = false,
-    string? Prefix = null
+    string? Prefix = null,
+    Func<IReadOnlyList<string>>? NamesAtRun = null
 )
 {
     /// <summary>照合する（問題を返す）</summary>
@@ -38,6 +39,7 @@ internal sealed record FileRule(
             )
             .ToList();
         var problems = new List<string>();
+        var names = Names ?? NamesAtRun?.Invoke();
 
         if (Count is { } count && selected.Count != count)
         {
@@ -66,26 +68,26 @@ internal sealed record FileRule(
         }
 
         if (
-            Names is not null
+            names is not null
             && !selected
                 .Select(file => file.FileName)
                 .ToHashSet(StringComparer.Ordinal)
-                .SetEquals(Names)
+                .SetEquals(names)
         )
         {
             problems.Add(
-                $"ファイル（{Suffix}）: 名前が [{string.Join(", ", selected.Select(file => file.FileName))}]（期待 [{string.Join(", ", Names)}]）"
+                $"ファイル（{Suffix}）: 名前が [{string.Join(", ", selected.Select(file => file.FileName))}]（期待 [{string.Join(", ", names ?? [])}]）"
             );
         }
 
         if (
             Ordered
-            && Names is not null
-            && !selected.Select(file => file.FileName).SequenceEqual(Names, StringComparer.Ordinal)
+            && names is not null
+            && !selected.Select(file => file.FileName).SequenceEqual(names, StringComparer.Ordinal)
         )
         {
             problems.Add(
-                $"ファイル（{Suffix}）: 並びが [{string.Join(", ", selected.Select(file => file.FileName))}]（期待 [{string.Join(", ", Names)}]）"
+                $"ファイル（{Suffix}）: 並びが [{string.Join(", ", selected.Select(file => file.FileName))}]（期待 [{string.Join(", ", names ?? [])}]）"
             );
         }
 

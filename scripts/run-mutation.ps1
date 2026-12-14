@@ -22,15 +22,16 @@
 
     ネイティブコマンドの失敗は pwsh を止めないので、Stryker の終了コードを見て、0 でなければ失敗にする。
 
-    Stryker 5 の MTP の実行器は、テストのサーバー（テストのプロジェクトの exe）が接続して来るのを固定の 30 秒だけ待つ
-    （待つ時間を変える設定は無い）。間に合わないと、テストを 0 件と数えて止まる（終了コードは 0 でない）。
+    Stryker の MTP の実行器は、テストのサーバー（テストのプロジェクトの exe）が接続して来るのを固定の 30 秒だけ待つ
+    （待つ時間を変える設定は無い）。間に合わないと、テストのサーバーを起動できなかったとしてテストの発見に失敗し、止まる（終了コードは 0 でない）。
     そこで、Stryker が失敗し、かつ、その 1 回の呼び出しがログ（結果のフォルダの logs/*.txt）に
-    「Number of tests found: 0 for project」の行を足したときだけ、同じ引数・同じ環境でもう 1 回だけ呼ぶ。
+    下の $testServerStartFailureLogText を含む行を足したときだけ、同じ引数・同じ環境でもう 1 回だけ呼ぶ。
     その行を足していない失敗（初回のテストの失敗・ビルドの失敗など）と 2 回目の失敗は、呼び直さずに失敗にする。
     ログは日付ごとのファイルに追記されるので、行があるかでなく、呼び出しの前後の行の数を比べる。
-    呼び直した回数は、警告の行と run-environment.json の zeroTestRetries に残す（要約が読む）。-TestsOnly では呼び直さない。
+    呼び直した回数は、警告の行と run-environment.json の testServerStartRetries に残す（要約が読む）。-TestsOnly では呼び直さない。
 
-    表の TestNamespaces は、流すテストを名前空間で絞る。Stryker 5 の MTP の実行器は Stryker の test-case-filter を読まないので、
+    表の TestNamespaces は、流すテストを名前空間で絞る。Stryker の test-case-filter は使わない（渡るのは VSTest の書式の --filter で、
+    名前空間の完全一致を書けず、xunit は名前空間の絞り込みと VSTest の絞り込みを同時に使えない）。代わりに、
     テストのプラットフォーム（Microsoft.Testing.Platform 2.3 以降）の設定の環境変数で、テストのプロジェクトの exe に xunit の絞り込みを渡す：
     名前空間ごとに commandLineOptions__filter-namespace__<添字>（添字は 0 から）を立てる。MTP は環境変数の __ を : と読み、
     設定の commandLineOptions:filter-namespace をコマンドラインの --filter-namespace と同じに扱う。
@@ -73,12 +74,12 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# Stryker がテストを 0 件と数えたときにログへ書く行の決まった部分（件数が 1 以上の行には当たらない）と、呼び直す回数の上限
-$zeroTestsLogText = 'Number of tests found: 0 for project'
-$zeroTestRetryLimit = 1
+# Stryker がテストのサーバーを起動できなかったときにログへ書く行の決まった部分と、呼び直す回数の上限
+$testServerStartFailureLogText = 'Failed to start test server for'
+$testServerStartRetryLimit = 1
 
-# 結果のフォルダの logs の直下の *.txt（Stryker の -L のログ。要約が読む範囲と同じ）にある、テストを 0 件と数えた行の数
-function Get-ZeroTestLogLineCount {
+# 結果のフォルダの logs の直下の *.txt（Stryker の -L のログ。要約が読む範囲と同じ）にある、テストのサーバーを起動できなかった行の数
+function Get-TestServerStartFailureLineCount {
     param([Parameter(Mandatory = $true)][string]$LogDirectory)
 
     $count = 0
@@ -86,7 +87,7 @@ function Get-ZeroTestLogLineCount {
     if (Test-Path -LiteralPath $LogDirectory -PathType Container) {
         foreach ($logFile in [System.IO.Directory]::EnumerateFiles($LogDirectory, '*.txt')) {
             foreach ($line in [System.IO.File]::ReadLines($logFile)) {
-                if ($line.Contains($zeroTestsLogText)) {
+                if ($line.Contains($testServerStartFailureLogText)) {
                     $count++
                 }
             }
@@ -127,6 +128,22 @@ function Get-ZeroTestLogLineCount {
 #   絞る前は 17,849 件を範囲ごとに 1 件ずつカバレッジを取っていた（12-12 は差分の残り 2:46〜型の表記 5:27、再構築の判定は取り消し）。
 #   選び直す合図は Model と同じ（要約で Survived か NoCoverage が増えた・範囲のファイルの改名・名前空間の改名・殺すテストの移動・除いたクラスの改名と分割）。
 #   選び直し方は tests/QuickER.Tests/TestSupport/CLAUDE.md の「変異テスト（Stryker.NET）」。-TestsOnly は持たない（Model と同じ理由）
+# - 型のトークンの範囲（provider-type-token）：型の表記の範囲（provider-sql-type-text）と同じ設定を指す（写しを作らない）。
+#   どちらも型の表記と型のトークンを読む QuickER.Tests.Provider のテストが殺す範囲で、Stryker 5.2.0 の手元の実行（2026-12-14・並列度 8）で、
+#   絞ると 11 分で点数は 99.09%（絞らない CI の 2026-11-28 と同じ・static の 26 件も全部 Killed）、NoCoverage の 1 件は集合の外のテストでも
+#   殺せず、絞りで落とした変異は 0 件だった。絞らない形は、static の変異を全テストで検査する間に GUI のテストで止まり、2.5 時間で 109 件中 21 件しか始まらなかった
+# - CodeGen のエスケープの範囲（codegen-escapes）：テストだけのソリューションで、環境の変数は立てない。流すテストを、生成の入口を通る
+#   名前空間（CodeGen.CSharp と生成フィクスチャの下・サンプル・公開 API・CLI・MCP）と、範囲のファイルの集合の外が覆う行を全部覆う
+#   形式の往復の名前空間に絞る（2026-12-14 に集合の外の名前空間ごとに coverlet で確かめた）。さらに計装の下で 1 件の取得が上限を超える
+#   重い 4 クラス（書式のカルチャ・簡易 DSL の総当たり・名前の総当たり・パラメータ名）を除く（除かないと取得の時間切れで Dubious になり、
+#   全部の変異の検査に足されて 1 件が上限まで延びる）。除いたクラスが殺す変異は残余（tests/QuickER.Tests/TestSupport/CLAUDE.md の
+#   「CodeGen の範囲」）。-TestsOnly は持たない
+# - CodeGen の診断の範囲（codegen-diagnostics・休止中）：エスケープの範囲と同じ形で、流すテストに CodeGen.UI を足す（範囲のファイルの
+#   集合の外が覆う行を、形式の往復と CodeGen.UI が全部覆う。2026-12-14 に coverlet で確かめた）。除くクラスはエスケープと同じ 4 つ
+# - CodeGen のクエリの範囲（codegen-queries・休止中）：エスケープの範囲と同じ形で、流すテストに MCP のツールを足す。除くクラスは
+#   簡易 DSL の総当たりを除いた 3 つ（簡易 DSL の総当たりは docs の意味をオラクルで照らしてクエリの範囲の変異を殺す網なので残す）。
+#   診断とクエリの範囲は休止中でも表に置く（再開のときにそのまま流せる。休止の理由と再開の合図は同じ CLAUDE.md の「CodeGen の範囲」）。
+#   CodeGen の残りの範囲（codegen-rest・休止中）は表に置かない
 $modelSettings = @{
     Solution = 'stryker/QuickER.TestsOnly.slnx'
     TestNamespaces = @(
@@ -242,6 +259,67 @@ $providerSqlTypeTextSettings = @{
     Set = [ordered]@{}
     Remove = @()
 }
+$codegenEscapesSettings = @{
+    Solution = 'stryker/QuickER.TestsOnly.slnx'
+    TestNamespaces = @(
+        'QuickER.Tests.CodeGen.CSharp*',
+        'QuickER.Tests.Generated*',
+        'QuickER.Tests.Samples',
+        'QuickER.Tests.PublicApi',
+        'QuickER.Tests.Cli',
+        'QuickER.Tests.Mcp',
+        'QuickER.Tests.Gui.Services.FormatRoundTrip'
+    )
+    ExcludedTestClasses = @(
+        'QuickER.Tests.GeneratedFixture.CultureInvariantGenerationTests',
+        'QuickER.Tests.CodeGen.CSharp.DslConditionFuzzTests',
+        'QuickER.Tests.CodeGen.CSharp.NameIdentityGenerationFuzzTests',
+        'QuickER.Tests.CodeGen.CSharp.QueryParameterNameSafetyTests'
+    )
+    Set = [ordered]@{}
+    Remove = @()
+}
+$codegenDiagnosticsSettings = @{
+    Solution = 'stryker/QuickER.TestsOnly.slnx'
+    TestNamespaces = @(
+        'QuickER.Tests.CodeGen.CSharp*',
+        'QuickER.Tests.Generated*',
+        'QuickER.Tests.Samples',
+        'QuickER.Tests.PublicApi',
+        'QuickER.Tests.Cli',
+        'QuickER.Tests.Mcp',
+        'QuickER.Tests.Gui.Services.FormatRoundTrip',
+        'QuickER.Tests.CodeGen.UI'
+    )
+    ExcludedTestClasses = @(
+        'QuickER.Tests.GeneratedFixture.CultureInvariantGenerationTests',
+        'QuickER.Tests.CodeGen.CSharp.DslConditionFuzzTests',
+        'QuickER.Tests.CodeGen.CSharp.NameIdentityGenerationFuzzTests',
+        'QuickER.Tests.CodeGen.CSharp.QueryParameterNameSafetyTests'
+    )
+    Set = [ordered]@{}
+    Remove = @()
+}
+$codegenQueriesSettings = @{
+    Solution = 'stryker/QuickER.TestsOnly.slnx'
+    TestNamespaces = @(
+        'QuickER.Tests.CodeGen.CSharp*',
+        'QuickER.Tests.Generated*',
+        'QuickER.Tests.Samples',
+        'QuickER.Tests.PublicApi',
+        'QuickER.Tests.Cli',
+        'QuickER.Tests.Mcp',
+        'QuickER.Tests.Gui.Services.FormatRoundTrip',
+        'QuickER.Tests.Mcp.Tools'
+    )
+    ExcludedTestClasses = @(
+        'QuickER.Tests.GeneratedFixture.CultureInvariantGenerationTests',
+        'QuickER.Tests.CodeGen.CSharp.NameIdentityGenerationFuzzTests',
+        'QuickER.Tests.CodeGen.CSharp.QueryParameterNameSafetyTests'
+    )
+    Set = [ordered]@{}
+    Remove = @()
+}
 $targetSettings = @{
     'model-constraint-names' = $modelSettings
     'model-entity' = $modelSettings
@@ -254,6 +332,10 @@ $targetSettings = @{
     'provider-rest-main' = $providerRestMainSettings
     'provider-rest-sql' = $providerRestSqlSettings
     'provider-sql-type-text' = $providerSqlTypeTextSettings
+    'provider-type-token' = $providerSqlTypeTextSettings
+    'codegen-escapes' = $codegenEscapesSettings
+    'codegen-diagnostics' = $codegenDiagnosticsSettings
+    'codegen-queries' = $codegenQueriesSettings
 }
 
 # リポジトリのルート（このスクリプトの親フォルダ）を基準に動かす
@@ -318,8 +400,8 @@ if ($TestsOnly -and -not ($settings -and $settings.TestProject)) {
 $outputFullPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 $logDirectory = Join-Path $outputFullPath 'logs'
 
-# テストを 0 件と数えて止まった Stryker を呼び直した回数（run-environment.json に書く）
-$zeroTestRetries = 0
+# テストのサーバーを起動できずに止まった Stryker を呼び直した回数（run-environment.json に書く）
+$testServerStartRetries = 0
 
 # 正本のパスはどれも ../ で始まる（ParityTests の行 stryker-tests-only-solution-projects が固定する）。
 # 先頭の ../ を外すと、ルートから見た同じプロジェクトを指す
@@ -359,7 +441,7 @@ try {
         [System.IO.File]::WriteAllText($solutionCopy, $rewritten)
 
         while ($true) {
-            $zeroTestLinesBefore = Get-ZeroTestLogLineCount -LogDirectory $logDirectory
+            $startFailureLinesBefore = Get-TestServerStartFailureLineCount -LogDirectory $logDirectory
 
             dotnet stryker -f $configRelative -s $solutionCopyName -O $outputFullPath -c $Concurrency --skip-version-check -L
 
@@ -369,17 +451,17 @@ try {
                 break
             }
 
-            # 呼び直すのは、この 1 回の呼び出しがテストを 0 件と数えた行をログへ足したときだけ（上限まで）
-            $foundNoTests = (Get-ZeroTestLogLineCount -LogDirectory $logDirectory) -gt $zeroTestLinesBefore
+            # 呼び直すのは、この 1 回の呼び出しがテストのサーバーを起動できなかった行をログへ足したときだけ（上限まで）
+            $serverDidNotStart = (Get-TestServerStartFailureLineCount -LogDirectory $logDirectory) -gt $startFailureLinesBefore
 
-            if (-not $foundNoTests -or $zeroTestRetries -ge $zeroTestRetryLimit) {
-                $afterRetry = if ($zeroTestRetries -gt 0) { '・テストを 0 件と数えて呼び直した後' } else { '' }
+            if (-not $serverDidNotStart -or $testServerStartRetries -ge $testServerStartRetryLimit) {
+                $afterRetry = if ($testServerStartRetries -gt 0) { '・テストのサーバーを起動できずに呼び直した後' } else { '' }
 
                 throw "Stryker が失敗した（終了コード $strykerExitCode$afterRetry）"
             }
 
-            $zeroTestRetries++
-            Write-Warning "Stryker がテストを 0 件と数えて止まった（終了コード $strykerExitCode）。同じ引数でもう 1 回だけ呼び直す"
+            $testServerStartRetries++
+            Write-Warning "Stryker がテストのサーバーを起動できずに止まった（終了コード $strykerExitCode）。同じ引数でもう 1 回だけ呼び直す"
         }
     }
 }
@@ -398,7 +480,7 @@ finally {
         solution = $solutionRelative
         set = $variablesToSet
         removed = $variablesToRemove
-        zeroTestRetries = $zeroTestRetries
+        testServerStartRetries = $testServerStartRetries
     }
     [System.IO.Directory]::CreateDirectory($outputFullPath) | Out-Null
     [System.IO.File]::WriteAllText(
