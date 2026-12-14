@@ -109,6 +109,337 @@ public sealed class SaveConflictException : Exception
     string PrincipalColumn,
     string DependentColumn
 );
+
+/// <summary>Tells a failure that came from not reaching the server apart from one the server answered with.</summary>
+/// <remarks>
+/// <para>
+/// "The server" is the one the failed call talked to: the generated remote server for a remote repository, the database for
+/// a direct one. A caller that keeps working offline (queueing writes, showing the last data read) asks this after a call
+/// failed, instead of listing exception types: the same question covers a remote and a direct repository, and a QuickER
+/// and an EF Core one.
+/// </para>
+/// <para>
+/// The answer is narrow on purpose. It is <c>true</c> only when the call changed nothing on the server, so the caller may
+/// keep the change and try it again later without writing it twice. A change sent to the server (a remote server or the
+/// database) whose answer never came back may have been committed: the repository raises that as
+/// <c>WriteOutcomeUnknownException</c>, and this method answers <c>false</c> for it.
+/// </para>
+/// </remarks>
+public static class RemoteConnectivity
+{
+    /// <summary>Whether the failure means the server could not be reached or did not answer, and the call changed nothing (a connection that could not be made, a name that did not resolve, a timeout, a dropped connection, a gateway status).</summary>
+    /// <remarks>
+    /// <para>
+    /// <c>true</c> for: a connection, name resolution, TLS, or proxy failure before anything was sent; a read whose answer
+    /// was lost (the connection ended, the response was not HTTP, an <see cref="System.Net.Http.HttpClient"/> timeout); a
+    /// gateway's 502, 503, or 504 (the generated server answers 503 too, when it could not use its database) and a 2xx whose
+    /// body was not the generated endpoint's answer; a database error whose cause is
+    /// the network layer (the connection was refused or reset, or a read or a statement inside a transaction timed out, so
+    /// nothing was committed); and an <see cref="AggregateException"/> whose inner exceptions are all such failures. EF
+    /// Core's exceptions count by the failure they wrap.
+    /// </para>
+    /// <para>
+    /// <c>false</c> for: the caller's own cancellation; every status the server answered with (400, 404, 409, 422, 500);
+    /// <see cref="SaveConflictException"/>; a constraint violation or a query error from the database; a
+    /// <c>WriteOutcomeUnknownException</c>, which a write that was sent raises in place of such a network failure (an
+    /// auto-commit statement or a COMMIT that timed out or lost its connection may have been committed); and anything else.
+    /// </para>
+    /// <para>
+    /// The database rule reads a <see cref="System.Data.Common.DbException"/> by the exceptions it wraps (a network-layer
+    /// exception or a driver's timeout, found through the driver's own wrapping exceptions), and by error number only for the
+    /// connection errors a driver reports without one (MySQL's 1042; Oracle's 12545 and 50000, which the driver's connection
+    /// pool raises for its own timeout too, and 12170 and 12541 on the innermost exception of a connect descriptor's own
+    /// timeout). It is checked against SQL Server (Microsoft.Data.SqlClient),
+    /// PostgreSQL (Npgsql), MySQL (MySql.Data and MySqlConnector), and Oracle (Oracle.ManagedDataAccess), and the numbers
+    /// are the ones those drivers raised there for a closed port, a name that did not resolve, and a server that did not
+    /// answer. A driver that does
+    /// not honour its connection or command timeout can keep the call from returning at all; bound such a call with a
+    /// <see cref="CancellationToken"/>.
+    /// </para>
+    /// </remarks>
+    /// <param name="exception">The failure the call threw.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="exception"/> is <c>null</c>.</exception>
+    public static bool IsUnreachable(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        return RemoteFailures.Classify(exception) != RemoteFailureKind.Answered;
+    }
+}
+
+/// <summary>Represents an exception indicating that a call that changes data failed after the change was sent to the server (a remote server or the database), so whether the change was made is not known.</summary>
+/// <remarks>
+/// <para>
+/// The remote repository raises it for <c>InsertAsync</c>, <c>UpdateAsync</c>, <c>DeleteAsync</c>, the two
+/// <c>SaveAsync</c> overloads, and the writes of an unbounded binary column, when the answer did not come back: the connection
+/// ended or was reset, the response was not HTTP, the <see cref="System.Net.Http.HttpClient"/> timeout ran out, a gateway
+/// answered 502, 503, or 504 (the generated server answers 503 when it could not use its database, which may have applied
+/// the write), or a 2xx came back whose body was not the endpoint's answer. The original failure is the
+/// <see cref="Exception.InnerException"/>. A failure before anything was sent (the connection could not be made, the name
+/// did not resolve) is not wrapped, and neither are the caller's own cancellation and the statuses the server answered with.
+/// </para>
+/// <para>
+/// A direct repository on SQL Server (the QuickER repository, and the EF Core repository on any provider) raises it when
+/// the write failed after it was sent with a failure <see cref="RemoteConnectivity.IsUnreachable"/> would answer
+/// <c>true</c> for (a dropped connection, a command timeout): the write is an auto-commit statement or the COMMIT of the
+/// call's own transaction, which the database may have committed before the answer was lost. It covers
+/// <c>InsertAsync</c>, <c>UpdateAsync</c>, <c>DeleteAsync</c>, <c>BulkInsertAsync</c>, the two <c>SaveAsync</c> overloads,
+/// <c>ExecuteDeleteAsync</c>, the writes of an unbounded binary column, and <c>ExecuteSqlAsync</c>. Not wrapped: a failure
+/// while the connection was opened (nothing was sent); a failure inside the call's transaction before its COMMIT (the
+/// transaction rolls back); and a call that takes part in an outer transaction (a save hook's context, or a
+/// <see cref="System.Transactions.TransactionScope"/> the connection enlisted in), whose outcome the outer commit decides.
+/// SQLite and the in-memory store run in the process and do not raise it.
+/// </para>
+/// <para>
+/// <see cref="RemoteConnectivity.IsUnreachable"/> answers <c>false</c> for it: the server may have committed the change,
+/// and writing it again could make it twice (an insert has no idempotency key). Read the row back to see whether it was
+/// made before trying again. The synchronisation engine handles this on its own and reports the inner failure instead.
+/// </para>
+/// </remarks>
+public sealed class WriteOutcomeUnknownException : Exception
+{
+    /// <summary>Initializes a new instance with the operation and the failure that left its outcome unknown.</summary>
+    /// <param name="operation">The operation whose outcome is not known ("Insert", "Update", "Delete", "Save", "SaveMany", "UploadBinary", or "DeleteBinary" from a remote repository; "Insert", "Update", "Delete", "Save", "SaveMany", "BulkInsert", "ExecuteDelete", "WriteBinary", or "ExecuteSql" from a direct one).</param>
+    /// <param name="innerException">The failure the call threw.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="operation"/> or <paramref name="innerException"/> is <c>null</c>.</exception>
+    public WriteOutcomeUnknownException(string operation, Exception innerException)
+        : base(
+            $"The {operation ?? throw new ArgumentNullException(nameof(operation))} call failed after the change was sent, so whether it changed the data is not known. Read the data back before trying again.",
+            innerException ?? throw new ArgumentNullException(nameof(innerException))
+        )
+    {
+        Operation = operation;
+    }
+
+    /// <summary>Gets the operation whose outcome is not known ("Insert", "Update", "Delete", "Save", "SaveMany", "UploadBinary", or "DeleteBinary" from a remote repository; "Insert", "Update", "Delete", "Save", "SaveMany", "BulkInsert", "ExecuteDelete", "WriteBinary", or "ExecuteSql" from a direct one).</summary>
+    public string Operation { get; }
+}
+
+/// <summary>How far a failed call got (the classification <see cref="RemoteConnectivity"/> and the remote repository share).</summary>
+internal enum RemoteFailureKind
+{
+    /// <summary>The server answered, the caller cancelled, or the failure is not a transport one.</summary>
+    Answered,
+
+    /// <summary>Nothing was sent: the connection could not be made.</summary>
+    NotSent,
+
+    /// <summary>The request may have been sent and its answer did not arrive.</summary>
+    NoAnswer,
+}
+
+/// <summary>The single classification of a failed call into <see cref="RemoteFailureKind"/>.</summary>
+/// <remarks>
+/// <para>
+/// <see cref="RemoteConnectivity.IsUnreachable"/> answers <c>true</c> for <see cref="RemoteFailureKind.NotSent"/> and
+/// <see cref="RemoteFailureKind.NoAnswer"/>; the remote repository wraps a <see cref="RemoteFailureKind.NoAnswer"/> of a
+/// call that changes data in <c>WriteOutcomeUnknownException</c>. The rules are written once here so the two cannot
+/// drift apart.
+/// </para>
+/// <para>
+/// The order of the arms matters: <see cref="System.Net.Http.HttpIOException"/> is an <see cref="System.IO.IOException"/>, and
+/// the types the arms name are checked before the inner exception is walked.
+/// </para>
+/// </remarks>
+internal static class RemoteFailures
+{
+    /// <summary>The classification of a failure.</summary>
+    /// <param name="exception">The failure.</param>
+    public static RemoteFailureKind Classify(Exception exception) =>
+        exception switch
+        {
+            WriteOutcomeUnknownException => RemoteFailureKind.Answered,
+{{~ if remote_services ~}}
+            RemoteRepositoryException remote => remote.StatusCode is 502 or 503 or 504 or (>= 200 and <= 299)
+                ? RemoteFailureKind.NoAnswer
+                : RemoteFailureKind.Answered,
+{{~ end ~}}
+            AggregateException aggregate => ClassifyAll(aggregate),
+            System.Net.Http.HttpRequestException { StatusCode: not null } => RemoteFailureKind.Answered,
+            System.Net.Http.HttpRequestException request => ClassifyRequest(request),
+            OperationCanceledException cancelled => cancelled.InnerException is TimeoutException
+                ? RemoteFailureKind.NoAnswer
+                : RemoteFailureKind.Answered,
+            System.Net.Http.HttpIOException => RemoteFailureKind.NoAnswer,
+            System.Net.Sockets.SocketException socket => ClassifySocket(socket),
+            // A socket failure read through a stream came after the connection was made, so its code is not read here: an
+            // early code such as ConnectionRefused cannot arrive this way, and the arm leans to wrapping
+            System.IO.IOException io => io.InnerException is System.Net.Sockets.SocketException
+                ? RemoteFailureKind.NoAnswer
+                : RemoteFailureKind.Answered,
+            System.Data.Common.DbException database => ClassifyDatabase(database),
+            { InnerException: { } inner } => Classify(inner),
+            _ => RemoteFailureKind.Answered,
+        };
+
+    /// <summary>The classification of an aggregate (the worse of its inner failures when every one of them is a transport failure).</summary>
+    private static RemoteFailureKind ClassifyAll(AggregateException aggregate)
+    {
+        if (aggregate.InnerExceptions.Count == 0)
+        {
+            return RemoteFailureKind.Answered;
+        }
+
+        var worst = RemoteFailureKind.NotSent;
+
+        foreach (var inner in aggregate.InnerExceptions)
+        {
+            var kind = Classify(inner);
+
+            if (kind == RemoteFailureKind.Answered)
+            {
+                return RemoteFailureKind.Answered;
+            }
+
+            if (kind == RemoteFailureKind.NoAnswer)
+            {
+                worst = RemoteFailureKind.NoAnswer;
+            }
+        }
+
+        return worst;
+    }
+
+    /// <summary>The classification of an <see cref="System.Net.Http.HttpRequestException"/> without a status (by the stage <see cref="System.Net.Http.HttpRequestException.HttpRequestError"/> names).</summary>
+    private static RemoteFailureKind ClassifyRequest(System.Net.Http.HttpRequestException request) =>
+        request.HttpRequestError switch
+        {
+            System.Net.Http.HttpRequestError.NameResolutionError
+            or System.Net.Http.HttpRequestError.ConnectionError
+            or System.Net.Http.HttpRequestError.SecureConnectionError
+            or System.Net.Http.HttpRequestError.ProxyTunnelError => RemoteFailureKind.NotSent,
+            System.Net.Http.HttpRequestError.ResponseEnded
+            or System.Net.Http.HttpRequestError.InvalidResponse
+            or System.Net.Http.HttpRequestError.HttpProtocolError => RemoteFailureKind.NoAnswer,
+            System.Net.Http.HttpRequestError.Unknown => HasNetworkCause(request)
+                ? RemoteFailureKind.NoAnswer
+                : RemoteFailureKind.Answered,
+            _ => RemoteFailureKind.Answered,
+        };
+
+    /// <summary>The classification of a socket error (before the connection was made, or after).</summary>
+    private static RemoteFailureKind ClassifySocket(System.Net.Sockets.SocketException socket) =>
+        socket.SocketErrorCode
+            is System.Net.Sockets.SocketError.HostNotFound
+                or System.Net.Sockets.SocketError.TryAgain
+                or System.Net.Sockets.SocketError.NoData
+                or System.Net.Sockets.SocketError.ConnectionRefused
+                or System.Net.Sockets.SocketError.NetworkUnreachable
+                or System.Net.Sockets.SocketError.NetworkDown
+                or System.Net.Sockets.SocketError.HostUnreachable
+                or System.Net.Sockets.SocketError.HostDown
+                or System.Net.Sockets.SocketError.TimedOut
+            ? RemoteFailureKind.NotSent
+            : RemoteFailureKind.NoAnswer;
+
+    /// <summary>The classification of a database failure (by what it wraps, through the driver's own wrapping database exceptions).</summary>
+    /// <remarks>
+    /// <para>
+    /// The chain is walked from the failure while it stays a <see cref="System.Data.Common.DbException"/>: a driver wraps its
+    /// network failure in another exception of its own (ODP.NET's network exception, MySqlConnector's inner MySqlException).
+    /// On it, a network-layer exception (<see cref="System.ComponentModel.Win32Exception"/>, which
+    /// <see cref="System.Net.Sockets.SocketException"/> derives from, or <see cref="System.IO.IOException"/>), a driver's
+    /// <see cref="TimeoutException"/>, or a connection error a driver reports by number alone
+    /// (<see cref="DatabaseConnectionErrors"/>) means the database could not be reached or did not answer. Any other exception
+    /// ends the walk: the database answered (a constraint violation, a query error, a killed session).
+    /// </para>
+    /// <para>
+    /// An <see cref="System.IO.IOException"/> counts whatever it wraps. One without a socket error (the server closed the
+    /// stream) is not told apart from a network failure, and leans to the side where a write sent before it is reported as
+    /// having an unknown outcome.
+    /// </para>
+    /// </remarks>
+    private static RemoteFailureKind ClassifyDatabase(System.Data.Common.DbException database)
+    {
+        for (Exception? current = database; current is not null; current = current.InnerException)
+        {
+            if (current is System.ComponentModel.Win32Exception or System.IO.IOException or TimeoutException)
+            {
+                return RemoteFailureKind.NoAnswer;
+            }
+
+            if (current is not System.Data.Common.DbException driver)
+            {
+                return RemoteFailureKind.Answered;
+            }
+
+            if (DatabaseConnectionErrors.Contains(driver))
+            {
+                return RemoteFailureKind.NoAnswer;
+            }
+        }
+
+        return RemoteFailureKind.Answered;
+    }
+
+    /// <summary>Whether an inner exception of the failure is a network-layer one (an <see cref="System.IO.IOException"/> or a <see cref="System.Net.Sockets.SocketException"/>).</summary>
+    private static bool HasNetworkCause(Exception exception)
+    {
+        for (var inner = exception.InnerException; inner is not null; inner = inner.InnerException)
+        {
+            if (inner is System.IO.IOException or System.Net.Sockets.SocketException)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
+
+/// <summary>The connection errors a database driver reports by number alone, without a network-layer inner exception (by the driver's exception type).</summary>
+/// <remarks>
+/// <para>
+/// The drivers are named by the full name of their exception type and read through its public <c>Number</c> property, so
+/// the generated code references no driver package: the EF Core output does not choose a provider, and a QuickER repository
+/// for SQL Server does not need MySQL's or Oracle's driver. A type that is not listed, a <c>Number</c> that cannot be read,
+/// or a number that is not listed answers <c>false</c> (the database answered).
+/// </para>
+/// <para>
+/// MySql.Data and MySqlConnector raise 1042 ("Unable to connect to any of the specified MySQL hosts") for a refused port,
+/// a name that does not resolve, and a reset connection. ODP.NET raises 12545 (host or object does not exist) and 50000,
+/// which it also raises when its own connection pool times out while the server is running. When the connect descriptor
+/// sets CONNECT_TIMEOUT or TRANSPORT_CONNECT_TIMEOUT, it raises 12541 (no listener) or 12170 (connect timeout) on an
+/// innermost <c>OracleInternal.Network.NetworkException</c>, a type internal to the driver: if a version of the driver
+/// renames it, those failures answer <c>false</c>. Every one of them is raised while the connection is being made, so the
+/// call changed nothing.
+/// </para>
+/// </remarks>
+internal static class DatabaseConnectionErrors
+{
+    private static readonly System.Collections.Generic.Dictionary<string, int[]> Numbers = new(StringComparer.Ordinal)
+    {
+        ["MySql.Data.MySqlClient.MySqlException"] = [1042],
+        ["MySqlConnector.MySqlException"] = [1042],
+        ["Oracle.ManagedDataAccess.Client.OracleException"] = [12545, 50000],
+        // A type internal to ODP.NET (it derives from DbException); its full name is the only way to name it.
+        ["OracleInternal.Network.NetworkException"] = [12170, 12541],
+    };
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, System.Reflection.PropertyInfo?> NumberProperties = new();
+
+    /// <summary>Whether the exception is a listed connection error (its type is listed and its <c>Number</c> is one of the type's numbers).</summary>
+    /// <param name="exception">The database exception.</param>
+    public static bool Contains(System.Data.Common.DbException exception)
+    {
+        var type = exception.GetType();
+
+        if (type.FullName is not { } name || !Numbers.TryGetValue(name, out var numbers))
+        {
+            return false;
+        }
+
+        var property = NumberProperties.GetOrAdd(type, static t => FindNumberProperty(t));
+        return property?.GetValue(exception) is int number && Array.IndexOf(numbers, number) >= 0;
+    }
+
+    /// <summary>The public <c>int Number</c> property of the type (<c>null</c> when it has none).</summary>
+    private static System.Reflection.PropertyInfo? FindNumberProperty(Type type) =>
+        type.GetProperty("Number", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance) is { } property
+        && property.PropertyType == typeof(int)
+        && property.GetIndexParameters().Length == 0
+            ? property
+            : null;
+}
 {{~ end ~}}
 {{~ if render_contract && emit_shared_infra && remote_services ~}}
 
@@ -310,8 +641,8 @@ public sealed class RemoteRepositoryException : Exception
     /// A server that hides its error details (the default of <c>MapGeneratedRemoteEndpoints</c>) replaces the message with
     /// a fixed generic one and sends this id instead, and it writes the same id next to the full exception in its own log.
     /// Reporting it therefore lets the failure be looked up on the server without the message having crossed the trust
-    /// boundary. A 500 with its details withheld is the only response the server puts an id on, so this is <c>null</c>
-    /// everywhere else: on a 500 whose details are exposed (the message itself crossed over), and on every failure the
+    /// boundary. A 500 or 503 with its details withheld is the only response the server puts an id on, so this is <c>null</c>
+    /// everywhere else: on a 500 or 503 whose details are exposed (the message itself crossed over), and on every failure the
     /// server classified and answered with a message of its own - a 400 for a request it could not interpret, the status
     /// a host-level rejection carries (413 for a body over the size limit, 411 for a chunked binary upload), and the 404
     /// the binary endpoints answer with when the addressed row or column value does not exist. It is <c>null</c> as well
@@ -355,11 +686,11 @@ public sealed class RemoteError
     /// <summary>Gets or sets the position of the declined row in the rows <see cref="RemoteEntityGraph.CollectAllRows"/> lists for the graph the client sent (written only for a "SaveRejected" error).</summary>
     public int? Position { get; set; }
 
-    /// <summary>Gets or sets the id that identifies the failed request in the server log (written only for a 500 whose details are hidden).</summary>
+    /// <summary>Gets or sets the id that identifies the failed request in the server log (written only for a 500 or 503 whose details are hidden).</summary>
     /// <remarks>
     /// The server writes it in place of the exception message it withheld, and records the same id next to the full
-    /// exception in its own log, so the two can be matched up. A 500 with its details withheld is the only response it is
-    /// written on: it stays null on a 500 whose details are exposed, and on every classified failure - 400, 409, the
+    /// exception in its own log, so the two can be matched up. A 500 or 503 with its details withheld is the only response it is
+    /// written on: it stays null on a 500 or 503 whose details are exposed, and on every classified failure - 400, 409, the
     /// status a host-level rejection carries (413 for a body over the size limit, 411 for a chunked binary upload), and
     /// the 404 the binary endpoints answer with when the addressed row or column value does not exist - because each of
     /// those carries a message of its own rather than a withheld one.
@@ -1094,6 +1425,67 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         }
     }
 
+    /// <summary>Posts an operation that changes data, like <see cref="InvokeAsync{TResult}(string, object?, CancellationToken)"/>, through <see cref="RunMutatingCallAsync{TResult}"/>.</summary>
+    /// <param name="operation">The operation, which is also the name the wrapper reports.</param>
+    /// <param name="payload">The request body.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="saveRows">The rows of the graph sent, for the graph saves.</param>
+    private async Task<TResult> InvokeMutatingAsync<TResult>(
+        string operation,
+        object? payload,
+        CancellationToken cancellationToken,
+        IReadOnlyList<EntityBaseCore>? saveRows = null
+    )
+    {
+        var result = await RunMutatingCallAsync(
+            operation,
+            () =>
+                InvokeCoreAsync<TResult>(
+                    operation,
+                    payload,
+                    RemoteJson.Options,
+                    allowNullResult: false,
+                    cancellationToken,
+                    saveRows
+                )
+        ).ConfigureAwait(false);
+
+        return result!;
+    }
+
+    /// <summary>Runs the transport of a call that changes data, wrapping a failure after which the change may have been made in <see cref="WriteOutcomeUnknownException"/>.</summary>
+    /// <remarks>
+    /// <para>
+    /// A failure is wrapped when <see cref="RemoteFailures"/> classifies it as <see cref="RemoteFailureKind.NoAnswer"/>: the
+    /// request may have reached the server and its answer did not come back (a dropped connection, a response that was not
+    /// HTTP, a timeout, a gateway's 502, 503, or 504, a 2xx that was not the endpoint's answer). The server may have committed
+    /// the change, so <see cref="RemoteConnectivity.IsUnreachable"/> must not tell the caller to write it again.
+    /// </para>
+    /// <para>
+    /// Whether to wrap is decided by the classification alone, so the wrapper and <see cref="RemoteConnectivity.IsUnreachable"/>
+    /// never disagree. The caller's own cancellation is not wrapped: <see cref="System.Net.Http.HttpClient"/> puts no
+    /// <see cref="TimeoutException"/> inside it, so it classifies as <see cref="RemoteFailureKind.Answered"/>. Neither is a
+    /// failure that came before anything was sent or that the server answered with.
+    /// </para>
+    /// <para>
+    /// Only the transport is run here: the reading of a response that arrived (writing the returned values back) stays
+    /// outside, because a mismatch found there comes after the change was committed and is reported as it is.
+    /// </para>
+    /// </remarks>
+    /// <param name="operation">The name the wrapper reports ("Insert", "Update", "Delete", "Save", "SaveMany", "UploadBinary", or "DeleteBinary").</param>
+    /// <param name="call">The transport of the call.</param>
+    private static async Task<TResult> RunMutatingCallAsync<TResult>(string operation, Func<Task<TResult>> call)
+    {
+        try
+        {
+            return await call().ConfigureAwait(false);
+        }
+        catch (Exception failure) when (RemoteFailures.Classify(failure) == RemoteFailureKind.NoAnswer)
+        {
+            throw new WriteOutcomeUnknownException(operation, failure);
+        }
+    }
+
     /// <summary>Converts a failure response into an exception (known kinds restore the original exception type).</summary>
     private static async Task EnsureSuccessAsync(
         HttpResponseMessage response,
@@ -1234,7 +1626,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     {
         ArgumentNullException.ThrowIfNull(entity);
 
-        var result = await InvokeAsync<RemoteInsertResult>(
+        var result = await InvokeMutatingAsync<RemoteInsertResult>(
             "Insert",
             new RemoteEntityRequest<TEntity>(entity),
             cancellationToken
@@ -1264,7 +1656,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         // (they are excluded from the server-side UPDATE and would be lost silently)
         UnboundedBinaryColumns.ThrowIfExcludedAssigned(entity);
 
-        var result = await InvokeAsync<RemoteUpdateResult>(
+        var result = await InvokeMutatingAsync<RemoteUpdateResult>(
             "Update",
             new RemoteUpdateRequest<TEntity>(entity, mode),
             cancellationToken
@@ -1289,7 +1681,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
             throw new ArgumentNullException(nameof(id));
         }
 
-        return InvokeAsync<bool>("Delete", new RemoteIdRequest<TKey>(id), cancellationToken);
+        return InvokeMutatingAsync<bool>("Delete", new RemoteIdRequest<TKey>(id), cancellationToken);
     }
 
     /// <summary>Saves inserts, updates, and deletes according to RowState in a single transaction (cascades to children by default).</summary>
@@ -1315,16 +1707,12 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         GuardUnboundedBinaryOnSave(entity, cascadeSave);
 
         // The rows are listed before sending, so a "SaveRejected" error can name the declined row by its position
-        var result = (
-            await InvokeCoreAsync<RemoteSaveResult>(
-                "Save",
-                new RemoteSaveRequest<TEntity>(entity, cascadeSave, cascadeDelete, insertWhenUpdateMissing, mode, options.RequireAllOperations),
-                RemoteJson.Options,
-                allowNullResult: false,
-                cancellationToken,
-                RemoteEntityGraph.CollectAllRows([entity])
-            ).ConfigureAwait(false)
-        )!;
+        var result = await InvokeMutatingAsync<RemoteSaveResult>(
+            "Save",
+            new RemoteSaveRequest<TEntity>(entity, cascadeSave, cascadeDelete, insertWhenUpdateMissing, mode, options.RequireAllOperations),
+            cancellationToken,
+            RemoteEntityGraph.CollectAllRows([entity])
+        ).ConfigureAwait(false);
 
         // As with a direct connection (EntityGraphSaver), finalize the local RowState after a successful save,
         // leaving the rows it reported as skipped alone.
@@ -1372,16 +1760,12 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
             }
         }
 
-        var result = (
-            await InvokeCoreAsync<RemoteSaveResult>(
-                "SaveMany",
-                new RemoteSaveManyRequest<TEntity>(list, cascadeSave, cascadeDelete, insertWhenUpdateMissing, mode, options.RequireAllOperations),
-                RemoteJson.Options,
-                allowNullResult: false,
-                cancellationToken,
-                RemoteEntityGraph.CollectAllRows(list)
-            ).ConfigureAwait(false)
-        )!;
+        var result = await InvokeMutatingAsync<RemoteSaveResult>(
+            "SaveMany",
+            new RemoteSaveManyRequest<TEntity>(list, cascadeSave, cascadeDelete, insertWhenUpdateMissing, mode, options.RequireAllOperations),
+            cancellationToken,
+            RemoteEntityGraph.CollectAllRows(list)
+        ).ConfigureAwait(false);
 
         var matches = RemoteEntityGraph.MatchSavedValues(list, cascadeSave, result.Saved);
         var unsaved = RemoteEntityGraph.MatchUnsavedValues(list, result.Unsaved);
@@ -1607,57 +1991,66 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
 
         var requestUri = $"{_entityRoute}/{columnRoute}?id={FormatKeyForQuery(id)}";
 
-        // source=null sets the column to NULL (DELETE); this differs in meaning from a zero-byte PUT (empty body)
-        if (source is null)
-        {
-            using var deleteResponse = await _httpClient.DeleteAsync(requestUri, cancellationToken).ConfigureAwait(false);
-
-            if (deleteResponse.StatusCode == HttpStatusCode.NotFound)
-            {
-                return await MissingBinaryValueAsync(deleteResponse, cancellationToken).ConfigureAwait(false);
-            }
-
-            await EnsureSuccessAsync(deleteResponse, cancellationToken).ConfigureAwait(false);
-            EnsureBinaryEndpointAnswered(deleteResponse, HttpStatusCode.NoContent, requireOctetStream: false);
-            return true;
-        }
-
-        // Determine the length before sending (a non-CanSeek Stream requires length, which naturally
-        // aligns with Content-Length; a missing length throws before sending)
-        var payloadLength = UnboundedBinaryColumns.ResolveWriteLength(source, length);
-
-        // The body is read through the exact-length check, and the caller's stream is neither closed nor disposed
-        // (see ExactLengthContent)
-        using var content = new ExactLengthContent(source, payloadLength);
-        content.Headers.ContentLength = payloadLength;
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-
-        using var request = new HttpRequestMessage(HttpMethod.Put, requestUri)
-        {
-            Content = content,
-            // Follow the client's protocol settings like the requests HttpClient builds itself (GetAsync, DeleteAsync,
-            // PostAsJsonAsync); a request built here would otherwise always go out as HTTP/1.1
-            Version = _httpClient.DefaultRequestVersion,
-            VersionPolicy = _httpClient.DefaultVersionPolicy,
-        };
-
-        // Hold the body back until the server has accepted the headers, so a declared length over the limit is
-        // answered with 413 rather than lost to the reset of a connection the server closed mid-upload
-        request.Headers.ExpectContinue = true;
-        using var response = await _httpClient.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken
+        // The whole exchange, the status checks included, is one call that changes data (see RunMutatingCallAsync)
+        return await RunMutatingCallAsync(
+            source is null ? "DeleteBinary" : "UploadBinary",
+            SendAsync
         ).ConfigureAwait(false);
 
-        if (response.StatusCode == HttpStatusCode.NotFound)
+        async Task<bool> SendAsync()
         {
-            return await MissingBinaryValueAsync(response, cancellationToken).ConfigureAwait(false);
-        }
+            // source=null sets the column to NULL (DELETE); this differs in meaning from a zero-byte PUT (empty body)
+            if (source is null)
+            {
+                using var deleteResponse = await _httpClient.DeleteAsync(requestUri, cancellationToken).ConfigureAwait(false);
 
-        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
-        EnsureBinaryEndpointAnswered(response, HttpStatusCode.NoContent, requireOctetStream: false);
-        return true;
+                if (deleteResponse.StatusCode == HttpStatusCode.NotFound)
+                {
+                    return await MissingBinaryValueAsync(deleteResponse, cancellationToken).ConfigureAwait(false);
+                }
+
+                await EnsureSuccessAsync(deleteResponse, cancellationToken).ConfigureAwait(false);
+                EnsureBinaryEndpointAnswered(deleteResponse, HttpStatusCode.NoContent, requireOctetStream: false);
+                return true;
+            }
+
+            // Determine the length before sending (a non-CanSeek Stream requires length, which naturally
+            // aligns with Content-Length; a missing length throws before sending)
+            var payloadLength = UnboundedBinaryColumns.ResolveWriteLength(source, length);
+
+            // The body is read through the exact-length check, and the caller's stream is neither closed nor disposed
+            // (see ExactLengthContent)
+            using var content = new ExactLengthContent(source, payloadLength);
+            content.Headers.ContentLength = payloadLength;
+            content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+
+            using var request = new HttpRequestMessage(HttpMethod.Put, requestUri)
+            {
+                Content = content,
+                // Follow the client's protocol settings like the requests HttpClient builds itself (GetAsync, DeleteAsync,
+                // PostAsJsonAsync); a request built here would otherwise always go out as HTTP/1.1
+                Version = _httpClient.DefaultRequestVersion,
+                VersionPolicy = _httpClient.DefaultVersionPolicy,
+            };
+
+            // Hold the body back until the server has accepted the headers, so a declared length over the limit is
+            // answered with 413 rather than lost to the reset of a connection the server closed mid-upload
+            request.Headers.ExpectContinue = true;
+            using var response = await _httpClient.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken
+            ).ConfigureAwait(false);
+
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return await MissingBinaryValueAsync(response, cancellationToken).ConfigureAwait(false);
+            }
+
+            await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+            EnsureBinaryEndpointAnswered(response, HttpStatusCode.NoContent, requireOctetStream: false);
+            return true;
+        }
     }
 
     /// <summary>

@@ -992,7 +992,94 @@ internal static partial class SourceRules
                     "製品の入口（public の BuildPlan）が文の並びの計画を作って写す"
                 )
             ),
+            // 生成コードのトランザクションは using で受けず、finally から SqlTransactions.DisposeQuietlyAsync で破棄する。
+            // using の破棄（と素の DisposeAsync）は、網が壊した接続で巻き戻しに失敗して投げ、運んでいる元の例外（網の失敗）を置き換える
+            SourceRule.Forbid(
+                "template-transaction-using",
+                "生成テンプレートはトランザクションを using で受けず、破棄は SqlTransactions.DisposeQuietlyAsync を通す",
+                RuntimeTemplates,
+                GuardFinder.File(GuardReader.Text, FindTemplateTransactionDisposals)
+            ) with
+            {
+                // 範囲が生成テンプレートの部品を読んでいること（トランザクションを始める所は部品 04・05・08 に 10 か所）
+                Floor = new(
+                    GuardFinder.File(GuardReader.Text, FindTemplateTransactionBegins),
+                    10,
+                    "トランザクションを始める呼び出し"
+                ),
+            },
         ];
+
+    /// <summary>生成コードの正本の Scriban の部品</summary>
+    private static SourceScope RuntimeTemplates =>
+        SourceScope
+            .Under("src", ".scriban")
+            .Within("QuickER.CodeGen.CSharp/Templates/CSharpRuntime/");
+
+    /// <summary>
+    /// トランザクションを using で受ける書き方（<c>await using var</c>・<c>using var</c>・<c>using (var</c>・<c>await using (var</c>。
+    /// 変数名に Transaction / transaction を含むもの）
+    /// </summary>
+    private static readonly Regex TemplateTransactionUsing = new(
+        @"\busing\s*(?:\(\s*)?var\s+(\w*[Tt]ransaction\w*)\s*=",
+        RegexOptions.CultureInvariant
+    );
+
+    /// <summary>変数名に Transaction / transaction を含むものの <c>DisposeAsync(</c> の呼び出し</summary>
+    private static readonly Regex TemplateTransactionDisposeAsync = new(
+        @"\b(\w*[Tt]ransaction\w*)\??\.DisposeAsync\(",
+        RegexOptions.CultureInvariant
+    );
+
+    /// <summary>トランザクションを始める呼び出し（<c>BeginTransaction(</c>・<c>BeginTransactionAsync(</c>）</summary>
+    private static readonly Regex TemplateTransactionBegin = new(
+        @"\.BeginTransaction(?:Async)?\(",
+        RegexOptions.CultureInvariant
+    );
+
+    /// <summary>
+    /// トランザクションを using で受ける書き方（何かは「using var 変数名」）と、<c>SqlTransactions</c> のクラスの外での
+    /// トランザクションの <c>DisposeAsync(</c>（何かは「変数名.DisposeAsync(」）
+    /// </summary>
+    /// <remarks>
+    /// <c>SqlTransactions</c> のクラスの本体は、宣言の行から次の 1 桁目の <c>}</c> までとする（テンプレートの型は 1 桁目で閉じる）。
+    /// </remarks>
+    private static IEnumerable<GuardFinding> FindTemplateTransactionDisposals(GuardFile file)
+    {
+        var text = file.Text;
+        var classStart = text.IndexOf("static class SqlTransactions", StringComparison.Ordinal);
+        var classEnd =
+            classStart < 0 ? -1 : text.IndexOf("\n}", classStart, StringComparison.Ordinal);
+        var findings = new List<(int Index, string What)>();
+
+        foreach (Match match in TemplateTransactionUsing.Matches(text))
+        {
+            findings.Add((match.Index, $"using var {match.Groups[1].Value}"));
+        }
+
+        foreach (Match match in TemplateTransactionDisposeAsync.Matches(text))
+        {
+            if (classStart >= 0 && match.Index > classStart && match.Index < classEnd)
+            {
+                continue;
+            }
+
+            findings.Add((match.Index, $"{match.Groups[1].Value}.DisposeAsync("));
+        }
+
+        return findings
+            .OrderBy(finding => finding.Index)
+            .Select(finding => new GuardFinding(finding.What, file.LineAt(finding.Index)));
+    }
+
+    /// <summary>トランザクションを始める呼び出し（空振りの検知の候補）</summary>
+    private static IEnumerable<GuardFinding> FindTemplateTransactionBegins(GuardFile file)
+    {
+        foreach (Match match in TemplateTransactionBegin.Matches(file.Text))
+        {
+            yield return new GuardFinding("BeginTransaction", file.LineAt(match.Index));
+        }
+    }
 
     /// <summary>生成コードの双方向同期のテンプレートの部品</summary>
     private const string SyncTemplateFile =

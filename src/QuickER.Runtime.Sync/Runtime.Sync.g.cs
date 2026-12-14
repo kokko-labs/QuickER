@@ -2690,6 +2690,27 @@ internal sealed record SyncRowState
     public object? OwedKey { get; init; }
 }
 
+/// <summary>The failure of a server write as the sync engine reports it (the failure a remote write's outcome-unknown wrapper holds, unwrapped).</summary>
+/// <remarks>
+/// <para>
+/// A remote repository wraps a write whose answer did not come back in <c>WriteOutcomeUnknownException</c>, which tells a
+/// caller not to write the change again blindly. The engine does not write blindly: the row stays unsent, and the next run
+/// reads the server row before it sends. So the run reports the failure the wrapper holds, on which
+/// <c>RemoteConnectivity.IsUnreachable</c> answers <c>true</c>, and a caller can retry the whole run after any failure.
+/// </para>
+/// <para>
+/// Both places a server write fails pass through here: the send of a row (<c>SyncTable.SendAsync</c>) and the write of an
+/// unbounded binary column (<c>SyncTable.WriteServerBinaryAsync</c>).
+/// </para>
+/// </remarks>
+internal static class SyncFailures
+{
+    /// <summary>The failure to report for a failed server write (the inner failure of an outcome-unknown wrapper, or the failure itself).</summary>
+    /// <param name="failure">The failure the server write threw.</param>
+    public static Exception Unwrap(Exception failure) =>
+        failure is WriteOutcomeUnknownException { InnerException: { } inner } ? inner : failure;
+}
+
 /// <summary>
 /// Every read and write of the state tables of <see cref="SyncLocalTracking"/> that <see cref="SyncEngine"/>
 /// makes: the row state table, the state table and the anchor table.
@@ -3908,7 +3929,7 @@ public sealed class SyncTable<TEntity, TKey> : SyncTable
         catch (Exception failure)
             when (failure is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            return new(SyncSendKind.Failed) { Error = failure, Local = local };
+            return new(SyncSendKind.Failed) { Error = SyncFailures.Unwrap(failure), Local = local };
         }
 
         // The version the row carries before a write (null for a table without a version column)
@@ -4154,9 +4175,16 @@ public sealed class SyncTable<TEntity, TKey> : SyncTable
         // A server without the binary surface has nothing to write to (its rows carry no excluded columns)
         if (_source.BinaryColumns is { } binaries)
         {
-            await binaries
-                .WriteUnboundedBinaryAsync(propertyName, (TKey)key, source, length, cancellationToken)
-                .ConfigureAwait(false);
+            try
+            {
+                await binaries
+                    .WriteUnboundedBinaryAsync(propertyName, (TKey)key, source, length, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception failure) when (SyncFailures.Unwrap(failure) != failure)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(SyncFailures.Unwrap(failure));
+            }
         }
     }
 

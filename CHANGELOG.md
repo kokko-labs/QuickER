@@ -14,6 +14,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **`SaveAsync` takes `SaveOptions` and returns `SaveResult`** — The cascade, `insertWhenUpdateMissing` and `mode` arguments became properties of `SaveOptions`, as in `new SaveOptions { CascadeDelete = false }`. Read the saved count from `Count` on the result; `Skipped` names the operations a save hook skipped
 - **A save hook's `BeforeSaveAsync` returns `SaveHookDecision` instead of `bool`** — Replace `true` with `SaveHookDecision.Proceed` and `false` with `SaveHookDecision.Skip(reason)`. The reason is reported in `SaveResult.Skipped`
 - **`SyncLocalTrackingGuard` takes a second argument, the tables whose sync triggers it drops** — Code that puts the guard together by hand passes the local names of the tables the diagram excludes from sync, or an empty list when there are none. `AddGeneratedSyncEngine` already does
+- **A remote or direct write whose answer was lost throws `WriteOutcomeUnknownException`** — A remote change operation that may have reached the server without its answer coming back, and a SQL Server or EF Core write whose auto-commit statement or COMMIT lost its connection, now throw it with the original failure inside, so read the row back before trying again. The generated server answers 503 instead of 500 when it could not use its database.
 
 #### Import and export
 
@@ -31,6 +32,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Edit models check references against the stored row** — An edit model and an `EditModelCollection<T>` get `CheckReferencesAsync`, which asks the repository about the values the row was loaded or saved with, not the edited ones. The collection asks about the rows a save would delete and returns those that have references
 - **An edit model collection checks all its rows against the database in one call** — `ValidateUniqueAsync` on an `EditModelCollection<T>` checks each row not marked for removal and returns `Unique` only when every row was confirmed with no duplicate
 - **A named query parameter can take its type from a column of any table** — Pick a column of another table in the query definition dialog, where it is listed as `table.column`, or pass `source_table` with `source_column` to `set_query`, and the argument gets the generated type of that column, value object included. Removing that column or table names the queries that still take their type from it.
+- **`RemoteConnectivity.IsUnreachable` tells whether a failed call got no answer** — It is `true` when the server or the database could not be reached or did not answer, and `false` for the caller's own cancellation, statuses the server answered with and `WriteOutcomeUnknownException`, so an app can fall back to a local database. A sync run reports the inner failure rather than the wrapper.
 
 #### Code generation dialog
 

@@ -566,6 +566,69 @@
         "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_03_EditModelsAndMappers.scriban",
         "src/QuickER.Runtime"
       ]
+    },
+    {
+      "name": "ConnectivityFailure",
+      "title": "サーバーに届かない判定（RemoteConnectivity.IsUnreachable）とリモートの変更系の操作の結果不明の包み（WriteOutcomeUnknownException）の表（転送の失敗の起こし方 × 操作と、組み立てた例外の判定。DB に接続しない）",
+      "sourceFiles": [
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityFailureRows.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/RemoteTransportRemoteConnectivityRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/MisbehavingHttpServer.cs"
+      ],
+      "covers": [
+        "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_06_RemoteSaveInfraAndDI.scriban",
+        "src/QuickER.Runtime"
+      ]
+    },
+    {
+      "name": "DatabaseConnectivity",
+      "title": "DB に届かない失敗（接続を開く段）に対する判定 RemoteConnectivity.IsUnreachable の表（ドライバ × 起こし方 × 操作と、ドライバが番号だけで知らせる失敗の番号の表 DatabaseConnectionErrors の見張り。DB のコンテナを使わない）",
+      "sourceFiles": [
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/DatabaseConnectivityRows.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityRuntimeTestsBase.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityTargets.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityAdoSqlServerRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityEfCoreSqlServerRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityEfCorePostgreSqlRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityEfCoreMySqlRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityEfCoreOracleRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityRemoteRuntimeTestsBase.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityRemoteAdoSqlServerRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityRemoteEfCoreSqlServerRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ServerErrorHookLog.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConcurrencyFixtureServerErrorHook.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityEfCoreOnlyFixtureServerErrorHook.cs",
+        "tests/QuickER.Tests.Integration/MisbehavingHttpServer.cs"
+      ],
+      "covers": [
+        "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_06_RemoteSaveInfraAndDI.scriban",
+        "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_09_RemoteServer.scriban",
+        "src/QuickER.Runtime"
+      ]
+    },
+    {
+      "name": "DatabaseStatement",
+      "title": "DB に届いた後の失敗（文の段）に対する直結の書き込みの結果不明の包み WriteOutcomeUnknownException と判定 RemoteConnectivity.IsUnreachable と残る行の数の表（ドライバ × 起こし方 × 操作。DB のコンテナと TCP の中継を使う）",
+      "sourceFiles": [
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/DatabaseStatementRows.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/DatabaseStatementDatabases.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/DatabaseStatementTargets.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/DatabaseStatementRuntimeTestsBase.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityAdoSqlServerStatementRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityEfCoreSqlServerStatementRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityEfCorePostgreSqlStatementRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityEfCoreMySqlStatementRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityEfCoreMySqlRelayRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityEfCoreOracleStatementRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/TcpRelay.cs"
+      ],
+      "covers": [
+        "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_04_RepositoryContractCore.scriban",
+        "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_08_EfCore.scriban",
+        "src/QuickER.Runtime",
+        "src/QuickER.Runtime.SqlServer",
+        "src/QuickER.Runtime.EntityFrameworkCore"
+      ]
     }
   ]
 }

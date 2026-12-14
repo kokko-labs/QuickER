@@ -18,9 +18,16 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// PUT / DELETE＝204）のときだけ成功にし、それ以外の 2xx を <see cref="RemoteRepositoryException"/> にすることを固定する
 /// </summary>
 /// <remarks>
+/// <para>
 /// 生成エンドポイントの手前で答える別物（セッション切れでログインページへ転送する認証プロキシ・何にでも 200 を返す
 /// 中継）の 2xx を成功と読むと、GET は HTML を blob として書き出して true、PUT / DELETE は何も保存されていないのに true になる。
 /// JSON の経路は期待した本文でない成功応答を失敗にしており、バイナリの経路もそろえる。
+/// </para>
+/// <para>
+/// エンドポイントの答えでない 2xx は答えの来ない失敗に分類するので、書き込み（PUT / DELETE）の
+/// <see cref="RemoteRepositoryException"/> は <see cref="WriteOutcomeUnknownException"/> に包まれて届く
+/// （<c>src/QuickER.Runtime.AspNetCore/CLAUDE.md</c>「届かない判定と結果不明の包み（クライアント）」）。
+/// </para>
 /// </remarks>
 [Trait("Category", "Integration")]
 [RuntimeCell(RuntimeFeatures.BinaryColumn, RuntimeTarget.Remote, ServerNone = true)]
@@ -119,7 +126,7 @@ public sealed class BinaryColumnRemoteTransferResponseRuntimeTests
         );
 
     [Theory(
-        DisplayName = "[Binary/Remote] 204 でない 2xx のアップロードは、保存されたとみなさず RemoteRepositoryException になる"
+        DisplayName = "[Binary/Remote] 204 でない 2xx のアップロードは、保存されたとみなさず RemoteRepositoryException を包んだ結果不明の例外になる"
     )]
     [InlineData(Proxy.RedirectToLoginPage)]
     [InlineData(Proxy.AlwaysOkOctetStream)]
@@ -135,12 +142,14 @@ public sealed class BinaryColumnRemoteTransferResponseRuntimeTests
                         cancellationToken: Ct
                     );
 
-                await act.Should().ThrowAsync<RemoteRepositoryException>();
+                (await act.Should().ThrowAsync<WriteOutcomeUnknownException>())
+                    .Which.InnerException.Should()
+                    .BeOfType<RemoteRepositoryException>();
             }
         );
 
     [Theory(
-        DisplayName = "[Binary/Remote] 204 でない 2xx の NULL 化（DELETE）は、保存されたとみなさず RemoteRepositoryException になる"
+        DisplayName = "[Binary/Remote] 204 でない 2xx の NULL 化（DELETE）は、保存されたとみなさず RemoteRepositoryException を包んだ結果不明の例外になる"
     )]
     [InlineData(Proxy.RedirectToLoginPage)]
     [InlineData(Proxy.AlwaysOkOctetStream)]
@@ -151,7 +160,9 @@ public sealed class BinaryColumnRemoteTransferResponseRuntimeTests
             {
                 var act = () => documents.WritePayloadAsync(1, null, cancellationToken: Ct);
 
-                await act.Should().ThrowAsync<RemoteRepositoryException>();
+                (await act.Should().ThrowAsync<WriteOutcomeUnknownException>())
+                    .Which.InnerException.Should()
+                    .BeOfType<RemoteRepositoryException>();
             }
         );
 }

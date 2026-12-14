@@ -2048,14 +2048,20 @@ public sealed partial class EfCoreSqlExecutor<TContext>(IDbContextFactory<TConte
         ArgumentNullException.ThrowIfNull(sql);
 
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = await CreateCommandAsync(
-            context,
-            sql,
-            parameters,
-            cancellationToken
-        ).ConfigureAwait(false);
 
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        // The statement runs once, outside the execution strategy, as the other raw SQL methods run
+        var outcome = new EfCoreWriteOutcome("ExecuteSql");
+        return await outcome.RunAsync(() =>
+            outcome.RunOnOpenedConnectionAsync(
+                context,
+                async token =>
+                {
+                    await using var command = EfCoreCommands.Create(context.Database, sql, parameters);
+                    return await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+                },
+                cancellationToken
+            )
+        ).ConfigureAwait(false);
     }
 
     /// <summary>Executes raw SQL and returns a single scalar value (no match / DBNull yields <c>default</c>).</summary>
@@ -2127,6 +2133,145 @@ internal static class EfCoreCommands
         {
             command.Dispose();
             throw;
+        }
+    }
+}
+
+/// <summary>The rule for an EF Core write whose answer was lost after it was sent to the database (it is raised as <see cref="WriteOutcomeUnknownException"/>).</summary>
+/// <remarks>
+/// <para>
+/// A write is sent when the connection it runs on was opened for it and its auto-commit statements started
+/// (<see cref="RunAutoCommitAsync{TResult}"/>, <see cref="RunOnOpenedConnectionAsync{TResult}"/>), or when the COMMIT of
+/// the call's own transaction started (<see cref="CommitAsync"/>). A failure of the call after that which
+/// <see cref="RemoteConnectivity.IsUnreachable"/> answers <c>true</c> for is wrapped by <see cref="RunAsync{TResult}"/>:
+/// the database may have committed the write. A failure while the connection was opened, and one inside the call's
+/// transaction before its COMMIT, are not. A write EF Core sends in an implicit transaction cannot be told apart from
+/// one that failed before its COMMIT, so a lost answer there is wrapped too, leaning to the side that does not write twice.
+/// </para>
+/// <para>
+/// Once an attempt has sent its write, the call stays sent: an execution strategy that retries after a lost answer may
+/// already have committed the first attempt, so the last attempt's failure is wrapped even when it came while the
+/// connection was opened again. A connection that enlists in an ambient <see cref="System.Transactions.TransactionScope"/>
+/// (one is current when the connection opens or the COMMIT starts) commits nothing of its own, so its failures are not
+/// wrapped.
+/// </para>
+/// <para>
+/// The connection is opened with <c>OpenConnectionAsync</c> and closed with <c>CloseConnectionAsync</c> in pairs: EF Core
+/// counts the opens and closes a connection it opened when the count returns to zero, so a connection the caller opened
+/// before handing it to the context stays open, and a pooled context does not go back with its connection open.
+/// </para>
+/// </remarks>
+/// <param name="operation">The name the wrapper reports ("Insert", "Update", "Delete", "Save", "SaveMany", "BulkInsert", "ExecuteDelete", or "ExecuteSql").</param>
+internal sealed class EfCoreWriteOutcome(string operation)
+{
+    /// <summary>The name the wrapper reports.</summary>
+    private readonly string _operation = operation;
+
+    /// <summary>Whether an attempt of the call has sent its write.</summary>
+    private bool _sent;
+
+    /// <summary>Whether the connection of the last write sent enlisted in an ambient transaction.</summary>
+    private bool _enlisted;
+
+    /// <summary>Rolls back the call's own transaction before the next attempt, never letting the rollback replace a failure</summary>
+    /// <remarks>
+    /// <para>
+    /// On a connection the network has broken, the driver's rollback throws (SqlClient: InvalidOperationException, "the
+    /// connection is closed"). That exception says nothing about the network and would become the failure the caller sees.
+    /// Swallowing it lets the next statement on the same connection fail with the driver's own network error, which
+    /// <see cref="RemoteConnectivity.IsUnreachable"/> recognizes. On a working connection the rollback does not fail.
+    /// </para>
+    /// <para>
+    /// The rollback runs with <see cref="CancellationToken.None"/>, as <see cref="SqlTransactions.RollbackQuietlyAsync"/>
+    /// does, because a canceled token must not be able to interrupt it.
+    /// </para>
+    /// </remarks>
+    /// <param name="transaction">The transaction to roll back.</param>
+    public static async Task RollbackQuietlyAsync(Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction)
+    {
+        try
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Deliberately ignored: the failure that follows on the same connection is the one that explains what went wrong.
+        }
+    }
+
+    /// <summary>Runs an auto-commit write (a SaveChanges or an ExecuteDelete without a transaction of the call's own) within the context's execution strategy, on the connection opened for each attempt</summary>
+    /// <param name="operation">The name the wrapper reports.</param>
+    /// <param name="context">The context the write runs on.</param>
+    /// <param name="write">The write.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public static Task<TResult> RunAutoCommitAsync<TResult>(
+        string operation,
+        DbContext context,
+        Func<CancellationToken, Task<TResult>> write,
+        CancellationToken cancellationToken
+    )
+    {
+        var outcome = new EfCoreWriteOutcome(operation);
+        return outcome.RunAsync(() =>
+            context
+                .Database.CreateExecutionStrategy()
+                .ExecuteAsync(
+                    attemptToken => outcome.RunOnOpenedConnectionAsync(context, write, attemptToken),
+                    cancellationToken
+                )
+        );
+    }
+
+    /// <summary>Opens the context's connection, marks the write sent, runs it, and closes the connection again</summary>
+    /// <param name="context">The context the write runs on.</param>
+    /// <param name="write">The write.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public async Task<TResult> RunOnOpenedConnectionAsync<TResult>(
+        DbContext context,
+        Func<CancellationToken, Task<TResult>> write,
+        CancellationToken cancellationToken
+    )
+    {
+        // Read before the open, on the thread that opens: the connection enlists in the transaction current at that moment
+        var enlisted = System.Transactions.Transaction.Current is not null;
+        await context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            _enlisted = enlisted;
+            _sent = true;
+            return await write(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await context.Database.CloseConnectionAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Commits the call's own transaction, marking the write sent</summary>
+    /// <param name="transaction">The transaction.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public Task CommitAsync(
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction,
+        CancellationToken cancellationToken
+    )
+    {
+        _enlisted = System.Transactions.Transaction.Current is not null;
+        _sent = true;
+        return transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>Runs the call, wrapping a failure after its write was sent in <see cref="WriteOutcomeUnknownException"/></summary>
+    /// <param name="call">The call, its execution strategy included.</param>
+    public async Task<TResult> RunAsync<TResult>(Func<Task<TResult>> call)
+    {
+        try
+        {
+            return await call().ConfigureAwait(false);
+        }
+        catch (Exception failure) when (_sent && !_enlisted && RemoteConnectivity.IsUnreachable(failure))
+        {
+            throw new WriteOutcomeUnknownException(_operation, failure);
         }
     }
 }
@@ -2778,7 +2923,9 @@ internal static class CultureStringComparisonRefusal
 
         if (!cascadeDelete)
         {
-            return await roots.ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+            return await EfCoreWriteOutcome
+                .RunAutoCommitAsync("ExecuteDelete", context, token => roots.ExecuteDeleteAsync(token), cancellationToken)
+                .ConfigureAwait(false);
         }
 
         // Whether the cascade is cyclic depends on the navigation metadata alone, so it is settled before a transaction is
@@ -2788,24 +2935,35 @@ internal static class CultureStringComparisonRefusal
         // Cascade: run ExecuteDelete in descendants → root order within a single transaction (same DELETE statement order as
         // the QuickER Repository). The transaction is opened inside the execution strategy, which a retrying strategy requires;
         // an attempt that fails rolls back as a whole, so running the deletes again on a retry is safe.
-        return await context
+        var outcome = new EfCoreWriteOutcome("ExecuteDelete");
+        return await outcome.RunAsync(() =>
+            context
             .Database.CreateExecutionStrategy()
             .ExecuteAsync(
                 async attemptToken =>
                 {
-                    await using var transaction = await context.Database.BeginTransactionAsync(
+                    var transaction = await context.Database.BeginTransactionAsync(
                         attemptToken
                     ).ConfigureAwait(false);
-                    var deleteTask = (Task<int>)
-                        _deleteByRootKeysMethod
-                            .MakeGenericMethod(_metadata.KeyProperty.PropertyType)
-                            .Invoke(null, new object[] { context, roots, attemptToken })!;
-                    var rows = await deleteTask.ConfigureAwait(false);
-                    await transaction.CommitAsync(attemptToken).ConfigureAwait(false);
-                    return rows;
+
+                    try
+                    {
+                        var deleteTask = (Task<int>)
+                            _deleteByRootKeysMethod
+                                .MakeGenericMethod(_metadata.KeyProperty.PropertyType)
+                                .Invoke(null, new object[] { context, roots, attemptToken })!;
+                        var rows = await deleteTask.ConfigureAwait(false);
+                        await outcome.CommitAsync(transaction, attemptToken).ConfigureAwait(false);
+                        return rows;
+                    }
+                    finally
+                    {
+                        await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
+                    }
                 },
                 cancellationToken
-            ).ConfigureAwait(false);
+            )
+        ).ConfigureAwait(false);
     }
 
     /// <summary>The metadata of the root entity type.</summary>
@@ -3594,7 +3752,9 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
         // Add marks navigation targets as Added too, so assign Entry.State to add only the single target (the same scope as the single INSERT of the QuickER Repository).
         context.Entry(entity).State = EntityState.Added;
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await EfCoreWriteOutcome
+            .RunAutoCommitAsync("Insert", context, token => context.SaveChangesAsync(token), cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>Bulk-inserts a collection of entities.</summary>
@@ -3640,7 +3800,9 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                 context.Entry(entity).State = EntityState.Added;
             }
 
-            return await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return await EfCoreWriteOutcome
+                .RunAutoCommitAsync("BulkInsert", context, token => context.SaveChangesAsync(token), cancellationToken)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -3685,7 +3847,9 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 {{~ if exclude_unbounded_binary || runtime_package_export ~}}
                 KeepStoredUnboundedBinaries(context);
 {{~ end ~}}
-                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await EfCoreWriteOutcome
+                    .RunAutoCommitAsync("Update", context, token => context.SaveChangesAsync(token), cancellationToken)
+                    .ConfigureAwait(false);
                 return true;
             }
             catch (DbUpdateConcurrencyException ex)
@@ -3716,8 +3880,11 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         TEntity entity,
         ConcurrencyMode mode,
         CancellationToken cancellationToken
-    ) =>
-        context
+    )
+    {
+        var outcome = new EfCoreWriteOutcome("Update");
+        return outcome.RunAsync(() =>
+            context
             .Database.CreateExecutionStrategy()
             .ExecuteAsync(
                 async attemptToken =>
@@ -3730,55 +3897,65 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
                     while (true)
                     {
-                        await using var transaction = await context
+                        var transaction = await context
                             .Database.BeginTransactionAsync(attemptToken)
                             .ConfigureAwait(false);
-                        MissedStatements? conflict = null;
 
                         try
                         {
-                            await WriteOwnColumnsAsync(context, [entry], mode, attempt, attemptToken)
-                                .ConfigureAwait(false);
-{{~ if exclude_unbounded_binary || runtime_package_export ~}}
-                            KeepStoredUnboundedBinaries(context);
-{{~ end ~}}
-                            await context
-                                .SaveChangesAsync(acceptAllChangesOnSuccess: false, attemptToken)
-                                .ConfigureAwait(false);
-                        }
-                        catch (DbUpdateConcurrencyException ex)
-                        {
-                            conflict = new(ex.Entries, ex);
-                        }
-                        catch (OwnWriteMissedException ex)
-                        {
-                            conflict = new(ex.Entries, ex);
-                        }
+                            MissedStatements? conflict = null;
 
-                        if (conflict is not null)
-                        {
-                            await transaction.RollbackAsync(attemptToken).ConfigureAwait(false);
-
-                            // The version read back after the write rolled back with the transaction
-                            attempt.RollBack();
-
-                            if (await IsRowGoneAsync(entry, mode, adoptions, conflict.Cause, attemptToken).ConfigureAwait(false))
+                            try
                             {
-                                return false;
+                                await WriteOwnColumnsAsync(context, [entry], mode, attempt, attemptToken)
+                                    .ConfigureAwait(false);
+{{~ if exclude_unbounded_binary || runtime_package_export ~}}
+                                KeepStoredUnboundedBinaries(context);
+{{~ end ~}}
+                                await context
+                                    .SaveChangesAsync(acceptAllChangesOnSuccess: false, attemptToken)
+                                    .ConfigureAwait(false);
+                            }
+                            catch (DbUpdateConcurrencyException ex)
+                            {
+                                conflict = new(ex.Entries, ex);
+                            }
+                            catch (OwnWriteMissedException ex)
+                            {
+                                conflict = new(ex.Entries, ex);
                             }
 
-                            continue;
+                            if (conflict is not null)
+                            {
+                                await EfCoreWriteOutcome.RollbackQuietlyAsync(transaction).ConfigureAwait(false);
+
+                                // The version read back after the write rolled back with the transaction
+                                attempt.RollBack();
+
+                                if (await IsRowGoneAsync(entry, mode, adoptions, conflict.Cause, attemptToken).ConfigureAwait(false))
+                                {
+                                    return false;
+                                }
+
+                                continue;
+                            }
+
+                            await outcome.CommitAsync(transaction, attemptToken).ConfigureAwait(false);
+                            attempt.Commit();
+                            context.ChangeTracker.AcceptAllChanges();
+
+                            return true;
                         }
-
-                        await transaction.CommitAsync(attemptToken).ConfigureAwait(false);
-                        attempt.Commit();
-                        context.ChangeTracker.AcceptAllChanges();
-
-                        return true;
+                        finally
+                        {
+                            await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
+                        }
                     }
                 },
                 cancellationToken
-            );
+            )
+        );
+    }
 
     /// <summary>Caches the alternate key columns of each entity type (empty when the type has none).</summary>
     private static readonly ConcurrentDictionary<Type, (string Name, Type ClrType)[]> _alternateKeyColumns = new();
@@ -4706,10 +4883,10 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
-        var affected = await context
-            .Set<TEntity>()
-            .Where(BuildKeyPredicate(id))
-            .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        var rows = context.Set<TEntity>().Where(BuildKeyPredicate(id));
+        var affected = await EfCoreWriteOutcome
+            .RunAutoCommitAsync("Delete", context, token => rows.ExecuteDeleteAsync(token), cancellationToken)
+            .ConfigureAwait(false);
         return affected > 0;
     }
 
@@ -4814,6 +4991,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         }
 
         return await ExecuteGraphSaveAsync(
+            "Save",
             [entity],
             cascadeSave,
             cascadeDelete,
@@ -4856,6 +5034,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         }
 
         return await ExecuteGraphSaveAsync(
+            "SaveMany",
             targets,
             cascadeSave,
             cascadeDelete,
@@ -4878,6 +5057,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// attempt's own, never those a failed attempt's hooks recorded.
     /// </remarks>
     private async Task<SaveResult> ExecuteGraphSaveAsync(
+        string operation,
         IReadOnlyList<TEntity> roots,
         bool cascadeSave,
         bool cascadeDelete,
@@ -4900,7 +5080,10 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
         try
         {
-            return await context
+            // A lost answer of the COMMIT, or of a SaveChanges in its implicit transaction, is wrapped once the strategy gives up
+            var outcome = new EfCoreWriteOutcome(operation);
+            return await outcome.RunAsync(() =>
+                context
                 .Database.CreateExecutionStrategy()
                 .ExecuteAsync(
                     async attemptToken =>
@@ -4941,6 +5124,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
                         return await SaveTrackedGraphAsync(
                             context,
+                            outcome,
                             heldBack?.Context,
                             roots,
                             tracked,
@@ -4954,7 +5138,8 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                         ).ConfigureAwait(false);
                     },
                     cancellationToken
-                ).ConfigureAwait(false);
+                )
+            ).ConfigureAwait(false);
         }
         catch
         {
@@ -5204,6 +5389,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// </remarks>
     private async Task<SaveResult> SaveTrackedGraphAsync(
         TContext context,
+        EfCoreWriteOutcome outcome,
         TContext? heldBack,
         IReadOnlyList<TEntity> roots,
         List<TrackedOperation> tracked,
@@ -5243,12 +5429,11 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                 op.RegisterInsert();
             }
 
-            // No hooks: SaveChanges without an explicit transaction (executed internally as a single transaction).
-            var rowsWithoutHooks = await SaveTrackedChangesAsync(
+            // No hooks: SaveChanges without an explicit transaction (executed internally as a single transaction), on the
+            // connection opened for it, so that a lost answer is told apart from a connection that could not be opened
+            var rowsWithoutHooks = await outcome.RunOnOpenedConnectionAsync(
                 context,
-                tracked,
-                insertWhenUpdateMissing,
-                mode,
+                token => SaveTrackedChangesAsync(context, tracked, insertWhenUpdateMissing, mode, token),
                 cancellationToken
             ).ConfigureAwait(false);
 
@@ -5321,74 +5506,82 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         // is a primary-key violation, a DELETE twice matches no row).
         while (true)
         {
-            await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            MissedStatements? conflict = null;
-
-            if (heldBack is not null)
-            {
-                await heldBack
-                    .Database.UseTransactionAsync(transaction.GetDbTransaction(), cancellationToken)
-                    .ConfigureAwait(false);
-            }
+            var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
             try
             {
-                rows = await SaveContextAsync(context).ConfigureAwait(false);
-
-                // The held-back rows after the deletions the first SaveChanges ran (see HeldBackContextAsync)
-                if (heldBack is not null)
-                {
-                    rows += await SaveContextAsync(heldBack).ConfigureAwait(false);
-                }
-            }
-            catch (DbUpdateConcurrencyException ex)
-            {
-                conflict = new(ex.Entries, ex);
-            }
-            catch (OwnWriteMissedException ex)
-            {
-                conflict = new(ex.Entries, ex);
-            }
-
-            if (conflict is not null)
-            {
-                // The stored values are read after the rollback, from outside this attempt's uncommitted writes (the
-                // held-back context leaves the finished transaction first, so that it reads outside it too)
-                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                MissedStatements? conflict = null;
 
                 if (heldBack is not null)
                 {
-                    await heldBack.Database.UseTransactionAsync(null, cancellationToken).ConfigureAwait(false);
+                    await heldBack
+                        .Database.UseTransactionAsync(transaction.GetDbTransaction(), cancellationToken)
+                        .ConfigureAwait(false);
                 }
 
-                // The versions read back after writing alternate keys rolled back with the transaction (in either
-                // context); they go back before the classification, which may adopt the stored values in their place
-                attempt.RollBack();
-
-                await ResolveConcurrencyFailureAsync(
-                    conflict.Entries,
-                    conflict.Cause,
-                    survivors,
-                    insertWhenUpdateMissing,
-                    mode,
-                    adoptions,
-                    cancellationToken
-                ).ConfigureAwait(false);
-                continue;
-            }
-
-            // After pass (pre-commit): fires in recorded order with the operation actually performed (Insert when switched).
-            if (hooks is not null)
-            {
-                foreach (var op in survivors)
+                try
                 {
-                    await hooks.InvokeAfterAsync(op.Entity, op.Operation, cancellationToken).ConfigureAwait(false);
-                }
-            }
+                    rows = await SaveContextAsync(context).ConfigureAwait(false);
 
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            attempt.Commit();
-            break;
+                    // The held-back rows after the deletions the first SaveChanges ran (see HeldBackContextAsync)
+                    if (heldBack is not null)
+                    {
+                        rows += await SaveContextAsync(heldBack).ConfigureAwait(false);
+                    }
+                }
+                catch (DbUpdateConcurrencyException ex)
+                {
+                    conflict = new(ex.Entries, ex);
+                }
+                catch (OwnWriteMissedException ex)
+                {
+                    conflict = new(ex.Entries, ex);
+                }
+
+                if (conflict is not null)
+                {
+                    // The stored values are read after the rollback, from outside this attempt's uncommitted writes (the
+                    // held-back context leaves the finished transaction first, so that it reads outside it too)
+                    await EfCoreWriteOutcome.RollbackQuietlyAsync(transaction).ConfigureAwait(false);
+
+                    if (heldBack is not null)
+                    {
+                        await heldBack.Database.UseTransactionAsync(null, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    // The versions read back after writing alternate keys rolled back with the transaction (in either
+                    // context); they go back before the classification, which may adopt the stored values in their place
+                    attempt.RollBack();
+
+                    await ResolveConcurrencyFailureAsync(
+                        conflict.Entries,
+                        conflict.Cause,
+                        survivors,
+                        insertWhenUpdateMissing,
+                        mode,
+                        adoptions,
+                        cancellationToken
+                    ).ConfigureAwait(false);
+                    continue;
+                }
+
+                // After pass (pre-commit): fires in recorded order with the operation actually performed (Insert when switched).
+                if (hooks is not null)
+                {
+                    foreach (var op in survivors)
+                    {
+                        await hooks.InvokeAfterAsync(op.Entity, op.Operation, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+
+                await outcome.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
+                attempt.Commit();
+                break;
+            }
+            finally
+            {
+                await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
+            }
         }
 
         // The commit made the generated values real, so they reach the entities now.

@@ -42,6 +42,7 @@ public static class RuntimeFeatures
     public const string EditModelCollectionUniqueness = nameof(EditModelCollectionUniqueness);
     public const string RemoteContract = nameof(RemoteContract);
     public const string RemoteTransport = nameof(RemoteTransport);
+    public const string Connectivity = nameof(Connectivity);
     public const string SqlExecutorInjection = nameof(SqlExecutorInjection);
     public const string ForeignKeyDefault = nameof(ForeignKeyDefault);
     public const string BusyTimeoutDefault = nameof(BusyTimeoutDefault);
@@ -588,6 +589,18 @@ public static class RuntimeMatrixRows
                     RuntimeTarget.InMemory,
                 ]
             )
+        ),
+        Row(
+            RuntimeFeatures.Connectivity,
+            "DB に届かない失敗（接続を開く段＝閉じたポート・名前の解決・答えない相手・リセット・EF Core の再試行の戦略）を、生成の判定 RemoteConnectivity.IsUnreachable が真と答え、書き込みも結果不明として包まないこと。リモートは、生成サーバーの裏の DB に届かない失敗をサーバーが 503 で答え、クライアントの読み取りが届かない・書き込みが結果不明になること（DB のコンテナを使わない）",
+            On(
+                NotApplicable(
+                    "SQLite はファイルの DB でネットワークを使わず、接続を開く段の届かない失敗が起きない"
+                ),
+                RuntimeTarget.AdoSqlite,
+                RuntimeTarget.EfCoreSqlite
+            ),
+            On(NotApplicable("インメモリに接続が無い"), RuntimeTarget.InMemory)
         ),
         Row(
             RuntimeFeatures.SqlExecutorInjection,

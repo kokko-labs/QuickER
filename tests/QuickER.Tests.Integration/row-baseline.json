@@ -1,5 +1,8 @@
 {
   "tables": {
+    "ConnectivityFailureRows": [],
+    "DatabaseConnectivityRows": [],
+    "DatabaseStatementRows": [],
     "EditModelRepositoryCheckRows": [],
     "HeldBackOwnershipRows": [],
     "SyncEngineFixedRows": [

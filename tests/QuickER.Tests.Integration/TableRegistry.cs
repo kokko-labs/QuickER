@@ -153,5 +153,68 @@ internal static class TableRegistry
                 "src/QuickER.Runtime",
             ]
         ),
+        new(
+            "ConnectivityFailure",
+            "サーバーに届かない判定（RemoteConnectivity.IsUnreachable）とリモートの変更系の操作の結果不明の包み（WriteOutcomeUnknownException）の表（転送の失敗の起こし方 × 操作と、組み立てた例外の判定。DB に接続しない）",
+            [
+                Runtime + "ConnectivityFailureRows.cs",
+                Runtime + "RemoteTransportRemoteConnectivityRuntimeTests.cs",
+                "tests/QuickER.Tests.Integration/MisbehavingHttpServer.cs",
+            ],
+            [
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_06_RemoteSaveInfraAndDI.scriban",
+                "src/QuickER.Runtime",
+            ]
+        ),
+        new(
+            "DatabaseConnectivity",
+            "DB に届かない失敗（接続を開く段）に対する判定 RemoteConnectivity.IsUnreachable の表（ドライバ × 起こし方 × 操作と、ドライバが番号だけで知らせる失敗の番号の表 DatabaseConnectionErrors の見張り。DB のコンテナを使わない）",
+            [
+                Runtime + "DatabaseConnectivityRows.cs",
+                Runtime + "ConnectivityRuntimeTestsBase.cs",
+                Runtime + "ConnectivityTargets.cs",
+                Runtime + "ConnectivityAdoSqlServerRuntimeTests.cs",
+                Runtime + "ConnectivityEfCoreSqlServerRuntimeTests.cs",
+                Runtime + "ConnectivityEfCorePostgreSqlRuntimeTests.cs",
+                Runtime + "ConnectivityEfCoreMySqlRuntimeTests.cs",
+                Runtime + "ConnectivityEfCoreOracleRuntimeTests.cs",
+                Runtime + "ConnectivityRemoteRuntimeTestsBase.cs",
+                Runtime + "ConnectivityRemoteAdoSqlServerRuntimeTests.cs",
+                Runtime + "ConnectivityRemoteEfCoreSqlServerRuntimeTests.cs",
+                Runtime + "ServerErrorHookLog.cs",
+                Runtime + "ConcurrencyFixtureServerErrorHook.cs",
+                Runtime + "BackendParityEfCoreOnlyFixtureServerErrorHook.cs",
+                "tests/QuickER.Tests.Integration/MisbehavingHttpServer.cs",
+            ],
+            [
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_06_RemoteSaveInfraAndDI.scriban",
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_09_RemoteServer.scriban",
+                "src/QuickER.Runtime",
+            ]
+        ),
+        new(
+            "DatabaseStatement",
+            "DB に届いた後の失敗（文の段）に対する直結の書き込みの結果不明の包み WriteOutcomeUnknownException と判定 RemoteConnectivity.IsUnreachable と残る行の数の表（ドライバ × 起こし方 × 操作。DB のコンテナと TCP の中継を使う）",
+            [
+                Runtime + "DatabaseStatementRows.cs",
+                Runtime + "DatabaseStatementDatabases.cs",
+                Runtime + "DatabaseStatementTargets.cs",
+                Runtime + "DatabaseStatementRuntimeTestsBase.cs",
+                Runtime + "ConnectivityAdoSqlServerStatementRuntimeTests.cs",
+                Runtime + "ConnectivityEfCoreSqlServerStatementRuntimeTests.cs",
+                Runtime + "ConnectivityEfCorePostgreSqlStatementRuntimeTests.cs",
+                Runtime + "ConnectivityEfCoreMySqlStatementRuntimeTests.cs",
+                Runtime + "ConnectivityEfCoreMySqlRelayRuntimeTests.cs",
+                Runtime + "ConnectivityEfCoreOracleStatementRuntimeTests.cs",
+                "tests/QuickER.Tests.Integration/TcpRelay.cs",
+            ],
+            [
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_04_RepositoryContractCore.scriban",
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_08_EfCore.scriban",
+                "src/QuickER.Runtime",
+                "src/QuickER.Runtime.SqlServer",
+                "src/QuickER.Runtime.EntityFrameworkCore",
+            ]
+        ),
     ];
 }

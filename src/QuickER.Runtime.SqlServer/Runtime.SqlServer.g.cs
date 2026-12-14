@@ -98,6 +98,76 @@ public static class SqlServerSchemaBootstrap
     }
 }
 
+/// <summary>The rule for a write whose answer was lost after it was sent to the database (it is raised as <see cref="WriteOutcomeUnknownException"/>).</summary>
+/// <remarks>
+/// <para>
+/// A write that opens its own connection calls <see cref="OpenAsync"/> in place of opening the connection, and runs the
+/// statement that commits (an auto-commit statement, or the COMMIT of its own transaction) through <see cref="RunAsync{TResult}"/>.
+/// A failure there that <see cref="RemoteConnectivity.IsUnreachable"/> answers <c>true</c> for may come after the database
+/// committed the write, so it is wrapped. A failure while the connection was opened is not (nothing was sent), and neither
+/// is a statement inside the call's transaction before its COMMIT, which is not run through <see cref="RunAsync{TResult}"/>.
+/// </para>
+/// <para>
+/// A connection that enlists in an ambient <see cref="System.Transactions.TransactionScope"/> (one is current when the
+/// connection opens, and the connection string's <c>Enlist</c> is on, as it is by default) commits nothing of its own: the
+/// scope decides, so its failures are not wrapped. The decision is taken when the connection opens, because that is when
+/// SqlClient enlists.
+/// </para>
+/// </remarks>
+internal static class DirectWriteOutcome
+{
+    /// <summary>Opens the connection of a write and tells whether a lost answer of the write is this call's to report (false when the connection enlisted in an ambient transaction)</summary>
+    /// <param name="connection">The connection the write opens.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public static async Task<bool> OpenAsync(
+        SqlConnection connection,
+        CancellationToken cancellationToken
+    )
+    {
+        // Read before the open, on the thread that opens: SqlClient enlists in the transaction current at that moment
+        var enlists =
+            System.Transactions.Transaction.Current is not null
+            && new SqlConnectionStringBuilder(connection.ConnectionString).Enlist;
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        return !enlists;
+    }
+
+    /// <summary>Runs the statement that commits a write, wrapping a failure after which the write may have been committed in <see cref="WriteOutcomeUnknownException"/></summary>
+    /// <param name="operation">The name the wrapper reports ("Insert", "Update", "Delete", "Save", "SaveMany", "BulkInsert", "ExecuteDelete", "WriteBinary", or "ExecuteSql").</param>
+    /// <param name="ownsOutcome">Whether a lost answer is this call's to report (the value <see cref="OpenAsync"/> returned).</param>
+    /// <param name="write">The statement that commits.</param>
+    public static async Task<TResult> RunAsync<TResult>(
+        string operation,
+        bool ownsOutcome,
+        Func<Task<TResult>> write
+    )
+    {
+        try
+        {
+            return await write().ConfigureAwait(false);
+        }
+        catch (Exception failure) when (ownsOutcome && RemoteConnectivity.IsUnreachable(failure))
+        {
+            throw new WriteOutcomeUnknownException(operation, failure);
+        }
+    }
+
+    /// <summary>Runs the statement that commits a write that returns nothing, as <see cref="RunAsync{TResult}"/> does</summary>
+    /// <param name="operation">The name the wrapper reports.</param>
+    /// <param name="ownsOutcome">Whether a lost answer is this call's to report (the value <see cref="OpenAsync"/> returned).</param>
+    /// <param name="write">The statement that commits.</param>
+    public static Task RunAsync(string operation, bool ownsOutcome, Func<Task> write) =>
+        RunAsync(
+            operation,
+            ownsOutcome,
+            async () =>
+            {
+                await write().ConfigureAwait(false);
+                return true;
+            }
+        );
+}
+
 /// <summary>The default implementation of the entity-agnostic raw SQL executor (the single implementation of binding, scalar conversion, and projection mapping).</summary>
 /// <remarks>Stateless (holds only the connection factory), so it can be registered as a Singleton in DI. The repository's raw SQL methods delegate to this implementation.</remarks>
 public sealed partial class SqlExecutor(ISqlConnectionFactory connectionFactory) : ISqlExecutor
@@ -169,12 +239,16 @@ public sealed partial class SqlExecutor(ISqlConnectionFactory connectionFactory)
         ArgumentNullException.ThrowIfNull(sql);
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         await using var command = new SqlCommand(sql, connection);
         RawSqlMapper.BindParameters(command, parameters);
 
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        return await DirectWriteOutcome.RunAsync(
+            "ExecuteSql",
+            ownsOutcome,
+            () => command.ExecuteNonQueryAsync(cancellationToken)
+        ).ConfigureAwait(false);
     }
 
     /// <summary>Executes raw SQL and returns a single scalar value (<c>default</c> when there is no match or DBNull).</summary>
@@ -276,7 +350,7 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
         ArgumentNullException.ThrowIfNull(entity);
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         if (_metadata.RowVersionProperty is not null)
         {
@@ -285,8 +359,13 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
                 connection
             );
             _metadata.BindInsertParameters(returningCommand, entity);
+            var inserted = await DirectWriteOutcome.RunAsync(
+                "Insert",
+                ownsOutcome,
+                () => returningCommand.ExecuteScalarAsync(cancellationToken)
+            ).ConfigureAwait(false);
 
-            if (await returningCommand.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is byte[] version)
+            if (inserted is byte[] version)
             {
                 _metadata.RowVersionProperty.SetValue(
                     entity,
@@ -299,7 +378,8 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
 
         await using var command = new SqlCommand(_metadata.InsertSql, connection);
         _metadata.BindInsertParameters(command, entity);
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await DirectWriteOutcome.RunAsync("Insert", ownsOutcome, () => command.ExecuteNonQueryAsync(cancellationToken))
+            .ConfigureAwait(false);
     }
 
     /// <summary>Bulk inserts a collection of entities using SqlBulkCopy.</summary>
@@ -338,7 +418,7 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
         }
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         using var bulkCopy = new SqlBulkCopy(
             connection,
@@ -366,7 +446,12 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
             bulkCopy.ColumnMappings.Add(mappedName, mappedName);
         }
 
-        await bulkCopy.WriteToServerAsync(reader, cancellationToken).ConfigureAwait(false);
+        // The copy commits batch by batch with no transaction around it, so a lost answer may follow committed rows
+        await DirectWriteOutcome.RunAsync(
+            "BulkInsert",
+            ownsOutcome,
+            () => bulkCopy.WriteToServerAsync(reader, cancellationToken)
+        ).ConfigureAwait(false);
         return bulkCopy.RowsCopied;
     }
 
@@ -387,7 +472,7 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
         mode = ConcurrencyModes.Validated(mode);
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         if (_metadata.RowVersionProperty is not null)
         {
@@ -396,8 +481,13 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
                 connection
             );
             RowVersionConcurrency.BindUpdate(_metadata, guardedCommand, entity, mode);
+            var updated = await DirectWriteOutcome.RunAsync(
+                "Update",
+                ownsOutcome,
+                () => guardedCommand.ExecuteScalarAsync(cancellationToken)
+            ).ConfigureAwait(false);
 
-            if (await guardedCommand.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is byte[] version)
+            if (updated is byte[] version)
             {
                 _metadata.RowVersionProperty.SetValue(
                     entity,
@@ -407,7 +497,8 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
             }
 
             // Nothing matched: a row that is simply gone keeps the pre-existing "false" contract, while a row that is
-            // still there means someone else changed it after this entity was read
+            // still there means someone else changed it after this entity was read. The check is a read after an update
+            // that changed nothing, so its failures are not wrapped
             if (
                 await RowVersionConcurrency.RowExistsAsync(
                     _metadata,
@@ -427,7 +518,11 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
         await using var command = new SqlCommand(_metadata.UpdateSql, connection);
         _metadata.BindUpdateParameters(command, entity);
 
-        var affected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        var affected = await DirectWriteOutcome.RunAsync(
+            "Update",
+            ownsOutcome,
+            () => command.ExecuteNonQueryAsync(cancellationToken)
+        ).ConfigureAwait(false);
         return affected > 0;
     }
 
@@ -440,12 +535,16 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
         }
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         await using var command = new SqlCommand(_metadata.DeleteSql, connection);
         _metadata.BindKeyParameter(command, id);
 
-        var affected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        var affected = await DirectWriteOutcome.RunAsync(
+            "Delete",
+            ownsOutcome,
+            () => command.ExecuteNonQueryAsync(cancellationToken)
+        ).ConfigureAwait(false);
         return affected > 0;
     }
 
@@ -580,19 +679,24 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
         }
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         // Delegate to the streaming engine in standalone mode (own connection; the write is one UPDATE, so the statement's
         // implicit transaction is the only one involved)
-        return await UnboundedBinaryColumnEngine.WriteAsync(
-            _metadata,
-            propertyName,
-            id!,
-            source,
-            length,
-            connection,
-            transaction: null,
-            cancellationToken
+        return await DirectWriteOutcome.RunAsync(
+            "WriteBinary",
+            ownsOutcome,
+            () =>
+                UnboundedBinaryColumnEngine.WriteAsync(
+                    _metadata,
+                    propertyName,
+                    id!,
+                    source,
+                    length,
+                    connection,
+                    transaction: null,
+                    cancellationToken
+                )
         ).ConfigureAwait(false);
     }
 
@@ -622,10 +726,10 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
         }
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         // Save the entire graph, cascades included, over a single connection and transaction (avoids MSDTC promotion)
-        await using var transaction = (SqlTransaction)
+        var transaction = (SqlTransaction)
             await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         // If hooks are registered, build a session that supplies a context participating in the in-progress (connection, transaction)
@@ -663,12 +767,17 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
             // A hook that wrote an unbounded binary column through its context may have moved on the version of a row the save wrote: read the versions of those rows again
             await versions.RereadAsync(hooks, connection, transaction, cancellationToken).ConfigureAwait(false);
 
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await DirectWriteOutcome.RunAsync("Save", ownsOutcome, () => transaction.CommitAsync(cancellationToken))
+                .ConfigureAwait(false);
         }
         catch
         {
             await SqlTransactions.RollbackQuietlyAsync(transaction).ConfigureAwait(false);
             throw;
+        }
+        finally
+        {
+            await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
         }
 
         // What follows is settled state, not database work, and it is kept outside the try on purpose: the transaction
@@ -713,10 +822,10 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
         }
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         // Save the graphs of all entities over a single connection and transaction (a mid-way failure rolls back everything)
-        await using var transaction = (SqlTransaction)
+        var transaction = (SqlTransaction)
             await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         // If hooks are registered, build a session that supplies a context participating in the in-progress (connection, transaction)
@@ -755,12 +864,17 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
             // A hook that wrote an unbounded binary column through its context may have moved on the version of a row the save wrote: read the versions of those rows again
             await versions.RereadAsync(hooks, connection, transaction, cancellationToken).ConfigureAwait(false);
 
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await DirectWriteOutcome.RunAsync("SaveMany", ownsOutcome, () => transaction.CommitAsync(cancellationToken))
+                .ConfigureAwait(false);
         }
         catch
         {
             await SqlTransactions.RollbackQuietlyAsync(transaction).ConfigureAwait(false);
             throw;
+        }
+        finally
+        {
+            await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
         }
 
         // What follows is settled state, not database work, and it is kept outside the try on purpose: the transaction
@@ -1375,7 +1489,7 @@ public sealed class SqlServerSqlQueryExecutor<TEntity>(ISqlConnectionFactory con
         var whereClause = BuildWhereClause(plan, parameters);
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         if (!cascadeDelete)
         {
@@ -1384,11 +1498,15 @@ public sealed class SqlServerSqlQueryExecutor<TEntity>(ISqlConnectionFactory con
                 $"DELETE FROM {TableName}{whereClause};",
                 parameters
             );
-            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            return await DirectWriteOutcome.RunAsync(
+                "ExecuteDelete",
+                ownsOutcome,
+                () => command.ExecuteNonQueryAsync(cancellationToken)
+            ).ConfigureAwait(false);
         }
 
         // Cascade: execute the DELETE statements ordered descendants-first, then the target, in a single transaction
-        await using var transaction = (SqlTransaction)
+        var transaction = (SqlTransaction)
             await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         try
@@ -1408,13 +1526,21 @@ public sealed class SqlServerSqlQueryExecutor<TEntity>(ISqlConnectionFactory con
                 rows += await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await DirectWriteOutcome.RunAsync(
+                "ExecuteDelete",
+                ownsOutcome,
+                () => transaction.CommitAsync(cancellationToken)
+            ).ConfigureAwait(false);
             return rows;
         }
         catch
         {
             await SqlTransactions.RollbackQuietlyAsync(transaction).ConfigureAwait(false);
             throw;
+        }
+        finally
+        {
+            await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
         }
     }
 

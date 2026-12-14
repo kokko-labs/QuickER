@@ -722,6 +722,57 @@ public static class SqliteSchemaBootstrap
     }
 }
 
+/// <summary>The rule for a write whose answer was lost after it was sent to the database (it is raised as <see cref="WriteOutcomeUnknownException"/>).</summary>
+/// <remarks>
+/// <para>
+/// SQLite runs in the process: a failure is the library's answer, with no network in between, so no write of this dialect
+/// is wrapped. <see cref="OpenAsync"/> opens the connection and answers <c>false</c>, and <see cref="RunAsync{TResult}"/> runs the
+/// write as it is; the repository calls them where the SQL Server engine does.
+/// </para>
+/// </remarks>
+internal static class DirectWriteOutcome
+{
+    /// <summary>Opens the connection of a write and tells whether a lost answer of the write is this call's to report (false when the connection enlisted in an ambient transaction and always on SQLite)</summary>
+    /// <param name="connection">The connection the write opens.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public static async Task<bool> OpenAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken
+    )
+    {
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        return false;
+    }
+
+    /// <summary>Runs the statement that commits a write, wrapping a failure after which the write may have been committed in <see cref="WriteOutcomeUnknownException"/></summary>
+    /// <param name="operation">The name the wrapper reports ("Insert", "Update", "Delete", "Save", "SaveMany", "BulkInsert", "ExecuteDelete", "WriteBinary", or "ExecuteSql").</param>
+    /// <param name="ownsOutcome">Whether a lost answer is this call's to report (the value <see cref="OpenAsync"/> returned).</param>
+    /// <param name="write">The statement that commits.</param>
+    public static async Task<TResult> RunAsync<TResult>(
+        string operation,
+        bool ownsOutcome,
+        Func<Task<TResult>> write
+    )
+    {
+        return await write().ConfigureAwait(false);
+    }
+
+    /// <summary>Runs the statement that commits a write that returns nothing, as <see cref="RunAsync{TResult}"/> does</summary>
+    /// <param name="operation">The name the wrapper reports.</param>
+    /// <param name="ownsOutcome">Whether a lost answer is this call's to report (the value <see cref="OpenAsync"/> returned).</param>
+    /// <param name="write">The statement that commits.</param>
+    public static Task RunAsync(string operation, bool ownsOutcome, Func<Task> write) =>
+        RunAsync(
+            operation,
+            ownsOutcome,
+            async () =>
+            {
+                await write().ConfigureAwait(false);
+                return true;
+            }
+        );
+}
+
 /// <summary>The default implementation of the entity-agnostic raw SQL executor (the single implementation of binding, scalar conversion, and projection mapping).</summary>
 /// <remarks>Stateless (holds only the connection factory), so it can be registered as a Singleton in DI. The repository's raw SQL methods delegate to this implementation.</remarks>
 public sealed partial class SqlExecutor(ISqlConnectionFactory connectionFactory) : ISqlExecutor, ISqlBatchExecutor
@@ -793,12 +844,16 @@ public sealed partial class SqlExecutor(ISqlConnectionFactory connectionFactory)
         ArgumentNullException.ThrowIfNull(sql);
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         await using var command = new SqliteCommand(sql, connection);
         RawSqlMapper.BindParameters(command, parameters);
 
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        return await DirectWriteOutcome.RunAsync(
+            "ExecuteSql",
+            ownsOutcome,
+            () => command.ExecuteNonQueryAsync(cancellationToken)
+        ).ConfigureAwait(false);
     }
 
     /// <summary>Executes raw SQL and returns a single scalar value (<c>default</c> when there is no match or DBNull).</summary>
@@ -840,9 +895,9 @@ public sealed partial class SqlExecutor(ISqlConnectionFactory connectionFactory)
 
         await using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = (SqliteTransaction)
-            await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var affected = new int[statements.Count];
+        var transaction = (SqliteTransaction)
+            await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
@@ -859,6 +914,10 @@ public sealed partial class SqlExecutor(ISqlConnectionFactory connectionFactory)
         {
             await SqlTransactions.RollbackQuietlyAsync(transaction).ConfigureAwait(false);
             throw;
+        }
+        finally
+        {
+            await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
         }
 
         return affected;
@@ -943,11 +1002,12 @@ public abstract class SqliteRepositoryCore<TEntity, TKey>(
         ArgumentNullException.ThrowIfNull(entity);
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         await using var command = new SqliteCommand(_metadata.InsertSql, connection);
         _metadata.BindInsertParameters(command, entity);
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await DirectWriteOutcome.RunAsync("Insert", ownsOutcome, () => command.ExecuteNonQueryAsync(cancellationToken))
+            .ConfigureAwait(false);
     }
 
     /// <summary>Bulk inserts a collection of entities as a batch of INSERTs in a single transaction.</summary>
@@ -980,7 +1040,7 @@ public abstract class SqliteRepositoryCore<TEntity, TKey>(
         await using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
-        await using var transaction = (SqliteTransaction)
+        var transaction = (SqliteTransaction)
             await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         try
@@ -1024,6 +1084,10 @@ public abstract class SqliteRepositoryCore<TEntity, TKey>(
             await SqlTransactions.RollbackQuietlyAsync(transaction).ConfigureAwait(false);
             throw;
         }
+        finally
+        {
+            await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Updates an entity (true when a matching row was updated).</summary>
@@ -1041,12 +1105,16 @@ public abstract class SqliteRepositoryCore<TEntity, TKey>(
         mode = ConcurrencyModes.Validated(mode);
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         await using var command = new SqliteCommand(_metadata.UpdateSql, connection);
         _metadata.BindUpdateParameters(command, entity);
 
-        var affected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        var affected = await DirectWriteOutcome.RunAsync(
+            "Update",
+            ownsOutcome,
+            () => command.ExecuteNonQueryAsync(cancellationToken)
+        ).ConfigureAwait(false);
         return affected > 0;
     }
 
@@ -1059,12 +1127,16 @@ public abstract class SqliteRepositoryCore<TEntity, TKey>(
         }
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         await using var command = new SqliteCommand(_metadata.DeleteSql, connection);
         _metadata.BindKeyParameter(command, id);
 
-        var affected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        var affected = await DirectWriteOutcome.RunAsync(
+            "Delete",
+            ownsOutcome,
+            () => command.ExecuteNonQueryAsync(cancellationToken)
+        ).ConfigureAwait(false);
         return affected > 0;
     }
 
@@ -1199,19 +1271,24 @@ public abstract class SqliteRepositoryCore<TEntity, TKey>(
         }
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         // Delegate to the streaming engine in standalone mode (own connection, and the engine opens a transaction of its own
         // because the write takes several statements)
-        return await UnboundedBinaryColumnEngine.WriteAsync(
-            _metadata,
-            propertyName,
-            id!,
-            source,
-            length,
-            connection,
-            transaction: null,
-            cancellationToken
+        return await DirectWriteOutcome.RunAsync(
+            "WriteBinary",
+            ownsOutcome,
+            () =>
+                UnboundedBinaryColumnEngine.WriteAsync(
+                    _metadata,
+                    propertyName,
+                    id!,
+                    source,
+                    length,
+                    connection,
+                    transaction: null,
+                    cancellationToken
+                )
         ).ConfigureAwait(false);
     }
 
@@ -1236,10 +1313,10 @@ public abstract class SqliteRepositoryCore<TEntity, TKey>(
         }
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         // Save the entire graph, cascades included, over a single connection and transaction (avoids MSDTC promotion)
-        await using var transaction = (SqliteTransaction)
+        var transaction = (SqliteTransaction)
             await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         // If hooks are registered, build a session that supplies a context participating in the in-progress (connection, transaction)
@@ -1268,12 +1345,17 @@ public abstract class SqliteRepositoryCore<TEntity, TKey>(
                 hooks,
                 requireAllOperations: options.RequireAllOperations
             ).ConfigureAwait(false);
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await DirectWriteOutcome.RunAsync("Save", ownsOutcome, () => transaction.CommitAsync(cancellationToken))
+                .ConfigureAwait(false);
         }
         catch
         {
             await SqlTransactions.RollbackQuietlyAsync(transaction).ConfigureAwait(false);
             throw;
+        }
+        finally
+        {
+            await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
         }
 
         // What follows is settled state, not database work, and it is kept outside the try on purpose: the transaction
@@ -1310,10 +1392,10 @@ public abstract class SqliteRepositoryCore<TEntity, TKey>(
         }
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         // Save the graphs of all entities over a single connection and transaction (a mid-way failure rolls back everything)
-        await using var transaction = (SqliteTransaction)
+        var transaction = (SqliteTransaction)
             await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         // If hooks are registered, build a session that supplies a context participating in the in-progress (connection, transaction)
@@ -1344,12 +1426,17 @@ public abstract class SqliteRepositoryCore<TEntity, TKey>(
                 requireAllOperations: options.RequireAllOperations
             ).ConfigureAwait(false);
 
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await DirectWriteOutcome.RunAsync("SaveMany", ownsOutcome, () => transaction.CommitAsync(cancellationToken))
+                .ConfigureAwait(false);
         }
         catch
         {
             await SqlTransactions.RollbackQuietlyAsync(transaction).ConfigureAwait(false);
             throw;
+        }
+        finally
+        {
+            await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
         }
 
         // What follows is settled state, not database work, and it is kept outside the try on purpose: the transaction
@@ -1511,54 +1598,64 @@ public static class UnboundedBinaryColumnEngine
         // connection could delete the row in between and insert a different row that reuses its rowid (a rowid is reused
         // once the highest one is gone), and the blob would then be read from that row. Deferred, so it only takes the
         // shared lock a read needs; an enlisted read already runs inside the caller's transaction
-        await using var ownTransaction = transaction is null ? connection.BeginTransaction(deferred: true) : null;
+        var ownTransaction = transaction is null ? connection.BeginTransaction(deferred: true) : null;
         var activeTransaction = transaction ?? ownTransaction;
 
-        // Resolve the rowid and test for NULL in a single SELECT (SqliteBlob requires a rowid table; safe because QuickER's
-        // SQLite DDL never generates WITHOUT ROWID). IS NULL yields 1 (true)
-        long rowid;
-
-        await using (
-            var probe = CreateCommand(
-                $"SELECT rowid, {quotedColumn} IS NULL FROM {metadata.TableName} WHERE {EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName)} = @id;",
-                connection,
-                activeTransaction
-            )
-        )
+        try
         {
-            metadata.BindKeyParameter(probe, key);
-            await using var reader = await probe.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            // Resolve the rowid and test for NULL in a single SELECT (SqliteBlob requires a rowid table; safe because QuickER's
+            // SQLite DDL never generates WITHOUT ROWID). IS NULL yields 1 (true)
+            long rowid;
 
-            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            await using (
+                var probe = CreateCommand(
+                    $"SELECT rowid, {quotedColumn} IS NULL FROM {metadata.TableName} WHERE {EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName)} = @id;",
+                    connection,
+                    activeTransaction
+                )
+            )
             {
-                return false;
+                metadata.BindKeyParameter(probe, key);
+                await using var reader = await probe.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+                if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    return false;
+                }
+
+                if (reader.GetInt64(1) != 0)
+                {
+                    return false;
+                }
+
+                rowid = reader.GetInt64(0);
             }
 
-            if (reader.GetInt64(1) != 0)
-            {
-                return false;
-            }
-
-            rowid = reader.GetInt64(0);
+            // SqliteBlob takes the database and the table apart: a schema-qualified name (sales.orders) is the table orders in
+            // the attached database sales, as in every other statement, and a name without a '.' is in main
+            var (blobDatabase, blobTable) = EntitySaveMetadata.SplitTableName(metadata.RawTableName);
+            await using var blob = new SqliteBlob(
+                connection,
+                blobDatabase ?? "main",
+                blobTable,
+                metadata.RawColumnName(column),
+                rowid,
+                readOnly: true
+            );
+            await blob.CopyToAsync(
+                destination,
+                UnboundedBinaryColumns.StreamCopyBufferSize,
+                cancellationToken
+            ).ConfigureAwait(false);
+            return true;
         }
-
-        // SqliteBlob takes the database and the table apart: a schema-qualified name (sales.orders) is the table orders in
-        // the attached database sales, as in every other statement, and a name without a '.' is in main
-        var (blobDatabase, blobTable) = EntitySaveMetadata.SplitTableName(metadata.RawTableName);
-        await using var blob = new SqliteBlob(
-            connection,
-            blobDatabase ?? "main",
-            blobTable,
-            metadata.RawColumnName(column),
-            rowid,
-            readOnly: true
-        );
-        await blob.CopyToAsync(
-            destination,
-            UnboundedBinaryColumns.StreamCopyBufferSize,
-            cancellationToken
-        ).ConfigureAwait(false);
-        return true;
+        finally
+        {
+            if (ownTransaction is not null)
+            {
+                await SqlTransactions.DisposeQuietlyAsync(ownTransaction).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>Writes an unbounded binary column from a stream (<paramref name="source"/>=null means SET NULL; <c>false</c> when no row matched).</summary>
@@ -1701,7 +1798,7 @@ public static class UnboundedBinaryColumnEngine
         {
             if (ownsTransaction)
             {
-                await activeTransaction.DisposeAsync().ConfigureAwait(false);
+                await SqlTransactions.DisposeQuietlyAsync(activeTransaction).ConfigureAwait(false);
             }
         }
     }
@@ -1959,7 +2056,7 @@ public sealed class SqliteSqlQueryExecutor<TEntity>(ISqlConnectionFactory connec
         var whereClause = BuildWhereClause(plan, parameters);
 
         await using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         if (!cascadeDelete)
         {
@@ -1968,11 +2065,15 @@ public sealed class SqliteSqlQueryExecutor<TEntity>(ISqlConnectionFactory connec
                 $"DELETE FROM {TableName}{whereClause};",
                 parameters
             );
-            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            return await DirectWriteOutcome.RunAsync(
+                "ExecuteDelete",
+                ownsOutcome,
+                () => command.ExecuteNonQueryAsync(cancellationToken)
+            ).ConfigureAwait(false);
         }
 
         // Cascade: execute the DELETE statements ordered descendants-first, then the target, in a single transaction
-        await using var transaction = (SqliteTransaction)
+        var transaction = (SqliteTransaction)
             await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         try
@@ -1992,13 +2093,21 @@ public sealed class SqliteSqlQueryExecutor<TEntity>(ISqlConnectionFactory connec
                 rows += await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await DirectWriteOutcome.RunAsync(
+                "ExecuteDelete",
+                ownsOutcome,
+                () => transaction.CommitAsync(cancellationToken)
+            ).ConfigureAwait(false);
             return rows;
         }
         catch
         {
             await SqlTransactions.RollbackQuietlyAsync(transaction).ConfigureAwait(false);
             throw;
+        }
+        finally
+        {
+            await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
         }
     }
 

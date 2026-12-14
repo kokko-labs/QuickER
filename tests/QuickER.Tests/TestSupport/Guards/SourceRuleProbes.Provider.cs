@@ -1362,6 +1362,45 @@ internal static partial class SourceRuleProbes
                     ),
                 ]
             ),
+            // トランザクションを using で受ける 4 つの書き方（名前に Transaction / transaction を含む変数）と、SqlTransactions の外の
+            // トランザクションの DisposeAsync を拾い、トランザクションを引数に渡すだけのコマンドの using・SqlTransactions の中の
+            // DisposeAsync・トランザクションでない変数の DisposeAsync と using は拾わない
+            new SourceRuleProbe(
+                "template-transaction-using-forms",
+                "template-transaction-using",
+                [
+                    new ProbeFile(
+                        "Probe.scriban",
+                        """
+                        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                        using var ownTransaction = connection.BeginTransaction(deferred: true);
+                        using (var dbTransaction = connection.BeginTransaction())
+                        await using (var activeTransaction = await connection.BeginTransactionAsync())
+                        await using var command = new SqlCommand(sql, connection, transaction);
+                        await using var connection = factory.CreateConnection();
+                        await activeTransaction.DisposeAsync().ConfigureAwait(false);
+                        await _transaction?.DisposeAsync();
+                        await connection.DisposeAsync().ConfigureAwait(false);
+                        var transactionCount = 0;
+                        internal static class SqlTransactions
+                        {
+                            public static async Task DisposeQuietlyAsync(IAsyncDisposable transaction)
+                            {
+                                await transaction.DisposeAsync().ConfigureAwait(false);
+                            }
+                        }
+                        await ownTransaction.DisposeAsync();
+                        """,
+                        "using var transaction",
+                        "using var ownTransaction",
+                        "using var dbTransaction",
+                        "using var activeTransaction",
+                        "activeTransaction.DisposeAsync(",
+                        "_transaction.DisposeAsync(",
+                        "ownTransaction.DisposeAsync("
+                    ),
+                ]
+            ),
             // 文字列リテラル（普通・逐語・生・UTF-8）と補間の文字の部分の、前置きを大文字小文字を無視して含む値を拾い、コメント・XmlDoc・
             // 前置きの途中で切れた綴り・識別子は拾わない。.g.cs は読まない
             new SourceRuleProbe(

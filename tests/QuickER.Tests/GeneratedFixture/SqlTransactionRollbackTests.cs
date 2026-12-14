@@ -103,6 +103,58 @@ public sealed class SqlTransactionRollbackTests
         (await CountAsync(connection)).Should().Be(0, "未コミットの書き込みは取り消される");
     }
 
+    /// <summary>破棄の回数を数え、指定があれば破棄で投げる偽のトランザクション</summary>
+    private sealed class FakeDisposable(Exception? failure) : IAsyncDisposable
+    {
+        /// <summary>破棄が呼ばれた回数</summary>
+        public int DisposeCalls { get; private set; }
+
+        public ValueTask DisposeAsync()
+        {
+            DisposeCalls++;
+            return failure is null ? ValueTask.CompletedTask : ValueTask.FromException(failure);
+        }
+    }
+
+    /// <summary><c>DisposeQuietlyAsync</c> が破棄の例外を外へ出さないことを検証する</summary>
+    /// <remarks>
+    /// <para>
+    /// 網が切った接続の上の破棄は巻き戻しで投げ（SqlClient は「接続は閉じています」の
+    /// <see cref="InvalidOperationException"/>）、finally から出ると伝播中の元の例外を置き換える。
+    /// 本物のドライバでその状態になるのは SqlClient の中の競争の窓だけで決定的に作れないので、関数そのものを
+    /// 破棄で投げる偽のトランザクションで確かめる（呼ぶ場所が using へ戻る退行は <c>SourceRuleTests</c> の規則
+    /// <c>template-transaction-using</c> が守る）。関数の catch を外すとこのテストが赤になる。
+    /// </para>
+    /// </remarks>
+    [Fact(DisplayName = "DisposeQuietlyAsync: 破棄が投げても例外を外へ出さない")]
+    public async Task DisposeQuietly_WhenDisposeThrows_DoesNotThrow()
+    {
+        var transaction = new FakeDisposable(
+            new InvalidOperationException("The connection is closed.")
+        );
+
+        var act = async () => await SqlTransactions.DisposeQuietlyAsync(transaction);
+        await act.Should()
+            .NotThrowAsync("finally から出る例外は伝播中の元の例外を置き換えてしまう");
+        transaction.DisposeCalls.Should().Be(1, "破棄は 1 回だけ試みる");
+    }
+
+    /// <summary><c>DisposeQuietlyAsync</c> が破棄そのものを 1 回呼ぶことを検証する</summary>
+    /// <remarks>
+    /// <para>
+    /// 握る形に変えたときに破棄を呼ばなくなる退行（トランザクションが終わらずに残る）を拾う。
+    /// </para>
+    /// </remarks>
+    [Fact(DisplayName = "DisposeQuietlyAsync: 投げない破棄をちょうど 1 回呼ぶ")]
+    public async Task DisposeQuietly_WhenDisposeSucceeds_DisposesOnce()
+    {
+        var transaction = new FakeDisposable(null);
+
+        await SqlTransactions.DisposeQuietlyAsync(transaction);
+
+        transaction.DisposeCalls.Should().Be(1, "破棄を飛ばすとトランザクションが終わらずに残る");
+    }
+
     /// <summary>
     /// 生成コードの構造固定: コミット後処理（版の反映・<c>AcceptChanges</c>）は try の外にあり、
     /// catch は共有ヘルパーだけを呼ぶ
@@ -131,14 +183,19 @@ public sealed class SqlTransactionRollbackTests
         content
             .Should()
             .Contain(
-                "            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);\n"
+                "() => transaction.CommitAsync(cancellationToken))\n"
+                    + "                .ConfigureAwait(false);\n"
                     + "        }\n"
                     + "        catch\n"
                     + "        {\n"
                     + "            await SqlTransactions.RollbackQuietlyAsync(transaction).ConfigureAwait(false);\n"
                     + "            throw;\n"
+                    + "        }\n"
+                    + "        finally\n"
+                    + "        {\n"
+                    + "            await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);\n"
                     + "        }\n",
-                "コミットの直後に try が閉じ、catch は共有ヘルパーだけを呼ぶ"
+                "コミットの直後に try が閉じ、catch は共有ヘルパーだけを呼び、破棄は finally の共有ヘルパーだけを通す"
             );
         content
             .Split("await transaction.RollbackAsync(")

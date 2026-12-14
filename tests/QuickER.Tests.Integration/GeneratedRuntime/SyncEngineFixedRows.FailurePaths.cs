@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
@@ -14,7 +15,8 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 同期のエンジンが失敗の途中で取る道の行：断られた書き込みの理由の照会が時間切れになる・書いた直後にサーバーで消えた行の版の
-/// 読み戻し・塊の Force の洗い替えで捨てる行が行とキーの取得の間に消える・写し待ちの blob の読み取りが失敗する
+/// 読み戻し・塊の Force の洗い替えで捨てる行が行とキーの取得の間に消える・写し待ちの blob の読み取りが失敗する・サーバーへの
+/// 書き込みと取得がサーバーに届かなかったか答えを失った失敗の報告（<c>RemoteConnectivity.IsUnreachable</c> の答え）
 /// </summary>
 internal static partial class SyncEngineFixedRows
 {
@@ -52,7 +54,321 @@ internal static partial class SyncEngineFixedRows
                     + "閉じられて残らない",
                 OwedBlobCopyReadFailureAsync
             ),
+            Row(
+                "server-row-write-outcome-unknown-ends-with-inner-unreachable-failure-and-keeps-change-unsent",
+                "サーバーへの行の書き込みが答えを失った書き込みの包み（内側は HttpClient の時間切れの形の取り消し）で失敗し、断られた"
+                    + "理由の照会が通ると、同期は包みをほどいた内側の例外で終わり、IsUnreachable は真。行は未送信のまま残り、"
+                    + "失敗を外した次の同期で競合なしに上がる",
+                (h, ct) => OutcomeUnknownWriteAsync(h, blob: false, ct),
+                UnreachableOutcomeTag()
+            ),
+            Row(
+                "server-blob-write-outcome-unknown-ends-with-inner-unreachable-failure-and-keeps-change-unsent",
+                "サーバーへの無制限バイナリ列の書き込みが答えを失った書き込みの包み（内側は HttpClient の時間切れの形の取り消し）で"
+                    + "失敗すると、同期は包みをほどいた内側の例外で終わり、IsUnreachable は真。行は未送信のまま残り、失敗を外した"
+                    + "次の同期で競合なしに行と blob が上がる",
+                (h, ct) => OutcomeUnknownWriteAsync(h, blob: true, ct),
+                UnreachableOutcomeTag()
+            ),
+            Row(
+                "server-row-write-and-lookup-connection-failures-end-with-unreachable-aggregate",
+                "サーバーへの行の書き込みと断られた理由の照会がどちらも接続できない HttpRequestException（ConnectionError）で"
+                    + "失敗すると、同期は 2 つをまとめた AggregateException で終わり、IsUnreachable は真。行は未送信のまま残る",
+                ConnectionFailedWriteAndLookupAsync,
+                UnreachableOutcomeTag()
+            ),
+            Row(
+                "server-fetch-response-ended-ends-with-unreachable-failure-and-leaves-device-as-before",
+                "サーバーからの取得が応答の途中で切れた HttpRequestException（ResponseEnded）で失敗すると、同期はその例外のまま"
+                    + "終わり、IsUnreachable は真。端末の行・行の状態の表・再開点は同期の前のまま残り、次の同期で変更が降りる",
+                ResponseEndedFetchAsync,
+                UnreachableOutcomeTag()
+            ),
+            Row(
+                "server-row-write-500-unexplained-ends-with-it-and-is-not-unreachable",
+                "サーバーへの行の書き込みがサーバーの答えた 500（RemoteRepositoryException）で失敗し、断られた理由の照会が説明"
+                    + "しないと、同期はその 500 のまま終わり、IsUnreachable は偽（対照）。行は未送信のまま残る",
+                ServerErrorWriteAsync,
+                UnreachableOutcomeTag()
+            ),
         ];
+
+    /// <summary>届かなかった失敗の報告の行の札（区切り remote-unreachable-outcome の新しい機能）</summary>
+    private static RowTag UnreachableOutcomeTag() =>
+        RowTag.Reason(
+            RowTagKind.NewFeature,
+            "区切り remote-unreachable-outcome：同期はサーバーへの書き込みの答えを失った包みをほどいて内側の失敗を出し、"
+                + "RemoteConnectivity.IsUnreachable が届かなかった失敗かを答える"
+        );
+
+    /// <summary>HttpClient の時間切れの形の取り消し（内側に <see cref="TimeoutException"/>）</summary>
+    private static TaskCanceledException HttpClientTimeout() =>
+        new(
+            "The request was canceled due to the configured HttpClient.Timeout elapsing.",
+            new TimeoutException("The operation was canceled.")
+        );
+
+    /// <summary>
+    /// サーバーとそろえた品目 11 を端末で編集する（<paramref name="blob"/> なら題名と blob、そうでなければ題名だけ。届かなかった
+    /// 失敗の報告の行の準備）
+    /// </summary>
+    private static async Task EditSyncedItemAsync(
+        SyncEngineFixedHarness h,
+        bool blob,
+        CancellationToken ct
+    )
+    {
+        await InsertServerFoldersAsync(h, ct, (1, null, "f1"));
+        await h.Server.Items.InsertAsync(
+            new ModelItemEntity
+            {
+                ItemId = 11,
+                FolderId = 1,
+                Code = "c-11",
+                Title = "t11",
+                Payload = [0x0A],
+            },
+            ct
+        );
+        await h.SyncAsync(blob ? WithBlobs : WithoutBlobs, ct);
+        await h.ExecuteLocalAsync(
+            blob
+                ? "UPDATE model_items SET title = 'local', payload = x'0A0B' WHERE item_id = 11"
+                : "UPDATE model_items SET title = 'local' WHERE item_id = 11",
+            ct
+        );
+    }
+
+    /// <summary>
+    /// 答えを失った書き込みの包みで行か blob の書き込みが失敗する（<see cref="FailurePathRows"/>）：同期は包みの内側の例外で
+    /// 終わり、行は未送信のまま残って、失敗を外した次の同期で上がる
+    /// </summary>
+    private static async Task OutcomeUnknownWriteAsync(
+        SyncEngineFixedHarness h,
+        bool blob,
+        CancellationToken ct
+    )
+    {
+        await EditSyncedItemAsync(h, blob, ct);
+        var options = blob ? WithBlobs : WithoutBlobs;
+        WriteOutcomeUnknownException? wrapper = null;
+
+        if (blob)
+        {
+            // 行の書き込みは通り、blob の書き込みが答えを失う
+            h.Faults.ServerFaultException = kind =>
+                kind == ModelFaultKind.BlobUpload
+                    ? wrapper = new WriteOutcomeUnknownException(
+                        "UploadBinary",
+                        HttpClientTimeout()
+                    )
+                    : null;
+            h.Faults.Arm(ModelFaultKind.BlobUpload, ModelActor.Device1);
+        }
+        else
+        {
+            h.Faults.ServerWriteFailure = (type, key) =>
+                type == typeof(ModelItemEntity) && key is 11
+                    ? wrapper = new WriteOutcomeUnknownException("Update", HttpClientTimeout())
+                    : null;
+        }
+
+        Exception? thrown;
+
+        try
+        {
+            thrown = await Record.ExceptionAsync(() => h.SyncAsync(options, ct));
+        }
+        finally
+        {
+            h.Faults.ServerFaultException = null;
+            h.Faults.ServerWriteFailure = null;
+        }
+
+        wrapper.Should().NotBeNull("失敗の注入が品目 11 の書き込みに当たった（前提）");
+        thrown
+            .Should()
+            .BeSameAs(
+                wrapper!.InnerException,
+                $"同期は包みをほどいた内側の例外で終わる（例外：{thrown?.GetType().Name}: {thrown?.Message}）"
+            );
+        RemoteConnectivity
+            .IsUnreachable(thrown!)
+            .Should()
+            .BeTrue("答えを失った内側の失敗は届かなかった失敗");
+        (await DirtyCountAsync(h, ct)).Should().Be("1", "品目 11 は未送信のまま残る");
+
+        var next = await h.SyncAsync(options, ct);
+
+        next.Conflicts.Should().BeEmpty("失敗を外した次の同期は競合を報告しない");
+        (await DirtyCountAsync(h, ct)).Should().Be("0", "次の同期で品目 11 が上がる");
+        var server = (await h.ReadServerAsync(ct)).Items[11];
+        server.Title.Should().Be("local", "端末の編集がサーバーへ上がる");
+
+        if (blob)
+        {
+            server
+                .PayloadHex.Should()
+                .Be(
+                    (await h.ReadLocalAsync(ct)).Items[11].PayloadHex,
+                    "端末の blob がサーバーへ上がる"
+                );
+        }
+    }
+
+    /// <summary>
+    /// 行の書き込みと断られた理由の照会がどちらも接続できない失敗で終わる（<see cref="FailurePathRows"/>）
+    /// </summary>
+    private static async Task ConnectionFailedWriteAndLookupAsync(
+        SyncEngineFixedHarness h,
+        CancellationToken ct
+    )
+    {
+        await EditSyncedItemAsync(h, blob: false, ct);
+        HttpRequestException? write = null;
+        HttpRequestException? lookup = null;
+        h.Faults.ServerWriteFailure = (type, key) =>
+            type == typeof(ModelItemEntity) && key is 11
+                ? write = new HttpRequestException(
+                    HttpRequestError.ConnectionError,
+                    "The write could not connect."
+                )
+                : null;
+        h.Faults.FailNextServerRead(() =>
+            lookup = new HttpRequestException(
+                HttpRequestError.ConnectionError,
+                "The lookup could not connect."
+            )
+        );
+
+        Exception? thrown;
+
+        try
+        {
+            thrown = await Record.ExceptionAsync(() => h.SyncAsync(WithoutBlobs, ct));
+        }
+        finally
+        {
+            h.Faults.ServerWriteFailure = null;
+        }
+
+        write.Should().NotBeNull("書き込みの失敗が品目 11 に当たった（前提）");
+        lookup.Should().NotBeNull("理由の照会の読み取りが失敗した（前提）");
+        var aggregate = thrown
+            .Should()
+            .BeOfType<AggregateException>(
+                $"書き込みの失敗と照会の失敗をまとめる（例外：{thrown?.GetType().Name}: {thrown?.Message}）"
+            )
+            .Subject;
+        aggregate.InnerExceptions.Should().HaveCount(2, "書き込みの失敗と照会の失敗の 2 つ");
+        aggregate.InnerExceptions[0].Should().BeSameAs(write, "書き込みの失敗をそのまま運ぶ");
+        aggregate.InnerExceptions[1].Should().BeSameAs(lookup, "照会の失敗をそのまま運ぶ");
+        RemoteConnectivity
+            .IsUnreachable(thrown!)
+            .Should()
+            .BeTrue("中の失敗がどれも接続できない失敗の AggregateException は届かなかった失敗");
+        (await DirtyCountAsync(h, ct)).Should().Be("1", "品目 11 は未送信のまま残る");
+    }
+
+    /// <summary>
+    /// サーバーからの取得が応答の途中で切れる（<see cref="FailurePathRows"/>）：フォルダー 1 をそろえた後にサーバーがフォルダー 2 を
+    /// 作り、次の同期のフォルダーの最初の取得が失敗する
+    /// </summary>
+    private static async Task ResponseEndedFetchAsync(
+        SyncEngineFixedHarness h,
+        CancellationToken ct
+    )
+    {
+        await InsertServerFoldersAsync(h, ct, (1, null, "f1"));
+        await h.SyncAsync(WithoutBlobs, ct);
+        await InsertServerFoldersAsync(h, ct, (2, null, "f2"));
+
+        var localBefore = Describe(await h.ReadLocalAsync(ct));
+        var stateBefore = await h.ReadStateTablesAsync(ct);
+        HttpRequestException? failure = null;
+        var engine = h.CreateEngine(call =>
+        {
+            if (
+                failure is null
+                && call.Table == ModelTables.Folders
+                && call.Call == SyncEngineSourceCall.RowsBefore
+            )
+            {
+                failure = new HttpRequestException(
+                    HttpRequestError.ResponseEnded,
+                    "The response ended prematurely."
+                );
+
+                throw failure;
+            }
+
+            return Task.CompletedTask;
+        });
+
+        var thrown = await Record.ExceptionAsync(() => h.SyncAsync(WithoutBlobs, ct, engine));
+
+        failure.Should().NotBeNull("フォルダーの取得の失敗が当たった（前提）");
+        thrown
+            .Should()
+            .BeSameAs(
+                failure,
+                $"同期は取得の失敗のまま終わる（例外：{thrown?.GetType().Name}: {thrown?.Message}）"
+            );
+        RemoteConnectivity
+            .IsUnreachable(thrown!)
+            .Should()
+            .BeTrue("応答の途中で切れた取得は届かなかった失敗");
+        Describe(await h.ReadLocalAsync(ct))
+            .Should()
+            .Be(localBefore, "端末の行は同期の前のまま（フォルダー 2 は無い）");
+        (await h.ReadStateTablesAsync(ct))
+            .Should()
+            .Equal(stateBefore, "未送信・行の状態の表・再開点は同期の前のまま");
+
+        await h.SyncAsync(WithoutBlobs, ct);
+
+        (await h.ReadLocalAsync(ct))
+            .Folders.Keys.Order()
+            .Should()
+            .Equal([1, 2], "次の同期でフォルダー 2 が降りる");
+    }
+
+    /// <summary>
+    /// 行の書き込みがサーバーの答えた 500 で失敗し、断られた理由の照会が説明しない（<see cref="FailurePathRows"/>・対照）
+    /// </summary>
+    private static async Task ServerErrorWriteAsync(SyncEngineFixedHarness h, CancellationToken ct)
+    {
+        await EditSyncedItemAsync(h, blob: false, ct);
+        RemoteRepositoryException? failure = null;
+        h.Faults.ServerWriteFailure = (type, key) =>
+            type == typeof(ModelItemEntity) && key is 11
+                ? failure = new RemoteRepositoryException(500, "Internal Server Error")
+                : null;
+
+        Exception? thrown;
+
+        try
+        {
+            thrown = await Record.ExceptionAsync(() => h.SyncAsync(WithoutBlobs, ct));
+        }
+        finally
+        {
+            h.Faults.ServerWriteFailure = null;
+        }
+
+        failure.Should().NotBeNull("書き込みの失敗が品目 11 に当たった（前提）");
+        thrown
+            .Should()
+            .BeSameAs(
+                failure,
+                $"説明のつかない 500 はそのまま投げ直す（例外：{thrown?.GetType().Name}: {thrown?.Message}）"
+            );
+        RemoteConnectivity
+            .IsUnreachable(thrown!)
+            .Should()
+            .BeFalse("サーバーが答えた 500 は届かなかった失敗でない");
+        (await DirtyCountAsync(h, ct)).Should().Be("1", "品目 11 は未送信のまま残る");
+    }
 
     /// <summary>断られた書き込みの理由の照会が時間切れになる（<see cref="FailurePathRows"/>）</summary>
     private static async Task RefusedWriteLookupTimeoutAsync(
