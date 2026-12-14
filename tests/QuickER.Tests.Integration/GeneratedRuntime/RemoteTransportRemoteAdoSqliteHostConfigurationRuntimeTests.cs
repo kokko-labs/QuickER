@@ -605,6 +605,10 @@ public sealed class RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests(
         result.Should().NotBe(true, "書き込まれていない blob を成功と報告しない");
         failure
             .Should()
+            .BeOfType<WriteOutcomeUnknownException>(
+                "書き込みへの 504 は答えの来ない失敗なので結果不明に包む"
+            )
+            .Which.InnerException.Should()
             .BeOfType<RemoteRepositoryException>(
                 "サーバーのタイムアウトは 504 で答える（クライアントの待ちの上限には届かない）"
             )
@@ -642,7 +646,15 @@ public sealed class RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests(
         await host.WaitCompletedAsync();
         Describe(host, "slow save", failure, null);
 
-        failure.Should().BeOfType<RemoteRepositoryException>().Which.StatusCode.Should().Be(504);
+        failure
+            .Should()
+            .BeOfType<WriteOutcomeUnknownException>(
+                "保存への 504 は答えの来ない失敗なので結果不明に包む"
+            )
+            .Which.InnerException.Should()
+            .BeOfType<RemoteRepositoryException>()
+            .Which.StatusCode.Should()
+            .Be(504);
         host.Log.Engine(LogLevel.Error).Should().BeEmpty();
         host.Hooks.Should().BeEmpty();
     }

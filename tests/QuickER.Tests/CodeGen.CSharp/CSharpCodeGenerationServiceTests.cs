@@ -781,11 +781,8 @@ public class CSharpCodeGenerationServiceTests
         content.Should().Contain("DestinationTableName = _metadata.TableName,");
         // null 要素はリーダーへ渡す前に落とす（BulkInsert の共通契約＝スキップ）
         content.Should().Contain("entities.Where(entity => entity is not null)");
-        content
-            .Should()
-            .Contain(
-                "await bulkCopy.WriteToServerAsync(reader, cancellationToken).ConfigureAwait(false);"
-            );
+        // コピーは結果不明の包み（DirectWriteOutcome）の中で流す
+        content.Should().Contain("() => bulkCopy.WriteToServerAsync(reader, cancellationToken)");
         // 更新欠落時の方針（既定は例外、insertWhenUpdateMissing で INSERT へ切替）
         content.Should().Contain("if (insertWhenUpdateMissing)");
         // DB ロード時は Unchanged に確定する

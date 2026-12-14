@@ -14,6 +14,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **`SaveAsync` が `SaveOptions` を受けて `SaveResult` を返すようになりました** — カスケード・`insertWhenUpdateMissing`・`mode` の引数は `SaveOptions` のプロパティ（`new SaveOptions { CascadeDelete = false }` など）へ移りました。保存件数は戻り値の `Count` で読み、`Skipped` は Save フックが飛ばした操作を名指します
 - **Save フックの `BeforeSaveAsync` が `bool` でなく `SaveHookDecision` を返すようになりました** — `true` は `SaveHookDecision.Proceed`、`false` は `SaveHookDecision.Skip(理由)` へ書き換えます。理由は `SaveResult.Skipped` に載ります
 - **`SyncLocalTrackingGuard` が、同期のトリガーを落とす表の名前を 2 つめの引数に取るようになりました** — ガードを手で組むコードは、図で同期の対象にしないテーブルのローカルの名前（無ければ空の並び）を渡してください。`AddGeneratedSyncEngine` は渡し済みです
+- **答えの失われたリモート・直結の書き込みが `WriteOutcomeUnknownException` を投げるようになりました** — 答えの届かないリモートの変更と、自動コミットの文か COMMIT で接続の切れた SQL Server・EF Core の書き込みが対象で、試し直す前に行を読み直してください。生成サーバーは DB を使えないとき 500 の代わりに 503 を返します。
 
 #### インポート・エクスポート
 
@@ -31,6 +32,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **EditModel が保存先の行の値で参照をチェックできるようになりました** — EditModel と `EditModelCollection<T>` に `CheckReferencesAsync` を足し、編集した値でなく、読み込んだ値か保存した値で Repository に照会します。コレクションは保存が削除する行を照会し、参照のあった行を返します
 - **EditModel のコレクション全体を DB と 1 回の呼び出しで照合できるようになりました** — `EditModelCollection<T>` の `ValidateUniqueAsync` が削除マークの無い行を 1 行ずつ照合し、全部の行が重複なしと確かめられたときだけ `Unique` を返します
 - **名前付きクエリのパラメータの型を、どの表の列からも借りられるようになりました** — クエリ定義ダイアログでほかの表の列（`表.列` と表示）を選ぶか、`set_query` に `source_column` と一緒に `source_table` を渡すと、引数がその列の生成型（値オブジェクトを含む）になります。その列や表を削除すると、まだ型を借りているクエリを名指しします。
+- **`RemoteConnectivity.IsUnreachable` で、呼び出しが答えを得られなかったかが分かるようになりました** — サーバーや DB へ届かないか答えが無いと `true` で、ローカルの DB への切り替えに使えます。同期の実行は包みでなく内側の失敗を報告します。
 
 #### コード生成ダイアログ
 

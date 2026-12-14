@@ -53,6 +53,24 @@ Save フック・楽観排他・無制限バイナリの共通規則は `src/Qui
 - 応答書き込みは共通ヘルパー `WriteErrorAsync(context, statusCode, type, message, conflict?, correlationId?)` へ集約する。
 - ガード：`RemoteTransportRemoteAdoSqliteErrorDetailRuntimeTests`（500 の非公開/透過・相関 ID のログ突き合わせ・400/409 の対照・旧ボディ退化・バイナリ経路）。
 
+## DB を使えない失敗の 503
+
+- サーバーの失敗のうち、DB を使えなかったものは 500 の代わりに 503 で答える。判定は `IsDatabaseUnavailable` の 1 か所（`WriteServerErrorAsync` が呼ぶ）で、サーバー自身のリポジトリが投げた `WriteOutcomeUnknownException` か、例外の連鎖に DB の例外（`DbException`）を含み `RemoteConnectivity.IsUnreachable` が真の失敗。
+  - 503 も 500 と同じ 1 か所で書き、ログ・`OnServerError`・`exposeErrorDetails`・相関 ID の扱いは 500 と同じ。隠すときの固定文は `The database is unavailable.`。
+  - DB の例外を含まない網の失敗（フックや手書きの partial が呼んだ HTTP）は 500 のまま。届かない判定だけで 503 にすると、サーバーの不具合が一時的な停止に見えて、クライアントが書き込みを結果不明として扱う。
+  - 要求のタイムアウトは 504 のまま（「切断とタイムアウト」）。OpenAPI の説明書は全操作に 503 の `RemoteError` を載せる。
+- クライアントは 503 を、ゲートウェイの 502・503・504 と同じく答えが来なかったものとして分類する（`RemoteFailures.Classify` の NoAnswer）。読み取りは `IsUnreachable` が真の `RemoteRepositoryException`、変更系の操作は `WriteOutcomeUnknownException`（次の節）。
+- ガード：`table:DatabaseConnectivity`（リモートの行＝サーバーの実装先 × 起こし方 × 操作で 503・包み・ログ・`OnServerError` を見る。起こし方 `ServerNetworkFailure` の行は 500 のまま）・`OpenApiDocumentDriftTests`（503 の宣言）。
+
+## 届かない判定と結果不明の包み（クライアント）
+
+- 分類の正本は `RemoteFailures.Classify` の 1 つで（Answered・NotSent・NoAnswer）、届かない判定 `RemoteConnectivity.IsUnreachable`（Answered でない）と、リモートの変更系の操作の包み（NoAnswer だけを `WriteOutcomeUnknownException` に包む）が同じ分類を読む。写しを作ると、判定が真なのに包まない・包んだのに判定が真の組ができる。
+  - 包むのは Insert・Update・Delete・Save・SaveMany・無制限バイナリ列の書き込みと削除だけ。読み取り・名前付きクエリ・重複の事前チェックは包まない（読み直しで済む）。
+  - 呼び出し元自身の取り消し・サーバーが答えた状態コード（400・404・409・422・500）は Answered で包まない。包みそのものと、包みを中に持つ `AggregateException` も Answered（2 回包まない・判定は偽）。
+  - 何も送っていない失敗（接続を断られた・名前を解決できない・接続の試みの時間切れ）は NotSent で包まない。`HttpClient.Timeout` が接続の前に切れた形は、送った後の時間切れと見分けられないので NoAnswer（docs の既知の割り切り）。
+- DB の例外の規則（直結の判定と 503 の判定が読む）は `src/QuickER.Runtime/CLAUDE.md`「届かない失敗と結果の分からない書き込み」。
+- ガード：`RemoteTransportRemoteConnectivityRuntimeTests`（転送の行＝誤動作する HTTP サーバー・中継で起こした失敗と、組み立てた例外の判定の行）・`table:ConnectivityFailure`。
+
 ## クライアントの分類
 
 - `SaveConflictException` はリモートでも復元する。409 の `RemoteError` へ `Reason` / `EntityType` / `Key` を載せ（この 3 つは SaveConflict 以外では null。欠落した旧ボディは `Unknown` へ退化）、クライアントが同じプロパティを持つ例外を組み直す。楽観排他の共通の骨格は `src/QuickER.Runtime/CLAUDE.md`「rowversion による楽観排他」
@@ -73,7 +91,7 @@ Save フック・楽観排他・無制限バイナリの共通規則は `src/Qui
 - VO 併用時は `ValueObjectValidationException` も同じ 2 フィルタ（成功パス／`ReadErrorAsync`）へ含める。`ValueObjectJsonConverter.Read` の `TVo.Create` 検証違反は JsonException で出ないため、含めないと素通りする。
 - 失敗応答の本文を読めなかった理由も保全する。`ReadErrorAsync` が解析失敗の例外を `ToException` まで運び innerException へ載せる。「本文が RemoteError でなかった」と「message が空の RemoteError だった」を呼び出し側が区別できる。
 - バイナリ転送は、エンドポイントが返す形の成功応答だけを成功にする（`HttpRemoteRepositoryCore.EnsureBinaryEndpointAnswered`）。
-  - GET は 200 かつ Content-Type のメディア型が `application/octet-stream`（パラメータを除き大文字小文字を無視）。PUT / DELETE は 204。それ以外の 2xx は `RemoteRepositoryException`（ステータスと Content-Type を名指し）で、GET は宛先へ何も書かない。
+  - GET は 200 かつ Content-Type のメディア型が `application/octet-stream`（パラメータを除き大文字小文字を無視）。PUT / DELETE は 204。それ以外の 2xx は `RemoteRepositoryException`（ステータスと Content-Type を名指し）で、GET は宛先へ何も書かない。エンドポイントの答えでない 2xx は答えの来ない失敗なので、PUT / DELETE はそれを `WriteOutcomeUnknownException` に包んで投げる（下の「届かない判定と結果不明の包み（クライアント）」）。
   - エンドポイントの手前の別物（セッション切れをサインインページへ転送する認証プロキシ・何にでも 200 を返す中継）の 2xx を成功と読むと、GET はその HTML を blob として書いて true、PUT / DELETE はサーバーに届いていない書き込みで true になる。JSON と同じ理由。
   - HTTP の同期の blob のコピー（`HttpSyncServerSource` の `ISyncBinaryColumns`）も同じヘルパーを通る。
   - ガード：`BinaryColumnRemoteTransferResponseRuntimeTests`（転送するプロキシ・200 で答える中継 × GET / PUT / DELETE と JSON の対照）、`SyncSupportRemoteBinaryTransferResponseRuntimeTests`。mutation 実証済み。

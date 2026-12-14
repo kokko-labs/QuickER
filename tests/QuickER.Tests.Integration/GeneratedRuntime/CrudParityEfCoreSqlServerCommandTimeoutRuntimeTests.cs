@@ -79,7 +79,10 @@ public sealed class CrudParityEfCoreSqlServerCommandTimeoutRuntimeTests(
 
         var act = () => documents.ExecuteSqlAsync(SlowSql, cancellationToken: Ct);
 
-        (await act.Should().ThrowAsync<SqlException>())
+        // 自動コミットの文の時間切れは答えの失われた書き込みなので、結果不明の例外に包んで届く
+        (await act.Should().ThrowAsync<WriteOutcomeUnknownException>())
+            .Which.InnerException.Should()
+            .BeOfType<SqlException>()
             .Which.Number.Should()
             .Be(-2, "タイムアウト");
     }

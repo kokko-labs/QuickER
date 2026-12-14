@@ -541,6 +541,9 @@ public enum QuickER.Runtime.ReferenceDeleteAction : int
     SetDefault = 3
     SetNull = 2
 
+public static class QuickER.Runtime.RemoteConnectivity
+    public static bool IsUnreachable(System.Exception exception)
+
 public static class QuickER.Runtime.RemoteEntityGraph
     public static System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement> ReadColumnValues(QuickER.Runtime.EntityBaseCore entity)
     public static System.Collections.Generic.List<QuickER.Runtime.EntityBaseCore> CollectAllRows(System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> roots)
@@ -751,6 +754,7 @@ public sealed class QuickER.Runtime.SqlQueryPlan<TEntity> : System.IEquatable<Qu
     public int? Take { get; init; }
 
 public static class QuickER.Runtime.SqlTransactions
+    public static System.Threading.Tasks.Task DisposeQuietlyAsync(System.IAsyncDisposable transaction)
     public static System.Threading.Tasks.Task RollbackQuietlyAsync(System.Data.Common.DbTransaction transaction)
 
 public static class QuickER.Runtime.SqlValueObjectActivator
@@ -892,4 +896,8 @@ public static class QuickER.Runtime.ValueObjectValidationMessages
     public static System.Func<string, string> InvalidAsciiVisibleCharacters { get; set; }
     public static System.Func<string, string> InvalidEmailAddress { get; set; }
     public static System.Func<string, string> ValueRequired { get; set; }
+
+public sealed class QuickER.Runtime.WriteOutcomeUnknownException : System.Exception, System.Runtime.Serialization.ISerializable
+    public .ctor(string operation, System.Exception innerException)
+    public string Operation { get; }
 

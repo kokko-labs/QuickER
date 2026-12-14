@@ -1555,9 +1555,10 @@ QuickER 版 Repository は、その行より前に書いた行の After のフ�
 | `SaveOperationRejectedException` | 何も残さない（保存は巻き戻った） |
 | `SaveConflictException` | 何も残さない（保存は巻き戻った） |
 | `StatusCode` が 400 の `RemoteRepositoryException` | 何も残さない（サーバーが保存の前に要求を断った） |
+| `WriteOutcomeUnknownException` | 分からない（保存は送られ、その答えが失われた） |
 | それ以外の例外（500・タイムアウト・取り消し・接続の切断など） | 分からない（失敗が呼び出し元に届く前に、保存がコミットしていることがある） |
 
-最後の種類の例外の後は、もう一度保存するかを決める前に行を読み直してください。
+最後の 2 種類の例外の後は、もう一度保存するかを決める前に行を読み直してください（[届かないサーバーと結果の分からない書き込み](#届かないサーバーと結果の分からない書き込み)）。
 
 ### After とコンテキスト
 
@@ -3776,6 +3777,9 @@ app.MapGeneratedRemoteEndpoints(RemoteAccess.RequireAuthorization);
 
 同期の要求と blob の写しは、生成クライアントのほかの要求と同じ HttpClient の設定に従うので、[HTTP/2 で使う](#http2-で使う)のとおりに HTTP/2 を設定すれば、これらも HTTP/2 になります。
 
+失敗した実行は、転送が投げたままの失敗を報告し、`WriteOutcomeUnknownException` は投げません：書き込みの答えが失われたとき、エンジンは変更を未送信のまま残して内側の失敗を報告するので、サーバーに届かなかったかは `RemoteConnectivity.IsUnreachable` で分かります。
+どの失敗の後に同期を流し直しても、変更を 2 回書きません：変更は未送信のまま残り、ほかの変更と同じ規則でもう一度送られるので、サーバーがすでに受け取っていた変更は[競合](#競合)のとおりに報告されるか決着します。
+
 ### ローカル編集の捕まえ方
 
 **同期するテーブルに張るトリガーが、ローカルの書き込みをすべて記録します。**
@@ -4589,6 +4593,7 @@ Save の応答は保存した全行の全列を運ぶので、行の多い SaveM
 | 411 | バイナリ PUT に `Content-Length` が無い（chunked） | 生成クライアントは常に `Content-Length` を付けて送るので起きない |
 | 413 | バイナリ PUT の宣言長が実効上限を超える、またはサーバー基盤がボディのサイズ上限超過で拒否した（`BadHttpRequestException`） | 413 の `RemoteRepositoryException`（バイナリ PUT は本文を送る前に） |
 | 500 | その他のサーバー例外 | `RemoteRepositoryException`。既定のメッセージは固定文言と `CorrelationId`（`exposeErrorDetails: true` ならメッセージを透過）。サーバー側はログに記録し `OnServerError` を実行する |
+| 503 | サーバーが DB を使えなかった（DB へ届かない・DB の答えが無い・書き込みが行われたか分からない） | 読み取りは状態コード 503 の `RemoteRepositoryException`、書き込みは `WriteOutcomeUnknownException`。本文は 500 と同じ形で、固定文言は `The database is unavailable.`。サーバー側はログに記録し `OnServerError` を実行する |
 | タイムアウトの状態コード（既定は 504） | ホストの要求のタイムアウト（`RequestTimeouts`）で打ち切られた | その状態コードの `RemoteRepositoryException` |
 | 応答なし | クライアントがいなくなった要求 | （クライアントはもういない）サーバー側は Debug で 1 行だけ記録し、Error のログにも `OnServerError` にも出さない |
 | 成功ステータスで本文が期待した JSON でない | プロキシやポータルの 200 ページなど。結果が null になり得ない操作の `null` 本文も含む | `RemoteRepositoryException` |
@@ -4620,9 +4625,9 @@ Save の応答は保存した全行の全列を運ぶので、行の多い SaveM
 JSON でない Content-Type で送った本文は、リクエストの読み取りまで届きません。
 どのエンドポイントも `application/json` を受け付けると宣言している（同じ宣言が OpenAPI の説明書の `requestBody` になります）ので、ルーティングが 415 Unsupported Media Type と空の本文で断ります。
 
-400 ではサーバー側のログ出力も `OnServerError` フックも実行されません（どちらも 500 専用です）。
+400 ではサーバー側のログ出力も `OnServerError` フックも実行されません（どちらも 500 と 503 専用です）。
 **メッセージは 500 のように伏せられません。
-`exposeErrorDetails` が効くのは 500 だけです。**
+`exposeErrorDetails` が効くのは 500 と 503 だけです。**
 載るのはリクエスト読み取りが失敗した内容そのもので、本文が不正なら直列化器の文言（読み取りを諦めた JSON パス・バイト位置。型不一致の失敗では、さらに変換先の .NET 型の名前）、値オブジェクトの検証違反ならその検証メッセージがそのまま入ります。
 いずれもサーバーの状態ではなくクライアント自身のペイロードについての説明ですが、内部の名前は載ります。
 この面を信頼できるネットワークの内側に置く理由が、ここにもあります。
@@ -4650,10 +4655,81 @@ JSON でない Content-Type で送った本文は、リクエストの読み取�
 メッセージを透過させたい場合は、`MapGeneratedRemoteEndpoints(exposeErrorDetails: true)` を渡してください（このとき `CorrelationId` は null です）。
 定型は `exposeErrorDetails: app.Environment.IsDevelopment()` です。
 これを生成時オプションでなく実行時引数にしているのは、同じ生成物のまま開発と本番を使い分けられるようにするためです。
-スイッチが変えるのは、クライアントから見える 500 の内容だけです。
+スイッチが変えるのは、クライアントから見える 500 と 503 の内容だけです。
 サーバー側のログ出力と `OnServerError` フックはどちらのモードでも例外そのものを受け取ります。
 また 400（上記のとおりリクエスト読み取りの失敗内容がそのまま載ります）と 409 の競合内訳（`Reason` / `EntityType` / `Key`。再取得リトライを組むための材料です）は自前の文言なので、スイッチの影響を受けません。
 バイナリ転送エンドポイントの 500 も同じスイッチに従います。
+
+### 届かないサーバーと結果の分からない書き込み
+
+**`RemoteConnectivity.IsUnreachable(exception)` は、失敗した呼び出しが答えを得られなかったかを答えます。**
+何も送られなかったとき（接続を断られた・名前を解決できなかった・接続の試みが時間切れになった）と、答えが届かなかったとき（接続がリセットされた・切れた、応答が HTTP でなかった、`HttpClient` のタイムアウトが切れた、ゲートウェイが 502・503・504 を返した、2xx の本文がエンドポイントの答えでなかった）に `true` を返します。
+呼び出し元自身の取り消し、サーバーが返したどの状態コード（400・404・409・422・500）、制約違反のような DB が返したエラー、`WriteOutcomeUnknownException` には `false` を返します。
+直結のリポジトリの失敗も同じ規則で読みます：開けなかった・切れた DB の接続と、コマンドのタイムアウトは届かないとみなします。
+`AggregateException` は、中の例外がどれも届かないときだけ届かないとみなします。
+DB の規則は SqlClient・Npgsql・MySql.Data・MySqlConnector・ODP.NET で確かめています。
+ほかのドライバも同じ規則を通りますが、約束はしません。
+
+デスクトップアプリは、サーバーに届かないときにローカルの DB へ切り替えるのに使えます。
+
+```csharp
+try
+{
+    orders = await remoteOrders.GetAllAsync();
+}
+catch (Exception ex) when (RemoteConnectivity.IsUnreachable(ex))
+{
+    orders = await localOrders.GetAllAsync();
+}
+```
+
+**答えの失われた変更は `WriteOutcomeUnknownException` で投げられます。**
+リモートのリポジトリは、`InsertAsync`・`UpdateAsync`・`DeleteAsync`・2 つの `SaveAsync`・無制限バイナリ列の書き込みについて、要求がサーバーに届いたかもしれず答えが届かなかった失敗を包みます。
+サーバーは変更をコミットしているかもしれず、書き込みは冪等キーを持たないので、確かめずに書き直すと 2 回適用されることがあります。
+`Operation` が呼び出しを名指し、元の失敗は `InnerException` にあります。
+包みには `IsUnreachable` が `false` を返すので、上のような切り替えは書き込みを繰り返しません。
+もう一度試す前に、行を読み直して変更が行われたかを確かめてください。
+何も送る前の失敗は包まず、読み取りはどれも包みません。
+
+直結のリポジトリも、答えが失われた書き込みを DB がコミットしているかもしれない所で同じように包みます：SQL Server の QuickER 版リポジトリと、どのプロバイダの EF Core 版リポジトリです。
+自動コミットの文か、その呼び出し自身のトランザクションの COMMIT で起きた、`IsUnreachable` が `true` を返す失敗を包みます。
+対象は `InsertAsync`・`UpdateAsync`・`DeleteAsync`・`BulkInsertAsync`・2 つの `SaveAsync`・`ExecuteDeleteAsync`・無制限バイナリ列の書き込み・`ExecuteSqlAsync` です。
+接続を開く間の失敗、COMMIT より前の呼び出しのトランザクションの中の失敗（トランザクションは巻き戻ります）、外のトランザクションに加わる呼び出し（Save フックの文脈か、接続が参加した `TransactionScope`。結果は外のコミットが決めます）は包みません。
+SQLite とインメモリはプロセスの中で動くので、投げません。
+
+**生成サーバーは、DB を使えなかったときに 503 を返します。**
+`IsUnreachable` が `true` を返す DB の例外を含む失敗と、サーバー自身のリポジトリが投げた `WriteOutcomeUnknownException` には、500 の代わりに 503 を返します。
+サーバーは 500 と同じくログに記録して `OnServerError` を呼び、メッセージの扱いも `exposeErrorDetails` が同じく決めます。
+ほかの失敗は 500 のままです。
+DB の例外を含まないネットワークの失敗（フックや手書きの partial が呼んだ HTTP など）も 500 のままにし、サーバーの不具合を一時的な停止に見せません。
+クライアントは 503 を答えが来なかったものとして扱います：読み取りは `IsUnreachable` が `true` を返す `RemoteRepositoryException` で失敗し、書き込みは `WriteOutcomeUnknownException` で投げられます。
+OpenAPI の説明書はどの操作にも 503 を載せ、要求のタイムアウトは 504 のままです。
+
+**既知の割り切り**
+
+- タイムアウトを守らないドライバは、呼び出しが戻らないことがあり、戻るまで何も判定しません。
+  MySql.Data は接続のタイムアウトを過ぎてもサーバーのハンドシェイクを待ち、MySql.Data も ODP.NET もロックを待つ文を `CommandTimeout` で止めません。
+  MySQL では、その自動コミットの文がクライアントが諦めた後にコミットしました。
+  そうした呼び出しは `CancellationToken` で区切ってください。
+- OS の接続のタイムアウトより短い `HttpClient.Timeout` は、接続の試みをタイムアウトで終わらせます。
+  これは要求を送った後のタイムアウトと見分けられないので、送っていない書き込みが `WriteOutcomeUnknownException` で投げられます。
+- そうした書き込みが行われたかは、DB と時機に依ります。
+  SQL Server では、ロックを待つ自動コミットの文の間の接続のリセットがロックの解放と競うので、行が書かれることも書かれないこともあります。
+  PostgreSQL と Oracle は書きました。
+  COMMIT の答えが届く途中の切断も同じ規則で包みますが、意図して起こせないので、代わりの失敗を入れて確かめています。
+- 失敗した書き込みがトランザクションを終える間に接続が切れたとき、生成コードは巻き戻しと破棄の失敗を無視して元の失敗を報告します。
+  トランザクションは、セッションが終わるときに DB が巻き戻します。
+- DB の規則は Windows で測りました。
+  Linux の SqlClient のマネージドのネットワーク層は、切れた接続を違う例外の連鎖で報告することがあります。
+  規則は連鎖をネットワーク層の例外で読むので成り立つ見込みですが、確かめていません。
+  ODP.NET の接続のエラー番号も Windows で取りました。
+- DB の規則は、MySQL と Oracle のドライバのエラー番号をリフレクションで読みます。
+  トリミングして発行したアプリではそのプロパティが削られることがあり、そのときその失敗は答えがあったと判定されます。
+  ランタイムのパッケージはトリミングの注釈を持ちません。
+- EF Core の再試行の実行戦略（`EnableRetryOnFailure`）は、答えの失われた COMMIT を再試行することがあるので、書き込みが 2 回行われることがあります。
+  QuickER が見るのは最後の試行の失敗だけです。
+- 呼び出し元が自分で開いた接続を EF Core のコンテキストへ渡したとき、リポジトリは書き込みの後もその接続を開いたままにし、閉じません。
+  そうした接続で確かめているのは、成功する書き込みだけです。
 
 ### クライアントの登録と HttpClient
 

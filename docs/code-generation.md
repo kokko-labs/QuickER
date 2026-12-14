@@ -1487,9 +1487,10 @@ Over a remote repository the server answers with HTTP 422, and the client throws
 | `SaveOperationRejectedException` | Nothing: the save was rolled back |
 | `SaveConflictException` | Nothing: the save was rolled back |
 | `RemoteRepositoryException` with `StatusCode` 400 | Nothing: the server refused the request before it saved |
+| `WriteOutcomeUnknownException` | Unknown: the save was sent and its answer was lost |
 | Any other exception, such as a 500, a timeout, a cancellation or a dropped connection | Unknown: the save may have committed before the failure reached the caller |
 
-After an exception of the last kind, read the rows again before deciding to save them again.
+After an exception of the last two kinds, read the rows again before deciding to save them again (see [Unreachable servers and writes of unknown outcome](#unreachable-servers-and-writes-of-unknown-outcome)).
 
 ### After and the context
 
@@ -3607,6 +3608,9 @@ A batch size of zero or less is refused with 400, and there is no upper limit, b
 
 The sync requests and the blob copies follow the same HttpClient settings as every other request of the generated client, so HTTP/2 set up as described under [Using HTTP/2](#using-http2) applies to them too.
 
+A failed run reports the failure as the transport raised it, never a `WriteOutcomeUnknownException`: when a write's answer was lost, the engine keeps the change unsent and reports the inner failure, so `RemoteConnectivity.IsUnreachable` tells whether the server could not be reached.
+Running the sync again after any failure does not write a change twice: the change stays unsent and is sent again by the same rules as any other, so a change the server had already taken is reported or settled as described under [Conflicts](#conflicts).
+
 ### How local edits are captured
 
 **Triggers on the synced tables record every local write.**
@@ -4387,6 +4391,7 @@ Each kind of response is handled as follows; the paragraphs after the table give
 | 411 | A binary PUT without `Content-Length` (chunked) | Does not occur: the generated client always sends `Content-Length` |
 | 413 | A binary PUT declares a length over the effective limit, or the server infrastructure rejects the body for exceeding its size limit (`BadHttpRequestException`) | `RemoteRepositoryException` with status 413 (a binary PUT gets it before sending the body) |
 | 500 | Any other server exception | `RemoteRepositoryException`; by default a fixed message and a `CorrelationId` (the message passes through with `exposeErrorDetails: true`); the server logs it and raises `OnServerError` |
+| 503 | The server could not use its database: it could not reach it, got no answer from it, or does not know whether a write was made | A read: `RemoteRepositoryException` with status 503; a write: `WriteOutcomeUnknownException`; the body is like a 500's, with the fixed message `The database is unavailable.`; the server logs it and raises `OnServerError` |
 | The timeout status code (504 by default) | The host's request timeout (`RequestTimeouts`) cut the request off | `RemoteRepositoryException` with that status code |
 | No response | The client has gone | Nothing reaches the client; the server records one Debug line, with no Error log and no `OnServerError` |
 | A success status whose body is not the expected JSON | Most often a proxy's or a portal's 200 page; includes a `null` body on an operation whose result is never null | `RemoteRepositoryException` |
@@ -4410,8 +4415,8 @@ That covers a malformed or empty JSON body, a body sent without a `Content-Type`
 A body sent with a `Content-Type` other than JSON never reaches the request-reading step.
 Each endpoint declares that it accepts `application/json` (the same declaration gives the OpenAPI document its `requestBody`), so routing answers such a request with 415 Unsupported Media Type and no body.
 
-Neither the server-side logging nor the `OnServerError` hook runs for a 400, since both are reserved for 500.
-**The message is not redacted the way a 500's is: `exposeErrorDetails` covers 500 only.**
+Neither the server-side logging nor the `OnServerError` hook runs for a 400, since both are reserved for 500 and 503.
+**The message is not redacted the way a 500's is: `exposeErrorDetails` covers 500 and 503 only.**
 What it carries is whatever the request-reading step failed with, verbatim.
 For a malformed body that is the serializer's own text, the JSON path and byte position where it gave up, plus the name of the .NET type when the failure is a type mismatch; for a value-object violation it is that validation message.
 Those describe the caller's payload rather than the server's state, but they do name internals, which is one more reason this surface belongs on a trusted network.
@@ -4437,9 +4442,69 @@ A caller who reports the id therefore lets you find the complete record without 
 
 Pass `MapGeneratedRemoteEndpoints(exposeErrorDetails: true)` to send the message verbatim instead, in which case `CorrelationId` is null.
 The idiomatic form is `exposeErrorDetails: app.Environment.IsDevelopment()`, which is why it is a runtime argument rather than a generation-time option: one set of generated code covers both environments.
-The switch changes only what the client sees on a 500.
+The switch changes only what the client sees on a 500 or a 503.
 Server-side logging and the `OnServerError` hook always receive the exception itself, and the classified responses are unaffected: a 400 carries the request-reading failure verbatim, as above, and the conflict detail on a 409 (`Reason` / `EntityType` / `Key`) is the material a reload-and-retry loop is built on, so both keep their own messages in either mode.
 The binary transfer endpoints follow the same switch.
+
+### Unreachable servers and writes of unknown outcome
+
+**`RemoteConnectivity.IsUnreachable(exception)` tells whether a failed call got no answer.**
+It answers `true` when nothing was sent (the connection was refused, the name did not resolve, the connection attempt timed out) and when the answer did not arrive (the connection was reset or ended, the response was not HTTP, the `HttpClient` timeout ran out, a gateway answered 502, 503 or 504, or a 2xx came back whose body was not the endpoint's answer).
+It answers `false` for the caller's own cancellation, for every status the server answered with (400, 404, 409, 422, 500), for an error the database answered with, such as a constraint violation, and for `WriteOutcomeUnknownException`.
+The same rule reads the failures of a direct repository: a database connection that could not be opened or was dropped, and a command timeout, are unreachable.
+An `AggregateException` is unreachable only when every exception it holds is.
+The database rule is checked against SqlClient, Npgsql, MySql.Data, MySqlConnector and ODP.NET; other drivers go through the same rule but are not promised.
+
+A desktop app can use it to fall back to its local database when the server cannot be reached:
+
+```csharp
+try
+{
+    orders = await remoteOrders.GetAllAsync();
+}
+catch (Exception ex) when (RemoteConnectivity.IsUnreachable(ex))
+{
+    orders = await localOrders.GetAllAsync();
+}
+```
+
+**A change whose answer was lost is raised as `WriteOutcomeUnknownException`.**
+The remote repository wraps the failure of `InsertAsync`, `UpdateAsync`, `DeleteAsync`, both `SaveAsync` overloads and the writes of an unbounded binary column when the request may have reached the server and its answer did not arrive.
+The server may have committed the change, and a write carries no idempotency key, so writing it again blindly could apply it twice.
+`Operation` names the call, the original failure is the `InnerException`, and `IsUnreachable` answers `false` for the wrapper, so a fallback like the one above does not repeat the write.
+Read the row back to see whether the change was made before trying again.
+A failure before anything was sent is not wrapped, and reads are never wrapped.
+
+A direct repository wraps the same way where the database may have committed a write whose answer was lost: the QuickER repository on SQL Server, and the EF Core repository on any provider.
+It wraps a failure `IsUnreachable` answers `true` for in an auto-commit statement or in the COMMIT of the call's own transaction, for `InsertAsync`, `UpdateAsync`, `DeleteAsync`, `BulkInsertAsync`, both `SaveAsync` overloads, `ExecuteDeleteAsync`, the writes of an unbounded binary column and `ExecuteSqlAsync`.
+It does not wrap a failure while the connection is being opened, a failure inside the call's transaction before its COMMIT, which rolls the transaction back, or a call that takes part in an outer transaction (a save hook's context, or a `TransactionScope` the connection enlisted in), whose outcome the outer commit decides.
+SQLite and the in-memory store run in the process and never raise it.
+
+**The generated server answers 503 when it could not use its database.**
+A failure that holds a database exception `IsUnreachable` answers `true` for, and a `WriteOutcomeUnknownException` from the server's own repository, are answered with 503 instead of 500.
+The server logs it and raises `OnServerError` as for a 500, and `exposeErrorDetails` decides the message the same way.
+Every other failure stays a 500, including a network failure that holds no database exception (an HTTP call made by a hook or a hand-written partial), so that a fault in the server does not look like a temporary outage.
+The client takes a 503 as an answer that did not come: a read fails with a `RemoteRepositoryException` that `IsUnreachable` answers `true` for, and a write is raised as `WriteOutcomeUnknownException`.
+The OpenAPI document lists 503 on every operation, and a request timeout stays a 504.
+
+**Limitations**
+
+- A driver that does not honour its timeouts can keep the call from returning, so nothing is judged until it does.
+  MySql.Data waits for the server's handshake past its connection timeout, and neither MySql.Data nor ODP.NET stops a statement that waits for a lock at its `CommandTimeout`; on MySQL the auto-commit statement then committed after the client had given up.
+  Bound such calls with a `CancellationToken`.
+- An `HttpClient.Timeout` shorter than the operating system's connection timeout ends a connection attempt as a timeout, which cannot be told apart from a timeout after the request was sent, so a write that was never sent is raised as `WriteOutcomeUnknownException`.
+- Whether such a write was made depends on the database and on timing.
+  On SQL Server, a connection reset while an auto-commit statement waits for a lock races with the release of the lock, so the row may or may not be written; PostgreSQL and Oracle wrote it.
+  A connection cut while the COMMIT's answer is on its way is wrapped by the same rule, but it cannot be caused on purpose, so it is checked only with a failure put in its place.
+- When the connection is cut while a failed write ends its transaction, the generated code ignores the failure of the rollback and of the disposal and reports the original failure; the database rolls the transaction back when its session ends.
+- The database rule was measured on Windows.
+  On Linux, SqlClient's managed network layer may report a dropped connection with a different chain of exceptions; the rule reads the chain by its network-layer exceptions and is expected to hold, but that is not checked.
+  ODP.NET's connection error numbers were also taken on Windows.
+- The database rule reads the error number of MySQL and Oracle drivers by reflection.
+  In an app published with trimming, the property can be trimmed away, and such a failure is then judged as answered; the runtime packages are not annotated for trimming.
+- EF Core's retrying execution strategy (`EnableRetryOnFailure`) can retry a COMMIT whose answer was lost, so the write can be made twice.
+  QuickER sees only the failure of the last attempt.
+- When the caller hands the EF Core context a connection it opened itself, the repository leaves that connection open after the write and never closes it; only a successful write on such a connection is checked.
 
 ### Client registration and HttpClient
 

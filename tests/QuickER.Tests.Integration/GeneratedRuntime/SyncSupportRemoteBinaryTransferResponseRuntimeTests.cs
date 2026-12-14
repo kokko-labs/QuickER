@@ -19,6 +19,8 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// 差分ソース（<c>HttpSyncServerSource</c>）の blob の読み書きは、リモート Repository と同じバイナリ転送の
 /// 補助を通る。ログインページへ転送する認証プロキシの後ろで成功と読むと、ダウンロードは HTML をローカルの blob
 /// として書き、アップロードは何も保存されていないのにコピー済みとして記録を片づけてしまう。
+/// アップロードは書き込みなので、答えの来ない失敗の <see cref="RemoteRepositoryException"/> を
+/// <see cref="WriteOutcomeUnknownException"/> に包んで届ける（同期のエンジンは包みを外して内側の失敗を報告する）。
 /// </remarks>
 [Trait("Category", "Integration")]
 [RuntimeCell(RuntimeFeatures.SyncSupport, RuntimeTarget.Remote, ServerNone = true)]
@@ -27,7 +29,7 @@ public sealed class SyncSupportRemoteBinaryTransferResponseRuntimeTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact(
-        DisplayName = "[Sync/HTTP] ログインページへ転送されたら、blob のダウンロードもアップロードも RemoteRepositoryException になる"
+        DisplayName = "[Sync/HTTP] ログインページへ転送されたら、blob のダウンロードは RemoteRepositoryException、アップロードはそれを包んだ結果不明の例外になる"
     )]
     public async Task BlobCopy_BehindRedirect_Throws()
     {
@@ -70,6 +72,8 @@ public sealed class SyncSupportRemoteBinaryTransferResponseRuntimeTests
 
         await download.Should().ThrowAsync<RemoteRepositoryException>();
         destination.Length.Should().Be(0);
-        await upload.Should().ThrowAsync<RemoteRepositoryException>();
+        (await upload.Should().ThrowAsync<WriteOutcomeUnknownException>())
+            .Which.InnerException.Should()
+            .BeOfType<RemoteRepositoryException>();
     }
 }

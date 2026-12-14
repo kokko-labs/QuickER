@@ -352,9 +352,15 @@ internal sealed class SyncModelFaults
     {
         if (TryFire(kind, Syncing))
         {
-            throw new InjectedFaultException(kind);
+            throw ServerFaultException?.Invoke(kind) ?? new InjectedFaultException(kind);
         }
     }
+
+    /// <summary>
+    /// 仕掛けたサーバー側の失敗（<see cref="ThrowOnServer"/> の取得・blob の書き込み）が当たったときに、種類を受けて投げる例外を
+    /// 返す関数（null を返すか null なら <see cref="InjectedFaultException"/>。決まった形の行だけが使う）
+    /// </summary>
+    public Func<ModelFaultKind, Exception?>? ServerFaultException { get; set; }
 
     /// <summary>割り込みの書き込みを待つ上限（超えたら待つのをやめ、<see cref="InterruptTimedOut"/> を立てる）</summary>
     public static readonly TimeSpan InterruptTimeout = TimeSpan.FromSeconds(30);

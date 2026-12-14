@@ -15,6 +15,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 - 「式の翻訳と NULL 補償」「識別子の引用（生成ランタイム）」「生 SQL バインダ」：SQL への翻訳規則
 - 「無制限バイナリ列の除外」：列集合の分割・EditModel・Stream アクセサ
 - 「パッケージの依存集合と公開 API 面」「トランザクション失敗経路」：パッケージ契約と Rollback
+- 「届かない失敗と結果の分からない書き込み」：届かない判定の分類・直結の書き込みの結果不明の包み
 - 「グラフ保存」：書く順・削除した子の外れ方・整合の検査・AcceptSaved・blob 書き込み後の版
 - 「重複の事前チェックの NULL の規則」「Include とカスケード削除のキー照合」「更新できる列が無い表の UPDATE」「ドライバが返した値の型変換」：個別の共通規則
 - 「接続を指定して行を読み書きする契約（ILocalRowStore）」：同期のエンジンがローカルの行を読み書きする Core の契約
@@ -439,7 +440,27 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
 
 - 生成 Repository のトランザクション失敗経路は、catch から共有ヘルパー `SqlTransactions.RollbackQuietlyAsync` だけを呼ぶ（Save 単一 / 複数・SQLite の BulkInsert / blob write・ExecuteDelete・複数の文を流す `ExecuteSqlBatchAsync` の 6 箇所）。コミット後処理（`versions.Apply()` / `AcceptChanges`）は try の外に置く。
 - ヘルパーは「完了済み（`Connection is null`）なら何もしない・Rollback 自身の例外は握り潰す・常に `CancellationToken.None`」。完了済みトランザクションへの Rollback は `InvalidOperationException` になり、catch から出た例外が伝播中の元の例外を置き換えて、失敗原因が完全に消える（ビルドでも型検査でも出ない）。
-- ガード：`SqlTransactionRollbackTests`（実 SQLite の挙動と生成コードの構造）。
+- トランザクションの破棄も失敗経路の一部で、生成テンプレートはトランザクションを `using`（`await using var`・`using var`・`using (var`・`await using (var` のどの書き方も）で受けず、`try` の `finally` から `SqlTransactions.DisposeQuietlyAsync` を呼ぶ。対象は QuickER 版の Save 単一 / 複数・BulkInsert・`ExecuteSqlBatchAsync`・SQLite の blob の読み取り（自分で張ったトランザクションだけ）と書き込み・カスケードの ExecuteDelete と、EF Core 版の ExecuteDelete・`UpdateWritingOwnColumnsAsync`・`SaveTrackedGraphAsync` の 10 か所。
+  - 終わっていないトランザクションの破棄は巻き戻しを流す。網が切った接続では、catch の `RollbackQuietlyAsync` が巻き戻しの失敗を握った後もトランザクションが終わらずに残り、破棄の巻き戻しが投げる（SqlClient は `SqlTransaction.Dispose` → 「接続は閉じています」の `InvalidOperationException`。EF Core の `IDbContextTransaction` も同じ所を通る）。`finally` から出た例外は伝播中の元の例外（網の `SqlException`・フックの例外）を置き換え、利用者に網の失敗が見えず `RemoteConnectivity.IsUnreachable` も偽になる。
+  - 成功の経路では COMMIT が済んでいて破棄に巻き戻すものが無いので、破棄の例外を捨てても結果は変わらない（XmlDoc に書く）。
+  - EF Core 版の競合の catch の中の巻き戻し（試行をやり直す前）は、`EfCoreWriteOutcome.RollbackQuietlyAsync`（`IDbContextTransaction` の `RollbackAsync` を `CancellationToken.None` で流し、失敗を握る）を通す。巻き戻しの例外が本当の失敗になると届かない判定が偽になる。静かにすれば、次の試行が切れた接続でドライバの網の例外を受け、分類器がそれを判定する。
+  - 同期（`_10`）は SQL の `BEGIN` で張り、トランザクションのオブジェクトを持たないので対象外。
+  - 本物のドライバで破棄の例外が元の例外を置き換えるのは、SqlClient が網の失敗に気づいてトランザクションを終わらせる前の、ドライバの中の競争の窓だけで、決定的に作れない（生成のコードは `SqlTransaction`・`SqliteTransaction` へキャストするので偽の接続でも作れない）。欠陥の形は「呼ぶ場所が `using` に戻る」と「関数が例外を握らなくなる」の 2 つなので、守りは規則と関数の行の 2 つにする。
+- ガード：`SqlTransactionRollbackTests`（実 SQLite の挙動と生成コードの構造・`DisposeQuietlyAsync` が破棄で投げる偽のトランザクションの例外を外へ出さず、投げない破棄をちょうど 1 回呼ぶ）・`SourceRuleTests`（規則 `template-transaction-using`＝テンプレートのトランザクションの `using` の 4 つの書き方と `SqlTransactions` の外の `DisposeAsync` を断る・拾う綴りと拾わない綴りの自己検査つき）。mutation 実証済み（関数の catch を外すと関数の行が赤・呼ぶ場所を 4 つの書き方のどれで `using` に戻しても規則が赤）。
+- 振る舞いの行：`ConnectivityAdoSqlServerStatementRuntimeTests`（H2 の行。Id は組み立てた名前 sql-client-ado-save-hook-context-hook-throw。Save フックが中継をリセットしてから投げた例外が、巻き戻しと破棄を経てもそのまま呼び出し側へ届く）・`table:DatabaseStatement`。
+
+## 届かない失敗と結果の分からない書き込み
+
+- 失敗が答えを得られなかったかの分類は `RemoteFailures.Classify`（Core・`_06`）の 1 つで、届かない判定 `RemoteConnectivity.IsUnreachable`・リモートの包み・直結の包み・サーバーの 503（`src/QuickER.Runtime.AspNetCore/CLAUDE.md`「DB を使えない失敗の 503」）が同じ分類を読む。写しを作ると、判定と包みと 503 が同じ失敗に違う答えを出す。
+  - DB の例外（`DbException`）は、`DbException` が続く間だけ連鎖を辿り、網の層の例外（`Win32Exception`＝`SocketException` の基底・`IOException`・ドライバの `TimeoutException`）か、番号だけで接続の失敗を報告するドライバのエラー番号（MySQL 1042・Oracle 12545 / 50000 / 12170 / 12541。`DatabaseConnectionErrors`）を見つけたら届かない、ほかの例外で止まれば答えた失敗（制約違反・セッションの切断）とする。番号はドライバの型を参照せずリフレクションで読む（Core はドライバに依存しない。トリミングで削られると答えた失敗に倒れる＝docs の既知の割り切り）。確かめたドライバは SqlClient・Npgsql・MySql.Data・MySqlConnector・ODP.NET。
+  - 呼び出し元自身の取り消し・DB が答えたエラー（制約違反など）・包みそのものは答えた失敗で、判定は偽。
+- **直結の包み**：答えが失われた書き込みを DB がコミットしているかもしれない所だけを `WriteOutcomeUnknownException` に包む。SQL Server の QuickER 版（`DirectWriteOutcome`・`_04`）と、どのプロバイダの EF Core 版（`EfCoreWriteOutcome`・`_08`）。
+  - 包むのは、自動コミットの文か、その呼び出し自身のトランザクションの COMMIT の、判定が真の失敗だけ。接続を開く間の失敗（何も送っていない）・COMMIT の前のトランザクションの中の失敗（巻き戻る）・外のトランザクションに加わる呼び出し（Save フックの文脈・接続が開くときに参加した `TransactionScope`。結果は外が決める）は包まない。
+  - EF Core 版は、接続を開いた後に送ったと記録し（再試行の戦略の試行をまたいで保つ）、接続を対で開き閉じするので、呼び出し元が開いた接続は開いたまま残す。
+  - SQLite とインメモリはプロセスの中で動き、失敗はライブラリの答えなので包まない（SQLite は SQL Server と同じ呼び口を通り、何もしない）。
+  - 包みすぎると読み直しの要らない失敗で利用者に読み直しを強い、包み漏らすとコミットしたかもしれない書き込みをそのまま再試行させて 2 回書く。
+- 双方向同期は包みを外して内側の失敗を報告する（`src/QuickER.Runtime.Sync/CLAUDE.md`「送信」）。
+- ガード：`table:DatabaseStatement`（DB に届いた後の失敗＝ロック待ちのタイムアウト・中継のリセット・セッションの切断・トリガーの中の切断・COMMIT の切断・外のトランザクション・Save フックの文脈・利用者が開いた接続 × 5 つのドライバ）・`table:DatabaseConnectivity`（接続の段の失敗 × ドライバ × 操作）・`table:ConnectivityFailure`（組み立てた例外の判定）・`SqlTransactionRollbackTests`。
 
 ## グラフ保存
 

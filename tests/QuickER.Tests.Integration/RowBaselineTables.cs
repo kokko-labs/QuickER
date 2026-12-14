@@ -70,6 +70,10 @@ internal static class RowBaselineTables
             BaselineTable.Of(HeldBackOwnership, HeldBackOwnershipRows.Table),
             // EditModel の照会の実装先ごとの答え（editmodel の領域）
             BaselineTable.Of(EditModelRepositoryCheck, EditModelRepositoryCheckRows.Table),
+            // サーバーに届かない判定と結果不明の包み（remote の領域）
+            BaselineTable.Of(ConnectivityFailure, ConnectivityFailureRows.Table),
+            BaselineTable.Of(DatabaseConnectivity, DatabaseConnectivityRows.Table),
+            BaselineTable.Of(DatabaseStatement, DatabaseStatementRows.Table),
             // 同期のモデルの決定的なシナリオは手で書いたものだけ（割り込みの全積の生成は外す）
             new(
                 SyncModelScenarioTable,
@@ -99,6 +103,15 @@ internal static class RowBaselineTables
 
     /// <summary>EditModel の照会の実装先ごとの答えの表の名前</summary>
     public const string EditModelRepositoryCheck = "EditModelRepositoryCheckRows";
+
+    /// <summary>サーバーに届かない判定と結果不明の包みの表の名前</summary>
+    public const string ConnectivityFailure = "ConnectivityFailureRows";
+
+    /// <summary>DB に届かない判定の表の名前</summary>
+    public const string DatabaseConnectivity = "DatabaseConnectivityRows";
+
+    /// <summary>DB に届いた後の失敗の包みと判定の表の名前</summary>
+    public const string DatabaseStatement = "DatabaseStatementRows";
 
     /// <summary>同期のモデルの手で書いた決定的なシナリオの表の名前</summary>
     public const string SyncModelScenarioTable = "SyncModelScenarios";

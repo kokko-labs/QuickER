@@ -827,6 +827,18 @@ public static class ValuePoolUseDeclarations
             "table:EditModelRepositoryCheck",
             "EditModel の状態（読み込んだ行・新しい行・削除の印・Remove で抱えた行・編集した主キーと名前）と実装先を受け、列の値は保存先の行を見分ける代表の値（顧客の番号と名前・注文のメモと金額）で値の端の水準を選ばない"
         ),
+        ValuePoolSubject.NotReceiving(
+            "table:ConnectivityFailure",
+            "転送の失敗の起こし方と操作を受け、書く行は要求を作るための代表の値（文書の番号と題名）で、値の端の水準を選ばない"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "table:DatabaseConnectivity",
+            "ドライバと接続の失敗の起こし方と操作を受け、書く行は接続を開く段で落ちて DB へ届かない代表の値（顧客の番号と名前）で、値の端の水準を選ばない"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "table:DatabaseStatement",
+            "ドライバと文の段の失敗の起こし方と操作を受け、書く行はロック・トリガー・COMMIT で失敗を起こすための代表の値（顧客の番号 1 と名前）で、値の端の水準を選ばない"
+        ),
     ];
 
     /// <summary>QuickER.Tests で観測する部分（<c>ValuePoolUseTests</c> が流す）</summary>

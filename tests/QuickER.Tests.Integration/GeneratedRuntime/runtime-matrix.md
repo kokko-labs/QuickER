@@ -71,6 +71,7 @@
 | `EditModelCollectionUniqueness` | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQLite） |
 | `RemoteContract` | 割り切り | 担当 | 割り切り | 担当 | 割り切り | 割り切り | 割り切り | 割り切り | 非該当 |
 | `RemoteTransport` | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 担当（サーバー：QuickER 版 SQL Server・QuickER 版 SQLite・リポジトリなし） |
+| `Connectivity` | 担当 | 非該当 | 担当 | 非該当 | 担当 | 担当 | 担当 | 非該当 | 担当（サーバー：QuickER 版 SQL Server・EF Core SQL Server） |
 | `SqlExecutorInjection` | 割り切り | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 非該当 | 非該当 |
 | `ForeignKeyDefault` | 非該当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 |
 | `BusyTimeoutDefault` | 非該当 | 担当 | 非該当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 |
@@ -595,7 +596,21 @@ HTTP 転送層（health・エラー分類と詳細秘匿・応答本文・VO 本
 - EF Core MySQL：非該当＝転送層はサーバー背後のエンジンに依らない（サーバーの背後が QuickER 版と EF Core の 2 通りでも同じことは、CrudParity 行の RemoteService 系と実装先の一致のリモート 2 つの実装先が見る）
 - EF Core Oracle：非該当＝転送層はサーバー背後のエンジンに依らない（サーバーの背後が QuickER 版と EF Core の 2 通りでも同じことは、CrudParity 行の RemoteService 系と実装先の一致のリモート 2 つの実装先が見る）
 - インメモリ：非該当＝転送層はサーバー背後のエンジンに依らない（サーバーの背後が QuickER 版と EF Core の 2 通りでも同じことは、CrudParity 行の RemoteService 系と実装先の一致のリモート 2 つの実装先が見る）
-- リモート：担当＝`RemoteTransportRemoteAdoSqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`RemoteTransportRemoteAdoSqliteAccessRuntimeTests`（サーバー：QuickER 版 SQLite）・`RemoteTransportRemoteAdoSqliteErrorDetailRuntimeTests`（サーバー：QuickER 版 SQLite）・`RemoteTransportRemoteAdoSqliteHealthRuntimeTests`（サーバー：QuickER 版 SQLite）・`RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests`（サーバー：QuickER 版 SQLite）・`RemoteTransportRemoteAdoSqliteKeyedRegistrationRuntimeTests`（サーバー：QuickER 版 SQLite）・`RemoteTransportRemoteResponseBodyRuntimeTests`（サーバー：リポジトリなし）・`RemoteTransportRemoteServerEngineRuntimeTests`（サーバー：リポジトリなし）・`RemoteTransportRemoteValueObjectBodyRuntimeTests`（サーバー：リポジトリなし）
+- リモート：担当＝`RemoteTransportRemoteAdoSqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`RemoteTransportRemoteAdoSqliteAccessRuntimeTests`（サーバー：QuickER 版 SQLite）・`RemoteTransportRemoteAdoSqliteErrorDetailRuntimeTests`（サーバー：QuickER 版 SQLite）・`RemoteTransportRemoteAdoSqliteHealthRuntimeTests`（サーバー：QuickER 版 SQLite）・`RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests`（サーバー：QuickER 版 SQLite）・`RemoteTransportRemoteAdoSqliteKeyedRegistrationRuntimeTests`（サーバー：QuickER 版 SQLite）・`RemoteTransportRemoteConnectivityRuntimeTests`（サーバー：リポジトリなし）・`RemoteTransportRemoteResponseBodyRuntimeTests`（サーバー：リポジトリなし）・`RemoteTransportRemoteServerEngineRuntimeTests`（サーバー：リポジトリなし）・`RemoteTransportRemoteValueObjectBodyRuntimeTests`（サーバー：リポジトリなし）
+
+### `Connectivity`
+
+DB に届かない失敗（接続を開く段＝閉じたポート・名前の解決・答えない相手・リセット・EF Core の再試行の戦略）を、生成の判定 RemoteConnectivity.IsUnreachable が真と答え、書き込みも結果不明として包まないこと。リモートは、生成サーバーの裏の DB に届かない失敗をサーバーが 503 で答え、クライアントの読み取りが届かない・書き込みが結果不明になること（DB のコンテナを使わない）
+
+- QuickER 版 SQL Server：担当＝`ConnectivityAdoSqlServerRuntimeTests`・`ConnectivityAdoSqlServerStatementRuntimeTests`
+- QuickER 版 SQLite：非該当＝SQLite はファイルの DB でネットワークを使わず、接続を開く段の届かない失敗が起きない
+- EF Core SQL Server：担当＝`ConnectivityEfCoreSqlServerRuntimeTests`・`ConnectivityEfCoreSqlServerStatementRuntimeTests`
+- EF Core SQLite：非該当＝SQLite はファイルの DB でネットワークを使わず、接続を開く段の届かない失敗が起きない
+- EF Core PostgreSQL：担当＝`ConnectivityEfCorePostgreSqlRuntimeTests`・`ConnectivityEfCorePostgreSqlStatementRuntimeTests`
+- EF Core MySQL：担当＝`ConnectivityEfCoreMySqlRelayRuntimeTests`・`ConnectivityEfCoreMySqlRuntimeTests`・`ConnectivityEfCoreMySqlStatementRuntimeTests`
+- EF Core Oracle：担当＝`ConnectivityEfCoreOracleRuntimeTests`・`ConnectivityEfCoreOracleStatementRuntimeTests`
+- インメモリ：非該当＝インメモリに接続が無い
+- リモート：担当＝`ConnectivityRemoteAdoSqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`ConnectivityRemoteEfCoreSqlServerRuntimeTests`（サーバー：EF Core SQL Server）
 
 ### `SqlExecutorInjection`
 

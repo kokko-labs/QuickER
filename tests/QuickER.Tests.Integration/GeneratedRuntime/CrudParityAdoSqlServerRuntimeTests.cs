@@ -89,7 +89,10 @@ public sealed class CrudParityAdoSqlServerRuntimeTests(SqlServerContainerFixture
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         var bulkInsert = async () => await repo.BulkInsertAsync([NewCustomer(1, "Alice")], Ct);
 
-        await bulkInsert.Should().ThrowAsync<Microsoft.Data.SqlClient.SqlException>();
+        // 一括挿入の時間切れは答えの失われた書き込みなので、結果不明の例外に包んで届く
+        (await bulkInsert.Should().ThrowAsync<WriteOutcomeUnknownException>())
+            .Which.InnerException.Should()
+            .BeOfType<Microsoft.Data.SqlClient.SqlException>();
         stopwatch
             .Elapsed.Should()
             .BeLessThan(
