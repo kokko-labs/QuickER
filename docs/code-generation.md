@@ -4497,9 +4497,10 @@ The OpenAPI document lists 503 on every operation, and a request timeout stays a
   On SQL Server, a connection reset while an auto-commit statement waits for a lock races with the release of the lock, so the row may or may not be written; PostgreSQL and Oracle wrote it.
   A connection cut while the COMMIT's answer is on its way is wrapped by the same rule, but it cannot be caused on purpose, so it is checked only with a failure put in its place.
 - When the connection is cut while a failed write ends its transaction, the generated code ignores the failure of the rollback and of the disposal and reports the original failure; the database rolls the transaction back when its session ends.
-- The database rule was measured on Windows.
-  On Linux, SqlClient's managed network layer may report a dropped connection with a different chain of exceptions; the rule reads the chain by its network-layer exceptions and is expected to hold, but that is not checked.
-  ODP.NET's connection error numbers were also taken on Windows.
+- The database rule is checked on Windows and on Linux (the CI's Ubuntu runner, against real databases in containers).
+  ODP.NET reports a closed port with different error numbers on the two: on Windows it waits for its connection timeout (50000, or 12541 and 12170 when the connect descriptor sets a timeout), and on Linux it reports the refused TCP connection (50232).
+  The rule reads every one of them as a failure that got no answer.
+  Other operating systems are not checked.
 - The database rule reads the error number of MySQL and Oracle drivers by reflection.
   In an app published with trimming, the property can be trimmed away, and such a failure is then judged as answered; the runtime packages are not annotated for trimming.
 - EF Core's retrying execution strategy (`EnableRetryOnFailure`) can retry a COMMIT whose answer was lost, so the write can be made twice.
