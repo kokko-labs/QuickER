@@ -124,8 +124,9 @@ public sealed record DatabaseConnectivityCase(
 /// 時間に頼る行（閉じたポート・答えない相手）は、ドライバの接続のタイムアウト 2 秒で終わる。テストの側でも 30 秒の上限を持つ。
 /// Windows は閉じたポートへの接続を SYN の再送で 2 秒ほど待つので、ODP.NET は接続のタイムアウトの 50000 を返す。
 /// 接続記述子にタイムアウトを書くと、いちばん内側の ODP.NET の internal の型 <c>OracleInternal.Network.NetworkException</c> に
-/// 12541（CONNECT_TIMEOUT）・12170（TRANSPORT_CONNECT_TIMEOUT）が載る。ODP.NET の版でその型の名前が変わると判定は黙って
-/// 届いたと答えるので、見張りが型の名前を表明して捕まえる。閉じたポートの番号は Windows でだけ測ったので、見張りは Windows だけ。
+/// 12541（CONNECT_TIMEOUT）・12170（TRANSPORT_CONNECT_TIMEOUT）が載る。Linux は閉じたポートをすぐ断るので、同じ型に
+/// 50232（TCP の接続の失敗）が載る。ODP.NET の版でその型の名前が変わると判定は黙って届いたと答えるので、見張りが型の名前と
+/// 番号を OS ごとに表明して捕まえる。
 /// </para>
 /// <para>
 /// リモートのドライバの行は、生成サーバー（QuickER 版 SQL Server・EF Core 版 SQL Server）の DB の接続文字列を届かない宛先へ向け、
@@ -277,9 +278,16 @@ public static class DatabaseConnectivityRows
 
     /// <summary>番号の表の見張り（ドライバが番号だけで知らせる失敗の行）</summary>
     /// <remarks>
-    /// ODP.NET の閉じたポートの番号は、OS が閉じたポートを断る速さで決まる（Windows は SYN を送り直して約 2 秒待つので
-    /// 接続のタイムアウトが先に来る）。測ったのは Windows だけなので、閉じたポートの 4 つの起こし方の見張りは Windows でだけ掛け、
-    /// ほかの OS では判定が真になることだけを表明する。
+    /// <para>
+    /// ODP.NET の閉じたポートの番号は、OS が閉じたポートを断る速さで決まる。Windows は SYN を送り直して約 2 秒待つので、
+    /// 接続のタイムアウト（50000、接続記述子にタイムアウトを書けば 12541・12170）が先に来る。Linux はすぐ断るので、4 つの
+    /// 起こし方とも TCP の接続を試す所が出す 50232 が、50201 の包みの下のいちばん内側の <c>OracleInternal.Network.NetworkException</c>
+    /// に載る（CI の ubuntu の実行 49415443793 で測った）。
+    /// </para>
+    /// <para>
+    /// 測っていない OS（macOS など）は Linux の値を当てる。50232 を番号の表から外したときに赤になるのは Linux の行だけなので、
+    /// その守りは CI の ubuntu のジョブが受け持つ。
+    /// </para>
     /// </remarks>
     private static DriverErrorWatch? Watch(DatabaseDriver driver, DatabaseTrigger trigger) =>
         (driver, trigger) switch
@@ -290,7 +298,10 @@ public static class DatabaseConnectivityRows
             ),
             (DatabaseDriver.MySqlConnectorDirect, _) => new(MySqlConnectorException, [1042]),
             (DatabaseDriver.OracleEfCore, _)
-                when IsOracleClosedPort(trigger) && !OperatingSystem.IsWindows() => null,
+                when IsOracleClosedPort(trigger) && !OperatingSystem.IsWindows() => new(
+                OracleNetworkException,
+                [50232]
+            ),
             (
                 DatabaseDriver.OracleEfCore,
                 DatabaseTrigger.ClosedPort

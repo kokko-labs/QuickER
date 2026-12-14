@@ -452,7 +452,7 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
 ## 届かない失敗と結果の分からない書き込み
 
 - 失敗が答えを得られなかったかの分類は `RemoteFailures.Classify`（Core・`_06`）の 1 つで、届かない判定 `RemoteConnectivity.IsUnreachable`・リモートの包み・直結の包み・サーバーの 503（`src/QuickER.Runtime.AspNetCore/CLAUDE.md`「DB を使えない失敗の 503」）が同じ分類を読む。写しを作ると、判定と包みと 503 が同じ失敗に違う答えを出す。
-  - DB の例外（`DbException`）は、`DbException` が続く間だけ連鎖を辿り、網の層の例外（`Win32Exception`＝`SocketException` の基底・`IOException`・ドライバの `TimeoutException`）か、番号だけで接続の失敗を報告するドライバのエラー番号（MySQL 1042・Oracle 12545 / 50000 / 12170 / 12541。`DatabaseConnectionErrors`）を見つけたら届かない、ほかの例外で止まれば答えた失敗（制約違反・セッションの切断）とする。番号はドライバの型を参照せずリフレクションで読む（Core はドライバに依存しない。トリミングで削られると答えた失敗に倒れる＝docs の既知の割り切り）。確かめたドライバは SqlClient・Npgsql・MySql.Data・MySqlConnector・ODP.NET。
+  - DB の例外（`DbException`）は、`DbException` が続く間だけ連鎖を辿り、網の層の例外（`Win32Exception`＝`SocketException` の基底・`IOException`・ドライバの `TimeoutException`）か、番号だけで接続の失敗を報告するドライバのエラー番号（MySQL 1042・Oracle 12545 / 50000 / 12170 / 12541 / 50232。`DatabaseConnectionErrors`）を見つけたら届かない、ほかの例外で止まれば答えた失敗（制約違反・セッションの切断）とする。番号はドライバの型を参照せずリフレクションで読む（Core はドライバに依存しない。トリミングで削られると答えた失敗に倒れる＝docs の既知の割り切り）。確かめたドライバは SqlClient・Npgsql・MySql.Data・MySqlConnector・ODP.NET。
   - 呼び出し元自身の取り消し・DB が答えたエラー（制約違反など）・包みそのものは答えた失敗で、判定は偽。
 - **直結の包み**：答えが失われた書き込みを DB がコミットしているかもしれない所だけを `WriteOutcomeUnknownException` に包む。SQL Server の QuickER 版（`DirectWriteOutcome`・`_04`）と、どのプロバイダの EF Core 版（`EfCoreWriteOutcome`・`_08`）。
   - 包むのは、自動コミットの文か、その呼び出し自身のトランザクションの COMMIT の、判定が真の失敗だけ。接続を開く間の失敗（何も送っていない）・COMMIT の前のトランザクションの中の失敗（巻き戻る）・外のトランザクションに加わる呼び出し（Save フックの文脈・接続が開くときに参加した `TransactionScope`。結果は外が決める）は包まない。
