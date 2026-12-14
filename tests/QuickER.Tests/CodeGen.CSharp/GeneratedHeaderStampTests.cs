@@ -16,7 +16,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// </remarks>
 public sealed class GeneratedHeaderStampTests
 {
-    private static readonly string ExpectedVersionLine =
+    private static string ExpectedVersionLine =>
         GeneratedContentHash.VersionLinePrefix + RuntimePackages.ResolveGuidanceVersion();
 
     /// <summary>Order エンティティ 1 つの最小図を作る</summary>

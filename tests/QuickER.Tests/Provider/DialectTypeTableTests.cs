@@ -179,6 +179,24 @@ public sealed class DialectTypeTableTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// 表が読む長さを要する種類の値の写し（<see cref="DialectTypeAxis.LengthKinds"/>）は、製品の分類
+    /// （<see cref="CanonicalTypeToken.HasLengthArgument"/>）と一致する
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 表の行の集合と次元表は静的な初期化で組むので、製品の分類を呼ばずに写しを読む。写しと製品の分類の照合は、実行時に流すこの行だけが
+    /// 受け持ち、製品の分類の変異（種類を足す・外す・判定を反転する）はこの行が赤になって殺す。
+    /// </para>
+    /// </remarks>
+    [Fact(DisplayName = "[方言の型] 表が読む長さを要する種類の写しは製品の分類と一致する")]
+    public void LengthKinds_MatchCanonicalTypeToken() =>
+        DialectTypeAxis
+            .LengthKinds.Should()
+            .BeEquivalentTo(
+                Enum.GetValues<CanonicalTypeKind>().Where(CanonicalTypeToken.HasLengthArgument)
+            );
+
+    /// <summary>
     /// アダプタの「書き出しに上限がある種類」の宣言が型カタログと一致する（宣言は網羅の規則が上限の境界の組を外すのに使う）
     /// </summary>
     /// <remarks>

@@ -90,14 +90,14 @@ internal sealed record MutationSummary(
 /// <param name="Solution">Stryker に渡したテストだけのソリューションの正本（リポジトリの根からの相対パス）</param>
 /// <param name="Set">Stryker を呼ぶ間だけ立てた環境変数（「名前=値」・書かれた順）</param>
 /// <param name="Removed">Stryker を呼ぶ間だけ外した環境変数（書かれた順）</param>
-/// <param name="ZeroTestRetries">
-/// テストを 0 件と数えて止まった Stryker を呼び直した回数（記録に無ければ 0。フィールドを持たない前の版の記録も読み戻せる）
+/// <param name="TestServerStartRetries">
+/// テストのサーバーを起動できずに止まった Stryker を呼び直した回数（記録に無ければ 0。フィールドを持たない前の版の記録も読み戻せる）
 /// </param>
 internal sealed record MutationRunEnvironment(
     string Solution,
     IReadOnlyList<string> Set,
     IReadOnlyList<string> Removed,
-    int ZeroTestRetries = 0
+    int TestServerStartRetries = 0
 )
 {
     /// <summary>run-environment.json を読む（無いか読めなければ null）</summary>
@@ -125,7 +125,7 @@ internal sealed record MutationRunEnvironment(
                         .EnumerateArray()
                         .Select(name => name.GetString() ?? ""),
                 ],
-                root.TryGetProperty("zeroTestRetries", out var retries)
+                root.TryGetProperty("testServerStartRetries", out var retries)
                 && retries.ValueKind == JsonValueKind.Number
                 && retries.TryGetInt32(out var count)
                     ? count
@@ -176,7 +176,7 @@ internal static class MutationSummaries
         RegexOptions.CultureInvariant
     );
 
-    /// <summary>カバレッジの取得の時間切れの行（テストの ID）。Stryker.NET 5.0.0 の MTP の実行器の #3871 の起点</summary>
+    /// <summary>カバレッジの取得の時間切れの行（テストの ID）</summary>
     private static readonly Regex CoverageCaptureTimeoutLine = new(
         @"Test run timed out while capturing per-test coverage for ""?(?<id>[0-9a-f]{16,})",
         RegexOptions.CultureInvariant
@@ -674,11 +674,11 @@ internal static class MutationSummaries
 
         builder.Append('\n');
 
-        if (environment.ZeroTestRetries > 0)
+        if (environment.TestServerStartRetries > 0)
         {
             builder.Append(
                 CultureInfo.InvariantCulture,
-                $"  - Stryker がテストを 0 件と数えて止まったので、{environment.ZeroTestRetries} 回呼び直した（テストのサーバーの接続待ちの時間切れ。続くようなら原因を調べる）\n"
+                $"  - Stryker がテストのサーバーを起動できずに止まったので、{environment.TestServerStartRetries} 回呼び直した（テストのサーバーの接続待ちの時間切れ。続くようなら原因を調べる）\n"
             );
         }
 

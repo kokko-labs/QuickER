@@ -143,7 +143,7 @@ internal static partial class DialectTypeRows
             return new CanonicalType(kind.Value);
         }
 
-        if (CanonicalTypeToken.HasLengthArgument(kind.Value))
+        if (DialectTypeAxis.LengthKinds.Contains(kind.Value))
         {
             return new CanonicalType(kind.Value, Length: DialectTypeAdapter.Argument(arguments[0]));
         }

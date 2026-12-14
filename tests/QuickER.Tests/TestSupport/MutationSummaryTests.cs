@@ -528,9 +528,9 @@ public sealed class MutationSummaryTests
                     }
                 ),
                 new(
-                    "mutation-summary-zero-test-retry",
+                    "mutation-summary-test-server-start-retry",
                     null,
-                    "起動スクリプトが、テストを 0 件と数えて止まった Stryker を呼び直した回数を実行の環境に書いていれば、要約に 1 行を添える",
+                    "起動スクリプトが、テストのサーバーを起動できずに止まった Stryker を呼び直した回数を実行の環境に書いていれば、要約に 1 行を添える",
                     new(
                         Report(($"{Root}/{Model}/Column.cs", [M("Killed")])),
                         "",
@@ -551,7 +551,7 @@ public sealed class MutationSummaryTests
                             markdown
                                 .Should()
                                 .Contain(
-                                    "- 実行の環境：ソリューション `stryker/QuickER.TestsOnly.slnx`\n  - Stryker がテストを 0 件と数えて止まったので、1 回呼び直した"
+                                    "- 実行の環境：ソリューション `stryker/QuickER.TestsOnly.slnx`\n  - Stryker がテストのサーバーを起動できずに止まったので、1 回呼び直した"
                                 );
                         }
                     )
@@ -562,7 +562,7 @@ public sealed class MutationSummaryTests
                           "solution": "stryker/QuickER.TestsOnly.slnx",
                           "set": {},
                           "removed": [],
-                          "zeroTestRetries": 1
+                          "testServerStartRetries": 1
                         }
                         """,
                     }

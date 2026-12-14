@@ -38,11 +38,10 @@ internal static class DialectTypeDimensions
     /// <summary>種類を持たない観点（型カタログの事実・型の表記の安全性）の種類の水準</summary>
     public const string NoKind = "-";
 
-    /// <summary>長さを要する種類（<see cref="CanonicalTypeToken.HasLengthArgument"/> が真の種類）</summary>
+    /// <summary>長さを要する種類（写しは <see cref="DialectTypeAxis.LengthKinds"/>）</summary>
     private static IReadOnlySet<string> LengthKinds { get; } =
-        Enum.GetValues<CanonicalTypeKind>()
-            .Where(CanonicalTypeToken.HasLengthArgument)
-            .Select(kind => kind.ToString())
+        DialectTypeAxis
+            .LengthKinds.Select(kind => kind.ToString())
             .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>正規型を入力にする観点（境界は正規型の性質）</summary>

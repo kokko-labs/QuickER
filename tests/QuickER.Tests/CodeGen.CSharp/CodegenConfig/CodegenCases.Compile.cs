@@ -836,6 +836,8 @@ internal static partial class CodegenCases
     /// </summary>
     /// <remarks>
     /// 図の方言は元の型の解決と同じ（主辞書は実効方言の先頭が sqlite なら SQLite、ほかは SQL Server）。
+    /// 先頭は行が書いた方言の並びから値で読む（行は正規の綴りだけを書き、未指定は既定の sqlserver）。表の静的な初期化で
+    /// 製品の <see cref="CodeGenerationOptions.ResolveRepositoryDialects"/> を呼ばない（tests/QuickER.Tests/TestSupport/CLAUDE.md「変異テスト（Stryker.NET）」）。
     /// </remarks>
     private static ScenarioRow<CodegenCase> CompilePackageRow(
         string id,
@@ -846,7 +848,9 @@ internal static partial class CodegenCases
     )
     {
         var packageOptions = options with { UseRuntimePackages = true };
-        var primaryDialect = packageOptions.ResolveRepositoryDialects()[0];
+        var primaryDialect = packageOptions.RepositoryDialects is { Count: > 0 } dialects
+            ? dialects[0]
+            : DialectNames.SqlServer;
 
         return CompileRow(
             id,

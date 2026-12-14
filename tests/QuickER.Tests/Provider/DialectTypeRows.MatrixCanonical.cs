@@ -62,11 +62,8 @@ internal static partial class DialectTypeRows
                 .Expect($"ok {CanonicalSpec(sample)}");
         }
 
-        // 長さを要する種類の長さ無しは、引数を書かない種類名だけのトークンで往復する（CanonicalTypeToken.HasLengthArgument）
-        foreach (
-            var kind in Enum.GetValues<CanonicalTypeKind>()
-                .Where(CanonicalTypeToken.HasLengthArgument)
-        )
+        // 長さを要する種類の長さ無しは、引数を書かない種類名だけのトークンで往復する（種類は値の写し DialectTypeAxis.LengthKinds）
+        foreach (var kind in DialectTypeAxis.LengthKinds)
         {
             var name = kind.ToString().ToLowerInvariant();
 

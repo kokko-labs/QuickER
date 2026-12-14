@@ -203,7 +203,7 @@ internal static partial class CodegenCases
             [
                 new FileRule(
                     ".g.md",
-                    Names: CSharpCodeGenerationService.ResolveApiDocsFileNames(options),
+                    NamesAtRun: () => CSharpCodeGenerationService.ResolveApiDocsFileNames(options),
                     Ordered: true
                 ),
                 new FileRule(".g.md", Names: literalNames, Ordered: true),

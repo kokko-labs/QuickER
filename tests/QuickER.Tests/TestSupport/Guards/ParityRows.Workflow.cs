@@ -582,9 +582,9 @@ internal static partial class ParityRows
                 }
             )
             {
-                // いまの名前空間は表の並びで 39 個（同期の計画の 2 個・Model の 11 個・Provider の 6 つの範囲の 26 個。範囲をまたいだ重なりも数える）。
-                // 読み取りが外れて正本が減ったら赤にする
-                MinimumCanon = 39,
+                // いまの名前空間は表の並びで 62 個（同期の計画の 2 個・Model の 11 個・Provider の 6 つの範囲の 26 個・CodeGen の
+                // エスケープの 7 個と休止中の診断の 8 個とクエリの 8 個。範囲をまたいだ重なりも数える）。読み取りが外れて正本が減ったら赤にする
+                MinimumCanon = 62,
             },
             new(
                 "mutation-script-excluded-test-classes-exist",
@@ -608,9 +608,9 @@ internal static partial class ParityRows
                 }
             )
             {
-                // いまの除くクラスは表の並びで 12 個（Model の 1 個と Provider の 6 つの範囲の 11 個。どれも方言の表の 3 つのどれか）。
-                // 読み取りが外れて正本が減ったら赤にする
-                MinimumCanon = 12,
+                // いまの除くクラスは表の並びで 23 個（Model の 1 個と Provider の 6 つの範囲の 11 個＝どれも方言の表の 3 つのどれか、
+                // CodeGen のエスケープと休止中の診断の 4 個ずつと休止中のクエリの 3 個＝計装の下で取得が上限を超える重いテスト）。読み取りが外れて正本が減ったら赤にする
+                MinimumCanon = 23,
             },
             new(
                 "mutation-static-initialization-scope-matches-stryker",
@@ -800,22 +800,17 @@ internal static partial class ParityRows
         {
             ["codegen-diagnostics"] = CodeGenPauseReason,
             ["codegen-queries"] = CodeGenPauseReason,
-            ["codegen-escapes"] = CodeGenPauseReason,
-            ["provider-type-token"] = TypeTokenPauseReason,
+            ["codegen-rest"] =
+                "QuickER.CodeGen.CSharp のエスケープ・診断・クエリの範囲に入れていない残りのファイル（CodeGen の計装の点の大半）で、"
+                + "生成を回すテストが変異 1 件ごとに千件単位で流れ、1 範囲が CI の上限 330 分に収まらない（変異 1 件の検査の時間は流すテストの数で"
+                + "決まる。2026-12-14 の Stryker.NET 5.2.0 の手元の実測）",
         };
 
-    /// <summary>
-    /// 型のトークン（CanonicalTypeToken.cs）の範囲を休止する理由（再開の合図は CanonicalTypeToken.cs の変更で、workflow_dispatch の target で手で 1 回流す）
-    /// </summary>
-    private const string TypeTokenPauseReason =
-        "CanonicalTypeToken.cs の static の変異 26 件を Stryker.NET 5.0.0 の #3915 の下で全テストで検査するので、2 回続けて 5 時間を超えた"
-        + "（2026-11-21 は 5:09・2026-11-28 は 5:28。変異 109 件に 3 時間 40 分）うえ、点数が 99.09% で何週も同じで、流しても新しく分かることが無い";
-
-    /// <summary>CodeGen の 3 範囲を休止する理由</summary>
+    /// <summary>CodeGen の診断とクエリの範囲を休止する理由</summary>
     private const string CodeGenPauseReason =
-        "Stryker.NET 5.0.0 の MTP の実行器の不具合（#3915：変異の有無の判定が呼ばれるたびに共有の写像を読み合って競合する）で、"
-        + "CodeGen の生成を回すテストが変異の下で上限に当たり、変異の検査が成り立たない（2026-11 の手元の実測で、変異 1 回が約 10 分・"
-        + "1 範囲が CI で 14 時間以上の見込み）";
+        "変異 1 件の検査の時間は流すテストの数で決まり、生成を回すテストが変異 1 件ごとに多く流れて（診断は平均 1,190 件・クエリは"
+        + " DslConditionFuzzTests で 1 件 60〜228 秒が足される）、1 範囲が CI の上限 330 分に収まらない（2026-12-14 の Stryker.NET 5.2.0 の"
+        + "手元の実測から、診断は CI で約 11.8 時間・クエリは約 5〜11 時間の見込み）";
 
     /// <summary>Stryker の 2 本目のテストだけのソリューション（Integration を足したもの・リポジトリの根からの相対パス）</summary>
     private const string StrykerSolutionWithIntegration =

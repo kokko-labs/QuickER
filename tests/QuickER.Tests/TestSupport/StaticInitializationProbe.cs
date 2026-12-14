@@ -3,6 +3,8 @@ using System.Diagnostics.Tracing;
 using System.IO;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 
@@ -64,7 +66,7 @@ public static class StaticInitializationProbe
 {
     /// <summary>変異させる範囲のアセンブリ（休止中でない stryker の設定の project。ParityTests の行が設定と照合する）</summary>
     public static IReadOnlyList<string> MutatedAssemblies { get; } =
-    ["QuickER.Model", "QuickER.Provider"];
+    ["QuickER.Model", "QuickER.Provider", "QuickER.CodeGen.CSharp"];
 
     /// <summary>区切りの動的なメソッドの名前の前置き（後ろに型の番号）</summary>
     private const string MarkerPrefix = "QuickERStaticInitializationMarker:";
@@ -122,11 +124,7 @@ public static class StaticInitializationProbe
             }
 
             var products = context
-                .Assemblies.Where(loaded =>
-                    loaded.GetName().Name is { } name
-                    && name.StartsWith("QuickER.", StringComparison.Ordinal)
-                    && !name.StartsWith("QuickER.Tests", StringComparison.Ordinal)
-                )
+                .Assemblies.Where(loaded => IsProductAssemblyName(loaded.GetName().Name))
                 .ToList();
             RequireUnoptimized(products);
 
@@ -139,14 +137,16 @@ public static class StaticInitializationProbe
     }
 
     /// <summary>
-    /// 探針を使えないときにガードを飛ばす理由（変異させる範囲のアセンブリが Stryker の計装を持つか、最適化つきで作られている。
-    /// どちらでもなければ null）
+    /// 探針を使えないときにガードを飛ばす理由（製品のアセンブリのどれかが Stryker の計装を持つか、変異させる範囲のアセンブリが
+    /// 最適化つきで作られている。どちらでもなければ null）
     /// </summary>
     /// <remarks>
     /// <para>
     /// Stryker の計装（注入した <c>Stryker…</c> の名前空間の型）：子のプロセスが計装したアセンブリと Stryker の環境（流す変異の番号の
-    /// 受け渡し・カバレッジの受け渡し）を受け継ぐので、カバレッジの記録を乱すおそれがあり、計装したアセンブリが最適化つきなら探針が
-    /// 断って初回のテストの実行ごと止まる。
+    /// 受け渡し・カバレッジの受け渡し）を受け継ぐので、カバレッジの記録を乱し（テストのサーバーのカバレッジの中継が壊れ、そのサーバーの
+    /// 後のテストがどれも時間切れになる）、計装したアセンブリが最適化つきなら探針が断って初回のテストの実行ごと止まる。計装を見るのは
+    /// 変異させる範囲（<see cref="MutatedAssemblies"/>）に限らず、テストのアセンブリの隣の製品の QuickER.* の全部
+    /// （<see cref="InstrumentedProduct"/>）。休止中の範囲や範囲に無いプロジェクトを変異させる実行でも、子のプロセスを起動しない。
     /// </para>
     /// <para>
     /// 最適化つき（Release＝release.yml のビルド）：インライン化されたメソッドは JIT されないので、探針は見落とす。子のプロセスを
@@ -160,19 +160,14 @@ public static class StaticInitializationProbe
     /// </remarks>
     public static string? SkipReason()
     {
+        if (InstrumentedProduct(ProductFilesBeside(AppContext.BaseDirectory)) is { } instrumented)
+        {
+            return $"{instrumented} が変異テストの計装を持つ（ガードは普段の CI でだけ流す）";
+        }
+
         foreach (var name in MutatedAssemblies)
         {
             var assembly = Assembly.Load(name);
-            var instrumented = LoadableTypes(assembly)
-                .Any(type =>
-                    type.Namespace?.StartsWith("Stryker", StringComparison.Ordinal) == true
-                    || type.Name == "MutantControl"
-                );
-
-            if (instrumented)
-            {
-                return $"{name} が変異テストの計装を持つ（ガードは普段の CI でだけ流す）";
-            }
 
             if (IsOptimized(assembly))
             {
@@ -182,6 +177,89 @@ public static class StaticInitializationProbe
 
         return null;
     }
+
+    /// <summary>ファイルのうち、最初に見つかった Stryker の計装を持つ製品のアセンブリの名前（無ければ null）</summary>
+    /// <remarks>
+    /// <para>
+    /// 製品のアセンブリかはメタデータのアセンブリの名前で決める（<see cref="IsProductAssemblyName"/>）。テストのアセンブリは計装されない
+    /// ので見ない。計装は、Stryker が注入する型（名前空間が <c>Stryker</c> で始まる型か <c>MutantControl</c>）の定義があるかで見る。
+    /// </para>
+    /// <para>
+    /// ファイルのメタデータだけを読み、アセンブリを読み込まない。読み込むと、テストのプロセスへ使わない製品のアセンブリ
+    /// （ランタイムのパッケージ・WPF の機能）を入れることになり、deps.json に無い古いファイルが出力に残っていると読み込みの例外で
+    /// ガード全体が落ちる。メタデータを持たないファイルとアセンブリでないモジュールは数えない。
+    /// </para>
+    /// </remarks>
+    /// <param name="paths">調べるファイル</param>
+    internal static string? InstrumentedProduct(IEnumerable<string> paths)
+    {
+        foreach (var path in paths)
+        {
+            using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete
+            );
+            using var pe = new PEReader(stream);
+
+            if (!HasAssemblyMetadata(pe))
+            {
+                continue;
+            }
+
+            var reader = pe.GetMetadataReader();
+            var name = reader.GetString(reader.GetAssemblyDefinition().Name);
+
+            if (!IsProductAssemblyName(name))
+            {
+                continue;
+            }
+
+            var instrumented = reader
+                .TypeDefinitions.Select(reader.GetTypeDefinition)
+                .Any(type =>
+                    reader.GetString(type.Namespace).StartsWith("Stryker", StringComparison.Ordinal)
+                    || reader.GetString(type.Name) == "MutantControl"
+                );
+
+            if (instrumented)
+            {
+                return name;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>ファイルがアセンブリのメタデータを持つか（PE として読め、メタデータがあり、アセンブリの定義を持つ）</summary>
+    /// <param name="pe">ファイルの PE の読み手</param>
+    private static bool HasAssemblyMetadata(PEReader pe)
+    {
+        try
+        {
+            return pe.HasMetadata && pe.GetMetadataReader().IsAssembly;
+        }
+        catch (BadImageFormatException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>製品のアセンブリの名前か（<c>QuickER.</c> で始まり、<c>QuickER.Tests</c> で始まらない）</summary>
+    /// <param name="name">アセンブリの名前</param>
+    private static bool IsProductAssemblyName(string? name) =>
+        name is not null
+        && name.StartsWith("QuickER.", StringComparison.Ordinal)
+        && !name.StartsWith("QuickER.Tests", StringComparison.Ordinal);
+
+    /// <summary>フォルダにある製品のアセンブリのファイル（名前の序数順）</summary>
+    /// <param name="directory">テストのアセンブリのフォルダ</param>
+    private static IEnumerable<string> ProductFilesBeside(string directory) =>
+        Directory
+            .EnumerateFiles(directory, "QuickER.*.dll")
+            .Where(path => IsProductAssemblyName(Path.GetFileNameWithoutExtension(path)))
+            .Order(StringComparer.Ordinal);
 
     /// <summary>アセンブリが JIT の最適化つきで作られているか（<see cref="DebuggableAttribute.IsJITOptimizerDisabled"/> が真でない）</summary>
     private static bool IsOptimized(Assembly assembly) =>

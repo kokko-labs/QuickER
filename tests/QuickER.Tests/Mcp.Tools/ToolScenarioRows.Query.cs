@@ -762,6 +762,31 @@ internal static class QueryRowExpect
             .ForHost(ToolHostKind.Gui, Reason, g => g.Result.Contains(gui))
             .ForHost(ToolHostKind.File, Reason, f => f.Result.Contains(file));
 
+    /// <summary>応答が、GUI は <paramref name="gui"/> が・MCP は <paramref name="file"/> が行を流すときに組む文を含む</summary>
+    /// <remarks>
+    /// <para>
+    /// 期待の文を製品の関数で組む行に使う（行の表の静的な初期化で製品の関数を走らせない。
+    /// <see cref="ToolTextFacet.ContainsBuiltAtRun"/>）。
+    /// </para>
+    /// </remarks>
+    /// <param name="expect">期待</param>
+    /// <param name="description">文の説明</param>
+    /// <param name="gui">GUI の文を組む関数</param>
+    /// <param name="file">MCP の文を組む関数</param>
+    public static ToolExpect ResultContainsByHostBuiltAtRun(
+        this ToolExpect expect,
+        string description,
+        Func<string> gui,
+        Func<string> file
+    ) =>
+        expect
+            .ForHost(ToolHostKind.Gui, Reason, g => g.Result.ContainsBuiltAtRun(description, gui))
+            .ForHost(
+                ToolHostKind.File,
+                Reason,
+                f => f.Result.ContainsBuiltAtRun(description, file)
+            );
+
     /// <summary>応答が、GUI は <paramref name="gui"/> を・MCP は <paramref name="file"/> を含まない</summary>
     public static ToolExpect ResultAbsentByHost(this ToolExpect expect, string gui, string file) =>
         expect

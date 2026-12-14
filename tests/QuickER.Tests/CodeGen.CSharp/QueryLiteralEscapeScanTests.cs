@@ -16,7 +16,8 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// <summary>
 /// 生成コードへ埋め込む文字列リテラル（簡易 DSL の条件の文字列・生 SQL・図の名前）が、UTF-16 の全コード単位
 /// （U+0000〜U+FFFF・対になっていないサロゲートを含む）について、ファイルへ UTF-8 で書いて読み直したあとも
-/// 元の値のままであることと、リテラルの中に制御文字・対になっていないサロゲートを生のまま書かないことを固定する
+/// 元の値のままであることと、リテラルの中に制御文字・対になっていないサロゲートを生のまま書かず、
+/// 正しいサロゲートの対を生のまま書くことを固定する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -25,6 +26,13 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// </para>
 /// <para>
 /// 値は生成物を構文解析して、文字列リテラルのトークンの値（コンパイラが使う値と同じ）で読む。コンパイルはしない。
+/// 正しいサロゲートの対は、値でなくリテラルの綴りで見る（対を <c>\uXXXX</c> 2 つで書いても値は同じなので、
+/// 値の照合では見えない）。
+/// </para>
+/// <para>
+/// 3 つの経路はどれも、端の水準 2 つで流す：端に何も足さない形と、対になっていない上位サロゲートを
+/// エスケープする文字列の先頭と末尾に置く形（<see cref="WithLoneHighAtEdges"/>）。先頭と末尾は、
+/// 対を見る判定（<see cref="GeneratedLiteralText"/> の <c>MustEscape</c>）が文字列の外を読みうる位置。
 /// </para>
 /// <para>既知の失敗は台帳（<see cref="Known"/>）に載せる。突き合わせの規則は <see cref="KnownCaseLedger"/>。</para>
 /// </remarks>
@@ -64,10 +72,19 @@ public class QueryLiteralEscapeScanTests(ITestOutputHelper output)
         }
 
         // 正しい対（絵文字・CJK 拡張 B）は 1 文字として残る
-        builder.Append("\U0001F600\U00020000");
+        builder.Append(ValidPairs);
 
         return builder.ToString();
     }
+
+    /// <summary>テキストの末尾に置く正しい対（絵文字・CJK 拡張 B）</summary>
+    private const string ValidPairs = "\U0001F600\U00020000";
+
+    /// <summary>
+    /// 端の水準を当てる（<paramref name="loneHighAtEdges"/> が真なら、対になっていない上位サロゲートを先頭と末尾に置く）
+    /// </summary>
+    private static string WithLoneHighAtEdges(string text, bool loneHighAtEdges) =>
+        loneHighAtEdges ? "\uD800" + text + "\uDBFF" : text;
 
     /// <summary>生成ファイルを UTF-8 で書いて読み直したのと同じ内容にする</summary>
     private static string ThroughUtf8File(string content) =>
@@ -194,16 +211,18 @@ public class QueryLiteralEscapeScanTests(ITestOutputHelper output)
         );
     }
 
-    [Fact(
-        DisplayName = "簡易 DSL の条件の文字列は、全コード単位が UTF-8 のファイルを通っても元の値のままで、制御文字を生で書かない"
+    [Theory(
+        DisplayName = "簡易 DSL の条件の文字列は、全コード単位が UTF-8 のファイルを通っても元の値のままで、制御文字を生で書かず、正しい対を生で書く"
     )]
-    public void DslStringLiteral_PreservesEveryCodeUnit() =>
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DslStringLiteral_PreservesEveryCodeUnit(bool loneHighAtEdges) =>
         Known.Run(
-            "dsl-literal",
+            loneHighAtEdges ? "dsl-literal-lone-high-at-edges" : "dsl-literal",
             () =>
             {
                 var watch = Stopwatch.StartNew();
-                var value = AllCodeUnits();
+                var value = WithLoneHighAtEdges(AllCodeUnits(), loneHighAtEdges);
                 var (diagram, notes) = CreateDiagram();
                 diagram.Queries.Add(
                     new QueryDefinition
@@ -237,20 +256,27 @@ public class QueryLiteralEscapeScanTests(ITestOutputHelper output)
                 FirstRawUnsafeChar(sourceText)
                     .Should()
                     .BeNull("リテラルに制御文字・対になっていないサロゲートを生で書かない");
+                sourceText
+                    .Should()
+                    .Contain(ValidPairs, "正しいサロゲートの対はエスケープせず生のまま書く");
             }
         );
 
-    [Fact(
-        DisplayName = "生 SQL は、全コード単位が UTF-8 のファイルを通っても元の値のままで、制御文字を生で書かない"
+    [Theory(
+        DisplayName = "生 SQL は、全コード単位が UTF-8 のファイルを通っても元の値のままで、制御文字を生で書かず、正しい対を生で書く"
     )]
-    public void RawSqlLiteral_PreservesEveryCodeUnit() =>
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RawSqlLiteral_PreservesEveryCodeUnit(bool loneHighAtEdges) =>
         Known.Run(
-            "sql-literal",
+            loneHighAtEdges ? "sql-literal-lone-high-at-edges" : "sql-literal",
             () =>
             {
                 var watch = Stopwatch.StartNew();
-                var sql =
-                    "SELECT * FROM Notes WHERE memo = N'" + AllCodeUnits().Replace("'", "''") + "'";
+                var sql = WithLoneHighAtEdges(
+                    "SELECT * FROM Notes WHERE memo = N'" + AllCodeUnits().Replace("'", "''") + "'",
+                    loneHighAtEdges
+                );
                 var (diagram, notes) = CreateDiagram();
                 diagram.Queries.Add(
                     new QueryDefinition
@@ -288,18 +314,23 @@ public class QueryLiteralEscapeScanTests(ITestOutputHelper output)
                 FirstRawUnsafeChar(sourceText)
                     .Should()
                     .BeNull("リテラルに制御文字・対になっていないサロゲートを生で書かない");
+                sourceText
+                    .Should()
+                    .Contain(ValidPairs, "正しいサロゲートの対はエスケープせず生のまま書く");
             }
         );
 
-    [Fact(
-        DisplayName = "図の名前（列名）の対になっていないサロゲートは、UTF-8 のファイルを通っても元の値のまま"
+    [Theory(
+        DisplayName = "図の名前（列名）の対になっていないサロゲートは、UTF-8 のファイルを通っても元の値のままで、正しい対を生で書く"
     )]
-    public void ColumnNameLiteral_PreservesLoneSurrogates() =>
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ColumnNameLiteral_PreservesLoneSurrogates(bool loneHighAtEdges) =>
         Known.Run(
-            "name-literal",
+            loneHighAtEdges ? "name-literal-lone-high-at-edges" : "name-literal",
             () =>
             {
-                var name = "a\uD800b\uDC00c";
+                var name = WithLoneHighAtEdges("a\uD800b\uDC00c" + ValidPairs, loneHighAtEdges);
                 var (diagram, notes) = CreateDiagram();
                 notes.Columns.Add(
                     new Column
@@ -315,7 +346,8 @@ public class QueryLiteralEscapeScanTests(ITestOutputHelper output)
                     .HasErrors.Should()
                     .BeFalse(string.Join("\n", result.Diagnostics.Select(d => d.Message)));
 
-                var (actual, _) = ReadLiteral(
+                // ほかの列（id・memo）は b を含まない
+                var (actual, sourceText) = ReadLiteral(
                     result,
                     root =>
                         root.DescendantNodes()
@@ -326,12 +358,14 @@ public class QueryLiteralEscapeScanTests(ITestOutputHelper output)
                             .Select(attribute => attribute.ArgumentList?.Arguments[0].Expression)
                             .FirstOrDefault(expression =>
                                 expression is LiteralExpressionSyntax literal
-                                && literal.Token.ValueText.StartsWith('a')
-                                && literal.Token.ValueText.EndsWith('c')
+                                && literal.Token.ValueText.Contains('b')
                             )
                 );
 
                 FirstMismatch(name, actual).Should().BeNull("UTF-8 のファイルを通っても列名のまま");
+                sourceText
+                    .Should()
+                    .Contain(ValidPairs, "正しいサロゲートの対はエスケープせず生のまま書く");
             }
         );
 }
