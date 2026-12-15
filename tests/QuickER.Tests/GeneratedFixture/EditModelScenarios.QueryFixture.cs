@@ -109,6 +109,15 @@ public sealed class EditModelScenarioTests
     [MemberData(nameof(ParentIds))]
     public void Parent(string id) => EditModelScenarioRows.Parents[id].Input.Run();
 
+    /// <summary>em-display の行の Id</summary>
+    public static TheoryData<string> DisplayIds => EditModelScenarioRows.Displays.Ids();
+
+    [Theory(
+        DisplayName = "[EM] 表示用の変換は外部キーが合う親参照だけを書き、1 回の変換で同じ行を 1 つの Entity にする"
+    )]
+    [MemberData(nameof(DisplayIds))]
+    public void Display(string id) => EditModelScenarioRows.Displays[id].Input.Run();
+
     /// <summary>em-repository-check の行の Id</summary>
     public static TheoryData<string> RepositoryCheckIds =>
         EditModelScenarioRows.RepositoryChecks.Ids();

@@ -329,6 +329,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **値オブジェクトの `Create` / 検証規則の本体は共有ルールクラスに 1 回だけ置き、リフレクション解決は `FlattenHierarchy` 必須**：外しても通るが高速経路が静かにフォールバックに落ちる。→ `src/QuickER.Runtime/CLAUDE.md`「値オブジェクト」
 - **値オブジェクトの型独自入力・空欄の引き取りは、基底 `TryCreateFrom` が `TSelf.` 経由で照会する。定義済みインスタンス（`[DeclaredInstance]`）はフックを消費しない別駅**：型名呼びがフックを迂回する。→ `src/QuickER.Runtime/CLAUDE.md`「値オブジェクト」
 - **EditModel の親参照の共有の表は呼び出しの引数の `EditModelLoadContext` だけが持ち（静的な場所に置かない）、親は主キーが 1 列なら主キーで鍵の列の名前ごと引き、子の保存は親を書かない**：静的に置くと例外で終わった読み込みの表が次の読み込みへ残り、別々の読み込みが同じ親の EditModel を共有する。鍵の列の名前を外すと、違う列の値が偶然等しい別の親が 1 つの EditModel になる。→ `src/QuickER.Runtime/CLAUDE.md`「親参照の EditModel」
+- **Mapper の表示用の変換（`CreateDisplayEntity`）は、外部キーが親のキーと合う親参照だけを書き、共有の表は引数の `DisplayEntityContext` だけが持ち、子はインスタンスと鍵のどちらで見つかった行にも組む。保存の変換と共有するのは列の写し `ApplyColumns` だけ**：保存の変換が親参照を書くと親の編集が子の保存で書かれ、外部キーを比べないと編集した行に古い親が出て、片方の分岐で子を組まないと先に親として組んだ行の子が空になる。→ `src/QuickER.Runtime/CLAUDE.md`「表示用の変換」
 
 ### SQL Server
 

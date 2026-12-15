@@ -200,7 +200,7 @@ internal static partial class EditModelScenarioRows
             new(
                 "parent-child-save-does-not-write-parent",
                 null,
-                "親の EditModel を編集しても、子の ApplyToEntity は実体の親参照を書かない（親は親のリポジトリでだけ保存する）",
+                "親と親の親の EditModel を編集しても、子の ApplyToEntity・CreateEntity は実体の親参照を書かない（親は親のリポジトリでだけ保存する。表示用の変換の後も同じ）",
                 new(() =>
                 {
                     var alice = ParentCustomer(1, "Alice");
@@ -215,6 +215,21 @@ internal static partial class EditModelScenarioRows
                     alice.Name.Value.Should().Be("Alice");
                     alice.IsUpdated.Should().BeFalse();
                     model.HasChanges.Should().BeFalse("親の編集は子の変更に数えない");
+
+                    // 2 段上（明細 → 注文 → 顧客）：表示用の変換で親参照を組んだ後でも、保存の変換は親参照を書かない
+                    var line = ParentLine(100, ParentOrder(11, ParentCustomer(2, "Bob")));
+                    var lineModel = new OrderLineMapper().CreateEditModel(line);
+                    lineModel.Order!.BindingMemo = "changed";
+                    lineModel.Order.Customer!.BindingName = "Changed";
+                    new OrderLineMapper().CreateDisplayEntity(lineModel).Order.Should().NotBeNull();
+
+                    new OrderLineMapper()
+                        .CreateEntity(lineModel, includeRemoved: true)
+                        .Order.Should()
+                        .BeNull();
+                    new OrderLineMapper().ApplyToEntity(lineModel, line, includeRemoved: true);
+                    line.Order.Memo.Should().BeNull();
+                    line.Order.Customer.Name.Value.Should().Be("Bob");
                 })
             ),
         ];

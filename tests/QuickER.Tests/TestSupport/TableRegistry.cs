@@ -34,6 +34,7 @@ internal static class TableRegistry
                 Fixture + "EditModelScenarioRows.InMemoryFixture.cs",
                 Fixture + "EditModelScenarioRows.QueryFixture.cs",
                 Fixture + "EditModelScenarioRows.QueryFixture.Parents.cs",
+                Fixture + "EditModelScenarioRows.QueryFixture.Display.cs",
                 Fixture + "EditModelScenarios.GeneratedFixture.cs",
                 Fixture + "EditModelScenarios.InMemoryFixture.cs",
                 Fixture + "EditModelScenarios.QueryFixture.cs",

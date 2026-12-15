@@ -38,6 +38,9 @@ public sealed class QuickER.Runtime.DeclaredInstanceAttribute : System.Attribute
     public bool ClaimsAbsent { get; set; }
     public string InputText { get; set; }
 
+public sealed class QuickER.Runtime.DisplayEntityContext
+    public .ctor()
+
 public enum QuickER.Runtime.DuplicateErrorSource : int
     Database = 1
     Siblings = 0
@@ -423,22 +426,33 @@ public sealed class QuickER.Runtime.IncludeNode
 
 public abstract class QuickER.Runtime.MapperBaseCore<TEntity, TEditModel>
     protected .ctor()
+    protected abstract void ApplyColumns(TEditModel editModel, TEntity entity)
+    protected abstract void CompleteDisplayChildren(TEditModel editModel, TEntity entity, QuickER.Runtime.DisplayEntityContext context)
+    protected abstract void CompleteDisplayParents(TEditModel editModel, TEntity entity, QuickER.Runtime.DisplayEntityContext context)
     protected abstract void CompleteLoad(TEntity entity, TEditModel editModel, QuickER.Runtime.EditModelLoadContext context)
     protected abstract void LoadColumns(TEntity entity, TEditModel editModel)
     protected static T Required<T>(T value, string propertyName)
     protected static T Required<T>(T? value, string propertyName)
+    protected static bool ForeignKeyMatches(object foreignKey, object principalKey)
     protected static bool IsLeftOutOfSave(QuickER.Runtime.EditModelBaseCore child, bool includeRemoved)
+    protected virtual System.ValueTuple<string, object>? DisplayKey(TEditModel editModel)
+    protected virtual void AfterDisplayEntityApplied(TEditModel editModel, TEntity entity)
     protected virtual void AfterEditModelCreated(TEditModel editModel)
     protected virtual void AfterEntityCreated(TEntity entity)
     protected virtual void LoadSavedColumns(TEntity entity, TEditModel editModel)
     protected void RememberApplied(TEditModel editModel, TEntity entity, bool includeRemoved)
     public QuickER.Runtime.EditModelCollection<TEditModel> CreateEditModels(System.Collections.Generic.IEnumerable<TEntity> entities)
     public QuickER.Runtime.EditModelCollection<TEditModel> CreateEditModels(System.Collections.Generic.IEnumerable<TEntity> entities, QuickER.Runtime.EditModelLoadContext context)
+    public System.Collections.Generic.List<TEntity> CreateDisplayEntities(System.Collections.Generic.IEnumerable<TEditModel> editModels)
+    public System.Collections.Generic.List<TEntity> CreateDisplayEntities(System.Collections.Generic.IEnumerable<TEditModel> editModels, QuickER.Runtime.DisplayEntityContext context)
     public System.Collections.Generic.List<TEntity> CreateEntities(QuickER.Runtime.EditModelCollection<TEditModel> editModels, bool includeRemoved)
     public TEditModel CreateEditModel()
     public TEditModel CreateEditModel(TEntity entity)
     public TEditModel CreateEditModel(TEntity entity, QuickER.Runtime.EditModelLoadContext context)
     public TEditModel LoadParentEditModel(TEntity parent, string keyName, System.Func<TEntity, object> key, QuickER.Runtime.EditModelLoadContext context)
+    public TEntity CreateDisplayEntity(TEditModel editModel)
+    public TEntity CreateDisplayEntity(TEditModel editModel, QuickER.Runtime.DisplayEntityContext context)
+    public TEntity CreateDisplayParentEntity(TEditModel parent, string keyName, System.Func<TEditModel, object> key, QuickER.Runtime.DisplayEntityContext context)
     public TEntity CreateEntity()
     public TEntity CreateEntity(TEditModel editModel, bool includeRemoved)
     public abstract void ApplyToEntity(TEditModel editModel, TEntity entity, bool includeRemoved)

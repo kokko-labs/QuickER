@@ -3200,13 +3200,13 @@ internal static partial class CodegenCases
                     ),
                     CallArguments(
                         "ProductMapper",
-                        "ApplyToEntity",
+                        "ApplyColumns",
                         "Required",
                         ["ProductId", "\"ProductId\""]
                     ),
                     CallArguments(
                         "ProductMapper",
-                        "ApplyToEntity",
+                        "ApplyColumns",
                         "Required",
                         ["Name", "\"Name\""]
                     ),
@@ -3800,21 +3800,21 @@ internal static partial class CodegenCases
                     [
                         CallArguments(
                             "VaultItemMapper",
-                            "ApplyToEntity",
+                            "ApplyColumns",
                             "Required",
                             ["Seal", "\"Seal\""],
                             count: exclude ? 0 : 1
                         ),
                         CallArguments(
                             "VaultItemMapper",
-                            "ApplyToEntity",
+                            "ApplyColumns",
                             "Required",
                             ["NoteBlob", "\"NoteBlob\""],
                             count: 0
                         ),
                         CallArguments(
                             "VaultItemMapper",
-                            "ApplyToEntity",
+                            "ApplyColumns",
                             "Required",
                             ["Label", "\"Label\""]
                         ),

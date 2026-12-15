@@ -131,7 +131,7 @@ internal static class CompileDiagrams
                             IsNullable = false,
                         },
                         // NOT NULL の計算列（値型）。SQL Server のテンポラルテーブルの期間列がこの形で取り込まれる。
-                        // EditModel の確定値は値型なら常に Nullable<T> なので、Mapper の ApplyToEntity が
+                        // EditModel の確定値は値型なら常に Nullable<T> なので、Mapper の ApplyColumns（ApplyToEntity と表示用の変換が共有する列の写し）が
                         // 「入力があるときだけ代入」の内側で素の代入を出すと CS0266 になる——
                         // 行バージョン列・除外バイナリ列はいずれも byte[]（参照型）でこの経路を踏まないため、
                         // 非 NULL の値型の計算列だけが型検査でしか出ない崩れ方を掘り当てる

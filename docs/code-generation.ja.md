@@ -974,6 +974,20 @@ Mapper は読んだ親を親の EditModel へ読み込みます（`orderEditMode
 行の保存はそれを書きません。
 `ApplyToEntity` は実体の親参照に触らず、親の編集は親の Repository でだけ保存されます。
 
+Entity を読むコード（帳票や、Entity の型に結んだ一覧）で EditModel を表示するときは、Mapper の `CreateDisplayEntity` か `CreateDisplayEntities` で変換してください。
+呼び出しのたびに、確定値から新しい Entity を組みます。
+親参照は、EditModel が親の EditModel を持ち、行の外部キーが親のキーと合うときだけ書き、それ以外は null です。
+親の親も同じく変換します（注文明細の注文と、その注文の顧客）。
+グラフ保存が辿る子はそれぞれの行として変換しますが、親の子は変換しません。
+自己参照のリレーションは親参照を生成しないので、木は子の方向にだけ組まれます。
+1 回の変換の中では、同じ親の行は 1 つの Entity になります。同じ行とは、同じインスタンスか、新しい行でなければ同じ 1 列の主キーです。
+複数の呼び出しで親を共有するときは、同じ `DisplayEntityContext` を渡してください。
+一覧の変換は、削除の印の行と `Remove` で外した行を外します。単独で渡した削除の印の行は変換します。
+Mapper のフック `OnDisplayEntityApplied` は変換が組んだ Entity ごとに 1 回呼ばれ、`OnEntityApplied` は呼ばれません。
+先に親として組んだ Entity は、フックが呼ばれた後に、同じ変換の中で子が付くことがあります。
+表示用の Entity は表示のためだけのものです。
+Repository にも `AcceptSaved` にも渡さず、保存は親参照を書かない `ApplyToEntity` か `CreateEntity` で行ってください。
+
 リモートサービスでは、ナビゲーションを読むクエリの応答だけが親参照を運びます。
 応答は `RemoteJson.WithParentReferences` で書かれ、生成クライアントは同じ設定で読みます。
 運ぶのはクエリが読んだ親だけで、null の親参照は書かず、受け手では null として読まれます。
