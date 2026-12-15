@@ -18,8 +18,20 @@ namespace QuickER.Tests.Integration;
 /// </para>
 /// <para>
 /// リセットは、両側の <see cref="Socket"/> に <c>LingerState(true, 0)</c> を置いて閉じる（送り残しを捨てて RST を送る）。
-/// <see cref="ResetAll"/> はその時点で開いている接続を全部リセットする。<c>resetAfterClientChunk</c> を渡すと、クライアントから
-/// サーバーへの塊を 1 つ送るたびにそれを判定し、真ならその塊を送った直後にその接続をリセットする（COMMIT の応答の前の切断）。
+/// <see cref="ResetAll"/> はその時点で開いている接続を全部リセットする。
+/// </para>
+/// <para>
+/// <c>resetAfterClientChunk</c> を渡すと、クライアントからサーバーへの塊を上流へ送る前にそれを判定する（COMMIT の応答の前の切断）。
+/// 真なら、先にクライアントの側だけを閉じ、その塊を上流へ送り切ってから、上流の側を閉じる。COMMIT の応答はサーバーが COMMIT を
+/// 受け取った後にしか生まれず、そのときクライアントの側はもう閉じているので、応答はクライアントへ 1 バイトも届かない
+/// （逆向きの流れは閉じたクライアントへの送りで例外になって終わる）。逆向きの流れとの取り決めは要らない。
+/// 上流の側を塊の後に閉じるので、COMMIT は今までどおりサーバーへ届く。後から両側をリセットしても、閉じたクライアントの側は
+/// もう一度閉じるだけになる。この順序は <see cref="TcpRelayTests"/> が固定する。
+/// </para>
+/// <para>
+/// 残る競合：上流の側は塊を送った直後に <c>LingerState(true, 0)</c> で閉じるので、送りがカーネルに残っている間に閉じると
+/// COMMIT が捨てられ、サーバーは COMMIT を受け取らない（C1 の行の数が 1 でなく 0 になる）。送りの完了はカーネルへの複写の後で、
+/// ループバックとコンテナの網では閉じる前に送り終えているので、観測していない。
 /// </para>
 /// </remarks>
 internal sealed class TcpRelay : IAsyncDisposable
@@ -27,15 +39,21 @@ internal sealed class TcpRelay : IAsyncDisposable
     private readonly TcpListener _listener;
     private readonly IPEndPoint _upstream;
     private readonly Func<ReadOnlyMemory<byte>, bool>? _resetAfterClientChunk;
+    private readonly Func<Task>? _afterMatchedChunkSent;
     private readonly CancellationTokenSource _stop = new();
     private readonly List<RelayedConnection> _connections = [];
     private readonly Task _accepting;
     private int _matchedChunks;
 
-    private TcpRelay(IPEndPoint upstream, Func<ReadOnlyMemory<byte>, bool>? resetAfterClientChunk)
+    private TcpRelay(
+        IPEndPoint upstream,
+        Func<ReadOnlyMemory<byte>, bool>? resetAfterClientChunk,
+        Func<Task>? afterMatchedChunkSent
+    )
     {
         _upstream = upstream;
         _resetAfterClientChunk = resetAfterClientChunk;
+        _afterMatchedChunkSent = afterMatchedChunkSent;
         _listener = new TcpListener(IPAddress.Loopback, 0);
         _listener.Start();
         _accepting = AcceptLoopAsync();
@@ -44,26 +62,32 @@ internal sealed class TcpRelay : IAsyncDisposable
     /// <summary>待ち受けのポート（127.0.0.1）</summary>
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
-    /// <summary>判定が真になってリセットした塊の数（<c>resetAfterClientChunk</c> を渡したとき）</summary>
+    /// <summary>判定が真になってリセットした塊の数（<c>resetAfterClientChunk</c> を渡したとき。クライアントの側を閉じる前に数える）</summary>
     public int MatchedChunks => Volatile.Read(ref _matchedChunks);
 
     /// <summary>中継を始める（上流の名前は IPv4 を先に選んで解決する）</summary>
     /// <param name="upstreamHost">上流のホスト</param>
     /// <param name="upstreamPort">上流のポート</param>
-    /// <param name="resetAfterClientChunk">クライアントからサーバーへの塊の判定（真ならその塊を送った直後にリセットする。null は判定しない）</param>
+    /// <param name="resetAfterClientChunk">クライアントからサーバーへの塊の判定（真なら、クライアントの側を閉じてからその塊を上流へ送り、送った後に上流の側を閉じる。null は判定しない）</param>
     /// <param name="ct">取り消し</param>
+    /// <param name="afterMatchedChunkSent">判定に当たる塊を上流へ送った後・上流の側を閉じる前に待つもの（中継の自己検査だけが渡す。null は待たない）</param>
     public static async Task<TcpRelay> StartAsync(
         string upstreamHost,
         int upstreamPort,
         Func<ReadOnlyMemory<byte>, bool>? resetAfterClientChunk,
-        CancellationToken ct
+        CancellationToken ct,
+        Func<Task>? afterMatchedChunkSent = null
     )
     {
         var addresses = await Dns.GetHostAddressesAsync(upstreamHost, ct).ConfigureAwait(false);
         var address = addresses
             .OrderBy(candidate => candidate.AddressFamily == AddressFamily.InterNetwork ? 0 : 1)
             .First();
-        return new TcpRelay(new IPEndPoint(address, upstreamPort), resetAfterClientChunk);
+        return new TcpRelay(
+            new IPEndPoint(address, upstreamPort),
+            resetAfterClientChunk,
+            afterMatchedChunkSent
+        );
     }
 
     /// <summary>開いている接続を全部リセットし、このときリセットした接続の数を返す（前にリセットした接続は数えない）</summary>
@@ -170,7 +194,7 @@ internal sealed class TcpRelay : IAsyncDisposable
         }
     }
 
-    /// <summary>一方向を流す（相手が閉じたら、送る側を閉じて終わる）</summary>
+    /// <summary>一方向を流す（相手が閉じたら、送る側を閉じて終わる。判定に当たる塊はクライアントの側を閉じてから送り、送った後に両側をリセットして終わる）</summary>
     private async Task PumpAsync(
         RelayedConnection connection,
         Socket from,
@@ -192,20 +216,38 @@ internal sealed class TcpRelay : IAsyncDisposable
             }
 
             var chunk = buffer.AsMemory(0, read);
-            var sent = 0;
-
-            while (sent < read)
-            {
-                sent += await to.SendAsync(chunk[sent..], SocketFlags.None, _stop.Token)
-                    .ConfigureAwait(false);
-            }
 
             if (resetAfterChunk is not null && resetAfterChunk(chunk))
             {
+                // 当たった数はクライアントの側を閉じる前に数える（閉じたことを見た側が読む数に、この塊が入っている）
                 Interlocked.Increment(ref _matchedChunks);
+
+                // 塊を上流へ送る前にクライアントの側を閉じる（送った後の応答がクライアントへ届く隙間を作らない）
+                connection.ResetClient();
+                await SendAllAsync(to, chunk).ConfigureAwait(false);
+
+                if (_afterMatchedChunkSent is not null)
+                {
+                    await _afterMatchedChunkSent().ConfigureAwait(false);
+                }
+
                 connection.Reset();
                 return;
             }
+
+            await SendAllAsync(to, chunk).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>塊を全部送る</summary>
+    private async Task SendAllAsync(Socket to, ReadOnlyMemory<byte> chunk)
+    {
+        var sent = 0;
+
+        while (sent < chunk.Length)
+        {
+            sent += await to.SendAsync(chunk[sent..], SocketFlags.None, _stop.Token)
+                .ConfigureAwait(false);
         }
     }
 
@@ -226,6 +268,9 @@ internal sealed class TcpRelay : IAsyncDisposable
             ResetSocket(server);
             return true;
         }
+
+        /// <summary>クライアントの側だけをリセットする（後の <see cref="Reset"/> は閉じたクライアントの側をもう一度閉じるだけになる）</summary>
+        public void ResetClient() => ResetSocket(client);
 
         private static void ResetSocket(Socket socket)
         {

@@ -24,7 +24,7 @@ public enum DatabaseStatementShape
     /// <summary>P1：表の AFTER INSERT のトリガーで待ち、待ちの間に中継の両側をリセットする（文が確定した後の切断）</summary>
     ResetDuringTrigger,
 
-    /// <summary>C1：COMMIT の塊を送った直後に中継の両側をリセットする（Oracle は COMMIT の前にテストのインターセプターが網の形の例外を投げる合成）</summary>
+    /// <summary>C1：中継がクライアントの側を閉じてから COMMIT の塊を上流へ送り、送った直後に上流の側を閉じる（Oracle は COMMIT の前にテストのインターセプターが網の形の例外を投げる合成）</summary>
     ResetOnCommit,
 
     /// <summary>T1：外のトランザクション（<c>TransactionScope</c>）の中で X6 と同じロック待ちの書き込みを流し、中継をリセットする（scope は完了しない）</summary>

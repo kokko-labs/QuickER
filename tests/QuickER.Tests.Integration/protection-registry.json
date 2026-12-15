@@ -620,7 +620,8 @@
         "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityEfCoreMySqlStatementRuntimeTests.cs",
         "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityEfCoreMySqlRelayRuntimeTests.cs",
         "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityEfCoreOracleStatementRuntimeTests.cs",
-        "tests/QuickER.Tests.Integration/TcpRelay.cs"
+        "tests/QuickER.Tests.Integration/TcpRelay.cs",
+        "tests/QuickER.Tests.Integration/TcpRelayTests.cs"
       ],
       "covers": [
         "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_04_RepositoryContractCore.scriban",

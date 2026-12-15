@@ -207,6 +207,7 @@ internal static class TableRegistry
                 Runtime + "ConnectivityEfCoreMySqlRelayRuntimeTests.cs",
                 Runtime + "ConnectivityEfCoreOracleStatementRuntimeTests.cs",
                 "tests/QuickER.Tests.Integration/TcpRelay.cs",
+                "tests/QuickER.Tests.Integration/TcpRelayTests.cs",
             ],
             [
                 "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_04_RepositoryContractCore.scriban",
