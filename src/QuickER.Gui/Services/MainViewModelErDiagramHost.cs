@@ -1,4 +1,5 @@
 using System.Text.Json;
+using QuickER.Documents;
 using QuickER.Extensibility;
 using QuickER.Model;
 using QuickER.Provider;
@@ -60,6 +61,10 @@ public sealed class MainViewModelErDiagramHost : IErDiagramHost
     /// <inheritdoc />
     public void ReplaceQueries(IReadOnlyList<QueryDefinition> queries) =>
         _viewModel.ReplaceQueries(queries);
+
+    /// <inheritdoc />
+    public string QueriesSavedForm(IReadOnlyList<QueryDefinition> queries) =>
+        JsonStorageService.QueriesToJson(queries);
 
     /// <inheritdoc />
     public void ReplaceDiagram(ErDiagram diagram) => _viewModel.ReplaceDiagramFromModule(diagram);

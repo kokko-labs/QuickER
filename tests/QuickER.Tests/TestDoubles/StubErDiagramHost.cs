@@ -1,3 +1,4 @@
+using QuickER.Documents;
 using QuickER.Extensibility;
 using QuickER.Model;
 using QuickER.Provider;
@@ -86,6 +87,10 @@ internal sealed class StubErDiagramHost : IErDiagramHost
     /// <inheritdoc />
     public void ReplaceQueries(IReadOnlyList<QueryDefinition> queries) =>
         LastReplacedQueries = queries;
+
+    /// <inheritdoc />
+    public string QueriesSavedForm(IReadOnlyList<QueryDefinition> queries) =>
+        JsonStorageService.QueriesToJson(queries);
 
     /// <inheritdoc />
     public void ReplaceDiagram(ErDiagram diagram) => LastReplacedDiagram = diagram;

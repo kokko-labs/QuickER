@@ -329,8 +329,9 @@ Have one writing process at a time on a given diagram.
   Further writes while that dialog is open do not stack another confirmation: after it closes, the GUI checks the file once more.
   If the folder holding the diagram becomes briefly unreachable (a dropped network share or USB drive), the GUI keeps retrying the watch and, once the folder is back, picks up any change made in the meantime (the status bar says once that watching stopped and once that it resumed).
   A mouse gesture in progress (moving or resizing a table, or a rubber-band selection) is cancelled back to where it started on either path.
-  Dialogs that are already open (database sync, query definitions, and so on) are **not** closed, however: they still show the diagram as it was when they opened, so confirming one after a reload can act on stale content.
-  The confirmations of a target DBMS switch and of an import (a file, a database, or C# code) are the exception: if the diagram changed while one was open, confirming it does nothing, and QuickER says so (the switch in the status bar, an import in a dialog).
+  Dialogs that are already open (database sync and so on) are **not** closed, however: they still show the diagram as it was when they opened, so confirming one after a reload can act on stale content.
+  The confirmations of a target DBMS switch and of an import (a file, a database, or C# code), and the query definitions dialog, are the exception: if the diagram changed while one was open, confirming it does nothing, and QuickER says so (the switch in the status bar, the others in a dialog).
+  Confirming the query definitions dialog without changing any query does nothing, and says nothing.
   Run it again.
   Keeping diagram files under git is still recommended so changes stay reviewable.
 - **DiagramDocument validation.**

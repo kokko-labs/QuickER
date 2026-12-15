@@ -1425,6 +1425,15 @@ public class QueryItemViewModelTests
         (query["Parameters"]![0]!["AllowNull"] is not null).Should().Be(row.AllowNull);
         (query["Parameters"]![1]!["OmitWhen"] is not null).Should().Be(row.OmitWhen);
 
+        // 書き出した定義を開き直して何も変えずに書き出すと、保存の形が同じ（何も変えない OK が図を未保存にしない前提。
+        // QueryDefinitionCommandService は保存の形の前後で比べる）
+        var written = vm.ToModel();
+        var reopened = new QueryItemViewModel(written, entities).ToModel();
+        JsonStorageService
+            .QueriesToJson([reopened])
+            .Should()
+            .Be(JsonStorageService.QueriesToJson([written]));
+
         // 書き出した定義は、欄に関わる保存の前の規則（ページング・並び順・2 つの印）に断られない。
         // 並び順のある簡易 DSL の一覧を手動実装の件数へ切り替えた形（manual-count）も、隠れた並び順で止まらない
         QueryDefinitionRules

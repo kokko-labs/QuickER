@@ -150,10 +150,19 @@ public sealed class ErDiagramHostChatAdapter : IErDiagramChatHost
             }
 
             var diagram = _host.GetDiagram();
+            var before = _host.QueriesSavedForm(diagram.Queries);
             var outcome = QueryToolCore.SetQuery(diagram, args);
 
-            // 検証失敗時は ReplaceQueries を呼ばない（MCP 面と同一意味論の「全か無か」）
-            if (outcome.Success)
+            // 検証失敗時は ReplaceQueries を呼ばない（MCP 面と同一意味論の「全か無か」）。
+            // 同じ定義の upsert も呼ばない（呼ぶと図が未保存になる。MCP は同じ呼び出しで図のファイルを書かない）
+            if (
+                outcome.Success
+                && !string.Equals(
+                    _host.QueriesSavedForm(diagram.Queries),
+                    before,
+                    StringComparison.Ordinal
+                )
+            )
             {
                 _host.ReplaceQueries(diagram.Queries);
             }

@@ -63,6 +63,16 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **Generated DDL no longer has the `-- Generated at:` line** — The DDL that the GUI export, the MCP tool `generate_ddl` and the CLI `quicker ddl` write is still UTF-8 with a BOM, and the same diagram now always gives the same bytes, so the script can be compared in a diff.
 
+### Fixed
+
+#### Code generation dialog
+
+- **OK in the query definition dialog no longer marks the diagram as changed when no query changed, or overwrites a diagram that changed while it was open** — If the diagram is reloaded or edited by the built-in chat while the dialog is open, OK keeps the diagram as it is and says that your query changes were not applied.
+
+#### AI chat & MCP
+
+- **`set_query` in the built-in chat no longer marks the diagram as changed when the query is the same as before** — It now behaves like the MCP tool, which does not write the file.
+
 ## [0.8.0] - 2026-12-10
 
 Highlights of this release:

@@ -30,8 +30,18 @@
 - **DiagramRevision**：図の世代。確認の前後で図が変わったかの比較用（`src/QuickER.Gui/ViewModels/CLAUDE.md`「確認の間に変わった図」）。
 - GetDiagram / Providers / **TargetDbms** / AutoArrangeNewDiagram / ExecuteTool
 - **ReplaceDiagram**：方言採用＋履歴なし置換＋fit。DB 取込用。現在図と同一 Id のエンティティが無ければ全体を自動整列し、あれば（マージ取込）一致分のレイアウトを引き継いで新規分だけ `LayoutAppend` で追記配置する。
-- **ReplaceQueries**：差し替え＋AutoSave。
+- **ReplaceQueries**：差し替え＋AutoSave。ホストは比べずに必ず図を未保存にする（呼び出し側が変わったときだけ呼ぶ。下の「クエリの差し替えは変わったときだけ」）。
+- **QueriesSavedForm**：クエリの一覧の保存の形（図ファイルの直列化の文字列）。変わったかの比較用。
 - **ColumnRenamed** / **TargetDbmsChanged** イベント。
+
+## クエリの差し替えは変わったときだけ
+- `ReplaceQueries` を呼ぶ入口（クエリ定義ダイアログの `QueryDefinitionCommandService`・内蔵チャットの `set_query`＝`ErDiagramHostChatAdapter`・列リネームの追従）は、クエリの一覧が変わったときだけ呼ぶ。
+  - ダイアログと `set_query` は、`QueriesSavedForm` の前後を序数で比べて決める。正本は Document の `JsonStorageService.QueriesToJson`（`ToJson` と同じ直列化の設定）の 1 か所。MCP の変更系ツールが文書全体の `ToJson` の前後で何も変えない呼び出しを見分けるのと同じ答えになる。
+  - 列リネームの追従（`QueryConditionRenameFollower`）は、条件を実際に書き換えたときだけ呼ぶ。書き換えるのが条件だけなので、条件の序数の比較で保存の形の比較と同じ答えになる。
+  - 前の形は操作の前に文字列で写す。`GetDiagram` の一覧はホストの定義を共有し、列リネームの追従がその場で条件を書き換えるので、参照を控えると後で比べる相手も動く。
+  - 生 SQL の辞書の方言の並びだけが違う一覧は「変わった」とみなす（保存すると並びが変わる）。
+- 外すと、何も変えない OK・今と同じ定義の `set_query` が図を未保存にし、MCP は書かない同じ呼び出しで GUI と MCP の答えが割れる。比べ方を入口ごとに写すと、保存の項目を足したときに 1 か所だけ取り残される。
+- ガード：`QueryDefinitionCommandServiceTests`（行 `unchanged-ok-unchanged-diagram`・`unchanged-ok-rewritten-in-place`・`reordered-ok-unchanged-diagram`。ダイアログの手 × 開いている間の図の変化の全部の組）・`QueriesSavedFormTests`（保存の項目ごとの行で、文書全体の直列化と同じ答えで見分け、文書の中のクエリの部分と同じ JSON を作る）・`ToolScenarioTests`（行 `no-op-set-query-same-definition-does-not-write`＝2 つのホストで図を変えない）・`QueryItemViewModelTests.Fields_ShownAndWrittenOnlyWhenUsable`（書き出した定義を開き直して書き出すと同じ保存の形）。mutation 実証済み。
 
 ## 列リネームのクエリ条件追従
 - `QueryConditionRenameFollower` が列リネーム時の DSL 条件を追従させる。Initialize で購読し、条件を実際に書き換えたときだけ `ReplaceQueries` を呼ぶ。購読者はこのフォロワーだけ。

@@ -501,6 +501,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 
 - **フィーチャーモジュール方式：Gui は機能の型を知らず、依存は「プラグイン → 契約 ← ホスト」、`FeatureToolbarItem` の BeginsGroup は起動時のみ反映**：機能プロジェクトが Gui に混ざる／実行中に変えても折返しが変わらない。→ `src/QuickER.Extensibility/CLAUDE.md`「フィーチャーモジュール方式」「FeatureToolbarItem」
 - **`IErDiagramHost` の能力と、列リネーム時のクエリ条件追従（`QueryConditionRenameFollower`、読めない新名は書き換えない）**：機能側が図を壊す／Undo で条件が戻らない。→ `src/QuickER.Extensibility/CLAUDE.md`「IErDiagramHost」「列リネームのクエリ条件追従」
+- **`ReplaceQueries` は、クエリの一覧が変わったときだけ呼ぶ（クエリ定義ダイアログと内蔵チャットの `set_query` は保存の形＝`IErDiagramHost.QueriesSavedForm`、正本は `JsonStorageService.QueriesToJson` の前後で比べ、列リネームの追従は条件を書き換えたときだけ）**：何も変えない OK・同じ定義の `set_query` が図を未保存にし、ファイルを書かない MCP と答えが割れる。比べ方を写すと保存の項目を足したときに 1 か所だけ取り残される。→ `src/QuickER.Extensibility/CLAUDE.md`「クエリの差し替えは変わったときだけ」
 - **同梱構成は `IncludeDbToolModules` / `IncludeAiModules` / `IncludeCodeGenModules` で独立に外せる**：外した構成で依存が残る。→ `src/QuickER.Extensibility/CLAUDE.md`「同梱構成」
 - **接続プロファイルの暗号ファイルは「消すのは JSON の書き込みの前・書くのは後」**：新しい接続先と古いパスワードの組が残り、前の接続先の資格情報を別のサーバーへ送る。→ `src/QuickER.Db.UI/CLAUDE.md`「接続プロファイルの暗号ファイルの順序」
 - **接続ダイアログは同期モードで方言を固定して一覧も固定の方言だけにし、接続テスト中は確定できず、ストアの失敗で一覧をディスクの実体どおりに保つ。DB 取込は世代が同じときだけ図を置き換え、同期のダイアログは確認を断ったら実行器を呼ばない**：固定した方言と違う接続先へ DDL を流す・画面に出ていない別方言のプロファイルの名前を変える・読めなかった一覧や開いた後にほかのプロセスが保存した同名から同じ名前のプロファイルを 2 つ作る・壊れたファイルを黙って空で出す・確認の間の変更を古い取込結果で上書きする・取り直せなかった古いスクリプトを流す・取り直せなかった同期を一致したと見せて閉じる。→ `src/QuickER.Db.UI/CLAUDE.md`「ダイアログとコマンドの状態の不変条件」
