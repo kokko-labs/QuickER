@@ -563,6 +563,9 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
   - `IncludeGraph()` の閉包の辺
   - OpenAPI の `EntityShape.Children`（保存の応答の列の値）
 - 印のある子方向は `[NavigationReference]` の `cascade` と `isParentReference` がどちらも false になる。グラフ保存・カスケード削除・`MarkAdded(includeChildren: true)`・`IncludeGraph()` は辿らず、Include（`IsParentReference` と `IsCollection` だけを読む）だけが子として読む。
+- その親の側の **グラフ保存で自分を所有する親か**は、`NavigationInfo.IsGraphSaveParent` の 1 か所が決める（親参照で、リレーションに同じ印が無い。子方向はいつも偽）。読み手は型付き `ParentModel` の判定（`ResolveTypedParentModelTypeName`）で、`IsParentReference` を数えない。
+  - 印のあるリレーションの子方向は EditModel に載らないので、その親は子の基底の `ParentModel` を一度も設定しない。数えると、所有する親 1 つと印のあるマスタ参照を持つ子に型付き版が出ず（候補が 2 つ）、印のある親だけを持つ子に決して設定されない親の型の版が出る。
+  - ガード：`CodegenCaseTests` の行 `code-editmodel-typed-parent-model-for-unambiguous-parents`（invoice ← invoice_line → tax_code〔印つき〕で型付き版が出て、実行で所有する親を指す）・`code-navigation-excluded-from-graph-save`（印のある 1 対多・1 対 1 の子に型付き版が出ず、印の無い子には出る）。mutation 実証済み（判定を `IsParentReference` へ戻す・印を無視する）
 - 写すと何が起きるか：
   - EditModel に載せると、保存しない子を編集できるように見える。親参照の腕で書いて、コンパイルもできない。
   - 閉包の辺を写すと、`IncludeGraph()` が保存しない子を読む。
@@ -631,8 +634,12 @@ SQL 側（動的 SQL・`--` コメント・型文字列・名前の入口検証�
 - XmlDoc の定型文へ載る名前は、専用の `*XmlDoc` フィールドで XML エスケープする
   - `CSharpClassModel.TableNameXmlDoc` / `CSharpPropertyModel.ColumnNameXmlDoc` / `CSharpValueObjectModel.ColumnNameXmlDoc` / `CSharpEditModelClassModel.TableNameXmlDoc` / `CSharpSyncTableModel.TableNameXmlDoc`
   - テンプレートの `*_xml_doc` 参照サイトは 6 か所（`_01` VO・`_02` Entity とプロパティ・`_03` EditModel・`_07` インメモリシーダー・`_10` 同期記述子）。インメモリのシーダー（`_07`）と同期記述子（`_10`）の 2 か所だけは、説明が無いときのフォールバックでなく無条件文
+- ナビゲーションの summary は `CSharpNavigationModel` の 3 つ（`TargetDescriptionXmlDoc`・`TargetTableNameXmlDoc`・`ForeignKeyColumnXmlDoc`）を、`_00` の関数 `navigation_doc_label`（相手の表の説明、無ければ `The {表} table`）と `navigation_doc_link`（`, linked by the {列} column`）が組む
+  - 固定文はこの 2 つの関数にだけ書き、`_02` の Entity と `_03` の EditModel の 3 腕（子コレクション・単一子・親参照）の 4 か所が呼ぶ。3 つの値は Entity と EditModel が同じ `NavigationXmlDoc` から入れる
+  - 外部キーの列は、表ごとに Entity に出る全部のナビゲーション（印のある子方向・自己参照を含む）を相手の表で数え、2 つ以上のときだけ添える（`MarkSharedTargetTables` の 1 か所）。EditModel の側で数え直すと、印のある子方向が抜けた EditModel だけ同じプロパティの文が割れる
+  - 列は 1 本だけ。複合の外部キーはナビゲーションを作らない（`NavigableRelationshipKind.Composite`）
 - C# リテラル用のエスケープを XmlDoc へ流用すると、`<` が生のまま残って CS1570 になる。生のまま流すと、U+2028 で `///` 行を抜けて任意の C# を注入できる
-- ガード：`CodegenCaseTests` の行 `code-xmldoc-name-angle-bracket-fallback`（説明フォールバックの Entity クラス・Entity プロパティ・値オブジェクト・EditModel クラス・インメモリのシーダーの XmlDoc の完全一致）・`code-xmldoc-stream-accessor-name-angle-bracket`（Stream アクセサの契約・ファイル糖衣の定型文）。どちらもコンパイルし、CS1570 は警告 0 の判定が拾う
+- ガード：`CodegenCaseTests` の行 `code-xmldoc-name-angle-bracket-fallback`（説明フォールバックの Entity クラス・Entity プロパティ・値オブジェクト・EditModel クラス・インメモリのシーダーの XmlDoc の完全一致）・`code-xmldoc-stream-accessor-name-angle-bracket`（Stream アクセサの契約・ファイル糖衣の定型文）・`code-xmldoc-navigation-table-name-fallback`（説明の無い相手の表の名前）・`code-xmldoc-navigation-target-description`（説明の XML エスケープと改行の畳み込み・4 腕の種類）・`code-xmldoc-navigation-same-target-foreign-key-column`（外部キーの列の句の数え方）。どれもコンパイルし、CS1570 は警告 0 の判定が拾う。ナビゲーションの 3 行は mutation 実証済み（ラベル・フォールバック・句・数え方・自己参照・2 つのエスケープ・腕の文）
 
 ### 名前の制御文字の生成前診断
 

@@ -2147,6 +2147,15 @@ internal static partial class CodegenCases
                     "自己参照の子の ParentModel が親の CategoryEditModel にならない"
                 );
 
+                var invoice = Text_New(assembly, "InvoiceEditModel");
+                var invoiceLine = Text_New(assembly, "InvoiceLineEditModel");
+                Text_Add(invoice, "InvoiceLines", invoiceLine);
+                Text_Expect(
+                    problems,
+                    ReferenceEquals(ProbeKit.Get(invoiceLine, "ParentModel"), invoice),
+                    "印のあるマスタ参照を持つ明細の ParentModel が、所有する親の InvoiceEditModel にならない"
+                );
+
                 return problems;
             }
         );
@@ -2901,7 +2910,7 @@ internal static partial class CodegenCases
             TextRow(
                 "code-navigation-excluded-from-graph-save",
                 "グラフ保存の対象にしない印の子方向（1 対多の orders・1 対 1 の customer_profiles）は属性の cascade が false で、EditModel・Mapper・IncludeGraph の閉包に出ず、"
-                    + "除外列の取り除きは歩き、多対多の印は効かない（印の無い notes は今までどおりカスケードの子）",
+                    + "除外列の取り除きは歩き、多対多の印は効かず、印の子の EditModel に型付き ParentModel が出ない（印の無い notes は今までどおりカスケードの子で、型付き ParentModel を持つ）",
                 Text_GraphSaveExclusionDiagram,
                 Text_GraphSaveExclusionOptions(),
                 code:
@@ -2938,6 +2947,15 @@ internal static partial class CodegenCases
                     NoMember("CustomerEditModel", "CustomerProfile"),
                     Member("CustomerEditModel", "Notes"),
                     Member("OrderEditModel", "Customer"),
+                    // 型付き ParentModel はグラフ保存で所有する親だけを数える（印のある関係だけを親に持つ子には出ない）
+                    NoMember("OrderEditModel", "ParentModel"),
+                    NoMember("CustomerProfileEditModel", "ParentModel"),
+                    Member(
+                        "NoteEditModel",
+                        "ParentModel",
+                        "CustomerEditModel? ParentModel { get; }",
+                        modifiers: "public new"
+                    ),
                     CallArguments(
                         "CustomerMapper",
                         "ApplyToEntity",
@@ -3581,6 +3599,14 @@ internal static partial class CodegenCases
                     NoMember("LineItemEditModel", "ParentModel"),
                     Text_NoTypedParentModelOf("SalesOrderEditModel"),
                     Text_NoTypedParentModelOf("ProductEditModel"),
+                    // 印のあるマスタ参照（tax_code）は数えず、所有する親 invoice の型付き版が出る
+                    Member(
+                        "InvoiceLineEditModel",
+                        "ParentModel",
+                        "InvoiceEditModel? ParentModel { get; }",
+                        modifiers: "public new"
+                    ),
+                    Text_NoTypedParentModelOf("TaxCodeEditModel"),
                 ],
                 exec: [Text_TypedParentModels()]
             ),
@@ -4088,7 +4114,10 @@ internal static partial class CodegenCases
         };
     }
 
-    /// <summary>CSharpCodeGenerationServiceTests.Generate_EditModel_ShouldEmitTypedParentModelForUnambiguousParents の図（1 対 1・自己参照・複数親）</summary>
+    /// <summary>
+    /// CSharpCodeGenerationServiceTests.Generate_EditModel_ShouldEmitTypedParentModelForUnambiguousParents の図（1 対 1・自己参照・複数親と、
+    /// 所有する親 invoice とグラフ保存の対象にしない印のあるマスタ参照 tax_code を持つ invoice_line）
+    /// </summary>
     private static ErDiagram Text_TypedParentDiagram()
     {
         var ownerPk = Service_Column("profile_owner_id", "int", primaryKey: true);
@@ -4114,13 +4143,26 @@ internal static partial class CodegenCases
             lineOrderFk,
             lineProductFk
         );
+        var invoicePk = Service_Column("invoice_id", "int", primaryKey: true);
+        var taxCodePk = Service_Column("tax_code_id", "int", primaryKey: true);
+        var invoiceLineInvoiceFk = Service_Column("invoice_id", "int", foreignKey: true);
+        var invoiceLineTaxCodeFk = Service_Column("tax_code_id", "int", foreignKey: true);
+        var invoice = Service_Entity("invoice", invoicePk);
+        var taxCode = Service_Entity("tax_code", taxCodePk);
+        var invoiceLine = Service_Entity(
+            "invoice_line",
+            Service_Column("invoice_line_id", "int", primaryKey: true),
+            invoiceLineInvoiceFk,
+            invoiceLineTaxCodeFk
+        );
 
         static Relationship Link(
             RelationshipType type,
             Entity source,
             Entity target,
             Column principal,
-            Column dependent
+            Column dependent,
+            bool excludeFromGraphSave = false
         ) =>
             new()
             {
@@ -4129,17 +4171,45 @@ internal static partial class CodegenCases
                 SourceEntityId = source.Id,
                 TargetEntityId = target.Id,
                 ColumnPairs = [new(principal.Id, dependent.Id)],
+                ExcludeFromGraphSave = excludeFromGraphSave,
             };
 
         return new ErDiagram
         {
-            Entities = [owner, profile, category, salesOrder, product, lineItem],
+            Entities =
+            [
+                owner,
+                profile,
+                category,
+                salesOrder,
+                product,
+                lineItem,
+                invoice,
+                taxCode,
+                invoiceLine,
+            ],
             Relationships =
             [
                 Link(RelationshipType.OneToOne, owner, profile, ownerPk, profileFk),
                 Link(RelationshipType.OneToMany, category, category, categoryPk, categoryParentFk),
                 Link(RelationshipType.OneToMany, salesOrder, lineItem, salesOrderPk, lineOrderFk),
                 Link(RelationshipType.OneToMany, product, lineItem, productPk, lineProductFk),
+                Link(
+                    RelationshipType.OneToMany,
+                    invoice,
+                    invoiceLine,
+                    invoicePk,
+                    invoiceLineInvoiceFk
+                ),
+                // マスタ参照：印があるので tax_code は invoice_line を所有しない（型付き ParentModel の親候補に数えない）
+                Link(
+                    RelationshipType.OneToMany,
+                    taxCode,
+                    invoiceLine,
+                    taxCodePk,
+                    invoiceLineTaxCodeFk,
+                    excludeFromGraphSave: true
+                ),
             ],
         };
     }
