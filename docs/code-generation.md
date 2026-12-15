@@ -160,6 +160,9 @@ Two one-to-many relationships in opposite directions do not clash and keep their
 Two foreign keys that join the same child column to the same parent column are the same foreign key defined twice, and role names cannot tell them apart.
 Generation stops with an error that names both constraints; delete one of them.
 
+The XML documentation comment of a navigation property shows the description of the table at the other end, or `The {table} table` when that table has none, followed by the kind of navigation in parentheses.
+When a table has two or more navigations to the same table, the parentheses also name the foreign-key column, as in `The users table (reference to the parent side, linked by the entry_user_id column)`.
+
 ### Logical constraints
 
 A relationship or unique constraint marked logical in the diagram (see [Logical constraints](database.md#logical-constraints)) is generated like a real one: it gets the same navigations, `Include` and graph save.
@@ -1357,6 +1360,11 @@ Edit models do not get the excluded navigation, for two reasons.
 An edit model mirrors one save unit of a screen, so a child the save never writes must not look editable there.
 A read-only copy would add generated code that still looks like an editable edit model, and the mapper's change tracking and `AcceptSaved` would have to treat it as a third kind of navigation.
 Read such children through the entity's navigation after an `Include`.
+
+For the same reason, the parent of an excluded relationship never becomes the child edit model's `ParentModel`.
+The typed `ParentModel` of a concrete edit model counts only the parents that own the row in graph save.
+A line that belongs to one invoice and also references a tax code through an excluded relationship gets a typed `ParentModel` of the invoice's edit model type.
+An edit model whose only parent relationship is excluded gets no typed `ParentModel`.
 
 ## Save hooks (ISaveHook)
 
@@ -3015,7 +3023,7 @@ Repeat the type parameter list on your part (`public abstract partial class Edit
 
 The edit model surface is the generic layer alone.
 The non-generic plumbing underneath it is typed as the runtime base, so a reference it hands back does not see a member you added, the untyped `ParentModel` for one, and reaching it needs a cast to the concrete edit model.
-Concrete edit models generate a typed `ParentModel` that hides the untyped one wherever the parent type is unambiguous, so this comes up mainly in code written against the base.
+Concrete edit models generate a typed `ParentModel` that hides the untyped one wherever the type of the parent that owns the row in graph save is unambiguous (see [Children the graph save does not follow](#children-the-graph-save-does-not-follow)), so this comes up mainly in code written against the base.
 
 A read-write instance property added to the `EntityBase` partial is **not a column** for the QuickER repositories, the in-memory store, and the value comparisons.
 A property is a column only when it carries `[Column]`, which the generator puts on every generated column property.

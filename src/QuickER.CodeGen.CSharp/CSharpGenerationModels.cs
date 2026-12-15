@@ -688,6 +688,15 @@ internal sealed class CSharpNavigationModel
     /// <summary>親（参照される側）への参照かどうか</summary>
     public required bool IsParentReference { get; init; }
 
+    /// <summary>グラフ保存で自分を所有する親への参照か（親参照で、リレーションにグラフ保存の対象にしない印が無い。EditModel のナビゲーションでだけ設定）</summary>
+    /// <remarks>
+    /// <para>
+    /// 型付き <c>ParentModel</c> の判定（<c>CSharpGenerationModelBuilder.ResolveTypedParentModelTypeName</c>）が読む。
+    /// 印のあるリレーションの親は、その子方向が EditModel に載らないので、子の基底の <c>ParentModel</c> を設定しない。
+    /// </para>
+    /// </remarks>
+    public bool IsGraphSaveParent { get; init; }
+
     /// <summary>カスケード保存/削除の対象か（子方向で、リレーションにグラフ保存の対象にしない印が無い）</summary>
     public required bool Cascade { get; init; }
 
@@ -702,6 +711,27 @@ internal sealed class CSharpNavigationModel
 
     /// <summary>リレーションが論理の外部キー（DB に作らない）か（Entity のナビゲーションでだけ設定）</summary>
     public bool IsLogical { get; init; }
+
+    /// <summary>XmlDoc の summary に載せる相手の表の説明（XML エスケープ済み・改行は空白 1 つへ畳む。説明が無ければ空）</summary>
+    /// <remarks>
+    /// <para>
+    /// テンプレートの関数 <c>navigation_doc_label</c> が読み、空なら <see cref="TargetTableNameXmlDoc"/> から <c>The {表} table</c> を組む。
+    /// Entity と EditModel は同じナビゲーションの情報から同じ値を入れる。
+    /// </para>
+    /// </remarks>
+    public string TargetDescriptionXmlDoc { get; init; } = string.Empty;
+
+    /// <summary>XmlDoc の summary に載せる相手の表の名前（XML エスケープ済み）</summary>
+    public string TargetTableNameXmlDoc { get; init; } = string.Empty;
+
+    /// <summary>XmlDoc の summary に添える外部キーの列の名前（XML エスケープ済み。この表に同じ相手の表へのナビゲーションがほかに無ければ空）</summary>
+    /// <remarks>
+    /// <para>
+    /// テンプレートの関数 <c>navigation_doc_link</c> が読み、空でなければ <c>, linked by the {列} column</c> を括弧の中へ足す。
+    /// 列は子の表の外部キーの列で、親参照でも子方向でも同じ。数え方は <c>CSharpGenerationModelBuilder.MarkSharedTargetTables</c> を見る。
+    /// </para>
+    /// </remarks>
+    public string ForeignKeyColumnXmlDoc { get; init; } = string.Empty;
 
     /// <summary>表示用の型名（コレクションなら要素型を包んだ表記）</summary>
     public required string DisplayTypeName { get; init; }
@@ -1030,7 +1060,7 @@ internal sealed class CSharpEditModelClassModel
     /// <summary>カスケード対象（子方向）のナビゲーションを持つかどうか</summary>
     public required bool HasCascadeNavigations { get; init; }
 
-    /// <summary>親モデルの型が一意に定まるときの型付き ParentModel の型名（定まらない場合は null＝基底の EditModelBase? のみ）</summary>
+    /// <summary>グラフ保存で所有する親の型が一意に定まるときの型付き ParentModel の型名（定まらない場合は null＝基底の EditModelBase? のみ）</summary>
     public string? TypedParentModelTypeName { get; init; }
 
     /// <summary>

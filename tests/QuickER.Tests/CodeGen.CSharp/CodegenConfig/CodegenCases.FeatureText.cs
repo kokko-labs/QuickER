@@ -1368,6 +1368,120 @@ internal static partial class CodegenCases
             ],
         };
 
+    /// <summary>子の列 <paramref name="childColumn"/> から親の主キーへのリレーション（ナビゲーションの XmlDoc の行の図）</summary>
+    private static Relationship FeatureText_NavigationLink(
+        Entity parent,
+        Entity child,
+        string childColumn,
+        RelationshipType type = RelationshipType.OneToMany,
+        bool excludeFromGraphSave = false
+    ) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            SourceEntityId = parent.Id,
+            TargetEntityId = child.Id,
+            Type = type,
+            ColumnPairs =
+            [
+                new RelationshipColumnPair(
+                    parent.Columns.Single(column => column.IsPrimaryKey).Id,
+                    child.Columns.Single(column => column.Name == childColumn).Id
+                ),
+            ],
+            ExcludeFromGraphSave = excludeFromGraphSave,
+        };
+
+    /// <summary>
+    /// 相手の表の説明を持つナビゲーションの図（customers → orders の 1 対多・customers → customer_profiles の 1 対 1。
+    /// customers の説明は <c>&amp;</c> と改行、orders の説明は「.」で終わり、customer_profiles の説明は <c>&lt;</c> <c>&gt;</c> を含む）
+    /// </summary>
+    private static ErDiagram FeatureText_NavigationDescriptionDiagram()
+    {
+        var customers = Service_Entity(
+            "customers",
+            Service_Column("customer_id", "int", primaryKey: true)
+        );
+        customers.Description = "Customer master & partners\nsecond line";
+        var orders = Service_Entity(
+            "orders",
+            Service_Column("order_id", "int", primaryKey: true),
+            Service_Column("customer_id", "int", foreignKey: true)
+        );
+        orders.Description = "Orders placed by customers.";
+        var profiles = Service_Entity(
+            "customer_profiles",
+            Service_Column("profile_id", "int", primaryKey: true),
+            Service_Column("customer_id", "int", foreignKey: true)
+        );
+        profiles.Description = "Profile <data>";
+
+        return new ErDiagram
+        {
+            Entities = [customers, orders, profiles],
+            Relationships =
+            [
+                FeatureText_NavigationLink(customers, orders, "customer_id"),
+                FeatureText_NavigationLink(
+                    customers,
+                    profiles,
+                    "customer_id",
+                    RelationshipType.OneToOne
+                ),
+            ],
+        };
+    }
+
+    /// <summary>
+    /// 同じ相手の表へのナビゲーションが 2 つ以上ある図（orders が users を 2 本・stores を 2 本〔pickup_store_id は印つき〕・customers を 1 本で参照し、
+    /// employees が自分を 2 本で参照する。説明はどの表にも無い）
+    /// </summary>
+    private static ErDiagram FeatureText_NavigationSameTargetDiagram()
+    {
+        var customers = Service_Entity(
+            "customers",
+            Service_Column("customer_id", "int", primaryKey: true)
+        );
+        var users = Service_Entity("users", Service_Column("user_id", "int", primaryKey: true));
+        var stores = Service_Entity("stores", Service_Column("store_id", "int", primaryKey: true));
+        var orders = Service_Entity(
+            "orders",
+            Service_Column("order_id", "int", primaryKey: true),
+            Service_Column("customer_id", "int", foreignKey: true),
+            Service_Column("entry_user_id", "int", foreignKey: true),
+            Service_Column("approved_user_id", "int", nullable: true, foreignKey: true),
+            Service_Column("home_store_id", "int", foreignKey: true),
+            Service_Column("pickup_store_id", "int", nullable: true, foreignKey: true)
+        );
+        var employees = Service_Entity(
+            "employees",
+            Service_Column("employee_id", "int", primaryKey: true),
+            Service_Column("manager_id", "int", nullable: true, foreignKey: true),
+            Service_Column("mentor_id", "int", nullable: true, foreignKey: true)
+        );
+
+        return new ErDiagram
+        {
+            Entities = [customers, users, stores, orders, employees],
+            Relationships =
+            [
+                FeatureText_NavigationLink(customers, orders, "customer_id"),
+                FeatureText_NavigationLink(users, orders, "entry_user_id"),
+                FeatureText_NavigationLink(users, orders, "approved_user_id"),
+                FeatureText_NavigationLink(stores, orders, "home_store_id"),
+                // 印のある子方向は EditModel に載らないので、StoreEditModel には orders へのナビゲーションが 1 つだけ見える
+                FeatureText_NavigationLink(
+                    stores,
+                    orders,
+                    "pickup_store_id",
+                    excludeFromGraphSave: true
+                ),
+                FeatureText_NavigationLink(employees, employees, "manager_id"),
+                FeatureText_NavigationLink(employees, employees, "mentor_id"),
+            ],
+        };
+    }
+
     private static IEnumerable<ScenarioRow<CodegenCase>> FeatureTextXmlDocRows()
     {
         var plain = new CodeGenerationOptions { RootNamespace = "Sample.Domain" };
@@ -1468,6 +1582,123 @@ internal static partial class CodegenCases
                 ],
                 compile: true
             ),
+            // ナビゲーションの summary は相手の表の説明（XML エスケープ・改行は空白 1 つ・「.」で終わる説明は手を加えない）と、
+            // 括弧の中の種類（Entity・EditModel の 3 腕）。同じ相手の表へのナビゲーションが 1 つの表には外部キーの句が付かない
+            FeatureTextRow(
+                "code-xmldoc-navigation-target-description",
+                XmlDocClass,
+                "ナビゲーションの summary は相手の表の説明と括弧の中の種類を載せる（Entity と EditModel の子コレクション・単一子・親参照）",
+                FeatureText_NavigationDescriptionDiagram,
+                plain,
+                code:
+                [
+                    XmlDocOwners(
+                        "summary",
+                        "Orders placed by customers. (child collection)",
+                        ["CustomerEntity.Orders"]
+                    ),
+                    XmlDocOwners(
+                        "summary",
+                        "Orders placed by customers. (child collection; this model is set as each element's ParentModel).",
+                        ["CustomerEditModel.Orders"]
+                    ),
+                    XmlDocOwners(
+                        "summary",
+                        "Profile &lt;data&gt; (single child)",
+                        ["CustomerEntity.CustomerProfile"]
+                    ),
+                    XmlDocOwners(
+                        "summary",
+                        "Profile &lt;data&gt; (single child; this model is set as the child's ParentModel).",
+                        ["CustomerEditModel.CustomerProfile"]
+                    ),
+                    XmlDocOwners(
+                        "summary",
+                        "Customer master &amp; partners second line (reference to the parent side)",
+                        ["CustomerProfileEntity.Customer", "OrderEntity.Customer"]
+                    ),
+                    XmlDocOwners(
+                        "summary",
+                        "Customer master &amp; partners second line (reference to the parent side).",
+                        ["CustomerProfileEditModel.Customer", "OrderEditModel.Customer"]
+                    ),
+                ],
+                compile: true
+            ),
+            // 同じ相手の表へのナビゲーションが 2 つ以上ある表では、括弧の中に外部キーの列を添える。数えるのは Entity の全部の
+            // ナビゲーション（印のある子方向を含む）で、EditModel に 1 つしか載らない stores も Entity と同じ句を持つ。
+            // 自己参照 2 本も数え、1 本だけの customers には付かない
+            FeatureTextRow(
+                "code-xmldoc-navigation-same-target-foreign-key-column",
+                XmlDocClass,
+                "同じ表へのナビゲーションが 2 つ以上ある表のナビゲーションの summary は外部キーの列を添える（子の側・親の側・自己参照・印のある片方）",
+                FeatureText_NavigationSameTargetDiagram,
+                plain,
+                code:
+                [
+                    XmlDocOwners(
+                        "summary",
+                        "The users table (reference to the parent side, linked by the entry_user_id column)",
+                        ["OrderEntity.EntryUser"]
+                    ),
+                    XmlDocOwners(
+                        "summary",
+                        "The users table (reference to the parent side, linked by the entry_user_id column).",
+                        ["OrderEditModel.EntryUser"]
+                    ),
+                    XmlDocOwners(
+                        "summary",
+                        "The users table (reference to the parent side, linked by the approved_user_id column)",
+                        ["OrderEntity.ApprovedUser"]
+                    ),
+                    XmlDocOwners(
+                        "summary",
+                        "The orders table (child collection, linked by the entry_user_id column)",
+                        ["UserEntity.OrdersByEntryUser"]
+                    ),
+                    XmlDocOwners(
+                        "summary",
+                        "The orders table (child collection, linked by the approved_user_id column; this model is set as each element's ParentModel).",
+                        ["UserEditModel.OrdersByApprovedUser"]
+                    ),
+                    XmlDocOwners(
+                        "summary",
+                        "The orders table (child collection, linked by the pickup_store_id column)",
+                        ["StoreEntity.OrdersByPickupStore"]
+                    ),
+                    XmlDocOwners(
+                        "summary",
+                        "The orders table (child collection, linked by the home_store_id column; this model is set as each element's ParentModel).",
+                        ["StoreEditModel.OrdersByHomeStore"]
+                    ),
+                    XmlDocOwners(
+                        "summary",
+                        "The stores table (reference to the parent side, linked by the pickup_store_id column).",
+                        ["OrderEditModel.PickupStore"]
+                    ),
+                    XmlDocOwners(
+                        "summary",
+                        "The employees table (child collection, linked by the manager_id column)",
+                        ["EmployeeEntity.EmployeesByManager"]
+                    ),
+                    XmlDocOwners(
+                        "summary",
+                        "The employees table (child collection, linked by the mentor_id column; this model is set as each element's ParentModel).",
+                        ["EmployeeEditModel.EmployeesByMentor"]
+                    ),
+                    XmlDocOwners(
+                        "summary",
+                        "The customers table (reference to the parent side)",
+                        ["OrderEntity.Customer"]
+                    ),
+                    XmlDocOwners(
+                        "summary",
+                        "The orders table (child collection; this model is set as each element's ParentModel).",
+                        ["CustomerEditModel.Orders"]
+                    ),
+                ],
+                compile: true
+            ),
         ];
     }
 
@@ -1532,6 +1763,55 @@ internal static partial class CodegenCases
                     "summary",
                     "Seeds sample data for it&lt;ems.",
                     ["InMemorySampleData.SeedItEmEntity"]
+                ),
+            ],
+            compile: true
+        );
+
+        // 説明の無い相手の表のナビゲーションの summary は、XML エスケープした表の名前から The {表} table を組む
+        yield return FeatureTextRow(
+            "code-xmldoc-navigation-table-name-fallback",
+            NameTrustClass,
+            "説明の無い相手の表のナビゲーションの summary は、エスケープした表の名前で The {表} table を載せる",
+            () =>
+            {
+                var items = Service_Entity(
+                    "it<ems",
+                    Service_Column("it<em_id", "int", primaryKey: true)
+                );
+                var lines = Service_Entity(
+                    "li<nes",
+                    Service_Column("li<ne_id", "int", primaryKey: true),
+                    Service_Column("it<em_id", "int", foreignKey: true)
+                );
+                return new ErDiagram
+                {
+                    Entities = [items, lines],
+                    Relationships = [FeatureText_NavigationLink(items, lines, "it<em_id")],
+                };
+            },
+            new CodeGenerationOptions { RootNamespace = "Sample.Domain" },
+            code:
+            [
+                XmlDocOwners(
+                    "summary",
+                    "The li&lt;nes table (child collection)",
+                    ["ItEmEntity.LiNes"]
+                ),
+                XmlDocOwners(
+                    "summary",
+                    "The li&lt;nes table (child collection; this model is set as each element's ParentModel).",
+                    ["ItEmEditModel.LiNes"]
+                ),
+                XmlDocOwners(
+                    "summary",
+                    "The it&lt;ems table (reference to the parent side)",
+                    ["LiNeEntity.ItEm"]
+                ),
+                XmlDocOwners(
+                    "summary",
+                    "The it&lt;ems table (reference to the parent side).",
+                    ["LiNeEditModel.ItEm"]
                 ),
             ],
             compile: true

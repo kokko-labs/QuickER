@@ -911,7 +911,7 @@ public abstract class EditModelBaseCore
     private EditModelBaseCore? _parentModel;
 
     /// <summary>Gets the parent edit model that holds this element as a child (set via either a collection or a single reference; null when not owned or at the root).</summary>
-    /// <remarks>In concrete classes where the parent type is unambiguous, a typed ParentModel with the same name is generated and hides this property.</remarks>
+    /// <remarks>In concrete classes whose owning parent type is unambiguous, a typed ParentModel with the same name is generated and hides this property. Only parents that own the row in graph save count: a relationship excluded from graph save never sets this property.</remarks>
     public EditModelBaseCore? ParentModel => _parentModel;
 
     /// <summary>Sets the parent model reference and raises the <see cref="ParentModel"/> change notification only when it changes (called by the owning setter or collection).</summary>
@@ -4461,7 +4461,7 @@ public sealed partial class {{ item.class_name }} : EditModelBase<{{ item.class_
 {{ for navigation in item.navigations }}{{ if navigation.cascade && navigation.is_collection }}    /// <summary>Backing field for the {{ navigation.property_name }} child collection.</summary>
     private {{ navigation.display_type_name }} {{ navigation.field_name }}{{ navigation.initializer }}
 
-    /// <summary>{{ navigation.property_name }} navigation property (child collection; this model is set as each element's ParentModel).</summary>
+    /// <summary>{{ navigation_doc_label navigation }} (child collection{{ navigation_doc_link navigation }}; this model is set as each element's ParentModel).</summary>
     public {{ navigation.display_type_name }} {{ navigation.property_name }}
     {
         get => GetChildren({{ navigation.field_name }});
@@ -4470,7 +4470,7 @@ public sealed partial class {{ item.class_name }} : EditModelBase<{{ item.class_
 {{ else if navigation.cascade }}    /// <summary>Backing field for the single {{ navigation.property_name }} child.</summary>
     private {{ navigation.display_type_name }} {{ navigation.field_name }};
 
-    /// <summary>{{ navigation.property_name }} navigation property (single child; this model is set as the child's ParentModel).</summary>
+    /// <summary>{{ navigation_doc_label navigation }} (single child{{ navigation_doc_link navigation }}; this model is set as the child's ParentModel).</summary>
     public {{ navigation.display_type_name }} {{ navigation.property_name }}
     {
         get => {{ navigation.field_name }};
@@ -4487,7 +4487,7 @@ public sealed partial class {{ item.class_name }} : EditModelBase<{{ item.class_
             OnPropertyChanged(nameof({{ navigation.property_name }}));
         }
     }
-{{ else }}    /// <summary>{{ navigation.property_name }} navigation property (reference to the parent side).</summary>
+{{ else }}    /// <summary>{{ navigation_doc_label navigation }} (reference to the parent side{{ navigation_doc_link navigation }}).</summary>
     /// <remarks>
     /// The load fills it from the entity's parent reference (a parent loaded with Include, such as a named query that
     /// includes it) and leaves it null when the entity holds none. Within one load, rows that refer to the same parent share

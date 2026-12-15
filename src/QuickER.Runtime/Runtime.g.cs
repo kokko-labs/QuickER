@@ -4927,7 +4927,7 @@ public abstract class EditModelBaseCore
     private EditModelBaseCore? _parentModel;
 
     /// <summary>Gets the parent edit model that holds this element as a child (set via either a collection or a single reference; null when not owned or at the root).</summary>
-    /// <remarks>In concrete classes where the parent type is unambiguous, a typed ParentModel with the same name is generated and hides this property.</remarks>
+    /// <remarks>In concrete classes whose owning parent type is unambiguous, a typed ParentModel with the same name is generated and hides this property. Only parents that own the row in graph save count: a relationship excluded from graph save never sets this property.</remarks>
     public EditModelBaseCore? ParentModel => _parentModel;
 
     /// <summary>Sets the parent model reference and raises the <see cref="ParentModel"/> change notification only when it changes (called by the owning setter or collection).</summary>

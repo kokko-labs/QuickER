@@ -1367,7 +1367,7 @@ public abstract partial class EntityBase : EntityBaseCore { }
 {{ end }}{{ if property.is_identity }}    [IdentityColumn]
 {{ end }}    public {{ if property.property_name == "DisplayName" }}new {{ end }}{{ property.type_name }} {{ property.property_name }} { get; set; }{{ property.initializer }}
 {{ end }}{{ for navigation in item.navigations }}
-    /// <summary>{{ navigation.property_name }} navigation property</summary>
+    /// <summary>{{ navigation_doc_label navigation }} ({{ if navigation.is_parent_reference }}reference to the parent side{{ else if navigation.is_collection }}child collection{{ else }}single child{{ end }}{{ navigation_doc_link navigation }})</summary>
 {{ if navigation.is_excluded_from_graph_save || navigation.is_logical }}    /// <remarks>
 {{ if navigation.is_excluded_from_graph_save }}    /// Not part of graph save: saving or deleting the parent does not write or delete these children; load them with Include.
 {{ end }}{{ if navigation.is_logical }}    /// The foreign key is logical: it is not created in the database.
