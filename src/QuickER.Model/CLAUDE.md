@@ -135,7 +135,7 @@ QuickER が付ける既定の制約名は識別子の長さの上限に収め、
 - 取込は 5 方言とも真の UNIQUE 制約のみ（SQL Server=`is_unique_constraint=1`・SQLite=`origin='u'`・PostgreSQL=`contype='u'`・Oracle=`'U'`・MySQL=区別不能のため全一意インデックス。プレフィックス／関数インデックスは除外）。制約名は実名を永続化する（SQLite の自動名 `sqlite_autoindex_*` のみ null）。
 - 未設定名は生成時に `UQ_{テーブル}_{列連結}` を合成する。規則の正本は `UniqueConstraint.SynthesizeName`（Provider を参照しない MCP ツールホストと共有するため Model に置く）。テーブル名・列名の安全化も `SynthesizeName` 自身が `ConstraintNames.SafeName` で行う。生成コードの `[UniqueConstraint(Name = …)]`・ツールの要約表示・DDL が同じ名前を作る。`UniqueConstraintNaming` は方言の安全化関数を受け取らずにこれを呼ぶ。
 - 合成名がほかの制約の名前とぶつかるときは番号を足す。
-  - `ConstraintNames.ResolveUniqueConstraintNames`：図全体を対象にする。予約するのは主キーの既定名・保存された一意制約名・保存された外部キー名・決めた順に加える合成名。ぶつかれば `_2` から空いた番号を `Fit` で上限に収める。
+  - `ConstraintNames.ResolveUniqueConstraintNames`：図全体を対象にする。予約するのは保存された一意制約名・保存された外部キー名・決めた順に加える合成名。ぶつかれば `_2` から空いた番号を `Fit` で上限に収める。主キーと名前の無い外部キーの既定名は予約しない（`PK_`・`FK_` で始まり、`Fit` で縮めても先頭が残るので `UQ_` の合成名とぶつからない）。
   - `ResolveUniqueConstraintName`：1 つの制約だけ（差分を通らない項目・SQLite の再構築の定義）。
   - `SynthesizeName` を直接呼ぶのは中の `SynthesizeFreeName` だけ。
   - DDL 生成・C# 生成・差分（`MatchSchemas` の後の複製の表で 1 回。`SchemaDiffItem.UniqueConstraintNames`〔表の追加〕と追加・作り直しの項目の `UniqueConstraintName`）・ツールの要約・GUI（`MainViewModel` が図の世代と方言の切替で捨てるキャッシュ）は、1 回の実行につき 1 回だけ解決する。
@@ -153,10 +153,10 @@ QuickER が付ける既定の制約名は識別子の長さの上限に収め、
 
 `Relationship.IsLogical` / `UniqueConstraint.IsLogical` が真の制約は、DB に作らない論理の制約（図の上と生成コードでは本物と同じに扱う）。
 
-- DB に作る制約だけの図（DB の図）は `LogicalConstraints.ForDatabase` だけが作る。論理の制約が無ければ同じインスタンス（同じリスト）を返す。DDL・差分の入口がこれを通す（入口の一覧は `src/QuickER.Provider/CLAUDE.md`）。
+- DB に作る制約だけの図（DB の図）は `LogicalConstraints.ForDatabase` だけが作る。いつも新しい図・一覧を返す（ほかの値は元の図と同じ。論理の一意制約を持たない表は元のインスタンスのまま）。DDL・差分の入口がこれを通す（入口の一覧は `src/QuickER.Provider/CLAUDE.md`）。
 - 本物の制約の名前は論理の制約に左右されない。
   - `ResolveForeignKeyNames` は、予約する表の制約名と名前つきの外部キー名を DB の図から集め、名前の無い論理のリレーションに既定名を付けない。論理の制約が既定名・合成名と同じ名前を持っていても、本物は DB の図で解いたのと同じ名前になる。
-  - `ResolveUniqueConstraintNames` は、主キーの既定名を予約した後、本物の一意制約の保存名と合成名を先に、論理の一意制約の保存名と合成名を後に決める。論理の一意制約の合成名は本物の名前を避けて番号を足す。
+  - `ResolveUniqueConstraintNames` は、本物の一意制約の保存名と合成名を先に、論理の一意制約の保存名と合成名を後に決める。論理の一意制約の合成名は本物の名前を避けて番号を足す。
   - 崩すと、論理の制約を足しただけで DDL・差分の本物の名前がずれ、DB にある同じ外部キー・一意制約が作り直しの差分になる。
 - ぶつかるかの判定（`CollectExisting`・`IsTaken`・`IsForeignKeyNameTaken`）は論理の制約の名前も数える（図の上では同じ名前の制約を 2 つ持たない）。名前の無い論理のリレーションは既定名を取らないので数えない。
 - 図ファイルには `true` のときだけ書く（`src/QuickER.Document/CLAUDE.md`「図ファイル形式の前方互換」）。複製（`UniqueConstraint.Clone`）は印を写す。

@@ -362,9 +362,10 @@ public static class ConstraintNames
     /// </returns>
     /// <remarks>
     /// <para>
-    /// 避ける名前は、主キー列を持つテーブルの <see cref="PrimaryKey"/>・保存された一意制約の名前（どのテーブルのものでも）・
-    /// 保存された外部キーの名前と、テーブルの並び・制約の並びで先に決めた名前。名前の無い外部キーの既定名は数えない
-    /// （<c>FK_</c> で始まり、<see cref="IdentifierLengthLimit.Fit"/> で縮めても先頭は残るので <c>UQ_</c> とぶつからない）。
+    /// 避ける名前は、保存された一意制約の名前（どのテーブルのものでも）・保存された外部キーの名前と、テーブルの並び・
+    /// 制約の並びで先に決めた名前。主キーの既定名（<see cref="PrimaryKey"/>）と名前の無い外部キーの既定名は予約しない
+    /// （<c>PK_</c>・<c>FK_</c> で始まり、<see cref="IdentifierLengthLimit.Fit"/> で縮めても先頭は残るので、<c>UQ_</c> で始まる
+    /// 合成名・番号つきの名前とぶつからない）。
     /// 比較は <see cref="SchemaNames.Comparer"/>。
     /// </para>
     /// <para>
@@ -394,14 +395,6 @@ public static class ConstraintNames
         var tables = entities.ToList();
         var targets = relationships.ToList();
         var reserved = new HashSet<string>(SchemaNames.Comparer);
-
-        foreach (var table in tables)
-        {
-            if (table.Columns.Any(column => column.IsPrimaryKey))
-            {
-                reserved.Add(PrimaryKey(table.TableName, limit));
-            }
-        }
 
         // UniqueConstraint は等値を上書きしないので、辞書は参照の同一性で引く
         var names = new Dictionary<UniqueConstraint, string>();

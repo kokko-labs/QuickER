@@ -10,13 +10,14 @@ namespace QuickER.Model;
 /// 本物の制約の名前をこの図で決める（論理の制約があってもなくても本物の制約の名前が変わらない）。
 /// </para>
 /// <para>
-/// 図は書き換えない。論理の制約を持たない表・図は元のインスタンスをそのまま返す（論理の制約を使わない図の出力は変わらず、複製の費用も無い）。
+/// 図は書き換えない。DB の図はいつも新しい図・一覧で、ほかの値（対象の DBMS・クエリなど）は元の図と同じものを持つ
+/// （<see cref="ErDiagram.WithEntities"/>・<see cref="ErDiagram.WithRelationships"/> の浅い複製）。論理の一意制約を持たない表は元のインスタンスのまま入れ、
 /// 論理の一意制約を持つ表は <see cref="Entity.WithUniqueConstraints"/> の浅い複製（列は同じインスタンス）にする。
 /// </para>
 /// </remarks>
 public static class LogicalConstraints
 {
-    /// <summary>図から論理の外部キー・一意制約を取り除いた DB の図を返す（論理の制約が無ければ同じインスタンス）</summary>
+    /// <summary>図から論理の外部キー・一意制約を取り除いた DB の図（新しい図）を返す</summary>
     /// <param name="diagram">図</param>
     public static ErDiagram ForDatabase(ErDiagram diagram)
     {
@@ -24,20 +25,10 @@ public static class LogicalConstraints
 
         var (entities, relationships) = ForDatabase(diagram.Entities, diagram.Relationships);
 
-        if (
-            ReferenceEquals(entities, diagram.Entities)
-            && ReferenceEquals(relationships, diagram.Relationships)
-        )
-        {
-            return diagram;
-        }
-
         return diagram.WithEntities(entities.ToList()).WithRelationships(relationships.ToList());
     }
 
-    /// <summary>
-    /// 表とリレーションの一覧から論理の外部キー・一意制約を取り除いた一覧を返す（論理の制約が無い一覧は同じインスタンス）
-    /// </summary>
+    /// <summary>表とリレーションの一覧から論理の外部キー・一意制約を取り除いた一覧（新しい一覧）を返す</summary>
     /// <param name="entities">表</param>
     /// <param name="relationships">リレーション</param>
     public static (
@@ -48,16 +39,10 @@ public static class LogicalConstraints
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(relationships);
 
-        IReadOnlyList<Entity> databaseEntities = entities.Any(HasLogicalUniqueConstraint)
-            ? entities.Select(WithoutLogicalUniqueConstraints).ToList()
-            : entities;
-        IReadOnlyList<Relationship> databaseRelationships = relationships.Any(relationship =>
-            relationship.IsLogical
-        )
-            ? relationships.Where(relationship => !relationship.IsLogical).ToList()
-            : relationships;
-
-        return (databaseEntities, databaseRelationships);
+        return (
+            entities.Select(WithoutLogicalUniqueConstraints).ToList(),
+            relationships.Where(relationship => !relationship.IsLogical).ToList()
+        );
     }
 
     /// <summary>図が論理の制約を持つか（論理のリレーションか、論理の一意制約を持つ表がある）</summary>
