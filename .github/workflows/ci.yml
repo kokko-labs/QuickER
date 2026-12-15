@@ -8,9 +8,11 @@
 #   Windows ランナーは Linux コンテナを起動できないため、Testcontainers 系はフィクスチャの Docker 検出によりスキップされる。
 #   build-and-test と 1 つのジョブで流すと 2 つのテストのプロジェクトが同じ 4 コアを取り合い、Integration を 1 つのジョブで
 #   流すと遅いランナーでは 30 分に収まらないので分けている
-# - integration-tests-linux（ubuntu-latest）: QuickER.Tests.Integration（net10.0）を実 DB コンテナで実行する
-#   ＝実 DB 検証の唯一の CI 経路。厳格モード（QUICKER_REQUIRE_DOCKER=1）によりコンテナ起動失敗はスキップでなく
-#   失敗になる（壊れた Docker 構成がスキップ緑に化けない）
+# - integration-tests-linux-sync / integration-tests-linux-rest（ubuntu-latest）: QuickER.Tests.Integration（net10.0）を
+#   実 DB コンテナで実行する＝実 DB 検証の唯一の CI 経路。2 つのジョブは互いに裏返しの絞り込み（名前が Sync で始まる
+#   名前空間・型・メソッドとそれ以外）で、どのテストもちょうど 1 回流れる。1 つのジョブでは 30 分に収まらないので分けている。
+#   厳格モード（QUICKER_REQUIRE_DOCKER=1）によりコンテナ起動失敗はスキップでなく失敗になる（壊れた Docker 構成が
+#   スキップ緑に化けない）
 # - どのテストのプロジェクトも Windows のどれかのジョブで流れ、Integration は厳格の Ubuntu でも流れる
 #   （WorkflowGuardTests が固定する）
 # - 生成コードの Roslyn コンパイル検証（CodegenCaseTests の行 compile-*）は build-and-test で常時実行される
@@ -52,9 +54,11 @@ env:
 
 jobs:
   # 実 DB 統合テスト（ubuntu＝Linux コンテナが使える唯一の GitHub ホストランナー）。
-  # イメージ pull（SQL Server / PostgreSQL / MySQL / Oracle）を毎回行うため 10〜15 分程度かかるが、
-  # windows の 2 つのジョブと並走するので壁時計時間はほぼ増えない
-  integration-tests-linux:
+  # イメージ pull（SQL Server / PostgreSQL / MySQL / Oracle）を毎回行う。windows のジョブと並走するので壁時計時間はほぼ増えない。
+  # 1 つのジョブでは 30 分に収まらないので、互いに裏返しの絞り込みの 2 つのジョブに分ける（式を変えるときは両方を同時に
+  # 変える。WorkflowGuardTests が肯定と否定の対を固定する）。こちらは名前空間・型・メソッドのどれかの名前が Sync で始まる
+  # テスト（双方向同期と同期計画の総当たり。`~` は大文字小文字を区別しないので、Async で終わる名前に当たらないようドットから書く）
+  integration-tests-linux-sync:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -69,12 +73,56 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: 統合テスト（実 DB コンテナ・厳格モード）
+      - name: ビルド
+        run: dotnet build tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj
+
+      - name: テスト
         # QUICKER_REQUIRE_DOCKER=1: このジョブは Docker が確実にある環境なので、コンテナ起動失敗を
-        # スキップへ変換せず失敗させる（詳細はテスト側 DockerRequirement のコメントを参照）
+        # スキップへ変換せず失敗させる（詳細はテスト側 DockerRequirement のコメントを参照）。
+        # 結果は TRX でも書く（テストのクラスごとの時間は TRX の完全修飾名で読む）
         env:
           QUICKER_REQUIRE_DOCKER: "1"
-        run: dotnet test tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj --output detailed
+        run: dotnet test tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj --no-build --filter "FullyQualifiedName~.Sync" --output detailed --report-trx --results-directory "${{ runner.temp }}/test-results"
+
+      - name: テストの結果を保存
+        # 失敗した実行にも残す（確かめたいのは失敗の結果）
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-tests-linux-sync-trx
+          path: ${{ runner.temp }}/test-results/*.trx
+          retention-days: 14
+
+  # 実 DB 統合テストの残り（integration-tests-linux-sync の絞り込みの裏返し）
+  integration-tests-linux-rest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: リポジトリを取得
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: .NET SDK をセットアップ
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: ビルド
+        run: dotnet build tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj
+
+      - name: テスト
+        # 厳格モードと TRX は integration-tests-linux-sync と同じ
+        env:
+          QUICKER_REQUIRE_DOCKER: "1"
+        run: dotnet test tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj --no-build --filter "FullyQualifiedName!~.Sync" --output detailed --report-trx --results-directory "${{ runner.temp }}/test-results"
+
+      - name: テストの結果を保存
+        # 失敗した実行にも残す（確かめたいのは失敗の結果）
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-tests-linux-rest-trx
+          path: ${{ runner.temp }}/test-results/*.trx
+          retention-days: 14
 
   # Integration の Windows の実行（Docker の要るテストはスキップ＝SQLite・インメモリ・生成コードのランタイムなど）。
   # Integration は QuickER.Tests を参照せず（共有の部品はソースを Compile のリンクで取り込む）、ほかのプロジェクトの出力も
