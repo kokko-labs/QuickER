@@ -56,8 +56,28 @@ public interface IErDiagramHost
     event EventHandler<ColumnRenamedEventArgs>? ColumnRenamed;
 
     /// <summary>図の名前付きクエリ定義を丸ごと差し替える。差し替え後の自動保存はホスト実装の責務</summary>
+    /// <remarks>
+    /// <para>
+    /// ホストは内容を比べず、呼ばれるたびに図を未保存にする。呼び出し元は、クエリの一覧が実際に変わったときだけ呼ぶ
+    /// （変わったかは <see cref="QueriesSavedForm"/> の前後で比べる）。
+    /// </para>
+    /// </remarks>
     /// <param name="queries">差し替える名前付きクエリ定義の一覧</param>
     void ReplaceQueries(IReadOnlyList<QueryDefinition> queries);
+
+    /// <summary>名前付きクエリの一覧を図ファイルに保存する形で写した値（<see cref="ReplaceQueries"/> の前後を比べるのに使う）</summary>
+    /// <remarks>
+    /// <para>
+    /// 2 つの一覧の値が序数で同じなら、図ファイルに保存される中身も同じ（MCP の変更系ツールが何も変えない呼び出しを
+    /// 見分ける比べ方と同じ規則。実装は図ファイルの直列化と同じ設定で写す）。
+    /// </para>
+    /// <para>
+    /// 値は写した時点の文字列なので、比べる前の一覧は変えたい操作の前に写しておく。<see cref="GetDiagram"/> のクエリの
+    /// 定義はホストの図と同じインスタンスで、ほかの処理（列の名前の変更の追従）がその場で書き換えることがある。
+    /// </para>
+    /// </remarks>
+    /// <param name="queries">写すクエリの一覧</param>
+    string QueriesSavedForm(IReadOnlyList<QueryDefinition> queries);
 
     /// <summary>図を丸ごと差し替える（DB 取込などの用途）</summary>
     /// <remarks>

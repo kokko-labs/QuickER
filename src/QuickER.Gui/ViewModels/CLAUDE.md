@@ -73,12 +73,13 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
   - 確認は入れ子のメッセージループを回すので、その間に外部変更の自動再読込（`ReplaceDiagram`）や内蔵チャットのツールの編集が走り得る。
   - 確認の前に読んだ図から作った結果をそのまま当てると、対象 DBMS の切替は置き換わった図の方言だけを変えて列を古い方言の型のまま残す。取込は古い図から作ったマージ結果で新しい図を置き換え、その間の変更を捨てる（自動再読込の後なら、ディスクとの照合も通るので次の上書き保存が外部の変更を消す）。
 - 世代は `MainViewModel.DiagramRevision`（`UndoRedoManager.ChangeGeneration` が動くたびと `ReplaceDiagram` のたびに進む。値に意味は無い）。機能モジュールは `IErDiagramHost.DiagramRevision`、ファイルの取込は `IDiagramTransferHost.DiagramRevision` から読む。世代は図を読む直前に控える（DB 取込は非同期の取得の後）。
-- 比べる入口は 5 つ。
+- 比べる入口は 6 つ。
   - 対象 DBMS の切替（`ChangeTargetDbms`。取りやめはステータスバー `TypeConversion_DiagramChangedDuringConfirm`）。
   - ファイルの丸ごと置換とマージ取込（`DiagramImportService.AbandonIfChangedDuringConfirm`）。
   - DB 取込（`DbImportCommandService`）。
   - C# コード取込（`CodeReverseCommandService`）。取込の取りやめはダイアログで知らせる。
-- ガード：`MainViewModelTargetDbmsTests` の `ChangeDbms_DiagramReplacedDuringConfirm_IsAbandoned` / `ChangeDbms_DiagramEditedDuringConfirm_IsAbandoned`・`DiagramImportServiceTests` の `ImportExcel_` / `ImportDbml_DiagramChangedDuringConfirm_IsAbandoned`・`ImportSyncTests`（行 `import-diagram-changed-during-confirm-is-abandoned`・`import-dirty-diagram-changed-during-confirm-is-abandoned`。どの取込の行でも組が世代の一致を見張る）・`CodeReverseCommandServiceTests.Run_DiagramChangedDuringConfirm_IsAbandoned`・`MainViewModelErDiagramHostTests.DiagramRevision_ChangesWithEveryDiagramChange`。確認の中の処理は `StubDialogService` の `OnConfirm` / `OnConfirmWarning` / `OnConfirmWarningDetails` で模す。mutation 実証済み。
+  - クエリ定義ダイアログ（`QueryDefinitionCommandService`。取りやめはダイアログ `QueryDialog_DiagramChangedWhileOpen`）。比べる前に、クエリの保存の形がダイアログを開く前と同じかを見て、同じなら図が変わっていても何もせず知らせない（何も変えない OK は当てる物が無い。保存の形の比べ方は `src/QuickER.Extensibility/CLAUDE.md`「クエリの差し替えは変わったときだけ」）。
+- ガード：`MainViewModelTargetDbmsTests` の `ChangeDbms_DiagramReplacedDuringConfirm_IsAbandoned` / `ChangeDbms_DiagramEditedDuringConfirm_IsAbandoned`・`DiagramImportServiceTests` の `ImportExcel_` / `ImportDbml_DiagramChangedDuringConfirm_IsAbandoned`・`ImportSyncTests`（行 `import-diagram-changed-during-confirm-is-abandoned`・`import-dirty-diagram-changed-during-confirm-is-abandoned`。どの取込の行でも組が世代の一致を見張る）・`CodeReverseCommandServiceTests.Run_DiagramChangedDuringConfirm_IsAbandoned`・`QueryDefinitionCommandServiceTests`（行 `changed-ok-revision-advances`・`changed-ok-rewritten-in-place`・`unchanged-ok-revision-advances`。ダイアログの手 × 開いている間の図の変化の全部の組）・`MainViewModelErDiagramHostTests.DiagramRevision_ChangesWithEveryDiagramChange`。確認の中の処理は `StubDialogService` の `OnConfirm` / `OnConfirmWarning` / `OnConfirmWarningDetails` で模す。mutation 実証済み。
 - `ReplaceDiagram` での加算は外しても緑のまま。置き換えの呼び出しはすべて履歴を消して世代も進むので、二重の守りになっている。
 
 ## 図の一括置換

@@ -557,6 +557,9 @@ You can pass this file directly to the CLI as --config.</value>
   <data name="Reverse_DiagramChangedDuringConfirm" xml:space="preserve">
     <value>The diagram changed while the confirmation was open, so the C# code was not imported. Import it again.</value>
   </data>
+  <data name="QueryDialog_DiagramChangedWhileOpen" xml:space="preserve">
+    <value>The diagram changed while the query definitions dialog was open, so your changes to the query definitions were not applied. Open the dialog again and redo them.</value>
+  </data>
   <data name="Reverse_BrokenQueriesWarning" xml:space="preserve">
     <value>The following named queries reference tables or columns that no longer exist and will be deleted:
 {0}</value>

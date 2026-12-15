@@ -194,6 +194,25 @@ public static class JsonStorageService
     /// <param name="document">直列化する文書</param>
     public static string ToJson(DiagramDocument document) => Serialize(document);
 
+    /// <summary>
+    /// 名前付きクエリの一覧を図ファイルの正準形で直列化した文字列を返す（<see cref="ToJson"/> と同じ <see cref="Options"/>）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// クエリの一覧が変わったかを、保存する形のまま比べるのに使う（変わったときだけ <c>IErDiagramHost.ReplaceQueries</c> を呼ぶ
+    /// 呼び出し元が、ホストの <c>IErDiagramHost.QueriesSavedForm</c> 越しに受け取る）。2 つの一覧の文字列が同じかは、
+    /// それぞれを図へ入れた文書の <see cref="ToJson"/> が同じかと同じ答えになる（MCP の変更系ツールが何も変えない呼び出しを
+    /// 見分ける比べ方と割れない）。
+    /// </para>
+    /// <para>
+    /// 生 SQL の辞書（<see cref="QueryDefinition.Sql"/>）は書いた順のまま写すので、方言の並びだけが違う一覧は違う文字列になる
+    /// （保存すると並びが変わるため）。
+    /// </para>
+    /// </remarks>
+    /// <param name="queries">直列化するクエリの一覧</param>
+    public static string QueriesToJson(IReadOnlyList<QueryDefinition> queries) =>
+        JsonSerializer.Serialize(queries, Options);
+
     /// <summary>保存文書を図ファイルの正準形（<see cref="Options"/>）で JSON 文字列へ直列化する</summary>
     /// <remarks><see cref="SaveAtomic"/>・<see cref="SaveNew"/>・<see cref="ToJson"/> で出力を完全に一致させるための共有ヘルパ</remarks>
     private static string Serialize(DiagramDocument document) =>

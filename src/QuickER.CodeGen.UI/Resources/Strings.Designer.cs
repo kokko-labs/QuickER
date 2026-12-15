@@ -1140,6 +1140,12 @@ namespace QuickER.CodeGen.UI.Resources {
             }
         }
 
+        public static string QueryDialog_DiagramChangedWhileOpen {
+            get {
+                return ResourceManager.GetString("QueryDialog_DiagramChangedWhileOpen", resourceCulture);
+            }
+        }
+
         public static string Reverse_BrokenQueriesWarning {
             get {
                 return ResourceManager.GetString("Reverse_BrokenQueriesWarning", resourceCulture);

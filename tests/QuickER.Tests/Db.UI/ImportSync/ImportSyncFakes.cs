@@ -1,4 +1,5 @@
 using QuickER.Db.UI;
+using QuickER.Documents;
 using QuickER.Extensibility;
 using QuickER.Model;
 using QuickER.Provider;
@@ -77,6 +78,9 @@ internal sealed class ImportSyncHost : IErDiagramHost
 
     public void ReplaceQueries(IReadOnlyList<QueryDefinition> queries) =>
         throw new NotSupportedException("取込と同期はクエリだけを置き換えない");
+
+    public string QueriesSavedForm(IReadOnlyList<QueryDefinition> queries) =>
+        JsonStorageService.QueriesToJson(queries);
 
     public void ReplaceDiagram(ErDiagram diagram) => Replaced.Add((diagram, Revision));
 }

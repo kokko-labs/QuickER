@@ -115,5 +115,24 @@ internal static partial class ToolScenarioRows
             .Arrange("set_unique_constraint", logicalUniqueName)
             .Call("set_unique_constraint", logicalUniqueName, e => e.Ok().Unchanged())
             .Call("set_unique_constraint", uniqueName, e => e.Ok().Unchanged());
+
+        var byCustomer = new
+        {
+            table_name = "Order",
+            query_name = "ByCustomer",
+            returns = "list",
+            implementation = "dsl",
+            condition = "CustomerId = @customerId",
+            parameters = new[] { new { name = "customerId", source_column = "CustomerId" } },
+        };
+
+        // GUI は内蔵チャットのアダプタが upsert の前後を保存の形で比べる（MCP は図のファイルの前後を比べる）
+        yield return Row(
+                "no-op-set-query-same-definition-does-not-write",
+                "set_query で今と同じ定義を指定しても図を書かない"
+            )
+            .Base(CustomerOrder)
+            .Arrange("set_query", byCustomer)
+            .Call("set_query", byCustomer, e => e.Ok().Unchanged());
     }
 }
