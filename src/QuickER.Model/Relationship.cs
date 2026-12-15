@@ -37,20 +37,6 @@ public class RelationshipColumnPair
     public RelationshipColumnPair Clone(IReadOnlyDictionary<Guid, Guid>? columnIdMap = null) =>
         new(MapId(SourceColumnId, columnIdMap), MapId(TargetColumnId, columnIdMap));
 
-    /// <summary>2 つの列ペア一覧が、並びを問わず同じ (親列, 子列) の組を持つかを判定する</summary>
-    /// <param name="left">一方の列ペア</param>
-    /// <param name="right">もう一方の列ペア</param>
-    /// <remarks>
-    /// 同じ親子・同じ列ペアの外部キーを 2 本作らないための判定で、GUI と MCP の 2 つの ER 図操作ツールが共有する
-    /// </remarks>
-    public static bool HaveSamePairs(
-        IEnumerable<RelationshipColumnPair> left,
-        IEnumerable<RelationshipColumnPair> right
-    ) =>
-        left.Select(pair => (pair.SourceColumnId, pair.TargetColumnId))
-            .ToHashSet()
-            .SetEquals(right.Select(pair => (pair.SourceColumnId, pair.TargetColumnId)));
-
     /// <summary>対応表があれば ID を差し替える（無ければそのまま返す）</summary>
     private static Guid MapId(Guid id, IReadOnlyDictionary<Guid, Guid>? columnIdMap) =>
         columnIdMap is not null && columnIdMap.TryGetValue(id, out var mapped) ? mapped : id;
@@ -130,4 +116,57 @@ public class Relationship
     /// </remarks>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ExcludeFromGraphSave { get; set; }
+
+    /// <summary>候補と同じ外部キーを定義する既存のリレーションを返す（無ければ null）</summary>
+    /// <param name="existing">図の既存のリレーション</param>
+    /// <param name="candidate">足す・列ペアを変えようとしているリレーション</param>
+    /// <remarks>
+    /// <para>
+    /// 同じ外部キーとみなすのは、親と子が向きまで同じで、列ペアの (親列, 子列) の組の集合が並びを問わず同じとき。
+    /// 種別・制約名・論理の印・参照アクションは見ない（同じ列の組なら DDL に同じ外部キーが 2 本出る）。
+    /// 多対多か列ペアを持たない関係は、DDL に外部キーとして出ないので、候補の側でも既存の側でも重複にしない
+    /// （手で編集した図は列ペアを持つ多対多を持ちうる）。
+    /// 候補と同じ <see cref="Id"/> のリレーション（列ペアを編集している自分自身）は比べない。
+    /// </para>
+    /// <para>
+    /// GUI の列ペアの編集と、内蔵チャット・MCP の <c>add_relationship</c> がこの判定を通す。
+    /// 列ペアの集合の比較はこの型の中だけに置き、入口に写しを作らせない。
+    /// GUI の作成（リレーション作成モード）は通さない：既定の列ペアを組む <see cref="ForeignKeyColumnResolver.ResolveColumnPairs"/> が、
+    /// 同じ子を参照する既存のリレーションの子列を候補から外すので、既存の列ペアと同じ集合にならない。
+    /// </para>
+    /// </remarks>
+    public static Relationship? FindSameForeignKey(
+        IEnumerable<Relationship> existing,
+        Relationship candidate
+    )
+    {
+        if (!HasForeignKeyShape(candidate))
+        {
+            return null;
+        }
+
+        return existing.FirstOrDefault(relationship =>
+            relationship.Id != candidate.Id
+            && HasForeignKeyShape(relationship)
+            && relationship.SourceEntityId == candidate.SourceEntityId
+            && relationship.TargetEntityId == candidate.TargetEntityId
+            && HaveSamePairs(relationship.ColumnPairs, candidate.ColumnPairs)
+        );
+    }
+
+    /// <summary>種別と列ペアの形が外部キーを作りうるか（多対多でなく、列ペアを持つ）</summary>
+    /// <param name="relationship">リレーション</param>
+    private static bool HasForeignKeyShape(Relationship relationship) =>
+        relationship.Type != RelationshipType.ManyToMany && relationship.ColumnPairs.Count > 0;
+
+    /// <summary>2 つの列ペア一覧が、並びを問わず同じ (親列, 子列) の組を持つか</summary>
+    /// <param name="left">一方の列ペア</param>
+    /// <param name="right">もう一方の列ペア</param>
+    private static bool HaveSamePairs(
+        IEnumerable<RelationshipColumnPair> left,
+        IEnumerable<RelationshipColumnPair> right
+    ) =>
+        left.Select(pair => (pair.SourceColumnId, pair.TargetColumnId))
+            .ToHashSet()
+            .SetEquals(right.Select(pair => (pair.SourceColumnId, pair.TargetColumnId)));
 }

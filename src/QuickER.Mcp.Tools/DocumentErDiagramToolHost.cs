@@ -869,16 +869,17 @@ public static partial class DocumentErDiagramToolHost
             columnPairs!.Clear();
         }
 
-        // 同じ親子・同じ列ペアの外部キーを 2 本作らない（DDL に同じ外部キーが 2 本出る）。
-        // 列ペアの無い関係は外部キーとして DDL に出ないので対象にしない
-        var duplicate =
-            columnPairs!.Count == 0
-                ? null
-                : schema.Relationships.FirstOrDefault(existing =>
-                    existing.SourceEntityId == source.Id
-                    && existing.TargetEntityId == target.Id
-                    && RelationshipColumnPair.HaveSamePairs(existing.ColumnPairs, columnPairs)
-                );
+        // 同じ親子・同じ列ペアの外部キーを 2 本作らない（DDL に同じ外部キーが 2 本出る）。判定は Model の 1 か所
+        var duplicate = Relationship.FindSameForeignKey(
+            schema.Relationships,
+            new Relationship
+            {
+                SourceEntityId = source.Id,
+                TargetEntityId = target.Id,
+                Type = relType,
+                ColumnPairs = columnPairs!,
+            }
+        );
 
         if (duplicate is not null)
         {

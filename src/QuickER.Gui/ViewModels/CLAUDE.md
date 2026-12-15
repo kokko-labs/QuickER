@@ -247,9 +247,29 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
   - 複合主キーの親の同名前段でも、名前が単独の `id` の子の主キー列は外す。`id` はそれぞれの表自身の代理キーなので、`Projects(TenantId, Id)`→`Tasks(TenantId, Id, ProjectId)` の `Id` は①の `ProjectId` で解く。
   - ガード：`ForeignKeyColumnResolverTests`。
 - 制約名は AI ツールと同じ `ConstraintNames.UniqueForeignKey`（衝突しなければ既定名のまま）。
+- 同じ親と子の 2 本目のリレーション（同じ向き・自己参照・別の種別）も作れる。作成（`MainViewModel.OnEntityClicked`）は重複を判定しない。既定の列ペアを組む `ForeignKeyColumnResolver.ResolveColumnPairs` が同じ子を参照する既存のリレーションの子列を候補から外すので、既存の外部キーと同じ列ペアの集合にならない（引き当てられる列が無ければ列ペアなし）。
+- 列ペアの編集（行の選択・空スロットの確定・行の削除）は、結果が同じ親と子のほかのリレーションと同じ列ペアの集合（並びは問わない）になるなら当てない（`MainViewModel.ApplyRelationshipColumnPairs`）。
+  - 判定はツールの `add_relationship` と同じ `Relationship.FindSameForeignKey`（Model）で、写さない。多対多・列ペアの無い関係は、どちらの側でも数えない。
+  - 断ったら履歴も図も変えず、行の選択を正本へ戻し（`RelationshipViewModel.RevertColumnPairRowsToModel`＝空スロットは選択を外した空スロットのまま）、相手の制約名（DDL が付ける名前）を `Status_RelationshipColumnPairsRejected` でステータスバーに出す。戻さないと、行の通知の後段（`NotifyColumnPairSelectionEdited`）が行から組んだ列ペアを正本へ書く。
+  - 当てると DDL に同じ外部キーが 2 本出て、2 本目が DB に断られる。
+  - 複合の列ペアを 1 行ずつ組む途中の段も同じ判定を通るので、途中で兄弟と同じ集合になる選び方は断られる（別の行から選べば組める）。
+  - ガード：`RelationshipSameForeignKeyTests`（判定の関数の契約）・`UndoOperationTests`（行 `relationship-mode-second-same-direction-takes-next-unused-column`・`relationship-mode-second-same-direction-without-candidate-has-empty-pairs`・`relationship-mode-second-self-reference-and-other-type`・`relationship-column-pair-edit-to-sibling-set-is-rejected`・`relationship-column-pair-edit-composite-other-order-is-rejected`・`relationship-column-pair-slot-completing-sibling-set-is-rejected`・`relationship-column-pair-edit-to-subset-of-sibling-is-allowed`・`relationship-column-pair-remove-last-with-empty-sibling-is-allowed`）・`ForeignKeyColumnResolverTests.ResolveColumnPairs_ColumnsUsedByExistingRelationships_AreExcluded`・`RelationshipColumnPairCardTests.RelationshipColumnPairEditor_RejectedSelectionRevertsComboBox`（実ウィンドウでコンボボックスの表示まで戻る）・`ToolScenarioTests`（行 `validation-relationship-same-column-pairs-twice-is-rejected`・`validation-relationship-same-column-pairs-other-order-is-rejected`・`validation-relationship-same-columns-as-many-to-many-with-pairs-is-allowed`）・`SourceRuleTests`（規則 `tool-argument-parsing-copies`＝判定の写しの名前を拾う）。
 - 制約名の欄（`RelationshipViewModel.ConstraintName`）は、図の中のほかの制約名とぶつかる書き換えを受け付けない（一意制約の名前の欄と同じ形＝「一意制約の GUI」の「制約名の重複」）。
   - 判定は `ConstraintNames.IsForeignKeyNameTaken`（主キー・一意制約の名前と、ほかの外部キーの DDL が付ける名前＝名前の無いリレーションは既定名か一意化した名前。自分以外から集める）。ツールの `add_relationship` が `ResolveRequestedForeignKey` で断るのと同じ重複の規則。
   - 図は `MainViewModel` がリレーションを図へ載せるときに渡す関数（`ConstraintNameTaken`）で引き、図から外れている間は検査しない。空への書き換えは検査しない。Undo / Redo の適用は `ApplyConstraintName` で検査を通さない。
   - ガード：`NameIdentityViewModelFuzzTests`（入口 `gui-vm:RelationshipViewModel.ConstraintName`）。mutation 実証済み。
 - 列削除は当該リレーションの全ペアをクリアする（線・種別・制約名は残す・1 Undo 単位）。MCP の `remove_column` とパリティ。
+
+### 同じ 2 表の間の線
+- 同じ 2 表の間のリレーション（向きを問わない。自己参照はその表の自己参照）は、図の並び（`Relationships`）の順に番号 0..n-1 と本数 n を持つ（`RelationshipViewModel.LaneIndex`・`LaneCount`。保存せず、履歴にも載せない）。
+  - 振り直しは `MainViewModel.RenumberRelationshipLanes` の 1 か所で、呼ぶのはリレーションの増減の後（`OnRelationshipsCollectionChanged`）と一括更新の終わり（`RefreshAfterBulkDiagramUpdate`）の 2 か所だけ。Undo / Redo・丸ごと置換は一括更新の中を通るので、終わりで拾う。番号と本数が変わったリレーションだけが幾何を計算し直す（`RelationshipViewModel.SetLane`）。
+  - どちらかを外すと、作成・削除・Undo の後に線が重なったまま残り、後ろの線を画面で選べない。
+- 線は番号ごとに法線の向きへ平行にずらす（`LaneOffset`）。
+  - 向きの基準は、組の 2 表を Id の順に並べた向き（小さい Id の表から大きい Id の表へ）の法線で、逆向きのリレーションも同じ基準でずれる（`A→B` と `B→A` も重ならない）。
+  - ずらしは全体の中央にそろえ、番号 i は (i − (n − 1) / 2) × 間隔。間隔は `LaneSpacing`（28px＝マーカー 24px が隣と重ならず、当たり判定 14px の 2 倍）。
+  - 外側の線の中心が表の矩形からはみ出すとき（中心が矩形に残る幅の `LaneShrinkRatio`＝0.8 を超えるとき）だけ、間隔をその中へ縮める。端点はずらした中心から相手の向きへ出る矩形の境界の点（`GetBoundaryPoint`）で、境界の上に残る。
+  - ラベルは本数 1 なら線の中点、2 本以上ならずらした線の上の t = (i + 1) / (n + 1) の点（基準の向きで測る）。縦に近い線でラベルが横に並んで重なるのを、線の向きにも散らして避ける。
+- 自己参照のループは番号ごとに直径を `SelfLoopLaneStep`（40px）ずつ大きくした同心円にし（中心は本数 1 のループの中心のまま）、2 本以上のときはラベルをそれぞれのループの頂上に置く。
+- 本数 1 の線・ループは、番号を持たない式とまったく同じ座標になる（ずらし 0 のとき境界の点の計算が同じ式に戻る）。読み手（画面の `MainWindow.xaml`・ミニマップ・印刷の `DiagramVectorRenderer`・SVG の `ImageExportService.BuildSvg`）は VM の座標を読むだけで、変えていない。自動整列（`AutoLayoutService`）は中心どうしの線で交差を数えるので、ずらしを見ない。
+- ガード：`table:RelationshipLaneGeometry`（図の形の表＝本数 1・2・3・同じ向きと逆向きの混在・横・縦・斜め・表の幅 60 で縮む行・ループ 1〜3。共通の表明＝番号・本数 1 の写しの式・平行と間隔と中央そろえ・端点が境界の上・マーカーが線の上・ラベルの枠が重ならない・同心のループ）・`UndoOperationTests`（どの行のどの段でも番号と本数が図の並びから求め直した値と一致する共通の表明 `RelationshipLaneInvariant`）・`DiagramVectorRendererTests` と `ImageExportServiceTests` の線とループの Theory（水準 `count`＝2 本が VM の座標どおりの別々の線・別々の円）・`table:RelationshipLaneHitTest`（実ウィンドウで形 × 線ごとに、線の上の点の当たり判定の束縛がその線のリレーションを選ぶ）。mutation 実証済み。
 - 手作成の外部キー名が縮めた既定名を避けることは `MainViewModelRelationshipConstraintNameTests`、GUI と MCP の作成経路の一致は `ConstraintNameCreationPathTests` が固定する（`src/QuickER.Mcp/CLAUDE.md`「add_relationship と remove_relationship」を参照）。

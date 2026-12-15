@@ -1457,6 +1457,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>リレーションの列ペア一覧を Undo 可能な差し替えとして適用する</summary>
+    /// <remarks>
+    /// <para>
+    /// 同じ親子のほかのリレーションと同じ列ペア（並びを問わない集合）になる差し替えは断る。
+    /// 判定はツールの <c>add_relationship</c> と同じ <see cref="Relationship.FindSameForeignKey"/>
+    /// （多対多・列ペアの無い関係・自分自身は数えない）。
+    /// </para>
+    /// <para>
+    /// 断ったら図も履歴も変えず、行の表示を正本へ戻して（空スロットは空スロットのまま）ステータスバーで知らせる。
+    /// 戻さないと、行の通知の後で <see cref="RelationshipViewModel"/> が行から組んだ列ペアを正本へ書いてしまう。
+    /// 通ると DDL に同じ外部キーが 2 本出て、2 本目が DB に断られる。
+    /// </para>
+    /// </remarks>
     private void ApplyRelationshipColumnPairs(
         RelationshipViewModel relationship,
         IReadOnlyList<RelationshipColumnPair> after
@@ -1467,6 +1479,34 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // 実質的な変化がなければ履歴を汚さない
         if (RelationshipViewModel.SameColumnPairs(before, after))
         {
+            return;
+        }
+
+        var duplicate = Relationship.FindSameForeignKey(
+            Relationships.Select(existing => existing.ToModel()),
+            new Relationship
+            {
+                Id = relationship.Id,
+                SourceEntityId = relationship.Source.Id,
+                TargetEntityId = relationship.Target.Id,
+                Type = relationship.Type,
+                ColumnPairs = [.. after],
+            }
+        );
+
+        if (duplicate is not null)
+        {
+            relationship.RevertColumnPairRowsToModel();
+
+            // 名乗る名前は DDL が付ける名前（名前の無いリレーションは既定名か一意化した名前）
+            var duplicateName = ConstraintNames.ResolveForeignKeyNamesById(
+                ToDiagramModel(),
+                CurrentIdentifierLimit()
+            )[duplicate.Id];
+            NotifyStatus(
+                string.Format(Strings.Status_RelationshipColumnPairsRejected, duplicateName)
+            );
+
             return;
         }
 
@@ -1507,18 +1547,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            if (HasSameRelationship(PendingRelationshipSource, entity))
-            {
-                _dialogs.ShowInformation(
-                    Strings.Relationship_DuplicateMessage,
-                    Strings.Relationship_DuplicateTitle
-                );
-
-                IsRelationshipMode = false;
-                PendingRelationshipSource = null;
-                return;
-            }
-
+            // 同じ親子の 2 本目も作れる。既定の列ペアは既存のリレーションが使う子の列を避けて引き当てるので、
+            // 同じ親子・同じ列ペアの外部キー（Relationship.FindSameForeignKey）にはならない（引き当てられなければペアなし）。
             // 参照元は始点の PK 全列、参照先は共通リゾルバの既定 FK 解決。制約名は FK_<参照側>_<被参照側> を初期値とし、
             // 図の既存の制約名と衝突するときは AI ツールと同じ規則で一意にする（別の組でも既定名が同じになり得るため）。
             // 多対多は列ペアが整合処理で落ちるので、名前にも列を使わない（AI ツールと揃える）
@@ -1560,14 +1590,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             SelectSingleEntity(entity);
         }
-    }
-
-    /// <summary>同一の始点・終点を持つリレーションが既に存在するかを判定する（種別は問わない）</summary>
-    private bool HasSameRelationship(EntityViewModel source, EntityViewModel target)
-    {
-        return Relationships.Any(relationship =>
-            relationship.Source == source && relationship.Target == target
-        );
     }
 
     /// <summary>親の主キー全列を子の列へ自動で対応付けた、新しいリレーションの既定の列ペアを返す</summary>
@@ -3015,9 +3037,51 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>同じ 2 表の間のリレーション（自己参照はその表の自己参照）に、図の並びの順の番号と本数を振り直す</summary>
+    /// <remarks>
+    /// <para>
+    /// 組は 2 表の Id の組（向きを問わない）で作る。番号と本数が変わったリレーションだけが幾何を計算し直す
+    /// （<see cref="RelationshipViewModel.SetLane"/>）。
+    /// </para>
+    /// <para>
+    /// 呼ぶのはリレーションの増減の後（<see cref="OnRelationshipsCollectionChanged"/>）と一括更新の終わり
+    /// （<see cref="RefreshAfterBulkDiagramUpdate"/>）の 2 か所だけ。Undo / Redo・一括置換は一括更新の中を通るので終わりで拾う。
+    /// どちらかを外すと、作成・削除・Undo の後に線が重なったまま残る。
+    /// </para>
+    /// </remarks>
+    private void RenumberRelationshipLanes()
+    {
+        var groups = new Dictionary<(Guid, Guid), List<RelationshipViewModel>>();
+
+        foreach (var relationship in Relationships)
+        {
+            var sourceId = relationship.Source.Id;
+            var targetId = relationship.Target.Id;
+            var key =
+                sourceId.CompareTo(targetId) <= 0 ? (sourceId, targetId) : (targetId, sourceId);
+
+            if (!groups.TryGetValue(key, out var group))
+            {
+                group = [];
+                groups.Add(key, group);
+            }
+
+            group.Add(relationship);
+        }
+
+        foreach (var group in groups.Values)
+        {
+            for (var index = 0; index < group.Count; index++)
+            {
+                group[index].SetLane(index, group.Count);
+            }
+        }
+    }
+
     /// <summary>一括更新で止めていたコレクション変更の後段処理を 1 回だけ流す</summary>
     private void RefreshAfterBulkDiagramUpdate()
     {
+        RenumberRelationshipLanes();
         ApplyRelationshipColumnRulesCore();
         OnPropertyChanged(nameof(Entities));
         OnPropertyChanged(nameof(Relationships));
@@ -3167,6 +3231,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        RenumberRelationshipLanes();
         ApplyRelationshipColumnRules();
         OnPropertyChanged(nameof(Relationships));
 

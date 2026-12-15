@@ -93,13 +93,21 @@ Clicking the same entity twice creates a self-referencing relationship.
 While creation mode is active the toolbox says so and offers a "Cancel" button for it.
 Collapsing the toolbox during creation mode also cancels the mode, because neither the notice nor the cancel button is visible once the panel is gone.
 
-If a relationship with the same start and end points already exists, the new one is rejected as a duplicate, so select and edit the existing relationship instead.
-Only the direction that matches counts as a duplicate, so B → A can still be created when A → B exists.
+You can create several relationships between the same start and end points, as long as their column pairs differ (for example, `EntryUserId` and `UpdateUserId` on Order, both referencing User).
+For the second and later relationships, the automatic column pairs use only target columns that no other relationship into the same target already uses.
+With two columns ending in `UserId`, the first relationship gets one of them and the second gets the other.
+When no column is left to match, the relationship is created with no column pairs, so choose them in the properties panel.
+Two relationships between the same start and end points cannot have the same set of column pairs (row order does not matter).
+An edit in the column pair rows that would make such a duplicate is rejected, and the status bar names the other relationship.
+A relationship in the opposite direction (B → A next to A → B) is a different foreign key and is never a duplicate.
+While you build a composite foreign key one row at a time, an intermediate set of rows can match the column pairs of another relationship, and that row is rejected.
+In that case, choose the rows in a different order.
 
 #### Column pairs and constraint name on creation
 
 On creation, **every primary key column of the source is paired with a matching column on the target**, each looked up by name.
-A source column with no matching target column stays out of the mapping (fill it in from the properties panel), and no target column is used twice.
+A source column with no matching target column stays out of the mapping (fill it in from the properties panel).
+No target column is used twice, and a target column that another relationship into the same target already uses is not chosen.
 A target primary key column is paired only in one of these cases:
 
 - Its name is the one derived from the source table (`OrderId` / `order_id` for `Orders`)
@@ -131,6 +139,11 @@ Select a relationship and the properties panel lets you edit the following.
 - **A relationship holds an ordered list of column pairs.**
   Composite (multi-column) foreign keys are represented as they are and survive import, DDL generation, and schema sync.
   Note that C# code generation (navigation properties and EF Core) targets single-column foreign keys only; a composite one is skipped there with a warning
+- **Several relationships between the same two tables are drawn side by side.**
+  The lines are shifted apart in parallel, in either direction, and each line keeps its own label and markers.
+  On a narrow table the spacing shrinks so that every line still ends on the table's border.
+  Several self-references on one table are drawn as nested loops.
+  A single relationship between two tables is drawn as before
 - **A logical relationship is drawn as a dashed line.**
   The self-reference loop is dashed too, and so are the line in print and the line in PNG / SVG export.
   The minimap keeps solid lines

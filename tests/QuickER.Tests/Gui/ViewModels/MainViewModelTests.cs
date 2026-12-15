@@ -213,69 +213,6 @@ public class MainViewModelTests
         target.IsForeignKey.Should().BeTrue();
     }
 
-    /// <summary>
-    /// 同じ始点・終点（自己参照を含む）のリレーションは、種別が違っても重複追加されず、情報ダイアログで知らせることを検証する
-    /// </summary>
-    /// <param name="selfReferencing">始点と終点が同じテーブルか</param>
-    /// <param name="secondIsOneToOne">2 本目を 1 対 1 で作るか（偽なら 1 本目と同じ 1 対多）</param>
-    [Theory(
-        DisplayName = "同じ始点と終点のリレーションは、種別が違っても自己参照でも重複追加されない"
-    )]
-    [InlineData(false, true)] // 同じ始点と終点のリレーションは種別が違っても重複追加されない
-    [InlineData(true, true)] // 自己参照リレーションも重複追加されない
-    [InlineData(false, false)] // 重複リレーション作成時は情報ダイアログが表示され追加されない
-    public void RelationshipMode_DoesNotCreateDuplicateRelationship(
-        bool selfReferencing,
-        bool secondIsOneToOne
-    )
-    {
-        var dialogs = new StubDialogService();
-        var vm = new MainViewModel(dialogs);
-        vm.AddEntityCommand.Execute(null);
-
-        if (selfReferencing)
-        {
-            vm.Entities[0]
-                .Columns.Add(
-                    new ColumnViewModel(new Column { Name = "ParentId", DataType = "int" })
-                );
-        }
-        else
-        {
-            vm.AddEntityCommand.Execute(null);
-        }
-
-        var source = vm.Entities[0];
-        var target = selfReferencing ? vm.Entities[0] : vm.Entities[1];
-
-        vm.StartAddOneToManyCommand.Execute(null);
-        vm.OnEntityClicked(source);
-        vm.OnEntityClicked(target);
-
-        if (secondIsOneToOne)
-        {
-            vm.StartAddOneToOneCommand.Execute(null);
-        }
-        else
-        {
-            vm.StartAddOneToManyCommand.Execute(null);
-        }
-
-        vm.OnEntityClicked(source);
-        vm.OnEntityClicked(target);
-
-        vm.Relationships.Should().ContainSingle();
-        vm.Relationships[0].Source.Should().Be(source);
-        vm.Relationships[0].Target.Should().Be(target);
-        vm.IsRelationshipMode.Should().BeFalse();
-        vm.PendingRelationshipSource.Should().BeNull();
-        dialogs
-            .InformationMessages.Should()
-            .ContainSingle()
-            .Which.Should()
-            .Be(Strings.Relationship_DuplicateMessage);
-    }
-
     /// <summary>リレーションにより自動管理される列は PK / FK チェックを編集できないことを検証する</summary>
     [Fact(DisplayName = "リレーション列は PK/FK チェックを編集できない")]
     public void RelationshipColumns_AreLocked()

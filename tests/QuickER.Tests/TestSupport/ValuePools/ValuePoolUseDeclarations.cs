@@ -775,6 +775,18 @@ public static class ValuePoolUseDeclarations
             "値オブジェクトの C# の中の判定（呼び出し・同一性・等値・作成時の検証）を受け、DB の比較・束縛の分岐へ値の端を渡さない（精度の検証の値は値オブジェクトの検証の腕を見る代表）"
         ),
         ValuePoolSubject.NotReceiving("table:ForeignKeyReferentialActions", NamesAndText),
+        ValuePoolSubject.NotReceiving(
+            "table:RelationshipSameForeignKey",
+            "リレーションの端の表と列の Id・種別を受け、DB の比較・束縛・書き込みの分岐へ型の値を渡さない"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "table:RelationshipLaneGeometry",
+            "キャンバスの表の位置と幅・線の向きと本数を受け、DB の比較・束縛・書き込みの分岐へ型の値を渡さない"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "table:RelationshipLaneHitTest",
+            "キャンバスの表の位置・線の向きと本数・選ぶ線の番号を受け、DB の比較・束縛・書き込みの分岐へ型の値を渡さない"
+        ),
         ValuePoolSubject.NotReceiving("table:Converters", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("table:QueryToolFormatter", NamesAndText),
         ValuePoolSubject.NotReceiving(

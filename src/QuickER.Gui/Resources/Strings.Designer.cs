@@ -628,6 +628,12 @@ namespace QuickER.Resources {
             }
         }
         
+        public static string Status_RelationshipColumnPairsRejected {
+            get {
+                return ResourceManager.GetString("Status_RelationshipColumnPairsRejected", resourceCulture);
+            }
+        }
+
         public static string Status_NameTooLong {
             get {
                 return ResourceManager.GetString("Status_NameTooLong", resourceCulture);
@@ -1477,18 +1483,6 @@ namespace QuickER.Resources {
             }
         }
 
-        public static string Relationship_DuplicateMessage {
-            get {
-                return ResourceManager.GetString("Relationship_DuplicateMessage", resourceCulture);
-            }
-        }
-        
-        public static string Relationship_DuplicateTitle {
-            get {
-                return ResourceManager.GetString("Relationship_DuplicateTitle", resourceCulture);
-            }
-        }
-        
         public static string Dbms_UnsupportedFallback {
             get {
                 return ResourceManager.GetString("Dbms_UnsupportedFallback", resourceCulture);

@@ -14,6 +14,18 @@ internal static partial class SourceRules
     /// <summary>リレーションの種別の名前の解釈の正本</summary>
     private const string RelationshipTypeCode = "src/QuickER.Model/RelationshipType.cs";
 
+    /// <summary>同じ外部キー（同じ親と子・同じ列ペアの集合）の判定の正本</summary>
+    private const string RelationshipCode = "src/QuickER.Model/Relationship.cs";
+
+    /// <summary>同じ外部キーの判定の正本のファイルの中で、正本自身として拾わない宣言</summary>
+    private static readonly HashSet<string> SameForeignKeyOwnerDeclarations = new(
+        StringComparer.Ordinal
+    )
+    {
+        "FindSameForeignKey の宣言",
+        "HaveSamePairs の宣言",
+    };
+
     /// <summary>図の読み込みの「新しい版で保存された」の警告文（ER 図操作ツールとコード生成ツールで共有）</summary>
     private const string NewerFormatWarningText =
         "Warning: this diagram was saved in a newer format";
@@ -34,11 +46,14 @@ internal static partial class SourceRules
         "GetBool",
     };
 
-    /// <summary>種別の解釈・列ペアの比較の写しの名前</summary>
+    /// <summary>種別の解釈・列ペアの比較・同じ外部キーの判定の写しの名前</summary>
     private static readonly HashSet<string> CopiedToolHelperNames = new(StringComparer.Ordinal)
     {
         "ParseRelationshipType",
         "HasSameColumnPairs",
+        "HaveSamePairs",
+        "HasSameRelationship",
+        "FindSameForeignKey",
     };
 
     /// <summary>種別の名前の解釈に使えてしまう <see cref="Enum"/> のメソッド</summary>
@@ -74,15 +89,17 @@ internal static partial class SourceRules
     private static IEnumerable<SourceRule> Mcp() =>
         [
             // ツール引数の読み取りとリレーションの種別の解釈を、正本の外で写さない（JSON の引数は ToolArguments・種別の名前は
-            // RelationshipTypeNames.TryParse・列ペアの比較は RelationshipColumnPair.HaveSamePairs）。シンボルで判定するので
-            // using static・別名・目的型の書き方に依らない。拾う形：(a) 第 1 引数が JsonElement（NULL 許容を含む）・JsonObject・
-            // JsonNode の GetString / GetBool の宣言（メソッドとローカル関数）、(b) RelationshipType を列挙型とする Enum.Parse /
-            // TryParse / GetValues の呼び出し（型引数の形と typeof を渡す形。Enum.GetNames は断るときの候補の並びに使うので拾わない。
-            // メソッドを解決できない呼び出しは「未解決」として数える）、(c) ParseRelationshipType / HasSameColumnPairs の宣言、
+            // RelationshipTypeNames.TryParse・同じ外部キー〔同じ親と子・同じ列ペアの集合〕の判定は Relationship.FindSameForeignKey）。
+            // シンボルで判定するので using static・別名・目的型の書き方に依らない。拾う形：(a) 第 1 引数が JsonElement（NULL 許容を
+            // 含む）・JsonObject・JsonNode の GetString / GetBool の宣言（メソッドとローカル関数）、(b) RelationshipType を列挙型と
+            // する Enum.Parse / TryParse / GetValues の呼び出し（型引数の形と typeof を渡す形。Enum.GetNames は断るときの候補の並びに
+            // 使うので拾わない。メソッドを解決できない呼び出しは「未解決」として数える）、(c) ParseRelationshipType /
+            // HasSameColumnPairs / HaveSamePairs / HasSameRelationship / FindSameForeignKey の宣言（名前で拾う。呼び出しは拾わない）、
             // (d) JsonElement.TryGetProperty の out で受けた値の ValueKind を、同じ式の中で JsonValueKind.String / True / False と
             // 比べる形（== / != / is のパターン。単発の値の読み取りの写し＝GetString / GetBool を通す。Array / Object / Null との
             // 比較と、TryGetProperty と別の文の比較は拾わない）。
-            // 正本のファイルの中の正本自身の書き方（ToolArguments.cs の Get… の宣言と (d)・RelationshipType.cs の Enum.…）は拾わない
+            // 正本のファイルの中の正本自身の書き方（ToolArguments.cs の Get… の宣言と (d)・RelationshipType.cs の Enum.…・
+            // Relationship.cs の FindSameForeignKey と HaveSamePairs の宣言）は拾わない
             SourceRule.Forbid(
                 "tool-argument-parsing-copies",
                 "JSON の引数は ToolArguments・種別の名前は RelationshipTypeNames.TryParse を通し、例外は理由つきで一覧に載せる",
@@ -141,7 +158,7 @@ internal static partial class SourceRules
             SourceRule.Require(
                 "tool-argument-parsing-owners",
                 "正本自身の宣言と呼び出しは拾える（走査が空振りしていない）",
-                SourceScope.Files("src", ToolArgumentsCode, RelationshipTypeCode),
+                SourceScope.Files("src", ToolArgumentsCode, RelationshipTypeCode, RelationshipCode),
                 GuardFinder.Symbols(DescribeToolArgumentParsing),
                 new(
                     ToolArgumentsCode,
@@ -172,10 +189,22 @@ internal static partial class SourceRules
                     "Enum.GetValues<RelationshipType>",
                     1,
                     "種別の名前の解釈の正本（列挙子の名前を読む）"
+                ),
+                new(
+                    RelationshipCode,
+                    "FindSameForeignKey の宣言",
+                    1,
+                    "同じ外部キーの判定の正本（GUI の列ペアの編集と両ホストの add_relationship が通す）"
+                ),
+                new(
+                    RelationshipCode,
+                    "HaveSamePairs の宣言",
+                    1,
+                    "FindSameForeignKey の中だけで使う列ペアの集合の比較"
                 )
             ) with
             {
-                MinimumFiles = 2,
+                MinimumFiles = 3,
             },
             // MCP のツールホスト（QuickER.Mcp.Tools）は、列が NULL を持てるかを ColumnNullability.AllowsNull で読み、NULL 許容の印
             // （Column.IsNullable）を直接読まない。図は主キーの列に印を持てる（図のファイルの手書き）ので、印をそのまま読むと、読込で
@@ -271,7 +300,9 @@ internal static partial class SourceRules
                         && what.StartsWith("Get", StringComparison.Ordinal)
                     ) || what.StartsWith("TryGetProperty ", StringComparison.Ordinal)
                 )
-            ) || (In(RelationshipTypeCode) && what.StartsWith("Enum.", StringComparison.Ordinal));
+            )
+            || (In(RelationshipTypeCode) && what.StartsWith("Enum.", StringComparison.Ordinal))
+            || (In(RelationshipCode) && SameForeignKeyOwnerDeclarations.Contains(what));
     }
 
     /// <summary>節がツール引数の読み取り・種別の解釈の写しの形ならその説明（拾わなければ null）</summary>

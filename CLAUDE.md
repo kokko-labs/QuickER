@@ -472,6 +472,8 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **カードのキー標識の論理の装い（破線の下線）は見えている標識の制約の状態だけで決め（`ColumnKeyMarkPalette.IsLogical`）、列の派生の状態 2 つは VM の論理の印の通知と列のルールの終わりで求め直す**：変更追跡で拾うとツール・Undo の書き込みを取りこぼし、下線が図の制約と食い違う。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「一意制約の GUI」
 - **主キーの順序の GUI（`EntityViewModel` の保持とミラー、`SetPrimaryKeyCommand` で 1 履歴）**：取込→保存で順序が消え、ロックを迂回する。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「主キーの順序の GUI」
 - **リレーションの GUI（ペア行エディタ・親 PK 全列の自動ペア化・列削除で全ペアクリア）**：自動ペア化が単独の `id` を誤爆する。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「リレーションの GUI」
+- **同じ親子の 2 本目のリレーションは作れ、列ペアの編集は同じ親子のほかのリレーションと同じ列ペアの集合になるときだけ断る（判定はツールと同じ `Relationship.FindSameForeignKey` の 1 か所・断ったら行の選択を正本へ戻す）**：判定を写すとツールと GUI で通る形が割れ、当てると DDL に同じ外部キーが 2 本出て DB に断られ、選択を戻さないと行の通知の後段が重複を正本へ書く。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「リレーションの GUI」
+- **同じ 2 表の間の線は番号ごとに平行にずらし（自己参照は同心のループ・本数 1 の座標は変えない）、番号は図の並びから、リレーションの増減の後と一括更新の終わりの 2 か所だけで振り直す**：振り直しを外すと作成・削除・Undo の後に線が重なったまま残り、後ろの線を画面で選べない。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「同じ 2 表の間の線」
 
 ### GUI（ビヘイビア・ビュー）
 
