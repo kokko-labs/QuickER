@@ -262,15 +262,17 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
 - 列削除は当該リレーションの全ペアをクリアする（線・種別・制約名は残す・1 Undo 単位）。MCP の `remove_column` とパリティ。
 
 ### 同じ 2 表の間の線
-- 同じ 2 表の間のリレーション（向きを問わない。自己参照はその表の自己参照）は、図の並び（`Relationships`）の順に番号 0..n-1 と本数 n を持つ（`RelationshipViewModel.LaneIndex`・`LaneCount`。保存せず、履歴にも載せない）。
-  - 振り直しは `MainViewModel.RenumberRelationshipLanes` の 1 か所で、呼ぶのはリレーションの増減の後（`OnRelationshipsCollectionChanged`）と一括更新の終わり（`RefreshAfterBulkDiagramUpdate`）の 2 か所だけ。Undo / Redo・丸ごと置換は一括更新の中を通るので、終わりで拾う。番号と本数が変わったリレーションだけが幾何を計算し直す（`RelationshipViewModel.SetLane`）。
+- 同じ 2 表の間のリレーション（向きを問わない。自己参照はその表の自己参照）は、図の並び（`Relationships`）の順に番号 0..n-1 と本数 n と、組の基準（番号 0 のリレーション）と起点が違うかの印を持つ（`RelationshipViewModel.LaneIndex`・`LaneCount`・`LaneReversed`。保存せず、履歴にも載せない。自己参照は逆にならない）。
+  - 振り直しは `MainViewModel.RenumberRelationshipLanes` の 1 か所で、呼ぶのはリレーションの増減の後（`OnRelationshipsCollectionChanged`）と一括更新の終わり（`RefreshAfterBulkDiagramUpdate`）の 2 か所だけ。Undo / Redo・丸ごと置換は一括更新の中を通るので、終わりで拾う。番号・本数・印のどれかが変わったリレーションだけが幾何を計算し直す（`RelationshipViewModel.SetLane`）。
   - どちらかを外すと、作成・削除・Undo の後に線が重なったまま残り、後ろの線を画面で選べない。
+  - 起点と終点は変わらないので、基準が替わる道は図の並びの変更だけで、振り直しの 2 か所で足りる。基準のリレーションを消すと次のリレーションが基準になり、残りの線の側が入れ替わりうる（残りの番号か本数も必ず変わるので、どのみち組の全部の線が置き直される）。削除の Undo は元の位置へ戻すので、基準も絵も元に戻る。
 - 線は番号ごとに法線の向きへ平行にずらす（`LaneOffset`）。
-  - 向きの基準は、組の 2 表を Id の順に並べた向き（小さい Id の表から大きい Id の表へ）の法線で、逆向きのリレーションも同じ基準でずれる（`A→B` と `B→A` も重ならない）。
+  - 向きの基準は、組の基準のリレーションの親（起点）から子（終点）への向きで、番号の大きい線ほどその向きの右手の側へずれる（y が下向きの画面で、親が左・子が右なら下、親が上・子が下なら左）。逆向きのリレーションも同じ基準でずれる（`A→B` と `B→A` も重ならない）。基準は表の動きについて回るので、子を親の周りで回しても線は途中で入れ替わらない。
+  - 2 表の Id の順で決めると、新しい線が上か下かが表の組ごとに割れる（Guid の大小で決まる）。
   - ずらしは全体の中央にそろえ、番号 i は (i − (n − 1) / 2) × 間隔。間隔は `LaneSpacing`（28px＝マーカー 24px が隣と重ならず、当たり判定 14px の 2 倍）。
   - 外側の線の中心が表の矩形からはみ出すとき（中心が矩形に残る幅の `LaneShrinkRatio`＝0.8 を超えるとき）だけ、間隔をその中へ縮める。端点はずらした中心から相手の向きへ出る矩形の境界の点（`GetBoundaryPoint`）で、境界の上に残る。
-  - ラベルは本数 1 なら線の中点、2 本以上ならずらした線の上の t = (i + 1) / (n + 1) の点（基準の向きで測る）。縦に近い線でラベルが横に並んで重なるのを、線の向きにも散らして避ける。
+  - ラベルは本数 1 なら線の中点、2 本以上ならずらした線の上の t = (i + 1) / (n + 1) の点（基準の親の端点から子の端点へ測る）。縦に近い線でラベルが横に並んで重なるのを、線の向きにも散らして避ける。
 - 自己参照のループは番号ごとに直径を `SelfLoopLaneStep`（40px）ずつ大きくした同心円にし（中心は本数 1 のループの中心のまま）、2 本以上のときはラベルをそれぞれのループの頂上に置く。
 - 本数 1 の線・ループは、番号を持たない式とまったく同じ座標になる（ずらし 0 のとき境界の点の計算が同じ式に戻る）。読み手（画面の `MainWindow.xaml`・ミニマップ・印刷の `DiagramVectorRenderer`・SVG の `ImageExportService.BuildSvg`）は VM の座標を読むだけで、変えていない。自動整列（`AutoLayoutService`）は中心どうしの線で交差を数えるので、ずらしを見ない。
-- ガード：`table:RelationshipLaneGeometry`（図の形の表＝本数 1・2・3・同じ向きと逆向きの混在・横・縦・斜め・表の幅 60 で縮む行・ループ 1〜3。共通の表明＝番号・本数 1 の写しの式・平行と間隔と中央そろえ・端点が境界の上・マーカーが線の上・ラベルの枠が重ならない・同心のループ）・`UndoOperationTests`（どの行のどの段でも番号と本数が図の並びから求め直した値と一致する共通の表明 `RelationshipLaneInvariant`）・`DiagramVectorRendererTests` と `ImageExportServiceTests` の線とループの Theory（水準 `count`＝2 本が VM の座標どおりの別々の線・別々の円）・`table:RelationshipLaneHitTest`（実ウィンドウで形 × 線ごとに、線の上の点の当たり判定の束縛がその線のリレーションを選ぶ）。mutation 実証済み。
+- ガード：`table:RelationshipLaneGeometry`（図の形の表＝本数 1・2・3・同じ向きと逆向きの混在・子を親の右・下・左・上・右下に置く形・Id の大きい表が基準の親の形・表の幅 60 で縮む行・基準のリレーションを画面の削除で消して Undo で戻す行 `remove-first-switches-base`・`remove-first-keeps-base`・ループ 1〜3。2 表の Id は固定〔A < B〕。共通の表明＝番号・本数 1 の写しの式・平行と間隔と中央そろえ・番号の大きい線ほど基準の親 → 子の右手の側・ラベルが基準の親の側から番号の順・番号の大きい線が出る画面の側〔行に手で書いた答え〕・端点が境界の上・マーカーが線の上・ラベルの枠が重ならない・同心のループ）・`UndoOperationTests`（どの行のどの段でも番号・本数・基準と逆向きの印が図の並びから求め直した値と一致する共通の表明 `RelationshipLaneInvariant`。逆向きの組は行 `relationship-mode-second-opposite-direction`）・`DiagramVectorRendererTests` と `ImageExportServiceTests` の線とループの Theory（水準 `count`＝2 本が VM の座標どおりの別々の線・別々の円）・`table:RelationshipLaneHitTest`（実ウィンドウで形 × 線ごとに、線の上の点の当たり判定の束縛がその線のリレーションを選ぶ）。mutation 実証済み（基準を Id の順へ戻す・左手の側・各リレーション自身の向き・ラベルだけ Id の順・組の最後を基準にする、のどれも赤。`SetLane` の変わったかの判定から印を外す変異は、基準が替わると番号か本数も必ず変わるので等価で、生き残る）。
 - 手作成の外部キー名が縮めた既定名を避けることは `MainViewModelRelationshipConstraintNameTests`、GUI と MCP の作成経路の一致は `ConstraintNameCreationPathTests` が固定する（`src/QuickER.Mcp/CLAUDE.md`「add_relationship と remove_relationship」を参照）。

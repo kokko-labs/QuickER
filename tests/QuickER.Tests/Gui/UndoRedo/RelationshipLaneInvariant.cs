@@ -4,13 +4,14 @@ using Xunit.Sdk;
 namespace QuickER.Tests.Gui.UndoRedo;
 
 /// <summary>
-/// リレーションの番号と本数（<see cref="RelationshipViewModel.LaneIndex"/>・<see cref="RelationshipViewModel.LaneCount"/>）が
-/// 図の並びから求め直した値と一致する不変条件
+/// リレーションの番号・本数・基準との向き（<see cref="RelationshipViewModel.LaneIndex"/>・<see cref="RelationshipViewModel.LaneCount"/>・
+/// <see cref="RelationshipViewModel.LaneReversed"/>）が図の並びから求め直した値と一致する不変条件
 /// </summary>
 /// <remarks>
 /// <para>
-/// 求め直しは仕様そのもの（同じ 2 表＝向きを問わない Id の組のリレーションを、図の並びの順に 0 から数える）で、
-/// 製品の振り直しの写しを持たない。操作の往復の表（<see cref="UndoOperationRunner"/>）の各段が当てる。
+/// 求め直しは仕様そのもの（同じ 2 表＝向きを問わない Id の組のリレーションを、図の並びの順に 0 から数え、
+/// 組の最初のリレーションと起点が違うものを逆向きとする）で、製品の振り直しの写しを持たない。
+/// 操作の往復の表（<see cref="UndoOperationRunner"/>）の各段が当てる。
 /// </para>
 /// <para>
 /// 製品は番号をリレーションの増減の後と一括更新の終わりの 2 か所で振り直すので、どちらかを落とすと、
@@ -49,11 +50,19 @@ internal static class RelationshipLaneInvariant
             var expectedIndex = siblings.IndexOf(relationship);
             var expectedCount = siblings.Count;
 
-            if (relationship.LaneIndex != expectedIndex || relationship.LaneCount != expectedCount)
+            // 基準は組の最初のリレーション。起点がそれと違えば逆向き（自己参照は逆にならない）
+            var expectedReversed = relationship.Source.Id != siblings[0].Source.Id;
+
+            if (
+                relationship.LaneIndex != expectedIndex
+                || relationship.LaneCount != expectedCount
+                || relationship.LaneReversed != expectedReversed
+            )
             {
                 problems.Add(
                     $"{relationship.Source.TableName}→{relationship.Target.TableName}"
-                        + $"（番号 {relationship.LaneIndex}/{relationship.LaneCount}・期待 {expectedIndex}/{expectedCount}）"
+                        + $"（番号 {relationship.LaneIndex}/{relationship.LaneCount}・逆向き {relationship.LaneReversed}"
+                        + $"・期待 {expectedIndex}/{expectedCount}・逆向き {expectedReversed}）"
                 );
             }
         }

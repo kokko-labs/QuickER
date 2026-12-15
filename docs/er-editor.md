@@ -141,6 +141,7 @@ Select a relationship and the properties panel lets you edit the following.
   Note that C# code generation (navigation properties and EF Core) targets single-column foreign keys only; a composite one is skipped there with a warning
 - **Several relationships between the same two tables are drawn side by side.**
   The lines are shifted apart in parallel, in either direction, and each line keeps its own label and markers.
+  A relationship added later is drawn on the right-hand side as seen from the parent to the child of the first relationship (below it when the parent is on the left and the child on the right).
   On a narrow table the spacing shrinks so that every line still ends on the table's border.
   Several self-references on one table are drawn as nested loops.
   A single relationship between two tables is drawn as before
