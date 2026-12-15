@@ -119,6 +119,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.AI/OpenAiTurnDriver.cs` | `Ai/Drivers` |
 | `src/QuickER.Cli/CliApp.cs` | `table:DdlEntrances` |
 | `src/QuickER.Cli/CodeGenToolSet.cs` | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`DiagramEdit/ToolArgument`・`table:DdlEntrances` |
+| `src/QuickER.Cli/DdlDialectSwitchOutput.cs` | `table:DdlEntrances` |
 | `src/QuickER.Cli/GenerationConfigLoader.cs` | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success` |
 | `src/QuickER.Cli/GenerationExecutor.cs` | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success` |
 | `src/QuickER.CodeGen.CSharp` | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`Name/Entrances`・`rule:mutation-safe-mode-jump-guards`・`rule:reference-check-foreign-key-set-calls` |
@@ -234,6 +235,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.Provider/DdlGeneratorBase.cs` | `Name/DdlRoundTrip` |
 | `src/QuickER.Provider/DdlScriptFile.cs` | `table:DdlEntrances` |
 | `src/QuickER.Provider/DiagramCodeGenerator.cs` | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success` |
+| `src/QuickER.Provider/DiagramDialectSwitch.cs` | `table:DdlEntrances` |
 | `src/QuickER.Provider/DiagramMergeReconciler.cs` | `FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules` |
 | `src/QuickER.Provider/NameMatching.cs` | `rule:sync-name-comparison-tokens` |
 | `src/QuickER.Provider/SchemaDiffService.cs` | `Name/DdlRoundTrip`・`SyncPlan/CapabilityNet`・`SyncPlan/Fuzz`・`SyncPlan/HistoryRows`・`SyncPlan/ShapeRows`・`rule:sync-name-comparison-tokens`・`table:SyncPlanExpectations` |
@@ -741,9 +743,9 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 
 ### `table:DdlEntrances`
 
-- 名前：DDL をファイルへ書く入口の表（直接・GUI の書き出し・CLI の quicker ddl・MCP の generate_ddl が 5 方言で同じバイトを書き、生成器が断る図では出力先を変えない・CLI と MCP の出力先の方針を隣の行で並べる＝拡張子・親フォルダ・1 行目の目印による上書きの判定と --force・図と方言の誤り・終わり方）
+- 名前：DDL をファイルへ書く入口の表（直接・GUI の書き出し・CLI の quicker ddl・MCP の generate_ddl が 5 方言で同じバイトを書き、生成器が断る図では出力先を変えない・図と違う方言を明示した CLI と MCP は GUI で対象 DBMS を切り替えて書き出した DDL と同じバイトを書き、変換を同じ列で名指しする・CLI と MCP の出力先の方針を隣の行で並べる＝拡張子・親フォルダ・1 行目の目印による上書きの判定と --force・図と方言の誤り・終わり方）
 - テストのソース：`tests/QuickER.Tests/Cli/DdlEntranceRows.cs`・`tests/QuickER.Tests/Cli/DdlEntranceTests.cs`
-- 範囲：`src/QuickER.Provider/DdlScriptFile.cs`・`src/QuickER.Cli/CliApp.cs`・`src/QuickER.Cli/CodeGenToolSet.cs`・`src/QuickER.Gui/Services/DiagramExportService.cs`
+- 範囲：`src/QuickER.Provider/DdlScriptFile.cs`・`src/QuickER.Provider/DiagramDialectSwitch.cs`・`src/QuickER.Cli/CliApp.cs`・`src/QuickER.Cli/DdlDialectSwitchOutput.cs`・`src/QuickER.Cli/CodeGenToolSet.cs`・`src/QuickER.Gui/Services/DiagramExportService.cs`
 
 ### `table:PostgreSqlQueryParameters`
 
@@ -1048,6 +1050,7 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `rule:sqlite-script-executions` | src/**/*.cs（除外 29 件） |
 | `rule:sqlite-master-sql-reads` | src/**/*.cs（除外 29 件） |
 | `rule:sync-step-planner-callers` | src/**/*.cs |
+| `rule:diagram-type-conversion-apply-callers` | src/**/*.cs |
 | `rule:template-transaction-using` | src/**/*.scriban |
 | `rule:source-invisible-characters-src` | src/**/*.cs |
 | `rule:source-invisible-characters-tests` | tests/**/*.cs |

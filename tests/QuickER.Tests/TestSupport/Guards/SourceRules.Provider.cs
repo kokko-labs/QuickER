@@ -992,6 +992,24 @@ internal static partial class SourceRules
                     "製品の入口（public の BuildPlan）が文の並びの計画を作って写す"
                 )
             ),
+            // 図の写しへ型の変換の計画を当てる（DiagramTypeConverter.Apply）のは、方言の切替の写しを作る 1 か所だけ。
+            // CLI の quicker ddl と MCP の generate_ddl がこの 1 か所を共有するので、入口ごとに写すと、写しが関連・一意制約・
+            // 採番の印・対象 DBMS のどれかを落とす入口ができ、GUI で切り替えて書き出した DDL とバイトが割れる。
+            // GUI の切替は Undo の 1 履歴で ViewModel へ当てるので、この関数を通さない
+            SourceRule.Forbid(
+                "diagram-type-conversion-apply-callers",
+                "図へ型の変換の計画を当てる（DiagramTypeConverter.Apply）のは、方言の切替の写しを作る 1 か所だけ",
+                SourceScope.Under("src"),
+                GuardFinder.Nodes(node =>
+                    StaticMemberReferences.Describe(node, "DiagramTypeConverter", "Apply")
+                ),
+                new GuardKnown(
+                    "src/QuickER.Provider/DiagramDialectSwitch.cs",
+                    "Switch: DiagramTypeConverter.Apply",
+                    1,
+                    "CLI と MCP の DDL の入口が共有する方言の切替の写しへ、型の変換を当てる"
+                )
+            ),
             // 生成コードのトランザクションは using で受けず、finally から SqlTransactions.DisposeQuietlyAsync で破棄する。
             // using の破棄（と素の DisposeAsync）は、網が壊した接続で巻き戻しに失敗して投げ、運んでいる元の例外（網の失敗）を置き換える
             SourceRule.Forbid(

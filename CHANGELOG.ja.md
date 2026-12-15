@@ -63,6 +63,8 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 - **生成する DDL から `-- Generated at:` の行をなくしました** — GUI の書き出し・MCP の `generate_ddl`・CLI の `quicker ddl` が書く DDL は今までどおり BOM 付きの UTF-8 で、同じ図からはいつも同じバイトになるので、差分で比べられます。
 
+- **`quicker ddl` と `generate_ddl` が、図と違う方言では列の型を変換するようにしました** — GUI の対象 DBMS の切替と同じく図の写しを変換して GUI と同じバイトを書き、変えた列を警告で名指しします（図のファイルは変えません）。対象 DBMS の無い図は SQL Server から変換し、QuickER が対応しない対象 DBMS の図は断ります。
+
 ### Fixed
 
 #### コード生成ダイアログ

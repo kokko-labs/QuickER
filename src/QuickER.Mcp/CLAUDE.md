@@ -98,7 +98,8 @@ docs 不在の外部エージェントが config を自己発見的に書ける�
 
 - コード生成ツールは合成ルート CLI 側の `CodeGenToolSet`。`GenerationExecutor` の ParseResult 非依存コアを流用し、`quicker generate` の挙動はバイト不変。
 - **結果テキストは英語固定**。生成コアが CLI と resx を共有するため、`CodeGenToolSet.Dispatch` が実行中だけ `CurrentUICulture` を InvariantCulture にして finally で戻す。`CurrentCulture` は触らない（生成物の書式を CLI・GUI と同じに保つ）。ガード：`CodeGenToolSetLanguageTests`（並行呼び出しでの非干渉まで固定）。
-- 図の対象 DBMS と違う `provider` は受け付けて結果の先頭で警告する。判定は CLI の `--provider` と共有の `GenerationExecutor.ProviderDiffersFromDiagram`。
+- `generate_csharp` は図の対象 DBMS と違う `provider` を受け付け、型を変換しないことを結果の先頭で警告する。判定は CLI の `--provider` と共有の `GenerationExecutor.ProviderDiffersFromDiagram`。
+- `generate_ddl` は図の対象 DBMS と違う `provider` を受けると、CLI の `quicker ddl` と同じ `DdlDialectSwitchOutput.Prepare` で型を変換した図の写しを書き、その警告を結果の先頭に置く。→ `src/QuickER.Provider/CLAUDE.md`「図と違う方言の DDL（DiagramDialectSwitch）」
 - 図の読込失敗の文言は ER 図ツールと共有の `DiagramLoadErrors`（Mcp.Tools）。
 
 ## stdio の純度

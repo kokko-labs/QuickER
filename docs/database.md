@@ -943,6 +943,8 @@ The "Target DB:" combo on the right of the toolbar switches the diagram's target
 - Columns that could not be converted keep their original types and are listed in a warning dialog
 - The switch and the type conversions are undone together with a single Undo
 
+The CLI's `quicker ddl` and the MCP tool `generate_ddl`, given a dialect other than the diagram's, apply the same conversion to a copy of the diagram and write the DDL of the copy, leaving the diagram file as it is (see [quicker ddl](cli.md#quicker-ddl)).
+
 Before the switch, a confirmation dialog lists the following:
 
 - Types that cannot be converted (see [Unconvertible types](#unconvertible-types) and [Limits of the target dialect](#limits-of-the-target-dialect))

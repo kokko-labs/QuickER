@@ -114,14 +114,16 @@ internal static class TableRegistry
         ),
         new(
             "DdlEntrances",
-            "DDL をファイルへ書く入口の表（直接・GUI の書き出し・CLI の quicker ddl・MCP の generate_ddl が 5 方言で同じバイトを書き、生成器が断る図では出力先を変えない・CLI と MCP の出力先の方針を隣の行で並べる＝拡張子・親フォルダ・1 行目の目印による上書きの判定と --force・図と方言の誤り・終わり方）",
+            "DDL をファイルへ書く入口の表（直接・GUI の書き出し・CLI の quicker ddl・MCP の generate_ddl が 5 方言で同じバイトを書き、生成器が断る図では出力先を変えない・図と違う方言を明示した CLI と MCP は GUI で対象 DBMS を切り替えて書き出した DDL と同じバイトを書き、変換を同じ列で名指しする・CLI と MCP の出力先の方針を隣の行で並べる＝拡張子・親フォルダ・1 行目の目印による上書きの判定と --force・図と方言の誤り・終わり方）",
             [
                 "tests/QuickER.Tests/Cli/DdlEntranceRows.cs",
                 "tests/QuickER.Tests/Cli/DdlEntranceTests.cs",
             ],
             [
                 "src/QuickER.Provider/DdlScriptFile.cs",
+                "src/QuickER.Provider/DiagramDialectSwitch.cs",
                 "src/QuickER.Cli/CliApp.cs",
+                "src/QuickER.Cli/DdlDialectSwitchOutput.cs",
                 "src/QuickER.Cli/CodeGenToolSet.cs",
                 "src/QuickER.Gui/Services/DiagramExportService.cs",
             ]

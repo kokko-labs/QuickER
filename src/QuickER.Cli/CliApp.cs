@@ -166,7 +166,10 @@ public static class CliApp
         CancellationToken cancellationToken
     )
     {
-        if (LoadDiagramForProvider(schemaFile, providerName, stderr) is not { } loaded)
+        if (
+            LoadDiagramForProvider(schemaFile, providerName, warnsTypesNotConverted: true, stderr)
+            is not { } loaded
+        )
         {
             return Task.FromResult(1);
         }
@@ -200,10 +203,12 @@ public static class CliApp
     /// </remarks>
     /// <param name="schemaFile">図のファイル</param>
     /// <param name="providerName"><c>--provider</c> の値（未指定は null）</param>
+    /// <param name="warnsTypesNotConverted">図と違う方言を明示したとき、型を変換しないことを警告するか（generate は真。ddl は偽＝型を変換した写しから書き、その警告は <see cref="DdlDialectSwitchOutput"/> が出す）</param>
     /// <param name="stderr">標準エラー</param>
     private static (ErDiagram Diagram, string ProviderName)? LoadDiagramForProvider(
         FileInfo schemaFile,
         string? providerName,
+        bool warnsTypesNotConverted,
         TextWriter stderr
     )
     {
@@ -244,7 +249,8 @@ public static class CliApp
         // 図と違う方言を明示したときは、型を変換せずに生成することを警告する（生成は続ける）。
         // 未対応の名前はこの後のプロバイダ解決が誤りとして報告するので、警告は対応する名前のときだけ出す
         if (
-            GenerationExecutor.ProviderDiffersFromDiagram(providerName, diagram)
+            warnsTypesNotConverted
+            && GenerationExecutor.ProviderDiffersFromDiagram(providerName, diagram)
             && GenerationExecutor.IsRegisteredProvider(resolvedProviderName)
         )
         {
@@ -673,11 +679,13 @@ public static class CliApp
     /// <remarks>
     /// <para>
     /// 書き方は GUI の書き出しと MCP の <c>generate_ddl</c> と同じ <see cref="DdlScriptFile.Write"/>（同じ図・方言・OS なら
-    /// 同じバイト）。CLI の入口の方針は、拡張子は <c>.sql</c> だけ・親フォルダを作る・既にあるファイルは 1 行目が
+    /// 同じバイト）。図と違う方言を明示したときは、GUI の対象 DBMS の切替と同じく型を変換した図の写しから書き
+    /// （<see cref="DdlDialectSwitchOutput.Prepare"/>）、変換したことと名指す列を stderr へ警告する（図のファイルは変えない）。
+    /// CLI の入口の方針は、拡張子は <c>.sql</c> だけ・親フォルダを作る・既にあるファイルは 1 行目が
     /// QuickER の DDL の目印のときだけ上書きする（ほかは <c>--force</c> が要る）。
     /// </para>
     /// <para>
-    /// 終了コードは、成功 0・失敗一般 1（図のファイルが無い・読めない・拡張子・プロバイダ・生成器が図を断った）・
+    /// 終了コードは、成功 0・失敗一般 1（図のファイルが無い・読めない・拡張子・プロバイダ・図の対象 DBMS が未対応で変換できない・生成器が図を断った）・
     /// 上書きを断った 2（generate・reverse と同じ値＝スクリプトが失敗一般と区別できる）。どの失敗でも出力先には触れない。
     /// </para>
     /// </remarks>
@@ -697,7 +705,10 @@ public static class CliApp
             return 1;
         }
 
-        if (LoadDiagramForProvider(schemaFile, providerName, stderr) is not { } loaded)
+        if (
+            LoadDiagramForProvider(schemaFile, providerName, warnsTypesNotConverted: false, stderr)
+            is not { } loaded
+        )
         {
             return 1;
         }
@@ -713,6 +724,21 @@ public static class CliApp
             stderr.WriteLine(ex.Message);
 
             return 1;
+        }
+
+        // 図と違う方言なら、GUI の対象 DBMS の切替と同じく型を変換した図の写しから書く（図のファイルは変えない）
+        var (switched, switchError) = DdlDialectSwitchOutput.Prepare(loaded.Diagram, provider);
+
+        if (switched is null)
+        {
+            stderr.WriteLine(switchError);
+
+            return 1;
+        }
+
+        foreach (var line in switched.WarningLines)
+        {
+            stderr.WriteLine(line);
         }
 
         // 利用者が手で書いた SQL を黙って消さない。QuickER の DDL（1 行目が目印）は、生成の後に手で直したものも
@@ -744,7 +770,7 @@ public static class CliApp
 
         try
         {
-            DdlScriptFile.Write(provider, loaded.Diagram, output.FullName);
+            DdlScriptFile.Write(provider, switched.Diagram, output.FullName);
         }
         catch (InvalidOperationException ex)
         {

@@ -63,6 +63,8 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **Generated DDL no longer has the `-- Generated at:` line** — The DDL that the GUI export, the MCP tool `generate_ddl` and the CLI `quicker ddl` write is still UTF-8 with a BOM, and the same diagram now always gives the same bytes, so the script can be compared in a diff.
 
+- **`quicker ddl` and `generate_ddl` convert the column types when the dialect differs from the diagram's** — Like switching the target DBMS in the GUI, they convert a copy of the diagram, write the same bytes as the GUI and name the changed columns in a warning, leaving the diagram file as it is. A diagram without a target DBMS is now converted from SQL Server, and one whose target DBMS is not supported is refused.
+
 ### Fixed
 
 #### Code generation dialog

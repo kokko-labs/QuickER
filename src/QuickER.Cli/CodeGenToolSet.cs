@@ -55,7 +55,7 @@ public static class CodeGenToolSet
                     {
                         type = "string",
                         @enum = DialectNames.All,
-                        description = "Target DBMS/provider (optional; defaults to the diagram's target DBMS, or sqlserver if unspecified).",
+                        description = "Target DBMS/provider (optional; defaults to the diagram's target DBMS, or sqlserver if unspecified). When it differs from the diagram's target DBMS, the column types are converted the same way as switching the target DBMS in the QuickER GUI, in a copy of the diagram (the diagram file is not changed), and the result names the columns that could not be converted or were changed.",
                     },
                     force = new
                     {
@@ -322,6 +322,7 @@ public static class CodeGenToolSet
     // ---------------- generate_ddl ----------------
 
     /// <summary>図を読み込み、プロバイダの DDL 生成器で SQL を組み立てて out_file へ書き出す</summary>
+    /// <remarks>図と違う方言なら、CLI の quicker ddl と同じ <see cref="DdlDialectSwitchOutput.Prepare"/> で型を変換した図の写しから書き、警告を結果の先頭に置く（図のファイルは変えない）</remarks>
     private static (string, bool) GenerateDdl(string file, JsonElement args)
     {
         var (document, error) = LoadDiagram(file);
@@ -352,12 +353,20 @@ public static class CodeGenToolSet
             return (providerError!, false);
         }
 
+        // 図と違う方言なら、GUI の対象 DBMS の切替と同じく型を変換した図の写しから書く（CLI の quicker ddl と同じ 1 か所）
+        var (switched, switchError) = DdlDialectSwitchOutput.Prepare(document.Schema, provider);
+
+        if (switched is null)
+        {
+            return (switchError!, false);
+        }
+
         // 書き方（生成器・BOM 付き UTF-8・原子的な書き込み）は GUI の書き出しと CLI の quicker ddl と同じ 1 か所
-        DdlScriptFile.Write(provider, document.Schema, outFile);
+        DdlScriptFile.Write(provider, switched.Diagram, outFile);
 
         var sb = new StringBuilder();
         AppendNewerFormatWarning(sb, document);
-        AppendWarningLine(sb, DescribeProviderMismatch(args, document.Schema, provider));
+        AppendWarningLines(sb, switched.WarningLines);
         sb.Append($"Generated {provider.Name} DDL from '{file}' into '{outFile}'.");
 
         return (sb.ToString(), true);
@@ -484,6 +493,22 @@ public static class CodeGenToolSet
                 + string.Join(", ", identityColumns)
                 + ". Generated DDL creates them as ordinary columns and generated code leaves them out of INSERT / UPDATE,"
                 + " so their values are never written. Switching the target DBMS in the QuickER GUI removes the mark.";
+    }
+
+    /// <summary>警告の行があれば、それらの行と空行を結果テキストへ足す（無ければ何もしない）</summary>
+    private static void AppendWarningLines(StringBuilder sb, IReadOnlyList<string> lines)
+    {
+        if (lines.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var line in lines)
+        {
+            sb.Append(line).Append('\n');
+        }
+
+        sb.Append('\n');
     }
 
     /// <summary>警告があれば、その行と空行を結果テキストへ足す（無ければ何もしない）</summary>

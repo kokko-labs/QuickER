@@ -265,8 +265,11 @@ Such a condition therefore saves here and is caught at generation time, where th
 
 For the two file-based generation tools (`generate_csharp` / `generate_ddl`), `provider` is optional: when omitted it defaults to the diagram's target DBMS (or `sqlserver` if the diagram has none).
 Its accepted values are the same five dialects as `create_diagram`'s `target_dbms`.
-A `provider` that differs from the diagram's target DBMS is accepted, but the result begins with a warning: column types are not converted and are read as written under that dialect's rules (to change the dialect, switch the target DBMS in the GUI, which converts the types first).
-When that dialect cannot have columns the database numbers (`mysql` / `sqlite`), the same warning also names the marked columns; a dialect that can have them gets a note on those columns in the generated DDL instead (see [columns the database numbers](code-generation.md#columns-the-database-numbers)).
+When `generate_ddl` is given a `provider` that differs from the diagram's target DBMS, it converts the column types in a copy of the diagram the same way as switching the target DBMS in the GUI, and writes the DDL of the copy; the diagram file is not changed.
+Its result then begins with a warning that names the columns that could not be converted, the columns converted to a 38-digit decimal, the row version columns written as nullable plain columns, and the columns whose numbering marks were removed (see [Dialect switching](database.md#dialect-switching)).
+The DDL is the same bytes the GUI and the CLI's `quicker ddl` write for that dialect, and a diagram whose target DBMS QuickER does not support is refused because its types cannot be converted.
+`generate_csharp` accepts a `provider` that differs from the diagram's target DBMS, but the result begins with a warning: column types are not converted and are read as written under that dialect's rules (to change the dialect, switch the target DBMS in the GUI, which converts the types first).
+When that dialect cannot have columns the database numbers (`mysql` / `sqlite`), the same warning also names the marked columns (see [columns the database numbers](code-generation.md#columns-the-database-numbers)).
 The results of both tools are in English whatever the OS language, like every other tool on this server.
 
 The two tools treat their destinations differently on purpose.
