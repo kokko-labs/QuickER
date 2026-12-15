@@ -41,6 +41,7 @@ public static class GeneratedFixedTypeNames
             "DirectSyncSourceBase",
             "DirectWriteOutcome",
             "DisableRequestBodySizeLimit",
+            "DisplayEntityContext",
             "DuplicateErrorSource",
             "EditModelBaseCore",
             "EditModelCollection",

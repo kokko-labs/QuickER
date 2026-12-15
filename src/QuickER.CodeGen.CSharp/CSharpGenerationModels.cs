@@ -783,6 +783,9 @@ internal sealed class CSharpMapperModel
 
     /// <summary>EditModel が保持するナビゲーションプロパティの情報一覧</summary>
     public required IReadOnlyList<CSharpMapperNavigationModel> NavigationProperties { get; init; }
+
+    /// <summary>表示用の変換が根と子の Entity をキーでも共有する鍵の列のプロパティ名（主キーが 1 列でないときは null）</summary>
+    public required string? DisplayKeyPropertyName { get; init; }
 }
 
 /// <summary>Entity と EditModel の対応プロパティ 1 組に対応する生成モデル</summary>
@@ -904,6 +907,15 @@ internal sealed class CSharpMapperNavigationModel
 
     /// <summary>親参照の EditModel を 1 回の読み込みの中でまとめる鍵の列のプロパティ名（親の表の主キーが 1 列ならその列、そうでなければ principal 側のカラム）</summary>
     public required string ParentKeyPropertyName { get; init; }
+
+    /// <summary>dependent 側（FK 側）のカラムのプロパティ名（表示用の変換が子の EditModel の外部キーを読む）</summary>
+    public required string DependentPropertyName { get; init; }
+
+    /// <summary>principal 側のカラムのプロパティ名（表示用の変換が親の EditModel の参照先の値を読む）</summary>
+    public required string PrincipalPropertyName { get; init; }
+
+    /// <summary>表示用の変換が親参照を書くか（親参照で、外部キーの列と親の側の列がどちらも EditModel に載る）</summary>
+    public required bool WritesDisplayParent { get; init; }
 }
 
 /// <summary>Repository クラスの生成モデル</summary>

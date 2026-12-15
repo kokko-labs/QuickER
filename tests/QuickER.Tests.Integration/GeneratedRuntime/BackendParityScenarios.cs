@@ -1100,6 +1100,7 @@ public static partial class BackendParityScenarios
         .. NamedQueryIncludeScenarios(),
         .. NamedQueryIncludeGraphScenarios(),
         .. NamedQueryOptionalScenarios(),
+        .. IncludedParentSaveScenarios(),
         // 自己参照の 1 対 1 の EF Core の構成（6S2H01）
         .. SelfReferenceScenarios(),
         .. ReferenceCheckScenarios(),

@@ -160,6 +160,16 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
   - 親の EditModel は表示用で、子の `ApplyToEntity` は実体の親参照に触らない（親の編集は親の Repository でだけ保存する）。子の `HasChanges` に親の編集は数えない。
 - ガード：`table:EditModelScenarios` の em-parent の行（`parent-shared-within-one-load`・`parent-shared-by-key-across-instances`・`parent-not-loaded-is-null`・`parent-separate-loads-are-not-shared`・`parent-nested-load-shares-each-level`・`parent-shared-with-explicit-context`・`parent-exception-leaves-nothing`・`parent-equal-values-of-different-key-columns-not-shared`・`parent-same-key-column-shared`・`parent-child-save-does-not-write-parent`）・`CodegenCaseTests` の行 `code-navigation-entity-editmodel-mapper-graph`（`CompleteLoad` の署名と、子の一覧・親へ context を渡す呼び出し）・`code-editmodel-parent-key-by-primary-key`（主キーへの 2 本の関係と一意な列への関係の 3 本とも主キーの名前で引き、主キーが 1 列でない親は関係の列で引く）。mutation 実証済み（表を引かない・表を呼び出しをまたいで静的に共有する・表のキーから鍵の列の名前を外す・主キーでなく関係の列を選ぶ、の各回で赤）。
 
+### 表示用の変換
+
+- Mapper の `CreateDisplayEntity`・`CreateDisplayEntities` は、EditModel を親参照つきの新しい Entity へ変換する。保存の変換（`ApplyToEntity`・`CreateEntity`）と共有するのは列の写し `ApplyColumns`（列と RowState）だけで、保存の変換は親参照を書かず、表示用の変換は保存の組み立ての記録（`AppliedEntity`）を置き換えない。
+  - 親参照は、EditModel が親の EditModel を持ち、外部キーが親のキーと合うとき（`ForeignKeyMatches`＝`IncludeKeys.Normalize` で比べる）だけ書き、それ以外は null。親の側は `CreateDisplayParentEntity` で子を組まずに上へだけ辿り、子の方向はグラフ保存が辿る子（`IsGraphSaveChild`）だけを辿る。外部キーか親の側の列が EditModel に載らない関係（`NavigationInfo.ForeignKeyOnEditModels` が偽）は書かない。
+  - 共有の表は **呼び出しの引数の `DisplayEntityContext` だけが持つ**（静的な場所に置かない）。同じインスタンスか、新しい行でなければ（型・鍵の列の名前・`IncludeKeys.Normalize` したキー）が同じ行は 1 つの Entity になる。鍵は主キーが 1 列のときだけ（`DisplayKey`）。Entity は辿る前に表へ登録する（循環をそこで止める）。
+  - 列と親参照は最初に変換した EditModel から、子はまだ組まれていなければ子を求めて来た EditModel から組む（`BeginChildren`）。インスタンスで見つかった分岐と鍵で見つかった分岐の両方で子を組む。片方を外すと、先に親として組んだ行を後で行として変換したとき子が空のまま残る。
+  - 一覧の変換は削除の印の行と捨てる新しい行を外す。単独で渡した根は削除の印でも変換する。
+- 壊すと：保存の変換が親参照を書くと親の編集が子の保存で黙って書かれ、表を静的に置くと別々の変換が Entity を共有し、外部キーを比べないと外部キーを編集した行に古い親を出す。
+- ガード：`table:EditModelScenarios` の em-display の行（`display-parent-first-then-row-same-instance`・`display-parent-first-then-row-same-key`・`display-shared-by-key-first-wins`・`display-parent-null-when-foreign-key-edited`・`display-removed-rows-left-out`・`display-added-parents-shared-by-instance-only`・`display-does-not-replace-save-build` ほか）と em-parent の行 `parent-child-save-does-not-write-parent`・`CodegenCaseTests` の行 `exec-mapper-display-entity-key-shapes*`（幅の違う整数・バイナリのキー・木の外から木の節を指す親参照を値オブジェクトの有無で）・`code-mapper-display-entity-foreign-key-not-on-edit-model`・`compile-full-*`（Repository の契約の無い EditModel と Mapper のコンパイル）。mutation 実証済み（鍵の共有を外す・鍵で登録しない・鍵を正規化しない・鍵の分岐で子を組まない・インスタンスの分岐で子を組まない・外部キーを比べない・外部キーを正規化しない・親で子を組む・削除の印を外さない・新しい行を鍵で共有する・保存の変換で親参照を書く、の各回で赤）。
+
 ### 行の編集の打ち切り
 
 - 行の編集（`IEditableObject`）の印は `EditModelBaseCore` の `_editing` で、読み取り専用の `IsEditing` で公開する。印を書くのは `BeginEdit`・`EndEdit`・`CancelEdit` と内部の `AbandonRowEdit()` だけ（setter は持たない）。

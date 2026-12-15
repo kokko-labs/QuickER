@@ -428,7 +428,7 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
 
 ### Mapper の 4 分岐の Value
 
-- `_03_EditModelsAndMappers.scriban` の `ApplyToEntity` にある行バージョン・計算列・採番列・除外バイナリの 4 分岐は、値型のとき `.Value` で取り出す
+- `_03_EditModelsAndMappers.scriban` の `ApplyColumns`（`ApplyToEntity` と表示用の変換 `CreateDisplayEntity` が共有する列の写し）にある行バージョン・計算列・採番列・除外バイナリの 4 分岐は、値型のとき `.Value` で取り出す
   - EditModel の確定値（値型なら常に `Nullable<T>`）を、Entity（NOT NULL なら非 NULL 許容の値型）へ書き戻すため、`is not null` の内側でも素の代入は CS0266 になる
 - 判定の正本は `CSharpMappingPropertyPair.NullableValueNeedsUnwrap`（`EditModelIsNullable && !IsReferenceType && 型名相違`）。**参照型へ広げない**（`string` / `byte[]` / VO が `.Value` を持たず、コンパイル不能になる）
 - 通常列は同条件で `Required(...)` を通すので、このフラグを見ない（必須検証を通す列と、未入力が正常な列で意味論が違う）

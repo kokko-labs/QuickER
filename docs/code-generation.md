@@ -940,6 +940,20 @@ Pass the same `EditModelLoadContext` to several calls to share parents across th
 The parent edit model is for display alongside the row.
 Saving the row does not write it: `ApplyToEntity` leaves the entity's parent reference alone, and an edit to the parent is saved only through the parent's own repository.
 
+To show edit models through code that reads entities (a report, or a grid bound to entity types), convert them with the mapper's `CreateDisplayEntity` or `CreateDisplayEntities`.
+Each call builds new entities from the confirmed values.
+A parent reference is set when the edit model holds a parent edit model and the row's foreign key matches the parent's key; otherwise it is null.
+Parents of parents are converted the same way (an order line's order, and that order's customer).
+The children a graph save follows are converted as rows of their own, but a parent's own children are not.
+A self-referencing relationship generates no parent reference, so a tree is built in the child direction only.
+Within one conversion, one parent row becomes one entity: the same instance, or, for a row that is not new, the same single-column primary key.
+Pass the same `DisplayEntityContext` to several calls to share parents across them.
+The collection form leaves out rows marked for removal and rows taken out with `Remove`; a removed row passed on its own is converted.
+The mapper's `OnDisplayEntityApplied` hook runs once for each entity a conversion builds, and `OnEntityApplied` does not run.
+An entity built first as a parent may get its children later in the conversion, after the hook has run.
+A display entity is for display only.
+Do not pass it to a repository or to `AcceptSaved`; save through `ApplyToEntity` or `CreateEntity`, which never write parent references.
+
 Over remote services, only the response of a query with navigations carries parent references.
 It is written with `RemoteJson.WithParentReferences`, and the generated client reads it with the same settings.
 Only the parents the query loaded travel: a parent reference that is null is not written, and the receiver reads it as null.

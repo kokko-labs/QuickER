@@ -257,6 +257,7 @@ internal static partial class CodegenCases
                 .. QueryAllowNullRows(),
                 .. QueryParameterBorrowRows(),
                 .. ReferenceCheckRows(),
+                .. MapperDisplayRows(),
             ]
         );
 

@@ -483,6 +483,9 @@ internal sealed partial class CSharpGenerationModelBuilder
             NavigationProperties = EditModelNavigations(navigations)
                 .Select(BuildMapperNavigation)
                 .ToList(),
+            DisplayKeyPropertyName = DisplayKeyColumn(entity) is { } keyColumn
+                ? _nameConverter.ToPropertyName(keyColumn.Name)
+                : null,
         };
     }
 
@@ -1068,6 +1071,9 @@ internal sealed partial class CSharpGenerationModelBuilder
             PrincipalColumnName = nav.PrincipalColumnName,
             DependentColumnName = nav.DependentColumnName,
             ParentKeyPropertyName = _nameConverter.ToPropertyName(nav.ParentKeyColumnName),
+            DependentPropertyName = _nameConverter.ToPropertyName(nav.DependentColumnName),
+            PrincipalPropertyName = _nameConverter.ToPropertyName(nav.PrincipalColumnName),
+            WritesDisplayParent = nav.IsParentReference && nav.ForeignKeyOnEditModels,
         };
 
     /// <summary>EditModel と Mapper に載せるナビゲーション（親参照と、グラフ保存が辿る子）</summary>
@@ -1125,6 +1131,9 @@ internal sealed partial class CSharpGenerationModelBuilder
     {
         /// <summary>この表のナビゲーションの中に、同じ相手の表へのものがほかにもあるか（<see cref="MarkSharedTargetTables"/> が決める）</summary>
         public bool SharesTargetTable { get; init; }
+
+        /// <summary>外部キーの列と親の側の列がどちらも EditModel に載るか（親参照だけが立てる。配列列・inet の列は載らない）</summary>
+        public bool ForeignKeyOnEditModels { get; init; }
     }
 
     /// <summary>診断メッセージ用のリレーション表示名を組み立てる</summary>
@@ -1254,6 +1263,12 @@ internal sealed partial class CSharpGenerationModelBuilder
                             OnUpdate: relationship.OnUpdate,
                             ParentKeyColumnName: ParentKeyColumnName(source, principalColumn)
                         )
+                        {
+                            // 表示用の変換が外部キーと親の参照先の列を EditModel の確定値で比べるので、両方が EditModel に載るか
+                            ForeignKeyOnEditModels =
+                                !IsExcludedFromEditModelColumn(dependentColumn)
+                                && !IsExcludedFromEditModelColumn(principalColumn),
+                        }
                     );
             }
         }
@@ -1323,6 +1338,19 @@ internal sealed partial class CSharpGenerationModelBuilder
         RepositoryEntity.HasSinglePrimaryKey(parent)
             ? parent.GetPrimaryKeyColumnsInOrder().Single().Name
             : principalColumn.Name;
+
+    /// <summary>表示用の変換が根と子の Entity をキーでも共有する鍵の列（主キーが 1 列で EditModel に載るならその列、そうでなければ null）</summary>
+    /// <remarks>
+    /// 親の側の鍵（<see cref="ParentKeyColumnName(Entity, Column)"/>）と同じ主キーの列なので、根として変換した行と、ほかの行の
+    /// 親参照がキーで指す同じ行が 1 つの Entity になる。null の表の行は、同じ EditModel の実体どうしだけで共有する。
+    /// </remarks>
+    /// <param name="entity">表</param>
+    private Column? DisplayKeyColumn(Entity entity) =>
+        RepositoryEntity.HasSinglePrimaryKey(entity)
+        && entity.GetPrimaryKeyColumnsInOrder().Single() is var key
+        && !IsExcludedFromEditModelColumn(key)
+            ? key
+            : null;
 
     /// <summary>プロパティ名から先頭小文字・アンダースコア始まりのフィールド名を導出する</summary>
     private static string ToFieldName(string propertyName)

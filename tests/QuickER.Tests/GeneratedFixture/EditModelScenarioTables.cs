@@ -44,6 +44,7 @@ internal static class EditModelScenarioTables
             .. Of(QueryRows.Siblings),
             .. Of(QueryRows.DbErrors),
             .. Of(QueryRows.Parents),
+            .. Of(QueryRows.Displays),
             .. Of(QueryRows.RepositoryChecks),
         ];
 
