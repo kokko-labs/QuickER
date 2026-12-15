@@ -29,6 +29,20 @@ public partial class RelationshipViewModel : ObservableObject
     /// <summary>マーカー中心を端点から内側へ置く距離 (px) 描画領域の外端が境界に接する</summary>
     private const double MarkerOffset = MarkerSize / 2;
 
+    /// <summary>同じ 2 表の間の線を法線の向きへずらす間隔 (px)</summary>
+    /// <remarks>
+    /// マーカーの描画領域 <see cref="MarkerSize"/> が隣の線のマーカーと重ならない幅で、
+    /// 画面の線の当たり判定の幅（14px）の 2 倍
+    /// </remarks>
+    internal const double LaneSpacing = 28;
+
+    /// <summary>ずらした線の中心が表の矩形の中に残る幅のうち、使ってよい割合</summary>
+    internal const double LaneShrinkRatio = 0.8;
+
+    /// <summary>同じ表の自己参照のループを入れ子にするとき、1 本ごとに足す直径 (px)</summary>
+    /// <remarks>半径の差 20px は、ループの当たり判定の幅（14px）とラベルの高さ（18px）より広い</remarks>
+    internal const double SelfLoopLaneStep = 40;
+
     /// <summary>モデルと同一の識別子</summary>
     public Guid Id { get; }
 
@@ -432,6 +446,13 @@ public partial class RelationshipViewModel : ObservableObject
         SyncColumnPairRows();
     }
 
+    /// <summary>編集行の選択を正本の列ペアへ戻す（空スロットは選択を外した空スロットのまま残す）</summary>
+    /// <remarks>
+    /// 行の選択から組んだ列ペアを <see cref="MainViewModel"/> が断ったときに呼ぶ。
+    /// 戻した後は行から組んだ列ペアが正本と一致するので、<see cref="NotifyColumnPairSelectionEdited"/> の後段も正本を書かない
+    /// </remarks>
+    internal void RevertColumnPairRowsToModel() => SyncColumnPairRows();
+
     /// <summary>現在の編集行の選択から列ペア一覧（宣言順）を組み立てる</summary>
     /// <param name="excluded">除外する行（行削除の適用先を組み立てる場合に指定する）</param>
     /// <remarks>
@@ -609,11 +630,43 @@ public partial class RelationshipViewModel : ObservableObject
         }
     }
 
+    /// <summary>同じ 2 表の間の線の番号と本数を当て、変わったときだけ幾何を計算し直して通知する</summary>
+    /// <param name="index">番号（図の並びの順に 0 から）</param>
+    /// <param name="count">本数</param>
+    /// <remarks>
+    /// <para>
+    /// 振るのは <c>MainViewModel</c> だけで、リレーションの増減の後と一括更新の終わりに図の全部を振り直す。
+    /// 番号と本数は保存せず、履歴にも載せない（図の並びから毎回求め直す）。
+    /// </para>
+    /// </remarks>
+    internal void SetLane(int index, int count)
+    {
+        if (index == _laneIndex && count == _laneCount)
+        {
+            return;
+        }
+
+        _laneIndex = index;
+        _laneCount = count;
+        UpdateGeometry();
+        NotifyGeometryChanged();
+    }
+
+    private int _laneIndex;
+    private int _laneCount = 1;
+
+    /// <summary>同じ 2 表の間のリレーションの中での番号（図の並びの順に 0 から）</summary>
+    public int LaneIndex => _laneIndex;
+
+    /// <summary>同じ 2 表の間のリレーションの本数（自己参照はその表の自己参照の本数）</summary>
+    public int LaneCount => _laneCount;
+
     /// <summary>変化しうる幾何プロパティをまとめて再通知する</summary>
     /// <remarks>
     /// Source / Target は readonly で不変のため、それらにのみ依存する不変プロパティ
-    /// (IsSelfRelationship / ShowSelfLoop / ShowEndpointMarkers / SelfLoopWidth / SelfLoopHeight) は
-    /// 通知対象から除外し、無駄なバインディング再評価を避ける
+    /// (IsSelfRelationship / ShowSelfLoop / ShowEndpointMarkers) は
+    /// 通知対象から除外し、無駄なバインディング再評価を避ける。
+    /// ループの大きさは番号で変わるので通知する
     /// </remarks>
     private void NotifyGeometryChanged()
     {
@@ -635,6 +688,8 @@ public partial class RelationshipViewModel : ObservableObject
         OnPropertyChanged(nameof(LabelY));
         OnPropertyChanged(nameof(SelfLoopLeft));
         OnPropertyChanged(nameof(SelfLoopTop));
+        OnPropertyChanged(nameof(SelfLoopWidth));
+        OnPropertyChanged(nameof(SelfLoopHeight));
     }
 
     /// <summary>種別変更直前に発火する（変更前の列選択スナップショット取得用フック）</summary>
@@ -701,14 +756,24 @@ public partial class RelationshipViewModel : ObservableObject
 
     /// <summary>端点座標・マーカー位置・角度・ラベル位置を一括で再計算しキャッシュへ格納する</summary>
     /// <remarks>
+    /// <para>
     /// 通知はしない（端点の変更では呼び出し側の <see cref="OnEndpointChanged"/> が続けて通知する）。
     /// ミニマップが線を作る前にも呼ぶ：テーブルの位置の変更通知はミニマップの作り直しが先に受け、
-    /// このリレーションの再計算はその後になるため、キャッシュのままだと 1 つ前の位置の線になる
+    /// このリレーションの再計算はその後になるため、キャッシュのままだと 1 つ前の位置の線になる。
+    /// </para>
+    /// <para>
+    /// 同じ 2 表の間に 2 本以上あるときは、線を <see cref="LaneOffset"/> の分だけ法線の向きへ平行にずらし、
+    /// ラベルを線の向きにも散らす（<see cref="LaneLabelPosition"/>）。
+    /// 自己参照のループは番号ごとに直径を <see cref="SelfLoopLaneStep"/> ずつ大きくした同心円にし、
+    /// 2 本以上のときはラベルをそれぞれのループの頂上に置く。
+    /// 本数 1 はずらさず、座標は番号を持たない式と同じ値になる。
+    /// </para>
     /// </remarks>
     internal void UpdateGeometry()
     {
-        (_x1, _y1) = GetBoundaryPoint(Source, Target);
-        (_x2, _y2) = GetBoundaryPoint(Target, Source);
+        var (offsetX, offsetY) = LaneOffset();
+        (_x1, _y1) = GetBoundaryPoint(Source, Target, offsetX, offsetY);
+        (_x2, _y2) = GetBoundaryPoint(Target, Source, offsetX, offsetY);
 
         // 線方向の単位ベクトル（マーカー中心を端点から線の内側へ MarkerOffset 移動させるのに使用）
         double ux;
@@ -738,19 +803,123 @@ public partial class RelationshipViewModel : ObservableObject
         _targetMarkerY = _y2 - uy * MarkerOffset;
         _sourceMarkerAngle = Math.Atan2(uy, ux) * 180.0 / Math.PI + 180;
         _targetMarkerAngle = Math.Atan2(uy, ux) * 180.0 / Math.PI;
-        _selfLoopLeft = Source.X + Source.Width - 20;
-        _selfLoopTop = Source.Y - SelfLoopSize / 2;
-        _labelX = IsSelfRelationship
-            ? _selfLoopLeft + SelfLoopWidth / 2 + SelfLoopLabelOffsetX
-            : (_x1 + _x2) / 2;
-        _labelY = IsSelfRelationship ? _selfLoopTop + SelfLoopHeight / 2 : (_y1 + _y2) / 2;
+
+        // 入れ子のループは中心を保ったまま、番号の分だけ左上へ広げる
+        var selfLoopInset = (SelfLoopWidth - SelfLoopSize) / 2;
+        _selfLoopLeft = Source.X + Source.Width - 20 - selfLoopInset;
+        _selfLoopTop = Source.Y - SelfLoopSize / 2 - selfLoopInset;
+
+        if (IsSelfRelationship)
+        {
+            if (_laneCount <= 1)
+            {
+                _labelX = _selfLoopLeft + SelfLoopWidth / 2 + SelfLoopLabelOffsetX;
+                _labelY = _selfLoopTop + SelfLoopHeight / 2;
+            }
+            else
+            {
+                _labelX = _selfLoopLeft + SelfLoopWidth / 2;
+                _labelY = _selfLoopTop;
+            }
+        }
+        else if (_laneCount <= 1)
+        {
+            _labelX = (_x1 + _x2) / 2;
+            _labelY = (_y1 + _y2) / 2;
+        }
+        else
+        {
+            (_labelX, _labelY) = LaneLabelPosition();
+        }
     }
 
-    /// <summary>エンティティ中心から相手方向へ伸ばした線と矩形境界の交点を返す</summary>
-    /// <remarks>自己参照時は右辺中央を返す</remarks>
+    /// <summary>番号に応じて線を平行にずらす量（x, y）を返す</summary>
+    /// <remarks>
+    /// <para>
+    /// 向きの基準は、組の 2 表を Id の順に並べた向き（小さい Id の表から大きい Id の表へ）の法線。
+    /// 逆向きのリレーションも同じ基準でずれるので、<c>A→B</c> と <c>B→A</c> も重ならない。
+    /// </para>
+    /// <para>
+    /// ずらしは全体の中央にそろえ（番号 i は (i − (n − 1) / 2) × 間隔）、間隔は <see cref="LaneSpacing"/>。
+    /// 外側の線の中心がどちらかの表の矩形からはみ出す（はみ出す手前の <see cref="LaneShrinkRatio"/> を超える）ときだけ、
+    /// 間隔をその中へ縮める。端点は矩形の境界の上に残る。
+    /// 自己参照・本数 1・2 表の中心が同じ位置のときはずらさない。
+    /// </para>
+    /// </remarks>
+    private (double X, double Y) LaneOffset()
+    {
+        if (IsSelfRelationship || _laneCount <= 1)
+        {
+            return (0, 0);
+        }
+
+        var (first, second) =
+            Source.Id.CompareTo(Target.Id) <= 0 ? (Source, Target) : (Target, Source);
+        var dx = second.X + second.Width / 2 - (first.X + first.Width / 2);
+        var dy = second.Y + second.DisplayHeight / 2 - (first.Y + first.DisplayHeight / 2);
+        var len = Math.Sqrt(dx * dx + dy * dy);
+
+        if (len < 0.0001)
+        {
+            return (0, 0);
+        }
+
+        var normalX = -dy / len;
+        var normalY = dx / len;
+        var half = (_laneCount - 1) / 2.0;
+        var room =
+            Math.Min(RoomAlong(first, normalX, normalY), RoomAlong(second, normalX, normalY))
+            * LaneShrinkRatio;
+        var spacing = Math.Min(LaneSpacing, room / half);
+        var offset = (_laneIndex - half) * spacing;
+
+        return (normalX * offset, normalY * offset);
+    }
+
+    /// <summary>表の中心から法線の向きへ動かして矩形の中に残る距離</summary>
+    private static double RoomAlong(EntityViewModel entity, double normalX, double normalY)
+    {
+        var byX =
+            Math.Abs(normalX) < 0.0001
+                ? double.PositiveInfinity
+                : (entity.Width / 2) / Math.Abs(normalX);
+        var byY =
+            Math.Abs(normalY) < 0.0001
+                ? double.PositiveInfinity
+                : (entity.DisplayHeight / 2) / Math.Abs(normalY);
+
+        return Math.Min(byX, byY);
+    }
+
+    /// <summary>本数 2 以上のラベルの位置（ずらした線の上の、番号で決まる割合の点）</summary>
+    /// <remarks>
+    /// 割合 t = (i + 1) / (n + 1) を、組の基準の向き（小さい Id の表の端点から大きい Id の表の端点へ）で測る。
+    /// 縦に近い線でラベルが横に並んで重なるのを、線の向きにも散らして避ける
+    /// </remarks>
+    private (double X, double Y) LaneLabelPosition()
+    {
+        var fromSource = Source.Id.CompareTo(Target.Id) <= 0;
+        var (ax, ay) = fromSource ? (_x1, _y1) : (_x2, _y2);
+        var (bx, by) = fromSource ? (_x2, _y2) : (_x1, _y1);
+        var t = (_laneIndex + 1) / (double)(_laneCount + 1);
+
+        return (ax + (bx - ax) * t, ay + (by - ay) * t);
+    }
+
+    /// <summary>エンティティ中心をずらした点から相手方向へ伸ばした線と矩形境界の交点を返す</summary>
+    /// <param name="source">線が出る表</param>
+    /// <param name="target">相手の表</param>
+    /// <param name="offsetX">中心からのずらし（x）</param>
+    /// <param name="offsetY">中心からのずらし（y）</param>
+    /// <remarks>
+    /// 線の向きは 2 表の中心を結ぶ向き（ずらしても平行なので同じ）。
+    /// ずらしが 0 なら中心から出る点で、自己参照時は右辺中央を返す
+    /// </remarks>
     private static (double x, double y) GetBoundaryPoint(
         EntityViewModel source,
-        EntityViewModel target
+        EntityViewModel target,
+        double offsetX,
+        double offsetY
     )
     {
         if (ReferenceEquals(source, target))
@@ -771,15 +940,18 @@ public partial class RelationshipViewModel : ObservableObject
             return (sourceCenterX, sourceCenterY);
         }
 
+        // ずらした点から辺までの距離は、半幅（半高）からずらしの線の向きの成分を引いたもの
         var scaleX =
-            Math.Abs(dx) < 0.0001 ? double.PositiveInfinity : (source.Width / 2) / Math.Abs(dx);
+            Math.Abs(dx) < 0.0001
+                ? double.PositiveInfinity
+                : (source.Width / 2 - offsetX * Math.Sign(dx)) / Math.Abs(dx);
         var scaleY =
             Math.Abs(dy) < 0.0001
                 ? double.PositiveInfinity
-                : (source.DisplayHeight / 2) / Math.Abs(dy);
+                : (source.DisplayHeight / 2 - offsetY * Math.Sign(dy)) / Math.Abs(dy);
         var scale = Math.Min(scaleX, scaleY);
 
-        return (sourceCenterX + dx * scale, sourceCenterY + dy * scale);
+        return (sourceCenterX + offsetX + dx * scale, sourceCenterY + offsetY + dy * scale);
     }
 
     /// <summary>起点側マーカーの中心 X</summary>
@@ -812,10 +984,10 @@ public partial class RelationshipViewModel : ObservableObject
     /// <summary>終点マーカーをエンティティ側へ向けて回転させる角度（度）</summary>
     public double TargetMarkerAngle => _targetMarkerAngle;
 
-    /// <summary>線の中点 X（ラベル表示用）</summary>
+    /// <summary>ラベルの中心 X（本数 1 は線の中点）</summary>
     public double LabelX => _labelX;
 
-    /// <summary>線の中点 Y（ラベル表示用）</summary>
+    /// <summary>ラベルの中心 Y（本数 1 は線の中点）</summary>
     public double LabelY => _labelY;
 
     /// <summary>自己参照リレーションかどうか</summary>
@@ -833,11 +1005,12 @@ public partial class RelationshipViewModel : ObservableObject
     /// <summary>自己参照ループの左上 Y 座標</summary>
     public double SelfLoopTop => _selfLoopTop;
 
-    /// <summary>自己参照ループの幅</summary>
-    public double SelfLoopWidth => SelfLoopSize;
+    /// <summary>自己参照ループの幅（番号ごとに <see cref="SelfLoopLaneStep"/> ずつ大きい）</summary>
+    public double SelfLoopWidth =>
+        IsSelfRelationship ? SelfLoopSize + SelfLoopLaneStep * _laneIndex : SelfLoopSize;
 
-    /// <summary>自己参照ループの高さ</summary>
-    public double SelfLoopHeight => SelfLoopSize;
+    /// <summary>自己参照ループの高さ（幅と同じ）</summary>
+    public double SelfLoopHeight => SelfLoopWidth;
 
     // ===== 種別ごとのマーカー種類 =====
 

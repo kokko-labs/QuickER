@@ -278,35 +278,46 @@ public class ImageExportServiceTests
     [Theory(
         DisplayName = "BuildSvg は自己参照リレーションをループ楕円として出力する（論理のリレーションは破線）"
     )]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void BuildSvg_OutputsSelfLoopEllipse_ForSelfRelationship(bool isLogical)
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    [InlineData(true, 2)]
+    public void BuildSvg_OutputsSelfLoopEllipse_ForSelfRelationship(bool isLogical, int count)
     {
-        var vm = CreateViewModelWithSelfRelationship(isLogical);
-        var relationship = vm.Relationships[0];
+        var vm = CreateViewModelWithSelfRelationship(isLogical, count);
 
         var svg = ImageExportService.BuildSvg(vm);
 
         // 画面（MainWindow.xaml）の Ellipse は配置枠（SelfLoopLeft/Top・SelfLoopWidth/Height）へ
-        // 線幅ぶん食い込んで描かれるため、中心＝枠の中心・半径＝(枠サイズ − 線幅) / 2 と一致すること
-        svg.Should()
-            .Contain(
-                $"<ellipse class=\"rel\" cx=\"{F(relationship.SelfLoopLeft + relationship.SelfLoopWidth / 2)}\""
-                    + $" cy=\"{F(relationship.SelfLoopTop + relationship.SelfLoopHeight / 2)}\""
-                    + $" rx=\"{F((relationship.SelfLoopWidth - RelationStrokeThickness) / 2)}\""
-                    + $" ry=\"{F((relationship.SelfLoopHeight - RelationStrokeThickness) / 2)}\"{Dash(isLogical)} />"
-            );
+        // 線幅ぶん食い込んで描かれるため、中心＝枠の中心・半径＝(枠サイズ − 線幅) / 2 と一致すること。
+        // 同じ表の自己参照が 2 本以上なら、番号ごとの同心のループを 1 本ずつ出す
+        svg.Split("<ellipse")
+            .Should()
+            .HaveCount(count + 1, "自己参照 1 件につき 1 つのループ楕円");
+
+        foreach (var relationship in vm.Relationships)
+        {
+            svg.Should()
+                .Contain(
+                    $"<ellipse class=\"rel\" cx=\"{F(relationship.SelfLoopLeft + relationship.SelfLoopWidth / 2)}\""
+                        + $" cy=\"{F(relationship.SelfLoopTop + relationship.SelfLoopHeight / 2)}\""
+                        + $" rx=\"{F((relationship.SelfLoopWidth - RelationStrokeThickness) / 2)}\""
+                        + $" ry=\"{F((relationship.SelfLoopHeight - RelationStrokeThickness) / 2)}\"{Dash(isLogical)} />"
+                );
+        }
 
         // ゼロ長の線（X1,Y1 == X2,Y2）が出力されないこと
         svg.Should().NotContain("<line");
     }
 
     /// <summary>自己参照ループがキャンバス右端で欠けないよう、SVG の幅がループ全体を含むことを検証する</summary>
-    [Fact(DisplayName = "BuildSvg のキャンバス幅は自己参照ループ全体を含む")]
-    public void BuildSvg_CanvasWidth_ContainsSelfLoop()
+    /// <param name="count">同じ表の自己参照の本数（2 本なら外側のループの方が大きい）</param>
+    [Theory(DisplayName = "BuildSvg のキャンバス幅は自己参照ループ全体を含む")]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void BuildSvg_CanvasWidth_ContainsSelfLoop(int count)
     {
-        var vm = CreateViewModelWithSelfRelationship();
-        var relationship = vm.Relationships[0];
+        var vm = CreateViewModelWithSelfRelationship(count: count);
 
         var svg = ImageExportService.BuildSvg(vm);
 
@@ -317,7 +328,11 @@ public class ImageExportServiceTests
 
         width
             .Should()
-            .BeGreaterThanOrEqualTo(relationship.SelfLoopLeft + relationship.SelfLoopWidth);
+            .BeGreaterThanOrEqualTo(
+                vm.Relationships.Max(relationship =>
+                    relationship.SelfLoopLeft + relationship.SelfLoopWidth
+                )
+            );
     }
 
     /// <summary>
@@ -326,21 +341,32 @@ public class ImageExportServiceTests
     [Theory(
         DisplayName = "BuildSvg は通常リレーションを線として出力する（論理のリレーションは破線）"
     )]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void BuildSvg_OutputsLine_ForNormalRelationship(bool isLogical)
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    [InlineData(true, 2)]
+    public void BuildSvg_OutputsLine_ForNormalRelationship(bool isLogical, int count)
     {
-        var vm = CreateViewModelWithTwoEntitiesAndRelationship(isLogical);
-        var relationship = vm.Relationships[0];
+        var vm = CreateViewModelWithTwoEntitiesAndRelationship(isLogical, count);
 
         var svg = ImageExportService.BuildSvg(vm);
 
+        // 同じ 2 表の間の線が 2 本以上なら、平行にずらした線を 1 本ずつ VM の座標どおりに出す
         svg.Should().Contain(".rel{stroke:#5F6B7A;stroke-width:1.6;fill:none}");
-        svg.Should()
-            .Contain(
-                $"  <line class=\"rel\" x1=\"{F(relationship.X1)}\" y1=\"{F(relationship.Y1)}\""
-                    + $" x2=\"{F(relationship.X2)}\" y2=\"{F(relationship.Y2)}\"{Dash(isLogical)} />"
-            );
+        svg.Split("<line").Should().HaveCount(count + 1, "リレーション 1 件につき 1 本の線");
+
+        foreach (var relationship in vm.Relationships)
+        {
+            svg.Should()
+                .Contain(
+                    $"  <line class=\"rel\" x1=\"{F(relationship.X1)}\" y1=\"{F(relationship.Y1)}\""
+                        + $" x2=\"{F(relationship.X2)}\" y2=\"{F(relationship.Y2)}\"{Dash(isLogical)} />"
+                );
+        }
+
+        vm.Relationships.Select(relationship => (relationship.X1, relationship.Y1))
+            .Should()
+            .OnlyHaveUniqueItems("平行の線は重ならない");
         svg.Should().NotContain("<ellipse");
     }
 
@@ -356,8 +382,13 @@ public class ImageExportServiceTests
     /// <summary>SVG 出力と同じ書式（不変カルチャ・小数 2 桁まで）で数値を整形する</summary>
     private static string F(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
-    /// <summary>エンティティ 1 件と、それ自身を指す自己参照リレーション 1 件の VM を組み立てる</summary>
-    private static MainViewModel CreateViewModelWithSelfRelationship(bool isLogical = false)
+    /// <summary>エンティティ 1 件と、それ自身を指す自己参照リレーションの VM を組み立てる</summary>
+    /// <param name="isLogical">論理のリレーションか</param>
+    /// <param name="count">自己参照の本数（2 本以上は番号ごとに入れ子のループになる）</param>
+    private static MainViewModel CreateViewModelWithSelfRelationship(
+        bool isLogical = false,
+        int count = 1
+    )
     {
         var vm = new MainViewModel();
         var employee = new EntityViewModel(
@@ -386,26 +417,33 @@ public class ImageExportServiceTests
         );
 
         vm.Entities.Add(employee);
-        vm.Relationships.Add(
-            new RelationshipViewModel(
-                new Relationship
-                {
-                    SourceEntityId = employee.Id,
-                    TargetEntityId = employee.Id,
-                    Type = RelationshipType.OneToMany,
-                    IsLogical = isLogical,
-                },
-                employee,
-                employee
-            )
-        );
+
+        for (var i = 0; i < count; i++)
+        {
+            vm.Relationships.Add(
+                new RelationshipViewModel(
+                    new Relationship
+                    {
+                        SourceEntityId = employee.Id,
+                        TargetEntityId = employee.Id,
+                        Type = RelationshipType.OneToMany,
+                        IsLogical = isLogical,
+                    },
+                    employee,
+                    employee
+                )
+            );
+        }
 
         return vm;
     }
 
-    /// <summary>エンティティ 2 件＋通常リレーション 1 件の VM を組み立てる</summary>
+    /// <summary>エンティティ 2 件と、その間の通常リレーションの VM を組み立てる</summary>
+    /// <param name="isLogical">論理のリレーションか</param>
+    /// <param name="count">リレーションの本数（2 本以上は番号ごとに平行にずれる）</param>
     private static MainViewModel CreateViewModelWithTwoEntitiesAndRelationship(
-        bool isLogical = false
+        bool isLogical = false,
+        int count = 1
     )
     {
         var vm = new MainViewModel();
@@ -444,19 +482,23 @@ public class ImageExportServiceTests
 
         vm.Entities.Add(customer);
         vm.Entities.Add(order);
-        vm.Relationships.Add(
-            new RelationshipViewModel(
-                new Relationship
-                {
-                    SourceEntityId = customer.Id,
-                    TargetEntityId = order.Id,
-                    Type = RelationshipType.OneToMany,
-                    IsLogical = isLogical,
-                },
-                customer,
-                order
-            )
-        );
+
+        for (var i = 0; i < count; i++)
+        {
+            vm.Relationships.Add(
+                new RelationshipViewModel(
+                    new Relationship
+                    {
+                        SourceEntityId = customer.Id,
+                        TargetEntityId = order.Id,
+                        Type = RelationshipType.OneToMany,
+                        IsLogical = isLogical,
+                    },
+                    customer,
+                    order
+                )
+            );
+        }
 
         return vm;
     }

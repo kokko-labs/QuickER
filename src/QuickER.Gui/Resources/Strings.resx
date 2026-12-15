@@ -308,6 +308,9 @@
   <data name="Status_ConstraintNameRejected" xml:space="preserve">
     <value>The constraint name '{0}' is already used by a primary key, unique constraint, or foreign key in the diagram (compared ignoring case and surrounding spaces). The constraint name was not changed.</value>
   </data>
+  <data name="Status_RelationshipColumnPairsRejected" xml:space="preserve">
+    <value>The column pairs were not changed: relationship '{0}' between the same tables already has the same column pairs (the same foreign key can be defined only once).</value>
+  </data>
   <data name="Status_NameTooLong" xml:space="preserve">
     <value>'{0}' is longer than the limit of {1} for {2}. DDL generation and sync will refuse this name until it is shortened.</value>
   </data>
@@ -709,12 +712,6 @@
   </data>
   <data name="Confirm_OverwriteNewerFormat" xml:space="preserve">
     <value>This file was saved in a newer format than this version of QuickER supports. Overwriting it now writes the current format, and the data this version cannot represent will be lost. Overwrite anyway?</value>
-  </data>
-  <data name="Relationship_DuplicateMessage" xml:space="preserve">
-    <value>A relationship with the same association already exists. Please edit the existing relationship.</value>
-  </data>
-  <data name="Relationship_DuplicateTitle" xml:space="preserve">
-    <value>Duplicate Relationship</value>
   </data>
   <data name="Dbms_UnsupportedFallback" xml:space="preserve">
     <value>Unsupported database type '{0}' was specified; treating it as SQL Server.</value>

@@ -92,39 +92,32 @@ public class DiagramVectorRendererTests
     [Theory(
         DisplayName = "RenderDiagram は自己参照リレーションをループ楕円として描く（論理のリレーションは破線）"
     )]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void RenderDiagram_DrawsSelfLoopEllipse_ForSelfRelationship(bool isLogical)
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    [InlineData(true, 2)]
+    public void RenderDiagram_DrawsSelfLoopEllipse_ForSelfRelationship(bool isLogical, int count)
     {
         RunSta(() =>
         {
-            var vm = CreateViewModelWithSelfRelationship(isLogical);
-            var relationship = vm.Relationships[0];
+            var vm = CreateViewModelWithSelfRelationship(isLogical, count);
 
             var drawing = DiagramVectorRenderer.RenderDiagram(vm).Drawing;
 
+            // 同じ表の自己参照が 2 本以上なら、番号ごとの同心のループを 1 本ずつ描く
             var ellipses = EnumerateGeometries(drawing).OfType<EllipseGeometry>().ToList();
-            ellipses.Should().HaveCount(1, "自己参照 1 件ぶんのループ楕円が描かれること");
-            AssertRelationPen(drawing, ellipses[0], isLogical);
+            ellipses
+                .Should()
+                .HaveCount(count, "自己参照 1 件につき 1 つのループ楕円が描かれること");
+            ellipses
+                .Select(ellipse => ellipse.RadiusX)
+                .Should()
+                .OnlyHaveUniqueItems("入れ子のループは大きさが違う");
 
-            // 画面（MainWindow.xaml）の Ellipse は配置枠（SelfLoopLeft/Top・SelfLoopWidth/Height）へ
-            // 線幅ぶん食い込んで描かれるため、中心＝枠の中心・半径＝(枠サイズ − 線幅) / 2 と一致すること
-            var ellipse = ellipses[0];
-            ellipse
-                .Center.X.Should()
-                .BeApproximately(relationship.SelfLoopLeft + relationship.SelfLoopWidth / 2, 0.001);
-            ellipse
-                .Center.Y.Should()
-                .BeApproximately(relationship.SelfLoopTop + relationship.SelfLoopHeight / 2, 0.001);
-            ellipse
-                .RadiusX.Should()
-                .BeApproximately((relationship.SelfLoopWidth - RelationStrokeThickness) / 2, 0.001);
-            ellipse
-                .RadiusY.Should()
-                .BeApproximately(
-                    (relationship.SelfLoopHeight - RelationStrokeThickness) / 2,
-                    0.001
-                );
+            for (var i = 0; i < count; i++)
+            {
+                AssertSelfLoopEllipse(drawing, ellipses[i], vm.Relationships[i], isLogical);
+            }
 
             // ゼロ長の線（X1,Y1 == X2,Y2）が描かれないこと
             EnumerateGeometries(drawing)
@@ -134,29 +127,67 @@ public class DiagramVectorRendererTests
         });
     }
 
+    /// <summary>ループ楕円がそのリレーションの配置枠に一致し、ペンが論理の印どおりであることを表明する</summary>
+    private static void AssertSelfLoopEllipse(
+        Drawing drawing,
+        EllipseGeometry ellipse,
+        RelationshipViewModel relationship,
+        bool isLogical
+    )
+    {
+        AssertRelationPen(drawing, ellipse, isLogical);
+
+        // 画面（MainWindow.xaml）の Ellipse は配置枠（SelfLoopLeft/Top・SelfLoopWidth/Height）へ
+        // 線幅ぶん食い込んで描かれるため、中心＝枠の中心・半径＝(枠サイズ − 線幅) / 2 と一致すること
+        ellipse
+            .Center.X.Should()
+            .BeApproximately(relationship.SelfLoopLeft + relationship.SelfLoopWidth / 2, 0.001);
+        ellipse
+            .Center.Y.Should()
+            .BeApproximately(relationship.SelfLoopTop + relationship.SelfLoopHeight / 2, 0.001);
+        ellipse
+            .RadiusX.Should()
+            .BeApproximately((relationship.SelfLoopWidth - RelationStrokeThickness) / 2, 0.001);
+        ellipse
+            .RadiusY.Should()
+            .BeApproximately((relationship.SelfLoopHeight - RelationStrokeThickness) / 2, 0.001);
+    }
+
     /// <summary>
     /// 通常リレーションが端点間の線として描かれ、論理のリレーションは同じ線（経路・太さ・色）を破線で描くことを検証する
     /// </summary>
     [Theory(
         DisplayName = "RenderDiagram は通常リレーションを線として描く（論理のリレーションは破線）"
     )]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void RenderDiagram_DrawsLine_ForNormalRelationship(bool isLogical)
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    [InlineData(true, 2)]
+    public void RenderDiagram_DrawsLine_ForNormalRelationship(bool isLogical, int count)
     {
         RunSta(() =>
         {
-            var vm = CreateViewModelWithTwoEntitiesAndRelationship(isLogical);
-            var relationship = vm.Relationships[0];
+            var vm = CreateViewModelWithTwoEntitiesAndRelationship(isLogical, count);
 
             var drawing = DiagramVectorRenderer.RenderDiagram(vm).Drawing;
 
+            // 同じ 2 表の間の線が 2 本以上なら、平行にずらした線を 1 本ずつ VM の座標どおりに描く
             var lines = EnumerateGeometries(drawing).OfType<LineGeometry>().ToList();
-            lines.Should().HaveCount(1);
-            lines[0].StartPoint.Should().Be(new Point(relationship.X1, relationship.Y1));
-            lines[0].EndPoint.Should().Be(new Point(relationship.X2, relationship.Y2));
+            lines.Should().HaveCount(count);
+            lines
+                .Select(line => line.StartPoint)
+                .Should()
+                .OnlyHaveUniqueItems("平行の線は重ならない");
+
+            for (var i = 0; i < count; i++)
+            {
+                var relationship = vm.Relationships[i];
+                lines[i].StartPoint.Should().Be(new Point(relationship.X1, relationship.Y1));
+                lines[i].EndPoint.Should().Be(new Point(relationship.X2, relationship.Y2));
+                AssertRelationPen(drawing, lines[i], isLogical);
+            }
+
             EnumerateGeometries(drawing).OfType<EllipseGeometry>().Should().BeEmpty();
-            AssertRelationPen(drawing, lines[0], isLogical);
         });
     }
 
@@ -188,35 +219,45 @@ public class DiagramVectorRendererTests
     }
 
     /// <summary>自己参照ループがページ端で欠けないよう、図の範囲がループ全体を含むことを検証する</summary>
-    [Fact(DisplayName = "CalculateDiagramBounds は自己参照ループ全体を含む")]
-    public void CalculateDiagramBounds_ContainsSelfLoop()
+    /// <param name="count">同じ表の自己参照の本数（2 本なら外側のループの方が大きい）</param>
+    [Theory(DisplayName = "CalculateDiagramBounds は自己参照ループ全体を含む")]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void CalculateDiagramBounds_ContainsSelfLoop(int count)
     {
         RunSta(() =>
         {
-            var vm = CreateViewModelWithSelfRelationship();
-            var relationship = vm.Relationships[0];
+            var vm = CreateViewModelWithSelfRelationship(count: count);
 
             var bounds = DiagramVectorRenderer.CalculateDiagramBounds(vm);
 
-            bounds
-                .Contains(
-                    new Rect(
-                        relationship.SelfLoopLeft,
-                        relationship.SelfLoopTop,
-                        relationship.SelfLoopWidth,
-                        relationship.SelfLoopHeight
+            foreach (var relationship in vm.Relationships)
+            {
+                bounds
+                    .Contains(
+                        new Rect(
+                            relationship.SelfLoopLeft,
+                            relationship.SelfLoopTop,
+                            relationship.SelfLoopWidth,
+                            relationship.SelfLoopHeight
+                        )
                     )
-                )
-                .Should()
-                .BeTrue("自己参照ループが範囲に含まれること");
+                    .Should()
+                    .BeTrue("自己参照ループが範囲に含まれること");
+            }
         });
     }
 
     /// <summary>リレーション線の太さ（DiagramVectorRenderer の RelationPen と同一）</summary>
     private const double RelationStrokeThickness = 1.6;
 
-    /// <summary>エンティティ 1 件と、それ自身を指す自己参照リレーション 1 件の VM を組み立てる</summary>
-    private static MainViewModel CreateViewModelWithSelfRelationship(bool isLogical = false)
+    /// <summary>エンティティ 1 件と、それ自身を指す自己参照リレーションの VM を組み立てる</summary>
+    /// <param name="isLogical">論理のリレーションか</param>
+    /// <param name="count">自己参照の本数（2 本以上は番号ごとに入れ子のループになる）</param>
+    private static MainViewModel CreateViewModelWithSelfRelationship(
+        bool isLogical = false,
+        int count = 1
+    )
     {
         var vm = new MainViewModel();
         var employee = new EntityViewModel(
@@ -244,26 +285,33 @@ public class DiagramVectorRendererTests
         );
 
         vm.Entities.Add(employee);
-        vm.Relationships.Add(
-            new RelationshipViewModel(
-                new Relationship
-                {
-                    SourceEntityId = employee.Id,
-                    TargetEntityId = employee.Id,
-                    Type = RelationshipType.OneToMany,
-                    IsLogical = isLogical,
-                },
-                employee,
-                employee
-            )
-        );
+
+        for (var i = 0; i < count; i++)
+        {
+            vm.Relationships.Add(
+                new RelationshipViewModel(
+                    new Relationship
+                    {
+                        SourceEntityId = employee.Id,
+                        TargetEntityId = employee.Id,
+                        Type = RelationshipType.OneToMany,
+                        IsLogical = isLogical,
+                    },
+                    employee,
+                    employee
+                )
+            );
+        }
 
         return vm;
     }
 
-    /// <summary>エンティティ 2 件＋リレーション 1 件の VM を組み立てる</summary>
+    /// <summary>エンティティ 2 件と、その間のリレーションの VM を組み立てる</summary>
+    /// <param name="isLogical">論理のリレーションか</param>
+    /// <param name="count">リレーションの本数（2 本以上は番号ごとに平行にずれる）</param>
     private static MainViewModel CreateViewModelWithTwoEntitiesAndRelationship(
-        bool isLogical = false
+        bool isLogical = false,
+        int count = 1
     )
     {
         var vm = new MainViewModel();
@@ -314,18 +362,22 @@ public class DiagramVectorRendererTests
 
         vm.Entities.Add(customer);
         vm.Entities.Add(order);
-        vm.Relationships.Add(
-            new RelationshipViewModel(
-                new Relationship
-                {
-                    SourceEntityId = customer.Id,
-                    TargetEntityId = order.Id,
-                    IsLogical = isLogical,
-                },
-                customer,
-                order
-            )
-        );
+
+        for (var i = 0; i < count; i++)
+        {
+            vm.Relationships.Add(
+                new RelationshipViewModel(
+                    new Relationship
+                    {
+                        SourceEntityId = customer.Id,
+                        TargetEntityId = order.Id,
+                        IsLogical = isLogical,
+                    },
+                    customer,
+                    order
+                )
+            );
+        }
 
         return vm;
     }

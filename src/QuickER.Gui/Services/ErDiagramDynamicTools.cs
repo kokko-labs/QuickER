@@ -601,16 +601,21 @@ public static class ErDiagramDynamicTools
             return (pairError, false);
         }
 
-        // 同じ親子・同じ列ペアの外部キーを 2 本作らない（DDL に同じ外部キーが 2 本出る）。
-        // 多対多と列ペアの無い関係は外部キーとして DDL に出ないので対象にしない（MCP のツールと同じ規則）
-        var duplicate =
-            relType == RelationshipType.ManyToMany || columnPairs!.Count == 0
-                ? null
-                : vm.Relationships.FirstOrDefault(existing =>
-                    ReferenceEquals(existing.Source, source)
-                    && ReferenceEquals(existing.Target, target)
-                    && RelationshipColumnPair.HaveSamePairs(existing.ColumnPairs, columnPairs)
-                );
+        // 同じ親子・同じ列ペアの外部キーを 2 本作らない（DDL に同じ外部キーが 2 本出る）。判定は Model の 1 か所
+        // （MCP のツール・GUI の列ペアの編集と同じ）
+        var duplicateModel = Relationship.FindSameForeignKey(
+            vm.Relationships.Select(existing => existing.ToModel()),
+            new Relationship
+            {
+                SourceEntityId = source.Id,
+                TargetEntityId = target.Id,
+                Type = relType,
+                ColumnPairs = [.. columnPairs!],
+            }
+        );
+        var duplicate = duplicateModel is null
+            ? null
+            : vm.Relationships.First(existing => existing.Id == duplicateModel.Id);
 
         if (duplicate is not null)
         {

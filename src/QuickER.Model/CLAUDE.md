@@ -242,6 +242,7 @@ PK の順序の正本は `Entity.PrimaryKeyColumnIds`（列 Guid・宣言順）�
 - 作成時は親 PK 全列を自動ペア化する。列ごとに `ForeignKeyColumnResolver` の命名マッチを使い、重複子列を排除し、引き当て不能列はペアなしにする。
   子の主キー列は「①親テーブル名由来の名前一致」と「複合主キーの親の同名前段」だけを候補にする（識別関係を拾う）。単一主キーの親の同名一致（単独の `id` の誤爆）・FK 印・後方一致・自己参照では外す。複合主キーの親の同名前段でも、名前が単独の `id` の子の主キー列は外す（`id` はそれぞれの表自身の代理キー。`Projects(TenantId, Id)`→`Tasks(TenantId, Id, ProjectId)` の `Id` は①の `ProjectId` で解く）。ガード：`ForeignKeyColumnResolverTests`。
 - 制約名は AI ツールと同じ `ConstraintNames.UniqueForeignKey`（衝突しなければ既定名のまま）。
+- 同じ外部キー（親と子が向きまで同じで、列ペアの (親列, 子列) の集合が並びを問わず同じ）の判定は `Relationship.FindSameForeignKey` だけが持つ。多対多・列ペアの無い関係は、候補の側でも既存の側でも数えない（DDL に外部キーとして出ない。手で編集した図は列ペアを持つ多対多を持ちうる）。種別・制約名・論理の印・参照アクションは見ない。GUI の列ペアの編集と両ホストの `add_relationship` が通し、写しを作らない（`src/QuickER.Gui/ViewModels/CLAUDE.md`「リレーションの GUI」・`src/QuickER.Mcp/CLAUDE.md`「ツールの引数の形の検査」）。同じ親子の 2 本目は列ペアが違えば作れる。ガード：`RelationshipSameForeignKeyTests`（関数の契約の表＝入口から届かない形も行に置く：親だけ・子だけ違う同じ列 Id・候補と既存の列ペアを持つ多対多・空どうし・候補そのもの）。mutation 実証済み。
 - 列削除は当該リレーションの全ペアをクリアする（線・種別・制約名は残す。1 Undo 単位。MCP remove_column とパリティ）。
 - MCP / 内蔵チャットの add_relationship：`source_columns` / `target_columns`（並行配列・同数・宣言順・省略時は親 PK 全列自動ペア化）と任意の `constraint_name`。
   - 明示した親側の列が `Entity.IsCandidateKey`（主キー全列か一意制約の列集合と一致）でなければ、拒否せず注意文を添える（MySQL は一意でない索引列を参照できるため）。`ToolScenarioTests`（行 `note-add-relationship-explicit-non-candidate-key-is-reported-*`）が両ホストで固定する。

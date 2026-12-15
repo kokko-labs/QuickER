@@ -304,6 +304,98 @@ public class RelationshipColumnPairCardTests
     }
 
     /// <summary>
+    /// 同じ親子のほかのリレーションと同じ列ペアになる選択を断ったとき、コンボボックスの表示まで元の列へ戻ることを検証する
+    /// </summary>
+    [Fact(
+        DisplayName = "リレーションのキー列エディタ: 同じ親子のほかのリレーションと同じ列ペアになる選択は断られ、コンボボックスも元の列へ戻る"
+    )]
+    public void RelationshipColumnPairEditor_RejectedSelectionRevertsComboBox()
+    {
+        RunInIsolatedWindow(AssertRejectedSelectionRevertsComboBox);
+    }
+
+    /// <summary>表示済みウィンドウ上で、同じ親子の 2 本目の子列を 1 本目と同じ列へ選び直したときの表示と正本を検証する</summary>
+    private static void AssertRejectedSelectionRevertsComboBox(MainViewModel vm, MainWindow window)
+    {
+        vm.ReplaceDiagramFromModule(
+            new ErDiagram
+            {
+                Entities =
+                {
+                    new Entity
+                    {
+                        TableName = "Parent",
+                        Columns =
+                        {
+                            new Column
+                            {
+                                Name = "Id",
+                                DataType = "int",
+                                IsPrimaryKey = true,
+                            },
+                        },
+                    },
+                    new Entity
+                    {
+                        TableName = "Child",
+                        Columns =
+                        {
+                            new Column
+                            {
+                                Name = "ChildId",
+                                DataType = "int",
+                                IsPrimaryKey = true,
+                            },
+                            new Column { Name = "ParentId", DataType = "int" },
+                            new Column { Name = "AltParentId", DataType = "int" },
+                        },
+                    },
+                },
+            }
+        );
+
+        // 同じ親子へ 2 本作る（1 本目は ParentId、2 本目は 1 本目が使う列を避けて AltParentId を引く）
+        for (var i = 0; i < 2; i++)
+        {
+            vm.StartAddOneToManyCommand.Execute(null);
+            vm.OnEntityClicked(vm.Entities[0]);
+            vm.OnEntityClicked(vm.Entities[1]);
+        }
+
+        vm.Relationships.Should().HaveCount(2);
+        var second = vm.Relationships[1];
+        vm.OnRelationshipClicked(second);
+        window.UpdateLayout();
+        DoEvents();
+
+        var items = (ItemsControl)window.FindName("RelationshipColumnPairItems")!;
+        var container = (FrameworkElement)items.ItemContainerGenerator.ContainerFromIndex(0)!;
+        container.UpdateLayout();
+        var targetComboBox = FindVisualChildren<ComboBox>(container).Last();
+        ((ColumnViewModel)targetComboBox.SelectedItem).Name.Should().Be("AltParentId");
+
+        // 一覧から ParentId を選ぶのと同じ経路（Selector の選択の更新と TwoWay 束縛の書き戻し）
+        var generation = vm.UndoRedo.ChangeGeneration;
+        targetComboBox.SelectedIndex = targetComboBox
+            .Items.Cast<ColumnViewModel>()
+            .ToList()
+            .FindIndex(column => column.Name == "ParentId");
+        window.UpdateLayout();
+        DoEvents();
+
+        ((ColumnViewModel)targetComboBox.SelectedItem)
+            .Name.Should()
+            .Be("AltParentId", "断った選択は画面の表示まで戻す");
+        second
+            .ColumnPairs.Should()
+            .ContainSingle()
+            .Which.TargetColumnId.Should()
+            .Be(vm.Entities[1].Columns.Single(column => column.Name == "AltParentId").Id);
+        vm.UndoRedo.ChangeGeneration.Should().Be(generation, "断った選択は履歴に積まない");
+        vm.StatusMessage.Should().Contain(vm.Relationships[0].ConstraintName!);
+    }
+
+    /// <summary>
     /// 親（Id＝主キー・Code＝一意制約）と子（ChildId・ParentCode）を、Code → ParentCode の列ペアで結んだ図を作る
     /// </summary>
     private static ErDiagram CreateCodeReferenceDiagram()

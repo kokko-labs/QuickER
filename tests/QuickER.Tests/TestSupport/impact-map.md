@@ -32,18 +32,18 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.Dialects` | 全体 | `Dialect/Identifiers`・`Name/DdlRoundTrip`・`rule:dialects-project-references` |
 | `src/QuickER.Document` | 全体 | `DocumentFile/Format`・`DocumentFile/Random`・`DocumentFile/Scenarios` |
 | `src/QuickER.Extensibility` | 一部 | `OsBoundary/FeatureModules` |
-| `src/QuickER.Gui` | 一部 | `DiagramEdit/CanvasInput`・`DiagramEdit/Layout`・`DiagramEdit/Selection`・`DiagramEdit/Tools`・`DiagramEdit/Undo`・`DiagramEdit/UndoOps`・`DocumentFile/Random`・`DocumentFile/Scenarios`・`FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules`・`Name/Entrances`・`OsBoundary/Lifecycle`・`OsBoundary/PostExitExhaustive`・`rule:app-feature-module-shutdown-bypasses`・`rule:app-feature-module-shutdown-uses`・`rule:app-main-window-assignment`・`rule:app-shutdown-mode-declaration`・`rule:app-shutdown-mode-overrides`・`rule:app-ui-crash-handler-bypasses`・`rule:app-ui-crash-handler-uses`・`rule:program-single-instance-bypasses`・`rule:program-single-instance-uses`・`table:Converters`・`table:DdlEntrances` |
+| `src/QuickER.Gui` | 一部 | `DiagramEdit/CanvasInput`・`DiagramEdit/Layout`・`DiagramEdit/Selection`・`DiagramEdit/Tools`・`DiagramEdit/Undo`・`DiagramEdit/UndoOps`・`DocumentFile/Random`・`DocumentFile/Scenarios`・`FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules`・`Name/Entrances`・`OsBoundary/Lifecycle`・`OsBoundary/PostExitExhaustive`・`rule:app-feature-module-shutdown-bypasses`・`rule:app-feature-module-shutdown-uses`・`rule:app-main-window-assignment`・`rule:app-shutdown-mode-declaration`・`rule:app-shutdown-mode-overrides`・`rule:app-ui-crash-handler-bypasses`・`rule:app-ui-crash-handler-uses`・`rule:program-single-instance-bypasses`・`rule:program-single-instance-uses`・`table:Converters`・`table:DdlEntrances`・`table:RelationshipLaneGeometry`・`table:RelationshipLaneHitTest` |
 | `src/QuickER.Gui.Abstractions` | 一部 | `OsBoundary/Lifecycle`・`OsBoundary/ShutdownChainExhaustive` |
 | `src/QuickER.Gui.Common` | 一部 | `rule:dialog-owner-resolve-uses`・`rule:file-dialog-ownerless-shows`・`rule:message-box-owner-resolver-copies` |
 | `src/QuickER.Gui/Behaviors` | 一部 | `DiagramEdit/CanvasInput` |
 | `src/QuickER.Gui/Converters` | 一部 | `table:Converters` |
 | `src/QuickER.Gui/Services` | 全体 | `DiagramEdit/Layout`・`DiagramEdit/Tools`・`DocumentFile/Random`・`DocumentFile/Scenarios`・`FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules`・`Name/Entrances`・`OsBoundary/Lifecycle`・`OsBoundary/PostExitExhaustive`・`table:DdlEntrances` |
 | `src/QuickER.Gui/UndoRedo` | 全体 | `DiagramEdit/Undo`・`DiagramEdit/UndoOps` |
-| `src/QuickER.Gui/ViewModels` | 全体 | `DiagramEdit/Selection`・`DiagramEdit/Undo`・`DiagramEdit/UndoOps`・`DocumentFile/Random`・`DocumentFile/Scenarios`・`Name/Entrances`・`OsBoundary/Lifecycle` |
+| `src/QuickER.Gui/ViewModels` | 全体 | `DiagramEdit/Selection`・`DiagramEdit/Undo`・`DiagramEdit/UndoOps`・`DocumentFile/Random`・`DocumentFile/Scenarios`・`Name/Entrances`・`OsBoundary/Lifecycle`・`table:RelationshipLaneGeometry`・`table:RelationshipLaneHitTest` |
 | `src/QuickER.Gui/Views` | 守りの無い領域（Accepted） | （なし） |
 | `src/QuickER.Mcp` | 一部 | `DiagramEdit/ToolArgument`・`DiagramEdit/Tools`・`rule:tool-argument-parsing-owners` |
 | `src/QuickER.Mcp.Tools` | 全体 | `DiagramEdit/ToolArgument`・`DiagramEdit/Tools`・`Name/Entrances`・`rule:mcp-tools-column-nullability-raw-reads`・`table:QueryToolFormatter` |
-| `src/QuickER.Model` | 全体 | `Dialect/DdlText`・`Name/Entrances`・`SyncPlan/HistoryRows`・`rule:model-dialect-lookups`・`rule:mutation-safe-mode-jump-guards`・`rule:tool-argument-parsing-owners`・`table:ForeignKeyReferentialActions` |
+| `src/QuickER.Model` | 全体 | `Dialect/DdlText`・`Name/Entrances`・`SyncPlan/HistoryRows`・`rule:model-dialect-lookups`・`rule:mutation-safe-mode-jump-guards`・`rule:tool-argument-parsing-owners`・`table:ForeignKeyReferentialActions`・`table:RelationshipSameForeignKey` |
 | `src/QuickER.Platform` | 一部 | `Ai/MarkdownRender`・`OsBoundary/AtomicFile`・`OsBoundary/Containment`・`OsBoundary/PathEntrances`・`OsBoundary/ProcessLaunch`・`OsBoundary/Segments` |
 | `src/QuickER.Provider` | 全体 | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`Dialect/DdlText`・`Dialect/ImportWarnings`・`Dialect/Types`・`FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules`・`Name/DdlRoundTrip`・`Name/Entrances`・`SyncPlan/CapabilityNet`・`SyncPlan/Fuzz`・`SyncPlan/HistoryRows`・`SyncPlan/ShapeRows`・`rule:logical-constraint-reads`・`rule:mutation-safe-mode-jump-guards`・`rule:provider-column-nullability-raw-reads`・`rule:sql-name-text-name-sources`・`rule:sync-assessment-builds-warnings-only`・`rule:sync-assessment-rule-callers`・`rule:sync-auxiliary-name-prefix-copies`・`rule:sync-capabilities-initializers`・`rule:sync-exclusions-inside-stable-loop`・`rule:sync-live-schema-single-source`・`rule:sync-name-comparison-tokens`・`rule:sync-plan-mark-owners`・`rule:sync-post-sync-schema-single-source`・`rule:sync-scheduling-builds-steps-only`・`rule:sync-selected-foreign-key-names`・`rule:sync-type-deciding-column-copies`・`table:DdlEntrances`・`table:SyncPlanExpectations` |
 | `src/QuickER.Provider.MySql` | 全体 | `Dialect/DdlText`・`Dialect/Identifiers`・`Dialect/Types`・`Dialect/TypesRealDb`・`Name/DdlRoundTrip`・`SyncPlan/Fuzz`・`rule:logical-constraint-reads`・`rule:mutation-safe-mode-jump-guards`・`rule:provider-column-nullability-raw-reads`・`rule:schema-command-bypasses`・`rule:schema-command-helper-uses`・`rule:schema-sync-raw-rollbacks`・`rule:sync-auxiliary-name-prefix-copies` |
@@ -164,6 +164,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.Gui/Converters/CountToVisibilityConverter.cs` | `table:Converters` |
 | `src/QuickER.Gui/Converters/NullToBooleanConverter.cs` | `table:Converters` |
 | `src/QuickER.Gui/Converters/NullToVisibilityConverter.cs` | `table:Converters` |
+| `src/QuickER.Gui/MainWindow.xaml` | `table:RelationshipLaneHitTest` |
 | `src/QuickER.Gui/Program.cs` | `rule:program-single-instance-bypasses`・`rule:program-single-instance-uses` |
 | `src/QuickER.Gui/Services` | `Name/Entrances` |
 | `src/QuickER.Gui/Services/AutoLayoutService.cs` | `DiagramEdit/Layout` |
@@ -191,7 +192,8 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.Gui/ViewModels` | `DiagramEdit/Selection`・`DiagramEdit/UndoOps`・`Name/Entrances` |
 | `src/QuickER.Gui/ViewModels/LanguageSwitchViewModel.cs` | `OsBoundary/Lifecycle` |
 | `src/QuickER.Gui/ViewModels/MainViewModel.ImportExport.cs` | `DocumentFile/Random`・`DocumentFile/Scenarios` |
-| `src/QuickER.Gui/ViewModels/RelationshipViewModel.cs` | `DiagramEdit/Undo` |
+| `src/QuickER.Gui/ViewModels/MainViewModel.cs` | `table:RelationshipLaneGeometry` |
+| `src/QuickER.Gui/ViewModels/RelationshipViewModel.cs` | `DiagramEdit/Undo`・`table:RelationshipLaneGeometry`・`table:RelationshipLaneHitTest` |
 | `src/QuickER.Mcp.Tools` | `DiagramEdit/ToolArgument`・`DiagramEdit/Tools`・`Name/Entrances`・`rule:mcp-tools-column-nullability-raw-reads` |
 | `src/QuickER.Mcp.Tools/QueryToolEnglishFormatter.cs` | `table:QueryToolFormatter` |
 | `src/QuickER.Mcp/ErDiagramToolCatalog.cs` | `DiagramEdit/ToolArgument`・`DiagramEdit/Tools` |
@@ -202,6 +204,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.Model/ConstraintNames.cs` | `SyncPlan/HistoryRows` |
 | `src/QuickER.Model/DiagramNameDuplicates.cs` | `Name/Entrances` |
 | `src/QuickER.Model/ForeignKeyReferentialAction.cs` | `table:ForeignKeyReferentialActions` |
+| `src/QuickER.Model/Relationship.cs` | `rule:tool-argument-parsing-owners`・`table:RelationshipSameForeignKey` |
 | `src/QuickER.Model/RelationshipType.cs` | `rule:tool-argument-parsing-owners` |
 | `src/QuickER.Model/SchemaNames.cs` | `Name/Entrances` |
 | `src/QuickER.Platform/AtomicFile.cs` | `OsBoundary/AtomicFile` |
@@ -706,6 +709,24 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 - テストのソース：`tests/QuickER.Tests/Model/ForeignKeyReferentialActionTests.cs`
 - 範囲：`src/QuickER.Model/ForeignKeyReferentialAction.cs`
 
+### `table:RelationshipSameForeignKey`
+
+- 名前：同じ外部キーとみなす判定の契約の表（親と子の向き・列ペアの集合・多対多・列ペアの無い関係・候補そのもの）
+- テストのソース：`tests/QuickER.Tests/Model/RelationshipSameForeignKeyTests.cs`
+- 範囲：`src/QuickER.Model/Relationship.cs`
+
+### `table:RelationshipLaneGeometry`
+
+- 名前：同じ 2 表の間の線と自己参照のループの幾何の表（並び・表の大きさ・本数と向き・ループの本数）
+- テストのソース：`tests/QuickER.Tests/Gui/ViewModels/RelationshipLaneGeometryTests.cs`
+- 範囲：`src/QuickER.Gui/ViewModels/RelationshipViewModel.cs`・`src/QuickER.Gui/ViewModels/MainViewModel.cs`
+
+### `table:RelationshipLaneHitTest`
+
+- 名前：同じ 2 表の間の線と自己参照のループを実ウィンドウで 1 本ずつ選ぶ表（図の形 × 線）
+- テストのソース：`tests/QuickER.Tests/Gui/Views/RelationshipLaneHitTestTests.cs`
+- 範囲：`src/QuickER.Gui/ViewModels/RelationshipViewModel.cs`・`src/QuickER.Gui/MainWindow.xaml`
+
 ### `table:Converters`
 
 - 名前：XAML の表示の値のコンバーターの表（反転のパラメーター・件数のしきい値・null の扱い）
@@ -982,7 +1003,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 
 ### `rule:tool-argument-parsing-owners`
 
-- 範囲：`src/QuickER.Mcp/ToolArguments.cs`・`src/QuickER.Model/RelationshipType.cs`
+- 範囲：`src/QuickER.Mcp/ToolArguments.cs`・`src/QuickER.Model/RelationshipType.cs`・`src/QuickER.Model/Relationship.cs`
 
 ### `rule:mcp-tools-column-nullability-raw-reads`
 

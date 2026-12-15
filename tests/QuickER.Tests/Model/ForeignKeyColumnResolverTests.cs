@@ -549,37 +549,141 @@ public class ForeignKeyColumnResolverTests
         PairNames(parent, child).Should().Equal("CustomerKey→CustomerId");
     }
 
-    /// <summary>既存リレーションが使う子列は、複合主キーの同名の割り当てでも候補から外れることを検証する</summary>
-    [Fact(DisplayName = "既存リレーションが使う子列は同名の割り当てでも使わない")]
-    public void ResolveColumnPairs_CompositeKey_ColumnsUsedByExistingRelationshipAreExcluded()
+    /// <summary>既存のリレーション 1 本（その子列の名前と、親が新しいリレーションと同じか）</summary>
+    /// <param name="ChildColumns">既存のリレーションが使う子列の名前（列ペアの並び）</param>
+    /// <param name="SameParent">親が新しいリレーションと同じか（偽なら図の別の表）</param>
+    public sealed record ExistingUse(string[] ChildColumns, bool SameParent);
+
+    /// <summary>既存のリレーションが使う子列を避ける自動ペア化の行</summary>
+    /// <param name="Id">行の名前</param>
+    /// <param name="ParentTable">親の表の名前</param>
+    /// <param name="ParentKeys">親の主キー列の名前（実効順）</param>
+    /// <param name="ChildColumns">子の列の名前（先頭は子の主キー列）</param>
+    /// <param name="Existing">同じ子を参照する既存のリレーション</param>
+    /// <param name="Expected">選ばれる子列の名前（列ペアの並び）</param>
+    public sealed record ExistingUseRow(
+        string Id,
+        string ParentTable,
+        string[] ParentKeys,
+        string[] ChildColumns,
+        ExistingUse[] Existing,
+        string[] Expected
+    )
     {
-        var parent = new Entity
+        public override string ToString() => Id;
+    }
+
+    /// <summary>
+    /// 既存のリレーションが使う子列を避ける行。親が同じ 2 本目（ロール名の後方一致・候補の尽きた空）・別の親・
+    /// 複合の外部キーの全構成列を数えることを並べる
+    /// </summary>
+    public static TheoryData<ExistingUseRow> ExistingUseRows =>
+        new()
         {
-            TableName = "Projects",
-            Columns = { NewColumn("TenantId", isPk: true), NewColumn("ProjectId", isPk: true) },
-        };
-        var child = new Entity
-        {
-            TableName = "Tasks",
-            Columns =
-            {
-                NewColumn("TaskId", isPk: true),
-                NewColumn("TenantId"),
-                NewColumn("ProjectId"),
-            },
-        };
-        var existing = new Relationship
-        {
-            SourceEntityId = Guid.NewGuid(),
-            TargetEntityId = child.Id,
-            ColumnPairs = { new RelationshipColumnPair(Guid.NewGuid(), child.Columns[1].Id) },
+            // 複合主キーの同名の割り当てでも、別の親の外部キーが使う TenantId は取らない
+            new ExistingUseRow(
+                "composite-same-name-skips-column-used-by-other-parent",
+                "Projects",
+                ["TenantId", "ProjectId"],
+                ["TaskId", "TenantId", "ProjectId"],
+                [new ExistingUse(["TenantId"], SameParent: false)],
+                ["ProjectId"]
+            ),
+            // 同じ親子の 2 本目は、1 本目のロール名の列（EntryUserId）を避けて次の後方一致（UpdateUserId）を引く
+            new ExistingUseRow(
+                "same-parent-second-takes-next-role-column",
+                "User",
+                ["UserId"],
+                ["OrderId", "EntryUserId", "UpdateUserId"],
+                [new ExistingUse(["EntryUserId"], SameParent: true)],
+                ["UpdateUserId"]
+            ),
+            // ロール名の列を使い切った 3 本目は列ペアなし（無関係な列を外部キーにしない）
+            new ExistingUseRow(
+                "same-parent-without-candidate-is-empty",
+                "User",
+                ["UserId"],
+                ["OrderId", "EntryUserId", "UpdateUserId"],
+                [
+                    new ExistingUse(["EntryUserId"], SameParent: true),
+                    new ExistingUse(["UpdateUserId"], SameParent: true),
+                ],
+                []
+            ),
+            // 別の親の外部キーが使う列も避ける（使用済みは子の列で数え、親を問わない）
+            new ExistingUseRow(
+                "column-used-by-other-parent-is-excluded",
+                "User",
+                ["UserId"],
+                ["OrderId", "EntryUserId", "UpdateUserId"],
+                [new ExistingUse(["EntryUserId"], SameParent: false)],
+                ["UpdateUserId"]
+            ),
+            // 既存の複合の外部キーは全構成列を使用済みにする（先頭の列だけでなく ProjectId も）
+            new ExistingUseRow(
+                "existing-composite-excludes-every-column",
+                "Projects",
+                ["TenantId", "ProjectId"],
+                ["TaskId", "TenantId", "ProjectId"],
+                [new ExistingUse(["TenantId", "ProjectId"], SameParent: true)],
+                []
+            ),
         };
 
-        ForeignKeyColumnResolver
-            .ResolveColumnPairs(parent, child, [existing])
+    /// <summary>
+    /// 既定の列ペアが、同じ子を参照する既存のリレーションの子列を使わないことを検証する（同じ親子の 2 本目が既存の外部キーと
+    /// 同じ列ペアにならない根拠。GUI のリレーション作成モードはこの性質を頼りに重複を判定しない）
+    /// </summary>
+    [Theory(DisplayName = "既存リレーションが使う子列は既定の列ペアに使わない")]
+    [MemberData(nameof(ExistingUseRows))]
+    public void ResolveColumnPairs_ColumnsUsedByExistingRelationships_AreExcluded(
+        ExistingUseRow row
+    )
+    {
+        var parent = new Entity { TableName = row.ParentTable };
+
+        foreach (var key in row.ParentKeys)
+        {
+            parent.Columns.Add(NewColumn(key, isPk: true));
+        }
+
+        var child = new Entity { TableName = "Child" };
+
+        for (var i = 0; i < row.ChildColumns.Length; i++)
+        {
+            child.Columns.Add(NewColumn(row.ChildColumns[i], isPk: i == 0));
+        }
+
+        Guid ChildColumnId(string name) => child.Columns.Single(c => c.Name == name).Id;
+
+        var existing = row
+            .Existing.Select(use => new Relationship
+            {
+                SourceEntityId = use.SameParent ? parent.Id : Guid.NewGuid(),
+                TargetEntityId = child.Id,
+                ColumnPairs = use
+                    .ChildColumns.Select(name => new RelationshipColumnPair(
+                        Guid.NewGuid(),
+                        ChildColumnId(name)
+                    ))
+                    .ToList(),
+            })
+            .ToList();
+
+        var pairs = ForeignKeyColumnResolver.ResolveColumnPairs(parent, child, existing);
+
+        pairs
             .Select(pair => child.Columns.Single(c => c.Id == pair.TargetColumnId).Name)
             .Should()
-            .Equal("ProjectId");
+            .Equal(row.Expected);
+
+        // どの行でも：既存の子列と重ならず、同じ子列を 2 度使わない
+        var used = existing.SelectMany(r => r.ColumnPairs).Select(p => p.TargetColumnId);
+        pairs
+            .Select(pair => pair.TargetColumnId)
+            .Should()
+            .NotIntersectWith(used)
+            .And.OnlyHaveUniqueItems();
     }
 
     /// <summary>識別関係（明細の主キー (OrderId, LineNo) の OrderId）が名前一致で自動ペア化されることを検証する</summary>

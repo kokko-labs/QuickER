@@ -45,6 +45,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ### Changed
 
+#### Diagram editing
+
+- **The GUI creates a second relationship between the same two tables, and refuses only one with the same column pairs** — The automatic column pairs skip target columns that another relationship into the same table already uses, and an edit of the column pair rows that would repeat another relationship's pairs is refused in the status bar. Several relationships between the same two tables are drawn as parallel lines, and self-references as nested loops.
+
 #### Generated code
 
 - **The XML documentation comment of a navigation property describes the table at the other end** — It shows that table's description, or `The {table} table` when it has none, with the kind of navigation in parentheses. A table with two or more navigations to the same table also names the foreign-key column, as in `(reference to the parent side, linked by the entry_user_id column)`

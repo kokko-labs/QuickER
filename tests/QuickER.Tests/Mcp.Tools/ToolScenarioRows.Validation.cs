@@ -1,3 +1,4 @@
+using QuickER.Model;
 using QuickER.Tests.TestSupport;
 
 namespace QuickER.Tests.Mcp.Tools;
@@ -372,6 +373,48 @@ internal static partial class ToolScenarioRows
             .Base(CustomerOrder)
             .Arrange("add_relationship", manyToMany)
             .Call("add_relationship", manyToMany, e => e.Ok().Schema.Kind("rel", "rel *", "rel *"));
+
+        // 画面の多対多は列ペアを持たない（ViewModel が落とす）が、手で編集した図のファイルは持ちうる。外部キーを作らない関係なので、
+        // 既存の側でも重複に数えない（Relationship.FindSameForeignKey）
+        yield return Row(
+                "validation-relationship-same-columns-as-many-to-many-with-pairs-is-allowed",
+                "add_relationship は列ペアを持つ多対多（手で編集した図）と同じ列ペアの外部キーを重複として扱わない"
+            )
+            .Base(CustomerOrder)
+            .Arrange("add_relationship", manyToMany)
+            .Seed(
+                "多対多に列ペア (CustomerId → CustomerId) を書き込む（ツールでも画面でも作れない手書きの図）",
+                session =>
+                    session.EditSchema(diagram =>
+                    {
+                        var customer = diagram.Entities.Single(entity =>
+                            entity.TableName == "Customer"
+                        );
+                        var order = diagram.Entities.Single(entity => entity.TableName == "Order");
+                        diagram
+                            .Relationships.Single()
+                            .ColumnPairs.Add(
+                                new RelationshipColumnPair(
+                                    customer
+                                        .Columns.Single(column => column.Name == "CustomerId")
+                                        .Id,
+                                    order.Columns.Single(column => column.Name == "CustomerId").Id
+                                )
+                            );
+                    })
+            )
+            .Call(
+                "add_relationship",
+                new
+                {
+                    source_table = "Customer",
+                    target_table = "Order",
+                    source_columns = new[] { "CustomerId" },
+                    target_columns = new[] { "CustomerId" },
+                    relationship_type = "OneToMany",
+                },
+                e => e.Ok().Schema.Kind("rel", "rel *", "rel *")
+            );
 
         foreach (var row in NameControlCharacterRows())
         {

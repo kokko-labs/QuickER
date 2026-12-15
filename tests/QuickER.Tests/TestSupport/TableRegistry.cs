@@ -63,6 +63,30 @@ internal static class TableRegistry
             ["src/QuickER.Model/ForeignKeyReferentialAction.cs"]
         ),
         new(
+            "RelationshipSameForeignKey",
+            "同じ外部キーとみなす判定の契約の表（親と子の向き・列ペアの集合・多対多・列ペアの無い関係・候補そのもの）",
+            ["tests/QuickER.Tests/Model/RelationshipSameForeignKeyTests.cs"],
+            ["src/QuickER.Model/Relationship.cs"]
+        ),
+        new(
+            "RelationshipLaneGeometry",
+            "同じ 2 表の間の線と自己参照のループの幾何の表（並び・表の大きさ・本数と向き・ループの本数）",
+            ["tests/QuickER.Tests/Gui/ViewModels/RelationshipLaneGeometryTests.cs"],
+            [
+                "src/QuickER.Gui/ViewModels/RelationshipViewModel.cs",
+                "src/QuickER.Gui/ViewModels/MainViewModel.cs",
+            ]
+        ),
+        new(
+            "RelationshipLaneHitTest",
+            "同じ 2 表の間の線と自己参照のループを実ウィンドウで 1 本ずつ選ぶ表（図の形 × 線）",
+            ["tests/QuickER.Tests/Gui/Views/RelationshipLaneHitTestTests.cs"],
+            [
+                "src/QuickER.Gui/ViewModels/RelationshipViewModel.cs",
+                "src/QuickER.Gui/MainWindow.xaml",
+            ]
+        ),
+        new(
             "Converters",
             "XAML の表示の値のコンバーターの表（反転のパラメーター・件数のしきい値・null の扱い）",
             [

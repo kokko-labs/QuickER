@@ -6,7 +6,8 @@ internal static partial class SourceRuleProbes
     private static IEnumerable<SourceRuleProbe> Mcp() =>
         [
             // シンボルで判定し、JSON の第 1 引数の宣言（NULL 許容・拡張メソッド・ローカル関数も）・種別の列挙型の Parse / TryParse /
-            // GetValues（型引数・typeof・別名）・写しの名前の宣言を拾う。JSON でない第 1 引数・違う名前・GetNames・ほかの列挙型・
+            // GetValues（型引数・typeof・別名）・写しの名前の宣言（種別の解釈・列ペアの比較・同じ外部キーの判定）を拾う。JSON でない
+            // 第 1 引数・違う名前（写しの名前に似た名前を含む）・正本の FindSameForeignKey の呼び出し・GetNames・ほかの列挙型・
             // IsDefined は拾わない
             new SourceRuleProbe(
                 "tool-argument-parsing-copies-forms",
@@ -35,6 +36,12 @@ internal static partial class SourceRuleProbes
 
                             private static bool HasSameColumnPairs(object a, object b) => false;
 
+                            private static bool HaveSamePairs(object a, object b) => false;
+
+                            private static bool HasSameRelationship(object a) => false;
+
+                            public static Relationship? FindSameForeignKey(object a, object b) => null;
+
                             public static void Calls(string text)
                             {
                                 _ = Enum.Parse<RelationshipType>(text);
@@ -56,8 +63,13 @@ internal static partial class SourceRuleProbes
 
                             public static string? GetStringValue(JsonElement element) => null;
 
+                            public static bool HaveSamePair(object a, object b) => false;
+
+                            public static Relationship? FindForeignKey(object a) => null;
+
                             public static void Calls(string text)
                             {
+                                _ = Relationship.FindSameForeignKey([], new Relationship());
                                 _ = Enum.GetNames<RelationshipType>();
                                 _ = Enum.Parse<DayOfWeek>(text);
                                 _ = Enum.TryParse(typeof(DayOfWeek), text, out _);
@@ -72,6 +84,9 @@ internal static partial class SourceRuleProbes
                         "GetString(JsonNode) の宣言",
                         "ParseRelationshipType の宣言",
                         "HasSameColumnPairs の宣言",
+                        "HaveSamePairs の宣言",
+                        "HasSameRelationship の宣言",
+                        "FindSameForeignKey の宣言",
                         "Enum.Parse<RelationshipType>",
                         "Enum.TryParse<RelationshipType>",
                         "Enum.TryParse<RelationshipType>",
@@ -96,10 +111,13 @@ internal static partial class SourceRuleProbes
                         {
                         #if QUICKER_PROBE_BRANCH
                             public static string? GetString(JsonElement element, string name) => null;
+
+                            private static bool HaveSamePairs(object a, object b) => false;
                         #endif
                         }
                         """,
-                        "GetString(JsonElement) の宣言"
+                        "GetString(JsonElement) の宣言",
+                        "HaveSamePairs の宣言"
                     ),
                 ]
             ) with
@@ -209,11 +227,17 @@ internal static partial class SourceRuleProbes
                             public static bool? GetBool(JsonElement element, string name) => null;
 
                             public static Array Values() => Enum.GetValues<RelationshipType>();
+
+                            public static Relationship? FindSameForeignKey(object a, object b) => null;
+
+                            private static bool HaveSamePairs(object a, object b) => false;
                         }
                         """,
                         "GetString(JsonElement) の宣言",
                         "GetBool(JsonElement) の宣言",
-                        "Enum.GetValues<RelationshipType>"
+                        "Enum.GetValues<RelationshipType>",
+                        "FindSameForeignKey の宣言",
+                        "HaveSamePairs の宣言"
                     ),
                 ]
             ),
