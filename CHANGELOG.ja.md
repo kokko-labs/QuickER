@@ -6,16 +6,25 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-16
+
+このリリースの要点:
+
+- テーブルに同期の対象にしない印を付けられ、保存の全部の操作を必須にでき、EditModel が保存先の値で参照を、コレクション全体で一意性を確かめられるようになりました
+- CLI の `quicker ddl` で DDL をファイルへ書き出せ、DDL は同じ図からいつも同じバイトになりました
+- サーバー・DB へ届かない失敗と答えの失われた書き込みを、生成コードが見分けられるようになりました
+- アップグレードの前に「Breaking changes」を確認してください。移行の手順は各項目に書いてあります
+
 ### Breaking changes
 
 #### 生成コード
 
-- **EditModel の `ValidateUniqueAsync` の戻り値が `bool` から `UniquenessCheckResult` になりました** — `Unique`・`Duplicate`・`NotConfirmed`（照会中に値が変わった）を返します。`if (await model.ValidateUniqueAsync(repository))` は `== UniquenessCheckResult.Unique` と比べ、否定は `!= UniquenessCheckResult.Unique` へ書き換えます
-- **`SaveAsync` が `SaveOptions` を受けて `SaveResult` を返すようになりました** — カスケード・`insertWhenUpdateMissing`・`mode` の引数は `SaveOptions` のプロパティ（`new SaveOptions { CascadeDelete = false }` など）へ移りました。保存件数は戻り値の `Count` で読み、`Skipped` は Save フックが飛ばした操作を名指します
-- **Save フックの `BeforeSaveAsync` が `bool` でなく `SaveHookDecision` を返すようになりました** — `true` は `SaveHookDecision.Proceed`、`false` は `SaveHookDecision.Skip(理由)` へ書き換えます。理由は `SaveResult.Skipped` に載ります
-- **`SyncLocalTrackingGuard` が、同期のトリガーを落とす表の名前を 2 つめの引数に取るようになりました** — ガードを手で組むコードは、図で同期の対象にしないテーブルのローカルの名前（無ければ空の並び）を渡してください。`AddGeneratedSyncEngine` は渡し済みです
-- **答えの失われたリモート・直結の書き込みが `WriteOutcomeUnknownException` を投げるようになりました** — 答えの届かないリモートの変更と、自動コミットの文か COMMIT で接続の切れた SQL Server・EF Core の書き込みが対象で、試し直す前に行を読み直してください。生成サーバーは DB を使えないとき 500 の代わりに 503 を返します。
-- **EditModel の型付きの `ParentModel` が、グラフ保存で行を所有する親だけを数えるようになりました** — グラフ保存の対象にしない印のあるリレーションの親を数えないので、所有する親 1 つと印のあるマスタ参照を持つ EditModel に型付きの版が出ます。親へのリレーションが印のあるものだけの EditModel からは消えるので、型の付かない `ParentModel` を読んでください（生成コードはその値を設定しませんでした）
+- **EditModel の `ValidateUniqueAsync` の戻り値が `bool` から `UniquenessCheckResult` になりました** — 真偽で受けていた呼び出しは `== UniquenessCheckResult.Unique` と、否定は `!= UniquenessCheckResult.Unique` と比べるように書き換えてください
+- **`SaveAsync` が `SaveOptions` を受けて `SaveResult` を返すようになりました** — カスケード・`insertWhenUpdateMissing`・`mode` の引数は `SaveOptions` のプロパティへ移し、保存件数は戻り値の `Count` で読んでください
+- **Save フックの `BeforeSaveAsync` が `bool` でなく `SaveHookDecision` を返すようになりました** — `true` は `SaveHookDecision.Proceed`、`false` は `SaveHookDecision.Skip(理由)` へ書き換えてください。理由は `SaveResult.Skipped` に載ります
+- **`SyncLocalTrackingGuard` が、同期のトリガーを落とす表の名前を 2 つめの引数に取るようになりました** — ガードを手で組むコードは、図で同期の対象にしないテーブルのローカルの名前（無ければ空の並び）を渡してください。`AddGeneratedSyncEngine` を使うコードは変更不要です
+- **答えの失われたリモート・直結の書き込みが `WriteOutcomeUnknownException` を投げるようになりました** — 答えの届かないリモートの変更と、自動コミットの文か COMMIT の答えを失った SQL Server・EF Core の書き込みが対象で、試し直す前に行を読み直してください。生成サーバーは DB を使えないとき 500 の代わりに 503 を返します
+- **EditModel の型付きの `ParentModel` がグラフ保存で行を所有する親だけを数えるようになりました** — グラフ保存の対象にしない印のあるリレーションでしか親とつながらない EditModel では型付きの `ParentModel` が無くなるので、型の付かない `ParentModel` を読んでください。所有する親 1 つと印のあるマスタ参照を持つ EditModel には、型付きの `ParentModel` が出ます
 
 #### インポート・エクスポート
 
@@ -25,56 +34,43 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 #### 図の編集
 
-- **テーブルに同期の対象にしない印を付けられるようになりました** — プロパティパネル・`set_entity_property` の `exclude_from_sync`・Excel 定義書のテーブル一覧の同期の列・C# リバースで印を付けて運び、DBML・Mermaid は落とすことを告知します。生成する同期のコードは印のテーブルを扱わず、前の生成が張ったトリガーを落とします
+- **テーブルに同期の対象にしない印を付けられるようになりました** — プロパティパネル・`set_entity_property` の `exclude_from_sync`・Excel 定義書・C# リバースで印を扱い、DBML・Mermaid は印を落とすことを告知します。生成する同期のコードは印のテーブルを扱わず、前の生成が張ったトリガーを落とします
 
 #### 生成コード
 
-- **保存の全部の操作を必須にできるようになりました** — `SaveOptions.RequireAllOperations` を有効にすると、Save フックが操作を飛ばした時点で `SaveOperationRejectedException` を送出して何も書かず、行の無い削除はどの実装先でも NotFound の競合になります。リモートでは HTTP 422 で届きます
-- **EditModel が保存先の行の値で参照をチェックできるようになりました** — EditModel と `EditModelCollection<T>` に `CheckReferencesAsync` を足し、編集した値でなく、読み込んだ値か保存した値で Repository に照会します。コレクションは保存が削除する行を照会し、参照のあった行を返します
-- **EditModel のコレクション全体を DB と 1 回の呼び出しで照合できるようになりました** — `EditModelCollection<T>` の `ValidateUniqueAsync` が削除マークの無い行を 1 行ずつ照合し、全部の行が重複なしと確かめられたときだけ `Unique` を返します
-- **名前付きクエリのパラメータの型を、どの表の列からも借りられるようになりました** — クエリ定義ダイアログでほかの表の列（`表.列` と表示）を選ぶか、`set_query` に `source_column` と一緒に `source_table` を渡すと、引数がその列の生成型（値オブジェクトを含む）になります。その列や表を削除すると、まだ型を借りているクエリを名指しします。
-- **`RemoteConnectivity.IsUnreachable` で、呼び出しが答えを得られなかったかが分かるようになりました** — サーバーや DB へ届かないか答えが無いと `true` で、ローカルの DB への切り替えに使えます。同期の実行は包みでなく内側の失敗を報告します。
-
-#### コード生成ダイアログ
-
-- **クエリ定義ダイアログで、同じ表の中のクエリの順を入れ替えられるようになりました** — 一覧の下の「↑」「↓」で、選んだクエリを同じ表の前後のクエリと入れ替えます。OK で図のクエリの順（生成するメソッドの順）に保存します
+- **保存の全部の操作を必須にできるようになりました** — `SaveOptions.RequireAllOperations` を有効にすると、Save フックが操作を飛ばした時点で `SaveOperationRejectedException` を送出して何も書きません。リモートでは HTTP 422 で届きます
+- **EditModel が保存先の値で参照をチェックし、コレクション全体の一意性を 1 回で照合できるようになりました** — `CheckReferencesAsync` は編集した値でなく、読み込んだ値か保存した値で照会します。`EditModelCollection<T>` の `ValidateUniqueAsync` は、全部の行が重複なしと確かめられたときだけ `Unique` を返します
+- **名前付きクエリのパラメータの型を、どの表の列からも借りられるようになりました** — クエリ定義ダイアログでほかの表の列を選ぶか、`set_query` に `source_column` と一緒に `source_table` を渡すと、引数がその列の生成型（値オブジェクトを含む）になります。その列や表を削除すると、型を借りているクエリを名指しします
+- **`RemoteConnectivity.IsUnreachable` で、呼び出しが答えを得られなかったかが分かるようになりました** — サーバーや DB へ届かないか答えが無いと `true` で、ローカルの DB への切り替えに使えます。同期の実行は包んだ例外でなく中の失敗を報告します
+- **Mapper が EditModel を親つきの表示用の Entity へ変換できるようになりました** — `CreateDisplayEntity`・`CreateDisplayEntities` は、読んだ親のキーが外部キーと合う行に親参照を書きます。表示のためだけのもので、`ApplyToEntity` による保存は今も親参照を書きません
 
 #### CLI・MCP
 
-- **`quicker ddl` で図の DDL を `.sql` ファイルへ書き出せるようになりました** — GUI の DDL の書き出し・MCP の `generate_ddl` と同じスクリプトを書き、親フォルダが無ければ作ります。既にあるファイルは 1 行目が `-- DDL auto-generated by QuickER` のときだけ上書きし、それ以外は `--force` が無ければ終了コード `2` で止まります。
-- **Mapper が EditModel を親つきの表示用の Entity へ変換できるようになりました** — `CreateDisplayEntity`・`CreateDisplayEntities` は、読んだ親のキーが外部キーと合う行に親参照を段をまたいで書き、1 回の変換で同じ親を 1 つの Entity にします。表示のためだけのもので、`ApplyToEntity` による保存は今も親参照を書きません。
+- **`quicker ddl` で DDL を `.sql` ファイルへ書き出せるようになりました** — GUI の書き出し・`generate_ddl` と同じスクリプトを書き、図と違う方言では列の型を変換します。既にあるファイルは 1 行目が `-- DDL auto-generated by QuickER` のときだけ上書きし、ほかは `--force` が無ければ終了コード `2` で止まります
 
 ### Changed
 
 #### 図の編集
 
-- **GUI で同じ 2 つのテーブルの間に 2 本目のリレーションを作れるようにし、列ペアまで同じものだけを断るようにしました** — 自動の列ペアは同じテーブルを参照するほかのリレーションが使う列を選ばず、ほかのリレーションと同じ列ペアになるペア行の編集はステータスバーで知らせて断ります。同じ 2 つのテーブルの間の線は、最初のリレーションの親から子を見て右側へ順に平行にずらし、自己参照は入れ子のループで描きます
+- **GUI で同じ 2 つのテーブルの間に 2 本目のリレーションを作れるようにし、列ペアまで同じものだけを断るようにしました** — 同じ 2 つのテーブルの間の線は平行にずらし、自己参照は入れ子のループで描きます
 
 #### 生成コード
 
-- **ナビゲーションプロパティの XML ドキュメントコメントが相手の表を説明するようになりました** — 相手の表の説明（無ければ `The {表} table`）と、括弧の中のナビゲーションの種類を載せます。同じ表へのナビゲーションを 2 つ以上持つ表では、`(reference to the parent side, linked by the entry_user_id column)` のように外部キーの列も添えます
+- **ナビゲーションプロパティの XML ドキュメントコメントが相手の表を説明するようになりました** — 相手の表の説明（無ければ `The {表} table`）とナビゲーションの種類を載せ、同じ表へのナビゲーションを 2 つ以上持つ表では外部キーの列も添えます
 
 #### コード生成ダイアログ
 
-- **クエリ定義ダイアログの一覧と表の選択肢を表の名前の順にし、追加したクエリは表を選ぶまで一覧に出さないようにしました** — 表を選ぶ前の新しいクエリは、ほかのクエリを選ぶか OK を押すと捨てます。図に表が無いときは「追加」を押せません
-
-- **パラメータを外す選択肢の英語の表示を "Drop if null"・"Drop if null or empty" にしました** — 参照元列の欄を `表.列` が収まる幅に広げたパラメータの行に収めるため、"Drop when null"・"Drop when null or empty" から短くしました。日本語の表示は変わりません。
+- **クエリ定義ダイアログの一覧を表の名前の順にし、同じ表の中のクエリを「↑」「↓」で並べ替えられるようにしました** — OK で図のクエリの順（生成するメソッドの順）に保存します。追加したクエリは表を選ぶまで一覧に出ず、表を選ばないままほかのクエリへ移るか OK を押すと捨てます
 
 #### DB 同期・DDL
 
-- **生成する DDL から `-- Generated at:` の行をなくしました** — GUI の書き出し・MCP の `generate_ddl`・CLI の `quicker ddl` が書く DDL は今までどおり BOM 付きの UTF-8 で、同じ図からはいつも同じバイトになるので、差分で比べられます。
-
-- **`quicker ddl` と `generate_ddl` が、図と違う方言では列の型を変換するようにしました** — GUI の対象 DBMS の切替と同じく図の写しを変換して GUI と同じバイトを書き、変えた列を警告で名指しします（図のファイルは変えません）。対象 DBMS の無い図は SQL Server から変換し、QuickER が対応しない対象 DBMS の図は断ります。
+- **DDL から `-- Generated at:` の行をなくし、`generate_ddl` は図と違う方言では列の型を変換するようにしました** — 同じ図からはいつも同じバイトを書くので、差分で比べられます。型の変換は GUI の対象 DBMS の切替と同じで、変えた列を警告で名指しします（図のファイルは変えません）
 
 ### Fixed
 
 #### コード生成ダイアログ
 
-- **クエリ定義ダイアログの OK が、どのクエリも変えていないのに図を未保存にしたり、開いている間に変わった図を上書きしたりしなくなりました** — 開いている間に図が再読込や内蔵チャットで変わっていれば、OK しても図をそのままにし、クエリの変更を反映しなかったことを知らせます。
-
-#### AI チャット・MCP
-
-- **内蔵チャットの `set_query` が、今と同じ定義のときに図を未保存にしなくなりました** — ファイルを書かない MCP のツールと同じ振る舞いです。
+- **クエリ定義ダイアログの OK と内蔵チャットの `set_query` がクエリを変えていないのに図を未保存にしなくなり、ダイアログは開いている間に変わった図を上書きしなくなりました** — 開いている間に図が再読込や内蔵チャットで変われば、OK しても図をそのままにし、クエリの変更を反映しなかったことを知らせます
 
 ## [0.8.0] - 2026-12-10
 
@@ -1202,7 +1198,8 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 本リポジトリは混合ライセンスです。コアは MIT、AI 機能・コード生成・CLI・MCP ツール実行ホストの 8 プロジェクトは PolyForm Noncommercial 1.0.0 ＋追加許諾で、現在は商用利用を含め全員無料、基本コード生成の商用利用は恒久的に許諾されています。条文は [LICENSE-NC.md](LICENSE-NC.md)、平易な解説は [LICENSING.ja.md](LICENSING.ja.md) にあります。
 
-[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.9.0
 [0.8.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.8.0
 [0.7.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.7.0
 [0.6.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.6.0

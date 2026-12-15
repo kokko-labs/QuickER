@@ -6,16 +6,25 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-16
+
+Highlights of this release:
+
+- Tables can be excluded from sync, a save can require every operation, and edit models check references against the stored values and uniqueness across a collection
+- The CLI `quicker ddl` writes DDL to a file, and the same diagram now always gives the same DDL bytes
+- Generated code tells apart failures that never reached the server or database, and writes whose answer was lost
+- Check "Breaking changes" before upgrading. Each entry there says what to change
+
 ### Breaking changes
 
 #### Generated code
 
-- **An edit model's `ValidateUniqueAsync` returns `UniquenessCheckResult` instead of `bool`** — It tells `Unique`, `Duplicate` and `NotConfirmed` (the values changed while the query was out) apart. Replace `if (await model.ValidateUniqueAsync(repository))` with `if (await model.ValidateUniqueAsync(repository) == UniquenessCheckResult.Unique)`, and a negated call with `!= UniquenessCheckResult.Unique`
-- **`SaveAsync` takes `SaveOptions` and returns `SaveResult`** — The cascade, `insertWhenUpdateMissing` and `mode` arguments became properties of `SaveOptions`, as in `new SaveOptions { CascadeDelete = false }`. Read the saved count from `Count` on the result; `Skipped` names the operations a save hook skipped
+- **An edit model's `ValidateUniqueAsync` returns `UniquenessCheckResult` instead of `bool`** — Compare a call that was read as a `bool` with `== UniquenessCheckResult.Unique`, and a negated one with `!= UniquenessCheckResult.Unique`
+- **`SaveAsync` takes `SaveOptions` and returns `SaveResult`** — Move the cascade, `insertWhenUpdateMissing` and `mode` arguments to properties of `SaveOptions`, and read the saved count from `Count` on the result
 - **A save hook's `BeforeSaveAsync` returns `SaveHookDecision` instead of `bool`** — Replace `true` with `SaveHookDecision.Proceed` and `false` with `SaveHookDecision.Skip(reason)`. The reason is reported in `SaveResult.Skipped`
-- **`SyncLocalTrackingGuard` takes a second argument, the tables whose sync triggers it drops** — Code that puts the guard together by hand passes the local names of the tables the diagram excludes from sync, or an empty list when there are none. `AddGeneratedSyncEngine` already does
-- **A remote or direct write whose answer was lost throws `WriteOutcomeUnknownException`** — A remote change operation that may have reached the server without its answer coming back, and a SQL Server or EF Core write whose auto-commit statement or COMMIT lost its connection, now throw it with the original failure inside, so read the row back before trying again. The generated server answers 503 instead of 500 when it could not use its database.
-- **An edit model's typed `ParentModel` counts only the parents that own the row in graph save** — A parent through a relationship excluded from graph save is no longer counted, so an edit model with one owning parent and such a master reference gets a typed version. An edit model whose only parent relationships are excluded loses it, so read the untyped `ParentModel` (generated code never set that value)
+- **`SyncLocalTrackingGuard` takes a second argument, the tables whose sync triggers it drops** — Code that builds the guard by hand passes the local names of the tables the diagram excludes from sync, or an empty list when there are none. Code that uses `AddGeneratedSyncEngine` needs no change
+- **A remote or direct write whose answer was lost throws `WriteOutcomeUnknownException`** — This covers a remote change whose answer did not come back and a SQL Server or EF Core write that lost the answer to its auto-commit statement or COMMIT, so read the row back before trying again. The generated server answers 503 instead of 500 when it cannot use its database
+- **An edit model's typed `ParentModel` counts only the parents that own the row in graph save** — An edit model whose only parent relationships are excluded from graph save loses the typed version, so read the untyped `ParentModel`. One with an owning parent and an excluded master reference gets a typed version
 
 #### Import and export
 
@@ -25,56 +34,43 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 #### Diagram editing
 
-- **A table can be marked as excluded from sync** — The property panel, `set_entity_property` (`exclude_from_sync`), the Sync column of the Excel table list and C# reverse set and carry the mark, and DBML and Mermaid report it as dropped. The generated sync code leaves a marked table out and drops the triggers an earlier generation put on it
+- **A table can be marked as excluded from sync** — The property panel, `set_entity_property` (`exclude_from_sync`), Excel definition documents and C# reverse carry the mark, and DBML and Mermaid report it as dropped. The generated sync code leaves a marked table out and drops the triggers an earlier generation put on it
 
 #### Generated code
 
-- **A save can require every operation** — With `SaveOptions.RequireAllOperations`, a save hook skipping an operation throws `SaveOperationRejectedException` and nothing is written, and deleting a row that is gone is a NotFound conflict on every backend. A remote repository gets it as HTTP 422
-- **Edit models check references against the stored row** — An edit model and an `EditModelCollection<T>` get `CheckReferencesAsync`, which asks the repository about the values the row was loaded or saved with, not the edited ones. The collection asks about the rows a save would delete and returns those that have references
-- **An edit model collection checks all its rows against the database in one call** — `ValidateUniqueAsync` on an `EditModelCollection<T>` checks each row not marked for removal and returns `Unique` only when every row was confirmed with no duplicate
-- **A named query parameter can take its type from a column of any table** — Pick a column of another table in the query definition dialog, where it is listed as `table.column`, or pass `source_table` with `source_column` to `set_query`, and the argument gets the generated type of that column, value object included. Removing that column or table names the queries that still take their type from it.
-- **`RemoteConnectivity.IsUnreachable` tells whether a failed call got no answer** — It is `true` when the server or the database could not be reached or did not answer, and `false` for the caller's own cancellation, statuses the server answered with and `WriteOutcomeUnknownException`, so an app can fall back to a local database. A sync run reports the inner failure rather than the wrapper.
-
-#### Code generation dialog
-
-- **The query definition dialog reorders queries within a table** — The "↑" and "↓" buttons under the list swap the selected query with the previous or next query of the same table. OK saves the order to the diagram, which is also the order of the generated methods
+- **A save can require every operation** — With `SaveOptions.RequireAllOperations`, a save hook skipping an operation throws `SaveOperationRejectedException` and nothing is written. A remote repository gets it as HTTP 422
+- **Edit models check references against the stored values, and an edit model collection checks uniqueness in one call** — `CheckReferencesAsync` asks about the values the row was loaded or saved with, not the edited ones. `ValidateUniqueAsync` on an `EditModelCollection<T>` returns `Unique` only when every row was confirmed with no duplicate
+- **A named query parameter can take its type from a column of any table** — Pick a column of another table in the query definition dialog, or pass `source_table` with `source_column` to `set_query`, and the argument gets the generated type of that column, value object included. Removing that column or table names the queries that take their type from it
+- **`RemoteConnectivity.IsUnreachable` tells whether a failed call got no answer** — It is `true` when the server or the database could not be reached or did not answer, so an app can fall back to a local database. A sync run reports the inner failure rather than the wrapper
+- **A mapper converts edit models into entities for display with their parents** — `CreateDisplayEntity` and `CreateDisplayEntities` set a parent reference where the loaded parent's key matches the row's foreign key. The result is for display only, and saving through `ApplyToEntity` still never writes parent references
 
 #### CLI & MCP
 
-- **`quicker ddl` writes the DDL of a diagram to a `.sql` file** — It writes the same script as the GUI's DDL export and the MCP tool `generate_ddl`, and creates missing folders. An existing file is overwritten only when its first line is `-- DDL auto-generated by QuickER`; otherwise the command exits with code `2` unless `--force` is given.
-- **A mapper converts edit models into entities for display with their parents** — `CreateDisplayEntity` and `CreateDisplayEntities` set a parent reference where the row holds a loaded parent whose key matches its foreign key, across levels, and share one entity per parent within a conversion. The result is for display only; saving through `ApplyToEntity` still never writes parent references.
+- **`quicker ddl` writes DDL to a `.sql` file** — It writes the same script as the GUI's DDL export and `generate_ddl`, converting column types when the dialect differs from the diagram's. An existing file is overwritten only when its first line is `-- DDL auto-generated by QuickER`; otherwise the command exits with code `2` unless `--force` is given
 
 ### Changed
 
 #### Diagram editing
 
-- **The GUI creates a second relationship between the same two tables, and refuses only one with the same column pairs** — The automatic column pairs skip child columns another relationship into the same table uses, and a pair row edit repeating another relationship's pairs is refused in the status bar. Lines between the two tables run in parallel, later ones to the right of the first one's parent-to-child direction, and self-references nest as loops.
+- **The GUI creates a second relationship between the same two tables, and refuses only one with the same column pairs** — Lines between the same two tables run in parallel, and self-references nest as loops
 
 #### Generated code
 
-- **The XML documentation comment of a navigation property describes the table at the other end** — It shows that table's description, or `The {table} table` when it has none, with the kind of navigation in parentheses. A table with two or more navigations to the same table also names the foreign-key column, as in `(reference to the parent side, linked by the entry_user_id column)`
+- **The XML documentation comment of a navigation property describes the table at the other end** — It shows that table's description, or `The {table} table`, with the kind of navigation, and also names the foreign-key column when the table has two or more navigations to the same table
 
 #### Code generation dialog
 
-- **The query definition dialog sorts its list and table choices by table name, and a new query stays out of the list until it has a table** — A new query without a table is discarded when you select another query or click OK. "Add" is unavailable when the diagram has no tables
-
-- **The English choices for omitting a parameter read "Drop if null" and "Drop if null or empty"** — They replace "Drop when null" and "Drop when null or empty" so that the choice fits the parameter row, whose source column list is wider to show `table.column`.
+- **The query definition dialog sorts its list by table name, and "↑" and "↓" reorder queries within a table** — OK saves the order to the diagram, which is also the order of the generated methods. A new query stays out of the list until it has a table, and is discarded if you select another query or click OK first
 
 #### DB sync & DDL
 
-- **Generated DDL no longer has the `-- Generated at:` line** — The DDL that the GUI export, the MCP tool `generate_ddl` and the CLI `quicker ddl` write is still UTF-8 with a BOM, and the same diagram now always gives the same bytes, so the script can be compared in a diff.
-
-- **`quicker ddl` and `generate_ddl` convert the column types when the dialect differs from the diagram's** — Like switching the target DBMS in the GUI, they convert a copy of the diagram, write the same bytes as the GUI and name the changed columns in a warning, leaving the diagram file as it is. A diagram without a target DBMS is now converted from SQL Server, and one whose target DBMS is not supported is refused.
+- **Generated DDL no longer has the `-- Generated at:` line, and `generate_ddl` converts column types when the dialect differs from the diagram's** — The same diagram always gives the same bytes, so the script can be compared in a diff. The conversion is the same as switching the target DBMS in the GUI, names the changed columns in a warning and leaves the diagram file as it is
 
 ### Fixed
 
 #### Code generation dialog
 
-- **OK in the query definition dialog no longer marks the diagram as changed when no query changed, or overwrites a diagram that changed while it was open** — If the diagram is reloaded or edited by the built-in chat while the dialog is open, OK keeps the diagram as it is and says that your query changes were not applied.
-
-#### AI chat & MCP
-
-- **`set_query` in the built-in chat no longer marks the diagram as changed when the query is the same as before** — It now behaves like the MCP tool, which does not write the file.
+- **OK in the query definition dialog and `set_query` in the built-in chat no longer mark the diagram as changed when no query changed, and the dialog no longer overwrites a diagram that changed while it was open** — If the diagram is reloaded or edited by the built-in chat while the dialog is open, OK keeps the diagram as it is and says that your query changes were not applied
 
 ## [0.8.0] - 2026-12-10
 
@@ -1202,7 +1198,8 @@ Distributed as a GUI (Setup.exe and Portable zip, in a full self-contained chann
 
 The repository is mixed-license: the core is MIT, while the AI features, the code generation, the CLI, and the MCP tool-execution host (8 projects) are PolyForm Noncommercial 1.0.0 plus additional grants — currently free for everyone including commercial use, with commercial use of the basic code generation granted permanently. The terms are in [LICENSE-NC.md](LICENSE-NC.md); [LICENSING.md](LICENSING.md) explains them in plain language.
 
-[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.9.0
 [0.8.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.8.0
 [0.7.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.7.0
 [0.6.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.6.0
