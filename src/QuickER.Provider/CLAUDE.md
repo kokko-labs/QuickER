@@ -276,6 +276,17 @@
 - 写すと、入口ごとに文字コード・BOM・生成器の呼び方が割れ、同じ図の DDL のバイトが入口で変わる。目印の比べ方を緩めると、手で書いた SQL を CLI が黙って上書きする。
 - ガード：`table:DdlEntrances`（`DdlEntranceTests`）。
 
+### 図と違う方言の DDL（DiagramDialectSwitch）
+
+- CLI の `quicker ddl` と MCP の `generate_ddl` は、図の対象 DBMS と違う方言を明示されると、`DiagramDialectSwitch.Switch` が作る図の写しを `DdlScriptFile.Write` で書く。図のファイルは変えない。
+- 写しには GUI の対象 DBMS の切替と同じ変換を掛ける：`DiagramTypeConverter.CreatePlan`／`Apply` の型の変換（変換できない列は書かれたまま・精度の上限なしでスケール 0 の decimal は 38 桁・行バージョンの型を持たない方言では行バージョンの列を NULL 許容のただの列）、採番する列を持てない方言での採番の印の外し（`IdentityColumnMarks.NamesUnsupportedBy`）、写しの `TargetDbms`。
+- 写しは表を Id を保って複製するので、関連・列ペア・一意制約・主キーの順序・論理の制約の印は元の図のまま結ばれる。同じ方言（プロバイダの名前は正規の綴りなので序数で比べる）なら元の図をそのまま渡し、出力は 1 バイトも変わらない。
+- 図の方言は明示を渡さずに決める（対象 DBMS が空なら sqlserver）。QuickER の対応しない対象 DBMS は変換の元が分からないので、書かずに断る（推測しない）。
+- 警告の行は、CLI と MCP が共有する `DdlDialectSwitchOutput.Prepare`（Cli）が切り替えの結果だけから組む。切り替えたことの 1 行と、名指す列があるときだけ種類ごとの行（変換できない列・38 桁へ変換した列・NULL 許容にした行バージョンの列・外した採番の印）を、GUI の確認ダイアログの節と同じ並びで出す。
+- src で `DiagramTypeConverter.Apply` を呼ぶのは `DiagramDialectSwitch.Switch` だけ。GUI の切替は Undo の記録のために計画を ViewModel へ当て、`Apply` を呼ばない。
+- 変換しないと、書かれたままの型を別の方言の DDL にして DB に断られるか意味の違う型を作り、同じ図・方言の DDL が GUI と CLI・MCP で割れる。変換を入口ごとに写すと、変換の結果と名指す列が CLI と MCP で割れる。
+- ガード：`table:DdlEntrances`（`DdlEntranceTests`。行 `switch-*-to-*`＝方言の順序つきの組 20 の全部で、GUI で対象 DBMS を切り替えて書き出したバイト・GUI のモデルと写し・警告の名指しの集合と照合する。行 `same-explicit-provider-*`・`empty-target-dbms-to-*`・`blank-target-dbms-to-postgresql`・`*-unsupported-diagram-dbms-explicit-provider`）・`rule:diagram-type-conversion-apply-callers`。mutation 実証済み（写しを作る・作らない、NULL 許容・採番の印・38 桁・`TargetDbms` の各適用、表を複製しない、CLI・MCP の片方で変換しない、のどれも赤）。
+
 ### 制約名の正本と識別子の分割クォート
 
 - 制約名の安全化と、名前を持たない FK・PK の既定名（`FK_{子}_{親}`／`PK_{テーブル}`）の正本は Model の `ConstraintNames`。方言側に安全化の写しを置かず、DDL・同期・`TableConstraintLineBuilder`・`UniqueConstraintNaming` が直接呼ぶ。

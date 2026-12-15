@@ -37,40 +37,8 @@ internal static class SyncSchedulingBoundaries
     /// 受け手を <c>StepPlanner</c> と書いた呼び出しとメソッドグループを拾う（完全修飾も）。<c>using static</c> で受け手を省いた
     /// 呼び出しは拾わない。
     /// </remarks>
-    public static string? DescribeStepPlannerCall(SyntaxNode node)
-    {
-        if (
-            node
-            is not MemberAccessExpressionSyntax
-            {
-                Name.Identifier.ValueText: "Plan",
-                Expression: var receiver
-            }
-        )
-        {
-            return null;
-        }
-
-        var receiverName = receiver switch
-        {
-            IdentifierNameSyntax identifier => identifier.Identifier.ValueText,
-            MemberAccessExpressionSyntax qualified => qualified.Name.Identifier.ValueText,
-            AliasQualifiedNameSyntax alias => alias.Name.Identifier.ValueText,
-            _ => null,
-        };
-
-        if (receiverName != "StepPlanner")
-        {
-            return null;
-        }
-
-        var method = node.Ancestors()
-            .OfType<MethodDeclarationSyntax>()
-            .FirstOrDefault()
-            ?.Identifier.ValueText;
-
-        return $"{method ?? "(member outside a method)"}: StepPlanner.Plan";
-    }
+    public static string? DescribeStepPlannerCall(SyntaxNode node) =>
+        StaticMemberReferences.Describe(node, "StepPlanner", "Plan");
 
     /// <summary>型の名前の右端（名前空間で修飾した名前は最後の部分）</summary>
     private static string? TypeName(TypeSyntax type) =>

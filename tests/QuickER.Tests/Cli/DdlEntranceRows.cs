@@ -133,6 +133,24 @@ public sealed record DdlOutputPolicyRow(
     public override string ToString() => Id;
 }
 
+/// <summary>方言を切り替える行（CLI・MCP に図と違う方言を明示し、GUI で対象 DBMS を切り替えて書き出した DDL と比べる）</summary>
+/// <param name="Id">行の名前</param>
+/// <param name="Description">行の説明</param>
+/// <param name="From">図の方言（GUI はこの方言で図を開き、型を書く）</param>
+/// <param name="To">CLI・MCP に明示する方言（GUI はこの方言へ切り替える）</param>
+/// <param name="DiagramTargetDbms">図のファイルに書く対象 DBMS（空の行は空・空白だけ。ほかは <paramref name="From"/>）</param>
+public sealed record DdlDialectSwitchRow(
+    string Id,
+    string Description,
+    string From,
+    string To,
+    string DiagramTargetDbms
+)
+{
+    /// <inheritdoc/>
+    public override string ToString() => Id;
+}
+
 /// <summary>DDL の入口の表の行</summary>
 /// <remarks>
 /// <para>
@@ -197,17 +215,17 @@ public static class DdlEntranceRows
                 All,
                 Refused: true
             );
-        }
 
-        yield return new(
-            "provider-differs-from-diagram",
-            "明示した方言が図の対象 DBMS と違うと、CLI・MCP は警告して明示した方言の DDL を書く",
-            "sqlite",
-            TwoTables,
-            FileReaders,
-            ExplicitProvider: "postgresql",
-            ExpectWarning: true
-        );
+            // 図と同じ方言を、大文字と前後の空白を混ぜて明示しても、省いたときと 1 バイトも変わらず警告もしない
+            yield return new(
+                $"same-explicit-provider-{dialect}",
+                "図と同じ方言を大文字と前後の空白を混ぜて明示すると、CLI・MCP は型を変換せず警告もしない",
+                dialect,
+                TwoTables,
+                FileReaders,
+                ExplicitProvider: $"  {dialect.ToUpperInvariant()} "
+            );
+        }
 
         yield return new(
             "newer-format-diagram",
@@ -217,6 +235,44 @@ public static class DdlEntranceRows
             FileReaders,
             NewerFormat: true,
             ExpectWarning: true
+        );
+    }
+
+    /// <summary>方言を切り替える行（5 方言の順序つきの組の全部と、対象 DBMS が空・空白だけの図）</summary>
+    public static IEnumerable<DdlDialectSwitchRow> DialectSwitch()
+    {
+        foreach (var from in Dialects)
+        {
+            foreach (var to in Dialects.Where(to => to != from))
+            {
+                yield return new(
+                    $"switch-{from}-to-{to}",
+                    "図と違う方言の DDL は、GUI で対象 DBMS を切り替えて書き出した DDL と同じバイトで、変換を名指しする",
+                    from,
+                    to,
+                    from
+                );
+            }
+        }
+
+        // 対象 DBMS が空の図は sqlserver の図として読む（sqlserver を明示すれば変換しない）
+        foreach (var to in Dialects)
+        {
+            yield return new(
+                $"empty-target-dbms-to-{to}",
+                "対象 DBMS が空の図は sqlserver の図として変換する",
+                "sqlserver",
+                to,
+                string.Empty
+            );
+        }
+
+        yield return new(
+            "blank-target-dbms-to-postgresql",
+            "対象 DBMS が空白だけの図も sqlserver の図として変換する",
+            "sqlserver",
+            "postgresql",
+            "  "
         );
     }
 
@@ -383,7 +439,49 @@ public static class DdlEntranceRows
                 DdlOutputOutcome.DiagramDbmsUnsupported,
                 () => TwoTables("db2")
             );
+            yield return new(
+                $"{prefix}-unsupported-diagram-dbms-explicit-provider",
+                "図の対象 DBMS が未対応なら、方言を明示しても型の変換の元が分からないので何も書かない",
+                entrance,
+                "schema.sql",
+                DdlExistingFile.None,
+                DdlOutputOutcome.DiagramDbmsUnsupported,
+                () => TwoTables("db2"),
+                ExplicitProvider: "sqlite"
+            );
         }
+
+        // 図と違う方言を明示しても、上書きの判定・終わり方は同じ方言のときと変わらない
+        yield return new(
+            "cli-existing-generated-with-bom-dialect-switch",
+            "CLI は図と違う方言でも 1 行目が目印のファイルを上書きする（型を変換した写しから書く）",
+            DdlEntrance.Cli,
+            "schema.sql",
+            DdlExistingFile.GeneratedWithBom,
+            DdlOutputOutcome.Written,
+            diagram,
+            ExplicitProvider: "postgresql"
+        );
+        yield return new(
+            "cli-existing-hand-written-dialect-switch",
+            "CLI は図と違う方言でも 1 行目が目印でないファイルを --force なしでは上書きしない（終了コード 2）",
+            DdlEntrance.Cli,
+            "schema.sql",
+            DdlExistingFile.HandWritten,
+            DdlOutputOutcome.ExistsRefused,
+            diagram,
+            ExplicitProvider: "postgresql"
+        );
+        yield return new(
+            "mcp-existing-hand-written-dialect-switch",
+            "MCP は図と違う方言でも 1 行目を見ずに上書きする（型を変換した写しから書く）",
+            DdlEntrance.Mcp,
+            "schema.sql",
+            DdlExistingFile.HandWritten,
+            DdlOutputOutcome.Written,
+            diagram,
+            ExplicitProvider: "postgresql"
+        );
 
         yield return new(
             "cli-refused-diagram-with-force-keeps-hand-written-output",
@@ -412,6 +510,112 @@ public static class DdlEntranceRows
                     Column("memo", "varchar(200)", nullable: true)
                 ),
             ],
+        };
+
+    /// <summary>方言の型カタログの全部の型と端の型の列・関連・一意制約・主キーの順序・論理の制約・説明を持つ図</summary>
+    /// <remarks>
+    /// <para>
+    /// 方言の切替の写しが DDL の読むものを落とすと、方言を切り替える行が GUI の書き出しとのバイトの差で赤になるように、
+    /// 関連（列ペアと参照アクション）・一意制約・主キーの順序（宣言の逆）・論理の一意制約と論理の関連・表と列の説明を持たせる。
+    /// 採番の印は、その方言が持てるときだけ付ける（持てない方言へ切り替える行で印を外す）。
+    /// </para>
+    /// <para>
+    /// 型は、方言の型カタログの全部の型（子の表の NOT NULL の列）と、端の型（<see cref="EdgeTypes"/>＝行バージョン・
+    /// 変換できない型・桁の上限を付ける型）。親の表は NULL 許容の行バージョンの列も持つ（NOT NULL を外さない側）。
+    /// </para>
+    /// </remarks>
+    /// <param name="dialect">図の方言</param>
+    public static ErDiagram AllTypes(string dialect)
+    {
+        var catalog = QuickER.Cli.GenerationExecutor.ResolveProvider(dialect).TypeCatalog;
+        var keyType = catalog.DefaultDataType;
+        var codeType =
+            catalog.DataTypes.FirstOrDefault(type =>
+                type.Contains("char", StringComparison.OrdinalIgnoreCase)
+            ) ?? catalog.DefaultDataType;
+
+        var parentId = Column("id", keyType, key: true);
+        parentId.IsIdentity = QuickER.Provider.IdentityColumnMarks.CanBeHeldBy(dialect);
+        var parentCode = Column("code", codeType);
+        parentCode.Description = "Business code";
+        var parentMemo = Column("memo", codeType, nullable: true);
+        var parents = Table("parents", parentId, parentCode, parentMemo);
+        parents.Description = "Parent rows";
+
+        foreach (var (type, index) in EdgeTypes(dialect).Select((type, index) => (type, index)))
+        {
+            parents.Columns.Add(Column($"n{index:00}", type, nullable: true));
+        }
+
+        parents.UniqueConstraints.Add(
+            new UniqueConstraint { Name = "UQ_parents_code", ColumnIds = [parentCode.Id] }
+        );
+        parents.UniqueConstraints.Add(
+            new UniqueConstraint
+            {
+                Name = "UQ_parents_memo",
+                ColumnIds = [parentMemo.Id],
+                IsLogical = true,
+            }
+        );
+
+        var childParentId = Column("parent_id", keyType, key: true);
+        childParentId.IsForeignKey = true;
+        var childSeq = Column("seq", keyType, key: true);
+        var childCodeRef = Column("code_ref", codeType, nullable: true);
+        childCodeRef.IsForeignKey = true;
+        var children = Table("children", childParentId, childSeq, childCodeRef);
+        children.PrimaryKeyColumnIds = [childSeq.Id, childParentId.Id];
+
+        foreach (var (type, index) in catalog.DataTypes.Select((type, index) => (type, index)))
+        {
+            children.Columns.Add(Column($"t{index:00}", type));
+        }
+
+        foreach (var (type, index) in EdgeTypes(dialect).Select((type, index) => (type, index)))
+        {
+            children.Columns.Add(Column($"e{index:00}", type));
+        }
+
+        return new ErDiagram
+        {
+            TargetDbms = dialect,
+            Entities = [parents, children],
+            Relationships =
+            [
+                new Relationship
+                {
+                    SourceEntityId = parents.Id,
+                    TargetEntityId = children.Id,
+                    ConstraintName = "FK_children_parents",
+                    OnDelete = ForeignKeyReferentialAction.Cascade,
+                    ColumnPairs = [new RelationshipColumnPair(parentId.Id, childParentId.Id)],
+                },
+                new Relationship
+                {
+                    SourceEntityId = parents.Id,
+                    TargetEntityId = children.Id,
+                    ConstraintName = "FK_children_code",
+                    IsLogical = true,
+                    ColumnPairs = [new RelationshipColumnPair(parentCode.Id, childCodeRef.Id)],
+                },
+            ],
+        };
+    }
+
+    /// <summary>
+    /// 方言の端の型（行バージョン・型カタログが読めない型・ほかの方言の上限を超える型・精度の上限なしの整数）
+    /// </summary>
+    /// <param name="dialect">図の方言</param>
+    public static IReadOnlyList<string> EdgeTypes(string dialect) =>
+        dialect switch
+        {
+            "sqlserver" => ["rowversion", "sql_variant", "nvarchar(4000)"],
+            "postgresql" => ["tsvector", "varchar(20000)"],
+            "mysql" => ["geometry", "varchar(16000)"],
+            "oracle" => ["INTEGER", "NUMBER(*,0)", "SDO_GEOMETRY"],
+            "sqlite" => ["weird_type"],
+            _ => throw new ArgumentOutOfRangeException(nameof(dialect), dialect, null),
         };
 
     /// <summary>列の無い表を持つ図（5 方言の生成器が名指しして断る）</summary>

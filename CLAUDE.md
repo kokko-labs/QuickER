@@ -176,6 +176,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **QuickER.Provider*（取込を除く）は列の NULL 許容の印（`Column.IsNullable`）を直接読まず `ColumnNullability.AllowsNull` を通し、差分・計画・同期スクリプト・DDL の注記は図の主キーの列の印に依らない**：図は主キーの列に印を持てる（図のファイルの手書き）ので、印を読むと同じ実効の図から違う計画を作る（偽の除外・前寄せの漏れ・SQLite の再構築の NULL 許容の列・注記の漏れ）。→ `src/QuickER.Provider/CLAUDE.md`「主キーの列の NULL 許容」
 - **生成 SQL の固定文は英語が正本**：→ `src/QuickER.Provider/CLAUDE.md`「生成 SQL の固定文」
 - **DDL をファイルへ書く入口（GUI の書き出し・CLI の `quicker ddl`・MCP の `generate_ddl`）は `DdlScriptFile.Write` を通し、CLI は 1 行目が目印のファイルだけを上書きする**：写すと入口ごとに文字コード・BOM が割れて同じ図の DDL のバイトが変わり、目印の比べ方を緩めると手で書いた SQL を黙って上書きする。→ `src/QuickER.Provider/CLAUDE.md`「DDL のスクリプトファイルの書き出し（DdlScriptFile）」
+- **CLI の `quicker ddl` と MCP の `generate_ddl` は、図と違う方言を明示されると `DiagramDialectSwitch.Switch` の 1 か所で GUI の対象 DBMS の切替と同じ型の変換を図の写しに掛けて書き、同じ方言では図をそのまま書く（図のファイルは変えない）**：変換しないと書かれたままの型を別の方言の DDL にして DB に断られ、同じ図・方言の DDL が GUI と CLI・MCP で割れる。入口ごとに写すと変換の結果と名指す列が CLI と MCP で割れる。→ `src/QuickER.Provider/CLAUDE.md`「図と違う方言の DDL（DiagramDialectSwitch）」
 - **制約名の安全化と既定名の正本は Model の `ConstraintNames`、識別子は 5 方言対称に分割クォートする**：方言側に写しを置くと DDL と同期の名前が割れる。→ `src/QuickER.Provider/CLAUDE.md`「制約名の正本と識別子の分割クォート」
 - **SQL の信頼境界（動的 SQL の二段エスケープ・`--` コメントは `SqlComment.Sanitize`・型は `SqlTypeText`・名前の入口検証）**：外すと名前 1 つで同期が壊れるか別の表の制約を外す。→ `src/QuickER.Provider/CLAUDE.md`「SQL の信頼境界」「利用者が付けた名前の上限」（C# 側は `src/QuickER.CodeGen.CSharp/CLAUDE.md`「名前・型文字列の信頼境界（C# 生成側）」）
 - **利用者が付けた名前は縮めずに DDL・同期の入口で上限と表せない文字を断る**：名前を拾い忘れた種類だけが黙って DB に届く。→ `src/QuickER.Provider/CLAUDE.md`「利用者が付けた名前の上限」

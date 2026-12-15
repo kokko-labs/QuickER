@@ -79,7 +79,7 @@ internal static class GenerationExecutor
     /// <remarks>
     /// 図の列の型は対象 DBMS の表記で書かれており、生成は型を変換しない（変換は GUI の対象 DBMS 切替の担当）。
     /// 違う方言を明示した場合は、型がその方言の規則でそのまま解釈されることを警告する（CLI の generate と
-    /// MCP の generate_csharp / generate_ddl が同じ判定を使う）。方言名の照合は登録簿と同じく大文字小文字を区別しない。
+    /// MCP の generate_csharp が同じ判定を使う。DDL を書く入口〔CLI の ddl・MCP の generate_ddl〕は型を変換するので、この判定を使わずに <see cref="DdlDialectSwitchOutput"/> が方言を比べる）。方言名の照合は登録簿と同じく大文字小文字を区別しない。
     /// </remarks>
     /// <param name="explicitName">利用者が指定したプロバイダ名（未指定なら null か空）</param>
     /// <param name="diagram">生成対象の図</param>

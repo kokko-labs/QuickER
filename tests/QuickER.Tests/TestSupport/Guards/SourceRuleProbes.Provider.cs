@@ -1756,6 +1756,97 @@ internal static partial class SourceRuleProbes
                     ),
                 ]
             ),
+            // 型の変換の計画を当てる呼び出し（修飾の有無とも）・メソッドグループ・フィールドの初期化子の中の呼び出しを拾い、
+            // 宣言・ほかのクラスの Apply・DiagramTypeConverter のほかのメンバー・文字列・コメントは拾わない
+            new SourceRuleProbe(
+                "diagram-type-conversion-apply-callers-forms",
+                "diagram-type-conversion-apply-callers",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        """
+                        using System;
+
+                        namespace Probe.Provider
+                        {
+                            internal static class DiagramTypeConverter
+                            {
+                                public static int Apply(int plan) => plan;
+
+                                public static int CreatePlan(int plan) => plan;
+                            }
+
+                            internal static class OtherConverter
+                            {
+                                public static int Apply(int plan) => plan;
+                            }
+                        }
+
+                        namespace Probe
+                        {
+                            using Probe.Provider;
+
+                            internal static class DiagramDialectSwitch
+                            {
+                                private static readonly int Eager = DiagramTypeConverter.Apply(0);
+
+                                public static int Switch(int plan)
+                                {
+                                    // DiagramTypeConverter.Apply(plan)
+                                    var direct = DiagramTypeConverter.Apply(plan);
+                                    var qualified = Probe.Provider.DiagramTypeConverter.Apply(plan);
+                                    Func<int, int> held = DiagramTypeConverter.Apply;
+                                    var text = "DiagramTypeConverter.Apply(plan)";
+                                    return direct
+                                        + qualified
+                                        + held(plan)
+                                        + text.Length
+                                        + OtherConverter.Apply(plan)
+                                        + DiagramTypeConverter.CreatePlan(plan)
+                                        + Eager;
+                                }
+                            }
+                        }
+                        """,
+                        "(member outside a method): DiagramTypeConverter.Apply",
+                        "Switch: DiagramTypeConverter.Apply",
+                        "Switch: DiagramTypeConverter.Apply",
+                        "Switch: DiagramTypeConverter.Apply"
+                    ),
+                ]
+            ),
+            // 構文の規則は、条件コンパイルの外れる分岐の中の呼び出しも読む
+            new SourceRuleProbe(
+                "diagram-type-conversion-apply-callers-inactive-branch",
+                "diagram-type-conversion-apply-callers",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        """
+                        internal static class DiagramTypeConverter
+                        {
+                            public static int Apply(int plan) => plan;
+                        }
+
+                        internal sealed class Exporter
+                        {
+                            public int Run(int plan)
+                            {
+                        #if QUICKER_PROBE_BRANCH
+                                return DiagramTypeConverter.Apply(plan);
+                        #else
+                                return plan;
+                        #endif
+                            }
+                        }
+                        """,
+                        "Run: DiagramTypeConverter.Apply"
+                    ),
+                ]
+            ) with
+            {
+                InactiveBranch = true,
+            },
             // 構文の規則は、条件コンパイルの外れる分岐の中の呼び出しも読む
             new SourceRuleProbe(
                 "sync-step-planner-callers-inactive-branch",

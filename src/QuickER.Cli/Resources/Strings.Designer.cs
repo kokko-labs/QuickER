@@ -132,6 +132,42 @@ namespace QuickER.Cli.Resources {
             }
         }
 
+        public static string Cli_DdlDialectSwitched {
+            get {
+                return ResourceManager.GetString("Cli_DdlDialectSwitched", resourceCulture);
+            }
+        }
+
+        public static string Cli_DdlDialectSwitchUnconverted {
+            get {
+                return ResourceManager.GetString("Cli_DdlDialectSwitchUnconverted", resourceCulture);
+            }
+        }
+
+        public static string Cli_DdlDialectSwitchPrecisionCapped {
+            get {
+                return ResourceManager.GetString("Cli_DdlDialectSwitchPrecisionCapped", resourceCulture);
+            }
+        }
+
+        public static string Cli_DdlDialectSwitchMadeNullable {
+            get {
+                return ResourceManager.GetString("Cli_DdlDialectSwitchMadeNullable", resourceCulture);
+            }
+        }
+
+        public static string Cli_DdlDialectSwitchIdentityRemoved {
+            get {
+                return ResourceManager.GetString("Cli_DdlDialectSwitchIdentityRemoved", resourceCulture);
+            }
+        }
+
+        public static string Cli_DdlDiagramTargetDbmsUnsupported {
+            get {
+                return ResourceManager.GetString("Cli_DdlDiagramTargetDbmsUnsupported", resourceCulture);
+            }
+        }
+
         public static string Cli_Opt_GenerateProvider {
             get {
                 return ResourceManager.GetString("Cli_Opt_GenerateProvider", resourceCulture);

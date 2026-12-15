@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -10,6 +11,8 @@ using QuickER.Provider;
 using QuickER.Services;
 using QuickER.Tests.TestDoubles;
 using QuickER.Tests.TestSupport;
+using QuickER.Tests.TestSupport.Engines;
+using QuickER.ViewModels;
 using CliStrings = QuickER.Cli.Resources.Strings;
 
 namespace QuickER.Tests.Cli;
@@ -141,6 +144,159 @@ public class DdlEntranceTests
         Directory.GetFiles(folder.Path, "*.tmp").Should().BeEmpty();
     }
 
+    /// <summary>方言を切り替える行</summary>
+    public static TheoryData<DdlDialectSwitchRow> DialectSwitchRows =>
+        [.. DdlEntranceRows.DialectSwitch()];
+
+    [Theory(
+        DisplayName = "DDL の入口: 図と違う方言の DDL は、GUI で対象 DBMS を切り替えて書き出した DDL と同じバイトで、CLI と MCP が同じ列を名指しする"
+    )]
+    [MemberData(nameof(DialectSwitchRows))]
+    public async Task DialectSwitch_WritesGuiSwitchedBytes(DdlDialectSwitchRow row)
+    {
+        using var folder = new TestTempFolder();
+        var diagram = DdlEntranceRows.AllTypes(row.From);
+        var from = GenerationExecutor.ResolveProvider(row.From);
+        var to = GenerationExecutor.ResolveProvider(row.To);
+
+        // 図のファイルは行の対象 DBMS（空・空白だけを含む）で書く。GUI は図の方言で開く
+        diagram.TargetDbms = row.DiagramTargetDbms;
+        var schemaPath = SaveDiagram(folder.Path, diagram, newerFormat: false);
+        diagram.TargetDbms = row.From;
+
+        // 直接の入口：切り替える前の図の DDL
+        var directPath = Path.Combine(folder.Path, "direct.sql");
+        DdlScriptFile.Write(from, diagram, directPath);
+
+        // 判定役：本物の MainViewModel で図を開いて書き出し、対象 DBMS を切り替えて（確認は OK）もう一度書き出す
+        var (guiBefore, guiAfter, guiModel, confirms) = ExportThroughGuiSwitch(
+            diagram,
+            row.To,
+            folder.Path
+        );
+
+        // GUI の読込が DDL の読むものを落とさない（落とすと、切り替えた後の比べる相手が意味を持たない）
+        guiBefore.Should().Equal(File.ReadAllBytes(directPath), "GUI で開いて書き出した DDL");
+
+        // 名指しの種類は変換の計画と外す採番の印から決まり、GUI はどれかがあるときだけ確認を出す
+        var expected = ExpectedSwitchWarnings(diagram, from, to);
+
+        // CLI と MCP が共有する写しは、切り替えるなら GUI で切り替えた後の図と同じ（DDL が読まない対象 DBMS と
+        // 採番の印も含む）で、切り替えないならファイルの図のまま（空の対象 DBMS を sqlserver と読んでも書き換えない）
+        JsonStorageService
+            .TryLoad(schemaPath, out var fileDocument, out _, out _)
+            .Should()
+            .BeTrue();
+        var fileModelJson = SchemaJson(fileDocument!.Schema);
+        var (prepared, prepareError) = DdlDialectSwitchOutput.Prepare(fileDocument.Schema, to);
+        prepareError.Should().BeNull();
+        SchemaJson(prepared!.Diagram)
+            .Should()
+            .Be(
+                expected.Switched ? SchemaJson(guiModel) : fileModelJson,
+                expected.Switched
+                    ? "写しは GUI で切り替えた後の図"
+                    : "切り替えないときはファイルの図のまま"
+            );
+        SchemaJson(fileDocument.Schema)
+            .Should()
+            .Be(fileModelJson, "読み込んだ図そのものは書き換えない");
+        confirms
+            .Should()
+            .Be(expected.Categories.Any(c => c.Names.Count > 0) ? 1 : 0, "GUI の切替の確認");
+
+        // CLI：GUI と同じバイトを書き、変換したことと種類ごとの列を標準エラーへ出す
+        var cliOut = Path.Combine(folder.Path, "cli.sql");
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+        var exit = await CliApp.InvokeAsync(
+            ["ddl", "--schema", schemaPath, "--out", cliOut, "--provider", row.To],
+            stdout,
+            stderr
+        );
+
+        exit.Should().Be(0, stderr.ToString());
+        File.ReadAllBytes(cliOut)
+            .Should()
+            .Equal(guiAfter, "CLI は GUI で切り替えた DDL と同じバイト");
+        stderr
+            .ToString()
+            .Should()
+            .Be(
+                string.Concat(
+                    expected.Lines(CultureInfo.CurrentUICulture).Select(l => l + stderr.NewLine)
+                )
+            );
+
+        // MCP：GUI と同じバイトを書き、同じ行を英語で結果の先頭に置く
+        var mcpOut = Path.Combine(folder.Path, "mcp.sql");
+        var (result, success) = CodeGenToolSet
+            .Create()
+            .Execute(
+                "generate_ddl",
+                JsonSerializer.Serialize(
+                    new
+                    {
+                        file = schemaPath,
+                        out_file = mcpOut,
+                        provider = row.To,
+                    }
+                )
+            );
+        var mcpLines = expected.Lines(CultureInfo.InvariantCulture);
+
+        success.Should().BeTrue(result);
+        File.ReadAllBytes(mcpOut)
+            .Should()
+            .Equal(guiAfter, "MCP は GUI で切り替えた DDL と同じバイト");
+        result
+            .Should()
+            .Be(
+                string.Concat(mcpLines.Select(l => l + "\n"))
+                    + (mcpLines.Count > 0 ? "\n" : string.Empty)
+                    + $"Generated {to.Name} DDL from '{schemaPath}' into '{mcpOut}'."
+            );
+
+        // 図のファイルは変えない
+        JsonStorageService.TryLoad(schemaPath, out var reloaded, out _, out _).Should().BeTrue();
+        reloaded!.Schema.TargetDbms.Should().Be(row.DiagramTargetDbms);
+    }
+
+    [Fact(
+        DisplayName = "DDL の入口: 方言を切り替える行は、5 方言の順序つきの組の全部と、名指しの種類ごとの有る・無しを覆う"
+    )]
+    public void DialectSwitchRows_CoverEveryPairAndWarningCategory()
+    {
+        var rows = DdlEntranceRows.DialectSwitch().ToList();
+
+        CoverageGuard.ContainsAll(
+            "方言の順序つきの組",
+            rows.Where(r => r.DiagramTargetDbms == r.From).Select(r => (r.From, r.To)),
+            from f in QuickER.Dialects.DialectNames.All
+            from t in QuickER.Dialects.DialectNames.All
+            where f != t
+            select (f, t)
+        );
+
+        var observed = rows.SelectMany(row =>
+            {
+                var from = GenerationExecutor.ResolveProvider(row.From);
+                var to = GenerationExecutor.ResolveProvider(row.To);
+
+                return ExpectedSwitchWarnings(DdlEntranceRows.AllTypes(row.From), from, to)
+                    .Categories.Select(c => $"{c.Key}:{(c.Names.Count > 0 ? "named" : "none")}");
+            })
+            .Distinct();
+
+        CoverageGuard.ContainsAll(
+            "名指しの種類 × 有る・無し",
+            observed,
+            from key in SwitchCategoryKeys
+            from state in new[] { "named", "none" }
+            select $"{key}:{state}"
+        );
+    }
+
     [Theory(
         DisplayName = "DDL の入口: quicker ddl と generate_ddl の出力先の柵・上書きの判定・終わり方"
     )]
@@ -176,23 +332,50 @@ public class DdlEntranceTests
         {
             case DdlOutputOutcome.Written:
             {
-                var provider = GenerationExecutor.ResolveProvider(diagram!.TargetDbms);
+                // 図と違う方言を明示した行は、型を変換した写しから書き、変換したことを告げる
+                // （写しのバイトが GUI の切替と同じことは方言を切り替える行が受け持つ）
+                var from = GenerationExecutor.ResolveProvider(diagram!.TargetDbms);
+                var provider = GenerationExecutor.ResolveProvider(
+                    row.ExplicitProvider ?? diagram.TargetDbms
+                );
+                var switched = DiagramDialectSwitch.Switch(diagram, from, provider);
                 var expectedPath = Path.Combine(folder.Path, "expected.sql");
-                DdlScriptFile.Write(provider, diagram, expectedPath);
+                DdlScriptFile.Write(provider, switched.Diagram, expectedPath);
+                var generated =
+                    $"Generated {provider.Name} DDL from '{schemaPath}' into '{outPath}'.";
 
                 if (isCli)
                 {
                     exit.Should().Be(0);
-                    error.Should().BeEmpty();
                     output
                         .Should()
                         .Contain(string.Format(CliStrings.Cli_DdlWritten, provider.Name, fullOut));
+
+                    if (switched.IsSwitched)
+                    {
+                        error
+                            .Should()
+                            .StartWith(
+                                string.Format(
+                                    CliStrings.Cli_DdlDialectSwitched,
+                                    provider.Name,
+                                    from.Name
+                                )
+                            );
+                    }
+                    else
+                    {
+                        error.Should().BeEmpty();
+                    }
+                }
+                else if (switched.IsSwitched)
+                {
+                    output.Should().StartWith("Warning: the diagram's target DBMS is ");
+                    output.Should().EndWith("\n\n" + generated);
                 }
                 else
                 {
-                    output
-                        .Should()
-                        .Be($"Generated {provider.Name} DDL from '{schemaPath}' into '{outPath}'.");
+                    output.Should().Be(generated);
                 }
 
                 File.ReadAllBytes(outPath).Should().Equal(File.ReadAllBytes(expectedPath));
@@ -269,12 +452,30 @@ public class DdlEntranceTests
                     .Should()
                     .Contain(
                         isCli
-                            ? string.Format(
-                                CliStrings.Cli_DiagramTargetDbmsUnsupported,
-                                diagram!.TargetDbms,
-                                GenerationExecutor.RegisteredProviderNames
-                            )
-                            : diagram!.TargetDbms
+                            ? row.ExplicitProvider is null
+                                ? string.Format(
+                                    CliStrings.Cli_DiagramTargetDbmsUnsupported,
+                                    diagram!.TargetDbms,
+                                    GenerationExecutor.RegisteredProviderNames
+                                )
+                                : string.Format(
+                                    CliStrings.Cli_DdlDiagramTargetDbmsUnsupported,
+                                    diagram!.TargetDbms,
+                                    GenerationExecutor.RegisteredProviderNames,
+                                    row.ExplicitProvider
+                                )
+                            : row.ExplicitProvider is null
+                                ? diagram!.TargetDbms
+                                : string.Format(
+                                    CultureInfo.InvariantCulture,
+                                    CliStrings.ResourceManager.GetString(
+                                        nameof(CliStrings.Cli_DdlDiagramTargetDbmsUnsupported),
+                                        CultureInfo.InvariantCulture
+                                    )!,
+                                    diagram!.TargetDbms,
+                                    GenerationExecutor.RegisteredProviderNames,
+                                    row.ExplicitProvider
+                                )
                     );
 
                 break;
@@ -425,6 +626,160 @@ public class DdlEntranceTests
             default:
                 throw new ArgumentOutOfRangeException(nameof(entrance), entrance, null);
         }
+    }
+
+    /// <summary>名指しの種類の鍵（CLI の resx のキー。並びは警告の行の並び）</summary>
+    private static readonly string[] SwitchCategoryKeys =
+    [
+        nameof(CliStrings.Cli_DdlDialectSwitchUnconverted),
+        nameof(CliStrings.Cli_DdlDialectSwitchPrecisionCapped),
+        nameof(CliStrings.Cli_DdlDialectSwitchMadeNullable),
+        nameof(CliStrings.Cli_DdlDialectSwitchIdentityRemoved),
+    ];
+
+    /// <summary>名指しの 1 種類（resx のキー・書式の最初の引数・名指す列）</summary>
+    private sealed record SwitchCategory(string Key, string Argument, IReadOnlyList<string> Names);
+
+    /// <summary>方言を切り替えたときに CLI・MCP が出すはずの警告（切り替えたか・種類ごとの名指し）</summary>
+    private sealed record SwitchWarnings(
+        bool Switched,
+        string From,
+        string To,
+        IReadOnlyList<SwitchCategory> Categories
+    )
+    {
+        /// <summary>カルチャの文で組んだ警告の行（切り替えないときは空・名指す列の無い種類は行を出さない）</summary>
+        public IReadOnlyList<string> Lines(CultureInfo culture)
+        {
+            if (!Switched)
+            {
+                return [];
+            }
+
+            string Format(string key, params object[] args) =>
+                string.Format(culture, CliStrings.ResourceManager.GetString(key, culture)!, args);
+
+            return
+            [
+                Format(nameof(CliStrings.Cli_DdlDialectSwitched), To, From),
+                .. Categories
+                    .Where(c => c.Names.Count > 0)
+                    .Select(c => Format(c.Key, c.Argument, string.Join(", ", c.Names))),
+            ];
+        }
+    }
+
+    /// <summary>
+    /// 方言を切り替えたときの警告を、変換の計画（<see cref="DiagramTypeConverter.CreatePlan"/>）の分類と
+    /// 外す採番の印（<see cref="IdentityColumnMarks.NamesUnsupportedBy"/>）から組む（切り替えの写しを作る関数は通さない）
+    /// </summary>
+    private static SwitchWarnings ExpectedSwitchWarnings(
+        ErDiagram diagram,
+        IDatabaseProvider from,
+        IDatabaseProvider to
+    )
+    {
+        var switched = from.Name != to.Name;
+        var plan = DiagramTypeConverter.CreatePlan(diagram, from.TypeCatalog, to.TypeCatalog);
+        var identity = switched ? IdentityColumnMarks.NamesUnsupportedBy(diagram, to.Name) : [];
+
+        return new SwitchWarnings(
+            switched,
+            from.Name,
+            to.Name,
+            [
+                new(
+                    SwitchCategoryKeys[0],
+                    to.Name,
+                    [.. plan.Unconverted.Select(c => $"{c.TableName}.{c.ColumnName} ({c.OldType})")]
+                ),
+                new(
+                    SwitchCategoryKeys[1],
+                    DiagramTypeConverter.CappedPrecision.ToString(CultureInfo.InvariantCulture),
+                    [
+                        .. plan
+                            .Converted.Where(c => c.PrecisionCapped)
+                            .Select(c =>
+                                $"{c.TableName}.{c.ColumnName} ({c.OldType} -> {c.NewType})"
+                            ),
+                    ]
+                ),
+                new(
+                    SwitchCategoryKeys[2],
+                    to.Name,
+                    [
+                        .. plan
+                            .Converted.Where(c => c.MakeNullable)
+                            .Select(c => $"{c.TableName}.{c.ColumnName}"),
+                    ]
+                ),
+                new(SwitchCategoryKeys[3], to.Name, identity),
+            ]
+        );
+    }
+
+    /// <summary>
+    /// 本物の MainViewModel で図を開いて DDL を書き出し、対象 DBMS を切り替えてもう一度書き出す
+    /// （切り替える前と後のバイト・切替の確認ダイアログの数）
+    /// </summary>
+    private static (
+        byte[] Before,
+        byte[] After,
+        ErDiagram AfterModel,
+        int Confirms
+    ) ExportThroughGuiSwitch(ErDiagram diagram, string to, string folder)
+    {
+        var registry = new DatabaseProviderRegistry(
+            QuickER.Dialects.DialectNames.All.Select(GenerationExecutor.ResolveProvider)
+        );
+        var dialogs = new StubDialogService();
+        using var vm = new MainViewModel(
+            dialogs,
+            new NoopAppDialogService(),
+            new StubFileDialogService(),
+            providers: registry
+        );
+        vm.ReplaceDiagramFromModule(diagram);
+
+        var before = ExportDdl(vm, Path.Combine(folder, "gui-before.sql"));
+        vm.SelectedProvider = registry.Get(to);
+        vm.CurrentProvider.Name.Should().Be(to, "GUI の切替");
+        var after = ExportDdl(vm, Path.Combine(folder, "gui-after.sql"));
+
+        return (
+            before,
+            after,
+            ((IDiagramTransferHost)vm).BuildModel(),
+            dialogs.WarningConfirmDetailsMessages.Count
+        );
+    }
+
+    /// <summary>図の意味モデルを保存形式の JSON にした文字列（図どうしを中身で比べる）</summary>
+    private static string SchemaJson(ErDiagram diagram) =>
+        JsonStorageService.ToJson(new DiagramDocument { Schema = diagram });
+
+    /// <summary>GUI の書き出し（保存ダイアログで .sql を選ぶ）で DDL を書き、そのバイトを返す</summary>
+    private static byte[] ExportDdl(MainViewModel vm, string path)
+    {
+        var dialogs = new StubDialogService();
+        new DiagramExportService(
+            vm,
+            dialogs,
+            new StubFileDialogService { SaveResult = new FileDialogResult(path, 3) },
+            ImageExportService.DefaultMaxTotalPixels
+        ).Export(null);
+
+        dialogs.ErrorMessages.Should().BeEmpty("GUI の書き出し");
+
+        return File.ReadAllBytes(path);
+    }
+
+    /// <summary>何もしないアプリのダイアログ</summary>
+    private sealed class NoopAppDialogService : IAppDialogService
+    {
+        public PrintOptions? ShowPrintOptionsDialog(string? defaultTitle) => null;
+
+        public void ShowAboutDialog(AboutInfo info) { }
     }
 
     /// <summary>図を保存形式のファイルへ書く（新しい形式なら版を 1 つ上げる）</summary>

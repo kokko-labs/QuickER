@@ -97,6 +97,24 @@
   <data name="Cli_IdentityColumnsUnsupportedByProvider" xml:space="preserve">
     <value>警告: 図には DB が採番する列の印が付いていますが、{0} はこの種類の列を持てません: {1}。生成 DDL は普通の列を作り、生成コードはこの列を INSERT / UPDATE から外すので、値がどこからも書かれません。QuickER GUI で対象 DBMS を切り替えると印が外れます。</value>
   </data>
+  <data name="Cli_DdlDialectSwitched" xml:space="preserve">
+    <value>警告: 図の対象 DBMS は {1} なので、QuickER GUI の対象 DBMS の切替と同じく列の型を変換した図の写しから {0} の DDL を書きました。図のファイルは変えていません。</value>
+  </data>
+  <data name="Cli_DdlDialectSwitchUnconverted" xml:space="preserve">
+    <value>  {0} の型へ変換できなかった列（書かれたまま出力します。DDL を流すと {0} が断ることがあります）: {1}</value>
+  </data>
+  <data name="Cli_DdlDialectSwitchPrecisionCapped" xml:space="preserve">
+    <value>  {0} 桁へ変換した列（{0} 桁を超える値は入りません）: {1}</value>
+  </data>
+  <data name="Cli_DdlDialectSwitchMadeNullable" xml:space="preserve">
+    <value>  NULL 許容のただの列として書いた行バージョンの列（{0} は行バージョンの型を持ちません）: {1}</value>
+  </data>
+  <data name="Cli_DdlDialectSwitchIdentityRemoved" xml:space="preserve">
+    <value>  採番の印を外した列（{0} は DB が採番する列を持てないので、普通の列として作ります）: {1}</value>
+  </data>
+  <data name="Cli_DdlDiagramTargetDbmsUnsupported" xml:space="preserve">
+    <value>図の対象 DBMS '{0}' には対応していないので、列の型を {2} へ変換できず、何も書いていません。対応する値: {1}。図の対象 DBMS を対応する値にしてください。</value>
+  </data>
   <data name="Cli_Opt_GenerateProvider" xml:space="preserve">
     <value>対象データベースの種類（既定: 図の対象 DBMS。図に無ければ sqlserver）</value>
   </data>

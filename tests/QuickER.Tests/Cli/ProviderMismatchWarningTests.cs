@@ -13,7 +13,8 @@ namespace QuickER.Tests.Cli;
 
 /// <summary>
 /// 図の対象 DBMS と違うプロバイダを明示したとき、型を変換せずに生成することを警告する（生成は続ける）ことを、
-/// CLI の generate と MCP の generate_csharp / generate_ddl の両方で検証する。あわせて、図の読込失敗の文言を
+/// CLI の generate と MCP の generate_csharp の両方で検証する（DDL の入口は型を変換するので、
+/// <see cref="DdlEntranceTests"/> の方言を切り替える行が受け持つ）。あわせて、図の読込失敗の文言を
 /// MCP の 2 種類のツールが共有していることを検証する
 /// </summary>
 public class ProviderMismatchWarningTests : IDisposable
@@ -58,48 +59,6 @@ public class ProviderMismatchWarningTests : IDisposable
         {
             // 一時フォルダの後始末の失敗は検証の結果に関係しない
         }
-    }
-
-    [Fact(DisplayName = "MCP: generate_ddl は図と違う provider で警告を先頭に付けて生成する")]
-    public void GenerateDdl_DifferentProvider_WarnsFirst()
-    {
-        var (result, success) = Execute(
-            "generate_ddl",
-            new
-            {
-                file = _schemaPath,
-                out_file = Path.Combine(_root, "schema.sql"),
-                provider = "postgresql",
-            }
-        );
-
-        success.Should().BeTrue(result);
-        result
-            .Should()
-            .StartWith(
-                "Warning: provider 'postgresql' differs from the diagram's target DBMS 'sqlite'."
-            );
-        result.Should().Contain("Generated postgresql DDL");
-    }
-
-    [Theory(DisplayName = "MCP: generate_ddl は図と同じ方言・provider 省略では警告しない")]
-    [InlineData("sqlite")]
-    [InlineData("SQLite")]
-    [InlineData(null)]
-    public void GenerateDdl_SameOrOmittedProvider_DoesNotWarn(string? provider)
-    {
-        var (result, success) = Execute(
-            "generate_ddl",
-            new
-            {
-                file = _schemaPath,
-                out_file = Path.Combine(_root, "schema.sql"),
-                provider,
-            }
-        );
-
-        success.Should().BeTrue(result);
-        result.Should().NotContain(McpWarningPrefix);
     }
 
     [Fact(DisplayName = "MCP: generate_csharp は図と違う provider で警告を付けて生成する")]
@@ -171,16 +130,14 @@ public class ProviderMismatchWarningTests : IDisposable
         omittedStderr.Should().NotContain(warningPrefix);
     }
 
-    [Theory(
-        DisplayName = "MCP: 採番の列を持てない provider で生成すると、方言違いの警告で印の列を名指しする"
+    [Fact(
+        DisplayName = "MCP: generate_csharp は採番の列を持てない provider で生成すると、方言違いの警告で印の列を名指しする"
     )]
-    [InlineData("generate_ddl")]
-    [InlineData("generate_csharp")]
-    public void Mcp_ProviderWithoutIdentity_NamesMarkedColumns(string tool)
+    public void Mcp_ProviderWithoutIdentity_NamesMarkedColumns()
     {
         var schemaPath = WriteSqlServerDiagramWithIdentity();
 
-        var (result, success) = Execute(tool, ToolArgs(tool, schemaPath, "sqlite"));
+        var (result, success) = Execute("generate_csharp", ToolArgs(schemaPath, "sqlite"));
 
         success.Should().BeTrue(result);
         result.Should().StartWith(McpWarningPrefix);
@@ -191,15 +148,16 @@ public class ProviderMismatchWarningTests : IDisposable
             );
     }
 
-    [Theory(DisplayName = "MCP: 採番の列を持てる provider・図と同じ方言では、印の列を名指ししない")]
-    [InlineData("generate_ddl", "postgresql")]
-    [InlineData("generate_ddl", "sqlserver")]
-    [InlineData("generate_csharp", "postgresql")]
-    public void Mcp_ProviderWithIdentity_DoesNotNameMarkedColumns(string tool, string provider)
+    [Theory(
+        DisplayName = "MCP: generate_csharp は採番の列を持てる provider・図と同じ方言では、印の列を名指ししない"
+    )]
+    [InlineData("postgresql")]
+    [InlineData("sqlserver")]
+    public void Mcp_ProviderWithIdentity_DoesNotNameMarkedColumns(string provider)
     {
         var schemaPath = WriteSqlServerDiagramWithIdentity();
 
-        var (result, success) = Execute(tool, ToolArgs(tool, schemaPath, provider));
+        var (result, success) = Execute("generate_csharp", ToolArgs(schemaPath, provider));
 
         success.Should().BeTrue(result);
         result.Should().NotContain("The diagram marks columns the database numbers");
@@ -303,21 +261,14 @@ public class ProviderMismatchWarningTests : IDisposable
         return path;
     }
 
-    /// <summary>コード生成ツールの引数（出力先はツールごとに違う）</summary>
-    private object ToolArgs(string tool, string schemaPath, string provider) =>
-        tool == "generate_ddl"
-            ? new
-            {
-                file = schemaPath,
-                out_file = Path.Combine(_root, Guid.NewGuid().ToString("N") + ".sql"),
-                provider,
-            }
-            : new
-            {
-                file = schemaPath,
-                out_dir = Path.Combine(_root, "out-" + Guid.NewGuid().ToString("N")),
-                provider,
-            };
+    /// <summary>C# のコード生成ツールの引数（出力先のフォルダは呼び出しごとに別）</summary>
+    private object ToolArgs(string schemaPath, string provider) =>
+        new
+        {
+            file = schemaPath,
+            out_dir = Path.Combine(_root, "out-" + Guid.NewGuid().ToString("N")),
+            provider,
+        };
 
     private Task<(int Exit, string Stderr)> RunGenerateAsync(params string[] extra) =>
         RunGenerateWithSchemaAsync(_schemaPath, extra);
