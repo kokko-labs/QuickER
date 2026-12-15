@@ -48,7 +48,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 #### Diagram editing
 
-- **The GUI creates a second relationship between the same two tables, and refuses only one with the same column pairs** — The automatic column pairs skip target columns that another relationship into the same table already uses, and an edit of the column pair rows that would repeat another relationship's pairs is refused in the status bar. Several relationships between the same two tables are drawn as parallel lines, and self-references as nested loops.
+- **The GUI creates a second relationship between the same two tables, and refuses only one with the same column pairs** — The automatic column pairs skip child columns another relationship into the same table uses, and a pair row edit repeating another relationship's pairs is refused in the status bar. Lines between the two tables run in parallel, later ones to the right of the first one's parent-to-child direction, and self-references nest as loops.
 
 #### Generated code
 

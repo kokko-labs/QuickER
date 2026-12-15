@@ -3037,11 +3037,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>同じ 2 表の間のリレーション（自己参照はその表の自己参照）に、図の並びの順の番号と本数を振り直す</summary>
+    /// <summary>同じ 2 表の間のリレーション（自己参照はその表の自己参照）に、図の並びの順の番号と本数と基準との向きを振り直す</summary>
     /// <remarks>
     /// <para>
-    /// 組は 2 表の Id の組（向きを問わない）で作る。番号と本数が変わったリレーションだけが幾何を計算し直す
-    /// （<see cref="RelationshipViewModel.SetLane"/>）。
+    /// 組は 2 表の Id の組（向きを問わない）で作る。組の基準は図の並びで最初のリレーションで、
+    /// その起点（親）と起点が違うリレーションを「基準と逆向き」とする（自己参照は起点と終点が同じなので逆にならない）。
+    /// 番号・本数・向きのどれかが変わったリレーションだけが幾何を計算し直す（<see cref="RelationshipViewModel.SetLane"/>）。
+    /// </para>
+    /// <para>
+    /// 基準のリレーションを消すと、次のリレーションが基準になる。残りの番号か本数も必ず変わるので、
+    /// どのみち組の全部の線が置き直される。削除の Undo は元の位置へ戻すので、基準も元に戻る。
     /// </para>
     /// <para>
     /// 呼ぶのはリレーションの増減の後（<see cref="OnRelationshipsCollectionChanged"/>）と一括更新の終わり
@@ -3071,9 +3076,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         foreach (var group in groups.Values)
         {
+            var baseParentId = group[0].Source.Id;
+
             for (var index = 0; index < group.Count; index++)
             {
-                group[index].SetLane(index, group.Count);
+                group[index].SetLane(index, group.Count, group[index].Source.Id != baseParentId);
             }
         }
     }

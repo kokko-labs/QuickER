@@ -8,15 +8,27 @@ namespace QuickER.Tests.Gui.ViewModels;
 /// <remarks>
 /// <para>
 /// 図は <see cref="MainViewModel.ReplaceDiagramFromModule"/> で載せ（番号を振る入口を通す）、表の位置と幅を行の形へ置き直す。
-/// 行は図の形（2 表の並び・表の大きさ・線の本数と向き・ループの本数）で、共通の表明 <see cref="AssertGeometry"/> を全行に当てる。
+/// 行は図の形（2 表の並び・表の大きさ・線の本数と向き・ループの本数・載せた後の操作）で、共通の表明 <see cref="AssertGeometry"/> を全行に当てる。
 /// </para>
 /// <para>
 /// 本数 1 の線・ループは、番号を持たない式（<see cref="SingleLaneOracle"/>＝テストの写しの式）と同じ座標であることを表明する。
-/// 2 本以上は、平行・中央そろえの間隔・端点が矩形の境界の上・マーカーが線の上・ラベルの枠が重ならない・同心のループの半径の差を表明する。
+/// 2 本以上は、平行・中央そろえの間隔・端点が矩形の境界の上・マーカーが線の上・ラベルの枠が重ならない・同心のループの半径の差と、
+/// 番号の大きい線ほど組の基準（図の並びで最初のリレーション）の親 → 子の右手の側にあること・ラベルが基準の親の側から番号の順に並ぶこと・
+/// 番号の大きい線が出る画面の側（行に手で書いた答え）を表明する。
+/// </para>
+/// <para>
+/// 2 表の Id は固定する（A の Id が B より小さい）。基準を Id の順で決める誤りが、走るたびに変わる Guid の大小に左右されず、
+/// B が基準の親の行で必ず赤になるようにするため。
 /// </para>
 /// </remarks>
 public class RelationshipLaneGeometryTests
 {
+    /// <summary>表 A の Id（B より小さい）</summary>
+    private static readonly Guid TableAId = new("00000000-0000-0000-0000-000000000001");
+
+    /// <summary>表 B の Id（A より大きい）</summary>
+    private static readonly Guid TableBId = new("00000000-0000-0000-0000-000000000002");
+
     /// <summary>ラベルの枠の幅（画面の <c>TranslateTransform -15, -9</c> の 2 倍）</summary>
     private const double LabelWidth = 30;
 
@@ -28,18 +40,26 @@ public class RelationshipLaneGeometryTests
 
     /// <summary>図の形の行</summary>
     /// <param name="Id">行 Id</param>
-    /// <param name="Arrangement">表 B の置き方（horizontal・vertical・diagonal）</param>
+    /// <param name="Arrangement">表 B の A からの置き方（horizontal＝右・vertical＝下・left＝左・up＝上・diagonal＝右下）</param>
     /// <param name="Width">2 表の幅</param>
     /// <param name="Directions">表 A と B の間の線の向き（<c>ab</c>＝A から B・<c>ba</c>＝B から A）を図の並びの順に</param>
     /// <param name="SelfLoops">表 A の自己参照の本数</param>
     /// <param name="Spacing">2 本以上の線の間隔の期待（縮まない行は <see cref="RelationshipViewModel.LaneSpacing"/>）</param>
+    /// <param name="NewerSide">
+    /// 番号の大きい線が出る画面の側（down・up・left・right と、斜めは down-left のような組。2 本未満の行は null）
+    /// </param>
+    /// <param name="RemoveFirst">載せた後に番号 0 のリレーションを画面の削除で消し、表明し、Undo で戻して表明し直すか</param>
+    /// <param name="NewerSideAfterRemove">消した後に番号の大きい線が出る画面の側（消さない行は null）</param>
     public sealed record LaneRow(
         string Id,
         string Arrangement,
         double Width,
         string[] Directions,
         int SelfLoops,
-        double Spacing
+        double Spacing,
+        string? NewerSide,
+        bool RemoveFirst = false,
+        string? NewerSideAfterRemove = null
     )
     {
         /// <inheritdoc/>
@@ -50,32 +70,149 @@ public class RelationshipLaneGeometryTests
     public static TheoryData<LaneRow> Rows =>
         new()
         {
-            new LaneRow("single-horizontal", "horizontal", 200, ["ab"], 0, 28),
-            new LaneRow("single-vertical", "vertical", 200, ["ab"], 0, 28),
-            new LaneRow("single-diagonal", "diagonal", 200, ["ab"], 0, 28),
-            new LaneRow("single-reversed-diagonal", "diagonal", 200, ["ba"], 0, 28),
-            new LaneRow("two-same-direction-horizontal", "horizontal", 200, ["ab", "ab"], 0, 28),
-            new LaneRow("two-same-direction-vertical", "vertical", 200, ["ab", "ab"], 0, 28),
-            new LaneRow("two-same-direction-diagonal", "diagonal", 200, ["ab", "ab"], 0, 28),
+            new LaneRow("single-horizontal", "horizontal", 200, ["ab"], 0, 28, null),
+            new LaneRow("single-vertical", "vertical", 200, ["ab"], 0, 28, null),
+            new LaneRow("single-diagonal", "diagonal", 200, ["ab"], 0, 28, null),
+            new LaneRow("single-reversed-diagonal", "diagonal", 200, ["ba"], 0, 28, null),
+            // 基準の親（A）が左・子が右：右手の側は下
+            new LaneRow(
+                "two-same-direction-horizontal",
+                "horizontal",
+                200,
+                ["ab", "ab"],
+                0,
+                28,
+                "down"
+            ),
+            // 子が親の下：右手の側は左
+            new LaneRow(
+                "two-same-direction-vertical",
+                "vertical",
+                200,
+                ["ab", "ab"],
+                0,
+                28,
+                "left"
+            ),
+            // 子が親の右下：右手の側は左下
+            new LaneRow(
+                "two-same-direction-diagonal",
+                "diagonal",
+                200,
+                ["ab", "ab"],
+                0,
+                28,
+                "down-left"
+            ),
+            // 子が親の左：右手の側は上
+            new LaneRow("two-same-direction-child-left", "left", 200, ["ab", "ab"], 0, 28, "up"),
+            // 子が親の上：右手の側は右
+            new LaneRow("two-same-direction-child-up", "up", 200, ["ab", "ab"], 0, 28, "right"),
+            // Id の大きい表（B）が基準の親で、親が左・子が右：右手の側は下
+            new LaneRow(
+                "two-larger-id-parent-child-right",
+                "left",
+                200,
+                ["ba", "ba"],
+                0,
+                28,
+                "down"
+            ),
             new LaneRow(
                 "two-opposite-directions-horizontal",
                 "horizontal",
                 200,
                 ["ab", "ba"],
                 0,
-                28
+                28,
+                "down"
             ),
-            new LaneRow("three-mixed-horizontal", "horizontal", 200, ["ab", "ba", "ab"], 0, 28),
-            new LaneRow("three-mixed-vertical", "vertical", 200, ["ab", "ba", "ab"], 0, 28),
-            new LaneRow("three-mixed-diagonal", "diagonal", 200, ["ab", "ba", "ab"], 0, 28),
+            // 基準が B → A（左向き）：逆向きの A → B も同じ基準で上へずれる
+            new LaneRow(
+                "two-opposite-directions-larger-id-parent-horizontal",
+                "horizontal",
+                200,
+                ["ba", "ab"],
+                0,
+                28,
+                "up"
+            ),
+            new LaneRow(
+                "three-mixed-horizontal",
+                "horizontal",
+                200,
+                ["ab", "ba", "ab"],
+                0,
+                28,
+                "down"
+            ),
+            new LaneRow(
+                "three-mixed-larger-id-parent-horizontal",
+                "horizontal",
+                200,
+                ["ba", "ab", "ba"],
+                0,
+                28,
+                "up"
+            ),
+            new LaneRow("three-mixed-vertical", "vertical", 200, ["ab", "ba", "ab"], 0, 28, "left"),
+            new LaneRow(
+                "three-mixed-diagonal",
+                "diagonal",
+                200,
+                ["ab", "ba", "ab"],
+                0,
+                28,
+                "down-left"
+            ),
             // 幅 60 の縦の並び：線の中心が矩形に残る幅は 30 × 0.8 = 24 で、間隔が 28 から 24 へ縮む
-            new LaneRow("three-small-vertical-shrinks", "vertical", 60, ["ab", "ab", "ab"], 0, 24),
+            new LaneRow(
+                "three-small-vertical-shrinks",
+                "vertical",
+                60,
+                ["ab", "ab", "ab"],
+                0,
+                24,
+                "left"
+            ),
             // 2 本なら外側の線のずらしは 14 で、幅 60 でも縮まない
-            new LaneRow("two-small-vertical-keeps-spacing", "vertical", 60, ["ab", "ba"], 0, 28),
-            new LaneRow("self-one", "horizontal", 200, [], 1, 28),
-            new LaneRow("self-two", "horizontal", 200, [], 2, 28),
-            new LaneRow("self-three", "horizontal", 200, [], 3, 28),
-            new LaneRow("self-two-with-two-lines", "horizontal", 200, ["ab", "ab"], 2, 28),
+            new LaneRow(
+                "two-small-vertical-keeps-spacing",
+                "vertical",
+                60,
+                ["ab", "ba"],
+                0,
+                28,
+                "left"
+            ),
+            // 基準（A → B）を消すと次の B → A が基準になり、残りの線は上へ並ぶ。Undo で基準も元に戻る
+            new LaneRow(
+                "remove-first-switches-base",
+                "horizontal",
+                200,
+                ["ab", "ba", "ab"],
+                0,
+                28,
+                "down",
+                RemoveFirst: true,
+                NewerSideAfterRemove: "up"
+            ),
+            // 次も A → B なら基準の向きは変わらない
+            new LaneRow(
+                "remove-first-keeps-base",
+                "horizontal",
+                200,
+                ["ab", "ab", "ba"],
+                0,
+                28,
+                "down",
+                RemoveFirst: true,
+                NewerSideAfterRemove: "down"
+            ),
+            new LaneRow("self-one", "horizontal", 200, [], 1, 28, null),
+            new LaneRow("self-two", "horizontal", 200, [], 2, 28, null),
+            new LaneRow("self-three", "horizontal", 200, [], 3, 28, null),
+            new LaneRow("self-two-with-two-lines", "horizontal", 200, ["ab", "ab"], 2, 28, "down"),
         };
 
     /// <summary>どの図の形でも、番号・座標・間隔・ラベル・ループが仕様どおりになる</summary>
@@ -86,7 +223,7 @@ public class RelationshipLaneGeometryTests
     {
         var (vm, a, b) = BuildDiagram(row);
 
-        AssertGeometry(vm, row, a);
+        AssertGeometry(vm, row, a, row.Directions, row.NewerSide);
 
         // 2 表を一緒に動かした後も同じ性質が保たれる（番号は端点の追従の再計算に引き継がれる。
         // 並びの角度は変えないので、縮む行の間隔の期待も同じ）
@@ -94,7 +231,21 @@ public class RelationshipLaneGeometryTests
         b.X += 37;
         a.Y += 11;
         b.Y += 11;
-        AssertGeometry(vm, row, a);
+        AssertGeometry(vm, row, a, row.Directions, row.NewerSide);
+
+        if (!row.RemoveFirst)
+        {
+            return;
+        }
+
+        // 番号 0 のリレーションを画面の削除で消すと、次のリレーションが基準になる
+        vm.SelectedRelationship = vm.Relationships[0];
+        vm.RemoveSelectedRelationshipCommand.Execute(null);
+        AssertGeometry(vm, row, a, row.Directions[1..], row.NewerSideAfterRemove);
+
+        // Undo は元の位置へ戻すので、基準も絵も元に戻る
+        vm.UndoCommand.Execute(null);
+        AssertGeometry(vm, row, a, row.Directions, row.NewerSide);
     }
 
     /// <summary>行の形の図を載せ、表の位置と幅を置き直す</summary>
@@ -102,8 +253,8 @@ public class RelationshipLaneGeometryTests
         LaneRow row
     )
     {
-        var tableA = NewTable("A");
-        var tableB = NewTable("B");
+        var tableA = NewTable("A", TableAId);
+        var tableB = NewTable("B", TableBId);
         var relationships = new List<Relationship>();
 
         foreach (var direction in row.Directions)
@@ -138,15 +289,17 @@ public class RelationshipLaneGeometryTests
 
         var a = vm.Entities.Single(entity => entity.Id == tableA.Id);
         var b = vm.Entities.Single(entity => entity.Id == tableB.Id);
-        var (bx, by) = row.Arrangement switch
+        var (ax, ay, bx, by) = row.Arrangement switch
         {
-            "horizontal" => (500.0, 100.0),
-            "vertical" => (100.0, 500.0),
-            "diagonal" => (500.0, 400.0),
+            "horizontal" => (100.0, 100.0, 500.0, 100.0),
+            "vertical" => (100.0, 100.0, 100.0, 500.0),
+            "left" => (500.0, 100.0, 100.0, 100.0),
+            "up" => (100.0, 500.0, 100.0, 100.0),
+            "diagonal" => (100.0, 100.0, 500.0, 400.0),
             _ => throw new ArgumentOutOfRangeException(nameof(row), row.Arrangement, null),
         };
-        a.X = 100;
-        a.Y = 100;
+        a.X = ax;
+        a.Y = ay;
         a.Width = row.Width;
         b.X = bx;
         b.Y = by;
@@ -156,9 +309,10 @@ public class RelationshipLaneGeometryTests
     }
 
     /// <summary>列を 2 つ持つ表を作る</summary>
-    private static Entity NewTable(string name) =>
+    private static Entity NewTable(string name, Guid id) =>
         new()
         {
+            Id = id,
             TableName = name,
             Columns =
             [
@@ -172,13 +326,30 @@ public class RelationshipLaneGeometryTests
             ],
         };
 
-    /// <summary>共通の表明（番号・本数 1 の式・平行と間隔・端点・マーカー・ラベル・ループ）</summary>
-    private static void AssertGeometry(MainViewModel vm, LaneRow row, EntityViewModel a)
+    /// <summary>共通の表明（番号・本数 1 の式・平行と間隔・右手の側・端点・マーカー・ラベル・ループ）</summary>
+    /// <param name="vm">対象の図</param>
+    /// <param name="row">図の形の行</param>
+    /// <param name="a">表 A（自己参照のループの持ち主）</param>
+    /// <param name="directions">今の図の表 A と B の間の線の向き（図の並びの順）</param>
+    /// <param name="newerSide">番号の大きい線が出る画面の側の期待</param>
+    private static void AssertGeometry(
+        MainViewModel vm,
+        LaneRow row,
+        EntityViewModel a,
+        string[] directions,
+        string? newerSide
+    )
     {
         var lines = vm.Relationships.Where(r => !r.IsSelfRelationship).ToList();
         var loops = vm.Relationships.Where(r => r.IsSelfRelationship).ToList();
 
-        lines.Should().HaveCount(row.Directions.Length);
+        lines.Should().HaveCount(directions.Length);
+
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var expectedSource = directions[i] == "ab" ? TableAId : TableBId;
+            lines[i].Source.Id.Should().Be(expectedSource, $"{row.Id}: 線 {i} の向き");
+        }
         loops.Should().HaveCount(row.SelfLoops);
 
         // 番号は図の並びの順・本数は組の本数
@@ -220,6 +391,7 @@ public class RelationshipLaneGeometryTests
         }
 
         AssertParallelLanes(lines, row);
+        AssertRightHandSide(lines, row.Id, newerSide);
         AssertConcentricLoops(loops, a, row.Id);
         AssertLabelsDoNotOverlap(lines.Concat(loops).ToList(), row.Id);
     }
@@ -311,6 +483,92 @@ public class RelationshipLaneGeometryTests
             .Should()
             .BeApproximately(0, Tolerance, $"{row.Id}: ずらしは中央にそろう");
     }
+
+    /// <summary>番号の大きい線ほど基準の親 → 子の右手の側にあり、ラベルが基準の親の側から番号の順に並ぶ</summary>
+    /// <param name="lines">表 A と B の間の線（図の並びの順）</param>
+    /// <param name="rowId">行 Id</param>
+    /// <param name="newerSide">番号の大きい線が出る画面の側の期待（down・up・left・right と、その 2 つの組）</param>
+    /// <remarks>
+    /// 基準は図の並びで最初の線の起点（親）の中心から終点（子）の中心への向き。右手の法線は、y が下向きの画面で (−uy, ux)。
+    /// 画面の側は、隣どうしの線の垂直なずれ（右手の法線の向きのずらし × 法線）の x と y の符号で見る（名指さない軸は 0）
+    /// </remarks>
+    private static void AssertRightHandSide(
+        IReadOnlyList<RelationshipViewModel> lines,
+        string rowId,
+        string? newerSide
+    )
+    {
+        if (lines.Count < 2)
+        {
+            newerSide.Should().BeNull($"{rowId}: 2 本未満の行は画面の側を書かない");
+            return;
+        }
+
+        newerSide.Should().NotBeNull($"{rowId}: 2 本以上の行は画面の側を書く");
+
+        var basis = lines.Single(line => line.LaneIndex == 0);
+        var (pcx, pcy) = Center(basis.Source);
+        var (ccx, ccy) = Center(basis.Target);
+        var baseLength = Math.Sqrt(Math.Pow(ccx - pcx, 2) + Math.Pow(ccy - pcy, 2));
+        var ux = (ccx - pcx) / baseLength;
+        var uy = (ccy - pcy) / baseLength;
+        var (nx, ny) = (-uy, ux);
+        var ordered = lines.OrderBy(line => line.LaneIndex).ToList();
+
+        for (var i = 1; i < ordered.Count; i++)
+        {
+            var previous = ordered[i - 1];
+            var current = ordered[i];
+            var (px, py) = Midpoint(previous);
+            var (qx, qy) = Midpoint(current);
+
+            // 右手の法線へのずらしが番号の順に増える（逆向きの線も同じ基準で測る）
+            var shift = (qx - px) * nx + (qy - py) * ny;
+            shift
+                .Should()
+                .BeGreaterThan(Tolerance, $"{rowId}: 番号 {i} は {i - 1} より基準の右手の側");
+
+            // ラベルは基準の親の側から番号の順に並ぶ
+            var previousLabel = (previous.LabelX - pcx) * ux + (previous.LabelY - pcy) * uy;
+            var currentLabel = (current.LabelX - pcx) * ux + (current.LabelY - pcy) * uy;
+            currentLabel
+                .Should()
+                .BeGreaterThan(previousLabel, $"{rowId}: ラベル {i} は {i - 1} より基準の子の側");
+
+            // 番号の大きい線が出る画面の側（手で書いた答え）。線の垂直なずれの向きで見る
+            // （中点の差は、端点が表の同じ辺に乗ると線の向きの成分で打ち消されて 0 になりうる）
+            var sides = newerSide!.Split('-');
+            AssertScreenAxis(shift * nx, sides, "right", "left", $"{rowId}: 番号 {i} の x の側");
+            AssertScreenAxis(shift * ny, sides, "down", "up", $"{rowId}: 番号 {i} の y の側");
+        }
+    }
+
+    /// <summary>画面の 1 つの軸の差が、名指した側の符号を持つ（名指さなければ 0）</summary>
+    private static void AssertScreenAxis(
+        double delta,
+        string[] sides,
+        string positive,
+        string negative,
+        string because
+    )
+    {
+        if (sides.Contains(positive))
+        {
+            delta.Should().BeGreaterThan(Tolerance, because);
+        }
+        else if (sides.Contains(negative))
+        {
+            delta.Should().BeLessThan(-Tolerance, because);
+        }
+        else
+        {
+            delta.Should().BeApproximately(0, Tolerance, because);
+        }
+    }
+
+    /// <summary>線の中点</summary>
+    private static (double X, double Y) Midpoint(RelationshipViewModel line) =>
+        ((line.X1 + line.X2) / 2, (line.Y1 + line.Y2) / 2);
 
     /// <summary>同じ表のループが同心で、番号ごとに直径が 40px ずつ大きい</summary>
     private static void AssertConcentricLoops(

@@ -630,36 +630,44 @@ public partial class RelationshipViewModel : ObservableObject
         }
     }
 
-    /// <summary>同じ 2 表の間の線の番号と本数を当て、変わったときだけ幾何を計算し直して通知する</summary>
+    /// <summary>同じ 2 表の間の線の番号・本数・基準との向きを当て、変わったときだけ幾何を計算し直して通知する</summary>
     /// <param name="index">番号（図の並びの順に 0 から）</param>
     /// <param name="count">本数</param>
+    /// <param name="reversed">組の基準のリレーション（番号 0）と向きが逆か</param>
     /// <remarks>
     /// <para>
     /// 振るのは <c>MainViewModel</c> だけで、リレーションの増減の後と一括更新の終わりに図の全部を振り直す。
-    /// 番号と本数は保存せず、履歴にも載せない（図の並びから毎回求め直す）。
+    /// 番号・本数・向きは保存せず、履歴にも載せない（図の並びから毎回求め直す）。
     /// </para>
     /// </remarks>
-    internal void SetLane(int index, int count)
+    internal void SetLane(int index, int count, bool reversed)
     {
-        if (index == _laneIndex && count == _laneCount)
+        if (index == _laneIndex && count == _laneCount && reversed == _laneReversed)
         {
             return;
         }
 
         _laneIndex = index;
         _laneCount = count;
+        _laneReversed = reversed;
         UpdateGeometry();
         NotifyGeometryChanged();
     }
 
     private int _laneIndex;
     private int _laneCount = 1;
+    private bool _laneReversed;
 
     /// <summary>同じ 2 表の間のリレーションの中での番号（図の並びの順に 0 から）</summary>
     public int LaneIndex => _laneIndex;
 
     /// <summary>同じ 2 表の間のリレーションの本数（自己参照はその表の自己参照の本数）</summary>
     public int LaneCount => _laneCount;
+
+    /// <summary>
+    /// 組の基準のリレーション（同じ 2 表の間で図の並びの最初のもの）と、起点 → 終点の向きが逆か（自己参照は常に偽）
+    /// </summary>
+    internal bool LaneReversed => _laneReversed;
 
     /// <summary>変化しうる幾何プロパティをまとめて再通知する</summary>
     /// <remarks>
@@ -836,8 +844,10 @@ public partial class RelationshipViewModel : ObservableObject
     /// <summary>番号に応じて線を平行にずらす量（x, y）を返す</summary>
     /// <remarks>
     /// <para>
-    /// 向きの基準は、組の 2 表を Id の順に並べた向き（小さい Id の表から大きい Id の表へ）の法線。
+    /// 向きの基準は、組の基準のリレーション（図の並びで最初のもの）の親（起点）から子（終点）への向き。
+    /// 番号が大きい線ほど、その向きの右手の側（y が下向きの画面で、親が左・子が右なら下）へずれる。
     /// 逆向きのリレーションも同じ基準でずれるので、<c>A→B</c> と <c>B→A</c> も重ならない。
+    /// 基準は表の動きについて回るので、子を親の周りで回しても線は途中で入れ替わらない。
     /// </para>
     /// <para>
     /// ずらしは全体の中央にそろえ（番号 i は (i − (n − 1) / 2) × 間隔）、間隔は <see cref="LaneSpacing"/>。
@@ -853,10 +863,9 @@ public partial class RelationshipViewModel : ObservableObject
             return (0, 0);
         }
 
-        var (first, second) =
-            Source.Id.CompareTo(Target.Id) <= 0 ? (Source, Target) : (Target, Source);
-        var dx = second.X + second.Width / 2 - (first.X + first.Width / 2);
-        var dy = second.Y + second.DisplayHeight / 2 - (first.Y + first.DisplayHeight / 2);
+        var (parent, child) = _laneReversed ? (Target, Source) : (Source, Target);
+        var dx = child.X + child.Width / 2 - (parent.X + parent.Width / 2);
+        var dy = child.Y + child.DisplayHeight / 2 - (parent.Y + parent.DisplayHeight / 2);
         var len = Math.Sqrt(dx * dx + dy * dy);
 
         if (len < 0.0001)
@@ -864,11 +873,12 @@ public partial class RelationshipViewModel : ObservableObject
             return (0, 0);
         }
 
+        // 基準の向きの右手の法線（y が下向きの画面で、右向きなら下・下向きなら左）
         var normalX = -dy / len;
         var normalY = dx / len;
         var half = (_laneCount - 1) / 2.0;
         var room =
-            Math.Min(RoomAlong(first, normalX, normalY), RoomAlong(second, normalX, normalY))
+            Math.Min(RoomAlong(parent, normalX, normalY), RoomAlong(child, normalX, normalY))
             * LaneShrinkRatio;
         var spacing = Math.Min(LaneSpacing, room / half);
         var offset = (_laneIndex - half) * spacing;
@@ -893,14 +903,13 @@ public partial class RelationshipViewModel : ObservableObject
 
     /// <summary>本数 2 以上のラベルの位置（ずらした線の上の、番号で決まる割合の点）</summary>
     /// <remarks>
-    /// 割合 t = (i + 1) / (n + 1) を、組の基準の向き（小さい Id の表の端点から大きい Id の表の端点へ）で測る。
+    /// 割合 t = (i + 1) / (n + 1) を、組の基準の向き（基準の親の表の端点から子の表の端点へ）で測る。
     /// 縦に近い線でラベルが横に並んで重なるのを、線の向きにも散らして避ける
     /// </remarks>
     private (double X, double Y) LaneLabelPosition()
     {
-        var fromSource = Source.Id.CompareTo(Target.Id) <= 0;
-        var (ax, ay) = fromSource ? (_x1, _y1) : (_x2, _y2);
-        var (bx, by) = fromSource ? (_x2, _y2) : (_x1, _y1);
+        var (ax, ay) = _laneReversed ? (_x2, _y2) : (_x1, _y1);
+        var (bx, by) = _laneReversed ? (_x1, _y1) : (_x2, _y2);
         var t = (_laneIndex + 1) / (double)(_laneCount + 1);
 
         return (ax + (bx - ax) * t, ay + (by - ay) * t);

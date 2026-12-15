@@ -143,6 +143,45 @@ internal static partial class UndoOperationRows
                 }
             );
 
+        yield return Row(
+                "relationship-mode-second-opposite-direction",
+                "同じ 2 表の逆向きの 2 本目を作成モードで作れ、組の基準（1 本目）と逆向きの印が付く"
+            )
+            .Diagram(UserOrderDiagram)
+            .Prepare("User から Order へ 1 本目を作る", vm => CreateOneToMany(vm))
+            .Operate(
+                UndoEntry.Screen,
+                "StartAddOneToManyCommand → Order → User（逆向きの 2 本目）",
+                vm =>
+                {
+                    vm.StartAddOneToManyCommand.Execute(null);
+                    vm.OnEntityClicked(vm.Entities[1]);
+                    vm.OnEntityClicked(vm.Entities[0]);
+                }
+            )
+            .Commands(typeof(AddRelationshipCommand))
+            .Check(
+                UndoStage.Operated,
+                "2 本目は Order から User へ向き、番号 1 で、基準の 1 本目と逆向き",
+                vm =>
+                {
+                    vm.Relationships.Should().HaveCount(2);
+                    vm.Relationships[1].Source.TableName.Should().Be("Order");
+                    vm.Relationships[1].LaneIndex.Should().Be(1);
+                    vm.Relationships[1].LaneReversed.Should().BeTrue();
+                    vm.Relationships[0].LaneReversed.Should().BeFalse();
+                }
+            )
+            .Check(
+                UndoStage.Undone,
+                "2 本目だけが消え、1 本目は本数 1 に戻る",
+                vm =>
+                {
+                    vm.Relationships.Should().ContainSingle();
+                    vm.Relationships[0].LaneCount.Should().Be(1);
+                }
+            );
+
         // ---------------- 列ペアの編集 ----------------
 
         yield return Row(
