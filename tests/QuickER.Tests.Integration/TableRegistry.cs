@@ -160,6 +160,7 @@ internal static class TableRegistry
                 Runtime + "ConnectivityFailureRows.cs",
                 Runtime + "RemoteTransportRemoteConnectivityRuntimeTests.cs",
                 "tests/QuickER.Tests.Integration/MisbehavingHttpServer.cs",
+                "tests/QuickER.Tests.Integration/ReservedClosedPort.cs",
             ],
             [
                 "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_06_RemoteSaveInfraAndDI.scriban",
@@ -185,6 +186,8 @@ internal static class TableRegistry
                 Runtime + "ConcurrencyFixtureServerErrorHook.cs",
                 Runtime + "BackendParityEfCoreOnlyFixtureServerErrorHook.cs",
                 "tests/QuickER.Tests.Integration/MisbehavingHttpServer.cs",
+                "tests/QuickER.Tests.Integration/ReservedClosedPort.cs",
+                "tests/QuickER.Tests.Integration/ReservedClosedPortTests.cs",
             ],
             [
                 "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_06_RemoteSaveInfraAndDI.scriban",

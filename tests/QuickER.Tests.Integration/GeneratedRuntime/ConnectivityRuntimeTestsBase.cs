@@ -43,7 +43,7 @@ public sealed record ConnectivityJudge(
 /// </remarks>
 public abstract class ConnectivityRuntimeTestsBase(ITestOutputHelper output)
 {
-    /// <summary>行ごとの上限（ドライバの接続のタイムアウトは 2 秒で、この中で終わる）</summary>
+    /// <summary>行ごとの上限（ドライバの接続のタイムアウトは 2 秒〔ODP.NET の閉じたポートの行は 15 秒で、約 2 秒の断りが先に来る〕で、この中で終わる）</summary>
     private static readonly TimeSpan RowLimit = TimeSpan.FromSeconds(30);
 
     /// <summary>名前の解決できない宛先（<c>.invalid</c> は予約された最上位の名前）</summary>
@@ -75,7 +75,11 @@ public abstract class ConnectivityRuntimeTestsBase(ITestOutputHelper output)
         var ct = TestContext.Current.CancellationToken;
         Exception? thrown;
 
+        // 閉じたポートは行が終わるまで押さえる（接続を待つ間に、ほかの listener がそのポートを取らないように）
         await using (var server = StartServer(input.Trigger))
+        await using (
+            var closedPort = UsesClosedPort(input.Trigger) ? ReservedClosedPort.Reserve() : null
+        )
         {
             var (host, port) = input.Trigger switch
             {
@@ -84,7 +88,7 @@ public abstract class ConnectivityRuntimeTestsBase(ITestOutputHelper output)
                     "127.0.0.1",
                     server!.Port
                 ),
-                _ => ("127.0.0.1", ClosedPort()),
+                _ => ("127.0.0.1", closedPort!.Port),
             };
 
             thrown = await Record.ExceptionAsync(() =>
@@ -164,15 +168,14 @@ public abstract class ConnectivityRuntimeTestsBase(ITestOutputHelper output)
             _ => null,
         };
 
-    /// <summary>いま閉じたばかりの 127.0.0.1 のポート</summary>
-    private static int ClosedPort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
-    }
+    /// <summary>行が閉じたポートへつなぐか（名前の解決と偽のサーバーの行のほか）</summary>
+    private static bool UsesClosedPort(DatabaseTrigger trigger) =>
+        trigger
+            is not (
+                DatabaseTrigger.NameNotResolved
+                or DatabaseTrigger.HoldOnAccept
+                or DatabaseTrigger.ResetOnAccept
+            );
 
     /// <summary>失敗とその内側の失敗の鎖（外から順）</summary>
     internal static IEnumerable<Exception> Chain(Exception exception)
