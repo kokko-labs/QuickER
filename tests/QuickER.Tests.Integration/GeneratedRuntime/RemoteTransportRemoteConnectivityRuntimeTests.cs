@@ -232,7 +232,11 @@ public sealed class RemoteTransportRemoteConnectivityRuntimeTests(ITestOutputHel
                 return new Target(ClientFor(UnresolvableBaseUrl), null);
 
             case ConnectivityTrigger.ConnectionRefused:
-                return new Target(ClientFor(ClosedPortBaseUrl()), null);
+            {
+                // 閉じたポートは行が終わるまで押さえる（接続を待つ間に、ほかの listener がそのポートを取らないように）
+                var closedPort = ReservedClosedPort.Reserve();
+                return new Target(ClientFor($"http://127.0.0.1:{closedPort.Port}"), closedPort);
+            }
 
             case ConnectivityTrigger.ConnectTimeout:
             {
@@ -336,16 +340,6 @@ public sealed class RemoteTransportRemoteConnectivityRuntimeTests(ITestOutputHel
         {
             BaseAddress = new Uri($"{baseUrl}{RemotePaths.DefaultPrefix}/"),
         };
-
-    /// <summary>いま閉じたばかりの 127.0.0.1 のポート（接続を拒まれる宛先）</summary>
-    private static string ClosedPortBaseUrl()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return $"http://127.0.0.1:{port}";
-    }
 
     private static string Describe(Exception exception)
     {

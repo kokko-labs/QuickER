@@ -573,7 +573,8 @@
       "sourceFiles": [
         "tests/QuickER.Tests.Integration/GeneratedRuntime/ConnectivityFailureRows.cs",
         "tests/QuickER.Tests.Integration/GeneratedRuntime/RemoteTransportRemoteConnectivityRuntimeTests.cs",
-        "tests/QuickER.Tests.Integration/MisbehavingHttpServer.cs"
+        "tests/QuickER.Tests.Integration/MisbehavingHttpServer.cs",
+        "tests/QuickER.Tests.Integration/ReservedClosedPort.cs"
       ],
       "covers": [
         "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_06_RemoteSaveInfraAndDI.scriban",
@@ -598,7 +599,9 @@
         "tests/QuickER.Tests.Integration/GeneratedRuntime/ServerErrorHookLog.cs",
         "tests/QuickER.Tests.Integration/GeneratedRuntime/ConcurrencyFixtureServerErrorHook.cs",
         "tests/QuickER.Tests.Integration/GeneratedRuntime/BackendParityEfCoreOnlyFixtureServerErrorHook.cs",
-        "tests/QuickER.Tests.Integration/MisbehavingHttpServer.cs"
+        "tests/QuickER.Tests.Integration/MisbehavingHttpServer.cs",
+        "tests/QuickER.Tests.Integration/ReservedClosedPort.cs",
+        "tests/QuickER.Tests.Integration/ReservedClosedPortTests.cs"
       ],
       "covers": [
         "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_06_RemoteSaveInfraAndDI.scriban",

@@ -4520,7 +4520,10 @@ The OpenAPI document lists 503 on every operation, and a request timeout stays a
   A connection cut while the COMMIT's answer is on its way is wrapped by the same rule, but it cannot be caused on purpose, so it is checked only with a failure put in its place.
 - When the connection is cut while a failed write ends its transaction, the generated code ignores the failure of the rollback and of the disposal and reports the original failure; the database rolls the transaction back when its session ends.
 - The database rule is checked on Windows and on Linux (the CI's Ubuntu runner, against real databases in containers).
-  ODP.NET reports a closed port with different error numbers on the two: on Windows it waits for its connection timeout (50000, or 12541 and 12170 when the connect descriptor sets a timeout), and on Linux it reports the refused TCP connection (50232).
+  ODP.NET reports a closed port with different error numbers on the two.
+  Windows refuses the connection after about 2 seconds, and ODP.NET reports that no listener answered (12541).
+  When the connection timeout (50000) or the connect descriptor's TRANSPORT_CONNECT_TIMEOUT (12170) is shorter than that, ODP.NET reports the timeout that ran out first.
+  Linux refuses the connection at once, and ODP.NET reports the refused TCP connection (50232).
   The rule reads every one of them as a failure that got no answer.
   Other operating systems are not checked.
 - The database rule reads the error number of MySQL and Oracle drivers by reflection.

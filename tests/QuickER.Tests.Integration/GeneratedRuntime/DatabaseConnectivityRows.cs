@@ -9,7 +9,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>DB のドライバの接続の段の失敗の起こし方（DB のコンテナを使わない）</summary>
 public enum DatabaseTrigger
 {
-    /// <summary>閉じた 127.0.0.1 のポート（接続のタイムアウト 2 秒）</summary>
+    /// <summary>bind して listen しない 127.0.0.1 のポート（<see cref="ReservedClosedPort"/>・接続のタイムアウト 2 秒、ODP.NET だけ 15 秒）</summary>
     ClosedPort,
 
     /// <summary>名前解決できない（<c>*.invalid</c>）</summary>
@@ -21,7 +21,7 @@ public enum DatabaseTrigger
     /// <summary>接続を受けてすぐリセットする相手</summary>
     ResetOnAccept,
 
-    /// <summary>EF Core の再試行の戦略（1 回・0.1 秒）のもとで閉じたポート</summary>
+    /// <summary>EF Core の再試行の戦略（1 回・0.1 秒）のもとで閉じたポート（ODP.NET は接続のタイムアウト 15 秒）</summary>
     ClosedPortRetrying,
 
     /// <summary>接続記述子の CONNECT_TIMEOUT（1 秒）を書いた閉じたポート（ODP.NET だけ・接続のタイムアウト 15 秒）</summary>
@@ -121,12 +121,16 @@ public sealed record DatabaseConnectivityCase(
 /// （<c>DatabaseConnectionErrors</c>）が自分で拾うことも見る（ドライバの版で形が変わると赤になる）。
 /// </para>
 /// <para>
-/// 時間に頼る行（閉じたポート・答えない相手）は、ドライバの接続のタイムアウト 2 秒で終わる。テストの側でも 30 秒の上限を持つ。
-/// Windows は閉じたポートへの接続を SYN の再送で 2 秒ほど待つので、ODP.NET は接続のタイムアウトの 50000 を返す。
-/// 接続記述子にタイムアウトを書くと、いちばん内側の ODP.NET の internal の型 <c>OracleInternal.Network.NetworkException</c> に
-/// 12541（CONNECT_TIMEOUT）・12170（TRANSPORT_CONNECT_TIMEOUT）が載る。Linux は閉じたポートをすぐ断るので、同じ型に
+/// 時間に頼る行（閉じたポート・答えない相手）は、ドライバの接続のタイムアウト 2 秒で終わる（ODP.NET の閉じたポートの行だけ 15 秒で、
+/// 断りが先に来る）。テストの側でも 30 秒の上限を持つ。
+/// Windows は閉じたポートへの接続を SYN の再送で 2 秒ほど待ってから断る（2026-12-15 の実測で約 2.0 秒）。ODP.NET の接続のタイムアウトが
+/// 2 秒だと、タイムアウトの 50000 と断りの 12541 が競うので、閉じたポートの行は接続のタイムアウトを 15 秒にして断りに決める。
+/// 待つ間に同じポートで listen を始めたソケットは接続を受け取るので、閉じたポートは行が終わるまで
+/// <see cref="ReservedClosedPort"/> で押さえる（手放すと、受け取った相手のリセットで、接続を受けてすぐリセットする相手と同じ鎖になる）。
+/// 断りの 12541 と、接続記述子に書いたタイムアウトの 12541（CONNECT_TIMEOUT）・12170（TRANSPORT_CONNECT_TIMEOUT）は、いちばん内側の
+/// ODP.NET の internal の型 <c>OracleInternal.Network.NetworkException</c> に載る。Linux は閉じたポートをすぐ断るので、同じ型に
 /// 50232（TCP の接続の失敗）が載る。ODP.NET の版でその型の名前が変わると判定は黙って届いたと答えるので、見張りが型の名前と
-/// 番号を OS ごとに表明して捕まえる。
+/// 番号を OS ごとに表明して捕まえる。接続のタイムアウトの 50000 は、答えない相手の行が OS に依らず見張る。
 /// </para>
 /// <para>
 /// リモートのドライバの行は、生成サーバー（QuickER 版 SQL Server・EF Core 版 SQL Server）の DB の接続文字列を届かない宛先へ向け、
@@ -279,10 +283,18 @@ public static class DatabaseConnectivityRows
     /// <summary>番号の表の見張り（ドライバが番号だけで知らせる失敗の行）</summary>
     /// <remarks>
     /// <para>
-    /// ODP.NET の閉じたポートの番号は、OS が閉じたポートを断る速さで決まる。Windows は SYN を送り直して約 2 秒待つので、
-    /// 接続のタイムアウト（50000、接続記述子にタイムアウトを書けば 12541・12170）が先に来る。Linux はすぐ断るので、4 つの
-    /// 起こし方とも TCP の接続を試す所が出す 50232 が、50201 の包みの下のいちばん内側の <c>OracleInternal.Network.NetworkException</c>
-    /// に載る（CI の ubuntu の実行 49415443793 で測った）。
+    /// ODP.NET の閉じたポートの番号は、OS が閉じたポートを断る速さと、先に切れるタイムアウトで決まる。Windows は SYN を送り直して
+    /// 約 2 秒待ってから断る（2026-12-15 の実測で約 2.0 秒）。閉じたポートの行と CONNECT_TIMEOUT の行は接続のタイムアウトを 15 秒に
+    /// しているので、断りの 12541 が先に来る（接続のタイムアウトが 2 秒だと、2026-12-16 の実測で 50000 と 12541 の差は 10〜20 ms で、
+    /// どちらが先かは実行ごとに変わる）。TRANSPORT_CONNECT_TIMEOUT（1 秒）の行は、記述子のタイムアウトの 12170 が先に来る。
+    /// Linux はすぐ断るので、4 つの起こし方とも TCP の接続を試す所が出す 50232 が載る。どの番号も、50201 の包みの下のいちばん内側の
+    /// <c>OracleInternal.Network.NetworkException</c> に載る（Linux は CI の ubuntu の実行 49415443793 で測った）。
+    /// </para>
+    /// <para>
+    /// 番号が OS の速さで決まるのは、閉じたポートを行の間 <see cref="ReservedClosedPort"/> で押さえているときに限る。押さえないと、
+    /// Windows の待つ間にほかの listener がポートを取って接続を受け、リセットすると、Windows でも
+    /// <c>OracleException(50201) &lt;- NetworkException(50201) &lt;- IOException &lt;- SocketException</c> になる。この鎖は
+    /// <see cref="DatabaseTrigger.ResetOnAccept"/> の行の形なので、閉じたポートの見張りには入れない。
     /// </para>
     /// <para>
     /// 測っていない OS（macOS など）は Linux の値を当てる。50232 を番号の表から外したときに赤になるのは Linux の行だけなので、
@@ -306,9 +318,8 @@ public static class DatabaseConnectivityRows
                 DatabaseDriver.OracleEfCore,
                 DatabaseTrigger.ClosedPort
                     or DatabaseTrigger.ClosedPortRetrying
-            ) => new(OracleException, [50000]),
-            (DatabaseDriver.OracleEfCore, DatabaseTrigger.ClosedPortDescriptorConnectTimeout) =>
-                new(OracleNetworkException, [12541]),
+                    or DatabaseTrigger.ClosedPortDescriptorConnectTimeout
+            ) => new(OracleNetworkException, [12541]),
             (DatabaseDriver.OracleEfCore, DatabaseTrigger.ClosedPortDescriptorTransportTimeout) =>
                 new(OracleNetworkException, [12170]),
             (DatabaseDriver.OracleEfCore, DatabaseTrigger.NameNotResolved) => new(
