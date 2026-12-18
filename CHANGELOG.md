@@ -6,6 +6,31 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Breaking changes
+
+#### Generated code
+
+- **`RowVersionConcurrency.UpdateSql` takes a new `inOwnTransaction` argument** — A call that commits on its own now wraps the statement that reads the version back in the same transaction as the write. If your own code calls this method, pass `false` inside a transaction the caller commits, and `true` otherwise.
+
+### Added
+
+#### Bidirectional sync
+
+- **Your own triggers on a synced table can tell the engine's writes apart** — The column `applying` of `quicker_sync_state` is a contract: it is 1 only while a sync or refresh applies rows and during `WriteUntrackedAsync`. Add `WHEN (SELECT applying FROM quicker_sync_state) = 0` to fire a trigger for device writes only.
+
+### Changed
+
+#### Generated code
+
+- **`BulkInsertAsync` on SQL Server now fires insert triggers** — SqlBulkCopy runs with `FireTriggers`, so the table's insert triggers run as they do for `InsertAsync`. A trigger fires once for the whole bulk statement, not once per row.
+
+### Fixed
+
+#### Generated code
+
+- **QuickER repositories can write to SQL Server tables that have triggers** — The new version is read back with a SELECT in the same transaction instead of an `OUTPUT` clause, and the row count comes from `@@ROWCOUNT`, so the write is no longer refused with Msg 334 and rows written by triggers are not counted.
+- **EF Core repositories can write to SQL Server tables that have triggers** — The generated DbContext turns off the `OUTPUT` clause, and `SqlServerRowCountInterceptor` reads the counts of `ExecuteDeleteAsync` and `ExecuteUpdateAsync` from `@@ROWCOUNT`. If you configure the DbContext without `AddGeneratedEfCoreRepositories`, add this interceptor too.
+
 ## [0.9.0] - 2026-12-16
 
 Highlights of this release:

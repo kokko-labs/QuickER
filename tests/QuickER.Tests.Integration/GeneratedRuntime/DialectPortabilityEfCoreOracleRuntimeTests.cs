@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Oracle.ManagedDataAccess.Client;
 using QuickER.Provider.Oracle;
 using QuickER.Tests.GeneratedPortableFixture;
 using QuickER.Tests.Integration;
@@ -19,6 +20,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 [Collection(OracleContainerCollection.Name)]
 [Trait("RequiresDocker", "true")]
 [RuntimeCell(RuntimeFeatures.DialectPortability, RuntimeTarget.EfCoreOracle)]
+[RuntimeCell(RuntimeFeatures.UserTrigger, RuntimeTarget.EfCoreOracle)]
 public sealed class DialectPortabilityEfCoreOracleRuntimeTests(OracleContainerFixture fixture)
     : GeneratedEfCoreDialectRuntimeTestsBase,
         IDisposable
@@ -86,6 +88,39 @@ public sealed class DialectPortabilityEfCoreOracleRuntimeTests(OracleContainerFi
             .ToListAsync(Ct);
 
         matched.Should().BeEmpty();
+    }
+
+    /// <summary>Oracle の監査の表（IDENTITY の連番と文字列の entry）</summary>
+    protected override string UserAuditTableDdl =>
+        "CREATE TABLE trigger_audit (seq NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY, entry VARCHAR2(100) NOT NULL)";
+
+    /// <summary>Oracle のトリガーは 1 つで 3 つの操作を受ける（表と列は DDL の引用のまま小文字で書く）</summary>
+    protected override IEnumerable<string> UserAuditTriggerDdl(string table, string key) =>
+        [
+            // INSERTING・DELETING は PL/SQL の述語で SQL の文の中に書けないので、IF で変数へ取ってから INSERT に渡す
+            $"CREATE TRIGGER user_{table}_audit AFTER INSERT OR UPDATE OR DELETE ON {Quote(table)} FOR EACH ROW "
+                + "DECLARE op CHAR(1); k NUMBER; BEGIN "
+                + $"IF INSERTING THEN op := 'I'; k := :NEW.{Quote(key)}; "
+                + $"ELSIF UPDATING THEN op := 'U'; k := :NEW.{Quote(key)}; "
+                + $"ELSE op := 'D'; k := :OLD.{Quote(key)}; END IF; "
+                + $"INSERT INTO trigger_audit (entry) VALUES ('{table}:' || op || ':' || k); END;",
+        ];
+
+    /// <summary>Oracle の文字列の並びはバイト列（NLSSORT の BINARY）で読む</summary>
+    protected override string UserAuditReadSql =>
+        "SELECT LISTAGG(entry, ',') WITHIN GROUP (ORDER BY NLSSORT(entry, 'NLS_SORT=BINARY')) FROM trigger_audit";
+
+    /// <summary>
+    /// 監査の表とトリガーを作る文を、文を分けずに 1 つのコマンドで流す（フィクスチャの実行は <c>;</c> で文を分けるので、
+    /// PL/SQL の本体を持つトリガーを流せない）
+    /// </summary>
+    protected override async Task ExecuteUserTriggerDdlAsync(string statement)
+    {
+        await using var connection = new OracleConnection(fixture.ConnectionString);
+        await connection.OpenAsync(Ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = statement;
+        await command.ExecuteNonQueryAsync(Ct);
     }
 
     public void Dispose() => _provider?.Dispose();

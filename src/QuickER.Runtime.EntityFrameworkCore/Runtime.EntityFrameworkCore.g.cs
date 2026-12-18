@@ -2161,6 +2161,125 @@ public sealed class SqlServerQueryParameterInterceptor : DbCommandInterceptor
 }
 
 /// <summary>
+/// Command interceptor that, on SQL Server, makes <c>ExecuteDelete</c> and <c>ExecuteUpdate</c> return the number of rows their
+/// own statement changed, however many rows the table's triggers write.
+/// </summary>
+/// <remarks>
+/// <para>
+/// EF Core returns the rows-affected count SQL Server reports for the whole command, which also counts the rows written by the
+/// statements of a trigger that does not set <c>NOCOUNT ON</c> (an audit insert, an <c>INSTEAD OF</c> trigger's own write), and
+/// is -1 under <c>SET NOCOUNT ON</c>. The interceptor appends <c>SET @quicker_row_count = @@ROWCOUNT;</c> with an output
+/// parameter to the statement before it runs, and replaces the returned count with that parameter once the command has run.
+/// <c>@@ROWCOUNT</c> right after the statement is the number of rows the statement itself matched, whatever its triggers do.
+/// </para>
+/// <para>
+/// The command still runs through EF Core: cancellation, the command timeout, the execution strategy, and the reporting of a
+/// failure stay EF Core's. A failure of any statement of the command is raised by the command, since nothing is read back as a
+/// result set. When the parameter carries no value (another interceptor suppressed the command), the count is left as it is.
+/// </para>
+/// <para>
+/// Only the commands of <c>ExecuteDelete</c> and <c>ExecuteUpdate</c> are changed. The commands of <c>SaveChanges</c> read
+/// generated values back with a SELECT instead (the generated <c>QuickErDbContext</c> turns the OUTPUT clause off on SQL Server), and
+/// raw SQL (<c>ExecuteSql</c>) is the caller's own statement and is left as it is. Connections of other providers are left
+/// untouched, so the interceptor can be added whatever the provider. <c>AddGeneratedEfCoreRepositories</c> adds it; when building
+/// the options yourself, add <see cref="Instance"/> with <c>AddInterceptors</c>, or <c>ExecuteDelete</c> / <c>ExecuteUpdate</c>
+/// (and the delete and own writes of the EF Core repositories) count the rows the triggers write.
+/// </para>
+/// </remarks>
+public sealed class SqlServerRowCountInterceptor : DbCommandInterceptor
+{
+    /// <summary>The full name of the connection type the interceptor applies to (Microsoft.Data.SqlClient is not referenced).</summary>
+    private const string SqlConnectionTypeName = "Microsoft.Data.SqlClient.SqlConnection";
+
+    /// <summary>The name of the output parameter that carries the statement's own row count.</summary>
+    public const string RowCountParameterName = "@quicker_row_count";
+
+    private SqlServerRowCountInterceptor() { }
+
+    /// <summary>The shared instance (the interceptor holds no state).</summary>
+    public static SqlServerRowCountInterceptor Instance { get; } = new();
+
+    /// <summary>Appends the row count capture to an <c>ExecuteDelete</c> / <c>ExecuteUpdate</c> command before it runs.</summary>
+    public override InterceptionResult<int> NonQueryExecuting(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<int> result
+    )
+    {
+        Capture(command, eventData);
+        return result;
+    }
+
+    /// <summary>Appends the row count capture to an <c>ExecuteDelete</c> / <c>ExecuteUpdate</c> command before it runs.</summary>
+    public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<int> result,
+        CancellationToken cancellationToken = default
+    )
+    {
+        Capture(command, eventData);
+        return ValueTask.FromResult(result);
+    }
+
+    /// <summary>Returns the statement's own row count in place of the count the command reported.</summary>
+    public override int NonQueryExecuted(DbCommand command, CommandExecutedEventData eventData, int result) =>
+        CapturedCount(command, result);
+
+    /// <summary>Returns the statement's own row count in place of the count the command reported.</summary>
+    public override ValueTask<int> NonQueryExecutedAsync(
+        DbCommand command,
+        CommandExecutedEventData eventData,
+        int result,
+        CancellationToken cancellationToken = default
+    ) => ValueTask.FromResult(CapturedCount(command, result));
+
+    /// <summary>Adds the output parameter and the assignment to a bulk command on a SQL Server connection</summary>
+    private static void Capture(DbCommand command, CommandEventData eventData)
+    {
+        if (
+            eventData.CommandSource is not (CommandSource.ExecuteDelete or CommandSource.ExecuteUpdate)
+            || !IsSqlServerConnection(command.Connection)
+            || command.Parameters.Contains(RowCountParameterName)
+        )
+        {
+            return;
+        }
+
+        var rowCount = command.CreateParameter();
+        rowCount.ParameterName = RowCountParameterName;
+        rowCount.DbType = System.Data.DbType.Int32;
+        rowCount.Direction = System.Data.ParameterDirection.Output;
+        command.Parameters.Add(rowCount);
+
+        // @@ROWCOUNT is read by the statement right after the bulk statement, before anything else can reset it
+        var text = command.CommandText.TrimEnd();
+        command.CommandText = (text.EndsWith(';') ? text : text + ";") + "\nSET " + RowCountParameterName + " = @@ROWCOUNT;";
+    }
+
+    /// <summary>The row count the output parameter carries, or the reported count when the parameter has no value</summary>
+    private static int CapturedCount(DbCommand command, int result) =>
+        command.Parameters.Contains(RowCountParameterName)
+        && command.Parameters[RowCountParameterName].Value is int rows
+            ? rows
+            : result;
+
+    /// <summary>Whether the connection is a Microsoft.Data.SqlClient connection (or derives from one).</summary>
+    private static bool IsSqlServerConnection(DbConnection? connection)
+    {
+        for (var type = connection?.GetType(); type is not null; type = type.BaseType)
+        {
+            if (type.FullName == SqlConnectionTypeName)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
+
+/// <summary>
 /// Command interceptor that, on PostgreSQL, binds a time of day compared with a <c>date</c> column as a timestamp, and a
 /// <c>TimeSpan</c> outside the range of a <c>time</c> column as an interval, so that the query answers as C# does.
 /// </summary>

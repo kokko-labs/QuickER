@@ -175,6 +175,21 @@ public sealed class DialectPortabilityEfCoreSqliteRuntimeTests
         count.Should().Be(2);
     }
 
+    /// <summary>SQLite の監査の表（AUTOINCREMENT の連番と文字列の entry）</summary>
+    protected override string UserAuditTableDdl =>
+        "CREATE TABLE trigger_audit (seq INTEGER PRIMARY KEY AUTOINCREMENT, entry TEXT NOT NULL)";
+
+    /// <summary>SQLite のトリガーは 1 つの操作に 1 つ（挿入と更新は NEW、削除は OLD のキーを書く）</summary>
+    protected override IEnumerable<string> UserAuditTriggerDdl(string table, string key) =>
+        new[] { ("INSERT", "NEW"), ("UPDATE", "NEW"), ("DELETE", "OLD") }.Select(t =>
+            $"CREATE TRIGGER user_{table}_{t.Item1} AFTER {t.Item1} ON {table} BEGIN "
+            + $"INSERT INTO trigger_audit (entry) VALUES ('{table}:{t.Item1[0]}:' || {t.Item2}.{key}); END;"
+        );
+
+    /// <summary>SQLite の文字列の並びは序数（BINARY の照合順序）</summary>
+    protected override string UserAuditReadSql =>
+        "SELECT group_concat(entry, ',') FROM (SELECT entry FROM trigger_audit ORDER BY entry)";
+
     public void Dispose()
     {
         _provider?.Dispose();

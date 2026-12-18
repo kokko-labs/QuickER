@@ -523,7 +523,7 @@ EF Core sorts the statements by their dependencies and the in-memory repository 
 On SQL Server the bulk insert runs through `SqlBulkCopy` with `CheckConstraints` always on.
 Foreign key and CHECK constraints are honored, so a row the row-at-a-time `InsertAsync` would reject fails the copy too.
 `SqlBulkCopy` skips those checks unless asked, which would otherwise let a bulk insert write rows the rest of the API refuses.
-Triggers are deliberately not fired, since QuickER's DDL generates none.
+`FireTriggers` is always on too, so the table's insert triggers run as they run for `InsertAsync` (see [Tables with triggers](#tables-with-triggers)).
 `KeepNulls` is always on as well, so a `null` is stored as NULL even in a column with a DEFAULT, as `InsertAsync` stores it.
 The copy times out after the connection string's `Command Timeout` (30 seconds unless it says otherwise).
 
@@ -2334,7 +2334,7 @@ Reload-and-reapply is the honest answer when the two edits can be merged.
   Raw SQL from After (`ExecuteSqlAsync`) reads nothing again, since it may have changed any column: when it writes a row the save wrote, the next save of the same instance reports a conflict, so read the row again before saving it.
   On SQLite, which carries no row version, that next save writes over the columns the hook set.
 - **Every backend follows the same contract.**
-  The QuickER Repository guards the statement with `WHERE ... AND <rowversion> = @original` and reads the new version back through an `OUTPUT` clause.
+  The QuickER Repository guards the statement with `WHERE ... AND <rowversion> = @original` and reads the new version back in the same transaction as the write.
   EF Core uses its own concurrency token (`IsRowVersion()`) and converts `DbUpdateConcurrencyException` into the same exception.
   The in-memory repository emulates the database with a monotonically increasing 8-byte token.
   The HTTP remote client carries the mode in the request and writes back the versions the response returns.
@@ -2346,8 +2346,6 @@ Reload-and-reapply is the honest answer when the two edits can be merged.
   A multi-target build that includes `sqlserver` does share the column with the other dialects, but only the SQL Server engine guards with it (see [Multi-target repositories](#multi-target-repositories-sqlserver--sqlite)).
 - `BulkInsertAsync` uses `SqlBulkCopy`, which cannot return generated values, so the entities keep whatever version they had.
   Re-read them when a later update needs the version.
-- The version is read back through an `OUTPUT` clause, which SQL Server rejects on a table that has a trigger.
-  QuickER's DDL generation never emits triggers, so this only affects tables whose triggers were added outside QuickER.
 - Deleting a row that is already gone is asymmetric between the backends.
   The QuickER Repository tolerates it silently, while a graph save on EF Core reports it as `SaveConflictException`.
   A save with `SaveOptions.RequireAllOperations` reports it as `SaveConflictException` with `Reason` `NotFound` on every backend (see [Requiring every operation](#requiring-every-operation-requirealloperations)).
@@ -2446,6 +2444,38 @@ Generated code then writes those columns again, as ordinary columns.
 Generating for such a DBMS through the CLI's `--provider` or MCP's `provider`, without switching the target DBMS, names the marked columns in a warning (DDL creates ordinary columns and generated code does not write them, so their values are never written).
 The same holds when the QuickER Repository is generated for SQLite (as the only dialect, or locally in a multi-target build with SQL Server as the server): a NOT NULL marked column outside the primary key makes every insert into SQLite fail on NOT NULL.
 Generation names such columns in a warning; make the column nullable in the diagram or give the SQLite column a default value.
+
+## Tables with triggers
+
+QuickER's DDL generation emits no triggers, but the generated repositories write to tables that have triggers added outside QuickER.
+Every write path fires the table's triggers, reports the rows its own statement matched, and reads back the values the database produces as it does without triggers.
+A value a trigger writes into an ordinary column of the row it fires for is stored but does not come back to the entity; read the row again when you need it.
+The in-memory repository has no triggers.
+
+**SQL Server**
+
+- The QuickER Repository reads the new row version back with a `SELECT` after the write instead of an `OUTPUT` clause, which SQL Server rejects on a table with an enabled trigger.
+  A call that commits on its own (`InsertAsync`, `UpdateAsync`) runs the write and the read in one transaction of its own, so no other writer gets between them; a graph save and a call inside a `TransactionScope` read inside that transaction.
+- The QuickER Repository takes the number of rows a write matched from `@@ROWCOUNT` right after its statement.
+  The count SQL Server reports for a command also includes the rows a trigger writes, unless the trigger runs `SET NOCOUNT ON`, so it would make an update or delete of a row that is gone look like it succeeded.
+- `BulkInsertAsync` fires the insert triggers (`SqlBulkCopyOptions.FireTriggers`), as `InsertAsync` does.
+  The trigger runs once for each batch the copy sends, statement by statement rather than row by row, with every row of the batch in `inserted`; QuickER sets no batch size, so that is once for the whole copy.
+  Write a trigger for a set of rows, which is what SQL Server expects of any trigger.
+- On EF Core, the generated `DbContext` turns off the `OUTPUT` clause for every entity type when the provider is SQL Server (the same as `UseSqlOutputClause(false)`), so `SaveChanges` reads the values the database produces with a `SELECT` after the write.
+  For a table without triggers you can turn it on again in `OnModelCreatingPartial`.
+- On EF Core, `SqlServerRowCountInterceptor` makes `ExecuteDelete` and `ExecuteUpdate` report the rows their own statement matched, which `DeleteAsync`, `ExecuteDeleteAsync` and the repository's own writes of changed alternate keys rely on.
+  Without it, the count includes the rows a trigger writes, and a delete of a row that is gone or a write with a stale row version looks like it succeeded.
+  It changes no other command, and connections of other providers are left untouched.
+- `AddGeneratedEfCoreRepositories` adds `SqlServerQueryParameterInterceptor` and `SqlServerRowCountInterceptor` to the DbContext options after your configuration.
+  When you build `DbContextOptions` yourself, without `AddGeneratedEfCoreRepositories`, neither is added: add `SqlServerQueryParameterInterceptor.Instance` and `SqlServerRowCountInterceptor.Instance` with `AddInterceptors`.
+- Raw SQL (`ExecuteSqlAsync` of `ISqlExecutor` and of a save hook's context) returns the count SQL Server reports, which includes the rows a trigger writes unless the trigger runs `SET NOCOUNT ON`.
+  It is left as reported because the SQL is yours: a batch of several statements has no single count of its own, and you choose what it counts.
+  When you need the rows your statement matched, run `SET NOCOUNT ON` in the trigger, or read `@@ROWCOUNT` right after the statement in your SQL.
+
+**SQLite, PostgreSQL, MySQL and Oracle**
+
+The count a statement returns does not include the rows a trigger writes, and the values the database produces are read back as without triggers, so nothing changes on these databases.
+On a synchronised SQLite database, see [How local edits are captured](#how-local-edits-are-captured) for triggers of your own on the synced tables.
 
 ## Value objects (GenerateValueObjects)
 
@@ -3663,6 +3693,22 @@ In the same way, after a synced table is recreated, writes made from outside bef
 **The apply does not run local save hooks.**
 The engine writes the server's rows without going through the repositories, so no local save hook runs for a row a sync brings down.
 Do what those rows need after the sync.
+
+**Triggers of your own on a synced table also fire for the engine's writes.**
+A trigger that writes to a synced table, or changes the row it fires for, does so while the engine writes the rows a sync or a refresh brings down and the rows `SyncLocalTracking.WriteUntrackedAsync` writes.
+Those writes are not recorded, so what such a trigger writes then stays on this device and never reaches the server.
+The engine sets the column `applying` of the state table `quicker_sync_state` to 1 for the length of those writes, and every other write sees 0.
+The column is a stable contract for your triggers: a trigger that should react only to the application's writes checks it in `WHEN`.
+
+```sql
+CREATE TRIGGER items_audit AFTER UPDATE ON items
+WHEN (SELECT applying FROM quicker_sync_state) = 0
+BEGIN
+    INSERT INTO item_audit (item_id, changed_at) VALUES (NEW.id, CURRENT_TIMESTAMP);
+END;
+```
+
+The check that runs as a connection opens replaces only triggers whose names start with `quicker_sync_trg_`, so your own triggers stay in place.
 
 **A table the diagram excludes from sync gets no triggers, and loses the ones an earlier generation left.**
 Each connection that opens checks for triggers named `quicker_sync_trg_…` on those tables and for row states recorded for them, and drops them (see [Excluding tables from sync](#excluding-tables-from-sync)).

@@ -6,6 +6,31 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 ## [Unreleased]
 
+### Breaking changes
+
+#### 生成コード
+
+- **`RowVersionConcurrency.UpdateSql` に引数 `inOwnTransaction` が増えました** — 自分でコミットする呼び出しは、版を読み戻す文を書き込みと同じトランザクションで包みます。自前のコードからこのメソッドを呼んでいるなら、呼び出し側がコミットするトランザクションの中では `false`、それ以外は `true` を渡します
+
+### Added
+
+#### 双方向同期
+
+- **同期するテーブルの利用者のトリガーが、エンジンの書き込みを見分けられるようになりました** — `quicker_sync_state` の列 `applying` は、同期・洗い替えの適用と `WriteUntrackedAsync` の間だけ 1 になる契約です。`WHEN (SELECT applying FROM quicker_sync_state) = 0` で端末の書き込みにだけ動かせます
+
+### Changed
+
+#### 生成コード
+
+- **SQL Server の `BulkInsertAsync` が挿入のトリガーを動かすようになりました** — SqlBulkCopy に `FireTriggers` を付け、`InsertAsync` と同じくトリガーが動きます。トリガーは行ごとでなく一括の 1 回の文に対して 1 回動きます
+
+### Fixed
+
+#### 生成コード
+
+- **トリガーのある SQL Server のテーブルへ QuickER 版 Repository で書けるようになりました** — 版を `OUTPUT` 句でなく同じトランザクションの SELECT で読み戻し、影響行数を `@@ROWCOUNT` で読むので、Msg 334 で断られず、トリガーの書いた行を件数に数えません
+- **トリガーのある SQL Server のテーブルへ EF Core 版 Repository で書けるようになりました** — 生成 DbContext は `OUTPUT` 句を使わず、一括削除・一括更新の件数は `SqlServerRowCountInterceptor` が `@@ROWCOUNT` で読みます。`AddGeneratedEfCoreRepositories` を通さない構成では、このインターセプターも足します
+
 ## [0.9.0] - 2026-12-16
 
 このリリースの要点:

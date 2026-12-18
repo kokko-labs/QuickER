@@ -278,6 +278,7 @@ internal sealed class SyncModelSqlServerServer : ISyncModelServerRole
     private readonly string _masterConnectionString;
     private readonly string _database;
     private readonly string _connectionString;
+    private Func<string, CancellationToken, Task>? _beforeDrop;
 
     private SyncModelSqlServerServer(string masterConnectionString, string database)
     {
@@ -326,14 +327,24 @@ internal sealed class SyncModelSqlServerServer : ISyncModelServerRole
     } = null!;
 
     /// <summary>コンテナに新しいデータベースを作り、図の DDL を当てる</summary>
+    /// <param name="masterConnectionString">コンテナの接続文字列</param>
+    /// <param name="faults">失敗の口</param>
+    /// <param name="ct">取り消し</param>
+    /// <param name="afterSchema">図の DDL の後に 1 文ずつ流す文（利用者のトリガーなど。省くと何も流さない）</param>
+    /// <param name="beforeDrop">データベースを消す前にその接続文字列で呼ぶ処理（省くと何もしない）</param>
     public static async Task<SyncModelSqlServerServer> CreateAsync(
         string masterConnectionString,
         SyncModelFaults faults,
-        CancellationToken ct
+        CancellationToken ct,
+        IReadOnlyList<string>? afterSchema = null,
+        Func<string, CancellationToken, Task>? beforeDrop = null
     )
     {
         var database = "model_" + Guid.NewGuid().ToString("N");
-        var server = new SyncModelSqlServerServer(masterConnectionString, database);
+        var server = new SyncModelSqlServerServer(masterConnectionString, database)
+        {
+            _beforeDrop = beforeDrop,
+        };
 
         await ExecuteAsync(masterConnectionString, $"CREATE DATABASE [{database}]", ct);
         await ExecuteAsync(
@@ -341,6 +352,12 @@ internal sealed class SyncModelSqlServerServer : ISyncModelServerRole
             new SqlServerDdlGenerator().Build(SyncModelFixtureDefinition.Build()),
             ct
         );
+
+        foreach (var statement in afterSchema ?? [])
+        {
+            await ExecuteAsync(server._connectionString, statement, ct);
+        }
+
         await SyncModelSqlServerUniqueValues.VerifyAsync(server._connectionString, ct);
 
         var factory =
@@ -457,16 +474,26 @@ internal sealed class SyncModelSqlServerServer : ISyncModelServerRole
 
     public async ValueTask DisposeAsync()
     {
-        using (var connection = new SqlConnection(_connectionString))
+        try
         {
-            SqlConnection.ClearPool(connection);
+            if (_beforeDrop is { } beforeDrop)
+            {
+                await beforeDrop(_connectionString, CancellationToken.None);
+            }
         }
+        finally
+        {
+            using (var connection = new SqlConnection(_connectionString))
+            {
+                SqlConnection.ClearPool(connection);
+            }
 
-        await ExecuteAsync(
-            _masterConnectionString,
-            $"ALTER DATABASE [{_database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{_database}]",
-            CancellationToken.None
-        );
+            await ExecuteAsync(
+                _masterConnectionString,
+                $"ALTER DATABASE [{_database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{_database}]",
+                CancellationToken.None
+            );
+        }
     }
 
     private static async Task ExecuteAsync(

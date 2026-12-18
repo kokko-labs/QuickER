@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
@@ -428,6 +429,106 @@ public abstract class GeneratedEfCoreDialectRuntimeTestsBase
         alice.Name.Value.Should().Be("Alice");
         alice.Balance!.Value.Should().Be(100m);
         alice.RowState.Should().Be(RowState.Unchanged);
+    }
+
+    // --- 利用者の監査のトリガー（方言ごとの DDL を派生が与える） ---
+
+    /// <summary>監査の表（列 <c>entry</c> に「表:操作の頭文字:キー」を 1 行ずつ書く）を作る文</summary>
+    protected abstract string UserAuditTableDdl { get; }
+
+    /// <summary>表の挿入・更新・削除で、行ごとに監査の表へ 1 行書くトリガーを張る文（1 文ずつ流す）</summary>
+    protected abstract IEnumerable<string> UserAuditTriggerDdl(string table, string key);
+
+    /// <summary>監査の表の <c>entry</c> を値の順（序数）に「,」でつないだ 1 つの値を返す文</summary>
+    protected abstract string UserAuditReadSql { get; }
+
+    /// <summary>監査の表とトリガーを作る文を 1 つ流す（既定は生 SQL の実行器）</summary>
+    protected virtual Task ExecuteUserTriggerDdlAsync(string statement) =>
+        CreateSqlExecutor().ExecuteSqlAsync(statement, cancellationToken: Ct);
+
+    /// <summary>
+    /// 8. 利用者の監査のトリガー（行ごとに監査の表へ 1 行書く）のある表へ、直接の CRUD・グラフ保存・カスケードの一括削除を流し、
+    /// 戻り値がトリガーの書いた行を数えないことと、トリガーが行ごとに 1 回動くことを確かめる
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 区切り db-triggers のトリガーの世界の、EF Core の可搬の生成物の水準。トリガーの DDL は利用者が方言ごとに書くので、
+    /// 派生が <see cref="UserAuditTableDdl"/>・<see cref="UserAuditTriggerDdl"/>・<see cref="UserAuditReadSql"/> で与え、
+    /// 生 SQL の実行器（<see cref="CreateSqlExecutor"/>）で流す。SQL Server の系統は、製品が分岐する所（版の読み戻し・
+    /// <c>@@ROWCOUNT</c>）を持つので、実装先どうしの一致（<c>BackendParitySqlServerRuntimeTests</c> のケース
+    /// <c>user-trigger-sqlserver-*</c>）が受け持つ。
+    /// </para>
+    /// <para>
+    /// カスケードの一括削除は子孫から自分で消す（<c>src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md</c>
+    /// 「カスケードの ExecuteDeleteAsync」）ので、DB の外部キーのカスケードがトリガーを動かさない方言（MySQL）でも、
+    /// 子の削除のトリガーが動く。
+    /// </para>
+    /// </remarks>
+    [Fact(
+        DisplayName = "[Dialect] 8: 監査のトリガーのある表への CRUD・グラフ保存・一括削除の件数がトリガーの行を数えない"
+    )]
+    public async Task UserAuditTriggers_DoNotChangeCounts()
+    {
+        await ResetAndCreateSchemaAsync();
+
+        var sql = CreateSqlExecutor();
+        await ExecuteUserTriggerDdlAsync(UserAuditTableDdl);
+
+        foreach (var (table, key) in new[] { ("customers", "customer_id"), ("orders", "order_id") })
+        {
+            foreach (var statement in UserAuditTriggerDdl(table, key))
+            {
+                await ExecuteUserTriggerDdlAsync(statement);
+            }
+        }
+
+        var customers = CreateCustomerRepository();
+        var orders = CreateOrderRepository();
+
+        await customers.InsertAsync(NewCustomer(1, "Alice"), Ct);
+        await orders.InsertAsync(NewOrder(10, 1, 10m, null), Ct);
+        await orders.InsertAsync(NewOrder(11, 1, 20m, null), Ct);
+
+        var order10 = await orders.GetByIdAsync(OrderIdValue.Create(10), Ct);
+        order10!.Memo = MemoValue.Create("edited");
+        (await orders.UpdateAsync(order10, cancellationToken: Ct)).Should().BeTrue();
+        (await orders.DeleteAsync(OrderIdValue.Create(11), Ct)).Should().BeTrue();
+        (await orders.DeleteAsync(OrderIdValue.Create(99), Ct)).Should().BeFalse();
+
+        var customer = await customers
+            .Query()
+            .Where(c => c.CustomerId == CustomerIdValue.Create(1))
+            .Include(c => c.Orders)
+            .FirstOrDefaultAsync(Ct);
+        customer!.Name = NameValue.Create("Alice Updated");
+        customer.MarkUpdated();
+        var order12 = NewOrder(12, 1, 30m, null);
+        order12.MarkAdded();
+        customer.Orders.Add(order12);
+        (await customers.SaveAsync(customer, cancellationToken: Ct))
+            .Count.Should()
+            .Be(2, "親の更新 1＋子の追加 1（トリガーの書いた行は数えない）");
+
+        (
+            await customers
+                .Query()
+                .Where(c => c.CustomerId == CustomerIdValue.Create(1))
+                .ExecuteDeleteAsync(cascadeDelete: true, cancellationToken: Ct)
+        )
+            .Should()
+            .Be(3, "子 2 件＋親 1 件（トリガーの書いた行は数えない）");
+
+        var audit = await sql.ExecuteScalarSqlAsync<string>(
+            UserAuditReadSql,
+            cancellationToken: Ct
+        );
+        audit
+            .Should()
+            .Be(
+                "customers:D:1,customers:I:1,customers:U:1,orders:D:10,orders:D:11,orders:D:12,"
+                    + "orders:I:10,orders:I:11,orders:I:12,orders:U:10",
+                "トリガーは書いた行ごとに 1 回動く"
+            );
     }
 
     /// <summary>射影 DTO（JOIN + 集計を寛容マップで受ける先）</summary>

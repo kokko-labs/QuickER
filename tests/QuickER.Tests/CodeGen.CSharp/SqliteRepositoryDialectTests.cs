@@ -77,11 +77,12 @@ public class SqliteRepositoryDialectTests
         {
             code.Should().NotContain("FETCH NEXT");
             code.Should().NotContain("OUTPUT INSERTED");
+            code.Should().NotContain("@quicker_row_count");
         }
     }
 
     /// <summary>SQL Server 方言（既定）の生成物に SQLite 依存が漏れないことを検証する（逆方向の排他）</summary>
-    // 残す理由（P3-4b）：SQL Server の SQL の断片（FOR JSON・OUTPUT INSERTED）。構造の表明（型・参照・DDL 適用ヘルパー・SQLite 依存の不在）は行 code-sqlserver-dialect-has-no-sqlite-dependencies へ移した
+    // 残す理由（P3-4b）：SQL Server の SQL の断片（FOR JSON・版の読み戻し）。構造の表明（型・参照・DDL 適用ヘルパー・SQLite 依存の不在）は行 code-sqlserver-dialect-has-no-sqlite-dependencies へ移した
     [Fact]
     public void SqlServerDialect_ShouldNotEmitSqliteDependencies()
     {
@@ -98,8 +99,8 @@ public class SqliteRepositoryDialectTests
 
         // SQL Server 版は FOR JSON を維持
         code.Should().Contain("FOR JSON");
-        // 楽観排他の版返却句（rowversion 列の有無に依らず固定 infra として存在する）
-        code.Should().Contain("OUTPUT INSERTED.");
+        // 楽観排他の版の読み戻し（rowversion 列の有無に依らず固定 infra として存在する）
+        code.Should().Contain("SELECT {RowVersionParameterName} = {rowVersionColumn} FROM");
     }
 
     /// <summary>親（customers）1 対多 子（orders）の関係を持つ、Include 検証用の最小 ER 図</summary>

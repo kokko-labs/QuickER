@@ -741,6 +741,14 @@ public sealed record SyncLocalTrigger(string Name, string TableName, string Sql)
 /// (<c>anchor</c>).
 /// </para>
 /// <para>
+/// The column <c>applying</c> of <c>quicker_sync_state</c> is a stable contract that your own triggers on a synchronised
+/// table may read: the engine sets it to 1 inside the transactions in which it writes rows into the local database (the
+/// rows a sync or a refresh brings down, and the writes of <see cref="WriteUntrackedAsync"/>) and back to 0 before they
+/// end, so every other write sees 0. A trigger that should react only to writes of the application adds
+/// <c>WHEN (SELECT applying FROM quicker_sync_state) = 0</c>. <see cref="Ensure"/> creates and
+/// replaces only triggers whose names start with <see cref="TriggerNamePrefix"/>, so your own triggers stay in place.
+/// </para>
+/// <para>
 /// Each synchronised table gets an insert, an update and a delete trigger, and one trigger per unbounded binary column
 /// the ordinary row transfer leaves out (fired only by an update of that column). The triggers write only the columns
 /// named here, so the engine's columns of <c>quicker_sync_row</c> keep their values across a delete, a re-insert under

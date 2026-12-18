@@ -2410,27 +2410,37 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     /// <summary>Gets the statement that answers whether a row with the given primary key exists (1 or 0), without fetching any column data.</summary>
     public required string ExistsByIdSql { get; init; }
 
-    /// <summary>Gets the INSERT statement.</summary>
+    /// <summary>Gets the INSERT statement{{ if repository_dialect == "sqlserver" }}, which sets its own row count into <c>@quicker_row_count</c>{{ end }}.</summary>
     public required string InsertSql { get; init; }
 
-    /// <summary>Gets the UPDATE statement.</summary>
+    /// <summary>Gets the UPDATE statement{{ if repository_dialect == "sqlserver" }}, which sets its own row count into <c>@quicker_row_count</c>{{ end }}.</summary>
     public required string UpdateSql { get; init; }
 
-    /// <summary>Gets the DELETE statement.</summary>
+    /// <summary>Gets the DELETE statement{{ if repository_dialect == "sqlserver" }}, which sets its own row count into <c>@quicker_row_count</c>{{ end }}.</summary>
     public required string DeleteSql { get; init; }
 {{~ end ~}}
 {{~ if repositories && repository_dialect == "sqlserver" ~}}
 
-    /// <summary>Gets the INSERT statement that returns the row version the database assigned (<c>null</c> when the table has no rowversion column).</summary>
+    /// <summary>Gets the INSERT that reads back the row version the database assigned, in a transaction of its own (<c>null</c> when the table has no rowversion column)</summary>
+    /// <remarks>The version comes back in <c>@quicker_row_version</c>; the batch commits the transaction it opens and restores <c>XACT_ABORT</c> to what the connection had.</remarks>
     public string? InsertReturningSql { get; init; }
 
-    /// <summary>Gets the UPDATE statement guarded by the row version the entity was read with, returning the new row version (<c>null</c> when the table has no rowversion column).</summary>
+    /// <summary>Gets the INSERT that reads back the row version inside the caller's transaction (<c>null</c> when the table has no rowversion column)</summary>
+    public string? InsertReturningEnlistedSql { get; init; }
+
+    /// <summary>Gets the UPDATE guarded by the row version the entity was read with, reading back the new row version in a transaction of its own (<c>null</c> when the table has no rowversion column)</summary>
     public string? UpdateVersionedSql { get; init; }
 
-    /// <summary>Gets the UPDATE statement without the row version guard, returning the new row version (<c>null</c> when the table has no rowversion column). Used by <see cref="ConcurrencyMode.ForceOverwrite"/>.</summary>
+    /// <summary>Gets the guarded UPDATE that reads back the new row version inside the caller's transaction (<c>null</c> when the table has no rowversion column)</summary>
+    public string? UpdateVersionedEnlistedSql { get; init; }
+
+    /// <summary>Gets the UPDATE without the row version guard, reading back the new row version in a transaction of its own (<c>null</c> when the table has no rowversion column). Used by <see cref="ConcurrencyMode.ForceOverwrite"/></summary>
     public string? UpdateForcedSql { get; init; }
 
-    /// <summary>Gets the DELETE statement guarded by the row version the entity was read with (<c>null</c> when the table has no rowversion column).</summary>
+    /// <summary>Gets the unguarded UPDATE that reads back the new row version inside the caller's transaction (<c>null</c> when the table has no rowversion column)</summary>
+    public string? UpdateForcedEnlistedSql { get; init; }
+
+    /// <summary>Gets the DELETE statement guarded by the row version the entity was read with, which sets its own row count into <c>@quicker_row_count</c> (<c>null</c> when the table has no rowversion column)</summary>
     public string? DeleteVersionedSql { get; init; }
 
     /// <summary>Gets the SELECT statement that reads the row version a row holds, by primary key (<c>null</c> when the table has no rowversion column).</summary>
@@ -2591,6 +2601,26 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
                 ? null
                 : EntitySaveMetadata.QuoteIdentifier(GetColumnName(rowVersionProperty));
 {{~ end ~}}
+{{~ if repositories && repository_dialect == "sqlserver" ~}}
+        // The version-returning writes keep the statement's own row count and select the version of that row by its key
+        // (see WriteResults): an INSERT names the key by its own parameter, the UPDATEs by the key parameter of the WHERE
+        string? ReadBackVersion(string write, string keyParameter) =>
+            rowVersionColumn is null
+                ? null
+                : $"{write}{SetRowCount} SELECT {RowVersionParameterName} = {rowVersionColumn} FROM {tableName} WHERE {RowCountParameterName} = 1 AND {keyColumn} = {keyParameter};";
+        var insertReturningSql = ReadBackVersion(
+            $"INSERT INTO {tableName} ({insertColumnList}) VALUES ({insertValueList});",
+            $"@{keyProperty.Name}"
+        );
+        var updateVersionedSql = ReadBackVersion(
+            $"UPDATE {tableName} SET {updateSetClause} WHERE {keyColumn} = {UpdateKeyParameterName} AND {rowVersionColumn} = {OriginalRowVersionParameterName};",
+            UpdateKeyParameterName
+        );
+        var updateForcedSql = ReadBackVersion(
+            $"UPDATE {tableName} SET {updateSetClause} WHERE {keyColumn} = {UpdateKeyParameterName};",
+            UpdateKeyParameterName
+        );
+{{~ end ~}}
         var cascades = allProperties
             .Select(property =>
                 (property, attribute: NavigationAttribute(property))
@@ -2653,29 +2683,31 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
             SelectByIdSql = $"SELECT {columnList} FROM {tableName} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id;",
             ExistsByIdSql =
                 $"SELECT CASE WHEN EXISTS (SELECT 1 FROM {tableName} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id) THEN 1 ELSE 0 END;",
+{{~ if repository_dialect == "sqlserver" ~}}
+            InsertSql =
+                $"INSERT INTO {tableName} ({insertColumnList}) VALUES ({insertValueList});{SetRowCount}",
+            UpdateSql =
+                $"UPDATE {tableName} SET {updateSetClause} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = {UpdateKeyParameterName};{SetRowCount}",
+            DeleteSql = $"DELETE FROM {tableName} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id;{SetRowCount}",
+{{~ else ~}}
             InsertSql =
                 $"INSERT INTO {tableName} ({insertColumnList}) VALUES ({insertValueList});",
             UpdateSql =
                 $"UPDATE {tableName} SET {updateSetClause} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = {UpdateKeyParameterName};",
             DeleteSql = $"DELETE FROM {tableName} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id;",
 {{~ end ~}}
+{{~ end ~}}
 {{~ if repositories && repository_dialect == "sqlserver" ~}}
-            InsertReturningSql =
-                rowVersionColumn is null
-                    ? null
-                    : $"INSERT INTO {tableName} ({insertColumnList}) OUTPUT INSERTED.{rowVersionColumn} VALUES ({insertValueList});",
-            UpdateVersionedSql =
-                rowVersionColumn is null
-                    ? null
-                    : $"UPDATE {tableName} SET {updateSetClause} OUTPUT INSERTED.{rowVersionColumn} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = {UpdateKeyParameterName} AND {rowVersionColumn} = {OriginalRowVersionParameterName};",
-            UpdateForcedSql =
-                rowVersionColumn is null
-                    ? null
-                    : $"UPDATE {tableName} SET {updateSetClause} OUTPUT INSERTED.{rowVersionColumn} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = {UpdateKeyParameterName};",
+            InsertReturningSql = InOwnTransaction(insertReturningSql),
+            InsertReturningEnlistedSql = insertReturningSql,
+            UpdateVersionedSql = InOwnTransaction(updateVersionedSql),
+            UpdateVersionedEnlistedSql = updateVersionedSql,
+            UpdateForcedSql = InOwnTransaction(updateForcedSql),
+            UpdateForcedEnlistedSql = updateForcedSql,
             DeleteVersionedSql =
                 rowVersionColumn is null
                     ? null
-                    : $"DELETE FROM {tableName} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id AND {rowVersionColumn} = {OriginalRowVersionParameterName};",
+                    : $"DELETE FROM {tableName} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id AND {rowVersionColumn} = {OriginalRowVersionParameterName};{SetRowCount}",
             SelectRowVersionByIdSql =
                 rowVersionColumn is null
                     ? null
@@ -3511,6 +3543,36 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     /// </para>
     /// </remarks>
     private const string OriginalRowVersionParameterName = "@original_row_version";
+
+    /// <summary>The output parameter of a write's own row count (<see cref="WriteResults.RowCountParameterName"/>)</summary>
+    private const string RowCountParameterName = WriteResults.RowCountParameterName;
+
+    /// <summary>The output parameter of the row version read back after a write (<see cref="WriteResults.RowVersionParameterName"/>)</summary>
+    private const string RowVersionParameterName = WriteResults.RowVersionParameterName;
+
+    /// <summary>The statement that ends every write whose row count is read, keeping the count of the write alone (not of what its triggers changed)</summary>
+    private const string SetRowCount = $" SET {RowCountParameterName} = @@ROWCOUNT;";
+
+    /// <summary>Wraps a version-returning write in a transaction of its own, so that the read-back sees the row while this write still holds its lock</summary>
+    /// <param name="statements">The write and its read-back (<c>null</c> when the table has no rowversion column).</param>
+    /// <remarks>
+    /// <para>
+    /// <c>XACT_ABORT</c> is turned on so that no failure, including one TRY ... CATCH cannot catch, leaves the transaction
+    /// open, and is put back to what the connection had on both exits of the batch. A cancellation or timeout ends the
+    /// batch before either exit; the database rolls the transaction back then, and the pool resets the connection before
+    /// lending it again.
+    /// </para>
+    /// <para>
+    /// A write that runs in a transaction it does not commit (an ambient transaction, the transaction of a graph save) runs
+    /// the statements unwrapped: that transaction already holds the lock to its end.
+    /// </para>
+    /// </remarks>
+    private static string? InOwnTransaction(string? statements) =>
+        statements is null
+            ? null
+            : "DECLARE @quicker_xact_abort int = @@OPTIONS & 16384; SET XACT_ABORT ON; BEGIN TRY BEGIN TRANSACTION; "
+                + statements
+                + " COMMIT TRANSACTION; END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION; IF @quicker_xact_abort = 0 SET XACT_ABORT OFF; THROW; END CATCH; IF @quicker_xact_abort = 0 SET XACT_ABORT OFF;";
 
     /// <summary>Binds the row version the entity was read with to the @original_row_version parameter (the optimistic concurrency guard of UPDATE / DELETE).</summary>
     /// <remarks>
@@ -4714,10 +4776,17 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
 {{ infra_visibility }} static class RowVersionConcurrency
 {
     /// <summary>Selects the UPDATE statement for the given mode (the version guard applies to <see cref="ConcurrencyMode.Optimistic"/> only).</summary>
-    public static string UpdateSql(EntitySaveMetadata metadata, ConcurrencyMode mode) =>
-        mode == ConcurrencyMode.Optimistic
-            ? metadata.UpdateVersionedSql!
-            : metadata.UpdateForcedSql!;
+    /// <param name="metadata">The metadata of the entity's type.</param>
+    /// <param name="mode">The concurrency mode.</param>
+    /// <param name="inOwnTransaction">Whether the statement opens and commits a transaction of its own (false inside a transaction the caller commits).</param>
+    public static string UpdateSql(EntitySaveMetadata metadata, ConcurrencyMode mode, bool inOwnTransaction) =>
+        (mode == ConcurrencyMode.Optimistic, inOwnTransaction) switch
+        {
+            (true, true) => metadata.UpdateVersionedSql!,
+            (true, false) => metadata.UpdateVersionedEnlistedSql!,
+            (false, true) => metadata.UpdateForcedSql!,
+            (false, false) => metadata.UpdateForcedEnlistedSql!,
+        };
 
     /// <summary>Binds the UPDATE parameters, adding the version guard parameter for <see cref="ConcurrencyMode.Optimistic"/>.</summary>
     public static void BindUpdate(
@@ -5173,7 +5242,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
             // The INSERT returns the version the database generated; it is written back to the entity after the commit
             var version = await ExecuteReturningAsync(
                 entity,
-                meta => meta.InsertReturningSql!,
+                meta => meta.InsertReturningEnlistedSql!,
                 static (meta, command, e) => meta.BindInsertParameters(command, e),
                 connection,
                 transaction,
@@ -5276,7 +5345,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
             // The guarded UPDATE returns the version the database generated; a null result means it matched no row
             var version = await ExecuteReturningAsync(
                 entity,
-                meta => RowVersionConcurrency.UpdateSql(meta, mode),
+                meta => RowVersionConcurrency.UpdateSql(meta, mode, inOwnTransaction: false),
                 (meta, command, e) => RowVersionConcurrency.BindUpdate(meta, command, e, mode),
                 connection,
                 transaction,
@@ -5355,7 +5424,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     }
 {{~ if repository_dialect == "sqlserver" ~}}
 
-    /// <summary>Executes a statement whose OUTPUT clause returns a single value, yielding <c>null</c> when it matched no row.</summary>
+    /// <summary>Executes a write that reads back the row version inside the save's transaction, yielding <c>null</c> when it matched no row.</summary>
     private static async Task<object?> ExecuteReturningAsync(
         EntityBaseCore entity,
         Func<EntitySaveMetadata, string> sqlSelector,
@@ -5369,7 +5438,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
 
         await using var command = new {{ sql_command_type }}(sqlSelector(metadata), connection, transaction);
         bind(metadata, command, entity);
-        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return await WriteResults.ExecuteVersionAsync(command, cancellationToken).ConfigureAwait(false);
     }
 {{~ end ~}}
 
@@ -5386,7 +5455,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
 
         await using var command = new {{ sql_command_type }}(sqlSelector(metadata), connection, transaction);
         bind(metadata, command, entity);
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        return await {{ if repository_dialect == "sqlserver" }}WriteResults.ExecuteCountAsync(command, cancellationToken){{ else }}command.ExecuteNonQueryAsync(cancellationToken){{ end }}.ConfigureAwait(false);
     }
 {{~ end ~}}
 }

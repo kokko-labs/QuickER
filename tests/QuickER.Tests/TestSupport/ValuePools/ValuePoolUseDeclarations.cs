@@ -794,6 +794,10 @@ public static class ValuePoolUseDeclarations
             "入口（直接・GUI・CLI・MCP）と出力先のファイルの形（拡張子・既にあるファイルの 1 行目）を受け、図の型と名前は DDL の生成器の表（Dialect/DdlText）が受ける。DB の比較・束縛の分岐へ値の端を渡さない"
         ),
         ValuePoolSubject.NotReceiving(
+            "table:SqlServerTriggerCommands",
+            "書き込みの経路（SaveChanges の挿入・更新・ExecuteDelete・ExecuteUpdate・生 SQL）とプロバイダとインターセプターの有無を受け、書く行はコマンドを作るための代表の値（gadget の番号 1 と名前）で、値の端の水準を選ばない。コマンドは DB へ届かない"
+        ),
+        ValuePoolSubject.NotReceiving(
             "table:StringMatchGuard",
             "述語の形（短絡・条件演算子・多重定義）とパターンが null かどうかを受け、ガードが投げるかを C# と比べるだけで、DB の比較・束縛の分岐へ値の端を渡さない"
         ),

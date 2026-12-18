@@ -16,6 +16,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 [Collection(PostgreSqlContainerCollection.Name)]
 [Trait("RequiresDocker", "true")]
 [RuntimeCell(RuntimeFeatures.DialectPortability, RuntimeTarget.EfCorePostgreSql)]
+[RuntimeCell(RuntimeFeatures.UserTrigger, RuntimeTarget.EfCorePostgreSql)]
 public sealed class DialectPortabilityEfCorePostgreSqlRuntimeTests(
     PostgreSqlContainerFixture fixture
 ) : GeneratedEfCoreDialectRuntimeTestsBase, IDisposable
@@ -54,6 +55,24 @@ public sealed class DialectPortabilityEfCorePostgreSqlRuntimeTests(
 
     /// <summary>PostgreSQL（Npgsql）は @ プレフィックスのプレースホルダを用いる</summary>
     protected override string Param(string name) => $"@{name}";
+
+    /// <summary>PostgreSQL の監査の表（serial の連番と文字列の entry）</summary>
+    protected override string UserAuditTableDdl =>
+        "CREATE TABLE trigger_audit (seq serial PRIMARY KEY, entry text NOT NULL)";
+
+    /// <summary>PostgreSQL のトリガーは関数を呼ぶ（TG_OP の頭文字と、削除は OLD・ほかは NEW のキーを書く）</summary>
+    protected override IEnumerable<string> UserAuditTriggerDdl(string table, string key) =>
+        [
+            $"CREATE FUNCTION user_{table}_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
+                + $"INSERT INTO trigger_audit (entry) VALUES ('{table}:' || left(TG_OP, 1) || ':' || "
+                + $"CASE WHEN TG_OP = 'DELETE' THEN OLD.{key} ELSE NEW.{key} END); RETURN NULL; END $$",
+            $"CREATE TRIGGER user_{table}_audit AFTER INSERT OR UPDATE OR DELETE ON {table} "
+                + $"FOR EACH ROW EXECUTE FUNCTION user_{table}_audit()",
+        ];
+
+    /// <summary>PostgreSQL の文字列の並びは照合順序 C（序数）で読む</summary>
+    protected override string UserAuditReadSql =>
+        "SELECT string_agg(entry, ',' ORDER BY entry COLLATE \"C\") FROM trigger_audit";
 
     public void Dispose() => _provider?.Dispose();
 }

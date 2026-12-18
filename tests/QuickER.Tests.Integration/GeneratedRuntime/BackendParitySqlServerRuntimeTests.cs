@@ -57,6 +57,18 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 [RuntimeCell(RuntimeFeatures.GraphSave, RuntimeTarget.AdoSqlServer)]
 [RuntimeCell(RuntimeFeatures.ReferenceCheck, RuntimeTarget.AdoSqlServer)]
 [RuntimeCell(RuntimeFeatures.ReferenceCheck, RuntimeTarget.EfCoreSqlServer)]
+[RuntimeCell(RuntimeFeatures.UserTrigger, RuntimeTarget.AdoSqlServer)]
+[RuntimeCell(RuntimeFeatures.UserTrigger, RuntimeTarget.EfCoreSqlServer)]
+[RuntimeCell(
+    RuntimeFeatures.UserTrigger,
+    RuntimeTarget.Remote,
+    Server = RuntimeTarget.AdoSqlServer
+)]
+[RuntimeCell(
+    RuntimeFeatures.UserTrigger,
+    RuntimeTarget.Remote,
+    Server = RuntimeTarget.EfCoreSqlServer
+)]
 public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContainerFixture fixture)
     : IAsyncLifetime
 {
@@ -200,6 +212,11 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
         foreach (var keyShapeCase in SqlServerKeyShapeCase.All)
         {
             cases.Add(keyShapeCase.Name);
+        }
+
+        foreach (var triggerCase in SqlServerTriggerCase.All)
+        {
+            cases.Add(triggerCase.Name);
         }
 
         return cases;
@@ -512,6 +529,12 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             baseline.Should().Equal(KeyShapeExpectedLines(expectedKeyShape), report);
         }
 
+        // トリガーのケースも、基準の行の値を固定する（種類と形から組み立てる）
+        if (SqlServerTriggerCase.Find(name) is { } expectedTrigger)
+        {
+            baseline.Should().Equal(TriggerExpectedLines(expectedTrigger), report);
+        }
+
         // 受け入れた差のケースは、EF Core とリモート（EF Core のサーバー）の値も固定する
         if (ExpectedEfCoreLines.TryGetValue(name, out var expectedEfCore))
         {
@@ -567,6 +590,8 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
                 keyShapeCase,
                 server == RemoteServer.EfCore ? KeyShapeHost.RemoteEfCore : KeyShapeHost.RemoteAdo
             )
+        : SqlServerTriggerCase.Find(name) is { RunsOnRemote: true } triggerCase
+            ? await TriggerAsync(triggerCase, efCore: true, server)
         : null;
 
     /// <summary>リモートのサーバーが持つ Repository</summary>
@@ -622,6 +647,13 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "[Parity/SqlServer] キーと表名の形と面の組",
             cases,
             SqlServerKeyShapeCase.All.Select(keyShapeCase => keyShapeCase.Name)
+        );
+
+        // トリガーの種類と手の形の組も、どれもケースとして流れる
+        CoverageGuard.ContainsAll(
+            "[Parity/SqlServer] トリガーの種類と手の形の組",
+            cases,
+            SqlServerTriggerCase.All.Select(triggerCase => triggerCase.Name)
         );
     }
 
@@ -1077,6 +1109,10 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             _ when HandoffCase.Find(name) is { } handoffCase => await HandoffAsync(
                 efCore,
                 handoffCase
+            ),
+            _ when SqlServerTriggerCase.Find(name) is { } triggerCase => await TriggerAsync(
+                triggerCase,
+                efCore
             ),
             _ => throw new ArgumentOutOfRangeException(nameof(name)),
         };

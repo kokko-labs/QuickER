@@ -31,10 +31,10 @@ SQL Server 方言エンジン（QuickER 版 Repository の ADO 実装）の固�
 
 `BulkInsertAsync` の共通の契約は `src/QuickER.Runtime/CLAUDE.md`「BulkInsert の契約」。
 
-- `SqlBulkCopyOptions.CheckConstraints` を常時付ける。既定では FK / CHECK が検査されず、行単位 INSERT が弾く行を一括追加だけが通す非対称になる。`FireTriggers` は付けない（QuickER の DDL はトリガー非生成）。
+- `SqlBulkCopyOptions.CheckConstraints` を常時付ける。既定では FK / CHECK が検査されず、行単位 INSERT が弾く行を一括追加だけが通す非対称になる。同じ理由で `FireTriggers` も常時付ける（表の INSERT のトリガーが、行単位 INSERT と同じに、送る塊ごとに 1 回動く）。外すと、一括追加だけが監査・書き換えのトリガーを素通りする。
 - `KeepNulls` も常時付ける。外すと、DEFAULT のある列へ null を一括追加したときだけ既定値が入る（行単位 INSERT は NULL）。
 - `BulkCopyTimeout` は接続の `CommandTimeout`（接続文字列の `Command Timeout`・既定 30）を渡す。外すと接続文字列の値が届かず、常に 30 秒で打ち切られる。
-- ガード：`CrudParityAdoSqlServerRuntimeTests` の `BulkInsert_NullIntoColumnWithDefault_StoresNull` / `BulkInsert_FollowsConnectionStringCommandTimeout`（Docker）。mutation 実証済み。
+- ガード：`CrudParityAdoSqlServerRuntimeTests` の `BulkInsert_NullIntoColumnWithDefault_StoresNull` / `BulkInsert_FollowsConnectionStringCommandTimeout`（Docker）。mutation 実証済み。`FireTriggers` は `BackendParitySqlServerRuntimeTests` のケース `user-trigger-sqlserver-*-bulk`（Docker）が受け持つ（外すと after-audit・after-rewrite・statement-log・instead-of の bulk の 4 本が赤＝mutation 実証済み）。
 - 列の対応付け（`ColumnMappings.Add`）は、名前が `[` で始まる列だけを `[` と `]` でもう一度包んで元と宛先の両方に渡す。SqlBulkCopy は `[` で始まる名前を引用とみなして最初と最後の 1 文字を外し、`]]` は畳まないので、包まないと `[memo` が `memo` になって対応付けが外れ、一括挿入が失敗する（4XB3）。ほかの名前（`x]y`・`group`）はそのまま渡す。ガード：`table:TranslatorParityPredicates`（行 `ordering-probe-id-include-bulk-inserted-memo`・`wide-probes-bulk-inserted`）。
 
 ### SqlBulkCopy へ渡す値をサーバーの形へ合わせる
@@ -48,14 +48,16 @@ SQL Server 方言エンジン（QuickER 版 Repository の ADO 実装）の固�
 - パラメータの束縛（`AddColumnParameter`）は Precision のある列にだけ Scale を当てる。日時の列に Scale を当てると SqlClient が送る前に値を切る（mutation で確かめた）。
 - ガード：`GeneratedRuntime/ParityValuesSqlServer`（`BackendParitySqlServerValueRuntimeTests`＝QuickER 版と EF Core 版の 5 つの書く経路の値の往復・docs の写しの期待・Docker）・`DialectTypeTableTests`（行 `map-sqlserver-fractional-seconds-scale-*` と行列の項目 `frac`）。mutation 実証済み。
 
-## 行バージョンの OUTPUT と版の回収
+## 行バージョンの読み戻しと版の回収
 
 楽観排他の共通の骨格は `src/QuickER.Runtime/CLAUDE.md`「rowversion による楽観排他」。
 
-- QuickER 版 ADO の版チェックは `sqlserver` 方言のみ。`WHERE ... AND [row_ver] = @original` と `OUTPUT INSERTED` で版を回収する。
+- QuickER 版 ADO の版チェックは `sqlserver` 方言のみ。`WHERE ... AND [row_ver] = @original` で書き、版は `OUTPUT` 句でなく、書き込みの後の `SELECT @quicker_row_version = 版 FROM 表 WHERE @quicker_row_count = 1 AND キー = …` で同じトランザクションの中で読み戻す。`OUTPUT` 句（INTO なし）はトリガーのある表で Msg 334 で断られる。
+- 書き込みの文の結果は出力パラメータ `@quicker_row_count`（`SET @quicker_row_count = @@ROWCOUNT`＝自分の文の行数）と `@quicker_row_version` に書き、`ExecuteNonQuery` で流してパラメータから読む（固定の型 `WriteResults`）。`RecordsAffected` はトリガーの書いた行まで数え（NOCOUNT が無いとき）、結果の行を読む形はバッチの後ろの COMMIT・CATCH の失敗を報告しないことがあるため。直接の CRUD・グラフ保存・一括削除（カスケードの各文）・無制限バイナリ列の 2 つの UPDATE が通す。
+- 版を返す 3 つの文（挿入・版の更新・強制の更新）は、自分でコミットする呼び出し（`DirectWriteOutcome.OpenAsync` が真）では `XACT_ABORT` を立てた `BEGIN TRY … COMMIT … END TRY BEGIN CATCH ROLLBACK; THROW; END CATCH` で包み、呼び出し前の `XACT_ABORT` を両方の出口で戻す。外のトランザクションの中の呼び出しとグラフ保存は包まない版（`*EnlistedSql`）を使う。選ぶのは `RowVersionConcurrency.UpdateSql` の引数 `inOwnTransaction`。包まないと、自動コミットの書き込みの後の読み戻しの前に、ほかの書き手が版を進めうる。
 - 回収した版は `RowVersionCollector` がコミット後に適用する。ロールバック時に幻の版を残さないため。
 - UPDATE が 0 件のときは `RowVersionConcurrency.RowExistsAsync` で実在確認し、「行なし」と「版が古い」を分ける。問いは存在の有無だけなので、専用の `EntitySaveMetadata.ExistsByIdSql`（`SELECT CASE WHEN EXISTS (SELECT 1 …) THEN 1 ELSE 0 END`）を使う（全列 SELECT して捨てない）。
-- ガード：`ConcurrencyAdoSqlServerRuntimeTests`（Docker）。
+- ガード：`ConcurrencyAdoSqlServerRuntimeTests`（Docker）・`UpdateSqlWithoutAssignableColumnsTests`（文の形の表＝包む版と包まない版の 3 組と版の削除を完全一致で固定。包みを外す・読み戻しで `@@ROWCOUNT` をもう一度読む・`@quicker_row_count = 1` の守りを外す、の各腕で赤＝mutation 実証済み）。トリガーのある表への実 DB の振る舞い（2 回目の `@@ROWCOUNT`・行の無い更新で別の行の版を読まない・SqlBulkCopy の FireTriggers）は、実装先どうしの一致のトリガーの世界（`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.md`「決まった形のシナリオ」）の SQL Server の系統（`BackendParitySqlServerRuntimeTests` のケース `user-trigger-sqlserver-*`・Docker）と、同期のサーバーの業務の表にトリガーを張った `SyncSupportAdoSqlServerTriggerRuntimeTests`（Docker）が受け持つ。mutation 実証済み（版を返す 3 つの文に `OUTPUT INSERTED` を戻すと、トリガーのある 4 種類の direct・graph・alternate-key と同期の 20 本が赤〔Msg 334〕。件数を出力パラメータでなく `ExecuteNonQuery` の戻り値で読むと、statement-log の direct・graph、after-audit の graph、bulk の 3 種類〔ExecuteDelete の件数〕と、同期の 4 本が赤）。
 
 ## 無制限バイナリ列のストリーミング
 

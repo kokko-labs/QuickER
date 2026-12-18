@@ -307,6 +307,14 @@ EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、
 - 判別できないプロバイダは ESCAPE を書き、書かないのは Npgsql だけ。基底の `[Dialect] 2c`（空文字列）は `IS NOT NULL` のガードではない（空文字列ではその判定が SQL から消える）。
 - ガード：`QueryFixtureEfCoreLikePatternTests`（派生の DbContext で `IsUnicode(false)` にした列・プロバイダ名の表）、`ValueObjectStringMatchEfCoreSqliteRuntimeTests` の受け手のケース、`DialectPortabilityEfCoreOracleRuntimeTests` の null のパターンのケース。mutation 実証済み。
 
+## トリガーのある SQL Server の表への書き込み
+
+- 生成 DbContext の `OnModelCreating` は、`Database.ProviderName` が SQL Server のときだけ、`OnModelCreatingPartial` の前に全部のエンティティの型へ注釈 `SqlServer:UseSqlOutputClause = false`（定数 `SqlOutputClauseAnnotation`・SqlServer の EF のパッケージは参照しない）を付ける。SaveChanges は DB が作った値（版・採番）を `OUTPUT` 句でなく書き込みの後の SELECT で読み、トリガーのある表で Msg 334 で断られない。利用者は `OnModelCreatingPartial` で表ごとに戻せる（docs の「トリガーのある表」）。
+- 公開の `SqlServerRowCountInterceptor`（`Instance`）は、SqlClient の接続の ExecuteDelete・ExecuteUpdate のコマンドだけに出力パラメータ `@quicker_row_count` と `;\nSET @quicker_row_count = @@ROWCOUNT;` を足し、実行の後に戻り値をその値へ差し替える（値が無ければ報告された行数のまま）。実行は EF Core のまま（取り消し・時間切れ・実行戦略を変えない）。SaveChanges・生 SQL（`ExecuteSql`＝利用者の SQL）・SQL Server でない接続は触らない。外すと、NOCOUNT の無いトリガーの書いた行まで一括削除・一括更新の件数に数える。
+- 登録は `AddGeneratedEfCoreRepositories` が `SqlServerQueryParameterInterceptor` の後に足す（前のインターセプターが元の文を読む）。DbContext を自分で組む利用者は両方の `Instance` を足す（docs）。
+- 利用者の生 SQL（`ExecuteSqlAsync`）の件数はトリガーの行を含みうるまま変えない。利用者の文の形（複数の文・自前の `SET NOCOUNT`）を書き換えると意味が変わるため（docs に回避を書いた）。
+- ガード：`table:SqlServerTriggerCommands`（DB を使わない行の表＝SaveChanges の版つきの挿入・更新に OUTPUT が無い・ExecuteDelete と ExecuteUpdate が自分の行数を返す・値の無いときは報告された行数・インターセプターなしと生 SQL と SQLite は変えない）・`SqliteBusyTimeoutInterceptorTests.GeneratedRegistration_AddsInterceptorAfterConfigure`（登録の並び）。mutation 実証済み（注釈を外す・登録を外す・接続の判定を外す・由来の判定を外す・戻り値を差し替えない・値が無いときに 0 を返す、の各腕で赤）。実 SQL Server の振る舞いは、実装先どうしの一致のトリガーの世界の SQL Server の系統（`BackendParitySqlServerRuntimeTests` のケース `user-trigger-sqlserver-*`・Docker）が受け持つ（注釈のループを外すと、トリガーのある 4 種類の全部の形〔一括挿入も SaveChanges を通るので bulk も〕が Msg 334 で赤。生成の登録から `SqlServerRowCountInterceptor` を外すと、after-audit・instead-of・statement-log の bulk と statement-log の direct が赤＝mutation 実証済み）。EF Core の SQLite・PostgreSQL・MySQL・Oracle の可搬の生成物は `GeneratedEfCoreDialectRuntimeTestsBase.UserAuditTriggers_DoNotChangeCounts`（方言の派生・SQLite のほかは Docker）が受け持つ。
+
 ## 主キーの引き当て・生 SQL・タイムアウト
 
 - 主キーで引く操作（`GetByIdAsync` / `DeleteAsync`）のキーは、保持オブジェクトのメンバー参照で式木へ渡す（`BuildKeyPredicate` の `KeyHolder`）。定数で渡すと EF Core が SQL へリテラルで書き込み、キーの値ごとにクエリのコンパイルと DB のプランが増える。ガード：`CrudParityEfCoreSqliteKeyParameterRuntimeTests`。

@@ -14,6 +14,14 @@ internal static class SyncModelNotGenerated
 
     private const string Random = "`SyncModel/Random`";
 
+    /// <summary>サーバーの業務の表の書き換えと INSTEAD OF のトリガーを作らない形の根拠の範囲（転送と行の出どころの全部を確かめた箱）</summary>
+    private static readonly EvidenceScope ServerTriggerScope = EvidenceScope.All(
+        ScopeBox.Of(
+            ("transport", ["Direct", "Http", "SqlServer", "SqlServerHttp"]),
+            ("row-origin", ["downloaded", "discarded-read-by-key", "unsent", "engine-written"])
+        )
+    );
+
     /// <summary>宣言</summary>
     public static NotGeneratedDeclaration Declaration { get; } =
         new(
@@ -31,6 +39,24 @@ internal static class SyncModelNotGenerated
                         Random
                     )
                     .InCells(Sync, "AdoSqlServer", "AdoSqlite", "Remote"),
+                NotGenerated
+                    .Accepted(
+                        "server-rewrite-triggers",
+                        "サーバーの業務の表の、書いた行を書き換える利用者のトリガー",
+                        "書き換えると、サーバーの行が書き手の書いた値と変わり、同期のモデルの収束と消失なしの期待（最終値は誰かが書いた値）が成り立たない。トリガーの世界の同期（SyncSupportAdoSqlServerTriggerRuntimeTests）は行ごとと文ごとの監査のトリガーだけを張る。書き換えた行の版の読み戻し（保存し直しが競合にならない）と件数は、生成の SQL Server の Repository の実装先どうしの一致が持つ。転送：SqlServer と SqlServerHttp のサーバー役の書き込みは同じ生成の SQL Server の Repository の文で、Direct と Http の SQLite の代役の書き込みは生成の SQLite の Repository の文（書き換えのトリガーの下の SQLite の書き込みは BackendParityScenarios のシナリオ user-trigger-after-rewrite-* が持つ）。行の出どころ：サーバーへの書き込みの文は端末の行の出どころを読まない",
+                        "`BackendParitySqlServerRuntimeTests`（ケース `user-trigger-sqlserver-after-rewrite-direct`・`user-trigger-sqlserver-after-rewrite-graph`・`user-trigger-sqlserver-after-rewrite-bulk`・`user-trigger-sqlserver-after-rewrite-alternate-key`）"
+                    )
+                    .InCells(Sync, "AdoSqlServer")
+                    .Within(ServerTriggerScope),
+                NotGenerated
+                    .Accepted(
+                        "server-instead-of-triggers",
+                        "サーバーの業務の表の INSTEAD OF のトリガー",
+                        "INSTEAD OF のトリガーは表ごとに列を名指しして文を流し直す DDL が要り（rowversion の列は書けない）、行ごとと文ごとの監査のトリガーのように 6 つの表へ同じ DDL で張れない。同期のサーバーの書き込みは生成の SQL Server の Repository（同期のモデルのサーバー役はその包み）を通るので、INSTEAD OF の下の版の読み戻しと件数は、同じ生成の SQL を流す実装先どうしの一致が持つ。転送：SqlServer と SqlServerHttp のサーバー役の書き込みは同じ生成の SQL Server の Repository の文で、Direct と Http の SQLite の代役では、SQLite が INSTEAD OF のトリガーをビューにしか張れないので業務の表に起こり得ない。行の出どころ：サーバーへの書き込みの文は端末の行の出どころを読まない",
+                        "`BackendParitySqlServerRuntimeTests`（ケース `user-trigger-sqlserver-instead-of-direct`・`user-trigger-sqlserver-instead-of-graph`・`user-trigger-sqlserver-instead-of-bulk`）"
+                    )
+                    .InCells(Sync, "AdoSqlServer")
+                    .Within(ServerTriggerScope),
                 NotGenerated
                     .Accepted(
                         "null-unique-values",

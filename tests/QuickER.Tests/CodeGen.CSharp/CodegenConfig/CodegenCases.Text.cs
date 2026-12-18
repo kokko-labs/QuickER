@@ -5142,6 +5142,9 @@ internal static partial class CodegenCases
                         "UpdateVersionedSql",
                         "UpdateForcedSql",
                         "DeleteVersionedSql",
+                        "InsertReturningEnlistedSql",
+                        "UpdateVersionedEnlistedSql",
+                        "UpdateForcedEnlistedSql",
                     }.Select(name =>
                         Member(
                             "EntitySaveMetadata",

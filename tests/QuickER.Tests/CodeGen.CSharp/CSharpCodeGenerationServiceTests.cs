@@ -413,13 +413,13 @@ public class CSharpCodeGenerationServiceTests
         content
             .Should()
             .Contain(
-                "$\"UPDATE {tableName} SET {updateSetClause} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = {UpdateKeyParameterName};\""
+                "$\"UPDATE {tableName} SET {updateSetClause} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = {UpdateKeyParameterName};{SetRowCount}\""
             )
             .And.Contain("private const string UpdateKeyParameterName = \"@key_id\";");
         content
             .Should()
             .Contain(
-                "DeleteSql = $\"DELETE FROM {tableName} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id;\""
+                "DeleteSql = $\"DELETE FROM {tableName} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id;{SetRowCount}\""
             );
     }
 
@@ -839,7 +839,11 @@ public class CSharpCodeGenerationServiceTests
         result.HasErrors.Should().BeFalse();
         var content = result.Files[0].Content;
         // 非カスケードはセットベースの DELETE
-        content.Should().Contain("$\"DELETE FROM {TableName}{whereClause};\"");
+        content
+            .Should()
+            .Contain(
+                "$\"DELETE FROM {TableName}{whereClause}; SET @quicker_row_count = @@ROWCOUNT;\""
+            );
         // 列名は名前に含まれる ] を二重化する共有ヘルパー経由でクォートする（素の [{…}] 埋め込みではない）
         content
             .Should()
@@ -1605,10 +1609,11 @@ public class CSharpCodeGenerationServiceTests
         var content = result
             .Files.Single(f => f.FileName.EndsWith(".g.cs", StringComparison.Ordinal))
             .Content;
-        // 版条件は @original_row_version・新版の返却は OUTPUT INSERTED
+        // 版条件は @original_row_version・新版は書き込みの後に同じトランザクションで読み戻す
         content
             .Should()
-            .Contain("OUTPUT INSERTED.")
+            .Contain("SELECT {RowVersionParameterName} = {rowVersionColumn} FROM")
+            .And.Contain("BEGIN TRANSACTION")
             .And.Contain("{rowVersionColumn} = {OriginalRowVersionParameterName};")
             .And.Contain(
                 "private const string OriginalRowVersionParameterName = \"@original_row_version\";"
