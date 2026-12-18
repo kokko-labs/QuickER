@@ -1385,6 +1385,20 @@ public sealed record OutsideSqlOp(string Sql) : ParityOp
 }
 
 /// <summary>
+/// ほかの書き手が保存先へ値を 1 つ返す生 SQL を流し、<c>{Label}={値}</c> を返す（トリガーが書いた表を読むなど）。インメモリの
+/// 保存先は生 SQL を持たないので流さない
+/// </summary>
+public sealed record OutsideScalarOp(string Label, string Sql) : ParityOp
+{
+    public override string Name => "OutsideScalar";
+
+    public override bool Supports(ParityBackendKind kind) => kind != ParityBackendKind.InMemory;
+
+    public override async Task<string> RunAsync(ParityBackend backend, CancellationToken ct) =>
+        $"{Label}={await backend.Outside.Orders.ExecuteScalarSqlAsync<string>(Sql, null, ct)}";
+}
+
+/// <summary>
 /// ほかの手を流し、例外で終わったらその文言を <see cref="ParityBackend.LastExceptionMessage"/> へ控えてから投げ直す。名前・流せる
 /// 実装先・戻り値は中の手のもの（戻り値の書式は文言を比べないので、基準との比較は変わらない）
 /// </summary>

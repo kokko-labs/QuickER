@@ -204,7 +204,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
   - リモートは版の専用の読み書きを持たず、版を列の値の 1 つとして運ぶ（`RemoteEntityGraph.ReadColumnValues`・`WriteColumnValues`。型は `RemoteJson.Options` で直列化する）。
 - DB 採番列は EditModel の入力必須にしない。rowversion 列は `IsRequired=false` で、Mapper の Entity へのコピーは「入力があるときだけ代入」（未入力は現在値維持）。さもないと新規行の EditModel 保存が `"{列} has no input value."` で必ず失敗する。
 - 既知の制限：他方言に `rowversion` 型が無く対象外／`SqlBulkCopy` は生成値を返せず版未反映／`OUTPUT` 句はトリガーのあるテーブルで使えない（QuickER の DDL はトリガー非生成）／「行なし削除」は ADO 黙認・EF グラフ例外の既存非対称／rowversion 列は `[DbColumnMeta]` トークンなしで C# リバース対象外／生 SQL・バイナリ Stream アクセサは非対象。
-- 実装先ごとの細部：QuickER 版 ADO（SQL Server のみ）は `src/QuickER.Runtime.SqlServer/CLAUDE.md`「行バージョンの OUTPUT と版の回収」、インメモリは `src/QuickER.Runtime.InMemory/CLAUDE.md`「保存単位のステージング」、EF Core は `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「保存のやり直しと実行戦略」、リモートは `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「保存の応答は列の値を運び位置で突き合わせる」。
+- 実装先ごとの細部：QuickER 版 ADO（SQL Server のみ）は `src/QuickER.Runtime.SqlServer/CLAUDE.md`「行バージョンの読み戻しと版の回収」、インメモリは `src/QuickER.Runtime.InMemory/CLAUDE.md`「保存単位のステージング」、EF Core は `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「保存のやり直しと実行戦略」、リモートは `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「保存の応答は列の値を運び位置で突き合わせる」。
 - ガード（実 DB）：`ConcurrencyAdoSqlServerRuntimeTests`・`ConcurrencyEfCoreSqlServerRuntimeTests`（Docker）、`ConcurrencyInMemoryRuntimeTests`・`ConcurrencyRemoteInMemoryRuntimeTests`（CI 常時。リモートはインメモリ実体を Kestrel で公開）。VO 併用は `ConcurrencyVo{AdoSqlServer,EfCoreSqlServer}RuntimeTests`（Docker）・`ConcurrencyVo{InMemory,RemoteInMemory}RuntimeTests`（CI 常時）。
 
 ## Save フック

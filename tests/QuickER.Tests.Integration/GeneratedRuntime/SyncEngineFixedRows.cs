@@ -448,6 +448,7 @@ internal static partial class SyncEngineFixedRows
             .. RunConnectionRows(),
             .. RekeyStatementRows(),
             .. DiscardGoneRows(),
+            .. UserTriggerRows(),
         ];
 
         return new ScenarioTable<SyncEngineFixedCase>(EngineIds.GeneratedRuntime, rows);

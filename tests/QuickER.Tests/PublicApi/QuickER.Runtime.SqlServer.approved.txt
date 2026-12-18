@@ -45,6 +45,7 @@ public sealed class QuickER.Runtime.SqlServer.EntitySaveMetadata
     public string DeleteSql { get; init; }
     public string DeleteVersionedSql { get; init; }
     public string ExistsByIdSql { get; init; }
+    public string InsertReturningEnlistedSql { get; init; }
     public string InsertReturningSql { get; init; }
     public string InsertSql { get; init; }
     public string KeyColumnName { get; init; }
@@ -55,8 +56,10 @@ public sealed class QuickER.Runtime.SqlServer.EntitySaveMetadata
     public string SelectByIdSql { get; init; }
     public string SelectRowVersionByIdSql { get; init; }
     public string TableName { get; init; }
+    public string UpdateForcedEnlistedSql { get; init; }
     public string UpdateForcedSql { get; init; }
     public string UpdateSql { get; init; }
+    public string UpdateVersionedEnlistedSql { get; init; }
     public string UpdateVersionedSql { get; init; }
     public void AddQueryParameter(Microsoft.Data.SqlClient.SqlCommand command, string name, string columnName, object rawValue)
     public void AddQueryParameter(Microsoft.Data.SqlClient.SqlCommand command, string name, string columnName, object rawValue, bool variableLength)
@@ -86,7 +89,7 @@ public sealed class QuickER.Runtime.SqlServer.RowVersionCollector
 public static class QuickER.Runtime.SqlServer.RowVersionConcurrency
     public static QuickER.Runtime.SaveConflictException Conflict(QuickER.Runtime.SqlServer.EntitySaveMetadata metadata, QuickER.Runtime.EntityBaseCore entity, string operation)
     public static System.Threading.Tasks.Task<bool> RowExistsAsync(QuickER.Runtime.SqlServer.EntitySaveMetadata metadata, QuickER.Runtime.EntityBaseCore entity, Microsoft.Data.SqlClient.SqlConnection connection, Microsoft.Data.SqlClient.SqlTransaction transaction, System.Threading.CancellationToken cancellationToken)
-    public static string UpdateSql(QuickER.Runtime.SqlServer.EntitySaveMetadata metadata, QuickER.Runtime.ConcurrencyMode mode)
+    public static string UpdateSql(QuickER.Runtime.SqlServer.EntitySaveMetadata metadata, QuickER.Runtime.ConcurrencyMode mode, bool inOwnTransaction)
     public static void BindUpdate(QuickER.Runtime.SqlServer.EntitySaveMetadata metadata, Microsoft.Data.SqlClient.SqlCommand command, QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.ConcurrencyMode mode)
 
 public sealed class QuickER.Runtime.SqlServer.SaveHookSession

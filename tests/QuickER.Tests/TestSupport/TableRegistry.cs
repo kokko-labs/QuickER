@@ -142,6 +142,12 @@ internal static class TableRegistry
             [Templates + "_08_EfCore.scriban", "src/QuickER.Runtime.EntityFrameworkCore"]
         ),
         new(
+            "SqlServerTriggerCommands",
+            "トリガーのある表への EF Core の書き込みのコマンドの形の表（SQL Server の SaveChanges は OUTPUT を使わず書き込みの後の SELECT で版を読み戻し、ExecuteDelete・ExecuteUpdate は行数のインターセプターで文そのものの行数を返し、ほかのプロバイダ・生 SQL のコマンドは変えない）",
+            [Fixture + "SqlServerTriggerCommandTests.cs"],
+            [Templates + "_08_EfCore.scriban", "src/QuickER.Runtime.EntityFrameworkCore"]
+        ),
+        new(
             "TranslatorConversions",
             "翻訳器の変換の表（QuickER 版の式の翻訳器が比べる 2 つの側に書いた変換を両方言でどう扱うか＝列の側の値を変えうる数の変換は名指しで断り、値の側は変換を当てて束縛する・日付部品の IN・列名の無い値の束縛の型）",
             [Fixture + "SqlExpressionTranslatorConversionTests.cs"],

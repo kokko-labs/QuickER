@@ -2837,6 +2837,78 @@ internal static class DirectWriteOutcome
             }
         );
 }
+{{~ if repository_dialect == "sqlserver" ~}}
+
+/// <summary>Runs a write whose own row count or read-back row version the caller needs, returning them through output parameters</summary>
+/// <remarks>
+/// <para>
+/// A statement's own count is what <c>@@ROWCOUNT</c> holds right after it: the rows-affected count of the command also adds
+/// what the table's triggers changed (unless they turn it off with <c>SET NOCOUNT ON</c>), so an UPDATE that matched nothing
+/// would look as if it had written a row. The statements therefore end with <c>SET @quicker_row_count = @@ROWCOUNT;</c>.
+/// </para>
+/// <para>
+/// The row version is selected again after the write instead of being returned by <c>OUTPUT INSERTED</c>, which SQL Server
+/// refuses on a table with an enabled trigger and which would return the version before an AFTER trigger rewrote the row.
+/// The SELECT names the row by its key once the write has taken the row's lock, so it must run in the same transaction as
+/// the write: in auto-commit the lock goes when the statement ends, and the version another writer stored in between
+/// would be taken for this write's own.
+/// </para>
+/// <para>
+/// The results come back through output parameters, which the batch writes before it ends: a row the batch selected
+/// would leave the statements after it (the COMMIT of the call's own transaction) to a reader that may not report their
+/// failures.
+/// </para>
+/// </remarks>
+internal static class WriteResults
+{
+    /// <summary>The output parameter the write statements set to their own row count</summary>
+    public const string RowCountParameterName = "@quicker_row_count";
+
+    /// <summary>The output parameter the version-returning statements set to the row version read back after the write</summary>
+    public const string RowVersionParameterName = "@quicker_row_version";
+
+    /// <summary>Runs a statement that sets <see cref="RowCountParameterName"/>, returning its own row count</summary>
+    /// <param name="command">The command, with its other parameters bound.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public static async Task<int> ExecuteCountAsync(
+        {{ sql_command_type }} command,
+        CancellationToken cancellationToken
+    )
+    {
+        var rowCount = AddRowCount(command);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        return rowCount.Value is int rows ? rows : 0;
+    }
+
+    /// <summary>Runs a statement that sets <see cref="RowVersionParameterName"/>, returning the row version (<c>null</c> when the write matched no row)</summary>
+    /// <param name="command">The command, with its other parameters bound.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public static async Task<byte[]?> ExecuteVersionAsync(
+        {{ sql_command_type }} command,
+        CancellationToken cancellationToken
+    )
+    {
+        AddRowCount(command);
+        var version = command.Parameters.Add(
+            new {{ sql_parameter_type }}(RowVersionParameterName, SqlDbType.Binary, 8)
+            {
+                Direction = ParameterDirection.Output,
+            }
+        );
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        return version.Value as byte[];
+    }
+
+    /// <summary>Adds the row count output parameter</summary>
+    private static {{ sql_parameter_type }} AddRowCount({{ sql_command_type }} command) =>
+        command.Parameters.Add(
+            new {{ sql_parameter_type }}(RowCountParameterName, SqlDbType.Int)
+            {
+                Direction = ParameterDirection.Output,
+            }
+        );
+}
+{{~ end ~}}
 
 /// <summary>The default implementation of the entity-agnostic raw SQL executor (the single implementation of binding, scalar conversion, and projection mapping).</summary>
 /// <remarks>Stateless (holds only the connection factory), so it can be registered as a Singleton in DI. The repository's raw SQL methods delegate to this implementation.</remarks>
@@ -3079,15 +3151,17 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
 
         if (_metadata.RowVersionProperty is not null)
         {
+            // A connection enlisted in an ambient transaction already holds the row's lock until the scope ends; any other
+            // call opens and commits its own transaction around the write and the read-back
             await using var returningCommand = new {{ sql_command_type }}(
-                _metadata.InsertReturningSql!,
+                ownsOutcome ? _metadata.InsertReturningSql! : _metadata.InsertReturningEnlistedSql!,
                 connection
             );
             _metadata.BindInsertParameters(returningCommand, entity);
             var inserted = await DirectWriteOutcome.RunAsync(
                 "Insert",
                 ownsOutcome,
-                () => returningCommand.ExecuteScalarAsync(cancellationToken)
+                () => WriteResults.ExecuteVersionAsync(returningCommand, cancellationToken)
             ).ConfigureAwait(false);
 
             if (inserted is byte[] version)
@@ -3108,7 +3182,7 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
 
         await using var command = new {{ sql_command_type }}(_metadata.InsertSql, connection);
         _metadata.BindInsertParameters(command, entity);
-        await DirectWriteOutcome.RunAsync("Insert", ownsOutcome, () => command.ExecuteNonQueryAsync(cancellationToken))
+        await DirectWriteOutcome.RunAsync("Insert", ownsOutcome, () => {{ if repository_dialect == "sqlserver" }}WriteResults.ExecuteCountAsync(command, cancellationToken){{ else }}command.ExecuteNonQueryAsync(cancellationToken){{ end }})
             .ConfigureAwait(false);
     }
 
@@ -3118,8 +3192,9 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
     /// <para>
     /// Constraints are checked: SqlBulkCopy skips foreign key and CHECK constraints unless asked to honour them, which would
     /// let a bulk insert write rows the row-at-a-time INSERT path rejects. <c>CheckConstraints</c> is therefore always on, so
-    /// a violating row fails the copy exactly as it would fail an INSERT. Triggers are still not fired
-    /// (<c>FireTriggers</c> is deliberately left off - QuickER's DDL generates no triggers).
+    /// a violating row fails the copy exactly as it would fail an INSERT. For the same reason <c>FireTriggers</c> is on:
+    /// the table's INSERT triggers run as they run for an INSERT, once per batch of rows the copy sends (a trigger that
+    /// works row by row must read every row of <c>inserted</c>).
     /// </para>
     /// <para>
     /// A null is stored as NULL: SqlBulkCopy otherwise puts a column's DEFAULT in its place, which the row-at-a-time
@@ -3153,7 +3228,7 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
 
         using var bulkCopy = new SqlBulkCopy(
             connection,
-            SqlBulkCopyOptions.CheckConstraints | SqlBulkCopyOptions.KeepNulls,
+            SqlBulkCopyOptions.CheckConstraints | SqlBulkCopyOptions.KeepNulls | SqlBulkCopyOptions.FireTriggers,
             externalTransaction: null
         )
         {
@@ -3298,14 +3373,14 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
         if (_metadata.RowVersionProperty is not null)
         {
             await using var guardedCommand = new {{ sql_command_type }}(
-                RowVersionConcurrency.UpdateSql(_metadata, mode),
+                RowVersionConcurrency.UpdateSql(_metadata, mode, inOwnTransaction: ownsOutcome),
                 connection
             );
             RowVersionConcurrency.BindUpdate(_metadata, guardedCommand, entity, mode);
             var updated = await DirectWriteOutcome.RunAsync(
                 "Update",
                 ownsOutcome,
-                () => guardedCommand.ExecuteScalarAsync(cancellationToken)
+                () => WriteResults.ExecuteVersionAsync(guardedCommand, cancellationToken)
             ).ConfigureAwait(false);
 
             if (updated is byte[] version)
@@ -3347,7 +3422,7 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
         var affected = await DirectWriteOutcome.RunAsync(
             "Update",
             ownsOutcome,
-            () => command.ExecuteNonQueryAsync(cancellationToken)
+            () => {{ if repository_dialect == "sqlserver" }}WriteResults.ExecuteCountAsync(command, cancellationToken){{ else }}command.ExecuteNonQueryAsync(cancellationToken){{ end }}
         ).ConfigureAwait(false);
         return affected > 0;
     }
@@ -3369,7 +3444,7 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
         var affected = await DirectWriteOutcome.RunAsync(
             "Delete",
             ownsOutcome,
-            () => command.ExecuteNonQueryAsync(cancellationToken)
+            () => {{ if repository_dialect == "sqlserver" }}WriteResults.ExecuteCountAsync(command, cancellationToken){{ else }}command.ExecuteNonQueryAsync(cancellationToken){{ end }}
         ).ConfigureAwait(false);
         return affected > 0;
     }
@@ -4021,12 +4096,12 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
         if (source is null)
         {
             await using var nullCommand = CreateCommand(
-                $"UPDATE {metadata.TableName} SET {quotedColumn} = NULL WHERE {EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName)} = @id;",
+                $"UPDATE {metadata.TableName} SET {quotedColumn} = NULL WHERE {EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName)} = @id;{{ if repository_dialect == "sqlserver" }} SET @quicker_row_count = @@ROWCOUNT;{{ end }}",
                 connection,
                 transaction
             );
             metadata.BindKeyParameter(nullCommand, key);
-            return await nullCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+            return await {{ if repository_dialect == "sqlserver" }}WriteResults.ExecuteCountAsync(nullCommand, cancellationToken){{ else }}nullCommand.ExecuteNonQueryAsync(cancellationToken){{ end }}.ConfigureAwait(false) > 0;
         }
 
         // The CanSeek/length contract is validated uniformly across dialects (SQLite's zeroblob requires a fixed length)
@@ -4036,7 +4111,7 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
         // It reads the stream to its end, so the stream goes through the exact-length wrapper: a stream that is shorter or
         // longer than the length fails the UPDATE instead of storing whatever it happened to hold
         await using var command = CreateCommand(
-            $"UPDATE {metadata.TableName} SET {quotedColumn} = @data WHERE {EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName)} = @id;",
+            $"UPDATE {metadata.TableName} SET {quotedColumn} = @data WHERE {EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName)} = @id; SET @quicker_row_count = @@ROWCOUNT;",
             connection,
             transaction
         );
@@ -4046,7 +4121,7 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
         };
         command.Parameters.Add(parameter);
         metadata.BindKeyParameter(command, key);
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+        return await WriteResults.ExecuteCountAsync(command, cancellationToken).ConfigureAwait(false) > 0;
 {{~ else ~}}
 
         // Enlisted mode (transaction given) uses the outer transaction and does not commit; the write runs inside a

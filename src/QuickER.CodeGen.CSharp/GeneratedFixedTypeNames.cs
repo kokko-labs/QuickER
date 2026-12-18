@@ -186,6 +186,7 @@ public static class GeneratedFixedTypeNames
             "SqlServerParameterListNulls",
             "SqlServerQueryParameterInterceptor",
             "SqlServerRepositoryCore",
+            "SqlServerRowCountInterceptor",
             "SqlServerSchemaBootstrap",
             "SqlServerSqlQueryExecutor",
             "SqlTransactions",
@@ -273,7 +274,8 @@ public static class GeneratedFixedTypeNames
             "ValueObjectValidationMessages",
             "ValueObjectValueMemberTranslator",
             "VersionlessDirectSyncSource",
-            "WriteOutcomeUnknownException"
+            "WriteOutcomeUnknownException",
+            "WriteResults"
         );
 
     /// <summary>テーブルや列に依らない、スキーマ依存側の生成物が宣言する固定の型名（DbContext・DI 登録拡張など）</summary>
@@ -351,6 +353,7 @@ public static class GeneratedFixedTypeNames
             "ColumnExpression",
             "CommandBehavior",
             "CommandEventData",
+            "CommandExecutedEventData",
             "CommandSource",
             "Comparer",
             "ConcurrentDictionary",
@@ -478,6 +481,7 @@ public static class GeneratedFixedTypeNames
             "IMethodCallTranslator",
             "IMethodCallTranslatorPlugin",
             "IModel",
+            "IMutableEntityType",
             "INotifyDataErrorInfo",
             "INotifyPropertyChanged",
             "IOException",
@@ -571,6 +575,7 @@ public static class GeneratedFixedTypeNames
             "OpenApiSchemaTransformerContext",
             "OperationCanceledException",
             "OverflowException",
+            "ParameterDirection",
             "ParameterExpression",
             "ParameterLocation",
             "Path",

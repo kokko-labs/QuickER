@@ -21,6 +21,7 @@ public static class RuntimeFeatures
     public const string EfCoreExecutionStrategy = nameof(EfCoreExecutionStrategy);
     public const string HeldBackOwnership = nameof(HeldBackOwnership);
     public const string IgnoredWrite = nameof(IgnoredWrite);
+    public const string UserTrigger = nameof(UserTrigger);
     public const string IncludeGraphSelfReference = nameof(IncludeGraphSelfReference);
     public const string NamedQuery = nameof(NamedQuery);
     public const string NamedQueryInclude = nameof(NamedQueryInclude);
@@ -307,6 +308,11 @@ public static class RuntimeMatrixRows
                 ),
                 RuntimeTarget.InMemory
             )
+        ),
+        Row(
+            RuntimeFeatures.UserTrigger,
+            "利用者のトリガー（監査・書き換え）のある表への直接の CRUD・グラフ保存・一括挿入と一括削除の戻り値と、トリガーが行ごとに 1 回動くこと",
+            On(NotApplicable("インメモリの保存先にはトリガーが無い"), RuntimeTarget.InMemory)
         ),
         Row(
             RuntimeFeatures.IncludeGraphSelfReference,

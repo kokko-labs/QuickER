@@ -1107,6 +1107,8 @@ public static partial class BackendParityScenarios
         .. UniquenessCheckScenarios(),
         // グラフ保存の外のリレーションと論理の制約（要望 B2）
         .. GraphSaveExcludedScenarios(),
+        // 利用者のトリガーのある表への書き込み（区切り db-triggers の SQLite の系統）
+        .. TriggerScenarios(),
     ];
 
     /// <summary>

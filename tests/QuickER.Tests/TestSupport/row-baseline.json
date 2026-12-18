@@ -264,6 +264,17 @@
       "varchar-ascii-keeps-column-type",
       "varchar-like-pattern-non-ascii-is-bound-as-unicode",
       "varchar-non-ascii-is-bound-as-unicode"
+    ],
+    "SqlServerTriggerCommandTests": [
+      "execute-delete-sqlite-is-left-alone",
+      "execute-delete-sqlserver-dbcontext-only-keeps-reported-count",
+      "execute-delete-sqlserver-returns-own-row-count",
+      "execute-delete-sqlserver-without-value-keeps-reported-count",
+      "execute-sql-sqlserver-is-left-alone",
+      "execute-update-sqlserver-returns-own-row-count",
+      "save-insert-versioned-sqlite-is-left-alone",
+      "save-insert-versioned-sqlserver-reads-version-by-select",
+      "save-update-versioned-sqlserver-reads-version-by-select"
     ]
   }
 }

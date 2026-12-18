@@ -195,6 +195,7 @@ public class SqliteBusyTimeoutInterceptorTests
                             options.AddInterceptors(
                                 SqliteBusyTimeoutInterceptor.Instance,
                                 SqlServerQueryParameterInterceptor.Instance,
+                                SqlServerRowCountInterceptor.Instance,
                                 PostgreSqlQueryParameterInterceptor.Instance,
                                 HeldBackConnectionInterceptor.Instance
                             );
@@ -210,6 +211,9 @@ public class SqliteBusyTimeoutInterceptorTests
                 "public sealed class SqlServerQueryParameterInterceptor",
                 StringComparison.Ordinal
             )
+            .Should()
+            .Be(!useRuntimePackages);
+        code.Contains("public sealed class SqlServerRowCountInterceptor", StringComparison.Ordinal)
             .Should()
             .Be(!useRuntimePackages);
         code.Contains(

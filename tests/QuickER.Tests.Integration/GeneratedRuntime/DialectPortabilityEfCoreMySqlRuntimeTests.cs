@@ -16,6 +16,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 [Collection(MySqlContainerCollection.Name)]
 [Trait("RequiresDocker", "true")]
 [RuntimeCell(RuntimeFeatures.DialectPortability, RuntimeTarget.EfCoreMySql)]
+[RuntimeCell(RuntimeFeatures.UserTrigger, RuntimeTarget.EfCoreMySql)]
 public sealed class DialectPortabilityEfCoreMySqlRuntimeTests(MySqlContainerFixture fixture)
     : GeneratedEfCoreDialectRuntimeTestsBase,
         IDisposable
@@ -54,6 +55,25 @@ public sealed class DialectPortabilityEfCoreMySqlRuntimeTests(MySqlContainerFixt
 
     /// <summary>MySQL（MySqlConnector）は @ プレフィックスのプレースホルダを用いる</summary>
     protected override string Param(string name) => $"@{name}";
+
+    /// <summary>MySQL の監査の表（AUTO_INCREMENT の連番と文字列の entry）</summary>
+    protected override string UserAuditTableDdl =>
+        "CREATE TABLE trigger_audit (seq int AUTO_INCREMENT PRIMARY KEY, entry varchar(100) NOT NULL)";
+
+    /// <summary>MySQL のトリガーは 1 つの操作に 1 つ（挿入と更新は NEW、削除は OLD のキーを書く）</summary>
+    protected override IEnumerable<string> UserAuditTriggerDdl(string table, string key) =>
+        new[] { ("INSERT", "NEW"), ("UPDATE", "NEW"), ("DELETE", "OLD") }.Select(t =>
+            $"CREATE TRIGGER user_{table}_{t.Item1} AFTER {t.Item1} ON {table} FOR EACH ROW "
+            + $"INSERT INTO trigger_audit (entry) VALUES (CONCAT('{table}:{t.Item1[0]}:', {t.Item2}.{key}))"
+        );
+
+    /// <summary>MySQL の文字列の並びはバイト列（序数）で読む</summary>
+    protected override string UserAuditReadSql =>
+        "SELECT GROUP_CONCAT(entry ORDER BY CAST(entry AS BINARY) SEPARATOR ',') FROM trigger_audit";
+
+    /// <summary>監査の表とトリガーは root で作る（バイナリログが有効だと、SUPER を持たない利用者のトリガーの作成を MySQL が 1419 で断る）</summary>
+    protected override Task ExecuteUserTriggerDdlAsync(string statement) =>
+        fixture.ExecuteAsRootAsync(statement, Ct);
 
     public void Dispose() => _provider?.Dispose();
 }

@@ -1559,13 +1559,13 @@ internal sealed class ColumnNamingValueObjectConverter<TVo>(Type entityType, Pro
         {
             await using var command = CreateCommand(
                 connection,
-                $"DELETE FROM {TableName}{whereClause};",
+                $"DELETE FROM {TableName}{whereClause};{{ if repository_dialect == "sqlserver" }} SET @quicker_row_count = @@ROWCOUNT;{{ end }}",
                 parameters
             );
             return await DirectWriteOutcome.RunAsync(
                 "ExecuteDelete",
                 ownsOutcome,
-                () => command.ExecuteNonQueryAsync(cancellationToken)
+                () => {{ if repository_dialect == "sqlserver" }}WriteResults.ExecuteCountAsync(command, cancellationToken){{ else }}command.ExecuteNonQueryAsync(cancellationToken){{ end }}
             ).ConfigureAwait(false);
         }
 
@@ -1585,9 +1585,9 @@ internal sealed class ColumnNamingValueObjectConverter<TVo>(Type entityType, Pro
                 )
             )
             {
-                await using var command = new {{ sql_command_type }}(sql, connection, transaction);
+                await using var command = new {{ sql_command_type }}({{ if repository_dialect == "sqlserver" }}$"{sql} SET @quicker_row_count = @@ROWCOUNT;"{{ else }}sql{{ end }}, connection, transaction);
                 AddParameters(command, parameters);
-                rows += await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                rows += await {{ if repository_dialect == "sqlserver" }}WriteResults.ExecuteCountAsync(command, cancellationToken){{ else }}command.ExecuteNonQueryAsync(cancellationToken){{ end }}.ConfigureAwait(false);
             }
 
             await DirectWriteOutcome.RunAsync(

@@ -539,7 +539,7 @@ EF Core は依存の順に文を並べ替え、インメモリ Repository は外
 SQL Server では `SqlBulkCopy` 経由になりますが、`CheckConstraints` を常時付けています。
 外部キー・CHECK 制約が検査されるため、行単位の `InsertAsync` が弾く行は一括追加でも弾かれます。
 `SqlBulkCopy` は指定しない限りこれらを検査せず、放置すると「一括追加だけが不正な行を通す」非対称になるためです。
-トリガーは意図的に発火させません（QuickER の DDL はトリガーを生成しないため）。
+`FireTriggers` も常時付けており、テーブルの挿入のトリガーは `InsertAsync` と同じく動きます（[トリガーのある表](#トリガーのある表)）。
 `KeepNulls` も常時付けており、DEFAULT のある列にも `null` は NULL として入ります（`InsertAsync` と同じ）。
 タイムアウトは接続文字列の `Command Timeout` に従います（指定が無ければ 30 秒）。
 
@@ -2464,7 +2464,7 @@ catch (SaveConflictException ex) when (ex.Reason == SaveConflictReason.Modified)
   保存した行を SQL で書くと、同じインスタンスの次の保存は競合になるので、読み直してから保存します。
   版を持たない SQLite では、次の保存がフックの書いた列を上書きします。
 - **どのバックエンドでも契約は同じです。**
-  QuickER 版 Repository は `WHERE ... AND <rowversion> = @original` で文を守り、`OUTPUT` 句で新しい版を読み戻します。
+  QuickER 版 Repository は `WHERE ... AND <rowversion> = @original` で文を守り、書き込みと同じトランザクションで新しい版を読み戻します。
   EF Core は自前の並行性トークン（`IsRowVersion()`）を使い、`DbUpdateConcurrencyException` を同じ例外へ変換します。
   インメモリ Repository は単調増加する 8 バイトの擬似版で DB を模します。
   HTTP リモートクライアントはモードをリクエストへ載せ、応答が返す版を書き戻します。
@@ -2476,8 +2476,6 @@ catch (SaveConflictException ex) when (ex.Reason == SaveConflictReason.Modified)
   `sqlserver` を含むマルチターゲット生成では列そのものは他方言と共有されますが、版で守るのは SQL Server エンジンだけです（[マルチターゲット Repository](#マルチターゲット-repositorysqlserver--sqlite)）。
 - `BulkInsertAsync` は `SqlBulkCopy` を使い、生成値を返せないためエンティティの版は元のままです。
   後続の更新で版が要る場合は、再取得してください。
-- 版の読み戻しには `OUTPUT` 句を使いますが、SQL Server はトリガーのあるテーブルでこれを拒否します。
-  QuickER の DDL 生成はトリガーを出力しないため、QuickER 外でトリガーを足したテーブルにのみ関係します。
 - 既に消えている行の削除はバックエンド間で非対称です。
   QuickER 版 Repository は何も知らせずに許容し、EF Core のグラフ保存は `SaveConflictException` として報告します。
   `SaveOptions.RequireAllOperations` を有効にした保存は、どの実装先でも `Reason` が `NotFound` の `SaveConflictException` として報告します（[すべての操作を必須にする](#すべての操作を必須にするrequirealloperations)を参照）。
@@ -2581,6 +2579,47 @@ DB が明示の値を受け付けない限り（SQL Server の `IDENTITY_INSERT`
 図の対象 DBMS を変えずに、CLI の `--provider` や MCP の `provider` でそうした方言を指定して生成するときは、印の付いた列を警告で名指しします（DDL は普通の列を作り、生成コードはその列を書かないので、値がどこからも書かれません）。
 QuickER 版 Repository を SQLite 向けに生成するとき（単一の方言でも、サーバー＝SQL Server・ローカル＝SQLite のマルチターゲットでも）も同じで、主キーでない NOT NULL の印の列があると、SQLite への行の追加が NOT NULL で失敗します。
 生成時に Warning で名指しするので、図で NULL 許容にするか、SQLite の列に既定値を付けてください。
+
+## トリガーのある表
+
+QuickER の DDL 生成はトリガーを出力しませんが、生成した Repository は QuickER の外でトリガーを足したテーブルにも書けます。
+どの書き込みの経路も、テーブルのトリガーを動かし、自分の文が当たった行の数を報告し、DB が作る値をトリガーが無いときと同じく読み戻します。
+トリガーが、動いた行の普通の列へ書いた値は保存されますが、エンティティへは戻りません。
+要るときは行を読み直してください。
+インメモリ Repository にトリガーはありません。
+
+**SQL Server**
+
+- QuickER 版 Repository は、新しい版を `OUTPUT` 句でなく書き込みの後の `SELECT` で読み戻します（SQL Server は、有効なトリガーのあるテーブルへの `OUTPUT` 句を拒否します）。
+  自分でコミットする呼び出し（`InsertAsync`・`UpdateAsync`）は、書き込みと読み戻しを自分の 1 つのトランザクションで流すので、その間にほかの書き手は入りません。
+  グラフ保存と `TransactionScope` の中の呼び出しは、そのトランザクションの中で読み戻します。
+- QuickER 版 Repository は、書き込みが当たった行の数を、その文の直後の `@@ROWCOUNT` から取ります。
+  SQL Server がコマンドについて報告する数は、トリガーが `SET NOCOUNT ON` を流さない限り、トリガーが書いた行も含みます。
+  そのため、その数を使うと、もう無い行の更新・削除が成功したように見えます。
+- `BulkInsertAsync` は、`InsertAsync` と同じく挿入のトリガーを動かします（`SqlBulkCopyOptions.FireTriggers`）。
+  トリガーは、コピーが送るバッチごとに 1 回、行ごとでなく文の単位で動き、`inserted` にはそのバッチの全部の行が入ります。
+  QuickER はバッチの大きさを指定しないので、コピー全体で 1 回です。
+  トリガーは行の集合を扱う形で書いてください（SQL Server がどのトリガーにも求める形です）。
+- EF Core では、生成 `DbContext` が、プロバイダが SQL Server のときに全部のエンティティ型の `OUTPUT` 句を止めます（`UseSqlOutputClause(false)` と同じ）。
+  そのため `SaveChanges` は、DB が作る値を書き込みの後の `SELECT` で読みます。
+  トリガーの無いテーブルでは、`OnModelCreatingPartial` で戻せます。
+- EF Core では、`SqlServerRowCountInterceptor` が、`ExecuteDelete`・`ExecuteUpdate` に自分の文が当たった行の数を報告させます。
+  `DeleteAsync`・`ExecuteDeleteAsync` と、変わった代替キーを Repository が自分で書く経路は、この数で判定します。
+  これが無いと、数にトリガーが書いた行が入り、もう無い行の削除や古い版での書き込みが成功したように見えます。
+  ほかのコマンドは変えず、ほかのプロバイダの接続には触りません。
+- `AddGeneratedEfCoreRepositories` は、利用者の構成の後に `SqlServerQueryParameterInterceptor` と `SqlServerRowCountInterceptor` を DbContext のオプションへ足します。
+  `AddGeneratedEfCoreRepositories` を通さずに `DbContextOptions` を自分で組むと、どちらも付きません。
+  `AddInterceptors` で `SqlServerQueryParameterInterceptor.Instance` と `SqlServerRowCountInterceptor.Instance` を足してください。
+- 生 SQL（`ISqlExecutor` と Save フックの文脈の `ExecuteSqlAsync`）は、SQL Server が報告する数を返します。
+  この数は、トリガーが `SET NOCOUNT ON` を流さない限り、トリガーが書いた行も含みます。
+  SQL は利用者のものなので、報告された数のままにしています。
+  複数の文のバッチには自分の文だけの数が 1 つに決まらず、何を数えるかは利用者が選べます。
+  自分の文が当たった行の数が要るときは、トリガーで `SET NOCOUNT ON` を流すか、SQL の中で文の直後の `@@ROWCOUNT` を読んでください。
+
+**SQLite・PostgreSQL・MySQL・Oracle**
+
+文が返す数にトリガーが書いた行は入らず、DB が作る値もトリガーが無いときと同じく読み戻すので、これらの DB では何も変わりません。
+同期する SQLite の DB で、同期するテーブルに利用者がトリガーを張るときは、[ローカル編集の捕まえ方](#ローカル編集の捕まえ方)を読んでください。
 
 ## 値オブジェクト（GenerateValueObjects）
 
@@ -3835,6 +3874,23 @@ app.MapGeneratedRemoteEndpoints(RemoteAccess.RequireAuthorization);
 **適用はローカルの Save フックを通りません。**
 エンジンはサーバーの行を Repository を通さずに書くので、同期が降ろした行にはローカルの Save フックが走りません。
 その行に要る処理は同期の後に行ってください。
+
+**同期するテーブルに利用者が張ったトリガーは、エンジンの書き込みでも動きます。**
+同期するテーブルへ書くトリガーや、動いた行を書き換えるトリガーは、エンジンが書く行（同期・洗い替えが降ろす行と、`SyncLocalTracking.WriteUntrackedAsync` が書く行）でも書きます。
+その間の書き込みは記録されないので、そうしたトリガーが書いた内容はこの端末にだけ残り、サーバーへ届きません。
+エンジンは、それらを書く間だけ状態の表 `quicker_sync_state` の列 `applying` を 1 にし、ほかの書き込みには 0 が見えます。
+この列は利用者のトリガーが読む固定の契約です。
+アプリの書き込みにだけ動かしたいトリガーは、`WHEN` でこの列を確かめます。
+
+```sql
+CREATE TRIGGER items_audit AFTER UPDATE ON items
+WHEN (SELECT applying FROM quicker_sync_state) = 0
+BEGIN
+    INSERT INTO item_audit (item_id, changed_at) VALUES (NEW.id, CURRENT_TIMESTAMP);
+END;
+```
+
+接続が開くときの確認が張り直すのは名前が `quicker_sync_trg_` で始まるトリガーだけなので、利用者のトリガーは残ります。
 
 **図で同期の対象にしないテーブルにはトリガーを張らず、前の生成が張ったトリガーも落とします。**
 開く接続が、そのテーブルの `quicker_sync_trg_…` の名前のトリガーと、そのテーブルについて記録した行の状態を確かめて落とします（[同期から外すテーブル](#同期から外すテーブル)）。

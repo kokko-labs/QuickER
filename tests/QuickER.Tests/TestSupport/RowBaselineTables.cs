@@ -34,5 +34,6 @@ internal static class RowBaselineTables
                 nameof(SqlServerQueryParameterInterceptorTests),
                 SqlServerQueryParameterInterceptorTests.BaselineEntries
             ),
+            new(nameof(SqlServerTriggerCommandTests), SqlServerTriggerCommandTests.BaselineEntries),
         ];
 }

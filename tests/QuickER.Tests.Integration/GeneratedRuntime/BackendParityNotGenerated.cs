@@ -101,6 +101,15 @@ internal static class BackendParityNotGenerated
                     .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
                 NotGenerated
                     .Accepted(
+                        "user-triggers",
+                        "利用者のトリガー（監査・書き換え）のある表への書き込み",
+                        "トリガーを張るのは生 SQL の手で、インメモリの保存先は生 SQL もトリガーも持たない。トリガーが行ごとに 1 回動くことと書き換えた列は、トリガーの種類ごとの監査の表・保存先の行を期待の手で書く必要があり、決まった形のシナリオが受け持つ。シナリオは SQLite の BackendParityFixture の 4 実装先（リモートのサーバーは QuickER 版 SQLite と EF Core SQLite）で流れ、SQL Server の系統は BackendParitySqlServerRuntimeTests のケース user-trigger-sqlserver-*（ConcurrencyFixture の rowversion の表）が持つ。EF Core の可搬の生成物（SQLite・PostgreSQL・MySQL・Oracle）は基底の Fact GeneratedEfCoreDialectRuntimeTestsBase.UserAuditTriggers_DoNotChangeCounts が持つ",
+                        Parity
+                            + "（行 `user-trigger-after-audit-direct-crud` / `user-trigger-after-audit-graph-save` / `user-trigger-after-audit-bulk-insert-and-execute-delete` / `user-trigger-after-rewrite-direct-crud`）"
+                    )
+                    .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
+                NotGenerated
+                    .Accepted(
                         "added-under-removed-parent",
                         "削除の印を付けた親の下に置いた新しい（Added の）行",
                         "削除する親の下の新しい行は DB に無いので消さないこと（同じキーの行が同じ保存の別の親の下・グラフの外にあっても残ること）と、フックの回数と順が変わらないことは、実装先ごとの値（残る行・フックの列）を期待の手で書く必要があり、決まった形のシナリオが受け持つ。乱数の列の削除は読み込んだ行だけにする",

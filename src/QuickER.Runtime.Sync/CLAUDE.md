@@ -86,6 +86,13 @@
 - `DbTransaction`（`connection.BeginTransaction()`）の形にしない：中のコマンドがどれもトランザクションを持つ必要があり、接続だけを受け取る `ILocalRowStore` と、`write` の中の素の SQL が動かない。
 - ガード：`SyncEngineFixedRows`（影響の地図の名前 `table:SyncEngineFixed`）の行 `untracked-write-is-not-recorded-and-keeps-earlier-records`・`untracked-write-that-throws-leaves-nothing-and-no-transaction`・`untracked-write-cancelled-leaves-nothing-and-no-transaction`・`untracked-write-holds-off-other-writers-until-commit`・`untracked-write-through-repository-fails-on-lock-wait`・`untracked-write-refuses-connection-in-transaction-and-nested-call`・`untracked-write-refuses-closed-connection-and-missing-tracking`・`untracked-write-clears-applying-flag-left-set`・`untracked-write-closed-pooled-connection-is-rolled-back-on-next-open`。生成の行は `CodegenCaseTests` の行 `exec-sync-quoted-names-local-tracking-records-on-sqlite`（生成し直したコードの API が、書いた行を記録せず、印を 0 に戻す）。同期のモデルの端末は、記録しない書き込みをこの API で流す（`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.md`「判定役の継ぎ目・台帳・実行ごとの照合」）。mutation 実証済み（失敗の出口で巻き戻さない・巻き戻しを呼び出し側の取り消しのトークンで流す・印を立てない・印を戻さずにコミットする・トランザクションの中の接続を名指しで断らない・関数の中で閉じた接続を確かめない・状態の表の行を確かめない）。
 
+## 利用者のトリガー
+
+- `quicker_sync_state` の列 `applying` は利用者に公開した契約：エンジンが書く間（同期・洗い替えの適用と `WriteUntrackedAsync`）だけ 1 で、ほかは 0。利用者は同期する表のトリガーに `WHEN (SELECT applying FROM quicker_sync_state) = 0` を付けて、端末の書き込みにだけ動かせる（docs の双方向同期の節）。契約はテンプレート（`_10`）の XmlDoc にも書く。列の名前・意味を変えると、利用者のトリガーが黙ってエンジンの書き込みでも動く（破壊的変更）。
+- 開くたびの確認と張り直しが触るのは、名前が前置き `quicker_sync_trg_`（`SyncAuxiliaryNames`）で始まるトリガーだけで、利用者のトリガーは落とさない。
+- 1 回で全部の道でも塊ごとに確定する経路でも、エンジンの適用の書き込みは印が 1 の間に流れる。
+- ガード：`table:SyncEngineFixed`（行 `user-trigger-reads-applying-flag-single-route`・`user-trigger-reads-applying-flag-chunked-route`＝印を読むトリガーは降ろした行で動かず端末の書き込みで動き、印を読まないトリガーはどちらでも動き、同期の後も利用者のトリガーが残る）。mutation 実証済み（`SetApplyingAsync` がいつも 0 を書くと 2 行を含む 101 行、確認が前置きを見ずに全部のトリガーを落とすと 2 行を含む 5 行が赤）。
+
 ## 開くたびの確認（SyncLocalTrackingGuard）
 
 - 接続が開いたときに、トリガーがそろっているかを確かめ、違えば張り直す部品。`ObservedSqlConnectionFactory(inner, new SyncLocalTrackingGuard(tables).OnStateChange)` の形で組む（`ObservedSqlConnectionFactory` は SQLite の固定の側の汎用の包みで、同期を知らない。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「接続ファクトリを包む型（ObservedSqlConnectionFactory）」）。DI の登録（`AddGeneratedSyncEngine`）がこの形でローカルの接続ファクトリを包む（「生成と DI」）。

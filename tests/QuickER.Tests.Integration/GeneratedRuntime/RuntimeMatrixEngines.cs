@@ -52,6 +52,19 @@ public static class RuntimeMatrixEngines
                 "ignored-write-save-reports-not-found-optimistic",
                 "ignored-write-save-reports-not-found-force-overwrite",
             ],
+            // 利用者のトリガーのある表への書き込み（区切り db-triggers の SQLite の系統）
+            ["UserTrigger"] =
+            [
+                "user-trigger-after-audit-direct-crud",
+                "user-trigger-after-audit-graph-save",
+                "user-trigger-after-audit-bulk-insert-and-execute-delete",
+                "user-trigger-before-audit-direct-crud",
+                "user-trigger-before-audit-graph-save",
+                "user-trigger-before-audit-bulk-insert-and-execute-delete",
+                "user-trigger-after-rewrite-direct-crud",
+                "user-trigger-after-rewrite-graph-save",
+                "user-trigger-after-rewrite-bulk-insert-and-execute-delete",
+            ],
             // Save フック（5 つの実装先で流れる）
             ["SaveHook"] =
             [
@@ -231,6 +244,7 @@ public static class RuntimeMatrixEngines
             RuntimeEngineKind.EfCore
         ),
         new(nameof(BackendParityRuntimeTests), RuntimeFeatures.IgnoredWrite, ["IgnoredWrite"]),
+        new(nameof(BackendParityRuntimeTests), RuntimeFeatures.UserTrigger, ["UserTrigger"]),
         new(
             nameof(BackendParityRuntimeTests),
             RuntimeFeatures.NamedQueryInclude,
