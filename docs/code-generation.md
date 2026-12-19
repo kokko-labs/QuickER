@@ -105,7 +105,7 @@ A `date` column (as opposed to `datetime`) is displayed with the culture's short
 
 ### Generated type names
 
-A table's types are named after the table in the singular with a suffix: `order_items` gives `OrderItemEntity`, `OrderItemEditModel`, `OrderItemMapper` and repository types such as `IOrderItemRepository`.
+A table's types are named after the table in the singular with a suffix: `order_items` gives `OrderItemEntity`, `OrderItemEditModel`, `OrderItemMapper`, `IOrderItemColumns` and repository types such as `IOrderItemRepository`.
 The suffix is added only when the name does not already end with it.
 Value object types are named after the column (`customer_id` gives `CustomerIdValue`), and columns spelled the same way in different tables share one type.
 
@@ -114,7 +114,7 @@ When type names clash, generation reports it as follows.
 | Clash | Example | Generation |
 |---|---|---|
 | Two tables or columns would give the same type name | `customer` and `customers` (both give `CustomerEntity`), `order_edit_model` (gives `OrderEditModel`, the edit model of `order`), `i_order` (gives `IOrderRepository`, the repository contract of `order`) | Stops with an error that names the tables and columns |
-| A table or column would give the name of a type the generated code already uses | Table `raw_sql` (`RawSqlMapper`), column `sql_parameter` (`SqlParameterValue`) | Stops |
+| A table or column would give the name of a type the generated code already uses | Table `raw_sql` (`RawSqlMapper`), table `sync_binaries` (`ISyncBinaryColumns`), column `sql_parameter` (`SqlParameterValue`) | Stops |
 | The names of the remote endpoints (the entity class name without `Entity`) differ only in case | `order_item` and `orderitem` (`OrderItem` and `Orderitem`) | Stops, whether or not remote services are generated |
 | Other generated type names differ only in case | Columns `user_id` and `userid` of two tables (`UserIdValue` and `UseridValue`) | Reports a warning; the generated code works as it is, and spelling the names the same way removes the warning |
 
@@ -448,6 +448,122 @@ Under a row whose deletion was part of the save, nothing was inserted, so accept
 If that save throws instead, the row stays in `RemovedItems` and keeps `HasChanges` true.
 The next build for saving leaves it out, and accepting that save drops it.
 A single cascade child of this kind stays on its navigation, still `Removed`, as above.
+
+### View-only items
+
+A screen sometimes needs an input that has no column in the table, such as a confirmation field.
+Add it to the edit model's column table through the partial hook `CollectViewOnlyColumns`, and it is checked like a column.
+
+```csharp
+public sealed partial class CustomerEditModel
+{
+    private string? _confirmation;
+    private string _bindingConfirmation = string.Empty;
+
+    public string? Confirmation
+    {
+        get => _confirmation;
+        internal set => SetProperty(ref _confirmation, value);
+    }
+
+    public string BindingConfirmation
+    {
+        get => _bindingConfirmation;
+        set => SetTextInput(ref _bindingConfirmation, value);
+    }
+
+    static partial void CollectViewOnlyColumns(List<EditModelColumn<CustomerEditModel>> columns)
+    {
+        columns.Add(
+            new(
+                nameof(Confirmation),
+                nameof(BindingConfirmation),
+                IsRequired: true,
+                IsRequiredWhenAdded: false,
+                DisplayName: static () => "Confirmation",
+                GetValue: static model => model.Confirmation,
+                SetValue: static (model, value) => model.Confirmation = (string?)value,
+                ToInput: static model => model.Confirmation ?? string.Empty,
+                SetInput: static (model, input) => model.BindingConfirmation = input,
+                GetInput: static model => model.BindingConfirmation
+            )
+        );
+    }
+}
+```
+
+The hook receives an empty list, so it can only add items after the columns; it cannot remove or reorder a column.
+The base marks every item the hook adds with `EditModelColumn.IsViewOnly`, so an item needs no mark of its own.
+A property name or a binding property name that is already in the table is refused with `InvalidOperationException`.
+The check runs while the edit model's type is initialized, so the exception surfaces wrapped in `TypeInitializationException` on the first use of the type.
+
+A view-only item takes part in what concerns the screen:
+
+- the required check of `Validate()`
+- `RevertInput()`, which writes the confirmed value back to the input and clears its input errors
+- the row edit (`BeginEdit` / `CancelEdit`)
+- the duplicate-value errors, which land on its binding property like those of a column
+
+It takes no part in what concerns the stored row.
+Editing it does not mark the row `Updated`, the reference check does not build its entity from it, and the read-back after a save does not touch it.
+The mapper never writes it either: a load and a save read-back keep its value, its input string and its errors.
+Loading another row into the same edit model therefore leaves a view-only item as it was.
+Call `RevertInput()` to put its input back to the confirmed value, and set the property in your own code to clear the value itself.
+
+### One-line binding setters
+
+The setter of a binding string can be one line, for a view-only item or a handwritten edit model.
+Each helper accepts the input, converts it, writes the confirmed value, and clears or registers the conversion error.
+The value, the error slots and the messages are those of a generated setter of the same conversion.
+
+| Helper | Converts the input to |
+|---|---|
+| `SetTextInput(ref field, value)` | A string (empty becomes null) |
+| `SetParsedInput<TValue>(ref field, value)` | A value parsed with the type's own `TryParse` and the current culture |
+| `SetBinaryInput(ref field, value)` | Bytes decoded from Base64 |
+| `SetValueObjectInput<TVo>(ref field, value)` | A string-valued value object |
+| `SetParsedValueObjectInput<TVo, TValue>(ref field, value)` | A value object over a parsable type |
+| `SetBinaryValueObjectInput<TVo>(ref field, value)` | A binary value object |
+
+The value-object helpers are generated when value objects are, and always in package-reference mode.
+The binding property name defaults to the calling member, so call the helper from the setter itself.
+A name that is not a binding property name in the column table throws `InvalidOperationException` before the input is stored, because there is no confirmed value to write.
+Add the item to the table first, a view-only item through `CollectViewOnlyColumns`.
+
+An input that cannot be parsed keeps the confirmed value and registers the `EditModelMessages.ParseFailed` message.
+Its type name is the C# keyword for a built-in type (`int`), the type name for a type of the System namespace (`DateTime`), `byte[]` for Base64, and the full name otherwise.
+A value the value object rejects registers its joined validation errors.
+
+### Rules shared by the entity and the edit model: `I{Name}Columns`
+
+When edit models are generated, each table gets a read-only interface named after its entity: `CustomerEntity` gives `ICustomerColumns`.
+Both the entity and its edit model implement it, so a rule written once against the columns serves the screen and the stored row alike.
+
+```csharp
+// Next to the generated entity, in the same namespace
+public partial interface ICustomerColumns
+{
+    string Label => $"{CustomerId}:{Name}";
+}
+
+static string Describe(ICustomerColumns row) => $"{row.Label} ({row.IsActive})";
+
+// The same rule for the stored row and for the screen
+Describe(entity);
+Describe(mapper.CreateEditModel(entity));
+```
+
+A member has the edit model's confirmed-value type, which is nullable even for a NOT NULL column, since a new row has no value yet.
+The entity implements a member explicitly when its own property has a different type, which happens for a NOT NULL value-type column.
+That member is not public and carries no `[Column]`, so EF Core, the JSON of remote services, and C# reverse engineering do not see it.
+
+The interface lists the columns the edit model has.
+It has no navigations and no view-only items, and it leaves out the array and `inet` columns the edit model leaves out.
+It is declared `public partial`, so a partial of your own can add members with a default implementation, which are reached through the interface.
+It lives with the entity, in the domain layer under `--layered-output`.
+
+A column whose property name equals the interface name stops generation, since a member cannot have the name of its enclosing type.
+A table whose interface name is already a type of the generated code stops generation too: `sync_binary` and `sync_binaries` give `ISyncBinaryColumns`, which the sync support declares.
 
 ## QuickER Repository
 
@@ -2966,7 +3082,7 @@ In package-reference mode, all three ship inside the `QuickER.Runtime` package.
 | `GeneratedDisplayNames` | `Resolve` | The member name (it resolves the display name of entities, edit-model properties, and value objects alike) |
 
 The per-type partials are `OnValidate` on a value object, plus `GetDefinedInstance` / `ConvertCustomInput` covered above.
-An edit model has the semantic hooks only (`OnValidate`, `OnBeginEdit` / `OnEndEdit` / `OnCancelEdit`, `On{Property}Changing` / `Changed`), since wording and display names are resolved centrally.
+An edit model has the semantic hooks only (`OnValidate`, `OnBeginEdit` / `OnEndEdit` / `OnCancelEdit`, `On{Property}Changing` / `Changed`, and `CollectViewOnlyColumns` for [view-only items](#view-only-items)), since wording and display names are resolved centrally.
 An entity has none, for the same reason.
 
 An entity's `DisplayName` is resolved through `GeneratedDisplayNames.Resolve`, which receives the runtime class name and the table description, so branch on the class name there to substitute one (`static (memberName, description) => memberName == nameof(CustomerEntity) ? "Customer" : description ?? memberName;`).

@@ -3222,7 +3222,11 @@ internal static partial class CodegenCases
                         "void LoadColumns(ProductEntity entity, ProductEditModel editModel)",
                         modifiers: "protected override"
                     ),
-                    Calls("MapperBaseCore<TEntity, TEditModel>", "ApplyToEditModel", "RevertInput"),
+                    Calls(
+                        "MapperBaseCore<TEntity, TEditModel>",
+                        "ApplyToEditModel",
+                        "RevertLoadedInput"
+                    ),
                     ReferencesSymbol(
                         "ProductMapper",
                         null,

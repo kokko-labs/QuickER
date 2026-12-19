@@ -78,3 +78,34 @@ public sealed partial class VaultItemEditModel
         }
     }
 }
+
+/// <summary>
+/// <c>BinaryVoFixture.g.cs</c> の EditModel の決まった形のシナリオを確かめるテストクラス（DB 不要・CI 常時実行）
+/// </summary>
+/// <remarks>
+/// 表は em-view-only（画面専用の項目の参加と不参加）の 1 つ。行は <see cref="EditModelScenarioRows"/> にある。
+/// </remarks>
+public sealed class EditModelScenarioTests
+{
+    /// <summary>em-view-only の行の Id</summary>
+    public static Xunit.TheoryData<string> ViewOnlyIds => EditModelScenarioRows.ViewOnlys.Ids();
+
+    [Xunit.Theory(
+        DisplayName = "[EM] 画面専用の項目は必須・入力の戻し・行の編集に参加し、保存先の値・読み戻し・昇格・Mapper の読み込みに参加しない"
+    )]
+    [Xunit.MemberData(nameof(ViewOnlyIds))]
+    public void ViewOnly(string id) => EditModelScenarioRows.ViewOnlys[id].Input.Run();
+
+    /// <summary>em-helper-parity（値オブジェクトの変換）の行の Id</summary>
+    public static Xunit.TheoryData<string> HelperParityIds =>
+        EditModelScenarioRows.HelperParities.Ids();
+
+    [Xunit.Theory(
+        DisplayName = "[EM] setter の助けは同じ列の生成の setter と同じ結果を作る（値オブジェクトの変換）"
+    )]
+    [Xunit.MemberData(nameof(HelperParityIds))]
+    public void HelperParity(string id) =>
+        QuickER.Tests.GeneratedFixture.EditModelHelperParity.Run(
+            EditModelScenarioRows.HelperParities[id].Input
+        );
+}

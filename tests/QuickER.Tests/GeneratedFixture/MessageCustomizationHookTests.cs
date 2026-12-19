@@ -417,6 +417,41 @@ public class MessageCustomizationHookTests
         }
     }
 
+    /// <summary>
+    /// setter の助けの解析できない入力の文言は、生成の setter と同じ確定値のプロパティ名・表示名・入力・型名で EditModelMessages.ParseFailed を呼ぶ
+    /// （既定の文言はプロパティ名と表示名を出さないので、差し替えた文言で引数を見る）
+    /// </summary>
+    [Fact(DisplayName = "setter の助けの変換の文言は生成の setter と同じ引数で ParseFailed を呼ぶ")]
+    public void HelperParseFailed_PassesSameArgumentsAsGeneratedSetter()
+    {
+        var originalParseFailed = EditModelMessages.ParseFailed;
+        var originalResolve = GeneratedDisplayNames.Resolve;
+        EditModelMessages.ParseFailed = static (propertyName, displayName, inputValue, typeName) =>
+            $"{propertyName}|{displayName}|{inputValue}|{typeName}";
+        GeneratedDisplayNames.Resolve = static (memberName, _) => $"[{memberName}]";
+
+        try
+        {
+            var generated = new OrderEditModel();
+            var helper = new OrderEditModel();
+
+            generated.BindingOrderId = "abc";
+            helper.WriteOrderIdByHelper("abc");
+
+            GetErrors(helper, nameof(OrderEditModel.BindingOrderId))
+                .Should()
+                .Equal(GetErrors(generated, nameof(OrderEditModel.BindingOrderId)))
+                .And.ContainSingle()
+                .Which.Should()
+                .Be("OrderId|[OrderId]|abc|int");
+        }
+        finally
+        {
+            EditModelMessages.ParseFailed = originalParseFailed;
+            GeneratedDisplayNames.Resolve = originalResolve;
+        }
+    }
+
     /// <summary>エラーメッセージ一覧を文字列で取得する</summary>
     private static System.Collections.Generic.List<string> GetErrors(
         EditModelBaseCore model,
@@ -438,4 +473,16 @@ internal static class MessageCustomizationHookConstants
 
     /// <summary>OrderEditModel.Memo の重複エラーへ差し替える文言</summary>
     public const string DuplicateMemoMessage = "そのメモは既に使われています";
+}
+
+/// <summary>OrderEditModel の setter の助けの探針（生成の列の入力のフィールドへ書く）</summary>
+public sealed partial class OrderEditModel
+{
+    /// <summary>OrderId を SetParsedValueObjectInput で書く</summary>
+    internal void WriteOrderIdByHelper(string value) =>
+        SetParsedValueObjectInput<OrderIdValue, int>(
+            ref _bindingOrderId,
+            value,
+            nameof(BindingOrderId)
+        );
 }

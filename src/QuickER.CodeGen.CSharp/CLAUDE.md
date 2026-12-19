@@ -450,6 +450,15 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
 - Entity のプロパティ・EF Core・インメモリ・リモート転送では通常どおり扱う。`HasSameValues` / `GetValueHashCode` は `StructuralComparisons` が配列全般を構造比較するので変更不要
 - ガード：`CodegenCaseTests` の行 `diag-postgresql-array-*`（Info の名指し）・`parsed-postgresql-array-columns-have-no-token-and-reverse-skips`（C# リバースがトークンの無い列として警告つきで飛ばす）・`code-postgresql-array-columns-*`・`CodegenCaseTests` の行 `code-postgresql-network-types-inet-excluded-from-editmodel`・`CodegenCaseTests` の行 `compile-postgresql-array-*`（EditModel × VO の 4 通り＋インメモリ併用 2 通り＋UNIQUE 制約 2 通りの実コンパイル）/ `compile-postgresql-network-types-*`（EditModel × VO × インメモリの 6 通りの実コンパイルでエラー・警告 0）。mutation 実証済み
 
+### 列のインターフェイス（I{表}Columns）
+
+- EditModel を生成するとき（`GenerateEditModels`）、表ごとに読み取り専用の `public partial interface I{表}Columns` を Entity の直後（同じファイル・名前空間・層＝層別では domain）に出し、Entity と EditModel の両方が実装する。名前は `GeneratedTypeNames.ToColumnsInterfaceName`（`I{Repository の基本名}Columns`）で、設定は持たない。
+- メンバーは EditModel に載る列だけ（`IsExcludedFromEditModelColumn` を共有＝配列と inet の列は外す。ナビゲーションと画面専用の項目は持たない）で、型は EditModel の確定値の型（`BuildEditModelProperty` の結果を読む。写しを作らない）。
+- Entity は、自分のプロパティの型が値型で EditModel の型と違うメンバー（NOT NULL の値型の列）だけを明示的に実装する（`ImplementedExplicitlyByEntity`）。明示的な実装は公開でなく `[Column]` も持たないので、EF Core の規約・リモートの JSON・OpenAPI・C# リバース（`[Table]` のクラスの `[Column]` のプロパティだけを読む）・ランタイムの列の判定のどれにも現れない。
+  - 壊すと：公開のプロパティにすると EF Core と JSON に同じ名前の列が 2 つでき、`[Column]` を付けるとランタイムの列の集合に同じ列が 2 回入る。参照型の列は NULL 許容の注釈だけが違い、公開のプロパティがそのままメンバーを満たすので、明示的に実装しない（実装しても要らないメンバーが増えるだけ）。
+- 列のプロパティ名がインターフェイスの名前と同じになる列（CS0542）は、`ValidateGeneratedMemberNames` がインターフェイスへ `ReportDuplicateMemberNames` を掛けて `CodeGen_Error_GeneratedMemberNameCollision` で名指しする（EditModel を生成しないときは出さない）。名前は型の名簿 `ForTable` に入るので、同期の固定の型名 `ISyncBinaryColumns` とぶつかる表（`sync_binary`・`sync_binaries`）は構成に依らずエラー。
+- ガード：`CodegenCaseTests` の行 `compile-columns-interface-shared-rule-*`（3 つの出力 × 値オブジェクトの有無で、利用者の partial と Entity・EditModel を同じ規則へ渡すコードをコンパイルし、メンバーの並び・明示的な実装の集合・基底の並びを見る。`single` は実行して同じ答え）・`code-columns-interface-absent-without-editmodels`・`code-columns-interface-excludes-array-columns`・`code-columns-interface-excludes-inet-columns`・`diag-member-name-columns-interface-*`・`compile-member-name-columns-interface-without-editmodels`・`diag-type-name-reserved-sync-binary-columns-*`・`GeneratedTypeNameDriftTests`。mutation 実証済み（明示的な実装の条件 2 つ・EditModel のゲート・列の絞り込み・メンバーの型・名簿・メンバー名の検査・2 つの基底の並び・メンバーの summary の各回で赤）。
+
 ## インメモリのシード値
 
 インメモリのシード値（`CSharpGenerationModelBuilder.SampleData.cs`）は、列の型でなく役割から作る。
@@ -494,7 +503,7 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
 
 ### 型名のぶつかりを生成時に止める
 
-判定の本体は `GeneratedTypeNames.Analyze` の 1 つだけ。名簿は射影 DTO の検査と同じ（`ForTable`＝エンティティ・EditModel・Mapper・Repository 系の 12 名＋列ごとの値オブジェクトの名前、`GeneratedFixedTypeNames.IsReserved`）。サービスの `ValidateGeneratedTypeNames` は診断の文面を組み立てるだけ。
+判定の本体は `GeneratedTypeNames.Analyze` の 1 つだけ。名簿は射影 DTO の検査と同じ（`ForTable`＝エンティティ・EditModel・Mapper・列のインターフェイス・Repository 系の 13 名＋列ごとの値オブジェクトの名前、`GeneratedFixedTypeNames.IsReserved`）。サービスの `ValidateGeneratedTypeNames` は診断の文面を組み立てるだけ。
 
 1. 同じ綴りの型名を 2 つ以上の出どころが作る組はエラー
    - 出どころはテーブルごとに 1 つ。値オブジェクトの名前は作る列が何本あっても 1 つ（同じ綴りの列は型を共有する設計）

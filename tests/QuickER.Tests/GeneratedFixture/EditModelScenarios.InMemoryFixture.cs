@@ -43,6 +43,18 @@ public sealed class EditModelScenarioTests
     /// <summary>em-removed-accept の行の Id</summary>
     public static TheoryData<string> RemovedAcceptIds => EditModelScenarioRows.RemovedAccepts.Ids();
 
+    /// <summary>em-helper-parity（値オブジェクトでない変換）の行の Id</summary>
+    public static TheoryData<string> HelperParityIds => EditModelScenarioRows.HelperParities.Ids();
+
+    [Theory(
+        DisplayName = "[EM] setter の助けは同じ列の生成の setter と同じ結果を作る（値オブジェクトでない変換）"
+    )]
+    [MemberData(nameof(HelperParityIds))]
+    public void HelperParity(string id) =>
+        QuickER.Tests.GeneratedFixture.EditModelHelperParity.Run(
+            EditModelScenarioRows.HelperParities[id].Input
+        );
+
     [Theory(DisplayName = "[EM] NULL 許容列の空欄入力は確定値を null へ戻しエラーにしない")]
     [MemberData(nameof(BlankNullIds))]
     public void BlankNull(string id)

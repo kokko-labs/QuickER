@@ -1182,6 +1182,7 @@ internal static partial class CodegenCases
             .. Service_TypeNameRows(),
             .. Service_MemberNameCaseRows(),
             .. SyncMemberNameRows(),
+            .. ColumnsInterfaceRows(),
         ];
 
     // ===== 名前の行（P3-6 で移した） =====
@@ -1441,6 +1442,21 @@ internal static partial class CodegenCases
                         "media_type_header",
                         "MediaTypeHeaderValue",
                         "'orders'.'media_type_header'"
+                    ),
+                    // 列の読み取り専用インターフェイスの名前 I{リポジトリ名}Columns は、同期の固定の型名 ISyncBinaryColumns とぶつかる
+                    (
+                        "sync-binary-columns",
+                        "sync_binaries",
+                        null,
+                        "ISyncBinaryColumns",
+                        "'sync_binaries'"
+                    ),
+                    (
+                        "sync-binary-columns-singular",
+                        "sync_binary",
+                        null,
+                        "ISyncBinaryColumns",
+                        "'sync_binary'"
                     ),
                 }
             )

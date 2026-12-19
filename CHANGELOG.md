@@ -12,12 +12,16 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **`RowVersionConcurrency.UpdateSql` takes a new `inOwnTransaction` argument** — A call that commits on its own now wraps the statement that reads the version back in the same transaction as the write. If your own code calls this method, pass `false` inside a transaction the caller commits, and `true` otherwise.
 - **An edit model's `ValidateUniqueAsync` is renamed to `ValidateUniquenessAsync`** — The rename covers the edit model, the `EditModelCollection<T>` extension and `IEditModelRepositoryChecks<TRepository>`, and the old name is not kept. Change your calls to the new name.
+- **Tables named `sync_binary` or `sync_binaries` now stop generation** — Their columns interface name `ISyncBinaryColumns` is a type the sync support declares, so generation stops whatever the options, as it now does for a column whose property name equals its table's `I{Name}Columns`. Rename the table or the column.
 
 ### Added
 
 #### Generated code
 
 - **`OnPropertyChanged` and `SetProperty` on an edit model can omit the property name** — The name parameter carries `CallerMemberName`, so a property you add in a partial edit model can call them without the name, and the notification names the calling property.
+- **Edit models can hold view-only items** — The partial hook `CollectViewOnlyColumns` adds inputs that have no column; they take part in the required check, `RevertInput` and the row edit, and the mapper's load and save read-back keep their values, inputs and errors. Call `RevertInput` or set the property to reset one.
+- **Binding setters of an edit model can be one line** — `SetTextInput`, `SetParsedInput<TValue>`, `SetBinaryInput` and three value-object forms accept, convert and commit an input the way a generated setter does, for a view-only item or a handwritten edit model.
+- **Each table gets a read-only interface `I{Name}Columns`** — When edit models are generated, both the entity and the edit model implement it, so a rule written once against the columns serves the stored row and the screen.
 
 #### Bidirectional sync
 

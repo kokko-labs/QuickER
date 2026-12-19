@@ -455,6 +455,32 @@ public sealed class ValuePoolTests
                         value.Why,
                         new(value.Value, Varchar20, TextExpected[value.Name])
                     )),
+                .. BindingInputPool
+                    .Around("12", "abc")
+                    .Select(value => new ScenarioRow<PoolValueClassification>(
+                        $"binding-input-{value.Name}",
+                        null,
+                        value.Why,
+                        new(value.Value, null, BindingInputExpected[value.Name])
+                    )),
+                .. new[] { 8, 9 }
+                    .Select(length => BindingInputPool.Base64OfLength(length))
+                    .Select(value => new ScenarioRow<PoolValueClassification>(
+                        $"binding-input-{value.Name}",
+                        null,
+                        value.Why,
+                        new(value.Value, null, [])
+                    )),
+                new(
+                    "binding-input-formatted-type-min",
+                    null,
+                    "型の値のプールの値を今のカルチャの書式にした入力（名前と理由は元の値のまま。文字列の端には当たらない）",
+                    new(
+                        BindingInputPool.Formatted(IntegerPool.TypeMinOf(int.MinValue)).Value,
+                        null,
+                        []
+                    )
+                ),
             ]
         );
 
@@ -854,6 +880,30 @@ public sealed class ValuePoolTests
             [NarrowingPool.KeptByCast] = ["cast-keeps"],
             [NarrowingPool.FractionCutByCast] = ["dec-fraction", "cast-cuts-fraction"],
             [NarrowingPool.BeyondCastRange] = ["cast-beyond-range"],
+        };
+
+    /// <summary>EditModel の入力の文字列のプールの値（変換できる入力 12・変換できない入力 abc。列の相なし）が当たる水準</summary>
+    private static Dictionary<string, string[]> BindingInputExpected =>
+        new(StringComparer.Ordinal)
+        {
+            [BindingInputPool.Empty] = ["str-empty"],
+            [BindingInputPool.Blank] = ["str-leading-space", "str-trailing-space"],
+            [BindingInputPool.OtherWhitespaceBlank] =
+            [
+                "str-non-ascii",
+                "str-non-latin1",
+                "str-other-whitespace",
+            ],
+            [BindingInputPool.Valid] = [],
+            [BindingInputPool.Padded] = ["str-leading-space", "str-trailing-space"],
+            [BindingInputPool.OtherWhitespacePadded] =
+            [
+                "str-non-ascii",
+                "str-non-latin1",
+                "str-other-whitespace",
+            ],
+            [BindingInputPool.NonAscii] = ["str-non-ascii", "str-non-latin1"],
+            [BindingInputPool.Unconvertible] = [],
         };
 
     /// <summary>文字列の値のプールの値（varchar(20) の列と比べる値）が当たる水準</summary>

@@ -114,7 +114,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             // Entity は全カテゴリの前提のため常に生成する
             EntityClasses = diagram
                 .Entities.Select(entity =>
-                    BuildEntityClass(entity, navigationsByEntity[entity.Id], diagnostics)
+                    BuildEntityClass(entity, navigationsByEntity[entity.Id], options, diagnostics)
                 )
                 .ToList(),
             EditModelClasses = options.GenerateEditModels
@@ -187,6 +187,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     private CSharpClassModel BuildEntityClass(
         Entity entity,
         IReadOnlyList<NavigationInfo> navigations,
+        CodeGenerationOptions options,
         ICollection<GenerationDiagnostic> diagnostics
     )
     {
@@ -240,8 +241,54 @@ internal sealed partial class CSharpGenerationModelBuilder
             // 主キーの順序も同じ「Entity 側の自己記述」。C# リバースがこれを読んで順序を復元する
             PrimaryKeyOrderArgument = BuildPrimaryKeyOrderArgument(entity, properties),
             ExcludeFromSync = entity.ExcludeFromSync,
+            // 列の読み取り専用インターフェイスは EditModel を生成するときだけ出す（EditModel が無いと共有する相手が無い）
+            ColumnsInterfaceName = options.GenerateEditModels
+                ? GeneratedTypeNames.ToColumnsInterfaceName(className)
+                : string.Empty,
+            ColumnsInterfaceMembers = options.GenerateEditModels
+                ? BuildColumnsInterfaceMembers(entity, properties, options)
+                : [],
         };
     }
+
+    /// <summary>列の読み取り専用インターフェイスのメンバーを、EditModel に載る列（配列と inet の列を除く）から作る</summary>
+    /// <param name="entity">対象エンティティ</param>
+    /// <param name="properties"><paramref name="entity"/> の列から作った Entity の生成プロパティ（列と 1 対 1・同じ並び）</param>
+    /// <param name="options">生成オプション</param>
+    /// <remarks>
+    /// 型は EditModel のプロパティと同じ組み立て（<see cref="BuildEditModelProperty"/>）から読む。写しを作ると、EditModel の
+    /// 確定値の型を変えたときにインターフェイスだけが取り残され、EditModel が暗黙に実装できなくなる。
+    /// </remarks>
+    private List<CSharpColumnsInterfaceMemberModel> BuildColumnsInterfaceMembers(
+        Entity entity,
+        IReadOnlyList<CSharpPropertyModel> properties,
+        CodeGenerationOptions options
+    ) =>
+        entity
+            .Columns.Where(column => !IsExcludedFromEditModelColumn(column))
+            .Select(column =>
+            {
+                var property = properties[entity.Columns.IndexOf(column)];
+                var editModelProperty = BuildEditModelProperty(column, options);
+
+                return new CSharpColumnsInterfaceMemberModel
+                {
+                    PropertyName = property.PropertyName,
+                    ColumnName = property.ColumnName,
+                    TypeName = editModelProperty.TypeName,
+                    ColumnNameXmlDoc = property.ColumnNameXmlDoc,
+                    DescriptionXmlDoc = editModelProperty.DescriptionXmlDoc,
+                    // 参照型は NULL 許容の注釈だけの違いなので Entity のプロパティが暗黙に実装する
+                    ImplementedExplicitlyByEntity =
+                        !property.IsReferenceType
+                        && !string.Equals(
+                            property.TypeName,
+                            editModelProperty.TypeName,
+                            StringComparison.Ordinal
+                        ),
+                };
+            })
+            .ToList();
 
     /// <summary>
     /// 主キーの実効順が列の宣言順と食い違うときに限り、<c>[DbTableMeta]</c> の <c>PrimaryKeyOrder</c> 引数を組み立てる
@@ -346,6 +393,9 @@ internal sealed partial class CSharpGenerationModelBuilder
             RepositoryFaceName = uniquenessBlocks.RepositoryFaceName,
             HasRepositoryFace = uniquenessBlocks.RepositoryFaceName.Length > 0,
             HasUniqueConstraints = uniquenessBlocks.HasUniqueConstraints,
+            ColumnsInterfaceName = GeneratedTypeNames.ToColumnsInterfaceName(
+                _nameConverter.ToEntityClassName(entity.TableName)
+            ),
         };
     }
 

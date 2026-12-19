@@ -16,7 +16,7 @@ public sealed record ValuePoolObservedPart(
 
 /// <summary>
 /// 値のプールの受ける水準の宣言（<see cref="ValuePoolUseDeclarations"/>）の照合：宣言の構造・対象が両アセンブリの台帳とちょうど一致・受け持つ守りの実在・
-/// 観測の網羅と、QuickER.Tests で観測する部分（簡易 DSL の総当たりの 5 部分・インターセプターの表 2 つ・翻訳器の変換の表）の行列
+/// 観測の網羅と、QuickER.Tests で観測する部分（簡易 DSL の総当たりの 5 部分・インターセプターの表 2 つ・翻訳器の変換の表・EditModel のシナリオの表）の行列
 /// </summary>
 /// <remarks>
 /// 行列は観測した水準と受けない行がちょうど一方であることを部分ごとに照合し、行列をテストの出力へ書く。Integration で観測する部分は Integration の
@@ -56,6 +56,12 @@ public sealed class ValuePoolUseTests(ITestOutputHelper output)
                     new(_ =>
                         Task.FromResult(SqlExpressionTranslatorConversionTests.ObserveValues())
                     )
+                ),
+                new(
+                    "table:EditModelScenarios",
+                    null,
+                    "EditModel の setter の助けと生成の setter の一致の行が書く入力の文字列",
+                    new(_ => Task.FromResult(EditModelScenarioTables.ObserveValues()))
                 ),
             ]
         );

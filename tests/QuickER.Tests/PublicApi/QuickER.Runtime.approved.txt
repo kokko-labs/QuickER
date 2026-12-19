@@ -145,7 +145,14 @@ public abstract class QuickER.Runtime.EditModelBaseCore<TSelf> : QuickER.Runtime
     protected override void MoveCore(int oldIndex, int newIndex)
     protected override void RevertCore()
     protected override void ValidateSelf()
+    protected static System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EditModelColumn<TSelf>> ComposeEditModelColumns(QuickER.Runtime.EditModelColumn<TSelf>[] columns, System.Action<System.Collections.Generic.List<QuickER.Runtime.EditModelColumn<TSelf>>> collectViewOnlyColumns)
     protected virtual System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EditModelColumn<TSelf>> EditModelColumns { get; }
+    protected void SetBinaryInput(ref string field, string value, string bindingPropertyName = "")
+    protected void SetBinaryValueObjectInput<TVo>(ref string field, string value, string bindingPropertyName = "")
+    protected void SetParsedInput<TValue>(ref string field, string value, string bindingPropertyName = "")
+    protected void SetParsedValueObjectInput<TVo, TValue>(ref string field, string value, string bindingPropertyName = "")
+    protected void SetTextInput(ref string field, string value, string bindingPropertyName = "")
+    protected void SetValueObjectInput<TVo>(ref string field, string value, string bindingPropertyName = "")
     public QuickER.Runtime.EditModelCollection<TSelf> ParentCollection { get; }
     public TSelf GetNext()
     public TSelf GetPrevious()
@@ -186,6 +193,7 @@ public sealed class QuickER.Runtime.EditModelColumn<TModel> : System.IEquatable<
     public System.Func<string> DisplayName { get; init; }
     public bool IsRequired { get; init; }
     public bool IsRequiredWhenAdded { get; init; }
+    public bool IsViewOnly { get; init; }
     public string BindingPropertyName { get; init; }
     public string PropertyName { get; init; }
 

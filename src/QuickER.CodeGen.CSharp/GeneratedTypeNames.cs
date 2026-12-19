@@ -29,6 +29,10 @@ public static class GeneratedTypeNames
             ? entityClassName[..^"Entity".Length]
             : entityClassName;
 
+    /// <summary>エンティティクラス名から列の読み取り専用インターフェイスの名前を得る（<c>I{Repository の基本名}Columns</c>）</summary>
+    internal static string ToColumnsInterfaceName(string entityClassName) =>
+        $"I{ToRepositoryName(entityClassName)}Columns";
+
     /// <summary>
     /// テーブル名から決まるリモートのルート名（Repository の基本名＝エンドポイントの <c>{prefix}/{ルート名}/{操作}</c>）
     /// </summary>
@@ -62,7 +66,7 @@ public static class GeneratedTypeNames
         }
     }
 
-    /// <summary>1 つのテーブルから決まる生成型名（エンティティ・EditModel・Mapper・Repository 系）</summary>
+    /// <summary>1 つのテーブルから決まる生成型名（エンティティ・EditModel・Mapper・列の読み取り専用インターフェイス・Repository 系）</summary>
     private static IEnumerable<string> ForTable(string tableName)
     {
         var entityClassName = NameConverter.ToEntityClassName(tableName);
@@ -71,6 +75,7 @@ public static class GeneratedTypeNames
         yield return entityClassName;
         yield return NameConverter.ToEditModelClassName(tableName);
         yield return NameConverter.ToMapperClassName(tableName);
+        yield return ToColumnsInterfaceName(entityClassName);
         yield return $"I{repositoryName}Repository";
         yield return $"{repositoryName}Repository";
         yield return $"I{repositoryName}RemoteRepository";
