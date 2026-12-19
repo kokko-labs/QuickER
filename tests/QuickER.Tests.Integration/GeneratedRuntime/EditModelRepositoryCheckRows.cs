@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// EditModel の参照チェック（1 行とコレクション）とコレクションの一括の一意性検証の、実装先ごとの答えの表
-/// （<see cref="EditModelValidateUniqueRuntimeTestsBase{TOrderModel}"/> の派生が流す）
+/// （<see cref="EditModelValidateUniquenessRuntimeTestsBase{TOrderModel}"/> の派生が流す）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -38,7 +38,7 @@ public static class EditModelRepositoryCheckRows
     /// <summary>新機能の行の札</summary>
     private static readonly RowTag NewFeatureTag = RowTag.Reason(
         RowTagKind.NewFeature,
-        "EditModel の CheckReferencesAsync（保存先の行の値で数える）とコレクションの一括の ValidateUniqueAsync・CheckReferencesAsync を足した区切り editmodel-refs-unique の、実装先ごとの答えの行"
+        "EditModel の CheckReferencesAsync（保存先の行の値で数える）とコレクションの一括の ValidateUniquenessAsync・CheckReferencesAsync を足した区切り editmodel-refs-unique の、実装先ごとの答えの行"
     );
 
     /// <summary>行の表</summary>
@@ -191,7 +191,7 @@ public static class EditModelRepositoryCheckRows
                     var composite = driver.NewOrder("98", 1, 100m, "pear");
                     var unique = driver.NewOrder("97", 2, 30m, "plum");
 
-                    (await driver.ValidateUniqueCollectionAsync([memo, composite, unique], []))
+                    (await driver.ValidateUniquenessCollectionAsync([memo, composite, unique], []))
                         .Should()
                         .Be("Duplicate");
                     driver.OrderErrors(memo).Should().Equal("BindingMemo");
@@ -210,7 +210,7 @@ public static class EditModelRepositoryCheckRows
                     var reserved = driver.NewOrder("99", 2, driver.CustomCheckAmount, "pear");
                     var unique = driver.NewOrder("98", 2, 12m, "plum");
 
-                    (await driver.ValidateUniqueCollectionAsync([unique, reserved], []))
+                    (await driver.ValidateUniquenessCollectionAsync([unique, reserved], []))
                         .Should()
                         .Be("Duplicate");
                     driver.OrderErrors(reserved).Should().Equal("BindingAmount");
@@ -225,7 +225,7 @@ public static class EditModelRepositoryCheckRows
                     var removed = driver.NewOrder("99", 2, 12m, "apple pie");
                     var unique = driver.NewOrder("98", 2, 13m, "plum");
 
-                    (await driver.ValidateUniqueCollectionAsync([removed, unique], [removed]))
+                    (await driver.ValidateUniquenessCollectionAsync([removed, unique], [removed]))
                         .Should()
                         .Be("Unique");
                     driver.OrderErrors(removed).Should().BeEmpty();
@@ -317,7 +317,7 @@ public abstract class EditModelRepositoryCheckDriver
     /// 注文の EditModel のコレクションを組み、<paramref name="markRemoved"/> に削除の印を付けてから、
     /// コレクションの一括の一意性検証の結果の名前を返す
     /// </summary>
-    public abstract Task<string> ValidateUniqueCollectionAsync(
+    public abstract Task<string> ValidateUniquenessCollectionAsync(
         IReadOnlyList<object> models,
         IReadOnlyList<object> markRemoved
     );

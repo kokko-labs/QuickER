@@ -12,21 +12,21 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// EditModel の照合糖衣（<c>ValidateUniqueAsync</c>）を、QuickER 版 Repository（SQLite・一時ファイル DB・Docker 不要＝CI 常時実行）で
+/// EditModel の照合糖衣（<c>ValidateUniquenessAsync</c>）を、QuickER 版 Repository（SQLite・一時ファイル DB・Docker 不要＝CI 常時実行）で
 /// 検証する派生
 /// </summary>
 /// <remarks>
 /// 「EditModel の確定値から Entity を組む → Repository の <c>CheckUniquenessAsync</c> → 違反の構成列を
 /// バインディングプロパティへ写す」経路と、再検証で古い重複エラーが残らないことは基底
-/// （<see cref="EditModelValidateUniqueRuntimeTestsBase{TOrderModel}"/>）が持つ。リポジトリを通らない違反の登録の経路
+/// （<see cref="EditModelValidateUniquenessRuntimeTestsBase{TOrderModel}"/>）が持つ。リポジトリを通らない違反の登録の経路
 /// （構成列を持たない違反のモデルレベルエラー）は実装先に依らないので、この派生だけが持つ。
 /// </remarks>
 [Trait("Category", "Integration")]
-[RuntimeCell(RuntimeFeatures.EditModelValidateUnique, RuntimeTarget.AdoSqlite)]
+[RuntimeCell(RuntimeFeatures.EditModelValidateUniqueness, RuntimeTarget.AdoSqlite)]
 [RuntimeCell(RuntimeFeatures.EditModelCheckReferences, RuntimeTarget.AdoSqlite)]
 [RuntimeCell(RuntimeFeatures.EditModelCollectionUniqueness, RuntimeTarget.AdoSqlite)]
-public sealed class EditModelValidateUniqueAdoSqliteRuntimeTests
-    : EditModelValidateUniqueQueryFixtureRuntimeTestsBase
+public sealed class EditModelValidateUniquenessAdoSqliteRuntimeTests
+    : EditModelValidateUniquenessQueryFixtureRuntimeTestsBase
 {
     /// <summary>各テストが読み書きする一時ファイル DB</summary>
     private readonly SqliteTempDatabase _db = SqliteTempDatabase.Create();
@@ -57,12 +57,12 @@ public sealed class EditModelValidateUniqueAdoSqliteRuntimeTests
     }
 
     /// <summary>6. 構成列を持たない違反はモデルレベルエラー（プロパティ名なし）になる</summary>
-    [Fact(DisplayName = "[ValidateUnique] 6: 構成列なしの違反はモデルレベルエラーになる")]
+    [Fact(DisplayName = "[ValidateUniqueness] 6: 構成列なしの違反はモデルレベルエラーになる")]
     public void EntityLevelViolation_IsRegisteredWithoutProperty()
     {
         var model = NewOrder("99", 2, 12m, "pear");
 
-        // 違反の登録経路そのもの（ValidateUniqueAsync が違反ごとに呼ぶ）を直接叩く
+        // 違反の登録経路そのもの（ValidateUniquenessAsync が違反ごとに呼ぶ）を直接叩く
         model.RegisterDuplicateError([], "The combination is already taken.");
 
         model.HasErrors.Should().BeTrue();

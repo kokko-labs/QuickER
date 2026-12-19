@@ -38,7 +38,7 @@ public static class RuntimeFeatures
     public const string SyncSupport = nameof(SyncSupport);
     public const string SyncRefresh = nameof(SyncRefresh);
     public const string DialectPortability = nameof(DialectPortability);
-    public const string EditModelValidateUnique = nameof(EditModelValidateUnique);
+    public const string EditModelValidateUniqueness = nameof(EditModelValidateUniqueness);
     public const string EditModelCheckReferences = nameof(EditModelCheckReferences);
     public const string EditModelCollectionUniqueness = nameof(EditModelCollectionUniqueness);
     public const string RemoteContract = nameof(RemoteContract);
@@ -535,8 +535,8 @@ public static class RuntimeMatrixRows
             )
         ),
         Row(
-            RuntimeFeatures.EditModelValidateUnique,
-            "EditModel.ValidateUniqueAsync（DB 照合による重複検出）",
+            RuntimeFeatures.EditModelValidateUniqueness,
+            "EditModel.ValidateUniquenessAsync（DB 照合による重複検出）",
             On(
                 Gap(
                     Trigger,
@@ -555,7 +555,7 @@ public static class RuntimeMatrixRows
         ),
         Row(
             RuntimeFeatures.EditModelCollectionUniqueness,
-            "EditModelCollection.ValidateUniqueAsync（コレクションの全行の保存先との一括の重複検出）",
+            "EditModelCollection.ValidateUniquenessAsync（コレクションの全行の保存先との一括の重複検出）",
             On(
                 Gap(Trigger, EditModelRepositoryCheckUntested),
                 [RuntimeTarget.AdoSqlServer, .. EfCoreAll]

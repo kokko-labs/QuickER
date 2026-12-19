@@ -736,7 +736,7 @@ internal sealed class CSharpNavigationModel
     /// <summary>表示用の型名（コレクションなら要素型を包んだ表記）</summary>
     public required string DisplayTypeName { get; init; }
 
-    /// <summary>カスケード子のバッキングフィールド名（例: _children）。EditModel のカスケード子ナビゲーションでのみ設定</summary>
+    /// <summary>バッキングフィールド名（例: _children）。EditModel のナビゲーション（子コレクション・単数の子・親参照）で設定</summary>
     public string FieldName { get; init; } = string.Empty;
 
     /// <summary>フィールド初期化子の式</summary>
@@ -1099,7 +1099,7 @@ internal sealed class CSharpEditModelClassModel
     public string UniquenessConstraintsBlock { get; init; } = string.Empty;
 
     /// <summary>
-    /// DB 照合糖衣 <c>ValidateUniqueAsync</c> のメソッド全体（整形済み）。Repository 契約面が存在するエンティティのみ非空
+    /// DB 照合糖衣 <c>ValidateUniquenessAsync</c> のメソッド全体（整形済み）。Repository 契約面が存在するエンティティのみ非空
     /// </summary>
     public string UniquenessValidationBlock { get; init; } = string.Empty;
 
@@ -1116,7 +1116,7 @@ internal sealed class CSharpEditModelClassModel
     public required bool HasRepositoryFace { get; init; }
 
     /// <summary>
-    /// <c>ValidateUniqueAsync</c>・<c>CheckReferencesAsync</c> が受ける Repository の契約面の型名（契約面が無ければ空文字）
+    /// <c>ValidateUniquenessAsync</c>・<c>CheckReferencesAsync</c> が受ける Repository の契約面の型名（契約面が無ければ空文字）
     /// </summary>
     /// <remarks>生成クラスはこの型を型引数に <c>IEditModelRepositoryChecks&lt;TRepository&gt;</c> を実装する。</remarks>
     public string RepositoryFaceName { get; init; } = string.Empty;

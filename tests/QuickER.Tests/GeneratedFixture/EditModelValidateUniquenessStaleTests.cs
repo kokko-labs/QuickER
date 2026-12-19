@@ -10,7 +10,7 @@ using Xunit;
 namespace QuickER.Tests.GeneratedQueryFixture;
 
 /// <summary>
-/// DB 照合糖衣（<c>ValidateUniqueAsync</c>）の照会が出ている間に値が変わったとき、照会の結果を今の値へ付けないことを検証する
+/// DB 照合糖衣（<c>ValidateUniquenessAsync</c>）の照会が出ている間に値が変わったとき、照会の結果を今の値へ付けないことを検証する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -23,7 +23,7 @@ namespace QuickER.Tests.GeneratedQueryFixture;
 /// 結果を受け取った後で門が開くまで返さないようにする（照会が DB を読み終えた後・EditModel へ戻る前の窓）。
 /// </para>
 /// </remarks>
-public sealed class EditModelValidateUniqueStaleTests
+public sealed class EditModelValidateUniquenessStaleTests
 {
     /// <summary>テスト全体で使うキャンセルトークン</summary>
     private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
@@ -58,7 +58,7 @@ public sealed class EditModelValidateUniqueStaleTests
         };
 
     [Fact(
-        DisplayName = "[ValidateUnique] 照会中に値を一意なものへ変えると、古い値の重複を付けずに NotConfirmed を返す"
+        DisplayName = "[ValidateUniqueness] 照会中に値を一意なものへ変えると、古い値の重複を付けずに NotConfirmed を返す"
     )]
     public async Task EditDuringCheck_DiscardsStaleFindings()
     {
@@ -66,7 +66,7 @@ public sealed class EditModelValidateUniqueStaleTests
         var gated = GatedRepository.Wrap(orders);
         var model = NewOrder("apple pie");
 
-        var check = model.ValidateUniqueAsync(gated.Repository, Ct);
+        var check = model.ValidateUniquenessAsync(gated.Repository, Ct);
         await gated.Answered.Task.WaitAsync(Ct);
 
         // 照会は apple pie（重複）について答え終えている。ここで一意な値へ変える
@@ -79,13 +79,13 @@ public sealed class EditModelValidateUniqueStaleTests
         model.HasErrors.Should().BeFalse("apple pie についての重複を banana へ付けない");
 
         // やり直せば今の値について判断する
-        (await model.ValidateUniqueAsync(orders, Ct))
+        (await model.ValidateUniquenessAsync(orders, Ct))
             .Should()
             .Be(UniquenessCheckResult.Unique);
     }
 
     [Fact(
-        DisplayName = "[ValidateUnique] 照会中に値を重複するものへ変えると Unique にせず、やり直しで重複を見つける"
+        DisplayName = "[ValidateUniqueness] 照会中に値を重複するものへ変えると Unique にせず、やり直しで重複を見つける"
     )]
     public async Task EditToDuplicateDuringCheck_IsNotReportedUnique()
     {
@@ -93,7 +93,7 @@ public sealed class EditModelValidateUniqueStaleTests
         var gated = GatedRepository.Wrap(orders);
         var model = NewOrder("banana");
 
-        var check = model.ValidateUniqueAsync(gated.Repository, Ct);
+        var check = model.ValidateUniquenessAsync(gated.Repository, Ct);
         await gated.Answered.Task.WaitAsync(Ct);
 
         model.BindingMemo = "apple pie";
@@ -106,7 +106,9 @@ public sealed class EditModelValidateUniqueStaleTests
                 "banana について一意だった結論を apple pie へ持ち越さない"
             );
 
-        (await model.ValidateUniqueAsync(orders, Ct)).Should().Be(UniquenessCheckResult.Duplicate);
+        (await model.ValidateUniquenessAsync(orders, Ct))
+            .Should()
+            .Be(UniquenessCheckResult.Duplicate);
         model
             .CollectErrors()
             .Select(error => error.Property)
@@ -114,7 +116,7 @@ public sealed class EditModelValidateUniqueStaleTests
             .Contain(nameof(OrderEditModel.BindingMemo));
     }
 
-    [Fact(DisplayName = "[ValidateUnique] 照合が重なると、先に始めた照合の結果は捨てられる")]
+    [Fact(DisplayName = "[ValidateUniqueness] 照合が重なると、先に始めた照合の結果は捨てられる")]
     public async Task OverlappingChecks_OnlyTheLatestRegisters()
     {
         var orders = await SeededOrdersAsync();
@@ -122,12 +124,12 @@ public sealed class EditModelValidateUniqueStaleTests
         var model = NewOrder("apple pie");
 
         // 先の照合は「重複あり」と答えたところで止める
-        var first = model.ValidateUniqueAsync(gated.Repository, Ct);
+        var first = model.ValidateUniquenessAsync(gated.Repository, Ct);
         await gated.Answered.Task.WaitAsync(Ct);
 
         // その間に相手の行が消え、後から始めた照合は「重複なし」と結論する
         await orders.DeleteAsync(OrderIdValue.Create(10), Ct);
-        (await model.ValidateUniqueAsync(orders, Ct)).Should().Be(UniquenessCheckResult.Unique);
+        (await model.ValidateUniquenessAsync(orders, Ct)).Should().Be(UniquenessCheckResult.Unique);
 
         gated.Release();
 

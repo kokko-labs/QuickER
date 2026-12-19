@@ -111,7 +111,7 @@ public sealed class EditModelLifecycleTests
         m.BeginEdit();
         m.BindingAmount = "99";
 
-        // 編集した値で DB を照合し、重複していた（保存直前の ValidateUniqueAsync と同じ経路）
+        // 編集した値で DB を照合し、重複していた（保存直前の ValidateUniquenessAsync と同じ経路）
         m.SetDuplicateError(
             nameof(OrderEditModel.BindingAmount),
             "already used",

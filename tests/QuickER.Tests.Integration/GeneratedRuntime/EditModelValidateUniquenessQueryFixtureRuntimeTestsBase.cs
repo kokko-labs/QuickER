@@ -2,84 +2,40 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Extensions.DependencyInjection;
-using QuickER.Tests.GeneratedRemoteServiceFixture;
-using QuickER.Tests.Integration;
-using QuickER.Tests.TestSupport;
+using QuickER.Tests.GeneratedQueryFixture;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// EditModel の照合糖衣（<c>ValidateUniqueAsync</c>）を、リモート（HTTP クライアント＋in-process の Kestrel・サーバーは QuickER 版
-/// Repository の SQLite）で検証する派生
+/// EditModel の照合糖衣の共通基底を、クエリフィクスチャの生成物（QuickER 版 SQLite とインメモリ）で流す中間の基底。
+/// アダプタ（EditModel の組み立て・照合・親への追加）と共通のシードを持ち、派生は注文と顧客のリポジトリの作り方だけを差し込む
 /// </summary>
-/// <remarks>
-/// <para>
-/// リモートサービスを生成した図では、EditModel の <c>ValidateUniqueAsync</c> がリモートの面（<c>IOrderRemoteRepository</c>）を受け、
-/// 重複チェックはユーザー定義のチェックも含めてサーバー側のリポジトリで走る。違反が HTTP を往復して同じ形でバインディングプロパティへ
-/// 写ることを、基底の同じ表明で確かめる。
-/// </para>
-/// <para>
-/// サーバーのユーザー定義のチェック（<c>RemoteServiceFixtureManualImplementations</c>）はメッセージを指定しないので、メッセージの優先は
-/// 確かめない（<see cref="CustomCheckMessage"/> が null）。
-/// </para>
-/// </remarks>
-[RuntimeCell(
-    RuntimeFeatures.EditModelValidateUnique,
-    RuntimeTarget.Remote,
-    Server = RuntimeTarget.AdoSqlite
-)]
-[RuntimeCell(
-    RuntimeFeatures.EditModelCheckReferences,
-    RuntimeTarget.Remote,
-    Server = RuntimeTarget.AdoSqlite
-)]
-[RuntimeCell(
-    RuntimeFeatures.EditModelCollectionUniqueness,
-    RuntimeTarget.Remote,
-    Server = RuntimeTarget.AdoSqlite
-)]
-public sealed class EditModelValidateUniqueRemoteAdoSqliteRuntimeTests
-    : EditModelValidateUniqueRuntimeTestsBase<OrderEditModel>
+public abstract class EditModelValidateUniquenessQueryFixtureRuntimeTestsBase
+    : EditModelValidateUniquenessRuntimeTestsBase<OrderEditModel>
 {
-    /// <summary>サーバーが読み書きする一時ファイル DB</summary>
-    private readonly SqliteTempDatabase _db = SqliteTempDatabase.Create();
+    /// <summary>実装先の顧客リポジトリ</summary>
+    protected abstract ICustomerRepository Customers { get; }
 
-    /// <summary>in-process 起動した Kestrel サーバー</summary>
-    private InProcessRemoteServer? _server;
+    /// <summary>実装先の注文リポジトリ</summary>
+    protected abstract IOrderRepository Orders { get; }
 
-    /// <summary>HTTP クライアント実装を登録した DI コンテナ</summary>
-    private ServiceProvider? _clientProvider;
+    /// <summary>空の保存先を作る（シードは基底の <see cref="SeedAsync"/> が入れる）</summary>
+    protected abstract Task CreateStorageAsync();
 
-    /// <summary>クライアント側の顧客リモート面</summary>
-    private ICustomerRemoteRepository Customers =>
-        _clientProvider!.GetRequiredService<ICustomerRemoteRepository>();
+    protected override decimal CustomCheckAmount => OrderUniquenessCustomCheck.ReservedAmount;
 
-    /// <summary>クライアント側の注文リモート面</summary>
-    private IOrderRemoteRepository Orders =>
-        _clientProvider!.GetRequiredService<IOrderRemoteRepository>();
-
-    protected override decimal CustomCheckAmount => OrderRepository.ReservedAmount;
-
-    protected override string? CustomCheckMessage => null;
+    protected override string? CustomCheckMessage => OrderUniquenessCustomCheck.Message;
 
     protected override async Task SetUpAsync()
     {
-        await _db.ApplyDdlAsync(RemoteServiceFixtureDefinition.Build(), Ct);
+        await CreateStorageAsync();
+        await SeedAsync();
+    }
 
-        _server = await InProcessRemoteServer.StartAsync(
-            services =>
-                services.AddGeneratedSqliteRepositories(_db.ReadWriteCreateConnectionString),
-            app => app.MapGeneratedRemoteEndpoints(RemoteAccess.AllowAnonymous),
-            Ct
-        );
-
-        _clientProvider = new ServiceCollection()
-            .AddGeneratedHttpRemoteRepositories(_server.BaseAddress(RemotePaths.DefaultPrefix))
-            .BuildServiceProvider();
-
+    /// <summary>顧客 1（Alice）と注文 10（顧客 1・100・apple pie）を入れる</summary>
+    private async Task SeedAsync()
+    {
         await Customers.InsertAsync(
             new CustomerEntity
             {
@@ -100,19 +56,6 @@ public sealed class EditModelValidateUniqueRemoteAdoSqliteRuntimeTests
         );
     }
 
-    protected override async Task TearDownAsync()
-    {
-        _clientProvider?.Dispose();
-
-        if (_server is not null)
-        {
-            await _server.StopAsync(CancellationToken.None);
-            await _server.DisposeAsync();
-        }
-
-        _db.Dispose();
-    }
-
     protected override OrderEditModel NewOrder(
         string orderId,
         int customerId,
@@ -127,8 +70,8 @@ public sealed class EditModelValidateUniqueRemoteAdoSqliteRuntimeTests
             BindingMemo = memo,
         };
 
-    protected override async Task<string> ValidateUniqueAsync(OrderEditModel model) =>
-        (await model.ValidateUniqueAsync(Orders, Ct)).ToString();
+    protected override async Task<string> ValidateUniquenessAsync(OrderEditModel model) =>
+        (await model.ValidateUniquenessAsync(Orders, Ct)).ToString();
 
     protected override void SetMemo(OrderEditModel model, string memo) => model.BindingMemo = memo;
 
@@ -144,8 +87,8 @@ public sealed class EditModelValidateUniqueRemoteAdoSqliteRuntimeTests
 
     protected override EditModelRepositoryCheckDriver RepositoryChecks => new Driver(this);
 
-    /// <summary>表の行がリモートサービスのフィクスチャの EditModel とリモートの面を操作する手</summary>
-    private sealed class Driver(EditModelValidateUniqueRemoteAdoSqliteRuntimeTests test)
+    /// <summary>表の行がクエリフィクスチャの EditModel と実装先のリポジトリを操作する手</summary>
+    private sealed class Driver(EditModelValidateUniquenessQueryFixtureRuntimeTestsBase test)
         : EditModelRepositoryCheckDriver
     {
         public override decimal CustomCheckAmount => test.CustomCheckAmount;
@@ -256,7 +199,7 @@ public sealed class EditModelValidateUniqueRemoteAdoSqliteRuntimeTests
             string memo
         ) => test.NewOrder(orderId, customerId, amount, memo);
 
-        public override async Task<string> ValidateUniqueCollectionAsync(
+        public override async Task<string> ValidateUniquenessCollectionAsync(
             IReadOnlyList<object> models,
             IReadOnlyList<object> markRemoved
         )
@@ -268,7 +211,7 @@ public sealed class EditModelValidateUniqueRemoteAdoSqliteRuntimeTests
                 MarkRemoved(model);
             }
 
-            return (await collection.ValidateUniqueAsync(test.Orders, Ct)).ToString();
+            return (await collection.ValidateUniquenessAsync(test.Orders, Ct)).ToString();
         }
 
         /// <summary>参照を「子の表(子の列,…)」の文字列にする</summary>

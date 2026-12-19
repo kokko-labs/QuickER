@@ -554,7 +554,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         var keyColumn = entity.Columns.Where(column => column.IsPrimaryKey).ToList();
 
         // Repository は単一主キーを前提とするため、複合・主キーなしのテーブルはスキップする
-        // （同じ規則を EditModel 側の ValidateUniqueAsync 生成判定と共有する＝HasSinglePrimaryKey）
+        // （同じ規則を EditModel 側の ValidateUniquenessAsync 生成判定と共有する＝HasSinglePrimaryKey）
         if (!RepositoryEntity.HasSinglePrimaryKey(entity))
         {
             diagnostics.Add(
@@ -1021,7 +1021,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     {
         var targetEditModelTypeName = _nameConverter.ToEditModelClassName(nav.TargetTableName);
 
-        // 親参照は生成コードが一度も代入しない（ロードは親をたどらないため）。非 NULL 宣言＋ null! で
+        // 親参照は読み込みがエンティティに親があるときだけ埋め、無ければ null のまま残す。非 NULL 宣言＋ null! で
         // 「初期化済みのふり」をするとコンパイラの NULL 解析が黙るだけなので、NULL 許容で宣言して初期化子も付けない
         // （カスケード親の実体は ParentModel が持つ）
         var declaresNullable = nav.IsNullable || nav.IsParentReference;
@@ -1043,8 +1043,8 @@ internal sealed partial class CSharpGenerationModelBuilder
             DisplayTypeName = nav.IsCollection
                 ? $"EditModelCollection<{targetEditModelTypeName}>"
                 : (declaresNullable ? targetEditModelTypeName + "?" : targetEditModelTypeName),
-            // カスケード子（親→子）のみバッキングフィールドで所有者リンクを張るため、フィールド名を用意する
-            FieldName = nav.IsParentReference ? string.Empty : ToFieldName(nav.PropertyName),
+            // どのナビゲーションもバッキングフィールドを持つ（子は所有者のリンクを張り、単数の子と親参照は同じものの代入で通知しない）
+            FieldName = ToFieldName(nav.PropertyName),
             Initializer = nav.IsCollection
                 ? $" = new EditModelCollection<{targetEditModelTypeName}>();"
                 : (declaresNullable ? string.Empty : " = null!;"),

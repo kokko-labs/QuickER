@@ -1446,8 +1446,8 @@ internal static partial class CodegenCases
                 exec:
                 [
                     new ExecCheck(
-                        "validate-unique-takes-full-face",
-                        assembly => QueryText_ValidateUniqueFace(assembly, "IOrderRepository")
+                        "validate-uniqueness-takes-full-face",
+                        assembly => QueryText_ValidateUniquenessFace(assembly, "IOrderRepository")
                     ),
                 ]
             ),
@@ -1485,8 +1485,9 @@ internal static partial class CodegenCases
                 exec:
                 [
                     new ExecCheck(
-                        "validate-unique-takes-remote-face",
-                        assembly => QueryText_ValidateUniqueFace(assembly, "IOrderRemoteRepository")
+                        "validate-uniqueness-takes-remote-face",
+                        assembly =>
+                            QueryText_ValidateUniquenessFace(assembly, "IOrderRemoteRepository")
                     ),
                 ]
             ),
@@ -1657,30 +1658,30 @@ internal static partial class CodegenCases
                 ]
             ),
             QueryTextRow(
-                "code-uniqueness-without-repository-contract-omits-validate-unique",
+                "code-uniqueness-without-repository-contract-omits-validate-uniqueness",
                 UniquenessClass,
-                "Generate_WithoutRepositoryContract_OmitsValidateUniqueAsync",
+                "Generate_WithoutRepositoryContract_OmitsValidateUniquenessAsync",
                 () => QueryText_UniquenessDiagram(),
                 new CodeGenerationOptions { RootNamespace = "Test.Ns", GenerateEditModels = true },
                 code:
                 [
                     Type("OrderEditModel", kind: "class"),
-                    Text_NoTypeDeclaring("ValidateUniqueAsync"),
+                    Text_NoTypeDeclaring("ValidateUniquenessAsync"),
                     NoMember("OrderEditModel", "CheckReferencesAsync"),
                     QueryText_NoTypeImplementingRepositoryChecks(),
                     Type("EditModelUniquenessValidator", kind: "class"),
                 ]
             ),
             QueryTextRow(
-                "code-uniqueness-composite-key-omits-validate-unique",
+                "code-uniqueness-composite-key-omits-validate-uniqueness",
                 UniquenessClass,
-                "Generate_CompositeKey_OmitsValidateUniqueAsync",
+                "Generate_CompositeKey_OmitsValidateUniquenessAsync",
                 () => QueryText_UniquenessDiagram(codeIsKey: true),
                 QueryText_UniquenessOptions(),
                 code:
                 [
                     Type("OrderEditModel", kind: "class"),
-                    Text_NoTypeDeclaring("ValidateUniqueAsync"),
+                    Text_NoTypeDeclaring("ValidateUniquenessAsync"),
                     NoMember("OrderEditModel", "CheckReferencesAsync"),
                     QueryText_NoTypeImplementingRepositoryChecks(),
                 ]
@@ -1688,11 +1689,14 @@ internal static partial class CodegenCases
         ];
 
     /// <summary>
-    /// EditModel の <c>ValidateUniqueAsync</c>・<c>CheckReferencesAsync</c> がどちらも 1 個ずつあって最初の引数が契約の面
+    /// EditModel の <c>ValidateUniquenessAsync</c>・<c>CheckReferencesAsync</c> がどちらも 1 個ずつあって最初の引数が契約の面
     /// <paramref name="face"/>、一意性の戻り値が <c>UniquenessCheckResult</c>、EditModel が同じ面を型引数に
     /// <c>IEditModelRepositoryChecks</c> を実装する
     /// </summary>
-    private static IEnumerable<string> QueryText_ValidateUniqueFace(Assembly assembly, string face)
+    private static IEnumerable<string> QueryText_ValidateUniquenessFace(
+        Assembly assembly,
+        string face
+    )
     {
         var type = ProbeKit.Type(assembly, "OrderEditModel");
         var problems = new List<string>();
@@ -1700,7 +1704,7 @@ internal static partial class CodegenCases
         foreach (
             var (name, returns) in new[]
             {
-                ("ValidateUniqueAsync", "Task`1[UniquenessCheckResult]"),
+                ("ValidateUniquenessAsync", "Task`1[UniquenessCheckResult]"),
                 ("CheckReferencesAsync", "Task`1[IReadOnlyList`1[ForeignKeyReference]]"),
             }
         )
@@ -2845,7 +2849,7 @@ internal static partial class CodegenCases
             "SELECT * FROM [Order] WHERE [Memo] = 'first\n\n\nsecond'"
         );
 
-    // ===== UniquenessGenerationTests：SQLite で CheckUniquenessAsync・ValidateUniqueAsync を実行して確かめる分 =====
+    // ===== UniquenessGenerationTests：SQLite で CheckUniquenessAsync・ValidateUniquenessAsync を実行して確かめる分 =====
 
     /// <summary>SQLite 方言の QuickER 版 Repository と EditModel を出す重複の事前チェックのオプション</summary>
     private static CodeGenerationOptions QueryText_UniquenessSqliteOptions() =>
@@ -3210,7 +3214,7 @@ internal static partial class CodegenCases
             QueryTextRow(
                 "exec-uniqueness-edit-model-drops-findings-on-unset-value-type-members",
                 UniquenessClass,
-                "Generate_ValueTypeConstraintMember_EmitsUnsetGuard（SQLite で EditModel の ValidateUniqueAsync を実行：未入力の値型・NOT NULL の文字列の列の所見だけを捨て、ほかの制約は照合する）",
+                "Generate_ValueTypeConstraintMember_EmitsUnsetGuard（SQLite で EditModel の ValidateUniquenessAsync を実行：未入力の値型・NOT NULL の文字列の列の所見だけを捨て、ほかの制約は照合する）",
                 QueryText_UniquenessQtyDiagram,
                 QueryText_UniquenessSqliteOptions(),
                 typeDialect: DialectNames.Sqlite,
@@ -3218,28 +3222,28 @@ internal static partial class CodegenCases
                 [
                     Calls(
                         "OrderEditModel",
-                        "ValidateUniqueAsync",
+                        "ValidateUniquenessAsync",
                         "CheckDatabaseUniquenessAsync",
                         count: 1
                     ),
                     // 未入力で実体へ写せない列（値型の Qty・NOT NULL の文字列の Code）だけが「照合できない列」に載り、NULL 許容の Memo は載らない
                     CallArguments(
                         "OrderEditModel",
-                        "ValidateUniqueAsync",
+                        "ValidateUniquenessAsync",
                         "List.Add",
                         ["\"Qty\""],
                         count: 1
                     ),
                     CallArguments(
                         "OrderEditModel",
-                        "ValidateUniqueAsync",
+                        "ValidateUniquenessAsync",
                         "List.Add",
                         ["\"Code\""],
                         count: 1
                     ),
                     CallArguments(
                         "OrderEditModel",
-                        "ValidateUniqueAsync",
+                        "ValidateUniquenessAsync",
                         "List.Add",
                         ["\"Memo\""],
                         count: 0
@@ -3298,7 +3302,7 @@ internal static partial class CodegenCases
                                             .Await(
                                                 ProbeKit.Call(
                                                     model,
-                                                    "ValidateUniqueAsync",
+                                                    "ValidateUniquenessAsync",
                                                     repository,
                                                     CancellationToken.None
                                                 )

@@ -129,7 +129,7 @@ public sealed class EditModelBlankInputTests
     }
 
     [Fact]
-    public async Task 空欄の新しい行のValidateUniqueAsyncは空文字列の行と照合しない()
+    public async Task 空欄の新しい行のValidateUniquenessAsyncは空文字列の行と照合しない()
     {
         var store = new InMemoryDataStore();
         var repository = new InMemoryBlankCodeRepository(store);
@@ -145,7 +145,7 @@ public sealed class EditModelBlankInputTests
 
         var model = new BlankCodeMapper().CreateEditModel();
 
-        (await model.ValidateUniqueAsync(repository, TestContext.Current.CancellationToken))
+        (await model.ValidateUniquenessAsync(repository, TestContext.Current.CancellationToken))
             .Should()
             .Be(UniquenessCheckResult.Unique, "入力の無い列は照合しない");
         model.GetErrors(nameof(model.BindingLabel)).Cast<object>().Should().BeEmpty();

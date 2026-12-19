@@ -5017,6 +5017,7 @@ internal static class BranchAxisLedgerEntries
             .. M5SyncEngineItems,
             .. M6EditModelItems,
             .. M6ApiA1EditModelItems,
+            .. EditModelParentReferenceItems,
             .. M6OpenApiItems,
             .. OpenApiDualVersionItems,
             .. M6IncludeItems,
@@ -5759,6 +5760,59 @@ internal static class BranchAxisLedgerEntries
                 AxisAnswer.Irrelevant(
                     "crossing",
                     "枠を消すのは 1 つのモデルの RevertInput の中で、組み立て・受け入れ・戻しを跨ぐかを読まない",
+                    EditModelWholeScope
+                )
+            ),
+        ];
+
+    /// <summary>EditModel の親参照の通知の項目（区切り「EditModel の小さな直し 3 件」）</summary>
+    private static IEnumerable<BranchAxisItem> EditModelParentReferenceItems =>
+        [
+            EditModelAnswerOnly(
+                "editmodel-parent-nav-notify",
+                "EditModel の親参照のナビゲーション（Include で読んだ親を載せる表示用のプロパティ）は自動プロパティで、変更の通知を出さず、同じ EditModel へ別の親を読み直しても画面の表示が古い親のまま残っていた。単数の子と同じ形（同じインスタンスなら何もしない・違えば代入して通知する。ParentModel は書かない）にした（腕：親参照の setter の 2 つ＝同じインスタンス・違うインスタンス）。点検：生成の EditModel の読み書きできる公開のプロパティ（RowState・列の確定値・Binding・子コレクション・単数の子・親参照）のうち、通知を出さないものは親参照のほかに無い（Owner・OwnerModel は所有者の基盤で、入れ替わると ParentCollection と ParentModel の通知が出る）",
+                AxisAnswer.Cross(
+                    "operation-sequence",
+                    In("load"),
+                    [
+                        Out(
+                            "edit",
+                            Accept(
+                                    "行の編集は列の確定値と入力だけを書き、親参照を書かない（親参照へ書くのは読み込みの CompleteLoad と利用者のコードだけ）"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "cancel-edit",
+                            Accept(
+                                    "行の編集の写し（EditModelColumns）は列だけを持ち、取り消しは親参照を戻さない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "accept-saved",
+                            Accept(
+                                    "保存の受け入れは列だけを読み戻し（LoadSavedColumns）、CompleteLoad を通らないので親参照を書かない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "remove",
+                            Accept("取り外しは行の状態と所有者だけを変え、親参照を書かない")
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "rebuild",
+                            Accept(
+                                    "組み立て（ApplyToEntity・CreateDisplayEntity）は親参照を読むだけで、EditModel の親参照を書かない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "crossing",
+                    "親参照の setter は代入の前後の参照だけを比べ、組み立て・受け入れ・戻しのどれを跨いだかを読まない（組み立てと受け入れは親参照を書かない）",
                     EditModelWholeScope
                 )
             ),

@@ -782,9 +782,9 @@ internal static partial class CodegenCases
     /// <remarks>静的なフィールドにしない。partial の別のファイルの静的な初期化から行を組むとき、初期化の順に依らないため。</remarks>
     private static string[] ApiDocsEditModelCheckMethods =>
         [
-            "{EditModel}.ValidateUniqueAsync(repository, ct)",
+            "{EditModel}.ValidateUniquenessAsync(repository, ct)",
             "{EditModel}.CheckReferencesAsync(repository, ct)",
-            "EditModelCollection<T>.ValidateUniqueAsync(repository, ct)",
+            "EditModelCollection<T>.ValidateUniquenessAsync(repository, ct)",
             "EditModelCollection<T>.CheckReferencesAsync(repository, ct)",
         ];
 

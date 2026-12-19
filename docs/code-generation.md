@@ -171,7 +171,7 @@ The difference is that the database does not hold it.
 - The attributes carry the flag: `[NavigationReference(..., IsLogical = true)]` on both navigations of a logical relationship, and `[UniqueConstraint(..., IsLogical = true)]` on a logical unique constraint.
   C# reverse reads the flag back (see [Import and export](import-export.md#c-code-cs)).
 - Only the application checks a logical unique constraint.
-  `CheckUniquenessAsync`, the duplicate check inside an edit model's collection and `ValidateUniqueAsync` count it, while the database accepts a duplicate.
+  `CheckUniquenessAsync`, the duplicate check inside an edit model's collection and `ValidateUniquenessAsync` count it, while the database accepts a duplicate.
   The in-memory store accepts a duplicate too, as the database would.
 - `CheckReferencesAsync` counts a logical foreign key, since its child rows still use the row's values (see [Reference pre-check](#reference-pre-check-checkreferencesasync)).
 - A synchronization run does not explain a refused write by a logical constraint (see [Conflicts](#conflicts)).
@@ -933,6 +933,7 @@ The EF Core Repository puts back what EF Core links on its own outside the `Incl
 Do not rely on whether two rows that share a parent get one parent instance or one each: it depends on the implementation.
 
 A mapper loads a loaded parent into the parent edit model (`orderEditModel.Customer`).
+The parent reference property raises a change notification when a different parent edit model is set, so loading the same edit model again updates a bound display to the new parent.
 Within one load (one call of `CreateEditModels`, `CreateEditModel` or `ApplyToEditModel`), rows that share a parent share one parent edit model.
 A parent table with a single-column primary key is matched by that key, whichever column the relationship references, so two relationships that point at the same parent row give one parent edit model.
 A parent table without a single-column primary key is matched by the column the relationship references, so two relationships that point at the same row give one parent edit model each.
@@ -1759,7 +1760,7 @@ When edit models and a repository contract are both generated, each edit model a
 
 ```csharp
 // The repository parameter is I{Entity}RemoteRepository when remote contracts are generated, I{Entity}Repository otherwise
-if (await editModel.ValidateUniqueAsync(repository) != UniquenessCheckResult.Unique)
+if (await editModel.ValidateUniquenessAsync(repository) != UniquenessCheckResult.Unique)
 {
     // Duplicate: the errors are already registered on the binding properties (INotifyDataErrorInfo shows them in the UI)
     // NotConfirmed: the values changed while the query was out; check again after the last edit
@@ -1796,11 +1797,11 @@ A `UniquenessViolation.Message` supplied by a user-defined check wins over it.
 An `EditModelCollection<T>` of such edit models checks all its rows with one call.
 
 ```csharp
-var result = await order.Lines.ValidateUniqueAsync(lineRepository);
+var result = await order.Lines.ValidateUniquenessAsync(lineRepository);
 ```
 
 The rows checked are the ones in the collection when the call starts that are not marked for removal.
-Each is checked with its own `ValidateUniqueAsync`, one at a time and in order, so a row's findings land on that row as above.
+Each is checked with its own `ValidateUniquenessAsync`, one at a time and in order, so a row's findings land on that row as above.
 The result reads the collection after the last row.
 It is `Duplicate` when a row that is still in the collection and not marked for removal keeps a duplicate it registered.
 Otherwise it is `NotConfirmed` when such a row was not confirmed: its check returned `NotConfirmed`, it was edited after its check, or it was not checked at all because it was added, or its removal undone, while the rows were being checked.
@@ -1813,7 +1814,7 @@ Duplicates among the rows themselves are the job of the [check inside the collec
 > **Note**: await the call.
 > Between rows it resumes on the caller's context, so waiting for the result synchronously on the UI thread (`.Result`, `.Wait()`) blocks that thread for good.
 
-The edit model's `ValidateUniqueAsync` and its reference check (see [Checking from edit models](#checking-from-edit-models)) are declared on `IEditModelRepositoryChecks<TRepository>`, which every generated edit model with a repository implements, so a caller that holds edit models of several tables can run them without knowing the concrete types.
+The edit model's `ValidateUniquenessAsync` and its reference check (see [Checking from edit models](#checking-from-edit-models)) are declared on `IEditModelRepositoryChecks<TRepository>`, which every generated edit model with a repository implements, so a caller that holds edit models of several tables can run them without knowing the concrete types.
 
 ### Related pre-checks with the existing API
 

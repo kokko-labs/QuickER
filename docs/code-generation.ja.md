@@ -174,7 +174,7 @@ EditModel は JSON で読み書きしないので、メンバー名は大文字�
 - 属性が印を持ちます。論理のリレーションの両側のナビゲーションには `[NavigationReference(..., IsLogical = true)]`、論理の一意制約には `[UniqueConstraint(..., IsLogical = true)]` が付きます。
   C# リバースはこの印を読み戻します（[取込とエクスポート](import-export.ja.md#c-コードcs)を参照）。
 - 論理の一意制約を確かめるのはアプリだけです。
-  `CheckUniquenessAsync`・EditModel のコレクション内の重複チェック・`ValidateUniqueAsync` は数えますが、DB は重複を受け付けます。
+  `CheckUniquenessAsync`・EditModel のコレクション内の重複チェック・`ValidateUniquenessAsync` は数えますが、DB は重複を受け付けます。
   インメモリのストアも、DB と同じく重複を受け付けます。
 - `CheckReferencesAsync` は論理の外部キーも数えます。子の行は、DB に制約が無くても行の値を使っているためです（[参照の事前チェック](#参照の事前チェックcheckreferencesasync)を参照）。
 - 同期の実行は、断られた書き込みを論理の制約では説明しません（[競合](#競合)を参照）。
@@ -966,6 +966,7 @@ EF Core 版 Repository は、EF Core が `Include` の木の外で自分でつ�
 親を共有する 2 つの行が 1 つの親のインスタンスを持つか、それぞれに持つかは実装先で違うので、頼らないでください。
 
 Mapper は読んだ親を親の EditModel へ読み込みます（`orderEditModel.Customer`）。
+親参照のプロパティは違う親の EditModel が入ると変更を通知するので、同じ EditModel へ読み直すと、結んだ表示も新しい親に変わります。
 1 回の読み込み（`CreateEditModels`・`CreateEditModel`・`ApplyToEditModel` の 1 回の呼び出し）の中では、親が同じ行どうしが 1 つの親の EditModel を共有します。
 主キーが 1 列の親の表は、関係がどの列を参照していてもその主キーで引くので、同じ親の行を指す 2 本の関係は 1 つの親の EditModel になります。
 主キーが 1 列でない親の表は、関係が参照する列で引くので、同じ行を指す 2 本の関係でも親の EditModel は 1 つずつになります。
@@ -1845,7 +1846,7 @@ EditModel と Repository 契約の両方を生成する構成では、各 EditMo
 
 ```csharp
 // 引数の型はリモート契約を生成する構成なら I{Entity}RemoteRepository、そうでなければ I{Entity}Repository
-if (await editModel.ValidateUniqueAsync(repository) != UniquenessCheckResult.Unique)
+if (await editModel.ValidateUniquenessAsync(repository) != UniquenessCheckResult.Unique)
 {
     // Duplicate：エラーはバインディングプロパティへ登録済み（INotifyDataErrorInfo により UI へ表示される）
     // NotConfirmed：照会の途中で値が変わった。最後の編集のあとで照合をやり直す
@@ -1883,11 +1884,11 @@ WPF のバインディングエンジンは通知を UI スレッドへ自動で
 こうした EditModel の `EditModelCollection<T>` は、全部の行を 1 回の呼び出しで照合できます。
 
 ```csharp
-var result = await order.Lines.ValidateUniqueAsync(lineRepository);
+var result = await order.Lines.ValidateUniquenessAsync(lineRepository);
 ```
 
 照合するのは、呼び出しの始めにコレクションにあり、削除マークの無い行です。
-行ごとにその行の `ValidateUniqueAsync` を 1 つずつ順に呼ぶので、見つかった違反は前述のとおりその行に登録されます。
+行ごとにその行の `ValidateUniquenessAsync` を 1 つずつ順に呼ぶので、見つかった違反は前述のとおりその行に登録されます。
 結果は、最後の行の後のコレクションを読んで決めます。
 コレクションに残っていて削除マークの無い行が、登録した重複を持ったままなら `Duplicate` です。
 そうでなく、そうした行のどれかが確かめられていなければ `NotConfirmed` です。
@@ -1901,7 +1902,7 @@ Repository の取り消しと例外はそのまま投げ、それより前に照
 > **注意**：呼び出しは `await` してください。
 > 行の間で呼び出し元の文脈へ戻るので、UI のスレッドで結果を同期で待つ（`.Result`・`.Wait()`）と、そのスレッドが止まったまま戻りません。
 
-EditModel の `ValidateUniqueAsync` と参照のチェック（[EditModel からのチェック](#editmodel-からのチェック)を参照）は `IEditModelRepositoryChecks<TRepository>` に宣言されており、Repository を持つ生成の EditModel はどれもこれを実装します。
+EditModel の `ValidateUniquenessAsync` と参照のチェック（[EditModel からのチェック](#editmodel-からのチェック)を参照）は `IEditModelRepositoryChecks<TRepository>` に宣言されており、Repository を持つ生成の EditModel はどれもこれを実装します。
 そのため、いくつかのテーブルの EditModel を持つ呼び出し側は、具体的な型を知らずに両方を呼べます。
 
 ### 既存 API で書ける近隣の事前チェック

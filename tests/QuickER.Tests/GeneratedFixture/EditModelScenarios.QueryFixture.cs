@@ -109,6 +109,13 @@ public sealed class EditModelScenarioTests
     [MemberData(nameof(ParentIds))]
     public void Parent(string id) => EditModelScenarioRows.Parents[id].Input.Run();
 
+    /// <summary>em-notify の行の Id</summary>
+    public static TheoryData<string> NotificationIds => EditModelScenarioRows.Notifications.Ids();
+
+    [Theory(DisplayName = "[EM] 名前を省いた通知の補助は、呼んだメンバーの名前で通知する")]
+    [MemberData(nameof(NotificationIds))]
+    public void Notification(string id) => EditModelScenarioRows.Notifications[id].Input.Run();
+
     /// <summary>em-display の行の Id</summary>
     public static TheoryData<string> DisplayIds => EditModelScenarioRows.Displays.Ids();
 

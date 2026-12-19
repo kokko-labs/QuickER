@@ -11,8 +11,13 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 #### 生成コード
 
 - **`RowVersionConcurrency.UpdateSql` に引数 `inOwnTransaction` が増えました** — 自分でコミットする呼び出しは、版を読み戻す文を書き込みと同じトランザクションで包みます。自前のコードからこのメソッドを呼んでいるなら、呼び出し側がコミットするトランザクションの中では `false`、それ以外は `true` を渡します
+- **EditModel の `ValidateUniqueAsync` を `ValidateUniquenessAsync` に改名しました** — EditModel・`EditModelCollection<T>` の拡張・`IEditModelRepositoryChecks<TRepository>` の 3 つで、古い名前は残していません。呼び出しを新しい名前に書き換えてください
 
 ### Added
+
+#### 生成コード
+
+- **EditModel の `OnPropertyChanged` と `SetProperty` は名前を省けるようになりました** — 名前の引数に `CallerMemberName` を付けたので、partial の EditModel へ足すプロパティは名前を書かずに呼べ、呼んだプロパティの名前で通知します
 
 #### 双方向同期
 
@@ -30,6 +35,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 - **トリガーのある SQL Server のテーブルへ QuickER 版 Repository で書けるようになりました** — 版を `OUTPUT` 句でなく同じトランザクションの SELECT で読み戻し、影響行数を `@@ROWCOUNT` で読むので、Msg 334 で断られず、トリガーの書いた行を件数に数えません
 - **トリガーのある SQL Server のテーブルへ EF Core 版 Repository で書けるようになりました** — 生成 DbContext は `OUTPUT` 句を使わず、一括削除・一括更新の件数は `SqlServerRowCountInterceptor` が `@@ROWCOUNT` で読みます。`AddGeneratedEfCoreRepositories` を通さない構成では、このインターセプターも足します
+- **EditModel の親参照のプロパティが変更を通知するようになりました** — 同じ EditModel へ別の親を読み直すと、結んだ表示が古い親のまま残っていました。違う親の EditModel が入ると通知し、同じインスタンスなら通知しません
 
 ## [0.9.0] - 2026-12-16
 

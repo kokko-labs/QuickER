@@ -10,7 +10,7 @@ using Xunit;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// EditModel の照合糖衣（<c>ValidateUniqueAsync</c>）の共通基底：保存先に注文 10（顧客 1・100・apple pie）がある状態で、
+/// EditModel の照合糖衣（<c>ValidateUniquenessAsync</c>）の共通基底：保存先に注文 10（顧客 1・100・apple pie）がある状態で、
 /// 注文の EditModel の確定値から組んだ Entity をリポジトリの重複チェックへ渡し、違反の構成列をバインディングプロパティへ写すことと、
 /// 再検証で古い重複エラーが残らないことを、実装先（QuickER 版 SQLite・インメモリ・リモート）に依らず同じ表明で確かめる
 /// </summary>
@@ -29,7 +29,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// </para>
 /// </remarks>
 /// <typeparam name="TOrderModel">注文の EditModel の型</typeparam>
-public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAsyncLifetime
+public abstract class EditModelValidateUniquenessRuntimeTestsBase<TOrderModel> : IAsyncLifetime
     where TOrderModel : class, INotifyDataErrorInfo
 {
     /// <summary>テスト全体で使うキャンセルトークン</summary>
@@ -58,8 +58,8 @@ public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAs
         string memo
     );
 
-    /// <summary>EditModel の <c>ValidateUniqueAsync</c> を実装先の注文リポジトリで呼び、結果の名前を返す（<c>UniquenessCheckResult</c> はフィクスチャごとに別の型なので名前で比べる）</summary>
-    protected abstract Task<string> ValidateUniqueAsync(TOrderModel model);
+    /// <summary>EditModel の <c>ValidateUniquenessAsync</c> を実装先の注文リポジトリで呼び、結果の名前を返す（<c>UniquenessCheckResult</c> はフィクスチャごとに別の型なので名前で比べる）</summary>
+    protected abstract Task<string> ValidateUniquenessAsync(TOrderModel model);
 
     /// <summary>EditModel のメモのバインディングプロパティを書き換える</summary>
     protected abstract void SetMemo(TOrderModel model, string memo);
@@ -94,49 +94,49 @@ public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAs
         ((IEnumerable)model.GetErrors(propertyName)).Cast<string>().ToArray();
 
     /// <summary>1. 保存先に同じ値の行があると Duplicate を返し、構成列のバインディングプロパティへエラーが載る</summary>
-    [Fact(DisplayName = "[ValidateUnique] 1: 保存先の重複でエラーが登録される")]
+    [Fact(DisplayName = "[ValidateUniqueness] 1: 保存先の重複でエラーが登録される")]
     public async Task Duplicate_RegistersBindingError()
     {
         var model = NewOrder("99", 1, 12m, "apple pie");
 
-        (await ValidateUniqueAsync(model)).Should().Be("Duplicate");
+        (await ValidateUniquenessAsync(model)).Should().Be("Duplicate");
 
         GetErrors(model, BindingMemo).Should().ContainSingle();
         GetErrors(model, BindingAmount).Should().BeEmpty();
     }
 
     /// <summary>2. 自分自身（同一主キーの行）は除外されるため、既存行の編集は違反にならない</summary>
-    [Fact(DisplayName = "[ValidateUnique] 2: 同一主キーの行は除外される")]
+    [Fact(DisplayName = "[ValidateUniqueness] 2: 同一主キーの行は除外される")]
     public async Task SameKey_IsExcluded()
     {
         var model = NewOrder("10", 1, 100m, "apple pie");
 
-        (await ValidateUniqueAsync(model)).Should().Be("Unique");
+        (await ValidateUniquenessAsync(model)).Should().Be("Unique");
         model.HasErrors.Should().BeFalse();
     }
 
     /// <summary>3. 重複を解消して再検証すると前回の重複エラーが消える</summary>
-    [Fact(DisplayName = "[ValidateUnique] 3: 再検証で古い重複エラーが消える")]
+    [Fact(DisplayName = "[ValidateUniqueness] 3: 再検証で古い重複エラーが消える")]
     public async Task Revalidation_ClearsPreviousErrors()
     {
         var model = NewOrder("99", 1, 12m, "apple pie");
 
-        (await ValidateUniqueAsync(model)).Should().Be("Duplicate");
+        (await ValidateUniquenessAsync(model)).Should().Be("Duplicate");
 
         SetMemo(model, "pear");
 
-        (await ValidateUniqueAsync(model)).Should().Be("Unique");
+        (await ValidateUniquenessAsync(model)).Should().Be("Unique");
         GetErrors(model, BindingMemo).Should().BeEmpty();
         model.HasErrors.Should().BeFalse();
     }
 
     /// <summary>4. 複合制約の違反は全構成列のバインディングプロパティへ載る</summary>
-    [Fact(DisplayName = "[ValidateUnique] 4: 複合制約の違反が全構成列へ載る")]
+    [Fact(DisplayName = "[ValidateUniqueness] 4: 複合制約の違反が全構成列へ載る")]
     public async Task CompositeViolation_RegistersOnAllMembers()
     {
         var model = NewOrder("99", 1, 100m, "pear");
 
-        (await ValidateUniqueAsync(model)).Should().Be("Duplicate");
+        (await ValidateUniquenessAsync(model)).Should().Be("Duplicate");
 
         GetErrors(model, BindingCustomerId).Should().ContainSingle();
         GetErrors(model, BindingAmount).Should().ContainSingle();
@@ -145,13 +145,13 @@ public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAs
 
     /// <summary>5. ユーザー定義の重複チェックの違反は構成列へ載り、メッセージを指定していればそれが優先される</summary>
     [Fact(
-        DisplayName = "[ValidateUnique] 5: ユーザー定義フックの違反が構成列へ載る（メッセージは優先）"
+        DisplayName = "[ValidateUniqueness] 5: ユーザー定義フックの違反が構成列へ載る（メッセージは優先）"
     )]
     public async Task CustomViolation_UsesItsOwnMessage()
     {
         var model = NewOrder("99", 2, CustomCheckAmount, "pear");
 
-        (await ValidateUniqueAsync(model)).Should().Be("Duplicate");
+        (await ValidateUniquenessAsync(model)).Should().Be("Duplicate");
 
         var errors = GetErrors(model, BindingAmount);
         errors.Should().ContainSingle();
@@ -164,18 +164,18 @@ public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAs
 
     /// <summary>7. 主キー未入力（新規行）でも保存先の重複が検出される</summary>
     /// <remarks>
-    /// 新規行の EditModel は主キーが未入力＝確定値 null のまま <c>ValidateUniqueAsync</c> を呼ぶのが正規の使い方。
+    /// 新規行の EditModel は主キーが未入力＝確定値 null のまま <c>ValidateUniquenessAsync</c> を呼ぶのが正規の使い方。
     /// 自分自身の除外は主キーがあるときだけ足す（かつ翻訳器が null 等値を <c>IS NULL</c> へ補償する）ので、
     /// 除外が全行を弾いて重複を見逃すことはない。
     /// </remarks>
-    [Fact(DisplayName = "[ValidateUnique] 7: 主キー未入力の新規行でも重複が検出される")]
+    [Fact(DisplayName = "[ValidateUniqueness] 7: 主キー未入力の新規行でも重複が検出される")]
     public async Task NewModelWithoutKey_RegistersBindingError()
     {
         var model = NewOrder(string.Empty, 2, 12m, "apple pie");
 
         HasOrderId(model).Should().BeFalse("主キー未入力の新規行は確定値を持たない");
 
-        (await ValidateUniqueAsync(model)).Should().Be("Duplicate");
+        (await ValidateUniquenessAsync(model)).Should().Be("Duplicate");
 
         GetErrors(model, BindingMemo).Should().ContainSingle();
     }
@@ -185,13 +185,13 @@ public abstract class EditModelValidateUniqueRuntimeTestsBase<TOrderModel> : IAs
     /// 画面の定型は「照合 → 保存直前にグラフ全体を Validate」で、旧実装はその Validate（コレクション側の
     /// 一括クリア）が照合の結果を巻き添えで消していた。重複エラーはチェックごとに分離して保持する。
     /// </remarks>
-    [Fact(DisplayName = "[ValidateUnique] 8: 親の Validate 後も照合由来の重複エラーが残る")]
+    [Fact(DisplayName = "[ValidateUniqueness] 8: 親の Validate 後も照合由来の重複エラーが残る")]
     public async Task DatabaseError_SurvivesSiblingValidation()
     {
         var model = NewOrder("99", 1, 12m, "apple pie");
         var validateCustomer = AttachToNewCustomer(model);
 
-        (await ValidateUniqueAsync(model)).Should().Be("Duplicate");
+        (await ValidateUniquenessAsync(model)).Should().Be("Duplicate");
         GetErrors(model, BindingMemo).Should().ContainSingle();
 
         // 兄弟は 1 件だけなのでコレクション内重複はゼロ＝この検証は何も登録しない

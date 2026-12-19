@@ -2580,7 +2580,7 @@ internal static partial class CodegenCases
                     Member(
                         "EditModelBaseCore",
                         "SetProperty",
-                        "bool SetProperty<T>(ref T field, T value, string propertyName)",
+                        "bool SetProperty<T>(ref T field, T value, string propertyName = \"\")",
                         modifiers: "protected virtual"
                     ),
                     Member(

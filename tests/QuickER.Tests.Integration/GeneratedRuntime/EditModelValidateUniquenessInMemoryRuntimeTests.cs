@@ -6,18 +6,18 @@ using QuickER.Tests.TestSupport;
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
-/// EditModel の照合糖衣（<c>ValidateUniqueAsync</c>）を、インメモリ Repository（クエリフィクスチャ）で検証する派生
+/// EditModel の照合糖衣（<c>ValidateUniquenessAsync</c>）を、インメモリ Repository（クエリフィクスチャ）で検証する派生
 /// </summary>
 /// <remarks>
 /// インメモリの重複チェックは SQL を組まず一意制約ごとの索引を引く別の実装（<c>src/QuickER.Runtime.InMemory/CLAUDE.md</c>「一意制約の索引」）で、
 /// EditModel がその結果を同じ形でバインディングプロパティへ写すことを、基底の同じ表明で確かめる。ユーザー定義の重複チェックは
 /// <c>InMemoryOrderRepository</c> の拡張点（<c>QueryFixtureManualImplementations</c>）が QuickER 版と同じ規則を持つ。
 /// </remarks>
-[RuntimeCell(RuntimeFeatures.EditModelValidateUnique, RuntimeTarget.InMemory)]
+[RuntimeCell(RuntimeFeatures.EditModelValidateUniqueness, RuntimeTarget.InMemory)]
 [RuntimeCell(RuntimeFeatures.EditModelCheckReferences, RuntimeTarget.InMemory)]
 [RuntimeCell(RuntimeFeatures.EditModelCollectionUniqueness, RuntimeTarget.InMemory)]
-public sealed class EditModelValidateUniqueInMemoryRuntimeTests
-    : EditModelValidateUniqueQueryFixtureRuntimeTestsBase
+public sealed class EditModelValidateUniquenessInMemoryRuntimeTests
+    : EditModelValidateUniquenessQueryFixtureRuntimeTestsBase
 {
     /// <summary>インメモリ Repository を登録した DI コンテナ（テストごとに空のストア）</summary>
     private ServiceProvider? _provider;

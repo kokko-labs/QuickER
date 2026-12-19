@@ -187,7 +187,7 @@ public sealed class GeneratedFixedMemberDriftTests
     /// （<see cref="GeneratedFixedMemberNames.EditModelWithRepositoryFace"/> の条件付き集合の発火）
     /// </summary>
     [Fact(DisplayName = "Repository 契約ありの EditModel は DB 照合糖衣を宣言する")]
-    public void EditModelDeclaredMembers_WithRepositoryContract_IncludeValidateUniqueAsync()
+    public void EditModelDeclaredMembers_WithRepositoryContract_IncludeValidateUniquenessAsync()
     {
         var source = GenerateSource(withRepositories: true);
 

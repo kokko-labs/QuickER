@@ -376,7 +376,7 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
 - Repository を作る表の判定は `HasSinglePrimaryKey`（テンプレートでは `repository_classes`）だけ。表ごとの「Repository をスキップ」の警告は既存のまま
   - その表の名前付きクエリは生成されず、表の警告の直後にクエリごとの警告で名指しする（→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「Repository の無い表のクエリ」）
 - DI の登録のローカル関数（`AddRepository` / `AddClient`。`_06` の 4 か所・`_07`・`_08`）は、Repository が 0 件だと使われず CS8321 になるので、既存の判定 `repository_classes.size > 0` のときだけ出す（リモート契約の形は `remote_contracts && repository_classes.size > 0`＝0 件なら else 側の空のループへ進む）
-- `_03` の EditModel 基底の一意制約の照会（`repository_classes.size > 0 || runtime_package_export` のゲート）は、呼ぶ側の `ValidateUniqueAsync` も主キーが 1 列の表にしか出ないので、そのまま残している
+- `_03` の EditModel 基底の一意制約の照会（`repository_classes.size > 0 || runtime_package_export` のゲート）は、呼ぶ側の `ValidateUniquenessAsync` も主キーが 1 列の表にしか出ないので、そのまま残している
 - ガード：`CodegenCaseTests` の行 `compile-composite-key-only-efcore` / `compile-composite-key-only-efcore-with-repositories`（コンパイル＋EF Core のモデルの主キーが実効順）・`compile-composite-key-only-all-surfaces`・`compile-composite-key-only-multitarget-split`・`compile-composite-key-only-packages`・`compile-keyless-only-all-surfaces`（どれもコンパイルのエラー 0・警告 0）。mutation 実証済み（04 のゲートを戻す・ローカル関数のゲートを 1 つずつ外す・主キーの期待を逆にする、の各回で赤）。網羅の配列の図の形の水準 `composite-only`・`keyless-only`（どの表も複合主キー・どの表も主キーなし）も同じ見逃しを拾う（04 のゲートと 6 か所のローカル関数のゲートの mutation をそれぞれ配列だけに当てると、どれも 3 行以上が赤。ただし引き金の組は キー × DB アクセス × リモート・方言の 3 因子で、配列の 3 因子の集まりに入っていないため、種に依らない決まった行も残す）
 
 ## 主キーの列の NULL 許容
@@ -422,7 +422,7 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
   - 前者の空配列は、空で INSERT してから Stream で書く 2 段の書き込みのための値。未入力にすると NOT NULL の列が `IsRequiredWhenAdded` で止まる
   - 後者は Mapper が入力のあるときだけ書き戻すので、変える意味が無い
 - 外すと、何も入力していない新しい行が NOT NULL の列の必須チェックを素通りして空の値で保存され、空欄の新しい行どうしが兄弟の重複と報告される（兄弟の検査は null を含む組を飛ばすので、null に読めば自然に消える）
-- `ValidateUniqueAsync` は、NULL を許さない文字列・バイナリの列で入力の無いものも照合から外す（`BuildEditModelValidateUniqueMethod` の未入力の列＝値型に加えて Entity 側の型が `string` / `byte[]`）
+- `ValidateUniquenessAsync` は、NULL を許さない文字列・バイナリの列で入力の無いものも照合から外す（`BuildEditModelValidateUniquenessMethod` の未入力の列＝値型に加えて Entity 側の型が `string` / `byte[]`）
   - Entity を初期化子から組むので、外すと初期値の空文字列を保存済みの行と照合する。値オブジェクトの初期化子は null なので要らない
 - ガード：`EditModelBlankInputTests`（InMemoryFixture の `blank_codes`＝文字列の主キー・一意な NOT NULL の文字列・NULL 許容の文字列と、`blank_probes` の NOT NULL の `binary(8)`）・EditModel の表 `EditModelScenarioTests` の em-blank-required の行 `blank-required-new-row-empty-binary`・`BinaryColumnAdoSqliteRuntimeTests.NewEditModel_KeepsEmptyExcludedBlob_AndTwoStepWriteWorks`・`table:EditModelScenarios`。mutation 実証済み
 

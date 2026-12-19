@@ -232,7 +232,64 @@ internal static partial class EditModelScenarioRows
                     line.Order.Customer.Name.Value.Should().Be("Bob");
                 })
             ),
+            new(
+                "parent-reload-raises-change-notification",
+                null,
+                "同じ EditModel へ別の親・親の無い実体を読み直すと、親参照のプロパティの通知が 1 回ずつ出て、新しい親（null）が入る",
+                new(() =>
+                {
+                    var mapper = new OrderMapper();
+                    var model = mapper.CreateEditModel(ParentOrder(10, ParentCustomer(1, "Alice")));
+                    var before = model.Customer;
+                    var notified = new List<string?>();
+                    model.PropertyChanged += (_, args) => notified.Add(args.PropertyName);
+
+                    mapper.ApplyToEditModel(ParentOrder(10, ParentCustomer(2, "Bob")), model);
+
+                    model.Customer.Should().NotBeSameAs(before);
+                    model.Customer!.Name!.Value.Should().Be("Bob");
+                    notified.Count(name => name == nameof(OrderEditModel.Customer)).Should().Be(1);
+
+                    notified.Clear();
+                    mapper.ApplyToEditModel(ParentOrder(10, null), model);
+
+                    model.Customer.Should().BeNull();
+                    notified.Count(name => name == nameof(OrderEditModel.Customer)).Should().Be(1);
+                })
+            )
+            {
+                Tag = ParentNotifyTag,
+            },
+            new(
+                "parent-same-instance-raises-no-change-notification",
+                null,
+                "親参照へ同じインスタンスを代入しても通知は出ない（違うインスタンスなら 1 回出る。単数の子の setter と同じ形）",
+                new(() =>
+                {
+                    var model = new OrderMapper().CreateEditModel(
+                        ParentOrder(10, ParentCustomer(1, "Alice"))
+                    );
+                    var parent = model.Customer;
+                    var notified = new List<string?>();
+                    model.PropertyChanged += (_, args) => notified.Add(args.PropertyName);
+
+                    model.Customer = parent;
+
+                    notified.Should().NotContain(nameof(OrderEditModel.Customer));
+
+                    model.Customer = new CustomerEditModel();
+
+                    notified.Count(name => name == nameof(OrderEditModel.Customer)).Should().Be(1);
+                    model.ParentModel.Should().BeNull("親参照の代入は ParentModel を書かない");
+                })
+            )
+            {
+                Tag = ParentNotifyTag,
+            },
         ];
+
+    /// <summary>親参照の通知の行の札（台帳の答えだけの項目）</summary>
+    private static readonly RowTag ParentNotifyTag = RowTag.Ledger("editmodel-parent-nav-notify");
 
     private static CustomerEntity ParentCustomer(int id, string name, decimal? balance = null)
     {
