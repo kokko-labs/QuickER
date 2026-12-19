@@ -570,7 +570,8 @@ internal sealed class CSharpClassModel
     public string ColumnsInterfaceName { get; init; } = string.Empty;
 
     /// <summary>列の読み取り専用インターフェイスのメンバー（EditModel に載る列と同じ並び。インターフェイスを出さないときは空）</summary>
-    public IReadOnlyList<CSharpColumnsInterfaceMemberModel> ColumnsInterfaceMembers { get; init; } = [];
+    public IReadOnlyList<CSharpColumnsInterfaceMemberModel> ColumnsInterfaceMembers { get; init; } =
+    [];
 }
 
 /// <summary>列の読み取り専用インターフェイス <c>I{リポジトリ名}Columns</c> の 1 メンバー（列 1 本）の生成モデル</summary>
