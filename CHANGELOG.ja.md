@@ -12,12 +12,16 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 - **`RowVersionConcurrency.UpdateSql` に引数 `inOwnTransaction` が増えました** — 自分でコミットする呼び出しは、版を読み戻す文を書き込みと同じトランザクションで包みます。自前のコードからこのメソッドを呼んでいるなら、呼び出し側がコミットするトランザクションの中では `false`、それ以外は `true` を渡します
 - **EditModel の `ValidateUniqueAsync` を `ValidateUniquenessAsync` に改名しました** — EditModel・`EditModelCollection<T>` の拡張・`IEditModelRepositoryChecks<TRepository>` の 3 つで、古い名前は残していません。呼び出しを新しい名前に書き換えてください
+- **テーブル `sync_binary`・`sync_binaries` で生成が止まるようになりました** — 列のインターフェイスの名前 `ISyncBinaryColumns` が同期の支援の型と同じになるので、オプションに依らず止まります（列のプロパティ名がテーブルの `I{Name}Columns` と同じになる列も同じです）。テーブルか列の名前を変えてください
 
 ### Added
 
 #### 生成コード
 
 - **EditModel の `OnPropertyChanged` と `SetProperty` は名前を省けるようになりました** — 名前の引数に `CallerMemberName` を付けたので、partial の EditModel へ足すプロパティは名前を書かずに呼べ、呼んだプロパティの名前で通知します
+- **EditModel に画面専用の項目を足せるようになりました** — partial フック `CollectViewOnlyColumns` で足した列の無い入力は、必須のチェック・`RevertInput`・行の編集に加わり、Mapper の読み込みと保存の読み戻しは値・入力・エラーを残します。戻すときは `RevertInput` を呼ぶかプロパティを書きます
+- **EditModel の入力の setter を 1 行で書けるようになりました** — `SetTextInput`・`SetParsedInput<TValue>`・`SetBinaryInput` と値オブジェクトの 3 つが、生成の setter と同じく入力を受け取って変換し確定します（画面専用の項目・手書きの EditModel 向け）
+- **テーブルごとに読み取り専用のインターフェイス `I{Name}Columns` が出るようになりました** — EditModel を生成するとき Entity と EditModel の両方が実装するので、列に対して 1 回書いた規則を保存先の行と画面の両方へ渡せます
 
 #### 双方向同期
 

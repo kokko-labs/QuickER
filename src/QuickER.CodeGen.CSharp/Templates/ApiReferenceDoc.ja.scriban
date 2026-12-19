@@ -66,6 +66,8 @@
 {{~ if generate_edit_models }}
 
 `EditModelCollection<T>.Validate()` は、照会せずにコレクションの EditModel どうしの重複を検出します。
+
+表ごとに、Entity `{Name}Entity` の名前から取った読み取り専用のインターフェイス `I{Name}Columns` も出ます。Entity と EditModel の両方が実装するので、列に対して 1 回書いた規則を両方へ渡せます。
 {{~ end }}
 
 `Query()` の対応範囲・詳細は [docs/code-generation.ja.md](https://github.com/kokko-labs/QuickER/blob/main/docs/code-generation.ja.md) を参照してください。

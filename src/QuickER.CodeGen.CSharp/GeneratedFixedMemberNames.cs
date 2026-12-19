@@ -27,7 +27,7 @@ public static class GeneratedFixedMemberNames
     /// EditModel クラスが無条件に宣言する固定メンバー名（<c>Templates/CSharpRuntime/_03_EditModelsAndMappers.scriban</c>）
     /// </summary>
     /// <remarks>
-    /// 発行順: 列テーブル <c>_editModelColumns</c> / <c>EditModelColumns</c>・<c>ValidateSelf</c>・<c>OnValidate</c>・
+    /// 発行順: 列テーブル <c>_editModelColumns</c> / <c>EditModelColumns</c>・<c>CollectViewOnlyColumns</c>・<c>ValidateSelf</c>・<c>OnValidate</c>・
     /// <c>BeginEditCore</c>・<c>OnBeginEdit</c>・<c>EndEditCore</c>・<c>OnEndEdit</c>・<c>OnCancelEditCore</c>・<c>OnCancelEdit</c>。
     /// 位置ヘルパー（GetNext / GetPrevious / ParentCollection / MoveCore）と、列テーブル駆動の共通実装
     /// （<c>RevertCore</c>・<c>RegisterDuplicateError</c>・確定値スナップショット・<c>CancelEditCore</c>）は
@@ -38,6 +38,7 @@ public static class GeneratedFixedMemberNames
         Create(
             "_editModelColumns",
             "EditModelColumns",
+            "CollectViewOnlyColumns",
             "ValidateSelf",
             "OnValidate",
             "BeginEditCore",

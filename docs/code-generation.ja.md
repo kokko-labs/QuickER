@@ -106,7 +106,7 @@ Mapper は確定値を Entity から直接コピーし、`BindingXxx` はその�
 ### 生成される型の名前
 
 テーブルの型の名前はテーブル名を単数形にして接尾辞を付けたものです。
-`order_items` から `OrderItemEntity`・`OrderItemEditModel`・`OrderItemMapper` と、`IOrderItemRepository` などの Repository の型ができます。
+`order_items` から `OrderItemEntity`・`OrderItemEditModel`・`OrderItemMapper`・`IOrderItemColumns` と、`IOrderItemRepository` などの Repository の型ができます。
 接尾辞は、名前がまだその語で終わっていないときだけ付けます。
 値オブジェクトの型の名前は列名から作り（`customer_id` から `CustomerIdValue`）、同じ綴りの列は、テーブルが違っても 1 つの型を共有します。
 
@@ -115,7 +115,7 @@ Mapper は確定値を Entity から直接コピーし、`BindingXxx` はその�
 | ぶつかり方 | 例 | 生成 |
 |---|---|---|
 | 2 つのテーブル・列が同じ型名を作る | `customer` と `customers`（どちらも `CustomerEntity`）、`order_edit_model`（`order` の EditModel と同じ `OrderEditModel`）、`i_order`（`order` の Repository 契約と同じ `IOrderRepository`） | それらを名指しするエラーで止まる |
-| 生成コードがすでに使っている型の名前になる | テーブル `raw_sql`（`RawSqlMapper`）、列 `sql_parameter`（`SqlParameterValue`） | 止まる |
+| 生成コードがすでに使っている型の名前になる | テーブル `raw_sql`（`RawSqlMapper`）、テーブル `sync_binaries`（`ISyncBinaryColumns`）、列 `sql_parameter`（`SqlParameterValue`） | 止まる |
 | リモートのエンドポイントの名前（エンティティのクラス名から `Entity` を外したもの）が大文字小文字だけ違う | `order_item` と `orderitem`（`OrderItem` と `Orderitem`） | リモートサービスを生成するかどうかに依らず止まる |
 | それ以外の生成型名が大文字小文字だけ違う | 2 つのテーブルの列 `user_id` と `userid`（`UserIdValue` と `UseridValue`） | 警告で知らせる。生成物はこのままで動き、綴りをそろえると警告は出なくなる |
 
@@ -459,6 +459,122 @@ Mapper の変換も同じ規則で、削除行の未入力の非キー列は必�
 次の保存用の組み立てはその行を入れず、その保存を受け入れると捨てます。
 この形の単一のカスケード子は上と同じく `Removed` のままナビゲーションに残ります。
 行なし削除は QuickER 版 Repository では黙認、EF Core のグラフ保存では例外という既知の非対称があるため、null にしておくのが安全です。
+
+### 画面専用の項目
+
+画面には、表に列の無い入力が要ることがあります（確認の欄など）。
+partial フック `CollectViewOnlyColumns` で EditModel の列の表へ足すと、列と同じようにチェックされます。
+
+```csharp
+public sealed partial class CustomerEditModel
+{
+    private string? _confirmation;
+    private string _bindingConfirmation = string.Empty;
+
+    public string? Confirmation
+    {
+        get => _confirmation;
+        internal set => SetProperty(ref _confirmation, value);
+    }
+
+    public string BindingConfirmation
+    {
+        get => _bindingConfirmation;
+        set => SetTextInput(ref _bindingConfirmation, value);
+    }
+
+    static partial void CollectViewOnlyColumns(List<EditModelColumn<CustomerEditModel>> columns)
+    {
+        columns.Add(
+            new(
+                nameof(Confirmation),
+                nameof(BindingConfirmation),
+                IsRequired: true,
+                IsRequiredWhenAdded: false,
+                DisplayName: static () => "確認",
+                GetValue: static model => model.Confirmation,
+                SetValue: static (model, value) => model.Confirmation = (string?)value,
+                ToInput: static model => model.Confirmation ?? string.Empty,
+                SetInput: static (model, input) => model.BindingConfirmation = input,
+                GetInput: static model => model.BindingConfirmation
+            )
+        );
+    }
+}
+```
+
+フックは空のリストを受け取るので、列の後ろへ項目を足せるだけで、列を外したり並べ替えたりはできません。
+基底がフックの足した項目に `EditModelColumn.IsViewOnly` の印を付けるので、項目に印を書く必要はありません。
+表にすでにあるプロパティ名・入力のプロパティ名は `InvalidOperationException` で断ります。
+この検査は EditModel の型の初期化で走るので、例外は型を最初に使ったときに `TypeInitializationException` に包まれて出ます。
+
+画面専用の項目は、画面にかかわる次のものに加わります。
+
+- `Validate()` の必須のチェック
+- `RevertInput()`（確定値を入力へ書き戻し、入力のエラーを外す）
+- 行の編集（`BeginEdit` / `CancelEdit`）
+- 重複の値のエラー（列と同じく入力のプロパティに付く）
+
+保存先の行にかかわるものには加わりません。
+入力しても行は `Updated` にならず、参照チェックはこの項目から Entity を組まず、保存の後の読み戻しも触りません。
+Mapper もこの項目を書きません。読み込みと保存の読み戻しは、値・入力の文字列・エラーを残します。
+そのため、同じ EditModel へ別の行を読み込んでも、画面専用の項目はそのまま残ります。
+入力を確定値へ戻すには `RevertInput()` を呼び、値そのものを消すには自分のコードでプロパティを書きます。
+
+### 1 行で書ける入力の setter
+
+入力の文字列の setter は、画面専用の項目でも手書きの EditModel でも 1 行で書けます。
+どの助けも、入力を受け取って変換し、確定値を書き、変換のエラーを外すか付けます。
+値・エラーの枠・メッセージは、同じ変換の生成の setter と同じです。
+
+| 助け | 入力の変換先 |
+|---|---|
+| `SetTextInput(ref field, value)` | 文字列（空は null） |
+| `SetParsedInput<TValue>(ref field, value)` | 型自身の `TryParse` と現在のカルチャで解析した値 |
+| `SetBinaryInput(ref field, value)` | Base64 から戻したバイト列 |
+| `SetValueObjectInput<TVo>(ref field, value)` | 文字列の値オブジェクト |
+| `SetParsedValueObjectInput<TVo, TValue>(ref field, value)` | 解析できる型の値オブジェクト |
+| `SetBinaryValueObjectInput<TVo>(ref field, value)` | バイナリの値オブジェクト |
+
+値オブジェクトの助けは、値オブジェクトを生成するときと、パッケージ参照モードのときに出ます。
+入力のプロパティの名前は呼び出したメンバーの名前が既定なので、setter の中から呼んでください。
+列の表の入力のプロパティの名前に無い名前は、書く確定値が無いので、入力を保存する前に `InvalidOperationException` を投げます。
+先に表へ項目を足してください（画面専用の項目なら `CollectViewOnlyColumns` で）。
+
+解析できない入力は確定値を変えず、`EditModelMessages.ParseFailed` のメッセージを付けます。
+その型名は、組み込みの型なら C# のキーワード（`int`）、System 名前空間の型なら型名（`DateTime`）、Base64 なら `byte[]`、それ以外は完全な名前です。
+値オブジェクトが断った値は、その検証エラーをつないだものを付けます。
+
+### Entity と EditModel が共有する規則：`I{Name}Columns`
+
+EditModel を生成するとき、表ごとに Entity の名前から取った読み取り専用のインターフェイスが出ます（`CustomerEntity` から `ICustomerColumns`）。
+Entity と EditModel の両方が実装するので、列に対して 1 回書いた規則を、画面と保存先の行の両方へ渡せます。
+
+```csharp
+// 生成の Entity と同じ名前空間に置く
+public partial interface ICustomerColumns
+{
+    string Label => $"{CustomerId}:{Name}";
+}
+
+static string Describe(ICustomerColumns row) => $"{row.Label} ({row.IsActive})";
+
+// 保存先の行にも画面にも同じ規則
+Describe(entity);
+Describe(mapper.CreateEditModel(entity));
+```
+
+メンバーの型は EditModel の確定値の型で、新しい行にはまだ値が無いので、NOT NULL の列でも NULL 許容です。
+Entity は、自分のプロパティの型が違うメンバー（NOT NULL の値型の列）を明示的に実装します。
+そのメンバーは公開でなく `[Column]` も持たないので、EF Core・リモートサービスの JSON・C# リバースからは見えません。
+
+インターフェイスが並べるのは EditModel にある列です。
+ナビゲーションと画面専用の項目は持たず、EditModel が外す配列の列と `inet` の列も外します。
+`public partial` で宣言するので、自分の partial で既定の実装つきのメンバーを足せます（インターフェイス越しに呼びます）。
+置き場は Entity と同じで、`--layered-output` では domain の層です。
+
+列のプロパティ名がインターフェイスの名前と同じになる列は、メンバーが囲む型の名前を持てないので、生成が止まります。
+インターフェイスの名前が生成コードのほかの型の名前になる表も止まります（`sync_binary` と `sync_binaries` は、同期の支援が宣言する `ISyncBinaryColumns` になる）。
 
 ## QuickER 版 Repository
 
@@ -3124,7 +3240,7 @@ EditModelMessages.ParseFailed = static (propertyName, displayName, inputValue, t
 | `EditModelMessages` | `Required` / `ParseFailed` / `DuplicateValue` / `JoinValueObjectErrors` | 前 3 つは確定値プロパティ名（複合制約は名前の並び） |
 | `GeneratedDisplayNames` | `Resolve` | メンバー名（Entity・EditModel プロパティ・値オブジェクトすべての表示名解決に使われます） |
 
-個別の partial フックは、値オブジェクト側が `OnValidate`（ほかに前述の `GetDefinedInstance` / `ConvertCustomInput`）、EditModel 側は意味系のみ（`OnValidate` / `OnBeginEdit` / `OnEndEdit` / `OnCancelEdit` / `On{Property}Changing` / `Changed`）です。
+個別の partial フックは、値オブジェクト側が `OnValidate`（ほかに前述の `GetDefinedInstance` / `ConvertCustomInput`）、EditModel 側は意味系のみ（`OnValidate` / `OnBeginEdit` / `OnEndEdit` / `OnCancelEdit` / `On{Property}Changing` / `Changed`・画面専用の項目の `CollectViewOnlyColumns`）です。
 文言と表示名は中央リゾルバで解決するため、EditModel には文言系のフックがありません。
 Entity 側は同じ理由でフックそのものがありません。
 

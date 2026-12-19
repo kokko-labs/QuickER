@@ -16,7 +16,9 @@ namespace QuickER.Tests.GeneratedBinaryVoFixture;
 /// 「未取得のまま素通しするだけの保存」が落ちていた。ここはその往復を固定するための最小構成。
 /// </para>
 /// <para>
-/// 図は 1 テーブル <c>vault_items</c> のみ:
+/// 図は 2 テーブル。<c>view_probes</c>（<c>probe_id</c> int の主キー・<c>title</c> nvarchar(40) NOT NULL・<c>rate</c> decimal(9,2) NULL・<c>stamp</c> varbinary(16) NULL）は
+/// 画面専用の項目の探針の表（EditModel のシナリオの表 em-view-only・手書きの partial が画面専用の項目を足す）で、ほかの表と結ばない。
+/// 往復を固定する表は <c>vault_items</c>:
 /// <list type="bullet">
 ///   <item><c>item_id</c>: 単一主キー（int・非 NULL）</item>
 ///   <item><c>label</c>: 通常列（<c>nvarchar(50)</c>・非 NULL）＝往復で編集する列</item>
@@ -66,6 +68,12 @@ public static class BinaryVoFixtureDefinition
         "b0000000-0000-0000-0000-000000000005"
     );
 
+    private static readonly Guid ViewProbeId = new("b1000000-0000-0000-0000-000000000001");
+    private static readonly Guid ViewProbePkColId = new("b1000000-0000-0000-0000-000000000002");
+    private static readonly Guid ViewProbeTitleColId = new("b1000000-0000-0000-0000-000000000003");
+    private static readonly Guid ViewProbeRateColId = new("b1000000-0000-0000-0000-000000000004");
+    private static readonly Guid ViewProbeStampColId = new("b1000000-0000-0000-0000-000000000005");
+
     /// <summary>
     /// VO × バイナリ除外の検証用 ER 図を決定的に構築する（要素 ID は固定 GUID・型は SQL Server 表記）
     /// </summary>
@@ -111,6 +119,46 @@ public static class BinaryVoFixtureDefinition
             },
         };
 
-        return new ErDiagram { Entities = { vaultItem } };
+        // 画面専用の項目の探針の表（em-view-only。手書きの partial が画面専用の項目を足す）。
+        // ほかの表と結ばず、ほかのテストが使う EditModel の列の表を変えないために独立の表にする
+        var viewProbe = new Entity
+        {
+            Id = ViewProbeId,
+            TableName = "view_probes",
+            Columns =
+            {
+                new Column
+                {
+                    Id = ViewProbePkColId,
+                    Name = "probe_id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                    IsNullable = false,
+                },
+                new Column
+                {
+                    Id = ViewProbeTitleColId,
+                    Name = "title",
+                    DataType = "nvarchar(40)",
+                    IsNullable = false,
+                },
+                new Column
+                {
+                    Id = ViewProbeRateColId,
+                    Name = "rate",
+                    DataType = "decimal(9,2)",
+                    IsNullable = true,
+                },
+                new Column
+                {
+                    Id = ViewProbeStampColId,
+                    Name = "stamp",
+                    DataType = "varbinary(16)",
+                    IsNullable = true,
+                },
+            },
+        };
+
+        return new ErDiagram { Entities = { vaultItem, viewProbe } };
     }
 }

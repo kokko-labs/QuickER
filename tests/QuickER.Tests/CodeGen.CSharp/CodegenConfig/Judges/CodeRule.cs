@@ -121,6 +121,32 @@ internal abstract record CodeRule
         new NoMemberInHierarchyRule(type, member);
 
     /// <summary>
+    /// 型 <paramref name="type"/> が宣言するメンバー（暗黙のものと明示的なインターフェイスの実装を除く）のシグネチャ（<see cref="Format"/>）が、
+    /// 宣言の順で <paramref name="signatures"/> と完全一致する
+    /// </summary>
+    /// <param name="type">型の単純名</param>
+    /// <param name="signatures">シグネチャの並び</param>
+    /// <param name="ns">型の名前空間</param>
+    public static CodeRule DeclaredMembers(
+        string type,
+        IReadOnlyList<string> signatures,
+        string? ns = null
+    ) => new MembersRule(type, signatures, ns);
+
+    /// <summary>
+    /// 型 <paramref name="type"/> が宣言する明示的なインターフェイスの実装が、<c>{インターフェイスの単純名}.{シグネチャ}</c> の集合として
+    /// <paramref name="implementations"/> と一致する（並びは見ない）
+    /// </summary>
+    /// <param name="type">型の単純名</param>
+    /// <param name="implementations">実装の並び（例 <c>ICustomerColumns.int? CustomerId { get; }</c>）</param>
+    /// <param name="ns">型の名前空間</param>
+    public static CodeRule ExplicitImplementations(
+        string type,
+        IReadOnlyList<string> implementations,
+        string? ns = null
+    ) => new ExplicitImplementationsRule(type, implementations, ns);
+
+    /// <summary>
     /// 型 <paramref name="type"/> のメソッド <paramref name="member"/> と、型 <paramref name="otherType"/> のメソッド
     /// <paramref name="otherMember"/> の本体（ブロックか式の本体）が、構文として等価（<c>SyntaxFactory.AreEquivalent</c>。
     /// 空白・コメントは見ない）。どちらもちょうど 1 つの宣言を持つこと
@@ -721,6 +747,78 @@ internal abstract record CodeRule
             }
         }
     }
+
+    private sealed record MembersRule(string TypeName, IReadOnlyList<string> Signatures, string? Ns)
+        : CodeRule
+    {
+        public override IEnumerable<string> Check(CodeRuleContext context)
+        {
+            if (!context.TryGetType(TypeName, Ns, out var type, out var problem))
+            {
+                yield return problem;
+                yield break;
+            }
+
+            var actual = type.GetMembers()
+                .Where(member => !member.IsImplicitlyDeclared && !IsExplicitImplementation(member))
+                .Where(member => member is not IMethodSymbol { AssociatedSymbol: not null })
+                .Select(member => member.ToDisplayString(Format))
+                .ToList();
+
+            if (!actual.SequenceEqual(Signatures, StringComparer.Ordinal))
+            {
+                yield return $"コード: {TypeName} のメンバーが [{string.Join(" | ", actual)}]（期待 [{string.Join(" | ", Signatures)}]）";
+            }
+        }
+    }
+
+    private sealed record ExplicitImplementationsRule(
+        string TypeName,
+        IReadOnlyList<string> Implementations,
+        string? Ns
+    ) : CodeRule
+    {
+        public override IEnumerable<string> Check(CodeRuleContext context)
+        {
+            if (!context.TryGetType(TypeName, Ns, out var type, out var problem))
+            {
+                yield return problem;
+                yield break;
+            }
+
+            var actual = type.GetMembers()
+                .Where(member => !member.IsImplicitlyDeclared)
+                .Where(member => member is not IMethodSymbol { AssociatedSymbol: not null })
+                .SelectMany(member =>
+                    ExplicitInterfacesOf(member)
+                        .Select(implemented =>
+                            $"{implemented.ContainingType.Name}.{member.ToDisplayString(Format)}"
+                        )
+                )
+                .Order(StringComparer.Ordinal)
+                .ToList();
+            var expected = Implementations.Order(StringComparer.Ordinal).ToList();
+
+            if (!actual.SequenceEqual(expected, StringComparer.Ordinal))
+            {
+                yield return $"コード: {TypeName} の明示的な実装が [{string.Join(" | ", actual)}]（期待 [{string.Join(" | ", expected)}]）";
+            }
+        }
+    }
+
+    /// <summary>メンバーが明示的に実装するインターフェイスのメンバー（明示的な実装でなければ空）</summary>
+    private static IEnumerable<ISymbol> ExplicitInterfacesOf(ISymbol member) =>
+        member switch
+        {
+            IPropertySymbol property => property.ExplicitInterfaceImplementations,
+            IMethodSymbol method => method.ExplicitInterfaceImplementations,
+            IEventSymbol eventSymbol => eventSymbol.ExplicitInterfaceImplementations,
+            _ => [],
+        };
+
+    /// <summary>メンバーが明示的なインターフェイスの実装か</summary>
+    private static bool IsExplicitImplementation(ISymbol member) =>
+        ExplicitInterfacesOf(member).Any();
 
     private sealed record NoMemberInHierarchyRule(string TypeName, string MemberName) : CodeRule
     {

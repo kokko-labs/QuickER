@@ -558,6 +558,52 @@ internal sealed class CSharpClassModel
     /// オプションで消えると取り込み直したときに図の印が消える。
     /// </remarks>
     public bool ExcludeFromSync { get; init; }
+
+    /// <summary>
+    /// この表の列の読み取り専用インターフェイスの名前（<c>I{リポジトリ名}Columns</c>。EditModel を生成しないときは空文字＝インターフェイスを出さず、
+    /// Entity も実装しない）
+    /// </summary>
+    /// <remarks>
+    /// 名前は型名の名簿（<see cref="GeneratedTypeNames"/>）と同じ規則で作り、置き場は Entity と同じ（テンプレート <c>_02_Entities</c> の
+    /// Entity の直後）。同じ名前を EditModel の基底の並び（<see cref="CSharpEditModelClassModel.ColumnsInterfaceName"/>）も使う。
+    /// </remarks>
+    public string ColumnsInterfaceName { get; init; } = string.Empty;
+
+    /// <summary>列の読み取り専用インターフェイスのメンバー（EditModel に載る列と同じ並び。インターフェイスを出さないときは空）</summary>
+    public IReadOnlyList<CSharpColumnsInterfaceMemberModel> ColumnsInterfaceMembers { get; init; } = [];
+}
+
+/// <summary>列の読み取り専用インターフェイス <c>I{リポジトリ名}Columns</c> の 1 メンバー（列 1 本）の生成モデル</summary>
+/// <remarks>
+/// <para>
+/// 型は EditModel の確定値の型（NOT NULL の列でも NULL 許容）で、EditModel は同じ型の公開プロパティで暗黙に実装する。
+/// Entity は、Entity の型が値型で EditModel の型と違うとき（NOT NULL の値型の列）だけ明示的に実装する。参照型の列は NULL 許容の
+/// 注釈だけの違いなので暗黙に実装できる。
+/// </para>
+/// <para>
+/// 明示的な実装は公開されず <c>[Column]</c> を持たないので、EF Core のモデル・JSON の契約・C# リバース・ランタイムの列の判定
+/// （<c>[Column]</c> の許可リスト）に現れない。
+/// </para>
+/// </remarks>
+internal sealed class CSharpColumnsInterfaceMemberModel
+{
+    /// <summary>プロパティ名（Entity と EditModel の列のプロパティと同じ）</summary>
+    public required string PropertyName { get; init; }
+
+    /// <summary>対応するカラム名（生成前診断のメッセージ用＝Entity の <see cref="CSharpPropertyModel.ColumnName"/> と同じ）</summary>
+    public required string ColumnName { get; init; }
+
+    /// <summary>インターフェイスで宣言する型（EditModel の確定値の型）</summary>
+    public required string TypeName { get; init; }
+
+    /// <summary>XML doc summary の定型文へ埋め込むカラム名（XML エスケープ・改行畳み込み済み）</summary>
+    public required string ColumnNameXmlDoc { get; init; }
+
+    /// <summary>XML doc summary へ埋め込む列の説明（XML エスケープ・改行畳み込み済み）。空なら定型文へフォールバックする</summary>
+    public required string DescriptionXmlDoc { get; init; }
+
+    /// <summary>Entity がこのメンバーを明示的に実装するか（Entity の型が値型で、EditModel の確定値の型と違う）</summary>
+    public required bool ImplementedExplicitlyByEntity { get; init; }
 }
 
 /// <summary>エンティティの 1 スカラープロパティに対応する生成モデル</summary>
@@ -1108,6 +1154,9 @@ internal sealed class CSharpEditModelClassModel
     /// </summary>
     /// <remarks>固定メンバー名簿の条件付き集合（<see cref="GeneratedFixedMemberNames.EditModelWithUniqueConstraints"/>）の発火条件。</remarks>
     public required bool HasUniqueConstraints { get; init; }
+
+    /// <summary>この EditModel が実装する列の読み取り専用インターフェイスの名前（<see cref="CSharpClassModel.ColumnsInterfaceName"/> と同じ）</summary>
+    public required string ColumnsInterfaceName { get; init; }
 
     /// <summary>
     /// この EditModel に対応する Repository 契約面（<c>I{Entity}Repository</c>）が生成されるかどうか

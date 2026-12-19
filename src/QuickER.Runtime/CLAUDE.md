@@ -8,7 +8,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 
 - 「ランタイムの CLAUDE.md 一覧」：7 パッケージの CLAUDE.md の置き場
 - 「生成コードの汎用性」「BulkInsert の契約」：生成コード全体の前提と一括挿入の共通契約
-- 「EditModel のロード意味論と検証経路」：確定値が正本・2 ストアのエラー・列テーブル・行の編集の打ち切り・保存先の値と参照チェック・一括の一意性検証
+- 「EditModel のロード意味論と検証経路」：確定値が正本・2 ストアのエラー・列テーブル・画面専用の項目と setter の助け・行の編集の打ち切り・保存先の値と参照チェック・一括の一意性検証
 - 「rowversion による楽観排他」：ConcurrencyMode と版の扱いの骨格
 - 「Save フック」「グラフ取得（IncludeGraph）」：フックの発火規則と Include ツリー
 - 「拡張シム層」：`*Core` と拡張面の 2 層・値オブジェクトの鎖・文字列一致の翻訳判定
@@ -143,6 +143,16 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
   - ストレージモデル（確定値プロパティ・フィールド・Binding setter 本体）は意図的に不変（列テーブルのラムダが実在メンバへアクセスする形。序数配列化は第 2 期候補）。
 - Mapper も外枠（ExecuteLoad 開閉・RevertInput・ClearDuplicateErrors・RowState 復元）は基底のテンプレートメソッドで、生成側は `LoadColumns` / `CompleteLoad` の 2 abstract だけを持つ。`RevertInput` と `ClearDuplicateErrors` が列コピーと子ロードの間に挟まる順序を保つため、1 本化しない。
 - EditModel の文言フック 4 種（CustomizeRequired/Parse/DuplicateErrorMessage・CustomizePropertyDisplayName）は廃止済みで、`EditModelMessages` リゾルバへ安定キー（propertyName 等）で寄せる。意味系フック（OnValidate / OnBeginEdit / OnCancelEdit / OnEditModelLoaded 等）は存続する。`OnCancelEditCore`（protected virtual）は、生成クラスが partial フックを復元ロードの内側へ差し込むための内部配線で、利用者向け拡張点ではない。
+
+### 画面専用の項目と setter の助け
+
+- 画面専用の項目は、表に列の無い入力。生成 EditModel の partial フック `CollectViewOnlyColumns` が足し、基底の `ComposeEditModelColumns` が列の表の後ろへつなぐ（印 `EditModelColumn.IsViewOnly` は基底が付ける。フックは空のリストを受け取るので列を外せない。プロパティ名・入力のプロパティ名の重複と null の項目は型の初期化で `InvalidOperationException`）。
+- 加わるのは画面にかかわるもの：必須のチェック・`RevertInput`（`RevertCore`＝`RevertColumns(includeViewOnly: true)`）・行の編集の写し・重複のエラーの付け先。
+- 加わらないのは保存先の行にかかわるもの：保存先の値（参照チェックの Entity の元）・保存の後の読み戻し・Updated への昇格。Mapper の読み込みと保存の読み戻しは `RevertLoadedInput`（`RevertLoadedCore`＝`RevertColumns(includeViewOnly: false)`）を通り、項目の値・入力の文字列・入力のエラーの枠（`ClearRemainingInputErrors` の `keep`）を残す。
+  - 壊すと：読み込みが項目を戻すと、別の行を読み込むたびに画面の入力と変換のエラーが黙って消え、昇格に数えると項目を書いただけで行が Updated になって要らない保存が走る。
+- setter の助け 6 つ（`SetTextInput`・`SetParsedInput<TValue>`・`SetBinaryInput`・値オブジェクトの 3 つ）は、生成の setter と同じ値・エラーの枠・メッセージを作る。入力のプロパティの名前は `CallerMemberName` で、列の表に無い名前は入力を保存する前に `InvalidOperationException`（`FindBindingColumn` を `AcceptBindingInput` より先に呼ぶ）。解析の失敗の型名は組み込みの型が C# のキーワード・System 名前空間の型が型名・ほかは完全な名前（`ParseTypeName`）。
+  - 値オブジェクトの 3 つは `generate_value_objects || runtime_package_export` のときだけ出る。
+- ガード：`table:EditModelScenarios` の em-view-only の行（`table-marks-view-only-after-columns`・`required-registers-and-withdraws`・`edit-does-not-promote`・`revert-input-rebuilds`・`cancel-edit-restores`・`mapper-load-keeps`・`accept-saved-keeps`・`accept-saved-with-column-edit-keeps`・`accept-saved-view-only-edit-does-not-promote`・`stored-values-exclude`・`duplicate-error-maps`・`compose-*`・`helper-unknown-binding-refused-before-storing`・`helper-parse-failed-type-names`）と em-helper-parity の行（`helper-parity-*`＝助けと生成の setter を同じ入力の列で書いて、値・エラー・通知・`Validate` の後の状態が一致する）・`MessageCustomizationHookTests.HelperParseFailed_PassesSameArgumentsAsGeneratedSetter`。mutation 実証済み（空の値・型名・値オブジェクトの断り・解析の失敗の分け方・確定値の書き方・列の引き方と引く順の各回で赤）。
 
 ### そのほかのロード規則
 

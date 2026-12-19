@@ -671,6 +671,7 @@ public static class ValuePoolUseDeclarations
                 "`table:TranslatorConversions`（行 `column-sign-only-cast`）"
             )
         ),
+        ValuePoolSubject.Receives("table:EditModelScenarios", [F.String]),
         // ---- 値を受けない部分（QuickER.Tests の台帳） ----
         ValuePoolSubject.NotReceiving("Name/Entrances", NamesAndText),
         ValuePoolSubject.NotReceiving(
@@ -766,10 +767,6 @@ public static class ValuePoolUseDeclarations
             "EditModel・Mapper の C# の中の操作の列（取り外し・印・受け入れ・戻す・組み立て）を受け、DB の比較・束縛の分岐へ値の端を渡さない"
         ),
         // ---- 値を受けない部分（QuickER.Tests の単体の表） ----
-        ValuePoolSubject.NotReceiving(
-            "table:EditModelScenarios",
-            "生成した EditModel・Mapper の C# の中の判定（入力の書式・空欄・範囲の削除・Removed・null・入力のエラーの枠）を受け、DB の比較・束縛の分岐へ値の端を渡さない（代表の値は書式と状態の遷移を見るためのもの）"
-        ),
         ValuePoolSubject.NotReceiving(
             "table:ValueObjectScenarios",
             "値オブジェクトの C# の中の判定（呼び出し・同一性・等値・作成時の検証）を受け、DB の比較・束縛の分岐へ値の端を渡さない（精度の検証の値は値オブジェクトの検証の腕を見る代表）"
@@ -868,6 +865,7 @@ public static class ValuePoolUseDeclarations
         "table:SqlServerQueryParameters",
         "table:PostgreSqlQueryParameters",
         "table:TranslatorConversions",
+        "table:EditModelScenarios",
     ];
 
     /// <summary>Integration で観測する部分（<c>ValuePoolUseIntegrationTests</c> が流す）</summary>

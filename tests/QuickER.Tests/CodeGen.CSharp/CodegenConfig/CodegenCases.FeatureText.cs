@@ -1514,6 +1514,7 @@ internal static partial class CodegenCases
                             "CustomerEditModel.BindingName",
                             "CustomerEditModel._bindingName",
                             "CustomerEntity.Name",
+                            "ICustomerColumns.Name",
                         ]
                     ),
                 ]
@@ -1536,6 +1537,7 @@ internal static partial class CodegenCases
                             "CustomerEditModel.BindingName",
                             "CustomerEditModel._bindingName",
                             "CustomerEntity.Name",
+                            "ICustomerColumns.Name",
                             "NameValue",
                         ]
                     ),
@@ -1557,6 +1559,7 @@ internal static partial class CodegenCases
                             "CustomerEditModel.BindingName",
                             "CustomerEditModel._bindingName",
                             "CustomerEntity.Name",
+                            "ICustomerColumns.Name",
                         ]
                     ),
                 ],
@@ -1577,6 +1580,7 @@ internal static partial class CodegenCases
                             "CustomerEditModel.BindingName",
                             "CustomerEditModel._bindingName",
                             "CustomerEntity.Name",
+                            "ICustomerColumns.Name",
                         ]
                     ),
                 ],
@@ -1911,6 +1915,7 @@ internal static partial class CodegenCases
                         "ItemEntity.ItemId",
                         "ItemEditModel._bindingItemId",
                         "ItemEditModel.BindingItemId",
+                        "IItemColumns.ItemId",
                     ]
                 ),
                 XmlDoc(

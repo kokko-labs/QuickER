@@ -15,7 +15,7 @@ namespace QuickER.Tests.GeneratedInMemoryFixture;
 /// <see cref="EditModelScenarioTests"/> の表と行・行を書くための部品
 /// </summary>
 /// <remarks>表は式形式のプロパティで、引くたびに作る。</remarks>
-internal static class EditModelScenarioRows
+internal static partial class EditModelScenarioRows
 {
     /// <summary>em-blank-null：NULL 許容列の空欄は確定値を null にする</summary>
     internal static ScenarioTable<EditModelBlankNullCase> BlankNulls =>

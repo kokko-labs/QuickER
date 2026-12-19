@@ -52,6 +52,21 @@ internal sealed partial class CSharpGenerationModelBuilder
                 CollectEntityJsonMemberNames(entity),
                 diagnostics
             );
+
+            // 列の読み取り専用インターフェイスのメンバーは EditModel の列のプロパティの部分集合なので、どうしの重複は
+            // EditModel の検査が先に断る。ここで見るのは、列のプロパティ名がインターフェイス名と同じ形（CS0542）だけ
+            if (entity.ColumnsInterfaceName.Length > 0)
+            {
+                ReportDuplicateMemberNames(
+                    entity.ColumnsInterfaceName,
+                    entity.TableName,
+                    entity.ColumnsInterfaceMembers.Select(member => new GeneratedMemberName(
+                        member.PropertyName,
+                        FormatColumnOrigin(member.ColumnName)
+                    )),
+                    diagnostics
+                );
+            }
         }
 
         foreach (var editModel in model.EditModelClasses)

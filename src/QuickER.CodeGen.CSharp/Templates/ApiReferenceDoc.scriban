@@ -66,6 +66,8 @@ The uniqueness check is advisory: the definitive guarantee is the database's own
 {{~ if generate_edit_models }}
 
 `EditModelCollection<T>.Validate()` flags duplicates among the edit models of a collection without a query.
+
+Each table also gets a read-only interface `I{Name}Columns`, named after its entity `{Name}Entity`. Both the entity and its edit model implement it, so a rule written once against the columns serves both.
 {{~ end }}
 
 For the supported scope and details of `Query()`, see [docs/code-generation.md](https://github.com/kokko-labs/QuickER/blob/main/docs/code-generation.md).
