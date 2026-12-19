@@ -140,7 +140,7 @@ internal sealed class ApiReferenceDocRenderer
             // EditModel の照会を使わない検査（EditModelCollection<T>.Validate()）の案内を出すか。
             // EditModel を生成すれば図の主キーの形に依らず出る（データアクセス節＝契約の中で読む）。
             ["generate_edit_models"] = options.GenerateEditModels,
-            // EditModel が Repository へ問い合わせる検査（ValidateUniqueAsync・CheckReferencesAsync と
+            // EditModel が Repository へ問い合わせる検査（ValidateUniquenessAsync・CheckReferencesAsync と
             // コレクションの拡張）の節を出すか。生成側と同じ条件＝EditModel を生成し、Repository を作る表
             // （契約を生成する構成で主キーが 1 列の表）が 1 つ以上ある。
             ["edit_model_checks"] = options.GenerateEditModels && model.RepositoryClasses.Count > 0,

@@ -213,12 +213,12 @@ internal sealed partial class CSharpGenerationModelBuilder
     ///   <item><description>L2675 <c>public (型) (p.property_name)</c> ＝確定値プロパティ（Prop）</description></item>
     ///   <item><description>L2696-L2705 <c>partial void On(p.property_name)Changing/Changed(...)</c> ＝値変更フック（4 本はシグネチャ違いのオーバーロード同士なので、名前は 2 つだけ登録する）</description></item>
     ///   <item><description>L2708 <c>public string (p.binding_property_name)</c> ＝バインディングプロパティ（BindingProp）</description></item>
-    ///   <item><description>L2796/L2805 <c>private (型) (navigation.field_name)</c> ＝カスケード子のバッキングフィールド（親参照ナビは field_name が空で発行されない）</description></item>
+    ///   <item><description>L2796/L2805 <c>private (型) (navigation.field_name)</c> ＝ナビゲーションのバッキングフィールド（子コレクション・単数の子・親参照のどれも発行する）</description></item>
     ///   <item><description>L2799/L2808/L2830 <c>public (型) (navigation.property_name)</c> ＝ナビゲーションプロパティ</description></item>
     ///   <item><description>固定メンバー ＝ <see cref="GeneratedFixedMemberNames.EditModelAlways"/>（無条件。位置ヘルパー 4 名は EditModelBase&lt;TSelf&gt; 側の宣言で per-type には出ない。行編集スナップショットも基底の <c>object?[] _valueSnapshot</c> 1 本で per-type の派生名は無い）</description></item>
     ///   <item><description>L2881 <c>RegisterChildren</c> ＝ <see cref="GeneratedFixedMemberNames.EditModelWithCascadeNavigations"/>（カスケード子を持つときのみ）</description></item>
     ///   <item><description>L2912 <c>ParentModel</c> ＝ <see cref="GeneratedFixedMemberNames.EditModelWithTypedParentModel"/>（型付き親モデルがあるときのみ）</description></item>
-    ///   <item><description><c>ValidateUniqueAsync</c> ＝ <see cref="GeneratedFixedMemberNames.EditModelWithRepositoryFace"/>（Repository 契約面があるときのみ）</description></item>
+    ///   <item><description><c>ValidateUniquenessAsync</c> ＝ <see cref="GeneratedFixedMemberNames.EditModelWithRepositoryFace"/>（Repository 契約面があるときのみ）</description></item>
     ///   <item><description><c>_uniquenessConstraints</c> / <c>UniquenessConstraints</c> ＝ <see cref="GeneratedFixedMemberNames.EditModelWithUniqueConstraints"/>（テーブルに UNIQUE 制約があるときのみ）</description></item>
     ///   <item><description><c>RowState</c> ＝ <see cref="GeneratedFixedMemberNames.StateTransferReserved"/>（基底の状態管理メンバー。Mapper の状態転送が名前で束縛するため予約＝per-type には出ない）</description></item>
     /// </list>
@@ -258,11 +258,8 @@ internal sealed partial class CSharpGenerationModelBuilder
 
             yield return new GeneratedMemberName(navigation.PropertyName, origin);
 
-            // カスケード子のみバッキングフィールドを持つ（親参照ナビの FieldName は空文字）
-            if (!string.IsNullOrEmpty(navigation.FieldName))
-            {
-                yield return new GeneratedMemberName(navigation.FieldName, origin);
-            }
+            // どのナビゲーション（子コレクション・単数の子・親参照）もバッキングフィールドを持つ
+            yield return new GeneratedMemberName(navigation.FieldName, origin);
         }
 
         foreach (var name in GeneratedFixedMemberNames.EditModelAlways)
@@ -302,7 +299,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             }
         }
 
-        // Repository 契約面があるときだけ ValidateUniqueAsync と CheckReferencesAsync が発行される
+        // Repository 契約面があるときだけ ValidateUniquenessAsync と CheckReferencesAsync が発行される
         if (editModel.HasRepositoryFace)
         {
             foreach (var name in GeneratedFixedMemberNames.EditModelWithRepositoryFace)

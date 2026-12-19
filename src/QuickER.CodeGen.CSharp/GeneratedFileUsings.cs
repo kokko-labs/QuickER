@@ -275,7 +275,7 @@ internal static class GeneratedFileUsings
 
             // EditModel: 生成コードは Runtime の EditModelBaseCore / EditModelCollection を使うだけで、
             //   自ファイルの外部参照は BCL の基本のみ（コレクション型は Runtime 側の名前空間で解決）。
-            //   Repository 契約があるときだけ DB 照合糖衣（ValidateUniqueAsync）が非同期メソッドになるため、
+            //   Repository 契約があるときだけ DB 照合糖衣（ValidateUniquenessAsync）が非同期メソッドになるため、
             //   CancellationToken / Task の名前空間を追加する
             case GenerationBucket.EditModel:
                 yield return "System";

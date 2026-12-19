@@ -11,8 +11,13 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### Generated code
 
 - **`RowVersionConcurrency.UpdateSql` takes a new `inOwnTransaction` argument** — A call that commits on its own now wraps the statement that reads the version back in the same transaction as the write. If your own code calls this method, pass `false` inside a transaction the caller commits, and `true` otherwise.
+- **An edit model's `ValidateUniqueAsync` is renamed to `ValidateUniquenessAsync`** — The rename covers the edit model, the `EditModelCollection<T>` extension and `IEditModelRepositoryChecks<TRepository>`, and the old name is not kept. Change your calls to the new name.
 
 ### Added
+
+#### Generated code
+
+- **`OnPropertyChanged` and `SetProperty` on an edit model can omit the property name** — The name parameter carries `CallerMemberName`, so a property you add in a partial edit model can call them without the name, and the notification names the calling property.
 
 #### Bidirectional sync
 
@@ -30,6 +35,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **QuickER repositories can write to SQL Server tables that have triggers** — The new version is read back with a SELECT in the same transaction instead of an `OUTPUT` clause, and the row count comes from `@@ROWCOUNT`, so the write is no longer refused with Msg 334 and rows written by triggers are not counted.
 - **EF Core repositories can write to SQL Server tables that have triggers** — The generated DbContext turns off the `OUTPUT` clause, and `SqlServerRowCountInterceptor` reads the counts of `ExecuteDeleteAsync` and `ExecuteUpdateAsync` from `@@ROWCOUNT`. If you configure the DbContext without `AddGeneratedEfCoreRepositories`, add this interceptor too.
+- **An edit model's parent reference property raises change notifications** — Loading a different parent into the same edit model left a bound display showing the old parent. Setting a different parent edit model now raises a notification, and setting the same instance does not.
 
 ## [0.9.0] - 2026-12-16
 

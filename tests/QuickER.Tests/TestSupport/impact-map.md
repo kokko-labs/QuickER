@@ -828,7 +828,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 ### `table:EditModelRepositoryCheck`
 
 - 名前：EditModel の参照チェック（1 行とコレクション）とコレクションの一括の一意性検証の表（保存先の行の値で組んだ Entity を、QuickER 版 SQLite・インメモリ・リモートの Repository が数える答え）
-- テストのソース：`tests/QuickER.Tests.Integration/GeneratedRuntime/EditModelRepositoryCheckRows.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/EditModelValidateUniqueRuntimeTestsBase.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/EditModelValidateUniqueQueryFixtureRuntimeTestsBase.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/EditModelValidateUniqueAdoSqliteRuntimeTests.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/EditModelValidateUniqueInMemoryRuntimeTests.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/EditModelValidateUniqueRemoteAdoSqliteRuntimeTests.cs`
+- テストのソース：`tests/QuickER.Tests.Integration/GeneratedRuntime/EditModelRepositoryCheckRows.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/EditModelValidateUniquenessRuntimeTestsBase.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/EditModelValidateUniquenessQueryFixtureRuntimeTestsBase.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/EditModelValidateUniquenessAdoSqliteRuntimeTests.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/EditModelValidateUniquenessInMemoryRuntimeTests.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/EditModelValidateUniquenessRemoteAdoSqliteRuntimeTests.cs`
 - 範囲：`src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_03_EditModelsAndMappers.scriban`・`src/QuickER.Runtime`
 
 ### `table:ConnectivityFailure`

@@ -67,7 +67,7 @@
 | `SyncSupport` | 担当（作らない形 21・Pending 2） | 担当（作らない形 18・Pending 2） | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 担当（サーバー：QuickER 版 SQL Server・QuickER 版 SQLite・リポジトリなし／作らない形 19・Pending 2） |
 | `SyncRefresh` | 担当（作らない形 2） | 担当（作らない形 2） | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 担当（サーバー：QuickER 版 SQLite／作らない形 2） |
 | `DialectPortability` | 非該当 | 非該当 | 空き（きっかけ待ち） | 担当 | 担当 | 担当 | 担当 | 非該当 | 非該当 |
-| `EditModelValidateUnique` | 担当 | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQLite） |
+| `EditModelValidateUniqueness` | 担当 | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQLite） |
 | `EditModelCheckReferences` | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQLite） |
 | `EditModelCollectionUniqueness` | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQLite） |
 | `RemoteContract` | 割り切り | 担当 | 割り切り | 担当 | 割り切り | 割り切り | 割り切り | 割り切り | 非該当 |
@@ -543,47 +543,47 @@ IncludeGraph の edge-skip（自己参照ナビを展開しない）
 - インメモリ：非該当＝可搬フィクスチャは EF Core 単独出力で生成しており QuickER 版 Repository を持たない（インメモリは方言に依らないため可搬性の検証対象にならない）
 - リモート：非該当＝可搬フィクスチャは EF Core 単独出力で生成しており QuickER 版 Repository を持たない
 
-### `EditModelValidateUnique`
+### `EditModelValidateUniqueness`
 
-EditModel.ValidateUniqueAsync（DB 照合による重複検出）
+EditModel.ValidateUniquenessAsync（DB 照合による重複検出）
 
 - QuickER 版 SQL Server：担当＝`UniquenessCheckAdoSqlServerRuntimeTests`
-- QuickER 版 SQLite：担当＝`EditModelValidateUniqueAdoSqliteRuntimeTests`
+- QuickER 版 SQLite：担当＝`EditModelValidateUniquenessAdoSqliteRuntimeTests`
 - EF Core SQL Server：空き（きっかけ待ち）＝EditModel の照合の検証は QuickER 版（SQLite・SQL Server）とインメモリ・リモートだけ。EF Core 版の照合 SQL は UniquenessCheck 側で通している
 - EF Core SQLite：空き（きっかけ待ち）＝EditModel の照合の検証は QuickER 版（SQLite・SQL Server）とインメモリ・リモートだけ。EF Core 版の照合 SQL は UniquenessCheck 側で通している
 - EF Core PostgreSQL：空き（きっかけ待ち）＝EditModel の照合の検証は QuickER 版（SQLite・SQL Server）とインメモリ・リモートだけ。EF Core 版の照合 SQL は UniquenessCheck 側で通している
 - EF Core MySQL：空き（きっかけ待ち）＝EditModel の照合の検証は QuickER 版（SQLite・SQL Server）とインメモリ・リモートだけ。EF Core 版の照合 SQL は UniquenessCheck 側で通している
 - EF Core Oracle：空き（きっかけ待ち）＝EditModel の照合の検証は QuickER 版（SQLite・SQL Server）とインメモリ・リモートだけ。EF Core 版の照合 SQL は UniquenessCheck 側で通している
-- インメモリ：担当＝`EditModelValidateUniqueInMemoryRuntimeTests`
-- リモート：担当＝`EditModelValidateUniqueRemoteAdoSqliteRuntimeTests`（サーバー：QuickER 版 SQLite）
+- インメモリ：担当＝`EditModelValidateUniquenessInMemoryRuntimeTests`
+- リモート：担当＝`EditModelValidateUniquenessRemoteAdoSqliteRuntimeTests`（サーバー：QuickER 版 SQLite）
 
 ### `EditModelCheckReferences`
 
 EditModel.CheckReferencesAsync（保存先の行の値で組んだ Entity の参照の照会）と、コレクションの CheckReferencesAsync（削除の印の行と Remove で抱えた行）
 
 - QuickER 版 SQL Server：空き（きっかけ待ち）＝EditModel の照会を流す表（EditModelRepositoryCheckRows）は QuickER 版 SQLite・インメモリ・リモートだけで流す。EditModel の側は実装先に依らない共通のコードで、この実装先の Repository の答え（参照の照会・重複チェック）は ReferenceCheck・UniquenessCheck の行が受け持つが、EditModel から呼んだ組は流していない
-- QuickER 版 SQLite：担当＝`EditModelValidateUniqueAdoSqliteRuntimeTests`
+- QuickER 版 SQLite：担当＝`EditModelValidateUniquenessAdoSqliteRuntimeTests`
 - EF Core SQL Server：空き（きっかけ待ち）＝EditModel の照会を流す表（EditModelRepositoryCheckRows）は QuickER 版 SQLite・インメモリ・リモートだけで流す。EditModel の側は実装先に依らない共通のコードで、この実装先の Repository の答え（参照の照会・重複チェック）は ReferenceCheck・UniquenessCheck の行が受け持つが、EditModel から呼んだ組は流していない
 - EF Core SQLite：空き（きっかけ待ち）＝EditModel の照会を流す表（EditModelRepositoryCheckRows）は QuickER 版 SQLite・インメモリ・リモートだけで流す。EditModel の側は実装先に依らない共通のコードで、この実装先の Repository の答え（参照の照会・重複チェック）は ReferenceCheck・UniquenessCheck の行が受け持つが、EditModel から呼んだ組は流していない
 - EF Core PostgreSQL：空き（きっかけ待ち）＝EditModel の照会を流す表（EditModelRepositoryCheckRows）は QuickER 版 SQLite・インメモリ・リモートだけで流す。EditModel の側は実装先に依らない共通のコードで、この実装先の Repository の答え（参照の照会・重複チェック）は ReferenceCheck・UniquenessCheck の行が受け持つが、EditModel から呼んだ組は流していない
 - EF Core MySQL：空き（きっかけ待ち）＝EditModel の照会を流す表（EditModelRepositoryCheckRows）は QuickER 版 SQLite・インメモリ・リモートだけで流す。EditModel の側は実装先に依らない共通のコードで、この実装先の Repository の答え（参照の照会・重複チェック）は ReferenceCheck・UniquenessCheck の行が受け持つが、EditModel から呼んだ組は流していない
 - EF Core Oracle：空き（きっかけ待ち）＝EditModel の照会を流す表（EditModelRepositoryCheckRows）は QuickER 版 SQLite・インメモリ・リモートだけで流す。EditModel の側は実装先に依らない共通のコードで、この実装先の Repository の答え（参照の照会・重複チェック）は ReferenceCheck・UniquenessCheck の行が受け持つが、EditModel から呼んだ組は流していない
-- インメモリ：担当＝`EditModelValidateUniqueInMemoryRuntimeTests`
-- リモート：担当＝`EditModelValidateUniqueRemoteAdoSqliteRuntimeTests`（サーバー：QuickER 版 SQLite）
+- インメモリ：担当＝`EditModelValidateUniquenessInMemoryRuntimeTests`
+- リモート：担当＝`EditModelValidateUniquenessRemoteAdoSqliteRuntimeTests`（サーバー：QuickER 版 SQLite）
 
 ### `EditModelCollectionUniqueness`
 
-EditModelCollection.ValidateUniqueAsync（コレクションの全行の保存先との一括の重複検出）
+EditModelCollection.ValidateUniquenessAsync（コレクションの全行の保存先との一括の重複検出）
 
 - QuickER 版 SQL Server：空き（きっかけ待ち）＝EditModel の照会を流す表（EditModelRepositoryCheckRows）は QuickER 版 SQLite・インメモリ・リモートだけで流す。EditModel の側は実装先に依らない共通のコードで、この実装先の Repository の答え（参照の照会・重複チェック）は ReferenceCheck・UniquenessCheck の行が受け持つが、EditModel から呼んだ組は流していない
-- QuickER 版 SQLite：担当＝`EditModelValidateUniqueAdoSqliteRuntimeTests`
+- QuickER 版 SQLite：担当＝`EditModelValidateUniquenessAdoSqliteRuntimeTests`
 - EF Core SQL Server：空き（きっかけ待ち）＝EditModel の照会を流す表（EditModelRepositoryCheckRows）は QuickER 版 SQLite・インメモリ・リモートだけで流す。EditModel の側は実装先に依らない共通のコードで、この実装先の Repository の答え（参照の照会・重複チェック）は ReferenceCheck・UniquenessCheck の行が受け持つが、EditModel から呼んだ組は流していない
 - EF Core SQLite：空き（きっかけ待ち）＝EditModel の照会を流す表（EditModelRepositoryCheckRows）は QuickER 版 SQLite・インメモリ・リモートだけで流す。EditModel の側は実装先に依らない共通のコードで、この実装先の Repository の答え（参照の照会・重複チェック）は ReferenceCheck・UniquenessCheck の行が受け持つが、EditModel から呼んだ組は流していない
 - EF Core PostgreSQL：空き（きっかけ待ち）＝EditModel の照会を流す表（EditModelRepositoryCheckRows）は QuickER 版 SQLite・インメモリ・リモートだけで流す。EditModel の側は実装先に依らない共通のコードで、この実装先の Repository の答え（参照の照会・重複チェック）は ReferenceCheck・UniquenessCheck の行が受け持つが、EditModel から呼んだ組は流していない
 - EF Core MySQL：空き（きっかけ待ち）＝EditModel の照会を流す表（EditModelRepositoryCheckRows）は QuickER 版 SQLite・インメモリ・リモートだけで流す。EditModel の側は実装先に依らない共通のコードで、この実装先の Repository の答え（参照の照会・重複チェック）は ReferenceCheck・UniquenessCheck の行が受け持つが、EditModel から呼んだ組は流していない
 - EF Core Oracle：空き（きっかけ待ち）＝EditModel の照会を流す表（EditModelRepositoryCheckRows）は QuickER 版 SQLite・インメモリ・リモートだけで流す。EditModel の側は実装先に依らない共通のコードで、この実装先の Repository の答え（参照の照会・重複チェック）は ReferenceCheck・UniquenessCheck の行が受け持つが、EditModel から呼んだ組は流していない
-- インメモリ：担当＝`EditModelValidateUniqueInMemoryRuntimeTests`
-- リモート：担当＝`EditModelValidateUniqueRemoteAdoSqliteRuntimeTests`（サーバー：QuickER 版 SQLite）
+- インメモリ：担当＝`EditModelValidateUniquenessInMemoryRuntimeTests`
+- リモート：担当＝`EditModelValidateUniquenessRemoteAdoSqliteRuntimeTests`（サーバー：QuickER 版 SQLite）
 
 ### `RemoteContract`
 

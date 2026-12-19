@@ -345,6 +345,8 @@ public static class GeneratedFixedTypeNames
             "BlockExpression",
             "Boolean",
             "Byte",
+            "CallerMemberName",
+            "CallerMemberNameAttribute",
             "CancellationToken",
             "Char",
             "Collection",

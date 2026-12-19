@@ -65,7 +65,7 @@ public abstract class QuickER.Runtime.EditModelBaseCore : System.ComponentModel.
     protected static string CombineErrorPath(string path, string segment)
     protected string NormalizeInput(string propertyName, string value)
     protected virtual System.Collections.Generic.IEqualityComparer<object> GetUniquenessValueComparer(QuickER.Runtime.EditModelUniquenessConstraint constraint, int memberIndex)
-    protected virtual bool SetProperty<T>(ref T field, T value, string propertyName)
+    protected virtual bool SetProperty<T>(ref T field, T value, string propertyName = "")
     protected virtual bool ShouldMarkUpdated(string propertyName)
     protected virtual void BeginEditCore()
     protected virtual void CancelEditCore()
@@ -88,7 +88,7 @@ public abstract class QuickER.Runtime.EditModelBaseCore : System.ComponentModel.
     protected void ClearValidationError(string propertyName)
     protected void ExecuteRevert(System.Action action)
     protected void OnErrorsChanged(string propertyName)
-    protected void OnPropertyChanged(string propertyName)
+    protected void OnPropertyChanged(string propertyName = "")
     protected void SetChildren<T>(ref QuickER.Runtime.EditModelCollection<T> field, QuickER.Runtime.EditModelCollection<T> value, string propertyName)
     protected void SetConversionError(string propertyName, string message)
     protected void SetRequiredError(string propertyName, string message)
@@ -173,7 +173,7 @@ public sealed class QuickER.Runtime.EditModelCollection<T> : System.Collections.
     public void RemoveRange(int index, int count)
 
 public static class QuickER.Runtime.EditModelCollectionRepositoryChecks
-    public static System.Threading.Tasks.Task<QuickER.Runtime.UniquenessCheckResult> ValidateUniqueAsync<T, TRepository>(QuickER.Runtime.EditModelCollection<T> models, TRepository repository, System.Threading.CancellationToken cancellationToken = default)
+    public static System.Threading.Tasks.Task<QuickER.Runtime.UniquenessCheckResult> ValidateUniquenessAsync<T, TRepository>(QuickER.Runtime.EditModelCollection<T> models, TRepository repository, System.Threading.CancellationToken cancellationToken = default)
     public static System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EditModelReferences<T>>> CheckReferencesAsync<T, TRepository>(QuickER.Runtime.EditModelCollection<T> models, TRepository repository, System.Threading.CancellationToken cancellationToken = default)
 
 public sealed class QuickER.Runtime.EditModelColumn<TModel> : System.IEquatable<QuickER.Runtime.EditModelColumn<TModel>>
@@ -298,7 +298,7 @@ public abstract class QuickER.Runtime.HttpRemoteRepositoryCore<TEntity, TKey> : 
     public System.Threading.Tasks.Task<bool> UpdateAsync(TEntity entity, QuickER.Runtime.ConcurrencyMode mode = 0, System.Threading.CancellationToken cancellationToken = default)
 
 public interface QuickER.Runtime.IEditModelRepositoryChecks<TRepository>
-    public virtual System.Threading.Tasks.Task<QuickER.Runtime.UniquenessCheckResult> ValidateUniqueAsync(TRepository repository, System.Threading.CancellationToken cancellationToken = default)
+    public virtual System.Threading.Tasks.Task<QuickER.Runtime.UniquenessCheckResult> ValidateUniquenessAsync(TRepository repository, System.Threading.CancellationToken cancellationToken = default)
     public virtual System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<QuickER.Runtime.ForeignKeyReference>> CheckReferencesAsync(TRepository repository, System.Threading.CancellationToken cancellationToken = default)
 
 public interface QuickER.Runtime.ILocalRowStore

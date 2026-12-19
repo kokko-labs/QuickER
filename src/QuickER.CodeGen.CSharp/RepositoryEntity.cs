@@ -9,7 +9,7 @@ namespace QuickER.CodeGen.CSharp;
 /// Repository を作らず、インメモリのシードも入れず、名前付きクエリの Include の行き先にもしない。
 /// </para>
 /// <para>
-/// Repository のモデルの構築・EditModel の <c>ValidateUniqueAsync</c>・インメモリのシード行数・Include の判定
+/// Repository のモデルの構築・EditModel の <c>ValidateUniquenessAsync</c>・インメモリのシード行数・Include の判定
 /// （<see cref="Queries.QueryIncludeRules"/>）が同じ規則を通す。写しを作ると、Include が指せるのに実行時の土台が
 /// その表を読めない組ができる。
 /// </para>

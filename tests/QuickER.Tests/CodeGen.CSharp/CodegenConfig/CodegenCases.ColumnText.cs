@@ -3429,9 +3429,9 @@ internal static partial class CodegenCases
             ),
             // --- PostgreSqlArrayColumnGenerationTests ---
             ColumnTextRow(
-                "code-postgresql-array-columns-validate-unique-passes-unchecked",
+                "code-postgresql-array-columns-validate-uniqueness-passes-unchecked",
                 ArrayClass,
-                "Generate_ValidateUnique_PassesArrayColumnsAsUnchecked",
+                "Generate_ValidateUniqueness_PassesArrayColumnsAsUnchecked",
                 Columns_PostgreSqlArrayUniqueDiagram,
                 Columns_PostgreSqlArrayOptions(editModels: true, valueObjects: false) with
                 {
@@ -3442,7 +3442,7 @@ internal static partial class CodegenCases
                 [
                     CollectionInitializer(
                         "ArticleEditModel",
-                        "ValidateUniqueAsync",
+                        "ValidateUniquenessAsync",
                         "List<string>",
                         ["\"Tags\"", "\"Labels\"", "\"Codes\""]
                     ),

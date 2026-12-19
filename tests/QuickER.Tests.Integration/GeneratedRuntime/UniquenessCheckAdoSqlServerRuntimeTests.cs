@@ -27,7 +27,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 [Collection(SqlServerContainerCollection.Name)]
 [Trait("RequiresDocker", "true")]
 [RuntimeCell(RuntimeFeatures.UniquenessCheck, RuntimeTarget.AdoSqlServer)]
-[RuntimeCell(RuntimeFeatures.EditModelValidateUnique, RuntimeTarget.AdoSqlServer)]
+[RuntimeCell(RuntimeFeatures.EditModelValidateUniqueness, RuntimeTarget.AdoSqlServer)]
 public sealed class UniquenessCheckAdoSqlServerRuntimeTests(SqlServerContainerFixture fixture)
     : UniquenessCheckLocalRuntimeTestsBase<OrderEntity>,
         IAsyncLifetime
@@ -168,12 +168,12 @@ public sealed class UniquenessCheckAdoSqlServerRuntimeTests(SqlServerContainerFi
     }
 
     /// <summary>
-    /// EditModel の DB 照合（ValidateUniqueAsync）も、SQL Server では NULL の 2 件目を重複と報告し、構成列へエラーを載せる
+    /// EditModel の DB 照合（ValidateUniquenessAsync）も、SQL Server では NULL の 2 件目を重複と報告し、構成列へエラーを載せる
     /// </summary>
     [Fact(
-        DisplayName = "[Uniqueness/SqlServer] ValidateUniqueAsync は NULL の 2 件目を重複と報告する"
+        DisplayName = "[Uniqueness/SqlServer] ValidateUniquenessAsync は NULL の 2 件目を重複と報告する"
     )]
-    public async Task ValidateUnique_SecondNull_IsReported()
+    public async Task ValidateUniqueness_SecondNull_IsReported()
     {
         await ResetAndSeedAsync();
         var model = new OrderEditModel
@@ -184,7 +184,7 @@ public sealed class UniquenessCheckAdoSqlServerRuntimeTests(SqlServerContainerFi
         };
         model.Memo.Should().BeNull();
 
-        (await model.ValidateUniqueAsync(Orders(), Ct))
+        (await model.ValidateUniquenessAsync(Orders(), Ct))
             .Should()
             .Be(UniquenessCheckResult.Duplicate);
 

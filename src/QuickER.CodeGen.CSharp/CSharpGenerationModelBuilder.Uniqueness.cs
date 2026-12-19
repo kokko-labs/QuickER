@@ -15,7 +15,7 @@ namespace QuickER.CodeGen.CSharp;
 /// （<c>[DbTableMeta]</c> / <c>[DbColumnMeta]</c> と同じ「DB 定義の自己記述」。事前チェックはこの属性を読まないが、
 /// インメモリのストアだけは実 DB の UNIQUE 制約の代役としてこの宣言から制約を強制する）。
 /// (3) EditModel 側＝制約テーブル（<c>UniquenessConstraints</c> の override）でコレクション内重複検証の入力を宣言し、
-/// DB 照合糖衣 <c>ValidateUniqueAsync</c> を生成する。
+/// DB 照合糖衣 <c>ValidateUniquenessAsync</c> を生成する。
 /// </para>
 /// <para>
 /// 契約が共通面へ上がったため、リモート契約生成（<c>GenerateRemoteContracts</c> / <c>GenerateRemoteServices</c>）の
@@ -359,7 +359,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
     /// <summary>
     /// EditModel の重複検証ブロック（制約テーブルの override と、Repository へ問い合わせる
-    /// <c>ValidateUniqueAsync</c>・<c>CheckReferencesAsync</c>）を構築する
+    /// <c>ValidateUniquenessAsync</c>・<c>CheckReferencesAsync</c>）を構築する
     /// </summary>
     private EditModelUniquenessBlocks BuildEditModelUniquenessBlocks(
         Entity entity,
@@ -381,7 +381,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                 ? BuildEditModelConstraintsTable(entity, constraints)
                 : string.Empty,
             hasRepositoryFace
-                ? BuildEditModelValidateUniqueMethod(entity, faceName)
+                ? BuildEditModelValidateUniquenessMethod(entity, faceName)
                     + "\n\n"
                     + BuildEditModelCheckReferencesMethod(entity, faceName)
                 : string.Empty,
@@ -473,8 +473,8 @@ internal sealed partial class CSharpGenerationModelBuilder
         return string.Join("\n", lines);
     }
 
-    /// <summary>DB 照合糖衣 <c>ValidateUniqueAsync</c>（EditModel の現在値から Entity を組んで Repository へ問い合わせる）を構築する</summary>
-    private string BuildEditModelValidateUniqueMethod(Entity entity, string faceName)
+    /// <summary>DB 照合糖衣 <c>ValidateUniquenessAsync</c>（EditModel の現在値から Entity を組んで Repository へ問い合わせる）を構築する</summary>
+    private string BuildEditModelValidateUniquenessMethod(Entity entity, string faceName)
     {
         var entityClassName = _nameConverter.ToEntityClassName(entity.TableName);
 
@@ -524,7 +524,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             "    /// </remarks>",
             "    /// <param name=\"repository\">The repository used for the check.</param>",
             "    /// <param name=\"cancellationToken\">The cancellation token.</param>",
-            "    public Task<UniquenessCheckResult> ValidateUniqueAsync(",
+            "    public Task<UniquenessCheckResult> ValidateUniquenessAsync(",
             $"        {faceName} repository,",
             "        CancellationToken cancellationToken = default",
             "    )",

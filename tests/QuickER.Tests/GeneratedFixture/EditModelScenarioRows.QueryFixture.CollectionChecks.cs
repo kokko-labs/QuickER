@@ -12,7 +12,7 @@ namespace QuickER.Tests.GeneratedQueryFixture;
 
 /// <summary>
 /// em-repository-check のうち、コレクションの一括の確認（<c>EditModelCollectionRepositoryChecks</c> の
-/// <c>ValidateUniqueAsync</c>・<c>CheckReferencesAsync</c>）の行
+/// <c>ValidateUniquenessAsync</c>・<c>CheckReferencesAsync</c>）の行
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,7 +26,7 @@ internal static partial class EditModelScenarioRows
     /// <summary>コレクションの一括の確認の行の札</summary>
     private static readonly RowTag CollectionCheckTag = RowTag.Reason(
         RowTagKind.NewFeature,
-        "EditModel のコレクションの一括の ValidateUniqueAsync（全行を確かめたときだけ Unique）と CheckReferencesAsync（削除の印の行と抱えた行）を足した区切り editmodel-refs-unique の行"
+        "EditModel のコレクションの一括の ValidateUniquenessAsync（全行を確かめたときだけ Unique）と CheckReferencesAsync（削除の印の行と抱えた行）を足した区切り editmodel-refs-unique の行"
     );
 
     private static IEnumerable<ScenarioRow<EditModelRepositoryCheckCase>> CollectionCheckRows() =>
@@ -42,7 +42,7 @@ internal static partial class EditModelScenarioRows
                         EditModelRepositoryCheckWorld.NewOrder(22, "cherry")
                     );
 
-                    (await models.ValidateUniqueAsync(world.Orders, Ct))
+                    (await models.ValidateUniquenessAsync(world.Orders, Ct))
                         .Should()
                         .Be(UniquenessCheckResult.Unique);
                     models.Should().AllSatisfy(model => model.HasErrors.Should().BeFalse());
@@ -63,7 +63,7 @@ internal static partial class EditModelScenarioRows
                         EditModelRepositoryCheckWorld.NewOrder(22, "apple pie")
                     );
 
-                    (await models.ValidateUniqueAsync(world.Orders, Ct))
+                    (await models.ValidateUniquenessAsync(world.Orders, Ct))
                         .Should()
                         .Be(UniquenessCheckResult.Duplicate);
                     MemoErrors(models[0]).Should().BeEmpty();
@@ -89,7 +89,7 @@ internal static partial class EditModelScenarioRows
                     var siblingErrors = MemoErrors(models[1]);
                     siblingErrors.Should().ContainSingle();
 
-                    (await models.ValidateUniqueAsync(world.Orders, Ct))
+                    (await models.ValidateUniquenessAsync(world.Orders, Ct))
                         .Should()
                         .Be(UniquenessCheckResult.Duplicate);
                     models[0]
@@ -114,12 +114,12 @@ internal static partial class EditModelScenarioRows
                 {
                     var models = Orders(EditModelRepositoryCheckWorld.NewOrder(21, "apple pie"));
 
-                    (await models.ValidateUniqueAsync(world.Orders, Ct))
+                    (await models.ValidateUniquenessAsync(world.Orders, Ct))
                         .Should()
                         .Be(UniquenessCheckResult.Duplicate);
                     await world.Orders.DeleteAsync(OrderIdValue.Create(10), Ct);
 
-                    (await models.ValidateUniqueAsync(world.Orders, Ct))
+                    (await models.ValidateUniquenessAsync(world.Orders, Ct))
                         .Should()
                         .Be(UniquenessCheckResult.Unique);
                     models[0].HasErrors.Should().BeFalse();
@@ -140,7 +140,7 @@ internal static partial class EditModelScenarioRows
                     );
                     models[1].MarkRemoved();
 
-                    (await models.ValidateUniqueAsync(world.Orders, Ct))
+                    (await models.ValidateUniquenessAsync(world.Orders, Ct))
                         .Should()
                         .Be(UniquenessCheckResult.Unique);
                     world.OrderUniqueAsked.Should().Be(1);
@@ -168,7 +168,7 @@ internal static partial class EditModelScenarioRows
                         }
                     };
 
-                    (await models.ValidateUniqueAsync(world.Orders, Ct))
+                    (await models.ValidateUniquenessAsync(world.Orders, Ct))
                         .Should()
                         .Be(UniquenessCheckResult.NotConfirmed);
                 })
@@ -194,7 +194,7 @@ internal static partial class EditModelScenarioRows
                         }
                     };
 
-                    (await models.ValidateUniqueAsync(world.Orders, Ct))
+                    (await models.ValidateUniquenessAsync(world.Orders, Ct))
                         .Should()
                         .Be(
                             UniquenessCheckResult.NotConfirmed,
@@ -223,7 +223,7 @@ internal static partial class EditModelScenarioRows
                         }
                     };
 
-                    (await models.ValidateUniqueAsync(world.Orders, Ct))
+                    (await models.ValidateUniquenessAsync(world.Orders, Ct))
                         .Should()
                         .Be(UniquenessCheckResult.NotConfirmed);
                     world.OrderUniqueAsked.Should().Be(2, "足した行は照会しない");
@@ -245,7 +245,7 @@ internal static partial class EditModelScenarioRows
                     models[1].MarkRemoved();
                     world.AfterOrderUniqueAnswer = _ => models[1].MarkAdded();
 
-                    (await models.ValidateUniqueAsync(world.Orders, Ct))
+                    (await models.ValidateUniquenessAsync(world.Orders, Ct))
                         .Should()
                         .Be(UniquenessCheckResult.NotConfirmed);
                 })
@@ -271,7 +271,7 @@ internal static partial class EditModelScenarioRows
                         }
                     };
 
-                    (await models.ValidateUniqueAsync(world.Orders, Ct))
+                    (await models.ValidateUniquenessAsync(world.Orders, Ct))
                         .Should()
                         .Be(UniquenessCheckResult.Unique);
                 })
@@ -297,7 +297,7 @@ internal static partial class EditModelScenarioRows
                         }
                     };
 
-                    (await models.ValidateUniqueAsync(world.Orders, Ct))
+                    (await models.ValidateUniquenessAsync(world.Orders, Ct))
                         .Should()
                         .Be(UniquenessCheckResult.Duplicate);
                 })
@@ -325,7 +325,8 @@ internal static partial class EditModelScenarioRows
                         }
                     };
 
-                    var check = () => models.ValidateUniqueAsync(world.Orders, cancellation.Token);
+                    var check = () =>
+                        models.ValidateUniquenessAsync(world.Orders, cancellation.Token);
 
                     await check.Should().ThrowAsync<OperationCanceledException>();
                     world.OrderUniqueAsked.Should().Be(2, "取り消しの後の行は照会しない");
@@ -345,7 +346,7 @@ internal static partial class EditModelScenarioRows
                         EditModelRepositoryCheckWorld.NewOrder(21, "apple pie"),
                         EditModelRepositoryCheckWorld.NewOrder(22, "apple pie")
                     );
-                    (await models.ValidateUniqueAsync(world.Orders, Ct))
+                    (await models.ValidateUniquenessAsync(world.Orders, Ct))
                         .Should()
                         .Be(UniquenessCheckResult.Duplicate);
                     MemoErrors(models[1]).Should().ContainSingle();
@@ -357,7 +358,7 @@ internal static partial class EditModelScenarioRows
                         }
                     };
 
-                    var check = () => models.ValidateUniqueAsync(world.Orders, Ct);
+                    var check = () => models.ValidateUniquenessAsync(world.Orders, Ct);
 
                     (await check.Should().ThrowAsync<InvalidOperationException>()).WithMessage(
                         "store unavailable"

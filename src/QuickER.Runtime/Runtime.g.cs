@@ -4942,12 +4942,12 @@ public abstract class EditModelBaseCore
         OnPropertyChanged(nameof(ParentModel));
     }
 
-    /// <summary>Raises a change notification for the specified property.</summary>
-    protected void OnPropertyChanged(string propertyName) =>
+    /// <summary>Raises a change notification for the specified property (the calling member when the name is omitted).</summary>
+    protected void OnPropertyChanged([System.Runtime.CompilerServices.CallerMemberName] string propertyName = "") =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
-    /// <summary>Shared helper that assigns and raises a change notification only when the value changes (concrete classes can override to extend the behavior).</summary>
-    protected virtual bool SetProperty<T>(ref T field, T value, string propertyName)
+    /// <summary>Shared helper that assigns and raises a change notification only when the value changes (the notification names the calling member when the name is omitted; concrete classes can override to extend the behavior).</summary>
+    protected virtual bool SetProperty<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string propertyName = "")
     {
         if (EqualityComparer<T>.Default.Equals(field, value))
         {
@@ -5685,7 +5685,7 @@ public abstract class EditModelBaseCore
     /// <summary>Asks the repository which UNIQUE constraints the given entity violates and registers the findings as duplicate-value errors (returns <see cref="UniquenessCheckResult.Unique"/> when there are none).</summary>
     /// <remarks>
     /// <para>
-    /// The body of the generated <c>ValidateUniqueAsync</c>: everything except building the entity from the confirmed values,
+    /// The body of the generated <c>ValidateUniquenessAsync</c>: everything except building the entity from the confirmed values,
     /// which is the only part that needs the concrete types. The findings of the previous run are withdrawn before the query
     /// goes out, so re-checking never leaves stale errors, and only this check's slot is touched - what the check among the
     /// siblings reported stays.
@@ -5723,7 +5723,7 @@ public abstract class EditModelBaseCore
     /// <remarks>
     /// <para>
     /// The same as the overload without <paramref name="uncheckedPropertyNames"/>, except that a finding naming any of those
-    /// properties is dropped. The generated <c>ValidateUniqueAsync</c> passes a value-type property with no input (the entity
+    /// properties is dropped. The generated <c>ValidateUniquenessAsync</c> passes a value-type property with no input (the entity
     /// property is not nullable, so the entity carries the CLR default instead) and a property the edit model does not have:
     /// a constraint over such a property would be checked against a value the user never entered, so its finding means
     /// nothing. The other constraints are still checked, and their findings are registered as usual.
@@ -6107,7 +6107,7 @@ public interface IEditModelRepositoryChecks<in TRepository>
     /// <summary>Checks the confirmed values against the rows already stored and registers the duplicates found as errors</summary>
     /// <param name="repository">The repository used for the check</param>
     /// <param name="cancellationToken">The cancellation token</param>
-    Task<UniquenessCheckResult> ValidateUniqueAsync(
+    Task<UniquenessCheckResult> ValidateUniquenessAsync(
         TRepository repository,
         CancellationToken cancellationToken = default
     );
@@ -6148,7 +6148,7 @@ public static class EditModelCollectionRepositoryChecks
     /// <remarks>
     /// <para>
     /// The rows checked are those in the collection when the call starts that are not marked for removal; each is checked
-    /// with its own <see cref="IEditModelRepositoryChecks{TRepository}.ValidateUniqueAsync"/>, one at a time and in order.
+    /// with its own <see cref="IEditModelRepositoryChecks{TRepository}.ValidateUniquenessAsync"/>, one at a time and in order.
     /// A row's findings land in its <see cref="DuplicateErrorSource.Database"/> slot and replace the ones its previous check
     /// left; its input errors and its <see cref="DuplicateErrorSource.Siblings"/> findings are left as they are.
     /// </para>
@@ -6170,7 +6170,7 @@ public static class EditModelCollectionRepositoryChecks
     /// <param name="cancellationToken">The cancellation token</param>
     /// <typeparam name="T">Type of the edit model</typeparam>
     /// <typeparam name="TRepository">Type of the repository the edit models' checks take</typeparam>
-    public static async Task<UniquenessCheckResult> ValidateUniqueAsync<T, TRepository>(
+    public static async Task<UniquenessCheckResult> ValidateUniquenessAsync<T, TRepository>(
         this EditModelCollection<T> models,
         TRepository repository,
         CancellationToken cancellationToken = default
@@ -6189,7 +6189,7 @@ public static class EditModelCollectionRepositoryChecks
         {
             // Resumes on the caller's context: the collection and the rows are read below on the thread that called
             var result = await model
-                .ValidateUniqueAsync(repository, cancellationToken)
+                .ValidateUniquenessAsync(repository, cancellationToken)
                 .ConfigureAwait(true);
             checkedRows[model] = (result, model.DatabaseCheckGeneration);
         }

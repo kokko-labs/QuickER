@@ -188,7 +188,7 @@ public static class GeneratedFixtureDefinition
         {
             Id = ProfileId,
             TableName = "customer_profiles",
-            // UNIQUE 制約は重複事前チェック（CheckUniquenessAsync / ValidateUniqueAsync / コレクション内検証）の
+            // UNIQUE 制約は重複事前チェック（CheckUniquenessAsync / ValidateUniquenessAsync / コレクション内検証）の
             // 生成カバレッジ用。1対1 の子（customer_id が実質一意）へ置くことで、既存の実 DB テストのデータでは
             // 決して違反せず、生成物にだけ単一列制約（実名）と複合制約（名前なし＝合成名）の双方が現れる
             UniqueConstraints =

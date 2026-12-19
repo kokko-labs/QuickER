@@ -6,7 +6,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// <summary>
 /// UNIQUE 制約ベースの重複事前チェックのうち、ランタイムの出力（<see cref="RuntimePackageSourceRenderer"/>）の
 /// 照合の呼び出しだけを検証する。生成された Entity の <c>[UniqueConstraint]</c> 属性・EditModel の制約テーブル・
-/// <c>CheckUniquenessAsync</c> / <c>ValidateUniqueAsync</c> の振る舞いは、決まった行（<c>CodegenCaseTests</c>）の
+/// <c>CheckUniquenessAsync</c> / <c>ValidateUniquenessAsync</c> の振る舞いは、決まった行（<c>CodegenCaseTests</c>）の
 /// <c>code-uniqueness-*</c> / <c>exec-uniqueness-*</c> が見る
 /// </summary>
 public class UniquenessGenerationTests

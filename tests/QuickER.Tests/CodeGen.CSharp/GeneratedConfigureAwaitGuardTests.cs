@@ -50,7 +50,9 @@ public class GeneratedConfigureAwaitGuardTests
     private static readonly IReadOnlyDictionary<string, string> CallerContextAwaits =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["awaitmodel.ValidateUniqueAsync(repository,cancellationToken).ConfigureAwait(true)"] =
+            [
+                "awaitmodel.ValidateUniquenessAsync(repository,cancellationToken).ConfigureAwait(true)"
+            ] =
                 "コレクションの一意性の一括の検証：行ごとの検証の後に、コレクションと行の照合の世代を呼び出し元のスレッドで読む",
             ["awaitmodel.CheckReferencesAsync(repository,cancellationToken).ConfigureAwait(true)"] =
                 "コレクションの参照の一括の確認：行ごとの確認の後に、コレクションの並びを呼び出し元のスレッドで読む",

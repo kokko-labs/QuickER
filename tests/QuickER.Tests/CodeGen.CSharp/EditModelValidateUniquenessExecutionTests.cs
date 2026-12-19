@@ -9,7 +9,7 @@ using Xunit;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// 生成 EditModel の DB 照合（<c>ValidateUniqueAsync</c>）を、インメモリの生成リポジトリで実際に動かして検証するテストクラス
+/// 生成 EditModel の DB 照合（<c>ValidateUniquenessAsync</c>）を、インメモリの生成リポジトリで実際に動かして検証するテストクラス
 /// </summary>
 /// <remarks>
 /// <para>
@@ -23,7 +23,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// 図は値オブジェクトなし（値型の未入力が Entity の既定値 0 として現れる形）。
 /// </para>
 /// </remarks>
-public class EditModelValidateUniqueExecutionTests
+public class EditModelValidateUniquenessExecutionTests
 {
     /// <summary>生成物と一緒にコンパイルする検証コード</summary>
     private const string Probe = """
@@ -48,7 +48,7 @@ public class EditModelValidateUniqueExecutionTests
                 );
         }
 
-        public static class ValidateUniqueProbe
+        public static class ValidateUniquenessProbe
         {
             private static string Errors(ItemEditModel model, string propertyName) =>
                 ((IEnumerable)model.GetErrors(propertyName)).Cast<string>().Count().ToString();
@@ -73,7 +73,7 @@ public class EditModelValidateUniqueExecutionTests
                     BindingCode = "A",
                     BindingName = "taken",
                 };
-                var first = Describe(await unsetSlot.ValidateUniqueAsync(items), unsetSlot);
+                var first = Describe(await unsetSlot.ValidateUniquenessAsync(items), unsetSlot);
 
                 // どの制約にも重複しないが、カスタムチェックが構成列でない note を読んで弾く
                 var blockedNote = new ItemEditModel
@@ -84,7 +84,7 @@ public class EditModelValidateUniqueExecutionTests
                     BindingName = "free",
                     BindingNote = "blocked",
                 };
-                var second = Describe(await blockedNote.ValidateUniqueAsync(items), blockedNote);
+                var second = Describe(await blockedNote.ValidateUniquenessAsync(items), blockedNote);
 
                 return first + " " + second;
             }
@@ -94,7 +94,7 @@ public class EditModelValidateUniqueExecutionTests
     [Fact(
         DisplayName = "DB 照合は全列を写してカスタムチェックへ渡し、未入力の値型の列を含む制約の結果だけを捨てる"
     )]
-    public async Task ValidateUnique_CopiesEveryColumn_AndSkipsOnlyConstraintsWithUnsetValueTypes()
+    public async Task ValidateUniqueness_CopiesEveryColumn_AndSkipsOnlyConstraintsWithUnsetValueTypes()
     {
         var probe = LoadProbe();
 
@@ -127,10 +127,10 @@ public class EditModelValidateUniqueExecutionTests
 
         var assembly = GeneratedCodeCompiler.CompileAndLoad(
             result,
-            $"QuickER.ValidateUnique.Tests.{Guid.NewGuid():N}",
+            $"QuickER.ValidateUniqueness.Tests.{Guid.NewGuid():N}",
             Probe
         );
-        return assembly.GetType("Sample.Domain.ValidateUniqueProbe")!;
+        return assembly.GetType("Sample.Domain.ValidateUniquenessProbe")!;
     }
 
     /// <summary>UQ(slot, code) と UQ(name) を持ち、どの制約にも属さない note を持つ items の図（SQLite）</summary>
