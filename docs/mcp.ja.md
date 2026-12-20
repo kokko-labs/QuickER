@@ -53,7 +53,7 @@ stdio トランスポートに対応した MCP クライアントであれば利
 
 ## ツール
 
-サーバは 19 個のツールを公開します（ER 図編集の 13 個・名前付きクエリの 3 個・コード生成の 3 個）。
+サーバは 20 個のツールを公開します（ER 図編集の 14 個・名前付きクエリの 3 個・コード生成の 3 個）。
 **`file` 引数はすべてのツールに必要**です（図 JSON のパス。GUI の保存形式＝`DiagramDocument`）。
 ただし唯一の情報系ツール `get_generation_config_schema` は例外で、引数を一切取りません。
 下表にはそれ以外の引数を挙げます（必須の引数には ✅ を付けています）。
@@ -73,11 +73,12 @@ stdio トランスポートに対応した MCP クライアントであれば利
 | `add_entity` | `table_name` ✅, `description` | 新しいテーブルを追加する（カラムは作成しない）。空のテーブル名と、既存のテーブルと大文字小文字を区別せずに同じ名前はエラー |
 | `remove_entity` | `table_name` ✅ | テーブルを、接続するリレーションとそのテーブルの名前付きクエリごと削除する。結果には削除したクエリの名前が出る。削除したクエリを戻すツールは無く、同じ名前のテーブルを足し直しても戻らない（GUI では元に戻す操作でテーブルとクエリが一緒に戻る）。削除したテーブルの列からパラメータの型を借りるほかのテーブルの名前付きクエリは書き換えず、応答が名指しする（`set_query` で直すか `remove_query` で消す） |
 | `add_column` | `table_name` ✅, `column_name` ✅, `data_type` ✅, `is_primary_key`, `is_nullable`, `description` | テーブルへカラムを追加する。[詳細](#add_column) |
-| `remove_column` | `table_name` ✅, `column_name` ✅ | テーブルからカラムを削除する。削除カラムを構成列に含む一意制約は制約ごと削除される（残りの列だけの制約へ黙って変質させない）。削除カラムを子・親のどちらかの端に含むリレーションは列ペアがすべて外れ、作り直すまで外部キーを作らない（応答がそのリレーションを名指しする）。削除カラムを参照する名前付きクエリは書き換えず、応答がクエリごとに何がその列を参照しているかを名指しする。そのカラムからパラメータの型を借りるほかのテーブルのクエリも「テーブル.クエリ」で名指しする（`set_query` で直すか `remove_query` で消す） |
+| `remove_column` | `table_name` ✅, `column_name` ✅ | テーブルからカラムを削除する。削除カラムを構成列に含む一意制約は制約ごと削除される（残りの列だけの制約へ黙って変質させない）。削除カラムを子・親のどちらかの端に含むリレーションは列ペアがすべて外れ、`set_relationship_property` で列ペアを付け直すまで外部キーを作らない（応答がそのリレーションを名指しする）。削除カラムを参照する名前付きクエリは書き換えず、応答がクエリごとに何がその列を参照しているかを名指しする。そのカラムからパラメータの型を借りるほかのテーブルのクエリも「テーブル.クエリ」で名指しする（`set_query` で直すか `remove_query` で消す） |
 | `set_entity_property` | `table_name` ✅, `new_table_name`, `memo`, `description`, `exclude_from_sync` | テーブルの名前・メモ・説明・同期の対象にしない印を変更する（いずれか 1 つ以上を指定）。空の `new_table_name` と、ほかのテーブルと大文字小文字を区別せずに同じ名前はエラー。自分の名前の大文字小文字だけを変えるのはよい。失敗した呼び出しは、指定したどのプロパティも変えない |
 | `set_column_property` | `table_name` ✅, `column_name` ✅, `description`, `data_type`, `is_nullable` | カラムの説明・データ型・NULL 許容を変更する（いずれか 1 つ以上を指定）。[詳細](#set_column_property) |
-| `add_relationship` | `source_table` ✅, `target_table` ✅, `relationship_type` ✅（`OneToOne` / `OneToMany` / `ManyToMany`）, `source_columns`, `target_columns`, `constraint_name`, `is_logical`, `exclude_from_graph_save` | 2 テーブル間に外部キーを追加する。[詳細](#add_relationship) |
+| `add_relationship` | `source_table` ✅, `target_table` ✅, `relationship_type` ✅（`OneToOne` / `OneToMany` / `ManyToMany`）, `source_columns`, `target_columns`, `constraint_name`, `is_logical`, `exclude_from_graph_save`, `on_delete`, `on_update` | 2 テーブル間に外部キーを追加する。[詳細](#add_relationship) |
 | `remove_relationship` | `source_table` ✅, `target_table` ✅, `constraint_name` | 2 テーブル間のリレーションを削除する。[詳細](#remove_relationship) |
+| `set_relationship_property` | `source_table` ✅, `target_table` ✅, `constraint_name`, `relationship_type`, `source_columns`, `target_columns`, `on_delete`, `on_update`, `is_logical`, `exclude_from_graph_save`, `new_constraint_name` | 既存のリレーションを変更する。[詳細](#set_relationship_property) |
 | `set_primary_key` | `table_name` ✅, `columns` ✅（列名の配列・主キーの列順） | テーブルの主キーを設定する。[詳細](#set_primary_key) |
 | `set_unique_constraint` | `table_name` ✅, `columns` ✅（列名の配列・宣言順）, `name`, `is_logical` | テーブルへ UNIQUE 制約を定義する（upsert）。[詳細](#set_unique_constraint) |
 | `remove_unique_constraint` | `table_name` ✅, `columns` ✅ | UNIQUE 制約を削除する。対象は列集合で特定する（順序・大文字小文字は不問）。構成列が完全に一致する制約が無ければ失敗する |
@@ -86,6 +87,7 @@ stdio トランスポートに対応した MCP クライアントであれば利
 
 先頭行は対象 DBMS です（`Target DBMS: sqlserver`）。
 リレーションの各行には列ペアと制約名が付く（`Customer → Order (OneToMany, FK: (CustomerId → CustomerId)) [FK_Order_Customer]`）ため、複合外部キーは構成ペアが宣言順にすべて並びます。
+`NO ACTION` でない参照アクションは、列ペアの後ろに `, on delete …`・`, on update …` が付きます（`Customer → Order (OneToMany, FK: (CustomerId → CustomerId), on delete CASCADE) [FK_Order_Customer]`）。
 論理のリレーションは括弧の中に `, logical` が、グラフ保存の対象にしないリレーションは `, no-graph-save` が付きます。
 同期の対象にしないテーブルは、そのテーブルの見出しの行（`[テーブル名]`）の後ろに ` (no-sync)` が付きます。
 複合主キー自身の列順序がテーブルの列順と食い違うときは、そのテーブルのブロックに `Primary key order: …` 行が付きます（一致していれば出ません）。
@@ -136,7 +138,14 @@ stdio トランスポートに対応した MCP クライアントであれば利
 
 `exclude_from_graph_save` = `true` を渡すと、子のテーブルをグラフ保存の対象から外します（生成する C# コードは子を `Include` で読めますが、グラフ保存・`IncludeGraph()`・カスケード削除は子を書き込みも削除もしません。[グラフ保存が辿らない子](code-generation.ja.md#グラフ保存が辿らない子)を参照）。
 `ManyToMany` のリレーションはナビゲーションを生成しないので、`exclude_from_graph_save` = `true` はエラーです。
-既存のリレーションの印を変えるツールはありません。リレーションを削除して追加し直してください。
+
+`on_delete` と `on_update` は参照アクションです（`NO ACTION`・`CASCADE`・`SET NULL`・`SET DEFAULT`。大文字小文字・空白・`_`・`-` のゆれは区別しません）。
+省いたほうは `NO ACTION` です。
+`ManyToMany` のリレーションには参照アクションの掛かる外部キーが無いので、`NO ACTION` 以外はエラーです。
+生成する DDL は、GUI で作ったリレーションと同じく、方言が対応する参照アクションだけを書きます（[参照アクション](database.ja.md#参照アクション)を参照）。
+
+あとでリレーションを変えるときは、削除して追加し直さずに `set_relationship_property` を使います。
+削除すると、そのリレーションを Include する名前付きクエリが使えなくなります。
 
 #### `remove_relationship`
 
@@ -150,6 +159,25 @@ stdio トランスポートに対応した MCP クライアントであれば利
 どのリレーションにも属さなくなった子列は、GUI と同じく外部キー印が外れます。
 `remove_entity` や `remove_column` でリレーションが外れたときも同じです。
 どのリレーションにも属さない列の印（DB 取込で付いたものなど）は残ります。
+
+#### `set_relationship_property`
+
+渡したプロパティだけを変え、ほかは保ちます。
+どれも渡さない呼び出しはエラーです。
+リレーションの選び方は `remove_relationship` と同じです（`source_table` と `target_table` で選び、同じ向きに複数あれば `constraint_name`＝保存した名前か、生成する DDL が付ける名前で選ぶ）。
+
+- `relationship_type`：`ManyToMany` へ変えると、GUI と同じく列ペアを外し、参照アクションを両方 `NO ACTION` にします。
+- `source_columns` と `target_columns`：新しい列ペアで、`add_relationship` と同じ形で渡します（2 つの配列の両方が要ります）。
+  新しい子列には外部キーの印が付き、どのリレーションの子列でもなくなった列の印は外れます。
+- `on_delete` と `on_update`：`add_relationship` と同じです。
+- `is_logical` と `exclude_from_graph_save`：`add_relationship` と同じです。
+- `new_constraint_name`：新しい名前です。
+  空・空白だけの値は保存した名前を外し、生成する DDL が既定の名前を付けます。
+
+検査は `add_relationship` と同じです。
+`ManyToMany` のリレーションでの `exclude_from_graph_save` = `true` と `NO ACTION` 以外の参照アクション、同じテーブルのほかのリレーションと同じ外部キーになる変更、ほかの制約が使っている新しい名前はエラーです。
+失敗した呼び出しは何も変えません。
+GUI では 1 回の呼び出しが 1 つの操作で、1 回の元に戻すで全部が戻ります。
 
 #### `set_primary_key`
 
@@ -224,6 +252,7 @@ stdio トランスポートに対応した MCP クライアントであれば利
   `table` はこの表と直接つながる表を名指しし、親の表なら親参照を、子の表なら子の一覧（1 対 1 のリレーションなら 1 つの子）を読む。
   自己参照のリレーションは子の端だけを持つので、この表自身を名指しすると子を読む。
   同じ 2 つの表を 2 本以上のリレーションがつなぐときは `constraint_name` を指定する。
+  図を変えるツールの呼び出しで使えていた Include が使えなくなると（辿るリレーションやテーブルの削除・列ペアの列の削除・辿った先のテーブルの主キーを 1 列でなくす変更など）、Include は書き換えず、応答の最後にクエリ・Include・理由を名指しする（`set_query` で直す）。
 - `include_graph`：真偽値。真のとき、生成するメソッドはグラフ保存が書く集約も孫まで読み、`includes` はそれに足される（[名前付きクエリで一緒に読むナビゲーション](code-generation.ja.md#名前付きクエリで一緒に読むナビゲーション)）。
   `returns` = `list` か `single` で、`implementation` = `dsl` のときだけ使える。
   `list_queries` は、そのクエリに `include graph: yes` を出す。

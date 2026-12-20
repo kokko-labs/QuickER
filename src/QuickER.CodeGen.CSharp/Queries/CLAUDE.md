@@ -143,6 +143,18 @@ C# リテラルのエスケープの規則（`GeneratedLiteralText`）は `src/Q
 - GUI の画面は `MainViewModel.OnEntityColumnsChangedForQueryReferences`（列のコレクションの購読）と `MainViewModel.NotifyQueriesBorrowingFromRemovedTables`（テーブルのクエリの退避 `EntityQueryRemoval.Remove` が呼ぶ）がステータスバーで名指しする（→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「列の削除とクエリの参照の通知」）
 - ガード：`ToolScenarioTests`（行 `column-remove-referenced-by-queries-names-each-query`・`column-remove-condition-reference-is-case-insensitive`・`column-remove-not-referenced-keeps-previous-message`・`query-borrowed-column-remove-names-other-table-query-sqlite`・`query-borrowed-column-remove-names-own-and-other-table-queries-sqlite`・`query-borrowed-table-remove-names-other-table-query-sqlite`・`query-borrowed-table-remove-without-borrowing-adds-no-note-sqlite`。両ホスト）・`UndoOperationTests`（行 `column-remove-referenced-by-query-warns-and-undo-revives-references`・`column-add-undo-referenced-by-query-warns`・`column-remove-not-referenced-does-not-warn`・`column-query-references-table-removal-does-not-warn`・`query-borrowed-column-remove-warns-with-table-qualified-name`・`query-borrowed-table-remove-warns-and-undo-revives-references`・`query-borrowed-tables-removed-together-do-not-warn`・`query-borrowed-two-tables-removed-together-warn-in-one-message`・`query-borrowed-table-add-undo-warns`）・`QueryDefinitionDialogViewModelTests.Condition_ValidatesImmediately`（条件のエラーの文のクエリ名）・`QueryConditionRenamerTests`（追従の大小無視。共有の照合を大小を区別する形へ壊すと追従のテストも赤）・`DiagramEdit/Tools`・`DiagramEdit/UndoOps`。mutation 実証済み（条件の照合・大小無視・簡易 DSL の分岐・MCP 側の注意文だけ・GUI の購読・参照が無くても知らせる・ダイアログのクエリ名、の各回で赤）
 
+## 使えなくなった Include の名指し
+
+- 図の編集は名前付きクエリの Include を書き換えない。編集の前に使えて、後で使えなくなった Include を名指しする（列の削除の「列の削除とクエリの参照」と同じ考え方）。使えなくなる編集は、辿るリレーション・表の削除、列の削除による列ペアのクリア、種別を多対多へ変える編集、列ペアの変更、辿った先の表の主キーを 1 列でなくす編集
+- 判定の正本は `QueryIncludeBreaks`（このフォルダ）。使えるかは `QueryIncludeRules.Resolve` だけを通す（写しを作らない）
+  - `Capture`：図のクエリの、使える Include の鍵（クエリ・リレーション・端）と、名指しの名前（辿った先の表・DDL が付ける制約名）を控える。Include を持つクエリが無ければ図を読まない
+  - `Find`：控えた集まりと変更の後の図を比べ、今もクエリが持つ Include で、前は使えて今は使えないものを返す。表と一緒に消えたクエリ・利用者が外した Include・前から使えなかった Include・使えるようになった Include は数えない
+  - `Advance`：`Find` と変更の後の `Capture` を判定 1 回で返す（GUI が世代ごとに使う）。全部のクエリは `QueryIncludeRules.ResolveAll`（表とリレーションの辞書を 1 つだけ作る）で判定する。クエリごとに `Resolve` を呼ぶと辞書をクエリの数だけ作り直し、500 テーブル・Include を持つクエリ 500 本の図で 1 回の編集が 40 ms を超える
+  - `Describe`：ツールの英語の注意文（クエリ・Include・理由）。`QualifiedName`：GUI のステータスバーの名指し（「テーブル.クエリ (辿った先の表)」）
+- 入口は編集の種類を数えない。ツールは呼び出しの前後（`src/QuickER.Mcp/CLAUDE.md`「個別ツールの規則」）、GUI は履歴の世代が進むたび（`src/QuickER.Gui/ViewModels/CLAUDE.md`「使えなくなった Include の通知」）に比べる。入口ごとにつなぐと、Include を使えなくする編集（主キーの編集のようにリレーションに触らないものを含む）の 1 つだけが漏れる
+- 壊すと：利用者に知らされないまま Include が切れ、クエリ定義ダイアログの OK が止まるか、生成の警告で初めて気づく。判定を写すと、ダイアログ・生成が使えないとする Include と名指しする Include が食い違う
+- ガード：`ToolScenarioTests`（行 `query-include-break-*`。両ホスト）・`UndoOperationTests`（行 `query-include-*`）
+
 ## 条件の検証の失敗はそのクエリだけ飛ばす
 
 - 簡易 DSL の条件が `QueryConditionParser.ParseAndValidate` に失敗したら、診断ごとに Warning（`CodeGen_Query_ConditionInvalid`。クエリ名とパーサの診断の文）を出し、そのクエリだけ飛ばす（`PlanQueryMethod` の `hasError`。射影の DTO の型名も返す）。ほかのクエリと生成全体は止めない

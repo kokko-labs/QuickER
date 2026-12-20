@@ -46,6 +46,12 @@ The queries keep their references to the column (parameters, sort order, project
 Until you fix them, the query definition dialog names the broken reference and does not accept OK.
 Code generation warns and skips a query that refers to a deleted column, whether through a parameter, the sort order, a projection field, or the simple DSL condition, and generates everything else.
 
+When an edit to the diagram makes an include of a named query (a navigation loaded together with it) unusable, the include is not changed, and the status bar names the query and the table it reaches.
+An include becomes unusable when you delete the relationship or table it follows or a column of its column pair, change the relationship type to many-to-many, or give the table it reaches a primary key that is not a single column.
+Undoing the edit makes the include usable again, and nothing is reported then.
+Replacing the whole diagram by opening, reloading or importing a file reports nothing either.
+Code generation warns and removes only the unusable include, and still generates the query.
+
 ### Primary key order
 
 Express a composite primary key by checking PK on several columns.

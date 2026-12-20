@@ -50,10 +50,11 @@ public sealed class DiagramChangeTracker
     /// <remarks>
     /// <b>実在するプロパティ名と一致させない</b>のが要件。<c>PropertyChanged</c> でこの名前が流れない限り
     /// 単発プロパティ経路（<see cref="TrackPropertyChange"/>）では拾われず、種別変更のグループ記録
-    /// （<see cref="PushGroupedPropertyChanges"/>）でだけ使われる。列ペアの通常の編集は専用コマンド
+    /// （<see cref="PushGroupedPropertyChanges"/>）と、内蔵チャットの <c>set_relationship_property</c> の 1 履歴
+    /// （<c>MainViewModel.ApplyRelationshipRedefinition</c>）でだけ使われる。列ペアの通常の編集は専用コマンド
     /// （<see cref="ChangeRelationshipColumnPairsCommand"/>）に一本化しており、二重記録を避けるため
     /// </remarks>
-    private const string RelationshipColumnPairsKey = "ColumnPairs(snapshot)";
+    internal const string RelationshipColumnPairsKey = "ColumnPairs(snapshot)";
 
     /// <summary>追跡対象とするリレーションのプロパティ群</summary>
     private static readonly ITrackedProperty[] TrackedRelationshipProperties =
@@ -695,7 +696,7 @@ public sealed class DiagramChangeTracker
     /// <see cref="RelationshipViewModel"/> では列選択整合化処理を一時停止してから設定し、
     /// 復元中の意図しない列付け替えを防ぐ
     /// </remarks>
-    private void ApplySnapshot(object target, IReadOnlyDictionary<string, object?> snapshot)
+    internal void ApplySnapshot(object target, IReadOnlyDictionary<string, object?> snapshot)
     {
         RunWithoutTracking(() =>
         {

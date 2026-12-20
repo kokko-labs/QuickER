@@ -8,6 +8,27 @@ internal static partial class ToolScenarioRows
     /// </summary>
     private static IEnumerable<ToolRow> NoOpRows()
     {
+        yield return SqliteParentChildRelated(
+                Row(
+                    "no-op-set-relationship-property-same-values-does-not-write",
+                    "set_relationship_property で今と同じ種別・列ペア・参照アクション・印・制約名を指定しても図を書かない"
+                )
+            )
+            .Call(
+                "set_relationship_property",
+                SetRelationshipArgs(
+                    ("relationship_type", "OneToMany"),
+                    ("source_columns", new[] { "CustomerId" }),
+                    ("target_columns", new[] { "CustomerId" }),
+                    ("on_delete", "no action"),
+                    ("on_update", "NO_ACTION"),
+                    ("is_logical", false),
+                    ("exclude_from_graph_save", false),
+                    ("new_constraint_name", " FK_Order_Customer ")
+                ),
+                e => e.Ok().Unchanged()
+            );
+
         yield return Row(
                 "no-op-set-entity-property-same-description-does-not-write",
                 "set_entity_property で今と同じ説明を指定しても図を書かない"

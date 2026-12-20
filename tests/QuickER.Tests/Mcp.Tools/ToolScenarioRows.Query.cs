@@ -83,6 +83,7 @@ internal static partial class ToolScenarioRows
             .. QueryInputRuleRows(),
             .. QueryOrderTableRows(),
             .. QueryIncludeRows(),
+            .. QueryIncludeBreakRows(),
             .. QueryParameterBorrowRows(),
         ];
 

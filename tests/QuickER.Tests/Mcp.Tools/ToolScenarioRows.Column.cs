@@ -222,7 +222,7 @@ internal static partial class ToolScenarioRows
                     e.Ok()
                         .Result.Contains(
                             "Cleared all column pairs of the relationships that used the removed column 'CustomerId' of table 'Order': FK_Order_Customer.",
-                            "remove_relationship and add_relationship"
+                            "set_relationship_property"
                         )
                         .Schema.Absent("col Order.CustomerId *")
                         .Schema.Kind("rel", "rel Customer->Order OneToMany * pairs=()")
@@ -330,7 +330,7 @@ internal static partial class ToolScenarioRows
                 e =>
                     e.Ok()
                         .Result.Contains(
-                            "FK_Order_Customer. They create no foreign key; recreate them with remove_relationship and add_relationship. Named queries on table 'Order' still refer to the removed column 'CustomerId': ByCustomerCondition (condition)."
+                            "FK_Order_Customer. They create no foreign key; give them column pairs again with set_relationship_property. Named queries on table 'Order' still refer to the removed column 'CustomerId': ByCustomerCondition (condition)."
                         )
             );
 

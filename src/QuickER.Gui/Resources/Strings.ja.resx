@@ -351,6 +351,9 @@
   <data name="Status_RemovedTablesStillReferencedByQueries" xml:space="preserve">
     <value>テーブル {0} が無くなりましたが、ほかのテーブルの名前付きクエリがまだその列をパラメータの型に使っています：{1}。クエリの定義で直してください。</value>
   </data>
+  <data name="Status_QueryIncludesNoLongerUsable" xml:space="preserve">
+    <value>名前付きクエリの Include が使えなくなりました：{0}。クエリの定義で直してください。</value>
+  </data>
   <data name="IdentifierLimit_Utf16CodeUnits" xml:space="preserve">
     <value>UTF-16 コード単位で {0}</value>
   </data>
@@ -1325,13 +1328,13 @@
     <value>'{0}' → '{1}' のリレーションを追加しました（制約名: {2}）。</value>
   </data>
   <data name="Tool_RelationshipPairsIncomplete" xml:space="preserve">
-    <value>注意: '{2}' の主キー列 {1} 本のうち、'{3}' の列と対応付けられたのは {0} 本だけです。生成する DDL では、このリレーションの FOREIGN KEY が出ないか不完全になります。直すには、リレーションを削除し、source_columns と target_columns を指定して追加し直してください。</value>
+    <value>注意: '{2}' の主キー列 {1} 本のうち、'{3}' の列と対応付けられたのは {0} 本だけです。生成する DDL では、このリレーションの FOREIGN KEY が出ないか不完全になります。直すには、set_relationship_property で列ペア（source_columns と target_columns）を指定してください。</value>
   </data>
   <data name="Tool_RelationshipParentHasNoKey" xml:space="preserve">
-    <value>注意: テーブル '{0}' に主キーが無いため列ペアを推論できず、生成する DDL にこのリレーションの FOREIGN KEY は出ません。直すには、リレーションを削除し、source_columns と target_columns を指定して追加し直してください。</value>
+    <value>注意: テーブル '{0}' に主キーが無いため列ペアを推論できず、生成する DDL にこのリレーションの FOREIGN KEY は出ません。直すには、set_relationship_property で列ペア（source_columns と target_columns）を指定してください。</value>
   </data>
   <data name="Tool_RelationshipParentColumnsNotKey" xml:space="preserve">
-    <value>注意: '{1}' の列 {0} は主キーでも一意制約でもないため、生成した DDL を適用すると多くの DB がこの FOREIGN KEY を拒否します（MySQL は列に索引があれば受け付けます）。直すには、リレーションを削除して source_columns に主キーか一意制約の列を指定して追加し直すか、これらの列に一意制約を追加してください。</value>
+    <value>注意: '{1}' の列 {0} は主キーでも一意制約でもないため、生成した DDL を適用すると多くの DB がこの FOREIGN KEY を拒否します（MySQL は列に索引があれば受け付けます）。直すには、set_relationship_property で source_columns を主キーか一意制約の列に変えるか、これらの列に一意制約を追加してください。</value>
   </data>
   <data name="Tool_RelationshipNotFound" xml:space="preserve">
     <value>'{0}' → '{1}' のリレーションが見つかりません。</value>
@@ -1383,6 +1386,42 @@
   </data>
   <data name="Tool_RelationshipGraphSaveExclusionManyToMany" xml:space="preserve">
     <value>多対多（ManyToMany）のリレーションでは exclude_from_graph_save を true にできません（多対多では、グラフ保存が辿るナビゲーションを生成しないため）。</value>
+  </data>
+  <data name="Tool_ReferentialActionInvalid" xml:space="preserve">
+    <value>{0} '{1}' は無効です。次のいずれかを指定してください: {2}。</value>
+  </data>
+  <data name="Tool_ReferentialActionManyToMany" xml:space="preserve">
+    <value>多対多（ManyToMany）のリレーションでは on_delete と on_update は NO ACTION だけです（多対多には参照アクションの掛かる外部キーが無いため）。</value>
+  </data>
+  <data name="Tool_NoRelationshipPropertiesToChange" xml:space="preserve">
+    <value>変更するプロパティが指定されていません。relationship_type・source_columns と target_columns・on_delete・on_update・is_logical・exclude_from_graph_save・new_constraint_name の少なくとも 1 つを指定してください。</value>
+  </data>
+  <data name="Tool_RelationshipNewConstraintNameTaken" xml:space="preserve">
+    <value>制約名 '{0}' はこの図で既に使われています（制約名は外部キー・主キー・一意制約をまたいで、大文字小文字を区別せずに一意でなければなりません）。別の名前にするか、new_constraint_name に空文字を渡して保存された名前を外してください。</value>
+  </data>
+  <data name="Tool_RelationshipUpdated" xml:space="preserve">
+    <value>'{0}' → '{1}' のリレーションの {2} を更新しました（制約名: {3}）。</value>
+  </data>
+  <data name="Tool_Field_RelationshipType" xml:space="preserve">
+    <value>種別</value>
+  </data>
+  <data name="Tool_Field_ColumnPairs" xml:space="preserve">
+    <value>列ペア</value>
+  </data>
+  <data name="Tool_Field_OnDelete" xml:space="preserve">
+    <value>ON DELETE</value>
+  </data>
+  <data name="Tool_Field_OnUpdate" xml:space="preserve">
+    <value>ON UPDATE</value>
+  </data>
+  <data name="Tool_Field_Logical" xml:space="preserve">
+    <value>論理の印</value>
+  </data>
+  <data name="Tool_Field_ExcludeFromGraphSave" xml:space="preserve">
+    <value>グラフ保存の対象にしない印</value>
+  </data>
+  <data name="Tool_Field_ConstraintName" xml:space="preserve">
+    <value>制約名</value>
   </data>
   <data name="Tool_RelationshipDuplicate" xml:space="preserve">
     <value>同じ列ペアのリレーション '{0}' → '{1}' は既にあります（制約名: {2}）。同じ外部キーは 1 回しか定義できません。</value>

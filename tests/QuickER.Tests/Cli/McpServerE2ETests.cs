@@ -79,7 +79,7 @@ public class McpServerE2ETests
         }
     }
 
-    [Fact(DisplayName = "quicker mcp は stdio で往復し 19 ツールを公開する")]
+    [Fact(DisplayName = "quicker mcp は stdio で往復し 20 ツールを公開する")]
     public async Task McpServer_RoundTripsOverStdio()
     {
         File.Exists(CliDllPath)
@@ -125,7 +125,7 @@ public class McpServerE2ETests
                 .ServerInstructions.Should()
                 .Contain("PascalCase", "初期化時にサーバ使用指針（設計既定ルール）が返される");
 
-            // --- ListTools: 19 ツール（ER 9 ＋ 主キー 1 ＋ 一意制約 2 ＋ create_diagram ＋ クエリ定義 3 ＋ generate_csharp ＋ generate_ddl ＋ get_generation_config_schema） ---
+            // --- ListTools: 20 ツール（ER 10 ＋ 主キー 1 ＋ 一意制約 2 ＋ create_diagram ＋ クエリ定義 3 ＋ generate_csharp ＋ generate_ddl ＋ get_generation_config_schema） ---
             var tools = await client.ListToolsAsync(cancellationToken: cts.Token);
             var toolNames = tools.Select(t => t.Name).ToHashSet();
 
@@ -143,6 +143,7 @@ public class McpServerE2ETests
                         "set_column_property",
                         "add_relationship",
                         "remove_relationship",
+                        "set_relationship_property",
                         "set_primary_key",
                         "set_unique_constraint",
                         "remove_unique_constraint",
@@ -157,7 +158,7 @@ public class McpServerE2ETests
                     Diagnostics(stderrLines)
                 );
 
-            // 情報系ツール get_generation_config_schema だけは file 引数を取らず、他 18 ツールは file 必須
+            // 情報系ツール get_generation_config_schema だけは file 引数を取らず、他 19 ツールは file 必須
             const string schemaTool = "get_generation_config_schema";
 
             foreach (var tool in tools)

@@ -99,7 +99,7 @@ internal static class ToolArgumentFuzzSeed
         return diagram;
     }
 
-    /// <summary>ER 図操作ツール（カタログの 15 ツール）ごとの成功する引数（ラベル → 引数）</summary>
+    /// <summary>ER 図操作ツール（カタログの 16 ツール）ごとの成功する引数（ラベル → 引数）</summary>
     /// <remarks>呼び出すたびに新しいオブジェクトを返す（ケースの組み立てで書き換えないが、取り違えを防ぐ）</remarks>
     public static IReadOnlyDictionary<
         string,
@@ -175,6 +175,8 @@ internal static class ToolArgumentFuzzSeed
                         ["constraint_name"] = "FK_Order_Billing",
                         ["is_logical"] = true,
                         ["exclude_from_graph_save"] = true,
+                        ["on_delete"] = "CASCADE",
+                        ["on_update"] = "no_action",
                     }
                 ),
             ],
@@ -187,6 +189,26 @@ internal static class ToolArgumentFuzzSeed
                         ["source_table"] = "Customer",
                         ["target_table"] = "Order",
                         ["constraint_name"] = "FK_Order_Customer",
+                    }
+                ),
+            ],
+            ["set_relationship_property"] =
+            [
+                (
+                    "base",
+                    new JsonObject
+                    {
+                        ["source_table"] = "Customer",
+                        ["target_table"] = "Order",
+                        ["constraint_name"] = "FK_Order_Customer",
+                        ["relationship_type"] = "OneToMany",
+                        ["source_columns"] = new JsonArray("Id"),
+                        ["target_columns"] = new JsonArray("BillingCustomerId"),
+                        ["on_delete"] = "SET NULL",
+                        ["on_update"] = "CASCADE",
+                        ["is_logical"] = true,
+                        ["exclude_from_graph_save"] = true,
+                        ["new_constraint_name"] = "FK_Order_BillingCustomer",
                     }
                 ),
             ],
@@ -379,7 +401,7 @@ internal static class ToolArgumentFuzzSeed
         };
 
     /// <summary>
-    /// ER 図操作ツール（カタログの 15 ツール）ごとの必須の引数（手書き。配列の要素の中の必須は <c>{引数}[].{名前}</c>）
+    /// ER 図操作ツール（カタログの 16 ツール）ごとの必須の引数（手書き。配列の要素の中の必須は <c>{引数}[].{名前}</c>）
     /// </summary>
     /// <remarks>
     /// 総当たりは崩す元の必須をカタログのスキーマから読み、入口の形の検査も同じスキーマを読む。カタログから必須を外しても
@@ -399,6 +421,7 @@ internal static class ToolArgumentFuzzSeed
             ["set_column_property"] = ["table_name", "column_name"],
             ["add_relationship"] = ["source_table", "target_table", "relationship_type"],
             ["remove_relationship"] = ["source_table", "target_table"],
+            ["set_relationship_property"] = ["source_table", "target_table"],
             ["set_primary_key"] = ["table_name", "columns"],
             ["set_unique_constraint"] = ["table_name", "columns"],
             ["remove_unique_constraint"] = ["table_name", "columns"],

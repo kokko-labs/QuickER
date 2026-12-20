@@ -125,6 +125,51 @@ public static class QueryIncludeRules
         IReadOnlyList<Relationship> relationships,
         Entity entity,
         QueryDefinition query
+    ) =>
+        ResolveCore(() => (ToLookup(entities), ToRelationshipLookup(relationships)), entity, query);
+
+    /// <summary>
+    /// 図の名前付きクエリをまとめて判定する（表が図にあるクエリだけ・クエリの並び順。判定は <see cref="Resolve"/> と同じ）
+    /// </summary>
+    /// <param name="entities">図の表</param>
+    /// <param name="relationships">図のリレーション</param>
+    /// <param name="queries">判定するクエリ</param>
+    /// <remarks>
+    /// 表とリレーションを Id で引く辞書を全部のクエリで 1 つだけ作る。図の編集のたびに全部のクエリを判定する入口
+    /// （<see cref="QueryIncludeBreaks"/>）が使う（クエリごとに <see cref="Resolve"/> を呼ぶと、辞書を作る手間がクエリの数だけ掛かる）
+    /// </remarks>
+    public static IReadOnlyList<(
+        QueryDefinition Query,
+        QueryIncludeResolution Resolution
+    )> ResolveAll(
+        IReadOnlyList<Entity> entities,
+        IReadOnlyList<Relationship> relationships,
+        IEnumerable<QueryDefinition> queries
+    )
+    {
+        var entitiesById = ToLookup(entities);
+        var lookups = (entitiesById, ToRelationshipLookup(relationships));
+        var resolved = new List<(QueryDefinition, QueryIncludeResolution)>();
+
+        foreach (var query in queries)
+        {
+            if (entitiesById.TryGetValue(query.EntityId, out var entity))
+            {
+                resolved.Add((query, ResolveCore(() => lookups, entity, query)));
+            }
+        }
+
+        return resolved;
+    }
+
+    /// <summary>クエリの Include を判定する本体（表とリレーションの辞書は要るときだけ <paramref name="lookups"/> から取る）</summary>
+    private static QueryIncludeResolution ResolveCore(
+        Func<(
+            Dictionary<Guid, Entity> Entities,
+            Dictionary<Guid, Relationship> Relationships
+        )> lookups,
+        Entity entity,
+        QueryDefinition query
     )
     {
         var targets = new List<QueryIncludeTarget>();
@@ -161,14 +206,7 @@ public static class QueryIncludeRules
             return Result();
         }
 
-        var entitiesById = ToLookup(entities);
-        var relationshipsById = new Dictionary<Guid, Relationship>();
-
-        foreach (var relationship in relationships)
-        {
-            relationshipsById.TryAdd(relationship.Id, relationship);
-        }
-
+        var (entitiesById, relationshipsById) = lookups();
         var seen = new HashSet<(Guid, QueryIncludeEnd)>();
 
         for (var index = 0; index < query.Includes.Count; index++)
@@ -278,6 +316,21 @@ public static class QueryIncludeRules
         foreach (var entity in entities)
         {
             lookup.TryAdd(entity.Id, entity);
+        }
+
+        return lookup;
+    }
+
+    /// <summary>リレーションを Id で引く辞書（Id の重複は先勝ち）</summary>
+    private static Dictionary<Guid, Relationship> ToRelationshipLookup(
+        IReadOnlyList<Relationship> relationships
+    )
+    {
+        var lookup = new Dictionary<Guid, Relationship>();
+
+        foreach (var relationship in relationships)
+        {
+            lookup.TryAdd(relationship.Id, relationship);
         }
 
         return lookup;

@@ -93,7 +93,9 @@ public class NameLimitStatusWarningTests
                 },
             },
         };
-        child.UniqueConstraints.Add(new UniqueConstraint { ColumnIds = { child.Columns[1].Id } });
+        child.UniqueConstraints.Add(
+            new UniqueConstraint { ColumnIds = { child.Columns[1].Id, child.Columns[0].Id } }
+        );
         var diagram = new ErDiagram
         {
             TargetDbms = dbms,
@@ -164,7 +166,24 @@ public class NameLimitStatusWarningTests
     private static void SetUniqueConstraintNameAndLogical(MainViewModel vm, string name)
     {
         var constraint = vm.Entities[1].UniqueConstraints[0];
-        vm.ApplyUniqueConstraintNameAndLogical(constraint, name, !constraint.IsLogical);
+        vm.ApplyUniqueConstraintRedefinition(
+            constraint,
+            name,
+            !constraint.IsLogical,
+            constraint.ColumnIds.ToList()
+        );
+    }
+
+    /// <summary>一意制約の名前と構成列の並びを、内蔵チャットの upsert と同じ入口で一度に変える（印は変えない）</summary>
+    private static void SetUniqueConstraintNameAndOrder(MainViewModel vm, string name)
+    {
+        var constraint = vm.Entities[1].UniqueConstraints[0];
+        vm.ApplyUniqueConstraintRedefinition(
+            constraint,
+            name,
+            constraint.IsLogical,
+            constraint.ColumnIds.Reverse().ToList()
+        );
     }
 
     /// <summary>名前の確定の行（4 種類の名前の上限超え・上限ちょうど・上限なし・MySQL の表せない文字とファイル名）</summary>
@@ -215,6 +234,18 @@ public class NameLimitStatusWarningTests
                 "unique-constraint-name-and-logical-upsert-over-limit",
                 "postgresql",
                 SetUniqueConstraintNameAndLogical,
+                vm => vm.Entities[1].UniqueConstraints[0].Name,
+                Over(PostgreSql),
+                StatusExpectation.Contains,
+                Over(PostgreSql),
+                "63",
+                "postgresql"
+            ),
+            // 名前と構成列の並びを一度に変える upsert も、同じ 1 履歴の経路で同じ警告を出す
+            new NameEditRow(
+                "unique-constraint-name-and-order-upsert-over-limit",
+                "postgresql",
+                SetUniqueConstraintNameAndOrder,
                 vm => vm.Entities[1].UniqueConstraints[0].Name,
                 Over(PostgreSql),
                 StatusExpectation.Contains,

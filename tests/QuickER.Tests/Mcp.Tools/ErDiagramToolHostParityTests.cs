@@ -59,7 +59,11 @@ public sealed class ErDiagramToolHostParityTests
         string Target,
         string Type,
         string ConstraintName,
-        List<string> ColumnPairs
+        List<string> ColumnPairs,
+        string OnDelete,
+        string OnUpdate,
+        bool IsLogical,
+        bool ExcludeFromGraphSave
     );
 
     [Fact(
@@ -67,7 +71,7 @@ public sealed class ErDiagramToolHostParityTests
     )]
     public void GuiAndDocumentHosts_ProduceEquivalentModel()
     {
-        // ER 図操作 12 ツールを通る代表シナリオ（末尾に失敗系も含め成否パリティも確認する）
+        // ER 図操作 13 ツールを通る代表シナリオ（末尾に失敗系も含め成否パリティも確認する）
         var scenario = new (string Tool, object Args)[]
         {
             ("add_entity", new { table_name = "Customer" }),
@@ -607,6 +611,51 @@ public sealed class ErDiagramToolHostParityTests
                 "remove_relationship",
                 new { source_table = "TenantRegion", target_table = "TenantUser" }
             ),
+            // 既存のリレーションの変更（種別・参照アクション・印・制約名をまとめて・多対多へ・失敗系）
+            (
+                "set_relationship_property",
+                new
+                {
+                    source_table = "TenantRegion",
+                    target_table = "TenantAudit",
+                    relationship_type = "OneToOne",
+                    on_delete = "SET NULL",
+                    on_update = "CASCADE",
+                    is_logical = true,
+                    exclude_from_graph_save = true,
+                    new_constraint_name = "FK_TenantAudit_Region",
+                }
+            ),
+            (
+                "set_relationship_property",
+                new
+                {
+                    source_table = "TenantRegion",
+                    target_table = "TenantUser",
+                    on_delete = "CASCADE",
+                }
+            ),
+            (
+                "add_relationship",
+                new
+                {
+                    source_table = "TenantRegion",
+                    source_columns = new[] { "TenantId", "RegionCode" },
+                    target_table = "TenantUser",
+                    target_columns = new[] { "TenantId", "RegionCode" },
+                    relationship_type = "OneToMany",
+                    on_delete = "SET DEFAULT",
+                }
+            ),
+            (
+                "set_relationship_property",
+                new
+                {
+                    source_table = "TenantRegion",
+                    target_table = "TenantUser",
+                    relationship_type = "ManyToMany",
+                }
+            ),
             // 主キーの宣言的置換（順序逆転・昇格・降格・失敗系）
             ("add_entity", new { table_name = "KeyOrder" }),
             (
@@ -848,7 +897,11 @@ public sealed class ErDiagramToolHostParityTests
                 r.ColumnPairs.Select(pair =>
                         $"{r.Source.Columns.First(c => c.Id == pair.SourceColumnId).Name}→{r.Target.Columns.First(c => c.Id == pair.TargetColumnId).Name}"
                     )
-                    .ToList()
+                    .ToList(),
+                r.OnDelete.ToString(),
+                r.OnUpdate.ToString(),
+                r.IsLogical,
+                r.ExcludeFromGraphSave
             ))
             .ToList();
 
@@ -868,7 +921,11 @@ public sealed class ErDiagramToolHostParityTests
                     r.ColumnPairs.Select(pair =>
                             $"{source.Columns.First(c => c.Id == pair.SourceColumnId).Name}→{target.Columns.First(c => c.Id == pair.TargetColumnId).Name}"
                         )
-                        .ToList()
+                        .ToList(),
+                    r.OnDelete.ToString(),
+                    r.OnUpdate.ToString(),
+                    r.IsLogical,
+                    r.ExcludeFromGraphSave
                 );
             })
             .ToList();

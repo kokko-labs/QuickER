@@ -505,6 +505,33 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // 図が丸ごと入れ替わる（履歴を消さない置き換えでも、確認の前後の比較が気付けるようにする）
         _diagramRevision++;
 
+        // 置き換えは利用者の編集ではないので、使えなくなった Include を知らせない（終わりに控え直す）
+        _usableIncludes = null;
+
+        try
+        {
+            ReplaceDiagramCore(entities, relationships, clearUndoHistory, layout, queries);
+        }
+        finally
+        {
+            // 置き換えが途中で失敗しても残った図で控え直す（null のまま残すと、以後の編集で Include の切れを知らせない）
+            RecaptureUsableIncludes();
+        }
+
+        // 図全体が置き換わったので fit-to-window を要求する（開く・取込・DB取込・復元の共通点）。
+        // 図が現れた経路は読める大きさ（等倍）を優先する＝縮小しない
+        RequestFitToWindow();
+    }
+
+    /// <summary><see cref="ReplaceDiagram"/> の本体（クエリと要素の差し替え・履歴の破棄・一意制約の名前の決め直し）</summary>
+    private void ReplaceDiagramCore(
+        IEnumerable<Entity> entities,
+        IEnumerable<Relationship> relationships,
+        bool clearUndoHistory,
+        IReadOnlyDictionary<Guid, EntityLayout>? layout,
+        IReadOnlyList<QueryDefinition>? queries
+    )
+    {
         // ファイル由来のときだけクエリを復元し、それ以外の置換ではクエリを空にする
         // （旧図のクエリが新図に残ると列・エンティティの Guid 参照が壊れるため）
         Queries = queries?.ToList() ?? new List<QueryDefinition>();
@@ -554,10 +581,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         // 図の世代は冒頭で進めた。置き換え終わった図で一意制約の名前を決め直す
         OnUniqueConstraintNamesMayHaveChanged();
-
-        // 図全体が置き換わったので fit-to-window を要求する（開く・取込・DB取込・復元の共通点）。
-        // 図が現れた経路は読める大きさ（等倍）を優先する＝縮小しない
-        RequestFitToWindow();
     }
 
     /// <summary>Undo/Redo 履歴を破棄し、ツールバーの有効状態を更新する</summary>
@@ -1252,41 +1275,79 @@ public partial class MainViewModel : ObservableObject, IDisposable
         UndoRedo.Execute(new ChangeUniqueConstraintColumnsCommand(constraint, before, after));
     }
 
-    /// <summary>一意制約の名前と論理の印を 1 回の履歴で差し替える</summary>
+    /// <summary>一意制約の名前・論理の印・構成列の並びを 1 回の履歴で差し替える</summary>
     /// <param name="constraint">対象の一意制約</param>
     /// <param name="name">新しい名前（空＝未設定）</param>
     /// <param name="isLogical">新しい論理の印</param>
+    /// <param name="columnIds">新しい構成列（宣言順）</param>
     /// <remarks>
     /// <para>
-    /// 内蔵チャットの <c>set_unique_constraint</c> の upsert が名前と印の両方を変えるときに呼ぶ（片方だけなら
-    /// 代入を <see cref="DiagramChangeTracker"/> が単独の 1 履歴で追跡する）。1 回のツールの呼び出しを、名前と印の
-    /// 組で 1 履歴にするため、<see cref="SnapshotChangeCommand"/> で追跡を止めて当てる。構成列の並びの変更は
-    /// 別の <see cref="ChangeUniqueConstraintColumnsCommand"/> が積む。
+    /// 内蔵チャットの <c>set_unique_constraint</c> の upsert（同じ列集合の再定義）が呼ぶ。1 回のツールの呼び出しを、
+    /// 変わる面の数に依らず 1 履歴にする。何も変わらなければ履歴を積まない。
+    /// </para>
+    /// <para>
+    /// 変わる面が 1 つなら、画面の編集と同じ履歴にする（名前・印は代入を <see cref="DiagramChangeTracker"/> が
+    /// <see cref="PropertyChangeCommand"/> で、並びは <see cref="ChangeUniqueConstraintColumnsCommand"/> で積む）。
+    /// 2 つ以上なら <see cref="SnapshotChangeCommand"/> 1 つで、追跡を止めて 3 つの面をまとめて当てる。
     /// </para>
     /// <para>
     /// 名前は <see cref="UniqueConstraintViewModel.ApplyName"/> で当て、重複の検査を通さない（ツールが当てる前に
     /// 同じ判定 <see cref="ConstraintNames.IsTaken"/> で断っている。Undo / Redo も検査の対象外）。
     /// </para>
     /// <para>
-    /// 名前が変わったら、名前の確定（<see cref="DiagramChangeTracker.NameEdited"/>）と同じ <see cref="OnNameEdited"/> を
-    /// 初回の実行でだけ通し、対象 DBMS が受け付けない名前をステータスバーで知らせる（Undo / Redo では知らせない）。
+    /// スナップショットで名前が変わったら、名前の確定（<see cref="DiagramChangeTracker.NameEdited"/>）と同じ
+    /// <see cref="OnNameEdited"/> を初回の実行でだけ通し、対象 DBMS が受け付けない名前をステータスバーで知らせる
+    /// （Undo / Redo では知らせない）。
     /// </para>
     /// </remarks>
-    internal void ApplyUniqueConstraintNameAndLogical(
+    internal void ApplyUniqueConstraintRedefinition(
         UniqueConstraintViewModel constraint,
         string name,
-        bool isLogical
+        bool isLogical,
+        IReadOnlyList<Guid> columnIds
     )
     {
+        // 値が変わったかは追跡と同じ Equals で見る（並びは要素の並びで比べる）
+        var nameChanged = !Equals(constraint.Name, name);
+        var logicalChanged = constraint.IsLogical != isLogical;
+        var orderChanged = !constraint.ColumnIds.SequenceEqual(columnIds);
+        var changedFaces =
+            (nameChanged ? 1 : 0) + (logicalChanged ? 1 : 0) + (orderChanged ? 1 : 0);
+
+        if (changedFaces == 0)
+        {
+            return;
+        }
+
+        if (changedFaces == 1)
+        {
+            if (orderChanged)
+            {
+                ApplyUniqueConstraintColumns(constraint, columnIds);
+            }
+            else if (nameChanged)
+            {
+                constraint.Name = name;
+            }
+            else
+            {
+                constraint.IsLogical = isLogical;
+            }
+
+            return;
+        }
+
         var before = new Dictionary<string, object?>
         {
             [nameof(UniqueConstraintViewModel.Name)] = constraint.Name,
             [nameof(UniqueConstraintViewModel.IsLogical)] = constraint.IsLogical,
+            [nameof(UniqueConstraintViewModel.ColumnIds)] = constraint.ColumnIds.ToList(),
         };
         var after = new Dictionary<string, object?>
         {
             [nameof(UniqueConstraintViewModel.Name)] = name,
             [nameof(UniqueConstraintViewModel.IsLogical)] = isLogical,
+            [nameof(UniqueConstraintViewModel.ColumnIds)] = columnIds.ToList(),
         };
 
         UndoRedo.Execute(
@@ -1303,15 +1364,175 @@ public partial class MainViewModel : ObservableObject, IDisposable
                         );
                         applied.IsLogical = (bool)
                             snapshot[nameof(UniqueConstraintViewModel.IsLogical)]!;
+                        applied.SetColumnIds(
+                            (List<Guid>)snapshot[nameof(UniqueConstraintViewModel.ColumnIds)]!
+                        );
                     })
             )
         );
 
         // 追跡を止めて当てたので DiagramChangeTracker.NameEdited は発火しない。名前の確定と同じ通知を初回の実行でだけ通す
-        // （Undo / Redo はスナップショットを当てるだけで、ここを通らない）。値が変わったかは追跡と同じ Equals で見る
-        if (!Equals(before[nameof(UniqueConstraintViewModel.Name)], name))
+        // （Undo / Redo はスナップショットを当てるだけで、ここを通らない）
+        if (nameChanged)
         {
             OnNameEdited(constraint, name);
+        }
+    }
+
+    /// <summary>既存のリレーションの種別・列ペア・参照アクション・印・制約名を 1 履歴で当てる</summary>
+    /// <param name="relationship">対象のリレーション</param>
+    /// <param name="after">当てた後の定義（ツールが検証済みの値。多対多なら列ペアは空・参照アクションは NO ACTION）</param>
+    /// <remarks>
+    /// <para>
+    /// 内蔵チャットの <c>set_relationship_property</c> が呼ぶ。1 回のツールの呼び出しを、変わる面の数に依らず 1 履歴にする
+    /// （<see cref="ApplyUniqueConstraintRedefinition"/> と同じ形）。何も変わらなければ履歴を積まない。
+    /// </para>
+    /// <para>
+    /// 変わる面が 1 つなら、画面の編集と同じ履歴にする（種別は変更追跡の種別の切り替えの 1 履歴、列ペアは
+    /// <see cref="ChangeRelationshipColumnPairsCommand"/>、ほかは変更追跡の <see cref="PropertyChangeCommand"/>）。
+    /// 多対多へ変えるときの列ペアの外しと参照アクションの戻しは種別の切り替えが連動で当てるので、面に数えない。
+    /// 2 つ以上なら <see cref="SnapshotChangeCommand"/> 1 つで、追跡を止めて変更追跡と同じ当て方
+    /// （<see cref="DiagramChangeTracker.ApplySnapshot"/>）でまとめて当て、列のルールを当て直す。
+    /// </para>
+    /// <para>
+    /// 列ペアを変えるときは、子列になる列の外部キーの印を当てる前に控え、Undo で戻す
+    /// （<see cref="ChangeRelationshipColumnPairsCommand"/> と同じ <see cref="ForeignKeyMarkSnapshot"/>）。
+    /// 名前は重複の検査を通さずに当てる（ツールが当てる前に同じ判定 <see cref="ConstraintNames.IsForeignKeyNameTaken"/> で断っている）。
+    /// スナップショットで名前が変わったら、名前の確定と同じ <see cref="OnNameEdited"/> を初回の実行でだけ通す。
+    /// </para>
+    /// </remarks>
+    internal void ApplyRelationshipRedefinition(
+        RelationshipViewModel relationship,
+        RelationshipRedefinition after
+    )
+    {
+        var typeChanged = relationship.Type != after.Type;
+        var pairsChanged = !RelationshipViewModel.SameColumnPairs(
+            relationship.SnapshotColumnPairs(),
+            after.ColumnPairs
+        );
+        var onDeleteChanged = relationship.OnDelete != after.OnDelete;
+        var onUpdateChanged = relationship.OnUpdate != after.OnUpdate;
+
+        // 多対多への切り替えは列ペアと参照アクションを連動で外す（種別の 1 履歴に入る）ので、面に数えない
+        if (typeChanged && after.Type == RelationshipType.ManyToMany)
+        {
+            pairsChanged = false;
+            onDeleteChanged = false;
+            onUpdateChanged = false;
+        }
+
+        var logicalChanged = relationship.IsLogical != after.IsLogical;
+        var graphSaveChanged = relationship.ExcludeFromGraphSave != after.ExcludeFromGraphSave;
+        var nameChanged = !Equals(relationship.ConstraintName, after.ConstraintName);
+        var changedFaces = new[]
+        {
+            typeChanged,
+            pairsChanged,
+            onDeleteChanged,
+            onUpdateChanged,
+            logicalChanged,
+            graphSaveChanged,
+            nameChanged,
+        }.Count(changed => changed);
+
+        if (changedFaces == 0)
+        {
+            return;
+        }
+
+        if (changedFaces == 1)
+        {
+            ApplyRelationshipFace(relationship, after, typeChanged, pairsChanged, nameChanged);
+
+            return;
+        }
+
+        var before = new Dictionary<string, object?>
+        {
+            [nameof(RelationshipViewModel.Type)] = relationship.Type,
+            [DiagramChangeTracker.RelationshipColumnPairsKey] = relationship.SnapshotColumnPairs(),
+            [nameof(RelationshipViewModel.ConstraintName)] = relationship.ConstraintName,
+            [nameof(RelationshipViewModel.OnDelete)] = relationship.OnDelete,
+            [nameof(RelationshipViewModel.OnUpdate)] = relationship.OnUpdate,
+            [nameof(RelationshipViewModel.IsLogical)] = relationship.IsLogical,
+            [nameof(RelationshipViewModel.ExcludeFromGraphSave)] =
+                relationship.ExcludeFromGraphSave,
+        };
+        var afterSnapshot = new Dictionary<string, object?>
+        {
+            [nameof(RelationshipViewModel.Type)] = after.Type,
+            [DiagramChangeTracker.RelationshipColumnPairsKey] = after.ColumnPairs.ToList(),
+            [nameof(RelationshipViewModel.ConstraintName)] = after.ConstraintName,
+            [nameof(RelationshipViewModel.OnDelete)] = after.OnDelete,
+            [nameof(RelationshipViewModel.OnUpdate)] = after.OnUpdate,
+            [nameof(RelationshipViewModel.IsLogical)] = after.IsLogical,
+            [nameof(RelationshipViewModel.ExcludeFromGraphSave)] = after.ExcludeFromGraphSave,
+        };
+
+        // 子列になる列の、いまの外部キーの印（Undo で戻す。手で付けた印は、子列になるとリレーションの管理に移る）
+        var marks = ForeignKeyMarkSnapshot.Capture(relationship.Target, after.ColumnPairs);
+
+        UndoRedo.Execute(
+            new SnapshotChangeCommand(
+                relationship,
+                before,
+                afterSnapshot,
+                applySnapshot: (target, snapshot) =>
+                    _changeTracker.RunWithoutTracking(() =>
+                    {
+                        _changeTracker.ApplySnapshot(target, snapshot);
+
+                        // Undo は変更の前の辞書を当てる（SnapshotChangeCommand は受け取った辞書をそのまま渡す）
+                        if (ReferenceEquals(snapshot, before))
+                        {
+                            marks.Restore();
+                        }
+                    }),
+                afterApply: () => ApplyRelationshipColumnRules()
+            )
+        );
+
+        // 追跡を止めて当てたので DiagramChangeTracker.NameEdited は発火しない。名前の確定と同じ通知を初回の実行でだけ通す
+        if (nameChanged && !string.IsNullOrEmpty(after.ConstraintName))
+        {
+            OnNameEdited(relationship, after.ConstraintName);
+        }
+    }
+
+    /// <summary>リレーションの 1 つの面だけを、画面の編集と同じ履歴で当てる</summary>
+    /// <param name="relationship">対象のリレーション</param>
+    /// <param name="after">当てた後の定義</param>
+    /// <param name="typeChanged">種別が変わるか</param>
+    /// <param name="pairsChanged">列ペアが変わるか</param>
+    /// <param name="nameChanged">制約名が変わるか</param>
+    private void ApplyRelationshipFace(
+        RelationshipViewModel relationship,
+        RelationshipRedefinition after,
+        bool typeChanged,
+        bool pairsChanged,
+        bool nameChanged
+    )
+    {
+        if (typeChanged)
+        {
+            relationship.Type = after.Type;
+        }
+        else if (pairsChanged)
+        {
+            ApplyRelationshipColumnPairs(relationship, after.ColumnPairs);
+        }
+        else if (nameChanged)
+        {
+            relationship.ConstraintName = after.ConstraintName;
+        }
+        else
+        {
+            // 同じ値の代入は変更追跡が履歴に積まないので、変わる 1 つだけが 1 履歴になる
+            relationship.OnDelete = after.OnDelete;
+            relationship.OnUpdate = after.OnUpdate;
+            relationship.IsLogical = after.IsLogical;
+            relationship.ExcludeFromGraphSave = after.ExcludeFromGraphSave;
         }
     }
 
@@ -2768,7 +2989,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (references.Count > 0)
             {
                 // そのテーブルのクエリは名前だけ、型を借りたほかのテーブルのクエリは「テーブル.クエリ」で並べる
-                NotifyStatus(
+                NotifyOperationStatus(
                     string.Format(
                         Strings.Status_RemovedColumnStillReferencedByQueries,
                         column.Name,
@@ -2839,7 +3060,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             )
         );
 
-        NotifyStatus(
+        NotifyOperationStatus(
             borrowedTables.Count == 1
                 ? string.Format(
                     Strings.Status_RemovedTableStillReferencedByQueries,
@@ -2853,6 +3074,92 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 )
         );
     }
+
+    /// <summary>
+    /// 前回の履歴の世代の時点で使えた名前付きクエリの Include（図を丸ごと置き換えている間は null）
+    /// </summary>
+    private QueryIncludeSnapshot? _usableIncludes = QueryIncludeSnapshot.Empty;
+
+    /// <summary>前回の履歴の世代の後に出した、操作の中の通知（列・表の削除のクエリの参照）と、その通知の世代</summary>
+    private (int StatusGeneration, string Message)? _operationStatus;
+
+    /// <summary>
+    /// 操作の中（コマンドの実行・Undo・Redo の途中）でステータスバーへ出す通知。同じ操作で Include が使えなくなったら、
+    /// その通知の後ろへ続ける（<see cref="NotifyQueryIncludesBrokenByChange"/>）
+    /// </summary>
+    /// <param name="message">通知の文</param>
+    private void NotifyOperationStatus(string message)
+    {
+        NotifyStatus(message);
+        _operationStatus = (_statusGeneration, message);
+    }
+
+    /// <summary>
+    /// 履歴の世代が進んだとき、前回の世代の時点で使えた名前付きクエリの Include のうち、使えなくなったものを
+    /// ステータスバーの一時通知で名指しする
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 履歴の世代は、コマンドの実行・変更追跡の記録・Undo・Redo・クエリの差し替え（<see cref="ReplaceQueries"/>）の
+    /// どれでも進むので、Include を使えなくする編集（リレーション・表の削除、列の削除による列ペアのクリア、種別・列ペアの
+    /// 変更、主キーの編集）を入口ごとに数えない。前の図は控えず、前回の時点で使えた Include の集まりだけを持ち回る。
+    /// 判定は MCP のツールと同じ <see cref="QueryIncludeBreaks.Find"/>（使えるかは <see cref="QueryIncludeRules.Resolve"/>）。
+    /// </para>
+    /// <para>
+    /// 名指しするのは、今もクエリが持つ Include で、前回は使えて今は使えないものだけ。表と一緒に消えたクエリ・利用者が
+    /// 外した Include は数えず、使えるようになった Include（削除の Undo）は知らせない。クエリは書き換えない。
+    /// </para>
+    /// <para>
+    /// 1 回の操作で知らせるのは 1 つの文だけ。同じ操作の中で列・表の削除のクエリの参照を知らせていれば
+    /// （<see cref="NotifyOperationStatus"/>）、その文の後ろへ続ける。図を丸ごと置き換える間（<see cref="ReplaceDiagram"/>）は
+    /// 知らせず、置き換えの終わりに集まりを取り直す。Include を持つクエリが無ければ図のモデルを作らない。
+    /// </para>
+    /// </remarks>
+    private void NotifyQueryIncludesBrokenByChange()
+    {
+        var operationStatus = _operationStatus;
+        _operationStatus = null;
+
+        if (_usableIncludes is null)
+        {
+            return;
+        }
+
+        if (!Queries.Any(query => query.Includes.Count > 0))
+        {
+            _usableIncludes = QueryIncludeSnapshot.Empty;
+            return;
+        }
+
+        var diagram = ToDiagramModel();
+        (var breaks, _usableIncludes) = QueryIncludeBreaks.Advance(_usableIncludes, diagram);
+
+        if (breaks.Count == 0)
+        {
+            return;
+        }
+
+        var tableNameOf = QueryColumnReferences.TableNameLookup(diagram.Entities);
+        var message = string.Format(
+            Strings.Status_QueryIncludesNoLongerUsable,
+            string.Join(
+                ", ",
+                breaks.Select(found => QueryIncludeBreaks.QualifiedName(found, tableNameOf))
+            )
+        );
+
+        NotifyStatus(
+            operationStatus is { } earlier && earlier.StatusGeneration == _statusGeneration
+                ? $"{earlier.Message} {message}"
+                : message
+        );
+    }
+
+    /// <summary>今の図で使える名前付きクエリの Include を、知らせずに控え直す（図を丸ごと置き換えた後）</summary>
+    private void RecaptureUsableIncludes() =>
+        _usableIncludes = Queries.Any(query => query.Includes.Count > 0)
+            ? QueryIncludeBreaks.Capture(ToDiagramModel())
+            : QueryIncludeSnapshot.Empty;
 
     /// <summary>図のテーブルの名前（Id のテーブルが図に無ければ null）</summary>
     /// <param name="entityId">テーブルの Id</param>

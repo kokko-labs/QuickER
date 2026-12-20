@@ -77,6 +77,40 @@ public sealed class McpToolStructureGuardTests
                 QuickER.Provider.Sqlite.SqliteProvider.ProviderName,
             ]);
 
+    /// <summary>
+    /// 参照アクションの引数の値の一覧（QuickER.Mcp は Model を参照しないので書き写す）が、Model の参照アクションの全値の SQL の表記と
+    /// 宣言順まで一致し、add_relationship・set_relationship_property の on_delete・on_update の enum がそれを読むことを検証する
+    /// </summary>
+    /// <remarks>
+    /// 参照アクションを足して写しを直し忘れると、スキーマがエージェントに足した値を教えず、断る文の候補の一覧も古いまま残る
+    /// </remarks>
+    [Fact(
+        DisplayName = "参照アクションの引数の値の一覧は Model の参照アクションの全値の表記と一致し、2 つのツールの on_delete・on_update が読む"
+    )]
+    public void ReferentialActionValues_MatchModelAndToolSchemas()
+    {
+        var canonical = Enum.GetValues<QuickER.Model.ForeignKeyReferentialAction>()
+            .Select(QuickER.Model.ForeignKeyReferentialActionHelper.ToSqlText)
+            .ToList();
+
+        ErDiagramToolCatalog.ReferentialActionValues.Should().Equal(canonical);
+        ErDiagramToolCatalog.ReferentialActionValues.Should().NotBeAssignableTo<string[]>();
+
+        foreach (
+            var tool in new[]
+            {
+                ErDiagramToolNames.AddRelationship,
+                ErDiagramToolNames.SetRelationshipProperty,
+            }
+        )
+        {
+            var definition = ErDiagramToolCatalog.GetDefinitions().Single(d => d.Name == tool);
+
+            EnumOf(definition, "on_delete").Should().Equal(canonical, tool);
+            EnumOf(definition, "on_update").Should().Equal(canonical, tool);
+        }
+    }
+
     /// <summary>ツール定義の引数の enum を取り出す</summary>
     private static List<string> EnumOf(ToolDefinition definition, string property) =>
         ToolArgumentFuzz.SchemaOf(definition.InputSchema)["properties"]![property]!["enum"]!

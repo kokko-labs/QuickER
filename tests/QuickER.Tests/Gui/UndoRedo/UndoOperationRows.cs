@@ -31,6 +31,7 @@ internal static partial class UndoOperationRows
             .. EntityRows(),
             .. ColumnRows(),
             .. QueryParameterBorrowRows(),
+            .. QueryIncludeBreakRows(),
             .. RelationshipRows(),
             .. SecondRelationshipRows(),
             .. PrimaryKeyRows(),
@@ -38,6 +39,7 @@ internal static partial class UndoOperationRows
             .. LogicalKeyMarkRows(),
             .. SelectionRows(),
             .. ToolRows(),
+            .. ToolSetRelationshipRows(),
             .. TargetDbmsRows(),
         ];
 

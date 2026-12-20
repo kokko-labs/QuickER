@@ -174,6 +174,16 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
   - 1 回の操作で知らせるのは 1 つの文だけ（ステータスバーは最後の文だけが残る）。一括削除で借りられたテーブルが 2 つ以上なら、借りられたテーブルとクエリを 1 つの文に並べる（`Status_RemovedTablesStillReferencedByQueries`。借りられないテーブルは並べない）。日本語の文は単数と複数が同じ形なので、単数と複数の取り違えは英語の UI でだけ赤になる。
 - ガード：`UndoOperationTests`（行 `column-remove-referenced-by-query-warns-and-undo-revives-references`・`column-add-undo-referenced-by-query-warns`・`column-remove-not-referenced-does-not-warn`＝一括置換を通る・`column-query-references-table-removal-does-not-warn`・`query-borrowed-column-remove-warns-with-table-qualified-name`・`query-borrowed-table-remove-warns-and-undo-revives-references`・`query-borrowed-tables-removed-together-do-not-warn`・`query-borrowed-two-tables-removed-together-warn-in-one-message`・`query-borrowed-table-add-undo-warns`）。mutation 実証済み。
 
+## 使えなくなった Include の通知
+- 履歴の世代が進むたび（`OnUndoRedoStateChanged`）に、前回の世代の時点で使えた名前付きクエリの Include のうち使えなくなったものを `NotifyStatus` で名指しする（`MainViewModel.NotifyQueryIncludesBrokenByChange`。判定は `QueryIncludeBreaks`＝`src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「使えなくなった Include の名指し」）。クエリは書き換えない。
+  - 世代はコマンドの実行・変更追跡の記録・Undo・Redo・クエリの差し替えのどれでも進むので、Include を使えなくする編集を入口ごとに数えない。前の図は控えず、前回の時点で使えた Include の集まり（`_usableIncludes`）だけを持ち回る。
+  - 削除の Undo は Include を使えるように戻すので知らせず、追加の Undo（足したリレーションを戻す）は使えなくするので知らせる。
+  - 図を丸ごと置き換える間（`ReplaceDiagram`＝開く・再読込・取込・新規作成）は集まりを null にして知らせず、置き換えの終わりに `RecaptureUsableIncludes` で取り直す（`finally` で、置き換えが途中で例外になっても残った図で取り直す）。取り直さないと置き換えた直後に前の図の Include を名指しし、例外の後に null のまま残すと以後の編集で切れた Include を一度も知らせない。
+  - Include を持つクエリが無ければ図のモデルを作らない。あるときは図のモデル 1 回と、比べて控え直す判定 1 回（`QueryIncludeBreaks.Advance`）だけにする（500 テーブル・800 リレーション・Include を持つクエリ 500 本で 1 回 約 3 ms）。
+- 1 回の操作で知らせるのは 1 つの文だけ。同じ操作の中で列・表の削除のクエリの参照を知らせていれば（`NotifyOperationStatus`）、その文の後ろへ続ける。
+- 内蔵チャットのツールの編集は、ツールの応答の注意文に加えてステータスバーにも出す（名前の上限の通知・列の削除の通知と同じ）。
+- ガード：`UndoOperationTests`（行 `query-include-relationship-remove-warns-and-undo-does-not`・`query-include-relationship-add-undo-warns`・`query-include-column-remove-joins-column-message`・`query-include-primary-key-composite-warns-only-reaching-include`・`query-include-type-many-to-many-warns`・`query-include-table-remove-skips-queries-removed-with-table`・`query-include-tool-remove-relationship-warns-on-status-bar-too`・`query-include-diagram-replace-does-not-warn-and-rebases`・`query-include-diagram-replace-failure-rebases-on-remaining-diagram`）。mutation 実証済み（取り直しを外す・`finally` から外す・世代ごとに控え直さない・1 つの文にまとめない、のどれも該当の行が赤）。
+
 ## 名前の上限の通知と方言切替の確認
 受け付けない名前は、DDL・同期の入口と同じ `IdentifierLengthLimit.DescribeViolation` で知らせる（判定の写しを作らない）。置き場所は 3 つ。
 
@@ -203,7 +213,7 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
   - ガード：`DocumentFileTests`（行 `logical-constraints-open-reload-save-round-trip`＝開く・外部変更の自動再読込・保存）・`UndoOperationTests`（行 `entity-duplicate-and-paste-keep-logical-unique-constraint`）・`TrackedPropertyUndoExhaustiveTests`（追跡の宣言と Undo 1 回）。
   - 画面の編集口は、リレーションの編集（ON UPDATE の欄の後ろ）と UNIQUE 制約カードのチェックボックス（`IsLogical` に双方向で結ぶ。新しいコマンドは無く、履歴は変更追跡の単独の 1 件）。論理のリレーションの線は破線で、破線にするかの判定は `RelationshipViewModel.IsLineDashed` の 1 か所、破線の形は `RelationLineDash` の 1 か所。読むのは画面のキャンバスの線と自己参照のループ（MainWindow.xaml の DataTrigger。PNG 出力はこれを描く）・印刷の `DiagramVectorRenderer`・SVG の `ImageExportService.BuildSvg` で、経路・太さ・色・端点の印・ラベルは変えない（ミニマップの細い線は破線にしない）。ガード：`PropertyPanelCheckBoxUndoTests`（行 `relationship-logical`・`relationship-logical-self-loop`＝キャンバスの線とループの `StrokeDashArray` も見る・`unique-constraint-logical`）・`DiagramVectorRendererTests` と `ImageExportServiceTests` の線とループの Theory（水準 `isLogical`）。mutation 実証済み。
   - グラフ保存の対象にしない印（`RelationshipViewModel.ExcludeFromGraphSave`＝`src/QuickER.Model/CLAUDE.md`「グラフ保存の対象にしない印（ExcludeFromGraphSave）」）も論理の印と同じ形で、コンストラクタで写し `ToModel` で書き、`DiagramChangeTracker` が単独の 1 履歴で追跡する。画面の編集口はリレーションの編集の論理の印の後ろのチェックボックスで、多対多では押せない（`CanExcludeFromGraphSave`＝種類が多対多でない。種類を多対多へ変えても印は消さずに保ち、種類を戻せばまた効く）。線の見た目は変えない。ガード：`PropertyPanelCheckBoxUndoTests`（行 `relationship-exclude-from-graph-save`＝Redo の後に多対多へ変えるとチェックボックスが押せない）・`TrackedPropertyUndoExhaustiveTests`。
-  - 内蔵チャットの `set_unique_constraint` が名前と印を一度に変える `MainViewModel.ApplyUniqueConstraintNameAndLogical` は追跡を止めて当てるので、名前が変わったら初回の実行でだけ `OnNameEdited` を呼んで名前の上限の警告を通す（判定を写さない。Undo / Redo では呼ばない）。ガード：`NameLimitStatusWarningTests`（行 `unique-constraint-name-and-logical-upsert-over-limit`・`unique-constraint-name-and-logical-upsert-within-limit`、Undo / Redo で警告しない Theory は警告する行の全部を回す）。mutation 実証済み。
+  - 内蔵チャットの `set_unique_constraint` の再定義を 1 履歴で当てる `MainViewModel.ApplyUniqueConstraintRedefinition` は、名前・印・構成列の並びの 2 つ以上が変わると追跡を止めて当てるので、名前が変わったら初回の実行でだけ `OnNameEdited` を呼んで名前の上限の警告を通す（判定を写さない。Undo / Redo では呼ばない）。ガード：`NameLimitStatusWarningTests`（行 `unique-constraint-name-and-logical-upsert-over-limit`・`unique-constraint-name-and-order-upsert-over-limit`・`unique-constraint-name-and-logical-upsert-within-limit`、Undo / Redo で警告しない Theory は警告する行の全部を回す）。mutation 実証済み。
 
 ### 制約名の重複
 - 名前の欄（`UniqueConstraintViewModel.Name`）は `EntityViewModel.TableName` と同じ形で、図の中のほかの制約名とぶつかる書き換えを受け付けない。
@@ -260,6 +270,11 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
   - 図は `MainViewModel` がリレーションを図へ載せるときに渡す関数（`ConstraintNameTaken`）で引き、図から外れている間は検査しない。空への書き換えは検査しない。Undo / Redo の適用は `ApplyConstraintName` で検査を通さない。
   - ガード：`NameIdentityViewModelFuzzTests`（入口 `gui-vm:RelationshipViewModel.ConstraintName`）。mutation 実証済み。
 - 列削除は当該リレーションの全ペアをクリアする（線・種別・制約名は残す・1 Undo 単位）。MCP の `remove_column` とパリティ。
+- 内蔵チャットの `set_relationship_property` は、1 回の呼び出しを変わる面の数に依らず 1 履歴で当てる（`MainViewModel.ApplyRelationshipRedefinition`。一意制約の `ApplyUniqueConstraintRedefinition` と同じ形）。
+  - 面は種別・列ペア・ON DELETE・ON UPDATE・論理の印・グラフ保存の対象にしない印・制約名。多対多への切り替えが連動で外す列ペアと参照アクションは面に数えない（種別の切り替えの 1 履歴に入る）。
+  - 1 つなら画面の編集と同じ履歴（種別＝変更追跡の種別の切り替えの `SnapshotChangeCommand`・列ペア＝`ApplyRelationshipColumnPairs` の `ChangeRelationshipColumnPairsCommand`・ほか＝変更追跡の `PropertyChangeCommand`）。2 つ以上なら `SnapshotChangeCommand` 1 つで、変更追跡と同じ当て方（`DiagramChangeTracker.ApplySnapshot`・鍵は追跡するプロパティの名前と `RelationshipColumnPairsKey`）でまとめて当て、列のルールを当て直す。
+  - 2 つ以上のときは、子列になる列の外部キーの印を当てる前に控え（`ForeignKeyMarkSnapshot`）、Undo で戻す。制約名は検査を通さずに当て（ツールが同じ判定で先に断っている）、名前が変わったら初回の実行でだけ `OnNameEdited` を通す。
+  - ガード：`UndoOperationTests`（行 `tool-set-relationship-property-*`＝面 1 つの 7 種・まとめて変えて手で付けた印が Undo で戻る・多対多への切り替え・同じ値で履歴を積まない）。
 
 ### 同じ 2 表の間の線
 - 同じ 2 表の間のリレーション（向きを問わない。自己参照はその表の自己参照）は、図の並び（`Relationships`）の順に番号 0..n-1 と本数 n と、組の基準（番号 0 のリレーション）と起点が違うかの印を持つ（`RelationshipViewModel.LaneIndex`・`LaneCount`・`LaneReversed`。保存せず、履歴にも載せない。自己参照は逆にならない）。

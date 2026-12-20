@@ -39,10 +39,12 @@ public static class ErDiagramDynamicTools
                 return (refusal, false);
             }
 
+            var diagramBefore = viewModel.ToDiagramModel();
             var namesRefusedBefore = NameLimitNotes.Find(
-                viewModel.ToDiagramModel(),
+                diagramBefore,
                 viewModel.CurrentIdentifierLimit()
             );
+            var includesBefore = QueryIncludeBreaks.Capture(diagramBefore);
             var (result, success) = toolName switch
             {
                 "get_diagram_summary" => (BuildDiagramSummary(viewModel), true),
@@ -53,6 +55,7 @@ public static class ErDiagramDynamicTools
                 "set_entity_property" => SetEntityProperty(arguments, viewModel),
                 "add_relationship" => AddRelationship(arguments, viewModel),
                 "remove_relationship" => RemoveRelationship(arguments, viewModel),
+                "set_relationship_property" => SetRelationshipProperty(arguments, viewModel),
                 "set_column_property" => SetColumnProperty(arguments, viewModel),
                 "set_primary_key" => SetPrimaryKey(arguments, viewModel),
                 "set_unique_constraint" => SetUniqueConstraint(arguments, viewModel),
@@ -78,6 +81,18 @@ public static class ErDiagramDynamicTools
                 )
                 {
                     result = $"{result} {nameNote}";
+                }
+
+                // Include は書き換えずに残す。この呼び出しで使えなくなった Include を知らせる（MCP のホストと同じ文・名前の上限の後ろ）
+                if (
+                    QueryIncludeBreaks.Describe(
+                        QueryIncludeBreaks.Find(includesBefore, diagram),
+                        QueryColumnReferences.TableNameLookup(diagram.Entities)
+                    ) is
+                    { } includeNote
+                )
+                {
+                    result = $"{result} {includeNote}";
                 }
             }
 
@@ -164,7 +179,7 @@ public static class ErDiagramDynamicTools
             {
                 sb.Append(
                         ToolResponseText.ToSingleLine(
-                            $"  {rel.Source.TableName} → {rel.Target.TableName} ({rel.Type}{DescribeColumnPairs(rel)}{(rel.IsLogical ? ", logical" : string.Empty)}{(rel.ExcludeFromGraphSave ? ", no-graph-save" : string.Empty)}){DescribeConstraintName(rel, ddlNames)}"
+                            $"  {rel.Source.TableName} → {rel.Target.TableName} ({rel.Type}{DescribeColumnPairs(rel)}{ToolResponseText.DescribeReferentialActions(rel.OnDelete.ToSqlText(), rel.OnUpdate.ToSqlText())}{(rel.IsLogical ? ", logical" : string.Empty)}{(rel.ExcludeFromGraphSave ? ", no-graph-save" : string.Empty)}){DescribeConstraintName(rel, ddlNames)}"
                         )
                     )
                     .Append('\n');
@@ -586,12 +601,35 @@ public static class ErDiagramDynamicTools
             );
         }
 
+        var (onDelete, onDeleteError) = ParseReferentialAction(args, "on_delete");
+
+        if (onDeleteError is not null)
+        {
+            return (onDeleteError, false);
+        }
+
+        var (onUpdate, onUpdateError) = ParseReferentialAction(args, "on_update");
+
+        if (onUpdateError is not null)
+        {
+            return (onUpdateError, false);
+        }
+
         // 多対多は外部キーの列ペアを持たず、グラフ保存の対象にもならないので印を断る（MCP ホストと同じ位置・文）
         var excludeFromGraphSave = GetBool(args, "exclude_from_graph_save") ?? false;
 
         if (excludeFromGraphSave && relType == RelationshipType.ManyToMany)
         {
             return (Strings.Tool_RelationshipGraphSaveExclusionManyToMany, false);
+        }
+
+        // 多対多は外部キーを持たないので、NO ACTION でない参照アクションを断る（MCP ホストと同じ位置・文）
+        if (
+            relType == RelationshipType.ManyToMany
+            && HasActionOtherThanNoAction(onDelete, onUpdate)
+        )
+        {
+            return (Strings.Tool_ReferentialActionManyToMany, false);
         }
 
         var (columnPairs, pairError) = ResolveRelationshipColumnPairs(source, target, args, vm);
@@ -672,6 +710,8 @@ public static class ErDiagramDynamicTools
                 ConstraintName = constraintName,
                 IsLogical = isLogical,
                 ExcludeFromGraphSave = excludeFromGraphSave,
+                OnDelete = onDelete ?? ForeignKeyReferentialAction.NoAction,
+                OnUpdate = onUpdate ?? ForeignKeyReferentialAction.NoAction,
             },
             source,
             target
@@ -985,6 +1025,295 @@ public static class ErDiagramDynamicTools
             return (Strings.Tool_SourceAndTargetTableRequired, false);
         }
 
+        var (relationship, error) = FindRelationship(args, vm, sourceTable, targetTable);
+
+        if (error is not null)
+        {
+            return (error, false);
+        }
+
+        vm.UndoRedo.Execute(new UndoRedo.RemoveRelationshipCommand(vm, relationship!));
+        return (string.Format(Strings.Tool_RelationshipRemoved, sourceTable, targetTable), true);
+    }
+
+    /// <summary>既存のリレーションの種別・列ペア・参照アクション・印・制約名のうち、指定されたものを変える</summary>
+    /// <remarks>
+    /// <para>
+    /// 検証はどの変更よりも前に、MCP のツールと同じ順・同じ判定で行う（変えるものが無い → 種別 → ON DELETE → ON UPDATE →
+    /// 多対多のグラフ保存の印 → 多対多の参照アクション → 列ペア → 同じ外部キー → 新しい制約名の重複）。
+    /// </para>
+    /// <para>
+    /// 変更の後の定義を組んで <see cref="MainViewModel.ApplyRelationshipRedefinition"/> へ渡し、1 回の呼び出しを 1 履歴にする。
+    /// 多対多なら列ペアを空・参照アクションを NO ACTION にする（GUI の種別の切り替えと同じ。グラフ保存の対象にしない印は消さない）
+    /// </para>
+    /// </remarks>
+    private static (string, bool) SetRelationshipProperty(JsonElement args, MainViewModel vm)
+    {
+        var sourceTable = GetString(args, "source_table");
+        var targetTable = GetString(args, "target_table");
+
+        if (string.IsNullOrWhiteSpace(sourceTable) || string.IsNullOrWhiteSpace(targetTable))
+        {
+            return (Strings.Tool_SourceAndTargetTableRequired, false);
+        }
+
+        var (found, findError) = FindRelationship(args, vm, sourceTable, targetTable);
+
+        if (findError is not null)
+        {
+            return (findError, false);
+        }
+
+        var relationship = found!;
+        var typeText = GetString(args, "relationship_type");
+        var onDeleteText = GetString(args, "on_delete");
+        var onUpdateText = GetString(args, "on_update");
+        var isLogical = GetBool(args, "is_logical");
+        var excludeFromGraphSave = GetBool(args, "exclude_from_graph_save");
+        var newConstraintName = GetString(args, "new_constraint_name");
+        var columnsGiven =
+            IsColumnArgumentGiven(args, "source_columns")
+            || IsColumnArgumentGiven(args, "target_columns");
+
+        if (
+            typeText is null
+            && !columnsGiven
+            && onDeleteText is null
+            && onUpdateText is null
+            && isLogical is null
+            && excludeFromGraphSave is null
+            && newConstraintName is null
+        )
+        {
+            return (Strings.Tool_NoRelationshipPropertiesToChange, false);
+        }
+
+        var type = relationship.Type;
+
+        if (typeText is not null && !RelationshipTypeNames.TryParse(typeText, out type))
+        {
+            return (
+                string.Format(
+                    Strings.Tool_RelationshipTypeInvalid,
+                    typeText,
+                    string.Join(", ", Enum.GetNames<RelationshipType>())
+                ),
+                false
+            );
+        }
+
+        var (onDelete, onDeleteError) = ParseReferentialAction(args, "on_delete");
+
+        if (onDeleteError is not null)
+        {
+            return (onDeleteError, false);
+        }
+
+        var (onUpdate, onUpdateError) = ParseReferentialAction(args, "on_update");
+
+        if (onUpdateError is not null)
+        {
+            return (onUpdateError, false);
+        }
+
+        var manyToMany = type == RelationshipType.ManyToMany;
+
+        if (excludeFromGraphSave == true && manyToMany)
+        {
+            return (Strings.Tool_RelationshipGraphSaveExclusionManyToMany, false);
+        }
+
+        if (manyToMany && HasActionOtherThanNoAction(onDelete, onUpdate))
+        {
+            return (Strings.Tool_ReferentialActionManyToMany, false);
+        }
+
+        var source = relationship.Source;
+        var target = relationship.Target;
+        IReadOnlyList<RelationshipColumnPair> columnPairs = relationship.SnapshotColumnPairs();
+
+        if (columnsGiven)
+        {
+            var (resolved, pairError) = ResolveRelationshipColumnPairs(source, target, args, vm);
+
+            if (pairError is not null)
+            {
+                return (pairError, false);
+            }
+
+            columnPairs = resolved!;
+        }
+
+        // 多対多は列ペアを持たない（GUI の種別の切り替えと同じ）
+        if (manyToMany)
+        {
+            columnPairs = [];
+        }
+
+        if (typeText is not null || columnsGiven)
+        {
+            var duplicateModel = Relationship.FindSameForeignKey(
+                vm.Relationships.Select(existing => existing.ToModel()),
+                new Relationship
+                {
+                    Id = relationship.Id,
+                    SourceEntityId = source.Id,
+                    TargetEntityId = target.Id,
+                    Type = type,
+                    ColumnPairs = [.. columnPairs],
+                }
+            );
+
+            if (duplicateModel is not null)
+            {
+                return (
+                    string.Format(
+                        Strings.Tool_RelationshipDuplicate,
+                        source.TableName,
+                        target.TableName,
+                        DescribeConstraintNames(
+                            vm.Relationships.Where(existing => existing.Id == duplicateModel.Id),
+                            DdlNames(vm)
+                        )
+                    ),
+                    false
+                );
+            }
+        }
+
+        // 空・空白だけの名前は保存された名前を外す（DDL が既定名を付ける）。前後の空白は除いて保存する（MCP のツールと同じ）
+        var storedName = string.IsNullOrWhiteSpace(newConstraintName)
+            ? null
+            : SchemaNames.ToStoredForm(newConstraintName);
+
+        if (
+            storedName is not null
+            && ConstraintNames.IsForeignKeyNameTaken(
+                vm.ToDiagramModel(),
+                storedName,
+                relationship.Id,
+                vm.CurrentIdentifierLimit()
+            )
+        )
+        {
+            return (
+                string.Format(Strings.Tool_RelationshipNewConstraintNameTaken, storedName),
+                false
+            );
+        }
+
+        vm.ApplyRelationshipRedefinition(
+            relationship,
+            new RelationshipRedefinition(
+                type,
+                columnPairs,
+                newConstraintName is null ? relationship.ConstraintName : storedName,
+                manyToMany
+                    ? ForeignKeyReferentialAction.NoAction
+                    : onDelete ?? relationship.OnDelete,
+                manyToMany
+                    ? ForeignKeyReferentialAction.NoAction
+                    : onUpdate ?? relationship.OnUpdate,
+                isLogical ?? relationship.IsLogical,
+                excludeFromGraphSave ?? relationship.ExcludeFromGraphSave
+            )
+        );
+
+        var changed = new List<string>();
+        AddChangedField(changed, typeText is not null, Strings.Tool_Field_RelationshipType);
+        AddChangedField(changed, columnsGiven, Strings.Tool_Field_ColumnPairs);
+        AddChangedField(changed, onDeleteText is not null, Strings.Tool_Field_OnDelete);
+        AddChangedField(changed, onUpdateText is not null, Strings.Tool_Field_OnUpdate);
+        AddChangedField(changed, isLogical is not null, Strings.Tool_Field_Logical);
+        AddChangedField(
+            changed,
+            excludeFromGraphSave is not null,
+            Strings.Tool_Field_ExcludeFromGraphSave
+        );
+        AddChangedField(changed, newConstraintName is not null, Strings.Tool_Field_ConstraintName);
+
+        return (
+            string.Format(
+                Strings.Tool_RelationshipUpdated,
+                source.TableName,
+                target.TableName,
+                string.Join(Strings.Tool_ListSeparator, changed),
+                ToolResponseText.DescribeRelationshipName(
+                    relationship.ConstraintName,
+                    DdlNames(vm).GetValueOrDefault(relationship.Id)
+                )
+            ),
+            true
+        );
+    }
+
+    /// <summary>与えた引数の項目名を、応答の「変えた項目」の並びへ足す</summary>
+    private static void AddChangedField(List<string> changed, bool given, string field)
+    {
+        if (given)
+        {
+            changed.Add(field);
+        }
+    }
+
+    /// <summary>列名配列の引数（<c>source_columns</c>・<c>target_columns</c>）が与えられたか（null は省略と同じ）</summary>
+    private static bool IsColumnArgumentGiven(JsonElement args, string propertyName)
+    {
+        var (names, error) = GetColumnNames(args, propertyName);
+
+        return names is not null || error is not null;
+    }
+
+    /// <summary>参照アクションの引数を読む（省略は null・読めない値はエラー文。MCP のツールと同じ規則）</summary>
+    /// <param name="args">ツール引数</param>
+    /// <param name="propertyName">引数の名前（<c>on_delete</c> か <c>on_update</c>）</param>
+    private static (ForeignKeyReferentialAction? Action, string? Error) ParseReferentialAction(
+        JsonElement args,
+        string propertyName
+    )
+    {
+        if (GetString(args, propertyName) is not { } text)
+        {
+            return (null, null);
+        }
+
+        return ForeignKeyReferentialActionHelper.TryParse(text, out var action)
+            ? (action, null)
+            : (
+                null,
+                string.Format(
+                    Strings.Tool_ReferentialActionInvalid,
+                    propertyName,
+                    text,
+                    string.Join(", ", ErDiagramToolCatalog.ReferentialActionValues)
+                )
+            );
+    }
+
+    /// <summary>指定した参照アクションに NO ACTION でないものがあるか（省略は数えない）</summary>
+    private static bool HasActionOtherThanNoAction(
+        ForeignKeyReferentialAction? onDelete,
+        ForeignKeyReferentialAction? onUpdate
+    ) =>
+        onDelete is { } deleteAction && deleteAction != ForeignKeyReferentialAction.NoAction
+        || onUpdate is { } updateAction && updateAction != ForeignKeyReferentialAction.NoAction;
+
+    /// <summary>
+    /// <c>source_table</c>・<c>target_table</c>・任意の <c>constraint_name</c> で指したリレーションを 1 つ探す
+    /// （<c>remove_relationship</c> と <c>set_relationship_property</c> が共有する。MCP のツールと同じ規則）
+    /// </summary>
+    /// <returns>見つけたリレーション。見つからない・複数が一致するときはエラー文</returns>
+    /// <remarks>
+    /// 無指定で複数一致したときは黙って先頭を選ばず、候補の制約名を挙げてエラーにする。
+    /// 名前を持たないリレーションは、DDL が付ける名前で選べる
+    /// </remarks>
+    private static (RelationshipViewModel? Relationship, string? Error) FindRelationship(
+        JsonElement args,
+        MainViewModel vm,
+        string sourceTable,
+        string targetTable
+    )
+    {
         var ddlNames = DdlNames(vm);
         var matches = vm
             .Relationships.Where(r =>
@@ -996,8 +1325,8 @@ public static class ErDiagramDynamicTools
         if (matches.Count == 0)
         {
             return (
-                string.Format(Strings.Tool_RelationshipNotFound, sourceTable, targetTable),
-                false
+                null,
+                string.Format(Strings.Tool_RelationshipNotFound, sourceTable, targetTable)
             );
         }
 
@@ -1012,14 +1341,14 @@ public static class ErDiagramDynamicTools
             if (byName.Count == 0)
             {
                 return (
+                    null,
                     string.Format(
                         Strings.Tool_RelationshipConstraintNotFound,
                         sourceTable,
                         targetTable,
                         constraintName,
                         DescribeConstraintNames(matches, ddlNames)
-                    ),
-                    false
+                    )
                 );
             }
 
@@ -1029,18 +1358,17 @@ public static class ErDiagramDynamicTools
         if (matches.Count > 1)
         {
             return (
+                null,
                 string.Format(
                     Strings.Tool_RelationshipAmbiguous,
                     sourceTable,
                     targetTable,
                     DescribeConstraintNames(matches, ddlNames)
-                ),
-                false
+                )
             );
         }
 
-        vm.UndoRedo.Execute(new UndoRedo.RemoveRelationshipCommand(vm, matches[0]));
-        return (string.Format(Strings.Tool_RelationshipRemoved, sourceTable, targetTable), true);
+        return (matches[0], null);
     }
 
     /// <summary>候補リレーションの制約名を列挙する（書き方は <see cref="DescribeName"/>）</summary>
@@ -1115,8 +1443,8 @@ public static class ErDiagramDynamicTools
     /// <remarks>
     /// 照合キーは (テーブル, 列集合) で、列の順序・大文字小文字は問わない（UNIQUE の意味論が列の並びに
     /// 依存しないため）。既存が見つかった場合は同じ制約を再定義する（<c>set_query</c> と同じ upsert 流儀）。
-    /// 名前・論理の印の片方だけの変更は変更追跡が、両方の変更は <see cref="MainViewModel.ApplyUniqueConstraintNameAndLogical"/> が
-    /// 1 履歴で、構成列の差し替えは専用コマンドが履歴化する（名前と構成列を両方変えると 2 履歴）
+    /// 再定義の名前・論理の印・構成列の並びは <see cref="MainViewModel.ApplyUniqueConstraintRedefinition"/> が、
+    /// 変わる面の数に依らず 1 回の呼び出しを 1 履歴で当てる
     /// </remarks>
     private static (string, bool) SetUniqueConstraint(JsonElement args, MainViewModel vm)
     {
@@ -1168,30 +1496,13 @@ public static class ErDiagramDynamicTools
 
         if (existing is not null)
         {
-            var logical = isLogical ?? existing.IsLogical;
-
-            // 名前と印の両方が変わるなら 1 履歴にまとめ、片方だけなら代入を変更追跡が 1 履歴で記録する
-            if (existing.Name != normalizedName && existing.IsLogical != logical)
-            {
-                vm.ApplyUniqueConstraintNameAndLogical(existing, normalizedName, logical);
-            }
-            else
-            {
-                existing.Name = normalizedName;
-                existing.IsLogical = logical;
-            }
-
-            // 列集合が同じでも宣言順は指定に合わせる（順序が変わらないなら履歴を積まない）
-            if (!existing.ColumnIds.SequenceEqual(columnIds))
-            {
-                vm.UndoRedo.Execute(
-                    new UndoRedo.ChangeUniqueConstraintColumnsCommand(
-                        existing,
-                        existing.ColumnIds.ToList(),
-                        columnIds
-                    )
-                );
-            }
+            // 名前・印・宣言順（列集合が同じでも指定に合わせる）を、変わる面の数に依らず 1 履歴で当てる
+            vm.ApplyUniqueConstraintRedefinition(
+                existing,
+                normalizedName,
+                isLogical ?? existing.IsLogical,
+                columnIds
+            );
 
             return (
                 string.Format(Strings.Tool_UniqueConstraintUpdated, entity.TableName, columnText),

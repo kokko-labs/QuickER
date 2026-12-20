@@ -24,6 +24,15 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Each table gets a read-only interface `I{Name}Columns`** — When edit models are generated, both the entity and the edit model implement it, so a rule written once against the columns serves the stored row and the screen.
 - **The code generation guide draws the generated base classes as class diagrams** — Value objects, entities with edit models and mappers, and repositories are shown as Mermaid diagrams in place of the text tree. A test checks every arrow and name against the runtime and generated types.
 
+#### Diagram editing
+
+- **Diagram edits that break a named query's include now name it** — When removing a relationship, changing its type, changing a primary key or a similar edit leaves an include with no path, the GUI names it on the status bar and the MCP and built-in chat tools name it in a note in the response, per query. The queries are not rewritten
+
+#### AI chat & MCP
+
+- **The tool `set_relationship_property` changes an existing relationship** — It changes only the given type, column pairs, referential actions, two flags and constraint name, with the same checks as `add_relationship`, and in the GUI one Undo reverts it. When column pairs are cleared, the hint now points to this tool instead of recreating the relationship
+- **`add_relationship` takes ON DELETE and ON UPDATE** — Pass them in `on_delete` and `on_update`; an omitted one is NO ACTION
+
 #### Bidirectional sync
 
 - **Your own triggers on a synced table can tell the engine's writes apart** — The column `applying` of `quicker_sync_state` is a contract: it is 1 only while a sync or refresh applies rows and during `WriteUntrackedAsync`. Add `WHEN (SELECT applying FROM quicker_sync_state) = 0` to fire a trigger for device writes only.
@@ -34,6 +43,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **`BulkInsertAsync` on SQL Server now fires insert triggers** — SqlBulkCopy runs with `FireTriggers`, so the table's insert triggers run as they do for `InsertAsync`. A trigger fires once for the whole bulk statement, not once per row.
 
+#### AI chat & MCP
+
+- **`get_diagram_summary` shows referential actions other than NO ACTION** — They follow the column pairs on the relationship line, like `, on delete CASCADE` or `, on update SET NULL`
+
 ### Fixed
 
 #### Generated code
@@ -41,6 +54,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **QuickER repositories can write to SQL Server tables that have triggers** — The new version is read back with a SELECT in the same transaction instead of an `OUTPUT` clause, and the row count comes from `@@ROWCOUNT`, so the write is no longer refused with Msg 334 and rows written by triggers are not counted.
 - **EF Core repositories can write to SQL Server tables that have triggers** — The generated DbContext turns off the `OUTPUT` clause, and `SqlServerRowCountInterceptor` reads the counts of `ExecuteDeleteAsync` and `ExecuteUpdateAsync` from `@@ROWCOUNT`. If you configure the DbContext without `AddGeneratedEfCoreRepositories`, add this interceptor too.
 - **An edit model's parent reference property raises change notifications** — Loading a different parent into the same edit model left a bound display showing the old parent. Setting a different parent edit model now raises a notification, and setting the same instance does not.
+
+#### AI chat & MCP
+
+- **One Undo reverts a built-in chat `set_unique_constraint` that changes a unique constraint's name or flag together with its column order** — It used to push two history entries, so one Undo left a half-applied shape
 
 ## [0.9.0] - 2026-12-16
 

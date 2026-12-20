@@ -663,7 +663,13 @@ namespace QuickER.Resources {
                 return ResourceManager.GetString("Status_RemovedTablesStillReferencedByQueries", resourceCulture);
             }
         }
-        
+
+        public static string Status_QueryIncludesNoLongerUsable {
+            get {
+                return ResourceManager.GetString("Status_QueryIncludesNoLongerUsable", resourceCulture);
+            }
+        }
+
         public static string IdentifierLimit_Utf16CodeUnits {
             get {
                 return ResourceManager.GetString("IdentifierLimit_Utf16CodeUnits", resourceCulture);
@@ -2779,6 +2785,78 @@ namespace QuickER.Resources {
         public static string Tool_RelationshipGraphSaveExclusionManyToMany {
             get {
                 return ResourceManager.GetString("Tool_RelationshipGraphSaveExclusionManyToMany", resourceCulture);
+            }
+        }
+
+        public static string Tool_ReferentialActionInvalid {
+            get {
+                return ResourceManager.GetString("Tool_ReferentialActionInvalid", resourceCulture);
+            }
+        }
+
+        public static string Tool_ReferentialActionManyToMany {
+            get {
+                return ResourceManager.GetString("Tool_ReferentialActionManyToMany", resourceCulture);
+            }
+        }
+
+        public static string Tool_NoRelationshipPropertiesToChange {
+            get {
+                return ResourceManager.GetString("Tool_NoRelationshipPropertiesToChange", resourceCulture);
+            }
+        }
+
+        public static string Tool_RelationshipNewConstraintNameTaken {
+            get {
+                return ResourceManager.GetString("Tool_RelationshipNewConstraintNameTaken", resourceCulture);
+            }
+        }
+
+        public static string Tool_RelationshipUpdated {
+            get {
+                return ResourceManager.GetString("Tool_RelationshipUpdated", resourceCulture);
+            }
+        }
+
+        public static string Tool_Field_RelationshipType {
+            get {
+                return ResourceManager.GetString("Tool_Field_RelationshipType", resourceCulture);
+            }
+        }
+
+        public static string Tool_Field_ColumnPairs {
+            get {
+                return ResourceManager.GetString("Tool_Field_ColumnPairs", resourceCulture);
+            }
+        }
+
+        public static string Tool_Field_OnDelete {
+            get {
+                return ResourceManager.GetString("Tool_Field_OnDelete", resourceCulture);
+            }
+        }
+
+        public static string Tool_Field_OnUpdate {
+            get {
+                return ResourceManager.GetString("Tool_Field_OnUpdate", resourceCulture);
+            }
+        }
+
+        public static string Tool_Field_Logical {
+            get {
+                return ResourceManager.GetString("Tool_Field_Logical", resourceCulture);
+            }
+        }
+
+        public static string Tool_Field_ExcludeFromGraphSave {
+            get {
+                return ResourceManager.GetString("Tool_Field_ExcludeFromGraphSave", resourceCulture);
+            }
+        }
+
+        public static string Tool_Field_ConstraintName {
+            get {
+                return ResourceManager.GetString("Tool_Field_ConstraintName", resourceCulture);
             }
         }
 

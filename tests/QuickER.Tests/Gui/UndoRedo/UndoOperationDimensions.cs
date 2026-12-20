@@ -40,13 +40,15 @@ internal static class UndoOperationDimensions
         [nameof(ArrangeEntitiesCommand)] = [UndoEntry.Screen],
         [nameof(PropertyChangeCommand)] = [UndoEntry.Tracker, UndoEntry.Tool],
         // 追跡の入口は DiagramChangeTracker.PushGroupedPropertyChanges（主キーの切り替えと関係の種別の変更）。ツールの入口は
-        // set_unique_constraint の再定義が名前と論理の印を同時に変えるときの MainViewModel.ApplyUniqueConstraintNameAndLogical
+        // set_unique_constraint の再定義が名前・論理の印・構成列の並びの 2 つ以上を変えるときの
+        // MainViewModel.ApplyUniqueConstraintRedefinition と、set_relationship_property の
+        // MainViewModel.ApplyRelationshipRedefinition（種別だけか 2 つ以上の面を変えるとき）
         [nameof(SnapshotChangeCommand)] = [UndoEntry.Tracker, UndoEntry.Tool],
         [nameof(AddUniqueConstraintCommand)] = [UndoEntry.Screen, UndoEntry.Tool],
         [nameof(RemoveUniqueConstraintCommand)] = [UndoEntry.Screen, UndoEntry.Tool],
         [nameof(ChangeUniqueConstraintColumnsCommand)] = [UndoEntry.Screen, UndoEntry.Tool],
         [nameof(SetPrimaryKeyCommand)] = [UndoEntry.Screen, UndoEntry.Tool],
-        [nameof(ChangeRelationshipColumnPairsCommand)] = [UndoEntry.Screen],
+        [nameof(ChangeRelationshipColumnPairsCommand)] = [UndoEntry.Screen, UndoEntry.Tool],
         [nameof(ChangeTargetDbmsCommand)] = [UndoEntry.Screen],
     };
 

@@ -52,7 +52,7 @@ Do not use `dotnet run` here: its build output goes to stdout, which is the JSON
 
 ## Tools
 
-The server exposes 19 tools: 13 for ER diagram editing, 3 for named queries, and 3 for code generation.
+The server exposes 20 tools: 14 for ER diagram editing, 3 for named queries, and 3 for code generation.
 **Every tool requires a `file` argument** (the path to the diagram JSON, that is the GUI save format `DiagramDocument`).
 The one exception is `get_generation_config_schema`, the only information-only tool, which takes no arguments at all.
 The tables below list the other arguments, with required ones marked ✅.
@@ -72,11 +72,12 @@ The values of an enumeration such as `relationship_type` are not checked at this
 | `add_entity` | `table_name` ✅, `description` | Add a new table (no columns are created). An empty table name, or one that matches an existing table's name ignoring case, is an error |
 | `remove_entity` | `table_name` ✅ | Remove a table, along with its relationships and the named queries defined on it. The result names the removed queries. No tool brings them back, and adding a table with the same name again does not restore them (in the GUI, Undo restores the table and its queries together). Named queries on other tables whose parameters take their type from a column of the removed table are not changed: the response names each one, so fix it with `set_query` or remove it with `remove_query` |
 | `add_column` | `table_name` ✅, `column_name` ✅, `data_type` ✅, `is_primary_key`, `is_nullable`, `description` | Add a column to a table. [Details](#add_column) |
-| `remove_column` | `table_name` ✅, `column_name` ✅ | Remove a column from a table. A UNIQUE constraint that includes the column is removed together with it (a constraint is never silently narrowed to its remaining columns). A relationship that uses the column on either end loses all its column pairs, so it creates no foreign key until you recreate it: the response names each such relationship. Named queries that refer to the column are not changed: the response names each one with what refers to the column, including named queries on other tables whose parameters take their type from the column (as `table.query`), so fix it with `set_query` or remove it with `remove_query` |
+| `remove_column` | `table_name` ✅, `column_name` ✅ | Remove a column from a table. A UNIQUE constraint that includes the column is removed together with it (a constraint is never silently narrowed to its remaining columns). A relationship that uses the column on either end loses all its column pairs, so it creates no foreign key until you give it column pairs again with `set_relationship_property`: the response names each such relationship. Named queries that refer to the column are not changed: the response names each one with what refers to the column, including named queries on other tables whose parameters take their type from the column (as `table.query`), so fix it with `set_query` or remove it with `remove_query` |
 | `set_entity_property` | `table_name` ✅, `new_table_name`, `memo`, `description`, `exclude_from_sync` | Change a table's name, memo, description, or sync exclusion (specify at least one). An empty `new_table_name`, or one that matches another table's name ignoring case, is an error; changing only the letter case of the table's own name is allowed. A call that fails changes none of the given properties |
 | `set_column_property` | `table_name` ✅, `column_name` ✅, `description`, `data_type`, `is_nullable` | Change a column's description, data type, or nullability (specify at least one). [Details](#set_column_property) |
-| `add_relationship` | `source_table` ✅, `target_table` ✅, `relationship_type` ✅ (`OneToOne` / `OneToMany` / `ManyToMany`), `source_columns`, `target_columns`, `constraint_name`, `is_logical`, `exclude_from_graph_save` | Add a foreign key between two tables. [Details](#add_relationship) |
+| `add_relationship` | `source_table` ✅, `target_table` ✅, `relationship_type` ✅ (`OneToOne` / `OneToMany` / `ManyToMany`), `source_columns`, `target_columns`, `constraint_name`, `is_logical`, `exclude_from_graph_save`, `on_delete`, `on_update` | Add a foreign key between two tables. [Details](#add_relationship) |
 | `remove_relationship` | `source_table` ✅, `target_table` ✅, `constraint_name` | Remove the relationship between two tables. [Details](#remove_relationship) |
+| `set_relationship_property` | `source_table` ✅, `target_table` ✅, `constraint_name`, `relationship_type`, `source_columns`, `target_columns`, `on_delete`, `on_update`, `is_logical`, `exclude_from_graph_save`, `new_constraint_name` | Change an existing relationship. [Details](#set_relationship_property) |
 | `set_primary_key` | `table_name` ✅, `columns` ✅ (an array of column names, in key order) | Set the primary key of a table. [Details](#set_primary_key) |
 | `set_unique_constraint` | `table_name` ✅, `columns` ✅ (an array of column names, in declaration order), `name`, `is_logical` | Define or replace (upsert) a UNIQUE constraint on a table. [Details](#set_unique_constraint) |
 | `remove_unique_constraint` | `table_name` ✅, `columns` ✅ | Remove a UNIQUE constraint, identified by its set of columns (order and letter case do not matter). Fails if the table has no constraint over exactly those columns |
@@ -85,6 +86,7 @@ The values of an enumeration such as `relationship_type` are not checked at this
 
 The first line names the target DBMS (`Target DBMS: sqlserver`).
 Each relationship line shows its column pairs and constraint name (`Customer → Order (OneToMany, FK: (CustomerId → CustomerId)) [FK_Order_Customer]`), so a composite foreign key is listed with every pair in declaration order.
+A referential action other than `NO ACTION` adds `, on delete …` or `, on update …` after the column pairs (`Customer → Order (OneToMany, FK: (CustomerId → CustomerId), on delete CASCADE) [FK_Order_Customer]`).
 A logical relationship adds `, logical` and a relationship excluded from graph save adds `, no-graph-save` inside the parentheses.
 A table excluded from sync adds ` (no-sync)` after its heading line (`[table name]`).
 When a composite primary key's own column order differs from the table's column order, the entity block adds a `Primary key order: …` line (omitted when the two agree).
@@ -128,7 +130,12 @@ Names of logical constraints still count as taken, so another constraint cannot 
 
 Give `exclude_from_graph_save` = `true` to leave the child table out of graph saves: the generated C# code still loads the children with `Include`, but graph save, `IncludeGraph()` and cascade delete neither write nor delete them (see [Children the graph save does not follow](code-generation.md#children-the-graph-save-does-not-follow)).
 A `ManyToMany` relationship generates no navigation, so `exclude_from_graph_save` = `true` is an error for it.
-No tool changes the flag of an existing relationship: remove the relationship and add it again.
+
+`on_delete` and `on_update` set the referential actions (`NO ACTION`, `CASCADE`, `SET NULL` or `SET DEFAULT`, matched ignoring case, spaces, `_` and `-`); an omitted one is `NO ACTION`.
+A `ManyToMany` relationship has no foreign key for them to act on, so any other value is an error for it.
+The generated DDL writes an action only where the dialect supports it, as for a relationship made in the GUI (see [Referential actions](database.md#referential-actions)).
+
+To change a relationship later, use `set_relationship_property` instead of removing and adding it again: removing it makes the named queries that include it unusable.
 
 #### `remove_relationship`
 
@@ -140,6 +147,23 @@ A relationship that has no stored name and defines no foreign key (many-to-many,
 
 A child column that no longer belongs to any relationship loses its foreign key marker, as in the GUI; the same happens when `remove_entity` or `remove_column` takes a relationship away.
 A marker on a column that belongs to no relationship, such as one set by a DB import, is kept.
+
+#### `set_relationship_property`
+
+Changes only the properties you give, and keeps the others; a call that gives none of them is an error.
+The relationship is picked as in `remove_relationship`: by `source_table` and `target_table`, and by `constraint_name` (the stored name, or the name the generated DDL gives it) when several run in the same direction between the same tables.
+
+- `relationship_type`: changing it to `ManyToMany` also clears the column pairs and sets both referential actions to `NO ACTION`, as in the GUI.
+- `source_columns` and `target_columns`: the new column pairs, given as in `add_relationship` (both arrays are needed).
+  The new child columns get the foreign key marker, and a column that is no longer a child column of any relationship loses it.
+- `on_delete` and `on_update`: as in `add_relationship`.
+- `is_logical` and `exclude_from_graph_save`: as in `add_relationship`.
+- `new_constraint_name`: the new name.
+  An empty or blank value removes the stored name, so the generated DDL gives the default name.
+
+The checks are those of `add_relationship`: `exclude_from_graph_save` = `true` and a referential action other than `NO ACTION` are errors for a `ManyToMany` relationship, a change that makes the relationship the same foreign key as another one between the same tables is an error, and so is a new name already used by another constraint.
+A call that fails changes nothing.
+In the GUI, one call is one step that a single Undo reverts.
 
 #### `set_primary_key`
 
@@ -207,6 +231,7 @@ Entities and columns are referenced by name and resolved when the tool runs.
   `table` names a table directly related to this one: a parent table loads the parent reference, and a child table loads the child collection (or the single child of a one-to-one relationship).
   A self-referencing relationship has only the child end, so naming this table itself loads its children.
   Give `constraint_name` when two or more relationships connect the same two tables.
+  When a tool call that changes the diagram makes a usable include unusable (removing the relationship or table it follows, removing a column of its column pair, giving the table it reaches a primary key that is not a single column, and so on), the include is not changed and the end of the response names the query, the include and the reason (fix it with `set_query`).
 - `include_graph`: a boolean; when true, the generated method also loads the aggregate that graph save writes, down to the grandchildren, and `includes` adds to it (see [Navigations loaded with a named query](code-generation.md#navigations-loaded-with-a-named-query)).
   It is allowed only with `returns` = `list` or `single` and `implementation` = `dsl`.
   `list_queries` shows `include graph: yes` for such a query.
