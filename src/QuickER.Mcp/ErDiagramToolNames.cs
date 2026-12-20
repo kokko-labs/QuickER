@@ -1,6 +1,6 @@
 namespace QuickER.Mcp;
 
-/// <summary>ER 図操作ツール（<see cref="ErDiagramToolCatalog"/> の 15 ツール）の名前の正本</summary>
+/// <summary>ER 図操作ツール（<see cref="ErDiagramToolCatalog"/> の 16 ツール）の名前の正本</summary>
 /// <remarks>
 /// カタログ（公開する名前）と、ツールを振り分ける側（MCP のファイルホスト・内蔵チャットのアダプタ）が同じ定数を読む
 /// （名前がずれると、公開しているツールが Unsupported tool を返す）。GUI のツール実行（<c>ErDiagramDynamicTools</c>）は
@@ -34,6 +34,9 @@ public static class ErDiagramToolNames
 
     /// <summary>リレーションの削除</summary>
     public const string RemoveRelationship = "remove_relationship";
+
+    /// <summary>リレーションのプロパティの変更</summary>
+    public const string SetRelationshipProperty = "set_relationship_property";
 
     /// <summary>主キーの設定</summary>
     public const string SetPrimaryKey = "set_primary_key";

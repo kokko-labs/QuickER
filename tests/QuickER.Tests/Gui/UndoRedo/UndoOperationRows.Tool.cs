@@ -18,13 +18,14 @@ internal static partial class UndoOperationRows
     /// （add_entity・remove_entity・add_column・remove_column・add_relationship・remove_relationship・set_unique_constraint・
     /// remove_unique_constraint）、<c>vm.ApplyPrimaryKey</c>（set_primary_key＝<c>MainViewModel.cs</c> の <c>SetPrimaryKeyCommand</c>）と、
     /// 追跡対象のプロパティの代入（set_entity_property・set_column_property と、set_unique_constraint の再定義が名前・論理の印の
-    /// 片方だけを変えるとき＝<c>DiagramChangeTracker</c> の <c>PropertyChangeCommand</c>）から読む。
+    /// どれか 1 つだけを変えるとき＝<c>DiagramChangeTracker</c> の <c>PropertyChangeCommand</c>）から読む。
     /// 結果の文言は 2 ホストの表（<c>ToolScenarioTests</c>）が見るので、ここは成否と履歴だけを見る。
     /// </para>
     /// <para>
-    /// ツールが <see cref="SnapshotChangeCommand"/> を積むのは、set_unique_constraint の再定義が名前と論理の印を両方変えるとき
-    /// （<c>MainViewModel.ApplyUniqueConstraintNameAndLogical</c>）だけ（set_primary_key は <c>SetPrimaryKeyCommand</c> が
-    /// 追跡を止めて適用し、関係の種別を変えるツールは無い）。
+    /// ツールが <see cref="SnapshotChangeCommand"/> を積むのは、set_unique_constraint の再定義が名前・論理の印・構成列の並びの
+    /// 2 つ以上を変えるとき（<c>MainViewModel.ApplyUniqueConstraintRedefinition</c>）と、set_relationship_property が種別だけか
+    /// 2 つ以上の面を変えるとき（<c>MainViewModel.ApplyRelationshipRedefinition</c>。行は <see cref="ToolSetRelationshipRows"/>）
+    /// （set_primary_key は <c>SetPrimaryKeyCommand</c> が追跡を止めて適用する）。
     /// </para>
     /// </remarks>
     private static IEnumerable<UndoRow> ToolRows()
@@ -464,6 +465,57 @@ internal static partial class UndoOperationRows
                     constraint.IsLogical.Should().BeFalse();
                 }
             );
+
+        // 同じ列集合の再定義が列の並びとほかの面（名前・論理の印）を一緒に変えるなら、変える面の数に依らず
+        // SnapshotChangeCommand の 1 履歴（並びだけ・名前だけ・印だけ・名前と印の行は上）
+        foreach (
+            var (shape, name, logical) in new (string Shape, string? Name, bool Logical)[]
+            {
+                ("name-and-order", "UQ_Parent_Renamed", false),
+                ("logical-flag-and-order", null, true),
+                ("name-logical-flag-and-order", "UQ_Parent_Logical", true),
+            }
+        )
+        {
+            yield return Row(
+                    $"tool-set-unique-constraint-upsert-{shape}-push-one-snapshot",
+                    $"ツール set_unique_constraint の同じ列集合の再定義が列の並びと{(name is null ? "" : "名前")}{(name is not null && logical ? "と" : "")}{(logical ? "論理の印" : "")}を一緒に変えるなら SnapshotChangeCommand を 1 件積み、Undo 1 回で全部が戻る"
+                )
+                .Diagram(ToolDiagram)
+                .Operate(
+                    UndoEntry.Tool,
+                    $"set_unique_constraint（Parent の Code, Name を Name, Code の順へ・{shape}）",
+                    vm =>
+                        CallTool(
+                            vm,
+                            "set_unique_constraint",
+                            UniqueConstraintArgs(["Name", "Code"], name, logical ? true : null)
+                        )
+                )
+                .Commands(typeof(SnapshotChangeCommand))
+                .Check(
+                    UndoStage.Operated,
+                    "名前・印・構成列の並びが変わる",
+                    vm =>
+                    {
+                        var constraint = TableNamed(vm, "Parent").UniqueConstraints.Single();
+                        constraint.Name.Should().Be(name ?? string.Empty);
+                        constraint.IsLogical.Should().Be(logical);
+                        ConstraintColumnNames(vm).Should().Equal("Name", "Code");
+                    }
+                )
+                .Check(
+                    UndoStage.Undone,
+                    "名前の無い本物の制約の Code, Name の順へ戻る",
+                    vm =>
+                    {
+                        var constraint = TableNamed(vm, "Parent").UniqueConstraints.Single();
+                        constraint.Name.Should().BeEmpty();
+                        constraint.IsLogical.Should().BeFalse();
+                        ConstraintColumnNames(vm).Should().Equal("Code", "Name");
+                    }
+                );
+        }
 
         yield return Row(
                 "tool-add-relationship-logical-pushes-add-relationship-command",

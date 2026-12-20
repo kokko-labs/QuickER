@@ -24,6 +24,15 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **テーブルごとに読み取り専用のインターフェイス `I{Name}Columns` が出るようになりました** — EditModel を生成するとき Entity と EditModel の両方が実装するので、列に対して 1 回書いた規則を保存先の行と画面の両方へ渡せます
 - **コード生成の docs で、生成される基底クラスをクラス図で示すようにしました** — 値オブジェクト、Entity と EditModel と Mapper、Repository の継承と実装を、文字の木に代えて Mermaid の図で描きます。図の矢印と名前は、テストがランタイムと生成コードの型と照らします
 
+#### 図の編集
+
+- **図の編集で使えなくなった名前付きクエリの Include を知らせるようになりました** — リレーションの削除・種別の変更・主キーの変更などで辿れなくなった Include を、GUI はステータスバーで、MCP と内蔵チャットのツールは応答の注意文でクエリごとに名指しします。クエリは書き換えません
+
+#### AI チャット・MCP
+
+- **ツール `set_relationship_property` で既存のリレーションを変えられるようになりました** — 種別・列ペア・参照アクション・2 つの印・制約名のうち渡したものだけを `add_relationship` と同じ検査で変え、GUI では 1 回の Undo で戻ります。列ペアが外れたときの案内も、作り直しでなくこのツールを勧めます
+- **`add_relationship` で ON DELETE・ON UPDATE を指定できるようになりました** — 引数 `on_delete`・`on_update` で渡し、省くと NO ACTION です
+
 #### 双方向同期
 
 - **同期するテーブルの利用者のトリガーが、エンジンの書き込みを見分けられるようになりました** — `quicker_sync_state` の列 `applying` は、同期・洗い替えの適用と `WriteUntrackedAsync` の間だけ 1 になる契約です。`WHEN (SELECT applying FROM quicker_sync_state) = 0` で端末の書き込みにだけ動かせます
@@ -34,6 +43,10 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 - **SQL Server の `BulkInsertAsync` が挿入のトリガーを動かすようになりました** — SqlBulkCopy に `FireTriggers` を付け、`InsertAsync` と同じくトリガーが動きます。トリガーは行ごとでなく一括の 1 回の文に対して 1 回動きます
 
+#### AI チャット・MCP
+
+- **`get_diagram_summary` が NO ACTION でない参照アクションを書くようになりました** — リレーションの行の列ペアの後ろに `, on delete CASCADE`・`, on update SET NULL` のように続けます
+
 ### Fixed
 
 #### 生成コード
@@ -41,6 +54,10 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **トリガーのある SQL Server のテーブルへ QuickER 版 Repository で書けるようになりました** — 版を `OUTPUT` 句でなく同じトランザクションの SELECT で読み戻し、影響行数を `@@ROWCOUNT` で読むので、Msg 334 で断られず、トリガーの書いた行を件数に数えません
 - **トリガーのある SQL Server のテーブルへ EF Core 版 Repository で書けるようになりました** — 生成 DbContext は `OUTPUT` 句を使わず、一括削除・一括更新の件数は `SqlServerRowCountInterceptor` が `@@ROWCOUNT` で読みます。`AddGeneratedEfCoreRepositories` を通さない構成では、このインターセプターも足します
 - **EditModel の親参照のプロパティが変更を通知するようになりました** — 同じ EditModel へ別の親を読み直すと、結んだ表示が古い親のまま残っていました。違う親の EditModel が入ると通知し、同じインスタンスなら通知しません
+
+#### AI チャット・MCP
+
+- **内蔵チャットの `set_unique_constraint` で既存の一意制約の名前や印と構成列の並びを一度に変えると、1 回の Undo で戻るようになりました** — これまでは履歴が 2 件積まれ、1 回の Undo で途中の形が残りました
 
 ## [0.9.0] - 2026-12-16
 

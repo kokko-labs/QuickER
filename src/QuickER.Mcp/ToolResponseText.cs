@@ -62,6 +62,20 @@ public static class ToolResponseText
         : defaultName is not null ? $"{defaultName} (default name)"
         : "(unnamed)";
 
+    /// <summary>要約のリレーションの行に足す参照アクションの英語の表記（NO ACTION の句は書かない・どちらも NO ACTION なら空）</summary>
+    /// <param name="onDelete">ON DELETE の SQL の表記（<c>CASCADE</c> など）</param>
+    /// <param name="onUpdate">ON UPDATE の SQL の表記</param>
+    /// <remarks>
+    /// 両ホストの <c>get_diagram_summary</c> が列ペアの後ろ・<c>logical</c> の前に書く（<c>, on delete CASCADE, on update SET NULL</c>）。
+    /// 書かないと、エージェントは <c>add_relationship</c>・<c>set_relationship_property</c> で付けた参照アクションを確かめられない
+    /// </remarks>
+    public static string DescribeReferentialActions(string onDelete, string onUpdate) =>
+        (onDelete == NoActionText ? string.Empty : $", on delete {onDelete}")
+        + (onUpdate == NoActionText ? string.Empty : $", on update {onUpdate}");
+
+    /// <summary>参照アクションの既定（NO ACTION）の SQL の表記</summary>
+    private const string NoActionText = "NO ACTION";
+
     /// <summary>
     /// 列の削除で列ペアをすべてクリアしたリレーションを名指しする英語の 1 文（クリアしたものが無ければ null）
     /// </summary>
@@ -79,5 +93,5 @@ public static class ToolResponseText
     ) =>
         relationshipNames.Count == 0
             ? null
-            : $"Cleared all column pairs of the relationships that used the removed column '{columnName}' of table '{tableName}': {string.Join(", ", relationshipNames)}. They create no foreign key; recreate them with remove_relationship and add_relationship.";
+            : $"Cleared all column pairs of the relationships that used the removed column '{columnName}' of table '{tableName}': {string.Join(", ", relationshipNames)}. They create no foreign key; give them column pairs again with set_relationship_property.";
 }

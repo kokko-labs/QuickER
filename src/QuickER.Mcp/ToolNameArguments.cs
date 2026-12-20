@@ -27,6 +27,7 @@ public static class ToolNameArguments
             ErDiagramToolNames.AddColumn => ["column_name", "data_type"],
             ErDiagramToolNames.SetColumnProperty => ["data_type"],
             ErDiagramToolNames.AddRelationship => ["constraint_name"],
+            ErDiagramToolNames.SetRelationshipProperty => ["new_constraint_name"],
             ErDiagramToolNames.SetUniqueConstraint => ["name"],
             ErDiagramToolNames.SetQuery => ["query_name"],
             _ => None,

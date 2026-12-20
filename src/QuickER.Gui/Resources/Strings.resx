@@ -326,6 +326,9 @@
   <data name="Status_RemovedTablesStillReferencedByQueries" xml:space="preserve">
     <value>Tables {0} are gone, and named queries on other tables still take parameter types from their columns: {1}. Fix them in the query definitions.</value>
   </data>
+  <data name="Status_QueryIncludesNoLongerUsable" xml:space="preserve">
+    <value>Named queries can no longer use some of their includes: {0}. Fix them in the query definitions.</value>
+  </data>
   <data name="IdentifierLimit_Utf16CodeUnits" xml:space="preserve">
     <value>{0} UTF-16 code units</value>
   </data>
@@ -1300,13 +1303,13 @@
     <value>Added relationship '{0}' → '{1}' (constraint name: {2}).</value>
   </data>
   <data name="Tool_RelationshipPairsIncomplete" xml:space="preserve">
-    <value>Note: only {0} of the {1} primary key columns of '{2}' could be paired with a column of '{3}', so the generated DDL has no FOREIGN KEY or an incomplete one for this relationship. To fix it, remove the relationship and add it again with source_columns and target_columns.</value>
+    <value>Note: only {0} of the {1} primary key columns of '{2}' could be paired with a column of '{3}', so the generated DDL has no FOREIGN KEY or an incomplete one for this relationship. To fix it, give the column pairs with set_relationship_property (source_columns and target_columns).</value>
   </data>
   <data name="Tool_RelationshipParentHasNoKey" xml:space="preserve">
-    <value>Note: table '{0}' has no primary key, so no column pairs were inferred and the generated DDL has no FOREIGN KEY for this relationship. To fix it, remove the relationship and add it again with source_columns and target_columns.</value>
+    <value>Note: table '{0}' has no primary key, so no column pairs were inferred and the generated DDL has no FOREIGN KEY for this relationship. To fix it, give the column pairs with set_relationship_property (source_columns and target_columns).</value>
   </data>
   <data name="Tool_RelationshipParentColumnsNotKey" xml:space="preserve">
-    <value>Note: the columns {0} of '{1}' are neither its primary key nor one of its unique constraints, so most databases reject this FOREIGN KEY when the generated DDL is applied (MySQL accepts it if the columns are indexed). To fix it, remove the relationship and add it again with source_columns naming the primary key or a unique constraint's columns, or add a unique constraint over these columns.</value>
+    <value>Note: the columns {0} of '{1}' are neither its primary key nor one of its unique constraints, so most databases reject this FOREIGN KEY when the generated DDL is applied (MySQL accepts it if the columns are indexed). To fix it, change source_columns with set_relationship_property to the primary key or a unique constraint's columns, or add a unique constraint over these columns.</value>
   </data>
   <data name="Tool_RelationshipNotFound" xml:space="preserve">
     <value>Relationship '{0}' → '{1}' not found.</value>
@@ -1358,6 +1361,42 @@
   </data>
   <data name="Tool_RelationshipGraphSaveExclusionManyToMany" xml:space="preserve">
     <value>exclude_from_graph_save cannot be true for a ManyToMany relationship (a ManyToMany relationship generates no navigation for graph save to follow).</value>
+  </data>
+  <data name="Tool_ReferentialActionInvalid" xml:space="preserve">
+    <value>Invalid {0} '{1}'. Must be one of: {2}.</value>
+  </data>
+  <data name="Tool_ReferentialActionManyToMany" xml:space="preserve">
+    <value>on_delete and on_update must be NO ACTION for a ManyToMany relationship (a ManyToMany relationship has no foreign key for them to act on).</value>
+  </data>
+  <data name="Tool_NoRelationshipPropertiesToChange" xml:space="preserve">
+    <value>No properties specified to change. Specify at least one of relationship_type, source_columns and target_columns, on_delete, on_update, is_logical, exclude_from_graph_save, or new_constraint_name.</value>
+  </data>
+  <data name="Tool_RelationshipNewConstraintNameTaken" xml:space="preserve">
+    <value>The constraint name '{0}' is already used in this diagram (constraint names must be unique across foreign keys, primary keys and unique constraints, ignoring case). Choose another name, or give an empty new_constraint_name to remove the stored name.</value>
+  </data>
+  <data name="Tool_RelationshipUpdated" xml:space="preserve">
+    <value>Updated {2} of relationship '{0}' → '{1}' (constraint name: {3}).</value>
+  </data>
+  <data name="Tool_Field_RelationshipType" xml:space="preserve">
+    <value>relationship type</value>
+  </data>
+  <data name="Tool_Field_ColumnPairs" xml:space="preserve">
+    <value>column pairs</value>
+  </data>
+  <data name="Tool_Field_OnDelete" xml:space="preserve">
+    <value>on delete</value>
+  </data>
+  <data name="Tool_Field_OnUpdate" xml:space="preserve">
+    <value>on update</value>
+  </data>
+  <data name="Tool_Field_Logical" xml:space="preserve">
+    <value>logical</value>
+  </data>
+  <data name="Tool_Field_ExcludeFromGraphSave" xml:space="preserve">
+    <value>exclude from graph save</value>
+  </data>
+  <data name="Tool_Field_ConstraintName" xml:space="preserve">
+    <value>constraint name</value>
   </data>
   <data name="Tool_RelationshipDuplicate" xml:space="preserve">
     <value>A relationship '{0}' → '{1}' over the same column pairs already exists (constraint name: {2}). The same foreign key can be defined only once.</value>

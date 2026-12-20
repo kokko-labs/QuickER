@@ -12,7 +12,7 @@ using GuiStrings = QuickER.Resources.Strings;
 namespace QuickER.Tests.AI.Chat;
 
 /// <summary>
-/// 内蔵チャットのツール実行（<see cref="ErDiagramHostChatAdapter"/> 経由で GUI の図を操作する 15 ツール）へ、
+/// 内蔵チャットのツール実行（<see cref="ErDiagramHostChatAdapter"/> 経由で GUI の図を操作する 16 ツール）へ、
 /// 形の崩れた引数を総当たりで流す
 /// </summary>
 /// <remarks>

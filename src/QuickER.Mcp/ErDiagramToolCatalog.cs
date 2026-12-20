@@ -4,8 +4,8 @@ namespace QuickER.Mcp;
 
 /// <summary>
 /// ER 図操作ツールの定義（スキーマ）の正本。エンティティ・カラム・リレーションの追加／削除／変更・
-/// 主キーの定義・一意制約の定義／削除・図の要約取得（12 ツール）に加え、名前付きクエリの定義／一覧／削除（set_query /
-/// list_queries / remove_query）を含む 15 ツールを、外部 AI エージェント向けの中立言語（英語）で記述する
+/// 主キーの定義・一意制約の定義／削除・図の要約取得（13 ツール）に加え、名前付きクエリの定義／一覧／削除（set_query /
+/// list_queries / remove_query）を含む 16 ツールを、外部 AI エージェント向けの中立言語（英語）で記述する
 /// </summary>
 /// <remarks>
 /// 実行（VM 操作）は app 側が担う。各 LLM SDK 形式（OpenAI / Anthropic）への変換は
@@ -28,9 +28,25 @@ public static class ErDiagramToolCatalog
         + "- Add foreign key columns with is_primary_key=false (usually is_nullable=false), then define the reference with add_relationship, giving source_columns and target_columns explicitly. The two arrays are parallel and must have the same length; a single entry each is the usual single-column foreign key, and two or more entries define a composite foreign key. Add foreign keys with different roles as separate relationships.\n"
         + "- Unique constraints: set_unique_constraint is an upsert keyed by (table_name, set of columns); the primary key already enforces uniqueness of its own columns, so add one only for other columns or column combinations that must be unique.\n"
         + "- Logical constraints: is_logical=true on add_relationship or set_unique_constraint defines a foreign key or unique constraint that the diagram and the generated C# code treat as real, but that the generated DDL and schema sync never create in the database.\n"
+        + "- To change an existing relationship (type, column pairs, ON DELETE / ON UPDATE, logical, graph save, constraint name), use set_relationship_property instead of removing and adding it again: a re-added relationship is a new one, and named queries that include the old one stop working.\n"
         + "- Named queries: set_query is an upsert keyed by (table_name, query_name); definitions are validated before saving.\n"
         + "- Before writing a generation config for generate_csharp, call get_generation_config_schema to discover the available keys.\n"
         + "- When a tool returns an error, follow the message to correct the call and retry.";
+
+    /// <summary>参照アクションの引数（<c>on_delete</c>・<c>on_update</c>）のスキーマの値の一覧</summary>
+    /// <remarks>
+    /// このプロジェクトは Model を参照しないので、Model の参照アクションの SQL の表記（<c>ToSqlText</c>）を書き写す。
+    /// 2 つのホストは大文字小文字・空白・<c>_</c>・<c>-</c> のゆれを Model の <c>ForeignKeyReferentialActionHelper.TryParse</c> で読む。
+    /// 一覧と Model の表記の一致は <c>McpToolStructureGuardTests</c> が見る
+    /// </remarks>
+    public static IReadOnlyList<string> ReferentialActionValues { get; } =
+    ["NO ACTION", "CASCADE", "SET NULL", "SET DEFAULT"];
+
+    /// <summary>参照アクションの引数の説明文</summary>
+    /// <param name="clause">句の名前（<c>ON DELETE</c> か <c>ON UPDATE</c>）</param>
+    /// <param name="presence">省略のときの扱い（括弧の中に書く文）</param>
+    private static string ReferentialActionDescription(string clause, string presence) =>
+        $"Referential action of the foreign key's {clause} clause ({presence}): NO ACTION, CASCADE, SET NULL or SET DEFAULT. Case, spaces, underscores and hyphens are ignored; any other value is rejected. Must be NO ACTION for ManyToMany.";
 
     /// <summary>全 ER 図操作ツールの定義一覧を返す</summary>
     public static IReadOnlyList<ToolDefinition> GetDefinitions()
@@ -229,7 +245,7 @@ public static class ErDiagramToolCatalog
             {
                 Name = ErDiagramToolNames.AddRelationship,
                 Description =
-                    "Adds a relationship (foreign key) between two tables. To specify the mapping reliably, also provide source_columns (the referenced column names of the parent table) and target_columns (the foreign key column names of the child table). The two arrays are parallel: entry i of source_columns is referenced by entry i of target_columns, they must have the same length, and their order is the declaration order of the foreign key. One entry each is the usual single-column foreign key; two or more entries define a composite foreign key. When both arrays are omitted, every primary key column of the parent table is paired with a child column inferred from the column names (a parent column whose counterpart cannot be inferred is left out of the mapping). Add foreign keys with different roles as separate relationships; a second relationship between the same parent and child over the same column pairs (in any order) is rejected, because it would be the same foreign key again. Each relationship gets a constraint name that no other constraint in the diagram uses: FK_{child}_{parent} by default, with the child's foreign key column names appended (and then a number) when that name is taken, so a second foreign key between the same two tables gets a distinct name. To choose the name yourself, give constraint_name; a name already used by a foreign key, primary key or unique constraint (ignoring case) is rejected. The result reports the name, which remove_relationship accepts. Set is_logical=true for a logical relationship: the diagram and the generated C# code treat it as a real foreign key, but the generated DDL and schema sync never create it in the database. A logical relationship without constraint_name stays unnamed (no default name is assigned), and the note about referenced columns that are not a key is not given for it. For a real relationship, logical unique constraints of the parent table do not count as keys in that note, because the database does not have them. Set exclude_from_graph_save=true to leave the child table out of graph saves: in the generated C# code, saving or deleting the parent with the related children (graph save, IncludeGraph, cascade delete) neither writes nor deletes the children of this relationship, while named queries can still load them with Include. It takes effect for a relationship with exactly one column pair and is rejected for ManyToMany.",
+                    "Adds a relationship (foreign key) between two tables. To specify the mapping reliably, also provide source_columns (the referenced column names of the parent table) and target_columns (the foreign key column names of the child table). The two arrays are parallel: entry i of source_columns is referenced by entry i of target_columns, they must have the same length, and their order is the declaration order of the foreign key. One entry each is the usual single-column foreign key; two or more entries define a composite foreign key. When both arrays are omitted, every primary key column of the parent table is paired with a child column inferred from the column names (a parent column whose counterpart cannot be inferred is left out of the mapping). Add foreign keys with different roles as separate relationships; a second relationship between the same parent and child over the same column pairs (in any order) is rejected, because it would be the same foreign key again. Each relationship gets a constraint name that no other constraint in the diagram uses: FK_{child}_{parent} by default, with the child's foreign key column names appended (and then a number) when that name is taken, so a second foreign key between the same two tables gets a distinct name. To choose the name yourself, give constraint_name; a name already used by a foreign key, primary key or unique constraint (ignoring case) is rejected. The result reports the name, which remove_relationship accepts. Set is_logical=true for a logical relationship: the diagram and the generated C# code treat it as a real foreign key, but the generated DDL and schema sync never create it in the database. A logical relationship without constraint_name stays unnamed (no default name is assigned), and the note about referenced columns that are not a key is not given for it. For a real relationship, logical unique constraints of the parent table do not count as keys in that note, because the database does not have them. Set exclude_from_graph_save=true to leave the child table out of graph saves: in the generated C# code, saving or deleting the parent with the related children (graph save, IncludeGraph, cascade delete) neither writes nor deletes the children of this relationship, while named queries can still load them with Include. It takes effect for a relationship with exactly one column pair and is rejected for ManyToMany. on_delete and on_update set the referential actions of the foreign key (NO ACTION, CASCADE, SET NULL or SET DEFAULT; omitted means NO ACTION); a value other than NO ACTION is rejected for ManyToMany, which has no foreign key. To change any of these later, use set_relationship_property.",
                 DeferLoading = false,
                 InputSchema = new
                 {
@@ -279,6 +295,24 @@ public static class ErDiagramToolCatalog
                             type = "boolean",
                             description = "Whether the generated C# graph save leaves the children of this relationship out (optional, default false): saving or deleting the parent with its children does not write or delete them, but named queries can still load them with Include. Cannot be true for ManyToMany.",
                         },
+                        on_delete = new
+                        {
+                            type = "string",
+                            @enum = ReferentialActionValues,
+                            description = ReferentialActionDescription(
+                                "ON DELETE",
+                                "optional, default NO ACTION"
+                            ),
+                        },
+                        on_update = new
+                        {
+                            type = "string",
+                            @enum = ReferentialActionValues,
+                            description = ReferentialActionDescription(
+                                "ON UPDATE",
+                                "optional, default NO ACTION"
+                            ),
+                        },
                     },
                     required = new[] { "source_table", "target_table", "relationship_type" },
                 },
@@ -308,6 +342,81 @@ public static class ErDiagramToolCatalog
                         {
                             type = "string",
                             description = "Constraint name of the relationship to remove (optional; needed only when several relationships connect the same pair of tables in the same direction).",
+                        },
+                    },
+                    required = new[] { "source_table", "target_table" },
+                },
+            },
+            new ToolDefinition
+            {
+                Name = ErDiagramToolNames.SetRelationshipProperty,
+                Description =
+                    "Changes properties of an existing relationship (foreign key) in place. The relationship keeps its identity, so named queries that include it keep working; removing it and adding it again would break them. Identify it as remove_relationship does: source_table and target_table, plus constraint_name when several relationships connect the same pair of tables in the same direction (a relationship without a stored name is chosen by the name the generated DDL gives it, which get_diagram_summary shows). Specify at least one property to change; omitted properties keep their current values. on_delete and on_update take NO ACTION, CASCADE, SET NULL or SET DEFAULT. Changing relationship_type to ManyToMany removes the column pairs and resets on_delete and on_update to NO ACTION, so other referential actions and exclude_from_graph_save=true are rejected when the relationship is ManyToMany after the call. source_columns and target_columns replace the column pairs and follow the rules of add_relationship: both arrays together, the same length, no column twice, and not the same set of pairs as another relationship between the same parent and child. new_constraint_name renames the foreign key; a name already used by another foreign key, primary key or unique constraint (ignoring case) is rejected, and an empty string removes the stored name, so the generated DDL gives the default name (a logical relationship then stays unnamed). When the call is rejected, nothing is changed.",
+                DeferLoading = false,
+                InputSchema = new
+                {
+                    type = "object",
+                    properties = new
+                    {
+                        source_table = new
+                        {
+                            type = "string",
+                            description = "Referenced (parent) table name of the relationship to change",
+                        },
+                        target_table = new
+                        {
+                            type = "string",
+                            description = "Referencing (child) table name of the relationship to change",
+                        },
+                        constraint_name = new
+                        {
+                            type = "string",
+                            description = "Constraint name of the relationship to change (optional; needed only when several relationships connect the same pair of tables in the same direction).",
+                        },
+                        relationship_type = new
+                        {
+                            type = "string",
+                            @enum = new[] { "OneToOne", "OneToMany", "ManyToMany" },
+                            description = "New relationship type (if changing; case is ignored, any other value is rejected)",
+                        },
+                        source_columns = new
+                        {
+                            type = "array",
+                            description = "New referenced column names in the parent table, in declaration order (if changing the column pairs; give target_columns too).",
+                            items = new { type = "string" },
+                        },
+                        target_columns = new
+                        {
+                            type = "array",
+                            description = "New foreign key column names in the child table, in declaration order. Entry i references entry i of source_columns.",
+                            items = new { type = "string" },
+                        },
+                        on_delete = new
+                        {
+                            type = "string",
+                            @enum = ReferentialActionValues,
+                            description = ReferentialActionDescription("ON DELETE", "if changing"),
+                        },
+                        on_update = new
+                        {
+                            type = "string",
+                            @enum = ReferentialActionValues,
+                            description = ReferentialActionDescription("ON UPDATE", "if changing"),
+                        },
+                        is_logical = new
+                        {
+                            type = "boolean",
+                            description = "Whether the relationship is logical (if changing): kept in the diagram and the generated C# code, but never created in the database by the generated DDL or schema sync.",
+                        },
+                        exclude_from_graph_save = new
+                        {
+                            type = "boolean",
+                            description = "Whether the generated C# graph save leaves the children of this relationship out (if changing). Cannot be true for ManyToMany.",
+                        },
+                        new_constraint_name = new
+                        {
+                            type = "string",
+                            description = "New constraint name of the foreign key (if renaming). Must not be used by any other foreign key, primary key or unique constraint in the diagram, ignoring case. An empty string removes the stored name.",
                         },
                     },
                     required = new[] { "source_table", "target_table" },
