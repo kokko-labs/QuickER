@@ -22,6 +22,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **EditModel に画面専用の項目を足せるようになりました** — partial フック `CollectViewOnlyColumns` で足した列の無い入力は、必須のチェック・`RevertInput`・行の編集に加わり、Mapper の読み込みと保存の読み戻しは値・入力・エラーを残します。戻すときは `RevertInput` を呼ぶかプロパティを書きます
 - **EditModel の入力の setter を 1 行で書けるようになりました** — `SetTextInput`・`SetParsedInput<TValue>`・`SetBinaryInput` と値オブジェクトの 3 つが、生成の setter と同じく入力を受け取って変換し確定します（画面専用の項目・手書きの EditModel 向け）
 - **テーブルごとに読み取り専用のインターフェイス `I{Name}Columns` が出るようになりました** — EditModel を生成するとき Entity と EditModel の両方が実装するので、列に対して 1 回書いた規則を保存先の行と画面の両方へ渡せます
+- **コード生成の docs で、生成される基底クラスをクラス図で示すようにしました** — 値オブジェクト、Entity と EditModel と Mapper、Repository の継承と実装を、文字の木に代えて Mermaid の図で描きます。図の矢印と名前は、テストがランタイムと生成コードの型と照らします
 
 #### 双方向同期
 

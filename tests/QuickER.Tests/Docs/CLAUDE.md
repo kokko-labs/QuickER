@@ -1,6 +1,6 @@
 # tests/QuickER.Tests/Docs
 
-CLAUDE.md・docs・方言の宣言の整合ガード（依存図・フォルダ一覧を実体と機械照合、docs 索引・ライセンス文書のパリティ、docs の方言の表と宣言の照合、ワークフロー〔`.github/workflows`〕の照合）。
+CLAUDE.md・docs・方言の宣言の整合ガード（依存図・フォルダ一覧を実体と機械照合、docs 索引・ライセンス文書のパリティ、docs の方言の表と宣言の照合、docs のクラス図と型の照合、ワークフロー〔`.github/workflows`〕の照合）。
 テストのフォルダ構成全体は、ルートの `CLAUDE.md` の索引に従う。
 
 ## docs の方言の表
@@ -44,6 +44,29 @@ docs の方言ごとの違いの表は宣言と一致する。表の直前の HT
   - 値を拒む採番の ✅ ⇔ IdentityRejectingValues の `DialectDeclarations.CanOccur` ⇔ 方言切替が使う `IdentityColumnMarks.CanBeHeldBy`。✅ なら取込の扱いが MarkWithNotice、— なら「持てない」と「切替」を名乗る。
   - 値も受け付ける採番の ✅ ⇔ IdentityAcceptingValues があり得て取込の扱いが Notice。生成 DDL の注記の ✅ ⇔ IdentityRejectingValues の Ddl の扱いが Annotation。
   - 括弧のコードスパンは ✅ のセルだけに書き、その方言の `*SchemaImporter.cs` に現れる。日本語のコードスパンは英語の同じ行と一致する。
+
+## docs のクラス図
+
+docs の Mermaid のクラス図は、ランタイムと生成フィクスチャの型と一致する。図の直前の HTML コメントの目印 `<!-- class-diagram: 名前 -->` で探し、照合の表の行が型の反射と照らす。図は `docs/code-generation(.ja).md` の「Extending the generated base classes／生成される基底クラスの拡張」節の 3 枚（`value-objects`・`entity-edit-model-mapper`・`repositories`）。
+手で描いた継承の図は、型を改名・移動しても誰も直さないので、図の側を型と突き合わせる。
+
+- 置き場所は照合の表の部分ファイル `tests/QuickER.Tests/TestSupport/Guards/ParityRows.ClassDiagrams.cs`（登録と照合は `ClassDiagramDocs`・図の読み取りは `ClassDiagramParser`・自己検査の入力は `ClassDiagramProbes`）。
+- 図の書き方（読み取りが受ける形だけ。知らない行は行の番号つきの例外）：
+  - 1 行目は `classDiagram`、`direction` は 1 回まで。類は `class Id`・`class Id~A, B~`・`class Id["名前#lt;A, B#gt;"]`（後ろに ` {` で本体を開いてよい）。本体は注記 `<<runtime>>`・`<<extension>>`・`<<generated>>` のどれか 1 つと、メンバー `名前(型 引数, …)$ 戻り値` だけ。.NET の型は本体を持たない。
+  - 矢印は左向きの 4 種だけ：継承 `<|--`・実装 `<|..`（ラベルを付けない）と、型引数の制約 `<..`・プロパティ `<--`（型引数かプロパティの名前のラベルが要る）。宣言していない類への矢印・同じ Id の 2 回の宣言・同じ名前と型引数の数の 2 つの類は断る。
+  - 英日の図は同じテキストにする（図は対訳しない）。
+- 型の引き方（図の注記では引かない）：類を名前と型引数の数で引く。決めた .NET の 4 型（`INotifyPropertyChanged`・`INotifyDataErrorInfo`・`IEditableObject`・`ObservableCollection<T>`）・7 つのランタイムのパッケージでちょうど 1 つ（runtime）・フィクスチャの全部の候補が拡張面の規則に当たる（extension＝抽象クラスかインターフェイスで、直接の基底か直接のインターフェイスが同じ名前の Core の型か、クラスの直接の基底が拡張面）・それ以外は登録のフィクスチャでちょうど 1 つ（generated）。フィクスチャは名前空間 `QuickER.Tests.Generated` で始まる型で、名前空間の先頭 3 語でまとめる。
+- 行（図ごとに 6 行と、全体の 3 行）：
+  - `class-diagram-value-objects-edges` ほか `-edges`：継承と実装の矢印は、描いた類どうしの型の直接の関係（基底の型と、ほかの直接のインターフェイスが継がない直接のインターフェイス）と多重集合で一致する。正本はランタイムとフィクスチャの型の和で、.NET の型から出る関係は数えない。
+  - `-runtime-edges`：両端がランタイムか .NET の型の矢印は、本物のランタイムのパッケージの型の関係と一致する（フィクスチャのインラインの写しだけで通らない）。
+  - `-uniform`：ランタイムと拡張面の類は、その型を宣言するどのフィクスチャ・パッケージでも、描いた類への関係が同じ。描いていない型は見ないので、フィクスチャに型やリレーションが増えても行は変わらない。
+  - `-nodes`：類の名前・定義の型引数の名前・注記が型と一致する。引けない類は「unresolved:」として名指しされる。
+  - `-constraints-and-members`：制約とプロパティの矢印とメンバーは、型の制約・宣言した公開のプロパティ・宣言したメソッドにある（写しが正本の中。明示的な実装は最後の `.` の後ろの名前で比べる）。
+  - `-ja-matches-en`：英日の図の行が同じ並び。
+  - `class-diagram-markers`：docs の全部の Markdown の目印が登録とちょうど一致する（登録の無い図は照合されない）。
+  - 自己検査の行 `class-diagram-parse-probe`（合成の図で読み取りの誤りを行の番号で名指しする）と `class-diagram-compare-probe`（実際の図を 1 か所ずつ壊した写しを、決めた照合だけが名指しする）。
+- 図を足すときは、目印と `ClassDiagramDocs.Entries` の登録（下限の数とテーブルごとの型を引くフィクスチャ）を同じ区切りで足す。下限は図の今の数から決める（`-uniform` はフィクスチャの数で増えるので実測の値より低めに置く）。
+- ガード：`ParityTests`（行 `class-diagram-value-objects-edges`・`class-diagram-entity-edit-model-mapper-edges`・`class-diagram-repositories-edges`・`class-diagram-markers`・`class-diagram-parse-probe`・`class-diagram-compare-probe`）・`parity:class-diagram-value-objects-edges`・`parity:class-diagram-value-objects-runtime-edges`・`parity:class-diagram-value-objects-uniform`・`parity:class-diagram-value-objects-nodes`・`parity:class-diagram-value-objects-constraints-and-members`・`parity:class-diagram-value-objects-ja-matches-en`・`parity:class-diagram-markers`・`parity:class-diagram-parse-probe`・`parity:class-diagram-compare-probe`。mutation 実証済み（docs の側は、矢印の種類・向き・欠け・類の改名・注記・型引数の名前・メンバー・制約とプロパティのラベル・ランタイムの矢印・右向きの矢印・目印の削除・日本語だけの変更のどれも、決めた行が赤。読み取りの側は、基底の型のインターフェイスを除かない・実装を継承と読む・拡張面の判定を外す・型引数の名前を図から取る・継承のラベルを断らない・1 つのフィクスチャの関係を落とす、のどれも赤）。
 
 ## CLAUDE.md の照合
 

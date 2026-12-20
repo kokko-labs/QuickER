@@ -22,6 +22,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Edit models can hold view-only items** — The partial hook `CollectViewOnlyColumns` adds inputs that have no column; they take part in the required check, `RevertInput` and the row edit, and the mapper's load and save read-back keep their values, inputs and errors. Call `RevertInput` or set the property to reset one.
 - **Binding setters of an edit model can be one line** — `SetTextInput`, `SetParsedInput<TValue>`, `SetBinaryInput` and three value-object forms accept, convert and commit an input the way a generated setter does, for a view-only item or a handwritten edit model.
 - **Each table gets a read-only interface `I{Name}Columns`** — When edit models are generated, both the entity and the edit model implement it, so a rule written once against the columns serves the stored row and the screen.
+- **The code generation guide draws the generated base classes as class diagrams** — Value objects, entities with edit models and mappers, and repositories are shown as Mermaid diagrams in place of the text tree. A test checks every arrow and name against the runtime and generated types.
 
 #### Bidirectional sync
 

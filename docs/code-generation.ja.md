@@ -3263,39 +3263,238 @@ Entity の `DisplayName` は `GeneratedDisplayNames.Resolve`（実行時クラ�
 - **素の名前の型**：QuickER がどの出力モードでも per-型コードと同じ場所へソースとして出力する `partial`（`EntityBase` / `EditModelBase<TSelf>` / `ValueObjectBase<TSelf, TValue>` / `ValueObjectStringBase<TSelf>` / `IValueObject` / `IRepository<TEntity, TKey>` / `SqlServerRepository<TEntity, TKey>` / `MapperBase<TEntity, TEditModel>` など）。
   拡張するのはこちらです。
 
-```text
-EntityBaseCore                        ランタイム
-└─ EntityBase                         生成コード   ← ここを拡張する
-   └─ CustomerEntity                  生成コード
+次の 3 枚の図は、値オブジェクト、Entity と EditModel と Mapper、リポジトリのそれぞれで、この 2 層を示します。
+箱には注記が付きます。
+`<<runtime>>` は固定ランタイムの型、`<<extension>>` は拡張してよい素の名前の `partial`、`<<generated>>` はテーブル・列ごとに生成される型です。
+注記の無い箱は .NET の型です。
+矢印は 4 種類です。
+白抜きの三角で終わる実線は、型から、それが継承するクラス・インターフェイスへ向かいます。
+白抜きの三角で終わる点線は、クラスから、それが実装するインターフェイスへ向かいます。
+型引数の名前を添えた点線の矢印は、その型引数の制約へ向かいます。
+名前を添えた実線の矢印は、型から、その名前のプロパティの型へ向かいます。
+テーブルごとの型は、`customers` テーブルの例です。
 
-EditModelBaseCore                     ランタイム
-└─ EditModelBaseCore<TSelf>           ランタイム
-   └─ EditModelBase<TSelf>            生成コード   ← ここを拡張する
-      └─ CustomerEditModel            生成コード
+値オブジェクトです。
+生成される値オブジェクトは、`IValueObject<TSelf, TValue>` の `New` と `ValidateCore` を明示実装します（`NameValue` は `IValueObject<NameValue, string>` の分を実装します）。
 
-MapperBaseCore<TEntity, TEditModel>   ランタイム
-└─ MapperBase<TEntity, TEditModel>    生成コード   ← ここを拡張する
-   └─ CustomerMapper                  生成コード
+<!-- class-diagram: value-objects -->
+```mermaid
+classDiagram
+class IValueObjectCore {
+  <<runtime>>
+}
+class IValueObjectOfSelf["IValueObject#lt;TSelf#gt;"] {
+  <<runtime>>
+}
+class IValueObjectOfSelfValue["IValueObject#lt;TSelf, TValue#gt;"] {
+  <<runtime>>
+  New(TValue value)$ TSelf
+  ValidateCore(TValue value, errors)$
+}
+class IStringMatchValueObject~TSelf~ {
+  <<runtime>>
+}
+class ValueObjectBaseCore~TSelf, TValue~ {
+  <<runtime>>
+}
+class IValueObject {
+  <<extension>>
+}
+class ValueObjectBase~TSelf, TValue~ {
+  <<extension>>
+}
+class ValueObjectOrderedBase~TSelf, TValue~ {
+  <<extension>>
+}
+class ValueObjectDateTimeBase~TSelf~ {
+  <<extension>>
+}
+class ValueObjectStringBase~TSelf~ {
+  <<extension>>
+}
+class ValueObjectBooleanBase~TSelf~ {
+  <<extension>>
+}
+class ValueObjectBinaryBase~TSelf~ {
+  <<extension>>
+}
+class ValueObjectGuidKeyBase~TSelf~ {
+  <<extension>>
+}
+class NameValue {
+  <<generated>>
+  New(string value)$ NameValue
+  ValidateCore(string value, errors)$
+}
+IValueObjectCore <|-- IValueObjectOfSelf
+IValueObjectOfSelf <|-- IValueObjectOfSelfValue
+IValueObjectCore <|-- IValueObject
+IValueObjectCore <|.. ValueObjectBaseCore
+ValueObjectBaseCore <|-- ValueObjectBase
+IValueObject <|.. ValueObjectBase
+ValueObjectBase <|-- ValueObjectOrderedBase
+ValueObjectOrderedBase <|-- ValueObjectDateTimeBase
+ValueObjectBase <|-- ValueObjectStringBase
+ValueObjectBase <|-- ValueObjectBooleanBase
+ValueObjectBase <|-- ValueObjectBinaryBase
+ValueObjectBase <|-- ValueObjectGuidKeyBase
+IStringMatchValueObject <|.. ValueObjectStringBase
+ValueObjectStringBase <|-- NameValue
+IValueObjectOfSelfValue <|.. NameValue
+```
 
-ValueObjectBaseCore<TSelf, TValue>    ランタイム
-└─ ValueObjectBase<TSelf, TValue>     生成コード   ← ここを拡張する（全値オブジェクトへ届く）
-   └─ ValueObjectStringBase<TSelf>    生成コード   ← ここを拡張する（値の形ごとに 1 クラス）
-      └─ NameValue                    生成コード
+Entity・EditModel・Mapper です。
+`CustomerMapper` は `MapperBase<CustomerEntity, CustomerEditModel>` から派生し、`CustomerEditModel` の `Orders` プロパティは子の行を `EditModelCollection<OrderEditModel>` で持ちます。
 
-IValueObjectCore                      ランタイム
-└─ IValueObject                       生成コード   ← 全値オブジェクトが実装するマーカー
+<!-- class-diagram: entity-edit-model-mapper -->
+```mermaid
+classDiagram
+class EntityBaseCore {
+  <<runtime>>
+}
+class EntityBase {
+  <<extension>>
+}
+class CustomerEntity {
+  <<generated>>
+}
+class ICustomerColumns {
+  <<generated>>
+}
+class INotifyPropertyChanged
+class INotifyDataErrorInfo
+class IEditableObject
+class EditModelBaseCore {
+  <<runtime>>
+}
+class EditModelBaseCoreOfSelf["EditModelBaseCore#lt;TSelf#gt;"] {
+  <<runtime>>
+}
+class EditModelBase~TSelf~ {
+  <<extension>>
+}
+class IEditModelRepositoryChecks~TRepository~ {
+  <<runtime>>
+}
+class CustomerEditModel {
+  <<generated>>
+}
+class ObservableCollection~T~
+class EditModelCollection~T~ {
+  <<runtime>>
+}
+class MapperBaseCore~TEntity, TEditModel~ {
+  <<runtime>>
+}
+class MapperBase~TEntity, TEditModel~ {
+  <<extension>>
+}
+class CustomerMapper {
+  <<generated>>
+}
+EntityBaseCore <|-- EntityBase
+EntityBase <|-- CustomerEntity
+ICustomerColumns <|.. CustomerEntity
+INotifyPropertyChanged <|.. EditModelBaseCore
+INotifyDataErrorInfo <|.. EditModelBaseCore
+IEditableObject <|.. EditModelBaseCore
+EditModelBaseCore <|-- EditModelBaseCoreOfSelf
+EditModelBaseCoreOfSelf <|-- EditModelBase
+EditModelBase <|-- CustomerEditModel
+IEditModelRepositoryChecks <|.. CustomerEditModel
+ICustomerColumns <|.. CustomerEditModel
+ObservableCollection <|-- EditModelCollection
+EditModelBaseCore <.. EditModelCollection : T
+EditModelCollection <-- CustomerEditModel : Orders
+MapperBaseCore <|-- MapperBase
+MapperBase <|-- CustomerMapper
+EntityBaseCore <.. MapperBaseCore : TEntity
+EditModelBaseCore <.. MapperBaseCore : TEditModel
+```
 
-IRepositoryCore<TEntity, TKey>        ランタイム
-└─ IRepository<TEntity, TKey>         生成コード   ← ここを拡張する（既定実装付きのみ）
-   └─ ICustomerRepository             生成コード
+リポジトリです。
+エンジンごとの 5 本の実装基底は、共通の親を持ちません。
+この例の `CustomerRepository` は SQLite のもので、`HttpCustomerRemoteRepository` はリモート面の HTTP クライアントです。
 
-IRemoteRepositoryCore<TEntity, TKey>  ランタイム
-└─ IRemoteRepository<TEntity, TKey>   生成コード   ← ここを拡張する（既定実装付きのみ）
-   └─ ICustomerRemoteRepository       生成コード
-
-SqlServerRepositoryCore<TEntity, TKey>  ランタイム
-└─ SqlServerRepository<TEntity, TKey>   生成コード   ← ここを拡張する（エンジンごとに 1 本）
-   └─ CustomerRepository                生成コード
+<!-- class-diagram: repositories -->
+```mermaid
+classDiagram
+direction RL
+class IRemoteRepositoryCore~TEntity, TKey~ {
+  <<runtime>>
+}
+class IRepositoryCore~TEntity, TKey~ {
+  <<runtime>>
+}
+class IRemoteRepository~TEntity, TKey~ {
+  <<extension>>
+}
+class IRepository~TEntity, TKey~ {
+  <<extension>>
+}
+class ICustomerRemoteRepository {
+  <<generated>>
+}
+class ICustomerRepository {
+  <<generated>>
+}
+class SqlServerRepositoryCore~TEntity, TKey~ {
+  <<runtime>>
+}
+class SqliteRepositoryCore~TEntity, TKey~ {
+  <<runtime>>
+}
+class EfCoreRepositoryCore~TEntity, TKey, TContext~ {
+  <<runtime>>
+}
+class InMemoryRepositoryCore~TEntity, TKey~ {
+  <<runtime>>
+}
+class HttpRemoteRepositoryCore~TEntity, TKey~ {
+  <<runtime>>
+}
+class SqlServerRepository~TEntity, TKey~ {
+  <<extension>>
+}
+class SqliteRepository~TEntity, TKey~ {
+  <<extension>>
+}
+class EfCoreRepository~TEntity, TKey, TContext~ {
+  <<extension>>
+}
+class InMemoryRepository~TEntity, TKey~ {
+  <<extension>>
+}
+class HttpRemoteRepository~TEntity, TKey~ {
+  <<extension>>
+}
+class CustomerRepository {
+  <<generated>>
+}
+class HttpCustomerRemoteRepository {
+  <<generated>>
+}
+IRemoteRepositoryCore <|-- IRepositoryCore
+IRemoteRepositoryCore <|-- IRemoteRepository
+IRepositoryCore <|-- IRepository
+IRemoteRepository <|-- IRepository
+IRemoteRepository <|-- ICustomerRemoteRepository
+ICustomerRemoteRepository <|-- ICustomerRepository
+IRepository <|-- ICustomerRepository
+IRepositoryCore <|.. SqlServerRepositoryCore
+IRepositoryCore <|.. SqliteRepositoryCore
+IRepositoryCore <|.. EfCoreRepositoryCore
+IRepositoryCore <|.. InMemoryRepositoryCore
+IRemoteRepositoryCore <|.. HttpRemoteRepositoryCore
+SqlServerRepositoryCore <|-- SqlServerRepository
+SqliteRepositoryCore <|-- SqliteRepository
+EfCoreRepositoryCore <|-- EfCoreRepository
+InMemoryRepositoryCore <|-- InMemoryRepository
+HttpRemoteRepositoryCore <|-- HttpRemoteRepository
+SqliteRepository <|-- CustomerRepository
+ICustomerRepository <|.. CustomerRepository
+HttpRemoteRepository <|-- HttpCustomerRemoteRepository
+ICustomerRemoteRepository <|.. HttpCustomerRemoteRepository
 ```
 
 拡張面は常にソースとして出るため、ランタイムをインラインで同梱していてもパッケージ参照にしていても、同じ `partial` がそのままコンパイルできます。
