@@ -100,8 +100,8 @@ function Get-TestServerStartFailureLineCount {
 # 範囲ごとのソリューションと環境変数（表に無い範囲は、テストだけのソリューション・環境はそのまま）。
 # 変数の名前は Integration のテストの定数と同じ（ParityTests の行 mutation-script-variables-match-test-constants が照合する）。
 # TestNamespaces の名前空間は、どれも tests/ のテストのソースが宣言する名前空間に当たる（ParityTests の行 mutation-script-test-namespaces-exist が照合する）。
-# - 同期の計画の 2 つの範囲（provider-sync-selection・provider-sync-steps。1 つの範囲では週 1 回のジョブの上限 330 分に収まらないので、
-#   ファイル単位で変異体のテストの時間が半々になるように分けた）：同期の計画の変異を殺すテストの多くは Integration の Docker の要らないテスト
+# - 同期の計画の 3 つの範囲（provider-sync-selection・provider-sync-selection-rules・provider-sync-steps。範囲ごとに週 1 回のジョブの
+#   上限 330 分に収まるよう、ファイル単位で変異の検査の時間がおよそ等しくなるように割る）：同期の計画の変異を殺すテストの多くは Integration の Docker の要らないテスト
 #   （同期計画の総当たり・期待の行）にあるので、Integration を足したソリューションで流す。コンテナのフィクスチャは起動しない（QUICKER_SKIP_DOCKER。
 #   厳格モードの宣言 QUICKER_REQUIRE_DOCKER は両立しないので外す）。同期計画の総当たりの種を減らす（既定の数のままだと、総当たりがほぼ全部の変異を通り、
 #   変異 1 回の検査が約 100 秒かかる）。
@@ -109,7 +109,7 @@ function Get-TestServerStartFailureLineCount {
 #   （2026-11-28 の provider-sync-steps の結果で、Killed 741 件をこの 2 つのどちらかが殺していた。絞る前は 2 つのソリューションの 24,771 件を
 #   1 件ずつカバレッジを取り、その段だけで約 3 時間かかって provider-sync-selection が上限で取り消された）。
 #   -TestsOnly では、同じ絞り込みで Integration の同期計画のテスト（総当たり・能力の組の網・期待の行）を流す。
-#   2 つの範囲は同じ設定を指す（写しを作らない）
+#   3 つの範囲は同じ設定を指す（写しを作らない）
 # - Model の 3 つの範囲（model-constraint-names・model-entity・model-rest）：テストだけのソリューションで、環境の変数は立てない。
 #   流すテストを、Model の変異を殺すテストのいる名前空間に絞る（2026-12-09 の 3 つの範囲の結果〔Killed 466 件・Survived 18 件〕で、どの変異も
 #   この 11 の名前空間のテストが殺すか覆っていた。QuickER.Tests.Model だけでは 79 件を落とす＝ツール・形式の往復・方言の DDL の表・生成のケースが
@@ -121,12 +121,14 @@ function Get-TestServerStartFailureLineCount {
 #   -TestsOnly は持たない（立てるのは絞り込みだけで、絞ったテストは普段の CI の全件の一部）。3 つの範囲は同じ設定を指す
 # - Provider の 6 つの範囲（provider-diff-service・provider-diff-rest・provider-rebuild-detector・provider-rest-main・provider-rest-sql・
 #   provider-sql-type-text）：テストだけのソリューションで、環境の変数は立てない。Model と同じ仕組みで、流すテストを範囲ごとに、その範囲の変異を
-#   殺すテストのいる名前空間に絞る（2026-12-12 の 5 つの範囲と 2026-12-05 の 6 つの範囲の結果で、どちらの週も Killed と Survived を 1 件も落とさない
+#   殺すテストのいる名前空間に絞る（2026-12-12 の 5 つの範囲と 2026-12-05 の 6 つの範囲の結果で、どちらの週も Killed・Survived・Timeout を 1 件も落とさない
 #   名前空間の集まり。1 週だけで選ぶと、もう 1 週の変異を落とす集まりになることがあった）。範囲ごとに分けるのは、static の変異が発見した全部の
 #   テストで流れるから（範囲を合わせた集まりにすると、static の変異を持つ範囲が要らないテストまで流す）。さらに方言の表のクラス
 #   （型の表 3,798 件・DDL の表 1,118 件・識別子の表 313 件）のうち、その範囲でそのクラスだけが殺すか覆う変異が 0 件のものを除く。
 #   絞る前は 17,849 件を範囲ごとに 1 件ずつカバレッジを取っていた（12-12 は差分の残り 2:46〜型の表記 5:27、再構築の判定は取り消し）。
-#   選び直す合図は Model と同じ（要約で Survived か NoCoverage が増えた・範囲のファイルの改名・名前空間の改名・殺すテストの移動・除いたクラスの改名と分割）。
+#   選び直す合図は、static でない変異の Survived か NoCoverage が増え、その変異を手で当てて新しいプロセスで範囲の集合を流しても生き残るとき
+#   （要約の増減だけでは選び直さない。static の変異を持つ範囲は、テストサーバーに残った static の値で点数が回ごとに動く）・範囲のファイルの改名・
+#   名前空間の改名・殺すテストの移動・除いたクラスの改名と分割。
 #   選び直し方は tests/QuickER.Tests/TestSupport/CLAUDE.md の「変異テスト（Stryker.NET）」。-TestsOnly は持たない（Model と同じ理由）
 # - 型のトークンの範囲（provider-type-token）：型の表記の範囲（provider-sql-type-text）と同じ設定を指す（写しを作らない）。
 #   どちらも型の表記と型のトークンを読む QuickER.Tests.Provider のテストが殺す範囲で、Stryker 5.2.0 の手元の実行（2026-12-14・並列度 8）で、
@@ -325,6 +327,7 @@ $targetSettings = @{
     'model-entity' = $modelSettings
     'model-rest' = $modelSettings
     'provider-sync-selection' = $syncPlannerSettings
+    'provider-sync-selection-rules' = $syncPlannerSettings
     'provider-sync-steps' = $syncPlannerSettings
     'provider-diff-service' = $providerDiffServiceSettings
     'provider-diff-rest' = $providerDiffRestSettings

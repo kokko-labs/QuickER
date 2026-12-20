@@ -118,6 +118,20 @@ internal static class TableRegistry
             ]
         ),
         new(
+            "FreshContextStatics",
+            "Provider の静的な集合の表（再構築で失われる属性の検出の正規表現・型表記の列定義の句の語・表のキーの比較の正規表現・正規型のトークンの種別名を、新しい読み込みの文脈とトルコ語のカルチャで型を初めて使って確かめる。語と種別名の一覧は表が正本で、製品の集合と食い違えば赤）",
+            [
+                "tests/QuickER.Tests/Provider/FreshContextStaticRows.cs",
+                "tests/QuickER.Tests/Provider/FreshContextStaticTests.cs",
+            ],
+            [
+                "src/QuickER.Provider/TableRebuildAttributeDetector.cs",
+                "src/QuickER.Provider/SqlTypeText.cs",
+                "src/QuickER.Provider/SchemaTableEntry.cs",
+                "src/QuickER.Provider/CanonicalTypeToken.cs",
+            ]
+        ),
+        new(
             "DdlEntrances",
             "DDL をファイルへ書く入口の表（直接・GUI の書き出し・CLI の quicker ddl・MCP の generate_ddl が 5 方言で同じバイトを書き、生成器が断る図では出力先を変えない・図と違う方言を明示した CLI と MCP は GUI で対象 DBMS を切り替えて書き出した DDL と同じバイトを書き、変換を同じ列で名指しする・CLI と MCP の出力先の方針を隣の行で並べる＝拡張子・親フォルダ・1 行目の目印による上書きの判定と --force・図と方言の誤り・終わり方）",
             [
