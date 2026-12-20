@@ -3,7 +3,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
-/// EditModel の操作の列の生成器（<see cref="EditModelOpSequence"/>）が作らない形の宣言。Id のうち段 1〜3 の因子で表せる 4 つは、
+/// EditModel の操作の列の生成器（<see cref="EditModelOpSequence"/>）が作らない形の宣言。Id のうち段 1〜3 の因子で表せる 3 つは、
 /// 次元表の作らない形の規則（<see cref="EditModelOpDimensions.ExclusionOf"/>）が同じ Id で外し、網羅しない組の一覧もその Id から作る
 /// </summary>
 /// <remarks>純粋なデータ（Engines の型と BCL だけを参照する）。</remarks>
@@ -26,16 +26,6 @@ internal static class EditModelOpSequenceNotGenerated
             "EditModelOpSequence",
             [ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "EditModelOps")],
             [
-                NotGenerated.Pending(
-                    "restore-while-in-collection",
-                    "コレクションにある要素をもう一度 Add する（段 1 の戻し・外していない要素の段 1 と段 2 の戻し）",
-                    "（未起動）EditModel の重複 Add の仕様",
-                    "今の製品は、Unchanged の行なら画面に 2 回出たまま保存が通り、書く状態（Added・Updated・Removed）の行なら同じ行を 2 回書く"
-                        + "グラフとして GraphConsistency が保存を断る。同じ EditModel を 2 回持つコレクションの保存・受け入れ・RemovedItems の意味は"
-                        + " docs にも XmlDoc にも無く、判定役が期待を決められない。Collection<T> は重複を断らないので型として呼べる。"
-                        + "外していた要素を戻す（Remove → 戻し）は作り、網羅に数える",
-                    NotGenerated.Unguarded
-                ),
                 NotGenerated
                     .Accepted(
                         "deleted-parent-with-released-children",
@@ -54,13 +44,6 @@ internal static class EditModelOpSequenceNotGenerated
                         NotGenerated.Unguarded
                     )
                     .Within(WholeScope),
-                NotGenerated.Pending(
-                    "restore-departed-row",
-                    "受け入れでコレクションから外れた新しい行（Removed の新しい行）を段 4 で戻す",
-                    "（未起動）EditModel の重複 Add の仕様",
-                    "受け入れで捨てた新しい行の EditModel をもう一度足したときに新しい行として保存するかが文書に無く、判定役が期待を決められない",
-                    NotGenerated.Unguarded
-                ),
                 NotGenerated
                     .Accepted(
                         "three-or-more-moves",
@@ -112,16 +95,6 @@ internal static class EditModelOpSequenceNotGenerated
                     NotGenerated.Unguarded
                 ),
                 NotGenerated.Pending(
-                    "remove-child-under-deleted-element",
-                    "段 4 で戻した要素に削除の印があるとき、その子を次の保存用の組み立ての前に Remove する",
-                    "（未起動）削除を保存して去った要素の子孫の追跡",
-                    "子の Remove は保存済みの子を要素の子のコレクションの削除の追跡に入れ、次の保存が要素ごと子孫を消す。受け入れは削除を"
-                        + "保存した印の要素をコレクションから外すだけで子孫に触らない（XmlDoc：the deletion took the subtree with it）ので、去った要素の"
-                        + "子のコレクションの RemovedItems に店に無い子が残る（表明 5）。去った要素の子孫の追跡を受け入れが外すべきかは文書に無く、"
-                        + "判定役が期待を決められない",
-                    NotGenerated.Unguarded
-                ),
-                NotGenerated.Pending(
                     "new-root",
                     "保存していない根（Added の根）から始める根の群",
                     "（未起動）新しい根の群",
@@ -168,6 +141,37 @@ internal static class EditModelOpSequenceNotGenerated
                         "組み立てた実体のナビゲーション・行の状態を手で書き換えてから保存する",
                         "エンジンは EditModel の公開の操作から組み立てた実体だけを保存する。実体を手で組むグラフ保存は Repository の契約で、EditModel の操作の列ではない",
                         NotGenerated.Unguarded
+                    )
+                    .Within(WholeScope),
+                NotGenerated
+                    .Accepted(
+                        "unconvertible-input-in-stage-1",
+                        "段 1（最初の保存用の組み立ての前）に変換できない入力を打つ",
+                        "段 1 の入力の後ろには段 1 の 2 手目と段 2 の手が続き、行の編集の取り消し（BE・CE・BR・BN）が入力を確定値から作り直す。"
+                            + "docs/code-generation.md「Edit model save workflow」は「CancelEdit puts the copy back」とだけ書き、写しに入力文字列と"
+                            + "変換のエラーが入るかを書かない。受け入れの後の入力の列の比べる相手（保存の外の同じ入力を受け入れの後に当てた列＝"
+                            + "表明 11）は、入力が組み立てまで残るかで変わり、判定役は入力の列を持たないので、後ろの手ごとに仕様から決められない。"
+                            + "組み立ての時点で変換のエラーを持つ列を受け入れが残す腕は、後ろに組み立て直しだけが続く位置 F・R の変換できない入力"
+                            + "（F-UC・R-UC）が同じ組み立ての写しを通して受け持つ",
+                        "`GeneratedRuntime/EditModelOps`"
+                    )
+                    .Within(WholeScope),
+                NotGenerated
+                    .Accepted(
+                        "collection-constructor",
+                        "初期の要素の並びを渡すコンストラクタ（EditModelCollection(IEnumerable)）で、同じインスタンスを 2 回並べる",
+                        "コンストラクタは世界の根から辿れない新しいコレクションを作り、手は世界が読み込んだグラフのコレクションへの操作だけを持つ。"
+                            + "断られなかったときの持ち主の付け替えは、判定役の語彙（店・HasGraphChanges・RemovedItems・画面にある行）の外の、"
+                            + "読み込んだグラフの外のコレクションに起きるので、判定役が期待を言えない",
+                        "`EditModelLifecycleTests.RangeEntrances_RefuseSameInstanceTwice`（行 `constructor-duplicate`）"
+                    )
+                    .Within(WholeScope),
+                NotGenerated
+                    .Accepted(
+                        "handler-inserts-during-range",
+                        "範囲の操作（AddRange・InsertRange）の途中で、CollectionChanged のハンドラが要素を入れる（範囲の残りを 1 つずつの検査に戻す腕）",
+                        "世界はハンドラを付けず、手は画面の公開の操作だけを持つ。ハンドラは利用者のコードで、判定役はハンドラが何を入れるかを持たない",
+                        "`EditModelLifecycleTests.RangeEntrances_RefuseSameInstanceTwice`（行 `handler-inserts-later-element`）"
                     )
                     .Within(WholeScope),
                 NotGenerated

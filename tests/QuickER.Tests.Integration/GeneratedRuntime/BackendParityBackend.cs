@@ -425,7 +425,8 @@ public sealed class ParityBackend : IAsyncDisposable
                 new InMemoryEmployeeRepository(store),
                 new InMemoryDepotRepository(store),
                 new InMemoryDepotVisitRepository(store),
-                new InMemoryCustomerNoteRepository(store)
+                new InMemoryCustomerNoteRepository(store),
+                new InMemoryCustomerProfileRepository(store)
             );
 
             return new ParityBackend(kind, provider, outside, hooks, null, null);
@@ -453,7 +454,8 @@ public sealed class ParityBackend : IAsyncDisposable
             outsideProvider.GetRequiredService<IEmployeeRepository>(),
             outsideProvider.GetRequiredService<IDepotRepository>(),
             outsideProvider.GetRequiredService<IDepotVisitRepository>(),
-            outsideProvider.GetRequiredService<ICustomerNoteRepository>()
+            outsideProvider.GetRequiredService<ICustomerNoteRepository>(),
+            outsideProvider.GetRequiredService<ICustomerProfileRepository>()
         );
         var storage = new CompositeDisposable(outsideProvider, db);
 
@@ -688,6 +690,16 @@ public sealed class ParityBackend : IAsyncDisposable
         )
         {
             rows.Add(ParityFormat.CustomerNote(note, includeBlob: true));
+        }
+
+        // 顧客の別の表への 1 対 1 の子（一意な外部キー・カスケード）
+        foreach (
+            var profile in (await Outside.CustomerProfiles.GetAllAsync(ct)).OrderBy(p =>
+                p.ProfileId.Value
+            )
+        )
+        {
+            rows.Add(ParityFormat.CustomerProfile(profile));
         }
 
         return rows;
@@ -936,14 +948,15 @@ public sealed class ParityBackend : IAsyncDisposable
         }
     }
 
-    /// <summary>実装先一致フィクスチャの 4 テーブルと社員の Save フック（呼び出しの記録と振る舞いは <see cref="ParityHookRecorder"/>）</summary>
-    /// <remarks>書き換える値は表ごとに 1 つ（顧客の note・注文の memo・明細の discount・連絡先の label）で、操作ごとに違う値にする。社員は記録だけで何も書き換えない。</remarks>
+    /// <summary>実装先一致フィクスチャの 4 テーブルと社員と顧客のプロフィールの Save フック（呼び出しの記録と振る舞いは <see cref="ParityHookRecorder"/>）</summary>
+    /// <remarks>書き換える値は表ごとに 1 つ（顧客の note・注文の memo・明細の discount・連絡先の label）で、操作ごとに違う値にする。社員と顧客のプロフィールは記録だけで何も書き換えない。</remarks>
     private sealed class RecordingSaveHook(ParityHookRecorder recorder)
         : ISaveHook<CustomerEntity>,
             ISaveHook<OrderEntity>,
             ISaveHook<OrderLineEntity>,
             ISaveHook<ContactEntity>,
-            ISaveHook<EmployeeEntity>
+            ISaveHook<EmployeeEntity>,
+            ISaveHook<CustomerProfileEntity>
     {
         public Task<SaveHookDecision> BeforeSaveAsync(
             CustomerEntity entity,
@@ -1112,10 +1125,31 @@ public sealed class ParityBackend : IAsyncDisposable
             ISaveHookContext context,
             CancellationToken cancellationToken = default
         ) => recorder.After($"{operation}:{ParityFormat.KeyOf(entity)}");
+
+        // 顧客のプロフィール（1 対 1 の子）も記録だけで、列を書き換えずキーも決めない
+        public Task<SaveHookDecision> BeforeSaveAsync(
+            CustomerProfileEntity entity,
+            SaveOperation operation,
+            CancellationToken cancellationToken = default
+        ) =>
+            recorder
+                .Before(
+                    $"{operation}:{ParityFormat.KeyOf(entity)}",
+                    () => { },
+                    () => ParityFormat.KeyOf(entity)
+                )
+                .AsDecision();
+
+        public Task AfterSaveAsync(
+            CustomerProfileEntity entity,
+            SaveOperation operation,
+            ISaveHookContext context,
+            CancellationToken cancellationToken = default
+        ) => recorder.After($"{operation}:{ParityFormat.KeyOf(entity)}");
     }
 
     /// <summary>
-    /// EF Core 単独で生成したサーバーの 4 テーブルと社員の Save フック（<see cref="RecordingSaveHook"/> と同じ呼び出しの形・同じ書き換え。
+    /// EF Core 単独で生成したサーバーの 4 テーブルと社員と顧客のプロフィールの Save フック（<see cref="RecordingSaveHook"/> と同じ呼び出しの形・同じ書き換え。
     /// 型が別の名前空間なので別のクラスにする）
     /// </summary>
     private sealed class EfCoreOnlyRecordingSaveHook(ParityHookRecorder recorder)
@@ -1123,7 +1157,8 @@ public sealed class ParityBackend : IAsyncDisposable
             EfOnly.ISaveHook<EfOnly.OrderEntity>,
             EfOnly.ISaveHook<EfOnly.OrderLineEntity>,
             EfOnly.ISaveHook<EfOnly.ContactEntity>,
-            EfOnly.ISaveHook<EfOnly.EmployeeEntity>
+            EfOnly.ISaveHook<EfOnly.EmployeeEntity>,
+            EfOnly.ISaveHook<EfOnly.CustomerProfileEntity>
     {
         public Task<EfOnly.SaveHookDecision> BeforeSaveAsync(
             EfOnly.CustomerEntity entity,
@@ -1291,6 +1326,26 @@ public sealed class ParityBackend : IAsyncDisposable
             EfOnly.ISaveHookContext context,
             CancellationToken cancellationToken = default
         ) => recorder.After($"{operation}:employees/{entity.Id?.Value}");
+
+        public Task<EfOnly.SaveHookDecision> BeforeSaveAsync(
+            EfOnly.CustomerProfileEntity entity,
+            EfOnly.SaveOperation operation,
+            CancellationToken cancellationToken = default
+        ) =>
+            recorder
+                .Before(
+                    $"{operation}:customer_profiles/{entity.ProfileId?.Value}",
+                    () => { },
+                    () => $"customer_profiles/{entity.ProfileId?.Value}"
+                )
+                .AsEfOnlyDecision();
+
+        public Task AfterSaveAsync(
+            EfOnly.CustomerProfileEntity entity,
+            EfOnly.SaveOperation operation,
+            EfOnly.ISaveHookContext context,
+            CancellationToken cancellationToken = default
+        ) => recorder.After($"{operation}:customer_profiles/{entity.ProfileId?.Value}");
     }
 }
 
@@ -1647,7 +1702,8 @@ public sealed record ParityRepositories(
     IEmployeeRepository Employees,
     IDepotRepository Depots,
     IDepotVisitRepository DepotVisits,
-    ICustomerNoteRepository CustomerNotes
+    ICustomerNoteRepository CustomerNotes,
+    ICustomerProfileRepository CustomerProfiles
 );
 
 /// <summary>エンティティ・例外を、実装先に依らない文字列へ整える</summary>
@@ -1665,6 +1721,7 @@ public static class ParityFormat
             DepotEntity d => $"depots/{d.DepotId?.Value}",
             DepotVisitEntity v => $"depot_visits/{v.VisitId?.Value}",
             CustomerNoteEntity n => $"customer_notes/{n.NoteId?.Value}",
+            CustomerProfileEntity p => $"customer_profiles/{p.ProfileId?.Value}",
             _ => KeyShapes.KeyOf(entity)
                 ?? throw new ArgumentException(entity.GetType().Name, nameof(entity)),
         };
@@ -1701,6 +1758,10 @@ public static class ParityFormat
 
         return includeBlob ? $"{text} attachment={Hex(n.Attachment?.Value)}" : text;
     }
+
+    /// <summary>顧客のプロフィールの列（顧客の別の表への 1 対 1 の子）</summary>
+    public static string CustomerProfile(CustomerProfileEntity p) =>
+        $"{KeyOf(p)} customer={Id(p.CustomerId?.Value)} bio={Text(p.Bio?.Value)} tier={Id(p.Tier?.Value)}";
 
     /// <summary>注文の列（<paramref name="includeBlobs"/> のときだけ除外 blob を含める）</summary>
     public static string Order(OrderEntity o, bool includeBlobs)
@@ -1742,6 +1803,7 @@ public static class ParityFormat
                 DepotEntity d => Depot(d),
                 DepotVisitEntity v => DepotVisit(v),
                 CustomerNoteEntity n => CustomerNote(n, includeBlob: false),
+                CustomerProfileEntity p => CustomerProfile(p),
                 _ => entity.GetType().Name,
             };
             lines.Add($"{new string(' ', depth * 2)}{entity.RowState} {columns}");

@@ -91,7 +91,9 @@ internal static class EditModelOpDimensions
     /// 段 4（受け入れの後の戻しとその後の手）は判定役が受け入れの後の形から決めるので、網羅の計数の次元表 <see cref="Table"/> には入れない。
     /// 分岐の軸の台帳の水準（戻しを跨ぐ）が段 4 の手を生成の表の水準として照らせるように、QuickER.Tests の照らす先の出どころだけがこの表を読む。
     /// </para>
-    /// <para>段 4 の水準は、戻し全部と、子孫への手を持つ群が戻した対象の子へ当てる手（MarkAdded・Remove）の組。</para>
+    /// <para>
+    /// 段 4 の水準は、戻し全部と、捨てる行として戻った対象への MarkAdded と、子孫への手を持つ群が戻した対象の子へ当てる手（MarkAdded・Remove）の組。
+    /// </para>
     /// </remarks>
     public static DimensionTable BuildLedgerTable()
     {
@@ -99,8 +101,8 @@ internal static class EditModelOpDimensions
         var levels = restores
             .Select(restore => EditModelOpVocabulary.Stage4LevelOf(restore, EmMove.None))
             .Concat(
-                new[] { EmMove.MarkChildAdded, EmMove.RemoveChild }.Select(move =>
-                    EditModelOpVocabulary.Stage4LevelOf(EmRestore.Target, move)
+                new[] { EmMove.MarkTargetAdded, EmMove.MarkChildAdded, EmMove.RemoveChild }.Select(
+                    move => EditModelOpVocabulary.Stage4LevelOf(EmRestore.Target, move)
                 )
             )
             .Select(name => new Level(name))
@@ -155,25 +157,6 @@ internal static class EditModelOpDimensions
         var group = Groups.Single(group => group.Id == assignment[GroupFactor]);
         var move1 = assignment[Move1Factor];
         var move2 = assignment[Move2Factor];
-
-        if (
-            group.TargetKind == EmTargetKind.Element
-            && (move1 == "RS" || (move2 == "RS" && !TakesTargetOff.Contains(move1)))
-        )
-        {
-            return "restore-while-in-collection";
-        }
-
-        // 段 2 の戻しも、段 1 の後に対象がコレクションの外にあるときだけ作る
-        if (
-            group.TargetKind == EmTargetKind.Element
-            && Stage2ByLevel[assignment[Stage2Factor]].Move == EmMove.Restore
-            && !TargetOffAfter(move1, move2)
-        )
-        {
-            return "restore-while-in-collection";
-        }
-
         var (point, stage2Move) = Stage2ByLevel[assignment[Stage2Factor]];
 
         // 保存に入る組み立ての前の手（段 1 の 2 手と位置 F の手）
@@ -373,6 +356,10 @@ internal static class EditModelOpDimensions
             EmMove.BeginMark,
             EmMove.MarkChildRemoved,
             EmMove.MarkChildAndGrandchildRemoved,
+            EmMove.ReplaceWithSelf,
+            EmMove.RemoveChild,
+            EmMove.AddRangeRestore,
+            EmMove.InsertRangeTwice,
         }
             .Select(move => new Level(EditModelOpVocabulary.LevelOf(move)))
             .ToList();
@@ -436,10 +423,10 @@ internal static class EditModelOpDimensions
             return false;
         }
 
-        // 置き換え（インデクサ）は対象がコレクションにあるときだけ呼べる（位置が要る）
+        // 置き換え・同じ位置への置き直し（インデクサ）は対象がコレクションにあるときだけ呼べる（位置が要る）
         if (
             group.TargetKind == EmTargetKind.Element
-            && move2 == "RP"
+            && move2 is "RP" or "RT"
             && TakesTargetOff.Contains(move1)
         )
         {
@@ -464,10 +451,6 @@ internal static class EditModelOpDimensions
         // （CancelEdit は行の編集が開いていなければ何もしない）
         return stage2Move != EmMove.Clear || group.TargetKind == EmTargetKind.Element;
     }
-
-    /// <summary>段 1 の 2 手の後に対象がコレクションの外にあるか（コレクションの要素の群）</summary>
-    private static bool TargetOffAfter(string move1, string move2) =>
-        TakesTargetOff.Contains(move2) || (TakesTargetOff.Contains(move1) && move2 != "RS");
 
     /// <summary>呼べる完成した割り当ての射影を作る</summary>
     private static HashSet<string> BuildCallableProjections()

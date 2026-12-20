@@ -5447,6 +5447,38 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         }
     }
 
+    /// <summary>
+    /// Reads the stored values <see cref="GraphSaveOrder.StoredRowsToRead"/> listed, each row by its primary key and without
+    /// tracking (a row that is gone keeps null values).
+    /// </summary>
+    /// <remarks>
+    /// It runs before the attempt registers anything, outside the transaction of its SaveChanges: the values only order the
+    /// save hooks and the alternate keys the save writes itself, and the statements of the SaveChanges are still ordered by
+    /// <see cref="AdoptReleasedUniqueValuesAsync"/>, which reads them again inside the transaction.
+    /// </remarks>
+    private static async Task ReadStoredRowsAsync(
+        DbContext context,
+        IReadOnlyList<GraphSaveOrder.StoredRow> stored,
+        CancellationToken cancellationToken
+    )
+    {
+        foreach (var request in stored)
+        {
+            var type = request.Row.GetType();
+            var keys = context
+                .Model.FindEntityType(type)!
+                .FindPrimaryKey()!
+                .Properties.Select(property => (property.Name, property.ClrType))
+                .ToArray();
+            var keyValues = keys.Select(key => type.GetProperty(key.Name)!.GetValue(request.Row)).ToArray();
+            (string Name, Type ClrType)[] columns = [
+                .. request.Properties.Select(property => (property.Name, property.PropertyType)),
+            ];
+            var read = CloseOver(_readStoredValuesDefinition, _readStoredValues, type);
+            request.Values = await read(context, keys, keyValues, columns, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>The open definition of <see cref="ReadStoredValuesAsync{TRow}"/>.</summary>
     private static readonly MethodInfo _readStoredValuesDefinition = typeof(EfCoreRepositoryCore<TEntity, TKey, TContext>).GetMethod(
         nameof(ReadStoredValuesAsync),
@@ -5734,8 +5766,12 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                         var tracked = new List<TrackedOperation>();
 
                         // The same stages as the QuickER repositories (GraphSaveOrder), so the save hooks fire in the same
-                        // sequence; EF Core still orders the statements of its SaveChanges itself
-                        var order = GraphSaveOrder.For(roots, cascadeSave, cascadeDelete);
+                        // sequence; EF Core still orders the statements of its SaveChanges itself. The unique values the
+                        // updated rows give up are read on every attempt, as the plan is
+                        var stored = GraphSaveOrder.StoredRowsToRead(roots, cascadeSave);
+                        await ReadStoredRowsAsync(context, stored, attemptToken).ConfigureAwait(false);
+
+                        var order = GraphSaveOrder.For(roots, cascadeSave, cascadeDelete, stored);
                         IReadOnlyList<EntityBaseCore> startingPoints = order?.StartingPoints ?? roots;
 
                         // A held-back row that takes the alternate key of a deleted row is saved by a second context

@@ -2553,7 +2553,7 @@ internal static class BranchAxisLedgerEntries
                         NavigationPending(
                             "one-to-one",
                             "1:1",
-                            "BackendParity の図の 1:1 は employees の自己参照の successor だけで、別の表どうしの 1:1 の図は無い"
+                            "別の表どうしの 1:1 の関係の図はできた（customers の customer_profiles。生成器の 1 対 1 の子の列とシナリオ one-to-one-* が Include・グラフ保存・カスケードの削除を流し、自己参照の 1:1 は employees の successor が流す）。残るのは BackendParity の表を台帳の結べる表に足すことだけ"
                         ),
                         NavigationPending(
                             "self-reference",
@@ -5619,10 +5619,10 @@ internal static class BranchAxisLedgerEntries
             ),
             EditModelAnswerOnly(
                 "m6-nea3",
-                "6 回目の効果測定 6NEA3（低）：保存用の組み立ての後に打った変換できない入力（確定値は据え置き・変換のエラーが付く）は、受け入れの読み戻し（RevertInput）で入力文字列も変換のエラーも黙って消えていた。組み立ての写しに入力文字列も取り、受け入れは組み立ての後に変わった入力文字列をバインディングのプロパティへ書き直す（変換のエラーを付け直す。行の状態は確定値の編集だけで決まる）（腕：Mapper の AcceptSaved の書いた行の戻し）",
+                "6 回目の効果測定 6NEA3（低）：保存用の組み立ての後に打った変換できない入力（確定値は据え置き・変換のエラーが付く）は、受け入れの読み戻し（RevertInput）で入力文字列も変換のエラーも黙って消えていた。組み立ての写しに入力文字列も取り、受け入れは組み立ての後に変わった入力文字列をバインディングのプロパティへ書き直す（変換のエラーを付け直す。行の状態は確定値の編集だけで決まる）。組み立ての前（保存が投げた後の組み立て直しの前を含む）に打った変換できない入力も、組み立ての写しが変換のエラーを持ち、受け入れの時点でまだ変換のエラーがあれば入力文字列と変換のエラーを残す（保存する値は確定値・行の状態は変えない）（腕：Mapper の AcceptSaved の書いた行の戻しの、組み立ての後の入力と組み立ての時点で変換できなかった入力の書き直し）",
                 AxisAnswer.Cross(
                     "operation-sequence",
-                    In("edit", "accept-saved", "remove"),
+                    In("edit", "accept-saved", "remove", "rebuild"),
                     [
                         Out(
                             "load",
@@ -5638,26 +5638,12 @@ internal static class BranchAxisLedgerEntries
                                 )
                                 .Within(EditModelWholeScope)
                         ),
-                        Out(
-                            "rebuild",
-                            LevelReason.Pending(
-                                "（未起動）組み立ての前の変換できない入力の受け入れ",
-                                "組み立ての前（保存が投げた後の組み立て直しの前を含む）に打った変換できない入力は組み立ての写しが持つので、受け入れの読み戻しが入力と変換のエラーを消す。保存の外の振る舞いとどう揃えるかは docs に無く、6NEA3 の腕（組み立ての後の入力）と別の枝"
-                            )
-                        ),
                     ]
                 ),
                 AxisAnswer.Cross(
                     "crossing",
-                    In("across-build"),
+                    In("within-build", "across-build"),
                     [
-                        Out(
-                            "within-build",
-                            LevelReason.Pending(
-                                "（未起動）組み立ての前の変換できない入力の受け入れ",
-                                "同じ組み立ての中（組み立ての前）に打った変換できない入力は、組み立ての写しが持つので受け入れの読み戻しが消す（6NEA3 の腕の外の枝）"
-                            )
-                        ),
                         Out(
                             "across-restore",
                             Accept(
@@ -5865,7 +5851,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "within-build",
                             Accept(
-                                    "組み立ての前に打った入力は組み立ての写しが持ち、受け入れが戻す入力にならない（変換できない入力の読み戻しは項目 m6-nea3 の Pending）"
+                                    "組み立ての前に打った入力は組み立ての写しが持ち、受け入れが戻す入力にならない（変換できない入力の読み戻しは項目 m6-nea3 が照らす）"
                                 )
                                 .Within(EditModelWholeScope)
                         ),

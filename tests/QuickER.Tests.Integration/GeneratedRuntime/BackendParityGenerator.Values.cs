@@ -54,6 +54,12 @@ public sealed partial class BackendParityGenerator
     /// </summary>
     public static int HookSeed(int seed) => unchecked(seed * 6043 + 8209);
 
+    /// <summary>
+    /// 名前の受け渡しの連鎖（<c>TakeReleasedName</c>）で、連鎖の行を書く順のどの並びにするかを引く乱数の列の種（本流の列とほかの
+    /// 列と別にする）。その手が来た種でだけ引くので、ほかの列の引く回数を変えない
+    /// </summary>
+    public static int ReleaseSeed(int seed) => unchecked(seed * 6047 + 8219);
+
     /// <summary>日時：Kind を 3 つから、端数を整数秒か 7 桁の tick から選ぶ（null はそのまま）</summary>
     private DateTime? WidenDate(DateTime? value)
     {

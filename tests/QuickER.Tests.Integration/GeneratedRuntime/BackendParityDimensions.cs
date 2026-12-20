@@ -93,6 +93,8 @@ internal static class BackendParityDimensions
         nameof(ParityGraphShape.ContactSameParentTwice),
         nameof(ParityGraphShape.ReferrerHeld),
         nameof(ParityGraphShape.TakesReleasedName),
+        nameof(ParityGraphShape.TakesReleasedNameEarly),
+        nameof(ParityGraphShape.OneToOneChild),
     ];
 
     /// <summary>顧客のスロット（それ以外は注文のスロット）</summary>
@@ -164,8 +166,13 @@ internal static class BackendParityDimensions
                         new Level("AttachEmployee"),
                         new Level("RetargetEmployee"),
                         new Level("SaveEmployee"),
+                        new Level("InsertProfile"),
+                        new Level("AttachProfile"),
+                        new Level("NewProfile"),
+                        new Level("EditProfile"),
+                        new Level("MarkRemovedProfile"),
                     ],
-                    "操作の記録の型（挿入は行の表で、削除の印は行の表で、顧客の編集は列で、連絡先の編集は付け替えか外すかで分ける。グラフ保存は根の表で分ける）"
+                    "操作の記録の型（挿入は行の表で、削除の印は行の表で、顧客の編集は列で、連絡先の編集は付け替えか外すかで分ける。グラフ保存は根の表で分ける。1 対 1 の子の列の手〔プロフィールの挿入・保存先と新しいプロフィールを根へ置く・列の書き換え・削除の印〕はプロフィールの水準で分ける）"
                 ),
                 new Factor(
                     ContactRelation,
@@ -382,6 +389,13 @@ internal static class BackendParityDimensions
             InsertOp { Row: LineRow } => "InsertLine",
             InsertOp { Row: ContactRow } => "InsertContact",
             InsertOp { Row: EmployeeRow } => "InsertEmployee",
+            InsertOp { Row: CustomerProfileRow } => "InsertProfile",
+            AttachProfileOp => "AttachProfile",
+            NewProfileOp => "NewProfile",
+            EditProfileOp => "EditProfile",
+            MarkRemovedOp removed
+                when removed.Key.StartsWith("customer_profiles/", StringComparison.Ordinal) =>
+                "MarkRemovedProfile",
             LoadOp { Table: "customers" } => "LoadCustomer",
             LoadOp { Table: "employees" } => "LoadEmployee",
             AttachEmployeeOp => "AttachEmployee",

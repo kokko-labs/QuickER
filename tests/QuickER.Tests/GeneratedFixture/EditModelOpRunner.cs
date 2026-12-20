@@ -177,11 +177,17 @@ internal static class EmCheck
     public const string RefusedInsert = "refused-insert";
 
     /// <summary>
-    /// 表明 11：段 2 が入力の手（変換できない入力・昇格させない列の編集）の列で、最初の受け入れの後の対象の入力の列（入力文字列・入力のエラー・
-    /// 確定値）と行の状態と HasGraphChanges が、段 2 の手なしの同じ列の受け入れの後に同じ手を当てた世界（保存の外の同じ入力）と一致し、
-    /// 変換できない入力は入力文字列と変換のエラーが残る
+    /// 表明 11：段 2 が入力の手（変換できない入力・昇格させない列の編集。変換できない入力は組み立て直しの前の位置 F・R も）の列で、
+    /// 最初の受け入れの後の対象の入力の列（入力文字列・入力のエラー・確定値）と行の状態と HasGraphChanges が、段 2 の手なしの同じ列の
+    /// 受け入れの後に同じ手を当てた世界（保存の外の同じ入力）と一致し、変換できない入力は入力文字列と変換のエラーが残る
     /// </summary>
     public const string InputKept = "input-kept";
+
+    /// <summary>
+    /// 表明 12：判定役が断りを期待した手（同じインスタンスを 2 つの位置に入れる Add・AddRange・InsertRange）は
+    /// <see cref="InvalidOperationException"/> を投げ、HasGraphChanges・RemovedItems・画面にある行の並び・店を変えない
+    /// </summary>
+    public const string RefusedRestore = "refused-restore";
 }
 
 /// <summary>位置 F の保存で、世界の Before フックが投げる例外（保存の失敗を作る）</summary>
@@ -227,6 +233,10 @@ internal sealed record EmViolation(EmRun Run, string Check, int Round, string De
 /// 最後の組み立ての実体で受け入れ直して止める。段 3 が削除を飛ばす保存の列も同じ。
 /// </para>
 /// <para>
+/// 判定役が断りを期待した手（同じインスタンスを 2 つの位置に入れる Add・範囲の操作）は、どの段でも、投げて何も変えないことを表明 12 で確かめ、
+/// 列を続ける。
+/// </para>
+/// <para>
 /// 違反を見つけたら、その列はそこで止める（後の表明は前の違反の巻き添えになるため）。
 /// </para>
 /// </remarks>
@@ -252,16 +262,23 @@ internal static class EditModelOpRunner
         var oracle = EmOracle.Start(run.Group.Layout);
         EmViolation? Fail(string check, int round, string detail) => new(run, check, round, detail);
 
-        try
+        foreach (var move in run.Stage1)
         {
-            foreach (var move in run.Stage1)
+            string? refused;
+
+            try
             {
-                world.Apply(oracle.Apply(move));
+                refused = await ApplyAsync(world, oracle, move);
             }
-        }
-        catch (Exception ex)
-        {
-            return Fail(EmCheck.Move, 0, Describe(ex));
+            catch (Exception ex)
+            {
+                return Fail(EmCheck.Move, 0, Describe(ex));
+            }
+
+            if (refused is not null)
+            {
+                return Fail(EmCheck.RefusedRestore, 0, refused);
+            }
         }
 
         if (RemovedStateProblem(world) is { } stage1Removed)
@@ -317,11 +334,13 @@ internal static class EditModelOpRunner
                 return Fail(EmCheck.FailedSave, 1, failedChanged);
             }
 
+            string? refusedRetry = null;
+
             try
             {
                 if (run.Stage2Move != EmMove.None)
                 {
-                    world.Apply(oracle.Apply(run.Stage2Move));
+                    refusedRetry = await ApplyAsync(world, oracle, run.Stage2Move);
                 }
 
                 graph = world.BuildForSave();
@@ -329,6 +348,11 @@ internal static class EditModelOpRunner
             catch (Exception ex)
             {
                 return Fail(EmCheck.Move, 1, Describe(ex));
+            }
+
+            if (refusedRetry is not null)
+            {
+                return Fail(EmCheck.RefusedRestore, 1, refusedRetry);
             }
 
             if (await GhostDeleteProblemAsync(world, graph) is { } ghostRetry)
@@ -344,7 +368,12 @@ internal static class EditModelOpRunner
         {
             if (run.Point == EmPoint.BeforeSave)
             {
-                graph = ApplyStage2(run, world, oracle, graph);
+                (graph, var refusedBeforeSave) = await ApplyStage2Async(run, world, oracle, graph);
+
+                if (refusedBeforeSave is not null)
+                {
+                    return Fail(EmCheck.RefusedRestore, 1, refusedBeforeSave);
+                }
             }
         }
         catch (Exception ex)
@@ -379,7 +408,17 @@ internal static class EditModelOpRunner
         {
             if (run.Point == EmPoint.BeforeAccept)
             {
-                latest = ApplyStage2(run, world, oracle, graph);
+                (latest, var refusedBeforeAccept) = await ApplyStage2Async(
+                    run,
+                    world,
+                    oracle,
+                    graph
+                );
+
+                if (refusedBeforeAccept is not null)
+                {
+                    return Fail(EmCheck.RefusedRestore, 1, refusedBeforeAccept);
+                }
             }
         }
         catch (Exception ex)
@@ -437,9 +476,12 @@ internal static class EditModelOpRunner
             oracle.Restore(run.Restore);
             world.Restore(run.Restore);
 
-            if (run.AfterRestore != EmMove.None)
+            if (
+                run.AfterRestore != EmMove.None
+                && await ApplyAsync(world, oracle, run.AfterRestore) is { } refusedAfterRestore
+            )
             {
-                world.Apply(oracle.Apply(run.AfterRestore));
+                return Fail(EmCheck.RefusedRestore, 2, refusedAfterRestore);
             }
         }
         catch (Exception ex)
@@ -538,7 +580,7 @@ internal static class EditModelOpRunner
             : "店に無い行の削除を組み立てた: " + string.Join(", ", ghosts);
     }
 
-    /// <summary>表明 11 の最初の違反：段 2 の入力の手の後の受け入れが、入力の列と行の状態を保存の外の同じ入力と同じに残すか</summary>
+    /// <summary>表明 11 の最初の違反：段 2 の入力の手（組み立て直しの前の手を含む）の後の受け入れが、入力の列と行の状態を保存の外の同じ入力と同じに残すか</summary>
     /// <remarks>
     /// <para>
     /// 比べる相手は、段 2 の手なしの同じ列を新しい世界で最初の受け入れまで流し、その後に同じ入力の手を当てた世界（保存の外の同じ入力）。
@@ -546,7 +588,8 @@ internal static class EditModelOpRunner
     /// HasGraphChanges は同じになる。
     /// </para>
     /// <para>
-    /// 受け入れが組み立ての後の入力文字列を戻さないと、変換できない入力の文字列と変換のエラーが読み戻しで消える。戻した確定値の編集で
+    /// 受け入れが組み立ての後の入力文字列を戻さないと、変換できない入力の文字列と変換のエラーが読み戻しで消える。保存する組み立ての時点で
+    /// 変換のエラーを持っていた列（位置 F・R の組み立て直しの前の変換できない入力）を戻さないと、同じく読み戻しで消える。戻した確定値の編集で
     /// ShouldMarkUpdated を見ずに行を昇格させると、昇格させない列だけを編集した行が Updated になる。どちらもこの表明が名指す。
     /// </para>
     /// </remarks>
@@ -592,8 +635,11 @@ internal static class EditModelOpRunner
             : $"受け入れの後の HasGraphChanges 期待（保存の外の同じ入力） {expectedPending}・実際 {pending}";
     }
 
-    /// <summary>段 2 の手を当て、最後に保存用に組み立てた根の実体を返す（保存用の組み立てをもう一度なら新しい実体）</summary>
-    private static object ApplyStage2(
+    /// <summary>
+    /// 段 2 の手を当て、最後に保存用に組み立てた根の実体（保存用の組み立てをもう一度なら新しい実体）と、断りを期待した手の表明 12 の
+    /// 最初の違反を返す
+    /// </summary>
+    private static async Task<(object Graph, string? Refused)> ApplyStage2Async(
         EmRun run,
         IEditModelOpWorld world,
         EmOracle oracle,
@@ -604,13 +650,66 @@ internal static class EditModelOpRunner
         {
             case EmMove.DisplayBuild:
                 world.BuildForDisplay();
-                return graph;
+                return (graph, null);
             case EmMove.SaveBuild:
-                return world.BuildForSave();
+                return (world.BuildForSave(), null);
             default:
-                world.Apply(oracle.Apply(run.Stage2Move));
-                return graph;
+                return (graph, await ApplyAsync(world, oracle, run.Stage2Move));
         }
+    }
+
+    /// <summary>手を判定役と世界へ当て、判定役が断りを期待した手なら表明 12 の最初の違反を返す（ほかの例外はそのまま投げる）</summary>
+    /// <remarks>
+    /// 断りを期待した手は、判定役の状態を変えない。世界の手が <see cref="InvalidOperationException"/> を投げたら、手の前後で HasGraphChanges と
+    /// RemovedItems と画面にある行の並びと店の中身が同じことを確かめる（位置 A では判定役の店が保存の後を表すので、判定役と比べない）。投げなければ、それ自体を違反とする（同じインスタンスが 2 つの位置に入る）。
+    /// </remarks>
+    private static async Task<string?> ApplyAsync(
+        IEditModelOpWorld world,
+        EmOracle oracle,
+        EmMove move
+    )
+    {
+        var step = oracle.Apply(move);
+
+        if (!step.Refused)
+        {
+            world.Apply(step);
+            return null;
+        }
+
+        var pendingBefore = world.HasGraphChanges();
+        var removedBefore = world.RemovedItems();
+        var screenBefore = ScreenText(world.LiveRows());
+        var storeBefore = StoreText(await world.ReadStoreAsync());
+
+        try
+        {
+            world.Apply(step);
+        }
+        catch (InvalidOperationException)
+        {
+            if (
+                UnchangedProblem(world, pendingBefore, removedBefore, "断られた戻し") is { } changed
+            )
+            {
+                return changed;
+            }
+
+            var screenAfter = ScreenText(world.LiveRows());
+
+            if (screenAfter != screenBefore)
+            {
+                return $"断られた戻しの後の画面 期待 {screenBefore}・実際 {screenAfter}";
+            }
+
+            var storeAfter = StoreText(await world.ReadStoreAsync());
+
+            return storeAfter == storeBefore
+                ? null
+                : $"断られた戻しの後の店 期待 {storeBefore}・実際 {storeAfter}";
+        }
+
+        return $"同じインスタンスを 2 つの位置に入れる {EditModelOpVocabulary.LevelOf(move)} が断られなかった";
     }
 
     /// <summary>保存した実体（最後の組み立てでない）の AcceptSaved の表明 6 と、最後の組み立ての実体での受け入れ直しの最初の違反</summary>
@@ -813,6 +912,28 @@ internal static class EditModelOpRunner
             ? null
             : $"{what}の後の RemovedItems 期待 [{string.Join(", ", removedBefore)}]・実際 [{string.Join(", ", removed)}]";
     }
+
+    /// <summary>画面にある行の文字列（<see cref="IEditModelOpWorld.LiveRows"/> の並びのまま「表:キー」を並べる。断られた手の前後の比較に使う）</summary>
+    /// <param name="rows">画面にある行</param>
+    private static string ScreenText(IReadOnlyList<(string Table, int Key, bool Unchanged)> rows) =>
+        "[" + string.Join(", ", rows.Select(row => $"{row.Table}:{row.Key}")) + "]";
+
+    /// <summary>店の中身の文字列（表とキーの順に「表:キー=値」を並べる。手の前後の比較に使う）</summary>
+    private static string StoreText(
+        IReadOnlyDictionary<string, IReadOnlyDictionary<int, string>> store
+    ) =>
+        string.Join(
+            ", ",
+            store
+                .OrderBy(table => table.Key, StringComparer.Ordinal)
+                .SelectMany(table =>
+                    table
+                        .Value.OrderBy(row => row.Key)
+                        .Select(row =>
+                            $"{table.Key}:{row.Key.ToString(CultureInfo.InvariantCulture)}={row.Value}"
+                        )
+                )
+        );
 
     /// <summary>店が判定役と食い違えば、その説明</summary>
     private static async Task<string?> StoreProblemAsync(IEditModelOpWorld world, EmOracle oracle)

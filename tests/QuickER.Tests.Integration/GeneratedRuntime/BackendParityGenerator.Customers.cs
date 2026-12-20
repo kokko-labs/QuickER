@@ -232,8 +232,9 @@ public sealed partial class BackendParityGenerator
     /// 1 行に 1 回まで）
     /// </summary>
     /// <remarks>
-    /// 手放す名前を取るのは、書く順（<see cref="WriteOrder"/>）で後ろの行だけにする。前の行が後ろの行の名前を取る保存と、名前の
-    /// 入れ替えは、QuickER 版が書く順のまま一意制約に断られる（docs のグラフ保存の書く順）。
+    /// 手放す名前を取るのは、書く順（<see cref="WriteOrder"/>）で後ろの行だけにする。前の行が後ろの行の名前を取る並びは
+    /// <see cref="TakeReleasedName"/> が本流と別の乱数の列で作る（ここで候補を広げると本流の引く回数が変わり、種の操作の列が
+    /// 変わる）。名前の入れ替えは、どの実装先も最初の更新で断るので作らない（docs のグラフ保存の書く順）。
     /// </remarks>
     private void EditCustomerName()
     {
@@ -290,10 +291,15 @@ public sealed partial class BackendParityGenerator
     }
 
     /// <summary>
-    /// 同じ保存の顧客の名前を、書く順に 2〜3 行の連鎖で受け渡してグラフ保存する（TakeReleasedName：連鎖の先頭の行は新しい名前へ
-    /// 変え、後ろの行はそれぞれ 1 つ前の行が手放す名前を取る）。2 つのスロットを使えるときは、3 回に 2 回、複数形の SaveAsync で
-    /// 2 つの根を 1 回に保存する
+    /// 同じ保存の顧客の名前を、2〜3 行の連鎖で受け渡してグラフ保存する（TakeReleasedName：連鎖の先頭の行は新しい名前へ変え、後ろの
+    /// 行はそれぞれ 1 つ前の行が手放す名前を取る）。2 つのスロットを使えるときは、3 回に 2 回、複数形の SaveAsync で 2 つの根を
+    /// 1 回に保存する
     /// </summary>
+    /// <remarks>
+    /// 連鎖の行の書く順の並びは、本流と別の乱数の列（<see cref="ReleaseSeed"/>）で、書く順のまま（手放す行が先）・逆（取る行が
+    /// 先）・混ざる並びから引く。取る行が先の並びは、根が自分の紹介先の手放す名前を取る形（取る行が手放す行の祖先）と、紹介先
+    /// どうし・2 つの根どうしの形を含み、どの実装先も手放す行を先に書く（docs のグラフ保存の書く順）。
+    /// </remarks>
     private void TakeReleasedName()
     {
         var usable = CustomerSlotNames
@@ -328,7 +334,16 @@ public sealed partial class BackendParityGenerator
 
         string? released = null;
 
-        foreach (var (slot, id) in picked.Select(i => rows[i]))
+        // 連鎖の並び：書く順のまま・逆・混ざる（本流の列は引かない）
+        var chain = picked.Select(i => rows[i]).ToList();
+        chain = _releases.Next(3) switch
+        {
+            0 => chain,
+            1 => [.. Enumerable.Reverse(chain)],
+            _ => [.. chain.OrderBy(_ => _releases.Next())],
+        };
+
+        foreach (var (slot, id) in chain)
         {
             var newName = released ?? $"R{_step}";
             released = _customers[id];
@@ -759,7 +774,7 @@ public sealed partial class BackendParityGenerator
     /// </remarks>
     private bool Consistent(IReadOnlyList<CustomerSlotModel> slots)
     {
-        if (slots.Any(s => s.Stale))
+        if (slots.Any(s => s.Stale || !ProfileConsistent(s)))
         {
             return false;
         }
@@ -798,25 +813,25 @@ public sealed partial class BackendParityGenerator
     }
 
     /// <summary>
-    /// 保存が変える名前を、書く順のまま一意制約に断られずに書けるか（変える名前は互いに違い、その名前を今持つ顧客は、書く順が前で
-    /// 名前を変える顧客）
+    /// 保存が変える名前を、一意制約に断られずに書けるか（変える名前は互いに違い、その名前を今持つ顧客は、同じ保存で名前を変える
+    /// 顧客で、受け渡しが循環しない）
     /// </summary>
+    /// <remarks>
+    /// 取る行と手放す行の書く順は問わない（どの実装先も手放す行を先に書く）。循環（入れ替え・回転）はどの実装先も最初の更新で
+    /// 断るので作らない。
+    /// </remarks>
     private bool NamesWritable(IReadOnlyList<CustomerSlotModel> slots)
     {
-        var order = WriteOrder(slots);
-        var renamed = order
-            .Select((entry, position) => (entry.Id, Position: position, entry.Slot))
+        var renamed = WriteOrder(slots)
             .Where(e => e.Slot.PendingNames.ContainsKey(e.Id))
-            .ToDictionary(e => e.Id, e => e.Position);
+            .ToDictionary(e => e.Id, e => e.Slot.PendingNames[e.Id]);
         var names = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var (slot, id) in order)
-        {
-            if (!slot.PendingNames.TryGetValue(id, out var newName))
-            {
-                continue;
-            }
+        // 名前を変える顧客ごとに、新しい名前を今持つ顧客（同じ保存で名前を変える顧客だけ）
+        var takesFrom = new Dictionary<int, int>();
 
+        foreach (var (id, newName) in renamed)
+        {
             if (!names.Add(newName))
             {
                 return false;
@@ -824,11 +839,22 @@ public sealed partial class BackendParityGenerator
 
             foreach (var holder in _customers.Where(c => c.Value == newName).Select(c => c.Key))
             {
-                if (
-                    holder == id
-                    || !renamed.TryGetValue(holder, out var position)
-                    || position >= renamed[id]
-                )
+                if (holder == id || !renamed.ContainsKey(holder))
+                {
+                    return false;
+                }
+
+                takesFrom[id] = holder;
+            }
+        }
+
+        foreach (var start in takesFrom.Keys)
+        {
+            var seen = new HashSet<int> { start };
+
+            for (var row = start; takesFrom.TryGetValue(row, out var holder); row = holder)
+            {
+                if (!seen.Add(holder))
                 {
                     return false;
                 }
@@ -849,6 +875,11 @@ public sealed partial class BackendParityGenerator
 
         foreach (var slot in slots)
         {
+            if (slot.Profile is not null)
+            {
+                shape |= ParityGraphShape.OneToOneChild;
+            }
+
             if (slot.Referrer is { } referrer && held.Contains(referrer))
             {
                 shape |= ParityGraphShape.ReferrerHeld;
@@ -866,10 +897,29 @@ public sealed partial class BackendParityGenerator
                     shape |= ParityGraphShape.ContactOtherParent;
                 }
             }
+        }
 
-            if (slot.PendingNames.Values.Any(_customers.ContainsValue))
+        // 名前を取る顧客と、その名前を今持つ顧客の書く順（グラフの順）
+        var position = WriteOrder(slots)
+            .Select((entry, index) => (entry.Id, index))
+            .ToDictionary(entry => entry.Id, entry => entry.index);
+
+        foreach (var (slot, id) in WriteOrder(slots))
+        {
+            if (!slot.PendingNames.TryGetValue(id, out var newName))
             {
-                shape |= ParityGraphShape.TakesReleasedName;
+                continue;
+            }
+
+            foreach (var holder in _customers.Where(c => c.Value == newName).Select(c => c.Key))
+            {
+                if (position.TryGetValue(holder, out var at))
+                {
+                    shape |=
+                        at < position[id]
+                            ? ParityGraphShape.TakesReleasedName
+                            : ParityGraphShape.TakesReleasedNameEarly;
+                }
             }
         }
 
@@ -911,6 +961,8 @@ public sealed partial class BackendParityGenerator
                 MarkStaleHoldingCustomer(id, except: name);
             }
         }
+
+        ApplyProfileSave(name, slot);
 
         switch (slot.Root)
         {
@@ -1481,6 +1533,9 @@ public sealed partial class BackendParityGenerator
 
         /// <summary>スロットの中で名前を変えた顧客（根か紹介先）と新しい名前</summary>
         public Dictionary<int, string> PendingNames { get; } = new();
+
+        /// <summary>根の 1 対 1 のナビゲーションに置いたプロフィール（置いていなければ null）</summary>
+        public HeldProfile? Profile { get; set; }
 
         /// <summary>持っている行が消された・ほかのスロットに書かれた（読み直すまで使わない）</summary>
         public bool Stale { get; set; }

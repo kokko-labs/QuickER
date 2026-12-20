@@ -92,6 +92,32 @@ public class GraphSaveOrderTests
         public string Label { get; set; } = string.Empty;
     }
 
+    [Table("nodes")]
+    [UniqueConstraint("Name", Name = "UQ_nodes_name")]
+    private sealed class NodeEntity : EntityBaseCore
+    {
+        [Key]
+        [Column("node_id")]
+        public int NodeId { get; set; }
+
+        [Column("name")]
+        public string? Name { get; set; }
+
+        [Column("above_id")]
+        public int? AboveId { get; set; }
+
+        [NavigationReference("nodes", "node_id", "nodes", "above_id", true, true, false)]
+        public List<NodeEntity> Below { get; set; } = [];
+    }
+
+    private static NodeEntity Node(int id, string name, RowState state) =>
+        new()
+        {
+            NodeId = id,
+            Name = name,
+            RowState = state,
+        };
+
     private static ParentEntity Parent(int id, string? name, RowState state) =>
         new()
         {
@@ -134,7 +160,10 @@ public class GraphSaveOrderTests
     {
         var roots = new[] { Parent(1, "A", RowState.Added), Parent(2, "B", RowState.Updated) };
 
-        GraphSaveOrder.For(roots, cascadeSave: true, cascadeDelete: true).Should().BeNull();
+        GraphSaveOrder
+            .For(roots, cascadeSave: true, cascadeDelete: true, storedRows: [])
+            .Should()
+            .BeNull();
     }
 
     [Fact(
@@ -150,7 +179,8 @@ public class GraphSaveOrderTests
         var order = GraphSaveOrder.For(
             [deleted, takesValue, updated, added],
             cascadeSave: true,
-            cascadeDelete: true
+            cascadeDelete: true,
+            storedRows: []
         )!;
 
         order.StartingPoints.Should().Equal(updated, added, deleted, takesValue);
@@ -171,7 +201,8 @@ public class GraphSaveOrderTests
         var order = GraphSaveOrder.For(
             [deleted, takesName, unrelated, updatedTakesName, takesKey],
             cascadeSave: true,
-            cascadeDelete: true
+            cascadeDelete: true,
+            storedRows: []
         )!;
 
         order
@@ -205,7 +236,8 @@ public class GraphSaveOrderTests
                 withoutName,
             ],
             cascadeSave: true,
-            cascadeDelete: true
+            cascadeDelete: true,
+            storedRows: []
         )!;
 
         order.HeldBack.Should().Equal(upperCase);
@@ -233,7 +265,12 @@ public class GraphSaveOrderTests
             other.Children.Add(takesExisting);
             other.Children.Add(takesNew);
 
-            return GraphSaveOrder.For([deleted, other], cascadeSave: true, cascadeDelete)!;
+            return GraphSaveOrder.For(
+                [deleted, other],
+                cascadeSave: true,
+                cascadeDelete,
+                storedRows: []
+            )!;
         }
 
         var cascading = Plan(cascadeDelete: true, out var existing, out var added);
@@ -254,9 +291,17 @@ public class GraphSaveOrderTests
         var removed = Child(10, 1, "x", RowState.Removed);
         root.Children.Add(removed);
 
-        GraphSaveOrder.For([root], cascadeSave: false, cascadeDelete: true).Should().BeNull();
+        GraphSaveOrder
+            .For([root], cascadeSave: false, cascadeDelete: true, storedRows: [])
+            .Should()
+            .BeNull();
 
-        var order = GraphSaveOrder.For([root], cascadeSave: true, cascadeDelete: true)!;
+        var order = GraphSaveOrder.For(
+            [root],
+            cascadeSave: true,
+            cascadeDelete: true,
+            storedRows: []
+        )!;
         order.StartingPoints.Should().Equal(root, removed);
         order.Defers(removed).Should().BeTrue("子の削除は 2 段目の始点になる");
     }
@@ -271,7 +316,8 @@ public class GraphSaveOrderTests
         var order = GraphSaveOrder.For(
             [Parent(1, "A", RowState.Removed), root],
             cascadeSave: true,
-            cascadeDelete: true
+            cascadeDelete: true,
+            storedRows: []
         )!;
 
         order.HeldBack.Should().BeEmpty();
@@ -293,7 +339,8 @@ public class GraphSaveOrderTests
         var order = GraphSaveOrder.For(
             [deleted, heldBack],
             cascadeSave: true,
-            cascadeDelete: true
+            cascadeDelete: true,
+            storedRows: []
         )!;
 
         order.StartingPoints.Should().Equal(deleted, removedChild, heldBack);
@@ -394,7 +441,12 @@ public class GraphSaveOrderTests
             added = child;
         }
 
-        var order = GraphSaveOrder.For(roots, cascadeSave: true, cascadeDelete: true)!;
+        var order = GraphSaveOrder.For(
+            roots,
+            cascadeSave: true,
+            cascadeDelete: true,
+            storedRows: []
+        )!;
 
         order.Defers(added).Should().Be(heldBack, id);
         order.HeldBack.Contains(added).Should().Be(heldBack, id);
@@ -437,7 +489,12 @@ public class GraphSaveOrderTests
             added = part;
         }
 
-        var order = GraphSaveOrder.For([holder], cascadeSave: true, cascadeDelete: true)!;
+        var order = GraphSaveOrder.For(
+            [holder],
+            cascadeSave: true,
+            cascadeDelete: true,
+            storedRows: []
+        )!;
 
         order.Defers(added).Should().Be(heldBack, id);
     }
@@ -497,5 +554,231 @@ public class GraphSaveOrderTests
                 .Throw<InvalidOperationException>(id)
                 .WithMessage($"*with key {refusedKey} is reached through 2 instances*");
         }
+    }
+
+    /// <summary>
+    /// 手放す値の行（同じ保存の更新する行が手放す一意な値を取る新しい行・更新する行の書く順）：行 Id・始点の並び（計画を作らない
+    /// ときは null）・ほかの歩きへ回す行（ラベルをカンマで区切る）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 形は、取る行と手放す行の並び（根どうし・同じ親の子どうし・取る行が手放す行の祖先）× 連鎖の長さ（2・3 行）× 並びの向き
+    /// （手放す行が先・取る行が先・混ざる）× 取る行（更新する行・新しい行）と、並べ替えない形（入れ替え・回転・新しい行が自分の
+    /// 下の行の値を取る・保存先に行が無い・大文字小文字だけ違う値）と、大文字小文字だけ違う値を取る行と、削除を含む保存（1 段目と 3 段目）。
+    /// </para>
+    /// <para>
+    /// 保存先の値は行ごとに手で書き、<see cref="GraphSaveOrder.StoredRowsToRead"/> が並べた行にだけ渡す（実装先の読み方は
+    /// 実装先の一致のシナリオ graph-updated-rows-take-unique-values-* が見る）。
+    /// </para>
+    /// </remarks>
+    public static TheoryData<string, string?, string> ReleaseOrderRows =>
+        new()
+        {
+            { "release-roots-releaser-first-keeps-order", null, "" },
+            { "release-roots-taker-first", "r,t", "" },
+            { "release-chain-of-three-reversed", "r1,t2,t3", "" },
+            { "release-chain-of-three-mixed", "r1,t2,t3", "" },
+            { "release-siblings-taker-first", "root,c1", "c1" },
+            { "release-root-takes-from-child", "n2,n1", "n2" },
+            { "release-swap-keeps-order", null, "" },
+            { "release-rotation-keeps-order", null, "" },
+            { "release-new-row-taker-first", "r,t", "" },
+            { "release-new-row-above-releaser-keeps-order", null, "" },
+            { "release-gone-row-releases-nothing", null, "" },
+            { "release-case-only-difference-releases-nothing", null, "" },
+            { "release-taker-differs-only-in-case-taker-first", "r,t", "" },
+            { "release-first-stage-before-deletions", "r,t,d", "d" },
+            { "release-third-stage-below-held-back-row", "d,h,c1", "d,h,c1" },
+        };
+
+    /// <summary>
+    /// 更新する行が手放す一意な値を取る更新する行は、手放す行の後に書く（取る行を部分木ごと後ろの歩きへ回し、取る行が祖先なら
+    /// 手放す行へ下る子を前の歩きへ回す）。入れ替え・回転・新しい行・手放さない値の保存は並びを変えず、計画も作らない
+    /// </summary>
+    [Theory(DisplayName = "GraphSaveOrder: 手放す値の行（取る行を手放す行の後に書く）")]
+    [MemberData(nameof(ReleaseOrderRows))]
+    public void Releases_WriteTheTakingRowAfterTheGivingRow(
+        string id,
+        string? startingPoints,
+        string deferred
+    )
+    {
+        var rows = new Dictionary<string, EntityBaseCore>();
+        var stored = new Dictionary<EntityBaseCore, object?[]?>(ReferenceEqualityComparer.Instance);
+
+        T Row<T>(string label, T row, string? storedName)
+            where T : EntityBaseCore
+        {
+            rows[label] = row;
+
+            if (storedName is not null)
+            {
+                stored[row] = [storedName];
+            }
+
+            return row;
+        }
+
+        ParentEntity Updated(string label, int key, string name, string? storedName) =>
+            Row(label, Parent(key, name, RowState.Updated), storedName);
+
+        EntityBaseCore[] roots = id switch
+        {
+            "release-roots-releaser-first-keeps-order" =>
+            [
+                Updated("r", 1, "n1", "free"),
+                Updated("t", 2, "free", "t-old"),
+            ],
+            "release-roots-taker-first" =>
+            [
+                Updated("t", 2, "free", "t-old"),
+                Updated("r", 1, "n1", "free"),
+            ],
+            "release-chain-of-three-reversed" =>
+            [
+                Updated("t3", 3, "b", "c"),
+                Updated("t2", 2, "a", "b"),
+                Updated("r1", 1, "n", "a"),
+            ],
+            "release-chain-of-three-mixed" =>
+            [
+                Updated("t2", 2, "a", "b"),
+                Updated("r1", 1, "n", "a"),
+                Updated("t3", 3, "b", "c"),
+            ],
+            "release-siblings-taker-first" => [Siblings()],
+            "release-root-takes-from-child" => [Ancestor()],
+            "release-new-row-above-releaser-keeps-order" => [Ancestor(RowState.Added)],
+            "release-swap-keeps-order" => [Updated("a", 1, "y", "x"), Updated("b", 2, "x", "y")],
+            "release-rotation-keeps-order" =>
+            [
+                Updated("a", 1, "z", "x"),
+                Updated("b", 2, "x", "y"),
+                Updated("c", 3, "y", "z"),
+            ],
+            "release-new-row-taker-first" =>
+            [
+                Row("t", Parent(2, "free", RowState.Added), null),
+                Updated("r", 1, "n1", "free"),
+            ],
+            "release-gone-row-releases-nothing" =>
+            [
+                Updated("t", 2, "free", "t-old"),
+                Row("r", Parent(1, "n1", RowState.Updated), null),
+            ],
+            "release-case-only-difference-releases-nothing" =>
+            [
+                Updated("t", 2, "free", "t-old"),
+                Updated("r", 1, "FREE", "free"),
+            ],
+            "release-taker-differs-only-in-case-taker-first" =>
+            [
+                Updated("t", 2, "FREE", "t-old"),
+                Updated("r", 1, "n1", "free"),
+            ],
+            "release-first-stage-before-deletions" =>
+            [
+                Row("d", Parent(9, "gone", RowState.Removed), null),
+                Updated("t", 2, "free", "t-old"),
+                Updated("r", 1, "n1", "free"),
+            ],
+            "release-third-stage-below-held-back-row" => ThirdStage(),
+            _ => throw new ArgumentOutOfRangeException(nameof(id), id, null),
+        };
+
+        var requests = GraphSaveOrder.StoredRowsToRead(roots, cascadeSave: true);
+
+        foreach (var request in requests)
+        {
+            request.Values = stored.GetValueOrDefault(request.Row);
+        }
+
+        var order = GraphSaveOrder.For(roots, cascadeSave: true, cascadeDelete: true, requests);
+
+        if (startingPoints is null)
+        {
+            order.Should().BeNull(id);
+            return;
+        }
+
+        order.Should().NotBeNull(id);
+        order!
+            .StartingPoints.Should()
+            .Equal(startingPoints.Split(',').Select(label => rows[label]), id);
+
+        foreach (var (label, row) in rows)
+        {
+            order.Defers(row).Should().Be(deferred.Split(',').Contains(label), $"{id}: {label}");
+        }
+
+        ParentEntity Siblings()
+        {
+            var root = Row("root", Parent(1, "p", RowState.Unchanged), null);
+            root.CodeChildren.Add(Row("c1", CodeChild(10, 1, "k", RowState.Updated), "j"));
+            root.CodeChildren.Add(Row("c2", CodeChild(11, 1, "m", RowState.Updated), "k"));
+            return root;
+        }
+
+        NodeEntity Ancestor(RowState upperState = RowState.Updated)
+        {
+            var upper = Row(
+                "n1",
+                Node(1, "k", upperState),
+                upperState == RowState.Added ? null : "j"
+            );
+            var lower = Row("n2", Node(2, "m", RowState.Updated), "k");
+            lower.AboveId = 1;
+            upper.Below.Add(lower);
+            return upper;
+        }
+
+        EntityBaseCore[] ThirdStage()
+        {
+            // h は削除する d の名前を取るので 3 段目へ回り、その下の子どうしで c1 が c2 の手放す値を取る
+            var deletedRow = Row("d", Parent(9, "held", RowState.Removed), null);
+            var heldBack = Row("h", Parent(2, "held", RowState.Updated), null);
+            heldBack.Children.Add(Row("c1", Child(10, 2, "x", RowState.Updated), null));
+            heldBack.Children.Add(Row("c2", Child(11, 2, "y", RowState.Updated), null));
+            stored[rows["c1"]] = [2, "w"];
+            stored[rows["c2"]] = [2, "x"];
+            return [deletedRow, heldBack];
+        }
+    }
+
+    /// <summary>
+    /// 保存先の値を読む行は、一意な値（主キーを除く）を持つ型の更新する行で、その型の行を 2 行以上書く保存のときだけ（削除する行と
+    /// その下の行・新しい行・変更の無い行・一意制約の無い型は読まない）
+    /// </summary>
+    [Fact(
+        DisplayName = "GraphSaveOrder: 保存先の値を読む行は、同じ型の行を 2 行以上書く保存の更新する行だけ"
+    )]
+    public void StoredRowsToRead_ListsUpdatedRowsOfSharedTypesOnly()
+    {
+        var alone = Parent(1, "a", RowState.Updated);
+        GraphSaveOrder
+            .StoredRowsToRead([alone], cascadeSave: true)
+            .Should()
+            .BeEmpty("同じ型の行が 1 行だけ");
+
+        var updated = Parent(2, "b", RowState.Updated);
+        var added = Parent(3, "c", RowState.Added);
+        var unchanged = Parent(4, "d", RowState.Unchanged);
+        var removed = Parent(5, "e", RowState.Removed);
+        removed.CodeChildren.Add(CodeChild(50, 5, "z", RowState.Updated));
+        removed.CodeChildren.Add(CodeChild(51, 5, "y", RowState.Updated));
+        unchanged.Parts.Add(Part(4, 1, RowState.Updated));
+        unchanged.Parts.Add(Part(4, 2, RowState.Updated));
+
+        var requests = GraphSaveOrder.StoredRowsToRead(
+            [updated, added, unchanged, removed],
+            cascadeSave: true
+        );
+
+        requests.Select(request => request.Row).Should().Equal(updated);
+        requests[0].Properties.Select(property => property.Name).Should().Equal("Name");
+        GraphSaveOrder
+            .StoredRowsToRead([updated, Parent(6, "f", RowState.Updated)], cascadeSave: false)
+            .Should()
+            .HaveCount(2);
     }
 }

@@ -107,6 +107,28 @@ internal static class BackendParityCoverageRows
                         (BackendParityDimensions.HookRule, nameof(ParityHookBehavior.ThrowBefore))
                     )
                 ),
+                SeedRow(
+                    447,
+                    "取る顧客を手放す顧客より前に渡す名前の受け渡し（TakesReleasedNameEarly）を、リモートを含む全実装先の範囲（Common）の"
+                        + " ForceOverwrite の保存で流す",
+                    Tuple(
+                        (BackendParityDimensions.Mode, nameof(ParityGeneratorMode.Common)),
+                        (
+                            BackendParityDimensions.GraphShape,
+                            nameof(ParityGraphShape.TakesReleasedNameEarly)
+                        )
+                    ),
+                    Tuple(
+                        (
+                            BackendParityDimensions.Concurrency,
+                            nameof(ConcurrencyMode.ForceOverwrite)
+                        ),
+                        (
+                            BackendParityDimensions.GraphShape,
+                            nameof(ParityGraphShape.TakesReleasedNameEarly)
+                        )
+                    )
+                ),
                 // ---- 生成器が作らない組：生成器の SaveMany は保存の引数を渡さない（既定の Optimistic）----
                 new(
                     IdPrefix + "seed8-save-many-force-overwrite",

@@ -7008,7 +7008,12 @@ public static class EntityGraphSaver
     {
         // A navigation and a foreign key that disagree, or a row changed through two instances, stop the save before anything runs
         var consistency = GraphConsistency.Check(roots, cascadeSave, cascadeDelete);
-        var order = GraphSaveOrder.For(roots, cascadeSave, cascadeDelete);
+
+        // The unique values the updated rows give up are read from the database, in the save's transaction
+        var stored = GraphSaveOrder.StoredRowsToRead(roots, cascadeSave);
+        await ReadStoredRowsAsync(stored, connection, transaction, cancellationToken).ConfigureAwait(false);
+
+        var order = GraphSaveOrder.For(roots, cascadeSave, cascadeDelete, stored);
         var rows = 0;
 
         // Each stage starts from its own points: the roots, then the deleted rows, then the rows held back
@@ -7033,6 +7038,32 @@ public static class EntityGraphSaver
         }
 
         return rows;
+    }
+
+    /// <summary>Reads the stored values <see cref="GraphSaveOrder.StoredRowsToRead"/> listed, each row by its primary key (a row that is gone keeps null values).</summary>
+    private static async Task ReadStoredRowsAsync(
+        IReadOnlyList<GraphSaveOrder.StoredRow> stored,
+        SqlConnection connection,
+        SqlTransaction transaction,
+        CancellationToken cancellationToken
+    )
+    {
+        foreach (var request in stored)
+        {
+            var metadata = EntitySaveMetadata.For(request.Row.GetType());
+
+            await using var command = new SqlCommand(metadata.SelectByIdSql, connection);
+            command.Transaction = transaction;
+            metadata.BindEntityKeyParameter(command, request.Row);
+
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var row = metadata.SelectMaterializer(reader, metadata.SelectOrdinals(reader));
+                request.Values = [.. request.Properties.Select(property => property.GetValue(row))];
+            }
+        }
     }
 
     /// <summary>Saves one node and its subtree (the walk skips the children <paramref name="order"/> leaves to another stage; null saves everything in graph order).</summary>

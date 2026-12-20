@@ -55,6 +55,21 @@ internal static class EditModelOpGroups
         )
         {
             HasUnpromotedColumn = true,
+
+            // 削除を保存して去った要素の戻しとその MarkAdded・コレクションにある要素の戻しの断り・同じ位置への置き直し・
+            // 組み立て直しの前の変換できない入力
+            RequiredRunIds =
+            [
+                "order-saved/MR/none/AcceptSaved/Target",
+                "order-saved/MR/none/AcceptSaved/Target,MT",
+                "order-saved/RS/none/AcceptSaved/None",
+                "order-saved/RT/none/AcceptSaved/None",
+                "order-saved/AR/none/AcceptSaved/None",
+                "order-saved/RM,AR/none/AcceptSaved/None",
+                "order-saved/IT/none/AcceptSaved/None",
+                "order-saved/RM,IT/none/AcceptSaved/None",
+                "order-saved/none/F-UC/AcceptSaved/None",
+            ],
         },
         new(
             "order-new",
@@ -122,7 +137,15 @@ internal static class EditModelOpGroups
             HasParentMove: false,
             QueryLayout(targetTable: Customers, newTarget: false),
             () => new GeneratedQueryFixture.EditModelOpQueryWorld(Customers, newTarget: false)
-        ),
+        )
+        {
+            // 削除の印の根の下で追跡中の注文を、削除を保存して受け入れる・フックが削除を飛ばして受け入れる
+            RequiredRunIds =
+            [
+                "root-saved/RC,MR/none/AcceptSaved/None",
+                "root-saved/RC,MR/none/AcceptSavedSkippingDeletes/None",
+            ],
+        },
         new(
             "customer-collection-saved",
             EmTargetKind.Element,
@@ -251,12 +274,13 @@ internal static class EditModelOpGroups
             : targetTable == Customers ? customer
             : EmLayout.IdOf(targetTable, targetTable == Orders ? 100 : 1000);
 
-        // 根が対象の群は根の行も店と比べる（根の削除・編集が店に出る）
+        // 根が対象の群は根の行も店と比べ（根の削除・編集が店に出る）、根の注文 100 を外す手の子を持つ
         return new EmLayout(
             rows,
             target,
             targetTable,
-            targetTable == Customers ? [Customers, Orders, Lines] : [Orders, Lines]
+            targetTable == Customers ? [Customers, Orders, Lines] : [Orders, Lines],
+            ChildId: targetTable == Customers ? order : null
         );
     }
 

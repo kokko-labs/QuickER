@@ -144,30 +144,28 @@ internal static class BackendParityNotGenerated
                     )
                     .InCells(Feature, "AdoSqlServer", "EfCoreSqlServer"),
                 NotGenerated
-                    .Pending(
-                        "update-takes-unique-value-before-releaser",
-                        "同じ保存の更新する行が手放す一意な値（代替キーでないもの）を、手放す行より前に渡した更新する行が取る順",
-                        "区切り「一意な値を手放す行と取る行の渡し順」",
-                        "EF Core 版は一意の索引の元の値で文を並べる（AdoptReleasedUniqueValuesAsync）ので、渡した順に依らず手放しを先に流して通す。QuickER 版はグラフの順に書くので、取る行が先に DB に届いて一意制約に断られる。乱数の列の手 TakeReleasedName は後ろの行が取る順だけを作る。QuickER 版を先にする方針なので、その区切りで QuickER 版も手放す行を先に並べるか、既知の違いとして docs と決まった形のシナリオで固定するかを決める",
-                        NotGenerated.Unguarded
+                    .Accepted(
+                        "one-to-one-child-outside-profile-tail",
+                        "1 対 1 の子（customer_profiles）の手を本流の手の間に混ぜる形・プロフィールを持つ顧客の削除・プロフィールのほかの顧客への付け替え・外部キーを書かない新しいプロフィール",
+                        "1 対 1 の子の手は、本流を引き終えた後に別の乱数の列で引く列（AppendProfileTail）だけが作る（本流の操作の列を変えない）。顧客の削除は、子を読まない削除で DB がカスケードしインメモリが子を残す（docs のインメモリの節の受け入れた差）。付け替えは子の外部キーを書き換えて別の顧客の根へ置く手が要り（置くだけでは外部キーとナビゲーションが食い違う）、子を持つ顧客への付け替えは一意制約に断られる。外部キーを書かない新しい子は、リモートの説明書の照合が NOT NULL の外部キーの欠けで断る。どれも実装先ごとの値を期待の手で書く必要があり、決まった形のシナリオが受け持つ",
+                        Parity
+                            + "（行 `one-to-one-cascade-delete-of-customer` / `one-to-one-graph-save-replace-and-move` / `one-to-one-graph-save-attach-new-unset-key`）"
                     )
                     .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
                 NotGenerated
-                    .Pending(
+                    .Accepted(
                         "inmemory-other-writer-deletes-replaced-row",
                         "同じ保存で削除して同じキーで足した行を、インメモリのストアの公開（Publish）の前に他者が消す形（API レビューの D15）",
-                        "後の区切り（インメモリの並行の書き手）",
-                        "乱数の列は 1 つの書き手の操作の列で、保存の途中（After のフックの待ち）にストアへ書く他者を作らない。インメモリの公開は基準の行（削除した古い行）が消えていると、ステージが新しい行でも NotFound で断るが、DB は削除 0 行を許して挿入が通る。決まった形の行も無い（逐次の割り込みの形は InMemoryStoreAtomicityTests の Publish の行で表せる）",
-                        NotGenerated.Unguarded
+                        "乱数の列は 1 つの書き手の操作の列で、保存の途中（After のフックの待ち）にストアへ書く他者を作らない。公開はステージの「この保存がこのキーを消した」の印で、削除が 0 行に当たったとみなして挿入を書く（全件必須なら削除の NotFound）。決まった形の行が受け持つ",
+                        "`InMemoryStoreAtomicityTests.Publish_WriteMeanwhile_KeepsColumnsTheSaveDidNotWrite`（形 delete-reinsert）・`ConcurrencyInMemoryRuntimeTests.SaveAsync_RemoveAndAddSameKey_RowDeletedDuringAfter`"
                     )
                     .InCells(Feature, "InMemory"),
                 NotGenerated
-                    .Pending(
+                    .Accepted(
                         "inmemory-other-writer-during-blob-write",
                         "After のフックの blob の書き込みか、除外した無制限バイナリ列を引き継ぐ更新（PreserveUnset）の後、インメモリのストアの公開の前に他者が同じ行の別の列・blob を書く形（API レビューの D16。版なしの型と ForceOverwrite）",
-                        "後の区切り（インメモリの並行の書き手）",
-                        "乱数の列は保存の途中にストアへ書く他者を作らない。インメモリは blob の書き込み・引き継いだ blob を行全体のステージにし、版なしと ForceOverwrite の公開が行全体を置くので、他者が変えた別の列・blob が古い値へ戻る（DB の blob の書き込みは blob だけの UPDATE で、UPDATE は除外した列に触れない）。版あり × Optimistic は Modified で止まるので届かない",
-                        NotGenerated.Unguarded
+                        "乱数の列は保存の途中にストアへ書く他者を作らない。公開は保存が書いた列だけを公開の時点の行へ書き（ステージの列の集合）、保存が書かない列は他者の値のまま残す（DB の blob の書き込み・除外列を書かない UPDATE と同じ）。決まった形の行が受け持つ",
+                        "`InMemoryStoreAtomicityTests.Publish_WriteMeanwhile_KeepsColumnsTheSaveDidNotWrite`（形 update-carrying-blob）・`ConcurrencyInMemoryRuntimeTests.SaveAsync_WriteDuringAfter_KeepsColumnsTheSaveDidNotWrite`"
                     )
                     .InCells(Feature, "InMemory"),
             ]

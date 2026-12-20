@@ -11,6 +11,8 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### Generated code
 
 - **`RowVersionConcurrency.UpdateSql` takes a new `inOwnTransaction` argument** — A call that commits on its own now wraps the statement that reads the version back in the same transaction as the write. If your own code calls this method, pass `false` inside a transaction the caller commits, and `true` otherwise.
+- **The runtime methods `GraphSaveOrder.For` and `UnboundedBinaryColumns.PreserveUnset` the generated code calls have changed shape** — `For` takes the stored rows of the updated rows (read with `GraphSaveOrder.StoredRowsToRead`), and `PreserveUnset` returns the columns it carried over. Regenerate the code and nothing needs rewriting; only your own code that calls `For` directly needs the new argument.
+- **An edit model collection refuses an instance it already holds** — `Add`, `Insert`, the indexer, `AddRange`, `InsertRange` and the constructor now throw an `InvalidOperationException` and change nothing when the same instance sits at another position or is listed twice; assigning an element to its own position still works. The range methods read the whole list first, so an enumerator that throws partway now inserts nothing.
 - **An edit model's `ValidateUniqueAsync` is renamed to `ValidateUniquenessAsync`** — The rename covers the edit model, the `EditModelCollection<T>` extension and `IEditModelRepositoryChecks<TRepository>`, and the old name is not kept. Change your calls to the new name.
 - **Tables named `sync_binary` or `sync_binaries` now stop generation** — Their columns interface name `ISyncBinaryColumns` is a type the sync support declares, so generation stops whatever the options, as it now does for a column whose property name equals its table's `I{Name}Columns`. Rename the table or the column.
 
@@ -42,6 +44,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### Generated code
 
 - **`BulkInsertAsync` on SQL Server now fires insert triggers** — SqlBulkCopy runs with `FireTriggers`, so the table's insert triggers run as they do for `InsertAsync`. A trigger fires once for the whole bulk statement, not once per row.
+- **Save hooks of a row that takes a released unique value fire after the row that gives it up** — In a graph save where a new or updated row comes before the updated row whose unique value it takes, the Before and After hooks of that row now fire after those of the row that gives the value up. A save whose rows already come in a fitting order keeps its order.
 
 #### AI chat & MCP
 
@@ -54,6 +57,9 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **QuickER repositories can write to SQL Server tables that have triggers** — The new version is read back with a SELECT in the same transaction instead of an `OUTPUT` clause, and the row count comes from `@@ROWCOUNT`, so the write is no longer refused with Msg 334 and rows written by triggers are not counted.
 - **EF Core repositories can write to SQL Server tables that have triggers** — The generated DbContext turns off the `OUTPUT` clause, and `SqlServerRowCountInterceptor` reads the counts of `ExecuteDeleteAsync` and `ExecuteUpdateAsync` from `@@ROWCOUNT`. If you configure the DbContext without `AddGeneratedEfCoreRepositories`, add this interceptor too.
 - **An edit model's parent reference property raises change notifications** — Loading a different parent into the same edit model left a bound display showing the old parent. Setting a different parent edit model now raises a notification, and setting the same instance does not.
+- **A graph save writes the row that gives up a unique value before the row that takes it** — When a new or updated row was passed before an updated row whose unique value or alternate key it takes, the QuickER repositories were refused by the database. Every backend now writes the row that gives the value up first, also along a chain of such rows and when the row that takes the value is above the row that gives it up.
+- **The in-memory repository keeps what another writer wrote during a save hook** — When another writer removed a row that a save deletes and adds again, the save now writes the new row as a database would, instead of failing with `NotFound`. Without a row version or with `ForceOverwrite`, publishing writes only the columns the save wrote, so another writer's blob or column written meanwhile is no longer put back to an older value.
+- **Accepting an edit model save handles rows under a saved deletion and inputs that could not be converted** — Rows set aside by `Remove()` under a row whose deletion was saved leave the deletion tracking, and a row that left on acceptance, by `AcceptSaved` or `AcceptChanges()`, is no deletion target when added back: `MarkAdded()` inserts it. An input that could not be converted when the graph was built keeps its text and conversion error.
 
 #### AI chat & MCP
 

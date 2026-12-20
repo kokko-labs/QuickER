@@ -1103,6 +1103,8 @@ public static partial class BackendParityScenarios
         .. IncludedParentSaveScenarios(),
         // 自己参照の 1 対 1 の EF Core の構成（6S2H01）
         .. SelfReferenceScenarios(),
+        // 別の表への 1 対 1（顧客のプロフィール）
+        .. OneToOneScenarios(),
         .. ReferenceCheckScenarios(),
         .. UniquenessCheckScenarios(),
         // グラフ保存の外のリレーションと論理の制約（要望 B2）

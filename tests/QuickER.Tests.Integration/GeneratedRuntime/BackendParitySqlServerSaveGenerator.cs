@@ -311,12 +311,6 @@ public static class BackendParitySqlServerSaveGenerator
         }
 
         AddHandoffs(new Random(HandoffSeed(seed)), seed, hooks, rows);
-        PassInsertedTakersAfterReleasers(
-            rows,
-            arguments
-                is SaveArguments.OptimisticInsertWhenMissing
-                    or SaveArguments.ForceOverwriteInsertWhenMissing
-        );
         var partPlans = AddParts(new Random(PartSeed(seed)), rows);
 
         return new SqlServerSaveScenario(seed, arguments, hooks, rows, partPlans);
@@ -353,7 +347,8 @@ public static class BackendParitySqlServerSaveGenerator
     /// Before のフックが飛ばす kit のうち code を変えるか新しい kit（kit を書かないので部品の外部キーが必ず断られる）。
     /// </para>
     /// <para>
-    /// 他者が消した部品は、どの実装先でも断られる順（<see cref="RefusedEverywhere"/>）を含む保存に置かない（Fresh に戻す）。
+    /// 他者が消した部品は、どの実装先でも断られる順（<see cref="RefusedEverywhere"/>＝code の入れ替えか、持つ kit を飛ばす取り）を
+    /// 含む保存に置かない（Fresh に戻す）。
     /// そうした保存では、QuickER 版は前にある部品の競合を、EF Core 版は先に書く代替キーの断りを報告する（docs に書いた受け入れた
     /// 差。決まった形のケースが両方の値を固定する）。
     /// </para>
@@ -542,12 +537,19 @@ public static class BackendParitySqlServerSaveGenerator
     }
 
     /// <summary>
-    /// どの実装先でも断られる順を含む保存か（値を取る kit が、その値をまだ持つ kit より前に書かれるか、持つ kit を Before の
-    /// フックが飛ばすか、code を入れ替える kit がある。持つ kit を他者が消していれば値は空いている）
+    /// どの実装先でも断られる順を含む保存か（code を入れ替える kit があるか、値を取る kit が、その値をまだ持つ kit を Before の
+    /// フックが飛ばす。持つ kit を他者が消していれば値は空いている）
     /// </summary>
     /// <remarks>
-    /// 広めに数える（消えた kit・版の古い kit が先に競合で止まる形と、入れ替える 2 つの kit を両方とも飛ばす形も含む）。部品の他者の削除を置かないだけなので、広めでも取りこぼし
-    /// は無い。
+    /// <para>
+    /// 値を取る kit を、その値をまだ持つ kit より前に渡す順は数えない。書く順（<c>GraphSaveOrder</c>）が持つ kit を先に書くので、
+    /// どの実装先でも取りは通り、他者が消した部品の競合だけが残る（決まった形のケース <c>alternate-key-gone-part-then-taker-first</c>）。
+    /// 数えると、その形の保存に他者が消した部品を置かなくなる。
+    /// </para>
+    /// <para>
+    /// 広めに数える（消えた kit・版の古い kit が先に競合で止まる形と、入れ替える 2 つの kit を両方とも飛ばす形も含む）。部品の他者の
+    /// 削除を置かないだけなので、広めでも取りこぼしは無い。
+    /// </para>
     /// </remarks>
     internal static bool RefusedEverywhere(IReadOnlyList<SaveRowPlan> rows) =>
         rows.Any(taker => taker.Role == SaveRowRole.SwapCode)
@@ -562,79 +564,8 @@ public static class BackendParitySqlServerSaveGenerator
                 && !holder.IsNew()
                 && holder.InitialCode == taker.TakenCode()
             )
-                is { Condition: not SaveRowCondition.Gone } holder
-            && (
-                holder.Skipped
-                || (
-                    holder.Role != SaveRowRole.Delete
-                    && PositionOf(rows, taker) < PositionOf(rows, holder)
-                )
-            )
+                is { Condition: not SaveRowCondition.Gone, Skipped: true }
         );
-
-    private static int PositionOf(IReadOnlyList<SaveRowPlan> rows, SaveRowPlan row)
-    {
-        for (var index = 0; index < rows.Count; index++)
-        {
-            if (ReferenceEquals(rows[index], row))
-            {
-                return index;
-            }
-        }
-
-        return -1;
-    }
-
-    /// <summary>
-    /// 挿入する取る行（新しい kit と、insertWhenUpdateMissing で挿入へ切り替わる消えた kit）が、まだ code を持つ手放す行（他者が
-    /// 消していない行）より前に渡されていたら、手放す行の直後へ移す（乱数を引かない）
-    /// </summary>
-    /// <remarks>
-    /// その順の保存は実装先で結果が割れることを受け入れている（docs のグラフ保存の書く順と EF Core の代替キーの節）：QuickER 版は
-    /// グラフの順に書くので挿入が一意制約に断られ、EF Core 版は代替キーを保存のほかの文より先に書くので挿入が通る。手放す行が
-    /// 消えていれば code はもう空いているので、順は結果を変えない（移さない）。移すのは取る行だけで、取る行の手放す行は消えた行か
-    /// 挿入しない行なので、移した行がまた移ることは無い。
-    /// </remarks>
-    private static void PassInsertedTakersAfterReleasers(
-        List<SaveRowPlan> rows,
-        bool insertWhenUpdateMissing
-    )
-    {
-        for (var moved = true; moved; )
-        {
-            moved = false;
-
-            for (var index = 0; index < rows.Count; index++)
-            {
-                var taker = rows[index];
-                var inserted =
-                    taker.IsNew()
-                    || (insertWhenUpdateMissing && taker.Condition == SaveRowCondition.Gone);
-
-                if (!taker.TakesReleasedCode() || !inserted)
-                {
-                    continue;
-                }
-
-                var releaserIndex = rows.FindIndex(other =>
-                    !ReferenceEquals(other, taker)
-                    && !other.IsNew()
-                    && other.InitialCode == taker.TakenCode()
-                );
-
-                if (releaserIndex < index || rows[releaserIndex].Condition == SaveRowCondition.Gone)
-                {
-                    continue;
-                }
-
-                // 取り除くと手放す行が 1 つ前へずれるので、元の位置へ入れると手放す行の直後になる
-                rows.RemoveAt(index);
-                rows.Insert(releaserIndex, taker);
-                moved = true;
-                break;
-            }
-        }
-    }
 
     /// <summary>
     /// 渡す順に並べた行へ、更新する kit どうしの code の手放しと取りを重ねる（形は 4 つ：重ねない・連鎖・入れ替え・新しい kit が

@@ -497,6 +497,230 @@ public static partial class BackendParityScenarios
             noHooks
         );
 
+        // 4HB4：同じ連鎖を、取る行を手放す行より前に渡す（C・B・A の順）。どの実装先も A → B → C の順に書いて通り、Save フックも
+        // その順に鳴る（GraphSaveOrder が取る行を手放す行の後の歩きへ回す）
+        yield return new(
+            "graph-updated-rows-take-unique-values-released-taker-first",
+            [
+                .. Basic,
+                new SeedOp(new CustomerRow(4, "Dan")),
+                new SeedOp(new CustomerRow(5, "Eve")),
+                new SeedOp(new CustomerRow(6, "Fay")),
+            ],
+            [
+                new NewRootOp("C", new CustomerRow(5, "Fay"), RowState.Updated),
+                new NewRootOp("B", new CustomerRow(6, "Dan"), RowState.Updated),
+                new NewRootOp("A", new CustomerRow(4, "Zed"), RowState.Updated),
+                new SaveManyCustomersOp(["C", "B", "A"]),
+                ParityExpect.Succeeds("taker-first-chain-succeeds"),
+                ParityExpect.Outcome("taker-first-chain-rows", "rows=3"),
+                ParityExpect.StateRow("taker-first-chain-first", "customers/4", "name=Zed"),
+                ParityExpect.StateRow("taker-first-chain-second", "customers/6", "name=Dan"),
+                ParityExpect.StateRow("taker-first-chain-third", "customers/5", "name=Fay"),
+            ]
+        );
+
+        // 4HB4：根が自分の紹介先の手放す名前を取る（取る行が手放す行の祖先）。どの実装先も紹介先を先に書き、根を後に書く
+        yield return new(
+            "graph-updated-root-takes-unique-value-released-by-referral",
+            [
+                .. Basic,
+                new SeedOp(new CustomerRow(4, "Dan")),
+                new SeedOp(new CustomerRow(5, "Eve", Referrer: 4)),
+            ],
+            [
+                new NewRootOp("A", new CustomerRow(4, "Eve"), RowState.Updated),
+                new AddChildOp(
+                    "A",
+                    "customers/4",
+                    new CustomerRow(5, "Ann", Referrer: 4),
+                    RowState.Updated
+                ),
+                new SaveOp("A"),
+                ParityExpect.Succeeds("root-takes-from-referral-succeeds"),
+                ParityExpect.Outcome("root-takes-from-referral-rows", "rows=2"),
+                ParityExpect.StateRow("root-takes-from-referral-root", "customers/4", "name=Eve"),
+                ParityExpect.StateRow(
+                    "root-takes-from-referral-referral",
+                    "customers/5",
+                    "name=Ann"
+                ),
+            ]
+        );
+
+        // 4HB4：紹介先どうしで、前の紹介先が後ろの紹介先の手放す名前を取る。どの実装先も後ろの紹介先を先に書く
+        yield return new(
+            "graph-updated-referral-takes-unique-value-released-by-later-referral",
+            [
+                .. Basic,
+                new SeedOp(new CustomerRow(4, "Dan")),
+                new SeedOp(new CustomerRow(5, "Eve", Referrer: 4)),
+                new SeedOp(new CustomerRow(6, "Fay", Referrer: 4)),
+            ],
+            [
+                new NewRootOp("A", new CustomerRow(4, "Dan"), RowState.Unchanged),
+                new AddChildOp(
+                    "A",
+                    "customers/4",
+                    new CustomerRow(5, "Fay", Referrer: 4),
+                    RowState.Updated
+                ),
+                new AddChildOp(
+                    "A",
+                    "customers/4",
+                    new CustomerRow(6, "Gus", Referrer: 4),
+                    RowState.Updated
+                ),
+                new SaveOp("A"),
+                ParityExpect.Succeeds("referral-takes-from-later-referral-succeeds"),
+                ParityExpect.Outcome("referral-takes-from-later-referral-rows", "rows=2"),
+                ParityExpect.StateRow(
+                    "referral-takes-from-later-referral-first",
+                    "customers/5",
+                    "name=Fay"
+                ),
+                ParityExpect.StateRow(
+                    "referral-takes-from-later-referral-second",
+                    "customers/6",
+                    "name=Gus"
+                ),
+            ]
+        );
+
+        // 4HB4：後回しの行（消す顧客 4 の名前 Dan を取る顧客 5）の下で、前の紹介先 6 が後ろの紹介先 7 の手放す名前 Gus を取る。
+        // 手放しと取りは削除の後の 3 段目の中で起き、どの実装先も紹介先 7 を 6 より先に書く
+        yield return new(
+            "graph-held-back-referral-takes-unique-value-released-by-later-referral",
+            [
+                .. Basic,
+                new SeedOp(new CustomerRow(4, "Dan")),
+                new SeedOp(new CustomerRow(5, "Eve")),
+                new SeedOp(new CustomerRow(6, "Fay", Referrer: 5)),
+                new SeedOp(new CustomerRow(7, "Gus", Referrer: 5)),
+            ],
+            [
+                new NewRootOp("U", new CustomerRow(5, "Dan"), RowState.Updated),
+                new AddChildOp(
+                    "U",
+                    "customers/5",
+                    new CustomerRow(6, "Gus", Referrer: 5),
+                    RowState.Updated
+                ),
+                new AddChildOp(
+                    "U",
+                    "customers/5",
+                    new CustomerRow(7, "Hal", Referrer: 5),
+                    RowState.Updated
+                ),
+                new NewRootOp("R", new CustomerRow(4, "Dan"), RowState.Removed),
+                new SaveManyCustomersOp(["U", "R"]),
+                ParityExpect.Succeeds("held-back-referral-takes-succeeds"),
+                ParityExpect.Outcome("held-back-referral-takes-rows", "rows=4"),
+                ParityExpect.Hooks(
+                    "held-back-referral-takes-order",
+                    "Before",
+                    "Delete:customers/4",
+                    "Update:customers/5",
+                    "Update:customers/7",
+                    "Update:customers/6"
+                ),
+                ParityExpect.StateRow("held-back-referral-takes-root", "customers/5", "name=Dan"),
+                ParityExpect.StateRow("held-back-referral-takes-taker", "customers/6", "name=Gus"),
+                ParityExpect.StateRow(
+                    "held-back-referral-takes-releaser",
+                    "customers/7",
+                    "name=Hal"
+                ),
+            ]
+        );
+
+        // 4HB4：新しい顧客 7 が、後ろに渡した更新する顧客 4 の手放す名前 Dan を取る。どの実装先も顧客 4 を先に書き、
+        // 新しい顧客を後に挿入する（Save フックもその順）
+        yield return new(
+            "graph-new-row-takes-unique-value-released-by-later-update",
+            [.. Basic, new SeedOp(new CustomerRow(4, "Dan"))],
+            [
+                new NewRootOp("N", new CustomerRow(7, "Dan"), RowState.Added),
+                new NewRootOp("A", new CustomerRow(4, "Zed"), RowState.Updated),
+                new SaveManyCustomersOp(["N", "A"]),
+                ParityExpect.Succeeds("new-row-takes-from-later-update-succeeds"),
+                ParityExpect.Outcome("new-row-takes-from-later-update-rows", "rows=2"),
+                ParityExpect.Hooks(
+                    "new-row-takes-from-later-update-order",
+                    "Before",
+                    "Update:customers/4",
+                    "Insert:customers/7"
+                ),
+                ParityExpect.StateRow(
+                    "new-row-takes-from-later-update-new",
+                    "customers/7",
+                    "name=Dan"
+                ),
+                ParityExpect.StateRow(
+                    "new-row-takes-from-later-update-releaser",
+                    "customers/4",
+                    "name=Zed"
+                ),
+            ]
+        );
+
+        // 4HB4 の既知の差（段をまたぐ組）：1 段目の顧客 6 が、3 段目（消す顧客 4 の名前を取る顧客 5 の下）の紹介先 7 の手放す
+        // 名前 Gus を取る。QuickER 版は段をまたいで並べ替えないので断り、EF Core は 1 回の SaveChanges の中で並べて通す。
+        // インメモリは保存が残す状態で一意制約を判定するので通す（既知の違いは BackendParityKnownDifferences の同じシナリオ）
+        yield return new(
+            "graph-row-takes-unique-value-released-in-held-back-stage",
+            [
+                .. Basic,
+                new SeedOp(new CustomerRow(4, "Dan")),
+                new SeedOp(new CustomerRow(5, "Eve")),
+                new SeedOp(new CustomerRow(6, "Fay")),
+                new SeedOp(new CustomerRow(7, "Gus", Referrer: 5)),
+            ],
+            [
+                new NewRootOp("S", new CustomerRow(6, "Gus"), RowState.Updated),
+                new NewRootOp("U", new CustomerRow(5, "Dan"), RowState.Updated),
+                new AddChildOp(
+                    "U",
+                    "customers/5",
+                    new CustomerRow(7, "Hal", Referrer: 5),
+                    RowState.Updated
+                ),
+                new NewRootOp("R", new CustomerRow(4, "Dan"), RowState.Removed),
+                new SaveManyCustomersOp(["S", "U", "R"]),
+                ParityExpect.OutcomeByKind(
+                    "cross-stage-take-outcome",
+                    ParityStep.StoreRejected,
+                    efCore: "rows=4",
+                    inMemory: "rows=4",
+                    remoteEfCoreOnly: "rows=4"
+                ),
+            ]
+        );
+
+        // 4HB4 の既知の差（新しい行が下の行の手放す値を取る）：新しい顧客 8 の下へ移す顧客 4 が名前 Dan を手放し、顧客 8 が
+        // 取る。新しい行は下の行より先に挿入するので、QuickER 版は断る。EF Core は外部キーと一意な値の受け渡しの循環として
+        // InvalidOperationException で断り、インメモリは保存が残す状態で判定するので通す
+        yield return new(
+            "graph-new-row-takes-unique-value-released-below-it",
+            [.. Basic, new SeedOp(new CustomerRow(4, "Dan"))],
+            [
+                new NewRootOp("N", new CustomerRow(8, "Dan"), RowState.Added),
+                new AddChildOp(
+                    "N",
+                    "customers/8",
+                    new CustomerRow(4, "Zed", Referrer: 8),
+                    RowState.Updated
+                ),
+                new SaveOp("N"),
+                ParityExpect.OutcomeByKind(
+                    "new-row-above-releaser-outcome",
+                    ParityStep.StoreRejected,
+                    efCore: "throws InvalidOperationException",
+                    inMemory: "rows=2"
+                ),
+            ]
+        );
+
         // 削除する行の代替キーの値（顧客の code＝連絡先の customer_code が参照する）を、別の行の更新が取る。どの実装先も削除の後に
         // 代替キーを書いて成立する（EF Core は代替キーを自分で書くので、後回しの行を 2 つめの文脈で削除の後に保存する）
         yield return new(

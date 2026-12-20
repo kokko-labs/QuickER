@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.Linq;
 using AwesomeAssertions;
 using Xunit;
@@ -731,7 +732,24 @@ public sealed class EditModelLifecycleTests
             throw new InvalidOperationException("boom");
         }
 
+        // 範囲は挿入の前に読み切って確かめるので、列挙の途中の例外は何も挿入しない
         Assert.Throws<InvalidOperationException>(() => col.AddRange(Faulting()));
+        col.Should().HaveCount(1);
+
+        // CollectionChanged のハンドラが 2 つ目の挿入で投げると、途中で止まる
+        void Refusing(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            if (col.Count == 3)
+            {
+                throw new InvalidOperationException("boom");
+            }
+        }
+
+        col.CollectionChanged += Refusing;
+        Assert.Throws<InvalidOperationException>(() =>
+            col.AddRange([new OrderEditModel(), new OrderEditModel(), new OrderEditModel()])
+        );
+        col.CollectionChanged -= Refusing;
 
         // 成立済みの挿入は残るが、末尾ブロードキャストは撃たない（unwind 経路で購読者コードを
         // 走らせると元例外がハンドラ例外で置換され得るため＝XmlDoc に明記した契約）
@@ -780,6 +798,81 @@ public sealed class EditModelLifecycleTests
         // 解除され、以降の挿入が要素ごとのブロードキャストへ退化する）
         col.Should().HaveCount(4);
         notifications.Should().Be(1, "入れ子の範囲操作の位置通知は最外の操作末尾 1 回に合流する");
+    }
+
+    /// <summary>
+    /// 操作の列のエンジンが作れない入口（コンストラクタ・範囲の途中のハンドラ）が、同じインスタンスを 2 回入れる形を断ることを検証する
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 行 <c>constructor-duplicate</c> は、初期の並びに同じインスタンスを 2 回渡すコンストラクタが断り、どの要素も持ち主を持たないまま残ることを表明する。
+    /// コンストラクタの検査を外すとこの行が赤になる。
+    /// </para>
+    /// <para>
+    /// 行 <c>handler-inserts-later-element</c> は、範囲の最初の要素の CollectionChanged のハンドラが、範囲の後ろの要素と同じインスタンスを先に入れたとき、
+    /// 範囲がその要素を入れずに断り、並びがハンドラの入れた後のまま残ることを表明する。
+    /// ハンドラが要素を入れた後も範囲の検査で済ませる（1 つずつの検査に戻さない）とこの行が赤になる。
+    /// </para>
+    /// <para>
+    /// どちらの形も、操作の列のエンジンの作らない形の宣言（<c>collection-constructor</c>・<c>handler-inserts-during-range</c>）がこの表を守りに名指しする。
+    /// </para>
+    /// </remarks>
+    /// <param name="form">入口の形</param>
+    [Theory(DisplayName = "範囲の操作の入口は、同じインスタンスを 2 回入れる形を入れ過ぎずに断る")]
+    [InlineData("constructor-duplicate")]
+    [InlineData("handler-inserts-later-element")]
+    public void RangeEntrances_RefuseSameInstanceTwice(string form)
+    {
+        switch (form)
+        {
+            case "constructor-duplicate":
+            {
+                var twice = new OrderEditModel();
+                var other = new OrderEditModel();
+
+                Assert.Throws<InvalidOperationException>(() =>
+                    new EditModelCollection<OrderEditModel>([twice, other, twice])
+                );
+
+                twice
+                    .IndexInParent.Should()
+                    .Be(-1, "断ったコンストラクタはどの要素の持ち主にもならない");
+                other
+                    .IndexInParent.Should()
+                    .Be(-1, "断ったコンストラクタはどの要素の持ち主にもならない");
+                break;
+            }
+            case "handler-inserts-later-element":
+            {
+                var col = new EditModelCollection<OrderEditModel>();
+                var first = new OrderEditModel();
+                col.Add(first);
+
+                var head = new OrderEditModel();
+                var later = new OrderEditModel();
+                var inserted = false;
+                col.CollectionChanged += (_, _) =>
+                {
+                    if (!inserted)
+                    {
+                        inserted = true;
+                        col.Add(later);
+                    }
+                };
+
+                Assert.Throws<InvalidOperationException>(() => col.AddRange([head, later]));
+
+                col.Should()
+                    .Equal(
+                        [first, head, later],
+                        "範囲は後ろの要素を入れずに断り、並びはハンドラの入れた後のまま残る"
+                    );
+                later.IndexInParent.Should().Be(2);
+                break;
+            }
+            default:
+                throw new ArgumentOutOfRangeException(nameof(form), form, null);
+        }
     }
 
     // ===== EditModelCollection: 削除追跡・AcceptRemoved =====

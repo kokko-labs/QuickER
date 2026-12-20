@@ -8,10 +8,15 @@ namespace QuickER.Tests.GeneratedFixture;
 /// <remarks>
 /// <para>
 /// 段 1（組み立ての前）の手は、コレクションの群が <see cref="Edit"/>・<see cref="MarkRemoved"/>・<see cref="Remove"/>・
-/// <see cref="Replace"/>・<see cref="Restore"/>・<see cref="Clear"/>・<see cref="BeginEditCancel"/>・<see cref="BeginRemoveCancel"/>・
-/// <see cref="BeginMark"/>（孫の群は <see cref="RemoveParent"/> も）、単一の子の群が <see cref="Edit"/>・<see cref="MarkRemoved"/>・
-/// <see cref="Detach"/>・<see cref="Replace"/>・<see cref="Restore"/>・<see cref="BeginEditCancel"/>・<see cref="BeginDetachCancel"/>・
-/// <see cref="BeginMark"/>、根の群が <see cref="Edit"/>・<see cref="MarkRemoved"/>・<see cref="BeginEditCancel"/>・<see cref="BeginMark"/>。
+/// <see cref="Replace"/>・<see cref="ReplaceWithSelf"/>・<see cref="Restore"/>・<see cref="AddRangeRestore"/>・<see cref="InsertRangeTwice"/>・
+/// <see cref="Clear"/>・<see cref="BeginEditCancel"/>・
+/// <see cref="BeginRemoveCancel"/>・<see cref="BeginMark"/>（孫の群は <see cref="RemoveParent"/> も）、単一の子の群が <see cref="Edit"/>・
+/// <see cref="MarkRemoved"/>・<see cref="Detach"/>・<see cref="Replace"/>・<see cref="Restore"/>・<see cref="BeginEditCancel"/>・
+/// <see cref="BeginDetachCancel"/>・<see cref="BeginMark"/>、根の群が <see cref="Edit"/>・<see cref="MarkRemoved"/>・
+/// <see cref="BeginEditCancel"/>・<see cref="BeginMark"/>・<see cref="RemoveChild"/>（根の注文 100 を外す）。
+/// コレクションにある対象への <see cref="Restore"/>・<see cref="AddRangeRestore"/> と、いつもの <see cref="InsertRangeTwice"/> は断られる手
+/// （判定役が断りを期待し、ランナーが何も変わらないことを確かめる）。外した対象への <see cref="AddRangeRestore"/> は、重なりの無い範囲が
+/// 断られずに通る対照になる。
 /// 子孫を持つ要素の群（根のコレクションの顧客）は、コレクションの群の手に <see cref="MarkChildRemoved"/>・
 /// <see cref="MarkChildAndGrandchildRemoved"/> を足す（子孫の削除の印で、戻した部分木の最初の形を決める）。
 /// </para>
@@ -19,11 +24,12 @@ namespace QuickER.Tests.GeneratedFixture;
 /// 段 2（組み立てと保存の間・保存と受け入れの間）の手は <see cref="DisplayBuild"/>・<see cref="SaveBuild"/>・<see cref="Edit"/>・
 /// <see cref="MarkRemoved"/>・<see cref="Remove"/>（単一の子の群は null の代入）・<see cref="Restore"/>・<see cref="CancelEdit"/>
 /// （根の群は外す手と戻す手を持たない）・<see cref="EditUnconvertible"/>・<see cref="EditUnpromoted"/>（昇格させない列を持つ群だけ）。
-/// 位置 F（保存が投げた後）は、組み立てる手と入力の手（変換できない入力・昇格させない列の編集）の代わりに <see cref="Clear"/>
-/// （コレクションの群だけ）と <see cref="BeginEditCancel"/> を持つ。
+/// 位置 F・R（保存が投げた後）は、組み立てる手と昇格させない列の編集の代わりに <see cref="Clear"/>（コレクションの群だけ）と
+/// <see cref="BeginEditCancel"/> を持ち、変換できない入力は組み立て直しの前の入力として持つ。
 /// </para>
 /// <para>
-/// 段 4 の戻しの後の手は、子孫を持つ要素の群だけが持つ <see cref="MarkChildAdded"/>・<see cref="RemoveChild"/>（戻した対象の子へ当てる）。
+/// 段 4 の戻しの後の手は、戻した対象が捨てる行のときの <see cref="MarkTargetAdded"/> と、子孫を持つ要素の群だけが持つ
+/// <see cref="MarkChildAdded"/>・<see cref="RemoveChild"/>（戻した対象の子へ当てる）。
 /// </para>
 /// </remarks>
 internal enum EmMove
@@ -85,11 +91,12 @@ internal enum EmMove
     /// <summary>対象の子に MarkAdded（段 4 の戻しの後の手。捨てる新しい行になった子を挿入し直す）</summary>
     MarkChildAdded,
 
-    /// <summary>対象の子を親のコレクションから外す（段 4 の戻しの後の手）</summary>
+    /// <summary>対象の子を親のコレクションから外す（段 4 の戻しの後の手。根の群は段 1 の手で、根の注文 100 を外す）</summary>
     RemoveChild,
 
     /// <summary>
-    /// 対象の入力の列（文字列でない列）の Binding へ変換できない文字列を書く（段 2 の位置 A・B の手。確定値は据え置き・変換のエラーが付く）
+    /// 対象の入力の列（文字列でない列）の Binding へ変換できない文字列を書く（段 2 の位置 A・B の手と、位置 F・R の組み立て直しの前の手。
+    /// 確定値は据え置き・変換のエラーが付く）
     /// </summary>
     EditUnconvertible,
 
@@ -97,6 +104,20 @@ internal enum EmMove
     /// 対象の行を昇格させない列（ShouldMarkUpdated が偽の列）の確定値を Binding で変える（段 2 の位置 A・B の手。昇格させない列を持つ群だけ）
     /// </summary>
     EditUnpromoted,
+
+    /// <summary>コレクションにある対象を、インデクサで同じ位置へ置き直す（段 1 の手。対象がコレクションにあるときだけ呼べる）</summary>
+    ReplaceWithSelf,
+
+    /// <summary>戻した対象に MarkAdded（段 4 の戻しの後の手。捨てる行として戻った対象を、下の印の無い行ごと挿入し直す）</summary>
+    MarkTargetAdded,
+
+    /// <summary>
+    /// 対象だけの並びを AddRange で戻す（段 1 の手。コレクションにある対象は断られ、外した対象は <see cref="Restore"/> と同じく戻る）
+    /// </summary>
+    AddRangeRestore,
+
+    /// <summary>対象を 2 回並べた並びを InsertRange で先頭へ入れる（段 1 の手。対象がコレクションにあってもなくても断られる）</summary>
+    InsertRangeTwice,
 }
 
 /// <summary>段 2 の手を置く位置</summary>
@@ -220,7 +241,10 @@ internal static class EditModelOpVocabulary
         EmMove.MarkRemoved,
         EmMove.Remove,
         EmMove.Replace,
+        EmMove.ReplaceWithSelf,
         EmMove.Restore,
+        EmMove.AddRangeRestore,
+        EmMove.InsertRangeTwice,
         EmMove.Clear,
         EmMove.BeginEditCancel,
         EmMove.BeginRemoveCancel,
@@ -247,9 +271,11 @@ internal static class EditModelOpVocabulary
         EmMove.BeginMark,
     ];
 
-    /// <summary>根の段 1 の手（根は外すコレクションも付け直すナビゲーションも持たない）</summary>
+    /// <summary>
+    /// 根の段 1 の手（根は外すコレクションも付け直すナビゲーションも持たない。根の注文 100 を外す手で、削除の印の根の下に追跡中の行を作る）
+    /// </summary>
     public static IReadOnlyList<EmMove> Root { get; } =
-    [EmMove.Edit, EmMove.MarkRemoved, EmMove.BeginEditCancel, EmMove.BeginMark];
+    [EmMove.Edit, EmMove.MarkRemoved, EmMove.BeginEditCancel, EmMove.BeginMark, EmMove.RemoveChild];
 
     /// <summary>
     /// 段 2 の位置 A・B の手（<see cref="EmMove.Remove"/> は単一の子の群では null の代入。<see cref="EmMove.EditUnpromoted"/> は
@@ -272,7 +298,9 @@ internal static class EditModelOpVocabulary
     /// <remarks>
     /// 位置 F の手は保存に入る組み立ての前に置くので、段 1 の 2 手に続く 3 手目になる。<see cref="EmMove.Clear"/> と
     /// <see cref="EmMove.BeginEditCancel"/> は、段 1 の 2 手で外して編集した行（外している間の編集の印を持つ行）を、Clear で手放す形と、
-    /// 行の編集を開いて取り消す形を作る（Clear はコレクションの群だけ）。
+    /// 行の編集を開いて取り消す形を作る（Clear はコレクションの群だけ）。<see cref="EmMove.EditUnconvertible"/> は、保存する組み立て
+    /// （組み立て直し）の前に打った変換できない入力で、組み立ての写しが変換のエラーを持つ形を作る（後に組み立て直しだけが続くので、
+    /// 受け入れの後の入力の列を保存の外の同じ入力と比べられる）。
     /// </remarks>
     public static IReadOnlyList<EmMove> AfterFailedSave { get; } =
     [
@@ -284,6 +312,7 @@ internal static class EditModelOpVocabulary
         EmMove.CancelEdit,
         EmMove.Clear,
         EmMove.BeginEditCancel,
+        EmMove.EditUnconvertible,
     ];
 
     /// <summary>
@@ -324,6 +353,10 @@ internal static class EditModelOpVocabulary
             EmMove.RemoveChild => "RC",
             EmMove.EditUnconvertible => "UC",
             EmMove.EditUnpromoted => "NP",
+            EmMove.ReplaceWithSelf => "RT",
+            EmMove.MarkTargetAdded => "MT",
+            EmMove.AddRangeRestore => "AR",
+            EmMove.InsertRangeTwice => "IT",
             _ => throw new ArgumentOutOfRangeException(nameof(move), move, null),
         };
 
@@ -414,8 +447,8 @@ internal sealed record EmRun(
 /// <summary>
 /// EditModel の操作の列の生成器（種を使わない決定的な総当たり）：群ごとに、段 1 の 0〜2 手 × 段 2 × 段 3 の全積から、
 /// 次元表の <c>isValid</c>（型として呼べない組）と作らない形の宣言（<see cref="EditModelOpSequenceNotGenerated"/>）に当たる組を外し、
-/// 段 4 は判定役が受け入れの後に画面の外の行があると答えた列だけ戻しの列を足し（受け入れが断られる列には足さない）、子孫への手を持つ群は対象を戻した列に、判定役が
-/// 戻した子へ当てられると答えた手（<see cref="EmOracle.MovesAfterRestore"/>）の列を足す
+/// 段 4 は判定役が受け入れの後に画面の外の行があると答えた列だけ戻しの列を足し（受け入れが断られる列には足さない）、対象を戻した列に、判定役が
+/// 戻しの後に当てられると答えた手（<see cref="EmOracle.MovesAfterRestore"/>）の列を足す
 /// </summary>
 internal static class EditModelOpSequence
 {
@@ -476,8 +509,8 @@ internal static class EditModelOpSequence
                             var restored = run with { Restore = restore };
                             yield return restored;
 
-                            // 戻した対象の子への手は、子孫への手を持つ群で対象を戻した列だけに足す
-                            if (group.HasDescendantMoves && restore == EmRestore.Target)
+                            // 戻しの後の手（戻した対象と、子孫への手を持つ群の対象の子への手）は、対象を戻した列だけに足す
+                            if (restore == EmRestore.Target)
                             {
                                 foreach (var after in EmOracle.MovesAfterRestore(restored))
                                 {

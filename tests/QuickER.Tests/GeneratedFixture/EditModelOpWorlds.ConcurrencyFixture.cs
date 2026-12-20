@@ -275,8 +275,29 @@ internal static class EditModelOpCollection
                 collection[index] = fresh(step.FreshKey!.Value);
                 return;
             }
+            case EmMove.ReplaceWithSelf:
+            {
+                var index = collection.IndexOf(target);
+
+                if (index < 0)
+                {
+                    throw new InvalidOperationException("置き直す対象がコレクションに無い");
+                }
+
+                collection[index] = target;
+                return;
+            }
             case EmMove.Restore:
                 collection.Add(target);
+                return;
+            case EmMove.AddRangeRestore:
+                collection.AddRange([target]);
+                return;
+            case EmMove.InsertRangeTwice:
+                collection.InsertRange(0, [target, target]);
+                return;
+            case EmMove.MarkTargetAdded:
+                target.MarkAdded();
                 return;
             case EmMove.Clear:
                 collection.Clear();

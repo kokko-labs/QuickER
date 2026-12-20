@@ -392,6 +392,213 @@ public sealed class InMemoryStoreAtomicityTests
         }
     }
 
+    /// <summary>Write と Publish の間に別の書き手が同じ行へ書いたときに、保存が書く列と残す列</summary>
+    /// <remarks>
+    /// <para>
+    /// 保存の形 <paramref name="shape"/> は 3 つ。<c>delete-reinsert</c>＝キー 1 を消して同じキーの新しい行を入れる
+    /// （実 DB では DELETE の後の INSERT）。<c>update-carrying-blob</c>＝blob を読まずに取った行を更新する
+    /// （除外した無制限バイナリ列を書かない UPDATE。ストアは列を前の行から写して持つ）。
+    /// <c>blob-write-and-unique-insert</c>＝行 1 の blob だけを書き（After のフックの <c>WriteColumnValue</c> と同じ列だけの
+    /// ステージ）、行 1 の名前と同じ一意な値の新しい行 2 を入れる（行 1 の名前が公開の時点で変わっていれば一意制約は通る）。
+    /// 別の書き手の手 <paramref name="meanwhile"/> は、<c>none</c>・<c>delete</c>（行を消す）・<c>name</c>（保存も書く列）・
+    /// <c>blob</c>（更新の形が書かない除外列）。版のある型は ForceOverwrite、版の無い型は Optimistic で公開する
+    /// （どちらも後勝ちで、列ごとの扱いを見る。版のある型の Optimistic は前からの Modified の判定のまま）。
+    /// </para>
+    /// <para>
+    /// 消して入れ直す保存は、別の書き手が先に行を消していても、削除が 0 行に当たって挿入が新しい行を書く（全件必須なら
+    /// 削除の NotFound）。更新の形は、行が消えていれば NotFound（全件必須に依らない）。行があれば、保存が書いた列は保存の値、
+    /// 書かなかった除外列は公開の時点のストアの値になる（保存の取り込みの時点の値へ戻すと、別の書き手の blob を消す）。
+    /// blob だけを書いた行も、行が消えていれば NotFound、ほかの列は公開の時点の値で、一意制約の検査もその値で判定する。
+    /// </para>
+    /// </remarks>
+    [Theory(DisplayName = "[InMemory/Atomicity] Publish: 割り込みの書き込みと保存が書く列")]
+    [MemberData(nameof(WriteMeanwhileCases))]
+    public void Publish_WriteMeanwhile_KeepsColumnsTheSaveDidNotWrite(
+        string shape,
+        string meanwhile,
+        bool versioned,
+        bool requireAll
+    )
+    {
+        var store = new InMemoryDataStore();
+        var entityType = versioned ? typeof(VersionedBlobRowEntity) : typeof(BlobRowEntity);
+        store.Put(NewBlobRow(versioned, "stored", [1]));
+
+        var staging = new InMemorySaveStaging();
+        store.Write(
+            scope =>
+            {
+                if (shape == "delete-reinsert")
+                {
+                    scope.Remove(entityType, 1);
+                    scope.Insert(NewBlobRow(versioned, "new", [9]));
+                }
+                else if (shape == "blob-write-and-unique-insert")
+                {
+                    // 行 1 の名前と同じ一意な値を持つ新しい行（行 1 の名前が公開の時点で変わっていれば通る）
+                    scope.Insert(NewBlobRow(versioned, "stored", null, id: 2));
+                }
+                else
+                {
+                    // blob を読まずに取った行（除外列は未取得の null）
+                    scope.Put(NewBlobRow(versioned, "mine", null));
+                }
+
+                return 0;
+            },
+            staging
+        );
+
+        if (shape == "blob-write-and-unique-insert")
+        {
+            // After のフックの blob の書き込み（WriteColumnValue）と同じステージ：行の写しと、書いた列だけの集合
+            var stored = store.RawSnapshotUnlocked(entityType).Single(row => BlobRowId(row) == 1);
+            staging.CaptureBase(entityType, 1, stored);
+            var written = InMemoryDataStore.CopyRow<EntityBaseCore>(
+                stored,
+                includeUnboundedBinary: true
+            );
+            var blobColumn = entityType.GetProperty(nameof(BlobRowEntity.Blob))!;
+            blobColumn.SetValue(written, new byte[] { 9 });
+            staging.StageColumns(entityType, 1, written, [blobColumn]);
+        }
+
+        switch (meanwhile)
+        {
+            case "delete":
+                store.Remove(entityType, 1);
+                break;
+            case "name":
+                store.Put(NewBlobRow(versioned, "theirs", null));
+                break;
+            case "blob":
+                store.Put(NewBlobRow(versioned, "stored", [7]));
+                break;
+        }
+
+        var mode = versioned ? ConcurrencyMode.ForceOverwrite : ConcurrencyMode.Optimistic;
+        var act = () => store.Publish(staging, mode, requireAll);
+
+        if (meanwhile == "delete" && (shape != "delete-reinsert" || requireAll))
+        {
+            act.Should()
+                .Throw<SaveConflictException>()
+                .Which.Reason.Should()
+                .Be(SaveConflictReason.NotFound);
+            BlobRow(store, versioned).Should().BeNull("断った保存は行を復活させない");
+            BlobRow(store, versioned, id: 2).Should().BeNull("断った保存は新しい行も書かない");
+            return;
+        }
+
+        if (shape == "blob-write-and-unique-insert" && meanwhile != "name")
+        {
+            act.Should()
+                .Throw<InvalidOperationException>("行 1 は公開の時点でも同じ名前を持つ")
+                .WithMessage("*UNIQUE constraint*");
+            BlobRow(store, versioned, id: 2).Should().BeNull("断った保存はストアを変えない");
+            BlobRow(store, versioned)!.Value.Blob.Should().Equal(meanwhile == "blob" ? [7] : [1]);
+            return;
+        }
+
+        act.Should().NotThrow();
+        var (name, blob) = BlobRow(store, versioned)!.Value;
+
+        if (shape == "delete-reinsert")
+        {
+            name.Should().Be("new", "入れ直した行はどの割り込みの後も新しい行として残る");
+            blob.Should().Equal([9]);
+            return;
+        }
+
+        if (shape == "blob-write-and-unique-insert")
+        {
+            name.Should()
+                .Be("theirs", "blob だけを書いた行のほかの列は、公開の時点のストアの値のまま");
+            blob.Should().Equal([9], "保存が書いた blob は保存の値");
+            BlobRow(store, versioned, id: 2)!
+                .Value.Name.Should()
+                .Be("stored", "一意制約の検査も、公開が残す行の名前で判定する");
+            return;
+        }
+
+        name.Should().Be("mine", "保存が書いた列は、割り込みの書き手が書いていても保存の値");
+        blob.Should()
+            .Equal(
+                meanwhile == "blob" ? [7] : [1],
+                "保存が書かない除外列は、公開の時点のストアの値のまま"
+            );
+    }
+
+    /// <summary><see cref="Publish_WriteMeanwhile_KeepsColumnsTheSaveDidNotWrite"/> の行（保存の形 × 割り込みの手 × 版 × 全件必須の全積）</summary>
+    public static TheoryData<string, string, bool, bool> WriteMeanwhileCases()
+    {
+        var data = new TheoryData<string, string, bool, bool>();
+
+        foreach (
+            var shape in new[]
+            {
+                "delete-reinsert",
+                "update-carrying-blob",
+                "blob-write-and-unique-insert",
+            }
+        )
+        {
+            foreach (var meanwhile in new[] { "none", "delete", "name", "blob" })
+            {
+                foreach (var versioned in new[] { false, true })
+                {
+                    foreach (var requireAll in new[] { false, true })
+                    {
+                        data.Add(shape, meanwhile, versioned, requireAll);
+                    }
+                }
+            }
+        }
+
+        return data;
+    }
+
+    private static EntityBase NewBlobRow(bool versioned, string name, byte[]? blob, int id = 1) =>
+        versioned
+            ? new VersionedBlobRowEntity
+            {
+                Id = id,
+                Name = name,
+                Blob = blob,
+            }
+            : new BlobRowEntity
+            {
+                Id = id,
+                Name = name,
+                Blob = blob,
+            };
+
+    private static int BlobRowId(EntityBaseCore row) =>
+        row switch
+        {
+            BlobRowEntity blobRow => blobRow.Id,
+            VersionedBlobRowEntity blobRow => blobRow.Id,
+            _ => throw new ArgumentException(row.GetType().Name),
+        };
+
+    private static (string Name, byte[]? Blob)? BlobRow(
+        InMemoryDataStore store,
+        bool versioned,
+        int id = 1
+    )
+    {
+        var raw = store
+            .RawSnapshotUnlocked(versioned ? typeof(VersionedBlobRowEntity) : typeof(BlobRowEntity))
+            .SingleOrDefault(row => BlobRowId(row) == id);
+
+        return raw switch
+        {
+            BlobRowEntity row => (row.Name, row.Blob),
+            VersionedBlobRowEntity row => (row.Name, row.Blob),
+            _ => null,
+        };
+    }
+
     private static EntityBase NewUniqueCodeRow(bool versioned, int id, string code) =>
         versioned
             ? new VersionedUniqueCodeEntity { Id = id, Code = code }
@@ -484,6 +691,51 @@ public sealed class VersionedRowEntity : EntityBase
     public string Name { get; set; } = string.Empty;
 
     /// <summary>版列（DB 採番相当＝ストアが単調増加の擬似版を書き込む）</summary>
+    [Column("RowVer")]
+    [StoreGeneratedColumn]
+    public byte[]? RowVer { get; set; }
+}
+
+/// <summary>除外した無制限バイナリ列（<c>Blob</c>）を持つテスト専用型。保存が書かない列を公開が残すかを見るために使う</summary>
+[Table("blob_rows")]
+[UniqueConstraint("Name", Name = "UQ_blob_rows_name")]
+public sealed class BlobRowEntity : EntityBase
+{
+    /// <summary>主キー</summary>
+    [Key]
+    [Column("Id")]
+    public int Id { get; set; }
+
+    /// <summary>保存が書く値列</summary>
+    [Column("Name")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>除外した無制限バイナリ列（null と空配列は未取得）</summary>
+    [Column("Blob")]
+    [UnboundedBinaryColumn]
+    public byte[]? Blob { get; set; }
+}
+
+/// <summary>除外した無制限バイナリ列と版列を持つテスト専用型</summary>
+[Table("versioned_blob_rows")]
+[UniqueConstraint("Name", Name = "UQ_versioned_blob_rows_name")]
+public sealed class VersionedBlobRowEntity : EntityBase
+{
+    /// <summary>主キー</summary>
+    [Key]
+    [Column("Id")]
+    public int Id { get; set; }
+
+    /// <summary>保存が書く値列</summary>
+    [Column("Name")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>除外した無制限バイナリ列（null と空配列は未取得）</summary>
+    [Column("Blob")]
+    [UnboundedBinaryColumn]
+    public byte[]? Blob { get; set; }
+
+    /// <summary>版列（ストアが単調増加の擬似版を書き込む）</summary>
     [Column("RowVer")]
     [StoreGeneratedColumn]
     public byte[]? RowVer { get; set; }

@@ -44,6 +44,7 @@ public sealed partial class BackendParityGenerator
     private readonly Random _values;
     private readonly Random _edges;
     private readonly Random _hooks;
+    private readonly Random _releases;
     private readonly ParityGeneratorMode _mode;
     private readonly Dictionary<int, string> _customers = new();
     private readonly Dictionary<int, (int Customer, decimal Amount)> _orders = new();
@@ -59,6 +60,8 @@ public sealed partial class BackendParityGenerator
         _values = new Random(ValueSeed(seed));
         _edges = new Random(EdgeSeed(seed));
         _hooks = new Random(HookSeed(seed));
+        _releases = new Random(ReleaseSeed(seed));
+        _profileRandom = new Random(ProfileSeed(seed));
         _mode = (ParityGeneratorMode)(seed % 3);
     }
 
@@ -75,6 +78,8 @@ public sealed partial class BackendParityGenerator
         }
 
         generator.AppendTail();
+        // 1 対 1 の子の列は、本流（_random）を引き終えた後に別の乱数の列だけで引く（本流の操作の列を変えない）
+        generator.AppendProfileTail();
         generator.AppendNullIntoNotNullTail();
 
         return new ParityScenario(

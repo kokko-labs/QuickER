@@ -105,13 +105,7 @@ internal static partial class SourceRules
                 "doc-comment-remarks-para-period-tests",
                 RemarksParagraphPeriodBecause,
                 ExceptGenerated(SourceScope.Under("tests")),
-                GuardFinder.File(GuardReader.Tokens, FindRemarksParagraphsWithoutPeriod),
-                new GuardKnown(
-                    "tests/QuickER.Tests.Integration/GeneratedRuntime/SyncSupportAdoSqliteEngineRuntimeTests.cs",
-                    RemarksParagraphWithoutPeriodWhat,
-                    1,
-                    "生成コードのランタイムのテストのフォルダは、並行して走る区切り（生成テンプレートと GeneratedRuntime を触る）の範囲にあるので、その区切りのマージの後に直す"
-                )
+                GuardFinder.File(GuardReader.Tokens, FindRemarksParagraphsWithoutPeriod)
             ) with
             {
                 Floor = new(

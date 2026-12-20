@@ -674,6 +674,213 @@ public sealed class ConcurrencyInMemoryRuntimeTests
             .Be(1, "反映された版はそのまま次の保存に使える（再取得不要）");
     }
 
+    /// <summary>After 待機中の他者の書き込みと、保存が書く列・書かない列の公開の結果</summary>
+    /// <remarks>
+    /// <para>
+    /// 保存の形 <paramref name="shape"/> は 3 つ。<c>hook-blob</c>＝題名を更新し、After が同じ行の除外 blob（payload）を書く。
+    /// <c>hook-blob-other-row</c>＝題名を更新し、After が保存の書かない別の行の blob だけを書く（その行は列 1 つだけの書き込み）。
+    /// <c>update-preserving-blob</c>＝blob を読まずに題名だけを更新する。他者の手 <paramref name="other"/> は、After が書く行への
+    /// 題名の更新（<c>title</c>）・blob の書き込み（<c>blob</c>）・行の削除（<c>delete</c>）。
+    /// </para>
+    /// <para>
+    /// ForceOverwrite の後勝ちは列ごと：保存が書いた列（題名・After が書いた blob）は保存の値、書かなかった列（blob を読まない
+    /// 更新の payload・blob だけを書いた行の題名）は公開の時点のストアの値になる。行が消えていれば NotFound。Optimistic は
+    /// 他者の変更を版で見つけて Modified（削除は NotFound）で断り、他者の書き込みを残す。
+    /// </para>
+    /// </remarks>
+    [Theory(
+        DisplayName = "[Concurrency/InMemory] SaveAsync: After 待機中の他者の書き込みと、保存が書かない列"
+    )]
+    [MemberData(nameof(WriteDuringAfterCases))]
+    public async Task SaveAsync_WriteDuringAfter_KeepsColumnsTheSaveDidNotWrite(
+        string shape,
+        string other,
+        ConcurrencyChoice mode
+    )
+    {
+        await ResetAndSeedAsync();
+        var plain = Documents;
+
+        // 他者が書く行（After が blob を書く行）と、その行の種の題名
+        var (target, seededTitle) =
+            shape == "hook-blob-other-row"
+                ? (SeededRootId, "alpha")
+                : (SeededChildlessRootId, "beta");
+        (await plain.WritePayloadAsync(target, new MemoryStream([1, 1]), cancellationToken: Ct))
+            .Should()
+            .BeTrue();
+
+        var hook = new GatedBinaryWritingHook(
+            shape == "update-preserving-blob" ? null : [9, 9],
+            shape == "hook-blob-other-row" ? target : null
+        );
+        var documents = new InMemoryDocumentRepository(_store, new SaveHookRegistry().Add(hook));
+
+        var mine = await documents.GetByIdAsync(SeededChildlessRootId, Ct);
+        mine!.Title = "by-me";
+        mine.MarkUpdated();
+
+        var saving = documents.SaveAsync(
+            mine,
+            new SaveOptions { Mode = Translate(mode) },
+            cancellationToken: Ct
+        );
+        await hook.Entered.Task;
+
+        switch (other)
+        {
+            case "title":
+                await BumpByAnotherUserAsync(target, "by-another-user");
+                break;
+            case "blob":
+                (
+                    await plain.WritePayloadAsync(
+                        target,
+                        new MemoryStream([7, 7]),
+                        cancellationToken: Ct
+                    )
+                )
+                    .Should()
+                    .BeTrue();
+                break;
+            case "delete":
+                (await plain.DeleteAsync(target, Ct)).Should().BeTrue();
+                break;
+        }
+
+        hook.Release.TrySetResult();
+        var act = async () => await saving;
+
+        if (other == "delete" || mode == ConcurrencyChoice.Optimistic)
+        {
+            (await act.Should().ThrowAsync<SaveConflictException>())
+                .Which.Reason.Should()
+                .Be(other == "delete" ? SaveConflictReason.NotFound : SaveConflictReason.Modified);
+            var left = await ReadStoredAsync(target);
+
+            if (other == "delete")
+            {
+                left.Should().BeNull("断った保存は行を復活させない");
+            }
+            else
+            {
+                left!.Title.Should().Be(other == "title" ? "by-another-user" : seededTitle);
+            }
+
+            (await ReadStoredAsync(SeededChildlessRootId))
+                ?.Title.Should()
+                .NotBe("by-me", "断った保存は何も書かない");
+            return;
+        }
+
+        await act.Should().NotThrowAsync();
+        var saved = await ReadStoredAsync(SeededChildlessRootId);
+        saved!.Title.Should().Be("by-me", "保存が書いた列は、他者が書いていても保存の値");
+        mine.RowVer.Should().Equal(saved.RowVer, "呼び出し元へは公開された版が渡る");
+
+        var stored = await ReadStoredAsync(target);
+        stored!
+            .Title.Should()
+            .Be(
+                shape == "hook-blob-other-row"
+                    ? (other == "title" ? "by-another-user" : seededTitle)
+                    : "by-me",
+                "blob だけを書いた行の題名は、公開の時点のストアの値"
+            );
+        stored
+            .Payload.Should()
+            .Equal(
+                shape == "update-preserving-blob" && other == "blob" ? [7, 7]
+                    : shape == "update-preserving-blob" ? [1, 1]
+                    : [9, 9],
+                "After が書いた blob は保存の値、保存が書かない blob は公開の時点のストアの値"
+            );
+
+        async Task<DocumentEntity?> ReadStoredAsync(int id) =>
+            await plain
+                .Query()
+                .Where(d => d.DocumentId == id)
+                .WithUnboundedBinary()
+                .FirstOrDefaultAsync(Ct);
+    }
+
+    /// <summary><see cref="SaveAsync_WriteDuringAfter_KeepsColumnsTheSaveDidNotWrite"/> の行（保存の形 × 他者の手 × 版の扱いの全積）</summary>
+    public static TheoryData<string, string, ConcurrencyChoice> WriteDuringAfterCases()
+    {
+        var data = new TheoryData<string, string, ConcurrencyChoice>();
+
+        foreach (
+            var shape in new[] { "hook-blob", "hook-blob-other-row", "update-preserving-blob" }
+        )
+        {
+            foreach (var other in new[] { "title", "blob", "delete" })
+            {
+                foreach (
+                    var mode in new[]
+                    {
+                        ConcurrencyChoice.Optimistic,
+                        ConcurrencyChoice.ForceOverwrite,
+                    }
+                )
+                {
+                    data.Add(shape, other, mode);
+                }
+            }
+        }
+
+        return data;
+    }
+
+    /// <summary>同じ保存で同じキーを消して入れ直す間に他者が行を消すと、削除が 0 行に当たって挿入が新しい行を書く（全件必須なら削除の NotFound）</summary>
+    [Theory(
+        DisplayName = "[Concurrency/InMemory] SaveAsync: 消して入れ直す保存の After 待機中の他者削除"
+    )]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaveAsync_RemoveAndAddSameKey_RowDeletedDuringAfter(bool requireAll)
+    {
+        await ResetAndSeedAsync();
+
+        var hook = new GatedAfterHook<DocumentNoteEntity>();
+        var notes = new InMemoryDocumentNoteRepository(
+            _store,
+            new SaveHookRegistry().Add<DocumentNoteEntity>(hook)
+        );
+
+        var saving = notes.SaveAsync(
+            [Transient(RowState.Removed), Transient(RowState.Added)],
+            new SaveOptions { RequireAllOperations = requireAll },
+            cancellationToken: Ct
+        );
+        await hook.Entered.Task;
+
+        (await Notes.DeleteAsync(SeededChildId, Ct)).Should().BeTrue();
+
+        hook.Release.TrySetResult();
+        var act = async () => await saving;
+
+        if (requireAll)
+        {
+            (await act.Should().ThrowAsync<SaveConflictException>())
+                .Which.Reason.Should()
+                .Be(SaveConflictReason.NotFound, "全件必須の削除は 0 行に当たると断る");
+            (await ReadChildNoteAsync(SeededChildId)).Should().BeNull("断った保存は行を足さない");
+            return;
+        }
+
+        await act.Should().NotThrowAsync("削除は 0 行に当たり、挿入は新しい行を書く");
+        (await ReadChildNoteAsync(SeededChildId)).Should().Be("transient");
+
+        static DocumentNoteEntity Transient(RowState state) =>
+            new()
+            {
+                NoteId = SeededChildId,
+                DocumentId = SeededRootId,
+                Note = "transient",
+                RowState = state,
+            };
+    }
+
     /// <summary>
     /// After で合図を出してからテスト側の解放を待つ Save フック（ロック外で走る After の最中に、
     /// 別スレッドの更新を決定的に差し込むためのゲート）
@@ -724,6 +931,40 @@ public sealed class ConcurrencyInMemoryRuntimeTests
                 new MemoryStream(payload),
                 cancellationToken: cancellationToken
             );
+    }
+
+    /// <summary>After で除外 blob を書いて（<c>null</c> なら書かずに。書く行は <c>targetId</c>、省けば保存した行）合図を出し、テスト側の解放を待つ Save フック</summary>
+    private sealed class GatedBinaryWritingHook(byte[]? payload, int? targetId = null)
+        : ISaveHook<DocumentEntity>
+    {
+        /// <summary>After に到達したことを知らせる合図</summary>
+        public TaskCompletionSource Entered { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>After を先へ進めてよいことをテスト側が知らせる合図</summary>
+        public TaskCompletionSource Release { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task AfterSaveAsync(
+            DocumentEntity entity,
+            SaveOperation operation,
+            ISaveHookContext context,
+            CancellationToken cancellationToken = default
+        )
+        {
+            if (payload is not null)
+            {
+                await context.WriteBinaryColumnAsync(
+                    nameof(DocumentEntity.Payload),
+                    targetId ?? entity.DocumentId,
+                    new MemoryStream(payload),
+                    cancellationToken: cancellationToken
+                );
+            }
+
+            Entered.TrySetResult();
+            await Release.Task;
+        }
     }
 
     /// <summary>After が見た版を記録し、任意で例外を投げる Save フック（版の反映タイミング検証用）</summary>

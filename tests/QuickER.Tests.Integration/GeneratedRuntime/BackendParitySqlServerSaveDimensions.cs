@@ -229,16 +229,6 @@ internal static class BackendParitySqlServerSaveDimensions
                     (Role, nameof(SaveRowRole.Delete)),
                     (Condition, nameof(SaveRowCondition.Gone))
                 ),
-                .. new[] { SaveRowCondition.Fresh, SaveRowCondition.Stale }.Select(releaser =>
-                    CoverageGap.AcceptedTuple(
-                        RandomScope,
-                        "G3-B",
-                        "挿入する行が、同じ保存で後ろに渡した更新する行の手放す code を取る保存は、QuickER 版が挿入で断られ、EF Core 版が代替キーを先に書いて通す、受け入れた差（docs のグラフ保存の書く順と EF Core の代替キーの節）。生成器は新しい kit をまだ code を持つ手放す行の後へ回す（手放す行が消えていれば code は空いているので順を変えない）",
-                        (Role, nameof(SaveRowRole.NewTakesReleasedCode)),
-                        (HandoffOrder, TakerFirst),
-                        (ReleaserCondition, releaser.ToString())
-                    )
-                ),
                 // 他者が消した部品の削除（単独・カスケード）は、kits の行の F4 と同じ 0 行の削除の非対称
                 .. PartDeleteGoneTuples()
                     .Select(items =>
@@ -267,7 +257,7 @@ internal static class BackendParitySqlServerSaveDimensions
                 CoverageGap.AcceptedTuple(
                     RandomScope,
                     "H2-D2",
-                    "code を入れ替える kit のある保存はどの実装先でも最初の更新で断られ、他者が消した部品を置くと、QuickER 版は前にある部品の競合を、EF Core 版は先に書く代替キーの断りを報告する（docs のグラフ保存と EF Core モードに書いた受け入れた差。決まった形のケース alternate-key-gone-part-then-taker-first が両方の値を固定する）。生成器はそうした保存に他者が消した部品を置かない",
+                    "code を入れ替える kit のある保存はどの実装先でも最初の更新で断られ、他者が消した部品を置くと、QuickER 版は前にある部品の競合を、EF Core 版は先に書く代替キーの断りを報告する（docs のグラフ保存と EF Core モードに書いた受け入れた差。決まった形のケース alternate-key-gone-part-then-swap が両方の値を固定する）。生成器はそうした保存に他者が消した部品を置かない",
                     (PartCondition, Gone),
                     (PartTarget, nameof(SaveRowRole.SwapCode))
                 ),

@@ -77,7 +77,7 @@ public sealed class SyncSupportAdoSqliteEngineRuntimeTests(ITestOutputHelper out
     /// 夜間の種の数は普段の 4 倍（240）、広い世界の種は普段と同じ（48）。この組の種も並列に流れてランナーを使い切るが、夜間の
     /// 3 夜の実測（2026-11-24・25）で普段と同じ数の種が 0.5 分なので、この数でも約 1.3 分の見込みで、integration-nightly-rest の段
     /// （同じ 3 夜で 13.1〜21.1 分）は目安の 50 分の内に収まる。塊の経路の形は、普段の CI で直結の Theory との照合
-    /// （<see cref="SmallChunkScenarios_MatchDirect"/>）が全行を流す
+    /// （<see cref="SmallChunkScenarios_MatchDirect"/>）が全行を流す。
     /// </para>
     /// </remarks>
     internal static SyncModelRandomSuite SmallChunkSuite { get; } =
