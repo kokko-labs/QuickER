@@ -8,7 +8,7 @@ namespace QuickER.Provider;
 
 /// <summary>既存 DB スキーマと現在のダイアグラムを比較して <see cref="SchemaDiff"/> を生成するサービス</summary>
 /// <remarks>
-/// <para>リネームは扱わず「同名 = 同一」を前提とする 名称が変われば削除＋追加として検出する</para>
+/// <para>リネームは扱わず「同名 = 同一」を前提とする。名称が変われば削除＋追加として検出する。</para>
 /// <para>
 /// DB の列が計算列（<see cref="Column.IsComputed"/>）なら <b>NULL 許容の差を見ない</b>。実 DB の計算列の NULL 許容は
 /// 式から決まる性質で、図がそれを DB へ強制することはできない（意味モデルは式を持たない）。しかも

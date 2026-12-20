@@ -161,7 +161,7 @@ ORDER BY BINARY t.TABLE_NAME;";
     /// <para>
     /// 型は COLUMN_TYPE（varchar(50) / tinyint(1) / decimal(10,2) 等）をそのまま採用する。
     /// information_schema のテーブル・カラム名は環境の照合順序次第で大文字小文字表記が揺れるため、
-    /// 突き合わせ側の辞書は <see cref="StringComparer.OrdinalIgnoreCase"/> で受ける
+    /// 突き合わせ側の辞書は <see cref="StringComparer.OrdinalIgnoreCase"/> で受ける。
     /// </para>
     /// <para>
     /// 生成列の判定は <c>GENERATION_EXPRESSION</c> が空でないことで行う。<c>EXTRA</c> の語彙で

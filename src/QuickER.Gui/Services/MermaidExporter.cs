@@ -231,7 +231,7 @@ public static partial class MermaidExporter
     /// <para>
     /// 判定は出力を実際に取り込み直して、書いた順に制約名を突き合わせて行う（取込の規則を出力側へ写さないので、
     /// 規則が変わっても判定がずれない＝型の書き換えの判定と同じ流儀）。名前付きのリレーションが無ければ取り込まない。
-    /// 取込そのものが失敗する図（大文字小文字だけ違うテーブル名が並ぶ等）は、名前も戻らないものとして扱う
+    /// 取込そのものが失敗する図（大文字小文字だけ違うテーブル名が並ぶ等）は、名前も戻らないものとして扱う。
     /// </para>
     /// </remarks>
     private static bool LosesRelationshipConstraintNames(
@@ -373,7 +373,7 @@ public static partial class MermaidExporter
     /// 引用の中にも書けない <c>"</c> <c>%</c> <c>\</c> は <c>_</c> へ畳み、
     /// <see cref="ExportOmissionKind.TableNameNormalized"/> で告知する。畳んだ結果が別のテーブルとぶつかると取込が
     /// 重複として断るため、列名（<see cref="BuildAttributeNames"/>）と同じく、畳む必要のない名前を先に予約し、
-    /// 畳んだ名前に <c>_2</c>, <c>_3</c>, … を付けて空くまで進める（取込はテーブル名の大文字小文字を区別しないので、予約も区別しない）
+    /// 畳んだ名前に <c>_2</c>, <c>_3</c>, … を付けて空くまで進める（取込はテーブル名の大文字小文字を区別しないので、予約も区別しない）。
     /// </para>
     /// </remarks>
     private static Dictionary<Guid, string> BuildEntityNames(IEnumerable<Entity> entities)
@@ -515,7 +515,7 @@ public static partial class MermaidExporter
     /// <para>
     /// 空白・括弧・カンマ以外の記号（<c>"</c> <c>'</c> 等）も畳む。残すと、<c>"</c> は取込が属性行の説明の開始と読んで
     /// 行が壊れ、<c>'</c> は Mermaid として不正になる。取込で元の表記へ戻らない書き換えは
-    /// <see cref="ExportOmissionKind.ColumnTypeNormalized"/> で告知する。空の型は <see cref="EmptyDataTypeToken"/> で書く
+    /// <see cref="ExportOmissionKind.ColumnTypeNormalized"/> で告知する。空の型は <see cref="EmptyDataTypeToken"/> で書く。
     /// </para>
     /// </remarks>
     private static string NormalizeDataType(string dataType)

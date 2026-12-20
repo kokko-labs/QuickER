@@ -365,7 +365,7 @@ public static partial class DbmlImporter
     /// 素の記法（<c>timestamp without time zone</c>）と引用（<c>"double precision"</c>）の双方に対応する。
     /// 引用した空の型（<c>""</c>）は型の無い列として読む（エクスポートは型の無い列をこの形で書く）。型のトークンそのものが無い行は断る。
     /// 設定省略時は NULL 許可を既定とし、<c>pk</c>（<c>primary key</c>）指定時は NOT NULL を強制する。
-    /// note 内のエスケープ（<c>\\</c> と <c>\'</c>）は <see cref="DbmlLiteral.Unescape"/> で復元する
+    /// note 内のエスケープ（<c>\\</c> と <c>\'</c>）は <see cref="DbmlLiteral.Unescape"/> で復元する。
     /// </para>
     /// <para>
     /// 設定ブロックの開始は <see cref="FindSettingsBracket"/> が決める（最初の <c>[</c> ではない）。
@@ -374,7 +374,7 @@ public static partial class DbmlImporter
     /// <para>
     /// 値つきの <c>ref: 記号 テーブル.列</c>（インライン参照）は <see cref="ParseInlineReference"/> が
     /// <c>Ref</c> 行と同じ形へ写し、テーブルを読み切った後に <c>Ref</c> 行と同じ解決でリレーションにする。
-    /// 値なしの <c>ref</c> は読み飛ばす（列単独では参照先が決まらない）
+    /// 値なしの <c>ref</c> は読み飛ばす（列単独では参照先が決まらない）。
     /// </para>
     /// </remarks>
     /// <returns>復元したカラムと、カラム設定 <c>unique</c> が指定されていたか、インライン参照の一覧</returns>

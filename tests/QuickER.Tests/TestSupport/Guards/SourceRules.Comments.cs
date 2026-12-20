@@ -86,7 +86,51 @@ internal static partial class SourceRules
                     DocCommentHeadingsWhat
                 ),
             },
+            // remarks の段落（remarks の直下の para）は文章なので、末尾に 。を付ける（ルートの CLAUDE.md の「コーディング規約」）。
+            // 例外は 2 つ（FindRemarksParagraphsWithoutPeriod の remarks）。段落に分けない remarks の文は読まない
+            SourceRule.Forbid(
+                "doc-comment-remarks-para-period-src",
+                RemarksParagraphPeriodBecause,
+                ExceptGenerated(Src),
+                GuardFinder.File(GuardReader.Tokens, FindRemarksParagraphsWithoutPeriod)
+            ) with
+            {
+                Floor = new(
+                    GuardFinder.File(GuardReader.Tokens, FindRemarksParagraphs),
+                    1300,
+                    RemarksParagraphsWhat
+                ),
+            },
+            SourceRule.Forbid(
+                "doc-comment-remarks-para-period-tests",
+                RemarksParagraphPeriodBecause,
+                ExceptGenerated(SourceScope.Under("tests")),
+                GuardFinder.File(GuardReader.Tokens, FindRemarksParagraphsWithoutPeriod),
+                new GuardKnown(
+                    "tests/QuickER.Tests.Integration/GeneratedRuntime/SyncSupportAdoSqliteEngineRuntimeTests.cs",
+                    RemarksParagraphWithoutPeriodWhat,
+                    1,
+                    "生成コードのランタイムのテストのフォルダは、並行して走る区切り（生成テンプレートと GeneratedRuntime を触る）の範囲にあるので、その区切りのマージの後に直す"
+                )
+            ) with
+            {
+                Floor = new(
+                    GuardFinder.File(GuardReader.Tokens, FindRemarksParagraphs),
+                    1800,
+                    RemarksParagraphsWhat
+                ),
+            },
         ];
+
+    /// <summary>remarks の段落の末尾の句点の規則が守ること</summary>
+    private const string RemarksParagraphPeriodBecause =
+        "XmlDoc の remarks の段落（para）は文章なので末尾に 。を付ける（後ろの list・code を導く「：」・「:」と、list で終わる段落は除く）";
+
+    /// <summary>remarks の段落の末尾の句点の規則の、拾う出現の名前</summary>
+    private const string RemarksParagraphWithoutPeriodWhat = "<remarks> の段落の末尾に 。が無い";
+
+    /// <summary>remarks の段落の末尾の句点の規則の、空振りの検知の候補の名前</summary>
+    private const string RemarksParagraphsWhat = "XmlDoc の remarks の段落";
 
     /// <summary>XmlDoc の末尾の句点の規則が守ること</summary>
     private const string DocCommentTrailingPeriodBecause =
@@ -112,19 +156,96 @@ internal static partial class SourceRules
         DocCommentHeadings(file)
             .Select(heading => new GuardFinding($"<{heading.Name}>", heading.Line));
 
-    /// <summary>
-    /// ドキュメントコメント（全組み合わせの構文木で、同じコメントは 1 回だけ）の見出しの要素ごとの、名前・内容の最後の文字・その文字の行
-    /// （内容が空白と <c>///</c> だけの要素は返さない）
-    /// </summary>
-    /// <remarks>
-    /// 内容は開始タグの終わりから終了タグの先行トリビアの前まで（終了タグを独立の行に書いたときの <c>///</c> は終了タグの先行トリビア）。
-    /// 内容の中の行頭の <c>///</c>（<see cref="SyntaxKind.DocumentationCommentExteriorTrivia"/>）と空白を後ろから飛ばし、最初に当たった
-    /// 文字を最後の文字とする。入れ子の要素（<c>&lt;see cref="X"/&gt;</c>・<c>&lt;para&gt;</c>）も本文の文字として読むので、
-    /// <c>&lt;see cref="X"/&gt;。</c> の最後の文字は 。、<c>&lt;para&gt;…。&lt;/para&gt;</c> の最後の文字は <c>&gt;</c>。
-    /// </remarks>
+    /// <summary>ドキュメントコメント（全組み合わせの構文木で、同じコメントは 1 回だけ）の見出しの要素ごとの、名前・内容の最後の文字・その文字の行（内容が空白と <c>///</c> だけの要素は返さない）</summary>
     private static IEnumerable<(string Name, char Last, int Line)> DocCommentHeadings(
         GuardFile file
-    )
+    ) =>
+        DocCommentElements(file)
+            .Where(element => DocCommentHeadingElements.Contains(NameOf(element)))
+            .Select(element => (Name: NameOf(element), Content: LastContentCharacter(element)))
+            .Where(heading => heading.Content is not null)
+            .Select(heading =>
+                (heading.Name, heading.Content!.Value.Last, heading.Content.Value.Line)
+            );
+
+    /// <summary>remarks の段落のうち、末尾に 。が無く例外にも当たらないもの（行はその段落の最後の文字の行）</summary>
+    /// <remarks>
+    /// <para>
+    /// 例外は 2 つで、どちらも段落が後ろの塊の見出しか入れ物になっていて、文の終わりが段落の中に無い形。
+    /// 1 つめは、最後の文字が「：」か半角の「:」で、remarks の中の次の要素（空白だけの本文を飛ばす）が <c>&lt;list&gt;</c> か
+    /// <c>&lt;code&gt;</c> の段落（「次の 3 つ：」のように後ろの一覧・コードを導く文。句点を付けると導く形が崩れる）。
+    /// 2 つめは、最後の要素（空白だけの本文を飛ばす）が <c>&lt;list&gt;</c> の段落（段落の中で一覧を導いて閉じる形。
+    /// 一覧の項目は見出しの形で書くので、段落の末尾は一覧の終わりになる）。
+    /// </para>
+    /// <para>
+    /// 「：」・「:」で終わっても後ろが一覧・コードでない段落と、一覧の後ろに文が続いて 。で終わらない段落は拾う（例外を広げない）。
+    /// 入れ子の段落（段落の中の <c>&lt;para&gt;</c>）は外の段落の最後の文字が <c>&gt;</c> になるので拾う（段落は remarks の直下に並べる）。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<GuardFinding> FindRemarksParagraphsWithoutPeriod(GuardFile file) =>
+        RemarksParagraphs(file)
+            .Where(paragraph =>
+                paragraph.Content.Last != '。'
+                && !IntroducesFollowingBlock(paragraph.Element, paragraph.Content.Last)
+                && !EndsWithList(paragraph.Element)
+            )
+            .Select(paragraph => new GuardFinding(
+                RemarksParagraphWithoutPeriodWhat,
+                paragraph.Content.Line
+            ));
+
+    /// <summary>remarks の段落の全部（空振りの検知の候補）</summary>
+    private static IEnumerable<GuardFinding> FindRemarksParagraphs(GuardFile file) =>
+        RemarksParagraphs(file)
+            .Select(paragraph => new GuardFinding("<para>", paragraph.Content.Line));
+
+    /// <summary>remarks の直下の段落ごとの、要素と内容の最後の文字とその行（内容が空白と <c>///</c> だけの段落は返さない）</summary>
+    private static IEnumerable<(
+        XmlElementSyntax Element,
+        (char Last, int Line) Content
+    )> RemarksParagraphs(GuardFile file) =>
+        DocCommentElements(file)
+            .Where(element =>
+                NameOf(element) == "para"
+                && element.Parent is XmlElementSyntax parent
+                && NameOf(parent) == "remarks"
+            )
+            .Select(element => (Element: element, Content: LastContentCharacter(element)))
+            .Where(paragraph => paragraph.Content is not null)
+            .Select(paragraph => (paragraph.Element, paragraph.Content!.Value));
+
+    /// <summary>段落が後ろの一覧・コードを導くか（最後の文字が「：」か「:」で、remarks の中の次の要素が list か code）</summary>
+    private static bool IntroducesFollowingBlock(XmlElementSyntax paragraph, char last)
+    {
+        if (last is not ('：' or ':') || paragraph.Parent is not XmlElementSyntax parent)
+        {
+            return false;
+        }
+
+        var next = parent
+            .Content.SkipWhile(node => node.FullSpan != paragraph.FullSpan)
+            .Skip(1)
+            .FirstOrDefault(node => !IsBlankText(node));
+
+        return next is XmlElementSyntax element && NameOf(element) is "list" or "code";
+    }
+
+    /// <summary>段落の最後の要素が list か（空白だけの本文を飛ばす）</summary>
+    private static bool EndsWithList(XmlElementSyntax paragraph) =>
+        paragraph.Content.LastOrDefault(node => !IsBlankText(node)) is XmlElementSyntax element
+        && NameOf(element) == "list";
+
+    /// <summary>XmlDoc の本文の節が空白と行頭の <c>///</c> だけか</summary>
+    private static bool IsBlankText(XmlNodeSyntax node) =>
+        node is XmlTextSyntax text
+        && text.TextTokens.All(token => string.IsNullOrWhiteSpace(token.Text));
+
+    /// <summary>XmlDoc の要素の名前</summary>
+    private static string NameOf(XmlElementSyntax element) =>
+        element.StartTag.Name.LocalName.ValueText;
+
+    /// <summary>ドキュメントコメント（全組み合わせの構文木で、同じコメントは 1 回だけ）の XmlDoc の要素の全部（入れ子の要素も含む）</summary>
+    private static IEnumerable<XmlElementSyntax> DocCommentElements(GuardFile file)
     {
         var seen = new HashSet<int>();
 
@@ -140,55 +261,59 @@ internal static partial class SourceRules
                     continue;
                 }
 
-                var text = comment.SyntaxTree.GetText();
-
                 foreach (var element in comment.DescendantNodes().OfType<XmlElementSyntax>())
                 {
-                    var name = element.StartTag.Name.LocalName.ValueText;
-
-                    if (!DocCommentHeadingElements.Contains(name))
-                    {
-                        continue;
-                    }
-
-                    var exteriors = element
-                        .DescendantTrivia()
-                        .Where(inner => inner.IsKind(SyntaxKind.DocumentationCommentExteriorTrivia))
-                        .Select(inner => inner.Span)
-                        .ToList();
-                    var start = element.StartTag.Span.End;
-                    var position = element.EndTag.FullSpan.Start - 1;
-
-                    while (position >= start)
-                    {
-                        if (
-                            exteriors.FirstOrDefault(span => span.Contains(position)) is
-                            { Length: > 0 } exterior
-                        )
-                        {
-                            position = exterior.Start - 1;
-                        }
-                        else if (char.IsWhiteSpace(text[position]))
-                        {
-                            position--;
-                        }
-                        else
-                        {
-                            break;
-                        }
-                    }
-
-                    if (position >= start)
-                    {
-                        yield return (
-                            name,
-                            text[position],
-                            text.Lines.GetLineFromPosition(position).LineNumber + 1
-                        );
-                    }
+                    yield return element;
                 }
             }
         }
+    }
+
+    /// <summary>XmlDoc の要素の内容の最後の文字とその文字の行（内容が空白と <c>///</c> だけなら null）</summary>
+    /// <remarks>
+    /// <para>
+    /// 内容は開始タグの終わりから終了タグの先行トリビアの前まで（終了タグを独立の行に書いたときの <c>///</c> は終了タグの先行トリビア）。
+    /// 内容の中の行頭の <c>///</c>（<see cref="SyntaxKind.DocumentationCommentExteriorTrivia"/>）と空白を後ろから飛ばし、最初に当たった
+    /// 文字を最後の文字とする。
+    /// </para>
+    /// <para>
+    /// 入れ子の要素（<c>&lt;see cref="X"/&gt;</c>・<c>&lt;para&gt;</c>）も本文の文字として読むので、
+    /// <c>&lt;see cref="X"/&gt;。</c> の最後の文字は 。、<c>&lt;para&gt;…。&lt;/para&gt;</c> の最後の文字は <c>&gt;</c>。
+    /// </para>
+    /// </remarks>
+    private static (char Last, int Line)? LastContentCharacter(XmlElementSyntax element)
+    {
+        var text = element.SyntaxTree.GetText();
+        var exteriors = element
+            .DescendantTrivia()
+            .Where(inner => inner.IsKind(SyntaxKind.DocumentationCommentExteriorTrivia))
+            .Select(inner => inner.Span)
+            .ToList();
+        var start = element.StartTag.Span.End;
+        var position = element.EndTag.FullSpan.Start - 1;
+
+        while (position >= start)
+        {
+            if (
+                exteriors.FirstOrDefault(span => span.Contains(position)) is
+                { Length: > 0 } exterior
+            )
+            {
+                position = exterior.Start - 1;
+            }
+            else if (char.IsWhiteSpace(text[position]))
+            {
+                position--;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return position >= start
+            ? (text[position], text.Lines.GetLineFromPosition(position).LineNumber + 1)
+            : null;
     }
 
     /// <summary>C# のソースのコメント（全組み合わせの構文木で、同じコメントは 1 回だけ）から、実在しない名指しを拾う</summary>

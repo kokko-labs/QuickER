@@ -38,9 +38,9 @@ namespace QuickER.Tests.Docs;
 /// <c>$"realdb-column-drop-{…}"</c> や <c>"realdb-pk-on-new-column-" + shape</c> のように組み立てるので、
 /// ハイフンで切った接頭辞（ハイフン 2 つ以上）が補間か連結の直前（<c>P{</c> / <c>P"</c>）に現れるか、
 /// 接頭辞と残りの文字列リテラル <c>"S"</c> の両方が現れれば実在とみなす（組み立てる Id は接頭辞までしか
-/// 照合できない）。<c>*</c> を含む Id は断片ごとに照合し、ハイフンで始まる断片は、そのまま現れるか、
-/// 先頭のハイフンを外した文字列リテラルの先頭（<c>"S</c>）として現れればよい（<c>$"module-{a}-{b}"</c> の
-/// 後ろを別のリテラルで組み立てる形）。
+/// 照合できない）。<c>*</c> を含む Id は、文字列リテラルの形（補間と <c>+</c> の連結の式を穴にしたもの）のどれか 1 つの
+/// 全体と一致することで照合する（<see cref="WildcardRowIdExists"/>。<c>*</c> は穴を含むどの文字の並びにも当たる）。
+/// 接頭辞が集合に無い語で始まる <c>*</c> の Id は名指しする。
 /// (4) 別の CLAUDE.md は <c>`path/CLAUDE.md`</c> の形（リポジトリのルートからの相対パス）で書き、直後の
 /// 「」に見出しを書いたときは、その CLAUDE.md にその文字列の見出し（<c>#</c> の行）があることを照合する。
 /// (5) 影響の地図の名前か (1) のテストのクラスの名前の直後の（…）の中と「の行 `a` / `b`」（「の」の後に「規則」「形の行」のような
@@ -53,7 +53,7 @@ namespace QuickER.Tests.Docs;
 /// 書式を変えるときはこの契約も更新すること。
 /// </para>
 /// </remarks>
-public class ClaudeMdReferenceTests
+public partial class ClaudeMdReferenceTests
 {
     /// <summary>リポジトリルート</summary>
     private static readonly string Root = NeutralResxFiles.FindRepositoryRoot();
@@ -493,6 +493,13 @@ public class ClaudeMdReferenceTests
     private static bool IsIdentifierChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 
     /// <summary>本文が名指す期待の行・シナリオの Id のうち、tests/ のソースに現れないものを返す</summary>
+    /// <remarks>
+    /// <para>
+    /// 接頭辞が行 Id の接頭辞の集合に無い語は、行 Id でない語（<c>paths-ignore</c> など）として拾わない。ただし <c>*</c> を含む語は
+    /// 行 Id のパターンとしてしか書かないので、接頭辞が集合に無ければ、行の無い名指しとして返す（拾わないと、接頭辞ごと消えた表を
+    /// 指すパターンが照合されずに残る）。
+    /// </para>
+    /// </remarks>
     /// <param name="text">CLAUDE.md の本文</param>
     /// <param name="sources">tests/ のソース</param>
     internal static IReadOnlyList<string> FindMissingRowIds(string text, TestSources sources)
@@ -505,6 +512,11 @@ public class ClaudeMdReferenceTests
 
             if (!sources.RowIdPrefixes.Contains(LeadingSegment.Match(id).Value))
             {
+                if (id.Contains('*', StringComparison.Ordinal))
+                {
+                    missing.Add(id);
+                }
+
                 continue;
             }
 
@@ -518,44 +530,33 @@ public class ClaudeMdReferenceTests
     }
 
     /// <summary>Id が tests/ のソースに現れるか（組み立てる Id は接頭辞まで照合する）</summary>
+    /// <remarks>
+    /// <c>*</c> を含む Id は、文字列リテラルの形のどれか 1 つの全体と一致するかで決める（<see cref="WildcardRowIdExists"/>）。
+    /// <c>*</c> を含まない Id は、そのまま現れるか、組み立てる形の接頭辞（ハイフン 2 つ以上）と残りが読めればよい。
+    /// </remarks>
     /// <param name="id">Id（<c>*</c> を含んでよい）</param>
     /// <param name="source">tests/ の全ソース</param>
     internal static bool RowIdExists(string id, string source)
     {
-        var fragments = id.Split('*');
-        var first = fragments[0];
-
-        if (
-            !fragments
-                .Skip(1)
-                .Where(f => f.Length > 0)
-                .All(f =>
-                    source.Contains(f, StringComparison.Ordinal)
-                    || (
-                        f.Length > 1
-                        && f[0] == '-'
-                        && source.Contains("\"" + f[1..], StringComparison.Ordinal)
-                    )
-                )
-        )
+        if (id.Contains('*', StringComparison.Ordinal))
         {
-            return false;
+            return WildcardRowIdExists(id, source);
         }
 
-        if (source.Contains(first, StringComparison.Ordinal))
+        if (source.Contains(id, StringComparison.Ordinal))
         {
             return true;
         }
 
-        for (var index = 0; index < first.Length; index++)
+        for (var index = 0; index < id.Length; index++)
         {
-            if (first[index] != '-')
+            if (id[index] != '-')
             {
                 continue;
             }
 
-            var head = first[..(index + 1)];
-            var rest = first[(index + 1)..];
+            var head = id[..(index + 1)];
+            var rest = id[(index + 1)..];
             var hyphens = head.Count(c => c == '-');
 
             if (
@@ -1073,6 +1074,40 @@ public class ClaudeMdReferenceTests
                 "coverage-no-such-stub",
                 "plan-*-no-such",
                 "module-*-launcher-missing"
+            );
+
+        // * を含む Id は文字列リテラルの形の全体と照らす：断片が別々のリテラルにあるだけでは通さず、
+        // 連結の穴（式・ハイフンで始まるリテラル）・補間の末尾の穴（呼び出し側が渡すリテラルの先頭）は通す。
+        // 接頭辞の集合に無い語で始まる * の Id は名指しする（W1）。途中の穴は語 1 つに当たり、形の先頭の穴は語に当てない。
+        // 逐語の文字列の @""" は raw の文字列の始まりと読まない（読むと後ろのリテラルが全部消える）
+        var wildcardSources = new TestSources(
+            new HashSet<string>(StringComparer.Ordinal),
+            new Dictionary<string, List<string>>(StringComparer.Ordinal),
+            "var r = new Regex(@\"\"\"\\s*--\"); var v = \"verbx-one-row\";\n"
+                + "var g = $\"gridx-{option}-add-{n}\"; var w = $\"wordy-{x}\"; var h = $\"{kind}-rowx-end\";\n"
+                + "var a = \"stale-old-row\"; var b = \"other-tail\";\n"
+                + "var c = \"chain-\" + kind + \"-bulk\";\n"
+                + "var t = \"trig-\" + (k switch { 0 => \"x\", _ => \"y\" }) + (s switch { 0 => \"-graph\", _ => \"-direct\" });\n"
+                + "Row Map(string id) => Row($\"mapx-{id}\"); Map(\"fracx-scale-a\");"
+        );
+
+        FindMissingRowIds(
+                "`stale-*-tail`・`chain-*-bulk`・`chain-*-direct`・`trig-*-graph`・`trig-*-other`・"
+                    + "`mapx-fracx-*`・`mapx-nofrac-*`・`switchx-*-to-*`・"
+                    + "`verbx-one-*`・`gridx-none-add-*`・`wordy-*-end`",
+                wildcardSources
+            )
+            .Should()
+            .BeEquivalentTo(
+                [
+                    "stale-*-tail",
+                    "chain-*-direct",
+                    "trig-*-other",
+                    "mapx-nofrac-*",
+                    "switchx-*-to-*",
+                    "wordy-*-end",
+                ],
+                "* の Id は 1 つの形の全体と一致するときだけ実在し、知らない接頭辞の * の Id は名指しする"
             );
 
         var files = new Dictionary<string, string>(StringComparer.Ordinal)

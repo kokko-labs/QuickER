@@ -304,7 +304,7 @@ public static partial class MermaidImporter
     /// 採らなかったリレーションは、採ったラベルを先にすべて名前にしてから
     /// <see cref="ConstraintNames.NameUnnamedForeignKeys"/> へ渡す（既定名 <c>FK_{子}_{親}</c> が空いていれば
     /// 名前を持たないまま、ふさがっていれば一意な名前を明示する＝DBML・Excel 定義書の取込と同じ規則）。
-    /// 子の列名を一意化に使うので、列ペアを決めた後に呼ぶ
+    /// 子の列名を一意化に使うので、列ペアを決めた後に呼ぶ。
     /// </para>
     /// </remarks>
     private static void AssignConstraintNames(

@@ -94,11 +94,11 @@ public sealed class DotnetBuildRunner : IBuildRunner
     /// 指定したアセンブリをビルドプロセスへ読み込ませられることを確認した（MSBuild 自身が
     /// 「この switch は Directory.Build.rsp 由来」と報告する）。<c>-noAutoResponse</c> を付けると
     /// rsp は 1 つも読まれない。
+    /// </para>
     /// <para>
     /// なお上の 5 プロパティ自体は rsp から打ち消せない（同じ <c>-p</c> は後勝ちで、こちらの指定が後ろに来る＝
     /// 実測で確認）。塞いでいるのは <c>-logger</c> のような**加算される** switch と、こちらが固定していない
     /// プロパティの経路。
-    /// </para>
     /// </para>
     /// <para>
     /// <c>-nodeReuse:false</c> / <c>-p:UseSharedCompilation=false</c>: MSBuild ノードと Roslyn の
