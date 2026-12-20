@@ -3104,38 +3104,236 @@ Every base the generated code inherits or implements comes in two layers, across
 - **The plainly named type**: a `partial` that QuickER emits as source, alongside the per-type code, in every output mode (`EntityBase`, `EditModelBase<TSelf>`, `ValueObjectBase<TSelf, TValue>`, `ValueObjectStringBase<TSelf>`, `IValueObject`, `IRepository<TEntity, TKey>`, `SqlServerRepository<TEntity, TKey>`, `MapperBase<TEntity, TEditModel>`, and so on).
   This is the surface you extend.
 
-```text
-EntityBaseCore                        runtime
-└─ EntityBase                         generated   ← extend here
-   └─ CustomerEntity                  generated
+The three diagrams below show these layers for value objects, for entities, edit models, and mappers, and for repositories.
+Each box carries a stereotype.
+`<<runtime>>` is a type of the fixed runtime, `<<extension>>` is a plainly named `partial` you can extend, and `<<generated>>` is a type generated for each table or column.
+A box without a stereotype is a .NET type.
+The arrows come in four kinds.
+A solid line ending in a hollow triangle points from a type to the class or interface it inherits, and a dotted line ending in a hollow triangle points from a class to an interface it implements.
+A dotted arrow labelled with a type parameter points to that parameter's constraint, and a solid arrow labelled with a name points from a type to the type of its property of that name.
+The per-table types are examples for a `customers` table.
 
-EditModelBaseCore                     runtime
-└─ EditModelBaseCore<TSelf>           runtime
-   └─ EditModelBase<TSelf>            generated   ← extend here
-      └─ CustomerEditModel            generated
+Value objects.
+A generated value object implements `New` and `ValidateCore` of `IValueObject<TSelf, TValue>` explicitly (`NameValue` implements them for `IValueObject<NameValue, string>`).
 
-ValueObjectBaseCore<TSelf, TValue>    runtime
-└─ ValueObjectBase<TSelf, TValue>     generated   ← extend here (reaches every value object)
-   └─ ValueObjectStringBase<TSelf>    generated   ← extend here (one class per value shape)
-      └─ NameValue                    generated
+<!-- class-diagram: value-objects -->
+```mermaid
+classDiagram
+class IValueObjectCore {
+  <<runtime>>
+}
+class IValueObjectOfSelf["IValueObject#lt;TSelf#gt;"] {
+  <<runtime>>
+}
+class IValueObjectOfSelfValue["IValueObject#lt;TSelf, TValue#gt;"] {
+  <<runtime>>
+  New(TValue value)$ TSelf
+  ValidateCore(TValue value, errors)$
+}
+class IStringMatchValueObject~TSelf~ {
+  <<runtime>>
+}
+class ValueObjectBaseCore~TSelf, TValue~ {
+  <<runtime>>
+}
+class IValueObject {
+  <<extension>>
+}
+class ValueObjectBase~TSelf, TValue~ {
+  <<extension>>
+}
+class ValueObjectOrderedBase~TSelf, TValue~ {
+  <<extension>>
+}
+class ValueObjectDateTimeBase~TSelf~ {
+  <<extension>>
+}
+class ValueObjectStringBase~TSelf~ {
+  <<extension>>
+}
+class ValueObjectBooleanBase~TSelf~ {
+  <<extension>>
+}
+class ValueObjectBinaryBase~TSelf~ {
+  <<extension>>
+}
+class ValueObjectGuidKeyBase~TSelf~ {
+  <<extension>>
+}
+class NameValue {
+  <<generated>>
+  New(string value)$ NameValue
+  ValidateCore(string value, errors)$
+}
+IValueObjectCore <|-- IValueObjectOfSelf
+IValueObjectOfSelf <|-- IValueObjectOfSelfValue
+IValueObjectCore <|-- IValueObject
+IValueObjectCore <|.. ValueObjectBaseCore
+ValueObjectBaseCore <|-- ValueObjectBase
+IValueObject <|.. ValueObjectBase
+ValueObjectBase <|-- ValueObjectOrderedBase
+ValueObjectOrderedBase <|-- ValueObjectDateTimeBase
+ValueObjectBase <|-- ValueObjectStringBase
+ValueObjectBase <|-- ValueObjectBooleanBase
+ValueObjectBase <|-- ValueObjectBinaryBase
+ValueObjectBase <|-- ValueObjectGuidKeyBase
+IStringMatchValueObject <|.. ValueObjectStringBase
+ValueObjectStringBase <|-- NameValue
+IValueObjectOfSelfValue <|.. NameValue
+```
 
-IValueObjectCore                      runtime
-└─ IValueObject                       generated   ← marker every value object implements
+Entities, edit models, and mappers.
+`CustomerMapper` derives from `MapperBase<CustomerEntity, CustomerEditModel>`, and the `Orders` property of `CustomerEditModel` holds the child rows as an `EditModelCollection<OrderEditModel>`.
 
-IRemoteRepositoryCore<TEntity, TKey>  runtime
-└─ IRemoteRepository<TEntity, TKey>   generated   ← extend here (default implementations only)
-   └─ ICustomerRemoteRepository       generated
-IRepositoryCore<TEntity, TKey>        runtime
-└─ IRepository<TEntity, TKey>         generated   ← extend here (default implementations only)
-   └─ ICustomerRepository             generated
+<!-- class-diagram: entity-edit-model-mapper -->
+```mermaid
+classDiagram
+class EntityBaseCore {
+  <<runtime>>
+}
+class EntityBase {
+  <<extension>>
+}
+class CustomerEntity {
+  <<generated>>
+}
+class ICustomerColumns {
+  <<generated>>
+}
+class INotifyPropertyChanged
+class INotifyDataErrorInfo
+class IEditableObject
+class EditModelBaseCore {
+  <<runtime>>
+}
+class EditModelBaseCoreOfSelf["EditModelBaseCore#lt;TSelf#gt;"] {
+  <<runtime>>
+}
+class EditModelBase~TSelf~ {
+  <<extension>>
+}
+class IEditModelRepositoryChecks~TRepository~ {
+  <<runtime>>
+}
+class CustomerEditModel {
+  <<generated>>
+}
+class ObservableCollection~T~
+class EditModelCollection~T~ {
+  <<runtime>>
+}
+class MapperBaseCore~TEntity, TEditModel~ {
+  <<runtime>>
+}
+class MapperBase~TEntity, TEditModel~ {
+  <<extension>>
+}
+class CustomerMapper {
+  <<generated>>
+}
+EntityBaseCore <|-- EntityBase
+EntityBase <|-- CustomerEntity
+ICustomerColumns <|.. CustomerEntity
+INotifyPropertyChanged <|.. EditModelBaseCore
+INotifyDataErrorInfo <|.. EditModelBaseCore
+IEditableObject <|.. EditModelBaseCore
+EditModelBaseCore <|-- EditModelBaseCoreOfSelf
+EditModelBaseCoreOfSelf <|-- EditModelBase
+EditModelBase <|-- CustomerEditModel
+IEditModelRepositoryChecks <|.. CustomerEditModel
+ICustomerColumns <|.. CustomerEditModel
+ObservableCollection <|-- EditModelCollection
+EditModelBaseCore <.. EditModelCollection : T
+EditModelCollection <-- CustomerEditModel : Orders
+MapperBaseCore <|-- MapperBase
+MapperBase <|-- CustomerMapper
+EntityBaseCore <.. MapperBaseCore : TEntity
+EditModelBaseCore <.. MapperBaseCore : TEditModel
+```
 
-SqlServerRepositoryCore<TEntity, TKey>  runtime
-└─ SqlServerRepository<TEntity, TKey>   generated   ← extend here (one branch per engine)
-   └─ CustomerRepository                generated
+Repositories.
+The five implementation bases, one per engine, share no common parent.
+In this example `CustomerRepository` is the SQLite one, and `HttpCustomerRemoteRepository` is the HTTP client of the remote surface.
 
-MapperBaseCore<TEntity, TEditModel>   runtime
-└─ MapperBase<TEntity, TEditModel>    generated   ← extend here
-   └─ CustomerMapper                  generated
+<!-- class-diagram: repositories -->
+```mermaid
+classDiagram
+direction RL
+class IRemoteRepositoryCore~TEntity, TKey~ {
+  <<runtime>>
+}
+class IRepositoryCore~TEntity, TKey~ {
+  <<runtime>>
+}
+class IRemoteRepository~TEntity, TKey~ {
+  <<extension>>
+}
+class IRepository~TEntity, TKey~ {
+  <<extension>>
+}
+class ICustomerRemoteRepository {
+  <<generated>>
+}
+class ICustomerRepository {
+  <<generated>>
+}
+class SqlServerRepositoryCore~TEntity, TKey~ {
+  <<runtime>>
+}
+class SqliteRepositoryCore~TEntity, TKey~ {
+  <<runtime>>
+}
+class EfCoreRepositoryCore~TEntity, TKey, TContext~ {
+  <<runtime>>
+}
+class InMemoryRepositoryCore~TEntity, TKey~ {
+  <<runtime>>
+}
+class HttpRemoteRepositoryCore~TEntity, TKey~ {
+  <<runtime>>
+}
+class SqlServerRepository~TEntity, TKey~ {
+  <<extension>>
+}
+class SqliteRepository~TEntity, TKey~ {
+  <<extension>>
+}
+class EfCoreRepository~TEntity, TKey, TContext~ {
+  <<extension>>
+}
+class InMemoryRepository~TEntity, TKey~ {
+  <<extension>>
+}
+class HttpRemoteRepository~TEntity, TKey~ {
+  <<extension>>
+}
+class CustomerRepository {
+  <<generated>>
+}
+class HttpCustomerRemoteRepository {
+  <<generated>>
+}
+IRemoteRepositoryCore <|-- IRepositoryCore
+IRemoteRepositoryCore <|-- IRemoteRepository
+IRepositoryCore <|-- IRepository
+IRemoteRepository <|-- IRepository
+IRemoteRepository <|-- ICustomerRemoteRepository
+ICustomerRemoteRepository <|-- ICustomerRepository
+IRepository <|-- ICustomerRepository
+IRepositoryCore <|.. SqlServerRepositoryCore
+IRepositoryCore <|.. SqliteRepositoryCore
+IRepositoryCore <|.. EfCoreRepositoryCore
+IRepositoryCore <|.. InMemoryRepositoryCore
+IRemoteRepositoryCore <|.. HttpRemoteRepositoryCore
+SqlServerRepositoryCore <|-- SqlServerRepository
+SqliteRepositoryCore <|-- SqliteRepository
+EfCoreRepositoryCore <|-- EfCoreRepository
+InMemoryRepositoryCore <|-- InMemoryRepository
+HttpRemoteRepositoryCore <|-- HttpRemoteRepository
+SqliteRepository <|-- CustomerRepository
+ICustomerRepository <|.. CustomerRepository
+HttpRemoteRepository <|-- HttpCustomerRemoteRepository
+ICustomerRemoteRepository <|.. HttpCustomerRemoteRepository
 ```
 
 Because the extension surface is always source, the same `partial` compiles whether the runtime is inlined or referenced as a package.

@@ -619,6 +619,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 
 ### docs と CLAUDE.md の照合
 - **docs の方言の表は宣言と一致する（目印 `<!-- dialect-table: 名前 -->`）**：登録の無い表は照合されず静かに嘘になる。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「docs の方言の表」
+- **docs のクラス図（目印 `<!-- class-diagram: 名前 -->`）の類・注記・矢印は、ランタイムと生成フィクスチャの型と一致し、英日で同じ**：手で描いた図は、型を改名・移動しても誰も直さず、継承の向きや拡張点を誤って教える。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「docs のクラス図」
 - **ルートの `CLAUDE.md` の機械照合できる一覧は書式が契約**：書式を変えるときはテストも更新する。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「CLAUDE.md の照合」
 - **src のコメント・ワークフロー・スクリプト・生成テンプレートが名指すテストの名前と行 Id は実在する（読み方は CLAUDE.md の照合と同じ関数）**：テストの改名・表の行への移し替えで名指しが古いまま残る。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「src・ワークフロー・スクリプト・生成テンプレートの名指し」
 - **CLAUDE.md 群が書いた影響の地図の名前は地図に実在し、地図の名前とテストのクラスの名前に続けて書いた行 Id はその持ち主のテストのソースにある**：台帳の部分の改名・行の移し替えで、地図の名前で書いたガードが黙って古くなる。tests/ の全体だけで照合すると、組み立てる行 Id が別の表の文字列で偶然通り、行が消えても赤にならない。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「CLAUDE.md の照合」
