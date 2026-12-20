@@ -786,6 +786,7 @@ public static class ValuePoolUseDeclarations
         ),
         ValuePoolSubject.NotReceiving("table:Converters", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("table:QueryToolFormatter", NamesAndText),
+        ValuePoolSubject.NotReceiving("table:FreshContextStatics", NamesAndText),
         ValuePoolSubject.NotReceiving(
             "table:DdlEntrances",
             "入口（直接・GUI・CLI・MCP）と出力先のファイルの形（拡張子・既にあるファイルの 1 行目）を受け、図の型と名前は DDL の生成器の表（Dialect/DdlText）が受ける。DB の比較・束縛の分岐へ値の端を渡さない"

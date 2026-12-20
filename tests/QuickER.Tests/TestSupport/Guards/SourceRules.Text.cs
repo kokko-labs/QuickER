@@ -71,7 +71,7 @@ internal static partial class SourceRules
             ),
             // 大文字小文字を無視する正規表現は、書式のカルチャに依らず同じ文字を同じとみなす（CultureInvariant）。IgnoreCase だけの
             // new Regex は作った時点のカルチャで対応づけるので、トルコ語では I と i が対応せず AUTOINCREMENT が autoincrement に一致しない
-            // （実挙動は TableRebuildAttributeDetectorCultureTests）。RegexOptions.IgnoreCase を含むいちばん外側のビット和に
+            // （実挙動は FreshContextStaticTests）。RegexOptions.IgnoreCase を含むいちばん外側のビット和に
             // CultureInvariant が無いものと、文字列リテラルの中のインラインの (?i を数える。[GeneratedRegex] もこの規則に含める
             SourceRule.Forbid(
                 "regex-ignore-case-culture",

@@ -845,7 +845,7 @@ public sealed class WorkflowGuardTests
     /// 偽の dotnet は呼ばれるたびに作業フォルダ・引数・写しの中身・環境変数を記録し、その呼び出しの終了コードで終わる。
     /// 呼び出し元は厳格モード（QUICKER_REQUIRE_DOCKER=1）と同期計画の種の数（7）と古い絞り込み（MTP の設定の変数の名前空間の添字 0 と 2・
     /// 除くクラスの添字 0 と 1）を立てておき、
-    /// 同期の計画の 2 つの範囲（provider-sync-selection・provider-sync-steps）の行では、Stryker から厳格モードが見えず（QUICKER_SKIP_DOCKER と両立しない）、
+    /// 同期の計画の 3 つの範囲（provider-sync-selection・provider-sync-selection-rules・provider-sync-steps）の行では、Stryker から厳格モードが見えず（QUICKER_SKIP_DOCKER と両立しない）、
     /// 種の数と絞り込みが表の値で上書きされ（絞り込みは表の名前空間の順に添字 0 から）、表より大きい添字の古い絞り込みと、表が持たない古い除くクラスは外れ
     /// （残ると余分な名前空間が足されるか、余分なクラスが除かれたまま Stryker に届く）、終わった後は元の値に戻ることを見る。
     /// Model の範囲（model-constraint-names・model-entity・model-rest。表の 3 行が同じ設定を指す）と Provider の名前空間で絞る 6 つの範囲
@@ -881,6 +881,7 @@ public sealed class WorkflowGuardTests
     [InlineData("provider-sync-selection", "1", false, 1, false, 0)]
     [InlineData("provider-sync-selection", "0", true, 1, true, 0)]
     [InlineData("provider-sync-selection", "1", true, 1, false, 0)]
+    [InlineData("provider-sync-selection-rules", "0", false, 1, true, 0)]
     [InlineData("provider-sync-steps", "0", false, 1, true, 0)]
     [InlineData("provider-sync-steps", "0", true, 1, true, 0)]
     [InlineData("provider-diff-service", "0", false, 1, true, 0)]
@@ -911,13 +912,14 @@ public sealed class WorkflowGuardTests
     {
         var (solution, environmentAtStryker) = target switch
         {
-            "provider-sync-selection" or "provider-sync-steps" => (
-                "QuickER.TestsWithIntegration.slnx",
-                "QUICKER_REQUIRE_DOCKER= QUICKER_SKIP_DOCKER=1 QUICKER_SYNC_FUZZ_SEEDS=100 QUICKER_SYNC_CAPNET_SEEDS=500 "
-                    + SyncPlannerTestNamespaceVariables
-                    + " commandLineOptions__filter-namespace__2="
-                    + " commandLineOptions__filter-not-class__0= commandLineOptions__filter-not-class__1="
-            ),
+            "provider-sync-selection" or "provider-sync-selection-rules" or "provider-sync-steps" =>
+                (
+                    "QuickER.TestsWithIntegration.slnx",
+                    "QUICKER_REQUIRE_DOCKER= QUICKER_SKIP_DOCKER=1 QUICKER_SYNC_FUZZ_SEEDS=100 QUICKER_SYNC_CAPNET_SEEDS=500 "
+                        + SyncPlannerTestNamespaceVariables
+                        + " commandLineOptions__filter-namespace__2="
+                        + " commandLineOptions__filter-not-class__0= commandLineOptions__filter-not-class__1="
+                ),
             // Model・Provider の名前空間で絞る範囲は QUICKER_ の変数を立ても外しもせず、記録する添字（名前空間の 0〜2・除くクラスの 0〜1）の
             // 絞り込みだけを上書き・外す
             _ when TestFilterVariablesByTarget.ContainsKey(target) => (
@@ -1921,10 +1923,11 @@ public sealed class WorkflowGuardTests
         string? RunEnvironmentJson
     );
 
-    /// <summary>同期の計画の 2 つの範囲（起動スクリプトの表で同じ設定を指す。期待の値はここに書き、表から読まない）</summary>
+    /// <summary>同期の計画の 3 つの範囲（起動スクリプトの表で同じ設定を指す。期待の値はここに書き、表から読まない）</summary>
     private static readonly string[] SyncPlannerTargets =
     [
         "provider-sync-selection",
+        "provider-sync-selection-rules",
         "provider-sync-steps",
     ];
 

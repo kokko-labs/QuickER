@@ -25,16 +25,7 @@
       "**/SelectionWithdrawals.cs",
       "**/Withdrawal.cs",
       "**/SelectionState.cs",
-      "**/RemainingLiveConstraints.cs",
-      "**/SelectionRules.cs",
-      "**/SelectionRules.ChangesBreakingLiveDependents.cs",
-      "**/SelectionRules.DropsLeavingNoColumns.cs",
-      "**/SelectionRules.ForeignKeysWithPostSyncTypeMismatch.cs",
-      "**/SelectionRules.ItemsRequiringUnselected.cs",
-      "**/SelectionRules.RebuildsOfProtectedTables.cs",
-      "**/SelectionRules.SetNullForeignKeysOnNotNullColumns.cs",
-      "**/SelectionRules.TablesWithCollidingConstraintNames.cs",
-      "**/SelectionRules.TablesWithoutColumns.cs"
+      "**/RemainingLiveConstraints.cs"
     ]
   }
 }
