@@ -148,7 +148,7 @@ public static partial class DbmlExporter
     /// 解決できないとき、多対多は各テーブルの先頭列で代用する（取込は多対多の列を読まないので、往復で何も作らない）。
     /// 1 対 1・1 対多は代用しない——取込は <c>Ref</c> 行の列を外部キーの構成列として採るため、先頭列を書くと
     /// 定義していない外部キー（多くは子の主キー列）が往復で黙ってできる。列の無いテーブルにつながる多対多も、
-    /// 書ける列が無いので出さない。どちらも欠落（<see cref="ExportOmissionKind.RelationshipWithoutColumns"/>）として告知する
+    /// 書ける列が無いので出さない。どちらも欠落（<see cref="ExportOmissionKind.RelationshipWithoutColumns"/>）として告知する。
     /// </para>
     /// </remarks>
     private static (

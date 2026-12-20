@@ -296,7 +296,7 @@ public static class CanvasViewportBehavior
     /// <para>
     /// 戻ったときは WPF がフォーカスを復元するが、そのフォーカスはキーボードとマウスのどちらで来たとも言えない。
     /// 戻ってから最初のキーかマウスの入力までに移ったフォーカスはパン側（キーボードで来なかった側）として記録する
-    /// （<see cref="OnWindowPreviewGotKeyboardFocus"/>）。判断できないときにボタンを押さない側へ倒すため
+    /// （<see cref="OnWindowPreviewGotKeyboardFocus"/>）。判断できないときにボタンを押さない側へ倒すため。
     /// </para>
     /// </remarks>
     private static void OnWindowDeactivated(object? sender, EventArgs e)
@@ -573,7 +573,7 @@ public static class CanvasViewportBehavior
     /// <b>キーボードで来たという記録もここで落とす。</b>フォーカスが移らないマウス操作
     /// （既にフォーカスのあるボタンをクリックする・フォーカスを取らない余白をクリックする）では
     /// <see cref="OnWindowPreviewGotKeyboardFocus"/> が走らないため、落とさないと Tab で移ったときの記録が残り、
-    /// マウスでクリックした直後のボタンの上の Space がそのボタンの押下になる（最後の操作がマウスならパン側）
+    /// マウスでクリックした直後のボタンの上の Space がそのボタンの押下になる（最後の操作がマウスならパン側）。
     /// </para>
     /// </remarks>
     private static void OnWindowPreviewMouseDown(object sender, MouseButtonEventArgs e)

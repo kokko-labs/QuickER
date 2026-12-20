@@ -6,7 +6,7 @@ namespace QuickER.CodeGen.CSharp;
 /// <remarks>
 /// <para>
 /// 各方言プロバイダの型マッパー（<c>*CSharpTypeMapper</c>＝5 方言）が生成し、Nullable 注釈の付与や
-/// [MaxLength] 属性の判定に使う（CodeGen.CSharp は DB 非依存＝解決済みの結果だけを受け取る）
+/// [MaxLength] 属性の判定に使う（CodeGen.CSharp は DB 非依存＝解決済みの結果だけを受け取る）。
 /// </para>
 /// <para>
 /// init-only の不変データキャリアであり、参照同一性に依存する箇所は無いため <c>record</c> とする。

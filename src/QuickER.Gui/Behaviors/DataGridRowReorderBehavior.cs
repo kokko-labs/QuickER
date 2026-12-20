@@ -13,9 +13,9 @@ namespace QuickER.Behaviors;
 /// <remarks>
 /// <para>
 /// 想定用途はエンティティのカラム一覧 <see cref="DataGrid.ItemsSource"/> が
-/// <see cref="ObservableCollection{T}"/> の場合に <c>Move</c> で並び順を変更する
+/// <see cref="ObservableCollection{T}"/> の場合に <c>Move</c> で並び順を変更する。
 /// </para>
-/// <para>セル編集との競合を避けるため、ドラッグ開始は行ヘッダー上でのみ有効とする</para>
+/// <para>セル編集との競合を避けるため、ドラッグ開始は行ヘッダー上でのみ有効とする。</para>
 /// </remarks>
 public static class DataGridRowReorderBehavior
 {

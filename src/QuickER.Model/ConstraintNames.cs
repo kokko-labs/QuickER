@@ -643,7 +643,7 @@ public static class ConstraintNames
     /// </para>
     /// <para>
     /// 図を丸ごと組み立てる取込（Mermaid・DBML・Excel 定義書）と C# リバースが、組み立ての最後に呼ぶ。
-    /// 子の列名を一意化に使うので、列ペアを決めた後に呼ぶこと。親子を引けないリレーションと、外部キーを作らないリレーションは飛ばす
+    /// 子の列名を一意化に使うので、列ペアを決めた後に呼ぶこと。親子を引けないリレーションと、外部キーを作らないリレーションは飛ばす。
     /// </para>
     /// </remarks>
     public static void NameUnnamedForeignKeys(

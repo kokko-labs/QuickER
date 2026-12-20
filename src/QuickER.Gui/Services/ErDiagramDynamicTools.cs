@@ -1044,7 +1044,7 @@ public static class ErDiagramDynamicTools
     /// </para>
     /// <para>
     /// 変更の後の定義を組んで <see cref="MainViewModel.ApplyRelationshipRedefinition"/> へ渡し、1 回の呼び出しを 1 履歴にする。
-    /// 多対多なら列ペアを空・参照アクションを NO ACTION にする（GUI の種別の切り替えと同じ。グラフ保存の対象にしない印は消さない）
+    /// 多対多なら列ペアを空・参照アクションを NO ACTION にする（GUI の種別の切り替えと同じ。グラフ保存の対象にしない印は消さない）。
     /// </para>
     /// </remarks>
     private static (string, bool) SetRelationshipProperty(JsonElement args, MainViewModel vm)

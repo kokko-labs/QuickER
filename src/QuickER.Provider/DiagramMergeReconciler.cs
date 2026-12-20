@@ -310,7 +310,7 @@ public static class DiagramMergeReconciler
     /// 消さないので、DB に残った制約が取込に現れる）。無ければ現在図の論理の一意制約の複製を足す。
     /// </para>
     /// <para>
-    /// 取込側に無い表の制約と、構成列のどれかが取込側に無い制約は落とす（取込が消した表・列を指す制約を残さない）
+    /// 取込側に無い表の制約と、構成列のどれかが取込側に無い制約は落とす（取込が消した表・列を指す制約を残さない）。
     /// </para>
     /// </remarks>
     private static void KeepLogicalUniqueConstraints(
@@ -364,7 +364,7 @@ public static class DiagramMergeReconciler
     /// 引き継がれなかった論理のリレーションは、複製を末尾に足す。
     /// </para>
     /// <para>
-    /// 両端の表か列ペアの列のどれかが取込側に無いリレーションは落とす（取込が消した表・列を指すリレーションを残さない）
+    /// 両端の表か列ペアの列のどれかが取込側に無いリレーションは落とす（取込が消した表・列を指すリレーションを残さない）。
     /// </para>
     /// </remarks>
     private static IReadOnlyList<Relationship> KeepLogicalRelationships(
@@ -450,7 +450,7 @@ public static class DiagramMergeReconciler
     /// 現在図の印を写す。論理のリレーションの足し戻しで足した複製は <see cref="CopyRelationship"/> が印を写す。
     /// </para>
     /// <para>
-    /// 現在図に印の無いリレーションには触らない（取込が印を運ばないので、取込の側は常に偽）
+    /// 現在図に印の無いリレーションには触らない（取込が印を運ばないので、取込の側は常に偽）。
     /// </para>
     /// </remarks>
     private static void KeepGraphSaveExclusions(

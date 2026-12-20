@@ -638,7 +638,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
   - 型・メンバーは引ける限り `<see cref="..."/>` で書き、引けない名前（ほかのアセンブリの型・ツール名・規則の Id）は `<c>` で書く
   - 行コメントは、何をしているかより、並び順や意図を書く
   - 言葉は不変条件の索引と同じもの（正本・写し・名指し・断る）を使い、カタカナ語より日本語の言い方を選ぶ。docs の一文一行は当てない（文は折り返して続ける）
-  - **末尾の 。**：`<summary>`・`<param>`・`<typeparam>`・`<returns>`・`<value>`・`<exception>` は末尾に付けない（括弧で終わるときも「…）」で止める。文が 2 つなら間にだけ付けて「A。B」）。`<remarks>` の段落は文章なので、どの文にも付ける。ガード：`SourceRuleTests`（規則 `doc-comment-trailing-period-src`・`doc-comment-trailing-period-tests`）。行コメントも同じ形に寄せる（ガードなし・書き換えるときに直す）
+  - **末尾の 。**：`<summary>`・`<param>`・`<typeparam>`・`<returns>`・`<value>`・`<exception>` は末尾に付けない（括弧で終わるときも「…）」で止める。文が 2 つなら間にだけ付けて「A。B」）。`<remarks>` の段落は文章なので、どの文にも付ける（後ろの `<list>`・`<code>` を導く「：」で終わる段落と、`<list>` で終わる段落は除く）。ガード：`SourceRuleTests`（規則 `doc-comment-trailing-period-src`・`doc-comment-trailing-period-tests`・`doc-comment-remarks-para-period-src`・`doc-comment-remarks-para-period-tests`）。行コメントも同じ形に寄せる（ガードなし・書き換えるときに直す）
 - `if` / `for` / `switch` / `try` 等のブロック前後には空行を1行入れる（最終判断は CSharpier の挙動を優先）
 - 文字列リテラルの定数化は一貫性重視：一部の表示文言だけを定数化せず、やるなら同種をまとめて整理する
 - ビルド警告は可能な限り解消する

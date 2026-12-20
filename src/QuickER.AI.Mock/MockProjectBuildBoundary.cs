@@ -54,10 +54,10 @@ internal static class MockProjectBuildBoundary
     /// </para>
     /// <para>
     /// <c>.json</c> / <c>.props</c> / <c>.targets</c> / <c>.user</c> / <c>.pubxml</c> / <c>.config</c> /
-    /// <c>.rsp</c> / <c>.csproj</c> / <c>.sln</c> は<b>決してここへ入れない</b>。
+    /// <c>.rsp</c> / <c>.csproj</c> / <c>.sln</c> は<b>決してここへ入れない</b>
     /// （API キー方式の提出ホワイトリスト <see cref="MockProjectEmitTools.SupportedEmitExtensions"/> とは
     /// 別の集合＝あちらは「AI に書かせてよいもの」、こちらは「書かれていても確認を要しないもの」で、
-    /// 静的資産の分だけこちらが広い。）
+    /// 静的資産の分だけこちらが広い）。
     /// </para>
     /// </remarks>
     internal static readonly IReadOnlySet<string> SafeExtensions = new HashSet<string>(

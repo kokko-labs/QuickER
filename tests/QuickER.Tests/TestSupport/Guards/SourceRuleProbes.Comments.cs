@@ -20,6 +20,9 @@ internal static partial class SourceRuleProbes
     private const string RealRowId =
         "sync-dialog-execute-success-then-refresh-failure-stays-open-and-shows-error";
 
+    /// <summary>remarks の段落の末尾の句点の規則が拾う出現の名前</summary>
+    private const string RemarksParagraphWithoutPeriod = "<remarks> の段落の末尾に 。が無い";
+
     private static IEnumerable<SourceRuleProbe> Comments() =>
         [
             // コメントの架空のテストの名前・メソッド・行 Id を拾い、実在する名前・行 Id・製品のテスト用メンバー（…ForTests）・
@@ -160,6 +163,100 @@ internal static partial class SourceRuleProbes
                             + "    /// <summary>外れる分岐の見出し。</summary>\n"
                             + "    private const int X = 1;\n#endif\n}\n",
                         "<summary> の末尾の 。"
+                    ),
+                ]
+            )
+            {
+                InactiveBranch = true,
+            },
+            // remarks の直下の段落のうち、末尾が 。でないもの（語・括弧・参照・入れ子の段落・後ろが一覧でない「：」）を拾い、
+            // 。で終わる段落（参照の後・閉じタグの前の空の行）・段落に分けない remarks の文・summary の中の段落・入れ子の内側の段落は拾わない
+            new SourceRuleProbe(
+                "doc-comment-remarks-para-period-forms",
+                "doc-comment-remarks-para-period-src",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        "/// <summary>見出し<para>見出しの段落</para></summary>\n"
+                            + "/// <remarks>\n"
+                            + "/// <para>句点で終わる段落。</para>\n"
+                            + "/// <para>\n/// 句点の無い段落\n/// </para>\n"
+                            + "/// <para>括弧で終わる段落（条件）</para>\n"
+                            + "/// <para>参照で終わる <see cref=\"Probe\"/></para>\n"
+                            + "/// <para>参照の後の句点 <see cref=\"Probe\"/>。</para>\n"
+                            + "/// <para>\n/// 閉じタグの前に空の行。\n///\n/// </para>\n"
+                            + "/// <para>外の段落。\n/// <para>内側の段落</para>\n/// </para>\n"
+                            + "/// <para>後ろが段落の「：」</para>\n"
+                            + "/// 段落に分けない文\n"
+                            + "/// </remarks>\n"
+                            + "internal static class Probe\n{\n}\n",
+                        RemarksParagraphWithoutPeriod,
+                        RemarksParagraphWithoutPeriod,
+                        RemarksParagraphWithoutPeriod,
+                        RemarksParagraphWithoutPeriod,
+                        RemarksParagraphWithoutPeriod
+                    ),
+                ]
+            ),
+            // 例外 1：「：」か半角の「:」で終わり、remarks の中の次の要素が list か code の段落は拾わない。次が段落・文の区切りは拾う
+            new SourceRuleProbe(
+                "doc-comment-remarks-para-period-colon-before-block",
+                "doc-comment-remarks-para-period-src",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        "/// <summary>見出し</summary>\n"
+                            + "/// <remarks>\n"
+                            + "/// <para>次の一覧：</para>\n"
+                            + "/// <list type=\"bullet\"><item>項目</item></list>\n"
+                            + "/// <para>次のコード：</para>\n"
+                            + "/// <code>var x = 1;</code>\n"
+                            + "/// <para>次も段落：</para>\n"
+                            + "/// <para>段落の文。</para>\n"
+                            + "/// <para>次は文：</para>\n"
+                            + "/// 段落に分けない文。\n"
+                            + "/// <para>半角の区切り:</para>\n"
+                            + "/// <list type=\"bullet\"><item>項目</item></list>\n"
+                            + "/// <para>次も段落の半角の区切り:</para>\n"
+                            + "/// <para>段落の文。</para>\n"
+                            + "/// </remarks>\n"
+                            + "internal static class Probe\n{\n}\n",
+                        RemarksParagraphWithoutPeriod,
+                        RemarksParagraphWithoutPeriod,
+                        RemarksParagraphWithoutPeriod
+                    ),
+                ]
+            ),
+            // 例外 2：最後の要素が list の段落は拾わない。list の後ろに句点の無い文が続く段落は拾い、句点で終わる文は拾わない
+            new SourceRuleProbe(
+                "doc-comment-remarks-para-period-list-last",
+                "doc-comment-remarks-para-period-src",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        "/// <summary>見出し</summary>\n"
+                            + "/// <remarks>\n"
+                            + "/// <para>\n/// 一覧で閉じる段落：\n/// <list type=\"bullet\">\n/// <item>項目</item>\n/// </list>\n/// </para>\n"
+                            + "/// <para>\n/// 一覧の後に文：\n/// <list type=\"bullet\"><item>項目</item></list>\n/// 句点の無い文\n/// </para>\n"
+                            + "/// <para>\n/// 一覧の後に文：\n/// <list type=\"bullet\"><item>項目</item></list>\n/// 句点で終わる文。\n/// </para>\n"
+                            + "/// </remarks>\n"
+                            + "internal static class Probe\n{\n}\n",
+                        RemarksParagraphWithoutPeriod
+                    ),
+                ]
+            ),
+            // 条件コンパイルの外れる分岐の中の remarks の段落も拾う
+            new SourceRuleProbe(
+                "doc-comment-remarks-para-period-inactive-branch",
+                "doc-comment-remarks-para-period-src",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        "internal static class Probe\n{\n#if QUICKER_PROBE_NEVER\n"
+                            + "    /// <summary>見出し</summary>\n"
+                            + "    /// <remarks><para>外れる分岐の段落</para></remarks>\n"
+                            + "    private const int X = 1;\n#endif\n}\n",
+                        RemarksParagraphWithoutPeriod
                     ),
                 ]
             )

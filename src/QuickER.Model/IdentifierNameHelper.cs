@@ -79,7 +79,7 @@ public static class IdentifierNameHelper
     /// 先頭に置く候補は、<c>-sses</c> / <c>-xes</c> / <c>-ches</c> / <c>-shes</c> / <c>-zzes</c> / <c>-oes</c> と、
     /// <c>-uses</c>（<c>-ouses</c> / <c>-auses</c> を除く）で <c>es</c> を落とした形、それ以外の <c>-ses</c> / <c>-zes</c> で
     /// <c>s</c> だけを落とした形（<c>addresses</c>→<c>address</c>・<c>statuses</c>→<c>status</c>・<c>warehouses</c>→<c>warehouse</c>・
-    /// <c>courses</c>→<c>course</c>・<c>sizes</c>→<c>size</c>）
+    /// <c>courses</c>→<c>course</c>・<c>sizes</c>→<c>size</c>）。
     /// </para>
     /// </remarks>
     public static IReadOnlyList<string> SingularizeCandidates(string word)

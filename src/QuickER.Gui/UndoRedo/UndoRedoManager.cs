@@ -5,10 +5,10 @@ namespace QuickER.UndoRedo;
 
 /// <summary>Undo / Redo を 2 本のスタックで管理するクラス</summary>
 /// <remarks>
-/// <para><see cref="Execute"/> はコマンドを実行したうえで Undo スタックへ積む</para>
+/// <para><see cref="Execute"/> はコマンドを実行したうえで Undo スタックへ積む。</para>
 /// <para>
 /// ドラッグのように既に状態変更が済んでいるケースでは <see cref="Push"/> を使い
-/// <c>Execute</c> を再実行せず履歴のみ登録する
+/// <c>Execute</c> を再実行せず履歴のみ登録する。
 /// </para>
 /// </remarks>
 public partial class UndoRedoManager : ObservableObject

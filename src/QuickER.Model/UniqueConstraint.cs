@@ -42,7 +42,7 @@ public class UniqueConstraint
     /// 名前の無い論理の一意制約の合成名は、本物の制約の名前を決めた後に決める（<see cref="ConstraintNames.ResolveUniqueConstraintNames"/>）。
     /// </para>
     /// <para>
-    /// 図ファイルには <c>true</c> のときだけ書く（キーが無ければ <c>false</c>。使っていない図のファイルは保存で変わらない）
+    /// 図ファイルには <c>true</c> のときだけ書く（キーが無ければ <c>false</c>。使っていない図のファイルは保存で変わらない）。
     /// </para>
     /// </remarks>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

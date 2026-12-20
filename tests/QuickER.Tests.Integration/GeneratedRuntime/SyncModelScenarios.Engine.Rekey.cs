@@ -240,19 +240,15 @@ internal static partial class SyncModelScenarios
             yield return RekeyDelivers(names[1], shape, blob, SyncConflictPolicy.LocalWins, null);
 
             // 同じ文でキーと blob を変える（4 回目の効果測定の 4A1）：動かした行の blob は端末が書いた blob になって届く
-            // （写し待ちの行でも、元のキーから写さない）
+            // （写し待ちの行でも、元のキーから写さない）。名前は 1 つの補間で組み、CLAUDE.md の照合が形として読めるようにする
+            var stem = RekeyStem(names[0]);
+
             foreach (
                 var policy in new[] { SyncConflictPolicy.Collect, SyncConflictPolicy.LocalWins }
             )
             {
                 yield return RekeyDelivers(
-                    names[0]
-                        .Replace(
-                            "-uploads-rows-and-blobs-collect",
-                            "-with-blob-in-one-statement-uploads-device-blob-"
-                                + (policy == SyncConflictPolicy.Collect ? "collect" : "localwins"),
-                            System.StringComparison.Ordinal
-                        ),
+                    $"rekey-{stem}-with-blob-in-one-statement-uploads-device-blob-{(policy == SyncConflictPolicy.Collect ? "collect" : "localwins")}",
                     shape,
                     blob,
                     policy,
@@ -531,6 +527,28 @@ internal static partial class SyncModelScenarios
                 new ExpectPayloadOp(D1, RekeyFreshKey, "0C0C"),
             ]
         );
+    }
+
+    /// <summary>付け替えの行の名前の形と blob の状態の部分（<c>rekey-{部分}-uploads-rows-and-blobs-collect</c> の中ほど）</summary>
+    /// <remarks>
+    /// <para>名前がその形でなければ、行の宣言の誤りとして断る。</para>
+    /// </remarks>
+    private static string RekeyStem(string collectName)
+    {
+        const string Head = "rekey-";
+        const string Tail = "-uploads-rows-and-blobs-collect";
+
+        if (
+            !collectName.StartsWith(Head, System.StringComparison.Ordinal)
+            || !collectName.EndsWith(Tail, System.StringComparison.Ordinal)
+        )
+        {
+            throw new System.InvalidOperationException(
+                $"付け替えの Collect の行の名前が {Head}…{Tail} の形でない: {collectName}"
+            );
+        }
+
+        return collectName[Head.Length..^Tail.Length];
     }
 
     /// <summary>

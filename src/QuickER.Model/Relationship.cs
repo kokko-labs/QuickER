@@ -94,7 +94,7 @@ public class Relationship
     /// 名前の無い論理のリレーションは既定名を取らない（<see cref="ConstraintNames.ResolveForeignKeyNames"/>）。
     /// </para>
     /// <para>
-    /// 図ファイルには <c>true</c> のときだけ書く（キーが無ければ <c>false</c>。使っていない図のファイルは保存で変わらない）
+    /// 図ファイルには <c>true</c> のときだけ書く（キーが無ければ <c>false</c>。使っていない図のファイルは保存で変わらない）。
     /// </para>
     /// </remarks>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -111,7 +111,7 @@ public class Relationship
     /// ほかのリレーションでも値は保つ（列ペア・種類を変えればまた効く）。図が印を持つかの判定は <see cref="GraphSaveExclusions.HasAny"/>。
     /// </para>
     /// <para>
-    /// 図ファイルには <c>true</c> のときだけ書く（キーが無ければ <c>false</c>。使っていない図のファイルは保存で変わらない）
+    /// 図ファイルには <c>true</c> のときだけ書く（キーが無ければ <c>false</c>。使っていない図のファイルは保存で変わらない）。
     /// </para>
     /// </remarks>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
