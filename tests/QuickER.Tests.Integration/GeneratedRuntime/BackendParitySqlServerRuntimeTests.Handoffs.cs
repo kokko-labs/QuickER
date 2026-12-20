@@ -9,8 +9,8 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>
 /// 同じグラフ保存の中の代替キーの手放しと取り（SQL Server の系統）：2 行の入れ替えと、更新する行が手放す code を挿入する行が
-/// 取る形と、手放す code を参照する部品を別の kit へ付け替える形を、渡す順ごとに、他者が消した部品の後ろでどの実装先でも断られる
-/// 取りの順を 1 つ、QuickER 版と EF Core とリモート（EF Core のサーバー）で比べる
+/// 取る形と、手放す code を参照する部品を別の kit へ付け替える形を、渡す順ごとに、他者が消した部品の後ろで書く順が直す取りの順と
+/// どの実装先でも断られる入れ替えを 1 つずつ、QuickER 版と EF Core とリモート（EF Core のサーバー）で比べる
 /// </summary>
 public sealed partial class BackendParitySqlServerRuntimeTests
 {
@@ -40,9 +40,15 @@ public sealed partial class BackendParitySqlServerRuntimeTests
 
         /// <summary>
         /// kit 2 の下で更新する部品 10 を読んだ後に他者が消し、後ろに渡した kit 1 が、さらに後ろの kit 3 が手放す K3 を取る
-        /// （取る行が先＝どの実装先でも一意制約に断られる順）
+        /// （取る行を先に渡すが、書く順が手放す kit 3 を先にするので、どの実装先でも取りは通る）
         /// </summary>
         GonePartThenTaker,
+
+        /// <summary>
+        /// kit 2 の下で更新する部品 10 を読んだ後に他者が消し、後ろに渡した kit 1 と kit 3 が K1 と K3 を入れ替える
+        /// （循環で並べ替えられない＝どの実装先でも一意制約に断られる）
+        /// </summary>
+        GonePartThenSwap,
     }
 
     /// <summary>代替キーの手放しと取りの 1 ケース</summary>
@@ -64,6 +70,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
             new(HandoffShape.PartMovedOffReleased, TakerFirst: false, ConcurrencyMode.Optimistic),
             new(HandoffShape.PartMovedOffReleased, TakerFirst: true, ConcurrencyMode.Optimistic),
             new(HandoffShape.GonePartThenTaker, TakerFirst: true, ConcurrencyMode.Optimistic),
+            new(HandoffShape.GonePartThenSwap, TakerFirst: true, ConcurrencyMode.Optimistic),
         ];
 
         /// <summary>ケースの名前</summary>
@@ -78,6 +85,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                 HandoffShape.PartMovedOffReleased =>
                     $"alternate-key-part-moved-off-released-{OrderName(TakerFirst)}",
                 HandoffShape.GonePartThenTaker => "alternate-key-gone-part-then-taker-first",
+                HandoffShape.GonePartThenSwap => "alternate-key-gone-part-then-swap",
                 _ => throw new ArgumentOutOfRangeException(nameof(Shape)),
             };
 
@@ -117,7 +125,9 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         var parts = host.Client.GetRequiredService<IKitPartRemoteRepository>();
 
         foreach (
-            var id in handoffCase.Shape == HandoffShape.GonePartThenTaker
+            var id in handoffCase.Shape
+                is HandoffShape.GonePartThenTaker
+                    or HandoffShape.GonePartThenSwap
                 ? new[] { 1, 2, 3 }
                 : [1, 2]
         )
@@ -135,7 +145,10 @@ public sealed partial class BackendParitySqlServerRuntimeTests
 
         // 部品 10：付け替える形は kit 1（K1）を、消える部品の形は kit 2（K2）を参照する
         if (
-            handoffCase.Shape is HandoffShape.PartMovedOffReleased or HandoffShape.GonePartThenTaker
+            handoffCase.Shape
+            is HandoffShape.PartMovedOffReleased
+                or HandoffShape.GonePartThenTaker
+                or HandoffShape.GonePartThenSwap
         )
         {
             await parts.InsertAsync(
@@ -212,6 +225,23 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                 first.Code = CodeValue.Create("K3");
                 first.MarkUpdated();
                 third.Code = CodeValue.Create("K9");
+                third.MarkUpdated();
+                taker = first;
+                fixedRoots = [second, first, third];
+                break;
+            }
+
+            case HandoffShape.GonePartThenSwap:
+            {
+                var third = (await kits.GetByIdAsync(KitIdValue.Create(3), Ct))!;
+                var gone = (await parts.GetByIdAsync(PartIdValue.Create(10), Ct))!;
+                await _fixture.ExecuteAsync("DELETE FROM kit_parts WHERE part_id = 10", Ct);
+                second.MarkUpdated();
+                gone.MarkUpdated();
+                second.KitParts.Add(gone);
+                first.Code = CodeValue.Create("K3");
+                first.MarkUpdated();
+                third.Code = CodeValue.Create("K1");
                 third.MarkUpdated();
                 taker = first;
                 fixedRoots = [second, first, third];

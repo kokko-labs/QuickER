@@ -38,7 +38,8 @@ namespace QuickER.Tests.GeneratedBackendParityFixture;
 /// （<see cref="AddCompositeForeignKeyTables"/>）も持つ。
 /// </para>
 /// <para>
-/// グラフ保存の対象にしない印と論理の制約の子 <c>customer_notes</c>（<see cref="AddGraphSaveExcludedNoteTable"/>）も持つ。
+/// グラフ保存の対象にしない印と論理の制約の子 <c>customer_notes</c>（<see cref="AddGraphSaveExcludedNoteTable"/>）と、顧客の別の表への
+/// 1 対 1 の子 <c>customer_profiles</c>（<see cref="AddCustomerProfileTable"/>）も持つ。
 /// </para>
 /// </remarks>
 public static class BackendParityFixtureDefinition
@@ -438,8 +439,165 @@ public static class BackendParityFixtureDefinition
         AddCompositeForeignKeyTables(diagram);
         AddGraphSaveExcludedNoteTable(diagram);
         AddIncludeGraphQueries(diagram);
+        AddCustomerProfileTable(diagram);
 
         return diagram;
+    }
+
+    private static readonly Guid ProfileId = new("ba700000-0000-0000-0000-000000000001");
+    private static readonly Guid ProfilePkColId = new("ba700000-0000-0000-0000-000000000002");
+    private static readonly Guid ProfileCustomerColId = new("ba700000-0000-0000-0000-000000000003");
+    private static readonly Guid ProfileBioColId = new("ba700000-0000-0000-0000-000000000004");
+    private static readonly Guid ProfileTierColId = new("ba700000-0000-0000-0000-000000000005");
+    private static readonly Guid ProfileCustomerUniqueId = new(
+        "ba700000-0000-0000-0000-000000000006"
+    );
+    private static readonly Guid RelCustomerProfile = new("ba700000-0000-0000-0000-000000000101");
+    private static readonly Guid QueryCustomerWithProfile = new(
+        "ba700000-0000-0000-0000-000000000201"
+    );
+    private static readonly Guid QueryCustomersWithProfile = new(
+        "ba700000-0000-0000-0000-000000000202"
+    );
+    private static readonly Guid QueryProfilesWithCustomer = new(
+        "ba700000-0000-0000-0000-000000000203"
+    );
+
+    /// <summary>
+    /// 顧客の別の表への 1 対 1 の子 <c>customer_profiles</c> と、それを一緒に取る名前付きクエリ 3 本を足す
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>customer_profiles.customer_id</c> は顧客の主キーを参照する外部キー（NOT NULL・ON DELETE CASCADE）で、一意制約
+    /// <c>UQ_customer_profiles_customer</c> を持つので 1 対 1 になる。グラフ保存の子（カスケード）で、顧客のナビゲーション
+    /// <c>CustomerProfile</c>（単一）とプロフィールの親参照 <c>Customer</c> を持つ。子の型が親と別なので、自己参照の 1 対 1
+    /// （<c>employees</c> の後継）と違って、子の主キー・子の表の SQL・子の型の追跡を通る。
+    /// </para>
+    /// <para>
+    /// 名前付きクエリは、顧客 1 件と 1 対 1 の子（<c>FindWithProfile</c>）・顧客の一覧と 1 対 1 の子（<c>ListWithProfile</c>）・プロフィールの
+    /// 一覧と顧客の親参照（<c>ListProfilesWithCustomer</c>）の 3 本（決まった形のシナリオ <c>one-to-one-*</c>）。<c>bio</c>・<c>tier</c> は
+    /// ほかの表の列名と重ねない（値オブジェクトの型は列名で決まる）。<c>customer_id</c> は顧客の主キーの値オブジェクトを共有する。
+    /// </para>
+    /// </remarks>
+    private static void AddCustomerProfileTable(ErDiagram diagram)
+    {
+        diagram.Entities.Add(
+            new Entity
+            {
+                Id = ProfileId,
+                TableName = "customer_profiles",
+                Columns =
+                {
+                    Key(ProfilePkColId, "profile_id", "int"),
+                    new Column
+                    {
+                        Id = ProfileCustomerColId,
+                        Name = "customer_id",
+                        DataType = "int",
+                        IsForeignKey = true,
+                        IsNullable = false,
+                    },
+                    Text(ProfileBioColId, "bio"),
+                    new Column
+                    {
+                        Id = ProfileTierColId,
+                        Name = "tier",
+                        DataType = "int",
+                        IsNullable = true,
+                    },
+                },
+                UniqueConstraints =
+                {
+                    new UniqueConstraint
+                    {
+                        Id = ProfileCustomerUniqueId,
+                        Name = "UQ_customer_profiles_customer",
+                        ColumnIds = [ProfileCustomerColId],
+                    },
+                },
+            }
+        );
+        diagram.Relationships.Add(
+            new Relationship
+            {
+                Id = RelCustomerProfile,
+                Type = RelationshipType.OneToOne,
+                SourceEntityId = CustomerId,
+                TargetEntityId = ProfileId,
+                ColumnPairs = [new(CustomerPkColId, ProfileCustomerColId)],
+                ConstraintName = "FK_customer_profiles_customers",
+                OnDelete = ForeignKeyReferentialAction.Cascade,
+                OnUpdate = ForeignKeyReferentialAction.NoAction,
+            }
+        );
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryCustomerWithProfile,
+                EntityId = CustomerId,
+                Name = "FindWithProfile",
+                Returns = QueryReturnShape.Single,
+                Parameters =
+                {
+                    new QueryParameter { Name = "customerId", Type = "int32" },
+                },
+                Condition = "customer_id = @customerId",
+                Includes =
+                {
+                    new QueryInclude
+                    {
+                        RelationshipId = RelCustomerProfile,
+                        End = QueryIncludeEnd.Child,
+                    },
+                },
+            }
+        );
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryCustomersWithProfile,
+                EntityId = CustomerId,
+                Name = "ListWithProfile",
+                Returns = QueryReturnShape.List,
+                Parameters =
+                {
+                    new QueryParameter { Name = "minId", Type = "int32" },
+                },
+                Condition = "customer_id >= @minId",
+                OrderBy = { new QueryOrdering { ColumnId = CustomerPkColId } },
+                Includes =
+                {
+                    new QueryInclude
+                    {
+                        RelationshipId = RelCustomerProfile,
+                        End = QueryIncludeEnd.Child,
+                    },
+                },
+            }
+        );
+        diagram.Queries.Add(
+            new QueryDefinition
+            {
+                Id = QueryProfilesWithCustomer,
+                EntityId = ProfileId,
+                Name = "ListProfilesWithCustomer",
+                Returns = QueryReturnShape.List,
+                Parameters =
+                {
+                    new QueryParameter { Name = "minId", Type = "int32" },
+                },
+                Condition = "profile_id >= @minId",
+                OrderBy = { new QueryOrdering { ColumnId = ProfilePkColId } },
+                Includes =
+                {
+                    new QueryInclude
+                    {
+                        RelationshipId = RelCustomerProfile,
+                        End = QueryIncludeEnd.Parent,
+                    },
+                },
+            }
+        );
     }
 
     private static readonly Guid NoteId = new("ba600000-0000-0000-0000-000000000001");

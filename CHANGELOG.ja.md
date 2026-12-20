@@ -11,6 +11,8 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 #### 生成コード
 
 - **`RowVersionConcurrency.UpdateSql` に引数 `inOwnTransaction` が増えました** — 自分でコミットする呼び出しは、版を読み戻す文を書き込みと同じトランザクションで包みます。自前のコードからこのメソッドを呼んでいるなら、呼び出し側がコミットするトランザクションの中では `false`、それ以外は `true` を渡します
+- **生成コードが呼ぶランタイムの `GraphSaveOrder.For` と `UnboundedBinaryColumns.PreserveUnset` の形が変わりました** — `For` は更新する行の保存先の値（`GraphSaveOrder.StoredRowsToRead` で読む）を受け取り、`PreserveUnset` は引き継いだ列を返します。生成コードを作り直せば書き直しは要らず、自前のコードから `For` を呼んでいるときだけ引数を足してください
+- **EditModel のコレクションは、すでに持っているインスタンスを足すと断るようになりました** — `Add`・`Insert`・インデクサの代入・`AddRange`・`InsertRange`・コンストラクタで、同じインスタンスが別の位置にあるか 2 回並ぶと `InvalidOperationException` になり、何も変わりません（その位置への代入し直しは通ります）。範囲の操作は並びを先に読み切るので、列挙が途中で投げたときも何も入りません
 - **EditModel の `ValidateUniqueAsync` を `ValidateUniquenessAsync` に改名しました** — EditModel・`EditModelCollection<T>` の拡張・`IEditModelRepositoryChecks<TRepository>` の 3 つで、古い名前は残していません。呼び出しを新しい名前に書き換えてください
 - **テーブル `sync_binary`・`sync_binaries` で生成が止まるようになりました** — 列のインターフェイスの名前 `ISyncBinaryColumns` が同期の支援の型と同じになるので、オプションに依らず止まります（列のプロパティ名がテーブルの `I{Name}Columns` と同じになる列も同じです）。テーブルか列の名前を変えてください
 
@@ -42,6 +44,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 #### 生成コード
 
 - **SQL Server の `BulkInsertAsync` が挿入のトリガーを動かすようになりました** — SqlBulkCopy に `FireTriggers` を付け、`InsertAsync` と同じくトリガーが動きます。トリガーは行ごとでなく一括の 1 回の文に対して 1 回動きます
+- **一意な値を取る行の Save フックが、手放す行のフックの後に走るようになりました** — グラフ保存で、新しい行か更新する行が、その行が取る一意な値を手放す更新する行より前に来ると、その行の Before と After のフックは手放す行のフックの後に走ります。今の順で通る保存の順は変わりません
 
 #### AI チャット・MCP
 
@@ -54,6 +57,9 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **トリガーのある SQL Server のテーブルへ QuickER 版 Repository で書けるようになりました** — 版を `OUTPUT` 句でなく同じトランザクションの SELECT で読み戻し、影響行数を `@@ROWCOUNT` で読むので、Msg 334 で断られず、トリガーの書いた行を件数に数えません
 - **トリガーのある SQL Server のテーブルへ EF Core 版 Repository で書けるようになりました** — 生成 DbContext は `OUTPUT` 句を使わず、一括削除・一括更新の件数は `SqlServerRowCountInterceptor` が `@@ROWCOUNT` で読みます。`AddGeneratedEfCoreRepositories` を通さない構成では、このインターセプターも足します
 - **EditModel の親参照のプロパティが変更を通知するようになりました** — 同じ EditModel へ別の親を読み直すと、結んだ表示が古い親のまま残っていました。違う親の EditModel が入ると通知し、同じインスタンスなら通知しません
+- **グラフ保存は一意な値を手放す行を、その値を取る行より先に書くようになりました** — 新しい行か更新する行を、その行が取る一意な値（代替キーを含む）を手放す更新する行より前に渡すと、QuickER 版 Repository では DB が断っていました。どの実装先も手放す行を先に書き、鎖になる形と、取る行が手放す行の祖先の形でも通ります
+- **インメモリの Repository は、保存のフックの間にほかの書き手が書いたものを残すようになりました** — 消して同じキーで足す保存の行をその間にほかの書き手が消しても、実 DB と同じく新しい行を書き、`NotFound` で断りません。版なしと `ForceOverwrite` の公開は保存が書いた列だけを書き、その間に書かれた blob・列を古い値へ戻しません
+- **EditModel の保存の受け入れが、削除を保存した行の下の行と、組み立ての前の変換できない入力を残さず扱うようになりました** — 削除を保存した行の下で `Remove()` した行は削除の追跡から外れ、受け入れ（`AcceptSaved`・`AcceptChanges()`）で去った行は戻しても削除の対象にならず `MarkAdded()` で挿入します。組み立てのとき変換できなかった入力は、受け入れの後も変換のエラーと一緒に残ります
 
 #### AI チャット・MCP
 

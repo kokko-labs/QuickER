@@ -38,15 +38,6 @@ internal static class BackendParitySqlServerSaveNotGenerated
                     .InCells(Feature, "AdoSqlServer", "EfCoreSqlServer", "Remote"),
                 NotGenerated
                     .Accepted(
-                        "inserted-taker-before-releaser",
-                        "挿入する行（新しい kit・insertWhenUpdateMissing で挿入へ切り替わる消えた kit）を、まだ code を持つ手放す行より前に渡し、その code を取る保存",
-                        "実装先で結果が割れることを受け入れている（docs のグラフ保存の書く順と EF Core モードの代替キーの段落：QuickER 版はグラフの順に書いて挿入が一意制約に断られ、EF Core 版は変わった代替キーを先に書いて通す）。生成器は挿入する取る行を手放す行の直後へ移す",
-                        Cases
-                            + " の行 `alternate-key-new-takes-released-taker-first` / `alternate-key-gone-insert-takes-released-taker-first`"
-                    )
-                    .InCells(Feature, "AdoSqlServer", "EfCoreSqlServer", "Remote"),
-                NotGenerated
-                    .Accepted(
                         "first-stage-releaser-parts",
                         "1 段目で code を手放す kit（code を変える・手放す code を取る・入れ替える kit）の部品の付け替え・単独の削除・残す形",
                         "付け替えると、EF Core 版は代替キーを先に書いて外部キーに断られ、QuickER 版は付け替え先を先に渡せば通る（docs のグラフ保存の書く順と EF Core モードの代替キーの段落に書いた受け入れた差・H2-D1）。単独で消すか残すと、どの実装先でも参照された code の変更として断られる。次元表の網羅しない組（H2-D1）にも単独の削除が受け入れとして載る",
@@ -57,9 +48,9 @@ internal static class BackendParitySqlServerSaveNotGenerated
                 NotGenerated
                     .Accepted(
                         "gone-part-in-refused-save",
-                        "どの実装先でも断られる順（値を取る kit が、その値をまだ持つ kit より前に書かれるか、持つ kit を Before のフックが飛ばすか、code を入れ替える kit がある）を含む保存に、他者が消した部品を置く形",
+                        "どの実装先でも断られる順（code を入れ替える kit があるか、値を取る kit が、その値をまだ持つ kit を Before のフックが飛ばす）を含む保存に、他者が消した部品を置く形",
                         "QuickER 版はグラフの順で前にある部品の競合（NotFound）を、EF Core 版は先に書く代替キーの断りを報告する（docs に書いた受け入れた差・H2-D2）。どちらの保存も何も書かず、順を直すまで通らない。入れ替える kit への他者が消した部品は、次元表の網羅しない組（H2-D2）にも受け入れとして載る",
-                        Cases + " の行 `alternate-key-gone-part-then-taker-first`"
+                        Cases + " の行 `alternate-key-gone-part-then-swap`"
                     )
                     .InCells(Feature, "AdoSqlServer", "EfCoreSqlServer", "Remote"),
                 NotGenerated

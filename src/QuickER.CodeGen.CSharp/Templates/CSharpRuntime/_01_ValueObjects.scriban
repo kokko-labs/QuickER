@@ -23,15 +23,21 @@
     /// the blob (the update guard cannot catch it: the entity holds exactly the "not-fetched" value the guard permits). A column
     /// that does carry a value is left alone, because that value is the caller's own data, as it is on an insert.
     /// </remarks>
-    public static void PreserveUnset(EntityBaseCore entity, EntityBaseCore stored)
+    /// <returns>The excluded columns that were filled in from <paramref name="stored"/>: the columns the write does not name, as a real UPDATE does not</returns>
+    public static IReadOnlyList<PropertyInfo> PreserveUnset(EntityBaseCore entity, EntityBaseCore stored)
     {
+        List<PropertyInfo>? carried = null;
+
         foreach (var property in For(entity.GetType()))
         {
             if (IsUnset(property.GetValue(entity)))
             {
                 property.SetValue(entity, property.GetValue(stored));
+                (carried ??= []).Add(property);
             }
         }
+
+        return carried ?? (IReadOnlyList<PropertyInfo>)[];
     }
 {{~ if exclude_unbounded_binary || runtime_package_export ~}}
 

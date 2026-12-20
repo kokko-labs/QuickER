@@ -81,21 +81,6 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
     /// </remarks>
     private static readonly IReadOnlyList<KnownEntry> Known =
     [
-        .. new[]
-        {
-            "alternate-key-new-takes-released-taker-first",
-            "alternate-key-gone-insert-takes-released-taker-first",
-        }.SelectMany(scope =>
-            new[] { "differs", "remote-efcore-differs" }.Select(signature => new KnownEntry(
-                "G3-B",
-                KnownKind.Accepted,
-                null,
-                "挿入する行が、同じ保存で後ろに渡した更新する行の手放す代替キーを取る保存は、QuickER 版がグラフの順に書いて挿入が断られ、EF Core 版が代替キーを先に書いて通す（docs のグラフ保存の書く順と EF Core の代替キーの節。値は ExpectedLines と ExpectedEfCoreLines が固定する）",
-                scope,
-                KnownMatch.ExactSignature,
-                signature
-            ))
-        ),
         .. new[] { "differs", "remote-efcore-differs" }.Select(signature => new KnownEntry(
             "H2-D1",
             KnownKind.Accepted,
@@ -109,8 +94,8 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "H2-D2",
             KnownKind.Accepted,
             null,
-            "どの実装先でも断られる順を含む保存に他者が消した行があると、QuickER 版はグラフの順で前にあるその行の競合を、EF Core 版は先に書く代替キーの断りを報告する（docs のグラフ保存の書く順と EF Core の代替キーの節。値は ExpectedLines と ExpectedEfCoreLines が固定する）",
-            "alternate-key-gone-part-then-taker-first",
+            "どの実装先でも断られる順（code の入れ替え）を含む保存に他者が消した行があると、QuickER 版はグラフの順で前にあるその行の競合を、EF Core 版は先に書く代替キーの断りを報告する（docs のグラフ保存の書く順と EF Core の代替キーの節。値は ExpectedLines と ExpectedEfCoreLines が固定する）",
+            "alternate-key-gone-part-then-swap",
             KnownMatch.ExactSignature,
             signature
         )),
@@ -132,21 +117,6 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
     private static readonly IReadOnlyDictionary<string, string[]> ExpectedEfCoreLines =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            // 新しい行の挿入より先に、後ろの行が手放す代替キーを書くので通る
-            ["alternate-key-new-takes-released-taker-first"] =
-            [
-                "rows=2",
-                "kits/1 code=K9 name=k1",
-                "kits/2 code=K2 name=k2",
-                "kits/100 code=K1 name=new100",
-            ],
-            // 消えた行の挿入より先に、後ろの行が手放す代替キーを書くので通る
-            ["alternate-key-gone-insert-takes-released-taker-first"] =
-            [
-                "rows=2",
-                "kits/1 code=K9 name=k1",
-                "kits/2 code=K1 name=k2",
-            ],
             // 部品の付け替えより先に K1 を手放す代替キーを書くので、まだ K1 を参照する部品の外部キーに断られる
             ["alternate-key-part-moved-off-released-taker-first"] =
             [
@@ -155,8 +125,8 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
                 "kits/2 code=K2 name=k2",
                 "kit_parts/10 kit_code=K1",
             ],
-            // 部品の更新より先に、K3 を取る代替キーを書くので、一意制約の断りを報告する
-            ["alternate-key-gone-part-then-taker-first"] =
+            // 部品の更新より先に、入れ替える代替キーを書くので、一意制約の断りを報告する
+            ["alternate-key-gone-part-then-swap"] =
             [
                 "throws store-rejected",
                 "kits/1 code=K1 name=k1",
@@ -400,19 +370,20 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "kits/2 code=K2 name=k2",
             "kits/100 code=K1 name=new100",
         ],
-        // 新しい行を、code を手放す更新する行より前に渡すと、QuickER 版はグラフの順に書くので挿入が一意制約に断られる
-        // （EF Core の値は ExpectedEfCoreLines。受け入れた差）
+        // 新しい行を、code を手放す更新する行より前に渡しても、どの実装先も手放す行を先に書くので通る
         ["alternate-key-new-takes-released-taker-first"] =
         [
-            "throws store-rejected",
-            "kits/1 code=K1 name=k1",
+            "rows=2",
+            "kits/1 code=K9 name=k1",
             "kits/2 code=K2 name=k2",
+            "kits/100 code=K1 name=new100",
         ],
         // 消えた行の挿入（insertWhenUpdateMissing）を前に渡しても同じ
         ["alternate-key-gone-insert-takes-released-taker-first"] =
         [
-            "throws store-rejected",
-            "kits/1 code=K1 name=k1",
+            "rows=2",
+            "kits/1 code=K9 name=k1",
+            "kits/2 code=K1 name=k2",
         ],
         // 同じく、その後に渡した消えた行の挿入（insertWhenUpdateMissing）が取る保存も通る
         ["alternate-key-gone-insert-takes-released-releaser-first"] =
@@ -438,9 +409,18 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "kits/2 code=K2 name=k2",
             "kit_parts/10 kit_code=K2",
         ],
-        // 前にある部品 10 の更新が、他者が消したので当たらず競合になる（後ろの kit 1 は K3 をまだ持つ kit 3 より先なので、
-        // 競合を解いても一意制約に断られる。EF Core の値は ExpectedEfCoreLines。受け入れた差）
+        // 書く順が K3 を手放す kit 3 を K3 を取る kit 1 より先にするので取りはどの実装先でも通り、他者が消した部品 10 の
+        // 更新の競合だけが残る（4 つの実装先が同じ答え）
         ["alternate-key-gone-part-then-taker-first"] =
+        [
+            "throws SaveConflictException reason=NotFound type=KitPartEntity key=10",
+            "kits/1 code=K1 name=k1",
+            "kits/2 code=K2 name=k2",
+            "kits/3 code=K3 name=k3",
+        ],
+        // 前にある部品 10 の更新が、他者が消したので当たらず競合になる（kit 1 と kit 3 の入れ替えは循環で並べ替えられないので、
+        // 競合を解いても一意制約に断られる。EF Core の値は ExpectedEfCoreLines。受け入れた差）
+        ["alternate-key-gone-part-then-swap"] =
         [
             "throws SaveConflictException reason=NotFound type=KitPartEntity key=10",
             "kits/1 code=K1 name=k1",

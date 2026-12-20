@@ -394,10 +394,18 @@ public class CSharpCodeGenerationServiceTests
             .Contain(
                 "$\"SELECT CASE WHEN EXISTS (SELECT 1 FROM {tableName} WHERE {EntitySaveMetadata.QuoteIdentifier(keyColumnName)} = @id) THEN 1 ELSE 0 END;\""
             );
-        content
+        // 全列 SELECT はグラフ保存の書く順が手放す値を読むとき（ReadStoredRowsAsync）だけに使う
+        var rowExists = content[
+            content.IndexOf(
+                "public static async Task<bool> RowExistsAsync(",
+                StringComparison.Ordinal
+            )..
+        ];
+        rowExists = rowExists[..rowExists.IndexOf("\n    }", StringComparison.Ordinal)];
+        rowExists
             .Should()
             .Contain("new SqlCommand(metadata.ExistsByIdSql, connection)")
-            .And.NotContain("new SqlCommand(metadata.SelectByIdSql, connection)");
+            .And.NotContain("metadata.SelectByIdSql");
         // INSERT の列名・値の並びは局所変数へ抽出して、版返却付き変種（InsertReturningSql）と共用する
         content
             .Should()

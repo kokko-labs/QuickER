@@ -188,6 +188,61 @@ public static class BackendParityKnownDifferences
             "リモートの断られた保存",
             RemoteRejectedSaveReason
         ),
+        // 段をまたぐ一意な値の受け渡し（受容・直さない）: 削除の前に書く行が、削除の後まで後回しにする行の手放す名前を取る。
+        // QuickER 版は段をまたいで並べ替えないので断る。EF Core は代替キーでない一意な値を 1 回の SaveChanges の中で並べて
+        // 通し、インメモリは保存が残す状態で判定して通す。通した保存なので戻り値・保存先・メモリ・フックの記録が基準と違う
+        .. AcceptedAspects(
+            "graph-row-takes-unique-value-released-in-held-back-stage",
+            EfCore,
+            AllSaveAspects,
+            "4HB4 の段をまたぐ組",
+            CrossStageEfCoreReason
+        ),
+        .. AcceptedAspects(
+            "graph-row-takes-unique-value-released-in-held-back-stage",
+            RemoteEfCoreOnly,
+            AllSaveAspects,
+            "4HB4 の段をまたぐ組",
+            CrossStageEfCoreReason
+        ),
+        .. AcceptedAspects(
+            "graph-row-takes-unique-value-released-in-held-back-stage",
+            InMemory,
+            AllSaveAspects,
+            "4HB4 の段をまたぐ組",
+            InMemoryUniqueEndStateReason
+        ),
+        // 下の行が手放す値を新しい行が取る（受容・直さない）: 新しい行は下の行より先に書くので、QuickER 版は断る。EF Core も
+        // 外部キーと一意な値の受け渡しの循環として断る（例外の型が違う。Before は全部走らせてから断るので、下の行の Before
+        // も記録に残る）。インメモリは保存が残す状態で判定して通す
+        Accepted(
+            "graph-new-row-takes-unique-value-released-below-it",
+            EfCore,
+            "outcome",
+            "4HB4 の新しい行と下の行",
+            NewRowAboveReleaserEfCoreReason
+        ),
+        Accepted(
+            "graph-new-row-takes-unique-value-released-below-it",
+            EfCore,
+            "hooks-before",
+            "Save フックの段",
+            HookStageOrderReason
+        ),
+        Accepted(
+            "graph-new-row-takes-unique-value-released-below-it",
+            RemoteEfCoreOnly,
+            "hooks-before",
+            "Save フックの段",
+            HookStageOrderReason
+        ),
+        .. AcceptedAspects(
+            "graph-new-row-takes-unique-value-released-below-it",
+            InMemory,
+            AllSaveAspects,
+            "4HB4 の新しい行と下の行",
+            InMemoryUniqueEndStateReason
+        ),
     ];
 
     /// <summary>
@@ -272,6 +327,25 @@ public static class BackendParityKnownDifferences
         "インメモリは外部キーと参照動作を再現しない（決定 2026-10-13・docs の実 DB との既知の違い）";
     private const string InMemoryNotNullReason =
         "インメモリは NOT NULL を検査しない（決定 2026-11-12・docs の実 DB との既知の違い）";
+    private const string CrossStageEfCoreReason =
+        "EF Core は代替キーでない一意な値を 1 回の SaveChanges の中で並べるので、削除の前に書く行が後回しの行の手放す値を取れる（docs の EF Core モードの代替キーの項・グラフ保存の書く順）";
+    private const string InMemoryUniqueEndStateReason =
+        "インメモリはグラフ保存を保存が残す状態で一意制約を判定する（docs のインメモリの実 DB との既知の違いの UNIQUE の項）";
+    private const string NewRowAboveReleaserEfCoreReason =
+        "EF Core は新しい親と下の行の手放す一意な値の受け渡しを循環として InvalidOperationException で断る（docs のグラフ保存の書く順）";
+
+    /// <summary>保存を通した実装先と断った基準で違う観点（戻り値・保存先・メモリ・フックの記録）</summary>
+    private static string[] AllSaveAspects =>
+        ["outcome", "state", "slots", "hooks-before", "hooks-after"];
+
+    /// <summary>1 つのシナリオ・実装先の、同じ理由の観点をまとめて受け入れる項目を作る</summary>
+    private static IEnumerable<KnownEntry> AcceptedAspects(
+        string scenario,
+        ParityBackendKind backend,
+        IReadOnlyList<string> aspects,
+        string finding,
+        string reason
+    ) => aspects.Select(aspect => Accepted(scenario, backend, aspect, finding, reason));
 
     /// <summary>違いの署名（実装先と観点）</summary>
     public static string SignatureOf(ParityBackendKind backend, string aspect) =>

@@ -979,17 +979,57 @@ public sealed class InMemoryDataStore
     /// <paramref name="previous"/> is the row this write replaces (<c>null</c> for an insert, which writes every column just
     /// as a real INSERT does).
     /// </remarks>
-    private static EntityBaseCore PrepareSnapshot(EntityBaseCore entity, EntityBaseCore? previous)
+    private static EntityBaseCore PrepareSnapshot(EntityBaseCore entity, EntityBaseCore? previous) =>
+        PrepareSnapshot(entity, previous, out _);
+
+    /// <summary>Prepares the snapshot to store for <paramref name="entity"/> and names the columns it carried over from <paramref name="previous"/> (the columns this write does not name)</summary>
+    private static EntityBaseCore PrepareSnapshot(
+        EntityBaseCore entity,
+        EntityBaseCore? previous,
+        out IReadOnlyList<PropertyInfo> carried
+    )
     {
         var snapshot = CopyColumns(entity);
-
-        if (previous is not null)
-        {
-            UnboundedBinaryColumns.PreserveUnset(snapshot, previous);
-        }
-
+        carried = previous is null ? [] : UnboundedBinaryColumns.PreserveUnset(snapshot, previous);
         snapshot.MarkUnchanged();
         return snapshot;
+    }
+
+    /// <summary>The row publishing puts in the store for a staged snapshot: the snapshot itself, or, when the save wrote only some of the row's columns, the store's row as it stands with those columns taken from the snapshot</summary>
+    /// <remarks>
+    /// <para>
+    /// A save writes some rows only in part: a save hook writing a blob writes that one column, and an update carries the
+    /// excluded columns over without naming them, as a real UPDATE leaves them out. The staged snapshot still holds a whole
+    /// row, copied from whatever the row was when the save staged it, so putting it in wholesale would roll back what another
+    /// writer wrote to the other columns meanwhile. Taking the unwritten columns from the store at publishing time leaves
+    /// those writes in place, while a column the save did write is the save's, whoever wrote it meanwhile.
+    /// </para>
+    /// <para>
+    /// Publishing and the view the UNIQUE constraints are checked against both go through this one composition, so the
+    /// check judges the row that is actually left in the store.
+    /// </para>
+    /// </remarks>
+    private EntityBaseCore PublishedRow(
+        Type entityType,
+        object key,
+        EntityBaseCore snapshot,
+        InMemorySaveStaging staging
+    )
+    {
+        if (staging.WrittenColumns(entityType, key) is not { } written || FindRaw(entityType, key) is not { } current)
+        {
+            return snapshot;
+        }
+
+        var row = CopyColumns(current);
+
+        foreach (var column in written)
+        {
+            column.SetValue(row, column.GetValue(snapshot));
+        }
+
+        row.MarkUnchanged();
+        return row;
     }
 
     /// <summary>Gets the raw snapshot (no clone) for the given type and primary key. Used by internal traversals such as Include key matching. The caller must already hold the lock.</summary>
@@ -1088,7 +1128,8 @@ public sealed class InMemoryDataStore
     /// call has no caller entity to hand the new version back to, so an entity fetched before it is left holding a stale
     /// version. When <paramref name="staging"/> is given (a write from a save hook's After), the write joins the save's
     /// staging instead of touching the store: it builds on what the save has already staged for the row, stays invisible
-    /// until the save publishes, and the version it assigns is the one the caller's entity ends up with.
+    /// until the save publishes, and the version it assigns is the one the caller's entity ends up with. It names this column
+    /// only, so publishing leaves the columns another writer wrote meanwhile as they are.
     /// </remarks>
     internal bool WriteColumnValue(
         Type entityType,
@@ -1137,8 +1178,10 @@ public sealed class InMemoryDataStore
         var updated = CopyRow<EntityBaseCore>(current, includeUnboundedBinary: true);
         column.SetValue(updated, value);
         updated.MarkUnchanged();
-        StampRowVersion(updated);
-        staging.Stage(entityType, key, updated);
+        var version = StampRowVersion(updated);
+
+        // The write names this column (and the version it moves on) only, as a real blob UPDATE does
+        staging.StageColumns(entityType, key, updated, version is null ? [column] : [column, version]);
         return true;
     }
 
@@ -1189,6 +1232,8 @@ public sealed class InMemoryDataStore
     /// staged delete for such a row is not a conflict (deleting a row that is already gone is the same no-op it is against a
     /// real database), unless <paramref name="requireAllOperations"/> is set: a save that requires every operation to take
     /// effect reports it as <see cref="SaveConflictReason.NotFound"/>, as the delete that found no row while staging does.
+    /// A save that deletes a row and inserts a new one under the same key is treated the same way: its delete found the row
+    /// already gone, and its insert writes the new row, as a real database's DELETE of no rows followed by an INSERT does.
     /// This is the same split a real backend makes when its UPDATE affects no rows and it asks whether the
     /// row exists before deciding between "gone" and "changed". <see cref="ConcurrencyMode.ForceOverwrite"/> does not lift
     /// this: it waives the version comparison, not the existence check, so a staged update against a row that was deleted
@@ -1207,6 +1252,11 @@ public sealed class InMemoryDataStore
     /// <see cref="ConcurrencyMode.ForceOverwrite"/> waives the verification for the same reason. A row the save inserted is
     /// verified whatever the mode, because someone else having taken the same primary key meanwhile is a duplicate key
     /// rather than something an overwrite policy can excuse.
+    /// </para>
+    /// <para>
+    /// A row the save wrote only in part (a save hook writing a blob, an update carrying the excluded columns over) is put in
+    /// with the columns the save did not write taken from the store at publishing time (see <see cref="PublishedRow"/>), so
+    /// that overwriting last-write-wins applies to the columns the save wrote and leaves another writer's other columns alone.
     /// </para>
     /// <para>
     /// A delete the save staged for a row that did not exist when the save reached it is neither verified nor applied. A
@@ -1273,6 +1323,18 @@ public sealed class InMemoryDataStore
                         continue;
                     }
 
+                    // A delete followed by an insert of the same key: the delete found the row already gone, which is the
+                    // same no-op as a staged delete alone, and the insert writes a new row rather than reviving the old one
+                    if (staging.WritesAfterDeleting(entityType, key))
+                    {
+                        if (requireAllOperations)
+                        {
+                            throw SaveConflictException.NotFound(entityType, key, "delete");
+                        }
+
+                        continue;
+                    }
+
                     throw SaveConflictException.NotFound(entityType, key);
                 }
 
@@ -1291,7 +1353,7 @@ public sealed class InMemoryDataStore
             {
                 if (snapshot is not null)
                 {
-                    Table(entityType)[key] = snapshot;
+                    Table(entityType)[key] = PublishedRow(entityType, key, snapshot, staging);
                 }
                 else if (staging.RemovesStoredRow(entityType, key))
                 {
@@ -1340,7 +1402,7 @@ public sealed class InMemoryDataStore
                 indexes.Add(entityType, index);
             }
 
-            index.Verify(key, snapshot);
+            index.Verify(key, PublishedRow(entityType, key, snapshot, staging));
         }
     }
 
@@ -1369,7 +1431,7 @@ public sealed class InMemoryDataStore
             }
             else
             {
-                view[key] = snapshot;
+                view[key] = PublishedRow(stagedType, key, snapshot, staging);
             }
         }
 
@@ -1412,7 +1474,18 @@ public sealed class InMemoryDataStore
                 : store.FindRaw(entityType, key);
 
         /// <summary>Applies or stages a prepared snapshot and arranges for the newly assigned row version to reach <paramref name="entity"/>.</summary>
-        private void Write(EntityBaseCore entity, Type entityType, object key, EntityBaseCore snapshot)
+        /// <param name="entity">The caller's entity</param>
+        /// <param name="entityType">The type of the row</param>
+        /// <param name="key">The primary key of the row</param>
+        /// <param name="snapshot">The prepared snapshot</param>
+        /// <param name="carried">The columns the snapshot carried over from the row it replaces (the columns this write does not name)</param>
+        private void Write(
+            EntityBaseCore entity,
+            Type entityType,
+            object key,
+            EntityBaseCore snapshot,
+            IReadOnlyList<PropertyInfo> carried
+        )
         {
             if (staging is null)
             {
@@ -1424,7 +1497,21 @@ public sealed class InMemoryDataStore
             // The first touch of a row records the baseline that publishing verifies against
             staging.CaptureBase(entityType, key, store.FindRaw(entityType, key));
             var property = store.StampRowVersion(snapshot);
-            staging.Stage(entityType, key, snapshot);
+
+            if (carried.Count == 0)
+            {
+                staging.Stage(entityType, key, snapshot);
+            }
+            else
+            {
+                // An update writes every column but the ones it carried over, as a real UPDATE leaves the excluded columns out
+                staging.StageColumns(
+                    entityType,
+                    key,
+                    snapshot,
+                    EntitySaveMetadata.For(entityType).AllProperties.Except(carried)
+                );
+            }
 
             if (property is not null)
             {
@@ -1438,8 +1525,8 @@ public sealed class InMemoryDataStore
         {
             var entityType = entity.GetType();
             var key = KeyOf(entity);
-            var snapshot = PrepareSnapshot(entity, Current(entityType, key));
-            Write(entity, entityType, key, snapshot);
+            var snapshot = PrepareSnapshot(entity, Current(entityType, key), out var carried);
+            Write(entity, entityType, key, snapshot, carried);
         }
 
         /// <summary>Stores a snapshot for an insert only (an existing primary key throws instead of being overwritten). Assumes the lock is held, so it writes directly to the internal dictionary.</summary>
@@ -1455,7 +1542,7 @@ public sealed class InMemoryDataStore
             }
 
             var snapshot = PrepareSnapshot(entity, previous: null);
-            Write(entity, entityType, key, snapshot);
+            Write(entity, entityType, key, snapshot, []);
         }
 
         /// <summary>Removes the snapshot for the given type and primary key (true if one existed).</summary>
@@ -1548,7 +1635,9 @@ public sealed class InMemoryDataStore
 /// <para>
 /// Alongside the writes, the row each save touched is recorded once, the first time it is touched, together with the
 /// snapshot the store held for it at that moment (or nothing at all, when the row did not exist yet). Publishing compares
-/// the store against those snapshots to detect a row someone else has written meanwhile.
+/// the store against those snapshots to detect a row someone else has written meanwhile. The staging also remembers the
+/// keys the save deleted, so that a delete followed by an insert of the same key is still told apart from an update, and,
+/// for a row the save wrote only in part, the columns it wrote, so that publishing does not put the rest of the row back.
 /// </para>
 /// <para>
 /// The row version counter is deliberately not rewound when a save is dropped: it only has to keep increasing for a stale
@@ -1566,6 +1655,10 @@ public sealed class InMemorySaveStaging
     );
     private readonly List<(Type EntityType, object Key, EntityBaseCore? Base)> _baseline = new();
     private readonly Dictionary<(Type EntityType, object Key), bool> _touched = new(InMemoryKeyComparer.Instance);
+    private readonly Dictionary<(Type EntityType, object Key), HashSet<PropertyInfo>> _writtenColumns = new(
+        InMemoryKeyComparer.Instance
+    );
+    private readonly HashSet<(Type EntityType, object Key)> _deleted = new(InMemoryKeyComparer.Instance);
     private readonly List<(
         EntityBaseCore Source,
         PropertyInfo Property,
@@ -1616,9 +1709,57 @@ public sealed class InMemorySaveStaging
     internal bool RemovesStoredRow(Type entityType, object key) =>
         TryGetStaged(entityType, key, out var snapshot) && snapshot is null && !StartedWithoutRow(entityType, key);
 
-    /// <summary>Stages a write for a row (a null snapshot marks a delete), replacing whatever the save staged for it before.</summary>
-    public void Stage(Type entityType, object key, EntityBaseCore? snapshot) =>
-        _overlay[(entityType, key)] = snapshot;
+    /// <summary>Stages a write of a whole row (a null snapshot marks a delete), replacing whatever the save staged for it before.</summary>
+    public void Stage(Type entityType, object key, EntityBaseCore? snapshot)
+    {
+        var slot = (entityType, key);
+
+        if (snapshot is null)
+        {
+            _deleted.Add(slot);
+        }
+
+        _writtenColumns.Remove(slot);
+        _overlay[slot] = snapshot;
+    }
+
+    /// <summary>Stages a write that names only some of a row's columns (the snapshot still holds the whole row), adding the columns to those the save has written to the row so far</summary>
+    /// <remarks>
+    /// A row the save has already written whole, or has deleted, stays a whole-row write: the columns add nothing to a row
+    /// the save writes in full, and a row written after a delete is a new row that owes nothing to the one in the store.
+    /// </remarks>
+    /// <param name="entityType">The type of the row</param>
+    /// <param name="key">The primary key of the row</param>
+    /// <param name="snapshot">The whole row as the save leaves it</param>
+    /// <param name="columns">The columns this write names</param>
+    internal void StageColumns(
+        Type entityType,
+        object key,
+        EntityBaseCore snapshot,
+        IEnumerable<PropertyInfo> columns
+    )
+    {
+        var slot = (entityType, key);
+
+        if (!_overlay.TryGetValue(slot, out var staged))
+        {
+            _writtenColumns[slot] = [.. columns];
+        }
+        else if (staged is not null && _writtenColumns.TryGetValue(slot, out var written))
+        {
+            written.UnionWith(columns);
+        }
+
+        _overlay[slot] = snapshot;
+    }
+
+    /// <summary>The columns the save wrote to a row it wrote only in part (<c>null</c> when it writes the whole row, deletes it, or never wrote it)</summary>
+    internal IReadOnlyCollection<PropertyInfo>? WrittenColumns(Type entityType, object key) =>
+        _writtenColumns.GetValueOrDefault((entityType, key));
+
+    /// <summary>Whether the save writes a row under a key it deleted earlier in the same save (a delete followed by an insert of the same key)</summary>
+    internal bool WritesAfterDeleting(Type entityType, object key) =>
+        _deleted.Contains((entityType, key)) && Staged(entityType, key) is not null;
 
     /// <summary>Gets the write the save has staged for a row (true when it staged one at all, including a delete).</summary>
     public bool TryGetStaged(Type entityType, object key, out EntityBaseCore? snapshot) =>
@@ -3382,7 +3523,26 @@ public abstract class InMemoryRepositoryCore<TEntity, TKey>(
         // The order every backend shares (GraphSaveOrder): when the save deletes rows, the new and updated rows come first,
         // then the deletions, then the rows held back because they take a value a deleted row holds. Both phases below follow
         // the same plan, so Before, the writes and After keep one sequence.
-        var order = GraphSaveOrder.For(roots, cascadeSave, cascadeDelete);
+        // The unique values the updated rows give up are read from the store (as the QuickER repositories read the database)
+        var stored = GraphSaveOrder.StoredRowsToRead(roots, cascadeSave);
+
+        if (stored.Count > 0)
+        {
+            Store.Read(scope =>
+            {
+                foreach (var request in stored)
+                {
+                    if (scope.Find(request.Row.GetType(), InMemoryDataStore.KeyOf(request.Row)) is { } row)
+                    {
+                        request.Values = [.. request.Properties.Select(property => property.GetValue(row))];
+                    }
+                }
+
+                return stored.Count;
+            });
+        }
+
+        var order = GraphSaveOrder.For(roots, cascadeSave, cascadeDelete, stored);
         IReadOnlyList<EntityBaseCore> startingPoints = order?.StartingPoints ?? roots;
 
         // Phase 1 (outside the lock): traverse the graphs of all roots in the same order as Save, fire Before, and build the skip set.

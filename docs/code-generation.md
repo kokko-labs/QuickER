@@ -355,6 +355,8 @@ An edit, a `MarkRemoved()` or a `Remove()` made after the graph was built and be
 Accepting the save keeps it, and the next save writes it.
 An edited value survives the read-back and its row becomes Updated, unless `ShouldMarkUpdated` leaves every edited column out, as it does for an edit outside a save.
 An input typed afterwards survives too when it converts to the current value, and so does one that cannot be converted, which keeps its conversion error.
+An input that could not be converted when the graph was built stays too, with its conversion error.
+The save wrote the value it had, and an input without a converted value has nothing to lose to.
 An input that converts to a different value loses to the value: the value stays, and the input shows it again.
 This happens when a Save hook wrote another value into the column, or when a later edit changed the value without changing the input.
 A row marked afterwards stays `Removed`, and a row removed afterwards stays in the deletion tracking.
@@ -366,6 +368,7 @@ This holds for a root, a root collection, a child collection and a single cascad
 
 > **Known limitation**: a single cascade child whose deletion a hook skipped is accepted as deleted, since its parent's entity does not show the skip.
 > When that deletion was undone after the build, the child becomes `Added`, and the next save tries to insert a row that is still stored and fails on the primary key.
+> The deletion tracking below that child is released as well, so a row set aside under it by `Remove()` becomes `Added` and fails the same way.
 
 The edit model's own `AcceptChanges()` accepts the edit model without looking at the save.
 It marks every row Unchanged, rows a hook skipped included, and reads nothing back.
@@ -410,6 +413,9 @@ Deleting a child row takes one of two forms, which differ only in where the row 
 
 Either way the row is deleted on save, as long as you passed `includeRemoved: true`, and either way only its key takes part in the delete.
 Adding the very same instance back cancels the deletion tracking and restores the state the row had before it was removed.
+A collection holds an instance once.
+Adding an instance it already holds, or assigning one to another position, throws an `InvalidOperationException` and changes nothing, while assigning an element to its own position is allowed.
+`AddRange`, `InsertRange` and the constructor check the whole list first, and refuse it without inserting anything when one of its instances is already held or listed twice.
 An edit made while the row was out counts as it would on screen, here and in `Clear()`: a row that comes back `Unchanged` comes back `Updated` instead, so the next save writes the edit.
 
 `Clear()` is the exception: it is a wipe of the display, not a delete, so it also **drops the deletions that were pending**.
@@ -431,7 +437,10 @@ The cleanup after a confirmed save (`mapper.AcceptSaved` or `AcceptChanges()`) i
   The rows below such a descendant become Added the same way, so marking it with `MarkAdded()` afterwards inserts it together with them.
 - Rows left in the collection by `MarkRemoved()` leave the collection.
   A deleted row must not come back as an ordinary one.
-  The departed row stays `Removed` and is not a deletion target for the next save either.
+  The departed row stays `Removed`, and adding it back does not make it a deletion target: it is left out of the save like a new row removed before it was saved.
+  `MarkAdded()` inserts it together with the rows below it, except descendants marked with `MarkRemoved()`, since its deletion took their stored rows too.
+- Under a row whose deletion was saved, the deletion tracking below it is released the same way, since the deletion took those rows with it.
+  Rows set aside by `Remove()` under a deleted root, a deleted element or a deleted single child leave the tracking list and become Added, subtree and all, unless a hook skipped that deletion.
 
 A single cascade child is the one exception, because it has no collection to leave.
 A `MarkRemoved()` single child stays on the navigation property, still `Removed`.
@@ -1438,6 +1447,7 @@ Its save hooks run as they do for the other deleted rows.
 A row is held back when it takes a value that a row the same save deletes still holds: a new row that takes the primary key or a unique value of a deleted row, or an updated row that takes a unique value (other than the primary key) of one.
 A row can therefore move away from a parent the same save deletes, and take a deleted row's value, wherever the rows sit in the collection or in the list of roots.
 Text is compared without regard to case, and a value with a null part takes nothing.
+Under SQLite's default collation, which tells the cases apart, two values that differ only in case do not collide in the database, yet the save still orders the two rows, and fires their save hooks, as if one took the other's value.
 An unset foreign key of a new row counts as its parent's key here, since the save fills it in before writing the row.
 A parent key that the parent's own Before hook assigns is not known yet when the save plans the order, so that part still counts as unset.
 SQL Server is the exception: its unique constraint allows a single NULL, so a new row that takes the NULL of a row the same save deletes is not held back and can be refused there.
@@ -1448,21 +1458,22 @@ Within a stage, rows keep graph order, so a row that refers to a new row is writ
 Every backend fires the save hooks in this order, and the QuickER and in-memory repositories also write the rows in it.
 EF Core orders the statements of its single `SaveChanges` itself; how it follows the same rules is described in [EF Core mode](#ef-core-mode-generateefcorerepositories).
 Swapping unique values between two rows in one save is refused by the database at the first update; the in-memory repository accepts it.
-A row the save inserts (a new row, or a row `InsertWhenUpdateMissing` inserts in place of one another writer deleted) can take the alternate key (a unique column a foreign key references) that an updated row of the same save gives up, and here the backends differ when the inserted row comes first.
-The QuickER repositories write in graph order, so the insert reaches the database while the updated row still holds the value, and the database refuses it.
-The EF Core repositories write the changed alternate keys before the other statements of the save (see [EF Core mode](#ef-core-mode-generateefcorerepositories)), so the same save succeeds, and the in-memory repository accepts it as well.
-The remote services follow the repository behind them.
-Pass the row that gives the value up before the row that takes it, and the save succeeds on every backend.
-Between updated rows with a unique value other than an alternate key, when the row that takes the value is passed before the row that gives it up, the EF Core repository runs the release first and the save succeeds, but on the QuickER repository the database refuses it.
+When a row of the save takes a unique value, an alternate key (a unique column a foreign key references) included, that an updated row of the same save gives up, every backend writes the row that gives the value up first, whichever of the two is passed first.
+The row that takes it may be a new row, a row `InsertWhenUpdateMissing` inserts in place of one another writer deleted, or an updated row.
+This also holds along a chain of such rows, and when the row that takes the value is above the row that gives it up in the graph.
+A new row is written before the rows below it, so it cannot take a value a row below it gives up; the QuickER repositories refuse that save, and the EF Core repositories refuse it as a circular dependency (`InvalidOperationException`).
+To know which values a row gives up, every backend reads the stored row of every updated row whose type has two or more rows written in the save.
+The save hooks follow the same order on every backend, so the row that gives a value up fires its hooks before the row that takes it.
+A row written before the deletions is not moved behind them, so it cannot take a value from a row the save holds back until after the deletions; the QuickER repositories refuse that save.
 The order is the other way round for a row that refers to such a value.
 When a save changes an alternate key and, in the same save, points the rows that refer to its old value at another row, the backends differ.
 The QuickER repositories write in graph order, so the save succeeds when the rows that change their foreign key are passed before the row that changes its alternate key, and is refused by the foreign key otherwise.
 The EF Core repositories write the changed alternate key before every other statement, so the foreign key refuses the save whatever the order.
 To change such a value on every backend, point the referring rows elsewhere in one save and change the value in the next.
-When a save is refused on every backend, for example because a row takes a value a row passed after it still holds, and it also holds a row another writer deleted, the backends may report different failures.
+When a save is refused on every backend, for example because two rows swap their values, and it also holds a row another writer deleted, the backends may report different failures.
 The QuickER repositories report the first failure in graph order, which can be a `SaveConflictException` for the deleted row.
 The EF Core repositories write the changed alternate keys first, so they report the database's refusal.
-Either way the save writes nothing, and it cannot succeed until the order is fixed.
+Either way the save writes nothing, and it cannot succeed until the cause of the refusal is fixed.
 
 One shape cannot be saved in a single call: deleting a row, adding a new row that takes its unique value, and pointing the rows that referred to the deleted row at the new one, such as moving the children of a parent under its replacement.
 With a `NO ACTION` foreign key, writing the new row first is refused by the unique constraint, and deleting the old row first is refused by the foreign key of the rows that still point to it.
@@ -2211,9 +2222,10 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   A value a save hook's Before sets is written the same way.
   An `UpdateAsync` of such a table runs in a transaction inside the execution strategy, like a graph save.
   A row that takes the alternate key of a row the same save deletes is written after the deletion, as in the QuickER repositories: the held-back rows (and the rows below them) are saved by a second `SaveChanges` on a second context that shares the connection and the transaction, after their keys are written.
-  Because the changed alternate keys are written first, a row the save inserts can take the alternate key that an updated row passed after it gives up, which the QuickER repositories refuse (see [Graph save](#graph-save-save-parent-and-children-in-one-call)).
+  Because the changed alternate keys are written first, a row the save inserts can take the alternate key that an updated row passed after it gives up; the QuickER repositories write the row that gives it up first instead (see [Graph save](#graph-save-save-parent-and-children-in-one-call)).
   For the same reason, a save that the database refuses on every backend reports that refusal even when a row passed earlier was deleted by another writer, where the QuickER repositories report a `SaveConflictException` for that row.
   The other unique values are ordered by `SaveChanges`: an updated row that takes a unique value an updated row passed before it gives up is written after that row, along a chain of such rows too, and two rows swapping their values are refused by the database at the first update, as on the QuickER repositories (see [Graph save](#graph-save-save-parent-and-children-in-one-call)).
+  For the same reason, a row the QuickER repositories write before the deletions can take a unique value that a row they hold back until after the deletions gives up: the EF Core repositories accept that save, and the QuickER repositories refuse it (see \[Graph\ save\]\(\#graph\-save\-save\-parent\-and\-children\-in\-one\-call\)).
   The second context gives its own connection back afterwards, so a pooled context leases the next save as it was.
   `AddGeneratedEfCoreRepositories` adds `HeldBackConnectionInterceptor` to the DbContext options after your configuration.
   While the second context switches to the shared connection, it keeps EF Core from disposing the context's own connection, and the context gets that same connection back, owned as before: a connection string with its password, a data source's settings, and a connection passed with `contextOwnsConnection: true` all survive.
@@ -2315,6 +2327,10 @@ They are worth knowing when a test passes in memory and fails against the real t
   A staged delete for such a row is not a conflict, since deleting a row that is already gone is the same no-op it is against a database.
   A save with `SaveOptions.RequireAllOperations` reports such a delete as `SaveConflictReason.NotFound`, though.
   Both of those rules apply to versioned types as well, because existence is settled before the version is compared.
+  A save that deletes a row and adds a new row with the same key is the exception: when another writer removed the old row meanwhile, the delete finds no row and the new row is still written, as a database's DELETE and INSERT would do.
+  Last-write-wins is per column, here and under `ForceOverwrite`.
+  The columns the save did not write keep what the store holds when the save publishes: an excluded unbounded binary column that an update carried over, or the rest of a row whose only write was an After hook's blob.
+  So another writer's blob or column written meanwhile is not put back to an older value, while a column both of them wrote keeps the save's value.
 - **`InsertWhenUpdateMissing` does not cover the publish window.**
   The choice between an UPDATE and the fallback INSERT is made during the save phase, while the store lock is held.
   If another writer deletes the row after that, the save is left holding a staged update, and the publish verification reports `SaveConflictException` (`SaveConflictReason.NotFound`) instead of turning the write into an insert.
@@ -2465,6 +2481,7 @@ Reload-and-reapply is the honest answer when the two edits can be merged.
   Re-read them when a later update needs the version.
 - Deleting a row that is already gone is asymmetric between the backends.
   The QuickER Repository tolerates it silently, while a graph save on EF Core reports it as `SaveConflictException`.
+  That includes a delete the same save follows with an insert of the same key: when another writer removed the row first, the QuickER Repository and the in-memory repository write the new row, and EF Core reports `NotFound`.
   A save with `SaveOptions.RequireAllOperations` reports it as `SaveConflictException` with `Reason` `NotFound` on every backend (see [Requiring every operation](#requiring-every-operation-requirealloperations)).
 - A rowversion column carries no `[DbColumnMeta]` token, so C# reverse engineering does not restore it; declare it in the diagram.
 - **Deleting by key is not guarded.**

@@ -263,6 +263,9 @@ public sealed record SeedOp(ParityRow Row) : ParityOp
             case CustomerNoteEntity n:
                 await backend.Outside.CustomerNotes.InsertAsync(n, ct);
                 break;
+            case CustomerProfileEntity p:
+                await backend.Outside.CustomerProfiles.InsertAsync(p, ct);
+                break;
             case var other:
                 throw new ArgumentException(
                     $"No seed path for {other.GetType().Name}.",
@@ -299,6 +302,9 @@ public sealed record InsertOp(ParityRow Row) : ParityOp
             case CustomerNoteEntity n:
                 await backend.Remote<ICustomerNoteRemoteRepository>().InsertAsync(n, ct);
                 return ParityFormat.Graph(n)[0];
+            case CustomerProfileEntity p:
+                await backend.Remote<ICustomerProfileRemoteRepository>().InsertAsync(p, ct);
+                return ParityFormat.Graph(p)[0];
             default:
                 throw new InvalidOperationException();
         }
@@ -618,8 +624,14 @@ public enum ParityGraphShape
     /// <summary>根の顧客の紹介者が、同じ保存の別の顧客を指す（その顧客の紹介先のコレクションには無い）</summary>
     ReferrerHeld = 16,
 
-    /// <summary>名前を変える顧客が、同じ保存で書く順が前の顧客の手放す一意な名前を取る</summary>
+    /// <summary>名前を変える顧客が、同じ保存で書く順（グラフの順）が前の顧客の手放す一意な名前を取る</summary>
     TakesReleasedName = 32,
+
+    /// <summary>名前を変える顧客が、同じ保存で書く順（グラフの順）が後ろの顧客の手放す一意な名前を取る（どの実装先も手放す顧客を先に書く）</summary>
+    TakesReleasedNameEarly = 64,
+
+    /// <summary>顧客の根が 1 対 1 の子（プロフィール）をナビゲーションに置いている（新しい行・変更なし・変更・削除の印のどれも）</summary>
+    OneToOneChild = 128,
 }
 
 /// <summary>スロットの根を、根の型のリポジトリでグラフ保存する</summary>
