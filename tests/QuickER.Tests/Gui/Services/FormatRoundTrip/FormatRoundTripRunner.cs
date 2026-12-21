@@ -167,7 +167,7 @@ internal static class FormatRoundTripRunner
         var right = FormatSchemaProjection.Lines(imported, FormatPairing.Pair(original, imported));
         var differences = new List<FacetDifference>();
         var keys = FormatPairing.Identity(original);
-        // 外部キーの子の列（多対多の列ペアは外部キーでない：docs/import-export.ja.md「多対多のリレーションは列対応を持ちません」）
+        // 外部キーの子の列（多対多の列ペアは外部キーでない：docs/import-export.ja.md「Mermaid（.mmd / .mermaid）」の「多対多のリレーションは列対応を持ちません」）
         var children = original
             .Relationships.Where(r => r.Type != RelationshipType.ManyToMany)
             .SelectMany(r => r.ColumnPairs.Select(p => keys.Column(p.TargetColumnId)))

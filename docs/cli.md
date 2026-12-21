@@ -33,7 +33,7 @@ quicker generate --schema diagram.json --out ./Generated --provider sqlserver --
 |---|:-:|---|
 | `--schema <file>` | ✅ | The input ER diagram JSON file (the application's save format) |
 | `--out <dir>` | ✅ | The output folder for the generated code |
-| `--provider <name>` | | Target database type. `sqlserver` / `postgresql` / `mysql` / `oracle` / `sqlite`. Defaults to the diagram's target DBMS (`TargetDbms`), or `sqlserver` when the diagram has none. A value that differs from the diagram's target DBMS prints a warning on stderr: column types are not converted and are read as written under that dialect's rules (to change the dialect, switch the target DBMS in the GUI, which converts the types first). When that dialect cannot have columns the database numbers (`mysql` / `sqlite`), the warning also names the marked columns (a dialect that can have them gets a note on those columns in the generated DDL instead, so no warning is given; see [columns the database numbers](code-generation.md#columns-the-database-numbers)) |
+| `--provider <name>` | | Target database type. `sqlserver` / `postgresql` / `mysql` / `oracle` / `sqlite`. Defaults to the diagram's target DBMS (`TargetDbms`), or `sqlserver` when the diagram has none. A value that differs from the diagram's target DBMS prints a warning on stderr: column types are not converted and are read as written under that dialect's rules (to change the dialect, switch the target DBMS in the GUI, which converts the types first). When that dialect cannot have columns the database numbers (`mysql` / `sqlite`), the warning also names the marked columns (a dialect that can have them gets a note on those columns in the generated DDL instead, so no warning is given; see [columns the database numbers](code-generation-columns.md#columns-the-database-numbers)) |
 | `--config <file>` | | Generation option settings file (quicker.json). See below |
 | `--force` | | Overwrite generated files even if they have been edited by hand since they were generated |
 
@@ -203,7 +203,7 @@ The main keys, by category (the default is in parentheses):
 
 | Key | Description |
 |---|---|
-| `GenerateValueObjects` (`false`) | Generate a per-column value object type (such as `CustomerIdValue`) (see [Using the generated code](code-generation.md#value-objects-generatevalueobjects)) |
+| `GenerateValueObjects` (`false`) | Generate a per-column value object type (such as `CustomerIdValue`) (see [Using the generated code](code-generation-extending.md#value-objects-generatevalueobjects)) |
 | `UseGuidKeyForStringPrimaryKey` (`false`) | Make a string primary key a GUID value object (only when `GenerateValueObjects` is enabled) |
 
 ### Data access
@@ -212,10 +212,10 @@ The main keys, by category (the default is in parentheses):
 |---|---|
 | `GenerateRepositories` (`false`) | Generate a QuickER Repository (a lightweight mini-ORM). **By default, no DB-access code is generated** (the same default as the GUI) |
 | `RepositoryDialects` (unspecified) | The multi-target dialect list for the QuickER Repository (for example `["sqlserver", "sqlite"]`). Only `sqlserver` and `sqlite` are supported; combining any other dialect with `GenerateRepositories` fails before generation |
-| `ExcludeUnboundedBinaryColumns` (`false`) | Exclude unbounded binary columns from the QuickER Repository's SELECT / UPDATE (corresponds to the CLI's `--exclude-unbounded-binary-columns`; see [Using the generated code](code-generation.md#excluding-unbounded-binary-columns-excludeunboundedbinarycolumns)) |
+| `ExcludeUnboundedBinaryColumns` (`false`) | Exclude unbounded binary columns from the QuickER Repository's SELECT / UPDATE (corresponds to the CLI's `--exclude-unbounded-binary-columns`; see [Using the generated code](code-generation-columns.md#excluding-unbounded-binary-columns-excludeunboundedbinarycolumns)) |
 | `GenerateEfCoreRepositories` (`false`) | Generate the `QuickErDbContext` for EF Core plus EF Core Repository implementations. Cannot be combined with multi-targeting (two or more effective dialects) |
 | `GenerateInMemoryRepositories` (`false`) | Generate an in-memory Repository implementation for testing |
-| `GenerateSyncSupport` (`false`) | Generate the bidirectional sync support for a server (SQL Server) plus local (SQLite) build. Requires `GenerateRepositories` with exactly the two dialects `sqlserver` and `sqlite`, and at least one table with a single primary-key column (a `rowversion` column decides how a table is synced, not whether it is). Can be combined with `ExcludeUnboundedBinaryColumns`, in which case the excluded columns are carried only when `SyncOptions.IncludeUnboundedBinary` is set (corresponds to the CLI's `--generate-sync-support`; see [Using the generated code](code-generation.md#bidirectional-sync-support---generate-sync-support)) |
+| `GenerateSyncSupport` (`false`) | Generate the bidirectional sync support for a server (SQL Server) plus local (SQLite) build. Requires `GenerateRepositories` with exactly the two dialects `sqlserver` and `sqlite`, and at least one table with a single primary-key column (a `rowversion` column decides how a table is synced, not whether it is). Can be combined with `ExcludeUnboundedBinaryColumns`, in which case the excluded columns are carried only when `SyncOptions.IncludeUnboundedBinary` is set (corresponds to the CLI's `--generate-sync-support`; see [Using the generated code](code-generation-sync.md#bidirectional-sync-support---generate-sync-support)) |
 
 - When `RepositoryDialects` is unspecified, the effective value is resolved in this order: `--repository-dialects` > this key in the settings file > a single dialect derived from `--provider`.
   A null or empty array in the settings file falls through to that derivation, but passing `--repository-dialects` a value that names no dialect (commas or spaces only) is an error rather than a fallback
@@ -224,9 +224,9 @@ The main keys, by category (the default is in parentheses):
 
 | Key | Description |
 |---|---|
-| `GenerateRemoteContracts` (`false`) | Additionally generate the remote-operation interface `I{Entity}RemoteRepository` (corresponds to the CLI's `--generate-remote-contracts`; requires a QuickER Repository, an EF Core Repository, or an in-memory Repository, that is `GenerateRepositories`, `GenerateEfCoreRepositories`, or `GenerateInMemoryRepositories`; see [Using the generated code](code-generation.md)) |
-| `GenerateRemoteServices` (`false`) | Generate HTTP client/server implementations for the remote surface (automatically implies `GenerateRemoteContracts`; corresponds to the CLI's `--generate-remote-services`; see [Using the generated code](code-generation.md)) |
-| `GenerateOpenApi` (`false`) | Generate transforms that make the ASP.NET Core OpenAPI description match the wire (requires `GenerateRemoteServices`; corresponds to the CLI's `--generate-openapi`; see [Using the generated code](code-generation.md)) |
+| `GenerateRemoteContracts` (`false`) | Additionally generate the remote-operation interface `I{Entity}RemoteRepository` (corresponds to the CLI's `--generate-remote-contracts`; requires a QuickER Repository, an EF Core Repository, or an in-memory Repository, that is `GenerateRepositories`, `GenerateEfCoreRepositories`, or `GenerateInMemoryRepositories`; see [Using the generated code](code-generation-remote.md#remote-capable-interfaces---generate-remote-contracts)) |
+| `GenerateRemoteServices` (`false`) | Generate HTTP client/server implementations for the remote surface (automatically implies `GenerateRemoteContracts`; corresponds to the CLI's `--generate-remote-services`; see [Using the generated code](code-generation-remote.md#remote-services---generate-remote-services)) |
+| `GenerateOpenApi` (`false`) | Generate transforms that make the ASP.NET Core OpenAPI description match the wire (requires `GenerateRemoteServices`; corresponds to the CLI's `--generate-openapi`; see [Using the generated code](code-generation-remote.md#openapi-description---generate-openapi)) |
 
 ### Runtime and documentation
 

@@ -107,7 +107,7 @@ internal static partial class SyncPlanExpectationRows
                         .IsNullable = true
                 )
                 .Expect(e => e.Diff.Single("AlterColumn *", "AlterColumn * able=0 *")),
-            // 図だけが計算列（DDL は計算列を普通の列として作る＝docs/code-generation.md）：DB の列は普通の列なので、型も NULL 許容も
+            // 図だけが計算列（DDL は計算列を普通の列として作る＝docs/code-generation-columns.md）：DB の列は普通の列なので、型も NULL 許容も
             // 普通の列として比べて変えられる（DB が計算列かで決める）
             Row(
                     "diff-diagram-only-computed-column-type-change-is-selectable",

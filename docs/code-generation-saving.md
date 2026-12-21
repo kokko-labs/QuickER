@@ -1,0 +1,997 @@
+# Saving: edit models, graph save, hooks, and pre-checks
+
+*English | [日本語](code-generation-saving.ja.md)*
+
+This page is part of [Using the generated code](code-generation.md) and covers the following sections.
+
+- [Edit model save workflow](#edit-model-save-workflow)
+- [Graph save (save parent and children in one call)](#graph-save-save-parent-and-children-in-one-call)
+- [Save hooks (`ISaveHook`)](#save-hooks-isavehook)
+- [Uniqueness pre-check (`CheckUniquenessAsync`)](#uniqueness-pre-check-checkuniquenessasync)
+- [Reference pre-check (`CheckReferencesAsync`)](#reference-pre-check-checkreferencesasync)
+
+## Edit model save workflow
+
+An edit model is what the screen binds to; the entity is what gets saved.
+The mapper moves values between them, and the round trip is always the same four steps:
+
+```mermaid
+sequenceDiagram
+  participant App as Application
+  participant UI as Screen
+  participant EM as EditModel
+  participant Map as Mapper
+  participant Repo as Repository
+  App->>Repo: 1. GetByIdAsync
+  Repo-->>App: Entity
+  App->>Map: CreateEditModel(entity)
+  Map-->>App: EditModel
+  UI->>EM: 2. Write BindingXxx (converted to committed values)
+  App->>EM: 3. Validate()
+  App->>Map: 4. ApplyToEntity(editModel, entity, includeRemoved: true)
+  App->>Repo: SaveAsync(entity)
+  App->>Map: AcceptSaved(editModel, entity)
+```
+
+```csharp
+var mapper = new CustomerMapper();
+
+// 1. Fetch, and turn the entity into an edit model (loading is lossless)
+var entity = await customers.GetByIdAsync(1);
+var editModel = mapper.CreateEditModel(entity!);
+
+// 2. The screen writes the BindingXxx strings; each one commits to the typed value
+editModel.BindingName = "Alice";
+editModel.Orders[0].BindingAmount = "1200";
+
+// 3. Validate the whole graph (required inputs, conversion failures, duplicates among siblings)
+if (!editModel.Validate())
+{
+    foreach (var error in editModel.CollectErrors())
+    {
+        Console.WriteLine($"{error.Path}.{error.Property}: {error.Message}");
+    }
+
+    return;
+}
+
+// 4. Write the committed values back and save (pass includeRemoved: true when saving)
+mapper.ApplyToEntity(editModel, entity!, includeRemoved: true);
+await customers.SaveAsync(entity!);
+
+// The save succeeded, so take its result back into the edit model
+mapper.AcceptSaved(editModel, entity!);
+```
+
+For a brand-new row, build the entity instead of applying to one.
+Use `mapper.CreateEntity(editModel, includeRemoved: true)`, or `CreateEntities(collection, includeRemoved: true)` for a whole collection.
+After the save, pass the same edit model and entity, or the same collection and entities, to `AcceptSaved`:
+
+```csharp
+var newEntity = mapper.CreateEntity(newModel, includeRemoved: true);
+await customers.SaveAsync(newEntity);
+mapper.AcceptSaved(newModel, newEntity);
+
+var entities = mapper.CreateEntities(editModels, includeRemoved: true);
+await customers.SaveAsync(entities);
+mapper.AcceptSaved(editModels, entities);
+```
+
+**`AcceptSaved` takes the outcome of the save back into the edit model.**
+It looks at each entity the mapper built, and at its state after the save:
+
+- A row the save wrote has its column values read back from the entity and becomes Unchanged.
+  That brings back the new row version, values the database produced that the backend wrote back to the entity, and values a Before hook set, such as a key.
+  The next save then updates the right row with the right version.
+  Child collections are not rebuilt, so the screen's selection stays.
+- An excluded unbounded binary column depends on the repositories you generate.
+  Without the EF Core repositories, it is read back as not fetched, and the entity's column is set back to not fetched too, so the next save of either one leaves the stored blob alone.
+  With the EF Core repositories, which read and write every column, the edit model keeps the blob it holds, and the next EF Core save writes it.
+  When the QuickER repositories are generated alongside them, a QuickER save of an edit model that holds a blob is refused by the update guard; fetch the row again before that save, or write the column with raw SQL.
+- A row a Save hook skipped keeps its state and its values, so the next save tries it again.
+- A child deletion a hook skipped stays pending: a `Remove()` row stays in the deletion tracking, and a `MarkRemoved()` row stays in the collection.
+- A deleted row is cleaned up as described in [Removing rows](#removing-rows-remove-versus-markremoved).
+  A deleted root stays `Removed`, and so does a deleted single cascade child.
+- The entity of a root does not show whether a hook skipped its deletion.
+  Pass `deletionSkipped: true` to `AcceptSaved(editModel, entity, deletionSkipped)` when it did, and a predicate to `AcceptSaved(editModels, entities, deletionSkipped)` for the elements of a root collection whose deletion it skipped.
+  Without the argument, every deletion counts as done.
+
+**Changes made while the save runs stay pending.**
+An edit, a `MarkRemoved()` or a `Remove()` made after the graph was built and before `AcceptSaved` is not part of that save.
+Accepting the save keeps it, and the next save writes it.
+An edited value survives the read-back and its row becomes Updated, unless `ShouldMarkUpdated` leaves every edited column out, as it does for an edit outside a save.
+An input typed afterwards survives too when it converts to the current value, and so does one that cannot be converted, which keeps its conversion error.
+An input that could not be converted when the graph was built stays too, with its conversion error.
+The save wrote the value it had, and an input without a converted value has nothing to lose to.
+An input that converts to a different value loses to the value: the value stays, and the input shows it again.
+This happens when a Save hook wrote another value into the column, or when a later edit changed the value without changing the input.
+A row marked afterwards stays `Removed`, and a row removed afterwards stays in the deletion tracking.
+A value counts as edited when it differs from the value at the build, compared the way the property setter compares.
+A single cascade child that was swapped out after the build is accepted too, since the save wrote it.
+A deletion undone after the build is the exception, since the save still deleted the row.
+A row added back to its collection, or one whose `MarkRemoved()` a `CancelEdit` undid, becomes `Added` with the rows below it, and the next save inserts them again.
+This holds for a root, a root collection, a child collection and a single cascade child alike, unless a hook skipped the deletion.
+
+> **Known limitation**: a single cascade child whose deletion a hook skipped is accepted as deleted, since its parent's entity does not show the skip.
+> When that deletion was undone after the build, the child becomes `Added`, and the next save tries to insert a row that is still stored and fails on the primary key.
+> The deletion tracking below that child is released as well, so a row set aside under it by `Remove()` becomes `Added` and fails the same way.
+
+The edit model's own `AcceptChanges()` accepts the edit model without looking at the save.
+It marks every row Unchanged, rows a hook skipped included, and reads nothing back.
+A root whose deletion was saved becomes Unchanged too, although its row is gone, since a root has no collection to leave.
+Use `AcceptSaved` after a save.
+
+**Loading, accepting or removing an edit model ends a row edit in progress.**
+An edit model is an `IEditableObject`: a `DataGrid` row edit copies the values at `BeginEdit`, and `CancelEdit` puts the copy back.
+`IsEditing` tells whether a row edit is in progress, and raises `PropertyChanged` when it changes.
+A load (`ApplyToEditModel`), `AcceptSaved` for a row the save wrote, and `AcceptChanges()` end the row edit without restoring anything, since the copy no longer describes the row.
+`AcceptSaved` for a row whose saved deletion was undone ends the row edits of that row and the rows below it the same way, since the save deleted them.
+Taking a row out of its collection ends its row edit too: `Remove`, replacing it through the indexer, and `Clear`.
+A `DataGrid` or a `CollectionView` cancels the edit of a row after removing it, and the cancel would otherwise undo the removal.
+A `CancelEdit` that arrives afterwards does nothing.
+
+**Loading into an edit model rebuilds its child collections.**
+`mapper.ApplyToEditModel(entity, editModel)` replaces the previous collection instances with new ones.
+That call is the load `CreateEditModel` performs, and it is also how a screen refreshes a model it already holds.
+View state tied to the old instance goes with them, the selected item for one.
+Event subscriptions on the old collection (CollectionChanged and the like) go with them too, so re-subscribe on the new instance.
+The removals the collection was tracking for the next save go with them as well.
+Reload only when discarding pending child edits is what you mean.
+
+**Pass `includeRemoved: true` whenever the result is going to be saved.**
+`includeRemoved` has no default: it is a required argument, so every call site states whether it is building a graph to save (`true`) or to display (`false`).
+`false` is for display purposes, such as a report or a preview.
+It leaves out the rows that are being tracked for deletion, so the resulting entity graph carries no deletions and the save silently keeps the rows the user removed.
+`AcceptSaved` accepts the outcome of saving the last graph built with `includeRemoved: true`.
+A build for display does not change which graph that is, but a second build for saving replaces the first.
+Passing an entity other than the one last built for saving makes `AcceptSaved` throw `InvalidOperationException` and accept nothing.
+Build the graph to save once, save it, then accept it.
+
+### Removing rows: `Remove()` versus `MarkRemoved()`
+
+Deleting a child row takes one of two forms, which differ only in where the row lives afterwards:
+
+| Call | Where the row goes | Typical use |
+|---|---|---|
+| `collection.Remove(item)` | Out of the collection, into its deletion tracking (`RemovedItems`); the row is marked `Removed` | The row disappears from the screen |
+| `item.MarkRemoved()` | Stays in the collection, marked `Removed` | The row stays on screen, struck through or greyed out, until the save |
+| `collection.Clear()` | Everything leaves the collection and nothing is tracked for deletion; rows an earlier `Remove()` had set aside are restored to the state they held before removal and released | Rebuilding the list on screen (after a reload) |
+
+Either way the row is deleted on save, as long as you passed `includeRemoved: true`, and either way only its key takes part in the delete.
+Adding the very same instance back cancels the deletion tracking and restores the state the row had before it was removed.
+A collection holds an instance once.
+Adding an instance it already holds, or assigning one to another position, throws an `InvalidOperationException` and changes nothing, while assigning an element to its own position is allowed.
+`AddRange`, `InsertRange` and the constructor check the whole list first, and refuse it without inserting anything when one of its instances is already held or listed twice.
+An edit made while the row was out counts as it would on screen, here and in `Clear()`: a row that comes back `Unchanged` comes back `Updated` instead, so the next save writes the edit.
+
+`Clear()` is the exception: it is a wipe of the display, not a delete, so it also **drops the deletions that were pending**.
+Rows set aside by an earlier `Remove()` no longer reach the save.
+Releasing the tracking list without restoring them would be worse: they would stay marked `Removed` with nothing left to undo it, and adding such an instance back would put a silent deletion target into the collection.
+To delete every row, remove or mark each one rather than clearing.
+
+A row that is about to be deleted contributes nothing but its key.
+**Rows marked for deletion are therefore left out of `Validate()`, `CollectErrors()`, and the uniqueness checks**, both among the siblings and against the database, subtree and all.
+An unfinished, unconvertible, or duplicate value on a row the user has deleted cannot block the save.
+The mapper follows the same rule and skips a removed row's absent non-key values instead of requiring them.
+The errors themselves stay registered on the row, so a per-row display (`HasErrors` / `GetErrors`, that is `INotifyDataErrorInfo`) keeps showing them, and putting the row back brings them straight back into the validation.
+
+The cleanup after a confirmed save (`mapper.AcceptSaved` or `AcceptChanges()`) is automatic.
+
+- Rows set aside by `Remove()` leave the tracking list and become Added again, subtree and all.
+  Their stored rows are gone together with their cascade descendants, so adding the same instance back means inserting the whole graph as new rows.
+  Descendants marked with `MarkRemoved()` stay out of that graph: they are dropped like a new row removed before it was saved.
+  The rows below such a descendant become Added the same way, so marking it with `MarkAdded()` afterwards inserts it together with them.
+- Rows left in the collection by `MarkRemoved()` leave the collection.
+  A deleted row must not come back as an ordinary one.
+  The departed row stays `Removed`, and adding it back does not make it a deletion target: it is left out of the save like a new row removed before it was saved.
+  `MarkAdded()` inserts it together with the rows below it, except descendants marked with `MarkRemoved()`, since its deletion took their stored rows too.
+- Under a row whose deletion was saved, the deletion tracking below it is released the same way, since the deletion took those rows with it.
+  Rows set aside by `Remove()` under a deleted root, a deleted element or a deleted single child leave the tracking list and become Added, subtree and all, unless a hook skipped that deletion.
+
+A single cascade child is the one exception, because it has no collection to leave.
+A `MarkRemoved()` single child stays on the navigation property, still `Removed`.
+Assign null to it once the save is confirmed.
+Left in place, the next save attempts the same delete again.
+A no-row delete is silently accepted by the QuickER repositories but throws in an EF Core graph save, a known asymmetry, so nulling it out is the safe move.
+
+**A new row removed before it was ever saved is simply dropped.**
+It has no stored row to delete, so the mapper leaves it out of the entity graph, and its key does not need to be filled in.
+Accepting the save takes it out of its collection.
+A new row removed after it was built for a save, and before that save is accepted, is tracked for deletion until the acceptance, since the save may insert it.
+If the save inserted it, it stays tracked and the next save deletes it; otherwise accepting drops it.
+Under a row whose deletion was part of the save, nothing was inserted, so accepting drops it, even when a hook skipped that deletion.
+If that save throws instead, the row stays in `RemovedItems` and keeps `HasChanges` true.
+The next build for saving leaves it out, and accepting that save drops it.
+A single cascade child of this kind stays on its navigation, still `Removed`, as above.
+
+### View-only items
+
+A screen sometimes needs an input that has no column in the table, such as a confirmation field.
+Add it to the edit model's column table through the partial hook `CollectViewOnlyColumns`, and it is checked like a column.
+
+```csharp
+public sealed partial class CustomerEditModel
+{
+    private string? _confirmation;
+    private string _bindingConfirmation = string.Empty;
+
+    public string? Confirmation
+    {
+        get => _confirmation;
+        internal set => SetProperty(ref _confirmation, value);
+    }
+
+    public string BindingConfirmation
+    {
+        get => _bindingConfirmation;
+        set => SetTextInput(ref _bindingConfirmation, value);
+    }
+
+    static partial void CollectViewOnlyColumns(List<EditModelColumn<CustomerEditModel>> columns)
+    {
+        columns.Add(
+            new(
+                nameof(Confirmation),
+                nameof(BindingConfirmation),
+                IsRequired: true,
+                IsRequiredWhenAdded: false,
+                DisplayName: static () => "Confirmation",
+                GetValue: static model => model.Confirmation,
+                SetValue: static (model, value) => model.Confirmation = (string?)value,
+                ToInput: static model => model.Confirmation ?? string.Empty,
+                SetInput: static (model, input) => model.BindingConfirmation = input,
+                GetInput: static model => model.BindingConfirmation
+            )
+        );
+    }
+}
+```
+
+The hook receives an empty list, so it can only add items after the columns; it cannot remove or reorder a column.
+The base marks every item the hook adds with `EditModelColumn.IsViewOnly`, so an item needs no mark of its own.
+A property name or a binding property name that is already in the table is refused with `InvalidOperationException`.
+The check runs while the edit model's type is initialized, so the exception surfaces wrapped in `TypeInitializationException` on the first use of the type.
+
+A view-only item takes part in what concerns the screen:
+
+- the required check of `Validate()`
+- `RevertInput()`, which writes the confirmed value back to the input and clears its input errors
+- the row edit (`BeginEdit` / `CancelEdit`)
+- the duplicate-value errors, which land on its binding property like those of a column
+
+It takes no part in what concerns the stored row.
+Editing it does not mark the row `Updated`, the reference check does not build its entity from it, and the read-back after a save does not touch it.
+The mapper never writes it either: a load and a save read-back keep its value, its input string and its errors.
+Loading another row into the same edit model therefore leaves a view-only item as it was.
+Call `RevertInput()` to put its input back to the confirmed value, and set the property in your own code to clear the value itself.
+
+### One-line binding setters
+
+The setter of a binding string can be one line, for a view-only item or a handwritten edit model.
+Each helper accepts the input, converts it, writes the confirmed value, and clears or registers the conversion error.
+The value, the error slots and the messages are those of a generated setter of the same conversion.
+
+| Helper | Converts the input to |
+|---|---|
+| `SetTextInput(ref field, value)` | A string (empty becomes null) |
+| `SetParsedInput<TValue>(ref field, value)` | A value parsed with the type's own `TryParse` and the current culture |
+| `SetBinaryInput(ref field, value)` | Bytes decoded from Base64 |
+| `SetValueObjectInput<TVo>(ref field, value)` | A string-valued value object |
+| `SetParsedValueObjectInput<TVo, TValue>(ref field, value)` | A value object over a parsable type |
+| `SetBinaryValueObjectInput<TVo>(ref field, value)` | A binary value object |
+
+The value-object helpers are generated when value objects are, and always in package-reference mode.
+The binding property name defaults to the calling member, so call the helper from the setter itself.
+A name that is not a binding property name in the column table throws `InvalidOperationException` before the input is stored, because there is no confirmed value to write.
+Add the item to the table first, a view-only item through `CollectViewOnlyColumns`.
+
+An input that cannot be parsed keeps the confirmed value and registers the `EditModelMessages.ParseFailed` message.
+Its type name is the C# keyword for a built-in type (`int`), the type name for a type of the System namespace (`DateTime`), `byte[]` for Base64, and the full name otherwise.
+A value the value object rejects registers its joined validation errors.
+
+### Rules shared by the entity and the edit model: `I{Name}Columns`
+
+When edit models are generated, each table gets a read-only interface named after its entity: `CustomerEntity` gives `ICustomerColumns`.
+Both the entity and its edit model implement it, so a rule written once against the columns serves the screen and the stored row alike.
+
+```csharp
+// Next to the generated entity, in the same namespace
+public partial interface ICustomerColumns
+{
+    string Label => $"{CustomerId}:{Name}";
+}
+
+static string Describe(ICustomerColumns row) => $"{row.Label} ({row.IsActive})";
+
+// The same rule for the stored row and for the screen
+Describe(entity);
+Describe(mapper.CreateEditModel(entity));
+```
+
+A member has the edit model's confirmed-value type, which is nullable even for a NOT NULL column, since a new row has no value yet.
+The entity implements a member explicitly when its own property has a different type, which happens for a NOT NULL value-type column.
+That member is not public and carries no `[Column]`, so EF Core, the JSON of remote services, and C# reverse engineering do not see it.
+
+The interface lists the columns the edit model has.
+It has no navigations and no view-only items, and it leaves out the array and `inet` columns the edit model leaves out.
+It is declared `public partial`, so a partial of your own can add members with a default implementation, which are reached through the interface.
+It lives with the entity, in the domain layer under `--layered-output`.
+
+A column whose property name equals the interface name stops generation, since a member cannot have the name of its enclosing type.
+A table whose interface name is already a type of the generated code stops generation too: `sync_binary` and `sync_binaries` give `ISyncBinaryColumns`, which the sync support declares.
+
+## Graph save (save parent and children in one call)
+
+```csharp
+var order = new OrderEntity { OrderId = 1000, CustomerId = 1 };
+order.OrderLines.Add(new OrderLineEntity { OrderLineId = 5000, OrderId = 1000, ProductId = 100, Quantity = 2 });
+
+order.MarkAdded(includeChildren: true);         // Marks the whole aggregate: the same cascade the save follows
+
+var result = await orders.SaveAsync(order);     // Runs INSERT / UPDATE / DELETE per RowState in one transaction
+```
+
+`SaveAsync` returns a `SaveResult`: `Count` is the number of rows the save wrote, and `Skipped` lists the operations a save hook skipped (see [Before and skip semantics](#before-and-skip-semantics)).
+A deletion that found no row is not counted.
+The optional second argument is a `SaveOptions`, whose properties decide how the save cascades and how it handles a missing row, a concurrent modification and a skipped operation: `CascadeSave` and `CascadeDelete` (both `true` by default), `InsertWhenUpdateMissing`, `Mode` and `RequireAllOperations`.
+Passing `null` uses `SaveOptions.Default`, and an instance is immutable once built, so one instance can serve every save.
+
+```csharp
+var keepChildren = new SaveOptions { CascadeDelete = false };
+await orders.SaveAsync(order, keepChildren);
+```
+
+`MarkAdded(includeChildren: true)` walks the cascade navigations a graph save follows, all the way down.
+A freshly built aggregate is therefore marked in one call instead of one call per node; build the graph first, then mark it.
+
+Only `MarkAdded` offers the cascading form.
+Marking a whole graph for update would rewrite every row including the untouched ones, and marking a whole graph for removal is what the graph save's `SaveOptions.CascadeDelete` already does from the root alone.
+
+**A child the save deleted leaves its parent's collection.**
+After a successful save, a child marked `Removed` is taken out of the collection of a parent the save kept, and stays `Removed` itself, so a reference you held to it can still tell it was deleted.
+Left in the collection, it would be deleted again by the next save of the same graph.
+A kept parent that holds a deleted child in a collection that cannot remove items, such as an array or a `ReadOnlyCollection<T>`, is refused with an `InvalidOperationException` before anything is written; hold such children in a `List<T>`.
+A child a save hook skipped was not deleted, so it stays in the collection.
+A single cascade child has no collection to leave, so it stays on its navigation, still `Removed`; assign null to it once the save is confirmed.
+The descendants of a deleted root are left as they are, since the whole subtree went with it.
+Every backend behaves the same way, and so does an edit model when the mapper's `AcceptSaved` accepts the save (see [Removing rows](#removing-rows-remove-versus-markremoved)).
+
+**The navigations and the foreign keys must agree.**
+Before it writes anything or runs a save hook, a graph save checks the rows it saves: the roots, their cascade children, and every row below a deleted row when `CascadeDelete` is on.
+A child held in a parent's collection or single cascade child, and a child whose parent reference points at a row of the save, must carry that parent's key in its foreign key.
+A disagreement is refused with an `InvalidOperationException` that names the row, the navigation and both values, whatever the row's state, an unchanged row included, and nothing is written.
+A deleted child is not checked.
+A new child (`Added`) whose foreign key is unset (null, zero, an empty string, or a value object holding one of them) takes its parent's key instead.
+The key is filled just before the child's Before hook, after the parent's, so a key a parent's hook assigns reaches the child.
+A child held by two parents with its foreign key unset is refused, since the save cannot tell which one it belongs to.
+
+**A row changed through two instances is refused.**
+A graph can hold the same row twice, for example when two Includes each load it.
+When two of those instances carry changes that would write the row twice, the save is refused with an `InvalidOperationException`.
+Deleting one instance and adding another with the same key is a replacement and goes on.
+When only one instance carries changes, the save writes that one, and EF Core leaves the unchanged instances untracked.
+
+**One instance with changes reached through two paths is refused.**
+The same instance can sit in two collections of the save, or be passed twice in the list of a save of many roots.
+When that instance carries changes of its own (new, updated or deleted), the save is refused with an `InvalidOperationException` that names the row, since it would write the row once per path.
+In EF Core mode this is the shape a graph takes when two navigations that hold the same row are both included: EF Core resolves the row to one instance in both collections.
+Take the row out of one of the collections before you save it.
+An instance without changes reached twice goes on, unless a row below it carries changes: each path walks below the instance again and would write that row once per path, so the save is refused the same way.
+When both paths delete the instance (it sits, for example, in a collection of a deleted parent twice), the save is refused as well, since it would write the deletion twice.
+
+Every backend runs these checks; a remote client runs them before it sends the graph.
+
+**A save that deletes rows writes in three stages.**
+A graph save that deletes no row walks each root in graph order: a new or updated row is written before its children.
+A save that deletes rows runs in three stages:
+
+1. the new and updated rows, walking each root in graph order;
+2. the deletions, in the order the walk reached them, each deleting its subtree children first;
+3. the rows held back, with the rows below them, in the order the walk reached them.
+
+```mermaid
+flowchart TD
+  q{"Does the save delete rows?"}
+  q -- "No" --> g["Walk each root in graph order, writing a new or updated row before its children"]
+  q -- "Yes" --> s1["1. The new and updated rows, walking each root in graph order"]
+  s1 --> s2["2. The deletions, in the order the walk reached them (each subtree children first)"]
+  s2 --> s3["3. The rows held back, with the rows below them, in the order the walk reached them"]
+```
+
+A new row (`Added`) below a deleted row was never stored, so the deletion sends nothing for it: a delete by its key could remove another row that holds the same key.
+Its save hooks run as they do for the other deleted rows.
+
+A row is held back when it takes a value that a row the same save deletes still holds: a new row that takes the primary key or a unique value of a deleted row, or an updated row that takes a unique value (other than the primary key) of one.
+A row can therefore move away from a parent the same save deletes, and take a deleted row's value, wherever the rows sit in the collection or in the list of roots.
+Text is compared without regard to case, and a value with a null part takes nothing.
+Under SQLite's default collation, which tells the cases apart, two values that differ only in case do not collide in the database, yet the save still orders the two rows, and fires their save hooks, as if one took the other's value.
+An unset foreign key of a new row counts as its parent's key here, since the save fills it in before writing the row.
+A parent key that the parent's own Before hook assigns is not known yet when the save plans the order, so that part still counts as unset.
+SQL Server is the exception: its unique constraint allows a single NULL, so a new row that takes the NULL of a row the same save deletes is not held back and can be refused there.
+For a key, removing a row and adding a new row with the same key in one save replaces the row, whichever comes first.
+Where no row with that key exists, the deletion does nothing and the new row stays; an EF Core graph save reports that deletion as a conflict instead, the no-row delete asymmetry described in [Removing rows](#removing-rows-remove-versus-markremoved).
+An EF Core graph save counts the replacement as one row, where the other backends count the deletion and the insert.
+Within a stage, rows keep graph order, so a row that refers to a new row is written after it.
+Every backend fires the save hooks in this order, and the QuickER and in-memory repositories also write the rows in it.
+EF Core orders the statements of its single `SaveChanges` itself; how it follows the same rules is described in [EF Core mode](code-generation-backends.md#ef-core-mode-generateefcorerepositories).
+Swapping unique values between two rows in one save is refused by the database at the first update; the in-memory repository accepts it.
+When a row of the save takes a unique value, an alternate key (a unique column a foreign key references) included, that an updated row of the same save gives up, every backend writes the row that gives the value up first, whichever of the two is passed first.
+The row that takes it may be a new row, a row `InsertWhenUpdateMissing` inserts in place of one another writer deleted, or an updated row.
+This also holds along a chain of such rows, and when the row that takes the value is above the row that gives it up in the graph.
+A new row is written before the rows below it, so it cannot take a value a row below it gives up; the QuickER repositories refuse that save, and the EF Core repositories refuse it as a circular dependency (`InvalidOperationException`).
+To know which values a row gives up, every backend reads the stored row of every updated row whose type has two or more rows written in the save.
+The save hooks follow the same order on every backend, so the row that gives a value up fires its hooks before the row that takes it.
+A row written before the deletions is not moved behind them, so it cannot take a value from a row the save holds back until after the deletions; the QuickER repositories refuse that save.
+The order is the other way round for a row that refers to such a value.
+When a save changes an alternate key and, in the same save, points the rows that refer to its old value at another row, the backends differ.
+The QuickER repositories write in graph order, so the save succeeds when the rows that change their foreign key are passed before the row that changes its alternate key, and is refused by the foreign key otherwise.
+The EF Core repositories write the changed alternate key before every other statement, so the foreign key refuses the save whatever the order.
+To change such a value on every backend, point the referring rows elsewhere in one save and change the value in the next.
+When a save is refused on every backend, for example because two rows swap their values, and it also holds a row another writer deleted, the backends may report different failures.
+The QuickER repositories report the first failure in graph order, which can be a `SaveConflictException` for the deleted row.
+The EF Core repositories write the changed alternate keys first, so they report the database's refusal.
+Either way the save writes nothing, and it cannot succeed until the cause of the refusal is fixed.
+
+One shape cannot be saved in a single call: deleting a row, adding a new row that takes its unique value, and pointing the rows that referred to the deleted row at the new one, such as moving the children of a parent under its replacement.
+With a `NO ACTION` foreign key, writing the new row first is refused by the unique constraint, and deleting the old row first is refused by the foreign key of the rows that still point to it.
+Split it into three saves around a temporary value: add the new row with a temporary value and point the rows at it, then delete the old row, then give the new row its value.
+The in-memory repository accepts the single save, as it does not check foreign keys (see [In-memory repositories for tests](code-generation-backends.md#in-memory-repositories-for-tests-generateinmemoryrepositories)).
+
+### Children the graph save does not follow
+
+A relationship can be excluded from graph save with "Exclude from graph save (load with Include only)" in its properties panel (see [ER diagram editing](er-editor.md#relationships)).
+The child navigation is still generated and `Include` still loads it, but its attribute carries `cascade: false`, so nothing that walks the cascade follows it.
+
+- `SaveAsync` does not write the rows below it: a child marked `Added`, `Updated` or `Removed` there is neither inserted, updated nor deleted, nor counted in the result.
+  The child keeps its `RowState`, since the save did not write it: `AcceptChanges`, the mapper's `AcceptSaved` and the removal of deleted children leave it as it is.
+  Save such children through their own repository.
+- `IncludeGraph()` does not load them, and `MarkAdded(includeChildren: true)` does not mark them.
+- Neither `SaveOptions.CascadeDelete` in a graph save nor `cascadeDelete` in `ExecuteDeleteAsync` deletes them.
+  When the parent row is deleted or its key changes, the database's own referential action decides what happens to them: `NO ACTION` refuses the delete and the save rolls back, `CASCADE` deletes them, and `SET NULL` / `SET DEFAULT` clear their foreign key.
+  A foreign key with `ON DELETE CASCADE` therefore still deletes them in the database.
+  A logical foreign key has no action in the database, so the child rows stay and keep the old value.
+- Before deleting such a parent, call `CheckReferencesAsync`: it counts this foreign key and logical foreign keys too (see [Reference pre-check](#reference-pre-check-checkreferencesasync)).
+
+The flag works only on a relationship that generates navigations.
+A many-to-many relationship generates none, so the flag has no effect there, and generation reports nothing.
+
+Edit models do not get the excluded navigation, for two reasons.
+An edit model mirrors one save unit of a screen, so a child the save never writes must not look editable there.
+A read-only copy would add generated code that still looks like an editable edit model, and the mapper's change tracking and `AcceptSaved` would have to treat it as a third kind of navigation.
+Read such children through the entity's navigation after an `Include`.
+
+For the same reason, the parent of an excluded relationship never becomes the child edit model's `ParentModel`.
+The typed `ParentModel` of a concrete edit model counts only the parents that own the row in graph save.
+A line that belongs to one invoice and also references a tax code through an excluded relationship gets a typed `ParentModel` of the invoice's edit model type.
+An edit model whose only parent relationship is excluded gets no typed `ParentModel`.
+
+## Save hooks (ISaveHook)
+
+A mechanism that inserts processing before and after each operation of a graph save (`SaveAsync`).
+The main use cases are a single-row skip based on a state check in the before-step, and registering file data within the same transaction in the after-step, which makes the save and the blob write atomic.
+Hooks are always generated; if none are registered they are a complete no-op.
+
+Implement `ISaveHook<TEntity>` and register it in DI.
+Both methods have a default implementation, so you can write only the one you need.
+
+```csharp
+public sealed class DocumentSaveHook : ISaveHook<DocumentEntity>
+{
+    // Just before the operation. SaveHookDecision.Skip skips this one row (the default proceeds)
+    public Task<SaveHookDecision> BeforeSaveAsync(
+        DocumentEntity entity, SaveOperation operation, CancellationToken ct = default)
+    {
+        // Example: only approved documents may be deleted (other deletes are skipped)
+        if (operation == SaveOperation.Delete && !entity.IsApproved)
+            return Task.FromResult(SaveHookDecision.Skip("The document is not approved."));
+
+        return Task.FromResult(SaveHookDecision.Proceed);
+    }
+
+    // Just after the operation, before commit. The context joins the same transaction
+    public async Task AfterSaveAsync(
+        DocumentEntity entity, SaveOperation operation, ISaveHookContext context,
+        CancellationToken ct = default)
+    {
+        if (operation == SaveOperation.Insert)
+        {
+            // Stream into the excluded (blob) column, in the same transaction as the save
+            await context.WriteBinaryColumnFromFileAsync(
+                nameof(DocumentEntity.Payload), entity.DocumentId, "/tmp/upload.bin", ct);
+            // Leave an audit row through raw SQL, also in the same transaction
+            await context.ExecuteSqlAsync(
+                "INSERT INTO audit (note) VALUES (@note)", new { note = $"created {entity.DocumentId}" }, ct);
+        }
+    }
+}
+```
+
+```csharp
+// DI registration (Singleton or Scoped; use Scoped when the hook consumes scoped services)
+services.AddSingleton<ISaveHook<DocumentEntity>, DocumentSaveHook>();
+
+// The entity types can also be derived from the instance itself: this registers the hook for
+// every ISaveHook<TEntity> it implements, so one hook can cover several tables without a line each
+services.AddSaveHook(new AuditSaveHook());
+```
+
+Without a DI container, build a `SaveHookRegistry` and hand it to the repository constructor.
+Hooks fire in the order they were added, exactly as with the DI-backed registry.
+
+```csharp
+var hooks = new SaveHookRegistry()
+    .Add<DocumentEntity>(new DocumentSaveHook())
+    .Add<OrderEntity>(new OrderSaveHook());
+
+var documents = new DocumentRepository(connectionFactory, hooks);
+```
+
+Building the registry is not thread-safe, so add every hook before handing it to a repository.
+Resolution afterwards is read-only.
+
+You can register multiple hooks for the same entity type.
+Before runs in registration order and short-circuits the moment one returns `SaveHookDecision.Skip`: the remaining Before hooks are not called, and that row is skipped.
+After also runs in registration order.
+An exception thrown by Before or After propagates as-is and rolls back the entire save.
+A target with a real transaction rolls the transaction back, and in-memory never published the writes in the first place (see below).
+
+**Only `SaveAsync` is targeted**, in both the single and the multiple form.
+Direct calls to the low-level APIs `InsertAsync` / `UpdateAsync` / `DeleteAsync`, and `BulkInsertAsync`, bypass the hooks and do not fire them.
+
+### Before and skip semantics
+
+`SaveHookDecision.Skip` skips only that entity's single operation; other rows proceed.
+The save reports each skipped operation in `SaveResult.Skipped`, in the order the hooks were called, as a `SkippedOperation`: the entity, its key, the operation, the reason passed to `Skip` (unchanged, or `null` when none was given), and the type name of the hook that declined.
+A remote repository does not carry the hook's type name, so `HookTypeName` is `null` there.
+There is no conversion from `bool`, so a hook written for an earlier version stops compiling instead of skipping every row.
+A skipped row does not get an After call, and its `RowState` is left unchanged.
+A value Before wrote to the entity stays on it when the row is skipped, and when it is deleted, on every backend and over the remote services alike.
+The mapper's `AcceptSaved` therefore keeps the edit model of a skipped insert or update as it was, and the next save tries it again (see [Edit model save workflow](#edit-model-save-workflow)).
+A skipped deletion of a child in a collection also stays pending, because the child stays in its parent's collection.
+A skipped deletion of a root or of a single cascade child cannot be told apart from a deletion that ran: both leave the entity `Removed`.
+`AcceptSaved` treats it as deleted and leaves the edit model `Removed`, unless you pass `deletionSkipped` for a root or a root collection.
+
+Because a skip is isolated, consistency is the hook author's responsibility.
+In particular, deletes run children-first, so **skipping only the root of a subtree delete leaves the children deleted and the root behind**.
+Every backend runs the delete hooks of a deleted entity's descendants children first, and runs them for an `Added` descendant too, although it has no row to delete.
+When a save deletes rows, the hooks follow its three stages: the hooks of the new and updated rows, then those of the deletions, then those of the rows held back and the rows below them (see [Graph save](#graph-save-save-parent-and-children-in-one-call)).
+To stop the parent, the children's hooks must also skip.
+An inconsistent skip, such as skipping a new parent while saving a new child, falls to the safe side through an FK constraint violation, an exception, and a full rollback, provided the FK constraint is actually defined in the database.
+
+### Requiring every operation (RequireAllOperations)
+
+When a save must either do everything or nothing, set `SaveOptions.RequireAllOperations`.
+The first operation a Before hook skips then stops the whole save with a `SaveOperationRejectedException` instead of being left out, and the exception's `Rejected` names that operation as a `SkippedOperation`.
+
+```csharp
+try
+{
+    await documents.SaveAsync(documentsToSave, new SaveOptions { RequireAllOperations = true });
+}
+catch (SaveOperationRejectedException ex)
+{
+    // Nothing was saved; ex.Rejected.Entity, .Operation and .Reason say which row the hook declined and why
+}
+```
+
+Nothing the save wrote is kept: the repository rolls its transaction back, and in-memory never publishes the writes.
+The entities keep their `RowState`, so the same graph can be saved again once the cause has been dealt with.
+Unlike a `SaveConflictException`, reading the rows again does not change the outcome.
+The Before hooks called ahead of the declining one have run, and the QuickER Repository has also run the After hooks of the rows it wrote before that one.
+What those hooks wrote through their context rolls back with the save, what they did outside the database does not, and the values they assigned to an entity stay on it.
+
+The same option also turns a deletion that finds no row into a failure.
+By default the QuickER Repository and in-memory treat deleting a row another writer already deleted as done, while EF Core reports it (see the known limitations of [Optimistic concurrency (rowversion)](code-generation-columns.md#optimistic-concurrency-rowversion)).
+With `RequireAllOperations`, every backend reports it as a `SaveConflictException` with `Reason` `NotFound`, for a deleted root and for a cascade child alike.
+The `Added` descendants of a deleted row have no row to delete and are never written, so they do not count.
+
+Over a remote repository the server answers with HTTP 422, and the client throws the same exception naming its own entity (see [How errors are classified](code-generation-remote.md#how-errors-are-classified)).
+
+**Only some exceptions say for certain that the save was rolled back.**
+
+| Exception | What the save left behind |
+|---|---|
+| `SaveOperationRejectedException` | Nothing: the save was rolled back |
+| `SaveConflictException` | Nothing: the save was rolled back |
+| `RemoteRepositoryException` with `StatusCode` 400 | Nothing: the server refused the request before it saved |
+| `WriteOutcomeUnknownException` | Unknown: the save was sent and its answer was lost |
+| Any other exception, such as a 500, a timeout, a cancellation or a dropped connection | Unknown: the save may have committed before the failure reached the caller |
+
+After an exception of the last two kinds, read the rows again before deciding to save them again (see [Unreachable servers and writes of unknown outcome](code-generation-remote.md#unreachable-servers-and-writes-of-unknown-outcome)).
+
+### After and the context
+
+After receives an `ISaveHookContext` that joins the in-flight transaction, just after the operation and before commit.
+Calling the repository's ordinary APIs from within the hook would contend for locks on a separate connection, so use the operations exposed through `context`.
+Because throwing from After rolls back the whole save, the half-finished state of "the row exists but the file is not registered" is structurally impossible.
+In-memory gives the same guarantee by staging its writes and publishing them only once every phase has succeeded.
+
+The context provides two operations and does not expose raw handles.
+
+- `WriteBinaryColumnAsync(propertyName, key, stream, length?)`, and the file convenience method `WriteBinaryColumnFromFileAsync(propertyName, key, path)`.
+  Both stream-write to an excluded column (when `ExcludeUnboundedBinaryColumns` is enabled); name the column with `nameof`.
+  A property that is not an excluded column, or no column at all, is refused with `ArgumentException` and nothing is written.
+- `ExecuteSqlAsync(sql, parameters)` for arbitrary DML, such as an audit row or a write to a related table.
+
+A write that fails leaves the column as it was, even when the hook catches the exception and the save goes on to commit.
+On SQLite the write runs inside a savepoint and rolls back to it; on SQL Server it is a single statement.
+
+To change a value of a row the save writes, set the entity's property in Before rather than writing the row with SQL in After.
+SQL in After suits writes to other tables, such as an audit row; a saved row it writes has to be read again before its next save (see [Optimistic concurrency (rowversion)](code-generation-columns.md#optimistic-concurrency-rowversion)).
+
+`operation` receives the operation that actually happened.
+If `InsertWhenUpdateMissing` is set and no update target is found so it switches to INSERT, Before is called once with `Update` and After is called with the actual `Insert`.
+
+### Differences by implementation target
+
+| Target | How hooks run | `WriteBinaryColumnAsync` | `ExecuteSqlAsync` |
+|---|---|---|---|
+| QuickER Repository (SQL Server / SQLite) | Full support; After fires right after each operation | Supported | Supported |
+| EF Core Repository (`GenerateEfCoreRepositories`) | Supported; every Before runs before `SaveChanges`, and After fires in a batch after it. Under a retrying execution strategy, Before and After run once per attempt. Running `SaveChanges` again after a statement that matched no row does not run them again | Throws `NotSupportedException` | Supported |
+| In-memory (`GenerateInMemoryRepositories`) | Supported (pseudo transaction). Every Before runs first, then the writes, then every After in the order the operations ran; they are not interleaved row by row as in the QuickER Repository | Writes to the store | Throws `NotSupportedException` |
+| Remote (`--generate-remote-services`) | A hook registered in the server-side DI fires | Follows the server-side real implementation | Follows the server-side real implementation |
+
+The in-memory store has no real transaction, but the save unit is all-or-nothing through copy-on-write: every write is staged and published as one unit only after the last phase succeeds, so nothing a failed save wrote (including a blob written by After) is ever visible, and a concurrent writer's changes cannot be trampled by the failure.
+
+With remote services, a row the server skipped in Before travels back in the save response, so the client-side `RowState` is left untouched as well (the row stays pending and is retried on the next save), exactly as on a direct connection.
+The values a Before hook set on the rows the server saved travel back too.
+
+## Uniqueness pre-check (CheckUniquenessAsync)
+
+A table's UNIQUE constraints are stamped on its generated Entity class as `[UniqueConstraint("PropA", "PropB", Name = "UQ_...")]`, next to `[DbTableMeta]` / `[DbColumnMeta]`.
+Like those, it is definition metadata that makes the entity a self-describing document of the DB definition, and the checks below read none of it, being plain generated code.
+The one part that does read it is the in-memory store, which has no database behind it and enforces the constraint from this declaration.
+The attribute type is emitted when at least one table has a constraint to declare, and whenever the in-memory repository is generated.
+C# reverse reads the attribute back, so the constraints round-trip (see [Import and export](import-export.md)).
+
+Every repository contract carries a bulk check driven by the diagram's UNIQUE constraints.
+It is declared once on the common surface `IRemoteRepository<TEntity, TKey>`, so every `I{Entity}Repository` (and `I{Entity}RemoteRepository`) provides it through inheritance, whether or not the table has any constraint.
+
+```csharp
+Task<IReadOnlyList<UniquenessViolation>> CheckUniquenessAsync(
+    TEntity entity, CancellationToken cancellationToken = default);
+```
+
+For each UNIQUE constraint of the table it asks whether a row with the same value tuple already exists, excluding rows that share this entity's primary key.
+Because the same-key row is excluded, the same call is correct both before an insert and before an update.
+When the primary key can be null (a value object or `string` key) and has not been assigned yet, which is the normal state of a new row, the exclusion is left out entirely and the check really does search every row.
+A value tuple that contains a `null` is checked by the rule of the store's UNIQUE constraint.
+
+| Target | A value tuple that contains `null` |
+|---|---|
+| The QuickER Repository for SQL Server | Compares NULL as a value, as a SQL Server UNIQUE constraint does: a row that holds NULL in the same members, with the other members equal, is reported as a duplicate, and so is a row whose members are all NULL like this entity's |
+| The QuickER Repository for SQLite, EF Core and the in-memory store | Skips the tuple, since SQLite and most other databases accept any number of rows holding NULL. EF Core skips it on SQL Server too, so with EF Core the check does not report a second NULL that SQL Server refuses |
+
+A diagram that declares a UNIQUE constraint the database implements as a filtered unique index (`WHERE col IS NOT NULL`), which accepts any number of NULLs, makes the QuickER Repository for SQL Server report a second NULL that the database would accept.
+Import does not produce that diagram, since it reads only true UNIQUE constraints.
+
+> **Note**: the result is advisory.
+> The definitive guarantee is the database's own UNIQUE constraint: a concurrent insert between the check and the save can still make the save fail (TOCTOU).
+> Use the check to give a friendly message, and keep handling the save exception.
+
+The implementation lives on each backend's repository base class and runs the same expression-tree query (QuickER Repository for each dialect, EF Core, and in-memory), so all of them behave the same.
+What a generated repository adds is its constraint table and the bridge to the hook below.
+
+```csharp
+var violations = await orders.CheckUniquenessAsync(order);
+
+foreach (var violation in violations)
+{
+    // ConstraintName = the DDL name (a synthesized UQ_{table}_{columns} name when the diagram sets none, numbered when taken)
+    // PropertyNames  = the entity property names that make up the constraint (declaration order)
+    Console.WriteLine($"{violation.ConstraintName}: {string.Join(", ", violation.PropertyNames)}");
+}
+```
+
+### User-defined checks
+
+Rules the diagram cannot express, such as a conditional uniqueness or a cross-table rule, are added through an optional partial method generated on every repository implementation.
+While it is unimplemented the call is erased at no cost.
+
+```csharp
+public sealed partial class OrderRepository
+{
+    partial void CollectCustomUniquenessChecks(ref List<UniquenessCheck<OrderEntity>>? checks) =>
+        (checks ??= []).Add(static async (entity, cancellationToken) =>
+            await SomeLookupAsync(entity, cancellationToken)
+                ? new UniquenessViolation("UQ_custom_rule", [nameof(OrderEntity.Code)], "This code is reserved.")
+                : null);
+}
+```
+
+The generated checks run first, then the collected delegates in registration order, and every non-null result joins the returned list.
+With remote services the whole check, hooks included, runs in the server-side repository; the HTTP client only forwards the call.
+
+### Edit models: duplicates inside a collection
+
+An edit model whose table declares UNIQUE constraints also declares them in generated code, as a `static readonly` table of `EditModelUniquenessConstraint` (constraint name, member property names, and a compiled accessor for their values) published through the `UniquenessConstraints` property.
+`EditModelCollection<T>.Validate()` reads that table and flags values duplicated among the elements themselves, registering an error on the binding property of every member of each duplicated group.
+No reflection is involved, exactly like the generated required-field checks.
+Value tuples containing a `null` are skipped and deletion targets (`RowState.Removed`) are excluded, matching the database check.
+
+For a root-level list that is not an `EditModelCollection<T>`, call the same helper directly.
+
+```csharp
+var valid = EditModelUniquenessValidator.Validate(models);
+```
+
+By default the values are compared ordinally (structural equality on the CLR values), so `ABC` and `abc` are not duplicates here even when the database's collation ignores case and refuses the second row on save.
+Set `EditModelUniquenessValidator.ValueComparer` once at startup to compare every constraint differently, and override `GetUniquenessValueComparer` in an edit model's partial class to choose a comparer per constraint and per member.
+`EditModelUniquenessValueComparer.ForStrings` builds a comparer that compares text, the underlying string of a value object included, with the string comparer you pass, and every other value as before.
+
+```csharp
+// Every edit model: compare text without regard to case
+EditModelUniquenessValidator.ValueComparer =
+    EditModelUniquenessValueComparer.ForStrings(StringComparer.OrdinalIgnoreCase);
+
+// One edit model: the code column tells case apart, the name column does not
+public sealed partial class ProductEditModel
+{
+    protected override IEqualityComparer<object?>? GetUniquenessValueComparer(
+        EditModelUniquenessConstraint constraint,
+        int memberIndex
+    ) =>
+        constraint.PropertyNames[memberIndex] == nameof(Name)
+            ? EditModelUniquenessValueComparer.ForStrings(StringComparer.OrdinalIgnoreCase)
+            : null;   // null: the default structural equality
+}
+```
+
+A comparer receives each member's confirmed value as it is (the value object itself for a value object column, never a `null`), and its `GetHashCode` has to agree with its `Equals`.
+No comparer reproduces a collation exactly: SQL Server ignores trailing spaces when it compares, for one, and a culture-aware comparer differs from it in other details, so the database check and the UNIQUE constraint still have the last word.
+The comparer applies to this check only: the in-memory repository's `CheckUniquenessAsync` and its unique constraints on save keep comparing ordinally.
+
+Validating the parent covers the collection.
+`parent.Validate(includeChildren: true)` delegates each registered child collection to `EditModelCollection<T>.Validate()`, so the duplicate check among the siblings runs from the root call as well, and `parent.CollectErrors()` returns the duplicate-value errors along with the rest, each under its `Orders[i]` path.
+A child collection that a mapper load replaces wholesale is picked up too, because the cascade registry resolves the collection through an accessor at every use rather than capturing the instance it was registered with.
+
+Duplicate-value errors live in a store of their own, separate from input errors (required, conversion, value object, `OnValidate`).
+Registering or clearing one kind never touches the other, so a property can carry a conversion error and a duplicate-value error at the same time, and `GetErrors` returns both.
+In particular, resolving a duplication and re-validating does not silently drop the "cannot be converted" error left on the same field.
+That error only ever comes back through the binding setter, so clearing it would leave an invalid input on screen with `Validate` reporting success.
+`HasErrors` covers both stores.
+
+Every error is owned by the check that registered it, and a check only ever adds or removes its own.
+A property holds one input-error slot per check (conversion, required, `OnValidate`), so withdrawing one never removes another.
+
+- **The binding setter** owns conversion and value-object errors (`SetConversionError`).
+  It is the only thing that can produce them again, so nothing else clears them.
+  An input that converts withdraws the setter's error, and when the converted value is not null it withdraws the required check's error as well, because that finding rests on the column's value alone.
+  An error the `OnValidate` hook registered stays until the hook runs again, since its condition may span several columns.
+  A blank input is never a conversion error: it sets the confirmed value to null and withdraws the setter's own error, and whether null is acceptable is the required check's call.
+  This rule holds regardless of value objects and of the column's type (numeric, date/time, bool, binary, string), so a nullable column can be set back to NULL from the screen.
+  A new row reads its empty values the same way.
+  When the mapper loads an entity that is `Added`, an empty string or an empty byte array of a column that is not a value object becomes null.
+  A new row nobody typed into therefore fails the required check instead of saving the entity's initial empty value, and new rows left blank are not reported as duplicates of each other.
+  An empty string an `OnEntityCreated` hook sets is read the same way, nullable columns included, and is saved as NULL.
+  A stored row's empty values are loaded as they are.
+  An excluded unbounded binary column keeps its empty array, which lets a new row be inserted empty and written with a stream afterwards.
+- **The required-field check** (generated `ValidateSelf`) registers its missing-input error in its own slot.
+  While the property also carries a conversion error, the missing-input error is not reported, so a field that holds unconvertible text never has its message silently relabelled to "is required" instead.
+  It clears its own error as soon as the value is present, even when the value was assigned straight to the committed property rather than typed.
+- **The two uniqueness checks** each have their own slot on a property, addressed by `DuplicateErrorSource` (`Siblings` for the check among the elements of a collection, `Database` for the check against the stored rows).
+  Neither overwrites nor clears the other's slot, so a value that is a duplicate both among its siblings and in the database reports both findings, each disappearing when its own check stops reporting it.
+  Validating the graph before a save therefore does not discard what the database check has just reported, and vice versa.
+- **Changing a committed value withdraws the `Database` findings** of that edit model, because the check compared the values it held before the edit.
+  All of them go, since a composite constraint's verdict rests on every column it covers.
+  The `Siblings` findings are left for the next validation to decide.
+- **`OnValidate`** owns whatever it registers, in a slot of its own.
+  Register an error with `SetValidationError(name, message)` and clear it with `ClearValidationError(name)` (or a null message) once its condition no longer holds.
+  Neither touches the conversion error or the missing-input error on the same property, and none of the generated checks clears the hook's error.
+
+When a property carries several errors, `GetErrors` and `CollectErrors` report the conversion error, then the missing-input error, then the hook's error, then the duplicate-value errors.
+`ErrorsChanged` is raised only when a message actually changes, so registering the same message again does not redraw the field.
+
+`RevertInput()` rebuilds the input strings and clears every input-error slot (conversion, required, and `OnValidate`) only.
+A mapper load goes further and clears the duplicate-value errors of both checks as well, because the values they judged are gone.
+
+### Edit models: checking against the database
+
+When edit models and a repository contract are both generated, each edit model also gets a convenience wrapper.
+
+```csharp
+// The repository parameter is I{Entity}RemoteRepository when remote contracts are generated, I{Entity}Repository otherwise
+if (await editModel.ValidateUniquenessAsync(repository) != UniquenessCheckResult.Unique)
+{
+    // Duplicate: the errors are already registered on the binding properties (INotifyDataErrorInfo shows them in the UI)
+    // NotConfirmed: the values changed while the query was out; check again after the last edit
+}
+```
+
+The result is one of three values.
+`Unique` means the values were checked and violate no constraint.
+`Duplicate` means a violation was found and registered as an error.
+`NotConfirmed` means nothing was registered because the values were not confirmed (see below).
+Save only after `Unique`.
+
+It builds an entity from the edit model's confirmed values, calls `CheckUniquenessAsync`, and maps each violation's `PropertyNames` back to the binding properties.
+Every confirmed value goes onto the entity, so a user-defined check sees the whole row, not only the constraint's columns.
+A property with no input that the entity cannot leave empty cannot reach the entity: a value type would hold the CLR default, and a text or binary column that is not nullable would hold its empty initial value.
+Neither can a column the edit model leaves out (array and `inet` columns).
+A violation that names such a property is dropped, so a constraint over it is not checked, while every other constraint still is.
+A violation with no property names, or with names that do not belong to the edit model, becomes a model-level error registered under the empty property name, which `GetErrors(null)` returns.
+The duplicate-value errors registered by the previous call are cleared first, so re-checking never leaves stale errors; it clears its own findings only, so what the check among the siblings reported stays.
+A model marked for removal returns `Unique` without querying at all, in line with every other read of the validation state.
+If a confirmed value is edited, the model is reloaded, or another check starts while the query is out, the call registers nothing and returns `NotConfirmed`: what it found is about values the model no longer holds, so the current values were not confirmed unique.
+Run the check again after the last edit.
+
+The errors are registered after the `await`, which puts them on a thread pool thread rather than the caller's, and `ErrorsChanged` fires on that same thread.
+A WPF binding marshals the notification back to the UI thread by itself, so the ordinary case needs nothing from you.
+A subscriber that updates UI state directly has to marshal it at the call site.
+
+The message comes from `EditModelMessages.DuplicateValue`, a `static Func` taking the constraint's member property names and their display names, both in declaration order.
+Branch on the property names to single out one constraint.
+A `UniquenessViolation.Message` supplied by a user-defined check wins over it.
+
+### Edit models: checking a whole collection against the database
+
+An `EditModelCollection<T>` of such edit models checks all its rows with one call.
+
+```csharp
+var result = await order.Lines.ValidateUniquenessAsync(lineRepository);
+```
+
+The rows checked are the ones in the collection when the call starts that are not marked for removal.
+Each is checked with its own `ValidateUniquenessAsync`, one at a time and in order, so a row's findings land on that row as above.
+The result reads the collection after the last row.
+It is `Duplicate` when a row that is still in the collection and not marked for removal keeps a duplicate it registered.
+Otherwise it is `NotConfirmed` when such a row was not confirmed: its check returned `NotConfirmed`, it was edited after its check, or it was not checked at all because it was added, or its removal undone, while the rows were being checked.
+Otherwise it is `Unique`.
+A cancellation or an exception from the repository is thrown as it is, and the rows checked before it keep what they registered.
+
+The rows are compared with the stored rows only, one query per row.
+Duplicates among the rows themselves are the job of the [check inside the collection](#edit-models-duplicates-inside-a-collection), so run both before a save.
+
+> **Note**: await the call.
+> Between rows it resumes on the caller's context, so waiting for the result synchronously on the UI thread (`.Result`, `.Wait()`) blocks that thread for good.
+
+The edit model's `ValidateUniquenessAsync` and its reference check (see [Checking from edit models](#checking-from-edit-models)) are declared on `IEditModelRepositoryChecks<TRepository>`, which every generated edit model with a repository implements, so a caller that holds edit models of several tables can run them without knowing the concrete types.
+
+### Related pre-checks with the existing API
+
+Uniqueness and references are the pre-checks with generated support (for references, see [Reference pre-check](#reference-pre-check-checkreferencesasync)).
+The neighbouring validations are one-liners over the existing API.
+
+```csharp
+// Primary key already taken (before an insert)
+var taken = await orders.GetByIdAsync(order.OrderId) is not null;
+
+// Foreign key target exists (before saving a child)
+var parentExists = await customers.GetByIdAsync(order.CustomerId) is not null;
+```
+
+Like the uniqueness check these are advisory: the database's own constraints remain the final authority.
+
+## Reference pre-check (CheckReferencesAsync)
+
+Every repository contract also carries a check that tells whether child rows still use an entity's values, which is what a delete of that row runs into.
+It is declared on the common surface next to `CheckUniquenessAsync`, so every `I{Entity}Repository` (and `I{Entity}RemoteRepository`) provides it, whether or not any foreign key references the table.
+
+```csharp
+Task<IReadOnlyList<ForeignKeyReference>> CheckReferencesAsync(
+    TEntity entity, CancellationToken cancellationToken = default);
+```
+
+It takes the entity rather than its key, because a foreign key can reference a unique column other than the primary key, and a composite foreign key references several columns.
+A caller that holds only the key reads the row with `GetByIdAsync` first.
+The values come from the entity as passed, so an entity that has not been saved is checked by its values too.
+
+For each foreign key whose parent is this table, it asks whether a child row holds the entity's values.
+It returns one `ForeignKeyReference` per foreign key that has such rows, in diagram order, and an empty list when nothing references the entity.
+
+| Case | Rule |
+|---|---|
+| ON DELETE action | Every foreign key is checked, whatever its action. `OnDelete` reports the action the diagram declares (`NoAction`, `Cascade`, `SetNull`, `SetDefault`), as written in the diagram and not folded to what the dialect supports |
+| Composite foreign key | A child row counts only when it holds the entity's values in every column pair |
+| A child column holding NULL | The child row does not count, since it references nothing |
+| A referenced value that is null | The foreign key is not checked, since no child row can reference a value tuple that contains null |
+| Self-referencing foreign key | The entity's own row does not count, since deleting the row removes its reference to itself. A new row whose primary key is not set yet excludes nothing |
+
+Values are compared by the store, as `CheckUniquenessAsync` compares them.
+The QuickER Repository and EF Core use the database's `=` (its collation, and SQL Server ignoring trailing spaces), and the in-memory store compares ordinally.
+
+```csharp
+var references = await customers.CheckReferencesAsync(customer);
+
+foreach (var reference in references)
+{
+    // ConstraintName     = the foreign key's DDL name (null for a foreign key that has no name in the database)
+    // ChildTableName     = the child table that holds the referencing rows
+    // ChildPropertyNames = the child's foreign key properties; PropertyNames = this entity's referenced properties (column-pair order)
+    // OnDelete           = the ON DELETE action the diagram declares
+    Console.WriteLine($"{reference.ChildTableName} ({reference.ConstraintName}): {reference.OnDelete}");
+}
+```
+
+`ConstraintName` is the name DDL gives the foreign key, a default name when the diagram sets none.
+It is null for a foreign key that has no name in the database, so tell such a reference apart by `ChildTableName` and `ChildPropertyNames`.
+
+> **Note**: the result is advisory.
+> The definitive guarantee is the database's own foreign key: a child row inserted between the check and the delete still makes the delete fail (TOCTOU).
+> Keep handling the save exception.
+
+A reference does not always mean the delete fails.
+The database refuses the delete only for `NoAction`.
+With `Cascade` it deletes the child rows together with the row, and with `SetNull` or `SetDefault` it clears the child's foreign key columns.
+A logical foreign key has no action in the database: `OnDelete` reports the action the diagram declares, but the delete goes through and the child rows keep the values.
+Read `OnDelete` to decide whether to refuse the delete, ask the user to confirm it, or let it go through.
+
+The save does not run this check: neither `DeleteAsync` nor a graph save with a removed row calls it.
+The database's foreign key already refuses a delete it cannot accept, and the check would add one query per foreign key for every deleted row.
+Call it yourself before `DeleteAsync`, or before marking the row with `MarkRemoved()` and calling `SaveAsync`.
+
+The implementation lives on each backend's repository base class and runs the same expression-tree query over each child table (the QuickER Repository for each dialect, EF Core, and in-memory).
+What a generated repository adds is its foreign-key table and the bridge to the hook below.
+With remote services the whole check runs in the server-side repository; the HTTP client only forwards the call.
+
+### Checking from edit models
+
+When edit models are generated too, each edit model gets the same check, and so does a collection of them.
+
+```csharp
+// Before deleting one row
+var references = await customerModel.CheckReferencesAsync(customerRepository);
+
+// Before saving a collection with removals: one entry per row that has references
+foreach (var entry in await customerModels.CheckReferencesAsync(customerRepository))
+{
+    Console.WriteLine($"{entry.Model.BindingName}: {entry.References.Count} reference(s)");
+}
+```
+
+The edit model builds the entity from the values of the stored row, not from its confirmed values.
+The rows that reference it hold what is stored, and an edit of the key, or of an alternate key a foreign key references, has not reached the store yet.
+Every column the edit model has is copied, so a user-defined check sees the whole stored row.
+
+The stored values are remembered at three points, each when the model holds what the store holds: the mapper's load, the read-back in the mapper's `AcceptSaved`, and `AcceptChanges()`.
+They are forgotten when the deletion of the row is saved and when the model becomes a row to insert again.
+An edit model keeps them as one array per row next to its confirmed values, so a loaded collection holds one extra array for each row.
+
+| Model | Result |
+|---|---|
+| Loaded (or saved and accepted) | The references to the stored row, as the repository returns them |
+| Loaded and marked for removal | Checked as usual: that is the row whose references matter before the deletion is saved |
+| New, created with `new` and never loaded, or whose deletion was saved | An empty list, without a query, since no row can reference a row that is not stored |
+
+Nothing is registered as an error, so decide yourself what to do with the references.
+An exception or a cancellation of the query propagates.
+
+The collection's `CheckReferencesAsync` asks about the rows a save would delete.
+It takes the rows marked for removal that the collection still lists, in the collection's order, then the rows it set aside with `Remove` (`RemovedItems`), in the order they were removed.
+It returns an `EditModelReferences<T>` (the model and its references) for each row that has references, and no partial result when the repository throws.
+Rows not marked for removal are not asked about; ask a single row with its own check.
+Like the collection's uniqueness check it resumes on the caller's context between rows, so await it rather than waiting for the result synchronously on the UI thread.
+
+The result stays advisory: the database's foreign key remains the final authority.
+
+### User-defined reference checks
+
+References the diagram does not declare, such as a table in another database or a rule over several tables, are added through an optional partial method generated on every repository implementation.
+While it is unimplemented the call is erased at no cost.
+
+```csharp
+public sealed partial class CustomerRepository
+{
+    partial void CollectCustomReferenceChecks(ref List<ReferenceCheck<CustomerEntity>>? checks) =>
+        (checks ??= []).Add(static async (entity, cancellationToken) =>
+            await HasInvoicesAsync(entity, cancellationToken)
+                ? new ForeignKeyReference(
+                    null, "invoices", [], [nameof(CustomerEntity.CustomerId)],
+                    Message: "This customer has invoices.")
+                : null);
+}
+```
+
+The diagram's foreign keys are checked first, then the collected delegates in registration order, and every non-null result joins the returned list after the diagram's references.
+A reference a user-defined check returns leaves `OnDelete` null unless the check sets one, so a null `OnDelete` tells it apart from a diagram foreign key.
+
+### Foreign keys that are not counted
+
+A relationship that has no foreign key to check is not checked either: a many-to-many relationship, one without column pairs, and one whose columns are not in the diagram.
+A logical relationship is checked, since its child rows still use the row's values though the database does not hold the foreign key, and so is a relationship excluded from graph save.
+Generation also leaves out two kinds of foreign key and reports each with a warning that names it, because the implementation targets could not give the same answer.
+
+- The child table does not have a single-column primary key (a composite key or none). The QuickER Repository and the in-memory store handle only rows with a single-column key.
+- A column pair whose child column and referenced column have different C# types. The comparison would need a type conversion, which the translator refuses when it lands on the column and which can match other rows when it narrows the value.
+
+Add such a reference through `CollectCustomReferenceChecks` when you need it.

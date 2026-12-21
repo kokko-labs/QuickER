@@ -12,7 +12,7 @@ namespace QuickER.Tests.TestSupport.ValuePools;
 /// 列の長さちょうどの値（<see cref="ExactLengthOf"/>）は、列の長さより 1 文字長い値の先頭の部分と同じ文字列で、シードの行に置くと、長い値を列の長さで
 /// 切ったときだけその行に当たる。ASCII の外の文字を含む値は <see cref="TextEdges.KanjiNihon"/>（Unicode でない列で <c>??</c> に化ける）。
 /// </para>
-/// <para>末尾の空白で終わる値は置かない（方言ごとの照合順序が末尾の空白を無視するかで答えが割れる。docs/code-generation.md「Letter case, whitespace, and date parts」）。</para>
+/// <para>末尾の空白で終わる値は置かない（方言ごとの照合順序が末尾の空白を無視するかで答えが割れる。docs/code-generation-queries.md「Letter case, whitespace, and date parts」）。</para>
 /// </remarks>
 public static class TextPool
 {

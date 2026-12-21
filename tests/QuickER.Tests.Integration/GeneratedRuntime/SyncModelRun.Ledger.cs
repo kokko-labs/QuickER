@@ -1512,7 +1512,7 @@ internal sealed partial class SyncModelRun
     /// すべて NO ACTION なので、サーバー側のカスケードで範囲の外の行は変わらない（<see cref="EnsureNoActionReferences"/> が確かめる）。
     /// </para>
     /// <para>
-    /// 照合 7：Versioned で ServerWins の実行（ダウンロード以外）は、サーバーのどの行も変えない。出典は docs/code-generation.ja.md の
+    /// 照合 7：Versioned で ServerWins の実行（ダウンロード以外）は、サーバーのどの行も変えない。出典は docs/code-generation-sync.ja.md の
     /// 「競合」の節のポリシーの表の <c>ServerWins</c> の行（<c>Versioned</c> のランは何も送らず、範囲のテーブルの未送信の変更を
     /// 全部捨てて、その各行をサーバーの行で戻す）。後勝ち＋ServerWins は対象の外（同じ行が、<c>LastWriteWins</c> のランはいつも
     /// どおり送ると書く）。

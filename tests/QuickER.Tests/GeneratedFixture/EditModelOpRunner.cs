@@ -817,7 +817,7 @@ internal static class EditModelOpRunner
     /// <summary>表明 10 の最初の違反：受け入れが削除されたとみなした店に残る行を挿入する保存が、主キーの重複を名指しして断られ、店を書かない</summary>
     /// <remarks>
     /// 単一のカスケード子の削除をフックが飛ばしても、親の実体からは飛ばしたかが分からないので、Mapper の AcceptSaved は削除されたとみなす
-    /// （Mapper の AcceptSaved の XmlDoc の既知の制限・docs/code-generation.md「Edit model save workflow」）。組み立ての後に削除の印を取り消した子は新しい行になり、次の保存は店に残る行を
+    /// （Mapper の AcceptSaved の XmlDoc の既知の制限・docs/code-generation-saving.md「Edit model save workflow」）。組み立ての後に削除の印を取り消した子は新しい行になり、次の保存は店に残る行を
     /// 挿入しようとして主キーで断られる。黙って成功する（行を上書きする）ことも、行を失うことも無いことを確かめ、列はここで止める。
     /// </remarks>
     private static async Task<(string Check, string Detail)?> RefusedInsertProblemAsync(

@@ -2827,7 +2827,7 @@ internal static partial class SyncEngineFixedRows
     }
 
     /// <summary>
-    /// サーバーへの書き込みの後・送信の決着の前の失敗（docs/code-generation.ja.md「既知の割り切り」の、アップロードの受け入れから決着までの間の失敗の形）
+    /// サーバーへの書き込みの後・送信の決着の前の失敗（docs/code-generation-sync.ja.md「既知の割り切り」の、アップロードの受け入れから決着までの間の失敗の形）
     /// </summary>
     /// <remarks>
     /// 決着の前に失敗すると、行の状態の表の基準版は書く前の版のまま残る。次の同期はその基準版で版を守って送るので、自分が

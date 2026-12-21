@@ -254,7 +254,7 @@ internal static class BackendParityDimensions
                 CoverageGap.AcceptedMatching(
                     RandomScope,
                     "P1-3",
-                    "EF Core 版 Repository は除外 blob の Stream アクセサを持たず（NotSupportedException＝docs/code-generation.md の「Stream accessors: Read/Write{Column}Async」の「Cannot be used in EF Core mode」）、リモート面は Include の取得と一括削除を持たない（Query() は全機能面だけ＝同じ docs の「Remote-capable interfaces」の面の表）ので、両方の操作を含む列は QuickER 版とインメモリでしか流せず、実装先どうしの一致として比べる意味が無い。Include で読んだ行の除外 blob が保存で消えないことは、Full の範囲の最後の状態の比較（除外 blob を含めて比べる＝BackendParityBackend の Order の includeBlobs）が見ている",
+                    "EF Core 版 Repository は除外 blob の Stream アクセサを持たず（NotSupportedException＝docs/code-generation-columns.md の「Stream accessors: Read/Write{Column}Async」の「Cannot be used in EF Core mode」）、リモート面は Include の取得と一括削除を持たない（Query() は全機能面だけ＝同じ docs の「Remote-capable interfaces」の面の表）ので、両方の操作を含む列は QuickER 版とインメモリでしか流せず、実装先どうしの一致として比べる意味が無い。Include で読んだ行の除外 blob が保存で消えないことは、Full の範囲の最後の状態の比較（除外 blob を含めて比べる＝BackendParityBackend の Order の includeBlobs）が見ている",
                     Mode,
                     OpKind,
                     (mode, kind) =>

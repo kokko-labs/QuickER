@@ -111,7 +111,7 @@ public sealed record SeededProbePredicate(
 /// <para>
 /// NULL 許容の列の順序比較の否定（ガードなしの <c>!(x.Amount &gt; v)</c>）は、C# の持ち上げた比較が NULL の側で偽なので、
 /// NULL の行を含む。行は値・null の変数・値が左・列どうし・二重否定の形を持つ（札 <c>m6-negated-ordering</c>）。組み立てた条件の
-/// 全体の否定（<c>!(x.Amount &gt; v &amp;&amp; c)</c>）は対照で、QuickER 版は否定を中へ押し下げないので割れる（docs/code-generation.ja.md「NULL の補償」の
+/// 全体の否定（<c>!(x.Amount &gt; v &amp;&amp; c)</c>）は対照で、QuickER 版は否定を中へ押し下げないので割れる（docs/code-generation-queries.ja.md「NULL の補償」の
 /// 既知の割り切り）。値の束縛の生成の表はこの形を作らない（作らない形の宣言 <c>nullable-column-negated-ordering</c>）。
 /// </para>
 /// <para>

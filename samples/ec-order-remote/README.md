@@ -90,4 +90,4 @@ The procedure for regenerating everything at once with the drift tests' regenera
 
 ## Further documentation
 
-For the specification of remote service generation, see [Remote services](../../docs/code-generation.md#remote-services---generate-remote-services).
+For the specification of remote service generation, see [Remote services](../../docs/code-generation-remote.md#remote-services---generate-remote-services).

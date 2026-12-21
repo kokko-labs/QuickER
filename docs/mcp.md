@@ -128,7 +128,7 @@ Give `is_logical` = `true` to add a logical relationship: the diagram and the ge
 A logical relationship without `constraint_name` stays unnamed, and its result adds no note about the parent's key.
 Names of logical constraints still count as taken, so another constraint cannot reuse them.
 
-Give `exclude_from_graph_save` = `true` to leave the child table out of graph saves: the generated C# code still loads the children with `Include`, but graph save, `IncludeGraph()` and cascade delete neither write nor delete them (see [Children the graph save does not follow](code-generation.md#children-the-graph-save-does-not-follow)).
+Give `exclude_from_graph_save` = `true` to leave the child table out of graph saves: the generated C# code still loads the children with `Include`, but graph save, `IncludeGraph()` and cascade delete neither write nor delete them (see [Children the graph save does not follow](code-generation-saving.md#children-the-graph-save-does-not-follow)).
 A `ManyToMany` relationship generates no navigation, so `exclude_from_graph_save` = `true` is an error for it.
 
 `on_delete` and `on_update` set the referential actions (`NO ACTION`, `CASCADE`, `SET NULL` or `SET DEFAULT`, matched ignoring case, spaces, `_` and `-`); an omitted one is `NO ACTION`.
@@ -210,12 +210,12 @@ Entities and columns are referenced by name and resolved when the tool runs.
 - `parameters`: an array of `{ name` ✅ `, type, source_column, source_table, is_list, omit_when, allow_null }`.
   Give exactly one of `type` (a dialect-neutral token) or `source_column` (a column whose generated type is used).
   `source_column` names a column of this table, or of the table named by `source_table` when the parameter takes its type from a column of another table, such as the primary key of the table this one references.
-  `source_table` requires `source_column`, and `list_queries` shows such a parameter as `column Customer.Id`; see [Limits of the simple DSL and named queries](code-generation.md#limits-of-the-simple-dsl-and-named-queries).
-  `omit_when` drops the condition terms that use the parameter when the argument is `null` (`null`), or `null` or an empty string (`null_or_empty`, only for a string that is not a list); see [Optional parameters](code-generation.md#optional-parameters).
+  `source_table` requires `source_column`, and `list_queries` shows such a parameter as `column Customer.Id`; see [Limits of the simple DSL and named queries](code-generation-queries.md#limits-of-the-simple-dsl-and-named-queries).
+  `omit_when` drops the condition terms that use the parameter when the argument is `null` (`null`), or `null` or an empty string (`null_or_empty`, only for a string that is not a list); see [Optional parameters](code-generation-queries.md#optional-parameters).
   Leave it out to always use the parameter.
   It is allowed only with `implementation` = `dsl`, and only in terms of the outermost `AND` or in alternatives of an `OR` group that is such a term.
   `list_queries` adds the same value to such a parameter, as in `(omit_when: null)`.
-  `allow_null` is a Boolean; when true, the argument of the generated method takes a type that accepts `null`; see [Parameters that accept null (raw SQL and manual)](code-generation.md#parameters-that-accept-null-raw-sql-and-manual).
+  `allow_null` is a Boolean; when true, the argument of the generated method takes a type that accepts `null`; see [Parameters that accept null (raw SQL and manual)](code-generation-queries.md#parameters-that-accept-null-raw-sql-and-manual).
   The raw SQL or the manual implementation decides what `null` means.
   It is allowed only with `implementation` = `sql` or `manual`, and only on a parameter that is not a list.
   `list_queries` adds `(allow_null)` to such a parameter.
@@ -226,13 +226,13 @@ Entities and columns are referenced by name and resolved when the tool runs.
   They are allowed only with `returns` = `projection`, and `scalar_type` only with `returns` = `scalar`.
   `fields` is an array of `{ name` ✅ `, type, source_column, is_nullable }` (again, exactly one of `type` or `source_column`).
   A field projects a column of this table, so it does not accept `source_table`.
-- `includes`: an array of `{ table` ✅ `, constraint_name }` naming navigations to load together with the result rows, at depth 1 (see [Navigations loaded with a named query](code-generation.md#navigations-loaded-with-a-named-query)).
+- `includes`: an array of `{ table` ✅ `, constraint_name }` naming navigations to load together with the result rows, at depth 1 (see [Navigations loaded with a named query](code-generation-queries.md#navigations-loaded-with-a-named-query)).
   It is allowed only with `returns` = `list` or `single` and `implementation` = `dsl`.
   `table` names a table directly related to this one: a parent table loads the parent reference, and a child table loads the child collection (or the single child of a one-to-one relationship).
   A self-referencing relationship has only the child end, so naming this table itself loads its children.
   Give `constraint_name` when two or more relationships connect the same two tables.
   When a tool call that changes the diagram makes a usable include unusable (removing the relationship or table it follows, removing a column of its column pair, giving the table it reaches a primary key that is not a single column, and so on), the include is not changed and the end of the response names the query, the include and the reason (fix it with `set_query`).
-- `include_graph`: a boolean; when true, the generated method also loads the aggregate that graph save writes, down to the grandchildren, and `includes` adds to it (see [Navigations loaded with a named query](code-generation.md#navigations-loaded-with-a-named-query)).
+- `include_graph`: a boolean; when true, the generated method also loads the aggregate that graph save writes, down to the grandchildren, and `includes` adds to it (see [Navigations loaded with a named query](code-generation-queries.md#navigations-loaded-with-a-named-query)).
   It is allowed only with `returns` = `list` or `single` and `implementation` = `dsl`.
   `list_queries` shows `include graph: yes` for such a query.
 
@@ -273,7 +273,7 @@ These definitions are:
 - With `dsl`, a projection field without a `source_column`
 
 The GUI's query definition dialog runs the same checks before it lets you confirm.
-The dialog does not show or save a field that cannot be used (ordering outside `dsl`, paging outside `list` and `projection`, and so on), so those combinations do not arise there; see [Fields shown in the query definition dialog](code-generation.md#fields-shown-in-the-query-definition-dialog).
+The dialog does not show or save a field that cannot be used (ordering outside `dsl`, paging outside `list` and `projection`, and so on), so those combinations do not arise there; see [Fields shown in the query definition dialog](code-generation-queries.md#fields-shown-in-the-query-definition-dialog).
 
 Type-token contents are not checked here; they are validated at generation time.
 The same goes for the type consistency of a DSL condition against the columns (`name > 'M'`, a `CONTAINS` on a numeric column, and the like).
@@ -294,7 +294,7 @@ When `generate_ddl` is given a `provider` that differs from the diagram's target
 Its result then begins with a warning that names the columns that could not be converted, the columns converted to a 38-digit decimal, the row version columns written as nullable plain columns, and the columns whose numbering marks were removed (see [Dialect switching](database.md#dialect-switching)).
 The DDL is the same bytes the GUI and the CLI's `quicker ddl` write for that dialect, and a diagram whose target DBMS QuickER does not support is refused because its types cannot be converted.
 `generate_csharp` accepts a `provider` that differs from the diagram's target DBMS, but the result begins with a warning: column types are not converted and are read as written under that dialect's rules (to change the dialect, switch the target DBMS in the GUI, which converts the types first).
-When that dialect cannot have columns the database numbers (`mysql` / `sqlite`), the same warning also names the marked columns (see [columns the database numbers](code-generation.md#columns-the-database-numbers)).
+When that dialect cannot have columns the database numbers (`mysql` / `sqlite`), the same warning also names the marked columns (see [columns the database numbers](code-generation-columns.md#columns-the-database-numbers)).
 The results of both tools are in English whatever the OS language, like every other tool on this server.
 
 The two tools treat their destinations differently on purpose.

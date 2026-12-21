@@ -70,7 +70,7 @@ The uniqueness check is advisory: the definitive guarantee is the database's own
 Each table also gets a read-only interface `I{Name}Columns`, named after its entity `{Name}Entity`. Both the entity and its edit model implement it, so a rule written once against the columns serves both.
 {{~ end }}
 
-For the supported scope and details of `Query()`, see [docs/code-generation.md](https://github.com/kokko-labs/QuickER/blob/main/docs/code-generation.md).
+For the supported scope and details of `Query()`, see [docs/code-generation-queries.md](https://github.com/kokko-labs/QuickER/blob/main/docs/code-generation-queries.md#queries-expression-tree--sql).
 
 Two generated extensions ride on `Query()`: `IncludeGraph()` includes the same child-direction cascade a graph save walks (combine it with `Where` or `GetByIdAsync` to bound what is fetched), and `GetByIdAsync(id)` fetches a single entity by key at the end of a query chain — `Query().IncludeGraph().GetByIdAsync(id)` reads one aggregate together with its whole graph.
 {{~ if generate_value_objects }}

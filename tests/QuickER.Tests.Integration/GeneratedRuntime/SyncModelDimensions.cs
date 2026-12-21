@@ -393,7 +393,7 @@ internal static class SyncModelDimensions
                         CoverageGap.AcceptedMatching(
                             scope,
                             "P2-3",
-                            "blob を運ぶかは端末ごとに一貫させる製品の割り切り（docs/code-generation.md の「Unbounded binary columns」の節の「Choose once per device whether to carry the columns, and keep to it.」）。運ばない実行を挟むと、その間に動いた行の blob は後の運ぶ実行でも動かず、収束の表明が成り立たないので、乱数の同期は常に運ぶ（運ばない実行は決定的なシナリオ n12-* が受け持つ）",
+                            "blob を運ぶかは端末ごとに一貫させる製品の割り切り（docs/code-generation-sync.md の「Unbounded binary columns」の節の「Choose once per device whether to carry the columns, and keep to it.」）。運ばない実行を挟むと、その間に動いた行の blob は後の運ぶ実行でも動かず、収束の表明が成り立たないので、乱数の同期は常に運ぶ（運ばない実行は決定的なシナリオ n12-* が受け持つ）",
                             factor.Name,
                             Blobs,
                             (_, blobs) => blobs == "False"
@@ -421,7 +421,7 @@ internal static class SyncModelDimensions
         );
 
     private const string ServerSpellingReason =
-        "サーバーの他者はサーバーの DB へ直接書き、生成器は書き手の DB で成功する手だけを選ぶ。ほかの行と同じ値（Exact・Empty の 2 人目）はどの DB でも断られ、大文字小文字・末尾の空白だけの違い（AsciiCase・NonAsciiCase・TrailingSpace）は SQL Server の既定の照合順序が同じ値として断る（docs/code-generation.ja.md「既知の割り切り」の一意な値の照合順序の項。英語版は docs/code-generation.md「Bidirectional sync support (--generate-sync-support)」の Known limitations）。サーバー役が SQLite か SQL Server かで手の成否が変わるので、サーバーの他者には書かせない（端末が書いた別表記をサーバーが断る形は端末の手が持つ）";
+        "サーバーの他者はサーバーの DB へ直接書き、生成器は書き手の DB で成功する手だけを選ぶ。ほかの行と同じ値（Exact・Empty の 2 人目）はどの DB でも断られ、大文字小文字・末尾の空白だけの違い（AsciiCase・NonAsciiCase・TrailingSpace）は SQL Server の既定の照合順序が同じ値として断る（docs/code-generation-sync.ja.md「既知の割り切り」の一意な値の照合順序の項。英語版は docs/code-generation-sync.md「Bidirectional sync support (--generate-sync-support)」の Known limitations）。サーバー役が SQLite か SQL Server かで手の成否が変わるので、サーバーの他者には書かせない（端末が書いた別表記をサーバーが断る形は端末の手が持つ）";
 
     /// <summary>サーバーでほかの行とぶつかり得る値の形（サーバーの他者が書かない形）</summary>
     private static bool IsCollidingSpelling(string spelling) =>

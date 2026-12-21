@@ -27,7 +27,7 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
 
     /// <summary>EF Core（PostgreSQL）の答えが C# と割れると分かっている行と、その理由</summary>
     /// <remarks>
-    /// どれも docs/code-generation.ja.md「大文字小文字・空白・日付部品」に書いた割り切り。PostgreSQL の <c>timestamp</c>・<c>time</c> は
+    /// どれも docs/code-generation-queries.ja.md「大文字小文字・空白・日付部品」に書いた割り切り。PostgreSQL の <c>timestamp</c>・<c>time</c> は
     /// マイクロ秒までしか持たず、Npgsql はそれより細かい値をマイクロ秒へ切り詰めて送る。整数の列と decimal の列の比較は、EF Core が
     /// 整数の列を相手の列の型へ CAST し、その型に入らない行で桁あふれの例外になる。
     /// </remarks>
@@ -65,16 +65,16 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
     };
 
     private const string MoneyOutOfRange =
-        "money の列と比べる値は money で送られ、値が money の範囲（±92,233,720,368,547,758.07）の外なら、Npgsql が束縛の時点で OverflowException を投げる（違う行は返さない。docs/code-generation.ja.md「大文字小文字・空白・日付部品」の money の既知の割り切り）";
+        "money の列と比べる値は money で送られ、値が money の範囲（±92,233,720,368,547,758.07）の外なら、Npgsql が束縛の時点で OverflowException を投げる（違う行は返さない。docs/code-generation-queries.ja.md「大文字小文字・空白・日付部品」の money の既知の割り切り）";
 
     private const string NumericMoneyColumns =
-        "decimal の列（numeric(10,2)）と money の列の比較は、PostgreSQL に numeric と money の比較の演算子が無いので、否定の有無に依らず operator does not exist（42883）で断る（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の money の既知の割り切り）";
+        "decimal の列（numeric(10,2)）と money の列の比較は、PostgreSQL に numeric と money の比較の演算子が無いので、否定の有無に依らず operator does not exist（42883）で断る（docs/code-generation-queries.ja.md「大文字小文字・空白・日付部品」の money の既知の割り切り）";
 
     private const string NullsSortLast =
-        "PostgreSQL は null を最大の値とみなし、昇順で末尾・降順で先頭に並べる。EF Core はつないだ DB の並べ方に従い、C# の OrderBy は null を最小に置く（docs/code-generation.md「Known divergences from a real database」：Ordering treats null as the smallest value）";
+        "PostgreSQL は null を最大の値とみなし、昇順で末尾・降順で先頭に並べる。EF Core はつないだ DB の並べ方に従い、C# の OrderBy は null を最小に置く（docs/code-generation-backends.md「Known divergences from a real database」：Ordering treats null as the smallest value）";
 
     private const string NonUtcOffset =
-        "PostgreSQL の timestamptz は時差 0（UTC）の値だけを扱い、Npgsql が時差 0 でない DateTimeOffset のパラメータを ArgumentException で断る（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の DateTimeOffset の既知の割り切り）";
+        "PostgreSQL の timestamptz は時差 0（UTC）の値だけを扱い、Npgsql が時差 0 でない DateTimeOffset のパラメータを ArgumentException で断る（docs/code-generation-queries.ja.md「大文字小文字・空白・日付部品」の DateTimeOffset の既知の割り切り）";
 
     /// <inheritdoc />
     /// <remarks>
@@ -115,10 +115,10 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
             .ToHashSet(StringComparer.Ordinal);
 
     private const string SubMicrosecond =
-        "PostgreSQL の timestamp・time はマイクロ秒までしか持たず、Npgsql が 1 マイクロ秒より細かい値を切り詰めて比べる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）";
+        "PostgreSQL の timestamp・time はマイクロ秒までしか持たず、Npgsql が 1 マイクロ秒より細かい値を切り詰めて比べる（docs/code-generation-queries.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）";
 
     private const string ColumnCast =
-        "整数の列と decimal の列の比較は、EF Core が整数の列を相手の列の型（numeric(10,2)）へ CAST し、整数部の桁が入らない行で桁あふれの例外になる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）";
+        "整数の列と decimal の列の比較は、EF Core が整数の列を相手の列の型（numeric(10,2)）へ CAST し、整数部の桁が入らない行で桁あふれの例外になる（docs/code-generation-queries.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）";
 
     private static TranslatorParityEfCoreGenerated.Generated Generated =>
         TranslatorParityEfCoreGenerated.For(DialectNames.PostgreSql);

@@ -7466,7 +7466,7 @@ internal static class BranchAxisLedgerEntries
                             "time-of-day",
                             "fraction"
                         ),
-                        // 序数の比べ方は訳し（SQL Server は列の照合順序で比べる＝docs/code-generation.md「Letter case, whitespace, and date parts」の
+                        // 序数の比べ方は訳し（SQL Server は列の照合順序で比べる＝docs/code-generation-queries.md「Letter case, whitespace, and date parts」の
                         // 照合順序の既知の割り切り）、カルチャの比べ方は名指しで断る
                         InRows(
                             "non-ascii",
@@ -16065,7 +16065,7 @@ internal static class BranchAxisLedgerEntries
                     "writer",
                     [
                         InRows("generated", "vo-equals-method-other-value-object-column"),
-                        // 引数が列の Equals も同じ比べ方の判定を通る（序数は訳し＝SQL Server は列の照合順序で比べる docs/code-generation.md
+                        // 引数が列の Equals も同じ比べ方の判定を通る（序数は訳し＝SQL Server は列の照合順序で比べる docs/code-generation-queries.md
                         // 「Letter case, whitespace, and date parts」の照合順序の既知の割り切り、カルチャは名指しで断る）
                         InRows(
                             "string-comparison-argument",
@@ -17343,7 +17343,7 @@ internal static class BranchAxisLedgerEntries
             ),
             ScopedBindingAnswerOnly(
                 "m6api-a2-binary-span-equals",
-                "バイナリの比べ方（バイトの列で比べ、SQL Server の QuickER 版は長さも比べ、長さを宣言した列と比べる値は保存したときの値に直す）を、C# 14 が配列のインスタンスの Contains を束ねる MemoryExtensions.Contains（span）と、byte[] の Equals のメソッド（Object.Equals(Object)。受け手が列・値・列どうし）の形で照らす行が無かった（API レビューの指摘 D14'）。区切り F-a2 のフェーズ 4 で述語の表に行を足し、QuickER 版の翻訳器は span の Contains（TryGetIn の MemoryExtensions の 3 引数と op_Implicit のはがし）と受け手が列の Equals（EqualsAsComparison）を直す前から C# と同じ答えで訳すと確かめた。値が受け手の Equals（bin.Equals(x.Bin)）は、受け手が列でない Equals として型に依らず翻訳できない式で断る（既知の断り）。確かめた箱は QuickER 版の SQL Server・SQLite とインメモリと EF Core 版の 5 方言の述語の表の行 binary-*-array-span*・binary-*equals-method*。EF Core 版の SQL Server は C# と一致しない：SQL Server の比べ方のまま末尾の 0x00 だけ違う値を等しいとみなし（値が受け手の Equals も断らずにそう訳す）、長さを宣言した列の短い値の 2 行のほかは派生の Known に理由 BinaryPadding で載せた（docs/code-generation.ja.md「大文字小文字・空白・日付部品」のバイナリの段落の既知の割り切り）",
+                "バイナリの比べ方（バイトの列で比べ、SQL Server の QuickER 版は長さも比べ、長さを宣言した列と比べる値は保存したときの値に直す）を、C# 14 が配列のインスタンスの Contains を束ねる MemoryExtensions.Contains（span）と、byte[] の Equals のメソッド（Object.Equals(Object)。受け手が列・値・列どうし）の形で照らす行が無かった（API レビューの指摘 D14'）。区切り F-a2 のフェーズ 4 で述語の表に行を足し、QuickER 版の翻訳器は span の Contains（TryGetIn の MemoryExtensions の 3 引数と op_Implicit のはがし）と受け手が列の Equals（EqualsAsComparison）を直す前から C# と同じ答えで訳すと確かめた。値が受け手の Equals（bin.Equals(x.Bin)）は、受け手が列でない Equals として型に依らず翻訳できない式で断る（既知の断り）。確かめた箱は QuickER 版の SQL Server・SQLite とインメモリと EF Core 版の 5 方言の述語の表の行 binary-*-array-span*・binary-*equals-method*。EF Core 版の SQL Server は C# と一致しない：SQL Server の比べ方のまま末尾の 0x00 だけ違う値を等しいとみなし（値が受け手の Equals も断らずにそう訳す）、長さを宣言した列の短い値の 2 行のほかは派生の Known に理由 BinaryPadding で載せた（docs/code-generation-queries.ja.md「大文字小文字・空白・日付部品」のバイナリの段落の既知の割り切り）",
                 AxisAnswer.Cross(
                     "column-type",
                     [InRows("binary", BinarySpanEqualsRows)],
@@ -17872,7 +17872,7 @@ internal static class BranchAxisLedgerEntries
             ),
             ScopedBindingAnswerOnly(
                 "m6api-a2-decimal-column-ulong-value",
-                "SQLite の QuickER 版が、decimal の列（money・decimal の列）と比べる long の上限を超える ulong の値を、列の名前つきで束縛するとき（EntitySaveMetadata.AddQueryParameter）に、値が long に入らないとして断る。C# は値を decimal へ変換して比べるので、断らずに答えられる（API レビューの指摘 #4）。区切り F-a2 のフェーズ 5 で、列が decimal（NULL 許容と値オブジェクトの中の型を含む）なら値を decimal にして列の口で束縛するようにした（IsDecimalColumn。ほかの列と列の無い呼び出しは今どおり断る）。確かめた箱は述語の表の行 decimal-column-ulong-value-*（QuickER 版の SQL Server・SQLite とインメモリと EF Core 版の 5 方言）と、単体の表 table:TranslatorConversions の行 bind-ulong-beyond-long-decimal-column-sqlite・bind-ulong-beyond-long-decimal-value-object-column-sqlite と対照の bind-ulong-beyond-long-int-column-refused-sqlite。decimal の TEXT を列の数の型で読むので、2^64 の近くの値の比べ方は REAL の精度まで（docs の既知の割り切り）。EF Core 版の PostgreSQL は C# と一致しない：money の列と比べる値を money で送り、値が money の範囲（±92,233,720,368,547,758.07）の外なら Npgsql が束縛の時点で OverflowException を投げる（違う行は返さない）。3 行とも範囲の外の値なので、派生の Known に理由 MoneyOutOfRange で載せた（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の money の既知の割り切り）",
+                "SQLite の QuickER 版が、decimal の列（money・decimal の列）と比べる long の上限を超える ulong の値を、列の名前つきで束縛するとき（EntitySaveMetadata.AddQueryParameter）に、値が long に入らないとして断る。C# は値を decimal へ変換して比べるので、断らずに答えられる（API レビューの指摘 #4）。区切り F-a2 のフェーズ 5 で、列が decimal（NULL 許容と値オブジェクトの中の型を含む）なら値を decimal にして列の口で束縛するようにした（IsDecimalColumn。ほかの列と列の無い呼び出しは今どおり断る）。確かめた箱は述語の表の行 decimal-column-ulong-value-*（QuickER 版の SQL Server・SQLite とインメモリと EF Core 版の 5 方言）と、単体の表 table:TranslatorConversions の行 bind-ulong-beyond-long-decimal-column-sqlite・bind-ulong-beyond-long-decimal-value-object-column-sqlite と対照の bind-ulong-beyond-long-int-column-refused-sqlite。decimal の TEXT を列の数の型で読むので、2^64 の近くの値の比べ方は REAL の精度まで（docs の既知の割り切り）。EF Core 版の PostgreSQL は C# と一致しない：money の列と比べる値を money で送り、値が money の範囲（±92,233,720,368,547,758.07）の外なら Npgsql が束縛の時点で OverflowException を投げる（違う行は返さない）。3 行とも範囲の外の値なので、派生の Known に理由 MoneyOutOfRange で載せた（docs/code-generation-queries.ja.md「大文字小文字・空白・日付部品」の money の既知の割り切り）",
                 AxisAnswer.Cross(
                     "column-type",
                     [InRows("money", DecimalColumnUlongValueRows)],
@@ -19002,7 +19002,7 @@ internal static class BranchAxisLedgerEntries
         Out(
             "computed-integer",
             AcceptAll(
-                "QuickER 版の翻訳器（リモートの QuickER 版のサーバーを含む）は列を読む条件式・算術を翻訳できない式として断る（docs/code-generation.md「Queries (expression tree → SQL)」）ので項目の分岐に届かず、インメモリは C# のまま評価し、EF Core 版（リモートの EF Core のサーバーを含む）は項目の分岐を通らない"
+                "QuickER 版の翻訳器（リモートの QuickER 版のサーバーを含む）は列を読む条件式・算術を翻訳できない式として断る（docs/code-generation-queries.md「Queries (expression tree → SQL)」）ので項目の分岐に届かず、インメモリは C# のまま評価し、EF Core 版（リモートの EF Core のサーバーを含む）は項目の分岐を通らない"
             )
         );
 

@@ -130,7 +130,7 @@ EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、
   - 接続を作り直さないので、接続文字列が運ばない設定（ログインの後に接続文字列から消えるパスワード・データソースの設定）も、`contextOwnsConnection: true` で渡した接続も、そのまま戻る。
   - EF Core の private の持ち主の印を反射で書き換える形は採らない：利用者は EF Core を上げられ、内部の名前の変化を CI が拾えない。同じ参照で付け直す `SetDbConnection(own, false)` は、EF Core が同じ参照なら何もしないので効かない。
   - `AddGeneratedEfCoreRepositories` がほかの 3 つのインターセプターと一緒に足す。利用者が自分で組むオプションは docs のとおり `AddInterceptors` で足す。
-- インターセプターが無い文脈は、接続の出どころ（オプションの `RelationalOptionsExtension`）で 3 つに分けて戻す（docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の既知の割り切り）。ファクトリが両方の文脈に同じ接続を渡すなら、どちらの構成でも差し替えない。
+- インターセプターが無い文脈は、接続の出どころ（オプションの `RelationalOptionsExtension`）で 3 つに分けて戻す（docs/code-generation-backends.md「EF Core mode (GenerateEfCoreRepositories)」の既知の割り切り）。ファクトリが両方の文脈に同じ接続を渡すなら、どちらの構成でも差し替えない。
   - 接続文字列で構成した文脈（`Connection` が null で `ConnectionString` がある）：`SetDbConnection(null, true)` を挟んでから `SetConnectionString` で接続文字列を戻す。戻す値はオプションの値でなく、切り替える前に文脈が持っていた値（`GetConnectionString()`。ファクトリが `SetConnectionString` で変えた値を含む）。オプションの値を戻すと、変えた値が 2 つめの文脈の後に元へ戻る（4 回目の効果測定の 4HB6・ケース `alternate-key-taken-from-deleted-twice-connection-string-changed-reused`）。EF Core は別の接続を付けた時点で自分が作った接続を破棄し接続文字列も消すので（SQL Server の `SqlConnection` は破棄で接続文字列を失う。EF Core 10 で実測）、自分の接続を付け直すとプールの文脈が次の貸し出しで開けない。`SetConnectionString` だけを呼ぶと、その時点の接続＝共有の接続の文字列を書き換えようとする（開いていれば例外、閉じていれば利用者の接続を書き換える）。
   - オプションで渡した接続（`Connection` がある）：`IsConnectionOwned` のとおりの所有で戻す。`contextOwnsConnection: true` で渡した接続は差し替えた時点で EF Core が破棄するので戻す側では救えない（この保存の後に文脈ごと破棄されるので、使い回さない限り観測できない。XmlDoc に書く）。
   - どちらも無い（ファクトリが実行時に `SetDbConnection` で付けた接続か、実行時の `SetConnectionString`・プロバイダのオプション〔`UseNpgsql(dataSource)`〕から文脈が作った接続）：持ち主かは公開の API で読めないので、共有の接続へ差し替えたときに EF Core がその接続を破棄したか（`Component.Disposed`）で読む。破棄されなければ利用者の接続として持ち主でないものとして戻す（持ち主として戻すと、文脈の破棄が利用者の接続を破棄し、その接続を渡された次の文脈が開けない）。破棄されたら `SetDbConnection(null, true)` を挟み、差し替える前（接続を作る前）に読んだ接続文字列があれば `SetConnectionString` で戻し、文脈が次に使うときに接続を作り直させる。破棄された接続を戻すと、`UseSqlServer()`＋実行時の接続文字列の文脈は接続文字列を失った接続で次の貸し出しに開けない（3 回目の効果測定の HB2）。データソースから作る文脈で接続文字列を戻すかは確かめていない（作らない形の宣言 `BackendParitySqlServerSaveNotGenerated` の Pending）。
@@ -288,7 +288,7 @@ EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、
 - 実行器の `ApplyPredicates` が、SQL Server の接続（`Database.ProviderName` が `Microsoft.EntityFrameworkCore.SqlServer`）のときだけ、条件を `SqlServerParameterListNulls.Rewrite` に通す。規則は「受け手が `EF.Parameter` の並び」だけ（`PredicateExpressionParts.IsEfParameter`）で、核は PostgreSQL と共有の `ListNullsRewrite`。書き換えた条件は `EF.Parameter(WithoutNulls(values)).Contains(x) || (HasNull(values) && x == null)` で、null の無い並びを EF Core は WITH の型つきの OPENJSON で送り、インターセプターが入らない要素を外す。
   - 受け手が `EF.Parameter` でない並びは書き換えない：EF Core は要素ごとのパラメータで送り、インターセプターが値の型で束縛する。
   - `EF.Parameter` は包み直す（`PredicateExpressionParts.SendAsParameter`）：EF Core は `EF.Parameter` が `Contains` の受け手そのもののときだけ 1 本のパラメータとして訳す。外すと要素ごとのパラメータになり、包まずに `WithoutNulls(EF.Parameter(…))` にすると翻訳できない。
-- 届かないもの：`QuickErDbContext` へ直接書く LINQ と `ExecuteUpdate` の `WHERE`（docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の既知の割り切り）。生成の Repository は `ExecuteUpdate` を外へ出さない。
+- 届かないもの：`QuickErDbContext` へ直接書く LINQ と `ExecuteUpdate` の `WHERE`（docs/code-generation-backends.md「EF Core mode (GenerateEfCoreRepositories)」の既知の割り切り）。生成の Repository は `ExecuteUpdate` を外へ出さない。
 - 型は internal（公開 API 面を変えない）。
 - ガード：`GeneratedRuntime/TranslatorParityBindings`（値の側の形 json-collection-null。必ず含む行 `m6-json-decimal-in-json-list-with-null-beyond-precision` ほか）・`SqlServerQueryParameterInterceptorTests`（行 `json-money-not-in-with-null-on-dbcontext-left-unchanged`・`json-datetime-in-with-null-on-dbcontext-left-unchanged`＝直接の入口では要素を変えない）
 
@@ -299,7 +299,7 @@ EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、
   - 例外の型は EF Core 版の中でそろえる：SQL Server・SQLite・PostgreSQL・Oracle のプロバイダは同じ式を自分で `InvalidOperationException`（could not be translated）で断る。QuickER 版の翻訳器は `NotSupportedException` のまま。
   - 外すと、MySQL のプロバイダがカルチャの `Equals` を列の照合順序の比較として黙って訳し、ソフトハイフン・合成済みと分解した文字でカルチャの答え（C#・インメモリ）と違う行を返す（ほかの 4 方言の断りはプロバイダの版で変わりうる）。
   - `Ordinal`・`OrdinalIgnoreCase` は断らない（プロバイダの翻訳のまま）。
-- 届かないもの：並び替えのキーの中のカルチャの比べ方（`Check` を通らない・Pending）、`QuickErDbContext` へ直接書く LINQ と `ExecuteUpdate` の `WHERE`（生成の実行器を通らない。docs/code-generation.md「Letter case, whitespace, and date parts」）。
+- 届かないもの：並び替えのキーの中のカルチャの比べ方（`Check` を通らない・Pending）、`QuickErDbContext` へ直接書く LINQ と `ExecuteUpdate` の `WHERE`（生成の実行器を通らない。docs/code-generation-queries.md「Letter case, whitespace, and date parts」）。
 - 型は internal（公開 API 面を変えない）。型の名前は固定の名簿 `GeneratedFixedTypeNames.Runtime` に載せる（`GeneratedTypeNameDriftTests`）。
 - ガード：`table:TranslatorParityPredicates`（行 `string-equals-*-culture-*`・`string-match-*-culture-*`・`string-match-contains-current-culture-captured-comparison`。EF Core 版の基底の `CommonKnown` が 5 方言とも断りの文で照らし、列どうしの序数の行 `string-equals-ordinal-column` は MySQL を除く 4 方言の派生の `Known`）。mutation 実証済み（EF Core の SQLite の派生で、`Check` を外すと断りの行が赤、`Equals` だけに絞るとほかのメソッドの行が赤、カルチャの値を 1 つ外すとその値の行が赤、序数を足すと序数の行が赤、定数だけを読むと捕捉した変数の行が赤）
 

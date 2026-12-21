@@ -202,7 +202,7 @@ public sealed class QueryStringMatchGuardTests
             Translated(
                 "contains-ordinal-no-short-circuit-null",
                 "StringComparison を渡す Contains の null のパターンは、C# と同じく投げる。ガードは見ず、両方言の QuickER 版の翻訳器が"
-                    + "式を名指しで断る（docs/code-generation.md「Queries (expression tree → SQL)」の Supported の一覧に無い形）",
+                    + "式を名指しで断る（docs/code-generation-queries.md「Queries (expression tree → SQL)」の Supported の一覧に無い形）",
                 x => x.Name != null && x.Name.Contains(missing!, StringComparison.Ordinal),
                 UntranslatableFragment
             ),

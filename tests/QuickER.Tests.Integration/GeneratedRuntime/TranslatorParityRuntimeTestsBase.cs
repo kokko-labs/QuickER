@@ -651,7 +651,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     // ===== 述語の表 =====
 
     /// <summary>
-    /// 実装先の答えが C# と割れると分かっている、並び替えでない行（probes・small_child・big_parent・整数部の大きい probes・シードの組を足した probes・値オブジェクトの列）と、その理由（docs/code-generation.ja.md「大文字小文字・空白・日付部品」ほかの既知の割り切りを出典にする。宣言した行が一致したら赤）
+    /// 実装先の答えが C# と割れると分かっている、並び替えでない行（probes・small_child・big_parent・整数部の大きい probes・シードの組を足した probes・値オブジェクトの列）と、その理由（docs/code-generation-queries.ja.md「大文字小文字・空白・日付部品」ほかの既知の割り切りを出典にする。宣言した行が一致したら赤）
     /// </summary>
     protected virtual IReadOnlyDictionary<string, string> Known { get; } =
         new Dictionary<string, string>(StringComparer.Ordinal);
@@ -673,7 +673,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     }
 
     /// <summary>
-    /// 実装先の翻訳器が NotSupportedException で断ると分かっている行と、その理由（docs/code-generation.ja.md「大文字小文字・空白・日付部品」ほかの既知の割り切りを出典にする。
+    /// 実装先の翻訳器が NotSupportedException で断ると分かっている行と、その理由（docs/code-generation-queries.ja.md「大文字小文字・空白・日付部品」ほかの既知の割り切りを出典にする。
     /// 断らずに流れたら赤）。既定は無し
     /// </summary>
     protected virtual IReadOnlyDictionary<string, KnownRefusal> KnownRefusals { get; } =
@@ -788,7 +788,7 @@ public abstract class TranslatorParityRuntimeTestsBase
                     KeyValuePair.Create(
                         id,
                         new KnownRefusal(
-                            "条件演算子（test ? a : b）は翻訳の対象の外で、QuickER 版の翻訳器が翻訳できない式として断る（docs/code-generation.md「Queries (expression tree → SQL)」の Supported の一覧に無い形。文字列一致のガードは C# が評価しない枝の null のパターンを断らないので、断るのは翻訳器。修正の区切り「翻訳器」の指摘 6S2T5 の隣の行）",
+                            "条件演算子（test ? a : b）は翻訳の対象の外で、QuickER 版の翻訳器が翻訳できない式として断る（docs/code-generation-queries.md「Queries (expression tree → SQL)」の Supported の一覧に無い形。文字列一致のガードは C# が評価しない枝の null のパターンを断らないので、断るのは翻訳器。修正の区切り「翻訳器」の指摘 6S2T5 の隣の行）",
                             "This expression cannot be translated to SQL"
                         )
                     )
@@ -808,7 +808,7 @@ public abstract class TranslatorParityRuntimeTestsBase
                     KeyValuePair.Create(
                         id,
                         new KnownRefusal(
-                            "受け手が System.Linq の演算子の結果の Contains は、.NET が比べ方（元の集合の比較器か既定の等値）を演算子ごとに決め、版で変わりうるので、QuickER 版の翻訳器が中身に依らず名指しして断る（修正の区切り「翻訳器」・指摘 5S2T5。docs/code-generation.md の Contains の段落）",
+                            "受け手が System.Linq の演算子の結果の Contains は、.NET が比べ方（元の集合の比較器か既定の等値）を演算子ごとに決め、版で変わりうるので、QuickER 版の翻訳器が中身に依らず名指しして断る（修正の区切り「翻訳器」・指摘 5S2T5。docs/code-generation-queries.md の Contains の段落）",
                             "the result of a LINQ operator"
                         )
                     )
@@ -819,7 +819,7 @@ public abstract class TranslatorParityRuntimeTestsBase
                     KeyValuePair.Create(
                         id,
                         new KnownRefusal(
-                            "値の順で比べる型でない既定の順序の比較器（Comparer<object>.Default・利用者と生成の値オブジェクトの CompareTo）は、比べ方が値の型の実装で決まり SQL で走らせられないので、QuickER 版の翻訳器が比較器を名指しして断る（修正の区切り「翻訳器」・指摘 5XTB3。docs/code-generation.md の比較器の段落）",
+                            "値の順で比べる型でない既定の順序の比較器（Comparer<object>.Default・利用者と生成の値オブジェクトの CompareTo）は、比べ方が値の型の実装で決まり SQL で走らせられないので、QuickER 版の翻訳器が比較器を名指しして断る（修正の区切り「翻訳器」・指摘 5XTB3。docs/code-generation-queries.md の比較器の段落）",
                             "cannot be translated to SQL: the comparer decides"
                         )
                     )
@@ -830,7 +830,7 @@ public abstract class TranslatorParityRuntimeTestsBase
                     KeyValuePair.Create(
                         id,
                         new KnownRefusal(
-                            "カルチャの StringComparison（CurrentCulture・InvariantCulture とその IgnoreCase）の Equals は、カルチャの規則（ソフトハイフンを無視・合成と分解を等しいとみなす）に DB の照合順序が従わないので、QuickER 版の翻訳器が比べ方を名指しして断る（修正の区切り「翻訳器」・指摘 5S2T10。docs/code-generation.md「Letter case, whitespace, and date parts」）",
+                            "カルチャの StringComparison（CurrentCulture・InvariantCulture とその IgnoreCase）の Equals は、カルチャの規則（ソフトハイフンを無視・合成と分解を等しいとみなす）に DB の照合順序が従わないので、QuickER 版の翻訳器が比べ方を名指しして断る（修正の区切り「翻訳器」・指摘 5S2T10。docs/code-generation-queries.md「Letter case, whitespace, and date parts」）",
                             "the culture's rules decide"
                         )
                     )
@@ -841,7 +841,7 @@ public abstract class TranslatorParityRuntimeTestsBase
 
     /// <summary>値オブジェクトに手書きした演算子の行を断る理由（5XTA1・5XTA2・6S2T2）</summary>
     private const string UserValueObjectOperator =
-        "値オブジェクトに手書きした演算子（== ・ != ・内包型との順序の演算子）は SQL で走らせられない利用者のコードなので、QuickER 版の翻訳器が演算子を名指しして断る（修正の区切り「翻訳器」・指摘 5XTA1・5XTA2・6S2T2。docs/code-generation.md「Null compensation」の利用者の演算子）";
+        "値オブジェクトに手書きした演算子（== ・ != ・内包型との順序の演算子）は SQL で走らせられない利用者のコードなので、QuickER 版の翻訳器が演算子を名指しして断る（修正の区切り「翻訳器」・指摘 5XTA1・5XTA2・6S2T2。docs/code-generation-queries.md「Null compensation」の利用者の演算子）";
 
     /// <summary>Equals を上書きした値オブジェクトと、手書きの Equals(string) を持つ値オブジェクトの行を断る理由（6S2T8・Q7・4XT4）</summary>
     private const string UserValueObjectEquals =
@@ -857,11 +857,11 @@ public abstract class TranslatorParityRuntimeTestsBase
 
     /// <summary>要素の型が object の並びの、利用者の Equals(object) を持つ要素の行を断る理由（4XT5）</summary>
     private const string UserEqualsObjectElement =
-        "要素の型が object の並びの Contains は要素の Equals(object) が答えるので、列の型と違う型の要素がその型を上書きした利用者の Equals(object) を持つと、QuickER 版の翻訳器が上書きした型を名指しして断る（修正の区切り「翻訳器」・指摘 4XT5。docs/code-generation.md「Null compensation」の要素の型が object の並び）";
+        "要素の型が object の並びの Contains は要素の Equals(object) が答えるので、列の型と違う型の要素がその型を上書きした利用者の Equals(object) を持つと、QuickER 版の翻訳器が上書きした型を名指しして断る（修正の区切り「翻訳器」・指摘 4XT5。docs/code-generation-queries.md「Null compensation」の要素の型が object の並び）";
 
     /// <summary>静的な型が object の辺を持つ == / != の行を断る理由（4XT5 の隣）</summary>
     private const string ObjectReferenceEquality =
-        "静的な型が object の辺を持つ == と != は、C# では参照の比較になる（箱に入れた値はどの行でも等しくなく、読み戻した文字列は比べる値と別のインスタンス）ので、null の定数との比較を除き、QuickER 版の翻訳器が型の種類を見ずに断る（修正の区切り「翻訳器」・指摘 4XT5 の隣。docs/code-generation.md「Null compensation」）";
+        "静的な型が object の辺を持つ == と != は、C# では参照の比較になる（箱に入れた値はどの行でも等しくなく、読み戻した文字列は比べる値と別のインスタンス）ので、null の定数との比較を除き、QuickER 版の翻訳器が型の種類を見ずに断る（修正の区切り「翻訳器」・指摘 4XT5 の隣。docs/code-generation-queries.md「Null compensation」）";
 
     /// <summary>静的な型が object の辺を持つ == / != を断る例外の文の断片</summary>
     private const string ObjectReferenceEqualityFragment =
@@ -869,7 +869,7 @@ public abstract class TranslatorParityRuntimeTestsBase
 
     /// <summary>列の側の数でない変換の行を断る理由（5S2T11・6XTB7・6S2T3）</summary>
     private const string ColumnNonNumericConversion =
-        "列の側の数でない変換（DateTime から DateTimeOffset・利用者の変換演算子）は SQL が列の値で繰り返せないので、QuickER 版の翻訳器が変換を名指しして断る（修正の区切り「翻訳器」・指摘 5S2T11・6XTB7・6S2T3。docs/code-generation.md「Letter case, whitespace, and date parts」の列の側の変換）";
+        "列の側の数でない変換（DateTime から DateTimeOffset・利用者の変換演算子）は SQL が列の値で繰り返せないので、QuickER 版の翻訳器が変換を名指しして断る（修正の区切り「翻訳器」・指摘 5S2T11・6XTB7・6S2T3。docs/code-generation-queries.md「Letter case, whitespace, and date parts」の列の側の変換）";
 
     /// <summary>
     /// 修正の区切り「翻訳器」で直した行のうち、利用者のコードが答える比較・Equals・IN・Contains と列の側の数でない変換を、QuickER 版の
@@ -1051,7 +1051,7 @@ public abstract class TranslatorParityRuntimeTestsBase
         };
 
     private const string NegatedCompositeCondition =
-        "docs/code-generation.md「Null compensation」の Known limitation（否定を比較の中へ押し下げるのは、否定が比較の直上にあるときだけ）。"
+        "docs/code-generation-queries.md「Null compensation」の Known limitation（否定を比較の中へ押し下げるのは、否定が比較の直上にあるときだけ）。"
         + "!(a > b && c) は個々の比較を補った上で NOT (...) で包むので、中の比較が NULL で UNKNOWN になった行を NOT (UNKNOWN) が落とす（C# の持ち上げた比較は偽で、その否定は真）";
 
     /// <summary>
@@ -1077,7 +1077,7 @@ public abstract class TranslatorParityRuntimeTestsBase
             KeyValuePair.Create(
                 "ordering-cast-only-key",
                 new KnownRefusal(
-                    "並びのキーの列の側の値を変える変換（double の列の long への変換）は、C# が小数を落とし SQL が落とさないので、QuickER 版の翻訳器が変換を名指しして断る（docs/code-generation.md「Letter case, whitespace, and date parts」の Known limitation・台帳 tl1）",
+                    "並びのキーの列の側の値を変える変換（double の列の long への変換）は、C# が小数を落とし SQL が落とさないので、QuickER 版の翻訳器が変換を名指しして断る（docs/code-generation-queries.md「Letter case, whitespace, and date parts」の Known limitation・台帳 tl1）",
                     "can change the column's value"
                 )
             ),
@@ -1114,7 +1114,7 @@ public abstract class TranslatorParityRuntimeTestsBase
 
     /// <summary>列を読む条件式を比べる値・Contains の項目に持つ述語の断りの理由</summary>
     private const string ConditionalValue =
-        "列を読む条件式（probe_id == 3m ? 1 : 0）は QuickER 版の翻訳器が翻訳できない式で、比べる値・Contains の項目の位置に列を置けないので断る（docs/code-generation.md「Queries (expression tree → SQL)」・台帳 ha4）";
+        "列を読む条件式（probe_id == 3m ? 1 : 0）は QuickER 版の翻訳器が翻訳できない式で、比べる値・Contains の項目の位置に列を置けないので断る（docs/code-generation-queries.md「Queries (expression tree → SQL)」・台帳 ha4）";
 
     /// <summary>
     /// 述語の表（<see cref="TranslatorParityPredicateRows"/>）の 1 行が、C# と同じ行を返すことを検証する

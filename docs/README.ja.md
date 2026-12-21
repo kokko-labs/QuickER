@@ -24,11 +24,17 @@
 
 ## コードを生成する
 
-- [生成コードの使い方](code-generation.ja.md)：生成された C# のリファレンス。
-  エンティティ、EditModel、リポジトリ、クエリ、DB が値を作る列、値オブジェクト、EF Core モード、リモートサービス、双方向同期、層別出力、生成ファイルのヘッダーと、それぞれを有効にするオプション。
-  最大のドキュメントです。
-  冒頭の目次が節を 6 つの群に分けています。
-  基本の群を通読し、残りは使う機能の節だけを引いてください。
+- [生成コードの使い方](code-generation.ja.md)：生成された C# のリファレンスで、次のページに分かれています。
+  この入口のページは、生成されるもの、出力の形を変えるオプション、生成ファイルのヘッダー、既存コードベースとの共存を扱います。
+  目次がほかのページの節をすべて挙げています。
+  このページと、保存、Repository とクエリのページを通読し、残りは使う機能のページだけを引いてください。
+  - [保存：EditModel・グラフ保存・フック・事前チェック](code-generation-saving.ja.md)：EditModel の保存ワークフロー、グラフ保存、Save フック、重複と参照の事前チェック。
+  - [Repository とクエリ](code-generation-queries.ja.md)：QuickER 版 Repository、式木から変換するクエリ、グラフ取得、生 SQL。
+  - [バックエンド](code-generation-backends.ja.md)：EF Core モード、テスト用インメモリ Repository、マルチターゲット Repository、デスクトップアプリで接続先を切り替える方法。
+  - [DB が値を作る列とバイナリ列](code-generation-columns.ja.md)：rowversion 列・計算列・採番列、トリガーのある表、無制限バイナリ列の除外。
+  - [値オブジェクトと拡張](code-generation-extending.ja.md)：値オブジェクト、partial 拡張点、生成される基底クラスの拡張。
+  - [リモート](code-generation-remote.ja.md)：リモート対応インターフェイスとリモートサービス。
+  - [双方向同期](code-generation-sync.ja.md)：双方向同期の支援。
 - [CLI リファレンス（quicker）](cli.ja.md)：`quicker generate` / `scaffold` / `ddl` / `reverse` / `mcp` の各オプション、終了コード、設定ファイル `quicker.json` のキー、同梱サンプルの再生成。
 
 ## AI と連携する

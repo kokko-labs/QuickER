@@ -187,7 +187,7 @@ SQLite does not check that a foreign key's parent table exists when the table is
 MySQL keys whose parent table is not in the connected database (created with `FOREIGN_KEY_CHECKS = 0`, or left behind when the parent table was dropped that way) are treated the same way too.
 On SQLite, a key that refers to the table the import left out of two tables whose names differ only in case or surrounding spaces, or to a parent column that does not exist or that the import left out, is skipped and reported the same way.
 A table whose name contains a dot is not imported, on SQLite as on the other DBMSs, because the diagram reads the first dot of a table name as a schema qualifier (on SQLite, the name of an attached database).
-On SQLite, a table whose name starts with `quicker_sync_` (a table that the [bidirectional sync of generated code](code-generation.md#what-it-puts-where) creates in the device database) is not imported either, and no warning is shown.
+On SQLite, a table whose name starts with `quicker_sync_` (a table that the [bidirectional sync of generated code](code-generation-sync.md#what-it-puts-where) creates in the device database) is not imported either, and no warning is shown.
 Such a table therefore never shows up in the differences of a diff sync, and a sync never drops it.
 `quicker_sync_` is a prefix QuickER reserves, so a table of your own whose name starts with it is also left out of a SQLite import.
 See the import warnings below.
@@ -242,10 +242,10 @@ The notes follow the groups of the table's "In the diagram" column.
   MySQL does not allow trailing spaces, so only leading ones occur there
 - A **computed or generated column** (a SQL Server computed column, `GENERATED ALWAYS AS` on MySQL / PostgreSQL / SQLite, an Oracle virtual column) is imported as a read-only column without its expression.
   The diagram does not model expressions, so generated DDL creates an ordinary column (with a comment asking for the expression to be added by hand).
-  Generated code leaves the column out of INSERT / UPDATE (see [the code generation notes](code-generation.md#computed--generated-columns))
+  Generated code leaves the column out of INSERT / UPDATE (see [the code generation notes](code-generation-columns.md#computed--generated-columns))
 - A column with **automatic numbering that refuses given values** (SQL Server `IDENTITY`, PostgreSQL and Oracle `GENERATED ALWAYS AS IDENTITY`) is imported with a mark, as a column the database numbers, without its numbering definition (seed and increment), and is named column by column.
   The diagram does not model the numbering definition, so generated DDL creates an ordinary column (with a comment asking for the identity property to be added by hand).
-  Generated code leaves such a column out of INSERT / UPDATE unless it is part of the primary key (see [the code generation notes](code-generation.md#columns-the-database-numbers))
+  Generated code leaves such a column out of INSERT / UPDATE unless it is part of the primary key (see [the code generation notes](code-generation-columns.md#columns-the-database-numbers))
 - A **partitioned table** is imported as its parent, and the partitioning itself is not modelled.
   Generated DDL creates the table unpartitioned
 - A SQLite **primary key that allows NULL** is imported as NOT NULL, and the adjusted columns are named.
@@ -291,7 +291,7 @@ The notes follow the groups of the table's "In the diagram" column.
 - A SQL Server **temporal table** is imported as its current-data table only.
   The history table is an attachment the system maintains for it rather than an entity of its own.
   The current table's period columns (`GENERATED ALWAYS AS ROW START / END`) are values the database produces, so they are treated as computed columns, and a `HIDDEN` period column is imported the same way.
-  Generated code leaves those columns out of its writes, so inserts and updates against the current table work as they are (see [computed columns](code-generation.md#computed--generated-columns))
+  Generated code leaves those columns out of its writes, so inserts and updates against the current table work as they are (see [computed columns](code-generation-columns.md#computed--generated-columns))
 
 **Imported and kept**
 
@@ -413,7 +413,7 @@ Use it for a relationship the database does not enforce, such as one between tab
 - **Export and import formats**: the Excel definition document carries the flag, while DBML and Mermaid write a logical constraint as a real one (see [Import and export](import-export.md#information-each-format-carries))
 - **C# code generation** generates a logical constraint like a real one and marks it in the attributes, so only the application checks it (see [Logical constraints](code-generation.md#logical-constraints) in the code generation guide)
 
-Whether graph save follows a relationship is a separate setting of the relationship, "Exclude from graph save (load with Include only)", which changes only the generated C# code and nothing in the database (see [Children the graph save does not follow](code-generation.md#children-the-graph-save-does-not-follow)).
+Whether graph save follows a relationship is a separate setting of the relationship, "Exclude from graph save (load with Include only)", which changes only the generated C# code and nothing in the database (see [Children the graph save does not follow](code-generation-saving.md#children-the-graph-save-does-not-follow)).
 
 ## Diff sync (diagram → DB)
 
@@ -990,7 +990,7 @@ A column marked ✅ is converted (a column already in the target's dialect stays
 - PostgreSQL's `numeric` cannot declare a scale without a precision, and a bare `numeric` would drop the scale
 - On SQLite, SQL Server's `rowversion` / `timestamp` loses its NOT NULL, because SQLite assigns nothing, so a locally created row has no version until a sync writes one.
   The conversion is one-way: converting that `BLOB` back to SQL Server yields `varbinary(max)`, not a row version.
-  See [Multi-target repositories](code-generation.md#multi-target-repositories-sqlserver--sqlite) for what the column means on each side, and [Bidirectional sync support](code-generation.md#bidirectional-sync-support---generate-sync-support) for generating the code that keeps the two databases in step
+  See [Multi-target repositories](code-generation-backends.md#multi-target-repositories-sqlserver--sqlite) for what the column means on each side, and [Bidirectional sync support](code-generation-sync.md#bidirectional-sync-support---generate-sync-support) for generating the code that keeps the two databases in step
 
 ### Limits of the target dialect
 
@@ -1035,7 +1035,7 @@ A `tinyint(1)` is read as a Boolean, since that is how MySQL usually declares on
   See [Identifier length limits](#identifier-length-limits)
 - The mark of a column the database numbers (automatic numbering that refuses given values) is removed when the target dialect cannot hold such a column.
   The confirmation lists those columns, and the single Undo brings the marks back as well.
-  See [Columns the database numbers](code-generation.md#columns-the-database-numbers)
+  See [Columns the database numbers](code-generation-columns.md#columns-the-database-numbers)
 
 ## DDL generation
 

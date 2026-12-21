@@ -2,7 +2,7 @@ namespace QuickER.Tests.TestSupport.Guards;
 
 /// <summary>規則の自己検査の表：テストが書く「既知の乖離」と「保守側」の名指し</summary>
 /// <remarks>
-/// 名指しの判定は本物の docs と台帳を読むので、正しい名指しには実在する見出し（<c>docs/code-generation.ja.md</c> の「NULL の補償」）と
+/// 名指しの判定は本物の docs と台帳を読むので、正しい名指しには実在する見出し（<c>docs/code-generation-queries.ja.md</c> の「NULL の補償」）と
 /// 台帳の Accepted（項目 4a8 の照らす範囲に入れない名前 Http）を使う。架空の見出しは語を分けて実行時につなぐ。
 /// このファイルは規則の範囲から外してある（拾う形を合成のソースとして書くため）。
 /// </remarks>
@@ -23,14 +23,14 @@ internal static partial class SourceRuleProbes
                         "Probe.cs",
                         "// 既知の乖離：名指しなし\n"
                             + "internal static class Probe\n{\n"
-                            + "    // 既知の割り切り（docs/code-generation.ja.md「NULL の補償」）\n"
+                            + "    // 既知の割り切り（docs/code-generation-queries.ja.md「NULL の補償」）\n"
                             + "    private const int A = 1;\n\n"
                             + "    /// <summary>見出し</summary>\n"
                             + "    /// <remarks>既知の制限（<c>docs/code-generation.ja.md</c>「"
                             + FictitiousHeading
                             + "」）</remarks>\n"
                             + "    private const int B = 1;\n\n"
-                            + "    // known limitation: docs/code-generation.ja.md「既知の制限」\n"
+                            + "    // known limitation: docs/import-export.ja.md「Excel 定義書（.xlsx）」\n"
                             + "    private const int C = 1;\n\n"
                             + "    // Known divergence: docs/code-generation.ja.md「生成される型の名前」\n"
                             + "    private const int D = 1;\n\n"
@@ -39,10 +39,10 @@ internal static partial class SourceRuleProbes
                             + "    // 既知の制限（ledger:ha4/column-type/money）\n"
                             + "    private const int F = 1;\n\n"
                             + "    // 既知の乖離の文が続き、\n"
-                            + "    // 名指しは次の行（`docs/code-generation.ja.md`「NULL の補償」）\n"
+                            + "    // 名指しは次の行（`docs/code-generation-queries.ja.md`「NULL の補償」）\n"
                             + "    private const int G = 1;\n\n"
                             + "    private const string H = \"既知の\" + \"乖離の文\";\n"
-                            + "    private const string I = \"既知の割り切り \" + (\"docs/code-generation.ja.md「NULL の補償」\");\n"
+                            + "    private const string I = \"既知の割り切り \" + (\"docs/code-generation-queries.ja.md「NULL の補償」\");\n"
                             + "    private static string J(int x) => $\"{x} known divergence\";\n}\n",
                         "既知の乖離 に名指しが無い",
                         "既知の制限 に名指しが無い",

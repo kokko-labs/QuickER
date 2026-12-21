@@ -150,6 +150,62 @@ internal static class TranslatorParityBindingRowsNotGenerated
         )
     );
 
+    /// <summary>
+    /// QuickER 版・インメモリ・リモートのクライアントの ExecuteUpdate の経路を作らない形の根拠の範囲（値の束縛の全体の成り立つ点の全部を、確かめた箱で覆う）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// QuickER 版（ADO の SQL Server・SQLite）とインメモリ × 生成：生成の Repository は ExecuteUpdate を持たない。
+    /// ADO の箱にドライバの接続のオプションも入れるのは、API が無いことは接続の設定に依らないからである。
+    /// </para>
+    /// <para>
+    /// リモート × 生成：生成のリモートのクライアントの契約と実装（<c>IRemoteRepositoryCore</c>・<c>IRemoteRepository</c>・<c>HttpRemoteRepository*</c>）は
+    /// ExecuteUpdate を持たず、ExecuteUpdate を出すテンプレートは <c>_08_EfCore.scriban</c> だけである。
+    /// </para>
+    /// <para>
+    /// 書き手が利用者のコード：利用者が partial で足すメソッドは、生成の Repository の経路でも翻訳器の経路でもなく、この網が比べる対象の外である。
+    /// </para>
+    /// <para>
+    /// EF Core 版の 5 方言：ExecuteUpdate の経路は QuickErDbContext にあり、EF Core 版の派生がこの経路を流す（主張は「EF Core 版にだけある」なので、
+    /// そこでも成り立つことを確かめた）。
+    /// </para>
+    /// </remarks>
+    private static readonly EvidenceScope QuickErExecuteUpdateScope = EvidenceScope.All(
+        ScopeBox.Of(
+            ("target", ["AdoSqlServer", "AdoSqlite"]),
+            ("writer", ["generated", "user-code"]),
+            ("config", ["product-default", "driver-connection-option"])
+        ),
+        ScopeBox.Of(
+            ("target", ["InMemory"]),
+            ("writer", ["generated", "user-code"]),
+            ("config", ["product-default"])
+        ),
+        ScopeBox.Of(
+            (
+                "target",
+                [
+                    "EfCoreSqlServer",
+                    "EfCoreSqlite",
+                    "EfCorePostgreSql",
+                    "EfCoreMySql",
+                    "EfCoreOracle",
+                    "Remote",
+                ]
+            ),
+            ("writer", ["generated", "user-code"]),
+            (
+                "config",
+                [
+                    "product-default",
+                    "ef-core-version-default",
+                    "ef-core-provider-option",
+                    "driver-connection-option",
+                ]
+            )
+        )
+    );
+
     /// <summary>EF Core の SQL Server の bigint の列の縮める変換と単一の値の等値を結果で表明しない形の Id</summary>
     public const string SqlServerNarrowingCastEqualityId =
         "efcore-sqlserver-narrowing-cast-equality-plan-dependent";
@@ -205,13 +261,14 @@ internal static class TranslatorParityBindingRowsNotGenerated
                 NotGenerated
                     .Accepted(
                         "quicker-execute-update",
-                        "QuickER 版とインメモリの ExecuteUpdate の経路",
-                        "QuickER 版とインメモリの Repository は ExecuteUpdate を持たない（docs/code-generation.md の EF Core モードの節：The generated repositories do not expose ExecuteUpdate）。ExecuteUpdate の経路は EF Core 版の QuickErDbContext にだけあり、EF Core 版の派生だけが流す",
+                        "QuickER 版・インメモリ・リモートのクライアントの ExecuteUpdate の経路",
+                        "QuickER 版・インメモリの Repository とリモートのクライアントは ExecuteUpdate を持たない（docs/code-generation-backends.md の EF Core モードの節：The generated repositories do not expose ExecuteUpdate）。ExecuteUpdate の経路は EF Core 版の QuickErDbContext にだけあり、EF Core 版の派生だけが流す",
                         NotGenerated.Unguarded
                     )
                     .WithoutCell(
-                        "QuickER 版とインメモリの Repository は ExecuteUpdate を持たないので、担当のセルにこの経路が無い"
-                    ),
+                        "QuickER 版・インメモリの Repository とリモートのクライアントは ExecuteUpdate を持たないので、担当のセルにこの経路が無い"
+                    )
+                    .Within(QuickErExecuteUpdateScope),
                 NotGenerated
                     .Accepted(
                         "json-collection-outside-efcore",

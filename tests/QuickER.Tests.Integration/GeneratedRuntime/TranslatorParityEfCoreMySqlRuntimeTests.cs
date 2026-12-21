@@ -28,7 +28,7 @@ public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixtur
     /// <summary>EF Core（MySQL）の答えが C# と割れると分かっている行と、その理由</summary>
     /// <remarks>
     /// MySQL の <c>datetime</c>・<c>time</c> はマイクロ秒までしか持たず、ドライバはそれより細かい値をマイクロ秒へ切り詰めて送る
-    /// （docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）。
+    /// （docs/code-generation-queries.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）。
     /// </remarks>
     private static readonly IReadOnlyDictionary<string, string> KnownRows = new Dictionary<
         string,
@@ -69,10 +69,10 @@ public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixtur
     private const string OrderingValueChangingCast =
         "EF Core の MySQL のプロバイダは並びのキーの列の側の値を変える変換（(int) の切り捨て）を SQL に書かず、変換の前の式で並べるので、C# の変換で同じキーになり ThenBy で並ぶ行の順が割れる（指摘 "
         + TranslatorParityBindingKnownFailures.EfCoreNarrowingColumnCastFinding
-        + "・Pending・きっかけ待ち。docs/code-generation.md「Letter case, whitespace, and date parts」の EF Core 版の Known limitation に、列は変換せずに値の側を変換する回避を書いた）";
+        + "・Pending・きっかけ待ち。docs/code-generation-queries.md「Letter case, whitespace, and date parts」の EF Core 版の Known limitation に、列は変換せずに値の側を変換する回避を書いた）";
 
     private const string SubMicrosecond =
-        "MySQL の datetime・time はマイクロ秒までしか持たず、ドライバが 1 マイクロ秒より細かい値を切り詰めて比べる（docs/code-generation.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）";
+        "MySQL の datetime・time はマイクロ秒までしか持たず、ドライバが 1 マイクロ秒より細かい値を切り詰めて比べる（docs/code-generation-queries.ja.md「大文字小文字・空白・日付部品」の既知の割り切り）";
 
     /// <summary>生成物の列の型が違うので流せない行と、その理由</summary>
     private static readonly IReadOnlyDictionary<string, string> NotApplicableRows = new[]

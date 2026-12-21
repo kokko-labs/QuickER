@@ -521,7 +521,7 @@ public class SqlServerQueryParameterInterceptorTests
             ),
             // ---- null を含む並びを DbContext へ直接書いた形：EF Core は null を外した並びを WITH の無い OPENJSON で送り、インターセプターは
             //      列の型を読めないので要素を変えない（Query() の条件は実行器の SqlServerParameterListNulls が先に null を外す。直接の入口の既知の割り切りは
-            //      docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」） ----
+            //      docs/code-generation-backends.md「EF Core mode (GenerateEfCoreRepositories)」） ----
             ["json-money-not-in-with-null-on-dbcontext-left-unchanged"] = new(
                 Where(
                     new List<decimal?> { null, 1.23456m, 1.23m },

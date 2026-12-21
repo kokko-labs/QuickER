@@ -94,4 +94,4 @@ dotnet run --project src/QuickER.Cli -- ddl `
 
 ## 詳細ドキュメント
 
-リモートサービス生成の仕様は[リモートサービス](../../docs/code-generation.ja.md#リモートサービス--generate-remote-services)を参照してください。
+リモートサービス生成の仕様は[リモートサービス](../../docs/code-generation-remote.ja.md#リモートサービス--generate-remote-services)を参照してください。

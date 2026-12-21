@@ -792,7 +792,7 @@
 
 - 計算列かは DB の列だけで決める（`SchemaDiffService` の `computed = lcol.IsComputed`）。DB の計算列の NULL 許容は差分に出さない（`compareNullability = !computed`）。
   - 実 DB の計算列の NULL 許容は式が決める。図で NULL 許容にする逃げ道を案内しているので、比べると取込元の DB へ意味のない `ALTER COLUMN` が出る。
-  - 図でだけ計算列にした列（DB では普通の列）は、型も NULL 許容も普通の列として比べ、選べる AlterColumn にする。DDL は計算列を普通の列として作る（docs/code-generation.md）ので、図の印は DB の型・NULL 許容を変えない理由にならない。図の印でも計算列とみなすと、NULL 許容の違いが出ず、型の変更が計算列の型を変えられない方言で選べない案内になる。ガード：期待の行 `diff-diagram-only-computed-column-type-change-is-selectable`・`diff-diagram-only-computed-column-nullability-is-alter-column`・生成器の水準（必須の形 `diagram-only-computed`）。
+  - 図でだけ計算列にした列（DB では普通の列）は、型も NULL 許容も普通の列として比べ、選べる AlterColumn にする。DDL は計算列を普通の列として作る（docs/code-generation-columns.md）ので、図の印は DB の型・NULL 許容を変えない理由にならない。図の印でも計算列とみなすと、NULL 許容の違いが出ず、型の変更が計算列の型を変えられない方言で選べない案内になる。ガード：期待の行 `diff-diagram-only-computed-column-type-change-is-selectable`・`diff-diagram-only-computed-column-nullability-is-alter-column`・生成器の水準（必須の形 `diagram-only-computed`）。
 - 計算列の型の差は `BuildComputedColumnTypeChange` が項目にし、項目の列は型だけを運ぶ列（`SchemaDiffService.TypeOnlyChangeColumn`＝図の列の複製で、NULL 許容の印と主キーの印を DB の列の値にそろえる）にする。同期の計画が NULL 許容化を外して型の変更だけを残す代わりの項目（`SelectionRules.ExcludeItemsRequiringUnselected`）も同じ関数を通す。
   - 壊すと：図の列そのものを載せると NOT NULL を黙って外す。NULL 許容の印だけを戻して主キーの印を図のまま残すと、図で主キーへ足した計算列の型だけを選ぶ同期で、MySQL の `MODIFY` と PostgreSQL の `SET NOT NULL` が選んでいない NOT NULL を書き、計画（`PostSyncSchema.AllowsNull`・`Refusals`）もその列を NOT NULL とみなす（夜間 46325350292 の MySQL の実 DB の種 1338）。
   - ガード：期待の行 `plan-computed-type-change-*`（網と 5 方言の実 DB。項目の列の詳細と実 DB の NULL 許容）・静的な規則 U1（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「静的な規則」）と生成器の水準 `computed-type-change-onto-key`・実 DB の表明 4。

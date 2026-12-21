@@ -128,8 +128,8 @@ public sealed class DialectDocsTableTests
             ["mysql-integers"] = ("docs/database.md", Orientation.NoDialects),
             ["connection-settings"] = ("docs/database.md", Orientation.DialectRows),
             ["csharp-types"] = ("docs/code-generation.md", Orientation.DialectRowGroups),
-            ["unbounded-binary"] = ("docs/code-generation.md", Orientation.DialectRows),
-            ["database-numbering"] = ("docs/code-generation.md", Orientation.DialectRows),
+            ["unbounded-binary"] = ("docs/code-generation-columns.md", Orientation.DialectRows),
+            ["database-numbering"] = ("docs/code-generation-columns.md", Orientation.DialectRows),
         };
 
     /// <summary>
