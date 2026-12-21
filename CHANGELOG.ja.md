@@ -6,71 +6,67 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-21
+
+このリリースの要点:
+
+- QuickER 版・EF Core 版 Repository で、トリガーのある SQL Server のテーブルへ書けるようになりました
+- EditModel に画面専用の項目を足せ、Entity と EditModel が列のインターフェイス `I{Name}Columns` を共有するようになりました
+- MCP・内蔵チャットのツールで既存のリレーションを作り直さずに変えられ、図の編集で使えなくなった名前付きクエリの Include を知らせるようになりました
+- アップグレードの前に「Breaking changes」を確認してください。移行の手順は各項目に書いてあります
+
 ### Breaking changes
 
 #### 生成コード
 
-- **`RowVersionConcurrency.UpdateSql` に引数 `inOwnTransaction` が増えました** — 自分でコミットする呼び出しは、版を読み戻す文を書き込みと同じトランザクションで包みます。自前のコードからこのメソッドを呼んでいるなら、呼び出し側がコミットするトランザクションの中では `false`、それ以外は `true` を渡します
-- **生成コードが呼ぶランタイムの `GraphSaveOrder.For` と `UnboundedBinaryColumns.PreserveUnset` の形が変わりました** — `For` は更新する行の保存先の値（`GraphSaveOrder.StoredRowsToRead` で読む）を受け取り、`PreserveUnset` は引き継いだ列を返します。生成コードを作り直せば書き直しは要らず、自前のコードから `For` を呼んでいるときだけ引数を足してください
-- **EditModel のコレクションは、すでに持っているインスタンスを足すと断るようになりました** — `Add`・`Insert`・インデクサの代入・`AddRange`・`InsertRange`・コンストラクタで、同じインスタンスが別の位置にあるか 2 回並ぶと `InvalidOperationException` になり、何も変わりません（その位置への代入し直しは通ります）。範囲の操作は並びを先に読み切るので、列挙が途中で投げたときも何も入りません
+- **ランタイムの `RowVersionConcurrency.UpdateSql`・`GraphSaveOrder.For`・`UnboundedBinaryColumns.PreserveUnset` の形が変わりました** — 生成コードを作り直せば書き直しは要りません。自前のコードから呼ぶなら、`UpdateSql` に自分でコミットするかを `inOwnTransaction` で、`For` に更新する行の保存先の値（`GraphSaveOrder.StoredRowsToRead` で読む）を渡してください
+- **EditModel のコレクションはすでに持っているインスタンスを足すと断るようになりました** — `Add`・`Insert`・インデクサ・`AddRange` などで同じインスタンスを 2 か所に入れると `InvalidOperationException` になり、何も変わりません。同じ行を 2 回入れていたコードは 1 回にしてください
 - **EditModel の `ValidateUniqueAsync` を `ValidateUniquenessAsync` に改名しました** — EditModel・`EditModelCollection<T>` の拡張・`IEditModelRepositoryChecks<TRepository>` の 3 つで、古い名前は残していません。呼び出しを新しい名前に書き換えてください
-- **テーブル `sync_binary`・`sync_binaries` で生成が止まるようになりました** — 列のインターフェイスの名前 `ISyncBinaryColumns` が同期の支援の型と同じになるので、オプションに依らず止まります（列のプロパティ名がテーブルの `I{Name}Columns` と同じになる列も同じです）。テーブルか列の名前を変えてください
+- **テーブル `sync_binary`・`sync_binaries` で生成が止まるようになりました** — 列のプロパティ名がそのテーブルの `I{Name}Columns` と同じになる列でも止まり、どちらもオプションに依りません。テーブルか列の名前を変えてください
 
 ### Added
 
 #### 生成コード
 
-- **EditModel の `OnPropertyChanged` と `SetProperty` は名前を省けるようになりました** — 名前の引数に `CallerMemberName` を付けたので、partial の EditModel へ足すプロパティは名前を書かずに呼べ、呼んだプロパティの名前で通知します
-- **EditModel に画面専用の項目を足せるようになりました** — partial フック `CollectViewOnlyColumns` で足した列の無い入力は、必須のチェック・`RevertInput`・行の編集に加わり、Mapper の読み込みと保存の読み戻しは値・入力・エラーを残します。戻すときは `RevertInput` を呼ぶかプロパティを書きます
-- **EditModel の入力の setter を 1 行で書けるようになりました** — `SetTextInput`・`SetParsedInput<TValue>`・`SetBinaryInput` と値オブジェクトの 3 つが、生成の setter と同じく入力を受け取って変換し確定します（画面専用の項目・手書きの EditModel 向け）
-- **テーブルごとに読み取り専用のインターフェイス `I{Name}Columns` が出るようになりました** — EditModel を生成するとき Entity と EditModel の両方が実装するので、列に対して 1 回書いた規則を保存先の行と画面の両方へ渡せます
-- **コード生成の docs で、生成される基底クラスをクラス図で示すようにしました** — 値オブジェクト、Entity と EditModel と Mapper、Repository の継承と実装を、文字の木に代えて Mermaid の図で描きます。図の矢印と名前は、テストがランタイムと生成コードの型と照らします
+- **EditModel に画面専用の項目を足し、partial のプロパティを短く書けるようになりました** — partial フック `CollectViewOnlyColumns` で足した列の無い項目は、必須のチェック・`RevertInput`・行の編集に加わり、読み込みと保存で値を失いません。setter は `SetTextInput` などで 1 行で書け、`OnPropertyChanged`・`SetProperty` は名前を省けます
+- **テーブルごとに読み取り専用のインターフェイス `I{Name}Columns` が出るようになりました** — EditModel を生成するとき Entity と EditModel の両方が実装するので、列に対して 1 回書いた規則を保存先の行と画面の両方で使えます
 
 #### 図の編集
 
-- **図の編集で使えなくなった名前付きクエリの Include を知らせるようになりました** — リレーションの削除・種別の変更・主キーの変更などで辿れなくなった Include を、GUI はステータスバーで、MCP と内蔵チャットのツールは応答の注意文でクエリごとに名指しします。クエリは書き換えません
+- **図の編集で使えなくなった名前付きクエリの Include を知らせるようになりました** — リレーションの削除・種別の変更・主キーの変更などで辿れなくなった Include を、GUI はステータスバーで、MCP と内蔵チャットのツールは応答でクエリごとに名指しします。クエリは書き換えません
 
 #### AI チャット・MCP
 
-- **ツール `set_relationship_property` で既存のリレーションを変えられるようになりました** — 種別・列ペア・参照アクション・2 つの印・制約名のうち渡したものだけを `add_relationship` と同じ検査で変え、GUI では 1 回の Undo で戻ります。列ペアが外れたときの案内も、作り直しでなくこのツールを勧めます
-- **`add_relationship` で ON DELETE・ON UPDATE を指定できるようになりました** — 引数 `on_delete`・`on_update` で渡し、省くと NO ACTION です
+- **ツールでリレーションを作り直さずに変え、参照アクションを指定できるようになりました** — `set_relationship_property` は種別・列ペア・参照アクション・2 つの印・制約名のうち渡したものだけを変え、GUI では 1 回の Undo で戻ります。`add_relationship` は `on_delete`・`on_update` を受け取り、`get_diagram_summary` は NO ACTION でない参照アクションを書きます
 
 #### 双方向同期
 
-- **同期するテーブルの利用者のトリガーが、エンジンの書き込みを見分けられるようになりました** — `quicker_sync_state` の列 `applying` は、同期・洗い替えの適用と `WriteUntrackedAsync` の間だけ 1 になる契約です。`WHEN (SELECT applying FROM quicker_sync_state) = 0` で端末の書き込みにだけ動かせます
+- **同期するテーブルの利用者のトリガーが、エンジンの書き込みを見分けられるようになりました** — `quicker_sync_state` の列 `applying` は、同期・洗い替えの適用と `WriteUntrackedAsync` の間だけ 1 になります。トリガーに `WHEN (SELECT applying FROM quicker_sync_state) = 0` を付けると、端末の書き込みにだけ動きます
 
 ### Changed
 
 #### 生成コード
 
-- **SQL Server の `BulkInsertAsync` が挿入のトリガーを動かすようになりました** — SqlBulkCopy に `FireTriggers` を付け、`InsertAsync` と同じくトリガーが動きます。トリガーは行ごとでなく一括の 1 回の文に対して 1 回動きます
-- **一意な値を取る行の Save フックが、手放す行のフックの後に走るようになりました** — グラフ保存で、新しい行か更新する行が、その行が取る一意な値を手放す更新する行より前に来ると、その行の Before と After のフックは手放す行のフックの後に走ります。今の順で通る保存の順は変わりません
-
-#### AI チャット・MCP
-
-- **`get_diagram_summary` が NO ACTION でない参照アクションを書くようになりました** — リレーションの行の列ペアの後ろに `, on delete CASCADE`・`, on update SET NULL` のように続けます
+- **SQL Server の `BulkInsertAsync` が挿入のトリガーを動かすようになりました** — `InsertAsync` と同じくトリガーが動きます。トリガーは行ごとでなく、一括の文 1 つに対して 1 回動きます
 
 #### ドキュメント
 
-- **コード生成の説明書を、入口のページと話題ごとの 7 ページに分けました** — `docs/code-generation.ja.md` は案内と共通の節を持ち、残りの節は `docs/code-generation-{saving,queries,backends,columns,extending,remote,sync}.ja.md` へ移りました。生成する API リファレンスとコードのコメントの中のリンクも移った先を指します
+- **コード生成の説明書を入口のページと話題ごとの 7 ページに分け、生成される基底クラスをクラス図で示すようにしました** — 入口の `docs/code-generation.ja.md` に残した案内から、`docs/code-generation-{saving,queries,backends,columns,extending,remote,sync}.ja.md` へ移った節を辿れます。生成する API リファレンスとコードのコメントのリンクも移った先を指します
 
 ### Fixed
 
 #### 生成コード
 
-- **トリガーのある SQL Server のテーブルへ QuickER 版 Repository で書けるようになりました** — 版を `OUTPUT` 句でなく同じトランザクションの SELECT で読み戻し、影響行数を `@@ROWCOUNT` で読むので、Msg 334 で断られず、トリガーの書いた行を件数に数えません
-- **トリガーのある SQL Server のテーブルへ EF Core 版 Repository で書けるようになりました** — 生成 DbContext は `OUTPUT` 句を使わず、一括削除・一括更新の件数は `SqlServerRowCountInterceptor` が `@@ROWCOUNT` で読みます。`AddGeneratedEfCoreRepositories` を通さない構成では、このインターセプターも足します
-- **EditModel の親参照のプロパティが変更を通知するようになりました** — 同じ EditModel へ別の親を読み直すと、結んだ表示が古い親のまま残っていました。違う親の EditModel が入ると通知し、同じインスタンスなら通知しません
-- **グラフ保存は一意な値を手放す行を、その値を取る行より先に書くようになりました** — 新しい行か更新する行を、その行が取る一意な値（代替キーを含む）を手放す更新する行より前に渡すと、QuickER 版 Repository では DB が断っていました。どの実装先も手放す行を先に書き、鎖になる形と、取る行が手放す行の祖先の形でも通ります
-- **インメモリの Repository は、保存のフックの間にほかの書き手が書いたものを残すようになりました** — 消して同じキーで足す保存の行をその間にほかの書き手が消しても、実 DB と同じく新しい行を書き、`NotFound` で断りません。版なしと `ForceOverwrite` の公開は保存が書いた列だけを書き、その間に書かれた blob・列を古い値へ戻しません
-- **EditModel の保存の受け入れが、削除を保存した行の下の行と、組み立ての前の変換できない入力を残さず扱うようになりました** — 削除を保存した行の下で `Remove()` した行は削除の追跡から外れ、受け入れ（`AcceptSaved`・`AcceptChanges()`）で去った行は戻しても削除の対象にならず `MarkAdded()` で挿入します。組み立てのとき変換できなかった入力は、受け入れの後も変換のエラーと一緒に残ります
+- **QuickER 版・EF Core 版 Repository で、トリガーのある SQL Server のテーブルへ書けるようになりました** — これまでは書き込みが Msg 334 で断られるか、トリガーが書いた行まで件数に入っていました。`AddGeneratedEfCoreRepositories` を通さずに DbContext を組むなら、`SqlServerRowCountInterceptor` も足してください
+- **EditModel の親参照のプロパティが変更を通知するようになりました** — 同じ EditModel へ別の親を読み直すと、結んだ表示が古い親のまま残っていました
+- **グラフ保存は一意な値を手放す行を、その値を取る行より先に書くようになりました** — 取る行を先に渡すと、QuickER 版 Repository では DB が断っていました。どの実装先も手放す行を先に書き、取る行の Save フックも手放す行のフックの後に走ります
+- **インメモリの Repository は保存のフックの間にほかの書き手が書いたものを残すようになりました** — その間に消された行を消して足し直す保存は `NotFound` で断らずに新しい行を書き、版なしと `ForceOverwrite` の保存はその間に書かれた列・blob を古い値へ戻しません
+- **EditModel の保存の受け入れが、削除を保存した行の下の行と、変換できなかった入力を正しく扱うようになりました** — 削除を保存した行の下で `Remove()` した行は削除の追跡から外れ、受け入れで去った行は戻すと `MarkAdded()` で挿入できます。組み立てのとき変換できなかった入力は、受け入れの後も変換のエラーと一緒に残ります
 
 #### DB 同期・DDL
 
-- **DB 同期は、既定の名前が重なる主キーを外して名指しするようになりました** — SQL Server・PostgreSQL・Oracle で、同期が作る 2 つの主キーの `PK_{テーブル}` の名前が同じになると、重ならなくなるまで表の追加か主キーの変更を、それを前提にする変更と一緒に外します。これまではスクリプトの実行中に DB が 2 つ目の主キーを断っていました
-- **SQLite の同期は、親のキーが DB の外で登録した照合順序を使う外部キーを外して名指しするようになりました** — QuickER の接続はそうした外部キーを検査できないので、同期前に検査できた子のテーブルへ足すと同期全体がロールバックしていました。そうした外部キーを持つテーブルの追加は、テーブルごと外します
-- **MySQL・Oracle の同期は、断られるとみなす後ろの文が外したまま残す制約を名指しするようになりました** — 断られるとみなす文のうち先頭へ移せるのは 1 つだけなので、そうした文が 2 つ以上あり断られると分かっている文が無いときは、後ろの文の前で外して後ろで付け直す制約を実行確認で名指しします
-- **SQLite のテーブルの作り直しが、`{テーブル}_quicker_rebuild` という名前のテーブルのある DB で失敗しなくなりました** — 一時のテーブルの名前を QuickER が予約する前置きの `quicker_sync_rebuild_{テーブル}` にしたので、利用者のテーブルとぶつかりません。スクリプトは先にその名前の残ったテーブルを消すので、手で流して途中で失敗した同期スクリプトも次の作り直しを妨げません
+- **DB 同期は実行の途中で断られる変更と同期全体を巻き戻す変更を、さらに外すか名指しするようになりました** — SQL Server・PostgreSQL・Oracle で既定の名前 `PK_{テーブル}` が重なる主キーと、SQLite で DB の外の照合順序を使う親のキーへの外部キーを外して名指しします。MySQL・Oracle では、断られるとみなす文が 2 つ以上あるとき、外したまま残りうる制約を同期の前の実行確認で名指しします
+- **SQLite のテーブルの作り直しが `{テーブル}_quicker_rebuild` という名前のテーブルのある DB で失敗しなくなりました** — 一時のテーブルを予約の前置きの `quicker_sync_rebuild_{テーブル}` にし、途中で失敗した同期スクリプトが残したテーブルも先に消します
 
 #### AI チャット・MCP
 
@@ -1268,7 +1264,8 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 本リポジトリは混合ライセンスです。コアは MIT、AI 機能・コード生成・CLI・MCP ツール実行ホストの 8 プロジェクトは PolyForm Noncommercial 1.0.0 ＋追加許諾で、現在は商用利用を含め全員無料、基本コード生成の商用利用は恒久的に許諾されています。条文は [LICENSE-NC.md](LICENSE-NC.md)、平易な解説は [LICENSING.ja.md](LICENSING.ja.md) にあります。
 
-[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.10.0
 [0.9.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.9.0
 [0.8.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.8.0
 [0.7.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.7.0
