@@ -103,9 +103,9 @@ rowversion による楽観排他（版ガード・SaveConflictException の分�
 - QuickER 版 SQLite：非該当＝SQLite 単独の図に rowversion 列は生まれない（timestamp は日時の別名へ解決される）ため、版ガードの対象そのものが存在しない。マルチターゲットでの非対称は MultiTargetRowVersion 行が持つ
 - EF Core SQL Server：担当＝`ConcurrencyEfCoreSqlServerRuntimeTests`
 - EF Core SQLite：非該当＝SQLite 単独の図に rowversion 列は生まれない（timestamp は日時の別名へ解決される）ため、版ガードの対象そのものが存在しない。マルチターゲットでの非対称は MultiTargetRowVersion 行が持つ
-- EF Core PostgreSQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
-- EF Core MySQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
-- EF Core Oracle：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core PostgreSQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation-columns.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core MySQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation-columns.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core Oracle：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation-columns.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
 - インメモリ：担当＝`ConcurrencyInMemoryRuntimeTests`・`ConcurrencySaveConflictDetailsRuntimeTests`
 - リモート：担当＝`ConcurrencyRemoteAdoSqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`ConcurrencyRemoteInMemoryRuntimeTests`（サーバー：インメモリ）・`ConcurrencySaveConflictDetailsRuntimeTests`（サーバー：リポジトリなし）
 
@@ -117,9 +117,9 @@ EditModel の保存の受け入れ（AcceptSaved＝版・DB とフックが書�
 - QuickER 版 SQLite：非該当＝シナリオは rowversion 列の版を読み戻す形で、SQLite 単独の図に rowversion 列は生まれない。読み戻しの処理は実装先に依らない（マッパーの共通部）
 - EF Core SQL Server：担当＝`EditModelSaveEfCoreSqlServerRuntimeTests`
 - EF Core SQLite：非該当＝シナリオは rowversion 列の版を読み戻す形で、SQLite 単独の図に rowversion 列は生まれない。読み戻しの処理は実装先に依らない（マッパーの共通部）
-- EF Core PostgreSQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
-- EF Core MySQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
-- EF Core Oracle：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core PostgreSQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation-columns.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core MySQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation-columns.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core Oracle：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation-columns.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
 - インメモリ：担当＝`EditModelSaveInMemoryRuntimeTests`
 - リモート：担当＝`EditModelSaveRemoteAdoSqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`EditModelSaveRemoteInMemoryRuntimeTests`（サーバー：インメモリ）
 
@@ -131,9 +131,9 @@ EditModel の保存の受け入れ（AcceptSaved＝版・DB とフックが書�
 - QuickER 版 SQLite：非該当＝Concurrency 行と同じ理由（SQLite 単独図に rowversion 列が無い）
 - EF Core SQL Server：担当＝`ConcurrencyVoEfCoreSqlServerRuntimeTests`
 - EF Core SQLite：非該当＝Concurrency 行と同じ理由（SQLite 単独図に rowversion 列が無い）
-- EF Core PostgreSQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
-- EF Core MySQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
-- EF Core Oracle：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core PostgreSQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation-columns.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core MySQL：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation-columns.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
+- EF Core Oracle：非該当＝rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation-columns.ja.md「rowversion 列と楽観排他」）、PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない
 - インメモリ：担当＝`ConcurrencyVoInMemoryRuntimeTests`
 - リモート：担当＝`ConcurrencyVoRemoteAdoSqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`ConcurrencyVoRemoteEfCoreSqlServerRuntimeTests`（サーバー：EF Core SQL Server）・`ConcurrencyVoRemoteInMemoryRuntimeTests`（サーバー：インメモリ）
 

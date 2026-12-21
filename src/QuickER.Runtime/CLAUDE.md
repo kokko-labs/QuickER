@@ -197,7 +197,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 
 ## rowversion による楽観排他
 
-利用者向けの意味論は `docs/code-generation.md`（.ja）の「rowversion による楽観排他」節。ここには実装の骨格と、壊すと静かに回帰する判断だけを書く。
+利用者向けの意味論は `docs/code-generation-columns.md`（.ja）の「rowversion による楽観排他」節。ここには実装の骨格と、壊すと静かに回帰する判断だけを書く。
 
 - rowversion 列の有無がそのままポリシー（オプトインなし）。列があれば全バックエンドで版チェックが効き、無い図の生成物・挙動は不変。
 - `UpdateAsync` / `SaveAsync` は省略可能引数 `ConcurrencyMode`（`Optimistic` 既定 / `ForceOverwrite`＝明示的 last-write-wins）を受ける。
@@ -219,7 +219,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 
 ## Save フック
 
-利用者向けの意味論は `docs/code-generation.md`（.ja）の「Save フック」節。
+利用者向けの意味論は `docs/code-generation-saving.md`（.ja）の「Save フック」節。
 
 - グラフ保存（`SaveAsync` の単一 / 複数の 2 形態のみ）の各操作の前後に処理を差し込む機構。直接 Insert / Update / Delete と BulkInsert は素通り。オプションなし・常時生成で、未登録なら完全 no-op。
 - 契約は Core（`ISaveHook<TEntity>`＝両メソッド既定実装付き・`SaveOperation`・`ISaveHookContext`・`ISaveHookRegistry` / `ISaveHookInvoker`）。
@@ -241,7 +241,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 
 ## グラフ取得（IncludeGraph）
 
-利用者向けの意味論は `docs/code-generation.md`（.ja）の「グラフ取得（IncludeGraph）」節。
+利用者向けの意味論は `docs/code-generation-queries.md`（.ja）の「グラフ取得（IncludeGraph）」節。
 
 - `Query().IncludeGraph()` は、グラフ保存が辿るのと同じ子方向カスケード閉包を Include ツリーへ展開する、per-entity 生成の拡張メソッド（静的クラス `SqlQueryExtensions`）。契約 interface は不変・オプションなし常時生成（Repository 契約が出る構成のみ）。カスケード子を持たない葉は `=> query;` の no-op。
 - Include ツリーは「1 ナビゲーション 1 ノード」を不変条件にする。実行器は子コレクションを置換でバインドし（SQLite IncludeLoader / InMemory IncludeAttacher）、SQL Server は同名 JSON プロパティが衝突するため、同一ナビの重複ノードは先行の孫を静かに消すか実行時エラーになる。
@@ -254,7 +254,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 
 ## 拡張シム層
 
-利用者向けの拡張レシピ（マーカーへのインターフェイス注入・ルートへのメンバー追加・Repository 契約の既定実装・実装側 protected ヘルパ・拡張メソッド・モード移植性の保証・インターフェイスの線引き）は `docs/code-generation.md`（.ja）の「生成される基底クラスの拡張」節。
+利用者向けの拡張レシピ（マーカーへのインターフェイス注入・ルートへのメンバー追加・Repository 契約の既定実装・実装側 protected ヘルパ・拡張メソッド・モード移植性の保証・インターフェイスの線引き）は `docs/code-generation-extending.md`（.ja）の「生成される基底クラスの拡張」節。
 
 ### 2 層構造
 
@@ -385,7 +385,7 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
 
 ## 無制限バイナリ列の除外
 
-利用者向けの意味論は `docs/code-generation.md`（.ja）の「無制限バイナリ列の除外」節。
+利用者向けの意味論は `docs/code-generation-columns.md`（.ja）の「無制限バイナリ列の除外」節。
 `ExcludeUnboundedBinaryColumns`（CLI `--exclude-unbounded-binary-columns`・GUI チェック）は、`varbinary(max)` / `image` / 長さ宣言なし BLOB / `bytea` 等の無制限バイナリ列を、QuickER 版 Repository の SELECT / UPDATE 対象から外す。
 
 ### 判定と列集合
@@ -653,7 +653,7 @@ NULL の扱いは「C# の意味論と同じ」に揃える。揃える相手は
 
 ## 値オブジェクト
 
-利用者向けの意味論と手書きの値オブジェクトのレシピは `docs/code-generation.md`（.ja）の「値オブジェクト」の各節。
+利用者向けの意味論と手書きの値オブジェクトのレシピは `docs/code-generation-extending.md`（.ja）の「値オブジェクト」の各節。
 
 ### Create / TryCreate / Validate
 

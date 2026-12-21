@@ -1,0 +1,1051 @@
+# 保存：EditModel・グラフ保存・フック・事前チェック
+
+*[English](code-generation-saving.md) | 日本語*
+
+このページは[生成コードの使い方](code-generation.ja.md)の一部で、次の節を扱います。
+
+- [EditModel の保存ワークフロー](#editmodel-の保存ワークフロー)
+- [グラフ保存（親子まとめて 1 回で保存）](#グラフ保存親子まとめて-1-回で保存)
+- [Save フック（`ISaveHook`）](#save-フックisavehook)
+- [重複の事前チェック（`CheckUniquenessAsync`）](#重複の事前チェックcheckuniquenessasync)
+- [参照の事前チェック（`CheckReferencesAsync`）](#参照の事前チェックcheckreferencesasync)
+
+## EditModel の保存ワークフロー
+
+画面がバインドするのは EditModel、保存されるのは Entity で、その間を Mapper がつなぎます。
+往復はいつも同じ 4 ステップです。
+
+```mermaid
+sequenceDiagram
+  participant App as アプリ
+  participant UI as 画面
+  participant EM as EditModel
+  participant Map as Mapper
+  participant Repo as Repository
+  App->>Repo: 1. GetByIdAsync
+  Repo-->>App: Entity
+  App->>Map: CreateEditModel(entity)
+  Map-->>App: EditModel
+  UI->>EM: 2. BindingXxx を書く（確定値へ変換）
+  App->>EM: 3. Validate()
+  App->>Map: 4. ApplyToEntity(editModel, entity, includeRemoved: true)
+  App->>Repo: SaveAsync(entity)
+  App->>Map: AcceptSaved(editModel, entity)
+```
+
+```csharp
+var mapper = new CustomerMapper();
+
+// 1. 取得して Entity を EditModel 化する（ロードは無損失）
+var entity = await customers.GetByIdAsync(1);
+var editModel = mapper.CreateEditModel(entity!);
+
+// 2. 画面が BindingXxx 文字列を書き、そのたびに確定値へ変換される
+editModel.BindingName = "Alice";
+editModel.Orders[0].BindingAmount = "1200";
+
+// 3. グラフ全体を検証する（必須入力・変換失敗・兄弟間の重複）
+if (!editModel.Validate())
+{
+    foreach (var error in editModel.CollectErrors())
+    {
+        Console.WriteLine($"{error.Path}.{error.Property}: {error.Message}");
+    }
+
+    return;
+}
+
+// 4. 確定値を Entity へ書き戻して保存する（保存用途では includeRemoved: true を渡す）
+mapper.ApplyToEntity(editModel, entity!, includeRemoved: true);
+await customers.SaveAsync(entity!);
+
+// 保存できたので、保存の結果を EditModel へ戻す
+mapper.AcceptSaved(editModel, entity!);
+```
+
+新規行は既存 Entity へ適用するのではなく組み立てます。
+`mapper.CreateEntity(editModel, includeRemoved: true)` を使い、コレクションごとなら `CreateEntities(collection, includeRemoved: true)` を使います。
+保存の後は同じ EditModel と Entity（またはコレクションと Entity の並び）を `AcceptSaved` へ渡します。
+
+```csharp
+var newEntity = mapper.CreateEntity(newModel, includeRemoved: true);
+await customers.SaveAsync(newEntity);
+mapper.AcceptSaved(newModel, newEntity);
+
+var entities = mapper.CreateEntities(editModels, includeRemoved: true);
+await customers.SaveAsync(entities);
+mapper.AcceptSaved(editModels, entities);
+```
+
+**`AcceptSaved` は、保存の結果を EditModel へ戻します。**
+Mapper が組み立てた Entity ごとに、保存の後の状態を見ます。
+
+- 保存で書いた行は Entity の列の値を読み戻してから Unchanged にします。
+  新しい版、DB が作った値のうち実装先が Entity へ書き戻したもの、Before フックが入れた値（キーなど）が戻ります。
+  そのため次の保存は正しい行を正しい版で更新します。
+  子コレクションは作り直さないので、画面の選択は残ります。
+- 除外した無制限バイナリ列の扱いは、生成するリポジトリで変わります。
+  EF Core のリポジトリを生成しないときは、未取得として読み戻し、Entity の列も未取得の状態へ戻します。
+  どちらを次に保存しても、保存済みの blob には触れません。
+  EF Core のリポジトリは全列を読み書きするので、生成するときは EditModel が持っている blob をそのまま残し、次の EF Core の保存がそれを書きます。
+  QuickER 版のリポジトリも一緒に生成するときは、blob を持つ EditModel を QuickER 版で保存すると、更新のガードに断られます。
+  その保存の前に行を取得し直すか、生 SQL で列を書いてください。
+- Save フックが飛ばした行は、状態も値もそのまま残ります。
+  次の保存で、もう一度試します。
+- フックが飛ばした子の削除は、削除待ちのまま残ります。
+  `Remove()` した行は削除の追跡に、`MarkRemoved()` した行はコレクションに残ります。
+- 削除した行の後始末は[行の削除](#行の削除-remove-と-markremoved)のとおりです。
+  削除したルートは `Removed` のまま残ります。
+  削除した単一のカスケード子も同じです。
+- ルートの Entity からは、フックが削除を飛ばしたかが分かりません。
+  飛ばしたときは `AcceptSaved(editModel, entity, deletionSkipped)` に `deletionSkipped: true` を渡し、ルートのコレクションは `AcceptSaved(editModels, entities, deletionSkipped)` に削除を飛ばした要素を返す述語を渡してください。
+  引数を渡さなければ、どの削除も済んだとみなします。
+
+**保存の間の変更は、保留のまま残ります。**
+グラフを組み立てた後、`AcceptSaved` の前に行った編集・`MarkRemoved()`・`Remove()` は、その保存に入りません。
+保存を受け入れてもそれらは残り、次の保存が書きます。
+編集した値は読み戻しで消えず、その行は Updated になります（保存の外の編集と同じく、`ShouldMarkUpdated` が編集したどの列も外すときは Updated にしません）。
+後から打った入力のうち、今の値に変換されるものと変換できないものは消えず、変換できないものは変換のエラーと一緒に残ります。
+組み立てたときに変換できなかった入力も、変換のエラーと一緒に残ります。
+保存はそのときの値を書いており、変換した値の無い入力には負ける相手が無いためです。
+違う値に変換される入力は値に負けます。値はそのまま残り、入力はその値の表示に戻ります。
+保存のフックがその列に別の値を書いたときと、後の編集が入力を変えずに値を変えたときに起きます。
+後から印を付けた行は `Removed` のまま、後から外した行は削除の追跡に残ります。
+値を編集したかは、組み立てたときの値と違うかで、プロパティの setter と同じ比べ方で判定します。
+組み立ての後に差し替えた単一のカスケード子も、保存が書いたので受け入れます。
+組み立ての後に取り消した削除だけは例外で、保存は行を消しています。
+コレクションへ戻した行と、`MarkRemoved()` を `CancelEdit` で取り消した行は、その下の行と一緒に `Added` になり、次の保存がもう一度挿入します。
+ルート・ルートのコレクション・子のコレクション・単一のカスケード子のどれも同じで、フックが削除を飛ばしたときだけは除きます。
+
+> **既知の割り切り**：フックが削除を飛ばした単一のカスケード子は、親の Entity から飛ばしたことが分からないので、削除したものとして受け入れます。
+> その削除を組み立ての後に取り消していると、子は `Added` になり、次の保存はまだ残っている行を挿入しようとして主キーで失敗します。
+> その子の下の削除の追跡も解かれるので、その下で `Remove()` で退避していた行は `Added` になり、同じく失敗します。
+
+EditModel 自身の `AcceptChanges()` は保存を見ずに EditModel を受け入れます。
+フックが飛ばした行も含めてすべての行を Unchanged にし、何も読み戻しません。
+削除を保存したルートも、行は消えていますが、出ていくコレクションが無いので Unchanged になります。
+保存の後は `AcceptSaved` を使ってください。
+
+**EditModel をロード・受け入れ・取り外しすると、行の編集は終わります。**
+EditModel は `IEditableObject` を実装しています。
+`DataGrid` の行の編集は `BeginEdit` で値を写し、`CancelEdit` で写した値へ戻します。
+行の編集中かどうかは `IsEditing` で分かり、変わると `PropertyChanged` を上げます。
+ロード（`ApplyToEditModel`）、保存が書いた行の `AcceptSaved`、`AcceptChanges()` は、写した値がもう行を表さないので、何も戻さずに行の編集を終わらせます。
+保存した削除を取り消した行の `AcceptSaved` も、保存がその行と下の行を消しているので、それらの行の編集を同じく終わらせます。
+行をコレクションから取り外す操作（`Remove`・インデクサでの置き換え・`Clear`）も、その行の編集を終わらせます。
+`DataGrid` や `CollectionView` は行を取り外した後でその行の編集を取り消すので、終わらせないと取り消しが取り外しを元に戻してしまいます。
+その後に届く `CancelEdit` は何もしません。
+
+**EditModel へのロードは子コレクションを作り直します。**
+`mapper.ApplyToEditModel(entity, editModel)` は、それまでの子コレクションのインスタンスを新しいものへ差し替えます（`CreateEditModel` が行うロードであり、画面が手元の EditModel を再読込するときの経路でもあります）。
+したがって、古いインスタンスに紐づいたビューの状態（選択中の行など）は失われます。
+旧コレクションへのイベント購読（CollectionChanged など）も、新しいインスタンスへ張り直しが必要になります。
+そのコレクションが次の保存のために追跡していた削除も、一緒に失われます。
+再読込は「子の編集内容を破棄してよい」ときにだけ行ってください。
+
+**保存に使う結果を作るときは、必ず `includeRemoved: true` を渡してください。**
+`includeRemoved` に既定値はなく、必須引数です。
+保存用のグラフを作るのか（`true`）表示用なのか（`false`）を、呼び出しごとに明示します。
+`false` は表示用途（帳票・プレビュー）のものです。
+削除追跡中の行が結果に入らないため、そのまま保存すると削除が乗らず、ユーザーが消したはずの行が気づかないうちに残ります。
+`AcceptSaved` が受け入れるのは、最後に `includeRemoved: true` で組み立てたグラフを保存した結果です。
+表示用の組み立てはこれを変えませんが、保存用に 2 回組み立てると 2 回目が 1 回目を置き換えます。
+最後に保存用に組み立てた Entity と違う Entity を渡すと、`AcceptSaved` は何も受け入れずに `InvalidOperationException` を投げます。
+保存するグラフは 1 回だけ組み立て、保存してから受け入れてください。
+
+### 行の削除: `Remove()` と `MarkRemoved()`
+
+子行の削除には 2 つの方法があり、違いは「削除後に行がどこに居るか」だけです。
+
+| 呼び出し | 行の行き先 | 主な用途 |
+|---|---|---|
+| `collection.Remove(item)` | コレクションから外れ、削除追跡（`RemovedItems`）へ入る。行は `Removed` になる | 画面から行が消える |
+| `item.MarkRemoved()` | コレクションに残ったまま `Removed` になる | 取り消し線・グレー表示で保存まで画面に残す |
+| `collection.Clear()` | 全要素がコレクションから外れ、削除追跡は行われない。先の `Remove()` で退避されていた行は削除前の状態へ復元されて解放される | 再読込などで画面の一覧を作り直す |
+
+どちらも（`includeRemoved: true` を渡していれば）保存時に削除され、どちらも削除に使われるのはキーだけです。
+同一インスタンスを戻すと削除追跡が解除され、削除前の状態へ復元されます。
+コレクションは 1 つのインスタンスを 1 回だけ持ちます。
+すでに持っているインスタンスを足すか別の位置へ代入すると `InvalidOperationException` になって何も変わらず、要素をその要素の位置へ代入し直すことはできます。
+`AddRange`・`InsertRange`・コンストラクタは並び全体を先に確かめ、すでに持っているインスタンスか 2 回並んだインスタンスがあれば、何も入れずに断ります。
+外している間の編集は、ここでも `Clear()` でも画面での編集と同じに数え、`Unchanged` へ戻る行は `Updated` で戻るので、次の保存がその編集を書きます。
+
+`Clear()` だけは例外で、これは「削除」ではなく「表示の全消し」です。
+**保留中の削除も一緒に消えます**（先の `Remove()` で退避された行は保存へ届かなくなります）。
+追跡リストだけを捨てる実装のほうが危険で、退避された行が `Removed` のまま取り消す手段を失い、そのインスタンスを後から戻すと気づかないうちに削除対象がコレクションへ入ります。
+全行を削除したいときは、`Clear()` ではなく 1 行ずつ削除・マークしてください。
+
+削除される行が持ち込むのはキーだけです。
+そのため、**削除マークされた行は `Validate()` / `CollectErrors()` と重複検証（兄弟間・DB 照合の両方）の対象外**になります（子孫も含めて部分木ごと）。
+ユーザーが消した行の入力途中・変換不能な値・重複した値が、保存全体を止めることはありません。
+Mapper の変換も同じ規則で、削除行の未入力の非キー列は必須扱いにせずスキップします。
+エラー自体は行に登録されたまま残るため、行単位の表示（`HasErrors` / `GetErrors` ＝ `INotifyDataErrorInfo`）には出続け、行を戻せばそのまま検証へ戻ってきます。
+
+保存が確定して `mapper.AcceptSaved` か `AcceptChanges()` を呼んだあとの後始末は自動です。
+
+- `Remove()` で退避されていた行は追跡リストから解放されて部分木ごと Added に戻ります。
+  行の実体はカスケード子孫ごと消えたので、同じインスタンスを戻せばグラフ全体が新しい行の挿入になります。
+  `MarkRemoved()` した子孫はそのグラフに入らず、保存する前に削除した新しい行と同じく捨てます。
+  その子孫の下の行も同じく Added になるので、後からその子孫に `MarkAdded()` を付けると、下の行と一緒に挿入します。
+- `MarkRemoved()` でコレクションに残していた行はコレクションから外れます。
+  削除済みの行を通常行として画面に復活させないためです。
+  外れた行は `Removed` のままで、戻しても削除の対象にならず、保存する前に削除した新しい行と同じく保存に入りません。
+  `MarkAdded()` を付けると、`MarkRemoved()` した子孫を除いて、その下の行と一緒に挿入します（その行の削除が子孫の実体も消したためです）。
+- 削除を保存した行の下の削除の追跡も、その削除が下の行も一緒に消したので、同じく解かれます。
+  削除したルート・要素・単一の子の下で `Remove()` で退避されていた行は、追跡リストから解放されて部分木ごと Added に戻ります（フックがその削除を飛ばしたときは除きます）。
+
+単一のカスケード子だけは外す先がありません。
+`MarkRemoved()` した単一子は受理後も `Removed` のままナビゲーションプロパティに残ります。
+保存が確定したら、アプリ側で null を代入してください。
+放置すると、次の保存が同じ行の削除を再び試みます。
+
+**一度も保存していない新しい行を削除すると、そのまま捨てます。**
+保存先に削除する行が無いので、Mapper はその行を Entity のグラフに入れません。
+キーが未入力でもかまいません。
+保存を受け入れると、その行はコレクションから外れます。
+保存用に組み立てた後、その保存を受け入れる前に削除した新しい行は、保存が挿入しうるので、受け入れまで削除の追跡に入ります。
+保存が挿入していれば追跡に残って次の保存が削除し、挿入していなければ受け入れで捨てます。
+その保存で削除した行の下では何も挿入していないので、フックがその削除を飛ばしたときも受け入れで捨てます。
+その保存が例外で失敗したときは、行は `RemovedItems` に残り、`HasChanges` も真のままです。
+次の保存用の組み立てはその行を入れず、その保存を受け入れると捨てます。
+この形の単一のカスケード子は上と同じく `Removed` のままナビゲーションに残ります。
+行なし削除は QuickER 版 Repository では黙認、EF Core のグラフ保存では例外という既知の非対称があるため、null にしておくのが安全です。
+
+### 画面専用の項目
+
+画面には、表に列の無い入力が要ることがあります（確認の欄など）。
+partial フック `CollectViewOnlyColumns` で EditModel の列の表へ足すと、列と同じようにチェックされます。
+
+```csharp
+public sealed partial class CustomerEditModel
+{
+    private string? _confirmation;
+    private string _bindingConfirmation = string.Empty;
+
+    public string? Confirmation
+    {
+        get => _confirmation;
+        internal set => SetProperty(ref _confirmation, value);
+    }
+
+    public string BindingConfirmation
+    {
+        get => _bindingConfirmation;
+        set => SetTextInput(ref _bindingConfirmation, value);
+    }
+
+    static partial void CollectViewOnlyColumns(List<EditModelColumn<CustomerEditModel>> columns)
+    {
+        columns.Add(
+            new(
+                nameof(Confirmation),
+                nameof(BindingConfirmation),
+                IsRequired: true,
+                IsRequiredWhenAdded: false,
+                DisplayName: static () => "確認",
+                GetValue: static model => model.Confirmation,
+                SetValue: static (model, value) => model.Confirmation = (string?)value,
+                ToInput: static model => model.Confirmation ?? string.Empty,
+                SetInput: static (model, input) => model.BindingConfirmation = input,
+                GetInput: static model => model.BindingConfirmation
+            )
+        );
+    }
+}
+```
+
+フックは空のリストを受け取るので、列の後ろへ項目を足せるだけで、列を外したり並べ替えたりはできません。
+基底がフックの足した項目に `EditModelColumn.IsViewOnly` の印を付けるので、項目に印を書く必要はありません。
+表にすでにあるプロパティ名・入力のプロパティ名は `InvalidOperationException` で断ります。
+この検査は EditModel の型の初期化で走るので、例外は型を最初に使ったときに `TypeInitializationException` に包まれて出ます。
+
+画面専用の項目は、画面にかかわる次のものに加わります。
+
+- `Validate()` の必須のチェック
+- `RevertInput()`（確定値を入力へ書き戻し、入力のエラーを外す）
+- 行の編集（`BeginEdit` / `CancelEdit`）
+- 重複の値のエラー（列と同じく入力のプロパティに付く）
+
+保存先の行にかかわるものには加わりません。
+入力しても行は `Updated` にならず、参照チェックはこの項目から Entity を組まず、保存の後の読み戻しも触りません。
+Mapper もこの項目を書きません。読み込みと保存の読み戻しは、値・入力の文字列・エラーを残します。
+そのため、同じ EditModel へ別の行を読み込んでも、画面専用の項目はそのまま残ります。
+入力を確定値へ戻すには `RevertInput()` を呼び、値そのものを消すには自分のコードでプロパティを書きます。
+
+### 1 行で書ける入力の setter
+
+入力の文字列の setter は、画面専用の項目でも手書きの EditModel でも 1 行で書けます。
+どの助けも、入力を受け取って変換し、確定値を書き、変換のエラーを外すか付けます。
+値・エラーの枠・メッセージは、同じ変換の生成の setter と同じです。
+
+| 助け | 入力の変換先 |
+|---|---|
+| `SetTextInput(ref field, value)` | 文字列（空は null） |
+| `SetParsedInput<TValue>(ref field, value)` | 型自身の `TryParse` と現在のカルチャで解析した値 |
+| `SetBinaryInput(ref field, value)` | Base64 から戻したバイト列 |
+| `SetValueObjectInput<TVo>(ref field, value)` | 文字列の値オブジェクト |
+| `SetParsedValueObjectInput<TVo, TValue>(ref field, value)` | 解析できる型の値オブジェクト |
+| `SetBinaryValueObjectInput<TVo>(ref field, value)` | バイナリの値オブジェクト |
+
+値オブジェクトの助けは、値オブジェクトを生成するときと、パッケージ参照モードのときに出ます。
+入力のプロパティの名前は呼び出したメンバーの名前が既定なので、setter の中から呼んでください。
+列の表の入力のプロパティの名前に無い名前は、書く確定値が無いので、入力を保存する前に `InvalidOperationException` を投げます。
+先に表へ項目を足してください（画面専用の項目なら `CollectViewOnlyColumns` で）。
+
+解析できない入力は確定値を変えず、`EditModelMessages.ParseFailed` のメッセージを付けます。
+その型名は、組み込みの型なら C# のキーワード（`int`）、System 名前空間の型なら型名（`DateTime`）、Base64 なら `byte[]`、それ以外は完全な名前です。
+値オブジェクトが断った値は、その検証エラーをつないだものを付けます。
+
+### Entity と EditModel が共有する規則：`I{Name}Columns`
+
+EditModel を生成するとき、表ごとに Entity の名前から取った読み取り専用のインターフェイスが出ます（`CustomerEntity` から `ICustomerColumns`）。
+Entity と EditModel の両方が実装するので、列に対して 1 回書いた規則を、画面と保存先の行の両方へ渡せます。
+
+```csharp
+// 生成の Entity と同じ名前空間に置く
+public partial interface ICustomerColumns
+{
+    string Label => $"{CustomerId}:{Name}";
+}
+
+static string Describe(ICustomerColumns row) => $"{row.Label} ({row.IsActive})";
+
+// 保存先の行にも画面にも同じ規則
+Describe(entity);
+Describe(mapper.CreateEditModel(entity));
+```
+
+メンバーの型は EditModel の確定値の型で、新しい行にはまだ値が無いので、NOT NULL の列でも NULL 許容です。
+Entity は、自分のプロパティの型が違うメンバー（NOT NULL の値型の列）を明示的に実装します。
+そのメンバーは公開でなく `[Column]` も持たないので、EF Core・リモートサービスの JSON・C# リバースからは見えません。
+
+インターフェイスが並べるのは EditModel にある列です。
+ナビゲーションと画面専用の項目は持たず、EditModel が外す配列の列と `inet` の列も外します。
+`public partial` で宣言するので、自分の partial で既定の実装つきのメンバーを足せます（インターフェイス越しに呼びます）。
+置き場は Entity と同じで、`--layered-output` では domain の層です。
+
+列のプロパティ名がインターフェイスの名前と同じになる列は、メンバーが囲む型の名前を持てないので、生成が止まります。
+インターフェイスの名前が生成コードのほかの型の名前になる表も止まります（`sync_binary` と `sync_binaries` は、同期の支援が宣言する `ISyncBinaryColumns` になる）。
+
+## グラフ保存（親子まとめて 1 回で保存）
+
+```csharp
+var order = new OrderEntity { OrderId = 1000, CustomerId = 1 };
+order.OrderLines.Add(new OrderLineEntity { OrderLineId = 5000, OrderId = 1000, ProductId = 100, Quantity = 2 });
+
+order.MarkAdded(includeChildren: true);         // 保存がたどるのと同じカスケードで集約全体をマーク
+
+var result = await orders.SaveAsync(order);     // RowState に従い INSERT / UPDATE / DELETE を 1 トランザクションで実行
+```
+
+`SaveAsync` は `SaveResult` を返します。
+`Count` は保存が書いた行の数で、`Skipped` は Save フックが飛ばした操作の一覧です（[Before とスキップの意味論](#before-とスキップの意味論)を参照）。
+行が無かった削除は数えません。
+省略できる 2 つ目の引数は `SaveOptions` で、そのプロパティが保存のカスケードと、行が無いとき・並行の変更・飛ばした操作の扱いを決めます。
+プロパティは `CascadeSave` と `CascadeDelete`（どちらも既定は `true`）、`InsertWhenUpdateMissing`、`Mode`、`RequireAllOperations` です。
+`null` を渡すと `SaveOptions.Default` を使います。
+インスタンスは作った後に変わらないので、1 つをどの保存にも使えます。
+
+```csharp
+var keepChildren = new SaveOptions { CascadeDelete = false };
+await orders.SaveAsync(order, keepChildren);
+```
+
+`MarkAdded(includeChildren: true)` は、グラフ保存がたどるカスケードナビゲーションを末端までたどってマークします。
+組み立てたばかりの集約を、ノードごとに 1 回ずつ呼ばずに 1 回でマークできます（先にグラフを組み立ててからマークしてください）。
+
+カスケード形を持つのは `MarkAdded` だけです。
+グラフ全体を更新対象にすると、誰も触っていない行まで書き戻すことになります。
+グラフ全体を削除対象にするのは、グラフ保存の `SaveOptions.CascadeDelete` がルートだけで行っていることです。
+
+**保存で削除した子は親のコレクションから外れます。**
+保存が成功すると、`Removed` の子は、保存で残った親のコレクションから外れ、子自身は `Removed` のままです。
+持っていた参照からは、削除されたことが分かります。
+コレクションに残したままだと、同じグラフを次に保存したときに、もう一度削除されます。
+保存で残る親が、項目を外せないコレクション（配列や `ReadOnlyCollection<T>` など）に削除する子を持っていると、何も書く前に `InvalidOperationException` で断ります（こうした子は `List<T>` に持ってください）。
+Save フックが飛ばした子は削除されていないので、コレクションに残ります。
+単一のカスケードの子は外れるコレクションが無いので、`Removed` のままナビゲーションに残ります。
+保存が確定したら null を代入してください。
+削除したルートの子孫はサブツリーごと消えたので、そのままにします。
+どの実装先も同じで、Mapper の `AcceptSaved` が保存を受け入れたときの EditModel も同じ規則です（[行の削除](#行の削除-remove-と-markremoved)を参照）。
+
+**ナビゲーションと外部キーは一致していなければなりません。**
+グラフ保存は何かを書く前、Save フックを走らせる前に、保存する行を確かめます。
+保存する行はルートとそのカスケードの子と、`CascadeDelete` のときは削除する行の下のすべての行です。
+親のコレクションや単一のカスケードの子に持った子と、親への参照が保存の行を指す子は、外部キーにその親のキーを持っていなければなりません。
+食い違えば、行の状態に依らず（変更の無い行も）、行・ナビゲーション・両方の値を名指しした `InvalidOperationException` で断り、何も書きません。
+削除する子は確かめません。
+外部キーが未設定（null・0・空文字列か、それらを持つ値オブジェクト）の新しい子（`Added`）は、代わりに親のキーを受け取ります。
+キーを埋めるのは、親の Before の後、子の Before の直前なので、親の Save フックが決めたキーが子に届きます。
+外部キーが未設定のまま 2 つの親に持たれた子は、どちらの子か決められないので断ります。
+
+**同じ行を 2 つのインスタンスで変更すると断ります。**
+2 つの Include がそれぞれ同じ行を読んだときのように、グラフは同じ行を 2 度持つことがあります。
+そのうち 2 つのインスタンスが、行を 2 度書くことになる変更を持てば、`InvalidOperationException` で断ります。
+片方のインスタンスを削除し、同じキーのもう片方を足すのは置き換えなので、そのまま保存します。
+変更を持つインスタンスが 1 つだけなら、それを書きます（EF Core は変更の無いインスタンスを追跡しません）。
+
+**変更を持つ同じインスタンスに 2 つの道で届くと断ります。**
+同じインスタンスが保存の 2 つのコレクションに入っていることや、複数のルートの保存の一覧に 2 回渡されることがあります。
+そのインスタンス自身が変更（新しい行・更新・削除）を持てば、道ごとに行を書くことになるので、行を名指しした `InvalidOperationException` で断ります。
+EF Core モードでは、同じ行を持つ 2 つのナビゲーションをどちらも Include して読むと、この形になります（EF Core は同じ行を両方のコレクションで 1 つのインスタンスにします）。
+保存の前に、片方のコレクションからその行を外してください。
+変更の無いインスタンスに 2 度届くのは、そのまま保存します。
+ただし、その下に変更を持つ行があれば、同じく断ります（道ごとにインスタンスの下を歩き直し、その行を道の数だけ書くことになるため）。
+2 つの道がどちらもそのインスタンスを削除する（削除する 2 つの親のコレクションに入っている、など）ときも、削除を 2 回書くことになるので断ります。
+
+どの実装先もこれらを確かめ、リモートのクライアントはグラフを送る前に確かめます。
+
+**行を削除する保存は 3 段に分けて書きます。**
+行を削除しないグラフ保存はそれぞれのルートをグラフの順にたどり、新しい行と更新する行を子より先に書きます。
+行を削除する保存は次の 3 段で書きます。
+
+1. 新しい行と更新する行を、それぞれのルートをグラフの順にたどって書く
+2. 削除を、たどった順に行う（削除する行はサブツリーを子から順に削除する）
+3. 後回しにした行を、その下の行と一緒に、たどった順に書く
+
+```mermaid
+flowchart TD
+  q{"行を削除する保存か"}
+  q -- "いいえ" --> g["それぞれのルートをグラフの順にたどり、新しい行と更新する行を子より先に書く"]
+  q -- "はい" --> s1["1. 新しい行と更新する行を、それぞれのルートをグラフの順にたどって書く"]
+  s1 --> s2["2. 削除を、たどった順に行う（サブツリーは子から順に削除する）"]
+  s2 --> s3["3. 後回しにした行を、その下の行と一緒に、たどった順に書く"]
+```
+
+削除する行の下の新しい行（`Added`）は保存されたことが無いので、削除はその行に何も送りません（キーで削除すると、同じキーを持つ別の行を消しかねないため）。
+その行の Save フックは、ほかの削除する行と同じく走ります。
+
+後回しにするのは、同じ保存で削除する行がまだ持っている値を取る行です。
+削除する行の主キーか一意な値を取る新しい行と、削除する行の一意な値（主キーを除く）を取る更新する行です。
+そのため、同じ保存で削除する親から行を移すことも、削除する行の値を取ることも、行がコレクションやルートの並びのどこにあってもできます。
+文字列は大文字小文字を区別せずに比べ、null を含む値は何も取りません。
+SQLite の既定の照合順序は大文字小文字を区別するので、大文字小文字だけ違う値は DB ではぶつかりませんが、保存はその 2 行を片方が他方の値を取るものとして並べ、Save フックもその順に走らせます。
+新しい行の未設定の外部キーは、保存が行を書く前に埋めるので、ここでは親のキーとして数えます。
+親のキーを親自身の Before フックが決めるときは、保存が順を決める時点ではまだ分からないので、その部分は未設定のまま数えます。
+ただし SQL Server の一意制約は NULL を 1 つしか許さないので、同じ保存で削除する行の NULL を取る新しい行は、後回しにならず SQL Server に断られることがあります。
+キーでは、1 回の保存で行を削除し、同じキーの新しい行を足すと、どちらが先に並んでいても行が置き換わります。
+そのキーの行が無いときは、削除は何もせず、新しい行が残ります。
+EF Core のグラフ保存はこの削除を競合として報告します（[行の削除](#行の削除-remove-と-markremoved)に書いた、行なし削除の非対称）。
+EF Core のグラフ保存はこの置き換えを 1 行と数えます。
+ほかの実装先は削除と挿入の 2 行と数えます。
+段の中では行はグラフの順のままなので、新しい行を参照する行はその後に書きます。
+Save フックはどの実装先でもこの順に走り、QuickER 版とインメモリはこの順で行を書きます。
+EF Core は 1 回の `SaveChanges` の中で文の順を自分で決めます。
+同じ規則に従う仕組みは [EF Core モード](code-generation-backends.ja.md#ef-core-モードgenerateefcorerepositories) に書きました。
+2 行の一意な値を 1 回の保存で入れ替えると、DB が最初の更新で断ります。
+インメモリ Repository は受け付けます。
+保存の行が、同じ保存の更新する行が手放す一意な値（代替キー＝外部キーが参照する一意な列を含む）を取るとき、どの実装先も、どちらを先に渡しても手放す行を先に書きます。
+値を取る行は、新しい行・他者が削除した行の代わりに `InsertWhenUpdateMissing` が挿入する行・更新する行のどれでも同じです。
+手放しと取りが鎖になる形と、値を取る行がグラフで手放す行の上にある形でも同じです。
+新しい行は自分の下の行より先に書くので、自分の下の行が手放す値は取れません。
+QuickER 版 Repository はその保存を断り、EF Core 版 Repository も循環として断ります（`InvalidOperationException`）。
+手放す値を知るために、どの実装先も、同じ保存で 2 行以上を書く型の更新する行の保存先の行を読みます。
+Save フックもどの実装先でも同じ順に走るので、値を手放す行のフックが、値を取る行のフックより先に走ります。
+削除より前に書く行は削除の後ろへ移さないので、削除の後まで後回しにする行の値は取れません。
+QuickER 版 Repository はその保存を断ります。
+その値を参照する行では向きが逆になります。
+代替キーを変え、同じ保存で古い値を参照する行を別の行へ向け直すと、実装先で結果が割れます。
+QuickER 版 Repository はグラフの順に書くので、外部キーを変える行を代替キーを変える行より前に渡せば通り、後に渡せば外部キーに断られます。
+EF Core 版 Repository は変わった代替キーをほかのどの文よりも先に書くので、渡す順に依らず外部キーに断られます。
+どの実装先でもこうした値を変えるには、1 回目の保存で参照する行を別の行へ向け直し、次の保存で値を変えてください。
+どの実装先でも断られる保存（2 つの行が値を入れ替える場合など）に、他者が削除した行も含まれていると、実装先で報告する失敗が違うことがあります。
+QuickER 版 Repository はグラフの順で最初の失敗を報告するので、削除された行の `SaveConflictException` になることがあります。
+EF Core 版 Repository は変わった代替キーを先に書くので、DB の断りを報告します。
+どちらでも保存は何も書かず、断られる原因を直すまで通りません。
+
+1 回では保存できない形が 1 つあります。
+行を削除し、その行の一意な値を取る新しい行を足し、削除する行を指していた行を新しい行へ向け直す形です（親を、同じ値の新しい親に置き換えて子を移すなど）。
+外部キーが `NO ACTION` だと、新しい行を先に書けば一意制約に、元の行を先に削除すればまだそれを指している行の外部キーに断られます。
+一時的な値を挟んで、3 回の保存に分けてください。
+1 回目で新しい行を一時的な値で足して行を向け直し、2 回目で元の行を削除し、3 回目で新しい行に値を入れます。
+インメモリ Repository は外部キーを検査しないので、1 回の保存でも受け付けます（[テスト用インメモリ Repository](code-generation-backends.ja.md#テスト用インメモリ-repositorygenerateinmemoryrepositories)を参照）。
+
+### グラフ保存が辿らない子
+
+リレーションのプロパティパネルの「グラフ保存の対象にしない（Include で読むだけ）」で、リレーションをグラフ保存の対象から外せます（[ER 図の編集](er-editor.ja.md#リレーション)を参照）。
+子のナビゲーションは生成され、`Include` でも読めますが、その属性は `cascade: false` を持つので、カスケードを辿る処理はどれもそこを辿りません。
+
+- `SaveAsync` はその下の行を書きません。そこにある `Added`・`Updated`・`Removed` の子は、挿入も更新も削除もされず、結果の件数にも入りません。
+  保存が書かなかったので、子は `RowState` を保ちます。`AcceptChanges`・Mapper の `AcceptSaved`・削除した子の取り外しも、その子を変えません。
+  そのような子は、子の Repository で保存してください。
+- `IncludeGraph()` はその子を読まず、`MarkAdded(includeChildren: true)` も印を付けません。
+- グラフ保存の `SaveOptions.CascadeDelete` も `ExecuteDeleteAsync` の `cascadeDelete` も、その子を削除しません。
+  親の行を削除するか親のキーを変えたときに子がどうなるかは、DB の参照アクションが決めます。`NO ACTION` なら削除が断られて保存がロールバックし、`CASCADE` なら子が削除され、`SET NULL`・`SET DEFAULT` なら子の外部キーが書き換わります。
+  したがって `ON DELETE CASCADE` の外部キーは、DB の中で子を削除します。
+  論理の外部キーは DB に参照アクションを持たないので、子の行は古い値を持ったまま残ります。
+- そのような親を削除する前に、`CheckReferencesAsync` を呼んでください。この外部キーも論理の外部キーも数えます（[参照の事前チェック](#参照の事前チェックcheckreferencesasync)を参照）。
+
+この指定が効くのは、ナビゲーションを生成するリレーションだけです。
+多対多のリレーションはナビゲーションを生成しないので、指定しても何も変わらず、生成も何も報告しません。
+
+EditModel には、外したナビゲーションを生成しません。理由は 2 つです。
+EditModel は画面の 1 つの保存単位を写すものなので、保存が書かない子をそこで編集できるように見せてはいけません。
+読み取り専用の写しを足すと、編集できる EditModel に見える生成コードが増え、Mapper の変更の追跡と `AcceptSaved` が 3 種類目のナビゲーションを扱うことになります。
+そのような子は、`Include` の後にエンティティのナビゲーションで読んでください。
+
+同じ理由で、外したリレーションの親は、子の EditModel の `ParentModel` になりません。
+具象 EditModel の型付きの `ParentModel` は、グラフ保存でその行を所有する親だけを数えます。
+1 つの請求書に属し、外したリレーションで税区分も参照する明細は、請求書の EditModel の型の `ParentModel` を持ちます。
+親へのリレーションが外したものだけの EditModel は、型付きの `ParentModel` を持ちません。
+
+## Save フック（ISaveHook）
+
+グラフ保存（`SaveAsync`）の各操作の、前後に処理を差し込む仕組みです。
+主な用途は、前処理で状態を見て 1 件だけスキップすることと、後処理で同一トランザクション内へファイルデータを登録すること（Save と blob 書き込みのアトミック性）です。
+フックは常時生成され、1 つも登録しなければ完全に no-op です。
+
+`ISaveHook<TEntity>` を実装して DI に登録します。
+両メソッドとも既定実装を持つため、必要な方だけ書けます。
+
+```csharp
+public sealed class DocumentSaveHook : ISaveHook<DocumentEntity>
+{
+    // 操作の直前。SaveHookDecision.Skip を返すとその 1 件だけをスキップする（既定は続ける）
+    public Task<SaveHookDecision> BeforeSaveAsync(
+        DocumentEntity entity, SaveOperation operation, CancellationToken ct = default)
+    {
+        // 例: 承認済みの文書だけ削除を許す（それ以外の削除はスキップ）
+        if (operation == SaveOperation.Delete && !entity.IsApproved)
+            return Task.FromResult(SaveHookDecision.Skip("The document is not approved."));
+
+        return Task.FromResult(SaveHookDecision.Proceed);
+    }
+
+    // 操作の直後・コミット前。context は同一トランザクションに参加する
+    public async Task AfterSaveAsync(
+        DocumentEntity entity, SaveOperation operation, ISaveHookContext context,
+        CancellationToken ct = default)
+    {
+        if (operation == SaveOperation.Insert)
+        {
+            // 除外列（blob）へストリーミング書き込み（Save と同一トランザクション＝アトミック）
+            await context.WriteBinaryColumnFromFileAsync(
+                nameof(DocumentEntity.Payload), entity.DocumentId, "/tmp/upload.bin", ct);
+            // 生 SQL で監査行を残す（これも同一トランザクション）
+            await context.ExecuteSqlAsync(
+                "INSERT INTO audit (note) VALUES (@note)", new { note = $"created {entity.DocumentId}" }, ct);
+        }
+    }
+}
+```
+
+```csharp
+// DI 登録（Singleton / Scoped どちらでも可。フックが Scoped サービスを使うなら Scoped）
+services.AddSingleton<ISaveHook<DocumentEntity>, DocumentSaveHook>();
+
+// 対象のエンティティ型をインスタンス自身から導く登録もできる。実装している ISaveHook<TEntity> すべてに
+// 登録するため、複数テーブルを 1 つのフックで賄う場合も型ごとの行を書かずに済む
+services.AddSaveHook(new AuditSaveHook());
+```
+
+DI コンテナを使わない場合は、`SaveHookRegistry` を組み立ててリポジトリのコンストラクタへ渡します。
+フックは追加順に発火し、DI 版のレジストリと同じ挙動です。
+
+```csharp
+var hooks = new SaveHookRegistry()
+    .Add<DocumentEntity>(new DocumentSaveHook())
+    .Add<OrderEntity>(new OrderSaveHook());
+
+var documents = new DocumentRepository(connectionFactory, hooks);
+```
+
+レジストリの組み立てはスレッドセーフではありません（リポジトリへ渡す前に全フックを追加してください）。
+渡した後の解決は読み取り専用です。
+
+同じエンティティ型に複数のフックを登録できます。
+Before は登録順に呼ばれ、最初に `SaveHookDecision.Skip` を返した時点で短絡します（残りの Before は呼ばれず、その行はスキップ）。
+After も登録順に呼ばれます。
+Before / After が投げた例外はそのまま伝播し、Save 全体がロールバックします。
+実トランザクションを持つ実装先はトランザクションで巻き戻し、インメモリはそもそも書き込みを公開していません（後述）。
+
+**対象は `SaveAsync`（単一・複数の両形態）だけです。**
+低レベル API である `InsertAsync` / `UpdateAsync` / `DeleteAsync` の直接呼び出しと `BulkInsertAsync` は、フックを素通りします（発火しません）。
+
+### Before とスキップの意味論
+
+`SaveHookDecision.Skip` は、そのエンティティの操作 1 件のみをスキップします（他の行は続行）。
+保存は、スキップした操作を `SaveResult.Skipped` に、フックを呼んだ順に `SkippedOperation` で知らせます。
+`SkippedOperation` は、エンティティ、そのキー、操作、`Skip` に渡した理由（そのまま。渡さなければ `null`）、断ったフックの型の名前を持ちます。
+リモートの Repository はフックの型の名前を運ばないので、そこでは `HookTypeName` が `null` です。
+`bool` からの変換は無いので、前の版向けに書いたフックは、全行を飛ばすのでなくコンパイルで止まります。
+スキップされた行は After が呼ばれず、`RowState` も据え置かれます。
+Before がエンティティへ書いた値は、行をスキップしても削除しても残ります（どの実装先でも、リモートでも同じです）。
+そのため Mapper の `AcceptSaved` はスキップされた挿入・更新の EditModel をそのまま残し、次の保存でもう一度試します（[EditModel の保存ワークフロー](#editmodel-の保存ワークフロー)を参照）。
+コレクションの子の削除をスキップした場合も、子は親のコレクションに残るので、削除待ちのまま残ります。
+ルートと単一のカスケード子の削除をスキップした場合は、実際に削除した場合と見分けられません。
+どちらも Entity が `Removed` のまま残ります。
+`AcceptSaved` は、これを削除したものとして扱い、EditModel を `Removed` のままにします。
+ルートとルートのコレクションは、`deletionSkipped` を渡したときだけ飛ばした削除として扱います。
+
+スキップは単独であるため、整合性はフック実装者の責任です。
+とくに削除は子から順に実行されるため、**サブツリー削除で「root（親）だけスキップ」にすると、子は削除され root だけが残ります**。
+どの実装先も削除するエンティティの子孫の削除フックを子から順に走らせます。
+削除する行の無い `Added` の子孫にも走らせます。
+行を削除する保存では、フックは 3 段の順に走ります。
+新しい行と更新する行のフック、削除のフック、後回しにした行とその下の行のフックの順です（[グラフ保存](#グラフ保存親子まとめて-1-回で保存)を参照）。
+親を止めたいなら、子のフックもスキップする必要があります。
+整合しないスキップ（例: 新規の親をスキップしつつ新規の子を保存）は、DB に FK 制約が張られていれば FK 制約違反から例外、そして全体ロールバックとなり、安全側に倒れます。
+
+### すべての操作を必須にする（RequireAllOperations）
+
+保存を「全部するか、何もしないか」にしたいときは、`SaveOptions.RequireAllOperations` を有効にします。
+Before のフックが最初に操作をスキップした時点で、その操作を外して続ける代わりに、保存全体を `SaveOperationRejectedException` で止めます。
+例外の `Rejected` は、その操作を `SkippedOperation` で名指します。
+
+```csharp
+try
+{
+    await documents.SaveAsync(documentsToSave, new SaveOptions { RequireAllOperations = true });
+}
+catch (SaveOperationRejectedException ex)
+{
+    // 何も保存されていない。ex.Rejected.Entity・.Operation・.Reason が、フックが断った行と理由を示す
+}
+```
+
+保存が書いたものは何も残りません。
+Repository はトランザクションを巻き戻し、インメモリは書き込みを公開しません。
+エンティティは `RowState` を保つので、原因に対処した後に同じグラフをもう一度保存できます。
+`SaveConflictException` と違い、行を読み直しても結果は変わりません。
+断ったフックより前に呼んだ Before のフックは走っています。
+QuickER 版 Repository は、その行より前に書いた行の After のフックも走らせています。
+それらのフックがコンテキスト越しに書いたものは保存と一緒に巻き戻り、DB の外で行ったことは巻き戻らず、エンティティへ入れた値はエンティティに残ります。
+
+同じオプションは、行が無かった削除も失敗にします。
+既定では、ほかの書き手がもう消した行の削除を、QuickER 版 Repository とインメモリは済んだものとして扱い、EF Core は報告します（[rowversion による楽観排他](code-generation-columns.ja.md#rowversion-による楽観排他)の既知の制限を参照）。
+`RequireAllOperations` を有効にすると、どの実装先も `Reason` が `NotFound` の `SaveConflictException` として報告します（削除するルートでもカスケードの子でも同じです）。
+削除する行の `Added` の子孫は、削除する行が無く書かれないので数えません。
+
+リモートの Repository では、サーバーが HTTP 422 で答え、クライアントは自分のエンティティを名指す同じ例外を送出します（[エラーの分類](code-generation-remote.ja.md#エラーの分類)を参照）。
+
+**保存が巻き戻ったと確かに言えるのは、一部の例外だけです。**
+
+| 例外 | 保存が残したもの |
+|---|---|
+| `SaveOperationRejectedException` | 何も残さない（保存は巻き戻った） |
+| `SaveConflictException` | 何も残さない（保存は巻き戻った） |
+| `StatusCode` が 400 の `RemoteRepositoryException` | 何も残さない（サーバーが保存の前に要求を断った） |
+| `WriteOutcomeUnknownException` | 分からない（保存は送られ、その答えが失われた） |
+| それ以外の例外（500・タイムアウト・取り消し・接続の切断など） | 分からない（失敗が呼び出し元に届く前に、保存がコミットしていることがある） |
+
+最後の 2 種類の例外の後は、もう一度保存するかを決める前に行を読み直してください（[届かないサーバーと結果の分からない書き込み](code-generation-remote.ja.md#届かないサーバーと結果の分からない書き込み)）。
+
+### After とコンテキスト
+
+After は操作の直後・コミット前に、進行中のトランザクションに参加する `ISaveHookContext` を受け取ります。
+フック内から Repository の通常 API を呼ぶと別接続でロック競合するため、context 経由の操作を使います。
+After が例外を投げると Save ごとロールバックするため、「行はあるがファイル未登録」という中途半端な状態は構造的に生じません（インメモリも、書き込みをステージングして全フェーズ成功後にだけ公開することで同じ保証を持ちます）。
+
+context が提供する操作は次の 2 つで、生ハンドルは公開しません。
+
+- `WriteBinaryColumnAsync(propertyName, key, stream, length?)` と、ファイル糖衣 `WriteBinaryColumnFromFileAsync(propertyName, key, path)`。
+  除外列（`ExcludeUnboundedBinaryColumns` 有効時）へのストリーミング書き込みです（`nameof` で列を指定）。
+  除外列でないプロパティや列でない名前は `ArgumentException` で断り、何も書きません。
+- `ExecuteSqlAsync(sql, parameters)`。
+  任意の DML です（監査行・関連テーブルへの書き込みなど）。
+
+失敗した書き込みは、フックが例外を握りつぶして保存がそのままコミットしても、列を元のまま残します。
+SQLite では書き込みをセーブポイントの中で行ってそこまで戻し、SQL Server では書き込みが 1 つの文です。
+
+保存する行の値を変えたいときは、After で SQL を書かず、Before でエンティティのプロパティに値を入れます。
+After の SQL は監査ログなど別の表への書き込みに向いています。
+保存した行を書いた場合は、次の保存の前にその行を読み直します（[rowversion による楽観排他](code-generation-columns.ja.md#rowversion-による楽観排他)を参照）。
+
+`operation` には、実際に行われた操作が渡ります。
+`InsertWhenUpdateMissing` を有効にして更新対象が見つからず INSERT に切り替わった場合、Before は `Update` で 1 回呼ばれ、After は実操作の `Insert` で呼ばれます。
+
+### 実装先ごとの差分
+
+| 実装先 | フックの走り方 | `WriteBinaryColumnAsync` | `ExecuteSqlAsync` |
+|---|---|---|---|
+| QuickER 版 Repository（SQL Server / SQLite） | 完全対応。After は各操作の直後に走る | 対応 | 対応 |
+| EF Core 版 Repository（`GenerateEfCoreRepositories`） | 対応。Before をすべて走らせてから `SaveChanges` を流し、After は `SaveChanges` 後に一括で走る。再試行する実行戦略では、Before と After が試行の回数だけ走る。1 行も当たらなかった文のあとの `SaveChanges` の流し直しでは走り直さない | `NotSupportedException` | 対応 |
+| インメモリ（`GenerateInMemoryRepositories`） | 対応（擬似トランザクション）。Before をすべて走らせてから書き込み、その後に After を操作の順にまとめて走らせる。QuickER 版 Repository のように行ごとに並ばない | ストアへ書く | `NotSupportedException` |
+| リモート（`--generate-remote-services`） | サーバー側の DI に登録したフックが発火する | サーバー側の実体実装に準じる | サーバー側の実体実装に準じる |
+
+インメモリには実トランザクションはありませんが、copy-on-write で保存単位を all-or-nothing にします。
+全書き込みをステージングし、最後のフェーズが成功したときだけ一括公開するため、失敗した保存の書き込み（After が書いた blob を含む）は一度も見えず、失敗の巻き添えで並行書き込みが消えることもありません。
+
+リモートでは、Before でサーバーがスキップした行は保存応答に載って戻るため、クライアント側の `RowState` も据え置かれます（その行は未保存のまま残り、次回の保存で再試行されます）。
+直結と同じ挙動です。
+サーバーが保存した行に Before フックが入れた値も戻ります。
+
+## 重複の事前チェック（CheckUniquenessAsync）
+
+テーブルの UNIQUE 制約は、生成される Entity クラスへ `[UniqueConstraint("PropA", "PropB", Name = "UQ_...")]` として刻まれます（`[DbTableMeta]` / `[DbColumnMeta]` と並びます）。
+これらと同じく「DB 定義の自己記述」のための定義メタであり、以下のチェックはこの属性を読みません。
+いずれも生成コードそのものだからです。
+唯一の実行時の読み手は後ろに DB を持たないインメモリのストアで、この宣言から UNIQUE 制約を強制します。
+属性型が出力されるのは、刻む制約が 1 つでもあるときと、インメモリ Repository を生成するときです。
+C# リバースはこの属性を読み戻すため、UNIQUE 制約は往復します（[インポートとエクスポート](import-export.ja.md)を参照）。
+
+Repository 契約には図の UNIQUE 制約に基づく一括チェックが常に含まれます。
+宣言は共通面 `IRemoteRepository<TEntity, TKey>` に 1 つだけあり、`I{Entity}Repository`（および `I{Entity}RemoteRepository`）は継承で受け取ります（テーブルに制約が 1 件も無くても同じです）。
+
+```csharp
+Task<IReadOnlyList<UniquenessViolation>> CheckUniquenessAsync(
+    TEntity entity, CancellationToken cancellationToken = default);
+```
+
+テーブルの各 UNIQUE 制約について、「このエンティティと同じ主キーの行を除外して、同じ値の組を持つ行が既に存在するか」を照合します。
+同一主キーの行を除くため、挿入前でも更新前でも同じ呼び方で正しく動きます。
+主キーが null を取り得る型（値オブジェクト・`string`）で未設定のとき（新規行の通常状態）は、除外条件そのものを付けないため、本当に全行が照合対象になります。
+構成列の値に `null` を含む組は、保存先の DB の UNIQUE 制約の規則で照合します。
+
+| 実装先 | 構成列に `null` を含む組 |
+|---|---|
+| SQL Server の QuickER 版 Repository | SQL Server の UNIQUE 制約と同じく NULL を値として比べる。同じ構成列に NULL を持ち、ほかの構成列が等しい行は重複と報告し、このエンティティと同じく構成列がすべて NULL の行も重複と報告する |
+| SQLite の QuickER 版 Repository・EF Core・インメモリ | 照合から外す（SQLite をはじめ多くの DB は NULL の行を何行でも受け付ける）。EF Core は SQL Server でも外すので、EF Core では SQL Server が断る 2 行目の NULL を事前チェックが報告しない |
+
+図には一意制約を書き、DB 側ではそれを絞り込み付きの一意の索引（`WHERE col IS NOT NULL`）で作っている構成では、DB は NULL を何行でも受け付けるのに、SQL Server の QuickER 版 Repository は 2 行目の NULL を重複と報告します。
+DB 取込は真の UNIQUE 制約だけを読むので、取込がこの図を作ることはありません。
+
+> **注意**：結果は助言です。
+> 最終的な保証は DB 自身の UNIQUE 制約で、チェックと保存の間に他プロセスが挿入すれば保存はやはり失敗します（TOCTOU）。
+> チェックは親切なメッセージを出すために使い、保存時の例外処理は残してください。
+
+実装は各バックエンドの Repository 基底が持ち、同じ式木クエリを走らせます（各方言の QuickER 版 Repository・EF Core・インメモリ）。
+そのため、どのバックエンドでも同じ挙動になります。
+生成される Repository が足すのは、制約テーブルと後述のフックへの橋渡しだけです。
+
+```csharp
+var violations = await orders.CheckUniquenessAsync(order);
+
+foreach (var violation in violations)
+{
+    // ConstraintName = DDL 上の名前（図で未設定なら合成名 UQ_{テーブル}_{列連結}。ほかの制約が使っていれば番号つき）
+    // PropertyNames  = 制約を構成するエンティティプロパティ名（宣言順）
+    Console.WriteLine($"{violation.ConstraintName}: {string.Join(", ", violation.PropertyNames)}");
+}
+```
+
+### ユーザー定義チェック
+
+図では表せないルール（条件付きの一意性・テーブル横断の規則）は、各 Repository 実装に生成される省略可能な partial メソッドで足せます。
+未実装の間は呼び出しごと消えるため、コストはゼロです。
+
+```csharp
+public sealed partial class OrderRepository
+{
+    partial void CollectCustomUniquenessChecks(ref List<UniquenessCheck<OrderEntity>>? checks) =>
+        (checks ??= []).Add(static async (entity, cancellationToken) =>
+            await SomeLookupAsync(entity, cancellationToken)
+                ? new UniquenessViolation("UQ_custom_rule", [nameof(OrderEntity.Code)], "このコードは予約済みです。")
+                : null);
+}
+```
+
+生成分のチェックが先に走り、続いて収集されたデリゲートが登録順に走ります。
+null 以外の結果はすべて戻り値のリストへ合流します。
+リモートサービス構成では、チェック全体（フック込み）がサーバー側の Repository で走ります（HTTP クライアントは呼び出しを転送するだけです）。
+
+### EditModel: コレクション内の重複
+
+UNIQUE 制約を持つテーブルの EditModel は、その制約を生成コードでも宣言します（`EditModelUniquenessConstraint`＝制約名・構成プロパティ名・値のコンパイル済みアクセサの `static readonly` テーブルを `UniquenessConstraints` プロパティで公開）。
+`EditModelCollection<T>.Validate()` はこのテーブルを読み、要素どうしで重複した値を検出して、重複したグループの全要素の構成列バインディングプロパティへエラーを登録します（必須検証と同じくリフレクションは使いません）。
+値の組に `null` を含む場合はスキップし、削除対象（`RowState.Removed`）は比較から外します（DB 照合と同じ規則）。
+
+`EditModelCollection<T>` ではないルートの一覧には、同じヘルパを直接呼べます。
+
+```csharp
+var valid = EditModelUniquenessValidator.Validate(models);
+```
+
+既定では値を序数で比べます（CLR の値の構造の等価）。
+そのため、DB の照合順序が大文字小文字を区別せず保存で 2 行目を断る場合でも、ここでは `ABC` と `abc` を重複としません。
+すべての制約の比べ方を変えるには、起動時に `EditModelUniquenessValidator.ValueComparer` を 1 回設定します。
+制約ごと・列ごとに比較子を選ぶには、EditModel の partial クラスで `GetUniquenessValueComparer` を上書きします。
+`EditModelUniquenessValueComparer.ForStrings` は、文字列（値オブジェクトの中身の文字列を含む）を渡した文字列の比較子で比べ、それ以外の値は今までどおり比べる比較子を作ります。
+
+```csharp
+// すべての EditModel：文字列を大文字小文字の区別なしに比べる
+EditModelUniquenessValidator.ValueComparer =
+    EditModelUniquenessValueComparer.ForStrings(StringComparer.OrdinalIgnoreCase);
+
+// 1 つの EditModel：コードの列は大文字小文字を区別し、名前の列は区別しない
+public sealed partial class ProductEditModel
+{
+    protected override IEqualityComparer<object?>? GetUniquenessValueComparer(
+        EditModelUniquenessConstraint constraint,
+        int memberIndex
+    ) =>
+        constraint.PropertyNames[memberIndex] == nameof(Name)
+            ? EditModelUniquenessValueComparer.ForStrings(StringComparer.OrdinalIgnoreCase)
+            : null;   // null：既定の構造の等価
+}
+```
+
+比較子は各列の確定値をそのまま受け取ります（値オブジェクトの列なら値オブジェクトそのもの。`null` は渡りません）。
+比較子の `GetHashCode` は `Equals` とそろえてください。
+照合順序をそのまま再現できる比較子はありません。
+たとえば SQL Server は比べるときに末尾の空白を無視し、カルチャを考慮する比較子もほかの細部で食い違います。
+最終的な判定は DB 照合と UNIQUE 制約が持ちます。
+比較子が効くのはこのチェックだけです。
+インメモリのリポジトリの `CheckUniquenessAsync` と保存時の一意制約は、序数のまま比べます。
+
+親の検証でも、コレクション内の重複まで走ります。
+`parent.Validate(includeChildren: true)` は登録済みの子コレクションの検証を `EditModelCollection<T>.Validate()` へ委譲するため、要素個別の検証だけでなく兄弟どうしの重複検出も 1 回の呼び出しに含まれます。
+`parent.CollectErrors()` は、重複エラーも `Orders[i]` のパス付きで返します。
+Mapper のロードで丸ごと差し替わった子コレクションも対象です（カスケード登録は登録時のインスタンスを捕捉せず、毎回アクセサ経由で現在のコレクションを解決します）。
+
+重複エラーは入力エラー（必須・変換・値オブジェクト・`OnValidate`）とは別のストアで保持します。
+一方の登録・クリアがもう一方に触れないため、同じプロパティに変換エラーと重複エラーが同時に立ち、`GetErrors` は両方を返します。
+とくに、重複を解消して再検証しても、同じ欄に残っている「変換できません」のエラーは消えません。
+変換エラーはバインディングのセッターからしか再生成されないため、ここで消すと不正な入力が画面に残ったまま `Validate` が成功を返してしまうからです。
+`HasErrors` は両ストアを合わせて判定します。
+
+エラーは登録したチェックの持ち物で、各チェックは自分が付けたものだけを付け外しします。
+1 つのプロパティは入力エラーの枠をチェックごとに持つ（変換・必須・`OnValidate`）ので、1 つを取り下げても他の枠は消えません。
+
+- **バインディングのセッター**が変換エラー・値オブジェクトエラーを持ちます（`SetConversionError`）。
+  再生成できるのはセッターだけなので、他のチェックは消しません。
+  変換できた入力はセッターのエラーを取り下げ、確定値が null でなければ必須チェックのエラーも取り下げます（その所見は列の値だけで決まるからです）。
+  `OnValidate` のフックが付けたエラーは、フックが次に走るまで残ります（フックの条件は複数の列にまたがることがあるためです）。
+  空欄は変換エラーにしません。
+  確定値を null にして自分のエラーを取り下げ、null を許すかは必須チェックが決めます。
+  この規則は値オブジェクトの有無にも列の型（数値・日時・bool・バイナリ・文字列）にも依らず、NULL 許容列は空欄入力で NULL へ戻せます。
+  新しい行の空の値も同じに読みます。
+  Mapper が `Added` の Entity を読み込むとき、値オブジェクトでない列の空文字列と空のバイト配列は null になります。
+  そのため、何も入力していない新しい行は、Entity の初期値の空の値で保存されずに必須チェックで止まり、空欄のままの新しい行どうしは重複と報告されません。
+  `OnEntityCreated` のフックが入れた空文字列も、NULL 許容の列を含めて同じに読み、NULL で保存します。
+  保存済みの行の空の値はそのまま読みます。
+  除外した無制限バイナリ列は空配列のまま残します。
+  新しい行を空のまま挿入し、後から Stream で書けるようにするためです。
+- **必須チェック**（生成される `ValidateSelf`）は、自分の枠に未入力エラーを付けます。
+  そのプロパティに変換エラーもある間は、未入力エラーを報告しません（変換できない文字列が入っている欄を「必須です」で塗り潰しません）。
+  値が入れば自分のエラーを消します（バインディング経由ではなく確定値へ直接代入した場合も同じ）。
+- **2 つの重複チェック**は、1 つのプロパティ上にそれぞれ専用のスロットを持ちます（`DuplicateErrorSource`＝コレクション要素どうしの検証は `Siblings`、DB の既存行との照合は `Database`）。
+  互いのスロットを上書きもクリアもしないため、兄弟間でも DB でも重複している値は 2 つの所見をそのまま報告し、各所見はそれを見つけたチェックが報告しなくなった時点で消えます。
+  保存前にグラフ全体を `Validate` しても、直前の DB 照合の結果が消えることはありません（逆も同様）。
+- **確定値を編集すると、その EditModel の `Database` 側の所見は取り下げられます。**
+  照合したのは編集前の値だからです。
+  複合制約は構成列すべての組で判定しているため、1 列でも変われば同じモデルの DB 由来の所見はすべて対象です。
+  `Siblings` 側は次の検証が判断するので、そのまま残ります。
+- **`OnValidate`** が登録したエラーはフックの持ち物で、専用の枠に入ります。
+  `SetValidationError(name, message)` で付け、条件が解消したら `ClearValidationError(name)`（または null の文言）で消してください。
+  どちらも同じプロパティの変換エラーと未入力エラーには触らず、生成のチェックはどれもフックのエラーを消しません。
+
+1 つのプロパティに複数のエラーがあるとき、`GetErrors` と `CollectErrors` は、変換エラー、未入力エラー、フックのエラー、重複エラーの順に返します。
+`ErrorsChanged` は文言が実際に変わったときだけ上げるので、同じ文言を付け直しても欄は描き直されません。
+
+`RevertInput()` は、入力文字列を作り直して入力エラーの枠（変換・必須・`OnValidate`）をすべて消すだけです。
+Mapper のロードはさらに両方の重複エラーも消します（判定の対象だった値そのものが入れ替わるためです）。
+
+### EditModel: DB との照合
+
+EditModel と Repository 契約の両方を生成する構成では、各 EditModel に糖衣メソッドも生成されます。
+
+```csharp
+// 引数の型はリモート契約を生成する構成なら I{Entity}RemoteRepository、そうでなければ I{Entity}Repository
+if (await editModel.ValidateUniquenessAsync(repository) != UniquenessCheckResult.Unique)
+{
+    // Duplicate：エラーはバインディングプロパティへ登録済み（INotifyDataErrorInfo により UI へ表示される）
+    // NotConfirmed：照会の途中で値が変わった。最後の編集のあとで照合をやり直す
+}
+```
+
+結果は 3 つの値のどれかです。
+`Unique` は、値を照合して、どの制約にも違反しないことを確かめたという意味です。
+`Duplicate` は、違反を見つけてエラーとして登録したという意味です。
+`NotConfirmed` は、値を確かめられなかったので何も登録しなかったという意味です（後述）。
+保存は `Unique` のときだけにしてください。
+
+EditModel の確定値から Entity を組み立てて `CheckUniquenessAsync` を呼び、各違反の `PropertyNames` をバインディングプロパティ名へ写します。
+Entity へは確定値をすべて写すので、ユーザー定義チェックは制約の列だけでなく行全体を読めます。
+Entity が空にできない未入力のプロパティは、Entity へ値を運べません。
+値型は CLR の既定値に、NULL を許さない文字列・バイナリの列は初期値の空の値になるためです。
+EditModel に載らない列（配列列・`inet` の列）も同じです。
+そのプロパティを名指しする違反は捨てるため、その列を含む制約は照合されず、ほかの制約は照合されます。
+構成列を持たない違反（および EditModel に無いプロパティ名の違反）は、空のプロパティ名で登録されるモデルレベルエラーになり、`GetErrors(null)` で取得できます。
+呼び出しの先頭で前回の重複エラーを消すため、再検証で古いエラーが残ることはありません（消すのは自分が付けた分だけなので、要素どうしの検証が報告したエラーは残ります）。
+削除マークされた EditModel は、他の検証と同じく照会せずに `Unique` を返します。
+照会の途中で確定値を編集したり、EditModel を読み込み直したり、別の照合を始めたりしたときは、何も登録せずに `NotConfirmed` を返します。
+照会で見つかったのは EditModel がもう持っていない値についての結果で、今の値が一意だとは確かめられていないためです。
+最後の編集のあとで照合をやり直してください。
+
+エラーの登録は `await` の後、つまり呼び出し元のスレッドではなくスレッドプール上で行われ、`ErrorsChanged` も同じスレッドで発火します。
+WPF のバインディングエンジンは通知を UI スレッドへ自動でマーシャルするため通常は何もする必要がありませんが、UI の状態を直接更新する購読者は呼び出し側でマーシャルしてください。
+
+メッセージは `EditModelMessages.DuplicateValue`（構成列のプロパティ名と表示名を宣言順で受け取る `static Func`）が既定です。
+特定の制約だけ差し替えるときは、プロパティ名の側で分岐してください。
+ユーザー定義チェックが `UniquenessViolation.Message` を返した場合は、そちらが優先されます。
+
+### EditModel: コレクション全体を DB と照合する
+
+こうした EditModel の `EditModelCollection<T>` は、全部の行を 1 回の呼び出しで照合できます。
+
+```csharp
+var result = await order.Lines.ValidateUniquenessAsync(lineRepository);
+```
+
+照合するのは、呼び出しの始めにコレクションにあり、削除マークの無い行です。
+行ごとにその行の `ValidateUniquenessAsync` を 1 つずつ順に呼ぶので、見つかった違反は前述のとおりその行に登録されます。
+結果は、最後の行の後のコレクションを読んで決めます。
+コレクションに残っていて削除マークの無い行が、登録した重複を持ったままなら `Duplicate` です。
+そうでなく、そうした行のどれかが確かめられていなければ `NotConfirmed` です。
+確かめられていない行とは、照合が `NotConfirmed` を返した行、照合の後に編集した行、照合の途中で足したか削除マークを外したために照合していない行です。
+どちらでもなければ `Unique` です。
+Repository の取り消しと例外はそのまま投げ、それより前に照合した行は登録した結果を持ったままです。
+
+照合の相手は保存先の行だけで、照会は行ごとに 1 回です。
+行どうしの重複は[コレクション内の重複](#editmodel-コレクション内の重複)の検証が受け持つので、保存の前に両方を流してください。
+
+> **注意**：呼び出しは `await` してください。
+> 行の間で呼び出し元の文脈へ戻るので、UI のスレッドで結果を同期で待つ（`.Result`・`.Wait()`）と、そのスレッドが止まったまま戻りません。
+
+EditModel の `ValidateUniquenessAsync` と参照のチェック（[EditModel からのチェック](#editmodel-からのチェック)を参照）は `IEditModelRepositoryChecks<TRepository>` に宣言されており、Repository を持つ生成の EditModel はどれもこれを実装します。
+そのため、いくつかのテーブルの EditModel を持つ呼び出し側は、具体的な型を知らずに両方を呼べます。
+
+### 既存 API で書ける近隣の事前チェック
+
+生成による支援があるのは重複と参照の事前チェックです（参照は[参照の事前チェック](#参照の事前チェックcheckreferencesasync)を参照）。
+隣接する検証は既存 API の 1 行で書けます。
+
+```csharp
+// 主キーが既に使われているか（挿入前）
+var taken = await orders.GetByIdAsync(order.OrderId) is not null;
+
+// 外部キーの参照先が存在するか（子の保存前）
+var parentExists = await customers.GetByIdAsync(order.CustomerId) is not null;
+```
+
+重複チェックと同じく、これらも助言です。
+最終的な権威は DB 自身の制約にあります。
+
+## 参照の事前チェック（CheckReferencesAsync）
+
+Repository 契約には、子の行がまだエンティティの値を使っているか（その行を削除するときに突き当たること）を確かめるチェックも含まれます。
+宣言は共通面の `CheckUniquenessAsync` の隣にあり、`I{Entity}Repository`（および `I{Entity}RemoteRepository`）は継承で受け取ります（テーブルを参照する外部キーが 1 本も無くても同じです）。
+
+```csharp
+Task<IReadOnlyList<ForeignKeyReference>> CheckReferencesAsync(
+    TEntity entity, CancellationToken cancellationToken = default);
+```
+
+引数はキーでなくエンティティです。
+外部キーは主キーでない一意な列を参照でき、複合の外部キーは複数の列を参照するからです。
+キーしか持たない呼び出し側は、先に `GetByIdAsync` で行を読みます。
+値は渡したエンティティから取るので、保存していないエンティティもその値で確かめます。
+
+このテーブルを親とする外部キーごとに、エンティティの値を持つ子の行があるかを照会します。
+そのような行がある外部キーごとに `ForeignKeyReference` を 1 つ、図の並びで返し、どこからも参照されていなければ空のリストを返します。
+
+| 場合 | 規則 |
+|---|---|
+| ON DELETE の動作 | 動作に依らずすべての外部キーを確かめる。`OnDelete` は図が宣言した動作（`NoAction`・`Cascade`・`SetNull`・`SetDefault`）を、方言が表せる値へ畳まずにそのまま返す |
+| 複合の外部キー | すべての列ペアでエンティティの値を持つ子の行だけを数える |
+| NULL を持つ子の列 | その子の行は何も参照していないので数えない |
+| null を含む参照される値 | null を含む値の組を参照できる子の行は無いので、その外部キーを照会しない |
+| 自己参照の外部キー | エンティティ自身の行は数えない（行を削除すれば自分への参照も一緒に消える）。主キーが未設定の新しい行は何も除外しない |
+
+値の比べ方は保存先が決め、`CheckUniquenessAsync` と同じです。
+QuickER 版 Repository と EF Core は DB の `=`（照合順序・SQL Server の末尾の空白の無視）で比べ、インメモリは序数で比べます。
+
+```csharp
+var references = await customers.CheckReferencesAsync(customer);
+
+foreach (var reference in references)
+{
+    // ConstraintName     = 外部キーの DDL 上の名前（DB に名前の無い外部キーは null）
+    // ChildTableName     = 参照している行を持つ子のテーブル
+    // ChildPropertyNames = 子の外部キーのプロパティ、PropertyNames = このエンティティの参照される側のプロパティ（列ペアの順）
+    // OnDelete           = 図が宣言した ON DELETE の動作
+    Console.WriteLine($"{reference.ChildTableName} ({reference.ConstraintName}): {reference.OnDelete}");
+}
+```
+
+`ConstraintName` は DDL が外部キーに付ける名前で、図で未設定なら既定名です。
+DB に名前の無い外部キーでは null になるので、その参照は `ChildTableName` と `ChildPropertyNames` で見分けます。
+
+> **注意**：結果は助言です。
+> 最終的な保証は DB 自身の外部キーで、チェックと削除の間に子の行が挿入されれば削除はやはり失敗します（TOCTOU）。
+> 保存時の例外処理は残してください。
+
+参照があっても、削除が失敗するとは限りません。
+DB が削除を断るのは `NoAction` のときだけです。
+`Cascade` なら子の行も一緒に削除し、`SetNull`・`SetDefault` なら子の外部キーの列を書き換えます。
+論理の外部キーは DB に参照アクションを持ちません。`OnDelete` は図で宣言した参照アクションを返しますが、削除はそのまま通り、子の行は値を持ったまま残ります。
+`OnDelete` を見て、削除を断るか、利用者に確かめるか、そのまま通すかを決めます。
+
+保存はこのチェックを流しません。
+`DeleteAsync` も、削除の印を付けた行のグラフ保存も呼びません。
+DB の外部キーが受け付けられない削除をすでに断り、チェックを流すと削除する行ごとに外部キーの数だけ照会が増えるためです。
+`DeleteAsync` の前か、`MarkRemoved()` で印を付けて `SaveAsync` を呼ぶ前に、自分で呼びます。
+
+実装は各バックエンドの Repository 基底が持ち、子のテーブルごとに同じ式木クエリを走らせます（各方言の QuickER 版 Repository・EF Core・インメモリ）。
+生成される Repository が足すのは、外部キーのテーブルと後述のフックへの橋渡しだけです。
+リモートサービスでは、チェック全体をサーバー側の Repository が実行し、HTTP クライアントは呼び出しを転送するだけです。
+
+### EditModel からのチェック
+
+EditModel も生成する構成では、各 EditModel と、そのコレクションにも同じチェックが生成されます。
+
+```csharp
+// 1 行を削除する前
+var references = await customerModel.CheckReferencesAsync(customerRepository);
+
+// 削除を含むコレクションを保存する前：参照のあった行ごとに 1 件
+foreach (var entry in await customerModels.CheckReferencesAsync(customerRepository))
+{
+    Console.WriteLine($"{entry.Model.BindingName}: {entry.References.Count} reference(s)");
+}
+```
+
+EditModel は、確定値でなく保存先の行の値で Entity を組みます。
+この行を参照する行が持つのは保存先の値で、キーや、外部キーが参照する代替キーの編集は、まだ保存先に届いていないためです。
+EditModel が持つ列はすべて写すので、ユーザー定義の参照チェックは保存先の行全体を読めます。
+
+保存先の行の値を覚えるのは 3 つの時点で、どれも EditModel が保存先と同じ値を持つときです：Mapper の読み込み・Mapper の `AcceptSaved` の読み戻し・`AcceptChanges()`。
+行の削除を保存したときと、EditModel がもう一度挿入する行になったときに忘れます。
+EditModel は読み込んだ行の値を確定値とは別に 1 行 1 配列で持つので、読み込んだコレクションは行ごとに配列を 1 つ余分に持ちます。
+
+| EditModel | 結果 |
+|---|---|
+| 読み込んだ行（保存して受け入れた行を含む） | 保存先の行への参照（Repository が返したとおり） |
+| 読み込んで削除マークを付けた行 | 通常どおり照会する。削除を保存する前に参照が問題になるのはこの行のため |
+| 新しい行・`new` で作って読み込んでいない行・削除を保存した行 | 照会せずに空のリスト。保存先に無い行を参照する行は無いため |
+
+エラーとしては何も登録しないので、参照をどう扱うかは呼び出し側で決めます。
+照会の例外と取り消しはそのまま伝わります。
+
+コレクションの `CheckReferencesAsync` は、保存が削除する行を照会します。
+対象は、コレクションに残っている削除マークの行（コレクションの並び）と、`Remove` で外して抱えている行（`RemovedItems`・外した順）で、この順に照会します。
+参照のあった行ごとに `EditModelReferences<T>`（EditModel とその参照）を返し、Repository が例外を投げたときは途中までの結果を返しません。
+削除マークの無い行は照会しません。その行のチェックを 1 行ずつ呼んでください。
+コレクションの一意性の照合と同じく行の間で呼び出し元の文脈へ戻るので、UI のスレッドで結果を同期で待たずに `await` してください。
+
+結果は助言で、最終的な保証は DB 自身の外部キーです。
+
+### ユーザー定義の参照チェック
+
+図が宣言しない参照（別の DB のテーブル・複数のテーブルにまたがる規則）は、各 Repository 実装に生成される省略可能な partial メソッドで足せます。
+未実装の間は呼び出しごと消えるため、コストはゼロです。
+
+```csharp
+public sealed partial class CustomerRepository
+{
+    partial void CollectCustomReferenceChecks(ref List<ReferenceCheck<CustomerEntity>>? checks) =>
+        (checks ??= []).Add(static async (entity, cancellationToken) =>
+            await HasInvoicesAsync(entity, cancellationToken)
+                ? new ForeignKeyReference(
+                    null, "invoices", [], [nameof(CustomerEntity.CustomerId)],
+                    Message: "この顧客には請求書があります。")
+                : null);
+}
+```
+
+図の外部キーを先に確かめ、続いて収集されたデリゲートを登録順に走らせます。
+null 以外の結果は、図の参照の後ろに戻り値のリストへ合流します。
+ユーザー定義チェックが返す参照は、チェックが設定しない限り `OnDelete` が null なので、null の `OnDelete` で図の外部キーと見分けられます。
+
+### 数えない外部キー
+
+確かめる外部キーを持たないリレーションは、このチェックも確かめません（多対多・列ペアが無い・列が図に無い）。
+論理のリレーションは確かめます。DB が外部キーを持たなくても、子の行は行の値を使っているためです。グラフ保存の対象にしないリレーションも確かめます。
+さらに生成は、実装先どうしで同じ答えを出せない 2 種類の外部キーを外し、それぞれを名指しする警告を出します。
+
+- 子のテーブルの主キーが 1 列でない（複合・主キーなし）。QuickER 版 Repository とインメモリのストアは、主キーが 1 列の行しか扱えません。
+- 子の列と参照される列の C# の型が違う列ペアがある。比べるのに型の変換が要り、変換が列の側に乗ると翻訳器が断り、値を縮める変換は別の行に当たりうるためです。
+
+必要なら、その参照は `CollectCustomReferenceChecks` で足します。

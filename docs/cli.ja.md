@@ -33,7 +33,7 @@ quicker generate --schema diagram.json --out ./Generated --provider sqlserver --
 |---|:-:|---|
 | `--schema <file>` | ✅ | 入力する ER 図 JSON ファイル（アプリの保存形式） |
 | `--out <dir>` | ✅ | 生成コードの出力先フォルダ |
-| `--provider <name>` | | 対象データベースの種類。`sqlserver` / `postgresql` / `mysql` / `oracle` / `sqlite`。省略すると図の対象 DBMS（`TargetDbms`）を使い、図に無ければ `sqlserver`。図の対象 DBMS と違う値を指定すると、標準エラーへ警告を出す（列の型は変換されず、書かれたままその方言の規則で解釈される。方言を変えるには、型を変換してくれる GUI の対象 DBMS の切替を使う）。指定した方言が DB の採番する列を持てない（`mysql` / `sqlite`）ときは、その印の付いた列も警告で名指しする（持てる方言では、生成 DDL がその列に注記を付けるので警告しない。[DB が採番する列](code-generation.ja.md#db-が採番する列)） |
+| `--provider <name>` | | 対象データベースの種類。`sqlserver` / `postgresql` / `mysql` / `oracle` / `sqlite`。省略すると図の対象 DBMS（`TargetDbms`）を使い、図に無ければ `sqlserver`。図の対象 DBMS と違う値を指定すると、標準エラーへ警告を出す（列の型は変換されず、書かれたままその方言の規則で解釈される。方言を変えるには、型を変換してくれる GUI の対象 DBMS の切替を使う）。指定した方言が DB の採番する列を持てない（`mysql` / `sqlite`）ときは、その印の付いた列も警告で名指しする（持てる方言では、生成 DDL がその列に注記を付けるので警告しない。[DB が採番する列](code-generation-columns.ja.md#db-が採番する列)） |
 | `--config <file>` | | 生成オプション設定ファイル（quicker.json）。下記参照 |
 | `--force` | | 生成後に手で編集された生成ファイルがあっても上書きする |
 
@@ -212,7 +212,7 @@ quicker mcp
 
 | キー | 説明 |
 |---|---|
-| `GenerateValueObjects`（`false`） | 列ごとの値オブジェクト型（`CustomerIdValue` など）を生成する（[生成コードの使い方](code-generation.ja.md#値オブジェクトgeneratevalueobjects) 参照） |
+| `GenerateValueObjects`（`false`） | 列ごとの値オブジェクト型（`CustomerIdValue` など）を生成する（[生成コードの使い方](code-generation-extending.ja.md#値オブジェクトgeneratevalueobjects) 参照） |
 | `UseGuidKeyForStringPrimaryKey`（`false`） | string 主キーを GUID 値オブジェクトにする（`GenerateValueObjects` が有効な場合のみ） |
 
 ### DB アクセス
@@ -221,10 +221,10 @@ quicker mcp
 |---|---|
 | `GenerateRepositories`（`false`） | QuickER 版 Repository（軽量ミニ ORM）を生成する。**既定では DB アクセスコードを生成しない**（GUI と同じ既定） |
 | `RepositoryDialects`（未指定） | QuickER 版 Repository のマルチターゲット方言リスト（例 `["sqlserver", "sqlite"]`）。対応方言は `sqlserver` と `sqlite` のみで、それ以外を `GenerateRepositories` と併用すると生成前にエラーになる |
-| `ExcludeUnboundedBinaryColumns`（`false`） | 無制限バイナリ列を QuickER 版 Repository の SELECT / UPDATE から除外する（CLI の `--exclude-unbounded-binary-columns` に対応。[生成コードの使い方](code-generation.ja.md#無制限バイナリ列の除外excludeunboundedbinarycolumns) 参照） |
+| `ExcludeUnboundedBinaryColumns`（`false`） | 無制限バイナリ列を QuickER 版 Repository の SELECT / UPDATE から除外する（CLI の `--exclude-unbounded-binary-columns` に対応。[生成コードの使い方](code-generation-columns.ja.md#無制限バイナリ列の除外excludeunboundedbinarycolumns) 参照） |
 | `GenerateEfCoreRepositories`（`false`） | EF Core 用の `QuickErDbContext` ＋ EF Core 版 Repository 実装を生成する。マルチターゲット（実効方言 2 つ以上）とは併用不可 |
 | `GenerateInMemoryRepositories`（`false`） | テスト用のインメモリ Repository 実装を生成する |
-| `GenerateSyncSupport`（`false`） | サーバー（SQL Server）＋ローカル（SQLite）構成の双方向同期支援を生成する。`GenerateRepositories` が有効で実効方言が `sqlserver` と `sqlite` のちょうど 2 つ、かつ単一の主キー列を持つテーブルが 1 つ以上あることが前提（`rowversion` 列の有無は、同期の対象かどうかではなくモードを決める）（`ExcludeUnboundedBinaryColumns` とは併用可能で、除外列は `SyncOptions.IncludeUnboundedBinary` を指定したときだけ運ばれる）。CLI の `--generate-sync-support` に対応。[生成コードの使い方](code-generation.ja.md#双方向同期の支援--generate-sync-support) 参照 |
+| `GenerateSyncSupport`（`false`） | サーバー（SQL Server）＋ローカル（SQLite）構成の双方向同期支援を生成する。`GenerateRepositories` が有効で実効方言が `sqlserver` と `sqlite` のちょうど 2 つ、かつ単一の主キー列を持つテーブルが 1 つ以上あることが前提（`rowversion` 列の有無は、同期の対象かどうかではなくモードを決める）（`ExcludeUnboundedBinaryColumns` とは併用可能で、除外列は `SyncOptions.IncludeUnboundedBinary` を指定したときだけ運ばれる）。CLI の `--generate-sync-support` に対応。[生成コードの使い方](code-generation-sync.ja.md#双方向同期の支援--generate-sync-support) 参照 |
 
 - `RepositoryDialects` が未指定のときの実効値は、`--repository-dialects` ＞ 設定ファイルの本キー ＞ `--provider` からの単一導出、の順で決まる。
   設定ファイルの本キーが null・空配列なら導出へ回るが、`--repository-dialects` に「方言を 1 つも含まない値」（カンマや空白だけ）を渡した場合は導出せずエラーにする
@@ -233,9 +233,9 @@ quicker mcp
 
 | キー | 説明 |
 |---|---|
-| `GenerateRemoteContracts`（`false`） | リモート操作用インターフェイス `I{Entity}RemoteRepository` を追加生成する（CLI の `--generate-remote-contracts` に対応。QuickER 版 Repository・EF Core 版 Repository・インメモリ Repository のいずれか＝`GenerateRepositories` / `GenerateEfCoreRepositories` / `GenerateInMemoryRepositories` のいずれかが前提。[生成コードの使い方](code-generation.ja.md) 参照） |
-| `GenerateRemoteServices`（`false`） | リモート面の HTTP クライアント／サーバー実装を生成する（`GenerateRemoteContracts` を自動的に含意。CLI の `--generate-remote-services` に対応。[生成コードの使い方](code-generation.ja.md) 参照） |
-| `GenerateOpenApi`（`false`） | ASP.NET Core の OpenAPI の説明書を通信の形にそろえる変換を生成する（`GenerateRemoteServices` が必要。CLI の `--generate-openapi` に対応。[生成コードの使い方](code-generation.ja.md) 参照） |
+| `GenerateRemoteContracts`（`false`） | リモート操作用インターフェイス `I{Entity}RemoteRepository` を追加生成する（CLI の `--generate-remote-contracts` に対応。QuickER 版 Repository・EF Core 版 Repository・インメモリ Repository のいずれか＝`GenerateRepositories` / `GenerateEfCoreRepositories` / `GenerateInMemoryRepositories` のいずれかが前提。[生成コードの使い方](code-generation-remote.ja.md#リモート対応インターフェイス--generate-remote-contracts) 参照） |
+| `GenerateRemoteServices`（`false`） | リモート面の HTTP クライアント／サーバー実装を生成する（`GenerateRemoteContracts` を自動的に含意。CLI の `--generate-remote-services` に対応。[生成コードの使い方](code-generation-remote.ja.md#リモートサービス--generate-remote-services) 参照） |
+| `GenerateOpenApi`（`false`） | ASP.NET Core の OpenAPI の説明書を通信の形にそろえる変換を生成する（`GenerateRemoteServices` が必要。CLI の `--generate-openapi` に対応。[生成コードの使い方](code-generation-remote.ja.md#openapi-の説明書--generate-openapi) 参照） |
 
 ### ランタイム・ドキュメント
 

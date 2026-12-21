@@ -152,7 +152,7 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
 
 ## FK 列の値オブジェクト型統一
 
-`GenerateValueObjects=true` のとき、リレーションの子側列は親側列の VO 型を共有する（`ship_customer_id` → `CustomerIdValue`＝「同じ識別子は同じ値型」）。利用者向けの規則は `docs/code-generation.md`（.ja）の値オブジェクト節。
+`GenerateValueObjects=true` のとき、リレーションの子側列は親側列の VO 型を共有する（`ship_customer_id` → `CustomerIdValue`＝「同じ識別子は同じ値型」）。利用者向けの規則は `docs/code-generation-extending.md`（.ja）の値オブジェクト節。
 
 - 動機は EF Core の制約。モデル検証が FK と参照先 PK の CLR 型一致を要求し、HasConversion は判定に関与しない
   - 列名ごとの別型では、FK 列名≠PK 列名の図（自己参照では必然）で生成 DbContext がモデル検証ごと落ち、EF Core 経路が丸ごと使用不能になる

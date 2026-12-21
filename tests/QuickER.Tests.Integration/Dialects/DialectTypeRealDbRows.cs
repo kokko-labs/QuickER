@@ -1119,7 +1119,7 @@ internal static class DialectTypeRealDbRows
     private static string ServerRoundingBasis(string dialect) =>
         dialect == DialectNames.SqlServer
             ? DocsBasis(
-                "code-generation.md",
+                "code-generation-backends.md",
                 "Known divergences from a real database",
                 "実 DB との既知の乖離"
             )

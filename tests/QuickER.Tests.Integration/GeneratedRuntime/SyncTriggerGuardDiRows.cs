@@ -62,7 +62,7 @@ internal static class SyncTriggerGuardDiRows
                 LocalOnlyServerKeyWritesThroughLocalFactoryAsync,
                 tag: RowTag.Reason(
                     RowTagKind.NewFeature,
-                    "docs/code-generation.md「Switching the backend in a desktop app」が案内する、端末だけのモードの \"server\" の接続ファクトリの"
+                    "docs/code-generation-backends.md「Switching the backend in a desktop app」が案内する、端末だけのモードの \"server\" の接続ファクトリの"
                         + "差し替えの形の行（区切り desktop-di-docs）"
                 )
             ),
@@ -313,7 +313,7 @@ internal static class SyncTriggerGuardDiRows
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 登録は docs/code-generation.md「Switching the backend in a desktop app」の LocalOnly の腕をそのまま写す。
+    /// 登録は docs/code-generation-backends.md「Switching the backend in a desktop app」の LocalOnly の腕をそのまま写す。
     /// "server" にも端末の DB を登録し、"server" の接続ファクトリを "local" の接続ファクトリ（同期の登録が包んだもの）へ向け直す。
     /// </para>
     /// <para>

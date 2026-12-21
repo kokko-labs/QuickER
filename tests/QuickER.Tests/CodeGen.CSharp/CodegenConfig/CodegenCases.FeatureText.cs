@@ -857,7 +857,7 @@ internal static partial class CodegenCases
                     MarkdownRule.CodeInvokes(ApiDocsEnglish, "AddGeneratedSqlServerRepositories"),
                     MarkdownRule.Link(
                         ApiDocsEnglish,
-                        "https://github.com/kokko-labs/QuickER/blob/main/docs/code-generation.md"
+                        "https://github.com/kokko-labs/QuickER/blob/main/docs/code-generation-queries.md#queries-expression-tree--sql"
                     ),
                     // EditModel（既定で生成）と Repository を作る表がある＝EditModel の検査の節と Validate() の案内が出る
                     MarkdownRule.Heading(ApiDocsEnglish, 3, ApiDocsEditModelChecksHeading),

@@ -25,11 +25,17 @@ The two documents under "Start here" cover what QuickER is for and what one full
 
 ## Generating code
 
-- [Using the generated code](code-generation.md): the reference for the generated C#.
-  Entities, edit models, repositories, queries, columns whose values the database produces, value objects, EF Core mode, remote services, bidirectional sync, layered output, the generated file header, and the options that turn each one on.
-  By far the largest document.
-  The table of contents at the top sorts its sections into six groups.
-  Read the basics through, and reach for the other sections when you use the feature.
+- [Using the generated code](code-generation.md): the reference for the generated C#, split into the pages below.
+  This entry page covers what gets generated, the options that change the shape of the output, the generated file header, and coexisting with an existing codebase.
+  Its table of contents lists every section of the other pages.
+  Read this page, saving, and repositories and queries through, and reach for the other pages when you use the feature.
+  - [Saving: edit models, graph save, hooks, and pre-checks](code-generation-saving.md): the edit model save workflow, graph save, save hooks, and the uniqueness and reference pre-checks.
+  - [Repositories and queries](code-generation-queries.md): the QuickER Repository, queries translated from expression trees, graph fetch, and raw SQL.
+  - [Backends](code-generation-backends.md): EF Core mode, in-memory repositories for tests, multi-target repositories, and switching the backend in a desktop app.
+  - [Columns the database fills in](code-generation-columns.md): rowversion, computed and numbered columns, tables with triggers, and excluding unbounded binary columns.
+  - [Value objects and extension](code-generation-extending.md): value objects, partial extension points, and extending the generated base classes.
+  - [Remote access](code-generation-remote.md): remote-capable interfaces and remote services.
+  - [Bidirectional sync](code-generation-sync.md): bidirectional sync support.
 - [CLI reference (quicker)](cli.md): `quicker generate`, `scaffold`, `ddl`, `reverse` and `mcp`, their options, the exit codes, the keys of the `quicker.json` settings file, and regenerating the bundled sample.
 
 ## AI integration

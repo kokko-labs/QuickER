@@ -2,7 +2,7 @@
 
 名前付きクエリ（`ErDiagram.Queries`）から Repository メソッドを生成する側の規則（定義・簡易 DSL のパーサとエミッタ・型整合検査・生 SQL の静的検証・パラメータ名・実装の出し分け）。
 式木を SQL へ翻訳する実行時の側（`SqlExpressionTranslator` の NULL 補償・畳み込み・LIKE の束縛・日付部品・ナビゲーションの拒否・生 SQL のバインダ）は `src/QuickER.Runtime/CLAUDE.md` を見る。
-利用者向けの NULL 補償の表と簡易 DSL の制約は `docs/code-generation.md`（.ja）の「クエリ（式木 → SQL 変換）」節。
+利用者向けの NULL 補償の表と簡易 DSL の制約は `docs/code-generation-queries.md`（.ja）の「クエリ（式木 → SQL 変換）」節。
 C# リテラルのエスケープの規則（`GeneratedLiteralText`）は `src/QuickER.CodeGen.CSharp/CLAUDE.md`「文字列リテラルへ書く規則の正本」を見る。
 
 ## 構造
@@ -167,7 +167,7 @@ C# リテラルのエスケープの規則（`GeneratedLiteralText`）は `src/Q
 
 ## 省略できるパラメータ
 
-- 簡易 DSL のパラメータの印 `QueryParameter.OmitWhen`（`QueryParameterOmission`：`Never`＝既定・`WhenNull`・`WhenNullOrEmpty`）は、引数が null（`WhenNullOrEmpty` は null か空文字列）のとき、条件の一番外側の AND の項のうちそのパラメータを使うものを外す。項が OR 群なら、そのパラメータを使う選択肢だけを外し、全部の選択肢が外れたら項ごと外す。全部の項が外れたら全件に並び順・ページングだけを掛ける。空のリストは外さない（`IN` は 0 行・`NOT IN` は全行）。利用者向けの規則は `docs/code-generation.md`（.ja）の「省略できるパラメータ」
+- 簡易 DSL のパラメータの印 `QueryParameter.OmitWhen`（`QueryParameterOmission`：`Never`＝既定・`WhenNull`・`WhenNullOrEmpty`）は、引数が null（`WhenNullOrEmpty` は null か空文字列）のとき、条件の一番外側の AND の項のうちそのパラメータを使うものを外す。項が OR 群なら、そのパラメータを使う選択肢だけを外し、全部の選択肢が外れたら項ごと外す。全部の項が外れたら全件に並び順・ページングだけを掛ける。空のリストは外さない（`IN` は 0 行・`NOT IN` は全行）。利用者向けの規則は `docs/code-generation-queries.md`（.ja）の「省略できるパラメータ」
 - **置ける場所の判定は `QueryConditionParser.ValidateOmittablePlacement` の 1 か所で、`ParseAndValidate` の中からダイアログ・`set_query`・生成が通す**。項（一番外側の AND を平らにしたもの。括弧で包んだ AND も平らに数える）は原子か OR 群で、選択肢（OR を平らにしたもの）の中身は問わない
   - NOT の下で印のパラメータを使うと `CodeGen_Query_OmittableParameterOutsideTopLevelAnd`（NOT が OR 群を包んでも同じ）
   - 印のパラメータを使う OR 群は、どの選択肢もちょうど 1 つのパラメータを使い、それが印のあるもの。印のあるパラメータを使わない選択肢（印の無いパラメータ・リテラルだけ）は `CodeGen_Query_OmittableOrAlternativeWithoutOmittable`（選択肢の最初の列を名指し）、2 つ以上のパラメータを使う選択肢は `CodeGen_Query_OmittableOrAlternativeMultipleParameters`（使うパラメータを並べる）

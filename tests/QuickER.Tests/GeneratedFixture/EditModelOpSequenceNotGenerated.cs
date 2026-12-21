@@ -119,8 +119,8 @@ internal static class EditModelOpSequenceNotGenerated
                         "AcceptChanges は保存の結果を見ずにこのモデルを Unchanged にする（AcceptChanges の XmlDoc の「marks this model Unchanged」と"
                             + "「This accepts every change without looking at the save.」）。根には保存した削除を取り出すコレクションが無いので、"
                             + "行の消えた根と子孫が Unchanged で画面に残り、表明 9（店に無いのに Unchanged の行が無い）が成り立たない。docs も、"
-                            + "削除を保存したルートが Unchanged になることを書く（docs/code-generation.md「Edit model save workflow」の AcceptChanges の"
-                            + "段落・docs/code-generation.ja.md「EditModel の保存ワークフロー」の同じ段落）。保存の後の受け入れは Mapper の AcceptSaved で、"
+                            + "削除を保存したルートが Unchanged になることを書く（docs/code-generation-saving.md「Edit model save workflow」の AcceptChanges の"
+                            + "段落・docs/code-generation-saving.ja.md「EditModel の保存ワークフロー」の同じ段落）。保存の後の受け入れは Mapper の AcceptSaved で、"
                             + "根は Removed のまま残る（作って網羅に数える）",
                         NotGenerated.Unguarded
                     )
@@ -148,7 +148,7 @@ internal static class EditModelOpSequenceNotGenerated
                         "unconvertible-input-in-stage-1",
                         "段 1（最初の保存用の組み立ての前）に変換できない入力を打つ",
                         "段 1 の入力の後ろには段 1 の 2 手目と段 2 の手が続き、行の編集の取り消し（BE・CE・BR・BN）が入力を確定値から作り直す。"
-                            + "docs/code-generation.md「Edit model save workflow」は「CancelEdit puts the copy back」とだけ書き、写しに入力文字列と"
+                            + "docs/code-generation-saving.md「Edit model save workflow」は「CancelEdit puts the copy back」とだけ書き、写しに入力文字列と"
                             + "変換のエラーが入るかを書かない。受け入れの後の入力の列の比べる相手（保存の外の同じ入力を受け入れの後に当てた列＝"
                             + "表明 11）は、入力が組み立てまで残るかで変わり、判定役は入力の列を持たないので、後ろの手ごとに仕様から決められない。"
                             + "組み立ての時点で変換のエラーを持つ列を受け入れが残す腕は、後ろに組み立て直しだけが続く位置 F・R の変換できない入力"

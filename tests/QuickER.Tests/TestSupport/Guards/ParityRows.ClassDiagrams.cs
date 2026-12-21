@@ -165,8 +165,8 @@ internal sealed record ClassDiagramEntry(
 /// </remarks>
 internal static class ClassDiagramDocs
 {
-    private const string EnglishFile = "docs/code-generation.md";
-    private const string JapaneseFile = "docs/code-generation.ja.md";
+    private const string EnglishFile = "docs/code-generation-extending.md";
+    private const string JapaneseFile = "docs/code-generation-extending.ja.md";
     private const string FixturePrefix = "QuickER.Tests.Generated";
     private const string RuntimeGroup = "runtime";
 

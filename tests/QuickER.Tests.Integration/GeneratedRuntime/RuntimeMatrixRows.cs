@@ -114,7 +114,7 @@ public static class RuntimeMatrixRows
         + "この実装先の Repository の答え（参照の照会・重複チェック）は ReferenceCheck・UniquenessCheck の行が受け持つが、EditModel から呼んだ組は流していない";
 
     private const string RowVersionOnlyOnSqlServer =
-        "rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation.ja.md「rowversion 列と楽観排他」）、"
+        "rowversion 型は SQL Server だけにあり（src/QuickER.Runtime/CLAUDE.md「rowversion による楽観排他」の既知の制限。docs/code-generation-columns.ja.md「rowversion 列と楽観排他」）、"
         + "PostgreSQL・MySQL・Oracle の図に版の列が生まれないため、版ガードの対象そのものが存在しない";
 
     private const string QueryNotRemote = "Query() はリモート面に無く、式木は転送されない";

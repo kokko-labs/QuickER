@@ -70,7 +70,7 @@
 表ごとに、Entity `{Name}Entity` の名前から取った読み取り専用のインターフェイス `I{Name}Columns` も出ます。Entity と EditModel の両方が実装するので、列に対して 1 回書いた規則を両方へ渡せます。
 {{~ end }}
 
-`Query()` の対応範囲・詳細は [docs/code-generation.ja.md](https://github.com/kokko-labs/QuickER/blob/main/docs/code-generation.ja.md) を参照してください。
+`Query()` の対応範囲・詳細は [docs/code-generation-queries.ja.md](https://github.com/kokko-labs/QuickER/blob/main/docs/code-generation-queries.ja.md#クエリ式木--sql-変換) を参照してください。
 
 `Query()` には生成拡張が 2 つ乗ります。`IncludeGraph()` はグラフ保存がたどるのと同じ子方向カスケードを Include し（取得量を抑えるには `Where` や `GetByIdAsync` と組み合わせてください）、`GetByIdAsync(id)` はクエリチェーンの終端で主キー 1 件を取得します——`Query().IncludeGraph().GetByIdAsync(id)` で 1 つの集約をグラフごと読めます。
 {{~ if generate_value_objects }}

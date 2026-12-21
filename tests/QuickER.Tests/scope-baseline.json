@@ -1968,7 +1968,6 @@
       "ng/TranslatorParityBindingRows/boxed-datetime-other-type#bc7ed3b7",
       "ng/TranslatorParityBindingRows/date-part-other-than-date#9ec520d4",
       "ng/TranslatorParityBindingRows/lambda-aggregate-over-captured-collection#2a590eba",
-      "ng/TranslatorParityBindingRows/quicker-execute-update#3aa8f81e",
       "ng/TranslatorParityBindingRows/sign-only-cast-with-decimal-beyond-int#2d610002"
     ],
     "unchecked": [

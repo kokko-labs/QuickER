@@ -461,7 +461,7 @@ public abstract class RemoteServiceRuntimeTestsBase : IAsyncLifetime
     /// </para>
     /// <para>
     /// 415 は、エンドポイントの受け付ける型のメタデータ（<c>Accepts</c>・OpenAPI の説明書の <c>requestBody</c> の出どころ）を見た Minimal API の
-    /// ルーティングがハンドラの前に返すので、RemoteError の本文を持たない（docs/code-generation.md「Remote service generation」の
+    /// ルーティングがハンドラの前に返すので、RemoteError の本文を持たない（docs/code-generation-remote.md「Remote services (--generate-remote-services)」の
     /// 400 の分類の段落）。
     /// </para>
     /// </remarks>

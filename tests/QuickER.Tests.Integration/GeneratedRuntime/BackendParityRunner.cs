@@ -352,7 +352,7 @@ public sealed record ParityStep(
     /// <remarks>
     /// <para>
     /// リモートの保存の応答は、飛ばした行の位置・操作・理由だけを運び、フックの型の名前を運ばない（サーバーのフックの型は
-    /// クライアントに無い。<c>docs/code-generation.md</c>「Save hooks (ISaveHook)」）。そのため実装先 Remote・RemoteEfCoreOnly の
+    /// クライアントに無い。<c>docs/code-generation-saving.md</c>「Save hooks (ISaveHook)」）。そのため実装先 Remote・RemoteEfCoreOnly の
     /// <c>HookTypeName</c> はいつも null で、この欄だけを比べない。ほかの欄（並び・型・キー・操作・理由）は等しいことを求める。
     /// </para>
     /// <para>

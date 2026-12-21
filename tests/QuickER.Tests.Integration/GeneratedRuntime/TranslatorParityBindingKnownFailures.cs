@@ -23,13 +23,13 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <list type="bullet">
 /// <item>EF Core 版の SQL Server（Accepted）：datetime・smalldatetime の列と比べる DateTime の定数（EF Core は行に依らないメソッド呼び出しの値も
 /// 定数として書く）はその列の型のリテラルになり、QuickErDbContext の ExecuteUpdate の WHERE はその列の型のパラメータのまま送られる。どちらも列の
-/// 刻み（1/300 秒・分）へ丸めて比べ、範囲の外は断られる（docs/code-generation.md「Letter case, whitespace, and date parts」と docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の Known limitation 2 つ）。</item>
+/// 刻み（1/300 秒・分）へ丸めて比べ、範囲の外は断られる（docs/code-generation-queries.md「Letter case, whitespace, and date parts」と docs/code-generation-backends.md「EF Core mode (GenerateEfCoreRepositories)」の Known limitation 2 つ）。</item>
 /// <item>EF Core 版の SQL Server（Accepted）：<see cref="SqlServerNonUnicodeConstantFinding"/>。Unicode でない列と比べる文字列の定数は Unicode でない
-/// リテラルになり、表せない文字が ? に化ける（docs/code-generation.md「Letter case, whitespace, and date parts」の同じ Known limitation）。
+/// リテラルになり、表せない文字が ? に化ける（docs/code-generation-queries.md「Letter case, whitespace, and date parts」の同じ Known limitation）。
 /// <see cref="SqlServerExecuteUpdateListNullsFinding"/>。QuickErDbContext の ExecuteUpdate の WHERE の null を含む 1 本のパラメータの並びは列の型の
-/// WITH なしで読まれ、要素を文字列から列の型へ変換して比べる（docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の Known limitation）。</item>
+/// WITH なしで読まれ、要素を文字列から列の型へ変換して比べる（docs/code-generation-backends.md「EF Core mode (GenerateEfCoreRepositories)」の Known limitation）。</item>
 /// <item>EF Core 版の SQLite（Accepted）：QuickErDbContext の ExecuteUpdate の WHERE の整数と decimal の等値・IN は書き換えられず、文字列で比べる
-/// （docs/code-generation.md の EF Core モードの SQLite の書き換えは Query() の条件だけ）。</item>
+/// （docs/code-generation-backends.md の EF Core モードの SQLite の書き換えは Query() の条件だけ）。</item>
 /// <item>EF Core 版の 5 方言（Pending・きっかけ待ち）：<see cref="EfCoreCharValueFinding"/>。整数の列と比べる捕捉した char の値を、EF Core が
 /// 整数へ広げずに char のまま（文字列として）送る（区切り a のフェーズ 4 の値の形 implicit-char の水準で見つけた。方言ごとの形は
 /// <see cref="CharValueSentAsText"/>）。</item>
@@ -44,7 +44,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <item>台帳の結び済みの 5 項目（ha1・ha2・ha4・xb1・xt4）と台帳の外の quicker-in-over-date-part は区切り a のフェーズ 3 で直した（項目は修正済み・
 /// 規則は無い）。パラメータで送る Query・ExecuteDelete の Kind=Utc の値（ha1）は、インターセプターが Kind を外して送る。</item>
 /// <item>QuickER 版の SQLite・SQL Server（Accepted）：<see cref="QuickErNarrowingColumnCastFinding"/>。列の側の値を変える明示の変換は、翻訳器が変換を
-/// 名指しした NotSupportedException で断る（docs/code-generation.md の Known limitation。値に依らず必ず例外なので形だけで決める）。</item>
+/// 名指しした NotSupportedException で断る（docs/code-generation-queries.md の Known limitation。値に依らず必ず例外なので形だけで決める）。</item>
 /// <item>台帳の外の項目（区切り a のフェーズ 2 で水準を足して見つけた）：<see cref="EfCoreNarrowingColumnCastFinding"/>（Pending・
 /// きっかけ待ち＝<see cref="TriggerSlice"/>。EF Core 版の列の側の値を変える明示の変換は、予測を DB の CAST の意味で作る〔<see cref="NarrowingColumnCast"/>〕：
 /// SQLite・MySQL は値を変えない変換に書いて黙って割れ、SQL Server は int・bigint の列で範囲の外の行のある表で断り、PostgreSQL・Oracle は bigint の列で
@@ -64,7 +64,7 @@ internal static class TranslatorParityBindingKnownFailures
         "efcore-sqlserver-execute-update-legacy-datetime";
 
     private const string SqlServerConstantReason =
-        "EF Core 版は SQL Server の datetime・smalldatetime の列と比べる DateTime の定数（行に依らないメソッド呼び出しの値も EF Core は定数として書く）をその列の型のリテラルとして SQL に書くので、列が持てない値は比べる前に列の刻みへ丸められ、範囲の外は変換のエラーになる。リテラルの書式は smalldatetime が秒まで・datetime がミリ秒までで残りの桁を切り捨て、サーバーはそのリテラルを丸める（実測：10:00:29.998 の定数を WHERE [p].[small_at] >= '2024-01-01T10:00:29' と書き、サーバーは 10:00 へ切り下げる。値のまま丸めた 10:01 とは答えが違う）（docs/code-generation.md「Letter case, whitespace, and date parts」の Known limitation：a constant written in hand-written LINQ is not a parameter）";
+        "EF Core 版は SQL Server の datetime・smalldatetime の列と比べる DateTime の定数（行に依らないメソッド呼び出しの値も EF Core は定数として書く）をその列の型のリテラルとして SQL に書くので、列が持てない値は比べる前に列の刻みへ丸められ、範囲の外は変換のエラーになる。リテラルの書式は smalldatetime が秒まで・datetime がミリ秒までで残りの桁を切り捨て、サーバーはそのリテラルを丸める（実測：10:00:29.998 の定数を WHERE [p].[small_at] >= '2024-01-01T10:00:29' と書き、サーバーは 10:00 へ切り下げる。値のまま丸めた 10:01 とは答えが違う）（docs/code-generation-queries.md「Letter case, whitespace, and date parts」の Known limitation：a constant written in hand-written LINQ is not a parameter）";
 
     /// <summary>EF Core 版の SQLite の ExecuteUpdate の整数と decimal の等値の割り切りの指摘の名前</summary>
     public const string SqliteExecuteUpdateFinding =
@@ -75,36 +75,36 @@ internal static class TranslatorParityBindingKnownFailures
         "efcore-postgresql-execute-update-value-object-list-nulls";
 
     private const string PostgreSqlExecuteUpdateValueObjectNullsReason =
-        "値オブジェクトの IN の null を null を除いた並びと HasNull の OR へ書き換える NpgsqlValueObjectListNulls は、実行器の ApplyPredicates（_08_EfCore.scriban の定義 2354 行）だけが当て、生成のリポジトリの入口の Query()・名前付きクエリ（ToListAsync など 1988〜2087 行）と ExecuteDeleteAsync（2107 行）はどれもそこを通る。生成のリポジトリに ExecuteUpdate の入口は無く、QuickErDbContext へ書く ExecuteUpdate の WHERE は書き換えられないので、Npgsql が配列のパラメータの要素ごとに値オブジェクトの変換を当て、null の要素で NullReferenceException になる（docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の PostgreSQL の書き換えの段落：a query written on QuickErDbContext directly is not rewritten）";
+        "値オブジェクトの IN の null を null を除いた並びと HasNull の OR へ書き換える NpgsqlValueObjectListNulls は、実行器の ApplyPredicates（_08_EfCore.scriban の定義 2354 行）だけが当て、生成のリポジトリの入口の Query()・名前付きクエリ（ToListAsync など 1988〜2087 行）と ExecuteDeleteAsync（2107 行）はどれもそこを通る。生成のリポジトリに ExecuteUpdate の入口は無く、QuickErDbContext へ書く ExecuteUpdate の WHERE は書き換えられないので、Npgsql が配列のパラメータの要素ごとに値オブジェクトの変換を当て、null の要素で NullReferenceException になる（docs/code-generation-backends.md「EF Core mode (GenerateEfCoreRepositories)」の PostgreSQL の書き換えの段落：a query written on QuickErDbContext directly is not rewritten）";
 
     /// <summary>EF Core 版の整数の列と比べる char の値の指摘の名前（きっかけ待ち）</summary>
     public const string EfCoreCharValueFinding = "efcore-char-value-sent-as-text";
 
     private const string SqliteExecuteUpdateReason =
-        "整数と decimal の等値・IN を整数の比較へ書き換えるのは Query() の条件だけで、QuickErDbContext へ書く ExecuteUpdate の WHERE は EF Core の SQLite プロバイダが文字列の比較にし、整数の値の decimal はどの行とも等しくない（docs/code-generation.md の EF Core モードの SQLite の書き換えの段落：It applies to the conditions of Query()）";
+        "整数と decimal の等値・IN を整数の比較へ書き換えるのは Query() の条件だけで、QuickErDbContext へ書く ExecuteUpdate の WHERE は EF Core の SQLite プロバイダが文字列の比較にし、整数の値の decimal はどの行とも等しくない（docs/code-generation-backends.md の EF Core モードの SQLite の書き換えの段落：It applies to the conditions of Query()）";
 
     private const string SqlServerExecuteUpdateReason =
-        "QuickErDbContext へ書く ExecuteUpdate の WHERE は、SqlServerQueryParameterInterceptor が SET と見分けられないので datetime・smalldatetime の値を列の型のパラメータのまま送り、列の刻みへ丸めて比べる（範囲の外は SqlClient が断る。docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の Known limitation：the WHERE of an ExecuteUpdate you write on QuickErDbContext yourself）";
+        "QuickErDbContext へ書く ExecuteUpdate の WHERE は、SqlServerQueryParameterInterceptor が SET と見分けられないので datetime・smalldatetime の値を列の型のパラメータのまま送り、列の刻みへ丸めて比べる（範囲の外は SqlClient が断る。docs/code-generation-backends.md「EF Core mode (GenerateEfCoreRepositories)」の Known limitation：the WHERE of an ExecuteUpdate you write on QuickErDbContext yourself）";
 
     /// <summary>EF Core 版の SQL Server の ExecuteUpdate の null を含む 1 本のパラメータの並びの割り切りの指摘の名前</summary>
     public const string SqlServerExecuteUpdateListNullsFinding =
         "efcore-sqlserver-execute-update-list-nulls";
 
     private const string SqlServerExecuteUpdateListNullsReason =
-        "null の要素を含む 1 本のパラメータの並び（EF.Parameter(list)）を null を除いた並びと x == null の OR へ書き換える SqlServerParameterListNulls は実行器の ApplyPredicates だけが当て、QuickErDbContext へ書く ExecuteUpdate の WHERE は書き換えられない。EF Core はその並びを OPENJSON(@Value_without_nulls) と列の型の WITH を書かずに読み、SQL Server が要素を JSON の文字列から列の型へ変換して比べる（2026-12-05 の Docker の実行：decimal(10,2) の列と精度の外の要素 '[123456789.5,123456790.5]' は Arithmetic overflow error converting nvarchar to data type numeric、date の列と時刻つきの要素は時刻を落として 11 行に当たり C# は 9 行。2026-12-07 の Docker の実行：datetime の列と小数秒 4 桁の要素 '2024-01-01T10:00:00.0068Z' は Conversion failed when converting date and/or time from character string、丸めると 9999-12-31 を超える要素と smalldatetime の範囲の外へ丸まる要素は out-of-range value、smalldatetime の列と 29.999 秒の要素は切り上げた分で比べて 8 行に当たり C# は 7 行。どれも値オブジェクトの列を含む）（docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の Known limitation：A list holding null in that WHERE ... is read without the column's type）";
+        "null の要素を含む 1 本のパラメータの並び（EF.Parameter(list)）を null を除いた並びと x == null の OR へ書き換える SqlServerParameterListNulls は実行器の ApplyPredicates だけが当て、QuickErDbContext へ書く ExecuteUpdate の WHERE は書き換えられない。EF Core はその並びを OPENJSON(@Value_without_nulls) と列の型の WITH を書かずに読み、SQL Server が要素を JSON の文字列から列の型へ変換して比べる（2026-12-05 の Docker の実行：decimal(10,2) の列と精度の外の要素 '[123456789.5,123456790.5]' は Arithmetic overflow error converting nvarchar to data type numeric、date の列と時刻つきの要素は時刻を落として 11 行に当たり C# は 9 行。2026-12-07 の Docker の実行：datetime の列と小数秒 4 桁の要素 '2024-01-01T10:00:00.0068Z' は Conversion failed when converting date and/or time from character string、丸めると 9999-12-31 を超える要素と smalldatetime の範囲の外へ丸まる要素は out-of-range value、smalldatetime の列と 29.999 秒の要素は切り上げた分で比べて 8 行に当たり C# は 7 行。どれも値オブジェクトの列を含む）（docs/code-generation-backends.md「EF Core mode (GenerateEfCoreRepositories)」の Known limitation：A list holding null in that WHERE ... is read without the column's type）";
 
     /// <summary>EF Core 版の SQL Server の Unicode でない列と比べる文字列の定数の割り切りの指摘の名前</summary>
     public const string SqlServerNonUnicodeConstantFinding =
         "efcore-sqlserver-non-unicode-constant";
 
     private const string SqlServerNonUnicodeConstantReason =
-        "EF Core 版は SQL Server の Unicode でない列（varchar）と比べる文字列の定数（行に依らないメソッド呼び出しの値も EF Core は定数として書く）を Unicode でないリテラルとして SQL に書くので、列のコードページ（既定の照合順序は 1252）で表せない文字は比べる前に ? に化け、化けた値を持つ行に当たる（2026-12-05 の Docker の実行：x.Ansi.Equals(\"日本\") を WHERE [p].[ansi] = '日本' と書き、'??' の行に当たった。Query() と ExecuteUpdate の両方）（docs/code-generation.md「Letter case, whitespace, and date parts」の Known limitation：a constant written in hand-written LINQ is not a parameter）";
+        "EF Core 版は SQL Server の Unicode でない列（varchar）と比べる文字列の定数（行に依らないメソッド呼び出しの値も EF Core は定数として書く）を Unicode でないリテラルとして SQL に書くので、列のコードページ（既定の照合順序は 1252）で表せない文字は比べる前に ? に化け、化けた値を持つ行に当たる（2026-12-05 の Docker の実行：x.Ansi.Equals(\"日本\") を WHERE [p].[ansi] = '日本' と書き、'??' の行に当たった。Query() と ExecuteUpdate の両方）（docs/code-generation-queries.md「Letter case, whitespace, and date parts」の Known limitation：a constant written in hand-written LINQ is not a parameter）";
 
     /// <summary>EF Core 版の date の列の定数の割り切りの指摘の名前</summary>
     public const string DateConstantFinding = "efcore-date-constant-literal";
 
     private const string DateConstantReason =
-        "EF Core 版は date の列と比べる DateTime の定数（行に依らないメソッド呼び出しの値も EF Core は定数として書く）を列の型の date のリテラルとして SQL に書くので、時刻が落ちて比べられる（docs/code-generation.md「Letter case, whitespace, and date parts」の Known limitation：a constant written in hand-written LINQ is not a parameter）";
+        "EF Core 版は date の列と比べる DateTime の定数（行に依らないメソッド呼び出しの値も EF Core は定数として書く）を列の型の date のリテラルとして SQL に書くので、時刻が落ちて比べられる（docs/code-generation-queries.md「Letter case, whitespace, and date parts」の Known limitation：a constant written in hand-written LINQ is not a parameter）";
 
     /// <summary>EF Core 版の PostgreSQL の定数のリストの指摘の名前（きっかけ待ち）</summary>
     public const string PostgreSqlConstantListFinding =
@@ -114,20 +114,20 @@ internal static class TranslatorParityBindingKnownFailures
     public const string PostgreSqlUtcOnTimestampFinding = "efcore-postgresql-utc-on-timestamp";
 
     private const string PostgreSqlUtcOnTimestampReason =
-        "QuickErDbContext へ書く ExecuteUpdate の WHERE は、PostgreSqlQueryParameterInterceptor が SET と見分けられないので値を変えず、Npgsql は Kind=Utc の DateTime を timestamp（without time zone）の値として送らずに ArgumentException で断る（docs/code-generation.md の EF Core モードの PostgreSQL の DateTimeKind.Utc の項：a Utc value in the WHERE of an ExecuteUpdate you write on QuickErDbContext is refused, as a value it writes is）";
+        "QuickErDbContext へ書く ExecuteUpdate の WHERE は、PostgreSqlQueryParameterInterceptor が SET と見分けられないので値を変えず、Npgsql は Kind=Utc の DateTime を timestamp（without time zone）の値として送らずに ArgumentException で断る（docs/code-generation-backends.md の EF Core モードの PostgreSQL の DateTimeKind.Utc の項：a Utc value in the WHERE of an ExecuteUpdate you write on QuickErDbContext is refused, as a value it writes is）";
 
     /// <summary>EF Core 版の PostgreSQL の timestamp の列と Kind=Utc の定数の割り切りの指摘の名前</summary>
     public const string PostgreSqlUtcLiteralOnTimestampFinding =
         "efcore-postgresql-utc-literal-on-timestamp";
 
     private const string PostgreSqlUtcLiteralOnTimestampReason =
-        "EF Core は定数（行に依らないメソッド呼び出しの値も）を SQL のリテラルとして書き、Npgsql は Kind=Utc の DateTime から timestamp（without time zone）のリテラルを作れずに ArgumentException で断る。パラメータでないのでインターセプターの外（docs/code-generation.md の EF Core モードの PostgreSQL の列型の項：a Utc DateTime written as a constant and compared with a timestamp column is refused と、docs/code-generation.md「Letter case, whitespace, and date parts」の Known limitation：a constant written in hand-written LINQ is not a parameter）";
+        "EF Core は定数（行に依らないメソッド呼び出しの値も）を SQL のリテラルとして書き、Npgsql は Kind=Utc の DateTime から timestamp（without time zone）のリテラルを作れずに ArgumentException で断る。パラメータでないのでインターセプターの外（docs/code-generation-backends.md の EF Core モードの PostgreSQL の列型の項：a Utc DateTime written as a constant and compared with a timestamp column is refused と、docs/code-generation-queries.md「Letter case, whitespace, and date parts」の Known limitation：a constant written in hand-written LINQ is not a parameter）";
 
     /// <summary>QuickER 版の列の側の値を変える明示の変換を翻訳器が断る割り切りの指摘の名前</summary>
     public const string QuickErNarrowingColumnCastFinding = "quicker-narrowing-column-cast";
 
     private const string QuickErNarrowingColumnCastReason =
-        "QuickER 版の翻訳器は、列の側に書いた値を変える明示の変換（縮める整数の変換・小数から整数への変換）を、変換を名指しした NotSupportedException で断る。C# は行ごとに値を折り返すか小数部を落とし、SQL の CAST は同じにならないので翻訳しない（docs/code-generation.md「Letter case, whitespace, and date parts」の Known limitation：the QuickER Repository refuses a cast written on a column that can change the column's value）";
+        "QuickER 版の翻訳器は、列の側に書いた値を変える明示の変換（縮める整数の変換・小数から整数への変換）を、変換を名指しした NotSupportedException で断る。C# は行ごとに値を折り返すか小数部を落とし、SQL の CAST は同じにならないので翻訳しない（docs/code-generation-queries.md「Letter case, whitespace, and date parts」の Known limitation：the QuickER Repository refuses a cast written on a column that can change the column's value）";
 
     /// <summary>EF Core 版の列の側の値を変える明示の変換の指摘の名前（台帳の外・区切り a のフェーズ 2 で見つけた）</summary>
     public const string EfCoreNarrowingColumnCastFinding = "efcore-narrowing-column-cast";
@@ -622,7 +622,7 @@ internal static class TranslatorParityBindingKnownFailures
     /// モードで Truncated incorrect DOUBLE value の例外、Query() は警告だけで値を 0 として比べ黙って割れうる（値を 0 へ置き換えた C# の答えに
     /// なる行。今のシードでは 0 を持つ行が無く一致する）。</item>
     /// </list>
-    /// 回避は docs/code-generation.md「Letter case, whitespace, and date parts」の EF Core 版の Known limitation（値を <c>(int)c</c> か int の変数にして渡す）。
+    /// 回避は docs/code-generation-queries.md「Letter case, whitespace, and date parts」の EF Core 版の Known limitation（値を <c>(int)c</c> か int の変数にして渡す）。
     /// </remarks>
     /// <param name="target">EF Core の実装先</param>
     private static Rule CharValueSentAsText(RuntimeTarget target) =>
@@ -728,7 +728,7 @@ internal static class TranslatorParityBindingKnownFailures
         );
 
     private const string CharValueReason =
-        "EF Core は int の列と比べる捕捉した char の値を整数へ広げずに char のまま（文字列として）送る（bigint の列は C# が広げた long・decimal のパラメータで送り割れない）。SQLite は ExecuteUpdate の WHERE と ExecuteDelete の条件で変換を書かない int の列と TEXT で比べて黙って割れ、PostgreSQL は ExecuteUpdate で char を integer のパラメータに書けず、列の側に値を保つ変換を書いた形は 22P02、SQL Server・Oracle はその形で文字列を数へ変換できずに断り、MySQL はその形の書き込みの文が厳格のモードで断り、Query() は警告だけで 0 として比べ黙って割れうる（回避は値を (int)c か int の変数にして渡す：docs/code-generation.md「Letter case, whitespace, and date parts」の EF Core 版の Known limitation）";
+        "EF Core は int の列と比べる捕捉した char の値を整数へ広げずに char のまま（文字列として）送る（bigint の列は C# が広げた long・decimal のパラメータで送り割れない）。SQLite は ExecuteUpdate の WHERE と ExecuteDelete の条件で変換を書かない int の列と TEXT で比べて黙って割れ、PostgreSQL は ExecuteUpdate で char を integer のパラメータに書けず、列の側に値を保つ変換を書いた形は 22P02、SQL Server・Oracle はその形で文字列を数へ変換できずに断り、MySQL はその形の書き込みの文が厳格のモードで断り、Query() は警告だけで 0 として比べ黙って割れうる（回避は値を (int)c か int の変数にして渡す：docs/code-generation-queries.md「Letter case, whitespace, and date parts」の EF Core 版の Known limitation）";
 
     /// <summary>
     /// QuickER 版の列の側の値を変える明示の変換（Accepted）：翻訳器が変換を名指しした NotSupportedException で断る（値に依らず必ず例外なので
@@ -786,7 +786,7 @@ internal static class TranslatorParityBindingKnownFailures
         QuickErComparerSetRefusedFinding,
         KnownKind.Accepted,
         null,
-        "QuickER 版の翻訳器は、既定でない比較器でつながる Contains（比較器を持つ集合・比較器を渡した静的な Contains）を、比較器の型を名指しした NotSupportedException で断る。比較器は SQL で走らせられず、値の IN は比較器が等しいとみなす行を落とすので翻訳しない（docs/code-generation.md「Null compensation」に断りを書いた）"
+        "QuickER 版の翻訳器は、既定でない比較器でつながる Contains（比較器を持つ集合・比較器を渡した静的な Contains）を、比較器の型を名指しした NotSupportedException で断る。比較器は SQL で走らせられず、値の IN は比較器が等しいとみなす行を落とすので翻訳しない（docs/code-generation-queries.md「Null compensation」に断りを書いた）"
     );
 
     /// <summary>
@@ -1239,7 +1239,7 @@ internal static class TranslatorParityBindingKnownFailures
     public const string QuickErUlongColumnCastFinding = "quicker-ulong-column-cast";
 
     private const string QuickErUlongColumnCastReason =
-        "QuickER 版の翻訳器は、列の側に書いた ulong への変換を、変換を名指しした NotSupportedException で断る。C# が折り返した値は bigint に入らず、SQL で同じ値を作れないので翻訳しない（docs/code-generation.md「Letter case, whitespace, and date parts」の Known limitation：A cast to ulong is refused because its wrapped value does not fit a bigint）";
+        "QuickER 版の翻訳器は、列の側に書いた ulong への変換を、変換を名指しした NotSupportedException で断る。C# が折り返した値は bigint に入らず、SQL で同じ値を作れないので翻訳しない（docs/code-generation-queries.md「Letter case, whitespace, and date parts」の Known limitation：A cast to ulong is refused because its wrapped value does not fit a bigint）";
 
     /// <summary>
     /// EF Core 版の列の側の符号だけの変換（(uint)・(ulong)）：5 方言とも負の値を折り返さない変換に書く（例外にならない）ので、変換を外した形の
@@ -1335,7 +1335,7 @@ internal static class TranslatorParityBindingKnownFailures
     /// <summary>
     /// EF Core 版の列の側の値を変える明示の変換：DB の CAST の意味で答えを作る。シードの行を変換先の DB の型に入れられない方言・列の型は
     /// 例外になり（形だけで決める）、入れられる行は DB が CAST した値（多くは元の値のまま＝折り返さない）で比べた答えになる（値を手元で評価する
-    /// 値の側の変換は割れない）。直す区切りは決まっていない（docs/code-generation.md「Letter case, whitespace, and date parts」の EF Core 版の Known limitation に、列は変換せずに値の側を
+    /// 値の側の変換は割れない）。直す区切りは決まっていない（docs/code-generation-queries.md「Letter case, whitespace, and date parts」の EF Core 版の Known limitation に、列は変換せずに値の側を
     /// 広げる回避を書いた）
     /// </summary>
     /// <param name="refuses">変換先の DB の型に入らない行（int の列の -1・bigint の列の long の上限と下限）で例外になる列の型か</param>

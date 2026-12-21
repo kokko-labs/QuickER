@@ -8,7 +8,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// sync_orders → model_folders（版ありの親）、sync_order_lines → model_items（版ありの子）、sync_notes → model_labels
 /// （版なしの子）、sync_orders.attachment → model_items.payload。同期は blob を運ぶ（<see cref="Plain"/>）：
 /// 元のテストの既定は運ばないが、明細の表は blob を持たず、注文の blob は書いていない（運んでも元の表明は変わらない）。
-/// モデルの品目は NOT NULL の blob を持ち、運ぶかを端末の中で切り替えると docs/code-generation.ja.md の同期の「無制限バイナリ列」の
+/// モデルの品目は NOT NULL の blob を持ち、運ぶかを端末の中で切り替えると docs/code-generation-sync.ja.md の同期の「無制限バイナリ列」の
 /// 約束（運ぶかは端末ごとに決めて変えない・変えたら洗い替えから始める）を外れて収束しないため、端末ごとに運ぶ側へそろえる。転送はすべて（<see cref="Moved"/>）
 /// </summary>
 internal static partial class SyncModelScenarios

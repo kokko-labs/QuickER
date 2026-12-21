@@ -2460,7 +2460,7 @@ public sealed class InMemoryQueryExecutor<TEntity>(InMemoryDataStore store)
 /// are compared byte by byte here, which is the order SQL Server gives <c>varbinary</c>. Strings compare culture-sensitively
 /// by default, while every other string comparison in this backend is ordinal, so ordering is ordinal too (a real database
 /// orders by its collation, which this backend does not model - see the divergences the documentation lists at
-/// https://github.com/kokko-labs/QuickER/blob/main/docs/code-generation.md).
+/// https://github.com/kokko-labs/QuickER/blob/main/docs/code-generation-backends.md#known-divergences-from-a-real-database).
 /// </para>
 /// <para>
 /// Null sorts before everything else, which an ascending <c>ORDER BY</c> does as well (and descending duly puts it last).

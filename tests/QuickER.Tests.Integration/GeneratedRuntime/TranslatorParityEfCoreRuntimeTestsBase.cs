@@ -62,7 +62,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     protected const string SignOnlyCastDecimalValue =
         "EF Core 版は列の側の (uint) を負の値を折り返さない変換に書き、C# が折り返して当てる int.MinValue の行に当たらない（指摘 "
         + TranslatorParityBindingKnownFailures.EfCoreNarrowingColumnCastFinding
-        + "・Pending・きっかけ待ち。docs/code-generation.md「Letter case, whitespace, and date parts」の EF Core 版の Known limitation に、列は変換せずに値の側を変換する回避を書いた）";
+        + "・Pending・きっかけ待ち。docs/code-generation-queries.md「Letter case, whitespace, and date parts」の EF Core 版の Known limitation に、列は変換せずに値の側を変換する回避を書いた）";
 
     /// <summary>
     /// EF Core の答えが C# と割れると分かっている行と、その理由。宣言した行は C# と割れることを表明する（一致したら赤）
@@ -177,7 +177,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
 
     /// <summary>カルチャの StringComparison を渡した string のメソッドを、生成の実行器が SQL の前に断る理由（API レビューの指摘 J3）</summary>
     private const string CultureComparisonRefused =
-        "カルチャの StringComparison（CurrentCulture・InvariantCulture とその IgnoreCase）を渡した string のメソッド（Equals・Contains・StartsWith・EndsWith・IndexOf・Compare）は、C# ではカルチャの規則（無視できる文字・合成と分解）で比べ、DB の照合順序はそれに従わない。EF Core 版は生成の実行器（CultureStringComparisonRefusal）が SQL の前に比べ方を名指しした InvalidOperationException で断る（QuickER 版の翻訳器と同じ。MySQL のプロバイダが列どうしをバイナリの照合順序で黙って訳す形もこれで断る。docs/code-generation.md「Letter case, whitespace, and date parts」）";
+        "カルチャの StringComparison（CurrentCulture・InvariantCulture とその IgnoreCase）を渡した string のメソッド（Equals・Contains・StartsWith・EndsWith・IndexOf・Compare）は、C# ではカルチャの規則（無視できる文字・合成と分解）で比べ、DB の照合順序はそれに従わない。EF Core 版は生成の実行器（CultureStringComparisonRefusal）が SQL の前に比べ方を名指しした InvalidOperationException で断る（QuickER 版の翻訳器と同じ。MySQL のプロバイダが列どうしをバイナリの照合順序で黙って訳す形もこれで断る。docs/code-generation-queries.md「Letter case, whitespace, and date parts」）";
 
     /// <summary>生成の実行器のカルチャの比べ方の断り（<see cref="CultureComparisonRefused"/>）の例外の文の断片</summary>
     private const string CultureComparisonRefusalMessage = "the culture's rules decide";
@@ -201,7 +201,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
 
     /// <summary>静的な型が object の辺を持つ == と != を EF Core が値の等値に訳す理由（修正の区切り「翻訳器」の 4XT5 の隣）</summary>
     protected const string ObjectReferenceEquality =
-        "静的な型が object の辺を持つ == と != は C# では参照の比較で、箱に入れた値と読み戻した文字列はどの行とも同じインスタンスにならないが、EF Core は値の等値に訳して C# と違う行を返す（docs/code-generation.md「Null compensation」。QuickER 版は断る。値型の箱どうしの行は、SQLite のプロバイダでは decimal を文字列で比べるので C# と同じ答えになり、ほかの 4 方言の派生にだけ載せる）。EF Core 版だけの空き・QuickER 版を先にする方針のきっかけ待ち。区切り「台帳の EF Core の Pending の解除」で見る";
+        "静的な型が object の辺を持つ == と != は C# では参照の比較で、箱に入れた値と読み戻した文字列はどの行とも同じインスタンスにならないが、EF Core は値の等値に訳して C# と違う行を返す（docs/code-generation-queries.md「Null compensation」。QuickER 版は断る。値型の箱どうしの行は、SQLite のプロバイダでは decimal を文字列で比べるので C# と同じ答えになり、ほかの 4 方言の派生にだけ載せる）。EF Core 版だけの空き・QuickER 版を先にする方針のきっかけ待ち。区切り「台帳の EF Core の Pending の解除」で見る";
 
     /// <summary>
     /// 要素の型が object の並びの、利用者の Equals(object) を持つ要素を含む Contains の行（5 方言に共通の <see cref="CommonKnown"/> に載せ、
@@ -211,7 +211,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
 
     /// <summary>要素の型が object の並びの、利用者の Equals(object) を持つ要素を EF Core のプロバイダが束縛できない理由（4XT5 の行）</summary>
     private const string UserEqualsObjectElement =
-        "要素の型が object の並びの Contains は、C# では要素の Equals(object) が答える（docs/code-generation.md「Null compensation」の要素の型が object の並び。QuickER 版は上書きした型を名指しして断る）。EF Core は並びをパラメータとして送り、5 方言ともプロバイダが利用者の型の値を束縛できずに例外で断る（SQLite は InvalidOperationException、SQL Server と MySQL は InvalidCastException、PostgreSQL は NotSupportedException、Oracle は ArgumentException）。黙って違う行を返す形ではない（指摘 4XT5 の行で見た）";
+        "要素の型が object の並びの Contains は、C# では要素の Equals(object) が答える（docs/code-generation-queries.md「Null compensation」の要素の型が object の並び。QuickER 版は上書きした型を名指しして断る）。EF Core は並びをパラメータとして送り、5 方言ともプロバイダが利用者の型の値を束縛できずに例外で断る（SQLite は InvalidOperationException、SQL Server と MySQL は InvalidCastException、PostgreSQL は NotSupportedException、Oracle は ArgumentException）。黙って違う行を返す形ではない（指摘 4XT5 の行で見た）";
 
     /// <summary>箱に入れた受け手の Equals(object) を EF Core が偽に畳む理由（SQL Server・PostgreSQL・MySQL・Oracle。4XT5 の隣）</summary>
     protected const string BoxedReceiverEqualsObject =
@@ -343,7 +343,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     protected const string OrderingSignOnlyCast =
         "EF Core 版は並びのキーの列の側の符号だけの変換を負の値を折り返さない変換に書き、C# が折り返して後ろへ回す負の値の行を前に並べる（指摘 "
         + TranslatorParityBindingKnownFailures.EfCoreNarrowingColumnCastFinding
-        + "・Pending・きっかけ待ち。docs/code-generation.md「Letter case, whitespace, and date parts」の EF Core 版の Known limitation に、列は変換せずに値の側を変換する回避を書いた）";
+        + "・Pending・きっかけ待ち。docs/code-generation-queries.md「Letter case, whitespace, and date parts」の EF Core 版の Known limitation に、列は変換せずに値の側を変換する回避を書いた）";
 
     private const string UserContains =
         "EF Core は、答える Contains が利用者の型（IList の実装・new で隠した Contains・利用者の IList を包む Collection・キーで答える KeyedCollection<int, int>）でも、Contains を呼ばずに要素を列挙して値の IN にする（Contains が既定の等値でなければ、黙って違う行を返す）。QuickER 版は答える型を名指しして断る（EF Core 版だけの空き・QuickER 版を先にする方針のきっかけ待ち。区切り「QuickER 版の翻訳の取り残し」のフェーズ 3 で見つけた）";

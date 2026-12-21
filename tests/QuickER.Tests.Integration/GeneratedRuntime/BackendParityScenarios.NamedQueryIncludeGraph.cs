@@ -112,7 +112,7 @@ public static partial class BackendParityScenarios
         );
 
         // 集約の子の除外 blob：QuickER 版とインメモリは読まず、リモートは取り除いて運ぶ（どれも null）。EF Core は読む
-        // （docs/code-generation.md「Excluding unbounded binary columns (ExcludeUnboundedBinaryColumns)」の
+        // （docs/code-generation-columns.md「Excluding unbounded binary columns (ExcludeUnboundedBinaryColumns)」の
         // 「Not applied in EF Core mode」の項の既知の違い）ので、実装先ごとの期待で表明する
         yield return new(
             "named-query-include-graph-excluded-blob-of-child",

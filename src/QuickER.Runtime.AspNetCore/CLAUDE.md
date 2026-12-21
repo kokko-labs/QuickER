@@ -2,7 +2,7 @@
 
 リモートサービス生成（`GenerateRemoteServices`）の固定ランタイムとテンプレートの規則を置く。
 サーバー側の固定部（`RemoteServerEngine` ほか）はこのパッケージが持つ。クライアント側の固定部は Core パッケージが持つので、ここにまとめて書く。
-利用者向けの意味論（直列化・例外型の復元・400 分類・liveness・楽観排他の転送・RowState 確定・500 の詳細非公開・HttpClient の所有権と寿命・更新系のリトライ禁止・keyed 登録・バイナリ転送エンドポイント）は `docs/code-generation.md`（.ja）の「リモートサービス」節が正本。
+利用者向けの意味論（直列化・例外型の復元・400 分類・liveness・楽観排他の転送・RowState 確定・500 の詳細非公開・HttpClient の所有権と寿命・更新系のリトライ禁止・keyed 登録・バイナリ転送エンドポイント）は `docs/code-generation-remote.md`（.ja）の「リモートサービス」節が正本。
 ここには実装の骨格と、壊すと静かに回帰する判断だけを書く。
 Save フック・楽観排他・無制限バイナリの共通規則は `src/QuickER.Runtime/CLAUDE.md`「Save フック」「rowversion による楽観排他」「無制限バイナリ列の除外」を参照する。
 

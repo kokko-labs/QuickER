@@ -5,7 +5,7 @@ CLAUDE.md・docs・方言の宣言の整合ガード（依存図・フォルダ�
 
 ## docs の方言の表
 
-docs の方言ごとの違いの表は宣言と一致する。表の直前の HTML コメントの目印 `<!-- dialect-table: 名前 -->` で探し、`DialectDocsTableTests` が英日の表を方言の宣言と照合する。表は `docs/database(.ja).md` の 14 個と `docs/code-generation(.ja).md` の 3 個。
+docs の方言ごとの違いの表は宣言と一致する。表の直前の HTML コメントの目印 `<!-- dialect-table: 名前 -->` で探し、`DialectDocsTableTests` が英日の表を方言の宣言と照合する。表は `docs/database(.ja).md` の 14 個と、コード生成の説明書の 3 個（入口の `docs/code-generation(.ja).md` の 1 個と `docs/code-generation-columns(.ja).md` の 2 個）。
 
 ### 照合の共通規則
 
@@ -36,18 +36,18 @@ docs の方言ごとの違いの表は宣言と一致する。表の直前の HT
   - 「service name／サービス名」⇔ 接続文字列の組み立てが「データベース名」欄を EZConnect のサービス名に使う。認証方式の括弧の名前の並び ⇔ 接続ダイアログの認証方式の表示名（`DbConnectionDialogViewModel.AuthModes` の並び。英語の表は中立の resx、日本語の表は ja の resx の値）。既定のポートの数 ＝ `IDatabaseProvider.DefaultPort` ＝ ポートを空けた `BuildConnectionString` が使うポート（— ⇔ null）。
   - 「対応 DBMS」の版だけの表は、宣言で照合できないので目印を付けない（通信路の暗号化・取込の範囲の表と同じ）。
 
-### docs/code-generation(.ja).md
+### コード生成の説明書（docs/code-generation(.ja).md・docs/code-generation-columns(.ja).md）
 
-- `csharp-types`（DB 型と C# 型の対応の節）：行は方言ごとにまとまった行と最後のすべての方言の行（向き `DialectRowGroups`。方言は `DialectNames.All` の順に 1 つ残らず現れ、最後の行の見出しは「Any／共通」）。DB の型のセルの各コードスパンをその方言の型マッパー（`TypeMapper.ResolveColumnTypes`）に通し、C# の型のコードスパンが 1 つなら別名のすべてがその型へ写り、複数なら位置で組にする。「Left out／外す」⇔ `IsExcludedFromEditModel`。すべての方言の行は 5 方言とも `IsFallbackType` かつ `string`、ほかの行は代替の型でない。「`float(1)` to `float(24)`／〜」の範囲は端を照合し、範囲のすぐ外の型が同じ C# 型へ写らないことも確かめる。日本語のコードスパンと範囲の数は英語の同じ行と一致する。`CSharpTypesTable_MatchesTypeMappers`。
-- `unbounded-binary`（無制限バイナリ列の除外の節）：行は方言。除外する列のコードスパン ⇔ `IsUnboundedBinary` が真、除外しない列 ⇔ 偽。`(n)` は数へ置き換え、`(MAX)` のように括弧だけのコードスパンは同じセルの各型の後ろに付けて試す。`UnboundedBinaryTable_MatchesTypeMappers`。
-- `database-numbering`（DB が採番する列の節）：行は方言。`DatabaseNumberingTable_MatchesDeclarations`。
+- `csharp-types`（入口の `docs/code-generation(.ja).md` の DB 型と C# 型の対応の節）：行は方言ごとにまとまった行と最後のすべての方言の行（向き `DialectRowGroups`。方言は `DialectNames.All` の順に 1 つ残らず現れ、最後の行の見出しは「Any／共通」）。DB の型のセルの各コードスパンをその方言の型マッパー（`TypeMapper.ResolveColumnTypes`）に通し、C# の型のコードスパンが 1 つなら別名のすべてがその型へ写り、複数なら位置で組にする。「Left out／外す」⇔ `IsExcludedFromEditModel`。すべての方言の行は 5 方言とも `IsFallbackType` かつ `string`、ほかの行は代替の型でない。「`float(1)` to `float(24)`／〜」の範囲は端を照合し、範囲のすぐ外の型が同じ C# 型へ写らないことも確かめる。日本語のコードスパンと範囲の数は英語の同じ行と一致する。`CSharpTypesTable_MatchesTypeMappers`。
+- `unbounded-binary`（`docs/code-generation-columns(.ja).md` の無制限バイナリ列の除外の節）：行は方言。除外する列のコードスパン ⇔ `IsUnboundedBinary` が真、除外しない列 ⇔ 偽。`(n)` は数へ置き換え、`(MAX)` のように括弧だけのコードスパンは同じセルの各型の後ろに付けて試す。`UnboundedBinaryTable_MatchesTypeMappers`。
+- `database-numbering`（`docs/code-generation-columns(.ja).md` の DB が採番する列の節）：行は方言。`DatabaseNumberingTable_MatchesDeclarations`。
   - 値を拒む採番の ✅ ⇔ IdentityRejectingValues の `DialectDeclarations.CanOccur` ⇔ 方言切替が使う `IdentityColumnMarks.CanBeHeldBy`。✅ なら取込の扱いが MarkWithNotice、— なら「持てない」と「切替」を名乗る。
   - 値も受け付ける採番の ✅ ⇔ IdentityAcceptingValues があり得て取込の扱いが Notice。生成 DDL の注記の ✅ ⇔ IdentityRejectingValues の Ddl の扱いが Annotation。
   - 括弧のコードスパンは ✅ のセルだけに書き、その方言の `*SchemaImporter.cs` に現れる。日本語のコードスパンは英語の同じ行と一致する。
 
 ## docs のクラス図
 
-docs の Mermaid のクラス図は、ランタイムと生成フィクスチャの型と一致する。図の直前の HTML コメントの目印 `<!-- class-diagram: 名前 -->` で探し、照合の表の行が型の反射と照らす。図は `docs/code-generation(.ja).md` の「Extending the generated base classes／生成される基底クラスの拡張」節の 3 枚（`value-objects`・`entity-edit-model-mapper`・`repositories`）。
+docs の Mermaid のクラス図は、ランタイムと生成フィクスチャの型と一致する。図の直前の HTML コメントの目印 `<!-- class-diagram: 名前 -->` で探し、照合の表の行が型の反射と照らす。図は `docs/code-generation-extending(.ja).md` の「Extending the generated base classes／生成される基底クラスの拡張」節の 3 枚（`value-objects`・`entity-edit-model-mapper`・`repositories`）。
 手で描いた継承の図は、型を改名・移動しても誰も直さないので、図の側を型と突き合わせる。
 
 - 置き場所は照合の表の部分ファイル `tests/QuickER.Tests/TestSupport/Guards/ParityRows.ClassDiagrams.cs`（登録と照合は `ClassDiagramDocs`・図の読み取りは `ClassDiagramParser`・自己検査の入力は `ClassDiagramProbes`）。
@@ -164,3 +164,21 @@ CHANGELOG（英日）の Unreleased の項目は、CONTRIBUTING の「書き方�
 - 上限：600 字。ガードを外して太字の細目を詳細の側へ任せた後の分布（90% 点 372 字・95% 点 455 字・最大 600 字）から決めた。90% 点の約 1.6 倍で、外れ値だった 8 行（631〜931 字）は影響の文の細目を詳細の側へ寄せて収めた。
 - 上限・数え方を変えるときは、`ClaudeMdIndexLines.LineLimit` と、合成の入力の数値と期待の並び、ルートの `CLAUDE.md` のワークフローの決まり（上限の数値を書いている）を一緒に直す。
 - ガード：`ParityTests`（行 `claude-md-index-lines-within-limits`・`claude-md-index-limits-probe`）。
+
+## docs へのリンクと名指し
+
+Markdown のリンクと docs への名指しは、実在するファイルと見出しを指す。docs を分けたり見出しを変えたりすると、リンクと名指しが黙って見出しに着かなくなるので、照合の表で機械で守る。
+
+- 置き場所は照合の表の部分ファイル `tests/QuickER.Tests/TestSupport/Guards/ParityRows.DocLinks.cs`（読み取りと照合は `DocLinkChecks`・合成の入力は `DocLinkProbes`）。
+  - 本物の行は、正本＝リンクと名指しのすべて（と指す先の無いもの）・写し＝指す先のあるもの・比べ方 Multiset。指す先の無いものは「正本だけにある」として、ファイル・行・指す先・理由（file・anchor・heading）で名指しされる。正本の最低数は 1,000（読み取りの空振りを止める）。
+- 読むもの：
+  - Markdown のインラインのリンクのうち、相対パスの `.md` と `#` だけのもの（コードの囲みとインラインのコードの中は読まない・外の URL は読まない）。
+  - Markdown・C#・Scriban・ワークフロー・PowerShell の本文の、ルートからのパスで書いた docs のファイルへの名指し（直前が英数字・`/`・`.`・`-` のものと、生成物の `.g.md` は読まない）と、同じ本文の GitHub の main の `.md` への URL。
+  - 探さないフォルダは bin・obj・.git・.vs・.claude・node_modules・TestResults・tasks。
+- 照らし方：
+  - ファイルの実在はリポジトリのファイルのパスの序数の一致（GitHub は大文字小文字を区別するので、Windows の実在の判定で通さない）。
+  - アンカーは指す先の見出し（コードの囲みの外の `#` の行）から GitHub と同じ規則で作る：バッククォート・`**`・リンクの書式を外し、小文字にし、文字・結合文字・数字・`_`・空白・`-` のほかを消し、空白を `-` にする。同じアンカーの 2 つめからは `-1`・`-2` を付ける（ファイルの中で段に依らず数える）。
+  - 名指しの直後の「」（間に閉じのバッククォート・括弧・`</c>`・「の」を置いてよい）は、指す先のどれかの見出しと、バッククォートと `**` を外して一致する。
+- 生成物（API リファレンスの `.g.md`・生成コードのコメント）の中の docs への URL もこの照合に入る。正本は生成テンプレート（`*.scriban`）で、テンプレートを直したら固定フィクスチャを再生成する。
+- 自己検査の行 `doc-links-probe`（合成のファイルの組・比べ方 Sequence）：無いファイル・無いアンカー（重なった見出しの番号の外・大文字・コードの囲みの中の見出し）・無い見出しの「」・無い URL を名指しし、記号・矢印・バッククォート・全角の括弧と中黒の見出しのアンカー・重なった見出しの番号・`#` だけのリンク・上の階層へのリンク・外の URL・インラインのコードとコードの囲みの中のリンク・生成物の `.g.md` と上の階層からの名指しを通す。
+- ガード：`ParityTests`（行 `doc-links-resolve`・`doc-links-probe`）・`parity:doc-links-resolve`・`parity:doc-links-probe`。

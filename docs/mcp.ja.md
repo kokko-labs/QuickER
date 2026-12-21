@@ -136,7 +136,7 @@ stdio トランスポートに対応した MCP クライアントであれば利
 `constraint_name` を渡さない論理のリレーションは名前を持たないままで、結果に親のキーについての注意も付きません。
 論理の制約の名前も使用中に数えるので、ほかの制約は同じ名前を使えません。
 
-`exclude_from_graph_save` = `true` を渡すと、子のテーブルをグラフ保存の対象から外します（生成する C# コードは子を `Include` で読めますが、グラフ保存・`IncludeGraph()`・カスケード削除は子を書き込みも削除もしません。[グラフ保存が辿らない子](code-generation.ja.md#グラフ保存が辿らない子)を参照）。
+`exclude_from_graph_save` = `true` を渡すと、子のテーブルをグラフ保存の対象から外します（生成する C# コードは子を `Include` で読めますが、グラフ保存・`IncludeGraph()`・カスケード削除は子を書き込みも削除もしません。[グラフ保存が辿らない子](code-generation-saving.ja.md#グラフ保存が辿らない子)を参照）。
 `ManyToMany` のリレーションはナビゲーションを生成しないので、`exclude_from_graph_save` = `true` はエラーです。
 
 `on_delete` と `on_update` は参照アクションです（`NO ACTION`・`CASCADE`・`SET NULL`・`SET DEFAULT`。大文字小文字・空白・`_`・`-` のゆれは区別しません）。
@@ -230,12 +230,12 @@ GUI では 1 回の呼び出しが 1 つの操作で、1 回の元に戻すで�
   `type`（方言中立トークン）と `source_column`（その生成型を使う列）のどちらか一方を指定する。
   `source_column` はこのテーブルの列を指す。
   ほかのテーブルの列から型を借りるとき（このテーブルが参照するテーブルの主キーなど）は、`source_table` でそのテーブルを指定する。
-  `source_table` は `source_column` と組で使い、`list_queries` はそのパラメータを `column Customer.Id` のように示す（[簡易 DSL と名前付きクエリの制約](code-generation.ja.md#簡易-dsl-と名前付きクエリの制約)）。
-  `omit_when` は、引数が `null`（`null`）か、`null` か空文字列（`null_or_empty`・リストでない文字列だけ）のとき、このパラメータを使う条件の項を外す（[省略できるパラメータ](code-generation.ja.md#省略できるパラメータ)）。
+  `source_table` は `source_column` と組で使い、`list_queries` はそのパラメータを `column Customer.Id` のように示す（[簡易 DSL と名前付きクエリの制約](code-generation-queries.ja.md#簡易-dsl-と名前付きクエリの制約)）。
+  `omit_when` は、引数が `null`（`null`）か、`null` か空文字列（`null_or_empty`・リストでない文字列だけ）のとき、このパラメータを使う条件の項を外す（[省略できるパラメータ](code-generation-queries.ja.md#省略できるパラメータ)）。
   省くと常にパラメータを使う。
   `implementation` = `dsl` のときだけ使え、最も外側の `AND` の項と、その項になっている `OR` の群の選択肢でだけ使える。
   `list_queries` は、印のあるパラメータに `(omit_when: null)` のように同じ値を添える。
-  `allow_null` は真偽値で、真のとき生成するメソッドの引数が `null` を受ける型になる（[null を受けるパラメータ（生 SQL・手動実装）](code-generation.ja.md#null-を受けるパラメータ生-sql手動実装)）。
+  `allow_null` は真偽値で、真のとき生成するメソッドの引数が `null` を受ける型になる（[null を受けるパラメータ（生 SQL・手動実装）](code-generation-queries.ja.md#null-を受けるパラメータ生-sql手動実装)）。
   `null` のときの扱いは生 SQL か手動実装が決める。
   `implementation` = `sql` か `manual` で、リストでないパラメータでだけ使える。
   `list_queries` は、印のあるパラメータに `(allow_null)` を添える。
@@ -247,13 +247,13 @@ GUI では 1 回の呼び出しが 1 つの操作で、1 回の元に戻すで�
   `fields` は `{ name` ✅ `, type, source_column, is_nullable }` の配列（`type` / `source_column` はどちらか一方）。
   フィールドはこのテーブルの列を写すので、`source_table` を受け付けない。
 - `includes`：結果の行と一緒に読むナビゲーションを指定する `{ table` ✅ `, constraint_name }` の配列。
-  深さは 1（[名前付きクエリで一緒に読むナビゲーション](code-generation.ja.md#名前付きクエリで一緒に読むナビゲーション)）。
+  深さは 1（[名前付きクエリで一緒に読むナビゲーション](code-generation-queries.ja.md#名前付きクエリで一緒に読むナビゲーション)）。
   `returns` = `list` か `single` で、`implementation` = `dsl` のときだけ使える。
   `table` はこの表と直接つながる表を名指しし、親の表なら親参照を、子の表なら子の一覧（1 対 1 のリレーションなら 1 つの子）を読む。
   自己参照のリレーションは子の端だけを持つので、この表自身を名指しすると子を読む。
   同じ 2 つの表を 2 本以上のリレーションがつなぐときは `constraint_name` を指定する。
   図を変えるツールの呼び出しで使えていた Include が使えなくなると（辿るリレーションやテーブルの削除・列ペアの列の削除・辿った先のテーブルの主キーを 1 列でなくす変更など）、Include は書き換えず、応答の最後にクエリ・Include・理由を名指しする（`set_query` で直す）。
-- `include_graph`：真偽値。真のとき、生成するメソッドはグラフ保存が書く集約も孫まで読み、`includes` はそれに足される（[名前付きクエリで一緒に読むナビゲーション](code-generation.ja.md#名前付きクエリで一緒に読むナビゲーション)）。
+- `include_graph`：真偽値。真のとき、生成するメソッドはグラフ保存が書く集約も孫まで読み、`includes` はそれに足される（[名前付きクエリで一緒に読むナビゲーション](code-generation-queries.ja.md#名前付きクエリで一緒に読むナビゲーション)）。
   `returns` = `list` か `single` で、`implementation` = `dsl` のときだけ使える。
   `list_queries` は、そのクエリに `include graph: yes` を出す。
 
@@ -294,7 +294,7 @@ DDL の生成と同期は、そうした名前を変更するまで断ります�
 - `dsl` の射影で `source_column` を持たないフィールド
 
 GUI のクエリ定義ダイアログも確定する前に同じ検査を行います。
-ダイアログは使えない欄（`dsl` 以外の並び順、`list` と `projection` 以外のページングなど）を表示せず、保存もしないので、そうした組み合わせはダイアログでは起きません（[クエリ定義ダイアログに出る欄](code-generation.ja.md#クエリ定義ダイアログに出る欄)）。
+ダイアログは使えない欄（`dsl` 以外の並び順、`list` と `projection` 以外のページングなど）を表示せず、保存もしないので、そうした組み合わせはダイアログでは起きません（[クエリ定義ダイアログに出る欄](code-generation-queries.ja.md#クエリ定義ダイアログに出る欄)）。
 
 型トークンの内容はここでは検証せず、生成時に検証します。
 簡易 DSL の条件式と列の型整合（`name > 'M'` や数値列への `CONTAINS` など）も同じ扱いです。
@@ -318,7 +318,7 @@ DDL は、GUI と CLI の `quicker ddl` がその方言で書くものと同じ�
 図の対象 DBMS が QuickER の対応しない値のときは、型を変換できないので断ります。
 `generate_csharp` は、図の対象 DBMS と違う `provider` も受け付けますが、結果の先頭に警告が付きます。
 列の型は変換されず、書かれたままその方言の規則で解釈されるためです（方言を変えるには、型を変換してくれる GUI の対象 DBMS の切替を使います）。
-指定した方言が DB の採番する列を持てない（`mysql` / `sqlite`）ときは、同じ警告がその印の付いた列も名指しします（[DB が採番する列](code-generation.ja.md#db-が採番する列)）。
+指定した方言が DB の採番する列を持てない（`mysql` / `sqlite`）ときは、同じ警告がその印の付いた列も名指しします（[DB が採番する列](code-generation-columns.ja.md#db-が採番する列)）。
 2 つのツールの結果はこのサーバのほかのツールと同じく、OS の言語に依らず英語です。
 
 出力先の扱いは 2 つのツールで意図的に違います。

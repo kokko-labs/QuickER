@@ -199,7 +199,7 @@ public static class HeldBackOwnershipRows
             }
         );
 
-    /// <summary>既知の失敗の行 → 理由（インターセプターが無い構成の割り切り。理由は docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の節を名指す）</summary>
+    /// <summary>既知の失敗の行 → 理由（インターセプターが無い構成の割り切り。理由は docs/code-generation-backends.md「EF Core mode (GenerateEfCoreRepositories)」の節を名指す）</summary>
     /// <remarks>
     /// <para>
     /// どれもインターセプターが無く、プールするファクトリの行。プールしないファクトリは文脈ごと破棄するので、戻した接続を
@@ -286,7 +286,7 @@ public static class HeldBackOwnershipRows
 
     /// <summary>理由の末尾に添える docs の節の名指し</summary>
     private const string KnownLimitation =
-        "docs/code-generation.md「EF Core mode (GenerateEfCoreRepositories)」の HeldBackConnectionInterceptor を足さない構成の既知の制限";
+        "docs/code-generation-backends.md「EF Core mode (GenerateEfCoreRepositories)」の HeldBackConnectionInterceptor を足さない構成の既知の制限";
 
     private const string PassedOwnedReason =
         "インターセプターが無いと、contextOwnsConnection: true で渡した接続は、2 つめの文脈が共有の接続へ差し替えた時点で EF Core が破棄し、戻せない（"
