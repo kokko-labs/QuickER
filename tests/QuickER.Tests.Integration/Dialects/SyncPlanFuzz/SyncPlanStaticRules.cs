@@ -106,6 +106,10 @@ internal sealed record SyncPlanStaticVerdict(
 /// 外した一意制約の追加・作り直しは、名指しした一意制約と同じ列の並び。並びが違えば、DB が別の制約として持てる追加を外しすぎている。
 /// </para>
 /// <para>
+/// 警告の正しさの規則 W5（<see cref="DefaultPrimaryKeyNameOverExclusions"/>）も、予言の有無に依らず掛ける：計画が既定の主キー名の重なりで
+/// 外した表の追加・主キーの変更は、名指しした残した表と既定の主キー名が同じで、方言の名前の範囲で重なり、残した表の主キーを計画が作る。
+/// </para>
+/// <para>
 /// 状態の初期値は渡された DB 側の図（実 DB なら取込の結果、能力の網なら生成器が作った図）。名前の無い制約は DDL と同じ実効名
 /// （<see cref="ConstraintNames"/>・<see cref="UniqueConstraintNaming"/>）で置く。再構築の方言（SQLite）は計画が文の並びを持たないので、
 /// 何も判定しない。
@@ -115,7 +119,7 @@ internal static class SyncPlanStaticRules
 {
     /// <summary>
     /// 失敗を予告しない種類の警告（項目を計画から外した・再構築の属性の喪失・列の削除に伴う一意制約の削除・説明の文字の置き換え・
-    /// 列の残らない表の列の削除を外した・列の無い表の追加を外した・DB のビューを読めなくする変更を外した・DB のトリガーを発火できなくする変更を外した・作り直す表の索引を作れなくする列の削除を外した）
+    /// 列の残らない表の列の削除を外した・列の無い表の追加を外した・DB のビューを読めなくする変更を外した・DB のトリガーを発火できなくする変更を外した・作り直す表の索引を作れなくする列の削除を外した・既定の主キー名の重なる主キーを作る項目を外した）
     /// </summary>
     public static readonly IReadOnlySet<SyncPlanWarningKind> NonPredictingWarnings =
         new HashSet<SyncPlanWarningKind>
@@ -136,6 +140,7 @@ internal static class SyncPlanStaticRules
             SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition,
             SyncPlanWarningKind.PrimaryKeyOnComputedColumn,
             SyncPlanWarningKind.AddColumnTypeRefusedByTable,
+            SyncPlanWarningKind.DefaultPrimaryKeyNameCollision,
         };
 
     /// <summary>計画を規則で判定する</summary>
@@ -224,14 +229,41 @@ internal static class SyncPlanStaticRules
             state.Apply(steps[k]);
         }
 
-        // M1・D9 の並び（失敗の予言の有無に依らない、暗黙コミットの方言の並びの規則）
+        // M1・D9 の並び（失敗の予言の有無に依らない、暗黙コミットの方言の並びの規則）。前寄せの最後の文が測っていない型の組を作るかは、
+        // 前寄せの前の文を当てた DB の状態で見る
+        var movedCount = steps.TakeWhile(s => s.Section.IsMovedFirst).Count();
+        var movesOntoUnmeasuredTypes = false;
+
+        if (movedCount > 0)
+        {
+            var movedState = new State(dialect, capabilities);
+            movedState.Load(
+                liveEntities,
+                liveRelationships,
+                columnDefaults ?? [],
+                columnByteLengths ?? [],
+                foreignKeyBindings ?? [],
+                unimportedIndexes ?? []
+            );
+
+            foreach (var moved in steps.Take(movedCount - 1))
+            {
+                movedState.Apply(moved);
+            }
+
+            movesOntoUnmeasuredTypes = movedState.MakesOnlyUnmeasuredForeignKeyPairs(
+                steps[movedCount - 1]
+            );
+        }
+
         warningViolations.AddRange(
             MovedFirstNotFailing(
                 steps,
                 doomedAt,
                 liveEntities,
                 capabilities,
-                unimportedIndexes ?? []
+                unimportedIndexes ?? [],
+                movesOntoUnmeasuredTypes
             )
         );
 
@@ -250,6 +282,9 @@ internal static class SyncPlanStaticRules
 
         // W4（残る一意制約を前提に外した一意制約の追加が、その一意制約と同じ列の並び）も、失敗の予言の有無に依らず掛ける
         warningViolations.AddRange(RemainingUniqueOverExclusions(liveEntities, plan, capabilities));
+
+        // W5（既定の主キー名の重なりで外した項目が、残した表の主キーと本当に重なる）も、失敗の予言の有無に依らず掛ける
+        warningViolations.AddRange(DefaultPrimaryKeyNameOverExclusions(dialect, plan));
 
         // U1（列の変更の文は、選んだ項目が述べた型・NULL 許容と主キーの NOT NULL 化のほかに列を変えない）も、失敗の予言の有無に依らず掛ける
         warningViolations.AddRange(
@@ -363,13 +398,17 @@ internal static class SyncPlanStaticRules
     /// （<see cref="SyncDialectCapabilities.AreForeignKeyCompatibleTypes"/>）が偽でも DB が受ける型の変更の前寄せは免除しない。宣言は
     /// 「真なら DB が必ず受け入れる」保守側（名指し・除外・外し直し）で、宣言が偽の組を「必ず断られる」とみなして前寄せすると、DB が受ける変更が先頭で通り、断られる
     /// 文が後ろに残る（4 回目の効果測定の 4PE2：Oracle が受ける子の小数の精度の変更を前寄せし、断られる親の変更が後ろに残った）。
+    /// 判定役が断るか受けるかを測っていない型の組（<see cref="SyncPlanFuzzDialect.UnmeasuredForeignKeyTypes"/>）だけを作る列の変更の前寄せは
+    /// 判定しない（取込が持ち帰らない索引の表のキーの削除と同じく、製品は断られるとみなして移し、断られるかを誰も予言できない。
+    /// 移した文が通って後ろの文が断られたときに失う物は、表明 1b と D9 が見る）。
     /// </remarks>
     private static IEnumerable<string> MovedFirstNotFailing(
         List<Step> steps,
         int doomedAt,
         IReadOnlyList<Entity> liveEntities,
         SyncDialectCapabilities capabilities,
-        IReadOnlyCollection<(string Table, IReadOnlyList<string> Columns)> unimportedIndexes
+        IReadOnlyCollection<(string Table, IReadOnlyList<string> Columns)> unimportedIndexes,
+        bool movesOntoUnmeasuredTypes
     )
     {
         var movedCount = steps.TakeWhile(s => s.Section.IsMovedFirst).Count();
@@ -394,7 +433,8 @@ internal static class SyncPlanStaticRules
             || !keyDropOnUnimportedIndexTable
                 && last.Kind == SchemaDiffKind.AlterPrimaryKey
                 && last.Section.PrimaryKeyPhase == PrimaryKeyPhase.Drop
-            || last.Kind == SchemaDiffKind.AlterColumn
+            || !movesOntoUnmeasuredTypes
+                && last.Kind == SchemaDiffKind.AlterColumn
                 && last.Item.Column is { } column
                 && liveEntities
                     .FirstOrDefault(e => Lower(e.TableName) == last.Table)
@@ -774,12 +814,18 @@ internal static class SyncPlanStaticRules
         // 部分適用を受け入れる。実 DB の表明 1b の例外と同じ）。警告は表と名前だけを持つので、外部キーと一意制約の両方の身元を作る。
         // 受け入れるのは、予言した失敗がデータで断られる文（R10）のときだけ。構造の規則（R1〜R9・R11〜R13）が予言した失敗はデータに依らず
         // 必ず断られるので、計画はその文を先頭へ移すか外し直さないで済ませるべきで、名指しでは足りない
+        // 断られるとみなす文の前後の名指し（ConstraintRebuildAroundPresumedRefusal）は、予言した失敗が R3（取込が持ち帰らない索引で
+        // 支えられうる子の端のキーの削除）のときだけ受け入れる。製品は取り込まない索引を知らないので、どの子の端の削除が断られるかを
+        // 決められず、1 つを前寄せして残りの前後を名指しする。ほかの構造の規則の予言は製品が言い切れるので、名指しでは足りない
+        var presumedFailure = predicted.Contains(": R3: ", StringComparison.Ordinal);
         var namedAroundRefusable = plan
             .Warnings.Where(w =>
                 dataFailure
-                && w.Kind
-                    is SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange
-                        or SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange
+                    && w.Kind
+                        is SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange
+                            or SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange
+                || presumedFailure
+                    && w.Kind == SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal
             )
             .SelectMany(w =>
             {
@@ -1549,6 +1595,45 @@ internal static class SyncPlanStaticRules
                 : $"R6: dropping {dropped.Replace('|', '.')} leaves table {step.Table} without columns";
         }
 
+        /// <summary>
+        /// 列の変更が、残す外部キーのその列を含む組の両端を、判定役が断るか受けるかを測っていない組にするか（組が 1 つ以上あり、
+        /// どれも <see cref="SyncPlanFuzzDialect.UnmeasuredForeignKeyTypes"/> が真。M1 が前寄せを判定しない形）
+        /// </summary>
+        /// <param name="step">文（列の変更でなければ偽）</param>
+        public bool MakesOnlyUnmeasuredForeignKeyPairs(Step step)
+        {
+            if (
+                step.Kind != SchemaDiffKind.AlterColumn
+                || step.Item.Column?.DataType is not { } newType
+            )
+            {
+                return false;
+            }
+
+            var altered = ColumnKey(step.Table, Lower(step.Item.ColumnName!));
+            var pairs = new List<(string Child, string Parent)>();
+
+            foreach (var kept in _foreignKeys)
+            {
+                for (var i = 0; i < kept.ChildColumns.Count; i++)
+                {
+                    var childKey = ColumnKey(kept.Child, kept.ChildColumns[i]);
+                    var parentKey = ColumnKey(kept.Parent, kept.ParentColumns[i]);
+
+                    if (childKey != altered && parentKey != altered)
+                    {
+                        continue;
+                    }
+
+                    var childType = childKey == altered ? newType : TypeOf(childKey);
+                    var parentType = parentKey == altered ? newType : TypeOf(parentKey);
+                    pairs.Add((childType, parentType));
+                }
+            }
+
+            return SyncPlanFuzzDialect.OnlyUnmeasuredForeignKeyTypes(dialect, capabilities, pairs);
+        }
+
         /// <summary>R2：型の変更の前に、列を含む一意制約・主キー・外部キーが外れている。R7：残す外部キーの組の両端が変更の後も並べられる</summary>
         private string? CheckAlterColumn(Step step)
         {
@@ -2307,6 +2392,104 @@ internal static class SyncPlanStaticRules
                 ),
                 _ => null,
             };
+    }
+
+    /// <summary>W5 の違反の文の頭</summary>
+    public const string W5Prefix = "static W5:";
+
+    /// <summary>
+    /// W5：計画が既定の主キー名の重なりで外して名指しした表の追加・主キーの変更は、名指しした残した表と既定の主キー名が同じで、方言の名前の
+    /// 範囲で重なり、残した表の主キーを計画が作る（表の追加か主キーの変更が計画の文にある）。どれかが成り立たなければ、DB が受ける項目を
+    /// 外しすぎている
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 警告は <see cref="SyncPlanWarningKind.DefaultPrimaryKeyNameCollision"/>（予告しない種類）で、Detail は「既定の主キー名 (残した表, …)」。
+    /// 既定の主キー名は製品の関数を呼ばずに <c>PK_</c> ＋ 前後の空白を除いて <c>.</c> と空白を <c>_</c> にした表名で求め（大文字小文字は
+    /// 無視）、識別子の上限で縮める長い名前は判定しない（生成器と期待の行は作らない）。名前の範囲は R4 と同じ <see cref="NameScopeCollides"/>
+    /// （主キーは外部キーでない制約）。
+    /// </para>
+    /// <para>
+    /// 残した項目が同じ周の後ろの規則か後の周で外れると、外した項目は重なる相手を失い、計画は DB が受ける項目を外したまま残る。静的な規則は
+    /// 外した項目を見ないので、外しすぎは予言にも D9 にも現れない。残した表の主キーが計画に無い名指しを違反にして、この形を名指しする。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<string> DefaultPrimaryKeyNameOverExclusions(
+        string dialect,
+        SyncPlan plan
+    )
+    {
+        var warnings = plan
+            .Warnings.Where(w => w.Kind == SyncPlanWarningKind.DefaultPrimaryKeyNameCollision)
+            .ToList();
+
+        if (warnings.Count == 0)
+        {
+            yield break;
+        }
+
+        var planned = plan.Sections.SelectMany(section => section.Items).ToList();
+
+        foreach (var warning in warnings)
+        {
+            var table = Lower(warning.TableName);
+            var open = warning.Detail.IndexOf(" (", StringComparison.Ordinal);
+
+            if (open < 0 || !warning.Detail.EndsWith(')'))
+            {
+                yield return $"{W5Prefix} {table} is named with an unreadable detail ({warning.Detail})";
+                continue;
+            }
+
+            var name = warning.Detail[..open];
+            var kept = warning.Detail[(open + 2)..^1].Split(", ");
+
+            if (name.Length > 30)
+            {
+                continue;
+            }
+
+            if (
+                !string.Equals(
+                    name,
+                    DefaultPrimaryKeyName(table),
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+            {
+                yield return $"{W5Prefix} {table} is named with {name}, which is not its default primary key name";
+            }
+
+            foreach (var other in kept.Select(Lower))
+            {
+                if (
+                    !string.Equals(
+                        DefaultPrimaryKeyName(other),
+                        name,
+                        StringComparison.OrdinalIgnoreCase
+                    ) || !NameScopeCollides(dialect, false, table, false, other, false)
+                )
+                {
+                    yield return $"{W5Prefix} {table} is excluded for the default primary key name {name}, which {other} does not share in the dialect's name scope";
+                    continue;
+                }
+
+                if (!planned.Any(item => CreatesPrimaryKey(item, other)))
+                {
+                    yield return $"{W5Prefix} {table} is excluded for the default primary key name {name} of {other}, but the plan does not create the primary key of {other}";
+                }
+            }
+        }
+
+        // 既定の主キー名（製品の ConstraintNames を呼ばない独立の写し）
+        static string DefaultPrimaryKeyName(string table) =>
+            "pk_" + Lower(table).Trim().Replace('.', '_').Replace(' ', '_');
+
+        // 項目がその表の主キーを作るか（主キーの列を持つ表の追加か、新しい主キーの列を持つ主キーの変更）
+        static bool CreatesPrimaryKey(SchemaDiffItem item, string table) =>
+            item.Kind is SchemaDiffKind.AddTable or SchemaDiffKind.AlterPrimaryKey
+            && Lower(item.TableName) == table
+            && item.Entity?.Columns.Any(c => c.IsPrimaryKey) == true;
     }
 
     /// <summary>W4 の違反の文の頭</summary>

@@ -387,6 +387,7 @@ internal static partial class SyncPlanExpectationRows
             .. CompositeForeignKeyRows(),
             .. PlanDefaultRows(),
             .. PlanNameCollisionRows(),
+            .. PlanDefaultPrimaryKeyNameRows(),
             .. PlanSelectionOrderRows(),
             .. PlanWarningOrderRows(),
             .. ReviewFindingRows(),
@@ -402,6 +403,7 @@ internal static partial class SyncPlanExpectationRows
             .. RealViewRows(),
             .. KeyDropBindingRows(),
             .. MoveFirstGradeRows(),
+            .. PresumedRefusalNamingRows(),
             .. LogicalConstraintRows(),
         ];
 

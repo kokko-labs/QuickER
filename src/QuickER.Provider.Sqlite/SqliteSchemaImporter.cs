@@ -155,6 +155,13 @@ public class SqliteSchemaImporter : ISchemaImporter
             commandTimeoutSeconds
         );
 
+        // 実行器の接続では外部キーの検査が断られる親のキー（DB の外で登録した照合順序を使う主キー・一意制約・一意の索引）
+        var uncheckableParentKeys = SqliteRebuildBlockers.CollectUncheckableParentKeys(
+            conn,
+            [.. tables.Values.Select(entry => entry.Key)],
+            commandTimeoutSeconds
+        );
+
         // DDL へ出せない型表記は、後で DDL / 同期を叩いた瞬間に図全体を止める。取込完了時に名指しする
         var warnings = tableWarnings
             .Concat(
@@ -176,6 +183,7 @@ public class SqliteSchemaImporter : ISchemaImporter
             ColumnDefaults = defaults,
             LiveDependentCheck = liveDependentCheck,
             RebuildBlockers = rebuildBlockers,
+            UncheckableParentKeys = uncheckableParentKeys,
             ColumnTypeRestrictions = strictTables
                 .Select(table => (ITableColumnTypeRestriction)new SqliteStrictTable(table))
                 .ToList(),

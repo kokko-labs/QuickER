@@ -284,6 +284,9 @@ internal static class FuzzShape
     /// <summary>主キーと列の並びだけが違う一意制約を足す（一意制約の列の並びの水準）</summary>
     public const string UniqueReorderedFromPrimaryKey = "unique-reordered-from-pk";
 
+    /// <summary>既定の主キー名が同じになる 2 つの主キー（表の追加どうしか、主キーの付与と表の追加）。網でだけ</summary>
+    public const string DefaultPrimaryKeyNameCollision = "default-pk-name-collision";
+
     /// <summary>種の集合全体で必ず出ていなければならない形（方言が作れない形は除く＝<see cref="RequiredFor"/>）</summary>
     public static readonly IReadOnlyList<string> Required =
     [
@@ -366,6 +369,7 @@ internal static class FuzzShape
         UniqueReorderUnnamed,
         ReorderedUniqueTwinAdd,
         UniqueReorderedFromPrimaryKey,
+        DefaultPrimaryKeyNameCollision,
     ];
 
     /// <summary>
@@ -487,6 +491,15 @@ internal static class FuzzShape
                     UniqueReorderUnnamed
                     or ReorderedUniqueTwinAdd
                     or UniqueReorderedFromPrimaryKey => !realDatabase,
+                    // 既定の主キー名の重なりは網でだけ作り、主キーの名前がスキーマで重なれない方言でだけ求める（実 DB は期待の行
+                    // plan-default-pk-name-collision-* が受け持つ）
+                    DefaultPrimaryKeyNameCollision => !realDatabase
+                        && dialect.Provider.SyncCapabilities.ConstraintNamesCollide(
+                            false,
+                            "a",
+                            false,
+                            "b"
+                        ),
                     _ => true,
                 }
             )
@@ -739,6 +752,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
     Random? computedKeyRng,
     Random? otherSchemaConstraintRng,
     Random? uniqueOrderRng,
+    Random? primaryKeyNameRng,
     SyncPlanFuzzDialect dialect,
     bool realDatabase
 ) : ISyncPlanFuzzCase
@@ -781,6 +795,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
             levels ? new Random(ComputedKeySeed(seed)) : null,
             levels ? new Random(OtherSchemaConstraintSeed(seed)) : null,
             levels ? new Random(UniqueOrderSeed(seed)) : null,
+            levels ? new Random(PrimaryKeyNameSeed(seed)) : null,
             dialect,
             realDatabase
         );
@@ -966,6 +981,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
         AddNullWidenedUniqueLive(live);
         AddOtherSchemaConstraintLive(live);
         AddUniqueOrderLive(live);
+        AddPrimaryKeyNameLive(live);
         BuildInserts(live, dialect);
         AddComputedColumn(live);
 
@@ -1675,6 +1691,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
         ApplyComputedKeyLevel(entities, relationships, live);
         ApplyOtherSchemaConstraintLevel(entities, relationships, live);
         ApplyUniqueOrderLevel(entities, relationships, live);
+        ApplyPrimaryKeyNameLevel(entities, relationships, live);
         DeclareEmptyColumnChanges(entities, live);
         CheckDeclaredTargetShapes(entities, live);
     }

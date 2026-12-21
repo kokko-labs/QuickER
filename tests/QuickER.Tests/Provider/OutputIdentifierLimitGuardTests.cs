@@ -1,5 +1,6 @@
 using System.Text;
 using AwesomeAssertions;
+using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
 using QuickER.Provider.MySql;
@@ -306,7 +307,7 @@ public class OutputIdentifierLimitGuardTests
             if (provider.Name == "sqlite")
             {
                 // 再構築の一時名（SQLite は上限が無いので、出力に現れることだけを確かめる）
-                expected.Add(child.TableName + "_quicker_rebuild");
+                expected.Add(SyncAuxiliaryNames.RebuildTable(child.TableName));
             }
 
             return new Shape(diagram, live, expected);

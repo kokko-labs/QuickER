@@ -8,7 +8,37 @@ namespace QuickER.Tests.Provider;
 internal static partial class DialectTypeRows
 {
     private static IEnumerable<DialectTypeRow> ParamTypeRows() =>
-        [.. ParamTypeCaseVariantRows(), .. ParamTypeBeyondLimitRows()];
+        [.. ParamTypeCaseVariantRows(), .. ParamTypeBeyondLimitRows(), .. ParamTypeSourceRows()];
+
+    /// <summary>
+    /// 参照元の列を持つパラメータの型トークンは集めない（列の型で型付けされる）。同じトークンを参照元の列なしで持てば解決する
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 集める条件の 2 つの項（参照元の列が無い・トークンが空白でない）を AND で組むことを、参照元の列を持つ有効なトークンの行が
+    /// 固定する（OR にすると集めて解決し、<c>absent</c> が <c>ok</c> になる）。参照元の列なしの行はその対照。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<DialectTypeRow> ParamTypeSourceRows()
+    {
+        const string description =
+            "参照元の列を持つパラメータのトークンは集めず、参照元の列なしの同じトークンは解決する";
+        (string Id, bool WithSource, string Expected)[] rows =
+        [
+            ("with-source-column-token-not-collected", true, "absent"),
+            ("without-source-column-token-collected", false, "ok type=string"),
+        ];
+
+        foreach (var (id, withSource, expected) in rows)
+        {
+            yield return ParamType(
+                    $"param-sqlserver-{id}",
+                    description,
+                    new ParamTypeInput(["string(50)"], "string(50)", WithSourceColumn: withSource)
+                )
+                .Expect(DialectNames.SqlServer, expected);
+        }
+    }
 
     /// <summary>大文字を含む解析できないトークンが先に来ても、小文字のトークンの解決を巻き込まない</summary>
     private static IEnumerable<DialectTypeRow> ParamTypeCaseVariantRows()

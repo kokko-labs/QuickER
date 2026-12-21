@@ -179,6 +179,19 @@ public enum SyncPlanWarningKind
     /// </remarks>
     ConstraintRebuildAroundRowDependentChange,
 
+    /// <summary>
+    /// 計画が残す外部キーに阻まれて DB が断るかもしれない文（測っていない型の組の列の変更・結びの事実の無いキーの削除・取込が持ち帰らない
+    /// 索引が支えうる子の端のキーの削除）のうち先頭へ移さなかったものより前で外し、その文か後ろで付け直す制約と、その文より前で外して
+    /// 付け直さない暗黙の削除
+    /// </summary>
+    /// <remarks>
+    /// 断るかもしれない文が 2 つ以上あると、前寄せは 1 つしか先頭へ移せない。先頭の文が DB で通ると、後ろの文が断られたときに、その前で外した
+    /// 制約が付け直されずに残る（DDL が暗黙コミットされる方言＝MySQL・Oracle）。断るかは分からないので、実行は止めずに警告に留める。
+    /// 制約ごとに 1 件。同じ文が既存の行で断られうる文にも当たるときは <see cref="ConstraintRebuildAroundEmptyColumnChange"/> か
+    /// <see cref="ConstraintRebuildAroundRowDependentChange"/> だけで名指しする。
+    /// </remarks>
+    ConstraintRebuildAroundPresumedRefusal,
+
     /// <summary>選んだ列の削除で構成列が消える一意制約を、削除を選んでいなくても外した</summary>
     /// <remarks>
     /// 構成列が消える一意制約は同期後に残れない。外さないと、方言によって列の削除が断られるか、一意制約が黙って消える・
@@ -329,6 +342,28 @@ public enum SyncPlanWarningKind
     /// 断り、同期全体が巻き戻る。作り直す表（作り直しは STRICT を落とす）の列の追加は外さない。列の追加ごとに 1 件。
     /// </remarks>
     AddColumnTypeRefusedByTable,
+
+    /// <summary>
+    /// 選んだ主キーを作る項目（表の追加・主キーの変更）の既定の主キー名が、項目の並びで前にある別の表の主キーを作る項目の既定の主キー名と
+    /// 方言の名前の範囲（<see cref="SyncDialectCapabilities.ConstraintNamesCollide"/>）で重なるので、後ろの項目を計画から外した
+    /// </summary>
+    /// <remarks>
+    /// 既定の主キー名は <c>PK_</c> に安全化した表名を付けたもので、<c>a b</c> と <c>a_b</c>、<c>dbo.Orders</c> と <c>dbo_Orders</c> のように
+    /// 違う表で同じになる。主キーの名前がスキーマで重なれない方言（SQL Server・PostgreSQL・Oracle）では 2 つ目の主キーの付与が名前の重複で断られ、
+    /// 暗黙コミットの方言では前の文が適用されたまま残る。最初の項目は残し、2 つ目以降を外す。外した項目を前提にする項目も外れる。
+    /// 外した項目ごとに 1 件。
+    /// </remarks>
+    DefaultPrimaryKeyNameCollision,
+
+    /// <summary>
+    /// 選んだ外部キーの参照先の親のキーが DB の外で登録した照合順序を使い、同期の後の外部キーの検査が断られるので、その外部キーの追加・作り直し
+    /// （子の表がこの同期で足す表なら表の追加）を計画から外した（<see cref="SyncPlanContext.UncheckableParentKeys"/>＝SQLite）
+    /// </summary>
+    /// <remarks>
+    /// 実行器の接続はその照合順序を持たないので、子の表の <c>PRAGMA foreign_key_check</c> が <c>no such collation sequence</c> で断られ、
+    /// 同期全体が巻き戻る。DB の側でキーの照合順序を直すか、照合順序を外してから取り込み直す。外部キーごとに 1 件。
+    /// </remarks>
+    ForeignKeyToUncheckableParentKey,
 }
 
 /// <summary>
@@ -348,6 +383,9 @@ public enum SyncPlanWarningKind
 /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/> では制約を持つテーブル（外部キーは子テーブル。Detail は
 /// 「制約名 (断られうる文, …)」で、文は <c>表.列: NOT NULL</c>・<c>表.列: 旧の型 → 新しい型</c>・<c>表.列: ADD NOT NULL</c>・
 /// <c>PRIMARY KEY 表 (列, …)</c>・<c>UNIQUE 表 (列, …)</c>、主キーの制約名は <c>PRIMARY KEY</c>）、
+/// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal"/> では制約を持つテーブル（外部キーは子テーブル。Detail は
+/// 「制約名 (断るかもしれない文, …)」で、文は <c>表.列: 旧の型 → 新しい型</c>・<c>PRIMARY KEY 表: DROP</c>・<c>UNIQUE 表 (列, …): DROP</c>、
+/// 主キーの制約名は <c>PRIMARY KEY</c>）、
 /// <see cref="SyncPlanWarningKind.UniqueConstraintDroppedWithColumn"/> と <see cref="SyncPlanWarningKind.UniqueConstraintReplacedByPrimaryKey"/> では一意制約のテーブル（Detail は「制約名 (構成列, …)」）、
 /// <see cref="SyncPlanWarningKind.DescriptionCharactersReplaced"/> では説明のテーブル（Detail は「表」または「表.列」）、
 /// <see cref="SyncPlanWarningKind.TableLeftWithoutColumns"/> では列を消す表（Detail は計画から外した列の削除の列名をカンマ区切りで並べたもの）、
@@ -364,7 +402,10 @@ public enum SyncPlanWarningKind
 /// ＝<see cref="TableRebuildBlocker.Detail"/> をカンマ区切りで並べたもの）、
 /// <see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/> では主キーの変更を外した表（Detail は DB が主キーへ入れられない計算列の名前を
 /// カンマ区切りで並べたもの）、
-/// <see cref="SyncPlanWarningKind.AddColumnTypeRefusedByTable"/> では列の追加を外した表（Detail は「列名 (表が断る型)」）
+/// <see cref="SyncPlanWarningKind.AddColumnTypeRefusedByTable"/> では列の追加を外した表（Detail は「列名 (表が断る型)」）、
+/// <see cref="SyncPlanWarningKind.DefaultPrimaryKeyNameCollision"/> では主キーを作る項目を外した表（Detail は「既定の主キー名 (残した表)」）、
+/// <see cref="SyncPlanWarningKind.ForeignKeyToUncheckableParentKey"/> では外部キーを保有する子テーブル（Detail は「外部キーの名前 (親の表: 親のキーの名指し)」
+/// ＝名指しは <see cref="UncheckableParentKey.Detail"/>）
 /// </param>
 /// <param name="Detail">
 /// 補足（外部キー制約名など。無ければ空文字）。
@@ -460,6 +501,9 @@ public sealed class SyncPlan
     /// <item>DB が主キーへ入れられない計算列を新しい主キーへ入れる主キーの変更
     /// （<see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/>）。</item>
     /// <item>作り直さない表へ、その表が断る型の列を足す項目（<see cref="SyncPlanWarningKind.AddColumnTypeRefusedByTable"/>）。</item>
+    /// <item>既定の主キー名が前の項目の主キーと重なる、主キーを作る項目（<see cref="SyncPlanWarningKind.DefaultPrimaryKeyNameCollision"/>）。</item>
+    /// <item>DB の外の照合順序を使う親のキーへの外部キーの追加・作り直しと、そうした外部キーを持つ表の追加
+    /// （<see cref="SyncPlanWarningKind.ForeignKeyToUncheckableParentKey"/>）。</item>
     /// </list>
     /// 型の変更も含む列の変更で NULL 許容化だけを外した項目もここに入る（型の変更は計画に残る）。警告と一覧は同じ箇所で必ず一緒に積む。
     /// </remarks>

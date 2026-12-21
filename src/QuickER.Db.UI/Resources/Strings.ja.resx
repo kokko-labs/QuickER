@@ -419,6 +419,14 @@
     <value>注意: 以下の列は追加しません。表が受ける列の型が決まっていて（SQLite の STRICT の表は INT・INTEGER・REAL・TEXT・BLOB・ANY だけを受けます）、列に書く型（列ごとに後ろへ示します）を断るため、同期が巻き戻されます。これらの列を追加するには、図で列の型を表が受ける型に変えてください:
 {0}</value>
   </data>
+  <data name="SchemaSync_ExecuteConfirmDefaultPrimaryKeyNameCollision" xml:space="preserve">
+    <value>注意: 以下の表の主キーは作成しません。既定の主キー名（PK_ の後ろに、表名のドットと空白を下線に変えた名前を付けたもの。表ごとに、名前を残した表と一緒に後ろへ示します）が前の表のものと同じで、DB が 2 つ目を断るためです。作成するには、図でどちらかの表の名前を変えてから、もう一度同期してください:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey" xml:space="preserve">
+    <value>注意: 以下の外部キーは追加しません（追加する表の外部キーなら、その表も追加しません）。参照先の親のキー（外部キーごとに後ろへ示します）が DB の外（アプリなど）で登録した照合順序を使うため、同期の後の外部キーの検査が QuickER の接続では断られ、同期が巻き戻されます。追加するには、先に DB 側でそのキーを組み込みの照合順序を使う形に直すか、照合順序を外してから、もう一度取り込んでください:
+{0}</value>
+  </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyNotOnCandidateKey" xml:space="preserve">
     <value>注意: 以下の外部キーは、同期後の参照先の列が主キーにも一意制約にもちょうど一致しません。追加は失敗する可能性が高く、既存の外部キーの作り直しでは、MySQL / Oracle で外部キーが外れたまま残り得ます:
 {0}</value>
@@ -429,6 +437,10 @@
   </data>
   <data name="SchemaSync_ExecuteConfirmConstraintRebuildAroundRowDependentChange" xml:space="preserve">
     <value>注意: 以下の制約は、データベースにある行が断りうる文（重複や NULL のある列への主キー・一意制約、NULL のある列の NOT NULL 化、値より短い型への変更、行のある表への NOT NULL の列の追加、計算列が使いうる列の変更）より前で外し、同期が消す制約でなければその後ろで付け直します。データベースがその文を断ると同期はそこで止まり、DDL が巻き戻らないので、外した制約は外れたまま残ります:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmConstraintRebuildAroundPresumedRefusal" xml:space="preserve">
+    <value>注意: 以下の制約は、同期が残す外部キーのためにデータベースが断るかもしれない文（QuickER が確かめていない型の組への列の変更、外部キーを支えているかもしれないキーの削除）より前で外し、同期が消す制約でなければその後ろで付け直します。そうした文のうち先頭へ移せるのは 1 つだけです。データベースが後ろの文を断ると同期はそこで止まり、DDL が巻き戻らないので、外した制約は外れたまま残ります:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmDefaultOnColumnTypeKindChange" xml:space="preserve">

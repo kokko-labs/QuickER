@@ -611,6 +611,11 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
                 Strings.SchemaSync_ExecuteConfirmConstraintRebuildAroundRowDependentChange,
                 BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
+            // 残す外部キーのために断られるとみなす文のうち前寄せしなかったものの前後で外して付け直す制約は、その文の失敗で外れたまま残りうる
+            SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal => string.Format(
+                Strings.SchemaSync_ExecuteConfirmConstraintRebuildAroundPresumedRefusal,
+                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
+            ),
             // ドットを含む表名は、SQLite では添付したデータベースの表と読まれる
             SyncPlanWarningKind.SchemaQualifiedTableName => string.Format(
                 Strings.SchemaSync_ExecuteConfirmSchemaQualifiedTableName,
@@ -692,6 +697,18 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
             SyncPlanWarningKind.AddColumnTypeRefusedByTable => string.Format(
                 Strings.SchemaSync_ExecuteConfirmAddColumnTypeRefusedByTable,
                 BulletList(warnings.Select(w => $"{w.TableName}.{w.Detail}"))
+            ),
+            // 既定の主キー名が前の表の主キーと重なる表の主キーを作る項目は、付与が名前の重複で断られるので計画から外した
+            // （SQL Server・PostgreSQL・Oracle。Detail は「既定の主キー名 (残した表)」）
+            SyncPlanWarningKind.DefaultPrimaryKeyNameCollision => string.Format(
+                Strings.SchemaSync_ExecuteConfirmDefaultPrimaryKeyNameCollision,
+                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
+            ),
+            // DB の外の照合順序を使う親のキーへの外部キーは、同期の後の外部キーの検査が断られるので計画から外した
+            // （SQLite。子の表がこの同期で足す表なら表の追加ごと。Detail は「外部キーの名前 (親の表: 親のキーの名指し)」）
+            SyncPlanWarningKind.ForeignKeyToUncheckableParentKey => string.Format(
+                Strings.SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey,
+                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };

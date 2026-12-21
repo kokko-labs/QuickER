@@ -42,39 +42,48 @@ internal static partial class SelectionRules
     internal static readonly SelectionRule[] EachRound =
     [
         ExcludeTablesWithCollidingConstraintNames,
+        ExcludePrimaryKeysWithCollidingDefaultNames,
         ExcludeItemsRequiringUnselected,
         ExcludeChangesBreakingLiveDependents,
         ExcludeChangesShiftingPositionalDependents,
         ExcludeDropsLeavingNoColumns,
         ExcludeRebuildsLosingImportDiscardedContent,
         ExcludeRebuildsBlockedByExternalDefinition,
+        ExcludeForeignKeysToUncheckableParentKeys,
         ExcludeForeignKeysWithPostSyncTypeMismatch,
         ExcludeSetNullForeignKeysOnNotNullColumns,
         ExcludeAddColumnsRefusedByTableTypes,
     ];
 
     /// <summary>
-    /// 周ごとに流す規則の表から、DB のビュー・トリガー・索引を壊す変更の規則（<see cref="ExcludeChangesBreakingLiveDependents"/>）と、
-    /// 位置で読み書きする物の表の列の位置を動かす変更の規則（<see cref="ExcludeChangesShiftingPositionalDependents"/>）を除いた並び（表の順のまま）
+    /// 周ごとに流す規則の表から、単調でない 3 つの規則（DB のビュー・トリガー・索引を壊す変更の規則
+    /// <see cref="ExcludeChangesBreakingLiveDependents"/>・位置で読み書きする物の表の列の位置を動かす変更の規則
+    /// <see cref="ExcludeChangesShiftingPositionalDependents"/>・既定の主キー名が重なる主キーを作る項目の規則
+    /// <see cref="ExcludePrimaryKeysWithCollidingDefaultNames"/>）を除いた並び（表の順のまま）
     /// </summary>
     /// <remarks>
     /// <para>
-    /// ビューの規則と位置の規則が判定器へ渡す作り直す表の集合を決める先回りの並び（<see cref="SelectionState.ProjectedRebuiltTables"/>）だけが使う。
-    /// ビューの規則は、作り直す表の集合をほかの選んだ項目から求めるので、ほかの規則が後で外す項目（後ろの規則・後の周の規則が外すもの）を
-    /// 作り直しの理由に数えると、作り直さない表を作り直しの形で試して、外さなくてよい列の追加を偽の警告つきで外す。ほかの規則は、選んだ
-    /// 項目が減るほど外す項目が増えるだけ（単調）なので、今の並びにほかの規則を何も外れなくなるまで当てた並びは、最終の計画の並びを含む。
-    /// 位置の規則は単調でない（その表自身の項目が外れると位置が動かなくなりうる）ので当てない。当てない規則は先回りの並びに項目を
-    /// 残すだけなので、含む向きは崩れない。
+    /// 先回りの並び（<see cref="PlanSelection.SettleMonotoneRules"/>）だけが使う。読むのは、ビューの規則と位置の規則が判定器へ渡す作り直す表の集合
+    /// （<see cref="SelectionState.ProjectedRebuiltTables"/>）と、既定の主キー名の規則が候補の生き残りを試す並び
+    /// （<see cref="SelectionState.SurvivorsOfMonotoneRules"/>）。
     /// </para>
     /// <para>
-    /// 表の写しを書き下さない（表が 2 つに割れる）。ここで規則を名指すのは、この 2 つの規則を除くこの 1 か所だけ。
+    /// 残る規則は、選んだ項目が減るほど外す項目が増えるだけ（単調）なので、今の並びに残る規則を何も外れなくなるまで当てた並びは、最終の計画の
+    /// 並びを含む。DB の外の照合順序の親のキーへの外部キーの規則（<see cref="ExcludeForeignKeysToUncheckableParentKeys"/>）は、取込の事実と
+    /// 項目そのものだけで外すので、ほかの項目が外れても外す項目は変わらない。除く規則は先回りの並びに項目を残すだけなので、含む向きは崩れない。ビューの規則と位置の規則は、その表自身の項目が外れると
+    /// 壊れなくなりうる。既定の主キー名の規則は、重なる相手の項目が外れると外さなくなる（候補が 1 つに減る）。どちらも単調でない。既定の
+    /// 主キー名の規則はこの並びを読むので、表に入れると周が自分を呼び返す。
+    /// </para>
+    /// <para>
+    /// 表の写しを書き下さない（表が 2 つに割れる）。ここで規則を名指すのは、この 3 つの規則を除くこの 1 か所だけ。
     /// </para>
     /// </remarks>
-    internal static readonly SelectionRule[] EachRoundExceptLiveDependents =
+    internal static readonly SelectionRule[] MonotoneRounds =
     [
         .. EachRound.Where(rule =>
             rule != (SelectionRule)ExcludeChangesBreakingLiveDependents
             && rule != (SelectionRule)ExcludeChangesShiftingPositionalDependents
+            && rule != (SelectionRule)ExcludePrimaryKeysWithCollidingDefaultNames
         ),
     ];
 }

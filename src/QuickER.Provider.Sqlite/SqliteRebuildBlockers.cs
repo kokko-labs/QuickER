@@ -30,6 +30,11 @@ namespace QuickER.Provider.Sqlite;
 /// 読めない仮想の生成列（<c>PRAGMA table_xinfo</c> の hidden 2）は、作り直しの写しで断られる（局所）。その列を読む文の準備で確かめる
 /// （行に依らず断られる）。STORED の生成列は保存した値を読むので数えない。
 /// </item>
+/// <item>
+/// 外部キーの検査が断られる親のキー（<see cref="CollectUncheckableParentKeys"/>）は作り直しを止めないが、同じ照合順序の比べ方で集める。
+/// 主キー・一意制約・一意の索引のキーの列の照合順序が使えなければ、そのキーを親にする外部キーの <c>PRAGMA foreign_key_check</c> は
+/// 実行器の接続で断られる。部分の索引は外部キーの親のキーにならないので見ない。
+/// </item>
 /// </list>
 /// <para>
 /// SQL もエラーの文も解析しない。利用者の DB には書かない（読むだけ）。
@@ -130,6 +135,120 @@ internal static class SqliteRebuildBlockers
         }
 
         return blockers;
+    }
+
+    /// <summary>実行器の接続では外部キーの検査が断られる親のキーを集める</summary>
+    /// <remarks>
+    /// <para>
+    /// 取り込んだ表ごとに、一意の索引（<c>PRAGMA index_list</c> の unique 1・partial 0＝主キー・一意制約・明示の一意の索引）の
+    /// キーの列（<c>PRAGMA index_xinfo</c> の key 1）の照合順序を、実行器と同じ素の接続で使える照合順序と比べ、使えない照合順序を
+    /// 持つものを返す。<c>INTEGER PRIMARY KEY</c> の主キーは索引を持たないので現れない。
+    /// </para>
+    /// <para>
+    /// 式の列を持つ索引は外部キーの親のキーにならないので返さない。取り込まなかった表は図に無く、外部キーの親にならないので見ない。
+    /// </para>
+    /// </remarks>
+    /// <param name="conn">取込の接続（利用者の DB）</param>
+    /// <param name="tables">取り込んだ表の DB の名前（綴りのまま）</param>
+    /// <param name="commandTimeoutSeconds">カタログ照会 1 本ごとの実行タイムアウト（秒）</param>
+    public static IReadOnlyList<UncheckableParentKey> CollectUncheckableParentKeys(
+        SqliteConnection conn,
+        IReadOnlyList<string> tables,
+        int commandTimeoutSeconds
+    )
+    {
+        var keys = new List<UncheckableParentKey>();
+        HashSet<string>? available = null;
+
+        foreach (var table in tables)
+        {
+            foreach (var (index, origin) in UniqueIndexes(conn, table, commandTimeoutSeconds))
+            {
+                var columns = IndexKeyColumns(conn, index, commandTimeoutSeconds);
+
+                if (columns.Count == 0 || columns.Any(column => column.Name is null))
+                {
+                    continue;
+                }
+
+                available ??= AvailableCollations();
+                var collation = columns
+                    .Select(column => column.Collation)
+                    .FirstOrDefault(c => c is not null && !available.Contains(c));
+
+                if (collation is null)
+                {
+                    continue;
+                }
+
+                var names = columns.Select(column => column.Name!).ToList();
+                var list = string.Join(", ", names);
+                var detail = origin switch
+                {
+                    "pk" => $"PRIMARY KEY ({list}) COLLATE {collation}",
+                    "u" => $"UNIQUE ({list}) COLLATE {collation}",
+                    _ => $"INDEX {index} COLLATE {collation}",
+                };
+                keys.Add(new UncheckableParentKey(table, names, detail));
+            }
+        }
+
+        return keys;
+    }
+
+    /// <summary>表の部分でない一意の索引の名前と由来（pk・u・c）</summary>
+    private static List<(string Name, string Origin)> UniqueIndexes(
+        SqliteConnection conn,
+        string table,
+        int commandTimeoutSeconds
+    )
+    {
+        var indexes = new List<(string Name, string Origin)>();
+        using var cmd = (SqliteCommand)
+            DbCommands.Create(
+                conn,
+                "SELECT name, origin FROM pragma_index_list($table) WHERE \"unique\" = 1 AND partial = 0 ORDER BY seq;",
+                commandTimeoutSeconds
+            );
+        cmd.Parameters.AddWithValue("$table", table);
+        using var reader = cmd.ExecuteReader();
+
+        while (reader.Read())
+        {
+            indexes.Add((reader.GetString(0), reader.GetString(1)));
+        }
+
+        return indexes;
+    }
+
+    /// <summary>索引のキーの列の名前（式の列は null）と照合順序（索引の中の並び順）</summary>
+    private static List<(string? Name, string? Collation)> IndexKeyColumns(
+        SqliteConnection conn,
+        string index,
+        int commandTimeoutSeconds
+    )
+    {
+        var columns = new List<(string? Name, string? Collation)>();
+        using var cmd = (SqliteCommand)
+            DbCommands.Create(
+                conn,
+                "SELECT name, coll FROM pragma_index_xinfo($index) WHERE key = 1 ORDER BY seqno;",
+                commandTimeoutSeconds
+            );
+        cmd.Parameters.AddWithValue("$index", index);
+        using var reader = cmd.ExecuteReader();
+
+        while (reader.Read())
+        {
+            columns.Add(
+                (
+                    reader.IsDBNull(0) ? null : reader.GetString(0),
+                    reader.IsDBNull(1) ? null : reader.GetString(1)
+                )
+            );
+        }
+
+        return columns;
     }
 
     /// <summary>実行器と同じ素の接続で使える照合順序（組み込み＋Microsoft.Data.Sqlite が登録するもの）</summary>

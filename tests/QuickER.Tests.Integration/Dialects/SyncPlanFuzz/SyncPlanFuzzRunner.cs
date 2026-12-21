@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
 
@@ -366,7 +367,7 @@ internal static class SyncPlanFuzzRunner
             liveSchema.UnimportedIndexes
         );
 
-        // 静的な規則のうち DB に依らない規則（警告の正しさ W1・W2・名前の重なりの外しすぎ W3・残る一意制約の外しすぎ W4・前寄せ M1・新しい外部キーの追加と付け直しの並び）の違反は、実 DB の
+        // 静的な規則のうち DB に依らない規則（警告の正しさ W1・W2・名前の重なりの外しすぎ W3・残る一意制約の外しすぎ W4・既定の主キー名の外しすぎ W5・前寄せ M1・新しい外部キーの追加と付け直しの並び）の違反は、実 DB の
         // 結果にも加える（DB の断る文の並びの違反は実 DB の表明 1・1b が見るので加えない）
         outcome.Violations.AddRange(
             staticVerdict.Violations.Where(v =>
@@ -374,6 +375,7 @@ internal static class SyncPlanFuzzRunner
                 || v.StartsWith(SyncPlanStaticRules.W2Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.W3Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.W4Prefix, StringComparison.Ordinal)
+                || v.StartsWith(SyncPlanStaticRules.W5Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.M1Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.D9OrderPrefix, StringComparison.Ordinal)
             )
@@ -913,7 +915,7 @@ internal static class SyncPlanFuzzRunner
     /// </para>
     /// <para>
     /// エラー文で見るとき：断られた理由の語（重複・NULL・長さ・式の依存）と、宣言の名前（一意制約・主キー・外部キーの名前、表と列の
-    /// 名前）か、SQLite の再構築の表の列（<c>{表}_quicker_rebuild.{列}</c>）を含むこと。PostgreSQL の式の依存のエラー文は名前を
+    /// 名前）か、SQLite の再構築の表の列（<c>quicker_sync_rebuild_{表}.{列}</c>）を含むこと。PostgreSQL の式の依存のエラー文は名前を
     /// 持たないので、理由の語だけで見る。SQLite の外部キー違反は、違反した子の表がすべて宣言した追加の子の表であること。
     /// </para>
     /// <para>
@@ -1074,9 +1076,9 @@ internal static class SyncPlanFuzzRunner
             || Has(error, "too long")
             || Has(error, "non-empty");
 
-        // SQLite の再構築の表の列（エラー文は「{表}_quicker_rebuild.{列}」で名指しする）
+        // SQLite の再構築の表の列（エラー文は「quicker_sync_rebuild_{表}.{列}」で名指しする）
         static bool Rebuilt(string error, string table, string column) =>
-            Has(error, $"{table}_quicker_rebuild.{column}");
+            Has(error, $"{SyncAuxiliaryNames.RebuildTable(table)}.{column}");
 
         // SQLite の rowid の別名へ写す列の NULL のガード（エラー文は「quicker_rowid_null_guard.{表}.{列}」で名指しする）
         static bool IsGuard(string error) =>
@@ -1314,6 +1316,9 @@ internal static class SyncPlanFuzzRunner
     /// <summary>既存の行で断られうる文の警告が名指しした制約の消失を受け入れた注</summary>
     public const string WarnedRowDependentChangeNote = "warned-row-dependent-change-exempt";
 
+    /// <summary>断られるとみなす文の警告が名指しした制約の消失を受け入れた注</summary>
+    public const string WarnedPresumedRefusalNote = "warned-presumed-refusal-exempt";
+
     /// <summary>表明 1c の違反の頭（予告の警告が型の食い違いだけの失敗で、選んだ列の変更の列の型が変わった）</summary>
     public const string TypeMismatchPromisePrefix =
         "altered column changed although only a type mismatch warning predicted the failure:";
@@ -1347,6 +1352,12 @@ internal static class SyncPlanFuzzRunner
     /// 外した制約は名指しの警告があると表明 1b が受け入れるので、列の型で見る。ケースが宣言したデータの失敗は型の食い違いと関係なく
     /// 断られるので、この側は掛けない。
     /// </para>
+    /// <para>
+    /// 断られるとみなす文（測っていない型の組など）を前寄せし、ほかの断られるとみなす文の前後を
+    /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal"/> で名指しした計画では、前寄せした側を掛けない。前寄せは 1 つしか
+    /// 移せず、移した文が通って後ろの断られるとみなす文が断られうることを計画が告げている（src/QuickER.Provider/CLAUDE.md「既存の行で断られうる
+    /// 文の名指し」）。
+    /// </para>
     /// </remarks>
     internal static IEnumerable<string> TypeMismatchPromiseBroken(
         SchemaImportResult before,
@@ -1360,9 +1371,15 @@ internal static class SyncPlanFuzzRunner
         var judged = new HashSet<string>(StringComparer.Ordinal);
 
         // 前寄せした列の変更（警告の種類とデータの失敗に依らない）
+        // 断られるとみなす文を前寄せし、残りの断られるとみなす文の前後を名指しした計画（ConstraintRebuildAroundPresumedRefusal）は、
+        // 前寄せした文が通って後ろの断られるとみなす文が断られうると告げているので、前寄せした列が変わったままでも数えない
+        var movedPresumed = plan.Warnings.Any(w =>
+            w.Kind == SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal
+        );
+
         foreach (
             var moved in plan
-                .Steps.Take(plan.MovedFirstCount)
+                .Steps.Take(movedPresumed ? 0 : plan.MovedFirstCount)
                 .OfType<QuickER.Provider.Sync.Steps.AlterColumnStep>()
         )
         {
@@ -1524,6 +1541,9 @@ internal static class SyncPlanFuzzRunner
         var (rowDependentWarnedNames, rowDependentWarned) = WarnedConstraints(
             SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange
         );
+        var (presumedRefusalWarnedNames, presumedRefusalWarned) = WarnedConstraints(
+            SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal
+        );
 
         // 1 周目：残っている制約を消費する（同じキーの 2 本は 1 本ずつ）。残っていれば、どの規則でも違反にならない
         var lost = new List<string>();
@@ -1585,6 +1605,14 @@ internal static class SyncPlanFuzzRunner
             if (rowDependentWarned.Contains(key) || IsNamed(key, rowDependentWarnedNames))
             {
                 notes.Add(WarnedRowDependentChangeNote);
+                continue;
+            }
+
+            // 断られるとみなす文（取込が持ち帰らない索引・測っていない型の組）のうち前寄せしなかったものの前後で外して付け直すと名指しした
+            // 制約（警告 ConstraintRebuildAroundPresumedRefusal）も、その文を DB が断ると外れたまま残る（製品は 1 つしか前寄せできない）
+            if (presumedRefusalWarned.Contains(key) || IsNamed(key, presumedRefusalWarnedNames))
+            {
+                notes.Add(WarnedPresumedRefusalNote);
                 continue;
             }
 

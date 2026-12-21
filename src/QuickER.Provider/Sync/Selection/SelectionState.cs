@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using QuickER.Provider.Sync.State;
 
 namespace QuickER.Provider.Sync.Selection;
@@ -29,6 +30,10 @@ internal sealed class SelectionState
     private PostSyncSchema? _expandedPostSync;
     private RemainingLiveConstraints? _remainingConstraints;
     private IReadOnlySet<string>? _projectedRebuiltTables;
+    private Dictionary<SchemaDiffItem, int>? _positions;
+    private readonly Dictionary<string, IReadOnlySet<SchemaDiffItem>> _survivors = new(
+        StringComparer.Ordinal
+    );
 
     private SelectionState(IReadOnlyList<SchemaDiffItem> items, SelectionContext context)
     {
@@ -66,8 +71,8 @@ internal sealed class SelectionState
         );
 
     /// <summary>
-    /// 先回りの並びの作り直す表の集合（<see cref="PlanSelection.RebuiltTablesAfterMonotoneRules"/>＝この並びにビューの規則と位置の規則を除いた周の規則を
-    /// 何も外れなくなるまで当てた並びの作り直す表）。ビューの規則と位置の規則が読む
+    /// 先回りの並びの作り直す表の集合（<see cref="PlanSelection.RebuiltTablesAfterMonotoneRules"/>＝この並びに単調でない規則を除いた周の規則
+    /// （<see cref="SelectionRules.MonotoneRounds"/>）を何も外れなくなるまで当てた並びの作り直す表）。ビューの規則と位置の規則が読む
     /// </summary>
     /// <exception cref="InvalidOperationException">live の図が無い（作り直す表は live の図からしか求められない）</exception>
     public IReadOnlySet<string> ProjectedRebuiltTables =>
@@ -82,6 +87,49 @@ internal sealed class SelectionState
 
     /// <summary>先回りの並びの作り直す表の集合をもう求めていればそれ、求めていなければ <c>null</c>（求めない）</summary>
     public IReadOnlySet<string>? ComputedProjectedRebuiltTables => _projectedRebuiltTables;
+
+    /// <summary>
+    /// この並びから <paramref name="withdrawn"/> を除いた並びに、単調な周の規則を何も外れなくなるまで当てた並び
+    /// （<see cref="PlanSelection.SettleMonotoneRules"/>）に残る項目（参照で比べる）
+    /// </summary>
+    /// <param name="withdrawn">先に除く項目（この並びの項目。並びの順は問わない）</param>
+    /// <remarks>
+    /// <para>
+    /// 先回りの並びに残らない項目は、除いた後の並びから周が作る最終の計画にも残らない。既定の主キー名の規則
+    /// （<see cref="SelectionRules.ExcludePrimaryKeysWithCollidingDefaultNames"/>）が、候補を外すかを決めるときに読む。
+    /// </para>
+    /// <para>
+    /// 同じ除く項目の集合（並びの位置の集合で見分ける）には 1 回だけ求めて覚える（除く項目の無い並びは、並び 1 つにつき 1 回）。
+    /// </para>
+    /// </remarks>
+    public IReadOnlySet<SchemaDiffItem> SurvivorsOfMonotoneRules(
+        IReadOnlyCollection<SchemaDiffItem> withdrawn
+    )
+    {
+        _positions ??= Items
+            .Select((item, index) => (item, index))
+            .ToDictionary<(SchemaDiffItem item, int index), SchemaDiffItem, int>(
+                p => p.item,
+                p => p.index,
+                ReferenceEqualityComparer.Instance
+            );
+        var key = string.Join(",", withdrawn.Select(item => _positions[item]).Distinct().Order());
+
+        if (_survivors.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        var removed = withdrawn.ToHashSet<SchemaDiffItem>(ReferenceEqualityComparer.Instance);
+        var settled = PlanSelection.SettleMonotoneRules(
+            [.. Items.Where(item => !removed.Contains(item))],
+            _context
+        );
+        var survivors = settled.Items.ToHashSet<SchemaDiffItem>(ReferenceEqualityComparer.Instance);
+        _survivors[key] = survivors;
+
+        return survivors;
+    }
 
     /// <summary>同期後も残る DB の外部キー・一意制約（展開した並びから求める。作り直す制約は残る側に数えない）</summary>
     /// <exception cref="InvalidOperationException">live の図が無い（残る制約は live の図からしか求められない）</exception>

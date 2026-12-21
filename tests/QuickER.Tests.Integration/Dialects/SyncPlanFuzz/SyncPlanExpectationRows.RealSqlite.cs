@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 internal static partial class SyncPlanExpectationRows
 {
     /// <summary>SQLite の実 DB の段の行の数の下限（行を足したら・消したら合わせる）</summary>
-    private const int RealSqliteRowCount = 117;
+    private const int RealSqliteRowCount = 136;
 
     /// <summary>実 DB の段：SQLite の同期（テーブル再構築・外部キー・主キー・一意制約・ビュー）</summary>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> RealSqliteRows() =>
@@ -27,6 +27,7 @@ internal static partial class SyncPlanExpectationRows
             .. RealSqliteImportDiscardedRows(),
             .. RealSqliteExistingParentNotUniqueRows(),
             .. RealSqliteExistingParentExternalCollationRows(),
+            .. RealSqliteForeignKeyToExternalCollationParentRows(),
             .. RealSqliteRowidAliasNullRows(),
             .. RealSqliteSelectionOrderRows(),
             .. RealSqliteProtectedTableDependentRows(),
@@ -1192,8 +1193,8 @@ internal static partial class SyncPlanExpectationRows
     /// 親の表自身の作り直しは列の COLLATE を落とすので、どのキーの種類でも COLLATE を落とす警告だけでコミットする。
     /// </para>
     /// <para>
-    /// 同期の前に検査できた子の表へ、同期がこうした外部キーを足す形は行に持たない（後の検査が断られて名指しなしに巻き戻る。
-    /// 作らない形の宣言の Pending <c>sqlite-fk-added-to-external-collation-parent</c>）。
+    /// 同期がこうした親のキーへ外部キーを足す形は、計画が外して名指しする（行は
+    /// <see cref="RealSqliteForeignKeyToExternalCollationParentRows"/> の親のキーの種類 × 子の側の格子）。
     /// </para>
     /// </remarks>
     private static IEnumerable<
@@ -1393,14 +1394,14 @@ internal static partial class SyncPlanExpectationRows
                         {
                             e.Script.Contains(
                                 "-- ===== RebuildTable: product =====",
-                                "CREATE TABLE \"product_quicker_rebuild\" (",
+                                "CREATE TABLE \"quicker_sync_rebuild_product\" (",
                                 "*FOREIGN KEY (\"category_id\")*",
                                 "*REFERENCES \"category\" (\"id\") ON DELETE CASCADE*",
                                 "*CONSTRAINT \"UQ_product_sku\" UNIQUE (\"sku\")*",
-                                "INSERT INTO \"product_quicker_rebuild\" (\"id\", \"category_id\", \"sku\", \"note\") "
+                                "INSERT INTO \"quicker_sync_rebuild_product\" (\"id\", \"category_id\", \"sku\", \"note\") "
                                     + "SELECT \"id\", \"category_id\", \"sku\", \"note\" FROM \"product\";",
                                 "DROP TABLE \"product\";",
-                                "ALTER TABLE \"product_quicker_rebuild\" RENAME TO \"product\";",
+                                "ALTER TABLE \"quicker_sync_rebuild_product\" RENAME TO \"product\";",
                                 "CREATE INDEX \"idx_product_note\" ON \"product\" (\"note\");"
                             );
 
@@ -1571,7 +1572,7 @@ internal static partial class SyncPlanExpectationRows
                         {
                             e.Script.Contains(
                                 "-- ===== RebuildTable: item =====",
-                                "CREATE TABLE \"item_quicker_rebuild\" ("
+                                "CREATE TABLE \"quicker_sync_rebuild_item\" ("
                             );
                             e.Outcome.Exact("committed");
                             e.After.Exact(
@@ -3719,7 +3720,7 @@ internal static partial class SyncPlanExpectationRows
                             "*FOREIGN KEY (\"orders_id\")*",
                             "*REFERENCES \"orders\" (\"id\")*"
                         );
-                        e.Script.Absent("*INSERT INTO*", "*_quicker_rebuild*");
+                        e.Script.Absent("*INSERT INTO*", "*quicker_sync_rebuild_*");
                         e.Outcome.Exact("committed");
                         e.After.Count("table *", 2);
                         e.After.Single(
@@ -3863,7 +3864,7 @@ internal static partial class SyncPlanExpectationRows
                 r.Expect(e =>
                 {
                     e.Script.Contains(
-                        "INSERT INTO \"t_quicker_rebuild\" (\"added_a\") SELECT NULL FROM \"t\";"
+                        "INSERT INTO \"quicker_sync_rebuild_t\" (\"added_a\") SELECT NULL FROM \"t\";"
                     );
 
                     if (nullable)

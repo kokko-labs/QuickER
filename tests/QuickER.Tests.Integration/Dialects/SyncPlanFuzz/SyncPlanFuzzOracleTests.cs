@@ -517,6 +517,40 @@ public sealed class SyncPlanFuzzOracleTests
                 [3],
                 [],
                 RowDependentWarning("c", "PRIMARY KEY")
+            ),
+            // 例外：断られるとみなす文のうち前寄せしなかったものの前後で外して付け直すと名指しした制約の消失も受け入れる（別の注）。
+            // 名指ししていない制約の消失は今どおり違反
+            new Case(
+                "presumed-refusal-warned-foreign-key-is-a-note",
+                Live with
+                {
+                    UniqueColumns = ["id", "code"],
+                },
+                [SchemaDiffKind.AlterUniqueConstraint],
+                Live with
+                {
+                    UniqueColumns = ["id", "code"],
+                    CpPresent = false,
+                },
+                [],
+                [SyncPlanFuzzRunner.WarnedPresumedRefusalNote],
+                PresumedRefusalWarning("c", "fk_c_p")
+            ),
+            new Case(
+                "presumed-refusal-warning-on-other-foreign-key-is-a-violation",
+                Live with
+                {
+                    UniqueColumns = ["id", "code"],
+                },
+                [SchemaDiffKind.AlterUniqueConstraint],
+                Live with
+                {
+                    UniqueColumns = ["id", "code"],
+                    CpPresent = false,
+                },
+                [5],
+                [],
+                PresumedRefusalWarning("c", "fk_other")
             )
         );
 
@@ -526,6 +560,14 @@ public sealed class SyncPlanFuzzOracleTests
             SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange,
             table,
             $"{constraint} (PRIMARY KEY p (code))"
+        );
+
+    /// <summary>断られるとみなす文の前後で外して付け直す制約の警告（製品の文の形＝「制約名 (断られるとみなす文)」）</summary>
+    private static SyncPlanWarning PresumedRefusalWarning(string table, string constraint) =>
+        new(
+            SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal,
+            table,
+            $"{constraint} (UNIQUE c (p_ref): DROP)"
         );
 
     /// <summary>列が空でないと通らない変更の前後で外して付け直す制約の警告（製品の文の形＝「制約名 (表.列: 旧 → 新)」）</summary>
@@ -789,16 +831,16 @@ public sealed class SyncPlanFuzzOracleTests
             ),
             new DataFailureCase(
                 "sqlite-rebuild-unique-error-matches-by-rebuilt-column",
-                "CREATE TABLE \"t2_quicker_rebuild\" (\"w\" INTEGER, CONSTRAINT \"uq_t2\" UNIQUE (\"w\"));",
-                "SQLite Error 19: 'UNIQUE constraint failed: t2_quicker_rebuild.w'.",
+                "CREATE TABLE \"quicker_sync_rebuild_t2\" (\"w\" INTEGER, CONSTRAINT \"uq_t2\" UNIQUE (\"w\"));",
+                "SQLite Error 19: 'UNIQUE constraint failed: quicker_sync_rebuild_t2.w'.",
                 [DuplicateUnique],
                 true,
                 Statementwise: false
             ),
             new DataFailureCase(
                 "sqlite-rebuild-unique-error-on-other-column-does-not-match",
-                "CREATE TABLE \"t2_quicker_rebuild\" (\"w\" INTEGER, CONSTRAINT \"uq_t2\" UNIQUE (\"w\"));",
-                "SQLite Error 19: 'UNIQUE constraint failed: t2_quicker_rebuild.u'.",
+                "CREATE TABLE \"quicker_sync_rebuild_t2\" (\"w\" INTEGER, CONSTRAINT \"uq_t2\" UNIQUE (\"w\"));",
+                "SQLite Error 19: 'UNIQUE constraint failed: quicker_sync_rebuild_t2.u'.",
                 [DuplicateUnique],
                 false,
                 Statementwise: false
@@ -826,8 +868,8 @@ public sealed class SyncPlanFuzzOracleTests
             ),
             new DataFailureCase(
                 "sqlite-rebuild-not-null-column-add-error-matches",
-                "CREATE TABLE \"c5_quicker_rebuild\" (\"extra\" INTEGER NOT NULL);",
-                "SQLite Error 19: 'NOT NULL constraint failed: c5_quicker_rebuild.extra'.",
+                "CREATE TABLE \"quicker_sync_rebuild_c5\" (\"extra\" INTEGER NOT NULL);",
+                "SQLite Error 19: 'NOT NULL constraint failed: quicker_sync_rebuild_c5.extra'.",
                 [NotNullColumnAdd],
                 true,
                 Statementwise: false
@@ -1720,6 +1762,124 @@ public sealed class SyncPlanFuzzOracleTests
             )
             .Should()
             .Be(c.Refused, c.Name);
+
+    /// <summary>
+    /// 静的な規則 M1 が前寄せを判定しない「測っていない型の組」（<see cref="SyncPlanFuzzDialect.UnmeasuredForeignKeyTypes"/>）は、Oracle の違う系統で
+    /// 断る組に無い組と、系統の分からない組だけ。同じ系統（精度だけの違い＝4PE2 の形）・測って断る組・ほかの方言は判定する側に残る
+    /// </summary>
+    [Theory(
+        DisplayName = "[Integration] 同期計画の静的な規則 M1: 前寄せを判定しない測っていない型の組は Oracle の違う系統の測っていない組と系統の分からない組だけ"
+    )]
+    [InlineData(
+        "oracle-tz-child-ltz-parent-is-unmeasured",
+        DialectNames.Oracle,
+        "TIMESTAMP(6) WITH TIME ZONE",
+        "TIMESTAMP(6) WITH LOCAL TIME ZONE",
+        true
+    )]
+    [InlineData(
+        "oracle-raw-child-char-parent-is-unmeasured",
+        DialectNames.Oracle,
+        "RAW(10)",
+        "CHAR(10)",
+        true
+    )]
+    [InlineData("oracle-clob-is-unmeasured", DialectNames.Oracle, "CLOB", "VARCHAR2(10)", true)]
+    [InlineData(
+        "oracle-decimal-precision-difference-is-measured",
+        DialectNames.Oracle,
+        "NUMBER(12,2)",
+        "NUMBER(10,2)",
+        false
+    )]
+    [InlineData(
+        "oracle-char-child-varchar2-parent-is-measured-refusal",
+        DialectNames.Oracle,
+        "CHAR(10)",
+        "VARCHAR2(10)",
+        false
+    )]
+    [InlineData(
+        "oracle-same-type-is-compatible",
+        DialectNames.Oracle,
+        "NUMBER(10)",
+        "NUMBER(10)",
+        false
+    )]
+    [InlineData(
+        "mysql-decimal-precision-difference-is-not-oracle",
+        DialectNames.MySql,
+        "decimal(12,2)",
+        "decimal(10,2)",
+        false
+    )]
+    [InlineData(
+        "postgresql-unknown-family-is-not-oracle",
+        DialectNames.PostgreSql,
+        "date",
+        "timestamp",
+        false
+    )]
+    public void UnmeasuredForeignKeyTypes_AreOnlyOracleUnmeasuredPairs(
+        string name,
+        string dialect,
+        string child,
+        string parent,
+        bool unmeasured
+    ) =>
+        SyncPlanFuzzDialect
+            .UnmeasuredForeignKeyTypes(
+                dialect,
+                SyncPlanExpectationCapabilities.Get(dialect),
+                child,
+                parent
+            )
+            .Should()
+            .Be(unmeasured, name);
+
+    /// <summary>
+    /// 静的な規則 M1 が前寄せを判定しない列の変更は、作る残す外部キーの組がどれも測っていない組のときだけ（測った組を 1 つでも含めば判定する。
+    /// 「1 つでも測っていない組を含めば判定しない」へ広げると、混ざった形の行が赤になる）
+    /// </summary>
+    [Theory(
+        DisplayName = "[Integration] 同期計画の静的な規則 M1: 前寄せを判定しない列の変更は作る組がどれも測っていない組のときだけ"
+    )]
+    [InlineData("oracle-one-unmeasured-pair-is-exempt", false, false, true)]
+    [InlineData("oracle-two-unmeasured-pairs-are-exempt", true, false, true)]
+    [InlineData("oracle-unmeasured-and-measured-accepted-pair-is-judged", false, true, false)]
+    [InlineData("oracle-no-pair-is-judged", false, false, false, true)]
+    public void OnlyUnmeasuredForeignKeyTypes_ExemptsOnlyChangesMakingOnlyUnmeasuredPairs(
+        string name,
+        bool secondUnmeasured,
+        bool secondMeasured,
+        bool exempt,
+        bool noPairs = false
+    )
+    {
+        List<(string Child, string Parent)> pairs = noPairs
+            ? []
+            : [("TIMESTAMP(6) WITH TIME ZONE", "TIMESTAMP(6) WITH LOCAL TIME ZONE")];
+
+        if (secondUnmeasured)
+        {
+            pairs.Add(("RAW(10)", "CHAR(10)"));
+        }
+
+        if (secondMeasured)
+        {
+            // 同じ系統で精度だけが違う組（受けると測った組＝4PE2 の形）
+            pairs.Add(("NUMBER(12,2)", "NUMBER(10,2)"));
+        }
+
+        SyncPlanFuzzDialect
+            .OnlyUnmeasuredForeignKeyTypes(
+                DialectNames.Oracle,
+                SyncPlanExpectationCapabilities.Get(DialectNames.Oracle),
+                pairs
+            )
+            .Should()
+            .Be(exempt, name);
+    }
 
     /// <summary>
     /// 製品の宣言（<see cref="SyncDialectCapabilities.ForeignKeyTypeVerdictOf"/>）が、測った事実の行と同じ答えを返す。照らすのは測った組（名前に

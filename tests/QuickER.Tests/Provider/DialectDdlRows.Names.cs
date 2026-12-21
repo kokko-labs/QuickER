@@ -269,8 +269,8 @@ internal static partial class DialectDdlRows
                     Sl,
                     e =>
                         e.Lines(
-                            "fk Orders_quicker_rebuild FK_Orders_Customers (customer_id) -> Customers (id)*",
-                            "pk Orders_quicker_rebuild PK_Orders (id)*"
+                            "fk quicker_sync_rebuild_Orders FK_Orders_Customers (customer_id) -> Customers (id)*",
+                            "pk quicker_sync_rebuild_Orders PK_Orders (id)*"
                         )
                 ),
             DialectDdlRow

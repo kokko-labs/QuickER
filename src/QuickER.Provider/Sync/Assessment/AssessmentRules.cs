@@ -55,6 +55,7 @@ internal static partial class AssessmentRules
         SyncPlanWarningKind.ForeignKeyColumnTypeMismatch,
         SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange,
         SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange,
+        SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal,
         SyncPlanWarningKind.UniqueConstraintRebuildKeptForForeignKey,
     ];
 
@@ -66,6 +67,7 @@ internal static partial class AssessmentRules
     /// <see cref="SyncPlanWarningKind.ForeignKeyColumnTypeMismatch"/>・
     /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange"/>・
     /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/>・
+    /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal"/>・
     /// <see cref="SyncPlanWarningKind.UniqueConstraintRebuildKeptForForeignKey"/>）は、同じ値の警告が、どの規則が積んだものでも
     /// 既に在れば積まない。ほかの種別は、規則が返したとおりにそのまま積む（<see cref="SyncPlanWarningKind.UniqueConstraintDropMayBreakForeignKey"/>
     /// は規則が外部キーの身元ごとに 1 件だけ返すので、値で重ねない＝Detail が同じ文字列の別の外部キーを 1 件に畳まない）。

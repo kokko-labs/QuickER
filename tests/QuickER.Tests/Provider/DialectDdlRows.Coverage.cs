@@ -365,7 +365,7 @@ internal static partial class DialectDdlRows
                                 "note section | -- ===== AddUniqueConstraint*"
                             )
                 )
-                .Expect(Sl, e => e.Lines("uq t_quicker_rebuild UQ_t_code (code)*"))
+                .Expect(Sl, e => e.Lines("uq quicker_sync_rebuild_t UQ_t_code (code)*"))
                 .Expect(
                     Or,
                     e =>
@@ -448,9 +448,12 @@ internal static partial class DialectDdlRows
                 .Expect(
                     Sl,
                     e =>
-                        e.Lines("column t_quicker_rebuild.id *", "column t_quicker_rebuild.a *")
-                            .NoLines("column t_quicker_rebuild.b *")
-                            .Text("INSERT INTO \"t_quicker_rebuild\" (\"id\", \"a\")*")
+                        e.Lines(
+                                "column quicker_sync_rebuild_t.id *",
+                                "column quicker_sync_rebuild_t.a *"
+                            )
+                            .NoLines("column quicker_sync_rebuild_t.b *")
+                            .Text("INSERT INTO \"quicker_sync_rebuild_t\" (\"id\", \"a\")*")
                             .NoText("*\"b\"*")
                 ),
             // 行 10
@@ -506,7 +509,7 @@ internal static partial class DialectDdlRows
                         );
                     }
                 )
-                .Expect(Sl, e => e.Lines("pk t_quicker_rebuild PK_t (c\"x)*")),
+                .Expect(Sl, e => e.Lines("pk quicker_sync_rebuild_t PK_t (c\"x)*")),
             // 行 12
             DialectDdlRow
                 .SyncDiff(
@@ -821,10 +824,10 @@ internal static partial class DialectDdlRows
                     e =>
                         e.Order(
                             O.Lines,
-                            "pk t_quicker_rebuild PK_t (id)*",
-                            "uq t_quicker_rebuild UQ_t_b (b)*",
-                            "uq t_quicker_rebuild UQ_t_a (a)*",
-                            "fk t_quicker_rebuild FK_t_parent (parent_id) -> parent (id)*"
+                            "pk quicker_sync_rebuild_t PK_t (id)*",
+                            "uq quicker_sync_rebuild_t UQ_t_b (b)*",
+                            "uq quicker_sync_rebuild_t UQ_t_a (a)*",
+                            "fk quicker_sync_rebuild_t FK_t_parent (parent_id) -> parent (id)*"
                         )
                 ),
             // 行 20
@@ -854,6 +857,6 @@ internal static partial class DialectDdlRows
                     }
                 )
                 .Expect([Ss, Pg, My, Or], e => e.Text("*ADD CONSTRAINT*UQ_t_code*UNIQUE*"))
-                .Expect(Sl, e => e.Lines("uq t_quicker_rebuild UQ_t_code (code)*")),
+                .Expect(Sl, e => e.Lines("uq quicker_sync_rebuild_t UQ_t_code (code)*")),
         ];
 }

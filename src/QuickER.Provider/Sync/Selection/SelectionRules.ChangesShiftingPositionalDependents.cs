@@ -35,7 +35,7 @@ internal static partial class SelectionRules
     /// 規則の表で <see cref="ExcludeChangesBreakingLiveDependents"/> の後に置く（列の数が変わって読めなくなる物は、先にビューの規則が名指しする。
     /// その規則がその表の項目の一部を外した後の並びで位置を判定する）。判定器へ渡す作り直す表はビューの規則と同じ先回りの並び
     /// （<see cref="SelectionState.ProjectedRebuiltTables"/>）から決める。判定がほかの規則の外す項目で変わりうる（単調でない）ので、ビューの規則の
-    /// 先回りの並び（<see cref="EachRoundExceptLiveDependents"/>）から除く。
+    /// 先回りの並び（<see cref="MonotoneRounds"/>）から除く。
     /// </para>
     /// </remarks>
     private static IReadOnlyList<Withdrawal> ExcludeChangesShiftingPositionalDependents(

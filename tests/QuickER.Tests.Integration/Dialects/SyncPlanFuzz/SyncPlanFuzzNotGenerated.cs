@@ -15,7 +15,8 @@ internal static class SyncPlanFuzzNotGenerated
 
     /// <summary>
     /// 断られるとみなす文（等級 Presumed）を前寄せする判定の根拠の範囲（確かめたのは、SQLite のどの組も断らないこと・3 方言の測った組の答え・
-    /// 断られるとみなす文が 1 つ以下なら、必ず断られる文を先に選び、前寄せした文が先頭で通っても判定の知る断られる文が後ろに残らないこと）
+    /// 断られるとみなす文が 1 つ以下なら、必ず断られる文を先に選び、前寄せした文が先頭で通っても判定の知る断られる文が後ろに残らないこと・
+    /// 2 つ以上なら、前寄せしなかった文の前で外して後ろで付け直す制約を名指しすること）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -26,55 +27,23 @@ internal static class SyncPlanFuzzNotGenerated
     /// MySQL は列の変更で外部キーを外し直す方言なので、型の組の答えは製品の計画で読まれない（測った組の答えは測った事実と一致する）。
     /// </para>
     /// <para>
-    /// 断られるとみなす文が 2 つ以上あり、必ず断られる文が無い計画では、最初の 1 つを前寄せし、それが通ると別の断られるとみなす文が後ろで
-    /// 断られうる。その間に外した制約の名指しは確かめていない（覆わない箱）。
+    /// 断られるとみなす文が 2 つ以上あり、必ず断られる文が無い計画では、最初の 1 つを前寄せし、ほかの断られるとみなす文の前で外して後ろで
+    /// 付け直す制約を <c>ConstraintRebuildAroundPresumedRefusal</c> で名指しする（前寄せが必ず断られる文なら、同期は先頭で断られて何も
+    /// 適用されないので名指ししない）。確かめたのは期待の行 <c>plan-name-around-presumed-refusal-*</c>（網と実 Oracle・実 MySQL。Oracle の
+    /// 測っていない型の組 2 つ・MySQL の子の端のキーの削除 2 つ・必ず断られる文を前寄せした対照・1 つだけの対照）。SQL Server・PostgreSQL は
+    /// DDL をトランザクションで流し前寄せを作らないので、どの値でも失敗は巻き戻る。生成器はこの形を作らない（Pending は生成器の水準の空き）。
     /// </para>
     /// </remarks>
     private static readonly EvidenceScope UnmeasuredForeignKeyTypeScope = new(
         [
             ScopeBox.Of(
-                ("dialect", ["sqlite"]),
+                ("dialect", ["sqlite", "sqlserver", "postgresql", "mysql", "oracle"]),
                 ("type-family", ["measured", "unmeasured"]),
                 ("position", ["parent", "child"]),
                 ("presumed", ["at-most-one", "two-or-more"])
-            ),
-            ScopeBox.Of(
-                ("dialect", ["sqlserver", "postgresql", "oracle"]),
-                ("type-family", ["measured"]),
-                ("position", ["parent", "child"]),
-                ("presumed", ["at-most-one", "two-or-more"])
-            ),
-            ScopeBox.Of(
-                ("dialect", ["sqlserver", "postgresql", "oracle"]),
-                ("type-family", ["unmeasured"]),
-                ("position", ["parent", "child"]),
-                ("presumed", ["at-most-one"])
-            ),
-            ScopeBox.Of(
-                ("dialect", ["mysql"]),
-                ("type-family", ["measured", "unmeasured"]),
-                ("position", ["parent", "child"]),
-                ("presumed", ["at-most-one"])
             ),
         ],
-        [
-            PresumedRefusalsGap(
-                ScopeBox.Of(
-                    ("dialect", ["sqlserver", "postgresql", "oracle"]),
-                    ("type-family", ["unmeasured"]),
-                    ("position", ["parent", "child"]),
-                    ("presumed", ["two-or-more"])
-                )
-            ),
-            PresumedRefusalsGap(
-                ScopeBox.Of(
-                    ("dialect", ["mysql"]),
-                    ("type-family", ["measured", "unmeasured"]),
-                    ("position", ["parent", "child"]),
-                    ("presumed", ["two-or-more"])
-                )
-            ),
-        ]
+        []
     );
 
     /// <summary>
@@ -97,16 +66,6 @@ internal static class SyncPlanFuzzNotGenerated
         ],
         []
     );
-
-    /// <summary>断られるとみなす文が 2 つ以上ある計画の前寄せの覆わない箱（区切り「前寄せの推定の名指し」で確かめる）</summary>
-    private static ScopeGap PresumedRefusalsGap(ScopeBox box) =>
-        new(
-            box,
-            LevelReason.Pending(
-                "（未起動）前寄せの推定の名指し",
-                "断られるとみなす文が 2 つ以上あり必ず断られる文が無い計画で、前寄せした文が先頭で通り、別の断られるとみなす文が後ろで断られたとき、その間に外した制約を名指しするかを確かめる"
-            )
-        );
 
     /// <summary>宣言</summary>
     public static NotGeneratedDeclaration Declaration { get; } =
@@ -196,16 +155,13 @@ internal static class SyncPlanFuzzNotGenerated
                     Expectations + " の行 `realdb-external-*` / `realdb-grid-uncopyable-*`"
                 ),
                 NotGenerated.Pending(
-                    "sqlite-fk-added-to-external-collation-parent",
-                    "SQLite で、同期の前に外部キーを検査できた子の表へ、親のキー（主キー・一意制約・一意の索引）が DB の外の照合順序を使う外部キーを足す同期",
-                    "（未起動）SQLite の外の照合順序の親への外部キー",
-                    "範囲は SQLite の同期の実行器の後の検査だけ（ほかの 4 方言は DB の外の照合順序を持たず、計画の写しと取込の接続は外部キーを検査しない）。"
-                        + "実行器は同期の前から検査が断られる子の表だけを比べる対象から外すので、同期が足した外部キーで後の検査が no such collation sequence で断られると、"
-                        + "計画の名指しなしに同期全体が巻き戻る（データは壊れない）。取込は親のキーの照合順序を事実として持ち帰らないので、計画の段で外して名指しするには取込の事実から作る。"
-                        + "生成器は DB の外の照合順序を作れないので水準では埋まらない。"
-                        + "近い期待の行 realdb-existing-fk-parent-external-collation-* は、子が最初から外部キーを持つ既存の外部キーの形で、"
-                        + "外部キーを足す同期を流さないので、この形の追加を守らない",
-                    NotGenerated.Unguarded
+                    "sqlite-fk-added-to-external-collation-parent-with-parent-rebuild",
+                    "SQLite で、親のキーが DB の外の照合順序を使う親の表を同じ同期で作り直し、その親のキーへ外部キーを足す同期",
+                    "（未起動）SQLite の作り直す親への外部キー",
+                    "作り直しは列の COLLATE を落とすので、同期の後は外部キーを検査でき、本当は足せる。計画の規則は親の表を作り直すかを読まずに外す（保守側（除外））。"
+                        + "作り直す表は除外の周の先回りの答えで単調でないので、規則がそれを読むと周の単調な並びに置けない。生成器は DB の外の照合順序を作れないので水準では埋まらない",
+                    Expectations
+                        + " の行 `realdb-fk-to-external-collation-parent-pk-with-parent-rebuild-is-excluded-and-named`"
                 ),
                 NotGenerated.Pending(
                     "sqlite-trigger-writing-generated-function-table",
@@ -232,11 +188,13 @@ internal static class SyncPlanFuzzNotGenerated
                         "断られるとみなす文（測っていない系統の型の組の列の変更・結びの事実の無いキーの削除・MySQL の子の端のキーの削除）が 2 つ以上あり、必ず断られる文が無い計画",
                         "（未起動）前寄せの推定の名指し",
                         "製品の宣言 IncompatibleForeignKeyTypeVerdict は測っていない系統の組を分からない（Unknown）と答え、前寄せの判定はその変更を断られるとみなす文に数えて、"
-                            + "必ず断られる文が無いときだけ文の並びの順に最初の 1 つを先頭へ移す。断られるとみなす文が 2 つ以上あると、前寄せした文が先頭で通り、別の断られるとみなす文が後ろで断られて、"
-                            + "その間に外した制約が名指しされずに消えたまま残りうる（6 回目の効果測定の 6PE1 の残り）。判定役 R7 は測った事実だけを予言するので網の M1 はこの形を予言せず、"
-                            + "生成器も測っていない系統の DivergentEnds を作らない。直す区切りで、断られるとみなす文の前後で外す制約を名指しし、形の行の水準に足す。"
+                            + "必ず断られる文が無いときだけ文の並びの順に最初の 1 つを先頭へ移し、ほかの断られるとみなす文の前で外して後ろで付け直す制約を ConstraintRebuildAroundPresumedRefusal で名指しする"
+                            + "（6 回目の効果測定の 6PE1 の残り）。名指しは期待の行が網と実 Oracle・実 MySQL で確かめるが、判定役 R7 は測った事実だけを予言するので網の M1・D9 は Oracle の測っていない型の組の形を見ず（MySQL の子の端は R3 が予言して D9 が見る）、"
+                            + "生成器も測っていない系統の DivergentEnds・子の端のキーの削除 2 つを作らない。形の行の水準に足すと、乱数の種の側でも名指しの漏れを網が数える。"
                             + "台帳 m4-pe2 の宣言 IncompatibleForeignKeyTypeVerdict が名指す",
-                        "`SyncPlanFuzzOracleTests.ProductDeclaration_FollowsMeasurementsAndLeavesUnmeasuredUnknown`"
+                        "`SyncPlanFuzzOracleTests.ProductDeclaration_FollowsMeasurementsAndLeavesUnmeasuredUnknown`・"
+                            + Expectations
+                            + " の行 `plan-name-around-presumed-refusal-*`"
                     )
                     .Within(UnmeasuredForeignKeyTypeScope),
                 NotGenerated.Accepted(

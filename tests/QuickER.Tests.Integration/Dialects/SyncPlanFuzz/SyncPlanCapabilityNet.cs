@@ -1632,11 +1632,12 @@ internal static class SyncPlanCapabilityNetRunner
     private static bool IsWithdrawalWarning(SyncPlanWarning warning) =>
         warning.Kind == SyncPlanWarningKind.UniqueConstraintRebuildKeptForForeignKey;
 
-    /// <summary>断られうる文の前後で外れている制約の名指しの 2 種別か</summary>
+    /// <summary>断られうる文・断られるとみなす文の前後で外れている制約の名指しの 3 種別か</summary>
     private static bool IsNamedAroundRefusable(SyncPlanWarning warning) =>
         warning.Kind
             is SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange
-                or SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange;
+                or SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange
+                or SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal;
 
     /// <summary>
     /// 関係 N4 の歩きの終わりの状態の照合：計画器の文の並びを DB の今の図から歩いた終わりの状態

@@ -142,6 +142,62 @@ internal abstract partial class SyncPlanFuzzDialect
                     or ForeignKeyTypeFamily.VariableString;
     }
 
+    /// <summary>
+    /// 列の変更が作る残す外部キーの組（子の型と親の型）が 1 つ以上あり、どれも測っていない組か（静的な規則 M1 が前寄せを判定しない形）
+    /// </summary>
+    /// <param name="dialect">方言名（<see cref="DialectNames"/> の値）</param>
+    /// <param name="capabilities">方言の能力</param>
+    /// <param name="pairs">列の変更の後の組の並び</param>
+    /// <remarks>
+    /// <para>
+    /// 静的な規則 M1 が読む：測っていない組への列の変更は、判定役も断られるかを予言できないので、その変更の前寄せを判定しない（製品も
+    /// 断られるとみなす文として前寄せする）。同じ系統の組（精度・長さだけの違い）は受けると測ったものとみなし、前寄せを判定する
+    /// （4 回目の効果測定の 4PE2 の形）。
+    /// </para>
+    /// <para>
+    /// 測った組（断る・受ける・並べられる）を 1 つでも含む列の変更は判定する。「1 つでも測っていない組を含めば判定しない」へ広げると、
+    /// 測った組と測っていない組を一緒に作る変更を誤って前寄せしても M1 が黙って通す。
+    /// </para>
+    /// </remarks>
+    public static bool OnlyUnmeasuredForeignKeyTypes(
+        string dialect,
+        SyncDialectCapabilities capabilities,
+        IReadOnlyCollection<(string Child, string Parent)> pairs
+    ) =>
+        pairs.Count > 0
+        && pairs.All(p => UnmeasuredForeignKeyTypes(dialect, capabilities, p.Child, p.Parent));
+
+    /// <summary>
+    /// Oracle で、外部キーの子の型と親の型の組を DB が受けるか断るかを測っていないか（違う系統で <see cref="RefusesForeignKeyTypes"/> の断る組に
+    /// 無いか、どちらかの系統が分からない。ほかの方言は偽）
+    /// </summary>
+    /// <param name="dialect">方言名（<see cref="DialectNames"/> の値）</param>
+    /// <param name="capabilities">方言の能力</param>
+    /// <param name="childType">子の列の型</param>
+    /// <param name="parentType">親の列の型</param>
+    public static bool UnmeasuredForeignKeyTypes(
+        string dialect,
+        SyncDialectCapabilities capabilities,
+        string childType,
+        string parentType
+    )
+    {
+        if (
+            dialect != DialectNames.Oracle
+            || capabilities.AreForeignKeyCompatibleTypes(childType, parentType)
+        )
+        {
+            return false;
+        }
+
+        var child = TypeFamilyOf(dialect, childType);
+        var parent = TypeFamilyOf(dialect, parentType);
+
+        return child == ForeignKeyTypeFamily.Unknown
+            || parent == ForeignKeyTypeFamily.Unknown
+            || child != parent && !OracleRefusedFamilyPairs.Contains((child, parent));
+    }
+
     /// <summary>Oracle が外部キーを張ったまま片方の端の列を変える文を ORA-02267 で断ると測った、違う系統の組（子の系統・親の系統の向き）</summary>
     private static readonly HashSet<(
         ForeignKeyTypeFamily Child,

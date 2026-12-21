@@ -82,6 +82,13 @@ public sealed class SchemaImportResult
     /// </remarks>
     public IReadOnlyList<TableRebuildBlocker> RebuildBlockers { get; init; } = [];
 
+    /// <summary>同期の実行器の接続では外部キーの検査が断られる親のキー（図の外の情報）</summary>
+    /// <remarks>
+    /// 現状は SQLite だけが埋める（DB の外で登録した照合順序を使う主キー・一意制約・一意の索引）。ほかの方言と、そうしたキーの無い DB では空。
+    /// 同期の画面が <see cref="SyncPlanContext.UncheckableParentKeys"/> へ渡し、計画がそのキーへの外部キーを足す項目を外す。
+    /// </remarks>
+    public IReadOnlyList<UncheckableParentKey> UncheckableParentKeys { get; init; } = [];
+
     /// <summary>足す列の宣言の型を限る DB の表（図の外の情報）</summary>
     /// <remarks>
     /// 現状は SQLite だけが埋める（STRICT の表）。ほかの方言と、そうした表の無い DB では空。同期の画面が

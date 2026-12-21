@@ -36,8 +36,8 @@ namespace QuickER.Provider.Sync;
 /// （<see cref="MoveFirst"/>）。
 /// </item>
 /// <item>
-/// 前後の名指し（同じ方言で）：移した後の並びを歩き直し、既存の行で断られうる文の前後で外れている制約を名指しする
-/// （<see cref="RefusableChangeNaming"/>）。
+/// 前後の名指し（同じ方言で）：移した後の並びを歩き直し、既存の行で断られうる文と、前寄せしなかった断られるとみなす文（前寄せした文が
+/// 断られるとみなす文のときだけ）の前後で外れている制約を名指しする（<see cref="RefusableChangeNaming"/>）。
 /// </item>
 /// </list>
 /// <para>
@@ -114,6 +114,7 @@ internal static class StepPlanner
             AssessmentRules.Assess(new PlanAssessment(prepared.Facts, schedule), warnings);
 
             var movedFirst = 0;
+            CertainRefusal? moved = null;
 
             // DDL が暗黙コミットされる方言では、必ず断られる文を先頭へ移し（付け直すキーの削除が 2 つ以上の組は、一意制約の作り直しを
             // 取り下げて選択からやり直す）、移した後の並びで断られうる文の前後の制約を名指しする
@@ -136,6 +137,7 @@ internal static class StepPlanner
 
                     steps = MoveFirst.Apply(steps, refusal);
                     movedFirst = refusal.Moved.Count;
+                    moved = refusal;
                 }
 
                 AssessmentRules.Add(warnings, carried.Select(c => c.Warning));
@@ -143,7 +145,8 @@ internal static class StepPlanner
                     warnings,
                     RefusableChangeNaming.Constraints(
                         PlanWalk.Over(steps, live, capabilities),
-                        prepared.Facts
+                        prepared.Facts,
+                        moved
                     )
                 );
             }

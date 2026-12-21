@@ -5,6 +5,7 @@ using AwesomeAssertions;
 using QuickER.Provider;
 using QuickER.Provider.Sqlite;
 using QuickER.Tests.Integration;
+using QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 namespace QuickER.Tests.Integration.Dialects;
 
@@ -772,6 +773,110 @@ CREATE TABLE widgets (
             .ColumnTypeRestrictions.Select(r => r.TableName)
             .Should()
             .Equal(restrictedTables.Length == 0 ? [] : restrictedTables.Split(','), because: form);
+    }
+
+    /// <summary>
+    /// 取込が、DB の外の照合順序を使う親のキー（実行器の接続では外部キーの検査が断られる）を事実として持ち帰ることを検証する
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 親のキーは部分でない一意の索引（主キー・列のインラインの UNIQUE・明示の一意の索引）で、キーの列の照合順序（列から継いだものも、
+    /// 索引の文に書いたものも）が実行器と同じ素の接続に無いもの。照合順序 <see cref="SqliteSyncPlanFuzzDialect.TestCollation"/> は
+    /// 準備の接続にだけ登録し、取込の接続は持たない。接続にある NOCASE・部分の一意の索引・一意でない索引・式の索引・取り込まない
+    /// ドットを含む表は事実にならない。
+    /// </para>
+    /// <para>
+    /// 計画がこの事実で外部キーの追加を外すことは、実 SQLite の期待の行 realdb-fk-to-external-collation-parent-* が親のキーの種類の
+    /// 水準で照らす。
+    /// </para>
+    /// </remarks>
+    [Theory(
+        DisplayName = "[Integration] SQLite: DB の外の照合順序を使う一意の親のキーを、外部キーを検査できない親のキーとして持ち帰る"
+    )]
+    [InlineData(
+        "pk",
+        "CREATE TABLE p (code TEXT COLLATE quicker_test_collation NOT NULL PRIMARY KEY);",
+        "p|code|PRIMARY KEY (code) COLLATE quicker_test_collation"
+    )]
+    [InlineData(
+        "inline-unique",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY, code TEXT COLLATE quicker_test_collation UNIQUE);",
+        "p|code|UNIQUE (code) COLLATE quicker_test_collation"
+    )]
+    [InlineData(
+        "composite-unique-second-column",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY, a INTEGER, code TEXT COLLATE quicker_test_collation, UNIQUE (a, code));",
+        "p|a,code|UNIQUE (a, code) COLLATE quicker_test_collation"
+    )]
+    [InlineData(
+        "unique-index",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY, code TEXT COLLATE quicker_test_collation);"
+            + "CREATE UNIQUE INDEX ux_p ON p (code);",
+        "p|code|INDEX ux_p COLLATE quicker_test_collation"
+    )]
+    [InlineData(
+        "index-collate",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY, code TEXT);"
+            + "CREATE UNIQUE INDEX ux_p ON p (code COLLATE quicker_test_collation);",
+        "p|code|INDEX ux_p COLLATE quicker_test_collation"
+    )]
+    [InlineData(
+        "control-nocase",
+        "CREATE TABLE p (code TEXT COLLATE NOCASE NOT NULL PRIMARY KEY);",
+        ""
+    )]
+    [InlineData(
+        "partial-unique-index",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY, code TEXT COLLATE quicker_test_collation);"
+            + "CREATE UNIQUE INDEX ux_p ON p (code) WHERE code IS NOT NULL;",
+        ""
+    )]
+    [InlineData(
+        "non-unique-index",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY, code TEXT COLLATE quicker_test_collation);"
+            + "CREATE INDEX ix_p ON p (code);",
+        ""
+    )]
+    [InlineData(
+        "expression-unique-index",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY, code TEXT);"
+            + "CREATE UNIQUE INDEX ux_p ON p (lower(code) COLLATE quicker_test_collation);",
+        ""
+    )]
+    [InlineData(
+        "dotted-table",
+        "CREATE TABLE \"a.b\" (code TEXT COLLATE quicker_test_collation NOT NULL PRIMARY KEY);",
+        ""
+    )]
+    public async Task Import_ParentKeysWithExternalCollation_AreReportedAsUncheckable(
+        string form,
+        string ddl,
+        string expected
+    )
+    {
+        using var db = SqliteTempDatabase.Create();
+
+        await using (var setup = db.CreateSetupConnection())
+        {
+            setup.CreateCollation(
+                SqliteSyncPlanFuzzDialect.TestCollation,
+                (a, b) => string.CompareOrdinal(a, b)
+            );
+            await setup.OpenAsync(Ct);
+            await using var cmd = setup.CreateCommand();
+            cmd.CommandText = ddl;
+            await cmd.ExecuteNonQueryAsync(Ct);
+        }
+
+        await using var conn = await db.OpenReadOnlyConnectionAsync(Ct);
+        var result = await new SqliteSchemaImporter().ImportAsync(conn, Ct);
+
+        result
+            .UncheckableParentKeys.Select(k =>
+                $"{k.Table}|{string.Join(",", k.Columns)}|{k.Detail}"
+            )
+            .Should()
+            .Equal(expected.Length == 0 ? [] : [expected], because: form);
     }
 
     /// <summary>

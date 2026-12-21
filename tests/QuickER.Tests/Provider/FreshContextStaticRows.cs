@@ -167,6 +167,18 @@ internal static class FreshContextStaticRows
                 "create table t (a int references p(id) not deferrable initially deferred)",
                 ""
             ),
+            // 本体の中の 1 つだけの - はコメントの始まりでない（コメントは -- だけ。その後ろの属性も見る）
+            (
+                "lone-minus-is-not-comment",
+                "create table t (a int check (a > -1) collate nocase)",
+                "CHECK,COLLATE"
+            ),
+            // ブロックのコメントを取り除いた跡は空白 1 つだけで、閉じの / を本体に残さない（省略形の生成列の AS ( をつなぐ）
+            (
+                "block-comment-leaves-only-separator",
+                "create table t (a int, b int as/*c*/(a + 1))",
+                "GENERATED"
+            ),
             (
                 "all-groups",
                 "create table t (a integer primary key autoincrement, b text collate nocase, c int, "
