@@ -3496,7 +3496,7 @@ internal static class BranchAxisLedgerEntries
                     "SyncDialectCapabilities.IncompatibleForeignKeyTypeVerdict",
                     "製品の前寄せの型の判定が読む 3 値の宣言（断る・受ける・分からない）。Oracle は測った組だけを断る・受けると答え（精度の違う NUMBER どうしは受ける・ほかは分からない）、PostgreSQL は測った系統の組を断る・受けると答えて測っていない系統は分からない、SQL Server は並べられない組をどれも断り、MySQL は char・varchar どうしを受け、測った組（int と decimal の両向き・varchar と int・double と decimal・int unsigned と int）を断り、小数どうしとほかは分からない（2026-11-30 の実測）、SQLite はどれも受ける。"
                         + "分からない組は前寄せの等級 Presumed で、必ず断られる文（Certain）が無いときだけ前寄せする。判定役は製品の宣言を読まず、同じ事実の独立の写し（SyncPlanFuzzDialect.RefusesForeignKeyTypes）で予言する。宣言と事実の一致は SyncPlanFuzzOracleTests.ProductRefusesForeignKeyTypes_MatchesMeasuredFacts と ProductDeclaration_FollowsMeasurementsAndLeavesUnmeasuredUnknown が、Oracle の測った組は ProductOracleDeclaration_ClaimsOnlyPairsOfMeasuredRows と実 DB の ForeignKeyTypeVerdicts_HoldOnRealDatabase が照らす。"
-                        + "断られるとみなす文が 2 つ以上あり必ず断られる文が無い計画の前寄せは、作らない形の Pending SyncPlanFuzzGenerator/unmeasured-fk-type-pair-moved-first が名指す（区切り「（未起動）前寄せの推定の名指し」）"
+                        + "断られるとみなす文が 2 つ以上あり必ず断られる文が無い計画は、製品が前寄せしなかった文の前後を ConstraintRebuildAroundPresumedRefusal で名指しし（期待の行 plan-name-around-presumed-refusal-*）、生成器がこの形を作らないことを作らない形の Pending SyncPlanFuzzGenerator/unmeasured-fk-type-pair-moved-first が名指す"
                 ),
                 Reads(
                     "SyncDialectCapabilities.TransactionalDdl",
@@ -4928,6 +4928,9 @@ internal static class BranchAxisLedgerEntries
             ),
             ["m4-pb2"] = DirectionPositionIrrelevant(
                 "名前の重なりの範囲は制約の名前と表のスキーマだけで決め、外部キーの向きとキーの中の列の位置を読まない"
+            ),
+            ["g2-default-pk-name"] = DirectionPositionIrrelevant(
+                "既定の主キー名は表名だけから作り、外部キーの向きとキーの中の列の位置を読まない"
             ),
             ["m4-pb1"] = DirectionPositionIrrelevant(
                 "主キーへ入れる列の判定は列が計算列か・NULL 許容かだけを読み、外部キーの向きとキーの中の列の位置で分岐しない"
@@ -11658,6 +11661,412 @@ internal static class BranchAxisLedgerEntries
                 )
             ),
             SqliteAnswerOnly(
+                "g2-rebuild-temp-name",
+                "区切り G2 の項目 4：SQLite の作り直しの一時表の名前が固定の接尾辞（{表}_quicker_rebuild）で、その名前の利用者の表が DB にあると、作り直しが表の作成で断られて同期全体が警告なしに巻き戻った（計画の段の写しは同じ名前で置き換えるので、依存の物がある表では偽の名指しで読まない列の削除まで外した）。一時の名前を双方向同期の補助の物の前置きの下（SyncAuxiliaryNames.RebuildTable＝quicker_sync_rebuild_{表}）で作り、同期スクリプトと写しは作り直す表の一時の名前 1 つだけを先に DROP TABLE IF EXISTS で消す",
+                AxisAnswer.Cross(
+                    "object-kind",
+                    In("table", "view", "trigger"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "索引は作り直しの後に原文で作り直し、一時の名前を読まない。写しの索引の判定は置き換えた表の索引を原文で作り直すだけで、一時の名前の表の索引を数えない"
+                                )
+                                .Within(SqliteWholeScope),
+                            "index",
+                            "expression-index",
+                            "partial-index"
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "一時の名前と DROP は作り直す表の名前だけから作り、列の種類（生成列）とキー（UPSERT の的）を読まない"
+                                )
+                                .Within(SqliteWholeScope),
+                            "generated-column",
+                            "upsert-target"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "copyability",
+                    "一時の名前と DROP は表の名前だけで決まり、表の原文を読まない。原文で写せない表も、写しは名前だけの表を同じ置き換えの文（SqliteLiveDependentCheck の置き換え）で置き換える",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "name-form",
+                    In("plain"),
+                    [
+                        Out(
+                            "padded",
+                            Accept(
+                                    "前後に空白のある表名は DDL・同期の入口が断り、作り直しに届かない"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        Out(
+                            "case-twin",
+                            Accept(
+                                    "列の名前の双子は一時の名前に効かない（一時の名前は表の名前だけから作る）"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        Out(
+                            "non-ascii",
+                            Accept(
+                                    "前置きを足した名前を 1 つの識別子として引用する（SqliteIdentifier.QuoteSimple）ので、ASCII の外の表名も同じ道を通る。SQLite の識別子の長さに上限は無い"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        Out(
+                            "non-ascii-case-twin-object-name",
+                            Accept(
+                                    "取込が捨てた双子の表は作り直さない。SQLite は ASCII の外の大文字小文字を畳まないので、作り直す表の一時の名前の DROP は双子の一時の名前の表を消さない"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "reference-form",
+                    "一時の名前と DROP は依存の物を読まず、依存の物が列を名前で読むか位置で読み書きするかで分岐しない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "change",
+                    In("drop-read-column", "drop-other-column"),
+                    [
+                        Out(
+                            "add-column",
+                            Accept(
+                                    "作り直さない表の列の追加は ADD COLUMN で流し、一時の名前を使わない（写しも同じ）"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "作り直しの文の組み立て（SqliteSyncScriptBuilder の作り直しのブロック）は変更の種類を読まずに同じ一時の名前と DROP を出し、写しの置き換えも同じ文を通る。列の削除の水準と同じ道"
+                                )
+                                .Within(SqliteWholeScope),
+                            "type-change-other-column",
+                            "reorder-columns",
+                            "rename-middle-column",
+                            "rename-last-column",
+                            "compensating-across-tables"
+                        ),
+                        Out(
+                            "drop-table",
+                            Accept(
+                                    "表の削除は作り直さず DROP TABLE だけを流し、一時の名前を使わない"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "timing",
+                    In("existing-before-sync"),
+                    [
+                        Out(
+                            "made-by-same-sync",
+                            Accept(
+                                    "同じ同期で作る表は作り直さず CREATE TABLE で作り、一時の名前を使わない"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        Out(
+                            "dropped-in-same-sync",
+                            Accept("同じ同期で消す表は作り直さない").Within(SqliteWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "trailing-statement",
+                    "DROP は一時の名前だけを書き、DB の定義の原文を読まない。前置きの下の表は取込が告知せずに外す（その原文の判定は項目 4xs1）",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "key-collation",
+                    "一時の名前と DROP は UPSERT の的のキーを読まない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "import-discard",
+                    "一時の名前と DROP は取込警告を読まない。取込が物を捨てた表は作り直す項目が外れ、一時の名前を使わない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "table-option",
+                    "一時の名前と DROP は表のオプションを読まない（作り直しは表のオプションを落として新しい表を作り、TableRebuildDropsColumnAttribute が告げる）",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "existing-problem",
+                    "一時の名前と DROP は行のデータ・外部キーの違反・ビューとトリガーの状態を読まない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "table-option-statement",
+                    "一時の名前と DROP は表のオプションとその文を読まない",
+                    SqliteWholeScope
+                )
+            ),
+            SqliteAnswerOnly(
+                "g2-fk-uncheckable-parent-key",
+                "区切り G2：SQLite の同期の実行器は同期の前に外部キーを検査できた子の表を同期の後も検査するので、同期がそうした子の表へ、親のキー（主キー・一意制約・一意の索引）が DB の外の照合順序を使う外部キーを足すと、後の検査が断られて名指しなしに同期全体が巻き戻った。取込が親のキーを事実（UncheckableParentKeys）として持ち帰り、計画の規則（ExcludeForeignKeysToUncheckableParentKeys・除外の周の単調な並び）がその外部キーの追加・作り直しを外して ForeignKeyToUncheckableParentKey で名指しする（足す表の外部キーは表の追加を外す。前から検査が断られる子の表は外さない。親の表を作り直す形も外す＝作らない形の Pending）",
+                AxisAnswer.Cross(
+                    "object-kind",
+                    [
+                        InWith(
+                            "table",
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-pk-existing-child-add-fk-is-excluded-and-named"
+                            )
+                        ),
+                        InWith(
+                            "index",
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-unique-index-added-table-with-fk-is-excluded-and-named"
+                            )
+                        ),
+                    ],
+                    [
+                        Out(
+                            "expression-index",
+                            Accept(
+                                    "式の列を持つ一意の索引は外部キーの親のキーにならないので、取込が事実にしない（SqliteImportFidelityIntegrationTests の行 expression-unique-index）"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        Out(
+                            "partial-index",
+                            Accept(
+                                    "部分の一意の索引は外部キーの親のキーにならないので、取込が事実にしない（SqliteImportFidelityIntegrationTests の行 partial-unique-index）"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "規則は外部キーの項目と親のキーの事実だけを読み、ビュー・トリガー・生成列・UPSERT の的を読まない"
+                                )
+                                .Within(SqliteWholeScope),
+                            "view",
+                            "trigger",
+                            "generated-column",
+                            "upsert-target"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "copyability",
+                    [
+                        InWith(
+                            "copyable",
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-control-nocase-existing-child-add-fk-commits"
+                            )
+                        ),
+                        InWith(
+                            "column-collation",
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-inline-unique-existing-child-add-fk-is-excluded-and-named"
+                            )
+                        ),
+                        InWith(
+                            "index-collation",
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-index-collate-added-table-with-fk-is-excluded-and-named"
+                            )
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "DB の外の関数は親のキーの照合順序を決めず、取込の事実はキーの列の照合順序だけを見る"
+                                )
+                                .Within(SqliteWholeScope),
+                            "check-function",
+                            "stored-generated-function"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "name-form",
+                    In("plain"),
+                    [
+                        Out(
+                            "padded",
+                            Accept(
+                                    "前後に空白のある表名・列名は DDL・同期の入口が断り、計画に届かない"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "事実は取り込んだ表の名前で持ち、規則は SchemaNames の規則で表と列の集合を比べる。取込が捨てた双子の表は事実に入らず、捨てた双子の列の索引の事実は残した列のキーと同じとみなして外す（保守側（除外））"
+                                )
+                                .Within(SqliteWholeScope),
+                            "case-twin",
+                            "non-ascii",
+                            "non-ascii-case-twin-object-name"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "reference-form",
+                    "規則は依存の物を読まず、依存の物が列を名前で読むか位置で読み書きするかで分岐しない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "change",
+                    [
+                        InWith(
+                            "add-column",
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-pk-existing-child-add-fk-is-excluded-and-named"
+                            )
+                        ),
+                        InWith(
+                            "type-change-other-column",
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-pk-with-parent-rebuild-is-excluded-and-named"
+                            )
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "規則は外部キーの追加・作り直しの項目と親のキーの事実だけを読み、同じ同期のほかの変更の種類で分岐しない（列の追加と親の表の作り直しの水準が照らす）"
+                                )
+                                .Within(SqliteWholeScope),
+                            "drop-read-column",
+                            "drop-other-column",
+                            "reorder-columns",
+                            "rename-middle-column",
+                            "rename-last-column",
+                            "compensating-across-tables",
+                            "drop-table"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "timing",
+                    [
+                        InWith(
+                            "existing-before-sync",
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-pk-existing-child-add-fk-is-excluded-and-named"
+                            )
+                        ),
+                        InWith(
+                            "made-by-same-sync",
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-pk-added-table-with-fk-is-excluded-and-named"
+                            ),
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-pk-added-table-dependents-are-excluded-and-named"
+                            )
+                        ),
+                    ],
+                    [
+                        Out(
+                            "dropped-in-same-sync",
+                            Accept(
+                                    "同じ同期で消す表へ外部キーを足す項目は、選んでいない変更を前提にする項目として依存の除外が外す"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "trailing-statement",
+                    "取込の事実は PRAGMA（index_list・index_xinfo・collation_list）だけから作り、DB の定義の原文を流さない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "key-collation",
+                    [
+                        InWith(
+                            "primary-key",
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-pk-existing-child-add-fk-is-excluded-and-named"
+                            )
+                        ),
+                        InWith(
+                            "unique",
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-inline-unique-added-table-with-fk-is-excluded-and-named"
+                            )
+                        ),
+                        InWith(
+                            "unique-index",
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-unique-index-added-table-with-fk-is-excluded-and-named"
+                            )
+                        ),
+                    ],
+                    [
+                        Out(
+                            "partial-unique-index",
+                            Accept(
+                                    "部分の一意の索引は外部キーの親のキーにならないので、取込が事実にしない（SqliteImportFidelityIntegrationTests の行 partial-unique-index）"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "組み込みの照合順序（NOCASE・RTRIM）は実行器の接続にあるので事実にならない（対照の行 realdb-fk-to-external-collation-parent-control-nocase-*）。UPSERT の的の COLLATE は親のキーに効かない"
+                                )
+                                .Within(SqliteWholeScope),
+                            "rtrim",
+                            "without-target-collate"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "import-discard",
+                    "事実は取り込んだ表の一意の索引だけから作り、取込警告を読まない。取込が捨てた表は図に無く、外部キーの親にならない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "table-option",
+                    "事実と規則は表のオプションを読まない（STRICT・WITHOUT ROWID の表も一意の索引のキーの照合順序で決まる）",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "existing-problem",
+                    [
+                        InWith(
+                            "none",
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-pk-existing-child-add-fk-is-excluded-and-named"
+                            )
+                        ),
+                        InWith(
+                            "fk-check-needs-external-collation",
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-pk-uncheckable-child-add-fk-commits"
+                            )
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "規則は親のキーの照合順序の事実と子の表の DB の外部キーだけを読み、行の違反・一意でない親・ビュー・トリガーの状態を読まない（そうした問題の実行器の扱いは項目 m5-xsb3）"
+                                )
+                                .Within(SqliteWholeScope),
+                            "fk-violation",
+                            "fk-parent-not-unique",
+                            "broken-view",
+                            "broken-trigger"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "table-option-statement",
+                    "事実と規則は表のオプションとその文を読まない",
+                    SqliteWholeScope
+                )
+            ),
+            SqliteAnswerOnly(
                 "m6-xsb4",
                 "6 回目の効果測定の 6XSB4：SQLite の取込が補助オブジェクト（索引・トリガー）を名前の順で読み、作り直しがその順で作り直したので、同じ表・同じ時点のトリガーの発火の順（SQLite は後に作ったものから発火させる）が、作った順と名前の順が逆の 2 つで入れ替わった。取込を作られた順（sqlite_master の rowid の順。計画の段の写しの DependentObjectsSql と同じ）で読む",
                 AxisAnswer.Cross(
@@ -13194,6 +13603,198 @@ internal static class BranchAxisLedgerEntries
                             Accept(
                                 "同じ表の中の名前の重なりはスキーマが同じで、スキーマで絞る腕を通らない（期待の行 realdb-name-collision-fk-named-like-unique-on-other-column-of-same-table-default-selection）"
                             )
+                        ),
+                    ]
+                )
+            ),
+            AnswerOnly(
+                "g2-default-pk-name",
+                "既定の主キー名（PK_{SafeName(表)}）が同じになる 2 つの主キー（表の追加どうしか、主キーの付与と表の追加）を同じ同期で作ると、主キーの名前がスキーマで重なれない方言で 2 つ目の付与が断られ、暗黙コミットの方言では前の文が適用されたまま残る（DDL の入口は断るが同期は断らなかった。区切り G2）",
+                SyncPlan,
+                ["sqlserver", "postgresql", "oracle"],
+                [
+                    new(
+                        "mysql",
+                        Accept(
+                                "主キーの名前の範囲は表の中（ConstraintNamesCollide が主キーどうしで偽）で、別の表の主キーと名前が重ならない（期待の行の MySQL は外さずに両方の表をコミットする）"
+                            )
+                            .Within(SyncPlanWholeScope),
+                        "SyncDialectCapabilities.ConstraintNameScope"
+                    ),
+                    new(
+                        "sqlite",
+                        Accept("制約名を保存しないので名前の重なりが無い（名前の範囲 None）")
+                            .Within(SyncPlanWholeScope),
+                        "SyncDialectCapabilities.ConstraintNameScope"
+                    ),
+                ],
+                AxisAnswer.Range(
+                    "dialect-declaration",
+                    Decl(
+                        "SyncDialectCapabilities.ConstraintNameScope",
+                        "None（SQLite）は規則の門で何も外さない。ほかの範囲は ConstraintNamesCollide（主キーは外部キーでない制約）で決め、Schema・KeysInSchemaForeignKeysInTable（SQL Server・Oracle・PostgreSQL）は別の表の主キーと重なり、ForeignKeysInSchemaAnyInTable（MySQL）は重ならない。DDL の入口の宣言 PrimaryKeyNamesShareSchema の門を写さない。判定役の W5 は宣言を読まず、方言名から名前の範囲を組む独立の写し（SyncPlanStaticRules.NameScopeCollides）で判定する"
+                    ),
+                    Reads(
+                        "SyncDialectCapabilities.UnqualifiedTableSchema",
+                        "修飾の無い表名のスキーマ：dbo（SQL Server）・public（PostgreSQL）は修飾した既定のスキーマの表と既定の主キー名が重なり、別のスキーマの表とは重ならない。null（Oracle）は修飾の無い名前をどのスキーマとも同じとみなすので、別のスキーマの表とも重なる（重なりうる側）。DB の事実（修飾の無い名前が dbo の表になり、別のスキーマの表と名前の範囲を分ける）は m4-pb2 と同じ実 DB の行が照らし、主キーの重なりは網の行 plan-default-pk-name-collision-qualified-and-unqualified-in-default-schema・plan-default-pk-name-in-other-schema-collides-only-where-schema-is-unknown が照らす",
+                        ExpectRow(
+                            "realdb-name-collision-uq-add-named-like-unique-in-other-schema-sqlserver"
+                        )
+                    ),
+                    Decl(
+                        "SyncDialectCapabilities.IdentifierLengthLimit",
+                        "既定の主キー名は上限で縮めた名前（ConstraintNames.PrimaryKey）で比べ、DDL と同期が作る名前と同じにする"
+                    )
+                ),
+                AxisAnswer.Cross(
+                    "step-origin",
+                    [
+                        InWith(
+                            "selected",
+                            Expect("plan-default-pk-name-collision-two-added-tables-keeps-first"),
+                            Expect(
+                                "plan-default-pk-name-collision-pk-change-and-added-table-keeps-first"
+                            )
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "暗黙の付け直しは同じ表へ同じ主キーか外部キー・一意制約を付け直し、新しい既定の主キー名を作らない（規則は選んだ表の追加と主キーの変更の腕だけ）"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "implicit-fk",
+                            "implicit-pk",
+                            "implicit-unique",
+                            "collateral-fk"
+                        ),
+                        Out(
+                            "table-rebuild",
+                            Accept(
+                                    "再構築の方言（SQLite）は名前の範囲を持たない（宣言 ConstraintNameScope が None）"
+                                )
+                                .Within(SyncPlanWholeScope)
+                        ),
+                        .. OutEach(
+                            Accept("外部キーの作り直しは主キーを作らない")
+                                .Within(SyncPlanWholeScope),
+                            "fk-alter-columns",
+                            "fk-alter-action",
+                            "fk-alter-parent"
+                        ),
+                        Out(
+                            "unique-alter-renamed",
+                            Accept(
+                                    "一意制約の名前の重なりは m4-pb2 の規則（RemainingLiveConstraints）の範囲で、この規則は主キーだけを数える"
+                                )
+                                .Within(SyncPlanWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "data",
+                    "既定の主キー名の重なりは表名と主キーを作る項目だけを読み、行の値を読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "referential-action",
+                    "既定の主キー名の重なりは参照アクションを読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "key-kind",
+                    [
+                        .. In("primary-key"),
+                        // 主キーの無い表の追加は主キーの名前を作らないので数えない（CreatesPrimaryKey の HasNewPrimaryKeyColumns の腕）。
+                        // DB の主キーの無い表に主キーを付ける側は pk-change の行が受ける。主キーの解除の腕は行を持たない：解除する DB の
+                        // 主キーは既定の名前を持ち、同じ名前の表の追加は、解除より前に流れる表の追加が DB の主キーと重なる（DB にある主キーの
+                        // 名前とのぶつかりの残余＝src/QuickER.Provider/CLAUDE.md「同じ名前の表と列」）
+                        InWith(
+                            "no-key",
+                            Expect(
+                                "plan-default-pk-name-collision-ignores-items-creating-no-primary-key"
+                            ),
+                            Expect(
+                                "plan-default-pk-name-collision-pk-change-and-added-table-keeps-first"
+                            )
+                        ),
+                    ],
+                    [
+                        Out(
+                            "unique",
+                            Accept(
+                                    "一意制約の既定名（UQ_…）の重なりは合成名の番号で避ける（UniqueConstraintNaming）。この規則は主キーだけを数える"
+                                )
+                                .Within(SyncPlanWholeScope)
+                        ),
+                        Out(
+                            "composite",
+                            Accept("既定の主キー名は表名だけから作り、構成列の数を読まない")
+                                .Within(SyncPlanWholeScope)
+                        ),
+                        .. OutEach(
+                            Accept("SQLite の主キーの宣言の形で、SQLite は範囲の外")
+                                .Within(SyncPlanWholeScope),
+                            "rowid-alias",
+                            "desc-key",
+                            "without-rowid"
+                        ),
+                        Out(
+                            "unnamed-unique-twin",
+                            Accept("一意制約の形で、この規則は主キーだけを数える")
+                                .Within(SyncPlanWholeScope)
+                        ),
+                        Out(
+                            "computed-key",
+                            Accept("既定の主キー名は表名だけで決まり、キーの列が計算列かに依らない")
+                                .Within(SyncPlanWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "column-change",
+                    "既定の主キー名の重なりは列の変更を読まない（主キーの変更は step-origin の selected が受ける）",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "name-scope",
+                    [
+                        InWith(
+                            "other-table",
+                            Expect("plan-default-pk-name-collision-two-added-tables-keeps-first")
+                        ),
+                        InWith(
+                            "other-schema",
+                            Expect(
+                                "plan-default-pk-name-in-other-schema-collides-only-where-schema-is-unknown"
+                            )
+                        ),
+                        InWith(
+                            "dialect-scope",
+                            Expect("plan-default-pk-name-collision-two-added-tables-keeps-first")
+                        ),
+                        // 修飾した既定のスキーマの表と、ドットを下線にした修飾の無い表（SQL Server の dbo.Orders と dbo_Orders）
+                        InWith(
+                            "delimited-name",
+                            Expect(
+                                "plan-default-pk-name-collision-qualified-and-unqualified-in-default-schema"
+                            )
+                        ),
+                    ],
+                    [
+                        Out(
+                            "same-table",
+                            Accept(
+                                    "表の主キーは 1 つだけで、差分は同じ表の主キーを作る項目を 2 つ作らない（表の追加と主キーの変更は同じ表に重ならない）ので、重なる相手はいつも別の表"
+                                )
+                                .Within(SyncPlanWholeScope)
+                        ),
+                        Out(
+                            "other-schema-named-constraint",
+                            Accept(
+                                    "既定の主キー名は利用者が名前を付けない主キーの名前で、名前つきの制約の重なりは m4-pb2 の範囲"
+                                )
+                                .Within(SyncPlanWholeScope)
                         ),
                     ]
                 )

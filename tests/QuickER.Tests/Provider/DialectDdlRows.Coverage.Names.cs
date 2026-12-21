@@ -179,10 +179,11 @@ internal static partial class DialectDdlRows
                     e =>
                         e.Order(
                             O.Text,
-                            "CREATE TABLE \"t_quicker_rebuild\" (",
-                            "INSERT INTO \"t_quicker_rebuild\"*",
+                            "DROP TABLE IF EXISTS \"quicker_sync_rebuild_t\";",
+                            "CREATE TABLE \"quicker_sync_rebuild_t\" (",
+                            "INSERT INTO \"quicker_sync_rebuild_t\"*",
                             "DROP TABLE \"t\";",
-                            "ALTER TABLE \"t_quicker_rebuild\" RENAME TO \"t\";"
+                            "ALTER TABLE \"quicker_sync_rebuild_t\" RENAME TO \"t\";"
                         )
                 ),
             // 実ファイルの段の行は持たない：期待の行の実 DB の段も SqliteSchemaSyncIntegrationTests も live を製品の取込で作り、
@@ -214,10 +215,11 @@ internal static partial class DialectDdlRows
                     e =>
                         e.Order(
                                 O.Text,
-                                "CREATE TABLE \"a\".\"b_quicker_rebuild\" (",
-                                "INSERT INTO \"a\".\"b_quicker_rebuild\" (\"id\", \"x\") SELECT \"id\", \"x\" FROM \"a\".\"b\";",
+                                "DROP TABLE IF EXISTS \"a\".\"quicker_sync_rebuild_b\";",
+                                "CREATE TABLE \"a\".\"quicker_sync_rebuild_b\" (",
+                                "INSERT INTO \"a\".\"quicker_sync_rebuild_b\" (\"id\", \"x\") SELECT \"id\", \"x\" FROM \"a\".\"b\";",
                                 "DROP TABLE \"a\".\"b\";",
-                                "ALTER TABLE \"a\".\"b_quicker_rebuild\" RENAME TO \"b\";"
+                                "ALTER TABLE \"a\".\"quicker_sync_rebuild_b\" RENAME TO \"b\";"
                             )
                             .NoText("*\"a.b*")
                             .Contains(O.Warnings, "SchemaQualifiedTableName*")
@@ -290,7 +292,7 @@ internal static partial class DialectDdlRows
                         e.NoException()
                             .Order(
                                 O.Text,
-                                "ALTER TABLE \"t_quicker_rebuild\" RENAME TO \"t\";",
+                                "ALTER TABLE \"quicker_sync_rebuild_t\" RENAME TO \"t\";",
                                 "CREATE INDEX \"t_i\" ON \"t\" (\"x\") WHERE \"x\" <> ';' /* a;b */ -- tail;",
                                 ";"
                             )
@@ -409,7 +411,10 @@ internal static partial class DialectDdlRows
                         );
                     }
                 )
-                .Expect(Sl, e => e.Lines("column t_quicker_rebuild.v \"nvarchar(max)\" NULL*")),
+                .Expect(
+                    Sl,
+                    e => e.Lines("column quicker_sync_rebuild_t.v \"nvarchar(max)\" NULL*")
+                ),
             // 行 49
             DialectDdlRow
                 .SyncDiff(

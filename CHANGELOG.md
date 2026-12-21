@@ -61,6 +61,13 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **The in-memory repository keeps what another writer wrote during a save hook** — When another writer removed a row that a save deletes and adds again, the save now writes the new row as a database would, instead of failing with `NotFound`. Without a row version or with `ForceOverwrite`, publishing writes only the columns the save wrote, so another writer's blob or column written meanwhile is no longer put back to an older value.
 - **Accepting an edit model save handles rows under a saved deletion and inputs that could not be converted** — Rows set aside by `Remove()` under a row whose deletion was saved leave the deletion tracking, and a row that left on acceptance, by `AcceptSaved` or `AcceptChanges()`, is no deletion target when added back: `MarkAdded()` inserts it. An input that could not be converted when the graph was built keeps its text and conversion error.
 
+#### DB sync & DDL
+
+- **DB sync names and leaves out primary keys that would get the same default name** — On SQL Server, PostgreSQL and Oracle, when two primary keys the sync creates get the same `PK_{table}` name, it leaves out adding the table or changing the primary key until no two share a name, together with the changes that need it. The database used to refuse the second primary key while the script ran.
+- **SQLite sync names and leaves out a foreign key whose parent key uses a collation registered outside the database** — QuickER's connection cannot check such a foreign key, so adding it to a child table that could be checked before rolled the whole sync back. A table the sync would add with such a foreign key is left out as a whole.
+- **MySQL and Oracle sync names the constraints a later presumably refused statement leaves dropped** — The sync moves only one statement it presumes refused to the start, so when there are two or more and none known to be refused, the confirmation names the constraints dropped before a later one and added back after it.
+- **SQLite table rebuilds no longer fail when the database has a table named `{table}_quicker_rebuild`** — The temporary table is now named `quicker_sync_rebuild_{table}`, under the prefix QuickER reserves, so it cannot collide with your own tables. The script drops a leftover table with that name first, so a sync script that failed partway when run by hand does not block the next rebuild.
+
 #### AI chat & MCP
 
 - **One Undo reverts a built-in chat `set_unique_constraint` that changes a unique constraint's name or flag together with its column order** — It used to push two history entries, so one Undo left a half-applied shape

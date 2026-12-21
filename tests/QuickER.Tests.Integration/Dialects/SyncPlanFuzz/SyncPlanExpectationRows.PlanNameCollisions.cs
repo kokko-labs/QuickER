@@ -1380,7 +1380,7 @@ internal static class NameCollisionScenarios
     }
 
     /// <summary>方言の既定のスキーマで修飾した表名（既定のスキーマの名前が分からない方言は sa）</summary>
-    private static string DefaultSchemaQualified(string dialect, string table) =>
+    public static string DefaultSchemaQualified(string dialect, string table) =>
         dialect switch
         {
             DialectNames.SqlServer => "dbo." + table,

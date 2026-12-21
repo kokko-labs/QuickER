@@ -534,7 +534,12 @@ internal static class DialectTypeRunner
                     EntityId = entity.Id,
                     Parameters =
                     {
-                        new QueryParameter { Name = "p", Type = input.Tokens[i] },
+                        new QueryParameter
+                        {
+                            Name = "p",
+                            Type = input.Tokens[i],
+                            SourceColumnId = input.WithSourceColumn ? entity.Columns[0].Id : null,
+                        },
                     },
                 }
             );

@@ -6,27 +6,36 @@ using QuickER.Provider.Sync.Steps;
 namespace QuickER.Provider.Sync.Assessment;
 
 /// <summary>
-/// 既存の行で断られうる文の前で外し、その文か後ろで付け直す制約を名指しする（DDL が暗黙コミットされる方言）
+/// 既存の行や測っていない事実で断られうる文の前で外し、その文か後ろで付け直す制約を名指しする（DDL が暗黙コミットされる方言）
 /// </summary>
 /// <remarks>
 /// <para>
 /// 文の並び（前寄せを当てた後）を歩いた結果と計画の事実を受け、警告の並びを返す。列が空でないと通らない列の変更は
-/// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange"/>、ほかの断られうる文は
+/// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange"/>、ほかの既存の行で断られうる文は
 /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/> で名指しする（断られうる文は <see cref="Refusals.FindRefusable"/>）。
-/// 位置を読むので、評価の規則の表（<see cref="AssessmentRules.All"/>）には載せない。
+/// 計画が残す外部キーに阻まれて断られるとみなす文（<see cref="Refusals.FindPresumed"/>）のうち先頭へ移さなかったものは
+/// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal"/> で名指しする（既存の行で断られうる文に当たる位置は除く＝同じ位置を
+/// 2 つの種別で名指ししない）。位置を読むので、評価の規則の表（<see cref="AssessmentRules.All"/>）には載せない。
+/// </para>
+/// <para>
+/// 断られるとみなす文の名指しは、前寄せした文（<paramref name="movedFirst"/>）が断られるとみなす文のときだけ行う。前寄せした文が必ず断られる文
+/// （<see cref="RefusalGrade.Certain"/>）なら、同期は先頭のその文で断られ、DDL が暗黙コミットされる方言でも先頭より前に流れる文は無いので
+/// 何も適用されない。後ろの断られるとみなす文まで流れることは無く、その前後の名指しは当たらない警告になるため名指ししない。前寄せした
+/// 断られるとみなす文そのもの（先頭の位置）も名指ししない（先頭より前に外れる制約は無い）。だから断られるとみなす文が 1 つだけの計画では
+/// 何も名指ししない。
 /// </para>
 /// <para>
 /// 範囲：制約を外す文の位置から、同じ対（<see cref="SyncStep.Pair"/>）を持つ付ける文まで（名前の変わる一意制約の作り直しも、
 /// 付ける文で付け直したとみなす）。列が空でないと通らない変更は
-/// 両端を含まず、ほかの断られうる文は付ける文を含む（断られうる文そのものが付け直す制約は、その文が断られると外れたまま残る）。
-/// 付ける文が無ければ、利用者が選んだ削除でない限り、外す文より後ろの全部（消すはずの表・列や置き換える主キーが来ないまま外れて残る）。
+/// 両端を含まず、ほかの断られうる文と断られるとみなす文は付ける文を含む（断られうる文そのものが付け直す制約は、その文が断られると外れたまま
+/// 残る）。付ける文が無ければ、利用者が選んだ削除でない限り、外す文より後ろの全部（消すはずの表・列や置き換える主キーが来ないまま外れて残る）。
 /// </para>
 /// <para>
 /// 利用者が選んだ削除：文の由来が利用者の選んだ項目（<see cref="SelectedOrigin"/>）で、その項目が外部キー・一意制約の作り直しでない
 /// （作り直しを展開した削除は付け直しを伴う）。
 /// </para>
 /// <para>
-/// 警告の並び：外す文の位置の順に、制約ごとに列が空でないと通らない変更 → ほかの断られうる文。表は身元の表、Detail は
+/// 警告の並び：外す文の位置の順に、制約ごとに列が空でないと通らない変更 → ほかの断られうる文 → 断られるとみなす文。表は身元の表、Detail は
 /// 「制約名 (文面, …)」（文面は位置の順に重複を除いたもの。主キーの制約名は <c>PRIMARY KEY</c>）。挟む文が無ければ積まない。
 /// </para>
 /// </remarks>
@@ -35,11 +44,21 @@ internal static class RefusableChangeNaming
     /// <summary>断られうる文の前後で外れている制約を名指しする警告の並び</summary>
     /// <param name="walk">前寄せを当てた後の文の並びを、DB の今の図から歩いた結果</param>
     /// <param name="facts">計画の事実（DB の今の図があること）</param>
-    public static IEnumerable<SyncPlanWarning> Constraints(PlanWalk walk, AssessmentFacts facts)
+    /// <param name="movedFirst">前寄せした文の判定（前寄せしなければ <c>null</c>。移した文は並びの先頭のその数の位置にある）</param>
+    public static IEnumerable<SyncPlanWarning> Constraints(
+        PlanWalk walk,
+        AssessmentFacts facts,
+        CertainRefusal? movedFirst
+    )
     {
         var refusable = Refusals.FindRefusable(walk, facts);
+        var presumed = PresumedAfterMoveFirst(walk, facts, movedFirst, refusable);
 
-        if (refusable.EmptyColumn.Count == 0 && refusable.RowDependent.Count == 0)
+        if (
+            refusable.EmptyColumn.Count == 0
+            && refusable.RowDependent.Count == 0
+            && presumed.Count == 0
+        )
         {
             yield break;
         }
@@ -76,12 +95,17 @@ internal static class RefusableChangeNaming
                 continue;
             }
 
-            // 範囲：付け直すなら付ける文まで（列が空でないと通らない変更は付ける文を含まず、ほかの断られうる文は含む）、
+            // 範囲：付け直すなら付ける文まで（列が空でないと通らない変更は付ける文を含まず、ほかの断られうる文と断られるとみなす文は含む）、
             // 付け直さないなら外す文より後ろの全部
             var empty = refusable.EmptyColumn.Where(c =>
                 c.Index > drop.Index && (readd < 0 || c.Index < readd)
             );
             var rowDependent = refusable.RowDependent.Where(c =>
+                c.Index > drop.Index && (readd < 0 || c.Index <= readd)
+            );
+            // 断られるとみなす文は列の変更・主キーの解除・一意制約の削除だけで付ける文にならないので、範囲の終わりを付ける文の手前で
+            // 止めても含めても答えは変わらない（既存の行で断られうる文と同じ「含む」にそろえる）
+            var presumedBetween = presumed.Where(c =>
                 c.Index > drop.Index && (readd < 0 || c.Index <= readd)
             );
 
@@ -106,7 +130,50 @@ internal static class RefusableChangeNaming
             {
                 yield return rowDependentWarning;
             }
+
+            var presumedWarning = Warning(
+                SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal,
+                dropped,
+                presumedBetween
+            );
+
+            if (presumedWarning is not null)
+            {
+                yield return presumedWarning;
+            }
         }
+    }
+
+    /// <summary>
+    /// 名指しする断られるとみなす文（前寄せした文が断られるとみなす文のときだけ。前寄せした位置と既存の行で断られうる文の位置を除く）
+    /// </summary>
+    private static List<RefusableChange> PresumedAfterMoveFirst(
+        PlanWalk walk,
+        AssessmentFacts facts,
+        CertainRefusal? movedFirst,
+        RefusableChanges refusable
+    )
+    {
+        // 前寄せしたのが必ず断られる文なら同期は先頭で断られて何も適用されず、前寄せしていなければ断られるとみなす文は無い
+        if (movedFirst?.Grade != RefusalGrade.Presumed)
+        {
+            return [];
+        }
+
+        // 前寄せした位置を除くのは守りで、今の計画器では当たらない：範囲は外す文より後ろから始まり、前寄せの組の中で後ろに前寄せした文を
+        // 持つ外す文は、名指ししない利用者の選んだ削除だけ（付け直す削除は組の最後へ回り、2 つ以上なら作り直しを取り下げる）
+        var movedCount = movedFirst.Moved.Count;
+        var refusableIndices = refusable
+            .EmptyColumn.Concat(refusable.RowDependent)
+            .Select(c => c.Index)
+            .ToHashSet();
+
+        return
+        [
+            .. Refusals
+                .FindPresumed(walk, facts)
+                .Where(c => c.Index >= movedCount && !refusableIndices.Contains(c.Index)),
+        ];
     }
 
     /// <summary>利用者が選んだ削除か（作り直しを展開した削除でない、利用者の選んだ項目から来た文）</summary>

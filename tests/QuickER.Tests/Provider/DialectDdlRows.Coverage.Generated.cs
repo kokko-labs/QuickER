@@ -426,7 +426,7 @@ internal static partial class DialectDdlRows
                 )
                 .Expect(
                     Sl,
-                    e => e.Lines("table t_quicker_rebuild").NoText("*about table*", "*about column*")
+                    e => e.Lines("table quicker_sync_rebuild_t").NoText("*about table*", "*about column*")
                 ),
         ];
 }

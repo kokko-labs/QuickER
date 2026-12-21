@@ -353,10 +353,10 @@ internal static partial class SourceRules
             // 追加が名指しなしに DB で断られた（列が残らない表の除外の後の同じ名前の一意制約・作り直しを外した表の主キーの変更を前提にする
             // 外部キー・型の食い違いで外した作り直しと同じ定義の外部キー）。警告だけの関数は Warn* で、周の後に置く。周は規則の表
             // （SelectionRules.BeforeRounds・EachRound）を回すので、規則への参照（呼び出しとメソッドグループ）を許すのは、表の初期化子と
-            // ほかの規則の中だけ。規則の表を読むのを許すのは周の中だけ（表を別の所から回すと、周の外で項目が外れる）。例外は 1 つで、ビューの
-            // 規則を除いた表（SelectionRules.EachRoundExceptLiveDependents＝初期化子が EachRound を読みビューの規則を名指す）を、先回りの並びの
-            // 関数（PlanSelection.RebuiltTablesAfterMonotoneRules）だけが読む（写しの周で外した項目は捨て、ビューの規則が判定器へ渡す作り直す表を
-            // 決めるだけ）。範囲は Provider のプロジェクトの全体。例外の一覧は無い
+            // ほかの規則の中だけ。規則の表を読むのを許すのは周の中だけ（表を別の所から回すと、周の外で項目が外れる）。例外は 1 つで、単調で
+            // ない規則を除いた表（SelectionRules.MonotoneRounds＝初期化子が EachRound を読み単調でない規則を名指す）を、先回りの並びの
+            // 関数（PlanSelection.SettleMonotoneRules）だけが読む（写しの周で外した項目は捨て、作り直す表と生き残る項目を求める
+            // だけ）。範囲は Provider のプロジェクトの全体。例外の一覧は無い
             SourceRule.Forbid(
                 "sync-exclusions-inside-stable-loop",
                 "同期の計画の選んだ項目を外す規則（SelectionRules の Exclude*）は ExcludeUntilStable の周の中からだけ使う（規則への参照は規則の表と規則の中だけ・規則の表を読むのは周だけ）",
@@ -364,9 +364,9 @@ internal static partial class SourceRules
                 GuardFinder.Nodes(SyncExclusionCalls.Describe)
             ) with
             {
-                // 規則と規則の表への参照を見つけられること（許す場所の参照も数える。いまは規則の表の要素 9 つと、作り直さない表の規則 2 つから
-                // 本体 ExcludeRebuildsOfProtectedTables への呼び出し 2 つと、周が表を読む 2 か所と、ビューの規則を除いた表の初期化子の 2 つ
-                // （EachRound の読みとビューの規則）と、先回りの並びの関数がその表を読む 1 か所＝16）
+                // 規則と規則の表への参照を見つけられること（許す場所の参照も数える。下限は規則の表の要素 9 つと、作り直さない表の規則 2 つから
+                // 本体 ExcludeRebuildsOfProtectedTables への呼び出し 2 つと、周が表を読む 2 か所と、単調でない規則を除いた表の初期化子の 2 つ
+                // （EachRound の読みと単調でない規則の 1 つ）と、先回りの並びの関数がその表を読む 1 か所＝16）
                 Floor = new(
                     GuardFinder.Nodes(SyncExclusionCalls.DescribeCandidate),
                     16,
@@ -835,6 +835,30 @@ internal static partial class SourceRules
                     "同期のテンプレートの CREATE TRIGGER の文"
                 ),
             },
+            // SQLite の同期の作り直しは、作り直す表の一時の名前（SyncAuxiliaryNames.RebuildTablePrefix で始まる名前）を CREATE の前に
+            // DROP TABLE IF EXISTS で消す。双方向同期の補助の物の名前がこの前置きで始まると、別の表の作り直しの一時の名前と重なり、
+            // 作り直しが補助の物（未送信の変更の記録など）を消す。テンプレートの前置きで始まる語を全部読み、作り直しの前置きで始まる
+            // 語を断る（表・索引・トリガー・セーブポイント・一時表のどれも）
+            SourceRule.Forbid(
+                "sync-auxiliary-names-not-rebuild-prefix",
+                "双方向同期の補助の物の名前は SQLite の作り直しの一時の名前の前置き（SyncAuxiliaryNames.RebuildTablePrefix）で始めない",
+                SourceScope.Files("src", SyncTemplateFile),
+                GuardFinder.File(
+                    GuardReader.Text,
+                    file => FindSyncTemplateAuxiliaryWords(file, onlyRebuildPrefix: true)
+                )
+            ) with
+            {
+                // 前置きで始まる語を読めていること（いまは状態の表・行の表・トリガー・セーブポイントなどで 36 語）
+                Floor = new(
+                    GuardFinder.File(
+                        GuardReader.Text,
+                        file => FindSyncTemplateAuxiliaryWords(file, onlyRebuildPrefix: false)
+                    ),
+                    30,
+                    "同期のテンプレートの補助の物の名前の語"
+                ),
+            },
             // 同期のエンジン（SyncEngine）が専用の接続を開くのは、実行の入口（RunExclusiveAsync＝実行の本体はその接続を
             // RunConnection で借りる）と未送信の一覧（GetPendingChangesAsync＝実行のロックの外で読む）の 2 か所だけで、接続を作るのは
             // 開くメソッド（OpenDedicatedAsync）の中の 1 か所だけ。3 か所目を足すと、1 回の実行が開く接続がその分だけ増え、開くたびの
@@ -1163,6 +1187,33 @@ internal static partial class SourceRules
             }
 
             yield return new GuardFinding($"{kind} {name}", file.LineAt(match.Index));
+        }
+    }
+
+    /// <summary>
+    /// <see cref="SyncAuxiliaryNames.Prefix"/> で始まる語（大文字小文字を無視・語の途中から始まるものは拾わない）
+    /// </summary>
+    private static readonly Regex SyncTemplateAuxiliaryWord = new(
+        @"(?<![\w])" + Regex.Escape(SyncAuxiliaryNames.Prefix) + @"\w*",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled
+    );
+
+    /// <summary>テンプレートの補助の物の名前の語（何かは語そのもの）</summary>
+    /// <param name="file">テンプレート</param>
+    /// <param name="onlyRebuildPrefix"><see cref="SyncAuxiliaryNames.RebuildTablePrefix"/> で始まる語だけを返すか</param>
+    private static IEnumerable<GuardFinding> FindSyncTemplateAuxiliaryWords(
+        GuardFile file,
+        bool onlyRebuildPrefix
+    )
+    {
+        foreach (Match match in SyncTemplateAuxiliaryWord.Matches(file.Text))
+        {
+            if (onlyRebuildPrefix && !SyncAuxiliaryNames.IsRebuildTable(match.Value))
+            {
+                continue;
+            }
+
+            yield return new GuardFinding(match.Value, file.LineAt(match.Index));
         }
     }
 

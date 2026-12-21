@@ -260,7 +260,8 @@ internal static class PlanSelection
     /// </para>
     /// <para>
     /// 残りの除外は、この順で何も外れなくなるまで繰り返す：名前の重なる表の追加
-    /// （<see cref="SelectionRules.ExcludeTablesWithCollidingConstraintNames"/>）・選んでいない変更を前提にする項目
+    /// （<see cref="SelectionRules.ExcludeTablesWithCollidingConstraintNames"/>）・既定の主キー名が重なる主キーを作る項目
+    /// （<see cref="SelectionRules.ExcludePrimaryKeysWithCollidingDefaultNames"/>。名前の範囲のある方言だけ）・選んでいない変更を前提にする項目
     /// （<see cref="SelectionRules.ExcludeItemsRequiringUnselected"/>）・DB のビュー・トリガー・索引を壊す変更
     /// （<see cref="SelectionRules.ExcludeChangesBreakingLiveDependents"/>）・位置で読み書きするビュー・トリガーの列の位置を動かす変更
     /// （<see cref="SelectionRules.ExcludeChangesShiftingPositionalDependents"/>。判定器のある方言だけ）・同期後に列が 1 本も残らない表の列の削除
@@ -326,40 +327,48 @@ internal static class PlanSelection
     }
 
     /// <summary>
-    /// 先回りの並び：いま選んでいる項目に、ビューの規則と位置の規則を除いた周の規則（<see cref="SelectionRules.EachRoundExceptLiveDependents"/>）を
-    /// 何も外れなくなるまで当てた並びの、作り直す表の集合（<see cref="TableRebuildSynthesis.RebuiltTables"/>）
+    /// 先回りの並び：いま選んでいる項目に、単調な周の規則（<see cref="SelectionRules.MonotoneRounds"/>）を何も外れなくなるまで当てた並びの状態
     /// </summary>
     /// <param name="items">いま選んでいる項目の並び（作り直しは展開前）</param>
     /// <param name="context">選んだ項目に依らない文脈</param>
-    /// <param name="liveSchema">DB の今の図</param>
     /// <remarks>
     /// <para>
-    /// ビューの規則（<see cref="SelectionRules.ExcludeChangesBreakingLiveDependents"/>）と位置の規則
-    /// （<see cref="SelectionRules.ExcludeChangesShiftingPositionalDependents"/>）が判定器へ渡す作り直す表を決める。ほかの規則は選んだ項目が減るほど外す
-    /// 項目が増えるだけ（単調）なので、この並びは最終の計画の並びを含み、作り直す表の集合も最終の計画の作り直す表を含む。今の並びのまま
-    /// 決めると、同じ周の後ろの規則か後の周の規則が外す項目（守る表の主キーの変更を前提にする別の表の外部キーなど）を作り直しの理由に
-    /// 数え、最終の計画が作り直さない表を作り直しの形で試して、列の追加を偽の警告つきで外したまま残す。
+    /// 単調な規則は選んだ項目が減るほど外す項目が増えるだけなので、この並びは、今の並びから周（単調でない規則を含む）が作る最終の計画の
+    /// 並びを含む。この並びに残らない項目は、最終の計画に残らない。読むのは、作り直す表の先回り（<see cref="RebuiltTablesAfterMonotoneRules"/>）と、
+    /// 既定の主キー名の規則が候補の生き残りを試す並び（<see cref="SelectionState.SurvivorsOfMonotoneRules"/>）。
     /// </para>
     /// <para>
     /// 周の本体（<see cref="Rounds"/>）を共有し、写しを置かない。外した項目の名指しと外した項目は捨てる（周の警告にも外した項目の一覧にも入れない）。
     /// </para>
     /// </remarks>
+    internal static SelectionState SettleMonotoneRules(
+        IReadOnlyList<SchemaDiffItem> items,
+        SelectionContext context
+    ) => new Rounds([.. items], context, [], []).RunUntilStable(SelectionRules.MonotoneRounds);
+
+    /// <summary>
+    /// 先回りの並び（<see cref="SettleMonotoneRules"/>）の、作り直す表の集合（<see cref="TableRebuildSynthesis.RebuiltTables"/>）
+    /// </summary>
+    /// <param name="items">いま選んでいる項目の並び（作り直しは展開前）</param>
+    /// <param name="context">選んだ項目に依らない文脈</param>
+    /// <param name="liveSchema">DB の今の図</param>
+    /// <remarks>
+    /// ビューの規則（<see cref="SelectionRules.ExcludeChangesBreakingLiveDependents"/>）と位置の規則
+    /// （<see cref="SelectionRules.ExcludeChangesShiftingPositionalDependents"/>）が判定器へ渡す作り直す表を決める。先回りの並びは最終の計画の並びを
+    /// 含むので、作り直す表の集合も最終の計画の作り直す表を含む。今の並びのまま決めると、同じ周の後ろの規則か後の周の規則が外す項目
+    /// （守る表の主キーの変更を前提にする別の表の外部キーなど）を作り直しの理由に数え、最終の計画が作り直さない表を作り直しの形で試して、
+    /// 列の追加を偽の警告つきで外したまま残す。
+    /// </remarks>
     internal static IReadOnlySet<string> RebuiltTablesAfterMonotoneRules(
         IReadOnlyList<SchemaDiffItem> items,
         SelectionContext context,
         LiveSchema liveSchema
-    )
-    {
-        var settled = new Rounds([.. items], context, [], []).RunUntilStable(
-            SelectionRules.EachRoundExceptLiveDependents
-        );
-
-        return TableRebuildSynthesis.RebuiltTables(
-            settled.ExpandedPostSync,
+    ) =>
+        TableRebuildSynthesis.RebuiltTables(
+            SettleMonotoneRules(items, context).ExpandedPostSync,
             liveSchema,
             context.Capabilities
         );
-    }
 
     /// <summary>除外の周の本体：規則を流して取り下げを当て、並びが変わるたびに状態を作り直す</summary>
     /// <param name="selected">最初の並び</param>

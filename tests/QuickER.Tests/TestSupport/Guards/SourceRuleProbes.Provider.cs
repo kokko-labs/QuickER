@@ -158,8 +158,8 @@ internal static partial class SourceRuleProbes
                     ),
                 ]
             ),
-            // ビューの規則を除いた表（EachRoundExceptLiveDependents）：その初期化子が EachRound を読みビューの規則を名指すのと、先回りの並びの関数
-            // （RebuiltTablesAfterMonotoneRules）がその表を読むのは拾わず、ほかのメソッドがその表を読む・先回りの並びの関数が周ごとの表を読む・
+            // 単調でない規則を除いた表（MonotoneRounds）：その初期化子が EachRound を読み単調でない規則を名指すのと、先回りの並びの関数
+            // （SettleMonotoneRules）がその表を読むのは拾わず、ほかのメソッドがその表を読む・先回りの並びの関数が周ごとの表を読む・
             // ほかのフィールドの初期化子が周ごとの表を読むのは拾う
             new SourceRuleProbe(
                 "sync-exclusions-inside-stable-loop-monotone-rounds",
@@ -177,7 +177,7 @@ internal static partial class SourceRuleProbes
                         {
                             internal static readonly SelectionRule[] EachRound = [ExcludeViews, ExcludeOther];
 
-                            internal static readonly SelectionRule[] EachRoundExceptLiveDependents =
+                            internal static readonly SelectionRule[] MonotoneRounds =
                             [
                                 .. EachRound.Where(rule => rule != (SelectionRule)ExcludeViews),
                             ];
@@ -191,17 +191,17 @@ internal static partial class SourceRuleProbes
 
                         internal sealed class PlanSelection
                         {
-                            internal static int RebuiltTablesAfterMonotoneRules(List<int> items) =>
-                                SelectionRules.EachRoundExceptLiveDependents.Length
+                            internal static int SettleMonotoneRules(List<int> items) =>
+                                SelectionRules.MonotoneRounds.Length
                                 + SelectionRules.EachRound.Length;
 
                             internal static int Elsewhere() =>
-                                SelectionRules.EachRoundExceptLiveDependents.Length;
+                                SelectionRules.MonotoneRounds.Length;
                         }
                         """,
                         "(member outside a method): EachRound",
-                        "RebuiltTablesAfterMonotoneRules: EachRound",
-                        "Elsewhere: EachRoundExceptLiveDependents"
+                        "SettleMonotoneRules: EachRound",
+                        "Elsewhere: MonotoneRounds"
                     ),
                 ]
             ),
@@ -1335,6 +1335,29 @@ internal static partial class SourceRuleProbes
                         "TRIGGER trg_{{",
                         "TRIGGER \\\"{name}\\\"",
                         "TRIGGER sync_trg_orders"
+                    ),
+                ]
+            ),
+            // 作り直しの前置きで始まる語を、大文字小文字を問わず、表・セーブポイント・補間の穴の前の直書きのどれでも拾い、
+            // 補助の物のほかの名前（作り直しの前置きを途中に含むもの・rebuild を語の後ろに持つもの）と語の途中から始まる綴りは拾わない
+            new SourceRuleProbe(
+                "sync-auxiliary-names-not-rebuild-prefix-forms",
+                "sync-auxiliary-names-not-rebuild-prefix",
+                [
+                    new ProbeFile(
+                        "Probe.scriban",
+                        """
+                        "CREATE TABLE IF NOT EXISTS quicker_sync_rebuild_log ("
+                        "SAVEPOINT QUICKER_SYNC_REBUILD_STEP;"
+                        $"CREATE TRIGGER \"quicker_sync_rebuild_{table}\" AFTER INSERT"
+                        "CREATE TABLE IF NOT EXISTS quicker_sync_state ("
+                        "CREATE TABLE IF NOT EXISTS quicker_sync_row_rebuild ("
+                        "CREATE TABLE IF NOT EXISTS quicker_sync_rebuildx ("
+                        "CREATE TABLE IF NOT EXISTS my_quicker_sync_rebuild_x ("
+                        """,
+                        "quicker_sync_rebuild_log",
+                        "QUICKER_SYNC_REBUILD_STEP",
+                        "quicker_sync_rebuild_"
                     ),
                 ]
             ),

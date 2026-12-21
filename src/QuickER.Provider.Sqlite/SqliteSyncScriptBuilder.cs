@@ -45,9 +45,6 @@ public sealed class SqliteSyncScriptBuilder : SyncScriptBuilderBase
     /// <inheritdoc/>
     protected override string DialectName => SqliteProvider.ProviderName;
 
-    /// <summary>再構築で作る一時テーブル名の接尾辞（衝突は考慮しない前提＝スキーマ内で一意と仮定。ビュー・トリガーの判定の写しも同じ名前で置き換える）</summary>
-    internal const string RebuildSuffix = "_quicker_rebuild";
-
     /// <inheritdoc />
     public override string Build(SyncPlan plan)
     {
@@ -160,11 +157,14 @@ public sealed class SqliteSyncScriptBuilder : SyncScriptBuilderBase
         var table = rebuild.TableName;
 
         // ドット付きの表名（a.b）は、ほかの文と同じく添付 DB a の表 b として扱う（SchemaQualifiedName の分け方）。一時表は
-        // 元の表と同じスキーマに作り（"a"."b_quicker_rebuild"）、RENAME TO は表の部分だけを書く（SQLite の RENAME TO は
+        // 元の表と同じスキーマに作り（"a"."quicker_sync_rebuild_b"）、RENAME TO は表の部分だけを書く（SQLite の RENAME TO は
         // スキーマを書けず、同じ DB の中で名前を変える）。一時表を main の 1 つの識別子にすると、移送と DROP が添付 DB の表を、
-        // CREATE と RENAME が main を指し、添付 DB の表を消して main へ移すことになる
+        // CREATE と RENAME が main を指し、添付 DB の表を消して main へ移すことになる。一時表の名前は補助の物の前置きで始める
+        // （SyncAuxiliaryNames.RebuildTable。取込が図に無い表として持ち帰らない）
         var (schema, tablePart) = SchemaQualifiedName.Split(table);
-        var quotedTempTable = SqliteIdentifier.QuoteSimple(tablePart + RebuildSuffix);
+        var quotedTempTable = SqliteIdentifier.QuoteSimple(
+            SyncAuxiliaryNames.RebuildTable(tablePart)
+        );
         var quotedTemp = schema is null
             ? quotedTempTable
             : $"{SqliteIdentifier.QuoteSimple(schema)}.{quotedTempTable}";
@@ -172,6 +172,10 @@ public sealed class SqliteSyncScriptBuilder : SyncScriptBuilderBase
         // 見出し（固定文は英語が正本）。テーブル名は自由入力なので改行・制御文字を畳んでから載せる
         // （SQLite の実行器はスクリプト全文を 1 コマンドで送るため、改行が残ると 2 行目が独立した文になる）
         sb.AppendLine($"-- ===== RebuildTable: {SqlComment.Sanitize(table)} =====");
+
+        // 前に手で流したスクリプトが途中で落ちて残した一時表を、作る前に消す。消すのはこの表の一時表の名前 1 つだけ
+        // （前置きの名前は取込が図に無い表として外すので、利用者の表として差分に出ることも無い）
+        sb.AppendLine($"DROP TABLE IF EXISTS {quotedTemp};");
 
         // 合成後の定義で一時テーブルを作る（制約名は元テーブル名基準＝リネーム後に自然な名前になる）
         AppendCreateTableBody(sb, quotedTemp, table, rebuild.NewDefinition, rebuild.ForeignKeys);

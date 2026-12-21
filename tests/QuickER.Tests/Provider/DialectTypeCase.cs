@@ -130,7 +130,12 @@ internal sealed record ConvertInput(
 /// <summary>クエリのパラメータの型解決の行の入力</summary>
 /// <param name="Tokens">図のクエリに並べるパラメータの型トークン（この順で 1 クエリずつ）</param>
 /// <param name="Lookup">結果から引くトークン</param>
-internal sealed record ParamTypeInput(IReadOnlyList<string> Tokens, string Lookup);
+/// <param name="WithSourceColumn">どのパラメータにも参照元の列（表の主キーの列）を付けるか</param>
+internal sealed record ParamTypeInput(
+    IReadOnlyList<string> Tokens,
+    string Lookup,
+    bool WithSourceColumn = false
+);
 
 /// <summary>同期の能力で比べる型の表記の組</summary>
 /// <param name="Left">左</param>

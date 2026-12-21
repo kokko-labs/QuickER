@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Microsoft.Data.Sqlite;
+using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
 
@@ -513,7 +514,7 @@ internal sealed class SqliteLiveDependentCheck : ILiveDependentCheck
         return columns;
     }
 
-    /// <summary>表を作り直しの形に置き換える文（列名と、列がすべて残る主キー・一意制約。図に無い列の属性は落とす。一時表の名前は同期スクリプトの作り直しと同じ＝写しで断られるのは作り直しも断られるとき）</summary>
+    /// <summary>表を作り直しの形に置き換える文（列名と、列がすべて残る主キー・一意制約。図に無い列の属性は落とす。一時表の名前は同期スクリプトの作り直しと同じ・前に残った同じ名前の表を先に消すのも同じ＝写しで断られるのは作り直しも断られるとき）</summary>
     private static string ReplaceSql(
         SqliteConnection conn,
         string table,
@@ -521,13 +522,13 @@ internal sealed class SqliteLiveDependentCheck : ILiveDependentCheck
     )
     {
         var quoted = SqliteIdentifier.QuoteSimple(table);
-        var probe = SqliteIdentifier.QuoteSimple(table + SqliteSyncScriptBuilder.RebuildSuffix);
+        var probe = SqliteIdentifier.QuoteSimple(SyncAuxiliaryNames.RebuildTable(table));
         var definition = string.Join(
             ", ",
             columns.Select(SqliteIdentifier.QuoteSimple).Concat(KeyClauses(conn, table, columns))
         );
 
-        return $"CREATE TABLE {probe} ({definition}); DROP TABLE {quoted}; ALTER TABLE {probe} RENAME TO {quoted};";
+        return $"DROP TABLE IF EXISTS {probe}; CREATE TABLE {probe} ({definition}); DROP TABLE {quoted}; ALTER TABLE {probe} RENAME TO {quoted};";
     }
 
     /// <summary>今の表の主キー・一意制約のうち列がすべて残るものを、置き換えの表の句にする（PRAGMA から読む）</summary>

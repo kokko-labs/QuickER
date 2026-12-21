@@ -419,6 +419,14 @@ Do you want to run this against {0}?</value>
     <value>Note: the columns below are not added. The table accepts only certain column types (a SQLite STRICT table accepts only INT, INTEGER, REAL, TEXT, BLOB and ANY), and it refuses the type written for the column, listed after each column, so the sync would be rolled back. To add these columns, change their type in the diagram to one the table accepts:
 {0}</value>
   </data>
+  <data name="SchemaSync_ExecuteConfirmDefaultPrimaryKeyNameCollision" xml:space="preserve">
+    <value>Note: the primary keys of the tables below are not created. Their default primary key name (PK_ followed by the table name with dots and spaces replaced by underscores), listed after each table with the table that keeps it, is the same as that of a table listed earlier, and the database would refuse the second one. To create them, give one of the tables a different name in the diagram, then sync again:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey" xml:space="preserve">
+    <value>Note: the foreign keys below are not added (when a foreign key belongs to a table being added, that table is not added either). The parent key each one references (listed after each foreign key) uses a collation registered outside the database, for example by an application, so the foreign key check after the sync would be refused over QuickER's connection and the sync would be rolled back. To add them, first change the key in the database to use a built-in collation, or remove the collation from it, then import again:
+{0}</value>
+  </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyNotOnCandidateKey" xml:space="preserve">
     <value>Note: the referenced columns of the foreign keys below are not exactly a primary key or a unique constraint after the sync. Adding them is likely to fail; on MySQL / Oracle, recreating an existing one can leave it dropped:
 {0}</value>
@@ -429,6 +437,10 @@ Do you want to run this against {0}?</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmConstraintRebuildAroundRowDependentChange" xml:space="preserve">
     <value>Note: the constraints below are dropped before a statement that the rows already in the database can refuse (a new primary key or unique constraint on columns with duplicate or empty values, NOT NULL on a column that holds NULL, a shorter type than the values, a NOT NULL column added to a table that has rows, or a change to a column a computed column may use), and re-added after it unless the sync removes them. If the database refuses that statement, the sync stops there, and because DDL is not rolled back, the dropped constraints stay dropped:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmConstraintRebuildAroundPresumedRefusal" xml:space="preserve">
+    <value>Note: the constraints below are dropped before a statement that the database may refuse because of a foreign key the sync keeps (a column type change whose pair QuickER has not measured, or dropping a key that may still support a foreign key), and re-added after it unless the sync removes them. The sync can move only one such statement to the start. If the database refuses one of the later statements, the sync stops there, and because DDL is not rolled back, the dropped constraints stay dropped:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmDefaultOnColumnTypeKindChange" xml:space="preserve">

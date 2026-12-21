@@ -1009,7 +1009,7 @@ internal static partial class DialectDdlRows
                         e.Lines(
                                 "note cross-schema-fk | -- Note: this database cannot reference sales.regions from notes across attached databases;*"
                             )
-                            .Text("*CREATE TABLE \"notes_quicker_rebuild\"*")
+                            .Text("*CREATE TABLE \"quicker_sync_rebuild_notes\"*")
                             .NoText("*REFERENCES*")
                 ),
             DialectDdlRow

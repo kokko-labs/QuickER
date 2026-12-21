@@ -1199,32 +1199,33 @@ internal static partial class SyncPlanExpectationRows
     private static RowTag TableOptionAddedTypeTag() => SqliteJudgementLedger("m6-xsb6");
 
     /// <summary>
-    /// 表 I の隣（5XS1）：作り直しの一時表の名前の表が DB にある表の、読む列・読まない列の削除。写しは同期スクリプトの作り直しと同じ
-    /// 一時表の名前で置き換えるので、写しで置き換えが断られるのは同期の作り直しも断られるときだけ
+    /// 表 I の隣（5XS1・G2 の項目 4）：作り直しの一時表の名前の表が DB にある表の、読む列・読まない列の削除と、依存の物の無い表の列の削除。
+    /// 写しは同期スクリプトの作り直しと同じ一時表の名前で置き換えるので、写しで置き換えが断られるのは同期の作り直しも断られるときだけ
     /// </summary>
     /// <remarks>
     /// <para>
     /// 写しの一時表の名前が同期の作り直しと違うと、その名前の表がある DB で、同期が通る読まない列の削除まで保守側（除外）に名指しして外す。
-    /// view-check の 4 形（<c>{表}_quicker_view_check</c> の表がある DB）はその対照で、読む列の削除だけを名指しする（写しの名前を
+    /// view-check の形（<c>{表}_quicker_view_check</c> の表がある DB）はその対照で、読む列の削除だけを名指しする（写しの名前を
     /// <c>_quicker_view_check</c> にすると、読まない列の 2 行が赤になる）。
     /// </para>
     /// <para>
-    /// 作り直しの一時表の名前（<c>{表}_quicker_rebuild</c>）の表がある DB では、同期の作り直しが表の作成で断られて巻き戻る。写しの置き換えも
-    /// 断られるので、その表を読む・書くビュー・トリガーとその表のトリガーを全部壊れると数え、読まない列の削除（view-drop-other-column・
-    /// own-trigger-drop-other-column）も外して名指しする（保守側（除外）の腕の実在の形）。外すことは、実際の同期が巻き戻るのを避ける正しい答え。
-    /// 警告の文言（<c>TableChangeBreaksDependent*</c>＝ビュー・トリガーが読めなくなる）は本当の理由（一時表の名前のぶつかり）とずれる
-    /// （計画は作り直しの一時表の名前のぶつかりをどこでも判定しないので、依存の物の無い表の作り直しも巻き戻る）。
+    /// rebuild の形は、作り直しの一時表の名前（<c>SyncAuxiliaryNames.RebuildTable</c>＝<c>quicker_sync_rebuild_{表}</c>）の表が残った DB。
+    /// 同期スクリプトと写しは作り直す表の一時の名前 1 つだけを先に <c>DROP TABLE IF EXISTS</c> で消すので、作り直しは断られずにコミットし、
+    /// 名指しは依存の物が壊れるときだけになる（依存の物の無い表も巻き戻らない）。作り直さない表の一時の名前の表
+    /// （<c>quicker_sync_rebuild_pc_src</c>）は消さない（探針 <c>leftovers</c>）。前置きは取込が告知せずに外す QuickER の予約の名前で、
+    /// 利用者の表とぶつからない（<c>src/QuickER.Dialects/CLAUDE.md</c>「双方向同期の補助の物の名前（SyncAuxiliaryNames）」）。
     /// </para>
     /// </remarks>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> TempNameCollisionRows()
     {
-        (string Id, string Suffix)[] collisions =
+        (string Id, string Table)[] collisions =
         [
-            ("view-check", "_quicker_view_check"),
-            ("rebuild", "_quicker_rebuild"),
+            ("view-check", "pc_quicker_view_check"),
+            ("rebuild", SyncAuxiliaryNames.RebuildTable("pc")),
         ];
         (string Id, string Name, string Kind, string Sql, string Dropped, bool Breaks)[] cases =
         [
+            ("no-dependent-drop-column", "", "", "", "b", false),
             (
                 "view-drop-read-column",
                 "pc_v",
@@ -1259,18 +1260,19 @@ internal static partial class SyncPlanExpectationRows
             ),
         ];
 
-        foreach (var (collisionId, suffix) in collisions)
+        foreach (var (collisionId, collisionTable) in collisions)
         {
             var tableSql =
                 "CREATE TABLE \"pc\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"a\" TEXT NULL, \"b\" TEXT NULL);"
                 + "INSERT INTO \"pc\" (\"id\", \"a\", \"b\") VALUES (1, 'a', 'b');"
-                + $"CREATE TABLE \"pc{suffix}\" (\"id\" INTEGER NOT NULL PRIMARY KEY);"
-                + "CREATE TABLE \"pc_src\" (\"id\" INTEGER NOT NULL PRIMARY KEY);";
+                + $"CREATE TABLE \"{collisionTable}\" (\"id\" INTEGER NOT NULL PRIMARY KEY);"
+                + "CREATE TABLE \"pc_src\" (\"id\" INTEGER NOT NULL PRIMARY KEY);"
+                + "CREATE TABLE \"quicker_sync_rebuild_pc_src\" (\"id\" INTEGER NOT NULL PRIMARY KEY);";
 
             foreach (var (caseId, name, kind, dependentSql, dropped, breaks) in cases)
             {
-                // rebuild の形は作り直しが断られるので、読まない列の削除も外して名指しする（保守側（除外））
-                var named = breaks || collisionId == "rebuild";
+                // どちらの名前の表があっても、作り直しは一時の名前の表を先に消すので、名指しするのは依存の物が壊れるときだけ
+                var named = breaks;
 
                 yield return Row(
                         $"realdb-grid-temp-name-collision-{collisionId}-{caseId}-is-{(named ? "named" : "not-named")}",
@@ -1281,9 +1283,25 @@ internal static partial class SyncPlanExpectationRows
                     .Select(RealScenarios.SelectAll)
                     .OnRealDatabase(r =>
                         r.LiveSql(tableSql + dependentSql)
+                            .Query(
+                                "leftovers",
+                                "SELECT \"name\" FROM sqlite_master WHERE type = 'table' AND name GLOB 'quicker_sync_rebuild_*' ORDER BY \"name\";"
+                            )
                             .Expect(e =>
                             {
                                 e.Outcome.Exact("committed");
+
+                                // 作り直さない表の一時の名前の表は残り、作り直した表の一時の名前の表は作り直しが消して名前を変える
+                                e.Probe("leftovers")
+                                    .Exact(
+                                        collisionId == "rebuild" && named
+                                            ?
+                                            [
+                                                "quicker_sync_rebuild_pc",
+                                                "quicker_sync_rebuild_pc_src",
+                                            ]
+                                            : ["quicker_sync_rebuild_pc_src"]
+                                    );
 
                                 if (named)
                                 {
@@ -1301,7 +1319,7 @@ internal static partial class SyncPlanExpectationRows
                                 }
                             })
                     )
-                    .Tagged(TableOptionTag());
+                    .Tagged(SqliteJudgementLedger("g2-rebuild-temp-name"));
             }
         }
     }

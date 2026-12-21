@@ -662,6 +662,12 @@ SQLite rebuilds tables and uses its own order.
   Where the table below says a wider unique constraint can be refused by rows that are NULL in the old key, a new unique constraint is still counted when the unique constraint it includes has only columns that allow NULL.
   Among the drops run together, the drops of a unique constraint that is re-created (a named constraint whose columns change) and of a primary key that is replaced run last, so a refused sync leaves that key in its old form.
   When two or more of those keys are re-created, one of them would be lost whatever the order, so one unique constraint re-creation is left out of the script and named in the confirmation; the unique constraint left in place keeps supporting the foreign key, and the other changes still run.
+  Some statements may be refused because of a foreign key the sync keeps, but the sync cannot tell beforehand.
+  On Oracle, they are a column change to a pair of types QuickER has not checked and dropping a key when the import did not read which key the foreign key is bound to; on MySQL, they are dropping a key on the child table of a foreign key (an index the import does not read may still support the foreign key).
+  The sync treats such a statement as refused, but it can run only one of them first.
+  When the script has two or more of them and no statement that is known to be refused, the confirmation names every constraint that the script drops before one of the later ones and adds back after it.
+  If the database refuses a later one, the named constraints stay dropped.
+  When a statement that is known to be refused runs first, these constraints are not named, because the sync stops at that statement and changes nothing.
   Foreign key additions run in this order: foreign keys re-added as they were dropped, foreign keys re-created with only other referential actions, foreign keys re-created with another referenced table or other column pairs, new foreign keys, and those whose referenced columns are not proven to be a key, so a foreign key that existing rows refuse does not stop the re-adds before it
 - On SQL Server, PostgreSQL, MySQL, and Oracle, the sync does not check the views in the database (views are not part of the diagram), and the confirmation does not name them.
   What happens to a view that reads a column or table the sync drops depends on the database.
@@ -820,6 +826,9 @@ It records `COLUMN_DEFAULT` with different semantics, so a definition rebuilt fr
 Because SQLite's `ALTER TABLE` supports only limited changes, a table is rebuilt when the sync changes or drops one of its columns, changes its primary key, adds or drops a unique constraint or a foreign key, or reorders its columns.
 Adding a column runs as `ALTER TABLE ADD COLUMN` when nothing else in the same sync rebuilds that table, and otherwise the new column becomes part of the rebuild.
 A new table is created from the combined definition of "the database's current state + the selected differences," the data is migrated, the old table is swapped out, and auxiliary objects such as indexes are recreated.
+The new table is first created under the name `quicker_sync_rebuild_{table}`.
+That name starts with the prefix QuickER reserves (see [What the import looks at](#what-the-import-looks-at)), so it does not clash with the names of your tables.
+Before creating it, the script drops a table with that name if one exists (`DROP TABLE IF EXISTS`), so a table left behind by a sync script you ran by hand that failed partway is removed by the next rebuild of the same table.
 The rows are kept even when none of the old columns remain (all of them are dropped and new columns are added): the new columns are NULL, as on the other dialects.
 A new `NOT NULL` column makes the rebuild fail on a table with rows, and the sync rolls back; a new `INTEGER PRIMARY KEY` column is filled with row numbers instead, where the other dialects refuse to add a `NOT NULL` key column to a table with rows.
 The rebuild runs inside a transaction, and before committing it checks foreign-key integrity (`PRAGMA foreign_key_check`); if the sync added violations it rolls back and reports the violating tables.
@@ -827,7 +836,11 @@ SQLite does not check foreign keys by default, so databases that hold child rows
 The check runs per child table (`PRAGMA foreign_key_check(table)`), because the database-wide check fails as a whole when any foreign key references a parent column that is not unique or does not exist ("foreign key mismatch").
 The check of a child table also fails when the parent's key (primary key, unique constraint or unique index) uses a collation the application registered outside the database, because QuickER's connection does not have that collation ("no such collation sequence").
 A child table whose check already fails before the sync is left out of the comparison, so new violations of its other foreign keys are not caught.
-A sync that adds such a foreign key to a child table that could be checked before makes the check fail afterwards, and the sync rolls back without a warning in the plan.
+Adding such a foreign key to a child table that could be checked before would make the check fail afterwards and roll the sync back, so that foreign key is left out of the script, and the confirmation names it together with the parent key it references.
+A table that the sync would add with such a foreign key is left out as a whole, together with the changes that need that table.
+The foreign key is left out also when the same sync rebuilds the parent table.
+A child table that already has such a foreign key cannot be checked before the sync either, so a foreign key added to it is not left out.
+To add the foreign key, change the parent key in the database to use a built-in collation or remove the collation from it, then import again.
 When the sync makes the check of another child table fail, for example by moving the parent's primary key off the referenced column, it rolls back.
 The sync script does not contain the database-wide check; if you run the script by hand, check each child table with `PRAGMA foreign_key_check(table);` afterwards.
 A view that refers to a rebuilt table does not stop the rebuild, and it keeps pointing at the rebuilt table (`PRAGMA legacy_alter_table` is turned on for the duration).
@@ -1114,8 +1127,13 @@ DDL generation names the primary key and the tables (`PRIMARY KEY 'PK_Order_Item
 MySQL, whose primary keys are always named `PRIMARY`, and SQLite, which does not store constraint names, create both tables.
 Only tables whose names have the same schema part are compared.
 A schema-qualified name and an unqualified one (`dbo.Orders` and `dbo_Orders` on SQL Server) are not refused, and the database refuses the second table when you run the DDL.
-Diff sync does not check primary key names.
-When a sync creates a table or adds a primary key whose default name matches another primary key that the same sync creates or that is already in the database, the database refuses that statement while the script runs.
+Diff sync on these three dialects checks the default names of the primary keys it creates (those of the tables it adds and of primary key changes that put new columns in the key).
+When two of them get the same name, the sync leaves out adding the table or changing the primary key until no two share a name, and the confirmation names each table left out together with the table that keeps the name.
+A change that needs what was left out, such as a foreign key that refers to the new primary key, is left out with it.
+Unlike DDL generation, the sync also pairs a schema-qualified name with an unqualified one in the default schema (`dbo.Orders` and `dbo_Orders` on SQL Server, `public.Orders` and `public_Orders` on PostgreSQL).
+On Oracle, the diagram does not hold the name of the connected schema, so an unqualified name is also paired with a qualified one in any schema (`sa.Orders` and `sa_Orders`).
+The sync does not compare these names with the primary keys already in the database, because QuickER does not import primary key names.
+When a new primary key gets the name of one in the database, the database refuses that statement while the script runs.
 
 ### Identifier length limits
 

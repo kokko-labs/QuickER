@@ -15,9 +15,9 @@ namespace QuickER.Tests.TestSupport.Guards;
 /// 中の）<c>BeforeRounds</c>・<c>EachRound</c> の読み。
 /// </para>
 /// <para>
-/// 許す場所：規則への参照は、規則の表（<c>SelectionRules</c> のフィールド <c>BeforeRounds</c>・<c>EachRound</c>・<c>EachRoundExceptLiveDependents</c>）の初期化子と、名前が
-/// <c>Exclude</c> で始まるメソッドの中。規則の表への参照は、周（<c>ExcludeUntilStable</c>）の中と、ビューの規則を除いた表
-/// （<c>EachRoundExceptLiveDependents</c>）を読む先回りの並びの関数（<c>RebuiltTablesAfterMonotoneRules</c>）の中と、ビューの規則を除いた表の
+/// 許す場所：規則への参照は、規則の表（<c>SelectionRules</c> のフィールド <c>BeforeRounds</c>・<c>EachRound</c>・<c>MonotoneRounds</c>）の初期化子と、名前が
+/// <c>Exclude</c> で始まるメソッドの中。規則の表への参照は、周（<c>ExcludeUntilStable</c>）の中と、単調でない規則を除いた表
+/// （<c>MonotoneRounds</c>）を読む先回りの並びの関数（<c>SettleMonotoneRules</c>）の中と、単調でない規則を除いた表の
 /// 初期化子が周ごとの規則の表（<c>EachRound</c>）を読む所だけ。許す場所の外の参照を
 /// 「含むメソッドかフィールド: 名前」で返す（メソッドにもフィールドにも入らない参照は <c>(member outside a method)</c>）。
 /// </para>
@@ -33,11 +33,11 @@ internal static class SyncExclusionCalls
     private const string Prefix = "Exclude";
     private const string Loop = "ExcludeUntilStable";
 
-    /// <summary>ビューの規則を除いた周の規則の表（表の隣の 1 か所。初期化子だけが周ごとの規則の表を読み、ビューの規則を名指せる）</summary>
-    private const string MonotoneRounds = "EachRoundExceptLiveDependents";
+    /// <summary>単調でない規則を除いた周の規則の表（表の隣の 1 か所。初期化子だけが周ごとの規則の表を読み、単調でない規則を名指せる）</summary>
+    private const string MonotoneRounds = "MonotoneRounds";
 
-    /// <summary>ビューの規則を除いた周の規則の表を読む先回りの並びの関数（周のほかに規則の表を読める唯一の所）</summary>
-    private const string Projection = "RebuiltTablesAfterMonotoneRules";
+    /// <summary>単調でない規則を除いた周の規則の表を読む先回りの並びの関数（周のほかに規則の表を読める唯一の所）</summary>
+    private const string Projection = "SettleMonotoneRules";
 
     private static readonly HashSet<string> RuleTables = new(StringComparer.Ordinal)
     {
@@ -53,7 +53,7 @@ internal static class SyncExclusionCalls
         {
             var reader = ContainingMethod(node);
 
-            // 周はどの表も読める。先回りの並びの関数はビューの規則を除いた表だけを、その表の初期化子は周ごとの規則の表だけを読める
+            // 周はどの表も読める。先回りの並びの関数は単調でない規則を除いた表だけを、その表の初期化子は周ごとの規則の表だけを読める
             if (
                 reader == Loop
                 || reader == Projection && table == MonotoneRounds

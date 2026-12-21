@@ -9,8 +9,8 @@ using QuickER.Provider.Sync.Steps;
 namespace QuickER.Provider.Sync.Assessment;
 
 /// <summary>
-/// 計画の文の並びが DB に断られるかの判定 2 つ：必ず断られる文（<see cref="FindCertain"/>）と、既存の行で断られうる文
-/// （<see cref="FindRefusable"/>）
+/// 計画の文の並びが DB に断られるかの判定 3 つ：前寄せする文（<see cref="FindCertain"/>）と、断られるとみなす文の全部
+/// （<see cref="FindPresumed"/>）と、既存の行で断られうる文（<see cref="FindRefusable"/>）
 /// </summary>
 /// <remarks>
 /// <para>
@@ -82,6 +82,86 @@ internal static class Refusals
     /// </remarks>
     public static CertainRefusal? FindCertain(PlanWalk walk, AssessmentFacts facts)
     {
+        // 必ず断られる 1 文があればそれを、無ければ必ず断られる両端の変更の組、断られるとみなす 1 文、断られるとみなす組の順に選ぶ
+        // （断られるとみなす文を先に移すと、それが DB で通ったときに後ろの必ず断られる文の前で外した制約が消えたまま残る）
+        var candidates = Candidates(walk, facts);
+
+        return candidates.Singles.FirstOrDefault(r => r.Grade == RefusalGrade.Certain)
+            ?? candidates.Pairs.FirstOrDefault(r => r.Grade == RefusalGrade.Certain)
+            ?? candidates.Singles.FirstOrDefault(r => r.Grade == RefusalGrade.Presumed)
+            ?? candidates.Pairs.FirstOrDefault(r => r.Grade == RefusalGrade.Presumed);
+    }
+
+    /// <summary>
+    /// 計画が残す外部キーに阻まれて断られるとみなす文（等級 <see cref="RefusalGrade.Presumed"/>）の位置と文面の全部（位置の順）
+    /// </summary>
+    /// <param name="walk">文の並びを DB の今の図から歩いた結果</param>
+    /// <param name="facts">計画の事実（DB の今の図があること）</param>
+    /// <remarks>
+    /// <para>
+    /// 判定は前寄せ（<see cref="FindCertain"/>）と同じ候補（文ごとの判定と両端の変更の組）を共有し、そのうち断られるとみなすものの文の位置を
+    /// 全部返す（キーの削除の組と両端の変更の組は、組の文の全部）。前寄せは等級の順に 1 件だけを選ぶが、名指し
+    /// （<see cref="RefusableChangeNaming.Constraints"/>）は前寄せしなかった残りの位置も要る。
+    /// </para>
+    /// <para>
+    /// 文面は、列を変える文が「表.列: 今の型 → 新しい型」、主キーを外す文が「PRIMARY KEY 表: DROP」、一意制約を外す文が
+    /// 「UNIQUE 表 (列, …): DROP」。
+    /// </para>
+    /// </remarks>
+    public static IReadOnlyList<RefusableChange> FindPresumed(PlanWalk walk, AssessmentFacts facts)
+    {
+        var candidates = Candidates(walk, facts);
+        var live = facts.Live!;
+        var typeDecidingColumns = facts.PostSync.TypeDecidingColumns;
+
+        return candidates
+            .Singles.Concat(candidates.Pairs)
+            .Where(r => r.Grade == RefusalGrade.Presumed)
+            .SelectMany(r => r.Moved)
+            .Distinct()
+            .Order()
+            .Select(index => new RefusableChange(index, Text(walk.Positions[index].Step)))
+            .ToList();
+
+        string Text(SyncStep step) =>
+            step switch
+            {
+                AlterColumnStep alter => AlterText(alter),
+                DropPrimaryKeyStep drop =>
+                    $"PRIMARY KEY {SchemaNames.ToStoredForm(drop.TableName)}: DROP",
+                DropUniqueConstraintStep drop =>
+                    $"UNIQUE {SchemaNames.ToStoredForm(drop.TableName)} ({string.Join(", ", drop.Columns)}): DROP",
+                _ => throw new InvalidOperationException(
+                    $"A presumed refusal must be a column change or a key drop, not {step.GetType().Name}."
+                ),
+            };
+
+        string AlterText(AlterColumnStep alter)
+        {
+            var table = SchemaNames.ToStoredForm(alter.TableName);
+            var liveType = live.Tables.TryGet(table, out var found)
+                ? found
+                    .Columns.FirstOrDefault(c => SchemaNames.AreSame(c.Name, alter.Column.Name))
+                    ?.DataType
+                : null;
+            var newType = typeDecidingColumns.GetValueOrDefault(
+                ColumnId.Of(table, alter.Column.Name)
+            );
+
+            return $"{table}.{alter.Column.Name}: {liveType} → {newType}";
+        }
+    }
+
+    /// <summary>
+    /// 計画が残す外部キーに阻まれて断られる文の候補（文ごとの判定を並びの順に、両端の変更の組を組の順に。等級は問わない）
+    /// </summary>
+    /// <param name="walk">文の並びを DB の今の図から歩いた結果</param>
+    /// <param name="facts">計画の事実（DB の今の図があること）</param>
+    /// <remarks>
+    /// 判定の定義は <see cref="FindCertain"/> の remarks。両端の変更の組は、列の変更で外部キーを外し直さない方言だけで数える（外し直す方言は空）。
+    /// </remarks>
+    private static RefusalCandidates Candidates(PlanWalk walk, AssessmentFacts facts)
+    {
         var live = facts.Live!;
         var capabilities = facts.Capabilities;
         var positions = walk.Positions;
@@ -112,7 +192,7 @@ internal static class Refusals
 
         if (retained.Count == 0)
         {
-            return null;
+            return new RefusalCandidates([], []);
         }
 
         var typeDecidingColumns = facts.PostSync.TypeDecidingColumns;
@@ -129,35 +209,28 @@ internal static class Refusals
             .Select(s => SchemaNames.ToStoredForm(s.TableName))
             .ToHashSet(SchemaNames.Comparer);
 
-        // 必ず断られる 1 文があればそれを、無ければ必ず断られる両端の変更の組、断られるとみなす 1 文、断られるとみなす組の順に選ぶ
-        // （断られるとみなす文を先に移すと、それが DB で通ったときに後ろの必ず断られる文の前で外した制約が消えたまま残る）
-        CertainRefusal? presumed = null;
+        // 文ごとの判定（並びの順）と、外し直さない方言だけの両端の変更の組
+        var singles = new List<CertainRefusal>();
 
         foreach (var position in positions)
         {
-            var moved = position.Step switch
+            var refusal = position.Step switch
             {
                 DropUniqueConstraintStep or DropPrimaryKeyStep => KeyDropRefusal(position),
                 AlterColumnStep alter => AlterColumnRefusal(position.Index, alter),
                 _ => null,
             };
 
-            if (moved?.Grade == RefusalGrade.Certain)
+            if (refusal is not null)
             {
-                return moved;
+                singles.Add(refusal);
             }
-
-            presumed ??= moved;
         }
 
-        if (capabilities.AlterColumnRequiresForeignKeyRebuild)
-        {
-            return presumed;
-        }
-
-        var (certainPair, presumedPair) = PairChangeRefusals();
-
-        return certainPair ?? presumed ?? presumedPair;
+        return new RefusalCandidates(
+            singles,
+            capabilities.AlterColumnRequiresForeignKeyRebuild ? [] : PairChangeRefusals()
+        );
 
         // キーの削除が、残す外部キーを支えうるキーを最後まで外す組に入るなら、その組
         CertainRefusal? KeyDropRefusal(WalkPosition position)
@@ -516,10 +589,10 @@ internal static class Refusals
                 )
                 ?.OctetLength;
 
-        // 外部キーの組の両端を変える列の変更の組（必ず断られる組と、断られるとみなす組のそれぞれ並びの順で最初のもの）
-        (CertainRefusal? Certain, CertainRefusal? Presumed) PairChangeRefusals()
+        // 外部キーの組の両端を変える列の変更の組（断られる組と断られるとみなす組の全部を、組の順に）
+        List<CertainRefusal> PairChangeRefusals()
         {
-            CertainRefusal? presumedPair = null;
+            var pairs = new List<CertainRefusal>();
 
             var alters = positions
                 .Where(p => p.Step is AlterColumnStep)
@@ -566,31 +639,21 @@ internal static class Refusals
                         )
                     );
 
-                    if (grade == RefusalGrade.Certain)
+                    if (grade is { } found)
                     {
-                        return (
+                        pairs.Add(
                             new CertainRefusal(
                                 [alters[first].Index, alters[second].Index],
                                 null,
-                                0
-                            ),
-                            null
-                        );
-                    }
-
-                    if (grade == RefusalGrade.Presumed)
-                    {
-                        presumedPair ??= new CertainRefusal(
-                            [alters[first].Index, alters[second].Index],
-                            null,
-                            0,
-                            Grade: RefusalGrade.Presumed
+                                0,
+                                Grade: found
+                            )
                         );
                     }
                 }
             }
 
-            return (null, presumedPair);
+            return pairs;
         }
 
         // このキーの削除を、同じ対を持つ付ける文が並びのどこかで付け直すか（名前は見ない＝名前の変わる作り直しも付け直す）
@@ -974,6 +1037,14 @@ internal sealed record CertainRefusal(
     int ReaddedDrops,
     int? FirstReaddedUniqueDrop = null,
     RefusalGrade Grade = RefusalGrade.Certain
+);
+
+/// <summary>断られる文の候補（前寄せと断られるとみなす文の名指しが共有する）</summary>
+/// <param name="Singles">文ごとの判定（文の並びの順。キーの削除は組で持つ）</param>
+/// <param name="Pairs">両端の変更の組（組の順。列の変更で外部キーを外し直す方言では空）</param>
+internal sealed record RefusalCandidates(
+    IReadOnlyList<CertainRefusal> Singles,
+    IReadOnlyList<CertainRefusal> Pairs
 );
 
 /// <summary>前寄せの判定の確かさ</summary>
